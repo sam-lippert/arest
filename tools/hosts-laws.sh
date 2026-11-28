@@ -7,7 +7,7 @@
 #   sh tools/hosts-laws.sh [lambda-law-list] [host...]
 #   CASES=1 sh tools/hosts-laws.sh "" [host...]     the case table on each host, held to engine/shared/expected-cases.tsv
 #
-# Hosts: java js cs rust wasm (all by default), jstrict (Java with AREST_NO_TWINS and AREST_NO_MEMO: lambda as the
+# Hosts: java js cs rust wasm lean (all by default), jstrict (Java with AREST_NO_TWINS and AREST_NO_MEMO: lambda as the
 # other hosts run it, with no memo and no twin to hide a cost), and solidity: the contracts lambda generates, built and tested
 # by forge (contracts/). The base is tools/base (AREST_CARRIERS to change it): build it
 # with Java's compile-store of the metamodel, as its README says. Each host is built first where it builds.
@@ -17,10 +17,12 @@ here="$(cd "$(dirname "$0")" && pwd)"
 root="$(cd "$here/.." && pwd)"
 out="$here/.laws"; mkdir -p "$out"
 list="${1:-}"; [ $# -gt 0 ] && shift
-hosts="${*:-java js cs rust wasm}"
+hosts="${*:-java js cs rust wasm lean}"
 base="${AREST_CARRIERS:-$root/tools/base}"
 # the JVM on Windows reads a classpath in Windows form, not the /c/... of this shell
 lib="$(cd "$root/tools/lib" && { pwd -W 2>/dev/null || pwd; })"
+# the Lean host's build tool: lake on the path, else elan's
+lake="$(command -v lake 2>/dev/null || echo "$HOME/.elan/bin/lake")"
 J="$lib/sqlite-jdbc.jar;$lib/slf4j-api.jar"
 
 build() {
@@ -29,6 +31,7 @@ build() {
     cs) (cd "$root/tools/cs-runner" && dotnet build -c Release -v q -o bin/hosts >/dev/null && dotnet build laws -c Release -v q -o laws/bin/hosts >/dev/null) ;;
     rust) (cd "$root/tools/rust-host" && cargo build --release -q) ;;
     wasm) (cd "$root/tools/rust-host" && cargo rustc --release -q --lib --target wasm32-unknown-unknown --crate-type cdylib --no-default-features) ;;
+    lean) (cd "$root/tools/lean-host" && $lake build -q) ;;
   esac
 }
 
@@ -64,6 +67,17 @@ for h in $hosts; do
     continue
   fi
   build "$h" || { echo "$h: build failed"; continue; }
+  if [ "$h" = lean ]; then
+    # Lean compiles the kernel's files with the host and runs each law as its law run does; lambda-parse reads every
+    # lambda file as written, with Lean's own parser, evaluating nothing
+    s=$(date +%s)
+    (cd "$root/tools/lean-host" && AREST_CARRIERS="$base" $lake exe kernel-laws) > "$out/lean.kernel.out" 2>&1
+    printf "%-6s %-7s %6s %6s %8s\n" lean kernel "$(grep -cE '^test:' "$out/lean.kernel.out")" "$(grep -cE '^test:[^ ]+ T ' "$out/lean.kernel.out")" "$(( $(date +%s) - s ))"
+    s=$(date +%s)
+    (cd "$root/tools/lean-host" && $lake exe lambda-parse) > "$out/lean.parse.out" 2>&1
+    printf "%-6s %-7s %6s %6s %8s\n" lean parse "$(grep -cE '^\.\./\.\./' "$out/lean.parse.out")" "$(grep -cE '^\.\./\.\./.*definitions' "$out/lean.parse.out")" "$(( $(date +%s) - s ))"
+    continue
+  fi
   s=$(date +%s)
   ( export AREST_LAMBDA="$root/kernel" AREST_TESTS="$root/kernel.tests" AREST_SCENARIOS="$root/kernel.forms" AREST_CARRIERS="$base"; program "$h" ) > "$out/$h.kernel.out" 2>&1
   printf "%-6s %-7s %6s %6s %8s\n" "$h" kernel "$(grep -c ' [TF]$' "$out/$h.kernel.out")" "$(grep -c ' T$' "$out/$h.kernel.out")" "$(( $(date +%s) - s ))"
