@@ -280,6 +280,13 @@ public final class Reader {
     // and its facts from _readings. A directory with no store composes no base, which is how the base is
     // built: compile-store of the metamodel into an empty tools/base composes nothing and writes it.
     public static void loadBase(String dir, String lambda) {
+        // AREST_STORE_DB, set, names the database a read is answered over (state:store_db, as a served store's cells name it); unset, the store is the one held in memory, as the unit tests and the case table need it
+        String storeDb = path("AREST_STORE_DB", "");
+        if (!storeDb.isEmpty()) {
+            java.nio.file.Path s = Paths.get(storeDb);
+            if (!Files.isRegularFile(s)) throw new RuntimeException("AREST_STORE_DB names no database: " + storeDb);
+            Arest.CELLS.add(new Object[] { "CELL", "state:store_db", s.toAbsolutePath().toString().replace('\\', '/') });
+        }
         java.nio.file.Path db = Paths.get(dir, "store.db");
         if (Files.isRegularFile(db)) {
             Arest.CELLS.add(new Object[] { "CELL", "state:base_db", db.toAbsolutePath().toString().replace('\\', '/') });

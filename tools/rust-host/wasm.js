@@ -112,6 +112,12 @@ for (const [k, d] of [["AREST_TESTS", "/../../arest.tests"], ["AREST_SCENARIOS",
   call(X.arest_load, t, f);
 }
 const base = env("AREST_CARRIERS", __dirname + "/../base");
+// AREST_STORE_DB, set, names the database a read is answered over (state:store_db, as a served store's cells name it); unset, the store is the one held in memory, as the unit tests and the case table need it
+const storeDb = env("AREST_STORE_DB", "");
+if (storeDb !== "") {
+  if (!fs.existsSync(storeDb)) throw new Error("AREST_STORE_DB names no database: " + storeDb);
+  call(X.arest_cell, "state:store_db", write(nodePath.resolve(storeDb).replace(/\\/g, "/")));
+}
 if (fs.existsSync(base + "/store.db")) call(X.arest_cell, "state:base_db", write(nodePath.resolve(base + "/store.db").replace(/\\/g, "/")));
 else process.stderr.write("no base at " + base + ": nothing composed under the readings\n");
 for (const name of [...A.PRIMS.keys()].filter((n) => !["id", "tl", "atom", "apndl", "apndr", "distl", "distr", "cat", "null", "eq", "not", "and", "length", "lt", "le", "ge", "gt", "reverse", "trans", "+", "-", "*", "/", "apply", "lex", "implode", "chars", "1r", "tlr"].includes(n)))

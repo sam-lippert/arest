@@ -287,6 +287,12 @@ function path(name, dflt) {
 // lambda reads it whole at boot (main:boot: store:base_boot), its schema from _defs and its facts from _readings; a
 // directory with no store composes no base, which is how the base is built: compile-store of the metamodel into an empty tools/base composes nothing and writes it.
 function loadBase(dir, lambda = path("AREST_LAMBDA", __dirname + "/../../arest")) {
+  // AREST_STORE_DB, set, names the database a read is answered over (state:store_db, as a served store's cells name it); unset, the store is the one held in memory, as the unit tests and the case table need it
+  const storeDb = path("AREST_STORE_DB", "");
+  if (storeDb !== "") {
+    if (!fs.existsSync(storeDb)) throw new Error("AREST_STORE_DB names no database: " + storeDb);
+    CELLS.push(["CELL", "state:store_db", require("path").resolve(storeDb).replace(/\\/g, "/")]);
+  }
   const db = dir + "/store.db";
   if (fs.existsSync(db) && fs.statSync(db).isFile()) {
     CELLS.push(["CELL", "state:base_db", require("path").resolve(db).replace(/\\/g, "/")]);

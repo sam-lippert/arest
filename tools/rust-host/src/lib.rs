@@ -822,6 +822,12 @@ pub fn load_from_env() -> Result<String, String> {
     load_file(&t)?;
     let s = path("AREST_SCENARIOS", "../../engine/shared/scenarios.canon");
     load_file(&s)?;
+    // AREST_STORE_DB, set, names the database a read is answered over (state:store_db, as a served store's cells name it); unset, the store is the one held in memory, as the unit tests and the case table need it
+    let store_db = path("AREST_STORE_DB", "");
+    if !store_db.is_empty() {
+        let full = std::fs::canonicalize(&store_db).map_err(|_| format!("AREST_STORE_DB names no database: {}", store_db))?;
+        push_cell("state:store_db", a(&full.to_string_lossy().trim_start_matches(r"\\?\").replace('\\', "/")));
+    }
     let base = path("AREST_CARRIERS", "../base");
     let db = std::path::Path::new(&base).join("store.db");
     if db.is_file() {

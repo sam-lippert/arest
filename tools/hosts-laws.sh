@@ -8,7 +8,8 @@
 #   CASES=1 sh tools/hosts-laws.sh "" [host...]     the case table on each host, held to engine/shared/expected-cases.tsv
 #   OPENAPI=1 sh tools/hosts-laws.sh "" [host...]   the OpenAPI document each host's program answers at `openapi`, held to
 #                                                    one byte string and to OpenAPI 3.1 (OAS_PYTHON names a Python with
-#                                                    openapi-spec-validator)
+#                                                    openapi-spec-validator); asked twice, held in memory and over a copy
+#                                                    of the base's database (AREST_STORE_DB), the two required alike
 #
 # Hosts: java js cs rust wasm lean (all by default), jstrict (Java with AREST_NO_TWINS and AREST_NO_MEMO: lambda as the
 # other hosts run it, with no memo and no twin to hide a cost), and solidity: the contracts lambda generates, built and tested
@@ -98,12 +99,25 @@ for h in $hosts; do
     set -- $(python -I "$here/cases-check.py" "$root/engine/shared/expected-cases.tsv" "$out/$h.cases" 2>/dev/null || true)
     printf "%-6s %-7s %6s %6s %8s\n" "$h" cases "${1:-0}" "${2:-0}" "$(( $(date +%s) - s ))"
   fi
-  # OPENAPI=1: the host's program asked the address `openapi` over the same base, its document kept for the check below
+  # OPENAPI=1: the host's program asked the address `openapi` over the same base, its document kept for the check below:
+  # once held in memory, where lambda derives what a model implies itself, and once over a copy of the base's database
+  # named in AREST_STORE_DB, where those fact types are read from their views as a served store reads them. The two are
+  # required to be one document, and the digest of the copy's facts before and after (tools/db-facts-digest.py, which leaves
+  # out the planner statistics the boot measures) says the read wrote none.
   if [ -n "${OPENAPI:-}" ]; then
     s=$(date +%s)
     ( export AREST_LAMBDA="$root/arest" AREST_TESTS="$root/arest.tests" AREST_SCENARIOS="$root/engine/shared/scenarios.canon" AREST_CARRIERS="$base"; program "$h" openapi ) > "$out/$h.openapi.json" 2> "$out/$h.openapi.err"
     printf "%-6s %-7s %6s %6s %8s\n" "$h" openapi "$(wc -c < "$out/$h.openapi.json")" bytes "$(( $(date +%s) - s ))"
     docs="${docs:-} $out/$h.openapi.json"
+    if [ -f "$base/store.db" ]; then
+      cp "$base/store.db" "$out/$h.openapi.db"
+      d0=$(python -I "$here/db-facts-digest.py" "$out/$h.openapi.db")
+      s=$(date +%s)
+      ( export AREST_LAMBDA="$root/arest" AREST_TESTS="$root/arest.tests" AREST_SCENARIOS="$root/engine/shared/scenarios.canon" AREST_CARRIERS="$base" AREST_STORE_DB="$out/$h.openapi.db"; program "$h" openapi ) > "$out/$h.openapi-db.json" 2> "$out/$h.openapi-db.err"
+      d1=$(python -I "$here/db-facts-digest.py" "$out/$h.openapi.db")
+      printf "%-6s %-7s %6s %6s %8s  %s\n" "$h" open-db "$(wc -c < "$out/$h.openapi-db.json")" bytes "$(( $(date +%s) - s ))" "$( [ "$d0" = "$d1" ] && echo "facts unchanged" || echo "FACTS WRITTEN $d0 -> $d1")"
+      docs="${docs:-} $out/$h.openapi-db.json"
+    fi
   fi
 done
 

@@ -271,6 +271,13 @@ public static class Reader
     // name it in state:base_db and lambda reads it whole at boot.
     public static void LoadBase(string dir)
     {
+        // AREST_STORE_DB, set, names the database a read is answered over (state:store_db, as a served store's cells name it); unset, the store is the one held in memory, as the unit tests and the case table need it
+        var storeDb = Path("AREST_STORE_DB", "");
+        if (storeDb != "")
+        {
+            if (!File.Exists(storeDb)) throw new Exception("AREST_STORE_DB names no database: " + storeDb);
+            Arest.CELLS.Add(new object[] { "CELL", "state:store_db", System.IO.Path.GetFullPath(storeDb).Replace('\\', '/') });
+        }
         var db = System.IO.Path.Combine(dir, "store.db");
         if (File.Exists(db))
         {
