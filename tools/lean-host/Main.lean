@@ -1,7 +1,7 @@
 /-
-The kernel's laws on the Lean host: the kernel's files, read by Lean's own parser (Kernel.lean), each test the kernel
+The kernel's unit tests on the Lean host: the kernel's files, read by Lean's own parser (Kernel.lean), each test the kernel
 names applied to the cells alone, as the kernel's main applies them, over the platform's registrations, with a bottom
-answered per test instead of ending the run, and its name, answer and time printed as every host's law run prints them.
+answered per test instead of ending the run, and its name, answer and time printed as every host's test run prints them.
 AREST_CARRIERS names the base: where it holds store.db, the cells name it in state:base_db, as every host's do.
 -/
 import LambdaHost.Platform
@@ -33,5 +33,5 @@ def main (args : List String) : IO UInt32 := do
       | .error e => "ERROR " ++ (e.take 200)
     if r == "T" then ok := ok + 1
     IO.println s!"{n} {r} {(← IO.monoMsNow) - t} ms"
-  IO.println s!"{names.length} laws, {names.length - ok} not T"
+  IO.println s!"{names.length} tests, {names.length - ok} not T"
   return if ok == names.length then 0 else 1

@@ -16,6 +16,7 @@ namespace Platform
 @[extern "lean_sqlite_query"] opaque sqliteQuery (h : USize) (sql : @& String) (kinds : @& ByteArray)
   (vals : @& Array String) (rows : UInt8) : IO (Array (Array String))
 @[extern "lean_clock_ms"] opaque clockMs : IO UInt64
+@[extern "lean_sha256_hex"] opaque sha256Hex (s : @& String) : String
 
 abbrev HostM := ExceptT String IO
 
@@ -184,6 +185,22 @@ def isCommitted : V → Bool
     | _ => false
   | _ => false
 
+/-- What lambda was read from, and what was read as it (module:root, module:text): set by the test run that loads it. -/
+initialize moduleRoot : IO.Ref String ← IO.mkRef "."
+initialize moduleText : IO.Ref String ← IO.mkRef ""
+
+/-- round <v, s>: v at scale s, half away from zero; a scale of zero or more leaves v as it is. -/
+def round (x : V) : HostM V := do
+  let v ← int (m := HostM) (← nth x 0)
+  let sc ← int (m := HostM) (← nth x 1)
+  if sc ≥ 0 then return .n v
+  if sc ≤ -20 then return .n 0
+  let pow : Int := 10 ^ (-sc).toNat
+  let mut q := Int.tdiv v pow
+  let r := Int.tmod v pow
+  if r.natAbs * 2 ≥ pow.natAbs then q := q + (if v < 0 then -1 else 1)
+  num (m := HostM) (q * pow)
+
 def registrations : Std.HashMap String (V → HostM V) := Std.HashMap.ofList [
   ("clock", fun _ => do pure (.s (iso (← io clockMs).toNat))),
   ("carrier:cells", fun x => do
@@ -191,6 +208,20 @@ def registrations : Std.HashMap String (V → HostM V) := Std.HashMap.ofList [
       | .ok v => pure v
       | .error e => throw e),
   ("fs:read", fun x => do pure (.s (← io (IO.FS.readFile (← text x))))),
+  ("fs:dir", fun x => do
+      let p ← text x
+      let entries ← tryCatch (io (System.FilePath.readDir p)) fun _ => throw s!"fs:dir: not a directory: {p}"
+      pure (.q (entries.map fun e => .s e.fileName))),
+  ("fs:write", fun x => do
+      let p ← text (← nth x 0)
+      io (IO.FS.writeFile (p ++ ".build") (← text (← nth x 1)))
+      io (IO.FS.rename (p ++ ".build") p)
+      pure (.s p)),
+  ("round", round),
+  ("module:root", fun _ => do pure (.s (← io moduleRoot.get))),
+  ("module:text", fun _ => do pure (.s (← io moduleText.get))),
+  ("storage:engine", fun _ => pure (.s "sqlite")),
+  ("crypt:digest", fun x => do pure (.s (sha256Hex (← text x)))),
   ("sqlite:scratch", fun x => withDb ":memory:" false fun h => do
       io (sqliteExec h (← text (← nth x 0)))
       query h (← text (← nth x 1)) (← seq (m := HostM) (← nth x 2)) false),

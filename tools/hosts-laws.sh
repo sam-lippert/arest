@@ -6,6 +6,9 @@
 #
 #   sh tools/hosts-laws.sh [lambda-law-list] [host...]
 #   CASES=1 sh tools/hosts-laws.sh "" [host...]     the case table on each host, held to engine/shared/expected-cases.tsv
+#   OPENAPI=1 sh tools/hosts-laws.sh "" [host...]   the OpenAPI document each host's program answers at `openapi`, held to
+#                                                    one byte string and to OpenAPI 3.1 (OAS_PYTHON names a Python with
+#                                                    openapi-spec-validator)
 #
 # Hosts: java js cs rust wasm lean (all by default), jstrict (Java with AREST_NO_TWINS and AREST_NO_MEMO: lambda as the
 # other hosts run it, with no memo and no twin to hide a cost), and solidity: the contracts lambda generates, built and tested
@@ -35,14 +38,15 @@ build() {
   esac
 }
 
-program() {   # the host's six-line contract, from its own directory
-  case "$1" in
-    java) (cd "$root/tools/java-runner" && java -Xss512m -Xmx6g -cp "$J;." Program) ;;
-    jstrict) (cd "$root/tools/java-runner" && AREST_NO_TWINS=1 AREST_NO_MEMO=1 java -Xss512m -Xmx6g -cp "$J;." Program) ;;
-    js) (cd "$root/tools/js-runner" && bun program.js) ;;
-    cs) (cd "$root/tools/cs-runner" && dotnet bin/hosts/cs-runner.dll) ;;
-    rust) (cd "$root/tools/rust-host" && ./target/release/arest-host) ;;
-    wasm) (cd "$root/tools/rust-host" && bun wasm.js) ;;
+program() {   # the host's six-line contract, from its own directory: program <host> [address...]
+  local h="$1"; shift
+  case "$h" in
+    java) (cd "$root/tools/java-runner" && java -Xss512m -Xmx6g -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -cp "$J;." Program "$@") ;;
+    jstrict) (cd "$root/tools/java-runner" && AREST_NO_TWINS=1 AREST_NO_MEMO=1 java -Xss512m -Xmx6g -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -cp "$J;." Program "$@") ;;
+    js) (cd "$root/tools/js-runner" && bun program.js "$@") ;;
+    cs) (cd "$root/tools/cs-runner" && dotnet bin/hosts/cs-runner.dll "$@") ;;
+    rust) (cd "$root/tools/rust-host" && ./target/release/arest-host "$@") ;;
+    wasm) (cd "$root/tools/rust-host" && bun wasm.js "$@") ;;
   esac
 }
 
@@ -94,4 +98,16 @@ for h in $hosts; do
     set -- $(python -I "$here/cases-check.py" "$root/engine/shared/expected-cases.tsv" "$out/$h.cases" 2>/dev/null || true)
     printf "%-6s %-7s %6s %6s %8s\n" "$h" cases "${1:-0}" "${2:-0}" "$(( $(date +%s) - s ))"
   fi
+  # OPENAPI=1: the host's program asked the address `openapi` over the same base, its document kept for the check below
+  if [ -n "${OPENAPI:-}" ]; then
+    s=$(date +%s)
+    ( export AREST_LAMBDA="$root/arest" AREST_TESTS="$root/arest.tests" AREST_SCENARIOS="$root/engine/shared/scenarios.canon" AREST_CARRIERS="$base"; program "$h" openapi ) > "$out/$h.openapi.json" 2> "$out/$h.openapi.err"
+    printf "%-6s %-7s %6s %6s %8s\n" "$h" openapi "$(wc -c < "$out/$h.openapi.json")" bytes "$(( $(date +%s) - s ))"
+    docs="${docs:-} $out/$h.openapi.json"
+  fi
 done
+
+# the OpenAPI target: every host's document one byte string, valid OpenAPI 3.1, and what its consumers read
+if [ -n "${OPENAPI:-}" ] && [ -n "${docs:-}" ]; then
+  python -I "$here/openapi-check.py" $docs | sed 's/^/openapi: /'
+fi

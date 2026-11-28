@@ -4,8 +4,9 @@ commands, the vocabulary Lean syntax), the one strict mu is a total Lean functio
 platform names are the other hosts' (LambdaHost.Platform), SQLite among them through Lean's C FFI (c/shim.c).
 
   lake build                                      the kernel's files read and compiled with the host
-  AREST_CARRIERS=<base dir> lake exe kernel-laws  the kernel's laws, one by one, as every host's law run prints them
+  AREST_CARRIERS=<base dir> lake exe kernel-tests  the kernel's unit tests, one by one, as every host's test run prints them
   lake exe lambda-parse                           whether Lean's parser takes lambda's files as written, nothing evaluated
+  AREST_CARRIERS=<base dir> lake exe lambda-tests <test...>  lambda's unit tests over the booted base, lambda read at run time
 
 SQLite is the amalgamation the Rust host builds (its libsqlite3-sys crate, which `cargo fetch` in tools/rust-host
 puts in Cargo's registry), so the two hosts link one SQLite; AREST_SQLITE_DIR names a directory holding sqlite3.c and
@@ -55,13 +56,19 @@ extern_lib leanhostc pkg := do
   let h ← fetch <| pkg.target ``shim.o
   buildStaticLib (pkg.staticLibDir / nameToStaticLib "leanhostc") #[s, h]
 
+-- lambda's unit tests over the booted base, lambda read while the host runs
+lean_exe «lambda-tests» where
+  root := `Tests
+  supportInterpreter := true
+  moreLinkArgs := #["-Wl,--stack,1073741824"]
+
 -- whether Lean's parser takes lambda's files as written, nothing evaluated
 lean_exe «lambda-parse» where
   root := `Parse
   supportInterpreter := true
 
 @[default_target]
-lean_exe «kernel-laws» where
+lean_exe «kernel-tests» where
   root := `Main
   -- carrier:cells reads a text with Lean's own parser while the host runs, which interprets the imported grammar
   supportInterpreter := true
