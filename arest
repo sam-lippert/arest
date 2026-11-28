@@ -23641,7 +23641,16 @@ DEF("schema:env0",
     S(A("CONS"), A("rmap:schema_cells"), A("id"), A("reflect:surface"), A("derive:all_rules"), A("derive:or_dfts")));
 DOC("<env`s rows, ...> to the rows with the column positions sorted by column: a table`s columns halve them (schema:tc_pairs), once for each fact type a boot places.");
 DEF("schema:ep_rows",
-    S(A("COMP"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(1), K(A("ColumnHasPosition")))), S(A("CONS"), N(1), S(A("COMP"), A("rmap:msort"), N(2))), A("id"))), N(1)));
+    S(A("COMP"), A("schema:ep_keys"), S(A("COMP"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(1), K(A("ColumnHasPosition")))), S(A("CONS"), N(1), S(A("COMP"), A("rmap:msort"), N(2))), A("id"))), N(1))));
+DOC("An environment`s rows, <fact type, rows> each, to the same with the keyed rows after them: <fact type#1, its rows keyed by their first> for each fact type the helpers ask by a first, and <fact type#2, its rows keyed by their second> for each they ask by a second (theta:keyed, sorted once). schema:r of a keyed name answers the keyed rows as it answers a fact type`s rows. Keyed rows the rows already carry are dropped first and made again: an environment`s rows are made twice, the second time with some Column is for Role rows taken out (schema:cfr_q), and rows keyed before that would answer what was taken out.");
+DEF("schema:ep_keys",
+    S(A("COMP"), S(A("COMP"), A("cat"), S(A("CONS"), A("id"), S(A("COMP"), A("cat"), S(A("CONS"), S(A("COMP"), S(A("ALPHA"), S(A("CONS"), S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("CONS"), N(1), K(A("#1"))))), S(A("COMP"), A("theta:keyed"), S(A("CONS"), K(N(1)), A("solve:assoc"))))), A("distr"), S(A("CONS"), K(S(A("ColumnBelongsToTable"), A("ColumnHasName"), A("ColumnIsForRole"), A("TableHasName"), A("TableHasPrimaryTableKey"), A("TableIsPrimarilyForFactType"), A("TableKeySpansColumn"))), A("id"))), S(A("COMP"), S(A("ALPHA"), S(A("CONS"), S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("CONS"), N(1), K(A("#2"))))), S(A("COMP"), A("theta:keyed"), S(A("CONS"), K(N(2)), A("solve:assoc"))))), A("distr"), S(A("CONS"), K(S(A("ColumnBelongsToTable"), A("ColumnIsForRole"), A("TableIsPrimarilyForFactType"), A("TableIsPrimarilyForObjectType"))), A("id"))))))), S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), N(1), K(S(A("ColumnBelongsToTable#1"), A("ColumnHasName#1"), A("ColumnIsForRole#1"), A("TableHasName#1"), A("TableHasPrimaryTableKey#1"), A("TableIsPrimarilyForFactType#1"), A("TableKeySpansColumn#1"), A("ColumnBelongsToTable#2"), A("ColumnIsForRole#2"), A("TableIsPrimarilyForFactType#2"), A("TableIsPrimarilyForObjectType#2"))))), K(PHI()), S(A("CONS"), A("id")))))));
+DOC("<fact type, env> to its rows keyed by their first: those the environment carries (schema:ep_keys), or, where it carries none, an environment made by hand, the rows keyed here. theta:at_key and theta:assoc_at read them.");
+DEF("schema:rk1",
+    S(A("COMP"), S(A("COND"), S(A("COMP"), A("null"), N(1)), S(A("COMP"), A("theta:keyed"), S(A("CONS"), K(N(1)), S(A("COMP"), A("schema:r"), N(2)))), S(A("COMP"), N(2), N(1), N(1))), S(A("CONS"), S(A("COMP"), A("csdp:matches_at"), S(A("CONS"), K(N(1)), S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("CONS"), S(A("COMP"), N(1)), K(A("#1"))))), S(A("COMP"), N(1), N(2)))), A("id"))));
+DOC("<fact type, env> to its rows keyed by their second, as schema:rk1 by their first.");
+DEF("schema:rk2",
+    S(A("COMP"), S(A("COND"), S(A("COMP"), A("null"), N(1)), S(A("COMP"), A("theta:keyed"), S(A("CONS"), K(N(2)), S(A("COMP"), A("schema:r"), N(2)))), S(A("COMP"), N(2), N(1), N(1))), S(A("CONS"), S(A("COMP"), A("csdp:matches_at"), S(A("CONS"), K(N(1)), S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("CONS"), S(A("COMP"), N(1)), K(A("#2"))))), S(A("COMP"), N(1), N(2)))), A("id"))));
 DEF("schema:ep2",
     S(A("COMP"), A("schema:ep3"), S(A("CONS"), N(1), N(2), N(3), N(4), N(5), A("schema:pkroles"), S(A("COMP"), S(A("ALPHA"), N(1)), S(A("COMP"), A("schema:r"), S(A("CONS"), K(A("TableIsAView")), A("id")))))));
 DOC("THE KEY A TABLE IS READ BY IS WORKED OUT ONCE. schema:readkey puts a table`s columns in order and looks each up among the roles, and it was asked for every fact type a read places, so a table of a hundred columns was put in order as often as it holds fact types: 160 s of a compile of 2,700 fact types. <rows, ...> with the key each table is read by among the rows, under #readkey.");
@@ -23659,7 +23668,7 @@ DEF("schema:pk1",
        S(A("COMP"), A("distr"), S(A("CONS"), S(A("COMP"), S(A("ALPHA"), N(1)), S(A("COMP"), A("schema:r"), S(A("CONS"), K(A("TableHasPrimaryTableKey")), A("id")))), A("id")))));
 DEF("schema:sub_others",
     S(A("COMP"), A("theta:setminus"), S(A("CONS"),
-       S(A("COMP"), S(A("ALPHA"), N(1)), S(A("COMP"), A("csdp:matches_at"), S(A("CONS"), K(N(2)), S(A("COMP"), A("solve:assoc"), S(A("CONS"), N(1), S(A("COMP"), A("schema:r"), S(A("CONS"), K(A("ColumnBelongsToTable")), N(2))))), S(A("COMP"), A("schema:r"), S(A("CONS"), K(A("ColumnBelongsToTable")), N(2)))))),
+       S(A("COMP"), S(A("ALPHA"), N(1)), S(A("COMP"), A("theta:at_key"), S(A("CONS"), S(A("COMP"), A("theta:assoc_at"), S(A("CONS"), N(1), S(A("COMP"), A("schema:rk1"), S(A("CONS"), K(A("ColumnBelongsToTable")), N(2))))), S(A("COMP"), A("schema:rk2"), S(A("CONS"), K(A("ColumnBelongsToTable")), N(2)))))),
        S(A("CONS"), N(1)))));
 DEF("schema:subj1",
     S(A("COMP"), S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("schema:sib"), S(A("CONS"), N(1), S(A("COMP"), N(2), N(2)))), S(A("CONS"), S(A("CONS"), S(A("COMP"), N(1), N(2)), N(1))), K(PHI()))), A("distr")),
@@ -23686,8 +23695,8 @@ DEF("schema:carried",
 DOC("<<column, table>, env> to <column, table, its roles but a subtype fact`s, the fact type its table is primarily for, primary key roles, the roles of its own table`s primary key columns>. A subtype fact`s role, an absorbed subtype`s flag (rmap:sc_subrole), carries nothing: the flag is read back by no population, as the classification answers an instance`s types.");
 DEF("schema:cctx",
     S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(2), N(1)),
-       S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("cn:contains"), S(A("CONS"), A("id"), K(A("IsASubtypeOf")))), K(PHI()), S(A("CONS"), A("id")))), S(A("COMP"), S(A("ALPHA"), N(2)), S(A("COMP"), A("csdp:matches_at"), S(A("CONS"), K(N(1)), S(A("COMP"), N(1), N(1)), S(A("COMP"), A("schema:r"), S(A("CONS"), K(A("ColumnIsForRole")), N(2))))))),
-       S(A("COMP"), A("solve:assoc"), S(A("CONS"), S(A("COMP"), N(2), N(1)), S(A("COMP"), A("schema:r"), S(A("CONS"), K(A("TableIsPrimarilyForFactType")), N(2))))),
+       S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("cn:contains"), S(A("CONS"), A("id"), K(A("IsASubtypeOf")))), K(PHI()), S(A("CONS"), A("id")))), S(A("COMP"), S(A("ALPHA"), N(2)), S(A("COMP"), A("theta:at_key"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), A("schema:rk1"), S(A("CONS"), K(A("ColumnIsForRole")), N(2))))))),
+       S(A("COMP"), A("theta:assoc_at"), S(A("CONS"), S(A("COMP"), N(2), N(1)), S(A("COMP"), A("schema:rk1"), S(A("CONS"), K(A("TableIsPrimarilyForFactType")), N(2))))),
        S(A("COMP"), N(6), N(2)),
        S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), A("schema:c_roles")), S(A("COMP"), A("distr"), S(A("CONS"), S(A("COMP"), A("schema:spans"), S(A("CONS"), S(A("COMP"), N(2), N(1)), N(2))), N(2))))));
 DOC("<role, roles of the table`s primary key columns> to T when one of those is another role of its fact type: the role the column holds the subject of, as a compound-keyed entity`s reference column holds the entity whose components the key columns hold.");
@@ -23762,29 +23771,29 @@ DEF("schema:carry2",
        S(A("CONS"), S(A("CONS"), N(1), S(A("COMP"), A("schema:minft"), S(A("COND"), S(A("COMP"), A("null"), A("schema:notex")), N(3), A("schema:notex")))))));
 DOC("<table, env> to its name; <column, env> to its name; <table, env> to <position, column> for each of its columns, its columns in position order, the columns its primary key spans, and those in position order.");
 DEF("schema:tname",
-    S(A("COMP"), A("solve:assoc"), S(A("CONS"), N(1), S(A("COMP"), A("schema:r"), S(A("CONS"), K(A("TableHasName")), N(2))))));
+    S(A("COMP"), A("theta:assoc_at"), S(A("CONS"), N(1), S(A("COMP"), A("schema:rk1"), S(A("CONS"), K(A("TableHasName")), N(2))))));
 DEF("schema:cname",
-    S(A("COMP"), A("solve:assoc"), S(A("CONS"), N(1), S(A("COMP"), A("schema:r"), S(A("CONS"), K(A("ColumnHasName")), N(2))))));
+    S(A("COMP"), A("theta:assoc_at"), S(A("CONS"), N(1), S(A("COMP"), A("schema:rk1"), S(A("CONS"), K(A("ColumnHasName")), N(2))))));
 DEF("schema:tc_pairs",
     S(A("COMP"), S(A("ALPHA"), S(A("CONS"), A("system:assoc_sorted"), N(1))), A("distr"),
-       S(A("CONS"), S(A("COMP"), S(A("ALPHA"), N(1)), S(A("COMP"), A("csdp:matches_at"), S(A("CONS"), K(N(2)), N(1), S(A("COMP"), A("schema:r"), S(A("CONS"), K(A("ColumnBelongsToTable")), N(2)))))),
+       S(A("CONS"), S(A("COMP"), S(A("ALPHA"), N(1)), S(A("COMP"), A("theta:at_key"), S(A("CONS"), N(1), S(A("COMP"), A("schema:rk2"), S(A("CONS"), K(A("ColumnBelongsToTable")), N(2)))))),
           S(A("COMP"), A("schema:r"), S(A("CONS"), K(A("ColumnHasPosition")), N(2))))));
 DEF("schema:tcols",
     S(A("COMP"), S(A("COMP"), S(A("ALPHA"), S(A("COMP"), A("solve:assoc"), S(A("CONS"), S(A("COMP"), A("system:numtext"), N(1)), N(2)))), A("distr"), S(A("CONS"), S(A("COMP"), A("theta:iota"), A("length")), A("id"))), A("schema:tc_pairs")));
 DEF("schema:spans",
-    S(A("COMP"), S(A("ALPHA"), N(2)), S(A("COMP"), A("csdp:matches_at"), S(A("CONS"), K(N(1)), S(A("COMP"), A("solve:assoc"), S(A("CONS"), N(1), S(A("COMP"), A("schema:r"), S(A("CONS"), K(A("TableHasPrimaryTableKey")), N(2))))), S(A("COMP"), A("schema:r"), S(A("CONS"), K(A("TableKeySpansColumn")), N(2)))))));
+    S(A("COMP"), S(A("ALPHA"), N(2)), S(A("COMP"), A("theta:at_key"), S(A("CONS"), S(A("COMP"), A("theta:assoc_at"), S(A("CONS"), N(1), S(A("COMP"), A("schema:rk1"), S(A("CONS"), K(A("TableHasPrimaryTableKey")), N(2))))), S(A("COMP"), A("schema:rk1"), S(A("CONS"), K(A("TableKeySpansColumn")), N(2)))))));
 DOC("<a table`s columns in order, <table, env>> to its key`s.");
 DEF("schema:pk_of",
     S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), A("theta:member"), S(A("CONS"), N(1)), K(PHI()))), A("distr"), S(A("CONS"), N(1), S(A("COMP"), A("schema:spans"), N(2)))));
 DEF("schema:c_roles",
-    S(A("COMP"), S(A("ALPHA"), N(2)), S(A("COMP"), A("csdp:matches_at"), S(A("CONS"), K(N(1)), N(1), S(A("COMP"), A("schema:r"), S(A("CONS"), K(A("ColumnIsForRole")), N(2)))))));
+    S(A("COMP"), S(A("ALPHA"), N(2)), S(A("COMP"), A("theta:at_key"), S(A("CONS"), N(1), S(A("COMP"), A("schema:rk1"), S(A("CONS"), K(A("ColumnIsForRole")), N(2)))))));
 DOC("<<role, table>, env> to the column of the table that is for the role, 0 when none or several are: the one column for it, else the one among them for no other Role -- a relation`s reference column beside the components it unpacks into.");
 DEF("schema:rc_cands",
     S(A("COMP"), A("theta:flatten"),
        S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("solve:assoc"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), A("schema:r"), S(A("CONS"), K(A("ColumnBelongsToTable")), S(A("COMP"), N(2), N(2)))))), S(A("COMP"), N(1), N(2)))), S(A("CONS"), S(A("COMP"), N(1), N(1))), K(PHI()))),
-       S(A("COMP"), A("distr"), S(A("CONS"), S(A("COMP"), A("csdp:matches_at"), S(A("CONS"), K(N(2)), S(A("COMP"), N(1), N(1)), S(A("COMP"), A("schema:r"), S(A("CONS"), K(A("ColumnIsForRole")), N(2))))), S(A("CONS"), S(A("COMP"), N(2), N(1)), N(2))))));
+       S(A("COMP"), A("distr"), S(A("CONS"), S(A("COMP"), A("theta:at_key"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), A("schema:rk2"), S(A("CONS"), K(A("ColumnIsForRole")), N(2))))), S(A("CONS"), S(A("COMP"), N(2), N(1)), N(2))))));
 DEF("schema:rc_single",
-    S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("length"), S(A("COMP"), A("csdp:matches_at"), S(A("CONS"), K(N(1)), N(1), S(A("COMP"), A("schema:r"), S(A("CONS"), K(A("ColumnIsForRole")), N(2)))))), K(N(1)))), S(A("CONS"), N(1)), K(PHI()))), A("distr")));
+    S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("length"), S(A("COMP"), A("theta:at_key"), S(A("CONS"), N(1), S(A("COMP"), A("schema:rk1"), S(A("CONS"), K(A("ColumnIsForRole")), N(2)))))), K(N(1)))), S(A("CONS"), N(1)), K(PHI()))), A("distr")));
 DEF("schema:rolecol",
     S(A("COMP"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("length"), N(1)), K(N(1)))), S(A("COMP"), N(1), N(1)), A("schema:rc_more")), S(A("CONS"), A("schema:rc_cands"), N(2), N(1))));
 DOC("AND A ROLE AN OBJECTIFIED TYPE PLAYS IS CARRIED BY THE COLUMNS OF ITS FACT TYPE`S ROLES. The instance an objectified fact type names is identified by that fact`s roles (Halpin: an objectification`s reference scheme is its roles), so a relation whose role it plays stores that role as several columns, each for a role of the objectified fact type as well (EnrollmentResultedInGrade`s studentName for Enrollment.1 and its courseCode for Enrollment.2), and the instance is named by their values joined by a period in that fact type`s role order (rmap:proj_objkey: s2.c1). schema:rolecol gave such a role no one column, so the relation had no place and a store served from its database read none of its facts. Now the role`s column is those columns in that order, a list, which a select joins as one value (sqlite:qx) of rows that fill each (sqlite:notnull). schema:rc_more <candidates, env, <role, table>> is the one column, the one for no other role, else schema:rc_comp`s: the candidates in the role order of the one fact type they carry one role each of, positions 1 to their number, 0 where none does; schema:rc_trip <column, <env, role>> each other role the column is for as <fact type, position, column>; schema:rc_c2 <number, those> the first fact type that orders them; schema:rc_try and schema:rc_try2 one fact type`s order or nothing; schema:rc_at <position, those> the columns at it; schema:cname_x a column`s name, or each name of a list of them.");
@@ -23817,7 +23826,7 @@ DEF("schema:arity",
 DOC("A FACT TYPE IS STORED AS A RELATION where a Table is primarily for it: <table, the column for each of its roles in role order, #, 0>, # when some role has no one column. <fact type, env>.");
 DEF("schema:relplace",
     S(A("COMP"), S(A("COND"), S(A("COMP"), A("null"), N(2)), K(A("#")), S(A("COMP"), A("schema:rp2"), S(A("CONS"), N(1), S(A("COMP"), N(1), N(2)), N(3)))),
-       S(A("CONS"), N(1), S(A("COMP"), S(A("ALPHA"), N(1)), S(A("COMP"), A("csdp:matches_at"), S(A("CONS"), K(N(2)), N(1), S(A("COMP"), A("schema:r"), S(A("CONS"), K(A("TableIsPrimarilyForFactType")), N(2)))))), N(2))));
+       S(A("CONS"), N(1), S(A("COMP"), S(A("ALPHA"), N(1)), S(A("COMP"), A("theta:at_key"), S(A("CONS"), N(1), S(A("COMP"), A("schema:rk2"), S(A("CONS"), K(A("TableIsPrimarilyForFactType")), N(2)))))), N(2))));
 DEF("schema:rp_cols",
     S(A("COMP"), S(A("ALPHA"), S(A("COMP"), A("schema:rolecol"), S(A("CONS"), S(A("CONS"), N(1), S(A("COMP"), N(1), N(2))), S(A("COMP"), N(2), N(2))))), A("distr"),
        S(A("CONS"), S(A("COMP"), S(A("ALPHA"), A("schema:role_id")), A("distl"), S(A("CONS"), N(1), S(A("COMP"), A("theta:iota"), S(A("COMP"), A("schema:arity"), S(A("CONS"), N(1), N(3)))))), S(A("CONS"), N(2), N(3)))));
@@ -23833,7 +23842,7 @@ DEF("schema:br_ok",
           S(A("COMP"), A("distr"), S(A("CONS"), S(A("COMP"), S(A("ALPHA"), N(2)), S(A("COMP"), A("csdp:matches_at"), S(A("CONS"), K(N(1)), N(1), S(A("COMP"), A("schema:r"), S(A("CONS"), K(A("ColumnIsForRole")), S(A("COMP"), N(2), N(2))))))), S(A("COMP"), N(4), N(2)))))));
 DOC("<a table`s columns in order, env, its key`s> to the same with its key`s roles.");
 DEF("schema:bc_roles",
-    S(A("CONS"), N(1), N(2), N(3), S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COMP"), S(A("ALPHA"), N(2)), S(A("COMP"), A("csdp:matches_at"), S(A("CONS"), K(N(1)), N(1), S(A("COMP"), A("schema:r"), S(A("CONS"), K(A("ColumnIsForRole")), N(2))))))), A("distr"), S(A("CONS"), N(3), N(2)))));
+    S(A("CONS"), N(1), N(2), N(3), S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COMP"), S(A("ALPHA"), N(2)), S(A("COMP"), A("theta:at_key"), S(A("CONS"), N(1), S(A("COMP"), A("schema:rk1"), S(A("CONS"), K(A("ColumnIsForRole")), N(2))))))), A("distr"), S(A("CONS"), N(3), N(2)))));
 DEF("schema:br_ctx",
     S(A("COMP"), A("schema:bc_roles"), S(A("CONS"), N(1), S(A("COMP"), N(2), N(2)), A("schema:pk_of")), S(A("CONS"), A("schema:tcols"), A("id"))));
 DEF("schema:bridge",
@@ -27190,8 +27199,8 @@ DEF("compile:ip_place",
 DEF("compile:ip_nest_place",
     S(A("COMP"), S(A("COND"), S(A("COMP"), A("not"), A("eq"), S(A("CONS"), S(A("COMP"), A("length"), N(3)), K(N(1)))), K(A("#")),
           S(A("COMP"), A("compile:ip_np2"), S(A("CONS"), N(1), N(2), S(A("COMP"), N(1), N(3)),
-             S(A("COMP"), A("solve:assoc"), S(A("CONS"), S(A("COMP"), N(1), N(3)), S(A("COMP"), A("schema:r"), S(A("CONS"), K(A("ColumnBelongsToTable")), N(2))))),
-             S(A("COMP"), A("solve:assoc"), S(A("CONS"), S(A("COMP"), A("solve:assoc"), S(A("CONS"), S(A("COMP"), N(1), N(3)), S(A("COMP"), A("schema:r"), S(A("CONS"), K(A("ColumnBelongsToTable")), N(2))))), S(A("COMP"), A("schema:r"), S(A("CONS"), K(A("TableIsPrimarilyForFactType")), N(2)))))))),
+             S(A("COMP"), A("theta:assoc_at"), S(A("CONS"), S(A("COMP"), N(1), N(3)), S(A("COMP"), A("schema:rk1"), S(A("CONS"), K(A("ColumnBelongsToTable")), N(2))))),
+             S(A("COMP"), A("theta:assoc_at"), S(A("CONS"), S(A("COMP"), A("solve:assoc"), S(A("CONS"), S(A("COMP"), N(1), N(3)), S(A("COMP"), A("schema:r"), S(A("CONS"), K(A("ColumnBelongsToTable")), N(2))))), S(A("COMP"), A("schema:rk1"), S(A("CONS"), K(A("TableIsPrimarilyForFactType")), N(2)))))))),
        S(A("CONS"), N(1), N(2), S(A("COMP"), S(A("ALPHA"), N(1)), S(A("COMP"), A("csdp:matches_at"), S(A("CONS"), K(N(2)), N(1), S(A("COMP"), N(8), N(2))))))));
 DEF("compile:ip_np2",
     S(A("COND"), S(A("COMP"), A("null"), N(5)), K(A("#")),
@@ -28148,7 +28157,7 @@ DEF("check:mc_ot",
 DOC("<object type, env> to the Table primarily for it, # when none is.");
 DEF("check:mc_tid",
     S(A("COMP"), S(A("COND"), A("null"), K(A("#")), S(A("COMP"), N(1), N(1))),
-       S(A("COMP"), A("csdp:matches_at"), S(A("CONS"), K(N(2)), N(1), S(A("COMP"), A("schema:r"), S(A("CONS"), K(A("TableIsPrimarilyForObjectType")), N(2)))))));
+       S(A("COMP"), A("theta:at_key"), S(A("CONS"), N(1), S(A("COMP"), A("schema:rk2"), S(A("CONS"), K(A("TableIsPrimarilyForObjectType")), N(2)))))));
 DOC("THE INSTANCES OF THE PLAYER ARE ITS CLASSIFICATION (instances.md: Object Type Instance is instance of Object Type; ui:ids is a view of it). Where a table stores the classification, an object type`s instances are the first column of its rows whose second is the type, as the judge reads them; where none does, as in a store laid out from an app`s readings alone, they are the key column of the table primarily for the type. <object type, env> to <the recipe of its instances, the places it reads>, or # when neither is stored. <object type, env, table, its key columns> to the table`s, @ before the type`s name for its place; # when the table is read by several columns.");
 DEF("check:mc_set3",
     S(A("COND"), S(A("COMP"), A("not"), A("eq"), S(A("CONS"), S(A("COMP"), A("length"), N(4)), K(N(1)))), K(A("#")),
