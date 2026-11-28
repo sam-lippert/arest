@@ -459,9 +459,9 @@ pub fn ev(f: &V, x: &V) -> R {
 
 // ---- the reader ----------------------------------------------------------------------------------
 //
-// A file is one parenthesized literal of text atoms and DEF(name, body) calls, the body written in A,
-// N, K, PHI, S and S1..S9. Each constructor is held to its name (S3 with four elements is refused and
-// named, as the Java and JS readers refuse it); a number is read as 64 bits.
+// A file is one parenthesized literal of text atoms and DEF(name, body) calls, or one statement each (DEF(name,
+// body); DOC(text); PART(path);), the body written in A, N, K, PHI and S, a sequence S of any length. K is of one
+// element (K with two is refused and named, as the Java and JS readers refuse it); a number is read as 64 bits.
 
 struct Rd<'t> { b: &'t [u8], i: usize, what: &'t str, def: String, arity: Vec<String> }
 
@@ -571,12 +571,6 @@ impl<'t> Rd<'t> {
                 Ok(q(vec![a("CONST"), v.into_iter().next().unwrap_or_else(|| q(vec![]))]))
             }
             "S" => Ok(q(self.args()?)),
-            _ if w.len() == 2 && w.as_bytes()[0] == b'S' && (b'1'..=b'9').contains(&w.as_bytes()[1]) => {
-                let n = (w.as_bytes()[1] - b'0') as usize;
-                let v = self.args()?;
-                if v.len() != n { self.arity.push(format!("{} with {} elements in {}", w, v.len(), self.def)); }
-                Ok(q(v))
-            }
             _ => Err(format!("lambda reader: {} is not the DEF grammar: '{}' at byte {} in {}", self.what, w, at0, self.def)),
         }
     }
@@ -625,7 +619,7 @@ fn parse(src: &str, what: &str, each: &mut dyn FnMut(String, V) -> Result<(), St
             return Err(format!("lambda reader: {} is not the DEF grammar at byte {}", what, p.i));
         }
         if !p.arity.is_empty() {
-            return Err(format!("lambda reader: {}: {} constructors whose name is not their length:\n  {}", what, p.arity.len(), p.arity.join("\n  ")));
+            return Err(format!("lambda reader: {}: {} K constructors not of one element:\n  {}", what, p.arity.len(), p.arity.join("\n  ")));
         }
         return Ok(());
     }
@@ -651,7 +645,7 @@ fn parse(src: &str, what: &str, each: &mut dyn FnMut(String, V) -> Result<(), St
     p.ws();
     if p.i < p.b.len() { return Err(format!("lambda reader: {}: text after the literal at byte {}", what, p.i)); }
     if !p.arity.is_empty() {
-        return Err(format!("lambda reader: {}: {} constructors whose name is not their length:\n  {}", what, p.arity.len(), p.arity.join("\n  ")));
+        return Err(format!("lambda reader: {}: {} K constructors not of one element:\n  {}", what, p.arity.len(), p.arity.join("\n  ")));
     }
     Ok(())
 }

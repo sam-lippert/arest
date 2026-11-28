@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-// The vocabulary lambda is written in (DEF, A, N, K, PHI, S1..S9), bound to C# values: an atom is a
+// The vocabulary lambda is written in (DEF, A, N, K, PHI, S), bound to C# values: an atom is a
 // string, a number a 64-bit long (as Java's Long and the JS host's 64-bit BigInt), a sequence an
 // object[]. DEF registers a cell; a second DEF of one name is refused, as every host refuses it.
 public static partial class Arest

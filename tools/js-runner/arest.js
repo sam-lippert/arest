@@ -6,10 +6,10 @@
 // meaning lives here and no speed: no memo and no twin, since a strategy a host keeps is one every
 // other host must keep too. The laws are lambda's.
 //
-// Lambda is read as what it is in this language: the file is one parenthesized literal written in
-// DEF, A, N, K, PHI and S1..S9, so `LAMBDA` before it makes it a call, and the host's own functions
-// bind the vocabulary. Each constructor is held to its name: S3 with four elements is refused, as
-// the Java reader refuses it, where a JS call would drop the fourth silently.
+// Lambda is read as what it is in this language: a file of statements (DEF(name, body); DOC(text); PART(path);) is
+// JS as written, and a file that is one parenthesized literal is a call once `LAMBDA` stands before it; the host's own
+// functions bind the vocabulary, A, N, K, PHI and S, a sequence S of any length. K is of one element: K with two is
+// refused, as the Java reader refuses it, where a JS call would drop the second silently.
 "use strict";
 const fs = require("fs");
 
@@ -202,13 +202,12 @@ function Ev(f, x) {
 
 // ---- the reader: the vocabulary bound over the file's literal ----------------------------------
 
-const NAMES = ["DEF", "DOC", "PART", "A", "N", "K", "PHI", "S", "S1", "S2", "S3", "S4", "S5", "S6", "S7", "S8", "S9", "LAMBDA"];
+const NAMES = ["DEF", "DOC", "PART", "A", "N", "K", "PHI", "S", "LAMBDA"];
 
 // a DEF's body is built before DEF runs, so a misshapen constructor is named when its DEF arrives
 function vocabulary(def, what, part) {
   const arity = [];
   let pending = [];
-  const sized = (n) => (...a) => { if (a.length !== n) pending.push("S" + n + " with " + a.length + " elements"); return a; };
   const v = {
     DEF: (name, body) => {
       for (const p of pending) arity.push(p + " in " + name);
@@ -230,8 +229,7 @@ function vocabulary(def, what, part) {
       part(p);
     },
   };
-  for (let n = 1; n <= 9; n++) v["S" + n] = sized(n);
-  return { v, done: () => { if (arity.length) throw new Error("lambda reader: " + what + ": " + arity.length + " constructors whose name is not their length:\n  " + arity.join("\n  ")); } };
+  return { v, done: () => { if (arity.length) throw new Error("lambda reader: " + what + ": " + arity.length + " K constructors not of one element:\n  " + arity.join("\n  ")); } };
 }
 
 function each(text, what, def, part) {

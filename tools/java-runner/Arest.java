@@ -17,7 +17,7 @@ import java.util.function.Function;
 //
 // The lambda and the carriers appear AS SOURCE in the generated
 // Composed.g.java (class Composed extends Arest, so the lambda's unqualified
-// DEF/A/N/K/PHI/S1..S9 resolve by inheritance — Java's version of the "one
+// DEF/A/N/K/PHI/S resolve by inheritance — Java's version of the "one
 // extra name" join), are COMPILED by javac, and the class files are then
 // just exec'd. Nothing is read, eval'd, or interpreted at runtime.
 public class Arest {
@@ -532,20 +532,11 @@ public class Arest {
     public static Object K(Object x) { return new Object[] { "CONST", x }; }
     public static Object PHI() { return new Object[0]; }
 
-    // Backus 13.2 rule 4: a sequence has arbitrary length n. S1..S9 is notation;
-    // a carrier longer than 9 must not encode its length as depth, because depth
+    // Backus 13.2 rule 4: a sequence has arbitrary length n, and S of any length
+    // writes it; a sequence must not encode its length as depth, because depth
     // already means tenancy here (backus78 14.7, AREST.tex prop:tenant).
     public static Object S(Object... a) { return a; }
 
-    public static Object S1(Object a) { return new Object[] { a }; }
-    public static Object S2(Object a, Object b) { return new Object[] { a, b }; }
-    public static Object S3(Object a, Object b, Object c) { return new Object[] { a, b, c }; }
-    public static Object S4(Object a, Object b, Object c, Object d) { return new Object[] { a, b, c, d }; }
-    public static Object S5(Object a, Object b, Object c, Object d, Object e) { return new Object[] { a, b, c, d, e }; }
-    public static Object S6(Object a, Object b, Object c, Object d, Object e, Object f) { return new Object[] { a, b, c, d, e, f }; }
-    public static Object S7(Object a, Object b, Object c, Object d, Object e, Object f, Object g) { return new Object[] { a, b, c, d, e, f, g }; }
-    public static Object S8(Object a, Object b, Object c, Object d, Object e, Object f, Object g, Object h) { return new Object[] { a, b, c, d, e, f, g, h }; }
-    public static Object S9(Object a, Object b, Object c, Object d, Object e, Object f, Object g, Object h, Object i) { return new Object[] { a, b, c, d, e, f, g, h, i }; }
 
     public static Object[] LAMBDA(Object... xs) { return xs; }
 

@@ -3,11 +3,10 @@ using System.Collections.Generic;
 using System.IO;
 using System.Text;
 
-// The lambda reader, a peer of tools/js-runner/arest.js's: a file is one parenthesized literal of
-// text atoms and DEF(name, body) calls, the body written in A, N, K, PHI, S and S1..S9. Each
-// constructor is held to its name (S3 with four elements, K with two, is refused and named, as the
-// Java and JS readers refuse it), a number is read as a 64-bit long, and a file that is missing or
-// does not parse is fatal.
+// The lambda reader, a peer of tools/js-runner/arest.js's: a file is one parenthesized literal of text atoms and
+// DEF(name, body) calls, or one statement each (DEF(name, body); DOC(text); PART(path);), the body written in A, N,
+// K, PHI and S, a sequence S of any length. K is of one element (K with two is refused and named, as the Java and JS
+// readers refuse it), a number is read as a 64-bit long, and a file that is missing or does not parse is fatal.
 public static class Reader
 {
     sealed class P
@@ -147,13 +146,6 @@ public static class Reader
                 }
                 case "S": return Args().ToArray();
             }
-            if (w.Length == 2 && w[0] == 'S' && w[1] >= '1' && w[1] <= '9')
-            {
-                int n = w[1] - '0';
-                var a = Args();
-                if (a.Count != n) Arity.Add(w + " with " + a.Count + " elements in " + Def);
-                return a.ToArray();
-            }
             throw new Exception("lambda reader: " + What + " is not the DEF grammar: '" + w + "' at byte " + at + " in " + Def);
         }
     }
@@ -205,7 +197,7 @@ public static class Reader
                 throw new Exception("lambda reader: " + what + " is not the DEF grammar at byte " + p.I);
             }
             if (p.Arity.Count > 0)
-                throw new Exception("lambda reader: " + what + ": " + p.Arity.Count + " constructors whose name is not their length:\n  " + string.Join("\n  ", p.Arity));
+                throw new Exception("lambda reader: " + what + ": " + p.Arity.Count + " K constructors not of one element:\n  " + string.Join("\n  ", p.Arity));
             return;
         }
         p.Need('(');
@@ -234,7 +226,7 @@ public static class Reader
         p.Ws();
         if (p.I < p.B.Length) throw new Exception("lambda reader: " + what + ": text after the literal at byte " + p.I);
         if (p.Arity.Count > 0)
-            throw new Exception("lambda reader: " + what + ": " + p.Arity.Count + " constructors whose name is not their length:\n  " + string.Join("\n  ", p.Arity));
+            throw new Exception("lambda reader: " + what + ": " + p.Arity.Count + " K constructors not of one element:\n  " + string.Join("\n  ", p.Arity));
     }
 
     // An entry file may name its PARTS: `PART("lambda/read");` loads that file, relative to the entry's directory, at

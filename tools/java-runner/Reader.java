@@ -19,13 +19,13 @@ import java.util.List;
 // Long, PHI an empty Object[], K an Object[]{"CONST", x}, and SN an
 // Object[]. Same grammar, same four names, same order.
 //
-//     file := '(' item* ')'
-//     item := note | def
-//     def  := 'DEF' '(' STRING ',' expr ')' ','?
-//     expr := A(STRING) | N(INT) | K(expr) | PHI() | S(expr,..) | S1..S9(..)
+//     file := '(' item,* ')'  |  stmt*
+//     item := STRING | DEF(STRING, expr)
+//     stmt := DEF(STRING, expr); | DOC(STRING); | PART(STRING);
+//     expr := A(STRING) | N(INT) | K(expr) | PHI() | S(expr,*)
 //
-// S is VARIADIC in the carriers, which compose.py rewrote per host; arest and
-// the case table use only S1..S9. Both are accepted here.
+// A sequence is S of any length: its parentheses are the one statement of how
+// many elements it has.
 public final class Reader {
     private final byte[] b;
     private int i;
@@ -142,27 +142,15 @@ public final class Reader {
             return Arest.K(x);
         }
         ws();
-        if (i + 1 < b.length && b[i] == 'S') {
-            int argc = -1, skip = 0;
-            if (b[i + 1] == '(') { argc = -2; skip = 2; }                 // variadic
-            else if (i + 2 < b.length && b[i + 1] >= '1' && b[i + 1] <= '9'
-                     && b[i + 2] == '(') { argc = b[i + 1] - '0'; skip = 3; }
-            if (argc != -1) {
-                i += skip;
-                int at = i - skip;
-                List<Object> parts = new ArrayList<>();
-                while (true) {
-                    ws();
-                    if (i < b.length && b[i] == ')') { i++; break; }
-                    if (!parts.isEmpty() && !eat(",")) throw malformed("a comma or a closing paren");
-                    parts.add(expr());
-                }
-                // Sn names a sequence of n elements; one written with another
-                // count is a different object in every host that does not refuse it
-                if (argc > 0 && parts.size() != argc)
-                    arity.add("S" + argc + " with " + parts.size() + " elements in " + def + " at byte " + at);
-                return parts.toArray();
+        if (eat("S(")) {
+            List<Object> parts = new ArrayList<>();
+            while (true) {
+                ws();
+                if (i < b.length && b[i] == ')') { i++; break; }
+                if (!parts.isEmpty() && !eat(",")) throw malformed("a comma or a closing paren");
+                parts.add(expr());
             }
+            return parts.toArray();
         }
         throw malformed("A, N, K, PHI or S");
     }
@@ -247,7 +235,7 @@ public final class Reader {
                     + new String(p.b, p.i, Math.min(80, p.b.length - p.i), StandardCharsets.UTF_8));
             }
             if (!p.arity.isEmpty())
-                throw new RuntimeException("lambda reader: " + what + ": " + p.arity.size() + " constructors whose name is not their length:\n  "
+                throw new RuntimeException("lambda reader: " + what + ": " + p.arity.size() + " K constructors not of one element:\n  "
                     + String.join("\n  ", p.arity));
             return;
         }
@@ -277,7 +265,7 @@ public final class Reader {
                 + new String(p.b, p.i, Math.min(80, p.b.length - p.i), StandardCharsets.UTF_8));
         }
         if (!p.arity.isEmpty())
-            throw new RuntimeException("lambda reader: " + what + ": " + p.arity.size() + " constructors whose name is not their length:\n  "
+            throw new RuntimeException("lambda reader: " + what + ": " + p.arity.size() + " K constructors not of one element:\n  "
                 + String.join("\n  ", p.arity));
     }
 
