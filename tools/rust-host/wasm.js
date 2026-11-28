@@ -123,6 +123,26 @@ if (process.env.AREST_DUMP_TEXT) fs.writeFileSync(process.env.AREST_DUMP_TEXT, A
 if (process.env.AREST_DUMP) fs.writeFileSync(process.env.AREST_DUMP, call(X.arest_dump)[1]);
 if (process.env.AREST_DUMP || process.env.AREST_DUMP_TEXT) process.exit(0);
 
+// AREST_CASES=<golden tsv> AREST_CASES_OUT=<file>: each case answered over the store booted once, as the law runs do
+if (process.env.AREST_CASES) {
+  call(X.arest_boot_store);
+  const ESC = { "\\": "\\\\", '"': '\\"', "\n": "\\n", "\r": "\\r", "\t": "\\t" };
+  const text = (s) => 'A("' + s.replace(/[\\"\n\r\t]/g, (c) => ESC[c]) + '")';
+  const out = [];
+  let refused = 0;
+  for (const l of fs.readFileSync(process.env.AREST_CASES, "utf8").split(/\r?\n/)) {
+    if (!l.includes("\t")) continue;
+    const name = l.split("\t")[0];
+    let s;
+    try { s = call(X.arest_case, name)[1].trim(); } catch (e) { s = ""; }
+    if (s === "") { s = "<refused>"; refused++; }
+    out.push(name + "\t" + text(s));
+  }
+  fs.writeFileSync(process.env.AREST_CASES_OUT, out.join("\n") + "\n");
+  console.log(out.length + " cases, " + refused + " refused");
+  process.exit(0);
+}
+
 const argv = process.argv.slice(2);
 if (argv[0] === "--laws") {
   let names = fs.readFileSync(argv[1], "utf8").split(/\r?\n/).map((s) => s.trim()).filter((s) => s);

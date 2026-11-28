@@ -84,6 +84,28 @@ const now = () => Number(process.hrtime.bigint() / 1000000n);
 let t = now();
 const store = A.Ev("main:boot", A.CELLS.slice());
 console.log("boot " + (now() - t) + " ms");
+
+// AREST_CASES=<golden tsv> AREST_CASES_OUT=<file>: each case of the table answered over the store booted once, as
+// main answers the address <case, name> (main:on over the booted store), one "<name>\tA(...)" a line; a bottom or an
+// empty text is <refused>, as the case tests record it.
+if (process.env.AREST_CASES) {
+  const ESC = { "\\": "\\\\", '"': '\\"', "\n": "\\n", "\r": "\\r", "\t": "\\t" };
+  const text = (s) => 'A("' + s.replace(/[\\"\n\r\t]/g, (c) => ESC[c]) + '")';
+  const rows = fs.readFileSync(process.env.AREST_CASES, "utf8").split(/\r?\n/).filter((l) => l.includes("\t")).map((l) => l.split("\t")[0]);
+  const out = [];
+  let refused = 0;
+  t = now();
+  for (const name of rows) {
+    let s;
+    try { const o = A.Ev("main:on", [store, ["case", name]]); s = String(o[0] === undefined ? "" : A.show(o[0])).trim(); }
+    catch (e) { s = ""; }
+    if (s === "") { s = "<refused>"; refused++; }
+    out.push(name + "\t" + text(s));
+  }
+  fs.writeFileSync(process.env.AREST_CASES_OUT, out.join("\n") + "\n");
+  console.log(rows.length + " cases, " + refused + " refused, " + (now() - t) + " ms");
+  process.exit(0);
+}
 if (TRACE) LAWS_STARTED = true;
 
 let bad = 0;

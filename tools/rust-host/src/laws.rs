@@ -45,6 +45,30 @@ fn run() -> i32 {
     for (n, c) in arest_host::profile(if std::env::var("AREST_PROFILE_ALL").is_ok() { usize::MAX } else { 60 }) { println!("  profile boot {} {}", c, n); }
     for l in arest_host::profile_callers(12) { println!("  callers {}", l); }
     for l in arest_host::profile_recomputed(25) { println!("  recomputed boot {}", l); }
+    // AREST_CASES=<golden tsv> AREST_CASES_OUT=<file>: each case of the table answered over the store booted once, as
+    // main answers the address <case, name> (main:on over the booted store), one "<name>\tA(...)" a line; a bottom
+    // or an empty text is <refused>, as the case tests record it.
+    if let Ok(golden) = std::env::var("AREST_CASES") {
+        let t = std::time::Instant::now();
+        let (mut out, mut refused, mut n) = (String::new(), 0, 0);
+        for line in std::fs::read_to_string(&golden).unwrap_or_default().lines() {
+            let name = match line.split_once('\t') { Some((k, _)) => k, None => continue };
+            n += 1;
+            let addr = arest_host::q(vec![store.clone(), arest_host::q(vec![arest_host::a("case"), arest_host::a(name)])]);
+            let mut s = match arest_host::ev(&arest_host::a("main:on"), &addr) {
+                Ok(arest_host::V::Q(v)) if !v.is_empty() => arest_host::show(&v[0]).trim().to_string(),
+                _ => String::new(),
+            };
+            if s.is_empty() { s = "<refused>".to_string(); refused += 1; }
+            out.push_str(name);
+            out.push('\t');
+            arest_host::write_value(&arest_host::a(&s), &mut out);
+            out.push('\n');
+        }
+        std::fs::write(std::env::var("AREST_CASES_OUT").unwrap_or_else(|_| "cases.out".to_string()), out).expect("cases");
+        println!("{} cases, {} refused, {} ms", n, refused, t.elapsed().as_millis());
+        return 0;
+    }
     let profiling = std::env::var("AREST_PROFILE").is_ok();
     if profiling { arest_host::profile_reset(); }
     let mut bad = 0;

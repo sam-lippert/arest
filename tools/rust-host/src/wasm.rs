@@ -159,6 +159,18 @@ pub extern "C" fn arest_boot_store() -> *const u8 {
     answer(crate::boot_store().map(|s| { STORE.with(|t| *t.borrow_mut() = Some(s)); String::new() }))
 }
 
+/// The text main answers for the address <case, name> over the booted store (main:on), E where it bottoms.
+#[no_mangle]
+pub unsafe extern "C" fn arest_case(p: *mut u8, n: usize) -> *const u8 {
+    let name = take(p, n);
+    let store = match STORE.with(|t| t.borrow().clone()) { Some(s) => s, None => return give(b'E', "no store: arest_boot_store first") };
+    match ev(&a("main:on"), &q(vec![store, q(vec![a("case"), a(&name)])])) {
+        Ok(V::Q(v)) if !v.is_empty() => give(b'V', &crate::show(&v[0])),
+        Ok(_) => give(b'V', ""),
+        Err(e) => give(b'E', &e),
+    }
+}
+
 /// Apply a named law (any lambda name) to the booted store; T or F is its answer, E its bottom, S a sequence.
 #[no_mangle]
 pub unsafe extern "C" fn arest_law(p: *mut u8, n: usize) -> *const u8 {

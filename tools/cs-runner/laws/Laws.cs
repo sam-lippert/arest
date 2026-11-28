@@ -62,6 +62,32 @@ public static class Laws
             var w = Stopwatch.StartNew();
             var store = Arest.Ev("main:boot", Arest.CELLS.ToArray());
             Console.WriteLine("boot " + w.ElapsedMilliseconds + " ms");
+            // AREST_CASES=<golden tsv> AREST_CASES_OUT=<file>: each case of the table answered over the store booted
+            // once, as main answers the address <case, name> (main:on over the booted store), one "<name>\tA(...)" a
+            // line; a bottom or an empty text is <refused>, as CasesTest records it.
+            var cases = Reader.Path("AREST_CASES", "");
+            if (cases != "")
+            {
+                var sb = new System.Text.StringBuilder();
+                int refused = 0;
+                w.Restart();
+                foreach (var line in File.ReadAllLines(cases))
+                {
+                    var tab = line.IndexOf('\t');
+                    if (tab < 0) continue;
+                    var name = line.Substring(0, tab);
+                    string s;
+                    try { var o = (object[])Arest.Ev("main:on", new object[] { store, new object[] { "case", name } }); s = (o.Length > 0 ? Arest.Show(o[0]) : "").Trim(); }
+                    catch (Exception) { s = ""; }
+                    if (s == "") { s = "<refused>"; refused++; }
+                    sb.Append(name).Append('\t');
+                    Spell(s, sb);
+                    sb.Append('\n');
+                }
+                File.WriteAllText(Reader.Path("AREST_CASES_OUT", "cases.out"), sb.ToString(), new System.Text.UTF8Encoding(false));
+                Console.WriteLine("cases, " + refused + " refused, " + w.ElapsedMilliseconds + " ms");
+                return 0;
+            }
             int bad = 0;
             foreach (var l in names)
             {
