@@ -5,6 +5,7 @@
 # T for every law, and the table says which did not.
 #
 #   sh tools/hosts-laws.sh [lambda-law-list] [host...]
+#   CASES=1 sh tools/hosts-laws.sh "" [host...]     the case table on each host, held to engine/shared/expected-cases.tsv
 #
 # Hosts: java js cs rust wasm (all by default), jstrict (Java with AREST_NO_TWINS and AREST_NO_MEMO: lambda as the
 # other hosts run it, with no memo and no twin to hide a cost), and solidity: the contracts lambda generates, built and tested
@@ -70,5 +71,13 @@ for h in $hosts; do
     s=$(date +%s)
     ( export AREST_LAMBDA="$root/arest" AREST_TESTS="$root/arest.tests" AREST_SCENARIOS="$root/engine/shared/scenarios.canon" AREST_CARRIERS="$base"; lawrun "$h" "$list" ) > "$out/$h.lambda.out" 2>&1
     printf "%-6s %-7s %6s %6s %8s\n" "$h" lambda "$(grep -cE '^test:' "$out/$h.lambda.out")" "$(grep -cE '^test:[^ ]+ T ' "$out/$h.lambda.out")" "$(( $(date +%s) - s ))"
+  fi
+  # CASES=1: the case table, each host's answers over a store booted once (AREST_CASES), held to the golden; the
+  # columns are the cases and those answered as the golden says, the rows that differ in <host>.cases.diff
+  if [ -n "${CASES:-}" ]; then
+    s=$(date +%s)
+    ( export AREST_LAMBDA="$root/arest" AREST_TESTS="$root/arest.tests" AREST_SCENARIOS="$root/engine/shared/scenarios.canon" AREST_CARRIERS="$base" AREST_CASES="$root/engine/shared/expected-cases.tsv" AREST_CASES_OUT="$out/$h.cases"; lawrun "$h" "" ) > "$out/$h.cases.out" 2>&1
+    set -- $(python -I "$here/cases-check.py" "$root/engine/shared/expected-cases.tsv" "$out/$h.cases" 2>/dev/null || true)
+    printf "%-6s %-7s %6s %6s %8s\n" "$h" cases "${1:-0}" "${2:-0}" "$(( $(date +%s) - s ))"
   fi
 done
