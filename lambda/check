@@ -1,0 +1,1098 @@
+DOC("Constraint families as canonical definitions in INTERSECTION SOURCE (one tuple literal, normal Python and normal Rust verbatim; see shared/theta.py for the discipline). The closed families are references into theta; uniqueness is a higher-order builder applied to the key roles, and exclusion is uniqueness applied to the entity role through the apply primitive (dynamic application, the base's own higher-order mechanism).");
+
+DOC("THE KERNEL`S CONSTRAINT OBJECTS (AREST.tex def:violation, :188-190). For a constraint c, V_c = (rho c):P, and V is their union. A constraint is an object <constraint, type, modality, spans> built from the store`s own Constraint rows, so a constraint the readings add is checked with no lambda change, and the rho of its type is a family over the theta-1 library above (kernel:families). A family answers the bindings that offend c, and a violation names c: <constraint, modality, binding>. A constraint no family takes yet is listed by kernel:unbuilt, never skipped in silence. MEASURED on Java over the base: 1,223 constraint objects in 2.4 s; uniqueness within one fact type answers no violation over the base, as the gate does; two rows of CIDRBlockHasBlockKind for one CIDR Block are both answered, and two of AccessRoleHasName for one Access Role are too, which the gate misses because no descriptor carries that fact type`s uniqueness. 618 constraints are unbuilt so far: external uniqueness and the other types.");
+DOC("<store> to <role, <fact type, position>> for every role FactTypeHasRole holds: a fact type's roles are minted as <fact type>.<n> for n from 1 to its role count (reflect:span_rid), so each slot is the minted id with its fact type and n. The rows are keyed by fact type once, and a row`s n is its place in that order less the rows of the fact types before it (theta:below), so no fact type`s rows are looked for among all the rows.");
+DEF("kernel:role_slots",
+    S(A("COMP"), S(A("ALPHA"), S(A("COMP"), S(A("CONS"), A("reflect:span_rid"), A("id")), S(A("CONS"), S(A("COMP"), N(1), N(2), N(2), N(1)), S(A("COMP"), A("-"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), A("theta:below"), S(A("CONS"), S(A("COMP"), N(1), N(2), N(1)), N(2)))))))), A("distr"), S(A("CONS"), S(A("COMP"), A("trans"), S(A("CONS"), S(A("COMP"), A("theta:iota"), A("length"), N(2)), N(2))), A("id")), S(A("COMP"), A("theta:keyed"), S(A("CONS"), K(N(1)), S(A("COMP"), A("system:pop_rows"), S(A("CONS"), K(A("FactTypeHasRole")), A("id")))))));
+DOC("<store> to the constraint objects <constraint, type, modality, spans>, each span <sequence number, position, fact type, n>, from the store's Constraint rows: ConstraintIsOfConstraintType, its modality, ConstraintSpan, and the span's Sequence Number and Position, keyed by the span's id <constraint>.<role> as the reflection mints it (reflect:span_rec). The modalities, the spans, the sequence numbers, the positions and the role slots are each keyed once (theta:keyed) before they are distributed to the constraints, so a constraint finds its modality and its spans, and a span its numbers and its slot, by key and not by a scan of the list.");
+DEF("kernel:constraints",
+    S(A("COMP"), S(A("ALPHA"), A("kernel:con_obj")), A("distr"), S(A("CONS"), S(A("COMP"), A("system:pop_rows"), S(A("CONS"), K(A("ConstraintIsOfConstraintType")), A("id"))), S(A("CONS"), S(A("COMP"), A("theta:keyed"), S(A("CONS"), K(N(1)), S(A("COMP"), A("system:pop_rows"), S(A("CONS"), K(A("ConstraintHasModalityOfModalityType")), A("id"))))), S(A("COMP"), A("theta:keyed"), S(A("CONS"), K(N(1)), S(A("COMP"), A("system:pop_rows"), S(A("CONS"), K(A("ConstraintSpan")), A("id"))))), S(A("COMP"), A("theta:keyed"), S(A("CONS"), K(N(1)), S(A("COMP"), A("system:pop_rows"), S(A("CONS"), K(A("ConstraintSpanHasSequenceNumber")), A("id"))))), S(A("COMP"), A("theta:keyed"), S(A("CONS"), K(N(1)), S(A("COMP"), A("system:pop_rows"), S(A("CONS"), K(A("ConstraintSpanHasPosition")), A("id"))))), S(A("COMP"), A("theta:keyed"), S(A("CONS"), K(N(1)), A("kernel:role_slots")))))));
+DOC("<<constraint, type>, <modalities, <constraint, role> spans, sequence numbers, positions, slots, each keyed by its first>> to the constraint object.");
+DEF("kernel:con_obj",
+    S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(2), N(1)), S(A("COMP"), A("theta:assoc_at"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(1), N(2)))), S(A("COMP"), S(A("ALPHA"), A("kernel:span_of")), A("distr"), S(A("CONS"), S(A("COMP"), S(A("ALPHA"), N(2)), A("theta:at_key"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(2), N(2)))), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(2))))));
+DOC("<role, <constraint, <modalities, spans, sequence numbers, positions, slots>>> to the span <sequence number, position, fact type, n>.");
+DEF("kernel:span_of",
+    S(A("COMP"), S(A("CONS"), N(1), N(2), S(A("COMP"), N(1), N(3)), S(A("COMP"), N(2), N(3))), S(A("CONS"), S(A("COMP"), A("theta:assoc_at"), S(A("CONS"), N(1), S(A("COMP"), N(3), N(2)))), S(A("COMP"), A("theta:assoc_at"), S(A("CONS"), N(1), S(A("COMP"), N(4), N(2)))), S(A("COMP"), A("theta:assoc_at"), S(A("CONS"), N(3), S(A("COMP"), N(5), N(2))))), S(A("CONS"), S(A("COMP"), A("implode"), S(A("CONS"), K(A(".")), S(A("CONS"), S(A("COMP"), N(1), N(2)), N(1)))), S(A("COMP"), N(2), N(2)), N(1))));
+DOC("<constraint object, sequence number> to that sequence's roles in Position order, each <fact type, n>.");
+DEF("kernel:seq",
+    S(A("COMP"), A("kernel:seq_order"),
+       S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("system:numtext"), N(1), N(1)), N(2))), S(A("CONS"), N(1)), K(PHI()))),
+          S(A("COMP"), A("distr"), S(A("CONS"), S(A("COMP"), N(4), N(1)), S(A("COMP"), A("system:numtext"), N(2)))))));
+DOC("<spans of one sequence> to their <fact type, n> in Position order: the span whose position is k, for k from 1 to their count.");
+DEF("kernel:seq_order",
+    S(A("COMP"), S(A("ALPHA"), A("kernel:seq_at")), A("distr"),
+       S(A("CONS"), S(A("COMP"), S(A("ALPHA"), A("system:numtext")), A("theta:iota"), A("length")), A("id"))));
+DEF("kernel:seq_at",
+    S(A("COMP"), N(1), A("theta:flatten"),
+       S(A("COMP"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("system:numtext"), N(2), N(1)), N(2))), S(A("CONS"), S(A("CONS"), S(A("COMP"), N(3), N(1)), S(A("COMP"), N(4), N(1)))), K(PHI()))),
+          S(A("COMP"), A("distr"), S(A("CONS"), N(2), N(1))))));
+DOC("The constraint families the kernel applies, <type, family>. A family takes <constraint object, store> and answers the bindings that offend the constraint, or # where it does not take the constraint's shape.");
+DEF("kernel:families", K(S(S(A("UC"), A("kernel:uc")))));
+DOC("<constraint object, store> to (rho c):P: its type's family applied to it, # where no family takes it.");
+DEF("kernel:rho",
+    S(A("COND"), S(A("COMP"), A("null"), A("theta:find_desc"), S(A("CONS"), S(A("COMP"), N(2), N(1)), A("kernel:families"))),
+       K(A("#")),
+       S(A("COMP"), A("apply"), S(A("CONS"), S(A("COMP"), N(2), A("theta:find_desc"), S(A("CONS"), S(A("COMP"), N(2), N(1)), A("kernel:families"))), A("id")))));
+DOC("<constraint object, store> to its first sequence's roles.");
+DEF("kernel:seq1", S(A("COMP"), A("kernel:seq"), S(A("CONS"), N(1), K(N(1)))));
+DOC("Uniqueness: within one fact type, the rows of its population that share the values at the spanned positions (constraints:uniqueness); a span across fact types (an external uniqueness) is not taken yet.");
+DEF("kernel:uc",
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("length"), A("theta:dedup"), S(A("COMP"), S(A("ALPHA"), N(1)), A("kernel:seq1"))), K(N(1)))),
+       S(A("COMP"), A("apply"), S(A("CONS"),
+          S(A("COMP"), A("constraints:uniqueness"), S(A("ALPHA"), N(2)), A("kernel:seq1")),
+          S(A("COMP"), A("system:pop_rows"), S(A("CONS"), S(A("COMP"), N(1), N(1), A("kernel:seq1")), N(2))))),
+       K(A("#"))));
+DOC("<store> to V over the constraints a family takes: <constraint, modality, binding> for each binding that offends it.");
+DEF("kernel:violations",
+    S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), A("kernel:viol_of")), A("distr"), S(A("CONS"), A("kernel:constraints"), A("id"))));
+DEF("kernel:viol_of",
+    S(A("COMP"), S(A("COND"), S(A("COMP"), A("atom"), N(2)), K(PHI()),
+          S(A("COMP"), S(A("ALPHA"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(3), N(1)), N(2))), A("distl"))),
+       S(A("CONS"), N(1), A("kernel:rho"))));
+DOC("<store> to <constraint, type> for each constraint no family takes yet: the kernel's V is complete only when this is empty.");
+DEF("kernel:unbuilt",
+    S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("kernel:rho"), K(A("#")))), S(A("CONS"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(2), N(1)))), K(PHI()))), A("distr"), S(A("CONS"), A("kernel:constraints"), A("id"))));
+
+DEF("cmd:sc_rows",
+    S(A("COMP"),
+       S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), S(A("CONST"), A("#")))),
+          S(A("CONST"), PHI()), A("theta:flatten")),
+       S(A("COMP"), A("ast:fetch"), S(A("CONS"), K(A("state:setcmp")), A("id")))));
+DOC("store to the preferred external uniquenesses system:ucs reads (preferred T, external F), each a row of rmap:ucrows.");
+DEF("cmd:xuc_ucs",
+    S(A("COMP"), A("theta:flatten"), S(A("COMP"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("and"), S(A("CONS"), S(A("COMP"), A("eq"), S(A("CONS"), N(2), K(A("T")))), S(A("COMP"), A("eq"), S(A("CONS"), N(3), K(A("F")))))), S(A("CONS"), A("id")), K(PHI()))), A("rmap:ucrows"))));
+DOC("A STYLE RULE A FUNCTION DECIDES. Five reply style rules need no judge, since a function decides each: a dash standing in for one, a sign-off, Markdown or a numbered list, a greeting on a line of its own, and a paragraph title. Each is decided here on the text, read as its non-blank lines and their words: the dash is an em or en dash or a spaced hyphen; the sign-off is a last line of at most four words that asks nothing and ends in a comma or no stop, or of at most two words whatever its end; markup is a line opening with #, -, *, a bullet, > or a list number such as 1., or ** or ` anywhere; the greeting is a first line, a Subject line set aside, of at most four words opening with hi, hello, hey, dear or greetings, followed by more; a title is a Subject line, or a line between the first and the last of at most six words with no stop and no mark. A decider reads only what its own constraints span (decide:text_rows): the role its subjects play, and the role their text fills, of another fact type or of the same one, so no app fact type is named here. Operand of decide:t_* a text, answering T or F; of decide:text_check <store, decider name, test>; of decide:style_* the store.");
+DEF("decide:clean",
+    S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("COMP"), S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("not"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A("\r"))))), S(A("CONS"), A("id")), K(PHI())))), A("chars")))));
+DEF("decide:words",
+    S(A("COMP"), S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("not"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A(""))))), S(A("CONS"), A("id")), K(PHI())))), S(A("COMP"), A("fed:split"), S(A("CONS"), K(A(" ")), A("id")))));
+DEF("decide:lines",
+    S(A("COMP"), S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("not"), S(A("COMP"), A("null"), A("decide:words"))), S(A("CONS"), A("id")), K(PHI())))), S(A("COMP"), A("fed:split"), S(A("CONS"), K(A("\n")), A("decide:clean")))));
+DEF("decide:nwords",
+    S(A("COMP"), A("length"), A("decide:words")));
+DEF("decide:end",
+    S(A("COMP"), A("1r"), A("chars"), A("1r"), A("decide:words")));
+DEF("decide:first",
+    S(A("COMP"), A("lex:lw"), N(1), A("decide:words")));
+DEF("decide:numbered",
+    S(A("COMP"), A("and"), S(A("CONS"), S(A("COMP"), A("charisdigit"), N(1), A("chars")), S(A("COMP"), A("and"), S(A("CONS"), S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), A("1r"), A("chars")), K(S(A("."))))), S(A("COMP"), A("not"), S(A("COMP"), A("gt"), S(A("CONS"), S(A("COMP"), A("length"), A("chars")), K(N(3))))))))));
+DEF("decide:md_line",
+    S(A("COMP"), A("or"), S(A("CONS"), S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), N(1), A("decide:words")), K(S(A("#"), A("##"), A("###"), A("-"), A("*"), A("•"), A(">"))))), S(A("COMP"), A("decide:numbered"), N(1), A("decide:words")))));
+DEF("decide:t_dash",
+    S(A("COMP"), A("or"), S(A("CONS"), S(A("COMP"), A("cn:contains"), S(A("CONS"), A("id"), K(A("—")))), S(A("COMP"), A("or"), S(A("CONS"), S(A("COMP"), A("cn:contains"), S(A("CONS"), A("id"), K(A("–")))), S(A("COMP"), A("cn:contains"), S(A("CONS"), A("id"), K(A(" - ")))))))));
+DEF("decide:signoff",
+    S(A("COMP"), A("and"), S(A("CONS"), S(A("COMP"), A("not"), S(A("COMP"), A("gt"), S(A("CONS"), A("decide:nwords"), K(N(4))))), S(A("COMP"), A("and"), S(A("CONS"), S(A("COMP"), A("not"), S(A("COMP"), A("eq"), S(A("CONS"), A("decide:end"), K(A("?"))))), S(A("COMP"), A("or"), S(A("CONS"), S(A("COMP"), A("or"), S(A("CONS"), S(A("COMP"), A("eq"), S(A("CONS"), A("decide:end"), K(A(",")))), S(A("COMP"), A("not"), S(A("COMP"), A("theta:member"), S(A("CONS"), A("decide:end"), K(S(A("."), A("?"), A("!")))))))), S(A("COMP"), A("not"), S(A("COMP"), A("gt"), S(A("CONS"), A("decide:nwords"), K(N(2))))))))))));
+DEF("decide:t_signed",
+    S(A("COND"), S(A("COMP"), A("null"), A("decide:lines")), K(A("F")), S(A("COMP"), A("decide:signoff"), A("1r"), A("decide:lines"))));
+DEF("decide:t_markup",
+    S(A("COMP"), A("or"), S(A("CONS"), S(A("COMP"), S(A("COMP"), A("not"), S(A("COMP"), A("null"), S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), A("decide:md_line"), S(A("CONS"), A("id")), K(PHI())))))), A("decide:lines")), S(A("COMP"), A("or"), S(A("CONS"), S(A("COMP"), A("cn:contains"), S(A("CONS"), A("id"), K(A("**")))), S(A("COMP"), A("cn:contains"), S(A("CONS"), A("id"), K(A("`")))))))));
+DEF("decide:opening",
+    S(A("COMP"), S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("not"), S(A("COMP"), A("eq"), S(A("CONS"), A("decide:first"), K(A("subject:"))))), S(A("CONS"), A("id")), K(PHI())))), A("decide:lines")));
+DEF("decide:t_greeting",
+    S(A("COND"), S(A("COMP"), A("not"), S(A("COMP"), A("gt"), S(A("CONS"), S(A("COMP"), A("length"), A("decide:opening")), K(N(1))))), K(A("F")), S(A("COMP"), S(A("COMP"), A("and"), S(A("CONS"), S(A("COMP"), A("theta:member"), S(A("CONS"), A("decide:first"), K(S(A("hi"), A("hi,"), A("hi!"), A("hello"), A("hello,"), A("hello!"), A("hey"), A("hey,"), A("dear"), A("greetings"), A("greetings,"))))), S(A("COMP"), A("not"), S(A("COMP"), A("gt"), S(A("CONS"), A("decide:nwords"), K(N(4))))))), N(1), A("decide:opening"))));
+DEF("decide:title_line",
+    S(A("COMP"), A("or"), S(A("CONS"), S(A("COMP"), A("eq"), S(A("CONS"), A("decide:first"), K(A("subject:")))), S(A("COMP"), A("and"), S(A("CONS"), S(A("COMP"), A("not"), S(A("COMP"), A("gt"), S(A("CONS"), A("decide:nwords"), K(N(6))))), S(A("COMP"), A("and"), S(A("CONS"), S(A("COMP"), A("not"), S(A("COMP"), A("theta:member"), S(A("CONS"), A("decide:end"), K(S(A("."), A("?"), A("!"), A(","), A(";"), A(":")))))), S(A("COMP"), A("not"), A("decide:md_line")))))))));
+DEF("decide:t_title",
+    S(A("COMP"), A("or"), S(A("CONS"), S(A("COMP"), S(A("COMP"), A("not"), S(A("COMP"), A("null"), S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("decide:first"), K(A("subject:")))), S(A("CONS"), A("id")), K(PHI())))))), A("decide:lines")), S(A("COND"), S(A("COMP"), A("gt"), S(A("CONS"), S(A("COMP"), A("length"), A("decide:lines")), K(N(2)))), S(A("COMP"), S(A("COMP"), A("not"), S(A("COMP"), A("null"), S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), A("decide:title_line"), S(A("CONS"), A("id")), K(PHI())))))), A("tl"), A("tlr"), A("decide:lines")), K(A("F"))))));
+DEF("decide:sym_cons",
+    S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COMP"), A("main:col1_where2"), S(A("CONS"), S(A("COMP"), A("system:pop_rows"), S(A("CONS"), K(A("ConstraintIsDecidedByPredicate")), N(2))), N(1)))), A("distr"), S(A("CONS"), S(A("COMP"), A("main:col1_where2"), S(A("CONS"), S(A("COMP"), A("system:pop_rows"), S(A("CONS"), K(A("PredicateHasSymbolName")), N(1))), N(2))), N(1))));
+DEF("decide:sym_roles",
+    S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COMP"), A("ui:col2_where1"), S(A("CONS"), S(A("COMP"), A("system:pop_rows"), S(A("CONS"), K(A("ConstraintSpansRole")), N(2))), N(1)))), A("distr"), S(A("CONS"), A("decide:sym_cons"), N(1))));
+DEF("decide:roles_at",
+    S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("check:role_pos"), N(1)), N(2))), S(A("CONS"), N(1)), K(PHI()))), A("distr")));
+DEF("decide:ft_rows",
+    S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COMP"), A("system:pop_rows"), S(A("CONS"), S(A("COMP"), A("schema:role_ft"), N(1)), N(2)))), A("distr")));
+DEF("decide:span_rows",
+    S(A("COMP"), S(A("COND"), S(A("COMP"), A("null"), N(2)), N(3), S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(2))), S(A("CONS"), N(1)), K(PHI()))), A("distr"), S(A("CONS"), N(3), S(A("COMP"), S(A("ALPHA"), N(1)), N(1))))), S(A("CONS"), S(A("COMP"), A("decide:ft_rows"), S(A("CONS"), S(A("COMP"), A("decide:roles_at"), S(A("CONS"), N(1), K(N(1)))), N(2))), S(A("COMP"), A("decide:roles_at"), S(A("CONS"), N(1), K(N(2)))), S(A("COND"), S(A("COMP"), A("null"), S(A("COMP"), A("decide:roles_at"), S(A("CONS"), N(1), K(N(2))))), S(A("COMP"), A("decide:ft_rows"), S(A("CONS"), S(A("COMP"), A("decide:roles_at"), S(A("CONS"), N(1), K(N(1)))), N(2))), S(A("COMP"), A("decide:ft_rows"), S(A("CONS"), S(A("COMP"), A("decide:roles_at"), S(A("CONS"), N(1), K(N(2)))), N(2)))))));
+DEF("decide:text_rows",
+    S(A("COMP"), A("decide:span_rows"), S(A("CONS"), A("decide:sym_roles"), N(1))));
+DEF("decide:text_check",
+    S(A("COMP"), A("theta:dedup"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("apply"), S(A("CONS"), N(2), S(A("COMP"), N(2), N(1)))), K(A("T")))), S(A("CONS"), S(A("COMP"), N(1), N(1))), K(PHI()))), A("distr"), S(A("CONS"), S(A("COMP"), A("decide:text_rows"), S(A("CONS"), N(1), N(2))), N(3))));
+DEF("decide:style_dash",
+    S(A("COMP"), A("decide:text_check"), S(A("CONS"), A("id"), K(A("decide:style_dash")), K(A("decide:t_dash")))));
+DEF("decide:style_signed",
+    S(A("COMP"), A("decide:text_check"), S(A("CONS"), A("id"), K(A("decide:style_signed")), K(A("decide:t_signed")))));
+DEF("decide:style_markup",
+    S(A("COMP"), A("decide:text_check"), S(A("CONS"), A("id"), K(A("decide:style_markup")), K(A("decide:t_markup")))));
+DEF("decide:style_greeting",
+    S(A("COMP"), A("decide:text_check"), S(A("CONS"), A("id"), K(A("decide:style_greeting")), K(A("decide:t_greeting")))));
+DEF("decide:style_title",
+    S(A("COMP"), A("decide:text_check"), S(A("CONS"), A("id"), K(A("decide:style_title")), K(A("decide:t_title")))));
+DOC("DECIDED DEONTICS: A RULE A FUNCTION DECIDES. The deontics split into the deterministic ones that may be calculated by function and the semantic ones requiring judgment. core.md already says how a function decides one: `Constraint is decided by Predicate`, with the Predicate bound by a Module Path and a Symbol Name. This family reads it. A Predicate whose Module Path is 'arest' is bound to this file, so its Symbol Name names a DEF here. That DEF is applied only when decide:deciders lists it, so a row in a store can never make every write run an arbitrary DEF. A decider takes the store and answers the instances that violate its rule. Each becomes the same row a judge's verdict is, <constraint, deontic, instance>, computed on every write like the other deontic families and never refused. A Predicate bound to any other module is a host's to perform, and answers nothing here yet.");
+DEF("decide:deciders",
+    K(S(A("decide:ring_same_type"), A("decide:n_minus_one"), A("decide:objectified_spanning"), A("decide:ring_complete"), A("decide:refmode_restated"), A("decide:vc_types"), A("decide:ssrf"), A("decide:role_typing"), A("decide:yield_coverage"), A("decide:unfilled_roles"), A("decide:moore_mealy"), A("decide:cycle_exit"), A("decide:declared_once"), A("decide:in_domain"), A("decide:style_dash"), A("decide:style_signed"), A("decide:style_markup"), A("decide:style_greeting"), A("decide:style_title"))));
+DOC("A FUNCTION IS DECLARED IN AT MOST ONE DOMAIN (core.md). decide:dio_rows is the rule over the rows of Function is declared in Domain, <Function, Domain>: each Function that two or more distinct Domains declare, once. The rows of one Function are found by csdp:matches, which a host answers by an index, so the rule is one pass. decide:declared_once reads the population from the store, the reflection reflect:declared_in installs.");
+DEF("decide:dio_rows",
+    S(A("COMP"), A("theta:flatten"),
+       S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("gt"), S(A("CONS"), S(A("COMP"), A("length"), A("theta:dedup"), S(A("ALPHA"), N(2)), A("csdp:matches")), K(N(1)))), S(A("CONS"), N(1)), K(PHI()))),
+       A("distr"),
+       S(A("CONS"), S(A("COMP"), A("theta:dedup"), S(A("ALPHA"), N(1))), A("id"))));
+DEF("decide:declared_once",
+    S(A("COMP"), A("decide:dio_rows"), S(A("COMP"), A("system:pop_rows"), S(A("CONS"), K(A("FunctionIsDeclaredInDomain")), A("id")))));
+DOC("A FUNCTION A STORE HOLDS BELONGS TO THAT STORE`S DOMAIN. A function`s domain is the database in which it`s contained: a Function belongs to a Domain means its cell lives in that domain`s sub-store, containment and restriction being the materialized and derived views of the same tenant (core.md:788-806). So the obligation that each Function that is not some Object Type Instance belongs to some Domain (core.md, Constraint 'function-in-some-domain', decided as 'function-declared-in-one-domain' is at core.md:827-833) is met by the store a Function is in, and no row is filed for it: in a store that declares some Domain every Function it holds belongs to one, and none violates it. decide:id_rows is the rule over rows, <the store`s Domains, the rows of Object Type Instance is instance of Object Type, the rows of Function belongs to Domain>: nothing where the store declares a Domain; else each instance of Function that is no Object Type Instance and belongs to no Domain by a row, once. Which Domain, where a store declares several, is not this rule`s to say. decide:in_domain asks the store`s Domains first, the instances of Domain (decide:id_domains), and reads the other two populations only where it declares none. The bare sentence it replaces was read as a prohibition over a filed row (DEO:p:ObjectTypeInstanceIsInstanceOfObjectType), and once the reader filed no row for an instance, every Function a write created was warned: test:write_who`s and test:deo_uniq`s fact POSTs answered 200 committed_with_violations, and test:navigate`s submit an alert, for gw-g, du-f and f-new.");
+DEF("decide:id_rows",
+    S(A("COND"), S(A("COMP"), A("not"), A("null"), N(1)), K(PHI()),
+       S(A("COMP"), A("theta:dedup"), A("theta:setminus"), S(A("CONS"), S(A("COMP"), A("theta:setminus"), S(A("CONS"), S(A("COMP"), S(A("ALPHA"), N(1)), S(A("COMP"), A("csdp:matches_at"), S(A("CONS"), K(N(2)), K(A("Function")), N(2)))), S(A("COMP"), S(A("ALPHA"), N(1)), S(A("COMP"), A("csdp:matches_at"), S(A("CONS"), K(N(2)), K(A("Object Type Instance")), N(2)))))), S(A("COMP"), S(A("ALPHA"), N(1)), N(3))))));
+DOC("<store> to the Domains it declares: the instances of Domain, as Object Type Instance is instance of Object Type holds them.");
+DEF("decide:id_domains",
+    S(A("COMP"), A("csdp:matches_at"), S(A("CONS"), K(N(2)), K(A("Domain")), S(A("COMP"), A("system:pop_rows"), S(A("CONS"), K(A("ObjectTypeInstanceIsInstanceOfObjectType")), A("id"))))));
+DEF("decide:in_domain",
+    S(A("COND"), S(A("COMP"), A("null"), A("decide:id_domains")), S(A("COMP"), A("decide:id_rows"), S(A("CONS"), K(PHI()), S(A("COMP"), A("system:pop_rows"), S(A("CONS"), K(A("ObjectTypeInstanceIsInstanceOfObjectType")), A("id"))), S(A("COMP"), A("system:pop_rows"), S(A("CONS"), K(A("FunctionBelongsToDomain")), A("id"))))), K(PHI())));
+DOC("A DECIDED VIOLATION IS RECORDED AS A FACT (metamodel/outcomes.md: facts are events, so the violation is a fact too, and a violation raises an event). The judge wrote its verdicts as Violations (outcomes.md) and a decider`s were only reported in a write`s answer, so a machine could take no transition on one: a draft broke a style rule and nothing could correct it. After a write commits, the host asks record:new_violations for the decided violations that write introduced -- those decided over the store it left and not over the store before it -- that no Violation already names, and asserts each one`s facts together, its mandatory roles among them: Violation:<constraint>:<instance> is of the constraint, triggered by the instance, has the constraint`s Text (its name where it has none), Severity warning, and occurred at the write`s time. An instance that is no single name is not recorded. Operand of record:new_violations <store before, store after, time>, answering one fact list per violation; of record:viol_facts <decided row, time, store>; of record:pick <decided row, held violation ids, time, store>.");
+DEF("record:vid",
+    S(A("COMP"), A("implode"), S(A("CONS"), K(A(":")), S(A("CONS"), K(A("Violation")), N(1), N(3)))));
+DEF("record:vtext",
+    S(A("COMP"), S(A("COND"), S(A("COMP"), A("null"), N(2)), N(1), N(2)), S(A("CONS"), N(1), S(A("COMP"), A("drive:field"), S(A("CONS"), N(1), S(A("COMP"), A("system:pop_rows"), S(A("CONS"), K(A("ConstraintHasText")), N(2))))))));
+DEF("record:viol_facts",
+    S(A("CONS"), S(A("CONS"), K(A("ViolationIsOfConstraint")), S(A("COMP"), A("record:vid"), N(1)), S(A("COMP"), N(1), N(1))), S(A("CONS"), K(A("ViolationIsTriggeredByObjectTypeInstance")), S(A("COMP"), A("record:vid"), N(1)), S(A("COMP"), N(3), N(1))), S(A("CONS"), K(A("ViolationHasText")), S(A("COMP"), A("record:vid"), N(1)), S(A("COMP"), A("record:vtext"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(3)))), S(A("CONS"), K(A("ViolationHasSeverity")), S(A("COMP"), A("record:vid"), N(1)), K(A("warning"))), S(A("CONS"), K(A("ViolationOccurredAtTimestamp")), S(A("COMP"), A("record:vid"), N(1)), N(2))));
+DEF("record:pick",
+    S(A("COND"), S(A("COMP"), A("atom"), N(3), N(1)), S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), A("record:vid"), N(1)), N(2))), K(PHI()), S(A("CONS"), S(A("COMP"), A("record:viol_facts"), S(A("CONS"), N(1), N(3), N(4))))), K(PHI())));
+DEF("record:new_violations",
+    S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COMP"), A("record:pick"), S(A("CONS"), N(1), S(A("COMP"), N(1), N(2)), S(A("COMP"), N(2), N(2)), S(A("COMP"), N(3), N(2))))), A("distr"), S(A("CONS"), S(A("COMP"), A("theta:setminus"), S(A("CONS"), S(A("COMP"), A("cmd:dec_viols"), N(2)), S(A("COMP"), A("cmd:dec_viols"), N(1)))), S(A("CONS"), S(A("COMP"), S(A("ALPHA"), N(1)), S(A("COMP"), A("system:pop_rows"), S(A("CONS"), K(A("ViolationIsOfConstraint")), N(2)))), N(3), N(2)))));
+DOC("RING CONSTRAINTS SPAN TWO ROLES OF ONE TYPE (core.md, ring validity). A ring constraint, one whose Constraint Type has Constraint Type Family 'ring', breaks the rule when it does not span exactly two Roles, or when the two are not played by one Object Type: `No Customer is subtype of Address` has nothing to forbid. decide:rst_rows is the rule over the four populations it reads, <ConstraintIsOfConstraintType, ConstraintTypeHasConstraintTypeFamily, ConstraintSpan, ObjectTypePlaysRole>, so test:decided_ring holds it to literal rows. decide:ring_same_type reads the four from the store.");
+DEF("decide:rst_types",
+    S(A("COMP"), A("theta:flatten"),
+       S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(2), K(A("ring")))), S(A("CONS"), N(1)), K(PHI()))),
+       N(2)));
+DEF("decide:rst_rings",
+    S(A("COMP"), A("theta:flatten"),
+       S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), N(2), N(1)), N(2))), S(A("CONS"), S(A("COMP"), N(1), N(1))), K(PHI()))),
+       A("distr"),
+       S(A("CONS"), N(1), A("decide:rst_types"))));
+DEF("decide:rst_roles",
+    S(A("COMP"), A("theta:flatten"),
+       S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(2)), N(1))), S(A("CONS"), S(A("COMP"), N(2), N(2))), K(PHI()))),
+       A("distl"),
+       S(A("CONS"), N(1), S(A("COMP"), N(3), N(2)))));
+DEF("decide:rst_player",
+    S(A("COMP"), A("theta:flatten"),
+       S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(2), N(2)), N(1))), S(A("CONS"), S(A("COMP"), N(1), N(2))), K(PHI()))),
+       A("distl"),
+       A("id")));
+DEF("decide:rst_rp",
+    S(A("COMP"),
+       S(A("CONS"), N(1), S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), A("decide:rst_player")), A("distr"), A("id"))),
+       S(A("CONS"), A("decide:rst_roles"), S(A("COMP"), N(4), N(2)))));
+DEF("decide:rst_ok",
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("length"), N(1)), K(N(2)))),
+       S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("length"), N(2)), K(N(2)))),
+          S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(2)), S(A("COMP"), N(2), N(2)))),
+          K(A("F"))),
+       K(A("F"))));
+DEF("decide:rst_rows",
+    S(A("COMP"), A("theta:flatten"),
+       S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("decide:rst_ok"), A("decide:rst_rp")), K(PHI()), S(A("CONS"), N(1)))),
+       A("distr"),
+       S(A("CONS"), A("decide:rst_rings"), A("id"))));
+DEF("decide:ring_same_type",
+    S(A("COMP"), A("decide:rst_rows"),
+       S(A("CONS"),
+          S(A("COMP"), A("system:pop_rows"), S(A("CONS"), K(A("ConstraintIsOfConstraintType")), A("id"))),
+          S(A("COMP"), A("system:pop_rows"), S(A("CONS"), K(A("ConstraintTypeHasConstraintTypeFamily")), A("id"))),
+          S(A("COMP"), A("system:pop_rows"), S(A("CONS"), K(A("ConstraintSpan")), A("id"))),
+          S(A("COMP"), A("system:pop_rows"), S(A("CONS"), K(A("ObjectTypePlaysRole")), A("id"))))));
+DOC("A UNIQUENESS SPANS AT LEAST n-1 ROLES, AND AN OBJECTIFIED FACT TYPE HAS ONE THAT SPANS THEM ALL (validation.md, Arity Decomposition and Objectification Spanning). Both read the descriptors, <name, players, ucs, mands, rows>, because a descriptor states every uniqueness as the role positions it spans. The store's Constraint population does not: an n-ary fact type reaches the store through its nesting, so its uniquenesses are spans over the link fact types the relational map makes, and a large app`s store holds no span over the roles of any of its fourteen n-ary fact types. decide:nm1_rows answers each fact type with a uniqueness over fewer than arity minus one roles, the elementarity check csdp:s7 makes over one fixed example and the compile never made over an app's readings. decide:obj_rows answers each fact type system:nestings objectifies that has no uniqueness over all its roles (Halpin 2020: objectification needs a spanning uniqueness), where a unary's one role spans it.");
+DEF("decide:nm1_bad",
+    S(A("COMP"), A("lt"), S(A("CONS"), S(A("COMP"), A("length"), N(1)), S(A("COMP"), A("-"), S(A("CONS"), N(2), K(N(1)))))));
+DEF("decide:nm1_one",
+    S(A("COND"),
+       S(A("COMP"), A("not"), A("fp:and_all"), S(A("ALPHA"), S(A("COMP"), A("not"), A("decide:nm1_bad"))), A("distr"), S(A("CONS"), N(3), S(A("COMP"), A("length"), N(2)))),
+       S(A("CONS"), N(1)),
+       K(PHI())));
+DEF("decide:nm1_rows",
+    S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), A("decide:nm1_one"))));
+DEF("decide:n_minus_one",
+    S(A("COMP"), A("decide:nm1_rows"), A("store:fts")));
+DEF("decide:obj_spans",
+    S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("length"), N(1)), N(2))));
+DEF("decide:obj_ok",
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("length"), N(2)), K(N(1)))),
+       K(A("T")),
+       S(A("COMP"), A("not"), A("fp:and_all"), S(A("ALPHA"), S(A("COMP"), A("not"), A("decide:obj_spans"))), A("distr"), S(A("CONS"), N(3), S(A("COMP"), A("length"), N(2))))));
+DEF("decide:obj_one",
+    S(A("COMP"),
+       S(A("COND"), S(A("COMP"), A("null"), N(2)), K(PHI()),
+          S(A("COND"), S(A("COMP"), A("decide:obj_ok"), N(2)), K(PHI()), S(A("CONS"), N(1)))),
+       S(A("CONS"), S(A("COMP"), N(2), N(1)), S(A("COMP"), A("theta:find_desc"), S(A("CONS"), S(A("COMP"), N(2), N(1)), N(2))))));
+DEF("decide:obj_rows",
+    S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), A("decide:obj_one")), A("distr")));
+DEF("decide:objectified_spanning",
+    S(A("COMP"), A("decide:obj_rows"), S(A("CONS"), A("system:nestings"), A("store:fts"))));
+DOC("A SAME-TYPE BINARY DECLARES ITS RING (validation.md, Ring Constraint Completeness): an asserted fact type with two roles played by one object type has a ring constraint. The players are state:declared's, the object types the reading names, because a descriptor's are the identifying supertype and makes every binary over two subtypes of Function look like a ring: 108 such candidates on the metamodel. decide:rc_rows answers each fact type whose two players are equal, that state:rings gives no ring, and that state:derived does not mark fully derived, since a fully derived population is a theorem of its rules and its rules carry the ring answer. The permission beside the rule is honored as written: a reading with a capitalized word right before a role (`{0} is child of Parent {1}`), or another object type whose name ends in this one's as a word (`Personal Data` beside `Data`), marks a compound-noun reading rather than a missing ring, and is no violation. As a word, because state:otmeta names every objectified fact type too, and `FactIsOfFunction` ending in `Function` excused every Function ring until the suffix had to follow a space.");
+DEF("decide:rc_same",
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("length"), N(2)), K(N(2)))),
+       S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(2)), S(A("COMP"), N(2), N(2)))),
+       K(A("F"))));
+DEF("decide:rc_brace",
+    S(A("COND"), S(A("COMP"), A("null"), A("chars")), K(A("F")),
+       S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), A("chars")), K(A("{"))))));
+DEF("decide:rc_capbefore",
+    S(A("COMP"), A("and"),
+       S(A("CONS"),
+          S(A("COMP"), A("decide:rc_brace"), N(2)),
+          S(A("COMP"), A("and"), S(A("CONS"), S(A("COMP"), A("charisup"), N(1)), S(A("COMP"), A("not"), S(A("COMP"), A("decide:rc_brace"), N(1))))))));
+DEF("decide:rc_cap",
+    S(A("COND"), S(A("COMP"), A("lt"), S(A("CONS"), A("length"), K(N(2)))), K(A("F")),
+       S(A("COMP"), A("not"), A("fp:and_all"),
+          S(A("COMP"), S(A("ALPHA"), S(A("COMP"), A("not"), A("decide:rc_capbefore"))),
+             S(A("COMP"), A("trans"), S(A("CONS"), S(A("COMP"), A("reverse"), A("tl"), A("reverse")), A("tl")))))));
+DEF("decide:rc_endsin",
+    S(A("COMP"), A("read:endswith"),
+       S(A("CONS"),
+          S(A("COMP"), A("apndl"), S(A("CONS"), K(A(" ")), S(A("COMP"), A("chars"), N(1)))),
+          S(A("COMP"), A("chars"), N(2)))));
+DEF("decide:rc_perm",
+    S(A("COMP"), A("fp:or2"),
+       S(A("CONS"),
+          S(A("COMP"), A("not"), A("fp:and_all"), S(A("ALPHA"), S(A("COMP"), A("not"), A("decide:rc_cap"))),
+             S(A("COND"), A("null"), K(PHI()), N(3)), S(A("COMP"), A("theta:find_desc"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(2)))),
+          S(A("COMP"), A("not"), A("fp:and_all"), S(A("ALPHA"), S(A("COMP"), A("not"), A("decide:rc_endsin"))),
+             A("distl"), S(A("CONS"), S(A("COMP"), N(1), N(2), N(1)), N(3))))));
+DEF("decide:rc_one",
+    S(A("COND"),
+       S(A("COMP"), A("and"),
+          S(A("CONS"),
+             S(A("COMP"), A("decide:rc_same"), N(1)),
+             S(A("COMP"), A("and"),
+                S(A("CONS"),
+                   S(A("COMP"), A("not"), S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), S(A("ALPHA"), N(1)), N(1), N(2))))),
+                   S(A("COMP"), A("not"), S(A("COMP"), A("fp:or2"), S(A("CONS"), S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("CONS"), S(A("COMP"), N(1), N(1)), K(A("full"))), S(A("COMP"), N(2), N(2)))), S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("CONS"), S(A("COMP"), N(1), N(1)), K(A("derived-and-stored"))), S(A("COMP"), N(2), N(2))))))))))),
+       S(A("COND"),
+          S(A("COMP"), A("decide:rc_perm"), S(A("CONS"), N(1), S(A("COMP"), N(3), N(2)), S(A("COMP"), N(4), N(2)))),
+          K(PHI()),
+          S(A("CONS"), S(A("COMP"), N(1), N(1)))),
+       K(PHI())));
+DEF("decide:rc_rows",
+    S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), A("decide:rc_one")), A("distr"),
+       S(A("CONS"), N(1), S(A("CONS"), N(2), N(3), N(4), N(5)))));
+DEF("decide:ring_complete",
+    S(A("COMP"), A("decide:rc_rows"),
+       S(A("CONS"),
+          S(A("COMP"), A("system:cellrows"), S(A("CONS"), K(A("state:declared")), A("id"))),
+          A("system:rings"),
+          S(A("COMP"), A("system:cellrows"), S(A("CONS"), K(A("state:derived")), A("id"))),
+          A("system:readings"),
+          S(A("COMP"), S(A("ALPHA"), N(1)), A("system:otkinds")))));
+DOC("A REFERENCE MODE IS NOT RESTATED AS A SEPARATE FACT TYPE (validation.md, Reference Mode Redundancy). The mode mints the value type and the identifying fact type, which system:schemereadings lists by name and players. decide:rm_rows answers each declared binary under another name over the same two players, in either order, whose descriptor holds a uniqueness on the value's role: there the value identifies the entity a second time. A binary over the same players without that uniqueness (`Person had former Person Id`) says something else, and is no restatement. The players are state:declared's, as for rings.");
+DEF("decide:rm_ucs",
+    S(A("COMP"), S(A("COND"), A("null"), K(PHI()), N(3)), A("theta:find_desc")));
+DEF("decide:rm_match",
+    S(A("COMP"), A("and"),
+       S(A("CONS"),
+          S(A("COMP"), A("not"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(1), N(2)))),
+          S(A("COMP"), A("fp:or2"),
+             S(A("CONS"),
+                S(A("COMP"), A("and"), S(A("CONS"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(2), N(1)), S(A("COMP"), N(2), N(2)))), S(A("COMP"), A("theta:member"), S(A("CONS"), K(S(N(2))), N(3))))),
+                S(A("COMP"), A("and"), S(A("CONS"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(2), N(1)), S(A("COMP"), A("reverse"), S(A("COMP"), N(2), N(2))))), S(A("COMP"), A("theta:member"), S(A("CONS"), K(S(N(1))), N(3))))))))));
+DEF("decide:rm_any",
+    S(A("COMP"), A("not"), A("fp:and_all"), S(A("ALPHA"), S(A("COMP"), A("not"), A("decide:rm_match"))),
+       S(A("ALPHA"), S(A("CONS"), N(1), S(A("COMP"), N(1), N(2)), S(A("COMP"), N(2), N(2)))),
+       A("distr"),
+       S(A("CONS"), N(2), S(A("CONS"), N(1), N(3)))));
+DOC("ONLY A READING OVER THE SAME TWO PLAYERS CAN RESTATE ONE. decide:rm_match holds only for a scheme reading whose players are the binary`s, in its order or reversed, so decide:rm_any over every scheme reading answers what it answers over those alone. decide:rm_cands is those: <declared row, scheme readings> to the readings with the binary`s players, then those with them reversed, each an equality filter over distr, which an index can answer. decide:rm_one asks for the binary`s uniquenesses only when there is a candidate. Measured before: on a large app`s store every write spent 641 ms of its 676 ms of decided constraints here, 1.8 million decide:rm_match calls, every declared fact type against every scheme reading.");
+DEF("decide:rm_cands",
+    S(A("COMP"), A("cat"),
+       S(A("CONS"),
+          S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(2), N(1)), S(A("COMP"), N(2), N(2)))), S(A("CONS"), N(1)), K(PHI()))), A("distr"), S(A("CONS"), N(2), N(1))),
+          S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(2), N(1)), S(A("COMP"), A("reverse"), S(A("COMP"), N(2), N(2))))), S(A("CONS"), N(1)), K(PHI()))), A("distr"), S(A("CONS"), N(2), N(1))))));
+DEF("decide:rm_one",
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("length"), N(2), N(1)), K(N(2)))),
+       S(A("COMP"),
+          S(A("COND"), S(A("COMP"), A("null"), N(2)), K(PHI()),
+             S(A("COMP"),
+                S(A("COND"), A("decide:rm_any"), S(A("CONS"), S(A("COMP"), N(1), N(1))), K(PHI())),
+                S(A("CONS"), N(1), N(2), S(A("COMP"), A("decide:rm_ucs"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(3)))))),
+          S(A("CONS"), N(1), S(A("COMP"), A("decide:rm_cands"), S(A("CONS"), N(1), S(A("COMP"), N(1), N(2)))), S(A("COMP"), N(2), N(2)))),
+       K(PHI())));
+DEF("decide:rm_rows",
+    S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), A("decide:rm_one")), A("distr"),
+       S(A("CONS"), N(1), S(A("CONS"), N(2), N(3)))));
+DEF("decide:refmode_restated",
+    S(A("COMP"), A("decide:rm_rows"),
+       S(A("CONS"),
+          S(A("COMP"), A("system:cellrows"), S(A("CONS"), K(A("state:declared")), A("id"))),
+          A("system:schemereadings"),
+          A("store:fts"))));
+DOC("A VALUE COMPARISON COMPARES ONE CONCEPTUAL DATA TYPE (validation.md, Value Comparison Type Compatibility): every role a Constraint of Constraint Type 'VC' spans is played by an object type of the same Conceptual Data Type. decide:vc_rows reads the rows decide:ring_same_type reads plus ObjectTypeHasConceptualDataType, reusing decide:rst_rp for the spanned roles and their players, and answers each VC constraint whose players do not all carry one and the same data type. No store holds a VC Constraint yet: a value comparison reaches a store as the comparison in a derivation rule`s condition (`where X is before Y`), not as a Constraint row, so this answers nothing until one is materialized, and test:decided_vc is what holds it.");
+DEF("decide:vc_cdts",
+    S(A("COMP"), A("theta:flatten"),
+       S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(2)), N(1))), S(A("CONS"), S(A("COMP"), N(2), N(2))), K(PHI()))),
+       A("distl"),
+       A("id")));
+DEF("decide:vc_ok",
+    S(A("COMP"),
+       S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("length"), N(1)), S(A("COMP"), A("length"), N(2)))),
+          S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("length"), A("theta:dedup"), N(2)), K(N(1)))),
+          K(A("F"))),
+       S(A("CONS"), N(2), S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), A("decide:vc_cdts")), A("distr"), S(A("CONS"), N(2), N(3))))));
+DEF("decide:vc_rows",
+    S(A("COMP"), A("theta:flatten"),
+       S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("decide:vc_ok"), S(A("CONS"), A("decide:rst_roles"), S(A("COMP"), N(2), A("decide:rst_rp")), S(A("COMP"), N(5), N(2)))), K(PHI()), S(A("CONS"), N(1)))),
+       A("distr"),
+       S(A("CONS"),
+          S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(2), K(A("VC")))), S(A("CONS"), N(1)), K(PHI()))), N(1)),
+          A("id"))));
+DEF("decide:vc_types",
+    S(A("COMP"), A("decide:vc_rows"),
+       S(A("CONS"),
+          S(A("COMP"), A("system:pop_rows"), S(A("CONS"), K(A("ConstraintIsOfConstraintType")), A("id"))),
+          K(PHI()),
+          S(A("COMP"), S(A("ALPHA"), N(1)), S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("value:as_int"), S(A("COMP"), A("solve:assoc"), S(A("CONS"), S(A("COMP"), A("implode"), S(A("CONS"), K(A(".")), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(2), N(1))))), N(2)))), K(N(1)))), S(A("CONS"), A("id")), K(PHI())))), A("distr"), S(A("CONS"), S(A("COMP"), A("system:pop_rows"), S(A("CONS"), K(A("ConstraintSpan")), A("id"))), S(A("COMP"), A("system:pop_rows"), S(A("CONS"), K(A("ConstraintSpanHasPosition")), A("id"))))),
+          S(A("COMP"), A("system:pop_rows"), S(A("CONS"), K(A("ObjectTypePlaysRole")), A("id"))),
+          S(A("COMP"), A("system:pop_rows"), S(A("CONS"), K(A("ObjectTypeHasConceptualDataType")), A("id"))))));
+DOC("A CONSTRAINT FILLS THE ROLES IT CONSTRAINS (core.md, Check-Readings Deontic Obligations, Layer 4). A Constraint with unfilled roles is a deontic warning and not a refusal, because it is valid to keep the constraint and span it across different roles after a delete. A retract keeps a Constraint whose spans or Roles went, so what the delete leaves is said here, as a deontic violation of 'constraint-roles-filled' on the Constraint. A Constraint that spans no Role at all is core.md`s `It is obligatory that each Constraint spans some Role`, a mark cmd:dv_mem checks. A span is numbered by its Sequence Number and Position, and a Constraint that spans some Role leaves one unfilled when a sequence below its highest has no span (decide:ur_seqgap), or a position below the highest of its sequence none (decide:ur_posgap); when a sequence lacks a position the one after it has (decide:ur_down) or the one before it has (decide:ur_up), since every sequence of a constraint holds as many roles as the others; when a subset, equality or exclusion constraint has fewer than two sequences (decide:ur_fewseq); or when a value comparison, exclusive-or or inclusive-or constraint spans one Role (decide:ur_fewroles). A span the readings state without its numbers, as the decided obligations` own, is read by the last rule only. Each rule but the last is a difference of sets over the numbered spans` triples <constraint, sequence, position> and their pairs <constraint, sequence>, so no constraint is asked of every span, which matters because the decider runs at every write; the last asks only the few constraints of its three types. decide:ur_rows is the rule over <ConstraintIsOfConstraintType, ConstraintSpan, ConstraintSpanHasSequenceNumber, ConstraintSpanHasPosition>, so test:decided_unfilled holds it to literal rows; decide:unfilled_roles reads the four from the store. <span row, <sequence numbers, positions>> to its <constraint, sequence, position>, or none when either number is missing; the span`s id is rmap:proj_objkey of its row, as the reflection keys its numbers.");
+DEF("decide:ur_triple",
+    S(A("COMP"),
+       S(A("COND"), S(A("COMP"), A("fp:or2"), S(A("CONS"), S(A("COMP"), A("null"), N(2)), S(A("COMP"), A("null"), N(3)))),
+          K(PHI()),
+          S(A("CONS"), S(A("CONS"), N(1), S(A("COMP"), A("value:as_int"), N(2)), S(A("COMP"), A("value:as_int"), N(3))))),
+       S(A("COMP"),
+          S(A("CONS"), N(1), S(A("COMP"), A("solve:assoc"), S(A("CONS"), N(2), N(3))), S(A("COMP"), A("solve:assoc"), S(A("CONS"), N(2), N(4)))),
+          S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), A("rmap:proj_objkey"), N(1)), S(A("COMP"), N(1), N(2)), S(A("COMP"), N(2), N(2))))));
+DOC("<ConstraintSpan, <sequence numbers, positions>> to the triples of its numbered spans.");
+DEF("decide:ur_triples",
+    S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), A("decide:ur_triple")), A("distr")));
+DOC("<triples> to their pairs <constraint, sequence>, each once.");
+DEF("decide:ur_pairs",
+    S(A("COMP"), A("theta:dedup"), S(A("ALPHA"), S(A("CONS"), N(1), N(2)))));
+DOC("<types, spans, sequence numbers, positions> with the triples and then their pairs after them.");
+DEF("decide:ur_ext",
+    S(A("COMP"),
+       S(A("COMP"), A("apndr"), S(A("CONS"), A("id"), S(A("COMP"), A("decide:ur_pairs"), N(5)))),
+       S(A("COMP"), A("apndr"), S(A("CONS"), A("id"), S(A("COMP"), A("decide:ur_triples"), S(A("CONS"), N(2), S(A("CONS"), N(3), N(4))))))));
+DOC("<pairs> to the constraints with a sequence past the first whose predecessor has no span.");
+DEF("decide:ur_seqgap",
+    S(A("COMP"), S(A("ALPHA"), N(1)), A("theta:setminus"),
+       S(A("CONS"),
+          S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("gt"), S(A("CONS"), N(2), K(N(1)))), S(A("CONS"), S(A("CONS"), N(1), S(A("COMP"), A("-"), S(A("CONS"), N(2), K(N(1)))))), K(PHI())))),
+          A("id"))));
+DOC("<triples> to the constraints with a position past the first whose predecessor in its sequence has no span.");
+DEF("decide:ur_posgap",
+    S(A("COMP"), S(A("ALPHA"), N(1)), A("theta:setminus"),
+       S(A("CONS"),
+          S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("gt"), S(A("CONS"), N(3), K(N(1)))), S(A("CONS"), S(A("CONS"), N(1), N(2), S(A("COMP"), A("-"), S(A("CONS"), N(3), K(N(1)))))), K(PHI())))),
+          A("id"))));
+DOC("<triples> to the constraints with a span past the first sequence whose position the sequence before it lacks.");
+DEF("decide:ur_down",
+    S(A("COMP"), S(A("ALPHA"), N(1)), A("theta:setminus"),
+       S(A("CONS"),
+          S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("gt"), S(A("CONS"), N(2), K(N(1)))), S(A("CONS"), S(A("CONS"), N(1), S(A("COMP"), A("-"), S(A("CONS"), N(2), K(N(1)))), N(3))), K(PHI())))),
+          A("id"))));
+DOC("<triples> to the pairs <constraint, the next sequence> of the triples <constraint, next sequence, position> no span is.");
+DEF("decide:ur_upd",
+    S(A("COMP"), S(A("ALPHA"), S(A("CONS"), N(1), N(2))), A("theta:setminus"),
+       S(A("CONS"), S(A("ALPHA"), S(A("CONS"), N(1), S(A("COMP"), A("+"), S(A("CONS"), N(2), K(N(1)))), N(3))), A("id"))));
+DOC("<triples, pairs> to the constraints with a span whose position the next sequence, which it has, lacks.");
+DEF("decide:ur_up",
+    S(A("COMP"), S(A("ALPHA"), N(1)), A("theta:setminus"),
+       S(A("CONS"), N(1), S(A("COMP"), A("theta:setminus"), S(A("CONS"), N(1), N(2)))),
+       S(A("CONS"), S(A("COMP"), A("decide:ur_upd"), N(1)), N(2))));
+DOC("<types, codes> to the constraints whose Constraint Type is one of the codes.");
+DEF("decide:ur_typed",
+    S(A("COMP"), A("theta:flatten"),
+       S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), N(2), N(1)), N(2))), S(A("CONS"), S(A("COMP"), N(1), N(1))), K(PHI()))),
+       A("distr")));
+DOC("The Constraint Types that compare role sequences, subset, equality and exclusion, and those that span two roles at least, value comparison, exclusive-or and inclusive-or.");
+DEF("decide:ur_seq_types",
+    K(S(A("SS"), A("EQ"), A("XC"))));
+DEF("decide:ur_role_types",
+    K(S(A("VC"), A("XO"), A("OR"))));
+DOC("<types, pairs> to the constraints that compare role sequences, number their spans and have no second sequence.");
+DEF("decide:ur_fewseq",
+    S(A("COMP"), A("theta:setminus"), S(A("CONS"),
+       S(A("COMP"), A("theta:setminus"), S(A("CONS"), N(1), S(A("COMP"), A("theta:setminus"), S(A("CONS"), N(1), N(2)))),
+          S(A("CONS"),
+             S(A("COMP"), A("decide:ur_typed"), S(A("CONS"), N(1), A("decide:ur_seq_types"))),
+             S(A("COMP"), A("theta:dedup"), S(A("ALPHA"), N(1)), N(2)))),
+       S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(2), K(N(2)))), S(A("CONS"), N(1)), K(PHI()))), N(2)))));
+DOC("<constraint, spans> to the number of Roles it spans.");
+DEF("decide:ur_count",
+    S(A("COMP"), A("length"), A("theta:flatten"), S(A("COMP"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(2)), N(1))), S(A("CONS"), N(2)), K(PHI()))), A("distl"))));
+DOC("<types, spans> to the value comparison, exclusive-or and inclusive-or constraints that span one Role: one that spans none is the mark`s.");
+DEF("decide:ur_fewroles",
+    S(A("COMP"), A("theta:flatten"),
+       S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("decide:ur_count"), K(N(1)))), S(A("CONS"), N(1)), K(PHI()))),
+       S(A("COMP"), A("distr"), S(A("CONS"), S(A("COMP"), A("decide:ur_typed"), S(A("CONS"), N(1), A("decide:ur_role_types"))), N(2)))));
+DOC("<types, spans, sequence numbers, positions> to the constraints that leave a role unfilled, each once.");
+DEF("decide:ur_rows",
+    S(A("COMP"), A("theta:dedup"), A("theta:flatten"),
+       S(A("CONS"),
+          S(A("COMP"), A("decide:ur_seqgap"), N(6)),
+          S(A("COMP"), A("decide:ur_posgap"), N(5)),
+          S(A("COMP"), A("decide:ur_down"), N(5)),
+          S(A("COMP"), A("decide:ur_up"), S(A("CONS"), N(5), N(6))),
+          S(A("COMP"), A("decide:ur_fewseq"), S(A("CONS"), N(1), N(6))),
+          S(A("COMP"), A("decide:ur_fewroles"), S(A("CONS"), N(1), N(2)))),
+       A("decide:ur_ext")));
+DEF("decide:unfilled_roles",
+    S(A("COMP"), A("decide:ur_rows"),
+       S(A("CONS"),
+          S(A("COMP"), A("system:pop_rows"), S(A("CONS"), K(A("ConstraintIsOfConstraintType")), A("id"))),
+          S(A("COMP"), A("system:pop_rows"), S(A("CONS"), K(A("ConstraintSpan")), A("id"))),
+          S(A("COMP"), A("system:pop_rows"), S(A("CONS"), K(A("ConstraintSpanHasSequenceNumber")), A("id"))),
+          S(A("COMP"), A("system:pop_rows"), S(A("CONS"), K(A("ConstraintSpanHasPosition")), A("id"))))));
+DOC("A MACHINE THAT HAS STATE ACTIONS PERFORMS EACH EDGE ACTION IN ITS TARGET STATUS (state.md, Moore and Mealy). The obligation reads `It is obligatory that if some Predicate1 is performed in some Status1 and that Status1 is defined in some State Machine Definition and some Predicate2 is performed during some Transition and that Transition is defined in that State Machine Definition and that Transition is to some Status2 then Predicate2 is performed in Status2`, and it built nothing: its sides are chains of clauses over subscripted players, which the set-comparison reader declines rather than guess a join path, and no finding says so. So a function decides it: each Transition of a State Machine Definition that defines a Status some Predicate is performed in, whose edge action, a Predicate performed during it, is not performed in the Status it is to. A Predicate the rule derives as performed during a Transition is performed in its target already. decide:mm_rows is the rule over <Predicate is performed in Status, Status is defined in State Machine Definition, Predicate is performed during Transition, Transition is defined in State Machine Definition, Transition is to Status>, so test:decided_moore_mealy holds it to literal rows; decide:moore_mealy reads the five from the store. <performed in, defined in> to the State Machine Definitions that define a Status some Predicate is performed in.");
+DEF("decide:mm_smds",
+    S(A("COMP"), A("theta:dedup"), A("theta:flatten"),
+       S(A("COMP"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(2))), S(A("CONS"), S(A("COMP"), N(2), N(1))), K(PHI()))),
+          S(A("COMP"), A("distr"), S(A("CONS"), N(2), S(A("COMP"), A("theta:dedup"), S(A("ALPHA"), N(2)), N(1)))))));
+DOC("<<Predicate, Transition>, <performed in, defined in, to, machines with state actions>> to T when the Transition`s machine has state actions and the Predicate is not performed in the Status the Transition is to.");
+DEF("decide:mm_bad",
+    S(A("COMP"), A("and"), S(A("CONS"),
+       S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), A("solve:assoc"), S(A("CONS"), S(A("COMP"), N(2), N(1)), S(A("COMP"), N(2), N(2)))), S(A("COMP"), N(4), N(2)))),
+       S(A("COMP"), A("not"), A("theta:member"), S(A("CONS"),
+          S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), A("solve:assoc"), S(A("CONS"), S(A("COMP"), N(2), N(1)), S(A("COMP"), N(3), N(2))))),
+          S(A("COMP"), N(1), N(2)))))));
+DEF("decide:mm_rows",
+    S(A("COMP"), A("theta:dedup"), A("theta:flatten"),
+       S(A("COMP"), S(A("ALPHA"), S(A("COND"), A("decide:mm_bad"), S(A("CONS"), S(A("COMP"), N(2), N(1))), K(PHI()))),
+          S(A("COMP"), A("distr"), S(A("CONS"), N(3), S(A("CONS"), N(1), N(4), N(5), S(A("COMP"), A("decide:mm_smds"), S(A("CONS"), N(1), N(2)))))))));
+DEF("decide:moore_mealy",
+    S(A("COMP"), A("decide:mm_rows"),
+       S(A("CONS"),
+          S(A("COMP"), A("system:pop_rows"), S(A("CONS"), K(A("PredicateIsPerformedInStatus")), A("id"))),
+          S(A("COMP"), A("system:pop_rows"), S(A("CONS"), K(A("StatusIsDefinedInStateMachineDefinition")), A("id"))),
+          S(A("COMP"), A("system:pop_rows"), S(A("CONS"), K(A("PredicateIsPerformedDuringTransition")), A("id"))),
+          S(A("COMP"), A("system:pop_rows"), S(A("CONS"), K(A("TransitionIsDefinedInStateMachineDefinition")), A("id"))),
+          S(A("COMP"), A("system:pop_rows"), S(A("CONS"), K(A("TransitionIsToStatus")), A("id"))))));
+DOC("EACH CYCLE OF A MACHINE CARRIES AN EXIT (state.md, Liveness; AREST.tex after Thm 2). The obligation reads `It is obligatory that if some Status1 reaches Status1 in some State Machine Definition then some Status2 reaches Status1 in that State Machine Definition and Status1 reaches Status2 in that State Machine Definition and some Transition exits Status2 in that State Machine Definition and that Transition is to some Status3 and it is not true that Status3 reaches Status2 in that State Machine Definition`, and it built nothing for the reason the Moore and Mealy one did not. So a function decides it: a Status that reaches itself in a machine is on a cycle, the Statuses it reaches and that reach it are the cycle, and a Transition that exits one of them in the machine for a Status that does not reach back is its exit; each machine with a cycle that has no exit answers. Every rule is a difference of sets or a lookup over the reach triples <from, to, machine>. AND THE EXIT IS THE ONE THE PROCESS TAKES. A Transition defined in the machine from the Status is not enough: a composite Status would answer, though the cycle of its sub-machine is left only by transitions the outer machine defines from that composite. The verbalization follows the actual process: a sub-machine may flow to a terminal state, or it may be exited by the external machine, the equivalent of one machine with transitions from every 'open' status to the other states. Transition exits Status in State Machine Definition is that one machine, with one thing more: it counts a Transition of a machine nested in this one and a Transition from a composite this one defines, and decide:ce_ext adds a Transition that exits this machine itself from the machine that nests it, which leaves each Status this machine defines (a Status of a sub-machine is terminal by its own Transitions, so the exit from outside is counted here and not in `exits`). <reaches, exits, to, defined in> to the triples <to, from, machine> of the Transitions that exit a Status in the machine.");
+DEF("decide:ce_steps",
+    S(A("COMP"), S(A("ALPHA"), S(A("CONS"),
+          S(A("COMP"), A("solve:assoc"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(3), N(2)))),
+          S(A("COMP"), N(2), N(1)),
+          S(A("COMP"), N(3), N(1)))),
+       S(A("COMP"), A("distr"), S(A("CONS"), N(2), A("id")))));
+DOC("<<Transition, machine, outer machine>, <reaches, exits, to, defined in>> to the triples <to, Status, machine> for each Status the machine defines: the Transition exits the machine from outside, and so leaves every Status of it.");
+DEF("decide:ce_ext1",
+    S(A("COMP"), S(A("ALPHA"), S(A("CONS"), S(A("COMP"), N(1), N(2)), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(2), N(2)))), A("distr"),
+       S(A("CONS"),
+          S(A("COMP"), A("derive:filter_sel"), S(A("CONS"), S(A("CONS"), K(N(2)), S(A("COMP"), N(2), N(1))), S(A("COMP"), N(4), N(2)))),
+          S(A("CONS"), S(A("COMP"), A("solve:assoc"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(3), N(2)))), S(A("COMP"), N(2), N(1))))));
+DOC("<<Transition, Status, outer machine>, <reaches, exits, to, defined in, sub-machines>> to the triples <Transition, machine, outer machine> for the sub-machine of the Status the Transition exits.");
+DEF("decide:ce_nest1",
+    S(A("COMP"), S(A("ALPHA"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(2), N(2)), S(A("COMP"), N(3), N(1)))), A("distl"),
+       S(A("CONS"), N(1), S(A("COMP"), A("derive:filter_sel"), S(A("CONS"), S(A("CONS"), K(N(1)), S(A("COMP"), N(2), N(1))), S(A("COMP"), N(5), N(2)))))));
+DOC("<reaches, exits, to, defined in, sub-machines> to the triples <Transition, machine, outer machine> of the Transitions that exit a composite Status in the outer machine, the machine being its sub-machine (Status has sub-machine State Machine Definition).");
+DEF("decide:ce_nested",
+    S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), A("decide:ce_nest1")), S(A("COMP"), A("distr"), S(A("CONS"), N(2), A("id")))));
+DOC("<reaches, exits, to, defined in, sub-machines> to the triples <to, from, machine> of the Transitions that exit a machine from outside, one for each Status the machine defines.");
+DEF("decide:ce_ext",
+    S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), A("decide:ce_ext1")), S(A("COMP"), A("distr"), S(A("CONS"), A("decide:ce_nested"), A("id")))));
+DOC("<reaches, exits, to, defined in, sub-machines> to the pairs <Status, machine> a Transition leaves for a Status that does not reach it back.");
+DEF("decide:ce_exits",
+    S(A("COMP"), A("theta:dedup"), S(A("ALPHA"), S(A("CONS"), N(2), N(3))),
+       S(A("COMP"), A("theta:setminus"), S(A("CONS"), S(A("COMP"), A("cat"), S(A("CONS"), A("decide:ce_steps"), A("decide:ce_ext"))), N(1)))));
+DOC("<reaches, ...> to the reach triples whose reverse is one too: the pairs that share a cycle.");
+DEF("decide:ce_mutual",
+    S(A("COMP"), A("theta:setminus"), S(A("CONS"), N(1),
+       S(A("COMP"), A("theta:setminus"), S(A("CONS"), N(1), S(A("COMP"), S(A("ALPHA"), S(A("CONS"), N(2), N(1), N(3))), N(1)))))));
+DOC("<shared triples, exits> to the pairs <Status, machine> whose cycle has an exit.");
+DEF("decide:ce_hits",
+    S(A("COMP"), A("theta:dedup"), A("theta:flatten"),
+       S(A("COMP"), S(A("ALPHA"), S(A("COND"),
+             S(A("COMP"), A("null"), A("solve:assoc"), S(A("CONS"), S(A("CONS"), S(A("COMP"), N(2), N(1)), S(A("COMP"), N(3), N(1))), N(2))),
+             K(PHI()),
+             S(A("CONS"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(3), N(1)))))),
+          S(A("COMP"), A("distr"), S(A("CONS"), N(1), S(A("COMP"), S(A("ALPHA"), S(A("CONS"), A("id"), K(A("T")))), N(2)))))));
+DOC("<reaches, exits, to, defined in, sub-machines> to the State Machine Definitions with a Status on a cycle that has no exit, each once. The machine answers, not the Status: one Status is defined in many machines (one app`s Draft is in four), and the cycle is the machine`s.");
+DEF("decide:ce_rows",
+    S(A("COMP"), A("theta:dedup"), S(A("ALPHA"), N(2)), A("theta:setminus"),
+       S(A("CONS"),
+          S(A("COMP"), A("theta:dedup"), A("theta:flatten"), S(A("COMP"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(1), N(2))), S(A("CONS"), S(A("CONS"), N(1), N(3))), K(PHI()))), N(1))),
+          S(A("COMP"), A("decide:ce_hits"), S(A("CONS"), A("decide:ce_mutual"), A("decide:ce_exits"))))));
+DEF("decide:cycle_exit",
+    S(A("COMP"), A("decide:ce_rows"),
+       S(A("CONS"),
+          S(A("COMP"), A("system:pop_rows"), S(A("CONS"), K(A("StatusReachesStatusInStateMachineDefinition")), A("id"))),
+          S(A("COMP"), A("system:pop_rows"), S(A("CONS"), K(A("TransitionExitsStatusInStateMachineDefinition")), A("id"))),
+          S(A("COMP"), A("system:pop_rows"), S(A("CONS"), K(A("TransitionIsToStatus")), A("id"))),
+          S(A("COMP"), A("system:pop_rows"), S(A("CONS"), K(A("StatusIsDefinedInStateMachineDefinition")), A("id"))),
+          S(A("COMP"), A("system:pop_rows"), S(A("CONS"), K(A("StatusHasSubMachineStateMachineDefinition")), A("id"))))));
+DEF("decide:ssrf_rows",
+    S(A("COMP"), A("theta:flatten"),
+       S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("decide:ssrf_hit"), S(A("CONS"), S(A("COMP"), A("net:host"), N(2), N(1)), N(2))), S(A("CONS"), S(A("COMP"), N(1), N(1))), K(PHI()))),
+       A("distr")));
+DOC("AN ADDRESS A NAME RESOLVED TO IS JUDGED AS AN ADDRESS WRITTEN IN A URL WOULD BE. The performer resolves a host before a live send and records each address it got as `Federation resolves to Resolved Address`. decide:ssrf_resolved_rows answers each system with a recorded address inside a CIDR Block, from rows <system, address> and the blocks, and decide:ssrf answers both lists, a system once. perform:blocked_in is the send's own test, <addresses, blocks>: the first address inside a block, or the empty string, which is what the performer refuses on.");
+DEF("decide:ssrf_resolved_rows",
+    S(A("COMP"), A("theta:flatten"),
+       S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("decide:ssrf_hit"), S(A("CONS"), S(A("COMP"), N(2), N(1)), N(2))), S(A("CONS"), S(A("COMP"), N(1), N(1))), K(PHI()))),
+       A("distr")));
+DEF("decide:ssrf",
+    S(A("COMP"), A("theta:dedup"),
+       S(A("COMP"), A("cat"),
+          S(A("CONS"),
+             S(A("COMP"), A("decide:ssrf_rows"),
+                S(A("CONS"),
+                   S(A("COMP"), A("system:pop_rows"), S(A("CONS"), K(A("FederationHasURL")), A("id"))),
+                   S(A("COMP"), S(A("ALPHA"), N(1)), A("system:pop_rows"), S(A("CONS"), K(A("CIDRBlockHasBlockKind")), A("id"))))),
+             S(A("COMP"), A("decide:ssrf_resolved_rows"),
+                S(A("CONS"),
+                   S(A("COMP"), A("system:pop_rows"), S(A("CONS"), K(A("FederationResolvesToResolvedAddress")), A("id"))),
+                   S(A("COMP"), S(A("ALPHA"), N(1)), A("system:pop_rows"), S(A("CONS"), K(A("CIDRBlockHasBlockKind")), A("id")))))))));
+DOC("A ROLE IS FILLED BY AN INSTANCE OF ITS PLAYER, AND A FUNCTION NO MACHINE PERFORMS MAPS EVERY ROLE IT YIELDS (core.md, the RoleInstance typing obligation and yield-covers-roles). decide:rt_rows answers each RoleInstance whose Object Type Instance is not an instance of an Object Type that plays the RoleInstance's Role. A RoleInstance objectifies `Fact fills Role`, its rows read <fact, role>, and its identifier is the two joined by `.`, as every objectified instance's is in the store (a ConstraintSpan reads `<constraint>.<role>`); `is instance of` already carries the supertypes (IR is an instance of Constraint Type and of Function). decide:yc_rows answers each Function that yields a Fact Type through `yields Fact Type with Role from JSON Path` without mapping every Role of that Fact Type, and decide:yield_coverage asks it of the Functions performed in no Status and during no Transition, whose payload is all there is: a performed call already binds its subject. Both populations are empty in every store measured, so the laws over literal rows are what hold them.");
+DEF("decide:rt_roles",
+    S(A("COMP"), A("theta:flatten"),
+       S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("implode"), S(A("CONS"), K(A(".")), N(2))), N(1))), S(A("CONS"), S(A("COMP"), N(2), N(2))), K(PHI()))),
+       A("distl"),
+       A("id")));
+DEF("decide:rt_types",
+    S(A("COMP"), A("theta:flatten"),
+       S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(2)), N(1))), S(A("CONS"), S(A("COMP"), N(2), N(2))), K(PHI()))),
+       A("distl"),
+       A("id")));
+DEF("decide:rt_ok",
+    S(A("COMP"), A("not"), A("fp:and_all"), S(A("ALPHA"), S(A("COMP"), A("not"), A("theta:member"))), A("distr"),
+       S(A("CONS"), S(A("COMP"), A("distr"), S(A("CONS"), N(3), S(A("COMP"), N(1), N(1)))), N(4))));
+DEF("decide:rt_one",
+    S(A("COMP"),
+       S(A("COND"), S(A("COMP"), A("null"), N(1)), K(PHI()),
+          S(A("COND"), A("decide:rt_ok"), K(PHI()), S(A("CONS"), N(2)))),
+       S(A("CONS"),
+          S(A("COMP"), A("decide:rt_roles"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(1), N(2)))),
+          S(A("COMP"), N(1), N(1)),
+          S(A("COMP"), A("decide:rt_types"), S(A("CONS"), S(A("COMP"), N(2), N(1)), S(A("COMP"), N(2), N(2)))),
+          S(A("COMP"), N(3), N(2)))));
+DEF("decide:rt_rows",
+    S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), A("decide:rt_one")), A("distr"),
+       S(A("CONS"), N(2), S(A("CONS"), N(1), N(3), N(4)))));
+DEF("decide:role_typing",
+    S(A("COMP"), A("decide:rt_rows"),
+       S(A("CONS"),
+          S(A("COMP"), A("system:pop_rows"), S(A("CONS"), K(A("RoleInstance")), A("id"))),
+          S(A("COMP"), A("system:pop_rows"), S(A("CONS"), K(A("RoleInstanceUsesObjectTypeInstance")), A("id"))),
+          S(A("COMP"), A("system:pop_rows"), S(A("CONS"), K(A("ObjectTypeInstanceIsInstanceOfObjectType")), A("id"))),
+          S(A("COMP"), A("system:pop_rows"), S(A("CONS"), K(A("ObjectTypePlaysRole")), A("id"))))));
+DEF("decide:yc_covered",
+    S(A("COMP"), A("theta:flatten"),
+       S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("and"), S(A("CONS"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(2)), S(A("COMP"), N(1), N(1)))), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(2), N(2)), S(A("COMP"), N(2), N(1)))))), S(A("CONS"), S(A("COMP"), N(3), N(2))), K(PHI()))),
+       A("distl"),
+       A("id")));
+DEF("decide:yc_one",
+    S(A("COND"),
+       S(A("COMP"), A("fp:and_all"), S(A("ALPHA"), A("theta:member")), A("distr"),
+          S(A("CONS"),
+             S(A("COMP"), A("decide:rt_types"), S(A("CONS"), S(A("COMP"), N(2), N(1)), S(A("COMP"), N(2), N(2)))),
+             S(A("COMP"), A("decide:yc_covered"), S(A("CONS"), N(1), S(A("COMP"), N(1), N(2)))))),
+       K(PHI()),
+       S(A("CONS"), S(A("COMP"), N(1), N(1)))));
+DEF("decide:yc_rows",
+    S(A("COMP"), A("theta:dedup"),
+       S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), A("decide:yc_one")), A("distr"),
+          S(A("CONS"), S(A("COMP"), A("theta:dedup"), S(A("ALPHA"), S(A("CONS"), N(1), N(2))), N(1)), A("id")))));
+DOC("<yield rows, the Functions some machine performs> to the rows of the Functions none performs.");
+DEF("decide:yc_unperformed",
+    S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(2))), K(PHI()), S(A("CONS"), N(1)))), A("distr")));
+DOC("<yield rows, Predicate is performed in Status rows, Predicate is performed during Transition rows, Fact Type has Role rows> to each Function performed in no Status and during no Transition that yields a Fact Type without mapping every Role of it.");
+DEF("decide:yc_scoped",
+    S(A("COMP"), A("decide:yc_rows"),
+       S(A("CONS"),
+          S(A("COMP"), A("decide:yc_unperformed"), S(A("CONS"), N(1), S(A("COMP"), A("cat"), S(A("CONS"), S(A("COMP"), S(A("ALPHA"), N(1)), N(2)), S(A("COMP"), S(A("ALPHA"), N(1)), N(3)))))),
+          N(4))));
+DEF("decide:yield_coverage",
+    S(A("COMP"), A("decide:yc_scoped"),
+       S(A("CONS"),
+          S(A("COMP"), A("system:pop_rows"), S(A("CONS"), K(A("FunctionYieldsFactTypeWithRoleFromJSONPath")), A("id"))),
+          S(A("COMP"), A("system:pop_rows"), S(A("CONS"), K(A("PredicateIsPerformedInStatus")), A("id"))),
+          S(A("COMP"), A("system:pop_rows"), S(A("CONS"), K(A("PredicateIsPerformedDuringTransition")), A("id"))),
+          S(A("COMP"), A("system:pop_rows"), S(A("CONS"), K(A("FactTypeHasRole")), A("id"))))));
+DEF("check:ar_rows",
+    S(A("COMP"), A("apply"),
+       S(A("CONS"),
+          S(A("COMP"), A("apply"),
+             S(A("CONS"), K(A("ast:FetchPop")), S(A("COMP"), N(1), N(1)))),
+          N(2))));
+
+DEF("check:ar_of",
+    S(A("COND"), S(A("COMP"), A("null"), A("check:ar_rows")), K(PHI()),
+       S(A("COND"),
+          S(A("COMP"), A("eq"),
+             S(A("CONS"),
+                S(A("COMP"), A("length"), N(2), N(1)),
+                S(A("COMP"), A("length"), A("1r"), A("check:ar_rows")))),
+          K(PHI()),
+          S(A("CONS"),
+             S(A("CONS"), S(A("COMP"), N(1), N(1)),
+                S(A("COMP"), A("length"), N(2), N(1)),
+                S(A("COMP"), A("length"), A("1r"), A("check:ar_rows")))))));
+
+DEF("check:arity",
+    S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), A("check:ar_of")),
+       S(A("COMP"), A("distr"),
+          S(A("CONS"),
+             S(A("COMP"), A("rmap:rolegroups"),
+                S(A("COMP"), A("apply"),
+                   S(A("CONS"),
+                      S(A("COMP"), A("apply"),
+                         S(A("CONS"), K(A("ast:FetchPop")), K(A("role")))),
+                      A("id")))),
+             A("id")))));
+
+DOC("AN ENTITY SHOWS ITS COLUMN DATA AS CONTROLS, IN COLUMN ORDER (the HATEOAS control theorem determines the navigation map, the action buttons and the menu buttons, and entities should just display controls in order for their column data unless reordered or rendered with a custom layout or bound to a native control). This is iFactr`s own default: a model with no registered view is generated as one control per member, in member order, the control chosen by the member`s type (ReflectiveUIBuilder.GetControlType). ui:entity spoke every fact as a FORML sentence, columns and relations alike, so a Memory`s Kind and Title read as menu items. The columns are now ui:formfields, the same columns and the same order the entry screen shows, each the control ui:control_for names for its type and carrying the entity`s value as its last payload, in a form section with no submit, since this is the read perspective. Every other fact type the entity plays in is a relation, which nav(e) makes a menu, so ui:facts keeps those and only those (ui:noncolumn), and the transitions keep their menu. A unary is not a column here because ui:formfields keeps binaries, the entry screen`s rule. A COLUMN AN ABSORBED SUBTYPE BROUGHT SHOWS ONLY FOR AN INSTANCE OF THAT SUBTYPE: the address names the table, Function on the base store, and the table carries every column of every subtype absorbed into it (a descriptor`s players are top-collapsed), so a Function that is no Object Type was shown Kind, Plural, Format and a hundred more empty controls. ui:colfields keeps a column whose declared first player (main:cr_players) is the table itself, a column the instance holds a value in, or one of a type ui:ids counts the instance in, which is the member set iFactr builds from the instance`s own type. The value is asked first because ui:ids does not count a reflected schema object: on the base store Function `Function` holds Object Kind entity and is not in the Object Type population ui:ids reads. Nothing reorders, lays out or binds a column yet: the readings declare no such fact.");
+DOC("AN OBJECT TYPE ADDRESSES THE SCREENS OF ITS TABLE. A screen addressed an entity by its group, the table the relational map gives it, Request for a Support Request and Message for a Support Response, while the links the root`s work emits name the object type itself: on support every worklist entry, Support Request sr-1 among them, fell through the router to the curry trie and drew a header over nothing. The router must take what the links emit (thm:hateoas). A subtype is absorbed into its supertype`s table, so the screen of an object type is its table`s: ui:group_of walks an object type up its supertypes (Object Type is a subtype of Object Type) to the first that is a table, ui:addressable says whether there is one, and ui:grouped is an address with its first word so mapped. The router and the pane preference route an addressable type as its table; a collection of the type lists the type`s own instances (ui:ids closes over its subtypes), and an entity screen reads its table`s columns and relations and is titled by the type it was addressed by. ui:col2_where1 is the second column of the rows whose first is the given value, main:col1_where2 turned around. Operand of ui:group_of and ui:addressable: <store, object type>; of ui:grouped: <store, address>, the address not empty; of ui:entity_at: <store, grouped address, back, addressed type>; of ui:col2_where1: <rows, value>.");
+DEF("ui:col2_where1",
+    S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(2))), S(A("CONS"), S(A("COMP"), N(2), N(1))), K(PHI()))), A("distr")));
+DEF("judge:facts",
+    S(A("COND"), S(A("COMP"), A("atom"), S(A("COMP"), A("drive:field"), S(A("CONS"), K(A("facts")), N(1)))), K(PHI()), S(A("COMP"), A("drive:field"), S(A("CONS"), K(A("facts")), N(1)))));
+DEF("judge:row_ok",
+    S(A("COND"), S(A("COMP"), A("atom"), A("id")), K(A("F")), S(A("COND"), S(A("COMP"), A("lt"), S(A("CONS"), A("length"), K(N(3)))), K(A("F")), S(A("COMP"), A("atom"), N(1)))));
+DEF("judge:instance",
+    S(A("COND"), S(A("COMP"), A("atom"), N(3)), N(3), K(A(""))));
+DEF("judge:text",
+    S(A("COND"), S(A("COMP"), A("ge"), S(A("CONS"), S(A("COMP"), A("length"), N(1)), K(N(4)))), S(A("COMP"), N(4), N(1)), S(A("COMP"), A("drive:field"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), A("system:pop_rows"), S(A("CONS"), K(A("ConstraintHasText")), N(2)))))));
+DEF("judge:severity",
+    S(A("COND"), A("main:viol_deontic"), K(A("warning")), K(A("error"))));
+DEF("judge:key_pairs",
+    S(A("COMP"), A("cat"), S(A("CONS"), S(A("CONS"), S(A("CONS"), K(A("ViolationIsOfConstraint")), N(1))), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("judge:instance"), K(A("")))), K(PHI()), S(A("CONS"), S(A("CONS"), K(A("ViolationIsTriggeredByObjectTypeInstance")), A("judge:instance")))))));
+DEF("judge:vid",
+    S(A("COMP"), A("implode"), S(A("CONS"), K(A(":")), S(A("CONS"), K(A("Violation")), S(A("COMP"), A("main:bd_body"), A("judge:key_pairs"))))));
+DEF("judge:parts",
+    S(A("CONS"), S(A("COMP"), A("judge:vid"), N(1)), S(A("COMP"), N(1), N(1)), S(A("COMP"), A("judge:text"), S(A("CONS"), N(1), S(A("COMP"), N(2), N(2)))), S(A("COMP"), A("judge:severity"), N(1)), S(A("COMP"), N(1), N(2)), S(A("COMP"), A("judge:instance"), N(1))));
+DEF("judge:rows",
+    S(A("COMP"), A("cat"), S(A("CONS"), S(A("CONS"), S(A("CONS"), K(A("ViolationIsOfConstraint")), S(A("CONS"), N(1), N(2))), S(A("CONS"), K(A("ViolationHasSeverity")), S(A("CONS"), N(1), N(4))), S(A("CONS"), K(A("ViolationOccurredAtTimestamp")), S(A("CONS"), N(1), N(5)))), S(A("COMP"), A("cat"), S(A("CONS"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(3), K(A("")))), K(PHI()), S(A("CONS"), S(A("CONS"), K(A("ViolationHasText")), S(A("CONS"), N(1), N(3))))), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(6), K(A("")))), K(PHI()), S(A("CONS"), S(A("CONS"), K(A("ViolationIsTriggeredByObjectTypeInstance")), S(A("CONS"), N(1), N(6))))))))));
+DEF("judge:pairs_one",
+    S(A("COND"), S(A("COMP"), A("judge:row_ok"), N(1)), S(A("COMP"), A("judge:rows"), A("judge:parts")), K(PHI())));
+DEF("judge:pairs",
+    S(A("COMP"), A("drive:keep_all"), S(A("CONS"), S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), A("judge:pairs_one")), A("distr"), S(A("CONS"), A("judge:facts"), S(A("CONS"), A("drive:stamp"), N(2)))), N(2))));
+DEF("check:sp_negs",
+    S(A("COMP"), A("system:sv_negs"), S(A("CONS"), N(1), S(A("COMP"), S(A("ALPHA"), N(2)), A("csdp:matches_at"), S(A("CONS"), K(N(1)), N(1), S(A("COMP"), N(1), N(11), N(6)))), S(A("COMP"), N(7), N(11), N(6)))));
+DOC("EVERY CONSTRAINT IS ONE QUERY WHOSE ROWS ARE ITS VIOLATING INSTANCES. AREST.tex: every constraint is a restriction, of one of two families -- a count held against declared bounds, or a membership tested against a target population -- with polarity the only parameter, and its modality decides only what its rows do: an alethic constraint`s refuse a write, a deontic constraint`s are Violations (outcomes.md). The DDL a schema writes enforces only PRIMARY KEY (2d), so every other constraint needs its query, and a uniqueness that is exactly the primary key of the table it is stored in needs none. check:all reads the Constraint rows -- Constraint is of Constraint Type, Constraint has modality of Modality Type, Constraint Span, its Sequence Number and Position -- and the schema rows that say where each Role is stored (schema:env, schema:src), and answers for each constraint it can say one entry <constraint, fact type, kind, instance, recipes, places>: recipes of the forms query evaluates, over the places their fact types are stored. sqlite:run_checks makes each entry`s recipes one SELECT (sqlite:dft_sql over sqlite:recipe_sql) and reads its rows as the violations the in-memory judge (ui:violations) reports: <fact type, kind, instance, constraint>, the kind uniqueness, mandatory or subset for an alethic constraint and deontic for a deontic one; the instance the role position for an alethic uniqueness (once, when any row repeats), the instance for a mandatory or a deontic uniqueness, and the row for a subset. THE MAPPING. A uniqueness over one role of a stored fact type, which is not its table`s primary key: the values of the role whose count is not 1 (count, sel, minus, proj). A mandatory over one role: the instances of its player, its rows of the stored classification or else the key column of the table primarily for it (check:mc_set), less the role`s column (minus). A subset whose two role sequences each lie in one stored fact type: the first sequence`s projection less the second`s (minus). NOT SAID YET, and left on the in-memory judge: a constraint whose fact type no table stores (a derived fact type computed on read, a link fact type), a mandatory whose player has no table or is read by more than one key column, a disjunctive mandatory over several roles (inclusive-or), a uniqueness over a span that is not its table`s primary key (the one such fixture the map lays out wrongly: a fact type with two spanning uniquenesses gets the role they share as two columns and a key over every column, so no place stores it; an open defect of rmap), a subset whose sequence is a join path, the external uniqueness of a compound reference (cmd:xuc_viols), and every other Constraint Type: frequency, cardinality, value comparison, the ring types, exclusion, exclusive-or, equality, and the decided and semantic deontics. No corpus declares a frequency, cardinality, value comparison, exclusion, exclusive-or or equality constraint (the Constraint Type rows of the served apps), and no judge checks the ring types yet. <rec, env> where rec is <constraint, type, modality, first sequence, second sequence>, each sequence <fact type, position>s in Position order, to the context <constraint, type, modality, first sequence, second sequence, env, the fact type of the first, of the second, the place of the first, of the second>.");
+DOC("A ROLE OF AN OBJECTIFIED FACT TYPE IS SPANNED THROUGH ITS LINK. NORMA binarizes an objectification, and a constraint over its roles spans the first role of each role`s link fact type (read:deo_nest_leg): Each Port, Date combination occurs at most once in the population of Crate ships to Port at Date spans PortIsInvolvedInCrateShipsToPortAtDate.1 and DateIsInvolvedInCrateShipsToPortAtDate.1, and no table stores a link. The links of an objectified fact type are rmap:proj_rolelinks`, one per role in declared order, so the first role of the ith is the fact type`s ith. store to <link, <fact type, i>> for each link of each fact type system:nestings objectifies.");
+DEF("check:links1",
+    S(A("COMP"), S(A("ALPHA"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("CONS"), N(2), S(A("COMP"), N(2), N(1))))), A("distr"),
+       S(A("CONS"), S(A("COMP"), A("read:indexed"), A("rmap:proj_rolelinks_r"), S(A("CONS"), N(1), S(A("COMP"), N(2), N(2)))), N(1))));
+DEF("check:links",
+    S(A("COMP"), A("main:flat"), S(A("ALPHA"), A("check:links1")), A("distr"),
+       S(A("CONS"), S(A("COMP"), A("theta:dedup"), S(A("ALPHA"), N(2)), A("system:nestings")), S(A("CONS"), A("id"), A("solve:readings")))));
+DEF("check:role",
+    S(A("CONS"), A("schema:role_ft"), A("check:role_pos")));
+DEF("check:norm",
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(N(1))), N(2), N(1)),
+       S(A("COMP"), S(A("COND"), A("null"), K(A("#")), A("id")), S(A("COMP"), A("solve:assoc"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(2)))),
+       K(A("#"))));
+DEF("check:normed",
+    S(A("COMP"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(2), K(A("#")))), N(1), N(2)), S(A("CONS"), N(1), A("check:norm"))));
+DOC("A span row <constraint, role> with <sequence numbers, positions, links> to <constraint, sequence number, position as a number, <fact type, position>>.");
+DEF("check:sp_id",
+    S(A("COMP"), A("implode"), S(A("CONS"), K(A(".")), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(2), N(1))))));
+DEF("check:sp_one",
+    S(A("COMP"), S(A("CONS"), S(A("COMP"), N(1), N(1), N(2)), S(A("COMP"), A("value:as_int"), A("theta:assoc_at"), S(A("CONS"), N(1), S(A("COMP"), N(1), N(2), N(2)))), S(A("COMP"), A("value:as_int"), A("theta:assoc_at"), S(A("CONS"), N(1), S(A("COMP"), N(2), N(2), N(2)))), S(A("COMP"), A("check:normed"), S(A("CONS"), S(A("COMP"), A("check:role"), N(2), N(1), N(2)), S(A("COMP"), N(3), N(2), N(2))))), S(A("CONS"), A("check:sp_id"), A("id"))));
+DEF("check:spans",
+    S(A("COMP"), S(A("ALPHA"), A("check:sp_one")), A("distr"),
+       S(A("CONS"), S(A("COMP"), A("system:pop_rows"), S(A("CONS"), K(A("ConstraintSpan")), A("id"))),
+          S(A("CONS"), S(A("COMP"), A("theta:keyed"), S(A("CONS"), K(N(1)), S(A("COMP"), A("system:pop_rows"), S(A("CONS"), K(A("ConstraintSpanHasSequenceNumber")), A("id"))))), S(A("COMP"), A("theta:keyed"), S(A("CONS"), K(N(1)), S(A("COMP"), A("system:pop_rows"), S(A("CONS"), K(A("ConstraintSpanHasPosition")), A("id"))))), A("check:links")))));
+DOC("<sequence number, span records> to the roles of that sequence in Position order, each <fact type, position>.");
+DEF("check:seq",
+    S(A("COMP"), S(A("ALPHA"), N(2)), A("system:sort_asc"), S(A("ALPHA"), S(A("CONS"), N(3), N(4))), A("derive:filter_sel"),
+       S(A("CONS"), S(A("CONS"), K(N(2)), N(1)), N(2))));
+DOC("<<constraint, type>, <modality rows, span records>> to <constraint, type, modality, first sequence, second sequence>.");
+DEF("check:rec_one",
+    S(A("COMP"), S(A("CONS"), N(1), N(2), N(3),
+          S(A("COMP"), A("check:seq"), S(A("CONS"), K(N(1)), N(4))),
+          S(A("COMP"), A("check:seq"), S(A("CONS"), K(N(2)), N(4)))),
+       S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(2), N(1)),
+          S(A("COMP"), A("solve:assoc"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(1), N(2)))),
+          S(A("COMP"), A("csdp:matches"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(2), N(2)))))));
+DOC("store to the record of each Constraint of a type check:all can say, as its rows say it.");
+DEF("check:recs0",
+    S(A("COMP"), S(A("ALPHA"), A("check:rec_one")), A("distr"),
+       S(A("CONS"),
+          S(A("COMP"), S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), N(2), K(S(A("UC"), A("MC"), A("SS"), A("VC"))))), S(A("CONS"), A("id")), K(PHI())))), A("system:pop_rows"), S(A("CONS"), K(A("ConstraintIsOfConstraintType")), A("id"))),
+          S(A("CONS"), S(A("COMP"), A("system:pop_rows"), S(A("CONS"), K(A("ConstraintHasModalityOfModalityType")), A("id"))), A("check:spans")))));
+DOC("AND THE RECORDS ARE ASKED ONCE A CHECK. A check asked check:recs of the store it planned over and again of the store whose records it stores (compile:rec_rows), the same records twice: 2% of a large app`s check each time. A store that carries state:recs (compile:with_recs, put on by compile:sb_h1) answers them from it; any other computes them (check:recs0).");
+DEF("check:recs",
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("ast:fetch"), S(A("CONS"), K(A("state:recs")), A("id"))), K(A("#")))), A("check:recs0"), S(A("COMP"), A("ast:fetch"), S(A("CONS"), K(A("state:recs")), A("id")))));
+DOC("Roles to the one fact type they all lie in, or # when they are none or lie in several.");
+DEF("check:ft1",
+    S(A("COND"), A("null"), K(A("#")),
+       S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("length"), K(N(1))), A("theta:dedup"), S(A("ALPHA"), N(1))),
+          S(A("COMP"), N(1), N(1)), K(A("#")))));
+DOC("AND A DERIVED FACT TYPE COMPUTED ON READ IS CHECKED WHERE IT IS READ. A constraint over a derived fact type the store computes on read was left to the in-memory judge, which computed the fact type whole to check it: its place was #, since no table holds it. Each such fact type SQL says is read through its view (schema:read_place, test:derive_sql), so a uniqueness, a mandatory or a subset over one is one query over that view, as over a table, and the in-memory judge is asked it no more (check:cov). test:check_onread failed first. <fact type, env with its reads> to where a read of it takes its rows, # for #.");
+DEF("check:place",
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(1), K(A("#")))), K(A("#")), A("schema:read_place")));
+DEF("check:ctx",
+    S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(2), N(1)), S(A("COMP"), N(3), N(1)), S(A("COMP"), N(4), N(1)), S(A("COMP"), N(5), N(1)), N(2),
+       S(A("COMP"), A("check:ft1"), N(4), N(1)),
+       S(A("COMP"), A("check:ft1"), N(5), N(1)),
+       S(A("COMP"), A("check:place"), S(A("CONS"), S(A("COMP"), A("check:ft1"), N(4), N(1)), N(2))),
+       S(A("COMP"), A("check:place"), S(A("CONS"), S(A("COMP"), A("check:ft1"), N(5), N(1)), N(2)))));
+DOC("ctx to the kind its violations read as: deontic for a deontic constraint, else the word given.");
+DEF("check:deo",
+    S(A("COMP"), A("eq"), S(A("CONS"), N(3), K(A("Deontic")))));
+DOC("<table name, env> to the Table of that name, # where the rows have none (a view of a derived fact type computed on read); to the names of the columns its primary key spans, none for #.");
+DEF("check:tid",
+    S(A("COMP"), S(A("COND"), A("null"), K(A("#")), S(A("COMP"), N(1), N(1))), A("csdp:matches_at"), S(A("CONS"), K(N(2)), N(1), S(A("COMP"), A("schema:r"), S(A("CONS"), K(A("TableHasName")), N(2))))));
+DEF("check:pkn",
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("check:tid"), K(A("#")))), K(PHI()),
+       S(A("COMP"), S(A("ALPHA"), A("schema:cname")), A("distr"), S(A("CONS"), S(A("COMP"), A("schema:spans"), S(A("CONS"), A("check:tid"), N(2))), N(2)))));
+DOC("ctx to T when the uniqueness spans exactly the columns of the primary key of the table its fact type is stored in.");
+DEF("check:pkexact",
+    S(A("COMP"), A("theta:seteq"), S(A("CONS"),
+       S(A("COMP"), S(A("ALPHA"), A("apply")), A("distr"), S(A("CONS"), S(A("COMP"), S(A("ALPHA"), N(2)), N(4)), S(A("COMP"), N(2), N(9)))),
+       S(A("COMP"), A("check:pkn"), S(A("CONS"), S(A("COMP"), N(1), N(9)), N(6))))));
+DOC("ctx to T when the uniqueness is over one role of a stored fact type of more than one role, which its table`s primary key or its query covers; to T when check:all says it: that, and not its table`s primary key.");
+DEF("check:uc_cov",
+    S(A("COND"), S(A("COMP"), A("and"), S(A("CONS"), S(A("COMP"), A("null"), N(5)), S(A("COMP"), A("not"), A("atom"), N(9)))),
+       S(A("COMP"), A("and"), S(A("CONS"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("length"), N(4)), K(N(1)))), S(A("COMP"), A("lt"), S(A("CONS"), K(N(1)), S(A("COMP"), A("length"), N(2), N(9)))))),
+       K(A("F"))));
+DEF("check:uc_ok",
+    S(A("COND"), A("check:uc_cov"), S(A("COND"), A("check:pkexact"), K(A("F")), S(A("COMP"), A("not"), A("check:uc_held"))), K(A("F"))));
+DOC("ctx to T when the uniqueness is one a derived fact type`s own view keeps: the view of one marked *, a functional binary, holds the keys its rules give one row (schema:rd_sel20), so no row of it breaks the uniqueness, and asking was two reads of the view.");
+DEF("check:uc_held",
+    S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), N(7), S(A("COMP"), N(5), N(6)))), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("derive:sm_mode"), S(A("CONS"), N(7), S(A("COMP"), N(2), N(6)))), K(A("full")))), S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), N(2), N(1), N(4)), S(A("COMP"), A("derive:fn_pos"), S(A("CONS"), N(7), S(A("COMP"), N(2), N(6)))))), K(A("F"))), K(A("F"))));
+DOC("AND A UNIQUENESS OVER A SPAN THAT IS ITS TABLE`S PRIMARY KEY IS COVERED BY THE TABLE: the database refuses a row that breaks it, so the in-memory judge need not be asked it (measured on a large app`s store: the residual descriptors` populations were 263 of the 474 ms the rest of a judge took). ctx to T when it is one; ctx to the positions of its span in ascending order, joined by a comma, as its cover key spells them.");
+DEF("check:uc_span_cov",
+    S(A("COND"), S(A("COMP"), A("and"), S(A("CONS"), S(A("COMP"), A("null"), N(5)), S(A("COMP"), A("not"), A("atom"), N(9)))),
+       S(A("COND"), S(A("COMP"), A("lt"), S(A("CONS"), K(N(1)), S(A("COMP"), A("length"), N(4)))), A("check:pkexact"), K(A("F"))),
+       K(A("F"))));
+DEF("check:span_key",
+    S(A("COMP"), A("implode"), S(A("CONS"), K(A(",")), S(A("COMP"), S(A("ALPHA"), N(1)), A("system:sort_asc"), S(A("ALPHA"), S(A("CONS"), N(2), N(2))), N(4)))));
+DOC("<fact type, position> to the values of the position held by more than one row.");
+DEF("check:uc1_r",
+    S(A("CONS"), K(A("proj")), S(A("CONS"), K(A("minus")), S(A("CONS"), K(A("count")), N(1), N(2)), S(A("CONS"), K(A("sel")), S(A("CONS"), K(A("count")), N(1), N(2)), K(N(2)), K(N(1)))), K(S(N(1)))));
+DEF("check:uc_e",
+    S(A("CONS"), N(1), N(7),
+       S(A("COND"), A("check:deo"), K(A("deontic")), K(A("uniqueness"))),
+       S(A("COND"), A("check:deo"), K(S(A("v"))), S(A("CONS"), K(A("k")), S(A("COMP"), N(2), N(1), N(4)))),
+       S(A("CONS"), S(A("COMP"), A("check:uc1_r"), S(A("CONS"), N(7), S(A("COMP"), N(2), N(1), N(4))))),
+       S(A("CONS"), S(A("CONS"), N(7), N(9)))));
+DEF("check:uc",
+    S(A("COND"), A("check:uc_ok"), S(A("CONS"), A("check:uc_e")), K(PHI())));
+DOC("ctx to the object type playing a mandatory`s role, # when none does.");
+DEF("check:mc_ot",
+    S(A("COMP"), S(A("COND"), A("null"), K(A("#")), S(A("COMP"), N(1), N(1))),
+       S(A("COMP"), A("csdp:matches_at"), S(A("CONS"), K(N(2)), S(A("COMP"), A("schema:role_id"), N(1), N(4)), S(A("COMP"), A("system:pop_rows"), S(A("CONS"), K(A("ObjectTypePlaysRole")), S(A("COMP"), N(2), N(6))))))));
+DOC("<object type, env> to the Table primarily for it, # when none is.");
+DEF("check:mc_tid",
+    S(A("COMP"), S(A("COND"), A("null"), K(A("#")), S(A("COMP"), N(1), N(1))),
+       S(A("COMP"), A("theta:at_key"), S(A("CONS"), N(1), S(A("COMP"), A("schema:rk2"), S(A("CONS"), K(A("TableIsPrimarilyForObjectType")), N(2)))))));
+DOC("THE INSTANCES OF THE PLAYER ARE ITS CLASSIFICATION (instances.md: Object Type Instance is instance of Object Type; ui:ids is a view of it). Where a table stores the classification, an object type`s instances are the first column of its rows whose second is the type, as the judge reads them; where none does, as in a store laid out from an app`s readings alone, they are the key column of the table primarily for the type. <object type, env> to <the recipe of its instances, the places it reads>, or # when neither is stored. <object type, env, table, its key columns> to the table`s, @ before the type`s name for its place; # when the table is read by several columns.");
+DEF("check:mc_set3",
+    S(A("COND"), S(A("COMP"), A("not"), A("eq"), S(A("CONS"), S(A("COMP"), A("length"), N(4)), K(N(1)))), K(A("#")),
+       S(A("COMP"), S(A("CONS"), N(1), S(A("CONS"), A("id"))),
+          S(A("CONS"), S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("CONS"), K(A("@")), N(1)))),
+             S(A("CONS"), S(A("COMP"), A("schema:tname"), S(A("CONS"), N(3), N(2))), S(A("CONS"), S(A("COMP"), A("schema:cname"), S(A("CONS"), S(A("COMP"), N(1), N(4)), N(2)))), K(A("#")), K(N(0)))))));
+DEF("check:mc_set2",
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(3), K(A("#")))), K(A("#")),
+       S(A("COMP"), A("check:mc_set3"), S(A("CONS"), N(1), N(2), N(3), S(A("COMP"), A("schema:readkey"), S(A("CONS"), N(3), N(2)))))));
+DEF("check:cls_place",
+    S(A("COMP"), A("check:place"), S(A("CONS"), K(A("ObjectTypeInstanceIsInstanceOfObjectType")), N(2))));
+DEF("check:mc_set",
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(1), K(A("#")))), K(A("#")),
+       S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("check:mc_tid"), K(A("#")))), K(A("#")),
+       S(A("COND"), S(A("COMP"), A("not"), A("atom"), A("check:cls_place")), A("check:mc_clsr"),
+          S(A("COMP"), A("check:mc_set2"), S(A("CONS"), N(1), N(2), A("check:mc_tid")))))));
+DEF("check:mc_clsr",
+    S(A("CONS"), S(A("CONS"), K(A("proj")), S(A("CONS"), K(A("sel")), K(A("ObjectTypeInstanceIsInstanceOfObjectType")), K(N(2)), N(1)), K(S(N(1)))),
+       S(A("CONS"), S(A("CONS"), K(A("ObjectTypeInstanceIsInstanceOfObjectType")), A("check:cls_place")))));
+DOC("AND A DERIVED FACT TYPE THE STORE KEEPS IS CHECKED WHERE ITS PLAYER IS CLASSIFIED. check:mc_set reads a player`s instances from the classification only where a table is primarily for the player, so a mandatory whose player is absorbed into its supertype`s table was left to the gate in memory: in a large app`s store, Each Fact Type has exactly one Arity, Fact Type absorbed into Function. Fact Type has Arity is ** (derived and stored, state:derived), and the write refreshes such a derived fact type in SQL only where no mandatory over it is left to the gate in memory (delta:wp_own_ok), since the closure leaves it out and the gate would judge it over no rows. So a mandatory over a fact type the store keeps derived (state:derived says derived-and-stored) reads its player`s instances from the classification whenever the classification is stored (check:mc_clsr), table or none; every other mandatory as before. MEASURED on a copy of a large app`s store: reading the classification for every mandatory whose player has no table planned 679 more mandatories, of which 16 answered rows on a store whose verdict is clean -- reference schemes whose place is a column the map leaves empty (Domain has Slug, Customer has Email Address) and the reader`s implicit disjunctive mandatories -- so it is the stored derived fact types` alone. MEASURED on the same copy: the checks are 231 where they were 227, the four more the mandatories of Fact Type has Arity, Status is defined in State Machine Definition (both roles) and State Machine is instance of State Machine Definition, none answering a row; and the write`s refresh plan (delta:wplan) takes Fact Type has Arity, 10 derived fact types where it took 9. The two state-machine derived fact types that read themselves, Status is defined in State Machine Definition and Transition exits Status in State Machine Definition, are not the refresh`s: their sources are the machines` definitions, which move only with the schema, and a write that moves the schema closes whole (delta:cf_redo) and the next compile writes them; a create over the copy left them at 81 and 114 rows. ctx to <the recipe of the player`s instances, the places it reads>, or #; ctx to T when the fact type is kept derived.");
+DOC("AND A MANDATORY OVER ANY DERIVED FACT TYPE IS CHECKED WHERE ITS PLAYER IS CLASSIFIED. Only a ** one was, since the in-memory judge would judge it over no rows; nothing is pre-calculated now, so every derived fact type`s rows are in its view and its cell is empty, and a mandatory over one whose player has no table of its own -- Each Object Type has exactly one World Assumption -- reads the player`s instances from the classification, every marking alike.");
+DEF("check:mc_dsd",
+    S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), A("solve:assoc"), S(A("CONS"), N(7), S(A("COMP"), A("system:cellrows"), S(A("CONS"), K(A("state:derived")), S(A("COMP"), N(2), N(6)))))), K(S(A("full"), A("derived-and-stored"), A("semi"), A("semi-derived-and-stored"))))));
+DEF("check:mc_inst",
+    S(A("COND"), S(A("COMP"), A("and"), S(A("CONS"), A("check:mc_dsd"), S(A("COMP"), A("not"), A("atom"), A("check:cls_place"), S(A("CONS"), K(PHI()), N(6))))),
+       S(A("COMP"), A("check:mc_clsr"), S(A("CONS"), A("check:mc_ot"), N(6))),
+       S(A("COMP"), A("check:mc_set"), S(A("CONS"), A("check:mc_ot"), N(6)))));
+DOC("<ctx, <instances` recipe, places>> to the mandatory`s entry, none when its player`s instances are not stored.");
+DEF("check:mc_e",
+    S(A("COND"), S(A("COMP"), A("atom"), N(2)), K(PHI()),
+       S(A("CONS"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(7), N(1)),
+          S(A("COND"), S(A("COMP"), A("check:deo"), N(1)), K(A("deontic")), K(A("mandatory"))),
+          K(S(A("v"))),
+          S(A("CONS"), S(A("CONS"), K(A("minus")), S(A("COMP"), N(1), N(2)), S(A("CONS"), K(A("proj")), S(A("COMP"), N(7), N(1)), S(A("CONS"), S(A("COMP"), N(2), N(1), N(4), N(1)))))),
+          S(A("COMP"), A("apndl"), S(A("CONS"), S(A("CONS"), S(A("COMP"), N(7), N(1)), S(A("COMP"), N(9), N(1))), S(A("COMP"), N(2), N(2))))))));
+DOC("ctx to T when the fact type is stored as one column in every role, an entity`s reference beside itself, so every instance holds it by construction.");
+DEF("check:self_ref",
+    S(A("COMP"), A("eq"), S(A("CONS"), A("length"), K(N(1))), A("theta:dedup"), N(2), N(9)));
+DOC("AND AN ENTITY`S OWN REFERENCE IS ITSELF, WHEREVER IT IS LAID OUT. A subtype with a reference mode of its own in a table keyed by its supertype`s has the two in two columns, and an instance introduced by a fact placed in another table has no row there, so the mandatory of its reference named it: an app`s readings change was refused by 14 requests a read had introduced, each of them its own reference. A served store reads a popular reference mode as <x, x> for each instance of its entity type, so it holds by construction (k:xx_less); so it is here. ctx to T when the fact type is an entity type`s reference mode`s, its second player named by the entity type and the mode.");
+DEF("check:ref_player",
+    S(A("COMP"), S(A("COND"), A("null"), K(A("#")), S(A("COMP"), N(1), N(1))),
+       S(A("COMP"), A("csdp:matches_at"), S(A("CONS"), K(N(2)), S(A("COMP"), A("schema:role_id"), S(A("CONS"), N(7), K(N(2)))), S(A("COMP"), A("system:pop_rows"), S(A("CONS"), K(A("ObjectTypePlaysRole")), S(A("COMP"), N(2), N(6))))))));
+DEF("check:ref_names",
+    S(A("COMP"), S(A("ALPHA"), S(A("COMP"), A("implode"), S(A("CONS"), K(A("_")), A("id")))), S(A("COMP"), A("system:pop_rows"), S(A("CONS"), K(A("EntityTypeHasReferenceMode")), A("id")))));
+DEF("check:ref_own",
+    S(A("COMP"), A("theta:member"), S(A("CONS"), A("check:ref_player"), S(A("COMP"), A("check:ref_names"), N(2), N(6)))));
+DOC("AN INCLUSIVE-OR IS PLANNED AS ONE CHECK (Halpin, the disjunctive mandatory role constraint): the player`s instances less those that play any of the roles it spans. A mandatory was planned over one role alone, and no arm of the judge in memory reads one over several, so a compile admitted what the kernel refuses of a write: an instance that plays none of them. The player`s instances are its classification wherever the store keeps it, as of a mandatory no table is primary for (check:mc_clsr), for nothing in memory judges what is not planned here. An implied mandatory spans every role of its object type, and an instance is in the population by one of them, so it holds by construction and is not asked. ctx to each role the constraint spans, with the place its fact type is read at.");
+DEF("check:mcs_legs",
+    S(A("COMP"), S(A("ALPHA"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(2), N(1)), S(A("COMP"), A("check:place"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(2))))), A("distr"), S(A("CONS"), N(4), N(6))));
+DEF("check:mcs_implied",
+    S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("COMP"), A("read:firstn"), S(A("CONS"), K(N(5)), S(A("COMP"), A("chars"), N(1)))))), K(A("DJ:i:")))));
+DOC("The roles to T where a fact type of one is read nowhere.");
+DEF("check:mcs_unread",
+    S(A("COMP"), A("not"), A("null"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("atom"), N(3)), S(A("CONS"), N(1)), K(PHI())))));
+DOC("ctx to T where a fact type it spans has an open player, whose absence refutes nothing.");
+DEF("check:mcs_open",
+    S(A("COMP"), A("not"), A("null"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("check:mc_open"), S(A("CONS"), K(A("#")), K(A("#")), K(A("#")), K(A("#")), K(A("#")), N(2), S(A("COMP"), N(1), N(1)))), S(A("CONS"), N(1)), K(PHI()))), A("distr"), S(A("CONS"), N(4), N(6))));
+DEF("check:mcs_inst",
+    S(A("COND"), S(A("COMP"), A("atom"), A("check:cls_place"), S(A("CONS"), K(PHI()), N(6))), S(A("COMP"), A("check:mc_set"), S(A("CONS"), A("check:mc_ot"), N(6))), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("check:mc_ot"), K(A("#")))), K(A("#")), S(A("COMP"), A("check:mc_clsr"), S(A("CONS"), A("check:mc_ot"), N(6))))));
+DOC("<role, instances> to the instances that do not play it.");
+DEF("check:mcs_less",
+    S(A("CONS"), K(A("minus")), N(2), S(A("CONS"), K(A("proj")), S(A("COMP"), N(1), N(1)), S(A("CONS"), S(A("COMP"), N(2), N(1))))));
+DOC("<ctx, roles, <the instances` recipe, places>> to the entry of the inclusive-or, as check:mc_e gives a mandatory`s; none where the player`s instances are not stored.");
+DEF("check:mcs_e",
+    S(A("COND"), S(A("COMP"), A("atom"), N(3)), K(PHI()), S(A("CONS"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(1), N(1), N(2)), S(A("COND"), S(A("COMP"), A("check:deo"), N(1)), K(A("deontic")), K(A("mandatory"))), K(S(A("v"))), S(A("CONS"), S(A("COMP"), S(A("INSERT"), A("check:mcs_less")), A("apndr"), S(A("CONS"), N(2), S(A("COMP"), N(1), N(3))))), S(A("COMP"), A("cat"), S(A("CONS"), S(A("COMP"), S(A("ALPHA"), S(A("CONS"), N(1), N(3))), N(2)), S(A("COMP"), N(2), N(3))))))));
+DEF("check:mcs",
+    S(A("COND"), A("check:mcs_implied"), K(PHI()), S(A("COND"), S(A("COMP"), A("check:mcs_unread"), A("check:mcs_legs")), K(PHI()), S(A("COND"), A("check:mcs_open"), K(PHI()), S(A("COMP"), A("check:mcs_e"), S(A("CONS"), A("id"), A("check:mcs_legs"), A("check:mcs_inst")))))));
+DEF("check:mc",
+    S(A("COND"), A("check:mc_open"), K(PHI()),
+    S(A("COND"), S(A("COMP"), A("and"), S(A("CONS"), S(A("COMP"), A("and"), S(A("CONS"), S(A("COMP"), A("null"), N(5)), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("length"), N(4)), K(N(1)))))), S(A("COMP"), A("not"), A("atom"), N(9)))),
+       S(A("COND"), A("check:self_ref"), K(PHI()),
+       S(A("COND"), A("check:ref_own"), K(PHI()),
+          S(A("COMP"), A("check:mc_e"), S(A("CONS"), A("id"), A("check:mc_inst"))))),
+       S(A("COND"), S(A("COMP"), A("and"), S(A("CONS"), S(A("COMP"), A("null"), N(5)), S(A("COMP"), A("lt"), S(A("CONS"), K(N(1)), S(A("COMP"), A("length"), N(4)))))), A("check:mcs"), K(PHI())))));
+DOC("A SUBSET ACROSS TWO FACT TYPES IS ONE QUERY TOO, A JOIN ON THE OBJECT TYPE THEY SHARE. A role sequence of a subset may span roles of two fact types, which a join path connects: If some Event caused some Transition in some State Machine then that Event is of some Event Type that triggers that Transition spans Event is of Event Type and Transition is triggered by Event Type, joined on the Event Type both play. The join is read off the schema, Halpin`s join-subset: the one object type that plays a role in each, once in each; where none or several do, the join is not said and no check is made. A sequence within one fact type is projected as before. <players of A, players of B> to <i, j> for each role i of A and j of B one object type plays.");
+DEF("check:jpairs",
+    S(A("COMP"), A("theta:flatten"),
+       S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(1), N(2)))), S(A("CONS"), S(A("CONS"), S(A("COMP"), N(2), N(1)), S(A("COMP"), N(2), N(2)))), K(PHI()))),
+       A("theta:flatten"), S(A("ALPHA"), A("distr")), A("distl"),
+       S(A("CONS"), S(A("COMP"), A("read:indexed"), N(1)), S(A("COMP"), A("read:indexed"), N(2)))));
+DOC("<<A, B>, sequence, players of A, players of B> to the joinon of A and B on their one shared player, projected to the sequence: a role of A at its position, a role of B past the roles of A; # where they share no player or several.");
+DEF("check:jleg2",
+    S(A("COND"), S(A("COMP"), A("fp:or2"), S(A("CONS"), S(A("COMP"), A("null"), N(3)), S(A("COMP"), A("null"), N(4)))), K(A("#")),
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("length"), A("check:jpairs"), S(A("CONS"), N(3), N(4))), K(N(1)))),
+       S(A("CONS"), K(A("joinon")), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(2), N(1)), S(A("COMP"), A("check:jpairs"), S(A("CONS"), N(3), N(4))),
+          S(A("COMP"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(1), N(2)))), S(A("COMP"), N(2), N(1)), S(A("COMP"), A("+"), S(A("CONS"), S(A("COMP"), N(2), N(2)), S(A("COMP"), N(2), N(1)))))), A("distr"),
+             S(A("CONS"), N(2), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), A("length"), N(3)))))),
+       K(A("#")))));
+DOC("<<A, B>, sequence, store> to check:jleg2 with the players of A and of B.");
+DEF("check:jleg",
+    S(A("COMP"), A("check:jleg2"), S(A("CONS"), N(1), N(2),
+       S(A("COMP"), A("system:ft_players"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(3))),
+       S(A("COMP"), A("system:ft_players"), S(A("CONS"), S(A("COMP"), N(2), N(1)), N(3))))));
+DOC("<fact types, side> to T when each fact type is read from a place.");
+DEF("check:jplaced",
+    S(A("COMP"), A("null"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("atom"), A("check:place")), K(S(A("#"))), K(PHI()))),
+       S(A("COMP"), A("distr"), S(A("CONS"), N(1), S(A("COMP"), N(4), N(2))))));
+DOC("<recipe or #, fact types> to itself, # for #.");
+DEF("check:jside3",
+    S(A("COND"), S(A("COMP"), A("atom"), N(1)), K(A("#")), A("id")));
+DOC("<fact types, side> to <join, fact types> for a sequence in two fact types each read from a place, # otherwise.");
+DEF("check:jside2",
+    S(A("COND"), S(A("COMP"), A("not"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("length"), N(1)), K(N(2))))), K(A("#")),
+       S(A("COND"), A("check:jplaced"), S(A("COMP"), A("check:jside3"), S(A("CONS"), S(A("COMP"), A("check:jleg"), S(A("CONS"), N(1), S(A("COMP"), N(1), N(2)), S(A("COMP"), N(2), N(4), N(2)))), N(1))), K(A("#")))));
+DEF("check:jside",
+    S(A("COMP"), A("check:jside2"), S(A("CONS"), S(A("COMP"), A("theta:dedup"), S(A("ALPHA"), N(1)), N(1)), A("id"))));
+DOC("A side <sequence, its one fact type or #, that fact type`s place, env> to <its recipe, the fact types it reads>: a projection of its one fact type, a join of two, # where neither is said.");
+DEF("check:side",
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(2), K(A("#")))), A("check:jside"),
+       S(A("COND"), S(A("COMP"), A("atom"), N(3)), K(A("#")),
+          S(A("CONS"), S(A("CONS"), K(A("proj")), N(2), S(A("COMP"), S(A("ALPHA"), N(2)), N(1))), S(A("CONS"), N(2))))));
+DOC("<ctx, first side, second side> to the subset`s entry when both sides are said and as long, none otherwise; its fact type the first role`s, its places each fact type a side reads.");
+DEF("check:ssj2",
+    S(A("COND"), S(A("COMP"), A("and"), S(A("CONS"),
+          S(A("COMP"), A("and"), S(A("CONS"), S(A("COMP"), A("not"), A("atom"), N(2)), S(A("COMP"), A("not"), A("atom"), N(3)))),
+          S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("length"), N(4), N(1)), S(A("COMP"), A("length"), N(5), N(1)))))),
+       S(A("CONS"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(1), N(1), N(4), N(1)),
+          S(A("COND"), S(A("COMP"), A("check:deo"), N(1)), K(A("deontic")), K(A("subset"))),
+          K(S(A("r"))),
+          S(A("CONS"), S(A("CONS"), K(A("minus")), S(A("COMP"), N(1), N(2)), S(A("COMP"), N(1), N(3)))),
+          S(A("COMP"), S(A("ALPHA"), S(A("CONS"), N(1), A("check:place"))), A("distr"),
+             S(A("CONS"), S(A("COMP"), A("theta:dedup"), A("cat"), S(A("CONS"), S(A("COMP"), N(2), N(2)), S(A("COMP"), N(2), N(3)))), S(A("COMP"), N(6), N(1)))))),
+       K(PHI())));
+DOC("ctx to a subset`s entry where a sequence spans two fact types.");
+DEF("check:ssj",
+    S(A("COMP"), A("check:ssj2"), S(A("CONS"), A("id"),
+       S(A("COMP"), A("check:side"), S(A("CONS"), N(4), N(7), N(9), N(6))),
+       S(A("COMP"), A("check:side"), S(A("CONS"), N(5), N(8), N(10), N(6))))));
+DOC("A SUBSET OVER A JOIN PATH IS CHECKED FROM ITS POSITIONS. check:ss checks a subset whose two sequences are as long and each lie in one fact type or two, so a constraint whose sequences hold the roles of a join path, its arguments at Positions 1 to the Argument Length and its join variables above, had no check, and the in-memory judge evaluated its paths at every validate. check:ssp reads each sequence`s spans at their Positions and reads them back to the recipe they say (reflect:rb_recipe), each role a value range fixes selected to its constant, and checks the first less the second over the places of every fact type they read. A constraint that provides a derivation rule is satisfied by construction wherever it provides (core.md), so no plan checks it: a head that also takes what is entered, as a semi-derived fact type does, holds what the rule gives at its view and not in its table.");
+DEF("check:sp_len",
+    S(A("COMP"), A("solve:assoc"), S(A("CONS"), N(1), S(A("COMP"), A("system:uc_unfold"), A("system:fact_pop"), S(A("CONS"), K(A("SetComparisonConstraintHasArgumentLength")), S(A("COMP"), N(2), N(6)))))));
+DEF("check:sp_provides",
+    S(A("COMP"), A("theta:member"), S(A("CONS"), N(1), S(A("COMP"), S(A("ALPHA"), N(2)), S(A("COMP"), A("system:uc_unfold"), A("system:fact_pop"), S(A("CONS"), K(A("DerivationRuleIsProvidedByConstraint")), S(A("COMP"), N(2), N(6))))))));
+DEF("check:sp_spans",
+    S(A("COMP"), A("system:sv_spans"), S(A("CONS"), N(1), S(A("COMP"), S(A("ALPHA"), N(2)), A("csdp:matches_at"), S(A("CONS"), K(N(1)), N(1), S(A("COMP"), N(1), N(11), N(6)))), S(A("COMP"), N(2), N(11), N(6)), S(A("COMP"), N(3), N(11), N(6)), S(A("COMP"), N(4), N(11), N(6)), S(A("COMP"), N(5), N(11), N(6)), S(A("COMP"), N(6), N(11), N(6)))));
+DEF("check:sp_on",
+    S(A("COMP"), A("fp:and_all"), S(A("CONS"), S(A("COMP"), A("not"), A("null"), A("check:sp_len")), S(A("COMP"), A("not"), A("check:sp_provides")))));
+DOC("THE SPANS A CHECK READS ARE THE STORE`S, AT A COMPILE AS AT A BOOT. A compile plans its checks over the store as the boot reads it (store:as_booted), whose descriptors the database gives schema without rows (system:fts_value), so the span rows system:fact_rows read from them there were none: every check that reads its spans, a join path`s subset, a value comparison and a deontic over a path, was left out of the plan the compile stored while a booted store planned it. The span rows are read as check:recs and check:spans read the records (system:pop_in, through system:fact_pop), the same rows at a boot and at a compile: <store> to the span rows, their Sequence Numbers, Positions, value ranges, lower bounds, lexical values, negations and each comparison`s operator. check:sp_len and check:sp_provides read a constraint`s argument lengths and the rules it provides the same way, for the same reason: read from the descriptors they were none at a compile, and the plan it stored took every join path`s subset for one fact type`s.");
+DEF("check:sp_rows",
+    S(A("CONS"), S(A("COMP"), A("system:uc_unfold"), A("system:fact_pop"), S(A("CONS"), K(A("ConstraintSpan")), A("id"))), S(A("COMP"), A("system:uc_unfold"), A("system:fact_pop"), S(A("CONS"), K(A("ConstraintSpanHasSequenceNumber")), A("id"))), S(A("COMP"), A("system:uc_unfold"), A("system:fact_pop"), S(A("CONS"), K(A("ConstraintSpanHasPosition")), A("id"))), S(A("COMP"), A("system:uc_unfold"), A("system:fact_pop"), S(A("CONS"), K(A("ConstraintSpanHasValueRange")), A("id"))), S(A("COMP"), A("system:uc_unfold"), A("system:fact_pop"), S(A("CONS"), K(A("ValueRangeHasLowerBound")), A("id"))), S(A("COMP"), A("system:uc_unfold"), A("system:fact_pop"), S(A("CONS"), K(A("BoundHasLexicalValue")), A("id"))), S(A("COMP"), A("system:uc_unfold"), A("system:fact_pop"), S(A("CONS"), K(A("ConstraintSpanIsNegated")), A("id"))), S(A("COMP"), A("system:uc_unfold"), A("system:fact_pop"), S(A("CONS"), K(A("ConstraintComparesByValueComparisonOperator")), A("id")))));
+DEF("check:ssp",
+    S(A("COMP"), S(A("CONS"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(7), N(1)), S(A("COND"), S(A("COMP"), A("check:deo"), N(1)), K(A("deontic")), K(A("subset"))), K(S(A("r"))), S(A("CONS"), S(A("CONS"), K(A("minus")), S(A("COMP"), S(A("COMP"), A("reflect:rb_rule"), S(A("CONS"), N(1), S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(1), K(N(1)))), S(A("CONS"), S(A("CONS"), N(2), N(3), N(4))), K(PHI()))), N(2)), S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(1), K(N(1)))), S(A("COND"), S(A("COMP"), A("null"), N(5)), K(PHI()), S(A("CONS"), S(A("CONS"), N(2), N(3), N(5)))), K(PHI()))), N(2)), N(3))), N(2)), S(A("COMP"), S(A("COMP"), A("reflect:rb_recipe"), S(A("CONS"), N(1), S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(1), K(N(2)))), S(A("CONS"), S(A("CONS"), N(2), N(3), N(4))), K(PHI()))), N(2)), S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(1), K(N(2)))), S(A("COND"), S(A("COMP"), A("null"), N(5)), K(PHI()), S(A("CONS"), S(A("CONS"), N(2), N(3), N(5)))), K(PHI()))), N(2)))), N(2)))), S(A("COMP"), S(A("ALPHA"), S(A("CONS"), N(1), A("check:place"))), A("distr"), S(A("CONS"), S(A("COMP"), A("theta:dedup"), S(A("ALPHA"), N(2)), N(2), N(2)), S(A("COMP"), N(6), N(1)))))), S(A("CONS"), A("id"), S(A("CONS"), S(A("COMP"), A("value:as_int"), A("check:sp_len")), A("check:sp_spans"), A("check:sp_negs")))));
+DEF("check:ssx",
+    S(A("COND"), A("check:sp_provides"), K(PHI()), S(A("COND"), A("check:sp_on"), S(A("COMP"), A("check:sp_placed"), A("check:ssp")), A("check:ss"))));
+DOC("A JOIN PATH`S SUBSET IS PLANNED WHERE EVERY FACT TYPE IT READS HAS A PLACE AND BOTH ITS ARGUMENTS READ BACK. A plan is a query over places, and one with none cannot be said; a Constraint spans a Role once, so an argument filed short of a Position reads back as nothing (system:sv_keep). <entries> to those it can say.");
+DEF("check:sp_placed",
+    S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), K(A("#")), S(A("COMP"), S(A("ALPHA"), N(2)), N(6)))), K(PHI()), S(A("COND"), S(A("COMP"), A("fp:or2"), S(A("CONS"), S(A("COMP"), A("null"), N(2)), S(A("COMP"), A("null"), N(3))), S(A("COMP"), N(1), N(5))), K(PHI()), S(A("CONS"), A("id")))))));
+DOC("ctx to T when a sequence of it lies in no one fact type: its entry is check:ssj`s.");
+DEF("check:jctx",
+    S(A("COMP"), A("fp:or2"), S(A("CONS"), S(A("COMP"), A("eq"), S(A("CONS"), N(7), K(A("#")))), S(A("COMP"), A("eq"), S(A("CONS"), N(8), K(A("#")))))));
+DEF("check:ss",
+    S(A("COND"), S(A("COMP"), A("and"), S(A("CONS"), S(A("COMP"), A("and"), S(A("CONS"), S(A("COMP"), A("not"), A("null"), N(4)), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("length"), N(4)), S(A("COMP"), A("length"), N(5)))))), S(A("COMP"), A("and"), S(A("CONS"), S(A("COMP"), A("not"), A("atom"), N(9)), S(A("COMP"), A("not"), A("atom"), N(10)))))),
+       S(A("CONS"), S(A("CONS"), N(1), N(7),
+          S(A("COND"), A("check:deo"), K(A("deontic")), K(A("subset"))),
+          K(S(A("r"))),
+          S(A("CONS"), S(A("CONS"), K(A("minus")), S(A("CONS"), K(A("proj")), N(7), S(A("COMP"), S(A("ALPHA"), N(2)), N(4))), S(A("CONS"), K(A("proj")), N(8), S(A("COMP"), S(A("ALPHA"), N(2)), N(5))))),
+          S(A("CONS"), S(A("CONS"), N(7), N(9)), S(A("CONS"), N(8), N(10))))),
+       A("check:ssj")));
+DOC("A VALUE COMPARISON IS CHECKED AS THE SUBSET IS, FROM ITS SPANS. The comparison is filed as NORMA files it, two sequences of one compared role each at Position 1 and the join path between them above, and nothing evaluated it. check:vc reads its spans back to the rows of the path (reflect:rb_recipe), a column per Position, the second sequence`s compared role moved to a Position above the path`s, since the two compared roles are two values and not one variable, and checks the rows its operator refuses: for LessThan the rows less those whose first is less than their last (the cmp form), for GreaterThan the two swapped, for LessThanOrEqual the rows whose last is less than their first, for GreaterThanOrEqual the rows whose first is less than their last. ctx to the entry, as check:ssp gives a subset`s; a comparison with no spans in the env, or an operator with no form here, gives none.");
+DEF("check:vc_m",
+    S(A("COMP"), A("length"), A("theta:dedup"), S(A("ALPHA"), N(4))));
+DEF("check:vc_ren",
+    S(A("COMP"), S(A("ALPHA"), S(A("COND"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(1)), K(N(2)))), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(4), N(1)), K(N(1)))), K(A("F"))), S(A("CONS"), S(A("COMP"), N(2), N(1)), S(A("COMP"), N(3), N(1)), S(A("COMP"), A("+"), S(A("CONS"), N(2), K(N(1))))), S(A("CONS"), S(A("COMP"), N(2), N(1)), S(A("COMP"), N(3), N(1)), S(A("COMP"), N(4), N(1))))), A("distr"), S(A("CONS"), A("id"), A("check:vc_m"))));
+DEF("check:vc_rows",
+    S(A("COMP"), A("reflect:rb_recipe"), S(A("CONS"), S(A("COMP"), A("+"), S(A("CONS"), A("check:vc_m"), K(N(1)))), A("check:vc_ren"), K(PHI()))));
+DEF("check:vc_viol",
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(2), K(A("LessThan")))), S(A("CONS"), K(A("minus")), N(1), S(A("CONS"), K(A("cmp")), N(1), K(N(1)), N(3))), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(2), K(A("GreaterThan")))), S(A("CONS"), K(A("minus")), N(1), S(A("CONS"), K(A("cmp")), N(1), N(3), K(N(1)))), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(2), K(A("LessThanOrEqual")))), S(A("CONS"), K(A("cmp")), N(1), N(3), K(N(1))), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(2), K(A("GreaterThanOrEqual")))), S(A("CONS"), K(A("cmp")), N(1), K(N(1)), N(3)), K(PHI()))))));
+DEF("check:vc",
+    S(A("COMP"), S(A("COND"), S(A("COMP"), A("null"), S(A("COMP"), N(1), N(2))), K(PHI()), S(A("COND"), S(A("COMP"), A("null"), S(A("COMP"), A("check:vc_viol"), S(A("CONS"), S(A("COMP"), A("check:vc_rows"), S(A("COMP"), N(1), N(2))), S(A("COMP"), A("solve:assoc"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(8), N(11), N(6), N(1)))), S(A("COMP"), A("+"), S(A("CONS"), S(A("COMP"), A("check:vc_m"), S(A("COMP"), N(1), N(2))), K(N(1))))))), K(PHI()), S(A("CONS"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(7), N(1)), S(A("COND"), S(A("COMP"), A("check:deo"), N(1)), K(A("deontic")), K(A("comparison"))), K(S(A("r"))), S(A("CONS"), S(A("COMP"), A("check:vc_viol"), S(A("CONS"), S(A("COMP"), A("check:vc_rows"), S(A("COMP"), N(1), N(2))), S(A("COMP"), A("solve:assoc"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(8), N(11), N(6), N(1)))), S(A("COMP"), A("+"), S(A("CONS"), S(A("COMP"), A("check:vc_m"), S(A("COMP"), N(1), N(2))), K(N(1))))))), S(A("COMP"), S(A("ALPHA"), S(A("CONS"), N(1), A("check:place"))), A("distr"), S(A("CONS"), S(A("COMP"), A("theta:dedup"), S(A("ALPHA"), N(2)), S(A("COMP"), N(1), N(2))), S(A("COMP"), N(6), N(1)))))))), S(A("CONS"), A("id"), S(A("CONS"), A("check:sp_spans")))));
+DEF("check:of_ctx",
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(2), K(A("UC")))), A("check:uc"),
+       S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(2), K(A("MC")))), A("check:mc"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(2), K(A("VC")))), A("check:vc"), A("check:ssx")))));
+DOC("store to the entry of each constraint check:all says.");
+DOC("store to <its entries, what they cover, each <constraint, cover key>>, each constraint`s context made once for both (check:plan_of).");
+DOC("A MANDATORY IS NOT REFUTED BY ABSENCE WHERE THE WORLD IS OPEN. A ground fact the store does not hold is unknown, and false only under the closed-world assumption on an object type (AREST.tex, the definition of a population); an object type backed by an external system is open, its facts entering as the system is read (AREST.tex, the boundary; core.md, If some Object Type is backed by some Federation then that Object Type has World Assumption `open`). So a mandatory over a fact type one of whose players is open says nothing of an instance the store holds no fact for. A fresh store judged `Each Customer authenticates via some OAuth Account.` against its two Admins, whose OAuth Accounts come from a federated source and had not been read, and answered alethic_clean F where its store before answered T. The judge now asks a mandatory only of a fact type whose players are all closed: the SQL plan (check:mc, over the env check:env makes) and the in-memory arm (cmd:mv_descs, over cmd:closed_descs); a write`s delta reads the plan`s denials, so it asks what the plan asks. store to the object types it says are open.");
+DEF("check:open_ots",
+    S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(2), K(A("open")))), S(A("CONS"), N(1)), K(PHI()))),
+       S(A("COMP"), A("system:pop_rows"), S(A("CONS"), K(A("ObjectTypeHasWorldAssumption")), A("id")))));
+DOC("<players, open object types> to T when some player is open.");
+DEF("check:open_of",
+    S(A("COMP"), A("not"), A("null"), A("derive:or_meet")));
+DOC("store to the env the checks are planned over: schema:rd_env`s nine places, and as the tenth the object types the store says are open.");
+DEF("check:env",
+    S(A("COMP"), A("apndr"), S(A("CONS"), S(A("COMP"), A("apndr"), S(A("CONS"), S(A("COMP"), A("apndr"), S(A("CONS"), S(A("COMP"), A("schema:rd_env"), A("schema:env")), A("check:open_ots"))), A("check:sp_rows"))), A("check:open_rules"))));
+DOC("<store> to each rule <head, recipe> (derive:rp_rules) that is one.");
+DEF("check:rules_of",
+    S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), A("atom"), K(PHI()), S(A("COND"), S(A("COMP"), A("lt"), S(A("CONS"), A("length"), K(N(2)))), K(PHI()), S(A("CONS"), A("id"))))), A("derive:rp_rules")));
+DOC("<store> to the rules a mandatory over an open world is traced through (check:rests_open), none where no object type is open.");
+DEF("check:open_rules",
+    S(A("COND"), S(A("COMP"), A("null"), A("check:open_ots")), K(PHI()), A("check:rules_of")));
+DOC("<fact type, <store, open object types, rules>> to T when a rule derives it and it rests on a fact type with an open player: one its rules read, or the rules of what they read.");
+DEF("check:rests_open",
+    S(A("COND"), S(A("COMP"), A("null"), S(A("COMP"), N(2), N(2))), K(A("F")), S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), N(1), S(A("COMP"), S(A("ALPHA"), N(1)), N(3), N(2)))), S(A("COMP"), A("not"), A("null"), A("check:rests_on"), S(A("CONS"), S(A("COMP"), A("derive:or_cone"), S(A("CONS"), N(1), S(A("COMP"), N(3), N(2)), S(A("COMP"), A("theta:dedup"), S(A("ALPHA"), N(1)), N(3), N(2)))), N(2))), K(A("F")))));
+DOC("<fact types, <store, open object types, rules>> to the fact types with an open player their rules read.");
+DEF("check:rests_on",
+    S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), S(A("COND"), A("atom"), K(A("F")), S(A("COND"), A("null"), K(A("F")), K(A("T")))), A("derive:desc_named"), S(A("CONS"), N(1), S(A("COMP"), N(1), N(2)))), S(A("COND"), S(A("COMP"), A("check:open_of"), S(A("CONS"), S(A("COMP"), N(2), A("derive:desc_named"), S(A("CONS"), N(1), S(A("COMP"), N(1), N(2)))), S(A("COMP"), N(2), N(2)))), S(A("CONS"), N(1)), K(PHI())), K(PHI()))), A("distr"), S(A("CONS"), S(A("COMP"), A("derive:or_reads"), A("derive:or_rules"), S(A("CONS"), S(A("COMP"), N(3), N(2)), N(1))), N(2))));
+DOC("ctx to T when the fact type the constraint spans has a player the env says is open, or is derived and rests on one that has: what a rule derives out of facts not read is unknown as they are, and is not refuted by absence either.");
+DEF("check:mc_open",
+    S(A("COND"), S(A("COMP"), A("null"), S(A("COMP"), N(10), N(6))), K(A("F")), S(A("COND"), S(A("COMP"), S(A("COND"), S(A("COMP"), A("atom"), N(1)), K(A("F")), S(A("COND"), S(A("COMP"), A("null"), N(1)), K(A("F")), S(A("COMP"), A("check:open_of"), S(A("CONS"), S(A("COMP"), N(2), N(1)), N(2))))), S(A("CONS"), S(A("COMP"), A("derive:desc_named"), S(A("CONS"), N(7), S(A("COMP"), N(2), N(6)))), S(A("COMP"), N(10), N(6)))), K(A("T")), S(A("COMP"), A("check:rests_open"), S(A("CONS"), N(7), S(A("COMP"), S(A("CONS"), N(2), N(10), N(12)), N(6)))))));
+DEF("check:plan",
+    S(A("COMP"), A("check:plan_of"), S(A("CONS"), A("check:recs"), A("check:env"))));
+DEF("check:all",
+    S(A("COMP"), N(1), A("check:plan")));
+DOC("WHAT THE SQL CHECKS COVER, so the in-memory judge is asked the rest (compile:judge). ctx to the key (check:ckey) of <u, fact type, position> for an alethic uniqueness over one role check:uc_cov covers, <m, fact type, position> for an alethic mandatory check:mc says, <s, constraint> for an alethic subset check:ss says, and none otherwise; store to all of them.");
+DEF("check:cov",
+    S(A("COND"), A("check:deo"), K(PHI()),
+       S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(2), K(A("UC")))),
+          S(A("COND"), S(A("COMP"), A("fp:or2"), S(A("CONS"), A("check:uc_cov"), A("check:uc_span_cov"))), S(A("CONS"), S(A("CONS"), N(1), S(A("COMP"), A("check:ckey"), S(A("CONS"), K(A("u")), N(7), A("check:span_key"))))), K(PHI())),
+          S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(2), K(A("MC")))),
+             S(A("COND"), S(A("COMP"), A("lt"), S(A("CONS"), K(N(1)), S(A("COMP"), A("length"), N(4)))), K(PHI()), S(A("COND"), S(A("COMP"), A("null"), A("check:mc")), S(A("COND"), A("check:ref_own"), S(A("CONS"), S(A("CONS"), N(1), S(A("COMP"), A("check:ckey"), S(A("CONS"), K(A("m")), N(7), S(A("COMP"), N(2), N(1), N(4)))))), K(PHI())), S(A("CONS"), S(A("CONS"), N(1), S(A("COMP"), A("check:ckey"), S(A("CONS"), K(A("m")), N(7), S(A("COMP"), N(2), N(1), N(4)))))))),
+             S(A("COND"), S(A("COMP"), A("not"), S(A("COND"), A("check:sp_on"), K(A("T")), S(A("COMP"), A("not"), S(A("COMP"), A("null"), A("check:ss"))))), K(PHI()), S(A("CONS"), S(A("CONS"), N(1), S(A("COMP"), A("check:ckey"), S(A("CONS"), K(A("s")), N(1))))))))));
+DOC("A covered constraint`s key, its parts joined by a bar, so that whether one is covered is one look up in an index (theta:member over atoms) and never a compare of sequences.");
+DEF("check:ckey",
+    S(A("COMP"), A("implode"), S(A("CONS"), K(A("|")), A("id"))));
+DOC("<descriptor, covered> to the descriptor less the uniquenesses and the mandatory positions the SQL checks cover, and less every uniqueness over all the roles of its fact type, which a population of distinct rows holds by construction (cmd:viol_for finds none such).");
+DEF("check:res_uc",
+    S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(2), N(1)),
+       S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("fp:or2"), S(A("CONS"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("length"), N(1)), S(A("COMP"), A("length"), N(3), N(2)))), S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), A("check:ckey"), S(A("CONS"), K(A("u")), S(A("COMP"), N(1), N(2)), S(A("COMP"), A("implode"), S(A("CONS"), K(A(",")), N(1))))), S(A("COMP"), N(2), N(2)))))), K(PHI()), S(A("CONS"), N(1)))), S(A("COMP"), A("distr"), S(A("CONS"), S(A("COMP"), N(3), N(1)), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(2), S(A("COMP"), N(2), N(1)))))),
+       S(A("COMP"), N(4), N(1)), S(A("COMP"), N(5), N(1))));
+DEF("check:res_mc",
+    S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(2), N(1)), S(A("COMP"), N(3), N(1)),
+       S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), A("check:ckey"), S(A("CONS"), K(A("m")), S(A("COMP"), N(1), N(2)), N(1))), S(A("COMP"), N(2), N(2)))), K(PHI()), S(A("CONS"), N(1)))), S(A("COMP"), A("distr"), S(A("CONS"), S(A("COMP"), N(4), N(1)), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(2))))),
+       S(A("COMP"), N(5), N(1))));
+DOC("<store, covered> to the subset rows of state:setcmp whose constraint the SQL checks do not cover.");
+DEF("check:res_sc",
+    S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), A("check:ckey"), S(A("CONS"), K(A("s")), S(A("COMP"), A("read:setcmp_id"), N(1)))), N(2))), K(PHI()), S(A("CONS"), N(1)))),
+       S(A("COMP"), A("distr"), S(A("CONS"), S(A("COMP"), A("cmd:sc_rows"), N(1)), N(2)))));
+DOC("<laid table names, env> to the fact types a role of which a column of those tables is for, or which a table of them is primarily for.");
+DEF("check:laid_tids",
+    S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COMP"), S(A("ALPHA"), N(1)), A("csdp:matches_at"), S(A("CONS"), K(N(2)), N(1), S(A("COMP"), A("schema:r"), S(A("CONS"), K(A("TableHasName")), N(2)))))), A("distr")));
+DEF("check:laid_fts1",
+    S(A("COMP"), A("main:flat"), S(A("CONS"),
+       S(A("COMP"), S(A("ALPHA"), N(2)), A("csdp:matches_at"), S(A("CONS"), K(N(1)), N(1), S(A("COMP"), A("schema:r"), S(A("CONS"), K(A("TableIsPrimarilyForFactType")), N(2))))),
+       S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COMP"), S(A("ALPHA"), S(A("COMP"), A("schema:role_ft"), N(2))), A("csdp:matches_at"), S(A("CONS"), K(N(1)), N(1), S(A("COMP"), A("schema:r"), S(A("CONS"), K(A("ColumnIsForRole")), N(2)))))), A("distr"),
+          S(A("CONS"), S(A("COMP"), S(A("ALPHA"), N(1)), A("csdp:matches_at"), S(A("CONS"), K(N(2)), N(1), S(A("COMP"), A("schema:r"), S(A("CONS"), K(A("ColumnBelongsToTable")), N(2))))), N(2))))));
+DEF("check:laid_fts",
+    S(A("COMP"), A("theta:dedup"), A("theta:flatten"), S(A("ALPHA"), A("check:laid_fts1")), A("distr"), S(A("CONS"), A("check:laid_tids"), N(2))));
+DOC("<record, fact types> to T when a role of one of them is in the record`s spans.");
+DEF("check:rec_touch",
+    S(A("COMP"), A("not"), A("null"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(2))), S(A("CONS"), K(A("T"))), K(PHI()))),
+       S(A("COMP"), A("distr"), S(A("CONS"), S(A("COMP"), A("cat"), S(A("CONS"), S(A("COMP"), N(4), N(1)), S(A("COMP"), N(5), N(1)))), N(2)))));
+DOC("<records, env> to <entries, <constraint, cover key> pairs>; store to that of its whole schema.");
+DEF("check:plan_of",
+    S(A("COMP"), S(A("CONS"), S(A("COMP"), A("main:flat"), S(A("ALPHA"), N(1))), S(A("COMP"), A("main:flat"), S(A("ALPHA"), N(2)))), S(A("COMP"), S(A("ALPHA"), S(A("COMP"), S(A("CONS"), A("delta:ents"), A("check:cov")), A("check:ctx"))), A("distr"))));
+DOC("<list, constraints> to the members of the list not of one of those constraints.");
+DEF("check:not_of",
+    S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(2))), K(PHI()), S(A("CONS"), N(1)))), A("distr")));
+DOC("<<rendered entries, cover pairs>, laid tables, store> to the plan with the constraints those tables carry planned afresh.");
+DEF("check:plan_merge",
+    S(A("COMP"), A("check:pm2"), S(A("CONS"), N(1), S(A("COMP"), S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), A("check:rec_touch"), S(A("CONS"), N(1)), K(PHI()))), A("distr")), S(A("CONS"), S(A("COMP"), A("check:recs"), N(3)), S(A("COMP"), A("check:laid_fts"), S(A("CONS"), N(2), S(A("COMP"), A("schema:env"), N(3)))))), S(A("COMP"), A("check:env"), N(3)))));
+DOC("<<rendered entries, cover pairs>, laid tables, store, stored records> to the plan merged over a schema that moved: the records check:recs answers that a laid table carries or whose shown form is not the one stored are planned again (check:plan_of), the stored entries and cover pairs of every other record kept, and those of a constraint no record names dropped. check:rm_touch <record, <laid fact types, stored records>>; check:in_of <list, constraints> the members of one of them; check:pm3 <stored plan, touched records, env, the constraints kept> the plan.");
+DOC("AND THE RECORDS ARE ASKED ONCE. check:plan_rmerge asked check:recs of the store twice, once for the records a change touches and once for the constraints the plan keeps: MEASURED on an app`s change compile (counted with ReadCount), check:recs was 5.5 s of the merge`s 9.9 s, over three calls of which these were two. The records are asked once and handed on: check:rmerge2 <<rendered entries and cover pairs, laid tables, store, stored records>, records> to the merged plan.");
+DEF("check:plan_rmerge",
+    S(A("COMP"), A("check:rmerge2"), S(A("CONS"), A("id"), S(A("COMP"), A("check:recs"), N(3)))));
+DEF("check:rmerge2",
+    S(A("COMP"), A("check:pm3"), S(A("CONS"), S(A("COMP"), N(1), N(1)),
+       S(A("COMP"), S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), A("check:rm_touch"), S(A("CONS"), N(1)), K(PHI()))), A("distr")), S(A("CONS"), N(2), S(A("CONS"), S(A("COMP"), A("check:laid_fts"), S(A("CONS"), S(A("COMP"), N(2), N(1)), S(A("COMP"), A("schema:env"), S(A("COMP"), N(3), N(1))))), S(A("COMP"), N(4), N(1))))),
+       S(A("COMP"), A("check:env"), N(3), N(1)),
+       S(A("COMP"), S(A("ALPHA"), N(1)), N(2)))));
+DEF("check:rm_touch",
+    S(A("COMP"), A("fp:or2"), S(A("CONS"), S(A("COMP"), A("check:rec_touch"), S(A("CONS"), N(1), S(A("COMP"), N(1), N(2)))),
+       S(A("COMP"), A("not"), A("eq"), S(A("CONS"), S(A("COMP"), A("system:show"), N(1)), S(A("COMP"), A("solve:assoc"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(2), N(2)))))))));
+DEF("check:in_of",
+    S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(2))), S(A("CONS"), N(1)), K(PHI()))), A("distr")));
+DEF("check:pm3",
+    S(A("COMP"), S(A("CONS"),
+          S(A("COMP"), A("cat"), S(A("CONS"), S(A("COMP"), A("check:in_of"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(3))), S(A("COMP"), A("storage:render"), N(1), N(2)))),
+          S(A("COMP"), A("cat"), S(A("CONS"), S(A("COMP"), A("check:in_of"), S(A("CONS"), S(A("COMP"), N(2), N(1)), N(3))), S(A("COMP"), N(2), N(2))))),
+       S(A("CONS"), N(1), S(A("COMP"), A("check:plan_of"), S(A("CONS"), N(2), N(3))), S(A("COMP"), A("theta:setminus"), S(A("CONS"), N(4), S(A("COMP"), S(A("ALPHA"), N(1)), N(2)))))));
+DOC("<stored plan, touched records, env> to the merged plan.");
+DEF("check:pm2",
+    S(A("COMP"), S(A("CONS"),
+          S(A("COMP"), A("cat"), S(A("CONS"), S(A("COMP"), A("check:not_of"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(3))), S(A("COMP"), A("storage:render"), N(1), N(2)))),
+          S(A("COMP"), A("cat"), S(A("CONS"), S(A("COMP"), A("check:not_of"), S(A("CONS"), S(A("COMP"), N(2), N(1)), N(3))), S(A("COMP"), N(2), N(2))))),
+       S(A("CONS"), N(1), S(A("COMP"), A("check:plan_of"), S(A("CONS"), N(2), N(3))), S(A("COMP"), S(A("ALPHA"), N(1)), N(2)))));
+DOC("AND WHEN THE STORE BEFORE WAS CLEAN, ONLY WHAT MOVED IS ASKED. Thm 1, as ui:violations_in reads it for a write: a constraint that held before and reads no population that moved holds after. So told known, the judge runs the entries a name of which is among the fact types that moved, or whose instance set is an object type whose instances moved (check:scoped), and asks the in-memory judge only what ui:violations_in would of what the queries do not cover: the descriptors main:w2_ukeep and main:w2_mkeep keep, the subsets main:w2_rkeep keeps, the external uniquenesses main:w2_xkeep keeps, and the recorded Violations. <rendered entries, <names, types>> to those it touches.");
+DEF("check:touches",
+    S(A("COMP"), A("not"), A("null"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"),
+       S(A("COMP"), A("fp:or2"), S(A("CONS"), S(A("COMP"), A("theta:member"), S(A("CONS"), N(1), S(A("COMP"), N(1), N(2)))), S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), A("strip_prefix"), S(A("CONS"), K(A("@")), N(1))), S(A("COMP"), N(2), N(2)))))),
+       S(A("CONS"), K(A("T"))), K(PHI()))),
+       S(A("COMP"), A("distr"), S(A("CONS"), S(A("COMP"), N(7), N(1)), N(2)))));
+DEF("check:scoped",
+    S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), A("check:touches"), S(A("CONS"), N(1)), K(PHI()))), S(A("COMP"), A("distr"), S(A("CONS"), N(1), S(A("CONS"), N(2), N(3))))));
+DOC("descriptors to those with a uniqueness, and those with a mandatory position, left after the SQL checks` cover: only they are handed their populations (cmd:pop_descs) and judged.");
+DEF("check:with_uc",
+    S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("null"), N(3)), K(PHI()), S(A("CONS"), A("id"))))));
+DEF("check:with_mc",
+    S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("null"), N(4)), K(PHI()), S(A("CONS"), A("id"))))));
+DOC("<store, covered> to the alethic violations the in-memory judge answers of what the SQL checks do not cover.");
+DOC("<list, ctx> to the members main:w2_ukeep, main:w2_mkeep, main:w2_rkeep or main:w2_xkeep keeps of it, given ctx as ui:violations_in gives it.");
+DEF("check:sc_u",
+    S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), A("main:w2_ukeep"), S(A("CONS"), N(1)), K(PHI()))), A("distr")));
+DEF("check:sc_m",
+    S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), A("main:w2_mkeep"), S(A("CONS"), N(1)), K(PHI()))), A("distr")));
+DEF("check:sc_r",
+    S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), A("main:w2_rkeep"), S(A("CONS"), N(1)), K(PHI()))), A("distr")));
+DEF("check:sc_x",
+    S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), A("main:w2_xkeep"), S(A("CONS"), N(1)), K(PHI()))), A("distr")));
+DOC("<store, covered, known, names, types> to the residual uniquenesses` and mandatories` descriptors, the residual subset rows, the external uniquenesses, each scoped as ui:violations_in scopes it when known is T.");
+DEF("check:known",
+    S(A("COMP"), A("eq"), S(A("CONS"), N(3), K(A("T")))));
+DEF("check:ctx3",
+    S(A("CONS"), N(1), N(4), N(5)));
+DEF("check:res_ud",
+    S(A("COMP"), S(A("COND"), S(A("COMP"), A("check:known"), N(2)), S(A("COMP"), A("check:sc_u"), S(A("CONS"), N(1), S(A("COMP"), A("check:ctx3"), N(2)))), N(1)),
+       S(A("CONS"), S(A("COMP"), A("check:with_uc"), S(A("ALPHA"), A("check:res_uc")), A("distr"), S(A("CONS"), S(A("COMP"), A("store:fts"), N(1)), N(2))), A("id"))));
+DEF("check:res_md",
+    S(A("COMP"), S(A("COND"), S(A("COMP"), A("check:known"), N(2)), S(A("COMP"), A("check:sc_m"), S(A("CONS"), N(1), S(A("COMP"), S(A("CONS"), N(1), N(4), N(5), S(A("COMP"), A("mcp:tools"), N(1))), N(2)))), N(1)),
+       S(A("CONS"), S(A("COMP"), A("check:with_mc"), S(A("ALPHA"), A("check:res_mc")), A("distr"), S(A("CONS"), S(A("COMP"), A("store:fts"), N(1)), N(2))), A("id"))));
+DEF("check:res_sr",
+    S(A("COMP"), S(A("COND"), S(A("COMP"), A("check:known"), N(2)), S(A("COMP"), A("check:sc_r"), S(A("CONS"), N(1), S(A("COMP"), A("check:ctx3"), N(2)))), N(1)),
+       S(A("CONS"), S(A("COMP"), A("check:res_sc"), S(A("CONS"), N(1), N(2))), A("id"))));
+DEF("check:res_x",
+    S(A("COND"), A("check:known"),
+       S(A("COMP"), A("cmd:xuc_over"), S(A("CONS"), S(A("COMP"), A("check:sc_x"), S(A("CONS"), S(A("COMP"), A("cmd:xuc_ucs"), N(1)), A("check:ctx3"))), N(1))),
+       S(A("COMP"), A("cmd:xuc_viols"), N(1))));
+DEF("main:viol_deontic",
+    S(A("COMP"), A("eq"), S(A("CONS"), N(2), K(A("deontic")))));
+DOC("<descriptor, <store, names, ...>> to T when the write moved the descriptor`s population: a uniqueness constraint reads nothing else.");
+DEF("main:w2_ukeep",
+    S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(2), N(2)))));
+DEF("delta:bt_none",
+    S(A("COND"), A("atom"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A("#")))), A("null")));
+DOC("<db, places> to the object types the database answers open: the rows of ObjectTypeHasWorldAssumption, at its place or else at the view the compile made of it, whose assumption is open; none where it has neither.");
+DEF("check:open_db",
+    S(A("COMP"), A("check:open_db2"), S(A("CONS"), N(1), S(A("COMP"), A("delta:bt_place"), S(A("CONS"), K(A("ObjectTypeHasWorldAssumption")), A("id"))))));
+DEF("check:open_db2",
+    S(A("COND"), S(A("COMP"), A("delta:bt_none"), N(2), N(2)), K(PHI()), S(A("COMP"), S(A("ALPHA"), N(1)), A("sqlite:ask"), S(A("CONS"), N(1), S(A("COMP"), N(1), A("sqlite:recipe_sql"), S(A("CONS"), K(S(A("proj"), S(A("sel"), A("ObjectTypeHasWorldAssumption"), N(2), A("open")), S(N(1)))), S(A("CONS"), N(2)))), K(PHI())))));
+DOC("AND THE GATE TAKES AN OPEN OBJECT TYPE AS OPEN OVER A STORE BOOTED FROM ITS DATABASE. ObjectTypeHasWorldAssumption is derived on read, and over the store a write runs over its population is the write`s own rows, so check:open_ots found no open type and the gate checked a mandatory role of an open type as if it were closed. A store a write runs over carries the open types its database answered at boot (state:open_db), and the gate takes those with the ones its own rows say.");
+DEF("check:open_ots_w",
+    S(A("COMP"), A("theta:dedup"), A("cat"), S(A("CONS"), A("check:open_ots"), S(A("COMP"), S(A("COND"), A("atom"), K(PHI()), A("id")), A("solve:cell"), S(A("CONS"), K(A("state:open_db")), A("id"))))));

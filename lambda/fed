@@ -1,0 +1,1559 @@
+DEF("net:octet_ok",
+    S(A("COND"), A("net:alldigits"),
+       S(A("COMP"), A("and"), S(A("CONS"),
+          S(A("COMP"), A("le"), S(A("CONS"), S(A("COMP"), A("length"), A("chars")), K(N(3)))),
+          S(A("COMP"), A("le"), S(A("CONS"), A("cn:atoi"), K(N(255)))))),
+       K(A("F"))));
+DEF("net:isv4",
+    S(A("COMP"),
+       S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("length"), K(N(4)))),
+          S(A("COMP"), A("fp:and_all"), S(A("ALPHA"), A("net:octet_ok"))),
+          K(A("F"))),
+       S(A("COMP"), A("fed:split"), S(A("CONS"), K(A(".")), A("id")))));
+DEF("net:v4",
+    S(A("COMP"), S(A("INSERT"), S(A("COMP"), A("+"), S(A("CONS"), N(1), S(A("COMP"), A("*"), S(A("CONS"), K(N(256)), N(2)))))),
+       A("reverse"), S(A("ALPHA"), A("cn:atoi")),
+       S(A("COMP"), A("fed:split"), S(A("CONS"), K(A(".")), A("id")))));
+DEF("net:pow2",
+    S(A("COMP"), N(2),
+       S(A("COMP"),
+          S(A("WHILE"), S(A("COMP"), A("gt"), S(A("CONS"), N(1), K(N(0)))),
+             S(A("CONS"), S(A("COMP"), A("-"), S(A("CONS"), N(1), K(N(1)))), S(A("COMP"), A("*"), S(A("CONS"), N(2), K(N(2)))))),
+          S(A("CONS"), A("id"), K(N(1))))));
+DEF("net:cidr_parts",
+    S(A("COMP"), A("fed:split"), S(A("CONS"), K(A("/")), N(1))));
+DEF("net:cidr4",
+    S(A("COMP"),
+       S(A("COMP"), A("eq"), S(A("CONS"),
+          S(A("COMP"), A("/"), S(A("CONS"), N(1), N(3))),
+          S(A("COMP"), A("/"), S(A("CONS"), N(2), N(3))))),
+       S(A("CONS"),
+          S(A("COMP"), A("net:v4"), N(1), A("net:cidr_parts")),
+          S(A("COMP"), A("net:v4"), N(2)),
+          S(A("COMP"), A("net:pow2"), A("-"), S(A("CONS"), K(N(32)), S(A("COMP"), A("cn:atoi"), N(2), A("net:cidr_parts")))))));
+DEF("net:hexval",
+    S(A("COND"), A("net:isdigit"), A("cn:atoi"),
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A("a")))), K(N(10)),
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A("b")))), K(N(11)),
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A("c")))), K(N(12)),
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A("d")))), K(N(13)),
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A("e")))), K(N(14)),
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A("f")))), K(N(15)),
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A("A")))), K(N(10)),
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A("B")))), K(N(11)),
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A("C")))), K(N(12)),
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A("D")))), K(N(13)),
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A("E")))), K(N(14)),
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A("F")))), K(N(15)),
+       K(N(16))))))))))))))));
+DEF("net:hextet_ok",
+    S(A("COND"), S(A("COMP"), A("null"), A("chars")), K(A("F")),
+       S(A("COMP"), A("and"), S(A("CONS"),
+          S(A("COMP"), A("le"), S(A("CONS"), S(A("COMP"), A("length"), A("chars")), K(N(4)))),
+          S(A("COMP"), A("fp:and_all"), S(A("ALPHA"), S(A("COMP"), A("lt"), S(A("CONS"), A("net:hexval"), K(N(16))))), A("chars"))))));
+DEF("net:hextet",
+    S(A("COMP"), S(A("INSERT"), S(A("COMP"), A("+"), S(A("CONS"), N(1), S(A("COMP"), A("*"), S(A("CONS"), K(N(16)), N(2)))))),
+       A("reverse"), S(A("ALPHA"), A("net:hexval")), A("chars")));
+DEF("net:lead",
+    S(A("COMP"), N(1),
+       S(A("COMP"),
+          S(A("WHILE"),
+             S(A("COND"), S(A("COMP"), A("null"), N(2)), K(A("F")), S(A("COMP"), A("not"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(2)), K(A("")))))),
+             S(A("CONS"), S(A("COMP"), A("apndr"), S(A("CONS"), N(1), S(A("COMP"), N(1), N(2)))), S(A("COMP"), A("tl"), N(2)))),
+          S(A("CONS"), K(PHI()), A("id")))));
+DEF("net:zeros",
+    S(A("COMP"), N(2),
+       S(A("COMP"),
+          S(A("WHILE"), S(A("COMP"), A("gt"), S(A("CONS"), N(1), K(N(0)))),
+             S(A("CONS"), S(A("COMP"), A("-"), S(A("CONS"), N(1), K(N(1)))), S(A("COMP"), A("apndl"), S(A("CONS"), K(A("0")), N(2))))),
+          S(A("CONS"), A("id"), K(PHI())))));
+DEF("net:v6expand",
+    S(A("COND"), S(A("COMP"), A("not"), S(A("COMP"), A("theta:member"), S(A("CONS"), K(A("")), A("id")))),
+       A("id"),
+       S(A("COMP"),
+          S(A("COMP"), A("cat"), S(A("CONS"), N(1), S(A("COMP"), A("cat"), S(A("CONS"), S(A("COMP"), A("net:zeros"), S(A("COMP"), A("-"), S(A("CONS"), K(N(8)), S(A("COMP"), A("+"), S(A("CONS"), S(A("COMP"), A("length"), N(1)), S(A("COMP"), A("length"), N(2))))))), N(2))))),
+          S(A("CONS"), A("net:lead"), S(A("COMP"), A("reverse"), A("net:lead"), A("reverse"))))));
+DEF("net:isv6",
+    S(A("COMP"),
+       S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("length"), K(N(8)))),
+          S(A("COMP"), A("fp:and_all"), S(A("ALPHA"), A("net:hextet_ok"))),
+          K(A("F"))),
+       S(A("COMP"), A("net:v6expand"), S(A("COMP"), A("fed:split"), S(A("CONS"), K(A(":")), A("id"))))));
+DEF("net:v6",
+    S(A("COMP"), S(A("ALPHA"), A("net:hextet")), A("net:v6expand"), S(A("COMP"), A("fed:split"), S(A("CONS"), K(A(":")), A("id")))));
+DEF("net:cidr6_ctx",
+    S(A("COMP"),
+       S(A("CONS"), N(1), N(2),
+          S(A("COMP"), A("/"), S(A("CONS"), N(3), K(N(16)))),
+          S(A("COMP"), A("-"), S(A("CONS"), N(3), S(A("COMP"), A("*"), S(A("CONS"), K(N(16)), S(A("COMP"), A("/"), S(A("CONS"), N(3), K(N(16))))))))),
+       S(A("CONS"),
+          S(A("COMP"), A("net:v6"), N(1), A("net:cidr_parts")),
+          S(A("COMP"), A("net:v6"), N(2)),
+          S(A("COMP"), A("cn:atoi"), N(2), A("net:cidr_parts")))));
+DEF("net:cidr6",
+    S(A("COMP"),
+       S(A("COMP"), A("and"), S(A("CONS"),
+          S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("theta:take"), S(A("CONS"), N(1), N(3))), S(A("COMP"), A("theta:take"), S(A("CONS"), N(2), N(3))))),
+          S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(4), K(N(0)))), K(A("T")),
+             S(A("COMP"), A("eq"), S(A("CONS"),
+                S(A("COMP"), A("/"), S(A("CONS"), S(A("COMP"), N(1), A("theta:drop"), S(A("CONS"), N(1), N(3))), S(A("COMP"), A("net:pow2"), S(A("COMP"), A("-"), S(A("CONS"), K(N(16)), N(4)))))),
+                S(A("COMP"), A("/"), S(A("CONS"), S(A("COMP"), N(1), A("theta:drop"), S(A("CONS"), N(2), N(3))), S(A("COMP"), A("net:pow2"), S(A("COMP"), A("-"), S(A("CONS"), K(N(16)), N(4))))))))))),
+       A("net:cidr6_ctx")));
+DEF("net:authority",
+    S(A("COMP"),
+       S(A("COND"), S(A("COMP"), A("lt"), S(A("CONS"), A("length"), K(N(3)))), N(1),
+          S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(2), K(A("")))), N(3), N(1))),
+       S(A("COMP"), A("fed:split"), S(A("CONS"), K(A("/")), A("id")))));
+DEF("net:host",
+    S(A("COMP"),
+       S(A("COND"), S(A("COMP"), A("null"), A("chars")), K(A("")),
+          S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), A("chars")), K(A("[")))),
+             S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("COMP"), A("tl"), A("chars"), S(A("COMP"), N(1), S(A("COMP"), A("fed:split"), S(A("CONS"), K(A("]")), A("id"))))))),
+             S(A("COMP"), N(1), S(A("COMP"), A("fed:split"), S(A("CONS"), K(A(":")), A("id")))))),
+       S(A("COMP"), N(1), S(A("COMP"), A("reverse"), S(A("COMP"), A("fed:split"), S(A("CONS"), K(A("@")), A("id"))))),
+       A("net:authority")));
+DEF("net:loopback_name",
+    S(A("COMP"), A("fp:or2"), S(A("CONS"),
+       S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A("localhost")))),
+       S(A("COMP"), A("read:endswith"), S(A("CONS"), S(A("COMP"), A("chars"), K(A(".localhost"))), A("chars"))))));
+DEF("net:normhost",
+    S(A("COND"), A("net:loopback_name"), K(A("127.0.0.1")), A("id")));
+DEF("net:v4hit",
+    S(A("COND"), S(A("COMP"), A("net:isv4"), N(1), A("net:cidr_parts")), A("net:cidr4"), K(A("F"))));
+DEF("net:v6hit",
+    S(A("COND"), S(A("COMP"), A("net:isv6"), N(1), A("net:cidr_parts")), A("net:cidr6"), K(A("F"))));
+DEF("decide:ssrf_hit",
+    S(A("COMP"),
+       S(A("COND"), S(A("COMP"), A("net:isv4"), N(1)),
+          S(A("COMP"), A("not"), A("fp:and_all"), S(A("ALPHA"), S(A("COMP"), A("not"), A("net:v4hit"))), S(A("COMP"), A("distr"), S(A("CONS"), N(2), N(1)))),
+          S(A("COND"), S(A("COMP"), A("net:isv6"), N(1)),
+             S(A("COMP"), A("not"), A("fp:and_all"), S(A("ALPHA"), S(A("COMP"), A("not"), A("net:v6hit"))), S(A("COMP"), A("distr"), S(A("CONS"), N(2), N(1)))),
+             K(A("F")))),
+       S(A("CONS"), S(A("COMP"), A("net:normhost"), N(1)), N(2))));
+DEF("perform:blocked_in",
+    S(A("COMP"),
+       S(A("COND"), S(A("COMP"), A("null"), A("id")), K(A("")), N(1)),
+       S(A("COMP"), A("theta:flatten"),
+          S(A("ALPHA"), S(A("COND"), A("decide:ssrf_hit"), S(A("CONS"), N(1)), K(PHI()))),
+          A("distr"),
+          A("id"))));
+DEF("perform:blocked_address",
+    S(A("COMP"), A("perform:blocked_in"),
+       S(A("CONS"), N(1), S(A("COMP"), S(A("ALPHA"), N(1)), A("system:pop_rows"), S(A("CONS"), K(A("CIDRBlockHasBlockKind")), N(2))))));
+DOC("<system, addresses> to the facts that record what the system`s name resolved to at a send, `Federation resolves to Resolved Address` for each address. The host that resolves the name asserts them, and decide:ssrf reads them, so a name that resolved inside a blocked range is a violation in the store as well as a send refused.");
+DEF("perform:resolved_facts",
+    S(A("COMP"), S(A("ALPHA"), S(A("CONS"), K(A("FederationResolvesToResolvedAddress")), N(2), N(1))), S(A("COMP"), A("distr"), S(A("CONS"), N(2), N(1)))));
+DOC("A FEDERATION IS A READ, AND LAMBDA SAYS WHAT IT READS. A Source uses a Connector, a Connector is a Function, and a Function is addressed as the performer addresses one (perform:call_for, the system`s headers, the connection`s credential). What its answer yields is `Function yields Fact Type with Role from JSON Path` -- perform:yields_of, the declaration a webhook payload and a performed receipt already use -- read here once per ROW, every role from its own path. ROLE ORDER IS ASKED, NOT PARSED: a fact type`s roles are its FactTypeHasRole rows, and the role at position i is the id reflect:role_one mints for i, so the declared role ids are matched against the minted ones in order and a fact type any of whose roles has no path is reported unread rather than half-filled. A PATH is JSONPath as the webhook declarations spell it: a leading $, dotted keys, bracket indexes, and a filter after a bar; a template in braces reads the row`s own keys. A row with a hole in any role yields no fact of that type, since an optional field is not a violation. A PAGE is the rows at `Function reads rows at JSON Path`; there is more while the path `Function pages while` names answers true, and the next request carries `Function pages by Query Parameter` taken from `Function pages from JSON Path` of the last row. The query parameters are declared too, and a templated one is filled from the bindings the caller passes, or the request is refused naming it, as a send with a hole is. `sync` handed no page answers that REQUEST and writes nothing; handed a page it asserts what the page yields in ONE step through main:assert_all and answers the new and the held, the violations, the fact types left unread, whether there is more and the next cursor. The first `sync` against the base store asserted a page, then asserted the same page again as new 0 and handed back the same store.");
+DEF("fed:connector",
+    S(A("COMP"), A("fed:ot_pf"), S(A("CONS"), N(1), N(2), K(A("SourceUsesConnector")))));
+
+DEF("fed:rows_path",
+    S(A("COMP"), A("fed:ot_pf"), S(A("CONS"), N(1), N(2), K(A("FunctionReadsRowsAtJSONPath")))));
+
+DEF("fed:more_path",
+    S(A("COMP"), A("fed:ot_pf"), S(A("CONS"), N(1), N(2), K(A("FunctionPagesWhileJSONPath")))));
+
+DEF("fed:params",
+    S(A("COMP"), S(A("INSERT"), A("perform:hdr_keep")), A("theta:append_phi"), A("distr"),
+       S(A("CONS"),
+          S(A("COMP"), A("fed:ot_pop"), S(A("CONS"), K(A("FunctionHasQueryParameterWithParameterValue")), N(2))),
+          N(1))));
+
+DEF("fed:cursor_decl",
+    S(A("COND"),
+       S(A("COMP"), A("null"), S(A("COMP"), A("fed:ot_pf"), S(A("CONS"), N(1), N(2), K(A("FunctionPagesByQueryParameter"))))),
+       K(PHI()),
+       S(A("CONS"),
+          S(A("COMP"), A("fed:ot_pf"), S(A("CONS"), N(1), N(2), K(A("FunctionPagesByQueryParameter")))),
+          S(A("COMP"), A("fed:ot_pf"), S(A("CONS"), N(1), N(2), K(A("FunctionPagesFromJSONPath")))))));
+
+DEF("fed:splitstep",
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(3)), N(4))),
+       S(A("CONS"),
+          S(A("COMP"), A("apndr"), S(A("CONS"), N(1), S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), N(2))))),
+          K(PHI()), S(A("COMP"), A("tl"), N(3)), N(4)),
+       S(A("CONS"), N(1), S(A("COMP"), A("apndr"), S(A("CONS"), N(2), S(A("COMP"), N(1), N(3)))), S(A("COMP"), A("tl"), N(3)), N(4))));
+
+DEF("fed:split",
+    S(A("COMP"),
+       S(A("COMP"), A("apndr"), S(A("CONS"), N(1), S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), N(2))))),
+       S(A("COMP"),
+          S(A("WHILE"), S(A("COMP"), A("not"), A("null"), N(3)), A("fed:splitstep")),
+          S(A("CONS"), K(PHI()), K(PHI()), S(A("COMP"), A("chars"), N(2)), N(1)))));
+
+DEF("fed:brch",
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A("[")))), K(A(".")),
+       S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A("]")))), K(A("")), A("id"))));
+
+DEF("fed:segs",
+    S(A("COMP"),
+       S(A("COND"), A("null"), A("id"),
+          S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(1), K(A("$")))), A("tl"), A("id"))),
+       S(A("COMP"), A("theta:flatten"),
+          S(A("COMP"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A("")))), K(PHI()), S(A("CONS"), A("id")))),
+             S(A("COMP"), A("fed:split"),
+                S(A("CONS"), K(A(".")),
+                   S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("COMP"), S(A("ALPHA"), A("fed:brch")), A("chars"))))))))));
+
+DEF("fed:pick",
+    S(A("COMP"),
+       S(A("COND"), A("null"), K(PHI()), N(1)),
+       S(A("COMP"), A("read:dropn"), S(A("CONS"), S(A("COMP"), A("cn:atoi"), N(2)), N(1)))));
+
+DEF("fed:negidx",
+    S(A("COND"), S(A("COMP"), A("null"), A("chars")), K(A("F")),
+       S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), A("chars")), K(A("-")))),
+          S(A("COMP"), A("tpl:digits"), S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("COMP"), A("tl"), A("chars"))))),
+          K(A("F")))));
+
+DEF("fed:pickk",
+    S(A("COND"), S(A("COMP"), A("lt"), S(A("CONS"), N(2), K(N(0)))), K(PHI()),
+       S(A("COMP"), S(A("COND"), A("null"), K(PHI()), N(1)), S(A("COMP"), A("read:dropn"), S(A("CONS"), N(2), N(1))))));
+
+DEF("fed:pickr",
+    S(A("COMP"), A("fed:pickk"),
+       S(A("CONS"), N(1),
+          S(A("COMP"), A("-"),
+             S(A("CONS"), S(A("COMP"), A("length"), N(1)),
+                S(A("COMP"), A("cn:atoi"),
+                   S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("COMP"), A("tl"), S(A("COMP"), A("chars"), N(2)))))))))));
+
+DEF("fed:stepat",
+    S(A("COND"), S(A("COMP"), A("atom"), N(1)), S(A("CONS"), K(PHI()), K(PHI())),
+       S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(2)), K(A("*")))),
+          S(A("CONS"), S(A("COMP"), A("fed:star"), S(A("CONS"), N(1), S(A("COMP"), A("tl"), N(2)))), K(PHI())),
+       S(A("COND"), S(A("COMP"), A("tpl:digits"), S(A("COMP"), N(1), N(2))),
+          S(A("CONS"), S(A("COMP"), A("fed:pick"), S(A("CONS"), N(1), S(A("COMP"), N(1), N(2)))), S(A("COMP"), A("tl"), N(2))),
+          S(A("COND"), S(A("COMP"), A("fed:negidx"), S(A("COMP"), N(1), N(2))),
+             S(A("CONS"), S(A("COMP"), A("fed:pickr"), S(A("CONS"), N(1), S(A("COMP"), N(1), N(2)))), S(A("COMP"), A("tl"), N(2))),
+             S(A("CONS"), S(A("COMP"), A("solve:assoc"), S(A("CONS"), S(A("COMP"), N(1), N(2)), N(1))), S(A("COMP"), A("tl"), N(2))))))));
+
+DOC("A ROW MAY LIE INSIDE A ROW (an invoice`s lines: $.data[*].lines.data is every line of every invoice of the page, each naming its invoice). <value, path segments> to the value the segments reach, a segment a key, an index, an index from the end, or * (fed:star).");
+DEF("fed:ats",
+    S(A("COMP"), N(1),
+       S(A("WHILE"),
+          S(A("COND"), S(A("COMP"), A("null"), N(2)), K(A("F")), S(A("COMP"), A("not"), A("null"), N(1))),
+          A("fed:stepat"))));
+DOC("<array, the segments after a *> to what the segments reach in each element, in the array`s order: an array an element reaches is spliced in, its elements the rows, and a scalar is one; an element they reach nothing in gives none. The segments after a * end at an array or a scalar, since an object is a sequence of its members and would be spliced as one.");
+DEF("fed:star",
+    S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COMP"), S(A("COND"), A("atom"), S(A("CONS"), A("id")), A("id")), A("fed:ats"))), S(A("COMP"), A("distr"), S(A("CONS"), N(1), N(2)))));
+DEF("fed:at",
+    S(A("COMP"), A("fed:ats"), S(A("CONS"), N(1), S(A("COMP"), A("fed:segs"), N(2)))));
+
+DEF("fed:bar",
+    S(A("COMP"),
+       S(A("CONS"),
+          S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), N(1))),
+          S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), N(2)))),
+       S(A("COMP"), A("tpl:bar"), A("chars"))));
+
+DEF("fed:istpl",
+    S(A("COMP"), A("theta:member"), S(A("CONS"), K(A("{")), A("chars"))));
+
+DEF("fed:scalar",
+    S(A("COND"), S(A("COMP"), A("atom"), N(1)), S(A("COMP"), A("tpl:str"), N(1)), K(PHI())));
+
+DOC("AND A KEY THAT IS THERE WITH NULL IS NOT A KEY THAT IS ABSENT. `|present` answers T where a path reaches a value and F where it reaches null or nothing, and the two F are different answers to a source that says what changed: an event`s previous_attributes names only the keys an update moved, so cancel_at there and null says the subscription had no cancel date before this update, and cancel_at absent says this update did not touch it. A cancel made with a date and no flag (cancel_at alone) is read by exactly that difference, and without it every later update of a subscription with a pending cancel reads as a new request. `|null` answers T where the path reaches null, and F where it reaches a value or nothing.");
+DEF("fed:val",
+    S(A("COND"), A("fed:ot_isif"), A("fed:ot_valif"),
+    S(A("COND"), S(A("COMP"), A("fed:istpl"), N(2)),
+       S(A("COMP"), A("tpl:fill"), S(A("CONS"), N(2), N(1))),
+       S(A("COMP"),
+          S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(2), K(A("null")))),
+             S(A("COND"), S(A("COMP"), A("null"), N(1)), K(A("F")),
+                S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(1), K(A("null")))), K(A("T")), K(A("F")))),
+          S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(2), K(A("present")))),
+             S(A("COND"), S(A("COMP"), A("null"), N(1)), K(A("F")),
+                S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(1), K(A("null")))), K(A("F")), K(A("T")))),
+             S(A("COND"), S(A("COMP"), A("null"), N(1)), K(PHI()),
+                S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(1), K(A("null")))), K(PHI()),
+                   S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(2), K(A("")))), A("fed:scalar"),
+                      S(A("COND"), S(A("COMP"), A("atom"), N(1)), S(A("COMP"), A("tpl:filter"), S(A("CONS"), N(2), N(1))), K(PHI()))))))),
+          S(A("CONS"),
+             S(A("COMP"), A("fed:at"), S(A("CONS"), N(1), S(A("COMP"), N(1), S(A("COMP"), A("fed:bar"), N(2))))),
+             S(A("COMP"), N(2), S(A("COMP"), A("fed:bar"), N(2))))))));
+
+DEF("fed:roleids",
+    S(A("COMP"), S(A("ALPHA"), S(A("COMP"), N(2), A("reflect:role_one"))), A("distl"),
+       S(A("CONS"), S(A("CONS"), N(1)), S(A("COMP"), A("theta:iota"), N(2)))));
+
+DEF("fed:nroles",
+    S(A("COMP"), A("length"), A("theta:filter_eq"), A("distl"), S(A("CONS"), N(1), N(2))));
+
+DEF("fed:entry",
+    S(A("CONS"), N(1),
+       S(A("COMP"), S(A("ALPHA"), A("solve:assoc")), A("distr"),
+          S(A("CONS"),
+             S(A("COMP"), A("fed:roleids"), S(A("CONS"), N(1), S(A("COMP"), A("fed:nroles"), S(A("CONS"), N(1), N(2))))),
+             N(3)))));
+
+DEF("fed:plan",
+    S(A("COMP"), S(A("ALPHA"), S(A("COMP"), A("fed:entry"), A("apndl"))), A("distr"),
+       S(A("CONS"),
+          S(A("COMP"), A("theta:dedup"), S(A("ALPHA"), N(2)), A("perform:yields_of")),
+          S(A("CONS"),
+             S(A("COMP"), S(A("ALPHA"), N(1)), A("system:pop_rows"), S(A("CONS"), K(A("FactTypeHasRole")), N(2))),
+             S(A("COMP"), S(A("ALPHA"), S(A("CONS"), N(3), N(1))), A("perform:yields_of"))))));
+
+DEF("fed:complete",
+    S(A("COND"), S(A("COMP"), A("null"), N(2)), K(A("F")),
+       S(A("COMP"), A("not"), A("fp:or_all"), S(A("COMP"), S(A("ALPHA"), A("null")), N(2)))));
+
+DEF("fed:good",
+    S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), A("fed:complete"), S(A("CONS"), A("id")), K(PHI()))), A("fed:plan")));
+
+DEF("fed:unread",
+    S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), A("fed:complete"), K(PHI()), S(A("CONS"), N(1)))), A("fed:plan")));
+
+DEF("fed:fact",
+    S(A("COMP"),
+       S(A("COND"), S(A("COMP"), A("fp:or_all"), S(A("ALPHA"), S(A("COMP"), A("not"), A("atom"))), N(2)),
+          K(PHI()),
+          S(A("CONS"), S(A("COMP"), A("apndl"), S(A("CONS"), N(1), N(2))))),
+       S(A("CONS"), S(A("COMP"), N(1), N(2)),
+          S(A("COMP"), S(A("ALPHA"), A("fed:val")),
+             S(A("COMP"), A("distl"), S(A("CONS"), N(1), S(A("COMP"), N(2), N(2))))))));
+
+DEF("fed:row_facts",
+    S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), A("fed:fact")), A("distl")));
+
+DEF("fed:rows_of",
+    S(A("COND"), S(A("COMP"), A("null"), S(A("COMP"), A("fed:rows_path"), S(A("CONS"), N(1), N(3)))),
+       S(A("CONS"), N(2)),
+       S(A("COMP"),
+          S(A("COND"), A("atom"), K(PHI()), A("id")),
+          S(A("COMP"), A("fed:at"), S(A("CONS"), N(2), S(A("COMP"), A("fed:rows_path"), S(A("CONS"), N(1), N(3))))))));
+
+DOC("AND THE CURSOR IS READ FROM THE ANSWER. It was read from the page`s last row, which is one API`s shape and nobody else`s: others answer nextPageToken, response_metadata.next_cursor or Payload nextPage at the top of the answer, beside the rows and not in them. So every path a Function reads -- its rows, whether there is more, its cursor -- reads the ANSWER, and a path may index from the end: a cursor such as $.data[-1].id is the last row`s id. A cursor with no value ends the paging, as a last page without a token does. `Function pages while` reads through the filters, so $.nextPageToken|present answers T where there is more, as $.has_more answers true.");
+DEF("fed:next",
+    S(A("COND"), S(A("COMP"), A("null"), S(A("COMP"), A("fed:cursor_decl"), S(A("CONS"), N(1), N(3)))),
+       K(PHI()),
+       S(A("COMP"),
+          S(A("COND"), S(A("COMP"), A("null"), N(2)), K(PHI()), A("id")),
+          S(A("CONS"),
+             S(A("COMP"), N(1), A("fed:cursor_decl"), S(A("CONS"), N(1), N(3))),
+             S(A("COMP"), A("fed:scalar"),
+                S(A("CONS"),
+                   S(A("COMP"), A("fed:at"),
+                      S(A("CONS"), N(2), S(A("COMP"), N(2), A("fed:cursor_decl"), S(A("CONS"), N(1), N(3))))),
+                   K(A(""))))))));
+
+DOC("AND A ROW IS READ ONLY WHEN IT SAYS WHAT THE SOURCE MEANS. A hole per fact TYPE is not enough, as measured over all 2,651 subscriptions of a federated source: ten subscriptions of deleted customers carry no email and still yield their Plan, so the Customer a mandatory constraint needs is missing and the whole page is refused. `Function reads rows where JSON Path equals Condition Value` is a condition on the ROW, and every one a Function declares must hold (fp:and_all, true of none) or no fact of the row is read. The path is read as any value is, filters and all, so presence is |present equal to T. The cursor is still the last row of the PAGE, kept or not, since the service pages by what it sent. The skipped are counted, never silent.");
+DEF("fed:conds",
+    S(A("COMP"), S(A("INSERT"), A("perform:hdr_keep")), A("theta:append_phi"), A("distr"),
+       S(A("CONS"),
+          S(A("COMP"), A("fed:ot_pop"), S(A("CONS"), K(A("FunctionReadsRowsWhereJSONPathEqualsConditionValue")), N(2))),
+          N(1))));
+
+DEF("fed:holds",
+    S(A("COMP"), A("eq"),
+       S(A("CONS"),
+          S(A("COMP"), A("fed:val"), S(A("CONS"), N(1), S(A("COMP"), N(1), N(2)))),
+          S(A("COMP"), N(2), N(2)))));
+
+DEF("fed:keeps",
+    S(A("COMP"), A("fp:and_all"), S(A("ALPHA"), A("fed:holds")), A("distl")));
+
+DEF("fed:kept",
+    S(A("COMP"), A("theta:flatten"),
+       S(A("ALPHA"), S(A("COND"), A("fed:keeps"), S(A("CONS"), N(1)), K(PHI()))),
+       S(A("COMP"), A("distr"),
+          S(A("CONS"), A("fed:rows_of"), S(A("COMP"), A("fed:conds"), S(A("CONS"), N(1), N(3)))))));
+
+DOC("A YIELD MAY READ THE CALL`S BINDINGS. A search or a child read answers rows that do not carry what was asked: GitHub`s issue search does not echo its query, and a repository`s list does not name the repository on each row. fed:page appends every binding to each kept row under an @ name, so a yield template reads it as {@name}, and a row without that binding leaves a hole as any missing key does.");
+DEF("fed:at_key",
+    S(A("CONS"), S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("CONS"), K(A("@")), N(1)))), N(2)));
+DEF("fed:at_bound",
+    S(A("COND"), S(A("COMP"), A("atom"), N(2)), N(1),
+       S(A("COND"), S(A("COMP"), A("atom"), N(1)), N(1),
+          S(A("COMP"), A("cat"), S(A("CONS"), N(1), S(A("COMP"), S(A("ALPHA"), A("fed:at_key")), N(2)))))));
+DOC("AND THE ADDRESS READS THEM TOO. A read of one thing under another -- an issue`s events at /repos/{repo}/issues/{number}/events -- names it in the path, so a callback URI with braces is filled from the bindings the way a query parameter is (fed:bindp). An address whose braces a binding does not fill is sent as it is, and the service refuses it by its own words.");
+DEF("fed:fill_addr",
+    S(A("COND"), S(A("COMP"), A("fed:istpl"), N(1)),
+       S(A("COMP"), S(A("COND"), S(A("COMP"), A("null"), N(1)), N(2), N(1)),
+          S(A("CONS"), S(A("COMP"), A("tpl:fill"), S(A("CONS"), N(1), N(2))), N(1))),
+       N(1)));
+DOC("A ROW OF A PAGE IS THE FACTS IT YIELDS, KEPT TOGETHER. fed:page flattens a page`s rows into their facts, which is what an assert takes; a page read through is shown a row at a time, so fed:page_rows is the same reading with each row`s facts kept apart, and fed:page flattens it. Operand: fed:page`s, <function, answer, store, bindings>.");
+DEF("fed:page_rows",
+    S(A("COMP"), S(A("ALPHA"), A("fed:row_facts")),
+       S(A("COMP"), A("distr"),
+          S(A("CONS"), S(A("COMP"), S(A("ALPHA"), A("fed:at_bound")), A("distr"), S(A("CONS"), A("fed:kept"), N(4))), S(A("COMP"), A("fed:good"), S(A("CONS"), N(1), N(3)))))));
+DOC("A ROW READ THROUGH IS ONE ITEM. Its values are the values its facts hold, each once, in the order its Function yields them, less the value the read was bound to, which every row repeats -- the customer of a customer`s calls. The first is the item`s text and the rest, joined, its subtext; it addresses nothing, since nothing of it is stored. Operand of fed:row_vals and fed:row_item: <facts, bound value>.");
+DEF("fed:row_vals",
+    S(A("COMP"), A("theta:flatten"),
+       S(A("COMP"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(1), N(2))), K(PHI()), S(A("CONS"), N(1)))),
+          S(A("COMP"), A("distr"), S(A("CONS"), S(A("COMP"), A("system:keep_first"), A("theta:flatten"), S(A("COMP"), S(A("ALPHA"), A("tl")), N(1))), N(2))))));
+DEF("fed:row_item",
+    S(A("COMP"),
+       S(A("COND"), A("null"),
+          K(S(A("item"), A(""), PHI(), PHI())),
+          S(A("CONS"), K(A("item")), N(1), S(A("COMP"), A("implode"), S(A("CONS"), K(A(", ")), A("tl"))), K(PHI()))),
+       A("fed:row_vals")));
+DOC("THE READS AN INSTANCE OFFERS ARE DERIVED FROM WHAT THE FUNCTIONS YIELD (an externally federated fact is a derivation of some kind, its marker saying whether to cache and whether a local assertion overrides it). A fact type a Source`s Function yields is derived by that Function, and one marked * or + is read through, not cached. A role it yields from the JSON Path {@name} is bound from the entity being read, so a Source offers its read to an instance of a type when its Function yields a read-through fact type with a role the type -- or a supertype of it -- plays from {@name}, and every placeholder the Function`s query parameters and callback URI name is that name, the instance`s id then being the whole of what the read needs. So a Function that yields Log Entry has Customer`s Customer from {@email} and sends {email} as param_email is offered by a Customer, bound by email. fed:offered answers <source, name> for each, over <store, type>. fed:yield_binding is the name a {@name} path binds, and the empty text for any other path or for @source, which every read binds; fed:fn_names the placeholders a Function`s query parameters and callback URI name, over <store, function>; fed:plays_role whether the type or a supertype plays the role, over <store, type, role>; fed:offer_of a yields row`s offers, over <yield, <store, type>>.");
+DEF("fed:yield_binding",
+    S(A("COMP"),
+       S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("length"), K(N(1)))),
+          S(A("COND"), S(A("COMP"), A("and"), S(A("CONS"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), A("chars"), N(1)), K(A("@")))), S(A("COMP"), A("not"), A("eq"), S(A("CONS"), N(1), K(A("@source")))))),
+             S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("COMP"), A("tl"), A("chars"), N(1)))),
+             K(A(""))),
+          K(A(""))),
+       A("tpl:names")));
+DEF("fed:fn_names",
+    S(A("COMP"), A("theta:dedup"), A("theta:flatten"),
+       S(A("COMP"), S(A("ALPHA"), A("tpl:names")),
+          S(A("COMP"), A("apndr"), S(A("CONS"),
+             S(A("COMP"), S(A("ALPHA"), N(2)), S(A("COMP"), A("fed:params"), S(A("CONS"), N(2), N(1)))),
+             S(A("COMP"), S(A("COND"), A("null"), K(A("")), A("id")), S(A("COMP"), A("fed:ot_pf"), S(A("CONS"), N(2), N(1), K(A("FunctionHasCallbackURI"))))))))));
+DEF("fed:plays_role",
+    S(A("COMP"), A("fp:or_all"),
+       S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(2), N(1)), S(A("COMP"), N(3), N(2)))),
+          S(A("COMP"), A("read:memberw"), S(A("CONS"), S(A("COMP"), N(2), N(2)), S(A("COMP"), A("ui:cone_of"), S(A("CONS"), S(A("COMP"), N(1), N(2)), S(A("COMP"), N(1), N(1)))))),
+          K(A("F")))),
+       S(A("COMP"), A("distr"), S(A("CONS"), S(A("COMP"), A("system:pop_rows"), S(A("CONS"), K(A("ObjectTypePlaysRole")), N(1))), A("id")))));
+DEF("fed:offer_of",
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("fed:yield_binding"), N(4), N(1)), K(A("")))), K(PHI()),
+       S(A("COND"), S(A("COMP"), A("not"), A("theta:member"), S(A("CONS"), S(A("COMP"), A("derive:sm_mode"), S(A("CONS"), S(A("COMP"), N(2), N(1)), S(A("COMP"), N(1), N(2)))), K(S(A("fully-derived"), A("semi-derived"), A("full"), A("semi"))))), K(PHI()),
+          S(A("COND"), S(A("COMP"), A("not"), A("eq"), S(A("CONS"), S(A("COMP"), A("fed:plays_role"), S(A("CONS"), S(A("COMP"), N(1), N(2)), S(A("COMP"), N(2), N(2)), S(A("COMP"), N(3), N(1)))), K(A("T")))), K(PHI()),
+             S(A("COND"), S(A("COMP"), A("not"), A("fp:and_all"), S(A("COMP"), S(A("ALPHA"), S(A("COMP"), A("eq"), S(A("CONS"), N(1), N(2)))), A("distr"), S(A("CONS"), S(A("COMP"), A("fed:fn_names"), S(A("CONS"), S(A("COMP"), N(1), N(2)), S(A("COMP"), N(1), N(1)))), S(A("COMP"), A("fed:yield_binding"), N(4), N(1))))), K(PHI()),
+                S(A("COMP"), A("distr"), S(A("CONS"),
+                   S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(2), N(1)), N(2))), S(A("CONS"), S(A("COMP"), N(1), N(1))), K(PHI()))),
+                      S(A("COMP"), A("distr"), S(A("CONS"), S(A("COMP"), A("fed:ot_pop"), S(A("CONS"), K(A("SourceUsesConnector")), S(A("COMP"), N(1), N(2)))), S(A("COMP"), N(1), N(1))))),
+                   S(A("COMP"), A("fed:yield_binding"), N(4), N(1)))))))));
+DEF("fed:offered",
+    S(A("COMP"), A("theta:dedup"), A("theta:flatten"), S(A("ALPHA"), A("fed:offer_of")),
+       S(A("COMP"), A("distr"), S(A("CONS"), S(A("COMP"), A("fed:ot_pop"), S(A("CONS"), K(A("FunctionYieldsFactTypeWithRoleFromJSONPath")), N(1))), A("id")))));
+
+DEF("fed:page",
+    S(A("CONS"),
+       S(A("COMP"), A("theta:flatten"), A("fed:page_rows")),
+       S(A("COND"), S(A("COMP"), A("null"), S(A("COMP"), A("fed:more_path"), S(A("CONS"), N(1), N(3)))),
+          K(A("F")),
+          S(A("COMP"), A("theta:member"), S(A("CONS"),
+             S(A("COMP"), A("fed:val"), S(A("CONS"), N(2), S(A("COMP"), A("fed:more_path"), S(A("CONS"), N(1), N(3))))),
+             K(S(A("true"), A("T")))))),
+       A("fed:next"),
+       S(A("COMP"), A("-"),
+          S(A("CONS"), S(A("COMP"), A("length"), A("fed:rows_of")), S(A("COMP"), A("length"), A("fed:kept"))))));
+
+DEF("fed:bindp",
+    S(A("CONS"), S(A("COMP"), N(1), N(1)),
+       S(A("COND"), S(A("COMP"), A("fed:istpl"), N(2), N(1)),
+          S(A("COMP"), A("tpl:fill"), S(A("CONS"), S(A("COMP"), N(2), N(1)), N(2))),
+          S(A("COMP"), N(2), N(1)))));
+
+DOC("AND A REQUEST MAY CARRY A BODY. A Function that sends a Query Text -- SQL whose placeholders the server binds from the param_ query parameters -- answers it as the request`s fifth part, and the host posts it as written. Nothing here fills it: filling it would be a second binder beside the one the service already runs, and the one that can inject.");
+DEF("fed:request1",
+    S(A("CONS"),
+       S(A("COMP"), N(1), A("perform:call_for"), S(A("CONS"), N(1), N(4))),
+       S(A("COMP"), A("fed:fill_addr"), S(A("CONS"), S(A("COMP"), N(2), A("perform:call_for"), S(A("CONS"), N(1), N(4))), N(2))),
+       S(A("COMP"), A("fed:with_cursor"),
+          S(A("CONS"),
+             S(A("COMP"), S(A("ALPHA"), A("fed:bindp")), A("distr"),
+                S(A("CONS"), S(A("COMP"), A("fed:params"), S(A("CONS"), N(1), N(4))), N(2))),
+             N(3))),
+       S(A("COMP"), A("main:pf_of"), S(A("CONS"), N(1), N(4), K(A("FunctionSendsQueryText"))))));
+
+DOC("A CURSOR IS THE NEXT VALUE OF THE PARAMETER IT PAGES BY. A Function that declares the parameter its cursor pages by gives the first page`s value for it -- the request log asks for the calls below the year 2100, then below the last call it read -- so a later page carries one value for that parameter, the cursor`s, and not two: a server may refuse a query parameter named twice. fed:with_cursor drops a declared parameter the cursor names and adds the cursor, and answers the parameters as declared where there is no cursor, a cursor no parameter declares being added as before. Operand: <parameters, cursor>, the cursor a <name, value> pair or nothing.");
+DEF("fed:with_cursor",
+    S(A("COND"), S(A("COMP"), A("null"), N(2)), N(1),
+       S(A("COMP"), A("apndr"),
+          S(A("CONS"),
+             S(A("COMP"), A("theta:flatten"),
+                S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(1), N(2)))), K(PHI()), S(A("CONS"), N(1)))),
+                A("distr")),
+             N(2)))));
+
+DEF("fed:request",
+    S(A("COMP"), A("fed:request1"),
+       S(A("CONS"), S(A("COMP"), A("fed:connector"), S(A("CONS"), N(1), N(4))), N(2), N(3), N(4))));
+
+DEF("fed:nth",
+    S(A("COND"), S(A("COMP"), A("lt"), S(A("CONS"), S(A("COMP"), A("length"), N(1)), N(2))), K(PHI()),
+       S(A("COMP"), A("1r"), S(A("COMP"), A("read:firstn"), S(A("CONS"), N(2), N(1))))));
+
+DOC("AN EMPTY PAGE IS A PAGE. resolution.md: handed no page, sync answers the request; handed a page, it asserts what the page yields. The two were told apart by the page being null, and an empty JSON array is the empty sequence, so a page that yields nothing -- GitHub`s events of an issue that has none -- read as no page at all, and the sync answered the request again instead of committing nothing. A page is handed when the list has a fourth element, whatever that element holds: fed:arg answers so as its fifth, T or F, and fed:sync1 branches on that. A bare Source has no page.");
+DEF("fed:arg",
+    S(A("COND"), A("atom"), S(A("CONS"), A("id"), K(PHI()), K(PHI()), K(PHI()), K(A("F"))),
+       S(A("CONS"),
+          S(A("COMP"), A("fed:nth"), S(A("CONS"), A("id"), K(N(1)))),
+          S(A("COMP"), A("fed:nth"), S(A("CONS"), A("id"), K(N(2)))),
+          S(A("COMP"), A("fed:nth"), S(A("CONS"), A("id"), K(N(3)))),
+          S(A("COMP"), A("fed:nth"), S(A("CONS"), A("id"), K(N(4)))),
+          S(A("COND"), S(A("COMP"), A("lt"), S(A("CONS"), A("length"), K(N(4)))), K(A("F")), K(A("T"))))));
+
+DEF("fed:sync4",
+    S(A("CONS"),
+       S(A("COMP"), A("render:json"), A("fed:sync_form")),
+       S(A("COMP"), A("http:status_of"), N(1), N(2)),
+       A("delta:sync_kept")));
+DOC("The body of a sync that asserted a page, before it is rendered, which the store a sync commits over the cover carries as the form of its answer (delta:sync_kept).");
+DEF("fed:sync_form",
+    S(A("COMP"), A("cat"), S(A("CONS"),
+       S(A("CONS"),
+          S(A("COMP"), N(1), N(2)),
+          S(A("CONS"), K(A("new")), S(A("COMP"), N(4), N(2))),
+          S(A("CONS"), K(A("held")), S(A("COMP"), N(5), N(2))),
+          S(A("CONS"), K(A("violations")), S(A("COMP"), N(2), N(2))),
+          S(A("CONS"), K(A("facts")), S(A("COMP"), A("length"), N(1), N(1))),
+          S(A("CONS"), K(A("unread")),
+             S(A("COMP"), A("fed:unread"),
+                S(A("CONS"),
+                   S(A("COMP"), A("fed:connector"), S(A("CONS"), S(A("COMP"), N(1), N(1), N(3)), S(A("COMP"), N(3), N(3)))),
+                   S(A("COMP"), N(3), N(3))))),
+          S(A("CONS"), K(A("more")), S(A("COMP"), N(2), N(1))),
+          S(A("CONS"), K(A("next")), S(A("COMP"), N(3), N(1)))),
+       S(A("CONS"), S(A("CONS"), K(A("skipped")), S(A("COMP"), N(4), N(1)))))));
+DOC("A FEDERATED FACT TYPE IS DERIVED BY THE FUNCTION THAT YIELDS IT (an externally federated fact is marked as a derivation of some kind, the * ** + ++ syntax defining whether to cache and whether to override). Its marker says the rest: * is read through and not cached, ** is cached, + is read through with a local assertion overriding it, and ++ is cached and overridable. So a page a sync reads is a cache refresh, and it writes only what is cached. fed:page_facts, asked over the store a read is answered over (fed:sync_write), keeps a page`s facts of a cached or unmarked fact type and drops those of a read-through one (fed:read_through), and of an overridable cached one (++) it drops a fact whose key the store already holds a row for, since a held row wins (fed:held_key). fed:current then answers the store the page is asserted into: for each cached fact type that is not overridable (**) the page yields, the rows whose key -- the first role, where a single-role uniqueness makes it one (fed:keyed) -- a fact of the page also holds (fed:fact_keys) are dropped (fed:unkeyed, fed:drop_kept, which puts the population as main:replace puts one), and the store is closed from the one before, so what the dropped rows supported goes with them; the page then asserts what it read, so a refresh replaces its rows rather than being refused by their uniqueness. A ROW THE PAGE DOES NOT READ AGAIN STAYS (`stale` rows in this case may belong to open cases): a recording the source no longer returns may be evidence an open case cites, so a refresh drops only the keys its page holds, for ** and ++ alike. AN OVERRIDABLE DERIVED FACT TYPE`S CACHE IS NOT REPLACED HERE: without a record of which of its rows the Function wrote, the store cannot tell a cached row from an asserted one, so every held row wins and a refresh adds only rows for keys the store does not hold. The record cannot be state:derived_rows, since a closure seeds a derived fact type without its recorded rows and nothing re-derives a Function`s. fed:yielded_fts is the fact types the store`s Functions yield. Operand of fed:page_facts: <store, facts>; of fed:read_through and fed:held_key: <fact, store>; of fed:current: <store, facts>; of fed:fact_keys: <facts, fact type, key length>; of fed:unkeyed: <rows, keys, key length>; of fed:drop_kept: <<fact type, facts>, store>.");
+DOC("AND THE YIELDS ARE READ WHERE THE STORE HOLDS THEM, FILED OR NOT. system:pop_rows reads a population from its own cell or from FILE, and the in-place compile asks what to exclude of the cells the reader wrote, before it files them: there the yields are in their fact type`s descriptor alone, system:pop_rows found none, the compile kept no Function`s cache, and on support the call counts the syncs wrote (1,095 rows) went with every ** derived fact type a closure rule reads. fed:yield_rows is both: the rows system:pop_rows finds, and those the descriptor holds (reflect:src_rows, as value:cdt_rows reads the kinds), a store with no descriptors holding none. Operand: the store.");
+DEF("fed:yield_rows",
+    S(A("COMP"), A("cat"), S(A("CONS"),
+       S(A("COMP"), A("system:pop_rows"), S(A("CONS"), K(A("FunctionYieldsFactTypeWithRoleFromJSONPath")), A("id"))),
+       S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("ast:fetch"), S(A("CONS"), K(A("state:fts")), A("id"))), K(A("#")))), K(PHI()),
+          S(A("COMP"), A("reflect:src_rows"), S(A("CONS"), K(A("FunctionYieldsFactTypeWithRoleFromJSONPath")), A("id")))))));
+DOC("<store> to the fact types a Function yields, by its populations and by its database.");
+DEF("fed:yields_now",
+    S(A("COMP"), A("theta:dedup"), A("cat"), S(A("CONS"), A("store:yields_said"), A("fed:yielded_fts"))));
+DOC("<store> to the fact types a Function yields: those the yields name, and those federated at a JSON Path of their Object Type`s document, which its read yields (fed:ot_ft1); each declaration read where the store holds it, as fed:yield_rows reads the yields.");
+DEF("fed:yielded_fts",
+    S(A("COMP"), A("theta:dedup"), A("cat"), S(A("CONS"), S(A("COMP"), S(A("ALPHA"), N(2)), A("fed:yield_rows")), A("fed:path_fts"))));
+DOC("<fact type, store> to the rows a declaration`s fact type has, in a population or, unfiled, in its descriptor (reflect:src_rows).");
+DEF("fed:decl_rows",
+    S(A("COMP"), A("cat"), S(A("CONS"), A("system:pop_rows"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("ast:fetch"), S(A("CONS"), K(A("state:fts")), N(2))), K(A("#")))), K(PHI()), A("reflect:src_rows")))));
+DOC("<store> to the fact types its federated Object Types` reads yield: those given a JSON Path whose first role is played by an Object Type identified at one, or by one below it. A fact type given a path of no such type`s document is read by nothing.");
+DEF("fed:path_fts",
+    S(A("COMP"), S(A("COND"), S(A("COMP"), A("or"), S(A("CONS"), S(A("COMP"), A("null"), N(1)), S(A("COMP"), A("null"), N(2)))), K(PHI()), S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("CONS"), N(1), K(A(".1"))))), N(2))), S(A("CONS"), N(1)), K(PHI()))), A("distr"), S(A("CONS"), N(1), S(A("COMP"), A("fed:path_roles"), S(A("CONS"), N(2), N(3)))))), S(A("CONS"), S(A("COMP"), A("theta:dedup"), S(A("ALPHA"), N(1)), S(A("COMP"), A("fed:decl_rows"), S(A("CONS"), K(A("FactTypeIsFederatedAtJSONPath")), A("id")))), S(A("COMP"), A("theta:dedup"), S(A("ALPHA"), N(1)), S(A("COMP"), A("fed:decl_rows"), S(A("CONS"), K(A("ObjectTypeIsIdentifiedAtJSONPath")), A("id")))), A("id"))));
+DOC("<object types, store> to the roles they and the types below them play.");
+DEF("fed:path_roles",
+    S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(2))), S(A("CONS"), S(A("COMP"), N(2), N(1))), K(PHI()))), A("distr"), S(A("CONS"), S(A("COMP"), A("fed:decl_rows"), S(A("CONS"), K(A("ObjectTypePlaysRole")), N(2))), S(A("COMP"), A("theta:dedup"), A("theta:flatten"), S(A("ALPHA"), A("fed:ot_down")), A("distr"), S(A("CONS"), N(1), S(A("COMP"), A("fed:decl_rows"), S(A("CONS"), K(A("ObjectTypeIsSubtypeOfObjectType")), N(2))))))));
+DEF("fed:read_through",
+    S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), A("derive:sm_mode"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(2))), K(S(A("full"), A("fully-derived"), A("semi"), A("semi-derived"))))));
+DOC("A FACT`S KEY IS ITS FIRST ROLE WHEN ITS FACT TYPE IS UNIQUE THERE. A single-role uniqueness on role 1 gives each first value at most one row, so the first value is the key a refresh and an override are made on; a fact type with none -- a key spanning roles, or uniqueness on another role -- has no key here, and a page neither replaces nor is overridden by what the store holds of it. fed:keyed answers whether the fact type of <x, store> is keyed, x`s first element naming it; fed:held_rows the rows the store holds of a fact`s fact type with the fact`s first value, through rmap:rows_for, whose index over a population is built once. Operand of fed:held_rows: <fact, store>.");
+DEF("fed:keyed",
+    S(A("COMP"), A("theta:member"), S(A("CONS"), K(N(1)), S(A("COMP"), A("main:rp_key"), S(A("CONS"), N(2), S(A("COMP"), N(1), N(1)))))));
+DEF("fed:held_rows",
+    S(A("COMP"), A("rmap:rows_for"), S(A("CONS"), S(A("COMP"), N(2), N(1)), S(A("COMP"), A("system:held_rows"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(2))))));
+DOC("AND A SYNC REPLACES AN ENTERED VALUE OF A FEDERATED ++ FACT TYPE. ++ stores derivation and updates, and accepts overrides, and a sync from an external federation is a derivation: for a federated fact type the next sync replaces an entered value (the data is updated if someone else changed it), for one the user owns nothing derived ever overwrites an entered value. A ++ derived fact type is stored and maintained: the closure merges it by derive:sm_one, an entered row owning its key and a derived row filling every other, and the record of derived rows (state:derived_rows, derive:rec) is what tells the two apart, so a write takes a derived row back when its support goes, and a retract of the entered row lets the rule derive its key again. A held row of a ++ fact type wins over a page only where the fact type is not federated (fed:held_key, fed:fed_p); of a federated one the page is kept, and fed:replaced_p adds the fact type to what a page replaces, so fed:drop_kept drops the held rows, entered or derived, of the keys the page names and does not state again, and the page asserts its own, which then own their keys as a ** refresh owns its rows. A key the page does not name keeps its entered row or its derived one. Operand of fed:held_key: <fact, store>.");
+DEF("fed:held_key",
+    S(A("COND"), S(A("COMP"), A("not"), A("eq"), S(A("CONS"), S(A("COMP"), A("derive:sm_mode"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(2))), K(A("semi-derived-and-stored")))), K(A("F")),
+       S(A("COND"), S(A("COMP"), A("not"), A("fed:keyed")), K(A("F")),
+          S(A("COND"), S(A("COMP"), A("null"), A("fed:held_rows")), K(A("F")),
+             S(A("COMP"), A("not"), A("fed:fed_p"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(2)))))));
+DEF("fed:page_facts",
+    S(A("COMP"), A("theta:flatten"),
+       S(A("ALPHA"), S(A("COND"), A("fed:read_through"), K(PHI()), S(A("COND"), A("fed:held_key"), K(PHI()), S(A("CONS"), N(1))))),
+       S(A("COMP"), A("distr"), S(A("CONS"), N(2), N(1)))));
+DEF("fed:fact_keys",
+    S(A("COMP"), A("theta:flatten"),
+       S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(1), N(2)))), S(A("CONS"), S(A("COMP"), A("theta:take"), S(A("CONS"), S(A("COMP"), A("tl"), N(1)), S(A("COMP"), N(2), N(2))))), K(PHI()))),
+       S(A("COMP"), A("distr"), S(A("CONS"), N(1), S(A("CONS"), N(2), N(3))))));
+DEF("fed:unkeyed",
+    S(A("COMP"), A("theta:flatten"),
+       S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), A("theta:take"), S(A("CONS"), N(1), S(A("COMP"), N(2), N(2)))), S(A("COMP"), N(1), N(2)))), K(PHI()), S(A("CONS"), N(1)))),
+       S(A("COMP"), A("distr"), S(A("CONS"), N(1), S(A("CONS"), N(2), N(3))))));
+DEF("fed:keylen",
+    K(N(1)));
+DEF("fed:keys_of",
+    S(A("COMP"), A("fed:fact_keys"), S(A("CONS"), S(A("COMP"), N(2), N(1)), S(A("COMP"), N(1), N(1)), A("fed:keylen"))));
+DOC("A ROW THE PAGE STATES AGAIN IS HELD, NOT REPLACED. fed:drop_kept dropped every held row of a key the page names and the page then asserted its own, so a row read again exactly as the store held it was dropped and asserted back: the assert counted it new (main:ab_fresh_rows is against the store fed:current answers), and a page that changed nothing was refiled, closed and validated as though it had. MEASURED on a large app`s store: a second sync of a federated page answered new 504 and held 100, then new 60 and held 15, and each write moved nothing, page one 2,114 ms of evaluation. A refresh replaces what a key says: fed:stale is the held rows of a key the page names that the page does not state again, its rows typed as the store types them (fed:page_rows_of), and only those are dropped, so a key whose value moved is replaced as before and a page that says what the store holds asserts nothing, is answered new 0, and is committed without being closed. Operand of both: <<fact type, facts>, store>.");
+DEF("fed:page_rows_of",
+    S(A("COMP"), A("value:typed_pop"),
+       S(A("CONS"),
+          S(A("COMP"), A("theta:flatten"),
+             S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(2))), S(A("CONS"), S(A("COMP"), A("tl"), N(1))), K(PHI()))),
+             S(A("COMP"), A("distr"), S(A("CONS"), S(A("COMP"), N(2), N(1)), S(A("COMP"), N(1), N(1))))),
+          S(A("COMP"), A("value:ft_kinds"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(2))))));
+DEF("fed:stale",
+    S(A("COMP"), A("theta:setminus"),
+       S(A("CONS"),
+          S(A("COMP"), A("theta:setminus"), S(A("CONS"),
+             S(A("COMP"), A("system:held_rows"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(2))),
+             S(A("COMP"), A("fed:unkeyed"), S(A("CONS"),
+                S(A("COMP"), A("system:held_rows"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(2))),
+                A("fed:keys_of"),
+                A("fed:keylen"))))),
+          A("fed:page_rows_of"))));
+DEF("fed:drop_kept",
+    S(A("COND"),
+       S(A("COMP"), A("or"), S(A("CONS"),
+          S(A("COMP"), A("not"), A("fed:keyed")),
+          S(A("COMP"), A("null"), A("fed:stale")))),
+       N(2),
+       S(A("COMP"), A("main:refile1"),
+          S(A("CONS"),
+             S(A("COMP"), A("main:cf_store"), S(A("CONS"), N(2), S(A("CONS"), S(A("COMP"), N(1), N(1)),
+                S(A("COMP"), A("theta:setminus"), S(A("CONS"),
+                   S(A("COMP"), A("system:held_rows"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(2))),
+                   A("fed:stale")))))),
+             S(A("COMP"), N(1), N(1))))));
+DOC("AND A SYNC REPLACES AN ENTERED VALUE OF A FEDERATED + FACT TYPE. A sync from an external federation is a derivation; for a federated fact type an entered value is a write-through to the system, and the next sync replaces it (the data is updated if someone else changed it); for a fact type the user owns, not federated, an entered value is never overwritten. A + fact type is read through and not cached, so a page asserts nothing of it (fed:page_facts); what was entered of it for a key the page names, and the page does not state again, is dropped as a ** refresh drops a row (fed:drop_kept, fed:stale, over what was entered: system:held_rows), and its key reads as the page reads it, or else as its rules derive it. A fact type is federated (fed:fed_p) where the store declares it federated at a JSON Path (Fact Type is federated at JSON Path) or a Function yields it (fed:yielded_fts), each read where a read reads it (fed:fed_in over store:for_read), since the write that asks is handed the store as booted. fed:current is handed the page as read, not as fed:page_facts keeps it, since that drops every fact of a + fact type. fed:replaced_p: <fact type, store> to T when a page replaces rows of it: a fact type marked ** or stored, as before, or a federated + one. A ++ fact type is unchanged here: a held row of it still wins over a page (fed:held_key).");
+DEF("fed:fed_p",
+    S(A("COMP"), A("fed:fed_in"), S(A("CONS"), N(1), S(A("COMP"), A("store:for_read"), N(2)))));
+DEF("fed:fed_in",
+    S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), N(1), S(A("COMP"), S(A("ALPHA"), N(1)), A("system:pop_rows"), S(A("CONS"), K(A("FactTypeIsFederatedAtJSONPath")), N(2))))), K(A("T")),
+       S(A("COMP"), A("theta:member"), S(A("CONS"), N(1), S(A("COMP"), A("fed:yielded_fts"), N(2))))));
+DEF("fed:replaced_p",
+    S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), A("derive:sm_mode"), K(S(A("derived-and-stored"), A("stored"))))), K(A("T")),
+       S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), A("derive:sm_mode"), K(S(A("semi"), A("semi-derived-and-stored"))))), A("fed:fed_p"), K(A("F")))));
+DEF("fed:replaced_fts",
+    S(A("COMP"), A("theta:flatten"),
+       S(A("ALPHA"), S(A("COND"), A("fed:replaced_p"), S(A("CONS"), N(1)), K(PHI()))),
+       S(A("COMP"), A("distr"), S(A("CONS"), S(A("COMP"), A("theta:dedup"), S(A("ALPHA"), N(1)), N(2)), N(1)))));
+DEF("fed:current",
+    S(A("COND"), S(A("COMP"), A("null"), A("fed:replaced_fts")), N(1),
+       S(A("COMP"), A("store:closed_from"),
+          S(A("CONS"), N(1),
+             S(A("COMP"), S(A("INSERT"), A("fed:drop_kept")),
+                S(A("COMP"), A("apndr"), S(A("CONS"),
+                   S(A("COMP"), A("distr"), S(A("CONS"), A("fed:replaced_fts"), N(2))),
+                   N(1))))))));
+
+DOC("AND AN ASSERTED ROW WINS ON THE SCREEN (+ is read through, and a local assertion overrides it; calls stored before a request log is read through stay, asserted, and win for their key). A read shows a page`s fact of a + fact type as the store holds it where the store holds a row for the fact`s key: fed:overrides answers whether it does, and fed:shown_fact the fact the screen shows, the held row under the fact`s fact type or else the page`s fact. Nothing is written: the screen is drawn from the store and the page together. Operand of fed:overrides and fed:shown_fact: <fact, store>; of fed:shown_rows: <rows, store>, a row being a page row`s facts (fed:page_rows).");
+DEF("fed:overrides",
+    S(A("COND"), S(A("COMP"), A("not"), A("theta:member"), S(A("CONS"), S(A("COMP"), A("derive:sm_mode"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(2))), K(S(A("semi"), A("semi-derived"))))), K(A("F")),
+       S(A("COND"), S(A("COMP"), A("not"), A("fed:keyed")), K(A("F")),
+          S(A("COMP"), A("not"), A("null"), A("fed:held_rows")))));
+DEF("fed:shown_fact",
+    S(A("COND"), A("fed:overrides"),
+       S(A("COMP"), A("apndl"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(1), A("fed:held_rows")))),
+       N(1)));
+DEF("fed:shown_rows",
+    S(A("COMP"), S(A("ALPHA"), S(A("COMP"), S(A("ALPHA"), A("fed:shown_fact")), A("distr"))), A("distr")));
+
+DOC("A SYNC WRITES ITS PAGE IN ONE PLACE. <store, facts> to what a page asserts: the store fed:current answers for the page as read, asserted with the facts fed:page_facts keeps (main:assert_all). fed:sync3 answers it, and test:plus_federated reads it. A PAGE THAT CARRIES A FULLY DERIVED FACT TYPE NO RULE DERIVES AND NO FUNCTION YIELDS IS REFUSED, AND SAYS WHICH. Such a fact type reads as its rules, empty, and the map lays its Table as an empty view (schema:rd_empties), so a row of it the page kept, as a fact type federated at a JSON Path can be, had nowhere to go, and the write would fail in SQL. The page is refused before anything runs, as a POST of a derived fact type is (main:owned_refusal), with the fact types named and the store as it was (fed:sw_refusal); a page that carries none of them is asserted as before. A ** fact type a Function yields is the Function`s cache (compile:ip_cached) and keeps its table, and the page writes it as before.");
+DEF("fed:sync_write",
+    S(A("COMP"), A("fed:sw_go"), S(A("CONS"), N(1), N(2), S(A("COMP"), A("fed:page_facts"), S(A("CONS"), S(A("COMP"), A("store:for_read"), N(1)), N(2))))));
+DOC("<store, facts, the facts the page keeps> to what the page asserts: the kept facts asserted into the store fed:current answers, unless one is of a fully derived fact type no rule derives and no Function yields, when the page is refused (fed:sw_refusal).");
+DEF("fed:sw_go",
+    S(A("COND"), S(A("COMP"), A("null"), A("fed:sw_ruleless")),
+       S(A("COMP"), A("main:assert_all"), S(A("CONS"), S(A("COMP"), A("fed:current"), S(A("CONS"), N(1), N(2))), N(3))),
+       A("fed:sw_refusal")));
+DOC("<store, facts, the facts the page keeps> to the fully derived fact types no rule derives and no Function yields (compile:ip_ruleless) of the kept facts, once each.");
+DEF("fed:sw_ruleless",
+    S(A("COMP"), A("theta:dedup"), A("theta:flatten"),
+       S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(2))), S(A("CONS"), S(A("COMP"), N(1), N(1))), K(PHI()))),
+       S(A("COMP"), A("distr"), S(A("CONS"), N(3), S(A("COMP"), A("compile:ip_ruleless"), N(1))))));
+DOC("<store, facts, the facts the page keeps> to what a refused page asserts, <refused, <the reason>, the store as it was, 0, 0>, as main:assert_all answers a refusal.");
+DEF("fed:sw_refusal",
+    S(A("CONS"), K(A("refused")),
+       S(A("CONS"), S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("CONS"),
+          K(A("sync refused: the page carries facts of a fully derived fact type no rule derives and no Function yields (marked * or **), which reads as its rules, empty, and keeps no row a sync could write: ")),
+          S(A("COMP"), A("implode"), S(A("CONS"), K(A(", ")), A("fed:sw_ruleless"))),
+          K(A("; nothing of the page was asserted")))))),
+       N(1), K(N(0)), K(N(0))));
+DOC("AND THE FACT TYPES A PAGE REPLACES BY KEY ARE SAID TO WHOEVER WRITES IT. fed:current drops, of each fact type a page replaces (fed:replaced_p) whose first role is a key (fed:keyed), the held rows of the keys the page names and does not state again (fed:stale), and that is a read of the fact type`s whole population. A host that writes the page through SYSTEM holds the database and reads a key`s row by its key, so it is handed the fact types and finds the rows itself. <store read, the page`s facts as read> to those fact types.");
+DEF("fed:sync_keyed",
+    S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("fed:keyed"), S(A("CONS"), S(A("CONS"), N(1)), N(2))), S(A("CONS"), N(1)), K(PHI()))), S(A("COMP"), A("distr"), S(A("CONS"), A("fed:replaced_fts"), N(1)))));
+DOC("WHAT A PAGE HANDED TO A SYNC READS, WITH NOTHING WRITTEN. <fed:arg`s answer, the store, the store read> to <the facts the page keeps (fed:page_facts over the store read), the page as fed:page reads it, the fact types its Function yields that the page left unread (fed:unread), the fully derived fact types no rule derives and no Function yields among what it keeps (fed:sw_ruleless), the fact types it replaces by key (fed:sync_keyed)>. A host that serves through SYSTEM writes the kept facts as one application of it, with what they replace (the kernel`s k:as_sync), so what files an instance, where its machine stands and the step`s record are written as for any write; fed:sync3 asserts them itself over a store with no SYSTEM. Operand of fed:sync_read2: <the operand, the page>; of fed:sync_read3: <the operand, the page, the kept facts>.");
+DEF("fed:sync_read",
+    S(A("COMP"), A("fed:sync_read2"), S(A("CONS"), A("id"),
+       S(A("COMP"), A("fed:page"), S(A("CONS"), S(A("COMP"), A("fed:connector"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(3))), S(A("COMP"), N(4), N(1)), N(3), S(A("COMP"), A("fed:with_source"), N(1)))))));
+DEF("fed:sync_read2",
+    S(A("COMP"), A("fed:sync_read3"), S(A("CONS"), N(1), N(2),
+       S(A("COMP"), A("fed:page_facts"), S(A("CONS"), S(A("COMP"), N(3), N(1)), S(A("COMP"), N(1), N(2)))))));
+DEF("fed:sync_read3",
+    S(A("CONS"), N(3), N(2),
+       S(A("COMP"), A("fed:unread"), S(A("CONS"), S(A("COMP"), A("fed:connector"), S(A("CONS"), S(A("COMP"), N(1), N(1), N(1)), S(A("COMP"), N(3), N(1)))), S(A("COMP"), N(3), N(1)))),
+       S(A("COMP"), A("fed:sw_ruleless"), S(A("CONS"), S(A("COMP"), N(3), N(1)), S(A("COMP"), N(1), N(2)), N(3))),
+       S(A("COMP"), A("fed:sync_keyed"), S(A("CONS"), S(A("COMP"), N(3), N(1)), S(A("COMP"), N(1), N(2))))));
+DEF("fed:sync3",
+    S(A("COMP"), A("fed:sync4"),
+       S(A("CONS"), N(1),
+          S(A("COMP"), A("fed:sync_write"), S(A("CONS"), S(A("COMP"), N(2), N(2)), S(A("COMP"), N(1), N(1)))),
+          N(2))));
+
+DOC("AND THE SOURCE IS A BINDING TOO. A fact read from a Source can say so: fed:sync2 binds the Source it reads as @source before the call`s own bindings, so a yield reads {@source} as it reads {@repo}. A mail or a Slack message then records where it was read, which is its provenance, without the caller having to say it.");
+DEF("fed:with_source",
+    S(A("COMP"), A("apndl"),
+       S(A("CONS"), S(A("CONS"), K(A("source")), N(1)),
+          S(A("COND"), S(A("COMP"), A("atom"), N(2)), K(PHI()), N(2)))));
+
+DEF("fed:sync2",
+    S(A("COMP"), A("fed:sync3"),
+       S(A("CONS"),
+          S(A("COMP"), A("fed:page"),
+             S(A("CONS"),
+                S(A("COMP"), A("fed:connector"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(3))),
+                S(A("COMP"), N(4), N(1)),
+                N(3),
+                S(A("COMP"), A("fed:with_source"), N(1)))),
+          A("id"))));
+
+DEF("fed:sync1",
+    S(A("COND"), S(A("COMP"), A("null"), S(A("COMP"), A("fed:connector"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(3)))),
+       S(A("CONS"),
+          S(A("COMP"), A("render:json"),
+             S(A("COMP"), A("implode"),
+                S(A("CONS"), K(A("")),
+                   S(A("CONS"), K(A("sync refused: Source `")), S(A("COMP"), N(1), N(1)), K(A("` uses no Connector")))))),
+          S(A("COMP"), A("http:status_of"), K(A("unknown_resource"))),
+          N(2)),
+       S(A("COND"), S(A("COMP"), A("not"), N(5), N(1)),
+          S(A("COMP"), A("fed:sync_q"),
+             S(A("CONS"),
+                S(A("COMP"), A("fed:request"),
+                   S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(2), N(1)), S(A("COMP"), N(3), N(1)), N(3))),
+                N(2))),
+          A("fed:sync2"))));
+
+DEF("fed:holes",
+    S(A("COMP"), A("theta:flatten"),
+       S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("atom"), N(2)), K(PHI()), S(A("CONS"), N(1))))));
+
+DEF("fed:sync_q",
+    S(A("COND"), S(A("COMP"), A("null"), A("fed:holes"), S(A("COMP"), N(3), N(1))),
+       S(A("CONS"),
+          S(A("COMP"), A("render:json"), S(A("COMP"), A("apndl"), S(A("CONS"), K(A("request")), N(1)))),
+          S(A("COMP"), A("http:status_of"), K(A("read"))),
+          N(2)),
+       S(A("CONS"),
+          S(A("COMP"), A("render:json"),
+             S(A("COMP"), A("implode"),
+                S(A("CONS"), K(A("")),
+                   S(A("CONS"), K(A("sync refused: no binding fills Query Parameter `")),
+                      S(A("COMP"), A("implode"), S(A("CONS"), K(A("`, `")), S(A("COMP"), A("fed:holes"), N(3), N(1)))),
+                      K(A("`; pass it among the bindings")))))),
+          S(A("COMP"), A("http:status_of"), K(A("malformed"))),
+          N(2))));
+
+DOC("A STATE MACHINE IS A CONTRACT, AND A FACT ITS EVENT. solidity:text <store, object type names> is the Solidity source of the store`s state machines, of the object types named or of every one where none is: a contract for each object type a State Machine Definition is for. Its record is the id and a status for each definition (named status where there is one, else by the definition), the status kept as the hash of its name. create refuses an id it holds, the reference scheme`s uniqueness, and sets each initial Status. A Transition is a function by its name that requires its from-Status, sets its to-Status and emits the fact its Event Type is: a fact is an event (instances.md), so the Event Type`s fact type is the event`s name and its roles the event`s values, the machine`s object the id and every other role a value the function takes. A fact type said of the object once, a binary whose role it plays is unique, is a function too: it requires the record, says nothing again of a fact held, and of a second value does what the constraint`s modality says, an alethic one refusing with the constraint`s text and a deontic one emitting Violation and committing. An event is declared for each fact type some function emits, and none for one it does not: a fact type nothing asserts on the chain would be an event nothing emits. Names are identifiers by their words run together, and one Solidity keeps takes an underscore. The generator reads the facts as rows (solidity:fact_types, the fact types; solidity:rows <store>, <fact type, rows> of each) and SQLite renders them (solidity:of_rows <rows, names>), terms as steps (sqlite:term_steps) in a database with no file, as the DDL script is rendered. No licence line is said: the readings state none. main:on answers it at `solidity`, and the script that deploys the contracts (solidity:deploy_sql) at `solidity-deploy`.");
+DEF("solidity:fact_types",
+    K(S(A("StateMachineDefinitionIsForObjectType"), A("StatusIsInitialInStateMachineDefinition"), A("TransitionIsDefinedInStateMachineDefinition"), A("TransitionIsFromStatus"), A("TransitionIsToStatus"), A("TransitionIsTriggeredByEventType"), A("ObjectTypePlaysRole"), A("FactTypeHasDeclarationOrder"), A("ConstraintIsOfConstraintType"), A("ConstraintSpan"), A("ConstraintHasText"), A("ConstraintHasModalityOfModalityType"))));
+DEF("solidity:terms",
+    K(S(S(A("rs"), A("rs as materialized"), A("select s.value ->> 0 ft, s.value -> 1 rws from json_each((select a1 from arg)) s")), S(A("r"), A("r as materialized"), A("select rs.ft ft, j.value ->> 0 a, j.value ->> 1 b from rs, json_each(rs.rws) j")), S(A("kept"), A("kept as materialized"), A("select j.value w from json_each('[\"abstract\",\"address\",\"after\",\"alias\",\"anonymous\",\"apply\",\"as\",\"assembly\",\"assert\",\"auto\",\"bool\",\"break\",\"byte\",\"bytes\",\"calldata\",\"case\",\"catch\",\"constant\",\"constructor\",\"continue\",\"contract\",\"copyof\",\"create\",\"days\",\"default\",\"define\",\"delete\",\"do\",\"else\",\"emit\",\"enum\",\"error\",\"ether\",\"event\",\"external\",\"fallback\",\"false\",\"final\",\"fixed\",\"for\",\"function\",\"gwei\",\"hours\",\"id\",\"if\",\"immutable\",\"implements\",\"import\",\"in\",\"indexed\",\"inline\",\"int\",\"interface\",\"internal\",\"is\",\"let\",\"library\",\"macro\",\"mapping\",\"match\",\"memory\",\"minutes\",\"modifier\",\"mutable\",\"new\",\"null\",\"of\",\"override\",\"partial\",\"payable\",\"pragma\",\"private\",\"promise\",\"public\",\"pure\",\"receive\",\"records\",\"reference\",\"relocatable\",\"require\",\"return\",\"returns\",\"revert\",\"sealed\",\"seconds\",\"sizeof\",\"static\",\"storage\",\"string\",\"struct\",\"super\",\"supports\",\"switch\",\"this\",\"throw\",\"true\",\"try\",\"type\",\"typedef\",\"typeof\",\"ufixed\",\"uint\",\"unchecked\",\"using\",\"var\",\"view\",\"virtual\",\"weeks\",\"wei\",\"while\",\"console\",\"run\",\"vm\"]') j")), S(A("nm"), A("nm as materialized"), A("select a n from r where ft in ('StateMachineDefinitionIsForObjectType', 'TransitionIsDefinedInStateMachineDefinition', 'ObjectTypePlaysRole') union select b from r where ft = 'StateMachineDefinitionIsForObjectType'")), S(A("idn"), A("idn as materialized"), A("select n, (select coalesce(group_concat(upper(substr(j.value, 1, 1)) || substr(j.value, 2), '' order by j.key), '') from json_each('[\"' || replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(n, char(92), ' '), '\"', ' '), '-', ' '), '.', ' '), ':', ' '), '/', ' '), char(39), ' '), '(', ' '), ')', ' '), ',', ' '), '_', ' '), ' ', '\",\"') || '\"]') j where j.value <> '') p from nm")), S(A("nam"), A("nam as materialized"), A("select n, p, case when lower(substr(p, 1, 1)) || substr(p, 2) in (select w from kept) then lower(substr(p, 1, 1)) || substr(p, 2) || '_' else lower(substr(p, 1, 1)) || substr(p, 2) end c from idn")), S(A("m"), A("m as materialized"), A("select d.b ot, d.a def, case when (select count(*) from r x where x.ft = 'StateMachineDefinitionIsForObjectType' and x.b = d.b) = 1 then 'status' else (select c from nam where nam.n = d.a) || 'Status' end fld, (select min(i.a) from r i where i.ft = 'StatusIsInitialInStateMachineDefinition' and i.b = d.a) init from r d where d.ft = 'StateMachineDefinitionIsForObjectType' and (not exists (select 1 from json_each((select a2 from arg))) or d.b in (select j.value from json_each((select a2 from arg)) j))")), S(A("rl"), A("rl as materialized"), A("select a ot, b role, substr(b, 1, length(rtrim(b, '0123456789')) - 1) ft, cast(substr(b, length(rtrim(b, '0123456789')) + 1) as integer) pos from r where ft = 'ObjectTypePlaysRole'")), S(A("dc"), A("dc as materialized"), A("select a ft, cast(b as integer) ord from r where ft = 'FactTypeHasDeclarationOrder'")), S(A("pr"), A("pr as materialized"), A("select rl.ft ft, rl.pos pos, rl.ot ot, (select c from nam where nam.n = rl.ot) || case when (select count(*) from rl y where y.ft = rl.ft and y.ot = rl.ot) > 1 then rl.pos else '' end v from rl")), S(A("tr"), A("tr as materialized"), A("select d.a t, m.ot ot, m.fld fld, (select min(f.b) from r f where f.ft = 'TransitionIsFromStatus' and f.a = d.a) src, (select min(o.b) from r o where o.ft = 'TransitionIsToStatus' and o.a = d.a) dst, e.b ev, (select min(p.pos) from pr p where p.ft = e.b and p.ot = m.ot) me from r d join m on m.def = d.b left join r e on e.ft = 'TransitionIsTriggeredByEventType' and e.a = d.a and e.b in (select ft from dc) where d.ft = 'TransitionIsDefinedInStateMachineDefinition'")), S(A("uc0"), A("uc0 as materialized"), A("select s.b role, t.a c, coalesce((select min(x.b) from r x where x.ft = 'ConstraintHasText' and x.a = t.a), t.a) txt, coalesce((select min(x.b) from r x where x.ft = 'ConstraintHasModalityOfModalityType' and x.a = t.a), 'Alethic') modal from r t join r s on s.ft = 'ConstraintSpan' and s.a = t.a where t.ft = 'ConstraintIsOfConstraintType' and t.b = 'UC' and (select count(*) from r z where z.ft = 'ConstraintSpan' and z.a = t.a) = 1")), S(A("uc"), A("uc as materialized"), A("select u.role role, u.txt txt, u.modal modal from uc0 u where not exists (select 1 from uc0 v where v.role = u.role and (v.modal < u.modal or (v.modal = u.modal and v.c < u.c)))")), S(A("fa"), A("fa as materialized"), A("select rl.ot ot, rl.ft ft, rl.pos pos, lower(substr(rl.ft, 1, 1)) || substr(rl.ft, 2) fld, case when o.v = 'id' then 'value' else o.v end v, u.txt txt, u.modal modal, dc.ord ord from rl join uc u on u.role = rl.role join pr o on o.ft = rl.ft and o.pos <> rl.pos join dc on dc.ft = rl.ft where (select count(*) from rl z where z.ft = rl.ft) = 2 and rl.ot in (select ot from m) and rl.ft not in (select ev from tr where ev is not null)")), S(A("ev"), A("ev as materialized"), A("select distinct x.ot ot, x.ft ft, dc.ord ord from (select ot, ev ft from tr where me is not null union select ot, ft from fa) x join dc on dc.ft = x.ft")), S(A("evt"), A("evt as materialized"), A("select ev.ot ot, ev.ord ord, '    event ' || ev.ft || '(' || (select group_concat('string ' || case when p.pos = 1 then 'indexed ' else '' end || p.v, ', ' order by p.pos) from pr p where p.ft = ev.ft) || ');' || char(10) s from ev")), S(A("trt"), A("trt as materialized"), A("select tr.ot ot, tr.t t, char(10) || '    function ' || (select c from nam where nam.n = tr.t) || '(string memory id' || coalesce((select group_concat(', string memory ' || p.v, '' order by p.pos) from pr p where p.ft = tr.ev and tr.me is not null and p.pos <> tr.me), '') || ') external {' || char(10) || '        require(records[id].' || tr.fld || ' == keccak256(bytes(\"' || replace(replace(tr.src, char(92), char(92) || char(92)), '\"', char(92) || '\"') || '\")), \"SM: wrong state\");' || char(10) || '        records[id].' || tr.fld || ' = keccak256(bytes(\"' || replace(replace(tr.dst, char(92), char(92) || char(92)), '\"', char(92) || '\"') || '\"));' || char(10) || case when tr.me is null then '' else '        emit ' || tr.ev || '(' || (select group_concat(case when p.pos = tr.me then 'id' else p.v end, ', ' order by p.pos) from pr p where p.ft = tr.ev) || ');' || char(10) end || '    }' || char(10) s from tr")), S(A("fat"), A("fat as materialized"), A("select fa.ot ot, fa.ord ord, char(10) || '    function assert' || fa.ft || '(string memory id, string memory ' || fa.v || ') external {' || char(10) || '        require(bytes(records[id].id).length != 0, \"' || replace(replace(fa.ot, char(92), char(92) || char(92)), '\"', char(92) || '\"') || ' does not exist\");' || char(10) || '        if (keccak256(bytes(' || fa.fld || '[id])) == keccak256(bytes(' || fa.v || '))) return;' || char(10) || case when fa.modal = 'Alethic' then '        require(bytes(' || fa.fld || '[id]).length == 0, \"UC: ' || replace(replace(fa.txt, char(92), char(92) || char(92)), '\"', char(92) || '\"') || '\");' else '        if (bytes(' || fa.fld || '[id]).length != 0) emit Violation(\"' || replace(replace(fa.txt, char(92), char(92) || char(92)), '\"', char(92) || '\"') || '\", id);' end || char(10) || '        ' || fa.fld || '[id] = ' || fa.v || ';' || char(10) || '        emit ' || fa.ft || '(' || case when fa.pos = 1 then 'id, ' || fa.v else fa.v || ', id' end || ');' || char(10) || '    }' || char(10) s from fa")), S(A("ct"), A("ct as materialized"), A("select o.ot ot, 'contract ' || (select p from idn where idn.n = o.ot) || ' {' || char(10) || '    struct Data {' || char(10) || '        string id;' || char(10) || (select group_concat('        bytes32 ' || m.fld || ';' || char(10), '' order by m.def) from m where m.ot = o.ot) || '    }' || char(10) || char(10) || '    mapping(string => Data) public records;' || char(10) || coalesce((select group_concat('    mapping(string => string) public ' || fa.fld || ';' || char(10), '' order by fa.ord) from fa where fa.ot = o.ot), '') || coalesce((select char(10) || group_concat(evt.s, '' order by evt.ord) from evt where evt.ot = o.ot), '') || case when exists (select 1 from fa where fa.ot = o.ot and fa.modal <> 'Alethic') then '    event Violation(string constraint, string indexed subject);' || char(10) else '' end || char(10) || '    function create(string memory id) external {' || char(10) || '        require(bytes(records[id].id).length == 0, \"UC: ' || replace(replace(o.ot, char(92), char(92) || char(92)), '\"', char(92) || '\"') || ' already exists\");' || char(10) || '        records[id].id = id;' || char(10) || coalesce((select group_concat('        records[id].' || m.fld || ' = keccak256(bytes(\"' || replace(replace(m.init, char(92), char(92) || char(92)), '\"', char(92) || '\"') || '\"));' || char(10), '' order by m.def) from m where m.ot = o.ot and m.init is not null), '') || '    }' || char(10) || coalesce((select group_concat(trt.s, '' order by trt.t) from trt where trt.ot = o.ot), '') || coalesce((select group_concat(fat.s, '' order by fat.ord) from fat where fat.ot = o.ot), '') || '}' || char(10) s from (select distinct ot from m) o")))));
+DEF("solidity:sql",
+    K(A("select '// Generated from readings by AREST' || char(10) || 'pragma solidity ^0.8.20;' || char(10) || coalesce((select group_concat(char(10) || ct.s, '' order by ct.ot) from ct), '')")));
+DEF("solidity:rows",
+    S(A("COMP"), S(A("ALPHA"), S(A("CONS"), N(1), A("system:pop_rows"))), A("distr"), S(A("CONS"), A("solidity:fact_types"), A("id"))));
+DOC("The script that deploys each contract, as Foundry runs one: it imports the contracts by name from the source beside it, makes each and logs its address.");
+DEF("solidity:deploy_sql",
+    K(A("select '// Generated from readings by AREST' || char(10) || 'pragma solidity ^0.8.20;' || char(10) || char(10) || 'import {Script, console} from \"forge-std/Script.sol\";' || char(10) || coalesce((select 'import {' || group_concat(x.p, ', ' order by x.p) || '} from \"../src/Generated.sol\";' || char(10) from (select distinct nam.p p from m join nam on nam.n = m.ot) x), '') || char(10) || 'contract Deploy is Script {' || char(10) || '    function run() external {' || char(10) || '        vm.startBroadcast();' || char(10) || coalesce((select group_concat('        ' || x.p || ' ' || x.c || ' = new ' || x.p || '();' || char(10) || '        console.log(\"' || x.p || ' deployed at:\", address(' || x.c || '));' || char(10), '' order by x.p) from (select distinct nam.p p, nam.c c from m join nam on nam.n = m.ot) x), '') || '        vm.stopBroadcast();' || char(10) || '    }' || char(10) || '}' || char(10)")));
+DOC("<rows, names, statement> to the statement`s text over the rows` terms.");
+DEF("solidity:ask",
+    S(A("COMP"), N(1), N(1), A("sqlite:ask"), S(A("CONS"), S(A("CONS"), K(A(":memory:")), S(A("COMP"), A("cat"), S(A("CONS"), S(A("CONS"), S(A("CONS"), K(A("exec")), K(A("create temp table \"arg\" as select ?1 a1, ?2 a2")), S(A("CONS"), S(A("COMP"), A("render:json"), N(1)), S(A("COMP"), A("render:json"), N(2))))), S(A("COMP"), A("sqlite:term_steps"), A("solidity:terms"))))), N(3), K(PHI()))));
+DEF("solidity:of_rows",
+    S(A("COMP"), A("solidity:ask"), S(A("CONS"), N(1), N(2), A("solidity:sql"))));
+DEF("solidity:deploy_of_rows",
+    S(A("COMP"), A("solidity:ask"), S(A("CONS"), N(1), N(2), A("solidity:deploy_sql"))));
+DEF("solidity:text",
+    S(A("COMP"), A("solidity:of_rows"), S(A("CONS"), S(A("COMP"), A("solidity:rows"), N(1)), N(2))));
+DOC("WHAT A FUNCTION DECLARES IS ENOUGH TO CALL IT, and this is where lambda reads that. A Function backed by a Federation is invoked at that system's URL joined to the Function's own callback URI, with the method the model names, and every one of those is a population lookup -- so these are four uses of main:pf_of, which already means `the value this key has in that named population of that store`. A second lookup beside it would have been a twin. NOTHING HERE PERFORMS ANYTHING: the answer is a DESCRIPTOR, a method and an address, and a host registration is what turns a descriptor into a request. Lambda decides what the call IS; the boundary decides how bytes leave, which is the same split as html:x in lambda against render:x in the container.");
+
+DEF("perform:system_of",
+    S(A("COMP"), A("fed:ot_pf"),
+       S(A("CONS"), N(1), N(2), K(A("FunctionIsBackedByFederation")))));
+DEF("perform:url_of",
+    S(A("COMP"), A("main:pf_of"),
+       S(A("CONS"), A("perform:system_of"), N(2), K(A("FederationHasURL")))));
+DEF("perform:path_of",
+    S(A("COMP"), A("fed:ot_pf"),
+       S(A("CONS"), N(1), N(2), K(A("FunctionHasCallbackURI")))));
+DEF("perform:method_of",
+    S(A("COMP"), A("fed:ot_pf"),
+       S(A("CONS"), N(1), N(2), K(A("FunctionIsCalledWithHTTPMethod")))));
+DOC("AND THE HEADERS COME FROM THE SYSTEM, NOT THE FUNCTION. Federation has Header with Header Value is keyed by the system, so this is a filter-by-key fold -- distribute the rows against the key, INSERT a keeper over theta:append_phi, which is how tenant:names and test:entry_cases already spell it. The system is stripped from what comes back: a caller asked about a Function and should not have to know which system answered. WHICH HEADER CARRIES THE CREDENTIAL is a separate fact and stays separate -- perform:auth_header_of reads it rather than guessing from a name, which is the whole reason Federation authenticates with Header exists.");
+
+DEF("perform:hdr_keep",
+    S(A("COND"),
+       S(A("COMP"), A("eq"),
+          S(A("CONS"), S(A("COMP"), N(1), N(1), N(1)), S(A("COMP"), N(2), N(1)))),
+       S(A("COMP"), A("apndl"),
+          S(A("CONS"), S(A("COMP"), A("tl"), N(1), N(1)), N(2))),
+       N(2)));
+DOC("A REQUEST NAMES ITS AGENT. A request that carries no User-Agent of its own goes out under the name of the host`s HTTP library, which differs by host and which a federation`s browser-integrity check may refuse before the federation reads the request. So a federation that declares no User-Agent is sent one, the same from every host, and one that declares its own is sent that. <function, store> to the header rows of the request: those the function`s federation declares (perform:headers_said), and the agent where none of them is it, whatever case its name is written in.");
+DEF("perform:headers_of",
+    S(A("COMP"), S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), K(A("user-agent")), S(A("ALPHA"), S(A("COMP"), A("strdown"), N(1))))), A("id"),
+       S(A("COMP"), A("apndl"), S(A("CONS"), K(S(A("User-Agent"), A("arest/1.0"))), A("id")))), A("perform:headers_said")));
+DEF("perform:headers_said",
+    S(A("COMP"), S(A("INSERT"), A("perform:hdr_keep")), A("theta:append_phi"), A("distr"),
+       S(A("CONS"),
+          S(A("COMP"), A("system:pop_rows"),
+             S(A("CONS"), K(A("FederationHasHeaderWithHeaderValue")), N(2))),
+          A("perform:system_of"))));
+DOC("A CREDENTIAL IS WRITTEN AS ITS SYSTEM SAYS. `Federation has Credential Encoding` (core.md) names how a system wants the credential its authenticating header carries -- a Basic scheme wants base64 of user:password, while an app may keep the credential as issued. This answers it through the Function`s backing system, as perform:auth_header_of answers the header. The host applies it to the decrypted secret, which it alone ever holds, and refuses a call whose encoding it does not write rather than send the credential raw.");
+DEF("perform:credential_encoding_of",
+    S(A("COMP"), A("main:pf_of"), S(A("CONS"), A("perform:system_of"), N(2), K(A("FederationHasCredentialEncoding")))));
+DEF("perform:auth_header_of",
+    S(A("COMP"), A("main:pf_of"),
+       S(A("CONS"), A("perform:system_of"), N(2),
+          K(A("FederationAuthenticatesWithHeader")))));
+DOC("AND THE BODY IS A JOIN, NOT A TEMPLATE. `Function sends Fact Type with Role to JSON Path` names which fact type fills which path, and the value is the entity's own row in that fact type -- main:pf_of for the fourth time, which is why none of the outbound surface needed a new primitive. THE SECOND-ROLE ASSUMPTION IS STATED, NOT HIDDEN: main:pf_of answers the value a key has, which is the second role of a binary whose first is the entity, and every declaration so far names exactly that. A declaration naming another role would be read wrongly rather than refused. The fix when that day comes is to ask the reading for the role`s position (Role is used in Reading has Position), NOT to split the role name on a dot -- grepping an identifier for something the model can be asked is a habit to avoid.");
+
+DOC("A SEND HAS TWO SUBJECTS, THE THING SENT AND THE SENDER. The body was read as the entity's row in each declared fact type, and three of a reply's four paths are not the entity's: `from` and `subject` are facts of the VERB, which is what their own obligations say -- each Email Message a send creates has the same from Email Address as that Verb. So the join reads the entity, then the function. The precedence can only turn a hole into a value and never change one, because the function is consulted only where solve:assoc missed. WHAT IT CANNOT YET DO: a fact type whose subject is neither, reached by a path of several steps, is still a hole: one step is what `Function reaches its subject through Fact Type` says.");
+DOC("A CALL IS MADE ABOUT SOMETHING THAT IS NOT ALWAYS WHAT FIRED IT. main:performed answers the entity whose STATUS MOVED -- a reply -- while the body and the receipt are facts of that response's Email Message, one declared functional step away. `Function reaches its subject through Fact Type` names the step and perform:subject_of walks it; absent, the subject IS the entity, which is what every unfederated Function wants. The alternative was a search: try every fact type the entity has a value in and keep whichever lands in the target population. That answers correctly when it answers and is a guess where the model has a declaration.");
+DEF("perform:reach_of",
+    S(A("COMP"), A("main:pf_of"),
+       S(A("CONS"), N(1), N(3), K(A("FunctionReachesItsSubjectThroughFactType")))));
+DEF("perform:subject_of",
+    S(A("COND"), S(A("COMP"), A("null"), A("perform:reach_of")),
+       N(2),
+       S(A("COMP"), A("main:pf_of"),
+          S(A("CONS"), N(2), N(3), A("perform:reach_of")))));
+DEF("perform:body_val",
+    S(A("COND"), S(A("COMP"), A("null"), S(A("COMP"), A("main:pf_of"),
+   S(A("CONS"), S(A("COMP"), A("perform:subject_of"), N(2)), S(A("COMP"), N(3), N(2)),
+      S(A("COMP"), N(2), N(1))))),
+       S(A("COMP"), A("main:pf_of"),
+   S(A("CONS"), S(A("COMP"), N(1), N(2)), S(A("COMP"), N(3), N(2)),
+      S(A("COMP"), N(2), N(1)))),
+       S(A("COMP"), A("main:pf_of"),
+   S(A("CONS"), S(A("COMP"), A("perform:subject_of"), N(2)), S(A("COMP"), N(3), N(2)),
+      S(A("COMP"), N(2), N(1))))));
+DOC("AND WHERE THE ANSWER LANDS IS DECLARED TOO. `Function yields Fact Type with Role from JSON Path` is the mirror of the sends declaration and this reads it: for one Function, the <JSON Path, Fact Type, Role> triples its response fills. Lambda says WHERE each value is found; the host parses the bytes and the may-create ceiling still decides what may be written, so this widens nothing.");
+DEF("perform:yield_keep",
+    S(A("COND"),
+       S(A("COMP"), A("eq"),
+          S(A("CONS"), S(A("COMP"), N(1), N(1), N(1)), S(A("COMP"), N(1), N(2), N(1)))),
+       S(A("COMP"), A("apndl"),
+          S(A("CONS"),
+             S(A("CONS"),
+                S(A("COMP"), N(4), N(1), N(1)),
+                S(A("COMP"), N(2), N(1), N(1)),
+                S(A("COMP"), N(3), N(1), N(1))),
+             N(2))),
+       N(2)));
+DOC("A YIELD FILLS THE ROLE IT NAMES (a reply is a message of the chat, which may be unsent, so a call must be able to make one). `Function yields Fact Type with Role from JSON Path` names a role, and the host wrote every yield as <fact type, subject, value>, so a value always filled the second role and an answer could never name a new entity: the drafter could not make the Response it drafted. perform:yield_rows is that row made by lambda: a call`s yields are grouped by fact type, and a binary is written with each declared role`s value in that role and the subject in the role no yield names, so a declaration of both roles makes a fact about a new entity the answer names. A fact type one of whose declared values the answer did not return is not written, since part of it would be the subject standing in for what is missing; a fact type of another arity is written as before, <fact type, subject, value>. AND AN ENTITY THE ANSWER NAMES IS WRITTEN WHOLE: the fact types whose first role one path fills are one entity`s, and when one of them is not written the others are not either, so an answer that escalates instead of replying mints no draft without its body. Operand of perform:yield_rows <<<path, fact type, role, value or nothing>...>, subject, store>, answering the facts; of perform:yq_of <fact type, quads>; of perform:yq_hits <position, quads>; of perform:yq_val <position, quads, subject>; of perform:yield_row <fact type, its quads, subject, store, the leads not written>; of perform:yq_lead and perform:yq_missing a fact type`s quads.");
+DEF("perform:yq_of",
+    S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(2), N(1)), N(2))), S(A("CONS"), N(1)), K(PHI()))), S(A("COMP"), A("distr"), S(A("CONS"), N(2), N(1)))));
+DEF("perform:yq_hits",
+    S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("check:role_pos"), N(3), N(1)), N(2))), S(A("CONS"), N(1)), K(PHI()))), S(A("COMP"), A("distr"), S(A("CONS"), N(2), N(1)))));
+DEF("perform:yq_val",
+    S(A("COMP"), S(A("COND"), S(A("COMP"), A("null"), N(1)), N(2), S(A("COMP"), N(4), N(1), N(1))), S(A("CONS"), S(A("COMP"), A("perform:yq_hits"), S(A("CONS"), N(1), N(2))), N(3))));
+DEF("perform:yield_row",
+    S(A("COND"), S(A("COMP"), A("perform:yq_missing"), N(2)), K(PHI()), S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), A("perform:yq_lead"), N(2)), N(5))), K(PHI()), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("system:ft_arity"), S(A("CONS"), N(1), N(4))), K(N(2)))), S(A("CONS"), N(1), S(A("COMP"), A("perform:yq_val"), S(A("CONS"), K(N(1)), N(2), N(3))), S(A("COMP"), A("perform:yq_val"), S(A("CONS"), K(N(2)), N(2), N(3)))), S(A("CONS"), N(1), N(3), S(A("COMP"), N(4), N(1), N(2)))))));
+DEF("perform:yield_rows",
+    S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), A("null"), K(PHI()), S(A("CONS"), A("id")))), S(A("ALPHA"), S(A("COMP"), A("perform:yield_row"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(2), N(1)), S(A("COMP"), N(2), N(2)), S(A("COMP"), N(3), N(2)), S(A("COMP"), N(4), N(2))))), A("distr"), S(A("CONS"), A("perform:yq_groups"), S(A("CONS"), N(1), N(2), N(3), A("perform:yq_dropped")))));
+DEF("perform:yq_missing",
+    S(A("COMP"), A("not"), A("null"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("atom"), N(4)), K(PHI()), S(A("CONS"), A("id"))))));
+DEF("perform:yq_lead",
+    S(A("COMP"), S(A("COND"), A("null"), K(PHI()), S(A("COMP"), N(1), N(1))), A("perform:yq_hits"), S(A("CONS"), K(N(1)), A("id"))));
+DEF("perform:yq_groups",
+    S(A("COMP"), S(A("ALPHA"), S(A("CONS"), N(1), S(A("COMP"), A("perform:yq_of"), S(A("CONS"), N(1), S(A("COMP"), N(1), N(2)))))), A("distr"), S(A("CONS"), S(A("COMP"), A("theta:dedup"), S(A("COMP"), S(A("ALPHA"), N(2)), N(1))), A("id"))));
+DEF("perform:yq_dropped",
+    S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("perform:yq_missing"), N(2)), S(A("COND"), S(A("COMP"), A("null"), S(A("COMP"), A("perform:yq_lead"), N(2))), K(PHI()), S(A("CONS"), S(A("COMP"), A("perform:yq_lead"), N(2)))), K(PHI()))), A("perform:yq_groups")));
+DOC("AND WHAT A SUCCESSFUL CALL KNOWS, IT ASSERTS. perform:yields_of reads the values the service RETURNED; `Function asserts Fact Type on success` (core.md) names the facts the call establishes by succeeding at all, which no answer states -- for a send, `Email Message is sent via Send Tool`, which a guard can wait on. Each is a row for the host to apply when the answer is a 2xx: the subject fills the first role and, for a binary, the name of the Federation the Function is backed by fills the second, which for a send is the Send Tool`s own value. The host applies them through the may-create ceiling like a yield, and a call that does not succeed only reports them.");
+DEF("perform:success_row",
+    S(A("COND"),
+       S(A("COMP"), A("eq"),
+          S(A("CONS"), S(A("COMP"), A("system:ft_arity"), S(A("CONS"), N(1), S(A("COMP"), N(3), N(2)))), K(N(1)))),
+       S(A("CONS"), N(1), S(A("COMP"), N(2), N(2))),
+       S(A("CONS"), N(1), S(A("COMP"), N(2), N(2)),
+          S(A("COMP"), A("perform:system_of"), S(A("CONS"), S(A("COMP"), N(1), N(2)), S(A("COMP"), N(3), N(2)))))));
+DOC("A CALL THAT FAILED IS A FAILURE, AND THE STORE RECORDS IT. outcomes.md declares the record -- a Failure has a Failure Type, is against a Function, is triggered by an Object Type Instance, occurs during a Transition, has a reason Text, a Severity and a Timestamp -- and nothing wrote one: a send answered 4xx or 5xx, or never reached its host, and left only the server`s log line, so a reply stood where its approval had put it with nothing in the store to say the mail had not gone. <predicate, entity, reason, time, store> to one Failure`s facts, asserted together since four of its roles are mandatory: Failure Type 'transition', against the predicate, triggered by the entity, during the transition the store says the predicate is performed during (the first it declares, none when it declares none), the reason, Severity 'error', and the time; its id is failure-<predicate>-<entity>-<time> (perform:failure_id). Where a send-failed transition is triggered by `Failure is triggered by Object Type Instance`, the write that records a failed send moves the reply back to Draft.");
+DEF("perform:failure_id",
+    S(A("COMP"), A("implode"), S(A("CONS"), K(A("-")), S(A("CONS"), K(A("failure")), N(1), N(2), N(4)))));
+DEF("perform:failure_facts",
+    S(A("COMP"), A("cat"), S(A("CONS"),
+       S(A("CONS"),
+          S(A("CONS"), K(A("FailureHasFailureType")), N(1), K(A("transition"))),
+          S(A("CONS"), K(A("FailureIsAgainstFunction")), N(1), N(2)),
+          S(A("CONS"), K(A("FailureIsTriggeredByObjectTypeInstance")), N(1), N(3)),
+          S(A("CONS"), K(A("FailureHasReasonText")), N(1), N(4)),
+          S(A("CONS"), K(A("FailureHasSeverity")), N(1), K(A("error"))),
+          S(A("CONS"), K(A("FailureOccurredAtTimestamp")), N(1), N(5))),
+       S(A("COND"), S(A("COMP"), A("null"), N(6)), K(PHI()), S(A("CONS"), S(A("CONS"), K(A("FailureOccursDuringTransition")), N(1), N(6)))))));
+DEF("perform:failure_rows",
+    S(A("COMP"), A("perform:failure_facts"),
+       S(A("CONS"), A("perform:failure_id"), N(1), N(2), N(3), N(4),
+          S(A("COMP"), A("solve:assoc"), S(A("CONS"), N(1), S(A("COMP"), A("system:pop_rows"), S(A("CONS"), K(A("PredicateIsPerformedDuringTransition")), N(5))))))));
+DEF("perform:success_of",
+    S(A("COMP"), S(A("ALPHA"), A("perform:success_row")),
+       S(A("COMP"), A("distr"),
+          S(A("CONS"),
+             S(A("COMP"), S(A("ALPHA"), S(A("COMP"), A("main:event_ftid"), N(2))),
+                S(A("COMP"), A("derive:filter_sel"),
+                   S(A("CONS"), S(A("CONS"), K(N(1)), N(1)),
+                      S(A("COMP"), A("system:pop_rows"), S(A("CONS"), K(A("FunctionAssertsFactTypeOnSuccess")), N(3)))))),
+             A("id")))));
+DEF("perform:yields_of",
+    S(A("COMP"), S(A("INSERT"), A("perform:yield_keep")), A("theta:append_phi"), A("distr"),
+       S(A("CONS"),
+          S(A("COMP"), A("fed:ot_pop"),
+             S(A("CONS"), K(A("FunctionYieldsFactTypeWithRoleFromJSONPath")), N(2))),
+          A("id"))));
+DOC("A PATH WITH A STAR IS FILLED FOR EACH ELEMENT OF A LIST, IN ITS ORDER (a draft is for a whole correspondence, and the call that writes one is given the conversation). The body was one value a path, the subject`s own (perform:body_val), so a call could send no sequence. `Function lists Fact Type at JSON Path` (core.md) names the fact type whose facts about the subject are the list at a path, the subject in its first role and an element in its second, and `Function orders JSON Path by Fact Type` the fact type whose value orders them, least first as text is ordered (rmap:msort), an element with no value before the rest. perform:star <path> is <the path before its first * step, the path after it>, PHI where it has none; perform:list_ft and perform:list_by <<function, entity, store>, path> the two fact types, PHI where the Function names none; perform:list_els <<function, entity, store>, path> the elements in order, none where no list is declared there; perform:list_pairs <a sends row, <function, entity, store>> the row`s path and value once for each element, the * said as the element`s place from 0, the value the element`s own in the row`s fact type and PHI, a hole, where it has none. perform:body_keep keeps a row of the Function as one pair where its path has no * and as its list`s pairs where it has.");
+DEF("perform:star",
+    S(A("COMP"), S(A("COND"), S(A("COMP"), A("null"), N(2)), K(PHI()), S(A("CONS"), S(A("COMP"), A("implode"), S(A("CONS"), K(A(".")), S(A("COMP"), A("read:firstn"), S(A("CONS"), S(A("COMP"), A("-"), S(A("CONS"), S(A("COMP"), N(1), N(2)), K(N(1)))), N(1))))), S(A("COMP"), A("implode"), S(A("CONS"), K(A(".")), S(A("COMP"), A("read:dropn"), S(A("CONS"), S(A("COMP"), N(1), N(2)), N(1))))))), S(A("CONS"), A("id"), S(A("COMP"), A("read:pos_in"), S(A("CONS"), K(A("*")), A("id")))), S(A("COMP"), A("fed:split"), S(A("CONS"), K(A(".")), A("id")))));
+DEF("perform:list_ft",
+    S(A("COMP"), S(A("COND"), A("null"), K(PHI()), N(1)), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("and"), S(A("CONS"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(1), N(1), N(2)))), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(3), N(1)), S(A("COMP"), N(2), N(2)))))), S(A("CONS"), S(A("COMP"), N(2), N(1))), K(PHI()))), A("distr"), S(A("CONS"), S(A("COMP"), A("fed:ot_pop"), S(A("CONS"), K(A("FunctionListsFactTypeAtJSONPath")), S(A("COMP"), N(3), N(1)))), A("id"))));
+DEF("perform:list_by",
+    S(A("COMP"), S(A("COND"), A("null"), K(PHI()), N(1)), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("and"), S(A("CONS"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(1), N(1), N(2)))), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(2), N(1)), S(A("COMP"), N(2), N(2)))))), S(A("CONS"), S(A("COMP"), N(3), N(1))), K(PHI()))), A("distr"), S(A("CONS"), S(A("COMP"), A("fed:ot_pop"), S(A("CONS"), K(A("FunctionOrdersJSONPathByFactType")), S(A("COMP"), N(3), N(1)))), A("id"))));
+DEF("perform:list_key",
+    S(A("COMP"), S(A("COND"), A("null"), K(A("")), A("id")), A("main:pf_of"), S(A("CONS"), N(1), S(A("COMP"), N(1), N(2)), S(A("COMP"), N(2), N(2)))));
+DEF("perform:list_ord",
+    S(A("COND"), S(A("COMP"), A("null"), N(2)), N(1), S(A("COMP"), S(A("ALPHA"), N(2)), A("rmap:msort"), S(A("ALPHA"), S(A("CONS"), A("perform:list_key"), N(1))), A("distr"), S(A("CONS"), N(1), S(A("CONS"), N(3), N(2))))));
+DEF("perform:list_els",
+    S(A("COMP"), S(A("COND"), S(A("COMP"), A("null"), N(3)), K(PHI()), S(A("COMP"), A("perform:list_ord"), S(A("CONS"), S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(2))), S(A("CONS"), S(A("COMP"), N(2), N(1))), K(PHI()))), A("distr"), S(A("CONS"), S(A("COMP"), A("system:pop_rows"), S(A("CONS"), N(3), S(A("COMP"), N(3), N(1)))), N(4))), S(A("COMP"), A("perform:list_by"), S(A("CONS"), N(1), N(2))), S(A("COMP"), N(3), N(1))))), S(A("CONS"), N(1), N(2), A("perform:list_ft"), S(A("COMP"), A("perform:subject_of"), N(1)))));
+DEF("perform:list_pairs",
+    S(A("COMP"), S(A("ALPHA"), S(A("CONS"), S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("CONS"), S(A("COMP"), N(1), N(1), N(2)), K(A(".")), S(A("COMP"), A("ntoa"), S(A("COMP"), A("-"), S(A("CONS"), S(A("COMP"), N(2), N(1)), K(N(1))))), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(2), N(1), N(2)), K(A("")))), K(A("")), S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("CONS"), K(A(".")), S(A("COMP"), N(2), N(1), N(2))))))))), S(A("COMP"), A("main:pf_of"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(3), N(2), N(2)), S(A("COMP"), N(3), N(2)))))), A("distr"), S(A("CONS"), S(A("COMP"), A("read:indexed"), A("perform:list_els"), S(A("CONS"), N(2), S(A("COMP"), N(1), N(1)))), A("id")), S(A("CONS"), S(A("COMP"), A("perform:star"), N(4), N(1)), N(2), S(A("COMP"), N(2), N(1)))));
+DEF("perform:body_keep",
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(1), N(1)), S(A("COMP"), N(1), N(2), N(1)))), S(A("COND"), S(A("COMP"), A("null"), A("perform:star"), N(4), N(1), N(1)), S(A("COMP"), A("apndl"), S(A("CONS"), S(A("CONS"), S(A("COMP"), N(4), N(1), N(1)), S(A("COMP"), A("perform:body_val"), N(1))), N(2))), S(A("COMP"), A("cat"), S(A("CONS"), S(A("COMP"), A("perform:list_pairs"), N(1)), N(2)))), N(2)));
+DEF("perform:sent_of",
+    S(A("COMP"), S(A("INSERT"), A("perform:body_keep")), A("theta:append_phi"), A("distr"),
+       S(A("CONS"),
+          S(A("COMP"), A("fed:ot_pop"),
+             S(A("CONS"), K(A("FunctionSendsFactTypeWithRoleToJSONPath")), N(3))),
+          A("id"))));
+DOC("AND A FIELD CAN BE COMPOSED FROM THE OTHERS. `Function fills JSON Path with Body Template` (core.md) names a template for one path of a Function`s body. perform:body_of is now perform:sent_of -- the join it always was -- with the Function`s templates applied over it: each templated path is filled by tpl:fill from the values the Function sends, and a path any template names is consumed by it and is not sent as a field of its own, the templated path excepted. So a reply can go out as `{text}` followed by the message it answers, quoted and dated, when there is one, and alone when there is not -- while the Email Message, which is what was drafted and approved, stays the reply alone. A HOLE IS STILL A REFUSAL: a placeholder that must be filled and cannot be answers <that path, PHI>, so performDeclared refuses naming the path that has no fact, and a malformed template answers <the path it fills, PHI>. A Function with no template sends exactly what it sent before.");
+DEF("perform:tpl_keep",
+    S(A("COND"),
+       S(A("COMP"), A("eq"),
+          S(A("CONS"), S(A("COMP"), N(1), N(1), N(1)), S(A("COMP"), N(1), N(2), N(1)))),
+       S(A("COMP"), A("apndl"),
+          S(A("CONS"),
+             S(A("CONS"), S(A("COMP"), N(2), N(1), N(1)), S(A("COMP"), N(3), N(1), N(1))),
+             N(2))),
+       N(2)));
+DEF("perform:tpls_of",
+    S(A("COMP"), S(A("INSERT"), A("perform:tpl_keep")), A("theta:append_phi"), A("distr"),
+       S(A("CONS"),
+          S(A("COMP"), A("fed:ot_pop"),
+             S(A("CONS"), K(A("FunctionFillsJSONPathWithBodyTemplate")), N(2))),
+          A("id"))));
+DEF("perform:tpl_hole",
+    S(A("COMP"), A("tpl:hole"), S(A("CONS"), S(A("COMP"), N(2), N(1)), N(2))));
+DEF("perform:render1",
+    S(A("COND"), S(A("COMP"), A("null"), A("perform:tpl_hole")),
+       S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), A("tpl:fill"), S(A("CONS"), S(A("COMP"), N(2), N(1)), N(2)))),
+       S(A("COND"), S(A("COMP"), A("atom"), A("perform:tpl_hole")),
+          S(A("CONS"), A("perform:tpl_hole"), K(PHI())),
+          S(A("CONS"), S(A("COMP"), N(1), N(1)), K(PHI())))));
+DEF("perform:consumed",
+    S(A("COMP"), A("main:cat0"),
+       S(A("CONS"),
+          S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COMP"), A("tpl:names"), N(2))), N(2)),
+          S(A("COMP"), S(A("ALPHA"), N(1)), N(2)))));
+DEF("perform:fill",
+    S(A("COMP"), A("main:cat0"),
+       S(A("CONS"),
+          S(A("COMP"), A("theta:flatten"),
+             S(A("COMP"),
+                S(A("ALPHA"),
+                   S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(2))),
+                      K(PHI()), S(A("CONS"), N(1)))),
+                S(A("COMP"), A("distr"), S(A("CONS"), N(1), A("perform:consumed"))))),
+          S(A("COMP"), S(A("ALPHA"), A("perform:render1")), S(A("COMP"), A("distr"), S(A("CONS"), N(2), N(1)))))));
+DEF("perform:body_of",
+    S(A("COMP"), A("perform:spare"),
+       S(A("CONS"),
+          S(A("COMP"), A("perform:fill"),
+             S(A("CONS"), A("perform:sent_of"),
+                S(A("COMP"), A("perform:tpls_of"), S(A("CONS"), N(1), N(3))))),
+          S(A("COMP"), A("perform:closed_paths"), S(A("CONS"), N(1), N(3))))));
+DOC("AND A FACT A RULE DECIDES IS NO GAP WHERE IT DOES NOT HOLD. A declared path the entity cannot fill is a hole, and a hole refuses the call: of a fact type facts are entered into, what is not there is not known, and a body is not sent with a guess in it. A fully derived fact type is closed by its rule: where the rule does not hold for the entity there is no such fact, and that is the model`s own answer. So a path a Function sends from a fully derived fact type (marked full or derived-and-stored, derive:sm_mode) that answers nothing for the entity is left out of the body, as a reply to a message that names no message it answers carries no In-Reply-To. It is taken out of what the templates left, so a template that names such a path still says for itself what its absence means (tpl:hole). perform:closed_paths <function, store> are those paths, and perform:spare <pairs, closed paths> the pairs without each closed path that has no value.");
+DEF("perform:closed_paths",
+    S(A("COMP"), A("theta:flatten"),
+       S(A("ALPHA"), S(A("COND"),
+          S(A("COMP"), A("and"), S(A("CONS"),
+             S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(1), N(2)))),
+             S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), A("derive:sm_mode"), S(A("CONS"), S(A("COMP"), N(2), N(1)), S(A("COMP"), N(2), N(2)))), K(S(A("full"), A("derived-and-stored"))))))),
+          S(A("CONS"), S(A("COMP"), N(4), N(1))),
+          K(PHI()))),
+       A("distr"),
+       S(A("CONS"), S(A("COMP"), A("fed:ot_pop"), S(A("CONS"), K(A("FunctionSendsFactTypeWithRoleToJSONPath")), N(2))), A("id"))));
+DEF("perform:spare",
+    S(A("COMP"), A("theta:flatten"),
+       S(A("ALPHA"), S(A("COND"),
+          S(A("COMP"), A("and"), S(A("CONS"),
+             S(A("COMP"), A("null"), S(A("COMP"), N(2), N(1))),
+             S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(2))))),
+          K(PHI()),
+          S(A("CONS"), N(1)))),
+       A("distr")));
+DOC("A CONNECTION IS WHAT IS LIVE, NOT A FUNCTION AND NOT AN ENVIRONMENT. Configuring the performer by environment key goes against the fact-based configuration system. `DomainConnectsToFederation has Send Mode` rides the same objectified connection that carries the Secret Reference, and the facts on it are keyed by the instance name `domain/system` -- measured, not assumed, by populating a throwaway one. perform:conn_of rebuilds that key: the binary gives <domain, system>, main:col1_where2 picks the domain connecting to this system, implode joins them. No connection means PHI, which reads as not performed.");
+DOC("AND THE KEY IS SPELLED AS THE TABLE SPELLS IT. The readings named a connection `domain/system` and this joined it so, but a table keyed on an objectification`s roles spells its instance rmap:proj_objkey`s way, `domain.system`, as every other objectified instance is spelled and as the lazy store`s scan asks for it. So on an app`s store the table DomainConnectsToFederation projected sendMode and secretReference as # for all seven connections: the facts were keyed by one spelling and the rows by the other. A boot found no rows of either fact type and served the carriers` compile-time ones, so a PUT of a Send Mode answered committed, wrote no row, and was undone by the next restart, and the store carried no sealed secret, though a db is meant to travel with its ciphertext and without its key. One spelling now: the key is rmap:proj_objkey of <domain, system>, and the readings and .env name connections `domain.system`.");
+DEF("perform:conn_of",
+    S(A("COND"), S(A("COMP"), A("null"), S(A("COMP"), A("main:col1_where2"),
+   S(A("CONS"),
+      S(A("COMP"), A("system:pop_rows"),
+         S(A("CONS"), K(A("DomainConnectsToFederation")), N(2))),
+      N(1)))),
+       K(PHI()),
+       S(A("COMP"), A("rmap:proj_objkey"),
+             S(A("CONS"), S(A("COMP"), A("1r"), S(A("COMP"), A("main:col1_where2"),
+   S(A("CONS"),
+      S(A("COMP"), A("system:pop_rows"),
+         S(A("CONS"), K(A("DomainConnectsToFederation")), N(2))),
+      N(1)))), N(1)))));
+DEF("perform:mode_of",
+    S(A("COMP"), A("main:pf_of"),
+       S(A("CONS"), A("perform:conn_of"), N(2),
+          K(A("DomainConnectsToFederationHasSendMode")))));
+DEF("perform:cipher_of",
+    S(A("COMP"), A("main:pf_of"),
+       S(A("CONS"), A("perform:conn_of"), N(2),
+          K(A("DomainConnectsToFederationCarriesSecretReference")))));
+DOC("AND THE PERFORMER ASKS ABOUT ITS OWN FUNCTION, not about a system it has to name itself. perform:system_of already answers which Federation backs a Function, so these two compose it away: the caller holds a predicate, which is what main:performed gave it.");
+DEF("perform:send_mode_of",
+    S(A("COMP"), A("perform:mode_of"),
+       S(A("CONS"), A("perform:system_of"), N(2))));
+DEF("perform:secret_of",
+    S(A("COMP"), A("perform:cipher_of"),
+       S(A("CONS"), A("perform:system_of"), N(2))));
+DOC("A CONNECTOR NAMES ITS FETCHER, AND THE HOST RESOLVES IT. federation.md: a Connector fetches with a Fetcher, a definition name resolved at fetch time; nothing read it, so every read was an HTTP fetch with the connection`s credential. perform:fetcher_of answers the Fetcher of the Function a Source uses, or nothing when none is declared, which stays that HTTP read. A host performs a Fetcher it registers and leaves one it does not to whoever does (register and resolve them as they are).");
+DEF("perform:fetcher_of",
+    S(A("COMP"), A("fed:ot_pf"), S(A("CONS"), N(1), N(2), K(A("ConnectorFetchesWithFetcher")))));
+DEF("perform:call_for",
+    S(A("CONS"), A("perform:method_of"),
+       S(A("COMP"), A("implode"),
+          S(A("CONS"), K(A("")),
+             S(A("CONS"), A("perform:url_of"), A("perform:path_of")))),
+       N(1)));
+DOC("A PERFORMED CALL CARRIES ITS QUERY TOO. The payload API makes the external federation r/w. A Function`s Query Parameters (federation.md) were read only by fed:params, so a fetch sent them and a performed call dropped them, and Payload addresses a document it updates by its query, PATCH /api/users?where[email][equals]=... -- a call that names no one updates no one. perform:params_of answers the <Query Parameter, Parameter Value> pairs a performed call carries for <Function, entity, store>: the Function`s own, as fed:params reads them, then each `Function sends Role to Query Parameter` filled from the subject as perform:body_val fills a JSON Path, a hole answering nothing so the host refuses the call naming the parameter, as it does a body path. The host encodes them as it encodes a fetch`s.");
+DEF("perform:qsent_of",
+    S(A("COMP"), S(A("INSERT"), A("perform:body_keep")), A("theta:append_phi"), A("distr"),
+       S(A("CONS"),
+          S(A("COMP"), S(A("ALPHA"), A("perform:q_row")), A("distr"), S(A("CONS"), S(A("COMP"), A("fed:ot_pop"),
+             S(A("CONS"), K(A("FunctionSendsRoleToQueryParameter")), N(3))), N(3))),
+          A("id"))));
+DOC("`Function sends Role to Query Parameter` names the Role alone, its Fact Type the one that has it (Fact Type has Role), so a row is read as perform:body_keep reads a JSON Path`s, <Function, Fact Type, Role, Query Parameter>: <row, store> to that.");
+DEF("perform:q_row",
+    S(A("CONS"), S(A("COMP"), N(1), N(1)), A("perform:role_ft"), S(A("COMP"), N(2), N(1)), S(A("COMP"), N(3), N(1))));
+DEF("perform:role_ft",
+    S(A("COMP"), S(A("COND"), A("null"), K(A("#")), S(A("COMP"), N(1), N(1))), S(A("COMP"), A("derive:filter_sel"), S(A("CONS"), S(A("CONS"), K(N(2)), S(A("COMP"), N(2), N(1))), S(A("COMP"), A("system:pop_rows"), S(A("CONS"), K(A("FactTypeHasRole")), N(2)))))));
+DEF("perform:params_of",
+    S(A("COMP"), A("main:cat0"),
+       S(A("CONS"),
+          S(A("COMP"), A("main:cat0"),
+             S(A("CONS"),
+                S(A("COMP"), A("fed:params"), S(A("CONS"), N(1), N(3))),
+                A("perform:qsent_of"))),
+          A("fed:ot_keyp"))));
+DOC("AN OBJECT TYPE IS ITS OWN FEDERATED VIEW. A federation was a Source per question, each a Function of fifteen declarations repeating one collection`s address, paging and key, and a write was a state machine, a Verb and a Function more. federation.md now says it once, of the Object Type: it is backed by a Federation (core.md) at a URI, identified at a JSON Path, and each Fact Type it plays the first role of is federated at a JSON Path of the same document; the Federation speaks a REST Dialect, which says how that system pages, addresses one document and answers an update. From those, lambda answers the declarations a Source, its Connector and its write Functions would have carried: the Object Type is its own Source and Connector, read with Fetcher fetch and Translator fed:page, every federated binary yields its two roles from the key and its field, and a federated unary yields its one role from the key when the field is true. Each federated Fact Type has two write Functions, <Fact Type>:set and <Fact Type>:unset, which update the document its key names. fed:ot_pop is the one reader of those declarations: a cell`s rows as the store holds them, then those the Object Types imply. The read and the performer read through it and nowhere else changes.");
+DOC("A REST DIALECT IS DATA, AND THE STORE NAMES ONE OF THOSE LISTED HERE, so a store row cannot make lambda read an arbitrary definition. payload is Payload CMS`s REST API: a page is $.docs, more while $.hasNextPage, the next page by query parameter page from $.nextPage; a read carries limit 100 and depth 0; an update is a PATCH of the collection whose query where[<key>][equals]=<id> names the document, and its answer lists what it updated in docs.");
+DEF("fed:ot_dialects",
+    K(S(S(A("payload"),
+       S(S(A("rows"), A("$.docs")), S(A("more"), A("$.hasNextPage")), S(A("cursor"), A("page")), S(A("cursor_from"), A("$.nextPage")),
+         S(A("params"), S(S(A("limit"), A("100")), S(A("depth"), A("0")))),
+         S(A("wparams"), S(S(A("depth"), A("0")))),
+         S(A("write"), A("PATCH")), S(A("key_open"), A("where[")), S(A("key_close"), A("][equals]")),
+         S(A("matched"), A("docs")))),
+       S(A("path"), S(S(A("path_open"), A("/")))))));
+DEF("fed:ot_dialect",
+    S(A("COMP"), A("solve:assoc"), S(A("CONS"), A("id"), A("fed:ot_dialects"))));
+DOC("<record, key>: the dialect`s value for the key.");
+DEF("fed:ot_get",
+    S(A("COMP"), A("solve:assoc"), S(A("CONS"), N(2), N(1))));
+DOC("<store> to the ids of the compiled Federations: those some Connector backed by them fetches with a Fetcher of Definition Origin compiled (core.md, Federation is compiled), read by the recipe rules:metamodel`s world-assumption pair reads. A Function backed by one is not called over the boundary.");
+DEF("fed:compiled",
+    S(A("COMP"), A("theta:dedup"), S(A("ALPHA"), N(1)), S(A("COMP"), A("derive:eval"), S(A("CONS"), K(S(A("joinon"), A("FunctionIsBackedByFederation"), S(A("joinon"), A("ConnectorFetchesWithFetcher"), S(A("proj"), S(A("sel"), A("FunctionHasDefinitionOrigin"), N(2), A("compiled")), S(N(1))), S(S(N(2), N(1))), S(N(1))), S(S(N(1), N(1))), S(N(2)))), S(A("CONS"), S(A("CONS"), K(A("FunctionHasDefinitionOrigin")), S(A("COMP"), A("system:pop_rows"), S(A("CONS"), K(A("FunctionHasDefinitionOrigin")), A("id")))), S(A("CONS"), K(A("ConnectorFetchesWithFetcher")), S(A("COMP"), A("system:pop_rows"), S(A("CONS"), K(A("ConnectorFetchesWithFetcher")), A("id")))), S(A("CONS"), K(A("FunctionIsBackedByFederation")), S(A("COMP"), A("system:pop_rows"), S(A("CONS"), K(A("FunctionIsBackedByFederation")), A("id")))))))));
+DOC("<store>: every federated Object Type as <object type, system, URI, key path, dialect>: one that is backed, has a URI, is identified at a JSON Path and whose system speaks a dialect listed; an Object Type that is only backed stays the open-world marker it was. Asked as one query, so a store served from its database joins them there.");
+DEF("fed:ot_all",
+    S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COMP"), S(A("COND"), S(A("COMP"), A("null"), N(5)), K(PHI()), S(A("CONS"), A("id"))), S(A("CONS"), N(1), N(2), N(3), N(4), S(A("COMP"), A("fed:ot_dialect"), N(5))))), S(A("COMP"), A("main:verb_value"), S(A("CONS"), A("id"), S(A("CONS"), K(A("query")), K(S(A("joinon"), S(A("joinon"), S(A("joinon"), A("ObjectTypeIsBackedByFederation"), A("ObjectTypeHasURI"), S(S(N(1), N(1))), S(N(1), N(2), N(4))), A("ObjectTypeIsIdentifiedAtJSONPath"), S(S(N(1), N(1))), S(N(1), N(2), N(3), N(5))), A("FederationSpeaksRESTDialect"), S(S(N(2), N(1))), S(N(1), N(2), N(3), N(4), N(6)))))))));
+DOC("<name, <subtype, supertype> rows> to the name, its subtypes and theirs.");
+DEF("fed:ot_down",
+    S(A("COMP"), A("apndl"), S(A("CONS"), N(1), S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), A("fed:ot_down")), A("distr"), S(A("CONS"), S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(2), N(1)), N(2))), S(A("CONS"), S(A("COMP"), N(1), N(1))), K(PHI()))), A("distr"), S(A("CONS"), N(2), N(1))), N(2))))));
+DOC("<store> to <object type, record> for each Object Type that is federated or is below one that is: a fact type of Customer or Admin is a fact type of the User they are, which is the Object Type a system backs.");
+DEF("fed:ot_places",
+    S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COMP"), S(A("ALPHA"), S(A("CONS"), N(1), N(2))), A("distr"), S(A("CONS"), S(A("COMP"), A("fed:ot_down"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(2))), N(1)))), A("distr"), S(A("CONS"), A("fed:ot_all"), S(A("COMP"), A("system:pop_rows"), S(A("CONS"), K(A("ObjectTypeIsSubtypeOfObjectType")), A("id"))))));
+DOC("<<fact type, path>, <<fact type, path, role, player> rows, places, write filter rows>> to the federated Fact Type as fed:ot_feds has it, or nothing where its first role`s player is of no federated Object Type.");
+DEF("fed:ot_fed",
+    S(A("COMP"), A("fed:ot_fed2"), S(A("CONS"), N(1), S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(2))), S(A("CONS"), S(A("COMP"), S(A("CONS"), N(3), N(4)), N(1))), K(PHI()))), A("distr"), S(A("CONS"), S(A("COMP"), N(1), N(2)), S(A("COMP"), N(1), N(1)))), S(A("COMP"), N(2), N(2)), S(A("COMP"), N(3), N(2)))));
+DOC("<<fact type, path>, <role, player> in order, places, write filter rows>, as fed:ot_fed.");
+DEF("fed:ot_fed2",
+    S(A("COND"), S(A("COMP"), A("null"), N(2)), K(PHI()), S(A("COMP"), S(A("COND"), S(A("COMP"), A("null"), N(2)), K(PHI()), S(A("CONS"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(2), N(1)), N(2), S(A("COMP"), S(A("ALPHA"), N(1)), N(3)), N(4)))), S(A("CONS"), N(1), S(A("COMP"), A("solve:assoc"), S(A("CONS"), S(A("COMP"), N(2), N(1), N(2)), N(3))), N(2), S(A("COMP"), A("solve:assoc"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(4)))))));
+DOC("<store>: every federated Fact Type as <fact type, path, object type record, role ids, write filter>. Its roles and their players are asked as one query.");
+DEF("fed:ot_feds",
+    S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), A("fed:ot_fed")), A("distr"), S(A("CONS"), S(A("COMP"), A("system:pop_rows"), S(A("CONS"), K(A("FactTypeIsFederatedAtJSONPath")), A("id"))), S(A("CONS"), S(A("COMP"), A("main:verb_value"), S(A("CONS"), A("id"), S(A("CONS"), K(A("query")), K(S(A("joinon"), S(A("joinon"), A("FactTypeIsFederatedAtJSONPath"), A("FactTypeHasRole"), S(S(N(1), N(1))), S(N(1), N(2), N(4))), A("ObjectTypePlaysRole"), S(S(N(3), N(2))), S(N(1), N(2), N(3), N(4))))))), A("fed:ot_places"), S(A("COMP"), A("system:pop_rows"), S(A("CONS"), K(A("FactTypeIsWrittenThroughFilter")), A("id")))))));
+DEF("fed:ot_cat",
+    S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), A("id"))));
+DOC("<path>: the field a path reads, before its filter; fed:ot_jp the path as a read spells it.");
+DEF("fed:ot_base",
+    S(A("COMP"), N(1), A("fed:bar")));
+DEF("fed:ot_jp",
+    S(A("COMP"), A("fed:ot_cat"), S(A("CONS"), K(A("$.")), A("id"))));
+DOC("<key path>: the binding a read of one entity carries, {@field}. An Object Type is read live, one entity at a time: its read`s query names the document by the key, filled from the binding of the same name (fed:bindp), and its key role is yielded from that binding (a live federation, so no sync pages through every user of the source). A read without the binding leaves a hole, which fed:sync_q refuses, so an Object Type is never paged whole; a navigation to one of its instances reads it through (fed:offer_of, ui:read_fetch) and shows it without storing it, and a fact type it yields is read through or cached as its marker says.");
+DEF("fed:ot_kp",
+    S(A("COMP"), A("fed:ot_cat"), S(A("CONS"), K(A("{@")), A("fed:ot_base"), K(A("}")))));
+DEF("fed:ot_set",
+    S(A("COMP"), A("fed:ot_cat"), S(A("CONS"), A("id"), K(A(":set")))));
+DEF("fed:ot_unset",
+    S(A("COMP"), A("fed:ot_cat"), S(A("CONS"), A("id"), K(A(":unset")))));
+DOC("<function, <<parameter, value>...>>: its query parameter declarations.");
+DEF("fed:ot_params",
+    S(A("COMP"),
+       S(A("ALPHA"), S(A("CONS"), K(A("FunctionHasQueryParameterWithParameterValue")),
+          S(A("CONS"), N(1), S(A("COMP"), N(1), N(2)), S(A("COMP"), N(2), N(2))))),
+       A("distl")));
+DOC("<object type record>: the address its read is made at: its collection`s, and in a dialect that names a document in its path the key`s binding after it, so the answer is that document alone.");
+DEF("fed:ot_addr",
+    S(A("COND"), S(A("COMP"), A("null"), S(A("COMP"), A("fed:ot_get"), S(A("CONS"), N(5), K(A("path_open"))))), N(3),
+       S(A("COMP"), A("fed:ot_cat"), S(A("CONS"), N(3), S(A("COMP"), A("fed:ot_get"), S(A("CONS"), N(5), K(A("path_open")))), K(A("{")), S(A("COMP"), A("fed:ot_base"), N(4)), K(A("}"))))));
+DOC("<object type record>: the declarations of its read, as <cell, row>; a dialect that does not say where rows are, how a page follows or which parameter names the key declares none of them.");
+DEF("fed:ot_rd1",
+    S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("null"), N(2), N(2)), K(PHI()), S(A("CONS"), A("id")))), S(A("COMP"), A("main:cat0"), S(A("CONS"),
+       S(A("CONS"),
+          S(A("CONS"), K(A("SourceUsesConnector")), S(A("CONS"), N(1), N(1))),
+          S(A("CONS"), K(A("ConnectorFetchesWithFetcher")), S(A("CONS"), N(1), K(A("fetch")))),
+          S(A("CONS"), K(A("ConnectorTranslatesWithTranslator")), S(A("CONS"), N(1), K(A("fed:page")))),
+          S(A("CONS"), K(A("FunctionIsBackedByFederation")), S(A("CONS"), N(1), N(2))),
+          S(A("CONS"), K(A("FunctionHasCallbackURI")), S(A("CONS"), N(1), A("fed:ot_addr"))),
+          S(A("CONS"), K(A("FunctionIsCalledWithHTTPMethod")), S(A("CONS"), N(1), K(A("GET")))),
+          S(A("CONS"), K(A("FunctionReadsRowsAtJSONPath")), S(A("CONS"), N(1), S(A("COMP"), A("fed:ot_get"), S(A("CONS"), N(5), K(A("rows")))))),
+          S(A("CONS"), K(A("FunctionPagesWhileJSONPath")), S(A("CONS"), N(1), S(A("COMP"), A("fed:ot_get"), S(A("CONS"), N(5), K(A("more")))))),
+          S(A("CONS"), K(A("FunctionPagesByQueryParameter")), S(A("CONS"), N(1), S(A("COMP"), A("fed:ot_get"), S(A("CONS"), N(5), K(A("cursor")))))),
+          S(A("CONS"), K(A("FunctionPagesFromJSONPath")), S(A("CONS"), N(1), S(A("COMP"), A("fed:ot_get"), S(A("CONS"), N(5), K(A("cursor_from")))))),
+          S(A("CONS"), K(A("FunctionReadsRowsWhereJSONPathEqualsConditionValue")),
+             S(A("CONS"), N(1),
+                S(A("COMP"), A("fed:ot_cat"), S(A("CONS"), K(A("$.")), S(A("COMP"), A("fed:ot_base"), N(4)), K(A("|present")))),
+                K(A("T"))))),
+       S(A("COMP"), A("apndl"), S(A("CONS"),
+          S(A("CONS"), K(A("FunctionHasQueryParameterWithParameterValue")),
+             S(A("CONS"), N(1),
+                S(A("COND"), S(A("COMP"), A("null"), S(A("COMP"), A("fed:ot_get"), S(A("CONS"), N(5), K(A("key_open"))))), K(PHI()), S(A("COMP"), A("fed:ot_cat"), S(A("CONS"),
+                   S(A("COMP"), A("fed:ot_get"), S(A("CONS"), N(5), K(A("key_open")))),
+                   S(A("COMP"), A("fed:ot_base"), N(4)),
+                   S(A("COMP"), A("fed:ot_get"), S(A("CONS"), N(5), K(A("key_close"))))))),
+                S(A("COMP"), A("fed:ot_cat"), S(A("CONS"), K(A("{")), S(A("COMP"), A("fed:ot_base"), N(4)), K(A("}")))))),
+          S(A("COMP"), A("fed:ot_params"), S(A("CONS"), N(1), S(A("COMP"), A("fed:ot_get"), S(A("CONS"), N(5), K(A("params"))))))))))));
+DOC("<write function, object type record>: what addresses its update: the system, the collection, the dialect`s method and its query parameters; nothing in a dialect that says no method, whose system is only read.");
+DEF("fed:ot_w1",
+    S(A("COND"), S(A("COMP"), A("null"), S(A("COMP"), A("fed:ot_get"), S(A("CONS"), S(A("COMP"), N(5), N(2)), K(A("write"))))), K(PHI()), S(A("COMP"), A("main:cat0"), S(A("CONS"),
+       S(A("CONS"),
+          S(A("CONS"), K(A("FunctionIsBackedByFederation")), S(A("CONS"), N(1), S(A("COMP"), N(2), N(2)))),
+          S(A("CONS"), K(A("FunctionHasCallbackURI")), S(A("CONS"), N(1), S(A("COMP"), N(3), N(2)))),
+          S(A("CONS"), K(A("FunctionIsCalledWithHTTPMethod")),
+             S(A("CONS"), N(1), S(A("COMP"), A("fed:ot_get"), S(A("CONS"), S(A("COMP"), N(5), N(2)), K(A("write"))))))),
+       S(A("COMP"), A("fed:ot_params"),
+          S(A("CONS"), N(1), S(A("COMP"), A("fed:ot_get"), S(A("CONS"), S(A("COMP"), N(5), N(2)), K(A("wparams"))))))))));
+DOC("<fact type, path, object type record, role ids>: the yields of its read and its write Functions. A binary yields its first role from the key and its second from its field, and its update sends the second role to the field. A unary yields its role from the key when its field is true -- the path <key>?<field>, which fed:val reads -- and its writes carry no text: a unary is a truth, so its :set and :unset write the field as the boolean true or false (fed:ot_flags; a unary is a boolean, never the text `true`).");
+DEF("fed:ot_ft1",
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("length"), N(4)), K(N(1)))),
+       S(A("COMP"), A("theta:flatten"), S(A("CONS"),
+          S(A("CONS"), S(A("CONS"), K(A("FunctionYieldsFactTypeWithRoleFromJSONPath")),
+             S(A("CONS"), S(A("COMP"), N(1), N(3)), N(1), S(A("COMP"), N(1), N(4)),
+                S(A("COMP"), A("fed:ot_cat"), S(A("CONS"),
+                   S(A("COMP"), A("fed:ot_kp"), S(A("COMP"), N(4), N(3))),
+                   K(A("?")),
+                   S(A("COMP"), A("fed:ot_jp"), N(2))))))),
+          S(A("COMP"), A("fed:ot_w1"), S(A("CONS"), S(A("COMP"), A("fed:ot_set"), N(1)), N(3))),
+          S(A("COMP"), A("fed:ot_w1"), S(A("CONS"), S(A("COMP"), A("fed:ot_unset"), N(1)), N(3))))),
+       A("fed:ot_bin")));
+DOC("A FIELD IS WRITTEN THROUGH THE INVERSE ITS FEDERATION DECLARES. A field read through |lower is written through its inverse, and the inverse is defined at the federation level: upper is not universally the inverse of lower, just for this particular field. So it is a fact of the field, `Fact Type is written through Filter` (federation.md), not a table of filters: one source`s role is read through lower and written through upper, and an email read through lower has no inverse at all. <fact type, path, object type record, role ids, write filter> of a binary: how its field is written -- empty when it is read as it is, its declared write filter, or - for read-only: the key, and a field read through a filter that declares no write filter. fed:ot_roundtrip_bad holds each declared pair to the values the store holds.");
+DEF("fed:ot_wmode",
+    S(A("COND"), S(A("COMP"), A("or"), S(A("CONS"), S(A("COMP"), A("null"), S(A("COMP"), A("fed:ot_get"), S(A("CONS"), S(A("COMP"), N(5), N(3)), K(A("write"))))), S(A("COMP"), A("eq"), S(A("CONS"), N(2), S(A("COMP"), N(4), N(3)))))), K(A("-")),
+       S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(2), A("fed:bar"), N(2)), K(A("")))), K(A("")),
+          S(A("COMP"), S(A("COND"), A("null"), K(A("-")), A("id")), N(5)))));
+DOC("<<federated fact type, value>>: whether the field`s read filter undoes its write filter on the value.");
+DEF("fed:ot_rtok",
+    S(A("COMP"), A("eq"), S(A("CONS"),
+       S(A("COMP"), A("tpl:filter"), S(A("CONS"), S(A("COMP"), N(2), A("fed:bar"), N(2), N(1)),
+          S(A("COMP"), A("tpl:filter"), S(A("CONS"), S(A("COMP"), N(5), N(1)), N(2))))),
+       N(2))));
+DEF("fed:ot_rt1",
+    S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), A("fed:ot_wmode"), N(1)), K(S(A("-"), A(""))))), K(PHI()),
+       S(A("COMP"), A("theta:flatten"),
+          S(A("COMP"), S(A("ALPHA"), S(A("COND"), A("fed:ot_rtok"), K(PHI()), S(A("CONS"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(2))))),
+             S(A("COMP"), A("distl"), S(A("CONS"), N(1),
+                S(A("COMP"), S(A("ALPHA"), N(2)), A("system:pop_rows"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(2)))))))));
+DOC("<store>: <fact type, value> for each value a federated field holds that its write filter would not write back as itself -- read(write(v)) is not v.");
+DEF("fed:ot_roundtrip_bad",
+    S(A("COMP"), A("theta:flatten"),
+       S(A("COMP"), S(A("ALPHA"), A("fed:ot_rt1")),
+          S(A("COMP"), A("distr"), S(A("CONS"), A("fed:ot_feds"), A("id"))))));
+DOC("<fact type, path, object type record, role ids> of a binary: its two yields, and unless it is read-only its :set, which sends its second role to its field -- through the inverse filter`s template {field|g} when it is read through a filter.");
+DEF("fed:ot_bin",
+    S(A("COMP"), A("theta:flatten"), S(A("CONS"),
+       S(A("CONS"),
+          S(A("CONS"), K(A("FunctionYieldsFactTypeWithRoleFromJSONPath")),
+             S(A("CONS"), S(A("COMP"), N(1), N(3)), N(1), S(A("COMP"), N(1), N(4)), S(A("COMP"), A("fed:ot_kp"), S(A("COMP"), N(4), N(3))))),
+          S(A("CONS"), K(A("FunctionYieldsFactTypeWithRoleFromJSONPath")),
+             S(A("CONS"), S(A("COMP"), N(1), N(3)), N(1), S(A("COMP"), N(2), N(4)), S(A("COMP"), A("fed:ot_jp"), N(2))))),
+       S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("fed:ot_wmode"), K(A("-")))), K(PHI()),
+          S(A("COMP"), A("theta:flatten"), S(A("CONS"),
+             S(A("COMP"), A("fed:ot_w1"), S(A("CONS"), S(A("COMP"), A("fed:ot_set"), N(1)), N(3))),
+             S(A("CONS"), S(A("CONS"), K(A("FunctionSendsFactTypeWithRoleToJSONPath")),
+                S(A("CONS"), S(A("COMP"), A("fed:ot_set"), N(1)), N(1), S(A("COMP"), N(2), N(4)), S(A("COMP"), A("fed:ot_base"), N(2))))),
+             S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("fed:ot_wmode"), K(A("")))), K(PHI()),
+                S(A("CONS"), S(A("CONS"), K(A("FunctionFillsJSONPathWithBodyTemplate")),
+                   S(A("CONS"), S(A("COMP"), A("fed:ot_set"), N(1)), S(A("COMP"), A("fed:ot_base"), N(2)),
+                      S(A("COMP"), A("fed:ot_cat"), S(A("CONS"), K(A("{")), S(A("COMP"), A("fed:ot_base"), N(2)), K(A("|")), A("fed:ot_wmode"), K(A("}"))))))))))))));
+DOC("A FEDERATED ENTITY IS READ WHERE IT IS ASKED OF. A federation is a view of the system that holds its facts: a copy of them is redundant and goes out of date, and what a copy does not hold reads as absent. So an answer about an entity reads the documents it rests on when it is asked: the one the entity is, where its type or a supertype is a federated Object Type; those of the federated entities its own facts lead to (fed:lead_table); and those a document read names in turn -- a customer is a user, the user`s document names a subscription, and the subscription`s document says its status. Nothing read is kept. fed:live_* answer, from the store and the pages read so far, the next document to read, in the request a host makes for it; the kernel answers the request over the store with the facts of the pages in place (k:live). <store> to the records (fed:ot_one) of the Object Types some Fact Type is federated of and whose Federation some Domain connects to: an app that does not connect to a system reads nothing of it.");
+DEF("fed:live_ots",
+    S(A("COMP"), S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), N(2), N(1)), N(2))), S(A("CONS"), N(1)), K(PHI())))), A("distr"), S(A("CONS"), S(A("COMP"), A("theta:dedup"), S(A("ALPHA"), N(3)), A("fed:ot_feds")), S(A("COMP"), S(A("ALPHA"), N(2)), S(A("COMP"), A("system:pop_rows"), S(A("CONS"), K(A("DomainConnectsToFederation")), A("id")))))));
+DOC("<store> to <object type, record> (fed:ot_places) for each Object Type read live (fed:live_ots).");
+DEF("fed:live_places",
+    S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), N(2), N(1)), N(2))), S(A("CONS"), N(1)), K(PHI()))), A("distr"), S(A("CONS"), A("fed:ot_places"), A("fed:live_ots"))));
+DOC("<object type, <store, places>> to the record of the federated Object Type it or a supertype of it is, or nothing.");
+DEF("fed:live_rec",
+    S(A("COMP"), A("solve:assoc"), S(A("CONS"), N(1), S(A("COMP"), N(2), N(2)))));
+DOC("<<object type, value>, <store, places, leads>> to <<federated object type, value>>, or nothing.");
+DEF("fed:live_pair",
+    S(A("COMP"), S(A("COND"), S(A("COMP"), A("null"), N(1)), K(PHI()), S(A("CONS"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(2)))), S(A("CONS"), S(A("COMP"), A("fed:live_rec"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), S(A("CONS"), N(1), N(2)), N(2)))), S(A("COMP"), N(2), N(1)))));
+DOC("<fact type, store> to the object types that play its roles, in order.");
+DEF("fed:live_players",
+    S(A("COMP"), S(A("ALPHA"), N(2)), A("main:verb_value"), S(A("CONS"), N(2), S(A("CONS"), K(A("query")), S(A("CONS"), K(A("joinon")), S(A("CONS"), K(A("sel")), K(A("FactTypeHasRole")), K(N(1)), N(1)), K(A("ObjectTypePlaysRole")), K(S(S(N(2), N(2)))), K(S(N(2), N(3))))))));
+DOC("<object types, values, <store, places>> to the federated entities among the values, as <federated object type, key>; nothing where there is not one value for each.");
+DEF("fed:live_zip",
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("length"), N(1)), S(A("COMP"), A("length"), N(2)))), S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), A("fed:live_pair")), A("distr"), S(A("CONS"), S(A("COMP"), A("trans"), S(A("CONS"), N(1), N(2))), N(3))), K(PHI())));
+DOC("<fact, <store, places>> to the federated entities the fact names.");
+DEF("fed:live_fact",
+    S(A("COMP"), A("fed:live_zip"), S(A("CONS"), S(A("COMP"), A("fed:live_players"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(1), N(2)))), S(A("COMP"), A("tl"), N(1)), N(2))));
+DOC("<id, store> to the object types the store files it under.");
+DEF("fed:live_types",
+    S(A("COMP"), S(A("ALPHA"), N(1)), A("main:verb_value"), S(A("CONS"), N(2), S(A("CONS"), K(A("query")), S(A("CONS"), K(A("proj")), S(A("CONS"), K(A("sel")), K(A("ObjectTypeInstanceIsInstanceOfObjectType")), K(N(1)), N(1)), K(S(N(2))))))));
+DOC("AN ENTITY`S OWN FACTS LEAD TO THE FEDERATED ENTITIES ITS ANSWER RESTS ON. A fact type with a uniqueness over one of its roles alone says one thing of what plays it, so from an entity those facts are followed: a note is about a ticket, which is from a buyer, whom another system holds. fed:lead_table answers, for each Object Type from which such facts reach a federated one in three or fewer, the facts to follow; every other fact is left unread. <store> to <the other role`s player, <player, fact type, the player`s position, the other role`s player>> for each role a uniqueness spans alone and each other role of its fact type, asked as one query.");
+DEF("fed:lead_edges",
+    S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(1), N(3))), K(PHI()), S(A("CONS"), S(A("CONS"), N(5), S(A("CONS"), N(4), N(2), S(A("COMP"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(1), S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("CONS"), N(2), K(A(".1"))))))), K(N(1)), K(N(2))), S(A("CONS"), N(1), N(2))), N(5)))))), A("main:verb_value"), S(A("CONS"), A("id"), K(S(A("query"), S(A("joinon"), S(A("joinon"), S(A("joinon"), S(A("joinon"), S(A("joinon"), S(A("sel"), S(A("count"), S(A("joinon"), S(A("sel"), A("ConstraintIsOfConstraintType"), N(2), A("UC")), A("ConstraintSpan"), S(S(N(1), N(1))), S(N(1), N(4))), N(1)), N(2), N(1)), S(A("joinon"), S(A("sel"), A("ConstraintIsOfConstraintType"), N(2), A("UC")), A("ConstraintSpan"), S(S(N(1), N(1))), S(N(1), N(4))), S(S(N(1), N(1))), S(N(4))), A("FactTypeHasRole"), S(S(N(1), N(2))), S(N(1), N(2))), A("FactTypeHasRole"), S(S(N(2), N(1))), S(N(1), N(2), N(4))), A("ObjectTypePlaysRole"), S(S(N(1), N(2))), S(N(1), N(2), N(3), N(4))), A("ObjectTypePlaysRole"), S(S(N(3), N(2))), S(N(1), N(2), N(3), N(4), N(5))))))));
+DOC("<object types, edges grouped by the type they reach (system:gtab)> to the edges that reach them.");
+DEF("fed:lead_to",
+    S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COMP"), S(A("ALPHA"), N(2)), A("compile:fd_bs"))), A("distr")));
+DOC("<<types reached now, types reached before, edges>, <edges grouped by the type they reach, subtype rows>> to the same one fact further: the types whose facts reach those, with their subtypes.");
+DEF("fed:lead_step",
+    S(A("COMP"), A("fed:lead_grow"), S(A("CONS"), S(A("COMP"), A("fed:lead_to"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(1), N(2)))), N(1), N(2))));
+DOC("<edges found, <types reached now, types reached before, edges>, <grouped edges, subtype rows>>, as fed:lead_step.");
+DEF("fed:lead_grow",
+    S(A("COMP"), S(A("CONS"), S(A("COMP"), A("theta:setminus"), S(A("CONS"), N(1), N(3))), S(A("COMP"), A("cat"), S(A("CONS"), N(3), N(1))), S(A("COMP"), A("cat"), S(A("CONS"), N(4), N(2)))), S(A("CONS"), S(A("COMP"), A("theta:dedup"), A("theta:flatten"), S(A("ALPHA"), A("fed:ot_down")), A("distr"), S(A("CONS"), S(A("COMP"), A("theta:dedup"), S(A("ALPHA"), N(1)), N(1)), S(A("COMP"), N(2), N(3)))), N(1), S(A("COMP"), A("cat"), S(A("CONS"), S(A("COMP"), N(1), N(2)), S(A("COMP"), N(2), N(2)))), S(A("COMP"), N(3), N(2)))));
+DOC("<federated types, grouped edges, subtype rows> to the edges of three steps.");
+DEF("fed:lead_three",
+    S(A("COMP"), N(3), A("fed:lead_step"), S(A("CONS"), S(A("COMP"), A("fed:lead_step"), S(A("CONS"), S(A("COMP"), A("fed:lead_step"), S(A("CONS"), S(A("CONS"), N(1), K(PHI()), K(PHI())), S(A("CONS"), N(2), N(3)))), S(A("CONS"), N(2), N(3)))), S(A("CONS"), N(2), N(3)))));
+DOC("<store, places> to <object type, <fact type, position, the type it names>> for each type and each of its supertypes` edges that leads to a federated type, nothing where no type is read live.");
+DEF("fed:lead_table",
+    S(A("COND"), S(A("COMP"), A("null"), N(2)), K(PHI()), S(A("COMP"), A("fed:lead_rows"), S(A("CONS"), S(A("COMP"), A("fed:lead_three"), S(A("CONS"), S(A("COMP"), A("theta:dedup"), S(A("ALPHA"), N(1)), N(2)), S(A("COMP"), A("system:gtab"), A("fed:lead_edges"), N(1)), S(A("COMP"), A("system:pop_rows"), S(A("CONS"), K(A("ObjectTypeIsSubtypeOfObjectType")), N(1))))), S(A("COMP"), A("system:pop_rows"), S(A("CONS"), K(A("ObjectTypeIsSubtypeOfObjectType")), N(1)))))));
+DOC("<edges, subtype rows> to a row of fed:lead_table for each edge and each type that plays it.");
+DEF("fed:lead_rows",
+    S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COMP"), S(A("ALPHA"), S(A("CONS"), N(1), N(2))), A("distr"), S(A("CONS"), S(A("COMP"), A("fed:ot_down"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(2))), S(A("COMP"), S(A("CONS"), N(2), N(3), N(4)), N(1))))), A("distr"), S(A("CONS"), S(A("COMP"), A("theta:dedup"), N(1)), N(2))));
+DOC("<<fact type, position, the type it names>, <id, depth, <store, places, leads>>> to the federated entities reached by it from the id: each value that is one, and those each value that is not reaches in turn.");
+DEF("fed:live_edge",
+    S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), A("fed:live_at")), A("distr"), S(A("CONS"), S(A("COMP"), S(A("ALPHA"), N(1)), A("main:verb_value"), S(A("CONS"), S(A("COMP"), N(1), N(3), N(2)), S(A("CONS"), K(A("query")), S(A("CONS"), K(A("proj")), S(A("CONS"), K(A("sel")), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(2), N(1)), S(A("COMP"), N(1), N(2))), S(A("CONS"), S(A("COMP"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(N(1)))), K(N(2)), K(N(1))), S(A("COMP"), N(2), N(1)))))))), S(A("CONS"), S(A("COMP"), N(3), N(1)), S(A("COMP"), N(2), N(2)), S(A("COMP"), N(3), N(2))))));
+DOC("<value, <type, depth, <store, places, leads>>> to the federated entities it is or reaches.");
+DEF("fed:live_at",
+    S(A("COMP"), S(A("COND"), S(A("COMP"), A("not"), A("null"), N(1)), S(A("CONS"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(2))), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(2), N(3)), K(N(0)))), K(PHI()), S(A("COMP"), A("fed:live_walk"), S(A("CONS"), N(2), S(A("CONS"), S(A("COMP"), N(1), N(3))), S(A("COMP"), A("-"), S(A("CONS"), S(A("COMP"), N(2), N(3)), K(N(1)))), S(A("COMP"), N(3), N(3)))))), S(A("CONS"), S(A("COMP"), A("fed:live_rec"), S(A("CONS"), S(A("COMP"), N(1), N(2)), S(A("COMP"), S(A("CONS"), N(1), N(2)), S(A("COMP"), N(3), N(2))))), N(1), N(2))));
+DOC("<id, its types, depth, <store, places, leads>> to the federated entities its own facts lead to.");
+DEF("fed:live_walk",
+    S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), A("fed:live_edge")), A("distr"), S(A("CONS"), S(A("COMP"), A("theta:dedup"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(2))), S(A("CONS"), S(A("COMP"), N(2), N(1))), K(PHI()))), A("distr"), S(A("CONS"), S(A("COMP"), N(3), N(4)), N(2))), S(A("CONS"), N(1), N(3), N(4)))));
+DOC("<id, types, <store, places, leads>> to the federated entities an answer about it starts from: itself, under each of its types that is one, and those its own facts lead to.");
+DEF("fed:live_from",
+    S(A("COND"), S(A("COMP"), A("null"), N(2)), K(PHI()), S(A("COMP"), A("cat"), S(A("CONS"), S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), A("fed:live_pair")), A("distr"), S(A("CONS"), S(A("COMP"), S(A("ALPHA"), S(A("CONS"), N(1), N(2))), A("distr"), S(A("CONS"), N(2), N(1))), N(3))), S(A("COMP"), A("fed:live_walk"), S(A("CONS"), N(1), N(2), K(N(2)), N(3)))))));
+DOC("<<ids, <type, id> pairs>, <store, places, leads>> to the federated entities an answer about them starts from; a pair is an entity whose type the address gives, stored or not.");
+DEF("fed:live_keys",
+    S(A("COMP"), A("theta:dedup"), A("cat"), S(A("CONS"), S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), A("fed:live_pair")), A("distr"), S(A("CONS"), S(A("COMP"), N(2), N(1)), N(2))), S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COMP"), A("fed:live_from"), S(A("CONS"), N(1), S(A("COMP"), A("fed:live_types"), S(A("CONS"), N(1), S(A("COMP"), N(1), N(2)))), N(2)))), A("distr"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(2))))));
+DOC("<recipe> to the constants it selects, each perhaps an entity`s id.");
+DEF("fed:live_consts",
+    S(A("COND"), A("atom"), K(PHI()), S(A("COND"), A("null"), K(PHI()), S(A("COND"), S(A("COMP"), A("and"), S(A("CONS"), S(A("COMP"), A("eq"), S(A("CONS"), N(1), K(A("sel")))), S(A("COMP"), A("eq"), S(A("CONS"), A("length"), K(N(4)))))), S(A("COMP"), A("apndr"), S(A("CONS"), S(A("COMP"), A("fed:live_consts"), N(2)), N(4))), S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), A("fed:live_consts")), A("tl"))))));
+DOC("<verb, arguments> to <ids, <type, id> pairs>: the entities a read verb is asked of.");
+DEF("fed:live_asked",
+    S(A("COND"), S(A("COMP"), A("null"), A("tl")), K(S(PHI(), PHI())), S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), N(1), K(S(A("get"), A("actions"), A("synthesize"))))), S(A("CONS"), S(A("COND"), S(A("COMP"), A("atom"), N(2)), S(A("CONS"), N(2)), K(PHI())), K(PHI())), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(1), K(A("query")))), S(A("CONS"), S(A("COMP"), A("theta:dedup"), A("fed:live_consts"), N(2)), K(PHI())), K(S(PHI(), PHI()))))));
+DOC("<<federated object type, key>, places> to the bindings its read is made and its page is read with.");
+DEF("fed:live_bind",
+    S(A("COMP"), A("fed:with_source"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("CONS"), S(A("CONS"), S(A("COMP"), A("fed:ot_base"), N(4), A("solve:assoc"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(2))), S(A("COMP"), N(2), N(1)))))));
+DOC("<page> to whether the system could not be read: <failed, why>.");
+DEF("fed:live_failed",
+    S(A("COND"), A("atom"), K(A("F")), S(A("COND"), A("null"), K(A("F")), S(A("COMP"), A("eq"), S(A("CONS"), N(1), K(A("failed")))))));
+DOC("<<<federated object type, key>, page>, <store, places>> to the facts the document gives, as its Function yields them.");
+DEF("fed:live_read",
+    S(A("COND"), S(A("COMP"), A("fed:live_failed"), S(A("COMP"), N(2), N(1))), K(PHI()), S(A("COMP"), A("theta:flatten"), A("fed:page_rows"), S(A("CONS"), S(A("COMP"), N(1), N(1), N(1)), S(A("COMP"), N(2), N(1)), S(A("COMP"), N(1), N(2)), S(A("COMP"), A("fed:live_bind"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(2), N(2))))))));
+DOC("<<federated object type, key>, <store, places>> to the request that reads its document, the Object Type after it, as a page read is asked of a host (ui:read_fetch).");
+DEF("fed:live_ask",
+    S(A("COMP"), A("apndr"), S(A("CONS"), S(A("COMP"), A("apndl"), S(A("CONS"), K(A("request")), S(A("COMP"), A("fed:request"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), A("fed:live_bind"), S(A("CONS"), N(1), S(A("COMP"), N(2), N(2)))), K(PHI()), S(A("COMP"), N(1), N(2)))))), S(A("COMP"), N(1), N(1)))));
+DOC("<<entities asked of, <<entity, page>...>>, <store, places>> to <the facts the pages give, the next entity to read or nothing, its request or nothing>: what the pages name is asked of as what was asked of is, each document once and no more than eight.");
+DEF("fed:live_next",
+    S(A("COMP"), A("fed:live_n2"), S(A("CONS"), S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), A("fed:live_read")), A("distr"), S(A("CONS"), S(A("COMP"), N(2), N(1)), N(2))), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(2), N(1)), N(2))));
+DOC("<facts, entities, pages, <store, places>> to fed:live_next`s answer.");
+DEF("fed:live_n2",
+    S(A("COMP"), A("fed:live_n3"), S(A("CONS"), N(1), S(A("COND"), S(A("COMP"), A("lt"), S(A("CONS"), K(N(7)), S(A("COMP"), A("length"), N(3)))), K(PHI()), S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), N(1), N(2))), K(PHI()), S(A("CONS"), N(1)))), A("distr"), S(A("CONS"), S(A("COMP"), A("theta:dedup"), A("cat"), S(A("CONS"), N(2), S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), A("fed:live_fact")), A("distr"), S(A("CONS"), N(1), N(4))))), S(A("COMP"), S(A("ALPHA"), N(1)), N(3))))), N(4))));
+DOC("<facts, entities still to read, <store, places>> to fed:live_next`s answer.");
+DEF("fed:live_n3",
+    S(A("COND"), S(A("COMP"), A("null"), N(2)), S(A("CONS"), N(1), K(PHI()), K(PHI())), S(A("CONS"), N(1), S(A("COMP"), N(1), N(2)), S(A("COMP"), A("fed:live_ask"), S(A("CONS"), S(A("COMP"), N(1), N(2)), N(3))))));
+DOC("<store, places> to the fact types read live: those given a path of a federated Object Type`s document, and those such a type`s read is declared to yield.");
+DEF("fed:live_fts",
+    S(A("COMP"), A("theta:dedup"), A("cat"), S(A("CONS"), S(A("COMP"), S(A("ALPHA"), N(1)), A("fed:ot_feds"), N(1)), S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(2))), S(A("CONS"), S(A("COMP"), N(2), N(1))), K(PHI()))), A("distr"), S(A("CONS"), S(A("COMP"), A("system:pop_rows"), S(A("CONS"), K(A("FunctionYieldsFactTypeWithRoleFromJSONPath")), N(1))), S(A("COMP"), S(A("ALPHA"), N(1)), N(2)))))));
+DOC("A WRITE THROUGH THAT FAILED IS TAKEN BACK. A failed write retracts, and a force-assert just asserts the fact locally, for instance when the connection is bad but the value is known, with no extra plumbing. So a federated write that fails leaves the store as the system holds it: <predicate, entity, store> answers the one write that undoes it, <method, fact> -- a :set undone by retracting the fact it wrote (a binary`s with its value as the store holds it), an :unset by asserting the unary again -- or nothing for a predicate that is no federated write. A fact known when the connection is not is asserted locally the way a sync is: a page passed with the call, which is never written back.");
+DEF("fed:ot_undo1",
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(2)), S(A("COMP"), A("fed:ot_set"), N(1), N(1)))),
+       S(A("CONS"), S(A("CONS"), K(A("DELETE")),
+          S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("length"), N(4), N(1)), K(N(1)))),
+             S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(2), N(2))),
+             S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(2), N(2)),
+                S(A("COMP"), A("main:pf_of"), S(A("CONS"), S(A("COMP"), N(2), N(2)), S(A("COMP"), N(3), N(2)), S(A("COMP"), N(1), N(1)))))))),
+       S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(2)), S(A("COMP"), A("fed:ot_unset"), N(1), N(1)))),
+          S(A("CONS"), S(A("CONS"), K(A("POST")), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(2), N(2))))),
+          K(PHI()))));
+DEF("fed:ot_undo",
+    S(A("COMP"), S(A("COND"), A("null"), K(PHI()), N(1)),
+       S(A("COMP"), A("theta:flatten"),
+          S(A("COMP"), S(A("ALPHA"), A("fed:ot_undo1")),
+             S(A("COMP"), A("distr"), S(A("CONS"), S(A("COMP"), A("fed:ot_feds"), N(3)), A("id")))))));
+DOC("WHAT CAME OFF THE LINE IS AN INSTANCE. Events are object instances, and the body is not kept in the instance: it just powers the facts. <function, url, status, at> answers the facts recording one Response (federation.md): the Function it answers, the URL it came from, its HTTP Status Code and when -- its body gone once the Function`s yields have read it. It is an event by being recorded, a fact whose id is its entity`s (it gets that from the fact inheritance). fed:response_id is response-<function>-<at>.");
+DEF("fed:response_id",
+    S(A("COMP"), A("fed:ot_cat"), S(A("CONS"), K(A("response-")), N(1), K(A("-")), N(4))));
+DEF("fed:response_facts",
+    S(A("CONS"),
+       S(A("CONS"), K(A("ResponseAnswersFunction")), A("fed:response_id"), N(1)),
+       S(A("CONS"), K(A("ResponseIsFromURL")), A("fed:response_id"), N(2)),
+       S(A("CONS"), K(A("ResponseHasHTTPStatusCode")), A("fed:response_id"), N(3)),
+       S(A("CONS"), K(A("ResponseOccurredAtTimestamp")), A("fed:response_id"), N(4))));
+DOC("<predicate, store>: the boolean fields a write Function of a federated unary sets -- <field, T> for its :set, <field, F> for its :unset -- which the host writes as the JSON booleans true and false. A unary is a truth, not a text, so it has no Body Template.");
+DEF("fed:ot_flags",
+    S(A("COMP"), A("theta:flatten"),
+       S(A("COMP"),
+          S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("not"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("length"), N(4), N(1)), K(N(1))))), K(PHI()),
+             S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(2), S(A("COMP"), A("fed:ot_set"), N(1), N(1)))),
+                S(A("CONS"), S(A("CONS"), S(A("COMP"), A("fed:ot_base"), N(2), N(1)), K(A("T")))),
+                S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(2), S(A("COMP"), A("fed:ot_unset"), N(1), N(1)))),
+                   S(A("CONS"), S(A("CONS"), S(A("COMP"), A("fed:ot_base"), N(2), N(1)), K(A("F")))),
+                   K(PHI()))))),
+          S(A("COMP"), A("distr"), S(A("CONS"), S(A("COMP"), A("fed:ot_feds"), N(2)), N(1))))));
+DOC("<store>: every declaration the federated Object Types imply, as <cell, row>.");
+DEF("fed:ot_facts",
+    S(A("COMP"), A("theta:flatten"), S(A("CONS"),
+       S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), A("fed:ot_rd1")), A("fed:ot_all")),
+       S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), A("fed:ot_ft1")), A("fed:ot_feds")))));
+DOC("<cell, store>: the rows of the cell the federated Object Types imply.");
+DEF("fed:ot_rows",
+    S(A("COMP"), A("theta:flatten"),
+       S(A("COMP"),
+          S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(2))), S(A("CONS"), S(A("COMP"), N(2), N(1))), K(PHI()))),
+          S(A("COMP"), A("distr"), S(A("CONS"), S(A("COMP"), A("fed:ot_facts"), N(2)), N(1))))));
+DOC("<cell, store>: the declaration rows a read and a performed call read -- the store`s, then those the federated Object Types imply. fed:ot_pf is main:pf_of over them.");
+DEF("fed:ot_pop",
+    S(A("COMP"), A("main:cat0"), S(A("CONS"), A("system:pop_rows"), A("fed:ot_rows"))));
+DEF("fed:ot_pf",
+    S(A("COMP"), A("solve:assoc"), S(A("CONS"), N(1), S(A("COMP"), A("fed:ot_pop"), S(A("CONS"), N(3), N(2))))));
+DOC("<path>: whether it is <key>?<flag>, a value read only when its row`s flag is true; fed:ot_valif <row, path> reads it.");
+DEF("fed:ot_isif",
+    S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("length"), S(A("COMP"), A("fed:split"), S(A("CONS"), K(A("?")), N(2)))), K(N(2)))));
+DEF("fed:ot_valif",
+    S(A("COND"),
+       S(A("COMP"), A("eq"), S(A("CONS"),
+          S(A("COMP"), A("fed:val"), S(A("CONS"), N(1), S(A("COMP"), N(2), S(A("COMP"), A("fed:split"), S(A("CONS"), K(A("?")), N(2)))))),
+          K(A("true")))),
+       S(A("COMP"), A("fed:val"), S(A("CONS"), N(1), S(A("COMP"), N(1), S(A("COMP"), A("fed:split"), S(A("CONS"), K(A("?")), N(2)))))),
+       K(PHI())));
+DOC("<predicate, entity, store>: the query parameter that names the entity`s document, for a write Function of a federated Object Type: the dialect`s key form around the key`s field, valued by the entity itself.");
+DEF("fed:ot_keyp",
+    S(A("COMP"), A("theta:flatten"),
+       S(A("COMP"),
+          S(A("ALPHA"), S(A("COND"),
+             S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), N(1), N(2)),
+                S(A("CONS"), S(A("COMP"), A("fed:ot_set"), N(1), N(1)), S(A("COMP"), A("fed:ot_unset"), N(1), N(1))))),
+             S(A("CONS"), S(A("CONS"),
+                S(A("COMP"), A("fed:ot_cat"), S(A("CONS"),
+                   S(A("COMP"), A("fed:ot_get"), S(A("CONS"), S(A("COMP"), N(5), N(3), N(1)), K(A("key_open")))),
+                   S(A("COMP"), A("fed:ot_base"), S(A("COMP"), N(4), N(3), N(1))),
+                   S(A("COMP"), A("fed:ot_get"), S(A("CONS"), S(A("COMP"), N(5), N(3), N(1)), K(A("key_close")))))),
+                S(A("COMP"), N(2), N(2)))),
+             K(PHI()))),
+          S(A("COMP"), A("distr"), S(A("CONS"), S(A("COMP"), A("fed:ot_feds"), N(3)), S(A("CONS"), N(1), N(2)))))));
+DOC("<predicate, store>: where the dialect`s answer lists what a write Function of a federated Object Type updated, or nothing. The host takes an update that matched no document for a failure, since Payload answers it 200 with no documents.");
+DEF("fed:ot_matched",
+    S(A("COMP"), S(A("COND"), A("null"), K(PHI()), N(1)),
+       S(A("COMP"), A("theta:flatten"),
+          S(A("COMP"),
+             S(A("ALPHA"), S(A("COND"),
+                S(A("COMP"), A("theta:member"), S(A("CONS"), N(2),
+                   S(A("CONS"), S(A("COMP"), A("fed:ot_set"), N(1), N(1)), S(A("COMP"), A("fed:ot_unset"), N(1), N(1))))),
+                S(A("CONS"), S(A("COMP"), A("fed:ot_get"), S(A("CONS"), S(A("COMP"), N(5), N(3), N(1)), K(A("matched"))))),
+                K(PHI()))),
+             S(A("COMP"), A("distr"), S(A("CONS"), S(A("COMP"), A("fed:ot_feds"), N(2)), N(1)))))));
+DOC("A WRITE OF A FEDERATED FACT IS A WRITE TO ITS SYSTEM. <before, after, verb>: the calls a write makes, in main:performed`s shape <predicate, entity, ceiling>: for each federated Fact Type, a fact the write asserted is its :set of the fact`s first role, and a unary`s fact it retracted is its :unset. A binary`s retraction sends nothing, since clearing a field is not one value every dialect agrees on. A sync is the system speaking, so what it writes is never written back.");
+DEF("fed:ot_w",
+    S(A("COND"), S(A("COMP"), A("null"), S(A("COMP"), A("fed:ot_get"), S(A("CONS"), S(A("COMP"), N(5), N(3), N(1)), K(A("write"))))), K(PHI()), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("length"), S(A("COMP"), N(4), N(1))), K(N(1)))),
+       S(A("COMP"), A("main:cat0"), S(A("CONS"), A("fed:ot_wset"), A("fed:ot_wunset"))),
+       S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("fed:ot_wmode"), N(1)), K(A("-")))), K(PHI()), A("fed:ot_wset")))));
+DEF("fed:ot_wrows",
+    S(A("COMP"), A("system:pop_rows"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(2))));
+DEF("fed:ot_wset",
+    S(A("COMP"), S(A("ALPHA"), S(A("CONS"), N(1), S(A("COMP"), N(1), N(2)), K(PHI()))),
+       S(A("COMP"), A("distl"), S(A("CONS"),
+          S(A("COMP"), A("fed:ot_set"), N(1), N(1)),
+          S(A("COMP"), A("theta:setminus"), S(A("CONS"),
+             S(A("COMP"), A("fed:ot_wrows"), S(A("CONS"), N(1), S(A("COMP"), N(2), N(2)))),
+             S(A("COMP"), A("fed:ot_wrows"), S(A("CONS"), N(1), S(A("COMP"), N(1), N(2))))))))));
+DEF("fed:ot_wunset",
+    S(A("COMP"), S(A("ALPHA"), S(A("CONS"), N(1), S(A("COMP"), N(1), N(2)), K(PHI()))),
+       S(A("COMP"), A("distl"), S(A("CONS"),
+          S(A("COMP"), A("fed:ot_unset"), N(1), N(1)),
+          S(A("COMP"), A("theta:setminus"), S(A("CONS"),
+             S(A("COMP"), A("fed:ot_wrows"), S(A("CONS"), N(1), S(A("COMP"), N(1), N(2)))),
+             S(A("COMP"), A("fed:ot_wrows"), S(A("CONS"), N(1), S(A("COMP"), N(2), N(2))))))))));
+DEF("fed:ot_writes",
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(3), K(A("sync")))), K(PHI()),
+       S(A("COMP"), A("theta:flatten"),
+          S(A("COMP"), S(A("ALPHA"), A("fed:ot_w")),
+             S(A("COMP"), A("distr"), S(A("CONS"), S(A("COMP"), A("fed:ot_feds"), N(2)), A("id")))))));
+DOC("THE MENU ASKS FOR THE GROUP NAMES, NOT THE GROUPS. ui:groups was the first field of every group of rmap:schema -- and rmap:groups builds each group entire, a wide row per key value over every member relation, the whole relational population, to hand back its key. The first screen of a large app`s store spent 53% of its time there. The group names are rmap:keys of the functionals, which is exactly what ALPHA(1) of rmap:groups answers, in the same order, since each group's first field is the key it was distributed over; the value is unchanged and the population is not built.");
+
+DOC("AND A STORE WITH NO SCHEMA CELL HAS NO TABLES, which is true rather than convenient. This ran the relational map over store:fts unconditionally, and a store that declares two fact types to ask one question of the surface -- every mcp:tools and match:fill scenario -- carries no state:fts at all: ast:fetch answers # and theta:unfold_descs dies on an atom. Nothing noticed while ui:groups was asked only by a screen and by main:api, both of which run on a checked store; it surfaced the moment the tool list and the read path started asking. The guard is mcp:rule_declared's, one cell up, and it is the same claim: no schema cell, no relational map, no tables.");
+DEF("ui:groups",
+    S(A("COND"),
+       S(A("COMP"), A("eq"),
+          S(A("CONS"), S(A("COMP"), A("ast:fetch"), S(A("CONS"), K(A("state:fts")), A("id"))), K(A("#")))),
+       K(PHI()),
+       S(A("COMP"), A("rmap:keys"), A("rmap:functionals"), N(1), A("store:state"))));
+
+DEF("ui:cone_of",
+    S(A("COMP"), A("rmap:cone"), S(A("CONS"), N(2), S(A("COMP"), A("ui:subtype_pairs"), N(1)))));
+DOC("A TRANSITION PASSES ITS PARAMETERS TO THE PREDICATE PERFORMED DURING IT, AND A PREDICATE BOUND TO THIS FILE IS PERFORMED IN THE WRITE. FORML does not change for this: a syntax change can always be a verbalization change, the event and fact base is available, and state machines may pass parameters. A value set from its own previous value, such as where a gauge stands after an event moves it, is no rule: computed on a dependency cycle, Lemma lem:finite does not admit it. It is a transition`s effect. main:performed already finds a transition ATTEMPTED in a write -- its trigger gains a row naming an entity whose status in the store before the write is one the transition exits -- and answers the host the calls that leave. store:pf_close takes the other kind: a Predicate whose Module Path is arest and whose Symbol Name is on perform:internal, as decide:deciders lists deciders, so no row in a store can make a write run an arbitrary DEF. For each row of the trigger that attempted it, in the order the population holds them, the Predicate takes its parameters by `Function sends Fact Type with Role to JSON Path`: the trigger`s own fact type is read from that row, any other from its row whose other roles hold the trigger row`s values for the same players, which is the entity`s own facts and the facts keyed as the trigger is. Its answer lands by `Function yields Fact Type with Role from JSON Path`, the other roles filled the same way, only for a fact type in `Event Type can be created by Predicate`, a decimal rounded half away from zero to the Scale its value type declares (`Object Type has Scale`, read here first). A yield whose fact type is keyed by a leading single role replaces the row on that key, as main:replace does; any other is asserted. Then the store is closed once more, so what reads a yield answers in the same write; what that closure attempts is not performed in turn, so a write performs once. A store that binds no Predicate pays one read of `Predicate is performed during Transition`.");
+DOC("The DEFs a Predicate bound to this file may name, so the only ones a write performs.");
+DEF("perform:internal",
+    K(S(A("step:settle"))));
+DOC("AND A PREDICATE MAY BE PERFORMED ON THE STORE ITSELF. A DEF on perform:on_store is sent no parameters and yields nothing by JSON Path: it is applied to <item, store>, the item <predicate, symbol, trigger, entity, row> of the attempt and the store as the write closed it, and answers the store the write goes on with, closed once more as a yield`s is. schema:dc_remap is one: an applied Domain Change re-maps the tables it touches. perform:bound is both lists, the DEFs a bound Predicate may name.");
+DEF("perform:on_store",
+    K(S(A("schema:dc_remap"))));
+DEF("perform:bound",
+    S(A("COMP"), A("cat"), S(A("CONS"), A("perform:internal"), A("perform:on_store"))));
+DOC("A STEP TOWARD REST, the function a Predicate bound to this file performs. For each axis it is sent as <axis>.at, it answers the axis` next at: rest + retention x (at - rest) + by, reading <axis>.rest and <axis>.by (0 when not sent) and retention (1 when not sent), exactly in decimals; every other parameter it answers as it was sent. It is the leaky step of any quantity that decays per event toward a rest point and is pushed by each one. <path> to the axis a path names when it ends in .at, else the empty text.");
+DEF("step:axis",
+    S(A("COMP"), S(A("COND"), S(A("COMP"), A("and"), S(A("CONS"), S(A("COMP"), A("ge"), S(A("CONS"), N(2), K(N(4)))), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("theta:drop"), S(A("CONS"), N(1), S(A("COMP"), A("-"), S(A("CONS"), N(2), K(N(3)))))), K(S(A("."), A("a"), A("t"))))))), S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("COMP"), A("theta:take"), S(A("CONS"), N(1), S(A("COMP"), A("-"), S(A("CONS"), N(2), K(N(3)))))))), K(A(""))), S(A("CONS"), A("chars"), S(A("COMP"), A("length"), A("chars")))));
+DOC("<key, params, default> to the parameter sent under the key, or the default.");
+DEF("step:get",
+    S(A("COMP"), S(A("COND"), S(A("COMP"), A("null"), N(1)), N(2), N(1)), S(A("CONS"), S(A("COMP"), A("solve:assoc"), S(A("CONS"), N(1), N(2))), N(3))));
+DOC("<axis, params, at> to the axis` next value.");
+DEF("step:next",
+    S(A("COMP"), A("dec:add"), S(A("CONS"), S(A("COMP"), A("dec:add"), S(A("CONS"), N(1), S(A("COMP"), A("dec:mul"), S(A("CONS"), N(3), S(A("COMP"), A("dec:sub"), S(A("CONS"), N(4), N(1))))))), N(2)), S(A("CONS"), S(A("COMP"), A("step:get"), S(A("CONS"), S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("CONS"), N(1), K(A(".rest"))))), N(2), K(N(0)))), S(A("COMP"), A("step:get"), S(A("CONS"), S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("CONS"), N(1), K(A(".by"))))), N(2), K(N(0)))), S(A("COMP"), A("step:get"), S(A("CONS"), K(A("retention")), N(2), K(N(1)))), N(3))));
+DOC("<<path, value>, params> to the parameter as the step answers it.");
+DEF("step:settle1",
+    S(A("COMP"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(1), K(A("")))), S(A("COMP"), N(1), N(2)), S(A("CONS"), S(A("COMP"), N(1), N(1), N(2)), S(A("COMP"), A("step:next"), S(A("CONS"), N(1), S(A("COMP"), N(2), N(2)), S(A("COMP"), N(2), N(1), N(2)))))), S(A("CONS"), S(A("COMP"), A("step:axis"), S(A("COMP"), N(1), N(1))), A("id"))));
+DOC("<params> to the answer: each <axis>.at stepped, every other parameter as it was sent.");
+DEF("step:settle",
+    S(A("COMP"), S(A("ALPHA"), A("step:settle1")), A("distr"), S(A("CONS"), A("id"), A("id"))));
+DOC("WHICH FACT TYPE ANSWERS AUTHORIZATION -- A DESIGNATION, NOT A SCHEMA. Lambda must not hardcode an access library's own fact type names: RBAC is one rule shape and ownership, tenancy and time-boxed grants are the same hook with a different rule, all of them derived populations reached by the same lfp, none of them a policy engine. So lambda names the CELL where an app says which fact type answers <caller, operation, resource>, and the app populates it. This is the metamodel's own binding idiom -- `Derivation Rule is provided by Constraint` at core.md:949 binds one thing to another as an instance fact -- applied to authorization. THE READING IS THE APP'S: the cell was named AuthorizationIsAnsweredByFactType after a reading no file declared, so no app could ever designate; `App answers authorization with Fact Type` (beside App's other facts) is the binding an app asserts -- `App 'shop' answers authorization with Fact Type 'User is authorized'` -- and the app's auth context is exactly that fact.");
+DEF("auth:designation",
+    K(A("AppAnswersAuthorizationWithFactType")));
+
+DOC("AN APP WITH NO AUTH CONTEXT PERMITS EVERY OPERATION (users are not necessary, but an app with no auth context permits all operations; permission is inherent to users). OPEN is the default: an app that designates no fact type has no users to hold permissions and no gate to hold them to, so every link is offered to every caller, and the gate begins the moment the app asserts its designation. The earlier default was closed, on the argument that an app which forgot to designate would over-offer; that argument is overruled -- an app without users is not a forgotten gate, it is an app without one -- and the closed reading had in any case never let a single link through, since no reading declared the designation it waited for.");
+DEF("auth:default_policy",
+    K(A("open")));
+
+DOC("THE DESIGNATION IS A BINARY READING, because that is what FORML writes. `App answers authorization with Fact Type.` gives a two-wide cell and the metamodel binds things the same way -- `Derivation Rule is provided by Constraint` at core.md:949 -- so lambda reads element 2 of the first row rather than expecting a one-wide cell nobody would author. Lambda fits the modeling language; the language does not bend to lambda.");
+DEF("auth:ft_of",
+    S(A("COMP"), S(A("COND"), A("null"), K(PHI()), S(A("COMP"), N(2), N(1))), S(A("COMP"), A("system:pop_rows"), S(A("CONS"), A("auth:designation"), A("store:for_read")))));
+DOC("THE NUMERIC CODES ARE A CONVENTION AND ARE SAID TO BE ONE. The paper fixes almost nothing about HTTP -- one sentence, :110, `A POST /orders request creates an Order and returns its status with the actions available from it` -- and nothing at all about status codes. So this table is a DECLARATION in the sense auth:default_policy is: a decision written down where it can be read and changed, not a derivation dressed up as one. 201 for a commit that added a fact, 200 for a commit carrying reported deontic violations in the representation, 409 for an alethic refusal because the state conflicts with a declared constraint rather than the request being malformed, and 202, accepted, for a navigation to a read the serving host has to make before it can be answered (ui:read_fetch).");
+DEF("http:status",
+    K(S(S(A("committed"), N(201)),
+         S(A("committed_with_violations"), N(200)),
+         S(A("refused"), N(409)),
+         S(A("read"), N(200)),
+         S(A("method_not_admitted"), N(405)),
+         S(A("unknown_resource"), N(404)),
+         S(A("malformed"), N(400)),
+         S(A("unauthorized"), N(401)),
+         S(A("forbidden"), N(403)),
+         S(A("accepted"), N(202)))));
+
+DOC("WHICH ROUTE KIND A METHOD ADDRESSES. Theorem 2 partitions links(e) into transitions (kind i) and nav (kind ii), `disjoint by their operation kind`, and this is the HTTP spelling of that partition -- the only part of the mapping the sources determine. GET reaches a nav route because following one retrieves a peer and changes nothing; POST reaches a transition because :110 has POST creating and a fired trigger fact is what advances a machine. PUT, PATCH and DELETE have no row: the fragment admits no route they name, and an absent row refuses rather than guessing, which is Definition 5 one level up.");
+DEF("http:method_kinds",
+    K(S(S(A("GET"), A("nav")), S(A("POST"), A("transition")), S(A("DELETE"), A("retraction")), S(A("PUT"), A("replacement")))));
+
+DOC("THE STATUS FOR AN OUTCOME, refusing an outcome it does not name rather than defaulting to 200 -- a serving path that answers OK for something it did not understand is the one failure a client cannot detect.");
+DEF("http:status_of",
+    S(A("COMP"),
+       S(A("COND"), A("null"), S(A("CONST"), PHI()), N(2)),
+       S(A("COMP"), A("theta:find_desc"), S(A("CONS"), A("id"), A("http:status")))));
+
+DOC("A NOUN'S MACHINE IS ITS OWN, WITH THE MACHINES NESTED IN IT, AND A COMPOSITE STATUS IS ENTERED AND LEFT AS HAREL SAYS. The fold and the links read every transition in the store, joined by transition name and projected to <from, event, to>, so two machines sharing a status NAME shared each other's transitions: a Request standing in Draft (a working state of its nested Open machine) was offered `Admin approves Response`, the Response machine's transition out of ITS Draft, and the response was offered the request's. A Status is one object the metamodel lets any machine define, so the name is not the scope; the machine is. main:noun_smds_all is the machine declared for the noun (StateMachineDefinitionIsForObjectType) with every machine nested in it, transitively -- the sub-machine of a status defined in the machine (Status has sub-machine State Machine Definition; a status is not itself a machine, State Machine Definition being no subtype of Status) -- and main:machine_direct keeps only the transitions defined in those (TransitionIsDefinedInStateMachineDefinition). And the composite: the readings say `resolve` is from Status 'Open' and expect containment to carry it to every working substate, while the fold matched the entity's current status against `from` by name and never fired it from Responded. The metamodel states the rule as `Status has effective Transition to Status on Event Type` (state.md rule 2: a transition from a composite status is a transition from every status defined in its sub-machine); main:machine_trs is that rule read operationally -- the direct rows and, for each whose from-status has a sub-machine, one row per status nested in it, transitively -- so the fold fires resolve from Responded and the links offer it there, and entering a status that has a sub-machine descends to its leaf initial (main:enter over main:leaf_initial), as the seed already did. Read from the declared tables, not the derived cell, so a fixture and a fresh store answer alike.");
+DEF("main:col1_where2",
+    S(A("COMP"), A("theta:flatten"),
+       S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(2), N(1)), N(2))), S(A("CONS"), S(A("COMP"), N(1), N(1))), K(PHI()))),
+       A("distr")));
+DOC("A ROW IS READ PAIRWISE AND EVERY NAME IN IT IS TESTED. main:row answers the flat command <id, fact type, value, ...> and ui:factfold asserts every pair of it without asking whether the store declares the name: measured on the base metamodel, a create carrying FunctionHasNam beside a correct FunctionHasName answered 201 committed BYTE-IDENTICALLY to the create without it, and the row landed in a top-level overlay cell that no descriptor in state:fts names -- so it is validated by nothing, has no column in the relational map, and is gone at the next boot. The resource is tested against main:declared_names, and the FIELD NAMES inside the row must be too. main:row_pairs reads the row back into its pairs, which is what both new tests want: a name the model does not declare, and a value that is a nested row.");
+DEF("main:row_pairs",
+    S(A("COMP"), N(1), S(A("WHILE"), S(A("COMP"), A("gt"), S(A("CONS"), S(A("COMP"), A("length"), N(2)), K(N(1)))), S(A("CONS"), S(A("COMP"), A("apndr"), S(A("CONS"), N(1), S(A("CONS"), S(A("COMP"), N(1), N(2)), S(A("COMP"), N(2), N(2))))), S(A("COMP"), A("tl"), S(A("COMP"), A("tl"), N(2))))), S(A("CONS"), K(PHI()), A("tl"))));
+DOC("WHAT OPERATION A LINK OFFERS. Theorem 2 splits links(e) into two route kinds that are `disjoint by their operation kind`, and the two are told apart by ARITY in the answer itself: a nav link is <entity, peer> and a transition link is <from-status, event, to-status>. A transition's operation is its EVENT -- the label the client would follow -- and a nav link's is a read, because following one retrieves a peer and changes nothing. So the same restriction covers both without a second path.");
+DEF("auth:op_of_link",
+    S(A("COND"),
+       S(A("COMP"), A("eq"), S(A("CONS"), A("length"), K(N(3)))),
+       N(2),
+       K(A("GET"))));
+
+DOC("LINKS(e) RESTRICTED TO WHAT THIS CALLER MAY DO -- the strengthening of Theorem 2. The theorem proves links(e) equals the OPERATIONALLY admissible controls; unrestricted, that is admissible for anyone, so a representation is sound only for an omniscient client and every agent discovers its permissions by collecting refusals. Intersecting with the authorized population makes an unauthorized control never EMITTED rather than emitted and then refused. It stays a theta-restriction over a population, so it is lambda and not middleware, and it WRAPS nav:links rather than changing it: Theorem 2's machinery is untouched and this composes on top, which is what strengthening a theorem means. Operand <store, caller, entity, links>.");
+DEF("auth:links",
+    S(A("COMP"), A("theta:flatten"),
+       S(A("COMP"),
+          S(A("ALPHA"),
+             S(A("COND"),
+                S(A("COMP"), A("auth:authorized"),
+                   S(A("CONS"), S(A("COMP"), N(1), N(1)),
+                      S(A("CONS"), S(A("COMP"), N(2), N(1)),
+                         S(A("COMP"), A("auth:op_of_link"), N(2)),
+                         S(A("COMP"), N(3), N(1))))),
+                S(A("CONS"), N(2)),
+                K(PHI()))),
+          S(A("COMP"), A("distl"),
+             S(A("CONS"), S(A("CONS"), N(1), N(2), N(3)), N(4))))));
+
+DEF("auth:shut",
+    S(A("COMP"), A("and"), S(A("CONS"), S(A("COMP"), A("not"), A("null"), S(A("COMP"), A("auth:ft_of"), N(1))), S(A("COMP"), A("eq"), S(A("CONS"), N(2), K(A("")))))));
+DOC("WHO MAY WRITE. A write asks auth:authorized before its trial is built, and the caller`s rows decide most writes alone (auth:pre): an app that designates no authorization fact type takes every write, the open default; the empty caller is no user, so where one is designated it is unauthorized; a login the designated population holds no row for is forbidden; and a login it holds as a row of its own -- the unary `User is authorized`, permission inherent to the user -- may take every operation, so nothing more is asked. Only a caller whose rows name operations, under a binary or ternary designation, has each operation the write names asked of auth:authorized (auth:ops_verdict), and the write is forbidden when any is refused or it names none. Operand of auth:pre <store, caller>, answering the empty word, unauthorized, forbidden or ops; of auth:pre_rows <caller, the designated rows that begin with it>; of auth:ops_verdict <store, caller, <<operation, resource>...>>.");
+DEF("auth:pre",
+    S(A("COND"), S(A("COMP"), A("null"), S(A("COMP"), A("auth:ft_of"), N(1))), K(A("")),
+       S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(2), K(A("")))), K(A("unauthorized")),
+          S(A("COMP"), A("auth:pre_rows"), S(A("CONS"), N(2), S(A("COMP"), A("main:read_rows"), S(A("CONS"), S(A("COMP"), A("store:for_read"), N(1)), S(A("COMP"), A("auth:ft_of"), N(1)), S(A("CONS"), N(2)))))))));
+DEF("auth:pre_rows",
+    S(A("COND"), S(A("COMP"), A("null"), N(2)), K(A("forbidden")),
+       S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("CONS"), N(1)), N(2))), K(A("")), K(A("ops")))));
+DEF("auth:ops_verdict",
+    S(A("COND"), S(A("COMP"), A("null"), N(3)), K(A("forbidden")),
+       S(A("COND"),
+          S(A("COMP"), A("fp:and_all"),
+             S(A("ALPHA"), S(A("COMP"), A("auth:authorized"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("CONS"), S(A("COMP"), N(2), N(1)), S(A("COMP"), N(1), N(2)), S(A("COMP"), N(2), N(2)))))),
+             S(A("COMP"), A("distl"), S(A("CONS"), S(A("CONS"), N(1), N(2)), N(3)))),
+          K(A("")), K(A("forbidden")))));
+DOC("THE OPERATION A WRITE NAMES. A write of a fact type names the event a transition is triggered by when that event`s fact type is the one written -- the event as main:tr_rows carries it, read to its fact type by main:event_ftid as the machine reads it, which is the operation auth:op_of_link names for that transition`s link, so a fire button and the POST it makes are asked the same question -- and otherwise the fact type. An entity write names each fact type its row carries, by the same rule, on the entity`s id, and one whose row carries none, a whole entity retracted, names its collection; DEFS names DEFS. The resource is the instance the write is about: the value the row begins with, or nothing. Operand of auth:events_for and auth:op_of_write <store, fact type>; of auth:write_ops <store, noun, row>; of auth:row_ops <store, collection, flat row>.");
+DEF("auth:events_for",
+    S(A("COMP"), A("theta:flatten"),
+       S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("main:event_ftid"), N(1)), N(2))), S(A("CONS"), N(1)), K(PHI()))),
+       A("distr"),
+       S(A("CONS"), S(A("COMP"), A("theta:dedup"), S(A("ALPHA"), N(3)), S(A("COMP"), A("main:tr_rows"), N(1))), N(2))));
+DEF("auth:op_of_write",
+    S(A("COMP"), S(A("COND"), S(A("COMP"), A("null"), N(1)), N(2), S(A("COMP"), N(1), N(1))), S(A("CONS"), A("auth:events_for"), N(2))));
+DEF("auth:id_of",
+    S(A("COND"), A("null"), K(A("")), S(A("COND"), A("atom"), K(A("")), N(1))));
+DEF("auth:pairs_of",
+    S(A("COND"), A("null"), K(PHI()), S(A("COND"), A("atom"), K(PHI()), A("main:row_pairs"))));
+DEF("auth:row_ops",
+    S(A("COMP"),
+       S(A("COND"), S(A("COMP"), A("null"), N(4)),
+          S(A("CONS"), S(A("CONS"), N(2), N(3))),
+          S(A("COMP"), S(A("ALPHA"), S(A("CONS"), S(A("COMP"), A("auth:op_of_write"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(1), N(2)))), S(A("COMP"), N(2), N(1)))), A("distl"), S(A("CONS"), S(A("CONS"), N(1), N(3)), N(4)))),
+       S(A("CONS"), N(1), N(2), S(A("COMP"), A("auth:id_of"), N(3)), S(A("COMP"), A("auth:pairs_of"), N(3)))));
+DEF("auth:write_ops",
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(2), K(A("DEFS")))), K(S(S(A("DEFS"), A("")))),
+       S(A("COND"), S(A("COMP"), A("read:memberw"), S(A("CONS"), N(2), S(A("COMP"), A("ui:groups"), N(1)))),
+          S(A("COMP"), A("auth:row_ops"), S(A("CONS"), N(1), N(2), S(A("COMP"), A("main:row"), S(A("CONS"), N(2), N(3))))),
+          S(A("CONS"), S(A("CONS"), S(A("COMP"), A("auth:op_of_write"), S(A("CONS"), N(1), N(2))), S(A("COMP"), A("auth:id_of"), N(3)))))));
+DOC("<store, caller, noun, row> to the verdict on a write of main:api: the empty word when it may be taken, else unauthorized or forbidden.");
+DEF("auth:gate_api",
+    S(A("COMP"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(1), K(A("ops")))),
+          S(A("COMP"), A("auth:ops_verdict"), S(A("CONS"), S(A("COMP"), N(1), N(2)), S(A("COMP"), N(2), N(2)), S(A("COMP"), A("auth:write_ops"), S(A("CONS"), S(A("COMP"), N(1), N(2)), S(A("COMP"), N(3), N(2)), S(A("COMP"), N(4), N(2)))))),
+          N(1)),
+       S(A("CONS"), S(A("COMP"), A("auth:pre"), S(A("CONS"), N(1), N(2))), A("id"))));
+DOC("AND THE MCP`S WRITE VERBS ASK IT TOO. assert, create, replace, retract and sync never reach main:api: the host applies a verb through main, which takes no caller, so a gate in main:api0 alone left every one of them open. main:as <cells, caller, request> asks the gate of a verb that writes (main:verb_writes: it yields outcome-and-store) and answers a refusal as a verb answers, <text, F>, or else main`s own answer; a verb that reads is main`s, unasked. A verb names its operations from its arguments, by the rule above: assert, each fact`s fact type on its first role`s player; create, replace and retract, the fact types their row pairs with its collection, on its id, or the collection where it pairs none. A verb whose arguments name no operation -- sync, whose facts are the pages it reads -- is taken only by a caller who may take every operation. Operand of auth:verb_ops <store, request>; of auth:obj_ops <store, the row`s pairs>; of auth:gate_verb <store, caller, request>; of main:as_gated <verdict, <cells, caller, request>>.");
+DEF("auth:obj_ops",
+    S(A("COND"), S(A("COMP"), A("null"), N(2)), K(PHI()), S(A("COND"), S(A("COMP"), A("atom"), N(2)), K(PHI()), S(A("COND"), S(A("COMP"), A("atom"), S(A("COMP"), N(1), N(2))), K(PHI()),
+    S(A("COMP"),
+       S(A("COND"), S(A("COMP"), A("null"), N(3)),
+          S(A("CONS"), N(2)),
+          S(A("COMP"), S(A("ALPHA"), S(A("CONS"), S(A("COMP"), A("auth:op_of_write"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(1), N(2)))), S(A("COMP"), N(2), N(1)))), A("distl"), S(A("CONS"), S(A("CONS"), N(1), S(A("COMP"), N(2), N(2))), N(3)))),
+       S(A("CONS"), N(1), S(A("COMP"), N(1), N(2)), S(A("COMP"), A("tl"), N(2))))))));
+DEF("auth:verb_ops",
+    S(A("COND"), S(A("COMP"), A("lt"), S(A("CONS"), S(A("COMP"), A("length"), N(2)), K(N(2)))), K(PHI()),
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(2)), K(A("assert")))),
+       S(A("COND"), S(A("COMP"), A("atom"), N(1), A("tl"), N(2)), K(PHI()),
+          S(A("COMP"), S(A("ALPHA"), S(A("CONS"), S(A("COMP"), A("auth:op_of_write"), S(A("CONS"), N(1), S(A("COMP"), N(1), N(2)))), S(A("COMP"), A("auth:id_of"), S(A("COMP"), A("tl"), N(2))))), A("distl"), S(A("CONS"), N(1), S(A("COMP"), N(1), A("tl"), N(2))))),
+       S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), N(1), N(2)), K(S(A("create"), A("replace"), A("retract"))))),
+          S(A("COMP"), A("auth:obj_ops"), S(A("CONS"), N(1), S(A("COMP"), N(1), A("tl"), N(2)))),
+          K(PHI())))));
+DEF("auth:gate_verb",
+    S(A("COMP"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(1), K(A("ops")))),
+          S(A("COMP"), A("auth:ops_verdict"), S(A("CONS"), S(A("COMP"), N(1), N(2)), S(A("COMP"), N(2), N(2)), S(A("COMP"), A("auth:verb_ops"), S(A("CONS"), S(A("COMP"), N(1), N(2)), S(A("COMP"), N(3), N(2)))))),
+          N(1)),
+       S(A("CONS"), S(A("COMP"), A("auth:pre"), S(A("CONS"), N(1), N(2))), A("id"))));
+DOC("<verdict, caller, what was written> to the refusal`s text: a sign-in for the empty caller, and the login and what it may not write otherwise.");
+DEF("auth:refusal_text",
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(1), K(A("unauthorized")))),
+       K(A("write refused: sign in; this app takes writes only from a signed-in user")),
+       S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("CONS"), K(A("write refused: '")), N(2), K(A("' is not authorized to write ")), N(3))))));
+DEF("auth:authorized",
+    S(A("COND"),
+       S(A("COMP"), A("null"), S(A("COMP"), A("auth:ft_of"), N(1))),
+       S(A("COND"),
+          S(A("COMP"), A("eq"), S(A("CONS"), A("auth:default_policy"), K(A("open")))),
+          K(A("T")), K(A("F"))),
+       S(A("COND"),
+          S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(2)), K(A("")))),
+          K(A("F")),
+          S(A("COMP"), A("not"), A("null"),
+             S(A("COMP"), A("main:read_rows"),
+                S(A("CONS"), S(A("COMP"), A("store:for_read"), N(1)), S(A("COMP"), A("auth:ft_of"), N(1)), N(2)))))));
+

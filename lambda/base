@@ -1,0 +1,1308 @@
+DEF("theta:append_phi",
+    S(A("COMP"), A("apndr"), S(A("CONS"), A("id"), S(A("CONST"), PHI()))));
+
+DEF("theta:keep_eq",
+    S(A("COND"), S(A("COMP"), A("eq"), N(1)), A("apndl"), N(2)));
+
+DEF("theta:filter_eq",
+    S(A("COMP"), S(A("INSERT"), A("theta:keep_eq")), A("theta:append_phi")));
+
+DEF("theta:member",
+    S(A("COMP"), A("not"), A("null"), A("theta:filter_eq"), A("distl")));
+
+DOC("<a list that holds each member once, what arrives> to the list with them, as theta:dedup of the two holds them: a member once, where it last stands. Asked at each step of a fold, theta:dedup sorted the whole list again for the one member that arrived, which on a small app was most of a first compile with no memo.");
+DEF("theta:dedup_on",
+    S(A("COND"), S(A("COMP"), A("null"), N(2)), N(1), S(A("COMP"), A("cat"), S(A("CONS"), A("theta:setminus"), S(A("COMP"), A("theta:dedup"), N(2))))));
+DEF("theta:dedup",
+    S(A("COND"), S(A("COMP"), A("le"), S(A("CONS"), A("length"), K(N(64)))), A("theta:dedup_fold"), A("theta:dedup_sorted")));
+
+DEF("theta:dedup_fold",
+    S(A("COMP"),
+       S(A("INSERT"), S(A("COND"), A("theta:member"), N(2), A("apndl"))),
+       A("theta:append_phi")));
+
+DEF("theta:dedup_sorted",
+    S(A("COMP"), S(A("ALPHA"), N(2)), A("rmap:msort"),
+       S(A("ALPHA"), S(A("CONS"), S(A("COMP"), N(2), A("theta:last")), S(A("COMP"), N(3), A("theta:last")))),
+       A("rmap:runs"), A("rmap:msort"),
+       S(A("ALPHA"), S(A("CONS"), S(A("COMP"), A("rmap:vtext"), N(1)), N(2), N(1))),
+       S(A("COMP"), A("trans"), S(A("CONS"), A("id"), S(A("COMP"), A("theta:iota"), A("length"))))));
+
+DEF("theta:flatten",
+    S(A("COMP"), S(A("INSERT"), A("cat")), A("theta:append_phi")));
+
+DOC("A SEQUENCE AS A STREAM: the pair <head, tail>, PHI at the end. A WHILE that consumes its input with tl pays the REMAINING LENGTH at every step, because tl copies in every host, so one scan over a paragraph costs its length squared -- read:sentences over a readings file of 86 KB and 1,029 sentences, 20 s of which all but a fifth of a second is the copying. The scan asks its input for three things only: is it empty, its first element, and the rest. A right-nested pair answers all three at constant cost -- null is still null, the first element is selector 1 and the rest is selector 2 -- so a scan written against it is linear in what it reads. INSERT over the list with PHI appended is the one pass that builds it: the fold starts at PHI and pairs each element onto what it has, right to left.");
+DEF("theta:stream",
+    S(A("COMP"), S(A("INSERT"), S(A("CONS"), N(1), N(2))), A("theta:append_phi")));
+
+DOC("A SEQUENCE BUILT A MEMBER AT A TIME: the pair <chunks, open>, both sequences, <PHI, PHI> when empty. A walk that apndr`s each member onto what it has built copies all of it at every step, since apndr copies in every host, so a walk of n steps copies n^2/2 members -- rmap:merge over the 64,000 rows of a large app`s cell is two billion. theta:push <acc, x> apndr`s x onto the open chunk only, and the open chunk joins the chunks once it is longer than they are many, so the chunks run 1, 2, 3, ... long, about the square root of twice what is built is ever copied at a step, and a walk of n steps copies n^1.5. theta:pushed is what was built, flattened once. Whatever a host keeps of a walk`s states, each holds its own open chunk and shares the rest.");
+DEF("theta:push",
+    S(A("COMP"), A("theta:push_close"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), A("apndr"), S(A("CONS"), S(A("COMP"), N(2), N(1)), N(2))))));
+DEF("theta:push_close",
+    S(A("COND"), S(A("COMP"), A("lt"), S(A("CONS"), S(A("COMP"), A("length"), N(1)), S(A("COMP"), A("length"), N(2)))), S(A("CONS"), A("apndr"), K(PHI())), A("id")));
+DEF("theta:pushed",
+    S(A("COMP"), A("theta:flatten"), A("apndr")));
+DEF("theta:keep_notmember",
+    S(A("COND"),
+       S(A("COMP"), S(A("COMP"), A("not"), A("theta:member")), N(1)),
+       A("apndl"), N(2)));
+
+DEF("theta:setminus_scan",
+    S(A("COMP"), S(A("ALPHA"), N(1)),
+       S(A("COMP"), S(A("INSERT"), A("theta:keep_notmember")),
+          A("theta:append_phi")),
+       A("distr")));
+DOC("<a, b> to the members of a that are not members of b, in their order. Where both are long b is keyed once and each member of a looked up in it (theta:has_key); theta:setminus_scan tests every member of b for each of a, which is less work only while one of them is short.");
+DEF("theta:setminus",
+    S(A("COND"), S(A("COND"), S(A("COMP"), A("lt"), S(A("CONS"), S(A("COMP"), A("length"), N(1)), K(N(24)))), K(A("F")), S(A("COMP"), A("not"), A("lt"), S(A("CONS"), S(A("COMP"), A("length"), N(2)), K(N(24))))), S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), A("theta:has_key"), K(PHI()), S(A("CONS"), N(1)))), A("distr"), S(A("CONS"), N(1), S(A("COMP"), A("theta:keyed"), S(A("CONS"), K(A("id")), N(2))))), A("theta:setminus_scan")));
+DOC("A count to the powers of two not above it, the greatest first, <> for none: the strides a search by halving takes, made by doubling, since lambda halves nothing.");
+DEF("theta:pows",
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(N(0)))), K(PHI()), S(A("COMP"), N(2), S(A("WHILE"), S(A("COMP"), A("le"), S(A("CONS"), S(A("COMP"), A("*"), S(A("CONS"), K(N(2)), S(A("COMP"), N(1), N(2)))), N(1))), S(A("CONS"), N(1), S(A("COMP"), A("apndl"), S(A("CONS"), S(A("COMP"), A("*"), S(A("CONS"), K(N(2)), S(A("COMP"), N(1), N(2)))), N(2))))), S(A("CONS"), A("id"), K(S(N(1)))))));
+DOC("ROWS MANY KEYS ARE ASKED OF ARE KEYED ONCE, AND A KEY IS FOUND BY HALVING. A scan for the rows of one key tests every row, so n keys asked of m rows are n times m tests, and a boot asked its role, span, player and constraint rows that way for every fact type, role and constraint: a third of everything it applied on a host that keeps no index of its own. <key function, rows> to <strides, <key text, row> ordered by key text>: each row beside the text of its key (rmap:vtext, which no other value has, so any value is a key and keys of several kinds order together), ordered once by the one merge sort, stably, so the rows of a key stay in their order. theta:below <key text, keyed> is how many members` keys are less than it, found by trying each stride from the greatest, a member read where it stands (apply of its place). theta:at_key <key, keyed> is the rows of the key, read from the place after those while the key is theirs; theta:has_key <key, keyed> whether any row has it; theta:assoc_at <key, keyed pairs> the second of the first pair of that key, as solve:assoc answers of the pairs. A caller keys the rows before it distributes them to its keys.");
+DEF("theta:keyed",
+    S(A("COMP"), S(A("CONS"), S(A("COMP"), A("theta:pows"), A("length")), A("id")), A("rmap:msort"), S(A("ALPHA"), S(A("CONS"), S(A("COMP"), A("rmap:vtext"), A("apply"), S(A("CONS"), N(1), N(2))), N(2))), A("distl")));
+DEF("theta:below",
+    S(A("COMP"), N(1), S(A("WHILE"), S(A("COMP"), A("not"), A("null"), N(2)), S(A("CONS"), S(A("COND"), S(A("COND"), S(A("COMP"), A("le"), S(A("CONS"), S(A("COMP"), A("+"), S(A("CONS"), N(1), S(A("COMP"), N(1), N(2)))), S(A("COMP"), A("length"), N(4)))), S(A("COMP"), A("lt"), S(A("CONS"), S(A("COMP"), N(1), A("apply"), S(A("CONS"), S(A("COMP"), A("+"), S(A("CONS"), N(1), S(A("COMP"), N(1), N(2)))), N(4))), N(3))), K(A("F"))), S(A("COMP"), A("+"), S(A("CONS"), N(1), S(A("COMP"), N(1), N(2)))), N(1)), S(A("COMP"), A("tl"), N(2)), N(3), N(4))), S(A("CONS"), K(N(0)), S(A("COMP"), N(1), N(2)), N(1), S(A("COMP"), N(2), N(2)))));
+DEF("theta:at_text",
+    S(A("COMP"), N(2), S(A("WHILE"), S(A("COND"), S(A("COMP"), A("le"), S(A("CONS"), N(1), S(A("COMP"), A("length"), N(4)))), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), A("apply"), S(A("CONS"), N(1), N(4))), N(3))), K(A("F"))), S(A("CONS"), S(A("COMP"), A("+"), S(A("CONS"), N(1), K(N(1)))), S(A("COMP"), A("apndr"), S(A("CONS"), N(2), S(A("COMP"), N(2), A("apply"), S(A("CONS"), N(1), N(4))))), N(3), N(4))), S(A("CONS"), S(A("COMP"), A("+"), S(A("CONS"), A("theta:below"), K(N(1)))), K(PHI()), N(1), S(A("COMP"), N(2), N(2)))));
+DEF("theta:at_key",
+    S(A("COMP"), A("theta:at_text"), S(A("CONS"), S(A("COMP"), A("rmap:vtext"), N(1)), N(2))));
+DEF("theta:has_text",
+    S(A("COMP"), S(A("COND"), S(A("COMP"), A("le"), S(A("CONS"), N(1), S(A("COMP"), A("length"), N(3)))), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), A("apply"), S(A("CONS"), N(1), N(3))), N(2))), K(A("F"))), S(A("CONS"), S(A("COMP"), A("+"), S(A("CONS"), A("theta:below"), K(N(1)))), N(1), S(A("COMP"), N(2), N(2)))));
+DEF("theta:has_key",
+    S(A("COMP"), A("theta:has_text"), S(A("CONS"), S(A("COMP"), A("rmap:vtext"), N(1)), N(2))));
+DEF("theta:assoc_at",
+    S(A("COMP"), S(A("COND"), A("null"), K(PHI()), S(A("COMP"), N(2), N(1))), A("theta:at_key")));
+
+DEF("theta:tie_keep",
+    S(A("COND"),
+       S(A("COMP"), S(A("COMP"), A("eq"), S(A("CONS"), N(1), A("1r"))), N(1)),
+       A("apndl"), N(2)));
+
+DEF("theta:Tie",
+    S(A("COMP"), S(A("ALPHA"), A("tlr")),
+       S(A("COMP"), S(A("INSERT"), A("theta:tie_keep")),
+          A("theta:append_phi"))));
+
+DEF("theta:selrow",
+    S(A("COMP"), A("apndl"), S(A("CONS"), K(A("CONS")), A("id"))));
+
+DEF("theta:join_combine",
+    S(A("COMP"), A("cat"), S(A("CONS"), N(1), S(A("COMP"), A("tl"), N(2)))));
+
+DEF("theta:Filter",
+    S(A("CONS"), K(A("COMP")),
+       S(A("CONS"), K(A("INSERT")),
+          S(A("CONS"), K(A("COND")),
+             S(A("CONS"), K(A("COMP")), A("id"), K(N(1))),
+             K(A("apndl")), K(N(2)))),
+       K(A("theta:append_phi"))));
+
+DOC("THE NATURAL JOIN HAS A NAME. theta:NatJoin built its join as an anonymous form -- flatten over ALPHA over (join_combine, a Filter on the key, distl) over distr, the nested loop over both row lists -- and handed it to apply, so no host could recognise the join to answer it any faster: the boot's rule closure over a large app's store ran 20 million COMP applications inside derive:form_join in twenty seconds, all of them that loop. theta:NatJoin now builds the form (theta:natjoin keys), and theta:natjoin, reached through tau clause (c) with the form and the argument, applies the old builder's form exactly as before; a host with a twin for theta:natjoin answers the same rows by hashing the right list on its first column, in the same order. theta:natjoin0 is the builder as it was.");
+
+DEF("theta:natjoin0",
+    S(A("CONS"), K(A("COMP")), K(A("theta:flatten")),
+       S(A("CONS"), K(A("ALPHA")),
+          S(A("CONS"), K(A("COMP")),
+             K(S(A("ALPHA"), A("theta:join_combine"))),
+             S(A("COMP"), A("theta:Filter"),
+                S(A("CONS"), K(A("COMP")), K(A("eq")),
+                   S(A("CONS"), K(A("CONS")),
+                      S(A("CONS"), K(A("COMP")), A("id"), K(N(1))),
+                      K(S(A("COMP"), N(1), N(2)))))),
+             K(A("distl")))),
+       K(A("distr"))));
+
+DEF("theta:natjoin",
+    S(A("COMP"), A("apply"),
+       S(A("CONS"), S(A("COMP"), A("theta:natjoin0"), S(A("COMP"), N(2), N(1))), N(2))));
+
+DEF("theta:NatJoin",
+    S(A("CONS"), K(A("theta:natjoin")), A("id")));
+
+DEF("theta:Project",
+    S(A("CONS"), K(A("COMP")), K(A("theta:dedup")),
+       S(A("CONS"), K(A("ALPHA")), A("theta:selrow"))));
+
+DEF("theta:JoinOn",
+    S(A("CONS"), K(A("COMP")), K(A("theta:flatten")),
+       S(A("CONS"), K(A("ALPHA")),
+          S(A("COND"), S(A("COMP"), A("null"), N(1)),
+             S(A("CONS"), K(A("COMP")),
+                S(A("CONS"), K(A("ALPHA")), A("theta:join_pick")),
+                K(A("distl"))),
+             S(A("CONS"), K(A("COMP")),
+                S(A("CONS"), K(A("ALPHA")), A("theta:join_pick")),
+                S(A("COMP"), A("theta:Filter"),
+                   S(A("CONS"), K(A("COMP")), K(A("eq")),
+                      S(A("CONS"), K(A("CONS")),
+                         S(A("COMP"), A("apndl"),
+                            S(A("CONS"), K(A("CONS")),
+                               S(A("COMP"),
+                                  S(A("ALPHA"),
+                                     S(A("CONS"), K(A("COMP")), N(1), K(N(1)))),
+                                  N(1)))),
+                         S(A("COMP"), A("apndl"),
+                            S(A("CONS"), K(A("CONS")),
+                               S(A("COMP"),
+                                  S(A("ALPHA"),
+                                     S(A("CONS"), K(A("COMP")), N(2), K(N(2)))),
+                                  N(1))))))),
+                K(A("distl"))))),
+       K(A("distr"))));
+
+DEF("theta:join_pick",
+    S(A("COND"), S(A("COMP"), A("null"), N(2)),
+       K(N(1)),
+       S(A("CONS"), K(A("COMP")), K(A("cat")),
+          S(A("CONS"), K(A("CONS")), K(N(1)),
+             S(A("CONS"), K(A("COMP")),
+                S(A("COMP"), A("theta:selrow"), N(2)),
+                K(N(2)))))));
+
+DEF("theta:Restrict",
+    S(A("CONS"), K(A("COMP")),
+       K(S(A("ALPHA"), N(1))),
+       S(A("COMP"), A("theta:Filter"),
+          S(A("CONS"), K(A("COMP")), K(A("theta:member")),
+             S(A("CONS"), K(A("CONS")),
+                S(A("CONS"), K(A("COMP")),
+                   S(A("COMP"), A("theta:selrow"), N(1)), K(N(1))),
+                K(N(2))))),
+       K(A("distr")),
+       S(A("CONS"), K(A("CONS")), K(N(1)),
+          S(A("CONS"), K(A("COMP")),
+             S(A("COMP"), A("theta:Project"), N(2)), K(N(2))))));
+
+DEF("theta:AntiRestrict",
+    S(A("CONS"), K(A("COMP")),
+       K(S(A("ALPHA"), N(1))),
+       S(A("COMP"), A("theta:Filter"),
+          S(A("CONS"), K(A("COMP")), K(A("not")), K(A("theta:member")),
+             S(A("CONS"), K(A("CONS")),
+                S(A("CONS"), K(A("COMP")),
+                   S(A("COMP"), A("theta:selrow"), N(1)), K(N(1))),
+                K(N(2))))),
+       K(A("distr")),
+       S(A("CONS"), K(A("CONS")), K(N(1)),
+          S(A("CONS"), K(A("COMP")),
+             S(A("COMP"), A("theta:Project"), N(2)), K(N(2))))));
+
+DEF("theta:proj1",
+    S(A("COMP"), A("theta:dedup"), S(A("ALPHA"), S(A("CONS"), N(1)))));
+
+DEF("theta:iota",
+    S(A("COMP"), N(3),
+       S(A("WHILE"),
+          S(A("COMP"), A("le"), S(A("CONS"), N(2), N(1))),
+          S(A("CONS"), N(1),
+             S(A("COMP"), A("+"),
+                S(A("CONS"), N(2), S(A("CONST"), N(1)))),
+             S(A("COMP"), A("apndr"),
+                S(A("CONS"), N(3), N(2))))),
+       S(A("CONS"), A("id"), K(N(1)), K(PHI()))));
+
+DEF("theta:natjoin1",
+    S(A("COMP"), A("apply"),
+       S(A("CONS"),
+          S(A("COMP"), A("theta:NatJoin"), S(A("CONST"), N(1))),
+          A("id"))));
+
+DOC("cellkey is MATH, not a boundary op. It was a host prim on engine/rust (`format!(\"{}:{}\", x, y)`) and on NO host, while three lambda DEFs call it (ast:bs_write_one twice, system:ftpop_row) -- so the hosts bottomed on every fact-type-population row and the case table caught it the moment both lineages answered the same 102 cases. It is also declared NOWHERE in the metamodel: not one of resolution.md's 44 `Definition Origin 'registered'` rows, so it was an undeclared operation that lambda nonetheless depended on. Since a compiled DEF needs no registration row, writing the arithmetic here removes it from the required base of EVERY host at once and needs no metamodel change. cellkey:<a,b> = implode:<':', <a,b>>, and both lineages' implode already stringifies an integer atom (js `'' + w`, engine leaf_str's Leaf::I arm), so the ints ast:bs_write_one passes keep working. DEFS is fetched before PRIMS on every host (Backus 13.3.5), so this shadows engine/rust's prim with no host edit.");
+
+DEF("cellkey",
+    S(A("COMP"), A("implode"), S(A("CONS"), K(A(":")), A("id"))));
+
+DOC("CSDP AS LAMBDA (the alpha/fold-class combinators are registered through FFP/AST so that fact types, facts, objects, CSDP, and RMAP are themselves defined symbolically at the arest level). Halpin's seven-step Conceptual Schema Design Procedure over the schema ⟨fts, otpops⟩: each ft-descriptor ⟨name, players, ucs, mands, pop⟩ (players positional object-type atoms; ucs a sequence of role-position sequences, positions as NUMERIC SELECTORS — a function's representation IS its datum, so apply:⟨pos, row⟩ reads the column; mands a sequence of positions; pop the example rows), otpops the ⟨⟨objecttype, population⟩…⟩ pairs. Step 1 (verbalize familiar examples into elementary facts) IS the informal boundary — world→facts is the one non-computable step — so csdp:s1 applies the REGISTERED name csdp:elementarize (Definition 10 origin=registered, the Eq 5 surface; Stage-1 doctrine: text→atom stays at the boundary). Step 3 (combine entity types) and step 6 acceptance are modeling judgments: registered names csdp:combine_judgment / csdp:accept_judgment, with step 6's SUBTYPE CANDIDATES computed canonically first (population inclusion via theta:setminus — subtypehood IS population inclusion). Step 2 (population check) and step 7 (elementarity: every uniqueness constraint spans at least arity-1 roles, the n-1 rule) are refusal gates — failing input answers phi, refused like any alethic violation. Step 4 INDUCES uniqueness from the example population (a role is functional iff its column, deduplicated, keeps the population's length — the population check run backwards); single-position induction is exact for the binary core, and (n-1)-subset induction for higher arities is an evaluator extension over the same column machinery. Step 5 derives mandatory-role marks: a role is mandatory iff its player's own population minus the role's column is empty.");
+
+DEF("csdp:append_T",
+    S(A("COMP"), A("apndr"), S(A("CONS"), A("id"), S(A("CONST"), A("T")))));
+
+DEF("csdp:allp",
+    S(A("COMP"), S(A("INSERT"), A("and")), A("csdp:append_T")));
+
+
+DOC("<key, rows> to the rows whose first is the key, in their order: csdp:matches_at with the first place, the same rows (csdp:keep_keyed_at keeps them as csdp:keep_keyed did), which a host may answer from an index of rows asked again.");
+DEF("csdp:matches",
+    S(A("COMP"), A("csdp:matches_at"), S(A("COMP"), A("apndl"), S(A("CONS"), K(N(1)), A("id")))));
+
+DEF("csdp:keep_keyed_at",
+    S(A("COND"),
+       S(A("COMP"), A("eq"),
+          S(A("CONS"), S(A("COMP"), N(2), S(A("COMP"), N(1), N(1))),
+             S(A("COMP"), A("apply"),
+                S(A("CONS"), S(A("COMP"), N(1), S(A("COMP"), N(1), N(1))),
+                   S(A("COMP"), N(2), N(1)))))),
+       S(A("COMP"), A("apndl"), S(A("CONS"), S(A("COMP"), N(2), N(1)), N(2))),
+       N(2)));
+
+DEF("csdp:matches_at",
+    S(A("COMP"), S(A("INSERT"), A("csdp:keep_keyed_at")), A("theta:append_phi"), A("distl"),
+       S(A("CONS"), S(A("CONS"), N(1), N(2)), N(3))));
+
+DEF("csdp:lookup",
+    S(A("COMP"), S(A("COMP"), N(2), N(1)), A("csdp:matches")));
+
+DEF("csdp:column",
+    S(A("COMP"), S(A("ALPHA"), A("apply")), A("distl")));
+
+DEF("csdp:functional_pos",
+    S(A("COMP"), A("eq"),
+       S(A("CONS"),
+          S(A("COMP"), A("length"), A("theta:dedup"), A("csdp:column")),
+          S(A("COMP"), A("length"), N(2)))));
+
+DEF("csdp:keep_functional_pos",
+    S(A("COND"), S(A("COMP"), A("csdp:functional_pos"), N(1)),
+       S(A("COMP"), A("apndl"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(2))),
+       N(2)));
+
+DEF("csdp:single_key_positions",
+    S(A("COMP"), S(A("INSERT"), A("csdp:keep_functional_pos")), A("theta:append_phi"),
+       S(A("COMP"), A("distr"),
+          S(A("CONS"),
+             S(A("COMP"), A("theta:iota"), S(A("COMP"), A("length"), N(2))),
+             N(5)))));
+
+DEF("csdp:s4_ft",
+    S(A("CONS"), N(1), N(2),
+       S(A("COND"),
+          S(A("COMP"), A("not"), A("null"), A("csdp:single_key_positions")),
+          S(A("COMP"), S(A("ALPHA"), S(A("CONS"), A("id"))), A("csdp:single_key_positions")),
+          S(A("CONS"), S(A("COMP"), A("theta:iota"), S(A("COMP"), A("length"), N(2))))),
+       N(4), N(5)));
+
+DEF("csdp:s4",
+    S(A("CONS"), S(A("COMP"), S(A("ALPHA"), A("csdp:s4_ft")), N(1)), N(2)));
+
+DEF("csdp:mandatory_pos",
+    S(A("COMP"), A("null"),
+       S(A("COMP"), A("theta:setminus"),
+          S(A("CONS"),
+             S(A("COMP"), A("csdp:lookup"),
+                S(A("CONS"),
+                   S(A("COMP"), A("apply"),
+                      S(A("CONS"), N(1),
+                         S(A("COMP"), N(2), S(A("COMP"), N(1), N(2))))),
+                   S(A("COMP"), N(2), N(2)))),
+             S(A("COMP"), A("csdp:column"),
+                S(A("CONS"), N(1),
+                   S(A("COMP"), N(5), S(A("COMP"), N(1), N(2)))))))));
+
+DEF("csdp:keep_mandatory_pos",
+    S(A("COND"), S(A("COMP"), A("csdp:mandatory_pos"), N(1)),
+       S(A("COMP"), A("apndl"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(2))),
+       N(2)));
+
+DEF("csdp:s5_ft",
+    S(A("CONS"),
+       S(A("COMP"), N(1), N(1)),
+       S(A("COMP"), N(2), N(1)),
+       S(A("COMP"), N(3), N(1)),
+       S(A("COMP"), S(A("INSERT"), A("csdp:keep_mandatory_pos")), A("theta:append_phi"),
+          S(A("COMP"), A("distr"),
+             S(A("CONS"),
+                S(A("COMP"), A("theta:iota"),
+                   S(A("COMP"), A("length"), S(A("COMP"), N(2), N(1)))),
+                A("id")))),
+       S(A("COMP"), N(5), N(1))));
+
+DEF("csdp:s5",
+    S(A("CONS"),
+       S(A("COMP"), S(A("ALPHA"), A("csdp:s5_ft")),
+          S(A("COMP"), A("distr"), S(A("CONS"), N(1), N(2)))),
+       N(2)));
+
+DEF("csdp:subtype_pair_p",
+    S(A("COMP"), A("and"),
+       S(A("CONS"),
+          S(A("COMP"), A("not"),
+             S(A("COMP"), A("eq"),
+                S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(1), N(2))))),
+          S(A("COMP"), A("null"),
+             S(A("COMP"), A("theta:setminus"),
+                S(A("CONS"), S(A("COMP"), N(2), N(1)), S(A("COMP"), N(2), N(2))))))));
+
+DEF("csdp:keep_subtype_pair",
+    S(A("COND"), S(A("COMP"), A("csdp:subtype_pair_p"), N(1)),
+       S(A("COMP"), A("apndl"),
+          S(A("CONS"),
+             S(A("CONS"),
+                S(A("COMP"), N(1), S(A("COMP"), N(1), N(1))),
+                S(A("COMP"), N(1), S(A("COMP"), N(2), N(1)))),
+             N(2))),
+       N(2)));
+
+DEF("csdp:subtype_candidates",
+    S(A("COMP"), S(A("INSERT"), A("csdp:keep_subtype_pair")), A("theta:append_phi"),
+       S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), A("distl")),
+          S(A("COMP"), A("distr"), S(A("CONS"), A("id"), A("id"))))));
+
+DEF("csdp:s6",
+    S(A("COMP"), A("apply"),
+       S(A("CONS"), S(A("CONST"), A("csdp:accept_judgment")),
+          S(A("CONS"), S(A("COMP"), A("csdp:subtype_candidates"), N(2)), A("id")))));
+
+DEF("csdp:s3",
+    S(A("COMP"), A("apply"),
+       S(A("CONS"), S(A("CONST"), A("csdp:combine_judgment")), A("id"))));
+
+DEF("csdp:s1",
+    S(A("COMP"), A("apply"),
+       S(A("CONS"), S(A("CONST"), A("csdp:elementarize")), A("id"))));
+
+DEF("csdp:populated_p",
+    S(A("COMP"), A("csdp:allp"),
+       S(A("COMP"),
+          S(A("ALPHA"), S(A("COMP"), A("not"), A("null"), N(5))),
+          N(1))));
+
+DEF("csdp:s2",
+    S(A("COND"), A("csdp:populated_p"), A("id"), S(A("CONST"), PHI())));
+
+DEF("csdp:uc_wide_p",
+    S(A("COMP"), A("ge"),
+       S(A("CONS"),
+          S(A("COMP"), A("+"),
+             S(A("CONS"), S(A("COMP"), A("length"), N(2)), S(A("CONST"), N(1)))),
+          N(1))));
+
+DEF("csdp:ft_elementary_p",
+    S(A("COMP"), A("csdp:allp"),
+       S(A("COMP"), S(A("ALPHA"), A("csdp:uc_wide_p")),
+          S(A("COMP"), A("distl"),
+             S(A("CONS"), S(A("COMP"), A("length"), N(2)), N(3))))));
+
+DEF("csdp:elementary_p",
+    S(A("COMP"), A("csdp:allp"),
+       S(A("COMP"), S(A("ALPHA"), A("csdp:ft_elementary_p")), N(1))));
+
+DEF("csdp:s7",
+    S(A("COND"), A("csdp:elementary_p"), A("id"), S(A("CONST"), PHI())));
+
+DEF("csdp",
+    S(A("COMP"), A("csdp:s7"), A("csdp:s6"), A("csdp:s5"), A("csdp:s4"),
+       A("csdp:s3"), A("csdp:s2"), A("csdp:s1")));
+
+DOC("THE DDL AS LAMBDA. engine/rust emits CREATE TABLE text inside op_sql_project (main.rs 10827 and 10949, two forms); lambda carried system:sqlname/sqlcol_base/sqlcol -- the naming half -- but no emitter at all, and that absence is what blocked deleting those lines rather than any doubt about whether they belonged here. ddl._q's ruling stands and is why every identifier is quoted: the base metamodel projects tables named constraint, transition and view, which are SQL reserved words. A column spec is <name,type,refs> where refs is the empty string or a REFERENCES clause, so ONE arm serves both the plain and the foreign-key column instead of the two branches the Rust carries. keycols empty means the key rode in on a column's own type (TEXT PRIMARY KEY -- the entity form); keycols non-empty means the trailing PRIMARY KEY clause (the relation form).");
+DOC("strdown is chardown lifted to a string -- ALPHA over chars, imploded. chardown came into lambda with the char family; nothing had lifted it, so engine/rust still owned to_ascii_lowercase. Note the emptiness test below is eq against the empty string, NOT null: null asks whether a value is phi, and an empty STRING is an atom, never phi -- null of it answers F.");
+DEF("strdown",
+    S(A("COMP"), A("implode"),
+       S(A("CONS"), K(A("")),
+          S(A("COMP"), S(A("ALPHA"), A("chardown")), A("chars")))));
+
+DOC("gb_keys must apply the SAME length guard gb_keep does. Taking element 1 of every row gave the one-element row a key with an empty value list -- a group that engine/rust never creates, since its guard skips the row before the map is touched. The case put the short row in the MIDDLE, which is what showed it: an empty group is not a missing group, and it would have joined the frontier as a rule that reads nothing.");
+DEF("theta:gb_key_keep",
+    S(A("COND"),
+       S(A("COMP"), A("ge"),
+          S(A("CONS"), S(A("COMP"), A("length"), N(1)), K(N(2)))),
+       S(A("COMP"), A("apndl"),
+          S(A("CONS"), S(A("COMP"), N(1), N(1)), N(2))),
+       N(2)));
+
+DEF("theta:gb_keys",
+    S(A("COMP"), A("theta:firstseen"),
+       S(A("INSERT"), A("theta:gb_key_keep")), A("theta:append_phi")));
+
+
+DOC("A GROUP IS THE ROWS OF ITS KEY, ASKED BY THE KEY. <key, rows> to the rest of each row of two or more whose first is the key, in their order. It folded over every row for every key, the keys times the rows: assembling the constraint objects of a store of 1,400 constraints over 2,100 spans (kernel:constraints) was 54% of reading its sentences back. csdp:matches answers the rows of a key, which a host may keep an index of for rows asked again, so the grouping is one pass where it does. theta:groupby1_rest is the GENERAL form: group by element 1 and collect each row's REST, so a caller reads whatever the row carries past the key. groupby1 -- which collects a single value -- is now DEFINED IN TERMS OF IT rather than beside it, because a second near-identical fold is how the four hand-written groupings this replaced got written in the first place. engine/rust's ruleAtom rows are <rule id, kind, cell> and need the pair; ruleReads rows are <rule id, cell> and need the one; both are this DEF, projected differently.");
+DEF("theta:gb_restof",
+    S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("ge"), S(A("CONS"), A("length"), K(N(2)))), S(A("CONS"), A("tl")), K(PHI()))), A("csdp:matches")));
+
+DEF("theta:groupby1_rest",
+    S(A("COMP"),
+       S(A("ALPHA"),
+          S(A("CONS"), N(2),
+             S(A("COMP"), A("theta:gb_restof"), S(A("CONS"), N(2), N(1))))),
+       S(A("COMP"), A("distl"), S(A("CONS"), A("id"), A("theta:gb_keys")))));
+
+DEF("theta:groupby1",
+    S(A("COMP"),
+       S(A("ALPHA"),
+          S(A("CONS"), N(1),
+             S(A("COMP"), S(A("ALPHA"), N(1)), N(2)))),
+       A("theta:groupby1_rest")));
+
+DEF("theta:aton_pairs",
+    S(A("COMP"), A("cat"),
+       S(A("CONS"),
+          K(S(S(A("0"), N(0)), S(A("1"), N(1)), S(A("2"), N(2)),
+               S(A("3"), N(3)), S(A("4"), N(4)))),
+          K(S(S(A("5"), N(5)), S(A("6"), N(6)), S(A("7"), N(7)),
+               S(A("8"), N(8)), S(A("9"), N(9)))))));
+
+DEF("theta:aton_dv",
+    S(A("COMP"), N(1), S(A("INSERT"), A("cat")), A("theta:append_phi"),
+       S(A("COMP"), S(A("ALPHA"), A("charmap:pick")),
+          S(A("COMP"), A("distl"),
+             S(A("CONS"), A("id"), A("theta:aton_pairs"))))));
+
+DEF("theta:aton_step",
+    S(A("CONS"),
+       S(A("COMP"), A("+"),
+          S(A("CONS"), S(A("COMP"), N(1), N(2)),
+             S(A("COMP"), A("*"),
+                S(A("CONS"), S(A("COMP"), A("theta:aton_dv"), N(1)),
+                   S(A("COMP"), N(2), N(2)))))),
+       S(A("COMP"), A("*"),
+          S(A("CONS"), S(A("COMP"), N(2), N(2)), K(N(10))))));
+
+DEF("theta:aton_mag",
+    S(A("COMP"), N(1), S(A("INSERT"), A("theta:aton_step")),
+       S(A("COMP"), A("apndr"), S(A("CONS"), A("chars"), K(S(N(0), N(1)))))));
+
+DEF("theta:aton_alldig",
+    S(A("COND"), S(A("COMP"), A("null"), A("chars")), K(A("F")),
+       S(A("COMP"), A("fp:and_all"), S(A("ALPHA"), A("charisdigit")), A("chars"))));
+
+DEF("theta:aton_tail",
+    S(A("COMP"), A("implode"),
+       S(A("CONS"), K(A("")), S(A("COMP"), A("tl"), A("chars")))));
+
+DOC("The LEADING PLUS arm exists because engine/rust reaches theta:aton through compile.rs num(), whose previous body was t.parse::<i64>() -- and Rust accepts '+5' where the minus-only form answered the text. Lambda deciding '+5' is a String while the host it replaced called it an Integer would be a silent type divergence at exactly the boundary eq compares on. Symmetric with the minus arm, and a bare '+' answers itself for the same reason a bare '-' does.");
+DEF("theta:aton",
+    S(A("COND"),
+       S(A("COMP"), A("eq"),
+          S(A("CONS"), S(A("COMP"), N(1), A("chars")), K(A("-")))),
+       S(A("COND"), S(A("COMP"), A("theta:aton_alldig"), A("theta:aton_tail")),
+          S(A("COMP"), A("-"),
+             S(A("CONS"), K(N(0)),
+                S(A("COMP"), A("theta:aton_mag"), A("theta:aton_tail")))),
+          A("id")),
+       S(A("COND"),
+          S(A("COMP"), A("eq"),
+             S(A("CONS"), S(A("COMP"), N(1), A("chars")), K(A("+")))),
+          S(A("COND"), S(A("COMP"), A("theta:aton_alldig"), A("theta:aton_tail")),
+             S(A("COMP"), A("theta:aton_mag"), A("theta:aton_tail")),
+             A("id")),
+          S(A("COND"), A("theta:aton_alldig"), A("theta:aton_mag"), A("id")))));
+
+DEF("theta:firstseen",
+    S(A("COMP"), A("reverse"), A("theta:dedup"), A("reverse")));
+
+DEF("theta:union",
+    S(A("COMP"), A("theta:firstseen"), A("cat")));
+
+DOC("A value to a text no other value has: a number as n, its digits and ;, a text as s, its length, : and itself, a sequence as q, its length, : and its members` texts. Two values are eq exactly when their texts are, and texts are ordered by le, so the text is a key to sort any value by.");
+DEF("rmap:vtext",
+    S(A("COND"), A("atom"),
+       S(A("COND"), A("system:isnum"),
+          S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("CONS"), K(A("n")), A("id"), K(A(";"))))),
+          S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("CONS"), K(A("s")), S(A("COMP"), A("length"), A("chars")), K(A(":")), A("id"))))),
+       S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("COMP"), A("apndl"), S(A("CONS"), K(A("q")), S(A("COMP"), A("apndl"), S(A("CONS"), A("length"), S(A("COMP"), A("apndl"), S(A("CONS"), K(A(":")), S(A("ALPHA"), A("rmap:vtext"))))))))))));
+DOC("<a, b>, two sequences each ordered by the firsts of its members (le), to all their members so ordered; where two firsts are equal the member of a comes first, so a sort of merges is stable. The walk is by position, <merged, a, b, i, j>, so neither sequence is copied at a step.");
+DEF("rmap:merge",
+    S(A("COMP"), A("rmap:mg_end"), S(A("WHILE"), A("rmap:mg_more"), A("rmap:mg_step")), S(A("CONS"), K(S(PHI(), PHI())), N(1), N(2), K(N(1)), K(N(1)))));
+DEF("rmap:mg_more",
+    S(A("COMP"), A("and"), S(A("CONS"), S(A("COMP"), A("le"), S(A("CONS"), N(4), S(A("COMP"), A("length"), N(2)))), S(A("COMP"), A("le"), S(A("CONS"), N(5), S(A("COMP"), A("length"), N(3)))))));
+DEF("rmap:mg_step",
+    S(A("COND"), S(A("COMP"), A("le"), S(A("CONS"), S(A("COMP"), N(1), A("apply"), S(A("CONS"), N(4), N(2))), S(A("COMP"), N(1), A("apply"), S(A("CONS"), N(5), N(3))))),
+       S(A("CONS"), S(A("COMP"), A("theta:push"), S(A("CONS"), N(1), S(A("COMP"), A("apply"), S(A("CONS"), N(4), N(2))))), N(2), N(3), S(A("COMP"), A("+"), S(A("CONS"), N(4), K(N(1)))), N(5)),
+       S(A("CONS"), S(A("COMP"), A("theta:push"), S(A("CONS"), N(1), S(A("COMP"), A("apply"), S(A("CONS"), N(5), N(3))))), N(2), N(3), N(4), S(A("COMP"), A("+"), S(A("CONS"), N(5), K(N(1)))))));
+DEF("rmap:mg_end",
+    S(A("COMP"), A("cat"), S(A("CONS"),
+       S(A("COMP"), A("cat"), S(A("CONS"), S(A("COMP"), A("theta:pushed"), N(1)), S(A("COMP"), A("theta:drop"), S(A("CONS"), N(2), S(A("COMP"), A("-"), S(A("CONS"), N(4), K(N(1)))))))),
+       S(A("COMP"), A("theta:drop"), S(A("CONS"), N(3), S(A("COMP"), A("-"), S(A("CONS"), N(5), K(N(1)))))))));
+DOC("A sequence to its members ordered by their firsts, stably: bottom up, each member a run of one, adjacent runs merged pass by pass until one is left, so n members take log n passes and no division.");
+DEF("rmap:msort",
+    S(A("COND"), A("null"), A("id"),
+       S(A("COMP"), N(1), S(A("WHILE"), S(A("COMP"), A("lt"), S(A("CONS"), K(N(1)), A("length"))), A("rmap:mpass")), S(A("ALPHA"), S(A("CONS"), A("id"))))));
+DEF("rmap:mpass",
+    S(A("COMP"), A("rmap:mp_end"), S(A("WHILE"), A("rmap:mp_more"), A("rmap:mp_step")), S(A("CONS"), K(S(PHI(), PHI())), A("id"), K(N(1)))));
+DEF("rmap:mp_more",
+    S(A("COMP"), A("lt"), S(A("CONS"), N(3), S(A("COMP"), A("length"), N(2)))));
+DEF("rmap:mp_step",
+    S(A("CONS"),
+       S(A("COMP"), A("theta:push"), S(A("CONS"), N(1), S(A("COMP"), A("rmap:merge"), S(A("CONS"), S(A("COMP"), A("apply"), S(A("CONS"), N(3), N(2))), S(A("COMP"), A("apply"), S(A("CONS"), S(A("COMP"), A("+"), S(A("CONS"), N(3), K(N(1)))), N(2))))))),
+       N(2),
+       S(A("COMP"), A("+"), S(A("CONS"), N(3), K(N(2))))));
+DEF("rmap:mp_end",
+    S(A("COMP"), A("cat"), S(A("CONS"), S(A("COMP"), A("theta:pushed"), N(1)), S(A("COMP"), A("theta:drop"), S(A("CONS"), N(2), S(A("COMP"), A("-"), S(A("CONS"), N(3), K(N(1)))))))));
+DOC("A sequence ordered by the firsts of its members to its runs, each the adjacent members whose firsts are eq, found where a member`s first differs from the one before it (rmap:rv_flags) and read where they stand (rmap:rv_run); where every member starts a run, each is its own. It walked the members one at a time through a pushed stack, some twenty steps a member: the boot groups every fact type`s roles, uniquenesses and mandatories through it (system:gtab), 4.2% of a profiled boot of an app`s store.");
+DEF("rmap:runs",
+    S(A("COND"), A("null"), K(PHI()), S(A("COND"), S(A("COMP"), A("null"), A("tl")), S(A("CONS"), A("id")), S(A("COMP"), A("rmap:rv_cut"), S(A("CONS"), A("id"), A("rmap:rv_starts"))))));
+DOC("<members> to T for each whose first differs from the one before it, the first member`s T.");
+DEF("rmap:rv_flags",
+    S(A("COMP"), A("apndl"), S(A("CONS"), K(A("T")), S(A("COMP"), S(A("ALPHA"), S(A("COMP"), A("not"), A("eq"))), S(A("COMP"), A("trans"), S(A("CONS"), S(A("COMP"), A("tlr"), S(A("ALPHA"), N(1))), S(A("COMP"), A("tl"), S(A("ALPHA"), N(1)))))))));
+DOC("<members> to the position of each run`s first member.");
+DEF("rmap:rv_starts",
+    S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(1), K(A("T")))), S(A("CONS"), N(2)), K(PHI()))), S(A("COMP"), A("trans"), S(A("CONS"), A("rmap:rv_flags"), S(A("COMP"), A("theta:iota"), A("length"))))));
+DOC("<members, the position of each run`s first> to the runs: each member its own where every member starts one, else each run from its first to the member before the next run`s.");
+DEF("rmap:rv_cut",
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("length"), N(1)), S(A("COMP"), A("length"), N(2)))), S(A("COMP"), S(A("ALPHA"), S(A("CONS"), A("id"))), N(1)), S(A("COMP"), S(A("ALPHA"), A("rmap:rv_run")), A("distr"), S(A("CONS"), S(A("COMP"), A("trans"), S(A("CONS"), N(2), S(A("COMP"), A("apndr"), S(A("CONS"), S(A("COMP"), S(A("ALPHA"), S(A("COMP"), A("-"), S(A("CONS"), A("id"), K(N(1))))), S(A("COMP"), A("tl"), N(2))), S(A("COMP"), A("length"), N(1)))))), N(1)))));
+DOC("<<first, last>, members> to the members at those positions and between, in order.");
+DEF("rmap:rv_run",
+    S(A("COMP"), S(A("ALPHA"), A("apply")), A("distr"), S(A("CONS"), S(A("COMP"), S(A("ALPHA"), A("+")), A("distr"), S(A("CONS"), S(A("COMP"), A("theta:iota"), S(A("COMP"), A("+"), S(A("CONS"), S(A("COMP"), A("-"), S(A("CONS"), S(A("COMP"), N(2), N(1)), S(A("COMP"), N(1), N(1)))), K(N(1))))), S(A("COMP"), A("-"), S(A("CONS"), S(A("COMP"), N(1), N(1)), K(N(1)))))), N(2))));
+DOC("A FEDERATION'S URL NAMES NO HOST IN A BLOCKED RANGE (security.md, SSRF Blocklist). The killed Rust host's is_forbidden_url read the CIDR list at compile time and judged the URL's host as written, and this does the same, with no I/O: net:host takes the host out of a URL (scheme, userinfo, port and brackets removed), a dotted quad is matched against each IPv4 CIDR Block by integer prefix, a bracketed IPv6 literal (its `::` expanded to eight hextets) against each IPv6 one hextet by hextet, and `localhost`, which RFC 6761 fixes to loopback, reads as 127.0.0.1. A HOSTNAME IS NOT RESOLVED HERE. Resolving one is network I/O, and a deontic computed on every write must not wait on the network or answer differently as DNS changes, so a hostname that resolves into a blocked range is not caught by this decider. That half belongs where the request is made, with the address it resolves to recorded as a fact, and is not built.");
+DEF("net:isdigit",
+    S(A("COND"), S(A("COMP"), A("null"), A("chars")), K(A("F")),
+       S(A("COMP"), A("and"), S(A("CONS"),
+          S(A("COMP"), A("ge"), S(A("CONS"), S(A("COMP"), N(1), A("chars")), K(A("0")))),
+          S(A("COMP"), A("le"), S(A("CONS"), S(A("COMP"), N(1), A("chars")), K(A("9"))))))));
+DEF("net:alldigits",
+    S(A("COND"), S(A("COMP"), A("null"), A("chars")), K(A("F")),
+       S(A("COMP"), A("fp:and_all"), S(A("ALPHA"), A("net:isdigit")), A("chars"))));
+DOC("THE LAWS AS LAMBDA (the laws are lambda DEFs). A Law's Implementation is the check itself (Definition 10), so the gates are definitions the mu applies, never host code â the js runner's deletion taught that a law written in a host IS the meaning-location failure. Every law takes THE COMPOSED STORE (the sequence of CELL,name, contents cells the vocabulary accumulates while the lambda and the carriers register â Backus: D is first-class, so the store reads itself) and answers T or F: test:fts and test:norma unfold the carriers shape-driven through the lambda's own flatten (chunks of nine until the leaf shapes: descriptor, row, pair, atom); test:rmap_idempotence re-classifies the emitted schema; test:table_is_fetch holds fetch equal to contents and every curried application equal to restriction-then-projection; test:schema_match holds the one-table form against NORMA (exactly the Function table, every separation accounted as an absorbed column group â slug and strip_prefix are the REGISTERED boundary rows of resolution.md doing the lexical work); test:origin_boundary holds manifest:origins over the lambda cells to compiled = DEFs and hand rows inside computed-registered; test:population_consistency re-induces every declared single-role key from the attributed rows (csdp:s4 run backwards); test:currying holds nest and unnest inverse on every spanning population; test:emission holds every emitted wide-row slot equal to a fetch chain through ast:File. test:report names each verdict — the laws' names ARE their rows, held by whichever host execs the composed bytes (the constitution file is retired: a law that executes needs no restatement, a host that holds every law needs no assignment table, and process rules are not domain facts); test:all is their conjunction.");
+
+DEF("fp:and_all",
+    S(A("COND"), A("null"), S(A("CONST"), A("T")), S(A("INSERT"), A("and"))));
+
+DOC("THE FIRST COMBINING FORM IN LAMBDA. Backus 13.3.2 gives it verbatim -- `Def rhoCONST = 2 o 1; then <CONST,x> in FFP represents the FP functional form x-bar, since, by the metacomposition rule, if y is not bottom, (rho<CONST,x>):y = (rhoCONST):<<CONST,x>,y> = 2o1:<<CONST,x>,y> = x' -- and it has been host code in all eight hosts since the beginning, because the hosts MATCHED the head of a form instead of FETCHING it. That is an FP system, whose forms are `fixed once and for all, and this set determines the power of the system in a major way' (13.1), not an FFP system, where metacomposition `permits the definition of new functional forms, in effect, merely by defining new functions' (13.3.2). The paper calls metacomposition `the only mechanism in the paper', so four certified hosts were certifying a machine the construction does not describe. tau clause (c) went into the js head first, on purpose: java and cs still MATCH the head, so they keep using their own CONST while js resolves this DEF, and byte-identity between them is then a cross-implementation PROOF that the two agree rather than an argument that they should. K(x) is <CONST,x> and lambda holds 5737 of them, so this is the hottest form in the system: the host implementations stay as CERTIFIED-EQUAL OVERRIDES (the paper's own escape, and the same shape as render:html -> system:render_html), which is speed, while THIS is the definition of record, which is meaning. THE PAIRING NAMES TWO DIFFERENT FUNCTIONS: render:html is a registered operation with no lambda DEF, the html layout engine from a screen's placed rows to a document (resolution.md); system:render_html (arest:7099) is the older view-tree renderer. They share a name fragment, not a shape.");
+
+DEF("CONST",
+    S(A("COMP"), N(2), N(1)));
+
+DOC("THE SECOND, and the other one Backus writes out (13.3.2): `Def rhoCONS = alpha apply o tl o distr. This definition results in <CONS,f1,...,fn> -- where the fi are objects -- representing the same function as [rho f1, ..., rho fn]'. Read it on <<CONS,f1..fn>, x>: distr pairs every element of the form with the operand, giving <<CONS,x>, <f1,x>, ..., <fn,x>>; tl drops the controlling operator's own pair; alpha apply reduces each <fi,x> to fi:x. The result is <f1:x, ..., fn:x>, which is construction. 8346 sites in lambda, so with CONST that is 14083 form applications a run now resolving through lambda rather than through eight hand-written copies. Note what this DEF is built from: ALPHA, tl, distr, apply, COMP -- all base. Construction is a THEOREM of the base, not a member of it, and the same is true of everything the base audit reduced (sl:slug is the worked example, four DEFs over chars/INSERT/implode). The hosts keep their versions as certified-equal overrides -- derived fact type.part.js's FASTPRIMS says the rule already: `the DEF stays the meaning; the derived fact type evaluates its extensional equal; the unit tests certify identity'.");
+
+DEF("CONS",
+    S(A("COMP"), S(A("ALPHA"), A("apply")), A("tl"), A("distr")));
+
+DOC("THREE MORE OF BACKUS'S BASE, and not one of them needed a host edit -- which is the whole point of the clause (c) work above. 11.2.3 lists rotl and rotr among the primitives and 11.2.4 gives the functional form bu; all four certified hosts had NONE of them, and the case table recorded that as three permanently refused rows nobody could close without touching eight files. They go in here instead because 11.2.3 says why: `Our intention is to provide FP systems with widely useful and powerful primitive functions rather than weak ones that could then be used to define useful ones.' Backus's list is a CONVENIENCE base, not a minimal one -- he put derivable functions in it deliberately. THIN = COMPLETE BASE + ZERO MEANING pulls the other way: take the minimal base, and anything expressible is lambda. rotl = apndr . <tl, 1>, rotr = apndl . <1r, tlr>, and (bu f x):y = f:<x,y> reads straight off the metacomposition operand as apply . <2.1, <3.1, 2>>. The single-element and empty guards are Backus's own (rotl:phi = phi, rotl:<x1> = <x1>), written with null.tl rather than a length test so no integer literal is needed.");
+
+DEF("BU",
+    S(A("COMP"), A("apply"),
+       S(A("CONS"), S(A("COMP"), N(2), N(1)),
+          S(A("CONS"), S(A("COMP"), N(3), N(1)), N(2)))));
+
+DEF("rotl",
+    S(A("COND"), A("null"), A("id"),
+       S(A("COND"), S(A("COMP"), A("null"), A("tl")), A("id"),
+          S(A("COMP"), A("apndr"), S(A("CONS"), A("tl"), N(1))))));
+
+DEF("rotr",
+    S(A("COND"), A("null"), A("id"),
+       S(A("COND"), S(A("COMP"), A("null"), A("tl")), A("id"),
+          S(A("COMP"), A("apndl"), S(A("CONS"), A("1r"), A("tlr"))))));
+
+DEF("lt",
+    S(A("COMP"), A("not"), A("ge")));
+DOC("FP:OR2 IS NOT A GUARD. It takes a pair its caller has already built, so `or2 . [null . k, rest]` evaluates rest even when the left side says k is empty, and a selector in rest then throws on the empty sequence: a binary derived fact type over a leg that quantifies a role the derived fact type lacks (`that Cancel Request follows some total- Call Volume calls with some Call Outcome and ...`) threw `selector 2 out of range 0` in read:rule_chain_step and took the whole reader with it. A test that must stop the other side is COND(null . k, T, rest), which answers what the or2 answers wherever the or2 terminated; the twenty-nine guards in the reader and the laws written the other way were rewritten so.");
+DEF("fp:or2",
+    S(A("COND"), N(1), S(A("CONST"), A("T")), N(2)));
+
+DEF("fp:or_all",
+    S(A("COND"), A("null"), S(A("CONST"), A("F")), S(A("INSERT"), A("fp:or2"))));
+
+DEF("fp:swap",
+    S(A("CONS"), N(2), N(1)));
+
+DEF("theta:subset",
+    S(A("COMP"), A("fp:and_all"), S(A("ALPHA"), A("theta:member")), A("distr")));
+
+DEF("theta:seteq",
+    S(A("COMP"), A("and"), S(A("CONS"), A("theta:subset"), S(A("COMP"), A("theta:subset"), A("fp:swap")))));
+
+DEF("theta:descp",
+    S(A("COND"), A("atom"), S(A("CONST"), A("F")), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("length"), S(A("CONST"), N(5)))), S(A("COMP"), A("and"), S(A("CONS"), S(A("COMP"), A("atom"), N(1)), S(A("COMP"), A("not"), S(A("COMP"), A("atom"), N(2))))), S(A("CONST"), A("F")))));
+
+DEF("theta:all_descp",
+    S(A("COND"), A("null"), K(A("T")), S(A("COMP"), A("theta:descp"), N(1))));
+
+DEF("theta:unfold_descs",
+    S(A("WHILE"), S(A("COMP"), A("not"), A("theta:all_descp")), A("theta:flatten")));
+
+DEF("theta:rowp",
+    S(A("COND"), A("atom"), S(A("CONST"), A("F")), S(A("COND"), A("null"), S(A("CONST"), A("F")), S(A("COMP"), A("fp:and_all"), S(A("ALPHA"), A("value:is_scalar"))))));
+
+DEF("theta:all_rowp",
+    S(A("COND"), A("null"), K(A("T")), S(A("COMP"), A("theta:rowp"), N(1))));
+
+DOC("A LIST OF TUPLES EACH HEADED BY A NAME, however many lists it comes wrapped in. A carrier holds a cell`s value inside one more list than the store a compile builds in memory does (state:rules is <<rule, ...>> in design-state and <rule, ...> in read:schema_of), so a reader that flattens once reads one of the two as its rules` elements. This flattens until its first element is such a tuple, as theta:unfold_pairs does for pairs. The elements of a list come wrapped alike, the writer of a cell wrapping the whole of it, so the first says what the others are: asked of every element, each read of a cell walked its whole population to learn it.");
+DEF("theta:unfold_heads",
+    S(A("WHILE"), S(A("COMP"), A("not"), A("theta:all_headp")), A("theta:flatten")));
+DEF("theta:all_headp",
+    S(A("COMP"), A("fp:and_all"), S(A("ALPHA"), A("theta:headp"))));
+DEF("theta:headp",
+    S(A("COND"), A("atom"), S(A("CONST"), A("F")), S(A("COND"), A("null"), S(A("CONST"), A("F")), S(A("COMP"), A("atom"), N(1)))));
+
+DEF("theta:unfold_rows",
+    S(A("WHILE"), S(A("COMP"), A("not"), A("theta:all_rowp")), A("theta:flatten")));
+
+DEF("theta:all_atomp",
+    S(A("COMP"), A("fp:and_all"), S(A("ALPHA"), A("value:is_scalar"))));
+
+DEF("theta:unfold_atoms",
+    S(A("WHILE"), S(A("COMP"), A("not"), A("theta:all_atomp")), A("theta:flatten")));
+
+DEF("theta:pairp",
+    S(A("COND"), A("atom"), S(A("CONST"), A("F")), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("length"), S(A("CONST"), N(2)))), S(A("COMP"), A("atom"), N(1)), S(A("CONST"), A("F")))));
+
+DEF("theta:all_pairp",
+    S(A("COND"), A("null"), K(A("T")), S(A("COMP"), A("theta:pairp"), N(1))));
+
+DEF("theta:unfold_pairs",
+    S(A("WHILE"), S(A("COMP"), A("not"), A("theta:all_pairp")), A("theta:flatten")));
+
+DEF("tpl:imod",
+    S(A("COMP"), A("-"),
+       S(A("CONS"), N(1), S(A("COMP"), A("*"), S(A("CONS"), S(A("COMP"), A("/"), A("id")), N(2))))));
+
+DEF("tpl:pad2",
+    S(A("COND"), S(A("COMP"), A("lt"), S(A("CONS"), A("id"), K(N(10)))),
+       S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("CONS"), K(A("0")), A("system:numtext")))),
+       A("system:numtext")));
+
+DEF("tpl:cv1",
+    S(A("COMP"),
+       S(A("CONS"),
+          S(A("COMP"), A("/"), S(A("CONS"), A("id"), K(N(146097)))),
+          S(A("COMP"), A("tpl:imod"), S(A("CONS"), A("id"), K(N(146097))))),
+       S(A("COMP"), A("+"), S(A("CONS"), A("id"), K(N(719468))))));
+
+DEF("tpl:cv2",
+    S(A("CONS"), N(1), N(2),
+       S(A("COMP"), A("/"),
+          S(A("CONS"),
+             S(A("COMP"), A("-"),
+                S(A("CONS"),
+                   S(A("COMP"), A("+"),
+                      S(A("CONS"),
+                         S(A("COMP"), A("-"), S(A("CONS"), N(2), S(A("COMP"), A("/"), S(A("CONS"), N(2), K(N(1460)))))),
+                         S(A("COMP"), A("/"), S(A("CONS"), N(2), K(N(36524)))))),
+                   S(A("COMP"), A("/"), S(A("CONS"), N(2), K(N(146096)))))),
+             K(N(365))))));
+
+DEF("tpl:cv3",
+    S(A("CONS"), N(1), N(3),
+       S(A("COMP"), A("-"),
+          S(A("CONS"), N(2),
+             S(A("COMP"), A("-"),
+                S(A("CONS"),
+                   S(A("COMP"), A("+"),
+                      S(A("CONS"),
+                         S(A("COMP"), A("*"), S(A("CONS"), K(N(365)), N(3))),
+                         S(A("COMP"), A("/"), S(A("CONS"), N(3), K(N(4)))))),
+                   S(A("COMP"), A("/"), S(A("CONS"), N(3), K(N(100))))))))));
+
+DEF("tpl:cv4",
+    S(A("CONS"), N(1), N(2), N(3),
+       S(A("COMP"), A("/"),
+          S(A("CONS"),
+             S(A("COMP"), A("+"), S(A("CONS"), S(A("COMP"), A("*"), S(A("CONS"), K(N(5)), N(3))), K(N(2)))),
+             K(N(153))))));
+
+DEF("tpl:cv5",
+    S(A("CONS"),
+       S(A("COMP"), A("+"),
+          S(A("CONS"),
+             S(A("COMP"), A("+"), S(A("CONS"), N(2), S(A("COMP"), A("*"), S(A("CONS"), N(1), K(N(400)))))),
+             S(A("COND"), S(A("COMP"), A("lt"), S(A("CONS"), N(4), K(N(10)))), K(N(0)), K(N(1))))),
+       S(A("COND"), S(A("COMP"), A("lt"), S(A("CONS"), N(4), K(N(10)))),
+          S(A("COMP"), A("+"), S(A("CONS"), N(4), K(N(3)))),
+          S(A("COMP"), A("-"), S(A("CONS"), N(4), K(N(9))))),
+       S(A("COMP"), A("+"),
+          S(A("CONS"),
+             S(A("COMP"), A("-"),
+                S(A("CONS"), N(3),
+                   S(A("COMP"), A("/"),
+                      S(A("CONS"),
+                         S(A("COMP"), A("+"), S(A("CONS"), S(A("COMP"), A("*"), S(A("CONS"), K(N(153)), N(4))), K(N(2)))),
+                         K(N(5)))))),
+             K(N(1))))));
+
+DEF("tpl:civil",
+    S(A("COMP"), A("tpl:cv5"), A("tpl:cv4"), A("tpl:cv3"), A("tpl:cv2"), A("tpl:cv1")));
+
+DEF("tpl:iso_fmt",
+    S(A("COMP"),
+       S(A("COMP"), A("implode"),
+          S(A("CONS"), K(A("")),
+             S(A("COMP"), A("cat"),
+                S(A("CONS"),
+                   S(A("CONS"),
+                      S(A("COMP"), A("system:numtext"), N(1), N(1)), K(A("-")),
+                      S(A("COMP"), A("tpl:pad2"), N(2), N(1)), K(A("-")),
+                      S(A("COMP"), A("tpl:pad2"), N(3), N(1)), K(A("T"))),
+                   S(A("CONS"),
+                      S(A("COMP"), A("tpl:pad2"), N(2)), K(A(":")),
+                      S(A("COMP"), A("tpl:pad2"), N(3)), K(A(":")),
+                      S(A("COMP"), A("tpl:pad2"), N(4)), K(A("Z"))))))),
+       S(A("COMP"),
+          S(A("CONS"),
+             S(A("COMP"), A("tpl:civil"), N(1)),
+             S(A("COMP"), A("/"), S(A("CONS"), N(2), K(N(3600)))),
+             S(A("COMP"), A("/"), S(A("CONS"), S(A("COMP"), A("tpl:imod"), S(A("CONS"), N(2), K(N(3600)))), K(N(60)))),
+             S(A("COMP"), A("tpl:imod"), S(A("CONS"), N(2), K(N(60))))),
+          S(A("CONS"),
+             S(A("COMP"), A("/"), S(A("CONS"), A("id"), K(N(86400)))),
+             S(A("COMP"), A("tpl:imod"), S(A("CONS"), A("id"), K(N(86400))))))));
+
+DEF("theta:keep_named",
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(1), N(2), N(1)))), S(A("COMP"), A("apndl"), S(A("CONS"), S(A("COMP"), N(2), N(1)), N(2))), N(2)));
+
+DEF("theta:find_desc",
+    S(A("COMP"), S(A("COND"), A("null"), S(A("CONST"), PHI()), N(1)), S(A("INSERT"), A("theta:keep_named")), A("theta:append_phi"), A("distl")));
+
+DEF("theta:keep_single_uc",
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("length"), N(1)), S(A("CONST"), N(1)))), S(A("COMP"), A("apndl"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(2))), N(2)));
+
+DEF("theta:singles",
+    S(A("COMP"), S(A("INSERT"), A("theta:keep_single_uc")), A("theta:append_phi"), N(3)));
+
+DEF("theta:ftpop",
+    S(A("COMP"), S(A("COND"), A("null"), S(A("CONST"), PHI()), N(5)), A("theta:find_desc")));
+
+DEF("theta:pairs_lt",
+    S(A("COMP"), N(2), S(A("WHILE"), S(A("COMP"), A("not"), A("null"), N(1)), S(A("CONS"), S(A("COMP"), A("tl"), N(1)), S(A("COMP"), A("cat"), S(A("CONS"), N(2), S(A("COMP"), A("distl"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), A("tl"), N(1)))))))), S(A("CONS"), A("id"), K(PHI()))));
+
+DOC("The algebra of programs as lambda (Backus 1978 Turing lecture, 12.4): program-improving identities are equations over terms, so they are facts, so they live here and never in a host. rewrite:step is one TOTAL structural pass — selector-of-CONS cancellation (i o [f1..fn] = fi, applied only when the selector matches exactly one index; an out-of-range selector keeps its runtime death), ALPHA fusion (af o ag = a(f o g)), COMP flattening, id elimination — and rewrite:normalize is its fixpoint. CONST payloads are data and pass untouched, as do unknown derived fact types and arities (recipe terms and die-stub positions keep their exact shape: deaths happen only when taken). Strictness proviso: cancellation skips the evaluation of dropped CONS legs, so death-timing on inputs where a dropped leg dies is not preserved — the certifier holds observational byte-identity over the composed stores, where every evaluated leg is total. test:rewrite_soundness pins structure-preserving cases, checks apply-equality on rewritten witnesses, and asserts idempotence. Consumers: any host wanting the algebra applies rewrite:normalize to DEF bodies before evaluation or codegen (muc does exactly this); interpretive hosts stay unrewritten and are the differential control.");
+
+DEF("rewrite:is_comp",
+    S(A("COND"), A("atom"), K(A("F")), S(A("COND"), A("null"), K(A("F")), S(A("COMP"), A("eq"), S(A("CONS"), N(1), K(A("COMP")))))));
+
+DEF("rewrite:is_cons",
+    S(A("COND"), A("atom"), K(A("F")), S(A("COND"), A("null"), K(A("F")), S(A("COMP"), A("eq"), S(A("CONS"), N(1), K(A("CONS")))))));
+
+DEF("rewrite:is_alpha2",
+    S(A("COND"), A("atom"), K(A("F")), S(A("COND"), A("null"), K(A("F")), S(A("COMP"), A("and"), S(A("CONS"), S(A("COMP"), A("eq"), S(A("CONS"), N(1), K(A("ALPHA")))), S(A("COMP"), A("eq"), S(A("CONS"), A("length"), K(N(2)))))))));
+
+DEF("rewrite:splice",
+    S(A("COMP"), N(1), S(A("WHILE"), S(A("COMP"), A("not"), A("null"), N(2)), S(A("CONS"), S(A("COND"), S(A("COMP"), A("rewrite:is_comp"), S(A("COMP"), N(1), N(2))), S(A("COMP"), A("cat"), S(A("CONS"), N(1), S(A("COMP"), A("tl"), S(A("COMP"), N(1), N(2))))), S(A("COMP"), A("apndr"), S(A("CONS"), N(1), S(A("COMP"), N(1), N(2))))), S(A("COMP"), A("tl"), N(2)))), S(A("CONS"), K(PHI()), A("id"))));
+
+DEF("rewrite:drop_id",
+    S(A("COMP"), N(1), S(A("WHILE"), S(A("COMP"), A("not"), A("null"), N(2)), S(A("CONS"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(2)), K(A("id")))), N(1), S(A("COMP"), A("apndr"), S(A("CONS"), N(1), S(A("COMP"), N(1), N(2))))), S(A("COMP"), A("tl"), N(2)))), S(A("CONS"), K(PHI()), A("id"))));
+
+DEF("rewrite:index",
+    S(A("COMP"), N(2), S(A("WHILE"), S(A("COMP"), A("not"), A("null"), N(3)), S(A("CONS"), S(A("COMP"), A("+"), S(A("CONS"), N(1), K(N(1)))), S(A("COMP"), A("apndr"), S(A("CONS"), N(2), S(A("CONS"), N(1), S(A("COMP"), N(1), N(3))))), S(A("COMP"), A("tl"), N(3)))), S(A("CONS"), K(N(1)), K(PHI()), A("id"))));
+
+DEF("rewrite:pick",
+    S(A("COMP"), N(2), S(A("WHILE"), S(A("COMP"), A("not"), A("null"), N(3)), S(A("CONS"), N(1), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), S(A("COMP"), N(1), N(3))), N(1))), S(A("COMP"), A("apndr"), S(A("CONS"), N(2), S(A("COMP"), N(2), S(A("COMP"), N(1), N(3))))), N(2)), S(A("COMP"), A("tl"), N(3)))), S(A("CONS"), N(1), K(PHI()), N(2))));
+
+DEF("rewrite:cancel",
+    S(A("COND"), S(A("COMP"), A("rewrite:is_cons"), N(2)), S(A("COMP"), A("rewrite:pick"), S(A("CONS"), N(1), S(A("COMP"), A("rewrite:index"), A("tl"), N(2)))), K(PHI())));
+
+DEF("rewrite:scan",
+    S(A("COMP"), N(1), S(A("WHILE"), S(A("COMP"), A("not"), A("null"), N(2)), S(A("COND"), S(A("COMP"), A("gt"), S(A("CONS"), S(A("COMP"), A("length"), N(2)), K(N(1)))), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("length"), S(A("COMP"), A("rewrite:cancel"), S(A("CONS"), S(A("COMP"), N(1), N(2)), S(A("COMP"), N(1), A("tl"), N(2))))), K(N(1)))), S(A("CONS"), N(1), S(A("COMP"), A("apndl"), S(A("CONS"), S(A("COMP"), N(1), S(A("COMP"), A("rewrite:cancel"), S(A("CONS"), S(A("COMP"), N(1), N(2)), S(A("COMP"), N(1), A("tl"), N(2))))), S(A("COMP"), A("tl"), A("tl"), N(2))))), S(A("COND"), S(A("COMP"), A("and"), S(A("CONS"), S(A("COMP"), A("rewrite:is_alpha2"), S(A("COMP"), N(1), N(2))), S(A("COMP"), A("rewrite:is_alpha2"), S(A("COMP"), N(1), A("tl"), N(2))))), S(A("CONS"), N(1), S(A("COMP"), A("apndl"), S(A("CONS"), S(A("CONS"), K(A("ALPHA")), S(A("CONS"), K(A("COMP")), S(A("COMP"), N(2), S(A("COMP"), N(1), N(2))), S(A("COMP"), N(2), S(A("COMP"), N(1), A("tl"), N(2))))), S(A("COMP"), A("tl"), A("tl"), N(2))))), S(A("CONS"), S(A("COMP"), A("apndr"), S(A("CONS"), N(1), S(A("COMP"), N(1), N(2)))), S(A("COMP"), A("tl"), N(2))))), S(A("CONS"), S(A("COMP"), A("apndr"), S(A("CONS"), N(1), S(A("COMP"), N(1), N(2)))), S(A("COMP"), A("tl"), N(2))))), S(A("CONS"), K(PHI()), A("id"))));
+
+DEF("rewrite:rebuild",
+    S(A("COND"), A("null"), K(A("id")), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("length"), K(N(1)))), N(1), S(A("COMP"), A("apndl"), S(A("CONS"), K(A("COMP")), A("id"))))));
+
+DEF("rewrite:step",
+    S(A("COND"), A("atom"), A("id"), S(A("COND"), A("null"), A("id"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(1), K(A("CONST")))), A("id"), S(A("COND"), A("rewrite:is_comp"), S(A("COMP"), A("rewrite:rebuild"), A("rewrite:scan"), A("rewrite:drop_id"), A("rewrite:splice"), S(A("COMP"), S(A("ALPHA"), A("rewrite:step")), A("tl"))), S(A("COND"), A("rewrite:is_cons"), S(A("COMP"), A("apndl"), S(A("CONS"), K(A("CONS")), S(A("COMP"), S(A("ALPHA"), A("rewrite:step")), A("tl")))), S(A("COND"), A("rewrite:is_alpha2"), S(A("CONS"), K(A("ALPHA")), S(A("COMP"), A("rewrite:step"), N(2))), S(A("COND"), S(A("COND"), A("atom"), K(A("F")), S(A("COND"), A("null"), K(A("F")), S(A("COMP"), A("and"), S(A("CONS"), S(A("COMP"), A("eq"), S(A("CONS"), N(1), K(A("COND")))), S(A("COMP"), A("eq"), S(A("CONS"), A("length"), K(N(4)))))))), S(A("CONS"), K(A("COND")), S(A("COMP"), A("rewrite:step"), N(2)), S(A("COMP"), A("rewrite:step"), N(3)), S(A("COMP"), A("rewrite:step"), N(4))), S(A("COND"), S(A("COND"), A("atom"), K(A("F")), S(A("COND"), A("null"), K(A("F")), S(A("COMP"), A("and"), S(A("CONS"), S(A("COMP"), A("eq"), S(A("CONS"), N(1), K(A("WHILE")))), S(A("COMP"), A("eq"), S(A("CONS"), A("length"), K(N(3)))))))), S(A("CONS"), K(A("WHILE")), S(A("COMP"), A("rewrite:step"), N(2)), S(A("COMP"), A("rewrite:step"), N(3))), S(A("COND"), S(A("COND"), A("atom"), K(A("F")), S(A("COND"), A("null"), K(A("F")), S(A("COMP"), A("and"), S(A("CONS"), S(A("COMP"), A("eq"), S(A("CONS"), N(1), K(A("INSERT")))), S(A("COMP"), A("eq"), S(A("CONS"), A("length"), K(N(2)))))))), S(A("CONS"), K(A("INSERT")), S(A("COMP"), A("rewrite:step"), N(2))), A("id")))))))))));
+
+DEF("rewrite:normalize",
+    S(A("WHILE"), S(A("COMP"), A("not"), A("eq"), S(A("CONS"), A("rewrite:step"), A("id"))), A("rewrite:step")));
+
+DEF("rewrite:witness_pins",
+    K(S(S(S(A("CONST"), S(A("COMP"), N(2), S(A("CONS"), A("tl"), A("id"), A("tl")))), S(A("CONST"), S(A("COMP"), N(2), S(A("CONS"), A("tl"), A("id"), A("tl"))))), S(S(A("COMP"), N(5), S(A("CONS"), A("id"))), S(A("COMP"), N(5), S(A("CONS"), A("id")))), S(S(A("foo"), N(1)), S(A("foo"), N(1))), S(S(A("COMP"), N(2), S(A("CONS"), A("tl"), A("id"), A("tl"))), A("id")), S(S(A("COMP"), S(A("ALPHA"), A("tl")), S(A("ALPHA"), A("tl"))), S(A("ALPHA"), S(A("COMP"), A("tl"), A("tl")))))));
+
+DEF("rewrite:witness_apply",
+    K(S(S(S(A("COMP"), N(2), S(A("CONS"), A("tl"), A("id"), A("tl"))), S(N(1), N(2), N(3))), S(S(A("COMP"), S(A("ALPHA"), A("tl")), S(A("ALPHA"), A("tl"))), S(S(N(1), N(2), N(3)), S(N(4), N(5), N(6)))), S(S(A("COMP"), A("tl"), A("id")), S(N(1), N(2), N(3))), S(S(A("COMP"), N(1), S(A("CONS"), S(A("COMP"), N(2), S(A("CONS"), A("id"), A("id"))))), S(N(1), N(2), N(3))))));
+
+DOC("The FORML reader as lambda, v1 (the readings-ingestion family; the operations audit's one real gap). Input: tokenized sentence rows <indent, token-pairs>, each token a <original, Capitalized> pair — tokenization and case are the lex boundary externalized, mechanical and grammar-free. Covered forms: entity/value type declarations (refmode groups stripped), fact-type readings resolved by sorted-exact GREEDY LONGEST-TYPE-FIRST tiling (the no-guessing rule: a declared name matches only as a whole-token prefix, longest wins, everything else is predicate text), fact names synthesized by imploding capitalized parts, and the for-each-listed uniqueness form gated by the RESTATEMENT guard (the sentence minus its quantifier words must equal the fact's own reading verbatim — the same rule the oracle enforces). Unmatched rows pass through untouched in v1; refusal machinery arrives with the next forms. test:reader_match evaluates the reader over the oracle-validated witness corpus (the Sale/Item/Quantity probe model) and requires equality with the oracle's own pinned emission — declared pairs and fts descriptors alike. Consumers: every host evaluates this family through the law; compile_app composes readings as carriers and calls read:parse; the witness corpus chunks per the chunk9 discipline and unfolds one level at consumption.");
+
+DOC("A PREFIX IS TAKEN FROM ITS NEARER END. <n, list> to the list`s first n elements, all of them when it has fewer. read:firstn dropped the last element until n were left, one step for each element dropped, so read:chunk9 cutting a population of p rows into nines spent p - 9 steps on the first nine, p - 18 on the second, and so on: the square of the population over 18. When n is at least 0 and less than half the list it takes the first n from the left now (theta:take), n steps; otherwise it drops from the right as before, so a negative n meets the same refusal it met.");
+DEF("read:firstn",
+    S(A("COND"), S(A("COMP"), A("and"), S(A("CONS"), S(A("COMP"), A("not"), S(A("COMP"), A("lt"), S(A("CONS"), N(1), K(N(0))))), S(A("COMP"), A("lt"), S(A("CONS"), S(A("COMP"), A("+"), S(A("CONS"), N(1), N(1))), S(A("COMP"), A("length"), N(2)))))), S(A("COMP"), A("theta:take"), S(A("CONS"), N(2), N(1))), S(A("COMP"), N(2), S(A("WHILE"), S(A("COMP"), A("gt"), S(A("CONS"), S(A("COMP"), A("length"), N(2)), N(1))), S(A("CONS"), N(1), S(A("COMP"), A("tlr"), N(2)))))));
+
+DEF("read:dropn",
+    S(A("COMP"), N(2), S(A("WHILE"), S(A("COMP"), A("gt"), S(A("CONS"), N(1), K(N(0)))), S(A("CONS"), S(A("COMP"), A("+"), S(A("CONS"), N(1), K(N(-1)))), S(A("COMP"), A("tl"), N(2))))));
+
+DOC("<x, list> to the positions of x in the list, first to last: each element paired with its position (trans with theta:iota), the positions of those equal to x. A walk that took the tail at each step copied the rest of the list there, the square of its length in copies for every ask.");
+DEF("read:pos1",
+    S(A("COND"), S(A("COMP"), A("null"), N(2)), K(PHI()),
+       S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(1), S(A("COMP"), N(1), N(2)))), S(A("CONS"), S(A("COMP"), N(2), N(2))), K(PHI()))), S(A("COMP"), A("distl"), S(A("CONS"), N(1), S(A("COMP"), A("trans"), S(A("CONS"), N(2), S(A("COMP"), A("theta:iota"), S(A("COMP"), A("length"), N(2))))))))));
+
+DOC("THE RULE COMPILER, IN LAMBDA. The oracle builds a derivation rule from its FORML sentence in a fixed sequence of arms -- the quantified two-leg join, the projection rename, the subscripted and multi-key joins, the star and general n-leg joins, the four negation shapes, the unary star, the subtype narrowing, the constant condition, the value comparison, the relative chain, the count and the last two-leg join -- and writes each as a recipe in derive:forms' grammar into state:rules. These cells are that sequence read from the reader's own records: a rule sentence is its derivation record's derived fact type and clauses, a clause resolves against the fact records by its spoken words, a variable is a player plus the subscript the sentence writes, and every arm answers a row <derived fact type, players, recipe> or nothing. Positions are 1-based throughout, which is what the recipes carry. read:rule_nth is the i-th element of a list, read:rule_idx the first 1-based position of an element or 0, read:rule_lidx the last, read:rule_slice the inclusive run from..to, read:rule_put the list with one position replaced.");
+DOC("A character as a number: 0..9, and -1 for anything that is not a digit; at most three comparisons in the characters` order and the equalities of the few left, where it searched a list of the ten digits made again at every ask (read:kind_digits, read:rule_idx): every integer a read types goes through it, a digit at a time.");
+DEF("read:kind_dval",
+    S(A("COND"), S(A("COMP"), A("lt"), S(A("CONS"), A("id"), K(A("5")))), S(A("COND"), S(A("COMP"), A("lt"), S(A("CONS"), A("id"), K(A("2")))), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A("0")))), K(N(0)), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A("1")))), K(N(1)), K(N(-1)))), S(A("COND"), S(A("COMP"), A("lt"), S(A("CONS"), A("id"), K(A("3")))), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A("2")))), K(N(2)), K(N(-1))), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A("3")))), K(N(3)), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A("4")))), K(N(4)), K(N(-1)))))), S(A("COND"), S(A("COMP"), A("lt"), S(A("CONS"), A("id"), K(A("7")))), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A("5")))), K(N(5)), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A("6")))), K(N(6)), K(N(-1)))), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A("7")))), K(N(7)), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A("8")))), K(N(8)), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A("9")))), K(N(9)), K(N(-1))))))));
+DOC("The integer a list of digit characters spells, folded left: acc times ten plus the digit.");
+DEF("read:kind_int",
+    S(A("COMP"), N(1), S(A("WHILE"), S(A("COMP"), A("not"), S(A("COMP"), A("null"), N(2))), S(A("CONS"), S(A("COMP"), A("+"), S(A("CONS"), S(A("COMP"), A("*"), S(A("CONS"), N(1), K(N(10)))), S(A("COMP"), A("read:kind_dval"), S(A("COMP"), N(1), N(2))))), S(A("COMP"), A("tl"), N(2)))), S(A("CONS"), K(N(0)), A("id"))));
+DOC("AN INTEGER LEXEME (the oracle's IntegerLexeme): a run of digits, a leading minus allowed.");
+DEF("read:kind_isint",
+    S(A("COND"), S(A("COMP"), A("null"), S(A("COMP"), A("chars"), A("id"))), K(A("F")), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), S(A("COMP"), A("chars"), A("id"))), K(A("-")))), S(A("COND"), S(A("COMP"), A("null"), S(A("COMP"), A("tl"), S(A("COMP"), A("chars"), A("id")))), K(A("F")), S(A("COMP"), A("read:rule_isdigits"), S(A("COMP"), A("tl"), S(A("COMP"), A("chars"), A("id"))))), S(A("COMP"), A("read:rule_isdigits"), S(A("COMP"), A("chars"), A("id"))))));
+DOC("A DECIMAL LEXEME (the oracle's DecimalLexeme): digits, one point, digits.");
+DEF("read:kind_isdec",
+    S(A("COMP"), S(A("COND"), S(A("COMP"), A("le"), S(A("CONS"), N(2), K(N(1)))), K(A("F")), S(A("COND"), S(A("COMP"), A("ge"), S(A("CONS"), N(2), S(A("COMP"), A("length"), S(A("COMP"), A("chars"), N(1))))), K(A("F")), S(A("COMP"), A("and"), S(A("CONS"), S(A("COMP"), A("read:kind_isint"), S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("COMP"), A("read:firstn"), S(A("CONS"), S(A("COMP"), A("-"), S(A("CONS"), N(2), K(N(1)))), S(A("COMP"), A("chars"), N(1))))))), S(A("COMP"), A("read:rule_isdigits"), S(A("COMP"), A("read:dropn"), S(A("CONS"), N(2), S(A("COMP"), A("chars"), N(1))))))))), S(A("CONS"), A("id"), S(A("COMP"), A("read:rule_idx"), S(A("CONS"), K(A(".")), S(A("COMP"), A("chars"), A("id")))))));
+DOC("The number an integer lexeme spells, its sign kept. Asked of anything else it answers nonsense, so its callers ask read:kind_isint first.");
+DEF("read:kind_number",
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), S(A("COMP"), A("chars"), A("id"))), K(A("-")))), S(A("COMP"), A("-"), S(A("CONS"), K(N(0)), S(A("COMP"), A("read:kind_int"), S(A("COMP"), A("tl"), S(A("COMP"), A("chars"), A("id")))))), S(A("COMP"), A("read:kind_int"), S(A("COMP"), A("chars"), A("id")))));
+DOC("A DECIMAL IS HELD AS A DECIMAL, the second unit of typed values after the integer. A value of a value type declared decimal or money is the FFP object <decimal, m, s>, m / 10^s, normalized so that structural equality is value equality: 12.340 and 12.34 are one value. It is typed where every value is -- the reader, the tables, main:cf_store, an assert, main:api -- by value:as_kind, and serialized where every value leaves: rmap:proj_row and rmap:proj_relrow write value:text into a table cell, render:json prints it as a JSON number, tpl:str fills a template with it. A table cell of a decimal column has NUMERIC affinity, so sqlite holds a REAL and a load gives back its shortest text: 1e-7 is a lexeme here for that reason, and a decimal past fifteen significant digits is the REAL the column held. The floats (singleFloat, doubleFloat) are not decimals and are held as they arrive until lambda holds a float. The arithmetic -- sum, difference, product, quotient, order -- lands with the arms that call it.");
+DOC("Ten to a whole power, by repeated products: <1, n> while n > 0 times ten.");
+DEF("dec:ten_pow",
+    S(A("COMP"), N(1), S(A("WHILE"), S(A("COMP"), A("gt"), S(A("CONS"), N(2), K(N(0)))), S(A("CONS"), S(A("COMP"), A("*"), S(A("CONS"), N(1), K(N(10)))), S(A("COMP"), A("-"), S(A("CONS"), N(2), K(N(1)))))), S(A("CONS"), K(N(1)), A("id"))));
+DOC("The last decimal digit of an integer, its sign kept: x minus (x / 10) times 10, where / truncates toward zero on every host.");
+DEF("dec:mod10",
+    S(A("COMP"), A("-"), S(A("CONS"), A("id"), S(A("COMP"), A("*"), S(A("CONS"), S(A("COMP"), A("/"), S(A("CONS"), A("id"), K(N(10)))), K(N(10)))))));
+DOC("The magnitude of an integer.");
+DEF("dec:abs",
+    S(A("COND"), S(A("COMP"), A("lt"), S(A("CONS"), A("id"), K(N(0)))), S(A("COMP"), A("-"), S(A("CONS"), K(N(0)), A("id"))), A("id")));
+DOC("THE DECIMAL VALUE, normalized: <m, s> is m / 10^s, and trailing zeros come off the mantissa while the scale allows, so 12.340 and 12.34 are one value and structural equality is value equality. Zero is <decimal, 0, 0>.");
+DEF("dec:mk",
+    S(A("COMP"), A("apndl"), S(A("CONS"), K(A("decimal")), S(A("WHILE"), S(A("COMP"), A("and"), S(A("CONS"), S(A("COMP"), A("gt"), S(A("CONS"), N(2), K(N(0)))), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("dec:mod10"), N(1)), K(N(0)))))), S(A("CONS"), S(A("COMP"), A("/"), S(A("CONS"), N(1), K(N(10)))), S(A("COMP"), A("-"), S(A("CONS"), N(2), K(N(1)))))))));
+DOC("Whether a value is a number atom.");
+DEF("value:isint",
+    S(A("COND"), A("atom"), A("system:isnum"), K(A("F"))));
+DOC("Whether a value is a decimal: three fields, the tag decimal and two numbers. A row that happens to begin with the text decimal and hold two numbers reads as one; the tag and the two numbers make that a row no reading has written.");
+DEF("dec:is",
+    S(A("COND"), A("atom"), K(A("F")), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("length"), K(N(3)))), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(1), K(A("decimal")))), S(A("COND"), S(A("COMP"), A("value:isint"), N(2)), S(A("COMP"), A("value:isint"), N(3)), K(A("F"))), K(A("F"))), K(A("F")))));
+DOC("The <mantissa, scale> an unsigned lexeme spells: its digits read as one integer, the scale the count after the point.");
+DEF("dec:ms_of",
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("read:rule_idx"), S(A("CONS"), K(A(".")), A("chars"))), K(N(0)))), S(A("CONS"), S(A("COMP"), A("read:kind_int"), A("chars")), K(N(0))), S(A("CONS"), S(A("COMP"), A("read:kind_int"), A("cat"), S(A("CONS"), S(A("COMP"), A("read:firstn"), S(A("CONS"), S(A("COMP"), A("-"), S(A("CONS"), S(A("COMP"), A("read:rule_idx"), S(A("CONS"), K(A(".")), A("chars"))), K(N(1)))), A("chars"))), S(A("COMP"), A("read:dropn"), S(A("CONS"), S(A("COMP"), A("read:rule_idx"), S(A("CONS"), K(A(".")), A("chars"))), A("chars"))))), S(A("COMP"), A("length"), A("read:dropn"), S(A("CONS"), S(A("COMP"), A("read:rule_idx"), S(A("CONS"), K(A(".")), A("chars"))), A("chars"))))));
+DOC("A mantissa negated, its scale kept.");
+DEF("dec:neg_ms",
+    S(A("CONS"), S(A("COMP"), A("-"), S(A("CONS"), K(N(0)), N(1))), N(2)));
+DOC("The decimal a plain lexeme spells, a leading minus allowed: 12.34, -0.5, 7.");
+DEF("dec:parse",
+    S(A("COMP"), A("dec:mk"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), A("chars")), K(A("-")))), S(A("COMP"), A("dec:neg_ms"), A("dec:ms_of"), A("implode"), S(A("CONS"), K(A("")), S(A("COMP"), A("tl"), A("chars")))), A("dec:ms_of"))));
+DOC("A text with a leading plus sign taken off.");
+DEF("value:unplus",
+    S(A("COND"), S(A("COMP"), A("null"), A("chars")), A("id"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), A("chars")), K(A("+")))), S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("COMP"), A("tl"), A("chars")))), A("id"))));
+DOC("A lexeme with an exponent cut at its e: <mantissa, exponent without a plus>, or PHI for a text with no e.");
+DEF("value:exp_parts",
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("read:rule_idx"), S(A("CONS"), K(A("e")), A("chars"))), K(N(0)))), K(PHI()), S(A("CONS"), S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("COMP"), A("read:firstn"), S(A("CONS"), S(A("COMP"), A("-"), S(A("CONS"), S(A("COMP"), A("read:rule_idx"), S(A("CONS"), K(A("e")), A("chars"))), K(N(1)))), A("chars"))))), S(A("COMP"), A("value:unplus"), A("implode"), S(A("CONS"), K(A("")), S(A("COMP"), A("read:dropn"), S(A("CONS"), S(A("COMP"), A("read:rule_idx"), S(A("CONS"), K(A("e")), A("chars"))), A("chars"))))))));
+DOC("An integer or a plain decimal lexeme.");
+DEF("value:is_mantlex",
+    S(A("COMP"), A("fp:or2"), S(A("CONS"), A("read:kind_isint"), A("read:kind_isdec"))));
+DOC("A lexeme in exponent notation, as a host prints a very small or very large number: 1e-7, 1.5e+21.");
+DEF("value:is_explex",
+    S(A("COND"), S(A("COMP"), A("null"), A("value:exp_parts")), K(A("F")), S(A("COND"), S(A("COMP"), A("value:is_mantlex"), N(1), A("value:exp_parts")), S(A("COMP"), A("read:kind_isint"), N(2), A("value:exp_parts")), K(A("F")))));
+DOC("<decimal, x>: the decimal times ten to the x.");
+DEF("dec:shift",
+    S(A("COND"), S(A("COMP"), A("ge"), S(A("CONS"), S(A("COMP"), A("-"), S(A("CONS"), S(A("COMP"), N(3), N(1)), N(2))), K(N(0)))), S(A("COMP"), A("dec:mk"), S(A("CONS"), S(A("COMP"), N(2), N(1)), S(A("COMP"), A("-"), S(A("CONS"), S(A("COMP"), N(3), N(1)), N(2))))), S(A("COMP"), A("dec:mk"), S(A("CONS"), S(A("COMP"), A("*"), S(A("CONS"), S(A("COMP"), N(2), N(1)), S(A("COMP"), A("dec:ten_pow"), S(A("COMP"), A("-"), S(A("CONS"), N(2), S(A("COMP"), N(3), N(1))))))), K(N(0))))));
+DOC("The decimal a lexeme in exponent notation spells: its mantissa shifted by its exponent.");
+DEF("dec:parse_exp",
+    S(A("COMP"), A("dec:shift"), S(A("CONS"), S(A("COMP"), A("dec:parse"), N(1), A("value:exp_parts")), S(A("COMP"), A("read:kind_number"), N(2), A("value:exp_parts")))));
+DOC("Digits padded on the left with zeros until one stands before the point: <digits, s>.");
+DEF("dec:pad",
+    S(A("WHILE"), S(A("COMP"), A("le"), S(A("CONS"), S(A("COMP"), A("length"), N(1)), N(2))), S(A("CONS"), S(A("COMP"), A("apndl"), S(A("CONS"), K(A("0")), N(1))), N(2))));
+DOC("Padded digits and a scale as text: the digits before the point, the point, the digits after it.");
+DEF("dec:utext_frac",
+    S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("COMP"), A("cat"), S(A("CONS"), S(A("COMP"), A("read:firstn"), S(A("CONS"), S(A("COMP"), A("-"), S(A("CONS"), S(A("COMP"), A("length"), N(1)), N(2))), N(1))), S(A("COMP"), A("apndl"), S(A("CONS"), K(A(".")), S(A("COMP"), A("read:dropn"), S(A("CONS"), S(A("COMP"), A("-"), S(A("CONS"), S(A("COMP"), A("length"), N(1)), N(2))), N(1))))))))));
+DOC("An unsigned mantissa and its scale as the canonical lexeme.");
+DEF("dec:utext",
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(2), K(N(0)))), S(A("COMP"), A("system:numtext"), N(1)), S(A("COMP"), A("dec:utext_frac"), A("dec:pad"), S(A("CONS"), S(A("COMP"), A("chars"), A("system:numtext"), N(1)), N(2)))));
+DOC("A decimal as its canonical lexeme, the one a JSON number of the same value prints: 0.1, 12.34, -3.5, 7.");
+DEF("dec:text",
+    S(A("COND"), S(A("COMP"), A("lt"), S(A("CONS"), N(2), K(N(0)))), S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("CONS"), K(A("-")), S(A("COMP"), A("dec:utext"), S(A("CONS"), S(A("COMP"), A("dec:abs"), N(2)), N(3)))))), S(A("COMP"), A("dec:utext"), S(A("CONS"), N(2), N(3)))));
+DOC("A number as the lexeme it prints as, any other atom as itself.");
+DEF("value:lexof",
+    S(A("COND"), A("system:isnum"), A("system:numtext"), A("id")));
+DOC("Whether a text spells a decimal: an integer, a plain decimal, or either in exponent notation.");
+DEF("value:is_declex",
+    S(A("COMP"), A("fp:or2"), S(A("CONS"), A("value:is_mantlex"), A("value:is_explex"))));
+DOC("The decimal a decimal lexeme spells.");
+DEF("value:dec_lex",
+    S(A("COND"), A("value:is_explex"), A("dec:parse_exp"), A("dec:parse")));
+DOC("A value held as the decimal it is: a decimal as itself, a number or a lexeme as the decimal it spells (a stored REAL comes back as its shortest text, 1e-7 among them), anything else as it is.");
+DEF("value:as_dec",
+    S(A("COND"), A("dec:is"), A("id"), S(A("COND"), A("atom"), S(A("COND"), S(A("COMP"), A("value:is_declex"), A("value:lexof")), S(A("COMP"), A("value:dec_lex"), A("value:lexof")), A("id")), A("id"))));
+DOC("A ROW IS A SEQUENCE OF SCALARS, AND A DECIMAL IS ONE. theta:rowp and theta:all_atomp asked atom of every element, so a row holding the decimal <decimal, m, s> read as a chunk and theta:unfold_rows flattened it into its parts: a write of ObjectTypeHasMinimum <Arity, 0.5> died in the store:fts descriptor with expected sequence, got atom: Arity. A scalar is an atom or a decimal. A chunk of rows whose only row is itself three fields -- the text decimal and two numbers -- would read as a row of one decimal; no population has such a row, and dec:is says why none should.");
+DEF("value:is_scalar",
+    S(A("COND"), A("atom"), K(A("T")), A("dec:is")));
+DOC("ARITHMETIC AND ORDER OVER TYPED VALUES, the third unit after the integer and the decimal. A recipe names a primitive -- + - * / in a calc, + in a sum, ge in a comparison -- and the closure now applies it by the type each value carries: value:add, value:sub and value:mul keep two integers on the primitive and take anything else as decimals, and a quotient is dec:div`s whatever its operands, so a sum of Amounts is exact and a share of two counts is not 0. The recipes themselves do not change, so no carrier moves: derive:calc_one asks value:op_of of the primitive the recipe names, derive:sum_for folds with value:add, derive:keep_cmp orders with value:ge. The arms that refused are opened: divided by compiles to dec:div whatever its operands (a quotient is the decimal it is; integer division truncated a share to 0), a decimal literal is a column like an integer one (read:kind_cell holds it as a decimal), and an integer compared with a decimal is compared, value:ge ordering them as decimals.");
+DOC("A value as a decimal: a decimal as itself, and anything else as value:as_dec holds it.");
+DEF("dec:of",
+    S(A("COND"), A("dec:is"), A("id"), A("value:as_dec")));
+DOC("Two decimals at one scale: <ma, mb, s>, each mantissa times ten to the scale it lacked.");
+DEF("dec:align",
+    S(A("CONS"), S(A("COMP"), A("*"), S(A("CONS"), S(A("COMP"), N(2), N(1)), S(A("COMP"), A("dec:ten_pow"), S(A("COMP"), A("-"), S(A("CONS"), S(A("COND"), S(A("COMP"), A("lt"), S(A("CONS"), S(A("COMP"), N(3), N(1)), S(A("COMP"), N(3), N(2)))), S(A("COMP"), N(3), N(2)), S(A("COMP"), N(3), N(1))), S(A("COMP"), N(3), N(1))))))), S(A("COMP"), A("*"), S(A("CONS"), S(A("COMP"), N(2), N(2)), S(A("COMP"), A("dec:ten_pow"), S(A("COMP"), A("-"), S(A("CONS"), S(A("COND"), S(A("COMP"), A("lt"), S(A("CONS"), S(A("COMP"), N(3), N(1)), S(A("COMP"), N(3), N(2)))), S(A("COMP"), N(3), N(2)), S(A("COMP"), N(3), N(1))), S(A("COMP"), N(3), N(2))))))), S(A("COND"), S(A("COMP"), A("lt"), S(A("CONS"), S(A("COMP"), N(3), N(1)), S(A("COMP"), N(3), N(2)))), S(A("COMP"), N(3), N(2)), S(A("COMP"), N(3), N(1)))));
+DOC("How many digits an integer`s magnitude has.");
+DEF("dec:digits",
+    S(A("COMP"), A("length"), A("chars"), A("system:numtext"), A("dec:abs")));
+DOC("<x, p> to what x leaves over p, x not negative: x less (x / p) times p.");
+DEF("dec:mod",
+    S(A("COMP"), A("-"), S(A("CONS"), N(1), S(A("COMP"), A("*"), S(A("CONS"), S(A("COMP"), A("/"), S(A("CONS"), N(1), N(2))), N(2))))));
+DOC("<x, k> to x over ten to the k, rounded half away from zero and its sign kept; x itself where k is not above 0.");
+DEF("dec:half",
+    S(A("COND"), S(A("COMP"), A("le"), S(A("CONS"), N(2), K(N(0)))), N(1), S(A("COMP"), A("dec:half2"), S(A("CONS"), N(1), S(A("COMP"), A("dec:ten_pow"), N(2))))));
+DEF("dec:half2",
+    S(A("COMP"), S(A("COND"), S(A("COMP"), A("lt"), S(A("CONS"), N(1), K(N(0)))), S(A("COMP"), A("-"), S(A("CONS"), K(N(0)), N(2))), N(2)), S(A("CONS"), N(1), S(A("COMP"), A("+"), S(A("CONS"), S(A("COMP"), A("/"), S(A("CONS"), S(A("COMP"), A("dec:abs"), N(1)), N(2))), S(A("COND"), S(A("COMP"), A("ge"), S(A("CONS"), S(A("COMP"), A("*"), S(A("CONS"), K(N(2)), S(A("COMP"), A("dec:mod"), S(A("CONS"), S(A("COMP"), A("dec:abs"), N(1)), N(2))))), N(2))), K(N(1)), K(N(0))))))));
+DOC("A RESULT KEEPS FOURTEEN SIGNIFICANT DIGITS. <n, s>, n over ten to the s, to the same with at most fourteen digits in n, the digits past them rounded half away from zero and the scale lowered by as many; a scale that falls below 0 is multiplied back into n. So a sum, a difference and a product are what a quotient is: exact wherever the exact result has fourteen significant digits or fewer, and the nearest value of fourteen where it has more. The exact product of two fourteen-digit decimals has twenty-eight, past the integers any host holds: multiplied whole, a host wrapped it or lost its low digits, and a view printed it ten to the ten too large.");
+DEF("dec:r14",
+    S(A("COMP"), A("dec:r14b"), S(A("COND"), S(A("COMP"), A("gt"), S(A("CONS"), S(A("COMP"), A("dec:digits"), N(1)), K(N(14)))), S(A("CONS"), S(A("COMP"), A("dec:half"), S(A("CONS"), N(1), S(A("COMP"), A("-"), S(A("CONS"), S(A("COMP"), A("dec:digits"), N(1)), K(N(14)))))), S(A("COMP"), A("-"), S(A("CONS"), N(2), S(A("COMP"), A("-"), S(A("CONS"), S(A("COMP"), A("dec:digits"), N(1)), K(N(14))))))), A("id"))));
+DEF("dec:r14b",
+    S(A("COND"), S(A("COMP"), A("lt"), S(A("CONS"), N(2), K(N(0)))), S(A("CONS"), S(A("COMP"), A("*"), S(A("CONS"), N(1), S(A("COMP"), A("dec:ten_pow"), S(A("COMP"), A("-"), S(A("CONS"), K(N(0)), N(2)))))), K(N(0))), A("id")));
+DOC("An operand as the arithmetic takes it: a decimal at fourteen significant digits (dec:r14), its mantissa under ten to the fourteen.");
+DEF("dec:op14",
+    S(A("COMP"), A("apndl"), S(A("CONS"), K(A("decimal")), S(A("COMP"), A("dec:op14b"), A("dec:r14"), S(A("CONS"), N(2), N(3))))));
+DEF("dec:op14b",
+    S(A("COND"), S(A("COMP"), A("and"), S(A("CONS"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("dec:abs"), N(1)), K(N(100000000000000)))), S(A("COMP"), A("gt"), S(A("CONS"), N(2), K(N(0)))))), S(A("CONS"), S(A("COMP"), A("/"), S(A("CONS"), N(1), K(N(10)))), S(A("COMP"), A("-"), S(A("CONS"), N(2), K(N(1))))), A("id")));
+DEF("dec:of14",
+    S(A("COMP"), A("dec:op14"), A("dec:of")));
+DEF("dec:min",
+    S(A("COND"), S(A("COMP"), A("lt"), S(A("CONS"), N(1), N(2))), N(1), N(2)));
+DOC("<a, b> to the scale two operands are added at: the greater of their scales, or less where bringing one up to it would give it more than fifteen digits. The other is then rounded down to that scale (dec:at), its digits there being past the fourteen the sum keeps.");
+DEF("dec:scale14",
+    S(A("COMP"), A("dec:min"), S(A("CONS"), S(A("COMP"), A("dec:min"), S(A("CONS"), S(A("COND"), S(A("COMP"), A("lt"), S(A("CONS"), S(A("COMP"), N(3), N(1)), S(A("COMP"), N(3), N(2)))), S(A("COMP"), N(3), N(2)), S(A("COMP"), N(3), N(1))), S(A("COMP"), A("-"), S(A("CONS"), S(A("COMP"), A("+"), S(A("CONS"), S(A("COMP"), N(3), N(1)), K(N(15)))), S(A("COMP"), A("dec:digits"), S(A("COMP"), N(2), N(1))))))), S(A("COMP"), A("-"), S(A("CONS"), S(A("COMP"), A("+"), S(A("CONS"), S(A("COMP"), N(3), N(2)), K(N(15)))), S(A("COMP"), A("dec:digits"), S(A("COMP"), N(2), N(2))))))));
+DOC("<m, s, S> to the mantissa of m over ten to the s at the scale S: times ten to the S - s, or rounded half away from zero where S is the lower.");
+DEF("dec:at",
+    S(A("COND"), S(A("COMP"), A("le"), S(A("CONS"), N(2), N(3))), S(A("COMP"), A("*"), S(A("CONS"), N(1), S(A("COMP"), A("dec:ten_pow"), S(A("COMP"), A("-"), S(A("CONS"), N(3), N(2)))))), S(A("COMP"), A("dec:half"), S(A("CONS"), N(1), S(A("COMP"), A("-"), S(A("CONS"), N(2), N(3)))))));
+DEF("dec:align14",
+    S(A("COMP"), S(A("CONS"), S(A("COMP"), A("dec:at"), S(A("CONS"), N(1), N(2), N(5))), S(A("COMP"), A("dec:at"), S(A("CONS"), N(3), N(4), N(5))), N(5)), S(A("CONS"), S(A("COMP"), N(2), N(1)), S(A("COMP"), N(3), N(1)), S(A("COMP"), N(2), N(2)), S(A("COMP"), N(3), N(2)), A("dec:scale14"))));
+DOC("The sum of two decimals at fourteen significant digits (dec:r14): exact where the exact sum has that few.");
+DEF("dec:add",
+    S(A("COMP"), A("dec:mk"), A("dec:r14"), S(A("CONS"), S(A("COMP"), A("+"), S(A("CONS"), N(1), N(2))), N(3)), A("dec:align14"), S(A("CONS"), S(A("COMP"), A("dec:of14"), N(1)), S(A("COMP"), A("dec:of14"), N(2)))));
+DOC("The difference of two decimals at fourteen significant digits (dec:r14).");
+DEF("dec:sub",
+    S(A("COMP"), A("dec:mk"), A("dec:r14"), S(A("CONS"), S(A("COMP"), A("-"), S(A("CONS"), N(1), N(2))), N(3)), A("dec:align14"), S(A("CONS"), S(A("COMP"), A("dec:of14"), N(1)), S(A("COMP"), A("dec:of14"), N(2)))));
+DOC("THE PRODUCT OF TWO DECIMALS AT FOURTEEN SIGNIFICANT DIGITS, exact where the exact product has that few, with no intermediate past the integers every host holds exactly. Each mantissa, under ten to the fourteen, is cut into a high and a low seven digits (dec:mul_halves), so the four partial products stay under ten to the fourteen; they are summed into a high and a low limb of fourteen digits apiece (dec:mul_limbs); and the top fourteen digits are taken across the two, the rest rounding them half away from zero (dec:mul_top). The scale is the sum of the scales less the digits dropped.");
+DEF("dec:mul",
+    S(A("COMP"), A("dec:mk"), A("dec:mul_sign"), A("dec:mul_top"), A("dec:mul_limbs"), A("dec:mul_halves"), A("dec:mul_parts"), S(A("CONS"), S(A("COMP"), A("dec:of14"), N(1)), S(A("COMP"), A("dec:of14"), N(2)))));
+DEF("dec:mul_parts",
+    S(A("CONS"), S(A("COMP"), A("dec:abs"), S(A("COMP"), N(2), N(1))), S(A("COMP"), A("dec:abs"), S(A("COMP"), N(2), N(2))), S(A("COMP"), A("+"), S(A("CONS"), S(A("COMP"), N(3), N(1)), S(A("COMP"), N(3), N(2)))), S(A("COMP"), A("not"), A("eq"), S(A("CONS"), S(A("COMP"), A("lt"), S(A("CONS"), S(A("COMP"), N(2), N(1)), K(N(0)))), S(A("COMP"), A("lt"), S(A("CONS"), S(A("COMP"), N(2), N(2)), K(N(0))))))));
+DEF("dec:mul_halves",
+    S(A("CONS"), S(A("COMP"), A("/"), S(A("CONS"), N(1), K(N(10000000)))), S(A("COMP"), A("dec:mod"), S(A("CONS"), N(1), K(N(10000000)))), S(A("COMP"), A("/"), S(A("CONS"), N(2), K(N(10000000)))), S(A("COMP"), A("dec:mod"), S(A("CONS"), N(2), K(N(10000000)))), N(3), N(4)));
+DEF("dec:mul_limbs",
+    S(A("COMP"), S(A("CONS"), S(A("COMP"), A("+"), S(A("CONS"), S(A("COMP"), A("+"), S(A("CONS"), N(1), S(A("COMP"), A("/"), S(A("CONS"), N(2), K(N(10000000)))))), S(A("COMP"), A("/"), S(A("CONS"), N(3), K(N(100000000000000)))))), S(A("COMP"), A("dec:mod"), S(A("CONS"), N(3), K(N(100000000000000)))), N(4), N(5)), S(A("CONS"), N(1), N(2), S(A("COMP"), A("+"), S(A("CONS"), S(A("COMP"), A("*"), S(A("CONS"), S(A("COMP"), A("dec:mod"), S(A("CONS"), N(2), K(N(10000000)))), K(N(10000000)))), N(3))), N(4), N(5)), S(A("CONS"), S(A("COMP"), A("*"), S(A("CONS"), N(1), N(3))), S(A("COMP"), A("+"), S(A("CONS"), S(A("COMP"), A("*"), S(A("CONS"), N(1), N(4))), S(A("COMP"), A("*"), S(A("CONS"), N(2), N(3))))), S(A("COMP"), A("*"), S(A("CONS"), N(2), N(4))), N(5), N(6))));
+DEF("dec:mul_top",
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(1), K(N(0)))), S(A("CONS"), N(2), N(3), N(4)), S(A("COMP"), A("dec:mul_top2"), S(A("CONS"), N(1), N(2), N(3), N(4), S(A("COMP"), A("dec:ten_pow"), A("dec:digits"), N(1)), S(A("COMP"), A("dec:digits"), N(1))))));
+DEF("dec:mul_top2",
+    S(A("CONS"), S(A("COMP"), A("+"), S(A("CONS"), S(A("COMP"), A("+"), S(A("CONS"), S(A("COMP"), A("*"), S(A("CONS"), N(1), S(A("COMP"), A("dec:ten_pow"), S(A("COMP"), A("-"), S(A("CONS"), K(N(14)), N(6)))))), S(A("COMP"), A("/"), S(A("CONS"), N(2), N(5))))), S(A("COND"), S(A("COMP"), A("ge"), S(A("CONS"), S(A("COMP"), A("*"), S(A("CONS"), K(N(2)), S(A("COMP"), A("dec:mod"), S(A("CONS"), N(2), N(5))))), N(5))), K(N(1)), K(N(0))))), S(A("COMP"), A("-"), S(A("CONS"), N(3), N(6))), N(4)));
+DEF("dec:mul_sign",
+    S(A("COMP"), A("dec:r14b"), S(A("CONS"), S(A("COND"), N(3), S(A("COMP"), A("-"), S(A("CONS"), K(N(0)), N(1))), N(1)), N(2))));
+DOC("Two decimals compared at one scale.");
+DEF("dec:ge",
+    S(A("COMP"), A("ge"), S(A("CONS"), N(1), N(2)), A("dec:align"), S(A("CONS"), S(A("COMP"), A("dec:of"), N(1)), S(A("COMP"), A("dec:of"), N(2)))));
+DOC("How many fraction digits a quotient keeps: fourteen significant digits in all, so a mantissa stays under ten to the fifteen and inside the integers every host holds exactly.");
+DEF("dec:fdigits",
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(N(0)))), K(N(14)), S(A("COND"), S(A("COMP"), A("lt"), S(A("CONS"), S(A("COMP"), A("length"), A("chars"), A("system:numtext")), K(N(14)))), S(A("COMP"), A("-"), S(A("CONS"), K(N(14)), S(A("COMP"), A("length"), A("chars"), A("system:numtext")))), K(N(0)))));
+DOC("Long division begins: <quotient, remainder, divisor, digits to go, negative, fraction digits> from two aligned mantissas.");
+DEF("dec:div_start",
+    S(A("CONS"), S(A("COMP"), A("/"), S(A("CONS"), S(A("COMP"), A("dec:abs"), N(1)), S(A("COMP"), A("dec:abs"), N(2)))), S(A("COMP"), A("-"), S(A("CONS"), S(A("COMP"), A("dec:abs"), N(1)), S(A("COMP"), A("*"), S(A("CONS"), S(A("COMP"), A("/"), S(A("CONS"), S(A("COMP"), A("dec:abs"), N(1)), S(A("COMP"), A("dec:abs"), N(2)))), S(A("COMP"), A("dec:abs"), N(2)))))), S(A("COMP"), A("dec:abs"), N(2)), S(A("COMP"), A("+"), S(A("CONS"), S(A("COMP"), A("dec:fdigits"), S(A("COMP"), A("/"), S(A("CONS"), S(A("COMP"), A("dec:abs"), N(1)), S(A("COMP"), A("dec:abs"), N(2))))), K(N(1)))), S(A("COMP"), A("not"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("lt"), S(A("CONS"), N(1), K(N(0)))), S(A("COMP"), A("lt"), S(A("CONS"), N(2), K(N(0))))))), S(A("COMP"), A("dec:fdigits"), S(A("COMP"), A("/"), S(A("CONS"), S(A("COMP"), A("dec:abs"), N(1)), S(A("COMP"), A("dec:abs"), N(2)))))));
+DOC("One digit per step: the remainder times ten over the divisor, until one digit past the kept ones is had.");
+DEF("dec:div_loop",
+    S(A("WHILE"), S(A("COMP"), A("gt"), S(A("CONS"), N(4), K(N(0)))), S(A("CONS"), S(A("COMP"), A("+"), S(A("CONS"), S(A("COMP"), A("*"), S(A("CONS"), N(1), K(N(10)))), S(A("COMP"), A("/"), S(A("CONS"), S(A("COMP"), A("*"), S(A("CONS"), N(2), K(N(10)))), N(3))))), S(A("COMP"), A("-"), S(A("CONS"), S(A("COMP"), A("*"), S(A("CONS"), N(2), K(N(10)))), S(A("COMP"), A("*"), S(A("CONS"), S(A("COMP"), A("/"), S(A("CONS"), S(A("COMP"), A("*"), S(A("CONS"), N(2), K(N(10)))), N(3))), N(3))))), N(3), S(A("COMP"), A("-"), S(A("CONS"), N(4), K(N(1)))), N(5), N(6))));
+DOC("The extra digit rounds the kept ones half away from zero, as SQL ROUND and the host round primitive do.");
+DEF("dec:div_round",
+    S(A("CONS"), S(A("COMP"), A("+"), S(A("CONS"), S(A("COMP"), A("/"), S(A("CONS"), N(1), K(N(10)))), S(A("COND"), S(A("COMP"), A("ge"), S(A("CONS"), S(A("COMP"), A("dec:mod10"), N(1)), K(N(5)))), K(N(1)), K(N(0))))), N(6), N(5)));
+DOC("The quotient takes the sign the operands disagree on.");
+DEF("dec:div_sign",
+    S(A("CONS"), S(A("COND"), N(3), S(A("COMP"), A("-"), S(A("CONS"), K(N(0)), N(1))), N(1)), N(2)));
+DOC("THE QUOTIENT OF TWO DECIMALS, exact to fourteen significant digits and rounded half away from zero: long division over the aligned mantissas, so no intermediate leaves the integers every host holds exactly. 2677 / 5 is 535.4, 1 / 3 is 0.33333333333333, 2 / 3 is 0.66666666666667; a zero divisor fails as integer division does. A rule that says divided by compiles to this, whatever its operands, so a share of two counts is the decimal it is.");
+DEF("dec:div",
+    S(A("COMP"), A("dec:mk"), A("dec:div_sign"), A("dec:div_round"), A("dec:div_loop"), A("dec:div_start"), A("dec:align"), S(A("CONS"), S(A("COMP"), A("dec:of14"), N(1)), S(A("COMP"), A("dec:of14"), N(2)))));
+DOC("THE SQUARE ROOT OF A DECIMAL, exact to fourteen significant digits and rounded half away from zero, as a quotient is (dec:div): the digit-pair method over integers, so no intermediate leaves the integers every host holds exactly. <a, b> to the root of a, a calculation`s first operand (a rule that says `is the square root of` compiles to this with the one column twice). A value x of mantissa m at scale s keeps f fraction digits, fourteen less the digits of its root`s whole part and fourteen under 1 (dec:sqrt_f), and the root is the whole root of m times ten to the 2f - s, over ten to the f. That number has up to twenty-eight digits, so it is never made: its digits are taken two at a time (dec:sqrt_pairs), each pair brought down beside the remainder r and the next digit d the greatest with (20p + d) d at most r, p the root so far (dec:sqrt_step, dec:sqrt_digit). The root so far has at most fourteen digits and a remainder at most twice it, so every product stays under ten to the sixteen. The last remainder rounds: the root is past the half exactly when r exceeds p (dec:sqrt_fin). 2 is 1.4142135623731, 9 is 3, 0.25 is 0.5; zero is zero; a negative has no root and answers #, and a rule`s rows are those whose value is not negative (derive:calc_on).");
+DEF("dec:sqrt",
+    S(A("COMP"), A("dec:sqrt_of"), A("dec:of14"), N(1)));
+DEF("dec:sqrt_of",
+    S(A("COND"), S(A("COMP"), A("lt"), S(A("CONS"), N(2), K(N(0)))), K(A("#")), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(2), K(N(0)))), A("id"), S(A("COMP"), A("dec:sqrt_fin"), A("dec:sqrt_loop"), A("dec:sqrt_start")))));
+DOC("A decimal <decimal, m, s> to <root so far 0, remainder 0, the digit pairs of m times ten to the 2f - s, f>.");
+DEF("dec:sqrt_start",
+    S(A("COMP"), S(A("CONS"), K(N(0)), K(N(0)), S(A("COMP"), A("dec:sqrt_pairs"), S(A("CONS"), N(1), S(A("COMP"), A("-"), S(A("CONS"), S(A("COMP"), A("*"), S(A("CONS"), K(N(2)), N(3))), N(2))))), N(3)), S(A("CONS"), N(2), N(3), S(A("COMP"), A("dec:sqrt_f"), S(A("CONS"), N(2), N(3))))));
+DOC("<m, s> to the fraction digits the root keeps (dec:sqrt_f0 of the whole part), and half the scale rounded up where that is more, so the pairs taken are whole.");
+DEF("dec:sqrt_f",
+    S(A("COMP"), S(A("COND"), S(A("COMP"), A("lt"), S(A("CONS"), S(A("COMP"), A("*"), S(A("CONS"), K(N(2)), N(1))), N(2))), S(A("COMP"), A("/"), S(A("CONS"), S(A("COMP"), A("+"), S(A("CONS"), N(2), K(N(1)))), K(N(2)))), N(1)), S(A("CONS"), S(A("COMP"), A("dec:sqrt_f0"), A("/"), S(A("CONS"), N(1), S(A("COMP"), A("dec:ten_pow"), N(2)))), N(2))));
+DOC("The whole part n of a value to the fraction digits its root keeps: fourteen where n is 0, else fourteen less the digits of n`s root, half the digits of n rounded up.");
+DEF("dec:sqrt_f0",
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(N(0)))), K(N(14)), S(A("COMP"), S(A("COND"), S(A("COMP"), A("lt"), S(A("CONS"), A("id"), K(N(14)))), S(A("COMP"), A("-"), S(A("CONS"), K(N(14)), A("id"))), K(N(0))), A("/"), S(A("CONS"), S(A("COMP"), A("+"), S(A("CONS"), S(A("COMP"), A("length"), A("chars"), A("system:numtext")), K(N(1)))), K(N(2))))));
+DOC("<m, e> to the digits of m and e zeros after them, two at a time as numbers, a zero put first where their count is odd.");
+DEF("dec:sqrt_pairs",
+    S(A("COMP"), N(1), S(A("WHILE"), S(A("COMP"), A("not"), A("null"), N(2)), S(A("CONS"), S(A("COMP"), A("apndr"), S(A("CONS"), N(1), S(A("COMP"), A("cn:atoi"), A("implode"), S(A("CONS"), K(A("")), S(A("COMP"), A("read:firstn"), S(A("CONS"), K(N(2)), N(2))))))), S(A("COMP"), A("read:dropn"), S(A("CONS"), K(N(2)), N(2))))), S(A("CONS"), K(PHI()), A("dec:sqrt_digits"))));
+DEF("dec:sqrt_digits",
+    S(A("COMP"), A("dec:sqrt_even"), A("theta:flatten"), S(A("CONS"), S(A("COMP"), A("chars"), A("system:numtext"), N(1)), S(A("COMP"), S(A("ALPHA"), K(A("0"))), A("theta:iota"), N(2)))));
+DEF("dec:sqrt_even",
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("-"), S(A("CONS"), A("length"), S(A("COMP"), A("*"), S(A("CONS"), K(N(2)), S(A("COMP"), A("/"), S(A("CONS"), A("length"), K(N(2)))))))), K(N(1)))), S(A("COMP"), A("apndl"), S(A("CONS"), K(A("0")), A("id"))), A("id")));
+DEF("dec:sqrt_loop",
+    S(A("WHILE"), S(A("COMP"), A("not"), A("null"), N(3)), A("dec:sqrt_step")));
+DOC("One pair: <p, r, pairs, f> to the same with the next pair brought down and its digit taken.");
+DEF("dec:sqrt_step",
+    S(A("COMP"), A("dec:sqrt_put"), S(A("CONS"), N(1), S(A("COMP"), A("+"), S(A("CONS"), S(A("COMP"), A("*"), S(A("CONS"), N(2), K(N(100)))), S(A("COMP"), N(1), N(3)))), S(A("COMP"), A("tl"), N(3)), N(4))));
+DEF("dec:sqrt_put",
+    S(A("COMP"), S(A("CONS"), S(A("COMP"), A("+"), S(A("CONS"), S(A("COMP"), A("*"), S(A("CONS"), N(1), K(N(10)))), N(5))), S(A("COMP"), A("-"), S(A("CONS"), N(2), S(A("COMP"), A("*"), S(A("CONS"), S(A("COMP"), A("+"), S(A("CONS"), S(A("COMP"), A("*"), S(A("CONS"), K(N(20)), N(1))), N(5))), N(5))))), N(3), N(4)), S(A("CONS"), N(1), N(2), N(3), N(4), S(A("COMP"), A("dec:sqrt_digit"), S(A("CONS"), N(1), N(2))))));
+DOC("<p, r> to the greatest digit d with (20p + d) d at most r, from 9 down.");
+DEF("dec:sqrt_digit",
+    S(A("COMP"), N(1), S(A("WHILE"), S(A("COMP"), A("gt"), S(A("CONS"), S(A("COMP"), A("*"), S(A("CONS"), S(A("COMP"), A("+"), S(A("CONS"), S(A("COMP"), A("*"), S(A("CONS"), K(N(20)), N(2))), N(1))), N(1))), N(3))), S(A("CONS"), S(A("COMP"), A("-"), S(A("CONS"), N(1), K(N(1)))), N(2), N(3))), S(A("CONS"), K(N(9)), N(1), N(2))));
+DEF("dec:sqrt_fin",
+    S(A("COMP"), A("dec:mk"), S(A("CONS"), S(A("COMP"), A("+"), S(A("CONS"), N(1), S(A("COND"), S(A("COMP"), A("gt"), S(A("CONS"), N(2), N(1))), K(N(1)), K(N(0))))), N(4))));
+DEF("read:rule_idx",
+    S(A("COMP"), S(A("COND"), S(A("COMP"), A("null"), A("id")), K(N(0)), N(1)), A("read:pos1")));
+DEF("read:rule_isdigits",
+    S(A("COMP"), A("fp:and_all"), S(A("COMP"), S(A("ALPHA"), A("charisdigit")), A("id"))));
+DOC("THE LAMBDA RENDERER (the prerequisite for a host evaluating the shared case table): system:show renders ANY value as text. Four engine hosts each carry a PRIVATE show() -- thin.py and its twins in engine/java, engine/csharp, engine/rust -- and the four hosts carry none at all, which is exactly why no host could ever run the case table: the host contract is six lines that print out[0], so the text has to be built HERE. A renderer is a function, not a law, so lambda is where it belongs, by the same argument that moved the base into the kernels. The int/str split is the whole difficulty, since a renderer must print 42 and the STRING 42 differently while the atom domain holds both: eq does NOT coerce (the case table has pinned eq<1,1-as-text> = F since long before this) and implode stringifies any atom, so isnum(x) <=> not eq<x, implode<empty, <x>>> is total with no new primitive. Empty sequence answers the empty parens and a one-sequence answers a single parenthesised item, transcribing the renderer python already runs rather than inventing a convention. BOTTOM is deliberately absent: bottom is the mu refusing, not a value, and every f(bottom) is bottom, so NO lambda def can branch on it -- which is why the table must be driven one case per invocation, where a host own refusal shows at the boundary and the driver compares it.");
+
+DEF("system:isnum",
+    S(A("COMP"), A("not"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("CONS"), A("id"))))))));
+
+DEF("system:numtext",
+    S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("CONS"), A("id")))));
+
+DOC("render:json is MATH -- a structural fold from the value to text, the same shape as system:show above and differing only in its quoting and brackets. It was a HOST PRIM in five places (engine/rust's v_json plus the python/java/C# mirrors and the js head), and it is declared NOWHERE in the metamodel: resolution.md registers 44 render functions (render:canvas, render:headerbar, render:titletext ...) and render:json is not among them, because those emit WIDGETS -- a real boundary -- while this one only emits characters. A fold over a value that produces a string has no boundary in it, so it is lambda, and being a compiled DEF it needs no registration row. JSON differs from show in exactly three places: numbers stay bare but strings take DOUBLE quotes with escapes (the quote_str base op, present in every reducer), the brackets are square, and the separator carries no space. null is tested FIRST for the same reason system:show tests it first -- PHI answers T to `atom` as well as to `null`, so the atom arm would otherwise capture the empty sequence and quote it. The count is twenty: resolution.md registers nineteen controls (render:canvas, render:headerbar, render:titletext ...) plus render:html the html layout engine; render:json is still not among the twenty.");
+
+DOC("ntoa IS system:numtext WITH ITS GUARD. numtext is implode . <K(''), <id>>, which stringifies ANY atom, but ntoa is strict -- js throws `ntoa on non-number' and every twin bottoms -- and lambda calls it at seven sites, so dropping the guard would silently start accepting strings there. system:isnum supplies it: it is not.eq<id, implode.<K(''),<id>>>, true exactly when an atom differs from its own string spelling, which is total because eq does not coerce (case:eq-nateq pins eq<1,'1'> = F). The else arm is 1 . K(PHI) -- selector 1 on the empty sequence -- because bottom is not a value lambda can name, so the only way to MEAN bottom is to apply something that has none.");
+
+DEF("ntoa",
+    S(A("COND"), A("system:isnum"), A("system:numtext"),
+       S(A("COMP"), N(1), K(PHI()))));
+
+DOC("quote_str is the JSON spelling of a string, and it is sl:slug's construction again -- chars, a per-character COND, implode -- which is the third time that shape has retired a boundary op (slug, render:json_seq, now this). The escape table is four rows because JSON needs no more for the atoms this store carries: backslash and quote double, newline and return take their letter forms. The literals survive the polyglot embedding because all five host grammars read the same escapes: A(chr(92)) is one backslash to CPython, rustc, javac, Roslyn and bun alike, and lambda already relies on this for the newline in main:report_text. quote_str bottoms on a non-string exactly as before -- not by a guard here, but because chars is strict and a bottom operand poisons the fold (Backus 11.2.1: a sequence with bottom as an element IS bottom).");
+
+DOC("strip_prefix is POLICY-FREE, and that is the whole reason it can be lambda: the parity ledger's ruling is `<prefix, s> -> tail-or-s, policy-free', so at pre == s the tail is the empty string and NO guard trims it. The js head carried a `t.length > pre.length' guard once, every host was transliterated from it, and identical siblings cannot disagree about their common ancestor -- the four engine kernels never had it, which is how the split was finally seen. Written here the guard cannot come back: take n and compare, drop n or answer the operand. Character arithmetic only, over chars / theta:take / theta:drop / implode, so an empty prefix takes phi, compares equal, drops nothing, and a prefix longer than the operand takes fewer characters, compares unequal, and answers the operand -- the three edges a guard can get wrong.");
+
+DOC("THE CHAR PREDICATES as range tests, which is all they ever were: c is upper iff 'A' <= c <= 'Z'. Two things the naive spelling gets wrong and these do not. FIRST CHARACTER -- the js head's own comment records that comparing the WHOLE string answered charisup('zebra') = 'zebra' where seven hosts answered on the leading char, so 1 . chars is the operand, not id. And the EMPTY guard -- chars:'' is phi and a selector on phi has no value, while every host answers F, so null . chars is tested first. Safe under BOTH comparator regimes, which is why these can move while charup/chardown and escape_html cannot: the only mixed comparison that arises is a digit against a letter (ge<'7','A'>), and a coercing host finds 'A' non-numeric and falls to the lexical compare the hosts do directly, so the two comparator regimes cannot separate them here.");
+
+DEF("charisup",
+    S(A("COND"), S(A("COMP"), A("null"), A("chars")), K(A("F")),
+       S(A("COMP"), A("and"),
+          S(A("CONS"),
+             S(A("COMP"), A("ge"), S(A("CONS"), S(A("COMP"), N(1), A("chars")), K(A("A")))),
+             S(A("COMP"), A("le"), S(A("CONS"), S(A("COMP"), N(1), A("chars")), K(A("Z"))))))));
+
+DEF("charislow",
+    S(A("COND"), S(A("COMP"), A("null"), A("chars")), K(A("F")),
+       S(A("COMP"), A("and"),
+          S(A("CONS"),
+             S(A("COMP"), A("ge"), S(A("CONS"), S(A("COMP"), N(1), A("chars")), K(A("a")))),
+             S(A("COMP"), A("le"), S(A("CONS"), S(A("COMP"), N(1), A("chars")), K(A("z"))))))));
+
+DEF("charisdigit",
+    S(A("COND"), S(A("COMP"), A("null"), A("chars")), K(A("F")),
+       S(A("COMP"), A("and"),
+          S(A("CONS"),
+             S(A("COMP"), A("ge"), S(A("CONS"), S(A("COMP"), N(1), A("chars")), K(A("0")))),
+             S(A("COMP"), A("le"), S(A("CONS"), S(A("COMP"), N(1), A("chars")), K(A("9"))))))));
+
+DEF("strip_prefix:n",
+    S(A("COMP"), A("length"), A("chars"), N(1)));
+
+DEF("strip_prefix:head",
+    S(A("COMP"), A("implode"),
+       S(A("CONS"), K(A("")),
+          S(A("COMP"), A("theta:take"),
+             S(A("CONS"), S(A("COMP"), A("chars"), N(2)), A("strip_prefix:n"))))));
+
+DEF("strip_prefix",
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("strip_prefix:head"), N(1))),
+       S(A("COMP"), A("implode"),
+          S(A("CONS"), K(A("")),
+             S(A("COMP"), A("theta:drop"),
+                S(A("CONS"), S(A("COMP"), A("chars"), N(2)), A("strip_prefix:n"))))),
+       N(2)));
+
+DOC("escape_html, the fourth op sl:slug's construction retires, and the only one that CHANGES an answer. The engines stringify an integer operand (escape_html:7 = '7'); the hosts refuse it, and case:escape-html-int-stringifies has recorded that split as one of the seven coercion rows. Lambda settles it toward the hosts without a guard: chars is strict on a non-string, and Backus 11.2.1 makes a sequence with bottom as an element BE bottom, so the fold poisons and the whole application has no value. That is the ruling `lambda is just math' applied where it bites -- escape_html's declared domain is text (resolution.md types it text -> html-text), and stringifying a number was the base quietly widening its own domain. Six coercion rows remain and they are the comparator's, not this one's.");
+
+DOC("`or' WAS ALREADY LAMBDA, under another name. fp:or2 is COND(1, K('T'), 2) -- test the first, answer T, else answer the second -- which is Backus's or (11.2.3) exactly, short-circuiting. Meanwhile the four HOSTS never carried an `or' prim at all: the base audit found it in engine/rust's register_base and in no host derived fact type, invisible because lambda called it zero times, so THIN = COMPLETE BASE was quietly false in four hosts for as long as they have existed. One alias closes the gap in all eight at once and makes four engine prims deletable, which is the whole shape of this work in one line: the thing was written, it was correct, and it was not connected.");
+
+DOC("charup and chardown as a LITERAL RELATION, which is Codd 2.3.5's own escape -- `constants entering as literal relations'. Lambda has no character arithmetic (no ord, no chr), so the c-to-C map cannot be computed; it has to be tabulated, and trans over the two alphabets IS the table: trans<<a..z>,<A..Z>> = <<a,A>,<b,B>,...>. The lookup is distl to pair the operand with every row, ALPHA to keep the matching row's image and drop the rest, INSERT(cat) to concatenate, 1 to take it. The certified semantics is NOT `uppercase the string' -- charup('zebra') is 'Z', the raised character ALONE, which the js head's own comment records as the outlier bug it once had -- so the operand of the lookup is 1 . chars and a miss answers the whole operand unchanged.");
+
+DEF("charup:pairs",
+    S(A("COMP"), A("trans"),
+       S(A("CONS"),
+          S(A("COMP"), A("chars"), K(A("abcdefghijklmnopqrstuvwxyz"))),
+          S(A("COMP"), A("chars"), K(A("ABCDEFGHIJKLMNOPQRSTUVWXYZ"))))));
+
+DEF("chardown:pairs",
+    S(A("COMP"), A("trans"),
+       S(A("CONS"),
+          S(A("COMP"), A("chars"), K(A("ABCDEFGHIJKLMNOPQRSTUVWXYZ"))),
+          S(A("COMP"), A("chars"), K(A("abcdefghijklmnopqrstuvwxyz"))))));
+
+DEF("charmap:pick",
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(1), S(A("COMP"), N(1), N(2)))),
+       S(A("CONS"), S(A("COMP"), N(2), N(2))),
+       K(PHI())));
+
+DEF("charup",
+    S(A("COND"), A("charislow"),
+       S(A("COMP"), N(1), S(A("INSERT"), A("cat")), A("theta:append_phi"),
+          S(A("COMP"), S(A("ALPHA"), A("charmap:pick")),
+             S(A("COMP"), A("distl"),
+                S(A("CONS"), S(A("COMP"), N(1), A("chars")), A("charup:pairs"))))),
+       A("id")));
+
+DEF("chardown",
+    S(A("COND"), A("charisup"),
+       S(A("COMP"), N(1), S(A("INSERT"), A("cat")), A("theta:append_phi"),
+          S(A("COMP"), S(A("ALPHA"), A("charmap:pick")),
+             S(A("COMP"), A("distl"),
+                S(A("CONS"), S(A("COMP"), N(1), A("chars")), A("chardown:pairs"))))),
+       A("id")));
+
+DEF("or:boolp",
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A("T")))), K(A("T")),
+       S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A("F"))))));
+
+DEF("or",
+    S(A("COND"),
+       S(A("COMP"), A("and"),
+          S(A("CONS"), S(A("COMP"), A("or:boolp"), N(1)), S(A("COMP"), A("or:boolp"), N(2)))),
+       A("fp:or2"),
+       S(A("COMP"), N(1), K(PHI()))));
+
+DEF("escape_html:esc",
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A("&")))), K(A("&amp;")),
+       S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A("<")))), K(A("&lt;")),
+          S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A(">")))), K(A("&gt;")),
+             S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A("\"")))), K(A("&quot;")),
+                A("id"))))));
+
+DEF("escape_html",
+    S(A("COMP"), A("implode"),
+       S(A("CONS"), K(A("")), S(A("ALPHA"), A("escape_html:esc"))),
+       A("chars")));
+
+DOC("A PATH SEGMENT IS A VALUE, AND A VALUE MAY CONTAIN THE DELIMITER. The base store's Function collection holds identifiers named / and + and 10.0.0.0/8, and an href that splices them raw between slashes answers a different address than the one it names -- /Function// is two empty segments, not the function called /. escape_uri is escape_html's sibling over chars: the delimiters and the characters that end an attribute or a query become their percent forms, everything else passes, and the container decodes each segment back before it hands the address to lambda. It escapes exactly what would change the address; a letter is a letter on every host.");
+DEF("escape_uri:esc",
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A("%")))), K(A("%25")),
+       S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A("/")))), K(A("%2F")),
+          S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A("?")))), K(A("%3F")),
+             S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A("#")))), K(A("%23")),
+                S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A(" ")))), K(A("%20")),
+                   S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A("'")))), K(A("%27")),
+                      S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A("&")))), K(A("%26")),
+                         S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A("+")))), K(A("%2B")),
+                            S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A("\"")))), K(A("%22")),
+                               A("id")))))))))));
+DEF("escape_uri",
+    S(A("COMP"), A("implode"),
+       S(A("CONS"), K(A("")), S(A("ALPHA"), A("escape_uri:esc"))),
+       A("chars")));
+
+DEF("quote_str:esc",
+    S(A("COND"), S(A("COMP"), A("lt"), S(A("CONS"), K(A("\\")), A("id"))), A("id"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A("\\")))), K(A("\\\\")), S(A("COND"), S(A("COMP"), A("lt"), S(A("CONS"), K(A("\"")), A("id"))), A("id"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A("\"")))), K(A("\\\"")), S(A("COND"), S(A("COMP"), A("lt"), S(A("CONS"), A("id"), K(A(" ")))), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A("\n")))), K(A("\\n")), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A("\r")))), K(A("\\r")), A("quote_str:ctl"))), A("id")))))));
+DOC("AND EVERY OTHER CONTROL CHARACTER IS ESCAPED, AS JSON REQUIRES. quote_str escaped four characters, the backslash, the quote, newline and return, and let the other thirty below the space through raw. JSON forbids a raw control character inside a string (RFC 8259, section 7), and JSON.parse refuses one, which is how the store reads back the rows compile:json_val writes and how the router reads a verb's answer. So a tab in a customer's message made invalid JSON of any answer or body that carried it. The case table, which records each answer as JSON, holds two: case:txn-surrogate and case:txn-surrogates answer a surrogate with its separator U+001F, recorded as the six characters of its escape. quote_str:ctl escapes the rest as JSON.stringify does: a tab, a backspace and a form feed by their letters, everything else as backslash-u and four lowercase hex digits. The characters are compared with the space by lt, which compares two strings, so an ordinary character costs one comparison more. The host's carrier reader, LAMBDATEXT, reads the new escapes back, so a carrier ui:st writes through quote_str stays readable.");
+DEF("quote_str:ctl",
+    S(A("COMP"), N(2), S(A("COMP"), A("theta:find_desc"), S(A("CONS"), A("id"), A("quote_str:ctls")))));
+DEF("quote_str:ctls",
+    S(A("COMP"), A("cat"), S(A("CONS"),
+       S(A("COMP"), A("cat"), S(A("CONS"),
+          K(S(S(A("\u0000"), A("\\u0000")), S(A("\u0001"), A("\\u0001")), S(A("\u0002"), A("\\u0002")), S(A("\u0003"), A("\\u0003")), S(A("\u0004"), A("\\u0004")), S(A("\u0005"), A("\\u0005")), S(A("\u0006"), A("\\u0006")), S(A("\u0007"), A("\\u0007")), S(A("\u0008"), A("\\b")))),
+          K(S(S(A("\u0009"), A("\\t")), S(A("\u000b"), A("\\u000b")), S(A("\u000c"), A("\\f")), S(A("\u000e"), A("\\u000e")), S(A("\u000f"), A("\\u000f")), S(A("\u0010"), A("\\u0010")), S(A("\u0011"), A("\\u0011")), S(A("\u0012"), A("\\u0012")), S(A("\u0013"), A("\\u0013")))))),
+       S(A("COMP"), A("cat"), S(A("CONS"),
+          K(S(S(A("\u0014"), A("\\u0014")), S(A("\u0015"), A("\\u0015")), S(A("\u0016"), A("\\u0016")), S(A("\u0017"), A("\\u0017")), S(A("\u0018"), A("\\u0018")), S(A("\u0019"), A("\\u0019")), S(A("\u001a"), A("\\u001a")), S(A("\u001b"), A("\\u001b")), S(A("\u001c"), A("\\u001c")))),
+          K(S(S(A("\u001d"), A("\\u001d")), S(A("\u001e"), A("\\u001e")), S(A("\u001f"), A("\\u001f")))))))));
+
+DEF("quote_str",
+    S(A("COMP"), A("implode"),
+       S(A("CONS"), K(A("")),
+          S(A("CONS"), K(A("\"")),
+             S(A("COMP"), A("implode"),
+                S(A("CONS"), K(A("")), S(A("ALPHA"), A("quote_str:esc"))),
+                A("chars")),
+             K(A("\""))))));
+
+DOC("A JSON TEXT READ IN LAMBDA. <text> to its value: an object is <{}, <<name, value>, ...>>, the tagged pair render:json writes, an array its sequence, a string its text, a whole number a number, and true, false, null and any other word its text. The text is read as a stream of its characters (theta:stream), so each step pays for one character. An escape of b, f or u is kept as written, backslash and all, since the five host languages do not spell those characters alike in lambda`s text. fs:read is the only host call a file`s JSON needs.");
+DEF("json:read",
+    S(A("COMP"), N(1), A("json:val"), A("theta:stream"), A("chars")));
+DOC("<stream> to <value, the stream after it>, past any white space before it.");
+DEF("json:val",
+    S(A("COMP"), A("json:pick"), A("json:ws")));
+DEF("json:pick",
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(1), K(A("{")))), S(A("COMP"), A("json:obj"), N(2)), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(1), K(A("[")))), S(A("COMP"), A("json:arr"), N(2)), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(1), K(A("\"")))), S(A("COMP"), A("json:str"), N(2)), A("json:word")))));
+DEF("json:sp",
+    S(A("COMP"), A("theta:member"), S(A("CONS"), A("id"), K(S(A(" "), A("\n"), A("\r"), A("\t"))))));
+DEF("json:delim",
+    S(A("COMP"), A("theta:member"), S(A("CONS"), A("id"), K(S(A(" "), A("\n"), A("\r"), A("\t"), A(","), A("}"), A("]"), A(":"))))));
+DOC("<stream> to the stream past its white space.");
+DEF("json:ws",
+    S(A("WHILE"), S(A("COND"), A("null"), K(A("F")), S(A("COMP"), A("json:sp"), N(1))), N(2)));
+DOC("<stream after an opening quote> to <the string`s text, the stream after its closing quote>.");
+DEF("json:str",
+    S(A("COMP"), A("json:str_end"), S(A("WHILE"), S(A("COMP"), A("not"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(2)), K(A("\""))))), A("json:str_step")), S(A("CONS"), K(PHI()), A("id"))));
+DEF("json:str_end",
+    S(A("CONS"), S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), N(1))), S(A("COMP"), N(2), N(2))));
+DEF("json:str_step",
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(2)), K(A("\\")))), S(A("CONS"), S(A("COMP"), A("apndr"), S(A("CONS"), N(1), S(A("COMP"), A("json:unesc"), N(1), N(2), N(2)))), S(A("COMP"), N(2), N(2), N(2))), S(A("CONS"), S(A("COMP"), A("apndr"), S(A("CONS"), N(1), S(A("COMP"), N(1), N(2)))), S(A("COMP"), N(2), N(2)))));
+DOC("<the character after a backslash> to what the escape stands for.");
+DEF("json:unesc",
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A("n")))), K(A("\n")), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A("t")))), K(A("\t")), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A("r")))), K(A("\r")), S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), A("id"), K(S(A("b"), A("f"), A("u"))))), S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("CONS"), K(A("\\")), A("id")))), A("id"))))));
+DOC("<stream at a bare word> to <its scalar, the stream after it>: the characters up to white space or punctuation.");
+DEF("json:word",
+    S(A("COMP"), A("json:word_end"), S(A("WHILE"), S(A("COND"), S(A("COMP"), A("null"), N(2)), K(A("F")), S(A("COMP"), A("not"), S(A("COMP"), A("json:delim"), N(1), N(2)))), S(A("CONS"), S(A("COMP"), A("apndr"), S(A("CONS"), N(1), S(A("COMP"), N(1), N(2)))), S(A("COMP"), N(2), N(2)))), S(A("CONS"), K(PHI()), A("id"))));
+DEF("json:word_end",
+    S(A("CONS"), S(A("COMP"), A("json:scalar"), A("implode"), S(A("CONS"), K(A("")), N(1))), N(2)));
+DOC("<word> to a number when it is a whole number, and to itself otherwise.");
+DEF("json:scalar",
+    S(A("COND"), A("net:alldigits"), A("cn:atoi"), S(A("COND"), A("json:isneg"), S(A("COMP"), A("-"), S(A("CONS"), K(N(0)), S(A("COMP"), A("cn:atoi"), A("json:tail_text")))), A("id"))));
+DEF("json:isneg",
+    S(A("COND"), S(A("COMP"), A("null"), A("chars")), K(A("F")), S(A("COMP"), A("and"), S(A("CONS"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), A("chars")), K(A("-")))), S(A("COMP"), A("net:alldigits"), A("json:tail_text"))))));
+DEF("json:tail_text",
+    S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("COMP"), A("tl"), A("chars")))));
+DOC("<stream after {> to <<{}, its members>, the stream after }>.");
+DEF("json:obj",
+    S(A("COMP"), A("json:obj_end"), S(A("WHILE"), S(A("COMP"), A("not"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(2)), K(A("}"))))), S(A("COMP"), A("json:more"), S(A("CONS"), N(1), S(A("COMP"), A("json:member"), N(2))))), S(A("CONS"), K(PHI()), A("json:ws"))));
+DEF("json:obj_end",
+    S(A("CONS"), S(A("CONS"), K(A("{}")), N(1)), S(A("COMP"), N(2), N(2))));
+DOC("<stream at a member`s quoted name> to <<name, value>, the stream after the value>.");
+DEF("json:member",
+    S(A("COMP"), S(A("CONS"), S(A("CONS"), N(1), S(A("COMP"), N(1), N(2))), S(A("COMP"), N(2), N(2))), S(A("CONS"), N(1), S(A("COMP"), A("json:val"), N(2), A("json:ws"), N(2))), S(A("COMP"), A("json:str"), N(2))));
+DOC("<stream after [> to <its values, the stream after ]>.");
+DEF("json:arr",
+    S(A("COMP"), A("json:arr_end"), S(A("WHILE"), S(A("COMP"), A("not"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(2)), K(A("]"))))), S(A("COMP"), A("json:more"), S(A("CONS"), N(1), S(A("COMP"), A("json:val"), N(2))))), S(A("CONS"), K(PHI()), A("json:ws"))));
+DEF("json:arr_end",
+    S(A("CONS"), N(1), S(A("COMP"), N(2), N(2))));
+DOC("<items so far, <item, stream>> to <the items with it, the stream past a comma after it>.");
+DEF("json:more",
+    S(A("CONS"), S(A("COMP"), A("apndr"), S(A("CONS"), N(1), S(A("COMP"), N(1), N(2)))), S(A("COMP"), A("json:next"), N(2), N(2))));
+DEF("json:next",
+    S(A("COMP"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(1), K(A(",")))), S(A("COMP"), A("json:ws"), N(2)), A("id")), A("json:ws")));
+DOC("<object, name> to the value of its first member of that name, the empty sequence when it has none.");
+DEF("json:get",
+    S(A("COMP"), S(A("COND"), A("null"), A("id"), N(1)), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(2))), S(A("CONS"), S(A("COMP"), N(2), N(1))), K(PHI()))), A("distr"), S(A("CONS"), S(A("COMP"), N(2), N(1)), N(2))));
+
+DOC("A DECIMAL ROUNDED TO A SCALE, half away from zero as dec:div_round rounds and SQL ROUND does: <value, scale> to the decimal with at most that many fraction digits. A value with fewer is as it is.");
+DEF("dec:round",
+    S(A("COMP"), S(A("COND"), S(A("COMP"), A("le"), S(A("CONS"), S(A("COMP"), N(3), N(1)), N(2))), N(1), S(A("COMP"), S(A("COMP"), A("dec:mk"), S(A("CONS"), S(A("COND"), S(A("COMP"), A("lt"), S(A("CONS"), N(1), K(N(0)))), S(A("COMP"), A("-"), S(A("CONS"), K(N(0)), A("dec:round_q"))), A("dec:round_q")), N(2))), S(A("CONS"), S(A("COMP"), N(2), N(1)), N(2), S(A("COMP"), A("/"), S(A("CONS"), S(A("COMP"), A("dec:abs"), S(A("COMP"), N(2), N(1))), S(A("COMP"), A("dec:ten_pow"), S(A("COMP"), A("-"), S(A("CONS"), S(A("COMP"), A("-"), S(A("CONS"), S(A("COMP"), N(3), N(1)), N(2))), K(N(1)))))))))), S(A("CONS"), S(A("COMP"), A("dec:of"), N(1)), N(2))));
+DOC("<mantissa, scale, x>, x the magnitude kept to one digit past the scale, to x rounded to the scale: x / 10, and one more when the digit dropped is 5 or more.");
+DEF("dec:round_q",
+    S(A("COMP"), A("+"), S(A("CONS"), S(A("COMP"), A("/"), S(A("CONS"), N(3), K(N(10)))), S(A("COND"), S(A("COMP"), A("ge"), S(A("CONS"), S(A("COMP"), A("dec:mod10"), N(3)), K(N(5)))), K(N(1)), K(N(0))))));
+DEF("theta:or",
+    S(A("COND"), N(1), K(A("T")), S(A("COND"), N(2), K(A("T")), K(A("F")))));
+
+DEF("theta:take",
+    S(A("COMP"), S(A("ALPHA"), A("apply")), A("distr"), S(A("CONS"), S(A("COMP"), A("theta:iota"), S(A("COND"), S(A("COMP"), A("lt"), S(A("CONS"), N(2), S(A("COMP"), A("length"), N(1)))), N(2), S(A("COMP"), A("length"), N(1)))), N(1))));
+
+DEF("theta:drop",
+    S(A("COND"), S(A("COMP"), A("le"), S(A("CONS"), N(2), K(N(2)))), S(A("COMP"), N(1), S(A("WHILE"), S(A("COMP"), A("and"), S(A("CONS"), S(A("COMP"), A("not"), A("null"), N(1)), S(A("COMP"), A("not"), S(A("COMP"), A("eq"), S(A("CONS"), N(2), K(N(0))))))), S(A("CONS"), S(A("COMP"), A("tl"), N(1)), S(A("COMP"), A("-"), S(A("CONS"), N(2), K(N(1)))))), A("id")), S(A("COMP"), S(A("ALPHA"), A("apply")), A("distr"), S(A("CONS"), S(A("COMP"), S(A("ALPHA"), A("+")), A("distr"), S(A("CONS"), S(A("COMP"), A("theta:iota"), S(A("COMP"), A("-"), S(A("CONS"), S(A("COMP"), A("length"), N(1)), N(2)))), N(2))), N(1)))));
+
+DOC("THE KTH MEMBER IS THE SELECTOR (Backus 11.2.3), which reads it where it stands. Walked to with tl, as a host with no index of a list must, each step copied the rest of the list: most of a first compile`s column naming with no memo. theta:drop past its first few, and theta:take, select the members they keep for the same reason.");
+DEF("theta:nth",
+    S(A("COMP"), A("apply"), S(A("CONS"), S(A("COMP"), A("+"), S(A("CONS"), N(2), K(N(1)))), N(1))));
+
+DEF("theta:last",
+    S(A("COMP"), N(1), S(A("WHILE"), S(A("COMP"), A("not"), A("null"), N(2)), S(A("CONS"), S(A("COMP"), N(1), N(2)), S(A("COMP"), A("tl"), N(2)))), S(A("CONS"), K(A("?")), A("id"))));
+
+DEF("theta:butlast",
+    S(A("COMP"), N(1), S(A("WHILE"), S(A("COMP"), A("not"), A("null"), S(A("COMP"), A("tl"), N(2))), S(A("CONS"), S(A("COMP"), A("apndr"), S(A("CONS"), N(1), S(A("COMP"), N(1), N(2)))), S(A("COMP"), A("tl"), N(2)))), S(A("CONS"), K(PHI()), A("id"))));
+
+DOC("SLUG AS LAMBDA, not as a registered boundary op. slug is a COMPOSITE over the char base — chars, charisup, charislow, charisdigit, implode — not an irreducible reach into a host's string representation, so eight host copies of it were eight chances to disagree, and they took them: the hosts deleted non-alphanumerics and lowercased while the engine kernels substituted one underscore per run, so system:sqlname and system:ftid named the same thing differently in the two lineages. A lambda def SHADOWS a host prim (the mu consults DEFS before PRIMS, Backus 13.3.5 fetch-the-store-first), so this one definition displaces all eight without a single host edit. INSERT is a right fold, which is why the run-collapse looks at the FOLLOWING kept character rather than the preceding one: a non-alphanumeric contributes nothing when the tail is empty (that trims the trailing run) and nothing when the tail already starts with an underscore (that collapses the run), leaving only the leading underscore to strip afterwards. No `or` is used because no host registers one; nested COND is the disjunction.");
+
+DEF("slug:alnum",
+    S(A("COND"), A("charisup"), K(A("T")), S(A("COND"), A("charislow"), K(A("T")), A("charisdigit"))));
+
+DEF("slug:step",
+    S(A("COND"), S(A("COMP"), A("slug:alnum"), N(1)), A("apndl"), S(A("COND"), S(A("COMP"), A("null"), N(2)), N(2), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(2)), K(A("_")))), N(2), S(A("COMP"), A("apndl"), S(A("CONS"), K(A("_")), N(2)))))));
+
+DEF("slug:trimlead",
+    S(A("COND"), A("null"), A("id"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(1), K(A("_")))), A("tl"), A("id"))));
+
+DEF("slug",
+    S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("COMP"), A("slug:trimlead"), S(A("INSERT"), A("slug:step")), A("theta:append_phi"), A("chars")))));
+
+DEF("cn:atoi",
+    S(A("COMP"), N(1), S(A("WHILE"), S(A("COMP"), A("not"), A("null"), N(2)), S(A("CONS"), S(A("COMP"), A("+"), S(A("CONS"), S(A("COMP"), A("*"), S(A("CONS"), N(1), K(N(10)))), S(A("COMP"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A("0")))), K(N(0)), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A("1")))), K(N(1)), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A("2")))), K(N(2)), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A("3")))), K(N(3)), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A("4")))), K(N(4)), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A("5")))), K(N(5)), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A("6")))), K(N(6)), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A("7")))), K(N(7)), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A("8")))), K(N(8)), K(N(9))))))))))), S(A("COMP"), N(1), N(2))))), S(A("COMP"), A("tl"), N(2)))), S(A("CONS"), K(N(0)), S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A("{")))), K(PHI()), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A("}")))), K(PHI()), S(A("CONS"), A("id"))))), A("chars")))));
+
+DEF("theta:zip",
+    S(A("COMP"), N(1), S(A("WHILE"), S(A("COND"), S(A("COMP"), A("null"), N(2)), K(A("F")), S(A("COND"), S(A("COMP"), A("null"), N(3)), K(A("F")), K(A("T")))), S(A("CONS"), S(A("COMP"), A("apndr"), S(A("CONS"), N(1), S(A("CONS"), S(A("COMP"), N(1), N(2)), S(A("COMP"), N(1), N(3))))), S(A("COMP"), A("tl"), N(2)), S(A("COMP"), A("tl"), N(3)))), S(A("CONS"), K(PHI()), N(1), N(2))));
+
+DEF("theta:last3",
+    S(A("COMP"), A("reverse"), S(A("COMP"), A("read:firstn"), S(A("CONS"), K(N(3)), A("reverse")))));
+DOC("A TIMESTAMP PLUS A DURATION IS A TIMESTAMP (a calculated value, AREST.tex def:derive; ToS 5.3 refunds within 30 days of a charge). An instant is the ISO 8601 text the store files, in UTC (2026-11-01T00:00:00Z) or a date alone (2026-11-01); it is counted in seconds since 1970 (time:secs), the duration added in its unit, and said again as tpl:iso_fmt says an instant. The characters of an instant to <year, month, day, hour, minute, second>, a date`s time of day 0.");
+DEF("time:parts",
+    S(A("COND"), S(A("COMP"), A("gt"), S(A("CONS"), A("length"), K(N(10)))), S(A("CONS"), S(A("COMP"), A("cn:atoi"), A("implode"), S(A("CONS"), K(A("")), S(A("COMP"), A("theta:take"), S(A("CONS"), S(A("COMP"), A("theta:drop"), S(A("CONS"), A("id"), K(N(0)))), K(N(4)))))), S(A("COMP"), A("cn:atoi"), A("implode"), S(A("CONS"), K(A("")), S(A("COMP"), A("theta:take"), S(A("CONS"), S(A("COMP"), A("theta:drop"), S(A("CONS"), A("id"), K(N(5)))), K(N(2)))))), S(A("COMP"), A("cn:atoi"), A("implode"), S(A("CONS"), K(A("")), S(A("COMP"), A("theta:take"), S(A("CONS"), S(A("COMP"), A("theta:drop"), S(A("CONS"), A("id"), K(N(8)))), K(N(2)))))), S(A("COMP"), A("cn:atoi"), A("implode"), S(A("CONS"), K(A("")), S(A("COMP"), A("theta:take"), S(A("CONS"), S(A("COMP"), A("theta:drop"), S(A("CONS"), A("id"), K(N(11)))), K(N(2)))))), S(A("COMP"), A("cn:atoi"), A("implode"), S(A("CONS"), K(A("")), S(A("COMP"), A("theta:take"), S(A("CONS"), S(A("COMP"), A("theta:drop"), S(A("CONS"), A("id"), K(N(14)))), K(N(2)))))), S(A("COMP"), A("cn:atoi"), A("implode"), S(A("CONS"), K(A("")), S(A("COMP"), A("theta:take"), S(A("CONS"), S(A("COMP"), A("theta:drop"), S(A("CONS"), A("id"), K(N(17)))), K(N(2))))))), S(A("CONS"), S(A("COMP"), A("cn:atoi"), A("implode"), S(A("CONS"), K(A("")), S(A("COMP"), A("theta:take"), S(A("CONS"), S(A("COMP"), A("theta:drop"), S(A("CONS"), A("id"), K(N(0)))), K(N(4)))))), S(A("COMP"), A("cn:atoi"), A("implode"), S(A("CONS"), K(A("")), S(A("COMP"), A("theta:take"), S(A("CONS"), S(A("COMP"), A("theta:drop"), S(A("CONS"), A("id"), K(N(5)))), K(N(2)))))), S(A("COMP"), A("cn:atoi"), A("implode"), S(A("CONS"), K(A("")), S(A("COMP"), A("theta:take"), S(A("CONS"), S(A("COMP"), A("theta:drop"), S(A("CONS"), A("id"), K(N(8)))), K(N(2)))))), K(N(0)), K(N(0)), K(N(0)))));
+DOC("<year, month, day> to the days from 1970-01-01 to that civil date, the inverse of tpl:civil: the year counted from March, its era of 400 years and the day of that era.");
+DEF("time:days",
+    S(A("COMP"), S(A("COMP"), A("-"), S(A("CONS"), S(A("COMP"), A("+"), S(A("CONS"), S(A("COMP"), A("*"), S(A("CONS"), N(1), K(N(146097)))), S(A("COMP"), A("+"), S(A("CONS"), S(A("COMP"), A("-"), S(A("CONS"), S(A("COMP"), A("+"), S(A("CONS"), S(A("COMP"), A("*"), S(A("CONS"), N(2), K(N(365)))), S(A("COMP"), A("/"), S(A("CONS"), N(2), K(N(4)))))), S(A("COMP"), A("/"), S(A("CONS"), N(2), K(N(100)))))), N(3))))), K(N(719468)))), S(A("CONS"), S(A("COMP"), A("/"), S(A("CONS"), N(1), K(N(400)))), S(A("COMP"), A("-"), S(A("CONS"), N(1), S(A("COMP"), A("*"), S(A("CONS"), S(A("COMP"), A("/"), S(A("CONS"), N(1), K(N(400)))), K(N(400)))))), S(A("COMP"), A("-"), S(A("CONS"), S(A("COMP"), A("+"), S(A("CONS"), S(A("COMP"), A("/"), S(A("CONS"), S(A("COMP"), A("+"), S(A("CONS"), S(A("COMP"), A("*"), S(A("CONS"), K(N(153)), N(2))), K(N(2)))), K(N(5)))), N(3))), K(N(1))))), S(A("CONS"), S(A("COND"), S(A("COMP"), A("gt"), S(A("CONS"), N(2), K(N(2)))), N(1), S(A("COMP"), A("-"), S(A("CONS"), N(1), K(N(1))))), S(A("COND"), S(A("COMP"), A("gt"), S(A("CONS"), N(2), K(N(2)))), S(A("COMP"), A("-"), S(A("CONS"), N(2), K(N(3)))), S(A("COMP"), A("+"), S(A("CONS"), N(2), K(N(9))))), N(3))));
+DOC("An instant`s text to its seconds since 1970-01-01T00:00:00Z.");
+DEF("time:secs",
+    S(A("COMP"), S(A("COMP"), A("+"), S(A("CONS"), S(A("COMP"), A("*"), S(A("CONS"), A("time:days"), K(N(86400)))), S(A("COMP"), A("+"), S(A("CONS"), S(A("COMP"), A("*"), S(A("CONS"), N(4), K(N(3600)))), S(A("COMP"), A("+"), S(A("CONS"), S(A("COMP"), A("*"), S(A("CONS"), N(5), K(N(60)))), N(6))))))), A("time:parts"), A("chars")));
+DOC("<instant, duration, the seconds of its unit> to the instant that long after, a date where the instant is a date.");
+DEF("time:plus",
+    S(A("COND"), S(A("COMP"), A("gt"), S(A("CONS"), S(A("COMP"), A("length"), A("chars"), N(1)), K(N(10)))), A("time:plus_at"), S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("COMP"), A("theta:take"), S(A("CONS"), S(A("COMP"), A("chars"), A("time:plus_at")), K(N(10))))))));
+DOC("<instant, duration, the seconds of its unit> to the instant that long after, in full: the duration a number or its lexeme, a fraction of a unit rounded to the second.");
+DEF("time:plus_at",
+    S(A("COMP"), A("tpl:iso_fmt"), S(A("COMP"), A("+"), S(A("CONS"), S(A("COMP"), A("time:secs"), N(1)), S(A("COMP"), N(2), A("dec:round"), S(A("CONS"), S(A("COMP"), A("dec:mul"), S(A("CONS"), S(A("COMP"), A("dec:of"), N(2)), S(A("COMP"), A("dec:of"), N(3)))), K(N(0))))))));
+DOC("<instant, a count of days> to the instant that many days after.");
+DEF("time:add_days",
+    S(A("COMP"), A("time:plus"), S(A("CONS"), N(1), N(2), K(N(86400)))));
+DOC("<instant, a count of hours> to the instant that many hours after.");
+DEF("time:add_hours",
+    S(A("COMP"), A("time:plus"), S(A("CONS"), N(1), N(2), K(N(3600)))));
+DOC("<instant, a count of minutes> to the instant that many minutes after.");
+DEF("time:add_minutes",
+    S(A("COMP"), A("time:plus"), S(A("CONS"), N(1), N(2), K(N(60)))));
+DOC("<instant, a count of seconds> to the instant that many seconds after.");
+DEF("time:add_seconds",
+    S(A("COMP"), A("time:plus"), S(A("CONS"), N(1), N(2), K(N(1)))));

@@ -1,0 +1,1349 @@
+DOC("<name, store> to T where the store computes the name on read: among state:or_dfts where store:boot keeps it, else among derive:or_dfts. derive:or_dfts is derive:read_dfts less the derived fact types kept stored, so a name read_dfts does not hold is not on read, and or_dfts, whose feeders lex every transition`s event reading, is asked only of a name it does hold. Every population fetch asks this, so it was or_dfts for every fetch: 38% of the test report on Java.");
+DEF("derive:onread_p",
+    S(A("COND"), S(A("COMP"), A("not"), A("eq"), S(A("CONS"), S(A("COMP"), A("ast:fetch"), S(A("CONS"), K(A("state:or_dfts")), N(2))), K(A("#")))),
+       S(A("COMP"), A("theta:member"), S(A("CONS"), N(1), S(A("COMP"), A("ast:fetch"), S(A("CONS"), K(A("state:or_dfts")), N(2))))),
+       S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), N(1), S(A("COMP"), A("derive:read_dfts"), N(2)))),
+          S(A("COMP"), A("theta:member"), S(A("CONS"), N(1), S(A("COMP"), A("derive:or_dfts"), N(2)))),
+          K(A("F")))));
+DEF("store:served",
+    S(A("COND"), A("null"), K(A("F")),
+       S(A("COND"), S(A("COMP"), A("atom"), N(1)), K(A("F")),
+          S(A("COND"), S(A("COMP"), A("lt"), S(A("CONS"), S(A("COMP"), A("length"), N(1)), K(N(2)))), K(A("F")),
+             S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(2), N(1)), K(A("state:read_db"))))))));
+DOC("A sequence to its members ordered by their firsts, stably, by the one merge sort (rmap:msort). Inserting each member at the place a binary search found read the middle of the list at every step, which a host with no index of a list walks to: a query of 11,000 rows on a large app spent four minutes there.");
+DEF("system:sort_asc",
+    A("rmap:msort"));
+DOC("rmap:valpairs is the functional column's <id,value> pairs, in ROW ORDER, from the rows long enough to have both. The unary column needs no DEF of its own: it is rmap:atpos at position 1, which is what atpos being a general projection buys. What is NOT here is the last-wins rule or the keying. engine/rust builds a HashMap and lets a later row overwrite an earlier one, keyed by key_of -- the store's value identity, which coalesces 5 with 5.0 while keeping \"5\" distinct. Expressing last-wins in lambda means deciding whether lambda's eq IS that identity, and it is not obviously so; emitting the pairs in row order leaves the host's map to settle it exactly as before, and leaves the question open where it belongs rather than answering it by accident.");
+DOC("rmap:colfts and rmap:coltables are the two projections of the rmapColumns rows <table,col,ft> that the rest needs: which fact types some table absorbed, and which tables absorb anything. Both are rmap:atpos with a constant position -- its THIRD reuse, after the id sweep and the unary column -- so neither needs a fold of its own. dedup's last-occurrence order does not matter here: one feeds setminus as an exclusion set, the other lands in a set. NOTE they carry only atpos's length guard, not engine/rust's additional demand that the column be an INTEGER; rmap:colsof already had that same gap and the op suite exercises the real store, so this is consistent rather than newly permissive -- a malformed rmapColumns row would be kept here where the Rust dropped it.");
+DOC("THE RULE TABLE's split, the first piece of op_run_rules to leave the host (engine/rust 4445). ruleDerives rows <rule id, derived fact type cell> partition on ruleAgg membership: an AGGREGATE derived fact type supersedes rather than unions, so the closure must never run one, and the two lists are what the semi-naive loop and the upper stratum each consume. derive:aggids is rmap:atpos at position 1 -- its FOURTH reuse, and a sign that atpos is misnamed under rmap: since it is a general projection; left where it is rather than churning every call site. NOTE the membership test is lambda's theta:member (lambda eq), where engine/rust compares key_of strings. Those agree for STRING rule ids, which is what a rule id is; they would part on 2 versus 2.0, the same value-identity question the projection increments keep arriving at. Stated, not assumed away.");
+DEF("derive:aggids",
+    S(A("COMP"), A("theta:dedup"), A("rmap:atpos"),
+       S(A("CONS"), K(N(1)), A("id"))));
+
+DEF("derive:rs_guard",
+    S(A("COMP"), A("ge"),
+       S(A("CONS"), S(A("COMP"), A("length"), N(2), N(1)), K(N(2)))));
+
+DEF("derive:rs_isagg",
+    S(A("COMP"), A("theta:member"),
+       S(A("CONS"), S(A("COMP"), N(1), N(2), N(1)),
+          S(A("COMP"), N(1), N(1)))));
+
+DEF("derive:rs_plain_keep",
+    S(A("COND"),
+       S(A("COMP"), A("and"),
+          S(A("CONS"), A("derive:rs_guard"),
+             S(A("COMP"), A("not"), A("derive:rs_isagg")))),
+       S(A("COMP"), A("apndl"),
+          S(A("CONS"), S(A("COMP"), N(2), N(1)), N(2))),
+       N(2)));
+
+DEF("derive:rs_agg_keep",
+    S(A("COND"),
+       S(A("COMP"), A("and"),
+          S(A("CONS"), A("derive:rs_guard"), A("derive:rs_isagg"))),
+       S(A("COMP"), A("apndl"),
+          S(A("CONS"), S(A("COMP"), N(2), N(1)), N(2))),
+       N(2)));
+
+DEF("derive:rules_plain",
+    S(A("COMP"), S(A("INSERT"), A("derive:rs_plain_keep")),
+       A("theta:append_phi"), A("distl")));
+
+DEF("derive:rules_agg",
+    S(A("COMP"), S(A("INSERT"), A("derive:rs_agg_keep")),
+       A("theta:append_phi"), A("distl")));
+
+DOC("derive:rulesplit answers BOTH lists from ONE pass, seeded <phi,phi> instead of theta:append_phi's single phi. rules_plain and rules_agg above each re-scan every rule's membership, and running both doubled the closure's setup: the op suite went 409s to 999s on the first wiring. Halving it is right independent of the clock -- one pass over a partition is the honest shape, two passes was two answers to one question. The remaining cost is the evaluator's, not the meaning's: splitting a few hundred rules is C64-scale work, so a long leg here indicts the carrier exactly as the ruling says.");
+DEF("derive:rs_step",
+    S(A("COND"), S(A("COMP"), A("not"), A("derive:rs_guard")),
+       N(2),
+       S(A("COND"), A("derive:rs_isagg"),
+          S(A("CONS"), S(A("COMP"), N(1), N(2)),
+             S(A("COMP"), A("apndl"),
+                S(A("CONS"), S(A("COMP"), N(2), N(1)),
+                   S(A("COMP"), N(2), N(2))))),
+          S(A("CONS"),
+             S(A("COMP"), A("apndl"),
+                S(A("CONS"), S(A("COMP"), N(2), N(1)),
+                   S(A("COMP"), N(1), N(2)))),
+             S(A("COMP"), N(2), N(2))))));
+
+DEF("derive:rulesplit",
+    S(A("COMP"), S(A("INSERT"), A("derive:rs_step")),
+       S(A("COMP"), A("apndr"),
+          S(A("CONS"), A("id"), K(S(PHI(), PHI())))),
+       A("distl")));
+
+DOC("rmap:rolegroups is the whole `role` cell grouped in ONE reduction: <ft, <<pos,player>...>> for every fact type mentioned, the fact types in FIRST-SEEN order (theta:dedup keeps the first occurrence, which is the order engine/rust's role_ft_order kept and the entity sweep walks). Done as one call rather than rmap:rolesof per fact type deliberately -- the work is the same either way, but per-ft means a round trip per fact type and this store carries hundreds.");
+DOC("reverse . dedup . reverse, and the reverses are NOT ornament. theta:dedup keeps each value's LAST occurrence -- <F1,F2,F1> dedups to <F2,F1> -- while engine/rust's role_ft_order is FIRST-seen, which is the order the entity sweep walks. Deduping the reversed list turns last-occurrence into first-occurrence, and reversing back restores the original direction. The plain form was written first and the case caught it answering F2 before F1.");
+DOC("theta:firstseen is FIRST-occurrence dedup, which theta:dedup is not: dedup keeps each value's LAST occurrence, so <a,b,a> dedups to <b,a>. Deduping the reversed list turns last into first and reversing back restores the direction. rmap:role_fts had this inline and was the increment that discovered the behavior; engine/rust's id sweep needs the same rule (its id_seen set keeps the first id it meets), so it is named once here rather than written twice. Under theta: because nothing about it is RMAP's -- it is a sequence operation.");
+DOC("theta:aton is ntoa's INVERSE, and lambda had one direction only. It is the function that ASSIGNS the ORM type: engine/rust's compile.rs num() decides whether '120' is an Integer or stays a String, and that type is precisely what lambda's eq compares on (kernel.py: NATEQ, 'same ORM type + equal'). Having the number-to-text direction in lambda and the text-to-number direction in Rust put the two halves of one decision on opposite sides of the boundary. The magnitude is a RIGHT fold carrying <value, weight>: INSERT folds from the right, which is where the units digit is, so weight starts at 1 and multiplies by 10 per step -- no positional index and no `iota` needed. FLOATS DO NOT COME HERE. Reproducing a platform's float parser in lambda is the same mistake as reproducing its float formatter, which is what stopped set_key moving; a text that is not an optionally-signed run of digits answers ITSELF unchanged, and the host keeps the float branch.");
+DOC("theta:groupby1 is <k,v> rows to <k, <v...>> groups, keys in FIRST-SEEN order. rmap:rolegroups is this shape specialised to the role cell's 4-element rows; engine/rust's ruleReads map is the same shape again over 2-element rows, so it is named once here rather than written a third time. Under theta: because grouping a sequence by its first component is not RMAP's -- theta:firstseen, which it uses for the key order, is already there for the same reason. Rows shorter than 2 are SKIPPED, which is engine/rust's it.len() >= 2, and without that guard 2-of-a-1-element-row is bottom and takes the whole grouping with it.");
+DOC("derive:ftr_pairs builds the fact-type-reading rows from the role cell: each role row's <_, ft, ...> swapped to <ft, roleid>, DISTINCT, first occurrence kept. FIRST, not last -- engine/rust guards with a `seen` set that keeps what it met first, so theta:firstseen is the rule and theta:dedup would silently reverse which duplicate survives. Rows too short to name both are skipped, the same guard theta:gb_key_keep carries.");
+DOC("derive:uniq_constraints restricts the constraint cell to its UNIQUENESS kinds -- plain and spanning both -- and projects <constraint id, fact type>. The kind test is theta:member against a two-element list rather than two eq arms, so a third uniqueness kind is one atom rather than another branch. What stays host is the JOIN that follows: keyspans pairs these against the spans grouped separately, and joining two cells is the caller's business, not this restrict's.");
+DOC("derive:copy_pairs projects the ruleCopies cell's <_, antecedent, consequent> rows to the discharged inclusion pair. The host keeps the SET: these land in a HashSet and set semantics -- not order, not first-or-last -- is what that call site wants, so lambda emits every pair in row order and the caller collapses them. Deduping here would decide a question the caller has already answered differently.");
+DOC("derive:txn_unambiguous is a FUNCTIONAL DEPENDENCY check, not a projection. A transition name defined in two different state machines does not identify a transition, so it is excluded WHOLE rather than resolved to either -- engine/rust reaches that by overwriting then popping, which is the same answer arrived at backwards. Names already carrying the txn: surrogate are skipped: they were keyed by an earlier pass and must not be re-derived. The bare test is strip_prefix against itself, the same shape rmap:ddl_name uses for sqlite_ -- if stripping the prefix changes nothing, the prefix was not there.");
+DOC("derive:reads_hit is the FRONTIER restriction, the first piece of the semi-naive loop to leave the host: a rule runs in round one only where the cells it reads INTERSECT the changed set. Empty either way answers F -- an empty frontier fires nothing, and a rule that reads nothing is never woken by a change, which is what engine/rust's any() over an empty iterator already said. Not the fixpoint itself: the rounds, the per-derived fact type deltas and the delta threading are still host, and derive:eval/delta_eval evaluate one CONDITION rather than driving the loop.");
+DOC("derive:atom_hits is derive:reads_hit's counterpart for the DELTA rounds: which of a rule's atoms <kind, fact type> name a fact type that gained rows last round. reads_hit answers WHETHER a rule wakes in round one; this answers WHICH atoms wake it afterwards, and the semi-naive join runs one ~d variant per hit. Order is preserved -- the join walks the hits in the rule's own atom order, and a fold that reversed them would reorder the variants it applies.");
+DEF("derive:ah_keep",
+    S(A("COND"),
+       S(A("COMP"), A("theta:member"),
+          S(A("CONS"), S(A("COMP"), N(2), N(2), N(1)),
+             S(A("COMP"), N(1), N(1)))),
+       S(A("COMP"), A("apndl"),
+          S(A("CONS"), S(A("COMP"), N(2), N(1)), N(2))),
+       N(2)));
+
+DEF("derive:atom_hits",
+    S(A("COMP"), S(A("INSERT"), A("derive:ah_keep")),
+       A("theta:append_phi"), A("distl")));
+
+DEF("derive:fr_keep",
+    S(A("COND"),
+       S(A("COMP"), A("theta:member"),
+          S(A("CONS"), S(A("COMP"), N(2), N(1)), S(A("COMP"), N(1), N(1)))),
+       S(A("COMP"), A("apndl"),
+          S(A("CONS"), S(A("COMP"), N(2), N(1)), N(2))),
+       N(2)));
+
+DEF("derive:reads_hit",
+    S(A("COMP"), A("not"), A("null"),
+       S(A("COMP"), S(A("INSERT"), A("derive:fr_keep")), A("theta:append_phi")),
+       A("distl")));
+
+DEF("derive:txn_bare_keep",
+    S(A("COND"),
+       S(A("COMP"), A("ge"),
+          S(A("CONS"), S(A("COMP"), A("length"), N(1)), K(N(2)))),
+       S(A("COND"),
+          S(A("COMP"), A("eq"),
+             S(A("CONS"),
+                S(A("COMP"), A("strip_prefix"),
+                   S(A("CONS"), K(A("txn:")), S(A("COMP"), N(1), N(1)))),
+                S(A("COMP"), N(1), N(1)))),
+          S(A("COMP"), A("apndl"),
+             S(A("CONS"),
+                S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(2), N(1))),
+                N(2))),
+          N(2)),
+       N(2)));
+
+DEF("derive:txn_bare",
+    S(A("COMP"), S(A("INSERT"), A("derive:txn_bare_keep")), A("theta:append_phi")));
+
+DEF("derive:txn_pick",
+    S(A("COND"),
+       S(A("COMP"), A("eq"),
+          S(A("CONS"),
+             S(A("COMP"), A("length"), A("theta:dedup"), N(2)), K(N(1)))),
+       S(A("CONS"),
+          S(A("CONS"), N(1),
+             S(A("COMP"), N(1), A("theta:dedup"), N(2)))),
+       K(PHI())));
+
+DEF("derive:txn_unambiguous",
+    S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), A("derive:txn_pick")),
+       A("theta:groupby1"), A("derive:txn_bare")));
+
+DOC("THE TRANSITION SURROGATE is a FORMAT, not an algorithm, and formats are meaning: <name, smd> becomes txn:{smd}US{name}, the SMD first because the key is scoped BY its machine and a bare name is what needed disambiguating. Built with implode, which rmap:ddl_name already uses for its t_ prefix -- lambda could always concatenate. The separator is written as the six characters backslash-u-0-0-1-f, NOT as a raw control character and NOT as an x-escape: `arest` is concatenated into java source, java has no \\x escape at all (which is what broke an earlier case), and \\u is processed by its lexer into a literal US inside the string, which is legal because US is not a line terminator. Verified by compiling it, not by reading the spec. derive:txn_surrogates pairs each name with its surrogate so the host substitutes rather than formats.");
+DEF("derive:txn_surrogate",
+    S(A("COMP"), A("implode"),
+       S(A("CONS"), K(A("")),
+          S(A("CONS"), K(A("txn:")), N(2), K(A("\x1f")), N(1)))));
+
+DEF("derive:txn_surrogates",
+    S(A("ALPHA"), S(A("CONS"), N(1), A("derive:txn_surrogate"))));
+
+DOC("WHICH FACT TYPES CARRY A TRANSITION and at which column: the role rows <_, ft, pos, player> restricted to player == Transition, answered as <ft, pos-1> because the store counts roles from 1 and the walk indexes columns from 0. Both guards are load-bearing and neither is defensive noise. The length >= 4 guard is 13.2 again -- a short row would make element 4 bottom, eq of bottom bottom, and COND on bottom takes the WHOLE sweep with it where engine/rust merely skips the row. The pos >= 1 guard is what stops a non-numeric position reaching the subtraction, where it would bottom the pair and so the row and so everything; engine/rust got the same protection from matching Leaf::I and skipping otherwise. The machinery cells engine/rust appends after this (smFrom, smTo and the rest) are NOT here: those are seven literal constants of the protocol, not something derived from the store.");
+DEF("derive:tp_keep",
+    S(A("COND"),
+       S(A("COMP"), A("ge"),
+          S(A("CONS"), S(A("COMP"), A("length"), N(1)), K(N(4)))),
+       S(A("COND"),
+          S(A("COMP"), A("ge"),
+             S(A("CONS"), S(A("COMP"), N(3), N(1)), K(N(1)))),
+          S(A("COND"),
+             S(A("COMP"), A("eq"),
+                S(A("CONS"), S(A("COMP"), N(4), N(1)), K(A("Transition")))),
+             S(A("COMP"), A("apndl"),
+                S(A("CONS"),
+                   S(A("CONS"), S(A("COMP"), N(2), N(1)),
+                      S(A("COMP"), A("-"),
+                         S(A("CONS"), S(A("COMP"), N(3), N(1)), K(N(1))))),
+                   N(2))),
+             N(2)),
+          N(2)),
+       N(2)));
+
+DEF("derive:txn_positions",
+    S(A("COMP"), S(A("INSERT"), A("derive:tp_keep")), A("theta:append_phi")));
+
+DEF("derive:cp_keep",
+    S(A("COND"),
+       S(A("COMP"), A("ge"),
+          S(A("CONS"), S(A("COMP"), A("length"), N(1)), K(N(3)))),
+       S(A("COMP"), A("apndl"),
+          S(A("CONS"),
+             S(A("CONS"), S(A("COMP"), N(2), N(1)), S(A("COMP"), N(3), N(1))),
+             N(2))),
+       N(2)));
+
+DEF("derive:copy_pairs",
+    S(A("COMP"), S(A("INSERT"), A("derive:cp_keep")), A("theta:append_phi")));
+
+DEF("derive:uc_keep",
+    S(A("COND"),
+       S(A("COMP"), A("ge"),
+          S(A("CONS"), S(A("COMP"), A("length"), N(1)), K(N(3)))),
+       S(A("COND"),
+          S(A("COMP"), A("theta:member"),
+             S(A("CONS"), S(A("COMP"), N(2), N(1)),
+                K(S(A("uniqueness"), A("spanning_uniqueness"))))),
+          S(A("COMP"), A("apndl"),
+             S(A("CONS"),
+                S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(3), N(1))),
+                N(2))),
+          N(2)),
+       N(2)));
+
+DEF("derive:uniq_constraints",
+    S(A("COMP"), S(A("INSERT"), A("derive:uc_keep")), A("theta:append_phi")));
+
+DEF("derive:ftr_keep",
+    S(A("COND"),
+       S(A("COMP"), A("ge"),
+          S(A("CONS"), S(A("COMP"), A("length"), N(1)), K(N(2)))),
+       S(A("COMP"), A("apndl"),
+          S(A("CONS"),
+             S(A("CONS"), S(A("COMP"), N(2), N(1)), S(A("COMP"), N(1), N(1))),
+             N(2))),
+       N(2)));
+
+DEF("derive:ftr_pairs",
+    S(A("COMP"), A("theta:firstseen"),
+       S(A("INSERT"), A("derive:ftr_keep")), A("theta:append_phi")));
+
+DOC("derive:mirror_fill is the ASSERTED-WINS rule, which both mirrors in op_run_rules spelled out natively and identically. A mirror derives a cell that the model could also have asserted -- Resource_is_instance_of_Noun from the role facts, Fact_Type_has_Role from the role M-facts -- and it must never overwrite what was asserted, so it serves the EMPTY cell only. That is not bookkeeping, it is the precedence of asserted over derived fact, which ORM states as a modeling decision about the fact type rather than as a property of any evaluator, so it belongs where the model does. Operand is derived rows then existing rows; the answer is what the cell SHOULD hold. Existing non-empty answers existing, so an asserted cell is returned untouched and no mirror can clobber it; an empty cell with nothing derived answers empty rather than bottom, which is the arm a guard written as one conjunction gets wrong when it fires on a store where the fact type is simply absent.");
+
+DEF("derive:mirror_fill",
+    S(A("COND"), S(A("COMP"), A("null"), N(2)),
+       S(A("COND"), S(A("COMP"), A("null"), N(1)), N(2), N(1)),
+       N(2)));
+
+DOC("derive:instance_mirror is the OTHER half of the instance mirror, the derivation itself: every id playing one of a nouns roles is an instance of that noun. The host held it as three nested loops over rolegroups, a HashSet of noun names and a per-fact-type cell fetch, and the pieces it called out to were already lambda -- rmap:entities for the nouns, rmap:rolegroups for the groups -- so what was native was the JOIN between them. Operand is the store as name-contents pairs, because the derivation must fetch each fact types own cell BY NAME, which is data-driven and is what kept it host-side: the position comes from the role fact, so the column being read is chosen at run time. derive:eval already answers that with theta:Project through apply, and this uses the same mechanism -- a projection function built from a position that is itself a value. The final dedup keeps FIRST occurrence, matching the hosts seen set; row ORDER is not pinned here because populations are sets and ordering is presentation the materializing host owns, which is why the caller sorts.");
+
+DEF("derive:im_pair",
+    S(A("COMP"),
+       S(A("ALPHA"), S(A("CONS"), S(A("COMP"), N(1), N(2)), N(1))),
+       S(A("COMP"), A("distl"),
+          S(A("CONS"), S(A("COMP"), N(2), N(1)),
+             S(A("COMP"), A("apply"),
+                S(A("CONS"),
+                   S(A("COMP"), A("theta:Project"),
+                      S(A("CONS"), S(A("COMP"), N(1), N(1)))),
+                   N(2)))))));
+
+DEF("derive:im_one",
+    S(A("COND"),
+       S(A("COMP"), A("theta:member"),
+          S(A("CONS"), S(A("COMP"), N(2), N(2)), S(A("COMP"), N(1), N(1)))),
+       S(A("COMP"), A("derive:im_pair"),
+          S(A("CONS"), N(2), S(A("COMP"), N(2), N(1)))),
+       S(A("CONST"), PHI())));
+
+DEF("derive:im_group",
+    S(A("COMP"), A("theta:flatten"),
+       S(A("ALPHA"), A("derive:im_one")),
+       S(A("COMP"), A("distl"),
+          S(A("CONS"),
+             S(A("CONS"), S(A("COMP"), N(1), N(2)),
+                S(A("COMP"), A("derive:pop"),
+                   S(A("CONS"), S(A("COMP"), N(1), N(1)),
+                      S(A("COMP"), N(2), N(2))))),
+             S(A("COMP"), N(2), N(1))))));
+
+DEF("derive:instance_mirror",
+    S(A("COMP"), A("theta:firstseen"), A("theta:flatten"),
+       S(A("ALPHA"), A("derive:im_group")),
+       S(A("COMP"), A("distr"),
+          S(A("CONS"),
+             S(A("COMP"), A("rmap:rolegroups"),
+                S(A("COMP"), A("derive:pop"),
+                   S(A("CONS"), S(A("CONST"), A("role")), A("id")))),
+             S(A("CONS"),
+                S(A("COMP"), A("rmap:entities"),
+                   S(A("COMP"), A("derive:pop"),
+                      S(A("CONS"), S(A("CONST"), A("instanceOf")), A("id")))),
+                A("id"))))));
+
+
+
+DOC("Rows to <key, the rows whose first value is the key>, one for each first value, in the order theta:dedup keeps the firsts (by the last row holding each) and each key`s rows in their own order: what rmap:rows_for answers for each key theta:dedup leaves, which is n steps for every key, in n log n steps. Each row is tagged <rmap:vtext of its first, its place, itself> and sorted, the runs of one text are the groups, and the groups are sorted by the place of their last row.");
+DEF("rmap:groups_of",
+    S(A("COND"), A("null"), K(PHI()), S(A("COMP"), S(A("ALPHA"), N(2)), A("rmap:msort"),
+       S(A("ALPHA"), S(A("CONS"), S(A("COMP"), N(2), A("theta:last")), S(A("CONS"), S(A("COMP"), N(1), N(3), N(1)), S(A("ALPHA"), N(3))))),
+       S(A("COMP"), A("rmap:runs"), A("rmap:msort"),
+          S(A("COMP"), S(A("ALPHA"), S(A("CONS"), S(A("COMP"), A("rmap:vtext"), N(1), N(1)), N(2), N(1))), S(A("COMP"), A("trans"), S(A("CONS"), A("id"), S(A("COMP"), A("theta:iota"), A("length")))))))));
+
+DEF("derive:pop",
+    S(A("COMP"), S(A("COND"), A("null"), S(A("CONST"), PHI()), N(2)), A("theta:find_desc")));
+
+DOC("ONE TAG SET, NOT TWO. derive:eval tested seven tags in a COND chain and FELL THROUGH TO A JOIN, which is the exact shape case:unknown-form-refuses was written against -- an unrecognized form silently evaluated AS a join, and a transitive closure stopped closing. Replacing that chain caught it in the table path and left this one standing, so pairwith went into derive:forms and not in here, and a pairwith recipe read selector 4 of a three-element recipe. The fix is not an eighth arm. A delta evaluation whose DELTA IS THE FULL STORE is a full evaluation -- srcd and srcf take positions 1 and 2 of the same pair, so handing it <store, store> makes both read everything -- and the two evaluators were never two dispatches, only two indexings of one. So derive:eval IS delta_eval, an unknown form refuses in both because there is only one table, and every form added from here on lands in both for free. The join and joinon arms compute both delta directions and dedup, which over a full store is the same answer for twice the work; that is the price of the one table and it is paid where nothing loops.");
+DEF("derive:eval",
+    S(A("COMP"), A("derive:delta_eval"), S(A("CONS"), N(1), S(A("CONS"), N(2), N(2)))));
+
+DOC("EVERY RECIPE FORM IS A DEF, AND THE DISPATCH IS A LOOKUP. This was one nested COND chain seven deep with the join as its final else, which made the evaluator carry a growing vocabulary of special forms and made the tag set silently open: an unrecognized form did not refuse, it QUIETLY BECAME A JOIN. So a test that enumerated the safe forms was wrong on the one form nobody enumerated, and rules-reproduce caught it on a transitive closure that stopped closing.");
+DOC("So the forms are facts and the dispatch is metacomposition: derive:forms names them, theta:find_desc resolves the tag to a name, and apply runs it (Backus 11.3, the controlling operator named BY THE DATA). Adding a form is adding a DEF and a row -- no arm of any evaluator changes -- and a tag that names no form now refuses instead of joining. Measured before the change: 60 rules across rules:metamodel and rules:model use all eight forms and NOTHING outside them, so the fallback was only ever reached by join.");
+DEF("derive:form_flat",
+    S(A("COMP"), S(A("ALPHA"), S(A("COMP"), A("cat"), S(A("CONS"), N(1), A("tl")))), A("derive:srcd"), S(A("CONS"), S(A("COMP"), N(2), N(1)), N(2))));
+DEF("derive:form_proj",
+    S(A("COMP"), A("apply"), S(A("CONS"), S(A("COMP"), A("theta:Project"), S(A("COMP"), N(3), N(1))), S(A("COMP"), A("derive:srcd"), S(A("CONS"), S(A("COMP"), N(2), N(1)), N(2))))));
+DOC("THE ONE FORM THAT INTRODUCES A VALUE, and the eight before it are why it was needed. flat, proj, sel, cmp, minus, count, joinon and join all REARRANGE atoms already in the population: proj drops columns, sel and cmp filter on a literal without emitting it, minus and the joins recombine rows. None can put a constant INTO a row, so a rule whose derived fact type carries a value -- Object Type has World Assumption 'closed' -- was not expressible at all, which is why two attempts to write it as an iff failed and it ended up as prose beside a marker. pairwith appends the quoted value to every row of its source. Lemma 1 anticipates exactly this and permits it: value introduction is a value-constructing base operation OR a value QUOTED IN THE RULE, and a rule using it is what `Derivation Rule introduces values` marks. The one prohibition is a value-introducing rule on a dependency cycle, and this cell claimed derive:stratified already refused it. IT DID NOT. Measured: <A, pairwith B v> with <B, proj A [1,2]> answered T, and the calc mirror answered T, while the minus and count cycles the law carries as fixtures answered F -- because derive:minus_rights collected settled-required reads for count and sum and for nothing else, so the two forms that actually INTRODUCE a value were the two the stratifier did not watch. calc is the one that genuinely diverges: <G, calc H + 1 2> feeding <H, proj G [2,3]> runs 1,2 -> 3 then 2,3 -> 5 then 3,5 -> 8 without end, which is the infinite population Lemma 1 forbids; the pairwith cycle converges only because the projection drops the introduced column, and a law may not rest on which columns a reader happens to keep. pairwith and calc now join count and sum in derive:minus_rights, so their source must be settled before they run, and test:finiteness carries both cycles as fixtures. Nothing here is recursive.");
+DEF("derive:form_pairwith",
+    S(A("COMP"), S(A("ALPHA"), A("apndr")), A("distr"),
+       S(A("CONS"),
+          S(A("COMP"), A("derive:srcd"), S(A("CONS"), S(A("COMP"), N(2), N(1)), N(2))),
+          S(A("COMP"), N(3), N(1)))));
+
+DOC("A COMPUTED COLUMN, WHICH THE EVALUATOR COULD ALWAYS DO. `+`, `-` and `*` are base primitives and lambda applies `+` forty-six times, so arithmetic was never missing from the language -- what was missing is the one form that lets a RULE's arithmetic reach them. `Data Subject Request has deadline- Date iff ... deadline- Date is submission Date plus Response Days` builds as a NORMA rule, marks its derived fact type derived, verbalizes, and had no recipe, so the closure could not compute it and the population stayed empty with nothing raised. This is pairwith with the constant COMPUTED instead of given: <calc, source, op, i, j> appends op applied to columns i and j, so a rule composes as join, then calc, then proj onto the derived fact type -- the same three steps a constant derived fact type role takes. The operator is an ATOM naming a primitive, which is why nothing here enumerates the arithmetic: whatever the evaluator answers to, this passes through. One binary operation per form; a nested expression is two calc steps or it is declined.");
+DEF("derive:calc_one",
+    S(A("COMP"), A("apndr"),
+       S(A("CONS"), N(1),
+          S(A("COMP"), A("apply"),
+             S(A("CONS"),
+                S(A("COMP"), A("value:op_of"), S(A("COMP"), N(1), N(2))),
+                S(A("CONS"),
+                   S(A("COMP"), A("apply"), S(A("CONS"), S(A("COMP"), N(2), N(2)), N(1))),
+                   S(A("COMP"), A("apply"), S(A("CONS"), S(A("COMP"), N(3), N(2)), N(1)))))))));
+DOC("<calc recipe, <delta, store>> to the source`s rows the operation is defined on, each with its value after its columns. A QUOTIENT IS TOTAL ONLY WHERE ITS DIVISOR IS NOT ZERO (AREST.tex def:derive: a calculated role is bound to a total function of bound values; rpath:calctotal reads a quotient by a value the rule binds as total over the bindings whose divisor is not zero). A row whose divisor is zero has no quotient, so it derives nothing, as the view keeps it out (sqlite:rs_calc2), where dec:div would fail on it and the whole read with it. A SQUARE ROOT IS TOTAL ONLY OVER THE VALUES THAT ARE NOT NEGATIVE: a row whose value is negative has no root and derives nothing, as the view keeps it out. Every other operation is defined on every row.");
+DEF("derive:form_calc",
+    S(A("COMP"), S(A("ALPHA"), A("derive:calc_one")), A("derive:calc_defined"), A("distr"),
+       S(A("CONS"),
+          S(A("COMP"), A("derive:srcd"), S(A("CONS"), S(A("COMP"), N(2), N(1)), N(2))),
+          S(A("CONS"), S(A("COMP"), N(3), N(1)), S(A("COMP"), N(4), N(1)), S(A("COMP"), N(5), N(1))))));
+DOC("<<row, <op, i, j>>, ...> to the pairs whose operation is defined on their row (derive:calc_on).");
+DEF("derive:calc_defined",
+    S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), A("derive:calc_on"), S(A("CONS"), A("id")), K(PHI())))));
+DOC("<row, <op, i, j>> to T where the operation is defined on the row: a quotient where its divisor, the row`s jth value, is not zero (value:iszero); a square root where the value, the row`s ith, is not negative (value:ge); any other operation always.");
+DEF("derive:calc_on",
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(2)), K(A("/")))), S(A("COMP"), A("not"), S(A("COMP"), A("value:iszero"), S(A("COMP"), A("apply"), S(A("CONS"), S(A("COMP"), N(3), N(2)), N(1))))), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(2)), K(A("dec:sqrt")))), S(A("COMP"), A("value:ge"), S(A("CONS"), S(A("COMP"), A("apply"), S(A("CONS"), S(A("COMP"), N(2), N(2)), N(1))), K(N(0)))), K(A("T")))));
+DOC("A VALUE A SELECTION QUOTES IS HELD AS THE VALUES IT SELECTS AMONG. `that Entry has Status 207` selects on the 207 the rule writes, a text, and the store holds a Status as the integer its data type makes it (value:typed_fts): no row was equal to the text, the selection answered nothing, and a negation over it took nothing away, with nothing raised. The quoted value plays the role it selects, so it is held in the kind that role`s values are held in: where the column of the first row holds an integer the lexeme is the integer it spells, where a decimal the decimal, and otherwise the text it is. The number 1 and the text 1 are still two values, and a role no type was declared for selects by the text. <<selection, <delta, store>>, the source`s rows> to the value; asked only of a text that spells a number, so every other selection is what it was.");
+DEF("derive:sel_val",
+    S(A("COND"), S(A("COMP"), A("atom"), S(A("COMP"), N(4), N(1), N(1))), S(A("COND"), S(A("COMP"), A("system:isnum"), S(A("COMP"), N(4), N(1), N(1))), S(A("COMP"), N(4), N(1), N(1)), S(A("COND"), S(A("COMP"), A("null"), N(2)), S(A("COMP"), N(4), N(1), N(1)), S(A("COND"), S(A("COMP"), A("value:is_declex"), S(A("COMP"), N(4), N(1), N(1))), S(A("COND"), S(A("COMP"), A("value:isint"), S(A("COMP"), A("theta:nth"), S(A("CONS"), S(A("COMP"), N(1), N(2)), S(A("COMP"), A("-"), S(A("CONS"), S(A("COMP"), N(3), N(1), N(1)), K(N(1))))))), S(A("COMP"), A("value:as_int"), S(A("COMP"), N(4), N(1), N(1))), S(A("COND"), S(A("COMP"), A("dec:is"), S(A("COMP"), A("theta:nth"), S(A("CONS"), S(A("COMP"), N(1), N(2)), S(A("COMP"), A("-"), S(A("CONS"), S(A("COMP"), N(3), N(1), N(1)), K(N(1))))))), S(A("COMP"), A("value:as_dec"), S(A("COMP"), N(4), N(1), N(1))), S(A("COMP"), N(4), N(1), N(1)))), S(A("COMP"), N(4), N(1), N(1))))), S(A("COMP"), N(4), N(1), N(1))));
+DOC("<<selection, <delta, store>>, the source`s rows> to the rows whose column is the value the selection quotes, held as that column holds its values.");
+DEF("derive:sel_rows",
+    S(A("COMP"), A("derive:filter_sel"), S(A("CONS"), S(A("CONS"), S(A("COMP"), N(3), N(1), N(1)), A("derive:sel_val")), N(2))));
+DEF("derive:form_sel",
+    S(A("COMP"), A("derive:sel_rows"), S(A("CONS"), A("id"), S(A("COMP"), A("derive:srcd"), S(A("CONS"), S(A("COMP"), N(2), N(1)), N(2))))));
+DEF("derive:form_cmp",
+    S(A("COMP"), A("derive:filter_cmp"), S(A("CONS"), S(A("CONS"), S(A("COMP"), N(3), N(1)), S(A("COMP"), N(4), N(1))), S(A("COMP"), A("derive:srcd"), S(A("CONS"), S(A("COMP"), N(2), N(1)), N(2))))));
+DEF("derive:form_minus",
+    S(A("COMP"), A("derive:mi_t"), S(A("CONS"), S(A("COMP"), A("derive:srcd"), S(A("CONS"), S(A("COMP"), N(2), N(1)), N(2))), A("id"))));
+DEF("derive:mi_t",
+    S(A("COND"), S(A("COMP"), A("null"), N(1)), K(PHI()), S(A("COMP"), A("theta:setminus"), S(A("CONS"), N(1), S(A("COMP"), A("derive:srcf"), S(A("CONS"), S(A("COMP"), N(3), N(1), N(2)), S(A("COMP"), N(2), N(2))))))));
+DEF("derive:form_count",
+    S(A("COMP"), A("derive:count_rows"), S(A("CONS"), S(A("COMP"), N(3), N(1)), S(A("COMP"), A("derive:srcf"), S(A("CONS"), S(A("COMP"), N(2), N(1)), N(2))))));
+DOC("THE SECOND AGGREGATE, AND IT READS srcf FOR THE SAME REASON THE FIRST DOES. A fold is not linear in its source: a row arriving in the delta does not ADD a row to the answer, it REPLACES the answer for its group, so the source is recomputed from the settled store and the closure converges by set-difference. That is what puts sum beside count in derive:minus_rights -- its source is settled-required, so derive:layers holds it back until nothing remaining produces that source -- and in derive:reads, where slot 2 is the only source it has and slots 3 and 4 are functions, not populations. A derived fact type whose rule sums is declined `an aggregate this grammar has no form for (sum)` by the ORACLE (Verifier.cs RecordAggregateRecipe, which tests opAg != count against a literal), and the oracle reads no lambda: a closure`s build-facts.md, design-state and norma-answer are byte-identical with this form and without it. So this is the half that makes wiring possible, not the half that delivers those derived fact types.");
+DEF("derive:form_sum",
+    S(A("COMP"), A("derive:sum_rows"), S(A("CONS"), S(A("COMP"), N(3), N(1)), S(A("COMP"), A("derive:srcf"), S(A("CONS"), S(A("COMP"), N(2), N(1)), N(2))), S(A("COMP"), N(4), N(1)))));
+DOC("A MIN AND A MAX ARE AGGREGATES AS A SUM IS. <max, source, key, over> to each key of the source with the greatest of the over column across the rows holding it, read from the settled source as a sum is (derive:srcf), so it is held back in the layers until nothing left produces its source.");
+DEF("derive:form_max",
+    S(A("COMP"), A("derive:max_rows"), S(A("CONS"), S(A("COMP"), N(3), N(1)), S(A("COMP"), A("derive:srcf"), S(A("CONS"), S(A("COMP"), N(2), N(1)), N(2))), S(A("COMP"), N(4), N(1)))));
+DOC("A MIN AND A MAX ARE AGGREGATES AS A SUM IS. <min, source, key, over> to each key of the source with the least of the over column across the rows holding it, read from the settled source as a sum is (derive:srcf), so it is held back in the layers until nothing left produces its source.");
+DEF("derive:form_min",
+    S(A("COMP"), A("derive:min_rows"), S(A("CONS"), S(A("COMP"), N(3), N(1)), S(A("COMP"), A("derive:srcf"), S(A("CONS"), S(A("COMP"), N(2), N(1)), N(2))), S(A("COMP"), N(4), N(1)))));
+DEF("derive:form_joinon",
+    S(A("COMP"), A("theta:dedup"), A("cat"), S(A("CONS"), S(A("COMP"), A("derive:jo_t1"), S(A("CONS"), S(A("COMP"), A("derive:srcd"), S(A("CONS"), S(A("COMP"), N(2), N(1)), N(2))), A("id"))), S(A("COMP"), A("derive:jo_t2"), S(A("CONS"), S(A("COMP"), A("derive:srcd"), S(A("CONS"), S(A("COMP"), N(3), N(1)), N(2))), A("id"))))));
+DEF("derive:jo_t1",
+    S(A("COND"), S(A("COMP"), A("null"), N(1)), K(PHI()), S(A("COMP"), A("apply"), S(A("CONS"), S(A("COMP"), A("theta:Project"), N(5), N(1), N(2)), S(A("COMP"), A("derive:jo_rows"), S(A("CONS"), S(A("COMP"), N(4), N(1), N(2)), S(A("CONS"), N(1), S(A("COMP"), A("derive:srcf"), S(A("CONS"), S(A("COMP"), N(3), N(1), N(2)), S(A("COMP"), N(2), N(2)))))))))));
+DEF("derive:jo_t2",
+    S(A("COND"), S(A("COMP"), A("null"), N(1)), K(PHI()), S(A("COMP"), A("apply"), S(A("CONS"), S(A("COMP"), A("theta:Project"), N(5), N(1), N(2)), S(A("COMP"), A("derive:jo_rows"), S(A("CONS"), S(A("COMP"), N(4), N(1), N(2)), S(A("CONS"), S(A("COMP"), A("derive:srcf"), S(A("CONS"), S(A("COMP"), N(2), N(1), N(2)), S(A("COMP"), N(2), N(2)))), N(1))))))));
+DOC("AND A JOIN TERM WHOSE DELTA SIDE IS EMPTY IS EMPTY. derive:form_join is the two semi-naive terms, the left delta against the full right and the full left against the right delta, and CONS evaluated both sides of each before the join: a nested source on the full side is derive:eval, a whole evaluation of the sub-recipe, paid when the delta side had no row to join. Each term now evaluates its delta side first and answers nothing, the full side unevaluated, when that is empty. The answer is the same -- a join with an empty side is empty -- and derive over a whole store is the same evaluation, its delta side a whole population; on the write path it was most of the cost, 1.07 s of the 1.5 s the delta-seeded closure took on a large app`s store, and store:closed fell from about 4.9 s to 1.8 s with it. derive:form_joinon takes the same guard, and derive:form_minus, whose subtrahend is its full side.");
+DEF("derive:form_join",
+    S(A("COMP"), A("theta:dedup"), A("cat"), S(A("CONS"), S(A("COMP"), A("derive:jn_t1"), S(A("CONS"), S(A("COMP"), A("derive:srcd"), S(A("CONS"), S(A("COMP"), N(2), N(1)), N(2))), A("id"))), S(A("COMP"), A("derive:jn_t2"), S(A("CONS"), S(A("COMP"), A("derive:srcd"), S(A("CONS"), S(A("COMP"), N(3), N(1)), N(2))), A("id"))))));
+DEF("derive:jn_t1",
+    S(A("COND"), S(A("COMP"), A("null"), N(1)), K(PHI()), S(A("COMP"), A("apply"), S(A("CONS"), S(A("COMP"), A("theta:Project"), N(4), N(1), N(2)), S(A("COMP"), A("apply"), S(A("CONS"), S(A("COMP"), A("theta:NatJoin"), K(N(2))), S(A("CONS"), N(1), S(A("COMP"), A("derive:srcf"), S(A("CONS"), S(A("COMP"), N(3), N(1), N(2)), S(A("COMP"), N(2), N(2)))))))))));
+DEF("derive:jn_t2",
+    S(A("COND"), S(A("COMP"), A("null"), N(1)), K(PHI()), S(A("COMP"), A("apply"), S(A("CONS"), S(A("COMP"), A("theta:Project"), N(4), N(1), N(2)), S(A("COMP"), A("apply"), S(A("CONS"), S(A("COMP"), A("theta:NatJoin"), K(N(2))), S(A("CONS"), S(A("COMP"), A("derive:srcf"), S(A("CONS"), S(A("COMP"), N(2), N(1), N(2)), S(A("COMP"), N(2), N(2)))), N(1))))))));
+DOC("THE FORM TABLE. One row per recipe form, in the order the COND chain tested them.");
+DEF("derive:forms",
+    K(S(S(A("pairwith"), A("derive:form_pairwith")), S(A("flat"), A("derive:form_flat")), S(A("proj"), A("derive:form_proj")), S(A("sel"), A("derive:form_sel")), S(A("cmp"), A("derive:form_cmp")), S(A("minus"), A("derive:form_minus")), S(A("count"), A("derive:form_count")), S(A("sum"), A("derive:form_sum")), S(A("min"), A("derive:form_min")), S(A("max"), A("derive:form_max")), S(A("joinon"), A("derive:form_joinon")), S(A("join"), A("derive:form_join")), S(A("calc"), A("derive:form_calc")), S(A("starts"), A("derive:form_starts")))));
+DEF("derive:delta_eval",
+    S(A("COMP"), A("apply"),
+       S(A("CONS"),
+          S(A("COMP"), N(2), S(A("COMP"), A("theta:find_desc"),
+             S(A("CONS"), S(A("COMP"), N(1), N(1)), A("derive:forms")))),
+          A("id"))));
+DEF("derive:keep_sel",
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("apply"), S(A("CONS"), S(A("COMP"), N(1), N(1), N(1)), S(A("COMP"), N(2), N(1)))), S(A("COMP"), N(2), N(1), N(1)))), S(A("COMP"), A("apndl"), S(A("CONS"), S(A("COMP"), N(2), N(1)), N(2))), N(2)));
+
+DEF("derive:filter_sel",
+    S(A("COMP"), S(A("INSERT"), A("derive:keep_sel")), A("theta:append_phi"), A("distl")));
+
+DOC("AND A PREFIX IS A QUESTION THIS ALREADY KNEW HOW TO ASK. strip_prefix answers the string UNCHANGED when the prefix is not there, so `s starts with p` is `strip_prefix(<p, s>) is not s` -- the same idiom ui:replay uses to pick the journal cells out of a store, written once more as a row filter. No new primitive: a rule over `starts with` or `begins with` was never blocked on the evaluator, only on the grammar having no way to say it. `sel` is this shape for equality and `cmp` for less-than; `starts` completes the trio over a value the condition has bound. An empty prefix is degenerate here -- it answers no where the truth is yes -- and cannot arise from the quoted literal that is the only thing the arm emits. The value and the prefix are each read as their text (tpl:str), so a number column is asked as the text it prints as: strip_prefix takes the characters of a text, and over the integer 10 it failed (java.lang.Long cannot be cast to java.lang.String), so `starts` over a number column answered an error, where sqlite:rs_starts answers the rows whose column`s text starts with the prefix`s.");
+DEF("derive:keep_starts",
+    S(A("COND"),
+       S(A("COMP"), A("not"), A("eq"),
+          S(A("CONS"),
+             S(A("COMP"), A("strip_prefix"),
+                S(A("CONS"),
+                   S(A("COMP"), A("tpl:str"), S(A("COMP"), N(2), N(1), N(1))),
+                   S(A("COMP"), A("tpl:str"), S(A("COMP"), A("apply"), S(A("CONS"), S(A("COMP"), N(1), N(1), N(1)), S(A("COMP"), N(2), N(1))))))),
+             S(A("COMP"), A("tpl:str"), S(A("COMP"), A("apply"), S(A("CONS"), S(A("COMP"), N(1), N(1), N(1)), S(A("COMP"), N(2), N(1))))))),
+       S(A("COMP"), A("apndl"), S(A("CONS"), S(A("COMP"), N(2), N(1)), N(2))),
+       N(2)));
+DEF("derive:filter_starts",
+    S(A("COMP"), S(A("INSERT"), A("derive:keep_starts")), A("theta:append_phi"), A("distl")));
+DEF("derive:form_starts",
+    S(A("COMP"), A("derive:filter_starts"),
+       S(A("CONS"),
+          S(A("CONS"), S(A("COMP"), N(3), N(1)), S(A("COMP"), N(4), N(1))),
+          S(A("COMP"), A("derive:srcd"), S(A("CONS"), S(A("COMP"), N(2), N(1)), N(2))))));
+
+DEF("derive:keep_cmp",
+    S(A("COND"), S(A("COMP"), A("not"), A("value:ge"), S(A("CONS"), S(A("COMP"), A("apply"), S(A("CONS"), S(A("COMP"), N(1), N(1), N(1)), S(A("COMP"), N(2), N(1)))), S(A("COMP"), A("apply"), S(A("CONS"), S(A("COMP"), N(2), N(1), N(1)), S(A("COMP"), N(2), N(1)))))), S(A("COMP"), A("apndl"), S(A("CONS"), S(A("COMP"), N(2), N(1)), N(2))), N(2)));
+
+DEF("derive:filter_cmp",
+    S(A("COMP"), S(A("INSERT"), A("derive:keep_cmp")), A("theta:append_phi"), A("distl")));
+
+DEF("derive:cross",
+    S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), A("distl")), A("distr")));
+
+DOC("<position pairs, <A, B>> to cat<a, b> for every row a of A and b of B whose values agree at each pair <position in a, position in b>, a by a in A`s order and each a`s b in B`s: what a filter of A x B answers (test:join_merge), in the steps of two sorts and a walk. B`s rows are grouped by the text of their key (rmap:vtext, rmap:runs), A`s rows are tagged with theirs and their place and sorted, the two are walked together (derive:jo_merge), and what matched is put back in A`s order. A x B was built whole before it was filtered, so a join of two populations of a few thousand rows held millions of pairs.");
+DEF("derive:jo_rows",
+    S(A("COND"), S(A("COMP"), A("fp:or2"), S(A("CONS"), S(A("COMP"), A("null"), N(1), N(2)), S(A("COMP"), A("null"), N(2), N(2)))), K(PHI()),
+       S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COMP"), S(A("ALPHA"), A("cat")), S(A("COMP"), A("distl"), S(A("CONS"), N(2), N(3))))), A("rmap:msort"), A("derive:jo_merge"))));
+DOC("<a row, position pairs> to the row`s values at the first position of each pair; derive:jo_kb at the second.");
+DEF("derive:jo_ka",
+    S(A("COMP"), S(A("ALPHA"), S(A("COMP"), A("apply"), S(A("CONS"), S(A("COMP"), N(1), N(2)), N(1)))), A("distl")));
+DEF("derive:jo_kb",
+    S(A("COMP"), S(A("ALPHA"), S(A("COMP"), A("apply"), S(A("CONS"), S(A("COMP"), N(2), N(2)), N(1)))), A("distl")));
+DOC("<position pairs, <A, B>> to A`s rows tagged <the text of the row`s key, its place, the row>.");
+DEF("derive:jo_tags_a",
+    S(A("COMP"), S(A("ALPHA"), S(A("CONS"), S(A("COMP"), A("rmap:vtext"), S(A("COMP"), A("derive:jo_ka"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(2)))), S(A("COMP"), N(2), N(1)), S(A("COMP"), N(1), N(1)))),
+       S(A("COMP"), A("distr"), S(A("CONS"), S(A("COMP"), A("trans"), S(A("CONS"), S(A("COMP"), N(1), N(2)), S(A("COMP"), A("theta:iota"), A("length"), S(A("COMP"), N(1), N(2))))), N(1)))));
+DOC("<position pairs, <A, B>> to <the text of a key, B`s rows with that key in B`s order>, ordered by the text.");
+DEF("derive:jo_groups_b",
+    S(A("COMP"), S(A("ALPHA"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("ALPHA"), N(2)))), A("rmap:runs"), A("rmap:msort"),
+       S(A("COMP"), S(A("ALPHA"), S(A("CONS"), S(A("COMP"), A("rmap:vtext"), A("derive:jo_kb")), N(1))), S(A("COMP"), A("distr"), S(A("CONS"), S(A("COMP"), N(2), N(2)), N(1))))));
+DOC("<position pairs, <A, B>> to <place, a, B`s rows matching a> for each row a with a match, walking A`s sorted tags and B`s groups together as <found, tags, groups, i, j> (the state rmap:mg_more reads): equal texts are a match and the next tag may match the same group, a smaller tag text has no group.");
+DEF("derive:jo_merge",
+    S(A("COMP"), A("theta:pushed"), N(1), S(A("WHILE"), A("rmap:mg_more"), A("derive:jm_step")),
+       S(A("CONS"), K(S(PHI(), PHI())), S(A("COMP"), A("rmap:msort"), A("derive:jo_tags_a")), A("derive:jo_groups_b"), K(N(1)), K(N(1)))));
+DEF("derive:jm_step",
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), A("apply"), S(A("CONS"), N(4), N(2))), S(A("COMP"), N(1), A("apply"), S(A("CONS"), N(5), N(3))))),
+       S(A("CONS"), S(A("COMP"), A("theta:push"), S(A("CONS"), N(1), S(A("CONS"), S(A("COMP"), N(2), A("apply"), S(A("CONS"), N(4), N(2))), S(A("COMP"), N(3), A("apply"), S(A("CONS"), N(4), N(2))), S(A("COMP"), N(2), A("apply"), S(A("CONS"), N(5), N(3)))))), N(2), N(3), S(A("COMP"), A("+"), S(A("CONS"), N(4), K(N(1)))), N(5)),
+       S(A("COND"), S(A("COMP"), A("lt"), S(A("CONS"), S(A("COMP"), N(1), A("apply"), S(A("CONS"), N(4), N(2))), S(A("COMP"), N(1), A("apply"), S(A("CONS"), N(5), N(3))))),
+          S(A("CONS"), N(1), N(2), N(3), S(A("COMP"), A("+"), S(A("CONS"), N(4), K(N(1)))), N(5)),
+          S(A("CONS"), N(1), N(2), N(3), N(4), S(A("COMP"), A("+"), S(A("CONS"), N(5), K(N(1))))))));
+
+DOC("<keyspec, rows> to <key, how many rows have it> for each key apply<keyspec, row> answers, in the order theta:dedup keeps the keys: the length of each group rmap:groups_of answers, where a restriction of every row to each key was n steps a key (test:aggregate_groups).");
+DEF("derive:count_rows",
+    S(A("COMP"), S(A("ALPHA"), S(A("CONS"), N(1), S(A("COMP"), A("length"), N(2)))), A("rmap:groups_of"), S(A("COMP"), S(A("ALPHA"), S(A("CONS"), A("apply"))), A("distl"))));
+
+DOC("THE SAME GROUPING, A DIFFERENT FOLD, AND THE FOLD WAS ALREADY CHOSEN. system:compile_agg_rule dispatches all five of system:agg_ops and pairs sum with <INSERT,+> exactly where it pairs count with length; case:agg-rule-sum, case:agg-rule-count and case:agg-rule-max pin that dispatch over ONE shared operand, so an implementation ignoring the op fails two of the three. That compiler is reached by nothing on the live path -- the host that called it is the retired python engine -- so what was missing was never the aggregation, only the recipe form that reaches a fold from a RULE. derive:sum_rows is derive:count_rows with length replaced by INSERT(value:add) over the over-column, and the difference in the recipe is one slot: <count, source, keyspec> against <sum, source, keyspec, overcol>, because a count needs no column and a sum must be told which one it adds.");
+DOC("AND THE GROUPS ARE NON-EMPTY BY CONSTRUCTION, which is what makes INSERT safe here. The keys are deduped from the rows THEMSELVES, so every key the fold is handed selects at least the row it came from, and INSERT never meets the empty sequence it has no answer for. The empty source is the same shape count already has: no rows, no keys, no groups, no output row -- a sum over nothing states nothing rather than stating zero.");
+DEF("derive:sum_rows",
+    S(A("COMP"), S(A("ALPHA"), S(A("CONS"), N(1), S(A("COMP"), S(A("INSERT"), A("value:add")), S(A("ALPHA"), N(2)), N(2)))), A("rmap:groups_of"),
+       S(A("COMP"), S(A("ALPHA"), S(A("CONS"), S(A("COMP"), A("apply"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(2))), S(A("COMP"), A("apply"), S(A("CONS"), S(A("COMP"), N(2), N(1)), N(2))))), S(A("COMP"), A("distl"), S(A("CONS"), S(A("CONS"), N(1), N(3)), N(2))))));
+DOC("<key, rows, over> to each key with the greatest of the over column across its rows, compared as a cmp compares (value:ge); a group is never empty, as derive:sum_rows`s are not.");
+DEF("derive:max_rows",
+    S(A("COMP"), S(A("ALPHA"), S(A("CONS"), N(1), S(A("COMP"), S(A("INSERT"), S(A("COND"), A("value:ge"), N(1), N(2))), S(A("ALPHA"), N(2)), N(2)))), A("rmap:groups_of"), S(A("COMP"), S(A("ALPHA"), S(A("CONS"), S(A("COMP"), A("apply"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(2))), S(A("COMP"), A("apply"), S(A("CONS"), S(A("COMP"), N(2), N(1)), N(2))))), S(A("COMP"), A("distl"), S(A("CONS"), S(A("CONS"), N(1), N(3)), N(2))))));
+DOC("<key, rows, over> to each key with the least of the over column across its rows, compared as a cmp compares (value:ge); a group is never empty, as derive:sum_rows`s are not.");
+DEF("derive:min_rows",
+    S(A("COMP"), S(A("ALPHA"), S(A("CONS"), N(1), S(A("COMP"), S(A("INSERT"), S(A("COND"), A("value:ge"), N(2), N(1))), S(A("ALPHA"), N(2)), N(2)))), A("rmap:groups_of"), S(A("COMP"), S(A("ALPHA"), S(A("CONS"), S(A("COMP"), A("apply"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(2))), S(A("COMP"), A("apply"), S(A("CONS"), S(A("COMP"), N(2), N(1)), N(2))))), S(A("COMP"), A("distl"), S(A("CONS"), S(A("CONS"), N(1), N(3)), N(2))))));
+
+DOC("WHETHER A RULE CAN PRODUCE A NEW FACT AT ALL, decided without evaluating it. MEASURED AND NOT USED PER RULE: gating derive:new_for on this cost 0.9% on the metamodel derivation and 1.2% over the 570 cases, on three separate encodings, because firing an empty-source rule is already an ALPHA over an empty list and deciding not to costs about the same as doing it. MEASURED FIVE WAYS AND NOT WIRED IN: gating derive:new_for on it moved test:rules and the 570-case sweep between -2% and +2.5%, which is noise, INCLUDING the version that tests both delta sources and skips 17 of the 39 metamodel rules. The reason is in derive:round_stats: the rules a source-emptiness test can reach are the CHEAP ones -- 11 proj, 4 minus, 2 cmp -- while 17 join and 4 joinon firings carry the cost, and a join is only skippable when BOTH its deltas are empty, which on a real store is rare. So this def stays as the answer to a question worth being able to ask, pinned by four cases, and derive:new_for fires unconditionally. derive:run_layer is WHILE (delta non-empty) derive:round over the state <rules, <full, delta>>, so the fixpoint was already semi-naive per LAYER; nothing was semi-naive per RULE, and derive:round fires every rule every round. Measured on the base: of 143 rules with sources, 132 read only EMPTY fact types. Memoization is good, but not running something unnecessarily is better -- memoising a firing that produces nothing still runs it once, and this decides it without evaluating anything.");
+DOC("THE TEST IS derive:srcd, WHICH READS THE DELTA STORE; derive:srcf reads the full one, and they take different positions of that pair. An empty delta on a source is semi-naive evaluation is own skip condition.");
+DOC("WHY A WHITELIST AND NOT AN EXCLUSION LIST -- this cost a law. delta_eval dispatches seven tags and then FALLS THROUGH to a join, so the tag set is open: the metamodel rules are written with a join tag that appears in none of the seven, and any future form lands in the same fallback. A rule whose form this def does not recognize must fire. Naming the arms that are safe fails closed; naming the arms that are unsafe fails silently, on exactly the forms nobody thought of.");
+DOC("AND THE TWO-SOURCE ARMS ARE NOT SAFE, WHICH IS NOT VISIBLE FROM THEIR FIRST SOURCE. joinon and the join fallback are both dedup . cat . <term1, term2>, and the two terms are the two delta directions: term1 is srcd(left) against srcf(right), term2 is srcf(left) against srcd(right). BOTH DIRECTIONS LIVE IN ONE ARM rather than in two compiled delta-rules. Testing the left delta alone therefore skips a rule whose RIGHT side changed, which is precisely how a transitive closure stops closing -- law rules-reproduce caught it on StatusReachesStatus, and 578 cases did not.");
+DOC("THE FIVE WHITELISTED ARMS EACH HAVE ONE SOURCE AND CARRY IT THROUGH A MONOTONE OPERATION. flat is an ALPHA over srcd, proj a Project, sel and cmp a filter, and minus takes srcd as the MINUEND with the subtrahend on srcf -- an empty minuend empties a difference. count is excluded for a different reason: it has no delta source at all, and COUNT over an empty relation is 0, WHICH IS A FACT.");
+DOC("AND THE AGGREGATE ARM IS A THIRD WHITELIST, WHICH IS ONE MORE THAN THE TWO I WAS SENT TO FIX. Measured before sum was added to it: cannot_produce answered T for <sum, F1, 1, 2> against an empty delta -- skip this rule -- where the same operand shaped as a count answered F. An aggregate does not read the delta at all, so an empty delta says nothing about what it can produce; the arm is not about count, it is about the fold, and every op in system:agg_ops belongs in it as it is given a form. Nothing calls this def -- derive:new_for fires unconditionally, measured five ways -- so the wrong answer was inert, and inert is exactly how the whitelist comment above says this fails: silently, on the form nobody thought of. The sentinel the arm answers is any non-null value, so it names the class rather than one member of it.");
+DOC("AND THE GUARD ONLY TAKES THE LEAF CASE. srcd on a non-atom source recurses into delta_eval, so guarding a nested spec would evaluate the rule to decide whether to evaluate the rule. Testing atom first makes the cost of this def exactly one population lookup, always, and a nested source fires as before. A guard that can cost more than the work it saves is not a guard.");
+DEF("derive:cannot_produce",
+    S(A("COMP"), A("null"),
+       S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), N(1), S(A("COMP"), N(2), N(1))), K(S(A("count"), A("sum"), A("min"), A("max"))))),
+          K(A("aggregate")),
+          S(A("COND"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), S(A("COMP"), N(2), N(1))), K(A("flat")))), S(A("CONST"), A("T")), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), S(A("COMP"), N(2), N(1))), K(A("proj")))), S(A("CONST"), A("T")), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), S(A("COMP"), N(2), N(1))), K(A("sel")))), S(A("CONST"), A("T")), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), S(A("COMP"), N(2), N(1))), K(A("cmp")))), S(A("CONST"), A("T")), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), S(A("COMP"), N(2), N(1))), K(A("minus")))), S(A("CONST"), A("T")), S(A("CONST"), A("F"))))))),
+             S(A("COND"), S(A("COMP"), A("atom"), S(A("COMP"), N(2), S(A("COMP"), N(2), N(1)))), S(A("COMP"), A("derive:srcd"), S(A("CONS"), S(A("COMP"), N(2), S(A("COMP"), N(2), N(1))), N(2))), K(S(A("nested")))),
+             S(A("COMP"), A("cat"), S(A("CONS"), S(A("COND"), S(A("COMP"), A("atom"), S(A("COMP"), N(2), S(A("COMP"), N(2), N(1)))), S(A("COMP"), A("derive:srcd"), S(A("CONS"), S(A("COMP"), N(2), S(A("COMP"), N(2), N(1))), N(2))), K(S(A("nested")))), S(A("COND"), S(A("COMP"), A("atom"), S(A("COMP"), N(3), S(A("COMP"), N(2), N(1)))), S(A("COMP"), A("derive:srcd"), S(A("CONS"), S(A("COMP"), N(3), S(A("COMP"), N(2), N(1))), N(2))), K(S(A("nested"))))))))));
+DOC("AN ENTERED VALUE OVERRIDES THE DERIVED ONE INSIDE THE FIXPOINT, NOT ONLY AFTER IT. derive:sm_one merges a + derived fact type against what the store asserts of it, keeping a derived row only where no asserted row has its key, but only after the fixpoint. So a rule that read the derived fact type during the fixpoint saw both the entered value and the derived one. test:plus_hides shows it over a literal store; test:semi_move shows it over a machine: the seed-branch rule derived Proposed beside the asserted Under Review, and LawLive read it. A rule may now carry a third element, its guard <key positions, asserted keys>, which derive:guard_rules adds to each rule of a + derived fact type the store asserts rows of. derive:new_for drops each new row whose key the guard holds (derive:held_drop, by derive:sm_keep, the test derive:sm_one merges by), so a dependent rule never reads it. A rule without a guard is evaluated as before.");
+DEF("derive:new_for",
+    S(A("COND"), S(A("COMP"), A("null"), A("tl"), A("tl"), N(1)),
+       A("derive:new_raw"),
+       S(A("COMP"), A("derive:held_drop"), S(A("CONS"), S(A("COMP"), N(3), N(1)), A("derive:new_raw")))));
+DOC("<<key positions, asserted keys>, rows> to the rows whose key is not among the asserted keys.");
+DEF("derive:held_drop",
+    S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), A("derive:sm_keep")), A("distl")));
+DOC("<rules, store, asserted pairs> to the operand derive takes, <guarded rules, asserted pairs>. derive is handed rules and populations, not the store, so a caller that has the store asks this DEF for its operand: derive:closed2 (the store`s closure), main:verb_pair (the derive verb), and derive:inc_run (a write`s closure, which asks derive:guard_rules for the rules alone). Since a `+` derived fact type a rule derives is computed on read, a read`s cone may hold `+` derived fact types, seeded with what was entered of them (derive:or_seeds), so derive:on_read and derive:pv_pairs ask it too, through derive:or_fix: a cone rule that reads a `+` derived fact type sees the entered value for its key and never the derived one, as a closure`s rule does. The guard is the one place the override is decided inside a fixpoint, and derive:sm_one the one place it is merged after it, on read as on write. cmd:P2 and induce:eval_any hold no store, and neither do the laws that call derive over literal pairs, so no derived fact type of theirs is marked `+`.");
+DOC("AND A + DERIVED FACT TYPE IS A UNION, NOT AN OVERRIDE: what was entered of it united with what its rules derive, so the operand is the rules as they are and the asserted pairs. The guard each rule of a + derived fact type carried (derive:guard_rules: drop a derived row for a key the entered rows hold) was the override inside the fixpoint, and lambda`s read over cells dropped what the database`s union keeps: on test:derive_sql`s fixture Member has Grade read bob silver alone where its view reads bob gold and silver.");
+DEF("derive:guarded",
+    S(A("CONS"), N(1), N(3)));
+DOC("<rules, store, asserted pairs> to the rules, each rule of a + derived fact type (derive:sm_mode semi or semi-derived-and-stored) that the asserted pairs hold rows of carrying its guard <key positions, asserted keys>: the derived fact type`s uniqueness as derive:sm_uc reads it, and the asserted rows projected on it.");
+DEF("derive:guard_rules",
+    S(A("COMP"), S(A("ALPHA"), A("derive:guard1")), A("distr"), S(A("CONS"), N(1), S(A("CONS"), N(2), N(3)))));
+DEF("derive:guard1",
+    S(A("COND"), S(A("COMP"), A("not"), A("theta:member"), S(A("CONS"), S(A("COMP"), A("derive:sm_mode"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(1), N(2)))), K(S(A("semi"), A("semi-derived-and-stored"))))),
+       N(1),
+       S(A("COMP"), A("derive:guard2"), S(A("CONS"), N(1), S(A("COMP"), N(1), N(2)), S(A("COMP"), A("derive:pop"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(2), N(2))))))));
+DOC("<rule, store, asserted rows> to the rule, with its guard appended when the derived fact type has asserted rows.");
+DEF("derive:guard2",
+    S(A("COND"), S(A("COMP"), A("null"), N(3)), N(1),
+       S(A("COMP"), A("apndr"), S(A("CONS"), N(1), S(A("CONS"),
+          S(A("COMP"), A("derive:sm_uc"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(2))),
+          S(A("COMP"), A("apply"), S(A("CONS"), S(A("COMP"), A("theta:Project"), S(A("COMP"), A("derive:sm_uc"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(2)))), N(3))))))));
+DEF("derive:new_raw",
+    S(A("COMP"), A("theta:setminus"), S(A("CONS"), S(A("COMP"), A("theta:dedup"), A("derive:delta_eval"), S(A("CONS"), S(A("COMP"), N(2), N(1)), N(2))), S(A("COMP"), A("derive:pop"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(1), N(2)))))));
+DEF("derive:rule_news",
+    S(A("CONS"), S(A("COMP"), N(1), N(1)), A("derive:new_for")));
+
+DEF("derive:keep_nonempty",
+    S(A("COND"), S(A("COMP"), A("not"), A("null"), N(2), N(1)), A("apndl"), N(2)));
+
+DEF("derive:news_for",
+    S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), N(2)), S(A("COMP"), S(A("INSERT"), A("theta:keep_named")), A("theta:append_phi"), A("distl"))));
+
+DEF("derive:update_pair",
+    S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), A("theta:dedup"), A("cat"), S(A("CONS"), S(A("COMP"), N(2), N(1)), S(A("COMP"), A("derive:news_for"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(2)))))));
+
+DOC("<<name, rows>, news>, the rows distinct, to <name, rows> with the news for name added: the rows the news does not repeat, then the news without its repeats. Over distinct rows that is theta:dedup of the rows and the news together, as derive:update_pair answers, and the rows themselves when no news names them.");
+DEF("derive:update_clean",
+    S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), A("derive:uc_rows"), S(A("CONS"), S(A("COMP"), N(2), N(1)), S(A("COMP"), A("derive:news_for"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(2)))))));
+DOC("<rows, news rows> to the rows when there is no news, else the rows the news does not hold, then the news without its repeats.");
+DEF("derive:uc_rows",
+    S(A("COND"), S(A("COMP"), A("null"), N(2)), N(1), S(A("COMP"), A("cat"), S(A("CONS"), A("theta:setminus"), S(A("COMP"), A("theta:dedup"), N(2))))));
+
+DEF("derive:merge_news",
+    S(A("COMP"), S(A("ALPHA"), S(A("CONS"), N(1), S(A("COMP"), A("theta:dedup"), A("derive:news_for")))), A("distr"), S(A("CONS"), S(A("COMP"), A("theta:dedup"), S(A("ALPHA"), N(1))), A("id"))));
+
+DOC("THE OPERAND IS THE LIST OF <derived fact type, new facts> pairs one round produced. A firing counts as PRODUCING when its pair carries rows, which is the same derive:keep_nonempty test derive:round folds with, so attempted minus produced is exactly the work that changed nothing.");
+DEF("derive:round",
+    S(A("COMP"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("CONS"), S(A("COMP"), S(A("ALPHA"), A("derive:update_pair")), A("distr"), S(A("CONS"), S(A("COMP"), N(1), N(2), N(1)), N(2))), S(A("COMP"), A("derive:merge_news"), N(2)))), A("derive:round_news")));
+DOC("A round after the first: each pair`s rows are distinct, since the first round answered every one through theta:dedup, so derive:update_clean adds the news to them without deduplicating them again.");
+DEF("derive:round_clean",
+    S(A("COMP"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("CONS"), S(A("COMP"), S(A("ALPHA"), A("derive:update_clean")), A("distr"), S(A("CONS"), S(A("COMP"), N(1), N(2), N(1)), N(2))), S(A("COMP"), A("derive:merge_news"), N(2)))), A("derive:round_news")));
+DOC("<rules, <pairs, news>> to <it, the round`s non-empty <derived fact type, new facts> pairs>, which derive:round and derive:round_clean both update from.");
+DEF("derive:round_news",
+    S(A("CONS"), A("id"), S(A("COMP"), S(A("COMP"), S(A("INSERT"), A("derive:keep_nonempty")), A("theta:append_phi")), S(A("ALPHA"), A("derive:rule_news")), A("distr"), S(A("CONS"), N(1), N(2)))));
+
+DEF("derive:targets",
+    S(A("COMP"), A("theta:dedup"), S(A("ALPHA"), N(1))));
+
+DEF("derive:ready_p",
+    S(A("COMP"), A("fp:and_all"), S(A("ALPHA"), S(A("COMP"), A("not"), A("theta:member"))), A("distr"), S(A("CONS"), S(A("COMP"), A("derive:minus_rights"), N(2), N(2)), N(1))));
+
+DEF("derive:keep_ready",
+    S(A("COND"), S(A("COMP"), A("derive:ready_p"), N(1)), S(A("COMP"), A("apndl"), S(A("CONS"), S(A("COMP"), N(2), N(1)), N(2))), N(2)));
+
+DEF("derive:shrink_keep",
+    S(A("COND"), S(A("COMP"), A("fp:and_all"), S(A("ALPHA"), S(A("COMP"), A("not"), A("theta:member"))), A("distr"), S(A("CONS"), S(A("COMP"), A("derive:reads"), N(2), N(2), N(1)), S(A("COMP"), N(1), N(1)))), S(A("COMP"), A("apndl"), S(A("CONS"), S(A("COMP"), N(2), N(1)), N(2))), N(2)));
+
+DEF("derive:shrink_filter",
+    S(A("COMP"), S(A("INSERT"), A("derive:shrink_keep")), A("theta:append_phi"), A("distl"), S(A("CONS"), S(A("COMP"), A("derive:targets"), A("theta:setminus"), A("fp:swap")), N(1))));
+
+DEF("derive:ready_set",
+    S(A("COMP"), N(1), S(A("WHILE"), S(A("COMP"), A("not"), A("eq"), S(A("CONS"), N(1), A("derive:shrink_filter"))), S(A("CONS"), A("derive:shrink_filter"), N(2)))));
+
+DEF("derive:layer_step",
+    S(A("COMP"), S(A("COND"), S(A("COMP"), A("null"), N(1)), S(A("CONS"), S(A("CONST"), PHI()), S(A("COMP"), A("apndr"), S(A("CONS"), N(2), N(3)))), S(A("CONS"), S(A("COMP"), A("theta:setminus"), S(A("CONS"), N(3), N(1))), S(A("COMP"), A("apndr"), S(A("CONS"), N(2), N(1))))), S(A("CONS"), S(A("COMP"), A("derive:ready_set"), S(A("CONS"), S(A("COMP"), S(A("INSERT"), A("derive:keep_ready")), A("theta:append_phi"), A("distl"), S(A("CONS"), S(A("COMP"), A("derive:targets"), N(1)), N(1))), N(1))), N(2), N(1))));
+
+DEF("derive:layers",
+    S(A("COMP"), N(2), S(A("WHILE"), S(A("COMP"), A("not"), A("null"), N(1)), A("derive:layer_step")), S(A("CONS"), A("id"), S(A("CONST"), PHI()))));
+
+DEF("derive:rev",
+    S(A("COMP"), S(A("INSERT"), S(A("COMP"), A("apndr"), A("fp:swap"))), A("theta:append_phi")));
+
+DOC("<layer, pairs> to the pairs closed under the layer`s rules: one derive:round, which answers every pair`s rows through theta:dedup, then derive:round_clean until a round derives nothing new.");
+DEF("derive:run_layer",
+    S(A("COMP"), N(1), N(2), S(A("WHILE"), S(A("COMP"), A("not"), A("null"), N(2), N(2)), A("derive:round_clean")), S(A("COND"), S(A("COMP"), A("not"), A("null"), N(2), N(2)), A("derive:round"), A("id")), S(A("CONS"), N(1), S(A("CONS"), N(2), N(2)))));
+DOC("<layer, pairs>, every pair`s rows distinct, to the pairs closed under the layer`s rules, every round derive:round_clean.");
+DEF("derive:run_layer_clean",
+    S(A("COMP"), N(1), N(2), S(A("WHILE"), S(A("COMP"), A("not"), A("null"), N(2), N(2)), A("derive:round_clean")), S(A("CONS"), N(1), S(A("CONS"), N(2), N(2)))));
+
+DEF("derive",
+    S(A("COMP"), A("derive:run_layers"), S(A("CONS"), S(A("COMP"), A("derive:rev"), A("derive:layers"), N(1)), A("derive:seed"))));
+DOC("<layers, seed pairs> to the seed closed under each layer in turn, the last layer first. Its first round answers every pair`s rows through theta:dedup, so the layers after it run every round clean.");
+DEF("derive:run_layers",
+    S(A("COND"), S(A("COMP"), A("null"), N(1)), N(2), S(A("COMP"), S(A("INSERT"), A("derive:run_layer_clean")), A("apndr"), S(A("CONS"), S(A("COMP"), A("tlr"), N(1)), S(A("COMP"), A("derive:run_layer"), S(A("CONS"), S(A("COMP"), A("1r"), N(1)), N(2)))))));
+
+DOC("THE RULES AS LAMBDA (everything is lambda; only registered effects wait for hosts). The recipe grammar closes over composition (a source slot is a population name or a sub-recipe; an entity population enters as a one-column source under the entity's own name, which is how a subtype-cast condition reads through the one id space) and carries eight forms: proj (projection), flat (the nesting transformation inverted at derivation time: a nested attachment stores its objectified instance extensionally as the tuple itself in column one, Definition 4's identity with surrogates left at the boundary, and flat unfolds that column into its components, Codd 1970 1.3 run in reverse; linear delta), join (the chain, G.2 = H.1), joinon (join on listed position pairs — an empty list is the cross product), sel (restriction to a constant, Codd's literal relation), cmp (restriction by comparison between two columns — the inequality theta), minus (the anti-join mirror, stratified: the right side reads the settled store, never the delta), and count (the aggregate of Definition 7, a finite bag to one scalar — value-introducing, so settled-required like a minus right side). Deltas: proj/sel/cmp are linear, join/joinon bilinear (delta-G join full-H union full-G join delta-H — the DatalogLB delta predicates), minus is delta-left against settled-right, count recomputes from the settled source and converges by set-difference. EXECUTION IS STRATIFIED: derive:layers splits the rule set into layers — a rule is ready when its settled-required reads (minus rights, count sources) are not produced by any remaining rule, and the ready set then SHRINKS to its greatest fixed point so that no ready rule positively reads a target that stays behind (a reader lands with or after its feeder; mutually recursive positives share a layer and the per-layer semi-naive fixpoint handles them); an unstratifiable remainder collapses to one final layer, which test:finiteness refuses ever to reach. rules:metamodel is the metamodel's complete star-rule set as executable data (39 rules): the defined/terminal/rooted family, the effective-initial pair (declared initial, else the rooted fallback where no initial is declared — minus over a joinon), both Mealy edges, the status reaches closure including its two-column transitive joinon, the domain and derivation-rule closures, the dependency graph, the bridge casts and belongs-to family, Fact Type arity by count, Domain Change blocking (sel on Severity through the Resource cast) and validity (minus over blocking, a genuinely stratified rule), Failure succeeds Violation (the reified union that replaced the disjunctive consequent: caused-by, or temporally after by cmp over a cross), Transition occurred at Timestamp, the state-machine instance and occupancy rules, and the two re-entered audit-B sketches: Fact is in consequent Fact Type (the SS auto-fill restated over is-provided-by/produces/has-antecedent through the Fact is of Function cast) and Fact joins Fact (the transitivity sketch's positional prose finally in the fragment: chain-composability through fills/uses and reading positions two then one, distinct facts held by two cmp mirrors, irreflexive by construction). test:rules holds fourteen known answers (the derivation-rule chain derives its dependency graph and closure, and the closure's transitivity — the TR ring's theorem — is witnessed by execution: the chain of the derived reaches minus reaches is empty, non-vacuously) over one fixture; test:finiteness is Cor 6 executed with four negative fixtures (minus, count, pairwith and calc cycles must all be refused -- the value-introducing pair because they are the two forms nothing else watches). Named residue, lambda-path: the temporal-latest occupancy fold is Prop 1's machine reconstruction, its own increment.");
+
+DEF("derive:src",
+    S(A("COND"), S(A("COMP"), A("atom"), N(1)), A("derive:pop"), A("derive:eval")));
+
+DEF("derive:srcd",
+    S(A("COND"), S(A("COMP"), A("atom"), N(1)), S(A("COMP"), A("derive:pop"), S(A("CONS"), N(1), S(A("COMP"), N(2), N(2)))), A("derive:delta_eval")));
+
+DEF("derive:srcf",
+    S(A("COMP"), A("derive:src"), S(A("CONS"), N(1), S(A("COMP"), N(1), N(2)))));
+
+DOC("AND THE FIXPOINT IS HANDED EVERY POPULATION IT CAN SEE, WHICH IT WAS NOT. derive closes over the pairs it is given and nothing else, and those came from induce:pairs_of over state:fts -- slot 5 of the descriptor, a FILE projection. A REFLECTED population does not live in FILE. It lives in a top-level cell, which is exactly the home ast:FetchPop consults BEFORE FILE, so system:pop_rows answered 516 rows for FactTypeHasRole while derive was handed 0 and the arity rule -- count over Role grouped by Fact Type -- emitted nothing. Not a wrong count: NO GROUPS, because count builds one row per distinct key and an empty relation has no keys. That derived fact type was the only one of 24 empty derived fact types with a rule whose every source was populated; the other 23 are starved on inputs that are genuinely empty, which is what an empty derived population is supposed to mean. The measurement that found it is the one worth keeping: an empty derived fact type is a bug only when its sources are NOT, and reading that off the same accessor the rules read is the whole test.");
+DOC("AND IT COSTS WHAT A FETCH COSTS, NOT WHAT A FETCHPOP COSTS. The first version of this def asked system:pop_rows once per declared fact type, which is ast:FetchPop once per fact type, and that is the expensive accessor: 244 of them took 1430 ms against 1 ms for the descriptor path it replaced. Boot wears it twice and the corpus wears it cubed -- a design-state three times the base`s spent 73 seconds in loadDerived against the base`s 8.7 and never finished a law report at all. ast:fetch alone is FREE at that count (0 ms for the same 244) because the cost is not finding the cell, it is what FetchPop does after finding it. The precedence FetchPop implements is the only part actually wanted here -- a top-level cell wins, otherwise the descriptor-s own fifth slot -- and that is two cheap reads and a test for the # that ast:fetch answers when the cell is absent. Same 244 pairs, byte-identical, 3 ms. A correct accessor used once per row is a different operation from the same accessor used once.");
+DOC("AND A DERIVED FACT TYPE THE RULE OWNS ENTERS THE FIXPOINT WITH NO ROWS OF ITS OWN. Once a fully-derived population is stored, a start reads it back as a top-level cell and the seed above handed it to derive as if it were asserted, so the closure answered the stored rows UNITED with the freshly derived ones: a row retracted upstream would never leave, and a row whose kind moved through the table counted twice -- FactTypeHasArity, integer-valued, read back from its column as text, stood at 1,082 rows for 541 fact types after the first write of a cold-started base, and the second write was refused 409 on its uniqueness (measured with two-writes.mjs). A `*` or `**` derived fact type is the rule`s alone (system:owned_modes), so its seed is empty and the closure`s answer replaces what the tables held; loadDerived already replaces an owned cell rather than keeping it. A `+` derived fact type keeps its seed, because its rows may be asserted, and derive:sm_one merges them. A reflected derived fact type marked `*` (State Machine is instance of State Machine Definition, Object Type Instance is currently in Status) is seeded empty too; its rule derives it from the machines the reflection seeds, and the reflection`s own answer is what stands after the closure either way.");
+DOC("AND A FUNCTION`S CACHE IS NOT THE RULE`S. A ** derived fact type is the rule`s, so the closure seeds it empty and its answer replaces what the tables held. A ** derived fact type a Function yields and no rule derives is the Function`s cache (an externally federated fact is a derivation, ** cached): seeded empty, the closure has nothing to answer for it and every write would empty the cache a sync wrote. It keeps its stored rows, as an asserted derived fact type does, and a sync`s page replaces them (fed:current). A * derived fact type a Function yields is read through and not cached, and is seeded empty as before. Operand of derive:sp_cached: <descriptor, store>.");
+DEF("derive:sp_cached",
+    S(A("COMP"), A("and"), S(A("CONS"),
+       S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("derive:sm_mode"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(2))), K(A("derived-and-stored")))),
+       S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), A("fed:yielded_fts"), N(2)))))));
+DOC("<descriptor, store> to the rows the store holds of the descriptor`s fact type: its top-level cell, else the descriptor`s own fifth slot. derive:sp_pair asks derive:sp_cached only of a derived fact type the rule would own, so the Function`s yields are read for the few derived fact types marked * or ** and not for every fact type.");
+DOC("A STORE`S CELLS ARE PAIRED BY NAME ONCE FOR A PASS OVER EVERY FACT TYPE. derive:store_pairs and compile:adopt_pairs asked ast:fetch for each fact type`s own cell, and ast:fetch walks the store from its first cell to the first of the name; most fact types have no cell of their own, so most walks ran to the end of the store, and on a large app`s store they were a fifth of the close. store:cell_pairs is <name, contents> for each cell, <CELL, name, contents>, in the store`s order, which is what ast:fetch walks; store:cell_at <name, cell pairs> is the contents of the first cell of the name, or # where there is none, as ast:fetch answers over the store the pairs are of, found by theta:find_desc, which a host may answer from an index of the pairs by name.");
+DEF("store:cell_pairs",
+    S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), A("atom"), K(PHI()), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("length"), K(N(3)))), S(A("CONS"), S(A("CONS"), N(2), N(3))), K(PHI()))))));
+DOC("A store to its <name, contents> pairs keyed by name (theta:keyed), for a pass that asks every fact type`s own cell: 622 fact types each asked ten thousand pairs by a scan, 6.6 million tests in a boot of the metamodel. One fact type alone asks the pairs (store:cell_at): keying them costs more than its one scan.");
+DEF("store:cell_keyed",
+    S(A("COMP"), A("theta:keyed"), S(A("CONS"), K(N(1)), A("store:cell_pairs"))));
+DOC("<name, keyed cell pairs> to the contents of the first cell of the name, or # where there is none, as store:cell_at answers of the pairs.");
+DEF("store:cell_in",
+    S(A("COMP"), S(A("COND"), A("null"), K(A("#")), S(A("COMP"), N(2), N(1))), A("theta:at_key")));
+DEF("store:cell_at",
+    S(A("COMP"), S(A("COND"), A("null"), K(A("#")), N(2)), A("theta:find_desc")));
+DOC("<descriptor, store, cell pairs> to the rows the store holds of the descriptor`s fact type, as derive:sp_rows answers them for <descriptor, store>: its top-level cell, else the descriptor`s own fifth slot.");
+DEF("derive:rows_at",
+    S(A("COMP"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(2), K(A("#")))), S(A("COMP"), N(5), N(1)), N(2)), S(A("CONS"), N(1), S(A("COMP"), A("store:cell_at"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(3))))));
+DEF("derive:sp_rows",
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("ast:fetch"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(2))), K(A("#")))), S(A("COMP"), N(5), N(1)), S(A("COMP"), A("ast:fetch"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(2)))));
+DOC("<descriptor, store, cell pairs> to the descriptor`s name and the rows the closure is seeded with: derive:sp_pair`s answer, the store`s cells paired once for every descriptor (derive:store_pairs).");
+DEF("derive:sp_pair_at",
+    S(A("CONS"), S(A("COMP"), N(1), N(1)),
+       S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), A("derive:sm_mode"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(2))), K(S(A("full"), A("derived-and-stored"))))),
+          S(A("COND"), A("derive:sp_cached"), A("derive:rows_at"), K(PHI())),
+          A("derive:rows_at"))));
+DOC("<descriptor, store>: derive:sp_pair_at over the store`s cells.");
+DEF("derive:sp_pair",
+    S(A("COMP"), A("derive:sp_pair_at"), S(A("CONS"), N(1), N(2), S(A("COMP"), A("store:cell_pairs"), N(2)))));
+DEF("derive:store_pairs",
+    S(A("COMP"), S(A("ALPHA"), A("derive:sp_pair_in")), S(A("ALPHA"), S(A("CONS"), N(1), S(A("COMP"), N(2), N(2)), S(A("COMP"), N(3), N(2)), S(A("COMP"), N(4), N(2)))), A("distr"), S(A("CONS"), A("store:fts"), S(A("CONS"), A("id"), A("store:cell_keyed"), A("derive:sm_marks"), A("fed:yielded_fts")))));
+DOC("<descriptor, cell pairs, marks, yielded fact types> to what derive:sp_pair_at answers, the marks and the yielded fact types read once for every descriptor: each was read again for each.");
+DEF("derive:sp_pair_in",
+    S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), A("derive:mode_in"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(3))), K(S(A("full"), A("derived-and-stored"))))), S(A("COND"), S(A("COMP"), A("and"), S(A("CONS"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("derive:mode_in"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(3))), K(A("derived-and-stored")))), S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(4))))), A("derive:sp_rows_in"), K(PHI())), A("derive:sp_rows_in"))));
+DEF("derive:sp_rows_in",
+    S(A("COMP"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(2), K(A("#")))), S(A("COMP"), N(5), N(1)), N(2)), S(A("CONS"), N(1), S(A("COMP"), A("store:cell_in"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(2))))));
+DOC("AND A SEMI-DERIVED FACT TYPE MERGES, IT DOES NOT CHOOSE. A + derived fact type is asserted OR derived and the evaluator honoured neither reading. loadDerived skips any derived fact type already holding rows, so asserting two World Assumptions threw away all 279 the rules computed and left 277 object types with none; merging naively instead hands Right both open and closed, against Each Object Type has exactly one. The tie-break is the uniqueness constraint the derived fact type already declares -- an asserted row OWNS its key, and a derived row survives only where no asserted row claims that key. 2 asserted over 279 derived is 279, not 281 and not 2. The closure already contains the asserted rows, so filtering it by key and prepending them is the same set with one pass fewer than computing the difference. A derived fact type with no uniqueness falls back to column 1, which is what a reference scheme is.");
+DOC("AND A STORE WITHOUT THE CELL HAS NO MARKERS, rather than dying. ast:fetch answers # for a cell that is not there and theta:flatten raised on that atom, so a store lacking state:derived could not be asked which of its derived fact types are semi-derived -- which is every small store, including the literal ones the gate laws close. Same guard rules:model already carries for state:rules, same reason.");
+DEF("derive:sm_marks",
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("ast:fetch"), S(A("CONS"), K(A("state:marks_now")), A("id"))), K(A("#")))), A("derive:sm_marks0"), S(A("COMP"), A("ast:fetch"), S(A("CONS"), K(A("state:marks_now")), A("id")))));
+DEF("derive:sm_marks0",
+    S(A("COMP"),
+       S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), S(A("CONST"), A("#")))),
+          S(A("CONST"), PHI()), A("theta:unfold_pairs")),
+       S(A("COMP"), A("ast:fetch"), S(A("CONS"), S(A("CONST"), A("state:derived")), A("id")))));
+DOC("THE MARKINGS ARE READ ONCE PER STORE. sm_mode asked derive:sm_marks twice per fact type, once for the test and once for the value, and sm_marks read the store's state:derived cell fresh each time, a new list each time, so the host's descriptor index was built 3,991 times over the same 308 markings in one boot of a large app's store -- a fifth of the closure's self time. sm_marks is now a function of the store alone, which a host memoises per store, and sm_mode takes the descriptor once; the mode is the same text.");
+
+DEF("derive:sm_mode",
+    S(A("COMP"),
+       S(A("COND"), S(A("COMP"), A("null"), N(2)), S(A("CONST"), A("")), S(A("COMP"), N(2), N(2))),
+       S(A("CONS"), N(1), S(A("COMP"), A("theta:find_desc"), S(A("CONS"), N(1), S(A("COMP"), A("derive:sm_marks"), N(2)))))));
+DOC("<name, the marks of the derived fact types> to its mode, as derive:sm_mode answers it of a store, the marks read once.");
+DEF("derive:mode_in",
+    S(A("COMP"), S(A("COND"), S(A("COMP"), A("null"), N(2)), K(A("")), S(A("COMP"), N(2), N(2))), S(A("CONS"), N(1), S(A("COMP"), A("theta:find_desc"), S(A("CONS"), N(1), N(2))))));
+DEF("derive:sm_uc",
+    S(A("COMP"), S(A("COND"), A("null"), S(A("CONST"), S(N(1))), S(A("COND"), S(A("COMP"), A("null"), N(3)), S(A("CONST"), S(N(1))), S(A("COMP"), N(1), N(3)))), A("derive:desc_named")));
+DEF("derive:sm_keep",
+    S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), N(1), A("apply"), S(A("CONS"), S(A("COMP"), A("theta:Project"), S(A("COMP"), N(1), N(1))), S(A("CONS"), N(2)))), S(A("COMP"), N(2), N(1)))),
+       S(A("CONST"), PHI()),
+       S(A("CONS"), N(2))));
+DOC("A DERIVED FACT TYPE THE RULE OWNS KEEPS A VALUE ONLY WHERE ITS RULE GIVES ONE. A semi-derived fact type merges by the uniqueness it declares, an asserted row owning its key (derive:sm_keep). A derived fact type marked * or ** had nothing of the kind: where its rules gave one key two rows against a single-role uniqueness, the closure kept both and the write`s validation refused on that uniqueness, while the engine`s column kept whichever row SQLite met first (LIMIT 1), so a carriers boot and a compiled store disagreed. MEASURED once every declared object type had a domain (the extent below): Object Type Instance belongs to Domain gave two domains to each instance most specifically of types from two domains -- csdp, a Domain of core and an Operation of resolution; Domain Change, an Entity Type and a State Machine Definition -- 17 on the base, 63 to 97 on each app, 307 on the largest app; every write on the base was refused [ObjectTypeInstanceBelongsToDomain, uniqueness, 1], and the carriers held 2,432 rows where the compiled store held 2,415. `Each Object Type Instance belongs to at most one Domain` is alethic, and a rule that gives a key two values has determined neither, so derive:sm_full keeps, for a binary derived fact type marked * or ** with a single-role uniqueness, only the rows whose key the rules give one row, and sqlite:dft_lookup sets an absorbed column only where _edft gives its key one value. The two evaluators answer the same rows, the uniqueness holds by construction, and an instance whose types disagree on its domain has none here (its own Function keeps the one the reflection files). Over the base, the app corpora no other derived fact type had such a key, so no other derived fact type changes. derive:fn_keep1 answers the rows themselves when there are as many keys as rows, which is every derived fact type and every write but this one.");
+DEF("derive:fn_keys",
+    S(A("COMP"), S(A("ALPHA"), A("apply")), A("distl"), S(A("CONS"), N(1), N(2))));
+DEF("derive:fn_recipe",
+    S(A("CONS"), K(A("proj")),
+       S(A("CONS"), K(A("joinon")), K(A("h")),
+          S(A("CONS"), K(A("proj")), S(A("CONS"), K(A("sel")), S(A("CONS"), K(A("count")), K(A("h")), N(1)), K(N(2)), K(N(1))), K(S(N(1)))),
+          S(A("CONS"), S(A("CONS"), N(1), K(N(1)))),
+          K(S(N(1), N(2), N(3)))),
+       K(S(N(1), N(2)))));
+DEF("derive:fn_keep1",
+    S(A("COND"),
+       S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("length"), A("theta:dedup"), A("derive:fn_keys")), S(A("COMP"), A("length"), N(2)))),
+       N(2),
+       S(A("COMP"), A("derive:eval"), S(A("CONS"), A("derive:fn_recipe"), S(A("CONS"), S(A("CONS"), K(A("h")), N(2)))))));
+DEF("derive:fn_keep",
+    S(A("COMP"), N(2),
+       S(A("WHILE"), S(A("COMP"), A("not"), A("null"), N(1)),
+          S(A("CONS"), S(A("COMP"), A("tl"), N(1)), S(A("COMP"), A("derive:fn_keep1"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(2))))),
+       S(A("CONS"), N(1), S(A("COMP"), A("theta:dedup"), N(2)))));
+DEF("derive:fn_pos",
+    S(A("COMP"),
+       S(A("COND"), A("null"), K(PHI()),
+          S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("length"), N(2)), K(N(2)))), A("theta:singles"), K(PHI()))),
+       A("derive:desc_named")));
+DEF("derive:sm_full",
+    S(A("COND"),
+       S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), A("derive:sm_mode"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(2), N(2)))), K(S(A("full"), A("derived-and-stored"))))),
+       S(A("CONS"), S(A("COMP"), N(1), N(1)),
+          S(A("COMP"), A("derive:fn_keep"), S(A("CONS"), S(A("COMP"), A("derive:fn_pos"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(2), N(2)))), S(A("COMP"), N(2), N(1))))),
+       N(1)));
+DOC("AND A + OR ++ DERIVED FACT TYPE IS WHAT WAS ENTERED OF IT AND WHAT ITS RULES DERIVE. Partly derived (Halpin, sec. 5.3): the two united, an entered row overriding nothing; stored or not, the population is the same.");
+DOC("AND THE HEAD A MACHINE`S STEP MAINTAINS KEEPS WHAT THE STEP WROTE. State Machine is currently in Status is ** (instances.md): derived from the event stream and the transitions and stored so the stream is not replayed, its seed rule giving the leaf initial only to a machine no Event caused a Transition in. A machine an Event moved stands where the step put it, which no join of the stream says (the step is the fold, store:step_fold), so the closure unites the head`s stored rows with what its rule derives, as it unites a + head`s entered rows: replaced by the rule alone, every moved machine went back to its initial status.");
+DOC("The derived fact types a machine`s step maintains: written by the step (store:step_cell), kept by the closure (derive:sm_kept) and read as stored, not as their rules (derive:semi_dfts), since the step is how they are derived.");
+DEF("derive:step_heads",
+    K(S(A("StateMachineIsCurrentlyInStatus"))));
+DEF("derive:sm_kept",
+    S(A("COMP"), A("fp:or2"), S(A("CONS"),
+       S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), A("derive:sm_mode"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(2), N(2)))), K(S(A("semi"), A("semi-derived-and-stored"))))),
+       S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), N(1), N(1)), A("derive:step_heads"))))));
+DEF("derive:sm_one",
+    S(A("COND"), S(A("COMP"), A("not"), A("derive:sm_kept")), A("derive:sm_full"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), A("theta:dedup"), A("cat"), S(A("CONS"), S(A("COMP"), A("derive:pop"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(1), N(2)))), S(A("COMP"), N(2), N(1)))))));
+DOC("AND A ROW THE CLOSURE DERIVED IS NOT TAKEN BACK AS ASSERTED. A derived fact type the rule does not own -- marked + or not marked -- enters the fixpoint with what the store holds of it (derive:sp_pair), and the store holds what the last closure derived of it beside what was asserted, so a derived row came back as if asserted and outlived its support: the closure was the least model over the store, not over what is asserted (Lemma lem:finite). state:derived_rows records what was derived: <derived fact type, rows> for each such derived fact type, the rows a closure derived of it beyond what the store asserts. derive:rec reads it, and a store without the cell has an empty record, as a store without state:derived has no markers.");
+DEF("derive:rec",
+    S(A("COMP"),
+       S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), S(A("CONST"), A("#")))),
+          S(A("CONST"), PHI()), A("theta:flatten")),
+       S(A("COMP"), A("ast:fetch"), S(A("CONS"), S(A("CONST"), A("state:derived_rows")), A("id")))));
+DOC("derive:closed starts each derived fact type from what the store asserts of it, derive:store_pairs less the record (derive:seed_pairs), so a recorded row whose support is gone is not derived again, and derive:sm_one prepends the asserted rows alone. With an empty record the seeds are derive:store_pairs, as before. derive:store_pairs itself is unchanged: a subset leg and the populations verb read it as what the store holds.");
+DEF("derive:closed",
+    S(A("COMP"), A("derive:closed2"), S(A("CONS"), A("id"), A("derive:seed_pairs"))));
+DOC("<store, seeds> to the closure: the rules over the seeds, each derived fact type merged against its seed by derive:sm_one.");
+DEF("derive:closed2",
+    S(A("COMP"), S(A("ALPHA"), A("derive:sm_one")), A("distr"),
+       S(A("CONS"), S(A("COMP"), A("derive"), A("derive:guarded"), S(A("CONS"), S(A("COMP"), A("derive:closure_rules"), N(1)), N(1), N(2))),
+          S(A("CONS"), N(2), N(1)))));
+DOC("A store to the pairs its closure starts from: derive:store_pairs less the record.");
+DEF("derive:seed_pairs",
+    S(A("COMP"), A("derive:sp_less"), S(A("CONS"), A("derive:store_pairs"), A("derive:rec"))));
+DOC("<pairs, record> to the pairs with each recorded derived fact type`s rows less its record, or the pairs themselves when the record is empty.");
+DEF("derive:sp_less",
+    S(A("COND"), S(A("COMP"), A("null"), N(2)), N(1), S(A("COMP"), S(A("ALPHA"), A("derive:sp_less1")), A("distr"))));
+DOC("<pair, record> to the pair less the rows the record holds of its derived fact type, or the pair itself when the record holds none.");
+DEF("derive:sp_less1",
+    S(A("COMP"), S(A("COND"), S(A("COMP"), A("null"), N(2)), N(1), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), A("theta:setminus"), S(A("CONS"), S(A("COMP"), N(2), N(1)), N(2))))),
+       S(A("CONS"), N(1), S(A("COMP"), A("derive:pop"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(2))))));
+DOC("A `*` DERIVED FACT TYPE IS COMPUTED WHEN IT IS READ. A single * means computed on demand, and derive is on read, not on boot; Halpin calls it derived-on-query and NORMA recalculated on demand. derive:on_read answers a derived fact type`s population from its rules over what the store holds, and stores nothing. Its cone is the derived fact type and every derived fact type marked `*` its rules read, transitively, less the derived fact types the reflection answers, whose stored rows are the reflection`s. Every other population a cone rule reads enters as the store holds it -- an asserted one, a `**` one maintained on write, a `+` one with its entries -- and the cone`s derived fact types start empty, as the closure starts a derived fact type the rule owns. The fixpoint is derive itself and the functional filter is derive:sm_full`s, so the answer is the closure`s for that derived fact type, and test:on_read holds it equal, derived fact type by derived fact type, to what the closure stored. derive:or_dfts: a store to the derived fact types it computes on read.");
+DEF("derive:full_dfts",
+    S(A("COMP"), A("theta:setminus"), S(A("CONS"),
+       S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(2), K(A("full")))), S(A("CONS"), N(1)), K(PHI()))), A("derive:sm_marks")),
+       A("reflect:names"))));
+DOC("AND A `+` DERIVED FACT TYPE IS COMPUTED WHEN IT IS READ, ITS ENTERED ROWS OWNING THEIR KEYS. Partly derived (Halpin, sec. 5.3): what was entered of it is united with what its rules derive, and a value entered is not overwritten. A derived fact type marked + was stored as the closure`s merge, an asserted row owning its key (derive:sm_one), and the record of derived rows (state:derived_rows) told the next write which rows of the cell were the closure`s. Now a + derived fact type a rule derives is read as a `*` derived fact type is: derive:on_read seeds it with what was entered (derive:or_held) and unites them (derive:sm_one), so the read answers the entered rows and the derived rows, a write keeps only what was entered, and a retract of the entered row leaves the derived one to answer. derive:semi_dfts: a store to the derived fact types marked + that a rule derives and the reflection does not answer; derive:read_dfts, those and derive:full_dfts, the derived fact types a store may compute on read.");
+DOC("THE HEADS A READ READS ITS RULES FOR. <store> to each derived fact type the reader read as joins (rpath:hnames) or the store carries a rule of in state:rules (rules:model), once each: the heads of derive:rp_rules. derive:semi_dfts took rpath`s alone, so a ** or + head whose rule a store carries in state:rules was read by nothing, and an assert whose derived row breaks a deontic over it answered no violation.");
+DEF("derive:rule_heads",
+    S(A("COMP"), A("theta:dedup"), A("cat"), S(A("CONS"), S(A("COMP"), A("rpath:hnames"), S(A("CONS"), A("id"), A("id"))), S(A("COMP"), S(A("ALPHA"), N(1)), A("theta:unfold_pairs"), A("rules:model")))));
+DOC("AND A DERIVED FACT TYPE WITH A TABLE IS READ THROUGH ITS RULES TOO. A derived fact type marked +, ** or ++ is read when it is read, as one marked * is (schema:rd_sel2 says how each reads): a ** one as its rules alone, its table an eager cache nothing fills; a + or ++ one as what was entered of it united with what its rules derive. derive:semi_dfts takes the heads so marked that the reader read as joins (rpath:hnames), since derive:all_rules is empty and nothing pre-calculates a derivation.");
+DEF("derive:semi_dfts",
+    S(A("COMP"), A("theta:setminus"), S(A("CONS"),
+       S(A("COMP"), A("derive:or_meet"), S(A("CONS"),
+          S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), N(2), K(S(A("semi"), A("derived-and-stored"), A("semi-derived-and-stored"))))), S(A("CONS"), N(1)), K(PHI()))), A("derive:sm_marks")),
+          A("derive:rule_heads"))),
+       S(A("COMP"), A("cat"), S(A("CONS"), A("reflect:names"), A("derive:step_heads"))))));
+DOC("AND A DERIVED SUBTYPE IS READ AS A `*` DERIVED FACT TYPE IS. A subtype the readings define by a rule -- `Entity Type` is the Object Types of Object Kind entity, `Frequency Constraint` the Constraints of the frequency family -- has its rule among the closure`s, marked subtype (derive:sm_marks), and no table: its instances are the supertype`s that the rule selects. A store served from its database computes nothing at start, so its cell was never there, and a fetch of it answered nothing. Its population is a function of the store, as a `*` derived fact type`s is, so it is computed on read the same way (derive:onread_p), and where SQL says its rule the compile lays out its view (schema:rd_views: a view named by the subtype, its one column c1) and the read is answered there (derive:or_vp). derive:sub_dfts: <store> to the derived subtypes the reflection does not answer. MEASURED on a served app`s store: seven derived subtypes, each engine-sayable, none with a place.");
+DEF("derive:sub_dfts",
+    S(A("COMP"), A("theta:setminus"), S(A("CONS"),
+       S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(2), K(A("subtype")))), S(A("CONS"), N(1)), K(PHI()))), A("derive:sm_marks")),
+       A("reflect:names"))));
+DEF("derive:read_dfts",
+    S(A("COMP"), A("cat"), S(A("CONS"), A("derive:full_dfts"), S(A("COMP"), A("cat"), S(A("CONS"), A("derive:semi_dfts"), A("derive:sub_dfts"))))));
+DOC("AND A `*` DERIVED FACT TYPE A STORED DERIVED FACT TYPE READS IS KEPT WITH IT. A write maintains a derived fact type the store keeps from what the write added and removed, so a `*` derived fact type that derived fact type reads has to be there before the write, as it was, for the write to know what it gained: computed afresh over the written store it would already hold the write`s rows, and the stored derived fact type would never be told of them. derive:or_feeders names those derived fact types (below), and they stay stored and maintained on write as they were. derive:full_dfts is every derived fact type marked `*` the reflection does not answer; derive:or_dfts, the derived fact types computed on read, is those less the feeders. The same holds of a + derived fact type: derive:or_dfts is derive:read_dfts less the feeders, so a + derived fact type a kept derived fact type reads stays stored and merged as it was.");
+DOC("<store> to the derived fact types it computes on read that are marked + or ++: what was entered of each is stored, and its rules derive the rest (derive:or_eval). A ** fact type is read as its rules and nothing of it is entered, so it is none of them, though derive:semi_dfts takes it with them for the read: it was here, so store:held_places held Club seats Member at the place of the table the map lays out, where the database holds its view, and a read of what was entered of it asked the view for its rowid (test:read_dry`s GETs of Member joins Club for bob and of the Function heads: no such column: rowid). The compile`s plan of entered places (compile:rput3) takes them from here too.");
+DEF("derive:or_semi",
+    S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), A("derive:sm_mode"), S(A("CONS"), N(1), N(2))), K(S(A("semi"), A("semi-derived-and-stored"))))), S(A("CONS"), N(1)), K(PHI()))), A("distr"),
+       S(A("CONS"), S(A("COMP"), A("derive:or_meet"), S(A("CONS"), A("derive:or_dfts"), A("derive:semi_dfts"))), A("id"))));
+DOC("<store> to the derived fact types it computes on read that keep no rows: those not marked +.");
+DEF("derive:or_none",
+    S(A("COMP"), A("theta:setminus"), S(A("CONS"), A("derive:or_dfts"), A("derive:semi_dfts"))));
+DOC("The derived fact types a store computes on read are a value of its rules, so a store booted to serve carries them in state:or_dfts (store:boot) and a read takes them from there; any other store computes them.");
+DEF("derive:or_dfts",
+    S(A("COND"), S(A("COMP"), A("not"), A("eq"), S(A("CONS"), S(A("COMP"), A("ast:fetch"), S(A("CONS"), K(A("state:or_dfts")), A("id"))), K(A("#")))),
+       S(A("COMP"), A("ast:fetch"), S(A("CONS"), K(A("state:or_dfts")), A("id"))),
+    S(A("COND"), S(A("COMP"), A("null"), A("derive:read_dfts")), K(PHI()),
+       S(A("COMP"), A("theta:setminus"), S(A("CONS"), A("derive:read_dfts"),
+          S(A("COMP"), A("cat"), S(A("CONS"), S(A("COMP"), A("derive:or_feeders"), S(A("CONS"), A("derive:all_rules"), A("id"))), A("derive:placed_dfts"))))))));
+DOC("<store> to the derived fact types no rule derives and a Function yields: there is no rule to compute one by, and its rows, kept or standing while a question is answered (sqlite:ask), are read where the map places it, as an entered fact type`s are. A host keeps the answer for the store (its state: name).");
+DEF("derive:placed_dfts",
+    A("state:placed"));
+DOC("<rules, derived fact types> to the rules whose derived fact type is among the derived fact types.");
+DEF("derive:or_rules",
+    S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(2))), S(A("CONS"), N(1)), K(PHI()))), A("distr")));
+DOC("Rules to every population their recipes read, once each.");
+DEF("derive:or_reads",
+    S(A("COMP"), A("theta:dedup"), A("theta:flatten"), S(A("ALPHA"), S(A("COMP"), A("derive:reads"), N(2)))));
+DOC("<cone, rules, on-read derived fact types, size before> to the cone grown by the on-read derived fact types its rules read, with the rules, the derived fact types and the cone`s size before it grew. The derived fact types it adds are the reads less what is not an on-read derived fact type, a set less its difference.");
+DEF("derive:or_step",
+    S(A("CONS"),
+       S(A("COMP"), A("theta:dedup"), S(A("COMP"), A("cat"), S(A("CONS"), N(1), S(A("COMP"), S(A("COMP"), A("theta:setminus"), S(A("CONS"), N(1), A("theta:setminus"))), S(A("CONS"), S(A("COMP"), A("derive:or_reads"), S(A("COMP"), A("derive:or_rules"), S(A("CONS"), N(2), N(1)))), N(3)))))),
+       N(2), N(3), S(A("COMP"), A("length"), N(1))));
+DOC("<derived fact type, rules, on-read derived fact types> to the derived fact type`s cone: the derived fact type, and every on-read derived fact type a cone rule reads, until a step adds none.");
+DEF("derive:or_cone",
+    S(A("COMP"), N(1),
+       S(A("WHILE"), S(A("COMP"), A("not"), A("eq"), S(A("CONS"), S(A("COMP"), A("length"), N(1)), N(4))), A("derive:or_step")),
+       S(A("CONS"), S(A("CONS"), N(1)), N(2), N(3), K(N(-1)))));
+DOC("<derived fact type, store> to the rules of the derived fact type`s cone, out of the rules the closure evaluates.");
+DOC("A DERIVED FACT TYPE READ OVER CELLS IS DERIVED WHEN IT IS READ, FROM THE RULES READ AS JOINS. <store> to a rule <head, recipe> for each recipe of each head the reader read whole (rpath:heads_of): the rules derive:or_crules takes a read`s cone from. derive:all_rules answers none, so without these derive:on_read over a store with no database would answer nothing for every derived fact type. A recipe`s sources are population names (derive:src reads an atom as its population), and the recursive leg`s head#base, the base union a WITH RECURSIVE names, is the head itself in a fixpoint (derive:rp_unbase): the rule as written. derive:all_rules stays empty, so a write`s and a boot`s closure derive nothing ahead of a read.");
+DOC("AND A STORE THAT CARRIES RULE ROWS IN state:rules HAS THEM READ. The reader leaves state:rules empty and writes each head`s recipes to state:rpaths; a store that carries rows there -- one an earlier compile wrote, and every fixture that states a reader`s output by hand -- had them read by nothing, and its derived fact types answered no row (36 golden cases). derive:rp_rules takes rules:model (state:rules as <head, recipe>) beside rpath`s, and mcp:rp_rules state:rules` groups beside rpath`s heads; both are read on read, as rpath`s are.");
+DEF("derive:rp_rules",
+    S(A("COMP"), A("cat"), S(A("CONS"), S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), A("derive:rp_hrules")), A("rpath:heads_of"), S(A("CONS"), K(A("#")), A("id"))), S(A("COMP"), A("theta:unfold_pairs"), A("rules:model")))));
+DOC("<head, recipes> to <head, recipe> for each, head#base read as the head.");
+DEF("derive:rp_hrules",
+    S(A("COMP"), S(A("ALPHA"), S(A("CONS"), S(A("COMP"), N(1), N(1)), A("derive:rp_unbase"))), A("distl"), S(A("CONS"), S(A("CONS"), N(1), S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("CONS"), N(1), K(A("#base")))))), N(2))));
+DOC("<<head, head#base>, x> to x with each atom head#base read as the head.");
+DEF("derive:rp_unbase",
+    S(A("COND"), S(A("COMP"), A("atom"), N(2)), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(2), S(A("COMP"), N(2), N(1)))), S(A("COMP"), N(1), N(1)), N(2)), S(A("COMP"), S(A("ALPHA"), A("derive:rp_unbase")), A("distl"), S(A("CONS"), N(1), N(2)))));
+DEF("derive:or_crules",
+    S(A("COMP"), A("derive:or_rules"), S(A("CONS"),
+       S(A("COMP"), A("derive:rp_rules"), N(2)),
+       S(A("COMP"), A("derive:or_cone"), S(A("CONS"), N(1), S(A("COMP"), A("derive:rp_rules"), N(2)), S(A("COMP"), A("derive:or_dfts"), N(2)))))));
+DOC("<name, store> to <name, the rows the store holds of it>: its top-level cell, else its descriptor`s fifth slot, as derive:sp_rows reads them, and none when no fact type declares the name. A store a read is answered over (store:served) holds the rows of a fact type its database places at that place, and they are read there (store:sql_pop), as system:pop_in reads them.");
+DEF("derive:or_src",
+    S(A("COND"), S(A("COMP"), A("store:served"), N(2)), A("derive:or_src_db"), A("derive:or_src_cells")));
+DEF("derive:or_src_db",
+    S(A("COMP"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(2), K(A("#")))), S(A("COMP"), A("derive:or_src_cells"), N(1)), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(2))),
+       S(A("CONS"), A("id"), A("store:sql_rows"))));
+DEF("derive:or_src_cells",
+    S(A("CONS"), N(1), S(A("COMP"), S(A("COND"), S(A("COMP"), A("null"), N(1)), K(PHI()), A("derive:sp_rows")), S(A("CONS"), A("derive:desc_named"), N(2)))));
+DOC("<name, store> to the store`s descriptor of the name with its rows unfolded, none where no descriptor has it: found among the descriptors as state:fts holds them and only that one unfolded (store:fix_desc), as main:desc_of does, or found among those store:boot unfolded where they are still the store`s (store:fts_cached). Found in store:fts it was the same descriptor, after every descriptor of the store and every row of each had been unfolded to read one; a close asked it for every name derive:or_dfts reads, and on the base store that was 58% of main:boot. check:mc_open and sqlite:tc_ft ask it too: each found one descriptor in store:fts, so a compile whose store state:fts_boot no longer names unfolded the whole store once for every mandatory constraint it planned afresh and every carried column it typed; MEASURED on a large app`s in-place compile, 59% of 1,152 s.");
+DEF("derive:desc_named",
+    S(A("COND"), S(A("COMP"), A("store:fts_cached"), N(2)), S(A("COMP"), A("theta:find_desc"), S(A("CONS"), N(1), S(A("COMP"), A("store:fts"), N(2)))),
+       S(A("COMP"), S(A("COND"), A("null"), K(PHI()), A("store:fix_desc")), A("theta:find_desc"), S(A("CONS"), N(1), S(A("COMP"), A("theta:unfold_descs"), A("ast:fetch"), S(A("CONS"), K(A("state:fts")), N(2)))))));
+DOC("<derived fact type, store, cone rules> to the pairs the cone reads from the store: every population its rules read that no cone rule derives.");
+DEF("derive:or_pairs",
+    S(A("COMP"), S(A("ALPHA"), A("derive:or_src_cut")), A("distr"), S(A("CONS"),
+       S(A("COMP"), S(A("ALPHA"), S(A("CONS"), N(1), A("derive:or_cut"))), A("distr"), S(A("CONS"),
+          S(A("COMP"), A("theta:setminus"), S(A("CONS"), S(A("COMP"), A("derive:or_reads"), N(3)), S(A("COMP"), A("derive:inc_dfts"), N(3)))),
+          N(3))),
+       N(2))));
+
+DEF("derive:sel_uses",
+    S(A("COND"), S(A("COMP"), A("and"), S(A("CONS"), S(A("COMP"), A("eq"), S(A("CONS"), N(1), K(A("sel")))), S(A("COMP"), A("atom"), N(2)))),
+       S(A("CONS"), S(A("CONS"), N(2), N(3), N(4))),
+       S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), N(1), K(S(A("proj"), A("sel"), A("cmp"), A("count"), A("flat"), A("sum"), A("min"), A("max"), A("pairwith"), A("calc"), A("starts"))))),
+          S(A("COMP"), A("derive:slot_uses"), N(2)),
+          S(A("COMP"), A("cat"), S(A("CONS"), S(A("COMP"), A("derive:slot_uses"), N(2)), S(A("COMP"), A("derive:slot_uses"), N(3)))))));
+
+DEF("derive:slot_uses",
+    S(A("COND"), A("atom"), S(A("CONS"), S(A("CONS"), A("id"))), A("derive:sel_uses")));
+
+DEF("derive:or_cut",
+    S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), N(1), S(A("COMP"), S(A("ALPHA"), N(1)), N(2)))),
+       K(PHI()),
+       S(A("COMP"), A("derive:oc_one"), A("derive:oc_tails"))));
+
+DEF("derive:oc_tails",
+    S(A("COMP"), A("theta:dedup"), S(A("ALPHA"), A("tl")), A("derive:filter_sel"),
+       S(A("CONS"), S(A("CONS"), K(N(1)), N(1)), S(A("COMP"), A("theta:flatten"), S(A("COMP"), S(A("ALPHA"), S(A("COMP"), A("derive:sel_uses"), N(2))), N(2))))));
+
+DEF("derive:oc_one",
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("length"), K(N(1)))),
+       S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("length"), N(1)), K(N(2)))),
+          S(A("COND"), S(A("COMP"), A("system:isnum"), N(2), N(1)), K(PHI()), N(1)),
+          K(PHI())),
+       K(PHI())));
+
+DEF("derive:or_src_cut",
+    S(A("COND"), S(A("COMP"), A("not"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("derive:or_vp"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(2))), K(A("#"))))), A("derive:or_vsrc"), S(A("COND"), S(A("COMP"), A("fp:or2"), S(A("CONS"), S(A("COMP"), A("null"), N(2), N(1)), S(A("COMP"), A("not"), A("store:served"), N(2)))),
+       S(A("COMP"), A("derive:or_src"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(2))),
+       A("derive:or_src_dbcut"))));
+
+DEF("derive:or_src_dbcut",
+    S(A("COMP"),
+       S(A("COND"), S(A("COMP"), A("atom"), N(3)), S(A("COMP"), A("derive:or_src_cells"), N(1)),
+          S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), K(A("view")), N(3))), S(A("COMP"), A("derive:or_src_db"), N(1)),
+             S(A("CONS"), S(A("COMP"), N(1), N(1)), A("derive:or_cut_rows")))),
+       S(A("CONS"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(2)), S(A("COMP"), N(2), N(1)), S(A("COMP"), A("store:sql_place"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(2))))));
+
+DEF("derive:or_cut_rows",
+    S(A("COMP"), S(A("ALPHA"), A("value:typed_row")), A("distr"), S(A("CONS"),
+       S(A("COMP"), A("storage:cut_rows"), S(A("CONS"), S(A("COMP"), A("query:db"), N(2), N(1)), N(3), S(A("CONS"), S(A("COMP"), N(1), N(2))), S(A("COMP"), N(2), N(2)))),
+       S(A("COMP"), A("value:kinds_of"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), A("value:kind_rows"), N(2), N(1)))))));
+DOC("<name, store> to the rows the store holds of the fact type, never computed: where the store is served from its database and the database holds what was entered of the fact type (store:held_rows), those rows; else as its cells hold them (derive:held_cells).");
+DEF("derive:held_raw",
+    S(A("COMP"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(2), K(A("#")))), S(A("COMP"), A("derive:held_cells"), N(1)), N(2)),
+       S(A("CONS"), A("id"), A("store:held_rows"))));
+DOC("<name, store> to the rows the store`s cells hold of the fact type, never computed: its top-level cell, else its cell in FILE, else none. It is what a population fetch answers of a name the store does not compute on read.");
+DEF("derive:held_cells",
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("ast:fetch"), K(A("#")))),
+       S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("ast:fetch"), S(A("CONS"), N(1), S(A("COMP"), A("store:file_of"), N(2)))), K(A("#")))), K(PHI()),
+          S(A("COMP"), A("rmap:unnest"), S(A("COMP"), A("ast:fetch"), S(A("CONS"), N(1), S(A("COMP"), A("store:file_of"), N(2)))))),
+       A("ast:fetch")));
+DOC("<name, store> to what was entered of a + derived fact type: the rows the store holds of it (derive:held_raw) less those the record says a closure derived of it (derive:rec), which a store kept beside the entered ones before its + derived fact types were computed on read.");
+DEF("derive:or_held",
+    S(A("COMP"), N(2), A("derive:sp_less1"), S(A("CONS"), S(A("CONS"), N(1), A("derive:held_raw")), S(A("COMP"), A("derive:rec"), N(2)))));
+DOC("<name, store> to T when the store computes the fact type on read and it is marked + or ++: a write keeps of it only what was entered. A ++ fact type is semi-derived as a + one is, what was entered of it united with what its rules derive (core.md:380-382), its storage deciding when a derivation runs and never what it answers (core.md:391-394: no write stores a derived row). Tested for semi alone, a ++ fact type was read as its rules alone over cells and as its table alone over a database, and a write started from the rules` rows and stored them as entered: over test:pp_fx a fact POST of law-pp-e1 for law-pp-k1 in LawPpOwn committed law-pp-e1 with the derived law-pp-b1 and law-pp-b2, the uniqueness on the Thing never saw the entered row beside the derived one, and a read of LawPpOwn answered the derived rows alone.");
+DEF("derive:or_semi_p",
+    S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), A("derive:sm_mode"), K(S(A("semi"), A("semi-derived-and-stored"))))),
+       S(A("COMP"), A("theta:member"), S(A("CONS"), N(1), S(A("COMP"), A("derive:or_dfts"), N(2)))),
+       K(A("F"))));
+DOC("<derived fact type, store, cone rules> to the seed of each cone derived fact type marked + or ++: the derived fact type and what was entered of it (derive:or_held), as the closure seeds a + derived fact type with what the store asserts of it.");
+DEF("derive:or_seeds",
+    S(A("COMP"), A("theta:flatten"),
+       S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), A("derive:sm_mode"), K(S(A("semi"), A("semi-derived-and-stored"))))), S(A("CONS"), S(A("CONS"), N(1), A("derive:or_held"))), K(PHI()))),
+       S(A("COMP"), A("distr"), S(A("CONS"), S(A("COMP"), A("derive:inc_dfts"), N(3)), N(2)))));
+DOC("<derived fact type, store, cone rules> to <derived fact type, store, cone rules, pairs>: the pairs the cone reads from the store, and the seeds of its + derived fact types.");
+DEF("derive:or_ctx",
+    S(A("CONS"), N(1), N(2), N(3), S(A("COMP"), A("cat"), S(A("CONS"), A("derive:or_pairs"), A("derive:or_seeds")))));
+DOC("<derived fact type, store, cone rules, pairs> to the cone`s fixpoint over its pairs, its rules guarded as the closure guards them (derive:guarded): a rule of a + derived fact type drops each row it derives for a key the pairs enter a value for, so a cone rule that reads the derived fact type never sees the derived value beside the entered one.");
+DEF("derive:or_fix",
+    S(A("COMP"), A("derive"), A("derive:guarded"), S(A("CONS"), N(3), N(2), N(4))));
+DOC("<derived fact type, store, cone rules, pairs> to the derived fact type`s rows: the cone`s fixpoint over its pairs (derive:or_fix), then each derived fact type merged as the closure merges it (derive:sm_one): a derived fact type marked `*` filtered as the closure filters a derived fact type the rule owns (derive:sm_full), a derived fact type marked + with its entered rows owning their keys.");
+DEF("derive:or_eval",
+    S(A("COMP"), N(2), A("derive:sm_one"), S(A("CONS"),
+       S(A("CONS"), N(1), S(A("COMP"), A("derive:pop"), S(A("CONS"), N(1), A("derive:or_fix")))),
+       S(A("CONS"), N(4), N(2)))));
+DOC("<derived fact type, store> to the derived fact type`s population, computed: the reading of a derived fact type marked `*`, or marked +.");
+DOC("AND WHERE THE DATABASE HOLDS ITS VIEW, THE VIEW IS THE READ. The compile lays out a view for each derived fact type computed on read that SQL says (schema:rd_views), and a read never asked it: derive:on_read derived the population in lambda over the store, so on a large app`s store Customer has Plan took 87 s on Java to answer the 2,609 rows its view answers in 0.43 s, and App displays Object Type, whose merge view App displays Object Type+ the database holds, ran a 3 GB heap out. Over a store a read is answered over (store:served), a derived fact type the database holds a view of (storage:view_place) is read there as a stored population is read at its place (store:sql_pop), typed as its kinds say; any other, and any store a write is answered over, is derived as before (derive:or_compute). <name, store> to its population; derive:or_vp <name, store> to the view`s place, # where none is read; derive:or_at <<name, store>, place> to the rows.");
+DEF("derive:on_read",
+    S(A("COMP"), A("derive:or_at"), S(A("CONS"), A("id"), A("derive:or_vp"))));
+DEF("derive:or_vp",
+    S(A("COND"), S(A("COMP"), A("not"), A("store:served"), N(2)), K(A("#")),
+       S(A("COMP"), A("storage:view_place"), S(A("CONS"), S(A("COMP"), A("query:db"), N(2)), N(1)))));
+DOC("AND A HEAD NO VIEW SAYS IS DERIVED OVER THE VIEWS BELOW IT. A head past what SQLite takes as one select is said by no view and a read derives it in lambda (schema:rd_unw). It derived its whole cone, every derived fact type below it from the tables, though the database holds a view of each. Over a store a read is answered over, the cone of such a head stops at the views: a derived fact type the database holds a view of is a source, read at its view (derive:or_vsrc), and lambda derives only the heads none says, over rows SQL read. One such head of an app then reads in the time its deepest view takes. <derived fact type, rules, on-read derived fact types, store> to its cone as derive:or_cone grows it, less every derived fact type the store`s database holds a view of.");
+DEF("derive:or_cone_cut",
+    S(A("COMP"), N(1), S(A("WHILE"), S(A("COMP"), A("not"), A("eq"), S(A("CONS"), S(A("COMP"), A("length"), N(1)), N(4))), A("derive:or_step_cut")), S(A("CONS"), S(A("CONS"), N(1)), N(2), N(3), K(N(-1)), N(4))));
+DEF("derive:or_step_cut",
+    S(A("CONS"), S(A("COMP"), A("theta:dedup"), S(A("COMP"), A("cat"), S(A("CONS"), N(1), S(A("COMP"), A("derive:or_unviewed"), S(A("CONS"), S(A("COMP"), S(A("COMP"), A("theta:setminus"), S(A("CONS"), N(1), A("theta:setminus"))), S(A("CONS"), S(A("COMP"), A("derive:or_reads"), S(A("COMP"), A("derive:or_rules"), S(A("CONS"), N(2), N(1)))), N(3))), N(5)))))), N(2), N(3), S(A("COMP"), A("length"), N(1)), N(5)));
+DOC("<names, store> to the names the store`s database holds no view of.");
+DEF("derive:or_unviewed",
+    S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("derive:or_vp"), K(A("#")))), S(A("CONS"), N(1)), K(PHI()))), A("distr")));
+DOC("<derived fact type, store> to the rules of its cone, cut at the views over a store a read is answered over, else derive:or_crules`s. derive:pv_pairs keeps the whole cone: it answers what a derivation reads.");
+DEF("derive:or_crules_cut",
+    S(A("COND"), S(A("COMP"), A("not"), A("store:served"), N(2)), A("derive:or_crules"), S(A("COMP"), A("derive:or_rules"), S(A("CONS"), S(A("COMP"), A("derive:rp_rules"), N(2)), S(A("COMP"), A("derive:or_cone_cut"), S(A("CONS"), N(1), S(A("COMP"), A("derive:rp_rules"), N(2)), S(A("COMP"), A("derive:or_dfts"), N(2)), N(2)))))));
+DOC("<<name, cut>, store> to <name, the rows of its view>, asked as a read of the name asks them (derive:on_read), which a host keeps for the store: three heads over one view read it once.");
+DEF("derive:or_vsrc",
+    S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), A("derive:on_read"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(2)))));
+DEF("derive:or_at",
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(2), K(A("#")))), S(A("COMP"), S(A("COND"), A("derive:or_void"), K(PHI()), A("derive:or_compute")), N(1)), A("derive:or_vrows")));
+DOC("<head, store> to whether the store says the head is empty (state:void, which a compile`s judged store carries).");
+DEF("derive:or_void",
+    S(A("COMP"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(2), K(A("#")))), K(A("F")), A("theta:member")), S(A("CONS"), N(1), S(A("COMP"), A("ast:fetch"), S(A("CONS"), K(A("state:void")), N(2))))));
+DOC("<<name, store>, the place of its view> to the view`s rows typed as the name`s kinds, as store:sql_pop types a stored population. A view has no rowid, which a table`s read orders by (sqlite:place_rows), so its rows are read in the order of their columns (storage:view_rows), the same on every host.");
+DEF("derive:or_vrows",
+    S(A("COMP"), S(A("ALPHA"), A("value:typed_row")), A("distr"), S(A("CONS"),
+       S(A("COMP"), A("storage:view_rows"), S(A("CONS"), S(A("COMP"), A("query:db"), N(2), N(1)), N(2))),
+       S(A("COMP"), A("value:kinds_of"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), A("value:kind_rows"), N(2), N(1)))))));
+DEF("derive:or_compute",
+    S(A("COMP"), A("derive:or_eval"), S(A("COMP"), A("derive:or_ctx"), S(A("CONS"), N(1), N(2), A("derive:or_crules_cut")))));
+DOC("THE `*` DERIVED FACT TYPES A STORED DERIVED FACT TYPE READS. A derived fact type the store keeps -- asserted, semi-derived, or derived and stored -- may read a `*` derived fact type through a rule, and a write that moves such a derived fact type has to see the rows of the `*` derived fact type it reads. derive:or_feeders is those derived fact types: each `*` derived fact type the reflection does not answer (derive:full_dfts) that a rule of any other derived fact type reads, and each such derived fact type those read in turn (derive:or_cone). <rules, store> to them; derive:or_meet is the rows of the first list the second holds. The derived fact types are derive:read_dfts, the + derived fact types a rule derives among them, so a + derived fact type a kept derived fact type reads, or a write watches, is kept as a `*` one is.");
+DEF("derive:or_meet",
+    S(A("COMP"), A("theta:setminus"), S(A("CONS"), N(1), A("theta:setminus"))));
+DEF("derive:or_first",
+    S(A("COMP"), A("derive:or_meet"), S(A("CONS"), S(A("COMP"), A("derive:or_reads"), S(A("COMP"), A("theta:setminus"), S(A("CONS"), N(1), A("derive:or_rules")))), N(2))));
+DOC("AND THE `*` DERIVED FACT TYPES A WRITE ITSELF WATCHES. A write does more than close the derived fact types the store keeps: it moves state machines (store:step_close), and records an Event for each fact a classified fact type gained (store:ev_added, from the cells that moved). Both see a change only in a cell, so a `*` derived fact type among their reads is kept too: the names the machine arms read (reflect:rd_mach_names), the event type of every transition, every fact type a guard references, Event Type is classified and the fact types it classifies. They are read here as the store holds them (derive:or_src), not as a read answers them, since a read asks which derived fact types are computed on read, which is what this answers. <store> to those names.");
+DEF("derive:wr_named",
+    S(A("COMP"), A("cat"), S(A("CONS"), A("reflect:rd_mach_names"),
+       S(A("COMP"), A("cat"), S(A("CONS"), K(S(A("EventTypeIsClassified"))),
+          S(A("COMP"), A("cat"), S(A("CONS"),
+             S(A("COMP"), S(A("ALPHA"), N(1)), A("derive:raw_rows"), S(A("CONS"), K(A("EventTypeIsClassified")), A("id"))),
+             S(A("COMP"), A("cat"), S(A("CONS"),
+                S(A("COMP"), S(A("ALPHA"), S(A("COMP"), A("main:event_ftid"), N(2))), A("derive:raw_rows"), S(A("CONS"), K(A("TransitionIsTriggeredByEventType")), A("id"))),
+                S(A("COMP"), S(A("ALPHA"), S(A("COMP"), A("main:event_ftid"), N(2))), A("derive:raw_rows"), S(A("CONS"), K(A("GuardReferencesFactType")), A("id"))))))))))));
+DOC("<name, store> to the rows the store holds of the fact type: its top-level cell, else its descriptor`s (derive:or_src), else none when the store declares no descriptors.");
+DEF("derive:raw_rows",
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("ast:fetch"), K(A("#")))),
+       S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("ast:fetch"), S(A("CONS"), K(A("state:fts")), N(2))), K(A("#")))), K(PHI()),
+          S(A("COMP"), N(2), A("derive:or_src"))),
+       A("ast:fetch")));
+DEF("derive:or_feed2",
+    S(A("COMP"), A("theta:dedup"), A("theta:flatten"),
+       S(A("COMP"), S(A("ALPHA"), S(A("COMP"), A("derive:or_cone"), S(A("CONS"), N(1), S(A("COMP"), N(1), N(2)), S(A("COMP"), N(2), N(2))))), A("distr"),
+          S(A("CONS"),
+             S(A("COMP"), A("theta:dedup"), S(A("COMP"), A("cat"), S(A("CONS"), S(A("COMP"), A("derive:or_first"), S(A("CONS"), N(1), N(2))), S(A("COMP"), A("derive:or_meet"), S(A("CONS"), N(3), N(2)))))),
+             S(A("CONS"), N(1), N(2))))));
+DOC("AND NOTHING A WRITE WATCHES IS KEPT FROM A READ. A derived fact type the write watches (derive:wr_named) was kept as a cell so that the write maintaining it saw its rows before and after. Nothing maintains a derived cell now, so the cell was empty and a read of it answered no rows: Status is defined in State Machine Definition (**), which the machine arms read, read as nothing and failed its three constraints. Only the rule half of the feeders is left (derive:or_first), over derive:all_rules.");
+DEF("derive:or_feeders",
+    S(A("COMP"), A("derive:or_feed2"), S(A("CONS"), N(1), S(A("COMP"), A("derive:read_dfts"), N(2)), K(PHI()))));
+DOC("A WRITE CLOSES ONLY WHAT IT REACHES. The baseline is sqlite read/write: the FILE store is the database, the running app is a very thin wrapper over a sqlite database, and there is no schema recomputation unless readings changed, and even then, the changes only need to be the deltas. store:closed recomputes every stratum from the whole store: derive starts each layer with its delta the whole store, so every rule is evaluated over every population it reads at every write, though the store it starts from is the closure of the write before. Measured on a copy of a large app`s store: 192 rules in 3 layers (167, 24, 1), derive 3.3 s, store:closed 4.6 to 5.1 s for a one-fact write. derive:inc_run is the same fixpoint seeded with what the write added and removed: every population enters as the store holds it, a rule-owned derived fact type included (derive:sp_pair empties those because derive rebuilds them from nothing), and each layer starts from the delta so far. A rule fires in a round only when it reads a population the round has rows for (derive:reads against the delta`s names), so a rule whose inputs did not move is not evaluated at all. Semi-naive evaluation is exact for the monotone forms; what it cannot do is take a row away, and three things take rows away: a minus whose subtrahend gained rows, a count or a sum whose source moved, and a population the write removed rows from. A rule-owned derived fact type that reads one of those -- derive:nm_changed asks it of the rows, whether the subtrahend`s delta carries any, since by name every new instance reaches the Transfer Safeguard filter over ObjectTypeInstanceIsInstanceOfObjectType and recomputed that derived fact type at every write -- is emptied and derived from nothing in its layer, as derive does for every derived fact type, and so is each rule-owned derived fact type of that layer that reads it; what it held and no longer holds goes on to the next layers as removed, and a derived fact type that reads a removed population is recomputed in turn. A derived fact type no fact type declares and the store has no cell for (a subtype population before its first write) is recomputed as well, having nothing to start from. A semi-derived or asserted derived fact type is never emptied, which is derive`s rule too (it enters with its rows), and one that lost rows of its own has its rules read everything, so a row they still derive comes back as it does in derive.");
+DEF("derive:nm_changed",
+    S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), N(1), N(1)), K(S(A("proj"), A("sel"), A("cmp"), A("flat"), A("pairwith"), A("calc"), A("starts"))))), A("derive:nmc_sub2"), S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), N(1), N(1)), K(S(A("count"), A("sum"), A("min"), A("max"))))), S(A("COMP"), A("not"), A("null"), A("derive:srcd"), S(A("CONS"), S(A("COMP"), N(2), N(1)), N(2))), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(1)), K(A("minus")))), S(A("COND"), S(A("COMP"), A("not"), A("null"), A("derive:srcd"), S(A("CONS"), S(A("COMP"), N(3), N(1)), N(2))), K(A("T")), S(A("COND"), A("derive:nmc_sub2"), K(A("T")), A("derive:nmc_sub3"))), S(A("COND"), A("derive:nmc_sub2"), K(A("T")), A("derive:nmc_sub3"))))));
+DEF("derive:nmc_sub2",
+    S(A("COND"), S(A("COMP"), A("atom"), N(2), N(1)), K(A("F")), S(A("COMP"), A("derive:nm_changed"), S(A("CONS"), S(A("COMP"), N(2), N(1)), N(2)))));
+DEF("derive:nmc_sub3",
+    S(A("COND"), S(A("COMP"), A("atom"), N(3), N(1)), K(A("F")), S(A("COMP"), A("derive:nm_changed"), S(A("CONS"), S(A("COMP"), N(3), N(1)), N(2)))));
+DEF("derive:inc_hits",
+    S(A("COMP"), A("fp:or_all"), S(A("ALPHA"), A("theta:member")), A("distr")));
+DEF("derive:inc_dfts",
+    S(A("COMP"), A("theta:dedup"), S(A("ALPHA"), N(1))));
+DOC("<descriptor, store> to <name, rows>: of a store a read is answered over (store:served), the rows its database holds at the fact type`s place, where it places it (store:sql_pop); else its top-level cell, else the descriptor`s fifth slot.");
+DEF("derive:inc_pair",
+    S(A("COND"), S(A("COMP"), A("store:served"), N(2)), A("derive:inc_pair_db"), A("derive:inc_pair_cells")));
+DEF("derive:inc_pair_db",
+    S(A("COMP"),
+       S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(2), K(A("#")))), S(A("COMP"), A("derive:inc_pair_cells"), N(1)),
+          S(A("CONS"), S(A("COMP"), N(1), N(1), N(1)), N(2))),
+       S(A("CONS"), A("id"), S(A("COMP"), A("store:sql_rows"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(2))))));
+DEF("derive:inc_pair_cells",
+    S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("ast:fetch"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(2))), K(A("#")))), S(A("COMP"), N(5), N(1)), S(A("COMP"), A("ast:fetch"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(2))))));
+DOC("AND THE CELLS A CLOSURE READS ARE FOUND BY TWO SET DIFFERENCES. derive:inc_pairs read every fact type the store declares (derive:inc_pair), and of a store a write is answered over, derive:inc_pair_cells fetched its cell twice, each fetch walking the store to the name: the store booted from a database holds no population in a cell, so on a copy of a large app`s store, 6,232 cells and 1,763 fact types, every one of the 3,526 fetches walked all of it, 41% of a create of one entity on Java once main:dl_moved stopped doing the same. The fact types that name some cell are found once (derive:celled_fts): the names of the fact types less those less the names of the cells (theta:setminus twice, each a hashed pass). They were found by sorting every cell`s name tagged 1 with every fact type`s tagged 2 (rmap:msort) and keeping a fact type whose entry before it was a cell of its name, and that sort, in lambda, was 15% of a create of one entity over that copy on Java; only membership is asked of the answer (derive:inc_pair_k), so its order is not kept. Only those are fetched (derive:inc_pair_k); every other is read from its descriptor, which is what the fetch answered for it, so the pairs are the old ones. A store a read is answered over is read as before (derive:inc_pair_db). <descriptor, <store, celled names>> to the pair; a store to the celled names.");
+DEF("derive:inc_pairs",
+    S(A("COMP"), S(A("ALPHA"), A("derive:inc_pair_c")), A("distr"), S(A("CONS"), A("store:fts"), S(A("CONS"), A("id"), A("derive:celled_fts")))));
+DEF("derive:inc_pair_c",
+    S(A("COND"), S(A("COMP"), A("store:served"), N(1), N(2)), S(A("COMP"), A("derive:inc_pair_db"), S(A("CONS"), N(1), S(A("COMP"), N(1), N(2)))), A("derive:inc_pair_k")));
+DEF("derive:inc_pair_k",
+    S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(2), N(2)))),
+       S(A("COMP"), A("derive:inc_pair_cells"), S(A("CONS"), N(1), S(A("COMP"), N(1), N(2)))),
+       S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(5), N(1)))));
+DEF("derive:celled_fts",
+    S(A("COMP"), S(A("COMP"), A("theta:setminus"), S(A("CONS"), N(1), S(A("COMP"), A("theta:setminus"), S(A("CONS"), N(1), N(2))))), S(A("CONS"), S(A("COMP"), S(A("ALPHA"), N(1)), A("store:fts")), S(A("COMP"), S(A("ALPHA"), N(1)), A("derive:cf_cells")))));
+DEF("derive:cf_cells",
+    S(A("COMP"), A("theta:flatten"), S(A("ALPHA"),
+       S(A("COND"), A("atom"), K(PHI()), S(A("COND"), A("null"), K(PHI()),
+          S(A("COND"), S(A("COMP"), A("and"), S(A("CONS"), S(A("COMP"), A("eq"), S(A("CONS"), A("length"), K(N(3)))), S(A("COMP"), A("eq"), S(A("CONS"), N(1), K(A("CELL")))))),
+             S(A("CONS"), S(A("CONS"), N(2), K(N(1)))), K(PHI())))))));
+DOC("THE POPULATIONS AS A READ ANSWERS THEM: each fact type a descriptor declares, with derive:on_read`s rows when the store computes it on read, else the rows derive:inc_pair reads, its top-level cell or its descriptor`s. ask is handed these, so it answers a `*` derived fact type as every other read does. <descriptor, store> to <name, rows>; a store to the pairs.");
+DOC("<descriptor, <store, the store`s derive:or_dfts>> to its pair: computed on read where it is among them, else as the store holds it. derive:read_pairs computes derive:or_dfts once for all the descriptors, where it was computed again for each.");
+DEF("derive:read_pair",
+    S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(2), N(2)))),
+       S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), A("derive:on_read"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(1), N(2))))),
+       S(A("COMP"), A("derive:inc_pair"), S(A("CONS"), N(1), S(A("COMP"), N(1), N(2))))));
+DEF("derive:read_pairs",
+    S(A("COMP"),
+       S(A("COND"), S(A("COMP"), A("null"), N(1)), K(PHI()),
+          S(A("COMP"), S(A("ALPHA"), A("derive:read_pair")), A("distr"),
+             S(A("CONS"), N(1), S(A("CONS"), N(2), S(A("COMP"), A("derive:or_dfts"), N(2)))))),
+       S(A("CONS"), A("store:fts"), A("id"))));
+DEF("derive:inc_xpair",
+    S(A("CONS"), N(1), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("ast:fetch"), K(A("#")))), K(PHI()), A("ast:fetch"))));
+DEF("derive:inc_unseeded",
+    S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("ast:fetch"), K(A("#")))), S(A("CONS"), N(1)), K(PHI()))), A("distr")));
+DEF("derive:inc_fulldfts",
+    S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), A("derive:sm_mode"), K(S(A("full"), A("derived-and-stored"))))), S(A("CONS"), N(1)), K(PHI()))), A("distr"), S(A("CONS"), S(A("COMP"), A("derive:inc_dfts"), N(1)), N(2))));
+DEF("derive:inc_run",
+    S(A("COMP"), A("derive:inc_go"),
+       S(A("CONS"), S(A("COMP"), A("derive:guard_rules"), S(A("CONS"), N(1), N(2), S(A("COMP"), A("derive:sp_less"), S(A("CONS"), N(5), S(A("COMP"), A("derive:rec_eff"), S(A("CONS"), S(A("COMP"), A("derive:rec"), N(2)), N(3))))))), N(2), N(3), N(4), N(5)),
+       S(A("CONS"), N(1), N(2), N(3), N(4), S(A("COMP"), A("derive:inc_pairs"), N(2)))));
+DEF("derive:inc_go",
+    S(A("COMP"), A("derive:inc_go2"), S(A("CONS"), N(1), N(2), N(3), N(4), N(5), S(A("COMP"), A("theta:setminus"), S(A("CONS"), S(A("COMP"), A("derive:inc_dfts"), N(1)), S(A("COMP"), S(A("ALPHA"), N(1)), N(5)))))));
+DEF("derive:inc_go2",
+    S(A("COMP"), A("derive:inc_go3"), S(A("CONS"), N(1), N(2), N(3), N(4), S(A("COMP"), A("cat"), S(A("CONS"), N(5), S(A("COMP"), S(A("ALPHA"), A("derive:inc_xpair")), A("distr"), S(A("CONS"), N(6), N(2))))), N(6))));
+DOC("AND A WRITE TAKES BACK A DERIVED ROW WHOSE SUPPORT IS GONE. A semi-derived fact type was never reset, so a row its rule derived stayed when a population supporting it lost the row, and stayed through every later write. A derived fact type the record holds derived rows of is now a reset candidate as a rule-owned derived fact type is, under the same tests, and it is reset to the rows the store asserts of it rather than to nothing, so its rules derive the rest again from what remains. Those asserted pairs are the run`s sixth slot (derive:inc_ap): nothing for a derived fact type the rule owns or no fact type declares, and for every other the store`s rows less the record. That slot is what store:cb_put hands derive:sm_one, so the rows it prepends are the asserted ones alone. A row the write itself adds is asserted, whatever the record said of it (derive:rec_eff).");
+DEF("derive:inc_go3",
+    S(A("COMP"), A("derive:inc_go4"), S(A("CONS"), N(1), N(2), N(3), N(4), N(5), N(6), S(A("COMP"), A("cat"), S(A("CONS"), S(A("COMP"), A("derive:inc_fulldfts"), S(A("CONS"), N(1), N(2))), N(6))), S(A("COMP"), A("derive:rec_eff"), S(A("CONS"), S(A("COMP"), A("derive:rec"), N(2)), N(3))))));
+DOC("<rules, store, added, removed, pairs, undeclared derived fact types, derived fact types reset to nothing, record> to the run: each layer over the pairs, the reset candidates the derived fact types reset to nothing and the recorded derived fact types, and the asserted pairs in the sixth slot.");
+DEF("derive:inc_go4",
+    S(A("COMP"), S(A("INSERT"), A("derive:inc_layer")), A("apndr"), S(A("CONS"), S(A("COMP"), A("derive:rev"), A("derive:inc_layers"), N(1)), S(A("CONS"), N(5), N(3), N(4), S(A("COMP"), A("derive:inc_unseeded"), S(A("CONS"), N(6), N(2))), S(A("COMP"), A("cat"), S(A("CONS"), N(7), S(A("COMP"), S(A("ALPHA"), N(1)), N(8)))), S(A("COMP"), A("derive:inc_ap"), S(A("CONS"), N(5), N(7), N(8)))))));
+DOC("<pairs, derived fact types reset to nothing, record> to the asserted pairs: nothing for each derived fact type reset to nothing, the rows less the record for every other.");
+DEF("derive:inc_ap",
+    S(A("COMP"), S(A("ALPHA"), A("derive:inc_ap1")), A("distr"), S(A("CONS"), N(1), S(A("CONS"), N(2), N(3)))));
+DOC("<pair, <derived fact types reset to nothing, record>> to the pair of the derived fact type and its asserted rows.");
+DEF("derive:inc_ap1",
+    S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(1), N(2)))), S(A("CONS"), S(A("COMP"), N(1), N(1)), K(PHI())), S(A("COMP"), A("derive:sp_less1"), S(A("CONS"), N(1), S(A("COMP"), N(2), N(2))))));
+DOC("<record, added> to the record less what the write added, each derived fact type left with no rows dropped: a row the write asserts is asserted.");
+DEF("derive:rec_eff",
+    S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COMP"), S(A("COND"), S(A("COMP"), A("null"), N(2)), K(PHI()), S(A("CONS"), A("id"))), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), A("theta:setminus"), S(A("CONS"), S(A("COMP"), N(2), N(1)), S(A("COMP"), A("derive:pop"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(2)))))))), A("distr")));
+DOC("A DERIVED FACT TYPE IS RESET ONCE, WITH ALL ITS RULES. derive:layers stratifies by RULE, so a derived fact type whose rules read populations of different strata has rules in two layers -- a derived fact type Gauge has x- Level with three rules over layer-0 derived fact types and one over Gauge is withdrawn, itself layer 1 -- and derive is right with that, because it never takes a row away: each layer adds to what the last one left. derive:inc_run does take rows away: a rule-owned derived fact type that reads a minus whose subtrahend moved, or a population that lost rows, is emptied and derived from nothing in its layer. Emptied in layer 1 and re-derived from its layer-1 rules alone, the derived fact type lost the rows its layer-2 rule held, so in layer 2 it was a derived fact type that had lost rows, and was emptied again and re-derived from the layer-2 rule alone: everything layer 1 had just derived was gone. The same final store answered differently by the order of its writes -- performs then reports left a gauge with no level, reports then performs gave it 0.35 -- and a layer reset first in its later stratum lost the rows of its earlier one the same way. The incremental run now takes each derived fact type`s rules in the last layer any of them falls in, so a derived fact type is emptied at most once in a write and re-derived from every rule it has. That is still a stratification: each moved rule`s inputs were complete at its own layer, and every rule that reads the derived fact type waits for its last one already (derive:shrink_filter for a read, derive:ready_p for a negation). derive keeps layering by rule; the fixpoint is the same.");
+DEF("derive:inc_layers",
+    S(A("COMP"), A("derive:il_pick_all"), S(A("CONS"), S(A("COMP"), A("derive:il_owned"), A("derive:layers")), A("id"))));
+DEF("derive:il_owned",
+    S(A("COMP"), N(1), S(A("INSERT"), A("derive:il_step")), S(A("COMP"), A("apndr"), S(A("CONS"), A("id"), K(S(PHI(), PHI()))))));
+DEF("derive:il_step",
+    S(A("CONS"),
+       S(A("COMP"), A("apndl"), S(A("CONS"), S(A("COMP"), A("theta:setminus"), S(A("CONS"), S(A("COMP"), A("derive:targets"), N(1)), S(A("COMP"), N(2), N(2)))), S(A("COMP"), N(1), N(2)))),
+       S(A("COMP"), A("cat"), S(A("CONS"), S(A("COMP"), A("derive:targets"), N(1)), S(A("COMP"), N(2), N(2))))));
+DEF("derive:il_pick_all",
+    S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), A("derive:il_pick")), A("distr")));
+DEF("derive:il_pick",
+    S(A("COND"), S(A("COMP"), A("null"), A("derive:il_rules")), K(PHI()), S(A("CONS"), A("derive:il_rules"))));
+DEF("derive:il_rules",
+    S(A("COMP"), A("theta:flatten"),
+       S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(2))), S(A("CONS"), N(1)), K(PHI()))),
+       S(A("COMP"), A("distr"), S(A("CONS"), N(2), N(1)))));
+DEF("derive:inc_layer",
+    S(A("COMP"), A("derive:inc_after"), S(A("CONS"), N(1), N(2), N(3), S(A("COMP"), A("derive:inc_loop"), S(A("CONS"), N(1), N(2), N(3)))), S(A("CONS"), N(1), N(2), S(A("COMP"), A("derive:inc_rset"), S(A("CONS"), N(1), N(2))))));
+DEF("derive:inc_direct",
+    S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(3), N(2)))), S(A("CONS"), S(A("COMP"), N(1), N(1))), S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(4), N(2)))), S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(2), N(2)))), S(A("CONS"), S(A("COMP"), N(1), N(1))), S(A("COND"), S(A("COMP"), A("derive:inc_hits"), S(A("CONS"), S(A("COMP"), A("derive:reads"), N(2), N(1)), S(A("COMP"), N(2), N(2)))), S(A("CONS"), S(A("COMP"), N(1), N(1))), S(A("COND"), S(A("COMP"), A("derive:nm_changed"), S(A("CONS"), S(A("COMP"), N(2), N(1)), S(A("CONS"), S(A("COMP"), N(5), N(2)), S(A("COMP"), N(6), N(2))))), S(A("CONS"), S(A("COMP"), N(1), N(1))), K(PHI())))), K(PHI()))));
+DEF("derive:inc_rdirect",
+    S(A("COMP"), A("theta:dedup"), A("theta:flatten"), S(A("ALPHA"), A("derive:inc_direct")), A("distr"), S(A("CONS"), N(1), S(A("CONS"), S(A("COMP"), A("cat"), S(A("CONS"), S(A("COMP"), S(A("ALPHA"), N(1)), N(2), N(2)), S(A("COMP"), S(A("ALPHA"), N(1)), N(3), N(2)))), S(A("COMP"), S(A("ALPHA"), N(1)), N(3), N(2)), S(A("COMP"), N(4), N(2)), S(A("COMP"), N(5), N(2)), S(A("COMP"), N(1), N(2)), S(A("COMP"), N(2), N(2))))));
+DEF("derive:inc_gr1",
+    S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(2), N(2)))), S(A("COND"), S(A("COMP"), A("derive:inc_hits"), S(A("CONS"), S(A("COMP"), A("derive:reads"), N(2), N(1)), S(A("COMP"), N(1), N(2)))), S(A("CONS"), S(A("COMP"), N(1), N(1))), K(PHI())), K(PHI())));
+DEF("derive:inc_grow",
+    S(A("COMP"), A("theta:dedup"), A("cat"), S(A("CONS"), N(1), S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), A("derive:inc_gr1")), A("distr"), S(A("CONS"), S(A("COMP"), N(1), N(2)), S(A("CONS"), N(1), S(A("COMP"), N(2), N(2))))))));
+DEF("derive:inc_rset",
+    S(A("COMP"), N(1), S(A("WHILE"), S(A("COMP"), A("not"), A("eq"), S(A("CONS"), S(A("COMP"), A("length"), N(1)), S(A("COMP"), A("length"), A("derive:inc_grow")))), S(A("CONS"), A("derive:inc_grow"), N(2))), S(A("CONS"), A("derive:inc_rdirect"), S(A("CONS"), N(1), S(A("COMP"), N(5), N(2))))));
+DOC("<pairs, derived fact types to reset, asserted pairs> to the pairs with each derived fact type to reset put back to its asserted rows: nothing for a derived fact type the rule owns, what the store asserts of a recorded one.");
+DEF("derive:inc_reset",
+    S(A("COND"), S(A("COMP"), A("null"), N(2)), N(1), S(A("COMP"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(1), N(2)))), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), A("derive:pop"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(2), N(2))))), N(1))), S(A("COMP"), A("distr"), S(A("CONS"), N(1), S(A("CONS"), N(2), N(3)))))));
+DEF("derive:inc_rnews",
+    S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(3), N(2)))), S(A("COMP"), A("derive:rule_news"), S(A("CONS"), N(1), S(A("CONS"), S(A("COMP"), N(1), N(2)), S(A("COMP"), N(1), N(2))))), S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(5), N(2)))), S(A("COMP"), A("derive:rule_news"), S(A("CONS"), N(1), S(A("CONS"), S(A("COMP"), N(1), N(2)), S(A("COMP"), N(1), N(2))))), S(A("COND"), S(A("COMP"), A("derive:inc_hits"), S(A("CONS"), S(A("COMP"), A("derive:reads"), N(2), N(1)), S(A("COMP"), N(4), N(2)))), S(A("COMP"), A("derive:rule_news"), S(A("CONS"), N(1), S(A("CONS"), S(A("COMP"), N(1), N(2)), S(A("COMP"), N(2), N(2))))), S(A("CONS"), S(A("COMP"), N(1), N(1)), K(PHI()))))));
+DEF("derive:inc_round1",
+    S(A("COMP"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("CONS"), S(A("COMP"), A("derive:inc_upd"), S(A("CONS"), S(A("COMP"), N(1), N(2), N(1)), N(2))), S(A("COMP"), A("derive:merge_news"), N(2)))), S(A("CONS"), A("id"), S(A("COMP"), S(A("COMP"), S(A("INSERT"), A("derive:keep_nonempty")), A("theta:append_phi")), S(A("ALPHA"), A("derive:inc_rnews")), A("distr"), S(A("CONS"), N(1), N(2))))));
+DEF("derive:inc_upd",
+    S(A("COMP"), S(A("ALPHA"), A("derive:inc_up1")), A("distr"), S(A("CONS"), N(1), S(A("CONS"), N(2), S(A("COMP"), S(A("ALPHA"), N(1)), N(2))))));
+DEF("derive:inc_up1",
+    S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(2), N(2)))), S(A("COMP"), A("derive:update_pair"), S(A("CONS"), N(1), S(A("COMP"), N(1), N(2)))), N(1)));
+DEF("derive:inc_round",
+    S(A("COMP"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("CONS"), S(A("COMP"), A("derive:inc_upd"), S(A("CONS"), S(A("COMP"), N(1), N(2), N(1)), N(2))), S(A("COMP"), A("derive:merge_news"), N(2)))), S(A("CONS"), A("id"), S(A("COMP"), S(A("COMP"), S(A("INSERT"), A("derive:keep_nonempty")), A("theta:append_phi")), S(A("ALPHA"), A("derive:inc_rn2")), A("distr"), S(A("CONS"), N(1), S(A("CONS"), S(A("COMP"), N(1), N(2)), S(A("COMP"), N(2), N(2)), S(A("COMP"), S(A("ALPHA"), N(1)), N(2), N(2))))))));
+DEF("derive:inc_rn2",
+    S(A("COND"), S(A("COMP"), A("derive:inc_hits"), S(A("CONS"), S(A("COMP"), A("derive:reads"), N(2), N(1)), S(A("COMP"), N(3), N(2)))), S(A("COMP"), A("derive:rule_news"), S(A("CONS"), N(1), S(A("CONS"), S(A("COMP"), N(1), N(2)), S(A("COMP"), N(2), N(2))))), S(A("CONS"), S(A("COMP"), N(1), N(1)), K(PHI()))));
+DEF("derive:inc_loop",
+    S(A("COMP"), S(A("CONS"), S(A("COMP"), N(1), N(2), N(1)), N(2)), S(A("WHILE"), S(A("COMP"), A("not"), A("null"), N(2), N(2), N(1)), S(A("COMP"), S(A("CONS"), N(1), S(A("COMP"), A("cat"), S(A("CONS"), N(2), S(A("COMP"), N(2), N(2), N(1))))), S(A("CONS"), S(A("COMP"), A("derive:inc_round"), N(1)), N(2)))), S(A("CONS"), A("id"), S(A("COMP"), N(2), N(2))), A("derive:inc_round1"), S(A("CONS"), N(1), S(A("CONS"), S(A("COMP"), A("derive:inc_reset"), S(A("CONS"), S(A("COMP"), N(1), N(2)), N(3), S(A("COMP"), N(6), N(2)))), S(A("COMP"), N(2), N(2)), N(3), S(A("COMP"), S(A("ALPHA"), N(1)), N(2), N(2)), S(A("COMP"), S(A("ALPHA"), N(1)), N(3), N(2))))));
+DEF("derive:inc_rdiff",
+    S(A("CONS"), N(2), S(A("COMP"), A("theta:setminus"), S(A("CONS"), S(A("COMP"), A("derive:pop"), S(A("CONS"), N(2), S(A("COMP"), N(2), N(1)))), S(A("COMP"), A("derive:pop"), S(A("CONS"), N(2), S(A("COMP"), N(1), N(1)))))), S(A("COMP"), A("theta:setminus"), S(A("CONS"), S(A("COMP"), A("derive:pop"), S(A("CONS"), N(2), S(A("COMP"), N(1), N(1)))), S(A("COMP"), A("derive:pop"), S(A("CONS"), N(2), S(A("COMP"), N(2), N(1))))))));
+DEF("derive:inc_keep",
+    S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(2))), K(PHI()), S(A("CONS"), N(1)))), A("distr")));
+DEF("derive:inc_merge",
+    S(A("COMP"), S(A("COMP"), S(A("INSERT"), A("derive:keep_nonempty")), A("theta:append_phi")), A("derive:merge_news"), A("cat")));
+DEF("derive:inc_next",
+    S(A("CONS"), N(2), S(A("COMP"), A("derive:inc_merge"), S(A("CONS"), S(A("COMP"), N(2), N(1)), S(A("COMP"), A("cat"), S(A("CONS"), N(3), S(A("COMP"), S(A("ALPHA"), S(A("CONS"), N(1), N(2))), N(4)))))), S(A("COMP"), A("derive:inc_merge"), S(A("CONS"), S(A("COMP"), N(3), N(1)), S(A("COMP"), S(A("ALPHA"), S(A("CONS"), N(1), N(3))), N(4)))), S(A("COMP"), N(4), N(1)), S(A("COMP"), N(5), N(1)), S(A("COMP"), N(6), N(1))));
+DEF("derive:inc_after",
+    S(A("COMP"), A("derive:inc_next"), S(A("CONS"), N(2), S(A("COMP"), N(1), N(4)), S(A("COMP"), A("derive:inc_keep"), S(A("CONS"), S(A("COMP"), N(2), N(4)), N(3))), S(A("COMP"), S(A("ALPHA"), A("derive:inc_rdiff")), A("distl"), S(A("CONS"), S(A("CONS"), S(A("COMP"), N(1), N(2)), S(A("COMP"), N(1), N(4))), N(3))))));
+DOC("THE RECORD AFTER A WRITE: <closed store, trial store, run state, rules> to the closed store with state:derived_rows rewritten for each derived fact type the run changed that the record tracks (derive:rec_tracked): its rows less what the store asserts of it, the run`s sixth slot. A derived fact type the run did not change keeps its record, and the cell is put only when the record moved.");
+DEF("derive:rec_put",
+    S(A("COMP"), A("derive:rec_put2"), S(A("CONS"), N(1), S(A("COMP"), A("derive:rec"), N(2)), S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), A("derive:rec_tracked"), S(A("CONS"), N(1)), K(PHI()))), S(A("COMP"), A("distr"), S(A("CONS"), S(A("COMP"), A("store:cb_changed"), S(A("CONS"), N(2), N(3), N(4))), N(2)))), S(A("COMP"), N(6), N(3)))));
+DOC("<closed store, record, tracked derived fact types the run changed, asserted pairs> to the closed store with the new record put, or the store as it is when the record did not move.");
+DEF("derive:rec_put2",
+    S(A("COMP"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(1), N(3))), N(2), S(A("COMP"), A("store:cl_put"), S(A("CONS"), S(A("COMP"), A("derive:rec_cell"), N(1)), N(2)))), S(A("CONS"), S(A("COMP"), A("derive:rec_next"), S(A("CONS"), N(2), N(3), N(1), N(4))), N(1), N(2))));
+DOC("<record> to the cell that holds it, state:derived_rows.");
+DEF("derive:rec_cell",
+    S(A("CONS"), K(A("CELL")), K(A("state:derived_rows")), S(A("CONS"), A("id"))));
+DOC("<record, tracked derived fact types the run changed, closed store, asserted pairs> to the new record: the entries of the derived fact types the run did not change, then each changed derived fact type with the rows it holds less its asserted ones, where any remain.");
+DEF("derive:rec_next",
+    S(A("COMP"), A("cat"), S(A("CONS"),
+       S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(2))), K(PHI()), S(A("CONS"), N(1)))), S(A("COMP"), A("distr"), S(A("CONS"), N(1), N(2)))),
+       S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), A("derive:rec_row")), S(A("COMP"), A("distr"), S(A("CONS"), N(2), S(A("CONS"), N(3), N(4))))))));
+DOC("<derived fact type, <closed store, asserted pairs>> to the one entry <derived fact type, rows a closure derived of it>, or nothing when it holds no such row.");
+DEF("derive:rec_row",
+    S(A("COMP"), S(A("COND"), S(A("COMP"), A("null"), N(2)), K(PHI()), S(A("CONS"), A("id"))), S(A("CONS"), N(1), S(A("COMP"), A("theta:setminus"), S(A("CONS"), S(A("COMP"), A("derive:rec_held"), S(A("CONS"), N(1), S(A("COMP"), N(1), N(2)))), S(A("COMP"), A("derive:pop"), S(A("CONS"), N(1), S(A("COMP"), N(2), N(2)))))))));
+DOC("<derived fact type, store> to the rows of the derived fact type`s cell, which store:cb_put has just put, or nothing.");
+DEF("derive:rec_held",
+    S(A("COMP"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A("#")))), K(PHI()), A("id")), A("ast:fetch")));
+DOC("<derived fact type, store> to T when the record tracks the derived fact type: a fact type declares it, so the store may assert it; the rule does not own it, so it is neither fully derived nor derived and stored; and the reflection does not answer it, since the host reflects again after every write and a reflected population is what the reflection answers, whatever a closure derived of it.");
+DEF("derive:rec_tracked",
+    S(A("COMP"), A("fp:and_all"), S(A("CONS"),
+       S(A("COMP"), A("not"), S(A("COMP"), A("theta:member"), S(A("CONS"), A("derive:sm_mode"), K(S(A("full"), A("derived-and-stored")))))),
+       S(A("COMP"), A("not"), S(A("COMP"), A("theta:member"), S(A("CONS"), N(1), A("reflect:names")))),
+       S(A("COMP"), A("not"), A("null"), A("derive:desc_named")))));
+DEF("derive:seed",
+    S(A("COMP"), A("cat"), S(A("CONS"), N(2), S(A("COMP"), S(A("ALPHA"), S(A("CONS"), A("id"), S(A("CONST"), PHI()))), A("theta:setminus"), S(A("CONS"), S(A("COMP"), A("theta:dedup"), S(A("ALPHA"), N(1)), N(1)), S(A("COMP"), S(A("ALPHA"), N(1)), N(2)))))));
+
+DEF("derive:slot_reads",
+    S(A("COND"), A("atom"), S(A("CONS"), A("id")), A("derive:reads")));
+
+DOC("AND A CONSTANT IS NOT A SOURCE. pairwith, calc and starts read slot 2 alone: their slot 3 is the value paired, the operator, or the column a prefix is tested on. Listed with the two-source forms, each reported reading its constant as a fact type, as a sum once reported reading its columns, so a pairwith over open read a population named open. The forms with a second source are minus, join and joinon.");
+DEF("derive:reads",
+    S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), N(1), K(S(A("proj"), A("sel"), A("cmp"), A("count"), A("flat"), A("sum"), A("min"), A("max"), A("pairwith"), A("calc"), A("starts"))))), S(A("COMP"), A("derive:slot_reads"), N(2)), S(A("COMP"), A("cat"), S(A("CONS"), S(A("COMP"), A("derive:slot_reads"), N(2)), S(A("COMP"), A("derive:slot_reads"), N(3))))));
+
+DEF("derive:minus_rights",
+    S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), N(1), K(S(A("proj"), A("sel"), A("cmp"), A("flat"))))), S(A("COND"), S(A("COMP"), A("atom"), N(2)), K(PHI()), S(A("COMP"), A("derive:minus_rights"), N(2))), S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), N(1), K(S(A("count"), A("sum"), A("min"), A("max"), A("pairwith"), A("calc"))))), S(A("COMP"), A("derive:slot_reads"), N(2)), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(1), K(A("minus")))), S(A("COMP"), A("cat"), S(A("CONS"), S(A("COMP"), A("derive:slot_reads"), N(3)), S(A("COMP"), A("cat"), S(A("CONS"), S(A("COND"), S(A("COMP"), A("atom"), N(2)), K(PHI()), S(A("COMP"), A("derive:minus_rights"), N(2))), S(A("COND"), S(A("COMP"), A("atom"), N(3)), K(PHI()), S(A("COMP"), A("derive:minus_rights"), N(3))))))), S(A("COMP"), A("cat"), S(A("CONS"), S(A("COND"), S(A("COMP"), A("atom"), N(2)), K(PHI()), S(A("COMP"), A("derive:minus_rights"), N(2))), S(A("COND"), S(A("COMP"), A("atom"), N(3)), K(PHI()), S(A("COMP"), A("derive:minus_rights"), N(3)))))))));
+
+DEF("derive:edges",
+    S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COMP"), A("distl"), S(A("CONS"), N(1), S(A("COMP"), A("derive:reads"), N(2)))))));
+
+DOC("THE CLOSURE OF EDGES IS ONE RECURSIVE STATEMENT. <edges> to every pair <a, c> the edges reach from a to c in one edge or more, none for no edges: the edges, one JSON text (derive:cl_json), are a table to a database with no file (sqlite:scratch), and the pairs a recursive SELECT over it, UNION keeping each once so a cycle ends. The derivation engine derived R from E and R joined to E a round at a time, each round a join in lambda: a store`s boot asks the closure of its rules` reads (rpath:vbad), 833 ms of a profiled boot of an app`s store with many rules. Its readers ask a pair`s membership (theta:member), so the pairs` order is theirs to ignore; each value comes back as its text, as the names the edges join are.");
+DEF("derive:closure",
+    S(A("COND"), A("null"), K(PHI()), S(A("COMP"), A("sqlite:scratch"), S(A("CONS"), K(A("CREATE TABLE z(x)")), K(A("WITH RECURSIVE e(a, b) AS MATERIALIZED (SELECT value ->> 0, value ->> 1 FROM json_each(?1)), r(a, b) AS (SELECT a, b FROM e UNION SELECT r.a, e.b FROM r JOIN e ON r.b = e.a) SELECT a, b FROM r ORDER BY a, b")), S(A("CONS"), A("derive:cl_json"))))));
+DOC("<edges> to them as one JSON text, an array of pairs.");
+DEF("derive:cl_json",
+    S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("CONS"), K(A("[")), S(A("COMP"), A("implode"), S(A("CONS"), K(A(",")), S(A("ALPHA"), S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("CONS"), K(A("[")), S(A("COMP"), S(A("COND"), S(A("COMP"), A("system:isnum"), A("id")), S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("CONS"), A("id")))), A("quote_str")), N(1)), K(A(",")), S(A("COMP"), S(A("COND"), S(A("COMP"), A("system:isnum"), A("id")), S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("CONS"), A("id")))), A("quote_str")), N(2)), K(A("]")))))))), K(A("]"))))));
+
+DEF("derive:strat_ok",
+    S(A("COMP"), A("not"), S(A("COMP"), A("fp:or2"), S(A("CONS"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(2), N(1)), S(A("COMP"), N(1), N(1)))), S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("CONS"), S(A("COMP"), N(2), N(1)), S(A("COMP"), N(1), N(1))), N(2)))))));
+
+DEF("derive:strat_rule",
+    S(A("COMP"), A("fp:and_all"), S(A("ALPHA"), A("derive:strat_ok")), A("distr"), S(A("CONS"), S(A("COMP"), A("distl"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), A("derive:minus_rights"), N(2), N(1)))), N(2))));
+
+DEF("derive:stratified",
+    S(A("COMP"), A("fp:and_all"), S(A("ALPHA"), A("derive:strat_rule")), A("distr"), S(A("CONS"), A("id"), S(A("COMP"), A("derive:closure"), A("derive:edges")))));
+
+DOC("derive:all_rules answers no rows: a derivation is a constraint in its completing mode, which takes the place of a recipe.");
+DEF("derive:all_rules",
+    K(PHI()));
+DOC("WHETHER ANY RULE READS A CELL THAT CHANGED. derive:reads_hit was written for exactly this and had NO caller; this is the caller. reads_hit answers whether a list meets a set, derive:reads gives a rule is read set -- recursively through nested sources, and treating any form it does not recognize as reading BOTH slots -- so the pair of them answers the question for a whole rule set.");
+DEF("derive:ar_keep",
+    S(A("COND"),
+       S(A("COMP"), A("derive:reads_hit"),
+          S(A("CONS"), S(A("COMP"), N(1), N(1)),
+             S(A("COMP"), A("derive:reads"), S(A("COMP"), N(2), S(A("COMP"), N(2), N(1)))))),
+       S(A("COMP"), A("apndl"), S(A("CONS"), S(A("COMP"), N(2), N(1)), N(2))),
+       N(2)));
+DEF("derive:any_reads",
+    S(A("COMP"), A("not"), A("null"),
+       S(A("COMP"), S(A("INSERT"), A("derive:ar_keep")), A("theta:append_phi")),
+       A("distl")));
+DEF("store:fix_desc",
+    S(A("CONS"), N(1), N(2), N(3), N(4), S(A("COMP"), A("theta:unfold_rows"), N(5))));
+
+DEF("store:fts_cached",
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("ast:fetch"), S(A("CONS"), K(A("state:fts_boot")), A("id"))), K(A("#")))),
+       K(A("F")),
+       S(A("COMP"), A("eq"), S(A("CONS"),
+          S(A("COMP"), N(1), A("ast:fetch"), S(A("CONS"), K(A("state:fts_boot")), A("id"))),
+          S(A("COMP"), A("ast:fetch"), S(A("CONS"), K(A("state:fts")), A("id")))))));
+DOC("AND A SEMI-DERIVED FACT TYPE IS MERGED, NOT DOUBLED. Both this and test:closed_pairs took their closure as derive over induce:pairs_of . store:fts -- the DESCRIPTOR projection, and plain derive, which keeps every row a rule produces. derive:closed is the closure the BOOT takes: it reads through derive:store_pairs, which consults the top-level cells the closure itself wrote, and then derive:sm_one merges each SEMI-derived fact type, keeping an ASSERTED row over a derived one on the same uniqueness key. On one app`s store the difference is two rows and a contradiction: the model asserts Right and Protection are open-world, the rules derive closed for them, and closing the store under plain derive left `Right has World Assumption open` beside `Right has World Assumption closed` -- 270 rows where the boot builds 268, on a fact type whose every Object Type has at most one. test:closed was right to answer F and had been answering F since the first store that asserted a semi-derived fact type. Neither the descriptor projection nor plain derive is the closure this system runs; derive:closed is, in both places.");
+DOC("THE CLOSURE OF A WRITE IS TAKEN FROM THE STORE BEFORE IT. store:closed_from <prior, trial> is store:closed_by over main:delta_of: the fact types whose cells moved between the two stores and, for each, the rows that came and went; a write that moved nothing is answered as it stands. Only the derived fact types whose populations the delta-seeded run changed are put (store:cb_changed), each through derive:sm_one as store:closed puts every derived fact type, so a semi-derived fact type keeps its asserted rows` keys, and a derived fact type that lost every row is put empty rather than left holding them; store:closed put a cell for every non-empty population of the closure at every write. Every write path takes it -- main:assert_all, main:create_closed, main:post_answer, main:post_answer_entity, main:replace, main:retract and main:retract_entity -- and store:closed, left with no caller, is gone: test:closed still takes the whole closure to check a store (test:closed_pairs), and a start from the carriers closes the store through loadDerived. MEASURED on a copy of a large app`s store, the closure a one-fact write needs, taken both ways from the same trial store and compared population by population over every fact type and rule`s derived fact type: equal at every write of a sequence of new log entries, a new and an existing request, a refused write and an operation registered (which takes it out of OperationAwaitsADriver, a minus), apart from one derived fact type, ObjectTypeInstanceIsCurrentlyInStatus, whose rule derives every status a machine has passed through (6,086 rows) where its table holds the state-machine fold`s one current status per instance (3,439); a start reads the fold`s rows back and the host reflects them again after every write, so what the rule adds is never what is served, and derive started it from nothing where this starts it from the table. store:closed 1.6 to 2.0 s, store:closed_by 26 to 200 ms, the first write after a start included.");
+DOC("AND THE RECORD OF DERIVED ROWS FOLLOWS THE WRITE. After store:cb_put has put the derived fact types the run changed, derive:rec_put rewrites state:derived_rows for those of them it tracks, so the next write knows which of their rows a closure derived and takes them back when their support goes.");
+DOC("THE RULES A WRITE CLOSES UNDER: every rule but those of the derived fact types the store computes on read, which no derived fact type it keeps reads (derive:or_dfts), so a write neither computes nor keeps them; a read computes them. AND BUT THOSE THE WRITE`S PROGRAM REFRESHES IN SQL from its delta (state:sql_refresh, delta:wplan), which no rule the closure keeps reads. A store to those rules.");
+DEF("derive:write_rules",
+    S(A("COMP"), A("derive:wr_keep"), S(A("CONS"), A("derive:all_rules"), S(A("COMP"), A("cat"), S(A("CONS"), A("derive:or_dfts"), A("delta:refresh_names"))))));
+DEF("derive:wr_keep",
+    S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(2))), K(PHI()), S(A("CONS"), N(1)))), A("distr")));
+DEF("store:cb_changed",
+    S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), N(1), N(2))), S(A("CONS"), N(1)), K(PHI()))), A("distr"), S(A("CONS"), S(A("COMP"), A("theta:dedup"), A("cat"), S(A("CONS"), S(A("COMP"), S(A("ALPHA"), N(1)), N(2), N(2)), S(A("COMP"), S(A("ALPHA"), N(1)), N(3), N(2)))), S(A("COMP"), A("derive:inc_dfts"), N(3)))));
+DOC("<store> to the derived fact types it computes on read that keep no rows: those of derive:or_dfts not marked + or ++, whose entered rows have a place (** is read as its rules and has none).");
+DEF("derive:or_unentered",
+    S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), A("derive:sm_mode"), S(A("CONS"), N(1), N(2))), K(S(A("semi"), A("semi-derived-and-stored"))))), K(PHI()), S(A("CONS"), N(1)))), A("distr"), S(A("CONS"), A("derive:or_dfts"), A("id"))));
+DOC("THE CLOSURE A READ READS. <store> to the store`s pairs (derive:seed_pairs, as derive:closed starts from them) closed under the rules a read reads (derive:rp_rules), each derived fact type merged as derive:closed2 merges it: what the solver reads, and what a law holds a read to. derive:closed derives by the rules a write and a boot close under, which derive nothing.");
+DEF("derive:read_closed",
+    S(A("COMP"), A("derive:read_closed2"), S(A("CONS"), A("id"), A("derive:seed_pairs"))));
+DEF("derive:read_closed2",
+    S(A("COMP"), S(A("ALPHA"), A("derive:sm_one")), A("distr"),
+       S(A("CONS"), S(A("COMP"), A("derive"), A("derive:guarded"), S(A("CONS"), S(A("COMP"), A("derive:rp_rules"), N(1)), N(1), N(2))),
+          S(A("CONS"), N(2), N(1)))));
+
+DOC("THE RULES THE CLOSURE EVALUATES: every rule, less the rules of derived fact types a compile:engine_dfts cell names. Only the in-place check installs that cell (compile:eng_install), so a write, a boot and the law report close under every rule as before.");
+DEF("derive:closure_rules",
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("ast:fetch"), S(A("CONS"), K(A("compile:engine_dfts")), A("id"))), K(A("#")))), A("derive:all_rules"), S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(2))), K(PHI()), S(A("CONS"), N(1)))), A("distr"), S(A("CONS"), A("derive:all_rules"), S(A("COMP"), A("ast:fetch"), S(A("CONS"), K(A("compile:engine_dfts")), A("id")))))));
+DOC("A DERIVED FACT TYPE COMPUTED ON READ WHOSE RULES READ AS JOINS IS A VIEW OVER THEM. env to the heads the reader read whole (state:rpaths), <derived fact type, recipes>; rpath:hnames their names.");
+DEF("rpath:heads_of",
+    S(A("COMP"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A("#")))), K(PHI()), A("theta:unfold_heads")), A("ast:fetch"), S(A("CONS"), K(A("state:rpaths")), N(2))));
+DEF("rpath:hnames",
+    S(A("COMP"), S(A("ALPHA"), N(1)), A("rpath:heads_of")));
+DOC("<store>: the names the four machine arms read besides the event types and guarded fact types: the machine definitions, their statuses and transitions, the subtypes and the instances. derive:wr_named keeps the `*` derived fact types among them, so a write`s step sees them.");
+DEF("reflect:rd_mach_names",
+    K(S(A("GuardGuardsTransition"), A("GuardReferencesFactType"), A("ObjectTypeIsSubtypeOfObjectType"), A("StateMachineDefinitionIsForObjectType"), A("StateMachineIsCurrentlyInStatus"), A("StatusHasSubMachineStateMachineDefinition"), A("StatusIsDefinedInStateMachineDefinition"), A("StatusIsEffectiveInitialInStateMachineDefinition"), A("StatusIsInitialInStateMachineDefinition"), A("TransitionIsDefinedInStateMachineDefinition"), A("TransitionIsFromStatus"), A("TransitionIsToStatus"), A("TransitionIsTriggeredByEventType"), A("state:declared"), A("ObjectTypeInstanceIsInstanceOfObjectType"), A("EntityTypeHasReferenceMode"), A("ReferenceModeIsOfReferenceModeType"), A("ConstraintIsOfConstraintType"), A("ConstraintHasModalityOfModalityType"), A("ConstraintSpan"), A("ConstraintSpanHasPosition"), A("ObjectTypeObjectifiesFactType"), A("ObjectTypePlaysRole"))));
+DOC("<store>: the cells FILE files, none when the store has no FILE.");
+DEF("store:file_of",
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("ast:fetch"), S(A("CONS"), K(A("FILE")), A("id"))), K(A("#")))), K(PHI()), S(A("COMP"), A("ast:fetch"), S(A("CONS"), K(A("FILE")), A("id")))));
+DOC("THE OUTCOME OF A CREATE, read off V, and it now reports what the transition DID. With no validate wired every create committed and this said so. With one wired the store is protected -- a duplicated key leaves the population at 25 rows where a fresh key takes it to 26 -- so a non-empty V means the commit did not happen and the honest word is refused. The deontic case the earlier ruling describes is still the right distinction and is not reachable yet: cmd:viol_for emits ONE kind, uniqueness, which is alethic, so every violation this validator can produce refuses. When a validator emits a deontic one, this reads modality and committed_with_violations comes back.");
+DOC("A CREATE THAT DOES NOT DERIVE IS A CREATE THAT LIES. Asserting a fact stored it and not its consequences, so the next read answered a store its own rules contradict. The commit writes the source and refreshes the projection, so all that is left here is the closure -- take the store the create answers and close it under the rules. test:closed is what says whether that happened: two creates through main:create answer F, the same two through this answer T.");
+DOC("AND THE ANSWER CARRIES THE STORE IT MADE. main:api computed D-prime and returned <body, status>, so every create was discarded the moment it was rendered: the serve loop hands lambda the same CELLS on the next request and the fact just written is gone. Theorem 1 makes D-prime half of what the step ANSWERS, so a transition now answers three parts and the host adopts the third. Reads still answer two, because following a nav link changes nothing and there is no new store to carry.");
+DOC("SCHEMA EXTENSION IS AN ORDINARY STEP, AND IT IS ADDRESSED. AREST.tex cor:closure: the addressed entity is DEFS and the operation is compile . parse, with admitted objects entering through the store arrow. Equation 2 routes on the ADDRESSED ENTITY, so this is a route and not a new verb -- a POST to DEFS compiles a reading, a POST to a fact type asserts one, and nothing branches on an operation name. main:declare already landed the reading in both cells; what was missing was the address and the two gates the corollary attaches to it: the definitions must pass the Corollary 1 admission checks, and validate over the CURRENT population must report no alethic violation. Both are cheap here -- admission is derive:admitted of the resulting store, over the rules that run, and validation is cmd:validate . store:fts, which is what ui:violations already is. A schema whose constraints the present population violates is refused, exactly as the paper says a migration must stage until P complies.");
+DOC("THE RULES THAT RUN ARE ADMITTED, NOT A LIST NOTHING FILLS (AREST.tex lem:finite and cor:finitecheck: a compiled schema is admitted when its value-introducing dependencies are acyclic and its negative ones stratified, decided by SCC and reachability queries over D whenever DEFS changes, and a nonconforming schema is rejected like any alethic violation). derive:all_rules answers no rule, since a derivation is a constraint in its completing mode, so derive:stratified over it, which main:declare_admits and test:finiteness asked, admitted every store. The rules that run are rpath`s (rpath:running): the base`s are 71, over its 44 heads. <store> to T when the compile refused no head (state:refused, rpath:admit) and derive:stratified holds over the running rules.");
+DEF("derive:admitted",
+    S(A("COMP"), A("and"), S(A("CONS"), S(A("COMP"), A("null"), A("rpath:refused_of")), S(A("COMP"), A("derive:stratified"), A("rpath:running")))));
+DOC("<store> to the heads its compile refused, none where the store has no such cell; a cell keeps its list as one row.");
+DEF("rpath:refused_of",
+    S(A("COMP"), S(A("COND"), A("atom"), K(PHI()), A("theta:flatten")), A("ast:fetch"), S(A("CONS"), K(A("state:refused")), A("id"))));
+DOC("THE DERIVATIONS OF A ROW, IN ASSERTED FACTS (the note at main:retract_step). A derivation of a row of a derived fact type is a list of asserted facts, each <fact type, row>, that derive it together through one of the derived fact type`s rules; the row stands while any of its derivations does. derive:pv_alts <context, name, row> answers them: the fact itself, when it is asserted -- its fact type is the derived fact type of no rule, or a derived fact type the rule does not own whose row the record does not hold as derived (derive:rec) -- and those of each rule of the name, unless the row is already on the path being followed, which cuts a recursive rule at its cycle. A recipe source is a name, followed as above, or a nested recipe. Which source rows give the row is asked of the evaluator itself, the source put back as the one row alone (derive:pv_hit): a form over one source -- proj, sel, cmp, starts, pairwith, calc, flat, and minus, whose minuend is its source -- takes each row of it that gives the row; a join or joinon each pair, one row of each side, that gives it, each side first narrowed by the same test, and a derivation of each side`s row taken with each of the other`s; an aggregate, count or sum, each row of its group, each its own derivation, so that a group of more than one row with no fact in common is refused, never taken whole. The context is <the populations the rules read, the rules the closure evaluates, the record, the store, their derived fact types, the path>: the populations the store holds, with a derived fact type computed on read in the cone of the derived fact type asked of, computed (derive:pv_pairs).");
+DOC("<derived fact type, store> to the populations a derivation of a row of the derived fact type reads: the cone of the derived fact type computed as derive:on_read computes it (derive:or_ctx, derive:or_fix: its + derived fact types seeded with what was entered and guarded by it), then what the store holds of each fact type.");
+DEF("derive:pv_pairs",
+    S(A("COMP"), A("cat"), S(A("CONS"),
+       S(A("COMP"), A("derive:or_fix"), A("derive:or_ctx"), S(A("CONS"), N(1), N(2), A("derive:or_crules"))),
+       S(A("COMP"), A("derive:inc_pairs"), N(2)))));
+DOC("<store, derived fact type> to the context of derive:pv_alts, with an empty path.");
+DEF("derive:pv_ctx",
+    S(A("CONS"), S(A("COMP"), A("derive:pv_pairs"), S(A("CONS"), N(2), N(1))), S(A("COMP"), A("derive:rp_rules"), N(1)), S(A("COMP"), A("derive:rec"), N(1)), N(1), S(A("COMP"), A("derive:inc_dfts"), A("derive:rp_rules"), N(1)), K(PHI())));
+DOC("<context, name, row> to T when the fact is asserted: the name is the derived fact type of no rule, or of rules it does not own and the record holds no such row of it as derived.");
+DEF("derive:pv_leaf",
+    S(A("COMP"), A("or"), S(A("CONS"),
+       S(A("COMP"), A("not"), A("theta:member"), S(A("CONS"), N(2), S(A("COMP"), N(5), N(1)))),
+       S(A("COMP"), A("and"), S(A("CONS"),
+          S(A("COMP"), A("not"), A("main:owned_dft"), S(A("CONS"), S(A("COMP"), N(4), N(1)), N(2))),
+          S(A("COMP"), A("not"), A("theta:member"), S(A("CONS"), N(3), S(A("COMP"), A("derive:pop"), S(A("CONS"), N(2), S(A("COMP"), N(3), N(1)))))))))));
+DOC("<context, name, row> to the context with the fact on its path.");
+DEF("derive:pv_seen",
+    S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(2), N(1)), S(A("COMP"), N(3), N(1)), S(A("COMP"), N(4), N(1)), S(A("COMP"), N(5), N(1)),
+       S(A("COMP"), A("apndl"), S(A("CONS"), S(A("CONS"), N(2), N(3)), S(A("COMP"), N(6), N(1))))));
+DOC("<context, name, row> to the derivations of the row through the rules of the name, none when the fact is on the path already.");
+DEF("derive:pv_rules",
+    S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("CONS"), N(2), N(3)), S(A("COMP"), N(6), N(1)))),
+       K(PHI()),
+       S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), A("derive:pv_rule1")),
+          S(A("COMP"), A("distr"), S(A("CONS"),
+             S(A("COMP"), A("derive:or_rules"), S(A("CONS"), S(A("COMP"), N(2), N(1)), S(A("CONS"), N(2)))),
+             S(A("CONS"), A("derive:pv_seen"), N(3)))))));
+DOC("<<derived fact type, recipe>, <context, row>> to the derivations of the row through the recipe.");
+DEF("derive:pv_rule1",
+    S(A("COMP"), A("derive:pv_recipe"), S(A("CONS"), S(A("COMP"), N(1), N(2)), S(A("COMP"), N(2), N(1)), S(A("COMP"), N(2), N(2)))));
+DOC("<context, name, row> to the derivations of the row of the name, each a list of asserted facts <fact type, row>.");
+DEF("derive:pv_alts",
+    S(A("COMP"), A("cat"), S(A("CONS"),
+       S(A("COND"), A("derive:pv_leaf"), S(A("CONS"), S(A("CONS"), S(A("CONS"), N(2), N(3)))), K(PHI())),
+       A("derive:pv_rules"))));
+DOC("<context, source, row> to the derivations of the row of the source: a name, or a nested recipe.");
+DEF("derive:pv_src",
+    S(A("COND"), S(A("COMP"), A("atom"), N(2)), A("derive:pv_alts"), A("derive:pv_recipe")));
+DOC("<context, recipe, row> to the derivations of the row through the recipe, by its form.");
+DEF("derive:pv_recipe",
+    S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), N(1), N(2)), K(S(A("proj"), A("sel"), A("cmp"), A("starts"), A("pairwith"), A("calc"), A("flat"), A("minus"))))), A("derive:pv_one"),
+       S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), N(1), N(2)), K(S(A("join"), A("joinon"))))), A("derive:pv_two"),
+          S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), N(1), N(2)), K(S(A("count"), A("sum"), A("min"), A("max"))))), A("derive:pv_agg"),
+             K(PHI())))));
+DOC("<recipe> to the recipe with its second slot, its first source, the population pv:1.");
+DEF("derive:pv_at2",
+    S(A("COMP"), A("apndl"), S(A("CONS"), N(1), S(A("COMP"), A("apndl"), S(A("CONS"), K(A("pv:1")), S(A("COMP"), A("tl"), A("tl")))))));
+DOC("<recipe> to the recipe with its third slot, its second source, the population pv:2.");
+DEF("derive:pv_at3",
+    S(A("COMP"), A("apndl"), S(A("CONS"), N(1), S(A("COMP"), A("apndl"), S(A("CONS"), N(2), S(A("COMP"), A("apndl"), S(A("CONS"), K(A("pv:2")), S(A("COMP"), A("tl"), A("tl"), A("tl")))))))));
+DEF("derive:pv_at23",
+    S(A("COMP"), A("derive:pv_at3"), A("derive:pv_at2")));
+DOC("<recipe, pairs, populations, row> to T when the recipe over the pairs, then the populations, gives the row.");
+DEF("derive:pv_hit",
+    S(A("COMP"), A("theta:member"), S(A("CONS"), N(4), S(A("COMP"), A("derive:eval"), S(A("CONS"), N(1), S(A("COMP"), A("cat"), S(A("CONS"), N(2), N(3))))))));
+DOC("<context, recipe, row> to the rows of the recipe`s first source, and of its second.");
+DEF("derive:pv_rows2",
+    S(A("COMP"), A("derive:src"), S(A("CONS"), S(A("COMP"), N(2), N(2)), S(A("COMP"), N(1), N(1)))));
+DEF("derive:pv_rows3",
+    S(A("COMP"), A("derive:src"), S(A("CONS"), S(A("COMP"), N(3), N(2)), S(A("COMP"), N(1), N(1)))));
+DOC("<row, <context, recipe, row>> to T when the recipe gives the row with its first source that row alone; derive:pv_hit2 the same of its second source.");
+DEF("derive:pv_hit1",
+    S(A("COMP"), A("derive:pv_hit"), S(A("CONS"),
+       S(A("COMP"), A("derive:pv_at2"), N(2), N(2)),
+       S(A("CONS"), S(A("CONS"), K(A("pv:1")), S(A("CONS"), N(1)))),
+       S(A("COMP"), N(1), N(1), N(2)),
+       S(A("COMP"), N(3), N(2)))));
+DEF("derive:pv_hit2",
+    S(A("COMP"), A("derive:pv_hit"), S(A("CONS"),
+       S(A("COMP"), A("derive:pv_at3"), N(2), N(2)),
+       S(A("CONS"), S(A("CONS"), K(A("pv:2")), S(A("CONS"), N(1)))),
+       S(A("COMP"), N(1), N(1), N(2)),
+       S(A("COMP"), N(3), N(2)))));
+DOC("<context, recipe, row> to the derivations through a form over one source: those of each source row that gives the row.");
+DEF("derive:pv_one",
+    S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), A("derive:pv_one1")), A("distr"), S(A("CONS"), A("derive:pv_rows2"), A("id"))));
+DEF("derive:pv_one1",
+    S(A("COND"), A("derive:pv_hit1"),
+       S(A("COMP"), A("derive:pv_src"), S(A("CONS"), S(A("COMP"), N(1), N(2)), S(A("COMP"), N(2), N(2), N(2)), N(1))),
+       K(PHI())));
+DOC("<context, recipe, row> to the derivations through a join or joinon: for each pair of a row of each source that gives the row, each derivation of the one taken with each of the other.");
+DEF("derive:pv_two",
+    S(A("COMP"), A("derive:pv_two2"), S(A("CONS"), A("id"),
+       S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), A("derive:pv_hit1"), S(A("CONS"), N(1)), K(PHI()))), A("distr"), S(A("CONS"), A("derive:pv_rows2"), A("id"))),
+       S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), A("derive:pv_hit2"), S(A("CONS"), N(1)), K(PHI()))), A("distr"), S(A("CONS"), A("derive:pv_rows3"), A("id"))))));
+DOC("<<context, recipe, row>, first rows, second rows> to the derivations of each pair of them that gives the row.");
+DEF("derive:pv_two2",
+    S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), A("derive:pv_pair")), A("distr"), S(A("CONS"), S(A("COMP"), A("derive:cross"), S(A("CONS"), N(2), N(3))), N(1))));
+DOC("<<first row, second row>, <context, recipe, row>> to the derivations of the pair, when the recipe with each source that row alone gives the row.");
+DEF("derive:pv_pair",
+    S(A("COND"), A("derive:pv_hit12"),
+       S(A("COMP"), A("derive:pv_prod"), S(A("CONS"),
+          S(A("COMP"), A("derive:pv_src"), S(A("CONS"), S(A("COMP"), N(1), N(2)), S(A("COMP"), N(2), N(2), N(2)), S(A("COMP"), N(1), N(1)))),
+          S(A("COMP"), A("derive:pv_src"), S(A("CONS"), S(A("COMP"), N(1), N(2)), S(A("COMP"), N(3), N(2), N(2)), S(A("COMP"), N(2), N(1)))))),
+       K(PHI())));
+DEF("derive:pv_hit12",
+    S(A("COMP"), A("derive:pv_hit"), S(A("CONS"),
+       S(A("COMP"), A("derive:pv_at23"), N(2), N(2)),
+       S(A("CONS"), S(A("CONS"), K(A("pv:1")), S(A("CONS"), S(A("COMP"), N(1), N(1)))), S(A("CONS"), K(A("pv:2")), S(A("CONS"), S(A("COMP"), N(2), N(1))))),
+       S(A("COMP"), N(1), N(1), N(2)),
+       S(A("COMP"), N(3), N(2)))));
+DOC("<derivations, derivations> to each of the first taken with each of the second, its facts once each.");
+DEF("derive:pv_prod",
+    S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COMP"), S(A("ALPHA"), S(A("COMP"), A("theta:dedup"), A("cat"))), A("distl"))), A("distr")));
+DOC("<context, recipe, row> to the derivations through count or sum: those of each row of the group the row counts or sums, each its own.");
+DEF("derive:pv_agg",
+    S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), A("derive:pv_agg1")), A("distr"), S(A("CONS"), A("derive:pv_rows2"), A("id"))));
+DEF("derive:pv_agg1",
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("apply"), S(A("CONS"), S(A("COMP"), N(3), N(2), N(2)), N(1))), S(A("COMP"), N(1), N(3), N(2)))),
+       S(A("COMP"), A("derive:pv_src"), S(A("CONS"), S(A("COMP"), N(1), N(2)), S(A("COMP"), N(2), N(2), N(2)), N(1))),
+       K(PHI())));
+DOC("<derivations> to the facts on every one of them, none when there are none.");
+DEF("derive:pv_common",
+    S(A("COND"), A("null"), K(PHI()), S(A("COMP"), S(A("INSERT"), A("derive:or_meet")), S(A("ALPHA"), A("theta:dedup")))));
+DOC("<facts> to the facts ordered by their JSON, so an answer naming them reads the same whatever order the populations hold.");
+DEF("derive:pv_sort",
+    S(A("COMP"), S(A("ALPHA"), N(2)), A("system:sort_asc"), S(A("ALPHA"), S(A("CONS"), A("render:json"), A("id")))));
+DOC("A DERIVED FACT TYPE TAKES NO POST AND NO PUT, AND SAYS SO (a `*` or `**` derived fact type takes GET and a DELETE that retracts its source facts, and no POST or PUT). Its rows are its rule`s: the closure seeds a derived fact type it owns empty and its answer replaces what was there, so a posted row is not the derived fact type`s to keep. A fact POST of a `**` derived fact type answered an empty body: main:api0w found no declared fact type of that name and answered unknown_resource with no text, which a client shows as no output; and main:post_answer, asked directly, committed the row. Each refuses it now, before anything runs, with the reason and the store as it was. <store, fact type, ...> to T when the fact type is marked `*` or `**` (derive:sm_mode full or derived-and-stored).");
+DEF("main:owned_dft",
+    S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), A("derive:sm_mode"), S(A("CONS"), N(2), N(1))), K(S(A("full"), A("derived-and-stored"))))));
+DOC("AND A DERIVED FACT TYPE COMPUTED ON READ MOVES WHEN WHAT IT READS MOVES (test:uc_derived). The touched-constraint gate checks a constraint only where the write moved a population it reads, and main:dl_moved names a moved population by its cell. A derived fact type the store computes on read has no cell a write moves, so its constraints were never checked on write: once a + derived fact type a rule derives was computed on read, UcPair, derived for one Function from both its Description and its Name, gave the Function two rows against its uniqueness, the read and the whole check reported the violation, and the fact POST and the entity POST committed it. A `*` derived fact type`s own uniqueness holds by construction (derive:sm_full), but a deontic or set-comparison row over it had the same hole. derive:or_moved <store, names> is the names, and each derived fact type the store computes on read (derive:or_dfts) whose cone rules read one of them (derive:or_crules, derive:or_reads), so its constraints are checked over the population a read answers (cmd:pop_desc). main:w2_viols asks it of the closed store. The store`s closure rules and its on-read fact types are found once (derive:or_mv_go), where derive:or_crules found both again for each of the 190 on-read fact types of a copy of a large app`s store, on every write.");
+DOC("AND WHAT A DERIVATION READS OR MOVES IS ASKED OF THE RULES READ AS JOINS. derive:or_moved, delta:bt_ctx, derive:pv_ctx and main:onread_text take derive:rp_rules: they ask what a derived fact type reads, moves or comes from, and derive:closure_rules, the rules derive:closed derives ahead of a read by, is empty. With it a write that moved what a derived fact type reads moved nothing derived: a POST making m1 junior, which gives m1 two Grades under Each Member has at most one Grade, committed where it is refused (test:delta_write).");
+DEF("derive:or_moved",
+    S(A("COMP"), A("derive:or_mv_go"), S(A("CONS"), N(1), N(2), S(A("COMP"), A("derive:rp_rules"), N(1)), S(A("COMP"), A("derive:or_dfts"), N(1)), N(3))));
+DOC("<store, names, closure rules, on-read fact types, moved instance types> to the names and each of the fact types whose cone rules read one of them (derive:or_hits).");
+DEF("derive:or_mv_go",
+    S(A("COMP"), A("cat"), S(A("CONS"), N(2), S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), A("derive:or_moved1")), A("distr"), S(A("CONS"), N(4), A("id"))))));
+DOC("<derived fact type, <store, names, closure rules, on-read fact types, moved instance types>> to <derived fact type> when the rules of the derived fact type`s cone read what moved (derive:or_hits), else nothing.");
+DEF("derive:or_moved1",
+    S(A("COND"), S(A("COMP"), A("derive:or_hits"), S(A("CONS"), S(A("COMP"), A("derive:or_rules"), S(A("CONS"), S(A("COMP"), N(3), N(2)), S(A("COMP"), A("derive:or_cone"), S(A("CONS"), N(1), S(A("COMP"), N(3), N(2)), S(A("COMP"), N(4), N(2)))))), S(A("COMP"), N(2), N(2)), S(A("COMP"), N(5), N(2)))), S(A("CONS"), N(1)), K(PHI())));
+DOC("AND A RULE THAT READS THE INSTANCES OF ONE TYPE MOVES WITH THAT TYPE`S INSTANCES. A rule reads the instances of a type as the instance fact type selected at its type role by that type (sel ObjectTypeInstanceIsInstanceOfObjectType 2 t), and every create moves the instance fact type, so derive:or_moved named every such rule`s fact type as moved by every write: a create on a copy of a large app`s store moved derived fact types it had no part in, and the gate derived each before and after the write and checked their deontics. Such a read selects the instance rows whose type is t and no other, so it is moved exactly when the write added or removed an instance row of type t. derive:or_tmoved <store before, store after> is the types of the instance rows in either store and not the other (theta:setminus both ways, each a hashed pass); derive:treads is derive:reads with such a read kept as <the instance fact type, t>; derive:or_hits <rules, names, types> is T when some read of the rules is a moved name, or such a pair whose type moved. Any other read of the instance fact type is a name and moves with it.");
+DEF("derive:or_tmoved",
+    S(A("COMP"), A("theta:dedup"), S(A("ALPHA"), N(2)), A("cat"), S(A("CONS"), S(A("COMP"), A("theta:setminus"), S(A("CONS"), N(1), N(2))), S(A("COMP"), A("theta:setminus"), S(A("CONS"), N(2), N(1)))), S(A("CONS"), S(A("COMP"), A("system:pop_in"), S(A("CONS"), K(A("ObjectTypeInstanceIsInstanceOfObjectType")), N(2))), S(A("COMP"), A("system:pop_in"), S(A("CONS"), K(A("ObjectTypeInstanceIsInstanceOfObjectType")), N(1))))));
+DOC("A rule body`s node to what it reads, as derive:reads, a selection of the instance fact type at its type role by a constant read as <the instance fact type, the constant>.");
+DEF("derive:treads",
+    S(A("COND"), A("derive:is_isel"), S(A("CONS"), S(A("CONS"), N(2), N(4))), S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), N(1), K(S(A("proj"), A("sel"), A("cmp"), A("count"), A("flat"), A("sum"), A("min"), A("max"), A("pairwith"), A("calc"), A("starts"))))), S(A("COMP"), A("derive:tslot"), N(2)), S(A("COMP"), A("cat"), S(A("CONS"), S(A("COMP"), A("derive:tslot"), N(2)), S(A("COMP"), A("derive:tslot"), N(3)))))));
+DEF("derive:tslot",
+    S(A("COND"), A("atom"), S(A("CONS"), A("id")), A("derive:treads")));
+DOC("A node to T when it selects the instance fact type at its type role by a constant.");
+DEF("derive:is_isel",
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(1), K(A("sel")))), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("length"), K(N(4)))), S(A("COMP"), A("fp:and_all"), S(A("CONS"), S(A("COMP"), A("eq"), S(A("CONS"), N(2), K(A("ObjectTypeInstanceIsInstanceOfObjectType")))), S(A("COMP"), A("eq"), S(A("CONS"), N(3), K(N(2)))), S(A("COMP"), A("atom"), N(4)))), K(A("F"))), K(A("F"))));
+DOC("<rules, names, types> to T when a read of the rules is one of the names, or reads the instances of one of the types from the instance fact type, which is one of the names.");
+DEF("derive:or_hits",
+    S(A("COMP"), A("not"), A("null"), A("theta:flatten"), S(A("ALPHA"), A("derive:hit1")), A("distr"), S(A("CONS"), S(A("COMP"), A("theta:dedup"), A("theta:flatten"), S(A("ALPHA"), S(A("COMP"), A("derive:tslot"), N(2))), N(1)), S(A("CONS"), N(2), N(3)))));
+DEF("derive:hit1",
+    S(A("COND"), S(A("COMP"), A("atom"), N(1)), S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), N(1), S(A("COMP"), N(1), N(2)))), S(A("CONS"), N(1)), K(PHI())), S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(1), N(2)))), S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), N(2), N(1)), S(A("COMP"), N(2), N(2)))), S(A("CONS"), N(1)), K(PHI())), K(PHI()))));

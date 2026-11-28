@@ -1,4 +1,5 @@
 arest -text
+lambda/* -text
 arest.tests -text
 kernel -text
 kernel.tests -text

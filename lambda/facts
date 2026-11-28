@@ -1,0 +1,1178 @@
+DEF("constraints:mandatory", A("theta:setminus"));
+
+DEF("constraints:subset", A("theta:setminus"));
+
+DEF("constraints:inclusive_or", A("theta:setminus"));
+
+DEF("constraints:equality",
+    S(A("COMP"), A("cat"),
+       S(A("CONS"),
+          S(A("COMP"), A("theta:setminus"), S(A("CONS"), N(1), N(2))),
+          S(A("COMP"), A("theta:setminus"), S(A("CONS"), N(2), N(1))))));
+
+DEF("constraints:uniqueness",
+    S(A("CONS"), K(A("COMP")),
+       K(S(A("ALPHA"), N(1))),
+       S(A("COMP"), A("theta:Filter"),
+          S(A("CONS"), K(A("COMP")), K(A("not")), K(A("null")),
+             S(A("COMP"), A("theta:Filter"),
+                S(A("CONS"), K(A("COMP")), K(A("and")),
+                   S(A("CONS"), K(A("CONS")),
+                      S(A("CONS"), K(A("COMP")), K(A("eq")),
+                         S(A("CONS"), K(A("CONS")),
+                            S(A("CONS"), K(A("COMP")), A("theta:selrow"), K(N(1))),
+                            S(A("CONS"), K(A("COMP")), A("theta:selrow"), K(N(2))))),
+                      K(S(A("COMP"), A("not"), A("eq")))))),
+             K(A("distl")))),
+       K(A("distr")),
+       K(S(A("CONS"), A("id"), A("id")))));
+
+DEF("constraints:exclusion",
+    S(A("COMP"), A("apply"),
+       S(A("CONS"),
+          S(A("COMP"), A("constraints:uniqueness"), K(S(N(1)))),
+          A("id"))));
+
+DEF("constraints:value_enumeration",
+    S(A("COMP"), A("theta:Filter"),
+       S(A("CONS"), K(A("COMP")), K(A("not")), K(A("theta:member")),
+          S(A("CONS"), K(A("CONS")), N(1),
+             S(A("CONS"), K(A("CONST")), N(2))))));
+
+DEF("constraints:value_range",
+    S(A("COMP"), A("theta:Filter"),
+       S(A("COND"), S(A("COMP"), A("null"), N(2)),
+          S(A("COND"), S(A("COMP"), A("null"), N(3)),
+             K(S(A("CONST"), A("F"))),
+             A("constraints:vr_hi")),
+          S(A("COND"), S(A("COMP"), A("null"), N(3)),
+             A("constraints:vr_lo"),
+             S(A("CONS"), K(A("COMP")), K(A("fp:or2")),
+                S(A("CONS"), K(A("CONS")),
+                   A("constraints:vr_lo"), A("constraints:vr_hi")))))));
+
+DEF("constraints:vr_lo",
+    S(A("CONS"), K(A("COMP")),
+       S(A("COND"), S(A("COMP"), N(2), N(2), A("id")), K(A("le")), K(A("lt"))),
+       S(A("CONS"), K(A("CONS")), N(1),
+          S(A("CONS"), K(A("CONST")), S(A("COMP"), N(1), N(2))))));
+
+DEF("constraints:vr_hi",
+    S(A("CONS"), K(A("COMP")),
+       S(A("COND"), S(A("COMP"), N(2), N(3), A("id")), K(A("ge")), K(A("gt"))),
+       S(A("CONS"), K(A("CONS")), N(1),
+          S(A("CONS"), K(A("CONST")), S(A("COMP"), N(1), N(3))))));
+
+DEF("constraints:frequency",
+    S(A("CONS"), K(A("COMP")),
+       K(S(A("ALPHA"), N(1))),
+       S(A("COMP"), A("theta:Filter"),
+          S(A("COND"), S(A("COMP"), A("null"), N(2)),
+             S(A("COND"), S(A("COMP"), A("null"), N(3)),
+                K(S(A("CONST"), A("F"))),
+                A("constraints:fq_hi")),
+             S(A("COND"), S(A("COMP"), A("null"), N(3)),
+                A("constraints:fq_lo"),
+                S(A("CONS"), K(A("COMP")), K(A("fp:or2")),
+                   S(A("CONS"), K(A("CONS")),
+                      A("constraints:fq_lo"), A("constraints:fq_hi")))))),
+       K(A("distr")),
+       K(S(A("CONS"), A("id"), A("id")))));
+
+DEF("constraints:fq_cnt",
+    S(A("CONS"), K(A("COMP")), K(A("length")),
+       S(A("COMP"), A("theta:Filter"),
+          S(A("CONS"), K(A("COMP")), K(A("eq")),
+             S(A("CONS"), K(A("CONS")),
+                S(A("CONS"), K(A("COMP")),
+                   S(A("COMP"), A("theta:selrow"), N(1)), K(N(1))),
+                S(A("CONS"), K(A("COMP")),
+                   S(A("COMP"), A("theta:selrow"), N(1)), K(N(2)))))),
+       K(A("distl"))));
+
+DEF("constraints:fq_lo",
+    S(A("CONS"), K(A("COMP")), K(A("lt")),
+       S(A("CONS"), K(A("CONS")), A("constraints:fq_cnt"),
+          S(A("CONS"), K(A("CONST")), S(A("COMP"), N(1), N(2))))));
+
+DEF("constraints:fq_hi",
+    S(A("CONS"), K(A("COMP")), K(A("gt")),
+       S(A("CONS"), K(A("CONS")), A("constraints:fq_cnt"),
+          S(A("CONS"), K(A("CONST")), S(A("COMP"), N(1), N(3))))));
+
+DEF("constraints:exclusive_or",
+    S(A("COMP"), A("cat"),
+       S(A("CONS"),
+          S(A("COMP"), A("theta:setminus"),
+             S(A("CONS"), N(1),
+                S(A("COMP"),
+                   S(A("COMP"), A("theta:dedup"),
+                      S(A("ALPHA"), S(A("CONS"), N(1)))),
+                   N(2)))),
+          S(A("COMP"),
+             S(A("COMP"), A("theta:dedup"),
+                S(A("ALPHA"), S(A("CONS"), N(1)))),
+             A("constraints:exclusion"), N(2)))));
+
+DEF("constraints:pop_of",
+    S(A("CONS"), K(A("COMP")), A("ast:FetchPop"), K(N(2))));
+
+DEF("constraints:scoped_subset",
+    S(A("CONS"), K(A("COMP")), K(A("theta:setminus")),
+       S(A("CONS"), K(A("CONS")), K(N(1)), A("constraints:pop_of"))));
+
+DEF("constraints:scoped_mandatory_entities",
+    S(A("CONS"), K(A("COMP")), K(A("theta:setminus")),
+       S(A("CONS"), K(A("CONS")),
+          S(A("CONS"), K(A("COMP")), K(A("theta:proj1")),
+             A("constraints:pop_of")),
+          K(S(A("COMP"), A("theta:proj1"), N(1))))));
+
+DEF("constraints:impl_member",
+    S(A("CONS"), K(A("COMP")),
+       S(A("COMP"), A("apply"),
+          S(A("CONS"), S(A("CONST"), A("theta:Project")),
+             S(A("CONS"), N(4)))),
+       S(A("COND"),
+          S(A("COMP"), A("eq"),
+             S(A("CONS"), N(1), S(A("CONST"), A("P")))),
+          K(N(1)),
+          S(A("COND"),
+             S(A("COMP"), A("eq"),
+                S(A("CONS"), N(1), S(A("CONST"), A("cell")))),
+             S(A("COMP"), A("apply"),
+                S(A("CONS"), S(A("CONST"), A("constraints:pop_of")),
+                   N(2))),
+             S(A("CONS"), K(A("COMP")),
+                S(A("COMP"), A("apply"),
+                   S(A("CONS"),
+                      S(A("CONST"), A("system:ftpop_absorbed")),
+                      S(A("CONS"), N(2), N(3)))),
+                K(N(2)))))));
+
+DEF("constraints:scoped_mandatory_entities_implied",
+    S(A("CONS"), K(A("COMP")), K(A("theta:setminus")),
+       S(A("CONS"), K(A("CONS")),
+          S(A("CONS"), K(A("COMP")), K(A("theta:dedup")),
+             S(A("CONS"), K(A("COMP")), K(A("theta:flatten")),
+                S(A("COMP"), A("apndl"),
+                   S(A("CONS"), S(A("CONST"), A("CONS")),
+                      S(A("COMP"),
+                         S(A("ALPHA"), A("constraints:impl_member")),
+                         N(2)))))),
+          S(A("CONS"), K(A("COMP")),
+             S(A("COMP"), A("apply"),
+                S(A("CONS"), S(A("CONST"), A("theta:Project")),
+                   S(A("CONS"), N(1)))),
+             K(N(1))))));
+
+DEF("constraints:scoped_mandatory_facts",
+    S(A("CONS"), K(A("COMP")), K(A("theta:setminus")),
+       S(A("CONS"), K(A("CONS")),
+          K(S(A("COMP"), A("theta:proj1"), N(1))),
+          S(A("CONS"), K(A("COMP")), K(A("theta:proj1")),
+             A("constraints:pop_of")))));
+
+DEF("constraints:scoped_equality_side",
+    S(A("CONS"), K(A("COMP")), K(A("cat")),
+       S(A("CONS"), K(A("CONS")),
+          S(A("CONS"), K(A("COMP")), K(A("theta:setminus")),
+             S(A("CONS"), K(A("CONS")), K(N(1)), A("constraints:pop_of"))),
+          S(A("CONS"), K(A("COMP")), K(A("theta:setminus")),
+             S(A("CONS"), K(A("CONS")), A("constraints:pop_of"), K(N(1)))))));
+
+DEF("constraints:pop_of_spec",
+    S(A("COND"),
+       S(A("COMP"), A("eq"),
+          S(A("CONS"), N(1), S(A("CONST"), A("cell")))),
+       S(A("COMP"), A("apply"),
+          S(A("CONS"), S(A("CONST"), A("constraints:pop_of")),
+             N(2))),
+       S(A("CONS"), K(A("COMP")),
+          S(A("COMP"), A("apply"),
+             S(A("CONS"),
+                S(A("CONST"), A("system:ftpop_absorbed")),
+                S(A("CONS"), N(2), N(3)))),
+          K(N(2)))));
+
+DEF("constraints:scoped_subset_spec",
+    S(A("CONS"), K(A("COMP")), K(A("theta:setminus")),
+       S(A("CONS"), K(A("CONS")), K(N(1)), A("constraints:pop_of_spec"))));
+
+DEF("constraints:scoped_mandatory_facts_spec",
+    S(A("CONS"), K(A("COMP")), K(A("theta:setminus")),
+       S(A("CONS"), K(A("CONS")),
+          K(S(A("COMP"), A("theta:proj1"), N(1))),
+          S(A("CONS"), K(A("COMP")), K(A("theta:proj1")),
+             A("constraints:pop_of_spec")))));
+
+DEF("constraints:scoped_equality_side_spec",
+    S(A("CONS"), K(A("COMP")), K(A("cat")),
+       S(A("CONS"), K(A("CONS")),
+          S(A("CONS"), K(A("COMP")), K(A("theta:setminus")),
+             S(A("CONS"), K(A("CONS")), K(N(1)), A("constraints:pop_of_spec"))),
+          S(A("CONS"), K(A("COMP")), K(A("theta:setminus")),
+             S(A("CONS"), K(A("CONS")), A("constraints:pop_of_spec"), K(N(1)))))));
+
+DEF("constraints:part_one",
+    S(A("CONS"), K(A("COMP")),
+       S(A("CONS"), K(A("ALPHA")),
+          S(A("CONS"), K(A("CONS")), K(N(1)),
+             S(A("CONS"), K(A("CONST")), N(2)))),
+       S(A("COND"), A("eq"), K(N(1)),
+          S(A("CONS"), K(A("COMP")),
+             S(A("COMP"), A("ast:FetchPop"), N(2)), K(N(2))))));
+
+DEF("constraints:participation",
+    S(A("CONS"), K(A("COMP")), K(A("theta:flatten")),
+       S(A("COMP"), A("apndl"),
+          S(A("CONS"), K(A("CONS")),
+             S(A("COMP"), S(A("ALPHA"), A("constraints:part_one")),
+                A("distl"), S(A("CONS"), N(2), N(1)))))));
+
+DEF("constraints:scoped_exclusion",
+    S(A("CONS"), K(A("COMP")), K(A("constraints:exclusion")),
+       A("constraints:participation")));
+
+DEF("constraints:scoped_inclusive_or",
+    S(A("CONS"), K(A("COMP")), K(A("theta:setminus")),
+       S(A("CONS"), K(A("CONS")),
+          S(A("CONS"), K(A("COMP")), K(A("theta:proj1")),
+             S(A("CONS"), K(A("COMP")),
+                S(A("COMP"), A("ast:FetchPop"), N(1)), K(N(2)))),
+          S(A("CONS"), K(A("COMP")), K(A("theta:proj1")),
+             S(A("CONS"), K(A("COMP")),
+                S(A("COMP"), A("constraints:participation"),
+                   S(A("CONS"), N(2), N(3))),
+                K(A("id")))))));
+
+DEF("constraints:scoped_exclusive_or",
+    S(A("CONS"), K(A("COMP")), K(A("constraints:exclusive_or")),
+       S(A("CONS"), K(A("CONS")),
+          S(A("CONS"), K(A("COMP")),
+             S(A("COMP"), A("ast:FetchPop"), N(1)), K(N(2))),
+          S(A("CONS"), K(A("COMP")),
+             S(A("COMP"), A("constraints:participation"),
+                S(A("CONS"), N(2), N(3))),
+             K(A("id"))))));
+
+DEF("constraints:part_one_spec",
+    S(A("CONS"), K(A("COMP")),
+       S(A("CONS"), K(A("ALPHA")),
+          S(A("CONS"), K(A("CONS")), K(N(1)),
+             S(A("CONS"), K(A("CONST")), N(2)))),
+       S(A("COND"),
+          S(A("COMP"), A("eq"), S(A("CONS"), N(1), N(2))),
+          K(N(1)),
+          S(A("COMP"), A("apply"),
+             S(A("CONS"), S(A("CONST"), A("constraints:pop_of_spec")),
+                N(3))))));
+
+DEF("constraints:participation_spec",
+    S(A("CONS"), K(A("COMP")), K(A("theta:flatten")),
+       S(A("COMP"), A("apndl"),
+          S(A("CONS"), K(A("CONS")),
+             S(A("ALPHA"), A("constraints:part_one_spec"))))));
+
+DEF("constraints:scoped_exclusion_spec",
+    S(A("CONS"), K(A("COMP")), K(A("constraints:exclusion")),
+       A("constraints:participation_spec")));
+
+DEF("constraints:scoped_exclusive_or_spec",
+    S(A("CONS"), K(A("COMP")), K(A("constraints:exclusive_or")),
+       S(A("CONS"), K(A("CONS")),
+          S(A("CONS"), K(A("COMP")),
+             S(A("COMP"), A("ast:FetchPop"), N(1)), K(N(2))),
+          S(A("CONS"), K(A("COMP")),
+             S(A("COMP"), A("constraints:participation_spec"), N(2)),
+             K(A("id"))))));
+
+DEF("constraints:scoped_inclusive_or_spec",
+    S(A("CONS"), K(A("COMP")), K(A("theta:setminus")),
+       S(A("CONS"), K(A("CONS")),
+          S(A("CONS"), K(A("COMP")), K(A("theta:proj1")),
+             S(A("CONS"), K(A("COMP")),
+                S(A("COMP"), A("ast:FetchPop"), N(1)), K(N(2)))),
+          S(A("CONS"), K(A("COMP")), K(A("theta:proj1")),
+             S(A("CONS"), K(A("COMP")),
+                S(A("COMP"), A("constraints:participation_spec"), N(2)),
+                K(A("id")))))));
+
+DEF("constraints:scoped_external_uniqueness",
+    S(A("CONS"), K(A("COMP")),
+       S(A("CONS"), K(A("COMP")), K(A("apply")),
+          S(A("CONS"), K(A("CONS")),
+             S(A("CONS"), K(A("COMP")), K(A("constraints:uniqueness")),
+                S(A("CONS"), K(A("CONST")), N(2))),
+             K(A("id")))),
+       S(A("CONS"), K(A("COMP")), K(A("theta:natjoin1")),
+          S(A("CONS"), K(A("CONS")), K(N(1)),
+             S(A("CONS"), K(A("COMP")),
+                S(A("COMP"), A("ast:FetchPop"), N(1)), K(N(2)))))));
+
+DEF("constraints:scoped_subset_projected",
+    S(A("CONS"), K(A("COMP")), K(A("theta:setminus")), S(A("CONS"), K(A("CONS")), S(A("CONS"), K(A("COMP")), S(A("COMP"), A("apply"), S(A("CONS"), K(A("theta:Project")), N(2))), K(N(1))), S(A("CONS"), K(A("COMP")), S(A("COMP"), A("apply"), S(A("CONS"), K(A("theta:Project")), N(3))), S(A("CONS"), K(A("COMP")), S(A("COMP"), A("ast:FetchPop"), N(1)), K(N(2)))))));
+
+DEF("constraints:scoped_exclusion_projected",
+    S(A("CONS"), K(A("COMP")), K(A("theta:setminus")), S(A("CONS"), K(A("CONS")), S(A("CONS"), K(A("COMP")), S(A("COMP"), A("apply"), S(A("CONS"), K(A("theta:Project")), N(2))), K(N(1))), S(A("CONS"), K(A("COMP")), K(A("theta:setminus")), S(A("CONS"), K(A("CONS")), S(A("CONS"), K(A("COMP")), S(A("COMP"), A("apply"), S(A("CONS"), K(A("theta:Project")), N(2))), K(N(1))), S(A("CONS"), K(A("COMP")), S(A("COMP"), A("apply"), S(A("CONS"), K(A("theta:Project")), N(3))), S(A("CONS"), K(A("COMP")), S(A("COMP"), A("ast:FetchPop"), N(1)), K(N(2)))))))));
+
+DOC("THE PROJECTED-MANY SALVAGE. constraints:scoped_exclusion_projected_many composes one projected-exclusion checker per spec (a spec is popname, incoming-side sequence, stored-side sequence; the built checker answers the intersection of the two projections, empty when the exclusion holds) and flattens their verdicts: many role sequences, one violation surface. The enforcement wiring is LIVE: the oracle emits state:exclusions (scope lists; a subtype-meta scope names the child extent), cmd:excl_viols answers all pairwise projected intersections over a cell store, create carries the state's third slot to the answer, and the answer's store is the P2 pairs themselves — derived targets included, so ENTITY-EXTENT scopes enforce too (the state's rules derive the extents from the merged population). test:exclusion holds the composed store's real surface and both refuse/commit gates, fact-scope and derived-extent.");
+
+DEF("constraints:scoped_exclusion_projected_many",
+    S(A("CONS"), K(A("COMP")), K(A("theta:flatten")), S(A("COMP"), A("apndl"), S(A("CONS"), K(A("CONS")), S(A("ALPHA"), A("constraints:scoped_exclusion_projected"))))));
+
+DEF("constraints:scoped_subset_projected_filtered",
+    S(A("CONS"), K(A("COMP")), K(A("theta:setminus")), S(A("CONS"), K(A("CONS")), S(A("CONS"), K(A("COMP")), S(A("COMP"), A("apply"), S(A("CONS"), K(A("theta:Project")), N(2))), S(A("COMP"), A("apply"), S(A("CONS"), K(A("theta:Filter")), S(A("CONS"), K(A("COMP")), K(A("eq")), S(A("CONS"), K(A("CONS")), N(4), S(A("CONS"), K(A("CONST")), N(5)))))), K(N(1))), S(A("CONS"), K(A("COMP")), S(A("COMP"), A("apply"), S(A("CONS"), K(A("theta:Project")), N(3))), S(A("CONS"), K(A("COMP")), S(A("COMP"), A("ast:FetchPop"), N(1)), K(N(2)))))));
+
+DOC("THE VALUE-RESTRICTED SUBSET WITH THE LITERAL IN THE CONSEQUENT. Its sibling constraints:scoped_subset_projected_filtered filters the CONDITION -- V = proj_p(sigma(P)) minus proj_c(up X) -- which is the trailing form, X if that E has Attr lit. The leading if-then puts the literal on the other side: if some Claim is grounded in some Source then that Source has Authority authoritative. There the SUPERSET is what narrows, so V = proj_p(P) minus proj_c(sigma(up X)), and the filter moves from the first arm to the second. Same shape, one relocation, and getting it backwards is not a near miss: filtering the condition instead of the derived fact type answers violations for rows that satisfy the rule and none for rows that break it. A grounding rule that carries the literal needs this one: it flags only the non-matching rows.");
+
+DEF("constraints:scoped_subset_projected_cfiltered",
+    S(A("CONS"), K(A("COMP")), K(A("theta:setminus")), S(A("CONS"), K(A("CONS")), S(A("CONS"), K(A("COMP")), S(A("COMP"), A("apply"), S(A("CONS"), K(A("theta:Project")), N(2))), K(N(1))), S(A("CONS"), K(A("COMP")), S(A("COMP"), A("apply"), S(A("CONS"), K(A("theta:Project")), N(3))), S(A("COMP"), A("apply"), S(A("CONS"), K(A("theta:Filter")), S(A("CONS"), K(A("COMP")), K(A("eq")), S(A("CONS"), K(A("CONS")), N(4), S(A("CONS"), K(A("CONST")), N(5)))))), S(A("CONS"), K(A("COMP")), S(A("COMP"), A("ast:FetchPop"), N(1)), K(N(2)))))));
+
+DEF("constraints:scoped_exclusion_projected_filtered",
+    S(A("CONS"), K(A("COMP")), K(A("theta:setminus")), S(A("CONS"), K(A("CONS")), S(A("CONS"), K(A("COMP")), S(A("COMP"), A("apply"), S(A("CONS"), K(A("theta:Project")), N(2))), S(A("COMP"), A("apply"), S(A("CONS"), K(A("theta:Filter")), S(A("CONS"), K(A("COMP")), K(A("eq")), S(A("CONS"), K(A("CONS")), N(4), S(A("CONS"), K(A("CONST")), N(5)))))), K(N(1))), S(A("CONS"), K(A("COMP")), K(A("theta:setminus")), S(A("CONS"), K(A("CONS")), S(A("CONS"), K(A("COMP")), S(A("COMP"), A("apply"), S(A("CONS"), K(A("theta:Project")), N(2))), S(A("COMP"), A("apply"), S(A("CONS"), K(A("theta:Filter")), S(A("CONS"), K(A("COMP")), K(A("eq")), S(A("CONS"), K(A("CONS")), N(4), S(A("CONS"), K(A("CONST")), N(5)))))), K(N(1))), S(A("CONS"), K(A("COMP")), S(A("COMP"), A("apply"), S(A("CONS"), K(A("theta:Project")), N(3))), S(A("CONS"), K(A("COMP")), S(A("COMP"), A("ast:FetchPop"), N(1)), K(N(2)))))))));
+
+DOC("THE VALUE-COMPARISON EXCLUSION. The forbidden sign of constraints:scoped_subset_projected_cmpfiltered, same operand.");
+
+DEF("constraints:deontic_forbidden",
+    S(A("COMP"), A("apply"), S(A("CONS"), K(A("theta:Filter")), S(A("CONS"), K(A("COMP")), K(A("not")), K(A("eq")), S(A("CONS"), K(A("CONS")), S(A("CONS"), K(A("COMP")), K(A("theta:setminus")), S(A("CONS"), K(A("CONS")), K(A("id")), S(A("CONS"), K(A("CONST")), A("id")))), K(A("id")))))));
+
+DEF("constraints:deontic_obligatory_value",
+    S(A("COMP"), A("apply"), S(A("CONS"), K(A("theta:Filter")), S(A("CONS"), K(A("COMP")), K(A("eq")), S(A("CONS"), K(A("CONS")), S(A("CONS"), K(A("COMP")), K(A("theta:setminus")), S(A("CONS"), K(A("CONS")), K(A("id")), S(A("CONS"), K(A("CONST")), A("id")))), K(A("id")))))));
+
+DEF("constraints:ring_irreflexive",
+    S(A("CONS"), K(A("COMP")),
+       S(A("COMP"), A("apply"),
+          S(A("CONS"), K(A("theta:Filter")),
+             S(A("CONS"), K(A("COMP")), K(A("eq")),
+                S(A("CONS"), K(A("CONS")), N(1), N(2)))))));
+
+DEF("constraints:ring_swapin",
+    S(A("CONS"), K(A("COMP")),
+       K(A("theta:member")),
+       S(A("CONS"), K(A("CONS")),
+          S(A("CONS"), K(A("CONS")),
+             S(A("CONS"), K(A("COMP")), N(2), K(N(1))),
+             S(A("CONS"), K(A("COMP")), N(1), K(N(1)))),
+          K(N(2)))));
+
+DEF("constraints:ring_neq",
+    S(A("CONS"), K(A("COMP")), K(A("not")), K(A("eq")),
+       S(A("CONS"), K(A("CONS")),
+          S(A("CONS"), K(A("COMP")), N(1), K(N(1))),
+          S(A("CONS"), K(A("COMP")), N(2), K(N(1))))));
+
+DEF("constraints:ring_wrap",
+    S(A("CONS"), K(A("COMP")),
+       K(S(A("ALPHA"), N(1))),
+       S(A("COMP"), A("apply"),
+          S(A("CONS"), K(A("theta:Filter")), A("id"))),
+       K(S(A("COMP"), A("distr"), S(A("CONS"), A("id"), A("id"))))));
+
+DEF("constraints:ring_asymmetric",
+    S(A("COMP"),
+       A("constraints:ring_wrap"),
+       A("constraints:ring_swapin"),
+       A("id")));
+
+DEF("constraints:ring_symmetric",
+    S(A("COMP"),
+       A("constraints:ring_wrap"),
+       S(A("CONS"), K(A("COMP")), K(A("and")),
+          K(A("id")),
+          S(A("CONS"), K(A("CONS")),
+             A("constraints:ring_neq"),
+             S(A("CONS"), K(A("COMP")), K(A("not")),
+                K(A("theta:member")),
+                S(A("CONS"), K(A("CONS")),
+                   S(A("CONS"), K(A("CONS")),
+                      S(A("CONS"), K(A("COMP")), N(2), K(N(1))),
+                      S(A("CONS"), K(A("COMP")), N(1), K(N(1)))),
+                   K(N(2)))))),
+       A("id")));
+
+DEF("constraints:ring_antisymmetric",
+    S(A("COMP"),
+       A("constraints:ring_wrap"),
+       S(A("CONS"), K(A("COMP")), K(A("and")),
+          K(A("id")),
+          S(A("CONS"), K(A("CONS")),
+             A("constraints:ring_neq"),
+             A("constraints:ring_swapin"))),
+       A("id")));
+
+DEF("constraints:ring_chains",
+    S(A("COMP"),
+       A("apply"),
+       S(A("CONS"),
+          S(A("COMP"), A("apply"),
+             S(A("CONS"), K(A("system:join_rule")),
+                K(S(N(2), S(N(1), N(3)))))),
+          A("id"))));
+
+DEF("constraints:ring_intransitive",
+    S(A("CONS"), K(A("COMP")),
+       K(S(A("ALPHA"), N(1))),
+       K(S(A("COMP"),
+            A("apply"),
+            S(A("CONS"),
+               S(A("COMP"), A("apply"),
+                  S(A("CONS"), K(A("theta:Filter")),
+                     K(S(A("COMP"), A("theta:member"),
+                          S(A("CONS"), N(1), N(2)))))),
+               A("id")))),
+       K(A("distr")),
+       K(S(A("CONS"), A("id"), A("constraints:ring_chains")))));
+
+DEF("constraints:ring_closure",
+    S(A("COMP"),
+       A("apply"),
+       S(A("CONS"),
+          S(A("COMP"), A("apply"),
+             S(A("CONS"), K(A("system:derive_of")),
+                S(A("CONS"),
+                   S(A("COMP"), A("apply"),
+                      S(A("CONS"), K(A("system:join_rule")),
+                         K(S(N(2), S(N(1), N(3))))))))),
+          A("id"))));
+
+DEF("constraints:ring_acyclic",
+    S(A("CONS"), K(A("COMP")),
+       K(S(A("COMP"),
+            A("apply"),
+            S(A("CONS"),
+               S(A("COMP"), A("apply"),
+                  S(A("CONS"), K(A("theta:Filter")),
+                     K(S(A("COMP"), A("eq"),
+                          S(A("CONS"), N(1), N(2)))))),
+               A("id")))),
+       K(A("constraints:ring_closure"))));
+
+DOC("The AST layer's cell accessors (Backus 13.3.4/13.3.5) as canonical definitions in INTERSECTION SOURCE (one tuple literal, normal Python and normal Rust verbatim; discipline in shared/theta.py). A cell is CELL,name,contents; fetch answers the top of the name's stack or the unaddressable mark; pop removes the top preserving deeper cells; store is push after pop, verbatim from 13.3.4; a definition is an ORDINARY cell, so DefineIn is store of the object (13.3.5) and definitions travel with the store. Every accessor is a builder applied to the cell NAME (DefineIn to the pair of name and object).");
+
+DEF("ast:named",
+    S(A("CONS"), K(A("COND")), S(A("CONS"), K(A("COMP")), K(A("not")), K(A("atom"))), S(A("CONS"), K(A("COND")), S(A("CONS"), K(A("COMP")), K(A("eq")), S(A("CONS"), K(A("CONS")), K(A("length")), K(K(N(3))))), S(A("CONS"), K(A("COMP")), K(A("eq")), S(A("CONS"), K(A("CONS")), K(N(2)), S(A("CONS"), K(A("CONST")), A("id")))), K(K(A("F")))), K(K(A("F")))));
+
+DEF("ast:Fetch",
+    S(A("CONS"), K(A("COMP")),
+       K(S(A("COND"), A("null"), S(A("CONST"), A("#")),
+             S(A("COMP"), N(3), N(1)))),
+       S(A("COMP"), A("theta:Filter"), A("ast:named"))));
+
+DEF("ast:fp_hashp",
+    S(A("CONS"), K(A("COMP")), K(A("eq")),
+       S(A("CONS"), K(A("CONS")), A("ast:FetchM"),
+          K(S(A("CONST"), A("#"))))));
+
+DOC("FILE HOLDS THE TABLES, SO THE ACCESSOR HAS TO UNDO THE LAYOUT. Backus carries a FILE cell and declines to structure it; Codd supplies the structure and Halpin the design, which is what AREST fills that hole with -- so FILE is the RMAP projection, each fact type a relational cell whose rows are <CELL, key, dependent columns> (each entity its own cell, the 3NF row of facts depending on its key). A POPULATION is a set of facts, though: <draft, Sale>, not <CELL, draft, <Sale>>. Returning the storage form is how every state-machine reader saw an empty population while the fact was sitting in the store -- system:initial_status answered nothing for a Sale whose <draft, Sale> row was right there. The accessor converts; the readers ask for facts.");
+DOC("A POPULATION ROW IS A ROOT-TO-LEAF PATH. FILE holds each fact type as relational cells <CELL, key, dependents>, and the dependents of a ternary are themselves cells: <CELL o1 <<CELL widget <2>> <CELL gadget <1>>>>. The old ast:pop_row prepended the key to that LIST, which is right only one level deep -- correct for a binary by accident of depth, and for a ternary it gave one row per FIRST ROLE with cell structure sitting where values belong, so SaleContainsItemInQuantity answered 2 rows over a population of 3. These walk the tree instead: a cell contributes its key to every row its children produce, and children that are not cells are one row of values.");
+DOC("THE FIRST ATTEMPT AT THIS CHANGED 227 OF 228 POPULATION READS, and the reason is worth keeping. It flattened with cat, and cat is BINARY -- it appends N(1) to N(2) and ignores the rest, dying on a one-element sequence. Over a two-child cell that is indistinguishable from a flatten, which is exactly the ternary in front of me, so the walk looked right while every longer list lost its tail and every empty one raised. main:flat is the seeded fold that actually flattens. The shape FILE returns was never the problem; the combinator was.");
+DOC("A UNARY FACT IS A ONE-TUPLE, and FILE does not store it as one. A unary population is projected as a flat list of VALUES -- <system:ev_cols, system:entity_view> -- which is the natural shape for a one-column table and is not a fact. Every other arity comes back as a tuple, and derive answers unary derived fact types as one-tuples too, so the accessor was the only thing in the system that disagreed with itself: test:closed compared 29 rows against 29 rows and called them different. The non-cell branch below wraps a VALUE, so it becomes the row it stands for and main:flat has something to flatten instead of undoing the wrap it just made. A non-cell that is already a SEQUENCE is already a row and is passed through -- case:fetchpop-nested is the one that says so, where FILE carries F1 as <<a>, <b>> and wrapping twice would answer <<<a>>, <<b>>>.");
+DEF("ast:pop_iscell",
+    S(A("COND"), A("atom"), S(A("CONST"), A("F")),
+       S(A("COND"), A("null"), S(A("CONST"), A("F")),
+          S(A("COMP"), A("and"),
+             S(A("CONS"),
+                S(A("COMP"), A("eq"), S(A("CONS"), N(1), K(A("CELL")))),
+                S(A("COMP"), A("ge"), S(A("CONS"), A("length"), K(N(3)))))))));
+DEF("ast:pop_sub",
+    S(A("COND"), A("null"), K(S(PHI())),
+       S(A("COND"), S(A("COMP"), A("ast:pop_iscell"), N(1)),
+          S(A("COMP"), A("main:flat"), S(A("ALPHA"), A("ast:pop_exp"))),
+          S(A("ALPHA"), S(A("COND"), A("atom"), S(A("CONS"), A("id")), A("id"))))));
+DEF("ast:pop_exp",
+    S(A("COND"), A("ast:pop_iscell"),
+       S(A("COMP"), S(A("ALPHA"), A("apndl")), A("distl"),
+          S(A("CONS"), N(2), S(A("COMP"), A("ast:pop_sub"), N(3)))),
+       S(A("COND"), A("atom"),
+          S(A("CONS"), S(A("CONS"), A("id"))),
+          S(A("CONS"), A("id")))));
+DEF("ast:fp_infile",
+    S(A("CONS"), K(A("COMP")), A("ast:FetchM"), S(A("COMP"), A("ast:FetchM"), S(A("CONST"), A("FILE")))));
+
+DEF("ast:fp_infile_hashp",
+    S(A("CONS"), K(A("COMP")), K(A("eq")),
+       S(A("CONS"), K(A("CONS")), A("ast:fp_infile"),
+          K(S(A("CONST"), A("#"))))));
+
+DOC("AND THE LAST OF THEM ASKED FOR FILE BY THE SCAN. ast:fp_nested, which a population fetch reaches whenever the store holds no cell of the name, asked whether the store holds a FILE cell through ast:Fetch, theta:Filter over every cell, which no evaluator remembers: a store booted from its database holds no population in a cell, so every population a write reads was a filter of the whole store, 6,232 cells on a copy of a large app`s store, and ui:subtype_pairs alone, which ui:cone_of asks for each type, was 30% of three creates on Java. It asks through ast:FetchM now, as ast:fp_infile beside it does: the top cell of the name or #, which is what ast:Fetch answers.");
+DEF("ast:fp_nested",
+    S(A("CONS"), K(A("COND")),
+       S(A("CONS"), K(A("COMP")), K(A("eq")),
+          S(A("CONS"), K(A("CONS")), S(A("COMP"), A("ast:FetchM"), S(A("CONST"), A("FILE"))),
+             K(S(A("CONST"), A("#"))))),
+       K(S(A("CONST"), PHI())),
+       S(A("CONS"), K(A("COND")), A("ast:fp_infile_hashp"),
+          K(S(A("CONST"), PHI())),
+          S(A("CONS"), K(A("COMP")), K(S(A("COMP"), A("main:flat"), S(A("ALPHA"), A("ast:pop_exp")))), A("ast:fp_infile")))));
+
+DOC("A POPULATION READ IS A FETCH, NOT A SCAN. ast:Fetch builds the walk inline -- theta:Filter over every cell -- so each population read filtered the whole store: measured 4.6ms over 200 cells and 26.3ms over 2205, linear in the store, while ast:fetch on the same store is free because it is a named def the evaluator memoizes by name atom and store reference. The fp family was inlining the scan and paying it on every lookup. This builds the same fetch through that named def instead, which is the difference between reading a table and reading every table.");
+DEF("ast:FetchM",
+    S(A("CONS"), K(A("COMP")), K(A("ast:fetch")),
+       S(A("CONS"), K(A("CONS")),
+          S(A("CONS"), K(A("CONST")), A("id")),
+          K(A("id")))));
+DOC("A DERIVED FACT TYPE COMPUTED ON READ IS READ BY COMPUTING IT. A population the store computes when it is read -- a derived fact type marked `*` that the reflection does not answer, derive:or_dfts -- is what derive:on_read answers over the store, whatever cell of its name the store holds: Halpin`s derived-on-query, NORMA`s NotStored, `recalculated on demand`. So the fetch a name builds tests the name against the store`s on-read derived fact types first, and computes an on-read derived fact type, before it looks for a cell. A name the store does not compute on read is fetched as before: its top-level cell, else its cell in FILE. derive:on_read reads its sources through derive:sp_rows, never through this fetch, so the computation does not come back here.");
+DEF("ast:fp_onread_p",
+    S(A("CONS"), K(A("COMP")), K(A("derive:onread_p")),
+       S(A("CONS"), K(A("CONS")), S(A("CONS"), K(A("CONST")), A("id")), K(A("id")))));
+DEF("ast:fp_onread",
+    S(A("CONS"), K(A("COMP")), K(A("derive:on_read")),
+       S(A("CONS"), K(A("CONS")), S(A("CONS"), K(A("CONST")), A("id")), K(A("id")))));
+DEF("ast:FetchPop",
+    S(A("CONS"), K(A("COND")), A("ast:fp_onread_p"),
+       A("ast:fp_onread"),
+       S(A("CONS"), K(A("COND")), A("ast:fp_hashp"),
+          A("ast:fp_nested"),
+          A("ast:FetchM"))));
+
+DEF("ast:Pop",
+    S(A("CONS"), K(A("COMP")), K(N(2)),
+       S(A("CONS"), K(A("WHILE")),
+          K(S(A("COMP"), A("not"), A("null"), N(3))),
+          S(A("CONS"), K(A("COND")),
+             S(A("CONS"), K(A("COMP")), K(A("and")),
+                S(A("CONS"), K(A("CONS")),
+                   K(S(A("COMP"), A("eq"),
+                        S(A("CONS"), N(1), S(A("CONST"), A("F"))))),
+                   S(A("CONS"), K(A("COMP")), A("ast:named"),
+                      K(S(A("COMP"), N(1), N(3)))))),
+             K(S(A("CONS"), S(A("CONST"), A("T")),
+                  S(A("COMP"), A("cat"),
+                     S(A("CONS"), N(2), S(A("COMP"), A("tl"), N(3)))),
+                  S(A("CONST"), PHI()))),
+             K(S(A("CONS"), N(1),
+                  S(A("COMP"), A("apndr"),
+                     S(A("CONS"), N(2), S(A("COMP"), N(1), N(3)))),
+                  S(A("COMP"), A("tl"), N(3)))))),
+       K(S(A("CONS"), S(A("CONST"), A("F")), S(A("CONST"), PHI()),
+            A("id")))));
+
+DEF("ast:Purge",
+    S(A("COMP"), A("theta:Filter"),
+       S(A("CONS"), K(A("COMP")), K(A("not")), A("ast:named"))));
+
+DEF("ast:Store",
+    S(A("CONS"), K(A("COMP")), K(A("apndl")),
+       S(A("CONS"), K(A("CONS")),
+          S(A("CONS"), K(A("CONS")), K(S(A("CONST"), A("CELL"))),
+             S(A("CONS"), K(A("CONST")), A("id")), K(N(1))),
+          S(A("CONS"), K(A("COMP")), A("ast:Pop"), K(N(2))))));
+
+DEF("ast:DefineIn",
+    S(A("CONS"), K(A("COMP")),
+       S(A("COMP"), A("ast:Store"), N(1)),
+       S(A("CONS"), K(A("CONS")),
+          S(A("CONS"), K(A("CONST")), N(2)),
+          K(A("id")))));
+
+DEF("ast:stub_validate",
+    S(A("CONS"), N(1), S(A("CONST"), PHI()), S(A("CONST"), A("F"))));
+
+DEF("ast:resolve_default",
+    S(A("COND"), A("theta:member"), N(2), A("apndl")));
+
+DOC("A CREATE ADDS TO WHAT WAS ENTERED. The population a create resolves its fact against is not the fetch a read builds (ast:FetchPop), which computes a + derived fact type the store computes on read; ast:fp_held builds the fetch of what a write starts from instead (system:held_in), the same fetch for every other name. A fact POST of the value a + derived fact type derives for its key is then entered, and owns its key from then on.");
+DEF("ast:fp_held",
+    S(A("CONS"), K(A("COMP")), K(A("system:held_in")),
+       S(A("CONS"), K(A("CONS")), S(A("CONS"), K(A("CONST")), A("id")), K(A("id")))));
+DEF("ast:bs_P",
+    S(A("CONS"), K(A("COMP")), S(A("COMP"), A("ast:fp_held"), N(1)), K(N(2))));
+
+DEF("ast:bs_derived",
+    S(A("CONS"), K(A("COMP")),
+       S(A("COND"), S(A("COMP"), A("null"), N(4)),
+          K(A("id")), S(A("COMP"), N(1), N(4))),
+       S(A("COND"), S(A("COMP"), A("null"), N(3)),
+          K(A("ast:resolve_default")), S(A("COMP"), N(1), N(3))),
+       S(A("CONS"), K(A("CONS")), K(N(1)), A("ast:bs_P"))));
+
+DEF("ast:bs_valDI",
+    S(A("CONS"), K(A("CONS")),
+       S(A("CONS"), K(A("COMP")),
+          S(A("COND"), S(A("COMP"), A("null"), N(2)),
+             K(A("ast:stub_validate")), S(A("COMP"), N(1), N(2))),
+          S(A("CONS"), K(A("CONS")), A("ast:bs_derived"), K(N(2)))),
+       K(N(2)), K(N(1))));
+
+DEF("ast:bs_spop",
+    S(
+        A("CONS"), K(A("COMP")),
+        S(
+            A("COMP"), A("apply"),
+            S(
+                A("CONS"), K(A("system:ftpop_absorbed")),
+                S(
+                    A("CONS"), S(A("COMP"), N(1), N(1), N(6)),
+                    S(A("COMP"), N(2), N(1), N(6))))),
+        K(N(2))));
+
+DEF("ast:bs_snew",
+    S(A("CONS"), K(A("COMP")), S(A("COMP"), N(2), N(6)),
+       S(A("CONS"), K(A("CONS")), A("ast:bs_spop"),
+          K(S(A("COMP"), N(1), N(1))), K(N(2)))));
+
+DEF("ast:links_keep",
+    S(A("COND"),
+       S(A("COMP"),
+          S(A("COMP"), A("eq"),
+             S(A("CONS"), S(A("COMP"), N(1), N(1)), N(2))),
+          N(1)),
+       A("apndl"), N(2)));
+
+DEF("ast:links_filter",
+    S(A("COMP"), S(A("INSERT"), A("ast:links_keep")), A("theta:append_phi")));
+
+DEF("ast:bs_links_in",
+    S(A("COND"), S(A("COMP"), A("null"), N(6)),
+       K(S(A("COMP"), N(1), N(1))),
+       S(A("COND"), S(A("COMP"), A("null"), A("tl"), A("tl"), N(6)),
+          K(S(A("COMP"), N(1), N(1))),
+          S(A("CONS"), K(A("COMP")),
+             K(S(A("ALPHA"), N(1))),
+             K(A("ast:links_filter")),
+             K(A("distr")),
+             S(A("CONS"), K(A("CONS")), A("ast:bs_snew"),
+                S(A("CONS"), K(A("COMP")),
+                   S(A("COMP"), N(3), N(6)), K(N(3))))))));
+
+DEF("ast:bs_mm",
+    S(A("COND"), S(A("COMP"), A("null"), N(7)),
+       S(A("CONST"), A("F")),
+       S(A("COND"), S(A("COMP"), A("null"), N(6)),
+          S(A("CONST"), A("F")), S(A("CONST"), A("T")))));
+
+DEF("ast:bs_mealy_part",
+    S(A("CONS"), K(A("COMP")), S(A("COMP"), N(1), N(7)),
+       S(A("CONS"), K(A("CONS")), A("ast:bs_spop"),
+          K(S(A("COMP"), N(1), N(1))), K(N(2)))));
+
+DEF("ast:bs_links_part",
+    S(A("CONS"), K(A("COND")),
+       S(A("CONS"), K(A("COMP")), K(A("null")), A("ast:bs_links_in")),
+       K(S(A("CONST"), PHI())),
+       S(A("CONS"), K(A("COMP")), S(A("COMP"), N(1), N(5)),
+          A("ast:bs_links_in"))));
+
+DEF("ast:bs_o",
+    S(A("COND"), S(A("COMP"), A("null"), N(5)),
+       S(A("COND"), A("ast:bs_mm"),
+          S(A("CONS"), K(A("CONS")),
+             K(S(A("COMP"), N(1), N(1))), K(S(A("COMP"), N(2), N(1))),
+             A("ast:bs_mealy_part")),
+          S(A("CONS"), K(A("CONS")),
+             K(S(A("COMP"), N(1), N(1))), K(S(A("COMP"), N(2), N(1))))),
+       S(A("COND"), A("ast:bs_mm"),
+          S(A("CONS"), K(A("CONS")),
+             K(S(A("COMP"), N(1), N(1))), K(S(A("COMP"), N(2), N(1))),
+             A("ast:bs_links_part"), A("ast:bs_mealy_part")),
+          S(A("CONS"), K(A("CONS")),
+             K(S(A("COMP"), N(1), N(1))), K(S(A("COMP"), N(2), N(1))),
+             A("ast:bs_links_part")))));
+
+DOC("THE COMMIT WRITES THE SOURCE, NOT A CELL BESIDE IT. ast:Store put the new population in a top-level cell named for the resource, which ast:FetchPop consults before FILE -- so the read was right and FILE went stale behind it, and a third home for one population existed only to mask the second. AREST.tex thm:create says D-prime is D_r with FILE carrying P-double-prime, and FILE is the projection of state:fts (ast:File . store:state), so writing the source and refreshing the projection IS that assignment. ast:StoreSrc is ast:Store with that substitution and the same currying: given the cell name it answers a function of <population, store>.");
+DEF("ast:StoreSrc",
+    S(A("CONS"), K(A("COMP")), K(A("main:refile1")),
+       S(A("CONS"), K(A("CONS")),
+          S(A("CONS"), K(A("COMP")), K(A("main:cf_store")),
+             S(A("CONS"), K(A("CONS")), K(N(2)),
+                S(A("CONS"), K(A("CONS")), S(A("CONS"), K(A("CONST")), A("id")), K(N(1))))),
+          S(A("CONS"), K(A("CONST")), A("id")))));
+DEF("ast:bs_commit_base",
+    S(A("CONS"), K(A("COMP")), S(A("COMP"), A("ast:StoreSrc"), N(1)),
+       S(A("CONS"), K(A("CONS")), K(S(A("COMP"), N(1), N(1))), K(N(2)))));
+
+DEF("ast:bs_commit_m",
+    S(
+        A("COND"), S(A("COMP"), A("null"), N(6)), A("ast:bs_commit_base"),
+        S(
+            A("CONS"), K(A("COMP")), S(A("COMP"), A("ast:bs_write_pop2"), N(1), N(6)),
+            S(
+                A("CONS"), K(A("CONS")), A("ast:bs_snew"), A("ast:bs_commit_base")))));
+
+DEF("ast:bs_write_one",
+    S(
+        A("COMP"), A("apply"),
+        S(
+            A("CONS"),
+            S(
+                A("COMP"), A("apply"),
+                S(
+                    A("CONS"), K(A("ast:Store")),
+                    S(
+                        A("COMP"), A("apply"),
+                        S(
+                            A("CONS"), K(A("cellkey")),
+                            S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(1), N(2))))))),
+            S(
+                A("CONS"),
+                S(
+                    A("COMP"), A("apply"),
+                    S(
+                        A("CONS"),
+                        S(
+                            A("COMP"), A("apply"),
+                            S(
+                                A("CONS"), K(A("system:row_overwrite")),
+                                S(
+                                    A("CONS"), S(A("COMP"), N(2), N(1)),
+                                    S(A("COMP"), N(3), N(1)), K(A("F"))))),
+                        S(
+                            A("CONS"), N(2),
+                            S(
+                                A("COMP"), A("apply"),
+                                S(
+                                    A("CONS"),
+                                    S(
+                                        A("COMP"), A("apply"),
+                                        S(
+                                            A("CONS"), K(A("ast:FetchPop")),
+                                            S(
+                                                A("COMP"), A("apply"),
+                                                S(
+                                                    A("CONS"), K(A("cellkey")),
+                                                    S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(1), N(2))))))),
+                                    N(3)))))),
+                N(3)))));
+
+DEF("ast:bs_write_pop",
+    S(
+        A("COMP"), N(3),
+        S(
+            A("WHILE"), S(A("COMP"), A("not"), S(A("COMP"), A("null"), N(2))),
+            S(
+                A("CONS"), N(1), S(A("COMP"), A("tl"), N(2)),
+                S(
+                    A("COMP"), A("ast:bs_write_one"),
+                    S(A("CONS"), N(1), S(A("COMP"), N(1), N(2)), N(3)))))));
+
+DEF("ast:bs_write_pop2",
+    S(
+        A("CONS"), K(A("COMP")), K(A("ast:bs_write_pop")),
+        S(
+            A("CONS"), K(A("CONS")), S(A("CONS"), K(A("CONST")), A("id")), K(N(1)), K(N(2)))));
+
+DEF("ast:bs_ipop",
+    S(A("CONS"), K(A("COMP")),
+       S(A("COMP"), A("ast:FetchPop"), N(1), N(8)), K(N(2))));
+
+DEF("ast:bs_inew",
+    S(A("CONS"), K(A("COND")),
+       S(A("CONS"), K(A("COMP")), K(A("theta:member")),
+          S(A("CONS"), K(A("CONS")),
+             K(S(A("CONS"), S(A("COMP"), N(1), N(3)))), A("ast:bs_ipop"))),
+       A("ast:bs_ipop"),
+       S(A("CONS"), K(A("COMP")), K(A("apndl")),
+          S(A("CONS"), K(A("CONS")),
+             K(S(A("CONS"), S(A("COMP"), N(1), N(3)))), A("ast:bs_ipop")))));
+
+DEF("ast:bs_commit_i",
+    S(A("COND"), S(A("COMP"), A("null"), N(8)),
+       A("ast:bs_commit_m"),
+       S(A("CONS"), K(A("COMP")),
+          S(A("COMP"), A("ast:Store"), N(1), N(8)),
+          S(A("CONS"), K(A("CONS")), A("ast:bs_inew"),
+             A("ast:bs_commit_m")))));
+
+DEF("ast:bs_apop",
+    S(A("CONS"), K(A("COMP")),
+       S(A("COMP"), A("ast:FetchPop"), N(1), N(9)), K(N(2))));
+
+DEF("ast:bs_anew",
+    S(A("CONS"), K(A("COND")),
+       S(A("CONS"), K(A("COMP")), K(A("theta:member")),
+          S(A("CONS"), K(A("CONS")), K(N(3)), A("ast:bs_apop"))),
+       A("ast:bs_apop"),
+       S(A("CONS"), K(A("COMP")), K(A("apndl")),
+          S(A("CONS"), K(A("CONS")), K(N(3)), A("ast:bs_apop")))));
+
+DEF("ast:bs_commit",
+    S(A("COND"), S(A("COMP"), A("null"), N(9)),
+       A("ast:bs_commit_i"),
+       S(A("CONS"), K(A("COMP")),
+          S(A("COMP"), A("ast:Store"), N(1), N(9)),
+          S(A("CONS"), K(A("CONS")), A("ast:bs_anew"),
+             A("ast:bs_commit_i")))));
+
+DEF("ast:build_system",
+    S(A("CONS"), K(A("COMP")),
+       S(A("CONS"), K(A("CONS")), A("ast:bs_o"),
+          S(A("CONS"), K(A("COND")),
+             K(S(A("COMP"), N(3), N(1))), K(N(2)), A("ast:bs_commit"))),
+       A("ast:bs_valDI")));
+
+DEF("ast:dyn_keep",
+    S(A("COND"),
+       S(A("COMP"),
+          S(A("COMP"), A("eq"),
+             S(A("CONS"), S(A("COMP"), N(2), N(1)), N(2))),
+          N(1)),
+       A("apndl"), N(2)));
+
+DEF("ast:dyn_hits",
+    S(A("COMP"),
+       S(A("COMP"), S(A("INSERT"), A("ast:dyn_keep")), A("theta:append_phi")),
+       A("distr"),
+       S(A("CONS"), N(2), N(1))));
+
+DEF("ast:DynFetch",
+    S(A("COND"), S(A("COMP"), A("null"), A("ast:dyn_hits")),
+       S(A("CONST"), A("#")),
+       S(A("COMP"), N(3), N(1), N(1), A("ast:dyn_hits"))));
+
+DEF("ast:SYSTEM",
+    S(A("COMP"), A("apply"),
+       S(A("CONS"),
+          S(A("COMP"), A("ast:DynFetch"),
+             S(A("CONS"), S(A("COMP"), N(1), N(1)), N(2))),
+          S(A("CONS"), S(A("COMP"), N(2), N(1)), N(2)))));
+
+DEF("system:join_rule",
+    S(A("CONS"), K(A("COMP")),
+       S(A("COMP"), A("apply"), S(A("CONS"), K(A("theta:Project")), N(2))),
+       S(A("COMP"), A("apply"), S(A("CONS"), K(A("theta:NatJoin")), N(1))),
+       K(S(A("CONS"), A("id"), A("id")))));
+
+DOC("THE EMISSION (the 3NF RMAP'd schemas are not stored in the function table. The ORM conceptual schema elements pre-RMAP live there, and the function table EMITS the application schema). At rest D stores conceptual content only: ast:File is the paper's FILE — the population P organized as one extension cell per fact type, curried by rmap:nest (a unary extension is its key set, the characteristic leaf) — beside the DEFS cells that hold the compiled definitions, one id space across both. The 3NF wide row is never stored: rmap is itself a DEF, its output derivable, so storing the RMAP'd schema would be Codd 1970 1.5 strong redundancy applied to RMAP itself — the same rule that just removed the fully derived fact types removes the materialized view. rmap ANSWERS the application schema: the derived one-table view an application binds to, re-evaluated on every store into a fetched cell (the paper's rho-application), Def 8's per-entity assignment happening at application, never at rest. The emission law holds every emitted wide-row slot equal to a fetch chain through ast:File — the application schema is fetch over the conceptual store, nothing more.");
+
+DEF("ast:File",
+    S(A("CONS"),
+       S(A("CONS"), S(A("CONST"), A("CELL")), S(A("CONST"), A("FILE")),
+          S(A("COMP"), S(A("ALPHA"), A("rmap:rel_cell")), N(1)))));
+
+DOC("<store> to derive:placed_dfts`s answer: the yields are few, so each is asked its mark.");
+DEF("state:placed",
+    S(A("COMP"), S(A("COND"), S(A("COMP"), A("null"), N(1)), K(PHI()), S(A("COMP"), A("theta:setminus"), S(A("CONS"), S(A("COMP"), A("fed:marked"), S(A("CONS"), N(1), S(A("COMP"), A("derive:sm_marks"), N(2)))), S(A("COMP"), A("derive:rule_heads"), N(2))))), S(A("CONS"), A("fed:yields_now"), A("id"))));
+DOC("The storage interface`s view_rows, resolved to the registered engine`s: <db, the place of a view> to its rows, ordered by every column.");
+DEF("storage:view_rows",
+    S(A("COMP"), A("storage:resolve"), S(A("CONS"), K(A("view_rows")), A("id"))));
+DOC("<fact types, derived marks> to those marked * or **.");
+DEF("fed:marked",
+    S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), S(A("COND"), A("null"), K(A("")), A("id")), A("solve:assoc"), S(A("CONS"), N(1), N(2))), K(S(A("full"), A("derived-and-stored"))))), S(A("CONS"), N(1)), K(PHI()))), A("distr")));
+DOC("The storage interface`s view_place, resolved to the registered engine`s: <db, fact type> to the place of the view that reads the fact type, <view, its columns in order, #, 0>, # where the database holds none.");
+DEF("storage:view_place",
+    S(A("COMP"), A("storage:resolve"), S(A("CONS"), K(A("view_place")), A("id"))));
+DOC("The storage interface`s recipe_rows, resolved to the registered engine`s: <db, recipe, places> to the rows of the recipe`s one SELECT over the places, as a set.");
+DEF("storage:recipe_rows",
+    S(A("COMP"), A("storage:resolve"), S(A("CONS"), K(A("recipe_rows")), A("id"))));
+DOC("A READ AFTER ANOTHER CONNECTION`S WRITE ANSWERS THE NEW ROWS. A server keeps what it read of its store -- the rows of a fact type once read, the verdict -- and only its own writes told it what moved, so a row another connection committed was not seen until the server stopped. The database says whether it moved: PRAGMA data_version is a number that moves when another connection commits, asked on a connection kept for it (sqlite:data_version, registered). store:version is the store`s, # where the store has no database; store:stale is T when it is not the version the host recorded when it last read the store (the cell state:data_version) -- the host records it at the start, and drops what it read where the store moved (storeFreshen in the js host, over store:freshen below). A store held in memory alone has no other connection, and is never stale. cells to the version; cells to T or F.");
+DEF("storage:data_version",
+    S(A("COMP"), A("storage:resolve"), S(A("CONS"), K(A("data_version")), A("id"))));
+DEF("storage:mem_target",
+    S(A("COMP"), A("storage:resolve"), S(A("CONS"), K(A("mem_target")), A("id"))));
+DOC("The storage interface`s place_rows, resolved to the registered engine`s: <db, place> to the facts stored at the place, in the order the table holds them.");
+DEF("storage:place_rows",
+    S(A("COMP"), A("storage:resolve"), S(A("CONS"), K(A("place_rows")), A("id"))));
+DOC("FETCH IS THE FIRST CELL OF THE NAME, found by walking the store by position. <name, store> to the contents of the first cell named so, or # where there is none (Backus 13.3.4: the top of the name`s stack). The filter this replaced tested every cell and kept every match to take the first, so each fetch cost the whole store; a cell is reached here by its position (a selector applied, which every host answers at once) and the walk stops at it.");
+DEF("ast:fetch_walk",
+    S(A("COMP"), A("ast:fetch_at"), S(A("WHILE"), A("ast:fetch_more"), A("ast:fetch_next")), S(A("CONS"), K(N(1)), N(1), N(2))));
+DOC("<name, store> to the contents of the first cell of the name, or #, by keeping every cell of the name (csdp:matches_at) and taking the first: every cell is tested.");
+DEF("ast:fetch_scan",
+    S(A("COMP"), S(A("COND"), A("null"), K(A("#")), S(A("COMP"), N(3), N(1))), S(A("COMP"), A("csdp:matches_at"), S(A("CONS"), K(S(A("COND"), A("atom"), K(A("#")), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("length"), K(N(3)))), N(2), K(A("#"))))), N(1), N(2)))));
+DOC("A CELL IS FOUND BY ITS NAME, AT THE FRONT FIRST, AND A STATE CELL NOT AMONG THE DEFINITIONS. <name, store> to the contents of the first cell of that name, <CELL, name, contents>, or # where there is none. A store`s state and its populations stand before its definitions (main:state_first), and a composed store holds ten thousand definitions, so a fetch that tests every cell tests them all for a cell that stood among the first forty, or for one a store may or may not carry and this one does not: 138 million tests in a boot of the metamodel on a host with no index of its own, a tenth of all it applied. The fetch walks the first 256 cells, each read where it stands, and stops at the one of its name; where none of those is, it scans the store (ast:fetch_scan), which finds the first cell of the name wherever it is, so the answer is the scan`s. And where the name is a state: name (ast:state_name) and the walk meets the mark main:state_first leaves, mark:defs <how many, the name of the last>, it steps over the cells marked, none of which is a state cell, and reads every cell after them, so a state cell that is not there is known not to be without a definition read. The step is taken only while the mark holds, the cell at its end bearing the name it says; a store whose marked cells were added to or taken from is scanned. test:fetch_front holds the fetch to the scan`s answers.");
+DEF("ast:fetch",
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(1), K(A("#")))), A("ast:fetch_walk"), S(A("COMP"), S(A("COND"), S(A("COMP"), A("gt"), S(A("CONS"), N(1), N(4))), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(6), K(A("T")))), K(A("#")), S(A("COMP"), A("ast:fetch_scan"), S(A("CONS"), N(2), N(3)))), S(A("COMP"), N(3), S(A("COMP"), A("apply"), S(A("CONS"), N(1), N(3))))), S(A("WHILE"), S(A("COND"), S(A("COMP"), A("gt"), S(A("CONS"), N(1), N(4))), K(A("F")), S(A("COMP"), A("not"), A("ast:cell_named"), S(A("CONS"), S(A("COMP"), A("apply"), S(A("CONS"), N(1), N(3))), N(2)))), S(A("COND"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(5), K(A("T")))), S(A("COND"), S(A("COMP"), A("ast:cell_named"), S(A("CONS"), S(A("COMP"), A("apply"), S(A("CONS"), N(1), N(3))), K(A("mark:defs")))), S(A("COND"), S(A("COND"), S(A("COMP"), A("atom"), S(A("COMP"), N(3), S(A("COMP"), A("apply"), S(A("CONS"), N(1), N(3))))), K(A("F")), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("length"), S(A("COMP"), N(3), S(A("COMP"), A("apply"), S(A("CONS"), N(1), N(3))))), K(N(2)))), S(A("COMP"), A("system:isnum"), N(1), S(A("COMP"), N(3), S(A("COMP"), A("apply"), S(A("CONS"), N(1), N(3))))), K(A("F")))), S(A("COND"), S(A("COMP"), A("le"), S(A("CONS"), S(A("COMP"), A("+"), S(A("CONS"), N(1), S(A("COMP"), N(1), S(A("COMP"), N(3), S(A("COMP"), A("apply"), S(A("CONS"), N(1), N(3))))))), S(A("COMP"), A("length"), N(3)))), S(A("COMP"), A("ast:cell_named"), S(A("CONS"), S(A("COMP"), A("apply"), S(A("CONS"), S(A("COMP"), A("+"), S(A("CONS"), N(1), S(A("COMP"), N(1), S(A("COMP"), N(3), S(A("COMP"), A("apply"), S(A("CONS"), N(1), N(3))))))), N(3))), S(A("COMP"), N(2), S(A("COMP"), N(3), S(A("COMP"), A("apply"), S(A("CONS"), N(1), N(3))))))), K(A("F"))), K(A("F"))), K(A("F"))), K(A("F"))), S(A("CONS"), S(A("COMP"), A("+"), S(A("CONS"), S(A("COMP"), A("+"), S(A("CONS"), N(1), S(A("COMP"), N(1), S(A("COMP"), N(3), S(A("COMP"), A("apply"), S(A("CONS"), N(1), N(3))))))), K(N(1)))), N(2), N(3), S(A("COMP"), A("length"), N(3)), N(5), K(A("T"))), S(A("CONS"), S(A("COMP"), A("+"), S(A("CONS"), N(1), K(N(1)))), N(2), N(3), N(4), N(5), N(6)))), S(A("CONS"), K(N(1)), N(1), N(2), S(A("COND"), S(A("COMP"), A("gt"), S(A("CONS"), S(A("COMP"), A("length"), N(2)), K(N(256)))), K(N(256)), S(A("COMP"), A("length"), N(2))), S(A("COMP"), A("ast:state_name"), N(1)), K(A("F"))))));
+DOC("A name to T when it is a text that begins state:.");
+DEF("ast:state_name",
+    S(A("COND"), A("atom"), S(A("COND"), A("system:isnum"), K(A("F")), S(A("COMP"), A("not"), A("eq"), S(A("CONS"), S(A("COMP"), A("strip_prefix"), S(A("CONS"), K(A("state:")), A("id"))), A("id")))), K(A("F"))));
+DOC("<position, name, store> to T while the position is in the store and its cell is not named so.");
+DEF("ast:fetch_more",
+    S(A("COND"), S(A("COMP"), A("gt"), S(A("CONS"), N(1), S(A("COMP"), A("length"), N(3)))), K(A("F")), S(A("COMP"), A("not"), A("ast:cell_named"), S(A("CONS"), S(A("COMP"), A("apply"), S(A("CONS"), N(1), N(3))), N(2)))));
+DEF("ast:fetch_next",
+    S(A("CONS"), S(A("COMP"), A("+"), S(A("CONS"), N(1), K(N(1)))), N(2), N(3)));
+DEF("ast:fetch_at",
+    S(A("COND"), S(A("COMP"), A("gt"), S(A("CONS"), N(1), S(A("COMP"), A("length"), N(3)))), K(A("#")), S(A("COMP"), N(3), S(A("COMP"), A("apply"), S(A("CONS"), N(1), N(3))))));
+DOC("<x, name> to T when x is a cell, <CELL, name, contents>, of that name: ast:named`s test, given the name.");
+DEF("ast:cell_named",
+    S(A("COND"), S(A("COMP"), A("atom"), N(1)), K(A("F")), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("length"), N(1)), K(N(3)))), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(2), N(1)), N(2))), K(A("F")))));
+
+DOC("The storage interface`s mention_sql and mentioned, resolved to the registered engine`s: <name, place, positions> for each to the statements; <db, statements, id> to the names they answer for the id.");
+DEF("storage:mention_sql",
+    S(A("COMP"), A("storage:resolve"), S(A("CONS"), K(A("mention_sql")), A("id"))));
+DEF("storage:mentioned",
+    S(A("COMP"), A("storage:resolve"), S(A("CONS"), K(A("mentioned")), A("id"))));
+DOC("The storage interface`s plan_stamp, resolved to the registered engine`s: db to the stamp the retract`s plan was stored under, # where none is stored.");
+DEF("storage:plan_stamp",
+    S(A("COMP"), A("storage:resolve"), S(A("CONS"), K(A("plan_stamp")), A("id"))));
+DOC("The storage interface`s cut_rows, resolved to the registered engine`s: <db, place, positions, id> to the rows of the place whose column at one of the positions is the id, in the order the table holds them.");
+DEF("storage:cut_rows",
+    S(A("COMP"), A("storage:resolve"), S(A("CONS"), K(A("cut_rows")), A("id"))));
+DOC("<store> to the store its reads are answered over (store:for_read), the same one for the same store, so what a host keeps of it stands from one request to the next.");
+DEF("state:reading",
+    A("store:for_read"));
+DOC("<store> to <the store its reads are answered over, the Object Types it reads live with their records (fed:live_places), the facts that lead to them (fed:lead_table)>, the last two as the boot left them (state:fed) where it did.");
+DEF("state:live",
+    S(A("COMP"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(2), K(A("#")))), S(A("COMP"), S(A("CONS"), N(1), N(2), A("fed:lead_table")), S(A("CONS"), N(1), S(A("COMP"), A("fed:live_places"), N(1)))), S(A("CONS"), N(1), S(A("COMP"), N(1), N(2)), S(A("COMP"), N(2), N(2)))), S(A("CONS"), A("state:reading"), S(A("COMP"), A("ast:fetch"), S(A("CONS"), K(A("state:fed")), A("id"))))));
+DEF("ast:fetch_pop",
+    S(A("COMP"), A("apply"), S(A("CONS"), S(A("COMP"), A("ast:FetchPop"), N(1)), N(2))));
+
+DOC("The catalogue id a value type declared, the last row winning as the oracle's map does, and the empty text for a type that declared none. <name, the kind rows>.");
+DEF("read:kind_cdt",
+    S(A("COMP"), S(A("COND"), S(A("COMP"), A("null"), A("id")), K(A("")), S(A("COMP"), N(2), S(A("COMP"), N(1), S(A("COMP"), A("1r"), A("id"))))), S(A("COMP"), A("apply"), S(A("CONS"), S(A("COMP"), A("apply"), S(A("CONS"), K(A("theta:Filter")), K(S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), S(A("COMP"), N(1), A("id"))), S(A("COMP"), N(2), A("id"))))))), S(A("COMP"), A("distr"), S(A("CONS"), N(2), N(1)))))));
+DOC("THE KIND A ROLE PLAYS (the oracle's ValueKindOf): `integer` for the eight whole-number catalogue ids, `number` for the four fractional ones, `text` for every other id and for a type that declared none. <name, the kind rows>.");
+DEF("read:kind_vkind",
+    S(A("COMP"), S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), A("id"), K(S(A("smallInteger"), A("integer"), A("largeInteger"), A("unsignedTiny"), A("unsignedSmall"), A("unsigned"), A("unsignedLarge"), A("autoCounter"))))), K(A("integer")), S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), A("id"), K(S(A("singleFloat"), A("doubleFloat"), A("decimal"), A("money"))))), K(A("number")), K(A("text")))), A("read:kind_cdt")));
+DOC("A VALUE IS HELD IN THE TYPE ITS VALUE TYPE DECLARES, AND AN INTEGER IS THE FIRST. A value is ideally always represented by its exact type and needs no conversion. Until now every value entered as the text that spelled it -- the reader kept a number word verbatim (read:lit_text), loadStoreDb handed rmap:unproj String(v) for every cell, and a write carried whatever the caller sent -- while the values lambda computes were numbers: on the base module FactTypeHasArity (542 rows) and FactTypeHasDeclarationOrder (272) held integers and ConstraintSpanHasPosition and ConstraintSpanHasSequenceNumber (1,004 each) held text, one value type, two representations, and a store boot turned every integer back into text (the 1-and-1 note beside popSnapshot, which compared them as the tables would to stop a rewrite at every write). Arithmetic then worked only where the js host coerces text, and an order compared text: 50000 after 100000. A value is now typed where it ENTERS, by the role it plays: the reader writes each population in the kind its players declare (read:schema), rmap:unproj types what the tables answer, main:cf_store types what any writer hands the store, main:assert_all types an assert or a sync before it is compared with anything, main:api types the fact of a fact-type resource (the fact tool's POST, PUT and DELETE), reflect:cell_of types what the reflection computes, and store:otpops types a value type population rebuilt from the instance rows. Serialization is the boundary and nothing else: a table cell holds the text the number prints as, as before, so the store, the ledger and the records are byte for byte what they were. The kind is read:kind_vkind, from the <value type, catalogue id> rows (ObjectTypeHasConceptualDataType); an entity role and a text role are left as they are, and the number kind waits for the decimal, which is the next unit.");
+DOC("An integer lexeme held as the integer it spells, a leading minus kept; a number, any other text and any sequence are left as they are.");
+DEF("value:as_int",
+    S(A("COND"), A("atom"), S(A("COND"), A("system:isnum"), A("id"), S(A("COND"), A("read:kind_isint"), A("read:kind_number"), A("id"))), A("id")));
+DOC("<row, kinds>: each value of the row whose role is of the integer kind held as an integer. A row the kinds do not align with is passed as it is.");
+DEF("value:typed_row",
+    S(A("COND"), S(A("COMP"), A("fp:or2"), S(A("CONS"), S(A("COMP"), A("atom"), N(1)), S(A("COMP"), A("atom"), N(2)))), N(1), S(A("COND"), S(A("COMP"), A("null"), N(1)), N(1), S(A("COND"), S(A("COMP"), A("not"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("length"), N(1)), S(A("COMP"), A("length"), N(2))))), N(1), S(A("COMP"), S(A("ALPHA"), S(A("COMP"), A("value:as_kind"), S(A("CONS"), N(2), N(1)))), A("trans"))))));
+DOC("<kinds, x>: x is a population as a cell carries it, rows or chunks of rows, and each row is typed; a row is a sequence whose first element is a value, and a decimal is a value. Asking atom of it, a row opening with a decimal read as a list of rows and each decimal in it as a row, so typing it again typed the decimal`s own fields: rows of a ternary <x- Level, y- Level, Point>, came back as <decimal, <decimal, -7, 0>, 1> and the store refused them. Typing is now the same once or twice.");
+DEF("value:typed_rows",
+    S(A("COND"), S(A("COMP"), A("fp:or2"), S(A("CONS"), S(A("COMP"), A("value:is_scalar"), N(2)), S(A("COMP"), A("null"), N(2)))), N(2), S(A("COND"), S(A("COMP"), A("value:is_scalar"), S(A("COMP"), N(1), N(2))), S(A("COMP"), A("value:typed_row"), S(A("CONS"), N(2), N(1))), S(A("COMP"), S(A("ALPHA"), A("value:typed_rows")), A("distl")))));
+DOC("<pop, kinds>: the population with its integer roles held as integers; a fact type with none is passed untouched.");
+DEF("value:typed_pop",
+    S(A("COND"), S(A("COMP"), A("value:has_typed"), N(2)), S(A("COMP"), A("value:typed_rows"), S(A("CONS"), N(2), N(1))), N(1)));
+DOC("<pop, kinds>: value:typed_pop for a population a writer hands the store, and a set: a row that meets another once both are typed is one row.");
+DEF("value:typed_set",
+    S(A("COND"), S(A("COMP"), A("value:has_typed"), N(2)), S(A("COMP"), A("theta:dedup"), A("value:typed_rows"), S(A("CONS"), N(2), N(1))), N(1)));
+DOC("<players, kind rows>: the kind each role plays, as read:kind_vkind reads it from the <value type, catalogue id> rows.");
+DEF("value:kinds",
+    S(A("COMP"), S(A("ALPHA"), A("value:vkind")), A("distr")));
+DOC("<descriptor, kind rows>: a descriptor <name, players, ucs, mands, pop> with its population typed by its players.");
+DEF("value:typed_desc",
+    S(A("COND"), S(A("COMP"), A("atom"), N(1)), N(1), S(A("COND"), S(A("COMP"), A("not"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("length"), N(1)), K(N(5))))), N(1), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(2), N(1)), S(A("COMP"), N(3), N(1)), S(A("COMP"), N(4), N(1)), S(A("COMP"), A("value:typed_pop"), S(A("CONS"), S(A("COMP"), N(5), N(1)), S(A("COMP"), A("value:kinds"), S(A("CONS"), S(A("COMP"), N(2), N(1)), N(2)))))))));
+DOC("<descriptors, kind rows>: the reader writes each value in the type its role declares.");
+DEF("value:typed_fts",
+    S(A("COMP"), S(A("ALPHA"), A("value:typed_desc")), A("distr")));
+DOC("The store: its <value type, catalogue id> rows, the ObjectTypeHasConceptualDataType population the reader read the kinds from, taken from the schema descriptor (reflect:src_rows) and not through system:pop_rows: a store is unprojected at load against a snapshot that holds no population cell and no FILE yet, and there system:pop_rows answered no rows, so every role read as text -- the store read on demand held Arity as text where the whole load held it as integers. A store that carries no schema declares no kind, and answers none.");
+DEF("value:cdt_rows",
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("ast:fetch"), S(A("CONS"), K(A("state:fts")), A("id"))), K(A("#")))), K(PHI()), S(A("COMP"), A("reflect:src_rows"), S(A("CONS"), A("value:kind_ft"), A("id")))));
+DOC("The fact type whose rows say each value type`s kind, Object Type has Conceptual Data Type: value:cdt_rows reads them from its descriptor, and a store keeps them with its schema (compile:pop_free), since every value a table answers is typed by them as it is read.");
+DEF("value:kind_ft",
+    K(A("ObjectTypeHasConceptualDataType")));
+DOC("<fact type, store>: the kinds of its roles, from its descriptor and the store kind rows; a fact type the store does not declare has none. THE DESCRIPTOR IS FOUND AMONG THE DESCRIPTORS AS THEY ARE, NOT AMONG store:fts: store:fts is store:fix_desc of each, and store:fix_desc is [1, 2, 3, 4, theta:unfold_rows o 5] -- it leaves the name and the players where they were -- so 2 o theta:find_desc o [1, store:fts] is 2 o theta:find_desc o [1, store:descs], and the second unfolds no population to answer it. The first unfolded every population in the store to read one fact type`s players: main:cf_store asks this once per population it writes, and the compile`s adoption of its closure writes every population, so a large app`s compile evaluated store:fts 466 times, and the rows it unfolded were 62 million value:is_scalar calls.");
+DEF("value:ft_kinds",
+    S(A("COMP"), A("value:kinds_of"), S(A("CONS"), N(1), S(A("COMP"), A("value:kind_rows"), N(2)))));
+DOC("<<name, rows>, store>: a cell of the fact type named, its rows typed.");
+DEF("value:typed_cell",
+    S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), A("value:typed_pop"), S(A("CONS"), S(A("COMP"), N(2), N(1)), S(A("COMP"), A("value:ft_kinds"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(2)))))));
+DOC("<fact types, store>: each fact type beside its kinds, asked once per fact type rather than once per row.");
+DOC("AND THE DESCRIPTORS ARE FOUND ONCE FOR EVERY FACT TYPE ASKED. value:kindmap asked value:ft_kinds once per fact type, and each ask flattened the descriptors again (store:descs builds a new list each time) and read the kind rows again through value:cdt_rows, so theta:find_desc built its index afresh for every fact type: value:ft_kinds was 6.3% of a sampled compile of a large app`s store. value:kinds_of takes the descriptors and the kind rows as an argument, and value:kindmap, value:ft_kinds and store:src_kinds each find them once and hand the same pair to every fact type, so the index is built once per store.");
+DEF("value:kinds_of",
+    S(A("COMP"), S(A("COND"), S(A("COMP"), A("null"), N(1)), K(PHI()), S(A("COMP"), A("value:kinds"), S(A("CONS"), S(A("COMP"), N(2), N(1)), N(2)))), S(A("CONS"), S(A("COMP"), A("theta:find_desc"), S(A("CONS"), N(1), S(A("COMP"), N(1), N(2)))), S(A("COMP"), N(2), N(2)))));
+DEF("value:kind_rows",
+    S(A("CONS"), A("store:descs_now"), A("value:cdt_rows")));
+DEF("value:kindmap",
+    S(A("COMP"), S(A("ALPHA"), S(A("CONS"), N(1), A("value:kinds_of"))), A("distr"), S(A("CONS"), N(1), S(A("COMP"), A("value:kind_rows"), N(2)))));
+DOC("<fact, kindmap>: a fact <fact type, values...> with its values typed.");
+DEF("value:typed_fact",
+    S(A("COND"), S(A("COMP"), A("atom"), N(1)), N(1), S(A("COMP"), A("apndl"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), A("value:typed_row"), S(A("CONS"), S(A("COMP"), A("tl"), N(1)), S(A("COMP"), A("solve:assoc"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(2)))))))));
+DOC("<store, facts>: the facts a write asserts, typed before anything compares them with what the store holds.");
+DEF("value:typed_in",
+    S(A("CONS"), N(1), S(A("COMP"), S(A("ALPHA"), A("value:typed_fact")), A("distr"), S(A("CONS"), N(2), S(A("COMP"), A("value:kindmap"), S(A("CONS"), S(A("COMP"), A("theta:dedup"), S(A("ALPHA"), N(1)), N(2)), N(1)))))));
+DOC("<<fact type, tuple>, kindmap>: a pair the tables answer, its tuple typed.");
+DEF("value:typed_pair",
+    S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), A("value:typed_row"), S(A("CONS"), S(A("COMP"), N(2), N(1)), S(A("COMP"), A("solve:assoc"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(2)))))));
+DOC("<pairs, store>: the pairs rmap:unproj reads out of a table, typed.");
+DEF("value:typed_pairs",
+    S(A("COMP"), S(A("ALPHA"), A("value:typed_pair")), A("distr"), S(A("CONS"), N(1), S(A("COMP"), A("value:kindmap"), S(A("CONS"), S(A("COMP"), A("theta:dedup"), S(A("ALPHA"), N(1)), N(1)), N(2))))));
+DOC("<store, <name, pop>>: the population main:cf_store writes, typed as a set.");
+DEF("value:cf_typed",
+    S(A("CONS"), N(1), S(A("CONS"), S(A("COMP"), N(1), N(2)), S(A("COMP"), A("value:typed_set"), S(A("CONS"), S(A("COMP"), N(2), N(2)), S(A("COMP"), A("value:ft_kinds"), S(A("CONS"), S(A("COMP"), N(1), N(2)), N(1))))))));
+DOC("<name, kind rows>: the kind a role plays, as read:kind_vkind reads it, with decimal and money told apart from the floats as decimal. A float is held as it arrives until lambda holds a float.");
+DEF("value:vkind",
+    S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), A("read:kind_cdt"), K(S(A("decimal"), A("money"))))), K(A("decimal")), A("read:kind_vkind")));
+DOC("<kind, value>: the value held in the kind: an integer as an integer, a decimal as a decimal, anything else as it is.");
+DEF("value:as_kind",
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(1), K(A("integer")))), S(A("COMP"), A("value:as_int"), N(2)), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(1), K(A("decimal")))), S(A("COMP"), A("value:as_dec"), N(2)), N(2))));
+DOC("Whether some role of a fact type is of a kind held in its type: <kinds>.");
+DEF("value:has_typed",
+    S(A("COMP"), A("fp:or2"), S(A("CONS"), S(A("COMP"), A("theta:member"), S(A("CONS"), K(A("integer")), A("id"))), S(A("COMP"), A("theta:member"), S(A("CONS"), K(A("decimal")), A("id"))))));
+DOC("<kind rows>: each value type of a kind held in its type, beside that kind.");
+DEF("value:typed_types",
+    S(A("COMP"), A("apply"), S(A("CONS"), S(A("COMP"), A("apply"), S(A("CONS"), K(A("theta:Filter")), K(S(A("COMP"), A("value:has_typed"), S(A("CONS"), N(2)))))), S(A("COMP"), S(A("ALPHA"), S(A("CONS"), N(1), A("value:vkind"))), A("distr"), S(A("CONS"), S(A("COMP"), A("theta:dedup"), S(A("ALPHA"), N(1))), A("id"))))));
+DOC("A value as the text it prints as and a table cell holds: a decimal as its canonical lexeme, anything else as itself. The one serialization, at the boundary: the store, JSON, a template.");
+DEF("value:text",
+    S(A("COND"), A("dec:is"), A("dec:text"), A("id")));
+DOC("Arithmetic by the type each value carries: two integers on the primitive +, anything else as decimals.");
+DEF("value:add",
+    S(A("COND"), S(A("COMP"), A("and"), S(A("CONS"), S(A("COMP"), A("value:isint"), N(1)), S(A("COMP"), A("value:isint"), N(2)))), A("+"), A("dec:add")));
+DOC("Arithmetic by the type each value carries: two integers on the primitive -, anything else as decimals.");
+DEF("value:sub",
+    S(A("COND"), S(A("COMP"), A("and"), S(A("CONS"), S(A("COMP"), A("value:isint"), N(1)), S(A("COMP"), A("value:isint"), N(2)))), A("-"), A("dec:sub")));
+DOC("Arithmetic by the type each value carries: two integers on the primitive *, anything else as decimals.");
+DEF("value:mul",
+    S(A("COND"), S(A("COMP"), A("and"), S(A("CONS"), S(A("COMP"), A("value:isint"), N(1)), S(A("COMP"), A("value:isint"), N(2)))), A("*"), A("dec:mul")));
+DOC("Whether a value is held as a number: an integer or a decimal. A text that spells one is not; it is a value no type has been given.");
+DEF("value:isnumv",
+    S(A("COMP"), A("fp:or2"), S(A("CONS"), A("dec:is"), A("value:isint"))));
+DOC("Whether a value is zero: an integer, a decimal or a text that spells either, held as the decimal it is (dec:of). A value that is no number is not zero.");
+DEF("value:iszero",
+    S(A("COMP"), S(A("COND"), A("dec:is"), S(A("COMP"), A("eq"), S(A("CONS"), N(2), K(N(0)))), K(A("F"))), A("dec:of")));
+DOC("A NUMBER A RULE WRITES IS ORDERED AS A NUMBER AGAINST A ROLE NO TYPE WAS DECLARED FOR. Order by the type each value carries: two integers on the primitive, a number on either side as decimals, text as text. `where Amount >= 10`, the 10 a number (rpath:litn), beside an Amount whose value type declares no data type and so is held as the text it was written as, was a pair of kinds the primitive refuses (compare across atom kinds). Beside a number, a lexeme is the number it spells, as value:add already takes an operand.");
+DEF("value:ge",
+    S(A("COND"), S(A("COMP"), A("and"), S(A("CONS"), S(A("COMP"), A("value:isint"), N(1)), S(A("COMP"), A("value:isint"), N(2)))), A("ge"), S(A("COND"), S(A("COMP"), A("fp:or2"), S(A("CONS"), S(A("COMP"), A("value:isnumv"), N(1)), S(A("COMP"), A("value:isnumv"), N(2)))), A("dec:ge"), A("ge"))));
+DOC("A POWER IS A PRODUCT REPEATED, COMPOSED OF WHAT IS HERE (Backus 1978, 11.2.4: insert over a construction). <base, exponent> to the base multiplied by itself exponent times, the exponent a whole number and none below zero: the base once for each of one to the exponent (theta:iota), a one of the base`s kind after them, and value:mul inserted. So a decimal base stays exact, any base to the exponent zero is one, and no host is asked for a power.");
+DEF("value:pow",
+    S(A("COMP"), S(A("INSERT"), A("value:mul")), A("apndr"), S(A("CONS"), S(A("COMP"), S(A("ALPHA"), N(1)), A("distl"), S(A("CONS"), N(1), S(A("COMP"), A("theta:iota"), N(2)))), S(A("COND"), S(A("COMP"), A("value:isint"), N(1)), K(N(1)), K(S(A("decimal"), N(1), N(0)))))));
+DOC("The operation a recipe primitive names over typed values: + - * ^ become value:add, value:sub, value:mul, value:pow, and / dec:div, the exact decimal quotient whatever its operands, so a share of two counts is the decimal it is and a whole quotient the integer it is (150 / 250 is 0.6 and 2988 / 12 is 249, where the primitive / truncates the first to 0); lambda`s own work keeps the primitive. Any other name is itself.");
+DEF("value:op_of",
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A("+")))), K(A("value:add")), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A("-")))), K(A("value:sub")), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A("*")))), K(A("value:mul")), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A("/")))), K(A("dec:div")), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A("^")))), K(A("value:pow")), A("id")))))));
+DOC("A VALUE TYPE`S DATA TYPE IS ITS DOMAIN (Halpin and Morgan, Information Modeling and Relational Databases, 2nd ed., 3.4 and 6.3: the instances of a value type are constants of its data type, and the values a value constraint lists are drawn from that domain; core.md`s Conceptual Data Types are NORMA`s portable catalogue). A value that is not of its type`s data type is no instance of the value type, so a fact that names one is no fact of its fact type, and it is refused as a value constraint refuses a value outside it, an alethic violation that names the fact type, the value and the data type: <fact type, datatype, value, data type>. A write committed such a value: an assert of Offering has Usage Count 2026-02 for Billing Period 2026-02, Usage Count declared integer, answered committed and stored the text in an INTEGER column. The domains are the ones the engine holds values in (value:as_kind): the eight integer types, smallInteger, integer, largeInteger, autoCounter and the four unsigned ones, take an integer -- a whole number, or its lexeme, digits with a leading minus allowed (read:kind_isint), or a decimal of scale 0 -- and the four unsigned ones an integer not below zero; decimal, money, singleFloat and doubleFloat take a number -- a number, a decimal, or a decimal lexeme: an integer or a plain decimal, either in exponent notation (value:is_declex). Every other data type, and a value type that declares none, takes any value, held as the text it is written in. So a decimal written as the text 0.5 and an integer as 150 are of their types, and 2026-02 is of neither. value:dt_ok <data type, value> says whether the value is of the data type.");
+DEF("value:dt_ints",
+    K(S(A("smallInteger"), A("integer"), A("largeInteger"), A("unsignedTiny"), A("unsignedSmall"), A("unsigned"), A("unsignedLarge"), A("autoCounter"))));
+DEF("value:dt_unsigned",
+    K(S(A("unsignedTiny"), A("unsignedSmall"), A("unsigned"), A("unsignedLarge"))));
+DEF("value:dt_nums",
+    K(S(A("singleFloat"), A("doubleFloat"), A("decimal"), A("money"))));
+DEF("value:dt_all",
+    K(S(A("smallInteger"), A("integer"), A("largeInteger"), A("unsignedTiny"), A("unsignedSmall"), A("unsigned"), A("unsignedLarge"), A("autoCounter"), A("singleFloat"), A("doubleFloat"), A("decimal"), A("money"))));
+DOC("Whether a value is an integer: a whole number, the lexeme of one, or a decimal of scale 0.");
+DEF("value:dt_isint",
+    S(A("COND"), A("atom"), S(A("COND"), A("system:isnum"), S(A("COMP"), A("read:kind_isint"), A("system:numtext")), A("read:kind_isint")), S(A("COND"), A("dec:is"), S(A("COMP"), A("eq"), S(A("CONS"), N(3), K(N(0)))), K(A("F")))));
+DOC("Whether a value is a number: a number, a decimal, or a decimal lexeme.");
+DEF("value:dt_isdec",
+    S(A("COND"), A("dec:is"), K(A("T")), S(A("COND"), A("atom"), S(A("COND"), A("system:isnum"), K(A("T")), A("value:is_declex")), K(A("F")))));
+DOC("Whether an integer value is not below zero.");
+DEF("value:dt_nonneg",
+    S(A("COND"), A("dec:is"), S(A("COMP"), A("ge"), S(A("CONS"), N(2), K(N(0)))), S(A("COMP"), A("ge"), S(A("CONS"), A("value:as_int"), K(N(0))))));
+DEF("value:dt_ok",
+    S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), N(1), A("value:dt_ints"))),
+       S(A("COND"), S(A("COMP"), A("value:dt_isint"), N(2)),
+          S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), N(1), A("value:dt_unsigned"))), S(A("COMP"), A("value:dt_nonneg"), N(2)), K(A("T"))),
+          K(A("F"))),
+       S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), N(1), A("value:dt_nums"))), S(A("COMP"), A("value:dt_isdec"), N(2)), K(A("T")))));
+DOC("<data types> to whether none of them has a domain here, so a fact whose roles` players declare them asks nothing.");
+DEF("value:dt_none",
+    S(A("COMP"), A("null"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), A("id"), A("value:dt_all"))), S(A("CONS"), A("id")), K(PHI())))));
+DOC("<<data type, value>, fact type> to the violation the value is, in a list, or nothing.");
+DEF("value:dt_bad",
+    S(A("COND"), S(A("COMP"), A("value:dt_ok"), N(1)), K(PHI()), S(A("CONS"), S(A("CONS"), N(2), K(A("datatype")), S(A("COMP"), N(2), N(1)), S(A("COMP"), N(1), N(1))))));
+DOC("<fact, the data type each of its roles` players declares> to the violations of its values; none where the two do not align, which the arity check refuses.");
+DEF("value:dt_fact",
+    S(A("COND"), S(A("COMP"), A("value:dt_none"), N(2)), K(PHI()),
+       S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("length"), A("tl"), N(1)), S(A("COMP"), A("length"), N(2)))),
+          S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), A("value:dt_bad")), A("distr"), S(A("CONS"), S(A("COMP"), A("trans"), S(A("CONS"), N(2), S(A("COMP"), A("tl"), N(1)))), S(A("COMP"), N(1), N(1)))),
+          K(PHI()))));
+DOC("<fact type, <descriptors, kind rows>> to the data type each role`s player declares (read:kind_cdt), the empty text where it declares none, as value:kinds_of reads the kinds; nothing for a fact type the store does not declare.");
+DEF("value:cdts_of",
+    S(A("COMP"), S(A("COND"), S(A("COMP"), A("null"), N(1)), K(PHI()), S(A("COMP"), S(A("ALPHA"), A("read:kind_cdt")), A("distr"), S(A("CONS"), S(A("COMP"), N(2), N(1)), N(2)))), S(A("CONS"), S(A("COMP"), A("theta:find_desc"), S(A("CONS"), N(1), S(A("COMP"), N(1), N(2)))), S(A("COMP"), N(2), N(2)))));
+DOC("<fact, <<fact type, data types>, ..>> to the violations of its values.");
+DEF("value:dt_fact1",
+    S(A("COND"), S(A("COMP"), A("atom"), N(1)), K(PHI()), S(A("COND"), S(A("COMP"), A("null"), N(1)), K(PHI()), S(A("COMP"), A("value:dt_fact"), S(A("CONS"), N(1), S(A("COMP"), A("solve:assoc"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(2))))))));
+DOC("<store, facts> to the violations of the values the facts name: each value whose role`s player declares a data type the value is not of, the data types read once for the fact types the facts name.");
+DEF("value:dt_viols",
+    S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), A("value:dt_fact1")), A("distr"), S(A("CONS"), N(2), S(A("COMP"), S(A("ALPHA"), S(A("CONS"), N(1), A("value:cdts_of"))), A("distr"), S(A("CONS"), S(A("COMP"), A("theta:dedup"), S(A("ALPHA"), S(A("COND"), A("atom"), A("id"), S(A("COND"), A("null"), K(A("")), N(1)))), N(2)), S(A("COMP"), A("value:kind_rows"), N(1)))))));
+DOC("<descriptor, data types of its players> to the violations of the rows it holds, none where no player declares an integer or a number type.");
+DEF("value:dt_rows",
+    S(A("COND"), S(A("COMP"), A("value:dt_none"), N(2)), K(PHI()),
+       S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), A("value:dt_fact")), A("distr"), S(A("CONS"), S(A("COMP"), S(A("ALPHA"), A("apndl")), A("distl"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), A("theta:unfold_rows"), S(A("COMP"), N(5), N(1))))), N(2)))));
+DOC("<descriptor <name, players, ucs, mands, rows>, kind rows> to the violations of the rows it holds.");
+DEF("value:dt_desc",
+    S(A("COND"), S(A("COMP"), A("atom"), N(1)), K(PHI()),
+       S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("length"), N(1)), K(N(5)))),
+          S(A("COMP"), A("value:dt_rows"), S(A("CONS"), N(1), S(A("COMP"), S(A("ALPHA"), A("read:kind_cdt")), A("distr"), S(A("CONS"), S(A("COMP"), N(2), N(1)), N(2))))),
+          K(PHI()))));
+DOC("<key, pairs> to the second of the first pair whose first is the key, <> where none is: theta:find_desc names the pair, so a host that indexes the pairs once by their first answers every lookup over them from that index. Its WHILE walked the pairs with tl, which copies the rest at every step, so a lookup cost the square of the pairs before the hit, and the schema lookups the checks` plan makes per constraint (schema:r, tname, cname, arity) went through it.");
+DEF("solve:assoc",
+    S(A("COMP"), S(A("COND"), A("null"), K(PHI()), N(2)), A("theta:find_desc")));
+
+DOC("The storage interface`s refl_program: <places> to the program, resolved to the registered engine`s.");
+DEF("storage:refl_program",
+    S(A("COMP"), A("storage:resolve"), S(A("CONS"), K(A("refl_program")), A("id"))));
+DOC("<db, <fact type, arity>> to the facts the store`s readings asserted of the fact type, each a row of its arity, in the order of the ledger`s key (it keeps no order of its own: without rowid, keyed by fact type and row): the rows of _readings, each held as its JSON text, read in the engine (sqlite:readings_sql: select row ->> 0, ..., row ->> n-1).");
+DEF("storage:readings_of",
+    S(A("COMP"), A("storage:resolve"), S(A("CONS"), K(A("readings_of")), A("id"))));
+DEF("storage:render_rows",
+    S(A("COMP"), A("storage:resolve"), S(A("CONS"), K(A("render_rows")), A("id"))));
+DOC("STATE:RULES ON A DERIVATION PATH. Without this nothing feeds state:rules to derive: every law that runs derive (test:rules, test:rules_domains, test:finiteness, test:thm2) reads the HAND-WRITTEN rules:metamodel, while state:rules -- the recipes the oracle emits from the model's own FORML -- was read only by solve:rules/solve:explain/solve:commit and by the reader/marker laws, none of which derive. That is why arms could be correct and move coverage by zero: the recipes were right and never executed. rules:model is the 2-slot view derive consumes, because the two representations differ and only one of them is evaluable: lambda writes <target, recipe> (39 of 39) and the oracle emits <target, columnObjectTypes, recipe> (10 of 10). Feeding the raw 3-slot form to derive fails as `selector 3 out of range 2` -- derive:new_for takes rule[2] as the recipe, gets the column list, derive:eval finds no form name among the eight, falls through to the join fallback and asks for N(3) of a 2-element list. So this projects at the CALL SITE rather than teaching derive's three slot-readers a second shape: state:rules keeps its declared column types for solve:* and the reader laws, and the proven core of derive is untouched. test:model_rules is the EVALUABILITY law -- derive over the projected rules seeds exactly the targets state:rules declares -- which is weaker than correctness and honest about it: the differential checks the recipe TREES against lambda's answers, this checks they RUN, and an extensional law (same populations) still needs a fixture, since the hosts carry no instance data and test:rules uses a hand-written one for exactly that reason.");
+
+DOC("AND A STORE WITHOUT THE CELL HAS NO MODEL RULES, rather than dying. ast:fetch answers # for a cell that is not there and theta:flatten raised on that atom, so a store lacking state:rules could not be asked for its rules at all. That is every small store, and it is what stopped case operands from evaluating main:declare_admits until a state:rules cell was added to them.");
+DEF("rules:model",
+    S(A("COMP"),
+       S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A("#")))),
+          S(A("CONST"), PHI()),
+          S(A("COMP"), S(A("ALPHA"), S(A("CONS"), N(1), N(3))), A("theta:unfold_heads"))),
+       S(A("COMP"), A("ast:fetch"), S(A("CONS"), K(A("state:rules")), A("id")))));
+
+DOC("STORAGE IS AN INTERFACE, AND SQLITE IS ONE IMPLEMENTATION OF IT, RESOLVED FROM DEFS. Everything is coded to an interface -- storage IStorable-ish, the sqlite implementation resolving from DEFS through the interface definition so that the two are decoupled -- which is inversion of control and dependency injection, the industry`s practice and not a house one. compile:schema handed rmap:ddl`s SQL to sql:exec, so lambda named the engine at the call. Now the call is storage:schema <location, cells>, and storage:resolve applies the engine`s own definition of the operation: the name is the registered storage:engine, a colon and the operation, so a host that registers storage:engine as sqlite gets sqlite:schema and one that registers another engine gets that engine`s. What an implementation is made of is its business. sqlite:schema is lambda -- rmap:ddl renders the relational map in SQLite`s DDL -- over sqlite:exec, the one engine call, which the js host registers; the relational map itself is Halpin`s and engine-neutral, and only its rendering belongs to the engine. test:entry_hosts roots sqlite:schema beside storage:schema, since a name that is resolved rather than written is reached the way the html: widgets are.");
+DEF("storage:resolve",
+    S(A("COMP"), A("apply"), S(A("CONS"), S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("CONS"), A("storage:engine"), K(A(":")), N(1)))), N(2))));
+DEF("storage:schema",
+    S(A("COMP"), A("storage:resolve"), S(A("CONS"), K(A("schema")), A("id"))));
+DEF("storage:schema_map",
+    S(A("COMP"), A("storage:resolve"), S(A("CONS"), K(A("schema_map")), A("id"))));
+DEF("storage:verbalized",
+    S(A("COMP"), A("storage:resolve"), S(A("CONS"), K(A("verbalized")), A("id"))));
+DEF("storage:delta_rows",
+    S(A("COMP"), A("storage:resolve"), S(A("CONS"), K(A("delta_rows")), A("id"))));
+DEF("storage:schema_rows",
+    S(A("COMP"), A("storage:resolve"), S(A("CONS"), K(A("schema_rows")), A("id"))));
+DOC("<db> with the verdict it was copied with taken out, so the verdict of what it now holds can be put.");
+DEF("storage:verdict_clear",
+    S(A("COMP"), A("storage:resolve"), S(A("CONS"), K(A("verdict_clear")), A("id"))));
+DEF("storage:verdict_rows",
+    S(A("COMP"), A("storage:resolve"), S(A("CONS"), K(A("verdict_rows")), A("id"))));
+DEF("storage:defs_rows",
+    S(A("COMP"), A("storage:resolve"), S(A("CONS"), K(A("defs_rows")), A("id"))));
+DEF("storage:put",
+    S(A("COMP"), A("storage:resolve"), S(A("CONS"), K(A("put")), A("id"))));
+DEF("storage:meta",
+    S(A("COMP"), A("storage:resolve"), S(A("CONS"), K(A("meta")), A("id"))));
+DEF("storage:fresh",
+    S(A("COMP"), A("storage:resolve"), S(A("CONS"), K(A("fresh")), A("id"))));
+DEF("storage:install",
+    S(A("COMP"), A("storage:resolve"), S(A("CONS"), K(A("install")), A("id"))));
+DOC("AND A STORE THAT EXISTS IS CHANGED IN PLACE. There is no schema recomputation unless readings changed, and even then, the changes only need to be the deltas. It is lambda`s, over the storage interface, and compile:ss_run takes this path wherever out/store.db exists. The compile copies the store beside itself (storage:copy) and changes the copy. A table the new schema lays out as the store has it is left; a new one is created; one whose definition moved is set aside, created again in the new layout and refilled with the columns the two share (storage:set_aside, storage:fill); one the new schema no longer has goes. What the copy held is read before any of that, fact by fact, through the schema that wrote it (the last compile`s carriers; the note above compile:inplace) -- each table the old map`s rmap:coltabs names, its rmap:proj_colnames columns, through rmap:unproj -- and split by the two records the last compile kept beside the tables: _readings, the facts its readings asserted, and _derived, the facts its closure added. The rest is what the runtime wrote, and it stays, less three kinds of fact: one of a population the closure answers whole (a reflection, save the two instance extents, which hold the instances the runtime created and how they are referred to, and a fully derived fact type), whose next answer the closure computes; one that holds a key the new readings claim under a uniqueness constraint of its fact type, the readings winning a key they share; and one the new readings assert themselves. The runtime`s facts go into their fact types beside the readings` own rows and are closed with them, as a fresh build closes the readings alone (compile:close_store), and a table is written again only where its rows moved. The records are rewritten for the next compile, the copy replaces the store (storage:replace, which keeps the store it replaces beside it as <store>.prior), and the carriers are written last, so a store and the module that reads it are written together or not at all. IT REFUSES, AND CHANGES NOTHING, where it would lose what it cannot place: a store that keeps no records, or has no carriers beside it; a fact the runtime wrote of a fact type the new readings do not declare, or declare with other roles; a fact of the last readings that no longer reads back from the store, which is what a key role that moved looks like -- every row of the table read the other way round, and each of them passed off as the runtime`s; and a fact the runtime wrote that names an instance the readings no longer introduce. Every write goes through the storage interface, and every decision is here: the SQLite implementation only renders what it is asked into SQL.");
+DOC("AND THE STATEMENTS A DELTA IMPLIES ARE THE ENGINE`S TO RUN. storage:ddl <db, statements> runs the statements the delta answered (storage:delta_rows) over the database, in one transaction, and answers the database; none, it runs nothing. storage:set_aside and storage:fill, which set a moved table aside and refilled it, are gone: the rebuild a moved table needs is among the statements.");
+DEF("storage:ddl",
+    S(A("COMP"), A("storage:resolve"), S(A("CONS"), K(A("ddl")), A("id"))));
+DEF("storage:tables",
+    S(A("COMP"), A("storage:resolve"), S(A("CONS"), K(A("tables")), A("id"))));
+DEF("storage:columns",
+    S(A("COMP"), A("storage:resolve"), S(A("CONS"), K(A("columns")), A("id"))));
+DEF("storage:rows",
+    S(A("COMP"), A("storage:resolve"), S(A("CONS"), K(A("rows")), A("id"))));
+DEF("storage:copy",
+    S(A("COMP"), A("storage:resolve"), S(A("CONS"), K(A("copy")), A("id"))));
+DEF("storage:sync",
+    S(A("COMP"), A("storage:resolve"), S(A("CONS"), K(A("sync")), A("id"))));
+DEF("storage:add",
+    S(A("COMP"), A("storage:resolve"), S(A("CONS"), K(A("add")), A("id"))));
+DEF("storage:stage_facts",
+    S(A("COMP"), A("storage:resolve"), S(A("CONS"), K(A("stage_facts")), A("id"))));
+DEF("storage:derive_ledger",
+    S(A("COMP"), A("storage:resolve"), S(A("CONS"), K(A("derive_ledger")), A("id"))));
+DEF("storage:count",
+    S(A("COMP"), A("storage:resolve"), S(A("CONS"), K(A("count")), A("id"))));
+DEF("storage:ledger_rows",
+    S(A("COMP"), A("storage:resolve"), S(A("CONS"), K(A("ledger_rows")), A("id"))));
+DEF("storage:readings_fts",
+    S(A("COMP"), A("storage:resolve"), S(A("CONS"), K(A("readings_fts")), A("id"))));
+DOC("The storage interface`s srows, resolved to the registered engine`s: <db, table, columns> to the table`s rows in rowid order, each the cells that hold a value.");
+DEF("storage:srows",
+    S(A("COMP"), A("storage:resolve"), S(A("CONS"), K(A("srows")), A("id"))));
+DEF("storage:render",
+    S(A("COMP"), A("storage:resolve"), S(A("CONS"), K(A("render")), A("id"))));
+DEF("storage:run_checks",
+    S(A("COMP"), A("storage:resolve"), S(A("CONS"), K(A("run_checks")), A("id"))));
+DOC("The storage interface`s derive_derived fact type: a fully derived fact type computed and written by the engine, resolved to the registered engine`s.");
+DEF("storage:derive_dft",
+    S(A("COMP"), A("storage:resolve"), S(A("CONS"), K(A("derive_dft")), A("id"))));
+DOC("THE PLAN IS PLANNED ONCE AND STORED AS ROWS. Which constraint each query checks, its SQL and what the queries cover are a function of the schema alone, so planning them at every judge was 1.2 to 1.9 s of a large app`s compile spent answering what the last compile answered. The plan is stored beside the Table and Column rows, under the stamp of the constraints it was planned under (compile:vschema): _check holds each rendered entry, _check_read the names each reads, _check_cover what the queries cover, keyed by constraint, and _check_meta the stamp (storage:plan_put, storage:plan_get). compile:plan_for <store, target, stamp, laid tables> answers the stored plan when it was stored under the same stamp and the delta laid out no table again; with tables laid out again it plans afresh only the constraints a role of whose fact type those tables carry (check:plan_merge) and keeps every other entry as stored; under another stamp, or where none is stored, it plans the whole schema. The compile writes the plan it judged by back with the verdict (compile:vput), and the in-place compile records the tables the schema`s delta laid out again (storage:laid_put, at compile:kt_open), which is what the judge reads (storage:laid_tabs).");
+DEF("storage:plan_put",
+    S(A("COMP"), A("storage:resolve"), S(A("CONS"), K(A("plan_put")), A("id"))));
+DEF("storage:plan_get",
+    S(A("COMP"), A("storage:resolve"), S(A("CONS"), K(A("plan_get")), A("id"))));
+DOC("THE RETRACT`S PLAN IS STORED BESIDE THE CHECKS` (retract:plan_of says why). _rplan holds its steps in order, each with the part of the program it is in (a, the closure and the capture; b, the snapshots, the deletes and the derived fact types; c, the checks after; d, the verdict and the drops) and its kind and SQL, which no step binds a parameter of; _rplan_ck its checks, as _check holds them with the Constraint Type each is of; _rplan_ft the fact types a retract can take facts of, with the table and the arity of each, and the derived fact types it computes again with theirs; _rplan_src where each fact type is stored, a row for each column of its place; _rplan_meta the stamp of the constraints it was planned under and whether the store keeps the _derived ledger. <db, plan, stamp, ledger> to 0, the plan written; db to <stamp, ledger, the plan, its places left out> as stored, or # where none is; <db, names> to <name, place> for each of them stored.");
+DEF("storage:rplan_put",
+    S(A("COMP"), A("storage:resolve"), S(A("CONS"), K(A("rplan_put")), A("id"))));
+DEF("storage:rplan_get",
+    S(A("COMP"), A("storage:resolve"), S(A("CONS"), K(A("rplan_get")), A("id"))));
+DEF("storage:rplan_srcs",
+    S(A("COMP"), A("storage:resolve"), S(A("CONS"), K(A("rplan_srcs")), A("id"))));
+DEF("storage:bridge_fill",
+    S(A("COMP"), A("storage:resolve"), S(A("CONS"), K(A("bridge_fill")), A("id"))));
+DEF("storage:bridge_keep",
+    S(A("COMP"), A("storage:resolve"), S(A("CONS"), K(A("bridge_keep")), A("id"))));
+DOC("A FACT ENTERING THE POPULATION MOVES THE ENTITY. The status was stored rows plus an initial for whoever had none, so an event fact could be asserted and the entity never left draft -- the machine was a table nothing consulted. The metamodel states the advance and does NOT carry it: instances.md 449 derives State Machine is currently in Status ONLY from the effective initial, and the comment above it says the live advance fold, compile_sm_reconstruction_fold, stays engine-synthesised. That fold died with the fat hosts, so the moves were host code and are now nobody's. Rebuilding it against the metamodel's own Event Caused Transition would derive nothing here: the whole instance layer -- Object Type Instance, State Machine, Event Caused Transition -- is EMPTY, and a rule over empty populations is a rule that cannot fire. So the advance is expressed where the app's facts actually are, over the transition table main:transitions_of already returns.");
+DOC("cat REFUSES AN EMPTY RESULT. It concatenates empty MEMBERS happily -- <<>,<b>> gives <b> -- but an empty outer sequence, or one whose members are all empty, dies with index 0 out of 0. Every branch below is empty until an event fact is asserted, which is the ordinary case and not an error, so the concatenations here go through this.");
+DOC("cat IS BINARY. It appends N(1) to N(2) and IGNORES every member past the second -- cat<<a>,<b>,<c>> is <a,b>, not <a,b,c> -- and it dies on a one-element sequence. Read as a flatten it silently drops the tail, which is how three sales became two. Flattening a mapped sequence is a seeded fold, below; the two-element concatenations elsewhere in lambda are correct as they stand.");
+DEF("main:flat",
+    S(A("COMP"), S(A("INSERT"), A("cat")), A("theta:append_phi")));
+DOC("THE PLAN IS STORED BESIDE THE CHECKS`, by the compile that stores theirs (compile:wput). <db, <plan rows, table rows>> to 0, _wplan and _wplan_tab written.");
+DEF("storage:wplan_put",
+    S(A("COMP"), A("storage:resolve"), S(A("CONS"), K(A("wplan_put")), A("id"))));
