@@ -968,14 +968,18 @@ DEF("check:plan",
     S(A("COMP"), A("check:plan_of"), S(A("CONS"), A("check:recs"), A("check:env"))));
 DEF("check:all",
     S(A("COMP"), N(1), A("check:plan")));
-DOC("WHAT THE SQL CHECKS COVER, so the in-memory judge is asked the rest (compile:judge). ctx to the key (check:ckey) of <u, fact type, position> for an alethic uniqueness over one role check:uc_cov covers, <m, fact type, position> for an alethic mandatory check:mc says, <s, constraint> for an alethic subset check:ss says, and none otherwise; store to all of them.");
+DOC("WHAT THE SQL CHECKS COVER, so the in-memory judge is asked the rest (compile:judge). <ctx, the entries check:of_ctx says of it> to the key (check:ckey) of <u, fact type, position> for an alethic uniqueness over one role check:uc_cov covers, <m, fact type, position> for an alethic mandatory check:mc says, <s, constraint> for an alethic subset check:ss says, and none otherwise. The entries are handed in because a mandatory`s cover turns on whether it has one, and the plan has already asked (check:plan_of).");
 DEF("check:cov",
-    S(A("COND"), A("check:deo"), K(PHI()),
-       S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(2), K(A("UC")))),
-          S(A("COND"), S(A("COMP"), A("fp:or2"), S(A("CONS"), A("check:uc_cov"), A("check:uc_span_cov"))), S(A("CONS"), S(A("CONS"), N(1), S(A("COMP"), A("check:ckey"), S(A("CONS"), K(A("u")), N(7), A("check:span_key"))))), K(PHI())),
-          S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(2), K(A("MC")))),
-             S(A("COND"), S(A("COMP"), A("lt"), S(A("CONS"), K(N(1)), S(A("COMP"), A("length"), N(4)))), K(PHI()), S(A("COND"), S(A("COMP"), A("null"), A("check:mc")), S(A("COND"), A("check:ref_own"), S(A("CONS"), S(A("CONS"), N(1), S(A("COMP"), A("check:ckey"), S(A("CONS"), K(A("m")), N(7), S(A("COMP"), N(2), N(1), N(4)))))), K(PHI())), S(A("CONS"), S(A("CONS"), N(1), S(A("COMP"), A("check:ckey"), S(A("CONS"), K(A("m")), N(7), S(A("COMP"), N(2), N(1), N(4)))))))),
-             S(A("COND"), S(A("COMP"), A("not"), S(A("COND"), A("check:sp_on"), K(A("T")), S(A("COMP"), A("not"), S(A("COMP"), A("null"), A("check:ss"))))), K(PHI()), S(A("CONS"), S(A("CONS"), N(1), S(A("COMP"), A("check:ckey"), S(A("CONS"), K(A("s")), N(1))))))))));
+    S(A("COND"), S(A("COMP"), S(A("COMP"), A("eq"), S(A("CONS"), N(2), K(A("MC")))), N(1)), A("check:cov_mc"), S(A("COMP"), A("check:cov_rest"), N(1))));
+DOC("<ctx of a mandatory, its entries> to what the SQL checks cover of it: nothing where it is deontic or spans more than one role; its key where it has an entry; and where it has none (a mandatory the reference scheme keeps), its key where its player is its own reference (check:ref_own).");
+DEF("check:cov_mc",
+    S(A("COND"), S(A("COMP"), A("fp:or2"), S(A("CONS"), A("check:deo"), S(A("COMP"), A("lt"), S(A("CONS"), K(N(1)), S(A("COMP"), A("length"), N(4))))), N(1)), K(PHI()), S(A("COND"), S(A("COMP"), A("null"), N(2)), S(A("COND"), S(A("COMP"), A("check:ref_own"), N(1)), S(A("COMP"), A("check:cov_mkey"), N(1)), K(PHI())), S(A("COMP"), A("check:cov_mkey"), N(1)))));
+DOC("ctx of a mandatory to its cover: <constraint, the key of <m, fact type, position>>, the one of them.");
+DEF("check:cov_mkey",
+    S(A("CONS"), S(A("CONS"), N(1), S(A("COMP"), A("check:ckey"), S(A("CONS"), K(A("m")), N(7), S(A("COMP"), N(2), N(1), N(4)))))));
+DOC("ctx of a constraint that is not a mandatory to what the SQL checks cover of it: a uniqueness check:uc_cov or check:uc_span_cov covers, by <u, fact type, span key>; a subset a state machine places or check:ss says, by <s, constraint>; nothing where it is deontic.");
+DEF("check:cov_rest",
+    S(A("COND"), A("check:deo"), K(PHI()), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(2), K(A("UC")))), S(A("COND"), S(A("COMP"), A("fp:or2"), S(A("CONS"), A("check:uc_cov"), A("check:uc_span_cov"))), S(A("CONS"), S(A("CONS"), N(1), S(A("COMP"), A("check:ckey"), S(A("CONS"), K(A("u")), N(7), A("check:span_key"))))), K(PHI())), S(A("COND"), S(A("COMP"), A("not"), S(A("COND"), A("check:sp_on"), K(A("T")), S(A("COMP"), A("not"), S(A("COMP"), A("null"), A("check:ss"))))), K(PHI()), S(A("CONS"), S(A("CONS"), N(1), S(A("COMP"), A("check:ckey"), S(A("CONS"), K(A("s")), N(1)))))))));
 DOC("A covered constraint`s key, its parts joined by a bar, so that whether one is covered is one look up in an index (theta:member over atoms) and never a compare of sequences.");
 DEF("check:ckey",
     S(A("COMP"), A("implode"), S(A("CONS"), K(A("|")), A("id"))));
@@ -1008,7 +1012,7 @@ DEF("check:rec_touch",
        S(A("COMP"), A("distr"), S(A("CONS"), S(A("COMP"), A("cat"), S(A("CONS"), S(A("COMP"), N(4), N(1)), S(A("COMP"), N(5), N(1)))), N(2)))));
 DOC("<records, env> to <entries, <constraint, cover key> pairs>; store to that of its whole schema.");
 DEF("check:plan_of",
-    S(A("COMP"), S(A("CONS"), S(A("COMP"), A("main:flat"), S(A("ALPHA"), N(1))), S(A("COMP"), A("main:flat"), S(A("ALPHA"), N(2)))), S(A("COMP"), S(A("ALPHA"), S(A("COMP"), S(A("CONS"), A("delta:ents"), A("check:cov")), A("check:ctx"))), A("distr"))));
+    S(A("COMP"), S(A("CONS"), S(A("COMP"), A("main:flat"), S(A("ALPHA"), N(1))), S(A("COMP"), A("main:flat"), S(A("ALPHA"), N(2)))), S(A("COMP"), S(A("ALPHA"), S(A("COMP"), S(A("CONS"), A("delta:ents"), N(3)), S(A("CONS"), N(1), N(2), A("check:cov")), S(A("CONS"), A("id"), A("check:of_ctx")), A("check:ctx"))), A("distr"))));
 DOC("<list, constraints> to the members of the list not of one of those constraints.");
 DEF("check:not_of",
     S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(2))), K(PHI()), S(A("CONS"), N(1)))), A("distr")));
