@@ -6,6 +6,8 @@
 //   cargo rustc --release --lib --target wasm32-unknown-unknown --crate-type cdylib --no-default-features
 //   bun wasm.js <address...>            the six-line contract
 //   bun wasm.js --laws <list-file>      the lambda laws over the booted base, one by one
+//   AREST_DUMP=<file> bun wasm.js       every cell loaded, in the canonical spelling every host's law run writes
+//   AREST_DUMP_TEXT=<file> bun wasm.js  what module:text answers
 "use strict";
 const fs = require("fs");
 const nodePath = require("path");
@@ -16,8 +18,7 @@ const lambda = env("AREST_LAMBDA", __dirname + "/../../arest");
 const wasmPath = env("AREST_WASM", __dirname + "/target/wasm32-unknown-unknown/release/arest_host.wasm");
 
 // The JS host's registrations, registered into its own table and applied from there; nothing of the JS mu runs.
-const lambdaText = fs.readFileSync(lambda, "utf8");
-require("../js-runner/registrations.js").register(lambda, lambdaText);
+const entryText = fs.readFileSync(lambda, "utf8");
 const KEY = "AREST_MASTER_KEY";
 function masterKey() {
   if (process.env[KEY]) return process.env[KEY];
@@ -90,16 +91,37 @@ function call(fn, ...texts) {
   return [flag, text];
 }
 
-call(X.arest_load, lambdaText, lambda);
-const tests = env("AREST_TESTS", __dirname + "/../../arest.tests");
-call(X.arest_load, fs.readFileSync(tests, "utf8"), tests);
-const scen = env("AREST_SCENARIOS", __dirname + "/../../engine/shared/scenarios.canon");
-call(X.arest_load, fs.readFileSync(scen, "utf8"), scen);
+// A file's parts are read beside it and handed in before it is loaded; what was read as the file is its text and then
+// each part's text in the order named (module:text answers lambda's).
+function loadFile(path, text) {
+  let whole = text;
+  for (const part of call(X.arest_part_names, text)[1].split("\x1f").filter((s) => s !== "")) {
+    const t = fs.readFileSync(nodePath.join(nodePath.dirname(nodePath.resolve(path)), part), "utf8");
+    call(X.arest_part, part, t);
+    whole += t;
+  }
+  return whole;
+}
+const lambdaText = loadFile(lambda, entryText);
+require("../js-runner/registrations.js").register(lambda, lambdaText);
+call(X.arest_load, entryText, lambda);
+for (const [k, d] of [["AREST_TESTS", "/../../arest.tests"], ["AREST_SCENARIOS", "/../../engine/shared/scenarios.canon"]]) {
+  const f = env(k, __dirname + d);
+  const t = fs.readFileSync(f, "utf8");
+  loadFile(f, t);
+  call(X.arest_load, t, f);
+}
 const base = env("AREST_CARRIERS", __dirname + "/../base");
 if (fs.existsSync(base + "/store.db")) call(X.arest_cell, "state:base_db", write(nodePath.resolve(base + "/store.db").replace(/\\/g, "/")));
 else process.stderr.write("no base at " + base + ": nothing composed under the readings\n");
 for (const name of [...A.PRIMS.keys()].filter((n) => !["id", "tl", "atom", "apndl", "apndr", "distl", "distr", "cat", "null", "eq", "not", "and", "length", "lt", "le", "ge", "gt", "reverse", "trans", "+", "-", "*", "/", "apply", "lex", "implode", "chars", "1r", "tlr"].includes(n)))
   call(X.arest_bridge, name);
+
+// AREST_DUMP=<file>: every cell loaded, in the canonical spelling every host's law run writes; AREST_DUMP_TEXT=<file>:
+// what module:text answers. Nothing is booted.
+if (process.env.AREST_DUMP_TEXT) fs.writeFileSync(process.env.AREST_DUMP_TEXT, A.show(A.Ev("module:text", [])));
+if (process.env.AREST_DUMP) fs.writeFileSync(process.env.AREST_DUMP, call(X.arest_dump)[1]);
+if (process.env.AREST_DUMP || process.env.AREST_DUMP_TEXT) process.exit(0);
 
 const argv = process.argv.slice(2);
 if (argv[0] === "--laws") {

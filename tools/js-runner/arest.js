@@ -202,10 +202,10 @@ function Ev(f, x) {
 
 // ---- the reader: the vocabulary bound over the file's literal ----------------------------------
 
-const NAMES = ["DEF", "DOC", "A", "N", "K", "PHI", "S", "S1", "S2", "S3", "S4", "S5", "S6", "S7", "S8", "S9", "LAMBDA"];
+const NAMES = ["DEF", "DOC", "PART", "A", "N", "K", "PHI", "S", "S1", "S2", "S3", "S4", "S5", "S6", "S7", "S8", "S9", "LAMBDA"];
 
 // a DEF's body is built before DEF runs, so a misshapen constructor is named when its DEF arrives
-function vocabulary(def, what) {
+function vocabulary(def, what, part) {
   const arity = [];
   let pending = [];
   const sized = (n) => (...a) => { if (a.length !== n) pending.push("S" + n + " with " + a.length + " elements"); return a; };
@@ -224,13 +224,18 @@ function vocabulary(def, what) {
     LAMBDA: (...xs) => xs,
     // a statement of text, defining nothing
     DOC: (t) => { if (typeof t !== "string") pending.push("DOC of a non-text"); return t; },
+    // a part of the entry file, read at this point; a part names no parts
+    PART: (p) => {
+      if (!part) throw new Error("lambda reader: " + what + ': PART("' + p + '") in a part: a part names no parts');
+      part(p);
+    },
   };
   for (let n = 1; n <= 9; n++) v["S" + n] = sized(n);
   return { v, done: () => { if (arity.length) throw new Error("lambda reader: " + what + ": " + arity.length + " constructors whose name is not their length:\n  " + arity.join("\n  ")); } };
 }
 
-function each(text, what, def) {
-  const { v, done } = vocabulary(def, what);
+function each(text, what, def, part) {
+  const { v, done } = vocabulary(def, what, part);
   // TWO FORMS: one parenthesized literal of elements (called as LAMBDA(...)), or one statement each, DEF("name",
   // body); and DOC("text"); which are JS as written. A file is the second where it does not open with a paren.
   const t = text.trim();
@@ -246,12 +251,25 @@ function load(path) {
   let text;
   try { text = fs.readFileSync(path, "utf8"); }
   catch (e) { throw new Error("lambda reader: cannot read " + path + ": " + e.message); }
-  LOADED.set(path, text);
-  each(text, path, (name, body) => {
+  // An entry file may name its PARTS: PART("lambda/read"); loads that file, relative to the entry's directory, at
+  // that point. What was read as the entry (module:text) is its text and then each part's text in the order named.
+  const define = (name, body) => {
     if (DEFS.has(name)) throw new Error("duplicate DEF: " + name);
     DEFS.set(name, body);
     CELLS.push(["CELL", name, body]);
+  };
+  const np = require("path");
+  const dir = np.dirname(np.resolve(path));
+  let whole = text;
+  each(text, path, define, (part) => {
+    const pp = np.join(dir, part);
+    let t;
+    try { t = fs.readFileSync(pp, "utf8"); }
+    catch (e) { throw new Error("lambda reader: cannot read " + pp + ": " + e.message); }
+    whole += t;
+    each(t, pp, define, null);
   });
+  LOADED.set(path, whole);
 }
 
 // A carrier's text to the <CELL, name, body> list DEF would have made of it, registering nothing.

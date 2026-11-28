@@ -171,15 +171,29 @@ public final class Reader {
     // does not parse is FATAL, never skipped: a station that quietly registers
     // nothing answers <refused> to every case, which reads as silence rather
     // than as an error.
+    //
+    // An entry file may name its PARTS: `PART("lambda/read");` loads that file, relative to the entry's directory, at
+    // that point, then goes on. A part names no parts. What was read as the entry (module:text) is its text and then
+    // each part's text in the order named, joined with nothing.
     public static void load(String path) {
-        byte[] src;
+        byte[] src = read(path);
+        StringBuilder text = new StringBuilder(new String(src, StandardCharsets.UTF_8));
+        java.nio.file.Path dir = Paths.get(path).toAbsolutePath().getParent();
+        each(src, path, Arest::DEF, part -> {
+            String pp = dir.resolve(part).toString();
+            byte[] ps = read(pp);
+            text.append(new String(ps, StandardCharsets.UTF_8));
+            each(ps, pp, Arest::DEF, null);
+        });
+        LOADED.put(path, text.toString());
+    }
+
+    static byte[] read(String path) {
         try {
-            src = Files.readAllBytes(Paths.get(path));
+            return Files.readAllBytes(Paths.get(path));
         } catch (Exception e) {
             throw new RuntimeException("lambda reader: cannot read " + path + ": " + e);
         }
-        LOADED.put(path, new String(src, java.nio.charset.StandardCharsets.UTF_8));
-        each(src, path, Arest::DEF);
     }
 
     // The text of each file read, as it was read, by the path it was read from (module:text answers lambda's).
@@ -190,11 +204,12 @@ public final class Reader {
     public static Object[] cells(String text) {
         List<Object> out = new ArrayList<>();
         each(text.getBytes(StandardCharsets.UTF_8), "carrier text",
-             (name, body) -> out.add(new Object[] { "CELL", name, body }));
+             (name, body) -> out.add(new Object[] { "CELL", name, body }), null);
         return out.toArray();
     }
 
-    private static void each(byte[] src, String what, java.util.function.BiConsumer<String, Object> def) {
+    private static void each(byte[] src, String what, java.util.function.BiConsumer<String, Object> def,
+                             java.util.function.Consumer<String> part) {
         Reader p = new Reader(src);
         // TWO FORMS. One parenthesized literal of elements, comma-separated; or one statement each, `DEF("name",
         // body);` defining and `DOC("text");` defining nothing. A file is the second where it does not open with
@@ -218,6 +233,14 @@ public final class Reader {
                     p.string();
                     p.close();
                     if (!p.eat(";")) throw new RuntimeException("lambda reader: " + what + ": a DOC is not ended by ';' at byte " + p.i);
+                    continue;
+                }
+                if (p.eat("PART(")) {
+                    String name = p.string();
+                    p.close();
+                    if (!p.eat(";")) throw new RuntimeException("lambda reader: " + what + ": PART(\"" + name + "\") is not ended by ';'");
+                    if (part == null) throw new RuntimeException("lambda reader: " + what + ": PART(\"" + name + "\") in a part: a part names no parts");
+                    part.accept(name);
                     continue;
                 }
                 throw new RuntimeException("lambda reader: " + what + " is not the DEF grammar at byte " + p.i + ": "

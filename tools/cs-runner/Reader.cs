@@ -159,7 +159,7 @@ public static class Reader
     }
 
     // Read one literal, calling def for each DEF in file order.
-    static void Parse(byte[] src, string what, Action<string, object> def)
+    static void Parse(byte[] src, string what, Action<string, object> def, Action<string> part = null)
     {
         var p = new P { B = src, I = 0, What = what };
         // TWO FORMS: one parenthesized literal of elements, or one statement each, `DEF("name", body);` defining and
@@ -190,6 +190,16 @@ public static class Reader
                     p.Str();
                     p.Need(')');
                     p.Need(';');
+                    continue;
+                }
+                if (p.I + 5 <= p.B.Length && Encoding.ASCII.GetString(p.B, p.I, 5) == "PART(")
+                {
+                    p.I += 5;
+                    var name = p.Str();
+                    p.Need(')');
+                    p.Need(';');
+                    if (part == null) throw new Exception("lambda reader: " + what + ": PART(\"" + name + "\") in a part: a part names no parts");
+                    part(name);
                     continue;
                 }
                 throw new Exception("lambda reader: " + what + " is not the DEF grammar at byte " + p.I);
@@ -227,13 +237,28 @@ public static class Reader
             throw new Exception("lambda reader: " + what + ": " + p.Arity.Count + " constructors whose name is not their length:\n  " + string.Join("\n  ", p.Arity));
     }
 
+    // An entry file may name its PARTS: `PART("lambda/read");` loads that file, relative to the entry's directory, at
+    // that point, then goes on. A part names no parts. What was read as the entry (module:text) is its text and then
+    // each part's text in the order named, joined with nothing.
     public static void Load(string path)
     {
-        byte[] src;
-        try { src = File.ReadAllBytes(path); }
+        var src = ReadAll(path);
+        var text = new StringBuilder(Encoding.UTF8.GetString(src));
+        var dir = System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(path));
+        Parse(src, path, (name, body) => Arest.DEF(name, body), part =>
+        {
+            var pp = System.IO.Path.Combine(dir, part);
+            var ps = ReadAll(pp);
+            text.Append(Encoding.UTF8.GetString(ps));
+            Parse(ps, pp, (name, body) => Arest.DEF(name, body), null);
+        });
+        LOADED[path] = text.ToString();
+    }
+
+    static byte[] ReadAll(string path)
+    {
+        try { return File.ReadAllBytes(path); }
         catch (Exception e) { throw new Exception("lambda reader: cannot read " + path + ": " + e.Message); }
-        LOADED[path] = System.Text.Encoding.UTF8.GetString(src);
-        Parse(src, path, (name, body) => Arest.DEF(name, body));
     }
 
     // The text of each file read, as it was read, by the path it was read from (module:text answers lambda's).

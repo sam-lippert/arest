@@ -582,7 +582,8 @@ impl<'t> Rd<'t> {
     }
 }
 
-fn parse(src: &str, what: &str, each: &mut dyn FnMut(String, V) -> Result<(), String>) -> Result<(), String> {
+fn parse(src: &str, what: &str, each: &mut dyn FnMut(String, V) -> Result<(), String>,
+         mut part: Option<&mut dyn FnMut(String) -> Result<(), String>>) -> Result<(), String> {
     let mut p = Rd { b: src.as_bytes(), i: 0, what, def: "(top)".to_string(), arity: Vec::new() };
     // TWO FORMS: one parenthesized literal of elements, or one statement each, `DEF("name", body);` defining and
     // `DOC("text");` defining nothing. A file is the second where it does not open with a paren.
@@ -608,6 +609,17 @@ fn parse(src: &str, what: &str, each: &mut dyn FnMut(String, V) -> Result<(), St
                 p.str()?;
                 p.need(b')')?;
                 p.need(b';')?;
+                continue;
+            }
+            if p.b[p.i..].starts_with(b"PART(") {
+                p.i += 5;
+                let name = p.str()?;
+                p.need(b')')?;
+                p.need(b';')?;
+                match part.as_mut() {
+                    Some(f) => f(name)?,
+                    None => return Err(format!("lambda reader: {}: PART(\"{}\") in a part: a part names no parts", what, name)),
+                }
                 continue;
             }
             return Err(format!("lambda reader: {} is not the DEF grammar at byte {}", what, p.i));
@@ -649,10 +661,37 @@ thread_local! {
     static LOADED: RefCell<HashMap<String, Rc<str>>> = RefCell::new(HashMap::new());
 }
 
-/// Read one lambda text and register its DEFs, in file order.
+/// Read one lambda text and register its DEFs, in file order. A PART it names is an error here: a text with parts is
+/// read by load_with, which is given how to read them.
 pub fn load(src: &str, what: &str) -> Result<(), String> {
-    LOADED.with(|l| l.borrow_mut().insert(what.to_string(), Rc::from(src)));
-    parse(src, what, &mut |n, b| def(&n, b))
+    load_with(src, what, &|p| Err(format!("lambda reader: PART(\"{}\") but no part can be read here", p)))
+}
+
+/// Read an entry text and register its DEFs, each `PART("p");` it names read by `resolve` at that point (a part
+/// names no parts). What was read as the entry (module:text) is its text and then each part's text in the order
+/// named, joined with nothing.
+pub fn load_with(src: &str, what: &str, resolve: &dyn Fn(&str) -> Result<String, String>) -> Result<(), String> {
+    let mut text = String::from(src);
+    {
+        let mut on_part = |name: String| -> Result<(), String> {
+            let t = resolve(&name)?;
+            text.push_str(&t);
+            parse(&t, &name, &mut |n, b| def(&n, b), None)
+        };
+        parse(src, what, &mut |n, b| def(&n, b), Some(&mut on_part))?;
+    }
+    LOADED.with(|l| l.borrow_mut().insert(what.to_string(), Rc::from(text.as_str())));
+    Ok(())
+}
+
+/// The parts an entry text names, in order, registering nothing.
+pub fn part_names(src: &str) -> Result<Vec<String>, String> {
+    let mut names = Vec::new();
+    {
+        let mut on_part = |name: String| -> Result<(), String> { names.push(name); Ok(()) };
+        parse(src, "entry", &mut |_, _| Ok(()), Some(&mut on_part))?;
+    }
+    Ok(names)
 }
 
 /// The text loaded as `what`, as it was read.
@@ -667,7 +706,7 @@ pub fn register_module_text(what: &str) -> Result<(), String> {
 /// A carrier's text to the <CELL, name, body> list DEF would have made of it, registering nothing.
 pub fn carrier_cells(src: &str) -> R {
     let mut o = Vec::new();
-    parse(src, "carrier text", &mut |n, b| { o.push(q(vec![a("CELL"), a(&n), b])); Ok(()) })?;
+    parse(src, "carrier text", &mut |n, b| { o.push(q(vec![a("CELL"), a(&n), b])); Ok(()) }, None)?;
     Ok(q(o))
 }
 
@@ -774,12 +813,17 @@ pub fn boot_store() -> R { ev(&a("main:boot"), &cells()) }
 pub fn load_from_env() -> Result<String, String> {
     let path = |k: &str, d: &str| std::env::var(k).ok().filter(|v| !v.is_empty()).unwrap_or_else(|| d.to_string());
     let read = |p: &str| std::fs::read_to_string(p).map_err(|e| format!("lambda reader: cannot read {}: {}", p, e));
+    // a file's parts are read relative to its own directory
+    let load_file = |p: &str| -> Result<(), String> {
+        let dir = std::path::Path::new(p).parent().map(|d| d.to_path_buf()).unwrap_or_default();
+        load_with(&read(p)?, p, &|part| read(&dir.join(part).to_string_lossy()))
+    };
     let lambda = path("AREST_LAMBDA", "../../arest");
-    load(&read(&lambda)?, &lambda)?;
+    load_file(&lambda)?;
     let t = path("AREST_TESTS", "../../arest.tests");
-    load(&read(&t)?, &t)?;
+    load_file(&t)?;
     let s = path("AREST_SCENARIOS", "../../engine/shared/scenarios.canon");
-    load(&read(&s)?, &s)?;
+    load_file(&s)?;
     let base = path("AREST_CARRIERS", "../base");
     let db = std::path::Path::new(&base).join("store.db");
     if db.is_file() {
@@ -802,14 +846,17 @@ pub fn deep<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> T {
 /// The texts embedded in the image, for a caller with no file system (engine/os).
 #[cfg(feature = "embedded")]
 pub mod embedded {
-    pub const LAMBDA: &str = include_str!("../../../arest");
+    // LAMBDA (the entry file) and PARTS (each part it names, by name) are generated by build.rs from the entry's PART
+    // statements: AREST_EMBED_ENTRY names the entry, ../../arest where it is not set.
+    include!(concat!(env!("OUT_DIR"), "/embedded.rs"));
     pub const TESTS: &str = include_str!("../../../arest.tests");
     pub const SCENARIOS: &str = include_str!("../../../engine/shared/scenarios.canon");
 
     /// Load the embedded texts once.
     pub fn boot() -> Result<(), String> {
         if super::cell_count() > 0 { return Ok(()); }
-        super::load(LAMBDA, "arest")?;
+        super::load_with(LAMBDA, "arest", &|p| PARTS.iter().find(|(n, _)| *n == p).map(|(_, t)| t.to_string())
+            .ok_or_else(|| format!("lambda reader: PART(\"{}\") was not embedded", p)))?;
         super::load(TESTS, "arest.tests")?;
         super::load(SCENARIOS, "scenarios.canon")
     }

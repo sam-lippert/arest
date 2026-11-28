@@ -39,6 +39,12 @@ public static class Laws
 
         // AREST_DUMP=<file>: every cell loaded, one "<name>\t<body>" a line in load order, in the canonical spelling
         // every host's law run writes, so two loads compare line for line. Nothing is booted.
+        var dumpText = Reader.Path("AREST_DUMP_TEXT", "");
+        if (dumpText != "")
+        {
+            File.WriteAllText(dumpText, Arest.Show(Arest.Ev("module:text", new object[0])), new System.Text.UTF8Encoding(false));
+            if (Reader.Path("AREST_DUMP", "") == "") return 0;
+        }
         var dump = Reader.Path("AREST_DUMP", "");
         if (dump != "")
         {

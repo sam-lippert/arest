@@ -16,6 +16,20 @@ public class Laws {
         Reader.load(Reader.path("AREST_SCENARIOS", "../../engine/shared/scenarios.canon"));
         Reader.loadBase(Reader.path("AREST_CARRIERS", "../base"), lambda);
         Registrations.register(lambda);
+        // AREST_DUMP=<file>: every cell loaded, one "<name>\t<body>" a line in load order, in the canonical spelling every
+        // host's law run writes; AREST_DUMP_TEXT=<file>: what module:text answers. Nothing is booted.
+        String dump = Reader.path("AREST_DUMP", "");
+        String dumpText = Reader.path("AREST_DUMP_TEXT", "");
+        if (!dump.isEmpty() || !dumpText.isEmpty()) {
+            if (!dump.isEmpty()) {
+                StringBuilder sb = new StringBuilder();
+                for (Object c : Arest.CELLS) { Object[] cell = (Object[]) c; sb.append(String.valueOf(cell[1])).append('\t'); canon(cell[2], sb); sb.append('\n'); }
+                Files.write(Paths.get(dump), sb.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            }
+            if (!dumpText.isEmpty())
+                Files.write(Paths.get(dumpText), String.valueOf(Arest.Ev("module:text", new Object[0])).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            System.exit(0);
+        }
         List<String> names = new ArrayList<String>();
         if (args.length == 1 && isFile(args[0])) {
             for (String l : Files.readAllLines(Paths.get(args[0]))) if (!l.trim().isEmpty()) names.add(l.trim());
@@ -43,6 +57,28 @@ public class Laws {
 
     // A law's name has a colon, which Windows refuses in a path before any file is looked for; a name that is no
     // path is a law, not a list.
+    static void canon(Object x, StringBuilder o) {
+        if (x instanceof Object[]) {
+            Object[] a = (Object[]) x;
+            o.append("S(");
+            for (int i = 0; i < a.length; i++) { if (i > 0) o.append(','); canon(a[i], o); }
+            o.append(')');
+            return;
+        }
+        if (x instanceof Long) { o.append("N(").append(x).append(')'); return; }
+        o.append("A(\"");
+        for (char ch : String.valueOf(x).toCharArray())
+            switch (ch) {
+                case '\\': o.append("\\\\"); break;
+                case '"': o.append("\\\""); break;
+                case '\n': o.append("\\n"); break;
+                case '\r': o.append("\\r"); break;
+                case '\t': o.append("\\t"); break;
+                default: o.append(ch);
+            }
+        o.append("\")");
+    }
+
     static boolean isFile(String a) {
         try { return Files.isRegularFile(Paths.get(a)); }
         catch (java.nio.file.InvalidPathException e) { return false; }

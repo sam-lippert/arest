@@ -47,12 +47,51 @@ fn answer(r: Result<String, String>) -> *const u8 {
     match r { Ok(t) => give(b'T', &t), Err(e) => give(b'E', &e) }
 }
 
-/// Read a lambda text the loader allocated and register its DEFs.
+thread_local! {
+    // the parts' texts the loader handed in, by the name the entry gives each
+    static PARTS: std::cell::RefCell<std::collections::HashMap<String, String>> = std::cell::RefCell::new(std::collections::HashMap::new());
+}
+
+/// The parts an entry text names, in order, separated by US (0x1F), so the loader can read and hand them in.
+#[no_mangle]
+pub unsafe extern "C" fn arest_part_names(p: *mut u8, n: usize) -> *const u8 {
+    let src = take(p, n);
+    answer(crate::part_names(&src).map(|v| v.join("\u{1f}")))
+}
+
+/// Hand in the text of the part the entry names `name`.
+#[no_mangle]
+pub unsafe extern "C" fn arest_part(np: *mut u8, nn: usize, tp: *mut u8, tn: usize) -> *const u8 {
+    let name = take(np, nn);
+    let text = take(tp, tn);
+    PARTS.with(|m| m.borrow_mut().insert(name, text));
+    give(b'T', "")
+}
+
+/// Read a lambda text the loader allocated and register its DEFs, each part it names from those handed in.
 #[no_mangle]
 pub unsafe extern "C" fn arest_load(p: *mut u8, n: usize, wp: *mut u8, wn: usize) -> *const u8 {
     let src = take(p, n);
     let what = take(wp, wn);
-    answer(crate::load(&src, &what).map(|_| String::new()))
+    let resolve = |name: &str| PARTS.with(|m| m.borrow().get(name).cloned()).ok_or_else(|| format!("lambda reader: PART(\"{}\") was not handed in", name));
+    answer(crate::load_with(&src, &what, &resolve).map(|_| String::new()))
+}
+
+/// Every cell loaded, one "<name>\t<body>" a line in load order, in the canonical spelling every host's law run writes.
+#[no_mangle]
+pub extern "C" fn arest_dump() -> *const u8 {
+    let mut out = String::new();
+    if let V::Q(cells) = crate::cells() {
+        for c in cells.iter() {
+            if let V::Q(c) = c {
+                out.push_str(&crate::show(&c[1]));
+                out.push('\t');
+                write_value(&c[2], &mut out);
+                out.push('\n');
+            }
+        }
+    }
+    give(b'T', &out)
 }
 
 /// Add one cell <CELL, name, value> (the base's state:base_db, as the other hosts name it).
