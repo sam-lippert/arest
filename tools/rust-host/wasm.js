@@ -6,7 +6,7 @@
 //   cargo rustc --release --lib --target wasm32-unknown-unknown --crate-type cdylib --no-default-features
 //   bun wasm.js <address...>            the six-line contract
 //   bun wasm.js --laws <list-file>      the lambda laws over the booted base, one by one
-//   AREST_DUMP=<file> bun wasm.js       every cell loaded, in the canonical spelling every host's law run writes
+//   AREST_DUMP=<file> bun wasm.js       every cell loaded, in the one spelling every host's law run writes
 //   AREST_DUMP_TEXT=<file> bun wasm.js  what module:text answers
 "use strict";
 const fs = require("fs");
@@ -117,7 +117,7 @@ else process.stderr.write("no base at " + base + ": nothing composed under the r
 for (const name of [...A.PRIMS.keys()].filter((n) => !["id", "tl", "atom", "apndl", "apndr", "distl", "distr", "cat", "null", "eq", "not", "and", "length", "lt", "le", "ge", "gt", "reverse", "trans", "+", "-", "*", "/", "apply", "lex", "implode", "chars", "1r", "tlr"].includes(n)))
   call(X.arest_bridge, name);
 
-// AREST_DUMP=<file>: every cell loaded, in the canonical spelling every host's law run writes; AREST_DUMP_TEXT=<file>:
+// AREST_DUMP=<file>: every cell loaded, in the one spelling every host's law run writes; AREST_DUMP_TEXT=<file>:
 // what module:text answers. Nothing is booted.
 if (process.env.AREST_DUMP_TEXT) fs.writeFileSync(process.env.AREST_DUMP_TEXT, A.show(A.Ev("module:text", [])));
 if (process.env.AREST_DUMP) fs.writeFileSync(process.env.AREST_DUMP, call(X.arest_dump)[1]);

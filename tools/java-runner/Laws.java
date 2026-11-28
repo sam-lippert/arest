@@ -16,14 +16,14 @@ public class Laws {
         Reader.load(Reader.path("AREST_SCENARIOS", "../../engine/shared/scenarios.canon"));
         Reader.loadBase(Reader.path("AREST_CARRIERS", "../base"), lambda);
         Registrations.register(lambda);
-        // AREST_DUMP=<file>: every cell loaded, one "<name>\t<body>" a line in load order, in the canonical spelling every
+        // AREST_DUMP=<file>: every cell loaded, one "<name>\t<body>" a line in load order, in the one spelling every
         // host's law run writes; AREST_DUMP_TEXT=<file>: what module:text answers. Nothing is booted.
         String dump = Reader.path("AREST_DUMP", "");
         String dumpText = Reader.path("AREST_DUMP_TEXT", "");
         if (!dump.isEmpty() || !dumpText.isEmpty()) {
             if (!dump.isEmpty()) {
                 StringBuilder sb = new StringBuilder();
-                for (Object c : Arest.CELLS) { Object[] cell = (Object[]) c; sb.append(String.valueOf(cell[1])).append('\t'); canon(cell[2], sb); sb.append('\n'); }
+                for (Object c : Arest.CELLS) { Object[] cell = (Object[]) c; sb.append(String.valueOf(cell[1])).append('\t'); spell(cell[2], sb); sb.append('\n'); }
                 Files.write(Paths.get(dump), sb.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
             }
             if (!dumpText.isEmpty())
@@ -57,11 +57,11 @@ public class Laws {
 
     // A law's name has a colon, which Windows refuses in a path before any file is looked for; a name that is no
     // path is a law, not a list.
-    static void canon(Object x, StringBuilder o) {
+    static void spell(Object x, StringBuilder o) {
         if (x instanceof Object[]) {
             Object[] a = (Object[]) x;
             o.append("S(");
-            for (int i = 0; i < a.length; i++) { if (i > 0) o.append(','); canon(a[i], o); }
+            for (int i = 0; i < a.length; i++) { if (i > 0) o.append(','); spell(a[i], o); }
             o.append(')');
             return;
         }

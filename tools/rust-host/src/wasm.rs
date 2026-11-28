@@ -77,7 +77,7 @@ pub unsafe extern "C" fn arest_load(p: *mut u8, n: usize, wp: *mut u8, wn: usize
     answer(crate::load_with(&src, &what, &resolve).map(|_| String::new()))
 }
 
-/// Every cell loaded, one "<name>\t<body>" a line in load order, in the canonical spelling every host's law run writes.
+/// Every cell loaded, one "<name>\t<body>" a line in load order, in the one spelling every host's law run writes.
 #[no_mangle]
 pub extern "C" fn arest_dump() -> *const u8 {
     let mut out = String::new();

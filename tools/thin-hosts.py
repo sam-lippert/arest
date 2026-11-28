@@ -35,11 +35,17 @@ SKIP = re.compile(r"(\.g\.js$|^composed|/registry/|/node_modules/|/target)")
 
 
 def defs():
+    """Lambda's names: every DEF in arest and the kernel files, and in each part their PART statements name (relative
+    to the file naming it). Inside a text a quote is written \\", so DEF(" and PART(" match only statements."""
     names = set()
     for f in ("arest", "kernel", "kernel.forms"):
         p = os.path.join(ROOT, f)
-        if os.path.exists(p):
-            names |= set(re.findall(r'DEF\("([^"]+)"', open(p, encoding="utf-8").read()))
+        if not os.path.exists(p):
+            continue
+        text = open(p, encoding="utf-8").read()
+        for part in re.findall(r'PART\("([^"]+)"\)', text):
+            text += open(os.path.join(os.path.dirname(p), part), encoding="utf-8").read()
+        names |= set(re.findall(r'DEF\("([^"]+)"', text))
     return names
 
 

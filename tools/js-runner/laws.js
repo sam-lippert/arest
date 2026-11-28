@@ -60,7 +60,7 @@ if (TRACE) {
 }
 
 // AREST_DUMP=<file>: every cell loaded, one "<name>\t<body>" a line in load order, the body in the vocabulary's own
-// canonical spelling (S(...), A("..."), N(n); a text escapes backslash, quote, \n, \r, \t), the same spelling every
+// one spelling (S(...), A("..."), N(n); a text escapes backslash, quote, \n, \r, \t), the same spelling every
 // host's law run writes, so two loads (a file in two forms, or two hosts) compare line for line. Nothing is booted.
 if (process.env.AREST_DUMP_TEXT) {
   fs.writeFileSync(process.env.AREST_DUMP_TEXT, A.show(A.Ev("module:text", [])));
@@ -68,10 +68,10 @@ if (process.env.AREST_DUMP_TEXT) {
 }
 if (process.env.AREST_DUMP) {
   const ESC = { "\\": "\\\\", '"': '\\"', "\n": "\\n", "\r": "\\r", "\t": "\\t" };
-  const canon = (x) => Array.isArray(x) ? "S(" + x.map(canon).join(",") + ")"
+  const spell = (x) => Array.isArray(x) ? "S(" + x.map(spell).join(",") + ")"
     : typeof x === "bigint" ? "N(" + x + ")"
     : 'A("' + String(x).replace(/[\\"\n\r\t]/g, (c) => ESC[c]) + '")';
-  fs.writeFileSync(process.env.AREST_DUMP, A.CELLS.map((c) => c[1] + "\t" + canon(c[2])).join("\n") + "\n");
+  fs.writeFileSync(process.env.AREST_DUMP, A.CELLS.map((c) => c[1] + "\t" + spell(c[2])).join("\n") + "\n");
   process.exit(0);
 }
 

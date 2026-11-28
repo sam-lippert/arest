@@ -14,7 +14,7 @@ fn run() -> i32 {
         eprintln!("{}", e);
         return 2;
     }
-    // AREST_DUMP=<file>: every cell loaded, one "<name>\t<body>" a line in load order, in the canonical spelling
+    // AREST_DUMP=<file>: every cell loaded, one "<name>\t<body>" a line in load order, in the one spelling
     // every host's law run writes, so two loads compare line for line. Nothing is booted.
     if let Ok(p) = std::env::var("AREST_DUMP_TEXT") {
         let t = arest_host::ev(&arest_host::a("module:text"), &arest_host::q(vec![])).map(|v| arest_host::show(&v)).unwrap_or_else(|e| e);
