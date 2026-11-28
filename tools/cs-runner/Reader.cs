@@ -38,6 +38,9 @@ public static class Reader
             while (I < B.Length)
             {
                 byte c = B[I];
+                // a line break in a text is written \n or \r, never raw, as every host's reader takes it
+                if (c == (byte)'\n' || c == (byte)'\r')
+                    throw new Exception("lambda reader: " + What + ": a raw line break inside a text at byte " + I + " in " + Def);
                 if (c == (byte)'\\' && I + 1 < B.Length)
                 {
                     byte e = B[I + 1];

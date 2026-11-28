@@ -483,6 +483,10 @@ impl<'t> Rd<'t> {
         let mut o: Vec<u8> = Vec::new();
         while self.i < self.b.len() {
             let c = self.b[self.i];
+            // a line break in a text is written \n or \r, never raw, as every host's reader takes it
+            if c == b'\n' || c == b'\r' {
+                return Err(format!("lambda reader: {}: a raw line break inside a text at byte {} in {}", self.what, self.i, self.def));
+            }
             if c == b'\\' && self.i + 1 < self.b.len() {
                 let e = self.b[self.i + 1];
                 self.i += 2;
