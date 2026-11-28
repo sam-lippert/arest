@@ -1,0 +1,264 @@
+/-
+The Lean host's registrations: the platform names lambda asks of a host (the 24 every host registers), each written to
+the other hosts' semantics (tools/rust-host/src/platform.rs is the reference). SQLite is the amalgamation the Rust host
+builds, reached through c/shim.c; every value a query answers is a text, NULL as #.
+-/
+import LambdaHost.Mu
+import LambdaHost.Carrier
+open Mu
+
+namespace Platform
+
+@[extern "lean_sqlite_open"] opaque sqliteOpen (path : @& String) (ro : UInt8) : IO USize
+@[extern "lean_sqlite_close"] opaque sqliteClose (h : USize) : IO Unit
+@[extern "lean_sqlite_exec"] opaque sqliteExec (h : USize) (sql : @& String) : IO Unit
+@[extern "lean_sqlite_changes"] opaque sqliteChanges (h : USize) : IO UInt64
+@[extern "lean_sqlite_query"] opaque sqliteQuery (h : USize) (sql : @& String) (kinds : @& ByteArray)
+  (vals : @& Array String) (rows : UInt8) : IO (Array (Array String))
+@[extern "lean_clock_ms"] opaque clockMs : IO UInt64
+
+abbrev HostM := ExceptT String IO
+
+def io (x : IO α) : HostM α := do
+  match ← (EIO.toBaseIO x : BaseIO (Except IO.Error α)) with
+  | .ok a => pure a
+  | .error e => throw (toString e)
+
+def text (x : V) : HostM String :=
+  match x with
+  | .s s => pure s
+  | .n n => pure (toString n)
+  | v => throw s!"a text expected: {showV v}"
+
+def nth (x : V) (i : Nat) : HostM V := do
+  let a ← seq (m := HostM) x
+  if i ≥ a.size then throw s!"index {i} out of {a.size}"
+  pure a[i]!
+
+/-- A statement's parameters: a number binds as an integer, # as NULL where hashIsNull, any other atom as text. -/
+def binds (ps : Array V) (hashIsNull : Bool) : HostM (ByteArray × Array String) := do
+  let mut k := ByteArray.empty
+  let mut vs : Array String := #[]
+  for v in ps do
+    match v with
+    | .q _ => throw "a sequence where a value belongs"
+    | .s s =>
+      if hashIsNull && s == "#" then
+        k := k.push 0
+        vs := vs.push ""
+      else
+        k := k.push 2
+        vs := vs.push s
+    | .n n =>
+      k := k.push 1
+      vs := vs.push (toString n)
+  pure (k, vs)
+
+def query (h : USize) (sql : String) (ps : Array V) (hashIsNull : Bool) : HostM V := do
+  let (k, vs) ← binds ps hashIsNull
+  let rows ← io (sqliteQuery h sql k vs 1)
+  pure (.q (rows.map fun r => .q (r.map .s)))
+
+def step (h : USize) (sql : String) (ps : Array V) (hashIsNull : Bool) : HostM Unit := do
+  let (k, vs) ← binds ps hashIsNull
+  let _ ← io (sqliteQuery h sql k vs 0)
+
+def changes (h : USize) : HostM Int := do pure (← io (sqliteChanges h)).toNat
+
+def withDb (p : String) (ro : Bool) (k : USize → HostM α) : HostM α := do
+  let h ← io (sqliteOpen p (if ro then 1 else 0))
+  try
+    let r ← k h
+    io (sqliteClose h)
+    pure r
+  catch e =>
+    io (sqliteClose h)
+    throw e
+
+/-- One write call, one transaction. -/
+def write (p : String) (work : USize → HostM α) : HostM α :=
+  withDb p false fun h => do
+    io (sqliteExec h "begin")
+    try
+      let o ← work h
+      io (sqliteExec h "commit")
+      pure o
+    catch e =>
+      try io (sqliteExec h "rollback") catch _ => pure ()
+      throw e
+
+/-- PRAGMA data_version moves when ANOTHER connection commits, so it is asked on a connection kept read-only, one per
+path, closed before its file is removed or renamed; sqlite:query reads on it too. -/
+initialize watchedRef : IO.Ref (Std.HashMap String USize) ← IO.mkRef {}
+
+def watched (p : String) : HostM USize := do
+  match (← io watchedRef.get)[p]? with
+  | some h => pure h
+  | none =>
+    let h ← io (sqliteOpen p 1)
+    io (watchedRef.modify (·.insert p h))
+    pure h
+
+def unwatch (p : String) : HostM Unit := do
+  match (← io watchedRef.get)[p]? with
+  | some h => io (sqliteClose h); io (watchedRef.modify (·.erase p))
+  | none => pure ()
+
+def rm (p : String) : HostM Unit := do
+  try io (IO.FS.removeFile p) catch _ => pure ()
+
+def exists? (p : String) : HostM Bool := io (System.FilePath.pathExists p)
+
+inductive StepOut where
+  | answer (v : V)
+  | refuse (v : V)
+  | deny (d : V) (answer : V)
+
+def stepOne (h : USize) (n : Int) (kind sql : String) (ps : Array V) (guard : String) : HostM StepOut := do
+  if guard != "" then
+    if (← seq (m := HostM) (← query h guard #[] true)).size == 0 then return .answer (.q #[])
+  match kind with
+  | "exec" =>
+    let was ← changes h
+    if ps.size > 0 then step h sql ps true else io (sqliteExec h sql)
+    pure (.answer (.n ((← changes h) - was)))
+  | "rows" => pure (.answer (← query h sql ps true))
+  | "fix" =>
+    let was ← changes h
+    let mut before : Int := -1
+    for _ in [0:1000000] do
+      let c ← changes h
+      if c == before then break
+      before := c
+      step h sql ps true
+    pure (.answer (.n ((← changes h) - was)))
+  | "refuse" =>
+    let rows ← query h sql ps true
+    if (← seq (m := HostM) rows).size > 0 then pure (.refuse (.q #[.s "refused", .n n, rows])) else pure (.answer rows)
+  | "deny" =>
+    let rows ← query h sql ps true
+    if (← seq (m := HostM) rows).size > 0 then pure (.deny (.q #[.n n, rows]) rows) else pure (.answer rows)
+  | k => throw s!"no step of kind {k}"
+
+def runSteps (h : USize) (steps : Array V) : HostM V := do
+  let mut answers : Array V := #[]
+  let mut denied : Array V := #[]
+  let mut n : Int := 0
+  for stp in steps do
+    n := n + 1
+    let s ← seq (m := HostM) stp
+    let kind ← text s[0]!
+    let sql ← text s[1]!
+    let ps ← if s.size > 2 then seq (m := HostM) s[2]! else pure #[]
+    let guard ← if s.size > 3 && kind != "fix" then text s[3]! else pure ""
+    let o ← tryCatch (stepOne h n kind sql ps guard) fun e =>
+      throw s!"sqlite:program, step {n} ({kind}): {e} -- {sql.take 300}"
+    match o with
+    | .refuse v => return v
+    | .deny d a => denied := denied.push d; answers := answers.push a
+    | .answer a => answers := answers.push a
+  if denied.size > 0 then return .q #[.s "denied", .q denied]
+  pure (.q #[.s "committed", .q answers])
+
+def pad (w : Nat) (n : Int) : String := let s := toString n; "".pushn '0' (w - s.length) ++ s
+
+/-- The wall clock as ISO 8601 in milliseconds, UTC, as JavaScript's toISOString spells it (H. Hinnant's civil from days). -/
+def iso (ms : Int) : String :=
+  let days := ms / 86400000
+  let rem := ms % 86400000
+  let z := days + 719468
+  let era := z / 146097
+  let doe := z - era * 146097
+  let yoe := (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365
+  let doy := doe - (365 * yoe + yoe / 4 - yoe / 100)
+  let mp := (5 * doy + 2) / 153
+  let d := doy - (153 * mp + 2) / 5 + 1
+  let mo := if mp < 10 then mp + 3 else mp - 9
+  let y := yoe + era * 400 + (if mo ≤ 2 then 1 else 0)
+  s!"{pad 4 y}-{pad 2 mo}-{pad 2 d}T{pad 2 (rem / 3600000)}:{pad 2 (rem / 60000 % 60)}:{pad 2 (rem / 1000 % 60)}.{pad 3 (rem % 1000)}Z"
+
+/-- Whether a program's answer is <committed, ...>. -/
+def isCommitted : V → Bool
+  | .q a => match a.toList with
+    | .s "committed" :: _ => true
+    | _ => false
+  | _ => false
+
+def registrations : Std.HashMap String (V → HostM V) := Std.HashMap.ofList [
+  ("clock", fun _ => do pure (.s (iso (← io clockMs).toNat))),
+  ("carrier:cells", fun x => do
+      match ← io (Carrier.cells (← text x)) with
+      | .ok v => pure v
+      | .error e => throw e),
+  ("fs:read", fun x => do pure (.s (← io (IO.FS.readFile (← text x))))),
+  ("sqlite:scratch", fun x => withDb ":memory:" false fun h => do
+      io (sqliteExec h (← text (← nth x 0)))
+      query h (← text (← nth x 1)) (← seq (m := HostM) (← nth x 2)) false),
+  ("sqlite:query", fun x => do
+      query (← watched (← text (← nth x 0))) (← text (← nth x 1)) (← seq (m := HostM) (← nth x 2)) false),
+  ("sqlite:exec", fun x => do
+      let p ← text (← nth x 0)
+      let sql ← text (← nth x 1)
+      write p fun h => io (sqliteExec h sql)
+      pure (.s p)),
+  ("sqlite:run", fun x => do
+      let p ← text (← nth x 0)
+      let sql ← text (← nth x 1)
+      let rows ← seq (m := HostM) (← nth x 2)
+      write p fun h => do
+        let mut n : Int := 0
+        for r in rows do
+          tryCatch (step h sql (← seq (m := HostM) r) true) fun e => throw s!"{e} -- row {n + 1} of {rows.size}"
+          n := n + 1
+        pure (.n n)),
+  ("sqlite:program", fun x => do
+      let p ← text (← nth x 0)
+      let steps ← seq (m := HostM) (← nth x 1)
+      withDb p false fun h => do
+        io (sqliteExec h "begin")
+        try
+          let o ← runSteps h steps
+          io (sqliteExec h (if isCommitted o then "commit" else "rollback"))
+          pure o
+        catch e =>
+          try io (sqliteExec h "rollback") catch _ => pure ()
+          throw e),
+  ("sqlite:data_version", fun x => do
+      let rows ← query (← watched (← text x)) "pragma data_version" #[] false
+      match rows with
+      | .q #[.q #[.s v]] => pure (.n v.toInt!)
+      | v => throw s!"sqlite:data_version: {showV v}"),
+  ("sqlite:fresh", fun x => do
+      let p ← text x
+      unwatch p
+      for f in [p, p ++ "-wal", p ++ "-shm", p ++ "-journal"] do rm f
+      pure (.s p)),
+  ("sqlite:install", fun x => do
+      let build ← text (← nth x 0)
+      let p ← text (← nth x 1)
+      if ← exists? p then throw s!"sqlite:install refuses: {p} exists; a store that exists is changed in place, never overwritten by a fresh build"
+      unwatch build; unwatch p
+      io (IO.FS.rename build p)
+      pure (.s p)),
+  ("sqlite:copy", fun x => do
+      let src ← text (← nth x 0)
+      let dst ← text (← nth x 1)
+      if src == dst || !(← exists? src) then throw s!"sqlite:copy refuses: nothing to copy from {src} to {dst}"
+      unwatch dst
+      for f in [dst, dst ++ "-wal", dst ++ "-shm", dst ++ "-journal"] do rm f
+      withDb src true fun h => step h "vacuum into ?" #[.s dst] false
+      pure (.s dst)),
+  ("sqlite:replace", fun x => do
+      let build ← text (← nth x 0)
+      let p ← text (← nth x 1)
+      unwatch build; unwatch p; unwatch (p ++ ".prior")
+      if ← exists? p then
+        rm (p ++ ".prior")
+        io (IO.FS.rename p (p ++ ".prior"))
+      io (IO.FS.rename build p)
+      pure (.s p))
+]
+
+def reg (name : String) : Option (V → HostM V) := registrations[name]?
+
+end Platform

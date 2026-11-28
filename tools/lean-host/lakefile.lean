@@ -1,0 +1,69 @@
+/-
+The Lean host. Lean's own parser reads lambda's files as written (LambdaHost.Syntax: DEF, DOC and PART are Lean
+commands, the vocabulary Lean syntax), the one strict mu is a total Lean function of its fuel (LambdaHost.Mu), and the
+platform names are the other hosts' (LambdaHost.Platform), SQLite among them through Lean's C FFI (c/shim.c).
+
+  lake build                                      the kernel's files read and compiled with the host
+  AREST_CARRIERS=<base dir> lake exe kernel-laws  the kernel's laws, one by one, as every host's law run prints them
+  lake exe lambda-parse                           whether Lean's parser takes lambda's files as written, nothing evaluated
+
+SQLite is the amalgamation the Rust host builds (its libsqlite3-sys crate, which `cargo fetch` in tools/rust-host
+puts in Cargo's registry), so the two hosts link one SQLite; AREST_SQLITE_DIR names a directory holding sqlite3.c and
+sqlite3.h instead. Lean's own sysroot is freestanding (the headers its generated C needs, no C library), so the C is
+compiled by the platform's C compiler for the same target: GCC, MinGW-w64 on Windows.
+-/
+import Lake
+open Lake DSL System
+
+package «lean-host» where
+
+lean_lib LambdaHost where
+
+lean_lib Kernel where
+
+/-- The directory holding sqlite3.c and sqlite3.h: AREST_SQLITE_DIR, else the Rust host's libsqlite3-sys in Cargo's
+registry. -/
+def sqliteDir : IO FilePath := do
+  if let some d := ← IO.getEnv "AREST_SQLITE_DIR" then return d
+  let cargo ← match ← IO.getEnv "CARGO_HOME" with
+    | some c => pure (FilePath.mk c)
+    | none => pure (FilePath.mk ((← IO.getEnv "USERPROFILE").getD ((← IO.getEnv "HOME").getD ".")) / ".cargo")
+  let src := cargo / "registry" / "src"
+  if ← src.isDir then
+    for idx in ← src.readDir do
+      if ← idx.path.isDir then
+        for crate in ← idx.path.readDir do
+          if crate.fileName.startsWith "libsqlite3-sys-" then
+            let d := crate.path / "sqlite3"
+            if ← (d / "sqlite3.c").pathExists then return d
+  throw (IO.userError "no SQLite amalgamation: run `cargo fetch` in tools/rust-host, or set AREST_SQLITE_DIR")
+
+def cc : FilePath := "gcc"
+
+target sqlite3.o pkg : FilePath := do
+  let oFile := pkg.buildDir / "c" / "sqlite3.o"
+  let srcJob ← inputTextFile <| (← sqliteDir) / "sqlite3.c"
+  buildO oFile srcJob #["-O2", "-DSQLITE_THREADSAFE=0", "-DSQLITE_OMIT_LOAD_EXTENSION"] #[] cc
+
+target shim.o pkg : FilePath := do
+  let oFile := pkg.buildDir / "c" / "shim.o"
+  let srcJob ← inputTextFile <| pkg.dir / "c" / "shim.c"
+  buildO oFile srcJob #["-O2", "-I", (← sqliteDir).toString, "-I", (← getLeanIncludeDir).toString] #[] cc
+
+extern_lib leanhostc pkg := do
+  let s ← fetch <| pkg.target ``sqlite3.o
+  let h ← fetch <| pkg.target ``shim.o
+  buildStaticLib (pkg.staticLibDir / nameToStaticLib "leanhostc") #[s, h]
+
+-- whether Lean's parser takes lambda's files as written, nothing evaluated
+lean_exe «lambda-parse» where
+  root := `Parse
+  supportInterpreter := true
+
+@[default_target]
+lean_exe «kernel-laws» where
+  root := `Main
+  -- carrier:cells reads a text with Lean's own parser while the host runs, which interprets the imported grammar
+  supportInterpreter := true
+  -- lambda recurses past a default thread's stack, as on every host
+  moreLinkArgs := #["-Wl,--stack,1073741824"]
