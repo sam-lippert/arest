@@ -23,7 +23,8 @@
 //
 //   bun serve.js <app store directory>                         serve MCP on stdio
 //   bun serve.js <app store directory> --call <tool> <json>    one call, answered on stdout
-//   bun serve.js <app store directory> --http <port>           serve HTTP on the port, on 127.0.0.1
+//   bun serve.js <app store directory> --http <port>           serve HTTP on the port, on 127.0.0.1 (AREST_HTTP_HOST
+//                                                              names another address, 0.0.0.0 in a container)
 "use strict";
 const fs = require("fs");
 const A = require("./arest.js");
@@ -62,8 +63,7 @@ function fresh() {
   if (now === composed) return;
   store = A.Ev("k:serve_boot", A.CELLS.slice());
   composed = now;
-  process.stderr.write("serve: booted again over a store another check left, " + store.length + " cells
-");
+  process.stderr.write("serve: booted again over a store another check left, " + store.length + " cells\n");
 }
 
 // the store as a read is answered over: its populations read in the database (store:for_read)
@@ -202,7 +202,7 @@ const callerOf = (req) => req.headers.get("x-arest-caller") || "";
 // one request at a time, in the order they came, as the MCP lines are answered
 function http(port) {
   let last = Promise.resolve();
-  Bun.serve({ hostname: "127.0.0.1", port, fetch(req) {
+  Bun.serve({ hostname: A.path("AREST_HTTP_HOST", "127.0.0.1"), port, fetch(req) {
     const path = decodeURIComponent(new URL(req.url).pathname);
     const next = last.then(async () => {
       fresh();

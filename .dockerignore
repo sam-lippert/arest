@@ -1,0 +1,9 @@
+# the image holds what one served store reads, and nothing else
+*
+!arest
+!kernel
+!lambda
+!tools/js-runner/arest.js
+!tools/js-runner/registrations.js
+!tools/js-runner/serve.js
+!tools/js-runner/package.json
