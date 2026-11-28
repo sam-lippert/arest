@@ -357,6 +357,10 @@ Argument Length is a value type.
   The data type of Argument Length is integer.
 Declaration Order is a value type.
   The data type of Declaration Order is integer.
+Arity is a value type.
+  The data type of Arity is integer.
+Span Size is a value type.
+  The data type of Span Size is integer.
   <!-- Not the bare Order — too generic, and
        it collides with the first test app entity. This is the ordinal
        position of a fact type in its declaration source. -->
@@ -489,6 +493,11 @@ Reference Mode is of Reference Mode Type.
      and not transitive. -->
 Object Type is subtype of Object Type.
   Each Object Type, Object Type combination occurs at most once in the population of Object Type is subtype of Object Type.
+Object Type descends from Object Type. *
+  Each Object Type, Object Type combination occurs at most once in the population of Object Type descends from Object Type.
+  <!-- The indirect subtype (Halpin 6.5). The rows above are the graph's edges and
+       this is every path through them, derived (Derivation Rules, What a model
+       implies), so what a subtype inherits is read and no reader walks for it. -->
 Object Type is described to AI by prompt Text.
   Each Object Type, Text combination occurs at most once in the population of Object Type is described to AI by prompt Text.
 Object Type has World Assumption. +
@@ -621,6 +630,9 @@ Fact Type has Role.
   Each Fact Type has some Role.
   For each Role, exactly one Fact Type has that Role.
   It is possible that some Fact Type has more than one Role.
+Fact Type has Arity. *
+  Each Fact Type has at most one Arity.
+  <!-- Halpin: the arity of a fact type is the number of its roles. Derived. -->
 Fact Type has Declaration Order.
   Each Fact Type has at most one Declaration Order.
 Fact Type has Role Relationship.
@@ -706,6 +718,15 @@ Constraint Span has Position.
        through the one id space (the subtype), and the
        spanning UC is the pairhood uniqueness; no association
        provides identification. -->
+
+Role is functional. *
+  <!-- Halpin: a functional role is one a simple uniqueness constraint spans, so each
+       object that plays it plays it once, and the fact type is a function of that
+       role's player. Derived from the alethic uniqueness constraints. -->
+Role is mandatory. *
+  <!-- NORMA's Role IsMandatory: a simple mandatory role constraint spans it. The
+       mandatory an object type implies over its roles together is not one (Object
+       Type implies mandatory Constraint). Derived. -->
 
 ### Predicate
 <!-- A Predicate has no Name: Halpin's predicate has no
@@ -1044,6 +1065,12 @@ Constraint compares by Value Comparison Operator.
 Object Type implies mandatory Constraint.
   Each Object Type implies mandatory at most one Constraint.
   For each Constraint, at most one Object Type implies mandatory that Constraint.
+
+Constraint has Span Size. *
+  Each Constraint has at most one Span Size.
+Constraint is simple. *
+  <!-- Halpin's simple constraint, one that spans a single role, beside a compound
+       uniqueness or a disjunctive mandatory. Both derived from Constraint spans Role. -->
 
 ### Constraint Type (NORMA ConstraintType — one classifier carrying code, Name, Label, Family, and Violation Template)
 Constraint is of Constraint Type.
@@ -1560,6 +1587,28 @@ Derivation Rule depends on Derivation Rule. *
 * Derivation Rule1 reaches Derivation Rule3 if Derivation Rule1 depends on Derivation Rule2 and Derivation Rule2 reaches Derivation Rule3.
 
 
+
+### What a model implies
+
+<!-- What every reader of a model works out before it can use one: which types a type
+     is under, how many roles a fact type has, which roles are functional and which
+     mandatory. Worked out in a reader, each is worked out again by the next reader
+     and may be worked out otherwise; said here, it is a fact type of every store,
+     which the store derives and any reader reads. -->
+
+* Object Type1 descends from Object Type2 if Object Type1 is subtype of Object Type2.
+
+* Object Type1 descends from Object Type3 if Object Type1 is subtype of Object Type2 and Object Type2 descends from Object Type3.
+
+* Fact Type1 has Arity iff Arity is the count of Role1 where Fact Type1 has Role1.
+
+* Constraint1 has Span Size iff Span Size is the count of Role1 where Constraint1 spans Role1.
+
+* Constraint is simple iff that Constraint has Span Size 1.
+
+* Role is functional iff some Constraint spans that Role and that Constraint is simple and that Constraint is of Constraint Type 'UC' and that Constraint has modality of Modality Type 'Alethic'.
+
+* Role is mandatory iff some Constraint is of Constraint Type 'MC' and that Constraint has modality of Modality Type 'Alethic' and that Constraint is simple and that Constraint spans that Role and it is not true that some Object Type implies mandatory that Constraint.
 
 ** Constraint is semantic iff Constraint has modality of Modality Type 'Deontic' and Constraint has some Text and Constraint is not machine-decidable.
 
