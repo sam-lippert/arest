@@ -38,7 +38,8 @@ import java.util.Map;
 //
 //   java Serve <app store directory>                         serve MCP on stdio
 //   java Serve <app store directory> --call <tool> <json>    one call, answered on stdout
-//   java Serve <app store directory> --http <port>           serve HTTP on the port, on 127.0.0.1
+//   java Serve <app store directory> --http <port>           serve HTTP on the port, on 127.0.0.1 (AREST_HTTP_HOST names
+//                                                            another address, 0.0.0.0 in a container)
 public class Serve {
     static Object[] store;
     static final PrintStream OUT = utf8Out();
@@ -80,7 +81,7 @@ public class Serve {
         }
         if (args.length > 2 && "--http".equals(args[1])) {
             http(Integer.parseInt(args[2]));
-            System.err.println("serve: HTTP on 127.0.0.1:" + args[2]);
+            System.err.println("serve: HTTP on " + Reader.path("AREST_HTTP_HOST", "127.0.0.1") + ":" + args[2]);
             return;
         }
         BufferedReader in = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8));
@@ -245,7 +246,7 @@ public class Serve {
 
     // one request at a time, in the order they came, as the MCP lines are answered
     static void http(int port) throws Exception {
-        com.sun.net.httpserver.HttpServer s = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", port), 0);
+        com.sun.net.httpserver.HttpServer s = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress(Reader.path("AREST_HTTP_HOST", "127.0.0.1"), port), 0);
         s.createContext("/", ex -> {
             String path = ex.getRequestURI().getPath();
             fresh();

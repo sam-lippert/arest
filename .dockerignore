@@ -7,3 +7,7 @@
 !tools/js-runner/registrations.js
 !tools/js-runner/serve.js
 !tools/js-runner/package.json
+!tools/java-runner/*.java
+!tools/lib/sqlite-jdbc.jar
+!tools/lib/slf4j-api.jar
+!tools/lib/junit-platform-console-standalone.jar
