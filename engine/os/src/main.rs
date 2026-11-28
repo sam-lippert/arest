@@ -461,11 +461,18 @@ mod wire {
     use smoltcp::socket::tcp;
     use smoltcp::time::Instant;
     use smoltcp::wire::{EthernetAddress, HardwareAddress, IpCidr};
-    use uefi::proto::network::snp::{NetworkState, SimpleNetwork};
+    use uefi::proto::network::snp::{NetworkState, ReceiveFlags, SimpleNetwork};
     use uefi::boot::ScopedProtocol;
+
+    thread_local! {
+        // frames sent, so the console says whether the guest answers at all
+        static TX: std::cell::Cell<u64> = std::cell::Cell::new(0);
+    }
 
     struct SnpDevice {
         snp: ScopedProtocol<SimpleNetwork>,
+        // frames received, so the console says whether the network reaches the guest at all
+        frames: u64,
     }
 
     struct SnpRx(Vec<u8>);
@@ -483,7 +490,17 @@ mod wire {
             let r = f(&mut buf);
             // SNP transmit is async: fire, then reap the recycle
             // pointer so the firmware's queue never fills
-            if self.0.transmit(0, &buf, None, None, None).is_ok() {
+            let sent = self.0.transmit(0, &buf, None, None, None);
+            TX.with(|t| {
+                let n = t.get() + 1;
+                t.set(n);
+                if n <= 3 || n % 100 == 0 {
+                    println!("wire: sent {} ({} bytes, ethertype {:02x}{:02x}){}", n, len,
+                        buf.get(12).copied().unwrap_or(0), buf.get(13).copied().unwrap_or(0),
+                        if sent.is_err() { " refused by the firmware" } else { "" });
+                }
+            });
+            if sent.is_ok() {
                 let mut spins = 0u32;
                 loop {
                     match self.0.get_recycled_transmit_buffer_status() {
@@ -506,6 +523,11 @@ mod wire {
             let mut buf = vec![0u8; 1600];
             match self.snp.receive(&mut buf, None, None, None, None) {
                 Ok(n) => {
+                    self.frames += 1;
+                    if self.frames <= 3 || self.frames % 100 == 0 {
+                        println!("wire: frame {} ({} bytes, ethertype {:02x}{:02x})", self.frames, n,
+                            buf.get(12).copied().unwrap_or(0), buf.get(13).copied().unwrap_or(0));
+                    }
                     buf.truncate(n);
                     Some((SnpRx(buf), SnpTx(&self.snp)))
                 }
@@ -546,7 +568,7 @@ mod wire {
                     continue;
                 }
                 if snp.mode().state == NetworkState::INITIALIZED {
-                    dev = Some(SnpDevice { snp });
+                    dev = Some(SnpDevice { snp, frames: 0 });
                     break;
                 }
             }
@@ -563,6 +585,12 @@ mod wire {
         let mac = dev.snp.mode().current_address.0;
         let hw = EthernetAddress::from_bytes(&mac[..6]);
         println!("wire: SNP initialized, mac {}", hw);
+        // which frames the network hands up after initialize is the firmware's choice (the UEFI specification sets
+        // no default), so they are asked for: frames to this address, and broadcast, which ARP rides on
+        let before = dev.snp.mode().receive_filter_setting;
+        let asked = dev.snp.receive_filters(ReceiveFlags::UNICAST | ReceiveFlags::BROADCAST, ReceiveFlags::empty(), false, None);
+        println!("wire: receive filters {:#x} -> {:#x}{}", before, dev.snp.mode().receive_filter_setting,
+            if asked.is_err() { " (refused)" } else { "" });
 
         // no clock on bare firmware: a poll-counter millisecond fake
         // keeps smoltcp's timers ordered (retransmits are coarse; a
