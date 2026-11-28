@@ -69,7 +69,18 @@ def main(paths):
     differ = [p for p in paths if blobs[p] != blobs[first]]
     print("hosts: %d, %s" % (len(paths), "one document" if not differ else "DIFFER: " + ", ".join(
         os.path.basename(p) for p in differ) + " from " + os.path.basename(first)))
-    doc = json.loads(blobs[first])
+    # an object with two members of one name passes every validator, which parses first and keeps the last of them
+    duplicates = []
+
+    def pairs(items):
+        seen = set()
+        for k, _ in items:
+            if k in seen:
+                duplicates.append(k)
+            seen.add(k)
+        return dict(items)
+
+    doc = json.loads(blobs[first], object_pairs_hook=pairs)
     schemas = doc.get("components", {}).get("schemas", {})
     allrefs = refs(doc, [])
     dangling = sorted({r for r in allrefs if not resolve(doc, r)})
@@ -92,10 +103,12 @@ def main(paths):
     print("$refs that resolve: %s" % ("all" if not dangling else "NOT " + ", ".join(dangling[:5])))
     print("path parameters declared: %s" % ("all" if not undeclared else "NOT " + "; ".join(undeclared[:5])))
     print("operationIds distinct: %s" % ("yes" if not dup else "NO: " + ", ".join(dup[:5])))
+    print("object members distinct: %s" % ("yes" if not duplicates else "NO: %d repeated, %s" % (
+        len(duplicates), ", ".join(sorted(set(duplicates))[:5]))))
     under = [p for p in doc.get("paths", {}) if re.fullmatch(r"/arest/[a-z0-9-]+", p)]
     print("ui.do reads (reported): %d of %d path keys of the form /arest/{slug}; %d component schemas" % (
         len(under), len(doc.get("paths", {})), len(schemas)))
-    ok = not differ and valid == "valid" and not dangling and not undeclared and not dup
+    ok = not differ and valid == "valid" and not dangling and not undeclared and not dup and not duplicates
     return 0 if ok else 1
 
 
