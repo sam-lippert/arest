@@ -7960,7 +7960,7 @@ DEF("rmap:sdedges",
     S(A("COMP"), A("cat"), S(A("CONS"), S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(4)), K(A("T")))), S(A("CONS"), S(A("CONS"), S(A("COMP"), N(1), N(2)), S(A("COMP"), N(1), N(3)))), K(PHI()))), A("rmap:gmi")), S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(3), K(A("deep")))), S(A("CONS"), S(A("CONS"), S(A("COMP"), N(1), N(4)), N(2))), K(PHI()))), A("rmap:a6dec")))));
 
 DEF("rmap:otmeta",
-    A("system:otmeta"));
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("store:stored_fetch"), S(A("CONS"), K(A("stored:rmap:otmeta")), A("id"))), K(A("#")))), A("system:otmeta"), S(A("COMP"), A("store:stored_fetch"), S(A("CONS"), K(A("stored:rmap:otmeta")), A("id")))));
 DEF("rmap:otindep",
     S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(3), K(A("T")))), S(A("CONS"), N(1)), K(PHI()))), A("rmap:otmeta")));
 
@@ -12865,7 +12865,7 @@ DEF("orient:with_reads",
 DOC("<cells> to them with the kinds last, where they carry none.");
 DEF("orient:wr_kinds",
     S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("ast:fetch"), S(A("CONS"), K(A("state:otmeta")), A("id"))), K(A("#")))),
-       S(A("COMP"), A("apndr"), S(A("CONS"), A("id"), S(A("CONS"), K(A("CELL")), K(A("state:otmeta")), A("system:otmeta")))),
+       S(A("COMP"), A("apndr"), S(A("CONS"), A("id"), S(A("CONS"), K(A("CELL")), K(A("state:otmeta")), A("rmap:otmeta")))),
        A("id")));
 DOC("<scope, cells> to <instance, Domain> for each required instance and each Domain its most specific type belongs to.");
 DEF("orient:req_all",
@@ -25778,7 +25778,7 @@ DEF("compile:artifacts",
     S(A("COMP"), A("theta:flatten"), K(S(
         S(A("assim"), A("cands7"), A("cexp"), A("chainof"), A("childrenN"), A("colnames"), A("colpathsP"), A("coltabs"), A("ctab")),
         S(A("cts"), A("djrows"), A("evident"), A("fkrows"), A("g2"), A("gmi"), A("mi0")),
-        S(A("nmrows"), A("nreadings"), A("pidchains")),
+        S(A("nmrows"), A("nreadings"), A("otmeta"), A("pidchains")),
         S(A("pidfacts"), A("pkrows"), A("s1p"), A("tablects"), A("ucrows2"))))));
 DEF("compile:rmap_name",
     S(A("COMP"), N(1), N(1), N(1)));
@@ -25878,7 +25878,7 @@ DEF("compile:map_mask",
 DOC("AND THE MAP IS FOLDED IN THE ORDER ITS ARTIFACTS READ ONE ANOTHER. The fold took compile:artifacts in its alphabetical order, and an artifact read before its own turn derives itself without being stored: colnames read ctab, nreadings and pidchains, and through them twelve more, so most artifacts were derived several times. MEASURED over one app`s design state, the map alone: 40.1 s folded alphabetically, 18.1 s in this order, every artifact the same; each derived alone with the others stored sums to 17.3 s. The order is speed only, since an artifact not yet stored derives itself, so any order answers the same; it is the one the derivations were seen to read in (each artifact`s derivation, nothing stored, derives only those before it). The stored DEFs go back in compile:artifacts` order, which compile:map_defs pairs them by.");
 DEF("compile:artifacts_order",
     S(A("COMP"), A("theta:flatten"), K(S(
-        S(A("mi0"), A("djrows"), A("gmi"), A("chainof"), A("cands7"), A("nmrows"), A("nreadings"), A("s1p"), A("assim"), A("cts")),
+        S(A("mi0"), A("otmeta"), A("djrows"), A("gmi"), A("chainof"), A("cands7"), A("nmrows"), A("nreadings"), A("s1p"), A("assim"), A("cts")),
         S(A("childrenN"), A("evident"), A("pidfacts"), A("pidchains"), A("tablects"), A("colpathsP"), A("cexp"), A("ctab")),
         S(A("colnames"), A("fkrows"), A("g2"), A("pkrows"), A("coltabs"), A("ucrows2"))))));
 DOC("<cells, stored DEFs in compile:artifacts_order> to <cells, the DEFs in compile:artifacts` order>.");
