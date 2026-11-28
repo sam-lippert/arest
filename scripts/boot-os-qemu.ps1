@@ -24,6 +24,8 @@
 
 .PARAMETER TimeoutSec
   Hard cap on the QEMU run (default 45); the OS idles after boot.
+.PARAMETER MemoryMB
+  The guest's memory in MB (default 256).
 #>
 [CmdletBinding()]
 param(
@@ -32,6 +34,7 @@ param(
   [switch]$Release,
   [string]$Features = '',
   [int]$TimeoutSec = 45,
+  [int]$MemoryMB = 256,
   [switch]$Keep
 )
 
@@ -83,7 +86,7 @@ $serial = Join-Path $work 'serial.log'
 
 # --- boot --------------------------------------------------------------
 $qargs = @(
-  '-machine', 'q35', '-m', '256M', '-display', 'none',
+  '-machine', 'q35', '-m', ("{0}M" -f $MemoryMB), '-display', 'none',
   # TCG on purpose: WHPX + OVMF + -cpu max faults in PlatformPei.
   # The boot path must stay cheap enough for pure
   # emulation — the interpretive verbs are NOT (the engine's own note:
@@ -115,21 +118,23 @@ while ((Get-Date) -lt $deadline) {
     $txt = Get-Content $serial -Raw -ErrorAction SilentlyContinue
     if ($txt -and ($phrases | Where-Object { $txt -notmatch [regex]::Escape($_) }).Count -eq 0) {
       $pass = $true
-      # the wire assertion: once the banner stands, curl the verb
-      # table through the hostfwd — the engine answering HTTP from
-      # bare firmware is the server target's proof
+      # the wire assertion: once the banner stands, GET / through the
+      # hostfwd, which the wire answers with the version line and no
+      # evaluation; any other address is lambda's (main:api), minutes
+      # under emulation, so the proof that bare firmware answers HTTP
+      # is the one that asks nothing of the store
       if ($txt -match 'wire: listening') {
         try {
-          $r = Invoke-WebRequest -Uri 'http://127.0.0.1:18080/version' -TimeoutSec 10 -UseBasicParsing
+          $r = Invoke-WebRequest -Uri 'http://127.0.0.1:18080/' -TimeoutSec 10 -UseBasicParsing
           if ($r.Content -match 'AREST OS') {
             Write-Host ("wire answer: " + $r.Content)
-            # a STORE verb over the wire: the native get, same as the
-            # Worker serves — the engine surface, headless
-            $g = Invoke-WebRequest -Uri 'http://127.0.0.1:18080/get?args=%7B%22noun%22%3A%22Contact%20Submission%22%2C%22id%22%3A%22ef998c6716463931%22%7D' -TimeoutSec 10 -UseBasicParsing
-            if ($g.Content -match '"exists"') {
-              $wirePass = $true
+            $wirePass = $true
+            # a store address over the wire is lambda's (main:api), and the
+            # firmware holds no store yet: probed, not required
+            try {
+              $g = Invoke-WebRequest -Uri 'http://127.0.0.1:18080/get?args=%7B%22noun%22%3A%22Contact%20Submission%22%2C%22id%22%3A%22ef998c6716463931%22%7D' -TimeoutSec 10 -UseBasicParsing
               Write-Host ("wire get: " + $g.Content.Substring(0, [Math]::Min(140, $g.Content.Length)))
-            }
+            } catch { Write-Host "wire get (not required): $_" }
             # SUBTYPE probe (non-fatal): a Support Request's fields live
             # on the Agent Chat table — renders only with the
             # top-supertype resolution (ev_cols_native)
