@@ -18,7 +18,9 @@ out="$here/.laws"; mkdir -p "$out"
 list="${1:-}"; [ $# -gt 0 ] && shift
 hosts="${*:-java js cs rust wasm}"
 base="${AREST_CARRIERS:-$root/tools/base}"
-J="$root/tools/lib/sqlite-jdbc.jar;$root/tools/lib/slf4j-api.jar"
+# the JVM on Windows reads a classpath in Windows form, not the /c/... of this shell
+lib="$(cd "$root/tools/lib" && { pwd -W 2>/dev/null || pwd; })"
+J="$lib/sqlite-jdbc.jar;$lib/slf4j-api.jar"
 
 build() {
   case "$1" in
