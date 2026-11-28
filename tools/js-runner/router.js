@@ -257,7 +257,7 @@ if (httpPort !== "") {
     } catch (e) { out = [String(e.message), 500]; }
     return serve.respond(out[1], out[0]);
   } });
-  process.stderr.write("router: HTTP on 127.0.0.1:" + httpPort + "\n");
+  process.stderr.write("router: HTTP on " + A.path("AREST_HTTP_HOST", "127.0.0.1") + ":" + httpPort + "\n");
 }
 
 const inflight = new Set();

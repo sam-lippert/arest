@@ -254,7 +254,7 @@ if (require.main === module) {
     }, (e) => { process.stderr.write("serve: " + e.message + "\n"); process.exitCode = 1; });
   } else if (process.argv[3] === "--http") {
     http(Number(process.argv[4]));
-    process.stderr.write("serve: HTTP on 127.0.0.1:" + process.argv[4] + "\n");
+    process.stderr.write("serve: HTTP on " + A.path("AREST_HTTP_HOST", "127.0.0.1") + ":" + process.argv[4] + "\n");
   } else {
     const lines = require("readline").createInterface({ input: process.stdin });
     let last = Promise.resolve();
