@@ -242,7 +242,7 @@ setInterval(() => { for (const a of APPS.values()) a.restIfIdle(); }, 60000).unr
 // /<app>/<resource> to that app's server; an app the registry does not name is lambda's unknown resource
 const httpPort = A.path("AREST_HTTP_PORT", "");
 if (httpPort !== "") {
-  Bun.serve({ hostname: "127.0.0.1", port: Number(httpPort), async fetch(req) {
+  Bun.serve({ hostname: A.path("AREST_HTTP_HOST", "127.0.0.1"), port: Number(httpPort), async fetch(req) {
     const path = decodeURIComponent(new URL(req.url).pathname);
     const rest = path.startsWith("/") ? path.slice(1) : path;
     const i = rest.indexOf("/");
@@ -257,7 +257,7 @@ if (httpPort !== "") {
     } catch (e) { out = [String(e.message), 500]; }
     return serve.respond(out[1], out[0]);
   } });
-  process.stderr.write("router: HTTP on 127.0.0.1:" + httpPort + "\n");
+  process.stderr.write("router: HTTP on " + A.path("AREST_HTTP_HOST", "127.0.0.1") + ":" + httpPort + "\n");
 }
 
 const inflight = new Set();
