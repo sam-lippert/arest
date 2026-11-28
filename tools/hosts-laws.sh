@@ -75,7 +75,7 @@ for h in $hosts; do
     # Lean compiles the kernel's files with the host and runs each law as its law run does; lambda-parse reads every
     # lambda file as written, with Lean's own parser, evaluating nothing
     s=$(date +%s)
-    (cd "$root/tools/lean-host" && AREST_CARRIERS="$base" $lake exe kernel-laws) > "$out/lean.kernel.out" 2>&1
+    (cd "$root/tools/lean-host" && AREST_CARRIERS="$base" $lake exe kernel-tests) > "$out/lean.kernel.out" 2>&1
     printf "%-6s %-7s %6s %6s %8s\n" lean kernel "$(grep -cE '^test:' "$out/lean.kernel.out")" "$(grep -cE '^test:[^ ]+ T ' "$out/lean.kernel.out")" "$(( $(date +%s) - s ))"
     s=$(date +%s)
     (cd "$root/tools/lean-host" && $lake exe lambda-parse) > "$out/lean.parse.out" 2>&1
