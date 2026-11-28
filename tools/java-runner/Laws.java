@@ -37,6 +37,35 @@ public class Laws {
         long t = System.nanoTime();
         Object store = Arest.Ev("main:boot", Arest.CELLS.toArray());
         System.out.println("boot " + (System.nanoTime() - t) / 1000000 + " ms");
+        // AREST_CASES=<golden tsv> AREST_CASES_OUT=<file>: each case of the table answered over the store booted once,
+        // as main answers the address <case, name> (main:on over the booted store), one "<name>\tA(...)" a line; a
+        // bottom or an empty text is <refused>, as CasesTest records it.
+        String cases = Reader.path("AREST_CASES", "");
+        if (!cases.isEmpty()) {
+            StringBuilder sb = new StringBuilder();
+            int refused = 0, n = 0;
+            t = System.nanoTime();
+            for (String line : Files.readAllLines(Paths.get(cases), java.nio.charset.StandardCharsets.UTF_8)) {
+                int tab = line.indexOf('\t');
+                if (tab < 0) continue;
+                String name = line.substring(0, tab);
+                n++;
+                String s;
+                try {
+                    Object[] o = (Object[]) Arest.Ev("main:on", new Object[] { store, new Object[] { "case", name } });
+                    s = o.length > 0 ? show(o[0]).trim() : "";
+                } catch (Throwable e) {
+                    s = "";
+                }
+                if (s.isEmpty()) { s = "<refused>"; refused++; }
+                sb.append(name).append('\t');
+                spell(s, sb);
+                sb.append('\n');
+            }
+            Files.write(Paths.get(Reader.path("AREST_CASES_OUT", "cases.out")), sb.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            System.out.println(n + " cases, " + refused + " refused, " + (System.nanoTime() - t) / 1000000 + " ms");
+            System.exit(0);
+        }
         int bad = 0;
         for (String l : names) {
             t = System.nanoTime();
@@ -57,6 +86,15 @@ public class Laws {
 
     // A law's name has a colon, which Windows refuses in a path before any file is looked for; a name that is no
     // path is a law, not a list.
+    // a value as every host shows it: a sequence <a, b>, an atom its text
+    static String show(Object x) {
+        if (!(x instanceof Object[])) return String.valueOf(x);
+        StringBuilder o = new StringBuilder("<");
+        Object[] a = (Object[]) x;
+        for (int i = 0; i < a.length; i++) { if (i > 0) o.append(", "); o.append(show(a[i])); }
+        return o.append('>').toString();
+    }
+
     static void spell(Object x, StringBuilder o) {
         if (x instanceof Object[]) {
             Object[] a = (Object[]) x;
