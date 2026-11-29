@@ -245,4 +245,171 @@ theorem allLinks_iff_adm (S : Schema) (P : Population) (fs : List Functional) (t
       exists_false, false_or]
     exact navLinks_iff_adm S P fs typeOf c e n
 
+
+/-! ## Corollary 2 (Control-map nonredundancy)
+
+Any separately authored control map that holds every operationally admissible control and only those holds exactly
+the generated links: it adds nothing the model does not already say. -/
+
+theorem controlMap_nonredundant (S : Schema) (P : Population) (fs : List Functional) (typeOf : Entity → Option String)
+    (H : Caller → Entity → List Control)
+    (hH : ∀ c e k, k ∈ H c e ↔ AdmAll S P fs typeOf e c k) :
+    ∀ c e k, k ∈ H c e ↔ k ∈ allLinks S P fs typeOf c e := by
+  intro c e k
+  rw [hH, allLinks_iff_adm]
+
+/-! ## Corollary 3 (The view hierarchy)
+
+f is a child of g when a functional fact type maps f to g (a uniqueness constraint on f's role alone, the mapping's
+foreign key). Removing the parentless types round by round ranks every type; when removal stalls, the types left,
+which lie on or under a cycle of the child relation, share the rank at which it stalled. A parent's rank is below its
+child's, unless both stalled together. -/
+
+section Hierarchy
+variable {τ : Type} [DecidableEq τ] (par : τ → τ → Bool)
+
+/-- The types of R with no parent in R. -/
+def parentless (R : List τ) : List τ := R.filter fun t => !(R.any fun g => par t g)
+
+/-- Each type with its rank and whether it was ranked when removal stalled. -/
+def ranks : Nat → Nat → List τ → List (τ × Nat × Bool)
+  | 0, k, R => R.map fun t => (t, k, true)
+  | f + 1, k, R =>
+    match R with
+    | [] => []
+    | _ :: _ =>
+      let P0 := parentless par R
+      if P0 = [] then R.map fun t => (t, k, true)
+      else P0.map (fun t => (t, k, false)) ++ ranks f (k + 1) (R.filter fun t => !(P0.contains t))
+
+omit [DecidableEq τ] in
+theorem mem_parentless {R : List τ} {t : τ} :
+    t ∈ parentless par R ↔ t ∈ R ∧ ∀ g ∈ R, par t g = false := by
+  simp [parentless, List.mem_filter, List.any_eq_false]
+
+/-- What the ranking says of the types it is given: each entry is one of them, at rank k or later; every one of them
+has an entry (fuel allowing); and a parent among them is ranked below its child, or beside it when both stalled. -/
+theorem ranks_spec : ∀ (f k : Nat) (R : List τ),
+    (∀ e ∈ ranks par f k R, e.1 ∈ R ∧ k ≤ e.2.1) ∧
+    (R.length ≤ f → ∀ t ∈ R, ∃ kt st, (t, kt, st) ∈ ranks par f k R) ∧
+    (∀ t kt st, (t, kt, st) ∈ ranks par f k R → ∀ g ∈ R, par t g = true →
+      ∀ kg sg, (g, kg, sg) ∈ ranks par f k R → kg < kt ∨ (kg = kt ∧ st = true ∧ sg = true)) := by
+  intro f
+  induction f with
+  | zero =>
+    intro k R
+    refine ⟨?_, ?_, ?_⟩
+    · intro e he
+      simp only [ranks, List.mem_map] at he
+      obtain ⟨t, ht, rfl⟩ := he
+      exact ⟨ht, Nat.le_refl _⟩
+    · intro hl t ht
+      have : R = [] := List.eq_nil_of_length_eq_zero (by omega)
+      subst this; simp at ht
+    · intro t kt st ht g _ _ kg sg hg
+      simp only [ranks, List.mem_map, Prod.mk.injEq] at ht hg
+      obtain ⟨_, _, _, h1, h2⟩ := ht
+      obtain ⟨_, _, _, h3, h4⟩ := hg
+      exact Or.inr ⟨by omega, h2.symm, h4.symm⟩
+  | succ f ih =>
+    intro k R
+    cases R with
+    | nil => simp [ranks]
+    | cons r rs =>
+      by_cases h0 : parentless par (r :: rs) = []
+      · -- removal stalls: every type left shares rank k
+        have e : ranks par (f + 1) k (r :: rs) = (r :: rs).map fun t => (t, k, true) := by
+          simp only [ranks, h0, ite_true]
+        rw [e]
+        refine ⟨?_, ?_, ?_⟩
+        · intro e he
+          simp only [List.mem_map] at he
+          obtain ⟨t, ht, rfl⟩ := he
+          exact ⟨ht, Nat.le_refl _⟩
+        · intro _ t ht
+          exact ⟨k, true, List.mem_map.mpr ⟨t, ht, rfl⟩⟩
+        · intro t kt st ht g _ _ kg sg hg
+          simp only [List.mem_map, Prod.mk.injEq] at ht hg
+          obtain ⟨_, _, _, h1, h2⟩ := ht
+          obtain ⟨_, _, _, h3, h4⟩ := hg
+          exact Or.inr ⟨by omega, h2.symm, h4.symm⟩
+      · -- the parentless types take rank k, the rest are ranked from k + 1
+        obtain ⟨R, hR⟩ : ∃ R, R = r :: rs := ⟨_, rfl⟩
+        obtain ⟨P0, hP0⟩ : ∃ P0, P0 = parentless par R := ⟨_, rfl⟩
+        obtain ⟨R', hR'⟩ : ∃ R', R' = R.filter (fun t => !(P0.contains t)) := ⟨_, rfl⟩
+        have h0' : P0 ≠ [] := by rw [hP0, hR]; exact h0
+        have e : ranks par (f + 1) k (r :: rs) = P0.map (fun t => (t, k, false)) ++ ranks par f (k + 1) R' := by
+          rw [hR', hP0, hR]; simp only [ranks, h0, ite_false]
+        rw [e, ← hR]
+        obtain ⟨ih1, ih2, ih3⟩ := ih (k + 1) R'
+        have hR'sub : ∀ t ∈ R', t ∈ R := fun t ht => by rw [hR'] at ht; exact (List.mem_filter.mp ht).1
+        have hR'not : ∀ t ∈ R', t ∉ P0 := fun t ht hp => by
+          rw [hR'] at ht
+          have h1 := (List.mem_filter.mp ht).2
+          have hc : P0.contains t = true := List.contains_iff_mem.mpr hp
+          rw [hc] at h1
+          exact Bool.false_ne_true h1
+        have hP0R : ∀ t ∈ P0, t ∈ R ∧ ∀ g ∈ R, par t g = false := fun t ht => by
+          rw [hP0] at ht; exact (mem_parentless par).mp ht
+        refine ⟨?_, ?_, ?_⟩
+        · intro e he
+          rcases List.mem_append.mp he with he | he
+          · simp only [List.mem_map] at he
+            obtain ⟨t, ht, rfl⟩ := he
+            exact ⟨(hP0R t ht).1, Nat.le_refl _⟩
+          · have := ih1 e he
+            exact ⟨hR'sub _ this.1, by omega⟩
+        · intro hl t ht
+          by_cases hp : t ∈ P0
+          · exact ⟨k, false, List.mem_append.mpr (Or.inl (List.mem_map.mpr ⟨t, hp, rfl⟩))⟩
+          · have ht' : t ∈ R' := by
+              rw [hR']; exact List.mem_filter.mpr ⟨ht, by simp [hp]⟩
+            have hlen : R'.length < R.length := by
+              obtain ⟨x, hx⟩ := List.exists_mem_of_ne_nil P0 h0'
+              have hxR : x ∈ R := (hP0R x hx).1
+              rw [hR']
+              apply List.length_filter_lt_length_iff_exists.mpr
+              exact ⟨x, hxR, by simpa using hx⟩
+            obtain ⟨kt, st, h⟩ := ih2 (by omega) t ht'
+            exact ⟨kt, st, List.mem_append.mpr (Or.inr h)⟩
+        · intro t kt st ht g hgR hpar kg sg hg
+          rcases List.mem_append.mp ht with ht | ht
+          · -- t was parentless in R: no parent of it lies in R
+            simp only [List.mem_map, Prod.mk.injEq] at ht
+            obtain ⟨t', ht', h1, _, _⟩ := ht
+            rw [← h1] at hpar
+            have := (hP0R t' ht').2 g hgR
+            rw [hpar] at this; cases this
+          · have htk := (ih1 _ ht).2
+            rcases List.mem_append.mp hg with hg | hg
+            · -- the parent was parentless, ranked k, before t
+              simp only [List.mem_map, Prod.mk.injEq] at hg
+              obtain ⟨_, _, _, h3, _⟩ := hg
+              left; simp only at htk; omega
+            · have hgR' : g ∈ R' := (ih1 _ hg).1
+              exact ih3 t kt st ht g hgR' hpar kg sg hg
+
+/-- The view hierarchy: every type is ranked within as many rounds as there are types, and a parent is ranked below
+its child, or beside it when both lie where removal stalled. -/
+theorem viewHierarchy (T : List τ) :
+    (∀ t ∈ T, ∃ kt st, (t, kt, st) ∈ ranks par T.length 0 T) ∧
+    (∀ t kt st, (t, kt, st) ∈ ranks par T.length 0 T → ∀ g ∈ T, par t g = true →
+      ∀ kg sg, (g, kg, sg) ∈ ranks par T.length 0 T → kg < kt ∨ (kg = kt ∧ st = true ∧ sg = true)) :=
+  let h := ranks_spec par T.length 0 T
+  ⟨h.2.1 (Nat.le_refl _), h.2.2⟩
+
+end Hierarchy
+
+/-- The child relation of the hierarchy, from the functional fact types: f is a child of g when a functional fact type
+maps f's role to g. -/
+def childOf (fs : List Functional) (f g : String) : Bool := fs.any fun x => x.subject == f && x.object == g
+
+/-- Rank 0 of an acyclic schema: a customer's orders and an order's lines rank below it, the customer at 0. -/
+example : ranks (childOf [⟨"OrderIsPlacedByCustomer", "Order", "Customer"⟩, ⟨"LineIsOfOrder", "Line", "Order"⟩])
+    3 0 ["Line", "Order", "Customer"] = [("Customer", 0, false), ("Order", 1, false), ("Line", 2, false)] := by decide
+
+/-- A cycle stalls removal: two types that each map to the other share a rank, both marked stalled. -/
+example : ranks (childOf [⟨"AIsOfB", "A", "B"⟩, ⟨"BIsOfA", "B", "A"⟩, ⟨"CIsOfA", "C", "A"⟩])
+    3 0 ["A", "B", "C"] = [("A", 0, true), ("B", 0, true), ("C", 0, true)] := by decide
+
 end Admissibility
