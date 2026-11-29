@@ -3,7 +3,8 @@ The Lean host. Lean's own parser reads lambda's files as written (LambdaHost.Syn
 commands, the vocabulary Lean syntax), the one strict mu is a total Lean function of its fuel (LambdaHost.Mu), and the
 platform names are the other hosts' (LambdaHost.Platform), SQLite among them through Lean's C FFI (c/shim.c).
 
-  lake build                                      the kernel's files read and compiled with the host
+  lake build                                      the kernel's files read and compiled with the host, and every
+                                                  proof (LambdaHost.Admissibility, .Verbalization, .Finiteness) checked
   AREST_CARRIERS=<base dir> lake exe kernel-tests  the kernel's unit tests, one by one, as every host's test run prints them
   lake exe lambda-parse                           whether Lean's parser takes lambda's files as written, nothing evaluated
   AREST_CARRIERS=<base dir> lake exe lambda-tests <test...>  lambda's unit tests over the booted base, lambda read at run time
@@ -18,6 +19,8 @@ open Lake DSL System
 
 package «lean-host» where
 
+-- a default target, so that a plain `lake build` checks the proofs: a proof no executable imports is built only here
+@[default_target]
 lean_lib LambdaHost where
 
 lean_lib Kernel where

@@ -81,6 +81,15 @@ for h in $hosts; do
     s=$(date +%s)
     (cd "$root/tools/lean-host" && $lake exe lambda-parse) > "$out/lean.parse.out" 2>&1
     printf "%-6s %-7s %6s %6s %8s\n" lean parse "$(grep -cE '^\.\./\.\./' "$out/lean.parse.out")" "$(grep -cE '^\.\./\.\./.*definitions' "$out/lean.parse.out")" "$(( $(date +%s) - s ))"
+    # the proofs: lake build LambdaHost checks every proof module (no executable imports them). Each theorem
+    # declared there counts, and counts as expected only when the build completes and no module holds a sorry, an
+    # admit or an axiom of its own, read from the sources since a cached module's warnings need not be replayed
+    s=$(date +%s)
+    (cd "$root/tools/lean-host" && $lake build LambdaHost) > "$out/lean.proofs.out" 2>&1; built=$?
+    proofs="$root/tools/lean-host/LambdaHost"
+    n=$(cat "$proofs"/*.lean | grep -cE '^theorem ')
+    holes=$(cat "$proofs"/*.lean | grep -cE '\b(sorry|admit)\b|^axiom ')
+    printf "%-6s %-7s %6s %6s %8s\n" lean proofs "$n" "$( [ "$built" = 0 ] && [ "$holes" = 0 ] && echo "$n" || echo 0)" "$(( $(date +%s) - s ))"
     continue
   fi
   s=$(date +%s)
