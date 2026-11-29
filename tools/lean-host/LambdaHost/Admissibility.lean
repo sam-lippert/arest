@@ -412,4 +412,170 @@ example : ranks (childOf [⟨"OrderIsPlacedByCustomer", "Order", "Customer"⟩, 
 example : ranks (childOf [⟨"AIsOfB", "A", "B"⟩, ⟨"BIsOfA", "B", "A"⟩, ⟨"CIsOfA", "C", "A"⟩])
     3 0 ["A", "B", "C"] = [("A", 0, true), ("B", 0, true), ("C", 0, true)] := by decide
 
+
+/-! ## Proposition 2 (Single transition)
+
+The live step of a state machine is one transition per triggering event, taken in arrival order. Reconstruction folds
+the same transition over the event facts in the order of their occurrence time τ, a role of the event fact itself, so
+it is a function of the event facts: two arrivals of the same events replay alike, and replay is the live state
+whenever the events arrived in time order. -/
+
+/-- A triggering event: when it occurred (τ, a role of the fact) and the label it triggers. -/
+structure Event where
+  time : Nat
+  label : Label
+deriving DecidableEq, Repr
+
+/-- One transition: the first transition of the label whose source is the status, else the status as it was. -/
+def step (S : Schema) (s : Status) (ev : Event) : Status :=
+  match S.transitions.find? (fun t => t.label == ev.label && t.source == s) with
+  | some t => t.target
+  | none => s
+
+/-- The live machine: one step per event, in arrival order. -/
+def live (S : Schema) (s0 : Status) : List Event → Status
+  | [] => s0
+  | ev :: rest => live S (step S s0 ev) rest
+
+/-- Events ordered by occurrence time. -/
+def insertByTime (ev : Event) : List Event → List Event
+  | [] => [ev]
+  | x :: xs => if ev.time ≤ x.time then ev :: x :: xs else x :: insertByTime ev xs
+
+def sortByTime : List Event → List Event
+  | [] => []
+  | ev :: rest => insertByTime ev (sortByTime rest)
+
+/-- Reconstruction: the same step folded over the event facts in time order. -/
+def machine (S : Schema) (s0 : Status) (E : List Event) : Status := (sortByTime E).foldl (step S) s0
+
+/-- The live machine is the fold of single steps over the arrivals. -/
+theorem live_eq_foldl (S : Schema) (s0 : Status) (E : List Event) : live S s0 E = E.foldl (step S) s0 := by
+  induction E generalizing s0 with
+  | nil => rfl
+  | cons ev rest ih => simp [live, ih]
+
+theorem perm_insertByTime (ev : Event) (l : List Event) : (insertByTime ev l).Perm (ev :: l) := by
+  induction l with
+  | nil => exact List.Perm.refl _
+  | cons x xs ih =>
+    unfold insertByTime
+    split
+    · exact List.Perm.refl _
+    · exact (List.Perm.cons x ih).trans (List.Perm.swap ev x xs)
+
+theorem perm_sortByTime (l : List Event) : (sortByTime l).Perm l := by
+  induction l with
+  | nil => exact List.Perm.refl _
+  | cons ev rest ih => exact (perm_insertByTime ev _).trans (List.Perm.cons ev ih)
+
+/-- Sorted by time, no two events at one time. -/
+def Strict (l : List Event) : Prop := l.Pairwise fun x y => x.time < y.time
+
+theorem strict_insertByTime (ev : Event) (l : List Event) (h : Strict l) (hd : ∀ x ∈ l, x.time ≠ ev.time) :
+    Strict (insertByTime ev l) := by
+  induction l with
+  | nil => simp [insertByTime, Strict]
+  | cons x xs ih =>
+    unfold Strict at h
+    rw [List.pairwise_cons] at h
+    unfold insertByTime
+    split
+    · rename_i hle
+      have hne := hd x (by simp)
+      have hlt : ev.time < x.time := by omega
+      unfold Strict
+      rw [List.pairwise_cons]
+      refine ⟨?_, List.pairwise_cons.mpr h⟩
+      intro y hy
+      simp only [List.mem_cons] at hy
+      rcases hy with rfl | hy
+      · exact hlt
+      · exact Nat.lt_trans hlt (h.1 y hy)
+    · rename_i hle
+      have ih' := ih h.2 (fun y hy => hd y (by simp [hy]))
+      unfold Strict
+      rw [List.pairwise_cons]
+      refine ⟨?_, ih'⟩
+      intro y hy
+      have := (perm_insertByTime ev xs).mem_iff.mp hy
+      simp only [List.mem_cons] at this
+      rcases this with rfl | hy
+      · omega
+      · exact h.1 y hy
+
+theorem strict_sortByTime (l : List Event) (hn : (l.map Event.time).Nodup) : Strict (sortByTime l) := by
+  induction l with
+  | nil => simp [sortByTime, Strict]
+  | cons ev rest ih =>
+    simp only [List.map_cons, List.nodup_cons, List.mem_map] at hn
+    apply strict_insertByTime ev _ (ih hn.2)
+    intro x hx e
+    exact hn.1 ⟨x, (perm_sortByTime rest).mem_iff.mp hx, e⟩
+
+/-- Two lists sorted strictly by time that hold the same events are one list. -/
+theorem strict_perm_eq (l₁ l₂ : List Event) (h₁ : Strict l₁) (h₂ : Strict l₂) (hp : l₁.Perm l₂) :
+    l₁ = l₂ := by
+  induction l₁ generalizing l₂ with
+  | nil => exact List.Perm.nil_eq hp
+  | cons a t₁ ih =>
+    cases l₂ with
+    | nil => exact absurd hp.symm (by simp)
+    | cons b t₂ =>
+      unfold Strict at h₁ h₂
+      rw [List.pairwise_cons] at h₁ h₂
+      have hab : a = b := by
+        have ha : a ∈ b :: t₂ := hp.mem_iff.mp (by simp)
+        have hb : b ∈ a :: t₁ := hp.mem_iff.mpr (by simp)
+        simp only [List.mem_cons] at ha hb
+        rcases ha with ha | ha
+        · exact ha
+        · rcases hb with hb | hb
+          · exact hb.symm
+          · have := h₂.1 a ha
+            have := h₁.1 b hb
+            omega
+      subst hab
+      rw [ih t₂ h₁.2 h₂.2 (List.Perm.cons_inv hp)]
+
+/-- Proposition 2, reconstruction: replay is a function of the event facts. Two arrivals of the same events, no two at
+one time, replay to one status. -/
+theorem machine_perm (S : Schema) (s0 : Status) (E E' : List Event) (hp : E.Perm E')
+    (hn : (E.map Event.time).Nodup) :
+    machine S s0 E = machine S s0 E' := by
+  have hn' : (E'.map Event.time).Nodup := (hp.map Event.time).nodup_iff.mp hn
+  have he : sortByTime E = sortByTime E' :=
+    strict_perm_eq _ _ (strict_sortByTime E hn) (strict_sortByTime E' hn')
+      (((perm_sortByTime E).trans hp).trans (perm_sortByTime E').symm)
+  simp [machine, he]
+
+theorem sortByTime_strict (l : List Event) (h : Strict l) : sortByTime l = l :=
+  have hn : (l.map Event.time).Nodup := by
+    unfold Strict at h
+    induction l with
+    | nil => simp
+    | cons x xs ih =>
+      rw [List.pairwise_cons] at h
+      simp only [List.map_cons, List.nodup_cons, List.mem_map]
+      exact ⟨fun ⟨y, hy, e⟩ => by have := h.1 y hy; omega, ih h.2⟩
+  strict_perm_eq _ _ (strict_sortByTime l hn) h (perm_sortByTime l)
+
+/-- Proposition 2, the live step: where the events arrived in the order they occurred, replay is the live state. -/
+theorem machine_eq_live (S : Schema) (s0 : Status) (E : List Event) (h : Strict E) :
+    machine S s0 E = live S s0 E := by
+  simp [machine, sortByTime_strict E h, live_eq_foldl]
+
+/-- Where they arrived out of order, replay still says what their occurrence order makes of them: the live state of
+the same events arriving in time order. -/
+theorem machine_eq_live_sorted (S : Schema) (s0 : Status) (E : List Event) :
+    machine S s0 E = live S s0 (sortByTime E) := by
+  simp [machine, live_eq_foldl]
+
+/-- An order placed then shipped, arriving shipped first: the live machine ignores the early ship and ends placed;
+replay, in occurrence order, ends shipped. -/
+example : live ⟨[⟨"place", "new", "placed"⟩, ⟨"ship", "placed", "shipped"⟩], false⟩ "new"
+    [⟨2, "ship"⟩, ⟨1, "place"⟩] = "placed" := by decide
+example : machine ⟨[⟨"place", "new", "placed"⟩, ⟨"ship", "placed", "shipped"⟩], false⟩ "new"
+    [⟨2, "ship"⟩, ⟨1, "place"⟩] = "shipped" := by decide
+
 end Admissibility
