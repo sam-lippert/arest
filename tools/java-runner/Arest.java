@@ -626,7 +626,7 @@ public class Arest {
     static String bool(boolean b) { return b ? "T" : "F"; }
 
     static Object[] seq(Object x) {
-        if (!(x instanceof Object[])) throw new RuntimeException("expected sequence, got atom: " + x + where());
+        if (!(x instanceof Object[])) throw new RuntimeException("expected sequence, got atom: " + x);
         return (Object[]) x;
     }
 
@@ -768,8 +768,8 @@ public class Arest {
         // ntoa is LAMBDA -- DEF("ntoa"). Deleted here.
         // quote_str is LAMBDA -- DEF("quote_str"). Deleted here.
         // Backus 11.2.3: the last of <> is bottom
-        PRIMS.put("1r", x -> { Object[] a = seq(x); if (a.length == 0) throw new RuntimeException("1r of <>" + where()); return a[a.length - 1]; });
-        PRIMS.put("tlr", x -> { Object[] a = seq(x); if (a.length == 0) throw new RuntimeException("tlr of <>" + where());
+        PRIMS.put("1r", x -> { Object[] a = seq(x); if (a.length == 0) throw new RuntimeException("1r of <>"); return a[a.length - 1]; });
+        PRIMS.put("tlr", x -> { Object[] a = seq(x); if (a.length == 0) throw new RuntimeException("tlr of <>");
             Object[] r = new Object[a.length - 1];
             System.arraycopy(a, 0, r, 0, r.length); return r; });
     }
@@ -894,14 +894,6 @@ public class Arest {
         c[at]++;
     }
 
-    // under the profiler, the innermost named cells at a throw, which the unwinding would otherwise take with it
-    static String where() {
-        if (!PROFILE) return "";
-        StringBuilder b = new StringBuilder(" -- in");
-        for (int i = PSP - 1, k = 0; i >= 0 && k < 24; i--, k++) b.append(' ').append(PSTACK[i]);
-        return b.toString();
-    }
-
     // an error names the definitions it arose in, innermost first, as it unwinds out of them; the
     // first error's own message and frames are kept as the cause
     static final class Traced extends RuntimeException {
@@ -927,9 +919,9 @@ public class Arest {
     static Object Ev0(Object f, Object x) {
         if (f instanceof Long) {
             long n = (Long) f;
-            if (!(x instanceof Object[])) throw new RuntimeException("selector " + n + " on atom: " + x + where());
+            if (!(x instanceof Object[])) throw new RuntimeException("selector " + n + " on atom: " + x);
             Object[] xs = (Object[]) x;
-            if (n < 1 || n > xs.length) throw new RuntimeException("selector " + n + " out of range " + xs.length + where());
+            if (n < 1 || n > xs.length) throw new RuntimeException("selector " + n + " out of range " + xs.length);
             return xs[(int) n - 1];
         }
         if (f instanceof String) {
