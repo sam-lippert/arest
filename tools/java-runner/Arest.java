@@ -902,6 +902,17 @@ public class Arest {
         return b.toString();
     }
 
+    // an error names the definitions it arose in, innermost first, as it unwinds out of them; the
+    // first error's own message and frames are kept as the cause
+    static final class Traced extends RuntimeException {
+        final RuntimeException first;
+        final ArrayList<String> names = new ArrayList<String>();
+        Traced(RuntimeException e) { super(null, e, false, false); first = e; }
+        void add(String n) { if (names.size() < 24) names.add(n); }
+        @Override public String getMessage() { return first.getMessage() + " -- in " + String.join(" < ", names); }
+        @Override public String toString() { return first.getClass().getName() + ": " + getMessage(); }
+    }
+
     public static Object Ev(Object f, Object x) {
         if (PROFILE && f instanceof String) {
             if (PSP == PSTACK.length) PSTACK = java.util.Arrays.copyOf(PSTACK, PSP * 2);
@@ -924,7 +935,7 @@ public class Arest {
         if (f instanceof String) {
             String fn = (String) f;
             Object body = DEFS.get(fn);
-            if (body != null) {
+            if (body != null) try {
                 Function<Object, Object> fp = NO_OVERRIDE ? null : FASTPRIMS.get(fn);
                 if (fp != null) {
                     if (PROFILE) TWINUSE.computeIfAbsent(fn, k -> new long[1])[0]++;
@@ -965,7 +976,7 @@ public class Arest {
                 else if (root[1] >= MEMO_NAME_W) { if (st[1] * MEMO_EARNS < st[0]) st[2] = 1; memoForget(fn); }
                 if (++EVMEMON > 400000 || MEMOW >= MEMO_ALL_W) memoEmpty();
                 return v;
-            }
+            } catch (Traced t) { t.add(fn); throw t; } catch (RuntimeException e) { Traced t = new Traced(e); t.add(fn); throw t; }
             Function<Object, Object> prim = PRIMS.get(f);
             if (prim != null) return prim.apply(x);
             throw new RuntimeException("unresolved atom: " + f);

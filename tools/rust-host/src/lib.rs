@@ -404,6 +404,16 @@ pub fn profile(top: usize) -> Vec<(String, u64)> {
 
 // ---- mu ------------------------------------------------------------------------------------------
 
+/// an error names the definitions it arose in, innermost first, as it unwinds out of them, the first 24
+fn traced(e: String, name: &str) -> String {
+    const MARK: &str = " -- in ";
+    match e.rfind(MARK) {
+        None => format!("{}{}{}", e, MARK, name),
+        Some(i) if e[i + MARK.len()..].matches(" < ").count() < 23 => format!("{} < {}", e, name),
+        Some(_) => e,
+    }
+}
+
 pub fn ev(f: &V, x: &V) -> R {
     match f {
         V::N(n) => {
@@ -420,11 +430,11 @@ pub fn ev(f: &V, x: &V) -> R {
                     let key = if RECOMPUTE.with(|r| r.get()) { Some(arg_key(x)) } else { None };
                     if let Some(k) = &key { recomputed(s, k); }
                     STACK.with(|t| t.borrow_mut().push(s.clone()));
-                    let r = { let _pop = Pop; ev(&body, x) };
+                    let r = { let _pop = Pop; ev(&body, x).map_err(|e| traced(e, s)) };
                     if let Some(k) = key { first_seen(s, k, x, APPS.with(|n| n.get()) - before); }
                     return r;
                 }
-                return ev(&body, x);
+                return ev(&body, x).map_err(|e| traced(e, s));
             }
             if let Some(p) = PRIMS.with(|p| p.borrow().get(&**s).cloned()) { return p(x); }
             if let Some(r) = base_prim(s, x) { return r; }

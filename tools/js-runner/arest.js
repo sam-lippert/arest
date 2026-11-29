@@ -158,6 +158,14 @@ PRIMS.set("chars", (x) => { if (typeof x !== "string") throw new Error("chars of
 PRIMS.set("1r", (x) => { const a = seq(x); if (a.length === 0) throw new Error("1r of <>"); return a[a.length - 1]; });
 PRIMS.set("tlr", (x) => { const a = seq(x); if (a.length === 0) throw new Error("tlr of <>"); return a.slice(0, -1); });
 
+// an error names the definitions it arose in, innermost first, as it unwinds out of them, the first 24
+function traced(e, name) {
+  if (!(e instanceof Error)) e = new Error(String(e));
+  if (e.arestNames === undefined) { e.arestNames = []; e.arestFirst = e.message; }
+  if (e.arestNames.length < 24) { e.arestNames.push(name); e.message = e.arestFirst + " -- in " + e.arestNames.join(" < "); }
+  return e;
+}
+
 function Ev(f, x) {
   if (typeof f === "bigint") {
     if (!Array.isArray(x)) throw new Error("selector " + f + " on atom: " + show(x));
@@ -167,7 +175,7 @@ function Ev(f, x) {
   }
   if (typeof f === "string") {
     const body = DEFS.get(f);
-    if (body !== undefined) return Ev(body, x);
+    if (body !== undefined) { try { return Ev(body, x); } catch (e) { throw traced(e, f); } }
     const prim = PRIMS.get(f);
     if (prim !== undefined) return prim(x);
     throw new Error("unresolved atom: " + f);
