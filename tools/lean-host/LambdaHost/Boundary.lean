@@ -2,11 +2,15 @@
 The paper's Corollary 7 (Enumerable host boundary): the definitions a host supplies, the registered ones, are where
 unverified partial computation may enter, and nowhere else.
 
-DEFS is a list of named definitions, each compiled (a body in a total expression language, calling only definitions of
-lower rank: Definition 10's admitted compiled definition, its call graph acyclic) or registered (host code, any partial
-function). Evaluation is by fuel, as every host's mu is. Proved: an expression whose calls reach only compiled
-definitions evaluates within a fuel computed from it, so it is total; and the boundary, the registered definitions,
-is a filter over DEFS, so an evaluation that fails at every fuel has called a definition that is not compiled.
+DEFS is a list of named definitions, each compiled (a body in a total expression language whose calls of compiled
+definitions go to lower rank, its compiled call graph acyclic) or registered (host code, any partial function).
+Evaluation is by fuel, as every host's mu is. A compiled body may call a registered definition: lambda's compiled
+definitions call the registered platform names (storage, SQLite) throughout. Definition 10 as the paper writes it
+says a compiled definition depends only on admitted total base operations and compiled definitions, so lambda is
+wider than the definition, and the corollary lambda needs is the transitive one proved here: an expression all of
+whose reachable definitions, through compiled bodies, are compiled evaluates within a fuel computed from it, so it is
+total; and an evaluation that fails at every fuel reaches a definition that is not compiled, one the boundary filter
+over DEFS selects or one DEFS lacks.
 -/
 namespace Boundary
 
@@ -56,9 +60,20 @@ def calls : Expr → List String
 def Below (D : Defs) (r : Nat) (e : Expr) : Prop :=
   ∀ f ∈ calls e, ∃ k body, find D f = some (.compiled k body) ∧ k < r
 
-/-- DEFS is admitted: every compiled definition's body calls only compiled definitions of lower rank. -/
+/-- DEFS is admitted: a compiled definition's body calls compiled definitions only of lower rank, and may call
+definitions that are not compiled (registered ones) as it likes. -/
 def Admitted (D : Defs) : Prop :=
-  ∀ f k body, find D f = some (.compiled k body) → Below D k body
+  ∀ f k body, find D f = some (.compiled k body) → ∀ g ∈ calls body,
+    (∃ k' b', find D g = some (.compiled k' b') ∧ k' < k) ∨ (∀ k' b', find D g ≠ some (.compiled k' b'))
+
+/-- The definitions an expression reaches: those it calls, and those the bodies of the compiled ones it calls
+reach. -/
+inductive Reaches (D : Defs) : Expr → String → Prop
+  | direct {e f} : f ∈ calls e → Reaches D e f
+  | through {e g k body f} : g ∈ calls e → find D g = some (.compiled k body) → Reaches D body f → Reaches D e f
+
+/-- Every definition an expression reaches is compiled. -/
+def AllCompiled (D : Defs) (e : Expr) : Prop := ∀ f, Reaches D e f → ∃ k body, find D f = some (.compiled k body)
 
 /-- The host boundary: the registered definitions, a filter over DEFS. -/
 def boundary (D : Defs) : List String :=
@@ -101,41 +116,65 @@ theorem eval_mono_le (D : Defs) (n n' : Nat) (hle : n ≤ n') (e : Expr) (x w : 
   | refl => exact h
   | step _ ih => exact eval_mono D _ e x w ih
 
-/-- Corollary 7, totality: in an admitted DEFS, an expression whose calls reach only compiled definitions of rank
-below r evaluates within fuel r, for every argument. -/
+/-- Corollary 7, totality: in an admitted DEFS, an expression whose calls go to compiled definitions of rank below r,
+and all of whose reachable definitions are compiled, evaluates within fuel r, for every argument. -/
 theorem compiled_total (D : Defs) (hD : Admitted D) :
-    ∀ r e, Below D r e → ∀ x, ∃ v, eval D r e x = some v := by
+    ∀ r e, Below D r e → AllCompiled D e → ∀ x, ∃ v, eval D r e x = some v := by
   intro r
   induction r with
   | zero =>
-    intro e he x
+    intro e he _ x
     induction e generalizing x with
     | const n => exact ⟨n, rfl⟩
     | arg => exact ⟨x, rfl⟩
     | add a b iha ihb =>
-      obtain ⟨u, hu⟩ := iha (fun f hf => he f (by simp [calls, hf])) x
-      obtain ⟨w, hw⟩ := ihb (fun f hf => he f (by simp [calls, hf])) x
+      obtain ⟨u, hu⟩ := iha (fun f hf => he f (by simp [calls, hf]))
+        (fun f hf => by
+          cases hf with
+          | direct h => exact ‹AllCompiled D (.add a b)› f (.direct (by simp [calls, h]))
+          | through hg hgc hr => exact ‹AllCompiled D (.add a b)› f (.through (by simp [calls, hg]) hgc hr)) x
+      obtain ⟨w, hw⟩ := ihb (fun f hf => he f (by simp [calls, hf]))
+        (fun f hf => by
+          cases hf with
+          | direct h => exact ‹AllCompiled D (.add a b)› f (.direct (by simp [calls, h]))
+          | through hg hgc hr => exact ‹AllCompiled D (.add a b)› f (.through (by simp [calls, hg]) hgc hr)) x
       exact ⟨u + w, by simp only [eval] at hu hw ⊢; simp [evalE, hu, hw]⟩
     | call f a _ =>
       obtain ⟨k, body, _, hk⟩ := he f (by simp [calls])
       omega
   | succ r ihr =>
-    intro e he x
+    intro e he hall x
     induction e generalizing x with
     | const n => exact ⟨n, rfl⟩
     | arg => exact ⟨x, rfl⟩
     | add a b iha ihb =>
-      obtain ⟨u, hu⟩ := iha (fun f hf => he f (by simp [calls, hf])) x
-      obtain ⟨w, hw⟩ := ihb (fun f hf => he f (by simp [calls, hf])) x
+      have hsub : ∀ (c : Expr), (∀ f ∈ calls c, f ∈ calls (.add a b)) → AllCompiled D c := by
+        intro c hc f hf
+        cases hf with
+        | direct h => exact hall f (.direct (hc _ h))
+        | through hg hgc hr => exact hall f (.through (hc _ hg) hgc hr)
+      obtain ⟨u, hu⟩ := iha (fun f hf => he f (by simp [calls, hf]))
+        (hsub a (fun f hf => by simp [calls, hf])) x
+      obtain ⟨w, hw⟩ := ihb (fun f hf => he f (by simp [calls, hf]))
+        (hsub b (fun f hf => by simp [calls, hf])) x
       exact ⟨u + w, by simp only [eval] at hu hw ⊢; simp [evalE, hu, hw]⟩
     | call f a iha =>
-      obtain ⟨u, hu⟩ := iha (fun g hg => he g (by simp [calls, hg])) x
+      have hsubA : AllCompiled D a := by
+        intro g hg
+        cases hg with
+        | direct h => exact hall g (.direct (by simp [calls, h]))
+        | through hg' hgc hr => exact hall g (.through (by simp [calls, hg']) hgc hr)
+      obtain ⟨u, hu⟩ := iha (fun g hg => he g (by simp [calls, hg])) hsubA x
       obtain ⟨k, body, hf, hk⟩ := he f (by simp [calls])
-      -- the body calls below k ≤ r, so fuel r evaluates it
+      -- what the body reaches, the call reaches: all compiled
+      have hallB : AllCompiled D body := fun g hg => hall g (.through (by simp [calls]) hf hg)
+      -- so each of the body's calls is compiled, and admission puts it below k ≤ r
       have hb : Below D r body := fun g hg => by
-        obtain ⟨k', b', hg', hk'⟩ := hD f k body hf g hg
-        exact ⟨k', b', hg', by omega⟩
-      obtain ⟨v, hv⟩ := ihr body hb u
+        rcases hD f k body hf g hg with ⟨k', b', hg', hk'⟩ | hnc
+        · exact ⟨k', b', hg', by omega⟩
+        · obtain ⟨k', b', hg'⟩ := hallB g (.direct hg)
+          exact absurd hg' (hnc k' b')
+      obtain ⟨v, hv⟩ := ihr body hb hallB u
       refine ⟨v, ?_⟩
       simp only [eval] at hu ⊢
       simp [evalE, hu, hf, hv]
@@ -163,20 +202,20 @@ theorem below_some (D : Defs) (e : Expr) (h : ∀ f ∈ calls e, ∃ k body, fin
     · exact ⟨kg, bg, hg, by omega⟩
     · obtain ⟨k, body, e, hk⟩ := ha f hf; exact ⟨k, body, e, by omega⟩
 
-/-- Corollary 7, the boundary: in an admitted DEFS, an expression that fails to evaluate at every fuel calls a
-definition that is not compiled: one the boundary filter selects, or one DEFS lacks. -/
+/-- Corollary 7, the boundary: in an admitted DEFS, an expression that fails to evaluate at every fuel reaches,
+through compiled bodies, a definition that is not compiled: one the boundary filter selects, or one DEFS lacks. -/
 theorem failure_at_boundary (D : Defs) (hD : Admitted D) (e : Expr) (x : Nat)
     (h : ∀ n, eval D n e x = none) :
-    ∃ f ∈ calls e, ∀ k body, find D f ≠ some (.compiled k body) := by
+    ∃ f, Reaches D e f ∧ ∀ k body, find D f ≠ some (.compiled k body) := by
   apply Classical.byContradiction
   intro hno
-  have hall : ∀ f ∈ calls e, ∃ k body, find D f = some (.compiled k body) := by
+  have hall : AllCompiled D e := by
     intro f hf
     apply Classical.byContradiction
     intro hn
     exact hno ⟨f, hf, fun k body hfk => hn ⟨k, body, hfk⟩⟩
-  obtain ⟨r, hr⟩ := below_some D e hall
-  obtain ⟨v, hv⟩ := compiled_total D hD r e hr x
+  obtain ⟨r, hr⟩ := below_some D e (fun f hf => hall f (.direct hf))
+  obtain ⟨v, hv⟩ := compiled_total D hD r e hr hall x
   rw [h] at hv
   cases hv
 
@@ -189,13 +228,18 @@ theorem boundary_empty (D : Defs) (h : ∀ d ∈ D, ∃ k body, d.2 = .compiled 
 
 /-! ### Example -/
 
-/-- A compiled double, a compiled quadruple calling it, and a registered lookup that answers nothing for 0. -/
+/-- A compiled double, a compiled quadruple calling it, a registered lookup that answers nothing for 0, and a compiled
+definition that calls the lookup, as lambda's compiled definitions call the platform's registered names. -/
 def defs0 : Defs :=
   [("double", .compiled 0 (.add .arg .arg)), ("quad", .compiled 1 (.call "double" (.call "double" .arg))),
-   ("lookup", .registered fun n => if n = 0 then none else some (n - 1))]
+   ("lookup", .registered fun n => if n = 0 then none else some (n - 1)),
+   ("previous", .compiled 0 (.call "lookup" .arg))]
 
 example : boundary defs0 = ["lookup"] := by decide
 example : eval defs0 2 (.call "quad" .arg) 5 = some 20 := by decide
 example : eval defs0 2 (.call "lookup" .arg) 0 = none := by decide
+/-- A compiled definition fails where the registered one it reaches fails, and answers where it answers. -/
+example : eval defs0 2 (.call "previous" .arg) 0 = none := by decide
+example : eval defs0 2 (.call "previous" .arg) 5 = some 4 := by decide
 
 end Boundary
