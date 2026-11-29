@@ -341,7 +341,12 @@ pub fn register_all(lambda_path: &str) -> Result<(), String> {
         Ok(a(&p))
     })?;
     reg("sqlite:run", run)?;
-    reg("sqlite:query", |x| query(&*watched(&text(&at(x, 0)?)?)?, &text(&at(x, 1)?)?, &seq(&at(x, 2)?)?, false))?;
+    // a failed read names its statement, as sqlite:program's error names its step's
+    reg("sqlite:query", |x| {
+        let s = text(&at(x, 1)?)?;
+        query(&*watched(&text(&at(x, 0)?)?)?, &s, &seq(&at(x, 2)?)?, false)
+            .map_err(|e| format!("sqlite:query: {} -- {}", e, s.chars().take(300).collect::<String>().replace('\n', " ")))
+    })?;
     reg("sqlite:scratch", |x| {
         let db = open(":memory:", false)?;
         db.execute_batch(&text(&at(x, 0)?)?).map_err(err)?;
