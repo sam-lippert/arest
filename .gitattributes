@@ -17,6 +17,5 @@ kernel.agree -text
 # There is no expected-laws.txt: the law report's own verdict is the gate,
 # since a copy of its text falls behind every law added.
 engine/shared/expected-cases.tsv -text
-engine/shared/expected-root.txt -text
 engine/shared/scenarios.canon -text
 
