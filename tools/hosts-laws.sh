@@ -78,6 +78,7 @@ for h in $hosts; do
     s=$(date +%s)
     (cd "$root/tools/lean-host" && AREST_CARRIERS="$base" $lake exe kernel-tests) > "$out/lean.kernel.out" 2>&1
     printf "%-6s %-7s %6s %6s %8s\n" lean kernel "$(grep -cE '^test:' "$out/lean.kernel.out")" "$(grep -cE '^test:[^ ]+ T ' "$out/lean.kernel.out")" "$(( $(date +%s) - s ))"
+    kcounts="${kcounts:-} lean:$(grep -cE '^test:' "$out/lean.kernel.out")"
     s=$(date +%s)
     (cd "$root/tools/lean-host" && $lake exe lambda-parse) > "$out/lean.parse.out" 2>&1
     printf "%-6s %-7s %6s %6s %8s\n" lean parse "$(grep -cE '^\.\./\.\./' "$out/lean.parse.out")" "$(grep -cE '^\.\./\.\./.*definitions' "$out/lean.parse.out")" "$(( $(date +%s) - s ))"
@@ -95,6 +96,7 @@ for h in $hosts; do
   s=$(date +%s)
   ( export AREST_LAMBDA="$root/kernel" AREST_TESTS="$root/kernel.tests" AREST_SCENARIOS="$root/kernel.forms" AREST_CARRIERS="$base"; program "$h" ) > "$out/$h.kernel.out" 2>&1
   printf "%-6s %-7s %6s %6s %8s\n" "$h" kernel "$(grep -c ' [TF]$' "$out/$h.kernel.out")" "$(grep -c ' T$' "$out/$h.kernel.out")" "$(( $(date +%s) - s ))"
+  kcounts="${kcounts:-} $h:$(grep -c ' [TF]$' "$out/$h.kernel.out")"
   if [ -n "$list" ]; then
     s=$(date +%s)
     ( export AREST_LAMBDA="$root/arest" AREST_TESTS="$root/arest.tests" AREST_SCENARIOS="$root/engine/shared/scenarios.canon" AREST_CARRIERS="$base"; lawrun "$h" "$list" ) > "$out/$h.lambda.out" 2>&1
@@ -129,6 +131,13 @@ for h in $hosts; do
     fi
   fi
 done
+
+# every host runs the kernel's whole suite: a host that ran fewer tests than another (a stale build, a short read)
+# passed only what it ran, so the counts are held to one another
+if [ -n "${kcounts:-}" ]; then
+  n=$(for c in $kcounts; do echo "${c#*:}"; done | sort -u | wc -l)
+  if [ "$n" -gt 1 ]; then echo "kernel: HOSTS RAN DIFFERENT NUMBERS OF TESTS:$kcounts"; else echo "kernel: every host ran ${kcounts##*:} tests"; fi
+fi
 
 # the OpenAPI target: every host's document one byte string, valid OpenAPI 3.1, and what its consumers read
 if [ -n "${OPENAPI:-}" ] && [ -n "${docs:-}" ]; then
