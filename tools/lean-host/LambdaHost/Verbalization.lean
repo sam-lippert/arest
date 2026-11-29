@@ -6,26 +6,38 @@ compiled object verbalizes to compiles back to that object) is the one property 
 nf = verbalize ∘ compile ∘ parse is idempotent and nf(r) ∼ r for the kernel equivalence of compile ∘ parse. This
 is the step the paper's proof takes from NORMA.
 
-Part B is a model of the admitted families and the proof of that round trip for it: object-type declarations (an
-entity type and its reference mode, a value type, a subtype), elementary fact-type readings of any arity, asserted or
-derived, and the constraints that set a quantifier (at most one, exactly one, some) before the second role of a
-binary reading. A sentence is a list of tokens: a keyword phrase is one token, as the reader's lexer makes it, and
-the lexical condition of Definition 4 (a declared name holds no formal item) is what lets the lexer do so. The family
-is chosen by the keywords alone; a reading's nouns and predicate text are told apart by a segmentation, and the proof
-holds for any segmentation with two properties: a well-formed reading's words split back into it, and a noun followed by
-text splits back into that noun and that text.
+Part B is a model of the admitted families, in the surface forms of the reader's grammar (readings/forml2-grammar.md),
+and the proof of that round trip for it:
+  - object types: an entity type and its reference mode, a value type, a subtype, mutually exclusive subtypes;
+  - elementary fact-type readings of any arity, asserted or derived, whose roles after the first may bind an
+    adjective with NORMA's hyphen ("Value Range has lower- Bound");
+  - a quantifier before the second role of a binary reading: uniqueness (at most one, exactly one), mandatory (at
+    least one, some) and frequency (at most n, at least n, at least n and at most m);
+  - uniqueness over a combination of roles ("Each A, B combination occurs at most once in the population of …");
+  - the eight ring constraints said after a reading ("Job blocks Job is irreflexive");
+  - a value constraint ("The possible values of Severity are 'error', 'warning', 'info'");
+  - exclusion, exclusive-or and inclusive-or over clauses of one subject ("For each X, at most one of the following
+    holds: that X …; that X …");
+  - subset ("If some A … some B then that A … that B") and equality (two readings joined by "if and only if");
+  - a deontic modality over any constraint ("It is obligatory that", "It is forbidden that").
+A sentence is a list of tokens: a keyword phrase is one token, and a quoted literal and a reference mode each one, as
+the reader's lexer makes them; the lexical condition of Definition 4 (a declared name holds no formal item) is what
+lets the lexer do so. The family is chosen by the keywords alone; a reading's nouns and predicate text are told apart
+by a segmentation, and the proof holds for any segmentation with two properties: a well-formed reading's words split
+back into it, and a noun followed by text splits back into that noun and that text.
 
 Part C gives two segmentations with those properties proved. C1 tells noun words from predicate words by a
 classifier. C2 is the precursor's (GraphDL's toPredicate over nounListToRegex): the vocabulary's declared noun names
 matched longest first on word boundaries, the rest predicate text. Its condition is local and checkable: at each role
 the longest declared noun matching there is that role's noun, and inside predicate text no declared noun matches.
 
-Not covered, and so still the paper's claim alone: the lexer (that the lexical condition makes keyword phrases
-tokens), the hyphen that binds an adjective to a noun, objectification, derivation readings, state-machine readings,
-the other constraint kinds (frequency, ring, value comparison, subset, equality, exclusion, value, cardinality) and
-their modality. A sentence whose compiled object drops a clause (a prohibition whose last clause compares two values,
-which compiles to a population restriction holding nothing of the comparison) is outside every family here: its
-round trip fails in the compile, not the verbalizer, and Part A says that is where it must be settled.
+Not covered, and so still the paper's claim alone: the lexer itself (that the lexical condition makes keyword phrases
+tokens); a hyphen-bound adjective on a reading's first role, or on a role that a quantifier, a subset or a clause
+names; clauses whose subject is not their first role ("some X meters as that X"); subset and equality over readings
+of other than two roles; value comparison; objectification; derivation readings; state-machine readings. A sentence
+whose compiled object drops a clause (a prohibition whose last clause compares two values, which compiles to a
+population restriction holding nothing of the comparison) is outside every family here: its round trip fails in the
+compile, not the verbalizer, and Part A says that is where it must be settled.
 -/
 namespace Verbalization
 
@@ -80,13 +92,43 @@ end Canonical
 
 /-! ## Part B: the admitted families, and their round trip -/
 
+/-- The quantifier before a binary reading's second role: uniqueness (at most one, exactly one), mandatory (at
+least one, some) and frequency (at most n, at least n, at least n and at most m). -/
 inductive Quant where
   | atMostOne
   | exactlyOne
+  | atLeastOne
   | some
+  | atMost (n : Nat)
+  | atLeast (n : Nat)
+  | between (n m : Nat)
 deriving DecidableEq, Repr
 
-/-- The formal items: each keyword phrase is one token. -/
+/-- The ring adjectives, said after a reading: "… is irreflexive". -/
+inductive Ring where
+  | irreflexive
+  | asymmetric
+  | antisymmetric
+  | symmetric
+  | intransitive
+  | transitive
+  | acyclic
+  | reflexive
+deriving DecidableEq, Repr
+
+/-- How many of a list of clauses hold: exclusion, exclusive-or, inclusive-or. -/
+inductive Holds where
+  | atMostOne
+  | exactlyOne
+  | atLeastOne
+deriving DecidableEq, Repr
+
+inductive Deon where
+  | obligatory
+  | forbidden
+deriving DecidableEq, Repr
+
+/-- The formal items: each keyword phrase is one token, as the reader's lexer makes it. -/
 inductive Kw where
   | each
   | quant (q : Quant)
@@ -94,12 +136,37 @@ inductive Kw where
   | isAValueType
   | isASubtypeOf
   | derived
+  /-- "is irreflexive" and the rest -/
+  | ring (k : Ring)
+  /-- "The possible values of", then "are" -/
+  | possibleValuesOf
+  | are
+  /-- "For each", then "at most one of the following holds:" and the rest, each clause opening "that" -/
+  | forEach
+  | holds (h : Holds)
+  | that
+  | semi
+  /-- "If some", "some", "then that" -/
+  | ifSome
+  | someKw
+  | thenThat
+  | iff
+  | comma
+  /-- "combination occurs at most once in the population of" -/
+  | combination
+  | lbrace
+  | rbrace
+  | mutuallyExclusiveSubtypesOf
+  /-- "It is obligatory that", "It is forbidden that" -/
+  | deon (d : Deon)
 deriving DecidableEq, Repr
 
 inductive Tok where
   | kw (k : Kw)
   | word (w : String)
   | ref (mode : String)
+  /-- a quoted literal: 'error' -/
+  | lit (v : String)
 deriving DecidableEq, Repr
 
 abbrev Words := List String
@@ -114,24 +181,107 @@ deriving DecidableEq, Repr
 
 def Reading.words (r : Reading) : Words := r.head ++ (r.mids.flatMap fun m => m.1 ++ m.2) ++ r.tail
 
+/-! ### Hyphen binding
+
+NORMA's hyphen binds an adjective to the noun after it: "Value Range has lower- Bound" plays Bound in a role whose
+name is lower Bound, and "Person has first- given Name" binds "first given". The lexer splits the hyphen off its word,
+so a bound adjective is its words with "-" after the first of them. A reading's roles after its first noun may each
+carry one. -/
+
+/-- A reading whose roles after the first may bind an adjective: each is its predicate text, its adjective (none
+when empty) and its noun. -/
+structure BReading where
+  head : Words
+  mids : List (Words × Words × Words)
+  tail : Words
+deriving DecidableEq, Repr
+
+/-- An adjective as it is said: "-" after its first word. -/
+def hyph : Words → Words
+  | [] => []
+  | w :: ws => w :: "-" :: ws
+
+/-- The reading as words split by nouns, an adjective said as part of the text before its noun. -/
+def BReading.unbind (r : BReading) : Reading :=
+  ⟨r.head, r.mids.map (fun m => (m.1 ++ hyph m.2.1, m.2.2)), r.tail⟩
+
+def BReading.words (r : BReading) : Words := r.unbind.words
+
+/-- The text before a bound adjective, and the adjective: everything from the word the first "-" follows. -/
+def splitHyph : Words → Words × Words
+  | [] => ([], [])
+  | [w] => ([w], [])
+  | w :: y :: rest => if y = "-" then ([], w :: rest) else let p := splitHyph (y :: rest); (w :: p.1, p.2)
+
+def bind (r : Reading) : BReading :=
+  ⟨r.head, r.mids.map (fun m => ((splitHyph m.1).1, (splitHyph m.1).2, m.2)), r.tail⟩
+
+/-- An adjective's first word is not "-". -/
+def adjOK : Words → Bool
+  | [] => true
+  | w :: _ => w != "-"
+
+/-- A role's text holds no "-", and its adjective's first word is not "-". -/
+def hyphOK (m : Words × Words × Words) : Bool := !(m.1.contains "-") && adjOK m.2.1
+
+def wfHyph (r : BReading) : Bool := r.mids.all hyphOK
+
+/-- A reading with no adjective. -/
+def BReading.plain (r : Reading) : BReading := ⟨r.head, r.mids.map (fun m => (m.1, [], m.2)), r.tail⟩
+
+/-! ### The objects and their primary readings -/
+
 inductive Obj where
   | entityType (n : Words) (refMode : String)
   | valueType (n : Words)
   | subtype (sub sup : Words)
-  | factType (r : Reading) (derived : Bool)
+  /-- {A, B} are mutually exclusive subtypes of C -/
+  | exclusiveSubtypes (subs : List Words) (sup : Words)
+  /-- The possible values of N are 'v1', 'v2' -/
+  | values (n : Words) (vs : List String)
+  | factType (r : BReading) (derived : Bool)
   /-- Each a pred q b tail: the quantifier q before the second role of the binary reading a pred b tail. -/
   | quantified (q : Quant) (a pred b tail : Words)
+  /-- Each N1, N2 combination occurs at most once in the population of the reading -/
+  | combination (ns : List Words) (r : BReading)
+  /-- the reading is irreflexive, and the rest -/
+  | ring (k : Ring) (r : BReading)
+  /-- For each X, h of the following holds: that X c1; that X c2 -/
+  | choice (h : Holds) (x : Words) (clauses : List Words)
+  /-- If some a p some b then that a q that b -/
+  | subset (a p b q : Words)
+  /-- the first reading if and only if the second -/
+  | equality (r1 r2 : BReading)
+  /-- It is obligatory that, or forbidden that, a constraint -/
+  | deontic (d : Deon) (o : Obj)
 deriving DecidableEq, Repr
 
 def ws (w : Words) : List Tok := w.map Tok.word
+
+/-- Chunks said with a separator between each two. -/
+def sepBy (sep : Tok) : List (List Tok) → List Tok
+  | [] => []
+  | x :: xs => x ++ xs.flatMap (sep :: ·)
+
+def clause (x c : Words) : List Tok := .kw .that :: ws (x ++ c)
 
 /-- The primary reading of each object. -/
 def verbalize : Obj → List Tok
   | .entityType n m => ws n ++ [.ref m, .kw .isAnEntityType]
   | .valueType n => ws n ++ [.kw .isAValueType]
   | .subtype a b => ws a ++ .kw .isASubtypeOf :: ws b
+  | .exclusiveSubtypes subs sup =>
+    .kw .lbrace :: (sepBy (.kw .comma) (subs.map ws) ++ .kw .rbrace :: .kw .mutuallyExclusiveSubtypesOf :: ws sup)
+  | .values n vs => .kw .possibleValuesOf :: (ws n ++ .kw .are :: vs.map .lit)
   | .factType r d => ws r.words ++ (if d then [.kw .derived] else [])
   | .quantified q a p b t => .kw .each :: (ws (a ++ p) ++ .kw (.quant q) :: ws (b ++ t))
+  | .combination ns r => .kw .each :: (sepBy (.kw .comma) (ns.map ws) ++ .kw .combination :: ws r.words)
+  | .ring k r => ws r.words ++ [.kw (.ring k)]
+  | .choice h x cs => .kw .forEach :: (ws x ++ .kw (.holds h) :: sepBy (.kw .semi) (cs.map (clause x)))
+  | .subset a p b q =>
+    .kw .ifSome :: (ws (a ++ p) ++ .kw .someKw :: (ws b ++ .kw .thenThat :: (ws (a ++ q) ++ .kw .that :: ws b)))
+  | .equality r1 r2 => ws r1.words ++ .kw .iff :: ws r2.words
+  | .deontic d o => .kw (.deon d) :: verbalize o
 
 /-! ### The pieces every segmentation shares -/
 
@@ -146,10 +296,26 @@ def breakKw : List Tok → List Tok × Option (Kw × List Tok)
   | .kw k :: rest => ([], some (k, rest))
   | t :: rest => let r := breakKw rest; (t :: r.1, r.2)
 
+/-- The tokens before the first occurrence of one keyword, and what follows it. -/
+def breakAt (k : Kw) : List Tok → Option (List Tok × List Tok)
+  | [] => none
+  | t :: rest => if t = .kw k then some ([], rest) else (breakAt k rest).map fun p => (t :: p.1, p.2)
+
+/-- A list of tokens cut at each separator: its first chunk and the rest. -/
+def splitTok (sep : Tok) : List Tok → List Tok × List (List Tok)
+  | [] => ([], [])
+  | t :: rest => let r := splitTok sep rest; if t = sep then ([], r.1 :: r.2) else (t :: r.1, r.2)
+
 /-- The words of tokens that are all words. -/
 def words? : List Tok → Option Words
   | [] => some []
   | .word w :: rest => (words? rest).map (w :: ·)
+  | _ => none
+
+/-- The values of tokens that are all literals. -/
+def lits? : List Tok → Option (List String)
+  | [] => some []
+  | .lit v :: rest => (lits? rest).map (v :: ·)
   | _ => none
 
 /-- The noun of an entity type and its reference mode: words, then the mode. -/
@@ -157,6 +323,26 @@ def entityPre : List Tok → Option (Words × String)
   | [.ref m] => some ([], m)
   | .word w :: rest => (entityPre rest).map fun p => (w :: p.1, p.2)
   | _ => none
+
+/-- What follows a prefix. -/
+def stripPrefix : Words → Words → Option Words
+  | [], w => some w
+  | a :: as, b :: bs => if a = b then stripPrefix as bs else none
+  | _ :: _, [] => none
+
+/-- Each chunk's words, where all are. -/
+def allWords : List (List Tok) → Option (List Words)
+  | [] => some []
+  | c :: cs => do let w ← words? c; let r ← allWords cs; pure (w :: r)
+
+/-- Each clause "that x c", its c. -/
+def clauses (x : Words) : List (List Tok) → Option (List Words)
+  | [] => some []
+  | c :: cs => do
+    let w ← (match c with | .kw .that :: rest => words? rest | _ => none)
+    let c' ← stripPrefix x w
+    let r ← clauses x cs
+    pure (c' :: r)
 
 /-- The words that follow a reading's first noun: each further role's text and noun, then the tail. -/
 def restOf (ms : List (Words × Words)) (tl : Words) : Words := (ms.flatMap fun m => m.1 ++ m.2) ++ tl
@@ -186,10 +372,65 @@ theorem words_ws (w : Words) : words? (ws w) = some w := by
   | nil => rfl
   | cons x xs ih => simp [ws, words?] at ih ⊢; simp [ih]
 
+theorem lits_map (vs : List String) : lits? (vs.map .lit) = some vs := by
+  induction vs with
+  | nil => rfl
+  | cons v vs ih => simp [lits?, ih]
+
 theorem entityPre_ws (w : Words) (m : String) : entityPre (ws w ++ [.ref m]) = some (w, m) := by
   induction w with
   | nil => rfl
   | cons x xs ih => simp [ws, entityPre] at ih ⊢; simp [ih]
+
+theorem stripPrefix_append (x c : Words) : stripPrefix x (x ++ c) = some c := by
+  induction x with
+  | nil => rfl
+  | cons a as ih => simp [stripPrefix, ih]
+
+theorem breakAt_append (k : Kw) (x rest : List Tok) (hx : .kw k ∉ x) :
+    breakAt k (x ++ .kw k :: rest) = some (x, rest) := by
+  induction x with
+  | nil => simp [breakAt]
+  | cons t ts ih =>
+    have ht : t ≠ .kw k := fun e => hx (by simp [e])
+    have hts : .kw k ∉ ts := fun h => hx (by simp [h])
+    simp [breakAt, ht, ih hts]
+
+theorem splitTok_append (sep : Tok) (x rest : List Tok) (hx : sep ∉ x) :
+    splitTok sep (x ++ rest) = (x ++ (splitTok sep rest).1, (splitTok sep rest).2) := by
+  induction x with
+  | nil => rfl
+  | cons t ts ih =>
+    have ht : t ≠ sep := fun e => hx (by simp [e])
+    have hts : sep ∉ ts := fun h => hx (by simp [h])
+    simp [splitTok, ht, ih hts]
+
+theorem splitTok_sepBy (sep : Tok) (x : List Tok) (xs : List (List Tok)) (h : ∀ y ∈ x :: xs, sep ∉ y) :
+    splitTok sep (sepBy sep (x :: xs)) = (x, xs) := by
+  induction xs generalizing x with
+  | nil =>
+    have := splitTok_append sep x [] (h x (by simp))
+    simpa [sepBy, splitTok] using this
+  | cons y ys ih =>
+    have hy : ∀ z ∈ y :: ys, sep ∉ z := fun z hz => h z (List.mem_cons_of_mem _ hz)
+    have e : sepBy sep (x :: y :: ys) = x ++ sep :: sepBy sep (y :: ys) := by simp [sepBy]
+    rw [e, splitTok_append sep x _ (h x (by simp))]
+    have hs : splitTok sep (sep :: sepBy sep (y :: ys)) = ([], y :: ys) := by
+      simp only [splitTok, ih y hy, ite_true]
+    rw [hs]
+    simp
+
+theorem allWords_map (l : List Words) : allWords (l.map ws) = some l := by
+  induction l with
+  | nil => rfl
+  | cons w l ih => simp [allWords, words_ws, ih]
+
+theorem clauses_map (x : Words) (cs : List Words) : clauses x (cs.map (clause x)) = some cs := by
+  induction cs with
+  | nil => rfl
+  | cons c cs ih => simp [clauses, clause, words_ws, stripPrefix_append, ih]
+
+theorem ws_no_kw (w : Words) (k : Kw) : .kw k ∉ ws w := by simp [ws]
 
 theorem pos_of_ne_nil {l : List α} (h : l ≠ []) : 0 < l.length := by
   cases l with
@@ -200,6 +441,62 @@ theorem drop_append_length (a p : List α) : (a ++ p).drop a.length = p := by
   induction a with
   | nil => rfl
   | cons _ _ ih => simp [ih]
+
+/-! ### Hyphen binding comes back -/
+
+theorem splitHyph_bound (t adj : Words) (ht : "-" ∉ t) (ha : adjOK adj = true) :
+    splitHyph (t ++ hyph adj) = (t, adj) := by
+  induction t with
+  | nil =>
+    cases adj with
+    | nil => rfl
+    | cons w ws => simp [hyph, splitHyph]
+  | cons x t ih =>
+    have hx : x ≠ "-" := fun e => ht (by simp [e])
+    have ht' : "-" ∉ t := fun h => ht (by simp [h])
+    have ih' := ih ht'
+    cases ht2 : t ++ hyph adj with
+    | nil =>
+      have e1 : t = [] := (List.append_eq_nil_iff.mp ht2).1
+      have e2 : hyph adj = [] := (List.append_eq_nil_iff.mp ht2).2
+      subst e1
+      have : adj = [] := by cases adj with | nil => rfl | cons _ _ => simp [hyph] at e2
+      subst this
+      simp [hyph, splitHyph]
+    | cons y rest =>
+      have hy : y ≠ "-" := by
+        cases t with
+        | cons t0 t' =>
+          simp only [List.cons_append, List.cons.injEq] at ht2
+          rw [← ht2.1]; exact fun e => ht' (by simp [e])
+        | nil =>
+          cases adj with
+          | nil => simp [hyph] at ht2
+          | cons w ws =>
+            simp only [hyph, List.nil_append, List.cons.injEq] at ht2
+            rw [← ht2.1]; simpa [adjOK] using ha
+      rw [ht2] at ih'
+      show splitHyph (x :: (t ++ hyph adj)) = _
+      rw [ht2]
+      simp [splitHyph, hy, ih']
+
+theorem bind_unbind (r : BReading) (h : wfHyph r = true) : bind r.unbind = r := by
+  obtain ⟨hd, ms, tl⟩ := r
+  simp only [bind, BReading.unbind, BReading.mk.injEq, true_and, and_true, List.map_map]
+  simp only [wfHyph, List.all_eq_true] at h
+  induction ms with
+  | nil => rfl
+  | cons m ms ih =>
+    have hm := h m (by simp)
+    have hms : ∀ x ∈ ms, hyphOK x = true := fun x hx => h x (by simp [hx])
+    obtain ⟨t, adj, n⟩ := m
+    simp only [hyphOK, Bool.and_eq_true, Bool.not_eq_true'] at hm
+    have ht : "-" ∉ t := fun hin => by
+      have h1 := List.contains_iff_mem.mpr hin
+      rw [hm.1] at h1
+      exact Bool.false_ne_true h1
+    simp only [List.map_cons, Function.comp]
+    rw [splitHyph_bound t adj ht hm.2, ih hms]
 
 /-! ### The families, over any segmentation of a reading
 
@@ -221,8 +518,17 @@ structure Segmenter where
 section Families
 variable (S : Segmenter)
 
-/-- A quantified constraint, after its "Each": the reading's words around its one quantifier. -/
-def parseQuant (rest : List Tok) : Option Obj :=
+/-- A reading with its bound adjectives. -/
+def readingB (w : Words) : Option BReading := (S.readingOf w).map bind
+
+def wfB (r : BReading) : Bool := S.readingOK r.unbind && wfHyph r
+
+theorem readingB_words (r : BReading) (h : wfB S r = true) : readingB S r.words = some r := by
+  simp only [wfB, Bool.and_eq_true] at h
+  simp [readingB, BReading.words, S.reading_split _ h.1, bind_unbind r h.2]
+
+/-- After "Each": a quantified binary reading, or a combination's uniqueness. -/
+def parseEach (rest : List Tok) : Option Obj :=
   match breakKw rest with
   | (pre, some (.quant q, post)) => do
     let w1 ← words? pre
@@ -230,6 +536,57 @@ def parseQuant (rest : List Tok) : Option Obj :=
     let (a, p) := S.nounSplit w1
     let (b, t) := S.nounSplit w2
     pure (.quantified q a p b t)
+  | _ => do
+    let (names, post) ← breakAt .combination rest
+    let (n0, ns) := splitTok (.kw .comma) names
+    let ns ← allWords (n0 :: ns)
+    let w ← words? post
+    let r ← readingB S w
+    pure (.combination ns r)
+
+def parseExclusive (rest : List Tok) : Option Obj := do
+  let (names, post) ← breakAt .rbrace rest
+  let (n0, ns) := splitTok (.kw .comma) names
+  let subs ← allWords (n0 :: ns)
+  match post with
+  | .kw .mutuallyExclusiveSubtypesOf :: sup => do
+    let sup ← words? sup
+    pure (.exclusiveSubtypes subs sup)
+  | _ => none
+
+def parseValues (rest : List Tok) : Option Obj :=
+  match breakKw rest with
+  | (pre, some (.are, post)) => do
+    let n ← words? pre
+    let vs ← lits? post
+    pure (.values n vs)
+  | _ => none
+
+def parseChoice (rest : List Tok) : Option Obj :=
+  match breakKw rest with
+  | (pre, some (.holds h, post)) => do
+    let x ← words? pre
+    let (c0, cs) := splitTok (.kw .semi) post
+    let cs ← clauses x (c0 :: cs)
+    pure (.choice h x cs)
+  | _ => none
+
+def parseSubset (rest : List Tok) : Option Obj :=
+  match breakKw rest with
+  | (pre, some (.someKw, r1)) =>
+    match breakKw r1 with
+    | (bt, some (.thenThat, r2)) =>
+      match breakKw r2 with
+      | (pre2, some (.that, r3)) => do
+        let w1 ← words? pre
+        let b ← words? bt
+        let w2 ← words? pre2
+        let b' ← words? r3
+        let (a, p) := S.nounSplit w1
+        let (a', q) := S.nounSplit w2
+        if a' = a ∧ b' = b then pure (.subset a p b q) else none
+      | _ => none
+    | _ => none
   | _ => none
 
 /-- A declaration or a reading: chosen by the first keyword, or by there being none. -/
@@ -241,22 +598,50 @@ def parseDecl (ts : List Tok) : Option Obj :=
     pure (.subtype a b)
   | (pre, some (.isAValueType, [])) => (words? pre).map .valueType
   | (pre, some (.isAnEntityType, [])) => (entityPre pre).map fun p => .entityType p.1 p.2
-  | (pre, some (.derived, [])) => ((words? pre).bind S.readingOf).map (.factType · true)
-  | (pre, none) => ((words? pre).bind S.readingOf).map (.factType · false)
+  | (pre, some (.derived, [])) => ((words? pre).bind (readingB S)).map (.factType · true)
+  | (pre, some (.ring k, [])) => ((words? pre).bind (readingB S)).map (.ring k)
+  | (pre, some (.iff, post)) => do
+    let r1 ← (words? pre).bind (readingB S)
+    let r2 ← (words? post).bind (readingB S)
+    pure (.equality r1 r2)
+  | (pre, none) => ((words? pre).bind (readingB S)).map (.factType · false)
   | _ => none
 
-/-- The family is chosen by the keywords: a sentence that opens with "Each" is a quantified constraint. -/
-def parseRaw : List Tok → Option Obj
-  | .kw .each :: rest => parseQuant S rest
+/-- The family is chosen by the keywords a sentence opens with, else by its first keyword. -/
+def parseCore : List Tok → Option Obj
+  | .kw .each :: rest => parseEach S rest
+  | .kw .lbrace :: rest => parseExclusive rest
+  | .kw .possibleValuesOf :: rest => parseValues rest
+  | .kw .forEach :: rest => parseChoice rest
+  | .kw .ifSome :: rest => parseSubset S rest
   | ts => parseDecl S ts
+
+/-- A deontic modality opens the sentence, then a constraint. -/
+def parseRaw : List Tok → Option Obj
+  | .kw (.deon d) :: rest => (parseCore S rest).map (.deontic d)
+  | ts => parseCore S ts
+
+/-- The constraints, which a modality may govern. -/
+def isConstraint : Obj → Bool
+  | .exclusiveSubtypes .. | .values .. | .quantified .. | .combination .. | .ring .. | .choice .. | .subset ..
+  | .equality .. => true
+  | _ => false
 
 /-- The well-formed objects, as the segmentation judges their nouns and readings. -/
 def wf : Obj → Bool
   | .entityType n _ => S.nounOK n
   | .valueType n => S.nounOK n
   | .subtype a b => S.nounOK a && S.nounOK b
-  | .factType r _ => S.readingOK r
+  | .exclusiveSubtypes subs sup => decide (2 ≤ subs.length) && subs.all S.nounOK && S.nounOK sup
+  | .values n vs => S.nounOK n && !vs.isEmpty
+  | .factType r _ => wfB S r
   | .quantified _ a p b t => S.pairOK a p && !p.isEmpty && S.pairOK b t
+  | .combination ns r => decide (2 ≤ ns.length) && ns.all S.nounOK && wfB S r
+  | .ring _ r => wfB S r
+  | .choice _ x cs => S.nounOK x && decide (2 ≤ cs.length) && cs.all (fun c => !c.isEmpty)
+  | .subset a p b q => S.pairOK a p && S.pairOK a q && S.nounOK b && !p.isEmpty && !q.isEmpty
+  | .equality r1 r2 => wfB S r1 && wfB S r2
+  | .deontic _ o => isConstraint o && wf o
 
 /-- parse: the parser's object where it is well formed. -/
 def parse (ts : List Tok) : Option Obj :=
@@ -264,52 +649,189 @@ def parse (ts : List Tok) : Option Obj :=
   | some o => if wf S o then some o else none
   | none => none
 
-theorem parseRaw_decl {ts : List Tok} (h : ∀ rest, ts ≠ .kw .each :: rest) : parseRaw S ts = parseDecl S ts := by
+/-- Whether a sentence opens with a keyword the dispatch reads: a modality, or a family's opening phrase. -/
+def opens : List Tok → Bool
+  | .kw .each :: _ | .kw .lbrace :: _ | .kw .possibleValuesOf :: _ | .kw .forEach :: _ | .kw .ifSome :: _
+  | .kw (.deon _) :: _ => true
+  | _ => false
+
+theorem opens_ws (w : Words) (rest : List Tok) (h : opens rest = false) : opens (ws w ++ rest) = false := by
+  cases w with
+  | nil => simpa [ws] using h
+  | cons x xs => simp [ws, opens]
+
+theorem parseCore_decl {ts : List Tok} (h : opens ts = false) : parseCore S ts = parseDecl S ts := by
+  unfold parseCore
+  split <;> simp_all [opens]
+
+theorem parseRaw_core {ts : List Tok} (h : ∀ d rest, ts ≠ .kw (.deon d) :: rest) :
+    parseRaw S ts = parseCore S ts := by
   unfold parseRaw
   split
-  · rename_i rest; exact absurd rfl (h rest)
+  · rename_i d rest; exact absurd rfl (h d rest)
   · rfl
 
-theorem ws_append_ne_each (w : Words) (rest' : List Tok) (h : ∀ r, rest' ≠ .kw .each :: r) :
-    ∀ r, ws w ++ rest' ≠ .kw .each :: r := by
-  intro r e
+theorem sepBy_mem {sep x : Tok} {l : List (List Tok)} (h : x ∈ sepBy sep l) : x = sep ∨ ∃ c ∈ l, x ∈ c := by
+  cases l with
+  | nil => simp [sepBy] at h
+  | cons c cs =>
+    simp only [sepBy, List.mem_append, List.mem_flatMap, List.mem_cons] at h
+    rcases h with h | ⟨c', hc', h | h⟩
+    · exact Or.inr ⟨c, by simp, h⟩
+    · exact Or.inl h
+    · exact Or.inr ⟨c', by simp [hc'], h⟩
+
+theorem kw_not_mem_sepBy_ws (k sep : Kw) (hk : k ≠ sep) (l : List Words) :
+    .kw k ∉ sepBy (.kw sep) (l.map ws) := by
+  intro h
+  rcases sepBy_mem h with e | ⟨c, hc, hx⟩
+  · exact hk (by simpa using e)
+  · simp only [List.mem_map] at hc
+    obtain ⟨w, _, rfl⟩ := hc
+    exact ws_no_kw w k hx
+
+theorem two_le {l : List α} (h : 2 ≤ l.length) : ∃ x y rest, l = x :: y :: rest := by
+  match l, h with
+  | x :: y :: rest, _ => exact ⟨x, y, rest, rfl⟩
+
+theorem no_kw_chunks (k : Kw) (l : List Words) : ∀ y ∈ l.map ws, .kw k ∉ y := by
+  intro y hy
+  simp only [List.mem_map] at hy
+  obtain ⟨w, _, rfl⟩ := hy
+  exact ws_no_kw w k
+
+theorem no_semi_clauses (x : Words) (cs : List Words) : ∀ y ∈ cs.map (clause x), .kw .semi ∉ y := by
+  intro y hy
+  simp only [List.mem_map] at hy
+  obtain ⟨c, _, rfl⟩ := hy
+  intro hm
+  simp only [clause, List.mem_cons] at hm
+  rcases hm with e | hm
+  · simp at e
+  · exact ws_no_kw _ _ hm
+
+/-- The round trip for everything but a modality: a well-formed object's primary reading parses back to it. -/
+theorem parseCore_verbalize (o : Obj) (hc : ∀ d o', o ≠ .deontic d o') (h : wf S o = true) :
+    parseCore S (verbalize o) = some o := by
+  cases o with
+  | entityType n m =>
+    simp only [verbalize]
+    rw [parseCore_decl S (opens_ws n _ rfl), parseDecl, breakKw_ws_ref]
+    simp [entityPre_ws]
+  | valueType n =>
+    simp only [verbalize]
+    rw [parseCore_decl S (opens_ws n _ rfl), parseDecl, breakKw_ws]
+    simp [words_ws]
+  | subtype a b =>
+    simp only [verbalize]
+    rw [parseCore_decl S (opens_ws a _ rfl), parseDecl, breakKw_ws]
+    simp [words_ws]
+  | exclusiveSubtypes subs sup =>
+    simp only [wf, Bool.and_eq_true, decide_eq_true_eq] at h
+    obtain ⟨s0, s1, ss, rfl⟩ := two_le h.1.1
+    simp only [verbalize, parseCore, parseExclusive]
+    rw [breakAt_append _ _ _ (kw_not_mem_sepBy_ws .rbrace .comma (by decide) _)]
+    have hs := splitTok_sepBy (.kw .comma) (ws s0) ((s1 :: ss).map ws)
+      (by simpa using no_kw_chunks .comma (s0 :: s1 :: ss))
+    have := allWords_map (s0 :: s1 :: ss)
+    simp only [List.map_cons] at hs this ⊢
+    simp [hs, this, words_ws]
+  | values n vs =>
+    simp only [verbalize, parseCore, parseValues, breakKw_ws]
+    simp [words_ws, lits_map]
+  | factType r d =>
+    simp only [wf] at h
+    cases d with
+    | true =>
+      simp only [verbalize, ite_true]
+      rw [parseCore_decl S (opens_ws _ _ rfl), parseDecl, breakKw_ws]
+      simp [words_ws, readingB_words S r h]
+    | false =>
+      simp only [verbalize, Bool.false_eq_true, ite_false, List.append_nil]
+      rw [parseCore_decl S (by simpa using opens_ws r.words [] rfl), parseDecl, breakKw_ws_nil]
+      simp [words_ws, readingB_words S r h]
+  | quantified q a p b t =>
+    simp only [wf, Bool.and_eq_true] at h
+    obtain ⟨⟨hap, _⟩, hbt⟩ := h
+    simp only [verbalize, parseCore, parseEach, breakKw_ws]
+    simp [words_ws, S.pair_split a p hap, S.pair_split b t hbt]
+  | combination ns r =>
+    simp only [wf, Bool.and_eq_true, decide_eq_true_eq] at h
+    obtain ⟨⟨hlen, _⟩, hr⟩ := h
+    obtain ⟨n0, n1, rest, rfl⟩ := two_le hlen
+    have e : sepBy (.kw .comma) ((n0 :: n1 :: rest).map ws) ++ .kw .combination :: ws r.words =
+        ws n0 ++ .kw .comma :: (sepBy (.kw .comma) ((n1 :: rest).map ws) ++ .kw .combination :: ws r.words) := by
+      simp [sepBy, List.append_assoc]
+    have hb := breakKw_ws n0 (sepBy (.kw .comma) ((n1 :: rest).map ws) ++ .kw .combination :: ws r.words) .comma
+    rw [← e] at hb
+    simp only [verbalize, parseCore, parseEach, hb]
+    rw [breakAt_append _ _ _ (kw_not_mem_sepBy_ws .combination .comma (by decide) _)]
+    have hs := splitTok_sepBy (.kw .comma) (ws n0) ((n1 :: rest).map ws)
+      (by simpa using no_kw_chunks .comma (n0 :: n1 :: rest))
+    have := allWords_map (n0 :: n1 :: rest)
+    simp only [List.map_cons] at hs this ⊢
+    simp [hs, this, words_ws, readingB_words S r hr]
+  | ring k r =>
+    simp only [wf] at h
+    simp only [verbalize]
+    rw [parseCore_decl S (opens_ws _ _ rfl), parseDecl, breakKw_ws]
+    simp [words_ws, readingB_words S r h]
+  | choice hk x cs =>
+    simp only [wf, Bool.and_eq_true, decide_eq_true_eq] at h
+    obtain ⟨c0, c1, cs', rfl⟩ := two_le h.1.2
+    simp only [verbalize, parseCore, parseChoice, breakKw_ws]
+    have hs := splitTok_sepBy (.kw .semi) (clause x c0) ((c1 :: cs').map (clause x))
+      (by simpa using no_semi_clauses x (c0 :: c1 :: cs'))
+    have := clauses_map x (c0 :: c1 :: cs')
+    simp only [List.map_cons] at hs this ⊢
+    simp [hs, words_ws, this]
+  | subset a p b q =>
+    simp only [wf, Bool.and_eq_true] at h
+    obtain ⟨⟨⟨⟨hap, haq⟩, _⟩, _⟩, _⟩ := h
+    simp only [verbalize, parseCore, parseSubset, breakKw_ws]
+    simp [words_ws, S.pair_split a p hap, S.pair_split a q haq]
+  | equality r1 r2 =>
+    simp only [wf, Bool.and_eq_true] at h
+    simp only [verbalize]
+    rw [parseCore_decl S (opens_ws _ _ rfl), parseDecl, breakKw_ws]
+    simp [words_ws, readingB_words S r1 h.1, readingB_words S r2 h.2]
+  | deontic d o' => exact absurd rfl (hc d o')
+
+theorem ws_ne_deon (w : Words) (r : List Tok) (hr : ∀ d' r', r ≠ .kw (.deon d') :: r') :
+    ∀ d rest, ws w ++ r ≠ .kw (.deon d) :: rest := by
+  intro d rest e
   cases w with
-  | nil => exact h r (by simpa [ws] using e)
+  | nil => exact hr d rest (by simpa [ws] using e)
   | cons x xs => simp [ws] at e
+
+/-- Only a modality's primary reading opens with a modality. -/
+theorem verbalize_not_deon (o : Obj) (hc : ∀ d o', o ≠ .deontic d o') :
+    ∀ d rest, verbalize o ≠ .kw (.deon d) :: rest := by
+  cases o with
+  | entityType n m => simpa [verbalize] using ws_ne_deon n _ (by intro d' r' e'; simp at e')
+  | valueType n => simpa [verbalize] using ws_ne_deon n _ (by intro d' r' e'; simp at e')
+  | subtype a b => simpa [verbalize] using ws_ne_deon a _ (by intro d' r' e'; simp at e')
+  | factType r dd =>
+    cases dd with
+    | true => simpa [verbalize] using ws_ne_deon r.words _ (by intro d' r' e'; simp at e')
+    | false => simpa [verbalize] using ws_ne_deon r.words [] (by intro d' r' e'; simp at e')
+  | ring k r => simpa [verbalize] using ws_ne_deon r.words _ (by intro d' r' e'; simp at e')
+  | equality r1 r2 => simpa [verbalize] using ws_ne_deon r1.words _ (by intro d' r' e'; simp at e')
+  | deontic d' o' => exact absurd rfl (hc d' o')
+  | _ => intro d rest e; simp [verbalize] at e
 
 /-- The round trip: a well-formed object's primary reading parses back to it. -/
 theorem parse_verbalize (o : Obj) (h : wf S o = true) : parse S (verbalize o) = some o := by
   have hraw : parseRaw S (verbalize o) = some o := by
     cases o with
-    | entityType n m =>
-      simp only [verbalize]
-      rw [parseRaw_decl S (ws_append_ne_each n _ (by intro r e; simp at e)), parseDecl, breakKw_ws_ref]
-      simp [entityPre_ws]
-    | valueType n =>
-      simp only [verbalize]
-      rw [parseRaw_decl S (ws_append_ne_each n _ (by intro r e; simp at e)), parseDecl, breakKw_ws]
-      simp [words_ws]
-    | subtype a b =>
-      simp only [verbalize]
-      rw [parseRaw_decl S (ws_append_ne_each a _ (by intro r e; simp at e)), parseDecl, breakKw_ws]
-      simp [words_ws]
-    | factType r d =>
-      simp only [wf] at h
-      cases d with
-      | true =>
-        simp only [verbalize, ite_true]
-        rw [parseRaw_decl S (ws_append_ne_each _ _ (by intro r e; simp at e)), parseDecl, breakKw_ws]
-        simp [words_ws, S.reading_split r h]
-      | false =>
-        simp only [verbalize, Bool.false_eq_true, ite_false, List.append_nil]
-        rw [parseRaw_decl S (by simpa using ws_append_ne_each r.words [] (by intro r e; simp at e)), parseDecl,
-          breakKw_ws_nil]
-        simp [words_ws, S.reading_split r h]
-    | quantified q a p b t =>
+    | deontic d o' =>
       simp only [wf, Bool.and_eq_true] at h
-      obtain ⟨⟨hap, _⟩, hbt⟩ := h
-      simp only [verbalize, parseRaw, parseQuant, breakKw_ws]
-      simp [words_ws, S.pair_split a p hap, S.pair_split b t hbt]
+      have hc : ∀ d' o'', o' ≠ .deontic d' o'' := by
+        intro d' o'' e; rw [e] at h; simp [isConstraint] at h
+      simp [verbalize, parseRaw, parseCore_verbalize S o' hc h.2]
+    | _ =>
+      rw [parseRaw_core S (verbalize_not_deon _ (by intro d o' e; cases e))]
+      exact parseCore_verbalize S _ (by intro d o' e; cases e) h
   simp [parse, hraw, h]
 
 /-! ### Proposition 1 for the admitted families -/
@@ -702,46 +1224,91 @@ def vocabulary : Segmenter where
 
 end Vocabulary
 
-/-! ## Examples: sentences about suite runs on hosts at commits, through the precursor's segmentation
+
+/-! ## Examples: sentences of each family, through the precursor's segmentation
 
 The vocabulary declares both Suite and Suite Run, so a reading that opens with Suite Run is told from one that opens
 with Suite only by the longest match. -/
 
 section Examples
 
-def hv : List Words := [["Suite"], ["Suite", "Run"], ["Lambda", "Host"], ["Commit"], ["Quantity"]]
+def hv : List Words :=
+  [["Suite"], ["Suite", "Run"], ["Lambda", "Host"], ["Commit"], ["Quantity"], ["Order"], ["Line", "Item"], ["Job"],
+   ["Severity"], ["Party"], ["Individual"], ["Organization"], ["Loader", "Run"], ["Value", "Range"], ["Bound"],
+   ["Object", "Type"], ["Permission"], ["User"]]
+
+def plainReading (head : Words) (mids : List (Words × Words)) (tail : Words) : BReading :=
+  ⟨head, mids.map (fun m => (m.1, [], m.2)), tail⟩
 
 /-- Suite Run is of Suite. -/
-def isOf : Obj := .factType ⟨["Suite", "Run"], [(["is", "of"], ["Suite"])], []⟩ false
+def isOf : Obj := .factType (plainReading ["Suite", "Run"] [(["is", "of"], ["Suite"])] []) false
 /-- Suite Run answered Quantity as expected. -/
-def answered : Obj := .factType ⟨["Suite", "Run"], [(["answered"], ["Quantity"])], ["as", "expected"]⟩ false
+def answered : Obj := .factType (plainReading ["Suite", "Run"] [(["answered"], ["Quantity"])] ["as", "expected"]) false
 /-- Commit is verified. * -/
-def verified : Obj := .factType ⟨["Commit"], [], ["is", "verified"]⟩ true
+def verified : Obj := .factType (plainReading ["Commit"] [] ["is", "verified"]) true
 /-- Lambda Host holds Suite at Commit. * -/
 def holdsAt : Obj :=
-  .factType ⟨["Lambda", "Host"], [(["holds"], ["Suite"]), (["at"], ["Commit"])], []⟩ true
+  .factType (plainReading ["Lambda", "Host"] [(["holds"], ["Suite"]), (["at"], ["Commit"])] []) true
 /-- Each Suite Run is of exactly one Suite. -/
 def exactlyOne : Obj := .quantified .exactlyOne ["Suite", "Run"] ["is", "of"] ["Suite"] []
 /-- Suite Run(.id) is an entity type. -/
 def suiteRun : Obj := .entityType ["Suite", "Run"] "id"
+/-- Value Range has lower- Bound. -/
+def lowerBound : Obj := .factType ⟨["Value", "Range"], [(["has"], ["lower"], ["Bound"])], []⟩ false
+/-- Each Order has at least 2 and at most 5 Line Item. -/
+def lineItems : Obj := .quantified (.between 2 5) ["Order"] ["has"] ["Line", "Item"] []
+/-- Job blocks Job is irreflexive. -/
+def blocks : Obj := .ring .irreflexive (plainReading ["Job"] [(["blocks"], ["Job"])] [])
+/-- The possible values of Severity are 'error', 'warning', 'info'. -/
+def severity : Obj := .values ["Severity"] ["error", "warning", "info"]
+/-- {Individual, Organization} are mutually exclusive subtypes of Party. -/
+def party : Obj := .exclusiveSubtypes [["Individual"], ["Organization"]] ["Party"]
+/-- For each Loader Run, at most one of the following holds: that Loader Run is a dry run; that Loader Run asks to
+record sightings. -/
+def loaderRun : Obj :=
+  .choice .atMostOne ["Loader", "Run"] [["is", "a", "dry", "run"], ["asks", "to", "record", "sightings"]]
+/-- Each Object Type, Permission combination occurs at most once in the population of Object Type has Permission. -/
+def permission : Obj :=
+  .combination [["Object", "Type"], ["Permission"]] (plainReading ["Object", "Type"] [(["has"], ["Permission"])] [])
+/-- If some User administers some Organization then that User belongs to that Organization. -/
+def administers : Obj := .subset ["User"] ["administers"] ["Organization"] ["belongs", "to"]
+/-- User administers Organization if and only if User manages Organization. -/
+def manages : Obj :=
+  .equality (plainReading ["User"] [(["administers"], ["Organization"])] [])
+    (plainReading ["User"] [(["manages"], ["Organization"])] [])
+/-- It is obligatory that each Suite Run is of exactly one Suite. -/
+def obliged : Obj := .deontic .obligatory exactlyOne
 
-example : wf (vocabulary hv) isOf = true := by decide
 example : parse (vocabulary hv) (verbalize isOf) = some isOf := by decide
 example : parse (vocabulary hv) (verbalize answered) = some answered := by decide
 example : parse (vocabulary hv) (verbalize verified) = some verified := by decide
 example : parse (vocabulary hv) (verbalize holdsAt) = some holdsAt := by decide
 example : parse (vocabulary hv) (verbalize exactlyOne) = some exactlyOne := by decide
 example : parse (vocabulary hv) (verbalize suiteRun) = some suiteRun := by decide
+example : parse (vocabulary hv) (verbalize lowerBound) = some lowerBound := by decide
+example : parse (vocabulary hv) (verbalize lineItems) = some lineItems := by decide
+example : parse (vocabulary hv) (verbalize blocks) = some blocks := by decide
+example : parse (vocabulary hv) (verbalize severity) = some severity := by decide
+example : parse (vocabulary hv) (verbalize party) = some party := by decide
+example : parse (vocabulary hv) (verbalize loaderRun) = some loaderRun := by decide
+example : parse (vocabulary hv) (verbalize permission) = some permission := by decide
+example : parse (vocabulary hv) (verbalize administers) = some administers := by decide
+example : parse (vocabulary hv) (verbalize manages) = some manages := by decide
+example : parse (vocabulary hv) (verbalize obliged) = some obliged := by decide
 
-/-- Where the condition fails: with a noun Suite Run declared, the reading "Suite runs at Commit" is fine, but a
-reading whose text after Suite opens with the word Run, "Suite Run count is Quantity" read as Suite + "Run count
-is", is not well formed, since the longest match at its first role is Suite Run, not Suite; the parser reads it as
-Suite Run + "count is", a different reading, which is why the round trip needs the condition. -/
-def runCount : Obj := .factType ⟨["Suite"], [(["Run", "count", "is"], ["Quantity"])], []⟩ false
+/-- The bound adjective is said with its hyphen: Value Range has lower - Bound, the lexer's split of "lower-". -/
+example : (verbalize lowerBound) =
+    [.word "Value", .word "Range", .word "has", .word "lower", .word "-", .word "Bound"] := by decide
+
+/-- Where the condition fails: with a noun Suite Run declared, a reading whose text after Suite opens with the word
+Run, "Suite Run count is Quantity" read as Suite + "Run count is", is not well formed, since the longest match at its
+first role is Suite Run, not Suite; the parser reads it as Suite Run + "count is", a different reading, which is why
+the round trip needs the condition. -/
+def runCount : Obj := .factType (plainReading ["Suite"] [(["Run", "count", "is"], ["Quantity"])] []) false
 
 example : wf (vocabulary hv) runCount = false := by decide
 example : parse (vocabulary hv) (verbalize runCount) =
-    some (.factType ⟨["Suite", "Run"], [(["count", "is"], ["Quantity"])], []⟩ false) := by decide
+    some (.factType (plainReading ["Suite", "Run"] [(["count", "is"], ["Quantity"])] []) false) := by decide
 
 end Examples
 
