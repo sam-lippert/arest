@@ -173,6 +173,19 @@ public static partial class Arest
         PRIMS["tlr"] = x => { var a = Seq(x); if (a.Length == 0) throw new Exception("tlr of <>"); return a.Take(a.Length - 1).ToArray(); };
     }
 
+    // an error names the definitions it arose in, innermost first, as it unwinds out of them; the first error's
+    // own message and frames are kept as the inner exception
+    public sealed class Traced : Exception
+    {
+        public readonly Exception First;
+        readonly List<string> names = new List<string>();
+        public Traced(Exception e) : base(null, e) { First = e; }
+        public void Add(string n) { if (names.Count < 24) names.Add(n); }
+        public override string Message => First.Message + " -- in " + string.Join(" < ", names);
+        public override string StackTrace => First.StackTrace;
+        public override string ToString() => First.GetType().FullName + ": " + Message + Environment.NewLine + First.StackTrace;
+    }
+
     public static object Ev(object f, object x)
     {
         if (f is long n)
@@ -184,7 +197,12 @@ public static partial class Arest
         if (f is string s)
         {
             object body;
-            if (DEFS.TryGetValue(s, out body)) return Ev(body, x);
+            if (DEFS.TryGetValue(s, out body))
+            {
+                try { return Ev(body, x); }
+                catch (Traced t) { t.Add(s); throw; }
+                catch (Exception e) { var t = new Traced(e); t.Add(s); throw t; }
+            }
             Func<object, object> prim;
             if (PRIMS.TryGetValue(s, out prim)) return prim(x);
             throw new Exception("unresolved atom: " + s);

@@ -626,7 +626,7 @@ public class Arest {
     static String bool(boolean b) { return b ? "T" : "F"; }
 
     static Object[] seq(Object x) {
-        if (!(x instanceof Object[])) throw new RuntimeException("expected sequence, got atom: " + x + where());
+        if (!(x instanceof Object[])) throw new RuntimeException("expected sequence, got atom: " + x);
         return (Object[]) x;
     }
 
@@ -768,8 +768,8 @@ public class Arest {
         // ntoa is LAMBDA -- DEF("ntoa"). Deleted here.
         // quote_str is LAMBDA -- DEF("quote_str"). Deleted here.
         // Backus 11.2.3: the last of <> is bottom
-        PRIMS.put("1r", x -> { Object[] a = seq(x); if (a.length == 0) throw new RuntimeException("1r of <>" + where()); return a[a.length - 1]; });
-        PRIMS.put("tlr", x -> { Object[] a = seq(x); if (a.length == 0) throw new RuntimeException("tlr of <>" + where());
+        PRIMS.put("1r", x -> { Object[] a = seq(x); if (a.length == 0) throw new RuntimeException("1r of <>"); return a[a.length - 1]; });
+        PRIMS.put("tlr", x -> { Object[] a = seq(x); if (a.length == 0) throw new RuntimeException("tlr of <>");
             Object[] r = new Object[a.length - 1];
             System.arraycopy(a, 0, r, 0, r.length); return r; });
     }
@@ -894,12 +894,15 @@ public class Arest {
         c[at]++;
     }
 
-    // under the profiler, the innermost named cells at a throw, which the unwinding would otherwise take with it
-    static String where() {
-        if (!PROFILE) return "";
-        StringBuilder b = new StringBuilder(" -- in");
-        for (int i = PSP - 1, k = 0; i >= 0 && k < 24; i--, k++) b.append(' ').append(PSTACK[i]);
-        return b.toString();
+    // an error names the definitions it arose in, innermost first, as it unwinds out of them; the
+    // first error's own message and frames are kept as the cause
+    static final class Traced extends RuntimeException {
+        final RuntimeException first;
+        final ArrayList<String> names = new ArrayList<String>();
+        Traced(RuntimeException e) { super(null, e, false, false); first = e; }
+        void add(String n) { if (names.size() < 24) names.add(n); }
+        @Override public String getMessage() { return first.getMessage() + " -- in " + String.join(" < ", names); }
+        @Override public String toString() { return first.getClass().getName() + ": " + getMessage(); }
     }
 
     public static Object Ev(Object f, Object x) {
@@ -916,15 +919,15 @@ public class Arest {
     static Object Ev0(Object f, Object x) {
         if (f instanceof Long) {
             long n = (Long) f;
-            if (!(x instanceof Object[])) throw new RuntimeException("selector " + n + " on atom: " + x + where());
+            if (!(x instanceof Object[])) throw new RuntimeException("selector " + n + " on atom: " + x);
             Object[] xs = (Object[]) x;
-            if (n < 1 || n > xs.length) throw new RuntimeException("selector " + n + " out of range " + xs.length + where());
+            if (n < 1 || n > xs.length) throw new RuntimeException("selector " + n + " out of range " + xs.length);
             return xs[(int) n - 1];
         }
         if (f instanceof String) {
             String fn = (String) f;
             Object body = DEFS.get(fn);
-            if (body != null) {
+            if (body != null) try {
                 Function<Object, Object> fp = NO_OVERRIDE ? null : FASTPRIMS.get(fn);
                 if (fp != null) {
                     if (PROFILE) TWINUSE.computeIfAbsent(fn, k -> new long[1])[0]++;
@@ -965,7 +968,7 @@ public class Arest {
                 else if (root[1] >= MEMO_NAME_W) { if (st[1] * MEMO_EARNS < st[0]) st[2] = 1; memoForget(fn); }
                 if (++EVMEMON > 400000 || MEMOW >= MEMO_ALL_W) memoEmpty();
                 return v;
-            }
+            } catch (Traced t) { t.add(fn); throw t; } catch (RuntimeException e) { Traced t = new Traced(e); t.add(fn); throw t; }
             Function<Object, Object> prim = PRIMS.get(f);
             if (prim != null) return prim.apply(x);
             throw new RuntimeException("unresolved atom: " + f);

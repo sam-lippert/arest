@@ -120,6 +120,12 @@ def lex (text : String) : V := Id.run do
 section
 variable {m : Type → Type} [Monad m] [MonadExcept String m] (defs : Defs) (reg : String → Option (V → m V))
 
+/-- an error names the definitions it arose in, innermost first, as it unwinds out of them, the first 24. -/
+def traced (e name : String) : String :=
+  match e.splitOn " -- in " with
+  | [_] => e ++ " -- in " ++ name
+  | parts => if ((parts.getLast!).splitOn " < ").length < 24 then e ++ " < " ++ name else e
+
 /-- Apply f to x with the definitions defs and the registrations reg, within fuel. -/
 def ev : Nat → V → V → m V
   | 0, _, _ => throw "out of fuel"
@@ -131,7 +137,7 @@ def ev : Nat → V → V → m V
       pure xs[(i - 1).toNat]!
     | .s name =>
       match defs[name]? with
-      | some body => ev fuel body x
+      | some body => tryCatch (ev fuel body x) fun e => throw (traced e name)
       | none =>
         match name with
         | "id" => pure x
