@@ -403,6 +403,19 @@ State Machine is currently in Status. **
        leaf initial in State Machine Definition` (state.md), the leaf a
        composite initial descends to, and emits one row. -->
 
+### Forecast (what an instance may take next, and what it may come to)
+<!-- Read off where the instance stands. It may take each Transition that exits its Status in the machine of
+     its Object Type, the same relation the step takes a Transition by, so what is forecast and what is
+     afforded are one answer; and it may reach each Status its own leads to in that machine (state.md,
+     `Status leads to Status in State Machine Definition`, where the closure is taken once over the machine
+     and not again for each instance). An instance no Event has moved has no machine and still stands at its
+     leaf initial (the rule beside `Object Type Instance is currently in Status`), so it has a forecast
+     too. Whether a guard would let a Transition be taken is not asked here: a forecast is of what the
+     process admits. What a Transition is estimated to cost and to take is the Transition's own fact
+     (state.md), so a forecast with its estimates is this joined to that, and no value is introduced. -->
+Object Type Instance may take Transition. *
+Object Type Instance may reach Status. *
+
 ### Event caused Transition in State Machine
 Event caused Transition in State Machine.
   In each population of Event caused Transition in State Machine, each Event, Transition, State Machine combination occurs at most once.
@@ -538,6 +551,10 @@ Guard Run has Result.
 * Object Type Instance is currently in Status if that Object Type Instance is instance of some Object Type and some State Machine Definition is for that Object Type and that Status is leaf initial in that State Machine Definition and no State Machine is for that Object Type Instance.
 
 ** State Machine is currently in Status iff that State Machine is instance of some State Machine Definition and that Status is leaf initial in that State Machine Definition and no Event caused some Transition in that State Machine.
+
+* Object Type Instance may take Transition iff that Object Type Instance is currently in some Status and that Object Type Instance is instance of some Object Type and some State Machine Definition is for that Object Type and that Transition exits that Status in that State Machine Definition.
+
+* Object Type Instance may reach Status2 iff that Object Type Instance is currently in some Status1 and that Object Type Instance is instance of some Object Type and some State Machine Definition is for that Object Type and that Status1 leads to Status2 in that State Machine Definition.
 
 * Transition occurred at Timestamp iff some Event caused that Transition in some State Machine and that Event occurred at that Timestamp.
 

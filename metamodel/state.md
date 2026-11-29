@@ -191,6 +191,28 @@ Status is leaf initial in State Machine Definition. *
 Status has effective Transition to Status on Event Type. *
   Each Status, Transition, Status, Event Type combination occurs at most once in the population of Status has effective Transition to Status on Event Type.
 
+### What may come next (the forecast's edges)
+<!-- A Transition may follow another in a machine where it exits the Status the other enters, by the relation
+     the step takes a Transition by (`exits`, which counts the Transitions of a machine nested in this one and
+     those that leave a composite Status); or where the other enters a composite Status and it exits the leaf
+     initial of that Status's sub-machine, which is where an entity entering the composite stands. Both
+     Transitions exit a Status in the one machine, so a Status two machines share a name for joins nothing
+     across them. A Status leads to another in a machine where a Transition that exits it there enters the
+     other, or the leaf initial of a composite it leads to, closed over both. `reaches` above is the closure
+     over a definition's own Transitions, which the liveness obligation reads; `leads to` is over the
+     Transitions an entity standing at the Status can take, which is what a forecast is of.
+     With the estimates above, this is what a forecast is read from: what a step leads to, what may come
+     next, and what each of those is estimated to cost and to take.
+     NO SUM IS DERIVED ALONG IT. A path that is data, said step by step by whoever lays it out, has its
+     total as an aggregate over its steps, and that is the reader's to say of its own paths. A least cost
+     over every path of a machine would be a rule that adds a value each time round a cycle of rules, which
+     AREST.tex's Finiteness lemma does not admit (no value-introducing rule on a cycle), so it is not said
+     here. -->
+Transition may follow Transition in State Machine Definition. *
+  Each Transition, Transition, State Machine Definition combination occurs at most once in the population of Transition may follow Transition in State Machine Definition.
+Status leads to Status in State Machine Definition. *
+  Each Status, Status, State Machine Definition combination occurs at most once in the population of Status leads to Status in State Machine Definition.
+
 ### Guard
 
 <!-- TRANSITION GROUNDEDNESS holds by construction here, so no deontic is
@@ -421,6 +443,20 @@ Predicate 'decide:moore_mealy' has Symbol Name 'decide:moore_mealy'.
 * Status1 reaches Status2 in State Machine Definition if some Transition is defined in that State Machine Definition and that Transition is from Status1 and that Transition is to Status2.
 
 * Status1 reaches Status3 in State Machine Definition if Status1 reaches Status2 in that State Machine Definition and Status2 reaches Status3 in that State Machine Definition.
+
+<!-- What may come next: the forecast's edges. For each, the first rule is the plain case and the second the
+     entry into a composite Status, whose first Transitions are those that exit the leaf initial of its
+     sub-machine; `leads to` is then closed. -->
+
+* Transition1 may follow Transition2 in State Machine Definition if Transition2 exits some Status1 in that State Machine Definition and Transition2 is to some Status2 and Transition1 exits that Status2 in that State Machine Definition.
+
+* Transition1 may follow Transition2 in State Machine Definition1 if Transition2 exits some Status1 in that State Machine Definition1 and Transition2 is to some Status2 and that Status2 has sub-machine some State Machine Definition2 and some Status3 is leaf initial in that State Machine Definition2 and Transition1 exits that Status3 in that State Machine Definition1.
+
+* Status1 leads to Status2 in State Machine Definition if some Transition exits Status1 in that State Machine Definition and that Transition is to Status2.
+
+* Status1 leads to Status2 in State Machine Definition1 if Status1 leads to some Status3 in that State Machine Definition1 and that Status3 has sub-machine some State Machine Definition2 and Status2 is leaf initial in that State Machine Definition2.
+
+* Status1 leads to Status3 in State Machine Definition if Status1 leads to some Status2 in that State Machine Definition and that Status2 leads to Status3 in that State Machine Definition.
 
 
 
