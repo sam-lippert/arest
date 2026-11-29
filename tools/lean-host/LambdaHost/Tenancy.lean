@@ -9,7 +9,10 @@ sub-tenants and its parent's other cells unchanged; and what a tenant reads depe
 is the shape of the state, not a filter: a sibling's cell is not forbidden to a store-relative expression, it is not
 among the paths such an expression can form.
 
-Registered functions with ambient access, external identity and transport are outside, as the paper says.
+Registered functions with ambient access, external identity and transport are outside, as the paper says. So is
+the creation of a cell: a store along a path whose cell is absent leaves the store as it was, so the model has no
+step that makes a tenant. Isolation does not need one; a store that made its cell would leave the other paths' cells
+as they were in the same way.
 -/
 namespace Tenancy
 
@@ -97,7 +100,8 @@ theorem update_diverge (root : Val) (w : Val) (p q : List String) (h : Diverge p
       | none => rfl
       | some v => simp [ih v]
 
-/-- Proposition 4, writes: a store relative to tenant a leaves every cell of a sibling tenant b as it was. -/
+/-- Proposition 4, writes: a store relative to tenant a leaves every cell of a sibling tenant b as it was, so
+nothing b reads changes. -/
 theorem sibling_write (root : Val) (w : Val) (a b : String) (hab : a ≠ b) (rel q : List String) :
     fetch (update root (a :: rel) w) (b :: q) = fetch root (b :: q) :=
   update_diverge root w (a :: rel) (b :: q) ⟨[], a, b, rel, q, rfl, rfl, hab⟩
@@ -115,11 +119,6 @@ theorem tenant_read (root root' : Val) (a : String) (h : fetch root [a] = fetch 
   have e2 := fetch_relative root' [a] rel
   simp only [List.singleton_append] at e1 e2
   rw [e1, e2, h]
-
-/-- A write relative to tenant a changes nothing a sibling tenant b reads. -/
-theorem sibling_read_unchanged (root w : Val) (a b : String) (hab : a ≠ b) (rel q : List String) :
-    fetch (update root (a :: rel) w) (b :: q) = fetch root (b :: q) :=
-  sibling_write root w a b hab rel q
 
 /-! ### Example -/
 
