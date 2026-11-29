@@ -18,7 +18,11 @@ and the proof of that round trip for it:
   - a value constraint ("The possible values of Severity are 'error', 'warning', 'info'");
   - exclusion, exclusive-or and inclusive-or over clauses of one subject ("For each X, at most one of the following
     holds: that X …; that X …");
-  - subset ("If some A … some B then that A … that B") and equality (two readings joined by "if and only if");
+  - rules: a consequent reading "if", or "if and only if", its antecedents, joined by "and", each said or denied
+    ("it is not true that"). A subset or equality constraint and a derivation rule are this one family, with no
+    mark in the sentence: whether a rule fills or rejects is its consequent fact type's (derived or asserted), as
+    LambdaHost.Finiteness proves. "If some A p some B then that A q that B" is another wording of the rule
+    "A q B if A p B", parsing to that rule;
   - a deontic modality over any constraint ("It is obligatory that", "It is forbidden that").
 A sentence is a list of tokens: a keyword phrase is one token, and a quoted literal and a reference mode each one, as
 the reader's lexer makes them; the lexical condition of Definition 4 (a declared name holds no formal item) is what
@@ -40,11 +44,11 @@ the longest declared noun matching there is that role's noun, and inside predica
 
 Not covered, and so still the paper's claim alone: the lexer itself (that the lexical condition makes keyword phrases
 tokens); a hyphen-bound adjective on a reading's first role, or on a role that a quantifier, a subset or a clause
-names; clauses whose subject is not their first role ("some X meters as that X"); subset and equality over readings
-of other than two roles; value comparison; objectification; derivation readings; state-machine readings. A sentence
-whose compiled object drops a clause (a prohibition whose last clause compares two values, which compiles to a
-population restriction holding nothing of the comparison) is outside every family here: its round trip fails in the
-compile, not the verbalizer, and Part A says that is where it must be settled.
+names; clauses whose subject is not their first role ("some X meters as that X"); a rule's numbered variables
+("Commit1"), and the subset wording for other than two roles; value comparison; objectification; state-machine
+readings. A sentence whose compiled object drops a clause (a prohibition whose last clause compares two values,
+which compiles to a population restriction holding nothing of the comparison) is outside every family here: its
+round trip fails in the compile, not the verbalizer, and Part A says that is where it must be settled.
 -/
 namespace Verbalization
 
@@ -157,6 +161,10 @@ inductive Kw where
   | ifSome
   | someKw
   | thenThat
+  /-- "if", "and", "it is not true that": a rule's connective, its antecedents' joiner, a denied antecedent -/
+  | ifKw
+  | andKw
+  | notTrue
   | iff
   | comma
   /-- "combination occurs at most once in the population of" -/
@@ -255,10 +263,10 @@ inductive Obj where
   | ring (k : Ring) (r : BReading)
   /-- For each X, h of the following holds: that X c1; that X c2 -/
   | choice (h : Holds) (x : Words) (clauses : List Words)
-  /-- If some a p some b then that a q that b -/
-  | subset (a p b q : Words)
-  /-- the first reading if and only if the second -/
-  | equality (r1 r2 : BReading)
+  /-- A rule: its consequent reading if (or if and only if) its antecedents, each said or denied. A subset or
+  equality constraint and a derivation rule are this one sentence: whether it fills (its consequent fact type
+  derived) or rejects (asserted) is the fact type's to say, not the sentence's. -/
+  | rule (iff : Bool) (cons : BReading) (antes : List (Bool × BReading))
   /-- It is obligatory that, or forbidden that, a constraint -/
   | deontic (d : Deon) (o : Obj)
 deriving DecidableEq, Repr
@@ -271,6 +279,9 @@ def sepBy (sep : Tok) : List (List Tok) → List Tok
   | x :: xs => x ++ xs.flatMap (sep :: ·)
 
 def clause (x c : Words) : List Tok := .kw .that :: ws (x ++ c)
+
+/-- An antecedent as it is said: denied with "it is not true that", else as it reads. -/
+def ante (a : Bool × BReading) : List Tok := (if a.1 then [.kw .notTrue] else []) ++ ws a.2.words
 
 /-- The primary reading of each object. -/
 def verbalize : Obj → List Tok
@@ -285,9 +296,7 @@ def verbalize : Obj → List Tok
   | .combination ns r => .kw .each :: (sepBy (.kw .comma) (ns.map ws) ++ .kw .combination :: ws r.words)
   | .ring k r => ws r.words ++ [.kw (.ring k)]
   | .choice h x cs => .kw .forEach :: (ws x ++ .kw (.holds h) :: sepBy (.kw .semi) (cs.map (clause x)))
-  | .subset a p b q =>
-    .kw .ifSome :: (ws (a ++ p) ++ .kw .someKw :: (ws b ++ .kw .thenThat :: (ws (a ++ q) ++ .kw .that :: ws b)))
-  | .equality r1 r2 => ws r1.words ++ .kw .iff :: ws r2.words
+  | .rule i c as => ws c.words ++ .kw (if i then .iff else .ifKw) :: sepBy (.kw .andKw) (as.map ante)
   | .deontic d o => .kw (.deon d) :: verbalize o
 
 /-! ### The pieces every segmentation shares -/
@@ -591,10 +600,31 @@ def parseSubset (rest : List Tok) : Option Obj :=
         let b' ← words? r3
         let (a, p) := S.nounSplit w1
         let (a', q) := S.nounSplit w2
-        if a' = a ∧ b' = b then pure (.subset a p b q) else none
+        if a' = a ∧ b' = b then pure (.rule false ⟨a, [(q, [], b)], []⟩ [(false, ⟨a, [(p, [], b)], []⟩)])
+        else none
       | _ => none
     | _ => none
   | _ => none
+
+/-- One antecedent: denied when it opens with "it is not true that". -/
+def anteOf (c : List Tok) : Option (Bool × BReading) :=
+  match c with
+  | .kw .notTrue :: rest => ((words? rest).bind (readingB S)).map (true, ·)
+  | c => ((words? c).bind (readingB S)).map (false, ·)
+
+def antes : List (List Tok) → Option (List (Bool × BReading))
+  | [] => some []
+  | c :: cs => do
+    let a ← anteOf S c
+    let r ← antes cs
+    pure (a :: r)
+
+/-- A rule: its consequent before the connective, its antecedents after it, joined by "and". -/
+def parseRule (i : Bool) (pre post : List Tok) : Option Obj := do
+  let c ← (words? pre).bind (readingB S)
+  let (a0, as) := splitTok (.kw .andKw) post
+  let as ← antes S (a0 :: as)
+  pure (.rule i c as)
 
 /-- A declaration or a reading: chosen by the first keyword, or by there being none. -/
 def parseDecl (ts : List Tok) : Option Obj :=
@@ -607,10 +637,8 @@ def parseDecl (ts : List Tok) : Option Obj :=
   | (pre, some (.isAnEntityType, [])) => (entityPre pre).map fun p => .entityType p.1 p.2
   | (pre, some (.derived, [])) => ((words? pre).bind (readingB S)).map (.factType · true)
   | (pre, some (.ring k, [])) => ((words? pre).bind (readingB S)).map (.ring k)
-  | (pre, some (.iff, post)) => do
-    let r1 ← (words? pre).bind (readingB S)
-    let r2 ← (words? post).bind (readingB S)
-    pure (.equality r1 r2)
+  | (pre, some (.iff, post)) => parseRule S true pre post
+  | (pre, some (.ifKw, post)) => parseRule S false pre post
   | (pre, none) => ((words? pre).bind (readingB S)).map (.factType · false)
   | _ => none
 
@@ -630,8 +658,8 @@ def parseRaw : List Tok → Option Obj
 
 /-- The constraints, which a modality may govern. -/
 def isConstraint : Obj → Bool
-  | .exclusiveSubtypes .. | .values .. | .quantified .. | .combination .. | .ring .. | .choice .. | .subset ..
-  | .equality .. => true
+  | .exclusiveSubtypes .. | .values .. | .quantified .. | .combination .. | .ring .. | .choice .. | .rule .. =>
+    true
   | _ => false
 
 /-- The well-formed objects, as the segmentation judges their nouns and readings. -/
@@ -646,8 +674,7 @@ def wf : Obj → Bool
   | .combination ns r => decide (2 ≤ ns.length) && ns.all S.nounOK && wfB S r
   | .ring _ r => wfB S r
   | .choice _ x cs => S.nounOK x && decide (2 ≤ cs.length) && cs.all (fun c => !c.isEmpty)
-  | .subset a p b q => S.pairOK a p && S.pairOK a q && S.nounOK b && !p.isEmpty && !q.isEmpty
-  | .equality r1 r2 => wfB S r1 && wfB S r2
+  | .rule _ c as => wfB S c && !as.isEmpty && as.all (fun a => wfB S a.2)
   | .deontic _ o => isConstraint o && wf o
 
 /-- parse: the parser's object where it is well formed. -/
@@ -715,6 +742,34 @@ theorem no_semi_clauses (x : Words) (cs : List Words) : ∀ y ∈ cs.map (clause
   simp only [clause, List.mem_cons] at hm
   rcases hm with e | hm
   · simp at e
+  · exact ws_no_kw _ _ hm
+
+theorem anteOf_ante (a : Bool × BReading) (h : wfB S a.2 = true) : anteOf S (ante a) = some a := by
+  obtain ⟨neg, r⟩ := a
+  cases neg with
+  | true => simp [ante, anteOf, words_ws, readingB_words S r h]
+  | false =>
+    simp only [ante, Bool.false_eq_true, ite_false, List.nil_append]
+    unfold anteOf
+    split
+    · rename_i rest e
+      exact absurd (e ▸ List.mem_cons_self : Tok.kw .notTrue ∈ ws r.words) (ws_no_kw _ _)
+    · simp [words_ws, readingB_words S r h]
+
+theorem antes_map (as : List (Bool × BReading)) (h : ∀ a ∈ as, wfB S a.2 = true) :
+    antes S (as.map ante) = some as := by
+  induction as with
+  | nil => rfl
+  | cons a as ih =>
+    simp [antes, anteOf_ante S a (h a (by simp)), ih (fun b hb => h b (by simp [hb]))]
+
+theorem no_and_antes (as : List (Bool × BReading)) : ∀ y ∈ as.map ante, .kw .andKw ∉ y := by
+  intro y hy hm
+  simp only [List.mem_map] at hy
+  obtain ⟨⟨neg, r⟩, _, rfl⟩ := hy
+  simp only [ante, List.mem_append] at hm
+  rcases hm with hm | hm
+  · cases neg <;> simp at hm
   · exact ws_no_kw _ _ hm
 
 /-- The round trip for everything but a modality: a well-formed object's primary reading parses back to it. -/
@@ -792,16 +847,19 @@ theorem parseCore_verbalize (o : Obj) (hc : ∀ d o', o ≠ .deontic d o') (h : 
     have := clauses_map x (c0 :: c1 :: cs')
     simp only [List.map_cons] at hs this ⊢
     simp [hs, words_ws, this]
-  | subset a p b q =>
-    simp only [wf, Bool.and_eq_true] at h
-    obtain ⟨⟨⟨⟨hap, haq⟩, _⟩, _⟩, _⟩ := h
-    simp only [verbalize, parseCore, parseSubset, breakKw_ws]
-    simp [words_ws, S.pair_split a p hap, S.pair_split a q haq]
-  | equality r1 r2 =>
-    simp only [wf, Bool.and_eq_true] at h
-    simp only [verbalize]
-    rw [parseCore_decl S (opens_ws _ _ rfl), parseDecl, breakKw_ws]
-    simp [words_ws, readingB_words S r1 h.1, readingB_words S r2 h.2]
+  | rule i c as =>
+    simp only [wf, Bool.and_eq_true, List.all_eq_true] at h
+    obtain ⟨⟨hc', hne⟩, hall⟩ := h
+    obtain ⟨a0, rest, rfl⟩ : ∃ a0 rest, as = a0 :: rest := by
+      cases as with
+      | nil => simp at hne
+      | cons a0 rest => exact ⟨a0, rest, rfl⟩
+    have hs := splitTok_sepBy (.kw .andKw) (ante a0) (rest.map ante) (by simpa using no_and_antes (a0 :: rest))
+    have ha := antes_map S (a0 :: rest) hall
+    simp only [List.map_cons] at ha
+    simp only [verbalize, List.map_cons]
+    rw [parseCore_decl S (opens_ws _ _ (by cases i <;> rfl)), parseDecl, breakKw_ws]
+    cases i <;> simp [parseRule, words_ws, readingB_words S c hc', hs, ha]
   | deontic d o' => exact absurd rfl (hc d o')
 
 theorem ws_ne_deon (w : Words) (r : List Tok) (hr : ∀ d' r', r ≠ .kw (.deon d') :: r') :
@@ -823,7 +881,7 @@ theorem verbalize_not_deon (o : Obj) (hc : ∀ d o', o ≠ .deontic d o') :
     | true => simpa [verbalize] using ws_ne_deon r.words _ (by intro d' r' e'; simp at e')
     | false => simpa [verbalize] using ws_ne_deon r.words [] (by intro d' r' e'; simp at e')
   | ring k r => simpa [verbalize] using ws_ne_deon r.words _ (by intro d' r' e'; simp at e')
-  | equality r1 r2 => simpa [verbalize] using ws_ne_deon r1.words _ (by intro d' r' e'; simp at e')
+  | rule i c as => simpa [verbalize] using ws_ne_deon c.words _ (by intro d' r' e'; cases i <;> simp at e')
   | deontic d' o' => exact absurd rfl (hc d' o')
   | _ => intro d rest e; simp [verbalize] at e
 
@@ -840,6 +898,41 @@ theorem parse_verbalize (o : Obj) (h : wf S o = true) : parse S (verbalize o) = 
       rw [parseRaw_core S (verbalize_not_deon _ (by intro d o' e; cases e))]
       exact parseCore_verbalize S _ (by intro d o' e; cases e) h
   simp [parse, hraw, h]
+
+/-! ### The subset form is another wording of the same rule
+
+"If some A p some B then that A q that B" says the rule "A q B if A p B": it parses to that rule, so its normal form
+is the rule's primary wording, and the two are equivalent. No wording tells a constraint from a derivation. -/
+
+/-- A binary reading with no adjective. -/
+def bin (a p b : Words) : BReading := ⟨a, [(p, [], b)], []⟩
+
+/-- The subset form of the rule "a q b if a p b". -/
+def subsetForm (a p b q : Words) : List Tok :=
+  .kw .ifSome :: (ws (a ++ p) ++ .kw .someKw :: (ws b ++ .kw .thenThat :: (ws (a ++ q) ++ .kw .that :: ws b)))
+
+/-- The subset form parses to the rule its primary wording says. -/
+theorem parse_subsetForm (a p b q : Words) (hap : S.pairOK a p = true) (haq : S.pairOK a q = true)
+    (hw : wf S (.rule false (bin a q b) [(false, bin a p b)]) = true) :
+    parse S (subsetForm a p b q) = some (.rule false (bin a q b) [(false, bin a p b)]) := by
+  have hraw : parseRaw S (subsetForm a p b q) = some (.rule false (bin a q b) [(false, bin a p b)]) := by
+    simp only [subsetForm, parseRaw, parseCore, parseSubset, breakKw_ws]
+    simp [words_ws, S.pair_split a p hap, S.pair_split a q haq, bin]
+  simp [parse, hraw, hw]
+
+/-- The subset form's normal form is the rule's primary wording. -/
+theorem nf_subsetForm (a p b q : Words) (hap : S.pairOK a p = true) (haq : S.pairOK a q = true)
+    (hw : wf S (.rule false (bin a q b) [(false, bin a p b)]) = true) :
+    nf (parse S) id verbalize (subsetForm a p b q) =
+      some (verbalize (.rule false (bin a q b) [(false, bin a p b)])) := by
+  simp [nf, parse_subsetForm S a p b q hap haq hw]
+
+/-- The subset form and the rule's primary wording are equivalent: one sentence. -/
+theorem subsetForm_equiv (a p b q : Words) (hap : S.pairOK a p = true) (haq : S.pairOK a q = true)
+    (hw : wf S (.rule false (bin a q b) [(false, bin a p b)]) = true) :
+    Equiv (parse S) id (subsetForm a p b q) (verbalize (.rule false (bin a q b) [(false, bin a p b)])) := by
+  unfold Equiv
+  rw [parse_subsetForm S a p b q hap haq hw, parse_verbalize S _ hw]
 
 /-! ### Proposition 1 for the admitted families -/
 
@@ -1499,12 +1592,19 @@ def loaderRun : Obj :=
 /-- Each Object Type, Permission combination occurs at most once in the population of Object Type has Permission. -/
 def permission : Obj :=
   .combination [["Object", "Type"], ["Permission"]] (plainReading ["Object", "Type"] [(["has"], ["Permission"])] [])
-/-- If some User administers some Organization then that User belongs to that Organization. -/
-def administers : Obj := .subset ["User"] ["administers"] ["Organization"] ["belongs", "to"]
+/-- User belongs to Organization if User administers Organization; said also "If some User administers some
+Organization then that User belongs to that Organization". -/
+def administers : Obj :=
+  .rule false (plainReading ["User"] [(["belongs", "to"], ["Organization"])] [])
+    [(false, plainReading ["User"] [(["administers"], ["Organization"])] [])]
 /-- User administers Organization if and only if User manages Organization. -/
 def manages : Obj :=
-  .equality (plainReading ["User"] [(["administers"], ["Organization"])] [])
-    (plainReading ["User"] [(["manages"], ["Organization"])] [])
+  .rule true (plainReading ["User"] [(["administers"], ["Organization"])] [])
+    [(false, plainReading ["User"] [(["manages"], ["Organization"])] [])]
+/-- Commit is verified if and only if Commit is checked and it is not true that Commit falls short. -/
+def verifiedRule : Obj :=
+  .rule true (plainReading ["Commit"] [] ["is", "verified"])
+    [(false, plainReading ["Commit"] [] ["is", "checked"]), (true, plainReading ["Commit"] [] ["falls", "short"])]
 /-- It is obligatory that each Suite Run is of exactly one Suite. -/
 def obliged : Obj := .deontic .obligatory exactlyOne
 
@@ -1523,6 +1623,13 @@ example : parse (vocabulary hv) (verbalize loaderRun) = some loaderRun := by dec
 example : parse (vocabulary hv) (verbalize permission) = some permission := by decide
 example : parse (vocabulary hv) (verbalize administers) = some administers := by decide
 example : parse (vocabulary hv) (verbalize manages) = some manages := by decide
+example : parse (vocabulary hv) (verbalize verifiedRule) = some verifiedRule := by decide
+/-- The subset form of the same rule parses to the same object, and its normal form is the rule's primary wording. -/
+example : parse (vocabulary hv) (subsetForm ["User"] ["administers"] ["Organization"] ["belongs", "to"]) =
+    some administers := by decide
+example : nf (parse (vocabulary hv)) id verbalize
+    (subsetForm ["User"] ["administers"] ["Organization"] ["belongs", "to"]) =
+    some (verbalize administers) := by decide
 example : parse (vocabulary hv) (verbalize obliged) = some obliged := by decide
 
 /-- The bound adjective is said with its hyphen: Value Range has lower - Bound, the lexer's split of "lower-". -/
