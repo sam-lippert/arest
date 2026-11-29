@@ -93,7 +93,19 @@ DEF("k:rp_value",
     S(A("COMP"), A("k:rp_cells"), A("k:ask"), S(A("CONS"), A("id"), A("k:rp_stmt"), K(PHI()))));
 DOC("The statement of a store`s Implementations. One not written as a DEF names no rule of a fact type: a store may hold a function`s implementation in another notation, which stays a fact and takes no part in the boot.");
 DEF("k:rp_stmt",
-    K(A("select r.\"row\" ->> 0, r.\"row\" ->> 1 from \"_readings\" r where r.\"ft\" = 'FunctionHasImplementation' and r.\"row\" ->> 1 like 'DEF%' order by coalesce((select cast(o.\"row\" ->> 1 as integer) from \"_readings\" o where o.\"ft\" = 'FactTypeHasDeclarationOrder' and o.\"row\" > substr(json_array(r.\"row\" ->> 0), 1, length(json_array(r.\"row\" ->> 0)) - 1) || ',' and o.\"row\" < substr(json_array(r.\"row\" ->> 0), 1, length(json_array(r.\"row\" ->> 0)) - 1) || '-'), 1000000), r.\"row\" ->> 0")));
+    K(A("select r.\"row\" ->> 0, r.\"row\" ->> 1 from \"_readings\" r where r.\"ft\" = 'FunctionHasImplementation' and r.\"row\" ->> 0 not in (select c.\"row\" ->> 0 from \"_readings\" c where c.\"ft\" = 'ConstraintIsOfConstraintType') and r.\"row\" ->> 1 like 'DEF%' order by coalesce((select cast(o.\"row\" ->> 1 as integer) from \"_readings\" o where o.\"ft\" = 'FactTypeHasDeclarationOrder' and o.\"row\" > substr(json_array(r.\"row\" ->> 0), 1, length(json_array(r.\"row\" ->> 0)) - 1) || ',' and o.\"row\" < substr(json_array(r.\"row\" ->> 0), 1, length(json_array(r.\"row\" ->> 0)) - 1) || '-'), 1000000), r.\"row\" ->> 0")));
+DOC("The statement of a store`s constraints that have an Implementation written as a DEF, each with its text.");
+DEF("k:ci_stmt",
+    K(A("select r.\"row\" ->> 0, r.\"row\" ->> 1 from \"_readings\" r where r.\"ft\" = 'FunctionHasImplementation' and r.\"row\" ->> 1 like 'DEF%' and r.\"row\" ->> 0 in (select c.\"row\" ->> 0 from \"_readings\" c where c.\"ft\" = 'ConstraintIsOfConstraintType') order by r.\"row\" ->> 0")));
+DOC("<database> to each such constraint and its Implementation, <fact type, recipe> for a prohibition.");
+DEF("k:ci_value",
+    S(A("COMP"), A("k:rp_cells"), A("k:ask"), S(A("CONS"), A("id"), A("k:ci_stmt"), K(PHI()))));
+DOC("A PROHIBITION IS JUDGED AS THE CHECK JUDGED IT. <database, cells> to the cells with one of the constraints` Implementations (k:ci_value) where they hold none: a prohibition`s recipe is filed as its Implementation, and its spans say nothing of a comparison.");
+DEF("k:with_ci",
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("k:cell"), S(A("CONS"), K(A("state:con_impls")), N(2))), K(A("#")))), S(A("COMP"), A("apndr"), S(A("CONS"), N(2), S(A("CONS"), K(A("CELL")), K(A("state:con_impls")), S(A("COMP"), A("k:ci_value"), N(1))))), N(2)));
+DOC("<database, cells> to the cells with the heads` recipes and the constraints` Implementations.");
+DEF("k:with_rp_ci",
+    S(A("COMP"), A("k:with_ci"), S(A("CONS"), N(1), A("k:with_rp"))));
 DEF("k:rp_cells",
     S(A("COND"), A("null"), K(PHI()), S(A("COMP"), S(A("ALPHA"), S(A("CONS"), N(2), N(3))), A("carrier:cells"), S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("CONS"), K(A("(\n")), S(A("COMP"), A("implode"), S(A("CONS"), K(A(",\n")), S(A("ALPHA"), N(2)))), K(A("\n)\n"))))))));
 DOC("THE FACT TYPES ARE READ FROM THE FACTS. The base keeps no state:fts cell: <database, cells> to the cells with the one the filed facts give, as lambda`s system:fts_value reads it (k:fts_value), where they hold none.");
@@ -124,7 +136,7 @@ DEF("k:dc_seeds",
     S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("k:cell"), S(A("CONS"), K(A("state:declared_seed")), A("id"))), K(A("#")))), K(PHI()),
        S(A("CONS"), S(A("CONS"), K(A("CELL")), K(A("state:declared")), S(A("COMP"), A("k:cell"), S(A("CONS"), K(A("state:declared_seed")), A("id")))))));
 DEF("k:base_cells",
-    S(A("COMP"), A("k:fill"), S(A("CONS"), N(1), S(A("COMP"), A("k:with_rp"), S(A("CONS"), N(1), S(A("COMP"), A("k:with_fts"), S(A("CONS"), N(1), S(A("COMP"), A("cat"), S(A("CONS"), S(A("COMP"), S(A("COMP"), A("carrier:cells"), S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("CONS"), K(A("(\n")), S(A("COMP"), A("implode"), S(A("CONS"), K(A(",\n")), S(A("ALPHA"), N(1)))), K(A("\n)\n"))))), A("k:ask"), S(A("CONS"), A("id"), K(A("select body from _defs where name like 'state:%' order by i")), K(PHI()))), N(1)), N(2))))))))));
+    S(A("COMP"), A("k:fill"), S(A("CONS"), N(1), S(A("COMP"), A("k:with_rp_ci"), S(A("CONS"), N(1), S(A("COMP"), A("k:with_fts"), S(A("CONS"), N(1), S(A("COMP"), A("cat"), S(A("CONS"), S(A("COMP"), S(A("COMP"), A("carrier:cells"), S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("CONS"), K(A("(\n")), S(A("COMP"), A("implode"), S(A("CONS"), K(A(",\n")), S(A("ALPHA"), N(1)))), K(A("\n)\n"))))), A("k:ask"), S(A("CONS"), A("id"), K(A("select body from _defs where name like 'state:%' order by i")), K(PHI()))), N(1)), N(2))))))))));
 DEF("k:fill",
     S(A("COMP"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(2), N(2)), K(A("state:fts")))), S(A("CONS"), K(A("CELL")), K(A("state:fts")), S(A("COMP"), A("k:fill_descs"), S(A("CONS"), N(1), S(A("COMP"), N(3), N(2))))), N(2))), A("distl")));
 DEF("k:fill_descs",
@@ -2753,7 +2765,16 @@ DEF("k:dp_row",
 DEF("k:dp_facts",
     S(A("COMP"), A("k:flat"), S(A("ALPHA"), A("k:dp_row")), A("distr"), S(A("CONS"), S(A("COMP"), A("k:desc_rows"), S(A("CONS"), K(A("ConstraintIsOfConstraintType")), A("id"))), S(A("COMP"), S(A("CONS"), K(PHI()), S(A("COMP"), N(2), A("id")), S(A("COMP"), N(9), A("id")), S(A("COMP"), N(10), A("id")), S(A("COMP"), N(3), A("id")), K(PHI()), S(A("COMP"), N(5), A("id")), S(A("COMP"), N(6), A("id")), S(A("COMP"), N(7), A("id")), S(A("COMP"), N(8), A("id"))), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("k:cell"), S(A("CONS"), K(A("CONIX")), A("id"))), K(A("#")))), A("k:con_ix"), S(A("COMP"), A("k:cell"), S(A("CONS"), K(A("CONIX")), A("id"))))))));
 DEF("k:deo_all",
-    S(A("COMP"), A("cat"), S(A("CONS"), A("k:deo_facts"), A("k:dp_facts"))));
+    S(A("COMP"), A("cat"), S(A("CONS"), A("k:deo_facts"), A("k:dp_impl"), A("k:dp_rest"))));
+DOC("<cells> to the constraints` Implementations the cells hold, none where they hold no such cell.");
+DEF("k:ci_of",
+    S(A("COMP"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A("#")))), K(PHI()), A("id")), A("k:cell"), S(A("CONS"), K(A("state:con_impls")), A("id"))));
+DOC("<cells> to each prohibition that has an Implementation as <id, DF_pop, Deontic, (), (), <its recipe>>.");
+DEF("k:dp_impl",
+    S(A("COMP"), S(A("ALPHA"), S(A("CONS"), N(1), K(A("DF_pop")), K(A("Deontic")), K(PHI()), K(PHI()), S(A("CONS"), S(A("COMP"), N(2), N(2))))), A("k:ci_of")));
+DOC("<cells> to the prohibitions read back from their spans (k:dp_facts), less those that have an Implementation.");
+DEF("k:dp_rest",
+    S(A("COMP"), A("k:flat"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("null"), A("k:flat"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(1), N(2))), S(A("CONS"), A("id")), K(PHI()))), A("distl"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(2))), S(A("CONS"), N(1)), K(PHI()))), A("distr"), S(A("CONS"), A("k:dp_facts"), S(A("COMP"), S(A("ALPHA"), N(1)), A("k:ci_of")))));
 DOC("A FREQUENCY CONSTRAINT IS JUDGED BY HOW OFTEN A VALUE FILLS ITS ROLE. Each thing that plays the spanned role plays it at least the Min Occurrence and, where one is said, at most the Max Occurrence times; a uniqueness is the frequency of at most once, and the judge is the uniqueness`s with the bounds in place of one. k:fc_facts <cells> gives each constraint of type FC, alethic or deontic, <id, FC, modality, its roles in Position order>; its bounds are read when a judge asks (k:fc_min, k:fc_max <constraint, D>), the rows of Frequency Constraint has Min Occurrence and has Max Occurrence at the constraint, as numbers (k:fc_num), # where none is said or it is no numeral. k:vs_fc <constraint, D> writes the statement, k:vs_uniq`s with its last clause the bounds (k:vs_freq <key columns, a SELECT, its number of columns, D, min, max>): the rows whose key is held fewer than min times or more than max. k:f_fc answers them over a D with no database (k:fc_rows <<key, row> pairs, min, max>). One over roles of more than one fact type, or with no lower bound to read, is taken by neither and stays unjudged.");
 DEF("k:fc_num",
     S(A("COND"), A("atom"), S(A("COND"), A("k:isnum"), A("id"), S(A("COND"), A("k:isint"), A("k:atoi"), K(A("#")))), K(A("#"))));
