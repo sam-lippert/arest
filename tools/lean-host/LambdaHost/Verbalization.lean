@@ -26,6 +26,13 @@ lets the lexer do so. The family is chosen by the keywords alone; a reading's no
 by a segmentation, and the proof holds for any segmentation with two properties: a well-formed reading's words split
 back into it, and a noun followed by text splits back into that noun and that text.
 
+Part D gives a fact type its alternate readings: each visits the fact type's roles in its own order with its own
+predicate text ("Person drives Car", "Car is driven by Person"), and a sentence is looked up among every reading of
+every declared fact type. Under NORMA's condition that no two readings of the schema render alike, every reading
+parses back to its own fact type, any two readings of one fact type are equivalent under the kernel equivalence, nf
+sends each to the fact type's primary reading, and a reading's nouns are its fact type's players in the places its
+order gives, so whichever reading said it, a sentence fills the fact type's roles.
+
 Part C gives two segmentations with those properties proved. C1 tells noun words from predicate words by a
 classifier. C2 is the precursor's (GraphDL's toPredicate over nounListToRegex): the vocabulary's declared noun names
 matched longest first on word boundaries, the rest predicate text. Its condition is local and checkable: at each role
@@ -1224,6 +1231,228 @@ def vocabulary : Segmenter where
 
 end Vocabulary
 
+
+/-! ## Part D: alternate readings verbalize back to one fact type
+
+A fact type is read in any of its readings ("Person drives Car", "Car is driven by Person"), and every reading must
+parse back to that fact type, not to a fact type of its own. A reading is a template: the order in which it visits
+the fact type's roles, and its predicate text between them and after the last. Rendered, it is a reading whose nouns
+are those roles' players in that order. A sentence is parsed by its segmentation and then looked up among every
+reading of every declared fact type, which answers the fact type and the reading. NORMA's condition makes the lookup
+a function: no two readings of the schema, of one fact type or of two, render alike. -/
+
+/-- A reading of a fact type: the roles it visits, in its order (indices into the fact type's players), the text
+before each role after the first, and the text after the last. -/
+structure Template where
+  order : List Nat
+  texts : List Words
+  tail : Words
+deriving DecidableEq, Repr
+
+structure FactType where
+  name : String
+  players : List Words
+  readings : List Template
+deriving DecidableEq, Repr
+
+def FactType.player (F : FactType) (i : Nat) : Words := F.players.getD i []
+
+/-- A template rendered: its roles' players in its order, with its texts between them. -/
+def render (F : FactType) (R : Template) : Reading :=
+  ⟨F.player (R.order.headD 0), R.texts.zip (R.order.tail.map F.player), R.tail⟩
+
+/-- Each item with its index from n. -/
+def withIdx : List α → Nat → List (Nat × α)
+  | [], _ => []
+  | x :: xs, n => (n, x) :: withIdx xs (n + 1)
+
+/-- Every reading of every fact type: its rendering, and the fact type's name and the reading's index. -/
+def entries (sch : List FactType) : List (Reading × (String × Nat)) :=
+  sch.flatMap fun F => (withIdx F.readings 0).map fun p => (render F p.2, (F.name, p.1))
+
+/-- The value a key is held with. -/
+def lookup [DecidableEq κ] : List (κ × ν) → κ → Option ν
+  | [], _ => none
+  | (k, v) :: rest, k' => if k = k' then some v else lookup rest k'
+
+theorem lookup_of_mem [DecidableEq κ] (l : List (κ × ν)) (hn : (l.map Prod.fst).Nodup) {k : κ} {v : ν}
+    (h : (k, v) ∈ l) : lookup l k = some v := by
+  induction l with
+  | nil => simp at h
+  | cons e rest ih =>
+    obtain ⟨k', v'⟩ := e
+    simp only [List.map_cons, List.nodup_cons, List.mem_map] at hn
+    simp only [List.mem_cons, Prod.mk.injEq] at h
+    rcases h with ⟨rfl, rfl⟩ | h
+    · simp [lookup]
+    · have hk : k' ≠ k := fun e => hn.1 ⟨(k, v), h, by simp [e]⟩
+      simp [lookup, hk, ih hn.2 h]
+
+theorem mem_withIdx (l : List α) (n i : Nat) (hi : i < l.length) : (n + i, l[i]) ∈ withIdx l n := by
+  induction l generalizing n i with
+  | nil => simp at hi
+  | cons x xs ih =>
+    cases i with
+    | zero => simp [withIdx]
+    | succ i =>
+      have := ih (n + 1) i (by simp at hi; omega)
+      simp only [withIdx, List.mem_cons]
+      right
+      have e : n + 1 + i = n + (i + 1) := by omega
+      rw [e] at this
+      simpa using this
+
+theorem mem_entries (sch : List FactType) (F : FactType) (hF : F ∈ sch) (i : Nat) (hi : i < F.readings.length) :
+    (render F F.readings[i], (F.name, i)) ∈ entries sch := by
+  simp only [entries, List.mem_flatMap, List.mem_map]
+  refine ⟨F, hF, (i, F.readings[i]), ?_, rfl⟩
+  simpa using mem_withIdx F.readings 0 i hi
+
+section Alternate
+variable (S : Segmenter) (sch : List FactType)
+
+/-- A sentence's fact type and the reading it was said in. -/
+def parseFT (w : Words) : Option (String × Nat) := do
+  let r ← S.readingOf w
+  lookup (entries sch) r
+
+/-- A fact type said in its primary reading, its first. -/
+def primary (name : String) : Words :=
+  match sch.find? (·.name = name) with
+  | some F => match F.readings with
+    | R :: _ => (render F R).words
+    | [] => []
+  | none => []
+
+/-- The schema's readings are well formed: every reading renders to a reading the segmentation reads back, no two
+readings of the schema render alike, no two fact types share a name, and every fact type has a reading. -/
+def wfSchema : Prop :=
+  (∀ F ∈ sch, ∀ R ∈ F.readings, S.readingOK (render F R) = true) ∧
+  ((entries sch).map Prod.fst).Nodup ∧ (sch.map FactType.name).Nodup ∧ (∀ F ∈ sch, F.readings ≠ [])
+
+/-- Each reading of each fact type parses back to that fact type and that reading. -/
+theorem parseFT_reading (h : wfSchema S sch) (F : FactType) (hF : F ∈ sch) (i : Nat) (hi : i < F.readings.length) :
+    parseFT S sch (render F F.readings[i]).words = some (F.name, i) := by
+  have hr := S.reading_split _ (h.1 F hF _ (List.getElem_mem hi))
+  simp [parseFT, hr, lookup_of_mem _ h.2.1 (mem_entries sch F hF i hi)]
+
+/-- Any two readings of one fact type are said of the same fact type: equivalent under compile, which keeps the
+fact type and forgets the reading. -/
+theorem readings_equiv (h : wfSchema S sch) (F : FactType) (hF : F ∈ sch) (i j : Nat) (hi : i < F.readings.length)
+    (hj : j < F.readings.length) :
+    Equiv (parseFT S sch) Prod.fst (render F F.readings[i]).words (render F F.readings[j]).words := by
+  unfold Equiv
+  rw [parseFT_reading S sch h F hF i hi, parseFT_reading S sch h F hF j hj]
+  rfl
+
+theorem find_name (hn : (sch.map FactType.name).Nodup) (F : FactType) (hF : F ∈ sch) :
+    sch.find? (·.name = F.name) = some F := by
+  induction sch with
+  | nil => simp at hF
+  | cons G rest ih =>
+    simp only [List.map_cons, List.nodup_cons, List.mem_map] at hn
+    simp only [List.mem_cons] at hF
+    rcases hF with rfl | hF
+    · simp
+    · have hG : G.name ≠ F.name := fun e => hn.1 ⟨F, hF, e.symm⟩
+      simp [hG, ih hn.2 hF]
+
+theorem primary_eq (h : wfSchema S sch) (F : FactType) (hF : F ∈ sch) :
+    ∃ R rest, F.readings = R :: rest ∧ primary sch F.name = (render F R).words := by
+  have hne := h.2.2.2 F hF
+  obtain ⟨R, rest, e⟩ : ∃ R rest, F.readings = R :: rest := by
+    cases hr : F.readings with
+    | nil => exact absurd hr hne
+    | cons R rest => exact ⟨R, rest, rfl⟩
+  refine ⟨R, rest, e, ?_⟩
+  simp [primary, find_name sch h.2.2.1 F hF, e]
+
+/-- The round trip over what parsing yields, as Part A states it: compile keeps the fact type, and verbalize says it
+in its primary reading. -/
+theorem roundTripFT (h : wfSchema S sch) : RoundTrip (parseFT S sch) Prod.fst (primary sch) := by
+  intro w s hp
+  simp only [parseFT] at hp
+  cases hr : S.readingOf w with
+  | none => simp [hr] at hp
+  | some r =>
+    simp only [hr] at hp
+    -- what was found is an entry of the schema, so its fact type is declared
+    have hmem : ∃ F ∈ sch, s.1 = F.name := by
+      have hl : ∀ (l : List (Reading × (String × Nat))) k v, lookup l k = some v → (k, v) ∈ l := by
+        intro l k v hl
+        induction l with
+        | nil => simp [lookup] at hl
+        | cons e rest ih =>
+          obtain ⟨k', v'⟩ := e
+          simp only [lookup] at hl
+          split at hl
+          · simp at hl; subst hl; rename_i hk; simp [hk]
+          · exact List.mem_cons_of_mem _ (ih hl)
+      have he := hl _ _ _ hp
+      simp only [entries, List.mem_flatMap, List.mem_map] at he
+      obtain ⟨F, hF, p, _, hpe⟩ := he
+      exact ⟨F, hF, by simp only [Prod.mk.injEq] at hpe; rw [← hpe.2]⟩
+    obtain ⟨F, hF, hs⟩ := hmem
+    obtain ⟨R, rest, e, hpr⟩ := primary_eq S sch h F hF
+    have h0 : 0 < F.readings.length := by rw [e]; simp
+    have hpf := parseFT_reading S sch h F hF 0 h0
+    have e0 : F.readings[0] = R := by simp [e]
+    rw [e0] at hpf
+    rw [hs, hpr, hpf]
+    rfl
+
+/-- nf sends every reading of a fact type to the fact type's primary reading. -/
+theorem nf_reading (h : wfSchema S sch) (F : FactType) (hF : F ∈ sch) (i : Nat) (hi : i < F.readings.length) :
+    nf (parseFT S sch) Prod.fst (primary sch) (render F F.readings[i]).words = some (primary sch F.name) := by
+  simp [nf, parseFT_reading S sch h F hF i hi]
+
+/-- A reading's nouns are its roles' players, each in the place its order gives: so the roles a sentence fills are
+the fact type's, whichever reading said them. -/
+theorem render_nouns (F : FactType) (R : Template) (hlen : R.texts.length = R.order.tail.length) :
+    (render F R).head = F.player (R.order.headD 0) ∧
+      (render F R).mids.map Prod.snd = R.order.tail.map F.player := by
+  refine ⟨rfl, ?_⟩
+  simp only [render]
+  rw [List.map_snd_zip]
+  simp [hlen]
+
+end Alternate
+
+
+/-! ### Example: one fact type read two ways, another read one way -/
+
+section AlternateExample
+
+def cars : List Words := [["Person"], ["Car"], ["Suite", "Run"], ["Suite"]]
+
+/-- Person drives Car, and Car is driven by Person: one fact type, its roles visited in two orders. -/
+def drives : FactType :=
+  ⟨"PersonDrivesCar", [["Person"], ["Car"]],
+   [⟨[0, 1], [["drives"]], []⟩, ⟨[1, 0], [["is", "driven", "by"]], []⟩]⟩
+
+/-- Suite Run is of Suite, and Suite has Suite Run. -/
+def isOfFT : FactType :=
+  ⟨"SuiteRunIsOfSuite", [["Suite", "Run"], ["Suite"]],
+   [⟨[0, 1], [["is", "of"]], []⟩, ⟨[1, 0], [["has"]], []⟩]⟩
+
+def schema0 : List FactType := [drives, isOfFT]
+
+/-- The schema meets the condition: every reading reads back, and no two readings render alike. -/
+example : wfSchema (vocabulary cars) schema0 := by unfold wfSchema; decide
+
+example : (render drives drives.readings[1]).words = ["Car", "is", "driven", "by", "Person"] := by decide
+example : parseFT (vocabulary cars) schema0 ["Person", "drives", "Car"] = some ("PersonDrivesCar", 0) := by decide
+example : parseFT (vocabulary cars) schema0 ["Car", "is", "driven", "by", "Person"] = some ("PersonDrivesCar", 1) := by
+  decide
+example : parseFT (vocabulary cars) schema0 ["Suite", "has", "Suite", "Run"] = some ("SuiteRunIsOfSuite", 1) := by
+  decide
+/-- The passive reading's normal form is the fact type's primary reading. -/
+example : nf (parseFT (vocabulary cars) schema0) Prod.fst (primary schema0) ["Car", "is", "driven", "by", "Person"] =
+    some ["Person", "drives", "Car"] := by decide
+/-- A reading no fact type has is no fact type's. -/
+example : parseFT (vocabulary cars) schema0 ["Car", "drives", "Person"] = none := by decide
+
+end AlternateExample
 
 /-! ## Examples: sentences of each family, through the precursor's segmentation
 
