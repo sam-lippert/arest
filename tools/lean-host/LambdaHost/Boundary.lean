@@ -72,6 +72,13 @@ inductive Reaches (D : Defs) : Expr → String → Prop
   | direct {e f} : f ∈ calls e → Reaches D e f
   | through {e g k body f} : g ∈ calls e → find D g = some (.compiled k body) → Reaches D body f → Reaches D e f
 
+/-- What a reached compiled definition's body reaches, the expression reaches. -/
+theorem Reaches.through' {D : Defs} {e : Expr} {g f : String} {k : Nat} {body : Expr}
+    (hg : Reaches D e g) (hgc : find D g = some (.compiled k body)) (hf : Reaches D body f) : Reaches D e f := by
+  induction hg with
+  | direct h => exact .through h hgc hf
+  | through h1 h2 _ ih => exact .through h1 h2 (ih hgc)
+
 /-- Every definition an expression reaches is compiled. -/
 def AllCompiled (D : Defs) (e : Expr) : Prop := ∀ f, Reaches D e f → ∃ k body, find D f = some (.compiled k body)
 
@@ -241,5 +248,158 @@ example : eval defs0 2 (.call "lookup" .arg) 0 = none := by decide
 /-- A compiled definition fails where the registered one it reaches fails, and answers where it answers. -/
 example : eval defs0 2 (.call "previous" .arg) 0 = none := by decide
 example : eval defs0 2 (.call "previous" .arg) 5 = some 4 := by decide
+
+
+/-! ## DEFS as a named type map: one logic, many hosts
+
+DEFS is reused as a named type map for inversion of control, the mechanism MonoCross and iFactr use to register and
+render cross-platform controls (MXContainer.Register over its NamedTypeMap, then Resolve): the facts declare the
+interfaces an entity has, the logic manipulates the entity as its ideal through the bound control, and each host
+registers the implementation of an interface for its platform. A host is its registrations, composed after DEFS's own
+definitions; the compiled logic is the same file on every host. Proved: two compositions that agree on every name an
+expression reaches evaluate it alike, and an expression that reaches only DEFS's own compiled definitions evaluates
+alike on every host. -/
+
+/-- A host's registrations: an implementation for each interface it binds. -/
+abbrev Host := List (String × (Nat → Option Nat))
+
+/-- DEFS composed with a host: its own definitions first, then the host's registrations. -/
+def withHost (D : Defs) (h : Host) : Defs := D ++ h.map fun r => (r.1, .registered r.2)
+
+theorem find_append_some (D R : Defs) (f : String) (d : Def) (h : find D f = some d) : find (D ++ R) f = some d := by
+  induction D with
+  | nil => simp [find] at h
+  | cons e rest ih =>
+    obtain ⟨g, d'⟩ := e
+    simp only [find] at h
+    simp only [List.cons_append, find]
+    split
+    · rename_i hg; simp only [hg, ite_true] at h; exact h
+    · rename_i hg; simp only [hg, ite_false] at h; exact ih h
+
+theorem find_append_none (D R : Defs) (f : String) (h : find D f = none) : find (D ++ R) f = find R f := by
+  induction D with
+  | nil => rfl
+  | cons e rest ih =>
+    obtain ⟨g, d'⟩ := e
+    simp only [find] at h
+    simp only [List.cons_append, find]
+    split
+    · rename_i hg; simp [hg] at h
+    · rename_i hg; simp only [hg, ite_false] at h; exact ih h
+
+/-- A host registers no compiled definition: a compiled definition the composition finds is one of DEFS's own. -/
+theorem find_withHost_compiled (D : Defs) (h : Host) (f : String) (k : Nat) (body : Expr)
+    (hf : find (withHost D h) f = some (.compiled k body)) : find D f = some (.compiled k body) := by
+  unfold withHost at hf
+  cases hd : find D f with
+  | some d =>
+    rw [find_append_some D _ f d hd] at hf
+    exact hf
+  | none =>
+    rw [find_append_none D _ f hd] at hf
+    exfalso
+    induction h with
+    | nil => simp [find] at hf
+    | cons r rest ih =>
+      simp only [List.map_cons, find] at hf
+      split at hf
+      · simp at hf
+      · exact ih hf
+
+/-- Two definition lists agree on every name an expression reaches. -/
+def AgreeOn (D₁ D₂ : Defs) (e : Expr) : Prop := ∀ f, Reaches D₁ e f → find D₁ f = find D₂ f
+
+theorem evalE_congr (D₁ D₂ : Defs) (k₁ k₂ : Expr → Nat → Option Nat) :
+    ∀ e, AgreeOn D₁ D₂ e →
+      (∀ f r body, Reaches D₁ e f → find D₁ f = some (.compiled r body) →
+        ∀ v, k₁ body v = k₂ body v) →
+      ∀ x, evalE D₁ k₁ e x = evalE D₂ k₂ e x := by
+  intro e
+  induction e with
+  | const n => intro _ _ x; rfl
+  | arg => intro _ _ x; rfl
+  | add a b iha ihb =>
+    intro hag hk x
+    have ha := iha (fun f hf => hag f (by
+      cases hf with
+      | direct h => exact .direct (by simp [calls, h])
+      | through hg hgc hr => exact .through (by simp [calls, hg]) hgc hr))
+      (fun f r body hf => hk f r body (by
+        cases hf with
+        | direct h => exact .direct (by simp [calls, h])
+        | through hg hgc hr => exact .through (by simp [calls, hg]) hgc hr)) x
+    have hb := ihb (fun f hf => hag f (by
+      cases hf with
+      | direct h => exact .direct (by simp [calls, h])
+      | through hg hgc hr => exact .through (by simp [calls, hg]) hgc hr))
+      (fun f r body hf => hk f r body (by
+        cases hf with
+        | direct h => exact .direct (by simp [calls, h])
+        | through hg hgc hr => exact .through (by simp [calls, hg]) hgc hr)) x
+    simp [evalE, ha, hb]
+  | call f a iha =>
+    intro hag hk x
+    have ha := iha (fun g hg => hag g (by
+      cases hg with
+      | direct h => exact .direct (by simp [calls, h])
+      | through hg' hgc hr => exact .through (by simp [calls, hg']) hgc hr))
+      (fun g r body hg => hk g r body (by
+        cases hg with
+        | direct h => exact .direct (by simp [calls, h])
+        | through hg' hgc hr => exact .through (by simp [calls, hg']) hgc hr)) x
+    have hf : find D₁ f = find D₂ f := hag f (.direct (by simp [calls]))
+    simp only [evalE, ha]
+    cases hv : evalE D₂ k₂ a x with
+    | none => rfl
+    | some v =>
+      simp only [Option.bind_some]
+      rw [← hf]
+      cases hd : find D₁ f with
+      | none => rfl
+      | some d =>
+        cases d with
+        | compiled r body => exact hk f r body (.direct (by simp [calls])) hd v
+        | registered impl => rfl
+
+/-- Two definition lists that agree on every name an expression reaches evaluate it alike, at every fuel. -/
+theorem eval_congr (D₁ D₂ : Defs) : ∀ n e, AgreeOn D₁ D₂ e → ∀ x, eval D₁ n e x = eval D₂ n e x := by
+  intro n
+  induction n with
+  | zero =>
+    intro e hag x
+    exact evalE_congr D₁ D₂ _ _ e hag (fun _ _ _ _ _ _ => rfl) x
+  | succ n ih =>
+    intro e hag x
+    apply evalE_congr D₁ D₂ _ _ e hag
+    intro f r body hf hfc v
+    apply ih body
+    intro g hg
+    exact hag g (.through' hf hfc hg)
+
+/-- One logic, many hosts: two hosts whose bindings agree on every name an expression reaches evaluate it alike. -/
+theorem hosts_agree (D : Defs) (h₁ h₂ : Host) (e : Expr) (hag : AgreeOn (withHost D h₁) (withHost D h₂) e)
+    (n x : Nat) : eval (withHost D h₁) n e x = eval (withHost D h₂) n e x :=
+  eval_congr _ _ n e hag x
+
+/-- Logic that reaches only DEFS's own compiled definitions evaluates alike on every host. -/
+theorem platform_independent (D : Defs) (h : Host) (e : Expr)
+    (hall : ∀ f, Reaches (withHost D h) e f → ∃ k body, find (withHost D h) f = some (.compiled k body))
+    (n x : Nat) : eval (withHost D h) n e x = eval D n e x := by
+  apply eval_congr _ _ n e _ x
+  intro f hf
+  obtain ⟨k, body, hc⟩ := hall f hf
+  rw [hc, find_withHost_compiled D h f k body hc]
+
+/-- A web host and a console host bind the interface "render" differently; logic that calls only the compiled
+quadruple answers alike on both, and a call of "render" answers each host's own. -/
+def web : Host := [("render", fun n => some (n + 1000))]
+def console : Host := [("render", fun n => some (n + 2000))]
+
+example : eval (withHost defs0 web) 2 (.call "quad" .arg) 5 =
+    eval (withHost defs0 console) 2 (.call "quad" .arg) 5 := by
+  decide
+example : eval (withHost defs0 web) 2 (.call "render" .arg) 5 = some 1005 := by decide
+example : eval (withHost defs0 console) 2 (.call "render" .arg) 5 = some 2005 := by decide
 
 end Boundary
