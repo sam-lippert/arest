@@ -57,6 +57,8 @@ public final class Reader {
         StringBuilder out = new StringBuilder();
         while (i < b.length) {
             byte c = b[i];
+            // a line break in a text is written \n or \r, never raw, as every host's reader takes it
+            if (c == '\n' || c == '\r') throw new RuntimeException("lambda reader: a raw line break inside a text in " + def + " at byte " + i);
             if (c == '\\' && i + 1 < b.length) {
                 // the escapes the base uses: quotes, newlines, backslashes, CRs
                 // and one \x1f (derive:txn_surrogate's unit separator)
