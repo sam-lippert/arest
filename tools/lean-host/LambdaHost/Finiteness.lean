@@ -300,6 +300,147 @@ theorem mapRule_bounded (U : List α) (f : α → Option α) : ∀ s, Sub (mapRu
 def mapOp (U : List α) (f : α → Option α) : Operator U :=
   ofRule U (mapRule U f) (mapRule_mono U f) (mapRule_bounded U f)
 
+/-! ## A subset constraint and a derivation rule are one sentence read two ways
+
+"If some A R some B then that A S that B" and "A S B if A R B" both say that what the antecedent's path reaches,
+projected onto the consequent's roles, is among the consequent's facts. Read as a constraint, a binding the
+population lacks is a violation; read as a rule, it is derived. With one rule r for the path and its projection: the
+constraint's violations are the facts r derives that the population does not hold, the population is closed under
+the rule exactly when the constraint has none, and the derived population never has any. An equality constraint is
+the closure under both directions' rules. -/
+
+/-- The subset constraint of a rule: the facts the rule would derive that the population does not hold. -/
+def subsetViolations (r : List α → List α) (P : List α) : List α := (r P).filter fun x => decide (x ∉ P)
+
+/-- Closed under the rule exactly when the subset constraint is satisfied. -/
+theorem fixed_iff_no_violations (U : List α) (r : List α → List α) (hm : ∀ s t, Sub s t → Sub (r s) (r t))
+    (hb : ∀ s, Sub (r s) U) (P : List α) :
+    Fixed (ofRule U r hm hb) P ↔ subsetViolations r P = [] := by
+  constructor
+  · intro hf
+    apply List.eq_nil_iff_forall_not_mem.mpr
+    intro x hx
+    simp only [subsetViolations, List.mem_filter, decide_eq_true_eq] at hx
+    exact hx.2 (hf x (List.mem_append.mpr (Or.inr hx.1)))
+  · intro hv x hx
+    rcases List.mem_append.mp hx with hx | hx
+    · exact hx
+    · apply Classical.byContradiction
+      intro hn
+      have : x ∈ subsetViolations r P := by
+        simp only [subsetViolations, List.mem_filter, decide_eq_true_eq]
+        exact ⟨hx, hn⟩
+      rw [hv] at this
+      simp at this
+
+/-- Deriving discharges the subset constraint: the stratum's least model violates none of it. -/
+theorem lfp_satisfies_subset (U : List α) (r : List α → List α) (hm : ∀ s t, Sub s t → Sub (r s) (r t))
+    (hb : ∀ s, Sub (r s) U) (P : List α) (hP : Sub P U) :
+    subsetViolations r (lfp (ofRule U r hm hb) P) = [] :=
+  (fixed_iff_no_violations U r hm hb _).mp (lfp_spec (ofRule U r hm hb) P hP).1
+
+/-- The least model of a rule is the least population above P that satisfies its subset constraint: the derived
+fact type holds exactly what the constraint requires and nothing more. -/
+theorem lfp_least_satisfying (U : List α) (r : List α → List α) (hm : ∀ s t, Sub s t → Sub (r s) (r t))
+    (hb : ∀ s, Sub (r s) U) (P Q : List α) (hP : Sub P U) (hPQ : Sub P Q) (hQ : subsetViolations r Q = []) :
+    Sub (lfp (ofRule U r hm hb) P) Q :=
+  (lfp_spec (ofRule U r hm hb) P hP).2.2.2 Q hPQ ((fixed_iff_no_violations U r hm hb Q).mpr hQ)
+
+/-- An equality constraint is the subset constraint both ways: satisfied exactly when the population is closed
+under both directions' rules. -/
+theorem equality_iff_closed_both (U : List α) (r₁ r₂ : List α → List α)
+    (hm₁ : ∀ s t, Sub s t → Sub (r₁ s) (r₁ t)) (hb₁ : ∀ s, Sub (r₁ s) U)
+    (hm₂ : ∀ s t, Sub s t → Sub (r₂ s) (r₂ t)) (hb₂ : ∀ s, Sub (r₂ s) U) (P : List α) :
+    (subsetViolations r₁ P = [] ∧ subsetViolations r₂ P = []) ↔
+      (Fixed (ofRule U r₁ hm₁ hb₁) P ∧ Fixed (ofRule U r₂ hm₂ hb₂) P) := by
+  rw [fixed_iff_no_violations, fixed_iff_no_violations]
+
+/-! ## One sentence, two enforcements
+
+A derivation is an alethic constraint that fills from the source facts where a constraint on an asserted fact type
+rejects: the sentence is the same, and which it does is said by its consequent fact type (derived, or asserted), not
+by the sentence. A schema's sentences are each a rule over the populations (what the antecedent's path reaches,
+projected onto the consequent's roles) and a mark of whether the consequent is derived. The derived ones fill, as one
+stratum; the asserted ones check, as alethic constraints. Then every sentence holds in every state create commits,
+whichever its enforcement, and the filling ones never reject. -/
+
+structure Sentence (U : List α) where
+  rule : List α → List α
+  monotone : ∀ s t, Sub s t → Sub (rule s) (rule t)
+  bounded : ∀ s, Sub (rule s) U
+  /-- whether the consequent fact type is derived: then the sentence fills, else it checks -/
+  derived : Bool
+
+/-- What every filling sentence derives from s. -/
+def fillRule (U : List α) (ss : List (Sentence U)) (s : List α) : List α :=
+  (ss.filter (·.derived)).flatMap fun x => x.rule s
+
+theorem fillRule_monotone (U : List α) (ss : List (Sentence U)) :
+    ∀ s t, Sub s t → Sub (fillRule U ss s) (fillRule U ss t) := by
+  intro s t h x hx
+  simp only [fillRule, List.mem_flatMap] at hx ⊢
+  obtain ⟨y, hy, hxy⟩ := hx
+  exact ⟨y, hy, y.monotone s t h x hxy⟩
+
+theorem fillRule_bounded (U : List α) (ss : List (Sentence U)) : ∀ s, Sub (fillRule U ss s) U := by
+  intro s x hx
+  simp only [fillRule, List.mem_flatMap] at hx
+  obtain ⟨y, _, hxy⟩ := hx
+  exact y.bounded s x hxy
+
+/-- The schema a list of sentences gives: the filling ones as one stratum, the checking ones as alethic
+constraints whose violations are the subset constraint's. -/
+def sentenceSchema (U : List α) (ss : List (Sentence U)) : Schema α α where
+  U := U
+  strata := [fun _ => ofRule U (fillRule U ss) (fillRule_monotone U ss) (fillRule_bounded U ss)]
+  constraints := (ss.filter (fun x => !x.derived)).map fun x => ⟨subsetViolations x.rule, true⟩
+
+/-- Every sentence holds in every state create commits, whether it fills or checks. -/
+theorem sentences_hold (U : List α) (ss : List (Sentence U)) (I D : List α) (hD : Sub D U) (hI : Sub I U)
+    (hc : rejects (sentenceSchema U ss) (stratified (sentenceSchema U ss).strata (D ++ I)) = false) :
+    ∀ x ∈ ss, subsetViolations x.rule (create (sentenceSchema U ss) I D).2 = [] := by
+  have hP : Sub (D ++ I) U := fun y hy => by
+    rcases List.mem_append.mp hy with hy | hy
+    · exact hD y hy
+    · exact hI y hy
+  have hstate : (create (sentenceSchema U ss) I D).2 = stratified (sentenceSchema U ss).strata (D ++ I) := by
+    simp [create, hc]
+  intro x hx
+  rw [hstate]
+  cases hd : x.derived with
+  | true =>
+    -- a filling sentence: the stratum's least model is closed under every filling rule, this one among them
+    have hfix := (lfp_spec (ofRule U (fillRule U ss) (fillRule_monotone U ss) (fillRule_bounded U ss))
+      (D ++ I) hP).1
+    simp only [sentenceSchema, stratified]
+    apply List.eq_nil_iff_forall_not_mem.mpr
+    intro y hy
+    simp only [subsetViolations, List.mem_filter, decide_eq_true_eq] at hy
+    apply hy.2
+    apply hfix y
+    apply List.mem_append.mpr
+    right
+    simp only [fillRule, List.mem_flatMap, List.mem_filter]
+    exact ⟨x, ⟨hx, hd⟩, hy.1⟩
+  | false =>
+    -- a checking sentence: create committed, so no alethic constraint is offended, this one among them
+    simp only [rejects, List.any_eq_false] at hc
+    have := hc ⟨subsetViolations x.rule, true⟩ (by
+      simp only [sentenceSchema, List.mem_map, List.mem_filter]
+      exact ⟨x, ⟨hx, by simp [hd]⟩, rfl⟩)
+    simpa using this
+
+/-- A filling sentence never rejects: none of the schema's constraints is a filling sentence's, so whether create
+commits is decided by the checking sentences alone. -/
+theorem fill_never_rejects (U : List α) (ss : List (Sentence U)) (P : List α)
+    (h : ∀ x ∈ ss, x.derived = false → subsetViolations x.rule P = []) :
+    rejects (sentenceSchema U ss) P = false := by
+  simp only [rejects, List.any_eq_false]
+  intro c hc
+  simp only [sentenceSchema, List.mem_map, List.mem_filter] at hc
+  obtain ⟨x, ⟨hx, hd⟩, rfl⟩ := hc
+  simp [h x hx (by simpa using hd)]
+
 section Example
 
 /-- Facts of the example: Suite Run r is at Commit c, Commit c is checked, Commit c falls short, Commit c is
@@ -335,6 +476,10 @@ example : checked 1 ∈ stratified strata0 [runAt 1 1, runAt 2 1] := by decide
 /-- Where the commit falls short, it is checked and not verified. -/
 example : verified 1 ∉ stratified strata0 [runAt 1 1, short 1] := by decide
 example : checked 1 ∈ stratified strata0 [runAt 1 1, short 1] := by decide
+/-- Read as a subset constraint ("if some Suite Run is at some Commit then that Commit is checked"), the checked
+rule is violated by a run at a commit not yet checked, and satisfied once the rule has derived it. -/
+example : subsetViolations (mapRule U0 checkedRule) [runAt 1 1] = [checked 1] := by decide
+example : subsetViolations (mapRule U0 checkedRule) (lfp (mapOp U0 checkedRule) [runAt 1 1]) = [] := by decide
 /-- A commit no run is at is neither checked nor verified. -/
 example : checked 1 ∉ stratified strata0 [] := by decide
 
