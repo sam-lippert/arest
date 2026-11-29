@@ -1,0 +1,23 @@
+# One app's store as a Worker (worker.js). The store's database is the AppStore Durable Object's own SQLite storage.
+name = "arest-app"
+main = "worker.js"
+compatibility_date = "2026-11-01"
+compatibility_flags = ["nodejs_compat"]
+
+# the JS host requires bun:sqlite for its file backend, which a Worker never uses: the stub answers it with an error
+[alias]
+"bun:sqlite" = "./bun-sqlite-stub.js"
+
+[[durable_objects.bindings]]
+name = "APP_STORE"
+class_name = "AppStore"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["AppStore"]
+
+[vars]
+APP_NAME = "app"
+
+[limits]
+cpu_ms = 300000
