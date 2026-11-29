@@ -23,7 +23,22 @@ package «lean-host» where
 @[default_target]
 lean_lib LambdaHost where
 
+-- the kernel's files, which Kernel.lean reads with PART while it compiles: inputs of the library, so that a change to
+-- any of them rebuilds it (Lake tracks a module's imports, not what an elaborator reads)
+input_file kernelDefsFile where
+  path := "../../kernel"
+  text := true
+
+input_file kernelTestsFile where
+  path := "../../kernel.tests"
+  text := true
+
+input_file kernelFormsFile where
+  path := "../../kernel.forms"
+  text := true
+
 lean_lib Kernel where
+  needs := #[kernelDefsFile, kernelTestsFile, kernelFormsFile]
 
 /-- The directory holding sqlite3.c and sqlite3.h: AREST_SQLITE_DIR, else the Rust host's libsqlite3-sys in Cargo's
 registry. -/
