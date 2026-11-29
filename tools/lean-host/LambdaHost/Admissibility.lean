@@ -418,7 +418,11 @@ example : ranks (childOf [⟨"AIsOfB", "A", "B"⟩, ⟨"BIsOfA", "B", "A"⟩, �
 The live step of a state machine is one transition per triggering event, taken in arrival order. Reconstruction folds
 the same transition over the event facts in the order of their occurrence time τ, a role of the event fact itself, so
 it is a function of the event facts: two arrivals of the same events replay alike, and replay is the live state
-whenever the events arrived in time order. -/
+whenever the events arrived in time order. That needs no two events at one time, the paper's condition. A host stamps
+the time, so a store can hold two events of one instant; the order here then keeps them as they arrived (an event is
+put before any of equal time that arrived after it), so such ties replay by arrival order, and the replay of a store
+holding them is a function of the facts and their arrival, not of the facts alone. What the kernel does with a tie
+is outside this model. -/
 
 /-- A triggering event: when it occurred (τ, a role of the fact) and the label it triggers. -/
 structure Event where
