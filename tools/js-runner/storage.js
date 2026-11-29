@@ -1,0 +1,259 @@
+// The storage interface the sqlite:* registrations are answered through (registrations.js), and its two backends:
+// files, through bun:sqlite, and a Durable Object's own database, through ctx.storage.sql. The registrations decide
+// nothing about where a database is; the host that registers them passes the backend it has.
+//
+// A backend answers:
+//   read(p)               a connection a read asks on, each statement its own read transaction
+//   write(p, work)        work(connection) between one begin and one commit; a throw rolls it back
+//   dataVersion(p)        a number that moves when another connection commits to p
+//   scratch(schema, statement, ps)   rows of statement over an empty database schema was run on
+//   fresh(p), install(build, p), copy(from, to), replace(build, p), unwatch(p)   whole databases, as files
+// A connection answers rows(statement, ps, hashIsNull), exec(statement, ps), prepare(statement) -> { run(ps), close() }
+// and changes(). Every value a connection answers is the text SQLite gives it: an integer in decimal, a real as SQLite
+// prints one (%!.15g), a blob as UTF-8 and NULL as #, as every host hands lambda.
+"use strict";
+
+// ---- values -------------------------------------------------------------------------------------------------
+
+function realText(v) {
+  if (!Number.isFinite(v)) return v > 0 ? "Inf" : v < 0 ? "-Inf" : "NaN";
+  let s = v.toPrecision(15);
+  if (s.indexOf("e") >= 0) {
+    let [m, e] = s.split("e");
+    if (m.indexOf(".") >= 0) m = m.replace(/0+$/, "").replace(/\.$/, ".0"); else m += ".0";
+    return m + "e" + (e[0] === "-" ? "-" : "+") + e.replace(/^[+-]/, "").padStart(2, "0");
+  }
+  if (s.indexOf(".") >= 0) s = s.replace(/0+$/, "").replace(/\.$/, ".0"); else s += ".0";
+  return s;
+}
+
+const utf8 = new TextDecoder("utf-8");
+
+// a value as bun:sqlite gives it with safeIntegers: an integer is a bigint, so a real is always a number
+function fileText(v) {
+  if (v === null || v === undefined) return "#";
+  if (typeof v === "bigint") return v.toString();
+  if (typeof v === "number") return realText(v);
+  if (v instanceof Uint8Array) return utf8.decode(v);
+  return String(v);
+}
+
+// a value as a Durable Object gives it: every number is a number, so an integer and a whole real look alike. A whole
+// number is spelled as an integer: a REAL column holding a whole value is read as "5" where SQLite prints "5.0".
+// A number past 2^53 has already lost its digits on the way out (the platform's own limit, its documentation says).
+function durableText(v) {
+  if (v === null || v === undefined) return "#";
+  if (typeof v === "number") return Number.isInteger(v) ? BigInt(v).toString() : realText(v);
+  if (v instanceof ArrayBuffer) return utf8.decode(new Uint8Array(v));
+  if (ArrayBuffer.isView(v)) return utf8.decode(v);
+  return String(v);
+}
+
+function bind(ps, hashIsNull) {
+  return ps.map((v) => {
+    if (Array.isArray(v)) throw new Error("a sequence where a value belongs");
+    if (hashIsNull && v === "#") return null;
+    return v;
+  });
+}
+
+// a Durable Object binds a number, not a bigint
+function durableBind(ps, hashIsNull) {
+  return bind(ps, hashIsNull).map((v) => {
+    if (typeof v !== "bigint") return v;
+    if (v > BigInt(Number.MAX_SAFE_INTEGER) || v < BigInt(Number.MIN_SAFE_INTEGER)) throw new Error("a number past 2^53, which a Durable Object cannot bind: " + v);
+    return Number(v);
+  });
+}
+
+// ---- files --------------------------------------------------------------------------------------------------
+
+function fileStorage() {
+  const fs = require("fs");
+  const { Database } = require("bun:sqlite");
+  const open = (p, readOnly) => readOnly
+    ? new Database(p, { readonly: true, safeIntegers: true })
+    : new Database(p, { readwrite: true, create: true, safeIntegers: true });
+  const connection = (db) => ({
+    rows: (statement, ps, hashIsNull) => db.query(statement).values(...bind(ps, hashIsNull)).map((r) => r.map(fileText)),
+    exec: (statement, ps) => { if (ps && ps.length > 0) db.query(statement).run(...bind(ps, true)); else db.exec(statement); },
+    // a connection with a statement still prepared stays open past its close, and holds its file
+    prepare: (statement) => { const st = db.prepare(statement); return { run: (ps) => st.run(...bind(ps, true)), close: () => st.finalize() }; },
+    changes: () => db.query("select total_changes()").values()[0][0],
+  });
+  // PRAGMA data_version moves when ANOTHER connection commits, so it is asked on a connection kept read-only, one per
+  // path, closed before its file is removed or renamed; a read asks on it too, each statement its own read
+  // transaction, so it sees every commit before it (opened for each statement, a store of hundreds of tables read its
+  // schema again every time, and orient over a large app's store took 47 s where it takes 12)
+  const WATCHED = new Map();
+  const watched = (p) => {
+    let db = WATCHED.get(p);
+    if (!db) { db = open(p, true); WATCHED.set(p, db); }
+    return db;
+  };
+  const unwatch = (p) => {
+    const db = WATCHED.get(p);
+    if (db) { WATCHED.delete(p); try { db.close(); } catch (_) { } }
+  };
+  const gone = (p) => { for (const f of [p, p + "-wal", p + "-shm", p + "-journal"]) fs.rmSync(f, { force: true }); };
+  return {
+    read: (p) => connection(watched(p)),
+    write: (p, work) => {
+      const db = open(p, false);
+      try {
+        db.exec("begin");
+        try { const out = work(connection(db)); db.exec("commit"); return out; }
+        catch (e) { try { db.exec("rollback"); } catch (_) { } throw e; }
+      } finally { db.close(); }
+    },
+    dataVersion: (p) => BigInt(watched(p).query("pragma data_version").values()[0][0]),
+    scratch: (schema, statement, ps) => {
+      const db = open(":memory:", false);
+      try { db.exec(schema); return connection(db).rows(statement, ps, false); } finally { db.close(); }
+    },
+    fresh: (p) => { unwatch(p); gone(p); return p; },
+    install: (build, p) => {
+      if (fs.existsSync(p)) throw new Error("sqlite:install refuses: " + p + " exists; a store that exists is changed in place, never overwritten by a fresh build");
+      unwatch(build); unwatch(p);
+      fs.renameSync(build, p);
+      return p;
+    },
+    copy: (from, to) => {
+      if (from === to || !fs.existsSync(from)) throw new Error("sqlite:copy refuses: nothing to copy from " + from + " to " + to);
+      unwatch(to);
+      gone(to);
+      const db = open(from, true);
+      try { db.query("vacuum into ?").run(to); } finally { db.close(); }
+      return to;
+    },
+    replace: (build, p) => {
+      unwatch(build); unwatch(p); unwatch(p + ".prior");
+      if (fs.existsSync(p)) {
+        fs.rmSync(p + ".prior", { force: true });
+        fs.renameSync(p, p + ".prior");
+      }
+      fs.renameSync(build, p);
+      return p;
+    },
+    unwatch,
+  };
+}
+
+// ---- a Durable Object's database --------------------------------------------------------------------------
+
+// sql and transactionSync are the Durable Object's ctx.storage.sql and ctx.storage.transactionSync; storePath is the
+// name the store's cells give its database (state:store_db), the one path this backend answers itself. Any other path
+// goes to `others`, a backend for the databases the host has besides (none in a Worker, so null there).
+function durableStorage(sql, transactionSync, storePath, others) {
+  const same = (p) => norm(p) === norm(storePath);
+  const elsewhere = (what, p) => {
+    if (others) return others;
+    throw new Error(what + ": " + p + " is not this Durable Object's database, and this host has no other");
+  };
+  const refuse = (what, p) => { throw new Error(what + " refuses: " + p + " is a Durable Object's database, changed in place and never as a file"); };
+  const all = (statement, ps) => Array.from(sql.exec(statement, ...ps).raw());
+  const connection = {
+    rows: (statement, ps, hashIsNull) => all(statement, durableBind(ps, hashIsNull)).map((r) => r.map(durableText)),
+    exec: (statement, ps) => { all(statement, durableBind(ps || [], true)); },
+    prepare: (statement) => ({ run: (ps) => { all(statement, durableBind(ps, true)); }, close: () => { } }),
+    changes: () => BigInt(all("select total_changes()", [])[0][0]),
+  };
+  return {
+    read: (p) => (same(p) ? connection : elsewhere("sqlite:query", p).read(p)),
+    write: (p, work) => (same(p) ? transactionSync(() => work(connection)) : elsewhere("sqlite:exec", p).write(p, work)),
+    // only this object writes its database, so no other connection ever commits to it
+    dataVersion: (p) => (same(p) ? 0n : elsewhere("sqlite:data_version", p).dataVersion(p)),
+    // a scratch database attaching this store would read it as a file, and a Durable Object's database is not one;
+    // with no other database to make one in, the scratch is made in this one, in a transaction always rolled back, so
+    // nothing it creates outlives the statement (a schema naming a table the store has is refused, not run over it)
+    scratch: (schema, statement, ps) => {
+      if (attaches(schema, storePath)) throw new Error("sqlite:scratch: the schema attaches " + storePath + ", a Durable Object's database, which no other database can attach");
+      if (/\battach\b/i.test(schema)) return elsewhere("sqlite:scratch", ":memory:").scratch(schema, statement, ps);
+      if (others) return others.scratch(schema, statement, ps);
+      for (const t of String(schema).match(/create\s+(?:temp\s+|temporary\s+)?table\s+(?:if\s+not\s+exists\s+)?("[^"]+"|\w+)/gi) || []) {
+        const name = t.replace(/.*\s/, "").replace(/^"|"$/g, "");
+        if (all("select 1 from sqlite_master where name = ?", [name]).length > 0) throw new Error("sqlite:scratch: the schema creates " + name + ", which this Durable Object's store already has");
+      }
+      try {
+        transactionSync(() => { connection.exec(schema, []); throw new Unwritten(connection.rows(statement, ps, false)); });
+      } catch (e) {
+        if (e instanceof Unwritten) return e.answer;
+        throw e;
+      }
+      throw new Error("sqlite:scratch: the scratch transaction answered nothing");
+    },
+    fresh: (p) => (same(p) ? refuse("sqlite:fresh", p) : elsewhere("sqlite:fresh", p).fresh(p)),
+    install: (build, p) => (same(p) || same(build) ? refuse("sqlite:install", p) : elsewhere("sqlite:install", p).install(build, p)),
+    copy: (from, to) => (same(from) || same(to) ? refuse("sqlite:copy", same(from) ? from : to) : elsewhere("sqlite:copy", from).copy(from, to)),
+    replace: (build, p) => (same(p) || same(build) ? refuse("sqlite:replace", p) : elsewhere("sqlite:replace", p).replace(build, p)),
+    unwatch: (p) => { if (!same(p) && others) others.unwatch(p); },
+  };
+}
+
+const norm = (p) => String(p).replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
+const attaches = (schema, p) => {
+  const want = norm(p);
+  return (String(schema).match(/attach\s+'((?:[^']|'')*)'/gi) || []).some((a) => norm(a.replace(/attach\s+'((?:[^']|'')*)'/i, "$1").replace(/''/g, "'")) === want);
+};
+
+// ---- the steps of a program ----------------------------------------------------------------------------------
+
+// rows-and-answer: a program's steps in order on one connection, as Registrations.java's program: exec, rows, fix,
+// refuse and deny, each optionally guarded by a select
+function runSteps(c, steps, A, text) {
+  const answers = [], denied = [];
+  let n = 0;
+  for (const step of steps) {
+    n++;
+    const s = A.seq(step);
+    const kind = text(s[0]), statement = text(s[1]);
+    const ps = s.length > 2 ? A.seq(s[2]) : [];
+    const guard = s.length > 3 && kind !== "fix" ? text(s[3]) : "";
+    try {
+      if (guard !== "" && c.rows(guard, [], true).length === 0) { answers.push([]); continue; }
+      if (kind === "exec") {
+        const was = c.changes();
+        c.exec(statement, ps);
+        answers.push(c.changes() - was);
+      } else if (kind === "rows") {
+        answers.push(c.rows(statement, ps, true));
+      } else if (kind === "fix") {
+        const was = c.changes();
+        const st = c.prepare(statement);
+        try { for (let before = -1n; before !== c.changes(); ) { before = c.changes(); st.run(ps); } } finally { st.close(); }
+        answers.push(c.changes() - was);
+      } else if (kind === "refuse") {
+        const rows = c.rows(statement, ps, true);
+        if (rows.length > 0) return ["refused", BigInt(n), rows];
+        answers.push(rows);
+      } else if (kind === "deny") {
+        const rows = c.rows(statement, ps, true);
+        answers.push(rows);
+        if (rows.length > 0) denied.push([BigInt(n), rows]);
+      } else {
+        throw new Error("no step of kind " + kind);
+      }
+    } catch (e) {
+      throw new Error("sqlite:program, step " + n + " (" + kind + "): " + e.message + " -- " + statement.substring(0, 300));
+    }
+  }
+  if (denied.length > 0) return ["denied", denied];
+  return ["committed", answers];
+}
+
+// a program that does not commit answers what it found and leaves the database as it was
+class Unwritten { constructor(answer) { this.answer = answer; } }
+function program(store, p, steps, A, text) {
+  try {
+    return store.write(p, (c) => {
+      const out = runSteps(c, steps, A, text);
+      if (out[0] !== "committed") throw new Unwritten(out);
+      return out;
+    });
+  } catch (e) {
+    if (e instanceof Unwritten) return e.answer;
+    throw e;
+  }
+}
+
+module.exports = { fileStorage, durableStorage, program, realText, fileText, durableText };
