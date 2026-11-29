@@ -2280,6 +2280,18 @@ DEF("main:table_keys",
 DEF("main:table_rows",
     S(A("COMP"), S(A("ALPHA"), A("main:wide_all")), A("distr"),
        S(A("CONS"), A("main:table_keys"), S(A("COMP"), S(A("ALPHA"), A("main:slot_keyed")), A("main:members")))));
+DOC("AND A READ`S ROW IS ITS HELD PAIRS, HANDED TO IT. <the member pairs of each relation of a table, in the relations` order> to every pair with its relation`s place: <key, <place, the pair`s values>>, the relations in their order and a relation`s pairs in theirs. main:table_pairs <store, table, fillers> is the rows of a read of the table as main:read_pairs answers them, each the object of its held pairs: these keyed by their keys once (theta:keyed), and for each key of the read (main:table_keys) main:tp_obj <key, <the keyed pairs, the columns>>, the key under the first column and then, for each relation the key holds, its column and its values in their order. It answers what main:held_pairs answers of main:wide_all`s row and builds no slot the key does not hold. A read whose fillers say more than a key is still read through the wide row (main:read_rows), which the fillers restrict by place.");
+DEF("main:tp_of_pairs",
+    S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COMP"), S(A("ALPHA"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("CONS"), N(2), S(A("COMP"), N(2), N(1))))), A("distr"))), A("read:indexed")));
+DOC("<a relation`s place, <the columns, a key`s <place, values> in order>> to the relation`s pair for the key: its column, the one after the key`s, and the values the key holds there.");
+DEF("main:tp_slot",
+    S(A("CONS"), S(A("COMP"), A("apply"), S(A("CONS"), S(A("COMP"), A("+"), S(A("CONS"), N(1), K(N(1)))), S(A("COMP"), N(1), N(2)))), S(A("COMP"), S(A("ALPHA"), N(2)), A("csdp:matches"), S(A("CONS"), N(1), S(A("COMP"), N(2), N(2))))));
+DOC("<key, <the keyed pairs, the columns>> to the key`s row as an object: its key under the first column, then the pair of each relation it holds.");
+DEF("main:tp_obj",
+    S(A("COMP"), S(A("CONS"), K(A("{}")), S(A("COMP"), A("apndl"), S(A("CONS"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(3)), S(A("COMP"), S(A("ALPHA"), A("main:tp_slot")), A("distr"), S(A("CONS"), S(A("COMP"), A("theta:dedup"), S(A("ALPHA"), N(1)), N(2)), S(A("CONS"), N(1), N(2))))))), S(A("CONS"), S(A("COMP"), N(2), N(2)), S(A("COMP"), S(A("ALPHA"), N(2)), A("theta:at_key"), S(A("CONS"), N(1), S(A("COMP"), N(1), N(2)))), N(1))));
+DOC("<store, table, fillers> to the rows of the read, each the object of its held pairs.");
+DEF("main:table_pairs",
+    S(A("COMP"), S(A("ALPHA"), A("main:tp_obj")), A("distr"), S(A("CONS"), A("main:table_keys"), S(A("CONS"), S(A("COMP"), A("theta:keyed"), S(A("CONS"), K(N(1)), S(A("COMP"), A("main:tp_of_pairs"), S(A("ALPHA"), A("rmap:member_pairs")), A("main:members")))), S(A("COMP"), A("main:col_keys"), A("main:read_cols"), S(A("CONS"), N(1), N(2)))))));
 DOC("AND A TABLE A GET READS IS READ IN THE DATABASE. <store, noun, ...> to the descriptors of the noun`s table`s members (rmap:members_of), each with its population: of a store a read is answered over, the rows its database holds at the fact type`s place (store:desc_db); else the descriptor`s own.");
 DEF("main:members",
     S(A("COMP"), S(A("COND"), S(A("COMP"), A("store:served"), N(2)), A("store:descs_db"), N(1)),
@@ -2306,8 +2318,10 @@ DEF("main:col_at",
 DEF("main:col_keys",
     S(A("COMP"), S(A("ALPHA"), A("main:col_key")), A("distr"), S(A("CONS"), S(A("COMP"), A("theta:iota"), A("length")), A("id"))));
 DEF("main:read_pairs",
-    S(A("COMP"), S(A("ALPHA"), S(A("CONS"), K(A("{}")), A("main:held_pairs"))), A("distl"),
-       S(A("CONS"), S(A("COMP"), A("main:col_keys"), A("main:read_cols"), S(A("CONS"), N(1), N(2))), A("main:read_rows"))));
+    S(A("COND"), S(A("COND"), S(A("COMP"), A("read:memberw"), S(A("CONS"), N(2), S(A("COMP"), A("ui:groups"), N(1)))), S(A("COMP"), A("lt"), S(A("CONS"), S(A("COMP"), A("length"), N(3)), K(N(2)))), K(A("F"))),
+       A("main:table_pairs"),
+       S(A("COMP"), S(A("ALPHA"), S(A("CONS"), K(A("{}")), A("main:held_pairs"))), A("distl"),
+          S(A("CONS"), S(A("COMP"), A("main:col_keys"), A("main:read_cols"), S(A("CONS"), N(1), N(2))), A("main:read_rows")))));
 DEF("main:held_pairs",
     S(A("COMP"), A("theta:flatten"),
        S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("null"), N(2)), K(PHI()), S(A("CONS"), A("id")))),
