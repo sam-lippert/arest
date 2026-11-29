@@ -81,8 +81,11 @@ class App {
       fs.closeSync(log);
       let tail = "";
       try {
-        const lines = fs.readFileSync(logPath, "utf8").split(/\r?\n/);
+        let lines = fs.readFileSync(logPath, "utf8").split(/\r?\n/);
         if (lines.length && lines[lines.length - 1] === "") lines.pop();
+        // a failure's note is what failed: its last lines less stack frames, so an exception's own line, which a trace
+        // puts above its frames, is in it, each line cut to 600 characters
+        if (code !== 0) lines = lines.filter((l) => !/^\s+at /.test(l) && !/^\s*\.\.\. \d+ more$/.test(l)).map((l) => l.slice(0, 600));
         tail = lines.slice(Math.max(0, lines.length - (code === 0 ? 1 : 6))).join(" | ");
       } catch (e) { }
       this.busy = null;

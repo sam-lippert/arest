@@ -310,6 +310,10 @@ public class Router {
                 String tail = "";
                 try {
                     List<String> lines = java.nio.file.Files.readAllLines(log.toPath(), StandardCharsets.UTF_8);
+                    // a failure's note is what failed: its last lines less stack frames, so an exception's own line,
+                    // which a trace puts above its frames, is in it, each line cut to 600 characters
+                    if (code != 0) lines = lines.stream().filter(l -> !l.matches("\\s+at .*") && !l.matches("\\s*\\.\\.\\. \\d+ more"))
+                        .map(l -> l.length() > 600 ? l.substring(0, 600) : l).collect(java.util.stream.Collectors.toList());
                     tail = String.join(" | ", lines.subList(Math.max(0, lines.size() - (code == 0 ? 1 : 6)), lines.size()));
                 } catch (Exception e) { }
                 synchronized (App.this) {

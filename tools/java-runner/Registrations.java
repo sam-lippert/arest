@@ -132,7 +132,14 @@ public final class Registrations {
             return path;
         });
         Arest.register("sqlite:run", Registrations::run);
-        Arest.register("sqlite:query", x -> sql(() -> read(text(Arest.at(x, 0)), text(Arest.at(x, 1)), Arest.seq(Arest.at(x, 2)))));
+        // a failed read names its statement, as sqlite:program's error names its step's
+        Arest.register("sqlite:query", x -> {
+            String q = text(Arest.at(x, 1));
+            try { return sql(() -> read(text(Arest.at(x, 0)), q, Arest.seq(Arest.at(x, 2)))); }
+            catch (RuntimeException e) {
+                throw new RuntimeException("sqlite:query: " + e.getMessage() + " -- " + q.substring(0, Math.min(300, q.length())).replace('\n', ' '), e);
+            }
+        });
         Arest.register("sqlite:scratch", x -> sql(() -> {
             try (Connection c = open(":memory:", false)) {
                 try (Statement st = c.createStatement()) { st.executeUpdate(text(Arest.at(x, 0))); }

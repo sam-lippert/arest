@@ -101,7 +101,10 @@ function register(lambdaPath, lambdaText) {
   reg("sqlite:query", (x) => {
     // a read asks on the path's kept read connection (watched): opened for each statement, a store of hundreds of
     // tables read its schema again every time, and orient over a large app's store took 47 s where it takes 12
-    return query(watched(text(A.at(x, 0))), text(A.at(x, 1)), A.seq(A.at(x, 2)), false);
+    // a failed read names its statement, as sqlite:program's error names its step's
+    const q = text(A.at(x, 1));
+    try { return query(watched(text(A.at(x, 0))), q, A.seq(A.at(x, 2)), false); }
+    catch (e) { throw new Error("sqlite:query: " + e.message + " -- " + q.slice(0, 300).replace(/\n/g, " ")); }
   });
   reg("sqlite:scratch", (x) => {
     const db = open(":memory:", false);

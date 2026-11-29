@@ -109,7 +109,14 @@ public static class Registrations
         });
         Arest.Register("sqlite:run", Run);
         // a read asks on the path's kept read connection (watched)
-        Arest.Register("sqlite:query", x => { var p = Text(Arest.At(x, 0)); return Query(Watched(p), Text(Arest.At(x, 1)), Arest.Seq(Arest.At(x, 2)), false, CACHE[p]); });
+        // a failed read names its statement, as sqlite:program's error names its step's
+        Arest.Register("sqlite:query", x =>
+        {
+            var p = Text(Arest.At(x, 0));
+            var q = Text(Arest.At(x, 1));
+            try { return Query(Watched(p), q, Arest.Seq(Arest.At(x, 2)), false, CACHE[p]); }
+            catch (Exception e) { throw new Exception("sqlite:query: " + e.Message + " -- " + q.Substring(0, Math.Min(300, q.Length)).Replace('\n', ' '), e); }
+        });
         Arest.Register("sqlite:scratch", x =>
         {
             var db = Open(":memory:", false);

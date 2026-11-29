@@ -225,8 +225,11 @@ def registrations : Std.HashMap String (V → HostM V) := Std.HashMap.ofList [
   ("sqlite:scratch", fun x => withDb ":memory:" false fun h => do
       io (sqliteExec h (← text (← nth x 0)))
       query h (← text (← nth x 1)) (← seq (m := HostM) (← nth x 2)) false),
+  -- a failed read names its statement, as sqlite:program's error names its step's
   ("sqlite:query", fun x => do
-      query (← watched (← text (← nth x 0))) (← text (← nth x 1)) (← seq (m := HostM) (← nth x 2)) false),
+      let sql ← text (← nth x 1)
+      tryCatch (query (← watched (← text (← nth x 0))) sql (← seq (m := HostM) (← nth x 2)) false) fun e =>
+        throw s!"sqlite:query: {e} -- {((sql.take 300).toString).replace "\n" " "}"),
   ("sqlite:exec", fun x => do
       let p ← text (← nth x 0)
       let sql ← text (← nth x 1)
