@@ -920,7 +920,16 @@ DEF("get:held",
     S(A("COND"), S(A("COMP"), A("get:plan_ok"), N(1)),
        S(A("COMP"), A("storage:rplan_srcs"), S(A("CONS"), S(A("COMP"), A("query:db"), N(1)), N(2))),
        S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("atom"), N(2)), K(PHI()), S(A("CONS"), A("id")))),
-          S(A("COMP"), S(A("ALPHA"), S(A("CONS"), N(1), A("schema:place"))), A("distr"), S(A("CONS"), N(2), S(A("COMP"), A("query:env"), N(1)))))));
+          S(A("COMP"), S(A("ALPHA"), S(A("CONS"), N(1), A("schema:place"))), A("distr"), S(A("CONS"), N(2), S(A("COMP"), A("get:env"), N(1)))))));
+DOC("THE ENV A STORE`S PLACES ARE ASKED OF IS BUILT ONCE WHILE ITS BOOT CELLS ARE MADE. cells to the env a read takes its places from: the one the store carries (state:env, store:with_env), else built of the schema`s rows (query:env). A store judged over its database keeps the places a boot keeps and has no plan stored yet, so the place of the yields, the places and what was entered of the + fact types were each asked of an env built for the asking: three a store and two stores a check, 14% of a 360 s check of a store of 2,100 tables and views.");
+DEF("get:env",
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("ast:fetch"), S(A("CONS"), K(A("state:env")), A("id"))), K(A("#")))), A("query:env"), S(A("COMP"), A("ast:fetch"), S(A("CONS"), K(A("state:env")), A("id")))));
+DOC("cells to the cells with the env after them (state:env), where their places will be asked of one: a store served from a database whose stored plan is not this store`s (get:plan_ok), which get:places and get:held answer from the env. The env is a function of the store`s facts and of the schema`s rows in its database; it is carried only while the boot cells are made, over one store and one database, and taken off before the store is read (store:less_env).");
+DEF("store:with_env",
+    S(A("COND"), S(A("COMP"), A("null"), A("query:db")), A("id"), S(A("COND"), A("get:plan_ok"), A("id"), S(A("COND"), S(A("COMP"), A("not"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("ast:fetch"), S(A("CONS"), K(A("state:env")), A("id"))), K(A("#"))))), A("id"), S(A("COMP"), A("apndr"), S(A("CONS"), A("id"), S(A("CONS"), K(A("CELL")), K(A("state:env")), A("query:env"))))))));
+DOC("cells to them without the env they carried while their boot cells were made (state:env).");
+DEF("store:less_env",
+    S(A("COMP"), A("store:drop_names"), S(A("CONS"), K(S(A("state:env"))), A("id"))));
 DOC("<name, store> to the place the database holds what was entered of the name at, # where it holds none.");
 DEF("store:held_place",
     S(A("COMP"), S(A("COND"), A("null"), K(A("#")), A("id")), S(A("COMP"), A("solve:assoc"), S(A("CONS"), N(1), S(A("COMP"), A("store:held_places"), N(2))))));
@@ -938,7 +947,7 @@ DEF("get:places",
     S(A("COND"), S(A("COMP"), A("get:plan_ok"), N(1)),
        S(A("COMP"), A("storage:rplan_srcs"), S(A("CONS"), S(A("COMP"), A("query:db"), N(1)), N(2))),
        S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("atom"), N(2)), K(PHI()), S(A("CONS"), A("id")))),
-          S(A("COMP"), S(A("ALPHA"), S(A("CONS"), N(1), A("schema:place"))), A("distr"), S(A("CONS"), N(2), S(A("COMP"), A("query:env"), N(1)))))));
+          S(A("COMP"), S(A("ALPHA"), S(A("CONS"), N(1), A("schema:place"))), A("distr"), S(A("CONS"), N(2), S(A("COMP"), A("get:env"), N(1)))))));
 DEF("get:plan_ok",
     S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("storage:plan_stamp"), A("query:db")), A("compile:vschema"))));
 DOC("<descriptor, ctx> to the descriptor with its rows cut in the database where its fact type has a place; else as it is.");
