@@ -8,7 +8,7 @@
 const fs = require("fs");
 const nodePath = require("path");
 const crypto = require("crypto");
-const { Database } = require("bun:sqlite");
+const storage = require("./storage.js");
 const A = require("./arest.js");
 
 const KEY = "AREST_MASTER_KEY";
@@ -37,7 +37,8 @@ function masterKey(root) {
   return undefined;
 }
 
-function register(lambdaPath, lambdaText) {
+function register(lambdaPath, lambdaText, store) {
+  STORE = store || defaultStorage();
   const root = nodePath.dirname(nodePath.resolve(lambdaPath)).replace(/\\/g, "/");
   const reg = A.register;
 
@@ -92,58 +93,27 @@ function register(lambdaPath, lambdaText) {
     return A.Ev("hook:write", [key, A.at(x, 0), A.at(x, 1), A.at(x, 2)]);
   });
 
+  // the database engine, through the storage the host passed (storage.js): files here, a Durable Object's own
+  // database in a Worker
   reg("sqlite:exec", (x) => {
     const p = text(A.at(x, 0));
-    write(p, (db) => { db.exec(text(A.at(x, 1))); return null; });
+    STORE.write(p, (c) => { c.exec(text(A.at(x, 1)), []); return null; });
     return p;
   });
   reg("sqlite:run", run);
   reg("sqlite:query", (x) => {
-    // a read asks on the path's kept read connection (watched): opened for each statement, a store of hundreds of
-    // tables read its schema again every time, and orient over a large app's store took 47 s where it takes 12
     // a failed read names its statement, as sqlite:program's error names its step's
     const q = text(A.at(x, 1));
-    try { return query(watched(text(A.at(x, 0))), q, A.seq(A.at(x, 2)), false); }
+    try { return STORE.read(text(A.at(x, 0))).rows(q, A.seq(A.at(x, 2)), false); }
     catch (e) { throw new Error("sqlite:query: " + e.message + " -- " + q.slice(0, 300).replace(/\n/g, " ")); }
   });
-  reg("sqlite:scratch", (x) => {
-    const db = open(":memory:", false);
-    try { db.exec(text(A.at(x, 0))); return query(db, text(A.at(x, 1)), A.seq(A.at(x, 2)), false); } finally { db.close(); }
-  });
-  reg("sqlite:program", program);
-  reg("sqlite:data_version", (x) => BigInt(watched(text(x)).query("pragma data_version").values()[0][0]));
-  reg("sqlite:fresh", (x) => {
-    const p = text(x);
-    unwatch(p);
-    for (const f of [p, p + "-wal", p + "-shm", p + "-journal"]) fs.rmSync(f, { force: true });
-    return p;
-  });
-  reg("sqlite:install", (x) => {
-    const build = text(A.at(x, 0)), p = text(A.at(x, 1));
-    if (fs.existsSync(p)) throw new Error("sqlite:install refuses: " + p + " exists; a store that exists is changed in place, never overwritten by a fresh build");
-    unwatch(build); unwatch(p);
-    fs.renameSync(build, p);
-    return p;
-  });
-  reg("sqlite:copy", (x) => {
-    const from = text(A.at(x, 0)), to = text(A.at(x, 1));
-    if (from === to || !fs.existsSync(from)) throw new Error("sqlite:copy refuses: nothing to copy from " + from + " to " + to);
-    unwatch(to);
-    for (const f of [to, to + "-wal", to + "-shm", to + "-journal"]) fs.rmSync(f, { force: true });
-    const db = open(from, true);
-    try { db.query("vacuum into ?").run(to); } finally { db.close(); }
-    return to;
-  });
-  reg("sqlite:replace", (x) => {
-    const build = text(A.at(x, 0)), p = text(A.at(x, 1));
-    unwatch(build); unwatch(p); unwatch(p + ".prior");
-    if (fs.existsSync(p)) {
-      fs.rmSync(p + ".prior", { force: true });
-      fs.renameSync(p, p + ".prior");
-    }
-    fs.renameSync(build, p);
-    return p;
-  });
+  reg("sqlite:scratch", (x) => STORE.scratch(text(A.at(x, 0)), text(A.at(x, 1)), A.seq(A.at(x, 2))));
+  reg("sqlite:program", (x) => storage.program(STORE, text(A.at(x, 0)), A.seq(A.at(x, 1)), A, text));
+  reg("sqlite:data_version", (x) => STORE.dataVersion(text(x)));
+  reg("sqlite:fresh", (x) => STORE.fresh(text(x)));
+  reg("sqlite:install", (x) => STORE.install(text(A.at(x, 0)), text(A.at(x, 1))));
+  reg("sqlite:copy", (x) => STORE.copy(text(A.at(x, 0)), text(A.at(x, 1))));
+  reg("sqlite:replace", (x) => STORE.replace(text(A.at(x, 0)), text(A.at(x, 1))));
 }
 
 // ---- the number --------------------------------------------------------------------------------------------
@@ -192,140 +162,37 @@ function genkey(x) {
 
 // ---- sqlite -------------------------------------------------------------------------------------------------
 
-function open(p, readOnly) {
-  return readOnly ? new Database(p, { readonly: true, safeIntegers: true }) : new Database(p, { readwrite: true, create: true, safeIntegers: true });
-}
-
-// one write call, one transaction
-function write(p, work) {
-  const db = open(p, false);
-  try {
-    db.exec("begin");
-    try { const out = work(db); db.exec("commit"); return out; }
-    catch (e) { try { db.exec("rollback"); } catch (_) { } throw e; }
-  } finally { db.close(); }
-}
-
-// SQLite's own text for a value: an integer in decimal, a real as SQLite prints one (%!.15g), NULL as #
-function sqlText(v) {
-  if (v === null || v === undefined) return "#";
-  if (typeof v === "bigint") return v.toString();
-  if (typeof v === "number") return realText(v);
-  if (v instanceof Uint8Array) return Buffer.from(v).toString("utf8");
-  return String(v);
-}
-function realText(v) {
-  if (!Number.isFinite(v)) return v > 0 ? "Inf" : v < 0 ? "-Inf" : "NaN";
-  let s = v.toPrecision(15);
-  if (s.indexOf("e") >= 0) {
-    let [m, e] = s.split("e");
-    if (m.indexOf(".") >= 0) m = m.replace(/0+$/, "").replace(/\.$/, ".0"); else m += ".0";
-    return m + "e" + (e[0] === "-" ? "-" : "+") + e.replace(/^[+-]/, "").padStart(2, "0");
-  }
-  if (s.indexOf(".") >= 0) s = s.replace(/0+$/, "").replace(/\.$/, ".0"); else s += ".0";
-  return s;
-}
-
-function bind(ps, hashIsNull) {
-  return ps.map((v) => {
-    if (Array.isArray(v)) throw new Error("a sequence where a value belongs");
-    if (hashIsNull && v === "#") return null;
-    return v;
-  });
-}
-
-// a statement's rows, each value the text SQLite gives it and NULL as #
-function query(db, statement, ps, hashIsNull) {
-  return db.query(statement).values(...bind(ps, hashIsNull)).map((r) => r.map(sqlText));
+// the storage a host passes nothing for: files; or, with AREST_DURABLE_DB naming a database, that one answered as a
+// Durable Object answers its own (durable-emulator.js), so the suites can hold the Worker's storage to the files'
+let STORE = null;
+function defaultStorage() {
+  const files = storage.fileStorage();
+  // 1 names the database AREST_STORE_DB names, so a suite run over a store's database can be run over it as a Durable
+  // Object's
+  const durable = process.env.AREST_DURABLE_DB === "1" ? process.env.AREST_STORE_DB : process.env.AREST_DURABLE_DB;
+  if (durable === undefined || durable === "") return files;
+  const p = nodePath.resolve(durable).replace(/\\/g, "/");
+  const object = require("./durable-emulator.js").open(p);
+  return storage.durableStorage(object.sql, object.transactionSync, p, files);
 }
 
 // path-and-sql-and-rows -> number: one prepared statement per row, # bound as NULL, the count of rows run
 function run(x) {
   const p = text(A.at(x, 0)), statement = text(A.at(x, 1)), rows = A.seq(A.at(x, 2));
-  return write(p, (db) => {
-    const st = db.prepare(statement);
+  return STORE.write(p, (c) => {
+    const st = c.prepare(statement);
     try {
       let n = 0;
       for (const r of rows) {
-        try { st.run(...bind(A.seq(r), true)); }
+        try { st.run(A.seq(r)); }
         catch (e) { throw new Error(e.message + " -- row " + (n + 1) + " of " + rows.length); }
         n++;
       }
       return BigInt(n);
-    } finally { st.finalize(); }  // a connection with a statement still prepared stays open past its close, and holds its file
+    } finally { st.close(); }
   });
 }
 
-const changes = (db) => db.query("select total_changes()").values()[0][0];
-
-// path-and-steps -> program-answer: the steps in order between one begin and one commit, as
-// Registrations.java's program: exec, rows, fix, refuse and deny, each optionally guarded by a select
-function program(x) {
-  const p = text(A.at(x, 0)), steps = A.seq(A.at(x, 1));
-  const db = open(p, false);
-  try {
-    db.exec("begin");
-    try {
-      const out = runSteps(db, steps);
-      db.exec(out[0] === "committed" ? "commit" : "rollback");
-      return out;
-    } catch (e) { try { db.exec("rollback"); } catch (_) { } throw e; }
-  } finally { db.close(); }
-}
-
-function runSteps(db, steps) {
-  const answers = [], denied = [];
-  let n = 0;
-  for (const step of steps) {
-    n++;
-    const s = A.seq(step);
-    const kind = text(s[0]), statement = text(s[1]);
-    const ps = s.length > 2 ? A.seq(s[2]) : [];
-    const guard = s.length > 3 && kind !== "fix" ? text(s[3]) : "";
-    try {
-      if (guard !== "" && query(db, guard, [], true).length === 0) { answers.push([]); continue; }
-      if (kind === "exec") {
-        const was = changes(db);
-        if (ps.length > 0) db.query(statement).run(...bind(ps, true)); else db.exec(statement);
-        answers.push(changes(db) - was);
-      } else if (kind === "rows") {
-        answers.push(query(db, statement, ps, true));
-      } else if (kind === "fix") {
-        const was = changes(db);
-        const st = db.query(statement);
-        for (let before = -1n; before !== changes(db); ) { before = changes(db); st.run(...bind(ps, true)); }
-        answers.push(changes(db) - was);
-      } else if (kind === "refuse") {
-        const rows = query(db, statement, ps, true);
-        if (rows.length > 0) return ["refused", BigInt(n), rows];
-        answers.push(rows);
-      } else if (kind === "deny") {
-        const rows = query(db, statement, ps, true);
-        answers.push(rows);
-        if (rows.length > 0) denied.push([BigInt(n), rows]);
-      } else {
-        throw new Error("no step of kind " + kind);
-      }
-    } catch (e) {
-      throw new Error("sqlite:program, step " + n + " (" + kind + "): " + e.message + " -- " + statement.substring(0, 300));
-    }
-  }
-  if (denied.length > 0) return ["denied", denied];
-  return ["committed", answers];
-}
-
-// PRAGMA data_version moves when ANOTHER connection commits, so it is asked on a connection kept read-only, one per
-// path, closed before its file is removed or renamed; sqlite:query reads on it too, each statement its own read
-// transaction, so it sees every commit before it
-const WATCHED = new Map();
-function watched(p) {
-  let db = WATCHED.get(p);
-  if (!db) { db = open(p, true); WATCHED.set(p, db); }
-  return db;
-}
-function unwatch(p) {
-  const db = WATCHED.get(p);
-  if (db) { WATCHED.delete(p); try { db.close(); } catch (_) { } }
-}
+const unwatch = (p) => { if (STORE) STORE.unwatch(p); };
 
 module.exports = { register, unwatch };

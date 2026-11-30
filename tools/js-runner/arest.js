@@ -240,22 +240,32 @@ function vocabulary(def, what, part) {
   return { v, done: () => { if (arity.length) throw new Error("lambda reader: " + what + ": " + arity.length + " K constructors not of one element:\n  " + arity.join("\n  ")); } };
 }
 
+// A HOST THAT MAKES NO CODE FROM TEXT (a Worker refuses it) is handed each file's statements compiled ahead, as the
+// function of the vocabulary new Function would make of them (tools/workers-host/bundle.js), under the name the file is
+// read by; a file with none is compiled here.
+const COMPILED = new Map();
+
 function each(text, what, def, part) {
   const { v, done } = vocabulary(def, what, part);
   // TWO FORMS: one parenthesized literal of elements (called as LAMBDA(...)), or one statement each, DEF("name",
   // body); and DOC("text"); which are JS as written. A file is the second where it does not open with a paren.
   const t = text.trim();
-  let fn;
-  try { fn = new Function(...NAMES, t.startsWith("(") ? "return LAMBDA" + t + ";" : t); }
-  catch (e) { throw new Error("lambda reader: " + what + " is not the DEF grammar: " + e.message); }
+  let fn = COMPILED.get(what);
+  if (fn === undefined) {
+    try { fn = new Function(...NAMES, t.startsWith("(") ? "return LAMBDA" + t + ";" : t); }
+    catch (e) { throw new Error("lambda reader: " + what + " is not the DEF grammar: " + e.message); }
+  }
   fn(...NAMES.map((n) => v[n]));
   done();
 }
 
-// Read one file and register it, in file order. A file that is missing or does not parse is FATAL.
-function load(path) {
+// Read one file and register it, in file order. A file that is missing or does not parse is FATAL. A host with no
+// file system passes how a file is read and where a part of it is found (read(name) and part(entry, name)).
+const readFile = (p) => fs.readFileSync(p, "utf8");
+const partOf = (path, part) => { const np = require("path"); return np.join(np.dirname(np.resolve(path)), part); };
+function load(path, read = readFile, partPath = partOf) {
   let text;
-  try { text = fs.readFileSync(path, "utf8"); }
+  try { text = read(path); }
   catch (e) { throw new Error("lambda reader: cannot read " + path + ": " + e.message); }
   // An entry file may name its PARTS: PART("lambda/read"); loads that file, relative to the entry's directory, at
   // that point. What was read as the entry (module:text) is its text and then each part's text in the order named.
@@ -264,13 +274,11 @@ function load(path) {
     DEFS.set(name, body);
     CELLS.push(["CELL", name, body]);
   };
-  const np = require("path");
-  const dir = np.dirname(np.resolve(path));
   let whole = text;
   each(text, path, define, (part) => {
-    const pp = np.join(dir, part);
+    const pp = partPath(path, part);
     let t;
-    try { t = fs.readFileSync(pp, "utf8"); }
+    try { t = read(pp); }
     catch (e) { throw new Error("lambda reader: cannot read " + pp + ": " + e.message); }
     whole += t;
     each(t, pp, define, null);
@@ -309,4 +317,4 @@ function loadBase(dir, lambda = path("AREST_LAMBDA", __dirname + "/../../arest")
   process.stderr.write("no base at " + dir + ": nothing composed under the readings\n");
 }
 
-module.exports = { DEFS, CELLS, PRIMS, LOADED, register, Ev, seq, at, show, deepEq, load, cells, path, loadBase, num };
+module.exports = { DEFS, CELLS, PRIMS, LOADED, COMPILED, register, Ev, seq, at, show, deepEq, load, cells, path, loadBase, num };

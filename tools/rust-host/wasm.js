@@ -105,7 +105,16 @@ function loadFile(path, text) {
 const lambdaText = loadFile(lambda, entryText);
 require("../js-runner/registrations.js").register(lambda, lambdaText);
 call(X.arest_load, entryText, lambda);
-for (const [k, d] of [["AREST_TESTS", "/../../arest.tests"], ["AREST_SCENARIOS", "/../../engine/shared/scenarios.canon"]]) {
+// AREST_SERVE=<dir>: a served store, booted as serve.js boots it: lambda, then the kernel (AREST_KERNEL), then
+// state:store_db naming <dir>/store.db, and k:serve_boot over them; no case table, no scenarios, no base
+const served = env("AREST_SERVE", "");
+if (served !== "") {
+  const k = env("AREST_KERNEL", __dirname + "/../../kernel");
+  const t = fs.readFileSync(k, "utf8");
+  loadFile(k, t);
+  call(X.arest_load, t, k);
+}
+for (const [k, d] of served !== "" ? [] : [["AREST_TESTS", "/../../arest.tests"], ["AREST_SCENARIOS", "/../../engine/shared/scenarios.canon"]]) {
   const f = env(k, __dirname + d);
   const t = fs.readFileSync(f, "utf8");
   loadFile(f, t);
@@ -113,15 +122,23 @@ for (const [k, d] of [["AREST_TESTS", "/../../arest.tests"], ["AREST_SCENARIOS",
 }
 const base = env("AREST_CARRIERS", __dirname + "/../base");
 // AREST_STORE_DB, set, names the database a read is answered over (state:store_db, as a served store's cells name it); unset, the store is the one held in memory, as the unit tests and the case table need it
-const storeDb = env("AREST_STORE_DB", "");
+const storeDb = served !== "" ? served + "/store.db" : env("AREST_STORE_DB", "");
 if (storeDb !== "") {
   if (!fs.existsSync(storeDb)) throw new Error("AREST_STORE_DB names no database: " + storeDb);
   call(X.arest_cell, "state:store_db", write(nodePath.resolve(storeDb).replace(/\\/g, "/")));
 }
-if (fs.existsSync(base + "/store.db")) call(X.arest_cell, "state:base_db", write(nodePath.resolve(base + "/store.db").replace(/\\/g, "/")));
+if (served !== "") { }
+else if (fs.existsSync(base + "/store.db")) call(X.arest_cell, "state:base_db", write(nodePath.resolve(base + "/store.db").replace(/\\/g, "/")));
 else process.stderr.write("no base at " + base + ": nothing composed under the readings\n");
 for (const name of [...A.PRIMS.keys()].filter((n) => !["id", "tl", "atom", "apndl", "apndr", "distl", "distr", "cat", "null", "eq", "not", "and", "length", "lt", "le", "ge", "gt", "reverse", "trans", "+", "-", "*", "/", "apply", "lex", "implode", "chars", "1r", "tlr"].includes(n)))
   call(X.arest_bridge, name);
+
+if (served !== "") {
+  const t0 = Date.now();
+  call(X.arest_boot_named, "k:serve_boot");
+  process.stderr.write("wasm: " + served + " booted in " + (Date.now() - t0) + " ms; wasm memory " + Math.round(X.memory.buffer.byteLength / 1048576) + " MB, rss " + Math.round(process.memoryUsage().rss / 1048576) + " MB\n");
+  process.exit(0);
+}
 
 // AREST_DUMP=<file>: every cell loaded, in the one spelling every host's law run writes; AREST_DUMP_TEXT=<file>:
 // what module:text answers. Nothing is booted.

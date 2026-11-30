@@ -159,6 +159,14 @@ pub extern "C" fn arest_boot_store() -> *const u8 {
     answer(crate::boot_store().map(|s| { STORE.with(|t| *t.borrow_mut() = Some(s)); String::new() }))
 }
 
+/// Boot the store by a named definition over the cells, as a served store is booted (k:serve_boot over lambda's,
+/// the kernel's and state:store_db), and keep it for what is asked of it after.
+#[no_mangle]
+pub unsafe extern "C" fn arest_boot_named(p: *mut u8, n: usize) -> *const u8 {
+    let name = take(p, n);
+    answer(ev(&a(&name), &crate::cells()).map(|s| { STORE.with(|t| *t.borrow_mut() = Some(s)); String::new() }))
+}
+
 /// The text main answers for the address <case, name> over the booted store (main:on), E where it bottoms.
 #[no_mangle]
 pub unsafe extern "C" fn arest_case(p: *mut u8, n: usize) -> *const u8 {
