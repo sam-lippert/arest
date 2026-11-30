@@ -1,5 +1,9 @@
 /-
-The paper's Proposition 3 (Derivability): every component of an entity's representation, namely the selectors on its
+The paper's Proposition 3 (Derivability), and the corollaries that rest on it: 4 (application-policy
+representability: authorization, validation, rate limits and transformations), 5 (subscription) and 6 (closure under
+admitted extension), each at the end of the file.
+
+Proposition 3: every component of an entity's representation, namely the selectors on its
 facts, the derived facts, the constraint violations and the caller's links, is (rho f):P for some object f.
 
 Read as it stands the claim is empty: a constant form answers any value, so every value is (rho (const v)):P. What it
@@ -10,21 +14,27 @@ definition is exactly the application of a form built from Backus's combining fo
 composition, construction by apndl, condition, apply-to-all, filter, equality, distl, distr, concatenation). No
 value of the representation arises outside rho.
 
-The objects are atoms and sequences, with bottom an atom. A population is a sequence of facts, a fact <ft, a, b> a
+The objects are atoms, numbers and sequences, with bottom an atom. A population is a sequence of facts, a fact <ft, a, b> a
 binary fact type's name and its two role values.
 -/
 namespace Derivability
 
 inductive Obj where
   | atom (s : String)
+  | num (n : Nat)
   | seq (xs : List Obj)
 
 -- equality of objects is decidable, by structure (Lean derives it for no nested inductive here, so it is written)
 mutual
 def Obj.decEq : (a b : Obj) → Decidable (a = b)
   | .atom s, .atom t => if h : s = t then isTrue (by rw [h]) else isFalse (by intro h'; cases h'; exact h rfl)
+  | .num m, .num n => if h : m = n then isTrue (by rw [h]) else isFalse (by intro h'; cases h'; exact h rfl)
+  | .atom _, .num _ => isFalse (by intro h; cases h)
   | .atom _, .seq _ => isFalse (by intro h; cases h)
+  | .num _, .atom _ => isFalse (by intro h; cases h)
+  | .num _, .seq _ => isFalse (by intro h; cases h)
   | .seq _, .atom _ => isFalse (by intro h; cases h)
+  | .seq _, .num _ => isFalse (by intro h; cases h)
   | .seq xs, .seq ys =>
     match Obj.decEqList xs ys with
     | isTrue h => isTrue (by rw [h])
@@ -66,6 +76,8 @@ inductive Form where
   | distl
   | distr
   | concat
+  | length
+  | lt
 
 /-- (rho f):x, total: an application outside a form's domain answers bottom. `sel i` is 0-based. -/
 def apply : Form → Obj → Obj
@@ -91,6 +103,10 @@ def apply : Form → Obj → Obj
   | .distr, _ => bot
   | .concat, .seq xs => .seq (xs.flatMap fun y => match y with | .seq zs => zs | _ => [])
   | .concat, _ => bot
+  | .length, .seq xs => .num xs.length
+  | .length, _ => bot
+  | .lt, .seq [.num a, .num b] => if a < b then T else F
+  | .lt, _ => bot
 
 /-! Forms built from the primitive ones. -/
 
@@ -172,6 +188,7 @@ theorem factsOf_derivable (e : Obj) : ∃ φ : Form, ∀ P, factsOf e P = apply 
   refine ⟨.filter (mentionsF e), fun P => ?_⟩
   cases P with
   | atom s => rfl
+  | num n => rfl
   | seq fs =>
     simp only [factsOf, apply_filter]
     congr 1
@@ -248,6 +265,7 @@ theorem joinRule_derivable (R A B : Obj) : ∀ P, joinRule R A B P = apply (rule
   intro P
   cases P with
   | atom s => rfl
+  | num n => rfl
   | seq fs =>
     simp only [joinRule, ruleF, apply_joinF]
     congr 1
@@ -281,6 +299,7 @@ theorem uniqViol_derivable (A : Obj) : ∀ P, uniqViol A P = apply (uniqF A) P :
   intro P
   cases P with
   | atom s => rfl
+  | num n => rfl
   | seq fs =>
     simp only [uniqViol, uniqF, apply_joinF]
     congr 1
@@ -320,6 +339,7 @@ theorem linksOf_derivable (perm : List Obj) (e : Obj) : ∀ P, linksOf perm e P 
   intro P
   cases P with
   | atom s => rfl
+  | num n => rfl
   | seq fs =>
     simp only [linksOf, linksF, apply_comp, apply_filter, apply_alpha]
     have h₁ : (fs.filter fun f => decide (r1 f = e ∨ r2 f = e)) = fs.filter fun y => decide (apply (mentionsF e) y = T) := by
@@ -390,6 +410,7 @@ theorem derivability (S : Schema) (e c : Obj) : ∀ P, repr S e c P = applyForms
   have hsel : factsOf e P = apply (.filter (mentionsF e)) P := by
     cases P with
     | atom s => rfl
+    | num n => rfl
     | seq fs =>
       simp only [factsOf, apply_filter]
       congr 1
@@ -447,5 +468,187 @@ theorem subscription (S : Schema) (e c : Obj) :
     ∃ φ : Form × Form × Form × Form, ∀ P (xs : List Obj),
       repr S e c (xs.foldl (fun Q x => enter x Q) P) = applyForms φ (xs.foldl (fun Q x => enter x Q) P) :=
   ⟨reprForms S e c, fun _ _ => derivability S e c _⟩
+
+/-! **Corollary 4, rate limits.** A rate limit is a cardinality constraint over timestamped request facts. A request
+is <req, caller, time>, the time a number. The policy allows each caller at most k requests in the window
+[lo, hi); every request in the window whose caller made more than k there is a violation, reported as
+<caller, time>. The constraint is defined directly over the facts and is one form fixed by the policy (Backus's
+length and a comparison of numbers count and compare). -/
+
+theorem bot_ne_T : bot ≠ T := by
+  intro h
+  injection h with h
+  exact absurd h (by decide)
+
+theorem lt_T (a b : Nat) : apply .lt (.seq [.num a, .num b]) = T ↔ a < b := by
+  show (if a < b then T else F) = T ↔ a < b
+  split <;> simp_all [T_ne_F.symm]
+
+/-- a request's time lies in [lo, hi) -/
+def inWinB (lo hi : Nat) (r : Obj) : Bool :=
+  match r2 r with
+  | .num t => decide (lo ≤ t) && decide (t < hi)
+  | _ => false
+
+def winTestF (lo hi : Nat) : Form :=
+  andF (notF (.comp .lt (pair (.sel 2) (.const (.num lo))))) (.comp .lt (pair (.sel 2) (.const (.num hi))))
+
+theorem winTestF_T (lo hi : Nat) (r : Obj) : apply (winTestF lo hi) r = T ↔ inWinB lo hi r = true := by
+  simp only [winTestF, andF_T, notF_T, apply_comp, apply_pair, apply_sel2, apply_const, inWinB]
+  cases r2 r with
+  | num t => simp only [lt_T, Bool.and_eq_true, decide_eq_true_eq, Nat.not_lt]
+  | atom s =>
+    constructor
+    · intro h; exact absurd h.2 bot_ne_T
+    · intro h; cases h
+  | seq xs =>
+    constructor
+    · intro h; exact absurd h.2 bot_ne_T
+    · intro h; cases h
+
+/-- the requests in the window -/
+def windowed (req : Obj) (lo hi : Nat) (fs : List Obj) : List Obj := (ofType req fs).filter fun r => inWinB lo hi r
+
+def wsF (req : Obj) (lo hi : Nat) : Form := .comp (.filter (winTestF lo hi)) (ofTypeF req)
+
+theorem apply_wsF (req : Obj) (lo hi : Nat) (fs : List Obj) :
+    apply (wsF req lo hi) (.seq fs) = .seq (windowed req lo hi fs) := by
+  simp only [wsF, apply_comp, apply_ofTypeF, apply_filter, windowed]
+  congr 1
+  apply List.filter_congr
+  intro r _
+  simp only [winTestF_T]
+  cases inWinB lo hi r <;> rfl
+
+/-- on <r, ws>: how many requests of ws are by r's caller -/
+def callerEqF : Form := eqOf (at' 0 (.sel 1)) (at' 1 (.sel 1))
+def countF : Form := .comp .length (.comp (.filter callerEqF) .distl)
+
+theorem apply_countF (r : Obj) (ws : List Obj) :
+    apply countF (.seq [r, .seq ws]) = .num (ws.filter fun s => decide (r1 s = r1 r)).length := by
+  show apply .length (apply (.filter callerEqF) (.seq (ws.map fun s => .seq [r, s]))) = _
+  rw [apply_filter, List.filter_map]
+  show Obj.num _ = _
+  rw [List.length_map]
+  congr 2
+  apply List.filter_congr
+  intro s _
+  simp only [Function.comp, callerEqF, eqOf_T, at', apply_comp, apply_sel, apply_sel1]
+  simp only [List.getD_cons_zero, List.getD_cons_succ, eq_comm]
+
+def offTestF (k : Nat) : Form := .comp .lt (pair (.const (.num k)) countF)
+
+theorem offTestF_T (k : Nat) (r : Obj) (ws : List Obj) :
+    apply (offTestF k) (.seq [r, .seq ws]) = T ↔ k < (ws.filter fun s => decide (r1 s = r1 r)).length := by
+  simp only [offTestF, apply_comp, apply_pair, apply_const, apply_countF, lt_T]
+
+def rateMakeF : Form := pair (at' 0 (.sel 1)) (at' 0 (.sel 2))
+def rateF (req : Obj) (k lo hi : Nat) : Form :=
+  .comp (.alpha rateMakeF) (.comp (.filter (offTestF k)) (.comp .distr (pair (wsF req lo hi) (wsF req lo hi))))
+
+def rateViol (req : Obj) (k lo hi : Nat) (P : Obj) : Obj :=
+  match P with
+  | .seq fs =>
+    let ws := windowed req lo hi fs
+    .seq ((ws.filter fun r => decide (k < (ws.filter fun s => decide (r1 s = r1 r)).length)).map fun r => .seq [r1 r, r2 r])
+  | _ => bot
+
+theorem rateViol_derivable (req : Obj) (k lo hi : Nat) : ∀ P, rateViol req k lo hi P = apply (rateF req k lo hi) P := by
+  intro P
+  cases P with
+  | atom s => rfl
+  | num n => rfl
+  | seq fs =>
+    simp only [rateViol, rateF, apply_comp, apply_pair, apply_wsF]
+    generalize windowed req lo hi fs = ws
+    show _ = apply (.alpha rateMakeF) (apply (.filter (offTestF k)) (.seq (ws.map fun r => .seq [r, .seq ws])))
+    rw [apply_filter, List.filter_map, apply_alpha, List.map_map]
+    show _ = Obj.seq _
+    congr 1
+    have hf : (ws.filter fun r => decide (k < (ws.filter fun s => decide (r1 s = r1 r)).length))
+        = ws.filter ((fun y => decide (apply (offTestF k) y = T)) ∘ fun r => .seq [r, .seq ws]) := by
+      apply List.filter_congr
+      intro r _
+      simp only [Function.comp, offTestF_T]
+    rw [hf]
+    apply List.map_congr_left
+    intro r _
+    simp only [Function.comp, rateMakeF, apply_pair, at', apply_comp, apply_sel, List.getD_cons_zero, apply_sel1,
+      apply_sel2]
+
+/-- the policy decides as it reads: two requests allowed in the window, the caller who made three is reported at
+each of them, the request outside the window is not counted -/
+example :
+    rateViol (.atom "req") 2 10 20
+      (.seq [.seq [.atom "req", .atom "ann", .num 11], .seq [.atom "req", .atom "ann", .num 12],
+             .seq [.atom "req", .atom "ann", .num 13], .seq [.atom "req", .atom "bob", .num 14],
+             .seq [.atom "req", .atom "bob", .num 25]])
+      = .seq [.seq [.atom "ann", .num 11], .seq [.atom "ann", .num 12], .seq [.atom "ann", .num 13]] := by
+  decide
+
+/-! **Corollary 4, transformations.** A transformation is composition: a form applied after a derivable component is
+derivable, by the composed form. -/
+
+theorem transform_derivable {κ : Obj → Obj} (h : ∃ f, ∀ P, κ P = apply f P) (g : Form) :
+    ∃ f', ∀ P, apply g (κ P) = apply f' P := by
+  obtain ⟨f, hf⟩ := h
+  exact ⟨.comp g f, fun P => by rw [hf]; rfl⟩
+
+/-! **Corollary 6 (Closure under admitted extension).** A schema extension adds rules, constraints and permissions
+(Δ). The evaluator, `apply`, takes no schema, so no extension changes it; only the forms built from the schema
+change. Three things are proved:
+- Proposition 3 holds over the extended schema, by the same construction.
+- Extension preserves the interpretation of existing declarations: the derived facts and violations of the extended
+  schema are the old ones followed by the new ones, and every link the caller had remains.
+- Admission is a create step under the extended schema: an extension is admitted only where the current population
+  violates none of its new constraints, and then no violation is added; one the population violates is refused.
+(Removal and reinterpretation, which need a migration, are outside the corollary and outside this file. The graph
+hypotheses of Corollary 1 are decided over any schema, so they are rechecked for the extended one by the same
+functions: Finiteness.stratifiedB_iff and acyclicValuesB_iff are stated for every schema.) -/
+
+def extend (S Δ : Schema) : Schema :=
+  ⟨S.rules ++ Δ.rules, S.uniques ++ Δ.uniques, fun c => S.permitted c ++ Δ.permitted c⟩
+
+theorem closure_derivability (S Δ : Schema) (e c : Obj) :
+    ∀ P, repr (extend S Δ) e c P = applyForms (reprForms (extend S Δ) e c) P :=
+  derivability (extend S Δ) e c
+
+theorem extend_derived (S Δ : Schema) (P : Obj) :
+    derivedAll (extend S Δ) P = .seq (facts' (derivedAll S P) ++ facts' (derivedAll Δ P)) := by
+  simp only [derivedAll, extend, List.flatMap_append, facts']
+
+theorem extend_violations (S Δ : Schema) (P : Obj) :
+    violationsAll (extend S Δ) P = .seq (facts' (violationsAll S P) ++ facts' (violationsAll Δ P)) := by
+  simp only [violationsAll, extend, List.flatMap_append, facts']
+
+theorem extend_keeps_links (S Δ : Schema) (e c P x : Obj) (h : x ∈ facts' (linksOf (S.permitted c) e P)) :
+    x ∈ facts' (linksOf ((extend S Δ).permitted c) e P) := by
+  cases P with
+  | atom s => simp [linksOf, facts', bot] at h
+  | num n => simp [linksOf, facts', bot] at h
+  | seq fs =>
+    simp only [linksOf, facts', extend, List.mem_map, List.mem_filter, decide_eq_true_eq, List.mem_append] at h ⊢
+    obtain ⟨f, ⟨hm, hp⟩, hx⟩ := h
+    exact ⟨f, ⟨hm, Or.inl hp⟩, hx⟩
+
+/-- admission of an extension against the current population: refused where its new constraints are violated -/
+def admitExt (S Δ : Schema) (P : Obj) : Option Schema :=
+  if violationsAll Δ P = .seq [] then some (extend S Δ) else none
+
+theorem admit_refuses (S Δ : Schema) (P : Obj) : admitExt S Δ P = none ↔ violationsAll Δ P ≠ .seq [] := by
+  unfold admitExt
+  split <;> simp_all
+
+theorem admit_adds_no_violation (S Δ : Schema) (P : Obj) (S' : Schema) (h : admitExt S Δ P = some S') :
+    S' = extend S Δ ∧ violationsAll S' P = violationsAll S P := by
+  unfold admitExt at h
+  split at h
+  · rename_i hv
+    injection h with h
+    subst h
+    refine ⟨rfl, ?_⟩
+    rw [extend_violations, hv]
+    simp only [facts', List.append_nil, violationsAll]
+  · cases h
 
 end Derivability
