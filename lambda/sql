@@ -1,7 +1,8 @@
 DOC("THE COMPARISON VOCABULARY. Which English phrase means which comparison, so a frequency or value clause saying is at least compiles to ge and not to gt. It stood THREE times: a python dict, the alternation inside the python regex that recognizes the clause, and a rust array -- and the two python copies are the worst pair, because a phrase present in the regex and missing from the dict raises KeyError on a statement the parser just accepted.");
 
+DOC("AND A PREFIX IS SAID AS A COMPARISON (dee5ee192: `starts` completes the trio over a value the condition has bound). Rules came to be read by rpath, whose comparisons are these phrases, and `starts with` was not among them: `Citation is backed by Federation iff Citation has URI and that URI starts with 'https://...'` read to an unresolved clause and its rule to #, the derive form and its view standing with no reader to reach them. `starts with` and `begins with` say the op starts, read against a quoted value only (rpath:lrec); between two variables it is no comparison (rpath:crec).");
 DEF("system:cmp_ops",
-    K(S(S(A("is greater than or equal to"), A("ge")), S(A("is less than or equal to"), A("le")), S(A("is equal to"), A("eq")), S(A("exceeds"), A("gt")), S(A("is greater than"), A("gt")), S(A("is less than"), A("lt")), S(A("is at least"), A("ge")), S(A("is at most"), A("le")), S(A("equals"), A("eq")), S(A("is before"), A("lt")), S(A("is after"), A("gt")), S(A("<="), A("le")), S(A(">="), A("ge")), S(A("<"), A("lt")), S(A(">"), A("gt")), S(A("="), A("eq")))));
+    K(S(S(A("starts with"), A("starts")), S(A("begins with"), A("starts")), S(A("is greater than or equal to"), A("ge")), S(A("is less than or equal to"), A("le")), S(A("is equal to"), A("eq")), S(A("exceeds"), A("gt")), S(A("is greater than"), A("gt")), S(A("is less than"), A("lt")), S(A("is at least"), A("ge")), S(A("is at most"), A("le")), S(A("equals"), A("eq")), S(A("is before"), A("lt")), S(A("is after"), A("gt")), S(A("<="), A("le")), S(A(">="), A("ge")), S(A("<"), A("lt")), S(A(">"), A("gt")), S(A("="), A("eq")))));
 
 DEF("sqlite:view_rows",
     S(A("COMP"), S(A("COND"), S(A("COMP"), A("null"), N(3)), S(A("COMP"), A("sqlite:read0v"), S(A("CONS"), N(1), N(2))), S(A("COMP"), A("sqlite:staged"), S(A("CONS"), N(1), N(3), N(2)))), S(A("CONS"), N(1), A("sqlite:view_stmt"), S(A("COMP"), A("sqlite:view_terms"), S(A("CONS"), N(1), S(A("COMP"), N(1), N(2)))))));
@@ -170,7 +171,9 @@ DEF("query:consts_ok",
           S(A("COMP"), A("and"), S(A("CONS"), A("query:subs_ok"), S(A("COMP"), A("query:lit_ok"), S(A("CONS"), S(A("COMP"), A("apply"), S(A("CONS"), S(A("COMP"), N(3), N(1)), A("query:k2"))), S(A("COMP"), N(4), N(1)))))),
           S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(1)), K(A("pairwith")))),
              S(A("COMP"), A("and"), S(A("CONS"), A("query:subs_ok"), S(A("COMP"), A("query:pw_ok"), N(3), N(1)))),
-             A("query:subs_ok")))));
+             S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(1)), K(A("starts")))),
+                S(A("COMP"), A("and"), S(A("CONS"), A("query:subs_ok"), S(A("COMP"), A("not"), A("theta:member"), S(A("CONS"), S(A("COMP"), A("apply"), S(A("CONS"), S(A("COMP"), N(3), N(1)), A("query:k2"))), K(S(A("decimal"))))))),
+                A("query:subs_ok"))))));
 DEF("query:subs_ok",
     S(A("COMP"), A("fp:and_all"), S(A("ALPHA"), A("query:consts_ok")), A("distr"), S(A("CONS"), S(A("COMP"), A("compile:eng_subs"), N(1)), N(2))));
 DOC("<kind, constant> to T when the database compares the constant with a column of that kind as lambda does.");
@@ -1029,7 +1032,7 @@ DEF("rpath:ostep",
     S(A("COND"), S(A("COMP"), A("rpath:isclause"), N(1), N(4)), S(A("COMP"), S(A("COND"), S(A("COMP"), A("atom"), N(3)), A("rpath:orecord"), A("rpath:osubst")), S(A("CONS"), A("id"), S(A("COMP"), N(1), N(4)), S(A("COMP"), A("rpath:ohit"), S(A("CONS"), N(2), S(A("COMP"), N(2), N(1), N(4)))))), S(A("CONS"), S(A("COMP"), A("apndr"), S(A("CONS"), N(1), S(A("COMP"), N(1), N(4)))), N(2), N(3), S(A("COMP"), A("tl"), N(4)))));
 DOC("An item to T where it is a clause: <source, variables>, its source a fact type or a selection.");
 DEF("rpath:isclause",
-    S(A("COND"), S(A("COMP"), A("atom"), N(1)), S(A("COMP"), A("not"), S(A("COMP"), A("theta:member"), S(A("CONS"), N(1), K(S(A("not"), A("is"), A("lt"), A("gt"), A("le"), A("ge"), A("ne"), A("other"), A("key"), A("add"), A("sub"), A("mul"), A("pow"), A("div"), A("adddays"), A("addhours"), A("addminutes"), A("addseconds"), A("agg")))))), K(A("T"))));
+    S(A("COND"), S(A("COMP"), A("atom"), N(1)), S(A("COMP"), A("not"), S(A("COMP"), A("theta:member"), S(A("CONS"), N(1), K(S(A("not"), A("is"), A("lt"), A("gt"), A("le"), A("ge"), A("starts"), A("ne"), A("other"), A("key"), A("add"), A("sub"), A("mul"), A("pow"), A("div"), A("adddays"), A("addhours"), A("addminutes"), A("addseconds"), A("agg")))))), K(A("T"))));
 DOC("<state, clause, #> to the state with the clause out and recorded.");
 DEF("rpath:orecord",
     S(A("CONS"), S(A("COMP"), A("apndr"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(2))), S(A("COMP"), A("rpath:olast"), S(A("CONS"), S(A("COMP"), N(2), N(1)), N(2))), S(A("COMP"), N(3), N(1)), S(A("COMP"), A("tl"), N(4), N(1))));
@@ -1529,10 +1532,10 @@ DEF("rpath:assoc",
     S(A("COMP"), S(A("COND"), A("null"), K(A("#")), S(A("COMP"), N(2), N(1))), A("csdp:matches_at"), S(A("CONS"), K(N(1)), N(1), N(2))));
 DOC("A recipe to the fact types its source slots name: a projection`s, a selection`s, a comparison`s, a computed column`s, a count`s, a sum`s and a flat row`s source, both sides of a join or a minus; a selection`s constant is no source.");
 DEF("rpath:sources",
-    S(A("COND"), A("atom"), S(A("CONS"), A("id")), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(1), K(A("proj")))), S(A("COMP"), A("rpath:sources"), N(2)), S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), N(1), K(S(A("sel"), A("pairwith"), A("cmp"), A("calc"), A("count"), A("sum"), A("min"), A("max"), A("flat"))))), S(A("COMP"), A("rpath:sources"), N(2)), S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), N(1), K(S(A("joinon"), A("minus"), A("anti"))))), S(A("COMP"), A("cat"), S(A("CONS"), S(A("COMP"), A("rpath:sources"), N(2)), S(A("COMP"), A("rpath:sources"), N(3)))), K(PHI()))))));
+    S(A("COND"), A("atom"), S(A("CONS"), A("id")), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(1), K(A("proj")))), S(A("COMP"), A("rpath:sources"), N(2)), S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), N(1), K(S(A("sel"), A("starts"), A("pairwith"), A("cmp"), A("calc"), A("count"), A("sum"), A("min"), A("max"), A("flat"))))), S(A("COMP"), A("rpath:sources"), N(2)), S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), N(1), K(S(A("joinon"), A("minus"), A("anti"))))), S(A("COMP"), A("cat"), S(A("CONS"), S(A("COMP"), A("rpath:sources"), N(2)), S(A("COMP"), A("rpath:sources"), N(3)))), K(PHI()))))));
 DOC("A recipe to the fact types its rows are joined of: what a minus or a denial takes away is none of them, so where one of these is empty the recipe has no row.");
 DEF("rpath:psources",
-    S(A("COND"), A("atom"), S(A("CONS"), A("id")), S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), N(1), K(S(A("sel"), A("pairwith"), A("cmp"), A("calc"), A("count"), A("sum"), A("min"), A("max"), A("flat"), A("proj"))))), S(A("COMP"), A("rpath:psources"), N(2)), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(1), K(A("joinon")))), S(A("COMP"), A("cat"), S(A("CONS"), S(A("COMP"), A("rpath:psources"), N(2)), S(A("COMP"), A("rpath:psources"), N(3)))), S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), N(1), K(S(A("minus"), A("anti"))))), S(A("COMP"), A("rpath:psources"), N(2)), K(PHI()))))));
+    S(A("COND"), A("atom"), S(A("CONS"), A("id")), S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), N(1), K(S(A("sel"), A("starts"), A("pairwith"), A("cmp"), A("calc"), A("count"), A("sum"), A("min"), A("max"), A("flat"), A("proj"))))), S(A("COMP"), A("rpath:psources"), N(2)), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(1), K(A("joinon")))), S(A("COMP"), A("cat"), S(A("CONS"), S(A("COMP"), A("rpath:psources"), N(2)), S(A("COMP"), A("rpath:psources"), N(3)))), S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), N(1), K(S(A("minus"), A("anti"))))), S(A("COMP"), A("rpath:psources"), N(2)), K(PHI()))))));
 DOC("A fact type to the name its base is read under: the select of its rules that read it not at all.");
 DEF("rpath:basename",
     S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("CONS"), A("id"), K(A("#base"))))));
@@ -1662,7 +1665,7 @@ DOC("<<recipe, variables>, clauses left> to the next clause joined on, or anti-j
 DEF("rpath:step",
     S(A("COND"), S(A("COMP"), A("atom"), N(1), N(1), N(2)),
        S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(1), N(2)), K(A("not")))), A("rpath:nstep"),
-          S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), N(1), N(1), N(2)), K(S(A("lt"), A("gt"), A("le"), A("ge"))))), A("rpath:cstep"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(1), N(2)), K(A("key")))), A("rpath:kstep"), S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), N(1), N(1), N(2)), K(S(A("add"), A("sub"), A("mul"), A("pow"), A("div"), A("adddays"), A("addhours"), A("addminutes"), A("addseconds"))))), A("rpath:astep"), A("rpath:pstep"))))),
+          S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), N(1), N(1), N(2)), K(S(A("lt"), A("gt"), A("le"), A("ge"), A("starts"))))), A("rpath:cstep"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(1), N(2)), K(A("key")))), A("rpath:kstep"), S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), N(1), N(1), N(2)), K(S(A("add"), A("sub"), A("mul"), A("pow"), A("div"), A("adddays"), A("addhours"), A("addminutes"), A("addseconds"))))), A("rpath:astep"), A("rpath:pstep"))))),
        A("rpath:pstep")));
 DOC("AN OBJECTIFICATION OF ANY NUMBER OF ROLES IS KEYED, AND A KEY ALREADY BOUND IS A CONDITION. An instance of an objectifying type is identified by the values of its fact type`s roles, in role order, joined by a period (rmap:proj_objkey), the identifier a spanning uniqueness constraint gives it (Halpin 2020, Objectification and Atomicity). rpath:krec keyed two values and no other number, so a rule naming the objectification of a ternary read to no recipe. The key of n values is the key of the key of the first n less one and the last, since joining by a period is associative: one computed column for each value after the first, the last of them the key. Where the key`s variable is bound already, by a clause read before, the key is not a second column of that name: the rows kept are those whose key is the value bound, as rpath:arec2 keeps a calculated value that is already bound. <R, V, the key item`s variables, the last the key`s> to <recipe, variables>; # where a value is unbound or there are fewer than two.");
 DEF("rpath:kfold",
@@ -1678,11 +1681,15 @@ DEF("rpath:lstep",
     S(A("CONS"), S(A("CONS"), S(A("COMP"), A("rpath:lrec"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(1), N(1), N(2)),
        S(A("COMP"), A("rpath:pos1"), S(A("CONS"), S(A("COMP"), N(1), N(2), N(1), N(2)), S(A("COMP"), N(2), N(1)))),
        S(A("COMP"), A("length"), N(2), N(1)),
-       S(A("COMP"), A("rpath:litn"), N(2), N(2), N(1), N(2)))), S(A("COMP"), N(2), N(1))), S(A("COMP"), A("tl"), N(2))));
+       S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(1), N(2)), K(A("starts")))),
+          S(A("COMP"), A("rpath:litv"), N(2), N(2), N(1), N(2)),
+          S(A("COMP"), A("rpath:litn"), N(2), N(2), N(1), N(2))))), S(A("COMP"), N(2), N(1))), S(A("COMP"), A("tl"), N(2))));
 DOC("<R, op, i, arity of R, value> to the comparison of R`s ith column with the value, # where i is 0.");
 DEF("rpath:lrec",
     S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(3), K(N(0)))), K(A("#")),
-       S(A("CONS"), K(A("proj")), S(A("COMP"), A("rpath:crec"), S(A("CONS"), S(A("CONS"), K(A("pairwith")), N(1), N(5)), N(2), N(3), S(A("COMP"), A("+"), S(A("CONS"), N(4), K(N(1)))))), S(A("COMP"), A("theta:iota"), N(4)))));
+     S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(2), K(A("starts")))),
+       S(A("CONS"), K(A("starts")), N(1), N(3), S(A("COMP"), A("tpl:str"), N(5))),
+       S(A("CONS"), K(A("proj")), S(A("COMP"), A("rpath:crec"), S(A("CONS"), S(A("CONS"), K(A("pairwith")), N(1), N(5)), N(2), N(3), S(A("COMP"), A("+"), S(A("CONS"), N(4), K(N(1)))))), S(A("COMP"), A("theta:iota"), N(4))))));
 DOC("A comparison`s side to T where it is a value the rule quotes: a numeral, whole or decimal (read:is_numword, the word rpath:words joined), or a quoted value.");
 DEF("rpath:litw",
     S(A("COND"), A("atom"), S(A("COMP"), A("fp:or2"), S(A("CONS"), A("read:is_numword"), A("read:rule_islit"))), K(A("F"))));
@@ -1697,7 +1704,7 @@ DEF("rpath:cstep2",
     S(A("CONS"), S(A("CONS"), S(A("COMP"), A("rpath:crec"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(1), N(1), N(2)), S(A("COMP"), A("rpath:pos1"), S(A("CONS"), S(A("COMP"), N(1), N(2), N(1), N(2)), S(A("COMP"), N(2), N(1)))), S(A("COMP"), A("rpath:pos1"), S(A("CONS"), S(A("COMP"), N(2), N(2), N(1), N(2)), S(A("COMP"), N(2), N(1)))))), S(A("COMP"), N(2), N(1))), S(A("COMP"), A("tl"), N(2))));
 DOC("<R, op, i, j> to R`s rows whose ith value is less than its jth (lt, the cmp form), greater (gt, cmp with i and j swapped), at most (le: R less those greater) or at least (ge: R less those less); # where a side is bound by no clause before it, which no row answers.");
 DEF("rpath:crec",
-    S(A("COND"), S(A("COMP"), A("fp:or2"), S(A("CONS"), S(A("COMP"), A("eq"), S(A("CONS"), N(3), K(N(0)))), S(A("COMP"), A("eq"), S(A("CONS"), N(4), K(N(0)))))), K(A("#")), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(2), K(A("lt")))), S(A("CONS"), K(A("cmp")), N(1), N(3), N(4)), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(2), K(A("gt")))), S(A("CONS"), K(A("cmp")), N(1), N(4), N(3)), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(2), K(A("le")))), S(A("CONS"), K(A("minus")), N(1), S(A("CONS"), K(A("cmp")), N(1), N(4), N(3))), S(A("CONS"), K(A("minus")), N(1), S(A("CONS"), K(A("cmp")), N(1), N(3), N(4))))))));
+    S(A("COND"), S(A("COMP"), A("fp:or2"), S(A("CONS"), S(A("COMP"), A("fp:or2"), S(A("CONS"), S(A("COMP"), A("eq"), S(A("CONS"), N(3), K(N(0)))), S(A("COMP"), A("eq"), S(A("CONS"), N(4), K(N(0)))))), S(A("COMP"), A("eq"), S(A("CONS"), N(2), K(A("starts")))))), K(A("#")), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(2), K(A("lt")))), S(A("CONS"), K(A("cmp")), N(1), N(3), N(4)), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(2), K(A("gt")))), S(A("CONS"), K(A("cmp")), N(1), N(4), N(3)), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(2), K(A("le")))), S(A("CONS"), K(A("minus")), N(1), S(A("CONS"), K(A("cmp")), N(1), N(4), N(3))), S(A("CONS"), K(A("minus")), N(1), S(A("CONS"), K(A("cmp")), N(1), N(3), N(4))))))));
 DOC("<variable, variables> to its first place among them, 0 where it has none.");
 DEF("rpath:pos1",
     S(A("COMP"), S(A("COND"), A("null"), K(N(0)), N(1)), A("read:pos_in")));
