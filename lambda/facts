@@ -863,6 +863,9 @@ DEF("storage:mem_target",
 DOC("The storage interface`s place_rows, resolved to the registered engine`s: <db, place> to the facts stored at the place, in the order the table holds them.");
 DEF("storage:place_rows",
     S(A("COMP"), A("storage:resolve"), S(A("CONS"), K(A("place_rows")), A("id"))));
+DOC("The storage interface`s table_json, resolved to the registered engine`s: <db, <noun, members>> to the JSON text of the collection`s rows, each an object of its key and the members it holds (main:tj_spec says a member).");
+DEF("storage:table_json",
+    S(A("COMP"), A("storage:resolve"), S(A("CONS"), K(A("table_json")), A("id"))));
 DOC("FETCH IS THE FIRST CELL OF THE NAME, found by walking the store by position. <name, store> to the contents of the first cell named so, or # where there is none (Backus 13.3.4: the top of the name`s stack). The filter this replaced tested every cell and kept every match to take the first, so each fetch cost the whole store; a cell is reached here by its position (a selector applied, which every host answers at once) and the walk stops at it.");
 DEF("ast:fetch_walk",
     S(A("COMP"), A("ast:fetch_at"), S(A("WHILE"), A("ast:fetch_more"), A("ast:fetch_next")), S(A("CONS"), K(N(1)), N(1), N(2))));

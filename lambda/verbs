@@ -2292,6 +2292,39 @@ DEF("main:tp_obj",
 DOC("<store, table, fillers> to the rows of the read, each the object of its held pairs.");
 DEF("main:table_pairs",
     S(A("COMP"), S(A("ALPHA"), A("main:tp_obj")), A("distr"), S(A("CONS"), A("main:table_keys"), S(A("CONS"), S(A("COMP"), A("theta:keyed"), S(A("CONS"), K(N(1)), S(A("COMP"), A("main:tp_of_pairs"), S(A("ALPHA"), A("rmap:member_pairs")), A("main:members")))), S(A("COMP"), A("main:col_keys"), A("main:read_cols"), S(A("CONS"), N(1), N(2)))))));
+DOC("The answer of a read rendered in lambda, as main:api0m rendered it: the object of resource, columns, rows, violations and links. Operand <store, method, noun, caller, fillers>.");
+DEF("main:read_json",
+    S(A("COMP"), A("render:json"), S(A("CONS"), K(A("{}")), S(A("CONS"), S(A("CONS"), K(A("resource")), N(3)), S(A("CONS"), K(A("columns")), S(A("COMP"), A("main:col_keys"), A("main:read_cols"), S(A("CONS"), N(1), N(3)))), S(A("CONS"), K(A("rows")), S(A("COMP"), A("main:read_pairs"), S(A("CONS"), N(1), N(3), N(5)))), S(A("CONS"), K(A("violations")), S(A("COMP"), A("main:verdicts_of"), S(A("CONS"), N(1), N(3)))), S(A("CONS"), K(A("links")), S(A("COMP"), A("main:links_for"), S(A("CONS"), N(1), N(4), N(3), N(5))))))));
+DOC("A COLLECTION`S ROWS ARE SAID AS JSON BY THE DATABASE, IN ONE STATEMENT. A GET of a collection over a store served from its database asked a statement for each member fact type, typed every row, keyed all the pairs by a merge sort, built each row`s object by keyed lookup (main:table_pairs) and wrote the JSON a character at a time (quote_str): strict on Java, 58,919,226 named applications for the Function collection of the base. Where no filler restricts the read and every member of the collection has a place in the database (main:tj_spec), the body is put together around the rows the database says (main:tj_body, storage:table_json), the same text; any other read is rendered as before (main:read_json). Operand <store, method, noun, caller, fillers>.");
+DEF("main:read_body",
+    S(A("COND"), S(A("COMP"), A("and"), S(A("CONS"), S(A("COMP"), A("null"), N(5)), S(A("COMP"), A("read:memberw"), S(A("CONS"), N(3), S(A("COMP"), A("ui:groups"), N(1)))))), S(A("COMP"), S(A("COND"), S(A("COMP"), A("atom"), N(2)), S(A("COMP"), A("main:read_json"), N(1)), A("main:tj_body")), S(A("CONS"), A("id"), S(A("COMP"), A("main:tj_spec"), S(A("CONS"), N(1), N(3))))), A("main:read_json")));
+DOC("<request, members> to the body of the read: what render:json writes of the object of resource, columns, rows, violations and links, with the rows the database`s text (main:tj_rows).");
+DEF("main:tj_body",
+    S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("CONS"), K(A("{\"resource\":")), S(A("COMP"), A("render:json"), N(3), N(1)), K(A(",\"columns\":")), S(A("COMP"), A("render:json"), A("main:col_keys"), A("main:read_cols"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(3), N(1)))), K(A(",\"rows\":")), S(A("COMP"), A("main:tj_rows"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(3), N(1)), N(2))), K(A(",\"violations\":")), S(A("COMP"), A("render:json"), A("main:verdicts_of"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(3), N(1)))), K(A(",\"links\":")), S(A("COMP"), A("render:json"), A("main:links_for"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(4), N(1)), S(A("COMP"), N(3), N(1)), S(A("COMP"), N(5), N(1)))), K(A("}"))))));
+DOC("<store, noun, members> to the JSON of the collection`s rows, said by the store`s database.");
+DEF("main:tj_rows",
+    S(A("COMP"), A("storage:table_json"), S(A("CONS"), S(A("COMP"), A("query:db"), N(1)), S(A("CONS"), N(2), N(3)))));
+DOC("<store, noun> to the collection`s members as the one statement reads them, each <fact type, table, key column, value columns, flag column or #, the values` kinds, the key`s kind>, those that hold no row left out; # where the statement does not say the read: a member with rows the database places nowhere (a store held in memory) or whose place is not plain columns, a decimal (whose text lambda writes), members keyed by roles of two kinds, more than 500 members, or none.");
+DEF("main:tj_spec",
+    S(A("COMP"), S(A("COND"), A("main:tj_sound"), A("id"), K(A("#"))), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A("skip")))), K(PHI()), S(A("CONS"), A("id")))), S(A("ALPHA"), A("main:tj_member")), A("distr"), S(A("CONS"), S(A("COMP"), A("rmap:members_of"), S(A("CONS"), N(2), S(A("COMP"), A("store:fts"), N(1)))), S(A("CONS"), N(1), S(A("COMP"), A("value:cdt_rows"), N(1))))));
+DOC("<descriptor, <store, kind rows>> to the member as main:tj_spec says it, skip, or #.");
+DEF("main:tj_member",
+    S(A("COMP"), A("main:tj_m2"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), A("main:tj_place"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(1), N(2)))), S(A("COMP"), A("rmap:keypos"), N(1)), S(A("COMP"), A("value:kinds"), S(A("CONS"), S(A("COMP"), N(2), N(1)), S(A("COMP"), N(2), N(2)))), S(A("COMP"), A("rmap:arity"), N(1)), S(A("COMP"), A("null"), N(5), N(1)))));
+DOC("<fact type, store> to where a table read takes its rows (store:sql_or_held): the place the database reads it at, else the place of what was entered of it, else #.");
+DEF("main:tj_place",
+    S(A("COND"), S(A("COMP"), A("atom"), A("store:sql_place")), A("store:held_place"), A("store:sql_place")));
+DOC("<fact type, place, key position, kinds, arity, whether its descriptor holds no row> to the member, skip, or #. A member the database places nowhere is read of its descriptor (store:desc_db), and a store served from its database holds no population there: such a member, a fact type computed on read among them, says no row in a table`s read and is skipped; one whose descriptor does hold rows is #. A place is <table, columns in role order, flag column or #, ...>, read as sqlite:src_sql reads it; the key column is the one of the role the collection is keyed by (rmap:keypos), which need not be the table`s own key: a fact type in a table of its own holds a key in as many rows as it has facts of it, and a one-to-one fact type absorbed in the other object type`s table is keyed there by the other role, so the statement groups each member`s rows by its key column and never takes a row for a key.");
+DEF("main:tj_m2",
+    S(A("COND"), S(A("COMP"), A("atom"), N(2)), S(A("COND"), N(6), K(A("skip")), K(A("#"))), S(A("COND"), S(A("COMP"), A("not"), S(A("COND"), S(A("COMP"), A("lt"), S(A("CONS"), S(A("COMP"), A("length"), N(2)), K(N(3)))), K(A("F")), S(A("COMP"), A("fp:and_all"), S(A("CONS"), S(A("COMP"), A("atom"), N(1), N(2)), S(A("COMP"), A("not"), A("atom"), S(A("COMP"), N(2), N(2))), S(A("COMP"), A("fp:and_all"), S(A("ALPHA"), A("atom")), S(A("COMP"), N(2), N(2))), S(A("COMP"), A("atom"), S(A("COMP"), N(3), N(2))))))), K(A("#")), S(A("COND"), S(A("COMP"), A("not"), S(A("COMP"), A("fp:and_all"), S(A("CONS"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("length"), S(A("COMP"), N(2), N(2))), N(5))), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("length"), N(4)), N(5))), S(A("COMP"), A("not"), A("lt"), S(A("CONS"), N(5), N(3))), S(A("COMP"), A("lt"), S(A("CONS"), K(N(0)), N(3)))))), K(A("#")), S(A("CONS"), N(1), S(A("COMP"), N(1), N(2)), S(A("COMP"), A("apply"), S(A("CONS"), N(3), S(A("COMP"), N(2), N(2)))), S(A("COMP"), A("main:tj_others"), S(A("CONS"), N(3), S(A("COMP"), N(2), N(2)))), S(A("COMP"), N(3), N(2)), S(A("COMP"), A("main:tj_others"), S(A("CONS"), N(3), N(4))), S(A("COMP"), A("apply"), S(A("CONS"), N(3), N(4))))))));
+DOC("<position, list> to the list without the member at the position, the rest in their order.");
+DEF("main:tj_others",
+    S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(2), N(1)), N(2))), K(PHI()), S(A("CONS"), S(A("COMP"), N(1), N(1))))), A("distr"), S(A("CONS"), S(A("COMP"), A("read:indexed"), N(2)), N(1))));
+DOC("Members to whether one statement says them: there is one and at most 500 (each is a term of the statement`s compound select, which SQLite bounds at 500), none is #, and each is keyed by a role of the first one`s kind, with no decimal.");
+DEF("main:tj_sound",
+    S(A("COND"), A("null"), K(A("F")), S(A("COND"), S(A("COMP"), A("lt"), S(A("CONS"), K(N(500)), A("length"))), K(A("F")), S(A("COND"), S(A("COMP"), A("not"), A("fp:and_all"), S(A("ALPHA"), S(A("COMP"), A("not"), A("atom")))), K(A("F")), S(A("COMP"), A("fp:and_all"), S(A("ALPHA"), A("main:tj_same")), A("distl"), S(A("CONS"), N(1), A("id")))))));
+DOC("<the first member, a member> to whether the member is keyed by a role of the first one`s kind and holds no decimal.");
+DEF("main:tj_same",
+    S(A("COMP"), A("fp:and_all"), S(A("CONS"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(7), N(1)), S(A("COMP"), N(7), N(2)))), S(A("COMP"), A("not"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(7), N(2)), K(A("decimal"))))), S(A("COMP"), A("not"), A("theta:member"), S(A("CONS"), K(A("decimal")), S(A("COMP"), N(6), N(2)))))));
 DOC("AND A TABLE A GET READS IS READ IN THE DATABASE. <store, noun, ...> to the descriptors of the noun`s table`s members (rmap:members_of), each with its population: of a store a read is answered over, the rows its database holds at the fact type`s place (store:desc_db); else the descriptor`s own.");
 DEF("main:members",
     S(A("COMP"), S(A("COND"), S(A("COMP"), A("store:served"), N(2)), A("store:descs_db"), N(1)),
@@ -3112,18 +3145,7 @@ DEF("main:api0m",
                       S(A("COMP"), A("read:memberw"), S(A("CONS"), N(3), S(A("COMP"), A("main:declared_names"), N(1)))))),
                 S(A("COMP"), A("read:memberw"), S(A("CONS"), N(3), S(A("COMP"), A("main:fts_names"), N(1)))))),
           S(A("CONS"),
-             S(A("COMP"), A("render:json"),
-                S(A("CONS"), K(A("{}")),
-                S(A("CONS"),
-                   S(A("CONS"), K(A("resource")), N(3)),
-                   S(A("CONS"), K(A("columns")),
-                      S(A("COMP"), A("main:col_keys"), A("main:read_cols"), S(A("CONS"), N(1), N(3)))),
-                   S(A("CONS"), K(A("rows")),
-                      S(A("COMP"), A("main:read_pairs"), S(A("CONS"), N(1), N(3), N(5)))),
-                   S(A("CONS"), K(A("violations")),
-                      S(A("COMP"), A("main:verdicts_of"), S(A("CONS"), N(1), N(3)))),
-                   S(A("CONS"), K(A("links")),
-                      S(A("COMP"), A("main:links_for"), S(A("CONS"), N(1), N(4), N(3), N(5))))))),
+             A("main:read_body"),
              S(A("COMP"), A("http:status_of"), K(A("read")))),
           S(A("CONS"), S(A("COMP"), A("render:json"), S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("CONS"), K(A("no collection or fact type is named ")), N(3), K(A(": GET reads a collection, or the population of a fact type, asserted or derived")))))), S(A("COMP"), A("http:status_of"), K(A("unknown_resource")))))))))));
 
