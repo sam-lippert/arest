@@ -110,6 +110,20 @@ Function pages from JSON Path.
 Function reads rows where JSON Path equals Condition Value.
   Each Function, JSON Path combination occurs at most once in the population of Function reads rows where JSON Path equals Condition Value.
 
+<!-- A ROW MAY NAME AN ENTITY THE STORE ALREADY KNOWS, BY ANOTHER OF ITS KEYS. An entity is identified by its reference
+     scheme, and a binary fact type that is one to one with it is another way to name it (Halpin: an alternate reference
+     scheme). The Function names the role its row's value plays, read at a JSON Path; the entity is the binary's other
+     role. Where the store holds an entity with that value, the row is that entity: in every fact the row yields, each
+     role its type or a supertype of it plays holds that entity where it held the row's own key, the key read at the
+     path that fills such a role. Where the store holds none, the row's key makes a new one. A message the service sent
+     for a draft here is that draft, found by the id the service gave it when it was sent, so reading it again makes no
+     second message; a message sent elsewhere is new. Values are compared as their text. The role and the path are
+     each the Function's own fact, at most one of each. -->
+Function finds the entity of a row by Role.
+  Each Function finds the entity of a row by at most one Role.
+Function finds the entity of a row at JSON Path.
+  Each Function finds the entity of a row at at most one JSON Path.
+
 <!-- AND A QUERY IS SENT AS THE BODY. ClickHouse answers SQL posted to its HTTP interface
      and binds a placeholder like {email:String} from the query parameter param_email on the server,
      so the text goes out exactly as written and nothing here fills it: a customer and a window are

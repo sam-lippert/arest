@@ -375,9 +375,131 @@ DEF("fed:fill_addr",
        N(1)));
 DOC("A ROW OF A PAGE IS THE FACTS IT YIELDS, KEPT TOGETHER. fed:page flattens a page`s rows into their facts, which is what an assert takes; a page read through is shown a row at a time, so fed:page_rows is the same reading with each row`s facts kept apart, and fed:page flattens it. Operand: fed:page`s, <function, answer, store, bindings>.");
 DEF("fed:page_rows",
-    S(A("COMP"), S(A("ALPHA"), A("fed:row_facts")),
-       S(A("COMP"), A("distr"),
-          S(A("CONS"), S(A("COMP"), S(A("ALPHA"), A("fed:at_bound")), A("distr"), S(A("CONS"), A("fed:kept"), N(4))), S(A("COMP"), A("fed:good"), S(A("CONS"), N(1), N(3)))))));
+    S(A("COMP"), S(A("ALPHA"), A("fed:row_found")), A("distr"),
+       S(A("CONS"),
+          S(A("COMP"), A("distr"),
+             S(A("CONS"), S(A("COMP"), S(A("ALPHA"), A("fed:at_bound")), A("distr"), S(A("CONS"), A("fed:kept"), N(4))), S(A("COMP"), A("fed:good"), S(A("CONS"), N(1), N(3))))),
+          S(A("COMP"), A("fed:finder_kp"), S(A("CONS"), S(A("COMP"), A("fed:finder"), S(A("CONS"), N(1), N(3))), S(A("COMP"), A("fed:good"), S(A("CONS"), N(1), N(3))))))));
+DOC("<finder, plan> to the finder with the plan`s key paths for its kind after it (fed:keypaths), worked out once a page; PHI where there is no finder.");
+DEF("fed:finder_kp",
+    S(A("COND"), S(A("COMP"), A("null"), N(1)), K(PHI()),
+       S(A("COMP"), A("apndr"), S(A("CONS"), N(1), S(A("COMP"), A("fed:keypaths"), S(A("CONS"), N(2), S(A("COMP"), N(2), N(1))))))));
+DOC("AND A ROW MAY BE AN ENTITY THE STORE ALREADY KNOWS (federation.md, `Function finds the entity of a row by Role` and `at JSON Path`). A binary one to one with an entity is another of its keys: the Function names the role the row`s value plays, and the entity is the other role`s. Where the store holds an entity with the row`s value, every fact the row yields holds that entity in each role its type or a supertype plays, where it held the row`s own key; the key is read at the path that fills such a role, not taken from whichever fact comes first. Values compare as their text, so an integer id stored as a number is found by the text a page reads. A row whose value the store does not hold keeps its key, a new entity. The finder is worked out once a page. <<row, plan>, finder> to the row`s facts so keyed.");
+DEF("fed:row_found",
+    S(A("COMP"), A("fed:refind"), S(A("CONS"), S(A("COMP"), A("fed:row_facts"), N(1)), S(A("COMP"), N(1), N(1)), N(2))));
+DOC("<fact type, position> to the id of its role there, as a role is named: the fact type, a period, the position.");
+DEF("fed:rid",
+    S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("CONS"), N(1), K(A(".")), S(A("COMP"), A("tpl:str"), N(2))))));
+DOC("<function, store> to <<role, path>> where the Function names both, and to nothing where it names either alone. They are entered facts, not implied by a federated Object Type, so they are read as entered (system:pop_rows), which costs a page of a Function that names none nothing.");
+DEF("fed:finds",
+    S(A("COMP"),
+       S(A("COND"), S(A("COMP"), A("fp:or2"), S(A("CONS"), S(A("COMP"), A("null"), N(1)), S(A("COMP"), A("null"), N(2)))), K(PHI()),
+          S(A("CONS"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(1), N(2))))),
+       S(A("CONS"),
+          S(A("COMP"), A("fed:col2_of"), S(A("CONS"), S(A("COMP"), A("system:pop_rows"), S(A("CONS"), K(A("FunctionFindsTheEntityOfARowByRole")), N(2))), N(1))),
+          S(A("COMP"), A("fed:col2_of"), S(A("CONS"), S(A("COMP"), A("system:pop_rows"), S(A("CONS"), K(A("FunctionFindsTheEntityOfARowAtJSONPath")), N(2))), N(1))))));
+DOC("<binary rows, value> to the second column of the rows whose first is the value.");
+DEF("fed:col2_of",
+    S(A("COMP"), A("theta:flatten"),
+       S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(2))), S(A("CONS"), S(A("COMP"), N(2), N(1))), K(PHI()))),
+       A("distr")));
+DOC("<function, store> to the finder: <the value`s path, the roles of the entity`s kind, <entity, value as text> for each fact of the binary>. PHI where the Function names no role, or names one the store cannot resolve to a binary whose other role an entity type plays: a finder that cannot find is none, and the page is read as it was.");
+DEF("fed:finder",
+    S(A("COMP"), S(A("COND"), S(A("COMP"), A("null"), N(1)), K(PHI()),
+       S(A("COMP"), A("fed:finder3"), S(A("CONS"), S(A("COMP"), N(1), N(1), N(1)), S(A("COMP"), N(2), N(1), N(1)), N(2)))),
+       S(A("CONS"), A("fed:finds"), N(2))));
+DOC("<role, path, store> with the role`s fact type after them, PHI where no fact type has the role.");
+DEF("fed:finder3",
+    S(A("COMP"), S(A("COND"), S(A("COMP"), A("null"), N(4)), K(PHI()),
+       S(A("COMP"), A("fed:finder4"), S(A("CONS"), N(1), N(2), N(3), S(A("COMP"), N(1), N(4))))),
+       S(A("CONS"), N(1), N(2), N(3), S(A("COMP"), A("main:col1_where2"), S(A("CONS"), S(A("COMP"), A("system:pop_rows"), S(A("CONS"), K(A("FactTypeHasRole")), N(3))), N(1))))));
+DOC("<role, path, store, fact type> with the entity`s position after them, the binary`s other one; PHI where the fact type is no binary, or is not unique on the value`s role alone (a single-role uniqueness there, main:rp_key, as fed:keyed asks it): a value two entities share names neither, and rows that share it are not merged.");
+DEF("fed:finder4",
+    S(A("COND"), S(A("COMP"), A("not"), A("eq"), S(A("CONS"), S(A("COMP"), A("length"), A("fed:col2_of"), S(A("CONS"), S(A("COMP"), A("system:pop_rows"), S(A("CONS"), K(A("FactTypeHasRole")), N(3))), N(4))), K(N(2)))), K(PHI()),
+       S(A("COMP"), S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), A("-"), S(A("CONS"), K(N(3)), N(5))), S(A("COMP"), A("main:rp_key"), S(A("CONS"), N(3), N(4))))),
+             A("fed:finder5"), K(PHI())),
+          S(A("CONS"), N(1), N(2), N(3), N(4),
+             S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(1), S(A("COMP"), A("fed:rid"), S(A("CONS"), N(4), K(N(1)))))), K(N(2)), K(N(1)))))));
+DOC("<role, path, store, fact type, entity position> with the entity`s type after them, the player of its role; PHI where none plays it.");
+DEF("fed:finder5",
+    S(A("COMP"), S(A("COND"), S(A("COMP"), A("null"), N(6)), K(PHI()),
+       S(A("COMP"), A("fed:finder6"), S(A("CONS"), N(1), N(2), N(3), N(4), N(5), S(A("COMP"), N(1), N(6))))),
+       S(A("CONS"), N(1), N(2), N(3), N(4), N(5),
+          S(A("COMP"), A("main:col1_where2"), S(A("CONS"), S(A("COMP"), A("system:pop_rows"), S(A("CONS"), K(A("ObjectTypePlaysRole")), N(3))), S(A("COMP"), A("fed:rid"), S(A("CONS"), N(4), N(5))))))));
+DOC("<role, path, store, fact type, entity position, entity type> to the finder. The entity`s kind is its type, the types above it and the types below it: a fact said of a Message or of a Draft is said of the one sent mail. The kind is worked out once, over the distinct types that play a role, and the roles kept are those its types play.");
+DEF("fed:finder6",
+    S(A("CONS"), N(2),
+       S(A("COMP"), A("theta:flatten"),
+          S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(2))), S(A("CONS"), S(A("COMP"), N(2), N(1))), K(PHI()))),
+          A("distr"),
+          S(A("CONS"), S(A("COMP"), A("system:pop_rows"), S(A("CONS"), K(A("ObjectTypePlaysRole")), N(3))), A("fed:kind"))),
+       S(A("COMP"),
+          S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(2), K(N(1)))),
+             S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), A("tpl:str"), N(2), N(1))),
+             S(A("CONS"), S(A("COMP"), N(2), N(1)), S(A("COMP"), A("tpl:str"), N(1), N(1))))),
+          A("distr"),
+          S(A("CONS"), S(A("COMP"), A("system:pop_rows"), S(A("CONS"), N(4), N(3))), N(5)))));
+DOC("<role, path, store, fact type, entity position, entity type> to the entity`s kind: the type and its supertypes, then each type that plays a role and has the type above it.");
+DEF("fed:kind",
+    S(A("COMP"), A("fed:kind2"), S(A("CONS"), N(6),
+       S(A("COMP"), A("system:pop_rows"), S(A("CONS"), K(A("ObjectTypeIsSubtypeOfObjectType")), N(3))),
+       S(A("COMP"), A("theta:dedup"), S(A("ALPHA"), N(1)), A("system:pop_rows"), S(A("CONS"), K(A("ObjectTypePlaysRole")), N(3))))));
+DOC("<type, subtyping pairs, the types that play a role> to the kind.");
+DEF("fed:kind2",
+    S(A("COMP"), A("main:cat0"), S(A("CONS"),
+       S(A("COMP"), A("read:ancestors_in"), S(A("CONS"), N(1), N(2))),
+       S(A("COMP"), A("theta:flatten"),
+          S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), N(1), N(2)), S(A("COMP"), A("read:ancestors_in"), S(A("CONS"), N(1), S(A("COMP"), N(2), N(2)))))), S(A("CONS"), N(1)), K(PHI()))),
+          A("distr"), S(A("CONS"), N(3), S(A("CONS"), N(1), N(2)))))));
+DOC("<facts, row, finder> to the facts keyed by the entity the finder names, as they are where there is no finder, no fact, no path that fills a role of the entity`s kind, no value at the finder`s path, or no entity that has the row`s value. The finder is <the value`s path, the kind`s roles, <entity, value> pairs, the key paths>.");
+DEF("fed:refind",
+    S(A("COND"), S(A("COMP"), A("fp:or2"), S(A("CONS"), S(A("COMP"), A("null"), N(1)), S(A("COMP"), A("null"), N(3)))), N(1),
+       S(A("COND"), S(A("COMP"), A("null"), N(4), N(3)), N(1),
+          S(A("COMP"), A("fed:refind_v"), S(A("CONS"), N(1), N(2), N(3), S(A("COMP"), A("fed:val"), S(A("CONS"), N(2), S(A("COMP"), N(1), N(3)))))))));
+DOC("<facts, row, finder, the row`s value at the finder`s path> to the facts keyed by the found entity; a row with no value there, or one that is no scalar, keeps its facts as read.");
+DEF("fed:refind_v",
+    S(A("COND"), S(A("COMP"), A("fp:or2"), S(A("CONS"), S(A("COMP"), A("null"), N(4)), S(A("COMP"), A("not"), A("atom"), N(4)))), N(1),
+       S(A("COMP"), A("fed:refind2"), S(A("CONS"), N(1),
+          S(A("COMP"), A("fed:keys"), S(A("CONS"), N(2), S(A("COMP"), N(4), N(3)))),
+          S(A("COMP"), A("main:col1_where2"), S(A("CONS"), S(A("COMP"), N(3), N(3)), S(A("COMP"), A("tpl:str"), N(4)))),
+          S(A("COMP"), N(2), N(3))))));
+DOC("<row, key paths> to the scalar values the row holds at them: every key the row`s own entity has in it.");
+DEF("fed:keys",
+    S(A("COMP"), A("theta:flatten"),
+       S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("fp:or2"), S(A("CONS"), A("null"), S(A("COMP"), A("not"), A("atom")))), K(PHI()), S(A("CONS"), A("id")))),
+       S(A("ALPHA"), A("fed:val")), A("distl")));
+DOC("<facts, keys, entities that have the row`s value, roles> to the facts keyed by the first entity.");
+DEF("fed:refind2",
+    S(A("COND"), S(A("COMP"), A("null"), N(3)), N(1),
+       S(A("COMP"), A("fed:rekey"), S(A("CONS"), N(1), N(2), S(A("COMP"), N(1), N(3)), N(4)))));
+DOC("<plan, roles> to the paths the plan fills the first role of a fact type from, where one of those roles is it: the row`s own entity is what its facts are first said of, so a role of the kind a fact holds in another place (a parent message an attachment names) is not taken for it. Where no first role is of the kind, every path that fills a role of it.");
+DEF("fed:keypaths",
+    S(A("COMP"), S(A("COND"), S(A("COMP"), A("null"), N(1)), N(2), N(1)),
+       S(A("CONS"),
+          S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), A("fed:kp_entry")), A("distr"), S(A("CONS"), N(1), N(2))),
+          S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), A("fed:kp_any")), A("distr"), S(A("CONS"), N(1), N(2))))));
+DEF("fed:kp_entry",
+    S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), A("fed:rid"), S(A("CONS"), S(A("COMP"), N(1), N(1)), K(N(1)))), N(2))),
+       S(A("CONS"), S(A("COMP"), N(1), N(2), N(1))), K(PHI())));
+DEF("fed:kp_any",
+    S(A("COMP"), A("theta:flatten"),
+       S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), A("fed:rid"), S(A("CONS"), S(A("COMP"), N(1), N(2)), S(A("COMP"), N(1), N(1)))), S(A("COMP"), N(2), N(2)))),
+          S(A("CONS"), S(A("COMP"), N(2), N(1))), K(PHI()))),
+       A("distr"),
+       S(A("CONS"), S(A("COMP"), A("trans"), S(A("CONS"), S(A("COMP"), A("theta:iota"), A("length"), N(2), N(1)), S(A("COMP"), N(2), N(1)))), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(2)))));
+DOC("<facts, keys, entity, roles> to the facts with the entity in each of those roles that holds one of the keys.");
+DEF("fed:rekey",
+    S(A("COMP"), S(A("ALPHA"), A("fed:rekey1")), A("distr"), S(A("CONS"), N(1), S(A("CONS"), N(2), N(3), N(4)))));
+DEF("fed:rekey1",
+    S(A("COMP"), A("apndl"), S(A("CONS"), S(A("COMP"), N(1), N(1)),
+       S(A("COMP"), S(A("ALPHA"), A("fed:rekey_v")), A("distr"),
+          S(A("CONS"), S(A("COMP"), A("trans"), S(A("CONS"), S(A("COMP"), A("theta:iota"), A("length"), A("tl"), N(1)), S(A("COMP"), A("tl"), N(1)))),
+             S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(1), N(2)), S(A("COMP"), N(2), N(2)), S(A("COMP"), N(3), N(2))))))));
+DEF("fed:rekey_v",
+    S(A("COND"), S(A("COMP"), A("and"), S(A("CONS"),
+          S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), N(2), N(1)), S(A("COMP"), N(2), N(2)))),
+          S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), A("fed:rid"), S(A("CONS"), S(A("COMP"), N(1), N(2)), S(A("COMP"), N(1), N(1)))), S(A("COMP"), N(4), N(2)))))),
+       S(A("COMP"), N(3), N(2)), S(A("COMP"), N(2), N(1))));
 DOC("A ROW READ THROUGH IS ONE ITEM. Its values are the values its facts hold, each once, in the order its Function yields them, less the value the read was bound to, which every row repeats -- the customer of a customer`s calls. The first is the item`s text and the rest, joined, its subtext; it addresses nothing, since nothing of it is stored. Operand of fed:row_vals and fed:row_item: <facts, bound value>.");
 DEF("fed:row_vals",
     S(A("COMP"), A("theta:flatten"),
