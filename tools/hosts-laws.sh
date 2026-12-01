@@ -82,15 +82,23 @@ for h in $hosts; do
     s=$(date +%s)
     (cd "$root/tools/lean-host" && $lake exe lambda-parse) > "$out/lean.parse.out" 2>&1
     printf "%-6s %-7s %6s %6s %8s\n" lean parse "$(grep -cE '^\.\./\.\./' "$out/lean.parse.out")" "$(grep -cE '^\.\./\.\./.*definitions' "$out/lean.parse.out")" "$(( $(date +%s) - s ))"
-    # the proofs: lake build LambdaHost checks every proof module (no executable imports them). Each theorem
-    # declared there counts, and counts as expected only when the build completes and no module holds a sorry, an
-    # admit or an axiom of its own, read from the sources since a cached module's warnings need not be replayed
+    # the proofs: lake build LambdaHost checks every proof module (no executable imports them), and proof-axioms asks
+    # Lean what every constant of them rests on. The theorems written in the source count, and count as expected only
+    # when the build completes, no constant rests on more than Lean's three standard axioms (a sorry or an admit is
+    # sorryAx there, whatever it is called in the source, and an axiom a module declares is named), and no `sorry`
+    # stands in the sources, which covers an `example`, checked and then dropped from the environment. Where
+    # proof-axioms says nothing, the row says FAILED rather than a count that reads as a pass
     s=$(date +%s)
     (cd "$root/tools/lean-host" && $lake build LambdaHost) > "$out/lean.proofs.out" 2>&1; built=$?
-    proofs="$root/tools/lean-host/LambdaHost"
-    n=$(cat "$proofs"/*.lean | grep -cE '^theorem ')
-    holes=$(cat "$proofs"/*.lean | grep -cE '\b(sorry|admit)\b|^axiom ')
-    printf "%-6s %-7s %6s %6s %8s\n" lean proofs "$n" "$( [ "$built" = 0 ] && [ "$holes" = 0 ] && echo "$n" || echo 0)" "$(( $(date +%s) - s ))"
+    (cd "$root/tools/lean-host" && $lake exe proof-axioms) > "$out/lean.axioms.out" 2>&1
+    n=$(sed -n 's/^theorems \([0-9]*\) holes .*/\1/p' "$out/lean.axioms.out")
+    holes=$(sed -n 's/^theorems [0-9]* holes \([0-9]*\)$/\1/p' "$out/lean.axioms.out")
+    sorries=$(cat "$root/tools/lean-host/LambdaHost"/*.lean | grep -cE '\bsorry\b')
+    if [ -z "$n" ] || [ -z "$holes" ]; then
+      printf "%-6s %-7s %6s %6s %8s\n" lean proofs FAILED 0 "$(( $(date +%s) - s ))"
+    else
+      printf "%-6s %-7s %6s %6s %8s\n" lean proofs "$n" "$( [ "$built" = 0 ] && [ "$holes" = 0 ] && [ "$sorries" = 0 ] && echo "$n" || echo 0)" "$(( $(date +%s) - s ))"
+    fi
     continue
   fi
   s=$(date +%s)

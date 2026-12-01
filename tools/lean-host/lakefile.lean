@@ -7,6 +7,8 @@ platform names are the other hosts' (LambdaHost.Platform), SQLite among them thr
                                                   proof (LambdaHost.Admissibility, .Verbalization, .Finiteness) checked
   AREST_CARRIERS=<base dir> lake exe kernel-tests  the kernel's unit tests, one by one, as every host's test run prints them
   lake exe lambda-parse                           whether Lean's parser takes lambda's files as written, nothing evaluated
+  lake exe proof-axioms                           each proof's axioms: a theorem resting on more than the standard three
+                                                  (a sorry, an admit, an axiom of a module's own) is a hole, and fails
   AREST_CARRIERS=<base dir> lake exe lambda-tests <test...>  lambda's unit tests over the booted base, lambda read at run time
 
 SQLite is the amalgamation the Rust host builds (its libsqlite3-sys crate, which `cargo fetch` in tools/rust-host
@@ -79,6 +81,11 @@ lean_exe «lambda-tests» where
   root := `Tests
   supportInterpreter := true
   moreLinkArgs := #["-Wl,--stack,1073741824"]
+
+-- what each proof rests on, asked of Lean: a theorem whose proof uses an axiom beyond the three standard ones is a hole
+lean_exe «proof-axioms» where
+  root := `Axioms
+  supportInterpreter := true
 
 -- whether Lean's parser takes lambda's files as written, nothing evaluated
 lean_exe «lambda-parse» where
