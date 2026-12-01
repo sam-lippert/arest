@@ -203,6 +203,33 @@ fn unwatch(p: &str) { WATCHED.with(|w| { w.borrow_mut().remove(p); }); }
 
 fn rm(p: &str) { let _ = std::fs::remove_file(p); }
 
+// the store's identity: its header's file change counter (bytes 24 to 27), which every commit of a rollback-journal
+// store moves, whoever commits; -1 where there is no file yet; in WAL mode, where no commit moves it, a value that
+// never repeats (compile:mark_commits)
+static UNIQUE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+fn header_open(p: &str) -> Result<Option<std::fs::File>, String> {
+    use std::io::ErrorKind::NotFound;
+    match std::fs::metadata(p) { Ok(m) if m.is_file() => {} Ok(_) => return Ok(None), Err(e) if e.kind() == NotFound => return Ok(None), Err(e) => return Err(err(e)) }
+    match std::fs::File::open(p) { Ok(f) => Ok(Some(f)), Err(e) if e.kind() == NotFound => Ok(None), Err(e) => Err(err(e)) }
+}
+fn commits(p: &str) -> Result<String, String> { identity(&mut header_open(p)?) }
+fn identity(f: &mut Option<std::fs::File>) -> Result<String, String> {
+    use std::io::{Read, Seek, SeekFrom};
+    let f = match f { Some(f) => f, None => return Ok("-1".into()) };
+    f.seek(SeekFrom::Start(0)).map_err(err)?;
+    let mut h = [0u8; 100];
+    let mut n = 0;
+    while n < 100 {
+        match f.read(&mut h[n..]) { Ok(0) => break, Ok(k) => n += k, Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {} Err(e) => return Err(err(e)) }
+    }
+    if n < 100 { return Ok("-1".into()); }
+    if h[18] == 2 || h[19] == 2 {
+        let t = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_err(err)?.as_nanos();
+        return Ok(format!("wal:{}:{}", t, UNIQUE.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1));
+    }
+    Ok(u32::from_be_bytes([h[24], h[25], h[26], h[27]]).to_string())
+}
+
 fn run(x: &V) -> R {
     let p = text(&at(x, 0)?)?;
     let sql = text(&at(x, 1)?)?;
@@ -352,6 +379,19 @@ pub fn register_all(lambda_path: &str) -> Result<(), String> {
         db.execute_batch(&text(&at(x, 0)?)?).map_err(err)?;
         query(&db, &text(&at(x, 1)?)?, &seq(&at(x, 2)?)?, false)
     })?;
+    // <script ending in begin immediate, path, identity, script, sql, parameters> -> rows, or #moved: the rest run
+    // only where the store's identity, read while the lock is held, is the one given (a check's put, compile:pt_run)
+    // the header is read through a handle opened before the lock and dropped after the connection (declared first, so
+    // dropped last): closing a file on a POSIX system releases every lock the process holds on it, SQLite's among them
+    reg("sqlite:scratch_if", |x| {
+        let mut h = header_open(&text(&at(x, 1)?)?)?;
+        let db = open(":memory:", false)?;
+        db.execute_batch(&text(&at(x, 0)?)?).map_err(err)?;
+        if identity(&mut h)? != text(&at(x, 2)?)? { db.execute_batch("rollback").map_err(err)?; return Ok(a("#moved")); }
+        db.execute_batch(&text(&at(x, 3)?)?).map_err(err)?;
+        query(&db, &text(&at(x, 4)?)?, &seq(&at(x, 5)?)?, false)
+    })?;
+    reg("sqlite:commits", |x| Ok(a(&commits(&text(x)?)?)))?;
     reg("sqlite:program", program)?;
     reg("sqlite:data_version", |x| {
         let c = watched(&text(x)?)?;
@@ -360,7 +400,7 @@ pub fn register_all(lambda_path: &str) -> Result<(), String> {
     reg("sqlite:fresh", |x| {
         let p = text(x)?;
         unwatch(&p);
-        for f in [p.clone(), format!("{}-wal", p), format!("{}-shm", p), format!("{}-journal", p)] { rm(&f); }
+        for f in [p.clone(), format!("{}-wal", p), format!("{}-shm", p), format!("{}-journal", p), format!("{}.commits", p)] { rm(&f); }
         Ok(a(&p))
     })?;
     reg("sqlite:install", |x| {

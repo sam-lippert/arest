@@ -110,6 +110,8 @@ function register(lambdaPath, lambdaText, store) {
   reg("sqlite:scratch", (x) => STORE.scratch(text(A.at(x, 0)), text(A.at(x, 1)), A.seq(A.at(x, 2))));
   reg("sqlite:program", (x) => storage.program(STORE, text(A.at(x, 0)), A.seq(A.at(x, 1)), A, text));
   reg("sqlite:data_version", (x) => STORE.dataVersion(text(x)));
+  reg("sqlite:commits", (x) => STORE.commits(text(x)));
+  reg("sqlite:scratch_if", (x) => STORE.scratchIf(text(A.at(x, 0)), text(A.at(x, 1)), text(A.at(x, 2)), text(A.at(x, 3)), text(A.at(x, 4)), A.seq(A.at(x, 5))));
   reg("sqlite:fresh", (x) => STORE.fresh(text(x)));
   reg("sqlite:install", (x) => STORE.install(text(A.at(x, 0)), text(A.at(x, 1))));
   reg("sqlite:copy", (x) => STORE.copy(text(A.at(x, 0)), text(A.at(x, 1))));

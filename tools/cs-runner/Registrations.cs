@@ -123,13 +123,34 @@ public static class Registrations
             try { Exec(db, Text(Arest.At(x, 0))); return Query(db, Text(Arest.At(x, 1)), Arest.Seq(Arest.At(x, 2)), false); }
             finally { raw.sqlite3_close_v2(db); }
         });
+        // <script ending in begin immediate, path, identity, script, sql, parameters> -> rows, or #moved: the rest run
+        // only where the store's identity, read while the lock is held, is the one given (a check's put, compile:pt_run)
+        Arest.Register("sqlite:scratch_if", x =>
+        {
+            // the header is read through a handle opened before the lock and closed after the connection: closing a
+            // file on a POSIX system releases every lock the process holds on it, SQLite's among them
+            using (var h = HeaderOpen(Text(Arest.At(x, 1))))
+            {
+                var db = Open(":memory:", false);
+                try
+                {
+                    Exec(db, Text(Arest.At(x, 0)));
+                    if (Identity(h) != Text(Arest.At(x, 2))) { Exec(db, "rollback"); return "#moved"; }
+                    Exec(db, Text(Arest.At(x, 3)));
+                    return Query(db, Text(Arest.At(x, 4)), Arest.Seq(Arest.At(x, 5)), false);
+                }
+                finally { raw.sqlite3_close_v2(db); }
+            }
+        });
+        // path -> text: the store's identity (Commits)
+        Arest.Register("sqlite:commits", x => Commits(Text(x)));
         Arest.Register("sqlite:program", Program_);
         Arest.Register("sqlite:data_version", x => Scalar(Watched(Text(x)), "pragma data_version"));
         Arest.Register("sqlite:fresh", x =>
         {
             var p = Text(x);
             Unwatch(p);
-            foreach (var f in new[] { p, p + "-wal", p + "-shm", p + "-journal" }) if (File.Exists(f)) File.Delete(f);
+            foreach (var f in new[] { p, p + "-wal", p + "-shm", p + "-journal", p + ".commits" }) if (File.Exists(f)) File.Delete(f);
             return p;
         });
         Arest.Register("sqlite:install", x =>
@@ -222,6 +243,24 @@ public static class Registrations
     }
 
     // ---- sqlite --------------------------------------------------------------------------------------------
+
+    // the store's identity: its header's file change counter (bytes 24 to 27), which every commit of a rollback-journal
+    // store moves, whoever commits; -1 where there is no file yet; in WAL mode, where no commit moves it, a value that
+    // never repeats (compile:mark_commits)
+    static long unique;
+    static FileStream HeaderOpen(string p) => File.Exists(p) ? new FileStream(p, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1) : null;
+    static string Commits(string p) { using (var f = HeaderOpen(p)) return Identity(f); }
+    static string Identity(FileStream f)
+    {
+        if (f == null) return "-1";
+        var h = new byte[100];
+        f.Seek(0, SeekOrigin.Begin);
+        int n = 0, r;
+        while (n < 100 && (r = f.Read(h, n, 100 - n)) > 0) n += r;
+        if (n < 100) return "-1";
+        if (h[18] == 2 || h[19] == 2) return "wal:" + DateTime.UtcNow.Ticks + ":" + System.Threading.Interlocked.Increment(ref unique);
+        return (((long)h[24] << 24) | ((long)h[25] << 16) | ((long)h[26] << 8) | h[27]).ToString(CultureInfo.InvariantCulture);
+    }
 
     static sqlite3 Open(string p, bool readOnly)
     {

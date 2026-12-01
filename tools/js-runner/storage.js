@@ -7,6 +7,10 @@
 //   write(p, work)        work(connection) between one begin and one commit; a throw rolls it back
 //   dataVersion(p)        a number that moves when another connection commits to p
 //   scratch(schema, statement, ps)   rows of statement over an empty database schema was run on
+//   commits(p)            the store's identity, which every commit moves: its header's file change counter as text,
+//                         -1 where there is no file, a value that never repeats in WAL mode, where no commit moves it
+//   scratchIf(schema, p, identity, rest, statement, ps)   scratch, where schema ends by taking the lock (begin
+//                         immediate) and rest and statement run only while p's identity is the one given; else #moved
 //   fresh(p), install(build, p), copy(from, to), replace(build, p), unwatch(p)   whole databases, as files
 // A connection answers rows(statement, ps, hashIsNull), exec(statement, ps), prepare(statement) -> { run(ps), close() }
 // and changes(). Every value a connection answers is the text SQLite gives it: an integer in decimal, a real as SQLite
@@ -96,6 +100,20 @@ function fileStorage() {
     if (db) { WATCHED.delete(p); try { db.close(); } catch (_) { } }
   };
   const gone = (p) => { for (const f of [p, p + "-wal", p + "-shm", p + "-journal"]) fs.rmSync(f, { force: true }); };
+  let unique = 0;
+  const headerOpen = (p) => {
+    try { return fs.statSync(p).isFile() ? fs.openSync(p, "r") : null; } catch (e) { if (e.code === "ENOENT") return null; throw e; }
+  };
+  const identity = (fd) => {
+    if (fd === null) return "-1";
+    const h = Buffer.alloc(100);
+    let n = 0;
+    for (let k; n < 100 && (k = fs.readSync(fd, h, n, 100 - n, n)) > 0; ) n += k;
+    if (n < 100) return "-1";
+    if (h[18] === 2 || h[19] === 2) return "wal:" + process.hrtime.bigint() + ":" + (++unique);
+    return String(h.readUInt32BE(24));
+  };
+  const commits = (p) => { const fd = headerOpen(p); try { return identity(fd); } finally { if (fd !== null) fs.closeSync(fd); } };
   return {
     read: (p) => connection(watched(p)),
     write: (p, work) => {
@@ -111,7 +129,22 @@ function fileStorage() {
       const db = open(":memory:", false);
       try { db.exec(schema); return connection(db).rows(statement, ps, false); } finally { db.close(); }
     },
-    fresh: (p) => { unwatch(p); gone(p); return p; },
+    commits,
+    // the header is read through a handle opened before the lock and closed after the connection: closing a file on a
+    // POSIX system releases every lock the process holds on it, SQLite's among them
+    scratchIf: (schema, p, want, rest, statement, ps) => {
+      const fd = headerOpen(p);
+      try {
+        const db = open(":memory:", false);
+        try {
+          db.exec(schema);
+          if (identity(fd) !== want) { db.exec("rollback"); return "#moved"; }
+          db.exec(rest);
+          return connection(db).rows(statement, ps, false);
+        } finally { db.close(); }
+      } finally { if (fd !== null) fs.closeSync(fd); }
+    },
+    fresh: (p) => { unwatch(p); gone(p); fs.rmSync(p + ".commits", { force: true }); return p; },
     install: (build, p) => {
       if (fs.existsSync(p)) throw new Error("sqlite:install refuses: " + p + " exists; a store that exists is changed in place, never overwritten by a fresh build");
       unwatch(build); unwatch(p);
@@ -181,6 +214,12 @@ function durableStorage(sql, transactionSync, storePath, others) {
         throw e;
       }
       throw new Error("sqlite:scratch: the scratch transaction answered nothing");
+    },
+    // only this object writes its database, so no other commit can come between a check's read and its put
+    commits: (p) => (same(p) ? "0" : elsewhere("sqlite:commits", p).commits(p)),
+    scratchIf: (schema, p, identity, rest, statement, ps) => {
+      if (attaches(schema, storePath)) throw new Error("sqlite:scratch_if: the schema attaches " + storePath + ", a Durable Object's database, which no other database can attach");
+      return elsewhere("sqlite:scratch_if", ":memory:").scratchIf(schema, p, identity, rest, statement, ps);
     },
     fresh: (p) => (same(p) ? refuse("sqlite:fresh", p) : elsewhere("sqlite:fresh", p).fresh(p)),
     install: (build, p) => (same(p) || same(build) ? refuse("sqlite:install", p) : elsewhere("sqlite:install", p).install(build, p)),

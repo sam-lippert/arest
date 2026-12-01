@@ -158,7 +158,7 @@ public final class Registrations {
         Arest.register("sqlite:fresh", x -> {
             String path = text(x);
             unwatch(path);
-            for (String p : new String[] { path, path + "-wal", path + "-shm", path + "-journal" })
+            for (String p : new String[] { path, path + "-wal", path + "-shm", path + "-journal", path + ".commits" })
                 io(() -> Files.deleteIfExists(Paths.get(p)));
             return path;
         });
@@ -185,6 +185,25 @@ public final class Registrations {
             });
             return to;
         });
+        // path -> text: the store's identity, its header's file change counter (bytes 24 to 27), which every commit
+        // of a rollback-journal store moves, whoever commits; -1 where there is no file yet; in WAL mode, where no
+        // commit moves it, a value that never repeats (compile:mark_commits, sqlite:scratch_if)
+        Arest.register("sqlite:commits", x -> commits(text(x)));
+        // <script ending in begin immediate, path, identity, script, sql, parameters> -> rows, or #moved: the rest run
+        // only where the store's identity, read while the lock is held, is the one given (a check's put, compile:pt_run).
+        // The header is read through a handle opened before the lock and closed after the connection: closing a file on
+        // a POSIX system releases every lock the process holds on it, SQLite's among them.
+        Arest.register("sqlite:scratch_if", x -> sql(() -> {
+            try (Header h = Header.open(text(Arest.at(x, 1))); Connection c = open(":memory:", false)) {
+                try (Statement st = c.createStatement()) { st.executeUpdate(text(Arest.at(x, 0))); }
+                if (!h.identity().equals(text(Arest.at(x, 2)))) {
+                    try (Statement st = c.createStatement()) { st.executeUpdate("rollback"); }
+                    return "#moved";
+                }
+                try (Statement st = c.createStatement()) { st.executeUpdate(text(Arest.at(x, 3))); }
+                return query(c, text(Arest.at(x, 4)), Arest.seq(Arest.at(x, 5)), false);
+            }
+        }));
         Arest.register("sqlite:replace", x -> {
             String build = text(Arest.at(x, 0)), path = text(Arest.at(x, 1));
             unwatch(build); unwatch(path); unwatch(path + ".prior");
@@ -196,6 +215,35 @@ public final class Registrations {
             return path;
         });
     }
+
+    static final java.util.concurrent.atomic.AtomicLong UNIQUE = new java.util.concurrent.atomic.AtomicLong();
+    // a store's header, read through one handle (sqlite:commits, sqlite:scratch_if); no file, no handle
+    static final class Header implements AutoCloseable {
+        final java.io.RandomAccessFile r;
+        Header(java.io.RandomAccessFile r) { this.r = r; }
+        static Header open(String path) {
+            java.io.File f = new java.io.File(path);
+            if (!f.isFile()) return new Header(null);
+            try { return new Header(new java.io.RandomAccessFile(f, "r")); }
+            catch (java.io.FileNotFoundException e) { return new Header(null); }
+        }
+        String identity() {
+            if (r == null) return "-1";
+            byte[] h = new byte[100];
+            int n = 0;
+            try {
+                r.seek(0);
+                for (int k; n < 100 && (k = r.read(h, n, 100 - n)) > 0; ) n += k;
+            } catch (java.io.IOException e) { throw new RuntimeException(e); }
+            if (n < 100) return "-1";
+            if (h[18] == 2 || h[19] == 2) return "wal:" + System.nanoTime() + ":" + UNIQUE.incrementAndGet();
+            return Long.toString(((h[24] & 0xffL) << 24) | ((h[25] & 0xffL) << 16) | ((h[26] & 0xffL) << 8) | (h[27] & 0xffL));
+        }
+        public void close() {
+            if (r != null) try { r.close(); } catch (java.io.IOException e) { throw new RuntimeException(e); }
+        }
+    }
+    static String commits(String path) { try (Header h = Header.open(path)) { return h.identity(); } }
 
     // ---- the number ---------------------------------------------------------
 

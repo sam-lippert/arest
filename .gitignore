@@ -69,6 +69,7 @@ comment.cut
 *.run.xml
 
 *.db
+*.db.commits
 *.db-journal
 arest-kernel.bios.img
 

@@ -110,6 +110,24 @@ def rm (p : String) : HostM Unit := do
 
 def exists? (p : String) : HostM Bool := io (System.FilePath.pathExists p)
 
+-- the store's identity: its header's file change counter (bytes 24 to 27), which every commit of a rollback-journal
+-- store moves, whoever commits; -1 where there is no file yet; in WAL mode, where no commit moves it, a value that
+-- never repeats, the monotonic clock's nanoseconds (compile:mark_commits)
+def headerOpen (p : String) : HostM (Option IO.FS.Handle) := do
+  if !(← exists? p) then return none
+  if ← io (System.FilePath.isDir p) then return none
+  pure (some (← io (IO.FS.Handle.mk p .read)))
+
+def identity (hd : Option IO.FS.Handle) : HostM String := do
+  let some h := hd | return "-1"
+  io h.rewind
+  let b ← io (h.read 100)
+  if b.size < 100 then return "-1"
+  if b.get! 18 == 2 || b.get! 19 == 2 then return s!"wal:{← io IO.monoNanosNow}"
+  pure (toString ((b.get! 24).toNat * 16777216 + (b.get! 25).toNat * 65536 + (b.get! 26).toNat * 256 + (b.get! 27).toNat))
+
+def commits (p : String) : HostM String := do identity (← headerOpen p)
+
 inductive StepOut where
   | answer (v : V)
   | refuse (v : V)
@@ -257,6 +275,21 @@ def registrations : Std.HashMap String (V → HostM V) := Std.HashMap.ofList [
         catch e =>
           try io (sqliteExec h "rollback") catch _ => pure ()
           throw e),
+  -- <script ending in begin immediate, path, identity, script, sql, parameters> -> rows, or #moved: the rest run
+  -- only where the store's identity, read while the lock is held, is the one given (a check's put, compile:pt_run)
+  -- the header is read through a handle opened before the lock and released after the connection closes: closing a
+  -- file on a POSIX system releases every lock the process holds on it, SQLite's among them
+  ("sqlite:scratch_if", fun x => do
+    let hd ← headerOpen (← text (← nth x 1))
+    withDb ":memory:" false fun h => do
+      io (sqliteExec h (← text (← nth x 0)))
+      if (← identity hd) != (← text (← nth x 2)) then
+        io (sqliteExec h "rollback")
+        pure (.s "#moved")
+      else
+        io (sqliteExec h (← text (← nth x 3)))
+        query h (← text (← nth x 4)) (← seq (m := HostM) (← nth x 5)) false),
+  ("sqlite:commits", fun x => do pure (.s (← commits (← text x)))),
   ("sqlite:data_version", fun x => do
       let rows ← query (← watched (← text x)) "pragma data_version" #[] false
       match rows with
@@ -265,7 +298,7 @@ def registrations : Std.HashMap String (V → HostM V) := Std.HashMap.ofList [
   ("sqlite:fresh", fun x => do
       let p ← text x
       unwatch p
-      for f in [p, p ++ "-wal", p ++ "-shm", p ++ "-journal"] do rm f
+      for f in [p, p ++ "-wal", p ++ "-shm", p ++ "-journal", p ++ ".commits"] do rm f
       pure (.s p)),
   ("sqlite:install", fun x => do
       let build ← text (← nth x 0)

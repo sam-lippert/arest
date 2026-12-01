@@ -727,6 +727,19 @@ Function 'sqlite:program' yields Type Expression 'program-answer'.
 Function 'sqlite:data_version' has Definition Origin 'registered'.
 Function 'sqlite:data_version' accepts Type Expression 'path'.
 Function 'sqlite:data_version' yields Type Expression 'number'.
+<!-- AND A STORE'S IDENTITY, WHICH EVERY COMMIT MOVES. sqlite:commits answers the file change counter of a
+     rollback-journal store's header as text, -1 where there is no file, and in WAL mode, where no commit moves it,
+     a value that never repeats. sqlite:scratch_if runs a script that ends by taking the lock (begin immediate), reads
+     the identity of a store while it holds it, through a handle opened before the lock and closed after it (closing a
+     file on a POSIX system releases every lock the process holds on it), and runs the rest and its select only where the identity is the one
+     given, else rolls back and answers #moved: a check puts its build in place so, never over a write it did not
+     read (compile:mark_commits). sqlite:fresh takes the identity kept beside a build with the build. -->
+Function 'sqlite:commits' has Definition Origin 'registered'.
+Function 'sqlite:commits' accepts Type Expression 'path'.
+Function 'sqlite:commits' yields Type Expression 'text'.
+Function 'sqlite:scratch_if' has Definition Origin 'registered'.
+Function 'sqlite:scratch_if' accepts Type Expression 'script-path-identity-script-sql-and-parameters'.
+Function 'sqlite:scratch_if' yields Type Expression 'rows-or-moved'.
 <!-- AND A VALUE THE READINGS STORE THROUGH A FUNCTION. The
      compile seals such values before it writes anything (compile:sealed), and
      the master key is the platform's to hold, never a value lambda holds:
