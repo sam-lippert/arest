@@ -1935,10 +1935,10 @@ DEF("compile:eng_abs",
     S(A("COMP"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("length"), N(1)), K(N(1)))), S(A("COMP"), A("compile:eng_abs1"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(2))), K(A("#"))), S(A("CONS"), S(A("COMP"), A("derive:filter_sel"), S(A("CONS"), S(A("CONS"), K(N(4)), N(1)), N(3))), N(2))));
 DOC("A recipe of the engine`s forms is the length its form is: a joinon five, a join or a cmp four, a sel four with an atom last, and a projection, a difference, a count or a pairwith three. The sub-recipes of a recipe: of a starts or a calc, its source, as of a sel, so the sources it reads are found (compile:eng_atoms) where the forms the engine says are not (compile:eng_ok lists those).");
 DEF("compile:eng_shape",
-    S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), N(1), K(S(A("join"), A("cmp"))))), S(A("COMP"), A("eq"), S(A("CONS"), A("length"), K(N(4)))), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(1), K(A("joinon")))), S(A("COMP"), A("eq"), S(A("CONS"), A("length"), K(N(5)))), S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), N(1), K(S(A("sel"), A("starts"))))), S(A("COMP"), A("and"), S(A("CONS"), S(A("COMP"), A("eq"), S(A("CONS"), A("length"), K(N(4)))), S(A("COMP"), A("atom"), N(4)))), S(A("COMP"), A("eq"), S(A("CONS"), A("length"), K(N(3))))))));
+    S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), N(1), K(S(A("join"), A("cmp"))))), S(A("COMP"), A("eq"), S(A("CONS"), A("length"), K(N(4)))), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(1), K(A("joinon")))), S(A("COMP"), A("eq"), S(A("CONS"), A("length"), K(N(5)))), S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), N(1), K(S(A("sel"), A("starts"), A("contains"))))), S(A("COMP"), A("and"), S(A("CONS"), S(A("COMP"), A("eq"), S(A("CONS"), A("length"), K(N(4)))), S(A("COMP"), A("atom"), N(4)))), S(A("COMP"), A("eq"), S(A("CONS"), A("length"), K(N(3))))))));
 DOC("A recipe to T when it is a source, or one of the engine`s forms of the right length over recipes that are.");
 DEF("compile:eng_ok",
-    S(A("COND"), A("atom"), K(A("T")), S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), N(1), K(S(A("proj"), A("minus"), A("join"), A("sel"), A("starts"), A("joinon"), A("count"), A("cmp"), A("pairwith"))))),S(A("COMP"), A("and"), S(A("CONS"), A("compile:eng_shape"), S(A("COMP"), A("null"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), A("compile:eng_ok"), K(PHI()), S(A("CONS"), A("id")))), A("compile:eng_subs")))), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(1), K(A("sum")))), S(A("COND"), A("compile:eng_sum_int"), S(A("COND"), A("compile:eng_key_num"), S(A("COMP"), A("compile:eng_ok"), N(2)), K(A("F"))), K(A("F"))), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(1), K(A("flat")))), A("compile:eng_flat_ok"), K(A("F")))))));
+    S(A("COND"), A("atom"), K(A("T")), S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), N(1), K(S(A("proj"), A("minus"), A("join"), A("sel"), A("starts"), A("contains"), A("joinon"), A("count"), A("cmp"), A("pairwith"))))),S(A("COMP"), A("and"), S(A("CONS"), A("compile:eng_shape"), S(A("COMP"), A("null"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), A("compile:eng_ok"), K(PHI()), S(A("CONS"), A("id")))), A("compile:eng_subs")))), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(1), K(A("sum")))), S(A("COND"), A("compile:eng_sum_int"), S(A("COND"), A("compile:eng_key_num"), S(A("COMP"), A("compile:eng_ok"), N(2)), K(A("F"))), K(A("F"))), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(1), K(A("flat")))), A("compile:eng_flat_ok"), K(A("F")))))));
 DEF("compile:eng_key_num",
     S(A("COND"), S(A("COMP"), A("atom"), N(3)), S(A("COMP"), A("system:isnum"), N(3)), K(A("F"))));
 DEF("compile:eng_key_cons",
@@ -2260,7 +2260,7 @@ DOC("THE DELTA OF A RULE OVER A SOURCE, BY POLARITY. <recipe, source, T when the
 DEF("delta:dr2",
     S(A("COND"), S(A("COMP"), A("atom"), N(1)),
        S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(1), N(2))), K(S(S(A("retract:d"), PHI()))), K(PHI())),
-    S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), N(1), N(1)), K(S(A("proj"), A("sel"), A("starts"), A("pairwith"), A("cmp"))))), A("delta:dr_one"),
+    S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), N(1), N(1)), K(S(A("proj"), A("sel"), A("starts"), A("contains"), A("pairwith"), A("cmp"))))), A("delta:dr_one"),
     S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), N(1), N(1)), K(S(A("join"), A("joinon"))))), A("delta:dr_two"),
     S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(1)), K(A("minus")))), A("delta:dr_minus"),
        A("delta:dr_other"))))));
@@ -2332,7 +2332,7 @@ DOC("A KEY IS PUSHED TO WHERE AN INDEX READS IT. SQLite says no condition inside
 DEF("delta:push",
     S(A("COND"), S(A("COMP"), A("atom"), N(1)), A("delta:push_atom"),
     S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(1)), K(A("proj")))), A("delta:push_proj"),
-    S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), N(1), N(1)), K(S(A("sel"), A("starts"), A("pairwith"), A("cmp"))))), A("delta:push_one"),
+    S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), N(1), N(1)), K(S(A("sel"), A("starts"), A("contains"), A("pairwith"), A("cmp"))))), A("delta:push_one"),
     S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(1)), K(A("join")))), A("delta:push_join"),
     S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(1)), K(A("minus")))), A("delta:push_minus"),
        S(A("CONS"), N(1), K(PHI()))))))));
@@ -3667,7 +3667,7 @@ DEF("delta:wp_pos",
        S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(1), K(A("minus")))), S(A("COMP"), A("delta:wp_pos"), N(2)),
           S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), N(1), K(S(A("join"), A("joinon"))))),
              S(A("COMP"), A("delta:with3"), S(A("CONS"), S(A("COMP"), A("delta:with2"), S(A("CONS"), A("id"), S(A("COMP"), A("delta:wp_pos"), N(2)))), S(A("COMP"), A("delta:wp_pos"), N(3)))),
-             S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), N(1), K(S(A("proj"), A("sel"), A("starts"), A("count"), A("cmp"), A("pairwith"))))),
+             S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), N(1), K(S(A("proj"), A("sel"), A("starts"), A("contains"), A("count"), A("cmp"), A("pairwith"))))),
                 S(A("COMP"), A("delta:with2"), S(A("CONS"), A("id"), S(A("COMP"), A("delta:wp_pos"), N(2)))),
                 A("id"))))));
 DOC("<delta recipe, <source, record>> to the keys of the rows its positive part derives (delta:wp_pos), the source read as what the write changed of it and every other source as it stands after the write, asked only when the source changed. A key a row`s support lost at two sources at once can be missed, which only a write that takes facts of two sources a rule joins can do; a store served from its database retracts an entity by its own program (retract:answer), and every other write takes one fact.");

@@ -209,7 +209,7 @@ DEF("solve:widens",
     S(A("COMP"), A("theta:or"), S(A("CONS"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A("pairwith")))), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A("calc")))))));
 
 DEF("solve:keeps",
-    S(A("COMP"), A("theta:or"), S(A("CONS"), S(A("COMP"), A("theta:or"), S(A("CONS"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A("sel")))), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A("cmp")))))), S(A("COMP"), A("theta:or"), S(A("CONS"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A("starts")))), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A("minus")))))))));
+    S(A("COMP"), A("theta:or"), S(A("CONS"), S(A("COMP"), A("theta:or"), S(A("CONS"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A("sel")))), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A("cmp")))))), S(A("COMP"), A("theta:or"), S(A("CONS"), S(A("COMP"), A("theta:member"), S(A("CONS"), A("id"), K(S(A("starts"), A("contains"))))), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A("minus")))))))));
 
 DEF("solve:arity",
     S(A("COND"), S(A("COMP"), A("atom"), N(2)), S(A("COMP"), A("length"), N(2), S(A("COMP"), A("solve:assoc3"), S(A("CONS"), N(2), S(A("COMP"), N(2), N(1))))),
