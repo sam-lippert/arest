@@ -800,6 +800,21 @@ DEF("fed:sync2",
                 S(A("COMP"), A("fed:with_source"), N(1)))),
           A("id"))));
 
+DOC("A SOURCE IS READ WHILE WHAT NEEDS IT HOLDS (federation.md, `Source is read while Fact Type holds`). <source, the store read> to T where the source is read for no fact type, or for one some fact of which holds over the store, or for one the store does not declare (a fact type misnamed is no reason to stop reading); F where every fact type it is read for is declared and holds none. A sync handed no page asks the request only where its source is needed (fed:sync1), and otherwise, its request whole, answers committed, nothing read, not needed, at 200: a list of what a service sent, read for the requests that wait on a reply, is not read while none waits.");
+DEF("fed:needed",
+    S(A("COMP"), A("fed:needed2"), S(A("CONS"), A("fed:read_whiles"), N(2))));
+DOC("<the fact types a source is read for, the store read> to fed:needed`s answer, the store`s declared fact types read once (fed:ft_names).");
+DEF("fed:needed2",
+    S(A("COND"), S(A("COMP"), A("null"), N(1)), K(A("T")), S(A("COMP"), A("not"), A("null"), A("theta:flatten"), S(A("ALPHA"), A("fed:ft_wants")), A("distr"), S(A("CONS"), N(1), S(A("CONS"), N(2), S(A("COMP"), A("fed:ft_names"), N(2)))))));
+DOC("<fact type, <the store read, the fact types it declares>> to its rows where the store declares it, and a row standing for the fact type where it does not.");
+DEF("fed:ft_wants",
+    S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), N(1), S(A("COMP"), N(2), N(2)))), S(A("COMP"), A("system:pop_rows"), S(A("CONS"), N(1), S(A("COMP"), N(1), N(2)))), S(A("CONS"), S(A("CONS"), N(1)))));
+DOC("<the store read> to the fact types it declares, read once for a sync: none where it holds no state:fts, as bare cells a case hands lambda do not, so that every fact type a Source is read for is then undeclared and the Source needed.");
+DEF("fed:ft_names",
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("ast:fetch"), S(A("CONS"), K(A("state:fts")), A("id"))), K(A("#")))), K(PHI()), A("main:fts_names")));
+DOC("<source, the store read> to the fact types the source is read for.");
+DEF("fed:read_whiles",
+    S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(2))), S(A("CONS"), S(A("COMP"), N(2), N(1))), K(PHI()))), A("distr"), S(A("CONS"), S(A("COMP"), A("system:pop_rows"), S(A("CONS"), K(A("SourceIsReadWhileFactTypeHolds")), N(2))), N(1))));
 DEF("fed:sync1",
     S(A("COND"), S(A("COMP"), A("null"), S(A("COMP"), A("fed:connector"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(3)))),
        S(A("CONS"),
@@ -810,11 +825,19 @@ DEF("fed:sync1",
           S(A("COMP"), A("http:status_of"), K(A("unknown_resource"))),
           N(2)),
        S(A("COND"), S(A("COMP"), A("not"), N(5), N(1)),
+          S(A("COND"), S(A("COMP"), A("fed:needed"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(3))),
           S(A("COMP"), A("fed:sync_q"),
              S(A("CONS"),
                 S(A("COMP"), A("fed:request"),
                    S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(2), N(1)), S(A("COMP"), N(3), N(1)), N(3))),
                 N(2))),
+          S(A("COND"), S(A("COMP"), A("not"), A("null"), A("fed:holes"), N(3), S(A("COMP"), A("fed:request"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(2), N(1)), S(A("COMP"), N(3), N(1)), N(3)))),
+          S(A("COMP"), A("fed:sync_q"),
+             S(A("CONS"),
+                S(A("COMP"), A("fed:request"),
+                   S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(2), N(1)), S(A("COMP"), N(3), N(1)), N(3))),
+                N(2))),
+          S(A("CONS"), S(A("COMP"), A("render:json"), K(S(A("committed"), S(A("new"), N(0)), S(A("held"), N(0)), S(A("violations"), PHI()), S(A("facts"), N(0)), S(A("unread"), PHI()), S(A("more"), A("F")), S(A("next"), PHI()), S(A("skipped"), N(0)), S(A("needed"), A("F"))))), S(A("COMP"), A("http:status_of"), K(A("read"))), N(2)))),
           A("fed:sync2"))));
 
 DEF("fed:holes",

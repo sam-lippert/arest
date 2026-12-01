@@ -56,6 +56,15 @@ Source has URL.
   Each Source has at most one URL.
   It is obligatory that each Source has some URL.
 
+<!-- A SOURCE IS READ WHILE WHAT NEEDS IT HOLDS. A Source read for a fact type is read only while some fact of that
+     fact type holds: a sync of it then asks the request, and otherwise reads nothing and says it was not needed. An
+     app states what needs a list it reads -- the requests that wait on what a service sent -- and the list is not
+     read for nothing. A Source read for no fact type is read whenever it is synced, and so is one
+     read for a fact type the store does not declare: a misnamed one is no reason to stop reading. A
+     request missing a binding is refused as before, needed or not. -->
+Source is read while Fact Type holds.
+  It is possible that some Source is read while more than one Fact Type holds and that more than one Source is read while the same Fact Type holds.
+
 Source uses Connector.
   Each Source uses at most one Connector.
   It is obligatory that each Source uses some Connector.

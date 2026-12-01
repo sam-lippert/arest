@@ -663,6 +663,10 @@ final class Perform {
         if (rd.awaits) {
             Object[] q = Serve.verb(name, who, new Object[] { source, bindings, new Object[0] });
             long st = ((Number) q[1]).longValue();
+            Object qa;
+            try { qa = Gui.Json.parse(String.valueOf(q[0])); } catch (RuntimeException e) { qa = null; }
+            // a Source nothing needs is no read for a driver to make (fed:needed)
+            if (st < 400 && qa instanceof Object[] && ((Object[]) qa).length > 0 && "committed".equals(String.valueOf(((Object[]) qa)[0]))) return new Object[] { String.valueOf(q[0]), st };
             return new Object[] { "awaits a driver: this host registers no Fetcher '" + rd.fetcher + "', so this read is the caller's -- " + q[0]
                 + " -- and what it answers comes back as the page: [source, bindings, [], page]", st >= 400 ? st : 202L };
         }
@@ -677,7 +681,10 @@ final class Perform {
             try { req = Gui.Json.parse(String.valueOf(q[0])); } catch (RuntimeException e) { req = null; }
             if (!(req instanceof Object[]) || ((Object[]) req).length < 3 || !"request".equals(String.valueOf(((Object[]) req)[0]))) {
                 long st = ((Number) q[1]).longValue();
-                return new Object[] { String.valueOf(q[0]), st >= 400 ? st : 400L };
+                // a sync whose Source nothing needs answers committed without a request (fed:needed): its status stands
+                boolean done = req instanceof Object[] && ((Object[]) req).length > 0 && "committed".equals(String.valueOf(((Object[]) req)[0]));
+                if (done && st < 400 && pages > 0) { lines.add("the Source is no longer needed; stopped"); break; }
+                return new Object[] { String.valueOf(q[0]), st >= 400 ? st : done ? st : 400L };
             }
             Got got = "mbox".equals(rd.fetcher) ? fetchMbox(rd, (Object[]) req, lines, who) : fetchOne(rd, (Object[]) req, lines, who);
             if (got.notPerformed) { lines.add(got.text); break; }

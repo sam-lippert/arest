@@ -375,7 +375,8 @@ Function 'drive' has Description 'Drives a judgment seam. args: [{"operation": n
 <!-- AND THE ONE THAT READS A SOURCE. `sync` takes a Source -- or the list
      <Source, bindings, cursor, page> -- and answers what the Source`s Connector yields. Handed no
      page it answers the REQUEST, the method, the address and the query parameters the model
-     declares, and writes nothing; handed a page, the answer as the host reads any JSON body
+     declares, and writes nothing, or, for a Source read only while a fact type holds and none of
+     it does, that it was not needed (committed, nothing read, `needed` F); handed a page, the answer as the host reads any JSON body
      (fromJson), it asserts the facts the page yields in one step (`assert`), and answers the new
      and the held, the violations, whether there is more, and the cursor for the next page.
      `response-and-cells` is to a fetch what `completion-and-cells` is to a completion: the same
@@ -384,7 +385,7 @@ Function 'drive' has Description 'Drives a judgment seam. args: [{"operation": n
 Operation 'sync' is overridable.
 Function 'sync' accepts Type Expression 'response-and-cells'.
 Function 'sync' yields Type Expression 'outcome-and-store'.
-Function 'sync' has Description 'Reads a Source through its Connector and asserts what each page yields, one step per page, until no page follows. args: [source] or [[source, {key: value}]], the bindings filling the parameters the Connector declares. Answers each page: what it asserted, its violations and whether more follow; a connection that declares no live Send Mode answers the request it would send.'.
+Function 'sync' has Description 'Reads a Source through its Connector and asserts what each page yields, one step per page, until no page follows. args: [source] or [[source, {key: value}]], the bindings filling the parameters the Connector declares. Answers each page: what it asserted, its violations and whether more follow; a connection that declares no live Send Mode answers the request it would send; a Source read only while a fact type holds answers committed and needed F, reading nothing, while none of it does (one the store does not declare counts as holding, and a request missing a binding is refused first).'.
 <!-- AND THE ONE THAT REPLAYS, BY HAND. Such Events are not replayed
      automatically, they are a manual fire. A write steps the trigger facts it
      gains, and an Event that fits no machine when it is recorded fires nothing, then or later.
