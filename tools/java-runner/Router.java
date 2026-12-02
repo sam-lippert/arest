@@ -83,9 +83,11 @@ public class Router {
             if (line.trim().isEmpty()) continue;
             final String l = line;
             POOL.submit(() -> {
-                Object reply;
-                try { reply = handle((Map<?, ?>) Gui.Json.parse(l)); }
-                catch (Throwable e) { reply = Serve.fail(null, String.valueOf(e.getMessage())); }
+                Object reply, id = null;
+                // a call that throws (an app busy with its check, a store missing) is answered under its own id, or the
+                // client, which matches an answer to its call by id, waits on it until its own timeout
+                try { Map<?, ?> m = (Map<?, ?>) Gui.Json.parse(l); id = m.get("id"); reply = handle(m); }
+                catch (Throwable e) { reply = id == null ? null : Serve.fail(id, String.valueOf(e.getMessage())); }
                 if (reply != null) synchronized (OUT) { OUT.println(Gui.Json.write(reply)); }
             });
         }
