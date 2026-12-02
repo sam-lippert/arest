@@ -502,6 +502,14 @@ Object Type is described to AI by prompt Text.
   Each Object Type, Text combination occurs at most once in the population of Object Type is described to AI by prompt Text.
 Object Type has World Assumption. +
   Each Object Type has exactly one World Assumption.
+Object Type is declared open-world.
+  <!-- HOW A MODEL OVERRIDES THE DEFAULT. The rules below are subset constraints (`if` is a subset), so a row a model
+       asserts beside them is not an override but a second World Assumption, and the uniqueness above refuses it:
+       law-core's `Object Type 'Right' has World Assumption 'open'` sat beside the derived 'closed' one. A model says
+       instead that a type is declared open-world, which opens a type no Federation backs, and the closed default
+       for such a type holds only where it is not declared. A type a Federation backs takes its assumption from the
+       Federation whatever a model declares: open where it is not compiled, closed where it is, since then its
+       population is whole. -->
   <!-- SEMI-DERIVED: the default world assumption is
        closed unless the type comes from an external
        system. The mandatory says every Object Type has exactly one;
@@ -539,7 +547,8 @@ Object Type has World Assumption. +
        populations rather than a recipe, is written beside the definition
        it constrains, and carries its own modality. -->
 If some Object Type is backed by some Federation and that Federation is not compiled then that Object Type has World Assumption 'open'.
-If some Object Type is not backed by some Federation then that Object Type has World Assumption 'closed'.
+If some Object Type is declared open-world and that Object Type is not backed by some Federation then that Object Type has World Assumption 'open'.
+If some Object Type is not backed by some Federation and it is not true that that Object Type is declared open-world then that Object Type has World Assumption 'closed'.
 If some Object Type is backed by some Federation and that Federation is compiled then that Object Type has World Assumption 'closed'.
   <!-- KEYED ON THE FETCHER'S ORIGIN, NOT ON THE BACKING ALONE. §355's line
        is that a population "fetched by a registered function" enters under the open world;
