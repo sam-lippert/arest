@@ -370,8 +370,8 @@ Function 'assert' has Description 'Asserts a list of facts in one step, validate
      driver is the seam it drives, never the driving. -->
 Operation 'drive' is overridable.
 Function 'drive' accepts Type Expression 'completion-and-cells'.
-Function 'drive' yields Type Expression 'fact-list'.
-Function 'drive' has Description 'Drives a judgment seam. args: [{"operation": name, "subject": id}] answers the question the store asks about the subject and writes nothing; [{"operation": name, "subject": id, "facts": answer, "completion": id, "input": the question, "output": the answer as given, "at": time}] writes the answer as rows, with the Completion that produced them.'.
+Function 'drive' yields Type Expression 'outcome-and-store'.
+Function 'drive' has Description 'Drives a judgment seam. args: [{"operation": name, "subject": id}] answers the question the store asks about the subject and writes nothing; [{"operation": name, "subject": id, "facts": answer, "completion": id, "input": the question, "output": the answer as given, "at": time}] asserts the answer's rows with the Completion that produced them, committed or refused as any write.'.
 <!-- AND THE ONE THAT READS A SOURCE. `sync` takes a Source -- or the list
      <Source, bindings, cursor, page> -- and answers what the Source`s Connector yields. Handed no
      page it answers the REQUEST, the method, the address and the query parameters the model
