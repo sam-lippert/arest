@@ -108,16 +108,22 @@ DEF("decide:text_rows",
     S(A("COMP"), A("decide:span_rows"), S(A("CONS"), A("decide:sym_roles"), N(1))));
 DEF("decide:text_check",
     S(A("COMP"), A("theta:dedup"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("apply"), S(A("CONS"), N(2), S(A("COMP"), N(2), N(1)))), K(A("T")))), S(A("CONS"), S(A("COMP"), N(1), N(1))), K(PHI()))), A("distr"), S(A("CONS"), S(A("COMP"), A("decide:text_rows"), S(A("CONS"), N(1), N(2))), N(3))));
+DOC("THE TEXT DECIDERS, BY THE SYMBOL A PREDICATE NAMES. Each style rule is decided on a text (decide:t_*) and over a store by decide:text_check; a write that adds a text is judged by the text form alone (k:dec_new), so the pairs are a table: <the store decider`s symbol, the text decider`s>.");
+DEF("decide:text_deciders",
+    K(S(S(A("decide:style_dash"), A("decide:t_dash")), S(A("decide:style_signed"), A("decide:t_signed")), S(A("decide:style_markup"), A("decide:t_markup")), S(A("decide:style_greeting"), A("decide:t_greeting")), S(A("decide:style_title"), A("decide:t_title")))));
+DOC("<symbol> to its text decider, or the empty text where it has none.");
+DEF("decide:text_of",
+    S(A("COMP"), A("drive:field"), S(A("CONS"), A("id"), A("decide:text_deciders"))));
 DEF("decide:style_dash",
-    S(A("COMP"), A("decide:text_check"), S(A("CONS"), A("id"), K(A("decide:style_dash")), K(A("decide:t_dash")))));
+    S(A("COMP"), A("decide:text_check"), S(A("CONS"), A("id"), K(A("decide:style_dash")), S(A("COMP"), A("decide:text_of"), K(A("decide:style_dash"))))));
 DEF("decide:style_signed",
-    S(A("COMP"), A("decide:text_check"), S(A("CONS"), A("id"), K(A("decide:style_signed")), K(A("decide:t_signed")))));
+    S(A("COMP"), A("decide:text_check"), S(A("CONS"), A("id"), K(A("decide:style_signed")), S(A("COMP"), A("decide:text_of"), K(A("decide:style_signed"))))));
 DEF("decide:style_markup",
-    S(A("COMP"), A("decide:text_check"), S(A("CONS"), A("id"), K(A("decide:style_markup")), K(A("decide:t_markup")))));
+    S(A("COMP"), A("decide:text_check"), S(A("CONS"), A("id"), K(A("decide:style_markup")), S(A("COMP"), A("decide:text_of"), K(A("decide:style_markup"))))));
 DEF("decide:style_greeting",
-    S(A("COMP"), A("decide:text_check"), S(A("CONS"), A("id"), K(A("decide:style_greeting")), K(A("decide:t_greeting")))));
+    S(A("COMP"), A("decide:text_check"), S(A("CONS"), A("id"), K(A("decide:style_greeting")), S(A("COMP"), A("decide:text_of"), K(A("decide:style_greeting"))))));
 DEF("decide:style_title",
-    S(A("COMP"), A("decide:text_check"), S(A("CONS"), A("id"), K(A("decide:style_title")), K(A("decide:t_title")))));
+    S(A("COMP"), A("decide:text_check"), S(A("CONS"), A("id"), K(A("decide:style_title")), S(A("COMP"), A("decide:text_of"), K(A("decide:style_title"))))));
 DOC("DECIDED DEONTICS: A RULE A FUNCTION DECIDES. The deontics split into the deterministic ones that may be calculated by function and the semantic ones requiring judgment. core.md already says how a function decides one: `Constraint is decided by Predicate`, with the Predicate bound by a Module Path and a Symbol Name. This family reads it. A Predicate whose Module Path is 'arest' is bound to this file, so its Symbol Name names a DEF here. That DEF is applied only when decide:deciders lists it, so a row in a store can never make every write run an arbitrary DEF. A decider takes the store and answers the instances that violate its rule. Each becomes the same row a judge's verdict is, <constraint, deontic, instance>, computed on every write like the other deontic families and never refused. A Predicate bound to any other module is a host's to perform, and answers nothing here yet.");
 DEF("decide:deciders",
     K(S(A("decide:ring_same_type"), A("decide:n_minus_one"), A("decide:objectified_spanning"), A("decide:ring_complete"), A("decide:refmode_restated"), A("decide:vc_types"), A("decide:ssrf"), A("decide:role_typing"), A("decide:yield_coverage"), A("decide:unfilled_roles"), A("decide:moore_mealy"), A("decide:cycle_exit"), A("decide:declared_once"), A("decide:in_domain"), A("decide:style_dash"), A("decide:style_signed"), A("decide:style_markup"), A("decide:style_greeting"), A("decide:style_title"))));
