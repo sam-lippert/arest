@@ -351,8 +351,19 @@ public class Router {
         // THE CODE AN APP SERVES IS THE CODE AS IT STANDS, as its list is the registry's: a server reads lambda and the kernel
         // once, when it starts, so after either changes it is started over them before its next call, once no call is
         // waiting on it. It served what it started with until it rested or the client reconnected.
+        // lambda is its file and the parts it reads where it stands (PART(path), relative to it): an edit of a part is a
+        // change of lambda, which the file's own time never showed, so a server served its parts as they stood at start.
         long code;
-        static long codeStamp() { return Math.max(new File(lambda).lastModified(), new File(kernel).lastModified()); }
+        static long codeStamp() {
+            long s = Math.max(new File(lambda).lastModified(), new File(kernel).lastModified());
+            try {
+                File dir = new File(lambda).getParentFile();
+                java.util.regex.Matcher m = java.util.regex.Pattern.compile("PART\\(\"([^\"]+)\"\\)")
+                    .matcher(new String(java.nio.file.Files.readAllBytes(new File(lambda).toPath()), java.nio.charset.StandardCharsets.UTF_8));
+                while (m.find()) s = Math.max(s, new File(dir, m.group(1)).lastModified());
+            } catch (java.io.IOException e) { }
+            return s;
+        }
 
         synchronized void start() throws Exception {
             if (proc != null && proc.isAlive() && (code == codeStamp() || !pending.isEmpty())) return;
