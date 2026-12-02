@@ -337,6 +337,8 @@ pub fn register_all(lambda_path: &str) -> Result<(), String> {
         Ok(q(rd.filter_map(|e| e.ok()).map(|e| a(&e.file_name().to_string_lossy())).collect()))
     })?;
     reg("fs:read", |x| std::fs::read_to_string(text(x)?).map(|s| a(&s)).map_err(err))?;
+    // path -> path: the directory and its parents, made where they are not (the copy compile:csdp_check1 checks a draft over)
+    reg("fs:mkdir", |x| { let p = text(x)?; std::fs::create_dir_all(&p).map_err(err)?; Ok(a(&p)) })?;
     reg("fs:write", |x| {
         let p = text(&at(x, 0)?)?;
         std::fs::write(format!("{}.build", p), text(&at(x, 1)?)?).map_err(err)?;

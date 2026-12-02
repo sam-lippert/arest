@@ -371,7 +371,7 @@ Function 'assert' has Description 'Asserts a list of facts in one step, validate
 Operation 'drive' is overridable.
 Function 'drive' accepts Type Expression 'completion-and-cells'.
 Function 'drive' yields Type Expression 'fact-list'.
-Function 'drive' has Description 'Drives a judgment seam. args: [{"operation": name, "subject": id}] answers the question the store asks about the subject and writes nothing; [{"operation": name, "subject": id}, answer] writes the answer as rows, with the Completion that produced them.'.
+Function 'drive' has Description 'Drives a judgment seam. args: [{"operation": name, "subject": id}] answers the question the store asks about the subject and writes nothing; [{"operation": name, "subject": id, "facts": answer, "completion": id, "input": the question, "output": the answer as given, "at": time}] writes the answer as rows, with the Completion that produced them.'.
 <!-- AND THE ONE THAT READS A SOURCE. `sync` takes a Source -- or the list
      <Source, bindings, cursor, page> -- and answers what the Source`s Connector yields. Handed no
      page it answers the REQUEST, the method, the address and the query parameters the model
@@ -631,6 +631,9 @@ Function 'carrier:cells' yields Type Expression 'cell-list'.
      call. sql:exec was that call under a name lambda used directly, and it is
      gone. The rule is unchanged: sqlite:schema is lambda's, so it is compiled;
      sqlite:exec and storage:engine are not, so they are registered. -->
+Function 'fs:mkdir' has Definition Origin 'registered'.
+Function 'fs:mkdir' accepts Type Expression 'path'.
+Function 'fs:mkdir' yields Type Expression 'path'.
 Function 'fs:write' has Definition Origin 'registered'.
 Function 'fs:write' accepts Type Expression 'path-and-text'.
 Function 'fs:write' yields Type Expression 'path'.

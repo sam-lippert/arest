@@ -68,6 +68,8 @@ public static class Registrations
             return Directory.EnumerateFileSystemEntries(p).Select(e => (object)Path.GetFileName(e)).ToArray();
         });
         Arest.Register("fs:read", x => File.ReadAllText(Text(x), new UTF8Encoding(false)));
+        // path -> path: the directory and its parents, made where they are not (the copy compile:csdp_check1 checks a draft over)
+        Arest.Register("fs:mkdir", x => { var p = Text(x); Directory.CreateDirectory(p); return p; });
         Arest.Register("fs:write", x =>
         {
             var p = Text(Arest.At(x, 0));

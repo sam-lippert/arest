@@ -56,6 +56,8 @@ function register(lambdaPath, lambdaText, store) {
     return names;
   });
   reg("fs:read", (x) => fs.readFileSync(text(x), "utf8"));
+  // path -> path: the directory and its parents, made where they are not (the copy compile:csdp_check1 checks a draft over)
+  reg("fs:mkdir", (x) => { const p = text(x); fs.mkdirSync(p, { recursive: true }); return p; });
   reg("fs:write", (x) => {
     const p = text(A.at(x, 0));
     fs.writeFileSync(p + ".build", text(A.at(x, 1)), "utf8");

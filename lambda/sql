@@ -659,9 +659,12 @@ DEF("sqlite:jon",
 DOC("<joinon recipe, left <SQL, arity>, right <SQL, arity>> to <SQL, arity> of the join on the recipe`s column pairs, every pair if it names none.");
 DEF("sqlite:rs_joinon2",
     S(A("CONS"), S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("CONS"), K(A("SELECT ")), S(A("COMP"), A("implode"), S(A("CONS"), K(A(", ")), S(A("COMP"), S(A("ALPHA"), A("sqlite:joc")), A("distr"), S(A("CONS"), S(A("COMP"), A("read:indexed"), S(A("COMP"), N(5), N(1))), S(A("COMP"), N(2), N(2)))))), K(A(" FROM (")), S(A("COMP"), N(1), N(2)), K(A(") AS g JOIN (")), S(A("COMP"), N(1), N(3)), K(A(") AS h ON ")), S(A("COND"), S(A("COMP"), A("null"), S(A("COMP"), N(4), N(1))), K(A("1")), S(A("COMP"), A("implode"), S(A("CONS"), K(A(" AND ")), S(A("COMP"), S(A("ALPHA"), A("sqlite:jon")), S(A("COMP"), N(4), N(1))))))))), S(A("COMP"), A("length"), S(A("COMP"), N(5), N(1)))));
+DOC("<joinon recipe, left <SQL, arity>, right <SQL, arity>> to the same with the recipe naming every column, the left`s and then the right`s, where it names none: an empty column list asked for the join whole and said SELECT with nothing to select.");
+DEF("sqlite:jo_all",
+    S(A("COND"), S(A("COMP"), A("null"), N(5), N(1)), S(A("CONS"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(2), N(1)), S(A("COMP"), N(3), N(1)), S(A("COMP"), N(4), N(1)), S(A("COMP"), A("theta:iota"), A("+"), S(A("CONS"), S(A("COMP"), N(2), N(2)), S(A("COMP"), N(2), N(3))))), N(2), N(3)), A("id")));
 DOC("<joinon recipe, places> to <SQL, arity> of the join.");
 DEF("sqlite:rs_joinon",
-    S(A("COMP"), A("sqlite:rs_joinon2"), S(A("CONS"), N(1), S(A("COMP"), A("sqlite:recipe_sql"), S(A("CONS"), S(A("COMP"), N(2), N(1)), N(2))), S(A("COMP"), A("sqlite:recipe_sql"), S(A("CONS"), S(A("COMP"), N(3), N(1)), N(2))))));
+    S(A("COMP"), A("sqlite:rs_joinon2"), A("sqlite:jo_all"), S(A("CONS"), N(1), S(A("COMP"), A("sqlite:recipe_sql"), S(A("CONS"), S(A("COMP"), N(2), N(1)), N(2))), S(A("COMP"), A("sqlite:recipe_sql"), S(A("CONS"), S(A("COMP"), N(3), N(1)), N(2))))));
 DOC("A derived fact type to the table its asserted rows are staged in.");
 DEF("compile:eng_stage_name",
     S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("CONS"), K(A("_ea")), A("id")))));

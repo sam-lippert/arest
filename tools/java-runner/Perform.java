@@ -621,21 +621,30 @@ final class Perform {
             }
             Object parsed;
             try { parsed = Gui.Json.parse(a.text); } catch (RuntimeException e) { parsed = null; }
+            // each declared path read out of the answer (an answer that is no document holds none); lambda makes the rows
+            // and says whether the answer filled nothing it was asked for (perform:yield_rows)
+            boolean doc = parsed instanceof Map || parsed instanceof Object[];
+            List<Object> quads = new ArrayList<Object>();
+            for (Object t : yieldsOf) {
+                Object[] p = seq(t);
+                Object got = doc ? getPath(parsed, String.valueOf(p[0])) : null;
+                quads.add(new Object[] { String.valueOf(p[0]), String.valueOf(p[1]), String.valueOf(p[2]), got == null ? (Object) new Object[0] : (Object) text(got) });
+            }
+            Object[] answered = seq(Arest.Ev("perform:yield_rows", new Object[] { quads.toArray(), subj, read, fn, successOf }));
             List<Object> yields = new ArrayList<Object>();
-            if (parsed instanceof Map || parsed instanceof Object[]) {
-                List<Object> quads = new ArrayList<Object>();
-                for (Object t : yieldsOf) {
-                    Object[] p = seq(t);
-                    Object got = getPath(parsed, String.valueOf(p[0]));
-                    quads.add(new Object[] { String.valueOf(p[0]), String.valueOf(p[1]), String.valueOf(p[2]), got == null ? (Object) new Object[0] : (Object) text(got) });
-                }
-                for (Object r : seq(Arest.Ev("perform:yield_rows", new Object[] { quads.toArray(), subj, read }))) {
-                    Object[] row = texts(r);
-                    if (row.length == 0) continue;
-                    if (ceiling.contains(String.valueOf(row[0]))) yields.add(row); else outside.add(String.valueOf(row[0]));
-                }
+            for (Object r : seq(answered[0])) {
+                Object[] row = texts(r);
+                if (row.length == 0) continue;
+                if (ceiling.contains(String.valueOf(row[0]))) yields.add(row); else outside.add(String.valueOf(row[0]));
             }
             if (!yields.isEmpty()) back("wrote back what the answer yields (" + names(yields) + ") of " + subj, yields.toArray(), who, lines);
+            String miss = answered.length > 1 ? String.valueOf(answered[1]) : "";
+            if (!miss.isEmpty() && !"#".equals(miss)) {
+                String now = java.time.Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MILLIS).toString();
+                Object[] failure = seq(Arest.Ev("perform:failure_rows", new Object[] { fn, entity, "HTTP " + a.status + ": " + miss, now, read }));
+                if (failure.length > 0) back("recorded the failure: " + miss, failure, who, lines);
+                else lines.add(miss + "; no Failure is declared for it, so none is recorded");
+            }
         } else {
             // a call that went out and failed is recorded as a Failure, its facts together
             String reason = a.error != null ? a.error : "HTTP " + a.status + ": " + cut(a.text, 500);

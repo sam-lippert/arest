@@ -86,6 +86,8 @@ public final class Registrations {
             return java.util.Arrays.copyOf(names, names.length, Object[].class);
         });
         Arest.register("fs:read", x -> new String(io(() -> Files.readAllBytes(Paths.get(text(x)))), StandardCharsets.UTF_8));
+        // path -> path: the directory and its parents, made where they are not (the copy compile:csdp_check1 checks a draft over)
+        Arest.register("fs:mkdir", x -> { String p = text(x); io(() -> Files.createDirectories(Paths.get(p))); return p; });
         Arest.register("fs:write", x -> {
             String path = text(Arest.at(x, 0));
             unwatch(path);

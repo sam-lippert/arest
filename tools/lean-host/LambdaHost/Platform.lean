@@ -230,6 +230,11 @@ def registrations : Std.HashMap String (V → HostM V) := Std.HashMap.ofList [
       let p ← text x
       let entries ← tryCatch (io (System.FilePath.readDir p)) fun _ => throw s!"fs:dir: not a directory: {p}"
       pure (.q (entries.map fun e => .s e.fileName))),
+  -- path -> path: the directory and its parents, made where they are not (the copy compile:csdp_check1 checks a draft over)
+  ("fs:mkdir", fun x => do
+      let p ← text x
+      io (IO.FS.createDirAll p)
+      pure (.s p)),
   ("fs:write", fun x => do
       let p ← text (← nth x 0)
       io (IO.FS.writeFile (p ++ ".build") (← text (← nth x 1)))

@@ -98,6 +98,10 @@ Schema Design has blocking outcome. *
 
 Schema Design is valid. *
 
+Schema Design takes nothing away. *
+
+Schema Design is applied taking something away. *
+
 ### Signal
 
 Signal leads to Schema Design.
@@ -142,12 +146,12 @@ Schema Design passes final checks.
 
 Each Schema Design proposes some Function.
 
-<!-- THE SELF-MODIFICATION GATE: one Human is always accountable for a change, for these
-     reasons: accountability sits at the approval, not at what prompted
-     the change; it is an obligation so the cardinality does not fall inside a negated scope; every Domain,
-     not an enumeration; and User is a role over the mixin, so an Agent may be a User and propose a
-     change, never sign it off. -->
-It is obligatory that if some Schema Design is applied then some User approves that Schema Design.
+<!-- A DESIGN THAT TAKES SOMETHING AWAY IS SIGNED OFF. A design whose readings, constraints and
+     examples check alethic clean, every sentence reading back as written (compile:csdp_proven), may be
+     designed and applied by an agent alone. One that retires a Reading, whose runtime facts the check's
+     migration path carries or refuses, is applied only once some User approves it, and that User is
+     human: an Agent may be a User and propose such a change, never sign it off. -->
+It is obligatory that if some Schema Design is applied taking something away then some User approves that Schema Design.
 It is obligatory that if some User approves some Schema Design then that User is human.
 
 ## Derivation Rules
@@ -157,6 +161,10 @@ It is obligatory that if some User approves some Schema Design then that User is
 * Schema Design has blocking outcome if some Failure is triggered by that Schema Design.
 
 * Schema Design is valid iff that Schema Design is evaluated and it is not true that that Schema Design has blocking outcome.
+
+* Schema Design takes nothing away iff that Schema Design is valid and it is not true that that Schema Design retires some Reading.
+
+* Schema Design is applied taking something away iff that Schema Design is applied and that Schema Design retires some Reading.
 
 ## State Machine
 
@@ -198,6 +206,16 @@ Transition 'advance-to-step7' is triggered by Event Type 'User approves Schema D
      judged valid. -->
 Guard 'valid-schema-design' guards Transition 'advance-to-step7'.
 Guard 'valid-schema-design' references Fact Type 'SchemaDesignIsValid'.
+
+<!-- OR STEP 6 ENDS WITH ITS OWN CONSTRAINTS, for a valid design that takes nothing away: it goes to
+     step 7 on its own step-6 event, and step 7's final checks are its proof (compile:csdp_proven). A
+     design that retires a Reading goes only by the approval. -->
+Transition 'prove-design' is defined in State Machine Definition 'CSDP'.
+Transition 'prove-design' is from Status 'step6-value-subtype'.
+Transition 'prove-design' is to Status 'step7-final-checks'.
+Transition 'prove-design' is triggered by Event Type 'Schema Design adds value and subtype constraints'.
+Guard 'additive-schema-design' guards Transition 'prove-design'.
+Guard 'additive-schema-design' references Fact Type 'SchemaDesignTakesNothingAway'.
 
 Transition 'revise' is defined in State Machine Definition 'CSDP'.
 Transition 'revise' is from Status 'step6-value-subtype'.
