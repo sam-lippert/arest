@@ -496,8 +496,17 @@ final class Perform {
     /** One call a write owes: the Predicate's call for the instance, made, and its answer written back. */
     static void one(String fn, String entity, String who, List<String> lines) {
         Object read = Serve.read();
+        int before = lines.size();
         Call c = prepare(fn, entity, read, lines);
-        if (c != null && guard(c, read, who, lines)) made(c, read, who, lines);
+        if (c != null && guard(c, read, who, lines)) { made(c, read, who, lines); return; }
+        // a call refused before it went out is a Failure as one that went out and failed is, so what waits on it
+        // (a reply in Sending, its send-failed) moves and the reason is in the store, not only in the log
+        String last = lines.size() > before ? lines.get(lines.size() - 1) : "";
+        if (!last.startsWith("refused: ")) return;
+        String now = java.time.Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MILLIS).toString();
+        Object[] failure = seq(Arest.Ev("perform:failure_rows", new Object[] { fn, entity, last.substring("refused: ".length()), now, read }));
+        if (failure.length > 0) back("recorded the failure", failure, who, lines);
+        else lines.add("no Failure is declared for it, so none is recorded");
     }
 
     // what the call is, or nothing where it is not this host's, not performed, refused, or only said (a connection not live)
