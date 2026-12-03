@@ -93,6 +93,68 @@ public class Router {
         return loginId;
     }
 
+    // A FACT ONLY A PERSON MAY ADD IS ASKED OF THE PERSON (request_fact). The router asks the person at its client by
+    // MCP elicitation, showing the fact and why, and asserts it as the user AREST_APPROVER names (a credential the
+    // provider at AREST_LOGIN_URL vouches for, as a login is) only when they accept. The credential is the router's: the
+    // session that asks never holds it, and an answer is the client's, which a person gives. A client that cannot ask,
+    // or a router with no one to ask for, writes nothing and says so.
+    static final java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.CompletableFuture<Map<?, ?>>> ASKED =
+        new java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.CompletableFuture<Map<?, ?>>>();
+    static final AtomicLong ASK_SEQ = new AtomicLong();
+    static volatile boolean canElicit;
+    static volatile String approverId = "";
+    static volatile long approverAt;
+    static final Object APPROVER = new Object();
+    static String approver() {
+        String raw = Reader.path("AREST_APPROVER", "");
+        if (raw.isEmpty() || loginUrl.isEmpty()) return "";
+        if (!approverId.isEmpty() && System.currentTimeMillis() - approverAt < 600000L) return approverId;
+        // asked of the provider outside the router's own lock, so no other message waits on it
+        synchronized (APPROVER) {
+            if (!approverId.isEmpty() && System.currentTimeMillis() - approverAt < 600000L) return approverId;
+            String id = loginOf(raw, loginUrl);
+            approverAt = System.currentTimeMillis();
+            approverId = id;
+            return id;
+        }
+    }
+    static Object[] askFact(App x, Map<String, Object> a) throws Exception {
+        String who = approver();
+        if (who.isEmpty()) return new Object[] { "no person is set to be asked here (AREST_APPROVER, vouched for at AREST_LOGIN_URL), so nothing was asked or written", true };
+        if (!canElicit) return new Object[] { "this client cannot ask a person a question (MCP elicitation), so nothing was asked or written", true };
+        Object fact = a.get("fact");
+        if (!(fact instanceof Object[]) || ((Object[]) fact).length < 2) return new Object[] { "the fact is its fact type and a value for each of its roles", true };
+        String why = a.get("why") == null ? "" : String.valueOf(a.get("why"));
+        String rid = "arest-ask-" + ASK_SEQ.incrementAndGet();
+        java.util.concurrent.CompletableFuture<Map<?, ?>> f = new java.util.concurrent.CompletableFuture<Map<?, ?>>();
+        ASKED.put(rid, f);
+        Object ask = Serve.obj("jsonrpc", "2.0", "id", rid, "method", "elicitation/create", "params", Serve.obj(
+            "message", "Add this fact to " + x.name + " as yourself?\n" + Gui.Json.write(fact) + (why.isEmpty() ? "" : "\n" + why),
+            "requestedSchema", Serve.obj("type", "object",
+                "properties", Serve.obj("approve", Serve.obj("type", "boolean", "title", "Add it", "description", "add this fact as you")),
+                "required", new Object[] { "approve" })));
+        synchronized (OUT) { OUT.println(Gui.Json.write(ask)); }
+        Map<?, ?> answer;
+        try { answer = f.get(30, TimeUnit.MINUTES); }
+        catch (java.util.concurrent.TimeoutException e) { return new Object[] { "no answer came within 30 minutes; nothing was written", true }; }
+        catch (Exception e) { return new Object[] { "the question ended without an answer (" + e.getClass().getSimpleName() + "); nothing was written", true }; }
+        finally { ASKED.remove(rid); }
+        Map<?, ?> res = answer.get("result") instanceof Map ? (Map<?, ?>) answer.get("result") : null;
+        String action = res == null ? "error" : String.valueOf(res.get("action"));
+        Object content = res == null ? null : res.get("content");
+        boolean yes = "accept".equals(action) && content instanceof Map && "true".equals(String.valueOf(((Map<?, ?>) content).get("approve")));
+        if (!yes) return new Object[] { "the person did not add it (" + action + "); nothing was written", false };
+        Map<String, Object> args = new LinkedHashMap<String, Object>();
+        args.put("args", new Object[] { new Object[] { fact } });
+        args.put("caller", who);
+        Map<?, ?> r = x.request("tools/call", Serve.obj("name", "assert", "arguments", args));
+        if (r.get("error") != null) return new Object[] { String.valueOf(((Map<?, ?>) r.get("error")).get("message")), true };
+        Map<?, ?> result = (Map<?, ?>) r.get("result");
+        StringBuilder said = new StringBuilder("the person added it; ");
+        if (result.get("content") instanceof Object[]) for (Object c : (Object[]) result.get("content")) said.append(String.valueOf(((Map<?, ?>) c).get("text")));
+        return new Object[] { said.toString(), Boolean.TRUE.equals(result.get("isError")) };
+    }
+
     public static void main(String[] args) throws Exception {
         System.setOut(System.err);
         String here = "";
@@ -136,6 +198,16 @@ public class Router {
             final String l = line;
             POOL.submit(() -> {
                 Object reply, id = null;
+                // the client's answer to a question this router asked (request_fact) completes the call waiting on it
+                try {
+                    Map<?, ?> m0 = (Map<?, ?>) Gui.Json.parse(l);
+                    if (m0.get("method") == null && m0.get("id") != null) {
+                        // a response answers nothing back: it completes the question it answers, or comes too late and is dropped
+                        java.util.concurrent.CompletableFuture<Map<?, ?>> f = ASKED.remove(String.valueOf(m0.get("id")));
+                        if (f != null) f.complete(m0);
+                        return;
+                    }
+                } catch (Throwable e) { }
                 // a call that throws (an app busy with its check, a store missing) is answered under its own id, or the
                 // client, which matches an answer to its call by id, waits on it until its own timeout
                 try { Map<?, ?> m = (Map<?, ?>) Gui.Json.parse(l); id = m.get("id"); reply = handle(m); }
@@ -143,7 +215,10 @@ public class Router {
                 if (reply != null) synchronized (OUT) { OUT.println(Gui.Json.write(reply)); }
             });
         }
-        // the client has gone: the calls it already made are answered, then every app stops; a check runs on
+        // the client has gone: no one is left to answer a question, so each open one ends with nothing written
+        for (java.util.concurrent.CompletableFuture<Map<?, ?>> f : ASKED.values()) f.completeExceptionally(new java.io.EOFException("the client has gone"));
+        ASKED.clear();
+        // the calls it already made are answered, then every app stops; a check runs on
         closing = true;
         POOL.shutdown();
         POOL.awaitTermination(10, TimeUnit.MINUTES);
@@ -214,9 +289,15 @@ public class Router {
         String method = String.valueOf(msg.get("method"));
         Map<?, ?> p = msg.get("params") instanceof Map ? (Map<?, ?>) msg.get("params") : new LinkedHashMap<String, Object>();
         if ("initialize".equals(method)) {
+            // the protocol is the client's version where this router speaks it, else the oldest it speaks; a person is
+            // asked a question (elicitation) only from 2025-06-18 on, and only by a client that says it can ask
+            String asked = String.valueOf(p.get("protocolVersion"));
+            String version = java.util.Arrays.asList("2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25").contains(asked) ? asked : "2024-11-05";
+            Object caps = p.get("capabilities");
+            canElicit = version.compareTo("2025-06-18") >= 0 && caps instanceof Map && ((Map<?, ?>) caps).containsKey("elicitation");
             List<Object> lines = new ArrayList<Object>();
             for (App a : APPS.values()) if (a.instructions != null) lines.add(new Object[] { a.name, a.instructions });
-            return Serve.reply(id, Serve.obj("protocolVersion", "2024-11-05",
+            return Serve.reply(id, Serve.obj("protocolVersion", version,
                 "capabilities", Serve.obj("tools", Serve.obj("listChanged", true), "prompts", Serve.obj()),
                 "serverInfo", Serve.obj("name", "arest", "version", "1.0.0"),
                 "instructions", say("router:instructions", names(), lines.toArray())));
@@ -239,6 +320,10 @@ public class Router {
             String app = a.get("app") == null ? "" : String.valueOf(a.remove("app"));
             App x = APPS.get(app);
             if (x == null) return text(id, say("router:no_app", app, names()), true);
+            if ("request_fact".equals(name)) {
+                Object[] r = askFact(x, a);
+                return text(id, (String) r[0], (Boolean) r[1]);
+            }
             if ("apps_check".equals(name) || "apps_compile".equals(name)) {
                 Object meta = p.get("_meta");
                 Object token = meta instanceof Map ? ((Map<?, ?>) meta).get("progressToken") : null;
@@ -438,7 +523,7 @@ public class Router {
             if (!new File(dir, "store.db").isFile()) throw new RuntimeException(say("router:no_store", name, dir));
             String java = System.getProperty("java.home") + File.separator + "bin" + File.separator + "java";
             ProcessBuilder pb = new ProcessBuilder(java, "-Xmx" + Reader.path("AREST_APP_HEAP", "2g"), "-Xss512m",
-                "-cp", System.getProperty("java.class.path"), "Serve", dir);
+                "-cp", System.getProperty("java.class.path"), "Serve", dir, "--from-router");
             pb.environment().put("AREST_LAMBDA", lambda);
             pb.environment().put("AREST_KERNEL", kernel);
             pb.redirectError(new File(dir, "serve.log"));

@@ -50,6 +50,7 @@ public class Serve {
     }
 
     public static void main(String[] args) throws Exception {
+        fromRouter = args.length > 1 && "--from-router".equals(args[1]);
         Router.loginRaw = Reader.path("AREST_LOGIN", "");
         Router.loginUrl = Reader.path("AREST_LOGIN_URL", "");
         // stdout is the protocol's; anything a registration prints goes to stderr
@@ -266,12 +267,16 @@ public class Serve {
     // the tools lambda serves (mcp:tools_json): each verb, taking its arguments as one array, and the fact type's own resource
     static Object tools() { return Gui.Json.parse(String.valueOf(Arest.Ev("mcp:tools_json", read()))); }
 
+    // set only by `Serve <dir> --from-router`, the form a router starts its own app servers in
+    static boolean fromRouter;
+
     static Object[] call(Map<?, ?> p) {
         String name = String.valueOf(p.get("name"));
         Map<?, ?> a = p.get("arguments") instanceof Map ? (Map<?, ?>) p.get("arguments") : new LinkedHashMap<String, Object>();
         // the caller is this process's login (Router.login: AREST_LOGIN, a credential where AREST_LOGIN_URL vouches for
-        // it), whatever the call names; a router in front passes the same login it was started with
-        String caller = Router.login();
+        // it), whatever the call names, except on the stdio of a server its router started (--from-router, a flag no
+        // environment carries), whose router names each caller: its login, or the person request_fact asked
+        String caller = fromRouter && a.get("caller") != null ? String.valueOf(a.get("caller")) : Router.login();
         Perform.mark(caller);
         Object[] out;
         if ("fact".equals(name)) {
