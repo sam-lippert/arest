@@ -25,6 +25,9 @@ const slash = (s) => s.replace(/\\/g, "/");
 const lambda = slash(nodePath.resolve(A.path("AREST_LAMBDA", __dirname + "/../../arest")));
 const registry = slash(A.path("AREST_REGISTRY", nodePath.dirname(lambda) + "/tools/js-runner/registry"));
 const login = A.path("AREST_LOGIN", "");
+// a credential login is the Java host's (Router.loginOf); this host does not ask a provider, so it does not start
+// with one rather than pass the credential as a caller
+if (A.path("AREST_LOGIN_URL", "") !== "") { process.stderr.write("router: AREST_LOGIN_URL names a credential login, which the Java router resolves; this one does not start with it\n"); process.exit(1); }
 const isObj = (x) => x !== null && typeof x === "object" && !Array.isArray(x);
 
 // a sentence lambda says over the parts this host knows; one part is passed as itself

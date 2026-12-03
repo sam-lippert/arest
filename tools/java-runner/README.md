@@ -63,7 +63,9 @@ stopped after ten minutes without one. `apps` lists them.
     java -Xss512m -cp ".;../lib/sqlite-jdbc.jar;../lib/slf4j-api.jar" Router
 
 AREST_LAMBDA names the lambda file, AREST_REGISTRY the registry package,
-AREST_LOGIN the caller a call names when it names none, AREST_APP_HEAP each
+AREST_LOGIN the caller of every MCP call, whatever a call names (a credential where
+AREST_LOGIN_URL names the identity provider's endpoint that answers whose it is: the caller is
+then that user, asked again every ten minutes), AREST_APP_HEAP each
 app's heap (2g). The driver must be sqlite-jdbc 3.46 or later: 3.45's parser
 stack overflows on the deepest views the map writes (a view over a ring of
 one type on itself, such as `TrigramIsTheComplementOfTrigram`).

@@ -217,7 +217,8 @@ function http(port) {
 async function call(p) {
   const name = str(p.name);
   const a = isObj(p.arguments) ? p.arguments : {};
-  const caller = a.caller == null ? "" : String(a.caller);
+  // the caller is this process's login, whatever the call names (a credential login is the Java host's, Router.loginOf)
+  const caller = A.path("AREST_LOGIN", "");
   if (name === "fact") {
     const method = a.method == null ? "GET" : String(a.method);
     const fact = a.fact == null ? [] : fromJson(a.fact);

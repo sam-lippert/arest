@@ -29,9 +29,10 @@ import java.util.concurrent.atomic.AtomicLong;
 //   java -cp <classes;sqlite-jdbc;slf4j-api> Router
 //
 // AREST_LAMBDA names the lambda file, AREST_REGISTRY the registry package, AREST_REGISTRY_STORE its store
-// directory (by default ~/.arest/registry), AREST_LOGIN the caller (a credential where AREST_LOGIN_URL names who vouches for it, loginOf) a
-// call names when it names none. AREST_HTTP_PORT, when set, serves HTTP on 127.0.0.1 too: /<app>/<resource>
-// is passed to that app's server as it came (Serve's HTTP), and the caller is the request's own.
+// directory (by default ~/.arest/registry), AREST_LOGIN the caller of every MCP call, whatever a call names (a
+// credential where AREST_LOGIN_URL names who vouches for it: login, loginOf). AREST_HTTP_PORT, when set, serves HTTP on
+// 127.0.0.1 too: /<app>/<resource> is passed to that app's server as it came (Serve's HTTP), and the caller is the
+// request's x-arest-caller header, trusted from this machine only until the generated interface signs a person in.
 public class Router {
     static final PrintStream OUT = Serve.OUT;
     static final long IDLE_MS = 600000L;
@@ -40,17 +41,23 @@ public class Router {
     // the apps served, as the registry last read says: swapped whole when the registry changes, never edited in place
     static volatile LinkedHashMap<String, App> APPS = new LinkedHashMap<String, App>();
     static final ExecutorService POOL = Executors.newCachedThreadPool();
-    static String lambda, login, kernel, registryDb;
+    static String lambda, kernel, registryDb;
     static volatile boolean closing;
 
     // A LOGIN MAY BE A CREDENTIAL. AREST_LOGIN names the caller; where AREST_LOGIN_URL names an identity provider's
     // endpoint that answers who holds a credential, AREST_LOGIN is that credential, sent as the Authorization header,
     // and the login is the id of the user the answer names ($.user.id, else $.id). So a person signs in by their own
     // key, and the key is neither stored nor printed. A credential the provider does not vouch for is no login: every
-    // call is then anonymous, and the router says so without the credential.
+    // call is then anonymous, and the router says so without the credential. The provider is asked over https only,
+    // or over http to this machine, so the credential is never sent in the clear.
     static String loginOf(String raw, String url) {
         if (raw.isEmpty() || url.isEmpty()) return raw;
         int code = 0;
+        String lower = url.toLowerCase();
+        if (!lower.startsWith("https://") && !lower.startsWith("http://127.0.0.1") && !lower.startsWith("http://localhost")) {
+            System.err.println("router: AREST_LOGIN_URL is not https, so AREST_LOGIN is not sent to it; calls are anonymous");
+            return "";
+        }
         try {
             java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
             c.setInstanceFollowRedirects(false);
@@ -64,7 +71,8 @@ public class Router {
                 try (java.io.InputStream in = c.getInputStream()) { text = new String(in.readAllBytes(), StandardCharsets.UTF_8); }
                 Object j = Gui.Json.parse(text);
                 Object u = j instanceof Map ? ((Map<?, ?>) j).get("user") : null;
-                Object id = u instanceof Map ? ((Map<?, ?>) u).get("id") : j instanceof Map ? ((Map<?, ?>) j).get("id") : null;
+                Object id = u instanceof Map ? ((Map<?, ?>) u).get("id") : null;
+                if ((id == null || String.valueOf(id).isEmpty()) && j instanceof Map) id = ((Map<?, ?>) j).get("id");
                 if (id != null && !String.valueOf(id).isEmpty()) return String.valueOf(id);
             }
         } catch (Exception e) { }
@@ -72,12 +80,27 @@ public class Router {
         return "";
     }
 
+    // THE LOGIN IS ASKED AGAIN. A credential's user is taken for ten minutes, then asked of the provider again, so a key
+    // revoked there stops acting within that time; a provider that did not answer is asked again at the next call
+    // instead of leaving the caller anonymous for the life of the process. A plain login is itself.
+    static String loginRaw = "", loginUrl = "", loginId = "";
+    static long loginAt;
+    static synchronized String login() {
+        if (loginUrl.isEmpty()) return loginRaw;
+        if (!loginId.isEmpty() && System.currentTimeMillis() - loginAt < 600000L) return loginId;
+        loginId = loginOf(loginRaw, loginUrl);
+        loginAt = System.currentTimeMillis();
+        return loginId;
+    }
+
     public static void main(String[] args) throws Exception {
         System.setOut(System.err);
         String here = "";
         lambda = new File(Reader.path("AREST_LAMBDA", "../../arest")).getCanonicalPath().replace('\\', '/');
         String registry = Reader.path("AREST_REGISTRY", new File(lambda).getParent() + "/tools/js-runner/registry").replace('\\', '/');
-        login = loginOf(Reader.path("AREST_LOGIN", ""), Reader.path("AREST_LOGIN_URL", ""));
+        loginRaw = Reader.path("AREST_LOGIN", "");
+        loginUrl = Reader.path("AREST_LOGIN_URL", "");
+        login();
         // The registry's own store, outside the package like every App's.
         String dir = Reader.path("AREST_REGISTRY_STORE", System.getProperty("user.home").replace('\\', '/') + "/.arest/registry").replace('\\', '/');
         Reader.load(lambda);
@@ -223,7 +246,7 @@ public class Router {
                 return text(id, (String) r[0], (Boolean) r[1]);
             }
             // the caller is this router's login and no client's word: a call that names another caller is asked as this one
-            a.put("caller", login);
+            a.put("caller", login());
             Map<?, ?> r = x.request("tools/call", Serve.obj("name", name, "arguments", a));
             if (r.get("error") != null) return text(id, String.valueOf(((Map<?, ?>) r.get("error")).get("message")), true);
             Map<?, ?> result = (Map<?, ?>) r.get("result");

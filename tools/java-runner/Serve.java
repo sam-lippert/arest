@@ -50,6 +50,8 @@ public class Serve {
     }
 
     public static void main(String[] args) throws Exception {
+        Router.loginRaw = Reader.path("AREST_LOGIN", "");
+        Router.loginUrl = Reader.path("AREST_LOGIN_URL", "");
         // stdout is the protocol's; anything a registration prints goes to stderr
         System.setOut(System.err);
         long t0 = System.nanoTime();
@@ -75,9 +77,6 @@ public class Serve {
             Object given = args.length > 3 ? Gui.Json.parse(args[3]) : new LinkedHashMap<String, Object>();
             Map<String, Object> a = new LinkedHashMap<String, Object>();
             if (given instanceof Map) for (Map.Entry<?, ?> e : ((Map<?, ?>) given).entrySet()) a.put(String.valueOf(e.getKey()), e.getValue());
-            // the caller is whoever runs this, by AREST_LOGIN (a credential where AREST_LOGIN_URL vouches for it,
-            // Router.loginOf), and not what the call's JSON names: a person adds a fact as themselves and no one else
-            a.put("caller", Router.loginOf(Reader.path("AREST_LOGIN", ""), Reader.path("AREST_LOGIN_URL", "")));
             call.put("arguments", a);
             long t1 = System.nanoTime();
             Object[] out = call(call);
@@ -270,7 +269,9 @@ public class Serve {
     static Object[] call(Map<?, ?> p) {
         String name = String.valueOf(p.get("name"));
         Map<?, ?> a = p.get("arguments") instanceof Map ? (Map<?, ?>) p.get("arguments") : new LinkedHashMap<String, Object>();
-        String caller = a.get("caller") == null ? "" : String.valueOf(a.get("caller"));
+        // the caller is this process's login (Router.login: AREST_LOGIN, a credential where AREST_LOGIN_URL vouches for
+        // it), whatever the call names; a router in front passes the same login it was started with
+        String caller = Router.login();
         Perform.mark(caller);
         Object[] out;
         if ("fact".equals(name)) {

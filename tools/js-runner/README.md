@@ -28,7 +28,7 @@ strategy a host keeps is one every other host must keep too, so speed belongs in
 
       bun router.js                                              # as java Router
 
-`AREST_REGISTRY` names the registry package and `AREST_LOGIN` the caller a call names when it names none.
+`AREST_REGISTRY` names the registry package and `AREST_LOGIN` the caller of every MCP call, whatever a call names. A credential login (`AREST_LOGIN_URL`) is the Java host's; this one does not start with one. Over HTTP the caller is still the `x-arest-caller` header, trusted from this machine only, until the generated interface signs a person in.
 
 `AREST_LAMBDA`, `AREST_TESTS`, `AREST_SCENARIOS` and `AREST_CARRIERS` name the files, as for the Java host.
 
