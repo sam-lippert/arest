@@ -96,8 +96,12 @@ DEF("tpl:filter",
                       S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(1), K(A("upper")))), S(A("COMP"), A("lex:up"), A("tpl:str"), N(2)),
                          S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(1), K(A("msgid")))), S(A("COMP"), A("tpl:msgid"), A("tpl:str"), N(2)),
                             S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(1), K(A("addr")))), S(A("COMP"), A("tpl:addr"), A("tpl:str"), N(2)),
-                               S(A("CONS"), N(1))))))))))));
+                               S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(1), K(A("path")))), S(A("COMP"), A("tpl:path"), A("tpl:str"), N(2)),
+                                  S(A("CONS"), N(1)))))))))))));
 DOC("AND A PATH OF A FETCHED ROW TAKES THE SAME FILTERS. A federation reads values out of JSON the way a template reads them out of facts, so the filters are one set: `lower` for an email the store keys by, and `iso` for a Unix time -- a source`s created, trial_end, cancel_at -- rendered as the UTC ISO-8601 the store`s timestamps are. The calendar is Hinnant`s days-from-civil inverse over + - * and the truncating /, exact for every day since 1970, checked against the host`s own clock on the epoch, a leap day of a century leap year, the last second of a year and 2100. Anything that is not a whole number of seconds is a hole, never a guess.");
+DOC("THE PATH OF A URL. A federation that lists pages by URL keys them by the path the site serves them at, so `path` answers what follows a URL`s scheme and host, from its slash: https://docs.x/v2/products/rates is /v2/products/rates, a URL with no path is /, and a text with no scheme is as it was.");
+DEF("tpl:path",
+    S(A("COND"), S(A("COMP"), A("read:endswith"), S(A("CONS"), K(S(A(":"))), S(A("COMP"), A("chars"), N(1), A("fed:split"), S(A("CONS"), K(A("/")), A("id"))))), S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("CONS"), K(A("/")), S(A("COMP"), A("implode"), S(A("CONS"), K(A("/")), S(A("COMP"), A("theta:drop"), S(A("CONS"), S(A("COMP"), A("fed:split"), S(A("CONS"), K(A("/")), A("id"))), K(N(3))))))))), A("id")));
 DEF("tpl:digits",
     S(A("COND"), S(A("COMP"), A("null"), A("chars")), K(A("F")),
        S(A("COMP"), A("fp:and_all"),

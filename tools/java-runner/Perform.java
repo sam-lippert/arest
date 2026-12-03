@@ -115,7 +115,7 @@ final class Perform {
         boolean notPerformed;
         int status;
         Object body;
-        String text = "", method = "", url = "";
+        String text = "", method = "", url = "", contentType;
     }
 
     static String enc(String s) {
@@ -168,6 +168,7 @@ final class Perform {
                 try (OutputStream o = c.getOutputStream()) { o.write(sendBody.getBytes(StandardCharsets.UTF_8)); }
             }
             code = c.getResponseCode();
+            g.contentType = c.getContentType();
             text = new String(all(code >= 400 ? c.getErrorStream() : c.getInputStream()), StandardCharsets.UTF_8);
             c.disconnect();
         } catch (Exception e) {
@@ -186,8 +187,14 @@ final class Perform {
             g.text = g.method + " " + g.url + " answered " + code + ": " + (text.length() > 300 ? text.substring(0, 300) : text);
             return g;
         }
+        // a JSON body is a document; a body the service says is plain text or markdown (an llms.txt) is handed to lambda as
+        // its text, which fed:page reads by its lines; any other body that does not parse is refused as before
         try { g.body = Gui.fromJson(Gui.Json.parse(text)); }
-        catch (RuntimeException e) { g.status = 502; g.text = g.method + " " + g.url + " answered a body that is not JSON"; return g; }
+        catch (RuntimeException e) {
+            String type = g.contentType == null ? "" : g.contentType.toLowerCase();
+            if (type.startsWith("text/plain") || type.startsWith("text/markdown")) g.body = text;
+            else { g.status = 502; g.text = g.method + " " + g.url + " answered a body that is not JSON"; return g; }
+        }
         g.status = 200;
         return g;
     }
