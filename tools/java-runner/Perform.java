@@ -454,7 +454,7 @@ final class Perform {
                 c.setRequestProperty(h.getKey(), h.getValue());
                 if ("content-type".equalsIgnoreCase(h.getKey())) typed = true;
             }
-            if (!"GET".equals(method) && !"HEAD".equals(method)) {
+            if (!"GET".equals(method) && !"HEAD".equals(method) && !json.isEmpty()) {
                 if (!typed) c.setRequestProperty("Content-Type", "application/json");
                 c.setDoOutput(true);
                 try (OutputStream o = c.getOutputStream()) { o.write(json.getBytes(StandardCharsets.UTF_8)); }
@@ -525,9 +525,17 @@ final class Perform {
         String method = call.length > 0 ? atom(call[0]) : "", address = call.length > 1 ? atom(call[1]) : "";
         if (method.isEmpty() || address.isEmpty()) { lines.add("refused: the model does not fully address this call"); return null; }
         StringBuilder qs = new StringBuilder();
-        for (Object q : seq(Arest.Ev("perform:params_of", new Object[] { fn, entity, read }))) {
+        Object[] params = seq(Arest.Ev("perform:params_of", new Object[] { fn, entity, read }));
+        for (Object q : params) {
             Object[] p = seq(q);
             if (p[1] instanceof Object[]) { lines.add("refused: declared query parameter '" + p[0] + "' has no fact to fill it"); return null; }
+        }
+        // the path names its subject where the service addresses it there; what fills a brace is not sent again
+        Object[] addr = seq(Arest.Ev("perform:addr_fill", new Object[] { address, params }));
+        address = atom(addr[0]);
+        if (address.isEmpty()) { lines.add("refused: a brace in the call's path has no parameter to fill it"); return null; }
+        for (Object q : seq(addr[1])) {
+            Object[] p = seq(q);
             if (qs.length() > 0) qs.append('&');
             qs.append(enc(String.valueOf(p[0]))).append('=').append(enc(String.valueOf(p[1])));
         }
@@ -564,7 +572,8 @@ final class Perform {
             setPath(body, path, numeric.contains(path) ? (Object) Long.valueOf(String.valueOf(p[1])) : (Object) String.valueOf(p[1]));
             filled.add(path);
         }
-        String json = Gui.Json.write(body);
+        // a DELETE that sends no field sends no body, since a service may refuse one; any other call sends at least {}
+        String json = body.isEmpty() && "DELETE".equals(method) ? "" : Gui.Json.write(body);
         Object subject = Arest.Ev("perform:subject_of", new Object[] { fn, entity, read });
         String subj = subject instanceof Object[] ? entity : String.valueOf(subject);
         for (Object ft : seq(Arest.Ev("main:pf_creates", new Object[] { fn, read }))) c.ceiling.add(atom(ft));

@@ -1175,6 +1175,28 @@ DEF("perform:q_row",
     S(A("CONS"), S(A("COMP"), N(1), N(1)), A("perform:role_ft"), S(A("COMP"), N(2), N(1)), S(A("COMP"), N(3), N(1))));
 DEF("perform:role_ft",
     S(A("COMP"), S(A("COND"), A("null"), K(A("#")), S(A("COMP"), N(1), N(1))), S(A("COMP"), A("derive:filter_sel"), S(A("CONS"), S(A("CONS"), K(N(2)), S(A("COMP"), N(2), N(1))), S(A("COMP"), A("system:pop_rows"), S(A("CONS"), K(A("FactTypeHasRole")), N(2)))))));
+DOC("A PERFORMED CALL NAMES ITS SUBJECT IN ITS PATH where the service addresses it there, as a read does (fed:fill_addr): DELETE /v1/subscriptions/{subscription} cancels that subscription. The path was sent as written, so a call about one thing under another could not be made. <address, <<Query Parameter, value>...>> to <the address with each brace filled by the Query Parameter of its name, its value encoded as a path segment, and the parameters no brace took>. A brace no parameter fills leaves the call unaddressed, an empty address, which the host refuses: a call is not sent to a path with a hole in it. A parameter is not sent again as a query once a brace, {name} or {name|filter}, has taken it.");
+DEF("perform:addr_fill",
+    S(A("COND"), S(A("COMP"), A("fed:istpl"), N(1)),
+       S(A("COMP"), A("perform:addr_filled"), S(A("CONS"), N(1), N(2), S(A("COMP"), A("tpl:fill"), S(A("CONS"), N(1), S(A("COMP"), S(A("ALPHA"), A("perform:seg_pair")), N(2)))))),
+       A("id")));
+DOC("<address, pairs, the address filled, or nothing where a brace was left> to the call`s address and the pairs left to send as its query.");
+DEF("perform:addr_filled",
+    S(A("COND"), S(A("COMP"), A("null"), N(3)), S(A("CONS"), K(A("")), N(2)),
+       S(A("CONS"), N(3), S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), A("perform:addr_takes"), K(PHI()), S(A("CONS"), N(2)))), A("distl"), S(A("CONS"), N(1), N(2))))));
+DOC("<address, <Query Parameter, value>> to whether a brace of the address names the parameter, plain or with a filter.");
+DEF("perform:addr_takes",
+    S(A("COND"), S(A("COMP"), A("cn:contains"), S(A("CONS"), N(1), S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("CONS"), K(A("{")), S(A("COMP"), N(1), N(2)), K(A("}"))))))), K(A("T")),
+       S(A("COMP"), A("cn:contains"), S(A("CONS"), N(1), S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("CONS"), K(A("{")), S(A("COMP"), N(1), N(2)), K(A("|")))))))));
+DOC("A VALUE IN A PATH IS ONE SEGMENT. <Query Parameter, value> to the pair with its value encoded so that no character of it ends the segment or starts a query or fragment: a value of the store`s cannot address another resource by carrying a slash.");
+DEF("perform:seg_pair",
+    S(A("CONS"), N(1), S(A("COND"), S(A("COMP"), A("atom"), N(2)), S(A("COMP"), A("perform:seg_enc"), N(2)), N(2))));
+DEF("perform:seg_table", K(S(S(A("%"), A("%25")), S(A("/"), A("%2F")), S(A("?"), A("%3F")), S(A("#"), A("%23")), S(A("&"), A("%26")), S(A("+"), A("%2B")), S(A(" "), A("%20")), S(A("\""), A("%22")))));
+DEF("perform:seg_enc1",
+    S(A("COND"), S(A("COMP"), A("null"), S(A("COMP"), A("theta:find_desc"), S(A("CONS"), A("id"), A("perform:seg_table")))), A("id"),
+       S(A("COMP"), N(2), S(A("COMP"), A("theta:find_desc"), S(A("CONS"), A("id"), A("perform:seg_table"))))));
+DEF("perform:seg_enc",
+    S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("COMP"), S(A("ALPHA"), A("perform:seg_enc1")), A("chars")))));
 DEF("perform:params_of",
     S(A("COMP"), A("main:cat0"),
        S(A("CONS"),
