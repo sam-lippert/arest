@@ -1755,8 +1755,17 @@ DEF("k:obj_ok",
 DOC("<request, row> to the answer of the one create or replace it names.");
 DEF("k:obj_w",
     S(A("COMP"), A("k:as_w"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(4), N(1)), S(A("CONS"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(2), N(1)), K(A("POST")))), K(A("create")), K(A("replace"))), S(A("COMP"), A("k:obj_row"), S(A("CONS"), S(A("COMP"), N(2), N(1)), S(A("COMP"), A("main:noun"), S(A("COMP"), N(3), N(1))), N(2)))))));
-DOC("<store, caller, argv>, as main:as: a writing verb goes through SYSTEM, its caller gated as a write is, and each control is restricted to that caller; every other verb stays with main:as, a read over the same frozen store.");
+DOC("A CALLER WHO SIGNS IN BY EMAIL IS THE USER THAT HAS IT, FOR EVERY VERB. k:caller_user resolved a login to its User in the kernel`s own gate, but main:as and lambda`s gates (auth:authorized, which looks the caller up in the fact type the app designates, such as User is authorized) were handed the login as it came, so once Users were keyed by their accounts` ids, a caller signed in by email was no User and was refused every write and read. <store, caller, argv> to k:as0 over the same, the caller the User whose Email it is where one is (k:as_caller).");
 DEF("k:as",
+    S(A("COMP"), A("k:as0"), S(A("CONS"), N(1), A("k:as_caller"), N(3))));
+DOC("<store, caller, argv> to the caller as k:caller_of asks it over the store`s D, and as it came over a store with none.");
+DEF("k:as_caller",
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("k:cell"), S(A("CONS"), K(A("KD")), N(1))), K(A("#")))), N(2), S(A("COMP"), A("k:caller_of"), S(A("CONS"), N(2), S(A("COMP"), A("k:cell"), S(A("CONS"), K(A("KD")), N(1)))))));
+DOC("<caller, D> to the User that has the caller as its Email, and to the caller itself where no User has it: a caller named by id, or anonymous.");
+DEF("k:caller_of",
+    S(A("COMP"), S(A("COND"), S(A("COMP"), A("null"), N(2)), N(1), N(2)), S(A("CONS"), N(1), S(A("COMP"), A("k:assoc"), S(A("CONS"), N(1), S(A("COMP"), S(A("ALPHA"), S(A("CONS"), N(2), N(1))), A("k:p_rows"), S(A("CONS"), K(A("UserHasEmail")), N(2))))))));
+DOC("<store, caller, argv>, as main:as: a writing verb goes through SYSTEM, its caller gated as a write is, and each control is restricted to that caller; every other verb stays with main:as, a read over the same frozen store.");
+DEF("k:as0",
     S(A("COND"), A("k:as_shape_bad"), A("k:as_malformed"), S(A("COND"), A("k:as_ours"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("auth:gate_verb"), K(A("")))), A("k:as_write"), A("main:as")), S(A("COND"), A("k:as_syncp"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("auth:gate_verb"), K(A("")))), A("k:as_sync"), A("main:as")), S(A("COND"), A("k:as_drivep"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("auth:gate_verb"), K(A("")))), A("k:as_drive"), A("main:as")), S(A("COND"), A("k:ctl_ok"), A("k:ctl"), A("main:as")))))));
 DOC("AN ANSWERED SEAM WRITES THROUGH SYSTEM. drive handed an answer, an object with facts, asserted its rows by lambda`s assert, which over a store served from its database writes rows and not what a write owes beside them: a judge`s verdicts, five facts of a Violation each, were lost while the Completion`s three were kept. Here lambda makes the rows (drive:rows: the Completion`s and the answer`s, each fact type and its players one fact) and they are one change of SYSTEM, as an assert`s facts are (k:as_assert), judged, moved and answered as an assert is. A drive asking its question, with no facts, stays with main:as, which answers it and writes nothing. <store, caller, argv>.");
 DEF("k:as_drivep",
