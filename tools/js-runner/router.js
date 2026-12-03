@@ -51,28 +51,39 @@ class App {
 
   alive() { return this.proc !== null && this.proc.running; }
 
-  // apps_check: the app's server is stopped, because the check writes the store it holds, and the command line runs
-  // lambda's `apps_check <package directory> <store directory>` in the package. Which readings, in what order and where they land are
-  // lambda's; this starts the process and answers <how it ended, whether it failed>. The call is held open until then, so
-  // the client shows it running, and what it has come to is sent for the token the call carries.
-  async check(token) {
+  // apps_check: the command line runs lambda's `apps_check <package directory> <store directory>` in the package, which
+  // reads the readings and writes nothing, so the app's server goes on serving. What it says is lambda's; this starts the
+  // process and answers <how it ended, whether it failed>. The call is held open until then, so the client shows it
+  // running, and what it has come to is sent for the token the call carries.
+  check(token) { return this.run(token, "apps_check", false); }
+
+  // apps_compile: lambda's `apps_install`, which writes the store, so the app's server is stopped while it runs and
+  // started over the store it leaves; a refused install leaves the store as it was and the server stopped.
+  async compile(token) {
+    const said = await this.run(token, "apps_install", true);
+    if (said[1]) return said;
+    await this.start();
+    return [said[0] + " | " + say("router:compiled", this.name, this.dir), false];
+  }
+
+  async run(token, verb, writes) {
     if (this.busy !== null) return [say("router:busy", this.name, this.busy), true];
-    await this.stop();
-    this.busy = "checking";
+    if (writes) await this.stop();
+    this.busy = writes ? "installing" : "checking";
     this.note = "";
     const pkg = this.pkg;
     fs.mkdirSync(this.dir, { recursive: true });
     const root = slash(nodePath.dirname(lambda));
-    const logPath = this.dir + "/check.log";
+    const logPath = this.dir + (writes ? "/install.log" : "/check.log");
     const log = fs.openSync(logPath, "w");
     const env = Object.assign({}, process.env, { AREST_LAMBDA: lambda, AREST_TESTS: root + "/arest.tests",
       AREST_SCENARIOS: root + "/engine/shared/scenarios.canon", AREST_CARRIERS: root + "/tools/base" });
-    const p = spawn(process.execPath, [__dirname + "/program.js", "apps_check", pkg, this.dir], { cwd: pkg, env, stdio: ["ignore", log, log] });
+    const p = spawn(process.execPath, [__dirname + "/program.js", verb, pkg, this.dir], { cwd: pkg, env, stdio: ["ignore", log, log] });
     const from = Date.now();
     let built = 0;  // the build is renamed to the store at the end
     const tick = token === undefined ? null : setInterval(() => {
       const s = Math.floor((Date.now() - from) / 1000);
-      try { built = Math.max(built, fs.statSync(this.dir + "/store.db.build").size >> 20); } catch (e) { }
+      if (writes) try { built = Math.max(built, fs.statSync(this.dir + "/store.db.build").size >> 20); } catch (e) { }
       process.stdout.write(JSON.stringify({ jsonrpc: "2.0", method: "notifications/progress", params: { progressToken: token, progress: s,
         message: say("router:progress", this.name, BigInt(s), BigInt(built)) } }) + "\n");
     }, 5000);
@@ -83,25 +94,16 @@ class App {
       try {
         let lines = fs.readFileSync(logPath, "utf8").split(/\r?\n/);
         if (lines.length && lines[lines.length - 1] === "") lines.pop();
-        // a failure's note is what failed: its last lines less stack frames, so an exception's own line, which a trace
-        // puts above its frames, is in it, each line cut to 600 characters
-        if (code !== 0) lines = lines.filter((l) => !/^\s+at /.test(l) && !/^\s*\.\.\. \d+ more$/.test(l)).map((l) => l.slice(0, 600));
-        tail = lines.slice(Math.max(0, lines.length - (code === 0 ? 1 : 6))).join(" | ");
+        // the note is what the verb said, less stack frames, so an exception's own line, which a trace puts above its
+        // frames, is in it: every line of a check, whose answer is its lines, and of an install that ends; the last six
+        // of an install that fails; each cut to 600 characters
+        lines = lines.filter((l) => !/^\s+at /.test(l) && !/^\s*\.\.\. \d+ more$/.test(l)).map((l) => l.slice(0, 600));
+        tail = lines.slice(Math.max(0, lines.length - (code === 0 || !writes ? 40 : 6))).join(" | ");
       } catch (e) { }
       this.busy = null;
-      this.note = say("router:check_note", BigInt(code === null ? -1 : code), tail);
+      this.note = say("router:check_note", BigInt(code === null ? -1 : code), tail, verb);
       resolve([this.note, code !== 0]);
     }));
-  }
-
-  // apps_compile: this host reads lambda and the store's carriers when a server starts, so compiling the app is
-  // starting its server again over the store apps_check wrote.
-  async compile() {
-    if (this.busy !== null) return say("router:busy", this.name, this.busy);
-    await this.stop();
-    this.note = "";
-    await this.start();
-    return say("router:compiled", this.name, this.dir);
   }
 
   status() {
@@ -118,7 +120,8 @@ class App {
   async start() {
     if (this.alive()) return;
     if (this.starting) return this.starting;
-    if (this.busy !== null) throw new Error(say("router:start_busy", this.name, this.busy));
+    // only an install holds the store; a check reads the readings and the app goes on being served beside it
+    if (this.busy === "installing") throw new Error(say("router:start_busy", this.name, this.busy));
     this.error = null;
     if (!fs.existsSync(this.dir + "/store.db")) throw new Error(say("router:no_store", this.name, this.dir));
     const log = fs.openSync(this.dir + "/serve.log", "w");
@@ -207,7 +210,7 @@ async function handle1(msg) {
     const x = APPS.get(app);
     if (!x) return text(id, say("router:no_app", app, names()), true);
     if (name === "apps_check") { const r = await x.check(isObj(p._meta) ? p._meta.progressToken : undefined); return text(id, r[0], r[1]); }
-    if (name === "apps_compile") return text(id, await x.compile(), false);
+    if (name === "apps_compile") { const r = await x.compile(isObj(p._meta) ? p._meta.progressToken : undefined); return text(id, r[0], r[1]); }
     if (a.caller == null) a.caller = login;
     const r = await x.request("tools/call", { name, arguments: a });
     if (r.error != null) return text(id, String(r.error.message), true);

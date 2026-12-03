@@ -4,7 +4,7 @@
 # script/Deploy.s.sol is lambda's to generate, asked through any host's
 # program (the Rust host by default; HOST names another). `make gen` is
 # two steps: the readings are checked as a small library package over the
-# metamodel's base (apps_check, as an app is), which leaves its store, then
+# metamodel's base (apps_install, as an app is), which leaves its store, then
 # lambda is asked, over that store, for the
 # contracts (solidity <Object Type...>) and the Foundry script that makes
 # them (solidity-deploy <Object Type...>). With no object types named,
@@ -37,7 +37,7 @@ gen-store: ## Check readings/ as a library package over the metamodel's base, le
 	cp $(CURDIR)/$(READINGS)/*.md $(STORE)/pkg/
 	printf '{ "name": "contracts-readings", "version": "0.0.0", "private": true, "kind": "library" }
 ' > $(STORE)/pkg/package.json
-	$(LAMBDA) AREST_CARRIERS=$(BASE) $(HOST) apps_check $(STORE)/pkg $(STORE)/db
+	$(LAMBDA) AREST_CARRIERS=$(BASE) $(HOST) apps_install $(STORE)/pkg $(STORE)/db
 
 gen-contracts: gen-store ## Regenerate src/Generated.sol only
 	$(LAMBDA) AREST_CARRIERS=$(STORE)/db $(HOST) solidity $(OBJECTS) > $(CURDIR)/src/Generated.sol.build && mv $(CURDIR)/src/Generated.sol.build $(CURDIR)/src/Generated.sol

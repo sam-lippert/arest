@@ -79,9 +79,9 @@ App has Package Directory.
 App has Serving Status.
   Each App has at most one Serving Status.
 
-<!-- AND WHERE ITS STORE IS. The store and the carriers its check writes live in
+<!-- AND WHERE ITS STORE IS. The store and the carriers its install writes live in
      this directory, outside the package, so a repository holds the readings and
-     nothing a check or a server writes. The router hands it to apps_check and
+     nothing an install or a server writes. The router hands it to apps_install and
      serves the App from it; unique because one store is one App's. -->
 App has Store Directory.
   Each App has exactly one Store Directory.

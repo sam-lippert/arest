@@ -187,11 +187,12 @@ public class Router {
             String app = a.get("app") == null ? "" : String.valueOf(a.remove("app"));
             App x = APPS.get(app);
             if (x == null) return text(id, say("router:no_app", app, names()), true);
-            if ("apps_check".equals(name)) {
+            if ("apps_check".equals(name) || "apps_compile".equals(name)) {
                 Object meta = p.get("_meta");
-                return text(id, x.check(meta instanceof Map ? ((Map<?, ?>) meta).get("progressToken") : null), x.failed);
+                Object token = meta instanceof Map ? ((Map<?, ?>) meta).get("progressToken") : null;
+                Object[] r = "apps_check".equals(name) ? x.check(token) : x.compile(token);
+                return text(id, (String) r[0], (Boolean) r[1]);
             }
-            if ("apps_compile".equals(name)) return text(id, x.compile(), false);
             if (!a.containsKey("caller") || a.get("caller") == null) a.put("caller", login);
             Map<?, ?> r = x.request("tools/call", Serve.obj("name", name, "arguments", a));
             if (r.get("error") != null) return text(id, String.valueOf(((Map<?, ?>) r.get("error")).get("message")), true);
@@ -258,16 +259,30 @@ public class Router {
 
         App(String name, String pkg, String dir, String classes) { this.name = name; this.pkg = pkg; this.dir = dir; this.classes = classes; }
 
-        // apps_check: the app's server is stopped, because the check writes the store it holds, and the command
-        // line runs lambda's `apps_check <package directory> <store directory>` in the package. Which readings, in what order and
-        // where they land are lambda's; this starts the process and answers how it ended. The call is held open until
-        // then, so the client shows it running, and what it has come to is sent for the token the call carries.
-        String check(Object token) throws Exception {
+        // apps_check: the command line runs lambda's `apps_check <package directory> <store directory>` in the package,
+        // which reads the readings and writes nothing, so the app's server goes on serving. What it says is lambda's;
+        // this starts the process and answers how it ended. The call is held open until then, so the client shows it
+        // running, and what it has come to is sent for the token the call carries.
+        // Each answers <what it said, whether it failed>, its own, so a call that ends beside another does not take its verdict.
+        Object[] check(Object token) throws Exception { return run(token, "apps_check", false); }
+
+        // apps_compile: lambda's `apps_install`, which writes the store, so the app's server is stopped while it runs and
+        // started over the store it leaves; a refused install leaves the store as it was and the server stopped, and an
+        // install still running when the router closes is left to finish, the server not started under it.
+        Object[] compile(Object token) throws Exception {
+            Object[] said = run(token, "apps_install", true);
+            if ((Boolean) said[1] || said.length > 2) return new Object[] { said[0], said[1] };
+            synchronized (this) { start(); }
+            return new Object[] { said[0] + " | " + say("router:compiled", name, dir), false };
+        }
+
+        // <what it said, whether it failed>, and a third element where the process still runs as the router closes
+        Object[] run(Object token, String verb, boolean writes) throws Exception {
             final Process p;
             final Thread w;
             synchronized (this) {
-                if (busy != null) { failed = true; return say("router:busy", name, busy); }
-                Object[] started = startCheck();
+                if (busy != null) { failed = true; return new Object[] { say("router:busy", name, busy), true }; }
+                Object[] started = startCheck(verb, writes);
                 p = (Process) started[0];
                 w = (Thread) started[1];
             }
@@ -276,33 +291,34 @@ public class Router {
             while (!closing && !p.waitFor(5, TimeUnit.SECONDS)) {
                 if (token == null) continue;
                 long s = (System.currentTimeMillis() - from) / 1000;
-                most = Math.max(most, built.length() >> 20);  // the build is renamed to the store at the end
+                if (writes) most = Math.max(most, built.length() >> 20);  // the build is renamed to the store at the end
                 Object line = Serve.obj("jsonrpc", "2.0", "method", "notifications/progress", "params",
                     Serve.obj("progressToken", token, "progress", s, "message", say("router:progress", name, s, most)));
                 synchronized (OUT) { OUT.println(Gui.Json.write(line)); }
             }
-            if (p.isAlive()) { failed = false; return say("router:checking", name, pkg, dir); }
+            if (p.isAlive()) { failed = false; return new Object[] { say("router:checking", name, pkg, dir, verb), false, "running" }; }
             w.join();
-            failed = p.exitValue() != 0;
-            return note;
+            boolean bad = p.exitValue() != 0;
+            failed = bad;
+            synchronized (this) { return new Object[] { note, bad }; }
         }
 
-        synchronized Object[] startCheck() throws Exception {
-            stop();
-            busy = "checking";
+        synchronized Object[] startCheck(String verb, boolean writes) throws Exception {
+            if (writes) stop();
+            busy = writes ? "installing" : "checking";
             note = "";
             new File(dir).mkdirs();
             String root = new File(lambda).getParent().replace('\\', '/');
             String jvm = System.getProperty("java.home") + File.separator + "bin" + File.separator + "java";
             ProcessBuilder pb = new ProcessBuilder(jvm, "-Xmx" + Reader.path("AREST_APP_HEAP", "2g"), "-Xss512m",
-                "-cp", System.getProperty("java.class.path"), "Program", "apps_check", pkg, dir);
+                "-cp", System.getProperty("java.class.path"), "Program", verb, pkg, dir);
             pb.directory(new File(pkg));
             pb.environment().put("AREST_LAMBDA", lambda);
             pb.environment().put("AREST_TESTS", root + "/arest.tests");
             pb.environment().put("AREST_SCENARIOS", root + "/engine/shared/scenarios.canon");
             pb.environment().put("AREST_CARRIERS", root + "/tools/base");
             pb.environment().put("AREST_KERNEL", kernel);
-            final File log = new File(dir, "check.log");
+            final File log = new File(dir, verb.equals("apps_check") ? "check.log" : "install.log");
             pb.redirectErrorStream(true);
             pb.redirectOutput(log);
             final Process p = pb.start();
@@ -312,15 +328,17 @@ public class Router {
                 String tail = "";
                 try {
                     List<String> lines = java.nio.file.Files.readAllLines(log.toPath(), StandardCharsets.UTF_8);
-                    // a failure's note is what failed: its last lines less stack frames, so an exception's own line,
-                    // which a trace puts above its frames, is in it, each line cut to 600 characters
-                    if (code != 0) lines = lines.stream().filter(l -> !l.matches("\\s+at .*") && !l.matches("\\s*\\.\\.\\. \\d+ more"))
+                    // the note is what the verb said, less the logger's lines and stack frames, so an exception's own line,
+                    // which a trace puts above its frames, is in it: every line of a check, whose answer is its lines and
+                    // which fails by what it says, and of an install that ends; the last six of an install that fails;
+                    // each cut to 600 characters
+                    lines = lines.stream().filter(l -> !l.startsWith("SLF4J") && !l.matches("\\s+at .*") && !l.matches("\\s*\\.\\.\\. \\d+ more"))
                         .map(l -> l.length() > 600 ? l.substring(0, 600) : l).collect(java.util.stream.Collectors.toList());
-                    tail = String.join(" | ", lines.subList(Math.max(0, lines.size() - (code == 0 ? 1 : 6)), lines.size()));
+                    tail = String.join(" | ", lines.subList(Math.max(0, lines.size() - (code == 0 || !writes ? 40 : 6)), lines.size()));
                 } catch (Exception e) { }
                 synchronized (App.this) {
                     busy = null;
-                    note = say("router:check_note", (long) code, tail);
+                    note = say("router:check_note", (long) code, tail, verb);
                 }
             });
             w.setDaemon(true);
@@ -328,15 +346,6 @@ public class Router {
             return new Object[] { p, w };
         }
 
-        // apps_compile: this host reads lambda and the store when a server starts, so compiling the
-        // app is starting its server again over the store apps_check wrote.
-        synchronized String compile() throws Exception {
-            if (busy != null) return say("router:busy", name, busy);
-            stop();
-            note = "";
-            start();
-            return say("router:compiled", name, dir);
-        }
 
         synchronized String status() {
             if (busy != null) return busy;
@@ -369,8 +378,9 @@ public class Router {
 
         synchronized void start() throws Exception {
             if (proc != null && proc.isAlive() && (code == codeStamp() || !pending.isEmpty())) return;
+            // only an install holds the store; a check reads the readings and the app goes on being served beside it
+            if ("installing".equals(busy)) throw new RuntimeException(say("router:start_busy", name, busy));
             if (proc != null && proc.isAlive()) { System.err.println("router: lambda changed; " + name + " starts over it"); stop(); }
-            if (busy != null) throw new RuntimeException(say("router:start_busy", name, busy));
             error = null;
             if (!new File(dir, "store.db").isFile()) throw new RuntimeException(say("router:no_store", name, dir));
             String java = System.getProperty("java.home") + File.separator + "bin" + File.separator + "java";

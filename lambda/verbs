@@ -1005,9 +1005,9 @@ DOC("<names, tools> to the router`s tools: its own three, then each tool with `a
 DEF("router:tools_of",
     S(A("COMP"), A("cat"), S(A("CONS"), S(A("CONS"), K(S(A("{}"), S(S(A("name"), A("apps")), S(A("description"), A("the resident apps: whether each is serving, and its store's directory")), S(A("inputSchema"), S(A("{}"), S(S(A("type"), A("object")), S(A("properties"), S(A("{}"), PHI())))))))), A("router:check_tool"), A("router:compile_tool")), S(A("COMP"), S(A("ALPHA"), A("router:app_tool")), A("distl"), S(A("CONS"), N(1), N(2))))));
 DEF("router:check_tool",
-    S(A("COMP"), A("router:named_tool"), S(A("CONS"), K(A("apps_check")), K(A("the app's check: its package compiled into its store by lambda's apps_check, from the readings its package.json's dependencies compose, admitted or refused whole; answered when it ends, its progress said while it runs; the next call after it is served over what it admitted")), N(1))));
+    S(A("COMP"), A("router:named_tool"), S(A("CONS"), K(A("apps_check")), K(A("the app's check: its package's readings, as its package.json's dependencies compose them, read as FORML 2 by lambda's apps_check, which says how many of each kind of element they declare and each reading that is not FORML 2 or not one lambda builds, and writes nothing; the app goes on serving while it runs")), N(1))));
 DEF("router:compile_tool",
-    S(A("COMP"), A("router:named_tool"), S(A("CONS"), K(A("apps_compile")), K(A("the app served again, over the store its check wrote")), N(1))));
+    S(A("COMP"), A("router:named_tool"), S(A("CONS"), K(A("apps_compile")), K(A("the app's install: its package's readings put in its store by lambda's apps_install, admitted or refused whole, its server stopped while it runs and served again over what it admitted; answered when it ends, its progress said while it runs")), N(1))));
 DOC("<name, description, names> to a router tool that takes the app alone.");
 DEF("router:named_tool",
     S(A("CONS"), K(A("{}")), S(A("CONS"), S(A("CONS"), K(A("name")), N(1)), S(A("CONS"), K(A("description")), N(2)), S(A("CONS"), K(A("inputSchema")), S(A("COMP"), A("router:schema"), S(A("CONS"), N(3), K(S(A("{}"), PHI())), K(PHI())))))));
@@ -1041,12 +1041,12 @@ DEF("router:start_busy",
 DOC("<app, seconds, megabytes written of the store being built> to what a running check has come to: reading until the store is begun, then building it, with the minutes since it started.");
 DEF("router:progress",
     S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("CONS"), N(1), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(3), K(N(0)))), K(A(": reading its readings, ")), K(A(": building its store, "))), S(A("COMP"), A("system:numtext"), S(A("COMP"), A("/"), S(A("CONS"), N(2), K(N(60))))), K(A(" min")), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(3), K(N(0)))), K(A("")), S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("CONS"), K(A(", ")), S(A("COMP"), A("system:numtext"), N(3)), K(A(" MB written"))))))))));
-DOC("<app, package, store directory> to what is said of a check left running when its caller has gone.");
+DOC("<app, package, store directory, verb> to what is said of a check or an install left running when its caller has gone.");
 DEF("router:checking",
-    S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("CONS"), K(A("checking ")), N(1), K(A(": lambda's apps_check over ")), N(2), K(A(" (its package.json's dependencies), into ")), N(3), K(A("; `apps` reports the result, and the next call after it is served over what it admitted"))))));
-DOC("<exit code, the log`s last lines> to the note a finished check leaves.");
+    S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("CONS"), N(1), K(A(": lambda's ")), N(4), K(A(" over ")), N(2), K(A(" (its package.json's dependencies), for ")), N(3), K(A(", still runs; `apps` reports the result"))))));
+DOC("<exit code, the log`s lines, verb> to the note a finished check or install leaves: what it said, or the last of it where it failed (an install that fails leaves the store as it was).");
 DEF("router:check_note",
-    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(1), K(N(0)))), S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("CONS"), K(A("check ok: ")), N(2)))), S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("CONS"), K(A("check FAILED (exit ")), S(A("COMP"), A("system:numtext"), N(1)), K(A("), the store as it was: ")), N(2))))));
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(1), K(N(0)))), S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("CONS"), N(3), K(A(" ok: ")), N(2)))), S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("CONS"), N(3), K(A(" FAILED (exit ")), S(A("COMP"), A("system:numtext"), N(1)), K(A("): ")), N(2))))));
 DEF("router:compiled",
     S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("CONS"), K(A("compiled ")), N(1), K(A(": serving over ")), N(2), K(A("/store.db"))))));
 DOC("An app`s status words: failed with its error, no store at its directory, and a status with the note its check left.");
@@ -1057,7 +1057,7 @@ DEF("router:no_store_at",
 DEF("router:with_note",
     S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(2), K(A("")))), N(1), S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("CONS"), N(1), K(A(" -- ")), N(2))))));
 DEF("router:no_store",
-    S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("CONS"), N(1), K(A(" has no store at ")), N(2), K(A("/store.db: its check writes it"))))));
+    S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("CONS"), N(1), K(A(" has no store at ")), N(2), K(A("/store.db: apps_compile writes it"))))));
 DOC("<exit code, or running, and the store directory> to the error an app`s server leaves when it exits; <app, directory> to the answer each call it had not answered gets.");
 DEF("router:exited",
     S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("CONS"), K(A("the server exited (")), S(A("COND"), S(A("COMP"), A("system:isnum"), N(1)), S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("CONS"), K(A("exit ")), S(A("COMP"), A("system:numtext"), N(1))))), N(1)), K(A("); see ")), N(2), K(A("/serve.log"))))));
@@ -1116,7 +1116,7 @@ DOC("THE COMMAND LINE`S ONE ENTRY. <cells, address> to what main:on answers: ove
 DEF("main",
     S(A("COMP"), A("main:on"), S(A("CONS"), S(A("COND"), A("main:compiles"), N(1), S(A("COMP"), A("main:boot"), N(1))), N(2))));
 DEF("main:compiles",
-    S(A("COND"), S(A("COMP"), A("null"), N(2)), K(A("F")), S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), N(1), N(2)), K(S(A("compile"), A("compile-store"), A("compile-package"), A("apps_check"), A("compile-within"), A("csdp-draft"), A("rekey")))))));
+    S(A("COND"), S(A("COMP"), A("null"), N(2)), K(A("F")), S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), N(1), N(2)), K(S(A("compile"), A("compile-store"), A("compile-package"), A("apps_check"), A("apps_install"), A("compile-within"), A("csdp-draft"), A("rekey")))))));
 DOC("`rekey <db> <object type> <old>=<new> ...`: migrate:rekey over a store`s database, its answer said.");
 DEF("main:rekey_text",
     S(A("COMP"), A("system:show"), A("migrate:rekey"), S(A("CONS"), S(A("COMP"), N(2), N(2)), S(A("COMP"), N(3), N(2)), S(A("COMP"), S(A("ALPHA"), S(A("COMP"), A("fed:split"), S(A("CONS"), K(A("=")), A("id")))), A("tl"), A("tl"), A("tl"), N(2)))));
@@ -1134,12 +1134,13 @@ DEF("main:on",
        S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(2)), K(A("case")))),
           S(A("CONS"), A("main:case_text"), K(A("T"))),
           S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(2)), K(A("compile")))), A("compile:run"),
-          S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(2)), K(A("apps_check")))), A("compile:run_check"),
+          S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(2)), K(A("apps_check")))), A("compile:read_check"),
+          S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(2)), K(A("apps_install")))), A("compile:run_check"),
           S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(2)), K(A("csdp-draft")))), A("compile:run_csdp"),
           S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(2)), K(A("rekey")))), S(A("CONS"), A("main:rekey_text"), K(A("T"))),
           S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(2)), K(A("compile-package")))), A("compile:run_package"),
           S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), N(1), N(2)), K(S(A("compile-store"), A("compile-within"))))), A("compile:run_stores"),
-          S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(2), K(S(A("solve"))))), S(A("CONS"), S(A("COMP"), A("solve:report"), N(1)), K(A("T"))), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(2), K(S(A("explain"))))), S(A("CONS"), S(A("COMP"), A("solve:explain"), N(1)), K(A("T"))), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(2), K(S(A("cases"))))), S(A("CONS"), S(A("COMP"), A("main:cases_text"), N(1)), K(A("T"))), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(2), K(S(A("witness"))))), S(A("CONS"), S(A("COMP"), A("main:witness_text"), N(1)), K(A("T"))),S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(2), K(S(A("app"))))), S(A("COMP"), A("main:report_text"), S(A("CONS"), K(A("test:app_report")), N(1))), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(2), K(S(A("regress"))))), S(A("COMP"), A("main:regress_text"), N(1)),S(A("COND"), S(A("COMP"), A("null"), N(2)), S(A("COMP"), A("main:report_text"), S(A("CONS"), K(A("test:report")), N(1))), S(A("COND"), S(A("COMP"), A("null"), A("solve:cell"), S(A("CONS"), S(A("COMP"), N(1), N(2)), N(1))), S(A("CONS"), S(A("COMP"), A("implode"), S(A("CONS"), K(A(" ")), S(A("COMP"), A("apndl"), S(A("CONS"), K(A("unknown mode:")), N(2))))), K(A("F"))), A("main:verb_answer"))))))))))))))))))))))));
+          S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(2), K(S(A("solve"))))), S(A("CONS"), S(A("COMP"), A("solve:report"), N(1)), K(A("T"))), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(2), K(S(A("explain"))))), S(A("CONS"), S(A("COMP"), A("solve:explain"), N(1)), K(A("T"))), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(2), K(S(A("cases"))))), S(A("CONS"), S(A("COMP"), A("main:cases_text"), N(1)), K(A("T"))), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(2), K(S(A("witness"))))), S(A("CONS"), S(A("COMP"), A("main:witness_text"), N(1)), K(A("T"))),S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(2), K(S(A("app"))))), S(A("COMP"), A("main:report_text"), S(A("CONS"), K(A("test:app_report")), N(1))), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(2), K(S(A("regress"))))), S(A("COMP"), A("main:regress_text"), N(1)),S(A("COND"), S(A("COMP"), A("null"), N(2)), S(A("COMP"), A("main:report_text"), S(A("CONS"), K(A("test:report")), N(1))), S(A("COND"), S(A("COMP"), A("null"), A("solve:cell"), S(A("CONS"), S(A("COMP"), N(1), N(2)), N(1))), S(A("CONS"), S(A("COMP"), A("implode"), S(A("CONS"), K(A(" ")), S(A("COMP"), A("apndl"), S(A("CONS"), K(A("unknown mode:")), N(2))))), K(A("F"))), A("main:verb_answer")))))))))))))))))))))))));
 DOC("The free-pair collapse, at part-run granularity. rmap:freesubs collapses a free pair's object type names where they stand as WHOLE CELLS; a column name is a compound, so the same collapse must reach the run of lex:parts parts the free rel step contributed. Both walk orders are emitted because the direction is what is free; both map to the pair's representative rendered twice, so the two orders become identical without any ordering step.");
 
 DOC("lex:camel downcases the leading part's first character, so a rendered name has already lost the case a part carried in first position. lex:lwparts compares parts through that loss and nothing else.");
