@@ -9,8 +9,8 @@
 //
 //   bun router.js
 //
-// AREST_LAMBDA names the lambda file, AREST_REGISTRY the registry package, AREST_LOGIN the caller a call names when it
-// names none. AREST_HTTP_PORT, when set, serves HTTP on 127.0.0.1 too: /<app>/<resource> is passed to that app's server
+// AREST_LAMBDA names the lambda file, AREST_REGISTRY the registry package, AREST_LOGIN the caller of every
+// call, whatever a call names (the Java router also takes a credential there, Router.loginOf). AREST_HTTP_PORT, when set, serves HTTP on 127.0.0.1 too: /<app>/<resource> is passed to that app's server
 // as it came (serve.js's HTTP), and the caller is the request's own.
 "use strict";
 const fs = require("fs");
@@ -211,7 +211,8 @@ async function handle1(msg) {
     if (!x) return text(id, say("router:no_app", app, names()), true);
     if (name === "apps_check") { const r = await x.check(isObj(p._meta) ? p._meta.progressToken : undefined); return text(id, r[0], r[1]); }
     if (name === "apps_compile") { const r = await x.compile(isObj(p._meta) ? p._meta.progressToken : undefined); return text(id, r[0], r[1]); }
-    if (a.caller == null) a.caller = login;
+    // the caller is this router's login and no client's word: a call that names another caller is asked as this one
+    a.caller = login;
     const r = await x.request("tools/call", { name, arguments: a });
     if (r.error != null) return text(id, String(r.error.message), true);
     const result = r.result;

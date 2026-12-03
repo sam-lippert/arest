@@ -29,7 +29,7 @@ import java.util.concurrent.atomic.AtomicLong;
 //   java -cp <classes;sqlite-jdbc;slf4j-api> Router
 //
 // AREST_LAMBDA names the lambda file, AREST_REGISTRY the registry package, AREST_REGISTRY_STORE its store
-// directory (by default ~/.arest/registry), AREST_LOGIN the caller a
+// directory (by default ~/.arest/registry), AREST_LOGIN the caller (a credential where AREST_LOGIN_URL names who vouches for it, loginOf) a
 // call names when it names none. AREST_HTTP_PORT, when set, serves HTTP on 127.0.0.1 too: /<app>/<resource>
 // is passed to that app's server as it came (Serve's HTTP), and the caller is the request's own.
 public class Router {
@@ -43,12 +43,41 @@ public class Router {
     static String lambda, login, kernel, registryDb;
     static volatile boolean closing;
 
+    // A LOGIN MAY BE A CREDENTIAL. AREST_LOGIN names the caller; where AREST_LOGIN_URL names an identity provider's
+    // endpoint that answers who holds a credential, AREST_LOGIN is that credential, sent as the Authorization header,
+    // and the login is the id of the user the answer names ($.user.id, else $.id). So a person signs in by their own
+    // key, and the key is neither stored nor printed. A credential the provider does not vouch for is no login: every
+    // call is then anonymous, and the router says so without the credential.
+    static String loginOf(String raw, String url) {
+        if (raw.isEmpty() || url.isEmpty()) return raw;
+        int code = 0;
+        try {
+            java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
+            c.setInstanceFollowRedirects(false);
+            c.setConnectTimeout(15000);
+            c.setReadTimeout(30000);
+            c.setRequestProperty("Authorization", raw);
+            c.setRequestProperty("Accept", "application/json");
+            code = c.getResponseCode();
+            if (code >= 200 && code < 300) {
+                String text;
+                try (java.io.InputStream in = c.getInputStream()) { text = new String(in.readAllBytes(), StandardCharsets.UTF_8); }
+                Object j = Gui.Json.parse(text);
+                Object u = j instanceof Map ? ((Map<?, ?>) j).get("user") : null;
+                Object id = u instanceof Map ? ((Map<?, ?>) u).get("id") : j instanceof Map ? ((Map<?, ?>) j).get("id") : null;
+                if (id != null && !String.valueOf(id).isEmpty()) return String.valueOf(id);
+            }
+        } catch (Exception e) { }
+        System.err.println("router: " + url + " did not vouch for AREST_LOGIN (" + code + "); calls are anonymous");
+        return "";
+    }
+
     public static void main(String[] args) throws Exception {
         System.setOut(System.err);
         String here = "";
         lambda = new File(Reader.path("AREST_LAMBDA", "../../arest")).getCanonicalPath().replace('\\', '/');
         String registry = Reader.path("AREST_REGISTRY", new File(lambda).getParent() + "/tools/js-runner/registry").replace('\\', '/');
-        login = Reader.path("AREST_LOGIN", "");
+        login = loginOf(Reader.path("AREST_LOGIN", ""), Reader.path("AREST_LOGIN_URL", ""));
         // The registry's own store, outside the package like every App's.
         String dir = Reader.path("AREST_REGISTRY_STORE", System.getProperty("user.home").replace('\\', '/') + "/.arest/registry").replace('\\', '/');
         Reader.load(lambda);
@@ -193,7 +222,8 @@ public class Router {
                 Object[] r = "apps_check".equals(name) ? x.check(token) : x.compile(token);
                 return text(id, (String) r[0], (Boolean) r[1]);
             }
-            if (!a.containsKey("caller") || a.get("caller") == null) a.put("caller", login);
+            // the caller is this router's login and no client's word: a call that names another caller is asked as this one
+            a.put("caller", login);
             Map<?, ?> r = x.request("tools/call", Serve.obj("name", name, "arguments", a));
             if (r.get("error") != null) return text(id, String.valueOf(((Map<?, ?>) r.get("error")).get("message")), true);
             Map<?, ?> result = (Map<?, ?>) r.get("result");

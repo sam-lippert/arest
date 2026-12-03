@@ -38,6 +38,7 @@ import java.util.Map;
 //
 //   java Serve <app store directory>                         serve MCP on stdio
 //   java Serve <app store directory> --call <tool> <json>    one call, answered on stdout
+//                                                             as AREST_LOGIN (Router.loginOf)
 //   java Serve <app store directory> --http <port>           serve HTTP on the port, on 127.0.0.1 (AREST_HTTP_HOST names
 //                                                            another address, 0.0.0.0 in a container)
 public class Serve {
@@ -71,7 +72,13 @@ public class Serve {
         if (args.length > 1 && "--call".equals(args[1])) {
             Map<String, Object> call = new LinkedHashMap<String, Object>();
             call.put("name", args[2]);
-            call.put("arguments", args.length > 3 ? Gui.Json.parse(args[3]) : new LinkedHashMap<String, Object>());
+            Object given = args.length > 3 ? Gui.Json.parse(args[3]) : new LinkedHashMap<String, Object>();
+            Map<String, Object> a = new LinkedHashMap<String, Object>();
+            if (given instanceof Map) for (Map.Entry<?, ?> e : ((Map<?, ?>) given).entrySet()) a.put(String.valueOf(e.getKey()), e.getValue());
+            // the caller is whoever runs this, by AREST_LOGIN (a credential where AREST_LOGIN_URL vouches for it,
+            // Router.loginOf), and not what the call's JSON names: a person adds a fact as themselves and no one else
+            a.put("caller", Router.loginOf(Reader.path("AREST_LOGIN", ""), Reader.path("AREST_LOGIN_URL", "")));
+            call.put("arguments", a);
             long t1 = System.nanoTime();
             Object[] out = call(call);
             System.err.println("serve: " + args[2] + " answered in " + (System.nanoTime() - t1) / 1000000 + " ms, status " + out[1]);
