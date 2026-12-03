@@ -49,9 +49,11 @@ public class Router {
     // and the login is the id of the user the answer names ($.user.id, else $.id). So a person signs in by their own
     // key, and the key is neither stored nor printed. A credential the provider does not vouch for is no login: every
     // call is then anonymous, and the router says so without the credential. The provider is asked over https only,
-    // or over http to this machine, so the credential is never sent in the clear.
+    // or over http to this machine, so the credential is never sent in the clear. A login that is a name (no scheme
+    // before it, no space in it) is not sent at all: it is the caller as it stands, whatever AREST_LOGIN_URL names.
     static String loginOf(String raw, String url) {
-        if (raw.isEmpty() || url.isEmpty()) return raw;
+        // a credential has its scheme before it ("<scheme> <key>"); a login with no space in it is a name, and is itself
+        if (raw.isEmpty() || url.isEmpty() || raw.trim().indexOf(' ') < 0) return raw;
         int code = 0;
         String lower = url.toLowerCase();
         if (!lower.startsWith("https://") && !lower.startsWith("http://127.0.0.1") && !lower.startsWith("http://localhost")) {
