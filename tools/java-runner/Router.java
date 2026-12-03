@@ -127,6 +127,9 @@ public class Router {
         Object fact = a.get("fact");
         if (!(fact instanceof Object[]) || ((Object[]) fact).length < 2) return new Object[] { "the fact is its fact type and a value for each of its roles", true };
         String why = a.get("why") == null ? "" : String.valueOf(a.get("why"));
+        // the app the fact is written to starts while the person reads the question, so a yes is written at once rather
+        // than after the app's boot (tens of seconds on a large store)
+        POOL.submit(() -> { try { x.last = System.currentTimeMillis(); x.start(); } catch (Exception e) { } });
         String rid = "arest-ask-" + ASK_SEQ.incrementAndGet();
         java.util.concurrent.CompletableFuture<Map<?, ?>> f = new java.util.concurrent.CompletableFuture<Map<?, ?>>();
         ASKED.put(rid, f);
@@ -165,6 +168,8 @@ public class Router {
         loginRaw = Reader.path("AREST_LOGIN", "");
         loginUrl = Reader.path("AREST_LOGIN_URL", "");
         login();
+        // the person request_fact asks for is vouched for now, beside the boot, and not while they wait on a question
+        POOL.submit(Router::approver);
         // The registry's own store, outside the package like every App's.
         String dir = Reader.path("AREST_REGISTRY_STORE", System.getProperty("user.home").replace('\\', '/') + "/.arest/registry").replace('\\', '/');
         Reader.load(lambda);
