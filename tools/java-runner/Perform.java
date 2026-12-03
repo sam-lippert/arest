@@ -683,9 +683,28 @@ final class Perform {
         if (observed.length > 0) back("recorded what its host resolved to", observed, who, lines);
     }
 
-    /** The verb over a Source: its pages read one request at a time and each handed back through the verb. */
+    /** The verb over each Source it is handed, one after another: each entry is performed as one sync is, and the
+     * answer is each entry's in turn, its status the worst of theirs. An entry after the first was dropped unread. A
+     * Source followed by a map of its bindings is one entry. */
     static Object[] pages(String name, String who, Object[] args) {
-        Object x = args.length > 0 ? args[0] : new Object[0];
+        // several entries are several Sources only where each is one (a name, or a list of a name and its bindings); a
+        // call that hands a Source and then its bindings as a map is one entry, as it always was
+        boolean entries = args.length > 1;
+        for (Object e : args) if (!(e instanceof String) && !(e instanceof Object[])) entries = false;
+        if (!entries) return pagesOne(name, who, args.length > 0 ? args[0] : new Object[0]);
+        List<String> out = new ArrayList<String>();
+        long worst = 200L;
+        for (int i = 0; i < args.length; i++) {
+            Object[] r = pagesOne(name, who, args[i]);
+            long st = r.length > 1 && r[1] instanceof Number ? ((Number) r[1]).longValue() : 200L;
+            if (st > worst) worst = st;
+            out.add("entry " + (i + 1) + " of " + args.length + ": " + String.valueOf(r[0]));
+        }
+        return new Object[] { String.join("\n", out), worst };
+    }
+
+    /** The verb over a Source: its pages read one request at a time and each handed back through the verb. */
+    static Object[] pagesOne(String name, String who, Object x) {
         // a page passed with the call is the answer already in hand, an empty one too (fed:arg)
         if (x instanceof Object[] && ((Object[]) x).length > 3) return Serve.verb(name, who, x);
         Object source = x instanceof Object[] ? (((Object[]) x).length > 0 ? ((Object[]) x)[0] : "") : x;
