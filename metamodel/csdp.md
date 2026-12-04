@@ -171,6 +171,13 @@ It is obligatory that if some User approves some Schema Design then that User is
 State Machine Definition 'CSDP' is for Object Type 'Schema Design'.
 Status 'step1-elementary-facts' is initial in State Machine Definition 'CSDP'.
 Status 'applied' is terminal in State Machine Definition 'CSDP'.
+<!-- A REVISION IS A NEW DESIGN. A process does not loop back: a design sent back for revision ends, revised, and
+     the revision is a Schema Design of its own that revises it, from step 1. -->
+Status 'revised' is defined in State Machine Definition 'CSDP'.
+Status 'revised' is terminal in State Machine Definition 'CSDP'.
+Schema Design revises Schema Design.
+  Each Schema Design revises at most one Schema Design.
+  For each Schema Design, at most one Schema Design revises that Schema Design.
 
 
 Transition 'advance-to-step2' is defined in State Machine Definition 'CSDP'.
@@ -219,7 +226,7 @@ Guard 'additive-schema-design' references Fact Type 'SchemaDesignTakesNothingAwa
 
 Transition 'revise' is defined in State Machine Definition 'CSDP'.
 Transition 'revise' is from Status 'step6-value-subtype'.
-Transition 'revise' is to Status 'step1-elementary-facts'.
+Transition 'revise' is to Status 'revised'.
 Transition 'revise' is triggered by Event Type 'User requests revision of Schema Design'.
 
 Transition 'complete-design' is defined in State Machine Definition 'CSDP'.

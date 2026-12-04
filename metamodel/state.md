@@ -212,6 +212,12 @@ Transition may follow Transition in State Machine Definition. *
   Each Transition, Transition, State Machine Definition combination occurs at most once in the population of Transition may follow Transition in State Machine Definition.
 Status leads to Status in State Machine Definition. *
   Each Status, Status, State Machine Definition combination occurs at most once in the population of Status leads to Status in State Machine Definition.
+<!-- A PROCESS DOES NOT LOOP. A Status no Transition of its machine can lead back to is a process that goes forward:
+     what would have looped is an instance of its own (a retry an attempt, a round a message awaiting its answer, a
+     revision a new design) or a derived fact (escalated while an escalation stands). A Status that leads to itself
+     in its machine is reported; it is a deontic, so a definition that still loops is said to, and is not refused. -->
+Status is reached again in State Machine Definition. *
+  Each Status, State Machine Definition combination occurs at most once in the population of Status is reached again in State Machine Definition.
 
 ### Guard
 
@@ -457,6 +463,8 @@ Predicate 'decide:moore_mealy' has Symbol Name 'decide:moore_mealy'.
 * Status1 leads to Status2 in State Machine Definition1 if Status1 leads to some Status3 in that State Machine Definition1 and that Status3 has sub-machine some State Machine Definition2 and Status2 is leaf initial in that State Machine Definition2.
 
 * Status1 leads to Status3 in State Machine Definition if Status1 leads to some Status2 in that State Machine Definition and that Status2 leads to Status3 in that State Machine Definition.
+* Status is reached again in State Machine Definition iff that Status leads to that Status in that State Machine Definition.
+It is forbidden that some Status is reached again in some State Machine Definition.
 
 
 
