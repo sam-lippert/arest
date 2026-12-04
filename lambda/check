@@ -1084,6 +1084,10 @@ DEF("check:res_ud",
 DEF("check:res_md",
     S(A("COMP"), S(A("COND"), S(A("COMP"), A("check:known"), N(2)), S(A("COMP"), A("check:sc_m"), S(A("CONS"), N(1), S(A("COMP"), S(A("CONS"), N(1), N(4), N(5), S(A("COMP"), A("mcp:tools"), N(1))), N(2)))), N(1)),
        S(A("CONS"), S(A("COMP"), A("check:with_mc"), S(A("ALPHA"), A("check:res_mc")), A("distr"), S(A("CONS"), S(A("COMP"), A("store:fts"), N(1)), N(2))), A("id"))));
+DOC("THE COMPILE JUDGES AN IMPOSSIBLE POPULATION AS IT JUDGES AN ALETHIC SUBSET. <the judge`s tuple, as check:res_sr reads it> to the alethic prohibited rows of state:deontics (read:deo_alethic) to judge: every one, or where the store before was known clean only those reading what moved (check:sc_r), the argument of the write gate. The checks the compile judges by in SQL are the plan`s, and no plan check says one (a write asks it, state:sql_ale, delta:bt_aprohib), so the judge reads them here.");
+DEF("check:res_ap",
+    S(A("COMP"), S(A("COND"), S(A("COMP"), A("check:known"), N(2)), S(A("COMP"), A("check:sc_r"), S(A("CONS"), N(1), S(A("COMP"), A("check:ctx3"), N(2)))), N(1)),
+       S(A("CONS"), S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), A("read:deo_alethic"), S(A("CONS"), A("id")), K(PHI()))), A("cmd:deo_rows"), N(1)), A("id"))));
 DEF("check:res_sr",
     S(A("COMP"), S(A("COND"), S(A("COMP"), A("check:known"), N(2)), S(A("COMP"), A("check:sc_r"), S(A("CONS"), N(1), S(A("COMP"), A("check:ctx3"), N(2)))), N(1)),
        S(A("CONS"), S(A("COMP"), A("check:res_sc"), S(A("CONS"), N(1), N(2))), A("id"))));

@@ -2703,14 +2703,17 @@ DEF("compile:jr_sqls",
 DEF("compile:jr_rows",
     S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COMP"), S(A("ALPHA"), S(A("CONS"), N(1), A("tl"))), A("sqlite:ask"), S(A("CONS"), S(A("COMP"), N(1), N(2)), N(1), S(A("COMP"), N(2), N(2))))), A("distr"), S(A("CONS"), A("compile:jr_sqls"), S(A("CONS"), N(3), S(A("CONS"), S(A("COMP"), A("compile:json_val"), A("compile:jr_names")))))));
 DOC("<store, covered, db> to the names the constraints no SQL check covers speak of.");
+DOC("And the fact types an alethic prohibition reads (check:res_ap), so a row the runtime wrote of one is in the store the judge reads, as a set comparison`s are (check:res_sr): a fact type whose every uniqueness SQL covers is named by no other arm, and a store holding an impossible row would pass.");
 DEF("compile:jr_names",
-    S(A("COMP"), A("theta:dedup"), A("cat"), S(A("CONS"), K(S(A("ViolationIsTriggeredByObjectTypeInstance"))), S(A("COMP"), A("cat"), S(A("CONS"), S(A("COMP"), S(A("ALPHA"), N(1)), A("check:res_ud"), S(A("CONS"), N(1), N(2), K(A("F")), K(PHI()), K(PHI()))), S(A("COMP"), A("cat"), S(A("CONS"), S(A("COMP"), S(A("ALPHA"), N(1)), A("check:res_md"), S(A("CONS"), N(1), N(2), K(A("F")), K(PHI()), K(PHI()))), S(A("COMP"), A("cat"), S(A("CONS"), S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), A("main:w2_atoms")), A("check:res_sr"), S(A("CONS"), N(1), N(2), K(A("F")), K(PHI()), K(PHI()))), S(A("COMP"), A("main:w2_atoms"), A("cmd:xuc_ucs"), N(1)))))))))));
+    S(A("COMP"), A("theta:dedup"), A("cat"), S(A("CONS"), K(S(A("ViolationIsTriggeredByObjectTypeInstance"))), S(A("COMP"), A("cat"), S(A("CONS"), S(A("COMP"), S(A("ALPHA"), N(1)), A("check:res_ud"), S(A("CONS"), N(1), N(2), K(A("F")), K(PHI()), K(PHI()))), S(A("COMP"), A("cat"), S(A("CONS"), S(A("COMP"), S(A("ALPHA"), N(1)), A("check:res_md"), S(A("CONS"), N(1), N(2), K(A("F")), K(PHI()), K(PHI()))), S(A("COMP"), A("cat"), S(A("CONS"), S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), A("main:w2_atoms")), A("check:res_sr"), S(A("CONS"), N(1), N(2), K(A("F")), K(PHI()), K(PHI()))), S(A("COMP"), A("cat"), S(A("CONS"), S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), A("main:w2_atoms")), A("check:res_ap"), S(A("CONS"), N(1), N(2), K(A("F")), K(PHI()), K(PHI()))), S(A("COMP"), A("main:w2_atoms"), A("cmd:xuc_ucs"), N(1)))))))))))));
+DOC("The judge also reads the alethic prohibited populations (check:res_ap, cmd:dv_impossible): each row of one is an alethic violation, so a store holding one is not clean.");
 DEF("compile:jres",
     S(A("COMP"), A("main:flat"), S(A("CONS"),
        S(A("COMP"), A("cmd:validate"), A("cmd:pop_descs"), S(A("CONS"), A("check:res_ud"), N(1))),
        S(A("COMP"), A("cmd:mv_descs"), S(A("CONS"), A("check:res_md"), N(1))),
        S(A("COMP"), A("main:flat"), S(A("ALPHA"), A("cmd:sc_row")), S(A("COMP"), A("distl"), S(A("CONS"), N(1), A("check:res_sr")))),
        S(A("COMP"), A("cmd:rec_viols"), N(1)),
+       S(A("COMP"), A("cmd:dv_rows"), S(A("CONS"), N(1), A("check:res_ap"))),
        A("check:res_x"))));
 DEF("compile:ip_known",
     S(A("COMP"), A("and"), S(A("CONS"),
@@ -3916,15 +3919,20 @@ DOC("<set comparison, keys> to <its key, its first span`s fact type, the recipe 
 DEF("delta:bt_dspec",
     S(A("CONS"), S(A("COMP"), A("read:setcmp_id"), N(1)), S(A("COMP"), N(1), N(1), N(3), N(1)), S(A("CONS"), K(A("minus")), S(A("COMP"), N(1), N(5), N(1)), S(A("COMP"), N(2), N(5), N(1))), K(A("s"))));
 DOC("cells to <constraint, its fact type, its forbidden population`s recipe, p> for each prohibition (cmd:dv_prohib names a violation by the fact type and gives the first value of each row).");
+DOC("An alethic prohibition (read:deo_alethic) is no deontic check: a write asks it as a deny step (delta:bt_aprohib) and the compile`s judge reads it (check:res_ap), so it is refused and not only reported.");
 DEF("delta:bt_prohib",
-    S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(2), K(A("prohibited")))), S(A("CONS"), S(A("CONS"), N(1), S(A("COMP"), N(1), N(3)), S(A("COMP"), N(2), N(3)), K(A("p")))), K(PHI()))), A("cmd:deo_rows")));
+    S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(2), K(A("prohibited")))), S(A("COMP"), A("not"), A("read:deo_alethic")), K(A("F"))), S(A("CONS"), S(A("CONS"), N(1), S(A("COMP"), N(1), N(3)), S(A("COMP"), N(2), N(3)), K(A("p")))), K(PHI()))), A("cmd:deo_rows")));
 DOC("<db, cells> to the alethic checks lambda says in SQL: each alethic set comparison the cover lacks (delta:sc_uncov) that SQL can say, as entries <constraint, name, select, the fact types it reads, a>.");
 DEF("delta:bt_ale",
     S(A("COMP"), A("delta:bt_ale2"), S(A("CONS"), A("id"), A("delta:bt_ctx"))));
 DEF("delta:bt_ale2",
     S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), A("delta:bt_one")), A("distr"), S(A("CONS"), S(A("COMP"), A("delta:bt_aspecs"), N(2), N(1)), N(2))));
+DOC("And each alethic prohibition (delta:bt_aprohib), so a served write that adds a row to an impossible population is denied in its transaction as one that breaks an alethic subset is.");
 DEF("delta:bt_aspecs",
-    S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), A("delta:bt_asub_ok"), S(A("CONS"), A("delta:bt_aspec")), K(PHI()))), A("delta:sc_uncov"), S(A("CONS"), A("cmd:sc_rows"), A("delta:covered"))));
+    S(A("COMP"), A("cat"), S(A("CONS"), S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), A("delta:bt_asub_ok"), S(A("CONS"), A("delta:bt_aspec")), K(PHI()))), A("delta:sc_uncov"), S(A("CONS"), A("cmd:sc_rows"), A("delta:covered"))), A("delta:bt_aprohib"))));
+DOC("AN IMPOSSIBLE POPULATION IS DENIED IN SQL. On a store served from its database a write`s closed trial reads a derived fact type through the database, which does not hold the write yet, so the in-memory gate cannot see a row the write derives; the deontic prohibitions are asked in SQL after the write`s rows for that reason (delta:bt_prohib), and an alethic one is asked the same way but as a deny step (main:cm_dafter), which rolls the write back. cells to <constraint, its fact type, its population`s recipe, i> for each alethic prohibition (read:deo_alethic): kind i, whose select keeps every column (delta:bt_wrap) so the refusal names the whole fact (main:cm_rf2).");
+DEF("delta:bt_aprohib",
+    S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(2), K(A("prohibited")))), A("read:deo_alethic"), K(A("F"))), S(A("CONS"), S(A("CONS"), N(1), S(A("COMP"), N(1), N(3)), S(A("COMP"), N(2), N(3)), K(A("i")))), K(PHI()))), A("cmd:deo_rows")));
 DEF("delta:bt_asub_ok",
     S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(2), K(A("alethic")))), S(A("COMP"), A("not"), S(A("COMP"), A("lt"), S(A("CONS"), A("length"), K(N(5))))), K(A("F"))));
 DEF("delta:bt_aspec",

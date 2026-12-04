@@ -130,10 +130,18 @@ DEF("cmd:dv_prohib",
     S(A("COMP"),
        S(A("ALPHA"), S(A("CONS"), N(1), K(A("deontic")), S(A("COMP"), N(1), N(2)))),
        A("distl"),
-       S(A("CONS"), S(A("COMP"), N(1), N(2)),
-          S(A("COND"), S(A("COMP"), A("atom"), S(A("COMP"), N(2), N(2))),
-             S(A("COMP"), A("system:pop_rows"), S(A("CONS"), S(A("COMP"), N(2), N(2)), N(1))),
-             S(A("COMP"), A("derive:eval"), S(A("CONS"), S(A("COMP"), N(2), N(2)), S(A("COMP"), A("cmd:sc_pairs"), S(A("CONS"), N(1), S(A("COMP"), N(2), N(2))))))))));
+       S(A("CONS"), S(A("COMP"), N(1), N(2)), A("cmd:dv_prows"))));
+DOC("<store, <fact type, recipe>> to the rows of a prohibited population: a bare name is the population itself, a form is evaluated as a derivation over the populations it reads. cmd:dv_prohib and cmd:dv_impossible both read it, so the deontic and the alethic operator judge the one population.");
+DEF("cmd:dv_prows",
+    S(A("COND"), S(A("COMP"), A("atom"), S(A("COMP"), N(2), N(2))),
+       S(A("COMP"), A("system:pop_rows"), S(A("CONS"), S(A("COMP"), N(2), N(2)), N(1))),
+       S(A("COMP"), A("derive:eval"), S(A("CONS"), S(A("COMP"), N(2), N(2)), S(A("COMP"), A("cmd:sc_pairs"), S(A("CONS"), N(1), S(A("COMP"), N(2), N(2))))))));
+DOC("AN IMPOSSIBLE POPULATION IS AN ALETHIC VIOLATION FOR EACH ROW IT HOLDS. `It is impossible that some Status is reached again in some State Machine Definition` (read:deo_alethic) holds of a store with no row of its population, and each row is a violation of it, named by the fact type, the word impossible (no modality deontic, so main:alethic_of keeps it and a write that adds one is refused, judge:severity an error), and the fact the row is, spelled as a bound fact is (store:ev_spell: the fact type, a colon, each role`s position=value joined by a bar), so a verdict says which instance broke it: one atom, which judge:instance keeps and judge:vid keys the recorded Violation by, so two rows are two Violations each triggered by its own fact. <store, <fact type, recipe>> to <fact type, impossible, the fact spelled> for each row (cmd:dv_prows). Halpin: a constraint under the alethic modality may not be violated by any state of the population.");
+DEF("cmd:dv_impossible",
+    S(A("COMP"),
+       S(A("ALPHA"), S(A("CONS"), N(1), K(A("impossible")), S(A("COMP"), A("store:ev_spell"), S(A("CONS"), N(1), N(2))))),
+       A("distl"),
+       S(A("CONS"), S(A("COMP"), N(1), N(2)), A("cmd:dv_prows"))));
 DOC("A DEONTIC UNIQUENESS IS A UNIQUENESS. state:deontics carries an obligation of at most one as a row of kind uniqueness, DEO:u:<fact type>#<positions> with its legs <<fact type, position>...>, and cmd:dv_row read every row that was not prohibited as a mandatory: each leg`s player had to play the leg`s role. So the base`s DEO:u:MigrationApplicationHasTimestamp#2, `It is obligatory that each Timestamp is of at most one Migration Application`, warned on an app`s store for a Timestamp no Migration Application has, though no Timestamp is of two; over Function has Description it would have warned for each of the 332 Functions with no description; and over two roles of three it answered nothing for two rows on one key. A uniqueness row now warns once for each key at its legs` positions that more than one distinct row of the fact type holds, naming the key -- the value where there is one position, the values where there are several -- as a deontic mandatory names the instance it lacks. Legs over more than one fact type state no uniqueness this can test, and warn nothing. Measured over copies of six app stores: each holds that one deontic uniqueness, over a population of no rows, so it owes no warning anywhere, and the spurious one goes. Operand of cmd:dv_uniq and cmd:dv_uniq1: <store, legs>; of cmd:du_tuples: <positions, rows>; of cmd:du_count: <key, keys>; of cmd:du_repeats: the keys; of cmd:du_warn: <key, <fact type, positions>>.");
 DEF("cmd:du_tuples",
     S(A("COMP"), S(A("ALPHA"), A("apply")), A("distl"), S(A("CONS"), S(A("COMP"), A("theta:selrow"), N(1)), N(2))));
@@ -171,9 +179,10 @@ DEF("cmd:dv_dj_t",
                 S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COMP"), A("cmd:mv_col"), S(A("CONS"), N(1), S(A("COMP"), N(1), N(2)), S(A("COMP"), N(2), N(2))))),
                    S(A("COMP"), A("distl"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(2))))))))));
 DOC("<<store, tool list>, row of state:deontics> to its violations: a prohibited population, a deontic uniqueness, an obligation over several roles (cmd:dv_dj_t), or else an obligation over its one leg.");
+DOC("A prohibited row marked alethic (read:deo_alethic) is judged by cmd:dv_impossible, any other by cmd:dv_prohib.");
 DEF("cmd:dv_row_t",
     S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(2), N(2)), K(A("prohibited")))),
-       S(A("COMP"), A("cmd:dv_prohib"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(3), N(2)))),
+       S(A("COND"), S(A("COMP"), A("read:deo_alethic"), N(2)), S(A("COMP"), A("cmd:dv_impossible"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(3), N(2)))), S(A("COMP"), A("cmd:dv_prohib"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(3), N(2))))),
     S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(2), N(2)), K(A("uniqueness")))),
        S(A("COMP"), A("cmd:dv_uniq"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(3), N(2)))),
     S(A("COND"), S(A("COMP"), A("lt"), S(A("CONS"), K(N(1)), S(A("COMP"), A("length"), N(3), N(2)))),
@@ -3051,8 +3060,9 @@ DEF("main:cm_dbefore",
 DEF("main:cm_ddrop",
     S(A("CONS"), S(A("CONS"), K(A("exec")), S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("CONS"), K(A("DROP TABLE IF EXISTS temp._wdb")), N(1)))))));
 DOC("<i, entry> to the rows step that asks the check after the write`s steps, less what it answered before them.");
+DOC("An alethic check, of a set comparison (a) or of an impossible population (i, delta:bt_aprohib), is a deny step; a deontic one a rows step.");
 DEF("main:cm_dafter",
-    S(A("CONS"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(5), N(2)), K(A("a")))), K(A("deny")), K(A("rows"))), S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("CONS"), K(A("SELECT * FROM (")), S(A("COMP"), N(3), N(2)), K(A(") EXCEPT SELECT * FROM temp._wdb")), N(1)))), K(PHI())));
+    S(A("CONS"), S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), N(5), N(2)), K(S(A("a"), A("i"))))), K(A("deny")), K(A("rows"))), S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("CONS"), K(A("SELECT * FROM (")), S(A("COMP"), N(3), N(2)), K(A(") EXCEPT SELECT * FROM temp._wdb")), N(1)))), K(PHI())));
 DOC("<ctx, program, touched, ()> to the program with the touched checks` steps.");
 DEF("main:cm_deo2",
     S(A("COMP"), A("main:cm_deo3"), S(A("CONS"), N(2), N(3), S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), A("main:cm_dbefore")), N(3)), S(A("COMP"), S(A("ALPHA"), A("main:cm_dafter")), N(3)), S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), A("main:cm_ddrop")), N(3)))));
@@ -3096,8 +3106,10 @@ DEF("main:cm_rf_mine",
     S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), A("main:cm_rf1")), A("distr"), S(A("CONS"), A("main:cm_rf_hi"), S(A("COMP"), N(2), N(1)))));
 DEF("main:cm_rf1",
     S(A("COMP"), S(A("ALPHA"), A("main:cm_rf2")), A("distl"), S(A("CONS"), S(A("COMP"), N(2), A("apply"), S(A("CONS"), S(A("COMP"), A("-"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(5), N(2)))), S(A("COMP"), N(6), N(2)))), S(A("COMP"), N(2), N(1)))));
+DOC("<check, row> to the violation it names: an impossible population`s (kind i) <fact type, impossible, the fact the row is, spelled (store:ev_spell)>, as cmd:dv_impossible names it in memory; a set comparison`s <name, subset, value>.");
 DEF("main:cm_rf2",
-    S(A("CONS"), S(A("COMP"), N(2), N(1)), K(A("subset")), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("length"), N(2)), K(N(1)))), S(A("COMP"), N(1), N(2)), N(2))));
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(5), N(1)), K(A("i")))), S(A("CONS"), S(A("COMP"), N(2), N(1)), K(A("impossible")), S(A("COMP"), A("store:ev_spell"), S(A("CONS"), S(A("COMP"), N(2), N(1)), N(2)))),
+       S(A("CONS"), S(A("COMP"), N(2), N(1)), K(A("subset")), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("length"), N(2)), K(N(1)))), S(A("COMP"), N(1), N(2)), N(2)))));
 DEF("main:cm_two",
     S(A("CONS"), N(1), N(2)));
 DEF("main:api0m",
