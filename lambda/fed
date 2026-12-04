@@ -1233,6 +1233,9 @@ DEF("perform:hsent_of",
           S(A("COMP"), S(A("ALPHA"), A("perform:q_row")), A("distr"), S(A("CONS"), S(A("COMP"), A("fed:ot_pop"),
              S(A("CONS"), K(A("FunctionSendsRoleToHeader")), N(3))), N(3))),
           A("id"))));
+DOC("<function, store> to T where the Function is read again until its answer yields (federation.md): a host reads such a call again, after a pause and a few times, while its answer fills none of what it yields, and only where the call is a read.");
+DEF("perform:again_of",
+    S(A("COMP"), A("theta:member"), S(A("CONS"), N(1), S(A("COMP"), S(A("ALPHA"), N(1)), A("fed:ot_pop"), S(A("CONS"), K(A("FunctionIsReadAgainUntilItsAnswerYields")), N(2))))));
 DEF("perform:params_of",
     S(A("COMP"), A("main:cat0"),
        S(A("CONS"),

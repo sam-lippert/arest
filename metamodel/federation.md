@@ -155,6 +155,10 @@ Function sends Role to Query Parameter.
      service dedupes a retried call by, the subject`s own id, so a call attempted again is never made twice. -->
 Function sends Role to Header.
   Each Function, Header combination occurs at most once in the population of Function sends Role to Header.
+<!-- A READ CAN BE MADE AGAIN UNTIL ITS ANSWER YIELDS, where the service fills a field a moment after it answers: a
+     sent mail`s Message-ID, read the moment the mail is sent, is not there yet. Such a read whose answer fills none of
+     what it yields is read again after a pause, a few times, before it is taken; a call that sends is never made again. -->
+Function is read again until its answer yields.
 
 ### What came off the line
 

@@ -611,6 +611,24 @@ final class Perform {
         return c;
     }
 
+    static final int AGAIN_TRIES = 6;
+    static final long AGAIN_MS = 10000L;
+
+    /** Each declared path read out of an answer (one that is no document holds none); lambda makes the rows and says
+     * whether the answer filled nothing it was asked for (perform:yield_rows). */
+    static Object[] answerOf(Sent a, Object[] yieldsOf, String subj, Object read, String fn, Object[] successOf) {
+        Object parsed;
+        try { parsed = Gui.Json.parse(a.text); } catch (RuntimeException e) { parsed = null; }
+        boolean doc = parsed instanceof Map || parsed instanceof Object[];
+        List<Object> quads = new ArrayList<Object>();
+        for (Object t : yieldsOf) {
+            Object[] p = seq(t);
+            Object got = doc ? getPath(parsed, String.valueOf(p[0])) : null;
+            quads.add(new Object[] { String.valueOf(p[0]), String.valueOf(p[1]), String.valueOf(p[2]), got == null ? (Object) new Object[0] : (Object) text(got) });
+        }
+        return seq(Arest.Ev("perform:yield_rows", new Object[] { quads.toArray(), subj, read, fn, successOf }));
+    }
+
     // the name is resolved where the request is made, and an address inside a blocked range refuses the send
     static boolean guard(Call c, Object read, String who, List<String> lines) {
         String fn = c.fn;
@@ -637,6 +655,19 @@ final class Perform {
         List<String> filled = c.filled, ceiling = c.ceiling;
         Object[] yieldsOf = c.yieldsOf, successOf = c.successOf, observed = c.observed;
         Sent a = post(method, address, c.headers, json);
+        // a read whose Function is read again until its answer yields, and whose answer filled none of it yet, is read
+        // again after a pause, a few times, before what it found is taken: a service that fills a field a moment after it
+        // answers (a sent mail's Message-ID) is read once it has. Only a read is made again; a call that sends is not.
+        int tries = "GET".equals(method) && "T".equals(atom(Arest.Ev("perform:again_of", new Object[] { fn, read }))) ? AGAIN_TRIES : 0;
+        for (int t = 1; t <= tries && a.status >= 200 && a.status < 300; t++) {
+            Object[] early = answerOf(a, yieldsOf, subj, read, fn, successOf);
+            String m = early.length > 1 ? String.valueOf(early[1]) : "";
+            if (m.isEmpty() || "#".equals(m)) break;
+            lines.add(method + " " + address + " answered " + a.status + " filling none of what it yields yet; read again in "
+                + (AGAIN_MS / 1000) + " s (" + t + " of " + tries + ")");
+            try { Thread.sleep(AGAIN_MS); } catch (InterruptedException e) { break; }
+            a = post(method, address, c.headers, json);
+        }
         try { Arest.Ev("log:response", new Object[] { fn, method, address, String.valueOf(a.status), a.error != null ? a.error : a.text }); } catch (RuntimeException e) { }
         boolean ok = a.status >= 200 && a.status < 300;
         lines.add(method + " " + address + (a.error != null ? " failed: " + cut(a.error, 200) : " answered " + a.status) + ", sent a body of " + json.length()
@@ -650,18 +681,7 @@ final class Perform {
                 if (ceiling.contains(String.valueOf(row[0]))) back("asserted " + row[0] + " of " + subj, new Object[] { row }, who, lines);
                 else outside.add(String.valueOf(row[0]));
             }
-            Object parsed;
-            try { parsed = Gui.Json.parse(a.text); } catch (RuntimeException e) { parsed = null; }
-            // each declared path read out of the answer (an answer that is no document holds none); lambda makes the rows
-            // and says whether the answer filled nothing it was asked for (perform:yield_rows)
-            boolean doc = parsed instanceof Map || parsed instanceof Object[];
-            List<Object> quads = new ArrayList<Object>();
-            for (Object t : yieldsOf) {
-                Object[] p = seq(t);
-                Object got = doc ? getPath(parsed, String.valueOf(p[0])) : null;
-                quads.add(new Object[] { String.valueOf(p[0]), String.valueOf(p[1]), String.valueOf(p[2]), got == null ? (Object) new Object[0] : (Object) text(got) });
-            }
-            Object[] answered = seq(Arest.Ev("perform:yield_rows", new Object[] { quads.toArray(), subj, read, fn, successOf }));
+            Object[] answered = answerOf(a, yieldsOf, subj, read, fn, successOf);
             List<Object> yields = new ArrayList<Object>();
             for (Object r : seq(answered[0])) {
                 Object[] row = texts(r);
