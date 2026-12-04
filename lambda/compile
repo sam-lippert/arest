@@ -1105,9 +1105,9 @@ DEF("compile:csdp_sents",
 DOC("<say or ask, rows> to the sentences of the rows of that kind, a line each.");
 DEF("compile:csdp_lines",
     S(A("COMP"), A("implode"), S(A("CONS"), K(A("\n")), S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(2)), N(1))), S(A("CONS"), S(A("COMP"), N(4), N(2))), K(PHI()))), A("distl")))));
-DOC("<store, address> to the directory its copy is checked in: the address`s seventh element where it has one, the caller`s own, so two drafts over one app at once do not share a copy (the router names one a call); else the directory csdp beside the store.");
+DOC("<store, address> to the directory its copy is checked in: the address`s seventh element where it has one, the caller`s own, so two drafts over one app at once do not share a copy (the router names one a call); else a directory beside the store named by the draft`s own digest, csdp- and its stamp (compile:stamp of its readings and examples), so two drafts checked at once never share a copy.");
 DEF("compile:csdp_scr",
-    S(A("COND"), S(A("COMP"), A("lt"), S(A("CONS"), K(N(6)), S(A("COMP"), A("length"), N(2)))), S(A("COMP"), N(7), N(2)), S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("CONS"), S(A("COMP"), N(3), N(2)), K(A("/csdp")))))));
+    S(A("COND"), S(A("COMP"), A("lt"), S(A("CONS"), K(N(6)), S(A("COMP"), A("length"), N(2)))), S(A("COMP"), N(7), N(2)), S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("CONS"), S(A("COMP"), N(3), N(2)), K(A("/csdp-")), S(A("COMP"), A("compile:stamp"), A("compile:csdp_dtext")))))));
 DOC("<store, address> to the copy`s database.");
 DEF("compile:csdp_sdb",
     S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("CONS"), A("compile:csdp_scr"), K(A("/store.db"))))));
