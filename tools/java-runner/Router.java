@@ -36,6 +36,7 @@ import java.util.concurrent.atomic.AtomicLong;
 public class Router {
     static final PrintStream OUT = Serve.OUT;
     static final long IDLE_MS = 600000L;
+    static final long STOP_WAIT_S = 180L;
     static final int MAX_ANSWER = 2000000;
     static Object[] store;
     // the apps served, as the registry last read says: swapped whole when the registry changes, never edited in place
@@ -537,7 +538,8 @@ public class Router {
                 "-cp", System.getProperty("java.class.path"), "Serve", dir, "--from-router");
             pb.environment().put("AREST_LAMBDA", lambda);
             pb.environment().put("AREST_KERNEL", kernel);
-            pb.redirectError(new File(dir, "serve.log"));
+            // appended, so an app started over another keeps the log of what the one before it did
+            pb.redirectError(ProcessBuilder.Redirect.appendTo(new File(dir, "serve.log")));
             code = codeStamp();
             proc = pb.start();
             to = new OutputStreamWriter(proc.getOutputStream(), StandardCharsets.UTF_8);
@@ -598,7 +600,9 @@ public class Router {
             Process p = proc;
             proc = null;
             try { to.close(); } catch (Exception e) { }
-            try { if (!p.waitFor(5, TimeUnit.SECONDS)) p.destroyForcibly(); } catch (InterruptedException e) { p.destroyForcibly(); }
+            // a closed input lets the app finish what its last write performs (Perform.drain runs after the answer, a send
+            // and what it writes back) and exit; five seconds cut a send off mid-call and left its reply in Sending
+            try { if (!p.waitFor(STOP_WAIT_S, TimeUnit.SECONDS)) p.destroyForcibly(); } catch (InterruptedException e) { p.destroyForcibly(); }
         }
     }
 }
