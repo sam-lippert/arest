@@ -126,17 +126,21 @@ public class Router {
         if (!canElicit) return new Object[] { "this client cannot ask a person a question (MCP elicitation), so nothing was asked or written", true };
         Object fact = a.get("fact");
         if (!(fact instanceof Object[]) || ((Object[]) fact).length < 2) return new Object[] { "the fact is its fact type and a value for each of its roles", true };
-        String why = a.get("why") == null ? "" : String.valueOf(a.get("why"));
         // the app the fact is written to starts while the person reads the question, so a yes is written at once rather
         // than after the app's boot (tens of seconds on a large store)
         POOL.submit(() -> { try { x.last = System.currentTimeMillis(); x.start(); } catch (Exception e) { } });
+        // why it is asked, one short line of it: a long message is cut by the client where it matters
+        String why0 = a.get("why") == null ? "" : String.valueOf(a.get("why")).replace('\n', ' ').trim();
+        String why = why0.length() > 200 ? why0.substring(0, 199) + "…" : why0;
         String rid = "arest-ask-" + ASK_SEQ.incrementAndGet();
         java.util.concurrent.CompletableFuture<Map<?, ?>> f = new java.util.concurrent.CompletableFuture<Map<?, ?>>();
         ASKED.put(rid, f);
+        // the question is a line naming the fact and a line of why, and the one field is the yes: a form with further
+        // fields was not shown by the client at all and came back cancelled, and the caller shows what the fact rests on
         Object ask = Serve.obj("jsonrpc", "2.0", "id", rid, "method", "elicitation/create", "params", Serve.obj(
-            "message", "Add this fact to " + x.name + " as yourself?\n" + Gui.Json.write(fact) + (why.isEmpty() ? "" : "\n" + why),
+            "message", "Add one fact to " + x.name + " as yourself: " + Gui.Json.write(fact) + (why.isEmpty() ? "" : "\n" + why),
             "requestedSchema", Serve.obj("type", "object",
-                "properties", Serve.obj("approve", Serve.obj("type", "boolean", "title", "Add it", "description", "add this fact as you")),
+                "properties", Serve.obj("approve", Serve.obj("type", "boolean", "title", "Add it", "description", "add only this fact, as you")),
                 "required", new Object[] { "approve" })));
         synchronized (OUT) { OUT.println(Gui.Json.write(ask)); }
         Map<?, ?> answer;
