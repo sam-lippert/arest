@@ -1226,6 +1226,13 @@ DEF("perform:seg_enc1",
        S(A("COMP"), N(2), S(A("COMP"), A("theta:find_desc"), S(A("CONS"), A("id"), A("perform:seg_table"))))));
 DEF("perform:seg_enc",
     S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("COMP"), S(A("ALPHA"), A("perform:seg_enc1")), A("chars")))));
+DOC("A PERFORMED CALL CARRIES A VALUE OF ITS SUBJECT IN A HEADER where the model says so (`Function sends Role to Header`), as perform:qsent_of reads one for its query: <function, entity, store> to <Header, value> for each, the value a list where no fact fills it. A send attempted again carries its reply`s own id as its Idempotency-Key, so the service makes it once.");
+DEF("perform:hsent_of",
+    S(A("COMP"), S(A("INSERT"), A("perform:body_keep")), A("theta:append_phi"), A("distr"),
+       S(A("CONS"),
+          S(A("COMP"), S(A("ALPHA"), A("perform:q_row")), A("distr"), S(A("CONS"), S(A("COMP"), A("fed:ot_pop"),
+             S(A("CONS"), K(A("FunctionSendsRoleToHeader")), N(3))), N(3))),
+          A("id"))));
 DEF("perform:params_of",
     S(A("COMP"), A("main:cat0"),
        S(A("CONS"),

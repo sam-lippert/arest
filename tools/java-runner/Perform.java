@@ -552,6 +552,12 @@ final class Perform {
             Object[] p = seq(hv);
             headers.put(String.valueOf(p[0]), String.valueOf(p[1]));
         }
+        // and what the model sends of its subject in a header: an Idempotency-Key, so a call attempted again is made once
+        for (Object hv : seq(Arest.Ev("perform:hsent_of", new Object[] { fn, entity, read }))) {
+            Object[] p = seq(hv);
+            if (p.length < 2 || p[1] instanceof Object[]) { lines.add("refused: declared header '" + (p.length > 0 ? p[0] : "") + "' has no fact to fill it"); return null; }
+            headers.put(String.valueOf(p[0]), String.valueOf(p[1]));
+        }
         // the credential is the connection's, opened here and nowhere else, and carried in the header the model names
         Object auth = Arest.Ev("perform:auth_header_of", new Object[] { fn, read });
         if (!(auth instanceof Object[])) {

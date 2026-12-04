@@ -151,6 +151,10 @@ Function sends Query Text.
      names the Fact Type, and Halpin's n-1 rule says such a fact type is not elementary. -->
 Function sends Role to Query Parameter.
   Each Function, Query Parameter combination occurs at most once in the population of Function sends Role to Query Parameter.
+<!-- A CALL CAN CARRY A VALUE OF ITS SUBJECT IN A HEADER, as it carries one in its query: an Idempotency-Key the
+     service dedupes a retried call by, the subject`s own id, so a call attempted again is never made twice. -->
+Function sends Role to Header.
+  Each Function, Header combination occurs at most once in the population of Function sends Role to Header.
 
 ### What came off the line
 
