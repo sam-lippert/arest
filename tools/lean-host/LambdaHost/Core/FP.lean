@@ -53,6 +53,7 @@ def prim : String → Obj → Option Obj
   | "distl", .q [y, .q zs] => some (.q (zs.map fun z => .q [y, z]))
   | "distr", .q [.q ys, z] => some (.q (ys.map fun y => .q [y, z]))
   | "concat", .q xs => (xs.mapM Obj.seq?).map (.q ∘ List.flatten)
+  | "member", .q [x, .q ys] => some (tv (ys.any (Obj.beq x)))
   | _, _ => none
 
 /-- The forms. -/
@@ -277,5 +278,101 @@ theorem compileUC_correct (P : List Fact) (ft : String) (ks : List Nat) :
   apply List.filter_congr
   intro ⟨x, y⟩ _
   simp only [Function.comp, test_holds]
+
+/-! ## A mandatory constraint, compiled -/
+
+/-- The values at a position of each fact of a fact type. -/
+def colF (ft : String) (k : Nat) : Form := .comp (.alpha (.sel (k + 1))) (rowsF ft)
+
+/-- The concatenation of the lists some forms answer. -/
+def catF : List Form → Form
+  | [] => .const (.q [])
+  | f :: fs => .comp (.prim "concat") (.pair f (catF fs))
+
+/-- The compiled mandatory constraint: each object that plays one of the roles `plays` (fact type, position) and
+does not play the mandatory role, position `k` of `ft`. -/
+def compileMC (plays : List (String × Nat)) (ft : String) (k : Nat) : Form :=
+  .comp (.alpha (.sel 1))
+    (.comp (.filter (.comp (.prim "not") (.prim "member")))
+      (.comp (.prim "distr") (.pair (catF (plays.map fun (f, p) => colF f p)) (colF ft k))))
+
+/-- A population has every fact of a fact type at least as long as a position, for the roles a constraint reads. -/
+def Arity (P : List Fact) (ft : String) (k : Nat) : Prop := ∀ r ∈ ofType P ft, k < r.length
+
+/-- What it should answer: the players of the roles `plays`, in order, that do not play the mandatory role. -/
+def mcSpec (P : List Fact) (plays : List (String × Nat)) (ft : String) (k : Nat) : List String :=
+  let mand := (ofType P ft).filterMap (·[k]?)
+  (plays.flatMap fun (f, p) => (ofType P f).filterMap (·[p]?)).filter fun x => !mand.contains x
+
+/-- Under the arity, the column read row by row is the values at the position. -/
+theorem col_rows (k : Nat) : ∀ rs : List (List String), (∀ r ∈ rs, k < r.length) →
+    (rs.map row).map (fun o => match o with | .q xs => (xs[k]?).getD o | o => o) = (rs.filterMap (·[k]?)).map .a
+  | [], _ => rfl
+  | r :: rs, h => by
+    have hk := h r (by simp)
+    simp only [List.map_cons, List.filterMap_cons, List.getElem?_eq_getElem hk, row, List.getElem?_map,
+      Option.map_some, Option.getD_some, col_rows k rs (fun r' hr => h r' (by simp [hr]))]
+
+theorem col_correct (P : List Fact) (ft : String) (k : Nat) (h : Arity P ft k) :
+    evF (colF ft k) (popObj P) = some (.q (((ofType P ft).filterMap (·[k]?)).map .a)) := by
+  rw [colF, evF_comp, rows_correct, Option.bind_some, evF_alpha]
+  rw [mapM_some (evF (.sel (k + 1))) (fun o => match o with | .q xs => (xs[k]?).getD o | o => o)]
+  · rw [col_rows k _ h]; rfl
+  · intro o ho
+    obtain ⟨r, hr, rfl⟩ := List.mem_map.mp ho
+    have hk := h r hr
+    simp [row, evF_sel, List.getElem?_map, List.getElem?_eq_getElem hk]
+
+theorem prim_concat2 (xs ys : List Obj) : prim "concat" (.q [.q xs, .q ys]) = some (.q (xs ++ ys)) := by
+  have := prim_concat [xs, ys]
+  simpa using this
+
+/-- Concatenating what the forms answer is concatenating their answers. -/
+theorem cat_correct (x : Obj) : ∀ fs : List (Form × List String), (∀ fv ∈ fs, evF fv.1 x = some (.q (fv.2.map .a))) →
+    evF (catF (fs.map Prod.fst)) x = some (.q ((fs.flatMap Prod.snd).map .a))
+  | [], _ => rfl
+  | fv :: fs, h => by
+    rw [List.map_cons, catF, evF_comp, evF_pair, h fv (by simp), Option.bind_some,
+      cat_correct x fs (fun g hg => h g (by simp [hg])), Option.bind_some, Option.bind_some, evF_prim, prim_concat2]
+    simp [List.flatMap_cons, List.map_append]
+
+theorem member_atoms (c : String) (s : List String) :
+    prim "member" (.q [.a c, .q (s.map .a)]) = some (tv (s.contains c)) := by
+  simp only [prim]
+  congr 2
+  induction s with
+  | nil => rfl
+  | cons t s ih =>
+    simp only [List.map_cons, List.any_cons, beq_atoms, ih, List.contains_cons]
+
+/-- The compiled mandatory constraint answers exactly its violations, over any population with its fact types'
+arity. -/
+theorem compileMC_correct (P : List Fact) (plays : List (String × Nat)) (ft : String) (k : Nat)
+    (hp : ∀ fp ∈ plays, Arity P fp.1 fp.2) (hk : Arity P ft k) :
+    evF (compileMC plays ft k) (popObj P) = some (.q ((mcSpec P plays ft k).map .a)) := by
+  have hc := cat_correct (popObj P) (plays.map fun (f, p) => (colF f p, (ofType P f).filterMap (·[p]?)))
+    (by
+      intro fv hfv
+      obtain ⟨⟨f, p⟩, hfp, rfl⟩ := List.mem_map.mp hfv
+      exact col_correct P f p (hp (f, p) hfp))
+  rw [List.map_map] at hc
+  have hfst : (Prod.fst ∘ fun x : String × Nat => (colF x.1 x.2, (ofType P x.1).filterMap (·[x.2]?))) =
+      fun x : String × Nat => colF x.1 x.2 := rfl
+  rw [hfst, List.flatMap_map] at hc
+  rw [compileMC, evF_comp, evF_comp, evF_comp, evF_pair]
+  have hpl : (plays.map fun (f, p) => colF f p) = plays.map fun x => colF x.1 x.2 := rfl
+  rw [hpl, hc, Option.bind_some, col_correct P ft k hk, Option.bind_some, Option.bind_some, evF_prim, prim_distr,
+    Option.bind_some, evF_filter, Option.bind_some, evF_alpha]
+  rw [List.filter_map, List.mapM_map]
+  rw [mapM_some (evF (.sel 1) ∘ fun y => Obj.q [y, .q (((ofType P ft).filterMap (·[k]?)).map .a)]) id]
+  · simp only [List.map_id, mcSpec, Option.map_some]
+    congr 2
+    rw [List.filter_map]
+    congr 1
+    apply List.filter_congr
+    intro c _
+    simp only [Function.comp, evF_comp, evF_prim, member_atoms, Option.bind_some, prim_not, holds_tv]
+  · intro o _
+    rfl
 
 end Core
