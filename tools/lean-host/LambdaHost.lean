@@ -4,6 +4,7 @@ import LambdaHost.Platform
 import LambdaHost.Admissibility
 import LambdaHost.Verbalization
 import LambdaHost.Finiteness
+import LambdaHost.Forecast
 import LambdaHost.Tenancy
 import LambdaHost.Boundary
 import LambdaHost.Derivability
