@@ -17,3 +17,4 @@ import LambdaHost.AlgebraLambda
 import LambdaHost.Deployed
 import LambdaHost.Instances
 import LambdaHost.DeltaCost
+import LambdaHost.RmapCost
