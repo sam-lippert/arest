@@ -54,6 +54,10 @@ def prim : String → Obj → Option Obj
   | "distr", .q [.q ys, z] => some (.q (ys.map fun y => .q [y, z]))
   | "concat", .q xs => (xs.mapM Obj.seq?).map (.q ∘ List.flatten)
   | "member", .q [x, .q ys] => some (tv (ys.any (Obj.beq x)))
+  | "apndl", .q [x, .q ys] => some (.q (x :: ys))
+  | "id", x => some x
+  | "null", .q [] => some T
+  | "null", .q (_ :: _) => some F
   | _, _ => none
 
 /-- The forms. -/
@@ -65,6 +69,8 @@ inductive Form where
   | pair (f g : Form)
   | alpha (f : Form)
   | filter (p : Form)
+  | cond (p f g : Form)
+  | iter (n : Nat) (f : Form)
 
 /-- Whether a predicate's answer is T. -/
 def holds (r : Option Obj) : Bool := match r with
@@ -83,6 +89,11 @@ def evF : Form → Obj → Option Obj
   | .alpha _, _ => none
   | .filter p, .q xs => some (.q (xs.filter fun y => holds (evF p y)))
   | .filter _, _ => none
+  | .cond p f g, x => match evF p x with
+    | some (.a "T") => evF f x
+    | some (.a "F") => evF g x
+    | _ => none
+  | .iter n f, x => n.repeat (fun o => o.bind (evF f)) (some x)
 
 /-- A form as the object a host reads: its controlling operator first. -/
 def Form.obj : Form → Obj
@@ -93,6 +104,8 @@ def Form.obj : Form → Obj
   | .pair f g => .q [.a "CONS", f.obj, g.obj]
   | .alpha f => .q [.a "ALPHA", f.obj]
   | .filter p => .q [.a "FILTER", p.obj]
+  | .cond p f g => .q [.a "COND", p.obj, f.obj, g.obj]
+  | .iter n f => .q [.a "ITER", .n n, f.obj]
 
 /-! ## A uniqueness constraint, compiled -/
 
@@ -138,9 +151,21 @@ theorem evF_alpha (f : Form) (xs : List Obj) : evF (.alpha f) (.q xs) = (xs.mapM
 theorem evF_filter (p : Form) (xs : List Obj) :
     evF (.filter p) (.q xs) = some (.q (xs.filter fun y => holds (evF p y))) := rfl
 theorem evF_sel (k : Nat) (xs : List Obj) : evF (.sel k) (.q xs) = xs[k - 1]? := rfl
+theorem evF_iter0 (f : Form) (x : Obj) : evF (.iter 0 f) x = some x := rfl
+theorem evF_iter_succ (n : Nat) (f : Form) (x : Obj) :
+    evF (.iter (n + 1) f) x = (evF (.iter n f) x).bind (evF f) := rfl
+theorem evF_cond_T (p f g : Form) (x : Obj) (h : evF p x = some T) : evF (.cond p f g) x = evF f x := by
+  simp [evF, h, T]
+theorem evF_cond_F (p f g : Form) (x : Obj) (h : evF p x = some F) : evF (.cond p f g) x = evF g x := by
+  simp [evF, h, F]
 theorem evF_const (c x : Obj) : evF (.const c) x = some c := rfl
 
 theorem prim_eq (x y : Obj) : prim "eq" (.q [x, y]) = some (tv (Obj.beq x y)) := by simp [prim]
+theorem prim_apndl (x : Obj) (ys : List Obj) : prim "apndl" (.q [x, .q ys]) = some (.q (x :: ys)) := by
+  simp [prim]
+theorem prim_id (x : Obj) : prim "id" x = some x := by cases x <;> simp [prim]
+theorem prim_null (xs : List Obj) : prim "null" (.q xs) = some (tv xs.isEmpty) := by
+  cases xs <;> simp [prim, tv]
 theorem prim_tl (x : Obj) (xs : List Obj) : prim "tl" (.q (x :: xs)) = some (.q xs) := by simp [prim]
 theorem prim_distl (y : Obj) (zs : List Obj) : prim "distl" (.q [y, .q zs]) = some (.q (zs.map fun z => .q [y, z])) := by
   simp [prim]

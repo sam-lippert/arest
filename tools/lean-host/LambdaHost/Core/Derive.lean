@@ -3,8 +3,8 @@ import LambdaHost.Core.FP
 A DERIVATION RULE COMPILED INTO BACKUS'S FORMS. The paper's derivation rule is a role path projected onto a derived
 fact type (Definition 6), Codd's natural composition (1970, 2.1.4). The rule "A r C if A p B and B q C" compiles to a
 form (compileJoin): the facts of p paired with the facts of q, kept where p's second role is q's first, each pair
-projected to a fact of r of p's first role and q's second. Over a population whose facts of p and q are binary it
-answers exactly the facts the rule derives in one step (compileJoin_correct).
+projected to the fact ⟨r, a, c⟩ of p's first role and q's second, the shape of any fact. Over a population whose facts
+of p and q are binary it answers exactly the facts the rule derives in one step (join_correct).
 -/
 namespace Core
 
@@ -31,9 +31,9 @@ theorem pairs2_correct (xs ys : Form) (x : Obj) (as bs : List Obj) (hx : evF xs 
 /-- The join test: p's second role is q's first. -/
 def joinTest : Form := .comp (.prim "eq") (.pair (.comp (.sel 2) (.sel 1)) (.comp (.sel 1) (.sel 2)))
 
-/-- The projection: a fact of r of p's first role and q's second. -/
+/-- The projection: a fact of r of p's first role and q's second, shaped as any fact is, ⟨r, a, c⟩. -/
 def project (r : String) : Form :=
-  .pair (.const (.a r)) (.pair (.comp (.sel 1) (.sel 1)) (.comp (.sel 2) (.sel 2)))
+  .comp (.prim "apndl") (.pair (.const (.a r)) (.pair (.comp (.sel 1) (.sel 1)) (.comp (.sel 2) (.sel 2))))
 
 /-- The compiled rule "A r C if A p B and B q C": the derived facts, each ⟨r, ⟨a, c⟩⟩. -/
 def compileJoin (p q r : String) : Form :=
@@ -49,15 +49,22 @@ def joinSpec (P : List Fact) (p q : String) : List (String × String) :=
     | [a, b], [b', c] => if b == b' then some (a, c) else none
     | _, _ => none
 
-/-- A derived fact as the object the rule answers. -/
-def derived (r : String) (ac : String × String) : Obj := .q [.a r, .q [.a ac.1, .a ac.2]]
+/-- A derived fact as the object the rule answers: the fact ⟨r, a, c⟩. -/
+def derived (r : String) (ac : String × String) : Obj := Fact.obj (r, [ac.1, ac.2])
 
 theorem test_pair (a b b' c : String) :
     holds (evF joinTest (.q [row [a, b], row [b', c]])) = (b == b') := by
   simp [joinTest, evF_comp, evF_pair, row, evF_sel, evF_prim, prim_eq, beq_atoms, holds_tv]
 
 theorem proj_pair (r a b b' c : String) :
-    evF (project r) (.q [row [a, b], row [b', c]]) = some (derived r (a, c)) := rfl
+    evF (project r) (.q [row [a, b], row [b', c]]) = some (derived r (a, c)) := by
+  simp only [project, evF_comp, evF_pair, row, List.map_cons, List.map_nil, evF_sel, evF_const, Nat.sub_self,
+    List.getElem?_cons_zero, Option.bind_some, Nat.add_one_sub_one]
+  have h1 : ([Obj.q [Obj.a a, Obj.a b], Obj.q [Obj.a b', Obj.a c]])[1]? = some (Obj.q [Obj.a b', Obj.a c]) := rfl
+  have h2 : ([Obj.a b', Obj.a c])[1]? = some (Obj.a c) := rfl
+  simp only [h1, Option.bind_some, evF_sel, Nat.add_one_sub_one, h2]
+  rw [evF_prim, prim_apndl]
+  rfl
 
 /-- One fact of p against every fact of q. -/
 theorem join_row (r a b : String) : ∀ ys : List (List String), (∀ y ∈ ys, y.length = 2) →
