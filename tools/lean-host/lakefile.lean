@@ -4,12 +4,19 @@ commands, the vocabulary Lean syntax), the one strict mu is a total Lean functio
 platform names are the other hosts' (LambdaHost.Platform), SQLite among them through Lean's C FFI (c/shim.c).
 
   lake build                                      the kernel's files read and compiled with the host, and every
-                                                  proof (LambdaHost.Admissibility, .Verbalization, .Finiteness) checked
+                                                  proof (LambdaHost.Admissibility, .Verbalization, .Finiteness,
+                                                  .Algebra, .Steps, .AlgebraLambda) checked
   AREST_CARRIERS=<base dir> lake exe kernel-tests  the kernel's unit tests, one by one, as every host's test run prints them
+  AREST_CARRIERS=<base dir> lake exe den-agree     the same tests through the runner and through den (Algebra's meaning),
+                                                  their answers compared
   lake exe lambda-parse                           whether Lean's parser takes lambda's files as written, nothing evaluated
   lake exe proof-axioms                           each proof's axioms: a theorem resting on more than the standard three
                                                   (a sorry, an admit, an axiom of a module's own) is a hole, and fails
-  AREST_CARRIERS=<base dir> lake exe lambda-tests <test...>  lambda's unit tests over the booted base, lambda read at run time
+  AREST_CARRIERS=<base dir> lake exe lambda-tests <test...>  lambda's unit tests over the booted base, lambda read at run time;
+                                                  a list file's line may give a test its own budget of steps
+
+Every evaluation of the host is bounded: the mu counts its steps, and past AREST_STEPS (default 10^11; `off` counts
+none) it answers "out of steps", each test's line saying the steps it took.
 
 SQLite is the amalgamation the Rust host builds (its libsqlite3-sys crate, which `cargo fetch` in tools/rust-host
 puts in Cargo's registry), so the two hosts link one SQLite; AREST_SQLITE_DIR names a directory holding sqlite3.c and
@@ -41,6 +48,20 @@ input_file kernelFormsFile where
 
 lean_lib Kernel where
   needs := #[kernelDefsFile, kernelTestsFile, kernelFormsFile]
+
+-- the lambda files LambdaHost.AlgebraLambda reads DEFs from (DEFS_OF) while it compiles, so that a change to either
+-- rebuilds the proofs about them; declared after LambdaHost, so that this library, not LambdaHost, owns that module
+input_file lambdaBaseFile where
+  path := "../../lambda/base"
+  text := true
+
+input_file lambdaReadFile where
+  path := "../../lambda/read"
+  text := true
+
+lean_lib AlgebraLambda where
+  roots := #[`LambdaHost.AlgebraLambda]
+  needs := #[lambdaBaseFile, lambdaReadFile]
 
 /-- The directory holding sqlite3.c and sqlite3.h: AREST_SQLITE_DIR, else the Rust host's libsqlite3-sys in Cargo's
 registry. -/
@@ -91,6 +112,13 @@ lean_exe «proof-axioms» where
 lean_exe «lambda-parse» where
   root := `Parse
   supportInterpreter := true
+
+-- the kernel's unit tests through the runner and through den, LambdaHost.Algebra's meaning (the same mu over Except,
+-- no registrations), their answers held to each other
+lean_exe «den-agree» where
+  root := `DenAgree
+  supportInterpreter := true
+  moreLinkArgs := #["-Wl,--stack,1073741824"]
 
 @[default_target]
 lean_exe «kernel-tests» where

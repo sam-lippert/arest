@@ -333,4 +333,42 @@ def registrations : Std.HashMap String (V → HostM V) := Std.HashMap.ofList [
 
 def reg (name : String) : Option (V → HostM V) := registrations[name]?
 
+/-- The steps an evaluation may take where none is named (AREST_STEPS): every run of the host is bounded. -/
+def defaultSteps : Nat := 100000000000
+
+/-- AREST_STEPS: a whole number of steps above zero, written in digits with `_` between them if wished, or in
+`<m>e<k>` form (`1e11`); `off` for none counted (the mu as fast as it runs, its depth alone bounded); unset,
+defaultSteps. Any other value stops the run and names it, so no run seems to keep a budget it was never given. -/
+def stepsBudget : IO (Option Nat) := do
+  match ← IO.getEnv "AREST_STEPS" with
+  | none => pure (some defaultSteps)
+  | some raw =>
+    let b := raw.trimAscii.toString.toLower
+    if b == "off" then pure none
+    else
+      let digits := b.replace "_" ""
+      let n? : Option Nat := match digits.splitOn "e" with
+        | [m] => m.toNat?
+        | [m, k] => match m.toNat?, k.toNat? with
+          | some m, some k => some (m * 10 ^ k)
+          | _, _ => none
+        | _ => none
+      match n? with
+      | some n => if n == 0 then throw (IO.userError "AREST_STEPS is 0: no evaluation could take a step; give a budget above zero, or off") else pure (some n)
+      | none => throw (IO.userError s!"AREST_STEPS is '{raw}': not a number of steps (digits, or <m>e<k>) and not off")
+
+/-- One evaluation within a budget of steps: the mu ticks once at every application, and past the budget it is ⊥,
+"out of steps". Its answer and the steps it took. With no budget it counts nothing. -/
+def evalSteps (defs : Defs) (budget : Option Nat) (fuel : Nat) (f x : V) : IO (Except String V × Nat) := do
+  match budget with
+  | none => pure ((← (ev defs reg (pure ()) fuel f x).run), 0)
+  | some b =>
+    let count ← IO.mkRef 0
+    let tick : HostM Unit := do
+      let n ← count.get
+      if n ≥ b then throw s!"out of steps: {b}"
+      count.set (n + 1)
+    let r ← (ev defs reg tick fuel f x).run
+    pure (r, ← count.get)
+
 end Platform

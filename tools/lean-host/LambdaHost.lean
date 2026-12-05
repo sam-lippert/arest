@@ -9,3 +9,6 @@ import LambdaHost.Boundary
 import LambdaHost.Derivability
 import LambdaHost.OpenWorld
 import LambdaHost.OpenWorldEval
+import LambdaHost.Algebra
+import LambdaHost.Steps
+import LambdaHost.AlgebraLambda

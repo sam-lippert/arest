@@ -4,7 +4,10 @@ resolves through DEFS, then Backus's primitives, then the platform's registratio
 defines (or whose head is not an atom) is metacomposed, (ρ <f, x1..xn>):y = (ρ f):<<f, x1..xn>, y>, and the forms
 COMP, COND, ALPHA, INSERT and WHILE are the primitive arm. It is a total function of its fuel, which bounds the depth of
 application and every WHILE, and it is written over any monad with errors: over Except, with no registrations, it is
-the pure mu a proof is stated over; over IO it is the host's. Bottom is an error with its reason.
+the pure mu a proof is stated over; over IO it is the host's. Bottom is an error with its reason. Its parts are
+written apart so that a proof can take them one at a time (LambdaHost.Algebra): the primitives that do not apply (prim),
+the selector (select), and the loops of COMP, INSERT and WHILE (compose, fold, iterate), each structural in its count
+and given the application at the form's fuel; apply, which applies, is the mu's own.
 -/
 import LambdaHost.Syntax
 
@@ -119,6 +122,7 @@ def lex (text : String) : V := Id.run do
 
 section
 variable {m : Type → Type} [Monad m] [MonadExcept String m] (defs : Defs) (reg : String → Option (V → m V))
+  (tick : m Unit)
 
 /-- an error names the definitions it arose in, innermost first, as it unwinds out of them, the first 24. -/
 def traced (e name : String) : String :=
@@ -126,75 +130,106 @@ def traced (e name : String) : String :=
   | [_] => e ++ " -- in " ++ name
   | parts => if ((parts.getLast!).splitOn " < ").length < 24 then e ++ " < " ++ name else e
 
-/-- Apply f to x with the definitions defs and the registrations reg, within fuel. -/
-def ev : Nat → V → V → m V
+/-- A number applied as a selector: the i-th member of a sequence, counted from 1. -/
+def select (i : Int) (x : V) : m V := do
+  let xs ← (match x with | .q xs => pure xs | a => throw s!"selector {i} on atom: {showV a}")
+  if i < 1 || i > xs.size then throw s!"selector {i} out of range {xs.size}"
+  pure xs[(i - 1).toNat]!
+
+/-- COMP's stages from the last: form[k], then form[k-1], down to form[1], each applied to what the one after it
+answered (ap is the application, at the fuel of the form's stages). -/
+@[specialize] def compose (ap : V → V → m V) (form : Array V) : Nat → V → m V
+  | 0, v => pure v
+  | k + 1, v => do compose ap form k (← ap form[k + 1]! v)
+
+/-- INSERT's fold from the right: acc is the fold of the members after xs[k-1], f applied to <xs[k-1], acc> in turn. -/
+@[specialize] def fold (ap : V → V → m V) (f : V) (xs : Array V) : Nat → V → m V
+  | 0, acc => pure acc
+  | k + 1, acc => do fold ap f xs k (← ap f (.q #[xs[k]!, acc]))
+
+/-- WHILE's iteration, at most k steps: p tested, then g applied while p answers T. -/
+@[specialize] def iterate (ap : V → V → m V) (p g : V) : Nat → V → m V
+  | 0, _ => throw "WHILE out of fuel"
+  | k + 1, v => do
+    if !isT (← ap p v) then return v
+    iterate ap p g k (← ap g v)
+
+/-- Backus's primitives, apply aside (it applies, so it is the mu's own): the answer of an atom no definition names, over
+Except whatever the mu runs over (none effects anything), none where the atom is not one of them. -/
+def prim (name : String) (x : V) : Option (Except String V) :=
+  match name with
+  | "id" => some <| pure x
+  | "tl" => some <| do let a ← seq x; if a.size == 0 then throw "tl of <>" else pure (.q (a.extract 1 a.size))
+  | "atom" => some <| pure (tv (match x with | .q _ => false | _ => true))
+  | "apndl" => some <| do let (h, t) ← pair x; pure (.q (#[h] ++ (← seq t)))
+  | "apndr" => some <| do let (h, t) ← pair x; pure (.q ((← seq h).push t))
+  | "distl" => some <| do let (a, b) ← pair x; pure (.q ((← seq b).map fun e => .q #[a, e]))
+  | "distr" => some <| do let (a, b) ← pair x; pure (.q ((← seq a).map fun e => .q #[e, b]))
+  | "cat" => some <| do let (a, b) ← pair x; pure (.q ((← seq a) ++ (← seq b)))
+  | "null" => some <| pure (tv (match x with | .q a => a.size == 0 | _ => false))
+  | "eq" => some <| do let (a, b) ← pair x; pure (tv (veq a b))
+  | "not" => some <| pure (tv (!isT x))
+  | "and" => some <| do let (a, b) ← pair x; pure (tv (isT a && isT b))
+  | "length" => some <| do pure (.n (← seq x).size)
+  | "lt" => some <| do let (a, b) ← pair x; pure (tv ((← cmpAtoms a b) == .lt))
+  | "le" => some <| do let (a, b) ← pair x; pure (tv ((← cmpAtoms a b) != .gt))
+  | "ge" => some <| do let (a, b) ← pair x; pure (tv ((← cmpAtoms a b) != .lt))
+  | "gt" => some <| do let (a, b) ← pair x; pure (tv ((← cmpAtoms a b) == .gt))
+  | "reverse" => some <| do pure (.q (← seq x).reverse)
+  | "trans" => some <| do
+      let rows ← seq x
+      if rows.size == 0 then return .q #[]
+      let w := (← seq rows[0]!).size
+      let mut out : Array V := #[]
+      for c in [0:w] do
+        let mut col : Array V := #[]
+        for r in rows do
+          let rs ← seq r
+          if c ≥ rs.size then throw s!"index {c} out of {rs.size}"
+          col := col.push rs[c]!
+        out := out.push (.q col)
+      pure (.q out)
+  | "+" => some <| do let (a, b) ← pair x; num ((← int a) + (← int b))
+  | "-" => some <| do let (a, b) ← pair x; num ((← int a) - (← int b))
+  | "*" => some <| do let (a, b) ← pair x; num ((← int a) * (← int b))
+  | "/" => some <| do
+      let (a, b) ← pair x
+      let d ← int b
+      if d == 0 then throw "division by zero"
+      num (Int.tdiv (← int a) d)
+  | "lex" => some <| match x with | .s t => pure (lex t) | _ => throw "lex of a non-text"
+  | "implode" => some <| do
+      let (sep, items) ← pair x
+      let sepS ← (match sep with | .s s => pure s | .n n => pure (toString n) | _ => throw "implode on sequence")
+      let parts ← (← seq items).mapM fun e =>
+        match e with | .s s => pure s | .n n => pure (toString n) | _ => throw "implode on sequence"
+      pure (.s (sepS.intercalate parts.toList))
+  | "chars" => some <| match x with
+      | .s t => pure (.q (t.toList.toArray.map fun c => .s (String.singleton c)))
+      | _ => throw "chars of a non-text"
+  | "1r" => some <| do let a ← seq x; if a.size == 0 then throw "1r of <>" else pure a[a.size - 1]!
+  | "tlr" => some <| do let a ← seq x; if a.size == 0 then throw "tlr of <>" else pure (.q (a.extract 0 (a.size - 1)))
+  | _ => none
+
+/-- Apply f to x with the definitions defs and the registrations reg, within fuel: fuel bounds the depth of
+application (and each WHILE's steps), and tick is done once at every application, a step, so that a runner counts its
+steps and stops one past its budget. -/
+@[specialize] def ev : Nat → V → V → m V
   | 0, _, _ => throw "out of fuel"
-  | fuel + 1, f, x =>
+  | fuel + 1, f, x => do
+    tick
     match f with
-    | .n i => do
-      let xs ← (match x with | .q xs => pure xs | a => throw s!"selector {i} on atom: {showV a}")
-      if i < 1 || i > xs.size then throw s!"selector {i} out of range {xs.size}"
-      pure xs[(i - 1).toNat]!
+    | .n i => select i x
     | .s name =>
       match defs[name]? with
       | some body => tryCatch (ev fuel body x) fun e => throw (traced e name)
       | none =>
-        match name with
-        | "id" => pure x
-        | "tl" => do let a ← seq x; if a.size == 0 then throw "tl of <>" else pure (.q (a.extract 1 a.size))
-        | "atom" => pure (tv (match x with | .q _ => false | _ => true))
-        | "apndl" => do let (h, t) ← pair x; pure (.q (#[h] ++ (← seq t)))
-        | "apndr" => do let (h, t) ← pair x; pure (.q ((← seq h).push t))
-        | "distl" => do let (a, b) ← pair x; pure (.q ((← seq b).map fun e => .q #[a, e]))
-        | "distr" => do let (a, b) ← pair x; pure (.q ((← seq a).map fun e => .q #[e, b]))
-        | "cat" => do let (a, b) ← pair x; pure (.q ((← seq a) ++ (← seq b)))
-        | "null" => pure (tv (match x with | .q a => a.size == 0 | _ => false))
-        | "eq" => do let (a, b) ← pair x; pure (tv (veq a b))
-        | "not" => pure (tv (!isT x))
-        | "and" => do let (a, b) ← pair x; pure (tv (isT a && isT b))
-        | "length" => do pure (.n (← seq x).size)
-        | "lt" => do let (a, b) ← pair x; pure (tv ((← cmpAtoms a b) == .lt))
-        | "le" => do let (a, b) ← pair x; pure (tv ((← cmpAtoms a b) != .gt))
-        | "ge" => do let (a, b) ← pair x; pure (tv ((← cmpAtoms a b) != .lt))
-        | "gt" => do let (a, b) ← pair x; pure (tv ((← cmpAtoms a b) == .gt))
-        | "reverse" => do pure (.q (← seq x).reverse)
-        | "trans" => do
-            let rows ← seq x
-            if rows.size == 0 then return .q #[]
-            let w := (← seq rows[0]!).size
-            let mut out : Array V := #[]
-            for c in [0:w] do
-              let mut col : Array V := #[]
-              for r in rows do
-                let rs ← seq r
-                if c ≥ rs.size then throw s!"index {c} out of {rs.size}"
-                col := col.push rs[c]!
-              out := out.push (.q col)
-            pure (.q out)
-        | "+" => do let (a, b) ← pair x; num ((← int a) + (← int b))
-        | "-" => do let (a, b) ← pair x; num ((← int a) - (← int b))
-        | "*" => do let (a, b) ← pair x; num ((← int a) * (← int b))
-        | "/" => do
-            let (a, b) ← pair x
-            let d ← int b
-            if d == 0 then throw "division by zero"
-            num (Int.tdiv (← int a) d)
-        | "apply" => do let (g, y) ← pair x; ev fuel g y
-        | "lex" => match x with | .s t => pure (lex t) | _ => throw "lex of a non-text"
-        | "implode" => do
-            let (sep, items) ← pair x
-            let sepS ← (match sep with | .s s => pure s | .n n => pure (toString n) | _ => throw "implode on sequence")
-            let parts ← (← seq items).mapM fun e =>
-              match e with | .s s => pure s | .n n => pure (toString n) | _ => throw "implode on sequence"
-            pure (.s (sepS.intercalate parts.toList))
-        | "chars" => match x with
-            | .s t => pure (.q (t.toList.toArray.map fun c => .s (String.singleton c)))
-            | _ => throw "chars of a non-text"
-        | "1r" => do let a ← seq x; if a.size == 0 then throw "1r of <>" else pure a[a.size - 1]!
-        | "tlr" => do let a ← seq x; if a.size == 0 then throw "tlr of <>" else pure (.q (a.extract 0 (a.size - 1)))
-        | _ => match reg name with
-          | some impl => impl x
-          | none => throw s!"unresolved atom: {name}"
+        if name == "apply" then do let (g, y) ← pair x; ev fuel g y
+        else match prim name x with
+          | some r => MonadExcept.ofExcept r
+          | none => match reg name with
+            | some impl => impl x
+            | none => throw s!"unresolved atom: {name}"
     | .q form => do
       if form.size == 0 then throw "expected sequence, got <>"
       let head := form[0]!
@@ -202,33 +237,21 @@ def ev : Nat → V → V → m V
       | .s h =>
         if defs.contains h then ev fuel head (.q #[f, x])
         else match h with
-          | "COMP" => do
-              let mut v := x
-              for j in [0:form.size - 1] do
-                v ← ev fuel form[form.size - 1 - j]! v
-              pure v
+          | "COMP" => compose (ev fuel) form (form.size - 1) x
           | "COND" => do
               if isT (← ev fuel form[1]! x) then ev fuel form[2]! x else ev fuel form[3]! x
           | "ALPHA" => do pure (.q (← (← seq x).mapM fun e => ev fuel form[1]! e))
           | "INSERT" => do
               let xs ← seq x
               if xs.size == 0 then throw "INSERT on empty"
-              let mut acc := xs[xs.size - 1]!
-              for j in [0:xs.size - 1] do
-                acc ← ev fuel form[1]! (.q #[xs[xs.size - 2 - j]!, acc])
-              pure acc
-          | "WHILE" => do
-              let mut v := x
-              for _ in [0:fuel] do
-                if !isT (← ev fuel form[1]! v) then return v
-                v ← ev fuel form[2]! v
-              throw "WHILE out of fuel"
+              fold (ev fuel) form[1]! xs (xs.size - 1) xs[xs.size - 1]!
+          | "WHILE" => iterate (ev fuel) form[1]! form[2]! fuel x
           | _ => throw s!"unknown form: {h}"
       | _ => ev fuel head (.q #[f, x])
 end
 
-/-- The pure mu: no registrations, over Except. -/
+/-- The pure mu: no registrations, no step counted, over Except. -/
 def evPure (defs : Defs) (fuel : Nat) (f x : V) : Except String V :=
-  ev (m := Except String) defs (fun _ => none) fuel f x
+  ev (m := Except String) defs (fun _ => none) (pure ()) fuel f x
 
 end Mu

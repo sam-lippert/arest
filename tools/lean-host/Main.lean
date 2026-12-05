@@ -19,7 +19,9 @@ def main (args : List String) : IO UInt32 := do
   else IO.eprintln s!"no base at {base}: nothing composed under the readings"
   let cellsV : V := .q cells
   let fuel := 1000000000
-  let ask (f : String) : IO (Except String V) := (Mu.ev defs Platform.reg fuel (.s f) cellsV).run
+  let budget ← Platform.stepsBudget
+  let askSteps (f : String) : IO (Except String V × Nat) := Platform.evalSteps defs budget fuel (.s f) cellsV
+  let ask (f : String) : IO (Except String V) := do pure (← askSteps f).1
   let names ← match ← ask "test:k_names" with
     | .ok (.q ns) => pure (ns.toList.filterMap fun | .s n => some n | _ => none)
     | .ok v => throw (IO.userError s!"test:k_names answered {Mu.showV v}")
@@ -28,10 +30,12 @@ def main (args : List String) : IO UInt32 := do
   let mut ok := 0
   for n in names do
     let t ← IO.monoMsNow
-    let r := match ← ask n with
+    let (res, k) ← askSteps n
+    let r := match res with
       | .ok v => Mu.showV v
       | .error e => "ERROR " ++ (e.take 200)
     if r == "T" then ok := ok + 1
-    IO.println s!"{n} {r} {(← IO.monoMsNow) - t} ms"
+    IO.println s!"{n} {r} {(← IO.monoMsNow) - t} ms {k} steps"
+    (← IO.getStdout).flush
   IO.println s!"{names.length} tests, {names.length - ok} not T"
   return if ok == names.length then 0 else 1

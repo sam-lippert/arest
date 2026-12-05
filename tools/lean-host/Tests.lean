@@ -89,24 +89,31 @@ def main (args : List String) : IO UInt32 := do
       defs := defs.insert n b
   let cellsV : V := .q cells
   let fuel := 1000000000
-  let ask (f : V) (x : V) : IO (Except String V) := (Mu.ev defs Platform.reg fuel f x).run
-  let names ← match args with
+  let budget ← Platform.stepsBudget
+  -- a list's line is a test's name, then, where one is given, its own budget of steps
+  let entries ← match args with
     | [f] => if ← System.FilePath.pathExists f then
         pure ((← IO.FS.lines f).toList.map trimmed |>.filter (· != "")) else pure [f]
     | l => pure l
+  let entries := entries.map fun l => match l.splitOn " " |>.filter (· != "") with
+    | [n, b] => (n, (b.toNat?.map some).getD budget)
+    | _ => (l, budget)
   let t ← IO.monoMsNow
-  let store ← match ← ask (.s "main:boot") cellsV with
-    | .ok s => pure s
-    | .error e => IO.println s!"boot ERROR {e.take 300}"; return 2
-  IO.println s!"boot {(← IO.monoMsNow) - t} ms"
+  let store ← match ← Platform.evalSteps defs budget fuel (.s "main:boot") cellsV with
+    | (.ok s, k) => IO.println s!"boot {(← IO.monoMsNow) - t} ms {k} steps"; pure s
+    | (.error e, _) => IO.println s!"boot ERROR {e.take 300}"; return 2
+  (← IO.getStdout).flush
   let mut bad := 0
-  for n in names do
+  for (n, b) in entries do
     let t ← IO.monoMsNow
-    let r := match ← ask (.s n) store with
+    let (res, k) ← Platform.evalSteps defs b fuel (.s n) store
+    let r := match res with
       | .ok (.q xs) => s!"SEQ {xs.size}"
       | .ok v => Mu.showV v
       | .error e => "ERROR " ++ (e.take 260)
     if r != "T" then bad := bad + 1
-    IO.println s!"{n} {r} {(← IO.monoMsNow) - t} ms"
-  IO.println s!"{names.length} tests, {bad} not T"
+    let of := match b with | some b => s!" of {b}" | none => ""
+    IO.println s!"{n} {r} {(← IO.monoMsNow) - t} ms {k} steps{of}"
+    (← IO.getStdout).flush
+  IO.println s!"{entries.length} tests, {bad} not T"
   return if bad == 0 then 0 else 1
