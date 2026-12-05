@@ -400,6 +400,8 @@ public class Router {
     static final class App {
         final String name, pkg, dir, classes;
         Process proc;
+        // set once the reader of the current process has read its output to the end, every answer in it delivered
+        java.util.concurrent.CountDownLatch drained = new java.util.concurrent.CountDownLatch(1);
         Writer to;
         String instructions, error, busy, note = "";
         volatile boolean failed;
@@ -544,6 +546,8 @@ public class Router {
             proc = pb.start();
             to = new OutputStreamWriter(proc.getOutputStream(), StandardCharsets.UTF_8);
             final Process me = proc;
+            final java.util.concurrent.CountDownLatch read = new java.util.concurrent.CountDownLatch(1);
+            drained = read;
             Thread rd = new Thread(() -> {
                 try (BufferedReader from = new BufferedReader(new InputStreamReader(me.getInputStream(), StandardCharsets.UTF_8))) {
                     for (String line; (line = from.readLine()) != null; ) {
@@ -554,6 +558,7 @@ public class Router {
                         if (f != null) f.complete(m);
                     }
                 } catch (Exception e) { }
+                read.countDown();
                 // the calls this process leaves unanswered fail with it; once another process has started in its place, the
                 // calls waiting are that one's, and are left to it
                 synchronized (App.this) {
@@ -580,15 +585,38 @@ public class Router {
             return r;
         }
 
+        // A CALL TO AN APP THAT HAS EXITED FAILS: the reader fails the calls waiting when the app's output closes, but a call
+        // made after that, or one the app died before answering while its output stayed open, was waited on forever, the
+        // App's lock held, and every later call queued behind it. The wait asks the process it was sent to whether it is
+        // still running; it puts no limit on how long a running app may take.
         Map<?, ?> send(String method, Object params) throws Exception {
             long id = seq.incrementAndGet();
             CompletableFuture<Map<?, ?>> f = new CompletableFuture<Map<?, ?>>();
             pending.put(id, f);
+            Process me;
+            java.util.concurrent.CountDownLatch read;
             synchronized (this) {
-                to.write(Gui.Json.write(Serve.obj("jsonrpc", "2.0", "id", id, "method", method, "params", params)) + "\n");
-                to.flush();
+                me = proc;
+                read = drained;
+                try {
+                    to.write(Gui.Json.write(Serve.obj("jsonrpc", "2.0", "id", id, "method", method, "params", params)) + "\n");
+                    to.flush();
+                } catch (java.io.IOException e) { pending.remove(id); return Serve.fail(null, say("router:exited_call", name, dir)); }
             }
-            return f.get();
+            while (true) {
+                try { return f.get(1, java.util.concurrent.TimeUnit.SECONDS); }
+                catch (java.util.concurrent.TimeoutException e) {
+                    if (me == null || !me.isAlive()) {
+                        // an answer the app wrote before it exited is still delivered: the reader is let reach the end of
+                        // its output first, which it does before it takes the App's lock
+                        read.await(5, java.util.concurrent.TimeUnit.SECONDS);
+                        if (f.isDone()) { pending.remove(id); return f.get(); }
+                        pending.remove(id);
+                        synchronized (this) { if (proc == me) error = say("router:exited", exitOf(me), dir); }
+                        return f.isDone() ? f.get() : Serve.fail(null, say("router:exited_call", name, dir));
+                    }
+                }
+            }
         }
 
         synchronized void restIfIdle() {
