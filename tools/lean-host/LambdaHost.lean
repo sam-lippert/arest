@@ -23,3 +23,4 @@ import LambdaHost.Core.FP
 import LambdaHost.Core.Derive
 import LambdaHost.Core.Create
 import LambdaHost.Core.Emit
+import LambdaHost.Core.Cost
