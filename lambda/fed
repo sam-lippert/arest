@@ -1177,9 +1177,11 @@ DEF("perform:cipher_of",
        S(A("CONS"), A("perform:conn_of"), N(2),
           K(A("DomainConnectsToFederationCarriesSecretReference")))));
 DOC("AND THE PERFORMER ASKS ABOUT ITS OWN FUNCTION, not about a system it has to name itself. perform:system_of already answers which Federation backs a Function, so these two compose it away: the caller holds a predicate, which is what main:performed gave it.");
+DOC("A SEND MODE GOVERNS SENDS, NOT READS. A connection`s Send Mode says whether what the app sends through it goes out (live) or is answered with the request it would make (dry). A Function called with GET or HEAD changes nothing outside, so it is performed whatever the mode: with sending off, a connection`s reads stopped as well, and a reply sent by hand never federated in while the app`s own sends were held. Any other method is governed by the mode.");
 DEF("perform:send_mode_of",
-    S(A("COMP"), A("perform:mode_of"),
-       S(A("CONS"), A("perform:system_of"), N(2))));
+    S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), A("perform:method_of"), K(S(A("GET"), A("HEAD"))))), K(A("live")),
+       S(A("COMP"), A("perform:mode_of"),
+          S(A("CONS"), A("perform:system_of"), N(2)))));
 DEF("perform:secret_of",
     S(A("COMP"), A("perform:cipher_of"),
        S(A("CONS"), A("perform:system_of"), N(2))));
