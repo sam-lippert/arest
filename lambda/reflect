@@ -1086,11 +1086,15 @@ DEF("reflect:fbd_type_dom",
        S(A("COMP"), A("solve:assoc"),
           S(A("CONS"), N(2), S(A("COMP"), A("reflect:src_rows"), S(A("CONS"), K(A("FunctionBelongsToDomain")), N(1)))))));
 
+DOC("A FACT TYPE BELONGS TO THE DOMAIN THAT SAYS IT. The reader records each fact type a file declares under that file`s Domain (state:eldomain, beside the object types), and reflect:fbd_said files a fact type under it: a reading Domain B states of a noun Domain A declares is B`s, where it was filed under its first player`s Domain, A, as though A had said it. A fact type the record does not name -- one a store compiled before the record had, a link or subtype fact type the reader makes -- keeps its first player`s, the fallback. <store, fact type, fallback Domain> to the Domain.");
+DEF("reflect:fbd_said",
+    S(A("COND"), S(A("COMP"), A("null"), A("reflect:dom_of"), S(A("CONS"), N(1), N(2))), N(3), S(A("COMP"), A("reflect:dom_of"), S(A("CONS"), N(1), N(2)))));
+
 DEF("reflect:fbd_ft_one",
     S(A("COND"), S(A("COMP"), A("null"), S(A("COMP"), N(2), N(2))), K(PHI()),
        S(A("COMP"), A("reflect:fbd_row"),
           S(A("CONS"), S(A("COMP"), N(1), N(2)),
-             S(A("COMP"), A("reflect:fbd_type_dom"), S(A("CONS"), N(1), S(A("COMP"), N(1), N(2), N(2))))))));
+             S(A("COMP"), A("reflect:fbd_said"), S(A("CONS"), N(1), S(A("COMP"), N(1), N(2)), S(A("COMP"), A("reflect:fbd_type_dom"), S(A("CONS"), N(1), S(A("COMP"), N(1), N(2), N(2))))))))));
 
 DEF("reflect:fbd_ft0",
     S(A("COMP"), A("theta:flatten"),
@@ -1107,7 +1111,7 @@ DEF("reflect:fbd_ft_two",
     S(A("COND"), S(A("COMP"), A("null"), S(A("COMP"), N(2), N(2))), K(PHI()),
        S(A("COMP"), A("reflect:fbd_row"),
           S(A("CONS"), S(A("COMP"), N(1), N(2)),
-             S(A("COMP"), A("reflect:fbd_player_dom"), S(A("CONS"), N(1), S(A("COMP"), N(1), N(2), N(2))))))));
+             S(A("COMP"), A("reflect:fbd_said"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(1), N(2)), S(A("COMP"), A("reflect:fbd_player_dom"), S(A("CONS"), N(1), S(A("COMP"), N(1), N(2), N(2))))))))));
 
 DEF("reflect:fbd_ft",
     S(A("COMP"), A("theta:flatten"),

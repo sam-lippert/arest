@@ -368,7 +368,7 @@ DEF("derive:jn_t2",
     S(A("COND"), S(A("COMP"), A("null"), N(1)), K(PHI()), S(A("COMP"), A("apply"), S(A("CONS"), S(A("COMP"), A("theta:Project"), N(4), N(1), N(2)), S(A("COMP"), A("apply"), S(A("CONS"), S(A("COMP"), A("theta:NatJoin"), K(N(2))), S(A("CONS"), S(A("COMP"), A("derive:srcf"), S(A("CONS"), S(A("COMP"), N(2), N(1), N(2)), S(A("COMP"), N(2), N(2)))), N(1))))))));
 DOC("THE FORM TABLE. One row per recipe form, in the order the COND chain tested them.");
 DEF("derive:forms",
-    K(S(S(A("pairwith"), A("derive:form_pairwith")), S(A("flat"), A("derive:form_flat")), S(A("proj"), A("derive:form_proj")), S(A("sel"), A("derive:form_sel")), S(A("cmp"), A("derive:form_cmp")), S(A("minus"), A("derive:form_minus")), S(A("count"), A("derive:form_count")), S(A("sum"), A("derive:form_sum")), S(A("min"), A("derive:form_min")), S(A("max"), A("derive:form_max")), S(A("joinon"), A("derive:form_joinon")), S(A("join"), A("derive:form_join")), S(A("calc"), A("derive:form_calc")), S(A("starts"), A("derive:form_starts")), S(A("contains"), A("derive:form_contains")))));
+    K(S(S(A("pairwith"), A("derive:form_pairwith")), S(A("flat"), A("derive:form_flat")), S(A("proj"), A("derive:form_proj")), S(A("sel"), A("derive:form_sel")), S(A("cmp"), A("derive:form_cmp")), S(A("minus"), A("derive:form_minus")), S(A("count"), A("derive:form_count")), S(A("sum"), A("derive:form_sum")), S(A("min"), A("derive:form_min")), S(A("max"), A("derive:form_max")), S(A("joinon"), A("derive:form_joinon")), S(A("join"), A("derive:form_join")), S(A("calc"), A("derive:form_calc")), S(A("starts"), A("derive:form_starts")), S(A("contains"), A("derive:form_contains")), S(A("startscol"), A("derive:form_startscol")), S(A("containscol"), A("derive:form_containscol")))));
 DEF("derive:delta_eval",
     S(A("COMP"), A("apply"),
        S(A("CONS"),
@@ -410,6 +410,37 @@ DEF("derive:filter_contains",
     S(A("COMP"), S(A("INSERT"), A("derive:keep_contains")), A("theta:append_phi"), A("distl")));
 DEF("derive:form_contains",
     S(A("COMP"), A("derive:filter_contains"),
+       S(A("CONS"),
+          S(A("CONS"), S(A("COMP"), N(3), N(1)), S(A("COMP"), N(4), N(1))),
+          S(A("COMP"), A("derive:srcd"), S(A("CONS"), S(A("COMP"), N(2), N(1)), N(2))))));
+DOC("AND ONE VALUE`S TEXT IS ASKED OF ANOTHER`S, NOT ONLY OF A CONSTANT. The grammar names the predicate operators ` starts with` and ` ends with` (forml2-grammar.md, Deontic Predicate Operator), and a rule said them only of a quoted constant (`that Code starts with 'WDB'`, starts and contains above): `that Code starts with that Pattern`, two values the clauses bound, read to no recipe, and a rule that matches a VIN against a pattern another fact gives was prose. [\"startscol\", src, i, j] keeps the rows of src whose value at i, read as its text (tpl:str), starts with the text of its value at j; [\"containscol\", src, i, j] those whose value at i has the text at j somewhere in it (cn:contains). As with a constant, an empty text keeps no row and the case of a letter counts, as sqlite:rs_startscol and sqlite:rs_containscol keep them. The operand of each keep is <<<i, j>, row>, kept>.");
+DEF("derive:keep_startscol",
+    S(A("COND"),
+       S(A("COMP"), A("not"), A("eq"),
+          S(A("CONS"),
+             S(A("COMP"), A("strip_prefix"),
+                S(A("CONS"),
+                   S(A("COMP"), A("tpl:str"), S(A("COMP"), A("apply"), S(A("CONS"), S(A("COMP"), N(2), N(1), N(1)), S(A("COMP"), N(2), N(1))))),
+                   S(A("COMP"), A("tpl:str"), S(A("COMP"), A("apply"), S(A("CONS"), S(A("COMP"), N(1), N(1), N(1)), S(A("COMP"), N(2), N(1))))))),
+             S(A("COMP"), A("tpl:str"), S(A("COMP"), A("apply"), S(A("CONS"), S(A("COMP"), N(1), N(1), N(1)), S(A("COMP"), N(2), N(1))))))),
+       S(A("COMP"), A("apndl"), S(A("CONS"), S(A("COMP"), N(2), N(1)), N(2))),
+       N(2)));
+DEF("derive:keep_containscol",
+    S(A("COND"),
+       S(A("COMP"), A("and"), S(A("CONS"),
+          S(A("COMP"), A("not"), A("null"), A("chars"), A("tpl:str"), A("apply"), S(A("CONS"), S(A("COMP"), N(2), N(1), N(1)), S(A("COMP"), N(2), N(1)))),
+          S(A("COMP"), A("cn:contains"), S(A("CONS"),
+             S(A("COMP"), A("tpl:str"), A("apply"), S(A("CONS"), S(A("COMP"), N(1), N(1), N(1)), S(A("COMP"), N(2), N(1)))),
+             S(A("COMP"), A("tpl:str"), A("apply"), S(A("CONS"), S(A("COMP"), N(2), N(1), N(1)), S(A("COMP"), N(2), N(1)))))))),
+       S(A("COMP"), A("apndl"), S(A("CONS"), S(A("COMP"), N(2), N(1)), N(2))),
+       N(2)));
+DEF("derive:form_startscol",
+    S(A("COMP"), S(A("INSERT"), A("derive:keep_startscol")), A("theta:append_phi"), A("distl"),
+       S(A("CONS"),
+          S(A("CONS"), S(A("COMP"), N(3), N(1)), S(A("COMP"), N(4), N(1))),
+          S(A("COMP"), A("derive:srcd"), S(A("CONS"), S(A("COMP"), N(2), N(1)), N(2))))));
+DEF("derive:form_containscol",
+    S(A("COMP"), S(A("INSERT"), A("derive:keep_containscol")), A("theta:append_phi"), A("distl"),
        S(A("CONS"),
           S(A("CONS"), S(A("COMP"), N(3), N(1)), S(A("COMP"), N(4), N(1))),
           S(A("COMP"), A("derive:srcd"), S(A("CONS"), S(A("COMP"), N(2), N(1)), N(2))))));
@@ -817,7 +848,7 @@ DEF("derive:or_pairs",
 DEF("derive:sel_uses",
     S(A("COND"), S(A("COMP"), A("and"), S(A("CONS"), S(A("COMP"), A("eq"), S(A("CONS"), N(1), K(A("sel")))), S(A("COMP"), A("atom"), N(2)))),
        S(A("CONS"), S(A("CONS"), N(2), N(3), N(4))),
-       S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), N(1), K(S(A("proj"), A("sel"), A("cmp"), A("count"), A("flat"), A("sum"), A("min"), A("max"), A("pairwith"), A("calc"), A("starts"), A("contains"))))),
+       S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), N(1), K(S(A("proj"), A("sel"), A("cmp"), A("count"), A("flat"), A("sum"), A("min"), A("max"), A("pairwith"), A("calc"), A("starts"), A("contains"), A("startscol"), A("containscol"))))),
           S(A("COMP"), A("derive:slot_uses"), N(2)),
           S(A("COMP"), A("cat"), S(A("CONS"), S(A("COMP"), A("derive:slot_uses"), N(2)), S(A("COMP"), A("derive:slot_uses"), N(3)))))));
 
@@ -954,7 +985,7 @@ DEF("derive:or_feeders",
     S(A("COMP"), A("derive:or_feed2"), S(A("CONS"), N(1), S(A("COMP"), A("derive:read_dfts"), N(2)), K(PHI()))));
 DOC("A WRITE CLOSES ONLY WHAT IT REACHES. The baseline is sqlite read/write: the FILE store is the database, the running app is a very thin wrapper over a sqlite database, and there is no schema recomputation unless readings changed, and even then, the changes only need to be the deltas. store:closed recomputes every stratum from the whole store: derive starts each layer with its delta the whole store, so every rule is evaluated over every population it reads at every write, though the store it starts from is the closure of the write before. Measured on a copy of a large app`s store: 192 rules in 3 layers (167, 24, 1), derive 3.3 s, store:closed 4.6 to 5.1 s for a one-fact write. derive:inc_run is the same fixpoint seeded with what the write added and removed: every population enters as the store holds it, a rule-owned derived fact type included (derive:sp_pair empties those because derive rebuilds them from nothing), and each layer starts from the delta so far. A rule fires in a round only when it reads a population the round has rows for (derive:reads against the delta`s names), so a rule whose inputs did not move is not evaluated at all. Semi-naive evaluation is exact for the monotone forms; what it cannot do is take a row away, and three things take rows away: a minus whose subtrahend gained rows, a count or a sum whose source moved, and a population the write removed rows from. A rule-owned derived fact type that reads one of those -- derive:nm_changed asks it of the rows, whether the subtrahend`s delta carries any, since by name every new instance reaches the Transfer Safeguard filter over ObjectTypeInstanceIsInstanceOfObjectType and recomputed that derived fact type at every write -- is emptied and derived from nothing in its layer, as derive does for every derived fact type, and so is each rule-owned derived fact type of that layer that reads it; what it held and no longer holds goes on to the next layers as removed, and a derived fact type that reads a removed population is recomputed in turn. A derived fact type no fact type declares and the store has no cell for (a subtype population before its first write) is recomputed as well, having nothing to start from. A semi-derived or asserted derived fact type is never emptied, which is derive`s rule too (it enters with its rows), and one that lost rows of its own has its rules read everything, so a row they still derive comes back as it does in derive.");
 DEF("derive:nm_changed",
-    S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), N(1), N(1)), K(S(A("proj"), A("sel"), A("cmp"), A("flat"), A("pairwith"), A("calc"), A("starts"), A("contains"))))), A("derive:nmc_sub2"), S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), N(1), N(1)), K(S(A("count"), A("sum"), A("min"), A("max"))))), S(A("COMP"), A("not"), A("null"), A("derive:srcd"), S(A("CONS"), S(A("COMP"), N(2), N(1)), N(2))), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(1)), K(A("minus")))), S(A("COND"), S(A("COMP"), A("not"), A("null"), A("derive:srcd"), S(A("CONS"), S(A("COMP"), N(3), N(1)), N(2))), K(A("T")), S(A("COND"), A("derive:nmc_sub2"), K(A("T")), A("derive:nmc_sub3"))), S(A("COND"), A("derive:nmc_sub2"), K(A("T")), A("derive:nmc_sub3"))))));
+    S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), N(1), N(1)), K(S(A("proj"), A("sel"), A("cmp"), A("flat"), A("pairwith"), A("calc"), A("starts"), A("contains"), A("startscol"), A("containscol"))))), A("derive:nmc_sub2"), S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), N(1), N(1)), K(S(A("count"), A("sum"), A("min"), A("max"))))), S(A("COMP"), A("not"), A("null"), A("derive:srcd"), S(A("CONS"), S(A("COMP"), N(2), N(1)), N(2))), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(1)), K(A("minus")))), S(A("COND"), S(A("COMP"), A("not"), A("null"), A("derive:srcd"), S(A("CONS"), S(A("COMP"), N(3), N(1)), N(2))), K(A("T")), S(A("COND"), A("derive:nmc_sub2"), K(A("T")), A("derive:nmc_sub3"))), S(A("COND"), A("derive:nmc_sub2"), K(A("T")), A("derive:nmc_sub3"))))));
 DEF("derive:nmc_sub2",
     S(A("COND"), S(A("COMP"), A("atom"), N(2), N(1)), K(A("F")), S(A("COMP"), A("derive:nm_changed"), S(A("CONS"), S(A("COMP"), N(2), N(1)), N(2)))));
 DEF("derive:nmc_sub3",
@@ -1120,7 +1151,7 @@ DEF("derive:slot_reads",
 
 DOC("AND A CONSTANT IS NOT A SOURCE. pairwith, calc, starts and contains read slot 2 alone: their slot 3 is the value paired, the operator, or the column a prefix or a text is tested on. Listed with the two-source forms, each reported reading its constant as a fact type, as a sum once reported reading its columns, so a pairwith over open read a population named open. The forms with a second source are minus, join and joinon.");
 DEF("derive:reads",
-    S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), N(1), K(S(A("proj"), A("sel"), A("cmp"), A("count"), A("flat"), A("sum"), A("min"), A("max"), A("pairwith"), A("calc"), A("starts"), A("contains"))))), S(A("COMP"), A("derive:slot_reads"), N(2)), S(A("COMP"), A("cat"), S(A("CONS"), S(A("COMP"), A("derive:slot_reads"), N(2)), S(A("COMP"), A("derive:slot_reads"), N(3))))));
+    S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), N(1), K(S(A("proj"), A("sel"), A("cmp"), A("count"), A("flat"), A("sum"), A("min"), A("max"), A("pairwith"), A("calc"), A("starts"), A("contains"), A("startscol"), A("containscol"))))), S(A("COMP"), A("derive:slot_reads"), N(2)), S(A("COMP"), A("cat"), S(A("CONS"), S(A("COMP"), A("derive:slot_reads"), N(2)), S(A("COMP"), A("derive:slot_reads"), N(3))))));
 
 DEF("derive:minus_rights",
     S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), N(1), K(S(A("proj"), A("sel"), A("cmp"), A("flat"))))), S(A("COND"), S(A("COMP"), A("atom"), N(2)), K(PHI()), S(A("COMP"), A("derive:minus_rights"), N(2))), S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), N(1), K(S(A("count"), A("sum"), A("min"), A("max"), A("pairwith"), A("calc"))))), S(A("COMP"), A("derive:slot_reads"), N(2)), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(1), K(A("minus")))), S(A("COMP"), A("cat"), S(A("CONS"), S(A("COMP"), A("derive:slot_reads"), N(3)), S(A("COMP"), A("cat"), S(A("CONS"), S(A("COND"), S(A("COMP"), A("atom"), N(2)), K(PHI()), S(A("COMP"), A("derive:minus_rights"), N(2))), S(A("COND"), S(A("COMP"), A("atom"), N(3)), K(PHI()), S(A("COMP"), A("derive:minus_rights"), N(3))))))), S(A("COMP"), A("cat"), S(A("CONS"), S(A("COND"), S(A("COMP"), A("atom"), N(2)), K(PHI()), S(A("COMP"), A("derive:minus_rights"), N(2))), S(A("COND"), S(A("COMP"), A("atom"), N(3)), K(PHI()), S(A("COMP"), A("derive:minus_rights"), N(3)))))))));
@@ -1254,7 +1285,7 @@ DEF("derive:pv_src",
     S(A("COND"), S(A("COMP"), A("atom"), N(2)), A("derive:pv_alts"), A("derive:pv_recipe")));
 DOC("<context, recipe, row> to the derivations of the row through the recipe, by its form.");
 DEF("derive:pv_recipe",
-    S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), N(1), N(2)), K(S(A("proj"), A("sel"), A("cmp"), A("starts"), A("contains"), A("pairwith"), A("calc"), A("flat"), A("minus"))))), A("derive:pv_one"),
+    S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), N(1), N(2)), K(S(A("proj"), A("sel"), A("cmp"), A("starts"), A("contains"), A("startscol"), A("containscol"), A("pairwith"), A("calc"), A("flat"), A("minus"))))), A("derive:pv_one"),
        S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), N(1), N(2)), K(S(A("join"), A("joinon"))))), A("derive:pv_two"),
           S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), N(1), N(2)), K(S(A("count"), A("sum"), A("min"), A("max"))))), A("derive:pv_agg"),
              K(PHI())))));
@@ -1349,7 +1380,7 @@ DEF("derive:or_tmoved",
     S(A("COMP"), A("theta:dedup"), S(A("ALPHA"), N(2)), A("cat"), S(A("CONS"), S(A("COMP"), A("theta:setminus"), S(A("CONS"), N(1), N(2))), S(A("COMP"), A("theta:setminus"), S(A("CONS"), N(2), N(1)))), S(A("CONS"), S(A("COMP"), A("system:pop_in"), S(A("CONS"), K(A("ObjectTypeInstanceIsInstanceOfObjectType")), N(2))), S(A("COMP"), A("system:pop_in"), S(A("CONS"), K(A("ObjectTypeInstanceIsInstanceOfObjectType")), N(1))))));
 DOC("A rule body`s node to what it reads, as derive:reads, a selection of the instance fact type at its type role by a constant read as <the instance fact type, the constant>.");
 DEF("derive:treads",
-    S(A("COND"), A("derive:is_isel"), S(A("CONS"), S(A("CONS"), N(2), N(4))), S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), N(1), K(S(A("proj"), A("sel"), A("cmp"), A("count"), A("flat"), A("sum"), A("min"), A("max"), A("pairwith"), A("calc"), A("starts"), A("contains"))))), S(A("COMP"), A("derive:tslot"), N(2)), S(A("COMP"), A("cat"), S(A("CONS"), S(A("COMP"), A("derive:tslot"), N(2)), S(A("COMP"), A("derive:tslot"), N(3)))))));
+    S(A("COND"), A("derive:is_isel"), S(A("CONS"), S(A("CONS"), N(2), N(4))), S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), N(1), K(S(A("proj"), A("sel"), A("cmp"), A("count"), A("flat"), A("sum"), A("min"), A("max"), A("pairwith"), A("calc"), A("starts"), A("contains"), A("startscol"), A("containscol"))))), S(A("COMP"), A("derive:tslot"), N(2)), S(A("COMP"), A("cat"), S(A("CONS"), S(A("COMP"), A("derive:tslot"), N(2)), S(A("COMP"), A("derive:tslot"), N(3)))))));
 DEF("derive:tslot",
     S(A("COND"), A("atom"), S(A("CONS"), A("id")), A("derive:treads")));
 DOC("A node to T when it selects the instance fact type at its type role by a constant.");
