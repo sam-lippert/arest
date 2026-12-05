@@ -1185,6 +1185,38 @@ DEF("perform:send_mode_of",
 DEF("perform:secret_of",
     S(A("COMP"), A("perform:cipher_of"),
        S(A("CONS"), A("perform:system_of"), N(2))));
+DOC("A REQUEST`S HEADERS CARRY ITS CREDENTIAL, AND LAMBDA WRITES IT. <Function, store, key> to <headers, the header rows> or <refused, why>: the headers the Function`s system declares (perform:headers_of), and where the system authenticates with a header and the connection carries a Secret Reference, that reference opened under the key the host holds (hook:read), written in the encoding the system declares (none, or base64 through the registered text:base64), after the authenticating header`s own value, a header matched whatever its case. An encoding nothing writes is refused, and nothing is sent, as is a reference the store declares no way to open, whose stored text would otherwise go out as the credential; a key that does not open the reference fails in hook:read, and the host refuses by name without the reference`s text. One entry, so a host that performs a read names it and not the parts: the key is the host`s, the composition is lambda`s.");
+DEF("perform:auth_headers",
+    S(A("COND"), S(A("COMP"), A("null"), S(A("COMP"), A("perform:auth_header_of"), S(A("CONS"), N(1), N(2)))), S(A("CONS"), K(A("headers")), S(A("COMP"), A("perform:headers_of"), S(A("CONS"), N(1), N(2)))),
+    S(A("COND"), S(A("COMP"), A("null"), S(A("COMP"), A("perform:secret_of"), S(A("CONS"), N(1), N(2)))), S(A("CONS"), K(A("headers")), S(A("COMP"), A("perform:headers_of"), S(A("CONS"), N(1), N(2)))),
+    S(A("COND"), S(A("COMP"), A("null"), S(A("COMP"), A("hook:read_fn_of"), S(A("CONS"), K(A("Secret Reference")), N(2)))),
+       K(S(A("refused"), A("not read: this store declares no way to open a Secret Reference, and its stored text is not sent"))),
+       S(A("COMP"), A("perform:ah_write"),
+          S(A("CONS"), S(A("CONS"), N(1), N(2)),
+             S(A("COMP"), A("hook:read"), S(A("CONS"), N(3), K(A("Secret Reference")), S(A("COMP"), A("perform:secret_of"), S(A("CONS"), N(1), N(2))), N(2)))))))));
+DOC("<<Function, store>, the opened reference> to the headers with it written in: none where it is empty, the text where no encoding is declared, its base64 where that is, else refused.");
+DEF("perform:ah_write",
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(2), K(A("")))), S(A("CONS"), K(A("headers")), S(A("COMP"), A("perform:headers_of"), N(1))),
+    S(A("COND"), S(A("COMP"), A("null"), S(A("COMP"), A("perform:credential_encoding_of"), N(1))), A("perform:ah_put"),
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("perform:credential_encoding_of"), N(1)), K(A("base64")))),
+       S(A("COMP"), A("perform:ah_put"), S(A("CONS"), N(1), S(A("COMP"), A("text:base64"), N(2)))),
+       K(S(A("refused"), A("not performed: the credential encoding this connection declares is not one that is written")))))));
+DOC("<<Function, store>, the credential as written> to <headers, its headers with the authenticating header carrying it>.");
+DEF("perform:ah_put",
+    S(A("CONS"), K(A("headers")),
+       S(A("COMP"), A("perform:ah_merge"),
+          S(A("CONS"), S(A("COMP"), A("perform:headers_of"), N(1)), S(A("COMP"), A("perform:auth_header_of"), N(1)), N(2)))));
+DOC("<header rows, header name, credential> to the rows with the credential after the value of the row of that name, its case aside, or a row of its own where none has it.");
+DEF("perform:ah_merge",
+    S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), A("strdown"), N(2)), S(A("COMP"), S(A("ALPHA"), S(A("COMP"), A("strdown"), N(1))), N(1)))),
+       S(A("COMP"), S(A("ALPHA"), A("perform:ah_one")), A("distr"), S(A("CONS"), N(1), S(A("CONS"), N(2), N(3)))),
+       S(A("COMP"), A("apndr"), S(A("CONS"), N(1), S(A("CONS"), N(2), N(3))))));
+DEF("perform:ah_one",
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("strdown"), N(1), N(1)), S(A("COMP"), A("strdown"), N(1), N(2)))),
+       S(A("CONS"), S(A("COMP"), N(1), N(1)),
+          S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(2), N(1)), K(A("")))), S(A("COMP"), N(2), N(2)),
+             S(A("COMP"), A("implode"), S(A("CONS"), K(A(" ")), S(A("CONS"), S(A("COMP"), N(2), N(1)), S(A("COMP"), N(2), N(2))))))),
+       N(1)));
 DOC("A CONNECTOR NAMES ITS FETCHER, AND THE HOST RESOLVES IT. federation.md: a Connector fetches with a Fetcher, a definition name resolved at fetch time; nothing read it, so every read was an HTTP fetch with the connection`s credential. perform:fetcher_of answers the Fetcher of the Function a Source uses, or nothing when none is declared, which stays that HTTP read. A host performs a Fetcher it registers and leaves one it does not to whoever does (register and resolve them as they are).");
 DEF("perform:fetcher_of",
     S(A("COMP"), A("fed:ot_pf"), S(A("CONS"), N(1), N(2), K(A("ConnectorFetchesWithFetcher")))));

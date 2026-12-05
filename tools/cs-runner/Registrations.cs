@@ -92,6 +92,8 @@ public static class Registrations
         Arest.Register("storage:engine", x => "sqlite");
 
         Arest.Register("crypt:digest", x => Hex(Sha256(Encoding.UTF8.GetBytes(Text(x)))));
+        // text -> text: the base64 of its UTF-8 bytes
+        Arest.Register("text:base64", x => Convert.ToBase64String(Encoding.UTF8.GetBytes(Text(x))));
         Arest.Register("crypt:encrypt", Encrypt);
         Arest.Register("crypt:decrypt", Decrypt);
         Arest.Register("crypt:genkey", GenKey);

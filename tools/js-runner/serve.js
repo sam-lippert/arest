@@ -28,6 +28,7 @@
 "use strict";
 const fs = require("fs");
 const A = require("./arest.js");
+const registrations = require("./registrations.js");
 // stdout is the protocol's; anything a registration prints goes to stderr
 console.log = console.error;
 
@@ -125,8 +126,8 @@ const api = (method, resource, caller, body) => {
 };
 // A NAVIGATION THAT HAS TO READ FIRST answers 202 with the request lambda built for its Source, the Source after it
 // (ui:read_fetch). This host makes it through the Connector's Fetcher `fetch` (none declared is that one), when the
-// connection's Send Mode is live, with the headers it declares, and answers the page, or <failed, text> where it could
-// not read; it opens no credential, so a connection that carries one is not read here. A request that went out is
+// connection's Send Mode is live, with the headers it declares and the credential it carries, and answers the page, or
+// <failed, text> where it could not read. A request that went out is
 // recorded as a sync's read is (record). undefined: no read is asked.
 async function readPage(out, caller) {
   let q;
@@ -141,17 +142,32 @@ async function page(q, caller) {
   const of = (f) => { const v = A.Ev(f, [fn, rd]); return Array.isArray(v) ? "" : String(v); };
   const fetcher = of("perform:fetcher_of"), mode = of("perform:send_mode_of");
   if (fetcher && fetcher !== "fetch") return ["failed", "no host here registers Fetcher '" + fetcher + "', so this read is the caller's"];
-  if (of("perform:auth_header_of") && of("perform:secret_of")) return ["failed", "not performed: this host opens no credential"];
   const qs = new URLSearchParams((Array.isArray(q[3]) ? q[3] : []).map((p) => [String(p[0]), String(p[1])])).toString();
   const url = String(q[2]) + (qs ? (String(q[2]).includes("?") ? "&" : "?") + qs : "");
   if (mode !== "live") return ["failed", (mode || "not performed: this connection declares no Send Mode") + " -- would " + q[1] + " " + url];
-  const headers = Object.fromEntries(A.Ev("perform:headers_of", [fn, rd]).map((h) => [String(h[0]), String(h[1])]));
+  // THE HEADERS WITH THE CREDENTIAL WRITTEN IN, as lambda writes them (perform:auth_headers) under this host's key, as
+  // the Java host asks them (Perform.authHeaders). A failure while they are written is refused without its text, which
+  // could quote the credential; a refusal lambda answers is said as it is, and nothing is sent.
+  let got;
+  try { got = A.Ev("perform:auth_headers", [fn, rd, registrations.masterKey() || ""]); }
+  catch (e) { return ["failed", "not read: this connection's headers could not be written (its Secret Reference not opening under this host's AREST_MASTER_KEY is one cause; the failure's own text is not said, as it could quote the credential)"]; }
+  if (got[0] === "refused") return ["failed", String(got[1])];
+  const headers = Object.fromEntries((Array.isArray(got[1]) ? got[1] : []).map((h) => [String(h[0]), String(h[1])]));
+  // A HEADER VALUE IS NEVER SAID BACK, whole or in part: an error about a header can quote it, a service can echo it in
+  // the body it refuses with, and one carries the credential. Each value and each of its words of six characters or more
+  // is taken out of what this host answers.
+  const quoted = Object.values(headers).flatMap((v) => [v, ...v.split(/\s+/)]).filter((v) => v.length >= 6)
+    .sort((x, y) => y.length - x.length);
+  const unsaid = (m) => quoted.reduce((s, v) => s.split(v).join("[a header value]"), String(m));
   const sent = Array.isArray(q[4]) || String(q[4]) === "" ? undefined : String(q[4]);
   let res, text;
   try { res = await fetch(url, { method: String(q[1]), headers, body: sent, redirect: "manual" }); text = await res.text(); }
-  catch (e) { record(fn, url, "0", caller); return ["failed", q[1] + " " + url + " failed: " + e.message]; }
+  catch (e) {
+    record(fn, url, "0", caller);
+    return ["failed", q[1] + " " + url + " failed: " + unsaid(e.message)];
+  }
   record(fn, url, String(res.status), caller);
-  if (res.status >= 300) return ["failed", q[1] + " " + url + " answered " + res.status + ": " + text.slice(0, 300)];
+  if (res.status >= 300) return ["failed", q[1] + " " + url + " answered " + res.status + ": " + unsaid(text.slice(0, 300))];
   try { return JSON.parse(text); } catch (e) { return ["failed", q[1] + " " + url + " answered a body that is not JSON"]; }
 }
 // WHAT CAME OFF THE LINE IS RECORDED, as the Java host records a sync's read (Perform.record): a Response answering

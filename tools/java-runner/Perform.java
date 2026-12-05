@@ -67,25 +67,32 @@ final class Perform {
             try { r.access = secret(fn, read); } catch (RuntimeException e) { r.refusal = String.valueOf(e.getMessage()); }
             return r;
         }
-        try {
-            for (Object hv : (Object[]) Arest.Ev("perform:headers_of", new Object[] { fn, read })) {
-                Object[] p = (Object[]) hv;
-                r.headers.put(String.valueOf(p[0]), String.valueOf(p[1]));
-            }
-            Object auth = Arest.Ev("perform:auth_header_of", new Object[] { fn, read });
-            if (!(auth instanceof Object[])) {
-                String secret = written(fn, secret(fn, read), read);
-                if (secret == null) {
-                    r.refusal = "not performed: the credential encoding this connection declares is not one this host writes";
-                    return r;
-                }
-                if (!secret.isEmpty()) {
-                    String k = String.valueOf(auth), had = r.headers.get(k);
-                    r.headers.put(k, (had == null || had.isEmpty() ? "" : had + " ") + secret);
-                }
-            }
-        } catch (RuntimeException e) { r.refusal = String.valueOf(e.getMessage()); }
+        String[] why = new String[1];
+        Map<String, String> h = authHeaders(fn, read, why);
+        if (h == null) r.refusal = why[0];
+        else r.headers.putAll(h);
         return r;
+    }
+
+    // The headers a Function's system declares with the connection's credential written in, as lambda writes them
+    // (perform:auth_headers), or null with the refusal in why[0]. The key is this host's. A failure while they are
+    // written is refused without its text, which could quote the credential.
+    static Map<String, String> authHeaders(String fn, Object read, String[] why) {
+        String key = Registrations.masterKey();
+        Object got;
+        try { got = Arest.Ev("perform:auth_headers", new Object[] { fn, read, key == null ? "" : key }); }
+        catch (RuntimeException e) {
+            why[0] = "not read: this connection's headers could not be written (its Secret Reference not opening under this host's AREST_MASTER_KEY is one cause; the failure's own text is not said, as it could quote the credential)";
+            return null;
+        }
+        Object[] g = seq(got);
+        if (g.length > 1 && "refused".equals(String.valueOf(g[0]))) { why[0] = String.valueOf(g[1]); return null; }
+        Map<String, String> h = new LinkedHashMap<String, String>();
+        for (Object hv : seq(g.length > 1 ? g[1] : new Object[0])) {
+            Object[] p = seq(hv);
+            h.put(String.valueOf(p[0]), String.valueOf(p[1]));
+        }
+        return h;
     }
 
     // The Secret Reference the connection of a Function's backing system carries, opened under this host's key, or ""
@@ -100,14 +107,6 @@ final class Perform {
             throw new RuntimeException("not read: the Secret Reference of this connection does not open under this host's AREST_MASTER_KEY");
         }
         return atom(plain);
-    }
-
-    static String written(String fn, String secret, Object read) {
-        if (secret.isEmpty()) return secret;
-        Object enc = Arest.Ev("perform:credential_encoding_of", new Object[] { fn, read });
-        if (enc instanceof Object[]) return secret;
-        if ("base64".equals(String.valueOf(enc))) return java.util.Base64.getEncoder().encodeToString(secret.getBytes(StandardCharsets.UTF_8));
-        return null;
     }
 
     /** What one request answered: not performed, a failure with its text, or a page. */
@@ -572,27 +571,20 @@ final class Perform {
         }
         if (qs.length() > 0) address += (address.indexOf('?') >= 0 ? "&" : "?") + qs;
         Map<String, String> headers = c.headers;
-        for (Object hv : seq(Arest.Ev("perform:headers_of", new Object[] { fn, read }))) {
-            Object[] p = seq(hv);
-            headers.put(String.valueOf(p[0]), String.valueOf(p[1]));
-        }
+        // the headers the model declares, the credential written into the one it names (perform:auth_headers): the
+        // connection's, opened here and nowhere else
+        String[] why = new String[1];
+        Map<String, String> declared = authHeaders(fn, read, why);
+        if (declared == null) { lines.add("refused: " + why[0]); return null; }
+        headers.putAll(declared);
         // and what the model sends of its subject in a header: an Idempotency-Key, so a call attempted again is made once
         for (Object hv : seq(Arest.Ev("perform:hsent_of", new Object[] { fn, entity, read }))) {
             Object[] p = seq(hv);
             if (p.length < 2 || p[1] instanceof Object[]) { lines.add("refused: declared header '" + (p.length > 0 ? p[0] : "") + "' has no fact to fill it"); return null; }
+            // a header the model sends never replaces one the system declares, the credential's among them
+            for (String had : declared.keySet())
+                if (had.equalsIgnoreCase(String.valueOf(p[0]))) { lines.add("refused: header '" + p[0] + "' is both declared by the system and sent of the subject"); return null; }
             headers.put(String.valueOf(p[0]), String.valueOf(p[1]));
-        }
-        // the credential is the connection's, opened here and nowhere else, and carried in the header the model names
-        Object auth = Arest.Ev("perform:auth_header_of", new Object[] { fn, read });
-        if (!(auth instanceof Object[])) {
-            String secret;
-            try { secret = written(fn, secret(fn, read), read); }
-            catch (RuntimeException e) { lines.add("refused: " + e.getMessage()); return null; }
-            if (secret == null) { lines.add("refused: the credential encoding this connection declares is not one this host writes"); return null; }
-            if (!secret.isEmpty()) {
-                String k = String.valueOf(auth), had = headers.get(k);
-                headers.put(k, (had == null || had.isEmpty() ? "" : had + " ") + secret);
-            }
         }
         // the body, path by path: a Body Template with no placeholder whose text is an integer is that number
         java.util.Set<String> numeric = new java.util.HashSet<String>();

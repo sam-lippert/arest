@@ -111,6 +111,8 @@ public final class Registrations {
 
         // text -> digest: SHA-256, hex
         Arest.register("crypt:digest", x -> hex(sha256(text(x).getBytes(StandardCharsets.UTF_8))));
+        // text -> text: the base64 of its UTF-8 bytes
+        Arest.register("text:base64", x -> java.util.Base64.getEncoder().encodeToString(text(x).getBytes(StandardCharsets.UTF_8)));
         // key-and-text -> ciphertext; key-and-ciphertext -> text. AES-256-GCM
         // under the SHA-256 of the key's text, as one text atom: base64 of
         // iv (12) || tag (16) || ciphertext

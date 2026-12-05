@@ -18,6 +18,23 @@ namespace Platform
 @[extern "lean_clock_ms"] opaque clockMs : IO UInt64
 @[extern "lean_sha256_hex"] opaque sha256Hex (s : @& String) : String
 
+/-- The base64 (RFC 4648, with padding) of a text's UTF-8 bytes. -/
+def base64Text (s : String) : String := Id.run do
+  let abc := "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/".toList.toArray
+  let bs := s.toUTF8
+  let mut out := ""
+  for k in [0:(bs.size + 2) / 3] do
+    let i := 3 * k
+    let b0 := bs[i]!.toNat
+    let b1 := if i + 1 < bs.size then bs[i + 1]!.toNat else 0
+    let b2 := if i + 2 < bs.size then bs[i + 2]!.toNat else 0
+    let n := b0 * 65536 + b1 * 256 + b2
+    out := out.push abc[(n / 262144) % 64]!
+    out := out.push abc[(n / 4096) % 64]!
+    out := out.push (if i + 1 < bs.size then abc[(n / 64) % 64]! else '=')
+    out := out.push (if i + 2 < bs.size then abc[n % 64]! else '=')
+  return out
+
 abbrev HostM := ExceptT String IO
 
 def io (x : IO α) : HostM α := do
@@ -245,6 +262,8 @@ def registrations : Std.HashMap String (V → HostM V) := Std.HashMap.ofList [
   ("module:text", fun _ => do pure (.s (← io moduleText.get))),
   ("storage:engine", fun _ => pure (.s "sqlite")),
   ("crypt:digest", fun x => do pure (.s (sha256Hex (← text x)))),
+  -- text -> text: the base64 of its UTF-8 bytes
+  ("text:base64", fun x => do pure (.s (base64Text (← text x)))),
   ("sqlite:scratch", fun x => withDb ":memory:" false fun h => do
       io (sqliteExec h (← text (← nth x 0)))
       query h (← text (← nth x 1)) (← seq (m := HostM) (← nth x 2)) false),

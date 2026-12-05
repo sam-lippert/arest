@@ -640,6 +640,9 @@ Function 'fs:write' yields Type Expression 'path'.
 Function 'crypt:digest' has Definition Origin 'registered'.
 Function 'crypt:digest' accepts Type Expression 'text'.
 Function 'crypt:digest' yields Type Expression 'digest'.
+Function 'text:base64' has Definition Origin 'registered'.
+Function 'text:base64' accepts Type Expression 'text'.
+Function 'text:base64' yields Type Expression 'text'.
 Function 'storage:engine' has Definition Origin 'registered'.
 Function 'storage:engine' accepts Type Expression 'object'.
 Function 'storage:engine' yields Type Expression 'identifier'.

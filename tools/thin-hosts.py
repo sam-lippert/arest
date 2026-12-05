@@ -2,7 +2,8 @@
 # that holds logic names lambda's definitions, because a twin is keyed by the DEF it stands in for and a memo's list
 # is a list of DEF names. So every quoted name in a host's source that lambda (or the kernel) DEFines is counted,
 # beyond the contract's own: the entry points a host applies (main, main:boot, main:api, system:show), the forms
-# lambda defines that a primitive arm also reads (CONS, CONST), and hook:write, which hook:seal applies by name. A
+# lambda defines that a primitive arm also reads (CONS, CONST), and the two a host applies with its own key:
+# hook:write, which hook:seal applies by name, and perform:auth_headers, a request's headers with its credential. A
 # host that names any other DEF is reported with each name and where it stands, in two kinds: LOGIC, a name in the
 # evaluator's own source (a twin keyed by it, a memo list holding it: the DEF's work done or kept by the host), and
 # ENTRY, a name a host's protocol layer applies (serving, routing, performing: lambda's surface known to the host,
@@ -30,7 +31,7 @@ HOSTS = {
     "wasm": ("tools/rust-host", ("wasm.js",)),
     "uefi": ("engine/os/src", (".rs",)),
 }
-CONTRACT = {"main", "main:boot", "main:api", "system:show", "hook:write", "CONS", "CONST"}
+CONTRACT = {"main", "main:boot", "main:api", "system:show", "hook:write", "perform:auth_headers", "CONS", "CONST"}
 SKIP = re.compile(r"(\.g\.js$|^composed|/registry/|/node_modules/|/target)")
 
 

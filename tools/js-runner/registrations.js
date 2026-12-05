@@ -40,6 +40,7 @@ function masterKey(root) {
 function register(lambdaPath, lambdaText, store) {
   STORE = store || defaultStorage();
   const root = nodePath.dirname(nodePath.resolve(lambdaPath)).replace(/\\/g, "/");
+  ROOT = root;
   const reg = A.register;
 
   // sequence -> text: now, ISO 8601 in UTC
@@ -80,6 +81,8 @@ function register(lambdaPath, lambdaText, store) {
 
   // text -> digest: SHA-256, hex
   reg("crypt:digest", (x) => sha256(Buffer.from(text(x), "utf8")).toString("hex"));
+  // text -> text: the base64 of its UTF-8 bytes
+  reg("text:base64", (x) => Buffer.from(text(x), "utf8").toString("base64"));
   // AES-256-GCM under the SHA-256 of the key's text, as one text atom: base64 of iv (12) || tag (16) || ciphertext
   reg("crypt:encrypt", encrypt);
   reg("crypt:decrypt", decrypt);
@@ -169,6 +172,8 @@ function genkey(x) {
 // the storage a host passes nothing for: files; or, with AREST_DURABLE_DB naming a database, that one answered as a
 // Durable Object answers its own (durable-emulator.js), so the suites can hold the Worker's storage to the files'
 let STORE = null;
+// the lambda root register was given, where the dev key file is looked for
+let ROOT = ".";
 function defaultStorage() {
   const files = storage.fileStorage();
   // 1 names the database AREST_STORE_DB names, so a suite run over a store's database can be run over it as a Durable
@@ -199,4 +204,5 @@ function run(x) {
 
 const unwatch = (p) => { if (STORE) STORE.unwatch(p); };
 
-module.exports = { register, unwatch };
+// masterKey: the key a host holds, for the host's own call that passes it to lambda (serve.js, perform:auth_headers)
+module.exports = { register, unwatch, masterKey: () => masterKey(ROOT) };

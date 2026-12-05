@@ -352,6 +352,8 @@ pub fn register_all(lambda_path: &str) -> Result<(), String> {
     crate::register_module_text(lambda_path)?;
 
     reg("crypt:digest", |x| Ok(a(&hex(&sha256(text(x)?.as_bytes())))))?;
+    // text -> text: the base64 of its UTF-8 bytes
+    reg("text:base64", |x| Ok(a(&b64e(text(x)?.as_bytes()))))?;
     reg("crypt:encrypt", encrypt)?;
     reg("crypt:decrypt", decrypt)?;
     reg("crypt:genkey", genkey)?;
