@@ -16,3 +16,4 @@ import LambdaHost.Steps
 import LambdaHost.AlgebraLambda
 import LambdaHost.Deployed
 import LambdaHost.Instances
+import LambdaHost.DeltaCost
