@@ -15,3 +15,4 @@ import LambdaHost.Algebra
 import LambdaHost.Steps
 import LambdaHost.AlgebraLambda
 import LambdaHost.Deployed
+import LambdaHost.Instances
