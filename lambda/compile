@@ -219,6 +219,32 @@ DEF("compile:collisions",
     S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COMP"), A("compile:coll_row"), A("compile:coll_group"))), A("distr"),
        S(A("CONS"), S(A("COMP"), A("theta:dedup"), S(A("ALPHA"), N(1))), A("id")), A("compile:coll_keyed")));
 
+DOC("A NAME THE METAMODEL DECLARES AND A DOMAIN DECLARES AGAIN IS SAID. A name resolves to its most specific declaration (compile:pairs_eldomain), so an object type an app declares under a name the metamodel already declares takes that name in the app's compile, the metamodel's own readings over it included: an app's Status would be read by the state machines' readings in place of theirs. That is never chosen silently. <state:localnames> to one row <shadowed, name, reported, Domains, text> for each name declared an Object Type at the metamodel's level and again at another, the Domains those other declarations are in.");
+DEF("compile:meta_level",
+    S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("CONS"), A("module:root"), K(A("/metamodel/"))))));
+DEF("compile:is_meta_level",
+    S(A("COND"), A("atom"), S(A("COMP"), A("read:endswith"), S(A("CONS"), K(S(A("/"), A("m"), A("e"), A("t"), A("a"), A("m"), A("o"), A("d"), A("e"), A("l"), A("/"))), A("chars"))), K(A("F"))));
+DEF("compile:shadow_decl",
+    S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("and"), S(A("CONS"), S(A("COMP"), A("eq"), S(A("CONS"), N(3), K(A("Object Type")))), S(A("COMP"), A("not"), A("eq"), S(A("CONS"), N(2), K(A("#")))))), S(A("CONS"), A("id")), K(PHI())))));
+DEF("compile:shadow_names",
+    S(A("COMP"), A("theta:dedup"), S(A("ALPHA"), S(A("COMP"), N(1), N(1))), A("theta:flatten"),
+       S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("compile:is_meta_level"), N(4), N(1)), S(A("CONS"), A("id")), K(PHI()))), A("distr")));
+DEF("compile:shadow_others",
+    S(A("COMP"), S(A("ALPHA"), N(1)), A("theta:flatten"),
+       S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("and"), S(A("CONS"),
+          S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(1), N(2)))),
+          S(A("COMP"), A("not"), A("compile:is_meta_level"), N(4), N(1)))), S(A("CONS"), A("id")), K(PHI()))),
+       A("distr"), S(A("CONS"), S(A("COMP"), N(1), N(2), N(2)), S(A("CONS"), N(1), S(A("COMP"), N(2), N(2), N(2))))));
+DEF("compile:shadow_row",
+    S(A("COND"), S(A("COMP"), A("null"), N(2)), K(PHI()),
+       S(A("CONS"), S(A("CONS"), K(A("shadowed")), N(1), K(A("reported")), S(A("COMP"), A("theta:dedup"), S(A("ALPHA"), N(2)), N(2)),
+          S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("CONS"), K(A("declared again in ")), S(A("COMP"), A("implode"), S(A("CONS"), K(A(", ")), S(A("COMP"), A("theta:dedup"), S(A("ALPHA"), N(2)), N(2)))))))))));
+DEF("compile:shadow_one",
+    S(A("COMP"), A("compile:shadow_row"), S(A("CONS"), N(1), A("compile:shadow_others"))));
+DEF("compile:shadows",
+    S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), A("compile:shadow_one")), A("distr"),
+       S(A("CONS"), A("compile:shadow_names"), A("id")), S(A("CONS"), A("compile:shadow_decl"), A("compile:meta_level"))));
+
 DOC("A NAME RESOLVES IN ITS OWN DOMAIN, THEN IN THE DOMAINS IT REACHES, AND NEVER BY A SILENT PICK. Namespacing is done by domain, not by hacking up the name. core.md declares Domain reaches Domain, fully derived: a Domain reaches the Domain it is contained in, and what that one reaches. That is the reach, and no other relation is read. compile:containment reads each sentence Domain `x` is contained in Domain `y` from every file, as <y, x>, container first, so rmap:cone over those pairs from a Domain is that Domain with every Domain it reaches. A reference is a row of state:localnames that is not a declaration: an instance spoken of under its noun, in the Domain of its file; the reference is the noun, and the Domain is where it is spoken. It resolves first to a declaration of that name in its own Domain; failing one, to the declarations in the Domains it reaches; failing those, it is not resolved here, and the name stays as it is, resolved by the level cascade or named undeclared by the reader. compile:resolutions answers <name, Domain, the Domains it resolves to> for each reference, one Domain or none or, when two reached Domains declare the name and its own does not, both: that is AMBIGUOUS, a finding of the check, <ambiguous, name, reported, Domains, text>, refused under strict, and neither Domain is picked. state:resolutions is the record, <name, Domain, resolved Domain> for each reference that resolves to exactly one, which the step that keeps two declarations apart reads. THE IDS ARE NOT CHANGED HERE. An id is still the bare name, so two declarations of one name are still one Function, which the deontic decide:declared_once names; giving them two ids is the next step, and it is a decision on the metamodel, not one this reader makes. MEASURED in the text: the metamodel and every app but one say no Domain is contained in another, so a reference there resolves in its own Domain or not here at all, no reference is ambiguous, and the findings over the base are unchanged.");
 DOC("NAMES TRAVEL BY USE, NOT BY CONTAINMENT. core.md: Domain uses Domain is a library import, for names only, acyclic; Domain draws on Domain is its closure; and Domain reaches Domain, from Domain is contained in Domain, is data addressing, parent into child, which names do not travel by: a child reaching its parent is a grant, not a derivation. The use cases: several apps each compile with one shared library but keep their own databases, and an organization may sublet to a child that never administers its parent unless granted. So the cascade reads each sentence Domain `x` uses Domain `y`, as <y, x>, the used first, and rmap:cone over those pairs from a Domain is that Domain with every Domain it draws on; compile:rs_reach leaves the Domain itself out. No containment sentence is read for names. <row> to <used, user> for such a sentence, as a list of one, or none.");
 DEF("compile:uses_is",
@@ -271,7 +297,7 @@ DEF("compile:ambiguities",
        K(PHI()))), A("compile:resolutions")));
 DOC("<state:localnames, uses>: the collisions and the ambiguous references.");
 DEF("compile:ns_findings",
-    S(A("COMP"), A("cat"), S(A("CONS"), S(A("COMP"), A("compile:collisions"), N(1)), A("compile:ambiguities"))));
+    S(A("COMP"), A("cat"), S(A("CONS"), S(A("COMP"), A("compile:collisions"), N(1)), A("compile:ambiguities"), S(A("COMP"), A("compile:shadows"), N(1)))));
 DOC("AND A FACT TYPE TWO DOMAINS READ IS A COLLISION. <the parse, pairs> to one row <collision, Local Name, reported, Domains, text> for each Local Name compile:ft_dups answers that is a fact type: its path in the first of its Domains is a declared record. compile:ft_dups answers every sentence two Domains say that quotes no value, a declaration and a constraint among them, and those are not fact types. A reading said twice is two fact types, and the second has none of the first`s constraints; said by accident, that was nowhere in what a check answered.");
 DEF("compile:ft_collisions",
     S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), A("compile:path_id"), S(A("CONS"), S(A("COMP"), N(1), S(A("COMP"), N(2), N(1))), S(A("COMP"), N(1), N(1)))), N(2))), S(A("CONS"), S(A("CONS"), K(A("collision")), S(A("COMP"), N(1), N(1)), K(A("reported")), S(A("COMP"), N(2), N(1)), S(A("COMP"), A("implode"), S(A("CONS"), K(A(", ")), S(A("COMP"), S(A("ALPHA"), S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("CONS"), K(A("Fact Type in ")), A("id"))))), S(A("COMP"), N(2), N(1))))))), K(PHI()))), A("distr"), S(A("CONS"), S(A("COMP"), A("compile:ft_dups"), N(2)), S(A("COMP"), S(A("ALPHA"), N(1)), A("read:state_declared"), N(1)))));
@@ -554,6 +580,8 @@ DEF("compile:collision_entry",
     S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("CONS"), N(2), K(A(" (")), N(5), K(A(")"))))));
 DEF("compile:line_collisions",
     S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("CONS"), K(A("COLLISIONS: ")), S(A("COMP"), A("ntoa"), A("length")), K(A(" name(s) declared in two or more Domains at one level")), A("compile:verdict"), K(A(": ")), S(A("COMP"), A("implode"), S(A("CONS"), K(A("; ")), S(A("ALPHA"), A("compile:collision_entry"))))))));
+DEF("compile:line_shadowed",
+    S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("CONS"), K(A("SHADOWED: ")), S(A("COMP"), A("ntoa"), A("length")), K(A(" name(s) the metamodel declares an object type and a Domain declares again, which takes the name in this compile")), A("compile:verdict"), K(A(": ")), S(A("COMP"), A("implode"), S(A("CONS"), K(A("; ")), S(A("ALPHA"), A("compile:collision_entry"))))))));
 DEF("compile:line_ambiguous",
     S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("CONS"), K(A("AMBIGUOUS: ")), S(A("COMP"), A("ntoa"), A("length")), K(A(" compound reference scheme(s) could use more than one declared fact type and use none, or name(s) declared in two or more Domains a Domain reaches and not in that Domain")), A("compile:verdict"), K(A(": ")), S(A("COMP"), A("implode"), S(A("CONS"), K(A("; ")), S(A("ALPHA"), A("compile:collision_entry"))))))));
 DEF("compile:line_nonconforming",
@@ -563,7 +591,7 @@ DEF("compile:line_if",
 DEF("compile:finding_line",
     S(A("COMP"), A("compile:line_if"), S(A("CONS"), S(A("COMP"), A("compile:rows_of"), S(A("CONS"), N(1), S(A("COMP"), N(1), N(2)))), S(A("COMP"), N(2), N(2)))));
 DEF("compile:finding_kinds",
-    K(S(S(A("undeclared"), A("compile:line_undeclared")), S(A("rejected"), A("compile:line_rejected")), S(A("unattached"), A("compile:line_unattached")), S(A("created"), A("compile:line_created")), S(A("unbuilt"), A("compile:line_unbuilt")), S(A("unbuilt_constraint"), A("compile:line_unbuilt_c")), S(A("undelivered"), A("compile:line_undelivered")), S(A("unmarked"), A("compile:line_unmarked")), S(A("multi_iff"), A("compile:line_multi_iff")), S(A("undeclared_dft"), A("compile:line_undeclared_dft")), S(A("unresolved"), A("compile:line_unresolved")), S(A("undecided"), A("compile:line_undecided")), S(A("domain"), A("compile:line_domains")), S(A("collision"), A("compile:line_collisions")), S(A("ambiguous"), A("compile:line_ambiguous")), S(A("nonconforming"), A("compile:line_nonconforming")))));
+    K(S(S(A("undeclared"), A("compile:line_undeclared")), S(A("rejected"), A("compile:line_rejected")), S(A("unattached"), A("compile:line_unattached")), S(A("created"), A("compile:line_created")), S(A("unbuilt"), A("compile:line_unbuilt")), S(A("unbuilt_constraint"), A("compile:line_unbuilt_c")), S(A("undelivered"), A("compile:line_undelivered")), S(A("unmarked"), A("compile:line_unmarked")), S(A("multi_iff"), A("compile:line_multi_iff")), S(A("undeclared_dft"), A("compile:line_undeclared_dft")), S(A("unresolved"), A("compile:line_unresolved")), S(A("undecided"), A("compile:line_undecided")), S(A("domain"), A("compile:line_domains")), S(A("collision"), A("compile:line_collisions")), S(A("shadowed"), A("compile:line_shadowed")), S(A("ambiguous"), A("compile:line_ambiguous")), S(A("nonconforming"), A("compile:line_nonconforming")))));
 DEF("compile:findings_text",
     S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), A("compile:finding_line")), S(A("COMP"), A("distl"), S(A("CONS"), A("id"), A("compile:finding_kinds")))));
 DEF("compile:args",
