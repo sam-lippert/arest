@@ -903,9 +903,9 @@ DEF("storage:cut_rows",
 DOC("<store> to the store its reads are answered over (store:for_read), the same one for the same store, so what a host keeps of it stands from one request to the next.");
 DEF("state:reading",
     A("store:for_read"));
-DOC("<store> to <the store its reads are answered over, the Object Types it reads live with their records (fed:live_places), the facts that lead to them (fed:lead_table)>, the last two as the boot left them (state:fed) where it did.");
+DOC("<store> to <the store its reads are answered over, the Object Types it reads live with their records (fed:live_places), the facts that lead to them (fed:lead_table)>, the last two as the boot left them (state:fed) where it did. The cell is taken only where it is fresh (fed:fed_fresh: its key, the facts it was found from, is the store`s), so a store a write has since given a federation reads it live (Definition 3 read three-valued).");
 DEF("state:live",
-    S(A("COMP"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(2), K(A("#")))), S(A("COMP"), S(A("CONS"), N(1), N(2), A("fed:lead_table")), S(A("CONS"), N(1), S(A("COMP"), A("fed:live_places"), N(1)))), S(A("CONS"), N(1), S(A("COMP"), N(1), N(2)), S(A("COMP"), N(2), N(2)))), S(A("CONS"), A("state:reading"), S(A("COMP"), A("ast:fetch"), S(A("CONS"), K(A("state:fed")), A("id"))))));
+    S(A("COMP"), S(A("COND"), S(A("COMP"), A("not"), A("fed:fed_fresh")), S(A("COMP"), S(A("CONS"), N(1), N(2), A("fed:lead_table")), S(A("CONS"), N(1), S(A("COMP"), A("fed:live_places"), N(1)))), S(A("CONS"), N(1), S(A("COMP"), N(1), N(2)), S(A("COMP"), N(2), N(2)))), S(A("CONS"), A("state:reading"), S(A("COMP"), A("ast:fetch"), S(A("CONS"), K(A("state:fed")), A("id"))))));
 DEF("ast:fetch_pop",
     S(A("COMP"), A("apply"), S(A("CONS"), S(A("COMP"), A("ast:FetchPop"), N(1)), N(2))));
 
