@@ -12,6 +12,10 @@ lemmas Lean generates are checked for holes but not counted, so the count is wha
 
   lake exe proof-axioms        prints `theorems <n> holes <k>`, then each constant with a hole and what it rests on;
                                exits 1 where there is a hole
+  lake exe proof-axioms <theorem>...  for each name given (dotted, with no «» escapes), `held <name>` where it is a
+                               theorem written in LambdaHost's source resting on the standard axioms alone, else
+                               `not held <name>: <why>`; exits 1 unless every one is held.
+                               This is the check a Task's Proof of kind 'lean-theorem' is recorded by.
 -/
 import Lean
 open Lean
@@ -29,16 +33,34 @@ def ofHost (env : Environment) (n : Name) : Bool :=
 def written (env : Environment) (n : Name) : Bool :=
   (declRangeExt.find? env n).isSome
 
-unsafe def main : IO UInt32 := do
+unsafe def main (args : List String) : IO UInt32 := do
   initSearchPath (← findSysroot)
   let env ← importModules #[{ module := `LambdaHost }] {} (trustLevel := 1024)
+  let ctx : Core.Context := { fileName := "<proof-axioms>", fileMap := default }
+  let st : Core.State := { env }
+  if !args.isEmpty then
+    let mut all := true
+    for s in args do
+      let n := s.toName
+      match env.find? n with
+      | some (.thmInfo _) =>
+        if !ofHost env n then
+          IO.println s!"not held {s}: not a theorem of LambdaHost"; all := false
+        else if !written env n then
+          IO.println s!"not held {s}: a lemma Lean generated, not a theorem written in the source"; all := false
+        else
+          let (ax, _) ← (collectAxioms n : CoreM (Array Name)).toIO ctx st
+          let bad := ax.filter (fun a => !standard.contains a)
+          if bad.isEmpty then IO.println s!"held {s}"
+          else IO.println s!"not held {s}: rests on {bad.toList}"; all := false
+      | some _ => IO.println s!"not held {s}: not a theorem"; all := false
+      | none => IO.println s!"not held {s}: no such constant"; all := false
+    return (if all then 0 else 1)
   let host := env.constants.fold (init := #[]) fun acc n _ => if ofHost env n then acc.push n else acc
   let theorems := host.filter fun n =>
     match env.find? n with
     | some (.thmInfo _) => written env n
     | _ => false
-  let ctx : Core.Context := { fileName := "<proof-axioms>", fileMap := default }
-  let st : Core.State := { env }
   let mut holes : Array (Name × Array Name) := #[]
   for n in host do
     let (ax, _) ← (collectAxioms n : CoreM (Array Name)).toIO ctx st
