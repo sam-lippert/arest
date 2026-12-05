@@ -615,7 +615,10 @@ final class Perform {
     static final long AGAIN_MS = 10000L;
 
     /** Each declared path read out of an answer (one that is no document holds none); lambda makes the rows and says
-     * whether the answer filled nothing it was asked for (perform:yield_rows). */
+     * whether the answer filled nothing it was asked for (perform:yield_rows). A path's filter, after its bar (`|msgid`,
+     * `|iso`, `|lower`), is applied by lambda's tpl:filter, as a federation's page is read: the path before the bar is
+     * walked here, and the whole of `message_id|msgid` was looked up as one key, so a sent mail's Message-ID was never
+     * found. */
     static Object[] answerOf(Sent a, Object[] yieldsOf, String subj, Object read, String fn, Object[] successOf) {
         Object parsed;
         try { parsed = Gui.Json.parse(a.text); } catch (RuntimeException e) { parsed = null; }
@@ -623,7 +626,16 @@ final class Perform {
         List<Object> quads = new ArrayList<Object>();
         for (Object t : yieldsOf) {
             Object[] p = seq(t);
-            Object got = doc ? getPath(parsed, String.valueOf(p[0])) : null;
+            String path = String.valueOf(p[0]);
+            int bar = path.indexOf('|');
+            Object got = doc ? getPath(parsed, bar < 0 ? path : path.substring(0, bar)) : null;
+            // a filter reads a value: a path that reaches an object or a list under a filter yields nothing, and a filter
+            // that answers nothing or empty text found nothing
+            if (got != null && bar >= 0) {
+                Object f = got instanceof Map || got instanceof Object[] || got instanceof List ? null
+                    : Arest.Ev("tpl:filter", new Object[] { path.substring(bar + 1), text(got) });
+                got = f == null || f instanceof Object[] || String.valueOf(f).isEmpty() ? null : f;
+            }
             quads.add(new Object[] { String.valueOf(p[0]), String.valueOf(p[1]), String.valueOf(p[2]), got == null ? (Object) new Object[0] : (Object) text(got) });
         }
         return seq(Arest.Ev("perform:yield_rows", new Object[] { quads.toArray(), subj, read, fn, successOf }));
