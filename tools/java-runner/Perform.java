@@ -226,8 +226,32 @@ final class Perform {
         }
         if (!"GET".equals(g.method)) { g.status = 405; g.text = "the mbox Fetcher reads; it does not " + g.method; return g; }
         if (rd.access.isEmpty()) { g.status = 404; g.text = "no mbox: the connection this Source reads through carries no Secret Reference naming one"; return g; }
-        java.io.File file = new java.io.File(rd.access);
-        if (!file.isFile()) { g.status = 404; g.text = "no mbox: the file its connection's Secret Reference names is not on this machine"; return g; }
+        java.io.File named = new java.io.File(rd.access);
+        if (!named.isFile()) { g.status = 404; g.text = "no mbox: the file its connection's Secret Reference names is not on this machine"; return g; }
+        // the folder is the callback URI's path: the file the connection names is the INBOX of a mail store, and every other
+        // folder is read beside it ('/[Gmail].sbd/Sent Mail', the mail sent from that account); '/INBOX' is that file
+        // whatever it is called, and a path that leaves the mail store reads nothing
+        java.io.File file = named;
+        String addr = String.valueOf(req[2]);
+        int scheme = addr.indexOf("://");
+        int slash = scheme < 0 ? -1 : addr.indexOf('/', scheme + 3);
+        // the path after the Source URL's host (a Source URL with a path of its own is a folder prefix), up to a query or
+        // fragment, %-decoded with '+' kept as itself
+        String folder = slash < 0 ? "" : addr.substring(slash + 1);
+        int cut = folder.length();
+        for (char ch : new char[] { '?', '#' }) { int i = folder.indexOf(ch); if (i >= 0 && i < cut) cut = i; }
+        folder = folder.substring(0, cut);
+        try { folder = java.net.URLDecoder.decode(folder.replace("+", "%2B"), "UTF-8"); }
+        catch (Exception e) { g.status = 404; g.text = "no mbox: the folder " + folder + " is not a readable path"; return g; }
+        if (!folder.isEmpty() && !"INBOX".equals(folder) && named.getParentFile() != null) {
+            try {
+                java.io.File store = named.getParentFile().getCanonicalFile();
+                java.io.File f = new java.io.File(store, folder).getCanonicalFile();
+                if (!f.toPath().startsWith(store.toPath())) { g.status = 404; g.text = "no mbox: the folder " + folder + " is outside the mail store"; return g; }
+                if (!f.isFile()) { g.status = 404; g.text = "no mbox: the mail store has no folder " + folder; return g; }
+                file = f;
+            } catch (java.io.IOException e) { g.status = 404; g.text = "no mbox: the folder " + folder + " cannot be read (" + e.getMessage() + ")"; return g; }
+        }
         final byte[][] io = new byte[2][];
         int code;
         try {
