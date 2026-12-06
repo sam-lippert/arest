@@ -3,7 +3,8 @@ import LambdaHost.Core.Create
 THE CORE'S FORMS AS LAMBDA. A form is written in lambda's notation, which every host reads (A an atom, N a number or a
 selector, S a sequence, K a constant, PHI the empty sequence), in the combining forms every host evaluates: COMP, CONS,
 COND, ALPHA, CONST. The two forms the hosts lack are written in theirs: a filter is flatten ∘ α(p → [id]; φ̄), and an
-iteration n times is n compositions. The core's concat is lambda's theta:flatten and its member lambda's theta:member.
+iteration n times is n compositions. The core's concat is lambda's theta:flatten, its member lambda's theta:member and
+its dedup lambda's theta:dedup; its length is lambda's length, answering a number.
 
 What the hosts answer for an emitted form is held to what evF answers by generated tests (EmitTests.lean writes them;
 each host runs them as it runs lambda's own), until the emitter is proved against the hosts' evaluator.
@@ -26,6 +27,7 @@ partial def Obj.lambda : Obj → String
 def primName : String → String
   | "concat" => "theta:flatten"
   | "member" => "theta:member"
+  | "dedup" => "theta:dedup"
   | p => p
 
 /-- A form as lambda. -/

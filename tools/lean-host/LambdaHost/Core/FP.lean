@@ -40,6 +40,11 @@ def Obj.seq? : Obj → Option (List Obj)
   | .q ys => some ys
   | _ => none
 
+/-- A list without repeats, each element kept at its last occurrence, in order: the hosts' theta:dedup. -/
+def dedupL : List Obj → List Obj
+  | [] => []
+  | x :: xs => if xs.any (Obj.beq x) then dedupL xs else x :: dedupL xs
+
 /-- The primitives. -/
 def prim : String → Obj → Option Obj
   | "tl", .q (_ :: xs) => some (.q xs)
@@ -58,6 +63,8 @@ def prim : String → Obj → Option Obj
   | "id", x => some x
   | "null", .q [] => some T
   | "null", .q (_ :: _) => some F
+  | "dedup", .q xs => some (.q (dedupL xs))
+  | "length", .q xs => some (.n xs.length)
   | _, _ => none
 
 /-- The forms. -/

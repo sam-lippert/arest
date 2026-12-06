@@ -1,7 +1,8 @@
 import LambdaHost.Core.Emit
+import LambdaHost.Core.UCv
 /-
 Writes lambda tests holding each host to evF on the core's compiled forms, over every population of two binary fact
-types p and q drawn from a small candidate set: each compiled uniqueness and mandatory constraint, the join rule, and
+types p and q drawn from a small candidate set: each compiled uniqueness constraint and its verdict, each mandatory constraint, the join rule, and
 the create command of a schema with all three. Run with the output path as AREST_CORE_TESTS:
 
   AREST_CORE_TESTS=<file> lake env lean LambdaHost/Core/EmitTests.lean
@@ -26,6 +27,8 @@ def schema : CSchema where
 def kinds : List (String × (List Fact → Option (Form × Obj))) := [
   ("uc0", fun P => some (compileUC "p" [0], popObj P)),
   ("uc01", fun P => some (compileUC "q" [0, 1], popObj P)),
+  ("ucv0", fun P => some (compileUCv "p" [0], popObj P)),
+  ("ucv01", fun P => some (compileUCv "q" [0, 1], popObj P)),
   ("mc", fun P => some (compileMC [("p", 0), ("q", 1)] "q" 0, popObj P)),
   ("join", fun P => some (compileJoin "p" "q" "r", popObj P)),
   ("create", fun P => some (createF schema 2, .q [popObj (P.filter (·.1 == "p")), popObj (P.filter (·.1 == "q"))]))]
