@@ -22,18 +22,22 @@ namespace Core
 abbrev Rule := String × String × String
 
 /-- A schema over binary fact types: its uniqueness constraints ⟨fact type, positions⟩, its mandatory constraints
-⟨played roles, fact type, position⟩, and its rules. -/
+⟨played roles, fact type, position⟩, its rules, and the fact type whose facts ⟨caller, fact type⟩ grant a caller the
+links of a fact type, where it names one. -/
 structure CSchema where
   ucs : List (String × List Nat)
   mcs : List (List (String × Nat) × String × Nat)
   rules : List Rule
+  grant : Option String := none
 
 /-- Every fact has two values. -/
 def AllBin (P : List Fact) : Prop := ∀ f ∈ P, f.2.length = 2
 
-/-- Every constrained position is one of the two. -/
+/-- Every constrained position is one of the two, and no rule derives the grant fact type, whose facts are asserted
+only. -/
 def WF (S : CSchema) : Prop :=
-  (∀ u ∈ S.ucs, ∀ k ∈ u.2, k < 2) ∧ (∀ m ∈ S.mcs, (∀ fp ∈ m.1, fp.2 < 2) ∧ m.2.2 < 2)
+  (∀ u ∈ S.ucs, ∀ k ∈ u.2, k < 2) ∧ (∀ m ∈ S.mcs, (∀ fp ∈ m.1, fp.2 < 2) ∧ m.2.2 < 2) ∧
+    (∀ g, S.grant = some g → ∀ ru ∈ S.rules, ru.2.2 ≠ g)
 
 /-! ## The specification -/
 
@@ -151,7 +155,7 @@ theorem valid_correct (S : CSchema) (hS : WF S) (P : List Fact) (h : AllBin P) :
           evF_prim, prim_null]
         simp
       · obtain ⟨m, hm', rfl⟩ := List.mem_map.mp hm
-        have hw := hS.2 m hm'
+        have hw := hS.2.1 m hm'
         rw [evF_comp, compileMC_correct P m.1 m.2.1 m.2.2 (fun fp hfp => allBin_arity P h _ _ (hw.1 fp hfp))
           (allBin_arity P h _ _ hw.2), Option.bind_some, evF_prim, prim_null]
         simp)

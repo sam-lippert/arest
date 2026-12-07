@@ -19,6 +19,9 @@ it, it is the least model of the rules, and from the bound Lemma 1 counts from t
 (app_from_facts_least). Nothing of the app is given but facts: its schema is read off them, its command is compiled
 from what was read, and the evaluator is the one the hosts run.
 
+A schema names at most one grant fact type, as one fact: a population naming two holds facts its reading would
+drop, so it is refused. A well-formed schema has no rule deriving it, so its facts are only ever asserted.
+
 Each element of the schema is named by its index among its kind, written as a numeral (Nat.repr), and every fact about
 it leads with that name; positions are numerals too. A fact type of the metaschema holds the facts of one kind only, so
 reading a kind is reading its fact types in the order written.
@@ -33,6 +36,7 @@ def ucSpansPos := "UniquenessSpansPosition"
 def mcOverRole := "MandatoryIsOverRole"
 def mcCoversRole := "MandatoryCoversRole"
 def ruleDerives := "RuleDerivesFromJoin"
+def grantFT := "SchemaGrantsLinksByFactType"
 
 /-- A numeral read back as a number. -/
 def numeral (s : String) : Nat := s.toNat?.getD 0
@@ -50,10 +54,13 @@ def mcFacts (i : Nat) (m : List (String × Nat) × String × Nat) : List Fact :=
 /-- A rule "A r C if A p B and B q C" as one fact. -/
 def ruleFacts (i : Nat) (ru : Rule) : List Fact := [(ruleDerives, [Nat.repr i, ru.2.2, ru.1, ru.2.1])]
 
+/-- The grant fact type, where the schema names one, as one fact. -/
+def grantFacts (g : Option String) : List Fact := g.toList.map fun t => (grantFT, [t])
+
 /-- A schema as facts. -/
 def describeC (S : CSchema) : List Fact :=
   (S.ucs.zipIdx.flatMap fun (u, i) => ucFacts i u) ++ (S.mcs.zipIdx.flatMap fun (m, i) => mcFacts i m) ++
-    (S.rules.zipIdx.flatMap fun (ru, i) => ruleFacts i ru)
+    (S.rules.zipIdx.flatMap fun (ru, i) => ruleFacts i ru) ++ grantFacts S.grant
 
 /-- The facts of a fact type that lead with one name. -/
 def about (P : List Fact) (ft : String) (id : String) : List (List String) := (ofType P ft).filter (·.head? == some id)
@@ -66,6 +73,7 @@ def readC (P : List Fact) : CSchema where
     ((about P mcCoversRole (row.getD 0 "")).map (fun r => (r.getD 1 "", numeral (r.getD 2 ""))),
       row.getD 1 "", numeral (row.getD 2 ""))
   rules := (ofType P ruleDerives).map fun row => (row.getD 2 "", row.getD 3 "", row.getD 1 "")
+  grant := (ofType P grantFT).head?.bind (·.head?)
 
 /-! ## Reading back what was described -/
 
@@ -123,14 +131,14 @@ private theorem filter_true' {α : Type} (l : List α) : l.filter (fun _ => true
   induction l <;> simp_all
 
 section names
-attribute [local simp] ucOverFT ucSpansPos mcOverRole mcCoversRole ruleDerives ucFacts mcFacts ruleFacts
+attribute [local simp] ucOverFT ucSpansPos mcOverRole mcCoversRole ruleDerives grantFT grantFacts ucFacts mcFacts ruleFacts
   List.filter_map Function.comp_def List.filter_cons filter_false' filter_true' flatMap_nil'
 
 /-- The description's facts of one fact type, element by element. -/
 theorem ofType_describeC (S : CSchema) (ft : String) : ofType (describeC S) ft =
     (S.ucs.zipIdx.flatMap fun (u, i) => ofType (ucFacts i u) ft) ++
       (S.mcs.zipIdx.flatMap fun (m, i) => ofType (mcFacts i m) ft) ++
-        (S.rules.zipIdx.flatMap fun (ru, i) => ofType (ruleFacts i ru) ft) := by
+        (S.rules.zipIdx.flatMap fun (ru, i) => ofType (ruleFacts i ru) ft) ++ ofType (grantFacts S.grant) ft := by
   simp only [describeC, ofType_append, ofType_flatMap]
 
 theorem ofType_ucOverFT (S : CSchema) :
@@ -156,21 +164,25 @@ theorem ofType_ruleDerives (S : CSchema) :
       S.rules.zipIdx.flatMap fun (ru, i) => [[Nat.repr i, ru.2.2, ru.1, ru.2.1]] := by
   rw [ofType_describeC]; simp [ofType]
 
+theorem ofType_grantFT (S : CSchema) : ofType (describeC S) grantFT = S.grant.toList.map fun t => [t] := by
+  rw [ofType_describeC]; cases S.grant <;> simp [ofType]
+
 end names
 
 private theorem flatMap_single {α β : Type} (l : List α) (f : α → β) : l.flatMap (fun a => [f a]) = l.map f := by
   induction l <;> simp_all
 
 theorem readC_describeC (S : CSchema) : readC (describeC S) = S := by
-  obtain ⟨ucs, mcs, rules⟩ := S
-  have hu := ofType_ucOverFT ⟨ucs, mcs, rules⟩
-  have hs := ofType_ucSpansPos ⟨ucs, mcs, rules⟩
-  have hm := ofType_mcOverRole ⟨ucs, mcs, rules⟩
-  have hc := ofType_mcCoversRole ⟨ucs, mcs, rules⟩
-  have hr := ofType_ruleDerives ⟨ucs, mcs, rules⟩
-  simp only at hu hs hm hc hr
-  simp only [readC, about, hu, hs, hm, hc, hr, flatMap_single, List.map_map, CSchema.mk.injEq]
-  refine ⟨?_, ?_, ?_⟩
+  obtain ⟨ucs, mcs, rules, grant⟩ := S
+  have hu := ofType_ucOverFT ⟨ucs, mcs, rules, grant⟩
+  have hs := ofType_ucSpansPos ⟨ucs, mcs, rules, grant⟩
+  have hm := ofType_mcOverRole ⟨ucs, mcs, rules, grant⟩
+  have hc := ofType_mcCoversRole ⟨ucs, mcs, rules, grant⟩
+  have hr := ofType_ruleDerives ⟨ucs, mcs, rules, grant⟩
+  have hg := ofType_grantFT ⟨ucs, mcs, rules, grant⟩
+  simp only at hu hs hm hc hr hg
+  simp only [readC, about, hu, hs, hm, hc, hr, hg, flatMap_single, List.map_map, CSchema.mk.injEq]
+  refine ⟨?_, ?_, ?_, ?_⟩
   · refine (map_zipIdx_of ucs _ id ?_).trans (List.map_id _)
     rintro ⟨u, i⟩ hp
     rw [Function.comp_apply]
@@ -187,18 +199,21 @@ theorem readC_describeC (S : CSchema) : readC (describeC S) = S := by
   · refine (map_zipIdx_of rules _ id ?_).trans (List.map_id _)
     rintro ⟨ru, i⟩ _
     simp
+  · cases grant <;> rfl
 
 /-! ## Reading a schema population -/
 
-/-- Whether every constrained position is one of a binary fact's two, as a test. -/
+/-- Whether every constrained position is one of a binary fact's two, and no rule derives the grant fact type, as a
+test. -/
 def wfB (S : CSchema) : Bool :=
-  S.ucs.all (fun u => u.2.all (· < 2)) && S.mcs.all (fun m => m.1.all (·.2 < 2) && decide (m.2.2 < 2))
+  S.ucs.all (fun u => u.2.all (· < 2)) && S.mcs.all (fun m => m.1.all (·.2 < 2) && decide (m.2.2 < 2)) &&
+    S.grant.all fun g => S.rules.all fun ru => ru.2.2 != g
 
 theorem wfB_iff (S : CSchema) : wfB S = true ↔ WF S := by
-  simp [wfB, WF]
+  cases hg : S.grant <;> simp [wfB, WF, hg, and_assoc]
 
 /-- The metaschema's fact types for a schema. -/
-def metaFTs : List String := [ucOverFT, ucSpansPos, mcOverRole, mcCoversRole, ruleDerives]
+def metaFTs : List String := [ucOverFT, ucSpansPos, mcOverRole, mcCoversRole, ruleDerives, grantFT]
 
 /-- Whether a population holds a schema's description: facts of the metaschema's fact types only, each fact type
 holding what the description holds, in any order. -/
@@ -224,10 +239,10 @@ theorem readC?_sound {Q : List Fact} {S : CSchema} (h : readC? Q = some S) :
 
 theorem describeC_metaFTs (S : CSchema) : ∀ f ∈ describeC S, f.1 ∈ metaFTs := by
   intro f hf
-  simp only [describeC, List.mem_append, List.mem_flatMap, ucFacts, mcFacts, ruleFacts, List.mem_cons,
+  simp only [describeC, List.mem_append, List.mem_flatMap, ucFacts, mcFacts, ruleFacts, grantFacts, List.mem_cons,
     List.mem_map] at hf
   simp only [metaFTs, List.mem_cons, List.not_mem_nil, or_false]
-  rcases hf with (⟨_, _, rfl | ⟨_, _, rfl⟩⟩ | ⟨_, _, rfl | ⟨_, _, rfl⟩⟩) | ⟨_, _, rfl | h⟩ <;> simp_all
+  rcases hf with ((⟨_, _, rfl | ⟨_, _, rfl⟩⟩ | ⟨_, _, rfl | ⟨_, _, rfl⟩⟩) | ⟨_, _, rfl | h⟩) | ⟨_, _, rfl⟩ <;> simp_all
 
 /-- Every well-formed schema is read back from its own description. -/
 theorem readC?_describeC (S : CSchema) (hS : WF S) : readC? (describeC S) = some S := by

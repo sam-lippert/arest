@@ -115,7 +115,7 @@ theorem rolesOf_lt (objs : List Verbalization.Obj) (a : Words) (o : Verbalizatio
   · simp at hfp
 
 theorem schemaOf_WF (objs : List Verbalization.Obj) : WF (schemaOf objs) := by
-  refine ⟨fun u hu k hk => ?_, fun m hm => ?_⟩
+  refine ⟨fun u hu k hk => ?_, fun m hm => ?_, fun g hg => by simp [schemaOf] at hg⟩
   · obtain ⟨o, _, hu⟩ := List.mem_flatMap.mp hu
     unfold ucOf at hu
     split at hu
