@@ -33,11 +33,9 @@ structure CSchema where
 /-- Every fact has two values. -/
 def AllBin (P : List Fact) : Prop := ∀ f ∈ P, f.2.length = 2
 
-/-- Every constrained position is one of the two, and no rule derives the grant fact type, whose facts are asserted
-only. -/
+/-- Every constrained position is one of the two. -/
 def WF (S : CSchema) : Prop :=
-  (∀ u ∈ S.ucs, ∀ k ∈ u.2, k < 2) ∧ (∀ m ∈ S.mcs, (∀ fp ∈ m.1, fp.2 < 2) ∧ m.2.2 < 2) ∧
-    (∀ g, S.grant = some g → ∀ ru ∈ S.rules, ru.2.2 ≠ g)
+  (∀ u ∈ S.ucs, ∀ k ∈ u.2, k < 2) ∧ (∀ m ∈ S.mcs, (∀ fp ∈ m.1, fp.2 < 2) ∧ m.2.2 < 2)
 
 /-! ## The specification -/
 
@@ -155,7 +153,7 @@ theorem valid_correct (S : CSchema) (hS : WF S) (P : List Fact) (h : AllBin P) :
           evF_prim, prim_null]
         simp
       · obtain ⟨m, hm', rfl⟩ := List.mem_map.mp hm
-        have hw := hS.2.1 m hm'
+        have hw := hS.2 m hm'
         rw [evF_comp, compileMC_correct P m.1 m.2.1 m.2.2 (fun fp hfp => allBin_arity P h _ _ (hw.1 fp hfp))
           (allBin_arity P h _ _ hw.2), Option.bind_some, evF_prim, prim_null]
         simp)

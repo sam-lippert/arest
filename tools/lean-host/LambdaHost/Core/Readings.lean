@@ -115,7 +115,7 @@ theorem rolesOf_lt (objs : List Verbalization.Obj) (a : Words) (o : Verbalizatio
   · simp at hfp
 
 theorem schemaOf_WF (objs : List Verbalization.Obj) : WF (schemaOf objs) := by
-  refine ⟨fun u hu k hk => ?_, fun m hm => ?_, fun g hg => by simp [schemaOf] at hg⟩
+  refine ⟨fun u hu k hk => ?_, fun m hm => ?_⟩
   · obtain ⟨o, _, hu⟩ := List.mem_flatMap.mp hu
     unfold ucOf at hu
     split at hu
@@ -140,10 +140,14 @@ theorem schemaOf_WF (objs : List Verbalization.Obj) : WF (schemaOf objs) := by
       · simp at hm
     · simp at hm
 
+/-- A schema read from readings names no grant fact type: no verbalization declares one. -/
+theorem schemaOf_grant (objs : List Verbalization.Obj) : GrantAsserted (schemaOf objs) := by
+  intro g hg; simp [schemaOf] at hg
+
 /-- The objects' schema population is accepted, and read back as their schema. -/
 theorem readC?_schemaOf (objs : List Verbalization.Obj) :
     readC? (describeC (schemaOf objs)) = some (schemaOf objs) :=
-  readC?_describeC _ (schemaOf_WF objs)
+  readC?_describeC _ (schemaOf_WF objs) (schemaOf_grant objs)
 
 /-- Each parsed object is what its primary reading parses to (Proposition 1's round trip). -/
 theorem parse_primary (S : Segmenter) {t : List Verbalization.Tok} {o : Verbalization.Obj}
