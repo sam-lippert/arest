@@ -789,23 +789,48 @@ DEF("explain",
     S(A("COMP"), S(A("INSERT"), A("cmd:keep_explains")), A("theta:append_phi"), A("distl"), S(A("CONS"), S(A("CONS"), N(1), S(A("COMP"), N(2), N(2))), S(A("COMP"), N(1), N(2)))));
 
 DOC("THE AFFORDANCES ARE AN ENTITY'S, NOT A STORE'S. actions WAS system:view_menu itself -- the projection over a pair of status and machine rows -- and resolution.md declared it to accept the store, so main:verb_pair handed it the store state and DROPPED the argument: actions sr-alpha-1 answered the empty menu on a Support Request whose machine, statuses and transitions the app declares, in the writing process and after a restart alike, which is the silent-wrong-answer shape the accepts row was added to stop. The row was the wrong measurement, not the cell: Thm 2's transitions(status(e)) is a function of an ENTITY, the same shape get takes, so the model says name-and-cells and the verb is main:trs_at -- the projection main:links_at already emits over HTTP, so the menu a session is offered and the links a GET carries are ONE computation and not two. And it has to be that one because of the SUBTYPE: a Support Request is absorbed into the Request table, its machine is declared for Support Request, and the machine of an instance is found through ui:machine_type over the instance facts the create writes, never through the group the address names. AND IT TAKES THE CELLS FOR ORIENT-S REASON: store:state is the descriptor pair, ui:machine_type reads state:otpops, which is a top-level cell and no fact type, so the store-state projection answered the empty menu for every id in every store.");
-DOC("AND THE AFFORDANCES ARE THE CALLER`S. Theorem 2 (links_iff_adm, links_iff_fires) offers a caller exactly the transitions out of the entity`s status whose command, entered by that caller, would fire: the admissible ones the caller is authorized for. actions answered the transitions out of the status for anyone, and only the kernel`s read of actions over a store that designates authorization (k:ctl, k:btn_keep) kept those the caller may take, so the root and the entity screen, which read those transitions too, offered a caller what its fire would be refused. main:fires is that restriction where it is asked: the transitions main:trs_at answers, each kept where auth:gate_api takes the write its button makes, the rule k:btn_keep applies, so a control is emitted exactly where its command is admitted. The caller is the one a read carries in its store (main:caller); a store that carries none is asked by no one and keeps every transition, the operational answer, which the kernel then restricts. Operand of main:fires: <store, caller, noun, fillers>; of main:fire_keep: <store, caller, links>, a link <button, event, to>.");
+DOC("AND THE AFFORDANCES ARE THE CALLER`S, AND ARE WHAT WOULD FIRE. Theorem 2 (links_iff_adm, links_iff_fires) offers a caller exactly the transitions out of the entity`s status whose command, entered by that caller, would fire. actions answered every transition out of the status, for anyone and whatever its guards, so a screen offered a caller what the gate refuses it and a guarded transition whose guard fails, which the kernel`s move does not take (k:mv_guards). main:fires is that restriction where it is asked, and main:offers says it of a status`s transitions for one instance: a transition is kept where its guards hold of the instance and the caller (main:offer_holds, the guard the kernel`s move checks: each fact type a guard references is the event`s, or a row of it names one of them first) and where the gate takes the caller`s write of its event on the instance (auth:gate_api with the instance as the write`s resource, the gate a fire asks). The caller is handed beside the store, never in it, so a read keeps the store it was given: a caller is a one-tuple, <caller>, and none is the empty sequence, which no caller value can be, so only a read asked by no one, as the kernel`s read of actions is before it gates the buttons itself (k:ctl, k:btn_keep), is answered every transition whose guards hold. main:pre_of says once per caller what auth:pre says of it, so a caller the designation takes whole or refuses whole asks nothing per instance. Operand of actions: <id, store>, or <id, store, <caller>>; of main:fires: <store, caller, noun, fillers>, caller <caller> or none; of main:offers: <store, caller, what main:pre_of answers, rows <from, event, to, guards> of main:machine_trs, id>, answering <button, event, to> for each kept, in the rows` order; of main:rows_at: <status, rows>; of main:pre_of: <store, caller>.");
 DEF("actions",
-    S(A("CONS"), K(A("menu")), S(A("COMP"), A("main:fires"), S(A("CONS"), N(2), S(A("COMP"), A("main:caller"), N(2)), N(1), S(A("CONS"), N(1))))));
+    S(A("CONS"), K(A("menu")), S(A("COMP"), A("main:fires"), S(A("CONS"), N(2), A("main:caller_t"), N(1), S(A("CONS"), N(1))))));
+DEF("main:caller_t",
+    S(A("COND"), S(A("COMP"), A("gt"), S(A("CONS"), A("length"), K(N(2)))), N(3), K(PHI())));
 DEF("main:fires",
-    S(A("COMP"), A("main:fire_keep"), S(A("CONS"), N(1), N(2), S(A("COMP"), A("main:trs_at"), S(A("CONS"), N(1), N(3), N(4))))));
-DEF("main:fire_keep",
-    S(A("COND"), S(A("COMP"), A("or"), S(A("CONS"), S(A("COMP"), A("eq"), S(A("CONS"), N(2), K(A("#")))), S(A("COMP"), A("null"), A("auth:ft_of"), N(1)))), N(3),
-       S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("auth:gate_api"), S(A("CONS"), S(A("COMP"), N(1), N(2)), S(A("COMP"), N(2), N(2)), S(A("COMP"), N(2), N(1)), K(PHI()))), K(A("")))), S(A("CONS"), N(1)), K(PHI()))), A("distr"), S(A("CONS"), N(3), S(A("CONS"), N(1), N(2))))));
-DOC("THE CALLER A READ IS ASKED BY. A read verb is applied to the store alone (main:as_on), so what it answered could not depend on who asked, and the work orient answers and the actions a screen offers are the caller`s (Theorem 2). main:as puts the caller of a read into the store it reads as a cell, state:caller, and main:caller reads it back: the caller, or # where the store carries none. The cell stands after state:read_db where the store is served (store:served asks the first cell), else first. Operand of main:with_caller: <store, caller>; of main:caller: the store.");
-DEF("main:caller",
-    S(A("COMP"), A("ast:fetch"), S(A("CONS"), K(A("state:caller")), A("id"))));
-DEF("main:with_caller",
-    S(A("COND"), S(A("COMP"), A("store:served"), N(1)),
-       S(A("COMP"), A("apndl"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), A("apndl"), S(A("CONS"), A("main:caller_cell"), S(A("COMP"), A("tl"), N(1)))))),
-       S(A("COMP"), A("apndl"), S(A("CONS"), A("main:caller_cell"), N(1)))));
-DEF("main:caller_cell",
-    S(A("CONS"), K(A("CELL")), K(A("state:caller")), N(2)));
+    S(A("COMP"), A("main:fires2"), S(A("CONS"), N(1), N(2), S(A("COMP"), A("main:links_type"), S(A("CONS"), N(1), N(3), N(4))), S(A("COMP"), N(1), N(4)))));
+DEF("main:fires2",
+    S(A("COND"), S(A("COMP"), A("null"), A("ui:smd"), S(A("CONS"), N(1), N(3))), K(PHI()),
+       S(A("COMP"), A("main:offers"), S(A("CONS"), N(1), N(2), S(A("COMP"), A("main:pre_of"), S(A("CONS"), N(1), N(2))),
+          S(A("COMP"), A("main:rows_at"), S(A("CONS"), S(A("COMP"), A("ui:status"), S(A("CONS"), N(1), N(3), N(4))), S(A("COMP"), A("main:machine_trs"), S(A("CONS"), N(1), N(3))))), N(4)))));
+DEF("main:rows_at",
+    S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(2))), S(A("CONS"), N(1)), K(PHI()))), A("distr"), S(A("CONS"), N(2), N(1))));
+DEF("main:pre_of",
+    S(A("COND"), S(A("COMP"), A("null"), N(2)), K(A("")), S(A("COND"), S(A("COMP"), A("null"), A("auth:ft_of"), N(1)), K(A("")), S(A("COMP"), A("auth:pre"), S(A("CONS"), N(1), S(A("COMP"), N(1), N(2)))))));
+DEF("main:offers",
+    S(A("COMP"), S(A("ALPHA"), S(A("CONS"), K(A("button")), S(A("COMP"), N(2), N(2)), S(A("COMP"), N(3), N(2)))), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), A("main:offer_ok"), S(A("CONS"), A("id")), K(PHI()))), A("distl"),
+       S(A("CONS"), S(A("CONS"), N(1), N(2), N(3), N(5)), N(4))));
+DOC("<<store, caller, what main:pre_of answers, id>, row> to whether the row`s transition is offered: the gate first, which asks nothing where the caller is taken whole, then the guards.");
+DEF("main:offer_ok",
+    S(A("COND"),
+       S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(3), N(1)), K(A("")))), K(A("T")),
+          S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(3), N(1)), K(A("ops")))),
+             S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("auth:gate_api"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(1), N(2), N(1)), S(A("COMP"), N(2), N(2)), S(A("CONS"), S(A("COMP"), N(4), N(1))))), K(A("")))),
+             K(A("F")))),
+       A("main:offer_holds"),
+       K(A("F"))));
+DOC("WHAT IS OFFERED IS WHAT THE MOVE TAKES. <<store, caller, what main:pre_of answers, id>, row> to whether the guards of the row`s transition hold of a fire of its event on the id by the caller, judged as the kernel`s move judges the fact it is given (k:mv_guards, k:mv_gd, k:mv_holds): each fact type a guard references holds where it is the event`s own fact type or a row of it names, first, the id or the caller. The fact types are the row`s fourth (main:tr_guards, every guard of the transition`s, each once), so only those are read, and a row with none reads nothing.");
+DEF("main:offer_holds",
+    S(A("COND"), S(A("COMP"), A("gt"), S(A("CONS"), K(N(4)), S(A("COMP"), A("length"), N(2)))), K(A("T")),
+       S(A("COMP"), A("fp:and_all"), S(A("ALPHA"), A("main:offer_g1")), A("distl"),
+          S(A("CONS"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), A("apndl"), S(A("CONS"), S(A("COMP"), N(4), N(1)), S(A("COMP"), N(2), N(1)))), S(A("COMP"), A("main:event_ftid"), N(2), N(2))), S(A("COMP"), N(4), N(2))))));
+DOC("<<store, values, the event`s fact type>, fact type> to whether the fact type holds: it is the event`s, or the first role of a row of it is one of the values.");
+DEF("main:offer_g1",
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(2), S(A("COMP"), N(3), N(1)))), K(A("T")),
+       S(A("COMP"), A("not"), A("null"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), A("theta:member"), S(A("CONS"), N(1)), K(PHI()))), A("distr"),
+          S(A("CONS"), S(A("COMP"), N(2), N(1)), S(A("COMP"), S(A("ALPHA"), N(1)), A("store:rd_rows"), S(A("CONS"), N(2), S(A("COMP"), N(1), N(1))))))));
+DOC("THE CALLER A READ IS ASKED BY, BESIDE THE STORE. A read verb is applied to the store alone (main:as_on), so what it answered could not depend on who asked, and the work orient answers and the actions it offers are the caller`s (Theorem 2). main:as hands the caller to the two reads that answer what a caller can do, orient and actions, as a further argument, <caller>, after the one the client gave, and any argument the client gave after that is not read; main:vp2 hands it on as the third element of their name-and-cells operand. The store is the one the host gave, so what the host keeps of a store across reads, by the store itself, is kept. Operand of main:as_req: main:as`s <cells, caller, request>; of main:caller_reads: the request.");
+DEF("main:caller_reads",
+    S(A("COMP"), A("and"), S(A("CONS"), S(A("COMP"), A("theta:member"), S(A("CONS"), N(1), K(S(A("orient"), A("actions"))))), S(A("COMP"), A("gt"), S(A("CONS"), A("length"), K(N(1)))))));
+DEF("main:as_req",
+    S(A("COND"), S(A("COMP"), A("main:caller_reads"), N(3)), S(A("CONS"), S(A("COMP"), N(1), N(3)), S(A("COMP"), N(2), N(3)), S(A("CONS"), N(2))), N(3)));
 
 DEF("cells",
     A("rmap"));
@@ -966,7 +991,9 @@ DOC("AND derive IS HANDED THE ASSERTED POPULATIONS, AND ask WHAT THE STORE HOLDS
 DOC("<store, args, the verb`s shape> to what the verb takes.");
 DEF("main:vp2",
     S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(3), K(A("name-and-cells")))),
-       S(A("CONS"), S(A("COMP"), N(2), N(2)), N(1)),
+       S(A("COND"), S(A("COMP"), A("and"), S(A("CONS"), S(A("COMP"), A("main:caller_reads"), N(2)), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("length"), N(2)), K(N(3)))))),
+          S(A("CONS"), S(A("COMP"), N(2), N(2)), N(1), S(A("COMP"), N(3), N(2))),
+          S(A("CONS"), S(A("COMP"), N(2), N(2)), N(1))),
     S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(3), K(A("cells")))),
        N(1),
     S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(3), K(A("store")))),
@@ -3250,7 +3277,7 @@ DEF("main:as_on",
 DEF("main:as",
     S(A("COND"), S(A("COMP"), A("main:verb_writes"), S(A("CONS"), N(1), N(3))),
        S(A("COMP"), A("main:as_commit"), S(A("CONS"), A("id"), S(A("COMP"), A("main:as_gated"), S(A("CONS"), A("auth:gate_verb"), A("id"))))),
-       S(A("COMP"), A("main:as_on"), S(A("CONS"), A("main:with_caller"), N(3)))));
+       S(A("COMP"), A("main:as_on"), S(A("CONS"), N(1), A("main:as_req")))));
 DOC("A WRITING VERB SERVED OVER A DATABASE IS ONE WRITE, COMMITTED AS A FACT POST IS. A verb whose answer yields a store (main:verb_writes: assert, create, replace, retract) answered that store uncommitted, and each host answered it not_committed without evaluating it at all (Serve, serve.js), so a write through MCP changed nothing where the same write by fact POST committed. main:as_commit <<store, caller, argv>, answer> hands a held verb answer <text, T, the store it made> over a store served from its database to main:commit as the POST of a write over the store before it, one program, one transaction (sqlite:program); committed, the verb answers <text, T, stored>, which every host answers as committed; refused or denied by the commit, its refusal and F; any other answer, and any store held in memory alone, as it was.");
 DEF("main:as_commit",
     S(A("COND"), A("main:asc_ok"), A("main:asc_run"), N(2)));

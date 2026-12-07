@@ -2404,13 +2404,13 @@ DEF("test:so_store",
     S(A("COMP"), A("compile:close_store"), S(A("ALPHA"), A("compile:cellify")), A("test:of_x"), A("test:x"), S(A("ALPHA"), A("test:ln_pair")), A("test:so_files")));
 DEF("test:sentence_own_type",
     S(A("COMP"), S(A("COMP"), A("and"), S(A("CONS"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("system:pop_rows"), S(A("CONS"), K(A("StreamHasName")), A("id"))), K(S(S(A("affect"), A("affect")))))), S(A("COMP"), A("null"), S(A("COMP"), A("system:pop_rows"), S(A("CONS"), K(A("FunctionHasName")), A("id")))))), A("test:so_store")));
-DOC("ORIENT ANSWERS THE WORK A PAGE TO A GROUP, WITH HOW MANY STAND THERE, IN THE MACHINE`S ORDER, FOR ITS CALLER. Over the scratch app of test:orient_terminal_counted asked by clerk, orient with the empty name answers an object whose work is a row per type and status, <type, status, count>: Job at Received 2, Drafting 1, Responded 1 and Closed 0; Received`s instances are j1 and j2, each with the event UserAcceptsJob, the event fact type a fact POST fires. Its missing are <type, of>: respond of Job, a transition with no Event Label, and Job Draft, a machine with no initial status. With an Entity List for Job of Page Size 1, the Received row still counts 2 and holds j1 alone.");
+DOC("ORIENT ANSWERS THE WORK A PAGE TO A GROUP, WITH HOW MANY STAND THERE, IN THE MACHINE`S ORDER, FOR ITS CALLER. Over the scratch app of test:orient_terminal_counted asked by clerk, the caller handed beside the store, orient with the empty name answers an object whose work is a row per type and status, <type, status, count>: Job at Received 2, Drafting 1, Responded 1 and Closed 0; Received`s instances are j1 and j2, each with the event UserAcceptsJob, the event fact type a fact POST fires. Its missing are <type, of>: respond of Job, a transition with no Event Label, and Job Draft, a machine with no initial status, and its missing count is 2. With an Entity List for Job of Page Size 1, the Received row still counts 2 and holds j1 alone.");
 DEF("test:ow_rows",
     S(A("COMP"), S(A("ALPHA"), S(A("CONS"), S(A("COMP"), N(2), N(1), N(2)), S(A("COMP"), N(2), N(2), N(2)), S(A("COMP"), N(2), N(3), N(2)))), N(2), N(1), N(2)));
 DEF("test:ow_inst",
     S(A("COMP"), S(A("ALPHA"), S(A("CONS"), S(A("COMP"), N(2), N(1), N(2)), S(A("COMP"), N(2), N(2), N(2)))), N(2), N(4), N(2), N(1), N(2), N(1), N(2)));
 DEF("test:ow_ask",
-    S(A("COMP"), A("orient"), S(A("CONS"), K(A("")), S(A("COMP"), A("main:with_caller"), S(A("CONS"), A("id"), K(A("clerk")))))));
+    S(A("COMP"), A("orient"), S(A("CONS"), K(A("")), A("id"), K(S(A("clerk"))))));
 DEF("test:ow_paged",
     S(A("COMP"), A("cat"), S(A("CONS"), K(S(S(A("CELL"), A("EntityListIsForObjectType"), S(S(A("el1"), A("Job")))), S(A("CELL"), A("EntityListHasPageSize"), S(S(A("el1"), N(1)))))), A("test:bd_cells"))));
 DEF("test:orient_work_paged",
@@ -2418,9 +2418,10 @@ DEF("test:orient_work_paged",
        S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("test:ow_rows"), A("test:ow_ask"), A("test:bd_cells")), K(S(S(A("Job"), A("Received"), N(2)), S(A("Job"), A("Drafting"), N(1)), S(A("Job"), A("Responded"), N(1)), S(A("Job"), A("Closed"), N(0)))))),
        S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("test:ow_inst"), A("test:ow_ask"), A("test:bd_cells")), K(S(S(A("j1"), S(A("UserAcceptsJob"))), S(A("j2"), S(A("UserAcceptsJob"))))))),
        S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), S(A("ALPHA"), S(A("CONS"), S(A("COMP"), N(2), N(1), N(2)), S(A("COMP"), N(2), N(3), N(2)))), N(2), N(2), N(2), A("test:ow_ask"), A("test:bd_cells")), K(S(S(A("Job"), A("respond")), S(A("Job Draft"), A("Job Draft")))))),
+       S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(2), N(3), N(2), A("test:ow_ask"), A("test:bd_cells")), K(N(2)))),
        S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("test:ow_rows"), A("test:ow_ask"), A("test:ow_paged")), K(S(S(A("Job"), A("Received"), N(2)), S(A("Job"), A("Drafting"), N(1)), S(A("Job"), A("Responded"), N(1)), S(A("Job"), A("Closed"), N(0)))))),
        S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("test:ow_inst"), A("test:ow_ask"), A("test:ow_paged")), K(S(S(A("j1"), S(A("UserAcceptsJob"))))))))));
-DOC("THE ROOT IS THE CALLER`S WORK IN THE MACHINE`S ORDER (the root shows the actions to take first, generated from the machine as Theorem 2 says). test:orient_terminal_counted holds each of the tests below. A scratch app: Job, whose machine is Received to Drafting on accept, Drafting to Responded on draft, Responded to Closed on respond, its statuses defined in the reverse order; j3, j4, j1 and j2 are Jobs, in that order, j3 accepted, j4 accepted and drafted, so j1 and j2 stand at Received, j3 at Drafting and j4 at Responded. The app answers authorization with User is authorized for Operation: clerk may accept and draft, editor may draft, guest nothing. accept and draft have an Event Label and respond has none. test:board_order: asked by guest, who can fire nothing, the board is Received 2, Drafting 1, Responded 1, Closed 0, the machine`s order from its initial status with the terminal last, where the instances name Drafting first, and no instance offers an action. test:board_fire_first: asked by clerk, in that order, j1 and j2 each offered accept, j3 draft, j4 nothing; asked by editor, Drafting first, the only status holding an instance it can act on, then Received, Responded and Closed, j1 offered nothing; asked by no caller, every event its status has. test:board_empty_dest: with j4 never drafted, Drafting holds j3 and j4 and Responded is shown with count 0, the status the work is headed to, and Closed, which nothing leads into from a status anyone stands at, is not. test:board_detail_actions: for each caller and for j1, j3 and j4, the events the actions verb answers, the events the entity screen`s buttons fire and the events the board offers the instance are one list. test:board_ungranted: guest`s board, actions and buttons hold no event, and editor is offered nothing on j1. test:board_gaps: the model lacks an Event Label for respond, and a Job Draft whose machine has no initial status lacks that, and is shown no row. test:board_caller: main:caller reads the caller main:with_caller puts in a store, after the store`s first cell where it is served, and # where none is put.");
+DOC("THE ROOT IS THE CALLER`S WORK IN THE MACHINE`S ORDER (the root shows the actions to take first, generated from the machine as Theorem 2 says). test:orient_terminal_counted holds each of the tests below, and test:kernel_board_actions, which applies the kernel, runs where the kernel is loaded. A scratch app: Job, whose machine is Received to Drafting on accept, Drafting to Responded on draft, Responded to Closed on respond, its statuses defined in the reverse order; j3, j4, j1 and j2 are Jobs, in that order, j3 accepted, j4 accepted and drafted, so j1 and j2 stand at Received, j3 at Drafting and j4 at Responded. The app answers authorization with User is authorized for Operation: clerk may accept and draft, editor may draft, guest nothing. accept and draft have an Event Label and respond has none. A caller is handed beside the store, <caller>, and none is the empty sequence. test:board_order: asked by guest, who can fire nothing, the board is Received 2, Drafting 1, Responded 1, Closed 0, the machine`s order from its initial status with the terminal last, where the instances name Drafting first, and no instance offers an action. test:board_fire_first: asked by clerk, in that order, j1 and j2 each offered accept, j3 draft, j4 nothing; asked by editor, Drafting first, the only status holding an instance it can act on, then Received, Responded and Closed, j1 offered nothing; asked by no caller, every event its status has; asked by a caller named #, which the app does not designate, nothing. test:board_empty_dest: with j4 never drafted, Drafting holds j3 and j4 and Responded is shown with count 0, the status the work is headed to, and Closed, which nothing leads into from a status anyone stands at, is not. test:board_detail_actions: for each caller and for j1, j3 and j4, the events the actions verb answers, the events the entity screen`s buttons fire and the events the board offers the instance are one list. test:board_ungranted: guest`s board, actions and buttons hold no event, and editor is offered nothing on j1. test:board_gaps: the model lacks an Event Label for respond, and a Job Draft whose machine has no initial status lacks that, and is shown no row; a second machine for Job with no initial status is said to lack one, and with one, the walk starts at each machine`s initial status. test:board_unreached: Held, a status an instance stands at that the walk from the initial status does not reach, follows the walk, and Escalated, which a transition from Held leads into and which neither the walk nor an instance holds, follows it with count 0, before the terminal Closed. test:board_resource: where the app designates by User may do Operation on Resource, clerk may accept j1 and not j2, and the board, actions and the buttons offer accept on j1 alone. test:board_guarded: a guard on draft referencing Job is reviewed holds j4 at Drafting with j3, and j3, reviewed, is offered draft while j4 is not, by the board, actions and the buttons alike. test:board_work_page: a worklist page is the one row it addresses, its page`s instances each offered its own events. test:board_through: through main:as, orient and actions answer clerk`s events and not guest`s, and a navigation of the root by clerk shows the label of accept where guest`s, which shows the work, does not.");
 DEF("test:bd_common",
     K(S(S(A("CELL"), A("ObjectTypeInstanceIsInstanceOfObjectType"), S(S(A("j3"), A("Job")), S(A("j4"), A("Job")), S(A("j1"), A("Job")), S(A("j2"), A("Job")))),
        S(A("CELL"), A("StateMachineDefinitionIsForObjectType"), S(S(A("Job"), A("Job")), S(A("Job Draft"), A("Job Draft")))),
@@ -2438,53 +2439,135 @@ DEF("test:bd_file2",
     K(S(S(A("CELL"), A("FILE"), S(S(A("CELL"), A("TransitionHasEventLabel"), S(S(A("accept"), A("Accept")), S(A("draft"), A("Draft")))), S(A("CELL"), A("UserAcceptsJob"), S(S(A("u1"), A("j3")), S(A("u1"), A("j4")))), S(A("CELL"), A("UserDraftsJob"), PHI()), S(A("CELL"), A("UserRespondsToJob"), PHI()))))));
 DEF("test:bd_cells",
     S(A("COMP"), A("cat"), S(A("CONS"), A("test:bd_common"), A("test:bd_file"))));
-DOC("A caller to the scratch app`s store asked by that caller; test:bd_rows a caller to the board`s rows for Job, <status, count, <<id, events>...>>.");
-DEF("test:bd_as",
-    S(A("COMP"), A("main:with_caller"), S(A("CONS"), A("test:bd_cells"), A("id"))));
+DOC("<store, caller> to the board`s rows for Job over the store asked by the caller, <status, count, <<id, events>...>>; test:bd_rows is it over the scratch app.");
+DEF("test:bd_rows_of",
+    S(A("COMP"), S(A("ALPHA"), S(A("CONS"), N(2), N(5), N(7))), A("root:board"), S(A("CONS"), N(1), K(S(A("Job"))), N(2))));
 DEF("test:bd_rows",
-    S(A("COMP"), S(A("ALPHA"), S(A("CONS"), N(2), N(5), S(A("COMP"), A("distr"), S(A("CONS"), N(7), N(4))))), A("root:board"), S(A("CONS"), A("test:bd_as"), K(S(A("Job"))))));
+    S(A("COMP"), A("test:bd_rows_of"), S(A("CONS"), A("test:bd_cells"), A("id"))));
 DEF("test:board_order",
-    S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("test:bd_rows"), K(A("guest"))),
+    S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("test:bd_rows"), K(S(A("guest")))),
        K(S(S(A("Received"), N(2), S(S(A("j1"), PHI()), S(A("j2"), PHI()))), S(A("Drafting"), N(1), S(S(A("j3"), PHI()))), S(A("Responded"), N(1), S(S(A("j4"), PHI()))), S(A("Closed"), N(0), PHI()))))));
 DEF("test:board_fire_first",
     S(A("COMP"), A("fp:and_all"), S(A("CONS"),
-       S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("test:bd_rows"), K(A("clerk"))),
+       S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("test:bd_rows"), K(S(A("clerk")))),
           K(S(S(A("Received"), N(2), S(S(A("j1"), S(A("UserAcceptsJob"))), S(A("j2"), S(A("UserAcceptsJob"))))), S(A("Drafting"), N(1), S(S(A("j3"), S(A("UserDraftsJob"))))), S(A("Responded"), N(1), S(S(A("j4"), PHI()))), S(A("Closed"), N(0), PHI()))))),
-       S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("test:bd_rows"), K(A("editor"))),
+       S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("test:bd_rows"), K(S(A("editor")))),
           K(S(S(A("Drafting"), N(1), S(S(A("j3"), S(A("UserDraftsJob"))))), S(A("Received"), N(2), S(S(A("j1"), PHI()), S(A("j2"), PHI()))), S(A("Responded"), N(1), S(S(A("j4"), PHI()))), S(A("Closed"), N(0), PHI()))))),
-       S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("test:bd_rows"), K(A("#"))),
-          K(S(S(A("Received"), N(2), S(S(A("j1"), S(A("UserAcceptsJob"))), S(A("j2"), S(A("UserAcceptsJob"))))), S(A("Drafting"), N(1), S(S(A("j3"), S(A("UserDraftsJob"))))), S(A("Responded"), N(1), S(S(A("j4"), S(A("UserRespondsToJob"))))), S(A("Closed"), N(0), PHI()))))))));
+       S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("test:bd_rows"), K(PHI())),
+          K(S(S(A("Received"), N(2), S(S(A("j1"), S(A("UserAcceptsJob"))), S(A("j2"), S(A("UserAcceptsJob"))))), S(A("Drafting"), N(1), S(S(A("j3"), S(A("UserDraftsJob"))))), S(A("Responded"), N(1), S(S(A("j4"), S(A("UserRespondsToJob"))))), S(A("Closed"), N(0), PHI()))))),
+       S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("test:bd_rows"), K(S(A("#")))),
+          K(S(S(A("Received"), N(2), S(S(A("j1"), PHI()), S(A("j2"), PHI()))), S(A("Drafting"), N(1), S(S(A("j3"), PHI()))), S(A("Responded"), N(1), S(S(A("j4"), PHI()))), S(A("Closed"), N(0), PHI()))))))));
 DEF("test:board_empty_dest",
     S(A("COMP"), A("eq"), S(A("CONS"),
-       S(A("COMP"), S(A("ALPHA"), S(A("CONS"), N(2), N(5))), A("root:board"), S(A("CONS"), S(A("COMP"), A("main:with_caller"), S(A("CONS"), S(A("COMP"), A("cat"), S(A("CONS"), A("test:bd_common"), A("test:bd_file2"))), K(A("clerk")))), K(S(A("Job"))))),
+       S(A("COMP"), S(A("ALPHA"), S(A("CONS"), N(2), N(5))), A("root:board"), S(A("CONS"), S(A("COMP"), A("cat"), S(A("CONS"), A("test:bd_common"), A("test:bd_file2"))), K(S(A("Job"))), K(S(A("clerk"))))),
        K(S(S(A("Received"), N(2)), S(A("Drafting"), N(2)), S(A("Responded"), N(0)))))));
-DOC("<caller, id> to <the events actions answers for the id, those the entity screen`s buttons fire, those the board offers the id>, each over the scratch app asked by the caller.");
+DOC("<<store, caller>, id> to <the events actions answers for the id, those the entity screen`s buttons fire, those the board offers the id>, each over the store asked by the caller; test:bd_three is it over the scratch app, of <caller, id>.");
+DEF("test:bd_three_of",
+    S(A("CONS"),
+       S(A("COMP"), A("read:dedup_first"), S(A("ALPHA"), N(2)), N(2), A("actions"), S(A("CONS"), N(2), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(2), N(1)))),
+       S(A("COMP"), S(A("ALPHA"), S(A("COMP"), N(2), N(3))), A("tl"), A("tl"), N(1), A("ui:transitions"), S(A("CONS"), S(A("COMP"), N(1), N(1)), K(A("Job")), N(2), S(A("COMP"), N(2), N(1)))),
+       S(A("COMP"), N(1), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(2))), S(A("CONS"), S(A("COMP"), N(2), N(1))), K(PHI()))), A("distr"), S(A("CONS"), S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), N(7)), A("root:board"), S(A("CONS"), S(A("COMP"), N(1), N(1)), K(S(A("Job"))), S(A("COMP"), N(2), N(1)))), N(2)))));
 DEF("test:bd_three",
-    S(A("COMP"), S(A("CONS"),
-       S(A("COMP"), A("read:dedup_first"), S(A("ALPHA"), N(2)), N(2), A("actions"), S(A("CONS"), N(2), N(1))),
-       S(A("COMP"), S(A("ALPHA"), S(A("COMP"), N(2), N(3))), A("tl"), A("tl"), N(1), A("ui:transitions"), S(A("CONS"), N(1), K(A("Job")), N(2))),
-       S(A("COMP"), N(1), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(2))), S(A("CONS"), S(A("COMP"), N(2), N(1))), K(PHI()))), A("distr"), S(A("CONS"), S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COMP"), A("distr"), S(A("CONS"), N(7), N(4)))), A("root:board"), S(A("CONS"), N(1), K(S(A("Job"))))), N(2)))),
-       S(A("CONS"), S(A("COMP"), A("test:bd_as"), N(1)), N(2))));
+    S(A("COMP"), A("test:bd_three_of"), S(A("CONS"), S(A("CONS"), A("test:bd_cells"), N(1)), N(2))));
+DOC("<<store, caller>, id> to T where actions, the buttons and the board offer the id one list of events.");
+DEF("test:bd_one",
+    S(A("COMP"), A("fp:and_all"), S(A("CONS"), S(A("COMP"), A("eq"), S(A("CONS"), N(1), N(2))), S(A("COMP"), A("eq"), S(A("CONS"), N(2), N(3)))), A("test:bd_three_of")));
 DEF("test:board_detail_actions",
-    S(A("COMP"), A("fp:and_all"), S(A("ALPHA"), S(A("COMP"), A("fp:and_all"), S(A("CONS"), S(A("COMP"), A("eq"), S(A("CONS"), N(1), N(2))), S(A("COMP"), A("eq"), S(A("CONS"), N(2), N(3)))), A("test:bd_three"))),
-       K(S(S(A("clerk"), A("j1")), S(A("clerk"), A("j3")), S(A("clerk"), A("j4")), S(A("editor"), A("j1")), S(A("editor"), A("j3")), S(A("guest"), A("j1")), S(A("guest"), A("j3")), S(A("#"), A("j1")), S(A("#"), A("j4"))))));
+    S(A("COMP"), A("fp:and_all"), S(A("ALPHA"), S(A("COMP"), A("test:bd_one"), S(A("CONS"), S(A("CONS"), A("test:bd_cells"), N(1)), N(2)))),
+       K(S(S(S(A("clerk")), A("j1")), S(S(A("clerk")), A("j3")), S(S(A("clerk")), A("j4")), S(S(A("editor")), A("j1")), S(S(A("editor")), A("j3")), S(S(A("guest")), A("j1")), S(S(A("guest")), A("j3")), S(PHI(), A("j1")), S(PHI(), A("j4")), S(S(A("#")), A("j1"))))));
 DEF("test:board_ungranted",
     S(A("COMP"), A("fp:and_all"), S(A("CONS"),
-       S(A("COMP"), A("null"), A("theta:flatten"), S(A("ALPHA"), N(2)), A("theta:flatten"), S(A("ALPHA"), N(3)), A("test:bd_rows"), K(A("guest"))),
-       S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("test:bd_three"), K(S(A("guest"), A("j3")))), K(S(PHI(), PHI(), PHI())))),
-       S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("test:bd_three"), K(S(A("editor"), A("j1")))), K(S(PHI(), PHI(), PHI())))),
-       S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("test:bd_three"), K(S(A("editor"), A("j3")))), K(S(S(A("UserDraftsJob")), S(A("UserDraftsJob")), S(A("UserDraftsJob")))))))));
+       S(A("COMP"), A("null"), A("theta:flatten"), S(A("ALPHA"), N(2)), A("theta:flatten"), S(A("ALPHA"), N(3)), A("test:bd_rows"), K(S(A("guest")))),
+       S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("test:bd_three"), K(S(S(A("guest")), A("j3")))), K(S(PHI(), PHI(), PHI())))),
+       S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("test:bd_three"), K(S(S(A("editor")), A("j1")))), K(S(PHI(), PHI(), PHI())))),
+       S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("test:bd_three"), K(S(S(A("#")), A("j1")))), K(S(PHI(), PHI(), PHI())))),
+       S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("test:bd_three"), K(S(S(A("editor")), A("j3")))), K(S(S(A("UserDraftsJob")), S(A("UserDraftsJob")), S(A("UserDraftsJob")))))))));
+DOC("The scratch app with a second machine for Job, Job Audit, defining Pending; test:bd_audit2 is it with Pending Job Audit`s initial status.");
+DEF("test:bd_audit",
+    S(A("COMP"), A("cat"), S(A("CONS"), K(S(S(A("CELL"), A("StateMachineDefinitionIsForObjectType"), S(S(A("Job"), A("Job")), S(A("Job Audit"), A("Job")), S(A("Job Draft"), A("Job Draft")))))), A("test:bd_cells"))));
+DEF("test:bd_audit2",
+    S(A("COMP"), A("cat"), S(A("CONS"), K(S(S(A("CELL"), A("StatusIsInitialInStateMachineDefinition"), S(S(A("Received"), A("Job")), S(A("Pending"), A("Job Audit")))))), A("test:bd_audit"))));
 DEF("test:board_gaps",
     S(A("COMP"), A("fp:and_all"), S(A("CONS"),
        S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("root:gaps"), S(A("CONS"), A("test:bd_cells"), K(S(A("Job"), A("Job Draft"))))), K(S(S(A("Job"), A("Transition has Event Label"), A("respond")), S(A("Job Draft"), A("Status is initial in State Machine Definition"), A("Job Draft")))))),
-       S(A("COMP"), A("null"), A("root:board"), S(A("CONS"), A("test:bd_cells"), K(S(A("Job Draft"))))))));
-DEF("test:board_caller",
+       S(A("COMP"), A("null"), A("root:board"), S(A("CONS"), A("test:bd_cells"), K(S(A("Job Draft"))), K(PHI()))),
+       S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("root:gaps"), S(A("CONS"), A("test:bd_audit"), K(S(A("Job"))))), K(S(S(A("Job"), A("Status is initial in State Machine Definition"), A("Job Audit")), S(A("Job"), A("Transition has Event Label"), A("respond")))))),
+       S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("root:initials"), S(A("CONS"), A("test:bd_audit2"), K(A("Job")))), K(S(A("Received"), A("Pending"))))),
+       S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("root:gaps"), S(A("CONS"), A("test:bd_audit2"), K(S(A("Job"))))), K(S(S(A("Job"), A("Transition has Event Label"), A("respond")))))))));
+DOC("The scratch app with Held, a status no transition out of a status the walk from Received places leads to, hold from Held to Escalated, and reopen from Escalated to Received. test:board_unreached hands the board`s rows its population, j3 at Held, as a store a process stored statuses in hands it.");
+DEF("test:bd_held",
+    S(A("COMP"), A("cat"), S(A("CONS"), K(S(
+       S(A("CELL"), A("StatusIsDefinedInStateMachineDefinition"), S(S(A("Closed"), A("Job")), S(A("Responded"), A("Job")), S(A("Drafting"), A("Job")), S(A("Received"), A("Job")), S(A("Held"), A("Job")), S(A("Escalated"), A("Job")))),
+       S(A("CELL"), A("TransitionIsDefinedInStateMachineDefinition"), S(S(A("accept"), A("Job")), S(A("draft"), A("Job")), S(A("respond"), A("Job")), S(A("hold"), A("Job")), S(A("reopen"), A("Job")))),
+       S(A("CELL"), A("TransitionIsFromStatus"), S(S(A("accept"), A("Received")), S(A("draft"), A("Drafting")), S(A("respond"), A("Responded")), S(A("hold"), A("Held")), S(A("reopen"), A("Escalated")))),
+       S(A("CELL"), A("TransitionIsToStatus"), S(S(A("accept"), A("Drafting")), S(A("draft"), A("Responded")), S(A("respond"), A("Closed")), S(A("hold"), A("Escalated")), S(A("reopen"), A("Received")))),
+       S(A("CELL"), A("TransitionIsTriggeredByEventType"), S(S(A("accept"), A("UserAcceptsJob")), S(A("draft"), A("UserDraftsJob")), S(A("respond"), A("UserRespondsToJob")), S(A("hold"), A("UserHoldsJob")), S(A("reopen"), A("UserReopensJob")))))), A("test:bd_cells"))));
+DEF("test:board_unreached",
+    S(A("COMP"), A("eq"), S(A("CONS"),
+       S(A("COMP"), S(A("ALPHA"), S(A("CONS"), N(2), N(5))), A("root:t_rows"), A("root:t_ctx2"), S(A("CONS"), A("test:bd_held"), K(A("Job")), K(PHI()), K(S(S(A("j1"), A("Received")), S(A("j2"), A("Received")), S(A("j3"), A("Held")), S(A("j4"), A("Responded")))), S(A("COMP"), A("main:machine_trs"), S(A("CONS"), A("test:bd_held"), K(A("Job")))), K(A("")))),
+       K(S(S(A("Received"), N(2)), S(A("Drafting"), N(0)), S(A("Responded"), N(1)), S(A("Held"), N(1)), S(A("Escalated"), N(0)), S(A("Closed"), N(0)))))));
+DOC("The scratch app designating by User may do Operation on Resource: clerk may accept j1.");
+DEF("test:bd_res",
+    S(A("COMP"), A("cat"), S(A("CONS"), K(S(S(A("CELL"), A("AppAnswersAuthorizationWithFactType"), S(S(A("desk"), A("UserMayDoOperationOnResource")))), S(A("CELL"), A("UserMayDoOperationOnResource"), S(S(A("clerk"), A("UserAcceptsJob"), A("j1")))))), A("test:bd_cells"))));
+DEF("test:board_resource",
     S(A("COMP"), A("fp:and_all"), S(A("CONS"),
-       S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("main:caller"), A("test:bd_as"), K(A("clerk"))), K(A("clerk")))),
-       S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("main:caller"), A("test:bd_cells")), K(A("#")))),
-       S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), S(A("CONS"), S(A("COMP"), N(2), N(1)), A("main:caller")), A("main:with_caller"), K(S(S(S(A("CELL"), A("state:read_db"), A("T")), S(A("CELL"), A("X"), PHI())), A("clerk")))), K(S(A("state:read_db"), A("clerk"))))))));
+       S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), A("test:bd_rows_of"), S(A("CONS"), A("test:bd_res"), K(S(A("clerk"))))), K(S(A("Received"), N(2), S(S(A("j1"), S(A("UserAcceptsJob"))), S(A("j2"), PHI())))))),
+       S(A("COMP"), A("test:bd_one"), S(A("CONS"), S(A("CONS"), A("test:bd_res"), K(S(A("clerk")))), K(A("j1")))),
+       S(A("COMP"), A("test:bd_one"), S(A("CONS"), S(A("CONS"), A("test:bd_res"), K(S(A("clerk")))), K(A("j2")))),
+       S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("test:bd_three_of"), S(A("CONS"), S(A("CONS"), A("test:bd_res"), K(S(A("clerk")))), K(A("j2")))), K(S(PHI(), PHI(), PHI())))))));
+DOC("The scratch app with a guard on draft referencing Job is reviewed, which j3 is.");
+DEF("test:bd_guard",
+    S(A("COMP"), A("cat"), S(A("CONS"), K(S(S(A("CELL"), A("GuardGuardsTransition"), S(S(A("g1"), A("draft")))), S(A("CELL"), A("GuardReferencesFactType"), S(S(A("g1"), A("JobIsReviewed")))), S(A("CELL"), A("JobIsReviewed"), S(S(A("j3")))))), A("test:bd_cells"))));
+DEF("test:board_guarded",
+    S(A("COMP"), A("fp:and_all"), S(A("CONS"),
+       S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("test:bd_rows_of"), S(A("CONS"), A("test:bd_guard"), K(S(A("clerk"))))),
+          K(S(S(A("Received"), N(2), S(S(A("j1"), S(A("UserAcceptsJob"))), S(A("j2"), S(A("UserAcceptsJob"))))), S(A("Drafting"), N(2), S(S(A("j3"), S(A("UserDraftsJob"))), S(A("j4"), PHI()))), S(A("Responded"), N(0), PHI()))))),
+       S(A("COMP"), A("test:bd_one"), S(A("CONS"), S(A("CONS"), A("test:bd_guard"), K(S(A("clerk")))), K(A("j3")))),
+       S(A("COMP"), A("test:bd_one"), S(A("CONS"), S(A("CONS"), A("test:bd_guard"), K(S(A("clerk")))), K(A("j4")))),
+       S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), A("test:bd_three_of"), S(A("CONS"), S(A("CONS"), A("test:bd_guard"), K(PHI())), K(A("j4")))), K(PHI()))))));
+DOC("<caller, address> to the worklist page ui:work_row answers for the address over the scratch app with an Entity List for Job of Page Size 1, asked by the caller.");
+DEF("test:bd_page",
+    S(A("COMP"), A("ui:work_row"), S(A("CONS"), S(A("COMP"), A("test:ow_paged"), K(PHI())), N(2), N(1))));
+DEF("test:board_work_page",
+    S(A("COMP"), A("fp:and_all"), S(A("CONS"),
+       S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("test:bd_page"), K(S(S(A("clerk")), S(A("work"), A("Job"), A("Received"), A("page"), N(2))))), K(S(A("Job"), A("Received"), S(A("j1"), A("j2")), S(S(A("j2"), S(A("Accept")))))))),
+       S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("test:bd_page"), K(S(S(A("editor")), S(A("work"), A("Job"), A("Received"))))), K(S(A("Job"), A("Received"), S(A("j1"), A("j2")), S(S(A("j1"), PHI())))))),
+       S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("test:bd_page"), K(S(S(A("clerk")), S(A("work"), A("Job"), A("Closed"))))), K(S(A("Job"), A("Closed"), PHI(), PHI())))))));
+DOC("<store, cells> to the store with each cell put, its population the cell`s rows (store:cl_put); test:bd_base a store to it with the scratch app`s populations put, so that the verbs it declares apply; test:bd_as_text <store, caller, request> to the text main:as answers the caller over that; test:bd_nav a caller to the text of the frame a navigation of the scratch app`s root by the caller answers, over the app with clerk and guest each admitted to GET, as a navigation asks (ui:signin_wanted).");
+DEF("test:bd_put",
+    S(A("COMP"), N(1), S(A("WHILE"), S(A("COMP"), A("not"), A("null"), N(2)), S(A("CONS"), S(A("COMP"), A("store:cl_put"), S(A("CONS"), S(A("COMP"), N(1), N(2)), N(1))), S(A("COMP"), A("tl"), N(2))))));
+DEF("test:bd_base",
+    S(A("COMP"), A("test:bd_put"), S(A("CONS"), A("id"), S(A("COMP"), A("cat"), S(A("CONS"), A("test:bd_common"), S(A("COMP"), N(3), N(1), A("test:bd_file")))))));
+DEF("test:bd_as_text",
+    S(A("COMP"), N(1), A("main:as"), S(A("CONS"), S(A("COMP"), A("test:bd_base"), N(1)), N(2), N(3))));
+DEF("test:bd_nav",
+    S(A("COMP"), A("system:show"), N(1), A("ui:navigate_step"), S(A("CONS"), K(S(S(S(A("master"), PHI())), PHI(), S(S(A("master"), N(320))))), A("test:bd_navs"), A("id"))));
+DEF("test:bd_navs",
+    S(A("COMP"), A("cat"), S(A("CONS"), K(S(S(A("CELL"), A("UserIsAuthorizedForOperation"), S(S(A("clerk"), A("UserAcceptsJob")), S(A("clerk"), A("UserDraftsJob")), S(A("editor"), A("UserDraftsJob")), S(A("clerk"), A("GET")), S(A("guest"), A("GET")))))), A("test:bd_cells"))));
+DEF("test:board_through",
+    S(A("COMP"), A("fp:and_all"), S(A("CONS"),
+       S(A("COMP"), A("cn:contains"), S(A("CONS"), S(A("COMP"), A("test:bd_as_text"), S(A("CONS"), A("id"), K(A("guest")), K(S(A("orient"), A(""))))), K(A("Received")))),
+       S(A("COMP"), A("cn:contains"), S(A("CONS"), S(A("COMP"), A("test:bd_as_text"), S(A("CONS"), A("id"), K(A("guest")), K(S(A("actions"), A("j3"))))), K(A("menu")))),
+       S(A("COMP"), A("cn:contains"), S(A("CONS"), S(A("COMP"), A("test:bd_as_text"), S(A("CONS"), A("id"), K(A("clerk")), K(S(A("orient"), A(""))))), K(A("UserAcceptsJob")))),
+       S(A("COMP"), A("not"), A("cn:contains"), S(A("CONS"), S(A("COMP"), A("test:bd_as_text"), S(A("CONS"), A("id"), K(A("guest")), K(S(A("orient"), A(""))))), K(A("UserAcceptsJob")))),
+       S(A("COMP"), A("cn:contains"), S(A("CONS"), S(A("COMP"), A("test:bd_as_text"), S(A("CONS"), A("id"), K(A("editor")), K(S(A("actions"), A("j3"))))), K(A("UserDraftsJob")))),
+       S(A("COMP"), A("not"), A("cn:contains"), S(A("CONS"), S(A("COMP"), A("test:bd_as_text"), S(A("CONS"), A("id"), K(A("guest")), K(S(A("actions"), A("j3"))))), K(A("UserDraftsJob")))),
+       S(A("COMP"), A("cn:contains"), S(A("CONS"), S(A("COMP"), A("test:bd_nav"), K(A("clerk"))), K(A("Accept")))),
+       S(A("COMP"), A("cn:contains"), S(A("CONS"), S(A("COMP"), A("test:bd_nav"), K(A("guest"))), K(A("Received")))),
+       S(A("COMP"), A("not"), A("cn:contains"), S(A("CONS"), S(A("COMP"), A("test:bd_nav"), K(A("guest"))), K(A("Accept")))))));
+DOC("THE KERNEL`S READ OF ACTIONS AND OF ORIENT IS THE CALLER`S. k:as, as a serving host applies it with the kernel loaded beside lambda, over the scratch app`s populations put in the store it is handed (test:bd_base), answers actions of j3 asked by editor with draft and asked by guest with nothing (k:ctl, k:btn_keep), and orient with the empty name asked by clerk with accept and asked by guest with none (main:as, which hands the caller to orient). It applies the kernel`s cells, so it runs where the kernel is loaded, not in test:report.");
+DEF("test:kb_text",
+    S(A("COMP"), A("system:show"), A("k:as"), S(A("CONS"), S(A("COMP"), A("test:bd_base"), N(1)), N(2), N(3))));
+DEF("test:kernel_board_actions",
+    S(A("COMP"), A("fp:and_all"), S(A("CONS"),
+       S(A("COMP"), A("cn:contains"), S(A("CONS"), S(A("COMP"), A("test:kb_text"), S(A("CONS"), A("id"), K(A("guest")), K(S(A("orient"), A(""))))), K(A("Received")))),
+       S(A("COMP"), A("cn:contains"), S(A("CONS"), S(A("COMP"), A("test:kb_text"), S(A("CONS"), A("id"), K(A("guest")), K(S(A("actions"), A("j3"))))), K(A("menu")))),
+       S(A("COMP"), A("cn:contains"), S(A("CONS"), S(A("COMP"), A("test:kb_text"), S(A("CONS"), A("id"), K(A("editor")), K(S(A("actions"), A("j3"))))), K(A("UserDraftsJob")))),
+       S(A("COMP"), A("not"), A("cn:contains"), S(A("CONS"), S(A("COMP"), A("test:kb_text"), S(A("CONS"), A("id"), K(A("guest")), K(S(A("actions"), A("j3"))))), K(A("UserDraftsJob")))),
+       S(A("COMP"), A("cn:contains"), S(A("CONS"), S(A("COMP"), A("test:kb_text"), S(A("CONS"), A("id"), K(A("clerk")), K(S(A("orient"), A(""))))), K(A("UserAcceptsJob")))),
+       S(A("COMP"), A("not"), A("cn:contains"), S(A("CONS"), S(A("COMP"), A("test:kb_text"), S(A("CONS"), A("id"), K(A("guest")), K(S(A("orient"), A(""))))), K(A("UserAcceptsJob")))))));
 DEF("test:orient_terminal_counted",
-    S(A("COMP"), A("fp:and_all"), S(A("CONS"), A("test:board_order"), A("test:board_fire_first"), A("test:board_empty_dest"), A("test:board_detail_actions"), A("test:board_ungranted"), A("test:board_gaps"), A("test:board_caller"))));
+    S(A("COMP"), A("fp:and_all"), S(A("CONS"), A("test:board_order"), A("test:board_fire_first"), A("test:board_empty_dest"), A("test:board_detail_actions"), A("test:board_ungranted"), A("test:board_gaps"), A("test:board_unreached"), A("test:board_resource"), A("test:board_guarded"), A("test:board_work_page"), A("test:board_through"))));
 DOC("THE SCHEME NAMES A STORE CARRIES ARE THE ONES IT WOULD MAKE. system:scheme_names answers the state:scheme_names cell a store carries, as it is; over the report`s store it answers what system:scheme_names0 makes; and store:boot computes the cell by system:scheme_names0. Before the cell, system:scheme_names made the names at every call, and the law threw: system:scheme_names0 was no definition.");
 DEF("test:scheme_names_carried",
     S(A("COMP"), A("fp:and_all"), S(A("CONS"),
