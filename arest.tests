@@ -7426,6 +7426,30 @@ DEF("test:dfn_verdict",
 DOC("A COMPILED DEFINITION IS A FUNCTION THE STORE HOLDS. test:defs_functions compiles test:query_sql`s readings with core.md`s Function has Definition Origin and Function has Implementation and one registered Function, lex, lays them out in law-defs-functions.db, and runs compile:defs_put twice, as a compile in place runs it over a store a compile wrote: _defs holds the store`s DEFS cells, and the Function rows the database holds agree with it name for name and body for body -- the names whose Definition Origin is compiled are the names _defs holds, each one`s Implementation its body -- and lex is still registered. Run first, the compile wrote _defs alone and no Function of the store was compiled.");
 DEF("test:defs_functions",
     S(A("COMP"), A("test:dfn_verdict"), A("test:dq_eng"), A("test:dv_s3"), A("test:dv_s2"), A("test:dfn_s1")));
+DOC("<store, database> to the operand compile:defs_put is given by a compile in place, its map one definition, stored:rmap:dso.");
+DEF("test:dso_op",
+    S(A("CONS"), K(PHI()), N(2), K(PHI()), K(PHI()), N(1), K(PHI()), K(PHI()), K(S(S(A("stored:rmap:dso"), A("S(A(\"dso\"))"))))));
+DOC("<store, database> to the database, _defs laid out empty and compile:defs_put run over it, as a compile in place runs it.");
+DEF("test:dso_put",
+    S(A("COMP"), N(3), S(A("CONS"), S(A("COMP"), A("storage:meta"), N(2)), S(A("COMP"), A("compile:defs_put"), A("test:dso_op")), N(2))));
+DOC("<store> to the place of Function has Implementation in it.");
+DEF("test:dso_place",
+    S(A("COMP"), A("solve:assoc"), S(A("CONS"), K(A("FunctionHasImplementation")), A("compile:fn_places"))));
+DOC("<store, database> to the database, with a table fn_w that a trigger gives the key of every row of the Implementation`s table that is inserted or updated.");
+DEF("test:dso_watch",
+    S(A("COMP"), A("sqlite:exec"), S(A("CONS"), N(2), S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("CONS"), K(A("create table fn_w(k text); create trigger fn_w_i after insert on ")), S(A("COMP"), A("sqlite:qi"), N(1)), K(A(" begin insert into fn_w values (new.")), S(A("COMP"), A("sqlite:qi"), N(1), N(2)), K(A("); end; create trigger fn_w_u after update on ")), S(A("COMP"), A("sqlite:qi"), N(1)), K(A(" begin insert into fn_w values (new.")), S(A("COMP"), A("sqlite:qi"), N(1), N(2)), K(A("); end;")))), A("test:dso_place"), N(1)))));
+DOC("<store, database> to the keys fn_w holds, each once, fn_w emptied after.");
+DEF("test:dso_written",
+    S(A("COMP"), N(1), S(A("CONS"), S(A("COMP"), A("sqlite:ask"), S(A("CONS"), N(2), K(A("select distinct k from fn_w order by 1")), K(PHI()))), S(A("COMP"), A("sqlite:exec"), S(A("CONS"), N(2), K(A("delete from fn_w;")))))));
+DOC("<store, database> to the database, the Implementation stored:rmap:dso has there made another, as no compile wrote it.");
+DEF("test:dso_stale",
+    S(A("COMP"), A("sqlite:exec"), S(A("CONS"), N(2), S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("CONS"), K(A("update ")), S(A("COMP"), A("sqlite:qi"), N(1)), K(A(" set ")), S(A("COMP"), A("sqlite:qi"), N(2), N(2)), K(A(" = 'S(A(\"other\"))' where ")), S(A("COMP"), A("sqlite:qi"), N(1), N(2)), K(A(" = 'stored:rmap:dso'; delete from fn_w;")))), A("test:dso_place"), N(1)))));
+DOC("<store, database> to <the check after the first put, what the second wrote, its check, what the third wrote, its check>, the database cleared after.");
+DEF("test:dso_run",
+    S(A("COMP"), S(A("CONS"), N(2), N(5), N(6), N(9), N(10)), S(A("CONS"), A("test:dso_put"), A("test:dfn_check"), A("test:dso_watch"), A("test:dso_put"), A("test:dso_written"), A("test:dfn_check"), A("test:dso_stale"), A("test:dso_put"), A("test:dso_written"), A("test:dfn_check"), S(A("COMP"), A("storage:fresh"), N(2)))));
+DOC("A DEFINITION THE STORE HOLDS AS IT WOULD BE WRITTEN IS NOT WRITTEN AGAIN. test:defs_once lays out test:defs_functions` readings in law-defs-functions.db and runs compile:defs_put over it three times, each over _defs laid out empty as a compile in place lays it out, with a map of one definition, stored:rmap:dso. The first writes the Functions; then a trigger records the key of every row the Implementation`s table takes. The second, under the same lambda and the same cells, writes no row there, and the Functions still agree with _defs (test:dfn_check). Then stored:rmap:dso`s Implementation is made another, as no compile wrote it, and the third writes that Function alone, which agrees with _defs again: a put that skips a row skips only what the database already holds as written, so the store is the one the whole write made. Run first, the second put cleared and wrote every Function again.");
+DEF("test:defs_once",
+    S(A("COMP"), S(A("COMP"), A("fp:and_all"), S(A("CONS"), S(A("COMP"), A("eq"), S(A("CONS"), N(1), K(A("T")))), S(A("COMP"), A("null"), N(2)), S(A("COMP"), A("eq"), S(A("CONS"), N(3), K(A("T")))), S(A("COMP"), A("eq"), S(A("CONS"), N(4), K(S(S(A("stored:rmap:dso")))))), S(A("COMP"), A("eq"), S(A("CONS"), N(5), K(A("T")))))), A("test:dso_run"), A("test:dq_eng"), A("test:dv_s3"), A("test:dv_s2"), A("test:dfn_s1")));
 DOC("The readings test:boot_functions compiles: Function identified as the metamodel identifies it, its Definition Origin and Implementation as core.md declares them, one registered Function and one fact.");
 DEF("test:bfn_files",
     K(S(S(A("boot.md"), A("Function(.id) is an entity type.\nMember(.id) is an entity type.\nClub(.id) is an entity type.\nDefinition Origin is a value type.\n  The possible values of Definition Origin are 'compiled', 'registered'.\nImplementation is a value type.\nFunction has Definition Origin.\n  Each Function has at most one Definition Origin.\nFunction has Implementation.\n  Each Function has at most one Implementation.\nMember joins Club.\n  Each Member, Club combination occurs at most once in the population of Member joins Club.\nFunction 'lex' has Definition Origin 'registered'.\nMember 'bob' joins Club 'chess'.\n"), A("fx/boot.md")))));
