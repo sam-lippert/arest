@@ -11,13 +11,16 @@ link), and firing a transition is the operation of its label, its event (Core.Co
 designation the app is open, as an app that designates no authorization fact type is (auth:default_policy): every
 caller may read and fire. Where it holds one, the empty caller holds no permission, as the engine's gate refuses it,
 and any other caller may read exactly where it holds ⟨caller, readOp⟩ (mayRead). The engine reads the first
-designation fact; here every designation fact held is read, which is the same where the app holds at most one. Only
-binary designations, ⟨caller, operation⟩, are modelled: a unary one (permission inherent to the user) and a ternary one
-(an operation on a resource) are out of scope.
+designation fact; here every designation fact held is read, and the two agree wherever the population holds at most
+one (mayRead_first, grantRows_first). Only binary designations, ⟨caller, operation⟩, are modelled: a unary one (permission inherent to
+the user) and a ternary one (an operation on a resource) are out of scope.
 
-A rule may derive grants, as an app grants authorization by rules over its designated fact type. Where no rule derives
-the designation fact type or a designated fact type (GrantsAsserted), every round leaves the designation and the
-grants as they were (grantRows_iter), so the grants of what an app commits are those of the population and the input.
+A rule may derive grants, as an app grants authorization by rules over its designated fact type (a role's grants, an
+owner's, a tenant's). Where no rule derives the designation fact type (NoDesign), every round leaves the designation as
+it was, and since rounds only add facts, a caller who may read still may after more rounds or more rules
+(mayRead_mono): that is all closure under extension needs. Where no rule derives a designated fact type either
+(GrantsAsserted), the grants too are left as they were (grantRows_iter), so the grants of what an app commits are
+those of the population and the input.
 -/
 namespace Core
 open Mu Algebra
@@ -57,6 +60,15 @@ theorem ofType_iter_notDerived (R : List Rule) (ft : String) (h : ∀ ru ∈ R, 
   | 0, _ => rfl
   | n + 1, P => (ofType_step_notDerived R _ ft h).trans (ofType_iter_notDerived R ft h n P)
 
+/-- No rule derives the designation fact type. -/
+def NoDesign (R : List Rule) : Prop := ∀ ru ∈ R, ru.2.2 ≠ designFT
+
+/-- Whether no rule derives the designation fact type, as a test. -/
+def noDesignB (R : List Rule) : Bool := R.all fun ru => ru.2.2 != designFT
+
+theorem noDesignB_iff (R : List Rule) : noDesignB R = true ↔ NoDesign R := by
+  simp [noDesignB, NoDesign]
+
 /-- No rule derives the designation fact type or a fact type the population designates. -/
 def GrantsAsserted (R : List Rule) (P : List Fact) : Prop :=
   ∀ ru ∈ R, ru.2.2 ≠ designFT ∧ ∀ r ∈ designRows P, ru.2.2 ≠ r.getD 1 ""
@@ -77,6 +89,67 @@ theorem grantRows_iter (R : List Rule) (P : List Fact) (h : GrantsAsserted R P) 
   unfold grantRows
   rw [hd]
   exact flatMap_congr_mem _ _ _ fun r hr => ofType_iter_notDerived R _ (fun ru hru => (h ru hru).2 r hr) n P
+
+theorem designRows_iter (R : List Rule) (h : NoDesign R) (n : Nat) (P : List Fact) :
+    designRows (iterSpec R n P) = designRows P :=
+  ofType_iter_notDerived R designFT h n P
+
+theorem ofType_sub {M M' : List Fact} (hs : Finiteness.Sub M M') {g : String} {x : List String}
+    (h : x ∈ ofType M g) : x ∈ ofType M' g := by
+  simp only [ofType, List.mem_map, List.mem_filter] at h ⊢
+  obtain ⟨f, ⟨hf, hg⟩, rfl⟩ := h
+  exact ⟨f, ⟨hs _ hf, hg⟩, rfl⟩
+
+/-- Over the same designation, a population holding more holds every grant the smaller one does. -/
+theorem grantRows_mono {M M' : List Fact} (hd : designRows M = designRows M') (hs : Finiteness.Sub M M')
+    {x : List String} (h : x ∈ grantRows M) : x ∈ grantRows M' := by
+  unfold grantRows at h ⊢
+  rw [← hd]
+  obtain ⟨r, hr, hx⟩ := List.mem_flatMap.mp h
+  exact List.mem_flatMap.mpr ⟨r, hr, ofType_sub hs hx⟩
+
+/-- Over the same designation, a caller who may read a population may read any population holding it. -/
+theorem mayRead_mono {M M' : List Fact} (hd : designRows M = designRows M') (hs : Finiteness.Sub M M') (c : String)
+    (h : mayRead c M = true) : mayRead c M' = true := by
+  unfold mayRead at h ⊢
+  rw [← hd]
+  simp only [Bool.or_eq_true, Bool.and_eq_true, List.contains_iff_mem] at h ⊢
+  rcases h with h | ⟨h1, h2⟩
+  · exact Or.inl h
+  · exact Or.inr ⟨h1, grantRows_mono hd hs h2⟩
+
+/-- Whether the caller may read, as the engine reads the designation: its first fact only. -/
+def mayReadFirst (c : String) (M : List Fact) : Bool :=
+  match (designRows M).head? with
+  | none => true
+  | some r => c != "" && (ofType M (r.getD 1 "")).contains [c, readOp]
+
+/-- Where the population holds at most one designation fact, reading every one is reading the first. -/
+theorem mayRead_first (c : String) (M : List Fact) (h : (designRows M).length ≤ 1) :
+    mayRead c M = mayReadFirst c M := by
+  unfold mayRead mayReadFirst grantRows
+  cases hm : designRows M with
+  | nil => simp
+  | cons r rs =>
+    cases rs with
+    | nil => simp
+    | cons _ _ => rw [hm] at h; simp at h
+
+/-- The grants, as the engine reads the designation: those of its first fact only. -/
+def grantRowsFirst (M : List Fact) : List (List String) :=
+  match (designRows M).head? with
+  | none => []
+  | some r => ofType M (r.getD 1 "")
+
+/-- Where the population holds at most one designation fact, the grants of every one are those of the first. -/
+theorem grantRows_first (M : List Fact) (h : (designRows M).length ≤ 1) : grantRows M = grantRowsFirst M := by
+  unfold grantRows grantRowsFirst
+  cases hm : designRows M with
+  | nil => simp
+  | cons r rs =>
+    cases rs with
+    | nil => simp
+    | cons _ _ => rw [hm] at h; simp at h
 
 theorem mayRead_iter (R : List Rule) (P : List Fact) (h : GrantsAsserted R P) (n : Nat) (c : String) :
     mayRead c (iterSpec R n P) = mayRead c P := by

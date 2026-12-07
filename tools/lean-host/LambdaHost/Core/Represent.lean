@@ -14,13 +14,15 @@ never from the population it is applied to:
     population holds no designation the app is open and every caller has every link; where it holds one, a caller
     other than the empty one may read exactly where it holds a grant ⟨caller, readOp⟩. The read test is made once
     for the caller, not once for each fact (allowF). Reading and firing are different operations of the one grant
-    fact type, as in the engine: reading is readOp, firing a transition is its label (Core.Controls), and both read
-    the grants of the population an app commits, so an app has one notion of grant, and an input can grant its own
-    caller a read or a transition, since the engine, too, checks the committed population. Only binary designations
-    are modelled; unary and ternary ones are out of scope.
-Here grants decide the links component only: the other components are what a caller who may read is shown, and the
-root states the representation for such callers; refusing a caller who may not read before anything is shown, as the
-engine does, is a refusal of the request, outside these forms, and its links are none (refused_links).
+    fact type, as in the engine: reading is readOp, firing a transition is its event (Core.Controls), and both read
+    the grants of the population an app commits, so an app has one notion of grant. The engine gates a write before
+    it commits, over the population before the input, so there an input grants its own caller nothing unless the app
+    is open; createF models no write gate, so here what an input asserts counts once it is committed. Only binary
+    designations are modelled; unary and ternary ones are out of scope.
+Here grants decide the links component only, as the engine's read of an entity is not asked who
+(case:a-read-is-not-asked-who): the other components are what every caller is shown, and a caller who may not read
+has no links (refused_links). Refusing such a caller before anything is shown, as the engine's navigation does, is a
+refusal of the request, outside these forms.
 The rounds keep every fact a round derives, again where a later round derives it again, so a derived fact is held,
 and so mentioned and linked, once for each round that derives it.
 The representation is their construction (reprF), applied to the population, and represent_mu says that the mu, over
@@ -41,10 +43,12 @@ formed (and so the extension is), the rounds reach Lemma 1's bound for the exten
 constraints and the extension's both hold on the population the extended rules derive. Its violations are the
 schema's and the extension's; an admitted extension commits that population, which holds the population and the
 input, lies below every set above them a round leaves as it is, and is left as it is by a round, so it is the extended
-rules' least model; it has no violation and is shown by the same forms; and where no rule of either derives a grant
-(Core.GrantsAsserted), its grants are those of the population and the input and it shows every link the schema's app
-shows, since more rules derive more facts (closure). A schema names no grant fact type, so an extension cannot name
-one either: the condition an earlier statement put on an extension's grant fact type is gone with it.
+rules' least model; it has no violation and is shown by the same forms. Admission refuses an extension with a rule
+deriving the designation fact type, which could close an open app; so where the schema has none either, the extended
+app's designation is the schema app's, its grants only grow, derived ones included, and it shows every link the
+schema's app shows (closure). Where no rule of either derives a grant at all (Core.GrantsAsserted), its designation,
+grants and readers are those of the population and the input. A schema names no grant fact type, so an extension
+cannot name one either: the condition an earlier statement put on an extension's grant fact type is gone with it.
 
 app_represents ties these to the root: over the population an accepted schema population's app commits, each holds.
 -/
@@ -387,10 +391,12 @@ theorem extend_valid (S Δ : CSchema) (P : List Fact) :
 /-- The population the extended app derives from the population and the input. -/
 abbrev extPop (S Δ : CSchema) (n : Nat) (P I : List Fact) : List Fact := iterSpec (extend S Δ).rules n (P ++ I)
 
-/-- What admission checks: the extended schema is well formed (so the extension is), the rounds reach Lemma 1's bound
-for the extended rules, and the schema's constraints and the extension's hold on the population those rules derive. -/
+/-- What admission checks: no rule of the extension derives the designation fact type, the extended schema is well
+formed (so the extension is), the rounds reach Lemma 1's bound for the extended rules, and the schema's constraints
+and the extension's hold on the population those rules derive. -/
 def admitB (S Δ : CSchema) (n : Nat) (P I : List Fact) : Bool :=
-  wfB (extend S Δ) && decide (rounds (extend S Δ).rules (P ++ I) ≤ n) && validSpec (extend S Δ) (extPop S Δ n P I)
+  noDesignB Δ.rules && wfB (extend S Δ) && decide (rounds (extend S Δ).rules (P ++ I) ≤ n) &&
+    validSpec (extend S Δ) (extPop S Δ n P I)
 
 /-- Admission of an extension against the population and the input. -/
 def admitExt (S Δ : CSchema) (n : Nat) (P I : List Fact) : Option CSchema :=
@@ -414,30 +420,34 @@ theorem iter_rules_mono (R R' : List Rule) : ∀ (n : Nat) (P : List Fact),
   | 0, _ => fun _ hx => hx
   | n + 1, P => step_rules_mono R R' _ _ (iter_rules_mono R R' n P)
 
-/-- Where no rule of the schema or the extension derives a grant, every link the schema's app shows a caller, the
-extended app shows too: who may read is the same over both, and more rules derive more mentioning facts. -/
-theorem extend_keeps_links (S Δ : CSchema) (n : Nat) (P I : List Fact)
-    (hg : GrantsAsserted (extend S Δ).rules (P ++ I)) (c e t : String)
+/-- Where no rule of the schema or the extension derives the designation fact type, every link the schema's app shows
+a caller, the extended app shows too: the designation is the same over both, the extended rules derive every grant
+and every mentioning fact the schema's do, derived grants included, so a caller who may read still may. -/
+theorem extend_keeps_links (S Δ : CSchema) (n : Nat) (P I : List Fact) (hS : NoDesign S.rules)
+    (hΔ : NoDesign Δ.rules) (c e t : String)
     (ht : t ∈ linksSpec c (iterSpec S.rules n (P ++ I)) e) : t ∈ linksSpec c (extPop S Δ n P I) e := by
-  have hgS : GrantsAsserted S.rules (P ++ I) := fun ru hru => hg ru (List.mem_append_left _ hru)
-  have h1 := mayRead_iter S.rules (P ++ I) hgS n c
-  have h2 := mayRead_iter (extend S Δ).rules (P ++ I) hg n c
+  have hE : NoDesign (extend S Δ).rules := by
+    intro ru hru
+    rcases List.mem_append.mp hru with h | h
+    · exact hS ru h
+    · exact hΔ ru h
+  have hd : designRows (iterSpec S.rules n (P ++ I)) = designRows (extPop S Δ n P I) :=
+    (designRows_iter S.rules hS n _).trans (designRows_iter _ hE n _).symm
+  have hsub := iter_rules_mono S.rules Δ.rules n (P ++ I)
   simp only [linksSpec, mentioning, List.mem_map, List.mem_filter] at ht ⊢
   obtain ⟨f, ⟨⟨hf, hfe⟩, hr⟩, rfl⟩ := ht
-  refine ⟨f, ⟨⟨iter_rules_mono S.rules Δ.rules n _ _ hf, hfe⟩, ?_⟩, rfl⟩
-  rw [h1] at hr
-  rw [h2]
-  exact hr
+  exact ⟨f, ⟨⟨hsub _ hf, hfe⟩, mayRead_mono hd hsub c hr⟩, rfl⟩
 
-/-- **Corollary 6.** An admitted extension and the extended schema are well formed. The extended app commits the
-population its rules derive, which holds the population and the input, lies below every set above them a round leaves
-as it is, and is left as it is by a round, so it is their least model. The schema's constraints and the extension's
-hold on it with no violation left, and it is shown by the same forms to every caller who may read. Where no rule of
-either derives a grant, its grants are those of the population and the input, and every link the schema's app shows
-a caller, the extended app shows. -/
+/-- **Corollary 6.** An admitted extension has no rule deriving the designation fact type, and it and the extended
+schema are well formed. The extended app commits the population its rules derive, which holds the population and the
+input, lies below every set above them a round leaves as it is, and is left as it is by a round, so it is their least
+model. The schema's constraints and the extension's hold on it with no violation left, and it is shown by the same
+forms. Where the schema has no rule deriving the designation fact type either, every link the schema's app shows a
+caller, the extended app shows; and where no rule of either derives a grant at all, its designation, grants and
+readers are those of the population and the input. -/
 theorem admit_commits (reg : Reg) (S Δ : CSchema) (n : Nat) (P I : List Fact) (h : AllBin (P ++ I)) (S' : CSchema)
     (ha : admitExt S Δ n P I = some S') :
-    S' = extend S Δ ∧ WF Δ ∧ WF S' ∧
+    S' = extend S Δ ∧ NoDesign Δ.rules ∧ WF Δ ∧ WF S' ∧
       Den coreTable reg (createF S' n).toV (Obj.q [popObj P, popObj I]).toV =
         some (Obj.q [popObj (extPop S Δ n P I), T]).toV ∧
       Finiteness.Sub (P ++ I) (extPop S Δ n P I) ∧
@@ -446,17 +456,19 @@ theorem admit_commits (reg : Reg) (S Δ : CSchema) (n : Nat) (P I : List Fact) (
       Finiteness.Sub (stepSpec S'.rules (extPop S Δ n P I)) (extPop S Δ n P I) ∧
       validSpec S (extPop S Δ n P I) = true ∧ validSpec Δ (extPop S Δ n P I) = true ∧
       ucViol S' (extPop S Δ n P I) = [] ∧ mcViol S' (extPop S Δ n P I) = [] ∧
-      (∀ e c, mayRead c (extPop S Δ n P I) = true →
-        Den coreTable reg (reprF S' 0 e c).toV (popObj (extPop S Δ n P I)).toV =
-          some (reprSpec S' 0 e c (extPop S Δ n P I)).toV) ∧
+      (∀ e c, Den coreTable reg (reprF S' 0 e c).toV (popObj (extPop S Δ n P I)).toV =
+        some (reprSpec S' 0 e c (extPop S Δ n P I)).toV) ∧
+      (NoDesign S.rules →
+        ∀ e c t, t ∈ linksSpec c (iterSpec S.rules n (P ++ I)) e → t ∈ linksSpec c (extPop S Δ n P I) e) ∧
       (GrantsAsserted S'.rules (P ++ I) →
-        grantRows (extPop S Δ n P I) = grantRows (P ++ I) ∧
-        ∀ e c t, t ∈ linksSpec c (iterSpec S.rules n (P ++ I)) e → t ∈ linksSpec c (extPop S Δ n P I) e) := by
+        designRows (extPop S Δ n P I) = designRows (P ++ I) ∧ grantRows (extPop S Δ n P I) = grantRows (P ++ I) ∧
+        ∀ c, mayRead c (extPop S Δ n P I) = mayRead c (P ++ I)) := by
   unfold admitExt at ha
   split at ha
   · rename_i hab; injection ha with ha; subst ha
     simp only [admitB, Bool.and_eq_true, decide_eq_true_eq] at hab
-    obtain ⟨⟨hw, hr⟩, hv⟩ := hab
+    obtain ⟨⟨⟨hnd, hw⟩, hr⟩, hv⟩ := hab
+    have hND := (noDesignB_iff _).mp hnd
     have hW := (wfB_iff _).mp hw
     have hWΔ : WF Δ :=
       ⟨fun u hu => hW.1 u (List.mem_append_right _ hu), fun m hm => hW.2 m (List.mem_append_right _ hm)⟩
@@ -465,9 +477,10 @@ theorem admit_commits (reg : Reg) (S Δ : CSchema) (n : Nat) (P I : List Fact) (
     rw [hv] at hsd
     have hb := (Bool.and_eq_true _ _).mp hsd.symm
     have hvi := (valid_iff _ _).mp hv
-    refine ⟨rfl, hWΔ, hW, ?_, hl.1, hl.2, iterSpec_fixed _ _ n hr, hb.1, hb.2, hvi.1, hvi.2,
-      fun e c _ => represent_mu reg _ hW 0 e c _ (iter_allBin _ n _ h),
-      fun hg => ⟨(grantRows_iter _ _ hg n).2, fun e c t ht => extend_keeps_links S Δ n P I hg c e t ht⟩⟩
+    refine ⟨rfl, hND, hWΔ, hW, ?_, hl.1, hl.2, iterSpec_fixed _ _ n hr, hb.1, hb.2, hvi.1, hvi.2,
+      fun e c => represent_mu reg _ hW 0 e c _ (iter_allBin _ n _ h),
+      fun hS e c t ht => extend_keeps_links S Δ n P I hS hND c e t ht,
+      fun hg => ⟨(grantRows_iter _ _ hg n).1, (grantRows_iter _ _ hg n).2, fun c => mayRead_iter _ _ hg n c⟩⟩
     rw [create_lambda reg _ hW n P I h]
     simp only [createSpec, extPop] at hv ⊢
     simp only [hv, ↓reduceIte]
@@ -477,17 +490,18 @@ theorem admit_commits (reg : Reg) (S Δ : CSchema) (n : Nat) (P I : List Fact) (
 
 /-- The root, for what an app shows. Where the app of an accepted schema population commits (its derived population M
 validates), M holds the population and the input and is below every set above them a round leaves as it is, and is
-the least model where the rounds reach Lemma 1's bound. Over M: every entity's representation for every caller who
-may read is the mu's answer for a form of the schema, the entity and the caller, showing M itself with no further
-round; a caller who may not read has no links; where M holds no designation, as for an app read from readings whose
-population designates none, every caller has every mentioning fact's type as a link; and where no rule derives a
-grant, M's designation, grants and readers are those of the population and the input. The commit's check answers
+the least model where the rounds reach Lemma 1's bound. Over M: every entity's representation for every caller is the
+mu's answer for a form of the schema, the entity and the caller, showing M itself with no further round; a caller who
+may not read has no links; where M holds no designation, as for an app read from readings whose
+population designates none, every caller has every mentioning fact's type as a link; where M holds at most one
+designation fact, who may read is who may as the engine reads it, by the first; and where no rule derives a grant, M's designation, grants and readers are those of the population and the input. The commit's check answers
 true and no violation is left; each join rule is the mu's answer and decides as it reads; a rate limit over the
 caller's requests is the mu's answer, and where no rule derives the request fact type it counts the requests of the
 population and the input, distinct where none is held twice; a transformation is the mu's answer for a composition;
 facts entered are shown through the same form over what the next create commits; and an extension's violations are
 the schema's and the extension's, admission refusing exactly where its check fails, and an admitted one committing
-its rules' least model with none, shown the same way, every link kept where no rule derives a grant. -/
+its rules' least model with none, shown the same way, every link kept where the schema's rules do not derive the
+designation fact type either (admission refuses an extension whose rules do). -/
 theorem app_represents (reg : Reg) (Q : List Fact) (S : CSchema) (hQ : readC? Q = some S) (n : Nat)
     (P I : List Fact) (h : AllBin (P ++ I)) :
     let M := iterSpec S.rules n (P ++ I)
@@ -496,10 +510,10 @@ theorem app_represents (reg : Reg) (Q : List Fact) (S : CSchema) (hQ : readC? Q 
       Finiteness.Sub (P ++ I) M ∧
       (∀ Q', Finiteness.Sub (P ++ I) Q' → Finiteness.Sub (stepSpec S.rules Q') Q' → Finiteness.Sub M Q') ∧
       (rounds S.rules (P ++ I) ≤ n → Finiteness.Sub (stepSpec S.rules M) M) ∧
-      (∀ e c, mayRead c M = true →
-        Den coreTable reg (reprF S 0 e c).toV (popObj M).toV = some (reprSpec S 0 e c M).toV) ∧
+      (∀ e c, Den coreTable reg (reprF S 0 e c).toV (popObj M).toV = some (reprSpec S 0 e c M).toV) ∧
       (∀ e c, mayRead c M = false → linksSpec c M e = []) ∧
       (designRows M = [] → ∀ e c, linksSpec c M e = (mentioning M e).map (·.1)) ∧
+      ((designRows M).length ≤ 1 → ∀ c, mayRead c M = mayReadFirst c M) ∧
       (GrantsAsserted S.rules (P ++ I) →
         designRows M = designRows (P ++ I) ∧ grantRows M = grantRows (P ++ I) ∧
         ∀ c, mayRead c M = mayRead c (P ++ I)) ∧
@@ -527,7 +541,7 @@ theorem app_represents (reg : Reg) (Q : List Fact) (S : CSchema) (hQ : readC? Q 
           mcViol (extend S Δ) (extPop S Δ n P I) = mcViol S (extPop S Δ n P I) ++ mcViol Δ (extPop S Δ n P I)) ∧
         (admitExt S Δ n P I = none ↔ admitB S Δ n P I = false) ∧
         (∀ S', admitExt S Δ n P I = some S' →
-          S' = extend S Δ ∧ WF Δ ∧ WF S' ∧
+          S' = extend S Δ ∧ NoDesign Δ.rules ∧ WF Δ ∧ WF S' ∧
           Den coreTable reg (createF S' n).toV (Obj.q [popObj P, popObj I]).toV =
             some (Obj.q [popObj (extPop S Δ n P I), T]).toV ∧
           Finiteness.Sub (P ++ I) (extPop S Δ n P I) ∧
@@ -536,19 +550,20 @@ theorem app_represents (reg : Reg) (Q : List Fact) (S : CSchema) (hQ : readC? Q 
           Finiteness.Sub (stepSpec S'.rules (extPop S Δ n P I)) (extPop S Δ n P I) ∧
           validSpec S (extPop S Δ n P I) = true ∧ validSpec Δ (extPop S Δ n P I) = true ∧
           ucViol S' (extPop S Δ n P I) = [] ∧ mcViol S' (extPop S Δ n P I) = [] ∧
-          (∀ e c, mayRead c (extPop S Δ n P I) = true →
-            Den coreTable reg (reprF S' 0 e c).toV (popObj (extPop S Δ n P I)).toV =
-              some (reprSpec S' 0 e c (extPop S Δ n P I)).toV) ∧
+          (∀ e c, Den coreTable reg (reprF S' 0 e c).toV (popObj (extPop S Δ n P I)).toV =
+            some (reprSpec S' 0 e c (extPop S Δ n P I)).toV) ∧
+          (NoDesign S.rules → ∀ e c t, t ∈ linksSpec c M e → t ∈ linksSpec c (extPop S Δ n P I) e) ∧
           (GrantsAsserted S'.rules (P ++ I) →
-            grantRows (extPop S Δ n P I) = grantRows (P ++ I) ∧
-            ∀ e c t, t ∈ linksSpec c M e → t ∈ linksSpec c (extPop S Δ n P I) e))) := by
+            designRows (extPop S Δ n P I) = designRows (P ++ I) ∧ grantRows (extPop S Δ n P I) = grantRows (P ++ I) ∧
+            ∀ c, mayRead c (extPop S Δ n P I) = mayRead c (P ++ I)))) := by
   intro M hv
   have hS := (readC?_sound hQ).2.2
   have hM : AllBin M := iter_allBin S.rules n _ h
   have hroot := app_from_facts_least reg Q S hQ n P I h
   have hval := validate_mu reg S hS M hM
-  refine ⟨?_, hroot.2.2.1, hroot.2.2.2.1, hroot.2.2.2.2, fun e c _ => represent_mu reg S hS 0 e c M hM,
+  refine ⟨?_, hroot.2.2.1, hroot.2.2.2.1, hroot.2.2.2.2, fun e c => represent_mu reg S hS 0 e c M hM,
     fun e c hc => refused_links c M e hc, fun hd e c => open_links c M e hd,
+    fun h1 c => mayRead_first c M h1,
     fun hg => ⟨(grantRows_iter _ _ hg n).1, (grantRows_iter _ _ hg n).2, fun c => mayRead_iter _ _ hg n c⟩,
     ⟨?_, (hval.2.mp hv).1, (hval.2.mp hv).2⟩, fun p q r => authorize_mu reg S p q r M hM,
     fun req c W k => ⟨rate_mu reg M hM req c W k, fun hd => rate_notDerived S.rules n (P ++ I) req c W hd⟩,
