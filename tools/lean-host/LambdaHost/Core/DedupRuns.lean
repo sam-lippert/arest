@@ -1,6 +1,6 @@
 import LambdaHost.Core.Dedup
 /-
-THETA:DEDUP MEETS THE CORE'S DEDUP, FOR EVERY LIST THE MU CAN COUNT. rmap:runs cuts sorted members into runs of equal
+THETA:DEDUP MEETS THE CORE'S DEDUP, FOR EVERY LIST OF FEWER THAN 2^63 - 1 MEMBERS. rmap:runs cuts sorted members into runs of equal
 keys (Den_runs, by the positions where the key changes), rmap:vtext gives each object the text vt (Den_vtext), a code
 no two objects share (DS.vt_inj), and theta:dedup_sorted, the pipeline over them, answers dedupL (Den_dedup_sorted,
 through DS.dedup_sort). theta:dedup_fold answers dedupL for any list (Den_dedup_fold). So theta:dedup answers dedupL
@@ -594,7 +594,7 @@ theorem trip_mapM : ∀ (s : Nat) (xs : List Obj),
       trip_mapM (s + 1) xs]
     simp [eS hd.base, eC hd.base, compL, eN1, eN2, Den_vtext hd, enc3, DS.trip]
 
-/-- theta:dedup_sorted: each member once, at its last place, for a list the mu can count. -/
+/-- theta:dedup_sorted: each member once, at its last place, for a list of fewer than 2^63 - 1 members. -/
 theorem Den_dedup_sorted (xs : List Obj) (hn : Small xs.length) :
     Den defs reg (.s "theta:dedup_sorted") (Obj.q xs).toV = some (Obj.q (dedupL xs)).toV := by
   -- the members with their texts and positions
@@ -715,7 +715,7 @@ theorem Den_dedup_fold (xs : List Obj) :
     Option.bind_some]
   exact (Den_insert defs reg hd.insert _ _).trans (insL_fold hd xs)
 
-/-- theta:dedup answers the core's dedup on every list the mu can count: for xs.length < 2^63 - 1, the bound
+/-- theta:dedup answers the core's dedup on every list of fewer than 2^63 - 1 members: for xs.length < 2^63 - 1, the bound
 DedupSpec needs and, as the module doc shows, cannot do without. -/
 theorem Den_dedup (xs : List Obj) (hn : xs.length < 2 ^ 63 - 1) :
     Den defs reg (.s "theta:dedup") (Obj.q xs).toV = some (Obj.q (dedupL xs)).toV := by
@@ -792,7 +792,8 @@ theorem Den_dedup_over (xs : List Obj) (h : 9223372036854775807 ≤ xs.length) :
   have hi := Den_iota_over hd (reg := reg) xs.length h
   simp [eC hd.base, eS hd.base, compL, eId hd.base, Den_length_v hd, hi]
 
-/-- DedupSpec without its bound is false: theta:dedup answers nothing on a list of 2^63 - 1 members. -/
+/-- DedupSpec without its bound is false for every table meeting DedupDefs: theta:dedup answers nothing on a list of
+2^63 - 1 members. -/
 theorem not_dedup_unbounded :
     ¬ ∀ xs : List Obj, Den defs reg (.s "theta:dedup") (Obj.q xs).toV = some (Obj.q (dedupL xs)).toV := by
   intro hs
@@ -812,10 +813,11 @@ theorem dedupSpec {defs : Defs} {reg : Reg} (hd : DedupDefs defs) : DedupSpec de
 
 /-! ## A table with theta:dedup -/
 
-/-- coreTable with the 26 definitions of lambda/base that theta:dedup needs (theta:dedup itself, lt, and theta:iota
-through theta:dedup_sorted), each as lambda/base writes it, read by DEFS_OF, and nothing more. Every other name it
-calls (le, ge, +, -, trans, tlr, atom, implode, chars, WHILE and the core's primitives) is the mu's own, which
-lambda/base does not redefine. It meets DedupDefs (dedupTable_defs), so Den_dedup and DedupSpec (dedupSpec) hold of
+/-- coreTable, whose lambda/base definitions (CONS, CONST, theta:append_phi, theta:keep_eq, theta:filter_eq,
+theta:member, theta:flatten) theta:dedup also calls, with the 26 further definitions of lambda/base it needs
+(theta:dedup itself, lt, and theta:iota through theta:dedup_sorted), each as lambda/base writes it, read by DEFS_OF,
+and nothing more. Every other name it calls (le, ge, +, -, trans, tlr, atom, implode, chars, WHILE and the core's
+primitives) is the mu's own, which lambda/base does not redefine. It meets DedupDefs (dedupTable_defs), so Den_dedup and DedupSpec (dedupSpec) hold of
 it. -/
 def dedupTable : Defs :=
   coreTable |>.insert "lt" L.lt |>.insert "theta:iota" L.«theta:iota» |>.insert "theta:last" L.«theta:last»

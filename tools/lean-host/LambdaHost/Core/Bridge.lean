@@ -112,8 +112,9 @@ structure CoreDefs (defs : Defs) : Prop where
   member : defs["theta:member"]? = some L.«theta:member»
   flatten : defs["theta:flatten"]? = some L.«theta:flatten»
 
-/-- theta:dedup answers the core's dedup, a member once where it last stands, on every list the mu can count: fewer
-than 2^63 - 1 members. Unbounded it is false (not_dedup_unbounded, in DedupRuns). -/
+/-- theta:dedup answers the core's dedup, a member once where it last stands, on every list of fewer
+than 2^63 - 1 members, the lists whose length plus one, theta:iota's last count, the mu can hold. Unbounded it
+is false for every table meeting DedupDefs (not_dedup_unbounded, in DedupRuns). -/
 def DedupSpec (defs : Defs) (reg : Reg) : Prop :=
   ∀ xs : List Obj, xs.length < 2 ^ 63 - 1 →
     Den defs reg (.s "theta:dedup") (Obj.q xs).toV = some (Obj.q (dedupL xs)).toV
@@ -416,7 +417,7 @@ theorem flatten_filter (xs bs : List Obj) (hl : xs.length = bs.length) :
       cases holds (some b) <;> simp [this]
 
 /-- The mu answers every form the core compiles as evF does: the core's theorems are theorems about lambda. A form
-that applies dedup needs DedupSpec and a run that applies it only to lists the mu can count (Fits); bridge_pure is the
+that applies dedup needs DedupSpec and a run that applies it only to lists of fewer than 2^63 - 1 members (Fits); bridge_pure is the
 case of a form that applies none. -/
 theorem bridge : ∀ (f : Form), (f.usesDedup → DedupSpec defs reg) → ∀ (x v : Obj), Fits f x → evF f x = some v →
     Den defs reg f.toV x.toV = some v.toV := by
@@ -761,7 +762,7 @@ end mu
 
 /-- A table holding the lambda/base definitions the core names, as the runner's holds them among the others. It meets
 CoreDefs (coreTable_defs), so the theorems that need no more (create_mu, compileUC_mu, incUC_mu) are not vacuous; it
-holds no theta:dedup, so DedupSpec fails over it. DedupRuns's dedupTable adds theta:dedup and what it calls. -/
+holds no theta:dedup, so DedupSpec fails over it for any reg that supplies none. DedupRuns's dedupTable adds theta:dedup and what it calls. -/
 def coreTable : Defs :=
   (({} : Defs).insert "CONS" L.CONS |>.insert "CONST" L.CONST
     |>.insert "theta:append_phi" L.«theta:append_phi» |>.insert "theta:keep_eq" L.«theta:keep_eq»
@@ -772,7 +773,7 @@ theorem coreTable_defs : CoreDefs coreTable := by
   refine ⟨⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
     (simp only [coreTable, Std.HashMap.getElem?_insert, Std.HashMap.getElem?_empty]; rfl)
 
-/-- create, run by lambda's own evaluator over lambda/base's definitions. -/
+/-- create: its meaning under lambda's own mu (Den, with no fuel bound) over coreTable. -/
 theorem create_lambda (reg : Reg) (S : CSchema) (hS : WF S) (n : Nat) (P I : List Fact) (h : AllBin (P ++ I)) :
     Den coreTable reg (createF S n).toV (Obj.q [popObj P, popObj I]).toV = some (createSpec S n P I).toV :=
   create_mu coreTable_defs S hS n P I h
