@@ -6995,7 +6995,7 @@ DEF("test:ks_args",
     S(A("CONS"), K(A("D")), K(A("law-rs")), K(PHI()), S(A("CONS"), S(A("CONS"), K(S(A("law-rs"), A("app.md"))), N(4)), S(A("CONS"), K(S(A("law-rs"), A(".env"))), A("test:ks_envtext"))), N(5)));
 DEF("test:ks_fixture",
     S(A("COMP"), A("sqlite:program"), S(A("CONS"), A("test:ks_db"), S(A("CONS"),
-       K(S(A("exec"), A("DROP TABLE IF EXISTS ColumnIsForRole; DROP TABLE IF EXISTS _readings; DROP TABLE IF EXISTS _derived; DROP TABLE IF EXISTS DomainConnectsToFederation; DROP TABLE IF EXISTS ObjectTypeInstanceIsInstanceOfObjectType; DROP TABLE IF EXISTS _check_stamp; DROP TABLE IF EXISTS _check_files; DROP TABLE IF EXISTS _check_sealed; DROP TABLE IF EXISTS _check_residue; CREATE TABLE ColumnIsForRole (columnId TEXT, roleId TEXT); CREATE TABLE _readings (ft TEXT NOT NULL, row TEXT NOT NULL, PRIMARY KEY (ft, row)) WITHOUT ROWID; CREATE TABLE _derived (ft TEXT NOT NULL, row TEXT NOT NULL, PRIMARY KEY (ft, row)) WITHOUT ROWID; CREATE TABLE DomainConnectsToFederation (domainConnectsToFederationId TEXT PRIMARY KEY, domainId TEXT, federationId TEXT, secretReference TEXT); CREATE TABLE ObjectTypeInstanceIsInstanceOfObjectType (objectTypeInstanceId TEXT, objectTypeId TEXT, PRIMARY KEY (objectTypeInstanceId, objectTypeId)); CREATE TABLE _check_stamp (stamp TEXT, answer TEXT); CREATE TABLE _check_files (path TEXT PRIMARY KEY, stamp TEXT); INSERT INTO ColumnIsForRole VALUES ('schema:DomainConnectsToFederation:secretReference', 'DomainConnectsToFederationCarriesSecretReference.2'), ('schema:ObjectTypeInstanceIsInstanceOfObjectType:objectTypeInstanceId', 'ObjectTypeInstanceIsInstanceOfObjectType.1'), ('schema:ObjectTypeInstanceIsInstanceOfObjectType:objectTypeId', 'ObjectTypeInstanceIsInstanceOfObjectType.2'); INSERT INTO _readings VALUES ('ObjectTypePlaysRole', json_array('Secret Reference', 'DomainConnectsToFederationCarriesSecretReference.2')), ('ObjectTypeIsStoredThroughFunction', json_array('Secret Reference', 'crypt:encrypt')); INSERT INTO _check_stamp VALUES ('s-last', 'the last answer'); INSERT INTO _check_files VALUES ('law-rs/app.md', 'm'), ('law-rs/.env', 'e')"))),
+       K(S(A("exec"), A("DROP TABLE IF EXISTS Wide; DROP TABLE IF EXISTS ColumnIsForRole; DROP TABLE IF EXISTS _readings; DROP TABLE IF EXISTS _derived; DROP TABLE IF EXISTS DomainConnectsToFederation; DROP TABLE IF EXISTS ObjectTypeInstanceIsInstanceOfObjectType; DROP TABLE IF EXISTS _check_stamp; DROP TABLE IF EXISTS _check_files; DROP TABLE IF EXISTS _check_sealed; DROP TABLE IF EXISTS _check_residue; CREATE TABLE ColumnIsForRole (columnId TEXT, roleId TEXT); CREATE TABLE _readings (ft TEXT NOT NULL, row TEXT NOT NULL, PRIMARY KEY (ft, row)) WITHOUT ROWID; CREATE TABLE _derived (ft TEXT NOT NULL, row TEXT NOT NULL, PRIMARY KEY (ft, row)) WITHOUT ROWID; CREATE TABLE DomainConnectsToFederation (domainConnectsToFederationId TEXT PRIMARY KEY, domainId TEXT, federationId TEXT, secretReference TEXT); CREATE TABLE ObjectTypeInstanceIsInstanceOfObjectType (objectTypeInstanceId TEXT, objectTypeId TEXT, PRIMARY KEY (objectTypeInstanceId, objectTypeId)); CREATE TABLE _check_stamp (stamp TEXT, answer TEXT); CREATE TABLE _check_files (path TEXT PRIMARY KEY, stamp TEXT); INSERT INTO ColumnIsForRole VALUES ('schema:DomainConnectsToFederation:secretReference', 'DomainConnectsToFederationCarriesSecretReference.2'), ('schema:ObjectTypeInstanceIsInstanceOfObjectType:objectTypeInstanceId', 'ObjectTypeInstanceIsInstanceOfObjectType.1'), ('schema:ObjectTypeInstanceIsInstanceOfObjectType:objectTypeId', 'ObjectTypeInstanceIsInstanceOfObjectType.2'); INSERT INTO _readings VALUES ('ObjectTypePlaysRole', json_array('Secret Reference', 'DomainConnectsToFederationCarriesSecretReference.2')), ('ObjectTypeIsStoredThroughFunction', json_array('Secret Reference', 'crypt:encrypt')); INSERT INTO _check_stamp VALUES ('s-last', 'the last answer'); INSERT INTO _check_files VALUES ('law-rs/app.md', 'm'), ('law-rs/.env', 'e')"))),
        S(A("CONS"), K(A("exec")), K(A("INSERT INTO DomainConnectsToFederation VALUES ('d.f', 'd', 'f', ?1)")), S(A("CONS"), A("id"))),
        S(A("CONS"), K(A("exec")), K(A("INSERT INTO ObjectTypeInstanceIsInstanceOfObjectType VALUES (?1, 'Secret Reference')")), S(A("CONS"), A("id"))),
        S(A("CONS"), K(A("exec")), K(A("INSERT INTO _readings VALUES ('DomainConnectsToFederationCarriesSecretReference', json_array('d.f', ?1)), ('ObjectTypeInstanceIsInstanceOfObjectType', json_array(?1, 'Secret Reference'))")), S(A("CONS"), A("id")))))));
@@ -7026,34 +7026,50 @@ DEF("test:ks_main",
        S(A("COMP"), A("eq"), S(A("CONS"), N(11), K(S(S(A("s-new"), A("the last answer")))))),
        S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(1), N(12)), S(A("COMP"), A("compile:stamp"), A("test:ks_envtext"), K(S(A("two"), A("f"), A("new-secret"))))))),
     A("test:ks_run"), S(A("COMP"), A("test:ks_seal"), S(A("CONS"), K(A("Secret Reference")), K(A("old-secret")), A("test:ks_cells")))));
-DOC("TWO SECRETS ROTATED TO ONE ARE NO RESEAL. compile:rs_fresh_ok over <type, sealed, value now> for each record: two sealed values whose secrets are now one value are F, and the check is whole; two now two values, or one sealed value recorded twice and now one value, are T; one sealed value now two values is F.");
+DOC("TWO SECRETS ROTATED TO ONE ARE NO RESEAL. compile:rs_fresh_ok over <type, sealed, value now> for each record: two sealed values of a type whose secrets are now one value are F, and the check is whole; two now two values, one sealed value recorded twice and now one value, or two of two types now one value, are T; one sealed value now two values is F.");
 DEF("test:ks_merge",
     S(A("COMP"), A("fp:and_all"), S(A("CONS"),
        S(A("COMP"), A("not"), A("compile:rs_fresh_ok"), K(S(S(A("Secret Reference"), A("s1"), A("x")), S(A("Secret Reference"), A("s2"), A("x"))))),
        S(A("COMP"), A("compile:rs_fresh_ok"), K(S(S(A("Secret Reference"), A("s1"), A("x")), S(A("Secret Reference"), A("s2"), A("y"))))),
        S(A("COMP"), A("compile:rs_fresh_ok"), K(S(S(A("Secret Reference"), A("s1"), A("x")), S(A("Secret Reference"), A("s1"), A("x"))))),
+       S(A("COMP"), A("compile:rs_fresh_ok"), K(S(S(A("Secret Reference"), A("s1"), A("x")), S(A("Token"), A("s2"), A("x"))))),
        S(A("COMP"), A("not"), A("compile:rs_fresh_ok"), K(S(S(A("Secret Reference"), A("s1"), A("x")), S(A("Secret Reference"), A("s1"), A("y"))))))));
-DOC("A SEALED VALUE HELD ELSEWHERE IS NO RESEAL. <old sealed value, a statement over it> with the fixture laid, the statement run with the value as ?1, and the check recorded as compile:rs_record records it: the inputs are a reseal`s (compile:rs_ready T), and the reseal writes nothing and answers # where the value is held where it is not the value moved -- a Federation`s id in a column of the store, or a ledger row of a fact type Secret Reference plays no role in -- so the column and the ledger row still hold the old value and the check`s stamp is the last one.");
+DOC("A SEALED VALUE HELD ELSEWHERE IS NO RESEAL. <old sealed value, steps that plant it, a probe> with the fixture laid, the steps run, and the check recorded as compile:rs_record records it: the inputs are a reseal`s (compile:rs_ready T), and the reseal writes nothing and answers # where the value is held where it is not the value moved -- a Federation`s id in a column of the store, a ledger row or a derived row of a fact type Secret Reference plays no role in, or the last column of a table of 1100 -- so the column, the ledger row and the record of what is sealed still hold the old value, the probe finds it where it was planted, and the check`s stamp is the last one.");
 DEF("test:ks_else",
     S(A("COMP"), A("fp:and_all"), S(A("CONS"),
+       S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(2)), K(A("committed")))),
        S(A("COMP"), A("eq"), S(A("CONS"), N(4), K(A("T")))),
        S(A("COMP"), A("eq"), S(A("CONS"), N(5), K(A("#")))),
-       S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(6)), K(S(A("2"), A("s-last")))))),
+       S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(6)), K(S(A("2"), A("s-last"), A("1"))))),
+       S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(1), N(7)), K(A("1"))))),
     S(A("CONS"),
        S(A("COMP"), A("test:ks_fixture"), N(1)),
-       S(A("COMP"), A("sqlite:program"), S(A("CONS"), A("test:ks_db"), S(A("CONS"), S(A("CONS"), K(A("exec")), N(2), S(A("CONS"), N(1)))))),
+       S(A("COMP"), A("sqlite:program"), S(A("CONS"), A("test:ks_db"), N(2))),
        S(A("COMP"), A("compile:rs_record"), S(A("CONS"), A("test:ks_db"), S(A("COMP"), A("test:ks_args"), K(S(A("one"), A("f"), A("old-secret"), A("Widget has Colour."), A("s-last")))), S(A("CONS"), S(A("CONS"), K(A("old-secret")), N(1), K(A("Secret Reference")), K(A("crypt:encrypt")))))),
        S(A("COMP"), A("compile:rs_ready"), S(A("CONS"), A("test:ks_db"), S(A("COMP"), A("test:ks_args"), K(S(A("two"), A("f"), A("new-secret"), A("Widget has Colour."), A("s-new")))))),
        S(A("COMP"), A("compile:rs_go"), S(A("CONS"), A("test:ks_db"), S(A("COMP"), A("test:ks_args"), K(S(A("two"), A("f"), A("new-secret"), A("Widget has Colour."), A("s-new")))), K(A("test:ks_seal")))),
-       S(A("COMP"), A("sqlite:ask"), S(A("CONS"), A("test:ks_db"), K(A("select (select count(*) from DomainConnectsToFederation where secretReference = ?1) + (select count(*) from _readings where ft = 'DomainConnectsToFederationCarriesSecretReference' and instr(row, ?1) > 0), (select stamp from _check_stamp)")), S(A("CONS"), N(1)))))));
+       S(A("COMP"), A("sqlite:ask"), S(A("CONS"), A("test:ks_db"), K(A("select (select count(*) from DomainConnectsToFederation where secretReference = ?1) + (select count(*) from _readings where ft = 'DomainConnectsToFederationCarriesSecretReference' and instr(row, ?1) > 0), (select stamp from _check_stamp), (select count(*) from _check_sealed where sealed = ?1)")), S(A("CONS"), N(1)))),
+       S(A("COMP"), A("sqlite:ask"), S(A("CONS"), A("test:ks_db"), N(3), S(A("CONS"), N(1)))))));
+DOC("<old, a statement over it, a probe> to <old, the step that runs the statement with old as ?1, the probe>.");
+DEF("test:ks_plant",
+    S(A("CONS"), N(1), S(A("CONS"), S(A("CONS"), K(A("exec")), N(2), S(A("CONS"), N(1)))), N(3)));
+DOC("<old> to <old, the steps that make a table of 1100 columns and put old in the last, the probe>.");
+DEF("test:ks_wide",
+    S(A("CONS"), A("id"),
+       S(A("CONS"),
+          S(A("CONS"), K(A("exec")), S(A("COMP"), N(1), N(1), A("sqlite:ask"), S(A("CONS"), A("test:ks_db"), K(A("with recursive n(i) as (select 1 union all select i + 1 from n where i < 1100) select 'CREATE TABLE Wide (' || group_concat('c' || i, ', ') || ')' from n")), K(PHI())))),
+          S(A("CONS"), K(A("exec")), K(A("INSERT INTO Wide (c1100) VALUES (?1)")), S(A("CONS"), A("id")))),
+       K(A("select count(*) from Wide where c1100 = ?1"))));
 DEF("test:ks_old",
     S(A("COMP"), A("test:ks_seal"), S(A("CONS"), K(A("Secret Reference")), K(A("old-secret")), A("test:ks_cells"))));
 DEF("test:reseal",
     S(A("COMP"), A("fp:and_all"), S(A("CONS"),
        A("test:ks_main"),
        A("test:ks_merge"),
-       S(A("COMP"), A("test:ks_else"), S(A("CONS"), A("test:ks_old"), K(A("INSERT INTO DomainConnectsToFederation VALUES ('d.g', 'd', ?1, NULL)")))),
-       S(A("COMP"), A("test:ks_else"), S(A("CONS"), A("test:ks_old"), K(A("INSERT INTO _readings VALUES ('DomainConnectsToFederation', json_array('d', ?1))")))))));
+       S(A("COMP"), A("test:ks_else"), A("test:ks_plant"), S(A("CONS"), A("test:ks_old"), K(A("INSERT INTO DomainConnectsToFederation VALUES ('d.g', 'd', ?1, NULL)")), K(A("select count(*) from DomainConnectsToFederation where domainConnectsToFederationId = 'd.g' and federationId = ?1")))),
+       S(A("COMP"), A("test:ks_else"), A("test:ks_plant"), S(A("CONS"), A("test:ks_old"), K(A("INSERT INTO _readings VALUES ('DomainConnectsToFederation', json_array('d', ?1))")), K(A("select count(*) from _readings where ft = 'DomainConnectsToFederation' and row ->> 1 = ?1")))),
+       S(A("COMP"), A("test:ks_else"), A("test:ks_plant"), S(A("CONS"), A("test:ks_old"), K(A("INSERT INTO _derived VALUES ('DomainConnectsToFederation', json_array('d', ?1))")), K(A("select count(*) from _derived where ft = 'DomainConnectsToFederation' and row ->> 1 = ?1")))),
+       S(A("COMP"), A("test:ks_else"), A("test:ks_wide"), A("test:ks_old")))));
 DEF("test:created_elem",
     S(A("COMP"), S(A("COND"), A("read:strict"), A("test:ce_strict"), A("test:ce_default")), A("test:ce_run")));
 DOC("<text> to <cells, findings> of one literal readings file, as compile:check answers them for the files it reads.");
