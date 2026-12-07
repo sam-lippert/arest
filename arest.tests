@@ -7002,7 +7002,7 @@ DEF("test:ks_fixture",
 DOC("<the old sealed value> to <it, the fixture laid, the record, the three readies, the reseal`s answer, then what the store holds after it>.");
 DEF("test:ks_run",
     S(A("CONS"), A("id"), A("test:ks_fixture"),
-       S(A("COMP"), A("compile:rs_record"), S(A("CONS"), A("test:ks_db"), S(A("COMP"), A("test:ks_args"), K(S(A("one"), A("f"), A("old-secret"), A("Widget has Colour."), A("s-last")))), S(A("CONS"), S(A("CONS"), K(A("old-secret")), A("id"), K(A("Secret Reference")))))),
+       S(A("COMP"), A("compile:rs_record"), S(A("CONS"), A("test:ks_db"), S(A("COMP"), A("test:ks_args"), K(S(A("one"), A("f"), A("old-secret"), A("Widget has Colour."), A("s-last")))), S(A("CONS"), S(A("CONS"), K(A("old-secret")), A("id"), K(A("Secret Reference")), K(A("crypt:encrypt")))))),
        S(A("COMP"), A("compile:rs_ready"), S(A("CONS"), A("test:ks_db"), S(A("COMP"), A("test:ks_args"), K(S(A("two"), A("f"), A("new-secret"), A("Widget has Colour."), A("s-new")))))),
        S(A("COMP"), A("compile:rs_ready"), S(A("CONS"), A("test:ks_db"), S(A("COMP"), A("test:ks_args"), K(S(A("one"), A("f"), A("new-secret"), A("Widget has Size."), A("s-b")))))),
        S(A("COMP"), A("compile:rs_ready"), S(A("CONS"), A("test:ks_db"), S(A("COMP"), A("test:ks_args"), K(S(A("one"), A("g"), A("new-secret"), A("Widget has Colour."), A("s-c")))))),
@@ -7012,7 +7012,7 @@ DEF("test:ks_run",
        S(A("COMP"), A("sqlite:ask"), S(A("CONS"), A("test:ks_db"), K(A("select (select row ->> 1 from _readings where ft = 'DomainConnectsToFederationCarriesSecretReference'), (select objectTypeInstanceId from ObjectTypeInstanceIsInstanceOfObjectType), (select sealed from _check_sealed)")), K(PHI()))),
        S(A("COMP"), A("sqlite:ask"), S(A("CONS"), A("test:ks_db"), K(A("select stamp, answer from _check_stamp")), K(PHI()))),
        S(A("COMP"), A("sqlite:ask"), S(A("CONS"), A("test:ks_db"), K(A("select stamp from _check_files where path = 'law-rs/.env'")), K(PHI())))));
-DEF("test:reseal",
+DEF("test:ks_main",
     S(A("COMP"), A("fp:and_all"), S(A("CONS"),
        S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(3)), K(A("committed")))),
        S(A("COMP"), A("eq"), S(A("CONS"), N(4), K(A("T")))),
@@ -7026,6 +7026,34 @@ DEF("test:reseal",
        S(A("COMP"), A("eq"), S(A("CONS"), N(11), K(S(S(A("s-new"), A("the last answer")))))),
        S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(1), N(12)), S(A("COMP"), A("compile:stamp"), A("test:ks_envtext"), K(S(A("two"), A("f"), A("new-secret"))))))),
     A("test:ks_run"), S(A("COMP"), A("test:ks_seal"), S(A("CONS"), K(A("Secret Reference")), K(A("old-secret")), A("test:ks_cells")))));
+DOC("TWO SECRETS ROTATED TO ONE ARE NO RESEAL. compile:rs_fresh_ok over <type, sealed, value now> for each record: two sealed values whose secrets are now one value are F, and the check is whole; two now two values, or one sealed value recorded twice and now one value, are T; one sealed value now two values is F.");
+DEF("test:ks_merge",
+    S(A("COMP"), A("fp:and_all"), S(A("CONS"),
+       S(A("COMP"), A("not"), A("compile:rs_fresh_ok"), K(S(S(A("Secret Reference"), A("s1"), A("x")), S(A("Secret Reference"), A("s2"), A("x"))))),
+       S(A("COMP"), A("compile:rs_fresh_ok"), K(S(S(A("Secret Reference"), A("s1"), A("x")), S(A("Secret Reference"), A("s2"), A("y"))))),
+       S(A("COMP"), A("compile:rs_fresh_ok"), K(S(S(A("Secret Reference"), A("s1"), A("x")), S(A("Secret Reference"), A("s1"), A("x"))))),
+       S(A("COMP"), A("not"), A("compile:rs_fresh_ok"), K(S(S(A("Secret Reference"), A("s1"), A("x")), S(A("Secret Reference"), A("s1"), A("y"))))))));
+DOC("A SEALED VALUE HELD ELSEWHERE IS NO RESEAL. <old sealed value, a statement over it> with the fixture laid, the statement run with the value as ?1, and the check recorded as compile:rs_record records it: the inputs are a reseal`s (compile:rs_ready T), and the reseal writes nothing and answers # where the value is held where it is not the value moved -- a Federation`s id in a column of the store, or a ledger row of a fact type Secret Reference plays no role in -- so the column and the ledger row still hold the old value and the check`s stamp is the last one.");
+DEF("test:ks_else",
+    S(A("COMP"), A("fp:and_all"), S(A("CONS"),
+       S(A("COMP"), A("eq"), S(A("CONS"), N(4), K(A("T")))),
+       S(A("COMP"), A("eq"), S(A("CONS"), N(5), K(A("#")))),
+       S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(6)), K(S(A("2"), A("s-last")))))),
+    S(A("CONS"),
+       S(A("COMP"), A("test:ks_fixture"), N(1)),
+       S(A("COMP"), A("sqlite:program"), S(A("CONS"), A("test:ks_db"), S(A("CONS"), S(A("CONS"), K(A("exec")), N(2), S(A("CONS"), N(1)))))),
+       S(A("COMP"), A("compile:rs_record"), S(A("CONS"), A("test:ks_db"), S(A("COMP"), A("test:ks_args"), K(S(A("one"), A("f"), A("old-secret"), A("Widget has Colour."), A("s-last")))), S(A("CONS"), S(A("CONS"), K(A("old-secret")), N(1), K(A("Secret Reference")), K(A("crypt:encrypt")))))),
+       S(A("COMP"), A("compile:rs_ready"), S(A("CONS"), A("test:ks_db"), S(A("COMP"), A("test:ks_args"), K(S(A("two"), A("f"), A("new-secret"), A("Widget has Colour."), A("s-new")))))),
+       S(A("COMP"), A("compile:rs_go"), S(A("CONS"), A("test:ks_db"), S(A("COMP"), A("test:ks_args"), K(S(A("two"), A("f"), A("new-secret"), A("Widget has Colour."), A("s-new")))), K(A("test:ks_seal")))),
+       S(A("COMP"), A("sqlite:ask"), S(A("CONS"), A("test:ks_db"), K(A("select (select count(*) from DomainConnectsToFederation where secretReference = ?1) + (select count(*) from _readings where ft = 'DomainConnectsToFederationCarriesSecretReference' and instr(row, ?1) > 0), (select stamp from _check_stamp)")), S(A("CONS"), N(1)))))));
+DEF("test:ks_old",
+    S(A("COMP"), A("test:ks_seal"), S(A("CONS"), K(A("Secret Reference")), K(A("old-secret")), A("test:ks_cells"))));
+DEF("test:reseal",
+    S(A("COMP"), A("fp:and_all"), S(A("CONS"),
+       A("test:ks_main"),
+       A("test:ks_merge"),
+       S(A("COMP"), A("test:ks_else"), S(A("CONS"), A("test:ks_old"), K(A("INSERT INTO DomainConnectsToFederation VALUES ('d.g', 'd', ?1, NULL)")))),
+       S(A("COMP"), A("test:ks_else"), S(A("CONS"), A("test:ks_old"), K(A("INSERT INTO _readings VALUES ('DomainConnectsToFederation', json_array('d', ?1))")))))));
 DEF("test:created_elem",
     S(A("COMP"), S(A("COND"), A("read:strict"), A("test:ce_strict"), A("test:ce_default")), A("test:ce_run")));
 DOC("<text> to <cells, findings> of one literal readings file, as compile:check answers them for the files it reads.");
