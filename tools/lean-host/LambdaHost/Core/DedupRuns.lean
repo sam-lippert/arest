@@ -4,19 +4,19 @@ THETA:DEDUP MEETS THE CORE'S DEDUP, FOR EVERY LIST THE MU CAN COUNT. rmap:runs c
 keys (Den_runs, by the positions where the key changes), rmap:vtext gives each object the text vt (Den_vtext), a code
 no two objects share (DS.vt_inj), and theta:dedup_sorted, the pipeline over them, answers dedupL (Den_dedup_sorted,
 through DS.dedup_sort). theta:dedup_fold answers dedupL for any list (Den_dedup_fold). So theta:dedup answers dedupL
-for every list of fewer than 2^63 - 1 members (Den_dedup): DedupSpec, bounded.
+for every list of fewer than 2^63 - 1 members (Den_dedup), which is DedupSpec (dedupSpec).
 
-Unbounded, DedupSpec is false, not merely unproved. Over 64 members theta:dedup runs theta:dedup_sorted, which pairs
-the members with their positions by trans of the list and theta:iota of its length. theta:iota of n counts 1, 2, ...
-until its counter passes n, so for n = 2^63 - 1 it computes 2^63 - 1 + 1 with +, which Mu.num refuses as past MAX:
-theta:iota answers nothing (Den_iota_over), so theta:dedup answers nothing on any list of 2^63 - 1 members
-(Den_dedup_over), where DedupSpec asks for dedupL. not_dedupSpec states it: no definitions meeting DedupDefs meet
-DedupSpec. The bound 2^63 - 1 is exact: below it every count the pipeline makes stays at or under MAX.
+Without that bound the statement is false, not merely unproved. Over 64 members theta:dedup runs theta:dedup_sorted,
+which pairs the members with their positions by trans of the list and theta:iota of its length. theta:iota of n counts
+1, 2, ... until its counter passes n, so for any n of at least 2^63 - 1 it computes 2^63 - 1 + 1 with +, which Mu.num
+refuses as past MAX: theta:iota answers nothing (Den_iota_over), so theta:dedup answers nothing on any list of 2^63 - 1
+members or more (Den_dedup_over), where the core's dedup answers dedupL. not_dedup_unbounded states it for every table
+meeting DedupDefs. The bound is exact: below it every count the pipeline makes stays at or under MAX.
 
-The verdict over a relation applies theta:dedup to the relation and to its keys, neither longer than the relation, so
-it holds under the mu for any relation of fewer than 2^63 - 1 facts with no other hypothesis (compileUCr_mu_small).
-dedupTable is coreTable with theta:dedup and the definitions it calls; it meets DedupDefs (dedupTable_defs), so
-dedup_lambda and compileUCr_lambda hold of lambda/base's definitions as written.
+dedupTable is coreTable with theta:dedup and the definitions of lambda/base it calls, lt among them; it meets
+DedupDefs (dedupTable_defs), so dedup_lambda holds of lambda/base's definitions as written, and compileUCr_lambda,
+which is Bridge's compileUCr_mu with dedupSpec: the verdict over a relation of fewer than 2^63 - 1 facts, each holding
+every key role.
 -/
 
 namespace Core
@@ -747,138 +747,78 @@ theorem Den_plus_over (a b : Int) (h : a + b > MAX) : Den defs reg (.s "+") (.q 
   rw [ite_eq_left_of_eq_true _ _ (eq_true (Or.inr h))]
   rfl
 
-/-- theta:iota's loop, counting toward 2^63 - 1, fails at the count past it. -/
-theorem iota_loop_over : ∀ (m c : Nat) (acc : List V), c + m = 9223372036854775807 →
-    Den defs reg (.q #[.s "WHILE", iotaP, iotaG]) (.q #[.n 9223372036854775807, .n c, .q acc.toArray]) = none
+/-- theta:iota's loop, counting toward any n of at least 2^63 - 1, fails at the count past 2^63 - 1. -/
+theorem iota_loop_over (n : Nat) (hn : 9223372036854775807 ≤ n) : ∀ (m c : Nat) (acc : List V),
+    c + m = 9223372036854775807 →
+    Den defs reg (.q #[.s "WHILE", iotaP, iotaG]) (.q #[.n n, .n c, .q acc.toArray]) = none
   | 0, c, acc, hm => by
-    have hc : (c : Int) ≤ 9223372036854775807 := by omega
+    have hc : (c : Int) ≤ n := by omega
     have hplus : Den defs reg (.s "+") (.q #[.n c, .n 1]) = none :=
       Den_plus_over hd _ _ (by rw [MAX_eq]; omega)
     rw [eW hd.while_]
     simp [iotaP, iotaG, eC hd.base, eS hd.base, eK hd.base, compL, eN, select, Den_le_n hd, hc, isT_tv, hplus]
   | m + 1, c, acc, hm => by
-    have hc : (c : Int) ≤ 9223372036854775807 := by omega
+    have hc : (c : Int) ≤ n := by omega
     have hplus : Den defs reg (.s "+") (.q #[.n c, .n 1]) = some (.n ((c + 1 : Nat) : Int)) := by
       rw [Den_plus hd _ _ (by simp only [MIN]; omega) (by rw [MAX_eq]; omega)]; simp
-    rw [W_step hd.while_ (b := Mu.tv true) (y := .q #[.n 9223372036854775807, .n (c + 1 : Nat),
-      .q (acc ++ [V.n c]).toArray])]
-    · exact iota_loop_over m (c + 1) _ (by omega)
+    rw [W_step hd.while_ (b := Mu.tv true) (y := .q #[.n n, .n (c + 1 : Nat), .q (acc ++ [V.n c]).toArray])]
+    · exact iota_loop_over n hn m (c + 1) _ (by omega)
     · simp [iotaP, eC hd.base, eS hd.base, compL, eN, select, Den_le_n hd, hc]
     · rfl
     · simp [iotaG, eC hd.base, eS hd.base, eK hd.base, compL, eN, select, hplus, Den_apndr' hd]
 
-/-- theta:iota has no answer at 2^63 - 1: its count would pass the mu's largest number. -/
-theorem Den_iota_over : Den defs reg (.s "theta:iota") (.n 9223372036854775807) = none := by
+/-- theta:iota has no answer at any n of at least 2^63 - 1: its count would pass the mu's largest number. -/
+theorem Den_iota_over (n : Nat) (hn : 9223372036854775807 ≤ n) : Den defs reg (.s "theta:iota") (.n n) = none := by
   rw [Den_def defs reg hd.iota, iota_body]
-  have := iota_loop_over hd (reg := reg) 9223372036854775806 1 [] rfl
+  have := iota_loop_over hd (reg := reg) n hn 9223372036854775806 1 [] rfl
   simp [eC hd.base, eS hd.base, eK hd.base, eId hd.base, compL]
   intro a ha
   simp at this
   rw [this] at ha
   cases ha
 
-/-- theta:dedup has no answer on a list of 2^63 - 1 members. -/
-theorem Den_dedup_over (xs : List Obj) (h : xs.length = 9223372036854775807) :
+/-- theta:dedup has no answer on any list of 2^63 - 1 members or more. -/
+theorem Den_dedup_over (xs : List Obj) (h : 9223372036854775807 ≤ xs.length) :
     Den defs reg (.s "theta:dedup") (Obj.q xs).toV = none := by
   rw [Den_def defs reg hd.dedup, dedup_body, eIf hd.base]
+  have h64 : ¬ ((xs.length : Int) ≤ 64) := by omega
   have hc : Den defs reg (lam% S(A("COMP"), A("le"), S(A("CONS"), A("length"), K(N(64))))) (Obj.q xs).toV =
       some (Mu.tv false) := by
     rw [toV_q]
-    simp [eC hd.base, eS hd.base, eK hd.base, compL, Den_length_v hd, Den_le_n hd, h]
+    simp [eC hd.base, eS hd.base, eK hd.base, compL, Den_length_v hd, Den_le_n hd, h64]
   rw [hc, Option.bind_some]
   simp only [isT_tv, Bool.false_eq_true, ite_false]
   rw [Den_def defs reg hd.dedup_sorted, dedup_sorted_body, toV_q]
-  have hi := Den_iota_over hd (reg := reg)
-  simp [eC hd.base, eS hd.base, compL, eId hd.base, Den_length_v hd, h, hi]
+  have hi := Den_iota_over hd (reg := reg) xs.length h
+  simp [eC hd.base, eS hd.base, compL, eId hd.base, Den_length_v hd, hi]
 
-/-- DedupSpec, unbounded, is false: theta:dedup answers nothing on a list of 2^63 - 1 members. -/
-theorem not_dedupSpec : ¬ DedupSpec defs reg := by
+/-- DedupSpec without its bound is false: theta:dedup answers nothing on a list of 2^63 - 1 members. -/
+theorem not_dedup_unbounded :
+    ¬ ∀ xs : List Obj, Den defs reg (.s "theta:dedup") (Obj.q xs).toV = some (Obj.q (dedupL xs)).toV := by
   intro hs
   obtain ⟨xs, hxs⟩ : ∃ xs : List Obj, xs.length = 9223372036854775807 :=
     ⟨List.replicate 9223372036854775807 (.n 0), List.length_replicate⟩
   have := hs xs
-  rw [Den_dedup_over hd xs hxs] at this
+  rw [Den_dedup_over hd xs (by omega)] at this
   cases this
 
 end past
 
-/-! ## The verdict over a relation, needing only that the mu can count it -/
+/-! ## DedupSpec -/
 
-theorem mapM_some_length {α β : Type} (f : α → Option β) :
-    ∀ (xs : List α) (ys : List β), xs.mapM f = some ys → ys.length = xs.length
-  | [], ys, h => by simp at h; subst h; rfl
-  | x :: xs, ys, h => by
-    rw [List.mapM_cons] at h
-    obtain ⟨y, _, h⟩ := Option.bind_eq_some_iff.mp h
-    obtain ⟨zs, hz, h⟩ := Option.bind_eq_some_iff.mp h
-    injection h with h
-    subst h
-    simp [mapM_some_length f xs zs hz]
-
-theorem dedupL_length_le : ∀ xs : List Obj, (dedupL xs).length ≤ xs.length
-  | [] => Nat.le_refl _
-  | x :: xs => by
-    have := dedupL_length_le xs
-    simp only [dedupL]
-    split <;> simp <;> omega
-
-section ucr
-variable {defs : Defs} {reg : Reg} (hd : DedupDefs defs)
-include hd
-
-/-- The verdict over a fact type's relation under the mu, for a relation of fewer than 2^63 - 1 facts: theta:dedup is
-applied to the relation and to its keys, neither longer than it, so Den_dedup answers for both. -/
-theorem compileUCr_mu_small (P : List Fact) (ft : String) (ks : List Nat)
-    (h : ∀ r ∈ ofType P ft, ∀ k ∈ ks, k < r.length) (hR : (ofType P ft).length < 2 ^ 63 - 1) :
-    Den defs reg (compileUCr ks).toV (relObj (ofType P ft)).toV = some (tv (ucSpec P ft ks).isEmpty).toV := by
-  have he := compileUCr_correct P ft ks h
-  generalize tv (ucSpec P ft ks).isEmpty = w at he ⊢
-  generalize ofType P ft = R at he hR ⊢
-  have hkf := keyForm_noDedup ks
-  rw [compileUCr] at he ⊢
-  generalize keyForm ks = kf at hkf he ⊢
-  rw [verdictF, evF_comp, evF_prim, relObj, prim_dedup, Option.bind_some, evF_comp] at he
-  have hDlen : (dedupL (R.map row)).length ≤ R.length := by
-    have := dedupL_length_le (R.map row); simpa using this
-  obtain ⟨u, hu, heq⟩ := Option.bind_eq_some_iff.mp he
-  rw [evF_pair] at hu
-  obtain ⟨b, hb, hu⟩ := Option.bind_eq_some_iff.mp hu
-  obtain ⟨l, hl, hu⟩ := Option.bind_eq_some_iff.mp hu
-  injection hu with hu
-  subst hu
-  rw [evF_comp] at hb
-  obtain ⟨c, hc, hb⟩ := Option.bind_eq_some_iff.mp hb
-  rw [evF_comp] at hc
-  obtain ⟨K, hK, hc⟩ := Option.bind_eq_some_iff.mp hc
-  have hK0 := hK
-  rw [evF_alpha] at hK
-  obtain ⟨ks', hks', hK⟩ := Option.map_eq_some_iff.mp hK
-  subst hK
-  have hlen := mapM_some_length _ _ _ hks'
-  rw [evF_prim, prim_dedup] at hc
-  injection hc with hc
-  subst hc
-  have hA := bridge (reg := reg) hd.toCoreDefs (.alpha kf) (fun hu => by simp [Form.usesDedup, hkf] at hu) _ _ hK0
-  have hL1 := bridge (reg := reg) hd.toCoreDefs (.prim "length") (fun hu => by simp [Form.usesDedup] at hu) _ _ hb
-  have hL2 := bridge (reg := reg) hd.toCoreDefs (.prim "length") (fun hu => by simp [Form.usesDedup] at hu) _ _ hl
-  have hE := bridge (reg := reg) hd.toCoreDefs (.prim "eq") (fun hu => by simp [Form.usesDedup] at hu) _ _ heq
-  have hd1 := Den_dedup hd (reg := reg) (R.map row) (by simp; omega)
-  have hd2 := Den_dedup hd (reg := reg) ks' (by omega)
-  simp only [verdictF, Form.toV, relObj] at hA hL1 hL2 hE ⊢
-  rw [show primName "dedup" = "theta:dedup" from rfl, Den_comp2 hd.base, hd1, Option.bind_some, Den_comp2 hd.base,
-    show V.q #[V.s "CONS", _, _] = form "CONS" [_, _] from rfl, Den_cons reg hd.base]
-  simp only [List.mapM_cons, List.mapM_nil, Den_comp2 hd.base, hA, Option.bind_some, hd2, hL1, hL2]
-  simp only [toV_q, List.map_cons, List.map_nil] at hE
-  simpa using hE
-
-end ucr
+/-- DedupSpec holds of every table meeting DedupDefs. -/
+theorem dedupSpec {defs : Defs} {reg : Reg} (hd : DedupDefs defs) : DedupSpec defs reg :=
+  fun xs hn => Den_dedup hd xs hn
 
 /-! ## A table with theta:dedup -/
 
-/-- coreTable with theta:dedup and the definitions it calls, read from lambda/base: it meets DedupDefs
-(dedupTable_defs), so Den_dedup and compileUCr_mu_small hold of it. -/
+/-- coreTable with the 26 definitions of lambda/base that theta:dedup needs (theta:dedup itself, lt, and theta:iota
+through theta:dedup_sorted), each as lambda/base writes it, read by DEFS_OF, and nothing more. Every other name it
+calls (le, ge, +, -, trans, tlr, atom, implode, chars, WHILE and the core's primitives) is the mu's own, which
+lambda/base does not redefine. It meets DedupDefs (dedupTable_defs), so Den_dedup and DedupSpec (dedupSpec) hold of
+it. -/
 def dedupTable : Defs :=
-  coreTable |>.insert "theta:iota" L.«theta:iota» |>.insert "theta:last" L.«theta:last»
+  coreTable |>.insert "lt" L.lt |>.insert "theta:iota" L.«theta:iota» |>.insert "theta:last" L.«theta:last»
     |>.insert "theta:push" L.«theta:push» |>.insert "theta:push_close" L.«theta:push_close»
     |>.insert "theta:pushed" L.«theta:pushed» |>.insert "theta:drop" L.«theta:drop»
     |>.insert "rmap:merge" L.«rmap:merge» |>.insert "rmap:mg_more" L.«rmap:mg_more»
@@ -895,18 +835,21 @@ def dedupTable : Defs :=
 theorem dedupTable_defs : DedupDefs dedupTable := by
   refine ⟨⟨⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩,
     ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
-    ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
+    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
     (simp only [dedupTable, coreTable, Std.HashMap.getElem?_insert, Std.HashMap.getElem?_empty]; rfl)
 
-/-- theta:dedup, run by lambda's own evaluator over lambda/base's definitions. -/
+/-- theta:dedup's meaning under lambda's own mu (Den, the limit of the mu's approximations, with no fuel bound; not
+the runner's step-bounded ev) over dedupTable, lambda/base's definitions as written: the core's dedup, on every list
+of fewer than 2^63 - 1 members. -/
 theorem dedup_lambda (reg : Reg) (xs : List Obj) (hn : xs.length < 2 ^ 63 - 1) :
     Den dedupTable reg (.s "theta:dedup") (Obj.q xs).toV = some (Obj.q (dedupL xs)).toV :=
   Den_dedup dedupTable_defs xs hn
 
-/-- The verdict over a relation, run by lambda's own evaluator over lambda/base's definitions. -/
+/-- The verdict over a relation, its meaning under lambda's own mu (Den, with no fuel bound) over dedupTable, for a
+relation of fewer than 2^63 - 1 facts whose facts hold every key role (compileUCr_mu with dedupSpec). -/
 theorem compileUCr_lambda (reg : Reg) (P : List Fact) (ft : String) (ks : List Nat)
     (h : ∀ r ∈ ofType P ft, ∀ k ∈ ks, k < r.length) (hR : (ofType P ft).length < 2 ^ 63 - 1) :
     Den dedupTable reg (compileUCr ks).toV (relObj (ofType P ft)).toV = some (tv (ucSpec P ft ks).isEmpty).toV :=
-  compileUCr_mu_small dedupTable_defs P ft ks h hR
+  compileUCr_mu dedupTable_defs.toCoreDefs (dedupSpec dedupTable_defs) P ft ks h hR
 
 end Core

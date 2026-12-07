@@ -13,15 +13,18 @@ filter as flatten ∘ α(p → [id]; φ̄), an iteration as compositions. Its pr
 distl, distr, apndl, id, null, length) or lambda/base's definitions: concat is theta:flatten and member theta:member,
 read from lambda/base by DEFS_OF (with the definitions they call), so a change to them that changes their meaning
 fails this build. dedup is theta:dedup, which is not read here: a form that applies it is bridged under DedupSpec, the
-hypothesis that theta:dedup answers as the core's dedup does. LambdaHost.Core.DedupRuns proves theta:dedup meets it on
-every list of fewer than 2^63 - 1 members (Den_dedup) and that, unbounded, DedupSpec is false (not_dedupSpec): past
-that length theta:iota's count passes the mu's largest number.
+hypothesis that theta:dedup answers as the core's dedup does on every list of fewer than 2^63 - 1 members.
+LambdaHost.Core.DedupRuns proves it of every table meeting DedupDefs (dedupSpec), and proves that without the bound it
+is false (not_dedup_unbounded): on any list of 2^63 - 1 members or more theta:iota's count passes the mu's largest
+number, and theta:dedup answers nothing.
 
-bridge: evF f x = some v gives Den f.toV x.toV = some v.toV, for a form that applies no dedup (Form.usesDedup) and,
-under DedupSpec, for any form. create, the uniqueness and mandatory constraints, rule derivation and one write's check
-apply none (createF_noDedup, incUC_noDedup), so their theorems hold under the mu outright (create_mu, compileUC_mu,
-incUC_mu); the verdict over a relation applies dedup and holds under DedupSpec (compileUCr_mu), and, with no
-hypothesis but the relation's size, in DedupRuns (compileUCr_mu_small).
+bridge: evF f x = some v gives Den f.toV x.toV = some v.toV, for a form that applies no dedup (Form.usesDedup,
+bridge_pure) and, under DedupSpec, for any form whose run applies dedup only to lists of fewer than 2^63 - 1 members
+(Fits). create, the uniqueness and mandatory constraints, rule derivation and one write's check apply none
+(createF_noDedup, incUC_noDedup), so their theorems hold under the mu outright (create_mu, compileUC_mu, incUC_mu). The
+verdict over a relation applies dedup to the relation and to its keys, neither longer than the relation (verdict_fits),
+so it holds under DedupSpec for a relation of fewer than 2^63 - 1 facts, each holding every key role (compileUCr_mu);
+DedupRuns's compileUCr_lambda is that over its dedupTable.
 -/
 
 DEFS_OF("../../../../lambda/base", "theta:append_phi", "theta:keep_eq", "theta:filter_eq", "theta:member",
@@ -109,9 +112,24 @@ structure CoreDefs (defs : Defs) : Prop where
   member : defs["theta:member"]? = some L.«theta:member»
   flatten : defs["theta:flatten"]? = some L.«theta:flatten»
 
-/-- theta:dedup answers the core's dedup: a member once, where it last stands. -/
+/-- theta:dedup answers the core's dedup, a member once where it last stands, on every list the mu can count: fewer
+than 2^63 - 1 members. Unbounded it is false (not_dedup_unbounded, in DedupRuns). -/
 def DedupSpec (defs : Defs) (reg : Reg) : Prop :=
-  ∀ xs : List Obj, Den defs reg (.s "theta:dedup") (Obj.q xs).toV = some (Obj.q (dedupL xs)).toV
+  ∀ xs : List Obj, xs.length < 2 ^ 63 - 1 →
+    Den defs reg (.s "theta:dedup") (Obj.q xs).toV = some (Obj.q (dedupL xs)).toV
+
+/-- A form's run on an input applies dedup only to sequences of fewer than 2^63 - 1 members: at each dedup the form
+applies, along the path evF takes. -/
+def Fits : Form → Obj → Prop
+  | .prim p, x => p = "dedup" → ∀ xs, x = .q xs → xs.length < 2 ^ 63 - 1
+  | .sel _, _ => True
+  | .const _, _ => True
+  | .comp f g, x => Fits g x ∧ ∀ u, evF g x = some u → Fits f u
+  | .pair f g, x => Fits f x ∧ Fits g x
+  | .alpha f, x => ∀ xs, x = .q xs → ∀ y ∈ xs, Fits f y
+  | .filter p, x => ∀ xs, x = .q xs → ∀ y ∈ xs, Fits p y
+  | .cond p f g, x => Fits p x ∧ (evF p x = some T → Fits f x) ∧ (evF p x = some F → Fits g x)
+  | .iter n f, x => ∀ k < n, ∀ u, evF (.iter k f) x = some u → Fits f u
 
 /-- Whether a form applies dedup anywhere. -/
 def Form.usesDedup : Form → Bool
@@ -301,7 +319,8 @@ theorem Den_concat (ls : List (List Obj)) :
 
 /-- Each primitive the core names answers under the mu, through lambda/base where it is lambda's, as the core's
 primitive does. -/
-theorem bridge_prim (p : String) (hdd : p = "dedup" → DedupSpec defs reg) (x v : Obj) (h : prim p x = some v) :
+theorem bridge_prim (p : String) (hdd : p = "dedup" → DedupSpec defs reg) (x v : Obj) (hfit : Fits (.prim p) x)
+    (h : prim p x = some v) :
     Den defs reg (.s (primName p)) x.toV = some v.toV := by
   unfold prim at h
   split at h
@@ -328,7 +347,7 @@ theorem bridge_prim (p : String) (hdd : p = "dedup" → DedupSpec defs reg) (x v
   · injection h with h; subst h; exact Den_id' hd _
   · injection h with h; subst h; exact Den_null hd []
   · injection h with h; subst h; exact Den_null hd (_ :: _)
-  · injection h with h; subst h; exact hdd rfl _
+  · injection h with h; subst h; exact hdd rfl _ (hfit rfl _ rfl)
   · injection h with h; subst h; exact Den_length hd _
   · cases h
 
@@ -396,16 +415,18 @@ theorem flatten_filter (xs bs : List Obj) (hl : xs.length = bs.length) :
       have := ih bs (by simpa using hl)
       cases holds (some b) <;> simp [this]
 
-/-- The mu answers every form the core compiles as evF does: the core's theorems are theorems about lambda. -/
-theorem bridge : ∀ (f : Form), (f.usesDedup → DedupSpec defs reg) → ∀ (x v : Obj), evF f x = some v →
+/-- The mu answers every form the core compiles as evF does: the core's theorems are theorems about lambda. A form
+that applies dedup needs DedupSpec and a run that applies it only to lists the mu can count (Fits); bridge_pure is the
+case of a form that applies none. -/
+theorem bridge : ∀ (f : Form), (f.usesDedup → DedupSpec defs reg) → ∀ (x v : Obj), Fits f x → evF f x = some v →
     Den defs reg f.toV x.toV = some v.toV := by
   intro f
   induction f with
   | prim p =>
-    intro hdd x v h; simp only [Form.toV]
-    exact bridge_prim hd p (fun e => hdd (by simp [Form.usesDedup, e])) x v h
+    intro hdd x v hfit h; simp only [Form.toV]
+    exact bridge_prim hd p (fun e => hdd (by simp [Form.usesDedup, e])) x v hfit h
   | sel k =>
-    intro _ x v h
+    intro _ x v _ h
     cases x with
     | q xs =>
       by_cases hk : k = 0
@@ -417,12 +438,12 @@ theorem bridge : ∀ (f : Form), (f.usesDedup → DedupSpec defs reg) → ∀ (x
     | a _ => cases h
     | n _ => cases h
   | const c =>
-    intro _ x v h
+    intro _ x v _ h
     injection h with h; subst h
     simp only [Form.toV]
     exact Den_const reg hd.base _ _
   | comp f g ihf ihg =>
-    intro hdd x v h
+    intro hdd x v hfit h
     have hf' : f.usesDedup → DedupSpec defs reg := fun u => hdd (by simp [Form.usesDedup, u])
     have hg' : g.usesDedup → DedupSpec defs reg := fun u => hdd (by simp [Form.usesDedup, u])
     rw [evF_comp] at h
@@ -431,9 +452,9 @@ theorem bridge : ∀ (f : Form), (f.usesDedup → DedupSpec defs reg) → ∀ (x
     | some u =>
       rw [hg, Option.bind_some] at h
       simp only [Form.toV]
-      rw [Den_comp2 hd.base, ihg hg' x u hg, Option.bind_some, ihf hf' u v h]
+      rw [Den_comp2 hd.base, ihg hg' x u hfit.1 hg, Option.bind_some, ihf hf' u v (hfit.2 u hg) h]
   | pair f g ihf ihg =>
-    intro hdd x v h
+    intro hdd x v hfit h
     have hf' : f.usesDedup → DedupSpec defs reg := fun u => hdd (by simp [Form.usesDedup, u])
     have hg' : g.usesDedup → DedupSpec defs reg := fun u => hdd (by simp [Form.usesDedup, u])
     rw [evF_pair] at h
@@ -447,9 +468,9 @@ theorem bridge : ∀ (f : Form), (f.usesDedup → DedupSpec defs reg) → ∀ (x
         injection h with h; subst h
         simp only [Form.toV]
         rw [show V.q #[V.s "CONS", f.toV, g.toV] = form "CONS" [f.toV, g.toV] from rfl, Den_cons reg hd.base]
-        simp [ihf hf' x u hf, ihg hg' x w hg]
+        simp [ihf hf' x u hfit.1 hf, ihg hg' x w hfit.2 hg]
   | alpha f ih =>
-    intro hdd x v h
+    intro hdd x v hfit h
     have hf' : f.usesDedup → DedupSpec defs reg := fun u => hdd (by simp [Form.usesDedup, u])
     cases x with
     | q xs =>
@@ -461,25 +482,29 @@ theorem bridge : ∀ (f : Form), (f.usesDedup → DedupSpec defs reg) → ∀ (x
         injection h with h; subst h
         simp only [Form.toV, toV_q]
         rw [show V.q #[V.s "ALPHA", f.toV] = form "ALPHA" [f.toV] from rfl, Den_alpha defs reg hd.base.alpha]
-        have : (xs.map Obj.toV).mapM (Den defs reg f.toV) = some (vs.map Obj.toV) := by
-          induction xs generalizing vs with
-          | nil => simp at hm; subst hm; rfl
+        have hl : ∀ (ys bs : List Obj), (∀ y ∈ ys, Fits f y) → ys.mapM (evF f) = some bs →
+            (ys.map Obj.toV).mapM (Den defs reg f.toV) = some (bs.map Obj.toV) := by
+          intro ys
+          induction ys with
+          | nil => intro bs _ hb; simp at hb; subst hb; rfl
           | cons y ys ihl =>
-            rw [List.mapM_cons] at hm
+            intro bs hfy hb
+            rw [List.mapM_cons] at hb
             cases hy : evF f y with
-            | none => rw [hy] at hm; cases hm
+            | none => rw [hy] at hb; cases hb
             | some b =>
               cases hys : ys.mapM (evF f) with
-              | none => rw [hy, hys] at hm; cases hm
-              | some bs =>
-                rw [hy, hys] at hm
-                simp at hm; subst hm
-                simp [List.mapM_cons, ih hf' y b hy, ihl bs hys]
-        simp [this]
+              | none => rw [hy, hys] at hb; cases hb
+              | some cs =>
+                rw [hy, hys] at hb
+                simp at hb; subst hb
+                simp [List.mapM_cons, ih hf' y b (hfy y (by simp)) hy,
+                  ihl cs (fun z hz => hfy z (by simp [hz])) hys]
+        simp [hl xs vs (hfit xs rfl) hm]
     | a _ => cases h
     | n _ => cases h
   | filter p ih =>
-    intro hdd x v h
+    intro hdd x v hfit h
     have hp' : p.usesDedup → DedupSpec defs reg := fun u => hdd (by simp [Form.usesDedup, u])
     cases x with
     | q xs =>
@@ -491,22 +516,22 @@ theorem bridge : ∀ (f : Form), (f.usesDedup → DedupSpec defs reg) → ∀ (x
         injection h with h; subst h
         have hl : xs.length = bs.length := mapM_length (evF p) xs bs hm
         let body : V := .q #[.s "COND", p.toV, .q #[.s "CONS", .s "id"], .q #[.s "CONST", .q #[]]]
-        have hbody : ∀ y b, evF p y = some b →
+        have hbody : ∀ y b, Fits p y → evF p y = some b →
             Den defs reg body y.toV = some (.q (if holds (some b) then [y.toV] else []).toArray) := by
-          intro y b hb
-          rw [Den_cond' hd.base, ih hp' y b hb, Option.bind_some, isT_toV]
+          intro y b hy hb
+          rw [Den_cond' hd.base, ih hp' y b hy hb, Option.bind_some, isT_toV]
           cases holds (some b)
           · exact Den_const reg hd.base _ _
           · rw [show V.q #[V.s "CONS", V.s "id"] = form "CONS" [.s "id"] from rfl, Den_cons reg hd.base]
             simp [Den_id reg hd.base]
-        have hmap : ∀ (ys : List Obj) (cs : List Obj), ys.mapM (evF p) = some cs →
+        have hmap : ∀ (ys : List Obj) (cs : List Obj), (∀ y ∈ ys, Fits p y) → ys.mapM (evF p) = some cs →
             (ys.map Obj.toV).mapM (Den defs reg body) =
               some ((ys.zip cs).map fun yb => V.q (if holds (some yb.2) then [yb.1.toV] else []).toArray) := by
           intro ys
           induction ys with
-          | nil => intro cs hc; simp at hc; subst hc; rfl
+          | nil => intro cs _ hc; simp at hc; subst hc; rfl
           | cons y ys ihy =>
-            intro cs hc
+            intro cs hfy hc
             rw [List.mapM_cons] at hc
             cases hy : evF p y with
             | none => rw [hy] at hc; cases hc
@@ -516,17 +541,19 @@ theorem bridge : ∀ (f : Form), (f.usesDedup → DedupSpec defs reg) → ∀ (x
               | some ds =>
                 rw [hy, hys] at hc
                 simp at hc; subst hc
-                simp [List.mapM_cons, hbody y b hy, ihy ds hys]
+                simp [List.mapM_cons, hbody y b (hfy y (by simp)) hy,
+                  ihy ds (fun z hz => hfy z (by simp [hz])) hys]
         simp only [Form.toV, toV_q]
         rw [Den_comp2 hd.base, show V.q #[V.s "ALPHA", body] = form "ALPHA" [body] from rfl,
-          Den_alpha defs reg hd.base.alpha, List.toList_toArray, hmap xs bs hm, Option.map_some, Option.bind_some]
+          Den_alpha defs reg hd.base.alpha, List.toList_toArray, hmap xs bs (hfit xs rfl) hm, Option.map_some,
+          Option.bind_some]
         have hf := Den_flatten (reg := reg) hd ((xs.zip bs).map fun yb => if holds (some yb.2) then [yb.1.toV] else [])
         simp only [List.map_map, Function.comp_def] at hf
         rw [hf, flatten_filter xs bs hl]
     | a _ => cases h
     | n _ => cases h
   | cond p f g ihp ihf ihg =>
-    intro hdd x v h
+    intro hdd x v hfit h
     have hp' : p.usesDedup → DedupSpec defs reg := fun u => hdd (by simp [Form.usesDedup, u])
     have hf' : f.usesDedup → DedupSpec defs reg := fun u => hdd (by simp [Form.usesDedup, u])
     have hg' : g.usesDedup → DedupSpec defs reg := fun u => hdd (by simp [Form.usesDedup, u])
@@ -535,15 +562,15 @@ theorem bridge : ∀ (f : Form), (f.usesDedup → DedupSpec defs reg) → ∀ (x
     cases hp : evF p x with
     | none => simp [evF, hp] at h
     | some t =>
-      rw [ihp hp' x t hp, Option.bind_some, isT_toV]
+      rw [ihp hp' x t hfit.1 hp, Option.bind_some, isT_toV]
       by_cases hT : t = T
       · subst hT
         rw [evF_cond_T _ _ _ _ hp] at h
-        exact ihf hf' x v h
+        exact ihf hf' x v (hfit.2.1 hp) h
       · by_cases hF : t = F
         · subst hF
           rw [evF_cond_F _ _ _ _ hp] at h
-          exact ihg hg' x v h
+          exact ihg hg' x v (hfit.2.2 hp) h
         · exfalso
           rcases t with s | k | l
           · have h1 : s ≠ "T" := fun e => hT (by rw [e]; rfl)
@@ -552,23 +579,67 @@ theorem bridge : ∀ (f : Form), (f.usesDedup → DedupSpec defs reg) → ∀ (x
           · simp [evF, hp] at h
           · simp [evF, hp] at h
   | iter n f ih =>
-    intro hdd x v h
+    intro hdd
     have hf' : f.usesDedup → DedupSpec defs reg := fun u => hdd (by simp [Form.usesDedup, u])
-    induction n generalizing x with
+    clear hdd
+    induction n with
     | zero =>
+      intro x v _ h
       rw [evF_iter0] at h; injection h with h; subst h
       simp only [Form.toV, Form.toV.iterV]
       exact Den_id reg hd.base _
     | succ n ihn =>
+      intro x v hfit h
       rw [iter_succ'] at h
       cases hf : evF f x with
       | none => rw [hf] at h; cases h
       | some u =>
         rw [hf, Option.bind_some] at h
-        have ihn' := ihn (fun u => hdd (by simpa [Form.usesDedup] using u)) u h
+        have hfx : Fits f x := hfit 0 (Nat.succ_pos n) x (evF_iter0 f x)
+        have hfu : Fits (.iter n f) u := fun k hk w hw =>
+          hfit (k + 1) (Nat.succ_lt_succ hk) w (by rw [iter_succ', hf, Option.bind_some]; exact hw)
+        have ihn' := ihn u v hfu h
         simp only [Form.toV] at ihn' ⊢
-        rw [Form.toV.iterV, Den_comp2 hd.base, ih hf' x u hf, Option.bind_some]
+        rw [Form.toV.iterV, Den_comp2 hd.base, ih hf' x u hfx hf, Option.bind_some]
         exact ihn'
+
+omit hd in
+/-- A form that applies no dedup fits every input. -/
+theorem fits_pure : ∀ (f : Form), f.usesDedup = false → ∀ x, Fits f x := by
+  intro f
+  induction f with
+  | prim p =>
+    intro hu x e
+    subst e
+    simp [Form.usesDedup] at hu
+  | sel _ => intro _ _; trivial
+  | const _ => intro _ _; trivial
+  | comp f g ihf ihg =>
+    intro hu x
+    simp only [Form.usesDedup, Bool.or_eq_false_iff] at hu
+    exact ⟨ihg hu.2 x, fun u _ => ihf hu.1 u⟩
+  | pair f g ihf ihg =>
+    intro hu x
+    simp only [Form.usesDedup, Bool.or_eq_false_iff] at hu
+    exact ⟨ihf hu.1 x, ihg hu.2 x⟩
+  | alpha f ih =>
+    intro hu x xs _ y _
+    exact ih (by simpa [Form.usesDedup] using hu) y
+  | filter p ih =>
+    intro hu x xs _ y _
+    exact ih (by simpa [Form.usesDedup] using hu) y
+  | cond p f g ihp ihf ihg =>
+    intro hu x
+    simp only [Form.usesDedup, Bool.or_eq_false_iff] at hu
+    exact ⟨ihp hu.1.1 x, fun _ => ihf hu.1.2 x, fun _ => ihg hu.2 x⟩
+  | iter n f ih =>
+    intro hu x k _ u _
+    exact ih (by simpa [Form.usesDedup] using hu) u
+
+/-- bridge for a form that applies no dedup: no hypothesis on theta:dedup or on the run. -/
+theorem bridge_pure (f : Form) (hu : f.usesDedup = false) (x v : Obj) (h : evF f x = some v) :
+    Den defs reg f.toV x.toV = some v.toV :=
+  bridge hd f (fun u => by rw [hu] at u; cases u) x v (fits_pure f hu x) h
 
 end prims
 
@@ -630,6 +701,31 @@ theorem createF_noDedup (S : CSchema) (n : Nat) : (createF S n).usesDedup = fals
 theorem incUC_noDedup (ks : List Nat) : (incUC ks).usesDedup = false := by
   simp [incUC, incG, Form.usesDedup, keyForm_noDedup]
 
+theorem dedupL_length_le : ∀ xs : List Obj, (dedupL xs).length ≤ xs.length
+  | [] => Nat.le_refl _
+  | x :: xs => by
+    have := dedupL_length_le xs
+    simp only [dedupL]
+    split <;> simp <;> omega
+
+/-- The verdict's run applies dedup to its input and to the keys of what that leaves, neither longer than the input. -/
+theorem verdict_fits (kf : Form) (hk : kf.usesDedup = false) (xs : List Obj) (hx : xs.length < 2 ^ 63 - 1) :
+    Fits (verdictF kf) (.q xs) := by
+  refine ⟨fun _ ys e => by injection e with e; subst e; exact hx, fun u hu => ?_⟩
+  rw [evF_prim, prim_dedup] at hu
+  injection hu with hu
+  subst hu
+  refine ⟨⟨⟨⟨fits_pure (.alpha kf) (by simpa [Form.usesDedup] using hk) _, fun w hw _ ys e => ?_⟩,
+    fun _ _ e => absurd e (by decide)⟩, fun e => absurd e (by decide)⟩, fun _ _ e => absurd e (by decide)⟩
+  subst e
+  rw [evF_alpha] at hw
+  obtain ⟨zs, hzs, hw⟩ := Option.map_eq_some_iff.mp hw
+  injection hw with hw
+  subst hw
+  have := mapM_length (evF kf) _ _ hzs
+  have := dedupL_length_le xs
+  omega
+
 section mu
 variable {defs : Defs} {reg : Reg} (hd : CoreDefs defs)
 include hd
@@ -638,25 +734,28 @@ include hd
 when it validates and leaves the population as it was otherwise. -/
 theorem create_mu (S : CSchema) (hS : WF S) (n : Nat) (P I : List Fact) (h : AllBin (P ++ I)) :
     Den defs reg (createF S n).toV (Obj.q [popObj P, popObj I]).toV = some (createSpec S n P I).toV :=
-  bridge hd _ (fun hu => by rw [createF_noDedup] at hu; cases hu) _ _ (create_correct S hS n P I h)
+  bridge_pure hd _ (createF_noDedup S n) _ _ (create_correct S hS n P I h)
 
 /-- The uniqueness constraint under the mu answers exactly its violations. -/
 theorem compileUC_mu (P : List Fact) (ft : String) (ks : List Nat) (ha : ∀ k ∈ ks, Arity P ft k) :
     Den defs reg (compileUC ft ks).toV (popObj P).toV = some (Obj.q ((ucSpec P ft ks).map pairObj)).toV :=
-  bridge hd _ (fun hu => by rw [compileUC_noDedup] at hu; cases hu) _ _ (compileUC_correct P ft ks ha)
+  bridge_pure hd _ (compileUC_noDedup ft ks) _ _ (compileUC_correct P ft ks ha)
 
 /-- One write's check under the mu: T exactly when the relation with the fact added satisfies the constraint. -/
 theorem incUC_mu (ks : List Nat) (x : List String) (R : List (List String)) (h : InjOn (key ks) R)
     (hx : ∀ k ∈ ks, k < x.length) :
     ∃ b, Den defs reg (incUC ks).toV (incObj ks x R).toV = some (tv b).toV ∧ (b = true ↔ InjOn (key ks) (x :: R)) := by
   obtain ⟨b, hb, hi⟩ := incUC_correct ks x R h hx
-  exact ⟨b, bridge hd _ (fun hu => by rw [incUC_noDedup] at hu; cases hu) _ _ hb, hi⟩
+  exact ⟨b, bridge_pure hd _ (incUC_noDedup ks) _ _ hb, hi⟩
 
-/-- The verdict over a fact type's relation under the mu, wherever theta:dedup answers as the core's dedup does. -/
+/-- The verdict over a fact type's relation under the mu, wherever theta:dedup answers as the core's dedup does (as
+it does over dedupTable, DedupRuns's dedupSpec), for a relation of fewer than 2^63 - 1 facts: theta:dedup is applied
+to the relation and to its keys, neither longer than it (verdict_fits). -/
 theorem compileUCr_mu (hdd : DedupSpec defs reg) (P : List Fact) (ft : String) (ks : List Nat)
-    (h : ∀ r ∈ ofType P ft, ∀ k ∈ ks, k < r.length) :
+    (h : ∀ r ∈ ofType P ft, ∀ k ∈ ks, k < r.length) (hR : (ofType P ft).length < 2 ^ 63 - 1) :
     Den defs reg (compileUCr ks).toV (relObj (ofType P ft)).toV = some (tv (ucSpec P ft ks).isEmpty).toV :=
-  bridge hd _ (fun _ => hdd) _ _ (compileUCr_correct P ft ks h)
+  bridge hd _ (fun _ => hdd) _ _ (verdict_fits _ (keyForm_noDedup ks) _ (by simpa using hR))
+    (compileUCr_correct P ft ks h)
 
 end mu
 

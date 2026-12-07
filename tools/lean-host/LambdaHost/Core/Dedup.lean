@@ -3,17 +3,18 @@ import LambdaHost.Core.DedupSort
 /-
 THE DEFINITIONS THETA:DEDUP CALLS, UNDER THE MU. lambda/base's theta:dedup folds a list of at most 64 members through
 INSERT (theta:dedup_fold) and sorts a longer one (theta:dedup_sorted, over rmap:msort and rmap:runs). This module
-reads those definitions from lambda/base (DEFS_OF) and proves the loops they are built of: theta:iota, theta:last,
-the chunked builder theta:push and theta:pushed, theta:drop, rmap:merge (Den_merge), rmap:mpass (Den_mpass) and
-rmap:msort (Den_msort), each against its list function in DedupSort. LambdaHost.Core.DedupRuns proves the rest and
-theta:dedup itself.
+reads those definitions from lambda/base (DEFS_OF), with lambda/base's lt (not ∘ ge, Den_lt_n), and proves the loops
+they are built of: theta:iota, theta:last, the chunked builder theta:push and theta:pushed, theta:drop, rmap:merge
+(Den_merge), rmap:mpass (Den_mpass) and rmap:msort (Den_msort), each against its list function in DedupSort.
+LambdaHost.Core.DedupRuns proves the rest and theta:dedup itself.
 
 Every loop counts with the mu's numbers, which Mu.num holds to [MIN, MAX], MAX = 2^63 - 1: a + past MAX throws. So
 each theorem here bounds the length it counts to (Small n: n < 2^63 - 1), and the bound is no artifact of the proof:
-theta:iota of 2^63 - 1 counts to 2^63, past MAX, and answers nothing (Den_iota_over, in DedupRuns).
+theta:iota of any n of at least 2^63 - 1 counts to 2^63, past MAX, and answers nothing (Den_iota_over, in
+DedupRuns).
 -/
 
-DEFS_OF("../../../../lambda/base", "theta:iota", "theta:last", "theta:push", "theta:push_close", "theta:pushed",
+DEFS_OF("../../../../lambda/base", "lt", "theta:iota", "theta:last", "theta:push", "theta:push_close", "theta:pushed",
   "theta:drop", "rmap:merge", "rmap:mg_more", "rmap:mg_step", "rmap:mg_end", "rmap:msort", "rmap:mpass",
   "rmap:mp_more", "rmap:mp_step", "rmap:mp_end", "rmap:runs", "rmap:rv_flags", "rmap:rv_starts", "rmap:rv_cut",
   "rmap:rv_run", "rmap:vtext", "system:isnum", "theta:dedup", "theta:dedup_fold", "theta:dedup_sorted");
@@ -28,7 +29,8 @@ structure DedupDefs (defs : Defs) : Prop extends CoreDefs defs where
   implode : defs["implode"]? = none
   chars : defs["chars"]? = none
   le : defs["le"]? = none
-  lt : defs["lt"]? = none
+  ge : defs["ge"]? = none
+  lt : defs["lt"]? = some L.lt
   plus : defs["+"]? = none
   minus : defs["-"]? = none
   trans : defs["trans"]? = none
@@ -97,9 +99,11 @@ theorem int_cmp_le (a b : Int) : (compare a b != .gt) = decide (a ≤ b) := by
   have h1 := @Int.compare_ne_gt a b
   cases h : compare a b <;> simp_all
 
-theorem int_cmp_lt (a b : Int) : (compare a b == .lt) = decide (a < b) := by
+theorem int_cmp_ge (a b : Int) : (compare a b != .lt) = decide (b ≤ a) := by
   have h1 := @Int.compare_eq_lt a b
-  cases h : compare a b <;> simp_all
+  cases h : compare a b <;> simp_all <;> omega
+
+theorem lt_body : L.lt = .q #[.s "COMP", .s "not", .s "ge"] := rfl
 
 section prims
 variable {defs : Defs} {reg : Reg} (hd : DedupDefs defs)
@@ -109,9 +113,9 @@ theorem Den_le_n (a b : Int) : Den defs reg (.s "le") (.q #[.n a, .n b]) = some 
   rw [eP hd.le (by decide)]
   simp [primOr, Mu.prim, Mu.pair, Mu.seq, Mu.cmpAtoms, int_cmp_le]
 
-theorem Den_lt_n (a b : Int) : Den defs reg (.s "lt") (.q #[.n a, .n b]) = some (Mu.tv (decide (a < b))) := by
-  rw [eP hd.lt (by decide)]
-  simp [primOr, Mu.prim, Mu.pair, Mu.seq, Mu.cmpAtoms, int_cmp_lt]
+theorem Den_ge_n (a b : Int) : Den defs reg (.s "ge") (.q #[.n a, .n b]) = some (Mu.tv (decide (b ≤ a))) := by
+  rw [eP hd.ge (by decide)]
+  simp [primOr, Mu.prim, Mu.pair, Mu.seq, Mu.cmpAtoms, int_cmp_ge]
 
 theorem Den_plus (a b : Int) (h₁ : MIN ≤ a + b) (h₂ : a + b ≤ MAX) :
     Den defs reg (.s "+") (.q #[.n a, .n b]) = some (.n (a + b)) := by
@@ -137,6 +141,15 @@ theorem Den_null_v (l : List V) : Den defs reg (.s "null") (.q l.toArray) = some
 theorem Den_not_v (b : Bool) : Den defs reg (.s "not") (Mu.tv b) = some (Mu.tv !b) := by
   rw [eP hd.not (by decide)]
   cases b <;> rfl
+
+/-- lambda/base's lt, not ∘ ge, on numbers. -/
+theorem Den_lt_n (a b : Int) : Den defs reg (.s "lt") (.q #[.n a, .n b]) = some (Mu.tv (decide (a < b))) := by
+  rw [Den_def defs reg hd.lt, lt_body]
+  have : (!decide (b ≤ a)) = decide (a < b) := by
+    by_cases h : a < b
+    · simp [h, Int.not_le.mpr h]
+    · simp [h, Int.not_lt.mp h]
+  simp [eC hd.base, compL, Den_ge_n hd, Den_not_v hd, this]
 
 theorem Den_tl_v (x : V) (l : List V) : Den defs reg (.s "tl") (.q (x :: l).toArray) = some (.q l.toArray) := by
   rw [eP hd.base.tl (by decide)]
