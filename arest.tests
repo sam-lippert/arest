@@ -7202,6 +7202,20 @@ DEF("test:ks_scrub",
        S(A("COMP"), A("sqlite:program"), S(A("CONS"), A("test:ks_db"), K(S(S(A("exec"), A("INSERT INTO _check_text VALUES ('law-rs/old.md', 'scrub-secret was kept here by a check of an older layout, with the rest of what it read in old.md.')")))))),
        S(A("COMP"), A("sqlite:ask"), S(A("CONS"), A("test:ks_db"), K(A("select instr(?1, 'scrub-secret') > 0, instr(?2, 'scrub-secret') > 0")), S(A("CONS"), S(A("COMP"), A("fs:read"), A("compile:prior_copy"), A("test:ks_db")), S(A("COMP"), A("fs:read"), A("test:ks_db"))))),
        S(A("COMP"), A("sqlite:program"), S(A("CONS"), A("test:ks_db"), K(S(S(A("exec"), A("PRAGMA secure_delete = ON; DELETE FROM _check_text; PRAGMA secure_delete = OFF")))))))));
+DOC("NO COPY OF A STORE KEEPS ITS TEXTS. <the old sealed value> with the fixture laid and _check_text holding, as a store recorded before a check kept no text that holds a value, a text with scrub-secret in it: the copy a merge changes (compile:merged_copy, of a store booted from the fixture into law-rs/merged), the copy a draft is checked over (compile:csdp_copy, an address naming law-rs and the copy`s directory law-rs/csdp) and the build of a check that edits the store (compile:copy_clear, as compile:ri_a1_edit makes it) each hold scrub-secret nowhere, while the store still does.");
+DEF("test:ks_copies",
+    S(A("COMP"), A("fp:and_all"), S(A("CONS"),
+       S(A("COMP"), A("eq"), S(A("CONS"), N(3), K(A("law-rs/merged/store.db")))),
+       S(A("COMP"), A("eq"), S(A("CONS"), N(4), K(A("law-rs/csdp/store.db")))),
+       S(A("COMP"), A("eq"), S(A("CONS"), N(6), K(S(S(A("0"), A("0"), A("0"), A("1"))))))),
+    S(A("CONS"),
+       A("test:ks_fixture"),
+       S(A("COMP"), A("sqlite:program"), S(A("CONS"), A("test:ks_db"), K(S(S(A("exec"), A("CREATE TABLE _check_text (path TEXT PRIMARY KEY, text TEXT)")), S(A("exec"), A("INSERT INTO _check_text VALUES ('law-rs/app.md', 'scrub-secret was kept here by a check of an older layout.')")))))),
+       S(A("COMP"), A("compile:merged_copy"), S(A("CONS"), S(A("CONS"), S(A("CONS"), S(A("CONS"), K(A("CELL")), K(A("state:booted_db")), A("test:ks_db"))), S(A("COMP"), A("fs:mkdir"), K(A("law-rs/merged")))))),
+       S(A("COMP"), A("compile:csdp_copy"), S(A("CONS"), K(A("store")), S(A("CONS"), K(A("a")), K(A("b")), K(A("law-rs")), K(A("d")), K(A("e")), K(A("f")), S(A("COMP"), A("fs:mkdir"), K(A("law-rs/csdp")))))),
+       S(A("COMP"), A("compile:copy_clear"), S(A("CONS"), A("test:ks_db"), K(A("law-rs/edit.db")))),
+       S(A("COMP"), A("sqlite:ask"), S(A("CONS"), A("test:ks_db"), K(A("select instr(?1, 'scrub-secret') > 0, instr(?2, 'scrub-secret') > 0, instr(?3, 'scrub-secret') > 0, instr(?4, 'scrub-secret') > 0")), S(A("CONS"), S(A("COMP"), A("fs:read"), K(A("law-rs/merged/store.db"))), S(A("COMP"), A("fs:read"), K(A("law-rs/csdp/store.db"))), S(A("COMP"), A("fs:read"), K(A("law-rs/edit.db"))), S(A("COMP"), A("fs:read"), A("test:ks_db"))))),
+       S(A("COMP"), A("sqlite:program"), S(A("CONS"), A("test:ks_db"), K(S(S(A("exec"), A("PRAGMA secure_delete = ON; DELETE FROM _check_text; PRAGMA secure_delete = OFF")))))))));
 DOC("<store, out, dirs, files, stamp> to what a whole check stands in for here: <whole, the stamp of the arguments it was handed>.");
 DEF("test:ks_whole",
     S(A("CONS"), K(A("whole")), N(5)));
@@ -7244,6 +7258,7 @@ DEF("test:reseal",
        S(A("COMP"), A("test:ks_detrun"), S(A("COMP"), A("test:ks_dseal"), K(S(A("Secret Reference"), A("old-secret"), A("store"))))),
        S(A("COMP"), A("test:ks_text"), A("test:ks_old")),
        S(A("COMP"), A("test:ks_scrub"), A("test:ks_old")),
+       S(A("COMP"), A("test:ks_copies"), A("test:ks_old")),
        S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("test:ks_try"), S(A("CONS"), A("test:ks_old"), K(A("")), K(S(A("two"), A("f"), A("new-secret"), A("Widget has Size."), A("s-b"))))), K(S(S(A("whole"), A("s-b")), S(A("1"), A("s-last")))))),
        S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("test:ks_try"), S(A("CONS"), A("test:ks_old"), K(A("INSERT INTO DomainConnectsToFederation VALUES ('d.g', 'd', ?1, NULL)")), K(S(A("two"), A("f"), A("new-secret"), A("Widget has Colour."), A("s-new"))))), K(S(S(A("whole"), A("s-new")), S(A("1"), A("s-last")))))),
        S(A("COMP"), S(A("COMP"), A("fp:and_all"), S(A("CONS"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(2), N(1)), K(A("T")))), S(A("COMP"), A("eq"), S(A("CONS"), N(2), K(S(A("0"), A("s-new"))))))), A("test:ks_try"), S(A("CONS"), A("test:ks_old"), K(A("")), K(S(A("two"), A("f"), A("new-secret"), A("Widget has Colour."), A("s-new"))))))));
