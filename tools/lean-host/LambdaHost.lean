@@ -28,6 +28,9 @@ import LambdaHost.Core.UCv
 import LambdaHost.Core.UCInc
 import LambdaHost.Core.UCr
 import LambdaHost.Core.Bridge
+import LambdaHost.Core.DedupSort
+import LambdaHost.Core.Dedup
+import LambdaHost.Core.DedupRuns
 import LambdaHost.Core.Root
 import LambdaHost.Core.Readings
 import LambdaHost.Core.Controls

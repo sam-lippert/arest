@@ -13,13 +13,15 @@ filter as flatten ∘ α(p → [id]; φ̄), an iteration as compositions. Its pr
 distl, distr, apndl, id, null, length) or lambda/base's definitions: concat is theta:flatten and member theta:member,
 read from lambda/base by DEFS_OF (with the definitions they call), so a change to them that changes their meaning
 fails this build. dedup is theta:dedup, which is not read here: a form that applies it is bridged under DedupSpec, the
-hypothesis that theta:dedup answers as the core's dedup does, which theta:dedup_fold and theta:dedup_sorted are still
-to be proved to meet.
+hypothesis that theta:dedup answers as the core's dedup does. LambdaHost.Core.DedupRuns proves theta:dedup meets it on
+every list of fewer than 2^63 - 1 members (Den_dedup) and that, unbounded, DedupSpec is false (not_dedupSpec): past
+that length theta:iota's count passes the mu's largest number.
 
 bridge: evF f x = some v gives Den f.toV x.toV = some v.toV, for a form that applies no dedup (Form.usesDedup) and,
 under DedupSpec, for any form. create, the uniqueness and mandatory constraints, rule derivation and one write's check
 apply none (createF_noDedup, incUC_noDedup), so their theorems hold under the mu outright (create_mu, compileUC_mu,
-incUC_mu); the verdict over a relation applies dedup and holds under DedupSpec (compileUCr_mu).
+incUC_mu); the verdict over a relation applies dedup and holds under DedupSpec (compileUCr_mu), and, with no
+hypothesis but the relation's size, in DedupRuns (compileUCr_mu_small).
 -/
 
 DEFS_OF("../../../../lambda/base", "theta:append_phi", "theta:keep_eq", "theta:filter_eq", "theta:member",
@@ -660,8 +662,7 @@ end mu
 
 /-- A table holding the lambda/base definitions the core names, as the runner's holds them among the others. It meets
 CoreDefs (coreTable_defs), so the theorems that need no more (create_mu, compileUC_mu, incUC_mu) are not vacuous; it
-holds no theta:dedup, so DedupSpec fails over it, and compileUCr_mu says nothing about it until theta:dedup is read
-here too. -/
+holds no theta:dedup, so DedupSpec fails over it. DedupRuns's dedupTable adds theta:dedup and what it calls. -/
 def coreTable : Defs :=
   (({} : Defs).insert "CONS" L.CONS |>.insert "CONST" L.CONST
     |>.insert "theta:append_phi" L.«theta:append_phi» |>.insert "theta:keep_eq" L.«theta:keep_eq»
