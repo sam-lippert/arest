@@ -713,7 +713,7 @@ DEF("compile:answer_store",
     S(A("CONS"), S(A("COMP"), A("implode"), S(A("CONS"), K(A("\n")), S(A("COMP"), A("cat"), S(A("CONS"), S(A("COMP"), A("compile:findings_text"), S(A("COMP"), N(2), N(1))), S(A("COMP"), A("apndl"), S(A("CONS"), S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("CONS"), K(A("relational map: ")), S(A("COMP"), A("ntoa"), S(A("COMP"), A("length"), N(2))), K(A(" artifacts, stamped ")), N(3)))), N(4))))))), N(5)));
 DOC("A VALUE THE READINGS STORE THROUGH A FUNCTION IS STORED THROUGH IT, BEFORE ANYTHING IS WRITTEN. core.md: `Object Type 'Secret Reference' is stored through Function 'crypt:encrypt'`. A .env holds compile-time plaintext secrets and they are never put in a .md; the fact types are in the .md and specify whether the field is encrypted. compile.js sealed such values before it wrote anything, and until this was lambda`s the compile refused a directory that held a .env. compile:sealed reads the marking the readings assert (Object Type is stored through Function), finds every value a population holds in a role that an Object Type so marked plays, has the host apply hook:write to each under the master key it holds (hook:seal answers only what hook:write made of the value, so the key is never a value lambda holds), and swaps each for that wherever it occurs in the design state -- which everything the compile writes is made from: the carriers, the relational map, the store and its records. It refuses, writing nothing, when there is a value to seal and no AREST_MASTER_KEY, when hook:write leaves a value as it was, and when a value it sealed is still in the design state as the carrier renders it, inside a longer atom as well; no refusal names a value. AND WHAT THE COMPILE PRINTS QUOTES NO .env SENTENCE: a finding about one says its shape (compile:findings_of_x), and nothing blanks a value by matching it.");
 DEF("compile:gate_store_full",
-    S(A("COMP"), S(A("COND"), S(A("COMP"), A("null"), N(2), N(1)), S(A("COMP"), A("compile:after_check_store"), A("apndr"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(2))), S(A("COMP"), A("compile:seal_refused"), N(1))), S(A("CONS"), S(A("COMP"), A("compile:sealed"), A("compile:checked")), A("compile:check_stamp"))));
+    S(A("COMP"), S(A("COND"), S(A("COMP"), A("null"), N(2), N(1)), S(A("COMP"), A("apndr"), S(A("CONS"), S(A("COMP"), A("compile:after_check_store"), A("apndr"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(2))), S(A("COMP"), N(3), N(1)))), S(A("COMP"), A("compile:seal_refused"), N(1))), S(A("CONS"), S(A("COMP"), A("compile:sealed"), A("compile:checked")), A("compile:check_stamp"))));
 DOC("A CHECK OVER WHAT THE LAST CHECK READ HAS NOTHING TO DO. Everything a check writes is a function of lambda, of the strict cell and of the readings it reads -- the files` names and texts (compile:file_rows: a file`s rows are a function of its name and its text and of nothing else) -- so a check whose three are those the last good check over the same store read answers what that check answered. It read every file again, mapped the schema again and compared every table with the store`s, to write nothing: on a large app an unchanged check took 99 s, 59 s of it the reader, 49 s the relational map and 86 s the in-place store stage under the profiler, which wrote no table. compile:check_stamp digests lambda`s text, the strict cell and each readings file`s path and text in compile:files order; compile:gate_store answers the last answer when the store is there and its _check_stamp row holds that stamp (not _check, which holds step 4`s constraint checks) -- the store is what a server boots from (store:schema_in reads its _defs), and the stamp is written into it after the store stage, so a store that holds the stamp is the one that check wrote -- and otherwise runs the check whole (compile:gate_store_full) and, when its answer is T, records the stamp with the answer. A refused check records nothing, so its readings are checked again. The stamp is a digest, so a .env`s plaintext is never written. Operand of compile:stamp_of: <lambda text, strict, <<path, text>, ...>>, pure; of compile:check_stamp, compile:stored_check and compile:unchanged: the check`s arguments <D, out dir, readings dirs>.");
 DEF("compile:stamp_of",
     S(A("COMP"), A("compile:stamp"), S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("COMP"), A("cat"), S(A("CONS"), S(A("CONS"), N(1), N(2)), S(A("COMP"), A("theta:flatten"), N(3))))))));
@@ -739,16 +739,124 @@ DEF("compile:chk_record",
 DEF("compile:chk_md",
     S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), A("id")), S(A("COMP"), A("theta:last3"), S(A("COMP"), A("chars"), A("compile:fname")))), K(A(".md")))));
 DEF("compile:record_check",
-    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(2), N(2)), K(A("T")))),
-       S(A("COMP"), N(3), S(A("CONS"), S(A("COMP"), A("sqlite:exec"), S(A("CONS"), S(A("COMP"), A("compile:check_db"), N(1)), S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("CONS"), K(A("create table if not exists _check_stamp(stamp text, answer text); delete from _check_stamp; insert into _check_stamp values(")), S(A("COMP"), A("sqlite:ql"), S(A("COMP"), A("compile:check_stamp"), N(1))), K(A(", ")), S(A("COMP"), A("sqlite:ql"), S(A("COMP"), N(1), N(2))), K(A(");"))))))), S(A("COMP"), A("compile:chk_record"), N(1)), N(2))),
-       N(2)));
+    S(A("COMP"), S(A("CONS"), N(1), N(2)), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(2), N(2)), K(A("T")))),
+       S(A("COMP"), N(4), S(A("CONS"), S(A("COMP"), A("compile:rs_record"), S(A("CONS"), S(A("COMP"), A("compile:check_db"), N(1)), N(1), S(A("COMP"), A("compile:rs_triples"), N(2)))), S(A("COMP"), A("sqlite:exec"), S(A("CONS"), S(A("COMP"), A("compile:check_db"), N(1)), S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("CONS"), K(A("create table if not exists _check_stamp(stamp text, answer text); delete from _check_stamp; insert into _check_stamp values(")), S(A("COMP"), A("sqlite:ql"), S(A("COMP"), A("compile:check_stamp"), N(1))), K(A(", ")), S(A("COMP"), A("sqlite:ql"), S(A("COMP"), N(1), N(2))), K(A(");"))))))), S(A("COMP"), A("compile:chk_record"), N(1)), N(2))),
+       N(2))));
 DEF("compile:gate_store",
     S(A("COND"), A("compile:unchanged"), A("compile:unchanged_answer"),
-       S(A("COMP"), A("compile:record_check"), S(A("CONS"), A("id"), A("compile:gate_store_full")))));
+       S(A("COND"), A("compile:reseal_ok"), A("compile:reseal"),
+          S(A("COMP"), A("compile:record_check"), S(A("CONS"), A("id"), A("compile:gate_store_full"))))));
 DEF("compile:run",
     S(A("COMP"), A("compile:gate_store"), A("compile:args")));
 DEF("compile:run_store",
     S(A("COMP"), A("compile:gate_store"), A("compile:args")));
+DOC("A KEY CHANGE IS A RESEAL. A secret lives in a .env at compile time and in the store only as what hook:write made of it under the master key, so a rotated secret, or a rotated AREST_MASTER_KEY, moves nothing of the readings; but the .env`s text is in the check`s stamp, so the stamp moved and the check was whole: every file read, the schema mapped and every table compared again, to change one column. A check that ends T records beside its stamp where each value it sealed came from (compile:rs_record, from the third of compile:sealed`s answer, <value, sealed, type> for each): _check_sealed holds <path, k, type, sealed> for each piece of a .env that is a value it sealed, the k-th of the .env`s text split at ' once its dotenv lines are dropped (read:env_text), k even, so between quotes; and _check_residue holds the stamp of what is left of the inputs (compile:rs_residue): lambda`s text, the strict cell and each file`s path and text, a .env`s with those pieces blanked -- '#' where a value it sealed came from no .env, so there is nothing to reseal from. A check whose stamp moved and whose residue did not (compile:rs_ready) differs from the last one only in the values those pieces hold and in the lines the reader drops, so it reads nothing else (compile:gate_store): each recorded value is sealed again from the .env as it stands, through hook:seal and so under the key the host holds now, and moved in one program (compile:rs_go) -- in every column its type plays and in its instance records (migrate:rekey), in the ledgers` rows, out of the statistics` samples -- with the files` stamps, the check`s stamp and _check_sealed recorded in the same program; the answer is the last check`s, said to be so. Where two pieces shared a value and now differ, a piece is empty, hook:write leaves a value as it was, or the program is refused, the check is whole, as before. Operand of compile:rs_record <db, the check`s arguments, <<value, sealed, type>, ...>>; of compile:rs_ready <db, arguments>; of compile:rs_go <db, arguments, the Function that seals <type, value, store>>, hook:seal for a check, which answers <answer, T>, or # where it wrote nothing.");
+DEF("compile:rs_files",
+    S(A("COND"), S(A("COMP"), A("lt"), S(A("CONS"), A("length"), K(N(4)))),
+       S(A("COMP"), S(A("ALPHA"), S(A("CONS"), A("compile:path"), A("compile:ftext"))), A("compile:files"), N(3)),
+       S(A("COMP"), S(A("ALPHA"), S(A("CONS"), S(A("COMP"), A("compile:path"), N(1)), N(2))), N(4))));
+DEF("compile:rs_env",
+    S(A("COMP"), A("read:endswith"), S(A("CONS"), K(S(A("/"), A("."), A("e"), A("n"), A("v"))), A("chars"))));
+DOC("<.env text> to its pieces split at ', each <piece, k>, of the text the reader reads (read:env_text).");
+DEF("compile:rs_segs",
+    S(A("COMP"), A("read:indexed"), A("fed:split"), S(A("CONS"), K(A("'")), A("read:env_text"))));
+DEF("compile:rs_recs",
+    S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("compile:rs_env"), N(1), N(1)),
+       S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), A("compile:rs_rec1")), A("distr"), S(A("CONS"), S(A("COMP"), A("compile:rs_segs"), N(2), N(1)), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(2)))),
+       K(PHI()))), A("distr")));
+DEF("compile:rs_rec1",
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("dec:mod"), S(A("CONS"), S(A("COMP"), N(2), N(1)), K(N(2)))), K(N(0)))),
+       S(A("COMP"), A("compile:rs_rec2"), S(A("CONS"), S(A("COMP"), N(1), N(2)), S(A("COMP"), N(2), N(1)), S(A("COMP"), A("theta:find_desc"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(2), N(2)))))),
+       K(PHI())));
+DEF("compile:rs_rec2",
+    S(A("COND"), S(A("COMP"), A("null"), N(3)), K(PHI()), S(A("CONS"), S(A("CONS"), N(1), S(A("COMP"), A("ntoa"), N(2)), S(A("COMP"), N(3), N(3)), S(A("COMP"), N(2), N(3))))));
+DOC("<<value, sealed, type>, ...>, records> to whether every value sealed came from a piece of a .env.");
+DEF("compile:rs_whole",
+    S(A("COMP"), A("fp:and_all"), S(A("ALPHA"), S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), N(2), N(1)), N(2)))), A("distr"), S(A("CONS"), N(1), S(A("COMP"), S(A("ALPHA"), N(4)), N(2)))));
+DEF("compile:rs_ks",
+    S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(2))), S(A("CONS"), S(A("COMP"), N(2), N(1))), K(PHI()))), A("distr")));
+DEF("compile:rs_blank",
+    S(A("COMP"), A("implode"), S(A("CONS"), K(A("'")), S(A("COMP"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), A("ntoa"), N(2), N(1)), N(2))), K(A("")), S(A("COMP"), N(1), N(1)))), A("distr"), S(A("CONS"), S(A("COMP"), A("compile:rs_segs"), N(1)), N(2))))));
+DEF("compile:rs_rfile",
+    S(A("COND"), S(A("COMP"), A("compile:rs_env"), N(1), N(1)),
+       S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), A("compile:rs_blank"), S(A("CONS"), S(A("COMP"), N(2), N(1)), S(A("COMP"), A("compile:rs_ks"), S(A("CONS"), N(2), S(A("COMP"), N(1), N(1))))))),
+       N(1)));
+DOC("<<path, text>, ...>, records> to the stamp of the inputs with each recorded piece of a .env blanked.");
+DEF("compile:rs_residue",
+    S(A("COMP"), A("compile:stamp_of"), S(A("CONS"), A("compile:lambda_text"), A("read:strict"), S(A("COMP"), S(A("ALPHA"), A("compile:rs_rfile")), A("distr")))));
+DEF("compile:rs_record",
+    S(A("COMP"), A("compile:rs_write"),
+       S(A("CONS"), N(1), N(4), S(A("COND"), S(A("COMP"), A("compile:rs_whole"), S(A("CONS"), N(2), N(4))), S(A("COMP"), A("compile:rs_residue"), S(A("CONS"), N(3), N(4))), K(A("#")))),
+       S(A("CONS"), N(1), N(2), N(3), S(A("COMP"), A("compile:rs_recs"), S(A("CONS"), N(3), N(2)))),
+       S(A("CONS"), N(1), N(3), S(A("COMP"), A("compile:rs_files"), N(2)))));
+DEF("compile:rs_write",
+    S(A("COMP"), A("sqlite:program"), S(A("CONS"), N(1), S(A("COMP"), A("cat"), S(A("CONS"),
+       K(S(S(A("exec"), A("create table if not exists _check_sealed(path text, k text, type text, sealed text)")), S(A("exec"), A("delete from _check_sealed")), S(A("exec"), A("create table if not exists _check_residue(stamp text)")), S(A("exec"), A("delete from _check_residue")))),
+       S(A("COMP"), A("cat"), S(A("CONS"),
+          S(A("COMP"), S(A("ALPHA"), S(A("CONS"), K(A("exec")), K(A("insert into _check_sealed values (?1, ?2, ?3, ?4)")), A("id"))), N(2)),
+          S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(3), K(A("#")))), K(PHI()), S(A("CONS"), S(A("CONS"), K(A("exec")), K(A("insert into _check_residue values (?1)")), S(A("CONS"), N(3))))))))))));
+DEF("compile:rs_recs_of",
+    S(A("COMP"), A("sqlite:ask"), S(A("CONS"), N(1), K(A("select path, k, type, sealed from _check_sealed")), K(PHI()))));
+DEF("compile:rs_ready",
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(1), A("sqlite:ask"), S(A("CONS"), N(1), K(A("select count(*) from sqlite_master where type = 'table' and name in ('_check_sealed', '_check_residue')")), K(PHI()))), K(A("2")))),
+       S(A("COMP"), A("compile:rs_ready2"), S(A("CONS"), N(1), N(2), A("compile:rs_recs_of"), S(A("COMP"), N(1), N(1), A("sqlite:ask"), S(A("CONS"), N(1), K(A("select coalesce((select stamp from _check_residue), '#')")), K(PHI()))), S(A("COMP"), A("compile:rs_files"), N(2)))),
+       K(A("F"))));
+DEF("compile:rs_ready2",
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(4), K(A("#")))), K(A("F")),
+       S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(4), S(A("COMP"), A("compile:rs_residue"), S(A("CONS"), N(5), N(3))))),
+          S(A("COMP"), A("compile:rs_fresh_ok"), A("compile:rs_news"), S(A("CONS"), N(5), N(3))),
+          K(A("F")))));
+DOC("<<<path, text>, ...>, records> to <type, sealed, the value its piece holds now> for each record.");
+DEF("compile:rs_news",
+    S(A("COMP"), S(A("ALPHA"), A("compile:rs_new1")), A("distr"), S(A("CONS"), N(2), N(1))));
+DEF("compile:rs_new1",
+    S(A("CONS"), S(A("COMP"), N(3), N(1)), S(A("COMP"), N(4), N(1)), S(A("COMP"), A("compile:rs_seg_at"), S(A("CONS"), S(A("COMP"), N(2), N(1)), S(A("COMP"), A("compile:rs_segs"), N(2), A("theta:find_desc"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(2)))))));
+DEF("compile:rs_seg_at",
+    S(A("COMP"), S(A("COND"), A("null"), K(A("#")), S(A("COMP"), N(1), N(1))), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("ntoa"), N(2), N(2)), N(1))), S(A("CONS"), N(2)), K(PHI()))), A("distl")));
+DEF("compile:rs_fresh_ok",
+    S(A("COMP"), A("and"), S(A("CONS"),
+       S(A("COMP"), A("fp:and_all"), S(A("ALPHA"), S(A("COMP"), A("compile:seal_ok"), N(3)))),
+       S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("length"), A("theta:dedup"), S(A("ALPHA"), N(2))), S(A("COMP"), A("length"), A("theta:dedup"), S(A("ALPHA"), S(A("CONS"), N(2), N(3)))))))));
+DEF("compile:rs_marking",
+    S(A("CONS"), S(A("CONS"), K(A("CELL")), K(A("ObjectTypeIsStoredThroughFunction")), S(A("COMP"), A("sqlite:ask"), S(A("CONS"), A("id"), K(A("select row ->> 0, row ->> 1 from _readings where ft = 'ObjectTypeIsStoredThroughFunction'")), K(PHI()))))));
+DEF("compile:rs_go",
+    S(A("COMP"), A("compile:rs_go1"), S(A("CONS"), N(1), N(2), N(3), S(A("COMP"), A("compile:rs_files"), N(2)))));
+DEF("compile:rs_go1",
+    S(A("COMP"), A("compile:rs_go2"), S(A("CONS"), N(1), N(2), N(4), S(A("COMP"), S(A("ALPHA"), A("compile:rs_seal1")), A("distr"), S(A("CONS"), S(A("COMP"), A("theta:dedup"), A("compile:rs_news"), S(A("CONS"), N(4), A("compile:rs_recs_of"))), S(A("CONS"), N(3), S(A("COMP"), A("compile:rs_marking"), N(1))))))));
+DEF("compile:rs_seal1",
+    S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(2), N(1)), S(A("COMP"), N(3), N(1)), S(A("COMP"), A("apply"), S(A("CONS"), S(A("COMP"), N(1), N(2)), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(3), N(1)), S(A("COMP"), N(2), N(2)))))));
+DEF("compile:rs_go2",
+    S(A("COND"), S(A("COMP"), A("not"), A("null"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(3), N(4))), S(A("CONS"), A("id")), K(PHI()))), N(4)), K(A("#")),
+       S(A("COMP"), A("compile:rs_go3"), S(A("CONS"), N(1), N(2), N(4), S(A("COMP"), N(1), N(1), A("sqlite:ask"), S(A("CONS"), N(1), K(A("select coalesce((select answer from _check_stamp), '')")), K(PHI()))), S(A("COMP"), A("sqlite:program"), S(A("CONS"), N(1), A("compile:rs_steps")))))));
+DOC("<db, arguments, <path, text>s, <type, old, new, sealed>s> to the program`s steps: each sealed value moved, then the records.");
+DEF("compile:rs_steps",
+    S(A("COMP"), A("cat"), S(A("CONS"),
+       S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), A("compile:rs_steps1")), A("distr"), S(A("CONS"), N(4), N(1))),
+       S(A("COMP"), A("apndr"), S(A("CONS"),
+          S(A("COMP"), S(A("ALPHA"), S(A("CONS"), K(A("exec")), K(A("update _check_files set stamp = ?1 where path = ?2")), S(A("CONS"), S(A("COMP"), A("compile:stamp"), N(2)), N(1)))), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("compile:rs_env"), N(1)), S(A("CONS"), A("id")), K(PHI()))), N(3)),
+          S(A("CONS"), K(A("exec")), K(A("update _check_stamp set stamp = ?1")), S(A("CONS"), S(A("COMP"), A("compile:check_stamp"), N(2)))))))));
+DEF("compile:rs_steps1",
+    S(A("COMP"), A("cat"), S(A("CONS"),
+       S(A("COMP"), A("migrate:rekey_steps"), S(A("CONS"), N(2), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(2), N(1)), S(A("COMP"), N(4), N(1)))),
+       S(A("COMP"), S(A("CONS"),
+          S(A("CONS"), K(A("exec")), K(A("update _readings set row = replace(row, ?1, ?2) where instr(row, ?1) > 0")), A("id")),
+          S(A("CONS"), K(A("exec")), K(A("update _derived set row = replace(row, ?1, ?2) where instr(row, ?1) > 0")), A("id"), K(A("select 1 from sqlite_master where name = '_derived'"))),
+          S(A("CONS"), K(A("exec")), K(A("delete from sqlite_stat4 where instr(sample, cast(?1 as blob)) > 0")), S(A("CONS"), N(1)), K(A("select 1 from sqlite_master where name = 'sqlite_stat4'"))),
+          S(A("CONS"), K(A("exec")), K(A("update _check_sealed set sealed = ?2 where sealed = ?1")), A("id"))),
+          S(A("CONS"), S(A("COMP"), N(2), N(1)), S(A("COMP"), N(4), N(1)))))));
+DEF("compile:rs_go3",
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(5)), K(A("committed")))),
+       S(A("CONS"), S(A("COMP"), A("implode"), S(A("CONS"), K(A("\n")), S(A("CONS"), S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("CONS"), K(A("resealed: lambda and the readings are what the last check read but for the values its .env seals, so ")), S(A("COMP"), A("ntoa"), A("length"), N(3)), K(A(" sealed value(s) were sealed again under the key held now, nothing else was read, and its answer stands (stamp ")), S(A("COMP"), A("compile:check_stamp"), N(2)), K(A(")"))))), N(4)))), K(A("T"))),
+       K(A("#"))));
+DEF("compile:reseal_ok",
+    S(A("COND"), S(A("COMP"), A("null"), A("compile:stored_check")), K(A("F")),
+       S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("crypt:keyed"), K(A("F")))), K(A("F")),
+          S(A("COMP"), A("compile:rs_ready"), S(A("CONS"), A("compile:check_db"), A("id"))))));
+DEF("compile:reseal",
+    S(A("COMP"), S(A("COND"), S(A("COMP"), A("atom"), N(2)), S(A("COMP"), A("compile:record_check"), S(A("CONS"), A("id"), A("compile:gate_store_full")), N(1)), N(2)),
+       S(A("CONS"), A("id"), S(A("COMP"), A("compile:rs_go"), S(A("CONS"), A("compile:check_db"), A("id"), K(A("hook:seal")))))));
+DEF("compile:rs_triples",
+    S(A("COND"), S(A("COMP"), A("lt"), S(A("CONS"), A("length"), K(N(3)))), K(PHI()), N(3)));
 DOC("<x, rows> to the rows whose place 1 is x.");
 DEF("compile:fd_at1",
     S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(2)), N(1))), S(A("CONS"), N(2)), K(PHI()))), A("distl")));
@@ -1302,8 +1410,8 @@ DEF("compile:seal_cell",
 DEF("compile:seal_ok",
     S(A("COND"), A("null"), K(A("F")), S(A("COND"), A("atom"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A("#")))), K(A("F")), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A("")))), K(A("F")), K(A("T")))), K(A("F")))));
 DEF("compile:sealed2",
-    S(A("COND"), S(A("COMP"), A("null"), N(2), N(2)), S(A("CONS"), N(1), K(PHI())),
-       S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("crypt:keyed"), K(A("F")))), S(A("CONS"), N(1), S(A("CONS"), S(A("COMP"), A("compile:seal_nokey"), N(2), N(2)))),
+    S(A("COND"), S(A("COMP"), A("null"), N(2), N(2)), S(A("CONS"), N(1), K(PHI()), K(PHI())),
+       S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("crypt:keyed"), K(A("F")))), S(A("CONS"), N(1), S(A("CONS"), S(A("COMP"), A("compile:seal_nokey"), N(2), N(2))), K(PHI())),
           S(A("COMP"), A("compile:sealed3"), S(A("CONS"), N(1), S(A("COMP"), N(1), N(2)), S(A("COMP"), N(2), N(2)))))));
 DEF("compile:seal_names",
     S(A("COMP"), A("implode"), S(A("CONS"), K(A(", ")), S(A("COMP"), S(A("ALPHA"), S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("CONS"), K(A("'")), A("id"), K(A("'")))))), A("theta:dedup")))));
@@ -1323,7 +1431,8 @@ DEF("compile:swap",
        S(A("COMP"), S(A("ALPHA"), A("compile:swap")), A("distr"))));
 DEF("compile:sealed5",
     S(A("CONS"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(2), N(1)), S(A("COMP"), N(3), N(1)), S(A("CONS"), N(4), S(A("COMP"), N(2), N(4), N(1)))),
-       S(A("COMP"), A("cat"), S(A("CONS"), S(A("COMP"), A("compile:seal_unchanged"), N(3)), S(A("COMP"), A("compile:seal_left"), S(A("CONS"), N(2), S(A("COMP"), A("compile:carrier_text"), N(4))))))));
+       S(A("COMP"), A("cat"), S(A("CONS"), S(A("COMP"), A("compile:seal_unchanged"), N(3)), S(A("COMP"), A("compile:seal_left"), S(A("CONS"), N(2), S(A("COMP"), A("compile:carrier_text"), N(4)))))),
+       N(3)));
 DEF("compile:seal_unchanged",
     S(A("COMP"), S(A("COND"), A("null"), K(PHI()), S(A("CONS"), S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("CONS"), K(A("hook:write left a value of ")), A("compile:seal_names"), K(A(" as it was"))))))), S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(1), N(2))), S(A("CONS"), N(3)), K(PHI()))))));
 DEF("compile:seal_left",
