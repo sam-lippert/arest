@@ -140,19 +140,10 @@ theorem schemaOf_WF (objs : List Verbalization.Obj) : WF (schemaOf objs) := by
       · simp at hm
     · simp at hm
 
-/-- A schema read from readings names no grant fact type: an app designates the fact type that answers authorization
-by an instance fact of the app, which no verbalization of this fragment declares. -/
-theorem schemaOf_grant (objs : List Verbalization.Obj) : (schemaOf objs).grant = none := by
-  simp [schemaOf]
-
-/-- So no rule of a schema read from readings derives its grant fact type. -/
-theorem schemaOf_grantAsserted (objs : List Verbalization.Obj) : GrantAsserted (schemaOf objs) := by
-  intro g hg; rw [schemaOf_grant] at hg; cases hg
-
 /-- The objects' schema population is accepted, and read back as their schema. -/
 theorem readC?_schemaOf (objs : List Verbalization.Obj) :
     readC? (describeC (schemaOf objs)) = some (schemaOf objs) :=
-  readC?_describeC _ (schemaOf_WF objs) (schemaOf_grantAsserted objs)
+  readC?_describeC _ (schemaOf_WF objs)
 
 /-- Each parsed object is what its primary reading parses to (Proposition 1's round trip). -/
 theorem parse_primary (S : Segmenter) {t : List Verbalization.Tok} {o : Verbalization.Obj}

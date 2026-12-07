@@ -22,13 +22,11 @@ namespace Core
 abbrev Rule := String × String × String
 
 /-- A schema over binary fact types: its uniqueness constraints ⟨fact type, positions⟩, its mandatory constraints
-⟨played roles, fact type, position⟩, its rules, and the fact type whose facts ⟨caller, fact type⟩ grant a caller the
-links of a fact type, where it names one. -/
+⟨played roles, fact type, position⟩, and its rules. -/
 structure CSchema where
   ucs : List (String × List Nat)
   mcs : List (List (String × Nat) × String × Nat)
   rules : List Rule
-  grant : Option String := none
 
 /-- Every fact has two values. -/
 def AllBin (P : List Fact) : Prop := ∀ f ∈ P, f.2.length = 2

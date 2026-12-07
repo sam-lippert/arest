@@ -1,0 +1,179 @@
+import LambdaHost.Core.Root
+/-
+WHO MAY READ AND WHO MAY FIRE IS READ OFF THE POPULATION. An app designates the fact type that answers authorization by
+an instance fact of the app, `App answers authorization with Fact Type` (designFT), held in its population as any
+fact is; the schema does not name it. The engine reads that designation off the population a request is answered over
+(auth:authorized), and so does this module, off the population an app commits.
+
+A grant is a fact ⟨caller, operation⟩ of a designated fact type (grantRows). Reading and firing are different
+operations, as in the engine: reading is the operation readOp ("GET", the operation auth:op_of_link gives a navigation
+link), and firing a transition is the operation of its label, its event (Core.Controls). Where the population holds no
+designation the app is open, as an app that designates no authorization fact type is (auth:default_policy): every
+caller may read and fire. Where it holds one, the empty caller holds no permission, as the engine's gate refuses it,
+and any other caller may read exactly where it holds ⟨caller, readOp⟩ (mayRead). The engine reads the first
+designation fact; here every designation fact held is read, which is the same where the app holds at most one. Only
+binary designations, ⟨caller, operation⟩, are modelled: a unary one (permission inherent to the user) and a ternary one
+(an operation on a resource) are out of scope.
+
+A rule may derive grants, as an app grants authorization by rules over its designated fact type. Where no rule derives
+the designation fact type or a designated fact type (GrantsAsserted), every round leaves the designation and the
+grants as they were (grantRows_iter), so the grants of what an app commits are those of the population and the input.
+-/
+namespace Core
+open Mu Algebra
+
+/-- The fact type whose facts ⟨app, fact type⟩ designate the fact type that answers authorization. -/
+def designFT : String := "AppAnswersAuthorizationWithFactType"
+
+/-- The operation of reading, as the engine names a navigation link's (auth:op_of_link). -/
+def readOp : String := "GET"
+
+/-- The designation facts a population holds. -/
+def designRows (M : List Fact) : List (List String) := ofType M designFT
+
+/-- The grants a population holds: the facts of every fact type it designates. -/
+def grantRows (M : List Fact) : List (List String) := (designRows M).flatMap fun r => ofType M (r.getD 1 "")
+
+/-- Whether the caller may read: every caller where no designation is held; otherwise a caller other than the empty one
+holding ⟨caller, readOp⟩. -/
+def mayRead (c : String) (M : List Fact) : Bool :=
+  (designRows M).isEmpty || (c != "" && (grantRows M).contains [c, readOp])
+
+/-! ## Grants that no rule derives -/
+
+/-- A round adds no fact of a fact type no rule derives. -/
+theorem ofType_step_notDerived (R : List Rule) (Q : List Fact) (ft : String) (h : ∀ ru ∈ R, ru.2.2 ≠ ft) :
+    ofType (stepSpec R Q) ft = ofType Q ft := by
+  have : (R.flatMap (derivedOf Q)).filter (·.1 == ft) = [] := by
+    rw [List.filter_eq_nil_iff]
+    intro x hx
+    obtain ⟨ru, hru, hx⟩ := List.mem_flatMap.mp hx
+    obtain ⟨ac, _, rfl⟩ := List.mem_map.mp hx
+    simpa using h ru hru
+  simp only [stepSpec, ofType, List.filter_append, this, List.append_nil]
+
+theorem ofType_iter_notDerived (R : List Rule) (ft : String) (h : ∀ ru ∈ R, ru.2.2 ≠ ft) :
+    ∀ (n : Nat) (P : List Fact), ofType (iterSpec R n P) ft = ofType P ft
+  | 0, _ => rfl
+  | n + 1, P => (ofType_step_notDerived R _ ft h).trans (ofType_iter_notDerived R ft h n P)
+
+/-- No rule derives the designation fact type or a fact type the population designates. -/
+def GrantsAsserted (R : List Rule) (P : List Fact) : Prop :=
+  ∀ ru ∈ R, ru.2.2 ≠ designFT ∧ ∀ r ∈ designRows P, ru.2.2 ≠ r.getD 1 ""
+
+theorem flatMap_congr_mem {α β : Type} (f g : α → List β) :
+    ∀ xs : List α, (∀ x ∈ xs, f x = g x) → xs.flatMap f = xs.flatMap g
+  | [], _ => rfl
+  | x :: xs, h => by
+    rw [List.flatMap_cons, List.flatMap_cons, h x (by simp),
+      flatMap_congr_mem f g xs (fun y hy => h y (by simp [hy]))]
+
+/-- Where no rule derives them, the designation and the grants after any rounds are the population's. -/
+theorem grantRows_iter (R : List Rule) (P : List Fact) (h : GrantsAsserted R P) (n : Nat) :
+    designRows (iterSpec R n P) = designRows P ∧ grantRows (iterSpec R n P) = grantRows P := by
+  have hd : designRows (iterSpec R n P) = designRows P :=
+    ofType_iter_notDerived R designFT (fun ru hr => (h ru hr).1) n P
+  refine ⟨hd, ?_⟩
+  unfold grantRows
+  rw [hd]
+  exact flatMap_congr_mem _ _ _ fun r hr => ofType_iter_notDerived R _ (fun ru hru => (h ru hru).2 r hr) n P
+
+theorem mayRead_iter (R : List Rule) (P : List Fact) (h : GrantsAsserted R P) (n : Nat) (c : String) :
+    mayRead c (iterSpec R n P) = mayRead c P := by
+  obtain ⟨hd, hg⟩ := grantRows_iter R P h n
+  simp only [mayRead, hd, hg]
+
+/-! ## The read test as a form -/
+
+theorem member_rows (x : List String) (ys : List (List String)) :
+    prim "member" (.q [row x, .q (ys.map row)]) = some (tv (ys.contains x)) := by
+  simp only [prim]
+  congr 2
+  induction ys with
+  | nil => rfl
+  | cons y ys ih => rw [List.map_cons, List.any_cons, List.contains_cons, ← ih, beq_rows]
+
+/-- A population's facts, each as the row of its fact type and values. -/
+theorem popObj_rows (M : List Fact) : popObj M = .q ((M.map fun f => f.1 :: f.2).map row) := by
+  simp [popObj, List.map_map, Function.comp_def, Fact.obj, row]
+
+theorem contains_ofType (M : List Fact) (g : String) (x : List String) :
+    (ofType M g).contains x = (M.map fun f => f.1 :: f.2).contains (g :: x) := by
+  rw [Bool.eq_iff_iff, List.contains_iff_mem, List.contains_iff_mem]
+  simp only [ofType, List.mem_map, List.mem_filter, beq_iff_eq]
+  constructor
+  · rintro ⟨f, ⟨hf, rfl⟩, rfl⟩; exact ⟨f, hf, rfl⟩
+  · rintro ⟨f, hf, he⟩
+    injection he with h1 h2
+    exact ⟨f, ⟨hf, h1⟩, h2⟩
+
+theorem contains_grantRows (M : List Fact) (x : List String) :
+    (grantRows M).contains x = (designRows M).any fun r => (ofType M (r.getD 1 "")).contains x := by
+  rw [Bool.eq_iff_iff, List.contains_iff_mem, List.any_eq_true]
+  simp only [grantRows, List.mem_flatMap, List.contains_iff_mem]
+
+theorem not_isEmpty_filter {α : Type} (l : List α) (p : α → Bool) : (!(l.filter p).isEmpty) = l.any p := by
+  induction l with
+  | nil => rfl
+  | cons a l ih => cases hp : p a <;> simp [hp, ih]
+
+/-- On ⟨a designation row, the population⟩: whether the population holds ⟨caller, readOp⟩ of the designated fact type. -/
+def okT (c : String) : Form :=
+  .comp (.prim "member")
+    (.pair (.comp (.prim "apndl") (.pair (.comp (.sel 2) (.sel 1)) (.const (row [c, readOp])))) (.sel 2))
+
+/-- On the population: the designation rows under which the caller holds ⟨caller, readOp⟩, each with the population. -/
+def witnessF (c : String) : Form :=
+  .comp (.filter (okT c)) (.comp (.prim "distr") (.pair (rowsF designFT) (.prim "id")))
+
+/-- On the population: whether the caller may read, the designation and the caller's grant tested once. -/
+def allowF (c : String) : Form :=
+  .cond (.comp (.prim "null") (rowsF designFT)) (.const T)
+    (if c = "" then .const F else .comp (.prim "not") (.comp (.prim "null") (witnessF c)))
+
+theorem okT_val (c : String) (r : List String) (hr : r.length = 2) (M : List Fact) :
+    evF (okT c) (.q [row r, popObj M]) =
+      some (tv ((M.map fun f => f.1 :: f.2).contains (r.getD 1 "" :: [c, readOp]))) := by
+  match r, hr with
+  | [a, g], _ =>
+    have e1 : evF (.comp (.sel 2) (.sel 1)) (.q [row [a, g], popObj M]) = some (.a g) := rfl
+    have e2 : evF (.sel 2) (.q [row [a, g], popObj M]) = some (popObj M) := rfl
+    simp only [okT, evF_comp, evF_pair, e1, e2, evF_const, Option.bind_some, evF_prim]
+    rw [popObj_rows]
+    exact member_rows (g :: [c, readOp]) _
+
+theorem witness_correct (c : String) (M : List Fact) (h : Binary M designFT) :
+    evF (witnessF c) (popObj M) = some (.q (((designRows M).filter fun r =>
+      (M.map fun f => f.1 :: f.2).contains (r.getD 1 "" :: [c, readOp])).map fun r => .q [row r, popObj M])) := by
+  rw [witnessF, evF_comp, evF_comp, evF_pair, rows_correct, Option.bind_some, evF_prim, prim_id, Option.bind_some,
+    Option.bind_some, evF_prim, prim_distr, Option.bind_some, List.map_map, evF_filter _ _ (by
+      intro y hy
+      obtain ⟨r, hr, rfl⟩ := List.mem_map.mp hy
+      show (evF (okT c) (.q [row r, popObj M])).isSome = true
+      rw [okT_val c r (h r hr)]; rfl), List.filter_map]
+  congr 3
+  apply List.filter_congr
+  intro r hr
+  show holds (evF (okT c) (.q [row r, popObj M])) = _
+  rw [okT_val c r (h r hr), holds_tv]
+
+/-- The read test answers whether the caller may read, on every population whose designation facts are binary. -/
+theorem allow_correct (c : String) (M : List Fact) (h : Binary M designFT) :
+    evF (allowF c) (popObj M) = some (tv (mayRead c M)) := by
+  have hn : evF (.comp (.prim "null") (rowsF designFT)) (popObj M) = some (tv (designRows M).isEmpty) := by
+    rw [evF_comp, rows_correct, Option.bind_some, evF_prim, prim_null, List.isEmpty_map]; rfl
+  unfold allowF mayRead
+  cases he : (designRows M).isEmpty
+  · rw [he] at hn
+    rw [evF_cond_F _ _ _ _ hn]
+    by_cases hc : c = ""
+    · simp only [hc, ↓reduceIte, evF_const]; rfl
+    · have hc' : (c != "") = true := bne_iff_ne.mpr hc
+      simp only [hc, ↓reduceIte, evF_comp, witness_correct c M h, Option.bind_some, evF_prim, prim_null,
+        List.isEmpty_map, prim_not, not_isEmpty_filter, Bool.false_or, contains_grantRows, contains_ofType, hc',
+        Bool.true_and]
+  · rw [he] at hn
+    rw [evF_cond_T _ _ _ _ hn, evF_const]
+    rfl
+
+end Core

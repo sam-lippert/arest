@@ -33,5 +33,6 @@ import LambdaHost.Core.Dedup
 import LambdaHost.Core.DedupRuns
 import LambdaHost.Core.Root
 import LambdaHost.Core.Readings
+import LambdaHost.Core.Grant
 import LambdaHost.Core.Controls
 import LambdaHost.Core.Represent
