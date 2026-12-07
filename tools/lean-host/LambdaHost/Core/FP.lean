@@ -296,6 +296,7 @@ theorem agree_val (x y : List String) (k : Nat) :
   rw [h1, Option.bind_some, evF_sel, Nat.add_sub_cancel, row_get]
   cases hx : x[k]? <;> cases hy : y[k]? <;> simp [evF_prim, prim_eq, beq_atoms]
 
+set_option linter.unusedSimpArgs false in
 /-- The test: defined where both rows have every spanned position, and then whether they differ and agree there. -/
 theorem test_val (x y : List String) : ∀ ks : List Nat,
     evF (testF ks) (pairObj (x, y)) =

@@ -93,7 +93,7 @@ for h in $hosts; do
     (cd "$root/tools/lean-host" && $lake exe proof-axioms) > "$out/lean.axioms.out" 2>&1
     n=$(sed -n 's/^theorems \([0-9]*\) holes .*/\1/p' "$out/lean.axioms.out")
     holes=$(sed -n 's/^theorems [0-9]* holes \([0-9]*\)$/\1/p' "$out/lean.axioms.out")
-    sorries=$(cat "$root/tools/lean-host/LambdaHost"/*.lean | grep -cE '\bsorry\b')
+    sorries=$(find "$root/tools/lean-host/LambdaHost" -name '*.lean' -exec cat {} + | grep -cE '\bsorry\b')
     if [ -z "$n" ] || [ -z "$holes" ]; then
       printf "%-6s %-7s %6s %6s %8s\n" lean proofs FAILED 0 "$(( $(date +%s) - s ))"
     else
