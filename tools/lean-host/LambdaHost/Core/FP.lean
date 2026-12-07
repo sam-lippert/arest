@@ -6,6 +6,11 @@ recurses on the form, which is finite, so a form with no named definition is tot
 through named definitions comes in a later layer, with fuel, as the paper's Lemma 1 bounds it. A form is emitted as
 an object (Form.obj): the sequence whose head names its controlling operator, which a host applies by metacomposition.
 
+evF is as strict as lambda's mu (Core.Bridge proves the mu answers what evF answers): a selector counts from 1, so
+selector 0 is ⊥; a filter applies its test to every member, so a test that is ⊥ on any member makes the filter ⊥,
+as lambda's filter, flatten ∘ α(p → [id]; φ̄), is. A theorem over a filter therefore says its test answers on the
+members it is given (evF_filter's hypothesis), which is where an arity hypothesis enters (compileUC_correct).
+
 A uniqueness constraint compiles to a form (compileUC): the facts of its fact type paired with each other, kept where
 they differ and agree on every spanned position. That form is the constraint's lambda; compileUC_correct says it means
 exactly the constraint.
@@ -87,14 +92,14 @@ def holds (r : Option Obj) : Bool := match r with
 /-- The meaning of a form. -/
 def evF : Form → Obj → Option Obj
   | .prim p, x => prim p x
-  | .sel k, .q xs => xs[k - 1]?
+  | .sel k, .q xs => if k = 0 then none else xs[k - 1]?
   | .sel _, _ => none
   | .const c, _ => some c
   | .comp f g, x => (evF g x).bind (evF f)
   | .pair f g, x => do let u ← evF f x; let v ← evF g x; pure (.q [u, v])
   | .alpha f, .q xs => (xs.mapM (evF f)).map .q
   | .alpha _, _ => none
-  | .filter p, .q xs => some (.q (xs.filter fun y => holds (evF p y)))
+  | .filter p, .q xs => (xs.mapM (evF p)).map fun bs => .q (((xs.zip bs).filter fun yb => holds (some yb.2)).map (·.1))
   | .filter _, _ => none
   | .cond p f g, x => match evF p x with
     | some (.a "T") => evF f x
@@ -155,9 +160,43 @@ theorem evF_comp (f g : Form) (x : Obj) : evF (.comp f g) x = (evF g x).bind (ev
 theorem evF_pair (f g : Form) (x : Obj) :
     evF (.pair f g) x = (evF f x).bind fun u => (evF g x).bind fun v => some (.q [u, v]) := rfl
 theorem evF_alpha (f : Form) (xs : List Obj) : evF (.alpha f) (.q xs) = (xs.mapM (evF f)).map .q := rfl
-theorem evF_filter (p : Form) (xs : List Obj) :
-    evF (.filter p) (.q xs) = some (.q (xs.filter fun y => holds (evF p y))) := rfl
-theorem evF_sel (k : Nat) (xs : List Obj) : evF (.sel k) (.q xs) = xs[k - 1]? := rfl
+theorem evF_filter_def (p : Form) (xs : List Obj) : evF (.filter p) (.q xs) =
+    (xs.mapM (evF p)).map fun bs => .q (((xs.zip bs).filter fun yb => holds (some yb.2)).map (·.1)) := rfl
+
+/-- Keeping the members a test answers T for, where the test answers on every member, is filtering by it. -/
+theorem zip_filter_mapM (p : Obj → Option Obj) :
+    ∀ xs : List Obj, (∀ y ∈ xs, (p y).isSome) →
+      (xs.mapM p).map (fun bs => ((xs.zip bs).filter fun yb => holds (some yb.2)).map (·.1)) =
+        some (xs.filter fun y => holds (p y))
+  | [], _ => rfl
+  | y :: ys, h => by
+    obtain ⟨b, hb⟩ := Option.isSome_iff_exists.mp (h y (by simp))
+    have ih := zip_filter_mapM p ys (fun z hz => h z (by simp [hz]))
+    obtain ⟨bs, hbs⟩ : ∃ bs, ys.mapM p = some bs := by
+      cases hm : ys.mapM p with
+      | none => rw [hm] at ih; cases ih
+      | some bs => exact ⟨bs, rfl⟩
+    rw [hbs] at ih
+    simp only [Option.map_some, Option.some.injEq] at ih
+    have hm : (y :: ys).mapM p = some (b :: bs) := by simp [List.mapM_cons, hb, hbs]
+    rw [hm]
+    simp only [Option.map_some, List.zip_cons_cons, List.filter_cons, hb]
+    split <;> simp [ih]
+
+/-- A filter whose test answers on every member keeps the members it answers T for. A test that answers ⊥ on any
+member makes the filter ⊥, as lambda's filter is: flatten ∘ α(p → [id]; φ̄) applies p to every member. -/
+theorem evF_filter (p : Form) (xs : List Obj) (h : ∀ y ∈ xs, (evF p y).isSome) :
+    evF (.filter p) (.q xs) = some (.q (xs.filter fun y => holds (evF p y))) := by
+  have hz := zip_filter_mapM (evF p) xs h
+  rw [evF_filter_def]
+  cases hm : xs.mapM (evF p) with
+  | none => rw [hm] at hz; cases hz
+  | some bs =>
+    rw [hm, Option.map_some, Option.some.injEq] at hz
+    rw [Option.map_some, hz]
+theorem evF_sel (k : Nat) [hk : NeZero k] (xs : List Obj) : evF (.sel k) (.q xs) = xs[k - 1]? := by
+  simp [evF, hk.ne]
+theorem evF_sel0 (x : Obj) : evF (.sel 0) x = none := by cases x <;> rfl
 theorem evF_iter0 (f : Form) (x : Obj) : evF (.iter 0 f) x = some x := rfl
 theorem evF_iter_succ (n : Nat) (f : Form) (x : Obj) :
     evF (.iter (n + 1) f) x = (evF (.iter n f) x).bind (evF f) := rfl
@@ -199,13 +238,18 @@ theorem holds_tv (b : Bool) : holds (some (tv b)) = b := by cases b <;> rfl
 
 theorem rows_correct (P : List Fact) (ft : String) :
     evF (rowsF ft) (popObj P) = some (.q ((ofType P ft).map row)) := by
-  have hp : ∀ f : Fact, holds (evF (.comp (.prim "eq") (.pair (.sel 1) (.const (.a ft)))) f.obj) = (f.1 == ft) := by
+  have hv : ∀ f : Fact, evF (.comp (.prim "eq") (.pair (.sel 1) (.const (.a ft)))) f.obj = some (tv (f.1 == ft)) := by
     intro f
     rw [evF_comp, evF_pair]
     simp only [Fact.obj, evF_sel, evF_const, Nat.sub_self, List.getElem?_cons_zero, Option.bind_some]
-    rw [evF_prim, prim_eq, holds_tv]
+    rw [evF_prim, prim_eq]
     rfl
-  rw [rowsF, evF_comp, popObj, evF_filter, Option.bind_some, evF_alpha]
+  have hp : ∀ f : Fact, holds (evF (.comp (.prim "eq") (.pair (.sel 1) (.const (.a ft)))) f.obj) = (f.1 == ft) := by
+    intro f; rw [hv, holds_tv]
+  rw [rowsF, evF_comp, popObj, evF_filter _ _ (by
+    intro y hy
+    obtain ⟨f, _, rfl⟩ := List.mem_map.mp hy
+    rw [hv]; rfl), Option.bind_some, evF_alpha]
   rw [List.filter_map]
   have hc : ((fun y => holds (evF (.comp (.prim "eq") (.pair (.sel 1) (.const (.a ft)))) y)) ∘ Fact.obj) =
       fun f : Fact => f.1 == ft := by funext f; exact hp f
@@ -297,10 +341,26 @@ theorem test_holds (x y : List String) (ks : List Nat) :
       cases hx : x[k]? <;> cases hy : y[k]? <;> simp_all
     rw [this, Bool.and_false]
 
+/-- A population has every fact of a fact type at least as long as a position, for the roles a constraint reads. -/
+def Arity (P : List Fact) (ft : String) (k : Nat) : Prop := ∀ r ∈ ofType P ft, k < r.length
+
 /-- The compiled uniqueness constraint answers exactly its violations, over any population. -/
-theorem compileUC_correct (P : List Fact) (ft : String) (ks : List Nat) :
+theorem compileUC_correct (P : List Fact) (ft : String) (ks : List Nat) (ha : ∀ k ∈ ks, Arity P ft k) :
     evF (compileUC ft ks) (popObj P) = some (.q ((ucSpec P ft ks).map pairObj)) := by
-  rw [compileUC, evF_comp, pairs_correct _ _ _ (rows_correct P ft), Option.bind_some, evF_filter]
+  rw [compileUC, evF_comp, pairs_correct _ _ _ (rows_correct P ft), Option.bind_some, evF_filter _ _ (by
+    intro o ho
+    obtain ⟨a, haa, hoa⟩ := List.mem_flatMap.mp ho
+    obtain ⟨b, hbb, rfl⟩ := List.mem_map.mp hoa
+    obtain ⟨x, hx, rfl⟩ := List.mem_map.mp haa
+    obtain ⟨y, hy, rfl⟩ := List.mem_map.mp hbb
+    have hall : ks.all (fun k => (x[k]?).isSome && (y[k]?).isSome) = true := by
+      apply List.all_eq_true.mpr
+      intro k hk
+      simp [List.getElem?_eq_getElem (ha k hk x hx), List.getElem?_eq_getElem (ha k hk y hy)]
+    have := test_val x y ks
+    simp only [hall, ↓reduceIte] at this
+    show (evF (testF ks) (pairObj (x, y))).isSome = true
+    rw [this]; rfl)]
   congr 2
   have hp : (((ofType P ft).map row).flatMap fun a => ((ofType P ft).map row).map fun b => Obj.q [a, b]) =
       ((ofType P ft).flatMap fun x => (ofType P ft).map fun y => (x, y)).map pairObj := by
@@ -327,9 +387,6 @@ def compileMC (plays : List (String × Nat)) (ft : String) (k : Nat) : Form :=
   .comp (.alpha (.sel 1))
     (.comp (.filter (.comp (.prim "not") (.prim "member")))
       (.comp (.prim "distr") (.pair (catF (plays.map fun (f, p) => colF f p)) (colF ft k))))
-
-/-- A population has every fact of a fact type at least as long as a position, for the roles a constraint reads. -/
-def Arity (P : List Fact) (ft : String) (k : Nat) : Prop := ∀ r ∈ ofType P ft, k < r.length
 
 /-- What it should answer: the players of the roles `plays`, in order, that do not play the mandatory role. -/
 def mcSpec (P : List Fact) (plays : List (String × Nat)) (ft : String) (k : Nat) : List String :=
@@ -394,7 +451,12 @@ theorem compileMC_correct (P : List Fact) (plays : List (String × Nat)) (ft : S
   rw [compileMC, evF_comp, evF_comp, evF_comp, evF_pair]
   have hpl : (plays.map fun (f, p) => colF f p) = plays.map fun x => colF x.1 x.2 := rfl
   rw [hpl, hc, Option.bind_some, col_correct P ft k hk, Option.bind_some, Option.bind_some, evF_prim, prim_distr,
-    Option.bind_some, evF_filter, Option.bind_some, evF_alpha]
+    Option.bind_some, evF_filter _ _ (by
+      intro y hy
+      obtain ⟨_, hc, rfl⟩ := List.mem_map.mp hy
+      obtain ⟨c, _, rfl⟩ := List.mem_map.mp hc
+      simp only [evF_comp, evF_prim, member_atoms, Option.bind_some, prim_not]
+      rfl), Option.bind_some, evF_alpha]
   rw [List.filter_map, List.mapM_map]
   rw [mapM_some (evF (.sel 1) ∘ fun y => Obj.q [y, .q (((ofType P ft).filterMap (·[k]?)).map .a)]) id]
   · simp only [List.map_id, mcSpec, Option.map_some]

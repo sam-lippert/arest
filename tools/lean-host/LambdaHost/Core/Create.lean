@@ -146,8 +146,9 @@ theorem valid_correct (S : CSchema) (hS : WF S) (P : List Fact) (h : AllBin P) :
     (by
       intro fb hfb
       rcases List.mem_append.mp hfb with hu | hm
-      · obtain ⟨u, _, rfl⟩ := List.mem_map.mp hu
-        rw [evF_comp, compileUC_correct, Option.bind_some, evF_prim, prim_null]
+      · obtain ⟨u, hu', rfl⟩ := List.mem_map.mp hu
+        rw [evF_comp, compileUC_correct _ _ _ (fun k hk => allBin_arity P h _ _ (hS.1 u hu' k hk)), Option.bind_some,
+          evF_prim, prim_null]
         simp
       · obtain ⟨m, hm', rfl⟩ := List.mem_map.mp hm
         have hw := hS.2 m hm'

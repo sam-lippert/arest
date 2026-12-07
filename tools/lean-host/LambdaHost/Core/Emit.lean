@@ -6,8 +6,10 @@ COND, ALPHA, CONST. The two forms the hosts lack are written in theirs: a filter
 iteration n times is n compositions. The core's concat is lambda's theta:flatten, its member lambda's theta:member and
 its dedup lambda's theta:dedup; its length is lambda's length, answering a number.
 
-What the hosts answer for an emitted form is held to what evF answers by generated tests (EmitTests.lean writes them;
-each host runs them as it runs lambda's own), until the emitter is proved against the hosts' evaluator.
+Under lambda's own mu, the form this writes (Core.Bridge's Form.toV, the same object as a value) answers what evF
+answers, proved (Core.bridge). That the text written here reads back, by each host's parser, as that object, and that
+the hosts other than the Lean host evaluate as the mu does, is held by generated tests (EmitTests.lean writes them;
+each host runs them as it runs lambda's own).
 -/
 namespace Core
 

@@ -24,11 +24,74 @@ partial def showV : V → String
   | .n n => toString n
   | .q xs => "<" ++ ", ".intercalate (xs.toList.map showV) ++ ">"
 
-partial def veq : V → V → Bool
+mutual
+/-- Equality of values: texts and numbers by their value, sequences member by member. Structural, so a proof can
+read it (veqL_eq: the members compared pairwise where the lengths agree); the compiled host runs veqFast in its place,
+proved the same function (veq_csimp). -/
+def veq : V → V → Bool
   | .s a, .s b => a == b
   | .n a, .n b => a == b
-  | .q a, .q b => a.size == b.size && (a.zip b).all fun (u, w) => veq u w
+  | .q ⟨a⟩, .q ⟨b⟩ => veqL a b
   | _, _ => false
+/-- Two lists of values equal member by member. -/
+def veqL : List V → List V → Bool
+  | [], [] => true
+  | u :: us, w :: ws => veq u w && veqL us ws
+  | _, _ => false
+end
+
+theorem veqL_eq (a b : List V) : veqL a b = (a.length == b.length && (a.zip b).all fun (u, w) => veq u w) := by
+  induction a generalizing b with
+  | nil => cases b <;> simp [veqL]
+  | cons u us ih => cases b with
+    | nil => simp [veqL]
+    | cons w ws =>
+      simp only [veqL, ih, List.length_cons, List.zip_cons_cons, List.all_cons]
+      have : (us.length + 1 == ws.length + 1) = (us.length == ws.length) := by simp
+      rw [this]; cases veq u w <;> cases (us.length == ws.length) <;> rfl
+
+/-- The equality the compiled host runs: sizes compared first, so sequences of different lengths answer at once, and
+the members compared over the arrays themselves, with no list built from them. -/
+def veqFast : V → V → Bool
+  | .s a, .s b => a == b
+  | .n a, .n b => a == b
+  | .q a, .q b => a.size == b.size && (a.attach.zip b).all fun p => veqFast p.1.1 p.2
+  | _, _ => false
+termination_by x => sizeOf x
+decreasing_by
+  have := Array.sizeOf_lt_of_mem p.1.2
+  simp_wf; omega
+
+theorem all_zip_attachWith {α β : Type} (f g : α → β → Bool) (P : α → Prop) :
+    ∀ (a : List α) (h : ∀ x ∈ a, P x) (b : List β), (∀ u ∈ a, ∀ w, f u w = g u w) →
+      (((a.attachWith P h).zip b).all fun p => g p.1.1 p.2) = (a.zip b).all fun p => f p.1 p.2
+  | [], _, _, _ => by simp
+  | x :: xs, h, [], _ => by simp
+  | x :: xs, h, y :: ys, hfg => by
+    simp only [List.attachWith_cons, List.zip_cons_cons, List.all_cons]
+    rw [all_zip_attachWith f g P xs _ ys (fun u hu w => hfg u (by simp [hu]) w), hfg x (by simp) y]
+
+theorem veq_eq_veqFast : ∀ x y : V, veq x y = veqFast x y
+  | .s a, y => by cases y <;> simp [veq, veqFast]
+  | .n a, y => by cases y <;> simp [veq, veqFast]
+  | .q ⟨a⟩, y => by
+    cases y with
+    | s _ => simp [veq, veqFast]
+    | n _ => simp [veq, veqFast]
+    | q b =>
+      rcases b with ⟨b⟩
+      have ih : ∀ u ∈ a, ∀ w, veq u w = veqFast u w := fun u hu w => veq_eq_veqFast u w
+      rw [veq, veqL_eq, veqFast]
+      rw [← Array.all_toList]
+      simp only [Array.size, Array.toList_zip, Array.toList_attach]
+      rw [all_zip_attachWith veq veqFast _ a _ b ih]
+termination_by x => sizeOf x
+decreasing_by
+  have := List.sizeOf_lt_of_mem hu
+  simp_wf; omega
+
+/-- The compiled host evaluates veq as veqFast: the two are one function. -/
+@[csimp] theorem veq_csimp : @veq = @veqFast := funext fun x => funext fun y => veq_eq_veqFast x y
 
 def isT (v : V) : Bool := match v with | .s "T" => true | _ => false
 

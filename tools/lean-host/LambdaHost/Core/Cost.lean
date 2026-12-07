@@ -21,7 +21,7 @@ def sumC {α : Type} (f : α → Option (Obj × Nat)) : List α → Option (List
 /-- Evaluation, counting applications. -/
 def evC : Form → Obj → Option (Obj × Nat)
   | .prim p, x => (prim p x).map (·, 1)
-  | .sel k, .q xs => xs[k - 1]?.map (·, 1)
+  | .sel k, .q xs => if k = 0 then none else xs[k - 1]?.map (·, 1)
   | .sel _, _ => none
   | .const c, _ => some (c, 1)
   | .comp f g, x => (evC g x).bind fun (u, c) => (evC f u).map fun (v, d) => (v, 1 + c + d)
@@ -41,7 +41,8 @@ def evC : Form → Obj → Option (Obj × Nat)
 
 theorem evC_prim (p : String) (x : Obj) : evC (.prim p) x = (prim p x).map (·, 1) := rfl
 theorem evC_const (c x : Obj) : evC (.const c) x = some (c, 1) := rfl
-theorem evC_sel (k : Nat) (xs : List Obj) : evC (.sel k) (.q xs) = xs[k - 1]?.map (·, 1) := rfl
+theorem evC_sel (k : Nat) [hk : NeZero k] (xs : List Obj) : evC (.sel k) (.q xs) = xs[k - 1]?.map (·, 1) := by
+  simp [evC, hk.ne]
 theorem evC_comp (f g : Form) (x : Obj) :
     evC (.comp f g) x = (evC g x).bind fun (u, c) => (evC f u).map fun (v, d) => (v, 1 + c + d) := rfl
 theorem evC_pair (f g : Form) (x : Obj) :
@@ -68,6 +69,107 @@ theorem zip_filter {α : Type} (g : α → Obj) (q : Obj → Bool) :
     by_cases h : q (g x) = true
     · simp [h, zip_filter g q xs]
     · simp [h, zip_filter g q xs]
+
+/-! ## Counting changes no answer -/
+
+theorem sumC_fst {α : Type} (g : α → Option (Obj × Nat)) :
+    ∀ xs : List α, (sumC g xs).map Prod.fst = xs.mapM fun x => (g x).map Prod.fst
+  | [] => rfl
+  | x :: xs => by
+    rw [sumC, List.mapM_cons]
+    cases g x with
+    | none => rfl
+    | some vc =>
+      simp only [Option.bind_some, Option.map_some]
+      rw [← sumC_fst g xs]
+      cases sumC g xs <;> rfl
+
+/-- The value evC gives is the value evF gives: the count is beside the answer and changes nothing about it. -/
+theorem evC_val : ∀ (f : Form) (x : Obj), (evC f x).map Prod.fst = evF f x
+  | .prim p, x => by simp only [evC, evF]; cases prim p x <;> rfl
+  | .sel k, x => by
+    cases x with
+    | q xs =>
+      simp only [evC, evF]
+      split
+      · rfl
+      · cases xs[k - 1]? <;> rfl
+    | _ => rfl
+  | .const _, _ => rfl
+  | .comp f g, x => by
+    have ihg := evC_val g x
+    simp only [evC, evF]
+    cases hg : evC g x with
+    | none => rw [hg] at ihg; rw [← ihg]; rfl
+    | some uc =>
+      rw [hg] at ihg
+      obtain ⟨u, c⟩ := uc
+      simp only [Option.map_some] at ihg
+      rw [← ihg, Option.bind_some, Option.bind_some, ← evC_val f u]
+      cases evC f u <;> rfl
+  | .pair f g, x => by
+    have ihf := evC_val f x
+    have ihg := evC_val g x
+    simp only [evC, evF]
+    cases hf : evC f x with
+    | none => rw [hf] at ihf; rw [← ihf]; rfl
+    | some uc =>
+      rw [hf] at ihf
+      obtain ⟨u, c⟩ := uc
+      simp only [Option.map_some] at ihf
+      rw [← ihf, ← ihg]
+      cases evC g x <;> rfl
+  | .alpha f, x => by
+    cases x with
+    | q xs =>
+      have hf : (fun y => (evC f y).map Prod.fst) = evF f := funext (evC_val f)
+      simp only [evC, evF]
+      rw [← hf, ← sumC_fst]
+      cases sumC (evC f) xs <;> rfl
+    | _ => rfl
+  | .filter p, x => by
+    cases x with
+    | q xs =>
+      have hp : (fun y => (evC p y).map Prod.fst) = evF p := funext (evC_val p)
+      rw [evF_filter_def, ← hp, ← sumC_fst]
+      simp only [evC]
+      cases sumC (evC p) xs <;> rfl
+    | _ => rfl
+  | .cond p f g, x => by
+    have ihp := evC_val p x
+    simp only [evC, evF]
+    cases hp : evC p x with
+    | none => rw [hp] at ihp; rw [← ihp]; rfl
+    | some tc =>
+      rw [hp] at ihp
+      obtain ⟨t, c⟩ := tc
+      simp only [Option.map_some] at ihp
+      rw [← ihp, Option.bind_some]
+      rw [← evC_val f x, ← evC_val g x]
+      split
+      · rename_i h; simp only at h; subst h; cases evC f x <;> rfl
+      · rename_i h; simp only at h; subst h; cases evC g x <;> rfl
+      · rename_i h1 h2
+        simp only at h1 h2
+        rcases t with s | n | l
+        · have hT : s ≠ "T" := fun e => h1 (by rw [e])
+          have hF : s ≠ "F" := fun e => h2 (by rw [e])
+          simp [hT, hF]
+        · rfl
+        · rfl
+  | .iter n f, x => by
+    simp only [evC, evF]
+    induction n with
+    | zero => rfl
+    | succ n ih =>
+      rw [Nat.repeat, Nat.repeat, ← ih]
+      cases Nat.repeat (fun o => o.bind fun (v, c) => (evC f v).map fun (w, d) => (w, c + d)) n (some (x, 1)) with
+      | none => rfl
+      | some vc =>
+        obtain ⟨v, c⟩ := vc
+        simp only [Option.bind_some, Option.map_some]
+        rw [← evC_val f v]
+        cases evC f v <;> rfl
 
 /-! ## The uniqueness constraint's count -/
 

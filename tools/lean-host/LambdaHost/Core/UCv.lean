@@ -20,12 +20,12 @@ theorem prim_length (xs : List Obj) : prim "length" (.q xs) = some (.n xs.length
 
 /-! ## Rows without repeats -/
 
-/-- Rows without repeats, each kept at its last occurrence: what dedupL does to rows. -/
-def ddS : List (List String) → List (List String)
+/-- A list without repeats, each element kept at its last occurrence: what dedupL does to rows and to atoms. -/
+def ddS {α : Type} [DecidableEq α] : List α → List α
   | [] => []
   | x :: xs => if x ∈ xs then ddS xs else x :: ddS xs
 
-theorem mem_ddS {a : List String} : ∀ {L : List (List String)}, a ∈ ddS L ↔ a ∈ L
+theorem mem_ddS {α : Type} [DecidableEq α] {a : α} : ∀ {L : List α}, a ∈ ddS L ↔ a ∈ L
   | [] => by simp [ddS]
   | x :: xs => by
     unfold ddS
@@ -40,7 +40,7 @@ theorem mem_ddS {a : List String} : ∀ {L : List (List String)}, a ∈ ddS L �
         · exact h
     · simp [mem_ddS]
 
-theorem nodup_ddS : ∀ L : List (List String), (ddS L).Nodup
+theorem nodup_ddS {α : Type} [DecidableEq α] : ∀ L : List α, (ddS L).Nodup
   | [] => by simp [ddS]
   | x :: xs => by
     unfold ddS
@@ -49,7 +49,7 @@ theorem nodup_ddS : ∀ L : List (List String), (ddS L).Nodup
     · rename_i hx
       exact List.nodup_cons.mpr ⟨fun h => hx (mem_ddS.mp h), nodup_ddS xs⟩
 
-theorem length_ddS_le : ∀ L : List (List String), (ddS L).length ≤ L.length
+theorem length_ddS_le {α : Type} [DecidableEq α] : ∀ L : List α, (ddS L).length ≤ L.length
   | [] => by simp [ddS]
   | x :: xs => by
     have := length_ddS_le xs
@@ -76,13 +76,13 @@ theorem dedupL_rows : ∀ L : List (List String), dedupL (L.map row) = (ddS L).m
 /-! ## Keys number as many as facts exactly when no two facts share one -/
 
 /-- f tells apart any two members of S. -/
-def InjOn (f : List String → List String) (S : List (List String)) : Prop :=
+def InjOn {α β : Type} (f : α → β) (S : List α) : Prop :=
   ∀ x ∈ S, ∀ y ∈ S, f x = f y → x = y
 
-theorem injOn_ddS (f : List String → List String) (L : List (List String)) : InjOn f (ddS L) ↔ InjOn f L := by
+theorem injOn_ddS {α β : Type} [DecidableEq α] (f : α → β) (L : List α) : InjOn f (ddS L) ↔ InjOn f L := by
   simp only [InjOn, mem_ddS]
 
-theorem ddS_map_length (f : List String → List String) : ∀ S : List (List String), S.Nodup →
+theorem ddS_map_length {α β : Type} [DecidableEq β] (f : α → β) : ∀ S : List α, S.Nodup →
     ((ddS (S.map f)).length = S.length ↔ InjOn f S)
   | [], _ => by simp [ddS, InjOn]
   | x :: xs, hn => by
@@ -90,7 +90,7 @@ theorem ddS_map_length (f : List String → List String) : ∀ S : List (List St
     have ih := ddS_map_length f xs hxs
     simp only [List.map_cons, ddS]
     by_cases hm : f x ∈ xs.map f
-    · rw [if_pos hm]
+    · simp only [hm, ↓reduceIte]
       obtain ⟨y, hy, hfy⟩ := List.mem_map.mp hm
       have hle := length_ddS_le (xs.map f)
       rw [List.length_map] at hle
@@ -100,7 +100,7 @@ theorem ddS_map_length (f : List String → List String) : ∀ S : List (List St
         have hyx : y = x := hi y (List.mem_cons_of_mem _ hy) x (by simp) hfy
         subst hyx
         exact absurd hy hx
-    · rw [if_neg hm]
+    · simp only [hm, ↓reduceIte]
       simp only [List.length_cons, Nat.add_right_cancel_iff, ih]
       constructor
       · intro hi a ha b hb hab

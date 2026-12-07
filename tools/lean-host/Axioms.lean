@@ -16,6 +16,11 @@ lemmas Lean generates are checked for holes but not counted, so the count is wha
                                theorem written in LambdaHost's source resting on the standard axioms alone, else
                                `not held <name>: <why>`; exits 1 unless every one is held.
                                This is the check a Task's Proof of kind 'lean-theorem' is recorded by.
+  lake exe proof-axioms --root <theorem>...  the theorems the named roots rest on, followed through every constant
+                               their statements and proofs use: per module of LambdaHost, how many of its written
+                               theorems a root uses and how many it does not, then each theorem no root uses. A
+                               theorem outside every root's closure proves nothing the roots claim; this is the list a
+                               consolidation works down.
 -/
 import Lean
 open Lean
@@ -33,11 +38,67 @@ def ofHost (env : Environment) (n : Name) : Bool :=
 def written (env : Environment) (n : Name) : Bool :=
   (declRangeExt.find? env n).isSome
 
+/-- The constants of LambdaHost a constant's statement and value use, followed to every constant they use in turn. -/
+def closure (env : Environment) (roots : List Name) : NameSet := Id.run do
+  let mut seen : NameSet := {}
+  let mut work := roots
+  while !work.isEmpty do
+    match work with
+    | [] => break
+    | n :: rest =>
+      work := rest
+      if seen.contains n then continue
+      seen := seen.insert n
+      match env.find? n with
+      | some ci =>
+        let used := ci.type.getUsedConstants ++
+          (match ci with
+           | .thmInfo t => t.value.getUsedConstants
+           | .defnInfo d => d.value.getUsedConstants
+           | .opaqueInfo o => o.value.getUsedConstants
+           | _ => #[])
+        for u in used do
+          if ofHost env u && !seen.contains u then work := u :: work
+        -- an inductive's constructors are used through it (a structure's projections are constants of their own,
+        -- in the closure where a statement or proof names them)
+        match ci with
+        | .inductInfo i => for c in i.ctors do if !seen.contains c then work := c :: work
+        | _ => pure ()
+      | none => pure ()
+  return seen
+
+/-- The module a constant is declared in. -/
+def moduleOf (env : Environment) (n : Name) : Name :=
+  match env.getModuleIdxFor? n with
+  | some i => env.header.moduleNames[i.toNat]!
+  | none => .anonymous
+
 unsafe def main (args : List String) : IO UInt32 := do
   initSearchPath (← findSysroot)
   let env ← importModules #[{ module := `LambdaHost }] {} (trustLevel := 1024)
   let ctx : Core.Context := { fileName := "<proof-axioms>", fileMap := default }
   let st : Core.State := { env }
+  if args.head? == some "--root" then
+    let roots := args.tail.map String.toName
+    for r in roots do
+      if (env.find? r).isNone then IO.println s!"no such constant {r}"; return 1
+    let used := closure env roots
+    let host := env.constants.fold (init := #[]) fun acc n _ => if ofHost env n then acc.push n else acc
+    let theorems := host.filter fun n =>
+      match env.find? n with
+      | some (.thmInfo _) => written env n
+      | _ => false
+    let mods := (theorems.map (moduleOf env)).toList.eraseDups.toArray.qsort (·.toString < ·.toString)
+    let inside := theorems.filter used.contains
+    IO.println s!"roots {roots} use {inside.size} of {theorems.size} theorems"
+    for m in mods do
+      let ts := theorems.filter (moduleOf env · == m)
+      let u := ts.filter used.contains
+      IO.println s!"  {m}: {u.size} used, {ts.size - u.size} not"
+    for m in mods do
+      let outside := (theorems.filter fun n => moduleOf env n == m && !used.contains n).qsort (·.toString < ·.toString)
+      for n in outside do IO.println s!"unused {m} {n}"
+    return 0
   if !args.isEmpty then
     let mut all := true
     for s in args do

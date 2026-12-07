@@ -1,10 +1,16 @@
 import LambdaHost.Core.Emit
-import LambdaHost.Core.UCv
+import LambdaHost.Core.UCInc
 /-
-Writes lambda benchmarks of the core's compiled uniqueness constraint over populations of N facts of one fact type,
-for timing hosts against the proved count of applications (Core.uc_cost: 15 + 10|P| + 3N + (3 + 12k)N², here |P| = N
-and k = 1, so 15 + 13N + 15N²), and of its verdict (test:benchv_N answering T and test:benchvf_N answering F, Core.ucv_cost: 15 + 5|P| + N + (1 + 4k)M, here
-15 + 11N). Each benchmark also checks the host's answer against evF's.
+Writes lambda benchmarks of the core's compiled uniqueness constraint over populations of N facts of one fact type, for
+timing hosts against the proved count of applications (Core.uc_cost: 15 + 10|P| + 3N + (3 + 12k)N², here |P| = N and k =
+1, so 15 + 13N + 15N²), and of its verdict (test:benchv_N answering T and test:benchvf_N answering F, Core.ucv_cost: 15
++ 5|P| + N + (1 + 4k)M, here 15 + 11N); of the verdict over the fact type's relation (test:benchr_N answering T and
+test:benchrf_N answering F, Core.compileUCr_cost: 11 + M for a key of one role); and of one write's check against a
+relation of N facts (test:benchinc_N, a key not yet taken, answering T, and test:benchincf_N, a key taken, answering F;
+Core.incUC_cost: 15 applications for a key of one role, whatever N). An F variant answers F only where a key is taken twice:
+benchincf_N for N > 0, and benchvf_N and benchrf_N, keyed on the second role's seven values, for N > 7. The write's two member lookups are besides its count; here they are given plain
+sequences, which a host scans, where a store answers them from an index. Each benchmark also checks the host's answer
+against evF's.
 
   AREST_CORE_BENCH=<file> lake env lean LambdaHost/Core/EmitBench.lean
 -/
@@ -28,7 +34,14 @@ def renderBench : IO Unit := do
       match emitTest s!"test:{kind}_{n}" (compileUCv "p" ks) (popObj (popN n)) with
       | some t => out := out ++ t ++ "\n"
       | none => throw (IO.userError s!"no verdict at {n}")
+  for n in vsizes do
+    let R := ofType (popN n) "p"
+    for (kind, f, x) in [("benchr", compileUCr [0], relObj R), ("benchrf", compileUCr [1], relObj R),
+        ("benchinc", incUC [0], incObj [0] ["vnew", "w0"] R), ("benchincf", incUC [0], incObj [0] ["v0", "wnew"] R)] do
+      match emitTest s!"test:{kind}_{n}" f x with
+      | some t => out := out ++ t ++ "\n"
+      | none => throw (IO.userError s!"no {kind} at {n}")
   IO.FS.writeFile path out
-  IO.println s!"{sizes.length + 2 * vsizes.length} benchmarks written to {path}"
+  IO.println s!"{sizes.length + 6 * vsizes.length} benchmarks written to {path}"
 
 #eval renderBench

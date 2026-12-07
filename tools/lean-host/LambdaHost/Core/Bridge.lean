@@ -1,0 +1,680 @@
+import LambdaHost.Core.UCInc
+import LambdaHost.Core.Emit
+import LambdaHost.AlgebraLambda
+/-
+THE CORE'S FORMS UNDER LAMBDA'S OWN MU. The core states its theorems over evF, a small evaluator of its own; this
+module proves that the mu the hosts run (Mu.ev, whose limit Algebra.Den is the meaning) answers what evF answers, for
+every form the core compiles, when the definition table holds lambda/base's definitions as written. So every theorem
+the core proves over evF is a theorem about lambda.
+
+The core's objects are values (Obj.toV: an atom a text, a number a number, a sequence an array), and its forms are the
+lambda objects Form.lambda writes (Form.toV, the same object built as a value): COMP, CONS, CONST, COND and ALPHA, a
+filter as flatten ∘ α(p → [id]; φ̄), an iteration as compositions. Its primitives are the mu's own (tl, eq, not, and,
+distl, distr, apndl, id, null, length) or lambda/base's definitions: concat is theta:flatten and member theta:member,
+read from lambda/base by DEFS_OF (with the definitions they call), so a change to them that changes their meaning
+fails this build. dedup is theta:dedup, which is not read here: a form that applies it is bridged under DedupSpec, the
+hypothesis that theta:dedup answers as the core's dedup does, which theta:dedup_fold and theta:dedup_sorted are still
+to be proved to meet.
+
+bridge: evF f x = some v gives Den f.toV x.toV = some v.toV, for a form that applies no dedup (Form.usesDedup) and,
+under DedupSpec, for any form. create, the uniqueness and mandatory constraints, rule derivation and one write's check
+apply none (createF_noDedup, incUC_noDedup), so their theorems hold under the mu outright (create_mu, compileUC_mu,
+incUC_mu); the verdict over a relation applies dedup and holds under DedupSpec (compileUCr_mu).
+-/
+
+DEFS_OF("../../../../lambda/base", "theta:append_phi", "theta:keep_eq", "theta:filter_eq", "theta:member",
+  "theta:flatten");
+
+namespace Core
+open Mu Algebra
+
+mutual
+/-- An object as the hosts' value. -/
+def Obj.toV : Obj → V
+  | .a s => .s s
+  | .n k => .n k
+  | .q xs => .q (Obj.toVL xs).toArray
+/-- A list of objects as values. -/
+def Obj.toVL : List Obj → List V
+  | [] => []
+  | x :: xs => x.toV :: Obj.toVL xs
+end
+
+theorem toVL_eq : ∀ xs : List Obj, Obj.toVL xs = xs.map Obj.toV
+  | [] => rfl
+  | x :: xs => by rw [Obj.toVL, toVL_eq xs]; rfl
+
+@[simp] theorem toV_a (s : String) : (Obj.a s).toV = .s s := rfl
+@[simp] theorem toV_n (k : Nat) : (Obj.n k).toV = .n k := rfl
+@[simp] theorem toV_q (xs : List Obj) : (Obj.q xs).toV = .q (xs.map Obj.toV).toArray := by
+  rw [Obj.toV, toVL_eq]
+@[simp] theorem toV_T : T.toV = Mu.T := rfl
+@[simp] theorem toV_F : F.toV = Mu.F := rfl
+@[simp] theorem toV_tv (b : Bool) : (tv b).toV = Mu.tv b := by cases b <;> rfl
+
+mutual
+theorem veq_toV : ∀ x y : Obj, veq x.toV y.toV = Obj.beq x y
+  | .a s, .a t => by simp [veq, Obj.beq]
+  | .n j, .n k => by
+    simp only [Obj.toV, veq, Obj.beq]
+    cases h : (j == k) <;> simp_all <;> omega
+  | .q xs, .q ys => by rw [Obj.toV, Obj.toV, veq, Obj.beq]; exact veqL_toVL xs ys
+  | .a _, .n _ | .a _, .q _ | .n _, .a _ | .n _, .q _ | .q _, .a _ | .q _, .n _ => by
+    simp [Obj.toV, veq, Obj.beq]
+theorem veqL_toVL : ∀ xs ys : List Obj, veqL (Obj.toVL xs) (Obj.toVL ys) = Obj.beq.beqList xs ys
+  | [], [] => rfl
+  | x :: xs, y :: ys => by
+    rw [Obj.toVL, Obj.toVL, veqL, Obj.beq.beqList, veq_toV x y, veqL_toVL xs ys]
+  | [], _ :: _ => rfl
+  | _ :: _, [] => rfl
+end
+
+/-- A form as the lambda object Form.lambda writes. -/
+def Form.toV : Form → V
+  | .prim p => .s (primName p)
+  | .sel k => .n k
+  | .const c => .q #[.s "CONST", c.toV]
+  | .comp f g => .q #[.s "COMP", f.toV, g.toV]
+  | .pair f g => .q #[.s "CONS", f.toV, g.toV]
+  | .alpha f => .q #[.s "ALPHA", f.toV]
+  | .filter p => .q #[.s "COMP", .s "theta:flatten",
+      .q #[.s "ALPHA", .q #[.s "COND", p.toV, .q #[.s "CONS", .s "id"], .q #[.s "CONST", .q #[]]]]]
+  | .cond p f g => .q #[.s "COND", p.toV, f.toV, g.toV]
+  | .iter n f => iterV n f.toV
+where
+  /-- n compositions of a form, the n-th outermost. -/
+  iterV : Nat → V → V
+    | 0, _ => .s "id"
+    | n + 1, fv => .q #[.s "COMP", iterV n fv, fv]
+
+/-- A definition table that holds lambda/base's definitions the core's primitives name, and leaves the mu's own
+primitives and forms to the mu. -/
+structure CoreDefs (defs : Defs) : Prop where
+  base : Base defs
+  insert : defs["INSERT"]? = none
+  eq : defs["eq"]? = none
+  not : defs["not"]? = none
+  and : defs["and"]? = none
+  distl : defs["distl"]? = none
+  apndl : defs["apndl"]? = none
+  apndr : defs["apndr"]? = none
+  null : defs["null"]? = none
+  length : defs["length"]? = none
+  cat : defs["cat"]? = none
+  append_phi : defs["theta:append_phi"]? = some L.«theta:append_phi»
+  keep_eq : defs["theta:keep_eq"]? = some L.«theta:keep_eq»
+  filter_eq : defs["theta:filter_eq"]? = some L.«theta:filter_eq»
+  member : defs["theta:member"]? = some L.«theta:member»
+  flatten : defs["theta:flatten"]? = some L.«theta:flatten»
+
+/-- theta:dedup answers the core's dedup: a member once, where it last stands. -/
+def DedupSpec (defs : Defs) (reg : Reg) : Prop :=
+  ∀ xs : List Obj, Den defs reg (.s "theta:dedup") (Obj.q xs).toV = some (Obj.q (dedupL xs)).toV
+
+/-- Whether a form applies dedup anywhere. -/
+def Form.usesDedup : Form → Bool
+  | .prim p => p == "dedup"
+  | .sel _ => false
+  | .const _ => false
+  | .comp f g => f.usesDedup || g.usesDedup
+  | .pair f g => f.usesDedup || g.usesDedup
+  | .alpha f => f.usesDedup
+  | .filter p => p.usesDedup
+  | .cond p f g => p.usesDedup || f.usesDedup || g.usesDedup
+  | .iter _ f => f.usesDedup
+
+section prims
+variable {defs : Defs} {reg : Reg}
+
+/-- A primitive of the mu's own, where no definition shadows it. -/
+theorem Den_native {name : String} (h : defs[name]? = none) (ha : name ≠ "apply") {x r : V}
+    (hp : Mu.prim name x = some (.ok r)) : Den defs reg (.s name) x = some r := by
+  rw [Den_prim defs reg h ha, primOr, hp]; rfl
+
+variable (hd : CoreDefs defs)
+include hd
+
+theorem Den_tl (y : Obj) (ys : List Obj) : Den defs reg (.s "tl") (Obj.q (y :: ys)).toV = some (Obj.q ys).toV := by
+  refine Den_native hd.base.tl (by decide) ?_
+  simp [Mu.prim, seq, List.extract_toArray, List.take_of_length_le]; rfl
+
+theorem Den_eq (x y : Obj) : Den defs reg (.s "eq") (Obj.q [x, y]).toV = some (tv (Obj.beq x y)).toV := by
+  refine Den_native hd.eq (by decide) ?_
+  simp [Mu.prim, pair, seq, veq_toV]; rfl
+
+theorem Den_not (b : Bool) : Den defs reg (.s "not") (tv b).toV = some (tv !b).toV := by
+  refine Den_native hd.not (by decide) ?_
+  cases b <;> rfl
+
+theorem Den_and (b c : Bool) : Den defs reg (.s "and") (Obj.q [tv b, tv c]).toV = some (tv (b && c)).toV := by
+  refine Den_native hd.and (by decide) ?_
+  cases b <;> cases c <;> rfl
+
+theorem Den_distl (y : Obj) (zs : List Obj) :
+    Den defs reg (.s "distl") (Obj.q [y, .q zs]).toV = some (Obj.q (zs.map fun z => .q [y, z])).toV := by
+  refine Den_native hd.distl (by decide) ?_
+  simp [Mu.prim, pair, seq, Function.comp_def]; rfl
+
+theorem Den_distr (ys : List Obj) (z : Obj) :
+    Den defs reg (.s "distr") (Obj.q [.q ys, z]).toV = some (Obj.q (ys.map fun y => .q [y, z])).toV := by
+  refine Den_native hd.base.distr (by decide) ?_
+  simp [Mu.prim, pair, seq, Function.comp_def]; rfl
+
+theorem Den_apndl (x : Obj) (ys : List Obj) :
+    Den defs reg (.s "apndl") (Obj.q [x, .q ys]).toV = some (Obj.q (x :: ys)).toV := by
+  refine Den_native hd.apndl (by decide) ?_
+  simp [Mu.prim, pair, seq]; rfl
+
+theorem Den_null (xs : List Obj) : Den defs reg (.s "null") (Obj.q xs).toV = some (tv xs.isEmpty).toV := by
+  refine Den_native hd.null (by decide) ?_
+  cases xs <;> simp [Mu.prim] <;> rfl
+
+theorem Den_length (xs : List Obj) : Den defs reg (.s "length") (Obj.q xs).toV = some (Obj.n xs.length).toV := by
+  refine Den_native hd.length (by decide) ?_
+  simp [Mu.prim, seq]; rfl
+
+theorem Den_id' (x : Obj) : Den defs reg (.s "id") x.toV = some x.toV := by
+  refine Den_native hd.base.id (by decide) ?_
+  rfl
+
+/-- theta:append_phi as lambda/base defines it: apndr ∘ [id, φ̄], a list with the empty sequence after its members. -/
+theorem Den_append_phi (xs : List V) :
+    Den defs reg (.s "theta:append_phi") (.q xs.toArray) = some (V.q (xs ++ [V.q #[]]).toArray) := by
+  rw [Den_def defs reg hd.append_phi]
+  have e1 : L.«theta:append_phi» = lam% S(A("COMP"), A("apndr"), S(A("CONS"), A("id"), S(A("CONST"), PHI()))) := rfl
+  have e2 : (lam% S(A("CONS"), A("id"), S(A("CONST"), PHI()))) = form "CONS" [.s "id", form "CONST" [.q #[]]] := rfl
+  rw [e1, Den_comp2 hd.base, e2, Den_cons reg hd.base]
+  simp only [List.mapM_cons, List.mapM_nil, Den_id reg hd.base, Den_const reg hd.base]
+  simp only [Option.bind_eq_bind, Option.bind_some, Option.pure_def, Option.map_some]
+  refine Den_native hd.apndr (by decide) ?_
+  simp [Mu.prim, pair, seq]; rfl
+
+theorem Den_cat (a b : List V) : Den defs reg (.s "cat") (.q #[.q a.toArray, .q b.toArray]) = some (.q (a ++ b).toArray) := by
+  refine Den_native hd.cat (by decide) ?_
+  simp [Mu.prim, pair, seq]; rfl
+
+/-- INSERT cat over sequences with the empty sequence last is their concatenation. -/
+theorem insL_cat : ∀ ls : List (List V),
+    insL (Den defs reg) (.s "cat") ((ls.map fun l => V.q l.toArray) ++ [.q #[]]) = some (.q ls.flatten.toArray)
+  | [] => rfl
+  | l :: ls => by
+    have ih := insL_cat ls
+    cases ls with
+    | nil =>
+      simp only [List.map_cons, List.map_nil, List.nil_append, List.cons_append, insL, Option.bind_some]
+      rw [show (#[] : Array V) = ([] : List V).toArray from rfl, Den_cat hd]
+      simp
+    | cons m ms =>
+      simp only [List.map_cons, List.cons_append] at ih ⊢
+      rw [insL, ih, Option.bind_some, Den_cat hd]
+      simp
+
+/-- theta:flatten as lambda/base defines it: INSERT cat ∘ theta:append_phi, the concatenation of a list of
+sequences. -/
+theorem Den_flatten (ls : List (List V)) :
+    Den defs reg (.s "theta:flatten") (.q (ls.map fun l => V.q l.toArray).toArray) = some (.q ls.flatten.toArray) := by
+  rw [Den_def defs reg hd.flatten]
+  have e1 : L.«theta:flatten» = lam% S(A("COMP"), S(A("INSERT"), A("cat")), A("theta:append_phi")) := rfl
+  rw [e1, Den_comp2 hd.base, Den_append_phi hd, Option.bind_some]
+  exact (Den_insert defs reg hd.insert (.s "cat") _).trans (insL_cat hd ls)
+
+/-- theta:keep_eq as lambda/base defines it, on ⟨⟨x, y⟩, acc⟩: the pair before acc where x equals y, else acc. -/
+theorem Den_keep_eq (x y : Obj) (acc : List Obj) :
+    Den defs reg (.s "theta:keep_eq") (.q #[(Obj.q [x, y]).toV, (Obj.q acc).toV]) =
+      some (Obj.q (if Obj.beq x y then Obj.q [x, y] :: acc else acc)).toV := by
+  show Den defs reg (.s "theta:keep_eq") (Obj.q [Obj.q [x, y], Obj.q acc]).toV = _
+  rw [Den_def defs reg hd.keep_eq]
+  have e1 : L.«theta:keep_eq» = lam% S(A("COND"), S(A("COMP"), A("eq"), N(1)), A("apndl"), N(2)) := rfl
+  rw [e1, Den_cond' hd.base, Den_comp2 hd.base, Den_sel]
+  have h1 : (select (m := Except String) 1 (Obj.q [Obj.q [x, y], Obj.q acc]).toV).toOption = some (Obj.q [x, y]).toV := by
+    simp [select]
+  rw [h1, Option.bind_some, Den_eq hd, Option.bind_some]
+  cases hb : Obj.beq x y
+  · have h2 : (select (m := Except String) 2 (Obj.q [Obj.q [x, y], Obj.q acc]).toV).toOption = some (Obj.q acc).toV := by
+      simp [select]
+    simp only [toV_tv, Mu.tv, isT, Bool.false_eq_true, ite_false]
+    rw [Den_sel, h2]; rfl
+  · simp only [toV_tv, Mu.tv, isT, ite_true]
+    exact Den_apndl hd _ _
+
+/-- INSERT theta:keep_eq over x paired with each of ys, the empty sequence last: the pairs whose members are equal. -/
+theorem insL_keep_eq (x : Obj) : ∀ ys : List Obj,
+    insL (Den defs reg) (.s "theta:keep_eq") ((ys.map fun y => (Obj.q [x, y]).toV) ++ [.q #[]]) =
+      some (Obj.q ((ys.filter (Obj.beq x)).map fun y => Obj.q [x, y])).toV
+  | [] => rfl
+  | y :: ys => by
+    have ih := insL_keep_eq x ys
+    have hcons : ((y :: ys).map fun y => (Obj.q [x, y]).toV) ++ [V.q #[]] =
+        (Obj.q [x, y]).toV :: ((ys.map fun y => (Obj.q [x, y]).toV) ++ [V.q #[]]) := rfl
+    obtain ⟨z, zs, hz⟩ : ∃ z zs, (ys.map fun y => (Obj.q [x, y]).toV) ++ [V.q #[]] = z :: zs := by
+      cases ys <;> exact ⟨_, _, rfl⟩
+    rw [hcons, hz, insL, ← hz, ih, Option.bind_some, Den_keep_eq hd]
+    cases hb : Obj.beq x y <;> simp [hb]
+
+omit hd in
+theorem filter_isEmpty {α : Type} (p : α → Bool) : ∀ l : List α, (l.filter p).isEmpty = !l.any p
+  | [] => rfl
+  | a :: l => by
+    simp only [List.filter_cons, List.any_cons]
+    cases p a <;> simp [filter_isEmpty p l]
+
+/-- theta:member as lambda/base defines it: not ∘ null ∘ theta:filter_eq ∘ distl, whether x is among ys. -/
+theorem Den_member (x : Obj) (ys : List Obj) :
+    Den defs reg (.s "theta:member") (Obj.q [x, .q ys]).toV = some (tv (ys.any (Obj.beq x))).toV := by
+  rw [Den_def defs reg hd.member]
+  have e1 : L.«theta:member» = form "COMP" [.s "not", .s "null", .s "theta:filter_eq", .s "distl"] := rfl
+  rw [e1, Den_comp_cons hd.base.comp, Den_comp_cons hd.base.comp, Den_comp_cons hd.base.comp,
+    Den_comp_single hd.base.comp, Den_distl hd, Option.bind_some, Den_def defs reg hd.filter_eq]
+  have e2 : L.«theta:filter_eq» = lam% S(A("COMP"), S(A("INSERT"), A("theta:keep_eq")), A("theta:append_phi")) := rfl
+  rw [e2, Den_comp2 hd.base]
+  simp only [toV_q, List.map_map]
+  rw [Den_append_phi hd, Option.bind_some, Den_insert defs reg hd.insert]
+  rw [show (Obj.toV ∘ fun z => Obj.q [x, z]) = fun z => (Obj.q [x, z]).toV from rfl, insL_keep_eq hd x ys,
+    Option.bind_some, Den_null hd, Option.bind_some, Den_not hd, List.isEmpty_map, filter_isEmpty]
+  simp
+
+omit hd in
+theorem mapM_seq (xs : List Obj) (ls : List (List Obj)) (h : xs.mapM Obj.seq? = some ls) : xs = ls.map Obj.q := by
+  induction xs generalizing ls with
+  | nil => simp at h; subst h; rfl
+  | cons x xs ih =>
+    rw [List.mapM_cons] at h
+    cases x with
+    | q ys =>
+      cases hm : xs.mapM Obj.seq? with
+      | none => simp [Obj.seq?, hm] at h
+      | some ms =>
+        simp [Obj.seq?, hm] at h
+        subst h
+        rw [ih ms hm]; rfl
+    | _ => simp [Obj.seq?] at h
+
+/-- theta:flatten answers the core's concat. -/
+theorem Den_concat (ls : List (List Obj)) :
+    Den defs reg (.s "theta:flatten") (Obj.q (ls.map Obj.q)).toV = some (Obj.q ls.flatten).toV := by
+  have := Den_flatten (reg := reg) hd (ls.map (·.map Obj.toV))
+  simp only [List.map_map, Function.comp_def] at this
+  simp only [toV_q, List.map_map, Function.comp_def, toV_q, List.map_flatten]
+  exact this
+
+/-- Each primitive the core names answers under the mu, through lambda/base where it is lambda's, as the core's
+primitive does. -/
+theorem bridge_prim (p : String) (hdd : p = "dedup" → DedupSpec defs reg) (x v : Obj) (h : prim p x = some v) :
+    Den defs reg (.s (primName p)) x.toV = some v.toV := by
+  unfold prim at h
+  split at h
+  · injection h with h; subst h; exact Den_tl hd _ _
+  · injection h with h; subst h; exact Den_eq hd _ _
+  · injection h with h; subst h; exact Den_not hd true
+  · injection h with h; subst h; exact Den_not hd false
+  · injection h with h; subst h; exact Den_and hd true true
+  · injection h with h; subst h; exact Den_and hd true false
+  · injection h with h; subst h; exact Den_and hd false true
+  · injection h with h; subst h; exact Den_and hd false false
+  · injection h with h; subst h; exact Den_distl hd _ _
+  · injection h with h; subst h; exact Den_distr hd _ _
+  · rename_i xs
+    cases hm : xs.mapM Obj.seq? with
+    | none => rw [hm] at h; cases h
+    | some ls =>
+      rw [hm, Option.map_some] at h
+      injection h with h; subst h
+      rw [mapM_seq xs ls hm]
+      exact Den_concat hd ls
+  · injection h with h; subst h; exact Den_member hd _ _
+  · injection h with h; subst h; exact Den_apndl hd _ _
+  · injection h with h; subst h; exact Den_id' hd _
+  · injection h with h; subst h; exact Den_null hd []
+  · injection h with h; subst h; exact Den_null hd (_ :: _)
+  · injection h with h; subst h; exact hdd rfl _
+  · injection h with h; subst h; exact Den_length hd _
+  · cases h
+
+omit hd in
+theorem mapM_length {α β : Type} (g : α → Option β) : ∀ (xs : List α) (bs : List β), xs.mapM g = some bs →
+    xs.length = bs.length
+  | [], bs, h => by simp at h; subst h; rfl
+  | x :: xs, bs, h => by
+    rw [List.mapM_cons] at h
+    cases hx : g x with
+    | none => rw [hx] at h; cases h
+    | some b =>
+      cases hxs : xs.mapM g with
+      | none => rw [hx, hxs] at h; cases h
+      | some cs =>
+        rw [hx, hxs] at h
+        simp at h; subst h
+        simp [mapM_length g xs cs hxs]
+
+omit hd in
+theorem isT_toV (b : Obj) : isT b.toV = holds (some b) := by
+  match b with
+  | .a "T" => rfl
+  | .a s =>
+    by_cases hs : s = "T"
+    · subst hs; rfl
+    · simp [Obj.toV, isT, holds, hs]
+  | .n _ => rfl
+  | .q _ => rfl
+
+omit hd in
+theorem iter_succ' (f : Form) : ∀ (n : Nat) (x : Obj), evF (.iter (n + 1) f) x = (evF f x).bind (evF (.iter n f))
+  | 0, x => by
+    rw [evF_iter_succ, evF_iter0, Option.bind_some]
+    cases evF f x <;> rfl
+  | n + 1, x => by
+    rw [evF_iter_succ, iter_succ' f n x, Option.bind_assoc]
+    rfl
+
+omit hd in
+theorem select_toV (k : Nat) (xs : List Obj) (v : Obj) (hk : k ≠ 0) (h : xs[k - 1]? = some v) :
+    (select (m := Except String) (k : Int) (Obj.q xs).toV).toOption = some v.toV := by
+  have hl : k - 1 < xs.length := (List.getElem?_eq_some_iff.mp h).1
+  have hv : xs[k - 1] = v := (List.getElem?_eq_some_iff.mp h).2
+  have h1 : ¬ ((k : Int) < 1 || (k : Int) > (xs.map Obj.toV).toArray.size) = true := by
+    simp; omega
+  have h2 : ((k : Int) - 1).toNat = k - 1 := by omega
+  simp only [toV_q, select, pure_bind]
+  simp only [h1, Bool.false_eq_true, ite_false]
+  simp [h2, hl, hv, Except.toOption]
+  rfl
+
+omit hd in
+/-- Each member of a filter, under COND p [id] φ̄: itself alone where p answers T, nothing otherwise. -/
+theorem flatten_filter (xs bs : List Obj) (hl : xs.length = bs.length) :
+    (((xs.zip bs).filter fun yb => holds (some yb.2)).map (·.1)).map Obj.toV =
+      ((xs.zip bs).map fun yb => if holds (some yb.2) then [yb.1.toV] else []).flatten := by
+  induction xs generalizing bs with
+  | nil => rfl
+  | cons y ys ih =>
+    cases bs with
+    | nil => cases hl
+    | cons b bs =>
+      simp only [List.zip_cons_cons, List.filter_cons, List.map_cons, List.flatten_cons]
+      have := ih bs (by simpa using hl)
+      cases holds (some b) <;> simp [this]
+
+/-- The mu answers every form the core compiles as evF does: the core's theorems are theorems about lambda. -/
+theorem bridge : ∀ (f : Form), (f.usesDedup → DedupSpec defs reg) → ∀ (x v : Obj), evF f x = some v →
+    Den defs reg f.toV x.toV = some v.toV := by
+  intro f
+  induction f with
+  | prim p =>
+    intro hdd x v h; simp only [Form.toV]
+    exact bridge_prim hd p (fun e => hdd (by simp [Form.usesDedup, e])) x v h
+  | sel k =>
+    intro _ x v h
+    cases x with
+    | q xs =>
+      by_cases hk : k = 0
+      · subst hk; rw [evF_sel0] at h; cases h
+      · simp only [evF, hk, ite_false] at h
+        simp only [Form.toV]
+        rw [Den_sel]
+        exact select_toV k xs v hk h
+    | a _ => cases h
+    | n _ => cases h
+  | const c =>
+    intro _ x v h
+    injection h with h; subst h
+    simp only [Form.toV]
+    exact Den_const reg hd.base _ _
+  | comp f g ihf ihg =>
+    intro hdd x v h
+    have hf' : f.usesDedup → DedupSpec defs reg := fun u => hdd (by simp [Form.usesDedup, u])
+    have hg' : g.usesDedup → DedupSpec defs reg := fun u => hdd (by simp [Form.usesDedup, u])
+    rw [evF_comp] at h
+    cases hg : evF g x with
+    | none => rw [hg] at h; cases h
+    | some u =>
+      rw [hg, Option.bind_some] at h
+      simp only [Form.toV]
+      rw [Den_comp2 hd.base, ihg hg' x u hg, Option.bind_some, ihf hf' u v h]
+  | pair f g ihf ihg =>
+    intro hdd x v h
+    have hf' : f.usesDedup → DedupSpec defs reg := fun u => hdd (by simp [Form.usesDedup, u])
+    have hg' : g.usesDedup → DedupSpec defs reg := fun u => hdd (by simp [Form.usesDedup, u])
+    rw [evF_pair] at h
+    cases hf : evF f x with
+    | none => rw [hf] at h; cases h
+    | some u =>
+      cases hg : evF g x with
+      | none => rw [hf, hg] at h; cases h
+      | some w =>
+        rw [hf, hg] at h
+        injection h with h; subst h
+        simp only [Form.toV]
+        rw [show V.q #[V.s "CONS", f.toV, g.toV] = form "CONS" [f.toV, g.toV] from rfl, Den_cons reg hd.base]
+        simp [ihf hf' x u hf, ihg hg' x w hg]
+  | alpha f ih =>
+    intro hdd x v h
+    have hf' : f.usesDedup → DedupSpec defs reg := fun u => hdd (by simp [Form.usesDedup, u])
+    cases x with
+    | q xs =>
+      rw [evF_alpha] at h
+      cases hm : xs.mapM (evF f) with
+      | none => rw [hm] at h; cases h
+      | some vs =>
+        rw [hm, Option.map_some] at h
+        injection h with h; subst h
+        simp only [Form.toV, toV_q]
+        rw [show V.q #[V.s "ALPHA", f.toV] = form "ALPHA" [f.toV] from rfl, Den_alpha defs reg hd.base.alpha]
+        have : (xs.map Obj.toV).mapM (Den defs reg f.toV) = some (vs.map Obj.toV) := by
+          induction xs generalizing vs with
+          | nil => simp at hm; subst hm; rfl
+          | cons y ys ihl =>
+            rw [List.mapM_cons] at hm
+            cases hy : evF f y with
+            | none => rw [hy] at hm; cases hm
+            | some b =>
+              cases hys : ys.mapM (evF f) with
+              | none => rw [hy, hys] at hm; cases hm
+              | some bs =>
+                rw [hy, hys] at hm
+                simp at hm; subst hm
+                simp [List.mapM_cons, ih hf' y b hy, ihl bs hys]
+        simp [this]
+    | a _ => cases h
+    | n _ => cases h
+  | filter p ih =>
+    intro hdd x v h
+    have hp' : p.usesDedup → DedupSpec defs reg := fun u => hdd (by simp [Form.usesDedup, u])
+    cases x with
+    | q xs =>
+      rw [evF_filter_def] at h
+      cases hm : xs.mapM (evF p) with
+      | none => rw [hm] at h; cases h
+      | some bs =>
+        rw [hm, Option.map_some] at h
+        injection h with h; subst h
+        have hl : xs.length = bs.length := mapM_length (evF p) xs bs hm
+        let body : V := .q #[.s "COND", p.toV, .q #[.s "CONS", .s "id"], .q #[.s "CONST", .q #[]]]
+        have hbody : ∀ y b, evF p y = some b →
+            Den defs reg body y.toV = some (.q (if holds (some b) then [y.toV] else []).toArray) := by
+          intro y b hb
+          rw [Den_cond' hd.base, ih hp' y b hb, Option.bind_some, isT_toV]
+          cases holds (some b)
+          · exact Den_const reg hd.base _ _
+          · rw [show V.q #[V.s "CONS", V.s "id"] = form "CONS" [.s "id"] from rfl, Den_cons reg hd.base]
+            simp [Den_id reg hd.base]
+        have hmap : ∀ (ys : List Obj) (cs : List Obj), ys.mapM (evF p) = some cs →
+            (ys.map Obj.toV).mapM (Den defs reg body) =
+              some ((ys.zip cs).map fun yb => V.q (if holds (some yb.2) then [yb.1.toV] else []).toArray) := by
+          intro ys
+          induction ys with
+          | nil => intro cs hc; simp at hc; subst hc; rfl
+          | cons y ys ihy =>
+            intro cs hc
+            rw [List.mapM_cons] at hc
+            cases hy : evF p y with
+            | none => rw [hy] at hc; cases hc
+            | some b =>
+              cases hys : ys.mapM (evF p) with
+              | none => rw [hy, hys] at hc; cases hc
+              | some ds =>
+                rw [hy, hys] at hc
+                simp at hc; subst hc
+                simp [List.mapM_cons, hbody y b hy, ihy ds hys]
+        simp only [Form.toV, toV_q]
+        rw [Den_comp2 hd.base, show V.q #[V.s "ALPHA", body] = form "ALPHA" [body] from rfl,
+          Den_alpha defs reg hd.base.alpha, List.toList_toArray, hmap xs bs hm, Option.map_some, Option.bind_some]
+        have hf := Den_flatten (reg := reg) hd ((xs.zip bs).map fun yb => if holds (some yb.2) then [yb.1.toV] else [])
+        simp only [List.map_map, Function.comp_def] at hf
+        rw [hf, flatten_filter xs bs hl]
+    | a _ => cases h
+    | n _ => cases h
+  | cond p f g ihp ihf ihg =>
+    intro hdd x v h
+    have hp' : p.usesDedup → DedupSpec defs reg := fun u => hdd (by simp [Form.usesDedup, u])
+    have hf' : f.usesDedup → DedupSpec defs reg := fun u => hdd (by simp [Form.usesDedup, u])
+    have hg' : g.usesDedup → DedupSpec defs reg := fun u => hdd (by simp [Form.usesDedup, u])
+    simp only [Form.toV]
+    rw [Den_cond' hd.base]
+    cases hp : evF p x with
+    | none => simp [evF, hp] at h
+    | some t =>
+      rw [ihp hp' x t hp, Option.bind_some, isT_toV]
+      by_cases hT : t = T
+      · subst hT
+        rw [evF_cond_T _ _ _ _ hp] at h
+        exact ihf hf' x v h
+      · by_cases hF : t = F
+        · subst hF
+          rw [evF_cond_F _ _ _ _ hp] at h
+          exact ihg hg' x v h
+        · exfalso
+          rcases t with s | k | l
+          · have h1 : s ≠ "T" := fun e => hT (by rw [e]; rfl)
+            have h2 : s ≠ "F" := fun e => hF (by rw [e]; rfl)
+            simp [evF, hp, h1, h2] at h
+          · simp [evF, hp] at h
+          · simp [evF, hp] at h
+  | iter n f ih =>
+    intro hdd x v h
+    have hf' : f.usesDedup → DedupSpec defs reg := fun u => hdd (by simp [Form.usesDedup, u])
+    induction n generalizing x with
+    | zero =>
+      rw [evF_iter0] at h; injection h with h; subst h
+      simp only [Form.toV, Form.toV.iterV]
+      exact Den_id reg hd.base _
+    | succ n ihn =>
+      rw [iter_succ'] at h
+      cases hf : evF f x with
+      | none => rw [hf] at h; cases h
+      | some u =>
+        rw [hf, Option.bind_some] at h
+        have ihn' := ihn (fun u => hdd (by simpa [Form.usesDedup] using u)) u h
+        simp only [Form.toV] at ihn' ⊢
+        rw [Form.toV.iterV, Den_comp2 hd.base, ih hf' x u hf, Option.bind_some]
+        exact ihn'
+
+end prims
+
+/-! ## The core's compiled forms under the mu -/
+
+theorem catF_noDedup : ∀ fs : List Form, (∀ f ∈ fs, f.usesDedup = false) → (catF fs).usesDedup = false
+  | [], _ => rfl
+  | f :: fs, h => by
+    simp [catF, Form.usesDedup, h f (by simp), catF_noDedup fs (fun g hg => h g (by simp [hg]))]
+
+theorem andAllF_noDedup : ∀ fs : List Form, (∀ f ∈ fs, f.usesDedup = false) → (andAllF fs).usesDedup = false
+  | [], _ => rfl
+  | f :: fs, h => by
+    simp [andAllF, and2, Form.usesDedup, h f (by simp), andAllF_noDedup fs (fun g hg => h g (by simp [hg]))]
+
+theorem testF_noDedup : ∀ ks : List Nat, (testF ks).usesDedup = false
+  | [] => rfl
+  | k :: ks => by simp [testF, and2, agreeAt, Form.usesDedup, testF_noDedup ks]
+
+theorem keyF_noDedup : ∀ ks : List Nat, (keyF ks).usesDedup = false
+  | [] => rfl
+  | k :: ks => by simp [keyF, Form.usesDedup, keyF_noDedup ks]
+
+theorem keyForm_noDedup (ks : List Nat) : (keyForm ks).usesDedup = false := by
+  unfold keyForm; split
+  · rfl
+  · exact keyF_noDedup _
+
+theorem rowsF_noDedup (ft : String) : (rowsF ft).usesDedup = false := rfl
+
+theorem colF_noDedup (ft : String) (k : Nat) : (colF ft k).usesDedup = false := rfl
+
+theorem compileUC_noDedup (ft : String) (ks : List Nat) : (compileUC ft ks).usesDedup = false := by
+  simp [compileUC, pairsF, Form.usesDedup, testF_noDedup, rowsF_noDedup]
+
+theorem compileMC_noDedup (plays : List (String × Nat)) (ft : String) (k : Nat) :
+    (compileMC plays ft k).usesDedup = false := by
+  have : (catF (plays.map fun (f, p) => colF f p)).usesDedup = false :=
+    catF_noDedup _ (by intro f hf; obtain ⟨⟨a, b⟩, _, rfl⟩ := List.mem_map.mp hf; rfl)
+  simp [compileMC, Form.usesDedup, this, colF_noDedup]
+
+theorem compileJoin_noDedup (p q r : String) : (compileJoin p q r).usesDedup = false := rfl
+
+theorem createF_noDedup (S : CSchema) (n : Nat) : (createF S n).usesDedup = false := by
+  have hs : (stepF S.rules).usesDedup = false := by
+    have : (catF (S.rules.map fun ru => compileJoin ru.1 ru.2.1 ru.2.2)).usesDedup = false :=
+      catF_noDedup _ (by intro f hf; obtain ⟨_, _, rfl⟩ := List.mem_map.mp hf; rfl)
+    simp [stepF, Form.usesDedup, this]
+  have hv : (validF S).usesDedup = false := by
+    apply andAllF_noDedup
+    intro f hf
+    rcases List.mem_append.mp hf with hu | hm
+    · obtain ⟨u, _, rfl⟩ := List.mem_map.mp hu
+      simp [Form.usesDedup, compileUC_noDedup]
+    · obtain ⟨m, _, rfl⟩ := List.mem_map.mp hm
+      simp [Form.usesDedup, compileMC_noDedup]
+  simp [createF, Form.usesDedup, hs, hv]
+
+theorem incUC_noDedup (ks : List Nat) : (incUC ks).usesDedup = false := by
+  simp [incUC, incG, Form.usesDedup, keyForm_noDedup]
+
+section mu
+variable {defs : Defs} {reg : Reg} (hd : CoreDefs defs)
+include hd
+
+/-- Theorem 1 under the mu: lambda's evaluator, running the compiled create, commits exactly the derived population
+when it validates and leaves the population as it was otherwise. -/
+theorem create_mu (S : CSchema) (hS : WF S) (n : Nat) (P I : List Fact) (h : AllBin (P ++ I)) :
+    Den defs reg (createF S n).toV (Obj.q [popObj P, popObj I]).toV = some (createSpec S n P I).toV :=
+  bridge hd _ (fun hu => by rw [createF_noDedup] at hu; cases hu) _ _ (create_correct S hS n P I h)
+
+/-- The uniqueness constraint under the mu answers exactly its violations. -/
+theorem compileUC_mu (P : List Fact) (ft : String) (ks : List Nat) (ha : ∀ k ∈ ks, Arity P ft k) :
+    Den defs reg (compileUC ft ks).toV (popObj P).toV = some (Obj.q ((ucSpec P ft ks).map pairObj)).toV :=
+  bridge hd _ (fun hu => by rw [compileUC_noDedup] at hu; cases hu) _ _ (compileUC_correct P ft ks ha)
+
+/-- One write's check under the mu: T exactly when the relation with the fact added satisfies the constraint. -/
+theorem incUC_mu (ks : List Nat) (x : List String) (R : List (List String)) (h : InjOn (key ks) R)
+    (hx : ∀ k ∈ ks, k < x.length) :
+    ∃ b, Den defs reg (incUC ks).toV (incObj ks x R).toV = some (tv b).toV ∧ (b = true ↔ InjOn (key ks) (x :: R)) := by
+  obtain ⟨b, hb, hi⟩ := incUC_correct ks x R h hx
+  exact ⟨b, bridge hd _ (fun hu => by rw [incUC_noDedup] at hu; cases hu) _ _ hb, hi⟩
+
+/-- The verdict over a fact type's relation under the mu, wherever theta:dedup answers as the core's dedup does. -/
+theorem compileUCr_mu (hdd : DedupSpec defs reg) (P : List Fact) (ft : String) (ks : List Nat)
+    (h : ∀ r ∈ ofType P ft, ∀ k ∈ ks, k < r.length) :
+    Den defs reg (compileUCr ks).toV (relObj (ofType P ft)).toV = some (tv (ucSpec P ft ks).isEmpty).toV :=
+  bridge hd _ (fun _ => hdd) _ _ (compileUCr_correct P ft ks h)
+
+end mu
+
+/-- A table holding the lambda/base definitions the core names, as the runner's holds them among the others. It meets
+CoreDefs (coreTable_defs), so the theorems that need no more (create_mu, compileUC_mu, incUC_mu) are not vacuous; it
+holds no theta:dedup, so DedupSpec fails over it, and compileUCr_mu says nothing about it until theta:dedup is read
+here too. -/
+def coreTable : Defs :=
+  (({} : Defs).insert "CONS" L.CONS |>.insert "CONST" L.CONST
+    |>.insert "theta:append_phi" L.«theta:append_phi» |>.insert "theta:keep_eq" L.«theta:keep_eq»
+    |>.insert "theta:filter_eq" L.«theta:filter_eq» |>.insert "theta:member" L.«theta:member»
+    |>.insert "theta:flatten" L.«theta:flatten»)
+
+theorem coreTable_defs : CoreDefs coreTable := by
+  refine ⟨⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
+    (simp only [coreTable, Std.HashMap.getElem?_insert, Std.HashMap.getElem?_empty]; rfl)
+
+/-- create, run by lambda's own evaluator over lambda/base's definitions. -/
+theorem create_lambda (reg : Reg) (S : CSchema) (hS : WF S) (n : Nat) (P I : List Fact) (h : AllBin (P ++ I)) :
+    Den coreTable reg (createF S n).toV (Obj.q [popObj P, popObj I]).toV = some (createSpec S n P I).toV :=
+  create_mu coreTable_defs S hS n P I h
+
+end Core

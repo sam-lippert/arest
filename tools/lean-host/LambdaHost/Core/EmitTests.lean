@@ -1,9 +1,11 @@
 import LambdaHost.Core.Emit
-import LambdaHost.Core.UCv
+import LambdaHost.Core.UCInc
 /-
 Writes lambda tests holding each host to evF on the core's compiled forms, over every population of two binary fact
-types p and q drawn from a small candidate set: each compiled uniqueness constraint and its verdict, each mandatory constraint, the join rule, and
-the create command of a schema with all three. Run with the output path as AREST_CORE_TESTS:
+types p and q drawn from a small candidate set: each compiled uniqueness constraint, its verdict over the population and
+over its fact type's relation, the check of one write (a fact new to the relation, and one already in it, each over a
+relation that satisfies the constraint, as incUC_correct asks), each mandatory constraint, the join rule, and the create
+command of a schema with all three. Run with the output path as AREST_CORE_TESTS:
 
   AREST_CORE_TESTS=<file> lake env lean LambdaHost/Core/EmitTests.lean
 
@@ -24,11 +26,20 @@ def schema : CSchema where
   mcs := [([("p", 0)], "q", 0)]
   rules := [("p", "q", "r")]
 
+/-- Whether a relation satisfies a uniqueness constraint: its keys number as many as its facts, without repeats. -/
+def ucHolds (ks : List Nat) (R : List (List String)) : Bool := (ddS ((ddS R).map (key ks))).length == (ddS R).length
+
 def kinds : List (String × (List Fact → Option (Form × Obj))) := [
   ("uc0", fun P => some (compileUC "p" [0], popObj P)),
   ("uc01", fun P => some (compileUC "q" [0, 1], popObj P)),
   ("ucv0", fun P => some (compileUCv "p" [0], popObj P)),
   ("ucv01", fun P => some (compileUCv "q" [0, 1], popObj P)),
+  ("ucr0", fun P => some (compileUCr [0], relObj (ofType P "p"))),
+  ("ucr01", fun P => some (compileUCr [0, 1], relObj (ofType P "q"))),
+  ("incnew", fun P => let R := ofType P "p"; if ucHolds [0] R then some (incUC [0], incObj [0] ["b", "b"] R) else none),
+  ("incold", fun P => match ofType P "p" with
+    | x :: R => if ucHolds [0] (x :: R) then some (incUC [0], incObj [0] x (x :: R)) else none
+    | [] => none),
   ("mc", fun P => some (compileMC [("p", 0), ("q", 1)] "q" 0, popObj P)),
   ("join", fun P => some (compileJoin "p" "q" "r", popObj P)),
   ("create", fun P => some (createF schema 2, .q [popObj (P.filter (·.1 == "p")), popObj (P.filter (·.1 == "q"))]))]

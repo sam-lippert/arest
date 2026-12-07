@@ -113,7 +113,16 @@ theorem join_rows (r : String) : ∀ xs ys : List (List String), (∀ x ∈ xs, 
 theorem join_correct (P : List Fact) (p q r : String) (hp : Binary P p) (hq : Binary P q) :
     evF (compileJoin p q r) (popObj P) = some (.q ((joinSpec P p q).map (derived r))) := by
   rw [compileJoin, evF_comp, evF_comp, pairs2_correct _ _ _ _ _ (rows_correct P p) (rows_correct P q),
-    Option.bind_some, evF_filter, Option.bind_some, evF_alpha, join_rows r _ _ hp hq]
+    Option.bind_some, evF_filter _ _ (by
+      intro y hy
+      obtain ⟨_, ha, hyb⟩ := List.mem_flatMap.mp hy
+      obtain ⟨_, hb, rfl⟩ := List.mem_map.mp hyb
+      obtain ⟨x, hx, rfl⟩ := List.mem_map.mp ha
+      obtain ⟨z, hz, rfl⟩ := List.mem_map.mp hb
+      match x, z, hp x hx, hq z hz with
+      | [a, b], [b', c], _, _ =>
+        simp [joinTest, evF_comp, evF_pair, row, evF_sel, evF_prim, prim_eq]),
+    Option.bind_some, evF_alpha, join_rows r _ _ hp hq]
   rfl
 
 end Core

@@ -49,8 +49,9 @@ input_file kernelFormsFile where
 lean_lib Kernel where
   needs := #[kernelDefsFile, kernelTestsFile, kernelFormsFile]
 
--- the lambda files LambdaHost.AlgebraLambda reads DEFs from (DEFS_OF) while it compiles, so that a change to either
--- rebuilds the proofs about them; declared after LambdaHost, so that this library, not LambdaHost, owns that module
+-- the lambda files LambdaHost.AlgebraLambda and LambdaHost.Core.Bridge read DEFs from (DEFS_OF) while they compile, so
+-- that a change to either rebuilds the proofs about them; declared after LambdaHost, so that this library, not
+-- LambdaHost, owns those modules
 input_file lambdaBaseFile where
   path := "../../lambda/base"
   text := true
@@ -60,7 +61,7 @@ input_file lambdaReadFile where
   text := true
 
 lean_lib AlgebraLambda where
-  roots := #[`LambdaHost.AlgebraLambda]
+  roots := #[`LambdaHost.AlgebraLambda, `LambdaHost.Core.Bridge]
   needs := #[lambdaBaseFile, lambdaReadFile]
 
 /-- The directory holding sqlite3.c and sqlite3.h: AREST_SQLITE_DIR, else the Rust host's libsqlite3-sys in Cargo's
