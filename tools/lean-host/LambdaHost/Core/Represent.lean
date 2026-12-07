@@ -8,14 +8,21 @@ never from the population it is applied to:
   - the population after n rounds of the schema's rules (Theorem 1's iteration); over the population an app commits,
     the root shows it with no further round, and where n is at least the bound Lemma 1 counts it is the least model;
   - the violations of each uniqueness constraint, and the players each mandatory constraint misses (validation);
-  - the caller's links: the fact types of the facts that mention e which a fact ⟨c, fact type⟩ of the schema's grant
-    fact type permits the caller (linksF), one entry for each mentioning fact. The grant fact type is the schema's,
-    read off the schema population, and an accepted schema has no rule deriving it (GrantAsserted), so its facts are
-    asserted only and the committed population holds exactly the grants of the population and the input; the grants
-    are read from the population committed before the input, so no input grants itself links. A schema that names no
-    grant fact type permits no links, and a schema read from readings names none yet, since no verbalization declares
-    one (schemaOf_grant), so its links are empty. Grants scope this component only, as the paper's permitted fact
-    types do.
+  - the caller's links: the fact type of each fact that mentions e, one entry for each such fact, where the caller
+    may read (linksF). A grant is a fact ⟨caller, operation⟩ of the schema's grant fact type, the fact type an app
+    designates to answer authorization, and as in the engine reading and firing are different operations: following a
+    link reads, the operation readOp ("GET", the operation auth:op_of_link gives a navigation link), while firing a
+    transition is the operation of its event (Core.Controls). So the caller's links are all of the mentioning facts'
+    types where it holds ⟨c, readOp⟩ and none where it does not; grants of a resource as well as an operation are not
+    modelled. An accepted schema has no rule deriving the grant fact type (GrantAsserted), so its facts are asserted
+    only and the committed population holds exactly the grants of the population and the input; the links read grants
+    from the population committed before the input, so no input grants itself links. A schema that names no grant fact
+    type is open, as an app that designates no authorization fact type is (auth:default_policy): every caller has
+    every link. A schema read from readings names none, since an app designates it by an instance fact of the app,
+    which no verbalization of this fragment declares (schemaOf_grant), so its links are every mentioning fact's type
+    (readings_links). Here grants decide the links component only: the other components are what a caller the app
+    lets read is shown, and refusing a caller who may not read before anything is shown, as the engine does where an
+    app designates its grant fact type, is a refusal of the request, outside these forms.
 The rounds keep every fact a round derives, again where a later round derives it again, so a derived fact is held,
 and so mentioned and linked, once for each round that derives it.
 The representation is their construction (reprF), applied to ⟨the population, the population grants are read from⟩,
@@ -32,13 +39,14 @@ since each round appends what it derives again. A transformation is composition 
 form that applies no dedup. Facts entered are what the next create takes as its input: where the population it
 derives validates, it commits that population and the representation is the same form over it, and otherwise the
 population stays as it was (subscription). A schema extended by another keeps the schema's grant fact type, so an
-extension naming one of its own is refused. It is admitted where the extended schema is well formed (and so the
+extension naming a different one is refused. It is admitted where the extended schema is well formed (and so the
 extension is), no rule of either derives the grant fact type, the rounds reach Lemma 1's bound for the extended rules,
 and the schema's constraints and the extension's both hold on the population the extended rules derive. Its
 violations are the schema's and the extension's; an admitted extension commits that population, which holds the
 population and the input, lies below every set above them a round leaves as it is, and is left as it is by a round,
-so it is the extended rules' least model; it has no violation, is shown by the same forms, and shows every link the
-schema's app shows, since more rules derive more facts (closure).
+so it is the extended rules' least model, and holds exactly the grant facts of the population and the input; it has no
+violation, is shown by the same forms, and shows every link the schema's app shows, since more rules derive more facts
+(closure).
 
 app_represents ties these to the root: over the population an accepted schema population's app commits, each holds.
 -/
@@ -60,34 +68,40 @@ def mentionsF (e : String) : Form := .filter (mentionsT e)
 theorem on1 (f : Form) (a b : Obj) : evF (.comp f (.sel 1)) (.q [a, b]) = evF f a := rfl
 theorem on2 (f : Form) (a b : Obj) : evF (.comp f (.sel 2)) (.q [a, b]) = evF f b := rfl
 
-/-- On ⟨a fact, the grant rows⟩: whether ⟨c, the fact's type⟩ is a grant row. -/
-def grantT (c : String) : Form :=
-  .comp (.prim "member") (.pair (.pair (.const (.a c)) (.comp (.sel 1) (.sel 1))) (.sel 2))
+/-- The operation of reading, as the engine names a navigation link's (auth:op_of_link). -/
+def readOp : String := "GET"
 
-/-- On ⟨a population, the population grants are read from⟩: the type of each fact of the first that mentions e and
-whose type a grant fact of g in the second permits the caller c, one entry for each such fact. -/
+/-- On ⟨a fact, the grant rows⟩: whether ⟨c, readOp⟩ is a grant row. -/
+def grantT (c : String) : Form :=
+  .comp (.prim "member") (.pair (.const (row [c, readOp])) (.sel 2))
+
+/-- On ⟨a population, the population grants are read from⟩: the type of each fact of the first that mentions e, one
+entry for each such fact, where a grant fact of g in the second lets the caller c read. -/
 def linksF (g c e : String) : Form :=
   .comp (.alpha (.comp (.sel 1) (.sel 1)))
     (.comp (.filter (grantT c)) (.comp (.prim "distr") (.pair (.comp (mentionsF e) (.sel 1)) (.comp (rowsF g) (.sel 2)))))
 
-/-- The links of e for the caller c: the type of each fact of M that mentions e and whose type a fact ⟨c, type⟩ of the
-grant fact type g in G permits, one entry for each such fact, so a fact type is listed as often as its permitted
-facts mention e. -/
+/-- The links of e for the caller c: the type of each fact of M that mentions e, one entry for each such fact, so a fact
+type is listed as often as its facts mention e, where a fact ⟨c, readOp⟩ of the grant fact type g in G lets c read;
+none where none does. -/
 def linksOf (g c : String) (M G : List Fact) (e : String) : List String :=
-  ((mentioning M e).filter fun f => (ofType G g).contains [c, f.1]).map (·.1)
+  ((mentioning M e).filter fun _ => (ofType G g).contains [c, readOp]).map (·.1)
 
-/-- The links component: none where the schema names no grant fact type. -/
+/-- On ⟨a population, another⟩: the type of each fact of the first that mentions e, one entry for each such fact. -/
+def openLinksF (e : String) : Form := .comp (.alpha (.sel 1)) (.comp (mentionsF e) (.sel 1))
+
+/-- The links component: read through the schema's grant fact type, and open where it names none. -/
 def linkCompF (S : CSchema) (c e : String) : Form :=
   match S.grant with
   | some g => linksF g c e
-  | none => .const (.q [])
+  | none => openLinksF e
 
-/-- The links component over M with grants read from G: the links of the schema's grant fact type, and none where the
-schema names no grant fact type. -/
+/-- The links component over M with grants read from G: the links the schema's grant fact type lets the caller read,
+and every mentioning fact's type where the schema names no grant fact type. -/
 def linksSpec (S : CSchema) (c : String) (M G : List Fact) (e : String) : List String :=
   match S.grant with
   | some g => linksOf g c M G e
-  | none => []
+  | none => (mentioning M e).map (·.1)
 
 /-- The violations of every uniqueness constraint, and the players every mandatory constraint misses. -/
 def violUCF (S : CSchema) : Form := catF (S.ucs.map fun u => compileUC u.1 u.2)
@@ -135,13 +149,11 @@ theorem member_rows (x : List String) (ys : List (List String)) :
   | nil => rfl
   | cons y ys ih => rw [List.map_cons, List.any_cons, List.contains_cons, ← ih, beq_rows]
 
-theorem grantT_val (c : String) (f : Fact) (G : List (List String)) :
-    evF (grantT c) (.q [f.obj, .q (G.map row)]) = some (tv (G.contains [c, f.1])) := by
-  have h1 : ([Obj.q (Obj.a f.1 :: f.2.map Obj.a), Obj.q (G.map row)])[1]? = some (Obj.q (G.map row)) := rfl
-  simp only [grantT, evF_comp, evF_pair, evF_const, evF_sel, Nat.sub_self, List.getElem?_cons_zero, Option.bind_some,
-    Fact.obj, Nat.add_one_sub_one]
-  rw [h1, Option.bind_some, Option.bind_some, evF_prim]
-  exact member_rows [c, f.1] G
+theorem grantT_val (c : String) (x : Obj) (G : List (List String)) :
+    evF (grantT c) (.q [x, .q (G.map row)]) = some (tv (G.contains [c, readOp])) := by
+  have h2 : evF (.sel 2) (.q [x, .q (G.map row)]) = some (.q (G.map row)) := rfl
+  rw [grantT, evF_comp, evF_pair, evF_const, Option.bind_some, h2, Option.bind_some, Option.bind_some, evF_prim]
+  exact member_rows [c, readOp] G
 
 theorem links_correct (g c : String) (M G : List Fact) (e : String) :
     evF (linksF g c e) (.q [popObj M, popObj G]) = some (.q ((linksOf g c M G e).map .a)) := by
@@ -186,12 +198,23 @@ theorem listF_correct (x : Obj) : ∀ fs : List (Form × Obj), (∀ fv ∈ fs, e
       listF_correct x fs (fun g hg => h g (by simp [hg])), Option.bind_some, Option.bind_some, evF_prim, prim_apndl]
     rfl
 
+theorem openLinks_correct (M G : List Fact) (e : String) :
+    evF (openLinksF e) (.q [popObj M, popObj G]) = some (.q (((mentioning M e).map (·.1)).map .a)) := by
+  rw [openLinksF, evF_comp, on1, mentions_correct, Option.bind_some, popObj, evF_alpha, List.mapM_map,
+    mapM_some (evF (Form.sel 1) ∘ Fact.obj) (fun f : Fact => Obj.a f.1) _ (fun _ _ => rfl)]
+  simp [Function.comp_def]
+
 theorem linkComp_correct (S : CSchema) (c : String) (M G : List Fact) (e : String) :
     evF (linkCompF S c e) (.q [popObj M, popObj G]) = some (.q ((linksSpec S c M G e).map .a)) := by
   unfold linkCompF linksSpec
   cases S.grant with
   | some g => exact links_correct g c M G e
-  | none => rfl
+  | none => exact openLinks_correct M G e
+
+/-- A schema read from readings is open: a caller's links of e are every mentioning fact's type. -/
+theorem readings_links (objs : List Verbalization.Obj) (c : String) (M G : List Fact) (e : String) :
+    linksSpec (schemaOf objs) c M G e = (mentioning M e).map (·.1) := by
+  unfold linksSpec; rw [schemaOf_grant]
 
 /-- Proposition 3 over the core: the representation's form answers every component on every binary population. -/
 theorem represent_correct (S : CSchema) (hS : WF S) (n : Nat) (e c : String) (M G : List Fact)
@@ -398,7 +421,7 @@ theorem subscription (reg : Reg) (S : CSchema) (hS : WF S) (n : Nat) (M xs : Lis
 /-! ## Corollary 6: closure under admitted extension -/
 
 /-- A schema extended by another: their constraints and rules together, under the schema's grant fact type (admission
-refuses an extension that names one of its own). -/
+refuses an extension that names a different one). -/
 def extend (S Δ : CSchema) : CSchema := ⟨S.ucs ++ Δ.ucs, S.mcs ++ Δ.mcs, S.rules ++ Δ.rules, S.grant⟩
 
 /-- The extension's violations are the schema's and the extension's. -/
@@ -416,11 +439,12 @@ theorem extend_valid (S Δ : CSchema) (P : List Fact) :
 /-- The population the extended app derives from the population and the input. -/
 abbrev extPop (S Δ : CSchema) (n : Nat) (P I : List Fact) : List Fact := iterSpec (extend S Δ).rules n (P ++ I)
 
-/-- What admission checks: the extension names no grant fact type, the extended schema is well formed (so the extension
-is) and no rule of either derives the schema's grant fact type, the rounds reach Lemma 1's bound for the extended
-rules, and the schema's constraints and the extension's hold on the population those rules derive. -/
+/-- What admission checks: the extension names no grant fact type or the schema's, the extended schema is well formed
+(so the extension is) and no rule of either derives the schema's grant fact type, the rounds reach Lemma 1's bound for
+the extended rules, and the schema's constraints and the extension's hold on the population those rules derive. -/
 def admitB (S Δ : CSchema) (n : Nat) (P I : List Fact) : Bool :=
-  Δ.grant.isNone && wfB (extend S Δ) && decide (rounds (extend S Δ).rules (P ++ I) ≤ n) &&
+  (Δ.grant.isNone || decide (Δ.grant = S.grant)) && wfB (extend S Δ) && grantAssertedB (extend S Δ) &&
+    decide (rounds (extend S Δ).rules (P ++ I) ≤ n) &&
     validSpec (extend S Δ) (extPop S Δ n P I)
 
 /-- Admission of an extension against the population and the input. -/
@@ -458,20 +482,25 @@ theorem extend_keeps_links (S Δ : CSchema) (n : Nat) (P I G : List Fact) (c e t
   unfold linksSpec at ht ⊢
   simp only [extend] at ⊢
   cases hg : S.grant with
-  | none => rw [hg] at ht; cases ht
+  | none =>
+    rw [hg] at ht
+    simp only [List.mem_map, mentioning, List.mem_filter] at ht ⊢
+    obtain ⟨f, ⟨hf, hfe⟩, rfl⟩ := ht
+    exact ⟨f, ⟨iter_rules_mono S.rules Δ.rules n _ _ hf, hfe⟩, rfl⟩
   | some g =>
     rw [hg] at ht
     exact linksOf_mono g c e t G (iter_rules_mono S.rules Δ.rules n _) ht
 
-/-- **Corollary 6.** An admitted extension names no grant fact type and is well formed, and so is the extended schema,
-with no rule deriving the grant fact type; the extended app commits the population its rules derive, which holds the
-population and the input, lies below every set above them a round leaves as it is, and is left as it is by a round,
-so it is their least model; the schema's constraints and the extension's hold on it with no violation left; it is
-shown by the same forms, grants read from the population before the input; and every link the schema's app shows a
-caller, the extended app shows. -/
+/-- **Corollary 6.** An admitted extension names no grant fact type or the schema's and is well formed, and so is the
+extended schema, with no rule deriving the grant fact type. The extended app commits the population its rules derive,
+which holds the population and the input, lies below every set above them a round leaves as it is, and is left as it
+is by a round, so it is their least model, and which holds exactly the grant facts of the population and the input.
+The schema's constraints and the extension's hold on it with no violation left; it is shown by the same forms, grants
+read from the population before the input; and every link the schema's app shows a caller, the extended app shows. -/
 theorem admit_commits (reg : Reg) (S Δ : CSchema) (n : Nat) (P I : List Fact) (h : AllBin (P ++ I)) (S' : CSchema)
     (ha : admitExt S Δ n P I = some S') :
-    S' = extend S Δ ∧ Δ.grant = none ∧ WF Δ ∧ WF S' ∧ GrantAsserted S' ∧
+    S' = extend S Δ ∧ (Δ.grant = none ∨ Δ.grant = S.grant) ∧ WF Δ ∧ WF S' ∧ GrantAsserted S' ∧
+      (∀ g, S'.grant = some g → ofType (extPop S Δ n P I) g = ofType (P ++ I) g) ∧
       Den coreTable reg (createF S' n).toV (Obj.q [popObj P, popObj I]).toV =
         some (Obj.q [popObj (extPop S Δ n P I), T]).toV ∧
       Finiteness.Sub (P ++ I) (extPop S Δ n P I) ∧
@@ -487,15 +516,18 @@ theorem admit_commits (reg : Reg) (S Δ : CSchema) (n : Nat) (P I : List Fact) (
   split at ha
   · rename_i hab; injection ha with ha; subst ha
     simp only [admitB, Bool.and_eq_true, decide_eq_true_eq] at hab
-    obtain ⟨⟨⟨hn, hw⟩, hr⟩, hv⟩ := hab
-    obtain ⟨hW, hG⟩ := (wfB_iff _).mp hw
+    obtain ⟨⟨⟨⟨hn, hw⟩, hga⟩, hr⟩, hv⟩ := hab
+    have hW := (wfB_iff _).mp hw
+    have hG := (grantAssertedB_iff _).mp hga
+    have hn' : Δ.grant = none ∨ Δ.grant = S.grant := by
+      simpa only [Bool.or_eq_true, decide_eq_true_eq, Option.isNone_iff_eq_none] using hn
     have hWΔ : WF Δ := ⟨fun u hu => hW.1 u (List.mem_append_right _ hu), fun m hm => hW.2 m (List.mem_append_right _ hm)⟩
     have hl := iterSpec_least (extend S Δ).rules (P ++ I) n
     have hsd := extend_valid S Δ (extPop S Δ n P I)
     rw [hv] at hsd
     have hb := (Bool.and_eq_true _ _).mp hsd.symm
     have hvi := (valid_iff _ _).mp hv
-    refine ⟨rfl, Option.isNone_iff_eq_none.mp hn, hWΔ, hW, hG, ?_, hl.1, hl.2, iterSpec_fixed _ _ n hr, hb.1, hb.2,
+    refine ⟨rfl, hn', hWΔ, hW, hG, fun g hg => ofType_iter_grant hG hg n _, ?_, hl.1, hl.2, iterSpec_fixed _ _ n hr, hb.1, hb.2,
       hvi.1, hvi.2,
       fun e c => represent_mu reg _ hW 0 e c _ P (iter_allBin _ n _ h),
       fun e c t ht => extend_keeps_links S Δ n P I P c e t ht⟩
@@ -516,8 +548,9 @@ rule is the mu's answer and decides as it reads; a rate limit over the caller's 
 no rule derives the request fact type it counts the requests of the population and the input, distinct where none is
 held twice; a transformation is the mu's answer for a composition; facts entered are shown through the same form over
 what the next create commits; and an extension's violations are the schema's and the extension's, admission refusing
-exactly where its check fails, and an admitted one, naming no grant fact type of its own, committing its rules' least
-model with none, shown the same way, every link kept. -/
+exactly where its check fails, and an admitted one, naming no grant fact type or the schema's, committing its rules' least
+model with none, which holds exactly the grant facts of the population and the input, shown the same way, every link
+kept. -/
 theorem app_represents (reg : Reg) (Q : List Fact) (S : CSchema) (hQ : readC? Q = some S) (n : Nat)
     (P I : List Fact) (h : AllBin (P ++ I)) :
     let M := iterSpec S.rules n (P ++ I)
@@ -553,7 +586,8 @@ theorem app_represents (reg : Reg) (Q : List Fact) (S : CSchema) (hQ : readC? Q 
           mcViol (extend S Δ) (extPop S Δ n P I) = mcViol S (extPop S Δ n P I) ++ mcViol Δ (extPop S Δ n P I)) ∧
         (admitExt S Δ n P I = none ↔ admitB S Δ n P I = false) ∧
         (∀ S', admitExt S Δ n P I = some S' →
-          S' = extend S Δ ∧ Δ.grant = none ∧ WF Δ ∧ WF S' ∧ GrantAsserted S' ∧
+          S' = extend S Δ ∧ (Δ.grant = none ∨ Δ.grant = S.grant) ∧ WF Δ ∧ WF S' ∧ GrantAsserted S' ∧
+          (∀ g, S'.grant = some g → ofType (extPop S Δ n P I) g = ofType (P ++ I) g) ∧
           Den coreTable reg (createF S' n).toV (Obj.q [popObj P, popObj I]).toV =
             some (Obj.q [popObj (extPop S Δ n P I), T]).toV ∧
           Finiteness.Sub (P ++ I) (extPop S Δ n P I) ∧

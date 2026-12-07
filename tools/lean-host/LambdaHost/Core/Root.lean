@@ -233,14 +233,19 @@ theorem ofType_iter_grant {S : CSchema} (hg : GrantAsserted S) {g : String} (hs 
 
 /-! ## Reading a schema population -/
 
-/-- Whether every constrained position is one of a binary fact's two, and no rule derives the grant fact type, as a
-test. -/
+/-- Whether every constrained position is one of a binary fact's two, as a test (WF). -/
 def wfB (S : CSchema) : Bool :=
-  S.ucs.all (fun u => u.2.all (· < 2)) && S.mcs.all (fun m => m.1.all (·.2 < 2) && decide (m.2.2 < 2)) &&
-    S.grant.all fun g => S.rules.all fun ru => ru.2.2 != g
+  S.ucs.all (fun u => u.2.all (· < 2)) && S.mcs.all (fun m => m.1.all (·.2 < 2) && decide (m.2.2 < 2))
 
-theorem wfB_iff (S : CSchema) : wfB S = true ↔ WF S ∧ GrantAsserted S := by
-  cases hg : S.grant <;> simp [wfB, WF, GrantAsserted, hg, and_assoc]
+theorem wfB_iff (S : CSchema) : wfB S = true ↔ WF S := by
+  simp [wfB, WF]
+
+/-- Whether no rule derives the grant fact type, as a test (GrantAsserted). -/
+def grantAssertedB (S : CSchema) : Bool :=
+  S.grant.all fun g => S.rules.all fun ru => ru.2.2 != g
+
+theorem grantAssertedB_iff (S : CSchema) : grantAssertedB S = true ↔ GrantAsserted S := by
+  cases hg : S.grant <;> simp [grantAssertedB, GrantAsserted, hg]
 
 /-- The metaschema's fact types for a schema. -/
 def metaFTs : List String := [ucOverFT, ucSpansPos, mcOverRole, mcCoversRole, ruleDerives, grantFT]
@@ -253,7 +258,8 @@ def describes (S : CSchema) (Q : List Fact) : Bool :=
 /-- A schema population read: the schema read off it, where the population holds that schema's description and the
 schema is well formed with no rule deriving its grant fact type; nothing otherwise. -/
 def readC? (Q : List Fact) : Option CSchema :=
-  if describes (readC Q) Q = true ∧ wfB (readC Q) = true then some (readC Q) else none
+  if describes (readC Q) Q = true ∧ wfB (readC Q) = true ∧ grantAssertedB (readC Q) = true then some (readC Q)
+  else none
 
 /-- What readC? accepts: the population holds facts of the metaschema's fact types only, each holding what the
 schema's description holds, the schema is well formed, and no rule derives its grant fact type. -/
@@ -263,9 +269,9 @@ theorem readC?_sound {Q : List Fact} {S : CSchema} (h : readC? Q = some S) :
   unfold readC? at h
   split at h
   · rename_i hc; injection h with h; subst h
-    obtain ⟨hd, hw⟩ := hc
+    obtain ⟨hd, hw, hg⟩ := hc
     simp only [describes, Bool.and_eq_true, List.all_eq_true, List.contains_iff_mem, List.isPerm_iff] at hd
-    exact ⟨hd.1, hd.2, (wfB_iff _).mp hw⟩
+    exact ⟨hd.1, hd.2, (wfB_iff _).mp hw, (grantAssertedB_iff _).mp hg⟩
   · cases h
 
 theorem describeC_metaFTs (S : CSchema) : ∀ f ∈ describeC S, f.1 ∈ metaFTs := by
@@ -281,7 +287,7 @@ theorem readC?_describeC (S : CSchema) (hS : WF S) (hg : GrantAsserted S) : read
     simp only [describes, Bool.and_eq_true, List.all_eq_true, List.contains_iff_mem, List.isPerm_iff]
     exact ⟨describeC_metaFTs S, fun _ _ => List.Perm.refl _⟩
   unfold readC?
-  simp only [readC_describeC, hd, (wfB_iff S).mpr ⟨hS, hg⟩, and_self, ↓reduceIte]
+  simp only [readC_describeC, hd, (wfB_iff S).mpr hS, (grantAssertedB_iff S).mpr hg, and_self, ↓reduceIte]
 
 /-! ## The root -/
 
@@ -296,7 +302,9 @@ theorem app_from_facts (reg : Reg) (Q : List Fact) (S : CSchema) (hQ : readC? Q 
 lambda's own mu for any number of rounds, answers Theorem 1's answer; the population that answer commits, where it
 commits, holds the population and the input and lies below every set above them that a round leaves as it is, so where
 a round adds nothing to it it is the least model of the schema's rules, and from the bound Lemma 1 counts on it always
-is one. The description of every well-formed schema with no rule deriving its grant fact type is accepted (readC?_describeC), so no app is out of its reach. -/
+is one. Every app whose schema is well formed and has no rule deriving its grant fact type is covered: its
+description is accepted and read back as that schema (readC?_describeC); a schema with a rule deriving its grant fact
+type is refused, and so has no app here. -/
 theorem app_from_facts_least (reg : Reg) (Q : List Fact) (S : CSchema) (hQ : readC? Q = some S) (n : Nat)
     (P I : List Fact) (h : AllBin (P ++ I)) :
     let M := iterSpec S.rules n (P ++ I)
