@@ -1142,10 +1142,7 @@ DOC("<store, out, dirs, ...> to the arguments with the files as read and the sta
 DEF("compile:rs_args",
     S(A("COND"), S(A("COMP"), A("lt"), S(A("CONS"), A("length"), K(N(4)))), S(A("COMP"), A("apndr"), S(A("CONS"), A("id"), A("compile:stamp_snap")), A("apndr"), S(A("CONS"), A("id"), A("compile:chk_snap"))),
        S(A("COND"), S(A("COMP"), A("lt"), S(A("CONS"), A("length"), K(N(5)))), S(A("COMP"), A("apndr"), S(A("CONS"), A("id"), A("compile:stamp_snap"))), A("id"))));
-DOC("<store, out, dirs, ...> to the check`s answer by a reseal, or by the whole check where it is not one. The arguments are taken once with the files and the stamp (compile:rs_args) and handed to compile:rs_valid and compile:rs_go1 alike (compile:rs_try), and to the whole check where it is not one, so that check and what it records are of that one reading too.");
-DEF("compile:reseal",
-    S(A("COMP"), A("compile:reseal_by"), S(A("CONS"), A("id"), K(A("compile:gate_store_full")))));
-DOC("<<store, out, dirs, ...>, the whole check> to the answer of compile:reseal, the whole check the one named, where the check is no reseal (compile:rs_try).");
+DOC("<<store, out, dirs, ...>, the whole check> to the check`s answer by a reseal, or by the whole check named, where the check is no reseal (compile:rs_try).");
 DEF("compile:reseal_by",
     S(A("COMP"), A("compile:rs_try"), S(A("CONS"), N(1), S(A("COMP"), A("compile:rs_args"), N(1)), N(2), K(A("hook:seal")))));
 DOC("<arguments, the arguments as compile:rs_args gives them, the whole check, the sealer> to the reseal`s answer, or to the whole check`s over the arguments as read once where the inputs are no reseal`s (compile:rs_valid F) or the program wrote nothing (compile:rs_go1 #), that check recorded as compile:gate_whole_by records one. compile:reseal hands it compile:gate_store_full and hook:seal; compile:reseal_by the whole check it was handed.");
