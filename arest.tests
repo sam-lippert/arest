@@ -7274,18 +7274,34 @@ DEF("test:ks_full",
 DOC("<arguments, answer> recorded as compile:gate_whole_by records a whole check that answered it: the store tidied first where it is of the older layout (compile:chk_pre), then the record (compile:record_check).");
 DEF("test:ks_recorded",
     S(A("COMP"), A("compile:record_check"), S(A("CONS"), N(1), N(3), N(2)), S(A("CONS"), N(1), S(A("COMP"), A("compile:chk_pre"), N(1)), N(2))));
-DOC("A .PRIOR THE PUT MADE IS NOT COPIED AGAIN. <the old sealed value> with the fixture laid, which has no record of what is sealed, and a .prior made as a put makes one (compile:copy_clear), with pages a dropped table freed since: a whole check of the store (compile:gate_whole_by) leaves that .prior as it is, its free pages kept, where a copy made again would have none; a .prior that holds a text _check_text kept is made again (test:ks_tidy).");
+DOC("A .PRIOR THE PUT MADE IS NOT COPIED AGAIN. <the old sealed value> with the fixture laid, which has no record of what is sealed, and a .prior made as a put makes one (compile:copy_clear) of the store with a text in its _check_text, so that the .prior has that table, empty (compile:holds_text F), with pages a dropped table freed since: a whole check of the store (compile:gate_whole_by) leaves that .prior as it is, its free pages kept, where a copy made again would have none; a .prior that holds a text _check_text kept is made again (test:ks_tidy).");
 DEF("test:ks_prior",
     S(A("COMP"), A("fp:and_all"), S(A("CONS"),
        S(A("COMP"), A("eq"), S(A("CONS"), N(2), K(A("law-rs/store.db.prior")))),
        S(A("COMP"), A("eq"), S(A("CONS"), N(4), K(S(A("the answer"), A("T"))))),
-       S(A("COMP"), A("eq"), S(A("CONS"), N(5), K(S(S(A("1"))))))),
+       S(A("COMP"), A("eq"), S(A("CONS"), N(5), K(S(S(A("1"), A("0"))))))),
     S(A("CONS"),
        A("test:ks_fixture"),
-       S(A("COMP"), A("compile:copy_clear"), S(A("CONS"), A("test:ks_db"), K(A("law-rs/store.db.prior")))),
+       S(A("COMP"), A("compile:copy_clear"), S(A("CONS"), S(A("COMP"), A("test:ks_db"), A("sqlite:program"), S(A("CONS"), A("test:ks_db"), K(S(S(A("exec"), A("CREATE TABLE _check_text (path TEXT PRIMARY KEY, text TEXT)")), S(A("exec"), A("INSERT INTO _check_text VALUES ('law-rs/app.md', 'scrub-secret was kept here by a check of an older layout.')")))))), K(A("law-rs/store.db.prior")))),
        S(A("COMP"), A("sqlite:program"), S(A("CONS"), K(A("law-rs/store.db.prior")), K(S(S(A("exec"), A("CREATE TABLE IF NOT EXISTS Plant (t TEXT)")), S(A("exec"), A("INSERT INTO Plant VALUES (hex(zeroblob(200000)))")), S(A("exec"), A("DROP TABLE Plant")))))),
        S(A("COMP"), A("compile:gate_whole_by"), S(A("CONS"), S(A("COMP"), A("test:ks_args"), K(S(A("one"), A("f"), A("old-secret"), A("Widget has Colour."), A("s-last")))), K(A("test:ks_full")))),
-       S(A("COMP"), A("sqlite:ask"), S(A("CONS"), K(A("law-rs/store.db.prior")), K(A("select freelist_count > 50 from pragma_freelist_count")), K(PHI()))))));
+       S(A("COMP"), A("sqlite:ask"), S(A("CONS"), K(A("law-rs/store.db.prior")), K(A("select freelist_count > 50, (select count(*) from _check_text) from pragma_freelist_count")), K(PHI()))))));
+DOC("<arguments> to the answer of a whole check that is refused.");
+DEF("test:ks_refuse", K(S(A("refused"), A("F"), PHI())));
+DOC("A REFUSED CHECK LEAVES A STORE OF THE OLDER LAYOUT AS IT WAS, BUT FOR ITS TEXTS. <the old sealed value> with the fixture laid, which has no record of what is sealed, a text with scrub-secret in it in _check_text and pages a dropped table freed: a whole check that is refused (compile:gate_whole_by, test:ks_refuse the check) clears the text, secure_delete on (compile:chk_pre), and neither vacuums the store nor lays its records, so it is of the older layout still; a check that answers T then vacuums it (compile:chk_tidy) and lays them.");
+DEF("test:ks_refused",
+    S(A("COMP"), A("fp:and_all"), S(A("CONS"),
+       S(A("COMP"), A("eq"), S(A("CONS"), N(3), K(S(A("refused"), A("F"))))),
+       S(A("COMP"), A("eq"), S(A("CONS"), N(4), K(S(S(A("1"), A("0"), A("0")))))),
+       S(A("COMP"), A("eq"), S(A("CONS"), N(5), K(S(A("the answer"), A("T"))))),
+       S(A("COMP"), A("eq"), S(A("CONS"), N(6), K(S(S(A("0"), A("1"))))))),
+    S(A("CONS"),
+       A("test:ks_fixture"),
+       S(A("COMP"), A("sqlite:program"), S(A("CONS"), A("test:ks_db"), K(S(S(A("exec"), A("CREATE TABLE _check_text (path TEXT PRIMARY KEY, text TEXT)")), S(A("exec"), A("INSERT INTO _check_text VALUES ('law-rs/app.md', 'scrub-secret was kept here by a check of an older layout.')")), S(A("exec"), A("CREATE TABLE IF NOT EXISTS Plant (t TEXT)")), S(A("exec"), A("INSERT INTO Plant VALUES (hex(zeroblob(200000)))")), S(A("exec"), A("DROP TABLE Plant")))))),
+       S(A("COMP"), A("compile:gate_whole_by"), S(A("CONS"), S(A("COMP"), A("test:ks_args"), K(S(A("one"), A("f"), A("old-secret"), A("Widget has Colour."), A("s-last")))), K(A("test:ks_refuse")))),
+       S(A("COMP"), A("sqlite:ask"), S(A("CONS"), A("test:ks_db"), K(A("select (select freelist_count > 50 from pragma_freelist_count), (select count(*) from _check_text), (select count(*) from pragma_table_info('_check_sealed') where name = 'held')")), K(PHI()))),
+       S(A("COMP"), A("compile:gate_whole_by"), S(A("CONS"), S(A("COMP"), A("test:ks_args"), K(S(A("one"), A("f"), A("old-secret"), A("Widget has Colour."), A("s-last")))), K(A("test:ks_full")))),
+       S(A("COMP"), A("sqlite:ask"), S(A("CONS"), A("test:ks_db"), K(A("select (select freelist_count > 50 from pragma_freelist_count), (select count(*) from pragma_table_info('_check_sealed') where name = 'held')")), K(PHI()))))));
 DOC("AN UNCHANGED STORE OF THE OLDER LAYOUT IS CHECKED WHOLE, AND TIDIED. <the old sealed value> with the fixture laid, which has no record of what is sealed, a text with scrub-secret in it in _check_text and another in pages a clear freed, and a .prior that holds it: a check whose stamp is the last check`s is no unchanged one over it (compile:gate_store_by, test:ks_full the whole check), and leaves scrub-secret nowhere in the store`s file nor in its .prior, the records laid as this layout lays them and the stamp as it was; the next such check is an unchanged one, and answers without the whole check, which is named test:ks_never and is no definition.");
 DEF("test:ks_tidy",
     S(A("COMP"), A("fp:and_all"), S(A("CONS"),
@@ -7400,6 +7416,7 @@ DEF("test:reseal",
        S(A("COMP"), A("test:ks_put"), A("test:ks_old")),
        S(A("COMP"), A("test:ks_keyed"), A("test:ks_old")),
        S(A("COMP"), A("test:ks_prior"), A("test:ks_old")),
+       S(A("COMP"), A("test:ks_refused"), A("test:ks_old")),
        S(A("COMP"), A("test:ks_tidy"), A("test:ks_old")),
        S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("test:ks_try"), S(A("CONS"), A("test:ks_old"), K(A("")), K(S(A("two"), A("f"), A("new-secret"), A("Widget has Size."), A("s-b"))))), K(S(S(A("whole"), A("s-b")), S(A("1"), A("s-last")))))),
        S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("test:ks_try"), S(A("CONS"), A("test:ks_old"), K(A("INSERT INTO DomainConnectsToFederation VALUES ('d.g', 'd', ?1, NULL)")), K(S(A("two"), A("f"), A("new-secret"), A("Widget has Colour."), A("s-new"))))), K(S(S(A("whole"), A("s-new")), S(A("1"), A("s-last")))))),

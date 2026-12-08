@@ -765,7 +765,7 @@ DEF("compile:chk_held_sql",
 DOC("<db> to db, vacuumed (as compile:compact vacuums, waiting on a lock as compile:moved_refusal does), so that no page it freed is kept.");
 DEF("compile:chk_vacuum",
     S(A("COMP"), N(1), S(A("CONS"), A("id"), S(A("COMP"), A("sqlite:scratch"), S(A("CONS"), S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("CONS"), K(A("pragma busy_timeout = 30000; attach ")), S(A("COMP"), A("sqlite:ql"), A("id")), K(A(" as s; vacuum s;"))))), K(A("select 1")), K(PHI()))))));
-DOC("<db> to T where its records are of the layout before a check kept no text that holds a value it sealed: _check_sealed has no held column, or is not there. Such a store may hold such texts in _check_text, and in pages a clear without secure_delete freed, so it is answered as unchanged by no check, the first check over it is whole, and that check tidies it before anything else (compile:chk_pre), makes its .prior again where its put did not (compile:prior_tidy), and then writes _check_sealed as this layout lays it, which marks it done.");
+DOC("<db> to T where its records are of the layout before a check kept no text that holds a value it sealed: _check_sealed has no held column, or is not there. Such a store may hold such texts in _check_text, and in pages a clear without secure_delete freed, so it is answered as unchanged by no check, the first check over it is whole, and that check clears what _check_text kept before anything else (compile:chk_pre), vacuums the store and makes its .prior again where its put did not when its answer, T, is recorded (compile:chk_tidy), and then writes _check_sealed as this layout lays it, which marks it done.");
 DEF("compile:chk_old",
     S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(1), A("sqlite:ask"), S(A("CONS"), A("id"), K(A("select count(*) from pragma_table_info('_check_sealed') where name = 'held'")), K(PHI()))), K(A("0")))));
 DOC("<store, out, dirs, ...> to whether the store is of the older layout (compile:chk_old), F where there is no store.");
@@ -778,19 +778,18 @@ DEF("compile:unchanged_current",
     S(A("COND"), A("compile:unchanged"), A("compile:layout_current"), K(A("F"))));
 DEF("compile:same_current",
     S(A("COND"), A("compile:plans_current"), A("compile:layout_current"), K(A("F"))));
-DOC("<store, out, dirs, ...> to T where the store is of the older layout (compile:chk_old_now), with what _check_text kept cleared, secure_delete on, and the store vacuumed (compile:chk_vacuum), so that no page an older clear freed is kept; else to F, the store as it was. A whole check runs it before anything else (compile:gate_whole_by): the put lays the store`s tables again, so the layout is known only before it; the store the put copies as its .prior and puts into then holds no such text, and where the put frees half the store it compacts it as ever (compile:compact), with no vacuum after it. An error here, as where the vacuum waits on a lock too long, fails that whole check alone; the next does it again, since the layout is marked done only when a check is recorded.");
+DOC("<store, out, dirs, ...> to T where the store is of the older layout (compile:chk_old_now), with what _check_text kept cleared, secure_delete on, so that no row of the store holds such a text; else to F, the store as it was. A whole check runs it before anything else (compile:gate_whole_by): the put lays the store`s tables again, so the layout is known only before it, and the copy the put takes as the .prior and the store it puts into then hold no such text in a row. It vacuums nothing: pages an older clear freed may still hold such texts, and the store is vacuumed when the check`s answer, T, is recorded (compile:chk_tidy), so a check that is refused, time after time, leaves the store as it was but for the clear, and of the older layout still. Where the put compacted the store (compile:compact, which a check that edits the store runs where half its pages are free), the record vacuums it once more, the first time only.");
 DEF("compile:chk_pre",
     S(A("COND"), A("compile:chk_old_now"),
        S(A("COMP"), K(A("T")), S(A("CONS"),
-          S(A("COMP"), A("sqlite:exec"), S(A("CONS"), A("compile:check_db"), K(A("create table if not exists _check_text(path text primary key, text text); PRAGMA secure_delete = ON; delete from _check_text;")))),
-          S(A("COMP"), A("compile:chk_vacuum"), A("compile:check_db")))),
+          S(A("COMP"), A("sqlite:exec"), S(A("CONS"), A("compile:check_db"), K(A("create table if not exists _check_text(path text primary key, text text); PRAGMA secure_delete = ON; delete from _check_text;")))))),
        K(A("F"))));
-DOC("<arguments, answer, whether the store was of the older layout before the check put anything in place> to the answer`s first two, the check recorded where the answer is T, in this order: what the last check recorded cleared and the files and texts this one read put in its place (compile:chk_record, which empties the stamp too); where the store was of the older layout (the third of the operand, which compile:gate_whole_by hands once compile:chk_pre has tidied the store; compile:chk_was_old), its .prior made again where it still holds a text (compile:prior_tidy); the records of what is sealed and the residue written (compile:rs_record); and the stamp last. A check that fails on the way leaves no stamp, so the next check is whole and does it all again, since the records that mark the layout are written after it. The clears and the vacuum run in the store`s rollback journal, as every write to it does: the pages they change are written, as they were, to its -journal, which is removed when they commit, so those pages are left free in the file system and in no file; the journal is not kept in memory for them, since a store whose vacuum a crash cut short would then be lost.");
+DOC("<arguments, answer, whether the store was of the older layout before the check put anything in place> to the answer`s first two, the check recorded where the answer is T, in this order: what the last check recorded cleared and the files and texts this one read put in its place (compile:chk_record, which empties the stamp too); where the store was of the older layout (the third of the operand, which compile:gate_whole_by hands once compile:chk_pre has cleared what _check_text kept; compile:chk_was_old), the store vacuumed and its .prior made again where it still holds a text (compile:chk_tidy); the records of what is sealed and the residue written (compile:rs_record), after the vacuum, which may number rows again; and the stamp last. A check that fails on the way, as where the vacuum cannot be had, leaves no stamp, so the next check is whole and does it all again, the vacuum too, since the records that mark the layout are written after it. The clears and the vacuum run in the store`s rollback journal, as every write to it does: the pages they change are written, as they were, to its -journal, which is removed when they commit, so those pages are left free in the file system and in no file; the journal is not kept in memory for them, since a store whose vacuum a crash cut short would then be lost.");
 DEF("compile:record_check",
     S(A("COMP"), S(A("CONS"), N(1), N(2)), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(2), N(2)), K(A("T")))),
        S(A("COMP"), N(5), S(A("CONS"),
           S(A("COMP"), A("compile:chk_record"), S(A("CONS"), N(1), S(A("COMP"), S(A("ALPHA"), N(1)), A("compile:rs_triples"), N(2)))),
-          S(A("COND"), A("compile:chk_was_old"), S(A("COMP"), A("compile:prior_tidy"), S(A("CONS"), S(A("COMP"), A("compile:check_db"), N(1)), S(A("COMP"), N(2), N(1)))), A("id")),
+          S(A("COND"), A("compile:chk_was_old"), S(A("COMP"), A("compile:chk_tidy"), S(A("CONS"), S(A("COMP"), A("compile:check_db"), N(1)), S(A("COMP"), N(2), N(1)))), A("id")),
           S(A("COMP"), A("compile:rs_record"), S(A("CONS"), S(A("COMP"), A("compile:check_db"), N(1)), N(1), S(A("COMP"), A("compile:rs_triples"), N(2)))),
           S(A("COMP"), A("sqlite:exec"), S(A("CONS"), S(A("COMP"), A("compile:check_db"), N(1)), S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("CONS"), K(A("create table if not exists _check_stamp(stamp text, answer text); delete from _check_stamp; insert into _check_stamp values(")), S(A("COMP"), A("sqlite:ql"), S(A("COMP"), A("compile:check_stamp"), N(1))), K(A(", ")), S(A("COMP"), A("sqlite:ql"), S(A("COMP"), N(1), N(2))), K(A(");"))))))),
           N(2))),
@@ -798,6 +797,9 @@ DEF("compile:record_check",
 DOC("<arguments, answer, whether the store was of the older layout before the check put anything in place> to that, T or F; where no third is handed, as a test hands none, compile:chk_old asked of the store now.");
 DEF("compile:chk_was_old",
     S(A("COND"), S(A("COMP"), A("lt"), S(A("CONS"), A("length"), K(N(3)))), S(A("COMP"), A("compile:chk_old"), A("compile:check_db"), N(1)), S(A("COMP"), A("eq"), S(A("CONS"), N(3), K(A("T"))))));
+DOC("<store db, its directory> to the db, of the older layout, vacuumed so that no page an older clear freed is kept (compile:chk_vacuum), and its .prior made again where it still holds a text _check_text kept (compile:prior_tidy). The record of a check that answered T runs it (compile:record_check).");
+DEF("compile:chk_tidy",
+    S(A("COMP"), A("compile:prior_tidy"), S(A("CONS"), S(A("COMP"), A("compile:chk_vacuum"), N(1)), N(2))));
 DOC("<store db, its directory> to T where the db has a .prior that holds a text _check_text kept (compile:holds_text). A .prior a put made is a copy as compile:copy_clear makes one, with no such text, and is left as it is.");
 DEF("compile:prior_kept",
     S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), K(A("store.db.prior")), S(A("COMP"), A("fs:dir"), N(2)))),
@@ -822,7 +824,7 @@ DEF("compile:gate_store",
 DOC("<<store, out, dirs, ...>, the whole check> to the check`s answer, as compile:gate_store answers it, the whole check the one named. The files and the stamp are taken once, before anything else (compile:rs_args), so that what the check compiles, the stamp it records and the files it records are of one reading, where a check of a large app runs long enough for a .env to be edited while it runs.");
 DEF("compile:gate_store_by",
     S(A("COMP"), S(A("COND"), S(A("COMP"), A("compile:unchanged_current"), N(1)), S(A("COMP"), A("compile:unchanged_answer"), N(1)),
-       S(A("COND"), S(A("COMP"), A("compile:reseal_ok"), N(1)), S(A("COMP"), A("compile:reseal"), N(1)), A("compile:gate_whole_by"))), S(A("CONS"), S(A("COMP"), A("compile:rs_args"), N(1)), N(2))));
+       S(A("COND"), S(A("COMP"), A("compile:reseal_ok"), N(1)), A("compile:reseal_by"), A("compile:gate_whole_by"))), S(A("CONS"), S(A("COMP"), A("compile:rs_args"), N(1)), N(2))));
 DOC("<store, out, dirs, ...> to the answer of a check that is no reseal: the last answer where nothing moved and the store is of this layout, else the whole check, recorded, with the files and the stamp as read once (compile:rs_args).");
 DEF("compile:gate_plain",
     S(A("COND"), A("compile:unchanged_current"), A("compile:unchanged_answer"), A("compile:gate_whole")));
@@ -1018,11 +1020,14 @@ DEF("compile:rs_args",
        S(A("COND"), S(A("COMP"), A("lt"), S(A("CONS"), A("length"), K(N(5)))), S(A("COMP"), A("apndr"), S(A("CONS"), A("id"), A("compile:stamp_snap"))), A("id"))));
 DOC("<store, out, dirs, ...> to the check`s answer by a reseal, or by the whole check where it is not one. The arguments are taken once with the files and the stamp (compile:rs_args) and handed to compile:rs_valid and compile:rs_go1 alike (compile:rs_try), and to the whole check where it is not one, so that check and what it records are of that one reading too.");
 DEF("compile:reseal",
-    S(A("COMP"), A("compile:rs_try"), S(A("CONS"), A("id"), A("compile:rs_args"), K(A("compile:gate_whole")), K(A("hook:seal")))));
-DOC("<arguments, the arguments as compile:rs_args gives them, the whole check, the sealer> to the reseal`s answer, or to the whole check`s over the arguments as read once where the inputs are no reseal`s (compile:rs_valid F) or the program wrote nothing (compile:rs_go1 #). compile:reseal hands it compile:gate_whole and hook:seal.");
+    S(A("COMP"), A("compile:reseal_by"), S(A("CONS"), A("id"), K(A("compile:gate_store_full")))));
+DOC("<<store, out, dirs, ...>, the whole check> to the answer of compile:reseal, the whole check the one named, where the check is no reseal (compile:rs_try).");
+DEF("compile:reseal_by",
+    S(A("COMP"), A("compile:rs_try"), S(A("CONS"), N(1), S(A("COMP"), A("compile:rs_args"), N(1)), N(2), K(A("hook:seal")))));
+DOC("<arguments, the arguments as compile:rs_args gives them, the whole check, the sealer> to the reseal`s answer, or to the whole check`s over the arguments as read once where the inputs are no reseal`s (compile:rs_valid F) or the program wrote nothing (compile:rs_go1 #), that check recorded as compile:gate_whole_by records one. compile:reseal hands it compile:gate_store_full and hook:seal; compile:reseal_by the whole check it was handed.");
 DEF("compile:rs_try",
-    S(A("COMP"), S(A("COND"), S(A("COMP"), A("atom"), N(5)), S(A("COMP"), A("apply"), S(A("CONS"), N(3), N(2))),
-       S(A("COMP"), S(A("COND"), S(A("COMP"), A("atom"), N(2)), S(A("COMP"), A("apply"), S(A("CONS"), S(A("COMP"), N(3), N(1)), S(A("COMP"), N(2), N(1)))), N(2)),
+    S(A("COMP"), S(A("COND"), S(A("COMP"), A("atom"), N(5)), S(A("COMP"), A("compile:gate_whole_by"), S(A("CONS"), N(2), N(3))),
+       S(A("COMP"), S(A("COND"), S(A("COMP"), A("atom"), N(2)), S(A("COMP"), A("compile:gate_whole_by"), S(A("CONS"), S(A("COMP"), N(2), N(1)), S(A("COMP"), N(3), N(1)))), N(2)),
           S(A("CONS"), A("id"), S(A("COMP"), A("compile:rs_go1"), S(A("CONS"), S(A("COMP"), A("compile:check_db"), N(2)), N(2), N(4), N(5)))))),
        S(A("CONS"), N(1), N(2), N(3), N(4), S(A("COMP"), A("compile:rs_valid"), S(A("CONS"), S(A("COMP"), A("compile:check_db"), N(2)), N(2))))));
 DEF("compile:rs_triples",
