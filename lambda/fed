@@ -2273,6 +2273,8 @@ DEF("auth:write_ops",
           S(A("CONS"), S(A("CONS"), S(A("COMP"), A("auth:op_of_write"), S(A("CONS"), N(1), N(2))), S(A("COMP"), A("auth:id_of"), N(3)))))));
 DOC("<store, caller, noun, row> to the verdict on a write of main:api: the empty word when it may be taken, else unauthorized or forbidden.");
 DEF("auth:gate_api",
+    S(A("COND"), A("auth:aw_api"), A("auth:gate_api0"), K(A("forbidden"))));
+DEF("auth:gate_api0",
     S(A("COMP"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(1), K(A("ops")))),
           S(A("COMP"), A("auth:ops_verdict"), S(A("CONS"), S(A("COMP"), N(1), N(2)), S(A("COMP"), N(2), N(2)), S(A("COMP"), A("auth:write_ops"), S(A("CONS"), S(A("COMP"), N(1), N(2)), S(A("COMP"), N(3), N(2)), S(A("COMP"), N(4), N(2)))))),
           N(1)),
@@ -2294,10 +2296,54 @@ DEF("auth:verb_ops",
           S(A("COMP"), A("auth:obj_ops"), S(A("CONS"), N(1), S(A("COMP"), N(1), A("tl"), N(2)))),
           K(PHI())))));
 DEF("auth:gate_verb",
+    S(A("COND"), A("auth:aw_verb"), A("auth:gate_verb0"), K(A("forbidden"))));
+DEF("auth:gate_verb0",
     S(A("COMP"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(1), K(A("ops")))),
           S(A("COMP"), A("auth:ops_verdict"), S(A("CONS"), S(A("COMP"), N(1), N(2)), S(A("COMP"), N(2), N(2)), S(A("COMP"), A("auth:verb_ops"), S(A("CONS"), S(A("COMP"), N(1), N(2)), S(A("COMP"), N(3), N(2)))))),
           N(1)),
        S(A("CONS"), S(A("COMP"), A("auth:pre"), S(A("CONS"), N(1), N(2))), A("id"))));
+DOC("THE ACTOR IS THE WRITER. A Constraint of Constraint Type `AW` (actor is the writer) that spans a Role says the role must be filled by the write`s authenticated caller: a fact naming another person in that role is refused on every write path, whatever the designation grants. Before it, the caller was never compared with the fact, so any caller could record that another person had approved. auth:gate_api (POST, PUT, DELETE) and auth:gate_verb (assert, create, replace, retract, and the kernel`s writes, which ask it) answer forbidden for such a write, and main:offer_gate asks this of the fact a fire would post, so a caller is offered no fire that names someone else. A relayed request asserts as the person who answers it, so they record their own.");
+DOC("<store> to the roles a Constraint of Constraint Type AW spans, as Role ids `<fact type>.<position>`.");
+DEF("auth:aw_roles",
+    S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), N(1), N(2)), N(1))), S(A("CONS"), S(A("COMP"), N(2), N(2))), K(PHI()))), A("distl"),
+       S(A("CONS"), S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(2), K(A("AW")))), S(A("CONS"), N(1)), K(PHI()))), A("system:pop_rows"), S(A("CONS"), K(A("ConstraintIsOfConstraintType")), A("id"))),
+          S(A("COMP"), A("system:pop_rows"), S(A("CONS"), K(A("ConstraintSpansRole")), A("id"))))));
+DOC("<store, caller, facts> to T when every AW role a fact fills holds the caller; facts are <fact type, value...>.");
+DEF("auth:aw_ok",
+    S(A("COMP"), A("auth:aw_ok2"), S(A("CONS"), S(A("COMP"), A("auth:aw_roles"), N(1)), N(2), N(3))));
+DEF("auth:aw_ok2",
+    S(A("COND"), S(A("COMP"), A("null"), N(1)), K(A("T")),
+       S(A("COMP"), A("fp:and_all"), S(A("ALPHA"), A("auth:aw_fact")), A("distl"), S(A("CONS"), S(A("CONS"), N(2), N(1)), N(3)))));
+DOC("<<caller, roles>, fact> to T when each position of the fact whose Role is among the roles holds the caller.");
+DEF("auth:aw_fact",
+    S(A("COND"), S(A("COMP"), A("or"), S(A("CONS"), S(A("COMP"), A("atom"), N(2)), S(A("COMP"), A("null"), A("tl"), N(2)))), K(A("T")),
+       S(A("COMP"), A("fp:and_all"), S(A("ALPHA"), A("auth:aw_pos")), A("distl"),
+          S(A("CONS"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(2), N(1)), S(A("COMP"), N(1), N(2))), S(A("COMP"), A("trans"), S(A("CONS"), S(A("COMP"), A("theta:iota"), A("length"), A("tl"), N(2)), S(A("COMP"), A("tl"), N(2))))))));
+DEF("auth:aw_pos",
+    S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("CONS"), S(A("COMP"), N(3), N(1)), K(A(".")), S(A("COMP"), A("tpl:str"), N(1), N(2))))), S(A("COMP"), N(2), N(1)))),
+       S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(2), N(2)), S(A("COMP"), N(1), N(1)))), K(A("T"))));
+DOC("<<caller, roles>, <id, <fact type, value...>>> of a row a create, replace or retract pairs with its collection: where the fact type has an AW role, the caller is the id or a value of the pair, for which position the id fills is the collection`s to say.");
+DEF("auth:aw_pair",
+    S(A("COND"), S(A("COMP"), A("atom"), N(2), N(2)), K(A("T")),
+    S(A("COND"), S(A("COMP"), A("not"), A("null"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), A("theta:member"), S(A("CONS"), N(1)), K(PHI()))), A("distr"),
+          S(A("CONS"), S(A("COMP"), S(A("ALPHA"), S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("CONS"), N(1), K(A(".")), N(2))))), A("distl"), S(A("CONS"), S(A("COMP"), N(1), N(2), N(2)), K(S(A("1"), A("2"), A("3"), A("4"))))), S(A("COMP"), N(2), N(1)))),
+       S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), A("apndl"), S(A("CONS"), S(A("COMP"), N(1), N(2)), S(A("COMP"), A("tl"), N(2), N(2)))))),
+       K(A("T")))));
+DOC("<store, caller, noun, row> of main:api0 to T when the row`s fact keeps the AW roles.");
+DEF("auth:aw_api",
+    S(A("COND"), S(A("COMP"), A("atom"), N(4)), K(A("T")),
+       S(A("COMP"), A("auth:aw_ok"), S(A("CONS"), N(1), N(2), S(A("CONS"), S(A("COMP"), A("apndl"), S(A("CONS"), N(3), N(4))))))));
+DOC("<store, caller, request> of a verb to T when what it writes keeps the AW roles: assert`s facts, or the pairs of the row a create, replace or retract names.");
+DEF("auth:aw_verb",
+    S(A("COND"), S(A("COMP"), A("lt"), S(A("CONS"), S(A("COMP"), A("length"), N(3)), K(N(2)))), K(A("T")),
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(3)), K(A("assert")))),
+       S(A("COND"), S(A("COMP"), A("atom"), N(1), A("tl"), N(3)), K(A("T")), S(A("COMP"), A("auth:aw_ok"), S(A("CONS"), N(1), N(2), S(A("COMP"), N(1), A("tl"), N(3))))),
+    S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), N(1), N(3)), K(S(A("create"), A("replace"), A("retract"))))),
+       S(A("COMP"), A("auth:aw_row"), S(A("CONS"), S(A("COMP"), A("auth:aw_roles"), N(1)), N(2), S(A("COMP"), N(1), A("tl"), N(3)))),
+       K(A("T"))))));
+DEF("auth:aw_row",
+    S(A("COND"), S(A("COMP"), A("or"), S(A("CONS"), S(A("COMP"), A("null"), N(1)), S(A("COMP"), A("atom"), N(3)))), K(A("T")),
+       S(A("COMP"), A("fp:and_all"), S(A("ALPHA"), A("auth:aw_pair")), A("distl"), S(A("CONS"), S(A("CONS"), N(2), N(1)), S(A("COMP"), A("distl"), S(A("CONS"), S(A("COMP"), N(1), N(3)), S(A("COMP"), A("tl"), N(3))))))));
 DOC("<verdict, caller, what was written> to the refusal`s text: a sign-in for the empty caller, and the login and what it may not write otherwise.");
 DEF("auth:refusal_text",
     S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(1), K(A("unauthorized")))),

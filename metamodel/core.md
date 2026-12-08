@@ -2609,6 +2609,14 @@ Constraint Type 'CC' has Name 'Cardinality'.
 Constraint Type 'CC' has Constraint Type Label 'Cardinality'.
 Constraint Type 'CC' has Constraint Type Family 'cardinality'.
 
+<!-- Actor is the writer: the Role a Constraint of this type spans must be
+     filled by the write's authenticated caller. A write naming anyone else
+     in that role is refused on every write path (auth:aw_ok), and no fire
+     that would name anyone else is offered. -->
+Constraint Type 'AW' has Name 'Actor Is The Writer'.
+Constraint Type 'AW' has Constraint Type Label 'Actor Is The Writer'.
+Constraint Type 'AW' has Constraint Type Family 'value-comparison'.
+
 Constraint Type 'DF_pop' has Constraint Type Label 'Deontic Forbidden (population)'.
 Constraint Type 'DF_pop' has Constraint Type Family 'deontic'.
 Constraint Type 'DF_cwa' has Constraint Type Label 'Deontic Forbidden (closed-world)'.

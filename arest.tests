@@ -2616,6 +2616,21 @@ DEF("test:board_unwritable",
        S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), S(A("ALPHA"), N(2)), A("main:wr_rows"), S(A("CONS"), A("id"), K(S(S(A("Received"), A("JobIsQueued"), A("Drafting")), S(A("Received"), A("UserAcceptsJob"), A("Drafting")), S(A("Held"), A("UserHoldsJob"), A("Escalated")))))), K(S(A("UserAcceptsJob"))))),
        S(A("COMP"), A("not"), A("main:fire_gate"), S(A("CONS"), A("id"), K(S(A("clerk"))), K(A("j9")), K(A("JobIsQueued"))))),
      A("test:bd_unwr")));
+DOC("The scratch app with no designation, so any caller may write, and a Constraint of Constraint Type AW spanning the User role of User accepts Job.");
+DEF("test:bd_aw",
+    S(A("COMP"), A("test:bd_base_of"), S(A("CONS"), A("id"), S(A("COMP"), A("cat"), S(A("CONS"), K(S(S(A("CELL"), A("ConstraintIsOfConstraintType"), S(S(A("c-aw"), A("AW")))), S(A("CELL"), A("ConstraintSpansRole"), S(S(A("c-aw"), A("UserAcceptsJob.1")))))), A("test:bd_cells"))))));
+DEF("test:aw_post",
+    S(A("COMP"), N(2), A("main:api"), S(A("CONS"), N(1), K(A("POST")), K(A("UserAcceptsJob")), N(2), N(3))));
+DOC("THE ACTOR IS THE WRITER. test:actor_is_writer, over test:bd_aw: clerk`s POST of editor accepting j1 is refused 403 and of clerk accepting it commits; assert of editor accepting j1 by clerk is forbidden at auth:gate_verb, which main:as and the kernel`s k:as0 both ask, and of clerk accepting it passes, as a relayed request asserting as the person who answers does; clerk is offered accept on j1, and a caller who is no User, so fills no User role, is not.");
+DEF("test:actor_is_writer",
+    S(A("COMP"), A("fp:and_all"), S(A("CONS"),
+       S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("test:aw_post"), S(A("CONS"), A("id"), K(A("clerk")), K(S(A("editor"), A("j1"))))), K(N(403)))),
+       S(A("COMP"), A("lt"), S(A("CONS"), S(A("COMP"), A("test:aw_post"), S(A("CONS"), A("id"), K(A("clerk")), K(S(A("clerk"), A("j1"))))), K(N(400)))),
+       S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("auth:gate_verb"), S(A("CONS"), A("id"), K(A("clerk")), K(S(A("assert"), S(S(A("UserAcceptsJob"), A("editor"), A("j1"))))))), K(A("forbidden")))),
+       S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("auth:gate_verb"), S(A("CONS"), A("id"), K(A("clerk")), K(S(A("assert"), S(S(A("UserAcceptsJob"), A("clerk"), A("j1"))))))), K(A("")))),
+       S(A("COMP"), A("theta:member"), S(A("CONS"), K(A("UserAcceptsJob")), S(A("COMP"), S(A("ALPHA"), N(2)), A("main:fires"), S(A("CONS"), A("id"), K(S(A("clerk"))), K(A("j1")), K(S(A("j1"))))))),
+       S(A("COMP"), A("not"), A("theta:member"), S(A("CONS"), K(A("UserAcceptsJob")), S(A("COMP"), S(A("ALPHA"), N(2)), A("main:fires"), S(A("CONS"), A("id"), K(S(A("stranger"))), K(A("j1")), K(S(A("j1")))))))),
+     A("test:bd_aw")));
 DEF("test:board_caller_tagged",
     S(A("COMP"), A("fp:and_all"), S(A("CONS"),
        S(A("COMP"), A("cn:contains"), S(A("CONS"), S(A("COMP"), N(1), A("main:as_on"), S(A("CONS"), A("test:bd_base"), K(S(A("actions"), A("j3"), S(A("guest")))))), K(A("UserDraftsJob")))),
@@ -2636,7 +2651,7 @@ DEF("test:kernel_board_actions",
        S(A("COMP"), A("cn:contains"), S(A("CONS"), S(A("COMP"), A("test:kb_text"), S(A("CONS"), A("id"), K(A("clerk")), K(S(A("orient"), A(""))))), K(A("UserAcceptsJob")))),
        S(A("COMP"), A("not"), A("cn:contains"), S(A("CONS"), S(A("COMP"), A("test:kb_text"), S(A("CONS"), A("id"), K(A("guest")), K(S(A("orient"), A(""))))), K(A("UserAcceptsJob")))))));
 DEF("test:orient_terminal_counted",
-    S(A("COMP"), A("fp:and_all"), S(A("CONS"), A("test:board_order"), A("test:board_fire_first"), A("test:board_empty_dest"), A("test:board_detail_actions"), A("test:board_ungranted"), A("test:board_gaps"), A("test:board_unreached"), A("test:board_resource"), A("test:board_guarded"), A("test:board_work_page"), A("test:board_through"), A("test:board_fires_offered"), A("test:board_dest_once"), A("test:board_links_guarded"), A("test:board_caller_tagged"), A("test:board_derived_player"), A("test:board_unwritable"))));
+    S(A("COMP"), A("fp:and_all"), S(A("CONS"), A("test:board_order"), A("test:board_fire_first"), A("test:board_empty_dest"), A("test:board_detail_actions"), A("test:board_ungranted"), A("test:board_gaps"), A("test:board_unreached"), A("test:board_resource"), A("test:board_guarded"), A("test:board_work_page"), A("test:board_through"), A("test:board_fires_offered"), A("test:board_dest_once"), A("test:board_links_guarded"), A("test:board_caller_tagged"), A("test:board_derived_player"), A("test:board_unwritable"), A("test:actor_is_writer"))));
 DOC("THE SCHEME NAMES A STORE CARRIES ARE THE ONES IT WOULD MAKE. system:scheme_names answers the state:scheme_names cell a store carries, as it is; over the report`s store it answers what system:scheme_names0 makes; and store:boot computes the cell by system:scheme_names0. Before the cell, system:scheme_names made the names at every call, and the law threw: system:scheme_names0 was no definition.");
 DEF("test:scheme_names_carried",
     S(A("COMP"), A("fp:and_all"), S(A("CONS"),

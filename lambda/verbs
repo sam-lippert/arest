@@ -840,6 +840,11 @@ DEF("main:offer_ok",
        S(A("CONS"), N(1), N(2), S(A("COMP"), A("main:fire_fill"), S(A("CONS"), S(A("COMP"), N(3), N(2)), S(A("COMP"), N(4), N(1)))))));
 DOC("<<store, caller, what main:pre_of answers, id>, <row, operation, template>, fact> to whether the gate takes the fact`s write: where main:pre_of answered nothing it is taken, where it answered ops the operation is asked of auth:ops_verdict on the resource auth:write_ops names, the fact`s first value, and otherwise it is refused.");
 DEF("main:offer_gate",
+    S(A("COND"), A("main:offer_aw"), A("main:offer_gate0"), K(A("F"))));
+DOC("<ctx, xrow, fact> to T when the fact the fire posts keeps the AW roles (auth:aw_ok): a fire that would name another person than the caller in such a role is not offered, as the write gate would refuse it.");
+DEF("main:offer_aw",
+    S(A("COMP"), A("auth:aw_ok"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), A("main:caller_s"), N(2), N(1)), S(A("CONS"), S(A("COMP"), A("apndl"), S(A("CONS"), S(A("COMP"), N(2), N(1), N(2)), N(3)))))));
+DEF("main:offer_gate0",
     S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(3), N(1)), K(A("")))), K(A("T")),
        S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(3), N(1)), K(A("ops")))),
           S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("auth:ops_verdict"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(1), N(2), N(1)), S(A("CONS"), S(A("CONS"), S(A("COMP"), N(2), N(2)), S(A("COMP"), A("auth:id_of"), N(3)))))), K(A("")))),
