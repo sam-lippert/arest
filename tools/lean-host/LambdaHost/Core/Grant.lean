@@ -11,9 +11,10 @@ link), and firing a transition is the operation of its label, its event (Core.Co
 designation the app is open, as an app that designates no authorization fact type is (auth:default_policy): every
 caller may read and fire. Where it holds one, the empty caller holds no permission, as the engine's gate refuses it,
 and any other caller may read exactly where it holds ⟨caller, readOp⟩ (mayRead). The engine reads the first
-designation fact; here every designation fact held is read, and the two agree wherever the population holds at most
-one (mayRead_first, grantRows_first). Only binary designations, ⟨caller, operation⟩, are modelled: a unary one (permission inherent to
-the user) and a ternary one (an operation on a resource) are out of scope.
+designation fact; here every designation fact held is read, and the two agree wherever every designation fact the
+population holds is the first, however many times it is held (OneDesign: mayRead_first, grantRows_first). Only binary
+designations, ⟨caller, operation⟩, are modelled: a unary one (permission inherent to the user) and a ternary one (an
+operation on a resource) are out of scope.
 
 A rule may derive grants, as an app grants authorization by rules over its designated fact type (a role's grants, an
 owner's, a tenant's). Where no rule derives the designation fact type (NoDesign), every round leaves the designation as
@@ -62,12 +63,6 @@ theorem ofType_iter_notDerived (R : List Rule) (ft : String) (h : ∀ ru ∈ R, 
 
 /-- No rule derives the designation fact type. -/
 def NoDesign (R : List Rule) : Prop := ∀ ru ∈ R, ru.2.2 ≠ designFT
-
-/-- Whether no rule derives the designation fact type, as a test. -/
-def noDesignB (R : List Rule) : Bool := R.all fun ru => ru.2.2 != designFT
-
-theorem noDesignB_iff (R : List Rule) : noDesignB R = true ↔ NoDesign R := by
-  simp [noDesignB, NoDesign]
 
 /-- No rule derives the designation fact type or a fact type the population designates. -/
 def GrantsAsserted (R : List Rule) (P : List Fact) : Prop :=
@@ -118,22 +113,8 @@ theorem mayRead_mono {M M' : List Fact} (hd : designRows M = designRows M') (hs 
   · exact Or.inl h
   · exact Or.inr ⟨h1, grantRows_mono hd hs h2⟩
 
-/-- Whether the caller may read, as the engine reads the designation: its first fact only. -/
-def mayReadFirst (c : String) (M : List Fact) : Bool :=
-  match (designRows M).head? with
-  | none => true
-  | some r => c != "" && (ofType M (r.getD 1 "")).contains [c, readOp]
-
-/-- Where the population holds at most one designation fact, reading every one is reading the first. -/
-theorem mayRead_first (c : String) (M : List Fact) (h : (designRows M).length ≤ 1) :
-    mayRead c M = mayReadFirst c M := by
-  unfold mayRead mayReadFirst grantRows
-  cases hm : designRows M with
-  | nil => simp
-  | cons r rs =>
-    cases rs with
-    | nil => simp
-    | cons _ _ => rw [hm] at h; simp at h
+/-- Every designation fact the population holds is its first: it designates one fact type, however often it says so. -/
+def OneDesign (M : List Fact) : Prop := ∀ r ∈ designRows M, (designRows M).head? = some r
 
 /-- The grants, as the engine reads the designation: those of its first fact only. -/
 def grantRowsFirst (M : List Fact) : List (List String) :=
@@ -141,15 +122,46 @@ def grantRowsFirst (M : List Fact) : List (List String) :=
   | none => []
   | some r => ofType M (r.getD 1 "")
 
-/-- Where the population holds at most one designation fact, the grants of every one are those of the first. -/
-theorem grantRows_first (M : List Fact) (h : (designRows M).length ≤ 1) : grantRows M = grantRowsFirst M := by
+/-- Where every designation fact is the first, a grant of any of them is a grant of the first. -/
+theorem grantRows_first (M : List Fact) (h : OneDesign M) (x : List String) :
+    x ∈ grantRows M ↔ x ∈ grantRowsFirst M := by
   unfold grantRows grantRowsFirst
+  unfold OneDesign at h
   cases hm : designRows M with
   | nil => simp
-  | cons r rs =>
-    cases rs with
-    | nil => simp
-    | cons _ _ => rw [hm] at h; simp at h
+  | cons r0 rs =>
+    rw [hm] at h
+    simp only [List.head?_cons, List.mem_flatMap]
+    constructor
+    · rintro ⟨r, hr, hx⟩
+      have h1 := h r hr
+      simp only [List.head?_cons, Option.some.injEq] at h1
+      subst h1
+      exact hx
+    · intro hx
+      exact ⟨r0, List.mem_cons_self, hx⟩
+
+/-- Whether the caller may read, as the engine reads the designation: its first fact only. -/
+def mayReadFirst (c : String) (M : List Fact) : Bool :=
+  match (designRows M).head? with
+  | none => true
+  | some r => c != "" && (ofType M (r.getD 1 "")).contains [c, readOp]
+
+/-- Where every designation fact is the first, reading every one is reading the first. -/
+theorem mayRead_first (c : String) (M : List Fact) (h : OneDesign M) : mayRead c M = mayReadFirst c M := by
+  have hg := grantRows_first M h [c, readOp]
+  unfold grantRowsFirst at hg
+  unfold mayRead mayReadFirst
+  cases hm : designRows M with
+  | nil => simp
+  | cons r0 rs =>
+    rw [hm] at hg
+    simp only [List.head?_cons] at hg
+    simp only [List.isEmpty_cons, Bool.false_or]
+    congr 1
+    apply Bool.eq_iff_iff.mpr
+    simp only [List.contains_iff_mem]
+    exact hg
 
 theorem mayRead_iter (R : List Rule) (P : List Fact) (h : GrantsAsserted R P) (n : Nat) (c : String) :
     mayRead c (iterSpec R n P) = mayRead c P := by
