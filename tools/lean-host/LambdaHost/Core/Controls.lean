@@ -7,16 +7,19 @@ grants. Here each is read off the population the app commits (the root's M), thr
 state machine (Machine: for an app compiled from readings, the names Core.ftKey gives the declared readings).
 
 The machine is one machine, and it is the machine of the entities it reads, as ui:smd reads it: an entity is held
-where it has a status (`status`, ⟨entity, status⟩), its type (`instOf`, ⟨entity, object type⟩, its first such fact,
-as Object Type Instance is instance of Object Type gives it) is one the machine is for (`forType`, ⟨machine, object
-type⟩, as State Machine Definition is for Object Type gives it). A transition is one defined in the machine
+exactly where it has a status (`status`, ⟨entity, status⟩) and one of its types (`instOf`, ⟨entity, object type⟩, as
+Object Type Instance is instance of Object Type gives it, an entity having any number) is one the machine is for
+(`forType`, ⟨machine, object type⟩, as State Machine Definition is for Object Type gives it) (held_iff). The engine
+reads every type of the entity too, and picks the most specific that has a machine (ui:mt_hits, ui:mt_pick); the
+subtype order it picks by is not modelled, so the two agree where at most one of the entity's types has a machine
+(OneMachineType, ofMachine_one), which an app whose subtypes bear no machine of their own meets. A transition is one defined in the machine
 (`defined`, ⟨transition, machine⟩, as Transition is defined in State Machine Definition), with its source from `from`
 ⟨transition, source⟩, its event from `event` ⟨transition, event type⟩, as Transition is triggered by Event Type gives
 it, and its target from `to` ⟨transition, target⟩. So the model covers the transition leg of the engine's links for an
 entity (main:links_for, auth:links over main:links_at, its transitions main:trs_at) for a machine with no nesting,
 whose transitions are those defined in it, as main:machine_direct reads them; the machines nested in one and the
-transitions a composite status passes to the statuses within it (main:machine_trs) are out of scope, as is the type
-an entity has by a subtype (ui:machine_type reads the types' cone). The nav leg of those links is the representation's
+transitions a composite status passes to the statuses within it (main:machine_trs) are out of scope, as is a type an
+entity has only by the subtype cone (ui:machine_type reads the cone, the facts here only what is filed). The nav leg of those links is the representation's
 (Core.linksSpec, gated by reading).
 
 A transition's label is its event, not the transition's id, since the event is the operation the engine asks of both
@@ -93,11 +96,18 @@ def fireGrants (M : List Fact) : List (String × String) :=
     | [c, l] => if c = "" then none else some (c, l)
     | _ => none
 
-/-- Whether the machine is for the entity's type: its first type fact names one the machine is for. -/
+/-- Whether the machine is for one of the entity's types: some type fact of the entity names a type it is for. -/
 def ofMachine (N : Machine) (M : List Fact) (e : String) : Bool :=
-  match second M N.instOf e with
-  | some ty => (ofType M N.forType).contains [N.smd, ty]
-  | none => false
+  (ofType M N.instOf).any fun r => r.head? == some e && (ofType M N.forType).contains [N.smd, r.getD 1 ""]
+
+/-- A type has a machine where some machine is for it. -/
+def HasMachine (N : Machine) (M : List Fact) (ty : String) : Prop := ∃ m, [m, ty] ∈ ofType M N.forType
+
+/-- At most one of the entity's types has a machine, so the type the engine picks for it is that one, whatever the
+subtype order. -/
+def OneMachineType (N : Machine) (M : List Fact) (e : String) : Prop :=
+  ∀ ty1 ty2, [e, ty1] ∈ ofType M N.instOf → [e, ty2] ∈ ofType M N.instOf → HasMachine N M ty1 → HasMachine N M ty2 →
+    ty1 = ty2
 
 /-- The entities of the machine's types with a status in M, each one's status, and the grants M holds. -/
 def admPop (N : Machine) (M : List Fact) : Admissibility.Population where
@@ -207,19 +217,57 @@ theorem labels_events (N : Machine) (du : Bool) (M : List Fact) (hb : Binary M N
   subst hr
   exact hn x hx
 
+theorem ofMachine_iff (N : Machine) (M : List Fact) (hb : Binary M N.instOf) (e : String) :
+    ofMachine N M e = true ↔ ∃ ty, [e, ty] ∈ ofType M N.instOf ∧ [N.smd, ty] ∈ ofType M N.forType := by
+  unfold ofMachine
+  rw [List.any_eq_true]
+  constructor
+  · rintro ⟨r, hr, hx⟩
+    match r, hb r hr, hr, hx with
+    | [a, b], _, hr, hx =>
+      simp only [List.head?_cons, beq_iff_eq, Option.some.injEq, Bool.and_eq_true, List.contains_iff_mem,
+        List.getD_eq_getElem?_getD, List.getElem?_cons_succ, List.getElem?_cons_zero, Option.getD_some] at hx
+      obtain ⟨rfl, hm⟩ := hx
+      exact ⟨b, hr, hm⟩
+  · rintro ⟨ty, h1, h2⟩
+    refine ⟨[e, ty], h1, ?_⟩
+    simp only [List.head?_cons, beq_self_eq_true, Bool.true_and, List.contains_iff_mem]
+    simpa using h2
+
+/-- Where at most one of the entity's types has a machine, the machine is for one of its types exactly where it is for
+that one, the type the engine picks (ui:mt_hits, ui:mt_pick). -/
+theorem ofMachine_one (N : Machine) (M : List Fact) (hb : Binary M N.instOf) (e ty : String)
+    (h : OneMachineType N M e) (hty : [e, ty] ∈ ofType M N.instOf) (hm : HasMachine N M ty) :
+    ofMachine N M e = true ↔ [N.smd, ty] ∈ ofType M N.forType := by
+  rw [ofMachine_iff N M hb]
+  constructor
+  · rintro ⟨ty', h1, h2⟩
+    rw [h ty' ty h1 hty ⟨N.smd, h2⟩ hm] at h2
+    exact h2
+  · intro h2; exact ⟨ty, hty, h2⟩
+
+/-- The entities held are exactly those with a status and a type the machine is for. -/
+theorem held_iff (N : Machine) (M : List Fact) (hs : Binary M N.status) (hb : Binary M N.instOf) (e : String) :
+    e ∈ (admPop N M).holds ↔
+      (∃ s, [e, s] ∈ ofType M N.status) ∧ ∃ ty, [e, ty] ∈ ofType M N.instOf ∧ [N.smd, ty] ∈ ofType M N.forType := by
+  simp only [admPop, List.mem_filter, List.mem_eraseDups, List.mem_filterMap, ofMachine_iff N M hb]
+  constructor
+  · rintro ⟨⟨r, hr, hh⟩, hm⟩
+    match r, hs r hr, hr, hh with
+    | [a, b], _, hr, hh =>
+      simp only [List.head?_cons, Option.some.injEq] at hh
+      subst hh
+      exact ⟨⟨b, hr⟩, hm⟩
+  · rintro ⟨⟨s, hsr⟩, hm⟩
+    exact ⟨⟨[e, s], hsr, rfl⟩, hm⟩
+
 /-- An entity that has links is of a type the machine is for. -/
 theorem held_of_machine (N : Machine) (du : Bool) (M : List Fact) (hb : Binary M N.instOf) (c e l : String)
     (hl : l ∈ Admissibility.links (admSchema N du M) (admPop N M) c e) :
     ∃ ty, [e, ty] ∈ ofType M N.instOf ∧ [N.smd, ty] ∈ ofType M N.forType := by
   obtain ⟨he, _⟩ := (Admissibility.links_iff_adm _ _ c e l).mp hl
   simp only [admPop, List.mem_filter] at he
-  have hm := he.2
-  unfold ofMachine at hm
-  cases hs : second M N.instOf e with
-  | none => simp [hs] at hm
-  | some ty =>
-    simp only [hs] at hm
-    exact ⟨ty, mem_of_second hb hs, List.contains_iff_mem.mp hm⟩
+  exact (ofMachine_iff N M hb e).mp he.2
 
 theorem ofType_mem {P : List Fact} {ft : String} {x : List String} (h : x ∈ ofType P ft) : (ft, x) ∈ P := by
   simp only [ofType, List.mem_map, List.mem_filter, beq_iff_eq] at h
@@ -228,7 +276,9 @@ theorem ofType_mem {P : List Fact} {ft : String} {x : List String} (h : x ∈ of
 
 /-- The app's controls, for any choice of whether the app declares a user. Read off the population M the app commits
 for an accepted schema, where it holds the uniqueness of an instance's status, of a transition's event and of its
-target: each status fact is the entity's status; each transition defined in the machine with a source, an event and a
+target: each status fact is the entity's status; the entities held are exactly those with a status and a type the
+machine is for, and where at most one of an entity's types has a machine, the machine is for it exactly where it is
+for that type; each transition defined in the machine with a source, an event and a
 target is read whole, labelled by its event; every link is an event M holds for a transition of the machine, and none
 is readOp where M holds no event so named; no grant is of the empty caller; where no rule derives a grant M's grants
 are those of the population and the input; for every caller, the links for an entity are exactly the operationally
@@ -248,6 +298,10 @@ theorem app_controls (reg : Reg) (Q : List Fact) (S : CSchema) (hQ : readC? Q = 
         ((∀ x, (N.event, [x, readOp]) ∉ M) → l ≠ readOp)) ∧
       (∀ c e l, l ∈ Admissibility.links (admSchema N du M) (admPop N M) c e →
         ∃ ty, (N.instOf, [e, ty]) ∈ M ∧ (N.forType, [N.smd, ty]) ∈ M) ∧
+      (∀ e, e ∈ (admPop N M).holds ↔
+        (∃ s, (N.status, [e, s]) ∈ M) ∧ ∃ ty, (N.instOf, [e, ty]) ∈ M ∧ (N.forType, [N.smd, ty]) ∈ M) ∧
+      (∀ e ty, OneMachineType N M e → (N.instOf, [e, ty]) ∈ M → HasMachine N M ty →
+        (ofMachine N M e = true ↔ (N.forType, [N.smd, ty]) ∈ M)) ∧
       (∀ c l, (c, l) ∈ (admPop N M).grants → c ≠ "") ∧
       (GrantsAsserted S.rules (P ++ I) → (admPop N M).grants = (admPop N (P ++ I)).grants) ∧
       (∀ c e l, l ∈ Admissibility.links (admSchema N du M) (admPop N M) c e ↔
@@ -260,8 +314,9 @@ theorem app_controls (reg : Reg) (Q : List Fact) (S : CSchema) (hQ : readC? Q = 
   have hroot := app_from_facts_least reg Q S hQ n P I h
   have hbin := iter_allBin S.rules n _ h
   have hbe := allBin_binary M hbin N.event
+  have hbi := allBin_binary M hbin N.instOf
   refine ⟨?_, fun e s hes => ?_, fun t ev s s' hd hf he ht => ?_, fun c e l hl => ?_, fun c e l hl => ?_,
-    fun c l hcl => fireGrants_tagged M c l hcl, fun hg => ?_,
+    fun e => ?_, fun e ty h1 hty hm => ?_, fun c l hcl => fireGrants_tagged M c l hcl, fun hg => ?_,
     fun c e l => Admissibility.links_iff_adm _ _ c e l, fun c e l => Admissibility.links_iff_fires _ _ c e l,
     fun c e hr => by simp [navigate, hr], fun c e hr => by simp [navigate, hr]⟩
   · rw [hroot.1, hroot.2.1]; simp only [M] at hv ⊢; simp only [hv, ↓reduceIte]
@@ -272,8 +327,16 @@ theorem app_controls (reg : Reg) (Q : List Fact) (S : CSchema) (hQ : readC? Q = 
       second_of_uc (uc_of_valid hv hto) (allBin_binary M hbin _) (mem_ofType_of ht)]
   · obtain ⟨⟨x, hxd, hx⟩, hn⟩ := labels_events N du M hbe c e l hl
     exact ⟨⟨x, ofType_mem hxd, ofType_mem hx⟩, fun hno => hn fun y hy => hno y (ofType_mem hy)⟩
-  · obtain ⟨ty, h1, h2⟩ := held_of_machine N du M (allBin_binary M hbin _) c e l hl
+  · obtain ⟨ty, h1, h2⟩ := held_of_machine N du M hbi c e l hl
     exact ⟨ty, ofType_mem h1, ofType_mem h2⟩
+  · rw [held_iff N M (allBin_binary M hbin _) hbi e]
+    constructor
+    · rintro ⟨⟨s, hs⟩, ty, h1, h2⟩
+      exact ⟨⟨s, ofType_mem hs⟩, ty, ofType_mem h1, ofType_mem h2⟩
+    · rintro ⟨⟨s, hs⟩, ty, h1, h2⟩
+      exact ⟨⟨s, mem_ofType_of hs⟩, ty, mem_ofType_of h1, mem_ofType_of h2⟩
+  · rw [ofMachine_one N M hbi e ty h1 (mem_ofType_of hty) hm]
+    exact ⟨ofType_mem, mem_ofType_of⟩
   · simp only [admPop, fireGrants]
     rw [(grantRows_iter _ _ hg n).2]
 
@@ -296,6 +359,10 @@ theorem app_controls_engine (reg : Reg) (Q : List Fact) (S : CSchema) (hQ : read
           ((∀ x, (N.event, [x, readOp]) ∉ M) → l ≠ readOp)) ∧
         (∀ c e l, l ∈ Admissibility.links (admSchema N du M) (admPop N M) c e →
           ∃ ty, (N.instOf, [e, ty]) ∈ M ∧ (N.forType, [N.smd, ty]) ∈ M) ∧
+        (∀ e, e ∈ (admPop N M).holds ↔
+          (∃ s, (N.status, [e, s]) ∈ M) ∧ ∃ ty, (N.instOf, [e, ty]) ∈ M ∧ (N.forType, [N.smd, ty]) ∈ M) ∧
+        (∀ e ty, OneMachineType N M e → (N.instOf, [e, ty]) ∈ M → HasMachine N M ty →
+          (ofMachine N M e = true ↔ (N.forType, [N.smd, ty]) ∈ M)) ∧
         (∀ c l, (c, l) ∈ (admPop N M).grants → c ≠ "") ∧
         (GrantsAsserted S.rules (P ++ I) → (admPop N M).grants = (admPop N (P ++ I)).grants) ∧
         (∀ c e l, l ∈ Admissibility.links (admSchema N du M) (admPop N M) c e ↔

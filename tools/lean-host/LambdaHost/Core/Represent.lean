@@ -9,8 +9,12 @@ never from the population it is applied to:
     the root shows it with no further round, and where n is at least the bound Lemma 1 counts it is the least model;
   - the violations of each uniqueness constraint, and the players each mandatory constraint misses (validation);
   - the caller's links: the fact type of each fact that mentions e, one entry for each such fact, where the caller may
-    read, and none where it may not (linksF). These are the nav leg of the engine's links for an entity
-    (main:links_for, whose nav links auth:links asks readOp of); its transition leg is Core.Controls'. Who may read is read off the same population (Core.Grant): an app
+    read, and none where it may not (linksF). These stand for the nav leg of the engine's links for an entity
+    (main:links_for, whose nav links auth:links asks readOp of; its transition leg is Core.Controls'), as a set and
+    not entry for entry: here a fact type appears once for each fact of it that mentions e, and the fact types that
+    appear are exactly those holding such a fact (linksSpec_mem), where the engine's nav:peers answers each such fact
+    type once, with the id it restricts to, and adds the peers of fact types computed on read, which are out of
+    scope. Who may read is read off the same population (Core.Grant): an app
     designates its grant fact type by a fact of the population, as the engine reads it, not by its schema; where the
     population holds no designation the app is open and every caller has every link; where it holds one, a caller
     other than the empty one may read exactly where it holds a grant ⟨caller, readOp⟩. The read test is made once
@@ -78,6 +82,16 @@ def linksF (c e : String) : Form :=
 a fact type is listed as often as its facts mention e, where c may read; none where it may not. -/
 def linksSpec (c : String) (M : List Fact) (e : String) : List String :=
   ((mentioning M e).filter fun _ => mayRead c M).map (·.1)
+
+/-- The fact types among a caller's links are exactly those holding a fact that mentions e, where it may read. -/
+theorem linksSpec_mem (c : String) (M : List Fact) (e t : String) :
+    t ∈ linksSpec c M e ↔ mayRead c M = true ∧ ∃ vs, (t, vs) ∈ M ∧ e ∈ vs := by
+  simp only [linksSpec, mentioning, List.mem_map, List.mem_filter, List.contains_iff_mem]
+  constructor
+  · rintro ⟨⟨t', vs⟩, ⟨⟨hf, he⟩, hr⟩, rfl⟩
+    exact ⟨hr, vs, hf, he⟩
+  · rintro ⟨hr, vs, hf, he⟩
+    exact ⟨(t, vs), ⟨⟨hf, he⟩, hr⟩, rfl⟩
 
 /-- The violations of every uniqueness constraint, and the players every mandatory constraint misses. -/
 def violUCF (S : CSchema) : Form := catF (S.ucs.map fun u => compileUC u.1 u.2)
