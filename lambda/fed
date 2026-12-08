@@ -1848,8 +1848,38 @@ DEF("fed:pos_keys",
 DOC("<T, rows true or unknown, X> to <T, the rest unknown, X>. Part of the three-valued answer (fed:ev3, OpenWorld.eval3), sound by OpenWorld.sound.");
 DEF("fed:tu3",
     S(A("CONS"), N(1), S(A("COMP"), A("theta:setminus"), S(A("CONS"), N(2), N(1))), N(3)));
-DOC("<recipe that reads what is read live, context, heads being evaluated> to <T, U, X> by its form: a selection of an open fact type is its rules each selected (fed:ev3_selft), a selection of a resting one its candidates so selected (fed:ev3_pos), and a selection of a minus the minus of the selection (fed:sel_minus), so a read of one entity decides that entity`s rows and no other`s; else a minus (fed:ev3_minus), an aggregate (fed:ev3_agg), a join of two (fed:ev3_two), or a form of one source (fed:ev3_one). Part of the three-valued answer (fed:ev3, OpenWorld.eval3), sound by OpenWorld.sound.");
+DOC("A SELECTION IS READ WHERE ITS COLUMN COMES FROM, SO A READ OF ONE ENTITY RESTS ON THAT ENTITY ALONE. A selection of a rule`s projection is the projection of the selection at the column it projects, and a selection of a join at a column of one side is the join with that side selected (both are equalities of the relational algebra, so the answer is the same); a rule read of one entity no longer evaluates its join whole and names every entity of the other side not read as what the row may rest on. <recipe, context, heads> to its <T, U, X>: where the recipe is a selection that fed:sel_push moves inward, the moved recipe evaluated; else by its form (fed:ev3_form0). Part of the three-valued answer (fed:ev3, OpenWorld.eval3), sound by OpenWorld.sound.");
 DEF("fed:ev3_form",
+    S(A("COND"), A("fed:is_sel_in"), S(A("COMP"), A("fed:ev3_pf"), S(A("CONS"), A("id"), S(A("COMP"), A("fed:sel_push"), S(A("CONS"), N(1), N(2))))), A("fed:ev3_form0")));
+DOC("<recipe, context, heads> to whether it is a selection of a projection or of a join on pairs, which fed:sel_push may move inward.");
+DEF("fed:is_sel_in",
+    S(A("COND"), S(A("COMP"), A("atom"), N(1)), K(A("F")), S(A("COND"), S(A("COMP"), A("not"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(1)), K(A("sel")))), K(A("F")), S(A("COND"), S(A("COMP"), A("atom"), N(2), N(1)), K(A("F")), S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), N(1), N(2), N(1)), K(S(A("proj"), A("joinon")))))))));
+DOC("<<recipe, context, heads>, the recipe moved> to the moved recipe evaluated, or the recipe by its form where nothing moved.");
+DEF("fed:ev3_pf",
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(2), S(A("COMP"), N(1), N(1)))), S(A("COMP"), A("fed:ev3_form0"), N(1)), S(A("COMP"), A("fed:ev3"), S(A("CONS"), N(2), S(A("COMP"), N(2), N(1)), S(A("COMP"), N(3), N(1))))));
+DOC("<(sel S column value), context> to the selection moved inward: through a projection to the column it projects, and into the side of a join on pairs the column is of, the number of columns of the left side read by fed:rar; as it is where neither applies or the left side`s columns are not known.");
+DEF("fed:sel_push",
+    S(A("COND"), S(A("COMP"), A("atom"), N(2), N(1)), N(1),
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(2), N(1)), K(A("proj")))),
+       S(A("CONS"), K(A("proj")), S(A("COMP"), A("fed:sel_push"), S(A("CONS"), S(A("CONS"), K(A("sel")), S(A("COMP"), N(2), N(2), N(1)), S(A("COMP"), A("apply"), S(A("CONS"), S(A("COMP"), N(3), N(1)), S(A("COMP"), N(3), N(2), N(1)))), S(A("COMP"), N(4), N(1))), N(2))), S(A("COMP"), N(3), N(2), N(1))),
+    S(A("COND"), S(A("COMP"), A("and"), S(A("CONS"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(2), N(1)), K(A("joinon")))), S(A("COMP"), A("not"), A("null"), N(5), N(2), N(1)))),
+       S(A("COMP"), A("fed:sp_jo"), S(A("CONS"), A("id"), S(A("COMP"), A("apply"), S(A("CONS"), S(A("COMP"), N(3), N(1)), S(A("COMP"), N(5), N(2), N(1)))), S(A("COMP"), A("fed:rar"), S(A("CONS"), S(A("COMP"), N(2), N(2), N(1)), N(2))))),
+       N(1)))));
+DOC("<<(sel (joinon L R pairs cols) column value), context>, the column of L and R it names, the number of L`s columns> to the selection moved into L where the column is L`s, into R at the column less L`s where it is R`s; as it is where L`s columns are not known.");
+DEF("fed:sp_jo",
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(3), K(N(0)))), S(A("COMP"), N(1), N(1)),
+    S(A("COND"), S(A("COMP"), A("lt"), S(A("CONS"), N(3), N(2))),
+       S(A("CONS"), K(A("joinon")), S(A("COMP"), N(2), N(2), N(1), N(1)), S(A("COMP"), A("fed:sel_push"), S(A("CONS"), S(A("CONS"), K(A("sel")), S(A("COMP"), N(3), N(2), N(1), N(1)), S(A("COMP"), A("-"), S(A("CONS"), N(2), N(3))), S(A("COMP"), N(4), N(1), N(1))), S(A("COMP"), N(2), N(1)))), S(A("COMP"), N(4), N(2), N(1), N(1)), S(A("COMP"), N(5), N(2), N(1), N(1))),
+       S(A("CONS"), K(A("joinon")), S(A("COMP"), A("fed:sel_push"), S(A("CONS"), S(A("CONS"), K(A("sel")), S(A("COMP"), N(2), N(2), N(1), N(1)), N(2), S(A("COMP"), N(4), N(1), N(1))), S(A("COMP"), N(2), N(1)))), S(A("COMP"), N(3), N(2), N(1), N(1)), S(A("COMP"), N(4), N(2), N(1), N(1)), S(A("COMP"), N(5), N(2), N(1), N(1))))));
+DOC("<recipe, context> to the number of its columns: a fact type`s roles, read as the rows of Fact Type has Role that name it; a projection`s or a join on pairs` columns; a selection`s, a difference`s or another one-source form`s, its source`s; 0 where not known.");
+DEF("fed:rar",
+    S(A("COND"), S(A("COMP"), A("atom"), N(1)), S(A("COMP"), A("length"), A("fed:q2v"), S(A("CONS"), S(A("CONS"), K(A("sel")), K(A("FactTypeHasRole")), K(N(1)), N(1)), N(2))),
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(1)), K(A("proj")))), S(A("COMP"), A("length"), N(3), N(1)),
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(1)), K(A("joinon")))), S(A("COMP"), A("length"), N(5), N(1)),
+    S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), N(1), N(1)), K(S(A("sel"), A("minus"), A("starts"), A("contains"), A("cmp"))))), S(A("COMP"), A("fed:rar"), S(A("CONS"), S(A("COMP"), N(2), N(1)), N(2))),
+       K(N(0)))))));
+DOC("<recipe that reads what is read live, context, heads being evaluated> to <T, U, X> by its form, a selection not moved inward: a selection of an open fact type is its rules each selected (fed:ev3_selft), a selection of a resting one its candidates so selected (fed:ev3_pos), and a selection of a minus the minus of the selection (fed:sel_minus), so a read of one entity decides that entity`s rows and no other`s; else a minus (fed:ev3_minus), an aggregate (fed:ev3_agg), a join of two (fed:ev3_two), or a form of one source (fed:ev3_one). Part of the three-valued answer (fed:ev3, OpenWorld.eval3), sound by OpenWorld.sound.");
+DEF("fed:ev3_form0",
     S(A("COND"), A("fed:is_sel_ft"), A("fed:ev3_selft"), S(A("COND"), A("fed:is_sel_pos"), S(A("COMP"), A("fed:ev3_pos"), S(A("CONS"), S(A("COMP"), N(2), N(1)), S(A("CONS"), S(A("COMP"), N(3), N(1)), S(A("COMP"), N(4), N(1))), N(2))), S(A("COND"), A("fed:is_sel_minus"), S(A("COMP"), A("fed:ev3"), S(A("CONS"), A("fed:sel_minus"), N(2), N(3))), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(1)), K(A("minus")))), A("fed:ev3_minus"), S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), N(1), N(1)), K(S(A("count"), A("sum"), A("min"), A("max"))))), A("fed:ev3_agg"), S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), N(1), N(1)), K(S(A("join"), A("joinon"))))), A("fed:ev3_two"), A("fed:ev3_one"))))))));
 DOC("<recipe, context, heads> to whether it selects a resting head the rules derive (fed:headp): a selection distributes over the union of its rules. Part of the three-valued answer (fed:ev3, OpenWorld.eval3).");
 DEF("fed:is_sel_ft",
@@ -1893,9 +1923,12 @@ DEF("fed:ev3_one2",
 DOC("A JOIN OF TWO. <recipe, context, heads> to <T, U>: T the join of the two T, U what the join of their T and U adds. Part of a read answered three-valued (Definition 3, OpenWorld.eval3): the known part is sound (OpenWorld.sound), and what is unknown is said, never answered as false (OpenWorld.closed_world_misreading_unsound).");
 DEF("fed:ev3_two",
     S(A("COMP"), A("fed:ev3_two2"), S(A("CONS"), N(1), A("fed:ev3_at2"), A("fed:ev3_at3"))));
-DOC("<recipe, <T, U, X>, <T, U, X>> to its <T, U, X>, X what either rests on. Part of the three-valued answer (fed:ev3, OpenWorld.eval3), sound by OpenWorld.sound.");
+DOC("<recipe, <T, U, X>, <T, U, X>> to its <T, U, X>, X what either rests on; none where either side is known to hold no row, as false and anything is false (Kleene). Part of the three-valued answer (fed:ev3, OpenWorld.eval3), sound by OpenWorld.sound.");
 DEF("fed:ev3_two2",
-    S(A("COMP"), A("fed:tu3"), S(A("CONS"), S(A("COMP"), A("fed:ap2"), S(A("CONS"), N(1), S(A("COMP"), N(1), N(2)), S(A("COMP"), N(1), N(3)))), S(A("COMP"), A("fed:ap2"), S(A("CONS"), N(1), S(A("COMP"), A("cat"), S(A("CONS"), S(A("COMP"), N(1), N(2)), S(A("COMP"), N(2), N(2)))), S(A("COMP"), A("cat"), S(A("CONS"), S(A("COMP"), N(1), N(3)), S(A("COMP"), N(2), N(3)))))), S(A("COMP"), A("theta:dedup"), A("cat"), S(A("CONS"), S(A("COMP"), N(3), N(2)), S(A("COMP"), N(3), N(3)))))));
+    S(A("COMP"), A("fed:tu3"), S(A("CONS"), S(A("COMP"), A("fed:ap2"), S(A("CONS"), N(1), S(A("COMP"), N(1), N(2)), S(A("COMP"), N(1), N(3)))), S(A("COMP"), A("fed:ap2"), S(A("CONS"), N(1), S(A("COMP"), A("cat"), S(A("CONS"), S(A("COMP"), N(1), N(2)), S(A("COMP"), N(2), N(2)))), S(A("COMP"), A("cat"), S(A("CONS"), S(A("COMP"), N(1), N(3)), S(A("COMP"), N(2), N(3)))))), S(A("COND"), S(A("COMP"), A("fp:or2"), S(A("CONS"), S(A("COMP"), A("fed:none3"), N(2)), S(A("COMP"), A("fed:none3"), N(3)))), K(PHI()), S(A("COMP"), A("theta:dedup"), A("cat"), S(A("CONS"), S(A("COMP"), N(3), N(2)), S(A("COMP"), N(3), N(3))))))));
+DOC("<T, U, X> to whether it is known to hold no row: none true, none unknown, nothing unread it may rest on.");
+DEF("fed:none3",
+    S(A("COMP"), A("and"), S(A("CONS"), S(A("COMP"), A("null"), N(1)), S(A("COMP"), A("and"), S(A("CONS"), S(A("COMP"), A("null"), N(2)), S(A("COMP"), A("null"), N(3)))))));
 DOC("THE ANTI-JOIN, THREE-VALUED. <minus recipe, context, heads> to <T, U>: a row of the first operand not known true of the second is a candidate; it is known true where it is known true of the first, not unknown of the second, and the second either reads nothing live or is covered at the row (fed:gapnone_t: every federated entity it rests on was read and every link to them is one the read follows); every other candidate is unknown, never false. Where the second operand reads nothing live this is the anti-join (OpenWorld.anti_join_closed).");
 DEF("fed:ev3_minus",
     S(A("COMP"), A("fed:mi2"), S(A("CONS"), A("fed:ev3_at2"), A("fed:ev3_at3"), S(A("COND"), S(A("COMP"), A("fed:hid"), S(A("CONS"), S(A("COMP"), N(3), N(1)), N(2))), S(A("COMP"), A("fed:bcx"), S(A("CONS"), S(A("COMP"), N(3), N(1)), N(2))), K(A("#"))), N(2))));
