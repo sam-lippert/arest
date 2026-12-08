@@ -2608,6 +2608,14 @@ DEF("test:board_derived_player",
        S(A("COMP"), A("theta:member"), S(A("CONS"), K(S(A("j9"), S(A("UserAcceptsJob")))), S(A("COMP"), N(3), N(1), A("test:bd_rows_of"), S(A("CONS"), A("test:bd_base_of"), K(S(A("clerk"))))))),
        S(A("COMP"), A("theta:member"), S(A("CONS"), K(S(A("j9"), A("Drafting"))), S(A("COMP"), A("root:t_pop"), S(A("CONS"), A("test:bd_q_fired"), K(A("Job"))))))),
      S(A("CONS"), A("id"), A("test:bd_queued"))));
+DOC("AN EVENT NO CALLER WRITES IS NOT OFFERED. test:board_unwritable: over test:bd_queued with a Function that asserts Job is held on success, of three transitions main:wr_rows keeps accept only, dropping the derived Job is queued and the Function`s Job is held, and main:fire_gate refuses a fire of Job is queued on j9.");
+DEF("test:bd_unwr",
+    S(A("COMP"), A("test:bd_base_of"), S(A("CONS"), A("id"), S(A("COMP"), A("cat"), S(A("CONS"), K(S(S(A("CELL"), A("FunctionAssertsFactTypeOnSuccess"), S(S(A("f1"), A("UserHoldsJob")))))), A("test:bd_queued"))))));
+DEF("test:board_unwritable",
+    S(A("COMP"), A("fp:and_all"), S(A("CONS"),
+       S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), S(A("ALPHA"), N(2)), A("main:wr_rows"), S(A("CONS"), A("id"), K(S(S(A("Received"), A("JobIsQueued"), A("Drafting")), S(A("Received"), A("UserAcceptsJob"), A("Drafting")), S(A("Held"), A("UserHoldsJob"), A("Escalated")))))), K(S(A("UserAcceptsJob"))))),
+       S(A("COMP"), A("not"), A("main:fire_gate"), S(A("CONS"), A("id"), K(S(A("clerk"))), K(A("j9")), K(A("JobIsQueued"))))),
+     A("test:bd_unwr")));
 DEF("test:board_caller_tagged",
     S(A("COMP"), A("fp:and_all"), S(A("CONS"),
        S(A("COMP"), A("cn:contains"), S(A("CONS"), S(A("COMP"), N(1), A("main:as_on"), S(A("CONS"), A("test:bd_base"), K(S(A("actions"), A("j3"), S(A("guest")))))), K(A("UserDraftsJob")))),
@@ -2628,7 +2636,7 @@ DEF("test:kernel_board_actions",
        S(A("COMP"), A("cn:contains"), S(A("CONS"), S(A("COMP"), A("test:kb_text"), S(A("CONS"), A("id"), K(A("clerk")), K(S(A("orient"), A(""))))), K(A("UserAcceptsJob")))),
        S(A("COMP"), A("not"), A("cn:contains"), S(A("CONS"), S(A("COMP"), A("test:kb_text"), S(A("CONS"), A("id"), K(A("guest")), K(S(A("orient"), A(""))))), K(A("UserAcceptsJob")))))));
 DEF("test:orient_terminal_counted",
-    S(A("COMP"), A("fp:and_all"), S(A("CONS"), A("test:board_order"), A("test:board_fire_first"), A("test:board_empty_dest"), A("test:board_detail_actions"), A("test:board_ungranted"), A("test:board_gaps"), A("test:board_unreached"), A("test:board_resource"), A("test:board_guarded"), A("test:board_work_page"), A("test:board_through"), A("test:board_fires_offered"), A("test:board_dest_once"), A("test:board_links_guarded"), A("test:board_caller_tagged"), A("test:board_derived_player"))));
+    S(A("COMP"), A("fp:and_all"), S(A("CONS"), A("test:board_order"), A("test:board_fire_first"), A("test:board_empty_dest"), A("test:board_detail_actions"), A("test:board_ungranted"), A("test:board_gaps"), A("test:board_unreached"), A("test:board_resource"), A("test:board_guarded"), A("test:board_work_page"), A("test:board_through"), A("test:board_fires_offered"), A("test:board_dest_once"), A("test:board_links_guarded"), A("test:board_caller_tagged"), A("test:board_derived_player"), A("test:board_unwritable"))));
 DOC("THE SCHEME NAMES A STORE CARRIES ARE THE ONES IT WOULD MAKE. system:scheme_names answers the state:scheme_names cell a store carries, as it is; over the report`s store it answers what system:scheme_names0 makes; and store:boot computes the cell by system:scheme_names0. Before the cell, system:scheme_names made the names at every call, and the law threw: system:scheme_names0 was no definition.");
 DEF("test:scheme_names_carried",
     S(A("COMP"), A("fp:and_all"), S(A("CONS"),

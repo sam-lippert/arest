@@ -813,7 +813,16 @@ DEF("main:caller_s",
     S(A("COND"), A("null"), K(A("")), N(1)));
 DOC("<<store, caller, noun>, row> to <row, the operation a write of its event names, the template of the fact its fire posts>; main:offer_rows maps it over a status`s rows. The template has a slot per role of the event: the empty sequence where the noun plays it, which the instance fills, and <value> for every other, the caller where it fills the role (ui:caller_fills) and the empty word where nothing does.");
 DEF("main:offer_rows",
-    S(A("COMP"), S(A("ALPHA"), A("main:offer_row")), A("distl"), S(A("CONS"), S(A("CONS"), N(1), N(2), N(3)), N(4))));
+    S(A("COMP"), S(A("ALPHA"), A("main:offer_row")), A("distl"), S(A("CONS"), S(A("CONS"), N(1), N(2), N(3)), S(A("COMP"), A("main:wr_rows"), S(A("CONS"), N(1), N(4))))));
+DOC("A CALLER IS OFFERED ONLY AN EVENT A CALLER WRITES. A derived fact type is refused by every write (unplaced), and a fact type a Function asserts on success or yields is written by its perform: offered as a button, the one was refused and the other recorded what had not happened, a reply marked sent that no send sent. main:unwritable names both, read once per store; main:wr_rows drops a transition whose event is among them, and main:fire_gate refuses its fire.");
+DOC("<store> to the fact types no caller writes: the derived ones (derive:sm_marks) and those a Function asserts on success or yields.");
+DEF("main:unwritable",
+    S(A("COMP"), A("cat"), S(A("CONS"), S(A("COMP"), S(A("ALPHA"), N(1)), A("derive:sm_marks")),
+       S(A("COMP"), S(A("ALPHA"), N(2)), A("system:pop_rows"), S(A("CONS"), K(A("FunctionAssertsFactTypeOnSuccess")), A("id"))),
+       S(A("COMP"), S(A("ALPHA"), N(2)), A("system:pop_rows"), S(A("CONS"), K(A("FunctionYieldsFactTypeWithRoleFromJSONPath")), A("id"))))));
+DOC("<store, transition rows> to the rows whose event (the second place) is not main:unwritable.");
+DEF("main:wr_rows",
+    S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), N(2), N(2)), N(1))), K(PHI()), S(A("CONS"), N(2)))), A("distl"), S(A("CONS"), S(A("COMP"), A("main:unwritable"), N(1)), N(2))));
 DEF("main:offer_row",
     S(A("CONS"), N(2), S(A("COMP"), A("auth:op_of_write"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(2), N(2)))),
        S(A("COMP"), A("main:fire_tpl"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), A("main:caller_s"), N(2), N(1)), S(A("COMP"), N(3), N(1)), S(A("COMP"), N(2), N(2))))));
@@ -837,6 +846,8 @@ DEF("main:offer_gate",
           K(A("F")))));
 DOC("<store, caller, id, event> to whether the gate takes the caller`s fire of the event on the id, the fact built and asked as main:offers builds and asks it, of the type whose machine holds the id; caller <caller> or none.");
 DEF("main:fire_gate",
+    S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), N(4), S(A("COMP"), A("main:unwritable"), N(1)))), K(A("F")), A("main:fire_gate0")));
+DEF("main:fire_gate0",
     S(A("COMP"), A("main:offer_gate"), A("main:fg2"),
        S(A("CONS"), S(A("CONS"), N(1), N(2), S(A("COMP"), A("main:pre_of"), S(A("CONS"), N(1), N(2))), N(3)),
           S(A("COMP"), A("main:offer_row"), S(A("CONS"), S(A("CONS"), N(1), N(2), S(A("COMP"), A("main:links_type"), S(A("CONS"), N(1), N(3), S(A("CONS"), N(3))))), S(A("CONS"), K(A("")), N(4)))))));
