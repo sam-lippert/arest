@@ -4,19 +4,26 @@ import LambdaHost.Admissibility
 THE CONTROLS AN APP GENERATES ARE READ OFF THE FACTS IT COMMITS. Theorem 2 (LambdaHost.Admissibility) is stated over an
 abstract schema and population: the transitions, which entities the population holds, each one's status, and the
 grants. Here each is read off the population the app commits (the root's M), through the fact types the schema gives a
-state machine (Machine: for an app compiled from readings, the names Core.ftKey gives the declared readings). A
-transition is one defined in the machine (`defined`, ⟨transition, machine⟩, as Transition is defined in State Machine
-Definition), with its source from `from` ⟨transition, source⟩, its event from `event` ⟨transition, event type⟩, as
-Transition is triggered by Event Type gives it, and its target from `to` ⟨transition, target⟩; an entity's status is
-its fact of `status` ⟨entity, status⟩, and the entities held are those with a status. The machine is the one the
-entity's type has; the engine's machine table (main:machine_trs) also reads the machines nested in it and the
-transitions a composite status passes to the statuses within it, and those are out of scope here: the transitions
-read are those defined in the machine itself, as main:machine_direct reads them for a machine with no nesting.
+state machine (Machine: for an app compiled from readings, the names Core.ftKey gives the declared readings).
+
+The machine is one machine, and it is the machine of the entities it reads, as ui:smd reads it: an entity is held
+where it has a status (`status`, ⟨entity, status⟩), its type (`instOf`, ⟨entity, object type⟩, its first such fact,
+as Object Type Instance is instance of Object Type gives it) is one the machine is for (`forType`, ⟨machine, object
+type⟩, as State Machine Definition is for Object Type gives it). A transition is one defined in the machine
+(`defined`, ⟨transition, machine⟩, as Transition is defined in State Machine Definition), with its source from `from`
+⟨transition, source⟩, its event from `event` ⟨transition, event type⟩, as Transition is triggered by Event Type gives
+it, and its target from `to` ⟨transition, target⟩. So the model covers the transition leg of the engine's links for an
+entity (main:links_for, auth:links over main:links_at, its transitions main:trs_at) for a machine with no nesting,
+whose transitions are those defined in it, as main:machine_direct reads them; the machines nested in one and the
+transitions a composite status passes to the statuses within it (main:machine_trs) are out of scope, as is the type
+an entity has by a subtype (ui:machine_type reads the types' cone). The nav leg of those links is the representation's
+(Core.linksSpec, gated by reading).
 
 A transition's label is its event, not the transition's id, since the event is the operation the engine asks of both
 the transition's link and the write that fires it (auth:op_of_link, auth:op_of_write): a link ⟨source, event, target⟩
 names its event, and a write of the event's fact type names the event (case:a-write-of-an-event-names-the-event). So
-Theorem 2's links are the events the engine offers, each authorized by a grant of that event.
+Theorem 2's links are the events the engine offers, each authorized by a grant of that event; the engine's case
+case:a-transition-is-offered-by-its-event answers the links gate_ops_store states of its hand model.
 
 The grants are those of Core.Grant, read off M as the representation's links read them, so an app has one notion of
 grant: a fact ⟨caller, operation⟩ of the fact type M designates by its fact of `App answers authorization with Fact
@@ -26,31 +33,37 @@ holds no event named readOp, a grant ⟨caller, readOp⟩ authorizes none (label
 as the engine's gate refuses it. Theorem 2's "S declares no user" is free here (app_controls); the engine reads it as
 whether M holds a designation, since an app that designates no authorization fact type permits every operation to
 every caller (auth:default_policy), and app_controls_engine is that reading. The engine reads the first designation
-fact and every one is read here; the two agree where every designation fact M holds is the first (OneDesign).
+fact and every one is read here; the two agree where every designation fact M holds designates what the first does
+(OneDesign), and the grants are the same list where M holds at most one.
 
-The links are those of the engine's representation of an entity (main:links_for, auth:links over main:links_at), and
-reading is not asked of them: a caller holding a grant of a transition's event is offered it whether or not it may
-read, as case:a-designation-of-operations-takes-the-operation-it-names commits its write. Navigation is the surface
-that asks it: ui:navigate answers a caller who may not read before any control, so it shows that caller nothing
-(navigate). Since the links read M, they are exactly the commands that fire on the next create over M. The engine
-gates a write over the population before the input, so an input grants its own caller a transition only where the
-app is open; createF models no write gate, so here what the input asserts counts once committed. Where no rule
-derives a grant (Core.GrantsAsserted), M's grants are those of the population and the input. Only binary designations
-are modelled; unary and ternary ones are out of scope.
+The links are not asked who may read: main:links_for offers a transition to a caller holding a grant of its event
+whether or not it may read, as case:a-designation-of-operations-takes-the-operation-it-names commits its write. What
+a screen offers a caller is those links where it may read and nothing where it may not (navigate): what fires, and
+only for a caller the screen answers. The engine's screen builds its buttons apart from this (ui:transitions takes no
+caller and offers every transition from the status, and the click is refused later), and is being brought in line
+with main:links_for on another branch; navigate is not a statement about its present buttons. Since the links read
+M, they are exactly the commands that fire on the next create over M. The engine gates a write over the population
+before the input, so an input grants its own caller a transition only where the app is open; createF models no write
+gate, so here what the input asserts counts once committed. Where no rule derives a grant (Core.GrantsAsserted), M's
+grants are those of the population and the input. Only binary designations are modelled; unary and ternary ones are
+out of scope.
 
 Theorem 2 reads status as a function, and the reading here takes an entity's first status fact, and a transition's
-first event and target facts. Each is the only one exactly where the app holds the uniqueness of that role ("Each
-instance is in at most one Status", "Each Transition is triggered by exactly one Event Type", "Each transition is to
-at most one Status"): where the schema has all three and the app commits, every status fact of an entity is what the
-reading answers, and every transition of the machine with a source, an event and a target is read whole. A transition
-with no event or no target is no transition.
+first event and target facts. Each is the only one exactly where the app holds the uniqueness of that role, which is
+all the hypotheses carry: "Each instance is in at most one Status", "Each Transition is triggered by at most one Event
+Type", "Each Transition is to at most one Status". The mandatory part of a role is not assumed (the metamodel says a
+transition is triggered by exactly one event type): where the schema has the three uniquenesses and the app commits,
+every status fact of an entity is what the reading answers, and every transition of the machine with a source, an
+event and a target is read whole, and a transition with no event or no target is no transition.
 -/
 namespace Core
 open Mu Algebra
 
-/-- The machine, and the fact types a schema gives state machines. -/
+/-- The machine, and the fact types a schema gives state machines and the types of their entities. -/
 structure Machine where
   smd : String
+  forType : String
+  instOf : String
   defined : String
   «from» : String
   event : String
@@ -80,13 +93,20 @@ def fireGrants (M : List Fact) : List (String × String) :=
     | [c, l] => if c = "" then none else some (c, l)
     | _ => none
 
-/-- The entities with a status in M, each one's status, and the grants M holds. -/
+/-- Whether the machine is for the entity's type: its first type fact names one the machine is for. -/
+def ofMachine (N : Machine) (M : List Fact) (e : String) : Bool :=
+  match second M N.instOf e with
+  | some ty => (ofType M N.forType).contains [N.smd, ty]
+  | none => false
+
+/-- The entities of the machine's types with a status in M, each one's status, and the grants M holds. -/
 def admPop (N : Machine) (M : List Fact) : Admissibility.Population where
-  holds := ((ofType M N.status).filterMap (·.head?)).eraseDups
+  holds := (((ofType M N.status).filterMap (·.head?)).eraseDups).filter (ofMachine N M)
   status e := second M N.status e
   grants := fireGrants M
 
-/-- What navigation shows a caller of an entity's controls: its links where it may read M, none where it may not. -/
+/-- What a screen offers a caller of an entity's controls: main:links_for's transition links where it may read M, none
+where it may not. -/
 def navigate (N : Machine) (du : Bool) (M : List Fact) (c e : String) : List String :=
   if mayRead c M then Admissibility.links (admSchema N du M) (admPop N M) c e else []
 
@@ -187,6 +207,20 @@ theorem labels_events (N : Machine) (du : Bool) (M : List Fact) (hb : Binary M N
   subst hr
   exact hn x hx
 
+/-- An entity that has links is of a type the machine is for. -/
+theorem held_of_machine (N : Machine) (du : Bool) (M : List Fact) (hb : Binary M N.instOf) (c e l : String)
+    (hl : l ∈ Admissibility.links (admSchema N du M) (admPop N M) c e) :
+    ∃ ty, [e, ty] ∈ ofType M N.instOf ∧ [N.smd, ty] ∈ ofType M N.forType := by
+  obtain ⟨he, _⟩ := (Admissibility.links_iff_adm _ _ c e l).mp hl
+  simp only [admPop, List.mem_filter] at he
+  have hm := he.2
+  unfold ofMachine at hm
+  cases hs : second M N.instOf e with
+  | none => simp [hs] at hm
+  | some ty =>
+    simp only [hs] at hm
+    exact ⟨ty, mem_of_second hb hs, List.contains_iff_mem.mp hm⟩
+
 theorem ofType_mem {P : List Fact} {ft : String} {x : List String} (h : x ∈ ofType P ft) : (ft, x) ∈ P := by
   simp only [ofType, List.mem_map, List.mem_filter, beq_iff_eq] at h
   obtain ⟨f, ⟨hf, hft⟩, hfx⟩ := h
@@ -212,6 +246,8 @@ theorem app_controls (reg : Reg) (Q : List Fact) (S : CSchema) (hQ : readC? Q = 
       (∀ c e l, l ∈ Admissibility.links (admSchema N du M) (admPop N M) c e →
         (∃ x, (N.defined, [x, N.smd]) ∈ M ∧ (N.event, [x, l]) ∈ M) ∧
         ((∀ x, (N.event, [x, readOp]) ∉ M) → l ≠ readOp)) ∧
+      (∀ c e l, l ∈ Admissibility.links (admSchema N du M) (admPop N M) c e →
+        ∃ ty, (N.instOf, [e, ty]) ∈ M ∧ (N.forType, [N.smd, ty]) ∈ M) ∧
       (∀ c l, (c, l) ∈ (admPop N M).grants → c ≠ "") ∧
       (GrantsAsserted S.rules (P ++ I) → (admPop N M).grants = (admPop N (P ++ I)).grants) ∧
       (∀ c e l, l ∈ Admissibility.links (admSchema N du M) (admPop N M) c e ↔
@@ -224,7 +260,7 @@ theorem app_controls (reg : Reg) (Q : List Fact) (S : CSchema) (hQ : readC? Q = 
   have hroot := app_from_facts_least reg Q S hQ n P I h
   have hbin := iter_allBin S.rules n _ h
   have hbe := allBin_binary M hbin N.event
-  refine ⟨?_, fun e s hes => ?_, fun t ev s s' hd hf he ht => ?_, fun c e l hl => ?_,
+  refine ⟨?_, fun e s hes => ?_, fun t ev s s' hd hf he ht => ?_, fun c e l hl => ?_, fun c e l hl => ?_,
     fun c l hcl => fireGrants_tagged M c l hcl, fun hg => ?_,
     fun c e l => Admissibility.links_iff_adm _ _ c e l, fun c e l => Admissibility.links_iff_fires _ _ c e l,
     fun c e hr => by simp [navigate, hr], fun c e hr => by simp [navigate, hr]⟩
@@ -236,12 +272,15 @@ theorem app_controls (reg : Reg) (Q : List Fact) (S : CSchema) (hQ : readC? Q = 
       second_of_uc (uc_of_valid hv hto) (allBin_binary M hbin _) (mem_ofType_of ht)]
   · obtain ⟨⟨x, hxd, hx⟩, hn⟩ := labels_events N du M hbe c e l hl
     exact ⟨⟨x, ofType_mem hxd, ofType_mem hx⟩, fun hno => hn fun y hy => hno y (ofType_mem hy)⟩
+  · obtain ⟨ty, h1, h2⟩ := held_of_machine N du M (allBin_binary M hbin _) c e l hl
+    exact ⟨ty, ofType_mem h1, ofType_mem h2⟩
   · simp only [admPop, fireGrants]
     rw [(grantRows_iter _ _ hg n).2]
 
 /-- The app's controls as the engine reads them: the app declares a user exactly where M holds a designation. Every
-statement of app_controls holds of that reading; and where every designation fact M holds is the first, who may read
-and the grants are those of the first, as the engine reads them. -/
+statement of app_controls holds of that reading; where every designation fact M holds designates what the first
+does, who may read and each grant are those of the first, as the engine reads them; and where M holds at most one,
+the grants are the first's as a list. -/
 theorem app_controls_engine (reg : Reg) (Q : List Fact) (S : CSchema) (hQ : readC? Q = some S) (n : Nat)
     (P I : List Fact) (h : AllBin (P ++ I)) (N : Machine)
     (hst : (N.status, [0]) ∈ S.ucs) (hev : (N.event, [0]) ∈ S.ucs) (hto : (N.to, [0]) ∈ S.ucs) :
@@ -255,6 +294,8 @@ theorem app_controls_engine (reg : Reg) (Q : List Fact) (S : CSchema) (hQ : read
         (∀ c e l, l ∈ Admissibility.links (admSchema N du M) (admPop N M) c e →
           (∃ x, (N.defined, [x, N.smd]) ∈ M ∧ (N.event, [x, l]) ∈ M) ∧
           ((∀ x, (N.event, [x, readOp]) ∉ M) → l ≠ readOp)) ∧
+        (∀ c e l, l ∈ Admissibility.links (admSchema N du M) (admPop N M) c e →
+          ∃ ty, (N.instOf, [e, ty]) ∈ M ∧ (N.forType, [N.smd, ty]) ∈ M) ∧
         (∀ c l, (c, l) ∈ (admPop N M).grants → c ≠ "") ∧
         (GrantsAsserted S.rules (P ++ I) → (admPop N M).grants = (admPop N (P ++ I)).grants) ∧
         (∀ c e l, l ∈ Admissibility.links (admSchema N du M) (admPop N M) c e ↔
@@ -264,34 +305,46 @@ theorem app_controls_engine (reg : Reg) (Q : List Fact) (S : CSchema) (hQ : read
         (∀ c e, mayRead c M = true →
           navigate N du M c e = Admissibility.links (admSchema N du M) (admPop N M) c e) ∧
         (∀ c e, mayRead c M = false → navigate N du M c e = [])) ∧
-      (OneDesign M → (∀ c, mayRead c M = mayReadFirst c M) ∧ ∀ x, x ∈ grantRows M ↔ x ∈ grantRowsFirst M) := by
+      (OneDesign M → (∀ c, mayRead c M = mayReadFirst c M) ∧ ∀ x, x ∈ grantRows M ↔ x ∈ grantRowsFirst M) ∧
+      ((designRows M).length ≤ 1 → grantRows M = grantRowsFirst M) := by
   intro M du hv
   exact ⟨app_controls reg Q S hQ n P I h N hst hev hto du hv,
-    fun h1 => ⟨fun c => mayRead_first c M h1, grantRows_first M h1⟩⟩
+    fun h1 => ⟨fun c => mayRead_first c M h1, grantRows_first M h1⟩, grantRows_eq_first M⟩
 
-/-- A hand model of fixture:gate-ops-store with its Note machine declared, as fixture:gate-ops-machine declares it: the
-app designates `User may Operation`, sal may `Note has Stamp`, and t1, defined in the Note machine and triggered by
-`Note has Stamp`, goes from Draft to Stamped. The statuses are those the engine's fold gives the fixture: n1, which
-holds a stamp, at Stamped, and n2 at Draft. -/
+/-- A hand model of fixture:gate-ops-machine, fixture:gate-ops-store with its machines declared: the app designates
+`User may Operation`, sal may `Note has Stamp`; the Note machine is for Note, and t1, defined in it and triggered by
+`Note has Stamp`, goes from Draft to Stamped; t2, defined in another machine and triggered by the same event, goes
+from Draft to Filed. n1 and n2 are Notes, at the statuses the engine's fold gives the fixture: n1, which holds a
+stamp, at Stamped, and n2 at Draft. -/
 def gateOps : List Fact :=
   [("AppAnswersAuthorizationWithFactType", ["probe-app", "UserMayOperation"]),
    ("UserMayOperation", ["sal", "Note has Stamp"]),
+   ("ObjectTypeInstanceIsInstanceOfObjectType", ["n1", "Note"]),
+   ("ObjectTypeInstanceIsInstanceOfObjectType", ["n2", "Note"]),
+   ("StateMachineDefinitionIsForObjectType", ["Note", "Note"]),
+   ("StateMachineDefinitionIsForObjectType", ["Other", "Other"]),
    ("TransitionIsDefinedInStateMachineDefinition", ["t1", "Note"]),
+   ("TransitionIsDefinedInStateMachineDefinition", ["t2", "Other"]),
    ("TransitionIsFromStatus", ["t1", "Draft"]),
+   ("TransitionIsFromStatus", ["t2", "Draft"]),
    ("TransitionIsTriggeredByEventType", ["t1", "Note has Stamp"]),
+   ("TransitionIsTriggeredByEventType", ["t2", "Note has Stamp"]),
    ("TransitionIsToStatus", ["t1", "Stamped"]),
+   ("TransitionIsToStatus", ["t2", "Filed"]),
    ("NoteIsInStatus", ["n1", "Stamped"]),
    ("NoteIsInStatus", ["n2", "Draft"])]
 
 def gateOpsMachine : Machine :=
-  { smd := "Note", defined := "TransitionIsDefinedInStateMachineDefinition", «from» := "TransitionIsFromStatus",
-    event := "TransitionIsTriggeredByEventType", to := "TransitionIsToStatus", status := "NoteIsInStatus" }
+  { smd := "Note", forType := "StateMachineDefinitionIsForObjectType",
+    instOf := "ObjectTypeInstanceIsInstanceOfObjectType", defined := "TransitionIsDefinedInStateMachineDefinition",
+    «from» := "TransitionIsFromStatus", event := "TransitionIsTriggeredByEventType", to := "TransitionIsToStatus",
+    status := "NoteIsInStatus" }
 
-/-- Over the hand model, n2's transition is offered to sal by its event, the operation the grant names, though sal
-holds no grant of reading, and to no one else; n1, at Stamped, is offered nothing; and navigation shows sal nothing,
-as ui:navigate refuses a caller who may not read. The links agree with the engine's case
-case:a-transition-is-offered-by-its-event, which answers each as its link ⟨button, event, target⟩: sal's over n2 is
-⟨button, Note has Stamp, Stamped⟩, every other none. -/
+/-- Over the hand model, n2's transition t1 is offered to sal by its event, the operation the grant names, though sal
+holds no grant of reading, and to no one else; t2, from the same status on the same event but of another machine, is
+offered to no one; n1, at Stamped, is offered nothing; and what a screen offers sal is nothing, since sal may not read.
+The links agree with case:a-transition-is-offered-by-its-event, in which the engine answers each as its link
+⟨button, event, target⟩: sal's over n2 is ⟨button, Note has Stamp, Stamped⟩ alone, every other none. -/
 theorem gate_ops_store :
     Admissibility.links (admSchema gateOpsMachine true gateOps) (admPop gateOpsMachine gateOps) "sal" "n2" =
       ["Note has Stamp"] ∧

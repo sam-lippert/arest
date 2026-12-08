@@ -9,7 +9,8 @@ never from the population it is applied to:
     the root shows it with no further round, and where n is at least the bound Lemma 1 counts it is the least model;
   - the violations of each uniqueness constraint, and the players each mandatory constraint misses (validation);
   - the caller's links: the fact type of each fact that mentions e, one entry for each such fact, where the caller may
-    read, and none where it may not (linksF). Who may read is read off the same population (Core.Grant): an app
+    read, and none where it may not (linksF). These are the nav leg of the engine's links for an entity
+    (main:links_for, whose nav links auth:links asks readOp of); its transition leg is Core.Controls'. Who may read is read off the same population (Core.Grant): an app
     designates its grant fact type by a fact of the population, as the engine reads it, not by its schema; where the
     population holds no designation the app is open and every caller has every link; where it holds one, a caller
     other than the empty one may read exactly where it holds a grant ⟨caller, readOp⟩. The read test is made once
@@ -490,7 +491,8 @@ the least model where the rounds reach Lemma 1's bound. Over M: every entity's r
 mu's answer for a form of the schema, the entity and the caller, showing M itself with no further round; a caller who
 may not read has no links; where M holds no designation, as for an app read from readings whose
 population designates none, every caller has every mentioning fact's type as a link; where every designation fact M
-holds is the first, who may read and the grants are those the engine reads, by the first; and where no rule derives a
+holds designates what the first does, who may read and the grants are those the engine reads, by the first, and where
+M holds at most one the grants are the first's as a list; and where no rule derives a
 grant, M's designation, grants and readers are those of the population and the input. The commit's check answers
 true and no violation is left; each join rule is the mu's answer and decides as it reads; a rate limit over the
 caller's requests is the mu's answer, and where no rule derives the request fact type it counts the requests of the
@@ -511,6 +513,7 @@ theorem app_represents (reg : Reg) (Q : List Fact) (S : CSchema) (hQ : readC? Q 
       (∀ e c, mayRead c M = false → linksSpec c M e = []) ∧
       (designRows M = [] → ∀ e c, linksSpec c M e = (mentioning M e).map (·.1)) ∧
       (OneDesign M → (∀ c, mayRead c M = mayReadFirst c M) ∧ ∀ x, x ∈ grantRows M ↔ x ∈ grantRowsFirst M) ∧
+      ((designRows M).length ≤ 1 → grantRows M = grantRowsFirst M) ∧
       (GrantsAsserted S.rules (P ++ I) →
         designRows M = designRows (P ++ I) ∧ grantRows M = grantRows (P ++ I) ∧
         ∀ c, mayRead c M = mayRead c (P ++ I)) ∧
@@ -561,7 +564,7 @@ theorem app_represents (reg : Reg) (Q : List Fact) (S : CSchema) (hQ : readC? Q 
   have hval := validate_mu reg S hS M hM
   refine ⟨?_, hroot.2.2.1, hroot.2.2.2.1, hroot.2.2.2.2, fun e c => represent_mu reg S hS 0 e c M hM,
     fun e c hc => refused_links c M e hc, fun hd e c => open_links c M e hd,
-    fun h1 => ⟨fun c => mayRead_first c M h1, grantRows_first M h1⟩,
+    fun h1 => ⟨fun c => mayRead_first c M h1, grantRows_first M h1⟩, grantRows_eq_first M,
     fun hg => ⟨(grantRows_iter _ _ hg n).1, (grantRows_iter _ _ hg n).2, fun c => mayRead_iter _ _ hg n c⟩,
     ⟨?_, (hval.2.mp hv).1, (hval.2.mp hv).2⟩, fun p q r => authorize_mu reg S p q r M hM,
     fun req c W k => ⟨rate_mu reg M hM req c W k, fun hd => rate_notDerived S.rules n (P ++ I) req c W hd⟩,

@@ -12,14 +12,16 @@ designation the app is open, as an app that designates no authorization fact typ
 caller may read and fire. Where it holds one, the empty caller holds no permission, as the engine's gate refuses it,
 and any other caller may read exactly where it holds ⟨caller, readOp⟩ (mayRead). The engine reads the first
 designation fact; here every designation fact held is read, and the two agree wherever every designation fact the
-population holds is the first, however many times it is held (OneDesign: mayRead_first, grantRows_first). Only binary
+population holds designates the fact type the first does (OneDesign: mayRead_first, and grantRows_first for each
+grant), and the grants are the same list where it holds at most one (grantRows_eq_first). Only binary
 designations, ⟨caller, operation⟩, are modelled: a unary one (permission inherent to the user) and a ternary one (an
 operation on a resource) are out of scope.
 
 A rule may derive grants, as an app grants authorization by rules over its designated fact type (a role's grants, an
 owner's, a tenant's). Where no rule derives the designation fact type (NoDesign), every round leaves the designation as
 it was, and since rounds only add facts, a caller who may read still may after more rounds or more rules
-(mayRead_mono): that is all closure under extension needs. Where no rule derives a designated fact type either
+(mayRead_mono): that is all closure under extension needs. The engine's admission does not ask it, and admits an
+extension with such a rule; noDesignB is the test that decides it, for a caller that wants closure. Where no rule derives a designated fact type either
 (GrantsAsserted), the grants too are left as they were (grantRows_iter), so the grants of what an app commits are
 those of the population and the input.
 -/
@@ -63,6 +65,12 @@ theorem ofType_iter_notDerived (R : List Rule) (ft : String) (h : ∀ ru ∈ R, 
 
 /-- No rule derives the designation fact type. -/
 def NoDesign (R : List Rule) : Prop := ∀ ru ∈ R, ru.2.2 ≠ designFT
+
+/-- Whether no rule derives the designation fact type, as a test. -/
+def noDesignB (R : List Rule) : Bool := R.all fun ru => ru.2.2 != designFT
+
+theorem noDesignB_iff (R : List Rule) : noDesignB R = true ↔ NoDesign R := by
+  simp [noDesignB, NoDesign]
 
 /-- No rule derives the designation fact type or a fact type the population designates. -/
 def GrantsAsserted (R : List Rule) (P : List Fact) : Prop :=
@@ -113,8 +121,10 @@ theorem mayRead_mono {M M' : List Fact} (hd : designRows M = designRows M') (hs 
   · exact Or.inl h
   · exact Or.inr ⟨h1, grantRows_mono hd hs h2⟩
 
-/-- Every designation fact the population holds is its first: it designates one fact type, however often it says so. -/
-def OneDesign (M : List Fact) : Prop := ∀ r ∈ designRows M, (designRows M).head? = some r
+/-- Every designation fact the population holds designates the fact type its first does: it designates one fact type,
+however often and for whichever app it says so. -/
+def OneDesign (M : List Fact) : Prop :=
+  ∀ r ∈ designRows M, ∃ r0, (designRows M).head? = some r0 ∧ r.getD 1 "" = r0.getD 1 ""
 
 /-- The grants, as the engine reads the designation: those of its first fact only. -/
 def grantRowsFirst (M : List Fact) : List (List String) :=
@@ -134,12 +144,23 @@ theorem grantRows_first (M : List Fact) (h : OneDesign M) (x : List String) :
     simp only [List.head?_cons, List.mem_flatMap]
     constructor
     · rintro ⟨r, hr, hx⟩
-      have h1 := h r hr
+      obtain ⟨r1, h1, h2⟩ := h r hr
       simp only [List.head?_cons, Option.some.injEq] at h1
       subst h1
+      rw [← h2]
       exact hx
     · intro hx
       exact ⟨r0, List.mem_cons_self, hx⟩
+
+/-- Where the population holds at most one designation fact, the grants are the first's, as a list. -/
+theorem grantRows_eq_first (M : List Fact) (h : (designRows M).length ≤ 1) : grantRows M = grantRowsFirst M := by
+  unfold grantRows grantRowsFirst
+  cases hm : designRows M with
+  | nil => simp
+  | cons r rs =>
+    cases rs with
+    | nil => simp
+    | cons _ _ => rw [hm] at h; simp at h
 
 /-- Whether the caller may read, as the engine reads the designation: its first fact only. -/
 def mayReadFirst (c : String) (M : List Fact) : Bool :=
