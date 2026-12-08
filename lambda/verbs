@@ -789,7 +789,7 @@ DEF("explain",
     S(A("COMP"), S(A("INSERT"), A("cmd:keep_explains")), A("theta:append_phi"), A("distl"), S(A("CONS"), S(A("CONS"), N(1), S(A("COMP"), N(2), N(2))), S(A("COMP"), N(1), N(2)))));
 
 DOC("THE AFFORDANCES ARE AN ENTITY'S, NOT A STORE'S. actions WAS system:view_menu itself -- the projection over a pair of status and machine rows -- and resolution.md declared it to accept the store, so main:verb_pair handed it the store state and DROPPED the argument: actions sr-alpha-1 answered the empty menu on a Support Request whose machine, statuses and transitions the app declares, in the writing process and after a restart alike, which is the silent-wrong-answer shape the accepts row was added to stop. The row was the wrong measurement, not the cell: Thm 2's transitions(status(e)) is a function of an ENTITY, the same shape get takes, so the model says name-and-cells and the verb is main:trs_at -- the projection main:links_at already emits over HTTP, so the menu a session is offered and the links a GET carries are ONE computation and not two. And it has to be that one because of the SUBTYPE: a Support Request is absorbed into the Request table, its machine is declared for Support Request, and the machine of an instance is found through ui:machine_type over the instance facts the create writes, never through the group the address names. AND IT TAKES THE CELLS FOR ORIENT-S REASON: store:state is the descriptor pair, ui:machine_type reads state:otpops, which is a top-level cell and no fact type, so the store-state projection answered the empty menu for every id in every store.");
-DOC("AND THE AFFORDANCES ARE THE CALLER`S, AND ARE WHAT WOULD FIRE. Theorem 2 (links_iff_adm, links_iff_fires) offers a caller exactly the transitions out of the entity`s status whose command, entered by that caller, would fire. actions answered every transition out of the status, for anyone and whatever its guards, so a screen offered a caller what the gate refuses it and a guarded transition whose guard fails, which the kernel`s move does not take (k:mv_guards). main:fires is that restriction where it is asked, and main:offers says it of a status`s transitions for one instance: a transition is kept where its guards hold of the instance and the caller (main:offer_holds, the guard the kernel`s move checks: each fact type a guard references is the event`s, or a row of it names one of them first) and where the gate takes the caller`s write of its event on the instance (auth:gate_api with the instance as the write`s resource, the gate a fire asks). The caller is handed beside the store, never in it, so a read keeps the store it was given: a caller is a one-tuple, <caller>, and none is the empty sequence, which no caller value can be, so only a read asked by no one, as the kernel`s read of actions is before it gates the buttons itself (k:ctl, k:btn_keep), is answered every transition whose guards hold. main:pre_of says once per caller what auth:pre says of it, so a caller the designation takes whole or refuses whole asks nothing per instance. Operand of actions: <id, store>, or <id, store, <caller>>; of main:fires: <store, caller, noun, fillers>, caller <caller> or none; of main:offers: <store, caller, what main:pre_of answers, rows <from, event, to, guards> of main:machine_trs, id>, answering <button, event, to> for each kept, in the rows` order; of main:rows_at: <status, rows>; of main:pre_of: <store, caller>.");
+DOC("AND THE AFFORDANCES ARE THE CALLER`S, AND ARE WHAT WOULD FIRE. Theorem 2 (links_iff_adm, links_iff_fires) offers a caller exactly the transitions out of the entity`s status whose command, entered by that caller, would fire. actions answered every transition out of the status, for anyone and whatever its guards, so a screen offered a caller what the gate refuses it and a guarded transition whose guard fails, which the kernel`s move does not take (k:mv_guards). main:fires is that restriction where it is asked, and main:offers says it of a status`s transitions for one instance. The command a transition`s button enters is the fact its fire posts, built as ui:fire_fact builds it: the instance in the role its type plays, the caller in a role whose player the caller is an instance of (ui:caller_fills), and nothing in any other role (main:fire_tpl, main:fire_fill). A transition is kept where the gate takes that fact`s write -- the operation its event names, on the resource the write names, its first value (auth:write_ops, auth:id_of), as main:api0 asks it of the POST -- and where its guards hold of that fact as the kernel`s move judges it (k:mv_holds): a guard`s fact type is the event`s own, or a row of it names a value of the fact first. A status`s transitions are read once for all its instances (main:offer_rows: each row with its operation and the fact`s template), and the gate`s first verdict once per caller (main:pre_of), so a caller the designation takes whole or refuses whole asks nothing per instance. The caller is handed beside the store, never in it, so a read keeps the store it was given: a caller is a one-tuple, <caller>, and none is the empty sequence, which no caller value can be, so only a read asked by no one is answered every transition whose guards hold. Operand of actions: <id, store>, or <id, store, <caller>>; of main:fires: <store, caller, noun, fillers>, caller <caller> or none; of main:offer_rows: <store, caller, noun, rows <from, event, to, guards> of main:machine_trs>, answering <row, operation, template> for each; of main:offers: <store, caller, what main:pre_of answers, what main:offer_rows answers, id>, answering <button, event, to> for each kept, in the rows` order; of main:rows_at: <status, rows>; of main:pre_of: <store, caller>; of main:fire_gate: <store, caller, id, event>, whether the gate takes the caller`s fire of the event on the id.");
 DEF("actions",
     S(A("CONS"), K(A("menu")), S(A("COMP"), A("main:fires"), S(A("CONS"), N(2), A("main:caller_t"), N(1), S(A("CONS"), N(1))))));
 DEF("main:caller_t",
@@ -799,38 +799,71 @@ DEF("main:fires",
 DEF("main:fires2",
     S(A("COND"), S(A("COMP"), A("null"), A("ui:smd"), S(A("CONS"), N(1), N(3))), K(PHI()),
        S(A("COMP"), A("main:offers"), S(A("CONS"), N(1), N(2), S(A("COMP"), A("main:pre_of"), S(A("CONS"), N(1), N(2))),
-          S(A("COMP"), A("main:rows_at"), S(A("CONS"), S(A("COMP"), A("ui:status"), S(A("CONS"), N(1), N(3), N(4))), S(A("COMP"), A("main:machine_trs"), S(A("CONS"), N(1), N(3))))), N(4)))));
+          S(A("COMP"), A("main:offer_rows"), S(A("CONS"), N(1), N(2), N(3),
+             S(A("COMP"), A("main:rows_at"), S(A("CONS"), S(A("COMP"), A("ui:status"), S(A("CONS"), N(1), N(3), N(4))), S(A("COMP"), A("main:machine_trs"), S(A("CONS"), N(1), N(3))))))), N(4)))));
 DEF("main:rows_at",
     S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(2))), S(A("CONS"), N(1)), K(PHI()))), A("distr"), S(A("CONS"), N(2), N(1))));
 DEF("main:pre_of",
     S(A("COND"), S(A("COMP"), A("null"), N(2)), K(A("")), S(A("COND"), S(A("COMP"), A("null"), A("auth:ft_of"), N(1)), K(A("")), S(A("COMP"), A("auth:pre"), S(A("CONS"), N(1), S(A("COMP"), N(1), N(2)))))));
 DEF("main:offers",
-    S(A("COMP"), S(A("ALPHA"), S(A("CONS"), K(A("button")), S(A("COMP"), N(2), N(2)), S(A("COMP"), N(3), N(2)))), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), A("main:offer_ok"), S(A("CONS"), A("id")), K(PHI()))), A("distl"),
+    S(A("COMP"), S(A("ALPHA"), S(A("CONS"), K(A("button")), S(A("COMP"), N(2), N(1)), S(A("COMP"), N(3), N(1)))), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), A("main:offer_ok"), S(A("CONS"), N(2)), K(PHI()))), A("distl"),
        S(A("CONS"), S(A("CONS"), N(1), N(2), N(3), N(5)), N(4))));
+DOC("<caller> or none to the caller`s login, or the empty word.");
+DEF("main:caller_s",
+    S(A("COND"), A("null"), K(A("")), N(1)));
+DOC("<<store, caller, noun>, row> to <row, the operation a write of its event names, the template of the fact its fire posts>; main:offer_rows maps it over a status`s rows. The template has a slot per role of the event: the empty sequence where the noun plays it, which the instance fills, and <value> for every other, the caller where it fills the role (ui:caller_fills) and the empty word where nothing does.");
+DEF("main:offer_rows",
+    S(A("COMP"), S(A("ALPHA"), A("main:offer_row")), A("distl"), S(A("CONS"), S(A("CONS"), N(1), N(2), N(3)), N(4))));
+DEF("main:offer_row",
+    S(A("CONS"), N(2), S(A("COMP"), A("auth:op_of_write"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(2), N(2)))),
+       S(A("COMP"), A("main:fire_tpl"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), A("main:caller_s"), N(2), N(1)), S(A("COMP"), N(3), N(1)), S(A("COMP"), N(2), N(2))))));
+DEF("main:fire_tpl",
+    S(A("COMP"), S(A("ALPHA"), A("main:fire_slot")), A("distl"), S(A("CONS"), S(A("CONS"), N(1), N(2), N(3)), S(A("COMP"), A("main:cr_players"), S(A("CONS"), N(1), N(4))))));
+DEF("main:fire_slot",
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(2), S(A("COMP"), N(3), N(1)))), K(PHI()),
+       S(A("CONS"), S(A("COND"), S(A("COMP"), A("ui:caller_fills"), S(A("CONS"), K(PHI()), S(A("COMP"), N(2), N(1)), N(2), S(A("COMP"), N(1), N(1)))), S(A("COMP"), N(2), N(1)), K(A(""))))));
+DOC("<template, id> to the fact the fire posts, the id in each slot the instance fills.");
+DEF("main:fire_fill",
+    S(A("COMP"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("null"), N(1)), N(2), S(A("COMP"), N(1), N(1)))), A("distr")));
 DOC("<<store, caller, what main:pre_of answers, id>, row> to whether the row`s transition is offered: the gate first, which asks nothing where the caller is taken whole, then the guards.");
 DEF("main:offer_ok",
-    S(A("COND"),
-       S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(3), N(1)), K(A("")))), K(A("T")),
-          S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(3), N(1)), K(A("ops")))),
-             S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("auth:gate_api"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(1), N(2), N(1)), S(A("COMP"), N(2), N(2)), S(A("CONS"), S(A("COMP"), N(4), N(1))))), K(A("")))),
-             K(A("F")))),
-       A("main:offer_holds"),
-       K(A("F"))));
-DOC("WHAT IS OFFERED IS WHAT THE MOVE TAKES. <<store, caller, what main:pre_of answers, id>, row> to whether the guards of the row`s transition hold of a fire of its event on the id by the caller, judged as the kernel`s move judges the fact it is given (k:mv_guards, k:mv_gd, k:mv_holds): each fact type a guard references holds where it is the event`s own fact type or a row of it names, first, the id or the caller. The fact types are the row`s fourth (main:tr_guards, every guard of the transition`s, each once), so only those are read, and a row with none reads nothing.");
+    S(A("COMP"), S(A("COND"), A("main:offer_gate"), A("main:offer_holds"), K(A("F"))),
+       S(A("CONS"), N(1), N(2), S(A("COMP"), A("main:fire_fill"), S(A("CONS"), S(A("COMP"), N(3), N(2)), S(A("COMP"), N(4), N(1)))))));
+DOC("<<store, caller, what main:pre_of answers, id>, <row, operation, template>, fact> to whether the gate takes the fact`s write: where main:pre_of answered nothing it is taken, where it answered ops the operation is asked of auth:ops_verdict on the resource auth:write_ops names, the fact`s first value, and otherwise it is refused.");
+DEF("main:offer_gate",
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(3), N(1)), K(A("")))), K(A("T")),
+       S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(3), N(1)), K(A("ops")))),
+          S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("auth:ops_verdict"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(1), N(2), N(1)), S(A("CONS"), S(A("CONS"), S(A("COMP"), N(2), N(2)), S(A("COMP"), A("auth:id_of"), N(3)))))), K(A("")))),
+          K(A("F")))));
+DOC("<store, caller, id, event> to whether the gate takes the caller`s fire of the event on the id, the fact built and asked as main:offers builds and asks it, of the type whose machine holds the id; caller <caller> or none.");
+DEF("main:fire_gate",
+    S(A("COMP"), A("main:offer_gate"), A("main:fg2"),
+       S(A("CONS"), S(A("CONS"), N(1), N(2), S(A("COMP"), A("main:pre_of"), S(A("CONS"), N(1), N(2))), N(3)),
+          S(A("COMP"), A("main:offer_row"), S(A("CONS"), S(A("CONS"), N(1), N(2), S(A("COMP"), A("main:links_type"), S(A("CONS"), N(1), N(3), S(A("CONS"), N(3))))), S(A("CONS"), K(A("")), N(4)))))));
+DEF("main:fg2",
+    S(A("CONS"), N(1), N(2), S(A("COMP"), A("main:fire_fill"), S(A("CONS"), S(A("COMP"), N(3), N(2)), S(A("COMP"), N(4), N(1))))));
+DOC("WHAT IS OFFERED IS WHAT THE MOVE TAKES. <<store, caller, what main:pre_of answers, id>, <row, operation, template>, fact> to whether the guards of the row`s transition hold of the fact its fire posts, judged as the kernel`s move judges the fact it is given (k:mv_guards, k:mv_gd, k:mv_holds): each fact type a guard references holds where it is the fired fact`s own, the row`s event as the fire posts it, or a row of it names first a value of the fact. The fact types are the row`s fourth (main:tr_guards, every guard of the transition`s, each once), so only those are read, and a row with none reads nothing.");
 DEF("main:offer_holds",
-    S(A("COND"), S(A("COMP"), A("gt"), S(A("CONS"), K(N(4)), S(A("COMP"), A("length"), N(2)))), K(A("T")),
+    S(A("COND"), S(A("COMP"), A("gt"), S(A("CONS"), K(N(4)), S(A("COMP"), A("length"), N(1), N(2)))), K(A("T")),
        S(A("COMP"), A("fp:and_all"), S(A("ALPHA"), A("main:offer_g1")), A("distl"),
-          S(A("CONS"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), A("apndl"), S(A("CONS"), S(A("COMP"), N(4), N(1)), S(A("COMP"), N(2), N(1)))), S(A("COMP"), A("main:event_ftid"), N(2), N(2))), S(A("COMP"), N(4), N(2))))));
+          S(A("CONS"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), A("main:fact_vals"), N(3)), S(A("COMP"), N(2), N(1), N(2))), S(A("COMP"), N(4), N(1), N(2))))));
+DOC("A fact`s values, those filled.");
+DEF("main:fact_vals",
+    S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A("")))), K(PHI()), S(A("CONS"), A("id"))))));
 DOC("<<store, values, the event`s fact type>, fact type> to whether the fact type holds: it is the event`s, or the first role of a row of it is one of the values.");
 DEF("main:offer_g1",
     S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(2), S(A("COMP"), N(3), N(1)))), K(A("T")),
        S(A("COMP"), A("not"), A("null"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), A("theta:member"), S(A("CONS"), N(1)), K(PHI()))), A("distr"),
           S(A("CONS"), S(A("COMP"), N(2), N(1)), S(A("COMP"), S(A("ALPHA"), N(1)), A("store:rd_rows"), S(A("CONS"), N(2), S(A("COMP"), N(1), N(1))))))));
-DOC("THE CALLER A READ IS ASKED BY, BESIDE THE STORE. A read verb is applied to the store alone (main:as_on), so what it answered could not depend on who asked, and the work orient answers and the actions it offers are the caller`s (Theorem 2). main:as hands the caller to the two reads that answer what a caller can do, orient and actions, as a further argument, <caller>, after the one the client gave, and any argument the client gave after that is not read; main:vp2 hands it on as the third element of their name-and-cells operand. The store is the one the host gave, so what the host keeps of a store across reads, by the store itself, is kept. Operand of main:as_req: main:as`s <cells, caller, request>; of main:caller_reads: the request.");
+DOC("THE CALLER A READ IS ASKED BY, BESIDE THE STORE. A read verb is applied to the store alone (main:as_on), so what it answered could not depend on who asked, and the work orient answers and the actions it offers are the caller`s (Theorem 2). main:as hands the caller to the two reads that answer what a caller can do, orient and actions, as a further argument, <main:as, caller>, after the one the client gave, and any argument the client gave after that is not read; main:vp2 hands it on, as <caller>, as the third element of their name-and-cells operand (main:as_caller), and a third argument main:as did not put there, such as one a command line names, is no caller: the read is answered as one asked by no one. A request through main:as cannot name a caller of its own, since main:as builds the third argument itself. The store is the one the host gave, so what the host keeps of a store across reads, by the store itself, is kept. Operand of main:as_req: main:as`s <cells, caller, request>; of main:caller_reads and main:as_caller: the request.");
 DEF("main:caller_reads",
     S(A("COMP"), A("and"), S(A("CONS"), S(A("COMP"), A("theta:member"), S(A("CONS"), N(1), K(S(A("orient"), A("actions"))))), S(A("COMP"), A("gt"), S(A("CONS"), A("length"), K(N(1)))))));
 DEF("main:as_req",
-    S(A("COND"), S(A("COMP"), A("main:caller_reads"), N(3)), S(A("CONS"), S(A("COMP"), N(1), N(3)), S(A("COMP"), N(2), N(3)), S(A("CONS"), N(2))), N(3)));
+    S(A("COND"), S(A("COMP"), A("main:caller_reads"), N(3)), S(A("CONS"), S(A("COMP"), N(1), N(3)), S(A("COMP"), N(2), N(3)), S(A("CONS"), K(A("main:as")), N(2))), N(3)));
+DOC("A request`s third element to the caller main:as put there, <caller>, or none where it is anything else.");
+DEF("main:as_caller",
+    S(A("COND"), S(A("COMP"), A("atom"), N(3)), K(PHI()),
+       S(A("COND"), S(A("COMP"), A("and"), S(A("CONS"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("length"), N(3)), K(N(2)))), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(3)), K(A("main:as")))))), S(A("CONS"), S(A("COMP"), N(2), N(3))), K(PHI()))));
 
 DEF("cells",
     A("rmap"));
@@ -992,7 +1025,7 @@ DOC("<store, args, the verb`s shape> to what the verb takes.");
 DEF("main:vp2",
     S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(3), K(A("name-and-cells")))),
        S(A("COND"), S(A("COMP"), A("and"), S(A("CONS"), S(A("COMP"), A("main:caller_reads"), N(2)), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("length"), N(2)), K(N(3)))))),
-          S(A("CONS"), S(A("COMP"), N(2), N(2)), N(1), S(A("COMP"), N(3), N(2))),
+          S(A("CONS"), S(A("COMP"), N(2), N(2)), N(1), S(A("COMP"), A("main:as_caller"), N(2))),
           S(A("CONS"), S(A("COMP"), N(2), N(2)), N(1))),
     S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(3), K(A("cells")))),
        N(1),
@@ -1755,12 +1788,13 @@ DEF("main:trs_at",
     S(A("COND"),
        S(A("COMP"), A("null"), A("ui:smd"), S(A("CONS"), N(1), A("main:links_type"))),
        K(PHI()),
-       S(A("COMP"), N(2), A("system:view_menu"),
-          S(A("CONS"),
-             S(A("COMP"), A("ui:status"),
-                S(A("CONS"), N(1), A("main:links_type"), S(A("COMP"), N(1), N(3)))),
-             S(A("COMP"), A("main:machine_trs"),
-                S(A("CONS"), N(1), A("main:links_type")))))));
+       S(A("COMP"), A("main:offers"),
+          S(A("CONS"), N(1), K(PHI()), K(A("")),
+             S(A("COMP"), A("main:offer_rows"), S(A("CONS"), N(1), K(PHI()), A("main:links_type"),
+                S(A("COMP"), A("main:rows_at"), S(A("CONS"),
+                   S(A("COMP"), A("ui:status"), S(A("CONS"), N(1), A("main:links_type"), S(A("COMP"), N(1), N(3)))),
+                   S(A("COMP"), A("main:machine_trs"), S(A("CONS"), N(1), A("main:links_type"))))))),
+             S(A("COMP"), N(1), N(3))))));
 DEF("main:nav_at",
     S(A("CONS"),
        S(A("COMP"), N(1), N(3)),
