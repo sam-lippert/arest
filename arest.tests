@@ -2569,7 +2569,7 @@ DOC("<store, cells> to the store with each cell put, its population the cell`s r
 DEF("test:bd_put",
     S(A("COMP"), N(1), S(A("WHILE"), S(A("COMP"), A("not"), A("null"), N(2)), S(A("CONS"), S(A("COMP"), A("store:cl_put"), S(A("CONS"), S(A("COMP"), N(1), N(2)), N(1))), S(A("COMP"), A("tl"), N(2))))));
 DEF("test:bd_decl",
-    K(S(S(A("UserAcceptsJob"), S(A("User"), A("Job"))), S(A("UserDraftsJob"), S(A("User"), A("Job"))), S(A("UserRespondsToJob"), S(A("User"), A("Job"))), S(A("UserHoldsJob"), S(A("User"), A("Job"))), S(A("UserParksJob"), S(A("User"), A("Job"))), S(A("UserReopensJob"), S(A("User"), A("Job"))))));
+    K(S(S(A("UserAcceptsJob"), S(A("User"), A("Job"))), S(A("UserDraftsJob"), S(A("User"), A("Job"))), S(A("UserRespondsToJob"), S(A("User"), A("Job"))), S(A("UserHoldsJob"), S(A("User"), A("Job"))), S(A("UserParksJob"), S(A("User"), A("Job"))), S(A("UserReopensJob"), S(A("User"), A("Job"))), S(A("JobIsQueued"), S(A("Job"))))));
 DEF("test:bd_flat",
     S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(2), K(A("state:declared")))), K(PHI()), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(2), K(A("FILE")))), N(3), S(A("CONS"), A("id")))))));
 DEF("test:bd_base_of",
@@ -2595,6 +2595,19 @@ DEF("test:board_through",
        S(A("COMP"), A("cn:contains"), S(A("CONS"), S(A("COMP"), A("test:bd_nav"), K(A("clerk"))), K(A("Accept")))),
        S(A("COMP"), A("cn:contains"), S(A("CONS"), S(A("COMP"), A("test:bd_nav"), K(A("guest"))), K(A("Received")))),
        S(A("COMP"), A("not"), A("cn:contains"), S(A("CONS"), S(A("COMP"), A("test:bd_nav"), K(A("guest"))), K(A("Accept")))))));
+DOC("The scratch app with Job is queued, a stored derived fact type whose one row names j9, which no fact registers as a Job.");
+DEF("test:bd_queued",
+    S(A("COMP"), A("cat"), S(A("CONS"), K(S(S(A("CELL"), A("state:derived"), S(S(S(A("JobIsQueued"), A("derived-and-stored"))))), S(A("CELL"), A("JobIsQueued"), S(S(A("j9")))))), A("test:bd_res"))));
+DOC("<store, cells> to the store test:bd_base_of builds of them, after clerk fires accept on j9 through main:api.");
+DEF("test:bd_q_fired",
+    S(A("COMP"), N(3), A("main:api"), S(A("CONS"), A("test:bd_base_of"), K(A("POST")), K(A("UserAcceptsJob")), K(A("clerk")), K(S(A("clerk"), A("j9"))))));
+DOC("A DERIVED ROLE PLAYER IS ON THE BOARD. test:board_derived_player: j9, named only by the derived Job is queued, stands at Received, the initial status, among the Jobs (root:t_pop), and clerk is offered accept on it on the board; clerk`s accept, fired through main:api, moves it to Drafting.");
+DEF("test:board_derived_player",
+    S(A("COMP"), A("fp:and_all"), S(A("CONS"),
+       S(A("COMP"), A("theta:member"), S(A("CONS"), K(S(A("j9"), A("Received"))), S(A("COMP"), A("root:t_pop"), S(A("CONS"), A("test:bd_base_of"), K(A("Job")))))),
+       S(A("COMP"), A("theta:member"), S(A("CONS"), K(S(A("j9"), S(A("UserAcceptsJob")))), S(A("COMP"), N(3), N(1), A("test:bd_rows_of"), S(A("CONS"), A("test:bd_base_of"), K(S(A("clerk"))))))),
+       S(A("COMP"), A("theta:member"), S(A("CONS"), K(S(A("j9"), A("Drafting"))), S(A("COMP"), A("root:t_pop"), S(A("CONS"), A("test:bd_q_fired"), K(A("Job"))))))),
+     S(A("CONS"), A("id"), A("test:bd_queued"))));
 DEF("test:board_caller_tagged",
     S(A("COMP"), A("fp:and_all"), S(A("CONS"),
        S(A("COMP"), A("cn:contains"), S(A("CONS"), S(A("COMP"), N(1), A("main:as_on"), S(A("CONS"), A("test:bd_base"), K(S(A("actions"), A("j3"), S(A("guest")))))), K(A("UserDraftsJob")))),
@@ -2615,7 +2628,7 @@ DEF("test:kernel_board_actions",
        S(A("COMP"), A("cn:contains"), S(A("CONS"), S(A("COMP"), A("test:kb_text"), S(A("CONS"), A("id"), K(A("clerk")), K(S(A("orient"), A(""))))), K(A("UserAcceptsJob")))),
        S(A("COMP"), A("not"), A("cn:contains"), S(A("CONS"), S(A("COMP"), A("test:kb_text"), S(A("CONS"), A("id"), K(A("guest")), K(S(A("orient"), A(""))))), K(A("UserAcceptsJob")))))));
 DEF("test:orient_terminal_counted",
-    S(A("COMP"), A("fp:and_all"), S(A("CONS"), A("test:board_order"), A("test:board_fire_first"), A("test:board_empty_dest"), A("test:board_detail_actions"), A("test:board_ungranted"), A("test:board_gaps"), A("test:board_unreached"), A("test:board_resource"), A("test:board_guarded"), A("test:board_work_page"), A("test:board_through"), A("test:board_fires_offered"), A("test:board_dest_once"), A("test:board_links_guarded"), A("test:board_caller_tagged"))));
+    S(A("COMP"), A("fp:and_all"), S(A("CONS"), A("test:board_order"), A("test:board_fire_first"), A("test:board_empty_dest"), A("test:board_detail_actions"), A("test:board_ungranted"), A("test:board_gaps"), A("test:board_unreached"), A("test:board_resource"), A("test:board_guarded"), A("test:board_work_page"), A("test:board_through"), A("test:board_fires_offered"), A("test:board_dest_once"), A("test:board_links_guarded"), A("test:board_caller_tagged"), A("test:board_derived_player"))));
 DOC("THE SCHEME NAMES A STORE CARRIES ARE THE ONES IT WOULD MAKE. system:scheme_names answers the state:scheme_names cell a store carries, as it is; over the report`s store it answers what system:scheme_names0 makes; and store:boot computes the cell by system:scheme_names0. Before the cell, system:scheme_names made the names at every call, and the law threw: system:scheme_names0 was no definition.");
 DEF("test:scheme_names_carried",
     S(A("COMP"), A("fp:and_all"), S(A("CONS"),

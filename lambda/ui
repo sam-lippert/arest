@@ -615,11 +615,43 @@ DEF("root:board",
        S(A("CONS"), S(A("CONS"), N(1), N(3), S(A("COMP"), A("main:pre_of"), S(A("CONS"), N(1), N(3)))), N(2))));
 DEF("root:t_ctx",
     S(A("COMP"), A("root:t_ctx2"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(2), S(A("COMP"), N(2), N(1)),
-       S(A("COMP"), A("main:status_pop"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(2))),
+       S(A("COMP"), A("root:t_pop"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(2))),
        S(A("COMP"), A("main:machine_trs"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(2))),
        S(A("COMP"), N(3), N(1)))));
 DEF("root:t_ctx2",
     S(A("CONS"), N(1), N(2), N(3), N(4), N(5), S(A("COMP"), A("root:dests"), S(A("CONS"), N(5), N(1), S(A("COMP"), A("root:statuses_of"), N(4)))), N(6)));
+DOC("A TYPE`S WORK INCLUDES THE PLAYERS ITS DERIVED FACTS NAME. A player of a derived fact type is written nowhere: no fact registers it, so main:status_pop, which reads the type`s instances, never saw it, and the board showed none of it. A step takes an entity no machine row holds as standing at the leaf initial status of its machine (store:step_current), so such a player stands there on the board too, and its transitions are offered and fire as any instance`s do. Only the derived fact types the type plays a role of are read (root:d_fts), each once per board.");
+DOC("<store, type> to main:status_pop`s <id, status> rows, then each derived player of the type (root:d_players) those rows do not hold: at its machine`s stored row where it has one (main:sst_ids), else at the leaf initial status (main:st_b3).");
+DEF("root:t_pop",
+    S(A("COMP"), A("root:t_pop2"), S(A("CONS"), A("id"), A("main:status_pop"))));
+DEF("root:t_pop2",
+    S(A("COMP"), A("root:t_pop3"), S(A("CONS"), N(1), N(2), S(A("COMP"), A("theta:setminus"), S(A("CONS"), S(A("COMP"), A("root:d_players"), N(1)), S(A("COMP"), S(A("ALPHA"), N(1)), N(2)))))));
+DOC("<<store, type>, rows, the derived players they lack> to the rows with those players` statuses; none lacking, the rows, with nothing more read.");
+DEF("root:t_pop3",
+    S(A("COND"), S(A("COMP"), A("null"), N(3)), N(2),
+       S(A("COMP"), A("root:t_pop4"), S(A("CONS"), N(1), N(2), N(3), S(A("COMP"), A("main:sst_ids"), S(A("CONS"), N(1), N(3)))))));
+DEF("root:t_pop4",
+    S(A("COMP"), A("cat"), S(A("CONS"), N(2), S(A("COMP"), A("root:d_fold"), S(A("CONS"), N(1), S(A("COMP"), A("cat"), S(A("CONS"), N(4), S(A("COMP"), A("main:st_b3"), S(A("CONS"), N(1), N(3), N(4))))))))));
+DOC("<<store, type>, <id, status> rows> to the rows moved by the store`s transitions as main:status_folded moves the type`s instances, seeded with these rows in place of main:status_base; over a store a read is answered over, the rows, which are its stored statuses.");
+DEF("root:d_fold",
+    S(A("COND"), S(A("COMP"), A("store:served"), N(1), N(1)), N(2),
+       S(A("COMP"), N(2), S(A("INSERT"), A("main:st_fold")), A("cat"), S(A("CONS"), S(A("COMP"), A("reverse"), A("main:fold_trs"), N(1)), S(A("CONS"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(2)))))));
+DOC("<store, type> to the values the type plays in the populations of the derived fact types it plays a role of.");
+DEF("root:d_players",
+    S(A("COMP"), A("theta:dedup"), A("theta:flatten"), S(A("ALPHA"), A("root:dp_ft")), A("distl"), S(A("CONS"), A("id"), A("root:d_fts"))));
+DOC("<store, type> to the derived fact types (derive:sm_marks) one of whose players is the type.");
+DEF("root:d_fts",
+    S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), N(2), N(1)), S(A("COMP"), A("system:ft_players"), S(A("CONS"), N(2), S(A("COMP"), N(1), N(1)))))), S(A("CONS"), N(2)), K(PHI()))),
+       A("distl"), S(A("CONS"), A("id"), S(A("COMP"), S(A("ALPHA"), N(1)), A("derive:sm_marks"), N(1)))));
+DOC("<<store, type>, derived fact type> to the values its rows hold where the type plays.");
+DEF("root:dp_ft",
+    S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), A("root:dp_row")), A("distl"),
+       S(A("CONS"), S(A("CONS"), S(A("COMP"), N(2), N(1)), S(A("COMP"), A("system:ft_players"), S(A("CONS"), N(2), S(A("COMP"), N(1), N(1))))),
+          S(A("COMP"), A("system:pop_rows"), S(A("CONS"), N(2), S(A("COMP"), N(1), N(1)))))));
+DOC("<<type, players>, row> to the row`s values at the positions the type plays; a bare atom is a row of one, and a row of another width than the players none.");
+DEF("root:dp_row",
+    S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(1), S(A("COMP"), N(1), N(2)))), S(A("CONS"), S(A("COMP"), N(2), N(2))), K(PHI()))), A("distl"),
+       S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("length"), N(1)), S(A("COMP"), A("length"), N(2)))), A("trans"), K(PHI())), S(A("CONS"), S(A("COMP"), N(2), N(1)), S(A("COMP"), S(A("COND"), A("atom"), S(A("CONS"), A("id")), A("id")), N(2)))))));
 DOC("<transitions, store, statuses instances stand at> to the status each transition out of one of those statuses enters.");
 DEF("root:dests",
     S(A("COMP"), A("theta:dedup"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(2), N(2)))), S(A("CONS"), S(A("COMP"), A("main:enter"), S(A("CONS"), S(A("COMP"), N(3), N(1)), S(A("COMP"), N(1), N(2))))), K(PHI()))), A("distr"), S(A("CONS"), N(1), S(A("CONS"), N(2), N(3)))));
