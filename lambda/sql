@@ -1838,11 +1838,21 @@ DEF("sqlite:check_rows",
        S(A("COMP"), S(A("ALPHA"), S(A("CONS"), S(A("COMP"), N(2), N(1)), S(A("COMP"), N(3), N(1)),
              S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A("v"))), N(1), N(4), N(1)), S(A("COMP"), N(1), N(2)), N(2)),
              S(A("COMP"), N(1), N(1)))), A("distl"))));
-DOC("<target, SQL> to its rows: a target <db, path> is a store`s database, <mem, script> a database with no file made by the script.");
+DOC("<target, SQL> to its rows: a target <db, path> is a store`s database, <mem, script> a database with no file made by the script. Over a database, each view laid with terms the SQL names is read as its terms, each a table while the SQL is asked (sqlite:cx_terms).");
 DEF("sqlite:cx_query",
     S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(1)), K(A("db")))),
-       S(A("COMP"), A("sqlite:ask"), S(A("CONS"), S(A("COMP"), N(2), N(1)), N(2), K(PHI()))),
+       S(A("COMP"), A("sqlite:cx_ask"), S(A("CONS"), S(A("COMP"), N(2), N(1)), N(2), S(A("COMP"), A("sqlite:cx_terms"), S(A("CONS"), S(A("COMP"), N(2), N(1)), N(2))))),
        S(A("COMP"), A("sqlite:scratch"), S(A("CONS"), S(A("COMP"), N(2), N(1)), N(2), K(PHI())))));
+DOC("AND A CHECK THAT READS A VIEW LAID WITH TERMS READS THE TERMS AS TABLES. The checks of a plan are asked four hundred to a statement (sqlite:cx_all), and a view whose views below it read one another is laid naming them as WITH terms (sqlite:ddl_terms), which SQLite reads as their selects wherever they are named. SQLite from 3.54 refuses to read a WITH term in a statement that has numbered a thousand cursors already, `VIEWs and/or subqueries nested too deep`, so a statement that read such a view refused the whole of its four hundred checks, and SQLite`s message showed the statement`s first check, which read none. MEASURED on a copy of a large app`s store whose compile was refused so: two of its views, of 25 terms and of 53, each refused a SELECT of itself alone, and with their terms staged as tables they answered in 99 and 108 ms. As sqlite:view_rows reads one such view, each such view the statement names (sqlite:cx_views) is read as the terms the database keeps of it (sqlite:view_terms, _view_cone), the terms of them all in their order, each once where first read, every one a temporary table of its name before the statement (sqlite:staged), which a name the statement reads finds before the database`s view; in one program always undone. A statement that names none is asked as it was. The rows are the same in either form. <db, SQL> to the terms; <db, SQL, terms> to its rows.");
+DEF("sqlite:cx_terms",
+    S(A("COMP"), A("reverse"), A("theta:dedup"), A("reverse"), A("theta:flatten"), S(A("ALPHA"), A("sqlite:view_terms")), A("distl"),
+       S(A("CONS"), N(1), S(A("COMP"), A("sqlite:cx_views"), S(A("CONS"), S(A("COND"), S(A("COMP"), A("atom"), N(1)), N(1), S(A("COMP"), N(1), N(1))), N(2))))));
+DOC("<database file, SQL> to the views the database keeps terms of (_view_cone) that the SQL names, quoted as it names a place; none where it keeps none.");
+DEF("sqlite:cx_views",
+    S(A("COND"), S(A("COMP"), A("null"), A("sqlite:ask"), S(A("CONS"), N(1), K(A("select 1 from sqlite_master where type = 'table' and name = '_view_cone'")), K(PHI()))), K(PHI()),
+       S(A("COMP"), S(A("ALPHA"), N(1)), A("sqlite:ask"), S(A("CONS"), N(1), K(A("select v from (select distinct \"v\" v from \"_view_cone\") where instr(?1, '\"' || v || '\"') > 0 order by v")), S(A("CONS"), N(2))))));
+DEF("sqlite:cx_ask",
+    S(A("COND"), S(A("COMP"), A("null"), N(3)), S(A("COMP"), A("sqlite:ask"), S(A("CONS"), N(1), N(2), K(PHI()))), S(A("COMP"), A("sqlite:staged"), S(A("CONS"), N(1), N(3), N(2)))));
 DOC("<target, store> to the violations of every constraint check:all says, over the target`s rows.");
 DEF("sqlite:check_in",
     S(A("COMP"), A("sqlite:run_checks"), S(A("CONS"), N(1), S(A("COMP"), A("sqlite:render"), S(A("COMP"), A("check:all"), N(2))))));
