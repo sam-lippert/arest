@@ -1498,6 +1498,22 @@ Function fills JSON Path with Body Template.
        except the path the template fills. A value is never read as a template: what a
        placeholder inserts is inserted as written.
 
+       A LIST OF FACTS FILLS A SLOT. {#Fact Type} names a fact type, by its reading as
+       written or by its name ({#Order is drafted with Line Item} and
+       {#OrderIsDraftedWithLineItem} are one), asserted or derived, and is filled
+       with every fact of it whose first role the call's subject plays, each said as a FORML
+       sentence: Order 'q1' is drafted with Line Item 'paper'. Where the slot
+       stands says what it is. With other text around it the slot is inside a JSON string,
+       and its facts are text, one a line, no fact being the empty text, which
+       {?#Fact Type}...{/#Fact Type} keeps out. A template that is the slot alone is the
+       value at its JSON Path, and its facts are an array, element i at 'path.i', no fact
+       being no element; {#Fact Type|quoted} is text again. A fact type no reading says
+       cannot be said and is a hole, refusing the call naming the slot, or its path where
+       the slot stands alone. The fields are written as the Function's system declares
+       its Content-Type (Federation has Header 'Content-Type' with Header Value): JSON, or
+       application/x-www-form-urlencoded with a path's later steps in brackets
+       (items.0.price is items[0][price]); lambda's perform:body_text is that text.
+
        A HOLE IS STILL A REFUSAL, as it is for every declared path: a placeholder that must be
        filled and cannot be refuses the call naming that path, and a malformed template
        refuses naming the path it fills. validation.md's Violation Template is the precedent
