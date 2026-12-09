@@ -7,6 +7,8 @@ whether it holds a quoted literal (a fact about an instance), a "that" or a "som
 not bind), or an "iff". The lexer is not proved: it is the boundary between a file's text and Proposition 1's tokens.
 
   lake exe readings-census <dir or file>...
+  CENSUS_DUMP=<shape> ...         also prints each refused sentence of that shape, as a DUMP line
+  CENSUS_DUMP=all ...             also prints every refused sentence
 -/
 import LambdaHost.Core.Readings
 open Verbalization
@@ -284,7 +286,7 @@ def main (args : List String) : IO UInt32 := do
     | some o => ok := bump ok (kind o) s; objs := objs.push o
     | none =>
       bad := bump bad (shape ts m) s
-      if dump == some (shape ts m) then dumped := dumped.push s
+      if dump == some (shape ts m) || dump == some "all" then dumped := dumped.push s
   let sch := Core.schemaOf objs.toList
   let nOk := ok.fold (fun n _ v => n + v.1) 0
   let nBad := bad.fold (fun n _ v => n + v.1) 0
