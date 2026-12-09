@@ -145,7 +145,12 @@ where
       else if l == "and" && st.ruled then .kw .andKw :: toks st' rest
       else if l == "are" && st.values then .kw .are :: toks st' rest
       else if s == "*" then .kw .derived :: toks st' rest
-      else .word s :: toks st' rest
+      else
+        let ds := s.toList.reverse.takeWhile Char.isDigit
+        let stem := s.toList.take (s.length - ds.length)
+        if !ds.isEmpty && (stem.getLast?.map Char.isAlpha).getD false then
+          .word (String.ofList stem) :: .sub (String.ofList ds.reverse).toNat! :: toks st' rest
+        else .word s :: toks st' rest
 
 /-- The sentences of a markdown file: its prose outside code fences, headings, tables and comments, joined by
 paragraph and split where a period ends a sentence outside a quoted literal. -/
@@ -211,6 +216,8 @@ def kind : Obj → String
   | .rule true .. => "rule (iff)"
   | .rule false .. => "rule (if)"
   | .deontic _ o => "deontic " ++ kind o
+  | .drule true .. => "bound rule (iff)"
+  | .drule false .. => "bound rule (if)"
 
 /-- A refused sentence's shape. -/
 def shape (ts : List Tok) (marked : Bool) : String :=
@@ -270,10 +277,14 @@ def main (args : List String) : IO UInt32 := do
   let mut ok : Std.HashMap String (Nat × String) := {}
   let mut bad : Std.HashMap String (Nat × String) := {}
   let mut objs : Array Obj := #[]
+  let dump ← IO.getEnv "CENSUS_DUMP"
+  let mut dumped : Array String := #[]
   for (s, m, ts) in sents do
     match Verbalization.parse S ts with
     | some o => ok := bump ok (kind o) s; objs := objs.push o
-    | none => bad := bump bad (shape ts m) s
+    | none =>
+      bad := bump bad (shape ts m) s
+      if dump == some (shape ts m) then dumped := dumped.push s
   let sch := Core.schemaOf objs.toList
   let nOk := ok.fold (fun n _ v => n + v.1) 0
   let nBad := bad.fold (fun n _ v => n + v.1) 0
@@ -286,4 +297,5 @@ def main (args : List String) : IO UInt32 := do
   for (k, n, e) in bad.toList.toArray.qsort (fun a b => a.2.1 > b.2.1) do
     IO.println s!"  {n}\t{k}\n\t\t{e.take 160}"
   IO.println s!"\ncompiled by the core: {sch.ucs.length} uniqueness, {sch.mcs.length} mandatory, {sch.rules.length} join rules"
+  for s in dumped do IO.println s!"DUMP	{s}"
   return 0

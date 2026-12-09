@@ -182,6 +182,8 @@ inductive Tok where
   | ref (mode : String)
   /-- a quoted literal: 'error' -/
   | lit (v : String)
+  /-- a subscript after a noun: the 1 of Room1 -/
+  | sub (n : Nat)
 deriving DecidableEq, Repr
 
 abbrev Words := List String
@@ -244,6 +246,26 @@ def wfHyph (r : BReading) : Bool := r.mids.all hyphOK
 /-- A reading with no adjective. -/
 def BReading.plain (r : Reading) : BReading := ⟨r.head, r.mids.map (fun m => (m.1, [], m.2)), r.tail⟩
 
+/-- How a role of a rule's reading is said before its noun: bare, "some" (a new variable), "that" (an earlier one). -/
+inductive Q where
+  | bare
+  | some
+  | that
+deriving DecidableEq, Repr
+
+/-- A role's term in a rule: its binder, the subscript after its noun, and the value it is held to. -/
+structure Term where
+  q : Q := .bare
+  sub : Option Nat := none
+  val : Option String := none
+deriving DecidableEq, Repr
+
+/-- A reading of a rule with a term for each role. -/
+structure Atom where
+  r : BReading
+  ts : List Term
+deriving DecidableEq, Repr
+
 /-! ### The objects and their primary readings -/
 
 inductive Obj where
@@ -271,6 +293,9 @@ inductive Obj where
   | rule (iff : Bool) (cons : BReading) (antes : List (Bool × BReading))
   /-- It is obligatory that, or forbidden that, a constraint -/
   | deontic (d : Deon) (o : Obj)
+  /-- A rule whose roles are bound: its consequent if (or iff) its antecedents, each said or denied, each role said
+  bare, "some" or "that" before its noun, with a subscript or a value after it -/
+  | drule (iff : Bool) (cons : Atom) (antes : List (Bool × Atom))
 deriving DecidableEq, Repr
 
 def ws (w : Words) : List Tok := w.map Tok.word
@@ -290,6 +315,26 @@ def factToks (r : BReading) (vals : List String) : List Tok :=
   ws r.unbind.head ++ (.lit (vals.headD "") ::
     (((r.unbind.mids.zip vals.tail).flatMap fun p => ws (p.1.1 ++ p.1.2) ++ [.lit p.2]) ++ ws r.unbind.tail))
 
+def qToks : Q → List Tok
+  | .bare => []
+  | .some => [.kw .someKw]
+  | .that => [.kw .that]
+
+/-- What follows a role's noun: its subscript, then its value. -/
+def afterToks (t : Term) : List Tok :=
+  (match t.sub with | some n => [.sub n] | none => []) ++ (match t.val with | some v => [.lit v] | none => [])
+
+/-- A further role: its text, its binder, its adjective and noun, then its subscript and value. -/
+def midToks (m : Words × Words × Words) (t : Term) : List Tok :=
+  ws m.1 ++ (qToks t.q ++ (ws (hyph m.2.1 ++ m.2.2) ++ afterToks t))
+
+def atomToks (a : Atom) : List Tok :=
+  qToks (a.ts.headD {}).q ++ (ws a.r.head ++ (afterToks (a.ts.headD {}) ++
+    (((a.r.mids.zip a.ts.tail).flatMap fun p => midToks p.1 p.2) ++ ws a.r.tail)))
+
+/-- An antecedent of a bound rule: denied with "it is not true that", else as it reads. -/
+def danteToks (a : Bool × Atom) : List Tok := (if a.1 then [.kw .notTrue] else []) ++ atomToks a.2
+
 /-- The primary reading of each object. -/
 def verbalize : Obj → List Tok
   | .entityType n m => ws n ++ [.ref m, .kw .isAnEntityType]
@@ -306,6 +351,7 @@ def verbalize : Obj → List Tok
   | .choice h x cs => .kw .forEach :: (ws x ++ .kw (.holds h) :: sepBy (.kw .semi) (cs.map (clause x)))
   | .rule i c as => ws c.words ++ .kw (if i then .iff else .ifKw) :: sepBy (.kw .andKw) (as.map ante)
   | .deontic d o => .kw (.deon d) :: verbalize o
+  | .drule i c as => atomToks c ++ .kw (if i then .iff else .ifKw) :: sepBy (.kw .andKw) (as.map danteToks)
 
 /-! ### The pieces every segmentation shares -/
 
@@ -644,6 +690,95 @@ def parseFact (ts : List Tok) : Option Obj := do
   let vs := litsOf ts
   if factToks r vs = ts then pure (.fact r vs) else none
 
+def bindTok : Tok → Bool
+  | .kw .someKw | .kw .that | .sub _ | .lit _ => true
+  | _ => false
+
+def connTok : Tok → Bool
+  | .kw .iff | .kw .ifKw => true
+  | _ => false
+
+/-- Whether a sentence is a bound rule: a role bound by "some", "that", a subscript or a value, and a connective. -/
+def isDRule (ts : List Tok) : Bool := ts.any bindTok && ts.any connTok
+
+/-- The tokens an atom is said in: words, a binder, a subscript, a value. -/
+def atomTok : Tok → Bool
+  | .word _ | .kw .someKw | .kw .that | .sub _ | .lit _ => true
+  | _ => false
+
+/-- The empty list, or one that opens with a word. -/
+def wordy : List Tok → Prop
+  | [] => True
+  | .word _ :: _ => True
+  | _ => False
+
+def optQ : List Tok → Q × List Tok
+  | .kw .someKw :: rest => (.some, rest)
+  | .kw .that :: rest => (.that, rest)
+  | ts => (.bare, ts)
+
+/-- Exactly n words taken off the front. -/
+def takeWords : Nat → List Tok → Option (List Tok)
+  | 0, ts => some ts
+  | n + 1, .word _ :: rest => takeWords n rest
+  | _, _ => none
+
+/-- A role's term: the binder already read, then its subscript and value if said. -/
+def termAt (q : Q) (ts : List Tok) : Term × List Tok :=
+  let (s, ts) := match ts with
+    | .sub n :: rest => (some n, rest)
+    | _ => (none, ts)
+  let (v, ts) := match ts with
+    | .lit v :: rest => (some v, rest)
+    | _ => (none, ts)
+  (⟨q, s, v⟩, ts)
+
+/-- The further roles' terms, the reading's word counts telling where each noun is. -/
+def midsOf : List (Words × Words × Words) → List Tok → Option (List Term × List Tok)
+  | [], ts => some ([], ts)
+  | m :: ms, ts => do
+    let ts ← takeWords m.1.length ts
+    let (q, ts) := optQ ts
+    let ts ← takeWords (hyph m.2.1 ++ m.2.2).length ts
+    let (t, ts) := termAt q ts
+    let (rest, ts) ← midsOf ms ts
+    pure (t :: rest, ts)
+
+/-- A reading's terms in tokens that say it. -/
+def termsOf (r : BReading) (ts : List Tok) : Option (List Term) := do
+  let (q, ts) := optQ ts
+  let ts ← takeWords r.head.length ts
+  let (t0, ts) := termAt q ts
+  let (rest, ts) ← midsOf r.mids ts
+  let ts ← takeWords r.tail.length ts
+  if ts.isEmpty then pure (t0 :: rest) else none
+
+/-- An atom: the reading its words say, and its terms, where those say exactly these tokens. -/
+def parseAtom (ts : List Tok) : Option Atom := do
+  let r ← readingB S (wordsOf ts)
+  let bs ← termsOf r ts
+  if atomToks ⟨r, bs⟩ = ts then pure ⟨r, bs⟩ else none
+
+def danteOf (c : List Tok) : Option (Bool × Atom) :=
+  match c with
+  | .kw .notTrue :: rest => (parseAtom S rest).map (true, ·)
+  | c => (parseAtom S c).map (false, ·)
+
+/-- The tokens before a rule's connective, the connective, and what follows it. -/
+def breakConn : List Tok → Option (Bool × List Tok × List Tok)
+  | [] => none
+  | t :: rest =>
+    if t = .kw .iff then some (true, [], rest)
+    else if t = .kw .ifKw then some (false, [], rest)
+    else (breakConn rest).map fun p => (p.1, t :: p.2.1, p.2.2)
+
+def parseDRule (ts : List Tok) : Option Obj := do
+  let (i, pre, post) ← breakConn ts
+  let c ← parseAtom S pre
+  let (a0, as) := splitTok (.kw .andKw) post
+  let as ← (a0 :: as).mapM (danteOf S)
+  pure (.drule i c as)
+
 /-- A declaration or a reading: chosen by the first keyword, or by there being none. -/
 def parseDecl (ts : List Tok) : Option Obj :=
   match breakKw ts with
@@ -670,7 +805,7 @@ def parseCore : List Tok → Option Obj
   | .kw .possibleValuesOf :: rest => parseValues rest
   | .kw .forEach :: rest => parseChoice rest
   | .kw .ifSome :: rest => parseSubset S rest
-  | ts => parseDecl S ts
+  | ts => if isDRule ts then parseDRule S ts else parseDecl S ts
 
 /-- A deontic modality opens the sentence, then a constraint. -/
 def parseRaw : List Tok → Option Obj
@@ -679,9 +814,14 @@ def parseRaw : List Tok → Option Obj
 
 /-- The constraints, which a modality may govern. -/
 def isConstraint : Obj → Bool
-  | .exclusiveSubtypes .. | .values .. | .quantified .. | .combination .. | .ring .. | .choice .. | .rule .. =>
-    true
+  | .exclusiveSubtypes .. | .values .. | .quantified .. | .combination .. | .ring .. | .choice .. | .rule ..
+  | .drule .. => true
   | _ => false
+
+/-- A well-formed atom: its reading well formed, a term for each role, and its nouns and role texts said. -/
+def atomOK (a : Atom) : Bool :=
+  wfB S a.r && a.ts.length == a.r.mids.length + 1 && !a.r.head.isEmpty &&
+    a.r.mids.all fun m => !m.1.isEmpty && !m.2.2.isEmpty
 
 /-- The well-formed objects, as the segmentation judges their nouns and readings. -/
 def wf : Obj → Bool
@@ -698,6 +838,8 @@ def wf : Obj → Bool
   | .choice _ x cs => S.nounOK x && decide (2 ≤ cs.length) && cs.all (fun c => !c.isEmpty)
   | .rule _ c as => wfB S c && !as.isEmpty && as.all (fun a => wfB S a.2)
   | .deontic _ o => isConstraint o && wf o
+  | .drule _ c as => atomOK S c && !as.isEmpty && as.all (fun a => atomOK S a.2) &&
+    ((atomToks c).any bindTok || as.any fun a => (atomToks a.2).any bindTok)
 
 /-- parse: the parser's object where it is well formed. -/
 def parse (ts : List Tok) : Option Obj :=
@@ -716,7 +858,13 @@ theorem opens_ws (w : Words) (rest : List Tok) (h : opens rest = false) : opens 
   | nil => simpa [ws] using h
   | cons x xs => simp [ws, opens]
 
-theorem parseCore_decl {ts : List Tok} (h : opens ts = false) : parseCore S ts = parseDecl S ts := by
+theorem parseCore_decl {ts : List Tok} (h : opens ts = false) (h2 : isDRule ts = false) :
+    parseCore S ts = parseDecl S ts := by
+  unfold parseCore
+  split <;> simp_all [opens]
+
+theorem parseCore_drule {ts : List Tok} (h : opens ts = false) (h2 : isDRule ts = true) :
+    parseCore S ts = parseDRule S ts := by
   unfold parseCore
   split <;> simp_all [opens]
 
@@ -876,6 +1024,7 @@ theorem breakKw_nokw (l : List Tok) (h : ∀ k, .kw k ∉ l) : breakKw l = (l, n
     | kw k => exact absurd List.mem_cons_self (h k)
     | word w => simp [breakKw, ih hr]
     | ref m => simp [breakKw, ih hr]
+    | sub n => simp [breakKw, ih hr]
     | lit v => simp [breakKw, ih hr]
 
 theorem factToks_nokw (r : BReading) (vs : List String) : ∀ k, .kw k ∉ factToks r vs := by
@@ -890,20 +1039,275 @@ theorem words?_lit (w : Words) (v : String) (rest : List Tok) : words? (ws w ++ 
 theorem opens_factToks (r : BReading) (vs : List String) : opens (factToks r vs) = false :=
   opens_ws _ _ rfl
 
+theorem any_sepBy (p : Tok → Bool) (sep : Tok) (hs : p sep = false) (l : List (List Tok)) :
+    (sepBy sep l).any p = l.any (·.any p) := by
+  cases l with
+  | nil => rfl
+  | cons x xs => simp [sepBy, List.any_append, List.any_flatMap, hs]
+
+theorem isDRule_of_noBind {l : List Tok} (h : l.any bindTok = false) : isDRule l = false := by
+  simp [isDRule, h]
+
+theorem isDRule_of_noConn {l : List Tok} (h : l.any connTok = false) : isDRule l = false := by
+  simp [isDRule, h]
+
+theorem any_conn_nokw (l : List Tok) (h : ∀ k, .kw k ∉ l) : l.any connTok = false := by
+  rw [List.any_eq_false]
+  intro x hx
+  cases x with
+  | kw k => exact absurd hx (h k)
+  | _ => simp [connTok]
+
+theorem atomTok_conn {x : Tok} (h : atomTok x = true) : connTok x = false := by
+  cases x with
+  | kw k => cases k <;> simp_all [atomTok, connTok]
+  | _ => rfl
+
+theorem atomTok_ne {x : Tok} (h : atomTok x = true) (k : Kw) (hk : k ≠ .someKw ∧ k ≠ .that) : x ≠ .kw k := by
+  rintro rfl
+  cases k <;> simp_all [atomTok]
+
+theorem qToks_all (q : Q) : ∀ x ∈ qToks q, atomTok x = true := by
+  cases q <;> simp [qToks, atomTok]
+
+theorem afterToks_all (t : Term) : ∀ x ∈ afterToks t, atomTok x = true := by
+  obtain ⟨q, s, v⟩ := t
+  cases s <;> cases v <;> simp [afterToks, atomTok]
+
+theorem ws_all (w : Words) : ∀ x ∈ ws w, atomTok x = true := by
+  simp [ws, atomTok]
+
+theorem midToks_all (m : Words × Words × Words) (t : Term) : ∀ x ∈ midToks m t, atomTok x = true := by
+  intro x hx
+  simp only [midToks, List.mem_append] at hx
+  rcases hx with h | h | h | h
+  · exact ws_all _ x h
+  · exact qToks_all _ x h
+  · exact ws_all _ x h
+  · exact afterToks_all _ x h
+
+theorem atomToks_all (a : Atom) : ∀ x ∈ atomToks a, atomTok x = true := by
+  intro x hx
+  simp only [atomToks, List.mem_append, List.mem_flatMap] at hx
+  rcases hx with h | h | h | ⟨p, _, h⟩ | h
+  · exact qToks_all _ x h
+  · exact ws_all _ x h
+  · exact afterToks_all _ x h
+  · exact midToks_all _ _ x h
+  · exact ws_all _ x h
+
+theorem breakConn_append (x rest : List Tok) (i : Bool) (hx : ∀ t ∈ x, connTok t = false) :
+    breakConn (x ++ .kw (if i then .iff else .ifKw) :: rest) = some (i, x, rest) := by
+  induction x with
+  | nil => cases i <;> simp [breakConn]
+  | cons t ts ih =>
+    have ht := hx t List.mem_cons_self
+    have h1 : t ≠ .kw .iff := by rintro rfl; simp [connTok] at ht
+    have h2 : t ≠ .kw .ifKw := by rintro rfl; simp [connTok] at ht
+    simp [breakConn, h1, h2, ih (fun u hu => hx u (List.mem_cons_of_mem _ hu))]
+
+theorem takeWords_ws (w : Words) (rest : List Tok) : takeWords w.length (ws w ++ rest) = some rest := by
+  induction w with
+  | nil => rfl
+  | cons x xs ih => simpa [ws, takeWords] using ih
+
+theorem wordy_ws {w : Words} (hw : w ≠ []) (rest : List Tok) : wordy (ws w ++ rest) := by
+  cases w with
+  | nil => exact absurd rfl hw
+  | cons x xs => simp [ws, wordy]
+
+theorem optQ_qToks (q : Q) (X : List Tok) (hX : wordy X) : optQ (qToks q ++ X) = (q, X) := by
+  cases q with
+  | bare =>
+    simp only [qToks, List.nil_append]
+    match X, hX with
+    | [], _ => rfl
+    | .word _ :: _, _ => rfl
+  | some => rfl
+  | that => rfl
+
+theorem termAt_after (q : Q) (t : Term) (X : List Tok) (hX : wordy X) :
+    termAt q (afterToks t ++ X) = (⟨q, t.sub, t.val⟩, X) := by
+  obtain ⟨tq, s, v⟩ := t
+  match X, hX with
+  | [], _ => cases s <;> cases v <;> rfl
+  | .word _ :: _, _ => cases s <;> cases v <;> rfl
+
+theorem wordsOf_qToks (q : Q) : wordsOf (qToks q) = [] := by cases q <;> rfl
+
+theorem wordsOf_after (t : Term) : wordsOf (afterToks t) = [] := by
+  obtain ⟨q, s, v⟩ := t
+  cases s <;> cases v <;> rfl
+
+theorem wordsOf_mid (m : Words × Words × Words) (t : Term) :
+    wordsOf (midToks m t) = m.1 ++ (hyph m.2.1 ++ m.2.2) := by
+  simp [midToks, wordsOf_append, wordsOf_ws, wordsOf_qToks, wordsOf_after]
+
+theorem wordsOf_mids (ms : List (Words × Words × Words)) (tt : List Term) (h : tt.length = ms.length) :
+    wordsOf ((ms.zip tt).flatMap fun p => midToks p.1 p.2) = ms.flatMap fun m => m.1 ++ (hyph m.2.1 ++ m.2.2) := by
+  induction ms generalizing tt with
+  | nil => simp [wordsOf]
+  | cons m ms ih =>
+    cases tt with
+    | nil => simp at h
+    | cons t tt =>
+      simp only [List.length_cons, Nat.add_right_cancel_iff] at h
+      simp only [List.zip_cons_cons, List.flatMap_cons, wordsOf_append, wordsOf_mid, ih tt h]
+
+theorem wordsOf_atomToks (a : Atom) (h : a.ts.length = a.r.mids.length + 1) : wordsOf (atomToks a) = a.r.words := by
+  obtain ⟨r, ts⟩ := a
+  obtain ⟨t0, tt, rfl⟩ : ∃ t0 tt, ts = t0 :: tt := by
+    cases ts with
+    | nil => simp at h
+    | cons t0 tt => exact ⟨t0, tt, rfl⟩
+  simp only [List.length_cons, Nat.add_right_cancel_iff] at h
+  simp only [atomToks, List.headD_cons, List.tail_cons, wordsOf_append, wordsOf_qToks, wordsOf_ws, wordsOf_after,
+    wordsOf_mids _ _ h]
+  simp [BReading.words, BReading.unbind, Reading.words, List.flatMap_map, List.append_assoc]
+
+theorem wordy_mids (ms : List (Words × Words × Words)) (tt : List Term) (X : List Tok)
+    (hm : ∀ m ∈ ms, m.1 ≠ []) (hX : wordy X) : wordy (((ms.zip tt).flatMap fun p => midToks p.1 p.2) ++ X) := by
+  cases ms with
+  | nil => simpa using hX
+  | cons m ms =>
+    cases tt with
+    | nil => simpa using hX
+    | cons t tt =>
+      simp only [List.zip_cons_cons, List.flatMap_cons, midToks, List.append_assoc]
+      exact wordy_ws (hm m List.mem_cons_self) _
+
+theorem midsOf_zip (ms : List (Words × Words × Words)) (tt : List Term) (X : List Tok)
+    (hl : tt.length = ms.length) (hm : ∀ m ∈ ms, m.1 ≠ [] ∧ m.2.2 ≠ []) (hX : wordy X) :
+    midsOf ms (((ms.zip tt).flatMap fun p => midToks p.1 p.2) ++ X) = some (tt, X) := by
+  induction ms generalizing tt with
+  | nil =>
+    cases tt with
+    | nil => rfl
+    | cons t tt => simp at hl
+  | cons m ms ih =>
+    cases tt with
+    | nil => simp at hl
+    | cons t tt =>
+      simp only [List.length_cons, Nat.add_right_cancel_iff] at hl
+      have hm' : ∀ m ∈ ms, m.1 ≠ [] ∧ m.2.2 ≠ [] := fun m' h' => hm m' (List.mem_cons_of_mem _ h')
+      have ⟨_, hn⟩ := hm m List.mem_cons_self
+      have hN : hyph m.2.1 ++ m.2.2 ≠ [] := by simp [hn]
+      have hrest := wordy_mids ms tt X (fun m' h' => (hm' m' h').1) hX
+      have e : ((m :: ms).zip (t :: tt)).flatMap (fun p => midToks p.1 p.2) ++ X =
+          ws m.1 ++ (qToks t.q ++ (ws (hyph m.2.1 ++ m.2.2) ++ (afterToks t ++
+            (((ms.zip tt).flatMap fun p => midToks p.1 p.2) ++ X)))) := by
+        simp [midToks, List.append_assoc]
+      rw [e, midsOf]
+      rw [takeWords_ws]
+      simp only [Option.bind_eq_bind, Option.bind_some]
+      rw [optQ_qToks _ _ (wordy_ws hN _)]
+      try simp only []
+      rw [takeWords_ws]
+      simp only [Option.bind_some]
+      rw [termAt_after _ _ _ hrest]
+      try simp only []
+      rw [ih tt hl hm']
+      rfl
+
+theorem termsOf_atomToks (a : Atom) (hl : a.ts.length = a.r.mids.length + 1) (hh : a.r.head ≠ [])
+    (hm : ∀ m ∈ a.r.mids, m.1 ≠ [] ∧ m.2.2 ≠ []) : termsOf a.r (atomToks a) = some a.ts := by
+  obtain ⟨r, ts⟩ := a
+  obtain ⟨t0, tt, rfl⟩ : ∃ t0 tt, ts = t0 :: tt := by
+    cases ts with
+    | nil => simp at hl
+    | cons t0 tt => exact ⟨t0, tt, rfl⟩
+  simp only [List.length_cons, Nat.add_right_cancel_iff] at hl
+  have hrest := wordy_mids r.mids tt (ws r.tail) (fun m' h' => (hm m' h').1) (by
+    cases ht : r.tail with
+    | nil => simp [ws, wordy]
+    | cons x xs => simp [ws, wordy])
+  simp only [atomToks, List.headD_cons, List.tail_cons, termsOf]
+  rw [optQ_qToks _ _ (wordy_ws hh _)]
+  try simp only []
+  rw [takeWords_ws]
+  simp only [Option.bind_eq_bind, Option.bind_some]
+  rw [termAt_after _ _ _ hrest]
+  try simp only []
+  rw [midsOf_zip _ _ _ hl hm (by
+    cases ht : r.tail with
+    | nil => simp [ws, wordy]
+    | cons x xs => simp [ws, wordy])]
+  simp only [Option.bind_some]
+  have := takeWords_ws r.tail []
+  simp only [List.append_nil] at this
+  rw [this]
+  rfl
+
+theorem parseAtom_atomToks (a : Atom) (h : atomOK S a = true) : parseAtom S (atomToks a) = some a := by
+  simp only [atomOK, Bool.and_eq_true, beq_iff_eq, Bool.not_eq_true', List.isEmpty_eq_false_iff,
+    List.all_eq_true] at h
+  obtain ⟨⟨⟨hw, hl⟩, hh⟩, hm⟩ := h
+  have hm' : ∀ m ∈ a.r.mids, m.1 ≠ [] ∧ m.2.2 ≠ [] := by
+    intro m hmem
+    have := hm m hmem
+    simpa using this
+  unfold parseAtom
+  rw [wordsOf_atomToks a hl, readingB_words S a.r hw]
+  simp only [Option.bind_eq_bind, Option.bind_some]
+  rw [termsOf_atomToks a hl hh hm']
+  simp
+
+theorem danteOf_danteToks (a : Bool × Atom) (h : atomOK S a.2 = true) : danteOf S (danteToks a) = some a := by
+  obtain ⟨neg, at'⟩ := a
+  cases neg with
+  | true => simp [danteToks, danteOf, parseAtom_atomToks S at' h]
+  | false =>
+    simp only [danteToks, Bool.false_eq_true, ite_false, List.nil_append]
+    unfold danteOf
+    split
+    · rename_i rest e
+      have hmem : Tok.kw .notTrue ∈ atomToks at' := e ▸ List.mem_cons_self
+      exact absurd rfl (atomTok_ne (atomToks_all at' _ hmem) .notTrue (by decide))
+    · simp [parseAtom_atomToks S at' h]
+
+theorem dantes_map (as : List (Bool × Atom)) (h : ∀ a ∈ as, atomOK S a.2 = true) :
+    (as.map danteToks).mapM (danteOf S) = some as := by
+  induction as with
+  | nil => rfl
+  | cons a as ih =>
+    simp [danteOf_danteToks S a (h a (by simp)), ih (fun b hb => h b (by simp [hb]))]
+
+theorem dantes_comp (as : List (Bool × Atom)) (h : ∀ a ∈ as, atomOK S a.2 = true) :
+    as.mapM (danteOf S ∘ danteToks) = some as := by
+  induction as with
+  | nil => rfl
+  | cons a as ih =>
+    simp [danteOf_danteToks S a (h a (by simp)), ih (fun b hb => h b (by simp [hb]))]
+
+theorem no_and_dantes (as : List (Bool × Atom)) : ∀ y ∈ as.map danteToks, .kw .andKw ∉ y := by
+  intro y hy hm
+  simp only [List.mem_map] at hy
+  obtain ⟨⟨neg, a⟩, _, rfl⟩ := hy
+  simp only [danteToks, List.mem_append] at hm
+  rcases hm with hm | hm
+  · cases neg <;> simp at hm
+  · exact atomTok_ne (atomToks_all a _ hm) .andKw (by decide) rfl
+
 theorem parseCore_verbalize (o : Obj) (hc : ∀ d o', o ≠ .deontic d o') (h : wf S o = true) :
     parseCore S (verbalize o) = some o := by
   cases o with
   | entityType n m =>
-    simp only [verbalize]
-    rw [parseCore_decl S (opens_ws n _ rfl), parseDecl, breakKw_ws_ref]
+    have hd : isDRule (verbalize (.entityType n m)) = false :=
+      isDRule_of_noBind (by simp [verbalize, ws, List.any_append, bindTok])
+    simp only [verbalize] at hd ⊢
+    rw [parseCore_decl S (opens_ws n _ rfl) hd, parseDecl, breakKw_ws_ref]
     simp [entityPre_ws]
   | valueType n =>
-    simp only [verbalize]
-    rw [parseCore_decl S (opens_ws n _ rfl), parseDecl, breakKw_ws]
+    have hd : isDRule (verbalize (.valueType n)) = false :=
+      isDRule_of_noBind (by simp [verbalize, ws, List.any_append, bindTok])
+    simp only [verbalize] at hd ⊢
+    rw [parseCore_decl S (opens_ws n _ rfl) hd, parseDecl, breakKw_ws]
     simp [words_ws]
   | subtype a b =>
-    simp only [verbalize]
-    rw [parseCore_decl S (opens_ws a _ rfl), parseDecl, breakKw_ws]
+    have hd : isDRule (verbalize (.subtype a b)) = false :=
+      isDRule_of_noBind (by simp [verbalize, ws, List.any_append, bindTok])
+    simp only [verbalize] at hd ⊢
+    rw [parseCore_decl S (opens_ws a _ rfl) hd, parseDecl, breakKw_ws]
     simp [words_ws]
   | exclusiveSubtypes subs sup =>
     simp only [wf, Bool.and_eq_true, decide_eq_true_eq] at h
@@ -920,20 +1324,26 @@ theorem parseCore_verbalize (o : Obj) (hc : ∀ d o', o ≠ .deontic d o') (h : 
     simp [words_ws, lits_map]
   | fact r vs =>
     simp only [wf, Bool.and_eq_true, beq_iff_eq] at h
-    simp only [verbalize]
-    rw [parseCore_decl S (opens_factToks r vs), parseDecl, breakKw_nokw _ (factToks_nokw r vs)]
+    have hd : isDRule (verbalize (.fact r vs)) = false :=
+      isDRule_of_noConn (any_conn_nokw _ (factToks_nokw r vs))
+    simp only [verbalize] at hd ⊢
+    rw [parseCore_decl S (opens_factToks r vs) hd, parseDecl, breakKw_nokw _ (factToks_nokw r vs)]
     have hw : words? (factToks r vs) = none := words?_lit _ _ _
     simp [hw, parseFact, wordsOf_factToks r vs h.2, litsOf_factToks r vs h.2, readingB_words S r h.1]
   | factType r d =>
     simp only [wf] at h
     cases d with
     | true =>
-      simp only [verbalize, ite_true]
-      rw [parseCore_decl S (opens_ws _ _ rfl), parseDecl, breakKw_ws]
+      have hd : isDRule (verbalize (.factType r true)) = false :=
+        isDRule_of_noBind (by simp [verbalize, ws, List.any_append, bindTok])
+      simp only [verbalize, ite_true] at hd ⊢
+      rw [parseCore_decl S (opens_ws _ _ rfl) hd, parseDecl, breakKw_ws]
       simp [words_ws, readingB_words S r h]
     | false =>
-      simp only [verbalize, Bool.false_eq_true, ite_false, List.append_nil]
-      rw [parseCore_decl S (by simpa using opens_ws r.words [] rfl), parseDecl, breakKw_ws_nil]
+      have hd : isDRule (verbalize (.factType r false)) = false :=
+        isDRule_of_noBind (by simp [verbalize, ws, List.any_append, bindTok])
+      simp only [verbalize, Bool.false_eq_true, ite_false, List.append_nil] at hd ⊢
+      rw [parseCore_decl S (by simpa using opens_ws r.words [] rfl) hd, parseDecl, breakKw_ws_nil]
       simp [words_ws, readingB_words S r h]
   | quantified q a p b t =>
     simp only [wf, Bool.and_eq_true] at h
@@ -958,8 +1368,10 @@ theorem parseCore_verbalize (o : Obj) (hc : ∀ d o', o ≠ .deontic d o') (h : 
     simp [hs, this, words_ws, readingB_words S r hr]
   | ring k r =>
     simp only [wf] at h
-    simp only [verbalize]
-    rw [parseCore_decl S (opens_ws _ _ rfl), parseDecl, breakKw_ws]
+    have hd : isDRule (verbalize (.ring k r)) = false :=
+      isDRule_of_noBind (by simp [verbalize, ws, List.any_append, bindTok])
+    simp only [verbalize] at hd ⊢
+    rw [parseCore_decl S (opens_ws _ _ rfl) hd, parseDecl, breakKw_ws]
     simp [words_ws, readingB_words S r h]
   | choice hk x cs =>
     simp only [wf, Bool.and_eq_true, decide_eq_true_eq] at h
@@ -980,10 +1392,52 @@ theorem parseCore_verbalize (o : Obj) (hc : ∀ d o', o ≠ .deontic d o') (h : 
     have hs := splitTok_sepBy (.kw .andKw) (ante a0) (rest.map ante) (by simpa using no_and_antes (a0 :: rest))
     have ha := antes_map S (a0 :: rest) hall
     simp only [List.map_cons] at ha
-    simp only [verbalize, List.map_cons]
-    rw [parseCore_decl S (opens_ws _ _ (by cases i <;> rfl)), parseDecl, breakKw_ws]
+    have hd : isDRule (verbalize (.rule i c (a0 :: rest))) = false := by
+      apply isDRule_of_noBind
+      have ha : ∀ a : Bool × BReading, (ante a).any bindTok = false := by
+        intro a; obtain ⟨n, x⟩ := a; cases n <;> simp [ante, ws, bindTok, List.any_append]
+      cases i <;> simp [verbalize, List.any_append, any_sepBy bindTok (.kw .andKw) rfl, ws, bindTok, ha]
+    simp only [verbalize, List.map_cons] at hd ⊢
+    rw [parseCore_decl S (opens_ws _ _ (by cases i <;> rfl)) hd, parseDecl, breakKw_ws]
     cases i <;> simp [parseRule, words_ws, readingB_words S c hc', hs, ha]
   | deontic d o' => exact absurd rfl (hc d o')
+  | drule i c as =>
+    simp only [wf, Bool.and_eq_true, List.all_eq_true, Bool.or_eq_true, Bool.not_eq_true',
+      List.isEmpty_eq_false_iff] at h
+    obtain ⟨⟨⟨hc', hne⟩, hall⟩, hb⟩ := h
+    obtain ⟨a0, rest, rfl⟩ : ∃ a0 rest, as = a0 :: rest := by
+      cases as with
+      | nil => exact absurd rfl hne
+      | cons a0 rest => exact ⟨a0, rest, rfl⟩
+    have hhd : c.r.head ≠ [] := by
+      simp only [atomOK, Bool.and_eq_true, Bool.not_eq_true', List.isEmpty_eq_false_iff] at hc'
+      exact hc'.1.2
+    have hop : opens (verbalize (.drule i c (a0 :: rest))) = false := by
+      obtain ⟨h0, hs, hh⟩ : ∃ h0 hs, c.r.head = h0 :: hs := by
+        cases e : c.r.head with
+        | nil => exact absurd e hhd
+        | cons h0 hs => exact ⟨h0, hs, rfl⟩
+      simp only [verbalize, atomToks]
+      rw [hh]
+      generalize (c.ts.headD {}).q = q
+      cases q <;> rfl
+    have hdb : ∀ a : Bool × Atom, (danteToks a).any bindTok = (atomToks a.2).any bindTok := by
+      intro a; obtain ⟨n, x⟩ := a; cases n <;> simp [danteToks, bindTok, List.any_append]
+    have hbind : (verbalize (.drule i c (a0 :: rest))).any bindTok = true := by
+      simp only [verbalize, List.any_append, List.any_cons, any_sepBy bindTok (.kw .andKw) rfl, List.map_cons,
+        List.any_map, Function.comp_def, hdb]
+      rcases hb with hb | hb <;> cases i <;> simp_all [bindTok]
+    have hconn : (verbalize (.drule i c (a0 :: rest))).any connTok = true := by
+      cases i <;> simp [verbalize, List.any_append, connTok]
+    have hdr : isDRule (verbalize (.drule i c (a0 :: rest))) = true := by simp [isDRule, hbind, hconn]
+    rw [parseCore_drule S hop hdr]
+    simp only [verbalize, parseDRule]
+    rw [breakConn_append _ _ i (fun t ht => atomTok_conn (atomToks_all c t ht))]
+    have hs := splitTok_sepBy (.kw .andKw) (danteToks a0) (rest.map danteToks)
+      (by simpa using no_and_dantes (a0 :: rest))
+    have h0 := danteOf_danteToks S a0 (hall a0 List.mem_cons_self)
+    have hr := dantes_comp S rest (fun a h => hall a (List.mem_cons_of_mem _ h))
+    simp [parseAtom_atomToks S c hc', hs, h0, hr]
 
 theorem ws_ne_deon (w : Words) (r : List Tok) (hr : ∀ d' r', r ≠ .kw (.deon d') :: r') :
     ∀ d rest, ws w ++ r ≠ .kw (.deon d) :: rest := by
@@ -1007,6 +1461,16 @@ theorem verbalize_not_deon (o : Obj) (hc : ∀ d o', o ≠ .deontic d o') :
   | fact r vs => simpa [verbalize, factToks] using ws_ne_deon r.unbind.head _ (by intro d' r' e'; simp at e')
   | rule i c as => simpa [verbalize] using ws_ne_deon c.words _ (by intro d' r' e'; cases i <;> simp at e')
   | deontic d' o' => exact absurd rfl (hc d' o')
+  | drule i c as =>
+    intro d rest e
+    simp only [verbalize] at e
+    cases ha : atomToks c with
+    | nil => rw [ha] at e; cases i <;> simp at e
+    | cons x xs =>
+      rw [ha] at e
+      simp only [List.cons_append, List.cons.injEq] at e
+      have hx : x ∈ atomToks c := by rw [ha]; exact List.mem_cons_self
+      exact atomTok_ne (atomToks_all c x hx) (.deon d) (by simp) e.1
   | _ => intro d rest e; simp [verbalize] at e
 
 /-- The round trip: a well-formed object's primary reading parses back to it. -/
