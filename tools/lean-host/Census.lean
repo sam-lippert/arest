@@ -22,13 +22,24 @@ deriving Inhabited
 
 def punct : List Char := [',', ';', ':', '{', '}']
 
+/-- A quoted literal's text and what follows it: it closes at a quote that ends a word (followed by a space, a
+punctuation mark, a period or nothing), so an apostrophe inside it stays. -/
+def litEnd (acc : List Char) : List Char → List Char × List Char
+  | [] => (acc.reverse, [])
+  | '\'' :: rest =>
+    match rest with
+    | [] => (acc.reverse, [])
+    | d :: _ => if d.isWhitespace || punct.contains d || d == '.' || d == ')' then (acc.reverse, rest)
+      else litEnd ('\'' :: acc) rest
+  | c :: rest => litEnd (c :: acc) rest
+
 partial def rawLex : List Char → List Raw
   | [] => []
   | c :: cs =>
     if c.isWhitespace then rawLex cs
     else if c == '\'' then
-      let (v, rest) := cs.span (· != '\'')
-      .lit (String.ofList v) :: rawLex (rest.drop 1)
+      let (v, rest) := litEnd [] cs
+      .lit (String.ofList v) :: rawLex rest
     else if c == '(' && cs.head? == some '.' then
       let (v, rest) := cs.tail.span (· != ')')
       .ref (String.ofList v) :: rawLex (rest.drop 1)
@@ -190,6 +201,7 @@ def kind : Obj → String
   | .subtype .. => "subtype"
   | .exclusiveSubtypes .. => "exclusive subtypes"
   | .values .. => "values"
+  | .fact .. => "fact"
   | .factType _ true => "fact type (derived)"
   | .factType _ false => "fact type"
   | .quantified .. => "quantified"

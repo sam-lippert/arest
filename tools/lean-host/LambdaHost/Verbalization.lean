@@ -254,6 +254,8 @@ inductive Obj where
   | exclusiveSubtypes (subs : List Words) (sup : Words)
   /-- The possible values of N are 'v1', 'v2' -/
   | values (n : Words) (vs : List String)
+  /-- A fact about instances: the reading with each role's value quoted after its noun, 'v1' and so on -/
+  | fact (r : BReading) (vals : List String)
   | factType (r : BReading) (derived : Bool)
   /-- Each a pred q b tail: the quantifier q before the second role of the binary reading a pred b tail. -/
   | quantified (q : Quant) (a pred b tail : Words)
@@ -283,6 +285,11 @@ def clause (x c : Words) : List Tok := .kw .that :: ws (x ++ c)
 /-- An antecedent as it is said: denied with "it is not true that", else as it reads. -/
 def ante (a : Bool × BReading) : List Tok := (if a.1 then [.kw .notTrue] else []) ++ ws a.2.words
 
+/-- A fact's tokens: the reading's words with each role's value quoted after its noun. -/
+def factToks (r : BReading) (vals : List String) : List Tok :=
+  ws r.unbind.head ++ (.lit (vals.headD "") ::
+    (((r.unbind.mids.zip vals.tail).flatMap fun p => ws (p.1.1 ++ p.1.2) ++ [.lit p.2]) ++ ws r.unbind.tail))
+
 /-- The primary reading of each object. -/
 def verbalize : Obj → List Tok
   | .entityType n m => ws n ++ [.ref m, .kw .isAnEntityType]
@@ -291,6 +298,7 @@ def verbalize : Obj → List Tok
   | .exclusiveSubtypes subs sup =>
     .kw .lbrace :: (sepBy (.kw .comma) (subs.map ws) ++ .kw .rbrace :: .kw .mutuallyExclusiveSubtypesOf :: ws sup)
   | .values n vs => .kw .possibleValuesOf :: (ws n ++ .kw .are :: vs.map .lit)
+  | .fact r vs => factToks r vs
   | .factType r d => ws r.words ++ (if d then [.kw .derived] else [])
   | .quantified q a p b t => .kw .each :: (ws (a ++ p) ++ .kw (.quant q) :: ws (b ++ t))
   | .combination ns r => .kw .each :: (sepBy (.kw .comma) (ns.map ws) ++ .kw .combination :: ws r.words)
@@ -626,6 +634,16 @@ def parseRule (i : Bool) (pre post : List Tok) : Option Obj := do
   let as ← antes S (a0 :: as)
   pure (.rule i c as)
 
+/-- The words of a list of tokens, and its quoted values. -/
+def wordsOf (ts : List Tok) : Words := ts.filterMap fun | .word w => some w | _ => none
+def litsOf (ts : List Tok) : List String := ts.filterMap fun | .lit v => some v | _ => none
+
+/-- A fact: the reading its words say, and its values, where those say exactly these tokens. -/
+def parseFact (ts : List Tok) : Option Obj := do
+  let r ← readingB S (wordsOf ts)
+  let vs := litsOf ts
+  if factToks r vs = ts then pure (.fact r vs) else none
+
 /-- A declaration or a reading: chosen by the first keyword, or by there being none. -/
 def parseDecl (ts : List Tok) : Option Obj :=
   match breakKw ts with
@@ -639,7 +657,10 @@ def parseDecl (ts : List Tok) : Option Obj :=
   | (pre, some (.ring k, [])) => ((words? pre).bind (readingB S)).map (.ring k)
   | (pre, some (.iff, post)) => parseRule S true pre post
   | (pre, some (.ifKw, post)) => parseRule S false pre post
-  | (pre, none) => ((words? pre).bind (readingB S)).map (.factType · false)
+  | (pre, none) =>
+    match words? pre with
+    | some w => (readingB S w).map (.factType · false)
+    | none => parseFact S pre
   | _ => none
 
 /-- The family is chosen by the keywords a sentence opens with, else by its first keyword. -/
@@ -669,6 +690,7 @@ def wf : Obj → Bool
   | .subtype a b => S.nounOK a && S.nounOK b
   | .exclusiveSubtypes subs sup => decide (2 ≤ subs.length) && subs.all S.nounOK && S.nounOK sup
   | .values n vs => S.nounOK n && !vs.isEmpty
+  | .fact r vs => wfB S r && vs.length == r.mids.length + 1
   | .factType r _ => wfB S r
   | .quantified _ a p b t => S.pairOK a p && !p.isEmpty && S.pairOK b t
   | .combination ns r => decide (2 ≤ ns.length) && ns.all S.nounOK && wfB S r
@@ -773,6 +795,101 @@ theorem no_and_antes (as : List (Bool × BReading)) : ∀ y ∈ as.map ante, .kw
   · exact ws_no_kw _ _ hm
 
 /-- The round trip for everything but a modality: a well-formed object's primary reading parses back to it. -/
+theorem wordsOf_ws (w : Words) : wordsOf (ws w) = w := by
+  induction w with
+  | nil => rfl
+  | cons x xs ih => simpa [wordsOf, ws] using ih
+
+theorem litsOf_ws (w : Words) : litsOf (ws w) = [] := by
+  induction w with
+  | nil => rfl
+  | cons x xs ih => simp [litsOf, ws]
+
+theorem wordsOf_append (a b : List Tok) : wordsOf (a ++ b) = wordsOf a ++ wordsOf b := by
+  simp [wordsOf, List.filterMap_append]
+
+theorem litsOf_append (a b : List Tok) : litsOf (a ++ b) = litsOf a ++ litsOf b := by
+  simp [litsOf, List.filterMap_append]
+
+theorem wordsOf_lit (v : String) (rest : List Tok) : wordsOf (.lit v :: rest) = wordsOf rest := by
+  simp [wordsOf]
+
+theorem litsOf_lit (v : String) (rest : List Tok) : litsOf (.lit v :: rest) = v :: litsOf rest := by
+  simp [litsOf]
+
+theorem wordsOf_zip (ms : List (Words × Words)) (vs : List String) (h : vs.length = ms.length) :
+    wordsOf ((ms.zip vs).flatMap fun p => ws (p.1.1 ++ p.1.2) ++ [.lit p.2]) = ms.flatMap fun m => m.1 ++ m.2 := by
+  induction ms generalizing vs with
+  | nil => simp [wordsOf]
+  | cons m ms ih =>
+    cases vs with
+    | nil => simp at h
+    | cons v vs =>
+      simp only [List.length_cons, Nat.add_right_cancel_iff] at h
+      simp only [List.zip_cons_cons, List.flatMap_cons, wordsOf_append, ih vs h, wordsOf_ws]
+      simp [wordsOf]
+
+theorem litsOf_zip (ms : List (Words × Words)) (vs : List String) (h : vs.length = ms.length) :
+    litsOf ((ms.zip vs).flatMap fun p => ws (p.1.1 ++ p.1.2) ++ [.lit p.2]) = vs := by
+  induction ms generalizing vs with
+  | nil => cases vs with
+    | nil => simp [litsOf]
+    | cons v vs => simp at h
+  | cons m ms ih =>
+    cases vs with
+    | nil => simp at h
+    | cons v vs =>
+      simp only [List.length_cons, Nat.add_right_cancel_iff] at h
+      simp only [List.zip_cons_cons, List.flatMap_cons, litsOf_append, ih vs h, litsOf_ws]
+      simp [litsOf]
+
+theorem wordsOf_factToks (r : BReading) (vs : List String) (h : vs.length = r.mids.length + 1) :
+    wordsOf (factToks r vs) = r.words := by
+  obtain ⟨v0, vt, rfl⟩ : ∃ v0 vt, vs = v0 :: vt := by
+    cases vs with
+    | nil => simp at h
+    | cons v0 vt => exact ⟨v0, vt, rfl⟩
+  simp only [List.length_cons, Nat.add_right_cancel_iff] at h
+  have hl : vt.length = r.unbind.mids.length := by simp [BReading.unbind, h]
+  unfold factToks
+  rw [wordsOf_append, wordsOf_ws, wordsOf_lit, wordsOf_append, List.tail_cons, wordsOf_zip _ _ hl, wordsOf_ws]
+  simp [BReading.words, Reading.words, List.append_assoc]
+
+theorem litsOf_factToks (r : BReading) (vs : List String) (h : vs.length = r.mids.length + 1) :
+    litsOf (factToks r vs) = vs := by
+  obtain ⟨v0, vt, rfl⟩ : ∃ v0 vt, vs = v0 :: vt := by
+    cases vs with
+    | nil => simp at h
+    | cons v0 vt => exact ⟨v0, vt, rfl⟩
+  simp only [List.length_cons, Nat.add_right_cancel_iff] at h
+  have hl : vt.length = r.unbind.mids.length := by simp [BReading.unbind, h]
+  unfold factToks
+  rw [litsOf_append, litsOf_ws, litsOf_lit, litsOf_append, List.tail_cons, litsOf_zip _ _ hl, litsOf_ws]
+  simp
+
+theorem breakKw_nokw (l : List Tok) (h : ∀ k, .kw k ∉ l) : breakKw l = (l, none) := by
+  induction l with
+  | nil => rfl
+  | cons t rest ih =>
+    have hr : ∀ k, .kw k ∉ rest := fun k hk => h k (List.mem_cons_of_mem _ hk)
+    cases t with
+    | kw k => exact absurd List.mem_cons_self (h k)
+    | word w => simp [breakKw, ih hr]
+    | ref m => simp [breakKw, ih hr]
+    | lit v => simp [breakKw, ih hr]
+
+theorem factToks_nokw (r : BReading) (vs : List String) : ∀ k, .kw k ∉ factToks r vs := by
+  intro k hk
+  simp [factToks, ws, List.mem_flatMap] at hk
+
+theorem words?_lit (w : Words) (v : String) (rest : List Tok) : words? (ws w ++ .lit v :: rest) = none := by
+  induction w with
+  | nil => rfl
+  | cons x xs ih => simp [ws, words?] at ih ⊢; simp [ih]
+
+theorem opens_factToks (r : BReading) (vs : List String) : opens (factToks r vs) = false :=
+  opens_ws _ _ rfl
+
 theorem parseCore_verbalize (o : Obj) (hc : ∀ d o', o ≠ .deontic d o') (h : wf S o = true) :
     parseCore S (verbalize o) = some o := by
   cases o with
@@ -801,6 +918,12 @@ theorem parseCore_verbalize (o : Obj) (hc : ∀ d o', o ≠ .deontic d o') (h : 
   | values n vs =>
     simp only [verbalize, parseCore, parseValues, breakKw_ws]
     simp [words_ws, lits_map]
+  | fact r vs =>
+    simp only [wf, Bool.and_eq_true, beq_iff_eq] at h
+    simp only [verbalize]
+    rw [parseCore_decl S (opens_factToks r vs), parseDecl, breakKw_nokw _ (factToks_nokw r vs)]
+    have hw : words? (factToks r vs) = none := words?_lit _ _ _
+    simp [hw, parseFact, wordsOf_factToks r vs h.2, litsOf_factToks r vs h.2, readingB_words S r h.1]
   | factType r d =>
     simp only [wf] at h
     cases d with
@@ -881,6 +1004,7 @@ theorem verbalize_not_deon (o : Obj) (hc : ∀ d o', o ≠ .deontic d o') :
     | true => simpa [verbalize] using ws_ne_deon r.words _ (by intro d' r' e'; simp at e')
     | false => simpa [verbalize] using ws_ne_deon r.words [] (by intro d' r' e'; simp at e')
   | ring k r => simpa [verbalize] using ws_ne_deon r.words _ (by intro d' r' e'; simp at e')
+  | fact r vs => simpa [verbalize, factToks] using ws_ne_deon r.unbind.head _ (by intro d' r' e'; simp at e')
   | rule i c as => simpa [verbalize] using ws_ne_deon c.words _ (by intro d' r' e'; cases i <;> simp at e')
   | deontic d' o' => exact absurd rfl (hc d' o')
   | _ => intro d rest e; simp [verbalize] at e
