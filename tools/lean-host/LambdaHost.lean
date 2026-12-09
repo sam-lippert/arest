@@ -6,6 +6,7 @@ import LambdaHost.Verbalization
 import LambdaHost.Finiteness
 import LambdaHost.Forecast
 import LambdaHost.Incremental
+import LambdaHost.Explain
 import LambdaHost.Tenancy
 import LambdaHost.Boundary
 import LambdaHost.Derivability
