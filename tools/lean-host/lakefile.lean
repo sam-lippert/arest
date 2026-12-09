@@ -128,3 +128,8 @@ lean_exe «kernel-tests» where
   supportInterpreter := true
   -- lambda recurses past a default thread's stack, as on every host
   moreLinkArgs := #["-Wl,--stack,1073741824"]
+
+-- how much of a corpus of readings the proved parser reads, and how much of that the core compiles
+lean_exe «readings-census» where
+  root := `Census
+  moreLinkArgs := #["-Wl,--stack,1073741824"]

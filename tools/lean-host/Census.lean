@@ -1,0 +1,277 @@
+/-
+readings-census: how much of a corpus of readings the proved parser (Verbalization.parse over the vocabulary
+segmentation) reads, and how much of what it reads the core compiles (Core.schemaOf). Each sentence of each markdown
+file is lexed into the parser's tokens, the vocabulary is every noun the corpus declares (an entity type, a value type,
+a subtype), and each sentence is parsed. A sentence the parser refuses is counted by its shape: what it opens with, and
+whether it holds a quoted literal (a fact about an instance), a "that" or a "some" (a role path the parser's rules do
+not bind), or an "iff". The lexer is not proved: it is the boundary between a file's text and Proposition 1's tokens.
+
+  lake exe readings-census <dir or file>...
+-/
+import LambdaHost.Core.Readings
+open Verbalization
+
+namespace Census
+
+inductive Raw where
+  | w (s : String)
+  | p (c : Char)
+  | lit (s : String)
+  | ref (s : String)
+deriving Inhabited
+
+def punct : List Char := [',', ';', ':', '{', '}']
+
+partial def rawLex : List Char → List Raw
+  | [] => []
+  | c :: cs =>
+    if c.isWhitespace then rawLex cs
+    else if c == '\'' then
+      let (v, rest) := cs.span (· != '\'')
+      .lit (String.ofList v) :: rawLex (rest.drop 1)
+    else if c == '(' && cs.head? == some '.' then
+      let (v, rest) := cs.tail.span (· != ')')
+      .ref (String.ofList v) :: rawLex (rest.drop 1)
+    else if punct.contains c then .p c :: rawLex cs
+    else
+      let (v, rest) := cs.span fun d => !d.isWhitespace && !punct.contains d && d != '(' && d != '\''
+      .w (String.ofList (c :: v)) :: rawLex rest
+
+def low (s : String) : String := s.toLower
+
+def trimS (s : String) : String :=
+  String.ofList ((s.toList.dropWhile Char.isWhitespace).reverse.dropWhile Char.isWhitespace).reverse
+
+/-- Whether the raw items open with these words, compared without case. -/
+def opensWith : List String → List Raw → Option (List Raw)
+  | [], rest => some rest
+  | p :: ps, .w s :: rest => if low s == p then opensWith ps rest else none
+  | _, _ => none
+
+def num? : Raw → Option Nat
+  | .w s => s.toNat?
+  | _ => none
+
+def phrases : List (List String × Kw) :=
+  [ (["it", "is", "obligatory", "that"], .deon .obligatory),
+    (["it", "is", "forbidden", "that"], .deon .forbidden),
+    (["it", "is", "not", "true", "that"], .notTrue),
+    (["at", "most", "one", "of", "the", "following", "holds"], .holds .atMostOne),
+    (["exactly", "one", "of", "the", "following", "holds"], .holds .exactlyOne),
+    (["at", "least", "one", "of", "the", "following", "holds"], .holds .atLeastOne),
+    (["combination", "occurs", "at", "most", "once", "in", "the", "population", "of"], .combination),
+    (["are", "mutually", "exclusive", "subtypes", "of"], .mutuallyExclusiveSubtypesOf),
+    (["the", "possible", "values", "of"], .possibleValuesOf),
+    (["is", "an", "entity", "type"], .isAnEntityType),
+    (["is", "a", "value", "type"], .isAValueType),
+    (["is", "a", "subtype", "of"], .isASubtypeOf),
+    (["is", "irreflexive"], .ring .irreflexive), (["is", "asymmetric"], .ring .asymmetric),
+    (["is", "antisymmetric"], .ring .antisymmetric), (["is", "symmetric"], .ring .symmetric),
+    (["is", "intransitive"], .ring .intransitive), (["is", "transitive"], .ring .transitive),
+    (["is", "acyclic"], .ring .acyclic), (["is", "reflexive"], .ring .reflexive),
+    (["for", "each"], .forEach),
+    (["if", "and", "only", "if"], .iff), (["iff"], .iff),
+    (["then", "that"], .thenThat),
+    (["at", "most", "one"], .quant .atMostOne), (["exactly", "one"], .quant .exactlyOne),
+    (["at", "least", "one"], .quant .atLeastOne) ]
+
+structure St where
+  start : Bool := true
+  each : Bool := false
+  ruled : Bool := false
+  values : Bool := false
+
+/-- The parser's tokens of one sentence's raw items. -/
+partial def toks (st : St) : List Raw → List Tok
+  | [] => []
+  | .lit s :: rest => .lit s :: toks { st with start := false } rest
+  | .ref s :: rest => .ref s :: toks { st with start := false } rest
+  | .p ',' :: rest => .kw .comma :: toks { st with start := false } rest
+  | .p ';' :: rest => .kw .semi :: toks { st with start := false } rest
+  | .p '{' :: rest => .kw .lbrace :: toks { st with start := false } rest
+  | .p '}' :: rest => .kw .rbrace :: toks { st with start := false } rest
+  | .p _ :: rest => toks st rest
+  | rs@(.w s :: rest) =>
+    let st' := { st with start := false }
+    -- "at least n and at most m", "at most n", "at least n"
+    match opensWith ["at", "least"] rs with
+    | some (n :: r1) =>
+      match num? n, opensWith ["and", "at", "most"] r1 with
+      | some a, some (m :: r2) =>
+        match num? m with
+        | some b => .kw (.quant (.between a b)) :: toks st' r2
+        | none => fallback st st' s rest rs
+      | some a, _ => if a != 1 then .kw (.quant (.atLeast a)) :: toks st' r1 else fallback st st' s rest rs
+      | none, _ => fallback st st' s rest rs
+    | _ =>
+      match opensWith ["at", "most"] rs with
+      | some (n :: r1) =>
+        match num? n with
+        | some a => if a != 1 then .kw (.quant (.atMost a)) :: toks st' r1 else fallback st st' s rest rs
+        | none => fallback st st' s rest rs
+      | _ => fallback st st' s rest rs
+where
+  fallback (st st' : St) (s : String) (rest : List Raw) (rs : List Raw) : List Tok :=
+    match phrases.find? (fun p => (opensWith p.1 rs).isSome) with
+    | some (ps, k) =>
+      let r := (opensWith ps rs).getD []
+      let r := match k, r with
+        | .holds _, .p ':' :: r' => r'
+        | _, _ => r
+      let st2 := match k with
+        | .iff => { st' with ruled := true }
+        | .possibleValuesOf => { st' with values := true }
+        | _ => st'
+      .kw k :: toks st2 r
+    | none =>
+      let l := low s
+      if st.start && l == "each" then .kw .each :: toks { st' with each := true } rest
+      else if st.start && l == "if" && (match rest with | .w t :: _ => low t == "some" | _ => false) then
+        .kw .ifSome :: toks st' (rest.drop 1)
+      else if l == "that" then .kw .that :: toks st' rest
+      else if l == "some" then (if st.each then .kw (.quant .some) else .kw .someKw) :: toks st' rest
+      else if l == "if" then .kw .ifKw :: toks { st' with ruled := true } rest
+      else if l == "and" && st.ruled then .kw .andKw :: toks st' rest
+      else if l == "are" && st.values then .kw .are :: toks st' rest
+      else if s == "*" then .kw .derived :: toks st' rest
+      else .word s :: toks st' rest
+
+/-- The sentences of a markdown file: its prose outside code fences, headings, tables and comments, joined by
+paragraph and split where a period ends a sentence outside a quoted literal. -/
+def sentences (text : String) : List String := Id.run do
+  let mut paras : Array String := #[]
+  let mut cur := ""
+  let mut fence := false
+  for line in text.splitOn "\n" do
+    let t := trimS line
+    if t.startsWith "```" then
+      fence := !fence
+      if cur != "" then paras := paras.push cur; cur := ""
+      continue
+    if fence then continue
+    if t.isEmpty || t.startsWith "#" || t.startsWith "|" || t.startsWith ">" || t.startsWith "<!--" then
+      if cur != "" then paras := paras.push cur; cur := ""
+      continue
+    cur := if cur == "" then t else cur ++ " " ++ t
+  if cur != "" then paras := paras.push cur
+  let mut out : Array String := #[]
+  for p in paras do
+    let cs := p.toList
+    let mut s : List Char := []
+    let mut quoted := false
+    let mut prev := ' '
+    let mut i := 0
+    let arr := cs.toArray
+    while i < arr.size do
+      let c := arr[i]!
+      if c == '\'' && (quoted || !prev.isAlphanum) then quoted := !quoted
+      if c == '.' && !quoted && (i + 1 == arr.size || arr[i + 1]!.isWhitespace) then
+        let sent := trimS (String.ofList s.reverse)
+        if !sent.isEmpty then out := out.push sent
+        s := []
+      else
+        s := c :: s
+      prev := c
+      i := i + 1
+    let sent := trimS (String.ofList s.reverse)
+    if !sent.isEmpty then out := out.push sent
+  return out.toList
+
+/-- A sentence's raw items, with a leading derivation mark ("*" or "+") taken off. -/
+def body (s : String) : Bool × List Raw :=
+  let marks := ["*", "**", "+", "-->", "-"]
+  let r := rawLex s.toList
+  let m := r.takeWhile fun | .w t => marks.contains t | _ => false
+  (m.any fun | .w t => t != "-->" && t != "-" | _ => false, r.drop m.length)
+
+def kind : Obj → String
+  | .entityType .. => "entity type"
+  | .valueType .. => "value type"
+  | .subtype .. => "subtype"
+  | .exclusiveSubtypes .. => "exclusive subtypes"
+  | .values .. => "values"
+  | .factType _ true => "fact type (derived)"
+  | .factType _ false => "fact type"
+  | .quantified .. => "quantified"
+  | .combination .. => "combination"
+  | .ring .. => "ring"
+  | .choice .. => "choice"
+  | .rule true .. => "rule (iff)"
+  | .rule false .. => "rule (if)"
+  | .deontic _ o => "deontic " ++ kind o
+
+/-- A refused sentence's shape. -/
+def shape (ts : List Tok) (marked : Bool) : String :=
+  let opener := match ts with
+    | .kw .each :: _ => "Each"
+    | .kw .forEach :: _ => "For each"
+    | .kw .ifSome :: _ => "If some"
+    | .kw (.deon _) :: _ => "It is (deontic)"
+    | .kw .possibleValuesOf :: _ => "The possible values"
+    | .kw .lbrace :: _ => "{...}"
+    | _ => if marked then "marked rule" else "plain"
+  let has (p : Tok → Bool) := ts.any p
+  let lit := has fun | .lit _ => true | _ => false
+  let that := has fun | .kw .that => true | _ => false
+  let some' := has fun | .kw .someKw => true | .kw (.quant .some) => true | _ => false
+  let iff := has fun | .kw .iff => true | _ => false
+  let ifk := has fun | .kw .ifKw => true | _ => false
+  opener ++ (if lit then " +literal" else "") ++ (if that then " +that" else "") ++ (if some' then " +some" else "")
+    ++ (if iff then " +iff" else "") ++ (if ifk then " +if" else "")
+
+def nouns (ts : List Tok) : List Words :=
+  let ws := ts.filterMap fun | .word w => some w | _ => none
+  let before (k : Kw) := (ts.takeWhile (· != .kw k)).filterMap fun | .word w => some w | _ => none
+  if ts.contains (.kw .isAnEntityType) then [ws]
+  else if ts.contains (.kw .isAValueType) then [ws]
+  else if ts.contains (.kw .isASubtypeOf) then
+    let a := before .isASubtypeOf
+    [a, ws.drop a.length]
+  else []
+
+partial def mdFiles (p : System.FilePath) : IO (Array System.FilePath) := do
+  if ← p.isDir then
+    let mut out := #[]
+    for e in ← p.readDir do
+      out := out ++ (← mdFiles e.path)
+    return out
+  else if p.extension == some "md" then return #[p] else return #[]
+
+def bump (m : Std.HashMap String (Nat × String)) (k ex : String) : Std.HashMap String (Nat × String) :=
+  match m.get? k with
+  | some (n, e) => m.insert k (n + 1, e)
+  | none => m.insert k (1, ex)
+
+end Census
+
+open Census in
+def main (args : List String) : IO UInt32 := do
+  let mut files : Array System.FilePath := #[]
+  for a in args do files := files ++ (← mdFiles a)
+  let mut sents : Array (String × Bool × List Tok) := #[]
+  for f in files do
+    for s in sentences (← IO.FS.readFile f) do
+      let (m, raw) := body s
+      sents := sents.push (s, m, toks {} raw)
+  let vocab : List Words := (sents.toList.flatMap fun (_, _, ts) => nouns ts).filter (!·.isEmpty) |>.eraseDups
+  let S := Verbalization.vocabulary vocab
+  let mut ok : Std.HashMap String (Nat × String) := {}
+  let mut bad : Std.HashMap String (Nat × String) := {}
+  let mut objs : Array Obj := #[]
+  for (s, m, ts) in sents do
+    match Verbalization.parse S ts with
+    | some o => ok := bump ok (kind o) s; objs := objs.push o
+    | none => bad := bump bad (shape ts m) s
+  let sch := Core.schemaOf objs.toList
+  let nOk := ok.fold (fun n _ v => n + v.1) 0
+  let nBad := bad.fold (fun n _ v => n + v.1) 0
+  IO.println s!"files {files.size}, sentences {sents.size}, nouns {vocab.length}"
+  IO.println s!"parsed {nOk}, refused {nBad}"
+  IO.println "\nparsed, by kind:"
+  for (k, n, _) in ok.toList.toArray.qsort (fun a b => a.2.1 > b.2.1) do
+    IO.println s!"  {n}\t{k}"
+  IO.println "\nrefused, by shape (an example of each):"
+  for (k, n, e) in bad.toList.toArray.qsort (fun a b => a.2.1 > b.2.1) do
+    IO.println s!"  {n}\t{k}\n\t\t{e.take 160}"
+  IO.println s!"\ncompiled by the core: {sch.ucs.length} uniqueness, {sch.mcs.length} mandatory, {sch.rules.length} join rules"
+  return 0
