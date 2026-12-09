@@ -1008,8 +1008,65 @@ DEF("perform:yq_val",
     S(A("COMP"), S(A("COND"), S(A("COMP"), A("null"), N(1)), N(2), S(A("COMP"), N(4), N(1), N(1))), S(A("CONS"), S(A("COMP"), A("perform:yq_hits"), S(A("CONS"), N(1), N(2))), N(3))));
 DEF("perform:yield_row",
     S(A("COND"), S(A("COMP"), A("perform:yq_missing"), N(2)), K(PHI()), S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), A("perform:yq_lead"), N(2)), N(5))), K(PHI()), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("system:ft_arity"), S(A("CONS"), N(1), N(4))), K(N(2)))), S(A("CONS"), N(1), S(A("COMP"), A("perform:yq_val"), S(A("CONS"), K(N(1)), N(2), N(3))), S(A("COMP"), A("perform:yq_val"), S(A("CONS"), K(N(2)), N(2), N(3)))), S(A("CONS"), N(1), N(3), S(A("COMP"), N(4), N(1), N(2)))))));
-DEF("perform:yield_made",
+DEF("perform:yield_made0",
     S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), A("null"), K(PHI()), S(A("CONS"), A("id")))), S(A("ALPHA"), S(A("COMP"), A("perform:yield_row"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(2), N(1)), S(A("COMP"), N(2), N(2)), S(A("COMP"), N(3), N(2)), S(A("COMP"), N(4), N(2))))), A("distr"), S(A("CONS"), A("perform:yq_groups"), S(A("CONS"), N(1), N(2), N(3), A("perform:yq_dropped")))));
+DOC("AND A ROLE A FACT PLAYS IS YIELDED AS THE FACT THE ANSWER STATES, of any fact type, with its arity. instances.md declares a Fact as an instance (Fact is of Fact Type, Fact fills Role, and the RoleInstance of each filling uses one Object Type Instance), and a yield could fill a role only with a text: a role played by Fact was filled with whatever the answer said, a sentence no rule can read. Where the last role of a row a yield makes is played by Fact, the value the answer holds there is read as JSON, one fact as a list of its fact type and one value for each of its roles, or a list of such facts: <\"NodeIsRed\", \"n1\"> or <<\"Graph has Node\", \"g1\", \"n1\">, ...>. The fact type is named by its id or by the text of one of its readings. A fact is kept only when its fact type is declared, each value is one value and there are as many as the fact type has roles; each kept fact fills the role under its id, spelled as reflect:facts spells a row (store:ev_spell), and is written as that reflection writes it: its row of FactIsOfFactType, its rows of FactFillsRole and of RoleInstanceUsesObjectTypeInstance. The fact is not asserted: a fact an answer states, or asks for, is not thereby true. A value that states no fact fills nothing. <quads, subject, store> to the rows perform:yield_made0 makes, each so read.");
+DEF("perform:yield_made",
+    S(A("COMP"), A("perform:reify_rows"), S(A("CONS"), A("perform:yield_made0"), N(3))));
+DOC("<rows, store> to the rows, each whose last role a Fact plays read as the facts it states, once each. The roles Fact plays are read once for all the rows.");
+DEF("perform:reify_rows",
+    S(A("COMP"), A("theta:dedup"), A("theta:flatten"), S(A("ALPHA"), A("perform:reify_row")), A("distr"), S(A("CONS"), N(1), S(A("CONS"), S(A("COMP"), A("perform:fact_roles"), N(2)), N(2)))));
+DEF("perform:reify_row",
+    S(A("COND"), A("perform:last_is_fact"), A("perform:reify_facts"), S(A("CONS"), N(1))));
+DOC("<row> to the id of its last role: its fact type, a dot and the position.");
+DEF("perform:last_role",
+    S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("CONS"), N(1), K(A(".")), S(A("COMP"), A("system:numtext"), A("length"), A("tl"))))));
+DEF("perform:last_is_fact",
+    S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), A("perform:last_role"), N(1)), S(A("COMP"), N(1), N(2)))));
+DOC("<store> to the roles Fact plays.");
+DEF("perform:fact_roles",
+    S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(1), K(A("Fact")))), S(A("CONS"), N(2)), K(PHI()))), A("system:pop_rows"), S(A("CONS"), K(A("ObjectTypePlaysRole")), A("id"))));
+DOC("<row, <roles Fact plays, store>> to a row for each fact the last value states, the fact`s id in its place, each followed by the fact`s reflection.");
+DEF("perform:reify_facts",
+    S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), A("perform:reify_one")), A("distl"), S(A("CONS"), N(1), S(A("COMP"), A("perform:facts_in"), S(A("CONS"), S(A("COMP"), N(1), A("reverse"), N(1)), S(A("COMP"), N(2), N(2)))))));
+DEF("perform:reify_one",
+    S(A("COMP"), A("apndl"), S(A("CONS"), S(A("COMP"), A("apndr"), S(A("CONS"), S(A("COMP"), A("reverse"), A("tl"), A("reverse"), N(1)), S(A("COMP"), A("store:ev_spell"), N(2)))), S(A("COMP"), A("perform:fact_rows"), N(2)))));
+DOC("<fact type, values> to the fact`s rows as reflect:facts writes them.");
+DEF("perform:fact_rows",
+    S(A("COMP"), A("cat"), S(A("CONS"),
+       S(A("CONS"), S(A("CONS"), K(A("FactIsOfFactType")), N(1), N(2))),
+       S(A("COMP"), A("cat"), S(A("CONS"),
+       S(A("COMP"), S(A("ALPHA"), S(A("COMP"), A("apndl"), S(A("CONS"), K(A("FactFillsRole")), A("id")))), A("reflect:fact_fills")),
+       S(A("COMP"), S(A("ALPHA"), S(A("COMP"), A("apndl"), S(A("CONS"), K(A("RoleInstanceUsesObjectTypeInstance")), A("id")))), A("reflect:fact_uses"))))),
+    A("reflect:fact_of")));
+DOC("<text, store> to <fact type, values> for each fact the text states as JSON, or none.");
+DEF("perform:facts_in",
+    S(A("COND"), S(A("COMP"), A("perform:json_list"), N(1)), S(A("COMP"), A("perform:facts_of"), S(A("CONS"), S(A("COMP"), A("json:read"), N(1)), N(2))), K(PHI())));
+DEF("perform:json_list",
+    S(A("COND"), A("atom"), S(A("COND"), S(A("COMP"), A("null"), A("chars")), K(A("F")), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), A("chars")), K(A("["))))), K(A("F"))));
+DEF("perform:facts_of",
+    S(A("COND"), S(A("COMP"), A("perform:fact_seq"), N(1)),
+       S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), A("perform:fact_ok")), A("distr"), S(A("CONS"), S(A("COMP"), S(A("COND"), S(A("COMP"), A("atom"), N(1)), S(A("CONS"), A("id")), A("id")), N(1)), N(2))),
+       K(PHI())));
+DEF("perform:fact_seq",
+    S(A("COND"), A("atom"), K(A("F")), S(A("COMP"), A("not"), A("null"))));
+DEF("perform:fact_ok",
+    S(A("COND"), S(A("COMP"), A("perform:fact_shape"), N(1)),
+       S(A("COMP"), A("perform:fact_ar"), S(A("CONS"), S(A("COMP"), A("perform:fact_head"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(2))), S(A("COMP"), A("tl"), N(1)), N(2))),
+       K(PHI())));
+DEF("perform:fact_shape",
+    S(A("COND"), A("perform:fact_seq"), S(A("COND"), S(A("COMP"), A("atom"), N(1)), S(A("COMP"), A("fp:and_all"), S(A("ALPHA"), A("atom")), A("tl")), K(A("F"))), K(A("F"))));
+DEF("perform:fact_ar",
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(1), K(A("")))), K(PHI()),
+       S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("perform:ft_nroles"), S(A("CONS"), N(1), N(3))), S(A("COMP"), A("length"), N(2)))), S(A("CONS"), S(A("CONS"), N(1), N(2))), K(PHI()))));
+DOC("<name, store> to the fact type the name is: its id, or the reading spelled with its players` names (Function belongs to Domain), whose words read:pascal joins into the id; or the empty text.");
+DEF("perform:fact_head",
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("perform:ft_nroles"), K(N(0)))), A("perform:ft_by_text"), N(1)));
+DOC("<fact type, store> to the number of roles the store says the fact type has (FactTypeHasRole), none for a name no fact type has.");
+DEF("perform:ft_nroles",
+    S(A("COMP"), A("length"), A("derive:filter_sel"), S(A("CONS"), S(A("CONS"), S(A("CONST"), N(1)), N(1)), S(A("COMP"), A("system:pop_rows"), S(A("CONS"), K(A("FactTypeHasRole")), N(2))))));
+DEF("perform:ft_by_text",
+    S(A("COMP"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("perform:ft_nroles"), K(N(0)))), K(A("")), N(1)), S(A("CONS"), S(A("COMP"), A("read:pascal"), N(1)), N(2))));
 DOC("AN ANSWER THAT FILLS NOTHING IT WAS ASKED FOR IS A FAILURE. A Function that declares what its answer yields is asked for those facts; an answer that came back 2xx and yields none of them -- a model that answered in prose where it was to call its tool, a page of another shape -- wrote nothing and recorded nothing, so the call vanished and the request it was made for waited on a draft that would never come. <function, <<JSON Path, fact type, role, value>, ...>, the rows perform:yield_made made, the facts the call established by succeeding> to the reason, naming the paths the answer held nothing at, where the Function declares yields, none was made and its success established nothing; else the empty text. A call whose success is itself a fact -- a send, whose mail went out -- did what it was for, and calling it failed would have it made again. The answer`s body is not the reason: a body can carry what the call never declared to take, so the store keeps none.");
 DEF("perform:yield_miss",
     S(A("COND"), S(A("COMP"), A("fp:and_all"), S(A("CONS"), S(A("COMP"), A("not"), A("null"), N(2)), S(A("COMP"), A("null"), N(3)), S(A("COMP"), A("null"), N(4)))), S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("CONS"), K(A("the answer filled none of what ")), N(1), K(A(" yields; nothing was found at ")), S(A("COMP"), A("implode"), S(A("CONS"), K(A(", ")), S(A("COMP"), A("theta:dedup"), S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("null"), N(4)), S(A("CONS"), N(1)), K(PHI()))), N(2)))))))), K(A(""))));

@@ -1189,7 +1189,7 @@ DOC("<stream> to <value, the stream after it>, past any white space before it.")
 DEF("json:val",
     S(A("COMP"), A("json:pick"), A("json:ws")));
 DEF("json:pick",
-    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(1), K(A("{")))), S(A("COMP"), A("json:obj"), N(2)), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(1), K(A("[")))), S(A("COMP"), A("json:arr"), N(2)), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(1), K(A("\"")))), S(A("COMP"), A("json:str"), N(2)), A("json:word")))));
+    S(A("COND"), A("null"), K(S(A(""), PHI())), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(1), K(A("{")))), S(A("COMP"), A("json:obj"), N(2)), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(1), K(A("[")))), S(A("COMP"), A("json:arr"), N(2)), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(1), K(A("\"")))), S(A("COMP"), A("json:str"), N(2)), A("json:word"))))));
 DEF("json:sp",
     S(A("COMP"), A("theta:member"), S(A("CONS"), A("id"), K(S(A(" "), A("\n"), A("\r"), A("\t"))))));
 DEF("json:delim",
@@ -1199,17 +1199,20 @@ DEF("json:ws",
     S(A("WHILE"), S(A("COND"), A("null"), K(A("F")), S(A("COMP"), A("json:sp"), N(1))), N(2)));
 DOC("<stream after an opening quote> to <the string`s text, the stream after its closing quote>.");
 DEF("json:str",
-    S(A("COMP"), A("json:str_end"), S(A("WHILE"), S(A("COMP"), A("not"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(2)), K(A("\""))))), A("json:str_step")), S(A("CONS"), K(PHI()), A("id"))));
+    S(A("COMP"), A("json:str_end"), S(A("WHILE"), S(A("COND"), S(A("COMP"), A("null"), N(2)), K(A("F")), S(A("COMP"), A("not"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(2)), K(A("\"")))))), A("json:str_step")), S(A("CONS"), K(PHI()), A("id"))));
 DEF("json:str_end",
-    S(A("CONS"), S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), N(1))), S(A("COMP"), N(2), N(2))));
+    S(A("CONS"), S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), N(1))), S(A("COMP"), A("json:rest"), N(2))));
 DEF("json:str_step",
-    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(2)), K(A("\\")))), S(A("CONS"), S(A("COMP"), A("apndr"), S(A("CONS"), N(1), S(A("COMP"), A("json:unesc"), N(1), N(2), N(2)))), S(A("COMP"), N(2), N(2), N(2))), S(A("CONS"), S(A("COMP"), A("apndr"), S(A("CONS"), N(1), S(A("COMP"), N(1), N(2)))), S(A("COMP"), N(2), N(2)))));
+    S(A("COND"), S(A("COND"), S(A("COMP"), A("null"), N(2), N(2)), K(A("F")), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(2)), K(A("\\"))))), S(A("CONS"), S(A("COMP"), A("apndr"), S(A("CONS"), N(1), S(A("COMP"), A("json:unesc"), N(1), N(2), N(2)))), S(A("COMP"), N(2), N(2), N(2))), S(A("CONS"), S(A("COMP"), A("apndr"), S(A("CONS"), N(1), S(A("COMP"), N(1), N(2)))), S(A("COMP"), N(2), N(2)))));
 DOC("<the character after a backslash> to what the escape stands for.");
 DEF("json:unesc",
     S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A("n")))), K(A("\n")), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A("t")))), K(A("\t")), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A("r")))), K(A("\r")), S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), A("id"), K(S(A("b"), A("f"), A("u"))))), S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("CONS"), K(A("\\")), A("id")))), A("id"))))));
 DOC("<stream at a bare word> to <its scalar, the stream after it>: the characters up to white space or punctuation.");
 DEF("json:word",
-    S(A("COMP"), A("json:word_end"), S(A("WHILE"), S(A("COND"), S(A("COMP"), A("null"), N(2)), K(A("F")), S(A("COMP"), A("not"), S(A("COMP"), A("json:delim"), N(1), N(2)))), S(A("CONS"), S(A("COMP"), A("apndr"), S(A("CONS"), N(1), S(A("COMP"), N(1), N(2)))), S(A("COMP"), N(2), N(2)))), S(A("CONS"), K(PHI()), A("id"))));
+    S(A("COMP"), A("json:word_end"), A("json:stray"), S(A("WHILE"), S(A("COND"), S(A("COMP"), A("null"), N(2)), K(A("F")), S(A("COMP"), A("not"), S(A("COMP"), A("json:delim"), N(1), N(2)))), S(A("CONS"), S(A("COMP"), A("apndr"), S(A("CONS"), N(1), S(A("COMP"), N(1), N(2)))), S(A("COMP"), N(2), N(2)))), S(A("CONS"), K(PHI()), A("id"))));
+DOC("<characters read, stream> to the same, past one character more when none was read and one is left: a delimiter where a value should be, as in [a:b] or [}, is read as the empty text and passed, so every value the reader reads moves it on and a malformed text ends.");
+DEF("json:stray",
+    S(A("COND"), S(A("COMP"), A("and"), S(A("CONS"), S(A("COMP"), A("null"), N(1)), S(A("COMP"), A("not"), A("null"), N(2)))), S(A("CONS"), N(1), S(A("COMP"), N(2), N(2))), A("id")));
 DEF("json:word_end",
     S(A("CONS"), S(A("COMP"), A("json:scalar"), A("implode"), S(A("CONS"), K(A("")), N(1))), N(2)));
 DOC("<word> to a number when it is a whole number, and to itself otherwise.");
@@ -1221,22 +1224,25 @@ DEF("json:tail_text",
     S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("COMP"), A("tl"), A("chars")))));
 DOC("<stream after {> to <<{}, its members>, the stream after }>.");
 DEF("json:obj",
-    S(A("COMP"), A("json:obj_end"), S(A("WHILE"), S(A("COMP"), A("not"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(2)), K(A("}"))))), S(A("COMP"), A("json:more"), S(A("CONS"), N(1), S(A("COMP"), A("json:member"), N(2))))), S(A("CONS"), K(PHI()), A("json:ws"))));
+    S(A("COMP"), A("json:obj_end"), S(A("WHILE"), S(A("COND"), S(A("COMP"), A("null"), N(2)), K(A("F")), S(A("COMP"), A("not"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(2)), K(A("}")))))), S(A("COMP"), A("json:more"), S(A("CONS"), N(1), S(A("COMP"), A("json:member"), N(2))))), S(A("CONS"), K(PHI()), A("json:ws"))));
 DEF("json:obj_end",
-    S(A("CONS"), S(A("CONS"), K(A("{}")), N(1)), S(A("COMP"), N(2), N(2))));
+    S(A("CONS"), S(A("CONS"), K(A("{}")), N(1)), S(A("COMP"), A("json:rest"), N(2))));
 DOC("<stream at a member`s quoted name> to <<name, value>, the stream after the value>.");
 DEF("json:member",
-    S(A("COMP"), S(A("CONS"), S(A("CONS"), N(1), S(A("COMP"), N(1), N(2))), S(A("COMP"), N(2), N(2))), S(A("CONS"), N(1), S(A("COMP"), A("json:val"), N(2), A("json:ws"), N(2))), S(A("COMP"), A("json:str"), N(2))));
+    S(A("COMP"), S(A("CONS"), S(A("CONS"), N(1), S(A("COMP"), N(1), N(2))), S(A("COMP"), N(2), N(2))), S(A("CONS"), N(1), S(A("COMP"), A("json:val"), A("json:rest"), A("json:ws"), N(2))), S(A("COMP"), A("json:str"), A("json:rest"))));
 DOC("<stream after [> to <its values, the stream after ]>.");
 DEF("json:arr",
-    S(A("COMP"), A("json:arr_end"), S(A("WHILE"), S(A("COMP"), A("not"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(2)), K(A("]"))))), S(A("COMP"), A("json:more"), S(A("CONS"), N(1), S(A("COMP"), A("json:val"), N(2))))), S(A("CONS"), K(PHI()), A("json:ws"))));
+    S(A("COMP"), A("json:arr_end"), S(A("WHILE"), S(A("COND"), S(A("COMP"), A("null"), N(2)), K(A("F")), S(A("COMP"), A("not"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(2)), K(A("]")))))), S(A("COMP"), A("json:more"), S(A("CONS"), N(1), S(A("COMP"), A("json:val"), N(2))))), S(A("CONS"), K(PHI()), A("json:ws"))));
 DEF("json:arr_end",
-    S(A("CONS"), N(1), S(A("COMP"), N(2), N(2))));
+    S(A("CONS"), N(1), S(A("COMP"), A("json:rest"), N(2))));
 DOC("<items so far, <item, stream>> to <the items with it, the stream past a comma after it>.");
 DEF("json:more",
     S(A("CONS"), S(A("COMP"), A("apndr"), S(A("CONS"), N(1), S(A("COMP"), N(1), N(2)))), S(A("COMP"), A("json:next"), N(2), N(2))));
 DEF("json:next",
-    S(A("COMP"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(1), K(A(",")))), S(A("COMP"), A("json:ws"), N(2)), A("id")), A("json:ws")));
+    S(A("COMP"), S(A("COND"), A("null"), A("id"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(1), K(A(",")))), S(A("COMP"), A("json:ws"), N(2)), A("id"))), A("json:ws")));
+DOC("<stream> to the stream after its first character, or the empty stream: a text cut short reads as what it held so far.");
+DEF("json:rest",
+    S(A("COND"), A("null"), K(PHI()), N(2)));
 DOC("<object, name> to the value of its first member of that name, the empty sequence when it has none.");
 DEF("json:get",
     S(A("COMP"), S(A("COND"), A("null"), A("id"), N(1)), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(2))), S(A("CONS"), S(A("COMP"), N(2), N(1))), K(PHI()))), A("distr"), S(A("CONS"), S(A("COMP"), N(2), N(1)), N(2))));
