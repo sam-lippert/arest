@@ -10,7 +10,7 @@ not bind), or an "iff". The lexer is not proved: it is the boundary between a fi
   CENSUS_DUMP=<shape> ...         also prints each refused sentence of that shape, as a DUMP line
   CENSUS_DUMP=all ...             also prints every refused sentence
 -/
-import LambdaHost.Core.Readings
+import LambdaHost.Core.Join
 open Verbalization
 
 namespace Census
@@ -154,9 +154,21 @@ where
           .word (String.ofList stem) :: .sub (String.ofList ds.reverse).toNat! :: toks st' rest
         else .word s :: toks st' rest
 
+/-- The text with each HTML comment, <!-- to -->, taken out and a paragraph break left in its place. -/
+partial def stripComments (text : String) : String :=
+  match text.splitOn "<!--" with
+  | [] => text
+  | first :: rest =>
+    first ++ String.join (rest.map fun seg =>
+      match seg.splitOn "-->" with
+      | [_] => "\n\n"
+      | _ :: after => "\n\n" ++ "-->".intercalate after
+      | [] => "\n\n")
+
 /-- The sentences of a markdown file: its prose outside code fences, headings, tables and comments, joined by
 paragraph and split where a period ends a sentence outside a quoted literal. -/
-def sentences (text : String) : List String := Id.run do
+def sentences (text0 : String) : List String := Id.run do
+  let text := stripComments text0
   let mut paras : Array String := #[]
   let mut cur := ""
   let mut fence := false
@@ -281,9 +293,10 @@ def main (args : List String) : IO UInt32 := do
   let mut objs : Array Obj := #[]
   let dump ← IO.getEnv "CENSUS_DUMP"
   let mut dumped : Array String := #[]
+  let mut said : Array (String × Verbalization.Obj) := #[]
   for (s, m, ts) in sents do
     match Verbalization.parse S ts with
-    | some o => ok := bump ok (kind o) s; objs := objs.push o
+    | some o => ok := bump ok (kind o) s; objs := objs.push o; said := said.push (s, o)
     | none =>
       bad := bump bad (shape ts m) s
       if dump == some (shape ts m) || dump == some "all" then dumped := dumped.push s
@@ -299,5 +312,18 @@ def main (args : List String) : IO UInt32 := do
   for (k, n, e) in bad.toList.toArray.qsort (fun a b => a.2.1 > b.2.1) do
     IO.println s!"  {n}\t{k}\n\t\t{e.take 160}"
   IO.println s!"\ncompiled by the core: {sch.ucs.length} uniqueness, {sch.mcs.length} mandatory, {sch.rules.length} join rules"
+  let drs := objs.toList.filter fun o => match o with | .drule .. => true | _ => false
+  let js := drs.filterMap (Core.Join.jruleOf objs.toList)
+  let jok := js.filter fun p => Core.Join.positiveB p.2 && Core.Join.safeB p.2
+  let neg := js.filter fun p => !Core.Join.positiveB p.2
+  if dump == some "joins" then
+    for (s, o) in said do
+      match o with
+      | .drule _ c as =>
+        if (Core.Join.jruleOf objs.toList o).isNone then
+          let miss := (c :: as.map (·.2)).filter fun a => (Core.ftKey objs.toList a.r).isNone
+          IO.println s!"JOIN\t{s}\t[{" | ".intercalate (miss.map fun a => " ".intercalate a.r.words)}]"
+      | _ => pure ()
+  IO.println s!"bound rules as joins: {js.length} of {drs.length} (the rest name a reading no fact type declares); {jok.length} said and safe, {neg.length} with a denied leg, {(js.filter (·.1)).length} iff"
   for s in dumped do IO.println s!"DUMP	{s}"
   return 0
