@@ -424,6 +424,126 @@ theorem chain_derive {P : List Fact} {p q r : String} (hp : Binary P p) (hq : Bi
     simp [chainJ] at hl
     rcases hl with rfl | rfl <;> simpa [ev]
 
+/-! ### Alternate readings
+
+A fact type declared "A R B / B S A" says the same roles in each reading, in another order. A fact said in an alternate
+names the fact of the primary's order: p takes each of the alternate's positions to the primary's (its noun's role,
+where a noun repeats the last not yet taken, as an inverse reading of a ring reverses), and q is its inverse. Both are
+checked when they are built (permB, and each position's noun the same in both readings), and then saying a fact in
+the alternate and placing it in the primary's order are inverses (alt_fact): the values said in the alternate name
+exactly one fact of the fact type, and saying that fact in the alternate gives those values back. -/
+
+/-- The values in the primary's order of values said in the alternate's: the j-th is the one said at q's j-th. -/
+def toPrim {β : Type} [Inhabited β] (q : List Nat) (vs : List β) : List β := q.map fun k => vs[k]?.getD default
+
+/-- A fact's values said in the alternate's order: the k-th is the fact's at p's k-th. -/
+def toAlt {β : Type} [Inhabited β] (p : List Nat) (f : List β) : List β := p.map fun j => f[j]?.getD default
+
+/-- p and q are inverse permutations of n positions. -/
+def permB (n : Nat) (p q : List Nat) : Bool :=
+  p.length == n && q.length == n &&
+    (List.range n).all (fun k => match p[k]? with | some j => q[j]? == some k | none => false) &&
+    (List.range n).all (fun j => match q[j]? with | some k => p[k]? == some j | none => false)
+
+theorem permB_spec {n : Nat} {p q : List Nat} (h : permB n p q = true) :
+    p.length = n ∧ q.length = n ∧ (∀ k (hk : k < p.length), q[p[k]]? = some k) ∧
+      (∀ j (hj : j < q.length), p[q[j]]? = some j) := by
+  simp only [permB, Bool.and_eq_true, beq_iff_eq, List.all_eq_true, List.mem_range] at h
+  obtain ⟨⟨⟨hp, hq⟩, h1⟩, h2⟩ := h
+  refine ⟨hp, hq, ?_, ?_⟩
+  · intro k hk
+    have := h1 k (hp ▸ hk)
+    rw [List.getElem?_eq_getElem hk] at this
+    simpa using this
+  · intro j hj
+    have := h2 j (hq ▸ hj)
+    rw [List.getElem?_eq_getElem hj] at this
+    simpa using this
+
+theorem lt_of_getElem?_some {β : Type} {l : List β} {i : Nat} {x : β} (h : l[i]? = some x) : i < l.length := by
+  rcases Nat.lt_or_ge i l.length with hi | hi
+  · exact hi
+  · rw [List.getElem?_eq_none hi] at h; cases h
+
+/-- Placing the values in the primary's order and saying them in the alternate's gives them back. -/
+theorem toAlt_toPrim {β : Type} [Inhabited β] {n : Nat} {p q : List Nat} (h : permB n p q = true) {vs : List β}
+    (hv : vs.length = n) : toAlt p (toPrim q vs) = vs := by
+  obtain ⟨hp, hq, h1, _⟩ := permB_spec h
+  apply List.ext_getElem (by simp [toAlt, hp, hv])
+  intro k hk _
+  have hk : k < p.length := by simpa [toAlt] using hk
+  simp only [toAlt, List.getElem_map]
+  have hqk := h1 k hk
+  have hj : p[k] < q.length := lt_of_getElem?_some hqk
+  rw [List.getElem?_eq_getElem hj] at hqk
+  simp only [Option.some.injEq] at hqk
+  simp [toPrim, List.getElem?_eq_getElem hj, hqk, List.getElem?_eq_getElem (show k < vs.length by omega)]
+
+/-- Saying a fact in the alternate's order and placing it in the primary's gives the fact back. -/
+theorem toPrim_toAlt {β : Type} [Inhabited β] {n : Nat} {p q : List Nat} (h : permB n p q = true) {f : List β}
+    (hf : f.length = n) : toPrim q (toAlt p f) = f := by
+  obtain ⟨hp, hq, _, h2⟩ := permB_spec h
+  apply List.ext_getElem (by simp [toPrim, hq, hf])
+  intro j hj _
+  have hj : j < q.length := by simpa [toPrim] using hj
+  simp only [toPrim, List.getElem_map]
+  have hpj := h2 j hj
+  have hk : q[j] < p.length := lt_of_getElem?_some hpj
+  rw [List.getElem?_eq_getElem hk] at hpj
+  simp only [Option.some.injEq] at hpj
+  simp [toAlt, List.getElem?_eq_getElem hk, hpj, List.getElem?_eq_getElem (show j < f.length by omega)]
+
+/-- An alternate reading names the primary's facts: the values said in it name exactly one fact of the fact type's
+arity, the one placed in the primary's order, and saying that fact in the alternate gives the values back. -/
+theorem alt_fact {β : Type} [Inhabited β] {n : Nat} {p q : List Nat} (h : permB n p q = true) {vs : List β}
+    (hv : vs.length = n) :
+    toAlt p (toPrim q vs) = vs ∧ (toPrim q vs).length = n ∧ ∀ f : List β, f.length = n → toAlt p f = vs → f = toPrim q vs := by
+  obtain ⟨_, hq, _, _⟩ := permB_spec h
+  refine ⟨toAlt_toPrim h hv, by simp [toPrim, hq], ?_⟩
+  intro f hf e
+  rw [← e, toPrim_toAlt h hf]
+
+/-- The nouns of a reading's roles, in its order. -/
+def nounsOf (r : Verbalization.BReading) : List Verbalization.Words := r.head :: r.mids.map (·.2.2)
+
+/-- For each of the alternate's nouns in turn, the primary's role with that noun not yet taken, the last where it
+repeats. -/
+def assign (prim : List Verbalization.Words) : List Verbalization.Words → List Nat → Option (List Nat)
+  | [], acc => some acc.reverse
+  | w :: ws, acc =>
+    match ((List.range prim.length).filter fun j => prim[j]? == some w && !acc.contains j).getLast? with
+    | some j => assign prim ws (j :: acc)
+    | none => none
+
+/-- The alternate's positions in the primary's order, and the inverse, where the two readings' nouns match. -/
+def permOf (prim alt : Verbalization.BReading) : Option (List Nat × List Nat) :=
+  let n := (nounsOf prim).length
+  match assign (nounsOf prim) (nounsOf alt) [] with
+  | none => none
+  | some p =>
+    let q := (List.range n).map p.idxOf
+    if permB n p q && (List.range n).all (fun k => (nounsOf alt)[k]? == (p[k]?.bind fun j => (nounsOf prim)[j]?))
+    then some (p, q) else none
+
+/-- A reading's fact type, with the placement when it is an alternate. -/
+def resolve (objs : List Verbalization.Obj) (r : Verbalization.BReading) :
+    Option (String × Option (List Nat × List Nat)) :=
+  match ftKey objs r with
+  | some k => some (k, none)
+  | none =>
+    (objs.flatMap fun o => match o with
+      | .readings prim as _ => as.map (prim, ·)
+      | _ => []).findSome? fun pa =>
+        if pa.2 = r then (ftKey objs pa.1).bind fun k => (permOf pa.1 pa.2).map fun pq => (k, some pq) else none
+
+instance : Inhabited Arg := ⟨.var 0⟩
+
+/-- Arguments in their fact type's order: an alternate's placed in the primary's. -/
+def placed (pq : Option (List Nat × List Nat)) (args : List Arg) : List Arg :=
+  match pq with
+  | none => args
+  | some (_, q) => toPrim q args
+
 /-! ### A parsed rule as a join -/
 
 open Verbalization in
@@ -451,15 +571,15 @@ def argsOf (ks : List (Words × Option Nat)) (a : Atom) : List Arg :=
 open Verbalization in
 /-- An antecedent as a leg, where its reading is a declared fact type. -/
 def legOf (objs : List Verbalization.Obj) (ks : List (Words × Option Nat)) (na : Bool × Atom) : Option Leg :=
-  (ftKey objs na.2.r).map fun k => { ft := k, args := argsOf ks na.2, neg := na.1 }
+  (resolve objs na.2.r).map fun kp => { ft := kp.1, args := placed kp.2 (argsOf ks na.2), neg := na.1 }
 
 open Verbalization in
 /-- A parsed rule as a join, with whether it is an iff: each atom's reading must be a declared fact type. -/
 def jruleOf (objs : List Verbalization.Obj) : Verbalization.Obj → Option (Bool × JRule)
   | .drule iff c as =>
     let ks := keysOf (c :: as.map (·.2))
-    match ftKey objs c.r, as.mapM (legOf objs ks) with
-    | some h, some legs => some (iff, ⟨h, argsOf ks c, legs⟩)
+    match resolve objs c.r, as.mapM (legOf objs ks) with
+    | some kp, some legs => some (iff, ⟨kp.1, placed kp.2 (argsOf ks c), legs⟩)
     | _, _ => none
   | _ => none
 

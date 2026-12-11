@@ -147,6 +147,8 @@ inductive Kw where
   | isAValueType
   | isASubtypeOf
   | derived
+  /-- "/" between a fact type's readings -/
+  | slash
   /-- "is irreflexive" and the rest -/
   | ring (k : Ring)
   /-- "The possible values of", then "are" -/
@@ -279,6 +281,9 @@ inductive Obj where
   /-- A fact about instances: the reading with each role's value quoted after its noun, 'v1' and so on -/
   | fact (r : BReading) (vals : List String)
   | factType (r : BReading) (derived : Bool)
+  /-- A fact type said in its primary reading and its alternates, "/" between them, each alternate saying the same
+  roles in another order. -/
+  | readings (r : BReading) (alts : List BReading) (derived : Bool)
   /-- Each a pred q b tail: the quantifier q before the second role of the binary reading a pred b tail. -/
   | quantified (q : Quant) (a pred b tail : Words)
   /-- Each N1, N2 combination occurs at most once in the population of the reading -/
@@ -345,6 +350,7 @@ def verbalize : Obj → List Tok
   | .values n vs => .kw .possibleValuesOf :: (ws n ++ .kw .are :: vs.map .lit)
   | .fact r vs => factToks r vs
   | .factType r d => ws r.words ++ (if d then [.kw .derived] else [])
+  | .readings r as d => sepBy (.kw .slash) ((r :: as).map fun x => ws x.words) ++ (if d then [.kw .derived] else [])
   | .quantified q a p b t => .kw .each :: (ws (a ++ p) ++ .kw (.quant q) :: ws (b ++ t))
   | .combination ns r => .kw .each :: (sepBy (.kw .comma) (ns.map ws) ++ .kw .combination :: ws r.words)
   | .ring k r => ws r.words ++ [.kw (.ring k)]
@@ -779,6 +785,19 @@ def parseDRule (ts : List Tok) : Option Obj := do
   let as ← (a0 :: as).mapM (danteOf S)
   pure (.drule i c as)
 
+/-- A fact type's readings after its primary: the alternates, "/" between them, and the derived mark if it ends so. -/
+def dropDerived (post : List Tok) : List Tok × Bool :=
+  match post.getLast? with
+  | some (.kw .derived) => (post.dropLast, true)
+  | _ => (post, false)
+
+def parseAlts (pre post : List Tok) : Option Obj :=
+  let bd := dropDerived post
+  let sp := splitTok (.kw .slash) bd.1
+  match (words? pre).bind (readingB S), (sp.1 :: sp.2).mapM fun p => (words? p).bind (readingB S) with
+  | some r, some as => some (.readings r as bd.2)
+  | _, _ => none
+
 /-- A declaration or a reading: chosen by the first keyword, or by there being none. -/
 def parseDecl (ts : List Tok) : Option Obj :=
   match breakKw ts with
@@ -790,6 +809,7 @@ def parseDecl (ts : List Tok) : Option Obj :=
   | (pre, some (.isAnEntityType, [])) => (entityPre pre).map fun p => .entityType p.1 p.2
   | (pre, some (.derived, [])) => ((words? pre).bind (readingB S)).map (.factType · true)
   | (pre, some (.ring k, [])) => ((words? pre).bind (readingB S)).map (.ring k)
+  | (pre, some (.slash, post)) => parseAlts S pre post
   | (pre, some (.iff, post)) => parseRule S true pre post
   | (pre, some (.ifKw, post)) => parseRule S false pre post
   | (pre, none) =>
@@ -832,6 +852,7 @@ def wf : Obj → Bool
   | .values n vs => S.nounOK n && !vs.isEmpty
   | .fact r vs => wfB S r && vs.length == r.mids.length + 1
   | .factType r _ => wfB S r
+  | .readings r as _ => wfB S r && !as.isEmpty && as.all (wfB S)
   | .quantified _ a p b t => S.pairOK a p && !p.isEmpty && S.pairOK b t
   | .combination ns r => decide (2 ≤ ns.length) && ns.all S.nounOK && wfB S r
   | .ring _ r => wfB S r
@@ -1288,6 +1309,49 @@ theorem no_and_dantes (as : List (Bool × Atom)) : ∀ y ∈ as.map danteToks, .
   · cases neg <;> simp at hm
   · exact atomTok_ne (atomToks_all a _ hm) .andKw (by decide) rfl
 
+theorem alts_mapM (as : List BReading) (h : ∀ a ∈ as, wfB S a = true) :
+    (as.map fun x => ws x.words).mapM (fun p => (words? p).bind (readingB S)) = some as := by
+  induction as with
+  | nil => rfl
+  | cons a as ih =>
+    simp [words_ws, readingB_words S a (h a (by simp)), ih (fun b hb => h b (by simp [hb]))]
+
+theorem mem_sepBy_ws {x : Tok} : ∀ (L : List BReading), x ∈ sepBy (.kw .slash) (L.map fun y => ws y.words) →
+    x = .kw .slash ∨ ∃ w, x = .word w
+  | [], h => by simp [sepBy] at h
+  | a :: as, h => by
+    simp only [List.map_cons, sepBy, List.mem_append, List.mem_flatMap, List.mem_map, List.mem_cons] at h
+    rcases h with h | ⟨_, ⟨y, _, rfl⟩, h | h⟩
+    · simp [ws] at h; obtain ⟨w, _, rfl⟩ := h; exact Or.inr ⟨w, rfl⟩
+    · exact Or.inl h
+    · simp [ws] at h; obtain ⟨w, _, rfl⟩ := h; exact Or.inr ⟨w, rfl⟩
+
+theorem parseAlts_verbalize (r a0 : BReading) (rest : List BReading) (d : Bool) (hr : wfB S r = true)
+    (ha : ∀ a ∈ a0 :: rest, wfB S a = true) :
+    parseAlts S (ws r.words) (sepBy (.kw .slash) ((a0 :: rest).map fun x => ws x.words) ++
+      (if d then [.kw .derived] else [])) = some (.readings r (a0 :: rest) d) := by
+  have hs : splitTok (.kw .slash) (sepBy (.kw .slash) ((a0 :: rest).map fun x => ws x.words)) =
+      (ws a0.words, rest.map fun x => ws x.words) := by
+    have := splitTok_sepBy (.kw .slash) (ws a0.words) (rest.map fun x => ws x.words) (by
+      intro y hy; simp only [List.mem_cons, List.mem_map] at hy
+      rcases hy with rfl | ⟨z, _, rfl⟩ <;> simp [ws])
+    simpa using this
+  have hm := alts_mapM S (a0 :: rest) ha
+  simp only [List.map_cons] at hm
+  have hd : dropDerived (sepBy (.kw .slash) ((a0 :: rest).map fun x => ws x.words) ++
+      (if d then [.kw .derived] else [])) = (sepBy (.kw .slash) ((a0 :: rest).map fun x => ws x.words), d) := by
+    cases d with
+    | true => simp [dropDerived]
+    | false =>
+      simp only [dropDerived, Bool.false_eq_true, ite_false, List.append_nil]
+      split
+      · rename_i hx
+        rcases mem_sepBy_ws (a0 :: rest) (List.mem_of_getLast? hx) with h | ⟨w, h⟩ <;> cases h
+      · rfl
+  simp only [parseAlts, hd]
+  rw [hs]
+  simp [words_ws, readingB_words S r hr, hm]
+
 theorem parseCore_verbalize (o : Obj) (hc : ∀ d o', o ≠ .deontic d o') (h : wf S o = true) :
     parseCore S (verbalize o) = some o := by
   cases o with
@@ -1345,6 +1409,23 @@ theorem parseCore_verbalize (o : Obj) (hc : ∀ d o', o ≠ .deontic d o') (h : 
       simp only [verbalize, Bool.false_eq_true, ite_false, List.append_nil] at hd ⊢
       rw [parseCore_decl S (by simpa using opens_ws r.words [] rfl) hd, parseDecl, breakKw_ws_nil]
       simp [words_ws, readingB_words S r h]
+  | readings r as d =>
+    simp only [wf, Bool.and_eq_true, List.all_eq_true, Bool.not_eq_true', List.isEmpty_eq_false_iff] at h
+    obtain ⟨⟨hr, hne⟩, has⟩ := h
+    obtain ⟨a0, rest, rfl⟩ : ∃ a0 rest, as = a0 :: rest := by
+      cases as with
+      | nil => exact absurd rfl hne
+      | cons a0 rest => exact ⟨a0, rest, rfl⟩
+    have e : verbalize (.readings r (a0 :: rest) d) = ws r.words ++ .kw .slash ::
+        (sepBy (.kw .slash) ((a0 :: rest).map fun x => ws x.words) ++ (if d then [.kw .derived] else [])) := by
+      simp [verbalize, sepBy, List.append_assoc]
+    have hd : isDRule (verbalize (.readings r (a0 :: rest) d)) = false := by
+      apply isDRule_of_noBind
+      rw [e]
+      cases d <;> simp [ws, bindTok, sepBy, List.any_append, List.any_flatMap]
+    rw [e] at hd ⊢
+    rw [parseCore_decl S (opens_ws _ _ rfl) hd, parseDecl, breakKw_ws]
+    exact parseAlts_verbalize S r a0 rest d hr has
   | quantified q a p b t =>
     simp only [wf, Bool.and_eq_true] at h
     obtain ⟨⟨hap, _⟩, hbt⟩ := h
@@ -1458,6 +1539,16 @@ theorem verbalize_not_deon (o : Obj) (hc : ∀ d o', o ≠ .deontic d o') :
     | true => simpa [verbalize] using ws_ne_deon r.words _ (by intro d' r' e'; simp at e')
     | false => simpa [verbalize] using ws_ne_deon r.words [] (by intro d' r' e'; simp at e')
   | ring k r => simpa [verbalize] using ws_ne_deon r.words _ (by intro d' r' e'; simp at e')
+  | readings r as dd =>
+    intro d rest e
+    simp only [verbalize, List.map_cons, sepBy, List.append_assoc] at e
+    cases hw : r.words with
+    | cons x xs => rw [hw] at e; simp [ws] at e
+    | nil =>
+      rw [hw] at e
+      cases as with
+      | cons a as => simp [ws] at e
+      | nil => cases dd <;> simp [ws] at e
   | fact r vs => simpa [verbalize, factToks] using ws_ne_deon r.unbind.head _ (by intro d' r' e'; simp at e')
   | rule i c as => simpa [verbalize] using ws_ne_deon c.words _ (by intro d' r' e'; cases i <;> simp at e')
   | deontic d' o' => exact absurd rfl (hc d' o')

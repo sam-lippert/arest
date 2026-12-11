@@ -35,6 +35,7 @@ def declared (objs : List Verbalization.Obj) : List BReading :=
   objs.filterMap fun o =>
     match o with
     | .factType r _ => some r
+    | .readings r _ _ => some r
     | _ => none
 
 /-- A declared reading's fact type name: its place among the declared readings. -/

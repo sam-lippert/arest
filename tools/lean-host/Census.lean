@@ -147,6 +147,7 @@ where
       else if l == "and" && st.ruled then .kw .andKw :: toks st' rest
       else if l == "are" && st.values then .kw .are :: toks st' rest
       else if s == "*" then .kw .derived :: toks st' rest
+      else if s == "/" then .kw .slash :: toks st' rest
       else
         let ds := s.toList.reverse.takeWhile Char.isDigit
         let stem := s.toList.take (s.length - ds.length)
@@ -209,7 +210,7 @@ def sentences (text0 : String) : List String := Id.run do
 
 /-- A sentence's raw items, with a leading derivation mark ("*" or "+") taken off. -/
 def body (s : String) : Bool × List Raw :=
-  let marks := ["*", "**", "+", "-->", "-"]
+  let marks := ["*", "**", "++", "+", "-->", "-"]
   let r := rawLex s.toList
   let m := r.takeWhile fun | .w t => marks.contains t | _ => false
   (m.any fun | .w t => t != "-->" && t != "-" | _ => false, r.drop m.length)
@@ -231,6 +232,7 @@ def kind : Obj → String
   | .rule false .. => "rule (if)"
   | .deontic _ o => "deontic " ++ kind o
   | .drule true .. => "bound rule (iff)"
+  | .readings .. => "fact type (readings)"
   | .drule false .. => "bound rule (if)"
 
 /-- A refused sentence's shape. -/
