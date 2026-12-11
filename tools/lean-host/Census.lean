@@ -99,6 +99,16 @@ structure St where
   ruled : Bool := false
   values : Bool := false
 
+/-- A bare numeral ("207", "-3", "2.5"): a value, as a quoted one is. -/
+def isNumeral (s : String) : Bool :=
+  let cs := s.toList
+  let ds := if cs.head? == some '-' then cs.drop 1 else cs
+  let i := ds.takeWhile Char.isDigit
+  match ds.drop i.length with
+  | [] => !i.isEmpty
+  | '.' :: f => !i.isEmpty && !f.isEmpty && f.all Char.isDigit
+  | _ => false
+
 /-- The parser's tokens of one sentence's raw items. -/
 partial def toks (st : St) : List Raw → List Tok
   | [] => []
@@ -153,6 +163,7 @@ where
       else if l == "are" && st.values then .kw .are :: toks st' rest
       else if s == "*" then .kw .derived :: toks st' rest
       else if s == "/" then .kw .slash :: toks st' rest
+      else if isNumeral s then .lit s :: toks st' rest
       else
         let ds := s.toList.reverse.takeWhile Char.isDigit
         let stem := s.toList.take (s.length - ds.length)

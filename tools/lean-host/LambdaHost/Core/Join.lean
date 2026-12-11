@@ -25,7 +25,9 @@ atom that says one instance is another ("that Patient is some Person") joins the
 and is a leg over the more specific noun's population: an instance is an instance of its type and of every supertype,
 and every instance is an Object Type Instance, so where the two nouns are related by subtyping, or one is Object Type
 Instance, being both is being in the more specific one. An object type's population is the leg's fact type, a fact
-for each instance (typeKey).
+for each instance (typeKey). An antecedent in a reading no fact type declares, saying a comparison between two roles
+("Timestamp1 < Timestamp2", "is at most", "exceeds"), is a comparison the assignment's values must satisfy, and a
+denied one is the complement; values compare as numbers where both are decimal numerals, else as text.
 -/
 namespace Core.Join
 open Finiteness
@@ -43,11 +45,24 @@ structure Leg where
   neg : Bool := false
 deriving DecidableEq, Repr
 
-/-- A rule as a join: the consequent's fact type and arguments, and the legs. -/
+/-- A comparison's operator. -/
+inductive Op where
+  | lt | le | gt | ge
+deriving DecidableEq, Repr
+
+/-- A comparison between two arguments: "Timestamp1 < Timestamp2", "Span Size is at most 3". -/
+structure Comp where
+  op : Op
+  a : Arg
+  b : Arg
+deriving DecidableEq, Repr
+
+/-- A rule as a join: the consequent's fact type and arguments, the legs, and the comparisons its values satisfy. -/
 structure JRule where
   head : String
   out : List Arg
   legs : List Leg
+  cmps : List Comp := []
 deriving DecidableEq, Repr
 
 /-- A partial assignment of values to variables. -/
@@ -81,9 +96,46 @@ def inst (e : Env) : Arg → Option String
   | .var i => e.lookup i
   | .val c => some c
 
-/-- What the rule derives over P: the consequent's arguments under each assignment the legs leave. -/
+/-- A decimal numeral's value as an integer and a power of ten: "2.50" is (250, 2). -/
+def decimal? (s : String) : Option (Int × Nat) :=
+  let cs := s.toList
+  let (neg, ds) := if cs.head? == some '-' then (true, cs.drop 1) else (false, cs)
+  let i := ds.takeWhile Char.isDigit
+  let f := match ds.drop i.length with
+    | [] => some []
+    | '.' :: f => if !f.isEmpty && f.all Char.isDigit then some f else none
+    | _ => none
+  match f with
+  | some f =>
+    if i.isEmpty then none
+    else
+      let m : Int := (String.ofList (i ++ f)).toNat!
+      some (if neg then -m else m, f.length)
+  | none => none
+
+/-- How two values compare: as numbers where both are decimal numerals, else as text (an ISO date or timestamp orders
+as its text does). -/
+def compareVal (x y : String) : Ordering :=
+  match decimal? x, decimal? y with
+  | some (m, a), some (n, b) => compare (m * 10 ^ b) (n * 10 ^ a)
+  | _, _ => compare x y
+
+/-- Whether two values stand in an operator's relation. -/
+def holds (op : Op) (x y : String) : Bool :=
+  match op, compareVal x y with
+  | .lt, .lt | .le, .lt | .le, .eq | .gt, .gt | .ge, .gt | .ge, .eq => true
+  | _, _ => false
+
+/-- Whether an assignment satisfies the comparisons: each argument has a value and the values stand in the relation. -/
+def cmpsOk (e : Env) (cs : List Comp) : Bool :=
+  cs.all fun c => match inst e c.a, inst e c.b with
+    | some x, some y => holds c.op x y
+    | _, _ => false
+
+/-- What the rule derives over P: the consequent's arguments under each assignment the legs leave that satisfies the
+comparisons. -/
 def derive (P : List Fact) (r : JRule) : List Fact :=
-  (envsOf P r.legs).filterMap fun e => (r.out.mapM (inst e)).map (r.head, ·)
+  (envsOf P r.legs).filterMap fun e => if cmpsOk e r.cmps then (r.out.mapM (inst e)).map (r.head, ·) else none
 
 /-! ### What a rule means -/
 
@@ -98,11 +150,15 @@ def vars (as : List Arg) : List Nat := as.filterMap fun a => match a with | .var
 /-- Every leg is said, none denied. -/
 def Positive (r : JRule) : Prop := ∀ l ∈ r.legs, l.neg = false
 
-/-- Every variable of the consequent occurs in a leg. -/
-def Safe (r : JRule) : Prop := ∀ i ∈ vars r.out, ∃ l ∈ r.legs, i ∈ vars l.args
+/-- Every variable of the consequent and of a comparison occurs in a leg. -/
+def Safe (r : JRule) : Prop :=
+  (∀ i ∈ vars r.out, ∃ l ∈ r.legs, i ∈ vars l.args) ∧
+    ∀ c ∈ r.cmps, ∀ i ∈ vars [c.a, c.b], ∃ l ∈ r.legs, i ∈ vars l.args
 
 def positiveB (r : JRule) : Bool := r.legs.all fun l => !l.neg
-def safeB (r : JRule) : Bool := (vars r.out).all fun i => r.legs.any fun l => (vars l.args).contains i
+def safeB (r : JRule) : Bool :=
+  (vars r.out).all (fun i => r.legs.any fun l => (vars l.args).contains i) &&
+    r.cmps.all fun c => (vars [c.a, c.b]).all fun i => r.legs.any fun l => (vars l.args).contains i
 
 theorem positiveB_iff (r : JRule) : positiveB r = true ↔ Positive r := by
   simp [positiveB, Positive, List.all_eq_true]
@@ -304,33 +360,86 @@ theorem mapM_inst_bound {σ : Nat → String} {e : Env} (ha : Agrees σ e) :
 /-- What a rule means: over P it derives exactly the consequent's arguments under each assignment that makes every leg
 a fact of P (the conjunctive query its sentence says), for a rule whose legs are said and whose consequent's
 variables each occur in a leg. -/
+theorem ev_total_of_inst {e : Env} {a : Arg} {x : String} (h : inst e a = some x) : ev (total e) a = x := by
+  cases a with
+  | var i => simp [ev, total, show e.lookup i = some x from h]
+  | val c => simp [inst] at h; simp [ev, h]
+
+theorem inst_bound {σ : Nat → String} {e : Env} (ha : Agrees σ e) (a : Arg) (hb : ∀ i ∈ vars [a], (e.lookup i).isSome) :
+    inst e a = some (ev σ a) := by
+  have := mapM_inst_bound ha [a] hb
+  simp only [List.mapM_cons, List.mapM_nil, List.map_cons, List.map_nil] at this
+  cases h : inst e a with
+  | none => rw [h] at this; simp at this
+  | some x => rw [h] at this; simp at this; rw [this]
+
+theorem cmpsOk_sound {e : Env} {cs : List Comp} (h : cmpsOk e cs = true) :
+    ∀ c ∈ cs, holds c.op (ev (total e) c.a) (ev (total e) c.b) = true := by
+  intro c hc
+  have := List.all_eq_true.mp h c hc
+  revert this
+  cases ha : inst e c.a with
+  | none => simp
+  | some x =>
+    cases hb : inst e c.b with
+    | none => simp
+    | some y => simp only; intro hh; rw [ev_total_of_inst ha, ev_total_of_inst hb]; exact hh
+
+theorem vars_pair {a b : Arg} {i : Nat} : i ∈ vars [a] → i ∈ vars [a, b] := by
+  cases a <;> cases b <;> simp [vars] <;> omega
+
+theorem vars_pair' {a b : Arg} {i : Nat} : i ∈ vars [b] → i ∈ vars [a, b] := by
+  cases a <;> cases b <;> simp [vars] <;> omega
+
+/-- What a rule means: over P it derives exactly the consequent's arguments under each assignment that makes every leg
+a fact of P and satisfies every comparison (the conjunctive query its sentence says), for a rule whose legs are said
+and whose consequent's and comparisons' variables each occur in a leg. -/
 theorem mem_derive {P : List Fact} {r : JRule} (hp : Positive r) (hs : Safe r) (f : Fact) :
     f ∈ derive P r ↔ ∃ σ : Nat → String, (∀ l ∈ r.legs, (l.ft, l.args.map (ev σ)) ∈ P) ∧
-      f = (r.head, r.out.map (ev σ)) := by
+      (∀ c ∈ r.cmps, holds c.op (ev σ c.a) (ev σ c.b) = true) ∧ f = (r.head, r.out.map (ev σ)) := by
   constructor
   · intro h
-    simp only [derive, List.mem_filterMap, Option.map_eq_some_iff] at h
-    obtain ⟨e', he', vs, hvs, rfl⟩ := h
-    obtain ⟨e0, _, _, hall⟩ := fold_sound r.legs [[]] hp e' he'
-    refine ⟨total e', ?_, by rw [map_ev_total hvs]⟩
-    intro l hl
-    obtain ⟨v, hv, hP⟩ := hall l hl
-    rw [map_ev_total hv]; exact hP
-  · rintro ⟨σ, hl, rfl⟩
+    simp only [derive, List.mem_filterMap] at h
+    obtain ⟨e', he', hf⟩ := h
+    split at hf
+    · rename_i hc
+      simp only [Option.map_eq_some_iff] at hf
+      obtain ⟨vs, hvs, rfl⟩ := hf
+      obtain ⟨e0, _, _, hall⟩ := fold_sound r.legs [[]] hp e' he'
+      refine ⟨total e', ?_, cmpsOk_sound hc, by rw [map_ev_total hvs]⟩
+      intro l hl
+      obtain ⟨v, hv, hP⟩ := hall l hl
+      rw [map_ev_total hv]; exact hP
+    · cases hf
+  · rintro ⟨σ, hl, hcs, rfl⟩
     obtain ⟨e', he', ha', _, hb'⟩ := fold_complete r.legs [[]] hp hl [] (List.mem_singleton_self _)
       (by intro i w h; simp at h)
-    simp only [derive, List.mem_filterMap, Option.map_eq_some_iff]
-    refine ⟨e', he', _, mapM_inst_bound ha' r.out ?_, rfl⟩
+    have bound : ∀ (a : Arg) (c : Comp), c ∈ r.cmps → (∀ i ∈ vars [a], i ∈ vars [c.a, c.b]) →
+        inst e' a = some (ev σ a) := by
+      intro a c hc hsub
+      apply inst_bound ha' a
+      intro i hi
+      obtain ⟨l, hlm, hil⟩ := hs.2 c hc i (hsub i hi)
+      exact hb' l hlm i hil
+    have hok : cmpsOk e' r.cmps = true := by
+      apply List.all_eq_true.mpr
+      intro c hc
+      rw [bound c.a c hc (fun i hi => vars_pair hi), bound c.b c hc (fun i hi => vars_pair' hi)]
+      exact hcs c hc
+    simp only [derive, List.mem_filterMap]
+    refine ⟨e', he', ?_⟩
+    rw [if_pos hok, mapM_inst_bound ha' r.out ?_]
+    · rfl
     intro i hi
-    obtain ⟨l, hlm, hil⟩ := hs i hi
+    obtain ⟨l, hlm, hil⟩ := hs.1 i hi
     exact hb' l hlm i hil
 
 /-- More facts derive no fewer. -/
 theorem derive_mono {P Q : List Fact} {r : JRule} (hp : Positive r) (hs : Safe r) (h : Sub P Q) :
     Sub (derive P r) (derive Q r) := by
   intro f hf
-  obtain ⟨σ, hl, rfl⟩ := (mem_derive hp hs f).mp hf
-  exact (mem_derive hp hs _).mpr ⟨σ, fun l hm => h _ (hl l hm), rfl⟩
+  obtain ⟨σ, hl, hc, rfl⟩ := (mem_derive hp hs f).mp hf
+  exact (mem_derive hp hs _).mpr ⟨σ, fun l hm => h _ (hl l hm), hc, rfl⟩
 
 /-! ### The rules of a schema as Lemma 1's operator -/
 
@@ -386,7 +495,7 @@ theorem eqViolations_nil {P : List Fact} {r : JRule} :
 
 /-- A r C if A p B and B q C, as a join. -/
 def chainJ (p q r : String) : JRule :=
-  ⟨r, [.var 0, .var 2], [⟨p, [.var 0, .var 1], false⟩, ⟨q, [.var 1, .var 2], false⟩]⟩
+  { head := r, out := [.var 0, .var 2], legs := [⟨p, [.var 0, .var 1], false⟩, ⟨q, [.var 1, .var 2], false⟩] }
 
 theorem mem_joinSpec {P : List Fact} {p q : String} (hp : Binary P p) (hq : Binary P q) (a c : String) :
     (a, c) ∈ joinSpec P p q ↔ ∃ b, (p, [a, b]) ∈ P ∧ (q, [b, c]) ∈ P := by
@@ -410,11 +519,14 @@ theorem mem_joinSpec {P : List Fact} {p q : String} (hp : Binary P p) (hq : Bina
 theorem chain_derive {P : List Fact} {p q r : String} (hp : Binary P p) (hq : Binary P q) (f : Fact) :
     f ∈ derive P (chainJ p q r) ↔ f ∈ derivedOf P (p, q, r) := by
   rw [mem_derive (by simp [Positive, chainJ]) (by
+    refine ⟨?_, by simp [chainJ]⟩
     intro i hi
     simp [chainJ, vars] at hi
     rcases hi with rfl | rfl
     · exact ⟨⟨p, [.var 0, .var 1], false⟩, by simp [chainJ], by simp [vars]⟩
     · exact ⟨⟨q, [.var 1, .var 2], false⟩, by simp [chainJ], by simp [vars]⟩)]
+  have hnc : (chainJ p q r).cmps = [] := rfl
+  simp only [hnc, List.not_mem_nil, false_implies, implies_true, true_and]
   simp only [derivedOf, List.mem_map]
   constructor
   · rintro ⟨σ, hl, rfl⟩
@@ -634,17 +746,46 @@ def atomLeg (objs : List Verbalization.Obj) (al : List ((Words × Option Nat) ×
   | some (_, n) => some (typeKey n, (argsOf al ks a).take 1)
   | none => (resolve objs a.r).map fun kp => (kp.1, placed kp.2 (argsOf al ks a))
 
+/-- The comparison a verb says between two roles. -/
+def cmpVerb : List String → Option Op
+  | ["<"] | ["is", "less", "than"] | ["is", "before"] | ["is", "earlier", "than"] => some .lt
+  | ["<="] | ["is", "at", "most"] | ["is", "less", "than", "or", "equal", "to"] | ["is", "no", "later", "than"] =>
+    some .le
+  | [">"] | ["is", "greater", "than"] | ["exceeds"] | ["is", "after"] | ["is", "later", "than"] => some .gt
+  | [">="] | ["is", "at", "least"] | ["is", "greater", "than", "or", "equal", "to"] | ["is", "no", "earlier", "than"] =>
+    some .ge
+  | _ => none
+
+/-- The comparison that holds exactly where an operator's does not. -/
+def Op.not : Op → Op
+  | .lt => .ge | .le => .gt | .gt => .le | .ge => .lt
+
 open Verbalization in
-/-- A parsed rule as a join, with whether it is an iff: each atom's reading must be a declared fact type or a
-subtype's "is". -/
+/-- An atom that compares two values, where its reading is no declared fact type: "Timestamp1 < Timestamp2". -/
+def cmpAtom (objs : List Verbalization.Obj) (a : Atom) : Option Op :=
+  match a.r with
+  | ⟨_, [(v, [], _)], []⟩ =>
+    if (resolve objs a.r).isNone && (subAtom objs a).isNone && a.ts.length == 2 then cmpVerb v else none
+  | _ => none
+
+theorem holds_not (op : Op) (x y : String) : holds op.not x y = !holds op x y := by
+  cases op <;> cases h : compareVal x y <;> simp [Op.not, holds, h]
+
+open Verbalization in
+/-- A parsed rule as a join, with whether it is an iff: each atom's reading must be a declared fact type, a subtype's
+"is", or, for an antecedent, a comparison (a denied one its complement). -/
 def jruleOf (objs : List Verbalization.Obj) : Verbalization.Obj → Option (Bool × JRule)
   | .drule iff c as =>
     let atoms := c :: as.map (·.2)
     let al := links objs atoms
     let ks := keysOf al atoms
-    match atomLeg objs al ks c, as.mapM (fun na => (atomLeg objs al ks na.2).map fun fa =>
+    let cmps := as.filterMap fun na => (cmpAtom objs na.2).map fun op =>
+      let args := argsOf al ks na.2
+      ({ op := if na.1 then op.not else op, a := args.headD (.var 0), b := (args.drop 1).headD (.var 0) } : Comp)
+    let rest := as.filter fun na => (cmpAtom objs na.2).isNone
+    match atomLeg objs al ks c, rest.mapM (fun na => (atomLeg objs al ks na.2).map fun fa =>
       ({ ft := fa.1, args := fa.2, neg := na.1 } : Leg)) with
-    | some h, some legs => some (iff, ⟨h.1, h.2, legs⟩)
+    | some h, some legs => some (iff, { head := h.1, out := h.2, legs := legs, cmps := cmps })
     | _, _ => none
   | _ => none
 
