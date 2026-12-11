@@ -1,6 +1,6 @@
 /-
 readings-census: how much of a corpus of readings the proved parser (Verbalization.parse over the vocabulary
-segmentation) reads, and how much of what it reads the core compiles (Core.schemaOf). Each sentence of each markdown
+segmentation) reads, and how much of what it reads the core compiles (Core.schemaOf, and Core.Join for bound rules). Each sentence of each markdown
 file is lexed into the parser's tokens, the vocabulary is every noun the corpus declares (an entity type, a value type,
 a subtype), and each sentence is parsed. A sentence the parser refuses is counted by its shape: what it opens with, and
 whether it holds a quoted literal (a fact about an instance), a "that" or a "some" (a role path the parser's rules do
@@ -9,6 +9,11 @@ not bind), or an "iff". The lexer is not proved: it is the boundary between a fi
   lake exe readings-census <dir or file>...
   CENSUS_DUMP=<shape> ...         also prints each refused sentence of that shape, as a DUMP line
   CENSUS_DUMP=all ...             also prints every refused sentence
+  CENSUS_DUMP=joins ...           also prints each bound rule that does not compile to a join, with the readings in it
+                                  no fact type declares, as a JOIN line
+  CENSUS_TIME=1 ...               also prints, to stderr, the time taken to parse and to compile the schema
+
+The schema is computed by Core.schemaOfFast, proved the same as Core.schemaOf.
 -/
 import LambdaHost.Core.Join
 open Verbalization
@@ -290,6 +295,8 @@ def main (args : List String) : IO UInt32 := do
       sents := sents.push (s, m, toks {} raw)
   let vocab : List Words := (sents.toList.flatMap fun (_, _, ts) => nouns ts).filter (!·.isEmpty) |>.eraseDups
   let S := Verbalization.vocabulary vocab
+  let t0 ← IO.monoMsNow
+  let timed := (← IO.getEnv "CENSUS_TIME").isSome
   let mut ok : Std.HashMap String (Nat × String) := {}
   let mut bad : Std.HashMap String (Nat × String) := {}
   let mut objs : Array Obj := #[]
@@ -302,7 +309,8 @@ def main (args : List String) : IO UInt32 := do
     | none =>
       bad := bump bad (shape ts m) s
       if dump == some (shape ts m) || dump == some "all" then dumped := dumped.push s
-  let sch := Core.schemaOf objs.toList
+  if timed then IO.eprintln s!"parse {(← IO.monoMsNow) - t0} ms"
+  let sch := Core.schemaOfFast objs.toList
   let nOk := ok.fold (fun n _ v => n + v.1) 0
   let nBad := bad.fold (fun n _ v => n + v.1) 0
   IO.println s!"files {files.size}, sentences {sents.size}, nouns {vocab.length}"
@@ -314,6 +322,7 @@ def main (args : List String) : IO UInt32 := do
   for (k, n, e) in bad.toList.toArray.qsort (fun a b => a.2.1 > b.2.1) do
     IO.println s!"  {n}\t{k}\n\t\t{e.take 160}"
   IO.println s!"\ncompiled by the core: {sch.ucs.length} uniqueness, {sch.mcs.length} mandatory, {sch.rules.length} join rules"
+  if timed then IO.eprintln s!"schema {(← IO.monoMsNow) - t0} ms"
   let drs := objs.toList.filter fun o => match o with | .drule .. => true | _ => false
   let js := drs.filterMap (Core.Join.jruleOf objs.toList)
   let jok := js.filter fun p => Core.Join.positiveB p.2 && Core.Join.safeB p.2
@@ -323,7 +332,8 @@ def main (args : List String) : IO UInt32 := do
       match o with
       | .drule _ c as =>
         if (Core.Join.jruleOf objs.toList o).isNone then
-          let miss := (c :: as.map (·.2)).filter fun a => (Core.ftKey objs.toList a.r).isNone
+          let miss := (c :: as.map (·.2)).filter fun a =>
+            (Core.Join.subAtom objs.toList a).isNone && (Core.Join.resolve objs.toList a.r).isNone
           IO.println s!"JOIN\t{s}\t[{" | ".intercalate (miss.map fun a => " ".intercalate a.r.words)}]"
       | _ => pure ()
   IO.println s!"bound rules as joins: {js.length} of {drs.length} (the rest name a reading no fact type declares); {jok.length} said and safe, {neg.length} with a denied leg, {(js.filter (·.1)).length} iff"

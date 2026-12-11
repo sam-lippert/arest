@@ -19,8 +19,13 @@ Operator of Lemma 1 (joinOp): its least model is the derived population, and a p
 exactly when the subset constraints have no violation (closed_iff_no_violations). The two-leg chain the core compiled
 before (A r C if A p B and B q C, Create.derivedOf) is one such join (chain_derive).
 
-jruleOf compiles a parsed rule: its atoms' readings name the fact types (Readings.ftKey), each term's noun and
-subscript name its variable, and a quoted value is a value.
+jruleOf compiles a parsed rule: its atoms' readings name the fact types (Readings.ftKey, or an alternate reading's
+primary with its roles placed), each term's noun and subscript name its variable, and a quoted value is a value. An
+atom that says one instance is another ("that Patient is some Person") joins the two terms as one variable
+and is a leg over the more specific noun's population: an instance is an instance of its type and of every supertype,
+and every instance is an Object Type Instance, so where the two nouns are related by subtyping, or one is Object Type
+Instance, being both is being in the more specific one. An object type's population is the leg's fact type, a fact
+for each instance (typeKey).
 -/
 namespace Core.Join
 open Finiteness
@@ -556,30 +561,90 @@ open Verbalization in
 /-- A term's variable: its noun and subscript. -/
 def keyOf (a : Atom) (j : Nat) (t : Term) : Words × Option Nat := (nounAt a.r j, t.sub)
 
+/-- The declared subtype pairs, (subtype, supertype). -/
+def subPairs (objs : List Verbalization.Obj) : List (Verbalization.Words × Verbalization.Words) :=
+  objs.filterMap fun o => match o with
+    | .subtype a b => some (a, b)
+    | _ => none
+
+/-- Whether a is b or one of its subtypes, through at most n declared subtype links. -/
+def isSubOf (ps : List (Verbalization.Words × Verbalization.Words)) : Nat → Verbalization.Words → Verbalization.Words → Bool
+  | 0, a, b => a == b
+  | n + 1, a, b => a == b || ps.any fun p => p.1 == a && isSubOf ps n p.2 b
+
+/-- The object type every instance is one of. -/
+def instanceNoun : Verbalization.Words := ["Object", "Type", "Instance"]
+
+open Verbalization in
+/-- An atom that says an instance is an instance ("that Patient is some Person"): its two nouns' more specific
+one, where one is the other or a subtype of it, or the other is the object type every instance is one of. -/
+def subAtom (objs : List Verbalization.Obj) (a : Atom) : Option (Words × Words) :=
+  match a.r with
+  | ⟨h, [(["is"], [], n)], []⟩ =>
+    let ps := subPairs objs
+    if isSubOf ps ps.length h n || n == instanceNoun then some (h, h)
+    else if isSubOf ps ps.length n h || h == instanceNoun then some (h, n)
+    else none
+  | _ => none
+
+/-- An object type's population, as a fact type: a unary fact for each of its instances. -/
+def typeKey (n : Verbalization.Words) : String := "OT " ++ " ".intercalate n
+
+/-- A key taken to the one it is said to be, through at most n links. -/
+def follow {κ : Type} [BEq κ] (al : List (κ × κ)) : Nat → κ → κ
+  | 0, k => k
+  | n + 1, k => match al.lookup k with
+    | some k' => follow al n k'
+    | none => k
+
+open Verbalization in
+/-- The links a rule's subtype atoms say: the second term is the first's instance. -/
+def links (objs : List Verbalization.Obj) (atoms : List Atom) : List ((Words × Option Nat) × (Words × Option Nat)) :=
+  atoms.filterMap fun a => match subAtom objs a, a.ts with
+    | some _, [t0, t1] => if t0.val.isNone && t1.val.isNone then some (keyOf a 1 t1, keyOf a 0 t0) else none
+    | _, _ => none
+
+open Verbalization in
+/-- A term's variable: its noun and subscript, taken through the subtype links to the instance it is. -/
+def varKey (al : List ((Words × Option Nat) × (Words × Option Nat))) (a : Atom) (j : Nat) (t : Term) :
+    Words × Option Nat :=
+  follow al al.length (keyOf a j t)
+
 open Verbalization in
 /-- The variables of a rule's atoms, in the order they are first said. -/
-def keysOf (atoms : List Atom) : List (Words × Option Nat) :=
-  (atoms.flatMap fun a => (a.ts.zipIdx).filterMap fun tj => if tj.1.val.isSome then none else some (keyOf a tj.2 tj.1)).eraseDups
+def keysOf (al : List ((Words × Option Nat) × (Words × Option Nat))) (atoms : List Atom) :
+    List (Words × Option Nat) :=
+  (atoms.flatMap fun a => (a.ts.zipIdx).filterMap fun tj =>
+    if tj.1.val.isSome then none else some (varKey al a tj.2 tj.1)).eraseDups
 
 open Verbalization in
 /-- An atom's arguments: a value where the term has one, else the term's variable. -/
-def argsOf (ks : List (Words × Option Nat)) (a : Atom) : List Arg :=
+def argsOf (al : List ((Words × Option Nat) × (Words × Option Nat))) (ks : List (Words × Option Nat)) (a : Atom) :
+    List Arg :=
   (a.ts.zipIdx).map fun tj => match tj.1.val with
     | some v => .val v
-    | none => .var (ks.idxOf (keyOf a tj.2 tj.1))
+    | none => .var (ks.idxOf (varKey al a tj.2 tj.1))
 
 open Verbalization in
-/-- An antecedent as a leg, where its reading is a declared fact type. -/
-def legOf (objs : List Verbalization.Obj) (ks : List (Words × Option Nat)) (na : Bool × Atom) : Option Leg :=
-  (resolve objs na.2.r).map fun kp => { ft := kp.1, args := placed kp.2 (argsOf ks na.2), neg := na.1 }
+/-- An atom's fact type and arguments: a subtype atom is its instance's membership in the second noun's population;
+another is its reading's fact type, an alternate's arguments placed in the primary's order. -/
+def atomLeg (objs : List Verbalization.Obj) (al : List ((Words × Option Nat) × (Words × Option Nat)))
+    (ks : List (Words × Option Nat)) (a : Atom) : Option (String × List Arg) :=
+  match subAtom objs a with
+  | some (_, n) => some (typeKey n, (argsOf al ks a).take 1)
+  | none => (resolve objs a.r).map fun kp => (kp.1, placed kp.2 (argsOf al ks a))
 
 open Verbalization in
-/-- A parsed rule as a join, with whether it is an iff: each atom's reading must be a declared fact type. -/
+/-- A parsed rule as a join, with whether it is an iff: each atom's reading must be a declared fact type or a
+subtype's "is". -/
 def jruleOf (objs : List Verbalization.Obj) : Verbalization.Obj → Option (Bool × JRule)
   | .drule iff c as =>
-    let ks := keysOf (c :: as.map (·.2))
-    match resolve objs c.r, as.mapM (legOf objs ks) with
-    | some kp, some legs => some (iff, ⟨kp.1, placed kp.2 (argsOf ks c), legs⟩)
+    let atoms := c :: as.map (·.2)
+    let al := links objs atoms
+    let ks := keysOf al atoms
+    match atomLeg objs al ks c, as.mapM (fun na => (atomLeg objs al ks na.2).map fun fa =>
+      ({ ft := fa.1, args := fa.2, neg := na.1 } : Leg)) with
+    | some h, some legs => some (iff, ⟨h.1, h.2, legs⟩)
     | _, _ => none
   | _ => none
 

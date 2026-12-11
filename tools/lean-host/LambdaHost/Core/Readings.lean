@@ -104,6 +104,87 @@ def schemaOf (objs : List Verbalization.Obj) : CSchema where
   mcs := objs.flatMap (mcOf objs)
   rules := objs.flatMap (ruleOf objs)
 
+/-! ### The schema computed once over the corpus
+
+schemaOf says what the schema is; computed as written, every quantified sentence finds the roles its noun plays by
+naming every declared reading again, so its cost is cubic in the corpus. schemaOfFast lists the declared readings once
+and the roles each noun plays once, and is the same schema (schemaOfFast_eq). -/
+
+/-- A reading's fact type name among readings already listed. -/
+def ftKeyIn (ds : List BReading) (r : BReading) : Option String := (ds.idxOf? r).map fun i => "FT" ++ Nat.repr i
+
+theorem ftKey_eq (objs : List Verbalization.Obj) (r : BReading) : ftKey objs r = ftKeyIn (declared objs) r := rfl
+
+/-- The roles each declared asserted binary fact type gives its two nouns: (noun, fact type, position). -/
+def roleTable (ds : List BReading) (objs : List Verbalization.Obj) : List (Words × String × Nat) :=
+  objs.flatMap fun o => match o with
+    | .factType r false =>
+      match r.mids, ftKeyIn ds r with
+      | [m], some k => [(r.head, k, 0), (m.2.2, k, 1)]
+      | _, _ => []
+    | _ => []
+
+/-- The roles a noun plays, read from the role table. -/
+def playedIn (rt : List (Words × String × Nat)) (a : Words) : List (String × Nat) :=
+  rt.filterMap fun t => if t.1 = a then some t.2 else none
+
+theorem played_eq (objs : List Verbalization.Obj) (a : Words) :
+    played objs a = playedIn (roleTable (declared objs) objs) a := by
+  simp only [played, playedIn, roleTable, List.filterMap_flatMap]
+  congr 1
+  funext o
+  cases o with
+  | factType r d =>
+    cases d with
+    | true => rfl
+    | false =>
+      simp only [rolesOf, ← ftKey_eq]
+      split <;> (try split) <;> simp_all [List.filterMap_cons] <;> split <;> split <;> simp_all
+  | _ => rfl
+
+def ucOfD (ds : List BReading) : Verbalization.Obj → List (String × List Nat)
+  | .quantified q a p b t =>
+    if uniqQ q then (ftKeyIn ds (qReading a p b t)).toList.map fun k => (k, [0]) else []
+  | .combination ns r =>
+    match r.mids, ftKeyIn ds r with
+    | [m], some k => if ns == [r.head, m.2.2] || ns == [m.2.2, r.head] then [(k, [0, 1])] else []
+    | _, _ => []
+  | _ => []
+
+def mcOfD (ds : List BReading) (pl : Words → List (String × Nat)) :
+    Verbalization.Obj → List (List (String × Nat) × String × Nat)
+  | .quantified q a p b t =>
+    if mandQ q && !(pl a).isEmpty then
+      (ftKeyIn ds (qReading a p b t)).toList.map fun k => (pl a, k, 0)
+    else []
+  | _ => []
+
+def ruleOfD (ds : List BReading) (objs : List Verbalization.Obj) : Verbalization.Obj → List Rule
+  | .rule _ c [(false, p), (false, q)] =>
+    match ftKeyIn ds c, ftKeyIn ds p, ftKeyIn ds q with
+    | some kc, some kp, some kq =>
+      if objs.contains (.factType c true) && !objs.contains (.factType c false) then
+        if chain c p q then [(kp, kq, kc)] else if chain c q p then [(kq, kp, kc)] else []
+      else []
+    | _, _, _ => []
+  | _ => []
+
+/-- The schema the objects parsed say, with the declared readings and the role table each computed once. -/
+def schemaOfFast (objs : List Verbalization.Obj) : CSchema :=
+  let ds := declared objs
+  let rt := roleTable ds objs
+  { ucs := objs.flatMap (ucOfD ds), mcs := objs.flatMap (mcOfD ds (playedIn rt)), rules := objs.flatMap (ruleOfD ds objs) }
+
+theorem schemaOfFast_eq (objs : List Verbalization.Obj) : schemaOfFast objs = schemaOf objs := by
+  have hu : ucOfD (declared objs) = ucOf objs := by
+    funext o; cases o <;> rfl
+  have hm : mcOfD (declared objs) (playedIn (roleTable (declared objs) objs)) = mcOf objs := by
+    funext o
+    cases o <;> simp only [mcOfD, mcOf, ← played_eq, ← ftKey_eq]
+  have hr : ruleOfD (declared objs) objs = ruleOf objs := by
+    funext o; cases o <;> rfl
+  simp only [schemaOfFast, schemaOf, hu, hm, hr]
+
 theorem rolesOf_lt (objs : List Verbalization.Obj) (a : Words) (o : Verbalization.Obj) :
     ∀ fp ∈ rolesOf objs a o, fp.2 < 2 := by
   intro fp hfp
