@@ -12,8 +12,10 @@ from (stepAt) derives what a round does over every iterate (iter_stepAt) and is 
 LambdaHost.Finiteness over those candidates (stepAtOp), and the paper's Lemma 1 applies.
 
 iterSpec_least: every number of rounds gives a population below every set above the start that a round leaves as it
-is and that holds, of each fact type a rule denies, only the start's facts; so one that a round leaves as it is, as
-sets, is the least such model of the rules, and where every leg is said it is the least model. From `rounds` on, the
+is and that holds, of each fact type a rule denies, only the start's facts. Where every denied leg's fact type is one
+no rule derives, the iterates are such sets themselves (iterSpec_underived), so one that a round leaves as it is, as
+sets, is the least such model of the rules, and where every leg is said it is the least model; where a rule derives a
+fact type a rule denies, no set may be such a model, and the theorem says nothing of those rules. From `rounds` on, the
 number of distinct candidates, every iterate is one (iterSpec_fixed). A host need not run `rounds` rounds: it may stop
 at the first round that adds no new fact, and what it commits is then that model. `rounds` is the bound that such a
 round comes; the iteration as specified appends a round's facts rather than taking their union, so a host that runs it

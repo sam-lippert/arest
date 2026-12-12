@@ -22,14 +22,15 @@ rest contribute nothing to the app here:
     (Join.jruleOf): each antecedent a leg, said or denied, its role terms the join's variables and its quoted values
     selections, where no antecedent compares two values; and a rule over bare nouns whose two said antecedents chain
     the consequent's nouns in either order (A q C if A p B and B r C, or if B r C and A p B). Of those, the rules kept
-    are those whose denied antecedents each read a fact type no rule compiled derives (keepFixed), so what a rule
-    denies is the population's while the rules run and the root's model is theirs. "if" and "if and only if" derive
+    are those whose legs are binary and whose denied antecedents each read a fact type no parsed rule concludes and no
+    sentence declares derived (keepFixed), so what a rule denies is the population's while the rules run and the
+    root's model is theirs. "if" and "if and only if" derive
     alike.
 Of a frequency only the uniqueness or mandatory it implies is compiled, not its counts. A sentence in a reading no
 fact-type sentence declares (an inverse reading among them, and a quantifier over a reading whose role binds a hyphened
 adjective, which Proposition 1 does not cover either), a deontic sentence, a ring, a value, subtype or choice constraint, a rule that compares values, a rule over bare nouns of other shape, a rule over an
-asserted consequent (a subset or equality constraint that rejects rather than fills), a rule denying a fact type a
-rule derives, and a fact type of other arity are
+asserted consequent (a subset or equality constraint that rejects rather than fills), a rule with a leg of other arity, a
+rule denying a fact type a rule concludes or a sentence declares derived, and a fact type of other arity are
 not yet compiled by the core, so the theorem here is silent about them.
 -/
 namespace Core
@@ -93,8 +94,8 @@ def derivedOnly (objs : List Verbalization.Obj) (c : BReading) : Bool :=
     | .readings r _ d => r == c && !d
     | _ => false)
 
-/-- A compiled join the core's round runs: a binary consequent and no comparison. -/
-def roundJoin (r : Join.JRule) : Bool := r.cmps.isEmpty && r.out.length == 2
+/-- A compiled join the core's round runs: a binary consequent, binary legs, and no comparison. -/
+def roundJoin (r : Join.JRule) : Bool := r.cmps.isEmpty && r.out.length == 2 && r.legs.all (·.args.length == 2)
 
 def ruleOf (objs : List Verbalization.Obj) : Verbalization.Obj → List Join.JRule
   | .rule _ c [(false, p), (false, q)] =>
@@ -110,34 +111,44 @@ def ruleOf (objs : List Verbalization.Obj) : Verbalization.Obj → List Join.JRu
     | none => []
   | _ => []
 
-/-- The rules whose denied legs each read a fact type none of the rules derives: what a denied leg denies is then the
-population's, fixed while the rules run. -/
-def keepFixed (C : List Join.JRule) : List Join.JRule :=
-  C.filter fun r => r.legs.all fun l => !l.neg || C.all fun r' => r'.head != l.ft
+/-- A reading's fact type name among readings already listed. -/
+def ftKeyIn (ds : List BReading) (r : BReading) : Option String := (ds.idxOf? r).map fun i => "FT" ++ Nat.repr i
 
-theorem mem_keepFixed {C : List Join.JRule} {r : Join.JRule} (h : r ∈ keepFixed C) : r ∈ C :=
+/-- The fact types a parsed rule concludes or a sentence declares derived: what a rule may add to, whether or not the
+core compiles that rule. -/
+def unfixedIn (ds : List BReading) (objs : List Verbalization.Obj) : List String :=
+  objs.filterMap fun o => match o with
+    | .rule _ c _ => ftKeyIn ds c
+    | .drule _ c _ => ftKeyIn ds c.r
+    | .factType r true => ftKeyIn ds r
+    | .readings r _ true => ftKeyIn ds r
+    | _ => none
+
+/-- The rules whose denied legs each read a fact type none of U and none of the rules derives: what a denied leg
+denies is then the population's, fixed while the rules run. -/
+def keepFixed (U : List String) (C : List Join.JRule) : List Join.JRule :=
+  C.filter fun r => r.legs.all fun l => !l.neg || (!U.contains l.ft && C.all fun r' => r'.head != l.ft)
+
+theorem mem_keepFixed {U : List String} {C : List Join.JRule} {r : Join.JRule} (h : r ∈ keepFixed U C) : r ∈ C :=
   (List.mem_filter.mp h).1
 
-theorem keepFixed_fixed (C : List Join.JRule) : Join.DeniedFixed (keepFixed C) := by
+theorem keepFixed_fixed (U : List String) (C : List Join.JRule) : Join.DeniedFixed (keepFixed U C) := by
   intro r hr l hl hn r' hr' heq
   have h := List.all_eq_true.mp (List.mem_filter.mp hr).2 l hl
-  simp only [hn, Bool.not_true, Bool.false_or, List.all_eq_true, bne_iff_ne, ne_eq] at h
-  exact h r' (mem_keepFixed hr') heq
+  simp only [hn, Bool.not_true, Bool.false_or, Bool.and_eq_true, List.all_eq_true, bne_iff_ne, ne_eq] at h
+  exact h.2 r' (mem_keepFixed hr') heq
 
 /-- The schema the objects parsed say. -/
 def schemaOf (objs : List Verbalization.Obj) : CSchema where
   ucs := objs.flatMap (ucOf objs)
   mcs := objs.flatMap (mcOf objs)
-  rules := keepFixed (objs.flatMap (ruleOf objs))
+  rules := keepFixed (unfixedIn (declared objs) objs) (objs.flatMap (ruleOf objs))
 
 /-! ### The schema computed once over the corpus
 
 schemaOf says what the schema is; computed as written, every quantified sentence finds the roles its noun plays by
 naming every declared reading again, so its cost is cubic in the corpus. schemaOfFast lists the declared readings once
 and the roles each noun plays once, and is the same schema (schemaOfFast_eq). -/
-
-/-- A reading's fact type name among readings already listed. -/
-def ftKeyIn (ds : List BReading) (r : BReading) : Option String := (ds.idxOf? r).map fun i => "FT" ++ Nat.repr i
 
 theorem ftKey_eq (objs : List Verbalization.Obj) (r : BReading) : ftKey objs r = ftKeyIn (declared objs) r := rfl
 
@@ -204,7 +215,7 @@ def schemaOfFast (objs : List Verbalization.Obj) : CSchema :=
   let ds := declared objs
   let rt := roleTable ds objs
   { ucs := objs.flatMap (ucOfD ds), mcs := objs.flatMap (mcOfD ds (playedIn rt)),
-    rules := keepFixed (objs.flatMap (ruleOfD ds objs)) }
+    rules := keepFixed (unfixedIn ds objs) (objs.flatMap (ruleOfD ds objs)) }
 
 theorem schemaOfFast_eq (objs : List Verbalization.Obj) : schemaOfFast objs = schemaOf objs := by
   have hu : ucOfD (declared objs) = ucOf objs := by
@@ -269,7 +280,7 @@ theorem schemaOf_WF (objs : List Verbalization.Obj) : WF (schemaOf objs) := by
         · rename_i hc
           simp only [List.mem_singleton] at hr; subst hr
           simp only [roundJoin, Bool.and_eq_true, List.isEmpty_iff, beq_iff_eq] at hc
-          exact hc.2
+          exact hc.2.1
         · simp at hr
       · simp at hr
     · simp at hr
@@ -317,7 +328,7 @@ theorem app_from_readings (S : Segmenter) (reg : Reg) (ts : List (List Verbaliza
         Finiteness.Sub M Q') ∧
       (rounds Sch.rules (P ++ I) ≤ n → Finiteness.Sub (stepSpec Sch.rules M) M) :=
   ⟨readC?_schemaOf objs, mapM_primary S ts objs hp,
-    app_from_facts_least reg _ _ (readC?_schemaOf objs) n P I h (keepFixed_fixed _)⟩
+    app_from_facts_least reg _ _ (readC?_schemaOf objs) n P I h (keepFixed_fixed _ _)⟩
 
 /-- The same over the precursor's segmentation: the vocabulary's declared nouns, longest first. -/
 theorem app_from_readings_vocabulary (V : List Words) (reg : Reg) (ts : List (List Verbalization.Tok))

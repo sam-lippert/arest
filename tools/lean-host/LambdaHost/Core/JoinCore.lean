@@ -453,6 +453,22 @@ facts or values its consequent names (derive_vals), so the rules stay among the 
 /-- Every denied leg's fact type is one no rule derives, so its population is fixed while the rules run. -/
 def DeniedFixed (R : List JRule) : Prop := ∀ r ∈ R, ∀ l ∈ r.legs, l.neg = true → ∀ r' ∈ R, r'.head ≠ l.ft
 
+/-- DeniedFixed, decided. -/
+def deniedFixedB (R : List JRule) : Bool :=
+  R.all fun r => r.legs.all fun l => !l.neg || R.all fun r' => r'.head != l.ft
+
+theorem deniedFixedB_iff (R : List JRule) : deniedFixedB R = true ↔ DeniedFixed R := by
+  simp only [deniedFixedB, DeniedFixed, List.all_eq_true, Bool.or_eq_true, Bool.not_eq_true', bne_iff_ne, ne_eq]
+  constructor
+  · intro h r hr l hl hn r' hr'
+    rcases h r hr l hl with h | h
+    · rw [hn] at h; cases h
+    · exact h r' hr'
+  · intro h r hr l hl
+    cases hn : l.neg with
+    | false => exact Or.inl rfl
+    | true => exact Or.inr (h r hr l hl hn)
+
 /-- Of each fact type a rule denies, Q holds only facts P holds. -/
 def DeniedIn (R : List JRule) (P Q : List Fact) : Prop :=
   ∀ r ∈ R, ∀ l ∈ r.legs, l.neg = true → ∀ v, (l.ft, v) ∈ Q → (l.ft, v) ∈ P

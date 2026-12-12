@@ -186,12 +186,15 @@ partial def stripComments (text : String) : String :=
       | [] => "\n\n")
 
 
-/-- A fact type's derived mark is written after its period, at the end of its line ("A has B. *", "**" or "+" for a
-derived fact type that is stored); the mark is moved before the period, where the parser reads it. -/
+/-- A fact type's derivation mark is written after its period, at the end of its line: "A has B. *" (derived) or "**"
+(derived and stored) is moved before the period, where the parser reads it as derived; "+" (partially derived: its
+facts may also be asserted) is dropped, so the fact type reads as asserted and no rule over it is derived only. -/
 def derivedMark (t : String) : String :=
-  match ["**", "*", "+"].find? fun m => t.endsWith (". " ++ m) with
-  | some m => (String.ofList (t.toList.take (t.length - m.length - 2))) ++ " *."
-  | none => t
+  let cut (m : String) := String.ofList (t.toList.take (t.length - m.length - 2))
+  if t.endsWith ". **" then cut "**" ++ " *."
+  else if t.endsWith ". *" then cut "*" ++ " *."
+  else if t.endsWith ". +" then cut "+" ++ "."
+  else t
 
 /-- The sentences of a markdown file: its prose outside code fences, headings, tables and comments, joined by
 paragraph and split where a period ends a sentence outside a quoted literal. -/
