@@ -1,6 +1,7 @@
 import LambdaHost.Core.Readings
 import LambdaHost.Core.Represent
 import LambdaHost.Core.Controls
+import LambdaHost.Core.Tenant
 import LambdaHost.Steps
 /-
 AN APPLICATION IS GENERATED FROM FACTS. The central theorem, app_from_facts, and the statements of the paper's results
@@ -35,10 +36,13 @@ The paper's results, in its order:
   Lemma 1 (Finiteness): DerivationFinite.
   Theorem 1 (State-transfer semantics): StateTransfer.
   Theorem 2 (Generated-control representation), its transition controls: TransitionControls.
+  Corollary 2 (Control-map nonredundancy): ControlMapNonredundant.
   Proposition 3 (Derivability): RepresentationDerived.
   Corollary 4 (Application-policy representability): PolicyRepresentable.
   Corollary 5 (Subscription representation): SubscriptionRepresented.
+  Proposition 4 (Store-relative tenant isolation): TenantIsolated.
   Corollary 6 (Closure under admitted extension): ExtensionClosed.
+  Corollary 7 (Enumerable host boundary): HostBoundary.
 Beside them, what the paper does not claim (its claims are semantic): that a host's runner, given a budget of steps,
 answers create as the mu does (CreateRuns), and what validation's uniqueness verdicts cost in the core's count of
 applications (VerdictCost).
@@ -58,8 +62,18 @@ population (Corollary 5). Theorem 2 is stated of the transition controls, Defini
 Definition 8 (ii), and the two together are proved over Admissibility's own model (navLinks_iff_adm, allLinks_iff_adm),
 and the links the representation shows (Proposition 3) are, where the caller may read, the fact types of the facts that
 mention the entity (Core.linksSpec). Corollary 4's authentication assertion is not stated: the forms take the caller as
-given. Proposition 2, Corollaries 1, 2, 3 and 7 and Proposition 4 are proved over models of their own
-(LambdaHost.Admissibility, LambdaHost.Finiteness, LambdaHost.Tenancy, LambdaHost.Boundary) and are not stated here.
+given. Corollary 2 is stated of the transition controls, with admissibility as the app's machine reads a population; the
+corollary over both kinds of control is Admissibility's (controlMap_nonredundant). Proposition 4 is stated of the app's
+create run by the mu at a tenant's FILE cell (Core.Tenant), which is Definition 5's create wherever the mu answers
+create, over LambdaHost.Tenancy's model of stores, with no allocator, every tenant inheriting its parent's definitions;
+a tenant carrying DEFS of its own is not stated. Corollary 7 is stated of the mu, where a host's registered functions
+are consulted only at an atom that neither DEFS, apply nor a primitive resolves, so a registration cannot shadow a
+definition or a primitive, and of the app's create and validation, which answer without registrations. The restriction
+of DEFS to its registered definitions by their origin (Definition 10, equation eq:boundary) is not stated, and neither
+is the shadowing the paper allows a certified registration; a host that runs its own code in place of a definition
+answers as the mu does by generated tests, not by proof. The boundary over definitions of any kind, compiled and
+registered, is LambdaHost.Boundary's. Proposition 2 and Corollaries 1 and 3 are proved over models of their own
+(LambdaHost.Admissibility, LambdaHost.Finiteness) and are not stated here.
 -/
 namespace Core
 open Mu Algebra
@@ -218,6 +232,19 @@ def TransitionControls (reg : Reg) (S : CSchema) : Prop :=
         navigate N du M c e = Admissibility.links (admSchema N du M) (admPop N M) c e) ∧
       (∀ c e, mayRead c M = false → navigate N du M c e = [])
 
+/-- Corollary 2 (Control-map nonredundancy), of the app's transition controls (Definition 8 (i)): over any population M,
+with admissibility as the app's machine reads M (Admissibility.Adm over admSchema and admPop, where an entity's status
+is the one its first status fact holds), a control map H authored apart from the schema that offers a caller, for an
+entity, every operationally admissible label and only such labels offers exactly the app's links, and, to a caller who
+may read M, exactly what the app's navigation offers. Where the schema makes an entity's status and a transition's event
+and target functional and M validates, as TransitionControls has it, that admissibility is Definition 8 (i)'s. The
+statement names no schema: it holds of the machine read off any population. -/
+def ControlMapNonredundant : Prop :=
+  ∀ (M : List Fact) (N : Machine) (du : Bool) (H : String → String → List String),
+    (∀ c e l, l ∈ H c e ↔ Admissibility.Adm (admSchema N du M) (admPop N M) e c l) →
+      (∀ c e l, l ∈ H c e ↔ l ∈ Admissibility.links (admSchema N du M) (admPop N M) c e) ∧
+      ∀ c e, mayRead c M = true → ∀ l, l ∈ H c e ↔ l ∈ navigate N du M c e
+
 /-- Proposition 3 (Derivability). Every component of an entity's representation for a caller (the facts that mention it,
 the population after n rounds of the rules, each uniqueness and mandatory violation, and the caller's links, which are
 the representation's navigation: where the caller may read, the fact types of the facts that mention the entity; the
@@ -287,6 +314,28 @@ def SubscriptionRepresented (reg : Reg) (S : CSchema) : Prop :=
           some (reprSpec S 0 e c (closeSpec S.rules (M ++ xs))).toV) ∧
       (validSpec S (closeSpec S.rules (M ++ xs)) = false → createWSpec S M xs = Obj.q [popObj M, F])
 
+/-- Proposition 4 (Store-relative tenant isolation), of the app's step. A tenant is a cell holding a whole store, and
+the app's step at a tenant is the mu's create over the population the tenant's FILE cell holds and the input
+(tenantCreate). After the step, every cell on a path that diverges from the tenant's is as it was, at any depth: a
+sibling tenant, its sub-tenants and the parent's other cells; so is every cell of the tenant's own store but FILE, its
+sub-tenants among them; and what the tenant's store holds depends on that store alone. Those three hold by where the
+step writes, whatever the schema and the registered functions. And the step is Definition 5's create, Theorem 1 at the
+tenant: where FILE holds a population whose facts and the input's, of each fact type the schema constrains, are pairs,
+and each fact type a uniqueness constraint spans holds fewer than 2^63 - 1 facts of the closed population, the step
+stores the closed population in FILE where it validates and leaves the store as it was where it does not, D[FILE ↦ P'']
+and D. -/
+def TenantIsolated (reg : Reg) (S : CSchema) : Prop :=
+  ∀ (root : Tenancy.Val) (t : List String) (I : List Fact),
+    (∀ q, Tenancy.Diverge t q → Tenancy.fetch (tenantCreate reg S root t I) q = Tenancy.fetch root q) ∧
+    (∀ c rest, c ≠ fileCell →
+      Tenancy.fetch (tenantCreate reg S root t I) (t ++ c :: rest) = Tenancy.fetch root (t ++ c :: rest)) ∧
+    (∀ root', Tenancy.fetch root t = Tenancy.fetch root' t →
+      Tenancy.fetch (tenantCreate reg S root t I) t = Tenancy.fetch (tenantCreate reg S root' t I) t) ∧
+    ∀ P, Tenancy.fetch root (t ++ [fileCell]) = some (popVal P) → BinOn S.binFTs (P ++ I) →
+      VerdictsFit S (closeSpec S.rules (P ++ I)) →
+      tenantCreate reg S root t I = if validSpec S (closeSpec S.rules (P ++ I)) then
+        Tenancy.update root (t ++ [fileCell]) (popVal (closeSpec S.rules (P ++ I))) else root
+
 /-- Corollary 6 (Closure under admitted extension). An extension Δ of the schema has as its violations the schema's and
 its own; admission refuses it exactly where its check fails; and an admitted one is the extended schema, well formed and
 so is the extension, whose rules deny no fact type a rule derives and whose description is accepted as it: an accepted
@@ -323,6 +372,26 @@ def ExtensionClosed (reg : Reg) (S : CSchema) : Prop :=
             designRows (extPop S Δ P I) = designRows (P ++ I) ∧
             grantRows (extPop S Δ P I) = grantRows (P ++ I) ∧
             ∀ c, mayRead c (extPop S Δ P I) = mayRead c (P ++ I))
+
+/-- Corollary 7 (Enumerable host boundary), of the mu and of the app. In the mu an atom resolves through DEFS, then
+apply, then Backus's primitives, and only then the host's registered functions (Mu.ev), so the host's functions are
+consulted only at an atom none of those resolves, and a registration cannot shadow a definition or a primitive: what the
+mu answers without registered functions it answers under every table of them, whatever DEFS holds (Den_reg). The app's
+create and validation answer without registered functions what their specifications say (createWSpec, validSpec), over a
+population and an input whose facts of each fact type the schema constrains are pairs (the population alone, for
+validation), wherever each fact type a uniqueness constraint spans holds fewer than 2^63 - 1 facts of the population
+validated, the closed one for create (VerdictsFit): those two conjuncts are Theorem 1's (StateTransfer) at the empty
+table, and with the first they give it at every table, so no registered function bears on what the mu answers of them.
+Past that bound the compiled definition theta:dedup answers nothing (Den_dedup_over), as each host's integers bound it.
+Definition 10's origin field is not modeled: in the mu a registration lies outside DEFS, so the restriction of DEFS to
+its registered definitions (eq:boundary) is not stated; and a host that runs its own code in place of a definition, the
+shadowing the paper allows a certified registration, is outside this statement. -/
+def HostBoundary (S : CSchema) : Prop :=
+  (∀ (defs : Defs) (reg : Reg) (f x v : V), Den defs (fun _ => none) f x = some v → Den defs reg f x = some v) ∧
+  (∀ P I : List Fact, BinOn S.binFTs (P ++ I) → VerdictsFit S (closeSpec S.rules (P ++ I)) →
+    Den dedupTable (fun _ => none) (createWV S) (Obj.q [popObj P, popObj I]).toV = some (createWSpec S P I).toV) ∧
+  ∀ P : List Fact, BinOn S.binFTs P → VerdictsFit S P →
+    Den dedupTable (fun _ => none) (validF S).toV (popObj P).toV = some (tv (validSpec S P)).toV
 
 /-- Beside the paper's results: how a host runs the app's create. Over a population and an input whose facts of each
 fact type the schema constrains are pairs, a run with a budget of steps answers what the mu answers of create
@@ -385,6 +454,12 @@ theorem transitionControls_of_facts (reg : Reg) (Q : List Fact) (S : CSchema) (h
     TransitionControls reg S :=
   fun P I N du h hst hev hto => controls_mu reg S (readC?_sound hQ).2.2 P I N h hst hev hto du
 
+theorem controlMapNonredundant : ControlMapNonredundant :=
+  fun M N du H hH => by
+    have hl : ∀ c e l, l ∈ H c e ↔ l ∈ Admissibility.links (admSchema N du M) (admPop N M) c e :=
+      fun c e l => by rw [hH, Admissibility.links_iff_adm]
+    exact ⟨hl, fun c e hr l => by rw [hl]; simp [navigate, hr]⟩
+
 theorem representationDerived_of_facts (reg : Reg) (Q : List Fact) (S : CSchema) (hQ : readC? Q = some S) :
     RepresentationDerived reg S :=
   have hS := (readC?_sound hQ).2.2
@@ -403,10 +478,22 @@ theorem subscriptionRepresented_of_facts (reg : Reg) (Q : List Fact) (S : CSchem
     SubscriptionRepresented reg S :=
   fun M xs hM hxs => subscription reg S (readC?_sound hQ).2.2 M xs hM hxs
 
+theorem tenantIsolated_of_facts (reg : Reg) (Q : List Fact) (S : CSchema) (hQ : readC? Q = some S) :
+    TenantIsolated reg S :=
+  fun root t I => ⟨fun q h => tenant_isolated reg S root t I q (Tenancy.diverge_append h [fileCell]),
+    fun c rest hc => tenant_isolated reg S root t I _ ⟨t, fileCell, c, [], rest, rfl, rfl, Ne.symm hc⟩,
+    fun root' h => tenant_own reg S root root' t I h,
+    fun P hP h hR => tenant_commits reg S (readC?_sound hQ).2.2 root t I P hP h hR⟩
+
 theorem extensionClosed (reg : Reg) (S : CSchema) : ExtensionClosed reg S :=
   fun Δ => ⟨extend_viol S Δ, fun P I => ⟨admit_refuses S Δ P I, fun S' ha => by
     obtain ⟨h1, h2, h3, h4, h5⟩ := admit_commits reg S Δ P I S' ha
     exact ⟨h1, h2, h3, h4, readC?_describeC S' h3, h5⟩⟩⟩
+
+theorem hostBoundary_of_facts (Q : List Fact) (S : CSchema) (hQ : readC? Q = some S) : HostBoundary S :=
+  have hS := (readC?_sound hQ).2.2
+  ⟨fun defs reg _ _ _ h => Den_reg defs reg h, fun P I h hR => createW_lambda _ S hS P I h hR,
+    fun P h hR => (validate_mu _ S hS P h hR).1⟩
 
 theorem createRuns_of_facts (reg : Reg) (Q : List Fact) (S : CSchema) (hQ : readC? Q = some S) : CreateRuns reg S :=
   fun P I h hR => Steps.runs_of_Den (createW_lambda reg S (readC?_sound hQ).2.2 P I h hR)
@@ -419,20 +506,21 @@ theorem verdictCost_of_facts (Q : List Fact) (S : CSchema) (hQ : readC? Q = some
 
 /-- AN APPLICATION IS GENERATED FROM FACTS. A schema is facts, and readings are facts (SchemaIsFacts,
 ReadingsCanonical); and for the schema S read off any accepted schema population, S and the app it compiles to, run by
-lambda's own mu over lambda/base's definitions, meet Lemma 1, Theorem 1, Theorem 2's transition controls, Proposition 3
-and Corollaries 4, 5 and 6, as stated above; beside them, a host's runner answers create as the mu does, and each
-uniqueness verdict takes applications linear in the population in Core.Cost's count, which counts a dedup as one
-application. An extension the app admits is an accepted schema again (Corollary 6), so all of this holds of it too. -/
+lambda's own mu over lambda/base's definitions, meet Lemma 1, Theorem 1, Theorem 2's transition controls, Corollary 2,
+Proposition 3, Corollaries 4 and 5, Proposition 4 and Corollaries 6 and 7, as stated above; beside them, a host's runner
+answers create as the mu does, and each uniqueness verdict takes applications linear in the population in Core.Cost's
+count, which counts a dedup as one application. An extension the app admits is an accepted schema again (Corollary 6),
+so all of this holds of it too. -/
 theorem app_from_facts (reg : Reg) :
     SchemaIsFacts ∧ (∀ Sg, ReadingsCanonical Sg) ∧
       ∀ (Q : List Fact) (S : CSchema), readC? Q = some S →
-        DerivationFinite S ∧ StateTransfer reg S ∧ TransitionControls reg S ∧ RepresentationDerived reg S ∧
-          PolicyRepresentable reg S ∧ SubscriptionRepresented reg S ∧ ExtensionClosed reg S ∧ CreateRuns reg S ∧
-          VerdictCost S :=
+        DerivationFinite S ∧ StateTransfer reg S ∧ TransitionControls reg S ∧ ControlMapNonredundant ∧
+          RepresentationDerived reg S ∧ PolicyRepresentable reg S ∧ SubscriptionRepresented reg S ∧
+          TenantIsolated reg S ∧ ExtensionClosed reg S ∧ HostBoundary S ∧ CreateRuns reg S ∧ VerdictCost S :=
   ⟨schemaIsFacts, readingsCanonical, fun Q S hQ =>
     ⟨derivationFinite_of_facts Q S hQ, stateTransfer_of_facts reg Q S hQ, transitionControls_of_facts reg Q S hQ,
-      representationDerived_of_facts reg Q S hQ, policyRepresentable_of_facts reg Q S hQ,
-      subscriptionRepresented_of_facts reg Q S hQ, extensionClosed reg S, createRuns_of_facts reg Q S hQ,
-      verdictCost_of_facts Q S hQ⟩⟩
+      controlMapNonredundant, representationDerived_of_facts reg Q S hQ, policyRepresentable_of_facts reg Q S hQ,
+      subscriptionRepresented_of_facts reg Q S hQ, tenantIsolated_of_facts reg Q S hQ, extensionClosed reg S,
+      hostBoundary_of_facts Q S hQ, createRuns_of_facts reg Q S hQ, verdictCost_of_facts Q S hQ⟩⟩
 
 end Core

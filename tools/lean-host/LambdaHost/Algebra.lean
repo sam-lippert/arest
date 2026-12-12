@@ -5,13 +5,15 @@ THE ALGEBRA OF PROGRAMS OVER LAMBDA'S OWN MU (Backus 1978, sections 11 to 13).
 
 The meaning. `den n f x` is the runner's own evaluator, `Mu.ev`, at fuel n over Except String, its tick a step that
 counts nothing (LambdaHost.Steps counts them), an error (bottom with its reason) read as ⊥: the n-th approximation of
-Backus 12.8, total because fuel bounds every application and every WHILE. It is not a model of the mu; it is the mu,
-the same Lean definition the hosts' test runs apply (over ExceptT String IO, with the platform's registrations,
-there), here with registrations that answer without effects (`Reg`). More fuel never takes an answer away nor changes
-it (ev_mono, over the mu's every branch: its primitives, its loops compose, fold and iterate, ALPHA's mapM, a
-definition's tryCatch); so the approximations rise in Backus's ordering (`Le`: ⊥, or the same answer; den_mono,
-den_le), the limit is well defined (den_unique), and it is the meaning: `Den f x = some v` exactly where some fuel
-reaches v (Den_eq_some), ⊥ exactly where none does (Den_eq_none).
+Backus 12.8, total because fuel bounds every application and every WHILE. It is not a model of the mu; it is the mu, the
+same Lean definition the hosts' test runs apply (over ExceptT String IO, with the platform's registrations, there), here
+with registrations that answer without effects (`Reg`). More fuel never takes an answer away nor changes it (ev_mono,
+over the mu's every branch: its primitives, its loops compose, fold and iterate, ALPHA's mapM, a definition's tryCatch);
+so the approximations rise in Backus's ordering (`Le`: ⊥, or the same answer; den_mono, den_le), the limit is well
+defined (den_unique), and it is the meaning: `Den f x = some v` exactly where some fuel reaches v (Den_eq_some), ⊥
+exactly where none does (Den_eq_none). The host's registered functions are consulted only at an atom that neither DEFS,
+apply nor a primitive resolves, so what the mu answers without them it answers under every table of them (ev_reg,
+Den_reg).
 
 Its forms, at the limit, each from the mu's own code: a number selects (Den_sel, select_defined), a defined atom is
 its definition (Den_def), any other atom is Backus's primitive as Mu.prim writes it (Den_prim), apply applies
@@ -212,6 +214,53 @@ theorem ev_mono : ∀ n f x, ELe (evE defs reg n f x) (evE defs reg (n + 1) f x)
                 exact nomatch hv
               · exact fold_mono ih _ _ _ _
             · exact iterate_mono ih _ _ _ _ (by omega) _
+            · exact ELe.refl _
+        · exact ih _ _
+
+/-- What the mu answers without registered functions it answers under every table of them: an atom resolves through
+DEFS, then apply, then Backus's primitives, and only then the host's table, so the host's functions are consulted only
+at an atom none of those resolves, where the mu without them fails. -/
+theorem ev_reg : ∀ n f x, ELe (evE defs (fun _ => none) n f x) (evE defs reg n f x)
+  | 0, _, _ => ELe.error _ _
+  | n + 1, f, x => by
+    have ih : ∀ f x, ELe (evE defs (fun _ => none) n f x) (evE defs reg n f x) := ev_reg n
+    unfold evE
+    cases f with
+    | n i =>
+      rw [ev.eq_2, ev.eq_2]
+      exact ELe.refl _
+    | s name =>
+      rw [ev.eq_3, ev.eq_3]
+      refine ELe.bind (ELe.refl _) fun _ => ?_
+      split
+      · exact ELe.tryCatch (ih _ _) (traced_error _)
+      · split
+        · exact ELe.bind (ELe.refl _) fun p => by cases p; exact ih _ _
+        · split
+          · exact ELe.refl _
+          · intro v hv
+            exact nomatch hv
+    | q form =>
+      rw [ev.eq_4, ev.eq_4]
+      refine ELe.bind (ELe.refl _) fun _ => ?_
+      split
+      · intro v hv
+        exact nomatch hv
+      · dsimp only
+        split
+        · split
+          · exact ih _ _
+          · split
+            · exact compose_mono ih _ _ _
+            · exact ELe.bind (ih _ _) fun _ => by split <;> exact ih _ _
+            · exact ELe.bind (ELe.refl _) fun _ =>
+                ELe.bind (ELe.mapM_array (fun _ => ih _ _) _) fun _ => ELe.refl _
+            · refine ELe.bind (ELe.refl _) fun _ => ?_
+              split
+              · intro v hv
+                exact nomatch hv
+              · exact fold_mono ih _ _ _ _
+            · exact iterate_mono ih _ _ _ _ (Nat.le_refl _) _
             · exact ELe.refl _
         · exact ih _ _
 
@@ -685,6 +734,12 @@ theorem Den_eq_none {f x : V} : Den defs reg f x = none ↔ ∀ n, den defs reg 
       obtain ⟨n, hn⟩ := (Den_eq_some defs reg).mp hd
       rw [h n] at hn
       exact nomatch hn
+
+/-- The host's functions bear only where DEFS, apply and Backus's primitives leave f at x without a meaning: a meaning f
+has at x without registered functions is its meaning under every table of them (ev_reg). -/
+theorem Den_reg {f x v : V} (h : Den defs (fun _ => none) f x = some v) : Den defs reg f x = some v := by
+  obtain ⟨n, hn⟩ := (Den_eq_some defs _).mp h
+  exact (Den_eq_some defs reg).mpr ⟨n, toOption_eq_some.mpr (ev_reg defs reg n f x v (toOption_eq_some.mp hn))⟩
 
 theorem den_le_Den (n : Nat) (f x : V) : Le (den defs reg n f x) (Den defs reg f x) :=
   fun _ h => (Den_eq_some defs reg).mpr ⟨n, h⟩
