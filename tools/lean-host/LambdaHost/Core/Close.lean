@@ -464,6 +464,26 @@ theorem validSpec_same (S : CSchema) {A B : List Fact} (h : Same A B) : validSpe
       fun h' m hm' => (hm m hm').symm ▸ h' m hm'⟩)
   simp only [validSpec, e1, e2]
 
+/-- Closing stops at its first closed population: any two numbers of rounds that close s give the same population. -/
+theorem closeN_closed_eq (R : List Join.JRule) : ∀ k m s, (newSpec R (closeN R k s)).isEmpty = true →
+    (newSpec R (closeN R m s)).isEmpty = true → closeN R k s = closeN R m s
+  | 0, 0, _, _, _ => rfl
+  | 0, m + 1, s, hk, _ => by simp only [closeN] at hk ⊢; simp [hk]
+  | k + 1, 0, s, _, hm => by simp only [closeN] at hm ⊢; simp [hm]
+  | k + 1, m + 1, s, hk, hm => by
+    unfold closeN at hk hm ⊢
+    split
+    · rfl
+    · rename_i he
+      simp only [he, Bool.false_eq_true, ↓reduceIte] at hk hm ⊢
+      exact closeN_closed_eq R k m _ hk hm
+
+/-- Closing is any number of rounds that closes the population: so it may be computed with any such number, the
+candidates uncounted. -/
+theorem closeSpec_eq (R : List Join.JRule) (hR : RulesWF R) (P : List Fact) (k : Nat)
+    (hk : (newSpec R (closeN R k P)).isEmpty = true) : closeSpec R P = closeN R k P :=
+  closeN_closed_eq R _ k P (close_closed R hR P) hk
+
 /-! ### Create, closing -/
 
 /-- The commit over ⟨derived population, population⟩: the first and T where it validates, else the second and F. -/
@@ -491,6 +511,13 @@ def createWLambda (S : CSchema) : String := vLambda (createWV S)
 def createWSpec (S : CSchema) (P I : List Fact) : Obj :=
   let C := closeSpec S.rules (P ++ I)
   if validSpec S C then .q [popObj C, T] else .q [popObj P, F]
+
+/-- createWSpec, computed with k rounds where they close the population and the input. -/
+theorem createWSpec_eq (S : CSchema) (hR : RulesWF S.rules) (P I : List Fact) (k : Nat)
+    (hk : (newSpec S.rules (closeN S.rules k (P ++ I))).isEmpty = true) :
+    createWSpec S P I = let C := closeN S.rules k (P ++ I)
+      if validSpec S C then .q [popObj C, T] else .q [popObj P, F] := by
+  simp only [createWSpec, closeSpec_eq S.rules hR (P ++ I) k hk]
 
 theorem commit_correct (S : CSchema) (hS : WF S) (C P : List Fact) (h : BinOn S.binFTs C) :
     evF (commitF S) (.q [popObj C, popObj P]) =

@@ -379,7 +379,10 @@ def main (args : List String) : IO UInt32 := do
       let denied := r.legs.filter fun l => l.neg && (unf.contains l.ft || pre.any (·.head == l.ft))
       IO.println (s!"UNFIXED\t{words r.head}\t" ++ " | ".intercalate (denied.map fun l => words l.ft))
   if let some path ← IO.getEnv "CENSUS_EMIT" then
-    let spec := Core.createWSpec sch [] []
+    -- createWSpec computed with as many rounds as close the population (Core.createWSpec_eq), not the candidates' count
+    let C := Core.closeN sch.rules 100000 []
+    if !(Core.newSpec sch.rules C).isEmpty then throw (IO.userError "closing did not close in 100000 rounds")
+    let spec : Core.Obj := if Core.validSpec sch C then .q [Core.popObj C, Core.T] else .q [Core.popObj [], Core.F]
     let x : Core.Obj := .q [Core.popObj [], Core.popObj []]
     IO.FS.writeFile path (s!"DEF(\"app:create\",\n    {Core.createWLambda sch});\n" ++
       s!"DEF(\"test:app_create_empty\",\n    S(A(\"COMP\"), A(\"eq\"), S(A(\"CONS\"), S(A(\"COMP\"), A(\"app:create\"), " ++
