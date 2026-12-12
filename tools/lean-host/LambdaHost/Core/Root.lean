@@ -3,7 +3,7 @@ import LambdaHost.Core.Fixpoint
 import LambdaHost.Core.Close
 import Std.Data.String.ToNat
 /-
-AN APP IS DERIVED FROM FACTS. A schema is itself a population, of the metaschema's fact types: each uniqueness
+A SCHEMA IS FACTS. A schema is itself a population, of the metaschema's fact types: each uniqueness
 constraint, mandatory constraint and rule is facts (describeC). It is held apart from the population the app runs
 over, as the store's schema cells are from its business cells, so its facts need not be binary and its fact type names
 do not meet the app's. A schema population is read by readC?: it is accepted where it holds facts of the metaschema's
@@ -12,14 +12,9 @@ that schema is well formed; it is refused otherwise, so a fact the reading would
 constraint, two constraints under one name, a position that is no numeral) is a refusal, not a different schema.
 Every well-formed schema is read back from its own description (readC?_describeC).
 
-The app is what an accepted schema population compiles to (createF of what was read): run by lambda's own mu over
-lambda/base's definitions, it commits exactly the derived population when that validates and otherwise answers the
-population as it was (app_from_facts). Run with as many rounds as there are candidate facts, the population it commits
-is below every set above the population and the input that a round leaves as it is and that holds, of each fact type
-a rule denies, only their facts; so where a round adds nothing to it, it is the least such model of the rules, the
-least model where every leg is said, and from the bound Lemma 1 counts from the facts on it is always one, where every
-denied leg's fact type is one no rule derives (app_from_facts_least). Nothing of the app is given but facts: its schema is read off them, its command is compiled
-from what was read, and the evaluator is the one the hosts run.
+The app is what an accepted schema population compiles to (createF of what was read), as lambda objects run by lambda's
+own mu over lambda/base's definitions: nothing of it is given but facts, since its schema is read off them and its
+command is compiled from what was read. What that app is, the paper's results, is stated and proved in Core.App.
 
 Each element of the schema is named by its index among its kind, written as a numeral (Nat.repr), and every fact about
 it leads with that name; positions are numerals too. A fact type of the metaschema holds the facts of one kind only, so
@@ -49,7 +44,8 @@ def ucFacts (i : Nat) (u : String × List Nat) : List Fact :=
 
 /-- A mandatory constraint as facts: the role it is over, then each role whose players it covers. -/
 def mcFacts (i : Nat) (m : List (String × Nat) × String × Nat) : List Fact :=
-  (mcOverRole, [Nat.repr i, m.2.1, Nat.repr m.2.2]) :: m.1.map fun fp => (mcCoversRole, [Nat.repr i, fp.1, Nat.repr fp.2])
+  (mcOverRole, [Nat.repr i, m.2.1, Nat.repr m.2.2]) ::
+    m.1.map fun fp => (mcCoversRole, [Nat.repr i, fp.1, Nat.repr fp.2])
 
 /-- A rule's argument as two cells: a variable's number, or a value. -/
 def argCells : Join.Arg → List String
@@ -202,12 +198,14 @@ theorem ofType_ruleDerives (S : CSchema) :
 
 theorem ofType_ruleLeg (S : CSchema) :
     ofType (describeC S) ruleLeg =
-      S.rules.zipIdx.flatMap fun (r, i) => r.legs.map fun l => Nat.repr i :: l.ft :: negTag l.neg :: l.args.flatMap argCells := by
+      S.rules.zipIdx.flatMap fun (r, i) =>
+        r.legs.map fun l => Nat.repr i :: l.ft :: negTag l.neg :: l.args.flatMap argCells := by
   rw [ofType_describeC]; simp [ofType]
 
 theorem ofType_ruleCmp (S : CSchema) :
     ofType (describeC S) ruleCmp =
-      S.rules.zipIdx.flatMap fun (r, i) => r.cmps.map fun c => Nat.repr i :: opTag c.op :: (argCells c.a ++ argCells c.b) := by
+      S.rules.zipIdx.flatMap fun (r, i) =>
+        r.cmps.map fun c => Nat.repr i :: opTag c.op :: (argCells c.a ++ argCells c.b) := by
   rw [ofType_describeC]; simp [ofType]
 
 end names
@@ -315,58 +313,5 @@ theorem readC?_describeC (S : CSchema) (hS : WF S) : readC? (describeC S) = some
     exact ⟨describeC_metaFTs S, fun _ _ => List.Perm.refl _⟩
   unfold readC?
   simp only [readC_describeC, hd, (wfB_iff S).mpr hS, and_self, ↓reduceIte]
-
-/-! ## The root -/
-
-/-- An app is derived from facts: an accepted schema population compiles to a command that lambda's own mu, over
-lambda/base's definitions, runs to exactly Theorem 1's answer for the schema read. -/
-theorem app_from_facts (reg : Reg) (Q : List Fact) (S : CSchema) (hQ : readC? Q = some S) (n : Nat)
-    (P I : List Fact) (h : BinOn S.binFTs (P ++ I)) :
-    Den coreTable reg (createF S n).toV (Obj.q [popObj P, popObj I]).toV = some (createSpec S n P I).toV :=
-  create_lambda reg S (readC?_sound hQ).2.2 n P I h
-
-/-- The root. An app is derived from facts: the schema read off an accepted schema population, compiled, and run by
-lambda's own mu for any number of rounds, answers Theorem 1's answer; the population that answer commits, where it
-commits, holds the population and the input and lies below every set above them that a round leaves as it is, so where
-a round adds nothing to it it is the least model of the schema's rules, and from the bound Lemma 1 counts on it always
-is one: that, where every denied leg's fact type is one no rule derives (Join.DeniedFixed), the sets compared being
-those that hold, of each fact type a rule denies, only the population's and the input's facts. Every
-well-formed schema's description is accepted (readC?_describeC), so no app is out of its reach. -/
-theorem app_from_facts_least (reg : Reg) (Q : List Fact) (S : CSchema) (hQ : readC? Q = some S) (n : Nat)
-    (P I : List Fact) (h : BinOn S.binFTs (P ++ I)) (hok : Join.DeniedFixed S.rules) :
-    let M := iterSpec S.rules n (P ++ I)
-    Den coreTable reg (createF S n).toV (Obj.q [popObj P, popObj I]).toV = some (createSpec S n P I).toV ∧
-      createSpec S n P I = (if validSpec S M then Obj.q [popObj M, T] else Obj.q [popObj P, F]) ∧
-      Finiteness.Sub (P ++ I) M ∧
-      (∀ Q', Finiteness.Sub (P ++ I) Q' → Join.DeniedIn S.rules (P ++ I) Q' → Finiteness.Sub (stepSpec S.rules Q') Q' →
-        Finiteness.Sub M Q') ∧
-      (rounds S.rules (P ++ I) ≤ n → Finiteness.Sub (stepSpec S.rules M) M) :=
-  ⟨app_from_facts reg Q S hQ n P I h, rfl, (iterSpec_least S.rules (P ++ I) n).1, (iterSpec_least S.rules (P ++ I) n).2,
-    iterSpec_fixed S.rules hok (readC?_sound hQ).2.2.2.2 (P ++ I) n⟩
-
-/-- The root, closing. The schema read off an accepted schema population, compiled with lambda's WHILE in place of a
-number of rounds, is run by lambda's own mu to the closed population and T where that validates, and to the
-population as it was and F otherwise, with no round count to choose. The closed population holds the population and
-the input, a round adds nothing to it, and it lies below every set above them that a round leaves as it is and that
-holds, of each fact type a rule denies, only the population's and the input's facts; where no rule derives a fact type
-a rule denies it is such a set itself, so it is the least one. From Lemma 1's bound on, whatever the rules deny, it
-holds exactly the facts the root's iterate holds, and it validates exactly where that does, so it commits exactly
-where the root's create does. -/
-theorem app_closes (reg : Reg) (Q : List Fact) (S : CSchema) (hQ : readC? Q = some S)
-    (P I : List Fact) (h : BinOn S.binFTs (P ++ I)) :
-    let C := closeSpec S.rules (P ++ I)
-    Den coreTable reg (createWV S) (Obj.q [popObj P, popObj I]).toV = some (createWSpec S P I).toV ∧
-      createWSpec S P I = (if validSpec S C then Obj.q [popObj C, T] else Obj.q [popObj P, F]) ∧
-      Finiteness.Sub (P ++ I) C ∧ Finiteness.Sub (stepSpec S.rules C) C ∧
-      (∀ Q', Finiteness.Sub (P ++ I) Q' → Join.DeniedIn S.rules (P ++ I) Q' → Finiteness.Sub (stepSpec S.rules Q') Q' →
-        Finiteness.Sub C Q') ∧
-      (Join.DeniedFixed S.rules → Join.DeniedIn S.rules (P ++ I) C) ∧
-      (∀ n, rounds S.rules (P ++ I) ≤ n →
-        Same C (iterSpec S.rules n (P ++ I)) ∧ validSpec S C = validSpec S (iterSpec S.rules n (P ++ I))) := by
-  have hS := (readC?_sound hQ).2.2
-  have hc := close_least S.rules hS.2.2 (P ++ I)
-  exact ⟨createW_mu coreTable_defs S hS P I h, rfl, hc.1, hc.2.1, hc.2.2.1,
-    hc.2.2.2, fun n hn => ⟨close_iter S.rules hS.2.2 (P ++ I) n hn,
-      validSpec_same S (close_iter S.rules hS.2.2 (P ++ I) n hn)⟩⟩
 
 end Core

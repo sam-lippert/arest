@@ -1,37 +1,39 @@
 import LambdaHost.Core.Root
 import LambdaHost.Core.Join
 /-
-AN APP IS DERIVED FROM READINGS. The root (Core.app_from_facts_least) starts from a schema population; this module
-starts one step earlier, from sentences. A sentence is parsed by Proposition 1's parser (Verbalization.parse, over any
-segmentation that splits a well-formed reading back into it), the objects parsed are written as the metaschema's
-facts (describeC of schemaOf), and that population is accepted and is the app's schema, so the root applies to it.
-The app depends on the objects parsed only, and each is what its own primary reading parses to (Proposition 1's round
-trip), so a sentence and its primary reading give one app.
+AN APP IS DERIVED FROM READINGS. The results the central theorem gathers (Core.app_from_facts) are stated of the schema
+an accepted schema population reads; this module is the step before, from sentences. A sentence is parsed by Proposition
+1's parser (Verbalization.parse, over any segmentation that splits a well-formed reading back into it and a noun
+followed by text back into the two), the objects parsed are written as the metaschema's facts (describeC of schemaOf),
+and that population is accepted as their schema, so the central theorem's results hold of the app it compiles to
+(Core.ReadingsCanonical states this). The app depends on the objects parsed only, and each is what its own primary
+reading parses to (Proposition 1's round trip), so a sentence and its primary reading give one app.
 
 What a sentence contributes. A fact type is a declared reading (a fact-type sentence), named by where it is first
 declared, so two declared readings never share a name. Of the families Proposition 1 admits, the core compiles three,
 each only where the readings it names are declared fact types and the one it constrains or derives is binary, and the
 rest contribute nothing to the app here:
   - uniqueness: "Each A pred at most one B" and "Each A pred exactly one B", and a frequency whose most is one
-    ("at most 1", "between 0 and 1", "between 1 and 1"), span the reading's first role; "Each A, B combination occurs at most once in the population of" a binary reading
-    whose nouns are A and B spans both;
+    ("at most 1", "between 0 and 1", "between 1 and 1"), span the reading's first role; "Each A, B combination occurs
+    at most once in the population of" a binary reading whose nouns are A and B spans both;
   - mandatory: "Each A pred exactly one B", "… at least one B", "… some B", and a frequency whose least is one or more
     ("at least n", "between n and m" with n at least one), oblige every A, an object that plays a role an asserted
-    binary fact type gives A, to play the reading's first role; where A plays no such role the sentence adds nothing;
+    binary fact type declared in a single reading gives A (one declared with alternate readings gives A none here), to
+    play the reading's first role; where A plays no such role the sentence adds nothing;
   - a rule whose consequent is a declared derived binary fact type, not also declared asserted, compiled to a join
     (Join.jruleOf): each antecedent a leg, said or denied, its role terms the join's variables and its quoted values
     selections, or a comparison of two values ("Timestamp1 < Timestamp2", "is at most"); and a rule over bare nouns
     whose two said antecedents chain the consequent's nouns in either order (A q C if A p B and B r C, or if B r C and A
     p B). Of those, the rules kept are those with no leg over an object type's population and whose denied antecedents
     each read a fact type no parsed rule concludes and no sentence declares derived (keepFixed), so what a rule denies
-    is the population's while the rules run and the root's model is theirs. "if" and "if and only if" derive alike.
+    is the population's while the rules run and the rules' model is theirs. "if" and "if and only if" derive alike.
 Of a frequency only the uniqueness or mandatory it implies is compiled, not its counts. A sentence in a reading no
 fact-type sentence declares (an inverse reading among them, and a quantifier over a reading whose role binds a hyphened
 adjective, which Proposition 1 does not cover either), a deontic sentence, a ring, a value, subtype or choice
 constraint, a rule over bare nouns of other shape, a rule over an asserted consequent (a subset or equality constraint
 that rejects rather than fills), a rule with a leg over an object type's population, a rule denying a fact type a rule
 concludes or a sentence declares derived, and a constraint over, or a rule concluding, a fact type that is not binary
-are not yet compiled by the core, so the theorem here is silent about them.
+are not compiled by the core: they give the schema nothing, so no result the central theorem gathers speaks of them.
 -/
 namespace Core
 open Mu Algebra
@@ -313,35 +315,5 @@ theorem mapM_primary (S : Segmenter) :
     obtain ⟨o, ho, os, hos, rfl⟩ := h
     simp only [List.map_cons, List.mapM_cons, parse_primary S ho, mapM_primary S ts os hos,
       Option.bind_eq_bind, Option.bind_some, Option.pure_def]
-
-/-- The root from readings. Sentences that parse, under any segmentation Proposition 1 admits, give a schema
-population that is accepted and read back as their schema; compiled, that app runs under lambda's own mu to Theorem
-1's answer and commits the least model of its rules among the populations that hold, of each fact type a rule
-denies, only the facts given, as the root says; and the sentences' primary readings parse to
-the same objects, so a reading and its primary reading give one app. -/
-theorem app_from_readings (S : Segmenter) (reg : Reg) (ts : List (List Verbalization.Tok))
-    (objs : List Verbalization.Obj) (hp : ts.mapM (Verbalization.parse S) = some objs) (n : Nat)
-    (P I : List Fact) (h : BinOn (schemaOf objs).binFTs (P ++ I)) :
-    let Sch := schemaOf objs
-    let M := iterSpec Sch.rules n (P ++ I)
-    readC? (describeC Sch) = some Sch ∧
-      (objs.map Verbalization.verbalize).mapM (Verbalization.parse S) = some objs ∧
-      Den coreTable reg (createF Sch n).toV (Obj.q [popObj P, popObj I]).toV = some (createSpec Sch n P I).toV ∧
-      createSpec Sch n P I = (if validSpec Sch M then Obj.q [popObj M, T] else Obj.q [popObj P, F]) ∧
-      Finiteness.Sub (P ++ I) M ∧
-      (∀ Q', Finiteness.Sub (P ++ I) Q' → Join.DeniedIn Sch.rules (P ++ I) Q' → Finiteness.Sub (stepSpec Sch.rules Q') Q' →
-        Finiteness.Sub M Q') ∧
-      (rounds Sch.rules (P ++ I) ≤ n → Finiteness.Sub (stepSpec Sch.rules M) M) :=
-  ⟨readC?_schemaOf objs, mapM_primary S ts objs hp,
-    app_from_facts_least reg _ _ (readC?_schemaOf objs) n P I h (keepFixed_fixed _ _)⟩
-
-/-- The same over the precursor's segmentation: the vocabulary's declared nouns, longest first. -/
-theorem app_from_readings_vocabulary (V : List Words) (reg : Reg) (ts : List (List Verbalization.Tok))
-    (objs : List Verbalization.Obj) (hp : ts.mapM (Verbalization.parse (Verbalization.vocabulary V)) = some objs)
-    (n : Nat) (P I : List Fact) (h : BinOn (schemaOf objs).binFTs (P ++ I)) :
-    readC? (describeC (schemaOf objs)) = some (schemaOf objs) ∧
-      Den coreTable reg (createF (schemaOf objs) n).toV (Obj.q [popObj P, popObj I]).toV =
-        some (createSpec (schemaOf objs) n P I).toV :=
-  ⟨readC?_schemaOf objs, app_from_facts reg _ _ (readC?_schemaOf objs) n P I h⟩
 
 end Core

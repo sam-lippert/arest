@@ -4,17 +4,17 @@ import LambdaHost.Verbalization
 A PARSED RULE AS A JOIN. Core.JoinCore says what a rule as a join (JRule) means; this module compiles a parsed FORML 2
 rule (Verbalization.Obj.drule) into one.
 
-jruleOf compiles a parsed rule: its atoms' readings name the fact types (ftKey, or an alternate reading's
-primary with its roles placed), each term's noun and subscript name its variable, and a quoted value is a value. An
-atom that says one instance is another ("that Patient is some Person") joins the two terms as one variable
-and is a leg over the more specific noun's population: an instance is an instance of its type and of every supertype,
-and every instance is an Object Type Instance, so where the two nouns are related by subtyping, or one is Object Type
-Instance, being both is being in the more specific one. An object type's population is the leg's fact type, a fact
-for each instance (typeKey). An antecedent in a reading no fact type declares, saying a comparison between two roles
-("Timestamp1 < Timestamp2", "is at most", "exceeds"), is a comparison the assignment's values must satisfy, and a
-denied one is the complement; values compare as numbers where both are decimal numerals of at most eighteen digits, else as text. The said
-antecedents are joined first and the denied ones after, so a denied antecedent reads the terms the said ones bind, and
-a term only it names is any value ("it is not true that A has some B").
+jruleOf compiles a parsed rule: its atoms' readings name the fact types (ftKey, or an alternate reading's primary with
+its roles placed), each term's noun and subscript name its variable, and a quoted value is a value. An atom that says
+one instance is another ("that Patient is some Person") joins the two terms as one variable and is a leg over the more
+specific noun's population: an instance is an instance of its type and of every supertype, and every instance is an
+Object Type Instance, so where the two nouns are related by subtyping, or one is Object Type Instance, being both is
+being in the more specific one. An object type's population is the leg's fact type, a fact for each instance (typeKey).
+An antecedent in a reading no fact type declares, saying a comparison between two roles ("Timestamp1 < Timestamp2", "is
+at most", "exceeds"), is a comparison the assignment's values must satisfy, and a denied one is the complement; values
+compare as numbers where both are decimal numerals of at most eighteen digits, else as text. The said antecedents are
+joined first and the denied ones after, so a denied antecedent reads the terms the said ones bind, and a term only it
+names is any value ("it is not true that A has some B").
 -/
 namespace Core
 open Verbalization (BReading)
@@ -109,7 +109,8 @@ theorem toPrim_toAlt {β : Type} [Inhabited β] {n : Nat} {p q : List Nat} (h : 
 arity, the one placed in the primary's order, and saying that fact in the alternate gives the values back. -/
 theorem alt_fact {β : Type} [Inhabited β] {n : Nat} {p q : List Nat} (h : permB n p q = true) {vs : List β}
     (hv : vs.length = n) :
-    toAlt p (toPrim q vs) = vs ∧ (toPrim q vs).length = n ∧ ∀ f : List β, f.length = n → toAlt p f = vs → f = toPrim q vs := by
+    toAlt p (toPrim q vs) = vs ∧ (toPrim q vs).length = n ∧
+      ∀ f : List β, f.length = n → toAlt p f = vs → f = toPrim q vs := by
   obtain ⟨_, hq, _, _⟩ := permB_spec h
   refine ⟨toAlt_toPrim h hv, by simp [toPrim, hq], ?_⟩
   intro f hf e
@@ -136,6 +137,21 @@ def permOf (prim alt : Verbalization.BReading) : Option (List Nat × List Nat) :
     let q := (List.range n).map p.idxOf
     if permB n p q && (List.range n).all (fun k => (nounsOf alt)[k]? == (p[k]?.bind fun j => (nounsOf prim)[j]?))
     then some (p, q) else none
+
+/-- The placement permOf answers is a pair of inverse permutations of the primary's roles. -/
+theorem permOf_permB {prim alt : Verbalization.BReading} {p q : List Nat} (h : permOf prim alt = some (p, q)) :
+    permB (nounsOf prim).length p q = true := by
+  unfold permOf at h
+  split at h
+  · cases h
+  · rename_i p' _
+    simp only at h
+    split at h
+    · rename_i hc
+      simp only [Option.some.injEq, Prod.mk.injEq] at h
+      obtain ⟨rfl, rfl⟩ := h
+      exact ((Bool.and_eq_true _ _).mp hc).1
+    · cases h
 
 /-- A reading's fact type, with the placement when it is an alternate. -/
 def resolve (objs : List Verbalization.Obj) (r : Verbalization.BReading) :
@@ -175,7 +191,8 @@ def subPairs (objs : List Verbalization.Obj) : List (Verbalization.Words × Verb
     | _ => none
 
 /-- Whether a is b or one of its subtypes, through at most n declared subtype links. -/
-def isSubOf (ps : List (Verbalization.Words × Verbalization.Words)) : Nat → Verbalization.Words → Verbalization.Words → Bool
+def isSubOf (ps : List (Verbalization.Words × Verbalization.Words)) :
+    Nat → Verbalization.Words → Verbalization.Words → Bool
   | 0, a, b => a == b
   | n + 1, a, b => a == b || ps.any fun p => p.1 == a && isSubOf ps n p.2 b
 
