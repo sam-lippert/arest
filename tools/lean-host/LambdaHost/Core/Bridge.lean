@@ -797,7 +797,7 @@ include hd
 
 /-- Theorem 1 under the mu: lambda's evaluator, running the compiled create, commits exactly the derived population
 when it validates and leaves the population as it was otherwise. -/
-theorem create_mu (S : CSchema) (hS : WF S) (n : Nat) (P I : List Fact) (h : AllBin (P ++ I)) :
+theorem create_mu (S : CSchema) (hS : WF S) (n : Nat) (P I : List Fact) (h : BinOn S.binFTs (P ++ I)) :
     Den defs reg (createF S n).toV (Obj.q [popObj P, popObj I]).toV = some (createSpec S n P I).toV :=
   bridge_pure hd _ (createF_noDedup S n) _ _ (create_correct S hS n P I h)
 
@@ -838,7 +838,7 @@ theorem coreTable_defs : CoreDefs coreTable := by
     (simp only [coreTable, Std.HashMap.getElem?_insert, Std.HashMap.getElem?_empty]; rfl)
 
 /-- create: its meaning under lambda's own mu (Den, with no fuel bound) over coreTable. -/
-theorem create_lambda (reg : Reg) (S : CSchema) (hS : WF S) (n : Nat) (P I : List Fact) (h : AllBin (P ++ I)) :
+theorem create_lambda (reg : Reg) (S : CSchema) (hS : WF S) (n : Nat) (P I : List Fact) (h : BinOn S.binFTs (P ++ I)) :
     Den coreTable reg (createF S n).toV (Obj.q [popObj P, popObj I]).toV = some (createSpec S n P I).toV :=
   create_mu coreTable_defs S hS n P I h
 

@@ -285,7 +285,7 @@ are those of the population and the input; for every caller, the links for an en
 admissible labels (Theorem 2) and exactly the commands that commit and fire when it enters them on M; and navigation
 shows a caller who may read those links, and one who may not, nothing. -/
 theorem app_controls (reg : Reg) (Q : List Fact) (S : CSchema) (hQ : readC? Q = some S) (n : Nat)
-    (P I : List Fact) (h : AllBin (P ++ I)) (N : Machine)
+    (P I : List Fact) (N : Machine) (h : BinOn (N.instOf :: S.binFTs) (P ++ I))
     (hst : (N.status, [0]) ∈ S.ucs) (hev : (N.event, [0]) ∈ S.ucs) (hto : (N.to, [0]) ∈ S.ucs) (du : Bool) :
     let M := iterSpec S.rules n (P ++ I)
     validSpec S M = true →
@@ -311,24 +311,26 @@ theorem app_controls (reg : Reg) (Q : List Fact) (S : CSchema) (hQ : readC? Q = 
       (∀ c e, mayRead c M = true → navigate N du M c e = Admissibility.links (admSchema N du M) (admPop N M) c e) ∧
       (∀ c e, mayRead c M = false → navigate N du M c e = []) := by
   intro M hv
-  have hbin := iter_allBin S.rules (readC?_sound hQ).2.2.2.2 n _ h
-  have hbe := allBin_binary M hbin N.event
-  have hbi := allBin_binary M hbin N.instOf
+  have hbin := iter_binOn S.rules (readC?_sound hQ).2.2.2.2 n _ h
+  have hbe : Binary M N.event := binOn_binary hbin (List.mem_cons_of_mem _ (uc_binFTs hev))
+  have hbi : Binary M N.instOf := binOn_binary hbin List.mem_cons_self
+  have hbs : Binary M N.status := binOn_binary hbin (List.mem_cons_of_mem _ (uc_binFTs hst))
+  have hbt : Binary M N.to := binOn_binary hbin (List.mem_cons_of_mem _ (uc_binFTs hto))
   refine ⟨?_, fun e s hes => ?_, fun t ev s s' hd hf he ht => ?_, fun c e l hl => ?_, fun c e l hl => ?_,
     fun e => ?_, fun e ty h1 hty hm => ?_, fun c l hcl => fireGrants_tagged M c l hcl, fun hg => ?_,
     fun c e l => Admissibility.links_iff_adm _ _ c e l, fun c e l => Admissibility.links_iff_fires _ _ c e l,
     fun c e hr => by simp [navigate, hr], fun c e hr => by simp [navigate, hr]⟩
-  · rw [app_from_facts reg Q S hQ n P I h]; simp only [createSpec, M] at hv ⊢; simp only [hv, ↓reduceIte]
-  · exact second_of_uc (uc_of_valid hv hst) (allBin_binary M hbin _) (mem_ofType_of hes)
+  · rw [app_from_facts reg Q S hQ n P I (binOn_tail h)]; simp only [createSpec, M] at hv ⊢; simp only [hv, ↓reduceIte]
+  · exact second_of_uc (uc_of_valid hv hst) hbs (mem_ofType_of hes)
   · simp only [admSchema, List.mem_filterMap]
     refine ⟨[t, s], mem_ofType_of hf, ?_⟩
     simp [mem_ofType_of hd, second_of_uc (uc_of_valid hv hev) hbe (mem_ofType_of he),
-      second_of_uc (uc_of_valid hv hto) (allBin_binary M hbin _) (mem_ofType_of ht)]
+      second_of_uc (uc_of_valid hv hto) hbt (mem_ofType_of ht)]
   · obtain ⟨⟨x, hxd, hx⟩, hn⟩ := labels_events N du M hbe c e l hl
     exact ⟨⟨x, ofType_mem hxd, ofType_mem hx⟩, fun hno => hn fun y hy => hno y (ofType_mem hy)⟩
   · obtain ⟨ty, h1, h2⟩ := held_of_machine N du M hbi c e l hl
     exact ⟨ty, ofType_mem h1, ofType_mem h2⟩
-  · rw [held_iff N M (allBin_binary M hbin _) hbi e]
+  · rw [held_iff N M hbs hbi e]
     constructor
     · rintro ⟨⟨s, hs⟩, ty, h1, h2⟩
       exact ⟨⟨s, ofType_mem hs⟩, ty, ofType_mem h1, ofType_mem h2⟩
@@ -344,7 +346,7 @@ statement of app_controls holds of that reading; where every designation fact M 
 does, who may read and each grant are those of the first, as the engine reads them; and where M holds at most one,
 the grants are the first's as a list. -/
 theorem app_controls_engine (reg : Reg) (Q : List Fact) (S : CSchema) (hQ : readC? Q = some S) (n : Nat)
-    (P I : List Fact) (h : AllBin (P ++ I)) (N : Machine)
+    (P I : List Fact) (N : Machine) (h : BinOn (N.instOf :: S.binFTs) (P ++ I))
     (hst : (N.status, [0]) ∈ S.ucs) (hev : (N.event, [0]) ∈ S.ucs) (hto : (N.to, [0]) ∈ S.ucs) :
     let M := iterSpec S.rules n (P ++ I)
     let du := !(designRows M).isEmpty
@@ -374,7 +376,7 @@ theorem app_controls_engine (reg : Reg) (Q : List Fact) (S : CSchema) (hQ : read
       (OneDesign M → (∀ c, mayRead c M = mayReadFirst c M) ∧ ∀ x, x ∈ grantRows M ↔ x ∈ grantRowsFirst M) ∧
       ((designRows M).length ≤ 1 → grantRows M = grantRowsFirst M) := by
   intro M du hv
-  exact ⟨app_controls reg Q S hQ n P I h N hst hev hto du hv,
+  exact ⟨app_controls reg Q S hQ n P I N h hst hev hto du hv,
     fun h1 => ⟨fun c => mayRead_first c M h1, grantRows_first M h1⟩, grantRows_eq_first M⟩
 
 /-- A hand model of fixture:gate-ops-machine, fixture:gate-ops-store with its machines declared: the app designates

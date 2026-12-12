@@ -31,7 +31,9 @@ refusal of the request, outside these forms.
 The rounds keep every fact a round derives, again where a later round derives it again, so a derived fact is held,
 and so mentioned and linked, once for each round that derives it.
 The representation is their construction (reprF), applied to the population, and represent_mu says that the mu, over
-lambda/base's definitions, answers it on every binary population. So no value of the representation arises outside
+lambda/base's definitions, answers it on every population whose designation and constrained fact types hold pairs
+(reprFTs); facts of other fact types, unary or ternary, may be held beside them. Admission decides that of the
+population and the input (binOnB). So no value of the representation arises outside
 the forms the app compiles.
 
 The corollaries, over the same forms. Authorization is a join rule, and it decides as it reads: a pair the join
@@ -152,25 +154,25 @@ theorem links_correct (c e : String) (M : List Fact) (h : Binary M designFT) :
       (fun f : Fact => Obj.a f.1) _ (fun _ _ => rfl)]
   simp [linksSpec, Function.comp_def, hs, holds_tv]
 
-theorem violUC_correct (S : CSchema) (hS : WF S) (P : List Fact) (h : AllBin P) :
+theorem violUC_correct (S : CSchema) (hS : WF S) (P : List Fact) (h : BinOn S.binFTs P) :
     evF (violUCF S) (popObj P) = some (.q (ucViol S P)) := by
   have hc := cat_obj (popObj P) (S.ucs.map fun u => (compileUC u.1 u.2, (ucSpec P u.1 u.2).map pairObj))
     (by
       intro fv hfv
       obtain ⟨u, hu, rfl⟩ := List.mem_map.mp hfv
-      exact compileUC_correct P _ _ (fun k hk => allBin_arity P h _ _ (hS.1 u hu k hk)))
+      exact compileUC_correct P _ _ (fun k hk => binOn_arity h (uc_binFTs hu) _ (hS.1 u hu k hk)))
   rw [List.map_map, List.flatMap_map] at hc
   exact hc
 
-theorem violMC_correct (S : CSchema) (hS : WF S) (P : List Fact) (h : AllBin P) :
+theorem violMC_correct (S : CSchema) (hS : WF S) (P : List Fact) (h : BinOn S.binFTs P) :
     evF (violMCF S) (popObj P) = some (.q ((mcViol S P).map .a)) := by
   have hc := cat_correct (popObj P) (S.mcs.map fun m => (compileMC m.1 m.2.1 m.2.2, mcSpec P m.1 m.2.1 m.2.2))
     (by
       intro fv hfv
       obtain ⟨m, hm, rfl⟩ := List.mem_map.mp hfv
       have hw := hS.2.1 m hm
-      exact compileMC_correct P m.1 m.2.1 m.2.2 (fun fp hfp => allBin_arity P h _ _ (hw.1 fp hfp))
-        (allBin_arity P h _ _ hw.2))
+      exact compileMC_correct P m.1 m.2.1 m.2.2 (fun fp hfp => binOn_arity h (mc_role_binFTs hm hfp) _ (hw.1 fp hfp))
+        (binOn_arity h (mc_binFTs hm) _ hw.2))
   rw [List.map_map, List.flatMap_map] at hc
   exact hc
 
@@ -182,8 +184,12 @@ theorem listF_correct (x : Obj) : ∀ fs : List (Form × Obj), (∀ fv ∈ fs, e
       listF_correct x fs (fun g hg => h g (by simp [hg])), Option.bind_some, Option.bind_some, evF_prim, prim_apndl]
     rfl
 
-/-- Proposition 3 over the core: the representation's form answers every component on every binary population. -/
-theorem represent_correct (S : CSchema) (hS : WF S) (n : Nat) (e c : String) (M : List Fact) (h : AllBin M) :
+/-- The fact types whose facts the representation reads as pairs: the designation's and those the schema constrains. -/
+def CSchema.reprFTs (S : CSchema) : List String := designFT :: S.binFTs
+
+/-- Proposition 3 over the core: the representation's form answers every component on every population whose
+designation and constrained fact types hold pairs. -/
+theorem represent_correct (S : CSchema) (hS : WF S) (n : Nat) (e c : String) (M : List Fact) (h : BinOn S.reprFTs M) :
     evF (reprF S n e c) (popObj M) = some (reprSpec S n e c M) :=
   listF_correct (popObj M)
     [(mentionsF e, popObj (mentioning M e)), (.iter n (stepF S.rules), popObj (iterSpec S.rules n M)),
@@ -195,9 +201,9 @@ theorem represent_correct (S : CSchema) (hS : WF S) (n : Nat) (e c : String) (M 
       rcases hfv with rfl | rfl | rfl | rfl | rfl
       · exact mentions_correct M e
       · exact iter_correct S.rules hS.2.2 n M
-      · exact violUC_correct S hS M h
-      · exact violMC_correct S hS M h
-      · exact links_correct c e M (allBin_binary M h designFT))
+      · exact violUC_correct S hS M (binOn_tail h)
+      · exact violMC_correct S hS M (binOn_tail h)
+      · exact links_correct c e M (binOn_binary h List.mem_cons_self))
 
 /-! ## Under the mu -/
 
@@ -247,14 +253,14 @@ theorem reprF_noDedup (S : CSchema) (n : Nat) (e c : String) :
 /-- **Proposition 3 (Derivability)**, under lambda's own mu over lambda/base's definitions: every component of the
 representation of e for the caller c is what the mu answers for one form applied to the population. -/
 theorem represent_mu (reg : Reg) (S : CSchema) (hS : WF S) (n : Nat) (e c : String) (M : List Fact)
-    (h : AllBin M) :
+    (h : BinOn S.reprFTs M) :
     Den coreTable reg (reprF S n e c).toV (popObj M).toV = some (reprSpec S n e c M).toV :=
   bridge_pure coreTable_defs _ (reprF_noDedup ..) _ _ (represent_correct S hS n e c M h)
 
-/-- The form is fixed by the schema, the number of rounds, the entity and the caller: one form answers every binary
-population, its second component being the population after that many rounds. -/
+/-- The form is fixed by the schema, the number of rounds, the entity and the caller: one form answers every
+population whose designation and constrained fact types hold pairs, its second component being the population after that many rounds. -/
 theorem derivability_exists (reg : Reg) (S : CSchema) (hS : WF S) (n : Nat) (e c : String) :
-    ∃ f : Form, ∀ M, AllBin M → Den coreTable reg f.toV (popObj M).toV = some (reprSpec S n e c M).toV :=
+    ∃ f : Form, ∀ M, BinOn S.reprFTs M → Den coreTable reg f.toV (popObj M).toV = some (reprSpec S n e c M).toV :=
   ⟨reprF S n e c, fun M h => represent_mu reg S hS n e c M h⟩
 
 /-! ## Corollary 4: authorization, validation, a rate limit and a transformation -/
@@ -279,7 +285,7 @@ theorem valid_iff (S : CSchema) (P : List Fact) : validSpec S P = true ↔ ucVio
 
 /-- Validation is the commit's check: the mu answers whether the population is valid, and it is valid exactly where
 the representation's violation components are empty. -/
-theorem validate_mu (reg : Reg) (S : CSchema) (hS : WF S) (P : List Fact) (h : AllBin P) :
+theorem validate_mu (reg : Reg) (S : CSchema) (hS : WF S) (P : List Fact) (h : BinOn S.binFTs P) :
     Den coreTable reg (validF S).toV (popObj P).toV = some (tv (validSpec S P)).toV ∧
       (validSpec S P = true ↔ ucViol S P = [] ∧ mcViol S P = []) :=
   ⟨bridge_pure coreTable_defs _ (validF_noDedup ..) _ _ (valid_correct S hS P h),
@@ -353,16 +359,16 @@ theorem rate_notDerived (R : List Join.JRule) (n : Nat) (P : List Fact) (req c :
 theorem rateF_noDedup (req c : String) (W : List String) (k : Nat) : (rateF req c W k).usesDedup = false := rfl
 
 /-- A rate limit: the mu answers whether the caller made more than k requests at the window's instants. -/
-theorem rate_mu (reg : Reg) (P : List Fact) (h : AllBin P) (req c : String) (W : List String) (k : Nat) :
+theorem rate_mu (reg : Reg) (P : List Fact) (req c : String) (W : List String) (k : Nat) (h : Binary P req) :
     Den coreTable reg (rateF req c W k).toV (popObj P).toV =
       some (tv (decide (k < (byCallerIn P req c W).length))).toV :=
   bridge_pure coreTable_defs _ (rateF_noDedup ..) _ _
-    (rate_correct P req c W k (allBin_binary P h req))
+    (rate_correct P req c W k h)
 
 /-- A transformation of the representation is its composition with the representation's form, by any form that
 applies no dedup (one that does is bridged only where theta:dedup is proved to answer the core's dedup). -/
 theorem transform_mu (reg : Reg) (S : CSchema) (hS : WF S) (n : Nat) (e c : String) (M : List Fact)
-    (h : AllBin M) (t : Form) (ht : t.usesDedup = false) (w : Obj) (hw : evF t (reprSpec S n e c M) = some w) :
+    (h : BinOn S.reprFTs M) (t : Form) (ht : t.usesDedup = false) (w : Obj) (hw : evF t (reprSpec S n e c M) = some w) :
     Den coreTable reg (Form.comp t (reprF S n e c)).toV (popObj M).toV = some w.toV :=
   bridge_pure coreTable_defs _ (by simp [Form.usesDedup, ht, reprF_noDedup]) _ _
     (by rw [evF_comp, represent_correct S hS n e c M h, Option.bind_some, hw])
@@ -371,21 +377,17 @@ theorem transform_mu (reg : Reg) (S : CSchema) (hS : WF S) (n : Nat) (e c : Stri
 
 /-- Facts entered are the input of the next create. Where the population it derives validates, it commits that
 population and the representation is the same form applied to it; otherwise the population stays as it was. -/
-theorem subscription (reg : Reg) (S : CSchema) (hS : WF S) (n : Nat) (M xs : List Fact) (hM : AllBin M)
-    (hxs : AllBin xs) :
+theorem subscription (reg : Reg) (S : CSchema) (hS : WF S) (n : Nat) (M xs : List Fact) (hM : BinOn S.reprFTs M)
+    (hxs : BinOn S.reprFTs xs) :
     Den coreTable reg (createF S n).toV (Obj.q [popObj M, popObj xs]).toV = some (createSpec S n M xs).toV ∧
       (validSpec S (iterSpec S.rules n (M ++ xs)) = true →
         createSpec S n M xs = Obj.q [popObj (iterSpec S.rules n (M ++ xs)), T] ∧
         ∀ e c, Den coreTable reg (reprF S 0 e c).toV (popObj (iterSpec S.rules n (M ++ xs))).toV =
           some (reprSpec S 0 e c (iterSpec S.rules n (M ++ xs))).toV) ∧
       (validSpec S (iterSpec S.rules n (M ++ xs)) = false → createSpec S n M xs = Obj.q [popObj M, F]) := by
-  have hb : AllBin (M ++ xs) := by
-    intro f hf
-    rcases List.mem_append.mp hf with hf | hf
-    · exact hM f hf
-    · exact hxs f hf
-  refine ⟨create_lambda reg S hS n M xs hb, fun hv => ⟨?_, fun e c =>
-    represent_mu reg S hS 0 e c _ (iter_allBin S.rules hS.2.2 n _ hb)⟩, fun hv => ?_⟩
+  have hb : BinOn S.reprFTs (M ++ xs) := binOn_append hM hxs
+  refine ⟨create_lambda reg S hS n M xs (binOn_tail hb), fun hv => ⟨?_, fun e c =>
+    represent_mu reg S hS 0 e c _ (iter_binOn S.rules hS.2.2 n _ hb)⟩, fun hv => ?_⟩
   · simp only [createSpec, hv, ↓reduceIte]
   · simp only [createSpec, hv, Bool.false_eq_true, ↓reduceIte]
 
@@ -413,7 +415,7 @@ abbrev extPop (S Δ : CSchema) (n : Nat) (P I : List Fact) : List Fact := iterSp
 /-- What admission checks: the extended schema is well formed (so the extension is), the rounds reach Lemma 1's bound
 for the extended rules, and the schema's constraints and the extension's hold on the population those rules derive. -/
 def admitB (S Δ : CSchema) (n : Nat) (P I : List Fact) : Bool :=
-  wfB (extend S Δ) && Join.deniedFixedB (extend S Δ).rules && decide (rounds (extend S Δ).rules (P ++ I) ≤ n) && validSpec (extend S Δ) (extPop S Δ n P I)
+  wfB (extend S Δ) && Join.deniedFixedB (extend S Δ).rules && binOnB (extend S Δ).reprFTs (P ++ I) && decide (rounds (extend S Δ).rules (P ++ I) ≤ n) && validSpec (extend S Δ) (extPop S Δ n P I)
 
 /-- Admission of an extension against the population and the input. -/
 def admitExt (S Δ : CSchema) (n : Nat) (P I : List Fact) : Option CSchema :=
@@ -468,7 +470,7 @@ model. The schema's constraints and the extension's hold on it with no violation
 forms. Where neither the schema nor the extension has a rule deriving the designation fact type, every link the
 schema's app shows a caller, the extended app shows; and where no rule of either derives a grant at all, its designation, grants and
 readers are those of the population and the input. -/
-theorem admit_commits (reg : Reg) (S Δ : CSchema) (n : Nat) (P I : List Fact) (h : AllBin (P ++ I)) (S' : CSchema)
+theorem admit_commits (reg : Reg) (S Δ : CSchema) (n : Nat) (P I : List Fact) (S' : CSchema)
     (ha : admitExt S Δ n P I = some S') :
     S' = extend S Δ ∧ WF Δ ∧ WF S' ∧
       Den coreTable reg (createF S' n).toV (Obj.q [popObj P, popObj I]).toV =
@@ -490,8 +492,9 @@ theorem admit_commits (reg : Reg) (S Δ : CSchema) (n : Nat) (P I : List Fact) (
   split at ha
   · rename_i hab; injection ha with ha; subst ha
     simp only [admitB, Bool.and_eq_true, decide_eq_true_eq] at hab
-    obtain ⟨⟨⟨hw, hf⟩, hr⟩, hv⟩ := hab
+    obtain ⟨⟨⟨⟨hw, hf⟩, hbn⟩, hr⟩, hv⟩ := hab
     have hok := (Join.deniedFixedB_iff _).mp hf
+    have h := (binOnB_iff _ _).mp hbn
     have hW := (wfB_iff _).mp hw
     have hWΔ : WF Δ :=
       ⟨fun u hu => hW.1 u (List.mem_append_right _ hu), fun m hm => hW.2.1 m (List.mem_append_right _ hm),
@@ -502,10 +505,10 @@ theorem admit_commits (reg : Reg) (S Δ : CSchema) (n : Nat) (P I : List Fact) (
     have hb := (Bool.and_eq_true _ _).mp hsd.symm
     have hvi := (valid_iff _ _).mp hv
     refine ⟨rfl, hWΔ, hW, ?_, hl.1, hl.2, iterSpec_fixed _ hok hW.2.2 _ n hr, hb.1, hb.2, hvi.1, hvi.2,
-      fun e c => represent_mu reg _ hW 0 e c _ (iter_allBin _ hW.2.2 n _ h),
+      fun e c => represent_mu reg _ hW 0 e c _ (iter_binOn _ hW.2.2 n _ h),
       fun hS hΔ e c t ht => extend_keeps_links S Δ n P I hok hS hΔ c e t ht,
       fun hg => ⟨(grantRows_iter _ _ hg n).1, (grantRows_iter _ _ hg n).2, fun c => mayRead_iter _ _ hg n c⟩⟩
-    rw [create_lambda reg _ hW n P I h]
+    rw [create_lambda reg _ hW n P I (binOn_tail h)]
     simp only [createSpec, extPop] at hv ⊢
     simp only [hv, ↓reduceIte]
   · cases ha
@@ -529,7 +532,7 @@ the schema's and the extension's, admission refusing exactly where its check fai
 its rules' least model with none, shown the same way, every link kept where neither the schema's rules nor the
 extension's derive the designation fact type. -/
 theorem app_represents (reg : Reg) (Q : List Fact) (S : CSchema) (hQ : readC? Q = some S) (n : Nat)
-    (P I : List Fact) (h : AllBin (P ++ I)) (hok : Join.DeniedFixed S.rules) :
+    (P I : List Fact) (h : BinOn S.reprFTs (P ++ I)) (hok : Join.DeniedFixed S.rules) :
     let M := iterSpec S.rules n (P ++ I)
     validSpec S M = true →
       Den coreTable reg (createF S n).toV (Obj.q [popObj P, popObj I]).toV = some (Obj.q [popObj M, T]).toV ∧
@@ -551,14 +554,14 @@ theorem app_represents (reg : Reg) (Q : List Fact) (S : CSchema) (hQ : readC? Q 
         (Join.Positive r → Join.Safe r → ∀ f, f ∈ Join.derive M r ↔
           ∃ σ : Nat → String, (∀ l ∈ r.legs, (l.ft, l.args.map (Join.ev σ)) ∈ M) ∧ f = (r.head, r.out.map (Join.ev σ))) ∧
         Finiteness.Sub (Join.derive M r) (stepSpec S.rules M)) ∧
-      (∀ req c W k, Den coreTable reg (rateF req c W k).toV (popObj M).toV =
+      (∀ req c W k, BinOn [req] (P ++ I) → Den coreTable reg (rateF req c W k).toV (popObj M).toV =
           some (tv (decide (k < (byCallerIn M req c W).length))).toV ∧
         ((∀ r ∈ S.rules, r.head ≠ req) →
           byCallerIn M req c W = byCallerIn (P ++ I) req c W ∧
           ((ofType (P ++ I) req).Nodup → (byCallerIn M req c W).Nodup))) ∧
       (∀ e c (t : Form), t.usesDedup = false → ∀ w, evF t (reprSpec S 0 e c M) = some w →
         Den coreTable reg (Form.comp t (reprF S 0 e c)).toV (popObj M).toV = some w.toV) ∧
-      (∀ xs, AllBin xs →
+      (∀ xs, BinOn S.reprFTs xs →
         Den coreTable reg (createF S n).toV (Obj.q [popObj M, popObj xs]).toV = some (createSpec S n M xs).toV ∧
         (validSpec S (iterSpec S.rules n (M ++ xs)) = true →
           createSpec S n M xs = Obj.q [popObj (iterSpec S.rules n (M ++ xs)), T] ∧
@@ -588,18 +591,18 @@ theorem app_represents (reg : Reg) (Q : List Fact) (S : CSchema) (hQ : readC? Q 
             ∀ c, mayRead c (extPop S Δ n P I) = mayRead c (P ++ I)))) := by
   intro M hv
   have hS := (readC?_sound hQ).2.2
-  have hM : AllBin M := iter_allBin S.rules hS.2.2 n _ h
-  have hroot := app_from_facts_least reg Q S hQ n P I h hok
-  have hval := validate_mu reg S hS M hM
+  have hM : BinOn S.reprFTs M := iter_binOn S.rules hS.2.2 n _ h
+  have hroot := app_from_facts_least reg Q S hQ n P I (binOn_tail h) hok
+  have hval := validate_mu reg S hS M (binOn_tail hM)
   refine ⟨?_, hroot.2.2.1, hroot.2.2.2.1, hroot.2.2.2.2, fun e c => represent_mu reg S hS 0 e c M hM,
     fun e c hc => refused_links c M e hc, fun hd e c => open_links c M e hd,
     fun h1 => ⟨fun c => mayRead_first c M h1, grantRows_first M h1⟩, grantRows_eq_first M,
     fun hg => ⟨(grantRows_iter _ _ hg n).1, (grantRows_iter _ _ hg n).2, fun c => mayRead_iter _ _ hg n c⟩,
     ⟨?_, (hval.2.mp hv).1, (hval.2.mp hv).2⟩, fun r hr => authorize_mu reg S r hr hS M,
-    fun req c W k => ⟨rate_mu reg M hM req c W k, fun hd => rate_notDerived S.rules n (P ++ I) req c W hd⟩,
+    fun req c W k hq => ⟨rate_mu reg M req c W k (binOn_binary (iter_binOn S.rules hS.2.2 n _ hq) List.mem_cons_self), fun hd => rate_notDerived S.rules n (P ++ I) req c W hd⟩,
     fun e c t ht w hw => transform_mu reg S hS 0 e c M hM t ht w hw,
     fun xs hxs => subscription reg S hS n M xs hM hxs,
-    fun Δ => ⟨extend_viol S Δ _, admit_refuses S Δ n P I, fun S' ha => admit_commits reg S Δ n P I h S' ha⟩⟩
+    fun Δ => ⟨extend_viol S Δ _, admit_refuses S Δ n P I, fun S' ha => admit_commits reg S Δ n P I S' ha⟩⟩
   · rw [hroot.1, hroot.2.1]; simp only [M] at hv ⊢; simp only [hv, ↓reduceIte]
   · rw [hval.1, hv]
 

@@ -316,7 +316,7 @@ denies, only the facts given, as the root says; and the sentences' primary readi
 the same objects, so a reading and its primary reading give one app. -/
 theorem app_from_readings (S : Segmenter) (reg : Reg) (ts : List (List Verbalization.Tok))
     (objs : List Verbalization.Obj) (hp : ts.mapM (Verbalization.parse S) = some objs) (n : Nat)
-    (P I : List Fact) (h : AllBin (P ++ I)) :
+    (P I : List Fact) (h : BinOn (schemaOf objs).binFTs (P ++ I)) :
     let Sch := schemaOf objs
     let M := iterSpec Sch.rules n (P ++ I)
     readC? (describeC Sch) = some Sch ∧
@@ -333,7 +333,7 @@ theorem app_from_readings (S : Segmenter) (reg : Reg) (ts : List (List Verbaliza
 /-- The same over the precursor's segmentation: the vocabulary's declared nouns, longest first. -/
 theorem app_from_readings_vocabulary (V : List Words) (reg : Reg) (ts : List (List Verbalization.Tok))
     (objs : List Verbalization.Obj) (hp : ts.mapM (Verbalization.parse (Verbalization.vocabulary V)) = some objs)
-    (n : Nat) (P I : List Fact) (h : AllBin (P ++ I)) :
+    (n : Nat) (P I : List Fact) (h : BinOn (schemaOf objs).binFTs (P ++ I)) :
     readC? (describeC (schemaOf objs)) = some (schemaOf objs) ∧
       Den coreTable reg (createF (schemaOf objs) n).toV (Obj.q [popObj P, popObj I]).toV =
         some (createSpec (schemaOf objs) n P I).toV :=

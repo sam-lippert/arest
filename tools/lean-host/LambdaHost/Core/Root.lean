@@ -320,7 +320,7 @@ theorem readC?_describeC (S : CSchema) (hS : WF S) : readC? (describeC S) = some
 /-- An app is derived from facts: an accepted schema population compiles to a command that lambda's own mu, over
 lambda/base's definitions, runs to exactly Theorem 1's answer for the schema read. -/
 theorem app_from_facts (reg : Reg) (Q : List Fact) (S : CSchema) (hQ : readC? Q = some S) (n : Nat)
-    (P I : List Fact) (h : AllBin (P ++ I)) :
+    (P I : List Fact) (h : BinOn S.binFTs (P ++ I)) :
     Den coreTable reg (createF S n).toV (Obj.q [popObj P, popObj I]).toV = some (createSpec S n P I).toV :=
   create_lambda reg S (readC?_sound hQ).2.2 n P I h
 
@@ -332,7 +332,7 @@ is one: that, where every denied leg's fact type is one no rule derives (Join.De
 those that hold, of each fact type a rule denies, only the population's and the input's facts. Every
 well-formed schema's description is accepted (readC?_describeC), so no app is out of its reach. -/
 theorem app_from_facts_least (reg : Reg) (Q : List Fact) (S : CSchema) (hQ : readC? Q = some S) (n : Nat)
-    (P I : List Fact) (h : AllBin (P ++ I)) (hok : Join.DeniedFixed S.rules) :
+    (P I : List Fact) (h : BinOn S.binFTs (P ++ I)) (hok : Join.DeniedFixed S.rules) :
     let M := iterSpec S.rules n (P ++ I)
     Den coreTable reg (createF S n).toV (Obj.q [popObj P, popObj I]).toV = some (createSpec S n P I).toV ∧
       createSpec S n P I = (if validSpec S M then Obj.q [popObj M, T] else Obj.q [popObj P, F]) ∧

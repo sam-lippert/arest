@@ -6,8 +6,9 @@ rule's derived facts, each rule a join of any number of legs, Core.JoinCore), an
 answers a violation it commits ⟨P'', T⟩, and otherwise answers ⟨P, F⟩, the state as it was. Each stage is a form, and
 the whole command is one form (createF).
 
-The schema here is over binary fact types: every fact has two values, every constrained position is one of the two,
-and every rule's consequent has two arguments, so a derivation round keeps that. Its rules compare no values: a
+The schema constrains binary fact types: every constrained position is one of the two, and the facts of every fact
+type it constrains have two values (BinOn, over binFTs), while a fact of any other type has as many values as it has.
+Every rule's consequent has two arguments, so a derivation round keeps that (iter_binOn). Its rules compare no values: a
 comparison needs an ordering the forms have no primitive for.
 
 Proved.
@@ -26,8 +27,13 @@ structure CSchema where
   mcs : List (List (String × Nat) × String × Nat)
   rules : List Join.JRule
 
-/-- Every fact has two values. -/
-def AllBin (P : List Fact) : Prop := ∀ f ∈ P, f.2.length = 2
+/-- Every fact of a fact type in B has two values; a fact of any other type has as many as it has. -/
+def BinOn (B : List String) (P : List Fact) : Prop := ∀ f ∈ P, f.1 ∈ B → f.2.length = 2
+
+/-- The fact types a schema constrains: each uniqueness constraint's, and each mandatory constraint's and the roles it
+covers. -/
+def CSchema.binFTs (S : CSchema) : List String :=
+  S.ucs.map (·.1) ++ S.mcs.flatMap fun m => m.2.1 :: m.1.map (·.1)
 
 /-- Rules a round of forms runs: each compares no values and derives binary facts. -/
 def RulesWF (R : List Join.JRule) : Prop := ∀ r ∈ R, r.cmps = [] ∧ r.out.length = 2
@@ -81,16 +87,44 @@ theorem cat_obj (x : Obj) : ∀ fs : List (Form × List Obj), (∀ fv ∈ fs, ev
       cat_obj x fs (fun g hg => h g (by simp [hg])), Option.bind_some, Option.bind_some, evF_prim, prim_concat2]
     simp [List.flatMap_cons]
 
-theorem allBin_binary (P : List Fact) (h : AllBin P) (ft : String) : Binary P ft := by
+theorem binOn_binary {B : List String} {P : List Fact} (h : BinOn B P) {ft : String} (hft : ft ∈ B) : Binary P ft := by
   intro v hv
-  simp only [ofType, List.mem_map, List.mem_filter] at hv
-  obtain ⟨f, ⟨hf, _⟩, rfl⟩ := hv
-  exact h f hf
+  simp only [ofType, List.mem_map, List.mem_filter, beq_iff_eq] at hv
+  obtain ⟨f, ⟨hf, he⟩, rfl⟩ := hv
+  exact h f hf (he ▸ hft)
 
-theorem allBin_arity (P : List Fact) (h : AllBin P) (ft : String) (k : Nat) (hk : k < 2) : Arity P ft k := by
+theorem binOn_arity {B : List String} {P : List Fact} (h : BinOn B P) {ft : String} (hft : ft ∈ B) (k : Nat)
+    (hk : k < 2) : Arity P ft k := by
   intro r hr
-  rw [allBin_binary P h ft r hr]
+  rw [binOn_binary h hft r hr]
   exact hk
+
+theorem binOn_mono {B C : List String} {P : List Fact} (hCB : ∀ x ∈ C, x ∈ B) (h : BinOn B P) : BinOn C P :=
+  fun f hf hc => h f hf (hCB _ hc)
+
+theorem binOn_tail {x : String} {B : List String} {P : List Fact} (h : BinOn (x :: B) P) : BinOn B P :=
+  binOn_mono (fun _ hy => List.mem_cons_of_mem _ hy) h
+
+/-- BinOn, decided. -/
+def binOnB (B : List String) (P : List Fact) : Bool := P.all fun f => !B.contains f.1 || f.2.length == 2
+
+theorem binOnB_iff (B : List String) (P : List Fact) : binOnB B P = true ↔ BinOn B P := by
+  simp only [binOnB, BinOn, List.all_eq_true, Bool.or_eq_true, Bool.not_eq_true', beq_iff_eq]
+  constructor
+  · intro h f hf hb
+    rcases h f hf with h | h
+    · rw [List.contains_iff_mem.mpr hb] at h; cases h
+    · exact h
+  · intro h f hf
+    by_cases hb : f.1 ∈ B
+    · exact Or.inr (h f hf hb)
+    · exact Or.inl (Bool.eq_false_iff.mpr fun hc => hb (List.contains_iff_mem.mp hc))
+
+theorem binOn_append {B : List String} {P Q : List Fact} (hP : BinOn B P) (hQ : BinOn B Q) : BinOn B (P ++ Q) := by
+  intro f hf hb
+  rcases List.mem_append.mp hf with hf | hf
+  · exact hP f hf hb
+  · exact hQ f hf hb
 
 theorem step_correct (R : List Join.JRule) (hR : RulesWF R) (P : List Fact) :
     evF (stepF R) (popObj P) = some (popObj (stepSpec R P)) := by
@@ -124,17 +158,28 @@ theorem derive_shape {P : List Fact} {r : Join.JRule} {f : Fact} (h : f ∈ Join
       exact ⟨rfl, JoinForm.mapM_length hm⟩
   · cases he
 
-theorem step_allBin (R : List Join.JRule) (hR : RulesWF R) (P : List Fact) (h : AllBin P) : AllBin (stepSpec R P) := by
-  intro f hf
+theorem step_binOn {B : List String} (R : List Join.JRule) (hR : RulesWF R) (P : List Fact) (h : BinOn B P) :
+    BinOn B (stepSpec R P) := by
+  intro f hf hb
   rcases List.mem_append.mp hf with hf | hf
-  · exact h f hf
+  · exact h f hf hb
   · obtain ⟨r, hr, hf⟩ := List.mem_flatMap.mp hf
     rw [(derive_shape hf).2, (hR r hr).2]
 
-theorem iter_allBin (R : List Join.JRule) (hR : RulesWF R) :
-    ∀ (n : Nat) (P : List Fact), AllBin P → AllBin (iterSpec R n P)
+theorem iter_binOn {B : List String} (R : List Join.JRule) (hR : RulesWF R) :
+    ∀ (n : Nat) (P : List Fact), BinOn B P → BinOn B (iterSpec R n P)
   | 0, _, h => h
-  | n + 1, P, h => step_allBin R hR _ (iter_allBin R hR n P h)
+  | n + 1, P, h => step_binOn R hR _ (iter_binOn R hR n P h)
+
+theorem uc_binFTs {S : CSchema} {u : String × List Nat} (hu : u ∈ S.ucs) : u.1 ∈ S.binFTs :=
+  List.mem_append_left _ (List.mem_map_of_mem hu)
+
+theorem mc_binFTs {S : CSchema} {m : List (String × Nat) × String × Nat} (hm : m ∈ S.mcs) : m.2.1 ∈ S.binFTs :=
+  List.mem_append_right _ (List.mem_flatMap.mpr ⟨m, hm, List.mem_cons_self⟩)
+
+theorem mc_role_binFTs {S : CSchema} {m : List (String × Nat) × String × Nat} (hm : m ∈ S.mcs)
+    {fp : String × Nat} (hfp : fp ∈ m.1) : fp.1 ∈ S.binFTs :=
+  List.mem_append_right _ (List.mem_flatMap.mpr ⟨m, hm, List.mem_cons_of_mem _ (List.mem_map_of_mem hfp)⟩)
 
 theorem iter_correct (R : List Join.JRule) (hR : RulesWF R) : ∀ (n : Nat) (P : List Fact),
     evF (.iter n (stepF R)) (popObj P) = some (popObj (iterSpec R n P))
@@ -152,7 +197,7 @@ theorem andAll_correct (x : Obj) : ∀ fs : List (Form × Bool), (∀ fb ∈ fs,
       andAll_correct x fs (fun g hg => h g (by simp [hg])), Option.bind_some, Option.bind_some, evF_prim, prim_and]
     simp [List.all_cons]
 
-theorem valid_correct (S : CSchema) (hS : WF S) (P : List Fact) (h : AllBin P) :
+theorem valid_correct (S : CSchema) (hS : WF S) (P : List Fact) (h : BinOn S.binFTs P) :
     evF (validF S) (popObj P) = some (tv (validSpec S P)) := by
   have ha := andAll_correct (popObj P)
     ((S.ucs.map fun u => (Form.comp (.prim "null") (compileUC u.1 u.2), (ucSpec P u.1 u.2).isEmpty)) ++
@@ -161,13 +206,13 @@ theorem valid_correct (S : CSchema) (hS : WF S) (P : List Fact) (h : AllBin P) :
       intro fb hfb
       rcases List.mem_append.mp hfb with hu | hm
       · obtain ⟨u, hu', rfl⟩ := List.mem_map.mp hu
-        rw [evF_comp, compileUC_correct _ _ _ (fun k hk => allBin_arity P h _ _ (hS.1 u hu' k hk)), Option.bind_some,
+        rw [evF_comp, compileUC_correct _ _ _ (fun k hk => binOn_arity h (uc_binFTs hu') _ (hS.1 u hu' k hk)), Option.bind_some,
           evF_prim, prim_null]
         simp
       · obtain ⟨m, hm', rfl⟩ := List.mem_map.mp hm
         have hw := hS.2.1 m hm'
-        rw [evF_comp, compileMC_correct P m.1 m.2.1 m.2.2 (fun fp hfp => allBin_arity P h _ _ (hw.1 fp hfp))
-          (allBin_arity P h _ _ hw.2), Option.bind_some, evF_prim, prim_null]
+        rw [evF_comp, compileMC_correct P m.1 m.2.1 m.2.2
+          (fun fp hfp => binOn_arity h (mc_role_binFTs hm' hfp) _ (hw.1 fp hfp)) (binOn_arity h (mc_binFTs hm') _ hw.2), Option.bind_some, evF_prim, prim_null]
         simp)
   rw [List.map_append, List.map_map, List.map_map] at ha
   rw [validF]
@@ -182,9 +227,9 @@ theorem valid_correct (S : CSchema) (hS : WF S) (P : List Fact) (h : AllBin P) :
 
 /-- Theorem 1 over the core's forms: create commits exactly the derived population when it validates, and otherwise
 leaves the population as it was. -/
-theorem create_correct (S : CSchema) (hS : WF S) (n : Nat) (P I : List Fact) (h : AllBin (P ++ I)) :
+theorem create_correct (S : CSchema) (hS : WF S) (n : Nat) (P I : List Fact) (h : BinOn S.binFTs (P ++ I)) :
     evF (createF S n) (.q [popObj P, popObj I]) = some (createSpec S n P I) := by
-  have hP'' := iter_allBin S.rules hS.2.2 n (P ++ I) h
+  have hP'' := iter_binOn S.rules hS.2.2 n (P ++ I) h
   rw [createF, evF_comp, evF_pair, evF_comp, evF_comp, evF_pair]
   simp only [evF_sel, Nat.sub_self, List.getElem?_cons_zero, Option.bind_some]
   have h1 : ([popObj P, popObj I])[1]? = some (popObj I) := rfl
