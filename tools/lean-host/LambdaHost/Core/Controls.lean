@@ -1,9 +1,10 @@
 import LambdaHost.Core.Grant
+import LambdaHost.Core.DedupRuns
 import LambdaHost.Admissibility
 /-
 THE CONTROLS AN APP GENERATES ARE READ OFF THE FACTS IT COMMITS. Theorem 2 (LambdaHost.Admissibility) is stated over an
 abstract schema and population: the transitions, which entities the population holds, each one's status, and the grants.
-Here each is read off the population the app commits (M, what n rounds derive from the population and the input where it
+Here each is read off the population the app commits (M, what closing derives from the population and the input where it
 validates: controls_mu, Core.TransitionControls), through the fact types the schema gives a state machine (Machine: for
 an app compiled from readings, the names Core.ftKey gives the declared readings).
 
@@ -12,7 +13,7 @@ exactly where it has a status (`status`, ⟨entity, status⟩) and one of its ty
 Object Type Instance is instance of Object Type gives it, an entity having any number) is one the machine is for
 (`forType`, ⟨machine, object type⟩, as State Machine Definition is for Object Type gives it) (held_iff). The engine
 reads every type of the entity too, and picks the most specific that has a machine (ui:mt_hits, ui:mt_pick); the subtype
-order it picks by is not modelled, so the two agree where at most one of the entity's types has a machine
+order it picks by is not modeled, so the two agree where at most one of the entity's types has a machine
 (OneMachineType, ofMachine_one), which an app whose subtypes bear no machine of their own meets. A transition is one
 defined in the machine (`defined`, ⟨transition, machine⟩, as Transition is defined in State Machine Definition), with
 its source from `from` ⟨transition, source⟩, its event from `event` ⟨transition, event type⟩, as Transition is triggered
@@ -47,9 +48,9 @@ for a caller the screen answers. The engine's screen builds its buttons apart fr
 and offers every transition from the status, and the click is refused later); navigate is not a statement about those
 buttons. Since the links read M, they are exactly the commands that fire on the next create over M. The engine gates a
 write over the population before the input, so an input grants its own caller a transition only where the app is open;
-createF models no write gate, so here what the input asserts counts once committed. Where no rule derives the
+the core's create models no write gate, so here what the input asserts counts once committed. Where no rule derives the
 designation fact type or a fact type the population and the input designate (Core.GrantsAsserted), M's grants are
-theirs. Only binary designations are modelled; unary and ternary ones are out of scope.
+theirs. Only binary designations are modeled; unary and ternary ones are out of scope.
 
 Theorem 2 reads status as a function, and the reading here takes an entity's first status fact, and a transition's
 first event and target facts. Each is the only one exactly where the app holds the uniqueness of that role, which is
@@ -77,7 +78,7 @@ structure Machine where
 def second (P : List Fact) (ft x : String) : Option String :=
   ((ofType P ft).find? (·.head? == some x)).bind (·[1]?)
 
-/-- The transitions of the machine the population holds: each defined in it, from its source, labelled by its event,
+/-- The transitions of the machine the population holds: each defined in it, from its source, labeled by its event,
 to its target. -/
 def admSchema (N : Machine) (declaresUser : Bool) (M : List Fact) : Admissibility.Schema where
   transitions := (ofType M N.from).filterMap fun r =>
@@ -275,21 +276,23 @@ theorem ofType_mem {P : List Fact} {ft : String} {x : List String} (h : x ∈ of
   rw [← hft, ← hfx]; exact hf
 
 /-- The app's controls, for any choice of whether the app declares a user. Read off the population M the app commits for
-a well-formed schema, where it holds the uniqueness of an instance's status, of a transition's event and of its target:
-each status fact is the entity's status; the entities held are exactly those with a status and a type the machine is
-for, and where at most one of an entity's types has a machine, the machine is for it exactly where it is for that type;
-each transition defined in the machine with a source, an event and a target is read whole, labelled by its event; every
-link is an event M holds for a transition of the machine, and none is readOp where M holds no event so named; no grant
-is of the empty caller; where no rule derives the designation fact type or a fact type the population and the input
-designate, M's grants are theirs; for every caller, the links for an entity are exactly the operationally admissible
-labels (Theorem 2) and exactly the commands that commit and fire when it enters them on M; and navigation (navigate, so
-defined) offers a caller who may read those links, and one who may not, nothing. -/
-theorem controls_mu (reg : Reg) (S : CSchema) (hS : WF S) (n : Nat)
+a well-formed schema (the mu's create commits it where each fact type a uniqueness constraint spans holds fewer than
+2^63 - 1 of its facts), where it holds the uniqueness of an instance's status, of a transition's event and of its
+target: each status fact is the entity's status; the entities held are exactly those with a status and a type the
+machine is for, and where at most one of an entity's types has a machine, the machine is for it exactly where it is for
+that type; each transition defined in the machine with a source, an event and a target is read whole, labeled by its
+event; every link is an event M holds for a transition of the machine, and none is readOp where M holds no event so
+named; no grant is of the empty caller; where no rule derives the designation fact type or a fact type the population
+and the input designate, M's grants are theirs; for every caller, the links for an entity are exactly the operationally
+admissible labels (Theorem 2) and exactly the commands that commit and fire when it enters them on M; and navigation
+(navigate, so defined) offers a caller who may read those links, and one who may not, nothing. -/
+theorem controls_mu (reg : Reg) (S : CSchema) (hS : WF S)
     (P I : List Fact) (N : Machine) (h : BinOn (N.instOf :: S.binFTs) (P ++ I))
     (hst : (N.status, [0]) ∈ S.ucs) (hev : (N.event, [0]) ∈ S.ucs) (hto : (N.to, [0]) ∈ S.ucs) (du : Bool) :
-    let M := iterSpec S.rules n (P ++ I)
+    let M := closeSpec S.rules (P ++ I)
     validSpec S M = true →
-      Den coreTable reg (createF S n).toV (Obj.q [popObj P, popObj I]).toV = some (Obj.q [popObj M, T]).toV ∧
+      (VerdictsFit S M →
+        Den dedupTable reg (createWV S) (Obj.q [popObj P, popObj I]).toV = some (Obj.q [popObj M, T]).toV) ∧
       (∀ e s, (N.status, [e, s]) ∈ M → (admPop N M).status e = some s) ∧
       (∀ t ev s s', (N.defined, [t, N.smd]) ∈ M → (N.from, [t, s]) ∈ M → (N.event, [t, ev]) ∈ M →
         (N.to, [t, s']) ∈ M → (⟨ev, s, s'⟩ : Admissibility.Transition) ∈ (admSchema N du M).transitions) ∧
@@ -312,7 +315,7 @@ theorem controls_mu (reg : Reg) (S : CSchema) (hS : WF S) (n : Nat)
         navigate N du M c e = Admissibility.links (admSchema N du M) (admPop N M) c e) ∧
       (∀ c e, mayRead c M = false → navigate N du M c e = []) := by
   intro M hv
-  have hbin := iter_binOn S.rules hS.2.2 n _ h
+  have hbin : BinOn (N.instOf :: S.binFTs) M := closeN_binOn S.rules hS.2.2 _ _ h
   have hbe : Binary M N.event := binOn_binary hbin (List.mem_cons_of_mem _ (uc_binFTs hev))
   have hbi : Binary M N.instOf := binOn_binary hbin List.mem_cons_self
   have hbs : Binary M N.status := binOn_binary hbin (List.mem_cons_of_mem _ (uc_binFTs hst))
@@ -321,7 +324,8 @@ theorem controls_mu (reg : Reg) (S : CSchema) (hS : WF S) (n : Nat)
     fun e => ?_, fun e ty h1 hty hm => ?_, fun c l hcl => fireGrants_tagged M c l hcl, fun hg => ?_,
     fun c e l => Admissibility.links_iff_adm _ _ c e l, fun c e l => Admissibility.links_iff_fires _ _ c e l,
     fun c e hr => by simp [navigate, hr], fun c e hr => by simp [navigate, hr]⟩
-  · rw [create_lambda reg S hS n P I (binOn_tail h)]; simp only [createSpec, M] at hv ⊢; simp only [hv, ↓reduceIte]
+  · intro hR
+    rw [createW_lambda reg S hS P I (binOn_tail h) hR]; simp only [createWSpec, M] at hv ⊢; simp only [hv, ↓reduceIte]
   · exact second_of_uc (uc_of_valid hv hst) hbs (mem_ofType_of hes)
   · simp only [admSchema, List.mem_filterMap]
     refine ⟨[t, s], mem_ofType_of hf, ?_⟩
@@ -340,7 +344,7 @@ theorem controls_mu (reg : Reg) (S : CSchema) (hS : WF S) (n : Nat)
   · rw [ofMachine_one N M hbi e ty h1 (mem_ofType_of hty) hm]
     exact ⟨ofType_mem, mem_ofType_of⟩
   · simp only [admPop, fireGrants]
-    rw [(grantRows_iter _ _ hg n).2]
+    rw [(grantRows_close _ _ hg).2]
 
 /-- A hand model of fixture:gate-ops-machine, fixture:gate-ops-store with its machines declared: the app designates
 `User may Operation`, sal may `Note has Stamp`; the Note machine is for Note, and t1, defined in it and triggered by

@@ -11,15 +11,17 @@ population has it (iterSpec_underived), and a round that reads each denied fact 
 from (stepAt) derives what a round does over every iterate (iter_stepAt) and is monotone. So it is an Operator of
 LambdaHost.Finiteness over those candidates (stepAtOp), and the paper's Lemma 1 applies.
 
-iterSpec_least: every number of rounds gives a population below every set above the start that a round leaves as it
-is and that holds, of each fact type a rule denies, only the start's facts. Where every denied leg's fact type is one
-no rule derives, the iterates are such sets themselves (iterSpec_underived), so one that a round leaves as it is, as
-sets, is the least such model of the rules, and where every leg is said it is the least model; where a rule derives a
-fact type a rule denies, no set may be such a model, and the theorem says nothing of those rules. From `rounds` on, the
+iterSpec_least: every number of rounds gives a population below every set above the start that a round leaves as it is
+and that holds, of each fact type a rule denies, only the start's facts. Where every denied leg's fact type is one no
+rule derives, the iterates are such sets themselves (iterSpec_underived), so one that a round leaves as it is, as sets,
+is the least such model of the rules, and where every leg is said it is the least model; where a rule derives a fact
+type a rule denies, no set may be such a model, and the theorem says nothing of those rules. From `rounds` on, the
 number of distinct candidates, every iterate is one (iterSpec_fixed). A host need not run `rounds` rounds: it may stop
 at the first round that adds no new fact, and what it commits is then that model. `rounds` is the bound that such a
 round comes; the iteration as specified appends a round's facts rather than taking their union, so a host that runs it
-to the bound carries repeats it does not need.
+to the bound carries repeats it does not need: a derived fact once for each way each round derives it, a count that
+multiplies through the joins under a rule that reads what it derives. Closing (Core.Close) adds each derived fact once,
+in the round that first derives it, and is the app's create.
 -/
 namespace Core
 open Finiteness

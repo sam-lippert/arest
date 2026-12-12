@@ -17,6 +17,8 @@ every branch (ev_sim_mono: from a fuel to any larger one, where ⊥ is below eve
     the counting mu gives; a run that does not answer is ⊥ (out of steps, or ⊥ in den).
   budget_complete: a value den reaches in k steps, k ≤ B, a run with budget B answers, in those k steps.
   budget_bounded: so every run with budget B either answers den's value having taken at most B steps, or is ⊥.
+  runs_of_Den: what the mu answers (Den), runs with a budget answer (Runs): every run with enough budget and depth
+    answers it in the same steps, and no run answers anything else.
   run_mono: more fuel takes the same steps to the same answer.
   count_shift: the steps a run takes do not depend on the count it starts from, so steps add (cost identities).
 
@@ -898,6 +900,29 @@ theorem Steps.den_iff {f x v : V} : (∃ k, Steps defs reg f x v k) ↔ Den defs
   · rintro ⟨n, hn⟩
     obtain ⟨k, hk⟩ := (den_iff_count defs reg).mp hn
     exact ⟨k, n, by simp only [runO, run]; rw [hk]; rfl⟩
+
+/-- Runs with a budget answer v of f at x: there are a number of steps k and a depth d such that every run with a budget
+of at least k steps and a depth of at least d answers v, in k steps; and every run, whatever its budget and depth,
+answers v within its budget or is ⊥ (out of steps, or ⊥ in den), never another value. -/
+def Runs (defs : Defs) (reg : Reg) (f x v : V) : Prop :=
+  (∃ k d, ∀ B d', k ≤ B → d ≤ d' → evB defs reg B d' f x 0 = .ok (v, k)) ∧
+    ∀ B d, (∃ k, evB defs reg B d f x 0 = .ok (v, k) ∧ k ≤ B) ∨
+      ∃ e, evB defs reg B d f x 0 = .error e
+
+/-- What the mu answers, runs with a budget answer. -/
+theorem runs_of_Den {f x v : V} (h : Den defs reg f x = some v) : Runs defs reg f x v := by
+  obtain ⟨k, hk⟩ := (Steps.den_iff (defs := defs) (reg := reg)).mpr h
+  obtain ⟨d, hd⟩ := hk.mono
+  refine ⟨⟨k, d, fun B d' hB hd' => budget_complete defs reg B d' f x v k ?_ hB⟩, fun B d => ?_⟩
+  · have := hd d' hd'
+    simp only [runO, run] at this
+    exact toOption_eq_some.mp this
+  · rcases budget_bounded defs reg B d f x with ⟨v', k', hv, hk', hden⟩ | he
+    · have := den_le_Den defs reg d f x v' hden
+      rw [h] at this
+      cases this
+      exact Or.inl ⟨k', hv, hk'⟩
+    · exact Or.inr he
 
 /-- COMP adds: f∘g takes 1 + (g's steps) + (f's steps). -/
 theorem steps_comp2 (hc : defs["COMP"]? = none) {f g x z : V} {k : Nat} :

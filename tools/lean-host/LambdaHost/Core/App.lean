@@ -1,6 +1,7 @@
 import LambdaHost.Core.Readings
 import LambdaHost.Core.Represent
 import LambdaHost.Core.Controls
+import LambdaHost.Steps
 /-
 AN APPLICATION IS GENERATED FROM FACTS. The central theorem, app_from_facts, and the statements of the paper's results
 it gathers.
@@ -11,14 +12,23 @@ schema is well formed; and every well-formed schema's description is accepted as
 are facts too: the sentences the parser reads are written as the metaschema's facts, and that population is accepted as
 their schema (ReadingsCanonical). The app is what an accepted schema compiles to: forms of the core (Core.Form) as
 lambda objects (Form.toV, which Core.Emit writes as text), run by lambda's own mu over lambda/base's definitions
-(Algebra.Den over coreTable); that the text reads back as those objects, and that the other hosts evaluate as the mu
-does, is held by generated tests (Core.Emit), not proved. What the app answers is stated of the mu's answer: create
-(Theorem 1, Corollaries 5 and 6, and the commit Theorem 2 starts from), validation, each component of the representation
-and what a rule derives (Proposition 3), and a rate limit and a transformation (Corollary 4). The rest is stated of the
-specifications those answers are proved equal to: Lemma 1 of the rounds and the closure (iterSpec, closeSpec), and
-Corollary 4's authorization and who may read of what a rule derives and of the grants (Join.derive, mayRead, linksSpec).
-Proposition 1 is stated of the reader as LambdaHost.Verbalization models it, and Theorem 2's links are
-LambdaHost.Admissibility's, read off the population the app commits. Nothing of the app is given but facts.
+(Algebra.Den over Core.dedupTable); that the text reads back as those objects, and that the other hosts evaluate as the
+mu does, is held by generated tests (Core.Emit), not proved. What the app answers is stated of the mu's answer: create,
+which closes the population and the input by lambda's WHILE (createWV, which the census writes as the DEF app:create;
+Theorem 1, Corollaries 5 and 6, and the commit Theorem 2 starts from), validation, each component of the representation
+and what a rule derives (Proposition 3), and a rate limit and a transformation (Corollary 4). Validation asks each
+uniqueness constraint's verdict, in applications linear in the population in Core.Cost's count, which counts a dedup as
+one application (Core.UCv), and the verdict applies lambda/base's theta:dedup, which answers as the core's dedup does on
+every list of fewer than 2^63 - 1 members and answers nothing on a list of 2^63 - 1 members or more (Core.DedupRuns): so
+what the mu answers of create and validation is stated where each fact type a uniqueness constraint spans holds fewer
+than 2^63 - 1 facts of the population validated (VerdictsFit). A closing round adds each derived fact the population
+lacks once, however many ways the rules derive it, so the closed population holds the population's facts and at most one
+more for each of Lemma 1's candidates it lacks (Core.Close: closeSpec_length), where n rounds hold a derived fact once
+for each way each round derives it, a count that multiplies through the joins. The rest is stated of the specifications
+those answers are proved equal to: Lemma 1 of the rounds and the closure (iterSpec, closeSpec), and Corollary 4's
+authorization and who may read of what a rule derives and of the grants (Join.derive, mayRead, linksSpec). Proposition 1
+is stated of the reader as LambdaHost.Verbalization models it, and Theorem 2's links are LambdaHost.Admissibility's,
+read off the population the app commits. Nothing of the app is given but facts.
 
 The paper's results, in its order:
   Proposition 1 (Canonicalization of admitted readings): ReadingsCanonical.
@@ -29,6 +39,9 @@ The paper's results, in its order:
   Corollary 4 (Application-policy representability): PolicyRepresentable.
   Corollary 5 (Subscription representation): SubscriptionRepresented.
   Corollary 6 (Closure under admitted extension): ExtensionClosed.
+Beside them, what the paper does not claim (its claims are semantic): that a host's runner, given a budget of steps,
+answers create as the mu does (CreateRuns), and what validation's uniqueness verdicts cost in the core's count of
+applications (VerdictCost).
 
 The schemas the core compiles are those of binary fact types, uniqueness and mandatory constraints, and derivation
 rules, each a join of said and denied legs and comparisons between values that derives a binary fact type (Core.Readings
@@ -65,7 +78,7 @@ def SchemaIsFacts : Prop :=
 /-- Proposition 1 (Canonicalization of admitted readings), under a segmentation Sg that splits a well-formed reading
 back into its nouns and its predicate text and a noun followed by text back into the two (Segmenter's reading_split and
 pair_split). That is this proof's hypothesis: the paper's name condition, the lexical condition of Definition 4, is what
-lets a lexer make each keyword phrase one token, and the lexer is not modelled here, a sentence being a list of tokens.
+lets a lexer make each keyword phrase one token, and the lexer is not modeled here, a sentence being a list of tokens.
 Every admitted sentence (the primary reading of a well-formed object) parses, and nf, verbalize after parse, is the
 identity on it; wherever nf is defined it is idempotent, with nf(r) equivalent to r; and distinct well-formed objects
 have distinct primary readings. A fact type is said in any of its readings: in a schema whose readings each render to a
@@ -137,46 +150,52 @@ def DerivationFinite (S : CSchema) : Prop :=
     ∀ n, rounds S.rules P ≤ n → Same (closeSpec S.rules P) (iterSpec S.rules n P)
 
 /-- Theorem 1 (State-transfer semantics), over a population P and an input I whose facts of each fact type the schema
-constrains are pairs. The command the schema compiles to, run by lambda's own mu, answers create: the population the
-rules derive from P and I with T where it validates, and P as it was with F otherwise; so for n rounds of the rules,
-and so closing with lambda's WHILE, which validates exactly where n rounds do from Lemma 1's bound on. The core's
-create answers no representation: Proposition 3's form over the population it commits is Corollary 5's
-(SubscriptionRepresented). Validation is the mu's answer too, and a population is valid exactly where no uniqueness or
-mandatory constraint has a violation. -/
+constrains are pairs. The app's create closes P and I by lambda's WHILE (createWV) and, run by lambda's own mu, answers
+wherever each fact type a uniqueness constraint spans holds fewer than 2^63 - 1 facts of the closed population
+(VerdictsFit): that population with T where it validates, and P as it was with F otherwise. The closed population holds
+P's and I's facts and at most one more for each of Lemma 1's candidates they lack, so the bound holds wherever their
+facts and the candidates number fewer than 2^63 - 1 together (verdictsFit_close). Closing is Lemma 1's least model where
+no rule derives a fact type a rule denies, and holds exactly the facts n rounds of the rules do from Lemma 1's bound on
+(DerivationFinite), so it validates exactly where they do. The core's create answers no representation: Proposition 3's
+form over the population it commits is Corollary 5's (SubscriptionRepresented). Validation is the mu's answer too,
+wherever each fact type a uniqueness constraint spans holds fewer than 2^63 - 1 facts of the population, and a
+population is valid exactly where no uniqueness or mandatory constraint has a violation. -/
 def StateTransfer (reg : Reg) (S : CSchema) : Prop :=
-  (∀ (n : Nat) (P I : List Fact), BinOn S.binFTs (P ++ I) →
-    Den coreTable reg (createF S n).toV (Obj.q [popObj P, popObj I]).toV = some (createSpec S n P I).toV ∧
-      createSpec S n P I = (if validSpec S (iterSpec S.rules n (P ++ I)) then
-        Obj.q [popObj (iterSpec S.rules n (P ++ I)), T] else Obj.q [popObj P, F])) ∧
   (∀ (P I : List Fact), BinOn S.binFTs (P ++ I) →
-    Den coreTable reg (createWV S) (Obj.q [popObj P, popObj I]).toV = some (createWSpec S P I).toV ∧
+    (VerdictsFit S (closeSpec S.rules (P ++ I)) →
+      Den dedupTable reg (createWV S) (Obj.q [popObj P, popObj I]).toV = some (createWSpec S P I).toV) ∧
       createWSpec S P I = (if validSpec S (closeSpec S.rules (P ++ I)) then
         Obj.q [popObj (closeSpec S.rules (P ++ I)), T] else Obj.q [popObj P, F]) ∧
+      (closeSpec S.rules (P ++ I)).length ≤
+        (P ++ I).length + ((cand S.rules (P ++ I)).filter fun f => f ∉ P ++ I).length ∧
+      ((P ++ I).length + rounds S.rules (P ++ I) < 2 ^ 63 - 1 → VerdictsFit S (closeSpec S.rules (P ++ I))) ∧
       ∀ n, rounds S.rules (P ++ I) ≤ n →
         validSpec S (closeSpec S.rules (P ++ I)) = validSpec S (iterSpec S.rules n (P ++ I))) ∧
-  (∀ P : List Fact, BinOn S.binFTs P →
-    Den coreTable reg (validF S).toV (popObj P).toV = some (tv (validSpec S P)).toV) ∧
+  (∀ P : List Fact, BinOn S.binFTs P → VerdictsFit S P →
+    Den dedupTable reg (validF S).toV (popObj P).toV = some (tv (validSpec S P)).toV) ∧
   ∀ P : List Fact, validSpec S P = true ↔ ucViol S P = [] ∧ mcViol S P = []
 
 /-- Theorem 2 (Generated-control representation), for the transition controls (Definition 8 (i)), of an app whose schema
 declares the uniqueness of an instance's status, of a transition's event and of its target, whether or not it declares a
 user (du; the engine reads it as whether M holds a designation), over a population P and an input I whose facts of the
-instance-of fact type and of each fact type the schema constrains are pairs, where the population M the rules derive
-from them validates. Then the mu's create over P and I commits M; each status fact is the entity's status; each
-transition defined in the machine with a source, an event and a target is read whole, labelled by its event; every link
-is an event M holds for a transition of the machine, none is readOp where M holds no event so named, and a link is
-offered only for an entity of a type the machine is for; the entities held are exactly those with a status and a type
-the machine is for, and where at most one of an entity's types has a machine, the machine is for it exactly where it is
-for that type; no grant is of the empty caller; where no rule derives the designation fact type or a fact type the
-population and the input designate (GrantsAsserted), M's grants are theirs; for every caller, the links for an entity
-are exactly the operationally admissible labels and exactly the commands that commit and fire when it enters them on M;
-and navigation (navigate, so defined) offers a caller who may read those links, and one who may not, nothing. -/
+instance-of fact type and of each fact type the schema constrains are pairs, where the population M the rules close from
+them validates. Then the mu's create over P and I commits M where VerdictsFit holds of it (as in Theorem 1); each status
+fact is the entity's status; each transition defined in the machine with a source, an event and a target is read whole,
+labeled by its event; every link is an event M holds for a transition of the machine, none is readOp where M holds no
+event so named, and a link is offered only for an entity of a type the machine is for; the entities held are exactly
+those with a status and a type the machine is for, and where at most one of an entity's types has a machine, the machine
+is for it exactly where it is for that type; no grant is of the empty caller; where no rule derives the designation fact
+type or a fact type the population and the input designate (GrantsAsserted), M's grants are theirs; for every caller,
+the links for an entity are exactly the operationally admissible labels and exactly the commands that commit and fire
+when it enters them on M; and navigation (navigate, so defined) offers a caller who may read those links, and one who
+may not, nothing. -/
 def TransitionControls (reg : Reg) (S : CSchema) : Prop :=
-  ∀ (n : Nat) (P I : List Fact) (N : Machine) (du : Bool), BinOn (N.instOf :: S.binFTs) (P ++ I) →
+  ∀ (P I : List Fact) (N : Machine) (du : Bool), BinOn (N.instOf :: S.binFTs) (P ++ I) →
     (N.status, [0]) ∈ S.ucs → (N.event, [0]) ∈ S.ucs → (N.to, [0]) ∈ S.ucs →
-    let M := iterSpec S.rules n (P ++ I)
+    let M := closeSpec S.rules (P ++ I)
     validSpec S M = true →
-      Den coreTable reg (createF S n).toV (Obj.q [popObj P, popObj I]).toV = some (Obj.q [popObj M, T]).toV ∧
+      (VerdictsFit S M →
+        Den dedupTable reg (createWV S) (Obj.q [popObj P, popObj I]).toV = some (Obj.q [popObj M, T]).toV) ∧
       (∀ e s, (N.status, [e, s]) ∈ M → (admPop N M).status e = some s) ∧
       (∀ t ev s s', (N.defined, [t, N.smd]) ∈ M → (N.from, [t, s]) ∈ M → (N.event, [t, ev]) ∈ M →
         (N.to, [t, s']) ∈ M → (⟨ev, s, s'⟩ : Admissibility.Transition) ∈ (admSchema N du M).transitions) ∧
@@ -207,9 +226,9 @@ the same form over every population whose facts of the designation fact type and
 are pairs (reprFTs); and the facts each rule derives are the mu's answer for the rule's form over every population. -/
 def RepresentationDerived (reg : Reg) (S : CSchema) : Prop :=
   (∀ (n : Nat) (e c : String) (M : List Fact), BinOn S.reprFTs M →
-    Den coreTable reg (reprF S n e c).toV (popObj M).toV = some (reprSpec S n e c M).toV) ∧
+    Den dedupTable reg (reprF S n e c).toV (popObj M).toV = some (reprSpec S n e c M).toV) ∧
   ∀ r ∈ S.rules, ∀ M : List Fact,
-    Den coreTable reg (JoinForm.compileJR r).toV (popObj M).toV = some (Obj.q ((Join.derive M r).map Fact.obj)).toV
+    Den dedupTable reg (JoinForm.compileJR r).toV (popObj M).toV = some (Obj.q ((Join.derive M r).map Fact.obj)).toV
 
 /-- Corollary 4 (Application-policy representability): authorization, validation, rate limits and transformations. An
 authorization is a rule: what it derives is exactly its consequent under each assignment that satisfies its legs and its
@@ -218,14 +237,15 @@ comparisons, where every leg is said and every variable of the consequent and of
 link; where the population designates no authorization fact type every caller has every mentioning fact's type as a
 link; the engine, which reads the first designation, reads who may read and the grants as these do where every
 designation designates what the first does, and the grants as the same list where there is at most one; and where no
-rule derives the designation fact type or a fact type the population designates (GrantsAsserted), the rules leave the
+rule derives the designation fact type or a fact type the population designates (GrantsAsserted), closing leaves the
 designation, the grants and who may read as the population has them. Validation is Theorem 1's (StateTransfer). A rate
 limit over a caller's requests in a window, over a population whose request facts are pairs, is the mu's answer for a
 form: whether the caller's requests in the window number more than k; and where no rule derives the request fact type,
-the requests counted after any number of rounds are those of the population the rounds start from, distinct where it
-holds none twice. A transformation of the representation, over a population whose facts of the designation fact type and
-of each fact type the schema constrains are pairs, by a form that applies no dedup and answers on the representation, is
-the mu's answer for that form composed with the representation's. -/
+the requests counted in the closed population are the population's, distinct where it holds none twice. A transformation
+of the representation, over a population whose facts of the designation fact type and of each fact type the schema
+constrains are pairs, by a form that answers on the representation and applies dedup on it only to lists of fewer than
+2^63 - 1 members (Fits; so does any form that applies none), is the mu's answer for that form composed with the
+representation's. -/
 def PolicyRepresentable (reg : Reg) (S : CSchema) : Prop :=
   (∀ r ∈ S.rules, ∀ M : List Fact,
     (Join.Positive r → Join.Safe r → ∀ f, f ∈ Join.derive M r ↔
@@ -239,69 +259,92 @@ def PolicyRepresentable (reg : Reg) (S : CSchema) : Prop :=
   (∀ M : List Fact, OneDesign M →
     (∀ c, mayRead c M = mayReadFirst c M) ∧ ∀ x, x ∈ grantRows M ↔ x ∈ grantRowsFirst M) ∧
   (∀ M : List Fact, (designRows M).length ≤ 1 → grantRows M = grantRowsFirst M) ∧
-  (∀ (n : Nat) (P : List Fact), GrantsAsserted S.rules P →
-    designRows (iterSpec S.rules n P) = designRows P ∧ grantRows (iterSpec S.rules n P) = grantRows P ∧
-      ∀ c, mayRead c (iterSpec S.rules n P) = mayRead c P) ∧
+  (∀ P : List Fact, GrantsAsserted S.rules P →
+    designRows (closeSpec S.rules P) = designRows P ∧ grantRows (closeSpec S.rules P) = grantRows P ∧
+      ∀ c, mayRead c (closeSpec S.rules P) = mayRead c P) ∧
   (∀ (M : List Fact) (req c : String) (W : List String) (k : Nat), Binary M req →
-    Den coreTable reg (rateF req c W k).toV (popObj M).toV =
+    Den dedupTable reg (rateF req c W k).toV (popObj M).toV =
       some (tv (decide (k < (byCallerIn M req c W).length))).toV) ∧
-  (∀ (n : Nat) (P : List Fact) (req c : String) (W : List String), (∀ r ∈ S.rules, r.head ≠ req) →
-    byCallerIn (iterSpec S.rules n P) req c W = byCallerIn P req c W ∧
-      ((ofType P req).Nodup → (byCallerIn (iterSpec S.rules n P) req c W).Nodup)) ∧
-  ∀ (n : Nat) (e c : String) (M : List Fact), BinOn S.reprFTs M → ∀ t : Form, t.usesDedup = false →
+  (∀ (P : List Fact) (req c : String) (W : List String), (∀ r ∈ S.rules, r.head ≠ req) →
+    byCallerIn (closeSpec S.rules P) req c W = byCallerIn P req c W ∧
+      ((ofType P req).Nodup → (byCallerIn (closeSpec S.rules P) req c W).Nodup)) ∧
+  ∀ (n : Nat) (e c : String) (M : List Fact), BinOn S.reprFTs M → ∀ t : Form, Fits t (reprSpec S n e c M) →
     ∀ w, evF t (reprSpec S n e c M) = some w →
-      Den coreTable reg (Form.comp t (reprF S n e c)).toV (popObj M).toV = some w.toV
+      Den dedupTable reg (Form.comp t (reprF S n e c)).toV (popObj M).toV = some w.toV
 
 /-- Corollary 5 (Subscription representation), over a population M and facts entered whose facts of the designation fact
-type and of each fact type the schema constrains are pairs. Facts entered are what the next command takes as its input:
-run by the mu, it commits the population the rules derive from M and the facts entered where that validates, and the
-representation's form with no further round answers on that population as Proposition 3 says; otherwise it leaves M as
-it was. -/
+type and of each fact type the schema constrains are pairs. Facts entered are what the next command takes as its input,
+which closes M and them and which the mu runs wherever VerdictsFit holds of the closed population (as in Theorem 1): it
+commits that population where it validates, and the representation's form with no further round answers on that
+population as Proposition 3 says; otherwise it leaves M as it was. -/
 def SubscriptionRepresented (reg : Reg) (S : CSchema) : Prop :=
-  ∀ (n : Nat) (M xs : List Fact), BinOn S.reprFTs M → BinOn S.reprFTs xs →
-    Den coreTable reg (createF S n).toV (Obj.q [popObj M, popObj xs]).toV = some (createSpec S n M xs).toV ∧
-      (validSpec S (iterSpec S.rules n (M ++ xs)) = true →
-        createSpec S n M xs = Obj.q [popObj (iterSpec S.rules n (M ++ xs)), T] ∧
-        ∀ e c, Den coreTable reg (reprF S 0 e c).toV (popObj (iterSpec S.rules n (M ++ xs))).toV =
-          some (reprSpec S 0 e c (iterSpec S.rules n (M ++ xs))).toV) ∧
-      (validSpec S (iterSpec S.rules n (M ++ xs)) = false → createSpec S n M xs = Obj.q [popObj M, F])
+  ∀ (M xs : List Fact), BinOn S.reprFTs M → BinOn S.reprFTs xs →
+    (VerdictsFit S (closeSpec S.rules (M ++ xs)) →
+      Den dedupTable reg (createWV S) (Obj.q [popObj M, popObj xs]).toV = some (createWSpec S M xs).toV) ∧
+      (validSpec S (closeSpec S.rules (M ++ xs)) = true →
+        createWSpec S M xs = Obj.q [popObj (closeSpec S.rules (M ++ xs)), T] ∧
+        ∀ e c, Den dedupTable reg (reprF S 0 e c).toV (popObj (closeSpec S.rules (M ++ xs))).toV =
+          some (reprSpec S 0 e c (closeSpec S.rules (M ++ xs))).toV) ∧
+      (validSpec S (closeSpec S.rules (M ++ xs)) = false → createWSpec S M xs = Obj.q [popObj M, F])
 
 /-- Corollary 6 (Closure under admitted extension). An extension Δ of the schema has as its violations the schema's and
 its own; admission refuses it exactly where its check fails; and an admitted one is the extended schema, well formed and
 so is the extension, whose rules deny no fact type a rule derives and whose description is accepted as it: an accepted
 schema again, so every result here holds of it at every later step (app_from_facts at that description). Its command,
-run by the mu, commits the population its rules derive, which holds the population and the input, lies below every set
-above them that a round leaves as it is and that holds, of each fact type an extended rule denies, only the population's
-and the input's facts, and is left as it is by a round; that population has no violation of either schema, and the
-extended schema's representation form with no further round answers on it; where neither schema's rules derive the
-designation fact type, every link a caller has over the population the schema's own rules derive from the population and
-the input, it has over this one; and where no extended rule derives the designation fact type or a fact type the
-population and the input designate (GrantsAsserted), the designation, the grants and who may read are those of the
-population and the input. -/
+run by the mu, commits the population its rules close (admission checks that VerdictsFit holds of it), which holds
+the population and the input, lies below every set above them that a round leaves as it is and that holds, of each
+fact type an extended rule denies, only the population's and the input's facts, and is left as it is by a round; that
+population has no violation of either schema, and the extended schema's representation form with no further round
+answers on it; where neither schema's rules derive the designation fact type, every link a caller has over the
+population the schema's own rules close from the population and the input, it has over this one; and where no extended
+rule derives the designation fact type or a fact type the population and the input designate (GrantsAsserted), the
+designation, the grants and who may read are those of the population and the input. -/
 def ExtensionClosed (reg : Reg) (S : CSchema) : Prop :=
   ∀ Δ : CSchema,
     (∀ X : List Fact, ucViol (extend S Δ) X = ucViol S X ++ ucViol Δ X ∧
       mcViol (extend S Δ) X = mcViol S X ++ mcViol Δ X) ∧
-    ∀ (n : Nat) (P I : List Fact), (admitExt S Δ n P I = none ↔ admitB S Δ n P I = false) ∧
-      ∀ S' : CSchema, admitExt S Δ n P I = some S' →
+    ∀ (P I : List Fact), (admitExt S Δ P I = none ↔ admitB S Δ P I = false) ∧
+      ∀ S' : CSchema, admitExt S Δ P I = some S' →
         S' = extend S Δ ∧ WF Δ ∧ WF S' ∧ Join.DeniedFixed S'.rules ∧ readC? (describeC S') = some S' ∧
-          Den coreTable reg (createF S' n).toV (Obj.q [popObj P, popObj I]).toV =
-            some (Obj.q [popObj (extPop S Δ n P I), T]).toV ∧
-          Finiteness.Sub (P ++ I) (extPop S Δ n P I) ∧
+          Den dedupTable reg (createWV S') (Obj.q [popObj P, popObj I]).toV =
+            some (Obj.q [popObj (extPop S Δ P I), T]).toV ∧
+          Finiteness.Sub (P ++ I) (extPop S Δ P I) ∧
           (∀ Q', Finiteness.Sub (P ++ I) Q' → Join.DeniedIn S'.rules (P ++ I) Q' →
-            Finiteness.Sub (stepSpec S'.rules Q') Q' → Finiteness.Sub (extPop S Δ n P I) Q') ∧
-          Finiteness.Sub (stepSpec S'.rules (extPop S Δ n P I)) (extPop S Δ n P I) ∧
-          validSpec S (extPop S Δ n P I) = true ∧ validSpec Δ (extPop S Δ n P I) = true ∧
-          ucViol S' (extPop S Δ n P I) = [] ∧ mcViol S' (extPop S Δ n P I) = [] ∧
-          (∀ e c, Den coreTable reg (reprF S' 0 e c).toV (popObj (extPop S Δ n P I)).toV =
-            some (reprSpec S' 0 e c (extPop S Δ n P I)).toV) ∧
+            Finiteness.Sub (stepSpec S'.rules Q') Q' → Finiteness.Sub (extPop S Δ P I) Q') ∧
+          Finiteness.Sub (stepSpec S'.rules (extPop S Δ P I)) (extPop S Δ P I) ∧
+          validSpec S (extPop S Δ P I) = true ∧ validSpec Δ (extPop S Δ P I) = true ∧
+          ucViol S' (extPop S Δ P I) = [] ∧ mcViol S' (extPop S Δ P I) = [] ∧
+          (∀ e c, Den dedupTable reg (reprF S' 0 e c).toV (popObj (extPop S Δ P I)).toV =
+            some (reprSpec S' 0 e c (extPop S Δ P I)).toV) ∧
           (NoDesign S.rules → NoDesign Δ.rules →
-            ∀ e c t, t ∈ linksSpec c (iterSpec S.rules n (P ++ I)) e →
-              t ∈ linksSpec c (extPop S Δ n P I) e) ∧
+            ∀ e c t, t ∈ linksSpec c (closeSpec S.rules (P ++ I)) e →
+              t ∈ linksSpec c (extPop S Δ P I) e) ∧
           (GrantsAsserted S'.rules (P ++ I) →
-            designRows (extPop S Δ n P I) = designRows (P ++ I) ∧
-            grantRows (extPop S Δ n P I) = grantRows (P ++ I) ∧
-            ∀ c, mayRead c (extPop S Δ n P I) = mayRead c (P ++ I))
+            designRows (extPop S Δ P I) = designRows (P ++ I) ∧
+            grantRows (extPop S Δ P I) = grantRows (P ++ I) ∧
+            ∀ c, mayRead c (extPop S Δ P I) = mayRead c (P ++ I))
+
+/-- Beside the paper's results: how a host runs the app's create. Over a population and an input whose facts of each
+fact type the schema constrains are pairs, a run with a budget of steps answers what the mu answers of create
+wherever VerdictsFit holds of the closed population (Steps.Runs): from some budget and depth on, every run answers
+it in the same number of steps, and no run, whatever its budget and depth, answers another value. Steps.evB is the
+mu with a budget of steps and a depth, the evaluator Platform.evalSteps runs with AREST_STEPS, over a count in place
+of its IO.Ref and with registrations taken as effect-free. No budget is given here as a function of the population;
+that the other hosts' runners answer as this one does is held by the generated tests, not proved. -/
+def CreateRuns (reg : Reg) (S : CSchema) : Prop :=
+  ∀ (P I : List Fact), BinOn S.binFTs (P ++ I) → VerdictsFit S (closeSpec S.rules (P ++ I)) →
+    Steps.Runs dedupTable reg (createWV S) (Obj.q [popObj P, popObj I]).toV (createWSpec S P I).toV
+
+/-- Beside the paper's results: what validation's uniqueness verdicts cost. Each uniqueness constraint's verdict over a
+population P whose facts of each fact type the schema constrains are pairs takes 15 + 5|P| + N + (1 + 4k)M applications
+of the core's forms in Core.Cost's count, which counts a dedup and a length as one application each: N the facts of its
+fact type, M those without repeats and k the roles it spans. That is linear in the population, where answering every
+violating pair takes 15 + 10|P| + 3N + (3 + 12k)N² (uc_cost). What a dedup takes is the host's: lambda/base's
+theta:dedup is a fold over theta:member up to 64 members and a merge sort above that (Core.UCv). -/
+def VerdictCost (S : CSchema) : Prop :=
+  ∀ u ∈ S.ucs, ∀ P : List Fact, BinOn S.binFTs P →
+    (evC (compileUCv u.1 u.2) (popObj P)).map Prod.snd =
+      some (15 + 5 * P.length + (ofType P u.1).length + (1 + 4 * u.2.length) * (ddS (ofType P u.1)).length)
 
 /-! ## Each holds of an app generated from facts -/
 
@@ -334,53 +377,62 @@ theorem derivationFinite_of_facts (Q : List Fact) (S : CSchema) (hQ : readC? Q =
 theorem stateTransfer_of_facts (reg : Reg) (Q : List Fact) (S : CSchema) (hQ : readC? Q = some S) :
     StateTransfer reg S := by
   have hS := (readC?_sound hQ).2.2
-  exact ⟨fun n P I h => ⟨create_lambda reg S hS n P I h, rfl⟩,
-    fun P I h => ⟨createW_mu coreTable_defs S hS P I h, rfl,
-      fun n hn => validSpec_same S (close_iter S.rules hS.2.2 (P ++ I) n hn)⟩,
-    fun P h => (validate_mu reg S hS P h).1, valid_iff S⟩
+  exact ⟨fun P I h => ⟨createW_lambda reg S hS P I h, rfl, closeSpec_length S.rules hS.2.2 (P ++ I),
+      verdictsFit_close S hS.2.2 (P ++ I), fun n hn => validSpec_same S (close_iter S.rules hS.2.2 (P ++ I) n hn)⟩,
+    fun P h hR => (validate_mu reg S hS P h hR).1, valid_iff S⟩
 
 theorem transitionControls_of_facts (reg : Reg) (Q : List Fact) (S : CSchema) (hQ : readC? Q = some S) :
     TransitionControls reg S :=
-  fun n P I N du h hst hev hto => controls_mu reg S (readC?_sound hQ).2.2 n P I N h hst hev hto du
+  fun P I N du h hst hev hto => controls_mu reg S (readC?_sound hQ).2.2 P I N h hst hev hto du
 
 theorem representationDerived_of_facts (reg : Reg) (Q : List Fact) (S : CSchema) (hQ : readC? Q = some S) :
     RepresentationDerived reg S :=
   have hS := (readC?_sound hQ).2.2
-  ⟨fun n e c M h => represent_mu reg S hS n e c M h, fun r hr M => (authorize_mu reg S r hr hS M).1⟩
+  ⟨fun n e c M h => represent_mu reg S hS n e c M h, fun r hr M => (authorize_mu reg S r hr M).1⟩
 
 theorem policyRepresentable_of_facts (reg : Reg) (Q : List Fact) (S : CSchema) (hQ : readC? Q = some S) :
     PolicyRepresentable reg S :=
   have hS := (readC?_sound hQ).2.2
-  ⟨fun r hr M => (authorize_mu reg S r hr hS M).2, refused_links, open_links,
+  ⟨fun r hr M => (authorize_mu reg S r hr M).2, refused_links, open_links,
     fun M h => ⟨fun c => mayRead_first c M h, grantRows_first M h⟩, grantRows_eq_first,
-    fun n _ hg => ⟨(grantRows_iter _ _ hg n).1, (grantRows_iter _ _ hg n).2, fun c => mayRead_iter _ _ hg n c⟩,
-    fun M req c W k h => rate_mu reg M req c W k h, fun n P req c W hd => rate_notDerived S.rules n P req c W hd,
+    fun _ hg => ⟨(grantRows_close _ _ hg).1, (grantRows_close _ _ hg).2, fun c => mayRead_close _ _ hg c⟩,
+    fun M req c W k h => rate_mu reg M req c W k h, fun P req c W hd => rate_notDerived S.rules P req c W hd,
     fun n e c M h t ht w hw => transform_mu reg S hS n e c M h t ht w hw⟩
 
 theorem subscriptionRepresented_of_facts (reg : Reg) (Q : List Fact) (S : CSchema) (hQ : readC? Q = some S) :
     SubscriptionRepresented reg S :=
-  fun n M xs hM hxs => subscription reg S (readC?_sound hQ).2.2 n M xs hM hxs
+  fun M xs hM hxs => subscription reg S (readC?_sound hQ).2.2 M xs hM hxs
 
 theorem extensionClosed (reg : Reg) (S : CSchema) : ExtensionClosed reg S :=
-  fun Δ => ⟨extend_viol S Δ, fun n P I => ⟨admit_refuses S Δ n P I, fun S' ha => by
-    obtain ⟨h1, h2, h3, h4, h5⟩ := admit_commits reg S Δ n P I S' ha
+  fun Δ => ⟨extend_viol S Δ, fun P I => ⟨admit_refuses S Δ P I, fun S' ha => by
+    obtain ⟨h1, h2, h3, h4, h5⟩ := admit_commits reg S Δ P I S' ha
     exact ⟨h1, h2, h3, h4, readC?_describeC S' h3, h5⟩⟩⟩
+
+theorem createRuns_of_facts (reg : Reg) (Q : List Fact) (S : CSchema) (hQ : readC? Q = some S) : CreateRuns reg S :=
+  fun P I h hR => Steps.runs_of_Den (createW_lambda reg S (readC?_sound hQ).2.2 P I h hR)
+
+theorem verdictCost_of_facts (Q : List Fact) (S : CSchema) (hQ : readC? Q = some S) : VerdictCost S :=
+  have hS := (readC?_sound hQ).2.2
+  fun u hu P h => ucv_cost P u.1 u.2 fun r hr k hk => binOn_arity h (uc_binFTs hu) k (hS.1 u hu k hk) r hr
 
 /-! ## The central theorem -/
 
 /-- AN APPLICATION IS GENERATED FROM FACTS. A schema is facts, and readings are facts (SchemaIsFacts,
 ReadingsCanonical); and for the schema S read off any accepted schema population, S and the app it compiles to, run by
 lambda's own mu over lambda/base's definitions, meet Lemma 1, Theorem 1, Theorem 2's transition controls, Proposition 3
-and Corollaries 4, 5 and 6, as stated above. An extension the app admits is an accepted schema again (Corollary 6), so
-all of this holds of it too. -/
+and Corollaries 4, 5 and 6, as stated above; beside them, a host's runner answers create as the mu does, and each
+uniqueness verdict takes applications linear in the population in Core.Cost's count, which counts a dedup as one
+application. An extension the app admits is an accepted schema again (Corollary 6), so all of this holds of it too. -/
 theorem app_from_facts (reg : Reg) :
     SchemaIsFacts ∧ (∀ Sg, ReadingsCanonical Sg) ∧
       ∀ (Q : List Fact) (S : CSchema), readC? Q = some S →
         DerivationFinite S ∧ StateTransfer reg S ∧ TransitionControls reg S ∧ RepresentationDerived reg S ∧
-          PolicyRepresentable reg S ∧ SubscriptionRepresented reg S ∧ ExtensionClosed reg S :=
+          PolicyRepresentable reg S ∧ SubscriptionRepresented reg S ∧ ExtensionClosed reg S ∧ CreateRuns reg S ∧
+          VerdictCost S :=
   ⟨schemaIsFacts, readingsCanonical, fun Q S hQ =>
     ⟨derivationFinite_of_facts Q S hQ, stateTransfer_of_facts reg Q S hQ, transitionControls_of_facts reg Q S hQ,
       representationDerived_of_facts reg Q S hQ, policyRepresentable_of_facts reg Q S hQ,
-      subscriptionRepresented_of_facts reg Q S hQ, extensionClosed reg S⟩⟩
+      subscriptionRepresented_of_facts reg Q S hQ, extensionClosed reg S, createRuns_of_facts reg Q S hQ,
+      verdictCost_of_facts Q S hQ⟩⟩
 
 end Core

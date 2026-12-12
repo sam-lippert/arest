@@ -1,66 +1,68 @@
 import LambdaHost.Core.Grant
+import LambdaHost.Core.DedupRuns
 /-
 AN ENTITY'S REPRESENTATION IS DERIVED FROM THE FACTS THE APP COMMITS (the paper's Proposition 3, and Corollaries 4, 5
 and 6, over the core). Each component of what an app shows of an entity e to a caller c is the answer lambda's own mu
 gives for one form applied to the population, and the form is built from the schema, the number of rounds, the entity
 and the caller alone, never from the population it is applied to:
   - the facts that mention e, in any role (mentionsF);
-  - the population after n rounds of the schema's rules (Theorem 1's iteration); over the population an app commits it
+  - the population after n rounds of the schema's rules (Lemma 1's iterate); over the population an app commits it
     is shown with no further round (Core.SubscriptionRepresented), and from the bound Lemma 1 counts on a round adds
     nothing to it (Core.DerivationFinite);
   - the violations of each uniqueness constraint, and the players each mandatory constraint misses (validation);
   - the caller's links: the fact type of each fact that mentions e, one entry for each such fact, where the caller may
     read, and none where it may not (linksF). These stand for the nav leg of the engine's links for an entity
-    (main:links_for, whose nav links auth:links asks readOp of; its transition leg is Core.Controls'), as a set and
-    not entry for entry: here a fact type appears once for each fact of it that mentions e, and the fact types that
-    appear are exactly those holding such a fact (linksSpec_mem), where the engine's nav:peers answers each such fact
-    type once, with the id it restricts to, and adds the peers of fact types computed on read, which are out of
-    scope. Who may read is read off the same population (Core.Grant): an app
-    designates its grant fact type by a fact of the population, as the engine reads it, not by its schema; where the
-    population holds no designation the app is open and every caller has every link; where it holds one, a caller
-    other than the empty one may read exactly where it holds a grant ⟨caller, readOp⟩. The read test is made once
-    for the caller, not once for each fact (allowF). Reading and firing are different operations of the one grant
-    fact type, as in the engine: reading is readOp, firing a transition is its event (Core.Controls), and both read
-    the grants of the population an app commits, so an app has one notion of grant. The engine gates a write before
-    it commits, over the population before the input, so there an input grants its own caller nothing unless the app
-    is open; createF models no write gate, so here what an input asserts counts once it is committed. Only binary
-    designations are modelled; unary and ternary ones are out of scope.
+    (main:links_for, whose nav links auth:links asks readOp of; its transition leg is Core.Controls'), as a set and not
+    entry for entry: here a fact type appears once for each fact of it that mentions e, and the fact types that appear
+    are exactly those holding such a fact (linksSpec_mem), where the engine's nav:peers answers each such fact type
+    once, with the id it restricts to, and adds the peers of fact types computed on read, which are out of scope. Who
+    may read is read off the same population (Core.Grant): an app designates its grant fact type by a fact of the
+    population, as the engine reads it, not by its schema; where the population holds no designation the app is open and
+    every caller has every link; where it holds one, a caller other than the empty one may read exactly where it holds a
+    grant ⟨caller, readOp⟩. The read test is made once for the caller, not once for each fact (allowF). Reading and
+    firing are different operations of the one grant fact type, as in the engine: reading is readOp, firing a transition
+    is its event (Core.Controls), and both read the grants of the population an app commits, so an app has one notion of
+    grant. The engine gates a write before it commits, over the population before the input, so there an input grants
+    its own caller nothing unless the app is open; the core's create models no write gate, so here what an input asserts
+    counts once it is committed. Only binary designations are modeled; unary and ternary ones are out of scope.
 Here grants decide the links component only, as the engine's read of an entity is not asked who
 (case:a-read-is-not-asked-who): the other components are what every caller is shown, and a caller who may not read
 has no links (refused_links). Refusing such a caller before anything is shown, as the engine's navigation does, is a
 refusal of the request, outside these forms.
-The rounds keep every fact a round derives, again where a later round derives it again, so a derived fact is held,
-and so mentioned and linked, once for each round that derives it.
+Closing adds each derived fact the population lacks once, so such a fact is held, and so mentioned and linked, once; n
+rounds hold a derived fact once for each way each round derives it.
 The representation is their construction (reprF), applied to the population, and represent_mu says that the mu, over
 lambda/base's definitions, answers it on every population whose designation and constrained fact types hold pairs
 (reprFTs); facts of other fact types, unary or ternary, may be held beside them. Admission decides that of the
 population and the input (binOnB). So no value of the representation arises outside
 the forms the app compiles.
 
-The corollaries, over the same forms. Authorization is a join rule, and it decides as it reads: a pair the join
-answers is a fact the next round holds. Validation is the commit's check, true exactly where the violation components
-are empty. A rate limit is a count of the caller's requests in a window: a window is given by the instants it holds,
-and the count is compared by membership among 0 to k. Where no rule derives the
-request fact type, the requests counted in the committed population are those of the population and the input, and
-where those hold no request twice the count is of distinct requests; a derived request fact type is out of scope,
-since each round appends what it derives again. A transformation is composition with the representation's form, by a
-form that applies no dedup. Facts entered are what the next create takes as its input: where the population it
-derives validates, it commits that population and the representation is the same form over it, and otherwise the
-population stays as it was (subscription). A schema extended by another is admitted where the extended schema is well
-formed (and so the extension is), no extended rule derives a fact type an extended rule denies (Join.DeniedFixed), the
-facts of the designation fact type and of each fact type the extended schema constrains are pairs in the population and
-the input, the rounds reach Lemma 1's bound for the extended rules, and the schema's constraints and the extension's
-both hold on the population the extended rules derive. Its violations are the schema's and the extension's; an admitted
-extension commits that population, which holds the population and the input, lies below every set above them that a
-round leaves as it is and that holds, of each fact type an extended rule denies, only the population's and the input's
-facts, and is left as it is by a round; it has no violation and the extended schema's representation form answers on it
-with no further round. Admission asks what the engine's does and no more, so it admits an extension with a rule deriving
-the designation fact type, which could close an open app; where neither the schema nor the extension has such a rule,
-the extended app's designation is the schema app's, its grants only grow, derived ones included, and every link a caller
-has over the population the schema's own rules derive, it has over the extended one (extend_keeps_links). Where no rule
-of either derives the designation fact type or a fact type the population and the input designate (Core.GrantsAsserted),
-its designation, grants and readers are those of the population and the input. A schema names no grant fact type, so an
-extension cannot name one either, and nothing is asked of an extension's grant fact type.
+The corollaries, over the same forms. Authorization is a join rule, and it decides as it reads: a pair the join answers
+is a fact the next round holds. Validation is the commit's check, true exactly where the violation components are empty.
+A rate limit is a count of the caller's requests in a window: a window is given by the instants it holds, and the count
+is compared by membership among 0 to k. Where no rule derives the request fact type, the requests counted in the
+committed population are those of the population and the input, and where those hold no request twice the count is of
+distinct requests; where a rule derives the request fact type, the count includes what it derives, which is not stated
+here. A transformation is composition with the representation's form, by a form whose run on the representation applies
+dedup only to lists of fewer than 2^63 - 1 members (Fits). Facts entered are what the next create takes as its input:
+where the population it closes validates, it commits that population and the representation is the same form over it,
+and otherwise the population stays as it was (subscription). A schema extended by another is admitted where the extended
+schema is well formed (and so the extension is), no extended rule derives a fact type an extended rule denies
+(Join.DeniedFixed), the facts of the designation fact type and of each fact type the extended schema constrains are
+pairs in the population and the input, the schema's constraints and the extension's both hold on the population the
+extended rules close, and each fact type the extended schema's uniqueness constraints span holds fewer than 2^63 - 1
+facts of that population, so that the mu answers the extended app's create there. Its violations are the schema's and
+the extension's; an admitted extension commits that population, which holds the population and the input, lies below
+every set above them that a round leaves as it is and that holds, of each fact type an extended rule denies, only the
+population's and the input's facts, and is left as it is by a round; it has no violation and the extended schema's
+representation form answers on it with no further round. Beyond that size check, admission asks what the engine's does
+and no more, so it admits an extension with a rule deriving the designation fact type, which could close an open app;
+where neither the schema nor the extension has such a rule, the extended app's designation is the schema app's, its
+grants only grow, derived ones included, and every link a caller has over the population the schema's own rules close,
+it has over the extended one (extend_keeps_links). Where no rule of either derives the designation fact type or a fact
+type the population and the input designate (Core.GrantsAsserted), its designation, grants and readers are those of the
+population and the input. A schema names no grant fact type, so an extension cannot name one either, and nothing is
+asked of an extension's grant fact type.
 
 Core.App states these as the paper's Proposition 3 and Corollaries 4, 5 and 6, of the app an accepted schema population
 compiles to.
@@ -213,11 +215,6 @@ theorem listF_noDedup : ∀ fs : List Form, (∀ f ∈ fs, f.usesDedup = false) 
   | f :: fs, h => by
     simp [listF, Form.usesDedup, h f (by simp), listF_noDedup fs (fun g hg => h g (by simp [hg]))]
 
-theorem stepF_noDedup (R : List Join.JRule) : (stepF R).usesDedup = false := by
-  have : (catF (R.map JoinForm.compileJR)).usesDedup = false :=
-    catF_noDedup _ (by intro f hf; obtain ⟨r, _, rfl⟩ := List.mem_map.mp hf; exact JoinForm.compileJR_noDedup r)
-  simp [stepF, Form.usesDedup, this]
-
 theorem violUCF_noDedup (S : CSchema) : (violUCF S).usesDedup = false :=
   catF_noDedup (S.ucs.map fun u : String × List Nat => compileUC u.1 u.2)
     (by intro f hf; obtain ⟨u, _, rfl⟩ := List.mem_map.mp hf; exact compileUC_noDedup _ _)
@@ -246,42 +243,45 @@ theorem reprF_noDedup (S : CSchema) (n : Nat) (e c : String) :
 representation of e for the caller c is what the mu answers for one form applied to the population. -/
 theorem represent_mu (reg : Reg) (S : CSchema) (hS : WF S) (n : Nat) (e c : String) (M : List Fact)
     (h : BinOn S.reprFTs M) :
-    Den coreTable reg (reprF S n e c).toV (popObj M).toV = some (reprSpec S n e c M).toV :=
-  bridge_pure coreTable_defs _ (reprF_noDedup ..) _ _ (represent_correct S hS n e c M h)
+    Den dedupTable reg (reprF S n e c).toV (popObj M).toV = some (reprSpec S n e c M).toV :=
+  bridge_pure dedupTable_defs.toCoreDefs _ (reprF_noDedup ..) _ _ (represent_correct S hS n e c M h)
 
 /-- The form is fixed by the schema, the number of rounds, the entity and the caller: one form answers every population
 whose designation and constrained fact types hold pairs, its second component being the population after that many
 rounds. -/
 theorem derivability_exists (reg : Reg) (S : CSchema) (hS : WF S) (n : Nat) (e c : String) :
-    ∃ f : Form, ∀ M, BinOn S.reprFTs M → Den coreTable reg f.toV (popObj M).toV = some (reprSpec S n e c M).toV :=
+    ∃ f : Form, ∀ M, BinOn S.reprFTs M → Den dedupTable reg f.toV (popObj M).toV = some (reprSpec S n e c M).toV :=
   ⟨reprF S n e c, fun M h => represent_mu reg S hS n e c M h⟩
 
 /-! ## Corollary 4: authorization, validation, a rate limit and a transformation -/
 
 /-- Authorization is a join rule: the mu answers exactly the pairs it joins, and a pair joined through a rule of the
 schema is a fact the next round holds. -/
-theorem authorize_mu (reg : Reg) (S : CSchema) (r : Join.JRule) (hr : r ∈ S.rules) (hS : WF S) (P : List Fact) :
-    Den coreTable reg (JoinForm.compileJR r).toV (popObj P).toV = some (Obj.q ((Join.derive P r).map Fact.obj)).toV ∧
+theorem authorize_mu (reg : Reg) (S : CSchema) (r : Join.JRule) (hr : r ∈ S.rules) (P : List Fact) :
+    Den dedupTable reg (JoinForm.compileJR r).toV (popObj P).toV = some (Obj.q ((Join.derive P r).map Fact.obj)).toV ∧
       (Join.Positive r → Join.Safe r → ∀ f, f ∈ Join.derive P r ↔
         ∃ σ : Nat → String, (∀ l ∈ r.legs, (l.ft, l.args.map (Join.ev σ)) ∈ P) ∧
           (∀ c ∈ r.cmps, Join.holds c.op (Join.ev σ c.a) (Join.ev σ c.b) = true) ∧
           f = (r.head, r.out.map (Join.ev σ))) ∧
       Finiteness.Sub (Join.derive P r) (stepSpec S.rules P) :=
-  ⟨bridge_pure coreTable_defs _ (JoinForm.compileJR_noDedup r) _ _
+  ⟨bridge_pure dedupTable_defs.toCoreDefs _ (JoinForm.compileJR_noDedup r) _ _
       (JoinForm.compileJR_correct P r),
     fun hp hs f => Join.mem_derive hp hs f,
-    fun f hf => mem_stepSpec.mpr (Or.inr ⟨r, hr, hf⟩)⟩
+    fun _ hf => mem_stepSpec.mpr (Or.inr ⟨r, hr, hf⟩)⟩
 
 /-- A population is valid exactly where the representation's violation components are empty. -/
 theorem valid_iff (S : CSchema) (P : List Fact) : validSpec S P = true ↔ ucViol S P = [] ∧ mcViol S P = [] := by
   simp [validSpec, ucViol, mcViol, List.flatMap_eq_nil_iff, List.isEmpty_iff]
 
-/-- Validation is the commit's check: the mu answers whether the population is valid, and it is valid exactly where
-the representation's violation components are empty. -/
-theorem validate_mu (reg : Reg) (S : CSchema) (hS : WF S) (P : List Fact) (h : BinOn S.binFTs P) :
-    Den coreTable reg (validF S).toV (popObj P).toV = some (tv (validSpec S P)).toV ∧
+/-- Validation is the commit's check: the mu answers whether a population is valid where each fact type a uniqueness
+constraint spans holds fewer than 2^63 - 1 of its facts (its verdict applies dedup to them), and a population is valid
+exactly where the representation's violation components are empty. -/
+theorem validate_mu (reg : Reg) (S : CSchema) (hS : WF S) (P : List Fact) (h : BinOn S.binFTs P)
+    (hR : VerdictsFit S P) :
+    Den dedupTable reg (validF S).toV (popObj P).toV = some (tv (validSpec S P)).toV ∧
       (validSpec S P = true ↔ ucViol S P = [] ∧ mcViol S P = []) :=
-  ⟨bridge_pure coreTable_defs _ (validF_noDedup ..) _ _ (valid_correct S hS P h),
+  ⟨bridge dedupTable_defs.toCoreDefs _ (fun _ => dedupSpec dedupTable_defs) _ _ (valid_fits S P hR)
+      (valid_correct S hS P h),
     valid_iff S P⟩
 
 /-- The caller's requests (binary facts ⟨caller, instant⟩ of the request fact type) at an instant of the window. -/
@@ -342,50 +342,59 @@ theorem rate_correct (P : List Fact) (req c : String) (W : List String) (k : Nat
   simp only [Option.bind_some, evF_prim, List.length_map]
   rw [member_nums, Option.bind_some, evF_prim, prim_not, range_contains]
 
-/-- Where no rule derives the request fact type, the requests counted after any rounds are the population's, and
-where it holds no request twice they are distinct. -/
-theorem rate_notDerived (R : List Join.JRule) (n : Nat) (P : List Fact) (req c : String) (W : List String)
+/-- Where no rule derives the request fact type, the requests counted in the closed population are the population's,
+and where it holds no request twice they are distinct. -/
+theorem rate_notDerived (R : List Join.JRule) (P : List Fact) (req c : String) (W : List String)
     (h : ∀ r ∈ R, r.head ≠ req) :
-    byCallerIn (iterSpec R n P) req c W = byCallerIn P req c W ∧
-      ((ofType P req).Nodup → (byCallerIn (iterSpec R n P) req c W).Nodup) := by
-  have he : byCallerIn (iterSpec R n P) req c W = byCallerIn P req c W := by
-    simp only [byCallerIn, ofType_iter_notDerived R req h n P]
+    byCallerIn (closeSpec R P) req c W = byCallerIn P req c W ∧
+      ((ofType P req).Nodup → (byCallerIn (closeSpec R P) req c W).Nodup) := by
+  have he : byCallerIn (closeSpec R P) req c W = byCallerIn P req c W := by
+    simp only [byCallerIn, closeSpec, ofType_closeN_notDerived R req h _ P]
   exact ⟨he, fun hn => he ▸ hn.filter _⟩
 
 theorem rateF_noDedup (req c : String) (W : List String) (k : Nat) : (rateF req c W k).usesDedup = false := rfl
 
 /-- A rate limit: the mu answers whether the caller made more than k requests at the window's instants. -/
 theorem rate_mu (reg : Reg) (P : List Fact) (req c : String) (W : List String) (k : Nat) (h : Binary P req) :
-    Den coreTable reg (rateF req c W k).toV (popObj P).toV =
+    Den dedupTable reg (rateF req c W k).toV (popObj P).toV =
       some (tv (decide (k < (byCallerIn P req c W).length))).toV :=
-  bridge_pure coreTable_defs _ (rateF_noDedup ..) _ _
+  bridge_pure dedupTable_defs.toCoreDefs _ (rateF_noDedup ..) _ _
     (rate_correct P req c W k h)
 
-/-- A transformation of the representation is its composition with the representation's form, by any form that
-applies no dedup (one that does is bridged only where theta:dedup is proved to answer the core's dedup). -/
+/-- A transformation of the representation is its composition with the representation's form, by any form whose run
+on the representation applies dedup only to lists of fewer than 2^63 - 1 members (Fits), as every form that applies none
+does (fits_pure). -/
 theorem transform_mu (reg : Reg) (S : CSchema) (hS : WF S) (n : Nat) (e c : String) (M : List Fact)
-    (h : BinOn S.reprFTs M) (t : Form) (ht : t.usesDedup = false) (w : Obj) (hw : evF t (reprSpec S n e c M) = some w) :
-    Den coreTable reg (Form.comp t (reprF S n e c)).toV (popObj M).toV = some w.toV :=
-  bridge_pure coreTable_defs _ (by simp [Form.usesDedup, ht, reprF_noDedup]) _ _
+    (h : BinOn S.reprFTs M) (t : Form) (ht : Fits t (reprSpec S n e c M)) (w : Obj)
+    (hw : evF t (reprSpec S n e c M) = some w) :
+    Den dedupTable reg (Form.comp t (reprF S n e c)).toV (popObj M).toV = some w.toV :=
+  bridge dedupTable_defs.toCoreDefs _ (fun _ => dedupSpec dedupTable_defs) _ _
+    ⟨fits_pure _ (reprF_noDedup ..) _, fun u hu => by
+      rw [represent_correct S hS n e c M h] at hu
+      cases hu
+      exact ht⟩
     (by rw [evF_comp, represent_correct S hS n e c M h, Option.bind_some, hw])
 
 /-! ## Corollary 5: subscription -/
 
-/-- Facts entered are the input of the next create. Where the population it derives validates, it commits that
-population and the representation is the same form applied to it; otherwise the population stays as it was. -/
-theorem subscription (reg : Reg) (S : CSchema) (hS : WF S) (n : Nat) (M xs : List Fact) (hM : BinOn S.reprFTs M)
+/-- Facts entered are the input of the next create, which closes the population and them, and which the mu answers
+where each fact type a uniqueness constraint spans holds fewer than 2^63 - 1 facts of the closed population. Where that
+population validates, create commits it and the representation is the same form applied to it with no further round;
+otherwise the population stays as it was. -/
+theorem subscription (reg : Reg) (S : CSchema) (hS : WF S) (M xs : List Fact) (hM : BinOn S.reprFTs M)
     (hxs : BinOn S.reprFTs xs) :
-    Den coreTable reg (createF S n).toV (Obj.q [popObj M, popObj xs]).toV = some (createSpec S n M xs).toV ∧
-      (validSpec S (iterSpec S.rules n (M ++ xs)) = true →
-        createSpec S n M xs = Obj.q [popObj (iterSpec S.rules n (M ++ xs)), T] ∧
-        ∀ e c, Den coreTable reg (reprF S 0 e c).toV (popObj (iterSpec S.rules n (M ++ xs))).toV =
-          some (reprSpec S 0 e c (iterSpec S.rules n (M ++ xs))).toV) ∧
-      (validSpec S (iterSpec S.rules n (M ++ xs)) = false → createSpec S n M xs = Obj.q [popObj M, F]) := by
+    (VerdictsFit S (closeSpec S.rules (M ++ xs)) →
+      Den dedupTable reg (createWV S) (Obj.q [popObj M, popObj xs]).toV = some (createWSpec S M xs).toV) ∧
+      (validSpec S (closeSpec S.rules (M ++ xs)) = true →
+        createWSpec S M xs = Obj.q [popObj (closeSpec S.rules (M ++ xs)), T] ∧
+        ∀ e c, Den dedupTable reg (reprF S 0 e c).toV (popObj (closeSpec S.rules (M ++ xs))).toV =
+          some (reprSpec S 0 e c (closeSpec S.rules (M ++ xs))).toV) ∧
+      (validSpec S (closeSpec S.rules (M ++ xs)) = false → createWSpec S M xs = Obj.q [popObj M, F]) := by
   have hb : BinOn S.reprFTs (M ++ xs) := binOn_append hM hxs
-  refine ⟨create_lambda reg S hS n M xs (binOn_tail hb), fun hv => ⟨?_, fun e c =>
-    represent_mu reg S hS 0 e c _ (iter_binOn S.rules hS.2.2 n _ hb)⟩, fun hv => ?_⟩
-  · simp only [createSpec, hv, ↓reduceIte]
-  · simp only [createSpec, hv, Bool.false_eq_true, ↓reduceIte]
+  refine ⟨createW_lambda reg S hS M xs (binOn_tail hb), fun hv => ⟨?_, fun e c =>
+    represent_mu reg S hS 0 e c _ (closeN_binOn S.rules hS.2.2 _ _ hb)⟩, fun hv => ?_⟩
+  · simp only [createWSpec, hv, ↓reduceIte]
+  · simp only [createWSpec, hv, Bool.false_eq_true, ↓reduceIte]
 
 /-! ## Corollary 6: closure under admitted extension -/
 
@@ -405,24 +414,25 @@ theorem extend_valid (S Δ : CSchema) (P : List Fact) :
     cases S.mcs.all (fun m => (mcSpec P m.1 m.2.1 m.2.2).isEmpty) <;>
     cases Δ.mcs.all (fun m => (mcSpec P m.1 m.2.1 m.2.2).isEmpty) <;> rfl
 
-/-- The population the extended app derives from the population and the input. -/
-abbrev extPop (S Δ : CSchema) (n : Nat) (P I : List Fact) : List Fact := iterSpec (extend S Δ).rules n (P ++ I)
+/-- The population the extended app closes from the population and the input. -/
+abbrev extPop (S Δ : CSchema) (P I : List Fact) : List Fact := closeSpec (extend S Δ).rules (P ++ I)
 
 /-- What admission checks: the extended schema is well formed (so the extension is), no extended rule derives a fact
 type an extended rule denies, the facts of the designation fact type and of each fact type the extended schema
-constrains are pairs in the population and the input, the rounds reach Lemma 1's bound for the extended rules, and the
-schema's constraints and the extension's hold on the population those rules derive. -/
-def admitB (S Δ : CSchema) (n : Nat) (P I : List Fact) : Bool :=
+constrains are pairs in the population and the input, the schema's constraints and the extension's hold on the
+population those rules close, and each fact type the extended schema's uniqueness constraints span holds fewer than
+2^63 - 1 facts of it, so the mu answers the extended app's create there. -/
+def admitB (S Δ : CSchema) (P I : List Fact) : Bool :=
   wfB (extend S Δ) && Join.deniedFixedB (extend S Δ).rules && binOnB (extend S Δ).reprFTs (P ++ I) &&
-    decide (rounds (extend S Δ).rules (P ++ I) ≤ n) && validSpec (extend S Δ) (extPop S Δ n P I)
+    validSpec (extend S Δ) (extPop S Δ P I) && verdictsFitB (extend S Δ) (extPop S Δ P I)
 
 /-- Admission of an extension against the population and the input. -/
-def admitExt (S Δ : CSchema) (n : Nat) (P I : List Fact) : Option CSchema :=
-  if admitB S Δ n P I then some (extend S Δ) else none
+def admitExt (S Δ : CSchema) (P I : List Fact) : Option CSchema :=
+  if admitB S Δ P I then some (extend S Δ) else none
 
-theorem admit_refuses (S Δ : CSchema) (n : Nat) (P I : List Fact) :
-    admitExt S Δ n P I = none ↔ admitB S Δ n P I = false := by
-  unfold admitExt; cases admitB S Δ n P I <;> simp
+theorem admit_refuses (S Δ : CSchema) (P I : List Fact) :
+    admitExt S Δ P I = none ↔ admitB S Δ P I = false := by
+  unfold admitExt; cases admitB S Δ P I <;> simp
 
 /-- A round with more rules over more facts derives more, where of each fact type a rule denies the more facts hold
 no more. -/
@@ -445,74 +455,87 @@ theorem iter_rules_mono (R R' : List Join.JRule) (hok : Join.DeniedFixed (R ++ R
     exact sub_iterSpec R P n _ (iterSpec_underived (R ++ R') P
       (fun r' hr' => hok r (List.mem_append_left _ hr) l hl hn r' hr') n v hv)
 
+/-- More rules close to more, where no rule of either derives a fact type a rule denies: what the extended rules close
+is a set above the population that a round of the fewer rules leaves as it is and that holds, of each fact type they
+deny, only the population's facts, so what the fewer rules close lies below it. -/
+theorem close_rules_mono (R R' : List Join.JRule) (hW : RulesWF (R ++ R')) (hok : Join.DeniedFixed (R ++ R'))
+    (P : List Fact) : Finiteness.Sub (closeSpec R P) (closeSpec (R ++ R') P) := by
+  have hc := close_least (R ++ R') hW P
+  refine (close_least R (fun r hr => hW r (List.mem_append_left _ hr)) P).2.2.1 _ hc.1
+    (fun r hr => hc.2.2.2 hok r (List.mem_append_left _ hr)) ?_
+  intro x hx
+  rcases mem_stepSpec.mp hx with hx | ⟨r, hr, hdr⟩
+  · exact hx
+  · exact hc.2.1 _ (mem_stepSpec.mpr (Or.inr ⟨r, List.mem_append_left _ hr, hdr⟩))
+
 /-- Where no rule of the schema or the extension derives the designation fact type, nor a fact type a rule of either
-denies, every link a caller has over the population the schema's rules derive from the population and the input, it has
-over the population the extended rules derive: the designation is the same over both, the extended rules derive every
+denies, every link a caller has over the population the schema's rules close from the population and the input, it has
+over the population the extended rules close: the designation is the same over both, the extended rules derive every
 grant and every mentioning fact the schema's do, derived grants included, so a caller who may read still may. -/
-theorem extend_keeps_links (S Δ : CSchema) (n : Nat) (P I : List Fact) (hok : Join.DeniedFixed (extend S Δ).rules)
-    (hS : NoDesign S.rules) (hΔ : NoDesign Δ.rules) (c e t : String)
-    (ht : t ∈ linksSpec c (iterSpec S.rules n (P ++ I)) e) : t ∈ linksSpec c (extPop S Δ n P I) e := by
+theorem extend_keeps_links (S Δ : CSchema) (P I : List Fact) (hW : RulesWF (extend S Δ).rules)
+    (hok : Join.DeniedFixed (extend S Δ).rules) (hS : NoDesign S.rules) (hΔ : NoDesign Δ.rules) (c e t : String)
+    (ht : t ∈ linksSpec c (closeSpec S.rules (P ++ I)) e) : t ∈ linksSpec c (extPop S Δ P I) e := by
   have hE : NoDesign (extend S Δ).rules := by
     intro ru hru
     rcases List.mem_append.mp hru with h | h
     · exact hS ru h
     · exact hΔ ru h
-  have hd : designRows (iterSpec S.rules n (P ++ I)) = designRows (extPop S Δ n P I) :=
-    (designRows_iter S.rules hS n _).trans (designRows_iter _ hE n _).symm
-  have hsub := iter_rules_mono S.rules Δ.rules hok n (P ++ I)
+  have hd : designRows (closeSpec S.rules (P ++ I)) = designRows (extPop S Δ P I) :=
+    (designRows_close S.rules hS _).trans (designRows_close _ hE _).symm
+  have hsub := close_rules_mono S.rules Δ.rules hW hok (P ++ I)
   simp only [linksSpec, mentioning, List.mem_map, List.mem_filter] at ht ⊢
   obtain ⟨f, ⟨⟨hf, hfe⟩, hr⟩, rfl⟩ := ht
   exact ⟨f, ⟨⟨hsub _ hf, hfe⟩, mayRead_mono hd hsub c hr⟩, rfl⟩
 
 /-- **Corollary 6.** An admitted extension and the extended schema are well formed, and no extended rule derives a fact
-type an extended rule denies. The extended app commits the population its rules derive, which holds the population and
-the input, lies below every set above them that a round leaves as it is and that holds, of each fact type an extended
-rule denies, only the population's and the input's facts, and is left as it is by a round. The schema's constraints and
-the extension's hold on it with no violation left, and the extended schema's representation form answers on it with no
-further round. Where neither the schema nor the extension has a rule deriving the designation fact type, every link a
-caller has over the population the schema's own rules derive from the population and the input, it has over this one;
-and where no rule of either derives the designation fact type or a fact type the population and the input designate, its
-designation, grants and readers are those of the population and the input. -/
-theorem admit_commits (reg : Reg) (S Δ : CSchema) (n : Nat) (P I : List Fact) (S' : CSchema)
-    (ha : admitExt S Δ n P I = some S') :
+type an extended rule denies. The extended app commits the population its rules close, as the mu answers, which holds
+the population and the input, lies below every set above them that a round leaves as it is and that holds, of each fact
+type an extended rule denies, only the population's and the input's facts, and is left as it is by a round. The schema's
+constraints and the extension's hold on it with no violation left, and the extended schema's representation form answers
+on it with no further round. Where neither the schema nor the extension has a rule deriving the designation fact type,
+every link a caller has over the population the schema's own rules close from the population and the input, it has over
+this one; and where no rule of either derives the designation fact type or a fact type the population and the input
+designate, its designation, grants and readers are those of the population and the input. -/
+theorem admit_commits (reg : Reg) (S Δ : CSchema) (P I : List Fact) (S' : CSchema)
+    (ha : admitExt S Δ P I = some S') :
     S' = extend S Δ ∧ WF Δ ∧ WF S' ∧ Join.DeniedFixed S'.rules ∧
-      Den coreTable reg (createF S' n).toV (Obj.q [popObj P, popObj I]).toV =
-        some (Obj.q [popObj (extPop S Δ n P I), T]).toV ∧
-      Finiteness.Sub (P ++ I) (extPop S Δ n P I) ∧
+      Den dedupTable reg (createWV S') (Obj.q [popObj P, popObj I]).toV =
+        some (Obj.q [popObj (extPop S Δ P I), T]).toV ∧
+      Finiteness.Sub (P ++ I) (extPop S Δ P I) ∧
       (∀ Q', Finiteness.Sub (P ++ I) Q' → Join.DeniedIn S'.rules (P ++ I) Q' →
-        Finiteness.Sub (stepSpec S'.rules Q') Q' → Finiteness.Sub (extPop S Δ n P I) Q') ∧
-      Finiteness.Sub (stepSpec S'.rules (extPop S Δ n P I)) (extPop S Δ n P I) ∧
-      validSpec S (extPop S Δ n P I) = true ∧ validSpec Δ (extPop S Δ n P I) = true ∧
-      ucViol S' (extPop S Δ n P I) = [] ∧ mcViol S' (extPop S Δ n P I) = [] ∧
-      (∀ e c, Den coreTable reg (reprF S' 0 e c).toV (popObj (extPop S Δ n P I)).toV =
-        some (reprSpec S' 0 e c (extPop S Δ n P I)).toV) ∧
+        Finiteness.Sub (stepSpec S'.rules Q') Q' → Finiteness.Sub (extPop S Δ P I) Q') ∧
+      Finiteness.Sub (stepSpec S'.rules (extPop S Δ P I)) (extPop S Δ P I) ∧
+      validSpec S (extPop S Δ P I) = true ∧ validSpec Δ (extPop S Δ P I) = true ∧
+      ucViol S' (extPop S Δ P I) = [] ∧ mcViol S' (extPop S Δ P I) = [] ∧
+      (∀ e c, Den dedupTable reg (reprF S' 0 e c).toV (popObj (extPop S Δ P I)).toV =
+        some (reprSpec S' 0 e c (extPop S Δ P I)).toV) ∧
       (NoDesign S.rules → NoDesign Δ.rules →
-        ∀ e c t, t ∈ linksSpec c (iterSpec S.rules n (P ++ I)) e → t ∈ linksSpec c (extPop S Δ n P I) e) ∧
+        ∀ e c t, t ∈ linksSpec c (closeSpec S.rules (P ++ I)) e → t ∈ linksSpec c (extPop S Δ P I) e) ∧
       (GrantsAsserted S'.rules (P ++ I) →
-        designRows (extPop S Δ n P I) = designRows (P ++ I) ∧ grantRows (extPop S Δ n P I) = grantRows (P ++ I) ∧
-        ∀ c, mayRead c (extPop S Δ n P I) = mayRead c (P ++ I)) := by
+        designRows (extPop S Δ P I) = designRows (P ++ I) ∧ grantRows (extPop S Δ P I) = grantRows (P ++ I) ∧
+        ∀ c, mayRead c (extPop S Δ P I) = mayRead c (P ++ I)) := by
   unfold admitExt at ha
   split at ha
   · rename_i hab; injection ha with ha; subst ha
-    simp only [admitB, Bool.and_eq_true, decide_eq_true_eq] at hab
-    obtain ⟨⟨⟨⟨hw, hf⟩, hbn⟩, hr⟩, hv⟩ := hab
+    simp only [admitB, Bool.and_eq_true] at hab
+    obtain ⟨⟨⟨⟨hw, hf⟩, hbn⟩, hv⟩, hvf⟩ := hab
     have hok := (Join.deniedFixedB_iff _).mp hf
     have h := (binOnB_iff _ _).mp hbn
     have hW := (wfB_iff _).mp hw
     have hWΔ : WF Δ :=
       ⟨fun u hu => hW.1 u (List.mem_append_right _ hu), fun m hm => hW.2.1 m (List.mem_append_right _ hm),
         fun r hr => hW.2.2 r (List.mem_append_right _ hr)⟩
-    have hl := iterSpec_least (extend S Δ).rules (P ++ I) n
-    have hsd := extend_valid S Δ (extPop S Δ n P I)
+    have hl := close_least (extend S Δ).rules hW.2.2 (P ++ I)
+    have hsd := extend_valid S Δ (extPop S Δ P I)
     rw [hv] at hsd
     have hb := (Bool.and_eq_true _ _).mp hsd.symm
     have hvi := (valid_iff _ _).mp hv
-    refine ⟨rfl, hWΔ, hW, hok, ?_, hl.1, hl.2, iterSpec_fixed _ hok hW.2.2 _ n hr, hb.1, hb.2, hvi.1, hvi.2,
-      fun e c => represent_mu reg _ hW 0 e c _ (iter_binOn _ hW.2.2 n _ h),
-      fun hS hΔ e c t ht => extend_keeps_links S Δ n P I hok hS hΔ c e t ht,
-      fun hg => ⟨(grantRows_iter _ _ hg n).1, (grantRows_iter _ _ hg n).2, fun c => mayRead_iter _ _ hg n c⟩⟩
-    rw [create_lambda reg _ hW n P I (binOn_tail h)]
-    simp only [createSpec, extPop] at hv ⊢
+    refine ⟨rfl, hWΔ, hW, hok, ?_, hl.1, hl.2.2.1, hl.2.1, hb.1, hb.2, hvi.1, hvi.2,
+      fun e c => represent_mu reg _ hW 0 e c _ (closeN_binOn _ hW.2.2 _ _ h),
+      fun hS hΔ e c t ht => extend_keeps_links S Δ P I hW.2.2 hok hS hΔ c e t ht,
+      fun hg => ⟨(grantRows_close _ _ hg).1, (grantRows_close _ _ hg).2, fun c => mayRead_close _ _ hg c⟩⟩
+    rw [createW_lambda reg _ hW P I (binOn_tail h) ((verdictsFitB_iff _ _).mp hvf)]
+    simp only [createWSpec, extPop] at hv ⊢
     simp only [hv, ↓reduceIte]
   · cases ha
 

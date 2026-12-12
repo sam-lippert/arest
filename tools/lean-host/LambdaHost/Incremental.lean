@@ -9,7 +9,7 @@ algorithm keeps a stratified recursive view under insertions and deletions of ba
 it in the paper's Lemma 1's terms (LambdaHost.Finiteness): a population is a list read as a set, a stratum's least
 model is Lemma 1's lfp, and strata are taken in order (Finiteness.stratified).
 
-What is modelled. A stratum is given by its ground clauses (Clause: a head and a body of facts), the shape any
+What is modeled. A stratum is given by its ground clauses (Clause: a head and a body of facts), the shape any
 Datalog stratum takes once grounded over the finite candidates U. DRed needs this much: 'a derivation uses a deleted
 fact' means a clause fires with that fact in its body, which an operator given only as a monotone function does not
 say. The clauses' operator (progOp) is Lemma 1's Operator, monotone by construction, and the full install of a stratum

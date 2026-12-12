@@ -1,10 +1,11 @@
 import LambdaHost.Core.Dedup
+import LambdaHost.Core.Close
 /-
-THETA:DEDUP MEETS THE CORE'S DEDUP, FOR EVERY LIST OF FEWER THAN 2^63 - 1 MEMBERS. rmap:runs cuts sorted members into runs of equal
-keys (Den_runs, by the positions where the key changes), rmap:vtext gives each object the text vt (Den_vtext), a code
-no two objects share (DS.vt_inj), and theta:dedup_sorted, the pipeline over them, answers dedupL (Den_dedup_sorted,
-through DS.dedup_sort). theta:dedup_fold answers dedupL for any list (Den_dedup_fold). So theta:dedup answers dedupL
-for every list of fewer than 2^63 - 1 members (Den_dedup), which is DedupSpec (dedupSpec).
+THETA:DEDUP MEETS THE CORE'S DEDUP, FOR EVERY LIST OF FEWER THAN 2^63 - 1 MEMBERS. rmap:runs cuts sorted members into
+runs of equal keys (Den_runs, by the positions where the key changes), rmap:vtext gives each object the text vt
+(Den_vtext), a code no two objects share (DS.vt_inj), and theta:dedup_sorted, the pipeline over them, answers dedupL
+(Den_dedup_sorted, through DS.dedup_sort). theta:dedup_fold answers dedupL for any list (Den_dedup_fold). So theta:dedup
+answers dedupL for every list of fewer than 2^63 - 1 members (Den_dedup), which is DedupSpec (dedupSpec).
 
 Without that bound the statement is false, not merely unproved. Over 64 members theta:dedup runs theta:dedup_sorted,
 which pairs the members with their positions by trans of the list and theta:iota of its length. theta:iota of n counts
@@ -13,10 +14,11 @@ refuses as past MAX: theta:iota answers nothing (Den_iota_over), so theta:dedup 
 members or more (Den_dedup_over), where the core's dedup answers dedupL. not_dedup_unbounded states it for every table
 meeting DedupDefs. The bound is exact: below it every count the pipeline makes stays at or under MAX.
 
-dedupTable is coreTable with theta:dedup and the definitions of lambda/base it calls, lt among them; it meets
-DedupDefs (dedupTable_defs), so dedup_lambda holds of lambda/base's definitions as written, and compileUCr_lambda,
-which is Bridge's compileUCr_mu with dedupSpec: the verdict over a relation of fewer than 2^63 - 1 facts, each holding
-every key role.
+dedupTable is coreTable with theta:dedup and the definitions of lambda/base it calls, lt among them; it meets DedupDefs
+(dedupTable_defs), so dedup_lambda holds of lambda/base's definitions as written, and so do createW_lambda and
+compileUCr_lambda, which are Core.Close's createW_mu and Bridge's compileUCr_mu with dedupSpec: the app's create,
+closing, where each fact type a uniqueness constraint spans holds fewer than 2^63 - 1 facts of the closed population
+(VerdictsFit), and the verdict over a relation of fewer than 2^63 - 1 facts, each holding every key role.
 -/
 
 namespace Core
@@ -715,8 +717,8 @@ theorem Den_dedup_fold (xs : List Obj) :
     Option.bind_some]
   exact (Den_insert defs reg hd.insert _ _).trans (insL_fold hd xs)
 
-/-- theta:dedup answers the core's dedup on every list of fewer than 2^63 - 1 members: for xs.length < 2^63 - 1, the bound
-DedupSpec needs and, as the module doc shows, cannot do without. -/
+/-- theta:dedup answers the core's dedup on every list of fewer than 2^63 - 1 members: for xs.length < 2^63 - 1, the
+bound DedupSpec needs and, as the module doc shows, cannot do without. -/
 theorem Den_dedup (xs : List Obj) (hn : xs.length < 2 ^ 63 - 1) :
     Den defs reg (.s "theta:dedup") (Obj.q xs).toV = some (Obj.q (dedupL xs)).toV := by
   rw [Den_def defs reg hd.dedup, dedup_body, eIf hd.base]
@@ -815,10 +817,10 @@ theorem dedupSpec {defs : Defs} {reg : Reg} (hd : DedupDefs defs) : DedupSpec de
 
 /-- coreTable, whose lambda/base definitions (CONS, CONST, theta:append_phi, theta:keep_eq, theta:filter_eq,
 theta:member, theta:flatten) theta:dedup also calls, with the 26 further definitions of lambda/base it needs
-(theta:dedup itself, lt, and theta:iota through theta:dedup_sorted), each as lambda/base writes it, read by DEFS_OF,
-and nothing more. Every other name it calls (le, ge, +, -, trans, tlr, atom, implode, chars, WHILE and the core's
-primitives) is the mu's own, which lambda/base does not redefine. It meets DedupDefs (dedupTable_defs), so Den_dedup and DedupSpec (dedupSpec) hold of
-it. -/
+(theta:dedup itself, lt, and theta:iota through theta:dedup_sorted), each as lambda/base writes it, read by DEFS_OF, and
+nothing more. Every other name it calls (le, ge, +, -, trans, tlr, atom, implode, chars, WHILE and the core's
+primitives) is the mu's own, which lambda/base does not redefine. It meets DedupDefs (dedupTable_defs), so Den_dedup and
+DedupSpec (dedupSpec) hold of it. -/
 def dedupTable : Defs :=
   coreTable |>.insert "lt" L.lt |>.insert "theta:iota" L.«theta:iota» |>.insert "theta:last" L.«theta:last»
     |>.insert "theta:push" L.«theta:push» |>.insert "theta:push_close" L.«theta:push_close»
@@ -846,6 +848,14 @@ of fewer than 2^63 - 1 members. -/
 theorem dedup_lambda (reg : Reg) (xs : List Obj) (hn : xs.length < 2 ^ 63 - 1) :
     Den dedupTable reg (.s "theta:dedup") (Obj.q xs).toV = some (Obj.q (dedupL xs)).toV :=
   Den_dedup dedupTable_defs xs hn
+
+/-- The app's create, closing: its meaning under lambda's own mu (Den, with no fuel bound) over dedupTable, where
+each fact type a uniqueness constraint spans holds fewer than 2^63 - 1 facts of the closed population (createW_mu with
+dedupSpec). -/
+theorem createW_lambda (reg : Reg) (S : CSchema) (hS : WF S) (P I : List Fact) (h : BinOn S.binFTs (P ++ I))
+    (hR : VerdictsFit S (closeSpec S.rules (P ++ I))) :
+    Den dedupTable reg (createWV S) (Obj.q [popObj P, popObj I]).toV = some (createWSpec S P I).toV :=
+  createW_mu dedupTable_defs.toCoreDefs (dedupSpec dedupTable_defs) S hS P I h hR
 
 /-- The verdict over a relation, its meaning under lambda's own mu (Den, with no fuel bound) over dedupTable, for a
 relation of fewer than 2^63 - 1 facts whose facts hold every key role (compileUCr_mu with dedupSpec). -/

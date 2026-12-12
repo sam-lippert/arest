@@ -14,16 +14,16 @@ and any other caller may read exactly where it holds ⟨caller, readOp⟩ (mayRe
 designation fact; here every designation fact held is read, and the two agree wherever every designation fact the
 population holds designates the fact type the first does (OneDesign: mayRead_first, and grantRows_first for each
 grant), and the grants are the same list where it holds at most one (grantRows_eq_first). Only binary
-designations, ⟨caller, operation⟩, are modelled: a unary one (permission inherent to the user) and a ternary one (an
+designations, ⟨caller, operation⟩, are modeled: a unary one (permission inherent to the user) and a ternary one (an
 operation on a resource) are out of scope.
 
 A rule may derive grants, as an app grants authorization by rules over its designated fact type (a role's grants, an
 owner's, a tenant's). Where no rule derives the designation fact type (NoDesign), every round leaves the designation as
-it was, and since rounds only add facts, a caller who may read still may after more rounds or more rules
-(mayRead_mono): that is all closure under extension needs. The engine's admission does not ask it, and admits an
-extension with such a rule; noDesignB is the test that decides it, for a caller that wants closure. Where no rule derives a designated fact type either
-(GrantsAsserted), the grants too are left as they were (grantRows_iter), so the grants of what an app commits are
-those of the population and the input.
+it was, and since rounds only add facts, a caller who may read still may after more rounds or more rules (mayRead_mono):
+that is all closure under extension needs. The engine's admission does not ask it, and admits an extension with such a
+rule; noDesignB is the test that decides it, for a caller that wants closure. Where no rule derives a designated fact
+type either (GrantsAsserted), the grants too are left as they were (grantRows_close), so the grants of what an app
+commits are those of the population and the input.
 -/
 namespace Core
 open Mu Algebra
@@ -187,6 +187,51 @@ theorem mayRead_first (c : String) (M : List Fact) (h : OneDesign M) : mayRead c
 theorem mayRead_iter (R : List Join.JRule) (P : List Fact) (h : GrantsAsserted R P) (n : Nat) (c : String) :
     mayRead c (iterSpec R n P) = mayRead c P := by
   obtain ⟨hd, hg⟩ := grantRows_iter R P h n
+  simp only [mayRead, hd, hg]
+
+/-! ## Grants that no rule derives, after closing -/
+
+/-- A closing round adds no fact of a fact type no rule derives. -/
+theorem ofType_grow_notDerived (R : List Join.JRule) (s : List Fact) (ft : String) (h : ∀ r ∈ R, r.head ≠ ft) :
+    ofType (growSpec R s) ft = ofType s ft := by
+  have : (newSpec R s).filter (·.1 == ft) = [] := by
+    rw [List.filter_eq_nil_iff]
+    intro x hx
+    obtain ⟨r, hr, hx⟩ := List.mem_flatMap.mp (mem_newSpec.mp hx).1
+    rw [(derive_shape hx).1]
+    simpa using h r hr
+  simp only [growSpec, ofType, List.filter_append, this, List.append_nil]
+
+/-- Closing leaves the facts of a fact type no rule derives as they were: a round adds only derived facts. -/
+theorem ofType_closeN_notDerived (R : List Join.JRule) (ft : String) (h : ∀ r ∈ R, r.head ≠ ft) :
+    ∀ (k : Nat) (s : List Fact), ofType (closeN R k s) ft = ofType s ft
+  | 0, _ => rfl
+  | k + 1, s => by
+    unfold closeN
+    split
+    · rfl
+    · exact (ofType_closeN_notDerived R ft h k _).trans (ofType_grow_notDerived R s ft h)
+
+/-- Where no rule derives them, the designation and the grants of the closed population are the population's. -/
+theorem grantRows_close (R : List Join.JRule) (P : List Fact) (h : GrantsAsserted R P) :
+    designRows (closeSpec R P) = designRows P ∧ grantRows (closeSpec R P) = grantRows P := by
+  have hd : designRows (closeSpec R P) = designRows P :=
+    ofType_closeN_notDerived R designFT (fun ru hr => (h ru hr).1) _ P
+  refine ⟨hd, ?_⟩
+  unfold grantRows
+  rw [hd]
+  exact flatMap_congr_mem _ _ _ fun r hr => ofType_closeN_notDerived R _ (fun ru hru => (h ru hru).2 r hr) _ P
+
+/-- Where no rule derives the designation fact type, closing leaves the designation as it was. -/
+theorem designRows_close (R : List Join.JRule) (h : NoDesign R) (P : List Fact) :
+    designRows (closeSpec R P) = designRows P :=
+  ofType_closeN_notDerived R designFT h _ P
+
+/-- Where no rule derives the designation fact type or a designated one, who may read the closed population is who may
+read the population. -/
+theorem mayRead_close (R : List Join.JRule) (P : List Fact) (h : GrantsAsserted R P) (c : String) :
+    mayRead c (closeSpec R P) = mayRead c P := by
+  obtain ⟨hd, hg⟩ := grantRows_close R P h
   simp only [mayRead, hd, hg]
 
 /-! ## The read test as a form -/

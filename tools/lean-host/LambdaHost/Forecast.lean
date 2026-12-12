@@ -10,7 +10,7 @@ a rule that introduces a value and recurses along leads-to, and the paper's Lemm
 that no value-introducing rule lies on a cycle. This module proves that the sum may be derived all the same, under the
 hypothesis the metamodel already states.
 
-What is modelled. A machine (Machine) is a finite list of statuses and a list of transitions, each from a status to a
+What is modeled. A machine (Machine) is a finite list of statuses and a list of transitions, each from a status to a
 status with a cost and a latency in Nat (the smallest currency unit, milliseconds); two statuses may be joined by
 several transitions. A weight (`w : Trans σ → Nat`) is either estimate, or any other: every theorem is stated once,
 over any weight. Closed: every transition joins statuses of the machine. Acyclic: no path of one or more transitions
@@ -55,7 +55,7 @@ closedB (the exhibits are checked by `decide`: a request with a branch and a joi
 branch; the same with a sub-machine in one status; a machine with a loop, which the check refuses and whose rounds
 never settle).
 
-What is not modelled. An unestimated transition: state.md leaves it unknown, not free, and here every transition
+What is not modeled. An unestimated transition: state.md leaves it unknown, not free, and here every transition
 carries a figure. Guards, events, and which transition a run takes: a run is any path.
 -/
 

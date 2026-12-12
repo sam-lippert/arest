@@ -10,7 +10,7 @@ External systems: an object type backed by an external system has its population
 its facts under the open-world assumption, so a deontic constraint over such facts is sound but not complete: a
 reported violation is genuine, while the absence of one guarantees nothing.
 
-What is modelled. Ground facts of a type α with decidable equality; each fact has an object type (ty) and an owning
+What is modeled. Ground facts of a type α with decidable equality; each fact has an object type (ty) and an owning
 entity (ent), the entity whose document an external fact is read from. A schema says of each object type whether it is
 read under the closed world (cwa: the stored population is the whole truth of the type), the open world over a stored
 population (owa), or the open world over an external system (ext). What is known is four lists read as sets: the
@@ -31,7 +31,7 @@ false (closed_world_misreading_unsound); a deontic constraint's reported violati
 full truth (deontic_violation_genuine), while no reported violation is consistent with one in fact
 (deontic_absence_uninformative).
 
-What is not modelled. Role paths and joins: formulas are ground, and a finite existential over a finite active domain
+What is not modeled. Role paths and joins: formulas are ground, and a finite existential over a finite active domain
 is the disjunction of its ground instances, which this language writes with or. The fetch itself: the registered
 function, its latency and its failure (a failed read is an entity left out of R). Derivation and strata: a
 closed-world type stands for a completed lower stratum, fixed while this is evaluated (Lemma 1, in

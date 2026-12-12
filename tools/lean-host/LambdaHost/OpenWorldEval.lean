@@ -4,7 +4,7 @@ import LambdaHost.OpenWorld
 The three-valued evaluator over relational recipes (fed:ev3) against the open-world semantics of LambdaHost.OpenWorld:
 Definition 3 lifted from ground facts to the rows of a recipe, and to derived fact types defined in terms of themselves.
 
-What is modelled. Populations (fact types, `φ`) whose rows are lists of values; a ground fact (GFact) is a fact type and
+What is modeled. Populations (fact types, `φ`) whose rows are lists of values; a ground fact (GFact) is a fact type and
 a row, so OpenWorld's Schema and Knowledge apply as they are. Each population has finite candidate rows (`cand`: the
 rows over the instances the store holds, as fed:dom and fed:ev3_pos take them). A completion of what is known
 (Completion) is a two-valued population agreeing with every value val3 knows (stored facts, the read entities'
@@ -54,7 +54,7 @@ Executable: uniq, subs, kex, cands, mem2, val, leaves, ev3, rests, dep, walk, st
 aggRows, ag4 (the exhibits are checked by `decide`). Propositions: ILe, LeafSound, Completion, Reach, IsModel, SoundFor,
 IntLe, Stable, Brackets.
 
-What is not modelled. X as fed:ev3 lists it (entities, links, federated types): here U lists every unknown candidate,
+What is not modeled. X as fed:ev3 lists it (entities, links, federated types): here U lists every unknown candidate,
 and a gap a set-at-a-time answer leaves out is a predicate on rows (brackets_minus_gap). How the store's candidates are
 found, and an entity a document names that the store does not hold. Time, and the fetch itself, as in OpenWorld.
 -/

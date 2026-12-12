@@ -3,28 +3,37 @@ import LambdaHost.Core.Bridge
 import LambdaHost.Core.DedupSort
 import LambdaHost.Core.Emit
 /-
-CLOSING: ROUNDS WHILE A ROUND ADDS A FACT. A closing round (growSpec) adds to the population only the facts the rules
-derive over it that it does not hold, and closing (closeN) runs such rounds until one adds nothing. As forms: the
-derived facts (derivedF, every rule's join), each paired with the population and kept where it is no member of it
-(newF), appended to the population (growF); whether a round adds a fact is whether that is not null (growsF). Closing
-is lambda's own WHILE over those two forms (closeV), a form the mu already has: no new primitive, and no dedup, so the
-bridge needs no bound on what it is applied to.
+CLOSING: ROUNDS WHILE A ROUND ADDS A FACT. A closing round (growSpec) adds to the population the facts the rules derive
+over it that it does not hold, each once however many ways the rules derive it (newSpec), and closing (closeN) runs such
+rounds until one adds nothing. As forms: the derived facts (derivedF, every rule's join), each paired with the
+population and kept where it is no member of it (freshF); lambda's WHILE over those facts one at a time (keepV), which
+puts each in front of the facts it keeps where it does not keep it already, by member (keepF), so a round's facts come
+in the reverse of the order the rules first derive them; and the population with what that keeps appended (growV).
+Whether a round adds a fact is whether freshF answers a fact (growsF). Closing is lambda's WHILE over growsF and growV
+(closeV): no primitive beyond lambda's, and no dedup, so the bridge needs no bound on what it is applied to.
 
 Each round that adds a fact adds a candidate the population lacked (derived_bounded: a derived fact is a candidate of
 Core.Fixpoint), so as many rounds as there are candidates close the population (close_fuel); the mu's WHILE answers
-closing wherever closing closes (closeV_den), so with close_fuel it answers on every population, and a host stops at
-the first round that adds nothing. What closing holds is the population and is left as it is by a round, and it is below every set
-above the population that a round leaves as it is and that holds, of each fact type a rule denies, only the
-population's facts (close_least), as Lemma 1's iterate is (Core.Fixpoint.iterSpec_least); where no rule derives a fact
-type a rule denies (Join.DeniedFixed) it is such a set itself, so the least one. A closing round holds the facts a
-round does (grow_step), and a rule derives only by which facts a population holds (derive_same), so closing holds
-exactly the facts the iterate holds from Lemma 1's bound on, whatever the rules deny (close_iter); and whether a
-population validates depends only on which facts it holds (validSpec_same), so closing commits exactly where the
-iterate does. Closing may hold a fact more than once, as the iterate does.
+closing wherever closing closes (closeV_den), so with close_fuel it answers on every population, and a host stops at the
+first round that adds nothing. A round adds only candidates the population lacks, each once, so the closed population
+holds the population's facts and at most one more for each candidate it lacks (closeSpec_length). What closing holds is
+the population and is left as it is by a round, and it is below every set above the population that a round leaves as it
+is and that holds, of each fact type a rule denies, only the population's facts (close_least), as Lemma 1's iterate is
+(Core.Fixpoint.iterSpec_least); where no rule derives a fact type a rule denies (Join.DeniedFixed) it is such a set
+itself, so the least one. A closing round holds the facts a round does (grow_step), and a rule derives only by which
+facts a population holds (derive_same), so closing holds exactly the facts the iterate holds from Lemma 1's bound on,
+whatever the rules deny (close_iter); and whether a population validates depends only on which facts it holds
+(validSpec_same), so closing commits exactly where the iterate does. The iterate holds a derived fact once for each way
+each round derives it, and a join derives a fact once for each copy of each fact it joins, so under a rule that reads
+what it derives that count multiplies round after round.
 
 createWV is create with closing in place of a number of rounds: the population and the input joined, closed by WHILE,
-and the commit (commitF) over what that gives and the population as it was; under the mu it answers createWSpec
-(createW_mu). A host runs it with no round count to choose.
+and the commit (commitF) over what that gives and the population as it was. Its validation asks each uniqueness
+constraint's verdict, which applies dedup to the facts of the fact type the constraint spans and to their keys
+(commit_fits), so under the mu it answers createWSpec wherever theta:dedup answers as the core's dedup does and each
+such fact type holds fewer than 2^63 - 1 facts of the closed population (VerdictsFit; createW_mu), as each does wherever
+the population and the input, with one fact for each of Lemma 1's candidates over them, number fewer than 2^63 - 1
+(verdictsFit_close). A host runs it with no round count to choose. It is the app's create (Core.App).
 -/
 namespace Core
 open Finiteness Mu Algebra
@@ -34,10 +43,19 @@ open Finiteness Mu Algebra
 /-- What the rules derive over s. -/
 def derivedSpec (R : List Join.JRule) (s : List Fact) : List Fact := R.flatMap (Join.derive s)
 
-/-- The derived facts s lacks. -/
-def newSpec (R : List Join.JRule) (s : List Fact) : List Fact := (derivedSpec R s).filter fun f => !decide (f ∈ s)
+/-- The derived facts s lacks, as the rules derive them: a fact once for each way a rule derives it. -/
+def freshSpec (R : List Join.JRule) (s : List Fact) : List Fact := (derivedSpec R s).filter fun f => !decide (f ∈ s)
 
-/-- A closing round: s, then the derived facts it lacks. -/
+/-- acc, with each fact of ds it lacks put in front of it once, as the fact is first met. -/
+def nubSpec : List Fact → List Fact → List Fact
+  | acc, [] => acc
+  | acc, d :: ds => nubSpec (if d ∈ acc then acc else d :: acc) ds
+
+/-- The derived facts s lacks, each once, however many ways the rules derive it, in the reverse of the order the rules
+first derive them (nubSpec puts each in front as it is first met). -/
+def newSpec (R : List Join.JRule) (s : List Fact) : List Fact := nubSpec [] (freshSpec R s)
+
+/-- A closing round: s, then the derived facts it lacks, each once (newSpec). -/
 def growSpec (R : List Join.JRule) (s : List Fact) : List Fact := s ++ newSpec R s
 
 /-- Closing rounds while one adds a fact, at most k of them. -/
@@ -45,22 +63,93 @@ def closeN (R : List Join.JRule) : Nat → List Fact → List Fact
   | 0, s => s
   | k + 1, s => if (newSpec R s).isEmpty then s else closeN R k (growSpec R s)
 
+/-- nubSpec keeps what it starts with and every fact it is given, and holds nothing else. -/
+theorem mem_nubSpec : ∀ (acc ds : List Fact) (x : Fact), x ∈ nubSpec acc ds ↔ x ∈ acc ∨ x ∈ ds
+  | _, [], _ => by simp [nubSpec]
+  | acc, d :: ds, x => by
+    rw [nubSpec, mem_nubSpec]
+    by_cases h : d ∈ acc
+    · simp only [h, ↓reduceIte, List.mem_cons]
+      constructor
+      · rintro (hx | hx)
+        · exact Or.inl hx
+        · exact Or.inr (Or.inr hx)
+      · rintro (hx | rfl | hx)
+        · exact Or.inl hx
+        · exact Or.inl h
+        · exact Or.inr hx
+    · simp only [h, ↓reduceIte, List.mem_cons]
+      constructor
+      · rintro ((rfl | hx) | hx)
+        · exact Or.inr (Or.inl rfl)
+        · exact Or.inl hx
+        · exact Or.inr (Or.inr hx)
+      · rintro (hx | rfl | hx)
+        · exact Or.inl (Or.inr hx)
+        · exact Or.inl (Or.inl rfl)
+        · exact Or.inr hx
+
+/-- nubSpec puts a fact in front only where it is not already kept, so where what it starts with holds no fact twice,
+neither does what it answers. -/
+theorem nodup_nubSpec : ∀ (acc ds : List Fact), acc.Nodup → (nubSpec acc ds).Nodup
+  | _, [], h => h
+  | acc, d :: ds, h => by
+    rw [nubSpec]
+    apply nodup_nubSpec
+    by_cases hd : d ∈ acc
+    · simp only [hd, ↓reduceIte]; exact h
+    · simp only [hd, ↓reduceIte]; exact List.nodup_cons.mpr ⟨hd, h⟩
+
+/-- A fact is among a round's new facts exactly where the rules derive it over s and s lacks it. -/
+theorem mem_newSpec {R : List Join.JRule} {s : List Fact} {x : Fact} :
+    x ∈ newSpec R s ↔ x ∈ derivedSpec R s ∧ x ∉ s := by
+  simp [newSpec, mem_nubSpec, freshSpec]
+
+/-- A round's new facts are each held once. -/
+theorem nodup_newSpec (R : List Join.JRule) (s : List Fact) : (newSpec R s).Nodup :=
+  nodup_nubSpec [] _ List.nodup_nil
+
+/-- A round adds a fact exactly where the rules derive a fact s lacks: what growsF tests (freshF) and what closing
+stops on (newSpec) agree. -/
+theorem newSpec_isEmpty (R : List Join.JRule) (s : List Fact) :
+    (newSpec R s).isEmpty = (freshSpec R s).isEmpty := by
+  apply Bool.eq_iff_iff.mpr
+  simp only [List.isEmpty_iff, List.eq_nil_iff_forall_not_mem, newSpec, mem_nubSpec, List.not_mem_nil, false_or]
+
 /-! ### The closing round, as forms -/
 
 /-- What the rules derive over a population. -/
 def derivedF (R : List Join.JRule) : Form := catF (R.map JoinForm.compileJR)
 
-/-- The derived facts the population lacks: each derived fact paired with the population, kept where it is no member
-of it, and taken back out of the pair. -/
-def newF (R : List Join.JRule) : Form :=
+/-- The derived facts the population lacks, as the rules derive them: each derived fact paired with the population,
+kept where it is no member of it, and taken back out of the pair. -/
+def freshF (R : List Join.JRule) : Form :=
   .comp (.alpha (.sel 1)) (.comp (.filter (.comp (.prim "not") (.prim "member")))
     (.comp (.prim "distr") (.pair (derivedF R) (.prim "id"))))
 
-/-- A closing round: the population, then the derived facts it lacks. -/
-def growF (R : List Join.JRule) : Form := .comp (.prim "concat") (.pair (.prim "id") (newF R))
+/-- Over ⟨kept, pending⟩: whether a fact is pending. -/
+def pendingF : Form := .comp (.prim "not") (.comp (.prim "null") (.sel 2))
+
+/-- Over ⟨kept, pending⟩: the first pending fact put in front of the kept ones where they lack it, and the rest
+pending. -/
+def keepF : Form :=
+  .pair (.cond (.comp (.prim "member") (.pair (.comp (.sel 1) (.sel 2)) (.sel 1))) (.sel 1)
+      (.comp (.prim "apndl") (.pair (.comp (.sel 1) (.sel 2)) (.sel 1))))
+    (.comp (.prim "tl") (.sel 2))
+
+/-- Each pending fact kept once: lambda's WHILE over keepF while a fact is pending. -/
+def keepV : V := form "WHILE" [pendingF.toV, keepF.toV]
+
+/-- A closing round's start: nothing kept, and the derived facts the population lacks pending. -/
+def startF (R : List Join.JRule) : Form := .pair (.const (.q [])) (freshF R)
+
+/-- A closing round: the population, then the derived facts it lacks, each once (keepV over startF). -/
+def growV (R : List Join.JRule) : V :=
+  form "COMP" [(Form.prim "concat").toV,
+    form "CONS" [(Form.prim "id").toV, form "COMP" [(Form.sel 1).toV, keepV, (startF R).toV]]]
 
 /-- Whether a closing round adds a fact. -/
-def growsF (R : List Join.JRule) : Form := .comp (.prim "not") (.comp (.prim "null") (newF R))
+def growsF (R : List Join.JRule) : Form := .comp (.prim "not") (.comp (.prim "null") (freshF R))
 
 theorem obj_beq_eq (a b : Fact) : Obj.beq a.obj b.obj = decide (a = b) := by
   by_cases h : a = b
@@ -94,9 +183,9 @@ theorem notMember_fact (s : List Fact) (f : Fact) :
     any_beq_emb Fact.obj obj_beq_eq f s, Option.bind_some, evF_prim, prim_not]
   congr
 
-theorem newF_correct (R : List Join.JRule) (hR : RulesWF R) (s : List Fact) :
-    evF (newF R) (popObj s) = some (popObj (newSpec R s)) := by
-  rw [newF, evF_comp, evF_comp, evF_comp, evF_pair, derivedF_correct R hR s, evF_prim, prim_id]
+theorem freshF_correct (R : List Join.JRule) (hR : RulesWF R) (s : List Fact) :
+    evF (freshF R) (popObj s) = some (popObj (freshSpec R s)) := by
+  rw [freshF, evF_comp, evF_comp, evF_comp, evF_pair, derivedF_correct R hR s, evF_prim, prim_id]
   simp only [Option.bind_some]
   rw [show popObj (derivedSpec R s) = Obj.q ((derivedSpec R s).map Fact.obj) from rfl, evF_prim, prim_distr,
     Option.bind_some, List.map_map, evF_filter _ _ (by
@@ -111,43 +200,110 @@ theorem newF_correct (R : List Join.JRule) (hR : RulesWF R) (s : List Fact) :
     intro f _; simp [evF_sel]
   rw [mapM_some _ _ _ this]
   have hfl : (derivedSpec R s).filter ((fun y => holds (evF (.comp (.prim "not") (.prim "member")) y)) ∘
-      (fun y => Obj.q [y, popObj s]) ∘ Fact.obj) = newSpec R s := by
-    rw [newSpec]; congr 1; funext f; simp [Function.comp_def, notMember_fact, holds_tv]
+      (fun y => Obj.q [y, popObj s]) ∘ Fact.obj) = freshSpec R s := by
+    rw [freshSpec]; congr 1; funext f; simp [Function.comp_def, notMember_fact, holds_tv]
   rw [hfl]; rfl
-
-theorem growF_correct (R : List Join.JRule) (hR : RulesWF R) (s : List Fact) :
-    evF (growF R) (popObj s) = some (popObj (growSpec R s)) := by
-  rw [growF, evF_comp, evF_pair, evF_prim, prim_id, Option.bind_some, newF_correct R hR s, Option.bind_some,
-    Option.bind_some, show popObj s = Obj.q (s.map Fact.obj) from rfl,
-    show popObj (newSpec R s) = Obj.q ((newSpec R s).map Fact.obj) from rfl, evF_prim, prim_concat2]
-  simp [growSpec, popObj]
 
 theorem growsF_correct (R : List Join.JRule) (hR : RulesWF R) (s : List Fact) :
     evF (growsF R) (popObj s) = some (tv !(newSpec R s).isEmpty) := by
-  rw [growsF, evF_comp, evF_comp, newF_correct R hR s, Option.bind_some,
-    show popObj (newSpec R s) = Obj.q ((newSpec R s).map Fact.obj) from rfl, evF_prim, prim_null, Option.bind_some,
+  rw [growsF, evF_comp, evF_comp, freshF_correct R hR s, Option.bind_some,
+    show popObj (freshSpec R s) = Obj.q ((freshSpec R s).map Fact.obj) from rfl, evF_prim, prim_null, Option.bind_some,
+    evF_prim, prim_not, List.isEmpty_map, newSpec_isEmpty]
+
+theorem pendingF_correct (acc ds : List Fact) :
+    evF pendingF (.q [popObj acc, popObj ds]) = some (tv !ds.isEmpty) := by
+  rw [pendingF, evF_comp, evF_comp, show evF (.sel 2) (.q [popObj acc, popObj ds]) = some (popObj ds) from rfl,
+    Option.bind_some, show popObj ds = Obj.q (ds.map Fact.obj) from rfl, evF_prim, prim_null, Option.bind_some,
     evF_prim, prim_not, List.isEmpty_map]
+
+theorem keepF_correct (acc : List Fact) (d : Fact) (ds : List Fact) :
+    evF keepF (.q [popObj acc, popObj (d :: ds)]) =
+      some (.q [popObj (if d ∈ acc then acc else d :: acc), popObj ds]) := by
+  have h1 : evF (.sel 1) (.q [popObj acc, popObj (d :: ds)]) = some (popObj acc) := rfl
+  have hd : evF (.comp (.sel 1) (.sel 2)) (.q [popObj acc, popObj (d :: ds)]) = some d.obj := rfl
+  have hp : evF (.pair (.comp (.sel 1) (.sel 2)) (.sel 1)) (.q [popObj acc, popObj (d :: ds)]) =
+      some (.q [d.obj, Obj.q (acc.map Fact.obj)]) := by
+    rw [evF_pair, hd, h1]; rfl
+  have hm : evF (.comp (.prim "member") (.pair (.comp (.sel 1) (.sel 2)) (.sel 1)))
+      (.q [popObj acc, popObj (d :: ds)]) = some (tv (decide (d ∈ acc))) := by
+    rw [evF_comp, hp, Option.bind_some, evF_prim, prim_member, any_beq_emb Fact.obj obj_beq_eq d acc]
+    congr
+  have ht : evF (.comp (.prim "tl") (.sel 2)) (.q [popObj acc, popObj (d :: ds)]) = some (popObj ds) := by
+    rw [evF_comp, show evF (.sel 2) (.q [popObj acc, popObj (d :: ds)]) = some (popObj (d :: ds)) from rfl,
+      Option.bind_some, show popObj (d :: ds) = Obj.q (d.obj :: ds.map Fact.obj) from rfl, evF_prim, prim_tl]
+    rfl
+  by_cases h : d ∈ acc
+  · have hmT : evF (.comp (.prim "member") (.pair (.comp (.sel 1) (.sel 2)) (.sel 1)))
+        (.q [popObj acc, popObj (d :: ds)]) = some T := by rw [hm]; simp [h, tv]
+    rw [keepF, evF_pair, evF_cond_T _ _ _ _ hmT, ht, h1]
+    simp [h]
+  · have hmF : evF (.comp (.prim "member") (.pair (.comp (.sel 1) (.sel 2)) (.sel 1)))
+        (.q [popObj acc, popObj (d :: ds)]) = some F := by rw [hm]; simp [h, tv]
+    rw [keepF, evF_pair, evF_cond_F _ _ _ _ hmF, ht, evF_comp, hp, Option.bind_some, evF_prim, prim_apndl]
+    simp [h, popObj]
+
+theorem startF_correct (R : List Join.JRule) (hR : RulesWF R) (s : List Fact) :
+    evF (startF R) (popObj s) = some (.q [popObj [], popObj (freshSpec R s)]) := by
+  rw [startF, evF_pair, evF_const, freshF_correct R hR s]
+  rfl
 
 theorem derivedF_noDedup (R : List Join.JRule) : (derivedF R).usesDedup = false :=
   catF_noDedup _ (by intro f hf; obtain ⟨r, _, rfl⟩ := List.mem_map.mp hf; exact JoinForm.compileJR_noDedup r)
 
-theorem newF_noDedup (R : List Join.JRule) : (newF R).usesDedup = false := by
-  simp [newF, Form.usesDedup, derivedF_noDedup]
+theorem freshF_noDedup (R : List Join.JRule) : (freshF R).usesDedup = false := by
+  simp [freshF, Form.usesDedup, derivedF_noDedup]
 
-theorem growF_noDedup (R : List Join.JRule) : (growF R).usesDedup = false := by
-  simp [growF, Form.usesDedup, newF_noDedup]
+theorem startF_noDedup (R : List Join.JRule) : (startF R).usesDedup = false := by
+  simp [startF, Form.usesDedup, freshF_noDedup]
 
 theorem growsF_noDedup (R : List Join.JRule) : (growsF R).usesDedup = false := by
-  simp [growsF, Form.usesDedup, newF_noDedup]
+  simp [growsF, Form.usesDedup, freshF_noDedup]
 
 /-! ### Closing under the mu -/
 
-/-- Closing rounds while one adds a fact: lambda's WHILE over the round's two forms. -/
-def closeV (R : List Join.JRule) : V := form "WHILE" [(growsF R).toV, (growF R).toV]
+/-- Closing rounds while one adds a fact: lambda's WHILE over whether a round adds one and the round. -/
+def closeV (R : List Join.JRule) : V := form "WHILE" [(growsF R).toV, growV R]
 
 section mu
 variable {defs : Defs} {reg : Reg} (hd : CoreDefs defs)
 include hd
+
+/-- The mu's WHILE keeps each pending fact once, in front of the kept ones, as nubSpec does. -/
+theorem keepV_den : ∀ (ds acc : List Fact),
+    Den defs reg keepV (Obj.q [popObj acc, popObj ds]).toV = some (Obj.q [popObj (nubSpec acc ds), popObj []]).toV
+  | [], acc => by
+    rw [keepV, Den_while defs reg hd.while_, bridge_pure hd _ rfl _ _ (pendingF_correct acc []),
+      Option.bind_some, isT_toV, holds_tv]
+    simp [nubSpec]
+  | d :: ds, acc => by
+    rw [keepV, Den_while defs reg hd.while_, bridge_pure hd _ rfl _ _ (pendingF_correct acc (d :: ds)),
+      Option.bind_some, isT_toV, holds_tv]
+    simp only [List.isEmpty_cons, Bool.not_false, ↓reduceIte]
+    rw [bridge_pure hd _ rfl _ _ (keepF_correct acc d ds), Option.bind_some, nubSpec]
+    exact keepV_den ds _
+
+/-- The mu answers a closing round. -/
+theorem growV_den (R : List Join.JRule) (hR : RulesWF R) (s : List Fact) :
+    Den defs reg (growV R) (popObj s).toV = some (popObj (growSpec R s)).toV := by
+  have hb := hd.base
+  rw [growV, Den_comp defs reg hb.comp, compL, compL, compL]
+  simp only [Option.bind_eq_bind, Option.bind_some]
+  rw [Den_cons reg hb]
+  simp only [List.mapM_cons, List.mapM_nil, Option.bind_eq_bind]
+  rw [Den_comp defs reg hb.comp, compL, compL, compL, compL]
+  simp only [Option.bind_eq_bind, Option.bind_some]
+  rw [bridge_pure hd _ (startF_noDedup R) _ _ (startF_correct R hR s), Option.bind_some, keepV_den hd,
+    Option.bind_some, bridge_pure hd (.sel 1) rfl _ (popObj (nubSpec [] (freshSpec R s))) (by rw [evF_sel]; rfl),
+    bridge_pure hd (.prim "id") rfl _ _ (by rw [evF_prim, prim_id])]
+  simp only [Option.bind_some, Option.map_some, Option.pure_def]
+  have hq : V.q #[(popObj s).toV, (popObj (nubSpec [] (freshSpec R s))).toV] =
+      (Obj.q [popObj s, popObj (nubSpec [] (freshSpec R s))]).toV := by
+    simp [Obj.toV, Obj.toVL]
+  rw [hq, bridge_pure hd (.prim "concat") rfl _ (popObj (growSpec R s)) (by
+    rw [evF_prim, show popObj s = Obj.q (s.map Fact.obj) from rfl,
+      show popObj (nubSpec [] (freshSpec R s)) = Obj.q ((nubSpec [] (freshSpec R s)).map Fact.obj) from rfl,
+      prim_concat2, ← List.map_append]
+    rfl)]
 
 /-- Where k closing rounds close s, the mu's WHILE answers them. -/
 theorem closeV_den (R : List Join.JRule) (hR : RulesWF R) :
@@ -168,7 +324,7 @@ theorem closeV_den (R : List Join.JRule) (hR : RulesWF R) :
       rw [hc] at h ⊢
       simp only [Bool.not_eq_true] at he
       simp only [he, Bool.not_false, ↓reduceIte]
-      rw [bridge_pure hd _ (growF_noDedup R) _ _ (growF_correct R hR s), Option.bind_some]
+      rw [growV_den hd R hR s, Option.bind_some]
       exact closeV_den R hR k (growSpec R s) h
 
 end mu
@@ -212,10 +368,6 @@ theorem countP_lt {α : Type} (p q : α → Bool) : ∀ (L : List α), (∀ x �
 theorem sub_growSpec (R : List Join.JRule) (s : List Fact) : Sub s (growSpec R s) := fun _ hx =>
   List.mem_append_left _ hx
 
-theorem mem_newSpec {R : List Join.JRule} {s : List Fact} {x : Fact} :
-    x ∈ newSpec R s ↔ x ∈ derivedSpec R s ∧ x ∉ s := by
-  simp [newSpec]
-
 /-- As many closing rounds as s leaves candidates unheld close it. -/
 theorem close_fuel (R : List Join.JRule) (hR : RulesWF R) (P : List Fact) :
     ∀ k s, Sub s (cand R P) → unheld R P s ≤ k → (newSpec R (closeN R k s)).isEmpty = true
@@ -247,6 +399,56 @@ def closeSpec (R : List Join.JRule) (P : List Fact) : List Fact := closeN R (rou
 theorem close_closed (R : List Join.JRule) (hR : RulesWF R) (P : List Fact) :
     (newSpec R (closeSpec R P)).isEmpty = true :=
   close_fuel R hR P _ P (sub_cand R P) (List.countP_le_length)
+
+/-- Closing adds to P only candidates P lacks, each once: what it adds holds no fact twice and no fact P holds, and is
+among the candidates. -/
+theorem closeN_adds (R : List Join.JRule) (hR : RulesWF R) (P : List Fact) : ∀ (k : Nat) (A : List Fact),
+    A.Nodup → (∀ x ∈ A, x ∉ P) → Sub (P ++ A) (cand R P) →
+      ∃ B, closeN R k (P ++ A) = P ++ B ∧ B.Nodup ∧ (∀ x ∈ B, x ∉ P) ∧ Sub (P ++ B) (cand R P)
+  | 0, A, hA, hd, hs => ⟨A, rfl, hA, hd, hs⟩
+  | k + 1, A, hA, hd, hs => by
+    unfold closeN
+    split
+    · exact ⟨A, rfl, hA, hd, hs⟩
+    · rw [growSpec, List.append_assoc]
+      apply closeN_adds R hR P k
+      · refine List.nodup_append.mpr ⟨hA, nodup_newSpec R _, ?_⟩
+        intro x hx y hy hxy
+        subst hxy
+        exact (mem_newSpec.mp hy).2 (List.mem_append_right _ hx)
+      · intro x hx
+        rcases List.mem_append.mp hx with hx | hx
+        · exact hd x hx
+        · exact fun hp => (mem_newSpec.mp hx).2 (List.mem_append_left _ hp)
+      · intro y hy
+        rcases List.mem_append.mp hy with hy | hy
+        · exact hs y (List.mem_append_left _ hy)
+        rcases List.mem_append.mp hy with hy | hy
+        · exact hs y (List.mem_append_right _ hy)
+        · exact derived_bounded R hR P (P ++ A) hs (mem_newSpec.mp hy).1
+
+/-- The closed population holds the population's facts and at most one more for each of Lemma 1's candidates the
+population lacks: each fact closing adds is such a candidate, added once. -/
+theorem closeSpec_length (R : List Join.JRule) (hR : RulesWF R) (P : List Fact) :
+    (closeSpec R P).length ≤ P.length + ((cand R P).filter fun f => f ∉ P).length := by
+  obtain ⟨B, hB, hn, hd, hs⟩ :=
+    closeN_adds R hR P (rounds R P) [] List.nodup_nil (by simp) (by simpa using sub_cand R P)
+  have hc : closeSpec R P = P ++ B := by simpa [closeSpec] using hB
+  rw [hc, List.length_append]
+  exact Nat.add_le_add_left (hn.length_le_of_subset fun x hx =>
+    List.mem_filter.mpr ⟨hs x (List.mem_append_right _ hx), by simpa using hd x hx⟩) _
+
+/-- The closed population holds at most the population's facts and one more for each of Lemma 1's candidates, as
+many as `rounds` counts. -/
+theorem closeSpec_length_rounds (R : List Join.JRule) (hR : RulesWF R) (P : List Fact) :
+    (closeSpec R P).length ≤ P.length + rounds R P :=
+  Nat.le_trans (closeSpec_length R hR P) (Nat.add_le_add_left (List.length_filter_le _ _) _)
+
+/-- The closed population fits every verdict where the population's facts and Lemma 1's candidates over it number
+fewer than 2^63 - 1 together. -/
+theorem verdictsFit_close (S : CSchema) (hR : RulesWF S.rules) (P : List Fact)
+    (h : P.length + rounds S.rules P < 2 ^ 63 - 1) : VerdictsFit S (closeSpec S.rules P) :=
+  verdictsFit_of_length S _ (Nat.lt_of_le_of_lt (closeSpec_length_rounds S.rules hR P) h)
 
 /-! ### The least model -/
 
@@ -543,13 +745,24 @@ theorem joinF_correct (P I : List Fact) : evF joinF (.q [popObj P, popObj I]) = 
   have h1 : ([popObj P, popObj I])[1]? = some (popObj I) := rfl
   rw [h1, Option.bind_some, popObj, popObj, Option.bind_some, evF_prim, prim_concat2, ← List.map_append, ← popObj]
 
+/-- The commit applies dedup only in validation, over the population it is given to commit. -/
+theorem commit_fits (S : CSchema) (C P : List Fact) (hR : VerdictsFit S C) :
+    Fits (commitF S) (.q [popObj C, popObj P]) := by
+  refine ⟨⟨trivial, fun u hu => ?_⟩, fun _ => fits_pure _ rfl _, fun _ => fits_pure _ rfl _⟩
+  rw [evF_sel] at hu
+  cases hu
+  exact valid_fits S C hR
+
 section mu
 variable {defs : Defs} {reg : Reg} (hd : CoreDefs defs)
 include hd
 
 /-- Theorem 1, closing, under the mu: lambda's evaluator, running create with WHILE in place of a fixed number of
-rounds, commits the closed population where it validates and leaves the population as it was otherwise. -/
-theorem createW_mu (S : CSchema) (hS : WF S) (P I : List Fact) (h : BinOn S.binFTs (P ++ I)) :
+rounds, commits the closed population where it validates and leaves the population as it was otherwise, wherever
+theta:dedup answers as the core's dedup does and each fact type a uniqueness constraint spans holds fewer than
+2^63 - 1 facts of the closed population (VerdictsFit; verdictsFit_close). -/
+theorem createW_mu (hdd : DedupSpec defs reg) (S : CSchema) (hS : WF S) (P I : List Fact)
+    (h : BinOn S.binFTs (P ++ I)) (hR : VerdictsFit S (closeSpec S.rules (P ++ I))) :
     Den defs reg (createWV S) (Obj.q [popObj P, popObj I]).toV = some (createWSpec S P I).toV := by
   have hb := hd.base
   have hC := closeV_den (reg := reg) hd S.rules hS.2.2 _ (P ++ I) (close_closed S.rules hS.2.2 (P ++ I))
@@ -566,7 +779,7 @@ theorem createW_mu (S : CSchema) (hS : WF S) (P I : List Fact) (h : BinOn S.binF
   have hq : V.q #[(popObj (closeSpec S.rules (P ++ I))).toV, (popObj P).toV] =
       (Obj.q [popObj (closeSpec S.rules (P ++ I)), popObj P]).toV := by simp [Obj.toV, Obj.toVL]
   rw [show closeN S.rules (rounds S.rules (P ++ I)) (P ++ I) = closeSpec S.rules (P ++ I) from rfl, hq,
-    bridge_pure hd _ (by simp [commitF, Form.usesDedup, validF_noDedup]) _ _
+    bridge hd (commitF S) (fun _ => hdd) _ _ (commit_fits S _ P hR)
       (commit_correct S hS (closeSpec S.rules (P ++ I)) P (closeN_binOn S.rules hS.2.2 _ _ h))]
   rfl
 

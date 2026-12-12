@@ -12,9 +12,10 @@ that schema is well formed; it is refused otherwise, so a fact the reading would
 constraint, two constraints under one name, a position that is no numeral) is a refusal, not a different schema.
 Every well-formed schema is read back from its own description (readC?_describeC).
 
-The app is what an accepted schema population compiles to (createF of what was read), as lambda objects run by lambda's
-own mu over lambda/base's definitions: nothing of it is given but facts, since its schema is read off them and its
-command is compiled from what was read. What that app is, the paper's results, is stated and proved in Core.App.
+The app is what an accepted schema population compiles to (its create is createWV of what was read, closing by lambda's
+WHILE), as lambda objects run by lambda's own mu over lambda/base's definitions: nothing of it is given but facts, since
+its schema is read off them and its command is compiled from what was read. What that app is, the paper's results, is
+stated and proved in Core.App.
 
 Each element of the schema is named by its index among its kind, written as a numeral (Nat.repr), and every fact about
 it leads with that name; positions are numerals too. A fact type of the metaschema holds the facts of one kind only, so

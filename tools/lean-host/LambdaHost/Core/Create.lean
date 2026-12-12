@@ -1,10 +1,15 @@
 import LambdaHost.Core.JoinForm
+import LambdaHost.Core.UCv
 /-
 THE COMMAND, COMPILED: THEOREM 1 OF THE PAPER OVER THE CORE'S FORMS. create takes ⟨P, I⟩, the population and the input
 facts, resolves P' = P ++ I, derives n rounds of the schema's rules over it (each round the population followed by every
-rule's derived facts, each rule a join of any number of legs, Core.JoinCore), and validates the result against every compiled uniqueness and mandatory constraint: where none
-answers a violation it commits ⟨P'', T⟩, and otherwise answers ⟨P, F⟩, the state as it was. Each stage is a form, and
-the whole command is one form (createF).
+rule's derived facts, each rule a join of any number of legs, Core.JoinCore), and validates the result: each uniqueness
+constraint by its verdict (Core.UCv: the facts of its type without repeats hold as many keys as facts, in applications
+linear in the population in Core.Cost's count, which counts a dedup as one, where answering every violating pair is
+quadratic), each mandatory constraint by whether it answers no violation. Where every check passes it commits ⟨P'', T⟩,
+and otherwise answers ⟨P, F⟩, the state as it was. Each stage is a form, and the whole command is one form (createF).
+The app runs create with closing in place of n rounds (Core.Close: createWV), which adds each derived fact once, in the
+round that first derives it, where n rounds hold a derived fact once for each way each round derives it.
 
 The schema constrains binary fact types: every constrained position is one of the two, and the facts of every fact
 type it constrains have two values (BinOn, over binFTs), while a fact of any other type has as many values as it has.
@@ -14,7 +19,9 @@ tests on the rows its legs join, each the order Join.compareVal says (Core.Compa
 Proved.
   step_correct: a derivation round as a form is the population followed by every rule's derived facts.
   iter_correct: n rounds as a form are n rounds of the specification.
-  valid_correct: validity as a form is whether every constraint's violations are empty.
+  valid_correct: validity as a form is whether every constraint's violations are empty, each uniqueness constraint
+    asked by its verdict.
+  prep_correct: the rounds as a form, over the population and the input joined, beside the population as it was.
   create_correct: the command as a form commits exactly when the specification's validation passes, with exactly the
     derived population, and otherwise answers the population as it was.
 -/
@@ -65,8 +72,9 @@ def andAllF : List Form → Form
   | [] => .const T
   | f :: fs => and2 f (andAllF fs)
 
+/-- Validation: each uniqueness constraint's verdict, and each mandatory constraint answering no violation. -/
 def validF (S : CSchema) : Form :=
-  andAllF ((S.ucs.map fun u => Form.comp (.prim "null") (compileUC u.1 u.2)) ++
+  andAllF ((S.ucs.map fun u => compileUCv u.1 u.2) ++
     (S.mcs.map fun m => Form.comp (.prim "null") (compileMC m.1 m.2.1 m.2.2)))
 
 def createF (S : CSchema) (n : Nat) : Form :=
@@ -200,24 +208,23 @@ theorem andAll_correct (x : Obj) : ∀ fs : List (Form × Bool), (∀ fb ∈ fs,
 theorem valid_correct (S : CSchema) (hS : WF S) (P : List Fact) (h : BinOn S.binFTs P) :
     evF (validF S) (popObj P) = some (tv (validSpec S P)) := by
   have ha := andAll_correct (popObj P)
-    ((S.ucs.map fun u => (Form.comp (.prim "null") (compileUC u.1 u.2), (ucSpec P u.1 u.2).isEmpty)) ++
+    ((S.ucs.map fun u => (compileUCv u.1 u.2, (ucSpec P u.1 u.2).isEmpty)) ++
       (S.mcs.map fun m => (Form.comp (.prim "null") (compileMC m.1 m.2.1 m.2.2), (mcSpec P m.1 m.2.1 m.2.2).isEmpty)))
     (by
       intro fb hfb
       rcases List.mem_append.mp hfb with hu | hm
       · obtain ⟨u, hu', rfl⟩ := List.mem_map.mp hu
-        rw [evF_comp, compileUC_correct _ _ _ (fun k hk => binOn_arity h (uc_binFTs hu') _ (hS.1 u hu' k hk)), Option.bind_some,
-          evF_prim, prim_null]
-        simp
+        exact compileUCv_correct P u.1 u.2 fun r hr k hk => binOn_arity h (uc_binFTs hu') k (hS.1 u hu' k hk) r hr
       · obtain ⟨m, hm', rfl⟩ := List.mem_map.mp hm
         have hw := hS.2.1 m hm'
         rw [evF_comp, compileMC_correct P m.1 m.2.1 m.2.2
-          (fun fp hfp => binOn_arity h (mc_role_binFTs hm' hfp) _ (hw.1 fp hfp)) (binOn_arity h (mc_binFTs hm') _ hw.2), Option.bind_some, evF_prim, prim_null]
+          (fun fp hfp => binOn_arity h (mc_role_binFTs hm' hfp) _ (hw.1 fp hfp)) (binOn_arity h (mc_binFTs hm') _ hw.2),
+          Option.bind_some, evF_prim, prim_null]
         simp)
   rw [List.map_append, List.map_map, List.map_map] at ha
   rw [validF]
-  have e1 : (Prod.fst ∘ fun u : String × List Nat => (Form.comp (.prim "null") (compileUC u.1 u.2),
-      (ucSpec P u.1 u.2).isEmpty)) = fun u => Form.comp (.prim "null") (compileUC u.1 u.2) := rfl
+  have e1 : (Prod.fst ∘ fun u : String × List Nat => (compileUCv u.1 u.2, (ucSpec P u.1 u.2).isEmpty)) =
+      fun u => compileUCv u.1 u.2 := rfl
   have e2 : (Prod.fst ∘ fun m : List (String × Nat) × String × Nat => (Form.comp (.prim "null")
       (compileMC m.1 m.2.1 m.2.2), (mcSpec P m.1 m.2.1 m.2.2).isEmpty)) =
       fun m => Form.comp (.prim "null") (compileMC m.1 m.2.1 m.2.2) := rfl
@@ -225,20 +232,26 @@ theorem valid_correct (S : CSchema) (hS : WF S) (P : List Fact) (h : BinOn S.bin
   rw [ha, validSpec]
   simp [List.all_append, List.all_map, Function.comp_def]
 
-/-- Theorem 1 over the core's forms: create commits exactly the derived population when it validates, and otherwise
-leaves the population as it was. -/
-theorem create_correct (S : CSchema) (hS : WF S) (n : Nat) (P I : List Fact) (h : BinOn S.binFTs (P ++ I)) :
-    evF (createF S n) (.q [popObj P, popObj I]) = some (createSpec S n P I) := by
-  have hP'' := iter_binOn S.rules hS.2.2 n (P ++ I) h
-  rw [createF, evF_comp, evF_pair, evF_comp, evF_comp, evF_pair]
+/-- What create's commit is given: the population the rounds derive from the population and the input, and the
+population as it was. -/
+theorem prep_correct (R : List Join.JRule) (hR : RulesWF R) (n : Nat) (P I : List Fact) :
+    evF (.pair (.comp (.iter n (stepF R)) (.comp (.prim "concat") (.pair (.sel 1) (.sel 2)))) (.sel 1))
+      (.q [popObj P, popObj I]) = some (.q [popObj (iterSpec R n (P ++ I)), popObj P]) := by
+  rw [evF_pair, evF_comp, evF_comp, evF_pair]
   simp only [evF_sel, Nat.sub_self, List.getElem?_cons_zero, Option.bind_some]
   have h1 : ([popObj P, popObj I])[1]? = some (popObj I) := rfl
   rw [h1, Option.bind_some, Option.bind_some, popObj, popObj, evF_prim, prim_concat2, ← List.map_append,
     ← popObj]
   simp only [Option.bind_some]
-  rw [iter_correct S.rules hS.2.2 n (P ++ I)]
-  simp only [Option.bind_some]
-  rw [createSpec]
+  rw [iter_correct R hR n (P ++ I)]
+  simp
+
+/-- Theorem 1 over the core's forms: create commits exactly the derived population when it validates, and otherwise
+leaves the population as it was. -/
+theorem create_correct (S : CSchema) (hS : WF S) (n : Nat) (P I : List Fact) (h : BinOn S.binFTs (P ++ I)) :
+    evF (createF S n) (.q [popObj P, popObj I]) = some (createSpec S n P I) := by
+  have hP'' := iter_binOn S.rules hS.2.2 n (P ++ I) h
+  rw [createF, evF_comp, prep_correct S.rules hS.2.2 n P I, Option.bind_some, createSpec]
   by_cases hv : validSpec S (iterSpec S.rules n (P ++ I)) = true
   · rw [evF_cond_T]
     · simp [evF_pair, evF_sel, evF_const, hv]
