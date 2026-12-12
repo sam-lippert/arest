@@ -50,8 +50,9 @@ The paper's results, in its order:
   Corollary 6 (Closure under admitted extension): ExtensionClosed.
   Corollary 7 (Enumerable host boundary): HostBoundary.
 Beside them, what the paper does not claim (its claims are semantic): that a host's runner, given a budget of steps,
-answers create as the mu does (CreateRuns), and what validation's uniqueness verdicts cost in the core's count of
-applications (VerdictCost).
+answers create as the mu does (CreateRuns), and what a uniqueness constraint's forms cost in the core's count of
+applications, linear in the population for validation's verdict and quadratic in the fact type's facts for the
+violations the representation lists (VerdictCost).
 
 The schemas the core compiles are those of binary fact types, uniqueness and mandatory constraints, and derivation
 rules, each a join of said and denied legs and comparisons between values that derives a binary fact type (Core.Readings
@@ -509,16 +510,22 @@ population and an input whose facts of each fact type the schema constrains are 
 validation), wherever each fact type a uniqueness constraint spans holds fewer than 2^63 - 1 facts of the population
 validated, the closed one for create (VerdictsFit): those two conjuncts are Theorem 1's (StateTransfer) at the empty
 table, and with the first they give it at every table, so no registered function bears on what the mu answers of them.
-Past that bound the compiled definition theta:dedup answers nothing (Den_dedup_over), as each host's integers bound it.
-Definition 10's origin field is not modeled: in the mu a registration lies outside DEFS, so the restriction of DEFS to
-its registered definitions (eq:boundary) is not stated; and a host that runs its own code in place of a definition, the
-shadowing the paper allows a certified registration, is outside this statement. -/
+Definition 10 has a compiled definition total where the base operations it depends on are total, and the mu's integers
+stop at 2^63 - 1, as each host's do: so the base operation dedup, lambda/base's theta:dedup, answers nothing on a list
+of 2^63 - 1 members or more under any registered functions (Den_dedup_over). Create and validation apply it, so they are
+stated where VerdictsFit holds, and so is this corollary of them; that they answer nothing past the bound, as their
+forms apply dedup strictly, is not stated, only that theta:dedup does. Definition 10's origin field is not modeled: in
+the mu a registration lies outside DEFS, so the restriction of DEFS to its registered definitions (eq:boundary) is not
+stated; and a host that runs its own code in place of a definition, the shadowing the paper allows a certified
+registration, is outside this statement. -/
 def HostBoundary (S : CSchema) : Prop :=
   (∀ (defs : Defs) (reg : Reg) (f x v : V), Den defs (fun _ => none) f x = some v → Den defs reg f x = some v) ∧
   (∀ P I : List Fact, BinOn S.binFTs (P ++ I) → VerdictsFit S (closeSpec S.rules (P ++ I)) →
     Den dedupTable (fun _ => none) (createWV S) (Obj.q [popObj P, popObj I]).toV = some (createWSpec S P I).toV) ∧
-  ∀ P : List Fact, BinOn S.binFTs P → VerdictsFit S P →
-    Den dedupTable (fun _ => none) (validF S).toV (popObj P).toV = some (tv (validSpec S P)).toV
+  (∀ P : List Fact, BinOn S.binFTs P → VerdictsFit S P →
+    Den dedupTable (fun _ => none) (validF S).toV (popObj P).toV = some (tv (validSpec S P)).toV) ∧
+  ∀ (reg : Reg) (xs : List Obj), 2 ^ 63 - 1 ≤ xs.length →
+    Den dedupTable reg (.s "theta:dedup") (Obj.q xs).toV = none
 
 /-- Beside the paper's results: how a host runs the app's create. Over a population and an input whose facts of each
 fact type the schema constrains are pairs, a run with a budget of steps answers what the mu answers of create
@@ -531,16 +538,20 @@ def CreateRuns (reg : Reg) (S : CSchema) : Prop :=
   ∀ (P I : List Fact), BinOn S.binFTs (P ++ I) → VerdictsFit S (closeSpec S.rules (P ++ I)) →
     Steps.Runs dedupTable reg (createWV S) (Obj.q [popObj P, popObj I]).toV (createWSpec S P I).toV
 
-/-- Beside the paper's results: what validation's uniqueness verdicts cost. Each uniqueness constraint's verdict over a
+/-- Beside the paper's results: what a uniqueness constraint's forms cost. Each uniqueness constraint's verdict over a
 population P whose facts of each fact type the schema constrains are pairs takes 15 + 5|P| + N + (1 + 4k)M applications
 of the core's forms in Core.Cost's count, which counts a dedup and a length as one application each: N the facts of its
-fact type, M those without repeats and k the roles it spans. That is linear in the population, where answering every
-violating pair takes 15 + 10|P| + 3N + (3 + 12k)N² (uc_cost). What a dedup takes is the host's: lambda/base's
-theta:dedup is a fold over theta:member up to 64 members and a merge sort above that (Core.UCv). -/
+fact type, M those without repeats and k the roles it spans (ucv_cost). That is linear in the population, where the
+constraint's form that answers every violating pair (compileUC) takes 15 + 10|P| + 3N + (3 + 12k)N² (uc_cost), quadratic
+in its fact type's facts, and the representation runs it for every uniqueness constraint (violUCF, among reprF's
+components), so every representation the app shows (Proposition 3) pays that count. What a dedup takes is the host's:
+lambda/base's theta:dedup is a fold over theta:member up to 64 members and a merge sort above that (Core.UCv). -/
 def VerdictCost (S : CSchema) : Prop :=
   ∀ u ∈ S.ucs, ∀ P : List Fact, BinOn S.binFTs P →
     (evC (compileUCv u.1 u.2) (popObj P)).map Prod.snd =
-      some (15 + 5 * P.length + (ofType P u.1).length + (1 + 4 * u.2.length) * (ddS (ofType P u.1)).length)
+      some (15 + 5 * P.length + (ofType P u.1).length + (1 + 4 * u.2.length) * (ddS (ofType P u.1)).length) ∧
+    (evC (compileUC u.1 u.2) (popObj P)).map Prod.snd =
+      some (15 + 10 * P.length + 3 * (ofType P u.1).length + (3 + 12 * u.2.length) * (ofType P u.1).length ^ 2)
 
 /-! ## Each holds of an app generated from facts -/
 
@@ -638,14 +649,17 @@ theorem extensionClosed (reg : Reg) (S : CSchema) : ExtensionClosed reg S :=
 theorem hostBoundary_of_facts (Q : List Fact) (S : CSchema) (hQ : readC? Q = some S) : HostBoundary S :=
   have hS := (readC?_sound hQ).2.2
   ⟨fun defs reg _ _ _ h => Den_reg defs reg h, fun P I h hR => createW_lambda _ S hS P I h hR,
-    fun P h hR => (validate_mu _ S hS P h hR).1⟩
+    fun P h hR => (validate_mu _ S hS P h hR).1, fun _ xs h => Den_dedup_over dedupTable_defs xs (by simpa using h)⟩
 
 theorem createRuns_of_facts (reg : Reg) (Q : List Fact) (S : CSchema) (hQ : readC? Q = some S) : CreateRuns reg S :=
   fun P I h hR => Steps.runs_of_Den (createW_lambda reg S (readC?_sound hQ).2.2 P I h hR)
 
 theorem verdictCost_of_facts (Q : List Fact) (S : CSchema) (hQ : readC? Q = some S) : VerdictCost S :=
   have hS := (readC?_sound hQ).2.2
-  fun u hu P h => ucv_cost P u.1 u.2 fun r hr k hk => binOn_arity h (uc_binFTs hu) k (hS.1 u hu k hk) r hr
+  fun u hu P h =>
+    have ha : ∀ r ∈ ofType P u.1, ∀ k ∈ u.2, k < r.length :=
+      fun r hr k hk => binOn_arity h (uc_binFTs hu) k (hS.1 u hu k hk) r hr
+    ⟨ucv_cost P u.1 u.2 ha, uc_cost P u.1 u.2 ha⟩
 
 /-! ## The central theorem -/
 
@@ -660,8 +674,9 @@ the entity types the readings declare (Corollary 3); and for the schema S read o
 the app it compiles to, run by lambda's own mu over lambda/base's definitions, meet Lemma 1, Theorem 1, Theorem 2's
 transition controls, Proposition 3, Corollaries 4 and 5, Proposition 4 and Corollaries 6 and 7, as stated above; beside
 them, a host's runner answers create as the mu does, and each uniqueness verdict takes applications linear in the
-population in Core.Cost's count, which counts a dedup as one application. An extension the app admits is an accepted
-schema again (Corollary 6), so every result stated of an accepted schema holds of it too. -/
+population in Core.Cost's count, which counts a dedup as one application, where the violations the representation lists
+take applications quadratic in their fact type's facts. An extension the app admits is an accepted schema again
+(Corollary 6), so every result stated of an accepted schema holds of it too. -/
 theorem app_from_facts (reg : Reg) :
     SchemaIsFacts ∧ (∀ Sg, ReadingsCanonical Sg) ∧ SingleTransition ∧ HypothesesQueried reg ∧
       ControlMapNonredundant ∧ ViewHierarchy ∧
