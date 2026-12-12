@@ -30,8 +30,8 @@ Of a frequency only the uniqueness or mandatory it implies is compiled, not its 
 fact-type sentence declares (an inverse reading among them, and a quantifier over a reading whose role binds a hyphened
 adjective, which Proposition 1 does not cover either), a deontic sentence, a ring, a value, subtype or choice constraint, a rule that compares values, a rule over bare nouns of other shape, a rule over an
 asserted consequent (a subset or equality constraint that rejects rather than fills), a rule with a leg over an object type's population, a
-rule denying a fact type a rule concludes or a sentence declares derived, and a fact type of other arity are
-not yet compiled by the core, so the theorem here is silent about them.
+rule denying a fact type a rule concludes or a sentence declares derived, and a constraint over, or a rule concluding,
+a fact type that is not binary are not yet compiled by the core, so the theorem here is silent about them.
 -/
 namespace Core
 open Mu Algebra
@@ -96,7 +96,8 @@ def derivedOnly (objs : List Verbalization.Obj) (c : BReading) : Bool :=
 
 /-- A compiled join the core's round runs: a binary consequent, no comparison, and no leg over an object type's
 population, which a population holds no facts of (Join.typeKey). Each other leg reads a declared fact type with one
-argument for each of its roles, at whatever arity it is declared. -/
+argument for each of its roles, at whatever arity it is declared; a fact of another arity in the population matches no
+such leg, and BinOn asks the arity only of the fact types a constraint covers. -/
 def roundJoin (r : Join.JRule) : Bool :=
   r.cmps.isEmpty && r.out.length == 2 && r.legs.all fun l => !l.ft.startsWith "OT "
 

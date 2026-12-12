@@ -363,7 +363,7 @@ def main (args : List String) : IO UInt32 := do
     | .drule _ c _ => (Core.Join.jruleOf objs.toList o).isSome && Core.derivedOnly objs.toList c.r
     | _ => false
   let rj := js.filter fun p => Core.roundJoin p.2
-  IO.println s!"joins over a consequent declared derived only: {dOnly.length}; binary with no comparison: {rj.length}"
+  IO.println s!"joins over a consequent declared derived only: {dOnly.length}; no comparison and no object type leg: {rj.length}"
   let sr := sch.rules
   let srNeg := sr.filter fun r => !Core.Join.positiveB r
   IO.println s!"the core's join rules: {sr.length - srNeg.length} with every leg said, {srNeg.length} with a denied leg over a fact type no rule derives"
