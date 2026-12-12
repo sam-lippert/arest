@@ -217,15 +217,6 @@ theorem stepF_noDedup (R : List Join.JRule) : (stepF R).usesDedup = false := by
     catF_noDedup _ (by intro f hf; obtain ⟨r, _, rfl⟩ := List.mem_map.mp hf; exact JoinForm.compileJR_noDedup r)
   simp [stepF, Form.usesDedup, this]
 
-theorem validF_noDedup (S : CSchema) : (validF S).usesDedup = false := by
-  apply andAllF_noDedup
-  intro f hf
-  rcases List.mem_append.mp hf with hu | hm
-  · obtain ⟨u, _, rfl⟩ := List.mem_map.mp hu
-    simp [Form.usesDedup, compileUC_noDedup]
-  · obtain ⟨m, _, rfl⟩ := List.mem_map.mp hm
-    simp [Form.usesDedup, compileMC_noDedup]
-
 theorem violUCF_noDedup (S : CSchema) : (violUCF S).usesDedup = false :=
   catF_noDedup (S.ucs.map fun u : String × List Nat => compileUC u.1 u.2)
     (by intro f hf; obtain ⟨u, _, rfl⟩ := List.mem_map.mp hf; exact compileUC_noDedup _ _)

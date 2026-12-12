@@ -1,5 +1,6 @@
 import LambdaHost.Core.Bridge
 import LambdaHost.Core.Fixpoint
+import LambdaHost.Core.Close
 import Std.Data.String.ToNat
 /-
 AN APP IS DERIVED FROM FACTS. A schema is itself a population, of the metaschema's fact types: each uniqueness
@@ -342,5 +343,33 @@ theorem app_from_facts_least (reg : Reg) (Q : List Fact) (S : CSchema) (hQ : rea
       (rounds S.rules (P ++ I) ≤ n → Finiteness.Sub (stepSpec S.rules M) M) :=
   ⟨app_from_facts reg Q S hQ n P I h, rfl, (iterSpec_least S.rules (P ++ I) n).1, (iterSpec_least S.rules (P ++ I) n).2,
     iterSpec_fixed S.rules hok (readC?_sound hQ).2.2.2.2 (P ++ I) n⟩
+
+theorem coreTable_while : coreTable["WHILE"]? = none := by
+  simp only [coreTable, Std.HashMap.getElem?_insert, Std.HashMap.getElem?_empty]; rfl
+
+/-- The root, closing. The schema read off an accepted schema population, compiled with lambda's WHILE in place of a
+number of rounds, is run by lambda's own mu to the closed population and T where that validates, and to the
+population as it was and F otherwise, with no round count to choose. The closed population holds the population and
+the input, a round adds nothing to it, and it lies below every set above them that a round leaves as it is and that
+holds, of each fact type a rule denies, only the population's and the input's facts; where no rule derives a fact type
+a rule denies it is such a set itself, so it is the least one. From Lemma 1's bound on, whatever the rules deny, it
+holds exactly the facts the root's iterate holds, and it validates exactly where that does, so it commits exactly
+where the root's create does. -/
+theorem app_closes (reg : Reg) (Q : List Fact) (S : CSchema) (hQ : readC? Q = some S)
+    (P I : List Fact) (h : BinOn S.binFTs (P ++ I)) :
+    let C := closeSpec S.rules (P ++ I)
+    Den coreTable reg (createWV S) (Obj.q [popObj P, popObj I]).toV = some (createWSpec S P I).toV ∧
+      createWSpec S P I = (if validSpec S C then Obj.q [popObj C, T] else Obj.q [popObj P, F]) ∧
+      Finiteness.Sub (P ++ I) C ∧ Finiteness.Sub (stepSpec S.rules C) C ∧
+      (∀ Q', Finiteness.Sub (P ++ I) Q' → Join.DeniedIn S.rules (P ++ I) Q' → Finiteness.Sub (stepSpec S.rules Q') Q' →
+        Finiteness.Sub C Q') ∧
+      (Join.DeniedFixed S.rules → Join.DeniedIn S.rules (P ++ I) C) ∧
+      (∀ n, rounds S.rules (P ++ I) ≤ n →
+        Same C (iterSpec S.rules n (P ++ I)) ∧ validSpec S C = validSpec S (iterSpec S.rules n (P ++ I))) := by
+  have hS := (readC?_sound hQ).2.2
+  have hc := close_least S.rules hS.2.2 (P ++ I)
+  exact ⟨createW_mu coreTable_defs coreTable_while S hS P I h, rfl, hc.1, hc.2.1, hc.2.2.1,
+    hc.2.2.2, fun n hn => ⟨close_iter S.rules hS.2.2 (P ++ I) n hn,
+      validSpec_same S (close_iter S.rules hS.2.2 (P ++ I) n hn)⟩⟩
 
 end Core

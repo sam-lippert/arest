@@ -748,20 +748,21 @@ theorem compileJR_noDedup (r : Join.JRule) : (compileJR r).usesDedup = false := 
 
 end JoinForm
 
+theorem validF_noDedup (S : CSchema) : (validF S).usesDedup = false := by
+  apply andAllF_noDedup
+  intro f hf
+  rcases List.mem_append.mp hf with hu | hm
+  · obtain ⟨u, _, rfl⟩ := List.mem_map.mp hu
+    simp [Form.usesDedup, compileUC_noDedup]
+  · obtain ⟨m, _, rfl⟩ := List.mem_map.mp hm
+    simp [Form.usesDedup, compileMC_noDedup]
+
 theorem createF_noDedup (S : CSchema) (n : Nat) : (createF S n).usesDedup = false := by
   have hs : (stepF S.rules).usesDedup = false := by
     have : (catF (S.rules.map JoinForm.compileJR)).usesDedup = false :=
       catF_noDedup _ (by intro f hf; obtain ⟨r, _, rfl⟩ := List.mem_map.mp hf; exact JoinForm.compileJR_noDedup r)
     simp [stepF, Form.usesDedup, this]
-  have hv : (validF S).usesDedup = false := by
-    apply andAllF_noDedup
-    intro f hf
-    rcases List.mem_append.mp hf with hu | hm
-    · obtain ⟨u, _, rfl⟩ := List.mem_map.mp hu
-      simp [Form.usesDedup, compileUC_noDedup]
-    · obtain ⟨m, _, rfl⟩ := List.mem_map.mp hm
-      simp [Form.usesDedup, compileMC_noDedup]
-  simp [createF, Form.usesDedup, hs, hv]
+  simp [createF, Form.usesDedup, hs, validF_noDedup]
 
 theorem incUC_noDedup (ks : List Nat) : (incUC ks).usesDedup = false := by
   simp [incUC, incG, Form.usesDedup, keyForm_noDedup]

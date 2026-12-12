@@ -13,6 +13,11 @@ not bind), or an "iff". The lexer is not proved: it is the boundary between a fi
                                   no fact type declares, as a JOIN line
   CENSUS_DUMP=lambda ...          also prints each compiled rule's emitted form (Core.JoinForm.compileJR) as lambda
   CENSUS_DUMP=heads ...           also prints each bound rule's consequent reading, after whether it is declared derived only
+  CENSUS_DUMP=unfixed ...         also prints each join rule left out for denying a fact type a rule concludes or a
+                                  sentence declares derived: its consequent's reading, then each such denied reading
+  CENSUS_EMIT=<file> ...          also writes the schema's create, closing (Core.createWV), as the DEF app:create, and
+                                  the DEF test:app_create_empty, which holds a host to Core.createWSpec over the empty
+                                  population and input
   CENSUS_TIME=1 ...               also prints, to stderr, the time taken to parse and to compile the schema
 
 The schema is computed by Core.schemaOfFast, proved the same as Core.schemaOf.
@@ -362,6 +367,24 @@ def main (args : List String) : IO UInt32 := do
   let sr := sch.rules
   let srNeg := sr.filter fun r => !Core.Join.positiveB r
   IO.println s!"the core's join rules: {sr.length - srNeg.length} with every leg said, {srNeg.length} with a denied leg over a fact type no rule derives"
+  let ds := Core.declared objs.toList
+  let unf := Core.unfixedIn ds objs.toList
+  let pre := objs.toList.flatMap (Core.ruleOfD ds objs.toList)
+  let left := pre.filter fun r => r.legs.any fun l => l.neg && (unf.contains l.ft || pre.any (·.head == l.ft))
+  IO.println s!"join rules left out for denying a fact type a rule concludes or a sentence declares derived: {left.length}"
+  if dump == some "unfixed" then
+    let words (ft : String) : String :=
+      match (ds[(ft.drop 2).toNat!]?) with | some r => s!"{r.words}" | none => ft
+    for r in left do
+      let denied := r.legs.filter fun l => l.neg && (unf.contains l.ft || pre.any (·.head == l.ft))
+      IO.println (s!"UNFIXED\t{words r.head}\t" ++ " | ".intercalate (denied.map fun l => words l.ft))
+  if let some path ← IO.getEnv "CENSUS_EMIT" then
+    let spec := Core.createWSpec sch [] []
+    let x : Core.Obj := .q [Core.popObj [], Core.popObj []]
+    IO.FS.writeFile path (s!"DEF(\"app:create\",\n    {Core.createWLambda sch});\n" ++
+      s!"DEF(\"test:app_create_empty\",\n    S(A(\"COMP\"), A(\"eq\"), S(A(\"CONS\"), S(A(\"COMP\"), A(\"app:create\"), " ++
+      s!"K({x.lambda})), K({spec.lambda}))));\n")
+    IO.println s!"wrote app:create, {(← IO.FS.readFile path).length} bytes, to {path}"
   if dump == some "heads" then
     for o in drs do
       match o with
