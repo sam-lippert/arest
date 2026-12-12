@@ -491,6 +491,16 @@ theorem sub_closeN (R : List Join.JRule) : ∀ k s, Sub s (closeN R k s)
     · exact fun _ h => h
     · exact fun x h => sub_closeN R k _ x (sub_growSpec R s x h)
 
+/-- Closing only adds facts after the population's. -/
+theorem closeN_prefix (R : List Join.JRule) : ∀ (k : Nat) (s : List Fact), ∃ B, closeN R k s = s ++ B
+  | 0, s => ⟨[], by simp [closeN]⟩
+  | k + 1, s => by
+    unfold closeN
+    split
+    · exact ⟨[], by simp⟩
+    · obtain ⟨B, hB⟩ := closeN_prefix R k (growSpec R s)
+      exact ⟨newSpec R s ++ B, by rw [hB, growSpec, List.append_assoc]⟩
+
 theorem step_closed {R : List Join.JRule} {C : List Fact} (h : (newSpec R C).isEmpty = true) :
     Sub (stepSpec R C) C := by
   intro x hx

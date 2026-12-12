@@ -9,20 +9,58 @@ validates: controls_mu, Core.TransitionControls), through the fact types the sch
 an app compiled from readings, the names Core.ftKey gives the declared readings).
 
 The machine is one machine, and it is the machine of the entities it reads, as ui:smd reads it: an entity is held
-exactly where it has a status (`status`, ⟨entity, status⟩) and one of its types (`instOf`, ⟨entity, object type⟩, as
-Object Type Instance is instance of Object Type gives it, an entity having any number) is one the machine is for
-(`forType`, ⟨machine, object type⟩, as State Machine Definition is for Object Type gives it) (held_iff). The engine
-reads every type of the entity too, and picks the most specific that has a machine (ui:mt_hits, ui:mt_pick); the subtype
-order it picks by is not modeled, so the two agree where at most one of the entity's types has a machine
-(OneMachineType, ofMachine_one), which an app whose subtypes bear no machine of their own meets. A transition is one
-defined in the machine (`defined`, ⟨transition, machine⟩, as Transition is defined in State Machine Definition), with
-its source from `from` ⟨transition, source⟩, its event from `event` ⟨transition, event type⟩, as Transition is triggered
-by Event Type gives it, and its target from `to` ⟨transition, target⟩. So the model covers the transition leg of the
-engine's links for an entity (main:links_for, auth:links over main:links_at, its transitions main:trs_at) for a machine
-with no nesting, whose transitions are those defined in it, as main:machine_direct reads them; the machines nested in
-one and the transitions a composite status passes to the statuses within it (main:machine_trs) are out of scope, as is a
-type an entity has only by the subtype cone (ui:machine_type reads the cone, the facts here only what is filed). The nav
-leg of those links is the representation's (Core.linksSpec, gated by reading).
+exactly where one of its types (`instOf`, ⟨entity, object type⟩, as Object Type Instance is instance of Object Type
+gives it, an entity having any number) is one the machine is for (`forType`, ⟨machine, object type⟩, as State Machine
+Definition is for Object Type gives it) (held_iff). The engine reads every type of the entity too, and picks the most
+specific that has a machine (ui:mt_hits, ui:mt_pick); the subtype order it picks by is not modeled, so the two agree
+where at most one of the entity's types has a machine (OneMachineType, ofMachine_one), which an app whose subtypes bear
+no machine of their own meets. A transition is one defined in the machine (`defined`, ⟨transition, machine⟩, as
+Transition is defined in State Machine Definition), with its source from `from` ⟨transition, source⟩, its event from
+`event` ⟨transition, event type⟩, as Transition is triggered by Event Type gives it, and its target from `to`
+⟨transition, target⟩. So the model covers the transition leg of the engine's links for an entity (main:links_for,
+auth:links over main:links_at, its transitions main:trs_at) for a machine with no nesting, whose transitions are those
+defined in it, as main:machine_direct reads them; the machines nested in one and the transitions a composite status
+passes to the statuses within it (main:machine_trs) are out of scope, as is a type an entity has only by the subtype
+cone (ui:machine_type reads the cone, the facts here only what is filed). The nav leg of those links is the
+representation's (Core.linksSpec, gated by reading).
+
+An entity's status is a fact, as the metamodel's two rules for Object Type Instance is currently in Status read it
+(instances.md): the status M stores for it (`current`, ⟨entity, status⟩, as the stored rows of State Machine is
+currently in Status give it, a machine read as the entity it is for, main:sm_id), and for an entity of a type the
+machine is for that M stores none, the status the machine starts at (`initial`, ⟨status, machine⟩, as Status is initial
+in State Machine Definition gives it). The metamodel gives that status where no State Machine is for the entity, and the
+reading here where M stores none; the two agree wherever the entities a machine is for are those M stores a status for,
+as the engine keeps them: a machine is asserted by the step that first moves its entity, beside the status that move
+writes (store:step_mints, store:step_put). A served store answers the status so: main:sp3 reads the stored rows first,
+and main:st_b3 gives an instance with none its machine's initial status. The engine starts a machine at the leaf a
+composite initial status descends to (main:leaf_initial), and at a status rooted in the machine where none is initial;
+neither is modeled, and neither is the fold by which a store that is not served answers an instance with no stored row
+(main:status_folded).
+
+A status moves by a write (moveSpec, the live step of Proposition 2). For an event of a fact type and an entity of a
+type the machine is for, as the engine's write moves only the event's values that are instances of a type its machine is
+for (store:step_cands), where the machine has a transition of the event from the entity's status, the move replaces the
+entity's stored status by the transition's target, as the engine's write replaces the machine's row (store:step_status),
+and changes no fact of another fact type (ofType_move). The engine's write does more beside the move, none of it
+modeled: a machine's first move also writes that the machine is for its entity (store:step_put), the store is closed
+again over the moves (store:step_reclose), and where a clock stamps the events, each move's cause is recorded
+(store:step_cause). The engine moves an entity from where an earlier move of the write left it, else its stored row,
+else its machine's initial status (store:step_current), as each move here reads the population the moves before it
+leave; it takes the first transition in its machine's order that leaves the status and whose guards hold
+(store:step_pick), and the move here the first in the order M holds the transitions' sources, so the two agree wherever
+a status has at most one transition of each event and the engine's guards hold. writeMoves takes the facts of a write's
+input in the order the input lists them, each fact that names the entity an event for it. The engine's events are the
+facts of a trigger fact type the closed store holds and the store before it did not (store:step_events): those the write
+asserts, then those its closure derives (store:step_order), each group ordered by trigger fact type, as the store lists
+the facts of Transition is triggered by Event Type (store:step_trig_fts), and each fact type's facts in its population's
+order; a fact the store held before the write is an event only of a POST of that one fact (store:step_held). The two
+agree where the input holds no fact the store held, no rule derives a fact of a trigger fact type, and the input lists
+its trigger facts in the engine's order, as an input of one fact does. The engine validates the store its moves leave
+(main:ec_answer, after store:closed_from closes and steps it); the moves here are stated after create validates what it
+commits (Core.TableRow). A move of one entity leaves every other entity's status as it was (move_frame). No form of the
+app computes a move: the app's create closes and validates, and the moves are stated over the facts they store. The
+guards the engine reads (main:guards_hold), the predicates a transition performs, and the parent machine an ending
+sub-machine carries its event on to (store:step_chain) are not modeled.
 
 A transition's label is its event, not the transition's id, since the event is the operation the engine asks of both
 the transition's link and the write that fires it (auth:op_of_link, auth:op_of_write): a link ⟨source, event, target⟩
@@ -46,19 +84,27 @@ whether or not it may read, as case:a-designation-of-operations-takes-the-operat
 screen offers a caller is those links where it may read and nothing where it may not (navigate): what fires, and only
 for a caller the screen answers. The engine's screen builds its buttons apart from this (ui:transitions takes no caller
 and offers every transition from the status, and the click is refused later); navigate is not a statement about those
-buttons. Since the links read M, they are exactly the commands that fire on the next create over M. The engine gates a
-write over the population before the input, so an input grants its own caller a transition only where the app is open;
-the core's create models no write gate, so here what the input asserts counts once committed. Where no rule derives the
-designation fact type or a fact type the population and the input designate (Core.GrantsAsserted), M's grants are
-theirs. Only binary designations are modeled; unary and ternary ones are out of scope.
+buttons. Since the links read M, they are exactly the labels whose commands Admissibility's create, the command
+semantics Theorem 2 is stated against, commits and fires over the machine read off M. That create is not the app's: the
+app's create refuses an input that breaks a constraint, which a command does not ask, and it models no write gate, where
+the engine gates a write over the population before the input, so an input grants its own caller a transition only where
+the app is open; here what the input asserts counts once committed. Where no rule derives the designation fact type or a
+fact type the population and the input designate (Core.GrantsAsserted), M's grants are theirs. Only binary designations
+are modeled; unary and ternary ones are out of scope.
 
-Theorem 2 reads status as a function, and the reading here takes an entity's first status fact, and a transition's
-first event and target facts. Each is the only one exactly where the app holds the uniqueness of that role, which is
-all the hypotheses carry: "Each instance is in at most one Status", "Each Transition is triggered by at most one Event
-Type", "Each Transition is to at most one Status". The mandatory part of a role is not assumed (the metamodel says a
-transition is triggered by exactly one event type): where the schema has the three uniquenesses and the app commits,
-every status fact of an entity is what the reading answers, and every transition of the machine with a source, an
-event and a target is read whole, and a transition with no event or no target is no transition.
+Theorem 2 reads status as a function, and the reading here takes an entity's first stored status, the first status M
+holds initial in the machine, and a transition's first event and target facts. The metamodel declares each the only one:
+each State Machine is currently in exactly one Status, for each State Machine Definition at most one Status is initial
+in that State Machine Definition, each Transition is triggered by exactly one Event Type, and each Transition is to
+exactly one Status. A first is the only one wherever the app holds that uniqueness. The hypotheses ask three of them of
+the schema, and not the initial status's: the core compiles no sentence of the form the metamodel states it in
+(Core.Readings), so the metamodel's sentence gives a compiled app no such uniqueness, and the statements read the status
+a machine starts at as initialOf, a status M holds initial in the machine, and the one wherever M holds at most one
+(initialOf_one). The uniquenesses are all the hypotheses carry, and the mandatory part of a role is not assumed. Where
+the schema has the three and the app commits, an entity's status is the one M stores for it, or where M stores none and
+the entity is of a type the machine is for, the status the machine starts at (status_iff); every transition of the
+machine with a source, an event and a target is read whole, and a transition with no event or no target is no
+transition.
 -/
 namespace Core
 open Mu Algebra
@@ -72,7 +118,8 @@ structure Machine where
   «from» : String
   event : String
   to : String
-  status : String
+  initial : String
+  current : String
 
 /-- The second value of the first fact of a fact type that leads with x. -/
 def second (P : List Fact) (ft x : String) : Option String :=
@@ -89,6 +136,13 @@ def admSchema (N : Machine) (declaresUser : Bool) (M : List Fact) : Admissibilit
       else none
     | _ => none
   declaresUser := declaresUser
+
+/-- The status the machine starts at: the first status M holds initial in it. -/
+def initialOf (N : Machine) (M : List Fact) : Option String :=
+  (ofType M N.initial).findSome? fun r =>
+    match r with
+    | [s, m] => if m = N.smd then some s else none
+    | _ => none
 
 /-- The grants M holds: each ⟨caller, operation⟩ of a designated fact type, but none of the empty caller. -/
 def fireGrants (M : List Fact) : List (String × String) :=
@@ -110,10 +164,11 @@ def OneMachineType (N : Machine) (M : List Fact) (e : String) : Prop :=
   ∀ ty1 ty2, [e, ty1] ∈ ofType M N.instOf → [e, ty2] ∈ ofType M N.instOf → HasMachine N M ty1 → HasMachine N M ty2 →
     ty1 = ty2
 
-/-- The entities of the machine's types with a status in M, each one's status, and the grants M holds. -/
+/-- The entities of the machine's types, each one's status, and the grants M holds. An entity's status is the one M
+stores for it, and for an entity of a type the machine is for that M stores none, the status the machine starts at. -/
 def admPop (N : Machine) (M : List Fact) : Admissibility.Population where
-  holds := (((ofType M N.status).filterMap (·.head?)).eraseDups).filter (ofMachine N M)
-  status e := second M N.status e
+  holds := (((ofType M N.instOf).filterMap (·.head?)).eraseDups).filter (ofMachine N M)
+  status e := (second M N.current e).or (if ofMachine N M e then initialOf N M else none)
   grants := fireGrants M
 
 /-- What a screen offers a caller of an entity's controls: main:links_for's transition links where it may read M, none
@@ -175,14 +230,49 @@ theorem mem_of_second {P : List Fact} {ft x y : String} (hb : Binary P ft) (h : 
       subst hrh; subst h
       exact hrm
 
+/-- Where no fact of a binary fact type pairs x with a value, the reading answers nothing of x. -/
+theorem second_none {P : List Fact} {ft x : String} (hb : Binary P ft) (h : ∀ y, [x, y] ∉ ofType P ft) :
+    second P ft x = none := by
+  unfold second
+  cases hf : (ofType P ft).find? (·.head? == some x) with
+  | none => rfl
+  | some r =>
+    exfalso
+    have hrm := List.mem_of_find?_eq_some hf
+    have hrh := List.find?_some hf
+    match r, hb r hrm, hrh, hrm with
+    | [a, b], _, hrh, hrm =>
+      simp only [List.head?_cons, beq_iff_eq, Option.some.injEq] at hrh
+      subst hrh
+      exact h b hrm
+
 theorem mem_ofType_of {P : List Fact} {ft : String} {x : List String} (h : (ft, x) ∈ P) : x ∈ ofType P ft := by
   simp only [ofType, List.mem_map, List.mem_filter, beq_iff_eq]; exact ⟨_, ⟨h, rfl⟩, rfl⟩
 
-theorem uc_of_valid {S : CSchema} {M : List Fact} {ft : String} (hv : validSpec S M = true) (h : (ft, [0]) ∈ S.ucs) :
-    (ucSpec M ft [0]).isEmpty = true := by
+/-- Two facts of a fact type that agree at a role a uniqueness spans alone are one fact. -/
+theorem uc_unique {P : List Fact} {ft : String} {j : Nat} (hu : (ucSpec P ft [j]).isEmpty = true)
+    {x y : List String} (hx : x ∈ ofType P ft) (hy : y ∈ ofType P ft) (hs : (x[j]?).isSome = true)
+    (he : x[j]? = y[j]?) : x = y := by
+  by_cases hne : x = y
+  · exact hne
+  · have : (x, y) ∈ ucSpec P ft [j] := by
+      simp only [ucSpec, List.mem_filter, List.mem_flatMap, List.mem_map]
+      refine ⟨⟨x, hx, y, hy, rfl⟩, ?_⟩
+      simp [hne, hs, ← he]
+    simp [List.isEmpty_iff] at hu
+    rw [hu] at this
+    simp at this
+
+/-- Over a population that validates, a uniqueness the schema holds on one role is empty of violations. -/
+theorem uc_of_valid_at {S : CSchema} {M : List Fact} {ft : String} {j : Nat} (hv : validSpec S M = true)
+    (h : (ft, [j]) ∈ S.ucs) : (ucSpec M ft [j]).isEmpty = true := by
   unfold validSpec at hv
   simp only [Bool.and_eq_true, List.all_eq_true] at hv
   exact hv.1 _ h
+
+theorem uc_of_valid {S : CSchema} {M : List Fact} {ft : String} (hv : validSpec S M = true) (h : (ft, [0]) ∈ S.ucs) :
+    (ucSpec M ft [0]).isEmpty = true :=
+  uc_of_valid_at hv h
 
 /-- Every transition read is defined in the machine, and its label is an event M holds for it. -/
 theorem transition_of (N : Machine) (du : Bool) (M : List Fact) (hb : Binary M N.event)
@@ -247,20 +337,21 @@ theorem ofMachine_one (N : Machine) (M : List Fact) (hb : Binary M N.instOf) (e 
     exact h2
   · intro h2; exact ⟨ty, hty, h2⟩
 
-/-- The entities held are exactly those with a status and a type the machine is for. -/
-theorem held_iff (N : Machine) (M : List Fact) (hs : Binary M N.status) (hb : Binary M N.instOf) (e : String) :
-    e ∈ (admPop N M).holds ↔
-      (∃ s, [e, s] ∈ ofType M N.status) ∧ ∃ ty, [e, ty] ∈ ofType M N.instOf ∧ [N.smd, ty] ∈ ofType M N.forType := by
-  simp only [admPop, List.mem_filter, List.mem_eraseDups, List.mem_filterMap, ofMachine_iff N M hb]
-  constructor
-  · rintro ⟨⟨r, hr, hh⟩, hm⟩
-    match r, hs r hr, hr, hh with
-    | [a, b], _, hr, hh =>
-      simp only [List.head?_cons, Option.some.injEq] at hh
-      subst hh
-      exact ⟨⟨b, hr⟩, hm⟩
-  · rintro ⟨⟨s, hsr⟩, hm⟩
-    exact ⟨⟨[e, s], hsr, rfl⟩, hm⟩
+/-- An entity is held exactly where the machine is for one of its types. -/
+theorem held_ofMachine (N : Machine) (M : List Fact) (e : String) :
+    e ∈ (admPop N M).holds ↔ ofMachine N M e = true := by
+  simp only [admPop, List.mem_filter, List.mem_eraseDups, List.mem_filterMap]
+  refine ⟨fun h => h.2, fun hm => ⟨?_, hm⟩⟩
+  have hm' := hm
+  unfold ofMachine at hm'
+  obtain ⟨r, hr, hx⟩ := List.any_eq_true.mp hm'
+  simp only [Bool.and_eq_true, beq_iff_eq] at hx
+  exact ⟨r, hr, hx.1⟩
+
+/-- The entities held are exactly those of a type the machine is for. -/
+theorem held_iff (N : Machine) (M : List Fact) (hb : Binary M N.instOf) (e : String) :
+    e ∈ (admPop N M).holds ↔ ∃ ty, [e, ty] ∈ ofType M N.instOf ∧ [N.smd, ty] ∈ ofType M N.forType :=
+  (held_ofMachine N M e).trans (ofMachine_iff N M hb e)
 
 /-- An entity that has links is of a type the machine is for. -/
 theorem held_of_machine (N : Machine) (du : Bool) (M : List Fact) (hb : Binary M N.instOf) (c e l : String)
@@ -275,25 +366,368 @@ theorem ofType_mem {P : List Fact} {ft : String} {x : List String} (h : x ∈ of
   obtain ⟨f, ⟨hf, hft⟩, hfx⟩ := h
   rw [← hft, ← hfx]; exact hf
 
+/-- The status the machine starts at is one M holds initial in it. -/
+theorem initialOf_mem (N : Machine) (M : List Fact) (s : String) (h : initialOf N M = some s) :
+    [s, N.smd] ∈ ofType M N.initial := by
+  unfold initialOf at h
+  obtain ⟨r, hr, hf⟩ := List.exists_of_findSome?_eq_some h
+  rcases r with _ | ⟨a, _ | ⟨m, _ | ⟨x, rest⟩⟩⟩ <;> simp at hf
+  obtain ⟨rfl, rfl⟩ := hf
+  exact hr
+
+/-- The machine starts somewhere wherever M holds a status initial in it. -/
+theorem initialOf_isSome (N : Machine) (M : List Fact) (s : String) (h : [s, N.smd] ∈ ofType M N.initial) :
+    (initialOf N M).isSome := by
+  unfold initialOf
+  rw [List.findSome?_isSome_iff]
+  exact ⟨[s, N.smd], h, by simp⟩
+
+/-- Where M holds at most one status initial in the machine, the machine starts at the one M holds. -/
+theorem initialOf_one {N : Machine} {M : List Fact} {s : String}
+    (hu : ∀ s₁ s₂, [s₁, N.smd] ∈ ofType M N.initial → [s₂, N.smd] ∈ ofType M N.initial → s₁ = s₂)
+    (h : [s, N.smd] ∈ ofType M N.initial) : initialOf N M = some s := by
+  obtain ⟨s', hs'⟩ := Option.isSome_iff_exists.mp (initialOf_isSome N M s h)
+  rw [hs', hu s' s (initialOf_mem N M s' hs') h]
+
+/-- An entity's status is the one M stores for it, where no two of M's stored statuses share an entity. -/
+theorem status_stored {N : Machine} {M : List Fact} {e s : String} (hu : (ucSpec M N.current [0]).isEmpty = true)
+    (hb : Binary M N.current) (h : [e, s] ∈ ofType M N.current) : (admPop N M).status e = some s := by
+  show (second M N.current e).or _ = some s
+  rw [second_of_uc hu hb h, Option.some_or]
+
+/-- An entity M stores no status for has the status the machine starts at where it is of a type the machine is for,
+and none otherwise. -/
+theorem status_unstored {N : Machine} {M : List Fact} {e : String} (hb : Binary M N.current)
+    (h : ∀ s, [e, s] ∉ ofType M N.current) :
+    (admPop N M).status e = if ofMachine N M e then initialOf N M else none := by
+  show (second M N.current e).or _ = _
+  rw [second_none hb h, Option.none_or]
+
+/-- Where M holds the uniqueness of a stored status, an entity's status is s exactly where M stores s for it, or stores
+none for it, the entity is of a type the machine is for, and s is the status the machine starts at. -/
+theorem status_iff {N : Machine} {M : List Fact} (hu : (ucSpec M N.current [0]).isEmpty = true)
+    (hb : Binary M N.current) (hbi : Binary M N.instOf) (e s : String) :
+    (admPop N M).status e = some s ↔ [e, s] ∈ ofType M N.current ∨ ((∀ s', [e, s'] ∉ ofType M N.current) ∧
+      (∃ ty, [e, ty] ∈ ofType M N.instOf ∧ [N.smd, ty] ∈ ofType M N.forType) ∧ initialOf N M = some s) := by
+  rw [← ofMachine_iff N M hbi e]
+  by_cases hst : ∃ s', [e, s'] ∈ ofType M N.current
+  · obtain ⟨s', hs'⟩ := hst
+    rw [status_stored hu hb hs']
+    constructor
+    · intro h
+      rw [Option.some.inj h] at hs'
+      exact Or.inl hs'
+    · rintro (h | ⟨hn, -, -⟩)
+      · have he : s' = s := (List.cons.inj (List.cons.inj (uc_unique hu hs' h (by simp) (by simp))).2).1
+        rw [he]
+      · exact absurd hs' (hn s')
+  · have hn : ∀ s', [e, s'] ∉ ofType M N.current := fun s' h => hst ⟨s', h⟩
+    rw [status_unstored hb hn]
+    constructor
+    · intro h
+      by_cases hm : ofMachine N M e = true
+      · simp only [hm, ↓reduceIte] at h
+        exact Or.inr ⟨hn, hm, h⟩
+      · simp [hm] at h
+    · rintro (h | ⟨-, hm, h⟩)
+      · exact absurd h (hn s)
+      · simp only [hm, ↓reduceIte]
+        exact h
+
+/-- The fact types the machine reads besides the statuses M stores: the types of its entities, its transitions, and
+where it starts. -/
+def readFTs (N : Machine) : List String := [N.instOf, N.forType, N.defined, N.from, N.event, N.to, N.initial]
+
+/-- The fact types the machine is read from: the statuses M stores, and the rest it reads. -/
+def machFTs (N : Machine) : List String := N.current :: readFTs N
+
+/-- Populations that hold the same facts of the fact types the machine reads read the same transitions. -/
+theorem admSchema_congr (N : Machine) (du : Bool) {M P : List Fact}
+    (h : ∀ ft ∈ readFTs N, ofType M ft = ofType P ft) : admSchema N du M = admSchema N du P := by
+  have hd := h N.defined (by simp [readFTs])
+  have hf := h N.from (by simp [readFTs])
+  have he := h N.event (by simp [readFTs])
+  have ht := h N.to (by simp [readFTs])
+  simp only [admSchema, second, hd, hf, he, ht]
+
+/-- Populations that hold the same facts of the fact types the machine reads start the machine at the same status. -/
+theorem initialOf_congr (N : Machine) {M P : List Fact} (h : ∀ ft ∈ readFTs N, ofType M ft = ofType P ft) :
+    initialOf N M = initialOf N P := by
+  simp only [initialOf, h N.initial (by simp [readFTs])]
+
+/-- Populations that hold the same facts of the fact types the machine reads read the same types of an entity. -/
+theorem ofMachine_congr (N : Machine) {M P : List Fact} (h : ∀ ft ∈ readFTs N, ofType M ft = ofType P ft)
+    (e : String) : ofMachine N M e = ofMachine N P e := by
+  simp only [ofMachine, h N.instOf (by simp [readFTs]), h N.forType (by simp [readFTs])]
+
+/-- Populations that hold the same facts of the machine's fact types read each entity's status alike. -/
+theorem status_congr (N : Machine) {M P : List Fact} (h : ∀ ft ∈ machFTs N, ofType M ft = ofType P ft)
+    (e : String) : (admPop N M).status e = (admPop N P).status e := by
+  have hr : ∀ ft ∈ readFTs N, ofType M ft = ofType P ft := fun ft hft => h ft (List.mem_cons_of_mem _ hft)
+  show (second M N.current e).or (if ofMachine N M e then initialOf N M else none) =
+    (second P N.current e).or (if ofMachine N P e then initialOf N P else none)
+  rw [ofMachine_congr N hr, initialOf_congr N hr]
+  simp only [second, h N.current List.mem_cons_self]
+
+/-- Where no rule derives a fact type the machine is read from and the input holds none, the closed population holds
+the facts of those fact types the population holds. -/
+theorem machine_close (S : CSchema) (N : Machine) (P I : List Fact) (hr : ∀ r ∈ S.rules, r.head ∉ machFTs N)
+    (hI : ∀ f ∈ I, f.1 ∉ machFTs N) : ∀ ft ∈ machFTs N, ofType (closeSpec S.rules (P ++ I)) ft = ofType P ft := by
+  intro ft hft
+  unfold closeSpec
+  rw [ofType_closeN_notDerived S.rules ft (fun r hr' he => hr r hr' (he ▸ hft)) _ _, ofType_append]
+  have hI' : ofType I ft = [] := by
+    simp only [ofType, List.map_eq_nil_iff, List.filter_eq_nil_iff, beq_iff_eq]
+    intro f hf hfe
+    exact hI f hf (hfe ▸ hft)
+  rw [hI', List.append_nil]
+
+/-- Where no rule derives a fact type the machine is read from and the input holds none, the app's create moves no
+status: the population it commits from a population and an input reads the same transitions and every entity's status as
+the population did. -/
+theorem commit_keeps_machine (S : CSchema) (N : Machine) (du : Bool) (P I : List Fact)
+    (hr : ∀ r ∈ S.rules, r.head ∉ machFTs N) (hI : ∀ f ∈ I, f.1 ∉ machFTs N) :
+    admSchema N du (closeSpec S.rules (P ++ I)) = admSchema N du P ∧
+      ∀ e, (admPop N (closeSpec S.rules (P ++ I))).status e = (admPop N P).status e :=
+  have h := machine_close S N P I hr hI
+  ⟨admSchema_congr N du fun ft hft => h ft (List.mem_cons_of_mem _ hft), status_congr N h⟩
+
+/-- A fact type's first fact that leads with x is the one found before anything appended after the population. -/
+theorem second_append_of_some {P X : List Fact} {ft x y : String} (h : second P ft x = some y) :
+    second (P ++ X) ft x = some y := by
+  unfold second at h ⊢
+  rw [ofType_append, List.find?_append]
+  cases hf : (ofType P ft).find? (·.head? == some x) with
+  | none => simp [hf] at h
+  | some r => simpa [hf] using h
+
+/-- The app's create keeps every status the population stores, one for each entity: closing only adds facts after the
+population's (closeN_prefix), and the machine reads an entity's status off the first status fact the population stores
+for it, so whatever the input asserts, another status for the entity included, the entity keeps the status it stores.
+An entity that stores none takes a status the input asserts for it: the engine takes no POST or PUT of the stored
+status, a fact type the metamodel marks derived and stored (main:owned_write, main:owned_refusal), and the app's create
+refuses an input only where what it commits does not validate. -/
+theorem stored_status_kept (S : CSchema) (N : Machine) (P I : List Fact) {e s : String}
+    (hu : (ucSpec P N.current [0]).isEmpty = true) (hb : Binary P N.current) (h : [e, s] ∈ ofType P N.current) :
+    (admPop N (closeSpec S.rules (P ++ I))).status e = some s := by
+  obtain ⟨B, hB⟩ := closeN_prefix S.rules (rounds S.rules (P ++ I)) (P ++ I)
+  show (second (closeSpec S.rules (P ++ I)) N.current e).or _ = some s
+  rw [closeSpec, hB, List.append_assoc, second_append_of_some (second_of_uc hu hb h), Option.some_or]
+
+/-- Where every element satisfying p satisfies q, filtering by q first finds what p finds. -/
+theorem find?_filter_of {α : Type} (L : List α) (p q : α → Bool) (h : ∀ a ∈ L, p a = true → q a = true) :
+    (L.filter q).find? p = L.find? p := by
+  induction L with
+  | nil => rfl
+  | cons a L ih =>
+    have ih' := ih fun b hb => h b (List.mem_cons_of_mem _ hb)
+    by_cases hq : q a = true
+    · simp only [List.filter_cons, hq, ↓reduceIte, List.find?_cons, ih']
+    · have hp : p a = false := by
+        cases hpa : p a
+        · rfl
+        · exact absurd (h a List.mem_cons_self hpa) hq
+      simp only [List.filter_cons, hq, Bool.false_eq_true, ↓reduceIte, List.find?_cons, hp, ih']
+
+/-- Taking out an entity's facts of a fact type takes out those of the fact type that lead with it. -/
+theorem ofType_unstore (D : List Fact) (c e : String) :
+    ofType (D.filter fun f => !(f.1 == c && f.2.head? == some e)) c =
+      (ofType D c).filter fun r => !(r.head? == some e) := by
+  simp only [ofType, List.filter_filter, List.filter_map]
+  congr 1
+  apply List.filter_congr
+  intro f _
+  cases (f.1 == c) <;> simp
+
+/-- Replacing an entity's facts of a fact type c leaves every other fact type's facts as they were. -/
+theorem ofType_restored (D : List Fact) (c e ft : String) (x : List String) (h : ft ≠ c) :
+    ofType (D.filter (fun f => !(f.1 == c && f.2.head? == some e)) ++ [(c, x)]) ft = ofType D ft := by
+  have h1 : ofType [(c, x)] ft = [] := by simp [ofType, Ne.symm h]
+  rw [ofType_append, h1, List.append_nil]
+  simp only [ofType, List.filter_filter]
+  congr 1
+  apply List.filter_congr
+  intro f _
+  cases hb : (f.1 == ft)
+  · simp
+  · have hf : f.1 = ft := by simpa using hb
+    have hc : (ft == c) = false := by simpa using h
+    simp [hf, hc]
+
+/-- An entity whose facts of a fact type are replaced by one naming t: the reading answers t of it. -/
+theorem second_restored (D : List Fact) (c e t : String) :
+    second (D.filter (fun f => !(f.1 == c && f.2.head? == some e)) ++ [(c, [e, t])]) c e = some t := by
+  unfold second
+  rw [ofType_append, ofType_unstore, List.find?_append]
+  have h0 : ((ofType D c).filter fun r => !(r.head? == some e)).find? (·.head? == some e) = none := by
+    rw [List.find?_eq_none]
+    intro r hr hre
+    simp [hre] at hr
+  rw [h0, Option.none_or]
+  simp [ofType]
+
+/-- Replacing one entity's facts of a fact type leaves what the reading answers of every other entity. -/
+theorem second_restored_ne (D : List Fact) (c e e' t : String) (h : e' ≠ e) :
+    second (D.filter (fun f => !(f.1 == c && f.2.head? == some e)) ++ [(c, [e, t])]) c e' = second D c e' := by
+  unfold second
+  have h1 : (ofType [(c, [e, t])] c).find? (·.head? == some e') = none := by simp [ofType, Ne.symm h]
+  rw [ofType_append, ofType_unstore, List.find?_append, h1, Option.or_none]
+  congr 1
+  apply find?_filter_of
+  intro r _ hr
+  simp only [beq_iff_eq] at hr
+  simp [hr, h]
+
+/-- Proposition 2's live step, as a write stores it (store:step_status): for an event of fact type l and an entity e of
+a type the machine is for (store:step_cands), where the machine read off D has a transition of the event from e's
+status, e's stored statuses are replaced by one naming the transition's target; otherwise D is left as it is. -/
+def moveSpec (N : Machine) (D : List Fact) (l e : String) : List Fact :=
+  if ofMachine N D e then
+    match (admPop N D).status e with
+    | some s =>
+      match (admSchema N false D).transitions.find? (fun t => t.label == l && t.source == s) with
+      | some t => D.filter (fun f => !(f.1 == N.current && f.2.head? == some e)) ++ [(N.current, [e, t.target])]
+      | none => D
+    | none => D
+  else D
+
+/-- Events moved in arrival order for e, one move each. -/
+def movesSpec (N : Machine) (D : List Fact) (e : String) : List Admissibility.Event → List Fact
+  | [] => D
+  | ev :: E => movesSpec N (moveSpec N D ev.label e) e E
+
+/-- A write's moves for e: each fact of the input that names e, in turn, an event of its fact type for e. -/
+def writeMoves (N : Machine) (D I : List Fact) (e : String) : List Fact :=
+  I.foldl (fun D f => if e ∈ f.2 then moveSpec N D f.1 e else D) D
+
+/-- A move changes no fact of a fact type other than the stored statuses. -/
+theorem ofType_move (N : Machine) (D : List Fact) (l e ft : String) (h : ft ≠ N.current) :
+    ofType (moveSpec N D l e) ft = ofType D ft := by
+  unfold moveSpec
+  split
+  · split
+    · split
+      · exact ofType_restored D N.current e ft _ h
+      · rfl
+    · rfl
+  · rfl
+
+/-- A move leaves the facts of the fact types the machine reads besides the stored statuses as D holds them, where the
+stored statuses are a fact type of their own. -/
+theorem move_reads (N : Machine) (D : List Fact) (l e : String) (hc : N.current ∉ readFTs N) :
+    ∀ ft ∈ readFTs N, ofType (moveSpec N D l e) ft = ofType D ft :=
+  fun ft hft => ofType_move N D l e ft fun h => hc (h ▸ hft)
+
+/-- A move leaves the transitions as they were. -/
+theorem move_schema (N : Machine) (du : Bool) (D : List Fact) (l e : String) (hc : N.current ∉ readFTs N) :
+    admSchema N du (moveSpec N D l e) = admSchema N du D :=
+  admSchema_congr N du (move_reads N D l e hc)
+
+/-- A move takes an entity of a type the machine is for by the transition of its event from its status: its status after
+the move is what Admissibility.step answers of the event. -/
+theorem move_status (N : Machine) (du : Bool) (D : List Fact) (l e : String) (τ : Nat) (hm : ofMachine N D e = true) :
+    (admPop N (moveSpec N D l e)).status e =
+      ((admPop N D).status e).map fun s => Admissibility.step (admSchema N du D) s ⟨τ, l⟩ := by
+  have ht : (admSchema N du D).transitions = (admSchema N false D).transitions := rfl
+  cases hs : (admPop N D).status e with
+  | none =>
+    unfold moveSpec
+    simp only [hm, ↓reduceIte]
+    rw [hs]
+    exact hs
+  | some s =>
+    unfold moveSpec
+    simp only [hm, ↓reduceIte]
+    rw [hs]
+    simp only [Option.map_some, Admissibility.step, ht]
+    cases hf : (admSchema N false D).transitions.find? (fun t => t.label == l && t.source == s) with
+    | none => exact hs
+    | some t =>
+      show (second (D.filter (fun f => !(f.1 == N.current && f.2.head? == some e)) ++
+        [(N.current, [e, t.target])]) N.current e).or _ = some t.target
+      rw [second_restored, Option.some_or]
+
+/-- A move leaves every other entity's status as it was. -/
+theorem move_frame (N : Machine) (D : List Fact) (l e e' : String) (hc : N.current ∉ readFTs N) (h : e' ≠ e) :
+    (admPop N (moveSpec N D l e)).status e' = (admPop N D).status e' := by
+  have hr := move_reads N D l e hc
+  show (second (moveSpec N D l e) N.current e').or
+      (if ofMachine N (moveSpec N D l e) e' then initialOf N (moveSpec N D l e) else none) =
+    (second D N.current e').or (if ofMachine N D e' then initialOf N D else none)
+  rw [ofMachine_congr N hr, initialOf_congr N hr]
+  congr 1
+  unfold moveSpec
+  split
+  · split
+    · split
+      · exact second_restored_ne D N.current e e' _ h
+      · rfl
+    · rfl
+  · rfl
+
+/-- A move takes e where the command does: where the command for l and e, entered by c, commits over the machine read
+off D, e's status after the move is its status after the command. -/
+theorem move_command (N : Machine) (du : Bool) (D : List Fact) (l e c : String)
+    (hk : (Admissibility.create (admSchema N du D) (admPop N D) ⟨l, e, c⟩).commits = true) :
+    (admPop N (moveSpec N D l e)).status e =
+      (Admissibility.create (admSchema N du D) (admPop N D) ⟨l, e, c⟩).after.status e := by
+  have hm : ofMachine N D e = true := by
+    refine (held_ofMachine N D e).mp (List.contains_iff_mem.mp ?_)
+    cases hc : (admPop N D).holds.contains e
+    · unfold Admissibility.create at hk
+      simp only [hc, Bool.false_and, Bool.false_eq_true, ↓reduceIte] at hk
+    · rfl
+  rw [move_status N du D l e 0 hm]
+  cases hs : (admPop N D).status e with
+  | none =>
+    unfold Admissibility.create
+    split <;> simp [hs]
+  | some s =>
+    rw [Admissibility.create_step _ _ c e l s 0 hs hk]
+    rfl
+
+/-- Moves in arrival order are the live machine: for an entity the population holds, the events moved one at a time take
+it from its status to the live machine's state over them. -/
+theorem moves_live (N : Machine) (du : Bool) (e : String) (hc : N.current ∉ readFTs N) :
+    ∀ (E : List Admissibility.Event) (D : List Fact) (s0 : String), e ∈ (admPop N D).holds →
+      (admPop N D).status e = some s0 →
+      (admPop N (movesSpec N D e E)).status e = some (Admissibility.live (admSchema N du D) s0 E)
+  | [], _, _, _, hs => hs
+  | ev :: E, D, s0, he, hs => by
+    have hm := (held_ofMachine N D e).mp he
+    have h1 := move_status N du D ev.label e ev.time hm
+    simp only [hs, Option.map_some] at h1
+    have he' : e ∈ (admPop N (moveSpec N D ev.label e)).holds := by
+      rw [held_ofMachine, ofMachine_congr N (move_reads N D ev.label e hc)]
+      exact hm
+    rw [movesSpec, Admissibility.live, moves_live N du e hc E _ _ he' h1, move_schema N du D ev.label e hc]
+
 /-- The app's controls, for any choice of whether the app declares a user. Read off the population M the app commits for
 a well-formed schema (the mu's create commits it where each fact type a uniqueness constraint spans holds fewer than
-2^63 - 1 of its facts), where it holds the uniqueness of an instance's status, of a transition's event and of its
-target: each status fact is the entity's status; the entities held are exactly those with a status and a type the
-machine is for, and where at most one of an entity's types has a machine, the machine is for it exactly where it is for
-that type; each transition defined in the machine with a source, an event and a target is read whole, labeled by its
-event; every link is an event M holds for a transition of the machine, and none is readOp where M holds no event so
-named; no grant is of the empty caller; where no rule derives the designation fact type or a fact type the population
-and the input designate, M's grants are theirs; for every caller, the links for an entity are exactly the operationally
-admissible labels (Theorem 2) and exactly the commands that commit and fire when it enters them on M; and navigation
-(navigate, so defined) offers a caller who may read those links, and one who may not, nothing. -/
+2^63 - 1 of its facts), where it holds the uniqueness of an entity's stored status, of a transition's event and of its
+target: an entity's status is the one M stores for it, or where M stores none and the entity is of a type the machine is
+for, the status the machine starts at, a status M holds initial in the machine and the one wherever M holds at most one;
+each transition defined in the machine with a source, an event and a target is read whole, labeled by its event; every
+link is an event M holds for a transition of the machine, and none is readOp where M holds no event so named; the
+entities held are exactly those of a type the machine is for, and where at most one of an entity's types has a machine,
+the machine is for it exactly where it is for that type; no grant is of the empty caller; where no rule derives the
+designation fact type or a fact type the population and the input designate, M's grants are theirs; for every caller,
+the links for an entity are exactly the operationally admissible labels (Theorem 2) and exactly the labels whose
+commands, as Admissibility's create runs them over the machine read off M, commit and fire; and navigation (navigate, so
+defined) offers a caller who may read those links, and one who may not, nothing. -/
 theorem controls_mu (reg : Reg) (S : CSchema) (hS : WF S)
     (P I : List Fact) (N : Machine) (h : BinOn (N.instOf :: S.binFTs) (P ++ I))
-    (hst : (N.status, [0]) ∈ S.ucs) (hev : (N.event, [0]) ∈ S.ucs) (hto : (N.to, [0]) ∈ S.ucs) (du : Bool) :
+    (hcu : (N.current, [0]) ∈ S.ucs) (hev : (N.event, [0]) ∈ S.ucs) (hto : (N.to, [0]) ∈ S.ucs)
+    (du : Bool) :
     let M := closeSpec S.rules (P ++ I)
     validSpec S M = true →
       (VerdictsFit S M →
         Den dedupTable reg (createWV S) (Obj.q [popObj P, popObj I]).toV = some (Obj.q [popObj M, T]).toV) ∧
-      (∀ e s, (N.status, [e, s]) ∈ M → (admPop N M).status e = some s) ∧
+      (∀ e s, (admPop N M).status e = some s ↔ (N.current, [e, s]) ∈ M ∨ ((∀ s', (N.current, [e, s']) ∉ M) ∧
+        (∃ ty, (N.instOf, [e, ty]) ∈ M ∧ (N.forType, [N.smd, ty]) ∈ M) ∧ initialOf N M = some s)) ∧
+      (∀ s, initialOf N M = some s → (N.initial, [s, N.smd]) ∈ M) ∧
+      ((∀ s₁ s₂, (N.initial, [s₁, N.smd]) ∈ M → (N.initial, [s₂, N.smd]) ∈ M → s₁ = s₂) →
+        ∀ s, (N.initial, [s, N.smd]) ∈ M → initialOf N M = some s) ∧
       (∀ t ev s s', (N.defined, [t, N.smd]) ∈ M → (N.from, [t, s]) ∈ M → (N.event, [t, ev]) ∈ M →
         (N.to, [t, s']) ∈ M → (⟨ev, s, s'⟩ : Admissibility.Transition) ∈ (admSchema N du M).transitions) ∧
       (∀ c e l, l ∈ Admissibility.links (admSchema N du M) (admPop N M) c e →
@@ -301,8 +735,7 @@ theorem controls_mu (reg : Reg) (S : CSchema) (hS : WF S)
         ((∀ x, (N.event, [x, readOp]) ∉ M) → l ≠ readOp)) ∧
       (∀ c e l, l ∈ Admissibility.links (admSchema N du M) (admPop N M) c e →
         ∃ ty, (N.instOf, [e, ty]) ∈ M ∧ (N.forType, [N.smd, ty]) ∈ M) ∧
-      (∀ e, e ∈ (admPop N M).holds ↔
-        (∃ s, (N.status, [e, s]) ∈ M) ∧ ∃ ty, (N.instOf, [e, ty]) ∈ M ∧ (N.forType, [N.smd, ty]) ∈ M) ∧
+      (∀ e, e ∈ (admPop N M).holds ↔ ∃ ty, (N.instOf, [e, ty]) ∈ M ∧ (N.forType, [N.smd, ty]) ∈ M) ∧
       (∀ e ty, OneMachineType N M e → (N.instOf, [e, ty]) ∈ M → HasMachine N M ty →
         (ofMachine N M e = true ↔ (N.forType, [N.smd, ty]) ∈ M)) ∧
       (∀ c l, (c, l) ∈ (admPop N M).grants → c ≠ "") ∧
@@ -318,15 +751,25 @@ theorem controls_mu (reg : Reg) (S : CSchema) (hS : WF S)
   have hbin : BinOn (N.instOf :: S.binFTs) M := closeN_binOn S.rules hS.2.2 _ _ h
   have hbe : Binary M N.event := binOn_binary hbin (List.mem_cons_of_mem _ (uc_binFTs hev))
   have hbi : Binary M N.instOf := binOn_binary hbin List.mem_cons_self
-  have hbs : Binary M N.status := binOn_binary hbin (List.mem_cons_of_mem _ (uc_binFTs hst))
   have hbt : Binary M N.to := binOn_binary hbin (List.mem_cons_of_mem _ (uc_binFTs hto))
-  refine ⟨?_, fun e s hes => ?_, fun t ev s s' hd hf he ht => ?_, fun c e l hl => ?_, fun c e l hl => ?_,
-    fun e => ?_, fun e ty h1 hty hm => ?_, fun c l hcl => fireGrants_tagged M c l hcl, fun hg => ?_,
-    fun c e l => Admissibility.links_iff_adm _ _ c e l, fun c e l => Admissibility.links_iff_fires _ _ c e l,
-    fun c e hr => by simp [navigate, hr], fun c e hr => by simp [navigate, hr]⟩
+  have hbc : Binary M N.current := binOn_binary hbin (List.mem_cons_of_mem _ (uc_binFTs hcu))
+  refine ⟨?_, fun e s => ?_, fun s hs => ofType_mem (initialOf_mem N M s hs),
+    fun hu s hs => initialOf_one (fun s₁ s₂ h₁ h₂ => hu s₁ s₂ (ofType_mem h₁) (ofType_mem h₂)) (mem_ofType_of hs),
+    fun t ev s s' hd hf he ht => ?_, fun c e l hl => ?_,
+    fun c e l hl => ?_, fun e => ?_, fun e ty h1 hty hm => ?_, fun c l hcl => fireGrants_tagged M c l hcl,
+    fun hg => ?_, fun c e l => Admissibility.links_iff_adm _ _ c e l,
+    fun c e l => Admissibility.links_iff_fires _ _ c e l, fun c e hr => by simp [navigate, hr],
+    fun c e hr => by simp [navigate, hr]⟩
   · intro hR
     rw [createW_lambda reg S hS P I (binOn_tail h) hR]; simp only [createWSpec, M] at hv ⊢; simp only [hv, ↓reduceIte]
-  · exact second_of_uc (uc_of_valid hv hst) hbs (mem_ofType_of hes)
+  · rw [status_iff (uc_of_valid hv hcu) hbc hbi e s]
+    constructor
+    · rintro (h1 | ⟨h1, ⟨ty, h2, h3⟩, h4⟩)
+      · exact Or.inl (ofType_mem h1)
+      · exact Or.inr ⟨fun s' h' => h1 s' (mem_ofType_of h'), ⟨ty, ofType_mem h2, ofType_mem h3⟩, h4⟩
+    · rintro (h1 | ⟨h1, ⟨ty, h2, h3⟩, h4⟩)
+      · exact Or.inl (mem_ofType_of h1)
+      · exact Or.inr ⟨fun s' h' => h1 s' (ofType_mem h'), ⟨ty, mem_ofType_of h2, mem_ofType_of h3⟩, h4⟩
   · simp only [admSchema, List.mem_filterMap]
     refine ⟨[t, s], mem_ofType_of hf, ?_⟩
     simp [mem_ofType_of hd, second_of_uc (uc_of_valid hv hev) hbe (mem_ofType_of he),
@@ -335,22 +778,25 @@ theorem controls_mu (reg : Reg) (S : CSchema) (hS : WF S)
     exact ⟨⟨x, ofType_mem hxd, ofType_mem hx⟩, fun hno => hn fun y hy => hno y (ofType_mem hy)⟩
   · obtain ⟨ty, h1, h2⟩ := held_of_machine N du M hbi c e l hl
     exact ⟨ty, ofType_mem h1, ofType_mem h2⟩
-  · rw [held_iff N M hbs hbi e]
+  · rw [held_iff N M hbi e]
     constructor
-    · rintro ⟨⟨s, hs⟩, ty, h1, h2⟩
-      exact ⟨⟨s, ofType_mem hs⟩, ty, ofType_mem h1, ofType_mem h2⟩
-    · rintro ⟨⟨s, hs⟩, ty, h1, h2⟩
-      exact ⟨⟨s, mem_ofType_of hs⟩, ty, mem_ofType_of h1, mem_ofType_of h2⟩
+    · rintro ⟨ty, h1, h2⟩
+      exact ⟨ty, ofType_mem h1, ofType_mem h2⟩
+    · rintro ⟨ty, h1, h2⟩
+      exact ⟨ty, mem_ofType_of h1, mem_ofType_of h2⟩
   · rw [ofMachine_one N M hbi e ty h1 (mem_ofType_of hty) hm]
     exact ⟨ofType_mem, mem_ofType_of⟩
   · simp only [admPop, fireGrants]
     rw [(grantRows_close _ _ hg).2]
 
 /-- A hand model of fixture:gate-ops-machine, fixture:gate-ops-store with its machines declared: the app designates
-`User may Operation`, sal may `Note has Stamp`; the Note machine is for Note, and t1, defined in it and triggered by
-`Note has Stamp`, goes from Draft to Stamped; t2, defined in another machine and triggered by the same event, goes
-from Draft to Filed. n1 and n2 are Notes, at the statuses the engine's fold gives the fixture: n1, which holds a
-stamp, at Stamped, and n2 at Draft. -/
+`User may Operation`, sal may `Note has Stamp`; the Note machine is for Note and starts at Draft, and t1, defined in it
+and triggered by `Note has Stamp`, goes from Draft to Stamped; t2, defined in another machine and triggered by the same
+event, goes from Draft to Filed. n1 and n2 are Notes, and n1 has a body and a stamp, as fixture:noted-store files them.
+The stamp is filed under its event's name: the model names a fact type once, where the engine files it under its id and
+names the event by its reading (main:event_ftid). n1 stores the status Stamped, the move its stamp made, keyed by n1
+where a served store keys it by n1's machine (main:sm_id); the fixture, which is not served, stores no status, and the
+engine answers n1's by its fold over the stamp (main:status_folded), which gives the same. -/
 def gateOps : List Fact :=
   [("AppAnswersAuthorizationWithFactType", ["probe-app", "UserMayOperation"]),
    ("UserMayOperation", ["sal", "Note has Stamp"]),
@@ -358,6 +804,8 @@ def gateOps : List Fact :=
    ("ObjectTypeInstanceIsInstanceOfObjectType", ["n2", "Note"]),
    ("StateMachineDefinitionIsForObjectType", ["Note", "Note"]),
    ("StateMachineDefinitionIsForObjectType", ["Other", "Other"]),
+   ("StatusIsInitialInStateMachineDefinition", ["Draft", "Note"]),
+   ("StatusIsInitialInStateMachineDefinition", ["Draft", "Other"]),
    ("TransitionIsDefinedInStateMachineDefinition", ["t1", "Note"]),
    ("TransitionIsDefinedInStateMachineDefinition", ["t2", "Other"]),
    ("TransitionIsFromStatus", ["t1", "Draft"]),
@@ -366,21 +814,26 @@ def gateOps : List Fact :=
    ("TransitionIsTriggeredByEventType", ["t2", "Note has Stamp"]),
    ("TransitionIsToStatus", ["t1", "Stamped"]),
    ("TransitionIsToStatus", ["t2", "Filed"]),
-   ("NoteIsInStatus", ["n1", "Stamped"]),
-   ("NoteIsInStatus", ["n2", "Draft"])]
+   ("NoteHasBody", ["n1", "Replaced the drum"]),
+   ("Note has Stamp", ["n1", "T1"]),
+   ("StateMachineIsCurrentlyInStatus", ["n1", "Stamped"])]
 
 def gateOpsMachine : Machine :=
   { smd := "Note", forType := "StateMachineDefinitionIsForObjectType",
     instOf := "ObjectTypeInstanceIsInstanceOfObjectType", defined := "TransitionIsDefinedInStateMachineDefinition",
     «from» := "TransitionIsFromStatus", event := "TransitionIsTriggeredByEventType", to := "TransitionIsToStatus",
-    status := "NoteIsInStatus" }
+    initial := "StatusIsInitialInStateMachineDefinition", current := "StateMachineIsCurrentlyInStatus" }
 
-/-- Over the hand model, n2's transition t1 is offered to sal by its event, the operation the grant names, though sal
-holds no grant of reading, and to no one else; t2, from the same status on the same event but of another machine, is
-offered to no one; n1, at Stamped, is offered nothing; and what a screen offers sal is nothing, since sal may not read.
-The links agree with case:a-transition-is-offered-by-its-event, in which the engine answers each as its link
-⟨button, event, target⟩: sal's over n2 is ⟨button, Note has Stamp, Stamped⟩ alone, every other none. -/
+/-- Over the hand model, n1 stands at its stored status Stamped, and n2, of which none is stored, at Draft, where the
+Note machine starts; n2's transition t1 is offered to sal by its event, the operation the grant names, though sal holds
+no grant of reading, and to no one else; t2, from the same status on the same event but of another machine, is offered
+to no one; n1, at Stamped, is offered nothing; what a screen offers sal is nothing, since sal may not read; and the move
+of n2's stamp stores n2 at Stamped. The links agree with case:a-transition-is-offered-by-its-event, in which the engine
+answers each as its link ⟨button, event, target⟩: sal's over n2 is ⟨button, Note has Stamp, Stamped⟩ alone, every other
+none. -/
 theorem gate_ops_store :
+    (admPop gateOpsMachine gateOps).status "n1" = some "Stamped" ∧
+    (admPop gateOpsMachine gateOps).status "n2" = some "Draft" ∧
     Admissibility.links (admSchema gateOpsMachine true gateOps) (admPop gateOpsMachine gateOps) "sal" "n2" =
       ["Note has Stamp"] ∧
     Admissibility.links (admSchema gateOpsMachine true gateOps) (admPop gateOpsMachine gateOps) "bob" "n2" = [] ∧
@@ -388,7 +841,8 @@ theorem gate_ops_store :
     Admissibility.links (admSchema gateOpsMachine true gateOps) (admPop gateOpsMachine gateOps) "sal" "n1" = [] ∧
     Admissibility.links (admSchema gateOpsMachine true gateOps) (admPop gateOpsMachine gateOps) "bob" "n1" = [] ∧
     Admissibility.links (admSchema gateOpsMachine true gateOps) (admPop gateOpsMachine gateOps) "" "n1" = [] ∧
-    navigate gateOpsMachine true gateOps "sal" "n2" = [] := by
+    navigate gateOpsMachine true gateOps "sal" "n2" = [] ∧
+    (admPop gateOpsMachine (moveSpec gateOpsMachine gateOps "Note has Stamp" "n2")).status "n2" = some "Stamped" := by
   decide
 
 end Core
