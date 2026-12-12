@@ -98,25 +98,39 @@ def inst (e : Env) : Arg → Option String
   | .var i => e.lookup i
   | .val c => some c
 
+/-- A digit's value. -/
+def digitVal (c : Char) : Nat := c.toNat - '0'.toNat
+
+/-- The value digits spell, most significant first. -/
+def digitsVal (cs : List Char) : Nat := cs.foldl (fun n c => n * 10 + digitVal c) 0
+
+/-- A leading minus sign, and the characters after it. -/
+def signSplit (cs : List Char) : Bool × List Char :=
+  if cs.head? == some '-' then (true, cs.drop 1) else (false, cs)
+
+/-- What follows a numeral's integer digits: nothing, or a point and one or more digits. -/
+def fracOf : List Char → Option (List Char)
+  | [] => some []
+  | '.' :: f => if !f.isEmpty && f.all Char.isDigit then some f else none
+  | _ => none
+
+/-- A decimal numeral's sign, integer digits and fraction digits: an optional minus, one or more digits, and an
+optional point with one or more digits, eighteen digits in all at most. The bound is the comparison's: eighteen digits
+keep every number it makes, an integer part or a fraction padded to the other's length, below 10^18, within lambda's
+64-bit numbers. A longer numeral is compared as text, even one lambda's reader holds as an integer. -/
+def numParts (s : String) : Option (Bool × List Char × List Char) :=
+  let sd := signSplit s.toList
+  let i := sd.2.takeWhile Char.isDigit
+  (fracOf (sd.2.dropWhile Char.isDigit)).bind fun f =>
+    if i.isEmpty || 18 < i.length + f.length then none else some (sd.1, i, f)
+
 /-- A decimal numeral's value as an integer and a power of ten: "2.50" is (250, 2). -/
 def decimal? (s : String) : Option (Int × Nat) :=
-  let cs := s.toList
-  let (neg, ds) := if cs.head? == some '-' then (true, cs.drop 1) else (false, cs)
-  let i := ds.takeWhile Char.isDigit
-  let f := match ds.drop i.length with
-    | [] => some []
-    | '.' :: f => if !f.isEmpty && f.all Char.isDigit then some f else none
-    | _ => none
-  match f with
-  | some f =>
-    if i.isEmpty then none
-    else
-      let m : Int := (String.ofList (i ++ f)).toNat!
-      some (if neg then -m else m, f.length)
-  | none => none
+  (numParts s).map fun p =>
+    (if p.1 then -(digitsVal (p.2.1 ++ p.2.2) : Int) else digitsVal (p.2.1 ++ p.2.2), p.2.2.length)
 
-/-- How two values compare: as numbers where both are decimal numerals, else as text (an ISO date or timestamp orders
-as its text does). -/
+/-- How two values compare: as numbers where both are decimal numerals of at most eighteen digits (numParts), else as
+text (an ISO date or timestamp orders as its text does). -/
 def compareVal (x y : String) : Ordering :=
   match decimal? x, decimal? y with
   | some (m, a), some (n, b) => compare (m * 10 ^ b) (n * 10 ^ a)

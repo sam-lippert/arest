@@ -27,15 +27,12 @@ unshadowed. -/
 structure DedupDefs (defs : Defs) : Prop extends CoreDefs defs where
   atom : defs["atom"]? = none
   implode : defs["implode"]? = none
-  chars : defs["chars"]? = none
   le : defs["le"]? = none
   ge : defs["ge"]? = none
   lt : defs["lt"]? = some L.lt
-  plus : defs["+"]? = none
   minus : defs["-"]? = none
   trans : defs["trans"]? = none
   tlr : defs["tlr"]? = none
-  while_ : defs["WHILE"]? = none
   iota : defs["theta:iota"]? = some L.«theta:iota»
   last : defs["theta:last"]? = some L.«theta:last»
   push : defs["theta:push"]? = some L.«theta:push»

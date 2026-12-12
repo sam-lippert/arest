@@ -1,4 +1,4 @@
-import LambdaHost.Core.JoinCore
+import LambdaHost.Core.Compare
 /-
 A JOIN AS ROWS. Core.Join says what a rule derives with assignments: partial maps from variables to values, extended
 leg by leg (derive). A form cannot hold a map; it holds sequences. So the join is run here over rows: the values of
@@ -9,7 +9,8 @@ after the leg is planned too, as the column of the row before it or the field of
 
 rowsDerive runs that plan, and it is derive: the rows after each leg are the assignments after it, each read at the
 variables bound (sim_fold), so the consequents answered are the same facts in the same order (rowsDerive_eq). The
-plan is what the rule's form evaluates (Core.JoinForm's forms, below), so the form answers what derive answers.
+plan is what the rule's form evaluates (Core.JoinForm's forms, below), so the form answers what derive answers. A
+rule's comparisons keep the rows whose values pass them, each the test Core.Compare proves (passF).
 -/
 namespace Core.JoinForm
 open Core.Join
@@ -407,11 +408,6 @@ def chksF : Nat → List Chk → Form
 def testF (n : Nat) (chks : List Chk) : Form :=
   .cond (eqF (.comp (.prim "length") (.sel 2)) (.const (.n n))) (chksF 0 chks) (.const F)
 
-/-- The sequence of what each form answers. -/
-def listF : List Form → Form
-  | [] => .const (.q [])
-  | f :: fs => .comp (.prim "apndl") (.pair f (listF fs))
-
 /-- The row after a match: each column from its source. -/
 def projF (S : List Src) : Form := listF (S.map srcF)
 
@@ -467,17 +463,6 @@ theorem evF_testF (r v : List String) (n : Nat) (cs : List Chk) (hn : cs.length 
     simp [h]
   · rw [testF, evF_cond_F _ _ _ _ (by rw [hlen]; simp [h, tv])]
     simp [h, evF_const, tv]
-
-theorem evF_listF (x : Obj) : ∀ (fs : List Form), evF (listF fs) x = (fs.mapM fun f => evF f x).map Obj.q
-  | [] => rfl
-  | f :: fs => by
-    rw [listF, evF_comp, evF_pair, evF_listF x fs]
-    cases h1 : evF f x with
-    | none => simp [List.mapM_cons, h1]
-    | some u =>
-      cases h2 : fs.mapM (fun f => evF f x) with
-      | none => simp [List.mapM_cons, h1, h2]
-      | some us => simp [List.mapM_cons, h1, h2, evF_prim, prim_apndl]
 
 theorem evF_projF (r v : List String) (S : List Src) :
     evF (projF S) (pr r v) = (S.mapM (srcVal r v)).map row := by
@@ -792,6 +777,31 @@ def outF (B : List Nat) : Arg → Option Form
   | .var i => (B.idxOf? i).map fun k => .sel (k + 1)
   | .val c => some (.const (.a c))
 
+/-- An argument's form reads the argument's value off a row. -/
+theorem outF_val (B : List Nat) (r : List String) (hr : r.length = B.length) (a : Arg) (f : Form)
+    (ha : outF B a = some f) : ∃ w, outVal B r a = some w ∧ evF f (row r) = some (.a w) := by
+  cases a with
+  | val c => simp [outF] at ha; subst ha; exact ⟨c, rfl, rfl⟩
+  | var i =>
+    simp only [outF] at ha
+    cases hk : B.idxOf? i with
+    | none => rw [hk] at ha; cases ha
+    | some k =>
+      rw [hk] at ha; simp at ha; subst ha
+      have hkB : k < B.length := (List.getElem?_eq_some_iff.mp (idxOf?_get hk)).1
+      refine ⟨r[k], by simp [outVal, hk, List.getElem?_eq_getElem (show k < r.length by omega)], ?_⟩
+      rw [sel_row, List.getElem?_eq_getElem (show k < r.length by omega)]; rfl
+
+/-- An argument without a form, a variable no leg binds, has no value on a row. -/
+theorem outF_none (B : List Nat) (r : List String) (a : Arg) (ha : outF B a = none) : outVal B r a = none := by
+  cases a with
+  | val c => simp [outF] at ha
+  | var i =>
+    simp only [outF] at ha
+    cases hk : B.idxOf? i with
+    | none => simp [outVal, hk]
+    | some k => rw [hk] at ha; cases ha
+
 theorem out_some (B : List Nat) (r : List String) (hr : r.length = B.length) : ∀ (out : List Arg) (fs : List Form),
     out.mapM (outF B) = some fs →
       ∃ vs, out.mapM (outVal B r) = some vs ∧ fs.mapM (fun f => evF f (row r)) = some (vs.map Obj.a)
@@ -808,19 +818,7 @@ theorem out_some (B : List Nat) (r : List String) (hr : r.length = B.length) : �
         simp at h
         subst h
         obtain ⟨vs, hv, hf⟩ := out_some B r hr out fs' hm
-        have : ∃ w, outVal B r a = some w ∧ evF f (row r) = some (.a w) := by
-          cases a with
-          | val c => simp [outF] at ha; subst ha; exact ⟨c, rfl, rfl⟩
-          | var i =>
-            simp only [outF] at ha
-            cases hk : B.idxOf? i with
-            | none => rw [hk] at ha; cases ha
-            | some k =>
-              rw [hk] at ha; simp at ha; subst ha
-              have hkB : k < B.length := (List.getElem?_eq_some_iff.mp (idxOf?_get hk)).1
-              refine ⟨r[k], by simp [outVal, hk, List.getElem?_eq_getElem (show k < r.length by omega)], ?_⟩
-              rw [sel_row, List.getElem?_eq_getElem (show k < r.length by omega)]; rfl
-        obtain ⟨w, hw, hfw⟩ := this
+        obtain ⟨w, hw, hfw⟩ := outF_val B r hr a f ha
         exact ⟨w :: vs, by simp [List.mapM_cons, hw, hv], by simp [List.mapM_cons, hfw, hf]⟩
 
 theorem out_none (B : List Nat) (r : List String) : ∀ (out : List Arg), out.mapM (outF B) = none →
@@ -829,40 +827,94 @@ theorem out_none (B : List Nat) (r : List String) : ∀ (out : List Arg), out.ma
   | a :: out, h => by
     simp only [List.mapM_cons] at h ⊢
     cases ha : outF B a with
-    | none =>
-      have : outVal B r a = none := by
-        cases a with
-        | val c => simp [outF] at ha
-        | var i =>
-          simp only [outF] at ha
-          cases hk : B.idxOf? i with
-          | none => simp [outVal, hk]
-          | some k => rw [hk] at ha; cases ha
-      simp [this]
+    | none => simp [outF_none B r a ha]
     | some f =>
       rw [ha] at h
       cases hm : out.mapM (outF B) with
       | some _ => rw [hm] at h; simp at h
       | none => simp [out_none B r out hm]
 
-/-- A rule without comparisons as one form: the rows after its legs, each made a fact of its consequent. -/
+/-! ### Comparisons -/
+
+/-- A comparison as a test on a row: the operator's relation between its two arguments, each a value or a column;
+false where an argument is a variable no leg binds. -/
+def cmpF (B : List Nat) (c : Comp) : Form :=
+  match outF B c.a, outF B c.b with
+  | some fa, some fb => .comp (Compare.holdsF c.op) (.pair fa fb)
+  | _, _ => .const F
+
+/-- Whether a row passes every comparison. -/
+def cmpsF (B : List Nat) : List Comp → Form
+  | [] => .const T
+  | c :: cs => Compare.andF (cmpF B c) (cmpsF B cs)
+
+/-- The rows that pass a rule's comparisons: every row, where it has none. -/
+def passF (B : List Nat) (cs : List Comp) : Form := if cs.isEmpty then .prim "id" else .filter (cmpsF B cs)
+
+theorem evF_cmpF (B : List Nat) (r : List String) (hr : r.length = B.length) (c : Comp) :
+    evF (cmpF B c) (row r) = some (tv (match outVal B r c.a, outVal B r c.b with
+      | some x, some y => Join.holds c.op x y
+      | _, _ => false)) := by
+  unfold cmpF
+  cases ha : outF B c.a with
+  | none => simp [outF_none B r c.a ha, evF_const, tv]
+  | some fa =>
+    obtain ⟨x, hx, hfx⟩ := outF_val B r hr c.a fa ha
+    cases hb : outF B c.b with
+    | none => simp [hx, outF_none B r c.b hb, evF_const, tv]
+    | some fb =>
+      obtain ⟨y, hy, hfy⟩ := outF_val B r hr c.b fb hb
+      simp only [hx, hy, evF_comp, evF_pair, hfx, hfy, Option.bind_some]
+      exact Compare.evF_holdsF c.op x y
+
+theorem evF_cmpsF (B : List Nat) (r : List String) (hr : r.length = B.length) :
+    ∀ cs : List Comp, evF (cmpsF B cs) (row r) = some (tv (cmpsRow B r cs))
+  | [] => by simp [cmpsF, cmpsRow, evF_const, tv]
+  | c :: cs => by
+    rw [cmpsF, Compare.evF_andF (evF_cmpF B r hr c) (evF_cmpsF B r hr cs)]
+    simp [cmpsRow, List.all_cons]
+
+/-- The filter keeps exactly the rows that pass the comparisons. -/
+theorem evF_passF (B : List Nat) (cs : List Comp) (rows : List (List String))
+    (hr : ∀ r ∈ rows, r.length = B.length) :
+    evF (passF B cs) (.q (rows.map row)) = some (.q ((rows.filter fun r => cmpsRow B r cs).map row)) := by
+  unfold passF
+  cases hc : cs.isEmpty
+  · simp only [Bool.false_eq_true, ite_false]
+    rw [evF_filter _ _ (fun y hy => by
+      obtain ⟨r, hr', rfl⟩ := List.mem_map.mp hy
+      rw [evF_cmpsF B r (hr r hr') cs]; rfl)]
+    rw [List.filter_map]
+    congr 3
+    apply List.filter_congr
+    intro r hr'
+    simp only [Function.comp_apply, evF_cmpsF B r (hr r hr') cs, holds_tv]
+  · have : cs = [] := List.isEmpty_iff.mp hc
+    subst this
+    simp [evF_prim, prim_id, cmpsRow, List.filter_eq_self.mpr (fun _ _ => rfl)]
+
+/-- A rule as one form: the rows after its legs, those that pass its comparisons, each made a fact of its
+consequent. -/
 def compileJR (jr : JRule) : Form :=
   match jr.out.mapM (outF (legsB [] jr.legs)) with
   | some fs =>
     .comp (.alpha (.comp (.prim "apndl") (.pair (.const (.a jr.head)) (listF fs))))
-      (.comp (.sel 1) (.comp (legsF [] jr.legs) (.pair (.const (.q [.q []])) (.prim "id"))))
+      (.comp (passF (legsB [] jr.legs) jr.cmps)
+        (.comp (.sel 1) (.comp (legsF [] jr.legs) (.pair (.const (.q [.q []])) (.prim "id")))))
   | none => .const (.q [])
 
-/-- The rule's form answers what the rule derives: the emitted join is the join. -/
-theorem compileJR_correct (P : List Fact) (jr : JRule) (hc : jr.cmps = []) :
+/-- The rule's form answers what the rule derives: the emitted join is the join, comparisons and all. -/
+theorem compileJR_correct (P : List Fact) (jr : JRule) :
     evF (compileJR jr) (popObj P) = some (.q ((derive P jr).map Fact.obj)) := by
   rw [← rowsDerive_eq]
   have hstart : evF (.pair (.const (.q [.q []])) (.prim "id")) (popObj P) = some (stObj [[]] P) := by
     simp [evF_pair, evF_const, evF_prim, prim_id, stObj, row]
   obtain ⟨hev, hB, hlen⟩ := evF_legsF P jr.legs [] [[]] (by simp)
-  have hcr : ∀ B r, cmpsRow B r jr.cmps = true := by intro B r; simp [hc, cmpsRow]
   unfold compileJR rowsDerive
-  simp only [hcr, ite_true, hB]
+  simp only [hB]
+  rw [← List.filterMap_filter]
+  have hlenF : ∀ r ∈ (jr.legs.foldl (rowStep P) ([], [[]])).2.filter (fun r => cmpsRow (legsB [] jr.legs) r jr.cmps),
+      r.length = (legsB [] jr.legs).length := fun r hr => hlen r (List.mem_filter.mp hr).1
   cases hm : jr.out.mapM (outF (legsB [] jr.legs)) with
   | none =>
     simp only [evF_const]
@@ -884,8 +936,8 @@ theorem compileJR_correct (P : List Fact) (jr : JRule) (hc : jr.cmps = []) :
             some (Fact.obj (jr.head, vs)) := by
           simp [evF_comp, evF_pair, evF_const, evF_listF, hf, evF_prim, prim_apndl, Fact.obj]
         simp [List.mapM_cons, he, ih (fun r' hr' => hr r' (by simp [hr'])), hv]
-    rw [evF_comp, evF_comp, evF_comp, hstart, Option.bind_some, hev, Option.bind_some, stObj, sel1,
-      Option.bind_some, evF_alpha, key _ hlen]
+    rw [evF_comp, evF_comp, evF_comp, evF_comp, hstart, Option.bind_some, hev, Option.bind_some, stObj, sel1,
+      Option.bind_some, evF_passF _ _ _ hlen, Option.bind_some, evF_alpha, key _ hlenF]
     rfl
 
 end Core.JoinForm

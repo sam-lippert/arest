@@ -38,8 +38,8 @@ the forms the app compiles.
 
 The corollaries, over the same forms. Authorization is a join rule, and it decides as it reads: a pair the join
 answers is a fact the next round holds. Validation is the commit's check, true exactly where the violation components
-are empty. A rate limit is a count of the caller's requests in a window: the core has no order on values, so a window
-is given by the instants it holds and the count is compared by membership among 0 to k. Where no rule derives the
+are empty. A rate limit is a count of the caller's requests in a window: a window is given by the instants it holds,
+and the count is compared by membership among 0 to k. Where no rule derives the
 request fact type, the requests counted in the committed population are those of the population and the input, and
 where those hold no request twice the count is of distinct requests; a derived request fact type is out of scope,
 since each round appends what it derives again. A transformation is composition with the representation's form, by a
@@ -55,7 +55,7 @@ more, so it admits an extension with a rule deriving the designation fact type, 
 neither the schema nor the extension has such a rule, the extended app's designation is the schema app's, its grants
 only grow, derived ones included, and it shows every link the schema's app shows (closure). Where no rule of either derives a grant at all (Core.GrantsAsserted), its designation,
 grants and readers are those of the population and the input. A schema names no grant fact type, so an extension
-cannot name one either: the condition an earlier statement put on an extension's grant fact type is gone with it.
+cannot name one either, and nothing is asked of an extension's grant fact type.
 
 app_represents ties these to the root: over the population an accepted schema population's app commits, each holds.
 -/
@@ -101,11 +101,6 @@ def violMCF (S : CSchema) : Form := catF (S.mcs.map fun m => compileMC m.1 m.2.1
 
 def ucViol (S : CSchema) (P : List Fact) : List Obj := S.ucs.flatMap fun u => (ucSpec P u.1 u.2).map pairObj
 def mcViol (S : CSchema) (P : List Fact) : List String := S.mcs.flatMap fun m => mcSpec P m.1 m.2.1 m.2.2
-
-/-- The construction [f₁, …, fₙ]. -/
-def listF : List Form → Form
-  | [] => .const (.q [])
-  | f :: fs => .comp (.prim "apndl") (.pair f (listF fs))
 
 /-- The representation of e for the caller c, as one form over the population, with n rounds of the rules. -/
 def reprF (S : CSchema) (n : Nat) (e c : String) : Form :=
@@ -261,13 +256,13 @@ schema is a fact the next round holds. -/
 theorem authorize_mu (reg : Reg) (S : CSchema) (r : Join.JRule) (hr : r ∈ S.rules) (hS : WF S) (P : List Fact) :
     Den coreTable reg (JoinForm.compileJR r).toV (popObj P).toV = some (Obj.q ((Join.derive P r).map Fact.obj)).toV ∧
       (Join.Positive r → Join.Safe r → ∀ f, f ∈ Join.derive P r ↔
-        ∃ σ : Nat → String, (∀ l ∈ r.legs, (l.ft, l.args.map (Join.ev σ)) ∈ P) ∧ f = (r.head, r.out.map (Join.ev σ))) ∧
+        ∃ σ : Nat → String, (∀ l ∈ r.legs, (l.ft, l.args.map (Join.ev σ)) ∈ P) ∧
+          (∀ c ∈ r.cmps, Join.holds c.op (Join.ev σ c.a) (Join.ev σ c.b) = true) ∧
+          f = (r.head, r.out.map (Join.ev σ))) ∧
       Finiteness.Sub (Join.derive P r) (stepSpec S.rules P) :=
   ⟨bridge_pure coreTable_defs _ (JoinForm.compileJR_noDedup r) _ _
-      (JoinForm.compileJR_correct P r (hS.2.2 r hr).1),
-    fun hp hs f => by
-      rw [Join.mem_derive hp hs f, (hS.2.2 r hr).1]
-      simp,
+      (JoinForm.compileJR_correct P r),
+    fun hp hs f => Join.mem_derive hp hs f,
     fun f hf => mem_stepSpec.mpr (Or.inr ⟨r, hr, hf⟩)⟩
 
 /-- A population is valid exactly where the representation's violation components are empty. -/
@@ -543,7 +538,9 @@ theorem app_represents (reg : Reg) (Q : List Fact) (S : CSchema) (hQ : readC? Q 
       (∀ r ∈ S.rules, Den coreTable reg (JoinForm.compileJR r).toV (popObj M).toV =
           some (Obj.q ((Join.derive M r).map Fact.obj)).toV ∧
         (Join.Positive r → Join.Safe r → ∀ f, f ∈ Join.derive M r ↔
-          ∃ σ : Nat → String, (∀ l ∈ r.legs, (l.ft, l.args.map (Join.ev σ)) ∈ M) ∧ f = (r.head, r.out.map (Join.ev σ))) ∧
+          ∃ σ : Nat → String, (∀ l ∈ r.legs, (l.ft, l.args.map (Join.ev σ)) ∈ M) ∧
+            (∀ c ∈ r.cmps, Join.holds c.op (Join.ev σ c.a) (Join.ev σ c.b) = true) ∧
+            f = (r.head, r.out.map (Join.ev σ))) ∧
         Finiteness.Sub (Join.derive M r) (stepSpec S.rules M)) ∧
       (∀ req c W k, BinOn [req] (P ++ I) → Den coreTable reg (rateF req c W k).toV (popObj M).toV =
           some (tv (decide (k < (byCallerIn M req c W).length))).toV ∧

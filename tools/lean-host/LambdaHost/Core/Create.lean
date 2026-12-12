@@ -8,8 +8,8 @@ the whole command is one form (createF).
 
 The schema constrains binary fact types: every constrained position is one of the two, and the facts of every fact
 type it constrains have two values (BinOn, over binFTs), while a fact of any other type has as many values as it has.
-Every rule's consequent has two arguments, so a derivation round keeps that (iter_binOn). Its rules compare no values: a
-comparison needs an ordering the forms have no primitive for.
+Every rule's consequent has two arguments, so a derivation round keeps that (iter_binOn). A rule's comparisons are
+tests on the rows its legs join, each the order Join.compareVal says (Core.Compare.holdsF).
 
 Proved.
   step_correct: a derivation round as a form is the population followed by every rule's derived facts.
@@ -35,8 +35,8 @@ covers. -/
 def CSchema.binFTs (S : CSchema) : List String :=
   S.ucs.map (·.1) ++ S.mcs.flatMap fun m => m.2.1 :: m.1.map (·.1)
 
-/-- Rules a round of forms runs: each compares no values and derives binary facts. -/
-def RulesWF (R : List Join.JRule) : Prop := ∀ r ∈ R, r.cmps = [] ∧ r.out.length = 2
+/-- Rules a round of forms runs: each derives binary facts. -/
+def RulesWF (R : List Join.JRule) : Prop := ∀ r ∈ R, r.out.length = 2
 
 /-- Every constrained position is one of the two, and every rule is one a round of forms runs. -/
 def WF (S : CSchema) : Prop :=
@@ -132,7 +132,7 @@ theorem step_correct (R : List Join.JRule) (hR : RulesWF R) (P : List Fact) :
     (by
       intro fv hfv
       obtain ⟨r, hr, rfl⟩ := List.mem_map.mp hfv
-      exact JoinForm.compileJR_correct P r (hR r hr).1)
+      exact JoinForm.compileJR_correct P r)
   rw [List.map_map] at hc
   rw [stepF, evF_comp, evF_pair, evF_prim, prim_id, Option.bind_some]
   have hfst : (Prod.fst ∘ fun r : Join.JRule => (JoinForm.compileJR r, (Join.derive P r).map Fact.obj)) =
@@ -164,7 +164,7 @@ theorem step_binOn {B : List String} (R : List Join.JRule) (hR : RulesWF R) (P :
   rcases List.mem_append.mp hf with hf | hf
   · exact h f hf hb
   · obtain ⟨r, hr, hf⟩ := List.mem_flatMap.mp hf
-    rw [(derive_shape hf).2, (hR r hr).2]
+    rw [(derive_shape hf).2, hR r hr]
 
 theorem iter_binOn {B : List String} (R : List Join.JRule) (hR : RulesWF R) :
     ∀ (n : Nat) (P : List Fact), BinOn B P → BinOn B (iterSpec R n P)

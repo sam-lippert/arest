@@ -270,7 +270,7 @@ theorem readC_describeC (S : CSchema) : readC (describeC S) = S := by
 /-- Whether every constrained position is one of a binary fact's two, as a test. -/
 def wfB (S : CSchema) : Bool :=
   S.ucs.all (fun u => u.2.all (· < 2)) && S.mcs.all (fun m => m.1.all (·.2 < 2) && decide (m.2.2 < 2)) &&
-    S.rules.all fun r => r.cmps.isEmpty && r.out.length == 2
+    S.rules.all fun r => r.out.length == 2
 
 theorem wfB_iff (S : CSchema) : wfB S = true ↔ WF S := by
   simp [wfB, WF, RulesWF, and_assoc]
@@ -344,9 +344,6 @@ theorem app_from_facts_least (reg : Reg) (Q : List Fact) (S : CSchema) (hQ : rea
   ⟨app_from_facts reg Q S hQ n P I h, rfl, (iterSpec_least S.rules (P ++ I) n).1, (iterSpec_least S.rules (P ++ I) n).2,
     iterSpec_fixed S.rules hok (readC?_sound hQ).2.2.2.2 (P ++ I) n⟩
 
-theorem coreTable_while : coreTable["WHILE"]? = none := by
-  simp only [coreTable, Std.HashMap.getElem?_insert, Std.HashMap.getElem?_empty]; rfl
-
 /-- The root, closing. The schema read off an accepted schema population, compiled with lambda's WHILE in place of a
 number of rounds, is run by lambda's own mu to the closed population and T where that validates, and to the
 population as it was and F otherwise, with no round count to choose. The closed population holds the population and
@@ -368,7 +365,7 @@ theorem app_closes (reg : Reg) (Q : List Fact) (S : CSchema) (hQ : readC? Q = so
         Same C (iterSpec S.rules n (P ++ I)) ∧ validSpec S C = validSpec S (iterSpec S.rules n (P ++ I))) := by
   have hS := (readC?_sound hQ).2.2
   have hc := close_least S.rules hS.2.2 (P ++ I)
-  exact ⟨createW_mu coreTable_defs coreTable_while S hS P I h, rfl, hc.1, hc.2.1, hc.2.2.1,
+  exact ⟨createW_mu coreTable_defs S hS P I h, rfl, hc.1, hc.2.1, hc.2.2.1,
     hc.2.2.2, fun n hn => ⟨close_iter S.rules hS.2.2 (P ++ I) n hn,
       validSpec_same S (close_iter S.rules hS.2.2 (P ++ I) n hn)⟩⟩
 

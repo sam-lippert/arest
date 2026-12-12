@@ -2,9 +2,10 @@ import LambdaHost.Core.Create
 /-
 THE CORE'S FORMS AS LAMBDA. A form is written in lambda's notation, which every host reads (A an atom, N a number or a
 selector, S a sequence, K a constant, PHI the empty sequence), in the combining forms every host evaluates: COMP, CONS,
-COND, ALPHA, CONST. The two forms the hosts lack are written in theirs: a filter is flatten ∘ α(p → [id]; φ̄), and an
-iteration n times is n compositions. The core's concat is lambda's theta:flatten, its member lambda's theta:member and
-its dedup lambda's theta:dedup; its length is lambda's length, answering a number.
+COND, ALPHA, CONST, WHILE. The two forms the hosts lack are written in theirs: a filter is flatten ∘ α(p → [id]; φ̄),
+and an iteration n times is a WHILE over [count, value] that steps while the count is below n, so the form iterated is
+written once (n compositions where n passes the mu's largest number). The core's concat is lambda's theta:flatten, its
+member lambda's theta:member and its dedup lambda's theta:dedup; its length is lambda's length, answering a number.
 
 Under lambda's own mu, the form this writes (Core.Bridge's Form.toV, the same object as a value) answers what evF
 answers, proved (Core.bridge). That the text written here reads back, by each host's parser, as that object, and that
@@ -43,8 +44,17 @@ def Form.lambda : Form → String
   | .filter p =>
     s!"S(A(\"COMP\"), A(\"theta:flatten\"), S(A(\"ALPHA\"), S(A(\"COND\"), {p.lambda}, S(A(\"CONS\"), A(\"id\")), K(PHI()))))"
   | .cond p f g => s!"S(A(\"COND\"), {p.lambda}, {f.lambda}, {g.lambda})"
-  | .iter 0 _ => "A(\"id\")"
-  | .iter (n + 1) f => s!"S(A(\"COMP\"), {(Form.iter n f).lambda}, {f.lambda})"
+  | .iter n f =>
+    if n < 2 ^ 63 then
+      s!"S(A(\"COMP\"), N(2), S(A(\"COMP\"), S(A(\"WHILE\"), S(A(\"COMP\"), A(\"gt\"), S(A(\"CONS\"), K(N({n})), N(1))), " ++
+        s!"S(A(\"CONS\"), S(A(\"COMP\"), A(\"+\"), S(A(\"CONS\"), N(1), K(N(1)))), S(A(\"COMP\"), {f.lambda}, N(2)))), " ++
+        "S(A(\"CONS\"), K(N(0)), A(\"id\"))))"
+    else iterText n f.lambda
+where
+  /-- n compositions of a form's text, the n-th outermost: an iteration whose count the mu's numbers cannot hold. -/
+  iterText : Nat → String → String
+    | 0, _ => "A(\"id\")"
+    | n + 1, t => s!"S(A(\"COMP\"), {iterText n t}, {t})"
 
 /-- A lambda test that the host answers `form` applied to `input` as evF does, or none where evF answers ⊥. -/
 def emitTest (name : String) (form : Form) (input : Obj) : Option String :=

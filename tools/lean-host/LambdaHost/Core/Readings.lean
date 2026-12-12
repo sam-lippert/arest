@@ -20,18 +20,18 @@ rest contribute nothing to the app here:
     binary fact type gives A, to play the reading's first role; where A plays no such role the sentence adds nothing;
   - a rule whose consequent is a declared derived binary fact type, not also declared asserted, compiled to a join
     (Join.jruleOf): each antecedent a leg, said or denied, its role terms the join's variables and its quoted values
-    selections, where no antecedent compares two values; and a rule over bare nouns whose two said antecedents chain
-    the consequent's nouns in either order (A q C if A p B and B r C, or if B r C and A p B). Of those, the rules kept
-    are those with no leg over an object type's population and whose denied antecedents each read a fact type no parsed rule concludes and no
-    sentence declares derived (keepFixed), so what a rule denies is the population's while the rules run and the
-    root's model is theirs. "if" and "if and only if" derive
-    alike.
+    selections, or a comparison of two values ("Timestamp1 < Timestamp2", "is at most"); and a rule over bare nouns
+    whose two said antecedents chain the consequent's nouns in either order (A q C if A p B and B r C, or if B r C and A
+    p B). Of those, the rules kept are those with no leg over an object type's population and whose denied antecedents
+    each read a fact type no parsed rule concludes and no sentence declares derived (keepFixed), so what a rule denies
+    is the population's while the rules run and the root's model is theirs. "if" and "if and only if" derive alike.
 Of a frequency only the uniqueness or mandatory it implies is compiled, not its counts. A sentence in a reading no
 fact-type sentence declares (an inverse reading among them, and a quantifier over a reading whose role binds a hyphened
-adjective, which Proposition 1 does not cover either), a deontic sentence, a ring, a value, subtype or choice constraint, a rule that compares values, a rule over bare nouns of other shape, a rule over an
-asserted consequent (a subset or equality constraint that rejects rather than fills), a rule with a leg over an object type's population, a
-rule denying a fact type a rule concludes or a sentence declares derived, and a constraint over, or a rule concluding,
-a fact type that is not binary are not yet compiled by the core, so the theorem here is silent about them.
+adjective, which Proposition 1 does not cover either), a deontic sentence, a ring, a value, subtype or choice
+constraint, a rule over bare nouns of other shape, a rule over an asserted consequent (a subset or equality constraint
+that rejects rather than fills), a rule with a leg over an object type's population, a rule denying a fact type a rule
+concludes or a sentence declares derived, and a constraint over, or a rule concluding, a fact type that is not binary
+are not yet compiled by the core, so the theorem here is silent about them.
 -/
 namespace Core
 open Mu Algebra
@@ -94,12 +94,13 @@ def derivedOnly (objs : List Verbalization.Obj) (c : BReading) : Bool :=
     | .readings r _ d => r == c && !d
     | _ => false)
 
-/-- A compiled join the core's round runs: a binary consequent, no comparison, and no leg over an object type's
-population, which a population holds no facts of (Join.typeKey). Each other leg reads a declared fact type with one
-argument for each of its roles, at whatever arity it is declared; a fact of another arity in the population matches no
-such leg, and BinOn asks the arity only of the fact types a constraint covers. -/
+/-- A compiled join the core's round runs: a binary consequent, and no leg over an object type's population, which a
+population holds no facts of (Join.typeKey); its comparisons are tests on the rows the legs join (JoinForm.passF). Each
+other leg reads a declared fact type with one argument for each of its roles, at whatever arity it is declared; a fact
+of another arity in the population matches no such leg, and BinOn asks the arity only of the fact types a constraint
+covers. -/
 def roundJoin (r : Join.JRule) : Bool :=
-  r.cmps.isEmpty && r.out.length == 2 && r.legs.all fun l => !l.ft.startsWith "OT "
+  r.out.length == 2 && r.legs.all fun l => !l.ft.startsWith "OT "
 
 def ruleOf (objs : List Verbalization.Obj) : Verbalization.Obj → List Join.JRule
   | .rule _ c [(false, p), (false, q)] =>
@@ -273,9 +274,9 @@ theorem schemaOf_WF (objs : List Verbalization.Obj) : WF (schemaOf objs) := by
     · split at hr
       · split at hr
         · split at hr
-          · simp only [List.mem_singleton] at hr; subst hr; exact ⟨rfl, rfl⟩
+          · simp only [List.mem_singleton] at hr; subst hr; rfl
           · split at hr
-            · simp only [List.mem_singleton] at hr; subst hr; exact ⟨rfl, rfl⟩
+            · simp only [List.mem_singleton] at hr; subst hr; rfl
             · simp at hr
         · simp at hr
       · simp at hr
@@ -283,7 +284,7 @@ theorem schemaOf_WF (objs : List Verbalization.Obj) : WF (schemaOf objs) := by
       · split at hr
         · rename_i hc
           simp only [List.mem_singleton] at hr; subst hr
-          simp only [roundJoin, Bool.and_eq_true, List.isEmpty_iff, beq_iff_eq] at hc
+          simp only [roundJoin, Bool.and_eq_true, beq_iff_eq] at hc
           exact hc.2.1
         · simp at hr
       · simp at hr

@@ -12,7 +12,7 @@ and every instance is an Object Type Instance, so where the two nouns are relate
 Instance, being both is being in the more specific one. An object type's population is the leg's fact type, a fact
 for each instance (typeKey). An antecedent in a reading no fact type declares, saying a comparison between two roles
 ("Timestamp1 < Timestamp2", "is at most", "exceeds"), is a comparison the assignment's values must satisfy, and a
-denied one is the complement; values compare as numbers where both are decimal numerals, else as text. The said
+denied one is the complement; values compare as numbers where both are decimal numerals of at most eighteen digits, else as text. The said
 antecedents are joined first and the denied ones after, so a denied antecedent reads the terms the said ones bind, and
 a term only it names is any value ("it is not true that A has some B").
 -/

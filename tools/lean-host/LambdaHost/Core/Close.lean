@@ -80,7 +80,7 @@ theorem derivedF_correct (R : List Join.JRule) (hR : RulesWF R) (s : List Fact) 
     (by
       intro fv hfv
       obtain ⟨r, hr, rfl⟩ := List.mem_map.mp hfv
-      exact JoinForm.compileJR_correct s r (hR r hr).1)
+      exact JoinForm.compileJR_correct s r)
   rw [List.map_map] at hc
   have hfst : (Prod.fst ∘ fun r : Join.JRule => (JoinForm.compileJR r, (Join.derive s r).map Fact.obj)) =
       JoinForm.compileJR := rfl
@@ -146,20 +146,20 @@ theorem growsF_noDedup (R : List Join.JRule) : (growsF R).usesDedup = false := b
 def closeV (R : List Join.JRule) : V := form "WHILE" [(growsF R).toV, (growF R).toV]
 
 section mu
-variable {defs : Defs} {reg : Reg} (hd : CoreDefs defs) (hw : defs["WHILE"]? = none)
-include hd hw
+variable {defs : Defs} {reg : Reg} (hd : CoreDefs defs)
+include hd
 
 /-- Where k closing rounds close s, the mu's WHILE answers them. -/
 theorem closeV_den (R : List Join.JRule) (hR : RulesWF R) :
     ∀ k s, (newSpec R (closeN R k s)).isEmpty = true →
       Den defs reg (closeV R) (popObj s).toV = some (popObj (closeN R k s)).toV
   | 0, s, h => by
-    rw [closeV, Den_while defs reg hw, bridge_pure hd _ (growsF_noDedup R) _ _ (growsF_correct R hR s),
+    rw [closeV, Den_while defs reg hd.while_, bridge_pure hd _ (growsF_noDedup R) _ _ (growsF_correct R hR s),
       Option.bind_some, isT_toV, holds_tv]
     simp only [closeN] at h ⊢
     simp only [h, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
   | k + 1, s, h => by
-    rw [closeV, Den_while defs reg hw, bridge_pure hd _ (growsF_noDedup R) _ _ (growsF_correct R hR s),
+    rw [closeV, Den_while defs reg hd.while_, bridge_pure hd _ (growsF_noDedup R) _ _ (growsF_correct R hR s),
       Option.bind_some, isT_toV, holds_tv]
     by_cases he : (newSpec R s).isEmpty = true
     · simp only [closeN, he, ↓reduceIte] at h ⊢
@@ -185,7 +185,7 @@ theorem derived_bounded (R : List Join.JRule) (hR : RulesWF R) (P s : List Fact)
     · simp only [cvals, List.mem_eraseDups, List.mem_append, List.mem_flatMap]
       exact Or.inr ⟨r, hr, by simp only [outVals, List.mem_filterMap]; exact ⟨_, hy, rfl⟩⟩
   obtain ⟨h1, h2⟩ := derive_shape hd
-  rw [(hR r hr).2] at h2
+  rw [hR r hr] at h2
   obtain ⟨ft, vs⟩ := x
   simp only at h1 h2 hv
   subst h1
@@ -317,7 +317,7 @@ theorem closeN_binOn {B : List String} (R : List Join.JRule) (hR : RulesWF R) :
       rcases List.mem_append.mp hf with hf | hf
       · exact h f hf hb
       · obtain ⟨r, hr, hdr⟩ := List.mem_flatMap.mp (mem_newSpec.mp hf).1
-        rw [(derive_shape hdr).2, (hR r hr).2]
+        rw [(derive_shape hdr).2, hR r hr]
 
 /-- Closing holds the population, a round adds nothing to it, and it is below every set above the population that a
 round leaves as it is and that holds, of each fact type a rule denies, only the population's facts; where no rule
@@ -544,15 +544,15 @@ theorem joinF_correct (P I : List Fact) : evF joinF (.q [popObj P, popObj I]) = 
   rw [h1, Option.bind_some, popObj, popObj, Option.bind_some, evF_prim, prim_concat2, ← List.map_append, ← popObj]
 
 section mu
-variable {defs : Defs} {reg : Reg} (hd : CoreDefs defs) (hw : defs["WHILE"]? = none)
-include hd hw
+variable {defs : Defs} {reg : Reg} (hd : CoreDefs defs)
+include hd
 
 /-- Theorem 1, closing, under the mu: lambda's evaluator, running create with WHILE in place of a fixed number of
 rounds, commits the closed population where it validates and leaves the population as it was otherwise. -/
 theorem createW_mu (S : CSchema) (hS : WF S) (P I : List Fact) (h : BinOn S.binFTs (P ++ I)) :
     Den defs reg (createWV S) (Obj.q [popObj P, popObj I]).toV = some (createWSpec S P I).toV := by
   have hb := hd.base
-  have hC := closeV_den (reg := reg) hd hw S.rules hS.2.2 _ (P ++ I) (close_closed S.rules hS.2.2 (P ++ I))
+  have hC := closeV_den (reg := reg) hd S.rules hS.2.2 _ (P ++ I) (close_closed S.rules hS.2.2 (P ++ I))
   rw [createWV, Den_comp defs reg hb.comp, compL, compL, compL]
   simp only [Option.bind_eq_bind, Option.bind_some]
   rw [Den_cons reg hb]

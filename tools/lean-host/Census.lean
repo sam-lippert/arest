@@ -363,7 +363,7 @@ def main (args : List String) : IO UInt32 := do
     | .drule _ c _ => (Core.Join.jruleOf objs.toList o).isSome && Core.derivedOnly objs.toList c.r
     | _ => false
   let rj := js.filter fun p => Core.roundJoin p.2
-  IO.println s!"joins over a consequent declared derived only: {dOnly.length}; no comparison and no object type leg: {rj.length}"
+  IO.println s!"joins over a consequent declared derived only: {dOnly.length}; a binary consequent and no object type leg: {rj.length}"
   let sr := sch.rules
   let srNeg := sr.filter fun r => !Core.Join.positiveB r
   IO.println s!"the core's join rules: {sr.length - srNeg.length} with every leg said, {srNeg.length} with a denied leg over a fact type no rule derives"
@@ -404,10 +404,9 @@ def main (args : List String) : IO UInt32 := do
           IO.println s!"JOIN\t{s}\t[{" | ".intercalate (miss.map fun a => " ".intercalate a.r.words)}]"
       | _ => pure ()
   IO.println s!"bound rules as joins: {js.length} of {drs.length} (the rest name a reading no fact type declares); {jok.length} said and safe, {neg.length} with a denied leg, {(js.filter (·.1)).length} iff"
-  let forms := js.filter fun p => p.2.cmps.isEmpty
-  let text := forms.map fun p => (Core.JoinForm.compileJR p.2).lambda
-  IO.println s!"emitted as forms: {forms.length} of {js.length} (the rest compare values), {text.foldl (· + ·.length) 0} bytes of lambda"
+  let text := js.map fun p => (Core.JoinForm.compileJR p.2).lambda
+  IO.println s!"emitted as forms: {js.length}, {(js.filter fun p => !p.2.cmps.isEmpty).length} of them comparing values, {text.foldl (· + ·.length) 0} bytes of lambda"
   if dump == some "lambda" then
-    for p in forms, t in text do IO.println s!"LAMBDA\t{p.2.head}\t{t}"
+    for p in js, t in text do IO.println s!"LAMBDA\t{p.2.head}\t{t}"
   for s in dumped do IO.println s!"DUMP	{s}"
   return 0

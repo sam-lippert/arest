@@ -125,7 +125,7 @@ theorem stepAt_bounded (R : List Join.JRule) (hR : RulesWF R) (P s : List Fact) 
       · simp only [cvals, List.mem_eraseDups, List.mem_append, List.mem_flatMap]
         exact Or.inr ⟨r, hr, by simp only [outVals, List.mem_filterMap]; exact ⟨_, hy, rfl⟩⟩
     obtain ⟨h1, h2⟩ := derive_shape hd
-    rw [(hR r hr).2] at h2
+    rw [hR r hr] at h2
     obtain ⟨ft, vs⟩ := x
     simp only at h1 h2 hv
     subst h1

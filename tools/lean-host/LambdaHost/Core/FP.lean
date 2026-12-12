@@ -70,6 +70,11 @@ def prim : String → Obj → Option Obj
   | "null", .q (_ :: _) => some F
   | "dedup", .q xs => some (.q (dedupL xs))
   | "length", .q xs => some (.n xs.length)
+  | "gt", .q [.a x, .a y] => some (tv (compare x y == .gt))
+  | "gt", .q [.n j, .n k] => some (tv (decide (k < j)))
+  | "+", .q [.n j, .n k] => if j + k < 2 ^ 63 then some (.n (j + k)) else none
+  | "*", .q [.n j, .n k] => if j * k < 2 ^ 63 then some (.n (j * k)) else none
+  | "chars", .a t => some (.q (t.toList.map fun c => .a (String.singleton c)))
   | _, _ => none
 
 /-- The forms. -/
@@ -206,6 +211,15 @@ theorem evF_cond_F (p f g : Form) (x : Obj) (h : evF p x = some F) : evF (.cond 
   simp [evF, h, F]
 theorem evF_const (c x : Obj) : evF (.const c) x = some c := rfl
 
+/-- An iteration is its first step, then the rest. -/
+theorem iter_succ' (f : Form) : ∀ (n : Nat) (x : Obj), evF (.iter (n + 1) f) x = (evF f x).bind (evF (.iter n f))
+  | 0, x => by
+    rw [evF_iter_succ, evF_iter0, Option.bind_some]
+    cases evF f x <;> rfl
+  | n + 1, x => by
+    rw [evF_iter_succ, iter_succ' f n x, Option.bind_assoc]
+    rfl
+
 theorem prim_eq (x y : Obj) : prim "eq" (.q [x, y]) = some (tv (Obj.beq x y)) := by simp [prim]
 theorem prim_apndl (x : Obj) (ys : List Obj) : prim "apndl" (.q [x, .q ys]) = some (.q (x :: ys)) := by
   simp [prim]
@@ -213,6 +227,14 @@ theorem prim_id (x : Obj) : prim "id" x = some x := by cases x <;> simp [prim]
 theorem prim_null (xs : List Obj) : prim "null" (.q xs) = some (tv xs.isEmpty) := by
   cases xs <;> simp [prim, tv]
 theorem prim_tl (x : Obj) (xs : List Obj) : prim "tl" (.q (x :: xs)) = some (.q xs) := by simp [prim]
+theorem prim_gt_a (x y : String) : prim "gt" (.q [.a x, .a y]) = some (tv (compare x y == .gt)) := by simp [prim]
+theorem prim_gt_n (j k : Nat) : prim "gt" (.q [.n j, .n k]) = some (tv (decide (k < j))) := by simp [prim]
+theorem prim_plus (j k : Nat) (h : j + k < 2 ^ 63) : prim "+" (.q [.n j, .n k]) = some (.n (j + k)) := by
+  simp [prim, h]
+theorem prim_times (j k : Nat) (h : j * k < 2 ^ 63) : prim "*" (.q [.n j, .n k]) = some (.n (j * k)) := by
+  simp [prim, h]
+theorem prim_chars (t : String) : prim "chars" (.a t) = some (.q (t.toList.map fun c => .a (String.singleton c))) := by
+  simp [prim]
 theorem prim_distl (y : Obj) (zs : List Obj) : prim "distl" (.q [y, .q zs]) = some (.q (zs.map fun z => .q [y, z])) := by
   simp [prim]
 theorem prim_distr (ys : List Obj) (z : Obj) : prim "distr" (.q [.q ys, z]) = some (.q (ys.map fun y => .q [y, z])) := by
@@ -223,6 +245,22 @@ theorem prim_concat (xs : List (List Obj)) : prim "concat" (.q (xs.map .q)) = so
     | nil => rfl
     | cons x xs ih => simp [List.mapM_cons, Obj.seq?, ih]
   simp [prim, this]
+
+/-- The construction [f₁, …, fₙ]: the sequence of what each form answers. -/
+def listF : List Form → Form
+  | [] => .const (.q [])
+  | f :: fs => .comp (.prim "apndl") (.pair f (listF fs))
+
+theorem evF_listF (x : Obj) : ∀ (fs : List Form), evF (listF fs) x = (fs.mapM fun f => evF f x).map Obj.q
+  | [] => rfl
+  | f :: fs => by
+    rw [listF, evF_comp, evF_pair, evF_listF x fs]
+    cases h1 : evF f x with
+    | none => simp [List.mapM_cons, h1]
+    | some u =>
+      cases h2 : fs.mapM (fun f => evF f x) with
+      | none => simp [List.mapM_cons, h1, h2]
+      | some us => simp [List.mapM_cons, h1, h2, evF_prim, prim_apndl]
 
 /-- mapM over a list where every element succeeds. -/
 theorem mapM_some {α β : Type} (f : α → Option β) (g : α → β) :

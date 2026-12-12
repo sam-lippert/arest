@@ -2,9 +2,9 @@
 What the proofs rest on, asked of Lean. Every constant LambdaHost's modules declare (theorems, definitions, instances,
 private and auxiliary ones too) is checked for the axioms it uses (Lean.collectAxioms, as `#print axioms` reports
 them). It may rest on Lean's three standard axioms, propext, Quot.sound and Classical.choice; anything else is a hole:
-sorryAx, which a `sorry` or an elaboration error leaves, or an axiom a module declares itself. The runner read the
-sources for the words sorry and admit, which a name containing them tripped and a hole spelled otherwise passed; this
-asks the environment the proofs were checked in. An `example` is checked and then dropped, so it is not in the
+sorryAx, which a `sorry` or an elaboration error leaves, or an axiom a module declares itself. It asks the
+environment the proofs were checked in rather than the sources' words, which a name containing sorry would trip and a
+hole spelled otherwise would pass. An `example` is checked and then dropped, so it is not in the
 environment; the runner keeps a source scan for `sorry` beside this, which covers it.
 
 The theorems counted are those written in the source, the ones with a declaration range: the equation and constructor

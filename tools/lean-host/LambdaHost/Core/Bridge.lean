@@ -9,14 +9,15 @@ the core proves over evF is a theorem about lambda.
 
 The core's objects are values (Obj.toV: an atom a text, a number a number, a sequence an array), and its forms are the
 lambda objects Form.lambda writes (Form.toV, the same object built as a value): COMP, CONS, CONST, COND and ALPHA, a
-filter as flatten ∘ α(p → [id]; φ̄), an iteration as compositions. Its primitives are the mu's own (tl, eq, not, and,
-distl, distr, apndl, id, null, length) or lambda/base's definitions: concat is theta:flatten and member theta:member,
-read from lambda/base by DEFS_OF (with the definitions they call), so a change to them that changes their meaning
-fails this build. dedup is theta:dedup, which is not read here: a form that applies it is bridged under DedupSpec, the
-hypothesis that theta:dedup answers as the core's dedup does on every list of fewer than 2^63 - 1 members.
-LambdaHost.Core.DedupRuns proves it of every table meeting DedupDefs (dedupSpec), and proves that without the bound it
-is false (not_dedup_unbounded): on any list of 2^63 - 1 members or more theta:iota's count passes the mu's largest
-number, and theta:dedup answers nothing.
+filter as flatten ∘ α(p → [id]; φ̄), an iteration n times as a WHILE that counts to n, so that its body is written once
+(n compositions where n passes the mu's largest number, which the count cannot reach). Its primitives are the mu's own
+(tl, eq, not, and, distl, distr, apndl, id, null, length, gt, +, *, chars) or lambda/base's definitions: concat is
+theta:flatten and member theta:member, read from lambda/base by DEFS_OF (with the definitions they call), so a change to
+them that changes their meaning fails this build. dedup is theta:dedup, which is not read here: a form that applies it
+is bridged under DedupSpec, the hypothesis that theta:dedup answers as the core's dedup does on every list of fewer than
+2^63 - 1 members. LambdaHost.Core.DedupRuns proves it of every table meeting DedupDefs (dedupSpec), and proves that
+without the bound it is false (not_dedup_unbounded): on any list of 2^63 - 1 members or more theta:iota's count passes
+the mu's largest number, and theta:dedup answers nothing.
 
 bridge: evF f x = some v gives Den f.toV x.toV = some v.toV, for a form that applies no dedup (Form.usesDedup,
 bridge_pure) and, under DedupSpec, for any form whose run applies dedup only to lists of fewer than 2^63 - 1 members
@@ -85,12 +86,21 @@ def Form.toV : Form → V
   | .filter p => .q #[.s "COMP", .s "theta:flatten",
       .q #[.s "ALPHA", .q #[.s "COND", p.toV, .q #[.s "CONS", .s "id"], .q #[.s "CONST", .q #[]]]]]
   | .cond p f g => .q #[.s "COND", p.toV, f.toV, g.toV]
-  | .iter n f => iterV n f.toV
+  | .iter n f => if n < 2 ^ 63 then iterLoop n f.toV else iterV n f.toV
 where
   /-- n compositions of a form, the n-th outermost. -/
   iterV : Nat → V → V
     | 0, _ => .s "id"
     | n + 1, fv => .q #[.s "COMP", iterV n fv, fv]
+  /-- On [i, x]: whether i is below n. -/
+  iterTest (n : Nat) : V := .q #[.s "COMP", .s "gt", .q #[.s "CONS", .q #[.s "CONST", .n n], .n 1]]
+  /-- On [i, x]: [i + 1, the form applied to x]. -/
+  iterStep (fv : V) : V :=
+    .q #[.s "CONS", .q #[.s "COMP", .s "+", .q #[.s "CONS", .n 1, .q #[.s "CONST", .n 1]]], .q #[.s "COMP", fv, .n 2]]
+  /-- A form applied n times: [0, x] stepped while the count is below n, then its value. -/
+  iterLoop (n : Nat) (fv : V) : V :=
+    .q #[.s "COMP", .n 2,
+      .q #[.s "COMP", .q #[.s "WHILE", iterTest n, iterStep fv], .q #[.s "CONS", .q #[.s "CONST", .n 0], .s "id"]]]
 
 /-- A definition table that holds lambda/base's definitions the core's primitives name, and leaves the mu's own
 primitives and forms to the mu. -/
@@ -106,6 +116,11 @@ structure CoreDefs (defs : Defs) : Prop where
   null : defs["null"]? = none
   length : defs["length"]? = none
   cat : defs["cat"]? = none
+  gt : defs["gt"]? = none
+  plus : defs["+"]? = none
+  times : defs["*"]? = none
+  chars : defs["chars"]? = none
+  while_ : defs["WHILE"]? = none
   append_phi : defs["theta:append_phi"]? = some L.«theta:append_phi»
   keep_eq : defs["theta:keep_eq"]? = some L.«theta:keep_eq»
   filter_eq : defs["theta:filter_eq"]? = some L.«theta:filter_eq»
@@ -193,6 +208,54 @@ theorem Den_null (xs : List Obj) : Den defs reg (.s "null") (Obj.q xs).toV = som
 theorem Den_length (xs : List Obj) : Den defs reg (.s "length") (Obj.q xs).toV = some (Obj.n xs.length).toV := by
   refine Den_native hd.length (by decide) ?_
   simp [Mu.prim, seq]; rfl
+
+theorem Den_gt_a (x y : String) :
+    Den defs reg (.s "gt") (Obj.q [.a x, .a y]).toV = some (tv (compare x y == .gt)).toV := by
+  refine Den_native hd.gt (by decide) ?_
+  simp [Mu.prim, pair, seq, cmpAtoms]
+  cases compare x y <;> rfl
+
+theorem Den_gt_n (j k : Nat) :
+    Den defs reg (.s "gt") (Obj.q [.n j, .n k]).toV = some (tv (decide (k < j))).toV := by
+  refine Den_native hd.gt (by decide) ?_
+  simp only [Obj.toV, Obj.toVL, List.toArray]
+  simp [Mu.prim, pair, seq, cmpAtoms, Compare.compare_cast]
+  rcases Nat.lt_trichotomy j k with h | h | h
+  · simp [Nat.compare_eq_lt.mpr h, Nat.not_lt.mpr (Nat.le_of_lt h)]; rfl
+  · subst h; simp; rfl
+  · simp [Nat.compare_eq_gt.mpr h, h]; rfl
+
+theorem Den_plus_n (j k : Nat) (h : j + k < 2 ^ 63) :
+    Den defs reg (.s "+") (Obj.q [.n j, .n k]).toV = some (Obj.n (j + k)).toV := by
+  refine Den_native hd.plus (by decide) ?_
+  simp [Mu.prim, pair, seq, int, num, MIN, MAX]
+  have h' : j + k < 9223372036854775808 := h
+  split
+  · rename_i hc
+    rcases hc with hc | hc
+    · have := of_decide_eq_true hc; omega
+    · omega
+  · rfl
+
+theorem Den_times_n (j k : Nat) (h : j * k < 2 ^ 63) :
+    Den defs reg (.s "*") (Obj.q [.n j, .n k]).toV = some (Obj.n (j * k)).toV := by
+  refine Den_native hd.times (by decide) ?_
+  simp [Mu.prim, pair, seq, int, num, MIN, MAX]
+  have h0 : j * k < 9223372036854775808 := h
+  have h1 : ((j * k : Nat) : Int) < 9223372036854775808 := Int.ofNat_lt.mpr h0
+  have h2 : (0 : Int) ≤ ((j * k : Nat) : Int) := Int.natCast_nonneg _
+  rw [Int.natCast_mul] at h1 h2
+  split
+  · rename_i hc
+    rcases hc with hc | hc
+    · have := of_decide_eq_true hc; omega
+    · omega
+  · rfl
+
+theorem Den_chars_obj (t : String) :
+    Den defs reg (.s "chars") (Obj.a t).toV = some (Obj.q (t.toList.map fun c => .a (String.singleton c))).toV := by
+  refine Den_native hd.chars (by decide) ?_
+  simp [Mu.prim, Obj.toV, toVL_eq]; rfl
 
 theorem Den_id' (x : Obj) : Den defs reg (.s "id") x.toV = some x.toV := by
   refine Den_native hd.base.id (by decide) ?_
@@ -350,6 +413,15 @@ theorem bridge_prim (p : String) (hdd : p = "dedup" → DedupSpec defs reg) (x v
   · injection h with h; subst h; exact Den_null hd (_ :: _)
   · injection h with h; subst h; exact hdd rfl _ (hfit rfl _ rfl)
   · injection h with h; subst h; exact Den_length hd _
+  · injection h with h; subst h; exact Den_gt_a hd _ _
+  · injection h with h; subst h; exact Den_gt_n hd _ _
+  · split at h
+    · injection h with h; subst h; exact Den_plus_n hd _ _ (by assumption)
+    · cases h
+  · split at h
+    · injection h with h; subst h; exact Den_times_n hd _ _ (by assumption)
+    · cases h
+  · injection h with h; subst h; exact Den_chars_obj hd _
   · cases h
 
 omit hd in
@@ -380,15 +452,6 @@ theorem isT_toV (b : Obj) : isT b.toV = holds (some b) := by
   | .q _ => rfl
 
 omit hd in
-theorem iter_succ' (f : Form) : ∀ (n : Nat) (x : Obj), evF (.iter (n + 1) f) x = (evF f x).bind (evF (.iter n f))
-  | 0, x => by
-    rw [evF_iter_succ, evF_iter0, Option.bind_some]
-    cases evF f x <;> rfl
-  | n + 1, x => by
-    rw [evF_iter_succ, iter_succ' f n x, Option.bind_assoc]
-    rfl
-
-omit hd in
 theorem select_toV (k : Nat) (xs : List Obj) (v : Obj) (hk : k ≠ 0) (h : xs[k - 1]? = some v) :
     (select (m := Except String) (k : Int) (Obj.q xs).toV).toOption = some v.toV := by
   have hl : k - 1 < xs.length := (List.getElem?_eq_some_iff.mp h).1
@@ -415,6 +478,80 @@ theorem flatten_filter (xs bs : List Obj) (hl : xs.length = bs.length) :
       simp only [List.zip_cons_cons, List.filter_cons, List.map_cons, List.flatten_cons]
       have := ih bs (by simpa using hl)
       cases holds (some b) <;> simp [this]
+
+/-! ### Iteration as a counted WHILE -/
+
+theorem Den_K (c x : V) : Den defs reg (.q #[.s "CONST", c]) x = some c := by
+  rw [show V.q #[V.s "CONST", c] = form "CONST" [c] from rfl]; exact Den_const reg hd.base c x
+
+theorem Den_cons2 (f g x : V) : Den defs reg (.q #[.s "CONS", f, g]) x =
+    (Den defs reg f x).bind fun a => (Den defs reg g x).map fun b => .q #[a, b] := by
+  rw [show V.q #[V.s "CONS", f, g] = form "CONS" [f, g] from rfl, Den_cons reg hd.base]
+  simp only [List.mapM_cons, List.mapM_nil]
+  cases Den defs reg f x <;> cases Den defs reg g x <;> rfl
+
+
+omit hd in
+theorem Den_sel1 (a b : V) : Den defs reg (.n 1) (.q #[a, b]) = some a := by
+  rw [Den_sel]; rfl
+omit hd in
+theorem Den_sel2 (a b : V) : Den defs reg (.n 2) (.q #[a, b]) = some b := by
+  rw [Den_sel]; rfl
+
+theorem Den_iterTest (n i : Nat) (xv : V) :
+    Den defs reg (Form.toV.iterTest n) (.q #[.n i, xv]) = some (tv (decide (i < n))).toV := by
+  unfold Form.toV.iterTest
+  rw [Den_comp2 hd.base, Den_cons2 hd, Den_K hd, Den_sel1]
+  simp only [Option.bind_some, Option.map_some]
+  have := Den_gt_n hd (reg := reg) n i
+  simpa [toV_q] using this
+
+theorem Den_iterStep (fv : V) (i : Nat) (hi : i + 1 < 2 ^ 63) (x u : Obj) (hf : Den defs reg fv x.toV = some u.toV) :
+    Den defs reg (Form.toV.iterStep fv) (Obj.q [.n i, x]).toV = some (Obj.q [.n (i + 1), u]).toV := by
+  unfold Form.toV.iterStep
+  have hp := Den_plus_n hd (reg := reg) i 1 hi
+  simp only [toV_q, List.map_cons, List.map_nil] at hp ⊢
+  rw [Den_cons2 hd, Den_comp2 hd.base, Den_cons2 hd, Den_sel1, Den_K hd, Den_comp2 hd.base, Den_sel2]
+  simp only [Option.bind_some, Option.map_some]
+  rw [show V.q #[(Obj.n i).toV, V.n 1] = V.q #[(Obj.n i).toV, (Obj.n 1).toV] from rfl, hp, hf]
+  rfl
+
+/-- The counted loop runs the form as many times as the count is below n. -/
+theorem Den_iterLoop (fv : V) (f : Form) (n : Nat) (hn : n < 2 ^ 63)
+    (hf : ∀ x u, Fits f x → evF f x = some u → Den defs reg fv x.toV = some u.toV) :
+    ∀ (m i : Nat) (x v : Obj), i + m = n → (∀ k < m, ∀ u, evF (.iter k f) x = some u → Fits f u) →
+      evF (.iter m f) x = some v →
+      Den defs reg (.q #[.s "WHILE", Form.toV.iterTest n, Form.toV.iterStep fv]) (Obj.q [.n i, x]).toV =
+        some (Obj.q [.n n, v]).toV
+  | 0, i, x, v, hi, _, h => by
+    rw [evF_iter0] at h; injection h with h; subst h
+    have : i = n := by omega
+    subst this
+    rw [show V.q #[V.s "WHILE", Form.toV.iterTest i, Form.toV.iterStep fv] =
+      form "WHILE" [Form.toV.iterTest i, Form.toV.iterStep fv] from rfl, Den_while defs reg hd.while_]
+    simp only [toV_q, List.map_cons, List.map_nil]
+    rw [show (Obj.n i).toV = V.n i from rfl, Den_iterTest hd, Option.bind_some, isT_toV, holds_tv]
+    simp
+  | m + 1, i, x, v, hi, hfit, h => by
+    rw [iter_succ'] at h
+    cases hfx : evF f x with
+    | none => rw [hfx] at h; cases h
+    | some u =>
+      rw [hfx, Option.bind_some] at h
+      have hx : Fits f x := hfit 0 (Nat.succ_pos m) x (evF_iter0 f x)
+      have hfu : ∀ k < m, ∀ w, evF (.iter k f) u = some w → Fits f w := fun k hk w hw =>
+        hfit (k + 1) (Nat.succ_lt_succ hk) w (by rw [iter_succ', hfx, Option.bind_some]; exact hw)
+      have hstep := Den_iterStep hd fv i (by omega) x u (hf x u hx hfx)
+      have hrest := Den_iterLoop fv f n hn hf m (i + 1) u v (by omega) hfu h
+      rw [show V.q #[V.s "WHILE", Form.toV.iterTest n, Form.toV.iterStep fv] =
+        form "WHILE" [Form.toV.iterTest n, Form.toV.iterStep fv] from rfl, Den_while defs reg hd.while_]
+      have ht := Den_iterTest hd (reg := reg) n i x.toV
+      simp only [toV_q, List.map_cons, List.map_nil] at hstep hrest ⊢
+      rw [show (Obj.n i).toV = V.n i from rfl, ht, Option.bind_some, isT_toV, holds_tv]
+      simp only [show decide (i < n) = true from decide_eq_true (by omega), ↓reduceIte]
+      rw [show (Obj.n i).toV = V.n i from rfl] at hstep
+      rw [hstep, Option.bind_some]
+      exact hrest
 
 /-- The mu answers every form the core compiles as evF does: the core's theorems are theorems about lambda. A form
 that applies dedup needs DedupSpec and a run that applies it only to lists of fewer than 2^63 - 1 members (Fits); bridge_pure is the
@@ -583,11 +720,21 @@ theorem bridge : ∀ (f : Form), (f.usesDedup → DedupSpec defs reg) → ∀ (x
     intro hdd
     have hf' : f.usesDedup → DedupSpec defs reg := fun u => hdd (by simp [Form.usesDedup, u])
     clear hdd
+    by_cases hn : n < 2 ^ 63
+    · intro x v hfit h
+      simp only [Form.toV, hn, ite_true, Form.toV.iterLoop]
+      rw [Den_comp2 hd.base, Den_comp2 hd.base, Den_cons2 hd, Den_K hd, Den_id reg hd.base]
+      simp only [Option.bind_some, Option.map_some]
+      have hw := Den_iterLoop hd f.toV f n hn (fun y u hy hu => ih hf' y u hy hu) n 0 x v (by omega) hfit h
+      rw [show V.q #[V.n 0, x.toV] = (Obj.q [.n 0, x]).toV from rfl, hw, Option.bind_some,
+        show (Obj.q [.n n, v]).toV = V.q #[(Obj.n n).toV, v.toV] from rfl, Den_sel2]
+    simp only [Form.toV, hn, ite_false]
+    clear hn
     induction n with
     | zero =>
       intro x v _ h
       rw [evF_iter0] at h; injection h with h; subst h
-      simp only [Form.toV, Form.toV.iterV]
+      simp only [Form.toV.iterV]
       exact Den_id reg hd.base _
     | succ n ihn =>
       intro x v hfit h
@@ -600,7 +747,6 @@ theorem bridge : ∀ (f : Form), (f.usesDedup → DedupSpec defs reg) → ∀ (x
         have hfu : Fits (.iter n f) u := fun k hk w hw =>
           hfit (k + 1) (Nat.succ_lt_succ hk) w (by rw [iter_succ', hf, Option.bind_some]; exact hw)
         have ihn' := ihn u v hfu h
-        simp only [Form.toV] at ihn' ⊢
         rw [Form.toV.iterV, Den_comp2 hd.base, ih hf' x u hfx hf, Option.bind_some]
         exact ihn'
 
@@ -739,11 +885,31 @@ theorem outF_noDedup (B : List Nat) : ∀ (out : List Join.Arg) (fs : List Form)
             rfl
         · exact outF_noDedup B out gs hm f hf
 
+theorem holdsF_noDedup (op : Join.Op) : (Compare.holdsF op).usesDedup = false := by cases op <;> decide
+
+/-- An argument's form reads a value or a column: no dedup. -/
+theorem outF_noDedup1 (B : List Nat) (a : Join.Arg) (f : Form) (h : outF B a = some f) : f.usesDedup = false :=
+  outF_noDedup B [a] [f] (by simp [h]) f (by simp)
+
+theorem cmpF_noDedup (B : List Nat) (c : Join.Comp) : (cmpF B c).usesDedup = false := by
+  unfold cmpF
+  split
+  · rename_i fa fb ha hb
+    simp [Form.usesDedup, holdsF_noDedup, outF_noDedup1 B _ _ ha, outF_noDedup1 B _ _ hb]
+  · rfl
+
+theorem cmpsF_noDedup (B : List Nat) : ∀ cs : List Join.Comp, (cmpsF B cs).usesDedup = false
+  | [] => rfl
+  | c :: cs => by simp [cmpsF, Compare.andF, Form.usesDedup, cmpF_noDedup, cmpsF_noDedup B cs]
+
+theorem passF_noDedup (B : List Nat) (cs : List Join.Comp) : (passF B cs).usesDedup = false := by
+  unfold passF; split <;> simp [Form.usesDedup, cmpsF_noDedup]
+
 theorem compileJR_noDedup (r : Join.JRule) : (compileJR r).usesDedup = false := by
   unfold compileJR
   split
   · rename_i fs hfs
-    simp [Form.usesDedup, listF_noDedup fs (outF_noDedup _ _ _ hfs), legsF_noDedup]
+    simp [Form.usesDedup, listF_noDedup fs (outF_noDedup _ _ _ hfs), legsF_noDedup, passF_noDedup]
   · rfl
 
 end JoinForm
@@ -835,7 +1001,8 @@ def coreTable : Defs :=
     |>.insert "theta:flatten" L.«theta:flatten»)
 
 theorem coreTable_defs : CoreDefs coreTable := by
-  refine ⟨⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
+  refine ⟨⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
+    ?_, ?_⟩ <;>
     (simp only [coreTable, Std.HashMap.getElem?_insert, Std.HashMap.getElem?_empty]; rfl)
 
 /-- create: its meaning under lambda's own mu (Den, with no fuel bound) over coreTable. -/
