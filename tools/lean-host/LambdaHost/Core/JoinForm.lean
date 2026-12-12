@@ -1,0 +1,892 @@
+import LambdaHost.Core.Join
+import LambdaHost.Core.Derive
+/-
+A JOIN AS ROWS. Core.Join says what a rule derives with assignments: partial maps from variables to values, extended
+leg by leg (derive). A form cannot hold a map; it holds sequences. So the join is run here over rows: the values of
+the variables bound so far, in the order they were bound. Which variables are bound after each leg is known when the
+rule is compiled, so every argument position of every leg is planned then (planArgs): a value it must be, the row
+column or the earlier field of the same fact it must equal, or a new variable it binds; and each column of the row
+after the leg is planned too, as the column of the row before it or the field of the fact it came from (Src).
+
+rowsDerive runs that plan, and it is derive: the rows after each leg are the assignments after it, each read at the
+variables bound (sim_fold), so the consequents answered are the same facts in the same order (rowsDerive_eq). The
+plan is what the rule's form evaluates (Core.JoinForm's forms, below), so the form answers what derive answers.
+-/
+namespace Core.JoinForm
+open Core.Join
+
+/-- Where a column of a row being extended comes from: the row before, or the fact being joined. -/
+inductive Src where
+  | row (k : Nat)
+  | fld (j : Nat)
+deriving DecidableEq, Repr
+
+def srcVal (r v : List String) : Src → Option String
+  | .row k => r[k]?
+  | .fld j => v[j]?
+
+/-- What an argument position is checked against: a value, a column, or nothing (it binds a new variable). -/
+inductive Chk where
+  | val (c : String)
+  | src (s : Src)
+  | fresh
+deriving DecidableEq, Repr
+
+/-- A leg's arguments planned from position j, given the variables bound and where each one's value comes from: the
+check at each position, and the variables bound after with their sources. -/
+def planArgs : List Nat → List Src → Nat → List Arg → List Chk × List Nat × List Src
+  | B, S, _, [] => ([], B, S)
+  | B, S, j, .val c :: as => let p := planArgs B S (j + 1) as; (.val c :: p.1, p.2)
+  | B, S, j, .var i :: as =>
+    match B.idxOf? i with
+    | some k => let p := planArgs B S (j + 1) as; (.src (S[k]?.getD (.row 0)) :: p.1, p.2)
+    | none => let p := planArgs (B ++ [i]) (S ++ [.fld j]) (j + 1) as; (.fresh :: p.1, p.2)
+
+def chkB (r v : List String) (j : Nat) : Chk → Bool
+  | .val c => v[j]? == some c
+  | .src s => srcVal r v s == v[j]?
+  | .fresh => true
+
+def chksOk (r v : List String) : Nat → List Chk → Bool
+  | _, [] => true
+  | j, c :: cs => chkB r v j c && chksOk r v (j + 1) cs
+
+/-- The row's columns as sources: column k of the row before is column k after. -/
+def rowSrcs (m : Nat) : List Src := (List.range m).map .row
+
+/-- A leg's plan given the variables bound before it. -/
+def planLeg (B : List Nat) (l : Leg) : List Chk × List Nat × List Src := planArgs B (rowSrcs B.length) 0 l.args
+
+/-- A row joined with a fact under a plan: where the fact has the leg's arity and every check holds, the row after. -/
+def rowMatch (n : Nat) (chks : List Chk) (S' : List Src) (r v : List String) : Option (List String) :=
+  if v.length = n && chksOk r v 0 chks then S'.mapM (srcVal r v) else none
+
+/-- One leg over rows: a said leg joins each row with each fact it matches; a denied leg keeps the rows no fact
+matches, and binds nothing. -/
+def rowStep (P : List Fact) (st : List Nat × List (List String)) (l : Leg) : List Nat × List (List String) :=
+  let p := planLeg st.1 l
+  if l.neg then (st.1, st.2.filter fun r => (ofType P l.ft).all fun v => (rowMatch l.args.length p.1 p.2.2 r v).isNone)
+  else (p.2.1, st.2.flatMap fun r => (ofType P l.ft).filterMap (rowMatch l.args.length p.1 p.2.2 r))
+
+/-- A consequent's arguments read off a row. -/
+def outVal (B : List Nat) (r : List String) : Arg → Option String
+  | .var i => (B.idxOf? i).bind fun k => r[k]?
+  | .val c => some c
+
+/-- Whether a row satisfies the comparisons, each argument read off it. -/
+def cmpsRow (B : List Nat) (r : List String) (cs : List Comp) : Bool :=
+  cs.all fun c => match outVal B r c.a, outVal B r c.b with
+    | some x, some y => Join.holds c.op x y
+    | _, _ => false
+
+/-- What the rule derives, run over rows. -/
+def rowsDerive (P : List Fact) (jr : JRule) : List Fact :=
+  let st := jr.legs.foldl (rowStep P) ([], [[]])
+  st.2.filterMap fun r => if cmpsRow st.1 r jr.cmps then (jr.out.mapM (outVal st.1 r)).map (jr.head, ·) else none
+
+/-! ### The rows are the assignments -/
+
+/-- An assignment binds exactly the variables B. -/
+def Dom (e : Env) (B : List Nat) : Prop := ∀ i, (e.lookup i).isSome ↔ i ∈ B
+
+/-- An assignment read at the variables B, in order. -/
+def toRow (B : List Nat) (e : Env) : List String := B.map fun i => (e.lookup i).getD ""
+
+/-- While a leg is matched: e binds B, and each bound variable's value is what its source reads. -/
+def Rel (e : Env) (B : List Nat) (S : List Src) (r v : List String) : Prop :=
+  Dom e B ∧ S.length = B.length ∧ ∀ (k i : Nat), B[k]? = some i → e.lookup i = S[k]?.bind (srcVal r v)
+
+theorem idxOf?_get {B : List Nat} {i k : Nat} (h : B.idxOf? i = some k) : B[k]? = some i := by
+  rw [List.idxOf?] at h
+  have := List.findIdx?_eq_some_iff_getElem.mp h
+  obtain ⟨hk, hb, _⟩ := this
+  rw [List.getElem?_eq_getElem hk]
+  simpa using hb
+
+theorem idxOf?_none {B : List Nat} {i : Nat} (h : B.idxOf? i = none) : i ∉ B := by
+  intro hm
+  rw [List.idxOf?, List.findIdx?_eq_none_iff] at h
+  simpa using h i hm
+
+theorem idxOf?_some_of_mem {B : List Nat} {i : Nat} (h : i ∈ B) : ∃ k, B.idxOf? i = some k := by
+  cases hk : B.idxOf? i with
+  | none => exact absurd h (idxOf?_none hk)
+  | some k => exact ⟨k, rfl⟩
+
+theorem matchArgs_len : ∀ {e : Env} {as : List Arg} {vs : List String}, vs.length ≠ as.length →
+    matchArgs e as vs = none
+  | _, [], [], h => absurd rfl h
+  | _, [], _ :: _, _ => rfl
+  | _, _ :: _, [], _ => rfl
+  | e, a :: as, x :: xs, h => by
+    simp only [matchArgs]
+    cases matchArg e a x with
+    | none => rfl
+    | some e' => exact matchArgs_len (by simpa using h)
+
+theorem drop_cons {v : List String} {j : Nat} (h : j < v.length) : v.drop j = v[j] :: v.drop (j + 1) := by
+  rw [List.drop_eq_getElem_cons h]
+
+/-- Matching a leg's arguments from position j against an assignment is checking its plan: the match succeeds exactly
+when every check holds, and the assignment it answers is related to the plan's variables and sources. -/
+theorem leg_sim (r v : List String) : ∀ (as : List Arg) (j : Nat) (B : List Nat) (S : List Src) (e : Env),
+    Rel e B S r v → v.length = j + as.length →
+    (matchArgs e as (v.drop j)).isSome = chksOk r v j (planArgs B S j as).1 ∧
+      ∀ e', matchArgs e as (v.drop j) = some e' → Rel e' (planArgs B S j as).2.1 (planArgs B S j as).2.2 r v
+  | [], j, B, S, e, hr, hl => by
+    have : v.drop j = [] := List.drop_eq_nil_of_le (by simp at hl; omega)
+    simp only [this, matchArgs, planArgs, chksOk, Option.isSome_some, true_and]
+    intro e' he'; cases he'; exact hr
+  | a :: as, j, B, S, e, hr, hl => by
+    have hj : j < v.length := by simp at hl; omega
+    rw [drop_cons hj]
+    have hl' : v.length = (j + 1) + as.length := by simp at hl; omega
+    cases a with
+    | val c =>
+      simp only [planArgs, chksOk, chkB, matchArgs, matchArg]
+      rw [List.getElem?_eq_getElem hj]
+      by_cases hc : c = v[j]
+      · subst hc
+        have ih := leg_sim r v as (j + 1) B S e hr hl'
+        simp only [ite_true, Option.bind_some, beq_self_eq_true, Bool.true_and]
+        exact ih
+      · have hc' : (some v[j] == some c) = false := by simp; exact fun h => hc h.symm
+        simp only [hc, ite_false, Option.bind_none, Option.isSome_none, hc', Bool.false_and, true_and]
+        intro e' he'; cases he'
+    | var i =>
+      cases hk : B.idxOf? i with
+      | some k =>
+        have hBk := idxOf?_get hk
+        have hlk := hr.2.2 k i hBk
+        have hkS : k < S.length := by
+          rw [hr.2.1]; exact (List.getElem?_eq_some_iff.mp hBk).1
+        rw [List.getElem?_eq_getElem hkS, Option.bind_some] at hlk
+        have hsome : (srcVal r v S[k]).isSome := by
+          rw [← hlk]; exact (hr.1 i).mpr (List.mem_of_getElem? hBk)
+        obtain ⟨w, hw⟩ := Option.isSome_iff_exists.mp hsome
+        simp only [planArgs, hk, chksOk, chkB, matchArgs, matchArg]
+        rw [hlk, hw, List.getElem?_eq_getElem hkS, Option.getD_some, hw, List.getElem?_eq_getElem hj]
+        by_cases hc : w = v[j]
+        · subst hc
+          simp only [ite_true, Option.bind_some, beq_self_eq_true, Bool.true_and]
+          exact leg_sim r v as (j + 1) B S e hr hl'
+        · have hc' : (some w == some v[j]) = false := by simp [hc]
+          simp only [hc, ite_false, Option.bind_none, Option.isSome_none, hc', Bool.false_and, true_and]
+          intro e' he'; cases he'
+      | none =>
+        have hnot := idxOf?_none hk
+        have hnone : e.lookup i = none := by
+          cases h : e.lookup i with
+          | none => rfl
+          | some w => exact absurd ((hr.1 i).mp (by simp [h])) hnot
+        have hr' : Rel ((i, v[j]) :: e) (B ++ [i]) (S ++ [.fld j]) r v := by
+          refine ⟨?_, by simp [hr.2.1], ?_⟩
+          · intro i'
+            rw [lookup_cons]
+            by_cases hi : i' = i
+            · subst hi; simp
+            · simp [hi, hr.1 i']
+          · intro k i' hk'
+            rw [lookup_cons]
+            rcases Nat.lt_or_ge k B.length with hkl | hkl
+            · rw [List.getElem?_append_left hkl] at hk'
+              have hne : i' ≠ i := fun h => hnot (h ▸ List.mem_of_getElem? hk')
+              rw [if_neg hne, hr.2.2 k i' hk', List.getElem?_append_left (by rw [hr.2.1]; exact hkl)]
+            · rw [List.getElem?_append_right hkl] at hk'
+              have hk0 : k - B.length = 0 := by
+                rcases Nat.lt_or_ge (k - B.length) 1 with h | h
+                · omega
+                · rw [List.getElem?_eq_none (by simp; omega)] at hk'; cases hk'
+              rw [hk0] at hk'
+              simp at hk'; subst hk'
+              rw [if_pos rfl, List.getElem?_append_right (by rw [hr.2.1]; exact hkl), hr.2.1, hk0]
+              simp [srcVal, List.getElem?_eq_getElem hj]
+        simp only [planArgs, hk, chksOk, chkB, matchArgs, matchArg, hnone, Option.bind_some, Bool.true_and]
+        exact leg_sim r v as (j + 1) (B ++ [i]) (S ++ [.fld j]) _ hr' hl'
+
+theorem toRow_get {B : List Nat} {e : Env} (hd : Dom e B) {k i : Nat} (h : B[k]? = some i) :
+    (toRow B e)[k]? = e.lookup i := by
+  have hk : k < B.length := (List.getElem?_eq_some_iff.mp h).1
+  have hi : B[k] = i := by simpa [List.getElem?_eq_getElem hk] using h
+  have hs := (hd i).mpr (hi ▸ List.getElem_mem hk)
+  obtain ⟨w, hw⟩ := Option.isSome_iff_exists.mp hs
+  simp [toRow, List.getElem?_map, List.getElem?_eq_getElem hk, hi, hw]
+
+/-- An assignment binding B, with its own row, is related to the plan's starting sources. -/
+theorem rel_start {B : List Nat} {e : Env} (hd : Dom e B) (v : List String) :
+    Rel e B (rowSrcs B.length) (toRow B e) v := by
+  refine ⟨hd, by simp [rowSrcs], ?_⟩
+  intro k i hk
+  have hkl : k < B.length := (List.getElem?_eq_some_iff.mp hk).1
+  simp [rowSrcs, List.getElem?_map, List.getElem?_range hkl, srcVal, toRow_get hd hk]
+
+theorem mapM_of_get {α β : Type} (f : α → Option β) : ∀ (S : List α) (L : List β), S.length = L.length →
+    (∀ k (h1 : k < S.length) (h2 : k < L.length), f S[k] = some L[k]) → S.mapM f = some L
+  | [], [], _, _ => rfl
+  | [], _ :: _, hl, _ => by simp at hl
+  | _ :: _, [], hl, _ => by simp at hl
+  | s :: S, x :: L, hl, h => by
+    have h0 := h 0 (by simp) (by simp)
+    have hr := mapM_of_get f S L (by simpa using hl) (fun k h1 h2 => h (k + 1) (by simp; omega) (by simp; omega))
+    simp only [List.getElem_cons_zero] at h0
+    simp [List.mapM_cons, h0, hr]
+
+theorem flatMap_congr' {α β : Type} {f g : α → List β} : ∀ (l : List α), (∀ x ∈ l, f x = g x) →
+    l.flatMap f = l.flatMap g
+  | [], _ => rfl
+  | x :: xs, h => by
+    simp only [List.flatMap_cons, h x (by simp), flatMap_congr' xs (fun y hy => h y (by simp [hy]))]
+
+theorem filterMap_congr' {α β : Type} {f g : α → Option β} : ∀ (l : List α), (∀ x ∈ l, f x = g x) →
+    l.filterMap f = l.filterMap g
+  | [], _ => rfl
+  | x :: xs, h => by
+    simp only [List.filterMap_cons, h x (by simp), filterMap_congr' xs (fun y hy => h y (by simp [hy]))]
+
+/-- After a match, the row the plan's sources read is the assignment read at the variables bound. -/
+theorem rel_row {e : Env} {B : List Nat} {S : List Src} {r v : List String} (h : Rel e B S r v) :
+    S.mapM (srcVal r v) = some (toRow B e) := by
+  obtain ⟨hd, hlen, hk⟩ := h
+  apply mapM_of_get _ S (toRow B e) (by simp [toRow, hlen])
+  intro k h1 h2
+  have hkB : k < B.length := by rw [← hlen]; exact h1
+  have hb : B[k]? = some B[k] := List.getElem?_eq_getElem hkB
+  have := hk k B[k] hb
+  rw [List.getElem?_eq_getElem h1, Option.bind_some] at this
+  rw [← this]
+  have hs := (hd B[k]).mpr (List.getElem_mem _)
+  obtain ⟨w, hw⟩ := Option.isSome_iff_exists.mp hs
+  simp [toRow, hw]
+
+theorem planArgs_len : ∀ (B : List Nat) (S : List Src) (j : Nat) (as : List Arg),
+    (planArgs B S j as).1.length = as.length
+  | _, _, _, [] => rfl
+  | B, S, j, .val c :: as => by simp [planArgs, planArgs_len B S (j + 1) as]
+  | B, S, j, .var i :: as => by
+    cases h : B.idxOf? i <;> simp [planArgs, h, planArgs_len]
+
+/-- A fact matches a leg on an assignment exactly when it matches the plan on the assignment's row, and the row after
+is the new assignment's. -/
+theorem match_sim {B : List Nat} {e : Env} (hd : Dom e B) (l : Leg) (v : List String) :
+    (matchArgs e l.args v).map (fun e' => toRow (planLeg B l).2.1 e') =
+      rowMatch l.args.length (planLeg B l).1 (planLeg B l).2.2 (toRow B e) v ∧
+    ∀ e', matchArgs e l.args v = some e' → Dom e' (planLeg B l).2.1 := by
+  by_cases hlen : v.length = l.args.length
+  · have hs := leg_sim (toRow B e) v l.args 0 B (rowSrcs B.length) e (rel_start hd v) (by simpa using hlen)
+    simp only [List.drop_zero] at hs
+    obtain ⟨hiff, hrel⟩ := hs
+    refine ⟨?_, fun e' he' => (hrel e' he').1⟩
+    unfold rowMatch planLeg
+    cases hm : matchArgs e l.args v with
+    | none =>
+      rw [hm] at hiff
+      simp only [Option.isSome_none] at hiff
+      simp [hlen, ← hiff]
+    | some e' =>
+      rw [hm] at hiff
+      simp only [Option.isSome_some] at hiff
+      simp only [hlen, decide_true, ← hiff, Bool.and_self, ite_true, Option.map_some]
+      exact (rel_row (hrel e' hm)).symm
+  · refine ⟨?_, fun e' he' => by rw [matchArgs_len hlen] at he'; cases he'⟩
+    rw [matchArgs_len hlen]
+    simp [rowMatch, hlen]
+
+/-- One leg over rows is one leg over the assignments, each read at the variables bound. -/
+theorem step_sim (P : List Fact) (l : Leg) (B : List Nat) (envs : List Env) (hd : ∀ e ∈ envs, Dom e B) :
+    rowStep P (B, envs.map (toRow B)) l =
+        ((rowStep P (B, envs.map (toRow B)) l).1, (step P envs l).map (toRow (rowStep P (B, envs.map (toRow B)) l).1)) ∧
+      ∀ e ∈ step P envs l, Dom e (rowStep P (B, envs.map (toRow B)) l).1 := by
+  by_cases hn : l.neg = true
+  · have h1 : (rowStep P (B, envs.map (toRow B)) l).1 = B := by simp [rowStep, hn]
+    rw [h1]
+    refine ⟨?_, ?_⟩
+    · simp only [rowStep, hn, ite_true, step, List.filter_map, Prod.mk.injEq, true_and]
+      congr 1
+      apply List.filter_congr
+      intro e he
+      simp only [Function.comp_apply]
+      congr 1
+      funext v
+      rw [← (match_sim (hd e he) l v).1]
+      cases matchArgs e l.args v <;> rfl
+    · intro e he
+      simp only [step, hn, ite_true, List.mem_filter] at he
+      exact hd e he.1
+  · have hn' : l.neg = false := by simpa using hn
+    have h1 : (rowStep P (B, envs.map (toRow B)) l).1 = (planLeg B l).2.1 := by simp [rowStep, hn']
+    rw [h1]
+    refine ⟨?_, ?_⟩
+    · simp only [rowStep, hn', Bool.false_eq_true, ite_false, step, Prod.mk.injEq, true_and, List.flatMap_map,
+        List.map_flatMap, List.map_filterMap]
+      apply flatMap_congr'
+      intro e he
+      apply filterMap_congr'
+      intro v _
+      exact ((match_sim (hd e he) l v).1).symm
+    · intro e' he'
+      simp only [step, hn', Bool.false_eq_true, ite_false, List.mem_flatMap, List.mem_filterMap] at he'
+      obtain ⟨e, he, v, _, hm⟩ := he'
+      exact (match_sim (hd e he) l v).2 e' hm
+
+/-- The rows after the legs are the assignments after them, each read at the variables bound. -/
+theorem sim_fold (P : List Fact) : ∀ (legs : List Leg) (B : List Nat) (envs : List Env), (∀ e ∈ envs, Dom e B) →
+    (legs.foldl (rowStep P) (B, envs.map (toRow B))).2 =
+        (legs.foldl (step P) envs).map (toRow (legs.foldl (rowStep P) (B, envs.map (toRow B))).1) ∧
+      ∀ e ∈ legs.foldl (step P) envs, Dom e (legs.foldl (rowStep P) (B, envs.map (toRow B))).1
+  | [], B, envs, hd => by simpa using hd
+  | l :: ls, B, envs, hd => by
+    obtain ⟨hs, hd'⟩ := step_sim P l B envs hd
+    simp only [List.foldl_cons]
+    rw [hs]
+    exact sim_fold P ls _ (step P envs l) hd'
+
+/-- A consequent's argument read off an assignment's row is the argument under the assignment. -/
+theorem outVal_row {B : List Nat} {e : Env} (hd : Dom e B) (a : Arg) : outVal B (toRow B e) a = inst e a := by
+  cases a with
+  | val c => rfl
+  | var i =>
+    simp only [outVal, inst]
+    cases hk : B.idxOf? i with
+    | some k => simp [toRow_get hd (idxOf?_get hk)]
+    | none =>
+      have hn := idxOf?_none hk
+      cases h : e.lookup i with
+      | none => rfl
+      | some w => exact absurd ((hd i).mp (by simp [h])) hn
+
+/-- Run over rows, the rule derives what it derives over assignments. -/
+theorem rowsDerive_eq (P : List Fact) (jr : JRule) : rowsDerive P jr = derive P jr := by
+  have hd0 : ∀ e ∈ ([[]] : List Env), Dom e [] := by
+    intro e he; simp at he; subst he; intro i; simp
+  obtain ⟨hrows, hdom⟩ := sim_fold P jr.legs [] [[]] hd0
+  have h0 : ([[]] : List Env).map (toRow []) = [[]] := rfl
+  rw [h0] at hrows hdom
+  unfold rowsDerive derive envsOf
+  simp only
+  rw [hrows, List.filterMap_map]
+  apply filterMap_congr'
+  intro e he
+  simp only [Function.comp_apply]
+  have : outVal (jr.legs.foldl (rowStep P) ([], [[]])).1
+      (toRow (jr.legs.foldl (rowStep P) ([], [[]])).1 e) = inst e := by
+    funext a; exact outVal_row (hdom e he) a
+  rw [this]
+  have hc : cmpsRow (jr.legs.foldl (rowStep P) ([], [[]])).1
+      (toRow (jr.legs.foldl (rowStep P) ([], [[]])).1 e) jr.cmps = cmpsOk e jr.cmps := by
+    unfold cmpsRow cmpsOk
+    rw [this]
+    congr 1
+  rw [hc]
+
+/-! ### The forms
+
+A leg's form works on a pair ⟨row, fact⟩, each a sequence of atoms: a value of the fact at position j is selector j+1
+of the second; a column k of the row, selector k+1 of the first. -/
+
+/-- A row and a fact, as the pair a leg's test reads. -/
+def pr (r v : List String) : Obj := .q [row r, row v]
+
+def fieldF (j : Nat) : Form := .comp (.sel (j + 1)) (.sel 2)
+def colOf (k : Nat) : Form := .comp (.sel (k + 1)) (.sel 1)
+
+def srcF : Src → Form
+  | .row k => colOf k
+  | .fld j => fieldF j
+
+def eqF (a b : Form) : Form := .comp (.prim "eq") (.pair a b)
+
+def chkF (j : Nat) : Chk → Form
+  | .val c => eqF (fieldF j) (.const (.a c))
+  | .src s => eqF (srcF s) (fieldF j)
+  | .fresh => .const T
+
+def chksF : Nat → List Chk → Form
+  | _, [] => .const T
+  | j, c :: cs => and2 (chkF j c) (chksF (j + 1) cs)
+
+/-- A leg's test: the fact has the leg's arity, and every check holds. -/
+def testF (n : Nat) (chks : List Chk) : Form :=
+  .cond (eqF (.comp (.prim "length") (.sel 2)) (.const (.n n))) (chksF 0 chks) (.const F)
+
+/-- The sequence of what each form answers. -/
+def listF : List Form → Form
+  | [] => .const (.q [])
+  | f :: fs => .comp (.prim "apndl") (.pair f (listF fs))
+
+/-- The row after a match: each column from its source. -/
+def projF (S : List Src) : Form := listF (S.map srcF)
+
+theorem sel2 (x y : Obj) : evF (.sel 2) (.q [x, y]) = some y := rfl
+theorem sel1 (x y : Obj) : evF (.sel 1) (.q [x, y]) = some x := rfl
+
+theorem sel_row (k : Nat) (r : List String) : evF (.sel (k + 1)) (row r) = r[k]?.map Obj.a := by
+  simp [row, evF_sel, row_get]
+
+theorem evF_srcF (r v : List String) (s : Src) : evF (srcF s) (pr r v) = (srcVal r v s).map Obj.a := by
+  cases s with
+  | row k => simp only [srcF, colOf, evF_comp, pr, sel1, Option.bind_some, sel_row, srcVal]
+  | fld j => simp only [srcF, fieldF, evF_comp, pr, sel2, Option.bind_some, sel_row, srcVal]
+
+theorem evF_eqF_atoms (a b : Form) (x : Obj) (s t : String) (ha : evF a x = some (.a s)) (hb : evF b x = some (.a t)) :
+    evF (eqF a b) x = some (tv (s == t)) := by
+  simp only [eqF, evF_comp, evF_pair, ha, hb, Option.bind_some, evF_prim, prim_eq, beq_atoms]
+
+/-- A check where the fact has position j and a column it names resolves: whether it holds. -/
+theorem evF_chkF (r v : List String) (j : Nat) (c : Chk) (hj : j < v.length)
+    (hs : ∀ s, c = .src s → (srcVal r v s).isSome) : evF (chkF j c) (pr r v) = some (tv (chkB r v j c)) := by
+  have hv : evF (fieldF j) (pr r v) = some (.a v[j]) := by
+    simp [fieldF, evF_comp, pr, sel2, sel_row, List.getElem?_eq_getElem hj]
+  cases c with
+  | val c =>
+    rw [chkF, evF_eqF_atoms _ _ _ v[j] c hv (evF_const _ _)]
+    simp [chkB, List.getElem?_eq_getElem hj]
+  | src s =>
+    obtain ⟨w, hw⟩ := Option.isSome_iff_exists.mp (hs s rfl)
+    rw [chkF, evF_eqF_atoms _ _ _ w v[j] (by rw [evF_srcF, hw]; rfl) hv]
+    simp [chkB, hw, List.getElem?_eq_getElem hj]
+  | fresh => rfl
+
+/-- Every source a check names resolves on a row and a fact. -/
+def Resolves (r v : List String) (cs : List Chk) : Prop := ∀ c ∈ cs, ∀ s, c = .src s → (srcVal r v s).isSome
+
+theorem evF_chksF (r v : List String) : ∀ (j : Nat) (cs : List Chk), j + cs.length ≤ v.length → Resolves r v cs →
+    evF (chksF j cs) (pr r v) = some (tv (chksOk r v j cs))
+  | _, [], _, _ => rfl
+  | j, c :: cs, hl, hr => by
+    have hj : j < v.length := by simp at hl; omega
+    rw [chksF, and2, evF_comp, evF_pair, evF_chkF r v j c hj (hr c (by simp)),
+      evF_chksF r v (j + 1) cs (by simp at hl; omega) (fun c' hc' => hr c' (by simp [hc']))]
+    simp only [Option.bind_some, evF_prim, prim_and, chksOk]
+
+theorem evF_testF (r v : List String) (n : Nat) (cs : List Chk) (hn : cs.length = n)
+    (hr : v.length = n → Resolves r v cs) :
+    evF (testF n cs) (pr r v) = some (tv (decide (v.length = n) && chksOk r v 0 cs)) := by
+  have hlen : evF (eqF (.comp (.prim "length") (.sel 2)) (.const (.n n))) (pr r v) = some (tv (v.length == n)) := by
+    simp [eqF, evF_comp, evF_pair, pr, sel2, row, evF_prim, prim, evF_const, prim_eq, Obj.beq]
+  by_cases h : v.length = n
+  · rw [testF, evF_cond_T _ _ _ _ (by rw [hlen]; simp [h, tv]), evF_chksF r v 0 cs (by omega) (hr h)]
+    simp [h]
+  · rw [testF, evF_cond_F _ _ _ _ (by rw [hlen]; simp [h, tv])]
+    simp [h, evF_const, tv]
+
+theorem evF_listF (x : Obj) : ∀ (fs : List Form), evF (listF fs) x = (fs.mapM fun f => evF f x).map Obj.q
+  | [] => rfl
+  | f :: fs => by
+    rw [listF, evF_comp, evF_pair, evF_listF x fs]
+    cases h1 : evF f x with
+    | none => simp [List.mapM_cons, h1]
+    | some u =>
+      cases h2 : fs.mapM (fun f => evF f x) with
+      | none => simp [List.mapM_cons, h1, h2]
+      | some us => simp [List.mapM_cons, h1, h2, evF_prim, prim_apndl]
+
+theorem evF_projF (r v : List String) (S : List Src) :
+    evF (projF S) (pr r v) = (S.mapM (srcVal r v)).map row := by
+  rw [projF, evF_listF]
+  induction S with
+  | nil => rfl
+  | cons s S ih =>
+    simp only [List.map_cons, List.mapM_cons, evF_srcF]
+    cases hs : srcVal r v s with
+    | none => rfl
+    | some w =>
+      simp only [Option.map_some, Option.bind_some]
+      cases hm : (S.map srcF).mapM (fun f => evF f (pr r v)) with
+      | none =>
+        rw [hm] at ih
+        cases hm' : S.mapM (srcVal r v) with
+        | none => rfl
+        | some ws => rw [hm'] at ih; cases ih
+      | some us =>
+        rw [hm] at ih
+        cases hm' : S.mapM (srcVal r v) with
+        | none => rw [hm'] at ih; cases ih
+        | some ws =>
+          rw [hm'] at ih
+          simp only [Option.map_some, Option.some.injEq, row, Obj.q.injEq] at ih
+          simp [row, ih]
+
+/-! ### Every source a plan names is there -/
+
+/-- A source within a row of m columns and the fact's first n positions. -/
+def Scoped (m n : Nat) : Src → Prop
+  | .row k => k < m
+  | .fld j => j < n
+
+theorem scoped_mono {m n n' : Nat} {s : Src} (h : Scoped m n s) (hn : n ≤ n') : Scoped m n' s := by
+  cases s <;> simp [Scoped] at h ⊢ <;> omega
+
+theorem srcVal_some {r v : List String} {s : Src} (h : Scoped r.length v.length s) : (srcVal r v s).isSome := by
+  cases s with
+  | row k => simp [srcVal, List.getElem?_eq_getElem (show k < r.length from h)]
+  | fld j => simp [srcVal, List.getElem?_eq_getElem (show j < v.length from h)]
+
+theorem plan_scoped (m : Nat) : ∀ (as : List Arg) (j : Nat) (B : List Nat) (S : List Src),
+    S.length = B.length → (∀ s ∈ S, Scoped m j s) →
+    (∀ c ∈ (planArgs B S j as).1, ∀ s, c = .src s → Scoped m (j + as.length) s) ∧
+      (∀ s ∈ (planArgs B S j as).2.2, Scoped m (j + as.length) s) ∧
+      (planArgs B S j as).2.2.length = (planArgs B S j as).2.1.length
+  | [], j, B, S, hl, hs => ⟨by simp [planArgs], by simpa [planArgs] using hs, by simpa [planArgs] using hl⟩
+  | .val c :: as, j, B, S, hl, hs => by
+    obtain ⟨h1, h2, h3⟩ := plan_scoped m as (j + 1) B S hl (fun s hm => scoped_mono (hs s hm) (by omega))
+    refine ⟨?_, ?_, by simpa [planArgs] using h3⟩
+    · intro c' hc' s hcs
+      simp only [planArgs, List.mem_cons] at hc'
+      rcases hc' with rfl | hc'
+      · cases hcs
+      · exact scoped_mono (h1 c' hc' s hcs) (by simp; omega)
+    · intro s hm; exact scoped_mono (h2 s (by simpa [planArgs] using hm)) (by simp; omega)
+  | .var i :: as, j, B, S, hl, hs => by
+    cases hk : B.idxOf? i with
+    | some k =>
+      obtain ⟨h1, h2, h3⟩ := plan_scoped m as (j + 1) B S hl (fun s hm => scoped_mono (hs s hm) (by omega))
+      have hkS : k < S.length := by rw [hl]; exact (List.getElem?_eq_some_iff.mp (idxOf?_get hk)).1
+      refine ⟨?_, ?_, by simpa [planArgs, hk] using h3⟩
+      · intro c' hc' s hcs
+        simp only [planArgs, hk, List.mem_cons] at hc'
+        rcases hc' with rfl | hc'
+        · simp only [Chk.src.injEq] at hcs
+          subst hcs
+          rw [List.getElem?_eq_getElem hkS, Option.getD_some]
+          exact scoped_mono (hs _ (List.getElem_mem hkS)) (by simp)
+        · exact scoped_mono (h1 c' hc' s hcs) (by simp; omega)
+      · intro s hm; exact scoped_mono (h2 s (by simpa [planArgs, hk] using hm)) (by simp; omega)
+    | none =>
+      obtain ⟨h1, h2, h3⟩ := plan_scoped m as (j + 1) (B ++ [i]) (S ++ [.fld j]) (by simp [hl])
+        (fun s hm => by
+          simp only [List.mem_append, List.mem_singleton] at hm
+          rcases hm with hm | rfl
+          · exact scoped_mono (hs s hm) (by omega)
+          · simp [Scoped])
+      refine ⟨?_, ?_, by simpa [planArgs, hk] using h3⟩
+      · intro c' hc' s hcs
+        simp only [planArgs, hk, List.mem_cons] at hc'
+        rcases hc' with rfl | hc'
+        · cases hcs
+        · exact scoped_mono (h1 c' hc' s hcs) (by simp; omega)
+      · intro s hm; exact scoped_mono (h2 s (by simpa [planArgs, hk] using hm)) (by simp; omega)
+
+theorem mapM_isSome {α β : Type} (f : α → Option β) : ∀ (S : List α), (∀ s ∈ S, (f s).isSome) → (S.mapM f).isSome
+  | [], _ => rfl
+  | s :: S, h => by
+    obtain ⟨w, hw⟩ := Option.isSome_iff_exists.mp (h s (by simp))
+    obtain ⟨ws, hws⟩ := Option.isSome_iff_exists.mp (mapM_isSome f S (fun t ht => h t (by simp [ht])))
+    simp [List.mapM_cons, hw, hws]
+
+/-- A leg's plan from a row of the bound variables: every check's source resolves on a fact of the leg's arity, the
+row after has a column for each variable bound after, and every column resolves. -/
+theorem planLeg_scoped (B : List Nat) (l : Leg) :
+    (∀ c ∈ (planLeg B l).1, ∀ s, c = .src s → Scoped B.length l.args.length s) ∧
+      (∀ s ∈ (planLeg B l).2.2, Scoped B.length l.args.length s) ∧
+      (planLeg B l).2.2.length = (planLeg B l).2.1.length := by
+  have := plan_scoped B.length l.args 0 B (rowSrcs B.length) (by simp [rowSrcs])
+    (fun s hs => by simp [rowSrcs] at hs; obtain ⟨k, hk, rfl⟩ := hs; exact hk)
+  simpa [planLeg] using this
+
+/-- On a row of the bound variables and a fact of the leg's arity, the test answers whether the fact matches. -/
+theorem evF_legTest (B : List Nat) (l : Leg) (r v : List String) (hr : r.length = B.length) :
+    evF (testF l.args.length (planLeg B l).1) (pr r v) =
+      some (tv (rowMatch l.args.length (planLeg B l).1 (planLeg B l).2.2 r v).isSome) := by
+  obtain ⟨h1, h2, _⟩ := planLeg_scoped B l
+  rw [evF_testF r v _ _ (by simp [planLeg, planArgs_len])]
+  · unfold rowMatch
+    by_cases hv : v.length = l.args.length
+    · have hm : ((planLeg B l).2.2.mapM (srcVal r v)).isSome :=
+        mapM_isSome _ _ (fun s hs => srcVal_some (by rw [hr, hv]; exact h2 s hs))
+      by_cases hc : chksOk r v 0 (planLeg B l).1 = true
+      · simp [hv, hc, hm]
+      · simp [hv, hc]
+    · simp [hv]
+  · intro hv c hc s hcs
+    exact srcVal_some (by rw [hr, hv]; exact h1 c hc s hcs)
+
+/-! ### A leg's form -/
+
+/-- The state a leg's form works on: the rows so far, and the population. -/
+def stObj (rows : List (List String)) (P : List Fact) : Obj := .q [.q (rows.map row), popObj P]
+
+/-- A said leg: every row paired with every fact of the leg's type, kept where the test holds, each made the row after. -/
+def legPosF (ft : String) (n : Nat) (cs : List Chk) (S : List Src) : Form :=
+  .comp (.alpha (projF S)) (.comp (.filter (testF n cs)) (pairs2F (.sel 1) (.comp (rowsF ft) (.sel 2))))
+
+/-- A denied leg: the rows no fact of the leg's type passes the test with. -/
+def legNegF (ft : String) (n : Nat) (cs : List Chk) : Form :=
+  .comp (.alpha (.sel 1)) (.comp (.filter (.comp (.prim "null") (.comp (.filter (testF n cs)) (.prim "distl"))))
+    (.comp (.prim "distr") (.pair (.sel 1) (.comp (rowsF ft) (.sel 2)))))
+
+theorem filter_pr (test : Form) (g : List String → List String → Bool) :
+    ∀ (L : List (List String × List String)), (∀ x ∈ L, evF test (pr x.1 x.2) = some (tv (g x.1 x.2))) →
+      evF (.filter test) (.q (L.map fun x => pr x.1 x.2)) = some (.q ((L.filter fun x => g x.1 x.2).map fun x => pr x.1 x.2))
+  | L, h => by
+    rw [evF_filter _ _ (by
+      intro y hy
+      obtain ⟨x, hx, rfl⟩ := List.mem_map.mp hy
+      rw [h x hx]; rfl)]
+    rw [List.filter_map]
+    congr 2
+    congr 1
+    apply List.filter_congr
+    intro x hx
+    simp [Function.comp_def, h x hx, holds_tv]
+
+theorem alpha_filtered (proj : Form) (g : List String → List String → Option (List String)) :
+    ∀ (L : List (List String × List String)), (∀ x ∈ L, ∀ w, g x.1 x.2 = some w → evF proj (pr x.1 x.2) = some (row w)) →
+      ((L.filter fun x => (g x.1 x.2).isSome).map fun x => pr x.1 x.2).mapM (evF proj) =
+        some ((L.filterMap fun x => g x.1 x.2).map row)
+  | [], _ => rfl
+  | x :: L, h => by
+    have ih := alpha_filtered proj g L (fun y hy => h y (by simp [hy]))
+    cases hg : g x.1 x.2 with
+    | none => simp [List.filter_cons, hg, ih]
+    | some w => simp [List.filter_cons, hg, List.mapM_cons, h x (by simp) w hg, ih]
+
+theorem evF_pairs_st (ft : String) (rows : List (List String)) (P : List Fact) :
+    evF (pairs2F (.sel 1) (.comp (rowsF ft) (.sel 2))) (stObj rows P) =
+      some (.q ((rows.flatMap fun r => (ofType P ft).map fun v => (r, v)).map fun x => pr x.1 x.2)) := by
+  rw [pairs2_correct _ _ _ (rows.map row) ((ofType P ft).map row) (by rfl)
+    (by rw [evF_comp, stObj, sel2, Option.bind_some, rows_correct])]
+  simp [List.flatMap_map, List.map_flatMap, pr, Function.comp_def]
+
+theorem evF_legPos (P : List Fact) (B : List Nat) (l : Leg) (rows : List (List String))
+    (hr : ∀ r ∈ rows, r.length = B.length) :
+    evF (legPosF l.ft l.args.length (planLeg B l).1 (planLeg B l).2.2) (stObj rows P) =
+      some (.q ((rows.flatMap fun r => (ofType P l.ft).filterMap
+        (rowMatch l.args.length (planLeg B l).1 (planLeg B l).2.2 r)).map row)) := by
+  let g := fun r v => rowMatch l.args.length (planLeg B l).1 (planLeg B l).2.2 r v
+  have hL : ∀ x ∈ rows.flatMap (fun r => (ofType P l.ft).map fun v => (r, v)), x.1.length = B.length := by
+    intro x hx
+    simp only [List.mem_flatMap, List.mem_map] at hx
+    obtain ⟨r, hr', v, _, rfl⟩ := hx
+    exact hr r hr'
+  rw [legPosF, evF_comp, evF_comp, evF_pairs_st, Option.bind_some,
+    filter_pr _ (fun r v => (g r v).isSome) _ (fun x hx => evF_legTest B l x.1 x.2 (hL x hx)),
+    Option.bind_some, evF_alpha, alpha_filtered (projF (planLeg B l).2.2) g _ (by
+      intro x _ w hw
+      rw [evF_projF]
+      simp only [g, rowMatch] at hw
+      split at hw
+      · rw [hw]; rfl
+      · cases hw)]
+  simp only [Option.map_some, List.filterMap_flatMap, List.filterMap_map]
+  rfl
+
+theorem evF_legNeg (P : List Fact) (B : List Nat) (l : Leg) (rows : List (List String))
+    (hr : ∀ r ∈ rows, r.length = B.length) :
+    evF (legNegF l.ft l.args.length (planLeg B l).1) (stObj rows P) =
+      some (.q ((rows.filter fun r => (ofType P l.ft).all fun v =>
+        (rowMatch l.args.length (planLeg B l).1 (planLeg B l).2.2 r v).isNone).map row)) := by
+  have hpair : evF (.pair (.sel 1) (.comp (rowsF l.ft) (.sel 2))) (stObj rows P) =
+      some (.q [.q (rows.map row), .q ((ofType P l.ft).map row)]) := by
+    rw [evF_pair, stObj, sel1, Option.bind_some, evF_comp, sel2, Option.bind_some, rows_correct]; rfl
+  have hpred : ∀ r ∈ rows, evF (.comp (.prim "null") (.comp (.filter (testF l.args.length (planLeg B l).1)) (.prim "distl")))
+      (.q [row r, .q ((ofType P l.ft).map row)]) =
+      some (tv ((ofType P l.ft).all fun v => (rowMatch l.args.length (planLeg B l).1 (planLeg B l).2.2 r v).isNone)) := by
+    intro r hrm
+    have hd : evF (.prim "distl") (.q [row r, .q ((ofType P l.ft).map row)]) =
+        some (.q (((ofType P l.ft).map fun v => (r, v)).map fun x => pr x.1 x.2)) := by
+      rw [evF_prim, prim_distl]; simp [pr]
+    rw [evF_comp, evF_comp, hd, Option.bind_some,
+      filter_pr _ (fun r v => (rowMatch l.args.length (planLeg B l).1 (planLeg B l).2.2 r v).isSome) _
+        (fun x hx => evF_legTest B l x.1 x.2 (by
+          simp only [List.mem_map] at hx; obtain ⟨v, _, rfl⟩ := hx; exact hr r hrm)),
+      Option.bind_some, evF_prim, prim_null]
+    congr 2
+    rw [List.filter_map, List.isEmpty_map, Bool.eq_iff_iff]
+    simp [List.isEmpty_iff, List.filter_eq_nil_iff, List.all_eq_true, Function.comp_def]
+  rw [legNegF, evF_comp, evF_comp, evF_comp, hpair, Option.bind_some, evF_prim, prim_distr, Option.bind_some]
+  rw [evF_filter _ _ (by
+    intro y hy
+    simp only [List.mem_map] at hy
+    obtain ⟨_, ⟨r, hrm, rfl⟩, rfl⟩ := hy
+    rw [hpred r hrm]; rfl)]
+  rw [Option.bind_some, evF_alpha, List.map_map, List.filter_map,
+    mapM_some (evF (.sel 1)) (fun o => match o with | .q (x :: _) => x | o => o) _ (by
+      intro y hy
+      simp only [List.mem_map, List.mem_filter] at hy
+      obtain ⟨r, _, rfl⟩ := hy
+      rfl)]
+  simp only [Option.map_some, List.map_map]
+  congr 2
+  congr 1
+  · apply List.filter_congr
+    intro r hrm
+    simp [Function.comp_def, hpred r hrm, holds_tv]
+
+/-! ### The rule's form -/
+
+/-- The variables bound after a leg. -/
+def nextB (B : List Nat) (l : Leg) : List Nat := if l.neg then B else (planLeg B l).2.1
+
+/-- A leg's form on the state: the rows after it, and the population carried on. -/
+def legForm (B : List Nat) (l : Leg) : Form :=
+  .pair (if l.neg then legNegF l.ft l.args.length (planLeg B l).1
+    else legPosF l.ft l.args.length (planLeg B l).1 (planLeg B l).2.2) (.sel 2)
+
+def legsF : List Nat → List Leg → Form
+  | _, [] => .prim "id"
+  | B, l :: ls => .comp (legsF (nextB B l) ls) (legForm B l)
+
+def legsB : List Nat → List Leg → List Nat
+  | B, [] => B
+  | B, l :: ls => legsB (nextB B l) ls
+
+theorem mapM_length {α β : Type} {f : α → Option β} : ∀ {S : List α} {L : List β}, S.mapM f = some L →
+    L.length = S.length
+  | [], L, h => by simp at h; simp [h]
+  | s :: S, L, h => by
+    simp only [List.mapM_cons] at h
+    cases hs : f s with
+    | none => rw [hs] at h; simp at h
+    | some w =>
+      cases hm : S.mapM f with
+      | none => rw [hs, hm] at h; simp at h
+      | some ws =>
+        rw [hs, hm] at h
+        simp at h
+        subst h
+        simp [mapM_length hm]
+
+theorem rowStep_fst (P : List Fact) (B : List Nat) (rows : List (List String)) (l : Leg) :
+    (rowStep P (B, rows) l).1 = nextB B l := by
+  unfold rowStep nextB; split <;> rfl
+
+theorem rowStep_len (P : List Fact) (B : List Nat) (rows : List (List String)) (l : Leg)
+    (hr : ∀ r ∈ rows, r.length = B.length) : ∀ r ∈ (rowStep P (B, rows) l).2, r.length = (nextB B l).length := by
+  intro r hrm
+  unfold rowStep nextB at *
+  by_cases hn : l.neg = true
+  · simp only [hn, ite_true, List.mem_filter] at hrm ⊢
+    exact hr r hrm.1
+  · simp only [hn, Bool.false_eq_true, ite_false, List.mem_flatMap, List.mem_filterMap] at hrm ⊢
+    obtain ⟨r0, _, v, _, hm⟩ := hrm
+    unfold rowMatch at hm
+    split at hm
+    · rw [mapM_length hm, (planLeg_scoped B l).2.2]
+    · cases hm
+
+theorem evF_legForm (P : List Fact) (B : List Nat) (l : Leg) (rows : List (List String))
+    (hr : ∀ r ∈ rows, r.length = B.length) :
+    evF (legForm B l) (stObj rows P) = some (stObj (rowStep P (B, rows) l).2 P) := by
+  unfold legForm
+  by_cases hn : l.neg = true
+  · rw [if_pos hn, evF_pair, evF_legNeg P B l rows hr]
+    simp [stObj, sel2, rowStep, hn]
+  · rw [if_neg hn, evF_pair, evF_legPos P B l rows hr]
+    simp [stObj, sel2, rowStep, hn]
+
+theorem evF_legsF (P : List Fact) : ∀ (legs : List Leg) (B : List Nat) (rows : List (List String)),
+    (∀ r ∈ rows, r.length = B.length) →
+    evF (legsF B legs) (stObj rows P) = some (stObj (legs.foldl (rowStep P) (B, rows)).2 P) ∧
+      (legs.foldl (rowStep P) (B, rows)).1 = legsB B legs ∧
+      ∀ r ∈ (legs.foldl (rowStep P) (B, rows)).2, r.length = (legsB B legs).length
+  | [], B, rows, hr => ⟨by simp [legsF, evF_prim, prim_id], rfl, hr⟩
+  | l :: ls, B, rows, hr => by
+    have hst : rowStep P (B, rows) l = (nextB B l, (rowStep P (B, rows) l).2) := by
+      rw [← rowStep_fst P B rows l]
+    obtain ⟨h1, h2, h3⟩ := evF_legsF P ls (nextB B l) (rowStep P (B, rows) l).2 (rowStep_len P B rows l hr)
+    simp only [List.foldl_cons, legsF, legsB, evF_comp, evF_legForm P B l rows hr, Option.bind_some]
+    rw [hst]
+    exact ⟨h1, h2, h3⟩
+
+/-- A consequent's argument as a form on a row: a value, or the column of its variable. -/
+def outF (B : List Nat) : Arg → Option Form
+  | .var i => (B.idxOf? i).map fun k => .sel (k + 1)
+  | .val c => some (.const (.a c))
+
+theorem out_some (B : List Nat) (r : List String) (hr : r.length = B.length) : ∀ (out : List Arg) (fs : List Form),
+    out.mapM (outF B) = some fs →
+      ∃ vs, out.mapM (outVal B r) = some vs ∧ fs.mapM (fun f => evF f (row r)) = some (vs.map Obj.a)
+  | [], fs, h => by simp at h; subst h; exact ⟨[], rfl, rfl⟩
+  | a :: out, fs, h => by
+    simp only [List.mapM_cons] at h
+    cases ha : outF B a with
+    | none => rw [ha] at h; simp at h
+    | some f =>
+      cases hm : out.mapM (outF B) with
+      | none => rw [ha, hm] at h; simp at h
+      | some fs' =>
+        rw [ha, hm] at h
+        simp at h
+        subst h
+        obtain ⟨vs, hv, hf⟩ := out_some B r hr out fs' hm
+        have : ∃ w, outVal B r a = some w ∧ evF f (row r) = some (.a w) := by
+          cases a with
+          | val c => simp [outF] at ha; subst ha; exact ⟨c, rfl, rfl⟩
+          | var i =>
+            simp only [outF] at ha
+            cases hk : B.idxOf? i with
+            | none => rw [hk] at ha; cases ha
+            | some k =>
+              rw [hk] at ha; simp at ha; subst ha
+              have hkB : k < B.length := (List.getElem?_eq_some_iff.mp (idxOf?_get hk)).1
+              refine ⟨r[k], by simp [outVal, hk, List.getElem?_eq_getElem (show k < r.length by omega)], ?_⟩
+              rw [sel_row, List.getElem?_eq_getElem (show k < r.length by omega)]; rfl
+        obtain ⟨w, hw, hfw⟩ := this
+        exact ⟨w :: vs, by simp [List.mapM_cons, hw, hv], by simp [List.mapM_cons, hfw, hf]⟩
+
+theorem out_none (B : List Nat) (r : List String) : ∀ (out : List Arg), out.mapM (outF B) = none →
+    out.mapM (outVal B r) = none
+  | [], h => by simp at h
+  | a :: out, h => by
+    simp only [List.mapM_cons] at h ⊢
+    cases ha : outF B a with
+    | none =>
+      have : outVal B r a = none := by
+        cases a with
+        | val c => simp [outF] at ha
+        | var i =>
+          simp only [outF] at ha
+          cases hk : B.idxOf? i with
+          | none => simp [outVal, hk]
+          | some k => rw [hk] at ha; cases ha
+      simp [this]
+    | some f =>
+      rw [ha] at h
+      cases hm : out.mapM (outF B) with
+      | some _ => rw [hm] at h; simp at h
+      | none => simp [out_none B r out hm]
+
+/-- A rule without comparisons as one form: the rows after its legs, each made a fact of its consequent. -/
+def compileJR (jr : JRule) : Form :=
+  match jr.out.mapM (outF (legsB [] jr.legs)) with
+  | some fs =>
+    .comp (.alpha (.comp (.prim "apndl") (.pair (.const (.a jr.head)) (listF fs))))
+      (.comp (.sel 1) (.comp (legsF [] jr.legs) (.pair (.const (.q [.q []])) (.prim "id"))))
+  | none => .const (.q [])
+
+/-- The rule's form answers what the rule derives: the emitted join is the join. -/
+theorem compileJR_correct (P : List Fact) (jr : JRule) (hc : jr.cmps = []) :
+    evF (compileJR jr) (popObj P) = some (.q ((derive P jr).map Fact.obj)) := by
+  rw [← rowsDerive_eq]
+  have hstart : evF (.pair (.const (.q [.q []])) (.prim "id")) (popObj P) = some (stObj [[]] P) := by
+    simp [evF_pair, evF_const, evF_prim, prim_id, stObj, row]
+  obtain ⟨hev, hB, hlen⟩ := evF_legsF P jr.legs [] [[]] (by simp)
+  have hcr : ∀ B r, cmpsRow B r jr.cmps = true := by intro B r; simp [hc, cmpsRow]
+  unfold compileJR rowsDerive
+  simp only [hcr, ite_true, hB]
+  cases hm : jr.out.mapM (outF (legsB [] jr.legs)) with
+  | none =>
+    simp only [evF_const]
+    congr 2
+    rw [eq_comm, List.map_eq_nil_iff, List.filterMap_eq_nil_iff]
+    intro r _
+    simp [out_none _ r _ hm]
+  | some fs =>
+    have key : ∀ (rows : List (List String)), (∀ r ∈ rows, r.length = (legsB [] jr.legs).length) →
+        (rows.map row).mapM (evF (.comp (.prim "apndl") (.pair (.const (.a jr.head)) (listF fs)))) =
+          some ((rows.filterMap fun r => (jr.out.mapM (outVal (legsB [] jr.legs) r)).map (jr.head, ·)).map Fact.obj) := by
+      intro rows
+      induction rows with
+      | nil => intro _; rfl
+      | cons r rows ih =>
+        intro hr
+        obtain ⟨vs, hv, hf⟩ := out_some _ r (hr r (by simp)) jr.out fs hm
+        have he : evF (.comp (.prim "apndl") (.pair (.const (.a jr.head)) (listF fs))) (row r) =
+            some (Fact.obj (jr.head, vs)) := by
+          simp [evF_comp, evF_pair, evF_const, evF_listF, hf, evF_prim, prim_apndl, Fact.obj]
+        simp [List.mapM_cons, he, ih (fun r' hr' => hr r' (by simp [hr'])), hv]
+    rw [evF_comp, evF_comp, evF_comp, hstart, Option.bind_some, hev, Option.bind_some, stObj, sel1,
+      Option.bind_some, evF_alpha, key _ hlen]
+    rfl
+
+end Core.JoinForm

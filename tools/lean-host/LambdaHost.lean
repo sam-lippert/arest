@@ -35,6 +35,7 @@ import LambdaHost.Core.DedupRuns
 import LambdaHost.Core.Root
 import LambdaHost.Core.Readings
 import LambdaHost.Core.Join
+import LambdaHost.Core.JoinForm
 import LambdaHost.Core.Grant
 import LambdaHost.Core.Controls
 import LambdaHost.Core.Represent

@@ -11,11 +11,13 @@ not bind), or an "iff". The lexer is not proved: it is the boundary between a fi
   CENSUS_DUMP=all ...             also prints every refused sentence
   CENSUS_DUMP=joins ...           also prints each bound rule that does not compile to a join, with the readings in it
                                   no fact type declares, as a JOIN line
+  CENSUS_DUMP=lambda ...          also prints each compiled rule's emitted form (Core.JoinForm.compileJR) as lambda
   CENSUS_TIME=1 ...               also prints, to stderr, the time taken to parse and to compile the schema
 
 The schema is computed by Core.schemaOfFast, proved the same as Core.schemaOf.
 -/
-import LambdaHost.Core.Join
+import LambdaHost.Core.JoinForm
+import LambdaHost.Core.Emit
 open Verbalization
 
 namespace Census
@@ -348,5 +350,10 @@ def main (args : List String) : IO UInt32 := do
           IO.println s!"JOIN\t{s}\t[{" | ".intercalate (miss.map fun a => " ".intercalate a.r.words)}]"
       | _ => pure ()
   IO.println s!"bound rules as joins: {js.length} of {drs.length} (the rest name a reading no fact type declares); {jok.length} said and safe, {neg.length} with a denied leg, {(js.filter (·.1)).length} iff"
+  let forms := js.filter fun p => p.2.cmps.isEmpty
+  let text := forms.map fun p => (Core.JoinForm.compileJR p.2).lambda
+  IO.println s!"emitted as forms: {forms.length} of {js.length} (the rest compare values), {text.foldl (· + ·.length) 0} bytes of lambda"
+  if dump == some "lambda" then
+    for p in forms, t in text do IO.println s!"LAMBDA\t{p.2.head}\t{t}"
   for s in dumped do IO.println s!"DUMP	{s}"
   return 0
