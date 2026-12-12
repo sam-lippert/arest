@@ -3,18 +3,21 @@ import LambdaHost.Core.JoinCore
 import LambdaHost.Finiteness
 /-
 A DERIVATION ROUND IS LEMMA 1'S OPERATOR. The core's round (stepSpec: the population followed by every rule's derived
-facts) keeps what it is given, derives no fewer facts from more, and stays among the candidates: the population's facts
-and each rule's head over the population's values and the values its consequent names, since a derived fact takes
-each value from a fact already there or from the rule itself. That holds for a rule whose legs are said and whose
-consequent's variables each occur in a leg (Join.Ok); a denied leg derives fewer facts from more, so rules with one are
-run the same way but are not this operator. So it is an Operator of LambdaHost.Finiteness over those candidates (stepOp), and the paper's Lemma 1 applies.
+facts) keeps what it is given and stays among the candidates: the population's facts and each rule's head over the
+population's values and the values its consequent names, since a derived fact takes each value from a fact already
+there or from the rule itself (Join.derive_vals). A rule's denied leg derives fewer facts from more of its fact type,
+so where every denied leg's fact type is one no rule derives (Join.DeniedFixed) the rules leave that fact type as the
+population has it (iterSpec_underived), and a round that reads each denied fact type from the population it started
+from (stepAt) derives what a round does over every iterate (iter_stepAt) and is monotone. So it is an Operator of
+LambdaHost.Finiteness over those candidates (stepAtOp), and the paper's Lemma 1 applies.
 
 iterSpec_least: every number of rounds gives a population below every set above the start that a round leaves as it
-is, so one that a round leaves as it is, as sets, is the least model of the rules; and from `rounds` on, the number of
-distinct candidates, every iterate is one (iterSpec_fixed). A host need not run `rounds` rounds: it may stop at the
-first round that adds no new fact, and what it commits is then the least model. `rounds` is the bound that such a round
-comes; the iteration as specified appends a round's facts rather than taking their union, so a host that runs it to
-the bound carries repeats it does not need.
+is and that holds, of each fact type a rule denies, only the start's facts; so one that a round leaves as it is, as
+sets, is the least such model of the rules, and where every leg is said it is the least model. From `rounds` on, the
+number of distinct candidates, every iterate is one (iterSpec_fixed). A host need not run `rounds` rounds: it may stop
+at the first round that adds no new fact, and what it commits is then that model. `rounds` is the bound that such a
+round comes; the iteration as specified appends a round's facts rather than taking their union, so a host that runs it
+to the bound carries repeats it does not need.
 -/
 namespace Core
 open Finiteness
@@ -40,13 +43,6 @@ theorem mem_stepSpec {R : List Join.JRule} {P : List Fact} {x : Fact} :
     x ∈ stepSpec R P ↔ x ∈ P ∨ ∃ r ∈ R, x ∈ Join.derive P r := by
   simp [stepSpec, List.mem_append, List.mem_flatMap]
 
-theorem stepSpec_monotone (R : List Join.JRule) (hok : Join.Ok R) (s t : List Fact) (h : Sub s t) :
-    Sub (stepSpec R s) (stepSpec R t) := by
-  intro x hx
-  rcases mem_stepSpec.mp hx with hx | ⟨r, hr, hd⟩
-  · exact mem_stepSpec.mpr (Or.inl (h x hx))
-  · exact mem_stepSpec.mpr (Or.inr ⟨r, hr, Join.derive_mono (hok r hr).1 (hok r hr).2 h x hd⟩)
-
 /-- The candidates hold no value a candidate may not. -/
 theorem vals_cand (R : List Join.JRule) (P : List Fact) {v : String} (h : v ∈ vals (cand R P)) : v ∈ cvals R P := by
   obtain ⟨f, hf, hv⟩ := mem_vals.mp h
@@ -58,51 +54,6 @@ theorem vals_cand (R : List Join.JRule) (P : List Fact) {v : String} (h : v ∈ 
     rcases hv with rfl | rfl
     · exact ha
     · exact hc
-
-theorem ev_mem_of_vars {σ : Nat → String} : ∀ {as : List Join.Arg} {i : Nat}, i ∈ Join.vars as →
-    σ i ∈ as.map (Join.ev σ)
-  | [], _, h => by simp [Join.vars] at h
-  | a :: as, i, h => by
-    cases a with
-    | var j =>
-      simp only [Join.vars, List.filterMap_cons, List.mem_cons] at h
-      rcases h with rfl | h
-      · simp [Join.ev]
-      · exact List.mem_cons_of_mem _ (ev_mem_of_vars h)
-    | val c =>
-      simp only [Join.vars, List.filterMap_cons] at h
-      exact List.mem_cons_of_mem _ (ev_mem_of_vars h)
-
-theorem stepSpec_bounded (R : List Join.JRule) (hok : Join.Ok R) (hR : RulesWF R) (P s : List Fact)
-    (h : Sub s (cand R P)) : Sub (stepSpec R s) (cand R P) := by
-  intro x hx
-  rcases mem_stepSpec.mp hx with hx | ⟨r, hr, hd⟩
-  · exact h x hx
-  · obtain ⟨σ, hl, _, rfl⟩ := (Join.mem_derive (hok r hr).1 (hok r hr).2 x).mp hd
-    have hv : ∀ a ∈ r.out, Join.ev σ a ∈ cvals R P := by
-      intro a ha
-      cases a with
-      | var i =>
-        obtain ⟨l, hlm, hil⟩ := (hok r hr).2.1 i (by
-          simp only [Join.vars, List.mem_filterMap]; exact ⟨_, ha, rfl⟩)
-        exact vals_cand R P (mem_vals.mpr ⟨_, h _ (hl l hlm), ev_mem_of_vars hil⟩)
-      | val c =>
-        simp only [cvals, List.mem_eraseDups, List.mem_append, List.mem_flatMap]
-        exact Or.inr ⟨r, hr, by simp only [outVals, List.mem_filterMap]; exact ⟨_, ha, rfl⟩⟩
-    have h2 := (hR r hr).2
-    match hout : r.out, h2 with
-    | [a, c], _ =>
-      rw [hout] at hv
-      simp only [List.map_cons, List.map_nil, cand, List.mem_eraseDups, List.mem_append, List.mem_flatMap,
-        List.mem_map]
-      exact Or.inr ⟨r, hr, Join.ev σ a, hv a (by simp), Join.ev σ c, hv c (by simp), rfl⟩
-
-/-- A derivation round as Lemma 1's operator over the candidates of a population. -/
-def stepOp (R : List Join.JRule) (hok : Join.Ok R) (hR : RulesWF R) (P : List Fact) : Operator (cand R P) where
-  F := stepSpec R
-  inflationary := fun _ _ hx => mem_stepSpec.mpr (Or.inl hx)
-  monotone := stepSpec_monotone R hok
-  bounded := stepSpec_bounded R hok hR P
 
 theorem iterSpec_iter (R : List Join.JRule) (P : List Fact) : ∀ n, iterSpec R n P = iter (stepSpec R) n P
   | 0 => rfl
@@ -116,20 +67,169 @@ def rounds (R : List Join.JRule) (P : List Fact) : Nat := (cand R P).length
 theorem sub_cand (R : List Join.JRule) (P : List Fact) : Sub P (cand R P) := fun x hx => by
   simp only [cand, List.mem_eraseDups, List.mem_append]; exact Or.inl hx
 
+/-- Whether a rule denies facts of a fact type. -/
+def deniedFT (R : List Join.JRule) (ft : String) : Bool := R.any fun r => r.legs.any fun l => l.neg && l.ft == ft
+
+theorem deniedFT_of {R : List Join.JRule} {r : Join.JRule} (hr : r ∈ R) {l : Join.Leg} (hl : l ∈ r.legs)
+    (hn : l.neg = true) : deniedFT R l.ft = true := by
+  simp only [deniedFT, List.any_eq_true, Bool.and_eq_true, beq_iff_eq]
+  exact ⟨r, hr, l, hl, hn, rfl⟩
+
+/-- s, with the facts of each denied fact type taken from P instead: what a round of stepAt reads. -/
+def freeze (R : List Join.JRule) (P s : List Fact) : List Fact :=
+  s.filter (fun f => !deniedFT R f.1) ++ P.filter (fun f => deniedFT R f.1)
+
+/-- A round that reads each denied fact type from P: Lemma 1's operator for rules with denied legs. -/
+def stepAt (R : List Join.JRule) (P s : List Fact) : List Fact := s ++ R.flatMap (Join.derive (freeze R P s))
+
+theorem mem_freeze {R : List Join.JRule} {P s : List Fact} {f : Fact} :
+    f ∈ freeze R P s ↔ (f ∈ s ∧ deniedFT R f.1 = false) ∨ (f ∈ P ∧ deniedFT R f.1 = true) := by
+  simp [freeze, List.mem_append, List.mem_filter]
+
+theorem freeze_denied {R : List Join.JRule} {P s : List Fact} :
+    ∀ r ∈ R, ∀ l ∈ r.legs, l.neg = true → ∀ v, (l.ft, v) ∈ freeze R P s → (l.ft, v) ∈ P := by
+  intro r hr l hl hn v hv
+  rcases mem_freeze.mp hv with ⟨_, h⟩ | ⟨h, _⟩
+  · rw [deniedFT_of hr hl hn] at h; cases h
+  · exact h
+
+theorem stepAt_monotone (R : List Join.JRule) (P s t : List Fact) (h : Sub s t) : Sub (stepAt R P s) (stepAt R P t) := by
+  intro x hx
+  simp only [stepAt, List.mem_append, List.mem_flatMap] at hx ⊢
+  rcases hx with hx | ⟨r, hr, hd⟩
+  · exact Or.inl (h x hx)
+  · refine Or.inr ⟨r, hr, Join.derive_mono_denied ?_ ?_ x hd⟩
+    · intro f hf
+      rcases mem_freeze.mp hf with ⟨h1, h2⟩ | h1
+      · exact mem_freeze.mpr (Or.inl ⟨h _ h1, h2⟩)
+      · exact mem_freeze.mpr (Or.inr h1)
+    · intro l hl hn v hv
+      exact mem_freeze.mpr (Or.inr ⟨freeze_denied r hr l hl hn v hv, deniedFT_of hr hl hn⟩)
+
+theorem stepAt_bounded (R : List Join.JRule) (hR : RulesWF R) (P s : List Fact) (h : Sub s (cand R P)) :
+    Sub (stepAt R P s) (cand R P) := by
+  intro x hx
+  simp only [stepAt, List.mem_append, List.mem_flatMap] at hx
+  rcases hx with hx | ⟨r, hr, hd⟩
+  · exact h x hx
+  · have hv : ∀ y ∈ x.2, y ∈ cvals R P := by
+      intro y hy
+      rcases Join.derive_vals hd y hy with ⟨g, hg, hyg⟩ | hy
+      · have hgc : g ∈ cand R P := by
+          rcases mem_freeze.mp hg with ⟨hg, _⟩ | ⟨hg, _⟩
+          · exact h g hg
+          · exact sub_cand R P g hg
+        exact vals_cand R P (mem_vals.mpr ⟨g, hgc, hyg⟩)
+      · simp only [cvals, List.mem_eraseDups, List.mem_append, List.mem_flatMap]
+        exact Or.inr ⟨r, hr, by simp only [outVals, List.mem_filterMap]; exact ⟨_, hy, rfl⟩⟩
+    obtain ⟨h1, h2⟩ := derive_shape hd
+    rw [(hR r hr).2] at h2
+    obtain ⟨ft, vs⟩ := x
+    simp only at h1 h2 hv
+    subst h1
+    match vs, h2 with
+    | [a, c], _ =>
+      simp only [cand, List.mem_eraseDups, List.mem_append, List.mem_flatMap, List.mem_map]
+      exact Or.inr ⟨r, hr, a, hv a (by simp), c, hv c (by simp), rfl⟩
+
+/-- A derivation round that reads each denied fact type from P, as Lemma 1's operator over P's candidates. -/
+def stepAtOp (R : List Join.JRule) (hR : RulesWF R) (P : List Fact) : Operator (cand R P) where
+  F := stepAt R P
+  inflationary := fun _ _ hx => List.mem_append_left _ hx
+  monotone := stepAt_monotone R P
+  bounded := stepAt_bounded R hR P
+
+theorem sub_stepSpec (R : List Join.JRule) (s : List Fact) : Sub s (stepSpec R s) := fun _ hx =>
+  mem_stepSpec.mpr (Or.inl hx)
+
+theorem sub_iterSpec (R : List Join.JRule) (P : List Fact) : ∀ n, Sub P (iterSpec R n P)
+  | 0 => Sub.refl P
+  | n + 1 => by rw [iterSpec_iter] at *; exact Sub.trans (by rw [← iterSpec_iter]; exact sub_iterSpec R P n) (sub_stepSpec R _)
+
+/-- The rules leave each fact type no rule derives as P has it. -/
+theorem iterSpec_underived (R : List Join.JRule) (P : List Fact) {ft : String} (hft : ∀ r ∈ R, r.head ≠ ft) :
+    ∀ n v, (ft, v) ∈ iterSpec R n P → (ft, v) ∈ P
+  | 0, _, h => h
+  | n + 1, v, h => by
+    rw [iterSpec_iter] at h
+    rcases mem_stepSpec.mp h with h | ⟨r, hr, hd⟩
+    · rw [← iterSpec_iter] at h; exact iterSpec_underived R P hft n v h
+    · exact absurd (derive_shape hd).1.symm (hft r hr)
+
+theorem iterSpec_denied (R : List Join.JRule) (hok : Join.DeniedFixed R) (P : List Fact) (n : Nat) :
+    ∀ f ∈ iterSpec R n P, deniedFT R f.1 = true → f ∈ P := by
+  rintro ⟨ft, v⟩ hf hd
+  simp only [deniedFT, List.any_eq_true, Bool.and_eq_true, beq_iff_eq] at hd
+  obtain ⟨r, hr, l, hl, hn, rfl⟩ := hd
+  exact iterSpec_underived R P (fun r' hr' => hok r hr l hl hn r' hr') n v hf
+
+/-- Over the iterates, a round that reads each denied fact type from P derives what a round does. -/
+theorem iter_stepAt (R : List Join.JRule) (hok : Join.DeniedFixed R) (P : List Fact) : ∀ n,
+    Sub (iter (stepAt R P) n P) (iterSpec R n P) ∧ Sub (iterSpec R n P) (iter (stepAt R P) n P)
+  | 0 => ⟨Sub.refl P, Sub.refl P⟩
+  | n + 1 => by
+    obtain ⟨hA, hB⟩ := iter_stepAt R hok P n
+    have hden := iterSpec_denied R hok P n
+    have hPB := sub_iterSpec R P n
+    have hFB : Sub (freeze R P (iter (stepAt R P) n P)) (iterSpec R n P) := by
+      intro f hf
+      rcases mem_freeze.mp hf with ⟨hf, _⟩ | ⟨hf, _⟩
+      · exact hA f hf
+      · exact hPB f hf
+    have hBF : Sub (iterSpec R n P) (freeze R P (iter (stepAt R P) n P)) := by
+      intro f hf
+      cases hd : deniedFT R f.1 with
+      | false => exact mem_freeze.mpr (Or.inl ⟨hB f hf, hd⟩)
+      | true => exact mem_freeze.mpr (Or.inr ⟨hden f hf hd, hd⟩)
+    show Sub (stepAt R P (iter (stepAt R P) n P)) (iterSpec R (n + 1) P) ∧
+      Sub (iterSpec R (n + 1) P) (stepAt R P (iter (stepAt R P) n P))
+    rw [iterSpec_iter, show iter (stepSpec R) (n + 1) P = stepSpec R (iter (stepSpec R) n P) from rfl,
+      ← iterSpec_iter]
+    constructor
+    · intro x hx
+      simp only [stepAt, List.mem_append, List.mem_flatMap] at hx
+      rcases hx with hx | ⟨r, hr, hd⟩
+      · exact mem_stepSpec.mpr (Or.inl (hA x hx))
+      · refine mem_stepSpec.mpr (Or.inr ⟨r, hr, Join.derive_mono_denied hFB ?_ x hd⟩)
+        intro l hl hn v hv
+        exact mem_freeze.mpr (Or.inr ⟨hden _ hv (deniedFT_of hr hl hn), deniedFT_of hr hl hn⟩)
+    · intro x hx
+      rcases mem_stepSpec.mp hx with hx | ⟨r, hr, hd⟩
+      · exact List.mem_append_left _ (hB x hx)
+      · simp only [stepAt, List.mem_append, List.mem_flatMap]
+        refine Or.inr ⟨r, hr, Join.derive_mono_denied hBF ?_ x hd⟩
+        intro l hl hn v hv
+        exact hPB _ (freeze_denied r hr l hl hn v hv)
+
 /-- Every number of rounds keeps the population it started from and stays below every set above it that a round
-leaves as it is. -/
-theorem iterSpec_least (R : List Join.JRule) (hok : Join.Ok R) (hR : RulesWF R) (P : List Fact) (n : Nat) :
-    Sub P (iterSpec R n P) ∧ ∀ Q, Sub P Q → Sub (stepSpec R Q) Q → Sub (iterSpec R n P) Q := by
-  rw [iterSpec_iter]
-  refine ⟨P_sub_iter (stepOp R hok hR P) P n, fun Q hPQ hQ => ?_⟩
+leaves as it is and that holds, of each fact type a rule denies, only the facts the population holds. -/
+theorem iterSpec_least (R : List Join.JRule) (P : List Fact) (n : Nat) :
+    Sub P (iterSpec R n P) ∧ ∀ Q, Sub P Q → Join.DeniedIn R P Q → Sub (stepSpec R Q) Q → Sub (iterSpec R n P) Q := by
+  refine ⟨sub_iterSpec R P n, fun Q hPQ hD hQ => ?_⟩
   induction n with
   | zero => exact hPQ
-  | succ n ih => exact Sub.trans ((stepOp R hok hR P).monotone _ _ ih) hQ
+  | succ n ih =>
+    rw [iterSpec_iter, show iter (stepSpec R) (n + 1) P = stepSpec R (iter (stepSpec R) n P) from rfl,
+      ← iterSpec_iter]
+    intro x hx
+    rcases mem_stepSpec.mp hx with hx | ⟨r, hr, hd⟩
+    · exact ih x hx
+    · refine hQ x (mem_stepSpec.mpr (Or.inr ⟨r, hr, Join.derive_mono_denied ih ?_ x hd⟩))
+      intro l hl hn v hv
+      exact sub_iterSpec R P n _ (hD r hr l hl hn v hv)
 
 /-- From the bound on, every number of rounds gives a population a round leaves as it is (Lemma 1). -/
-theorem iterSpec_fixed (R : List Join.JRule) (hok : Join.Ok R) (hR : RulesWF R) (P : List Fact) (n : Nat)
+theorem iterSpec_fixed (R : List Join.JRule) (hok : Join.DeniedFixed R) (hR : RulesWF R) (P : List Fact) (n : Nat)
     (hn : rounds R P ≤ n) : Sub (stepSpec R (iterSpec R n P)) (iterSpec R n P) := by
-  rw [iterSpec_iter]
-  exact fixed_from (stepOp R hok hR P) P _ (fixed_at_length (stepOp R hok hR P) P (sub_cand R P)) n hn
+  have hfix := fixed_from (stepAtOp R hR P) P _ (fixed_at_length (stepAtOp R hR P) P (sub_cand R P)) n hn
+  obtain ⟨hA, hB⟩ := iter_stepAt R hok P n
+  intro x hx
+  have h1 : x ∈ iterSpec R (n + 1) P := by
+    rw [iterSpec_iter, show iter (stepSpec R) (n + 1) P = stepSpec R (iter (stepSpec R) n P) from rfl,
+      ← iterSpec_iter]; exact hx
+  have h2 : x ∈ stepAt R P (iter (stepAt R P) n P) := by
+    obtain ⟨_, hB1⟩ := iter_stepAt R hok P (n + 1)
+    exact hB1 x h1
+  exact hA x (hfix x h2)
 
 end Core

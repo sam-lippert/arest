@@ -14,9 +14,10 @@ Every well-formed schema is read back from its own description (readC?_describeC
 The app is what an accepted schema population compiles to (createF of what was read): run by lambda's own mu over
 lambda/base's definitions, it commits exactly the derived population when that validates and otherwise answers the
 population as it was (app_from_facts). Run with as many rounds as there are candidate facts, the population it commits
-is below every set above the population and the input that a round leaves as it is, so where a round adds nothing to
-it, it is the least model of the rules, and from the bound Lemma 1 counts from the facts on it is always one
-(app_from_facts_least). Nothing of the app is given but facts: its schema is read off them, its command is compiled
+is below every set above the population and the input that a round leaves as it is and that holds, of each fact type
+a rule denies, only their facts; so where a round adds nothing to it, it is the least such model of the rules, the
+least model where every leg is said, and from the bound Lemma 1 counts from the facts on it is always one, where every
+denied leg's fact type is one no rule derives (app_from_facts_least). Nothing of the app is given but facts: its schema is read off them, its command is compiled
 from what was read, and the evaluator is the one the hosts run.
 
 Each element of the schema is named by its index among its kind, written as a numeral (Nat.repr), and every fact about
@@ -327,18 +328,19 @@ theorem app_from_facts (reg : Reg) (Q : List Fact) (S : CSchema) (hQ : readC? Q 
 lambda's own mu for any number of rounds, answers Theorem 1's answer; the population that answer commits, where it
 commits, holds the population and the input and lies below every set above them that a round leaves as it is, so where
 a round adds nothing to it it is the least model of the schema's rules, and from the bound Lemma 1 counts on it always
-is one: that, for rules whose legs are said and whose consequent's variables each occur in a leg (Join.Ok). Every
+is one: that, where every denied leg's fact type is one no rule derives (Join.DeniedFixed), the sets compared being
+those that hold, of each fact type a rule denies, only the population's and the input's facts. Every
 well-formed schema's description is accepted (readC?_describeC), so no app is out of its reach. -/
 theorem app_from_facts_least (reg : Reg) (Q : List Fact) (S : CSchema) (hQ : readC? Q = some S) (n : Nat)
-    (P I : List Fact) (h : AllBin (P ++ I)) (hok : Join.Ok S.rules) :
+    (P I : List Fact) (h : AllBin (P ++ I)) (hok : Join.DeniedFixed S.rules) :
     let M := iterSpec S.rules n (P ++ I)
     Den coreTable reg (createF S n).toV (Obj.q [popObj P, popObj I]).toV = some (createSpec S n P I).toV ∧
       createSpec S n P I = (if validSpec S M then Obj.q [popObj M, T] else Obj.q [popObj P, F]) ∧
       Finiteness.Sub (P ++ I) M ∧
-      (∀ Q', Finiteness.Sub (P ++ I) Q' → Finiteness.Sub (stepSpec S.rules Q') Q' → Finiteness.Sub M Q') ∧
+      (∀ Q', Finiteness.Sub (P ++ I) Q' → Join.DeniedIn S.rules (P ++ I) Q' → Finiteness.Sub (stepSpec S.rules Q') Q' →
+        Finiteness.Sub M Q') ∧
       (rounds S.rules (P ++ I) ≤ n → Finiteness.Sub (stepSpec S.rules M) M) :=
-  ⟨app_from_facts reg Q S hQ n P I h, rfl, (iterSpec_least S.rules hok (readC?_sound hQ).2.2.2.2 (P ++ I) n).1,
-    (iterSpec_least S.rules hok (readC?_sound hQ).2.2.2.2 (P ++ I) n).2,
+  ⟨app_from_facts reg Q S hQ n P I h, rfl, (iterSpec_least S.rules (P ++ I) n).1, (iterSpec_least S.rules (P ++ I) n).2,
     iterSpec_fixed S.rules hok (readC?_sound hQ).2.2.2.2 (P ++ I) n⟩
 
 end Core

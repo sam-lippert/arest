@@ -12,6 +12,7 @@ not bind), or an "iff". The lexer is not proved: it is the boundary between a fi
   CENSUS_DUMP=joins ...           also prints each bound rule that does not compile to a join, with the readings in it
                                   no fact type declares, as a JOIN line
   CENSUS_DUMP=lambda ...          also prints each compiled rule's emitted form (Core.JoinForm.compileJR) as lambda
+  CENSUS_DUMP=heads ...           also prints each bound rule's consequent reading, after whether it is declared derived only
   CENSUS_TIME=1 ...               also prints, to stderr, the time taken to parse and to compile the schema
 
 The schema is computed by Core.schemaOfFast, proved the same as Core.schemaOf.
@@ -343,6 +344,8 @@ def main (args : List String) : IO UInt32 := do
   for (k, n, e) in bad.toList.toArray.qsort (fun a b => a.2.1 > b.2.1) do
     IO.println s!"  {n}\t{k}\n\t\t{e.take 160}"
   IO.println s!"\ncompiled by the core: {sch.ucs.length} uniqueness, {sch.mcs.length} mandatory, {sch.rules.length} join rules"
+  let ar := (Core.declared objs.toList).map fun r => r.mids.length + 1
+  IO.println s!"declared fact types by arity: {(List.range 6).map fun k => (k, (ar.filter (· == k)).length)}, more {(ar.filter (· > 5)).length}"
   if timed then IO.eprintln s!"schema {(← IO.monoMsNow) - t0} ms"
   let drs := objs.toList.filter fun o => match o with | .drule .. => true | _ => false
   let js := drs.filterMap (Core.Join.jruleOf objs.toList)
@@ -353,6 +356,9 @@ def main (args : List String) : IO UInt32 := do
     | _ => false
   let rj := js.filter fun p => Core.roundJoin p.2
   IO.println s!"joins over a consequent declared derived only: {dOnly.length}; binary with no comparison: {rj.length}"
+  let sr := sch.rules
+  let srNeg := sr.filter fun r => !Core.Join.positiveB r
+  IO.println s!"the core's join rules: {sr.length - srNeg.length} with every leg said, {srNeg.length} with a denied leg over a fact type no rule derives"
   if dump == some "heads" then
     for o in drs do
       match o with

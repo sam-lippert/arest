@@ -21,12 +21,15 @@ rest contribute nothing to the app here:
   - a rule whose consequent is a declared derived binary fact type, not also declared asserted, compiled to a join
     (Join.jruleOf): each antecedent a leg, said or denied, its role terms the join's variables and its quoted values
     selections, where no antecedent compares two values; and a rule over bare nouns whose two said antecedents chain
-    the consequent's nouns in either order (A q C if A p B and B r C, or if B r C and A p B). "if" and "if and only
-    if" derive alike; the least model is the root's where every leg is said and every consequent variable is in one.
+    the consequent's nouns in either order (A q C if A p B and B r C, or if B r C and A p B). Of those, the rules kept
+    are those whose denied antecedents each read a fact type no rule compiled derives (keepFixed), so what a rule
+    denies is the population's while the rules run and the root's model is theirs. "if" and "if and only if" derive
+    alike.
 Of a frequency only the uniqueness or mandatory it implies is compiled, not its counts. A sentence in a reading no
 fact-type sentence declares (an inverse reading among them, and a quantifier over a reading whose role binds a hyphened
 adjective, which Proposition 1 does not cover either), a deontic sentence, a ring, a value, subtype or choice constraint, a rule that compares values, a rule over bare nouns of other shape, a rule over an
-asserted consequent (a subset or equality constraint that rejects rather than fills), and a fact type of other arity are
+asserted consequent (a subset or equality constraint that rejects rather than fills), a rule denying a fact type a
+rule derives, and a fact type of other arity are
 not yet compiled by the core, so the theorem here is silent about them.
 -/
 namespace Core
@@ -107,11 +110,25 @@ def ruleOf (objs : List Verbalization.Obj) : Verbalization.Obj → List Join.JRu
     | none => []
   | _ => []
 
+/-- The rules whose denied legs each read a fact type none of the rules derives: what a denied leg denies is then the
+population's, fixed while the rules run. -/
+def keepFixed (C : List Join.JRule) : List Join.JRule :=
+  C.filter fun r => r.legs.all fun l => !l.neg || C.all fun r' => r'.head != l.ft
+
+theorem mem_keepFixed {C : List Join.JRule} {r : Join.JRule} (h : r ∈ keepFixed C) : r ∈ C :=
+  (List.mem_filter.mp h).1
+
+theorem keepFixed_fixed (C : List Join.JRule) : Join.DeniedFixed (keepFixed C) := by
+  intro r hr l hl hn r' hr' heq
+  have h := List.all_eq_true.mp (List.mem_filter.mp hr).2 l hl
+  simp only [hn, Bool.not_true, Bool.false_or, List.all_eq_true, bne_iff_ne, ne_eq] at h
+  exact h r' (mem_keepFixed hr') heq
+
 /-- The schema the objects parsed say. -/
 def schemaOf (objs : List Verbalization.Obj) : CSchema where
   ucs := objs.flatMap (ucOf objs)
   mcs := objs.flatMap (mcOf objs)
-  rules := objs.flatMap (ruleOf objs)
+  rules := keepFixed (objs.flatMap (ruleOf objs))
 
 /-! ### The schema computed once over the corpus
 
@@ -186,7 +203,8 @@ def ruleOfD (ds : List BReading) (objs : List Verbalization.Obj) : Verbalization
 def schemaOfFast (objs : List Verbalization.Obj) : CSchema :=
   let ds := declared objs
   let rt := roleTable ds objs
-  { ucs := objs.flatMap (ucOfD ds), mcs := objs.flatMap (mcOfD ds (playedIn rt)), rules := objs.flatMap (ruleOfD ds objs) }
+  { ucs := objs.flatMap (ucOfD ds), mcs := objs.flatMap (mcOfD ds (playedIn rt)),
+    rules := keepFixed (objs.flatMap (ruleOfD ds objs)) }
 
 theorem schemaOfFast_eq (objs : List Verbalization.Obj) : schemaOfFast objs = schemaOf objs := by
   have hu : ucOfD (declared objs) = ucOf objs := by
@@ -234,7 +252,7 @@ theorem schemaOf_WF (objs : List Verbalization.Obj) : WF (schemaOf objs) := by
         exact rolesOf_lt objs _ o' fp h'
       · simp at hm
     · simp at hm
-  · obtain ⟨o, _, hr⟩ := List.mem_flatMap.mp hr
+  · obtain ⟨o, _, hr⟩ := List.mem_flatMap.mp (mem_keepFixed hr)
     unfold ruleOf at hr
     split at hr
     · split at hr
@@ -282,11 +300,12 @@ theorem mapM_primary (S : Segmenter) :
 
 /-- The root from readings. Sentences that parse, under any segmentation Proposition 1 admits, give a schema
 population that is accepted and read back as their schema; compiled, that app runs under lambda's own mu to Theorem
-1's answer and commits the least model of its rules, as the root says; and the sentences' primary readings parse to
+1's answer and commits the least model of its rules among the populations that hold, of each fact type a rule
+denies, only the facts given, as the root says; and the sentences' primary readings parse to
 the same objects, so a reading and its primary reading give one app. -/
 theorem app_from_readings (S : Segmenter) (reg : Reg) (ts : List (List Verbalization.Tok))
     (objs : List Verbalization.Obj) (hp : ts.mapM (Verbalization.parse S) = some objs) (n : Nat)
-    (P I : List Fact) (h : AllBin (P ++ I)) (hok : Join.Ok (schemaOf objs).rules) :
+    (P I : List Fact) (h : AllBin (P ++ I)) :
     let Sch := schemaOf objs
     let M := iterSpec Sch.rules n (P ++ I)
     readC? (describeC Sch) = some Sch ∧
@@ -294,10 +313,11 @@ theorem app_from_readings (S : Segmenter) (reg : Reg) (ts : List (List Verbaliza
       Den coreTable reg (createF Sch n).toV (Obj.q [popObj P, popObj I]).toV = some (createSpec Sch n P I).toV ∧
       createSpec Sch n P I = (if validSpec Sch M then Obj.q [popObj M, T] else Obj.q [popObj P, F]) ∧
       Finiteness.Sub (P ++ I) M ∧
-      (∀ Q', Finiteness.Sub (P ++ I) Q' → Finiteness.Sub (stepSpec Sch.rules Q') Q' → Finiteness.Sub M Q') ∧
+      (∀ Q', Finiteness.Sub (P ++ I) Q' → Join.DeniedIn Sch.rules (P ++ I) Q' → Finiteness.Sub (stepSpec Sch.rules Q') Q' →
+        Finiteness.Sub M Q') ∧
       (rounds Sch.rules (P ++ I) ≤ n → Finiteness.Sub (stepSpec Sch.rules M) M) :=
   ⟨readC?_schemaOf objs, mapM_primary S ts objs hp,
-    app_from_facts_least reg _ _ (readC?_schemaOf objs) n P I h hok⟩
+    app_from_facts_least reg _ _ (readC?_schemaOf objs) n P I h (keepFixed_fixed _)⟩
 
 /-- The same over the precursor's segmentation: the vocabulary's declared nouns, longest first. -/
 theorem app_from_readings_vocabulary (V : List Words) (reg : Reg) (ts : List (List Verbalization.Tok))

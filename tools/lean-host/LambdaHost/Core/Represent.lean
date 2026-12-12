@@ -423,23 +423,31 @@ theorem admit_refuses (S Δ : CSchema) (n : Nat) (P I : List Fact) :
     admitExt S Δ n P I = none ↔ admitB S Δ n P I = false := by
   unfold admitExt; cases admitB S Δ n P I <;> simp
 
-/-- A round with more rules over more facts derives more. -/
-theorem step_rules_mono (R R' : List Join.JRule) (hok : Join.Ok R) (Q Q' : List Fact) (h : Finiteness.Sub Q Q') :
-    Finiteness.Sub (stepSpec R Q) (stepSpec (R ++ R') Q') := by
+/-- A round with more rules over more facts derives more, where of each fact type a rule denies the more facts hold
+no more. -/
+theorem step_rules_mono (R R' : List Join.JRule) (Q Q' : List Fact) (h : Finiteness.Sub Q Q')
+    (hd : Join.DeniedIn R Q Q') : Finiteness.Sub (stepSpec R Q) (stepSpec (R ++ R') Q') := by
   intro x hx
-  rcases mem_stepSpec.mp hx with hx | ⟨r, hr, hd⟩
+  rcases mem_stepSpec.mp hx with hx | ⟨r, hr, hdr⟩
   · exact mem_stepSpec.mpr (Or.inl (h _ hx))
-  · exact mem_stepSpec.mpr (Or.inr ⟨r, List.mem_append_left _ hr, Join.derive_mono (hok r hr).1 (hok r hr).2 h x hd⟩)
+  · exact mem_stepSpec.mpr (Or.inr ⟨r, List.mem_append_left _ hr,
+      Join.derive_mono_denied h (fun l hl hn v hv => hd r hr l hl hn v hv) x hdr⟩)
 
-theorem iter_rules_mono (R R' : List Join.JRule) (hok : Join.Ok R) : ∀ (n : Nat) (P : List Fact),
+/-- More rules derive more, where no rule of either derives a fact type a rule denies. -/
+theorem iter_rules_mono (R R' : List Join.JRule) (hok : Join.DeniedFixed (R ++ R')) : ∀ (n : Nat) (P : List Fact),
     Finiteness.Sub (iterSpec R n P) (iterSpec (R ++ R') n P)
   | 0, _ => fun _ hx => hx
-  | n + 1, P => step_rules_mono R R' hok _ _ (iter_rules_mono R R' hok n P)
+  | n + 1, P => by
+    show Finiteness.Sub (stepSpec R (iterSpec R n P)) (stepSpec (R ++ R') (iterSpec (R ++ R') n P))
+    refine step_rules_mono R R' _ _ (iter_rules_mono R R' hok n P) ?_
+    intro r hr l hl hn v hv
+    exact sub_iterSpec R P n _ (iterSpec_underived (R ++ R') P
+      (fun r' hr' => hok r (List.mem_append_left _ hr) l hl hn r' hr') n v hv)
 
 /-- Where no rule of the schema or the extension derives the designation fact type, every link the schema's app shows
 a caller, the extended app shows too: the designation is the same over both, the extended rules derive every grant
 and every mentioning fact the schema's do, derived grants included, so a caller who may read still may. -/
-theorem extend_keeps_links (S Δ : CSchema) (n : Nat) (P I : List Fact) (hok : Join.Ok S.rules)
+theorem extend_keeps_links (S Δ : CSchema) (n : Nat) (P I : List Fact) (hok : Join.DeniedFixed (extend S Δ).rules)
     (hS : NoDesign S.rules) (hΔ : NoDesign Δ.rules) (c e t : String)
     (ht : t ∈ linksSpec c (iterSpec S.rules n (P ++ I)) e) : t ∈ linksSpec c (extPop S Δ n P I) e := by
   have hE : NoDesign (extend S Δ).rules := by
@@ -461,12 +469,12 @@ forms. Where neither the schema nor the extension has a rule deriving the design
 schema's app shows a caller, the extended app shows; and where no rule of either derives a grant at all, its designation, grants and
 readers are those of the population and the input. -/
 theorem admit_commits (reg : Reg) (S Δ : CSchema) (n : Nat) (P I : List Fact) (h : AllBin (P ++ I)) (S' : CSchema)
-    (ha : admitExt S Δ n P I = some S') (hok : Join.Ok (extend S Δ).rules) :
+    (ha : admitExt S Δ n P I = some S') (hok : Join.DeniedFixed (extend S Δ).rules) :
     S' = extend S Δ ∧ WF Δ ∧ WF S' ∧
       Den coreTable reg (createF S' n).toV (Obj.q [popObj P, popObj I]).toV =
         some (Obj.q [popObj (extPop S Δ n P I), T]).toV ∧
       Finiteness.Sub (P ++ I) (extPop S Δ n P I) ∧
-      (∀ Q', Finiteness.Sub (P ++ I) Q' → Finiteness.Sub (stepSpec S'.rules Q') Q' →
+      (∀ Q', Finiteness.Sub (P ++ I) Q' → Join.DeniedIn S'.rules (P ++ I) Q' → Finiteness.Sub (stepSpec S'.rules Q') Q' →
         Finiteness.Sub (extPop S Δ n P I) Q') ∧
       Finiteness.Sub (stepSpec S'.rules (extPop S Δ n P I)) (extPop S Δ n P I) ∧
       validSpec S (extPop S Δ n P I) = true ∧ validSpec Δ (extPop S Δ n P I) = true ∧
@@ -487,14 +495,14 @@ theorem admit_commits (reg : Reg) (S Δ : CSchema) (n : Nat) (P I : List Fact) (
     have hWΔ : WF Δ :=
       ⟨fun u hu => hW.1 u (List.mem_append_right _ hu), fun m hm => hW.2.1 m (List.mem_append_right _ hm),
         fun r hr => hW.2.2 r (List.mem_append_right _ hr)⟩
-    have hl := iterSpec_least (extend S Δ).rules hok hW.2.2 (P ++ I) n
+    have hl := iterSpec_least (extend S Δ).rules (P ++ I) n
     have hsd := extend_valid S Δ (extPop S Δ n P I)
     rw [hv] at hsd
     have hb := (Bool.and_eq_true _ _).mp hsd.symm
     have hvi := (valid_iff _ _).mp hv
     refine ⟨rfl, hWΔ, hW, ?_, hl.1, hl.2, iterSpec_fixed _ hok hW.2.2 _ n hr, hb.1, hb.2, hvi.1, hvi.2,
       fun e c => represent_mu reg _ hW 0 e c _ (iter_allBin _ hW.2.2 n _ h),
-      fun hS hΔ e c t ht => extend_keeps_links S Δ n P I (fun r hr => hok r (List.mem_append_left _ hr)) hS hΔ c e t ht,
+      fun hS hΔ e c t ht => extend_keeps_links S Δ n P I hok hS hΔ c e t ht,
       fun hg => ⟨(grantRows_iter _ _ hg n).1, (grantRows_iter _ _ hg n).2, fun c => mayRead_iter _ _ hg n c⟩⟩
     rw [create_lambda reg _ hW n P I h]
     simp only [createSpec, extPop] at hv ⊢
@@ -520,12 +528,13 @@ the schema's and the extension's, admission refusing exactly where its check fai
 its rules' least model with none, shown the same way, every link kept where neither the schema's rules nor the
 extension's derive the designation fact type. -/
 theorem app_represents (reg : Reg) (Q : List Fact) (S : CSchema) (hQ : readC? Q = some S) (n : Nat)
-    (P I : List Fact) (h : AllBin (P ++ I)) (hok : Join.Ok S.rules) :
+    (P I : List Fact) (h : AllBin (P ++ I)) (hok : Join.DeniedFixed S.rules) :
     let M := iterSpec S.rules n (P ++ I)
     validSpec S M = true →
       Den coreTable reg (createF S n).toV (Obj.q [popObj P, popObj I]).toV = some (Obj.q [popObj M, T]).toV ∧
       Finiteness.Sub (P ++ I) M ∧
-      (∀ Q', Finiteness.Sub (P ++ I) Q' → Finiteness.Sub (stepSpec S.rules Q') Q' → Finiteness.Sub M Q') ∧
+      (∀ Q', Finiteness.Sub (P ++ I) Q' → Join.DeniedIn S.rules (P ++ I) Q' → Finiteness.Sub (stepSpec S.rules Q') Q' →
+        Finiteness.Sub M Q') ∧
       (rounds S.rules (P ++ I) ≤ n → Finiteness.Sub (stepSpec S.rules M) M) ∧
       (∀ e c, Den coreTable reg (reprF S 0 e c).toV (popObj M).toV = some (reprSpec S 0 e c M).toV) ∧
       (∀ e c, mayRead c M = false → linksSpec c M e = []) ∧
@@ -559,13 +568,13 @@ theorem app_represents (reg : Reg) (Q : List Fact) (S : CSchema) (hQ : readC? Q 
         (ucViol (extend S Δ) (extPop S Δ n P I) = ucViol S (extPop S Δ n P I) ++ ucViol Δ (extPop S Δ n P I) ∧
           mcViol (extend S Δ) (extPop S Δ n P I) = mcViol S (extPop S Δ n P I) ++ mcViol Δ (extPop S Δ n P I)) ∧
         (admitExt S Δ n P I = none ↔ admitB S Δ n P I = false) ∧
-        (∀ S', admitExt S Δ n P I = some S' → Join.Ok (extend S Δ).rules →
+        (∀ S', admitExt S Δ n P I = some S' → Join.DeniedFixed (extend S Δ).rules →
           S' = extend S Δ ∧ WF Δ ∧ WF S' ∧
           Den coreTable reg (createF S' n).toV (Obj.q [popObj P, popObj I]).toV =
             some (Obj.q [popObj (extPop S Δ n P I), T]).toV ∧
           Finiteness.Sub (P ++ I) (extPop S Δ n P I) ∧
-          (∀ Q', Finiteness.Sub (P ++ I) Q' → Finiteness.Sub (stepSpec S'.rules Q') Q' →
-            Finiteness.Sub (extPop S Δ n P I) Q') ∧
+          (∀ Q', Finiteness.Sub (P ++ I) Q' → Join.DeniedIn S'.rules (P ++ I) Q' →
+            Finiteness.Sub (stepSpec S'.rules Q') Q' → Finiteness.Sub (extPop S Δ n P I) Q') ∧
           Finiteness.Sub (stepSpec S'.rules (extPop S Δ n P I)) (extPop S Δ n P I) ∧
           validSpec S (extPop S Δ n P I) = true ∧ validSpec Δ (extPop S Δ n P I) = true ∧
           ucViol S' (extPop S Δ n P I) = [] ∧ mcViol S' (extPop S Δ n P I) = [] ∧

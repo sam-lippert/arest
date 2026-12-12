@@ -15,8 +15,9 @@ of the population, passes every comparison, and the fact is the consequent's arg
 rule whose legs are said and whose consequent's and comparisons' variables each occur in a leg). Evaluation (derive)
 joins leg by leg, extending partial assignments, which is what a host runs; mem_derive is what it means.
 
-So a rule is monotone in the population (derive_mono), and the rules of a schema, kept among the candidates, are an
-Operator of Lemma 1 (joinOp): its least model is the derived population, and a population is closed under the rules
+So a rule whose legs are said is monotone in the population (derive_mono), and a rule with a denied leg is monotone
+where the facts of the type it denies stay as they are (derive_mono_denied); the rules of a schema whose legs are said,
+kept among the candidates, are an Operator of Lemma 1 (joinOp): its least model is the derived population, and a population is closed under the rules
 exactly when the subset constraints have no violation (closed_iff_no_violations). The two-leg chain "A r C if A p B and
 B q C" is one such join (chain_derive). Core.Join compiles a parsed rule into a JRule; Core.JoinForm, a JRule into
 forms.
@@ -441,6 +442,145 @@ theorem derive_mono {P Q : List Fact} {r : JRule} (hp : Positive r) (hs : Safe r
   intro f hf
   obtain ⟨σ, hl, hc, rfl⟩ := (mem_derive hp hs f).mp hf
   exact (mem_derive hp hs _).mpr ⟨σ, fun l hm => h _ (hl l hm), hc, rfl⟩
+
+/-! ### A denied leg over a fact type no rule derives
+
+A denied leg derives fewer facts from more of its fact type, so a rule with one is not monotone in the population. It
+is monotone in the rest: more facts derive no fewer where, of each fact type the rule denies, the larger population
+holds no more (derive_mono_denied). And whatever its legs, a derived fact's values are values of the population's
+facts or values its consequent names (derive_vals), so the rules stay among the candidates. -/
+
+/-- Every denied leg's fact type is one no rule derives, so its population is fixed while the rules run. -/
+def DeniedFixed (R : List JRule) : Prop := ∀ r ∈ R, ∀ l ∈ r.legs, l.neg = true → ∀ r' ∈ R, r'.head ≠ l.ft
+
+/-- Of each fact type a rule denies, Q holds only facts P holds. -/
+def DeniedIn (R : List JRule) (P Q : List Fact) : Prop :=
+  ∀ r ∈ R, ∀ l ∈ r.legs, l.neg = true → ∀ v, (l.ft, v) ∈ Q → (l.ft, v) ∈ P
+
+theorem step_mono {P Q : List Fact} {l : Leg} {E E' : List Env} (hPQ : Sub P Q)
+    (hn : l.neg = true → ∀ v, (l.ft, v) ∈ Q → (l.ft, v) ∈ P) (hE : Sub E E') :
+    Sub (step P E l) (step Q E' l) := by
+  intro e he
+  cases hneg : l.neg with
+  | true =>
+    simp only [step, hneg, ↓reduceIte, List.mem_filter, List.all_eq_true] at he ⊢
+    exact ⟨hE e he.1, fun v hv => he.2 v (mem_ofType.mpr (hn hneg v (mem_ofType.mp hv)))⟩
+  | false =>
+    simp only [step, hneg, Bool.false_eq_true, ↓reduceIte, List.mem_flatMap, List.mem_filterMap] at he ⊢
+    obtain ⟨e0, he0, v, hv, hm⟩ := he
+    exact ⟨e0, hE e0 he0, v, mem_ofType.mpr (hPQ _ (mem_ofType.mp hv)), hm⟩
+
+theorem fold_mono {P Q : List Fact} (hPQ : Sub P Q) : ∀ (legs : List Leg) (E E' : List Env),
+    (∀ l ∈ legs, l.neg = true → ∀ v, (l.ft, v) ∈ Q → (l.ft, v) ∈ P) → Sub E E' →
+    Sub (legs.foldl (step P) E) (legs.foldl (step Q) E')
+  | [], _, _, _, hE => hE
+  | l :: ls, E, E', hn, hE => by
+    simp only [List.foldl_cons]
+    exact fold_mono hPQ ls _ _ (fun l' hl' => hn l' (List.mem_cons_of_mem _ hl'))
+      (step_mono hPQ (hn l (by simp)) hE)
+
+/-- More facts derive no fewer, where of each fact type the rule denies the larger holds no more. -/
+theorem derive_mono_denied {P Q : List Fact} {r : JRule} (hPQ : Sub P Q)
+    (hn : ∀ l ∈ r.legs, l.neg = true → ∀ v, (l.ft, v) ∈ Q → (l.ft, v) ∈ P) :
+    Sub (derive P r) (derive Q r) := by
+  intro f hf
+  simp only [derive, envsOf, List.mem_filterMap] at hf ⊢
+  obtain ⟨e, he, hf⟩ := hf
+  exact ⟨e, fold_mono hPQ r.legs _ _ hn (Sub.refl _) e he, hf⟩
+
+/-- Each value an assignment binds is a value of some fact of P. -/
+def Bound (P : List Fact) (e : Env) : Prop := ∀ i w, e.lookup i = some w → ∃ g ∈ P, w ∈ g.2
+
+theorem matchArg_bound {P : List Fact} {e e' : Env} {a : Arg} {v : String} {g : Fact} (hg : g ∈ P) (hv : v ∈ g.2)
+    (hb : Bound P e) (h : matchArg e a v = some e') : Bound P e' := by
+  cases a with
+  | var i =>
+    simp only [matchArg] at h
+    split at h
+    · split at h
+      · cases h; exact hb
+      · cases h
+    · cases h
+      intro j w hj
+      simp only [List.lookup] at hj
+      split at hj
+      · cases hj; exact ⟨g, hg, hv⟩
+      · exact hb j w hj
+  | val c =>
+    simp only [matchArg] at h
+    split at h
+    · cases h; exact hb
+    · cases h
+
+theorem matchArgs_bound {P : List Fact} {g : Fact} (hg : g ∈ P) : ∀ {e e' : Env} {as : List Arg} {vs : List String},
+    (∀ v ∈ vs, v ∈ g.2) → Bound P e → matchArgs e as vs = some e' → Bound P e'
+  | e, e', [], [], _, hb, h => by simp only [matchArgs, Option.some.injEq] at h; subst h; exact hb
+  | e, e', a :: as, v :: vs, hvs, hb, h => by
+    simp only [matchArgs] at h
+    cases h1 : matchArg e a v with
+    | none => rw [h1] at h; simp at h
+    | some e1 =>
+      rw [h1] at h
+      simp only [Option.bind_some] at h
+      exact matchArgs_bound hg (fun w hw => hvs w (List.mem_cons_of_mem _ hw))
+        (matchArg_bound hg (hvs v (by simp)) hb h1) h
+  | _, _, [], _ :: _, _, _, h => by simp [matchArgs] at h
+  | _, _, _ :: _, [], _, _, h => by simp [matchArgs] at h
+
+theorem fold_bound {P : List Fact} : ∀ (legs : List Leg) (E : List Env), (∀ e ∈ E, Bound P e) →
+    ∀ e ∈ legs.foldl (step P) E, Bound P e
+  | [], _, h => h
+  | l :: ls, E, h => by
+    simp only [List.foldl_cons]
+    apply fold_bound ls
+    intro e he
+    cases hneg : l.neg with
+    | true =>
+      simp only [step, hneg, ↓reduceIte, List.mem_filter] at he
+      exact h e he.1
+    | false =>
+      simp only [step, hneg, Bool.false_eq_true, ↓reduceIte, List.mem_flatMap, List.mem_filterMap] at he
+      obtain ⟨e0, he0, v, hv, hm⟩ := he
+      exact matchArgs_bound (mem_ofType.mp hv) (fun w hw => hw) (h e0 he0) hm
+
+theorem mapM_inst_mem {e : Env} : ∀ {as : List Arg} {vs : List String}, as.mapM (inst e) = some vs →
+    ∀ x ∈ vs, ∃ a ∈ as, inst e a = some x
+  | [], vs, h, x, hx => by simp at h; subst h; simp at hx
+  | a :: as, vs, h, x, hx => by
+    simp only [List.mapM_cons, Option.bind_eq_bind] at h
+    cases h1 : inst e a with
+    | none => rw [h1] at h; simp at h
+    | some v =>
+      cases h2 : as.mapM (inst e) with
+      | none => rw [h1, h2] at h; simp at h
+      | some ws =>
+        rw [h1, h2] at h
+        simp only [Option.bind_some, Option.pure_def, Option.some.injEq] at h
+        subst h
+        rcases List.mem_cons.mp hx with rfl | hx
+        · exact ⟨a, by simp, h1⟩
+        · obtain ⟨b, hb, hbx⟩ := mapM_inst_mem h2 x hx
+          exact ⟨b, List.mem_cons_of_mem _ hb, hbx⟩
+
+/-- A derived fact's values are values of facts of P, or values the consequent names. -/
+theorem derive_vals {P : List Fact} {r : JRule} {f : Fact} (hf : f ∈ derive P r) :
+    ∀ x ∈ f.2, (∃ g ∈ P, x ∈ g.2) ∨ .val x ∈ r.out := by
+  simp only [derive, envsOf, List.mem_filterMap] at hf
+  obtain ⟨e, he, hf⟩ := hf
+  have hb := fold_bound r.legs [[]] (by intro e he i w hw; simp at he; subst he; simp at hw) e he
+  split at hf
+  · cases hm : r.out.mapM (inst e) with
+    | none => rw [hm] at hf; simp at hf
+    | some vs =>
+      rw [hm] at hf
+      simp only [Option.map_some, Option.some.injEq] at hf
+      subst hf
+      intro x hx
+      obtain ⟨a, ha, hax⟩ := mapM_inst_mem hm x hx
+      cases a with
+      | var i => exact Or.inl (hb i x hax)
+      | val c => simp only [inst, Option.some.injEq] at hax; subst hax; exact Or.inr ha
+  · cases hf
 
 /-! ### The rules of a schema as Lemma 1's operator -/
 
