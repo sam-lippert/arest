@@ -3,14 +3,17 @@ import LambdaHost.Core.Fixpoint
 import LambdaHost.Core.Close
 import Std.Data.String.ToNat
 /-
-A SCHEMA IS FACTS. A schema is itself a population, of the metaschema's fact types: each uniqueness
-constraint, mandatory constraint and rule is facts (describeC). It is held apart from the population the app runs
-over, as the store's schema cells are from its business cells, so its facts need not be binary and its fact type names
-do not meet the app's. A schema population is read by readC?: it is accepted where it holds facts of the metaschema's
-fact types only, each fact type holding the facts the description of the schema read off it holds, in any order, and
-that schema is well formed; it is refused otherwise, so a fact the reading would drop, merge or misread (a span with no
-constraint, two constraints under one name, a position that is no numeral) is a refusal, not a different schema.
-Every well-formed schema is read back from its own description (readC?_describeC).
+A SCHEMA IS FACTS. A schema is itself a population, of the metaschema's fact types: each uniqueness constraint,
+mandatory constraint and rule is facts (describeC). It is held apart from the population the app runs over, as the
+store's schema cells are from its business cells, so its facts need not be binary and its fact type names do not meet
+the app's. A schema population is read by readC?: it is accepted where it holds facts of the metaschema's fact types
+only, each fact type holding the facts the description of the schema read off it holds, in any order, that schema is
+well formed, and no rule of it derives a fact type a rule of it denies, a condition under which closing every rule at
+once gives Lemma 1's stratified least model (Core.Hypotheses decides it by a restriction over the population); it is
+refused otherwise: a fact the reading would drop, merge or misread (a span with no constraint, two constraints under one
+name, a position that is no numeral) is a refusal, not a different schema, and so is a schema whose rules deny a fact
+type a rule derives, stratified or not. Every well-formed schema whose rules derive no fact type a rule denies is read
+back from its own description (readC?_describeC).
 
 The app is what an accepted schema population compiles to (its create is createWV of what was read, closing by lambda's
 WHILE), as lambda objects run by lambda's own mu over lambda/base's definitions: nothing of it is given but facts, since
@@ -110,7 +113,8 @@ def readC (P : List Fact) : CSchema where
 
 /-! ## Reading back what was described -/
 
-private theorem ofType_append (P Q : List Fact) (ft : String) : ofType (P ++ Q) ft = ofType P ft ++ ofType Q ft := by
+/-- A fact type's facts in two populations appended: the first's, then the second's. -/
+theorem ofType_append (P Q : List Fact) (ft : String) : ofType (P ++ Q) ft = ofType P ft ++ ofType Q ft := by
   simp [ofType, List.filter_append]
 
 private theorem ofType_flatMap {α : Type} (L : List α) (g : α → List Fact) (ft : String) :
@@ -282,21 +286,31 @@ holding what the description holds, in any order. -/
 def describes (S : CSchema) (Q : List Fact) : Bool :=
   Q.all (fun f => metaFTs.contains f.1) && metaFTs.all fun ft => (ofType Q ft).isPerm (ofType (describeC S) ft)
 
-/-- A schema population read: the schema read off it, where the population holds that schema's description and the
-schema is well formed; nothing otherwise. -/
+/-- A schema population read: the schema read off it, where the population holds that schema's description, the schema
+is well formed, and no rule of it derives a fact type a rule of it denies; nothing otherwise. -/
 def readC? (Q : List Fact) : Option CSchema :=
-  if describes (readC Q) Q = true ∧ wfB (readC Q) = true then some (readC Q) else none
+  if describes (readC Q) Q = true ∧ wfB (readC Q) = true ∧ Join.deniedFixedB (readC Q).rules = true then
+    some (readC Q)
+  else none
 
-/-- What readC? accepts: the population holds facts of the metaschema's fact types only, each holding what the
-schema's description holds, and the schema is well formed. -/
+/-- Of what readC? accepts as S: the population holds facts of the metaschema's fact types only, each holding what S's
+description holds, and S is well formed (that S's rules deny no fact type a rule derives is readC?_fixed). -/
 theorem readC?_sound {Q : List Fact} {S : CSchema} (h : readC? Q = some S) :
     (∀ f ∈ Q, f.1 ∈ metaFTs) ∧ (∀ ft ∈ metaFTs, (ofType Q ft).Perm (ofType (describeC S) ft)) ∧ WF S := by
   unfold readC? at h
   split at h
   · rename_i hc; injection h with h; subst h
-    obtain ⟨hd, hw⟩ := hc
+    obtain ⟨hd, hw, -⟩ := hc
     simp only [describes, Bool.and_eq_true, List.all_eq_true, List.contains_iff_mem, List.isPerm_iff] at hd
     exact ⟨hd.1, hd.2, (wfB_iff _).mp hw⟩
+  · cases h
+
+/-- No rule of an accepted schema derives a fact type a rule of it denies. -/
+theorem readC?_fixed {Q : List Fact} {S : CSchema} (h : readC? Q = some S) : Join.DeniedFixed S.rules := by
+  unfold readC? at h
+  split at h
+  · rename_i hc; injection h with h; subst h
+    exact (Join.deniedFixedB_iff _).mp hc.2.2
   · cases h
 
 theorem describeC_metaFTs (S : CSchema) : ∀ f ∈ describeC S, f.1 ∈ metaFTs := by
@@ -307,12 +321,13 @@ theorem describeC_metaFTs (S : CSchema) : ∀ f ∈ describeC S, f.1 ∈ metaFTs
   rcases hf with (⟨_, _, rfl | ⟨_, _, rfl⟩⟩ | ⟨_, _, rfl | ⟨_, _, rfl⟩⟩) | ⟨_, _, rfl | (⟨_, _, rfl⟩ | ⟨_, _, rfl⟩)⟩ <;>
     simp_all
 
-/-- Every well-formed schema is read back from its own description. -/
-theorem readC?_describeC (S : CSchema) (hS : WF S) : readC? (describeC S) = some S := by
+/-- Every well-formed schema whose rules derive no fact type a rule denies is read back from its own description. -/
+theorem readC?_describeC (S : CSchema) (hS : WF S) (hF : Join.DeniedFixed S.rules) :
+    readC? (describeC S) = some S := by
   have hd : describes S (describeC S) = true := by
     simp only [describes, Bool.and_eq_true, List.all_eq_true, List.contains_iff_mem, List.isPerm_iff]
     exact ⟨describeC_metaFTs S, fun _ _ => List.Perm.refl _⟩
   unfold readC?
-  simp only [readC_describeC, hd, (wfB_iff S).mpr hS, and_self, ↓reduceIte]
+  simp only [readC_describeC, hd, (wfB_iff S).mpr hS, (Join.deniedFixedB_iff _).mpr hF, and_self, ↓reduceIte]
 
 end Core

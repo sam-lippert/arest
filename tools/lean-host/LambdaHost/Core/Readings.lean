@@ -295,7 +295,7 @@ theorem schemaOf_WF (objs : List Verbalization.Obj) : WF (schemaOf objs) := by
 /-- The objects' schema population is accepted, and read back as their schema. -/
 theorem readC?_schemaOf (objs : List Verbalization.Obj) :
     readC? (describeC (schemaOf objs)) = some (schemaOf objs) :=
-  readC?_describeC _ (schemaOf_WF objs)
+  readC?_describeC _ (schemaOf_WF objs) (keepFixed_fixed _ _)
 
 /-- Each parsed object is what its primary reading parses to (Proposition 1's round trip). -/
 theorem parse_primary (S : Segmenter) {t : List Verbalization.Tok} {o : Verbalization.Obj}

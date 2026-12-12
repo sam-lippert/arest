@@ -415,14 +415,16 @@ example : ranks (childOf [⟨"AIsOfB", "A", "B"⟩, ⟨"BIsOfA", "B", "A"⟩, �
 
 /-! ## Proposition 2 (Single transition)
 
-The live step of a state machine is one transition per triggering event, taken in arrival order. Reconstruction folds
-the same transition over the event facts in the order of their occurrence time τ, a role of the event fact itself, so
-it is a function of the event facts: two arrivals of the same events replay alike, and replay is the live state
-whenever the events arrived in time order. That needs no two events at one time, the paper's condition. A host stamps
-the time, so a store can hold two events of one instant; the order here then keeps them as they arrived (an event is
-put before any of equal time that arrived after it), so such ties replay by arrival order, and the replay of a store
-holding them is a function of the facts and their arrival, not of the facts alone. What the kernel does with a tie
-is outside this model. -/
+The live step of a state machine is one transition per triggering event, taken in arrival order: a command that commits
+moves its entity's status by the first transition of its label from that status (create_step), and events entered as
+commands, one per event in arrival order, move the entity to the live machine's state (enter_live). Reconstruction folds
+the same transition over the event facts in the order of their occurrence time τ, a role of the event fact itself.
+Replay is the live state wherever the events arrived in time order, ties included (machine_eq_live_ordered), and two
+arrivals of the same events replay alike where no two share a time (machine_perm), a condition the paper leaves
+implicit. A host stamps the time, so a store can hold two events of one instant; the order here then keeps them as they
+arrived (an event is put before any of equal time that arrived after it), so such ties replay by arrival order, and the
+replay of a store holding them is a function of the facts and their arrival, not of the facts alone. What the kernel
+does with a tie is outside this model. -/
 
 /-- A triggering event: when it occurred (τ, a role of the fact) and the label it triggers. -/
 structure Event where
@@ -458,6 +460,54 @@ theorem live_eq_foldl (S : Schema) (s0 : Status) (E : List Event) : live S s0 E 
   induction E generalizing s0 with
   | nil => rfl
   | cons ev rest ih => simp [live, ih]
+
+/-- The live step is the command: a command that commits moves its entity from its status to what step answers of the
+label, the first transition of the label from that status, or leaves it there where there is none. -/
+theorem create_step (S : Schema) (P : Population) (c : Caller) (e : Entity) (l : Label) (s : Status) (τ : Nat)
+    (hs : P.status e = some s)
+    (hc : (create S P ⟨l, e, c⟩).commits = true) :
+    (create S P ⟨l, e, c⟩).after.status e = some (step S s ⟨τ, l⟩) := by
+  unfold create at hc ⊢
+  split
+  · simp only [hs]
+    unfold step
+    cases hf : S.transitions.find? (fun t => t.label == l && t.source == s) <;> simp [hs]
+  · rename_i h; simp only [h] at hc; simp at hc
+
+/-- A command leaves which entities are held and the grants as they were. -/
+theorem create_keeps (S : Schema) (P : Population) (k : Command) :
+    (create S P k).after.holds = P.holds ∧ (create S P k).after.grants = P.grants := by
+  unfold create
+  split
+  · split
+    · split <;> exact ⟨rfl, rfl⟩
+    · exact ⟨rfl, rfl⟩
+  · exact ⟨rfl, rfl⟩
+
+/-- The events entered as commands for an entity by a caller, one per event, in arrival order. -/
+def enter (S : Schema) (c : Caller) (e : Entity) : Population → List Event → Population
+  | P, [] => P
+  | P, ev :: E => enter S c e (create S P ⟨ev.label, e, c⟩).after E
+
+/-- The live machine is the commands: entered one per event in arrival order, for an entity P holds and a caller
+authorized for each event's label, they move the entity from its status to the live machine's state. -/
+theorem enter_live (S : Schema) (c : Caller) (e : Entity) : ∀ (E : List Event) (P : Population) (s0 : Status),
+    e ∈ P.holds → (∀ ev ∈ E, authorized S P c ev.label = true) → P.status e = some s0 →
+      (enter S c e P E).status e = some (live S s0 E)
+  | [], _, _, _, _, hs => hs
+  | ev :: E, P, s0, he, ha, hs => by
+    have hc : (create S P ⟨ev.label, e, c⟩).commits = true := by
+      unfold create
+      simp only [List.contains_iff_mem.mpr he, ha ev (by simp), Bool.and_self, ite_true, hs]
+      split <;> rfl
+    have hk := create_keeps S P ⟨ev.label, e, c⟩
+    have hst := create_step S P c e ev.label s0 ev.time hs hc
+    rw [enter, live]
+    apply enter_live S c e E _ _ (by rw [hk.1]; exact he)
+    · intro ev' hev'
+      have := ha ev' (by simp [hev'])
+      simpa [authorized, hk.2] using this
+    · simpa using hst
 
 theorem perm_insertByTime (ev : Event) (l : List Event) : (insertByTime ev l).Perm (ev :: l) := by
   induction l with
@@ -564,7 +614,8 @@ theorem sortByTime_strict (l : List Event) (h : Strict l) : sortByTime l = l :=
       exact ⟨fun ⟨y, hy, e⟩ => by have := h.1 y hy; omega, ih h.2⟩
   strict_perm_eq _ _ (strict_sortByTime l hn) h (perm_sortByTime l)
 
-/-- Proposition 2, the live step: where the events arrived in the order they occurred, replay is the live state. -/
+/-- Where the events arrived in the order they occurred, no two at one time, replay is the live state; with ties,
+machine_eq_live_ordered. -/
 theorem machine_eq_live (S : Schema) (s0 : Status) (E : List Event) (h : Strict E) :
     machine S s0 E = live S s0 E := by
   simp [machine, sortByTime_strict E h, live_eq_foldl]
@@ -574,6 +625,21 @@ the same events arriving in time order. -/
 theorem machine_eq_live_sorted (S : Schema) (s0 : Status) (E : List Event) :
     machine S s0 E = live S s0 (sortByTime E) := by
   simp [machine, live_eq_foldl]
+
+/-- Events in time order, ties included, are sorted by time as they are. -/
+theorem sortByTime_ordered : ∀ (l : List Event), l.Pairwise (fun x y => x.time ≤ y.time) → sortByTime l = l
+  | [], _ => rfl
+  | ev :: rest, h => by
+    rw [List.pairwise_cons] at h
+    simp only [sortByTime, sortByTime_ordered rest h.2]
+    cases rest with
+    | nil => rfl
+    | cons x xs => simp [insertByTime, h.1 x (by simp)]
+
+/-- Replay is the live state wherever the events arrived in time order, ties included. -/
+theorem machine_eq_live_ordered (S : Schema) (s0 : Status) (E : List Event)
+    (h : E.Pairwise (fun x y => x.time ≤ y.time)) : machine S s0 E = live S s0 E := by
+  simp [machine, sortByTime_ordered E h, live_eq_foldl]
 
 /-- An order placed then shipped, arriving shipped first: the live machine ignores the early ship and ends placed;
 replay, in occurrence order, ends shipped. -/
