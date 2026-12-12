@@ -16,7 +16,7 @@ not bind), or an "iff". The lexer is not proved: it is the boundary between a fi
 
 The schema is computed by Core.schemaOfFast, proved the same as Core.schemaOf.
 -/
-import LambdaHost.Core.JoinForm
+import LambdaHost.Core.Readings
 import LambdaHost.Core.Emit
 open Verbalization
 
@@ -184,6 +184,14 @@ partial def stripComments (text : String) : String :=
       | _ :: after => "\n\n" ++ "-->".intercalate after
       | [] => "\n\n")
 
+
+/-- A fact type's derived mark is written after its period, at the end of its line ("A has B. *", "**" or "+" for a
+derived fact type that is stored); the mark is moved before the period, where the parser reads it. -/
+def derivedMark (t : String) : String :=
+  match ["**", "*", "+"].find? fun m => t.endsWith (". " ++ m) with
+  | some m => (String.ofList (t.toList.take (t.length - m.length - 2))) ++ " *."
+  | none => t
+
 /-- The sentences of a markdown file: its prose outside code fences, headings, tables and comments, joined by
 paragraph and split where a period ends a sentence outside a quoted literal. -/
 def sentences (text0 : String) : List String := Id.run do
@@ -192,7 +200,7 @@ def sentences (text0 : String) : List String := Id.run do
   let mut cur := ""
   let mut fence := false
   for line in text.splitOn "\n" do
-    let t := trimS line
+    let t := derivedMark (trimS line)
     if t.startsWith "```" then
       fence := !fence
       if cur != "" then paras := paras.push cur; cur := ""
@@ -340,6 +348,17 @@ def main (args : List String) : IO UInt32 := do
   let js := drs.filterMap (Core.Join.jruleOf objs.toList)
   let jok := js.filter fun p => Core.Join.positiveB p.2 && Core.Join.safeB p.2
   let neg := js.filter fun p => !Core.Join.positiveB p.2
+  let dOnly := drs.filter fun o => match o with
+    | .drule _ c _ => (Core.Join.jruleOf objs.toList o).isSome && Core.derivedOnly objs.toList c.r
+    | _ => false
+  let rj := js.filter fun p => Core.roundJoin p.2
+  IO.println s!"joins over a consequent declared derived only: {dOnly.length}; binary with no comparison: {rj.length}"
+  if dump == some "heads" then
+    for o in drs do
+      match o with
+      | .drule _ c _ => if (Core.Join.jruleOf objs.toList o).isSome then
+          IO.println s!"HEAD\t{Core.derivedOnly objs.toList c.r}\t{c.r.words}"
+      | _ => pure ()
   if dump == some "joins" then
     for (s, o) in said do
       match o with

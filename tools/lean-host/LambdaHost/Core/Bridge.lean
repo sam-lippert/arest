@@ -682,12 +682,76 @@ theorem compileMC_noDedup (plays : List (String × Nat)) (ft : String) (k : Nat)
     catF_noDedup _ (by intro f hf; obtain ⟨⟨a, b⟩, _, rfl⟩ := List.mem_map.mp hf; rfl)
   simp [compileMC, Form.usesDedup, this, colF_noDedup]
 
-theorem compileJoin_noDedup (p q r : String) : (compileJoin p q r).usesDedup = false := rfl
+namespace JoinForm
+
+theorem listF_noDedup : ∀ fs : List Form, (∀ f ∈ fs, f.usesDedup = false) → (listF fs).usesDedup = false
+  | [], _ => rfl
+  | f :: fs, h => by
+    simp [listF, Form.usesDedup, h f (by simp), listF_noDedup fs (fun g hg => h g (by simp [hg]))]
+
+theorem srcF_noDedup (s : Src) : (srcF s).usesDedup = false := by cases s <;> rfl
+
+theorem projF_noDedup (S : List Src) : (projF S).usesDedup = false :=
+  listF_noDedup _ (by intro f hf; obtain ⟨s, _, rfl⟩ := List.mem_map.mp hf; exact srcF_noDedup s)
+
+theorem chkF_noDedup (j : Nat) (c : Chk) : (chkF j c).usesDedup = false := by
+  cases c with
+  | val c => rfl
+  | src s => simp [chkF, eqF, Form.usesDedup, srcF_noDedup, fieldF]
+  | fresh => rfl
+
+theorem chksF_noDedup : ∀ (j : Nat) (cs : List Chk), (chksF j cs).usesDedup = false
+  | _, [] => rfl
+  | j, c :: cs => by simp [chksF, and2, Form.usesDedup, chkF_noDedup, chksF_noDedup (j + 1) cs]
+
+theorem jtestF_noDedup (n : Nat) (cs : List Chk) : (JoinForm.testF n cs).usesDedup = false := by
+  simp [JoinForm.testF, eqF, Form.usesDedup, chksF_noDedup]
+
+theorem legForm_noDedup (B : List Nat) (l : Join.Leg) : (legForm B l).usesDedup = false := by
+  unfold legForm
+  split <;> simp [legNegF, legPosF, pairs2F, Form.usesDedup, jtestF_noDedup, projF_noDedup, rowsF_noDedup]
+
+theorem legsF_noDedup : ∀ (B : List Nat) (legs : List Join.Leg), (legsF B legs).usesDedup = false
+  | _, [] => rfl
+  | B, l :: ls => by simp [legsF, Form.usesDedup, legForm_noDedup, legsF_noDedup (nextB B l) ls]
+
+theorem outF_noDedup (B : List Nat) : ∀ (out : List Join.Arg) (fs : List Form), out.mapM (outF B) = some fs →
+    ∀ f ∈ fs, f.usesDedup = false
+  | [], fs, h => by simp at h; subst h; simp
+  | a :: out, fs, h => by
+    simp only [List.mapM_cons] at h
+    cases ha : outF B a with
+    | none => rw [ha] at h; simp at h
+    | some g =>
+      cases hm : out.mapM (outF B) with
+      | none => rw [ha, hm] at h; simp at h
+      | some gs =>
+        rw [ha, hm] at h
+        simp at h
+        subst h
+        intro f hf
+        rcases List.mem_cons.mp hf with rfl | hf
+        · cases a with
+          | val c => simp [outF] at ha; subst ha; rfl
+          | var i =>
+            simp only [outF] at ha
+            obtain ⟨k, _, rfl⟩ := Option.map_eq_some_iff.mp ha
+            rfl
+        · exact outF_noDedup B out gs hm f hf
+
+theorem compileJR_noDedup (r : Join.JRule) : (compileJR r).usesDedup = false := by
+  unfold compileJR
+  split
+  · rename_i fs hfs
+    simp [Form.usesDedup, listF_noDedup fs (outF_noDedup _ _ _ hfs), legsF_noDedup]
+  · rfl
+
+end JoinForm
 
 theorem createF_noDedup (S : CSchema) (n : Nat) : (createF S n).usesDedup = false := by
   have hs : (stepF S.rules).usesDedup = false := by
-    have : (catF (S.rules.map fun ru => compileJoin ru.1 ru.2.1 ru.2.2)).usesDedup = false :=
-      catF_noDedup _ (by intro f hf; obtain ⟨_, _, rfl⟩ := List.mem_map.mp hf; rfl)
+    have : (catF (S.rules.map JoinForm.compileJR)).usesDedup = false :=
+      catF_noDedup _ (by intro f hf; obtain ⟨r, _, rfl⟩ := List.mem_map.mp hf; exact JoinForm.compileJR_noDedup r)
     simp [stepF, Form.usesDedup, this]
   have hv : (validF S).usesDedup = false := by
     apply andAllF_noDedup

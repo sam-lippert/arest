@@ -1,5 +1,5 @@
 import LambdaHost.Core.Root
-import LambdaHost.Verbalization
+import LambdaHost.Core.Join
 /-
 AN APP IS DERIVED FROM READINGS. The root (Core.app_from_facts_least) starts from a schema population; this module
 starts one step earlier, from sentences. A sentence is parsed by Proposition 1's parser (Verbalization.parse, over any
@@ -10,37 +10,28 @@ trip), so a sentence and its primary reading give one app.
 
 What a sentence contributes. A fact type is a declared reading (a fact-type sentence), named by where it is first
 declared, so two declared readings never share a name. Of the families Proposition 1 admits, the core compiles three,
-each only where every reading it names is a declared binary fact type, and the rest contribute nothing to the app here:
+each only where the readings it names are declared fact types and the one it constrains or derives is binary, and the
+rest contribute nothing to the app here:
   - uniqueness: "Each A pred at most one B" and "Each A pred exactly one B", and a frequency whose most is one
     ("at most 1", "between 0 and 1", "between 1 and 1"), span the reading's first role; "Each A, B combination occurs at most once in the population of" a binary reading
     whose nouns are A and B spans both;
   - mandatory: "Each A pred exactly one B", "… at least one B", "… some B", and a frequency whose least is one or more
     ("at least n", "between n and m" with n at least one), oblige every A, an object that plays a role an asserted
     binary fact type gives A, to play the reading's first role; where A plays no such role the sentence adds nothing;
-  - a rule whose consequent is a declared derived binary fact type and whose two antecedents, both said and both
-    declared, chain its nouns in either order (A q C if A p B and B r C, or if B r C and A p B), derived by the core's
-    join, where that reading is not also declared asserted; "if" and "if and only if" give one least model.
+  - a rule whose consequent is a declared derived binary fact type, not also declared asserted, compiled to a join
+    (Join.jruleOf): each antecedent a leg, said or denied, its role terms the join's variables and its quoted values
+    selections, where no antecedent compares two values; and a rule over bare nouns whose two said antecedents chain
+    the consequent's nouns in either order (A q C if A p B and B r C, or if B r C and A p B). "if" and "if and only
+    if" derive alike; the least model is the root's where every leg is said and every consequent variable is in one.
 Of a frequency only the uniqueness or mandatory it implies is compiled, not its counts. A sentence in a reading no
 fact-type sentence declares (an inverse reading among them, and a quantifier over a reading whose role binds a hyphened
-adjective, which Proposition 1 does not cover either), a deontic sentence, a ring, a value, subtype or choice constraint, a denied antecedent, a rule of other shape, a rule over an
+adjective, which Proposition 1 does not cover either), a deontic sentence, a ring, a value, subtype or choice constraint, a rule that compares values, a rule over bare nouns of other shape, a rule over an
 asserted consequent (a subset or equality constraint that rejects rather than fills), and a fact type of other arity are
 not yet compiled by the core, so the theorem here is silent about them.
 -/
 namespace Core
 open Mu Algebra
 open Verbalization (BReading Words Quant Segmenter)
-
-/-- The declared readings, in the order declared. -/
-def declared (objs : List Verbalization.Obj) : List BReading :=
-  objs.filterMap fun o =>
-    match o with
-    | .factType r _ => some r
-    | .readings r _ _ => some r
-    | _ => none
-
-/-- A declared reading's fact type name: its place among the declared readings. -/
-def ftKey (objs : List Verbalization.Obj) (r : BReading) : Option String :=
-  ((declared objs).idxOf? r).map fun i => "FT" ++ Nat.repr i
 
 /-- The binary reading a quantified sentence quantifies: a pred b tail. -/
 def qReading (a p b t : Words) : BReading := ⟨a, [(p, [], b)], t⟩
@@ -88,14 +79,32 @@ def chain (c p q : BReading) : Bool :=
   | [mc], [mp], [mq] => c.head == p.head && mp.2.2 == q.head && mq.2.2 == mc.2.2
   | _, _, _ => false
 
-def ruleOf (objs : List Verbalization.Obj) : Verbalization.Obj → List Rule
+/-- Whether a reading is declared derived and not also declared asserted. -/
+def derivedOnly (objs : List Verbalization.Obj) (c : BReading) : Bool :=
+  objs.any (fun o => match o with
+    | .factType r d => r == c && d
+    | .readings r _ d => r == c && d
+    | _ => false) &&
+  !objs.any (fun o => match o with
+    | .factType r d => r == c && !d
+    | .readings r _ d => r == c && !d
+    | _ => false)
+
+/-- A compiled join the core's round runs: a binary consequent and no comparison. -/
+def roundJoin (r : Join.JRule) : Bool := r.cmps.isEmpty && r.out.length == 2
+
+def ruleOf (objs : List Verbalization.Obj) : Verbalization.Obj → List Join.JRule
   | .rule _ c [(false, p), (false, q)] =>
     match ftKey objs c, ftKey objs p, ftKey objs q with
     | some kc, some kp, some kq =>
-      if objs.contains (.factType c true) && !objs.contains (.factType c false) then
-        if chain c p q then [(kp, kq, kc)] else if chain c q p then [(kq, kp, kc)] else []
+      if derivedOnly objs c then
+        if chain c p q then [Join.chainJ kp kq kc] else if chain c q p then [Join.chainJ kq kp kc] else []
       else []
     | _, _, _ => []
+  | o@(.drule _ c _) =>
+    match Join.jruleOf objs o with
+    | some (_, r) => if derivedOnly objs c.r && roundJoin r then [r] else []
+    | none => []
   | _ => []
 
 /-- The schema the objects parsed say. -/
@@ -159,14 +168,18 @@ def mcOfD (ds : List BReading) (pl : Words → List (String × Nat)) :
     else []
   | _ => []
 
-def ruleOfD (ds : List BReading) (objs : List Verbalization.Obj) : Verbalization.Obj → List Rule
+def ruleOfD (ds : List BReading) (objs : List Verbalization.Obj) : Verbalization.Obj → List Join.JRule
   | .rule _ c [(false, p), (false, q)] =>
     match ftKeyIn ds c, ftKeyIn ds p, ftKeyIn ds q with
     | some kc, some kp, some kq =>
-      if objs.contains (.factType c true) && !objs.contains (.factType c false) then
-        if chain c p q then [(kp, kq, kc)] else if chain c q p then [(kq, kp, kc)] else []
+      if derivedOnly objs c then
+        if chain c p q then [Join.chainJ kp kq kc] else if chain c q p then [Join.chainJ kq kp kc] else []
       else []
     | _, _, _ => []
+  | o@(.drule _ c _) =>
+    match Join.jruleOf objs o with
+    | some (_, r) => if derivedOnly objs c.r && roundJoin r then [r] else []
+    | none => []
   | _ => []
 
 /-- The schema the objects parsed say, with the declared readings and the role table each computed once. -/
@@ -197,7 +210,7 @@ theorem rolesOf_lt (objs : List Verbalization.Obj) (a : Words) (o : Verbalizatio
   · simp at hfp
 
 theorem schemaOf_WF (objs : List Verbalization.Obj) : WF (schemaOf objs) := by
-  refine ⟨fun u hu k hk => ?_, fun m hm => ?_⟩
+  refine ⟨fun u hu k hk => ?_, fun m hm => ?_, fun r hr => ?_⟩
   · obtain ⟨o, _, hu⟩ := List.mem_flatMap.mp hu
     unfold ucOf at hu
     split at hu
@@ -221,6 +234,27 @@ theorem schemaOf_WF (objs : List Verbalization.Obj) : WF (schemaOf objs) := by
         exact rolesOf_lt objs _ o' fp h'
       · simp at hm
     · simp at hm
+  · obtain ⟨o, _, hr⟩ := List.mem_flatMap.mp hr
+    unfold ruleOf at hr
+    split at hr
+    · split at hr
+      · split at hr
+        · split at hr
+          · simp only [List.mem_singleton] at hr; subst hr; exact ⟨rfl, rfl⟩
+          · split at hr
+            · simp only [List.mem_singleton] at hr; subst hr; exact ⟨rfl, rfl⟩
+            · simp at hr
+        · simp at hr
+      · simp at hr
+    · split at hr
+      · split at hr
+        · rename_i hc
+          simp only [List.mem_singleton] at hr; subst hr
+          simp only [roundJoin, Bool.and_eq_true, List.isEmpty_iff, beq_iff_eq] at hc
+          exact hc.2
+        · simp at hr
+      · simp at hr
+    · simp at hr
 
 /-- The objects' schema population is accepted, and read back as their schema. -/
 theorem readC?_schemaOf (objs : List Verbalization.Obj) :
@@ -252,7 +286,7 @@ population that is accepted and read back as their schema; compiled, that app ru
 the same objects, so a reading and its primary reading give one app. -/
 theorem app_from_readings (S : Segmenter) (reg : Reg) (ts : List (List Verbalization.Tok))
     (objs : List Verbalization.Obj) (hp : ts.mapM (Verbalization.parse S) = some objs) (n : Nat)
-    (P I : List Fact) (h : AllBin (P ++ I)) :
+    (P I : List Fact) (h : AllBin (P ++ I)) (hok : Join.Ok (schemaOf objs).rules) :
     let Sch := schemaOf objs
     let M := iterSpec Sch.rules n (P ++ I)
     readC? (describeC Sch) = some Sch ∧
@@ -263,7 +297,7 @@ theorem app_from_readings (S : Segmenter) (reg : Reg) (ts : List (List Verbaliza
       (∀ Q', Finiteness.Sub (P ++ I) Q' → Finiteness.Sub (stepSpec Sch.rules Q') Q' → Finiteness.Sub M Q') ∧
       (rounds Sch.rules (P ++ I) ≤ n → Finiteness.Sub (stepSpec Sch.rules M) M) :=
   ⟨readC?_schemaOf objs, mapM_primary S ts objs hp,
-    app_from_facts_least reg _ _ (readC?_schemaOf objs) n P I h⟩
+    app_from_facts_least reg _ _ (readC?_schemaOf objs) n P I h hok⟩
 
 /-- The same over the precursor's segmentation: the vocabulary's declared nouns, longest first. -/
 theorem app_from_readings_vocabulary (V : List Words) (reg : Reg) (ts : List (List Verbalization.Tok))
@@ -272,7 +306,6 @@ theorem app_from_readings_vocabulary (V : List Words) (reg : Reg) (ts : List (Li
     readC? (describeC (schemaOf objs)) = some (schemaOf objs) ∧
       Den coreTable reg (createF (schemaOf objs) n).toV (Obj.q [popObj P, popObj I]).toV =
         some (createSpec (schemaOf objs) n P I).toV :=
-  have h' := app_from_readings (Verbalization.vocabulary V) reg ts objs hp n P I h
-  ⟨h'.1, h'.2.2.1⟩
+  ⟨readC?_schemaOf objs, app_from_facts reg _ _ (readC?_schemaOf objs) n P I h⟩
 
 end Core

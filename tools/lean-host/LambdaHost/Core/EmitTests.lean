@@ -4,8 +4,8 @@ import LambdaHost.Core.UCInc
 Writes lambda tests holding each host to evF on the core's compiled forms, over every population of two binary fact
 types p and q drawn from a small candidate set: each compiled uniqueness constraint, its verdict over the population and
 over its fact type's relation, the check of one write (a fact new to the relation, and one already in it, each over a
-relation that satisfies the constraint, as incUC_correct asks), each mandatory constraint, the join rule, and the create
-command of a schema with all three. Run with the output path as AREST_CORE_TESTS:
+relation that satisfies the constraint, as incUC_correct asks), each mandatory constraint, each join rule (two said
+legs; three legs, the last denied; a leg that selects a value), and the create command of a schema with all three. Run with the output path as AREST_CORE_TESTS:
 
   AREST_CORE_TESTS=<file> lake env lean LambdaHost/Core/EmitTests.lean
 
@@ -24,7 +24,16 @@ def subsets : List Fact → List (List Fact)
 def schema : CSchema where
   ucs := [("p", [0]), ("q", [1])]
   mcs := [([("p", 0)], "q", 0)]
-  rules := [("p", "q", "r")]
+  rules := [Join.chainJ "p" "q" "r"]
+
+/-- A r C if A p B and B q C and it is not true that C p A. -/
+def joinNeg : Join.JRule :=
+  { head := "r", out := [.var 0, .var 2],
+    legs := [⟨"p", [.var 0, .var 1], false⟩, ⟨"q", [.var 1, .var 2], false⟩, ⟨"p", [.var 2, .var 0], true⟩] }
+
+/-- A r B if A p 'b' and B q A: a selected value and a variable bound before it is read. -/
+def joinVal : Join.JRule :=
+  { head := "r", out := [.var 0, .var 1], legs := [⟨"p", [.var 0, .val "b"], false⟩, ⟨"q", [.var 1, .var 0], false⟩] }
 
 /-- Whether a relation satisfies a uniqueness constraint: its keys number as many as its facts, without repeats. -/
 def ucHolds (ks : List Nat) (R : List (List String)) : Bool := (ddS ((ddS R).map (key ks))).length == (ddS R).length
@@ -41,7 +50,9 @@ def kinds : List (String × (List Fact → Option (Form × Obj))) := [
     | x :: R => if ucHolds [0] (x :: R) then some (incUC [0], incObj [0] x (x :: R)) else none
     | [] => none),
   ("mc", fun P => some (compileMC [("p", 0), ("q", 1)] "q" 0, popObj P)),
-  ("join", fun P => some (compileJoin "p" "q" "r", popObj P)),
+  ("join", fun P => some (JoinForm.compileJR (Join.chainJ "p" "q" "r"), popObj P)),
+  ("joinneg", fun P => some (JoinForm.compileJR joinNeg, popObj P)),
+  ("joinval", fun P => some (JoinForm.compileJR joinVal, popObj P)),
   ("create", fun P => some (createF schema 2, .q [popObj (P.filter (·.1 == "p")), popObj (P.filter (·.1 == "q"))]))]
 
 def render : IO Unit := do

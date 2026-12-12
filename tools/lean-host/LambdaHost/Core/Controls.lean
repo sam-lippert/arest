@@ -311,15 +311,14 @@ theorem app_controls (reg : Reg) (Q : List Fact) (S : CSchema) (hQ : readC? Q = 
       (∀ c e, mayRead c M = true → navigate N du M c e = Admissibility.links (admSchema N du M) (admPop N M) c e) ∧
       (∀ c e, mayRead c M = false → navigate N du M c e = []) := by
   intro M hv
-  have hroot := app_from_facts_least reg Q S hQ n P I h
-  have hbin := iter_allBin S.rules n _ h
+  have hbin := iter_allBin S.rules (readC?_sound hQ).2.2.2.2 n _ h
   have hbe := allBin_binary M hbin N.event
   have hbi := allBin_binary M hbin N.instOf
   refine ⟨?_, fun e s hes => ?_, fun t ev s s' hd hf he ht => ?_, fun c e l hl => ?_, fun c e l hl => ?_,
     fun e => ?_, fun e ty h1 hty hm => ?_, fun c l hcl => fireGrants_tagged M c l hcl, fun hg => ?_,
     fun c e l => Admissibility.links_iff_adm _ _ c e l, fun c e l => Admissibility.links_iff_fires _ _ c e l,
     fun c e hr => by simp [navigate, hr], fun c e hr => by simp [navigate, hr]⟩
-  · rw [hroot.1, hroot.2.1]; simp only [M] at hv ⊢; simp only [hv, ↓reduceIte]
+  · rw [app_from_facts reg Q S hQ n P I h]; simp only [createSpec, M] at hv ⊢; simp only [hv, ↓reduceIte]
   · exact second_of_uc (uc_of_valid hv hst) (allBin_binary M hbin _) (mem_ofType_of hes)
   · simp only [admSchema, List.mem_filterMap]
     refine ⟨[t, s], mem_ofType_of hf, ?_⟩

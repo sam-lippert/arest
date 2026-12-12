@@ -168,7 +168,7 @@ theorem violMC_correct (S : CSchema) (hS : WF S) (P : List Fact) (h : AllBin P) 
     (by
       intro fv hfv
       obtain ⟨m, hm, rfl⟩ := List.mem_map.mp hfv
-      have hw := hS.2 m hm
+      have hw := hS.2.1 m hm
       exact compileMC_correct P m.1 m.2.1 m.2.2 (fun fp hfp => allBin_arity P h _ _ (hw.1 fp hfp))
         (allBin_arity P h _ _ hw.2))
   rw [List.map_map, List.flatMap_map] at hc
@@ -194,7 +194,7 @@ theorem represent_correct (S : CSchema) (hS : WF S) (n : Nat) (e c : String) (M 
       simp only [List.mem_cons, List.not_mem_nil, or_false] at hfv
       rcases hfv with rfl | rfl | rfl | rfl | rfl
       · exact mentions_correct M e
-      · exact iter_correct S.rules n M h
+      · exact iter_correct S.rules hS.2.2 n M
       · exact violUC_correct S hS M h
       · exact violMC_correct S hS M h
       · exact links_correct c e M (allBin_binary M h designFT))
@@ -206,9 +206,9 @@ theorem listF_noDedup : ∀ fs : List Form, (∀ f ∈ fs, f.usesDedup = false) 
   | f :: fs, h => by
     simp [listF, Form.usesDedup, h f (by simp), listF_noDedup fs (fun g hg => h g (by simp [hg]))]
 
-theorem stepF_noDedup (R : List Rule) : (stepF R).usesDedup = false := by
-  have : (catF (R.map fun ru => compileJoin ru.1 ru.2.1 ru.2.2)).usesDedup = false :=
-    catF_noDedup _ (by intro f hf; obtain ⟨_, _, rfl⟩ := List.mem_map.mp hf; rfl)
+theorem stepF_noDedup (R : List Join.JRule) : (stepF R).usesDedup = false := by
+  have : (catF (R.map JoinForm.compileJR)).usesDedup = false :=
+    catF_noDedup _ (by intro f hf; obtain ⟨r, _, rfl⟩ := List.mem_map.mp hf; exact JoinForm.compileJR_noDedup r)
   simp [stepF, Form.usesDedup, this]
 
 theorem validF_noDedup (S : CSchema) : (validF S).usesDedup = false := by
@@ -261,13 +261,17 @@ theorem derivability_exists (reg : Reg) (S : CSchema) (hS : WF S) (n : Nat) (e c
 
 /-- Authorization is a join rule: the mu answers exactly the pairs it joins, and a pair joined through a rule of the
 schema is a fact the next round holds. -/
-theorem authorize_mu (reg : Reg) (S : CSchema) (p q r : String) (P : List Fact) (h : AllBin P) :
-    Den coreTable reg (compileJoin p q r).toV (popObj P).toV = some (Obj.q ((joinSpec P p q).map (derived r))).toV ∧
-      ∀ a c, ((a, c) ∈ joinSpec P p q ↔ ∃ b, (p, [a, b]) ∈ P ∧ (q, [b, c]) ∈ P) ∧
-        ((p, q, r) ∈ S.rules → (∃ b, (p, [a, b]) ∈ P ∧ (q, [b, c]) ∈ P) → (r, [a, c]) ∈ stepSpec S.rules P) :=
-  ⟨bridge_pure coreTable_defs _ (compileJoin_noDedup ..) _ _
-      (join_correct P p q r (allBin_binary P h p) (allBin_binary P h q)),
-    fun a c => ⟨mem_joinSpec, fun hr hb => mem_stepSpec.mpr (Or.inr ⟨(p, q, r), hr, a, c, rfl, mem_joinSpec.mpr hb⟩)⟩⟩
+theorem authorize_mu (reg : Reg) (S : CSchema) (r : Join.JRule) (hr : r ∈ S.rules) (hS : WF S) (P : List Fact) :
+    Den coreTable reg (JoinForm.compileJR r).toV (popObj P).toV = some (Obj.q ((Join.derive P r).map Fact.obj)).toV ∧
+      (Join.Positive r → Join.Safe r → ∀ f, f ∈ Join.derive P r ↔
+        ∃ σ : Nat → String, (∀ l ∈ r.legs, (l.ft, l.args.map (Join.ev σ)) ∈ P) ∧ f = (r.head, r.out.map (Join.ev σ))) ∧
+      Finiteness.Sub (Join.derive P r) (stepSpec S.rules P) :=
+  ⟨bridge_pure coreTable_defs _ (JoinForm.compileJR_noDedup r) _ _
+      (JoinForm.compileJR_correct P r (hS.2.2 r hr).1),
+    fun hp hs f => by
+      rw [Join.mem_derive hp hs f, (hS.2.2 r hr).1]
+      simp,
+    fun f hf => mem_stepSpec.mpr (Or.inr ⟨r, hr, hf⟩)⟩
 
 /-- A population is valid exactly where the representation's violation components are empty. -/
 theorem valid_iff (S : CSchema) (P : List Fact) : validSpec S P = true ↔ ucViol S P = [] ∧ mcViol S P = [] := by
@@ -338,8 +342,8 @@ theorem rate_correct (P : List Fact) (req c : String) (W : List String) (k : Nat
 
 /-- Where no rule derives the request fact type, the requests counted after any rounds are the population's, and
 where it holds no request twice they are distinct. -/
-theorem rate_notDerived (R : List Rule) (n : Nat) (P : List Fact) (req c : String) (W : List String)
-    (h : ∀ ru ∈ R, ru.2.2 ≠ req) :
+theorem rate_notDerived (R : List Join.JRule) (n : Nat) (P : List Fact) (req c : String) (W : List String)
+    (h : ∀ r ∈ R, r.head ≠ req) :
     byCallerIn (iterSpec R n P) req c W = byCallerIn P req c W ∧
       ((ofType P req).Nodup → (byCallerIn (iterSpec R n P) req c W).Nodup) := by
   have he : byCallerIn (iterSpec R n P) req c W = byCallerIn P req c W := by
@@ -381,7 +385,7 @@ theorem subscription (reg : Reg) (S : CSchema) (hS : WF S) (n : Nat) (M xs : Lis
     · exact hM f hf
     · exact hxs f hf
   refine ⟨create_lambda reg S hS n M xs hb, fun hv => ⟨?_, fun e c =>
-    represent_mu reg S hS 0 e c _ (iter_allBin S.rules n _ hb)⟩, fun hv => ?_⟩
+    represent_mu reg S hS 0 e c _ (iter_allBin S.rules hS.2.2 n _ hb)⟩, fun hv => ?_⟩
   · simp only [createSpec, hv, ↓reduceIte]
   · simp only [createSpec, hv, Bool.false_eq_true, ↓reduceIte]
 
@@ -420,24 +424,23 @@ theorem admit_refuses (S Δ : CSchema) (n : Nat) (P I : List Fact) :
   unfold admitExt; cases admitB S Δ n P I <;> simp
 
 /-- A round with more rules over more facts derives more. -/
-theorem step_rules_mono (R R' : List Rule) (Q Q' : List Fact) (h : Finiteness.Sub Q Q') :
+theorem step_rules_mono (R R' : List Join.JRule) (hok : Join.Ok R) (Q Q' : List Fact) (h : Finiteness.Sub Q Q') :
     Finiteness.Sub (stepSpec R Q) (stepSpec (R ++ R') Q') := by
   intro x hx
-  rcases mem_stepSpec.mp hx with hx | ⟨ru, hru, a, c, rfl, hac⟩
+  rcases mem_stepSpec.mp hx with hx | ⟨r, hr, hd⟩
   · exact mem_stepSpec.mpr (Or.inl (h _ hx))
-  · obtain ⟨b, h1, h2⟩ := mem_joinSpec.mp hac
-    exact mem_stepSpec.mpr (Or.inr ⟨ru, List.mem_append_left _ hru, a, c, rfl, mem_joinSpec.mpr ⟨b, h _ h1, h _ h2⟩⟩)
+  · exact mem_stepSpec.mpr (Or.inr ⟨r, List.mem_append_left _ hr, Join.derive_mono (hok r hr).1 (hok r hr).2 h x hd⟩)
 
-theorem iter_rules_mono (R R' : List Rule) : ∀ (n : Nat) (P : List Fact),
+theorem iter_rules_mono (R R' : List Join.JRule) (hok : Join.Ok R) : ∀ (n : Nat) (P : List Fact),
     Finiteness.Sub (iterSpec R n P) (iterSpec (R ++ R') n P)
   | 0, _ => fun _ hx => hx
-  | n + 1, P => step_rules_mono R R' _ _ (iter_rules_mono R R' n P)
+  | n + 1, P => step_rules_mono R R' hok _ _ (iter_rules_mono R R' hok n P)
 
 /-- Where no rule of the schema or the extension derives the designation fact type, every link the schema's app shows
 a caller, the extended app shows too: the designation is the same over both, the extended rules derive every grant
 and every mentioning fact the schema's do, derived grants included, so a caller who may read still may. -/
-theorem extend_keeps_links (S Δ : CSchema) (n : Nat) (P I : List Fact) (hS : NoDesign S.rules)
-    (hΔ : NoDesign Δ.rules) (c e t : String)
+theorem extend_keeps_links (S Δ : CSchema) (n : Nat) (P I : List Fact) (hok : Join.Ok S.rules)
+    (hS : NoDesign S.rules) (hΔ : NoDesign Δ.rules) (c e t : String)
     (ht : t ∈ linksSpec c (iterSpec S.rules n (P ++ I)) e) : t ∈ linksSpec c (extPop S Δ n P I) e := by
   have hE : NoDesign (extend S Δ).rules := by
     intro ru hru
@@ -446,7 +449,7 @@ theorem extend_keeps_links (S Δ : CSchema) (n : Nat) (P I : List Fact) (hS : No
     · exact hΔ ru h
   have hd : designRows (iterSpec S.rules n (P ++ I)) = designRows (extPop S Δ n P I) :=
     (designRows_iter S.rules hS n _).trans (designRows_iter _ hE n _).symm
-  have hsub := iter_rules_mono S.rules Δ.rules n (P ++ I)
+  have hsub := iter_rules_mono S.rules Δ.rules hok n (P ++ I)
   simp only [linksSpec, mentioning, List.mem_map, List.mem_filter] at ht ⊢
   obtain ⟨f, ⟨⟨hf, hfe⟩, hr⟩, rfl⟩ := ht
   exact ⟨f, ⟨⟨hsub _ hf, hfe⟩, mayRead_mono hd hsub c hr⟩, rfl⟩
@@ -458,7 +461,7 @@ forms. Where neither the schema nor the extension has a rule deriving the design
 schema's app shows a caller, the extended app shows; and where no rule of either derives a grant at all, its designation, grants and
 readers are those of the population and the input. -/
 theorem admit_commits (reg : Reg) (S Δ : CSchema) (n : Nat) (P I : List Fact) (h : AllBin (P ++ I)) (S' : CSchema)
-    (ha : admitExt S Δ n P I = some S') :
+    (ha : admitExt S Δ n P I = some S') (hok : Join.Ok (extend S Δ).rules) :
     S' = extend S Δ ∧ WF Δ ∧ WF S' ∧
       Den coreTable reg (createF S' n).toV (Obj.q [popObj P, popObj I]).toV =
         some (Obj.q [popObj (extPop S Δ n P I), T]).toV ∧
@@ -482,15 +485,16 @@ theorem admit_commits (reg : Reg) (S Δ : CSchema) (n : Nat) (P I : List Fact) (
     obtain ⟨⟨hw, hr⟩, hv⟩ := hab
     have hW := (wfB_iff _).mp hw
     have hWΔ : WF Δ :=
-      ⟨fun u hu => hW.1 u (List.mem_append_right _ hu), fun m hm => hW.2 m (List.mem_append_right _ hm)⟩
-    have hl := iterSpec_least (extend S Δ).rules (P ++ I) n
+      ⟨fun u hu => hW.1 u (List.mem_append_right _ hu), fun m hm => hW.2.1 m (List.mem_append_right _ hm),
+        fun r hr => hW.2.2 r (List.mem_append_right _ hr)⟩
+    have hl := iterSpec_least (extend S Δ).rules hok hW.2.2 (P ++ I) n
     have hsd := extend_valid S Δ (extPop S Δ n P I)
     rw [hv] at hsd
     have hb := (Bool.and_eq_true _ _).mp hsd.symm
     have hvi := (valid_iff _ _).mp hv
-    refine ⟨rfl, hWΔ, hW, ?_, hl.1, hl.2, iterSpec_fixed _ _ n hr, hb.1, hb.2, hvi.1, hvi.2,
-      fun e c => represent_mu reg _ hW 0 e c _ (iter_allBin _ n _ h),
-      fun hS hΔ e c t ht => extend_keeps_links S Δ n P I hS hΔ c e t ht,
+    refine ⟨rfl, hWΔ, hW, ?_, hl.1, hl.2, iterSpec_fixed _ hok hW.2.2 _ n hr, hb.1, hb.2, hvi.1, hvi.2,
+      fun e c => represent_mu reg _ hW 0 e c _ (iter_allBin _ hW.2.2 n _ h),
+      fun hS hΔ e c t ht => extend_keeps_links S Δ n P I (fun r hr => hok r (List.mem_append_left _ hr)) hS hΔ c e t ht,
       fun hg => ⟨(grantRows_iter _ _ hg n).1, (grantRows_iter _ _ hg n).2, fun c => mayRead_iter _ _ hg n c⟩⟩
     rw [create_lambda reg _ hW n P I h]
     simp only [createSpec, extPop] at hv ⊢
@@ -516,7 +520,7 @@ the schema's and the extension's, admission refusing exactly where its check fai
 its rules' least model with none, shown the same way, every link kept where neither the schema's rules nor the
 extension's derive the designation fact type. -/
 theorem app_represents (reg : Reg) (Q : List Fact) (S : CSchema) (hQ : readC? Q = some S) (n : Nat)
-    (P I : List Fact) (h : AllBin (P ++ I)) :
+    (P I : List Fact) (h : AllBin (P ++ I)) (hok : Join.Ok S.rules) :
     let M := iterSpec S.rules n (P ++ I)
     validSpec S M = true →
       Den coreTable reg (createF S n).toV (Obj.q [popObj P, popObj I]).toV = some (Obj.q [popObj M, T]).toV ∧
@@ -532,13 +536,14 @@ theorem app_represents (reg : Reg) (Q : List Fact) (S : CSchema) (hQ : readC? Q 
         designRows M = designRows (P ++ I) ∧ grantRows M = grantRows (P ++ I) ∧
         ∀ c, mayRead c M = mayRead c (P ++ I)) ∧
       (Den coreTable reg (validF S).toV (popObj M).toV = some (tv true).toV ∧ ucViol S M = [] ∧ mcViol S M = []) ∧
-      (∀ p q r, Den coreTable reg (compileJoin p q r).toV (popObj M).toV =
-          some (Obj.q ((joinSpec M p q).map (derived r))).toV ∧
-        ∀ a c, ((a, c) ∈ joinSpec M p q ↔ ∃ b, (p, [a, b]) ∈ M ∧ (q, [b, c]) ∈ M) ∧
-          ((p, q, r) ∈ S.rules → (∃ b, (p, [a, b]) ∈ M ∧ (q, [b, c]) ∈ M) → (r, [a, c]) ∈ stepSpec S.rules M)) ∧
+      (∀ r ∈ S.rules, Den coreTable reg (JoinForm.compileJR r).toV (popObj M).toV =
+          some (Obj.q ((Join.derive M r).map Fact.obj)).toV ∧
+        (Join.Positive r → Join.Safe r → ∀ f, f ∈ Join.derive M r ↔
+          ∃ σ : Nat → String, (∀ l ∈ r.legs, (l.ft, l.args.map (Join.ev σ)) ∈ M) ∧ f = (r.head, r.out.map (Join.ev σ))) ∧
+        Finiteness.Sub (Join.derive M r) (stepSpec S.rules M)) ∧
       (∀ req c W k, Den coreTable reg (rateF req c W k).toV (popObj M).toV =
           some (tv (decide (k < (byCallerIn M req c W).length))).toV ∧
-        ((∀ ru ∈ S.rules, ru.2.2 ≠ req) →
+        ((∀ r ∈ S.rules, r.head ≠ req) →
           byCallerIn M req c W = byCallerIn (P ++ I) req c W ∧
           ((ofType (P ++ I) req).Nodup → (byCallerIn M req c W).Nodup))) ∧
       (∀ e c (t : Form), t.usesDedup = false → ∀ w, evF t (reprSpec S 0 e c M) = some w →
@@ -554,7 +559,7 @@ theorem app_represents (reg : Reg) (Q : List Fact) (S : CSchema) (hQ : readC? Q 
         (ucViol (extend S Δ) (extPop S Δ n P I) = ucViol S (extPop S Δ n P I) ++ ucViol Δ (extPop S Δ n P I) ∧
           mcViol (extend S Δ) (extPop S Δ n P I) = mcViol S (extPop S Δ n P I) ++ mcViol Δ (extPop S Δ n P I)) ∧
         (admitExt S Δ n P I = none ↔ admitB S Δ n P I = false) ∧
-        (∀ S', admitExt S Δ n P I = some S' →
+        (∀ S', admitExt S Δ n P I = some S' → Join.Ok (extend S Δ).rules →
           S' = extend S Δ ∧ WF Δ ∧ WF S' ∧
           Den coreTable reg (createF S' n).toV (Obj.q [popObj P, popObj I]).toV =
             some (Obj.q [popObj (extPop S Δ n P I), T]).toV ∧
@@ -573,18 +578,18 @@ theorem app_represents (reg : Reg) (Q : List Fact) (S : CSchema) (hQ : readC? Q 
             ∀ c, mayRead c (extPop S Δ n P I) = mayRead c (P ++ I)))) := by
   intro M hv
   have hS := (readC?_sound hQ).2.2
-  have hM : AllBin M := iter_allBin S.rules n _ h
-  have hroot := app_from_facts_least reg Q S hQ n P I h
+  have hM : AllBin M := iter_allBin S.rules hS.2.2 n _ h
+  have hroot := app_from_facts_least reg Q S hQ n P I h hok
   have hval := validate_mu reg S hS M hM
   refine ⟨?_, hroot.2.2.1, hroot.2.2.2.1, hroot.2.2.2.2, fun e c => represent_mu reg S hS 0 e c M hM,
     fun e c hc => refused_links c M e hc, fun hd e c => open_links c M e hd,
     fun h1 => ⟨fun c => mayRead_first c M h1, grantRows_first M h1⟩, grantRows_eq_first M,
     fun hg => ⟨(grantRows_iter _ _ hg n).1, (grantRows_iter _ _ hg n).2, fun c => mayRead_iter _ _ hg n c⟩,
-    ⟨?_, (hval.2.mp hv).1, (hval.2.mp hv).2⟩, fun p q r => authorize_mu reg S p q r M hM,
+    ⟨?_, (hval.2.mp hv).1, (hval.2.mp hv).2⟩, fun r hr => authorize_mu reg S r hr hS M,
     fun req c W k => ⟨rate_mu reg M hM req c W k, fun hd => rate_notDerived S.rules n (P ++ I) req c W hd⟩,
     fun e c t ht w hw => transform_mu reg S hS 0 e c M hM t ht w hw,
     fun xs hxs => subscription reg S hS n M xs hM hxs,
-    fun Δ => ⟨extend_viol S Δ _, admit_refuses S Δ n P I, fun S' ha => admit_commits reg S Δ n P I h S' ha⟩⟩
+    fun Δ => ⟨extend_viol S Δ _, admit_refuses S Δ n P I, fun S' ha hokΔ => admit_commits reg S Δ n P I h S' ha hokΔ⟩⟩
   · rw [hroot.1, hroot.2.1]; simp only [M] at hv ⊢; simp only [hv, ↓reduceIte]
   · rw [hval.1, hv]
 

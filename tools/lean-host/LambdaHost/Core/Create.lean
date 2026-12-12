@@ -1,13 +1,14 @@
-import LambdaHost.Core.Derive
+import LambdaHost.Core.JoinForm
 /-
 THE COMMAND, COMPILED: THEOREM 1 OF THE PAPER OVER THE CORE'S FORMS. create takes ⟨P, I⟩, the population and the input
 facts, resolves P' = P ++ I, derives n rounds of the schema's rules over it (each round the population followed by every
-rule's derived facts), and validates the result against every compiled uniqueness and mandatory constraint: where none
+rule's derived facts, each rule a join of any number of legs, Core.JoinCore), and validates the result against every compiled uniqueness and mandatory constraint: where none
 answers a violation it commits ⟨P'', T⟩, and otherwise answers ⟨P, F⟩, the state as it was. Each stage is a form, and
 the whole command is one form (createF).
 
-The schema here is over binary fact types: every fact has two values, every constrained position is one of the two.
-A derivation round keeps that, since a derived fact is binary too.
+The schema here is over binary fact types: every fact has two values, every constrained position is one of the two,
+and every rule's consequent has two arguments, so a derivation round keeps that. Its rules compare no values: a
+comparison needs an ordering the forms have no primitive for.
 
 Proved.
   step_correct: a derivation round as a form is the population followed by every rule's derived facts.
@@ -18,28 +19,27 @@ Proved.
 -/
 namespace Core
 
-/-- A rule "A r C if A p B and B q C", as ⟨p, q, r⟩. -/
-abbrev Rule := String × String × String
-
 /-- A schema over binary fact types: its uniqueness constraints ⟨fact type, positions⟩, its mandatory constraints
 ⟨played roles, fact type, position⟩, and its rules. -/
 structure CSchema where
   ucs : List (String × List Nat)
   mcs : List (List (String × Nat) × String × Nat)
-  rules : List Rule
+  rules : List Join.JRule
 
 /-- Every fact has two values. -/
 def AllBin (P : List Fact) : Prop := ∀ f ∈ P, f.2.length = 2
 
-/-- Every constrained position is one of the two. -/
+/-- Rules a round of forms runs: each compares no values and derives binary facts. -/
+def RulesWF (R : List Join.JRule) : Prop := ∀ r ∈ R, r.cmps = [] ∧ r.out.length = 2
+
+/-- Every constrained position is one of the two, and every rule is one a round of forms runs. -/
 def WF (S : CSchema) : Prop :=
-  (∀ u ∈ S.ucs, ∀ k ∈ u.2, k < 2) ∧ (∀ m ∈ S.mcs, (∀ fp ∈ m.1, fp.2 < 2) ∧ m.2.2 < 2)
+  (∀ u ∈ S.ucs, ∀ k ∈ u.2, k < 2) ∧ (∀ m ∈ S.mcs, (∀ fp ∈ m.1, fp.2 < 2) ∧ m.2.2 < 2) ∧ RulesWF S.rules
 
 /-! ## The specification -/
 
-def derivedOf (P : List Fact) (ru : Rule) : List Fact := (joinSpec P ru.1 ru.2.1).map fun ac => (ru.2.2, [ac.1, ac.2])
-def stepSpec (R : List Rule) (P : List Fact) : List Fact := P ++ R.flatMap (derivedOf P)
-def iterSpec (R : List Rule) (n : Nat) (P : List Fact) : List Fact := n.repeat (stepSpec R) P
+def stepSpec (R : List Join.JRule) (P : List Fact) : List Fact := P ++ R.flatMap (Join.derive P)
+def iterSpec (R : List Join.JRule) (n : Nat) (P : List Fact) : List Fact := n.repeat (stepSpec R) P
 
 def validSpec (S : CSchema) (P : List Fact) : Bool :=
   S.ucs.all (fun u => (ucSpec P u.1 u.2).isEmpty) && S.mcs.all (fun m => (mcSpec P m.1 m.2.1 m.2.2).isEmpty)
@@ -51,8 +51,8 @@ def createSpec (S : CSchema) (n : Nat) (P I : List Fact) : Obj :=
 
 /-! ## The forms -/
 
-def stepF (R : List Rule) : Form :=
-  .comp (.prim "concat") (.pair (.prim "id") (catF (R.map fun ru => compileJoin ru.1 ru.2.1 ru.2.2)))
+def stepF (R : List Join.JRule) : Form :=
+  .comp (.prim "concat") (.pair (.prim "id") (catF (R.map JoinForm.compileJR)))
 
 /-- Every form true. -/
 def andAllF : List Form → Form
@@ -92,41 +92,55 @@ theorem allBin_arity (P : List Fact) (h : AllBin P) (ft : String) (k : Nat) (hk 
   rw [allBin_binary P h ft r hr]
   exact hk
 
-theorem step_correct (R : List Rule) (P : List Fact) (h : AllBin P) :
+theorem step_correct (R : List Join.JRule) (hR : RulesWF R) (P : List Fact) :
     evF (stepF R) (popObj P) = some (popObj (stepSpec R P)) := by
-  have hc := cat_obj (popObj P) (R.map fun ru => (compileJoin ru.1 ru.2.1 ru.2.2, (derivedOf P ru).map Fact.obj))
+  have hc := cat_obj (popObj P) (R.map fun r => (JoinForm.compileJR r, (Join.derive P r).map Fact.obj))
     (by
       intro fv hfv
-      obtain ⟨ru, _, rfl⟩ := List.mem_map.mp hfv
-      rw [join_correct P _ _ _ (allBin_binary P h _) (allBin_binary P h _)]
-      simp [derivedOf, derived, List.map_map, Function.comp_def])
+      obtain ⟨r, hr, rfl⟩ := List.mem_map.mp hfv
+      exact JoinForm.compileJR_correct P r (hR r hr).1)
   rw [List.map_map] at hc
   rw [stepF, evF_comp, evF_pair, evF_prim, prim_id, Option.bind_some]
-  have hfst : (Prod.fst ∘ fun ru : Rule => (compileJoin ru.1 ru.2.1 ru.2.2, (derivedOf P ru).map Fact.obj)) =
-      fun ru : Rule => compileJoin ru.1 ru.2.1 ru.2.2 := rfl
+  have hfst : (Prod.fst ∘ fun r : Join.JRule => (JoinForm.compileJR r, (Join.derive P r).map Fact.obj)) =
+      JoinForm.compileJR := rfl
   rw [hfst] at hc
   rw [hc]
   simp only [Option.bind_some]
   rw [evF_prim, show popObj P = Obj.q (P.map Fact.obj) from rfl, prim_concat2, stepSpec, popObj_append]
   simp [List.flatMap_map, List.map_flatMap]
 
-theorem step_allBin (R : List Rule) (P : List Fact) (h : AllBin P) : AllBin (stepSpec R P) := by
+/-- A derived fact is of the rule's consequent, with a value for each of its arguments. -/
+theorem derive_shape {P : List Fact} {r : Join.JRule} {f : Fact} (h : f ∈ Join.derive P r) :
+    f.1 = r.head ∧ f.2.length = r.out.length := by
+  simp only [Join.derive, List.mem_filterMap] at h
+  obtain ⟨e, _, he⟩ := h
+  split at he
+  · cases hm : r.out.mapM (Join.inst e) with
+    | none => rw [hm] at he; cases he
+    | some vs =>
+      rw [hm] at he
+      simp only [Option.map_some, Option.some.injEq] at he
+      subst he
+      exact ⟨rfl, JoinForm.mapM_length hm⟩
+  · cases he
+
+theorem step_allBin (R : List Join.JRule) (hR : RulesWF R) (P : List Fact) (h : AllBin P) : AllBin (stepSpec R P) := by
   intro f hf
   rcases List.mem_append.mp hf with hf | hf
   · exact h f hf
-  · obtain ⟨ru, _, hf⟩ := List.mem_flatMap.mp hf
-    obtain ⟨ac, _, rfl⟩ := List.mem_map.mp hf
-    rfl
+  · obtain ⟨r, hr, hf⟩ := List.mem_flatMap.mp hf
+    rw [(derive_shape hf).2, (hR r hr).2]
 
-theorem iter_allBin (R : List Rule) : ∀ (n : Nat) (P : List Fact), AllBin P → AllBin (iterSpec R n P)
+theorem iter_allBin (R : List Join.JRule) (hR : RulesWF R) :
+    ∀ (n : Nat) (P : List Fact), AllBin P → AllBin (iterSpec R n P)
   | 0, _, h => h
-  | n + 1, P, h => step_allBin R _ (iter_allBin R n P h)
+  | n + 1, P, h => step_allBin R hR _ (iter_allBin R hR n P h)
 
-theorem iter_correct (R : List Rule) : ∀ (n : Nat) (P : List Fact), AllBin P →
+theorem iter_correct (R : List Join.JRule) (hR : RulesWF R) : ∀ (n : Nat) (P : List Fact),
     evF (.iter n (stepF R)) (popObj P) = some (popObj (iterSpec R n P))
-  | 0, _, _ => rfl
-  | n + 1, P, h => by
-    rw [evF_iter_succ, iter_correct R n P h, Option.bind_some, step_correct R _ (iter_allBin R n P h)]
+  | 0, _ => rfl
+  | n + 1, P => by
+    rw [evF_iter_succ, iter_correct R hR n P, Option.bind_some, step_correct R hR]
     rfl
 
 /-- Every form answering a truth value: their conjunction. -/
@@ -151,7 +165,7 @@ theorem valid_correct (S : CSchema) (hS : WF S) (P : List Fact) (h : AllBin P) :
           evF_prim, prim_null]
         simp
       · obtain ⟨m, hm', rfl⟩ := List.mem_map.mp hm
-        have hw := hS.2 m hm'
+        have hw := hS.2.1 m hm'
         rw [evF_comp, compileMC_correct P m.1 m.2.1 m.2.2 (fun fp hfp => allBin_arity P h _ _ (hw.1 fp hfp))
           (allBin_arity P h _ _ hw.2), Option.bind_some, evF_prim, prim_null]
         simp)
@@ -170,14 +184,14 @@ theorem valid_correct (S : CSchema) (hS : WF S) (P : List Fact) (h : AllBin P) :
 leaves the population as it was. -/
 theorem create_correct (S : CSchema) (hS : WF S) (n : Nat) (P I : List Fact) (h : AllBin (P ++ I)) :
     evF (createF S n) (.q [popObj P, popObj I]) = some (createSpec S n P I) := by
-  have hP'' := iter_allBin S.rules n (P ++ I) h
+  have hP'' := iter_allBin S.rules hS.2.2 n (P ++ I) h
   rw [createF, evF_comp, evF_pair, evF_comp, evF_comp, evF_pair]
   simp only [evF_sel, Nat.sub_self, List.getElem?_cons_zero, Option.bind_some]
   have h1 : ([popObj P, popObj I])[1]? = some (popObj I) := rfl
   rw [h1, Option.bind_some, Option.bind_some, popObj, popObj, evF_prim, prim_concat2, ← List.map_append,
     ← popObj]
   simp only [Option.bind_some]
-  rw [iter_correct S.rules n (P ++ I) h]
+  rw [iter_correct S.rules hS.2.2 n (P ++ I)]
   simp only [Option.bind_some]
   rw [createSpec]
   by_cases hv : validSpec S (iterSpec S.rules n (P ++ I)) = true

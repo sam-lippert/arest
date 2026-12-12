@@ -32,7 +32,9 @@ def ucOverFT := "UniquenessIsOverFactType"
 def ucSpansPos := "UniquenessSpansPosition"
 def mcOverRole := "MandatoryIsOverRole"
 def mcCoversRole := "MandatoryCoversRole"
-def ruleDerives := "RuleDerivesFromJoin"
+def ruleDerives := "RuleDerivesFactType"
+def ruleLeg := "RuleHasLeg"
+def ruleCmp := "RuleComparesValues"
 
 /-- A numeral read back as a number. -/
 def numeral (s : String) : Nat := s.toNat?.getD 0
@@ -47,8 +49,42 @@ def ucFacts (i : Nat) (u : String × List Nat) : List Fact :=
 def mcFacts (i : Nat) (m : List (String × Nat) × String × Nat) : List Fact :=
   (mcOverRole, [Nat.repr i, m.2.1, Nat.repr m.2.2]) :: m.1.map fun fp => (mcCoversRole, [Nat.repr i, fp.1, Nat.repr fp.2])
 
-/-- A rule "A r C if A p B and B q C" as one fact. -/
-def ruleFacts (i : Nat) (ru : Rule) : List Fact := [(ruleDerives, [Nat.repr i, ru.2.2, ru.1, ru.2.1])]
+/-- A rule's argument as two cells: a variable's number, or a value. -/
+def argCells : Join.Arg → List String
+  | .var i => ["var", Nat.repr i]
+  | .val c => ["val", c]
+
+/-- Arguments read back from their cells. -/
+def readArgs : List String → List Join.Arg
+  | t :: x :: rest => (if t = "var" then .var (numeral x) else .val x) :: readArgs rest
+  | _ => []
+
+theorem readArgs_cells : ∀ as : List Join.Arg, readArgs (as.flatMap argCells) = as
+  | [] => rfl
+  | .var i :: as => by simp [argCells, readArgs, numeral_repr, readArgs_cells as]
+  | .val c :: as => by simp [argCells, readArgs, readArgs_cells as]
+
+def opTag : Join.Op → String
+  | .lt => "<"
+  | .le => "<="
+  | .gt => ">"
+  | .ge => ">="
+
+def opOf (s : String) : Join.Op :=
+  if s = "<=" then .le else if s = ">" then .gt else if s = ">=" then .ge else .lt
+
+theorem readOp_tag (o : Join.Op) : opOf (opTag o) = o := by cases o <;> decide
+
+def negTag (b : Bool) : String := if b then "T" else "F"
+
+theorem negTag_read (b : Bool) : (negTag b == "T") = b := by cases b <;> decide
+
+/-- A rule as facts: the fact type it derives and its consequent's arguments, then each leg (its fact type, whether it
+is denied, its arguments), then each comparison (its operator and its two arguments). -/
+def ruleFacts (i : Nat) (r : Join.JRule) : List Fact :=
+  (ruleDerives, Nat.repr i :: r.head :: r.out.flatMap argCells) ::
+    ((r.legs.map fun l => (ruleLeg, Nat.repr i :: l.ft :: negTag l.neg :: l.args.flatMap argCells)) ++
+      r.cmps.map fun c => (ruleCmp, Nat.repr i :: opTag c.op :: (argCells c.a ++ argCells c.b)))
 
 /-- A schema as facts. -/
 def describeC (S : CSchema) : List Fact :=
@@ -65,7 +101,13 @@ def readC (P : List Fact) : CSchema where
   mcs := (ofType P mcOverRole).map fun row =>
     ((about P mcCoversRole (row.getD 0 "")).map (fun r => (r.getD 1 "", numeral (r.getD 2 ""))),
       row.getD 1 "", numeral (row.getD 2 ""))
-  rules := (ofType P ruleDerives).map fun row => (row.getD 2 "", row.getD 3 "", row.getD 1 "")
+  rules := (ofType P ruleDerives).map fun row =>
+    { head := row.getD 1 "", out := readArgs (row.drop 2),
+      legs := (about P ruleLeg (row.getD 0 "")).map fun lr =>
+        { ft := lr.getD 1 "", neg := lr.getD 2 "" == "T", args := readArgs (lr.drop 3) },
+      cmps := (about P ruleCmp (row.getD 0 "")).map fun cr =>
+        { op := opOf (cr.getD 1 ""), a := (readArgs (cr.drop 2)).headD (.val ""),
+          b := (readArgs (cr.drop 2)).getD 1 (.val "") } }
 
 /-! ## Reading back what was described -/
 
@@ -123,7 +165,7 @@ private theorem filter_true' {α : Type} (l : List α) : l.filter (fun _ => true
   induction l <;> simp_all
 
 section names
-attribute [local simp] ucOverFT ucSpansPos mcOverRole mcCoversRole ruleDerives ucFacts mcFacts ruleFacts
+attribute [local simp] ucOverFT ucSpansPos mcOverRole mcCoversRole ruleDerives ruleLeg ruleCmp ucFacts mcFacts ruleFacts
   List.filter_map Function.comp_def List.filter_cons filter_false' filter_true' flatMap_nil'
 
 /-- The description's facts of one fact type, element by element. -/
@@ -153,7 +195,17 @@ theorem ofType_mcCoversRole (S : CSchema) :
 
 theorem ofType_ruleDerives (S : CSchema) :
     ofType (describeC S) ruleDerives =
-      S.rules.zipIdx.flatMap fun (ru, i) => [[Nat.repr i, ru.2.2, ru.1, ru.2.1]] := by
+      S.rules.zipIdx.flatMap fun (r, i) => [Nat.repr i :: r.head :: r.out.flatMap argCells] := by
+  rw [ofType_describeC]; simp [ofType]
+
+theorem ofType_ruleLeg (S : CSchema) :
+    ofType (describeC S) ruleLeg =
+      S.rules.zipIdx.flatMap fun (r, i) => r.legs.map fun l => Nat.repr i :: l.ft :: negTag l.neg :: l.args.flatMap argCells := by
+  rw [ofType_describeC]; simp [ofType]
+
+theorem ofType_ruleCmp (S : CSchema) :
+    ofType (describeC S) ruleCmp =
+      S.rules.zipIdx.flatMap fun (r, i) => r.cmps.map fun c => Nat.repr i :: opTag c.op :: (argCells c.a ++ argCells c.b) := by
   rw [ofType_describeC]; simp [ofType]
 
 end names
@@ -168,8 +220,10 @@ theorem readC_describeC (S : CSchema) : readC (describeC S) = S := by
   have hm := ofType_mcOverRole ⟨ucs, mcs, rules⟩
   have hc := ofType_mcCoversRole ⟨ucs, mcs, rules⟩
   have hr := ofType_ruleDerives ⟨ucs, mcs, rules⟩
-  simp only at hu hs hm hc hr
-  simp only [readC, about, hu, hs, hm, hc, hr, flatMap_single, List.map_map, CSchema.mk.injEq]
+  have hl := ofType_ruleLeg ⟨ucs, mcs, rules⟩
+  have hk := ofType_ruleCmp ⟨ucs, mcs, rules⟩
+  simp only at hu hs hm hc hr hl hk
+  simp only [readC, about, hu, hs, hm, hc, hr, hl, hk, flatMap_single, List.map_map, CSchema.mk.injEq]
   refine ⟨?_, ?_, ?_⟩
   · refine (map_zipIdx_of ucs _ id ?_).trans (List.map_id _)
     rintro ⟨u, i⟩ hp
@@ -185,20 +239,42 @@ theorem readC_describeC (S : CSchema) : readC (describeC S) = S := by
       (fun _ _ _ hr => by obtain ⟨_, _, rfl⟩ := List.mem_map.mp hr; rfl) mcs 0 m i hp]
     simp [Function.comp_def, numeral_repr]
   · refine (map_zipIdx_of rules _ id ?_).trans (List.map_id _)
-    rintro ⟨ru, i⟩ _
-    simp
+    rintro ⟨r, i⟩ hp
+    rw [Function.comp_apply]
+    simp only [List.getD_cons_succ, List.getD_cons_zero, List.drop_succ_cons, List.drop_zero]
+    rw [filter_tagged (fun r i => r.legs.map fun l => Nat.repr i :: l.ft :: negTag l.neg :: l.args.flatMap argCells)
+      (fun _ _ _ hr => by obtain ⟨_, _, rfl⟩ := List.mem_map.mp hr; rfl) rules 0 r i hp,
+      filter_tagged (fun r i => r.cmps.map fun c => Nat.repr i :: opTag c.op :: (argCells c.a ++ argCells c.b))
+      (fun _ _ _ hr => by obtain ⟨_, _, rfl⟩ := List.mem_map.mp hr; rfl) rules 0 r i hp]
+    obtain ⟨head, out, legs, cmps⟩ := r
+    simp only [List.map_map, Function.comp_def, List.getD_cons_succ, List.getD_cons_zero, List.drop_succ_cons,
+      List.drop_zero, readArgs_cells, negTag_read, readOp_tag, id_eq, Join.JRule.mk.injEq, true_and]
+    constructor
+    · conv => rhs; rw [← List.map_id legs]
+      apply List.map_congr_left
+      intro l _
+      cases l
+      simp
+    · conv => rhs; rw [← List.map_id cmps]
+      apply List.map_congr_left
+      intro c _
+      obtain ⟨o, a, b⟩ := c
+      have : readArgs (argCells a ++ argCells b) = [a, b] := by
+        simpa using readArgs_cells [a, b]
+      simp [this, readOp_tag]
 
 /-! ## Reading a schema population -/
 
 /-- Whether every constrained position is one of a binary fact's two, as a test. -/
 def wfB (S : CSchema) : Bool :=
-  S.ucs.all (fun u => u.2.all (· < 2)) && S.mcs.all (fun m => m.1.all (·.2 < 2) && decide (m.2.2 < 2))
+  S.ucs.all (fun u => u.2.all (· < 2)) && S.mcs.all (fun m => m.1.all (·.2 < 2) && decide (m.2.2 < 2)) &&
+    S.rules.all fun r => r.cmps.isEmpty && r.out.length == 2
 
 theorem wfB_iff (S : CSchema) : wfB S = true ↔ WF S := by
-  simp [wfB, WF]
+  simp [wfB, WF, RulesWF, and_assoc]
 
 /-- The metaschema's fact types for a schema. -/
-def metaFTs : List String := [ucOverFT, ucSpansPos, mcOverRole, mcCoversRole, ruleDerives]
+def metaFTs : List String := [ucOverFT, ucSpansPos, mcOverRole, mcCoversRole, ruleDerives, ruleLeg, ruleCmp]
 
 /-- Whether a population holds a schema's description: facts of the metaschema's fact types only, each fact type
 holding what the description holds, in any order. -/
@@ -227,7 +303,8 @@ theorem describeC_metaFTs (S : CSchema) : ∀ f ∈ describeC S, f.1 ∈ metaFTs
   simp only [describeC, List.mem_append, List.mem_flatMap, ucFacts, mcFacts, ruleFacts, List.mem_cons,
     List.mem_map] at hf
   simp only [metaFTs, List.mem_cons, List.not_mem_nil, or_false]
-  rcases hf with (⟨_, _, rfl | ⟨_, _, rfl⟩⟩ | ⟨_, _, rfl | ⟨_, _, rfl⟩⟩) | ⟨_, _, rfl | h⟩ <;> simp_all
+  rcases hf with (⟨_, _, rfl | ⟨_, _, rfl⟩⟩ | ⟨_, _, rfl | ⟨_, _, rfl⟩⟩) | ⟨_, _, rfl | (⟨_, _, rfl⟩ | ⟨_, _, rfl⟩)⟩ <;>
+    simp_all
 
 /-- Every well-formed schema is read back from its own description. -/
 theorem readC?_describeC (S : CSchema) (hS : WF S) : readC? (describeC S) = some S := by
@@ -250,16 +327,18 @@ theorem app_from_facts (reg : Reg) (Q : List Fact) (S : CSchema) (hQ : readC? Q 
 lambda's own mu for any number of rounds, answers Theorem 1's answer; the population that answer commits, where it
 commits, holds the population and the input and lies below every set above them that a round leaves as it is, so where
 a round adds nothing to it it is the least model of the schema's rules, and from the bound Lemma 1 counts on it always
-is one. Every well-formed schema's description is accepted (readC?_describeC), so no app is out of its reach. -/
+is one: that, for rules whose legs are said and whose consequent's variables each occur in a leg (Join.Ok). Every
+well-formed schema's description is accepted (readC?_describeC), so no app is out of its reach. -/
 theorem app_from_facts_least (reg : Reg) (Q : List Fact) (S : CSchema) (hQ : readC? Q = some S) (n : Nat)
-    (P I : List Fact) (h : AllBin (P ++ I)) :
+    (P I : List Fact) (h : AllBin (P ++ I)) (hok : Join.Ok S.rules) :
     let M := iterSpec S.rules n (P ++ I)
     Den coreTable reg (createF S n).toV (Obj.q [popObj P, popObj I]).toV = some (createSpec S n P I).toV ∧
       createSpec S n P I = (if validSpec S M then Obj.q [popObj M, T] else Obj.q [popObj P, F]) ∧
       Finiteness.Sub (P ++ I) M ∧
       (∀ Q', Finiteness.Sub (P ++ I) Q' → Finiteness.Sub (stepSpec S.rules Q') Q' → Finiteness.Sub M Q') ∧
       (rounds S.rules (P ++ I) ≤ n → Finiteness.Sub (stepSpec S.rules M) M) :=
-  ⟨app_from_facts reg Q S hQ n P I h, rfl, (iterSpec_least S.rules (P ++ I) n).1,
-    (iterSpec_least S.rules (P ++ I) n).2, iterSpec_fixed S.rules (P ++ I) n⟩
+  ⟨app_from_facts reg Q S hQ n P I h, rfl, (iterSpec_least S.rules hok (readC?_sound hQ).2.2.2.2 (P ++ I) n).1,
+    (iterSpec_least S.rules hok (readC?_sound hQ).2.2.2.2 (P ++ I) n).2,
+    iterSpec_fixed S.rules hok (readC?_sound hQ).2.2.2.2 (P ++ I) n⟩
 
 end Core

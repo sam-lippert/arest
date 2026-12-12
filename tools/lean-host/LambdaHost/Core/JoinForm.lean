@@ -1,5 +1,4 @@
-import LambdaHost.Core.Join
-import LambdaHost.Core.Derive
+import LambdaHost.Core.JoinCore
 /-
 A JOIN AS ROWS. Core.Join says what a rule derives with assignments: partial maps from variables to values, extended
 leg by leg (derive). A form cannot hold a map; it holds sequences. So the join is run here over rows: the values of

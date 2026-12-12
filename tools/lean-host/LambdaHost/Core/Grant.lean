@@ -48,33 +48,33 @@ def mayRead (c : String) (M : List Fact) : Bool :=
 /-! ## Grants that no rule derives -/
 
 /-- A round adds no fact of a fact type no rule derives. -/
-theorem ofType_step_notDerived (R : List Rule) (Q : List Fact) (ft : String) (h : ∀ ru ∈ R, ru.2.2 ≠ ft) :
+theorem ofType_step_notDerived (R : List Join.JRule) (Q : List Fact) (ft : String) (h : ∀ r ∈ R, r.head ≠ ft) :
     ofType (stepSpec R Q) ft = ofType Q ft := by
-  have : (R.flatMap (derivedOf Q)).filter (·.1 == ft) = [] := by
+  have : (R.flatMap (Join.derive Q)).filter (·.1 == ft) = [] := by
     rw [List.filter_eq_nil_iff]
     intro x hx
-    obtain ⟨ru, hru, hx⟩ := List.mem_flatMap.mp hx
-    obtain ⟨ac, _, rfl⟩ := List.mem_map.mp hx
-    simpa using h ru hru
+    obtain ⟨r, hr, hx⟩ := List.mem_flatMap.mp hx
+    rw [(derive_shape hx).1]
+    simpa using h r hr
   simp only [stepSpec, ofType, List.filter_append, this, List.append_nil]
 
-theorem ofType_iter_notDerived (R : List Rule) (ft : String) (h : ∀ ru ∈ R, ru.2.2 ≠ ft) :
+theorem ofType_iter_notDerived (R : List Join.JRule) (ft : String) (h : ∀ r ∈ R, r.head ≠ ft) :
     ∀ (n : Nat) (P : List Fact), ofType (iterSpec R n P) ft = ofType P ft
   | 0, _ => rfl
   | n + 1, P => (ofType_step_notDerived R _ ft h).trans (ofType_iter_notDerived R ft h n P)
 
 /-- No rule derives the designation fact type. -/
-def NoDesign (R : List Rule) : Prop := ∀ ru ∈ R, ru.2.2 ≠ designFT
+def NoDesign (R : List Join.JRule) : Prop := ∀ r ∈ R, r.head ≠ designFT
 
 /-- Whether no rule derives the designation fact type, as a test. -/
-def noDesignB (R : List Rule) : Bool := R.all fun ru => ru.2.2 != designFT
+def noDesignB (R : List Join.JRule) : Bool := R.all fun r => r.head != designFT
 
-theorem noDesignB_iff (R : List Rule) : noDesignB R = true ↔ NoDesign R := by
+theorem noDesignB_iff (R : List Join.JRule) : noDesignB R = true ↔ NoDesign R := by
   simp [noDesignB, NoDesign]
 
 /-- No rule derives the designation fact type or a fact type the population designates. -/
-def GrantsAsserted (R : List Rule) (P : List Fact) : Prop :=
-  ∀ ru ∈ R, ru.2.2 ≠ designFT ∧ ∀ r ∈ designRows P, ru.2.2 ≠ r.getD 1 ""
+def GrantsAsserted (R : List Join.JRule) (P : List Fact) : Prop :=
+  ∀ ru ∈ R, ru.head ≠ designFT ∧ ∀ r ∈ designRows P, ru.head ≠ r.getD 1 ""
 
 theorem flatMap_congr_mem {α β : Type} (f g : α → List β) :
     ∀ xs : List α, (∀ x ∈ xs, f x = g x) → xs.flatMap f = xs.flatMap g
@@ -84,7 +84,7 @@ theorem flatMap_congr_mem {α β : Type} (f g : α → List β) :
       flatMap_congr_mem f g xs (fun y hy => h y (by simp [hy]))]
 
 /-- Where no rule derives them, the designation and the grants after any rounds are the population's. -/
-theorem grantRows_iter (R : List Rule) (P : List Fact) (h : GrantsAsserted R P) (n : Nat) :
+theorem grantRows_iter (R : List Join.JRule) (P : List Fact) (h : GrantsAsserted R P) (n : Nat) :
     designRows (iterSpec R n P) = designRows P ∧ grantRows (iterSpec R n P) = grantRows P := by
   have hd : designRows (iterSpec R n P) = designRows P :=
     ofType_iter_notDerived R designFT (fun ru hr => (h ru hr).1) n P
@@ -93,7 +93,7 @@ theorem grantRows_iter (R : List Rule) (P : List Fact) (h : GrantsAsserted R P) 
   rw [hd]
   exact flatMap_congr_mem _ _ _ fun r hr => ofType_iter_notDerived R _ (fun ru hru => (h ru hru).2 r hr) n P
 
-theorem designRows_iter (R : List Rule) (h : NoDesign R) (n : Nat) (P : List Fact) :
+theorem designRows_iter (R : List Join.JRule) (h : NoDesign R) (n : Nat) (P : List Fact) :
     designRows (iterSpec R n P) = designRows P :=
   ofType_iter_notDerived R designFT h n P
 
@@ -184,7 +184,7 @@ theorem mayRead_first (c : String) (M : List Fact) (h : OneDesign M) : mayRead c
     simp only [List.contains_iff_mem]
     exact hg
 
-theorem mayRead_iter (R : List Rule) (P : List Fact) (h : GrantsAsserted R P) (n : Nat) (c : String) :
+theorem mayRead_iter (R : List Join.JRule) (P : List Fact) (h : GrantsAsserted R P) (n : Nat) (c : String) :
     mayRead c (iterSpec R n P) = mayRead c P := by
   obtain ⟨hd, hg⟩ := grantRows_iter R P h n
   simp only [mayRead, hd, hg]
