@@ -10,30 +10,59 @@ and that population is accepted as their schema, so the central theorem's result
 reading parses to (Proposition 1's round trip), so a sentence and its primary reading give one app.
 
 What a sentence contributes. A fact type is a declared reading (a fact-type sentence), named by where it is first
-declared, so two declared readings never share a name. Of the families Proposition 1 admits, the core compiles three,
-each only where the readings it names are declared fact types and the one it constrains or derives is binary, and the
-rest contribute nothing to the app here:
-  - uniqueness: "Each A pred at most one B" and "Each A pred exactly one B", and a frequency whose most is one
-    ("at most 1", "between 0 and 1", "between 1 and 1"), span the reading's first role; "Each A, B combination occurs
-    at most once in the population of" a binary reading whose nouns are A and B spans both;
-  - mandatory: "Each A pred exactly one B", "… at least one B", "… some B", and a frequency whose least is one or more
-    ("at least n", "between n and m" with n at least one), oblige every A, an object that plays a role an asserted
-    binary fact type declared in a single reading gives A (one declared with alternate readings gives A none here), to
-    play the reading's first role; where A plays no such role the sentence adds nothing;
+declared, so two declared readings never share a name and a reading has a name only where a sentence declares it
+(ftKey_some); a reading a sentence declares names its fact type (resolve_declared), and a reading names a fact type only
+as one a sentence declares or as an alternate a sentence lists that no sentence declares, placed from the reading listed
+with it, so a reading neither declared nor listed names none (resolve_some). A fact type declared with alternate
+readings (`A R B / B S A`) says its roles in each reading, each reading in its own order: a sentence said in an
+alternate speaks of the fact type the alternate is declared with, each of its roles the declared reading's role of the
+same noun (Join.resolve), so a role is one role whichever reading says it. An alternate whose nouns are the declared
+reading's in some order has its roles placed in a fact type of at most two roles or of distinct nouns (permOf_complete):
+by noun where the nouns are distinct, and in a ring, a binary fact type of one noun, as the inverse reading
+(permOf_ring), so a ring's alternate is to be said as its inverse (`Person likes Person / Person is liked by Person`),
+one said in the same order being read as the inverse too; where a noun repeats in a fact type of more roles, its nouns
+do not say which of that noun's roles each of the alternate's is, and no placement is made (permOf_unsettled). A reading
+that is two fact types', as no well-formed schema's is, speaks of the one it declares, or else of the first it is an
+alternate of in which its roles are placed. Of the families Proposition 1 admits, the core compiles three, each only
+where the readings it names are declared, as the reading a fact type is declared in or as an alternate whose roles are
+placed, and the fact type it constrains or derives is binary, and the rest contribute nothing to the app here:
+  - uniqueness: `Each A pred at most one B` and `Each A pred exactly one B`, and a frequency whose most is one
+    (`at least 0 and at most 1`, `at least 1 and at most 1`), span the reading's first role: the fact type's first where
+    the sentence is said in the reading the fact type is declared in, and where it is said in an alternate, the role the
+    alternate places its first at (firstRole), whose noun is A (firstRole_nouns); `Each A, B combination occurs at most
+    once in the population of` a binary reading whose nouns are A and B spans both;
+  - mandatory: `Each A pred exactly one B`, `… at least one B`, `… some B`, and a frequency whose least is one or more
+    (`at least n` with n at least two, `at least n and at most m` with n at least one), oblige every A, an object that
+    plays a role an asserted binary fact type gives A, declared in one reading or with alternates, to play the reading's
+    first role, placed as a uniqueness's is; where A plays no such role the sentence adds nothing;
   - a rule whose consequent is a declared derived binary fact type, not also declared asserted, compiled to a join
     (Join.jruleOf): each antecedent a leg, said or denied, its role terms the join's variables and its quoted values
-    selections, or a comparison of two values ("Timestamp1 < Timestamp2", "is at most"); and a rule over bare nouns
-    whose two said antecedents chain the consequent's nouns in either order (A q C if A p B and B r C, or if B r C and A
-    p B). Of those, the rules kept are those with no leg over an object type's population and whose denied antecedents
-    each read a fact type no parsed rule concludes and no sentence declares derived (keepFixed), so what a rule denies
-    is the population's while the rules run and the rules' model is theirs. "if" and "if and only if" derive alike.
-Of a frequency only the uniqueness or mandatory it implies is compiled, not its counts. A sentence in a reading no
-fact-type sentence declares (an inverse reading among them, and a quantifier over a reading whose role binds a hyphened
-adjective, which Proposition 1 does not cover either), a deontic sentence, a ring, a value, subtype or choice
-constraint, a rule over bare nouns of other shape, a rule over an asserted consequent (a subset or equality constraint
-that rejects rather than fills), a rule with a leg over an object type's population, a rule denying a fact type a rule
-concludes or a sentence declares derived, and a constraint over, or a rule concluding, a fact type that is not binary
-are not compiled by the core: they give the schema nothing, so no result the central theorem gathers speaks of them.
+    selections, or a comparison of two values (`Timestamp1 < Timestamp2`, `is at most`); and a rule over bare nouns
+    whose two said antecedents chain the consequent's nouns in either order (`A q C if A p B and B r C`, or
+    `A q C if B r C and A p B`). A reading of a rule said in an alternate has its terms placed in the declared reading's
+    order. Of those rules, the ones kept are those with no leg over an object type's population and whose denied
+    antecedents each read a fact type no parsed rule concludes and no sentence declares derived (keepFixed), so what a
+    rule denies is the population's while the rules run and the rules' model is theirs. `if` and `if and only if` derive
+    alike.
+The schema holds the constraints and rules these give and no others (mem_ucs, mem_mcs, mem_ruleOf, mem_rules): the
+quantifiers that say a uniqueness and a mandatory are those above (uniqQ_iff, mandQ_iff); a uniqueness or mandatory said
+in the reading a fact type is declared in constrains its first role (resolve_declared); the roles a mandatory's noun
+plays are those the asserted binary fact types give it (mem_played); a rule over bare nouns compiles to the chained rule
+where its readings name fact types, its consequent's declared derived only, and its nouns chain (chainRule_of,
+chain_iff); a bound rule compiles to the join its atoms say (Join.jruleOf_spec, Join.atomLeg_spec, Join.argsOf_var),
+kept where its consequent's fact type is declared derived only (derivedOnly_iff) and the join has a binary consequent
+and no leg over an object type's population (roundJoin_iff); a fact type is declared derived only where a sentence
+declaring it declares it derived and none declares it asserted (derivedOnlyIn_iff); and the fact types a kept rule's
+denied legs may not read are those a parsed rule concludes or a sentence declares derived (mem_unfixed). Of a frequency
+only the uniqueness or mandatory it implies is compiled (uniqQ_iff, mandQ_iff), not its counts, and one of at most zero,
+or whose least exceeds its most, implies no uniqueness. A sentence in a reading no fact-type sentence declares, other
+than a bound rule's antecedent comparing two values, as the reading a fact type is declared in or as an alternate whose
+roles are placed (a quantifier over a reading whose role binds a hyphened adjective among them, which Proposition 1 does
+not cover either), a deontic sentence (a deontic rule among them), a ring, a value, subtype or choice constraint, a rule
+over bare nouns of other shape, a rule over an asserted consequent (a subset or equality constraint that rejects rather
+than fills), a rule with a leg over an object type's population, a rule denying a fact type a rule concludes or a
+sentence declares derived, and a constraint over, or a rule concluding, a fact type that is not binary are not compiled
+by the core: they give the schema nothing, so no result the central theorem gathers speaks of them.
 -/
 namespace Core
 open Mu Algebra
@@ -42,7 +71,7 @@ open Verbalization (BReading Words Quant Segmenter)
 /-- The binary reading a quantified sentence quantifies: a pred b tail. -/
 def qReading (a p b t : Words) : BReading := ⟨a, [(p, [], b)], t⟩
 
-/-- The quantifiers that are a uniqueness over the first role, and those that are a mandatory one. -/
+/-- The quantifiers that are a uniqueness over the reading's first role, and those that are a mandatory one. -/
 def uniqQ : Quant → Bool
   | .atMostOne | .exactlyOne | .atMost 1 | .between 0 1 | .between 1 1 => true
   | _ => false
@@ -52,49 +81,713 @@ def mandQ : Quant → Bool
   | .atLeast n | .between n _ => decide (1 ≤ n)
   | _ => false
 
-/-- The roles a declared asserted binary fact type gives a noun. -/
+/-- The quantifiers that say a uniqueness: at most one, exactly one, and a frequency whose most is one (at most 1, at
+least 0 and at most 1, at least 1 and at most 1). -/
+theorem uniqQ_iff {q : Quant} :
+    uniqQ q = true ↔ q = .atMostOne ∨ q = .exactlyOne ∨ q = .atMost 1 ∨ q = .between 0 1 ∨ q = .between 1 1 := by
+  cases q with
+  | atMost n => rcases n with _ | _ | n <;> simp [uniqQ]
+  | between n m => rcases n with _ | _ | n <;> rcases m with _ | _ | m <;> simp [uniqQ]
+  | _ => simp [uniqQ]
+
+/-- The quantifiers that say a mandatory: exactly one, at least one, some, and a frequency whose least is one or more.
+-/
+theorem mandQ_iff {q : Quant} :
+    mandQ q = true ↔ q = .exactlyOne ∨ q = .atLeastOne ∨ q = .some ∨ (∃ n, q = .atLeast n ∧ 1 ≤ n) ∨
+      ∃ n m, q = .between n m ∧ 1 ≤ n := by
+  cases q <;> simp [mandQ]
+
+/-! ### A sentence said in an alternate reading
+
+A fact type declared with alternate readings (`A R B / B S A`) says its roles in each reading, each reading in its own
+order. Join.resolve names the fact type a reading says, the reading it is declared in or an alternate, with the
+placement of an alternate's roles at the declared reading's roles of the same nouns (Join.permOf). An alternate whose
+nouns are the declared reading's, in the same order or another, has its roles placed in a fact type of at most two roles
+or of distinct nouns (permOf_complete): by noun where the nouns are distinct, and in a ring, a binary fact type of one
+noun (`Person likes Person / Person is liked by Person`), whose nouns do not say which role is which, as the inverse
+reading: each of the alternate's roles takes the declared reading's last untaken role of its noun (Join.assign), so that
+the alternate places its first role at the declared reading's second (permOf_ring, firstRole_ring), and a ring's
+alternate is to be said as its inverse, one said in the same order being read as the inverse too. Where a noun repeats
+in a fact type of more roles, its nouns do not say which of that noun's roles each of the alternate's is, and no
+placement is made (permOf_unsettled). An alternate declared in no sentence of its own, and an alternate of one declared
+reading only, names that reading's fact type wherever its roles are placed (resolve_of_alt); a reading that is two fact
+types' (a well-formed schema, Verbalization.wfSchema, has none) names the one it declares, or else the first it is an
+alternate of in which its roles are placed. A uniqueness or mandatory said in a reading constrains the role of the fact
+type the reading's first role is (firstRole), and a rule's reading places its terms in the declared reading's order
+(Join.placed). An alternate says as many roles as the reading it is an alternate of (permOf_length), each with the noun
+of the declared reading's role it is placed at (permOf_nouns): the role a binary reading's first role is lies among the
+reading's roles (firstRole_lt), as many as the fact type's, and has the reading's first noun, the fact type's other role
+its second (firstRole_nouns); the term a rule's reading places at each role is the one it says with that role's noun
+(placed_nouns), and a placed reading keeps its arity (placed_length). A rule over bare nouns derives the join of the two
+fact types it chains, each fact said in its reading's order and placed in its fact type's (chainRule_derive). -/
+
+/-- The fact type a resolved reading names, with the role of it the reading's first role is: the first, where the
+reading is the one the fact type is declared in, and where it is an alternate, the role the alternate places its first
+at. -/
+def firstRole : Option (String × Option (List Nat × List Nat)) → Option (String × Nat)
+  | some (k, none) => some (k, 0)
+  | some (k, some (p, _)) => p.head?.map fun j => (k, j)
+  | none => none
+
+theorem assign_length (prim : List Words) : ∀ (ws : List Words) (acc res : List Nat),
+    Join.assign prim ws acc = some res → res.length = ws.length + acc.length
+  | [], acc, res, h => by
+    simp only [Join.assign, Option.some.injEq] at h
+    subst h
+    simp
+  | w :: ws, acc, res, h => by
+    simp only [Join.assign] at h
+    split at h
+    · have := assign_length prim ws _ res h
+      simp only [List.length_cons] at this ⊢
+      omega
+    · cases h
+
+/-- An alternate says as many roles as the reading it is an alternate of, and its placement and the inverse have one
+position for each. -/
+theorem permOf_length {prim alt : BReading} {p q : List Nat} (h : Join.permOf prim alt = some (p, q)) :
+    p.length = (Join.nounsOf alt).length ∧ q.length = (Join.nounsOf alt).length ∧
+      (Join.nounsOf alt).length = (Join.nounsOf prim).length := by
+  obtain ⟨hp, hq, -, -⟩ := Join.permB_spec (Join.permOf_permB h)
+  unfold Join.permOf at h
+  split at h
+  · cases h
+  · rename_i p' hp'
+    simp only at h
+    split at h
+    · simp only [Option.some.injEq, Prod.mk.injEq] at h
+      obtain ⟨rfl, -⟩ := h
+      have := assign_length _ _ [] _ hp'
+      simp only [List.length_nil, Nat.add_zero] at this
+      exact ⟨by omega, by omega, by omega⟩
+    · cases h
+
+/-- Each of an alternate's roles has the noun of the declared reading's role it is placed at. -/
+theorem permOf_nouns {prim alt : BReading} {p q : List Nat} (h : Join.permOf prim alt = some (p, q)) :
+    ∀ i < (Join.nounsOf prim).length, (Join.nounsOf alt)[i]? = p[i]?.bind fun j => (Join.nounsOf prim)[j]? := by
+  unfold Join.permOf at h
+  split at h
+  · cases h
+  · simp only at h
+    split at h
+    · rename_i hc
+      simp only [Option.some.injEq, Prod.mk.injEq] at h
+      obtain ⟨rfl, rfl⟩ := h
+      simp only [Bool.and_eq_true] at hc
+      intro i hi
+      exact beq_iff_eq.mp (List.all_eq_true.mp hc.1.2 i (List.mem_range.mpr hi))
+    · cases h
+
+theorem pair_of_length_two {α : Type} {l : List α} (h : l.length = 2) : ∃ x y, l = [x, y] := by
+  match l, h with
+  | [x, y], _ => exact ⟨x, y, rfl⟩
+
+theorem assign_ring (a : Words) : Join.assign [a, a] [a, a] [] = some [1, 0] := by
+  simp [Join.assign, List.range, List.range.loop]
+
+/-- Where a noun repeats in a fact type of more than two roles, its nouns do not say which of that noun's roles each of
+an alternate's is, and no convention does, so no placement is made. -/
+theorem permOf_unsettled {prim alt : BReading} (h2 : 2 < (Join.nounsOf prim).length)
+    (hd : ¬ (Join.nounsOf prim).Nodup) : Join.permOf prim alt = none := by
+  have h2' : ¬ (Join.nounsOf prim).length ≤ 2 := by omega
+  unfold Join.permOf
+  split
+  · rfl
+  · simp [h2', hd]
+
+/-- An alternate of a binary ring fact type is its inverse reading: its first role is placed at the declared reading's
+second, and its second at the first. -/
+theorem permOf_ring {prim alt : BReading} {a : Words} {p q : List Nat} (hn : Join.nounsOf alt = [a, a])
+    (h : Join.permOf prim alt = some (p, q)) : p = [1, 0] := by
+  have hl := permOf_length h
+  have hnoun := permOf_nouns h
+  obtain ⟨-, -, h1, -⟩ := Join.permB_spec (Join.permOf_permB h)
+  have hpl : (Join.nounsOf prim).length = 2 := by rw [← hl.2.2, hn]; rfl
+  obtain ⟨x, y, hxy⟩ := pair_of_length_two hpl
+  have hp2 : p.length = 2 := by rw [hl.1, hn]; rfl
+  obtain ⟨p0, p1, rfl⟩ := pair_of_length_two hp2
+  have e0 := h1 0 (by simp)
+  have e1 := h1 1 (by simp)
+  simp only [List.getElem_cons_zero, List.getElem_cons_succ] at e0 e1
+  have lt0 := Join.lt_of_getElem?_some e0
+  have lt1 := Join.lt_of_getElem?_some e1
+  have hne : p0 ≠ p1 := by
+    intro e
+    subst e
+    rw [e0] at e1
+    cases e1
+  have n0 := hnoun 0 (by omega)
+  have n1 := hnoun 1 (by omega)
+  rw [hn, hxy] at n0 n1
+  have hprim : Join.nounsOf prim = [a, a] := by
+    rw [hxy]
+    rcases (by omega : p0 = 0 ∨ p0 = 1) with rfl | rfl <;>
+      rcases (by omega : p1 = 0 ∨ p1 = 1) with rfl | rfl <;> simp_all
+  unfold Join.permOf at h
+  rw [hprim, hn, assign_ring] at h
+  simp only at h
+  split at h
+  · simp only [Option.some.injEq, Prod.mk.injEq] at h
+    exact h.1.symm
+  · cases h
+
+/-- Over a declared reading of distinct nouns, each of an alternate's nouns, distinct and each the declared reading's,
+takes the declared reading's role of that noun. -/
+theorem assign_nodup {P : List Words} (hP : P.Nodup) : ∀ (ws : List Words) (acc : List Nat),
+    (∀ w ∈ ws, w ∈ P) → ws.Nodup → (∀ w ∈ ws, ∀ j ∈ acc, P[j]? ≠ some w) →
+      Join.assign P ws acc = some (acc.reverse ++ ws.map fun w => P.idxOf w) := by
+  intro ws
+  induction ws with
+  | nil => intro acc _ _ _; simp [Join.assign]
+  | cons w ws ih =>
+    intro acc hm hn ha
+    have hw : w ∈ P := hm w (List.mem_cons_self ..)
+    have hlt : P.idxOf w < P.length := List.idxOf_lt_length_of_mem hw
+    have hget : P[P.idxOf w]? = some w := by
+      rw [List.getElem?_eq_getElem hlt, List.getElem_idxOf hlt]
+    have hnot : P.idxOf w ∉ acc := fun hj => ha w (List.mem_cons_self ..) _ hj hget
+    have huniq : ∀ j, P[j]? = some w → j = P.idxOf w := by
+      intro j hj
+      have hjl := Join.lt_of_getElem?_some hj
+      rw [List.getElem?_eq_getElem hjl] at hj
+      simp only [Option.some.injEq] at hj
+      rw [← hj, hP.idxOf_getElem j hjl]
+    have hlast : ((List.range P.length).filter fun j => P[j]? == some w && !acc.contains j).getLast? =
+        some (P.idxOf w) := by
+      have hmem : P.idxOf w ∈ (List.range P.length).filter fun j => P[j]? == some w && !acc.contains j :=
+        List.mem_filter.mpr ⟨List.mem_range.mpr hlt, by simp [hget, hnot]⟩
+      obtain ⟨x, hx⟩ := Option.ne_none_iff_exists'.mp (by
+        rw [Ne, List.getLast?_eq_none_iff]
+        exact List.ne_nil_of_mem hmem)
+      have hxm := (List.mem_filter.mp (List.mem_of_getLast? hx)).2
+      simp only [Bool.and_eq_true, beq_iff_eq] at hxm
+      rw [hx, huniq x hxm.1]
+    rw [Join.assign, hlast]
+    simp only
+    have hn' := List.nodup_cons.mp hn
+    rw [ih (P.idxOf w :: acc) (fun w' hw' => hm w' (List.mem_cons_of_mem _ hw')) hn'.2 ?_]
+    · simp
+    · intro w' hw' j hj
+      rcases List.mem_cons.mp hj with rfl | hj
+      · rw [hget]
+        intro e
+        simp only [Option.some.injEq] at e
+        exact hn'.1 (e ▸ hw')
+      · exact ha w' (List.mem_cons_of_mem _ hw') j hj
+
+/-- Distinct numbers each among s are at most as many as s's. -/
+theorem nodup_length_le : ∀ {l s : List Nat}, l.Nodup → (∀ x ∈ l, x ∈ s) → l.length ≤ s.length
+  | [], _, _, _ => Nat.zero_le _
+  | x :: xs, s, hd, hs => by
+    have hx : x ∉ xs := (List.nodup_cons.mp hd).1
+    have hmem : x ∈ s := hs x (List.mem_cons_self ..)
+    have ih := nodup_length_le (s := s.erase x) (List.nodup_cons.mp hd).2 fun y hy =>
+      (List.mem_erase_of_ne fun (e : y = x) => hx (e ▸ hy)).mpr (hs y (List.mem_cons_of_mem _ hy))
+    rw [List.length_erase_of_mem hmem] at ih
+    have := List.length_pos_of_mem hmem
+    simp only [List.length_cons]
+    omega
+
+/-- n distinct positions, each below n, are a permutation of the n positions (nodup_length_le), and its inverse takes
+each position to where it is listed. -/
+theorem permB_of_nodup {n : Nat} {p : List Nat} (hl : p.length = n) (hd : p.Nodup) (hb : ∀ x ∈ p, x < n) :
+    Join.permB n p ((List.range n).map fun j => p.idxOf j) = true := by
+  have hr : ∀ j < n, j ∈ p := by
+    intro j hj
+    by_cases hm : j ∈ p
+    · exact hm
+    · have hle := nodup_length_le (s := (List.range n).erase j) hd fun x hx =>
+        (List.mem_erase_of_ne fun (e : x = j) => hm (e ▸ hx)).mpr (List.mem_range.mpr (hb x hx))
+      rw [List.length_erase_of_mem (List.mem_range.mpr hj), List.length_range] at hle
+      omega
+  simp only [Join.permB, Bool.and_eq_true, beq_iff_eq, List.length_map, List.length_range, List.all_eq_true,
+    List.mem_range]
+  refine ⟨⟨⟨hl, trivial⟩, ?_⟩, ?_⟩
+  · intro k hk
+    have hk' : k < p.length := by omega
+    rw [List.getElem?_eq_getElem hk']
+    simp only
+    have hpk : p[k] < n := hb _ (List.getElem_mem hk')
+    simp [hpk, hd.idxOf_getElem k hk']
+  · intro j hj
+    have hj' : j < ((List.range n).map fun j => p.idxOf j).length := by simp [hj]
+    simp only [List.getElem?_map, List.getElem?_range hj, Option.map_some]
+    have hlt : p.idxOf j < p.length := List.idxOf_lt_length_of_mem (hr j hj)
+    simp [List.getElem?_eq_getElem hlt, List.getElem_idxOf hlt]
+
+/-- In a fact type of distinct nouns, an alternate whose nouns are the declared reading's in some order is placed, each
+of its roles at the role with its noun (permOf_nouns). -/
+theorem permOf_nodup {prim alt : BReading} (hd : (Join.nounsOf prim).Nodup)
+    (hp : (Join.nounsOf alt).Perm (Join.nounsOf prim)) : ∃ pq, Join.permOf prim alt = some pq := by
+  have hAn : (Join.nounsOf alt).Nodup := hp.nodup_iff.mpr hd
+  have hAm : ∀ w ∈ Join.nounsOf alt, w ∈ Join.nounsOf prim := fun w hw => hp.subset hw
+  have hlen : (Join.nounsOf alt).length = (Join.nounsOf prim).length := hp.length_eq
+  have has := assign_nodup hd (Join.nounsOf alt) [] hAm hAn (by simp)
+  simp only [List.reverse_nil, List.nil_append] at has
+  unfold Join.permOf
+  rw [has]
+  simp only
+  split
+  · exact ⟨_, rfl⟩
+  rename_i hc
+  exfalso
+  apply hc
+  simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq]
+  refine ⟨⟨?_, ?_⟩, Or.inr hd⟩
+  · apply permB_of_nodup
+    · simp [hlen]
+    · refine List.pairwise_map.mpr (List.Pairwise.imp_of_mem ?_ hAn)
+      intro x y hx hy hxy e
+      apply hxy
+      have gx : (Join.nounsOf prim)[(Join.nounsOf prim).idxOf x]? = some x := by
+        have hl := List.idxOf_lt_length_of_mem (hAm x hx)
+        rw [List.getElem?_eq_getElem hl, List.getElem_idxOf hl]
+      have gy : (Join.nounsOf prim)[(Join.nounsOf prim).idxOf y]? = some y := by
+        have hl := List.idxOf_lt_length_of_mem (hAm y hy)
+        rw [List.getElem?_eq_getElem hl, List.getElem_idxOf hl]
+      rw [e, gy] at gx
+      exact (Option.some.inj gx).symm
+    · intro x hx
+      obtain ⟨w, hw, rfl⟩ := List.mem_map.mp hx
+      exact List.idxOf_lt_length_of_mem (hAm w hw)
+  · rw [List.all_eq_true]
+    intro k hk
+    have hk' : k < (Join.nounsOf alt).length := by rw [hlen]; exact List.mem_range.mp hk
+    have hm := hAm _ (List.getElem_mem hk')
+    have hlt := List.idxOf_lt_length_of_mem hm
+    simp [List.getElem?_eq_getElem hk', List.getElem?_eq_getElem hlt, List.getElem_idxOf hlt]
+
+/-- In a ring, a binary fact type of one noun, an alternate is placed as the inverse reading. -/
+theorem permOf_ring_some {prim alt : BReading} {a : Words} (hp : Join.nounsOf prim = [a, a])
+    (ha : Join.nounsOf alt = [a, a]) : Join.permOf prim alt = some ([1, 0], [1, 0]) := by
+  unfold Join.permOf
+  rw [hp, ha, assign_ring]
+  simp [Join.permB, List.range, List.range.loop] <;> decide
+
+/-- An alternate whose nouns are the declared reading's, in the same order or another, is placed in a fact type of at
+most two roles or of distinct nouns: where the nouns are distinct, each of its roles at the role with its noun
+(permOf_nodup), and in a ring as its inverse reading (permOf_ring_some). -/
+theorem permOf_complete {prim alt : BReading} (hp : (Join.nounsOf alt).Perm (Join.nounsOf prim))
+    (hs : (Join.nounsOf prim).length ≤ 2 ∨ (Join.nounsOf prim).Nodup) : ∃ pq, Join.permOf prim alt = some pq := by
+  by_cases hd : (Join.nounsOf prim).Nodup
+  · exact permOf_nodup hd hp
+  · have h2 := hs.resolve_right hd
+    have hl : (Join.nounsOf prim).length = 2 := by
+      rcases hn : Join.nounsOf prim with _ | ⟨x, _ | ⟨y, _ | ⟨z, rest⟩⟩⟩
+      · simp [hn] at hd
+      · simp [hn] at hd
+      · rfl
+      · rw [hn] at h2
+        simp at h2
+    obtain ⟨x, y, hxy⟩ := pair_of_length_two hl
+    have hx : x = y := by
+      rw [hxy] at hd
+      simpa using hd
+    subst hx
+    rw [hxy] at hp
+    have h2' : (Join.nounsOf alt).Perm (List.replicate 2 x) := hp
+    exact ⟨_, permOf_ring_some hxy (List.perm_replicate.mp h2')⟩
+
+/-- A reading resolved with no placement is the one its fact type is declared in. -/
+theorem resolve_decl {objs : List Verbalization.Obj} {r : BReading} {k : String}
+    (h : Join.resolve objs r = some (k, none)) : ftKey objs r = some k := by
+  unfold Join.resolve at h
+  split at h
+  · rename_i k' hk
+    simp only [Option.some.injEq, Prod.mk.injEq] at h
+    rw [hk, h.1]
+  · obtain ⟨pa, -, hf⟩ := List.exists_of_findSome?_eq_some h
+    split at hf
+    · simp only [Option.bind_eq_some_iff, Option.map_eq_some_iff, Prod.mk.injEq] at hf
+      obtain ⟨_, -, _, -, -, h2⟩ := hf
+      cases h2
+    · cases hf
+
+/-- A reading some sentence declares names its fact type, its first role the fact type's first (firstRole). -/
+theorem resolve_declared {objs : List Verbalization.Obj} {r : BReading}
+    (h : (∃ d, Verbalization.Obj.factType r d ∈ objs) ∨ ∃ as d, Verbalization.Obj.readings r as d ∈ objs) :
+    ∃ k, ftKey objs r = some k ∧ Join.resolve objs r = some (k, none) ∧
+      firstRole (Join.resolve objs r) = some (k, 0) := by
+  have hd : r ∈ declared objs := by
+    unfold declared
+    rw [List.mem_filterMap]
+    rcases h with ⟨d, hd⟩ | ⟨as, d, hd⟩
+    · exact ⟨_, hd, rfl⟩
+    · exact ⟨_, hd, rfl⟩
+  obtain ⟨i, hi⟩ := Option.isSome_iff_exists.mp (List.isSome_idxOf?.mpr hd)
+  have hk : ftKey objs r = some ("FT" ++ Nat.repr i) := by simp [ftKey, hi]
+  have hres : Join.resolve objs r = some ("FT" ++ Nat.repr i, none) := by simp [Join.resolve, hk]
+  exact ⟨_, hk, hres, by rw [hres]; rfl⟩
+
+/-- A reading resolved as an alternate is placed by permOf from the reading the fact type it names is declared in. -/
+theorem resolve_alt {objs : List Verbalization.Obj} {r : BReading} {k : String} {p q : List Nat}
+    (h : Join.resolve objs r = some (k, some (p, q))) :
+    ∃ prim, ftKey objs prim = some k ∧ Join.permOf prim r = some (p, q) := by
+  unfold Join.resolve at h
+  split at h
+  · simp at h
+  · obtain ⟨pa, -, hf⟩ := List.exists_of_findSome?_eq_some h
+    split at hf
+    · rename_i he
+      subst he
+      simp only [Option.bind_eq_some_iff, Option.map_eq_some_iff, Prod.mk.injEq, Option.some.injEq] at hf
+      obtain ⟨_, hk, pq, hpq, rfl, rfl⟩ := hf
+      exact ⟨pa.1, hk, hpq⟩
+    · cases hf
+
+/-- A reading has a fact type name only where some sentence declares it, and no two readings share one: a name is a
+declared reading's first place among the declared readings. -/
+theorem ftKey_some {objs : List Verbalization.Obj} {r : BReading} {k : String} (h : ftKey objs r = some k) :
+    ((∃ d, Verbalization.Obj.factType r d ∈ objs) ∨ ∃ as d, Verbalization.Obj.readings r as d ∈ objs) ∧
+      ∀ r', ftKey objs r' = some k → r' = r := by
+  unfold ftKey at h
+  obtain ⟨i, hi, rfl⟩ := Option.map_eq_some_iff.mp h
+  constructor
+  · have hm : r ∈ declared objs := List.isSome_idxOf?.mp (by rw [hi]; rfl)
+    unfold declared at hm
+    rw [List.mem_filterMap] at hm
+    obtain ⟨o, ho, he⟩ := hm
+    cases o <;> simp only [reduceCtorEq, Option.some.injEq] at he
+    · subst he; exact Or.inl ⟨_, ho⟩
+    · subst he; exact Or.inr ⟨_, _, ho⟩
+  · intro r' h'
+    unfold ftKey at h'
+    obtain ⟨i', hi', he⟩ := Option.map_eq_some_iff.mp h'
+    have hii : i' = i := Nat.repr_injective ((String.append_right_inj "FT").mp he)
+    subst hii
+    obtain ⟨_, hget, -⟩ := List.idxOf?_eq_some_iff.mp hi
+    obtain ⟨_, hget', -⟩ := List.idxOf?_eq_some_iff.mp hi'
+    exact hget'.symm.trans hget
+
+/-- A reading names a fact type only as one some sentence declares, its fact type named as the reading is (ftKey), or
+as an alternate some sentence lists, which no sentence declares, placed from the reading it is listed with: a reading
+neither declared nor listed as an alternate names none. -/
+theorem resolve_some {objs : List Verbalization.Obj} {r : BReading} {k : String}
+    {pq : Option (List Nat × List Nat)} (h : Join.resolve objs r = some (k, pq)) :
+    (pq = none ∧ ftKey objs r = some k) ∨
+      (ftKey objs r = none ∧ ∃ prim as d p, Verbalization.Obj.readings prim as d ∈ objs ∧ r ∈ as ∧
+        ftKey objs prim = some k ∧ Join.permOf prim r = some p ∧ pq = some p) := by
+  unfold Join.resolve at h
+  split at h
+  · rename_i k' hk
+    simp only [Option.some.injEq, Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl⟩ := h
+    exact Or.inl ⟨rfl, hk⟩
+  · rename_i hk
+    obtain ⟨pa, hpa, hf⟩ := List.exists_of_findSome?_eq_some h
+    split at hf
+    · rename_i he
+      subst he
+      simp only [Option.bind_eq_some_iff, Option.map_eq_some_iff, Prod.mk.injEq] at hf
+      obtain ⟨k', hk', p, hp, rfl, rfl⟩ := hf
+      rw [List.mem_flatMap] at hpa
+      obtain ⟨o, ho, hmem⟩ := hpa
+      cases o <;> simp only [List.not_mem_nil] at hmem
+      rename_i prim as d
+      rw [List.mem_map] at hmem
+      obtain ⟨a, ha, rfl⟩ := hmem
+      exact Or.inr ⟨hk, prim, as, d, p, ho, ha, hk', hp, rfl⟩
+    · cases hf
+
+/-- The role a resolved reading's first role is lies among the reading's roles. -/
+theorem firstRole_lt {objs : List Verbalization.Obj} {r : BReading} {k : String} {j : Nat}
+    (h : firstRole (Join.resolve objs r) = some (k, j)) : j < (Join.nounsOf r).length := by
+  unfold firstRole at h
+  split at h
+  · simp only [Option.some.injEq, Prod.mk.injEq] at h
+    obtain ⟨-, rfl⟩ := h
+    simp [Join.nounsOf]
+  · rename_i k' p q hr
+    obtain ⟨prim, -, hp⟩ := resolve_alt hr
+    obtain ⟨-, hql, -⟩ := permOf_length hp
+    obtain ⟨-, -, h1, -⟩ := Join.permB_spec (Join.permOf_permB hp)
+    cases p with
+    | nil => simp at h
+    | cons j' p' =>
+      simp only [List.head?_cons, Option.map_some, Option.some.injEq, Prod.mk.injEq] at h
+      obtain ⟨-, rfl⟩ := h
+      have hq := Join.lt_of_getElem?_some (h1 0 (by simp))
+      simp only [List.getElem_cons_zero] at hq
+      omega
+  · cases h
+
+/-- A resolved reading, its arguments placed in the declared reading's order, keeps its arity. -/
+theorem placed_length {objs : List Verbalization.Obj} {r : BReading} {k : String}
+    {pq : Option (List Nat × List Nat)} (h : Join.resolve objs r = some (k, pq)) (args : List Join.Arg)
+    (ha : args.length = (Join.nounsOf r).length) : (Join.placed pq args).length = (Join.nounsOf r).length := by
+  cases pq with
+  | none => simpa [Join.placed] using ha
+  | some pq =>
+    obtain ⟨p, q⟩ := pq
+    obtain ⟨prim, -, hp⟩ := resolve_alt h
+    simp [Join.placed, Join.toPrim, (permOf_length hp).2.1]
+
+/-- The role a binary reading's first role is has the reading's first noun, and the fact type's other role its second:
+the reading the fact type is declared in has the two nouns at those roles. -/
+theorem firstRole_nouns {objs : List Verbalization.Obj} {r : BReading} {k : String} {j : Nat}
+    (h : firstRole (Join.resolve objs r) = some (k, j)) {a b : Words} (hr : Join.nounsOf r = [a, b]) :
+    ∃ prim, ftKey objs prim = some k ∧ Join.nounsOf prim = if j = 0 then [a, b] else [b, a] := by
+  unfold firstRole at h
+  split at h
+  · rename_i k' hres
+    simp only [Option.some.injEq, Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl⟩ := h
+    exact ⟨r, resolve_decl hres, by simp [hr]⟩
+  · rename_i k' p q hres
+    obtain ⟨prim, hk, hp⟩ := resolve_alt hres
+    obtain ⟨hpl, -, hn⟩ := permOf_length hp
+    obtain ⟨-, hql, h1, -⟩ := Join.permB_spec (Join.permOf_permB hp)
+    have hnoun := permOf_nouns hp
+    rw [hr] at hpl hn
+    simp only [List.length_cons, List.length_nil, Nat.zero_add, Nat.reduceAdd] at hpl hn
+    obtain ⟨j0, j1, rfl⟩ := pair_of_length_two hpl
+    simp only [List.head?_cons, Option.map_some, Option.some.injEq, Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl⟩ := h
+    have e0 := h1 0 (by simp)
+    have e1 := h1 1 (by simp)
+    simp only [List.getElem_cons_zero, List.getElem_cons_succ] at e0 e1
+    have lt0 := Join.lt_of_getElem?_some e0
+    have lt1 := Join.lt_of_getElem?_some e1
+    have n0 := hnoun 0 (by omega)
+    have n1 := hnoun 1 (by omega)
+    rw [hr] at n0 n1
+    simp only [List.getElem?_cons_zero, List.getElem?_cons_succ, Option.bind_some] at n0 n1
+    obtain ⟨x, y, hxy⟩ := pair_of_length_two hn.symm
+    refine ⟨prim, hk, ?_⟩
+    rw [hxy] at n0 n1 ⊢
+    have hne : j0 ≠ j1 := by
+      intro e
+      subst e
+      rw [e0] at e1
+      cases e1
+    rcases (by omega : j0 = 0 ∨ j0 = 1) with rfl | rfl <;>
+      rcases (by omega : j1 = 0 ∨ j1 = 1) with rfl | rfl <;> simp_all
+  · cases h
+
+/-- A sentence said in a ring's alternate constrains the declared reading's second role. -/
+theorem firstRole_ring {objs : List Verbalization.Obj} {r : BReading} {k : String} {pq : List Nat × List Nat}
+    (hres : Join.resolve objs r = some (k, some pq)) {a : Words} (hr : Join.nounsOf r = [a, a]) :
+    firstRole (Join.resolve objs r) = some (k, 1) := by
+  obtain ⟨p, q⟩ := pq
+  obtain ⟨prim, -, hp⟩ := resolve_alt hres
+  have := permOf_ring hr hp
+  subst this
+  rw [hres]
+  rfl
+
+/-- A reading names a declared fact type with as many roles, and places at each of them the term it says with that
+role's noun. -/
+theorem placed_nouns {objs : List Verbalization.Obj} {r : BReading} {k : String} {pq : Option (List Nat × List Nat)}
+    (h : Join.resolve objs r = some (k, pq)) :
+    ∃ prim, ftKey objs prim = some k ∧ (Join.nounsOf prim).length = (Join.nounsOf r).length ∧
+      ∀ args : List Join.Arg, args.length = (Join.nounsOf r).length → ∀ j < (Join.nounsOf prim).length,
+        ∃ i : Nat, (Join.nounsOf r)[i]? = (Join.nounsOf prim)[j]? ∧ (Join.placed pq args)[j]? = args[i]? := by
+  cases pq with
+  | none => exact ⟨r, resolve_decl h, rfl, fun _ _ j _ => ⟨j, rfl, rfl⟩⟩
+  | some pq =>
+    obtain ⟨p, q⟩ := pq
+    obtain ⟨prim, hk, hp⟩ := resolve_alt h
+    obtain ⟨hpl, hql, hn⟩ := permOf_length hp
+    obtain ⟨-, -, -, h2⟩ := Join.permB_spec (Join.permOf_permB hp)
+    refine ⟨prim, hk, hn.symm, fun args ha j hj => ?_⟩
+    have hjq : j < q.length := by omega
+    have hpq := h2 j hjq
+    have hlt : q[j] < (Join.nounsOf prim).length := by
+      have := Join.lt_of_getElem?_some hpq
+      omega
+    refine ⟨q[j], ?_, ?_⟩
+    · rw [permOf_nouns hp q[j] hlt, hpq]
+      rfl
+    · have hla : q[j] < args.length := by omega
+      simp [Join.placed, Join.toPrim, hjq, hla]
+
+/-- The roles the binary fact type declared in the reading r gives a noun; rolesOf asks it of an asserted one. -/
+def rolesOfR (objs : List Verbalization.Obj) (a : Words) (r : BReading) : List (String × Nat) :=
+  match r.mids, ftKey objs r with
+  | [m], some k => (if r.head = a then [(k, 0)] else []) ++ (if m.2.2 = a then [(k, 1)] else [])
+  | _, _ => []
+
+/-- The roles a declared asserted binary fact type gives a noun, declared in one reading or with alternates. -/
 def rolesOf (objs : List Verbalization.Obj) (a : Words) : Verbalization.Obj → List (String × Nat)
-  | .factType r false =>
-    match r.mids, ftKey objs r with
-    | [m], some k => (if r.head = a then [(k, 0)] else []) ++ (if m.2.2 = a then [(k, 1)] else [])
-    | _, _ => []
+  | .factType r false => rolesOfR objs a r
+  | .readings r _ false => rolesOfR objs a r
   | _ => []
 
 /-- Every role a noun plays among the objects. -/
 def played (objs : List Verbalization.Obj) (a : Words) : List (String × Nat) := objs.flatMap (rolesOf objs a)
 
+/-- The roles a noun plays, as a mandatory counts them: each role whose noun it is in the reading an asserted binary
+fact type is declared in, alone or with alternates. -/
+theorem mem_played {objs : List Verbalization.Obj} {a : Words} {k : String} {j : Nat} :
+    (k, j) ∈ played objs a ↔ ∃ r m, (Verbalization.Obj.factType r false ∈ objs ∨
+      ∃ as, Verbalization.Obj.readings r as false ∈ objs) ∧ r.mids = [m] ∧ ftKey objs r = some k ∧
+        (j = 0 ∧ r.head = a ∨ j = 1 ∧ m.2.2 = a) := by
+  unfold played
+  rw [List.mem_flatMap]
+  constructor
+  · rintro ⟨o, ho, hm⟩
+    cases o with
+    | factType r d =>
+      cases d with
+      | true => simp [rolesOf] at hm
+      | false =>
+        simp only [rolesOf, rolesOfR] at hm
+        split at hm
+        · rename_i m k' hmid hk
+          refine ⟨r, m, Or.inl ho, hmid, ?_⟩
+          simp only [List.mem_append, List.mem_ite_nil_right, List.mem_singleton, Prod.mk.injEq] at hm
+          rcases hm with ⟨h, rfl, rfl⟩ | ⟨h, rfl, rfl⟩
+          · exact ⟨hk, Or.inl ⟨rfl, h⟩⟩
+          · exact ⟨hk, Or.inr ⟨rfl, h⟩⟩
+        · simp at hm
+    | readings r alts d =>
+      cases d with
+      | true => simp [rolesOf] at hm
+      | false =>
+        simp only [rolesOf, rolesOfR] at hm
+        split at hm
+        · rename_i m k' hmid hk
+          refine ⟨r, m, Or.inr ⟨alts, ho⟩, hmid, ?_⟩
+          simp only [List.mem_append, List.mem_ite_nil_right, List.mem_singleton, Prod.mk.injEq] at hm
+          rcases hm with ⟨h, rfl, rfl⟩ | ⟨h, rfl, rfl⟩
+          · exact ⟨hk, Or.inl ⟨rfl, h⟩⟩
+          · exact ⟨hk, Or.inr ⟨rfl, h⟩⟩
+        · simp at hm
+    | _ => simp [rolesOf] at hm
+  · rintro ⟨r, m, ho, hmid, hk, hj⟩
+    have hr : (k, j) ∈ rolesOfR objs a r := by
+      simp only [rolesOfR, hmid, hk]
+      rcases hj with ⟨rfl, h⟩ | ⟨rfl, h⟩ <;> simp [h]
+    rcases ho with ho | ⟨as, ho⟩
+    · exact ⟨_, ho, by simpa [rolesOf] using hr⟩
+    · exact ⟨_, ho, by simpa [rolesOf] using hr⟩
+
+/-- The uniqueness constraints a sentence says: a uniqueness quantifier's, where its reading names a fact type, on the
+role its reading's first role is (firstRole), and a combination's, where its binary reading names a fact type and its
+two nouns are the reading's in either order, on both roles of that fact type. -/
 def ucOf (objs : List Verbalization.Obj) : Verbalization.Obj → List (String × List Nat)
   | .quantified q a p b t =>
-    if uniqQ q then (ftKey objs (qReading a p b t)).toList.map fun k => (k, [0]) else []
+    if uniqQ q then (firstRole (Join.resolve objs (qReading a p b t))).toList.map fun kj => (kj.1, [kj.2]) else []
   | .combination ns r =>
-    match r.mids, ftKey objs r with
-    | [m], some k => if ns == [r.head, m.2.2] || ns == [m.2.2, r.head] then [(k, [0, 1])] else []
+    match r.mids, Join.resolve objs r with
+    | [m], some (k, _) => if ns == [r.head, m.2.2] || ns == [m.2.2, r.head] then [(k, [0, 1])] else []
     | _, _ => []
   | _ => []
 
+/-- The mandatory constraints a sentence says: a mandatory quantifier's, where its reading names a fact type and its
+noun plays a role of an asserted binary fact type (played), on the role its reading's first role is (firstRole), each
+object that plays one of those roles obliged to play it. -/
 def mcOf (objs : List Verbalization.Obj) : Verbalization.Obj → List (List (String × Nat) × String × Nat)
   | .quantified q a p b t =>
     if mandQ q && !(played objs a).isEmpty then
-      (ftKey objs (qReading a p b t)).toList.map fun k => (played objs a, k, 0)
+      (firstRole (Join.resolve objs (qReading a p b t))).toList.map fun kj => (played objs a, kj.1, kj.2)
     else []
   | _ => []
 
-/-- A join rule A q C if A p B and B r C: the antecedents' names in join order where the nouns chain. -/
+/-- Whether a consequent's and two antecedents' nouns chain as in `A q C if A p B and B r C`. -/
 def chain (c p q : BReading) : Bool :=
   match c.mids, p.mids, q.mids with
   | [mc], [mp], [mq] => c.head == p.head && mp.2.2 == q.head && mq.2.2 == mc.2.2
   | _, _, _ => false
 
-/-- Whether a reading is declared derived and not also declared asserted. -/
+/-- A consequent's and two antecedents' nouns chain where the three readings are binary, the consequent and the first
+antecedent have the same first noun, the first antecedent's second noun is the second's first, and the second
+antecedent's second noun is the consequent's second. -/
+theorem chain_iff {c p q : BReading} :
+    chain c p q = true ↔ ∃ mc mp mq, c.mids = [mc] ∧ p.mids = [mp] ∧ q.mids = [mq] ∧
+      c.head = p.head ∧ mp.2.2 = q.head ∧ mq.2.2 = mc.2.2 := by
+  unfold chain
+  split
+  · rename_i mc mp mq hc hp hq
+    simp only [Bool.and_eq_true, beq_iff_eq]
+    constructor
+    · rintro ⟨⟨h1, h2⟩, h3⟩
+      exact ⟨mc, mp, mq, hc, hp, hq, h1, h2, h3⟩
+    · rintro ⟨mc', mp', mq', hc', hp', hq', h1, h2, h3⟩
+      rw [hc, List.cons.injEq] at hc'
+      rw [hp, List.cons.injEq] at hp'
+      rw [hq, List.cons.injEq] at hq'
+      obtain ⟨rfl, -⟩ := hc'
+      obtain ⟨rfl, -⟩ := hp'
+      obtain ⟨rfl, -⟩ := hq'
+      exact ⟨⟨h1, h2⟩, h3⟩
+  · rename_i hn
+    simp only [Bool.false_eq_true, false_iff]
+    rintro ⟨mc, mp, mq, hc, hp, hq, -⟩
+    exact hn mc mp mq hc hp hq
+
+/-- Each sentence declaring a fact type, with or without alternates: the fact type's name and whether the sentence
+declares it derived. -/
+def declsOf (objs : List Verbalization.Obj) : List (String × Bool) :=
+  objs.filterMap fun o => match o with
+    | .factType r d => (ftKey objs r).map (·, d)
+    | .readings r _ d => (ftKey objs r).map (·, d)
+    | _ => none
+
+/-- Whether a fact type is declared derived only: some sentence declares it derived and none declares it asserted. A
+sentence declares the fact type its first reading names (ftKey), whatever alternates it lists. -/
+def derivedOnlyIn (dk : List (String × Bool)) (k : String) : Bool := dk.contains (k, true) && !dk.contains (k, false)
+
+/-- Whether the fact type a reading says, as the reading it is declared in or as an alternate, is declared derived
+only. -/
 def derivedOnly (objs : List Verbalization.Obj) (c : BReading) : Bool :=
-  objs.any (fun o => match o with
-    | .factType r d => r == c && d
-    | .readings r _ d => r == c && d
-    | _ => false) &&
-  !objs.any (fun o => match o with
-    | .factType r d => r == c && !d
-    | .readings r _ d => r == c && !d
-    | _ => false)
+  match Join.resolve objs c with
+  | some (k, _) => derivedOnlyIn (declsOf objs) k
+  | none => false
+
+/-- A fact type's declarations: each sentence whose first reading is named by it (ftKey), with whether the sentence
+declares it derived. -/
+theorem mem_decls {objs : List Verbalization.Obj} {k : String} {d : Bool} :
+    (k, d) ∈ declsOf objs ↔ ∃ r, ftKey objs r = some k ∧ (Verbalization.Obj.factType r d ∈ objs ∨
+      ∃ as, Verbalization.Obj.readings r as d ∈ objs) := by
+  unfold declsOf
+  rw [List.mem_filterMap]
+  constructor
+  · rintro ⟨o, ho, he⟩
+    split at he
+    · obtain ⟨k', hk, he'⟩ := Option.map_eq_some_iff.mp he
+      simp only [Prod.mk.injEq] at he'
+      obtain ⟨rfl, rfl⟩ := he'
+      exact ⟨_, hk, Or.inl ho⟩
+    · obtain ⟨k', hk, he'⟩ := Option.map_eq_some_iff.mp he
+      simp only [Prod.mk.injEq] at he'
+      obtain ⟨rfl, rfl⟩ := he'
+      exact ⟨_, hk, Or.inr ⟨_, ho⟩⟩
+    · cases he
+  · rintro ⟨r, hk, ho | ⟨as, ho⟩⟩
+    · exact ⟨_, ho, by simp [hk]⟩
+    · exact ⟨_, ho, by simp [hk]⟩
+
+/-- A fact type is declared derived only where some sentence declaring it declares it derived and none declares it
+asserted. -/
+theorem derivedOnlyIn_iff {objs : List Verbalization.Obj} {k : String} :
+    derivedOnlyIn (declsOf objs) k = true ↔
+      (∃ r, ftKey objs r = some k ∧ (Verbalization.Obj.factType r true ∈ objs ∨
+        ∃ as, Verbalization.Obj.readings r as true ∈ objs)) ∧
+      ¬ ∃ r, ftKey objs r = some k ∧ (Verbalization.Obj.factType r false ∈ objs ∨
+        ∃ as, Verbalization.Obj.readings r as false ∈ objs) := by
+  rw [← mem_decls, ← mem_decls]
+  simp [derivedOnlyIn]
+
+/-- The fact type a reading says is declared derived only where the reading names a fact type, as the reading it is
+declared in or as an alternate, that is declared derived only. -/
+theorem derivedOnly_iff {objs : List Verbalization.Obj} {c : BReading} :
+    derivedOnly objs c = true ↔
+      ∃ k pq, Join.resolve objs c = some (k, pq) ∧ derivedOnlyIn (declsOf objs) k = true := by
+  unfold derivedOnly
+  split
+  · rename_i k pq hres
+    constructor
+    · intro h; exact ⟨k, pq, hres, h⟩
+    · rintro ⟨k', pq', hres', h⟩
+      rw [hres] at hres'
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj hres')
+      exact h
+  · rename_i hres
+    simp only [Bool.false_eq_true, false_iff]
+    rintro ⟨k, pq, h, -⟩
+    rw [hres] at h
+    cases h
 
 /-- A compiled join the core's round runs: a binary consequent, and no leg over an object type's population, which a
 population holds no facts of (Join.typeKey); its comparisons are tests on the rows the legs join (JoinForm.passF). Each
@@ -104,14 +797,230 @@ covers. -/
 def roundJoin (r : Join.JRule) : Bool :=
   r.out.length == 2 && r.legs.all fun l => !l.ft.startsWith "OT "
 
+/-- A name begins with `"OT "` exactly where it is an object type's population (Join.typeKey). -/
+theorem startsWith_typeKey {s : String} : s.startsWith "OT " = true ↔ ∃ n, s = Join.typeKey n := by
+  constructor
+  · intro h
+    have h' : "OT ".toList <+: s.toList := String.startsWith_string_iff.mp h
+    obtain ⟨t, ht⟩ := h'
+    refine ⟨[String.ofList t], ?_⟩
+    apply String.toList_inj.mp
+    simp [Join.typeKey, String.intercalate_singleton, ← ht]
+  · rintro ⟨n, rfl⟩
+    apply String.startsWith_string_iff.mpr
+    simp [Join.typeKey]
+
+/-- The core's round runs a join whose consequent is binary and none of whose legs reads an object type's population.
+-/
+theorem roundJoin_iff {r : Join.JRule} :
+    roundJoin r = true ↔ r.out.length = 2 ∧ ∀ l ∈ r.legs, ∀ n, l.ft ≠ Join.typeKey n := by
+  simp only [roundJoin, Bool.and_eq_true, beq_iff_eq, List.all_eq_true, Bool.not_eq_true']
+  apply and_congr_right
+  intro _
+  apply forall_congr'
+  intro l
+  apply imp_congr_right
+  intro _
+  rw [← Bool.not_eq_true, startsWith_typeKey]
+  simp only [not_exists]
+
+/-- `A q C if A p B and B r C`, each reading's terms placed in the order of the reading its fact type is declared
+in: Join.chainJ, where every reading is the declared one. -/
+def chainA (kp : String) (pp : Option (List Nat × List Nat)) (kq : String) (pq : Option (List Nat × List Nat))
+    (kc : String) (pc : Option (List Nat × List Nat)) : Join.JRule :=
+  { head := kc, out := Join.placed pc [.var 0, .var 2],
+    legs := [⟨kp, Join.placed pp [.var 0, .var 1], false⟩, ⟨kq, Join.placed pq [.var 1, .var 2], false⟩] }
+
+/-- Over readings each the one its fact type is declared in, the chained rule is Join.chainJ, whose derivation is the
+join of the two fact types (Join.chain_derive). -/
+theorem chainA_primary (kp kq kc : String) : chainA kp none kq none kc none = Join.chainJ kp kq kc := rfl
+
+/-- The values of a binary reading's terms, placed in its fact type's order. -/
+def placedV (pq : Option (List Nat × List Nat)) (vs : List String) : List String :=
+  match pq with
+  | none => vs
+  | some (_, q) => Join.toPrim q vs
+
+/-- A binary reading's placement: none, or a pair of inverse permutations of two positions. -/
+def BinPlaced (pq : Option (List Nat × List Nat)) : Prop := ∀ p q, pq = some (p, q) → Join.permB 2 p q = true
+
+/-- Inverse permutations of two positions are both the identity or both the swap. -/
+theorem permB_two {p q : List Nat} (h : Join.permB 2 p q = true) :
+    (p = [0, 1] ∧ q = [0, 1]) ∨ (p = [1, 0] ∧ q = [1, 0]) := by
+  obtain ⟨hp, hq, h1, h2⟩ := Join.permB_spec h
+  obtain ⟨p0, p1, rfl⟩ := pair_of_length_two hp
+  obtain ⟨q0, q1, rfl⟩ := pair_of_length_two hq
+  have f0 := h2 0 (by simp)
+  have f1 := h2 1 (by simp)
+  have g0 := h1 0 (by simp)
+  have g1 := h1 1 (by simp)
+  simp only [List.getElem_cons_zero, List.getElem_cons_succ] at f0 f1 g0 g1
+  have l0 := Join.lt_of_getElem?_some f0
+  have l1 := Join.lt_of_getElem?_some f1
+  have m0 := Join.lt_of_getElem?_some g0
+  have m1 := Join.lt_of_getElem?_some g1
+  simp only [List.length_cons, List.length_nil] at l0 l1 m0 m1
+  rcases (by omega : q0 = 0 ∨ q0 = 1) with rfl | rfl <;>
+    rcases (by omega : q1 = 0 ∨ q1 = 1) with rfl | rfl <;>
+    rcases (by omega : p0 = 0 ∨ p0 = 1) with rfl | rfl <;>
+    rcases (by omega : p1 = 0 ∨ p1 = 1) with rfl | rfl <;> simp_all
+
+theorem placed_two {pq : Option (List Nat × List Nat)} (h : BinPlaced pq) (x y : Join.Arg) :
+    Join.placed pq [x, y] = [x, y] ∨ Join.placed pq [x, y] = [y, x] := by
+  match pq, h with
+  | none, _ => exact Or.inl rfl
+  | some (p, q), h =>
+    rcases permB_two (h p q rfl) with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+    · left
+      simp [Join.placed, Join.toPrim]
+    · right
+      simp [Join.placed, Join.toPrim]
+
+theorem map_ev_placed {pq : Option (List Nat × List Nat)} (h : BinPlaced pq) (σ : Nat → String) (x y : Join.Arg) :
+    (Join.placed pq [x, y]).map (Join.ev σ) = placedV pq [Join.ev σ x, Join.ev σ y] := by
+  match pq, h with
+  | none, _ => rfl
+  | some (p, q), h =>
+    rcases permB_two (h p q rfl) with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> simp [Join.placed, Join.toPrim, placedV]
+
+theorem vars_placed {pq : Option (List Nat × List Nat)} (h : BinPlaced pq) (x y : Nat) (i : Nat) :
+    i ∈ Join.vars (Join.placed pq [.var x, .var y]) ↔ i = x ∨ i = y := by
+  rcases placed_two h (.var x) (.var y) with e | e <;> rw [e] <;> simp [Join.vars] <;> omega
+
+/-- `A q C if A p B and B r C`, each reading said in any of its fact type's readings: for each b joining an a and a c,
+the two antecedents' facts and the consequent's, each placed in its fact type's order. -/
+theorem chainA_derive {P : List Fact} {kp kq kc : String} {pp pq pc : Option (List Nat × List Nat)}
+    (hpp : BinPlaced pp) (hpq : BinPlaced pq) (hpc : BinPlaced pc) (f : Fact) :
+    f ∈ Join.derive P (chainA kp pp kq pq kc pc) ↔
+      ∃ a b c, (kp, placedV pp [a, b]) ∈ P ∧ (kq, placedV pq [b, c]) ∈ P ∧ f = (kc, placedV pc [a, c]) := by
+  have hpos : Join.Positive (chainA kp pp kq pq kc pc) := by
+    intro l hl
+    simp only [chainA, List.mem_cons, List.not_mem_nil, or_false] at hl
+    rcases hl with rfl | rfl <;> rfl
+  have hsafe : Join.Safe (chainA kp pp kq pq kc pc) := by
+    refine ⟨?_, by simp [chainA]⟩
+    intro i hi
+    have hi' : i = 0 ∨ i = 2 := (vars_placed hpc 0 2 i).mp (by simpa [chainA] using hi)
+    rcases hi' with rfl | rfl
+    · exact ⟨⟨kp, Join.placed pp [.var 0, .var 1], false⟩, by simp [chainA], (vars_placed hpp 0 1 0).mpr (by simp)⟩
+    · exact ⟨⟨kq, Join.placed pq [.var 1, .var 2], false⟩, by simp [chainA], (vars_placed hpq 1 2 2).mpr (by simp)⟩
+  rw [Join.mem_derive hpos hsafe]
+  simp only [chainA, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq, false_implies,
+    implies_true, true_and, map_ev_placed hpp, map_ev_placed hpq, map_ev_placed hpc, Join.ev]
+  constructor
+  · rintro ⟨σ, ⟨h1, h2⟩, rfl⟩
+    exact ⟨σ 0, σ 1, σ 2, h1, h2, rfl⟩
+  · rintro ⟨a, b, c, h1, h2, rfl⟩
+    exact ⟨fun i => if i = 0 then a else if i = 1 then b else c, ⟨by simpa using h1, by simpa using h2⟩, by simp⟩
+
+/-- A chained rule's readings are binary. -/
+theorem chain_binary {c p q : BReading} (h : chain c p q = true) :
+    (Join.nounsOf c).length = 2 ∧ (Join.nounsOf p).length = 2 ∧ (Join.nounsOf q).length = 2 := by
+  unfold chain at h
+  split at h
+  · simp_all [Join.nounsOf]
+  · cases h
+
+/-- A rule over bare nouns, `A q C if A p B and B r C` or `A q C if B r C and A p B`, as a join of the fact types its
+readings say, where its consequent is declared derived only. -/
+def chainRule (objs : List Verbalization.Obj) (c p q : BReading) : List Join.JRule :=
+  match Join.resolve objs c, Join.resolve objs p, Join.resolve objs q with
+  | some (kc, pc), some (kp, pp), some (kq, pq) =>
+    if derivedOnlyIn (declsOf objs) kc then
+      if chain c p q then [chainA kp pp kq pq kc pc] else if chain c q p then [chainA kq pq kp pp kc pc] else []
+    else []
+  | _, _, _ => []
+
+/-- A rule over bare nouns whose three readings name fact types, the consequent's declared derived only, compiles to the
+chained rule where its nouns chain, in either order of its antecedents, and to none where they do not. -/
+theorem chainRule_of {objs : List Verbalization.Obj} {c p q : BReading} {kc kp kq : String}
+    {pc pp pq : Option (List Nat × List Nat)} (hc : Join.resolve objs c = some (kc, pc))
+    (hp : Join.resolve objs p = some (kp, pp)) (hq : Join.resolve objs q = some (kq, pq))
+    (hd : derivedOnlyIn (declsOf objs) kc = true) :
+    chainRule objs c p q = if chain c p q then [chainA kp pp kq pq kc pc]
+      else if chain c q p then [chainA kq pq kp pp kc pc] else [] := by
+  simp only [chainRule, hc, hp, hq, hd, ite_true]
+
+/-- A chained rule derives a binary fact type. -/
+theorem chainRule_out (objs : List Verbalization.Obj) (c p q : BReading) :
+    ∀ r ∈ chainRule objs c p q, r.out.length = 2 := by
+  intro r hr
+  unfold chainRule at hr
+  rcases hc : Join.resolve objs c with _ | ⟨kc, pc⟩
+  · simp [hc] at hr
+  rcases hp : Join.resolve objs p with _ | ⟨kp, pp⟩
+  · simp [hc, hp] at hr
+  rcases hq : Join.resolve objs q with _ | ⟨kq, pq⟩
+  · simp [hc, hp, hq] at hr
+  simp only [hc, hp, hq] at hr
+  split at hr
+  · split at hr
+    · rename_i hch
+      simp only [List.mem_singleton] at hr
+      subst hr
+      exact (placed_length hc [.var 0, .var 2] (by simp [(chain_binary hch).1])).trans (chain_binary hch).1
+    · split at hr
+      · rename_i hch
+        simp only [List.mem_singleton] at hr
+        subst hr
+        exact (placed_length hc [.var 0, .var 2] (by simp [(chain_binary hch).1])).trans (chain_binary hch).1
+      · simp at hr
+  · simp at hr
+
+theorem resolve_binPlaced {objs : List Verbalization.Obj} {r : BReading} {k : String}
+    {pq : Option (List Nat × List Nat)} (h : Join.resolve objs r = some (k, pq)) (hr : (Join.nounsOf r).length = 2) :
+    BinPlaced pq := by
+  intro p q e
+  subst e
+  obtain ⟨prim, -, hp⟩ := resolve_alt h
+  have hb := Join.permOf_permB hp
+  rwa [← (permOf_length hp).2.2, hr] at hb
+
+/-- A chained rule derives the join of the two fact types its antecedents say, chained as its nouns chain: for each b
+joining an a and a d, each antecedent's fact said in its reading's order and the consequent's, each placed in its fact
+type's order. -/
+theorem chainRule_derive {objs : List Verbalization.Obj} {c p q : BReading} {r : Join.JRule}
+    (hr : r ∈ chainRule objs c p q) :
+    ∃ (x y : BReading) (kx ky kc : String) (px py pc : Option (List Nat × List Nat)),
+      ((x = p ∧ y = q) ∨ (x = q ∧ y = p)) ∧ chain c x y = true ∧
+      Join.resolve objs x = some (kx, px) ∧ Join.resolve objs y = some (ky, py) ∧
+      Join.resolve objs c = some (kc, pc) ∧ derivedOnlyIn (declsOf objs) kc = true ∧
+      ∀ (P : List Fact) (f : Fact), f ∈ Join.derive P r ↔
+        ∃ a b d, (kx, placedV px [a, b]) ∈ P ∧ (ky, placedV py [b, d]) ∈ P ∧ f = (kc, placedV pc [a, d]) := by
+  unfold chainRule at hr
+  rcases hc : Join.resolve objs c with _ | ⟨kc, pc⟩
+  · simp [hc] at hr
+  rcases hp : Join.resolve objs p with _ | ⟨kp, pp⟩
+  · simp [hc, hp] at hr
+  rcases hq : Join.resolve objs q with _ | ⟨kq, pq⟩
+  · simp [hc, hp, hq] at hr
+  simp only [hc, hp, hq] at hr
+  split at hr
+  · rename_i hd
+    split at hr
+    · rename_i hch
+      simp only [List.mem_singleton] at hr
+      subst hr
+      obtain ⟨l1, l2, l3⟩ := chain_binary hch
+      exact ⟨p, q, kp, kq, kc, pp, pq, pc, Or.inl ⟨rfl, rfl⟩, hch, hp, hq, rfl, hd,
+        fun P f => chainA_derive (resolve_binPlaced hp l2) (resolve_binPlaced hq l3) (resolve_binPlaced hc l1) f⟩
+    · split at hr
+      · rename_i hch
+        simp only [List.mem_singleton] at hr
+        subst hr
+        obtain ⟨l1, l2, l3⟩ := chain_binary hch
+        exact ⟨q, p, kq, kp, kc, pq, pp, pc, Or.inr ⟨rfl, rfl⟩, hch, hq, hp, rfl, hd,
+          fun P f => chainA_derive (resolve_binPlaced hq l2) (resolve_binPlaced hp l3) (resolve_binPlaced hc l1) f⟩
+      · simp at hr
+  · simp at hr
+
+/-- The rules a sentence compiles to: for a rule over bare nouns of two said antecedents, the chained rule, where its
+three readings name fact types, its consequent's declared derived only, and its nouns chain (chainRule_of); for a rule
+bound to its variables, its join, where each of its atoms says a fact type, is a subtype atom or, an antecedent,
+compares two values (Join.jruleOf_spec), its consequent's fact type is declared derived only, and the core's round runs
+the join (roundJoin). -/
 def ruleOf (objs : List Verbalization.Obj) : Verbalization.Obj → List Join.JRule
-  | .rule _ c [(false, p), (false, q)] =>
-    match ftKey objs c, ftKey objs p, ftKey objs q with
-    | some kc, some kp, some kq =>
-      if derivedOnly objs c then
-        if chain c p q then [Join.chainJ kp kq kc] else if chain c q p then [Join.chainJ kq kp kc] else []
-      else []
-    | _, _, _ => []
+  | .rule _ c [(false, p), (false, q)] => chainRule objs c p q
   | o@(.drule _ c _) =>
     match Join.jruleOf objs o with
     | some (_, r) => if derivedOnly objs c.r && roundJoin r then [r] else []
@@ -121,15 +1030,66 @@ def ruleOf (objs : List Verbalization.Obj) : Verbalization.Obj → List Join.JRu
 /-- A reading's fact type name among readings already listed. -/
 def ftKeyIn (ds : List BReading) (r : BReading) : Option String := (ds.idxOf? r).map fun i => "FT" ++ Nat.repr i
 
-/-- The fact types a parsed rule concludes or a sentence declares derived: what a rule may add to, whether or not the
-core compiles that rule. -/
-def unfixedIn (ds : List BReading) (objs : List Verbalization.Obj) : List String :=
+/-- The alternate readings the objects declare, each with the reading its fact type is declared in. -/
+def altsOf (objs : List Verbalization.Obj) : List (BReading × BReading) :=
+  objs.flatMap fun o => match o with
+    | .readings prim as _ => as.map (prim, ·)
+    | _ => []
+
+/-- Join.resolve over the declared readings and the alternates, each listed once. -/
+def resolveIn (ds : List BReading) (as : List (BReading × BReading)) (r : BReading) :
+    Option (String × Option (List Nat × List Nat)) :=
+  match ftKeyIn ds r with
+  | some k => some (k, none)
+  | none => as.findSome? fun pa =>
+      if pa.2 = r then (ftKeyIn ds pa.1).bind fun k => (Join.permOf pa.1 pa.2).map fun pq => (k, some pq) else none
+
+theorem resolve_eq (objs : List Verbalization.Obj) (r : BReading) :
+    Join.resolve objs r = resolveIn (declared objs) (altsOf objs) r := rfl
+
+/-- The fact types a sentence declares derived, and those a parsed rule's consequent names, whether or not the core
+compiles that rule: every fact type a rule may add to, and besides those any that a rule the core does not compile
+concludes, a subset constraint's among them. A consequent whose reading names no fact type, as the reading it is
+declared in or as an alternate whose roles are placed, names none. -/
+def unfixedIn (ds : List BReading) (as : List (BReading × BReading)) (objs : List Verbalization.Obj) :
+    List String :=
   objs.filterMap fun o => match o with
-    | .rule _ c _ => ftKeyIn ds c
-    | .drule _ c _ => ftKeyIn ds c.r
+    | .rule _ c _ => (resolveIn ds as c).map (·.1)
+    | .drule _ c _ => (resolveIn ds as c.r).map (·.1)
     | .factType r true => ftKeyIn ds r
     | .readings r _ true => ftKeyIn ds r
     | _ => none
+
+/-- The fact types a denied leg may not read: those a parsed rule's consequent names, as the reading the fact type is
+declared in or as an alternate, whether or not the core compiles the rule, and those a sentence declaring them declares
+derived. -/
+theorem mem_unfixed {objs : List Verbalization.Obj} {k : String} :
+    k ∈ unfixedIn (declared objs) (altsOf objs) objs ↔
+      (∃ i c as pq, Verbalization.Obj.rule i c as ∈ objs ∧ Join.resolve objs c = some (k, pq)) ∨
+      (∃ i c as pq, Verbalization.Obj.drule i c as ∈ objs ∧ Join.resolve objs c.r = some (k, pq)) ∨
+      ∃ r, ftKey objs r = some k ∧ (Verbalization.Obj.factType r true ∈ objs ∨
+        ∃ as, Verbalization.Obj.readings r as true ∈ objs) := by
+  unfold unfixedIn
+  rw [List.mem_filterMap]
+  constructor
+  · rintro ⟨o, ho, he⟩
+    split at he
+    · obtain ⟨⟨k', pq⟩, hres, rfl⟩ := Option.map_eq_some_iff.mp he
+      exact Or.inl ⟨_, _, _, pq, ho, hres⟩
+    · obtain ⟨⟨k', pq⟩, hres, rfl⟩ := Option.map_eq_some_iff.mp he
+      exact Or.inr (Or.inl ⟨_, _, _, pq, ho, hres⟩)
+    · exact Or.inr (Or.inr ⟨_, he, Or.inl ho⟩)
+    · exact Or.inr (Or.inr ⟨_, he, Or.inr ⟨_, ho⟩⟩)
+    · cases he
+  · rintro (⟨i, c, as, pq, ho, hres⟩ | ⟨i, c, as, pq, ho, hres⟩ | ⟨r, hk, ho | ⟨as, ho⟩⟩)
+    · refine ⟨_, ho, ?_⟩
+      show (resolveIn (declared objs) (altsOf objs) c).map (·.1) = some k
+      rw [← resolve_eq, hres]; rfl
+    · refine ⟨_, ho, ?_⟩
+      show (resolveIn (declared objs) (altsOf objs) c.r).map (·.1) = some k
+      rw [← resolve_eq, hres]; rfl
+    · exact ⟨_, ho, hk⟩
+    · exact ⟨_, ho, hk⟩
 
 /-- The rules whose denied legs each read a fact type none of U and none of the rules derives: what a denied leg
 denies is then the population's, fixed while the rules run. -/
@@ -149,28 +1109,196 @@ theorem keepFixed_fixed (U : List String) (C : List Join.JRule) : Join.DeniedFix
 def schemaOf (objs : List Verbalization.Obj) : CSchema where
   ucs := objs.flatMap (ucOf objs)
   mcs := objs.flatMap (mcOf objs)
-  rules := keepFixed (unfixedIn (declared objs) objs) (objs.flatMap (ruleOf objs))
+  rules := keepFixed (unfixedIn (declared objs) (altsOf objs) objs) (objs.flatMap (ruleOf objs))
+
+/-- The schema's uniqueness constraints are the sentences': a uniqueness sentence's, where its reading names a fact
+type, on the role its reading's first role is, and a combination sentence's, where its binary reading names a fact type
+and its nouns are the reading's, on both roles of that fact type. -/
+theorem mem_ucs {objs : List Verbalization.Obj} {u : String × List Nat} :
+    u ∈ (schemaOf objs).ucs ↔
+      (∃ q a p b t kj, Verbalization.Obj.quantified q a p b t ∈ objs ∧ uniqQ q = true ∧
+        firstRole (Join.resolve objs (qReading a p b t)) = some kj ∧ u = (kj.1, [kj.2])) ∨
+      (∃ ns r m k pq, Verbalization.Obj.combination ns r ∈ objs ∧ r.mids = [m] ∧
+        Join.resolve objs r = some (k, pq) ∧ (ns = [r.head, m.2.2] ∨ ns = [m.2.2, r.head]) ∧ u = (k, [0, 1])) := by
+  simp only [schemaOf, List.mem_flatMap]
+  constructor
+  · rintro ⟨o, ho, hu⟩
+    unfold ucOf at hu
+    split at hu
+    · rename_i q a p b t
+      split at hu
+      · rename_i hq
+        simp only [List.mem_map, Option.mem_toList] at hu
+        obtain ⟨kj, hkj, rfl⟩ := hu
+        exact Or.inl ⟨q, a, p, b, t, kj, ho, hq, hkj, rfl⟩
+      · cases hu
+    · rename_i ns r
+      split at hu
+      · rename_i m k pq hm hres
+        split at hu
+        · rename_i hns
+          simp only [List.mem_singleton] at hu
+          subst hu
+          simp only [Bool.or_eq_true, beq_iff_eq] at hns
+          exact Or.inr ⟨ns, r, m, k, pq, ho, hm, hres, hns, rfl⟩
+        · cases hu
+      · cases hu
+    · cases hu
+  · rintro (⟨q, a, p, b, t, kj, ho, hq, hkj, rfl⟩ | ⟨ns, r, m, k, pq, ho, hm, hres, hns, rfl⟩)
+    · exact ⟨_, ho, by simp [ucOf, hq, hkj]⟩
+    · refine ⟨_, ho, ?_⟩
+      simp only [ucOf, hm, hres]
+      rcases hns with rfl | rfl <;> simp
+
+/-- The schema's mandatories are the sentences': a mandatory sentence's, where its noun plays a role of an asserted
+binary fact type (mem_played), obliging each object that plays one to play the role its reading's first role is. -/
+theorem mem_mcs {objs : List Verbalization.Obj} {m : List (String × Nat) × String × Nat} :
+    m ∈ (schemaOf objs).mcs ↔ ∃ q a p b t kj, Verbalization.Obj.quantified q a p b t ∈ objs ∧ mandQ q = true ∧
+      (played objs a).isEmpty = false ∧ firstRole (Join.resolve objs (qReading a p b t)) = some kj ∧
+        m = (played objs a, kj.1, kj.2) := by
+  simp only [schemaOf, List.mem_flatMap]
+  constructor
+  · rintro ⟨o, ho, hm⟩
+    unfold mcOf at hm
+    split at hm
+    · rename_i q a p b t
+      split at hm
+      · rename_i hc
+        simp only [Bool.and_eq_true, Bool.not_eq_eq_eq_not, Bool.not_true] at hc
+        simp only [List.mem_map, Option.mem_toList] at hm
+        obtain ⟨kj, hkj, rfl⟩ := hm
+        exact ⟨q, a, p, b, t, kj, ho, hc.1, hc.2, hkj, rfl⟩
+      · cases hm
+    · cases hm
+  · rintro ⟨q, a, p, b, t, kj, ho, hq, hpl, hkj, rfl⟩
+    exact ⟨_, ho, by simp [mcOf, hq, hpl, hkj]⟩
+
+/-- The rules the sentences compile to: the chained rules of the rules over bare nouns (chainRule_of says where there is
+one), and the join of each bound rule that compiles (Join.jruleOf_spec) whose consequent is declared derived only and
+whose join the core's round runs. -/
+theorem mem_ruleOf {objs : List Verbalization.Obj} {r : Join.JRule} :
+    r ∈ objs.flatMap (ruleOf objs) ↔
+      (∃ i c p q, Verbalization.Obj.rule i c [(false, p), (false, q)] ∈ objs ∧ r ∈ chainRule objs c p q) ∨
+      (∃ i c as b, Verbalization.Obj.drule i c as ∈ objs ∧ Join.jruleOf objs (.drule i c as) = some (b, r) ∧
+        derivedOnly objs c.r = true ∧ roundJoin r = true) := by
+  simp only [List.mem_flatMap]
+  constructor
+  · rintro ⟨o, ho, hr⟩
+    unfold ruleOf at hr
+    split at hr
+    · exact Or.inl ⟨_, _, _, _, ho, hr⟩
+    · split at hr
+      · rename_i hj
+        split at hr
+        · rename_i hc
+          simp only [List.mem_singleton] at hr
+          subst hr
+          simp only [Bool.and_eq_true] at hc
+          exact Or.inr ⟨_, _, _, _, ho, hj, hc.1, hc.2⟩
+        · cases hr
+      · cases hr
+    · cases hr
+  · rintro (⟨i, c, p, q, ho, hr⟩ | ⟨i, c, as, b, ho, hj, hd, hround⟩)
+    · exact ⟨_, ho, by simpa [ruleOf] using hr⟩
+    · exact ⟨_, ho, by simp [ruleOf, hj, hd, hround]⟩
+
+/-- The schema's rules are the rules the sentences compile to whose denied legs each read a fact type no sentence
+declares derived, no parsed rule concludes and no compiled rule derives. -/
+theorem mem_rules {objs : List Verbalization.Obj} {r : Join.JRule} :
+    r ∈ (schemaOf objs).rules ↔ r ∈ objs.flatMap (ruleOf objs) ∧
+      ∀ l ∈ r.legs, l.neg = true → l.ft ∉ unfixedIn (declared objs) (altsOf objs) objs ∧
+        ∀ r' ∈ objs.flatMap (ruleOf objs), r'.head ≠ l.ft := by
+  simp only [schemaOf, keepFixed, List.mem_filter, List.all_eq_true]
+  apply and_congr_right
+  intro _
+  apply forall_congr'
+  intro l
+  apply forall_congr'
+  intro _
+  cases l.neg <;> simp <;>
+    exact fun _ => ⟨fun h r' x hx hr => h x hx r' hr, fun h x hx r' hr => h r' x hx hr⟩
 
 /-! ### The schema computed once over the corpus
 
 schemaOf says what the schema is; computed as written, every quantified sentence finds the roles its noun plays by
-naming every declared reading again, so its cost is cubic in the corpus. schemaOfFast lists the declared readings once
-and the roles each noun plays once, and is the same schema (schemaOfFast_eq). -/
+naming every declared reading again, so its cost is cubic in the corpus. schemaOfFast lists the declared readings, the
+alternates, the declarations and the roles each noun plays once, and every sentence reads those lists; it is the same
+schema (schemaOfFast_eq). A rule bound to its variables names its readings' fact types as Join.jruleOf does, over the
+whole corpus for each rule. -/
 
 theorem ftKey_eq (objs : List Verbalization.Obj) (r : BReading) : ftKey objs r = ftKeyIn (declared objs) r := rfl
 
-/-- The roles each declared asserted binary fact type gives its two nouns: (noun, fact type, position). -/
+theorem findSome?_of_all {α β : Type} {f : α → Option β} {l : List α} {x : α} {v : β} (hx : x ∈ l)
+    (hfx : f x = some v) (hall : ∀ y ∈ l, f y = none ∨ f y = some v) : l.findSome? f = some v := by
+  induction l with
+  | nil => cases hx
+  | cons y ys ih =>
+    rw [List.findSome?_cons]
+    rcases hall y (List.mem_cons_self ..) with h | h
+    · rw [h]
+      have hx' : x ∈ ys := by
+        rcases List.mem_cons.mp hx with rfl | hx'
+        · rw [hfx] at h
+          cases h
+        · exact hx'
+      exact ih hx' fun z hz => hall z (List.mem_cons_of_mem _ hz)
+    · rw [h]
+
+/-- An alternate declared in no sentence of its own, and an alternate of one declared reading only, names that
+reading's fact type with the placement its nouns give, wherever they place its roles. -/
+theorem resolve_of_alt {objs : List Verbalization.Obj} {prim alt : BReading} {as : List BReading} {d : Bool}
+    (ho : Verbalization.Obj.readings prim as d ∈ objs) (ha : alt ∈ as) (hn : ftKey objs alt = none)
+    (hone : ∀ prim' as' d', Verbalization.Obj.readings prim' as' d' ∈ objs → alt ∈ as' → prim' = prim)
+    {pq : List Nat × List Nat} (hp : Join.permOf prim alt = some pq) :
+    ∃ k, ftKey objs prim = some k ∧ Join.resolve objs alt = some (k, some pq) := by
+  have hd : prim ∈ declared objs := List.mem_filterMap.mpr ⟨_, ho, rfl⟩
+  obtain ⟨i, hi⟩ := Option.isSome_iff_exists.mp (List.isSome_idxOf?.mpr hd)
+  have hk : ftKey objs prim = some ("FT" ++ Nat.repr i) := by simp [ftKey, hi]
+  have hk' : ftKeyIn (declared objs) prim = some ("FT" ++ Nat.repr i) := by rw [← ftKey_eq]; exact hk
+  refine ⟨_, hk, ?_⟩
+  rw [resolve_eq]
+  unfold resolveIn
+  rw [← ftKey_eq, hn]
+  simp only
+  apply findSome?_of_all (x := (prim, alt))
+  · exact List.mem_flatMap.mpr ⟨_, ho, List.mem_map.mpr ⟨alt, ha, rfl⟩⟩
+  · simp [hk', hp]
+  · intro pa hpa
+    obtain ⟨o, ho', hpa'⟩ := List.mem_flatMap.mp hpa
+    match o, ho', hpa' with
+    | .readings prim' as' d', ho', hpa' =>
+      obtain ⟨alt', ha', rfl⟩ := List.mem_map.mp hpa'
+      by_cases he : alt' = alt
+      · subst he
+        have := hone prim' as' d' ho' ha'
+        subst this
+        right
+        simp [hk', hp]
+      · left
+        simp [he]
+
+/-- The roles the binary fact type declared in the reading r gives its two nouns, as (noun, fact type, position);
+roleTable asks it of an asserted one. -/
+def roleRows (ds : List BReading) (r : BReading) : List (Words × String × Nat) :=
+  match r.mids, ftKeyIn ds r with
+  | [m], some k => [(r.head, k, 0), (m.2.2, k, 1)]
+  | _, _ => []
+
+/-- The roles each declared asserted binary fact type gives its two nouns. -/
 def roleTable (ds : List BReading) (objs : List Verbalization.Obj) : List (Words × String × Nat) :=
   objs.flatMap fun o => match o with
-    | .factType r false =>
-      match r.mids, ftKeyIn ds r with
-      | [m], some k => [(r.head, k, 0), (m.2.2, k, 1)]
-      | _, _ => []
+    | .factType r false => roleRows ds r
+    | .readings r _ false => roleRows ds r
     | _ => []
 
 /-- The roles a noun plays, read from the role table. -/
 def playedIn (rt : List (Words × String × Nat)) (a : Words) : List (String × Nat) :=
   rt.filterMap fun t => if t.1 = a then some t.2 else none
+
+theorem rolesOfR_eq (objs : List Verbalization.Obj) (a : Words) (r : BReading) :
+    rolesOfR objs a r = (roleRows (declared objs) r).filterMap fun t => if t.1 = a then some t.2 else none := by
+  simp only [rolesOfR, roleRows, ← ftKey_eq]
+  split <;> (try split) <;> simp_all [List.filterMap_cons] <;> split <;> split <;> simp_all
 
 theorem played_eq (objs : List Verbalization.Obj) (a : Words) :
     played objs a = playedIn (roleTable (declared objs) objs) a := by
@@ -181,68 +1309,101 @@ theorem played_eq (objs : List Verbalization.Obj) (a : Words) :
   | factType r d =>
     cases d with
     | true => rfl
-    | false =>
-      simp only [rolesOf, ← ftKey_eq]
-      split <;> (try split) <;> simp_all [List.filterMap_cons] <;> split <;> split <;> simp_all
+    | false => exact rolesOfR_eq objs a r
+  | readings r as d =>
+    cases d with
+    | true => rfl
+    | false => exact rolesOfR_eq objs a r
   | _ => rfl
 
-def ucOfD (ds : List BReading) : Verbalization.Obj → List (String × List Nat)
+def ucOfD (ds : List BReading) (as : List (BReading × BReading)) : Verbalization.Obj → List (String × List Nat)
   | .quantified q a p b t =>
-    if uniqQ q then (ftKeyIn ds (qReading a p b t)).toList.map fun k => (k, [0]) else []
+    if uniqQ q then (firstRole (resolveIn ds as (qReading a p b t))).toList.map fun kj => (kj.1, [kj.2]) else []
   | .combination ns r =>
-    match r.mids, ftKeyIn ds r with
-    | [m], some k => if ns == [r.head, m.2.2] || ns == [m.2.2, r.head] then [(k, [0, 1])] else []
+    match r.mids, resolveIn ds as r with
+    | [m], some (k, _) => if ns == [r.head, m.2.2] || ns == [m.2.2, r.head] then [(k, [0, 1])] else []
     | _, _ => []
   | _ => []
 
-def mcOfD (ds : List BReading) (pl : Words → List (String × Nat)) :
+def mcOfD (ds : List BReading) (as : List (BReading × BReading)) (pl : Words → List (String × Nat)) :
     Verbalization.Obj → List (List (String × Nat) × String × Nat)
   | .quantified q a p b t =>
     if mandQ q && !(pl a).isEmpty then
-      (ftKeyIn ds (qReading a p b t)).toList.map fun k => (pl a, k, 0)
+      (firstRole (resolveIn ds as (qReading a p b t))).toList.map fun kj => (pl a, kj.1, kj.2)
     else []
   | _ => []
 
-def ruleOfD (ds : List BReading) (objs : List Verbalization.Obj) : Verbalization.Obj → List Join.JRule
-  | .rule _ c [(false, p), (false, q)] =>
-    match ftKeyIn ds c, ftKeyIn ds p, ftKeyIn ds q with
-    | some kc, some kp, some kq =>
-      if derivedOnly objs c then
-        if chain c p q then [Join.chainJ kp kq kc] else if chain c q p then [Join.chainJ kq kp kc] else []
-      else []
-    | _, _, _ => []
+/-- declsOf over the declared readings listed once. -/
+def declsIn (ds : List BReading) (objs : List Verbalization.Obj) : List (String × Bool) :=
+  objs.filterMap fun o => match o with
+    | .factType r d => (ftKeyIn ds r).map (·, d)
+    | .readings r _ d => (ftKeyIn ds r).map (·, d)
+    | _ => none
+
+/-- derivedOnly over the declared readings, the alternates and the declarations, each listed once. -/
+def derivedOnlyD (ds : List BReading) (as : List (BReading × BReading)) (dk : List (String × Bool)) (c : BReading) :
+    Bool :=
+  match resolveIn ds as c with
+  | some (k, _) => derivedOnlyIn dk k
+  | none => false
+
+/-- chainRule over the declared readings, the alternates and the declarations, each listed once. -/
+def chainRuleIn (ds : List BReading) (as : List (BReading × BReading)) (dk : List (String × Bool))
+    (c p q : BReading) : List Join.JRule :=
+  match resolveIn ds as c, resolveIn ds as p, resolveIn ds as q with
+  | some (kc, pc), some (kp, pp), some (kq, pq) =>
+    if derivedOnlyIn dk kc then
+      if chain c p q then [chainA kp pp kq pq kc pc] else if chain c q p then [chainA kq pq kp pp kc pc] else []
+    else []
+  | _, _, _ => []
+
+def ruleOfD (ds : List BReading) (as : List (BReading × BReading)) (dk : List (String × Bool))
+    (objs : List Verbalization.Obj) : Verbalization.Obj → List Join.JRule
+  | .rule _ c [(false, p), (false, q)] => chainRuleIn ds as dk c p q
   | o@(.drule _ c _) =>
     match Join.jruleOf objs o with
-    | some (_, r) => if derivedOnly objs c.r && roundJoin r then [r] else []
+    | some (_, r) => if derivedOnlyD ds as dk c.r && roundJoin r then [r] else []
     | none => []
   | _ => []
 
-/-- The schema the objects parsed say, with the declared readings and the role table each computed once. -/
+/-- The schema the objects parsed say, with the declared readings, the alternates, the declarations and the role table
+each computed once. -/
 def schemaOfFast (objs : List Verbalization.Obj) : CSchema :=
   let ds := declared objs
+  let as := altsOf objs
+  let dk := declsIn ds objs
   let rt := roleTable ds objs
-  { ucs := objs.flatMap (ucOfD ds), mcs := objs.flatMap (mcOfD ds (playedIn rt)),
-    rules := keepFixed (unfixedIn ds objs) (objs.flatMap (ruleOfD ds objs)) }
+  { ucs := objs.flatMap (ucOfD ds as), mcs := objs.flatMap (mcOfD ds as (playedIn rt)),
+    rules := keepFixed (unfixedIn ds as objs) (objs.flatMap (ruleOfD ds as dk objs)) }
 
 theorem schemaOfFast_eq (objs : List Verbalization.Obj) : schemaOfFast objs = schemaOf objs := by
-  have hu : ucOfD (declared objs) = ucOf objs := by
-    funext o; cases o <;> rfl
-  have hm : mcOfD (declared objs) (playedIn (roleTable (declared objs) objs)) = mcOf objs := by
+  have hu : ucOfD (declared objs) (altsOf objs) = ucOf objs := by
     funext o
-    cases o <;> simp only [mcOfD, mcOf, ← played_eq, ← ftKey_eq]
-  have hr : ruleOfD (declared objs) objs = ruleOf objs := by
-    funext o; cases o <;> rfl
+    cases o <;> simp only [ucOfD, ucOf, ← resolve_eq]
+  have hm : mcOfD (declared objs) (altsOf objs) (playedIn (roleTable (declared objs) objs)) = mcOf objs := by
+    funext o
+    cases o <;> simp only [mcOfD, mcOf, ← played_eq, ← resolve_eq]
+  have hr : ruleOfD (declared objs) (altsOf objs) (declsIn (declared objs) objs) objs = ruleOf objs := by
+    funext o
+    cases o <;> rfl
   simp only [schemaOfFast, schemaOf, hu, hm, hr]
+
+theorem rolesOfR_lt (objs : List Verbalization.Obj) (a : Words) (r : BReading) :
+    ∀ fp ∈ rolesOfR objs a r, fp.2 < 2 := by
+  intro fp hfp
+  unfold rolesOfR at hfp
+  split at hfp
+  · simp only [List.mem_append] at hfp
+    rcases hfp with h | h <;> split at h <;> simp_all
+  · simp at hfp
 
 theorem rolesOf_lt (objs : List Verbalization.Obj) (a : Words) (o : Verbalization.Obj) :
     ∀ fp ∈ rolesOf objs a o, fp.2 < 2 := by
   intro fp hfp
   unfold rolesOf at hfp
   split at hfp
-  · split at hfp
-    · simp only [List.mem_append] at hfp
-      rcases hfp with h | h <;> split at h <;> simp_all
-    · simp at hfp
+  · exact rolesOfR_lt objs a _ fp hfp
+  · exact rolesOfR_lt objs a _ fp hfp
   · simp at hfp
 
 theorem schemaOf_WF (objs : List Verbalization.Obj) : WF (schemaOf objs) := by
@@ -251,7 +1412,11 @@ theorem schemaOf_WF (objs : List Verbalization.Obj) : WF (schemaOf objs) := by
     unfold ucOf at hu
     split at hu
     · split at hu
-      · obtain ⟨_, _, rfl⟩ := List.mem_map.mp hu; simp at hk; omega
+      · obtain ⟨kj, hkj, rfl⟩ := List.mem_map.mp hu
+        simp only [List.mem_singleton] at hk
+        subst hk
+        have := firstRole_lt (Option.mem_toList.mp hkj)
+        simpa [qReading, Join.nounsOf] using this
       · simp at hu
     · split at hu
       · split at hu
@@ -263,25 +1428,19 @@ theorem schemaOf_WF (objs : List Verbalization.Obj) : WF (schemaOf objs) := by
     unfold mcOf at hm
     split at hm
     · split at hm
-      · obtain ⟨_, _, rfl⟩ := List.mem_map.mp hm
-        refine ⟨fun fp hfp => ?_, by simp⟩
-        simp only [played] at hfp
-        obtain ⟨o', _, h'⟩ := List.mem_flatMap.mp hfp
-        exact rolesOf_lt objs _ o' fp h'
+      · obtain ⟨kj, hkj, rfl⟩ := List.mem_map.mp hm
+        refine ⟨fun fp hfp => ?_, ?_⟩
+        · simp only [played] at hfp
+          obtain ⟨o', _, h'⟩ := List.mem_flatMap.mp hfp
+          exact rolesOf_lt objs _ o' fp h'
+        · have := firstRole_lt (Option.mem_toList.mp hkj)
+          simpa [qReading, Join.nounsOf] using this
       · simp at hm
     · simp at hm
   · obtain ⟨o, _, hr⟩ := List.mem_flatMap.mp (mem_keepFixed hr)
     unfold ruleOf at hr
     split at hr
-    · split at hr
-      · split at hr
-        · split at hr
-          · simp only [List.mem_singleton] at hr; subst hr; rfl
-          · split at hr
-            · simp only [List.mem_singleton] at hr; subst hr; rfl
-            · simp at hr
-        · simp at hr
-      · simp at hr
+    · exact chainRule_out objs _ _ _ r hr
     · split at hr
       · split at hr
         · rename_i hc

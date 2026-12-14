@@ -282,7 +282,7 @@ inductive Obj where
   | fact (r : BReading) (vals : List String)
   | factType (r : BReading) (derived : Bool)
   /-- A fact type said in its primary reading and its alternates, "/" between them, each alternate saying the same
-  roles in another order. -/
+  roles in its own order. -/
   | readings (r : BReading) (alts : List BReading) (derived : Bool)
   /-- Each a pred q b tail: the quantifier q before the second role of the binary reading a pred b tail. -/
   | quantified (q : Quant) (a pred b tail : Words)

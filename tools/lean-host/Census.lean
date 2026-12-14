@@ -359,17 +359,19 @@ def main (args : List String) : IO UInt32 := do
   let js := drs.filterMap (Core.Join.jruleOf objs.toList)
   let jok := js.filter fun p => Core.Join.positiveB p.2 && Core.Join.safeB p.2
   let neg := js.filter fun p => !Core.Join.positiveB p.2
+  let ds := Core.declared objs.toList
+  let as := Core.altsOf objs.toList
+  let dk := Core.declsIn ds objs.toList
   let dOnly := drs.filter fun o => match o with
-    | .drule _ c _ => (Core.Join.jruleOf objs.toList o).isSome && Core.derivedOnly objs.toList c.r
+    | .drule _ c _ => (Core.Join.jruleOf objs.toList o).isSome && Core.derivedOnlyD ds as dk c.r
     | _ => false
   let rj := js.filter fun p => Core.roundJoin p.2
   IO.println s!"joins over a consequent declared derived only: {dOnly.length}; a binary consequent and no object type leg: {rj.length}"
   let sr := sch.rules
   let srNeg := sr.filter fun r => !Core.Join.positiveB r
   IO.println s!"the core's join rules: {sr.length - srNeg.length} with every leg said, {srNeg.length} with a denied leg over a fact type no rule derives"
-  let ds := Core.declared objs.toList
-  let unf := Core.unfixedIn ds objs.toList
-  let pre := objs.toList.flatMap (Core.ruleOfD ds objs.toList)
+  let unf := Core.unfixedIn ds as objs.toList
+  let pre := objs.toList.flatMap (Core.ruleOfD ds as dk objs.toList)
   let left := pre.filter fun r => r.legs.any fun l => l.neg && (unf.contains l.ft || pre.any (·.head == l.ft))
   IO.println s!"join rules left out for denying a fact type a rule concludes or a sentence declares derived: {left.length}"
   if dump == some "unfixed" then
@@ -392,7 +394,7 @@ def main (args : List String) : IO UInt32 := do
     for o in drs do
       match o with
       | .drule _ c _ => if (Core.Join.jruleOf objs.toList o).isSome then
-          IO.println s!"HEAD\t{Core.derivedOnly objs.toList c.r}\t{c.r.words}"
+          IO.println s!"HEAD\t{Core.derivedOnlyD ds as dk c.r}\t{c.r.words}"
       | _ => pure ()
   if dump == some "joins" then
     for (s, o) in said do

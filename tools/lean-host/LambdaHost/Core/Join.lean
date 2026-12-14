@@ -6,15 +6,24 @@ rule (Verbalization.Obj.drule) into one.
 
 jruleOf compiles a parsed rule: its atoms' readings name the fact types (ftKey, or an alternate reading's primary with
 its roles placed), each term's noun and subscript name its variable, and a quoted value is a value. An atom that says
-one instance is another ("that Patient is some Person") joins the two terms as one variable and is a leg over the more
-specific noun's population: an instance is an instance of its type and of every supertype, and every instance is an
-Object Type Instance, so where the two nouns are related by subtyping, or one is Object Type Instance, being both is
-being in the more specific one. An object type's population is the leg's fact type, a fact for each instance (typeKey).
-An antecedent in a reading no fact type declares, saying a comparison between two roles ("Timestamp1 < Timestamp2", "is
-at most", "exceeds"), is a comparison the assignment's values must satisfy, and a denied one is the complement; values
-compare as numbers where both are decimal numerals of at most eighteen digits, else as text. The said antecedents are
-joined first and the denied ones after, so a denied antecedent reads the terms the said ones bind, and a term only it
-names is any value ("it is not true that A has some B").
+one instance is another (`that Patient is some Person`) links its second term to its first where neither is a value
+(links), and a term takes the variable its links lead it to, the first where it is linked to several (varKey), and is a
+leg over the more specific noun's population: an instance is an instance of its type and of every supertype, and every
+instance is an Object Type Instance, so where the two nouns are related by subtyping, or one is Object Type Instance,
+being both is being in the more specific one. An object type's population is the leg's fact type, a fact for each
+instance (typeKey). An antecedent in a reading no fact type declares, saying a comparison between two roles (`Timestamp1
+< Timestamp2`, `is at most`, `exceeds`), is a comparison the assignment's values must satisfy, and a denied one is the
+complement; values compare as numbers where both are decimal numerals of at most eighteen digits, else as text. The said
+antecedents are joined first and the denied ones after, so a denied antecedent reads the terms the said ones bind, and a
+term only it names is any value (`it is not true that A has some B`). The rule compiled is the one its atoms say
+(jruleOf_spec): its head the consequent's leg; its legs the antecedents' that compare no values, each said or denied as
+the antecedent is, the said ones first; and its comparisons the antecedents' that compare values, each between its two
+terms' arguments, a denied one its complement (holds_not). A leg is a subtype atom's instance in the more specific
+noun's population, or else its reading's fact type with the arguments placed in that fact type's order (atomLeg_spec);
+an argument is its term's value where the term has one, and else the term's variable (argsOf_getElem?); and two terms
+share a variable exactly where their keys, each its noun and subscript, are the same once taken through the rule's
+subtype links, each from an atom's second term to its first, a term linked to several taken to the first (argsOf_var,
+varKey), and where no atom says one instance is another, a term's variable is its noun and subscript (varKey_links_nil).
 -/
 namespace Core
 open Verbalization (BReading)
@@ -38,12 +47,17 @@ open Finiteness
 
 /-! ### Alternate readings
 
-A fact type declared "A R B / B S A" says the same roles in each reading, in another order. A fact said in an alternate
-names the fact of the primary's order: p takes each of the alternate's positions to the primary's (its noun's role,
-where a noun repeats the last not yet taken, as an inverse reading of a ring reverses), and q is its inverse. Both are
-checked when they are built (permB, and each position's noun the same in both readings), and then saying a fact in
-the alternate and placing it in the primary's order are inverses (alt_fact): the values said in the alternate name
-exactly one fact of the fact type, and saying that fact in the alternate gives those values back. -/
+A fact type declared `A R B / B S A` says the same roles in each reading, each reading in its own order. A fact said in
+an alternate names the fact of the primary's order: p takes each of the alternate's positions to the primary's role with
+its noun, and q is its inverse. Where a noun repeats, the nouns do not say which of its roles a position is: in a ring,
+a binary fact type of one noun, each position takes the noun's last untaken role, so that the alternate is the inverse
+reading (Core.permOf_ring), as a ring's alternate is to be said (one said in the same order is read as the inverse too),
+and in a fact type of more than two roles there is no placement (Core.permOf_unsettled). Where the alternate's nouns are
+the primary's in some order and the fact type has at most two roles or distinct nouns, there is a placement
+(Core.permOf_complete). Both are checked when they are built (permB, and each position's noun the same in both
+readings), and then saying a fact in the alternate and placing it in the primary's order are inverses (alt_fact): the
+values said in the alternate name exactly one fact of the fact type, and saying that fact in the alternate gives those
+values back. -/
 
 /-- The values in the primary's order of values said in the alternate's: the j-th is the one said at q's j-th. -/
 def toPrim {β : Type} [Inhabited β] (q : List Nat) (vs : List β) : List β := q.map fun k => vs[k]?.getD default
@@ -128,14 +142,18 @@ def assign (prim : List Verbalization.Words) : List Verbalization.Words → List
     | some j => assign prim ws (j :: acc)
     | none => none
 
-/-- The alternate's positions in the primary's order, and the inverse, where the two readings' nouns match. -/
+/-- The alternate's positions in the primary's order, and the inverse, where the fact type has at most two roles or
+distinct nouns and each position has the noun of the primary's role it is placed at: a position takes the role with its
+noun, and where a noun repeats, the noun's last untaken role (assign), which places a ring's alternate as its inverse
+reading. -/
 def permOf (prim alt : Verbalization.BReading) : Option (List Nat × List Nat) :=
   let n := (nounsOf prim).length
   match assign (nounsOf prim) (nounsOf alt) [] with
   | none => none
   | some p =>
     let q := (List.range n).map p.idxOf
-    if permB n p q && (List.range n).all (fun k => (nounsOf alt)[k]? == (p[k]?.bind fun j => (nounsOf prim)[j]?))
+    if permB n p q && (List.range n).all (fun k => (nounsOf alt)[k]? == (p[k]?.bind fun j => (nounsOf prim)[j]?)) &&
+        (decide (n ≤ 2) || decide (nounsOf prim).Nodup)
     then some (p, q) else none
 
 /-- The placement permOf answers is a pair of inverse permutations of the primary's roles. -/
@@ -150,7 +168,8 @@ theorem permOf_permB {prim alt : Verbalization.BReading} {p q : List Nat} (h : p
     · rename_i hc
       simp only [Option.some.injEq, Prod.mk.injEq] at h
       obtain ⟨rfl, rfl⟩ := h
-      exact ((Bool.and_eq_true _ _).mp hc).1
+      simp only [Bool.and_eq_true] at hc
+      exact hc.1.1
     · cases h
 
 /-- A reading's fact type, with the placement when it is an alternate. -/
@@ -200,7 +219,7 @@ def isSubOf (ps : List (Verbalization.Words × Verbalization.Words)) :
 def instanceNoun : Verbalization.Words := ["Object", "Type", "Instance"]
 
 open Verbalization in
-/-- An atom that says an instance is an instance ("that Patient is some Person"): its two nouns' more specific
+/-- An atom that says an instance is an instance (`that Patient is some Person`): its two nouns' more specific
 one, where one is the other or a subtype of it, or the other is the object type every instance is one of. -/
 def subAtom (objs : List Verbalization.Obj) (a : Atom) : Option (Words × Words) :=
   match a.r with
@@ -249,6 +268,70 @@ def argsOf (al : List ((Words × Option Nat) × (Words × Option Nat))) (ks : Li
     | some v => .val v
     | none => .var (ks.idxOf (varKey al a tj.2 tj.1))
 
+open Verbalization (Words Atom) in
+/-- Each argument of an atom: its term's value where the term has one, and else the variable its key is among the
+keys. -/
+theorem argsOf_getElem? (al : List ((Words × Option Nat) × (Words × Option Nat))) (ks : List (Words × Option Nat))
+    (a : Atom) (j : Nat) :
+    (argsOf al ks a)[j]? = a.ts[j]?.map fun t => (t.val.map Arg.val).getD (Arg.var (ks.idxOf (varKey al a j t))) := by
+  unfold argsOf
+  rw [List.getElem?_map, List.getElem?_zipIdx]
+  cases a.ts[j]? with
+  | none => rfl
+  | some t =>
+    simp only [Option.map_some, Nat.zero_add, Option.some.injEq]
+    cases t.val <;> rfl
+
+open Verbalization (Words Atom Term) in
+/-- Each variable term's key is among its rule's keys. -/
+theorem mem_keysOf {al : List ((Words × Option Nat) × (Words × Option Nat))} {atoms : List Atom} {a : Atom} {j : Nat}
+    {t : Term} (ha : a ∈ atoms) (ht : a.ts[j]? = some t) (hv : t.val = none) : varKey al a j t ∈ keysOf al atoms := by
+  unfold keysOf
+  rw [List.mem_eraseDups]
+  simp only [List.mem_flatMap, List.mem_filterMap]
+  refine ⟨a, ha, (t, j), List.mem_zipIdx_iff_getElem?.mpr ht, ?_⟩
+  simp [hv]
+
+/-- Two members of a list at the same first place in it are one. -/
+theorem idxOf_inj {α : Type} [BEq α] [LawfulBEq α] {l : List α} {x y : α} (hx : x ∈ l) (hy : y ∈ l)
+    (h : l.idxOf x = l.idxOf y) : x = y := by
+  have hx' := List.idxOf_lt_length_iff.mpr hx
+  have hy' := List.idxOf_lt_length_iff.mpr hy
+  have e1 := List.getElem_idxOf hx'
+  have e2 := List.getElem_idxOf hy'
+  calc x = l[l.idxOf x] := e1.symm
+    _ = l[l.idxOf y] := by simp only [h]
+    _ = y := e2
+
+open Verbalization (Words Atom Term) in
+/-- Two variable terms of a rule's atoms share a variable exactly where their keys, each its noun and subscript, are the
+same once taken through the rule's subtype links (varKey): each link takes an atom's second term to its first, and a
+term linked to several is taken to the first. -/
+theorem argsOf_var {al : List ((Words × Option Nat) × (Words × Option Nat))} {atoms : List Atom} {a a' : Atom}
+    {j j' : Nat} {t t' : Term} (ha : a ∈ atoms) (ha' : a' ∈ atoms) (ht : a.ts[j]? = some t)
+    (ht' : a'.ts[j']? = some t') (hv : t.val = none) (hv' : t'.val = none) :
+    (argsOf al (keysOf al atoms) a)[j]? = (argsOf al (keysOf al atoms) a')[j']? ↔
+      varKey al a j t = varKey al a' j' t' := by
+  rw [argsOf_getElem?, argsOf_getElem?, ht, ht']
+  simp only [Option.map_some, hv, hv', Option.map_none, Option.getD_none, Option.some.injEq, Arg.var.injEq]
+  constructor
+  · exact idxOf_inj (mem_keysOf ha ht hv) (mem_keysOf ha' ht' hv')
+  · intro h
+    rw [h]
+
+open Verbalization (Atom Term) in
+/-- Where none of a rule's atoms says one instance is another, a term's variable is its noun and subscript. -/
+theorem varKey_links_nil {objs : List Verbalization.Obj} {atoms : List Atom}
+    (h : ∀ a ∈ atoms, subAtom objs a = none) (a : Atom) (j : Nat) (t : Term) :
+    varKey (links objs atoms) a j t = keyOf a j t := by
+  have hl : links objs atoms = [] := by
+    unfold links
+    rw [List.filterMap_eq_nil_iff]
+    intro a' ha'
+    simp only [h a' ha']
+  rw [hl]
+  rfl
+
 open Verbalization in
 /-- An atom's fact type and arguments: a subtype atom is its instance's membership in the second noun's population;
 another is its reading's fact type, an alternate's arguments placed in the primary's order. -/
@@ -257,6 +340,29 @@ def atomLeg (objs : List Verbalization.Obj) (al : List ((Words × Option Nat) ×
   match subAtom objs a with
   | some (_, n) => some (typeKey n, (argsOf al ks a).take 1)
   | none => (resolve objs a.r).map fun kp => (kp.1, placed kp.2 (argsOf al ks a))
+
+open Verbalization (Words Atom) in
+/-- An atom's leg: a subtype atom's instance in the population of its more specific noun, and else its reading's fact
+type, the arguments placed in that fact type's order. -/
+theorem atomLeg_spec {objs : List Verbalization.Obj} {al : List ((Words × Option Nat) × (Words × Option Nat))}
+    {ks : List (Words × Option Nat)} {a : Atom} {ft : String} {args : List Arg} :
+    atomLeg objs al ks a = some (ft, args) ↔
+      (∃ h n, subAtom objs a = some (h, n) ∧ ft = typeKey n ∧ args = (argsOf al ks a).take 1) ∨
+      (subAtom objs a = none ∧ ∃ pq, resolve objs a.r = some (ft, pq) ∧ args = placed pq (argsOf al ks a)) := by
+  unfold atomLeg
+  rcases hs : subAtom objs a with _ | ⟨h, n⟩
+  · simp only [Option.map_eq_some_iff, Prod.mk.injEq, reduceCtorEq, false_and, exists_false, false_or, true_and]
+    constructor
+    · rintro ⟨⟨k, pq⟩, hk, rfl, rfl⟩
+      exact ⟨pq, hk, rfl⟩
+    · rintro ⟨pq, hk, rfl⟩
+      exact ⟨(ft, pq), hk, rfl, rfl⟩
+  · simp only [Option.some.injEq, Prod.mk.injEq, reduceCtorEq, false_and, or_false]
+    constructor
+    · rintro ⟨rfl, rfl⟩
+      exact ⟨h, n, ⟨rfl, rfl⟩, rfl, rfl⟩
+    · rintro ⟨h', n', ⟨rfl, rfl⟩, rfl, rfl⟩
+      exact ⟨rfl, rfl⟩
 
 /-- The comparison a verb says between two roles. -/
 def cmpVerb : List String → Option Op
@@ -273,7 +379,7 @@ def Op.not : Op → Op
   | .lt => .ge | .le => .gt | .gt => .le | .ge => .lt
 
 open Verbalization in
-/-- An atom that compares two values, where its reading is no declared fact type: "Timestamp1 < Timestamp2". -/
+/-- An atom that compares two values, where its reading is no declared fact type: `Timestamp1 < Timestamp2`. -/
 def cmpAtom (objs : List Verbalization.Obj) (a : Atom) : Option Op :=
   match a.r with
   | ⟨_, [(v, [], _)], []⟩ =>
@@ -285,7 +391,7 @@ theorem holds_not (op : Op) (x y : String) : holds op.not x y = !holds op x y :=
 
 open Verbalization in
 /-- A parsed rule as a join, with whether it is an iff: each atom's reading must be a declared fact type, a subtype's
-"is", or, for an antecedent, a comparison (a denied one its complement). -/
+`is`, or, for an antecedent, a comparison (a denied one its complement). -/
 def jruleOf (objs : List Verbalization.Obj) : Verbalization.Obj → Option (Bool × JRule)
   | .drule iff c as =>
     let atoms := c :: as.map (·.2)
@@ -301,5 +407,46 @@ def jruleOf (objs : List Verbalization.Obj) : Verbalization.Obj → Option (Bool
       some (iff, { head := h.1, out := h.2, legs := legs.filter (!·.neg) ++ legs.filter (·.neg), cmps := cmps })
     | _, _ => none
   | _ => none
+
+/-- A rule bound to its variables compiles to the join its atoms say, where each of its atoms says a fact type, is a
+subtype atom or, an antecedent, compares two values: whether it is an iff is the sentence's; its head is the
+consequent's leg (atomLeg); its legs are the antecedents' that compare no values, each said or denied as the antecedent
+is, the said ones first; and its comparisons are the antecedents' that compare values, each between its two terms'
+arguments, a denied one its complement (holds_not). Its variables are its keys (keysOf), through its subtype links
+(links). -/
+theorem jruleOf_spec {objs : List Verbalization.Obj} {i : Bool} {c : Verbalization.Atom}
+    {as : List (Bool × Verbalization.Atom)} {b : Bool} {r : JRule} :
+    jruleOf objs (.drule i c as) = some (b, r) ↔
+      b = i ∧ atomLeg objs (links objs (c :: as.map (·.2))) (keysOf (links objs (c :: as.map (·.2)))
+        (c :: as.map (·.2))) c = some (r.head, r.out) ∧
+      (∃ legs, (as.filter fun na => (cmpAtom objs na.2).isNone).mapM (fun na =>
+          (atomLeg objs (links objs (c :: as.map (·.2))) (keysOf (links objs (c :: as.map (·.2)))
+            (c :: as.map (·.2))) na.2).map fun fa => ({ ft := fa.1, args := fa.2, neg := na.1 } : Leg)) = some legs ∧
+        r.legs = legs.filter (!·.neg) ++ legs.filter (·.neg)) ∧
+      r.cmps = as.filterMap fun na => (cmpAtom objs na.2).map fun op =>
+        let args := argsOf (links objs (c :: as.map (·.2))) (keysOf (links objs (c :: as.map (·.2)))
+          (c :: as.map (·.2))) na.2
+        ({ op := if na.1 then op.not else op, a := args.headD (.var 0), b := (args.drop 1).headD (.var 0) } :
+          Comp) := by
+  unfold jruleOf
+  simp only
+  split
+  · rename_i hh legs hhead hlegs
+    simp only [Option.some.injEq, Prod.mk.injEq]
+    constructor
+    · rintro ⟨rfl, rfl⟩
+      exact ⟨rfl, hhead, ⟨legs, hlegs, rfl⟩, rfl⟩
+    · rintro ⟨rfl, hh', ⟨legs', hl', hr⟩, hc⟩
+      rw [hhead] at hh'
+      rw [hlegs] at hl'
+      obtain ⟨rfl⟩ := Option.some.inj hl'
+      obtain ⟨hh1, hh2⟩ := Prod.mk.inj (Option.some.inj hh')
+      refine ⟨rfl, ?_⟩
+      cases r
+      simp_all
+  · rename_i hn
+    simp only [reduceCtorEq, false_iff, not_and]
+    rintro _ hh ⟨legs, hl, -⟩ -
+    exact hn _ _ hh hl
 
 end Core.Join

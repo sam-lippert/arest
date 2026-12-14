@@ -101,9 +101,9 @@ the status and the transition controls read off the population the write leaves 
 stated of the denial condition, which is stricter than stratification: a schema whose rules deny a fact type a rule of a
 lower stratum derives is stratified, and refused, since closing every rule at once need not give its stratified model;
 Lemma 1 over strata of any number is LambdaHost.Finiteness's. Corollary 3 is stated of the readings, whose nouns name
-the entity types the ranking orders, and of a uniqueness said in the reading a fact type is declared in: one said in an
-alternate reading gives the schema nothing (Core.Readings) and makes no child. The views generated from the ranking are
-not stated.
+the entity types the ranking orders, and of a uniqueness said in any of a fact type's readings, the one it is declared
+in or an alternate, on the role that reading's first role is, whose noun is the reading's first (Core.Readings). The
+views generated from the ranking are not stated.
 -/
 namespace Core
 open Mu Algebra
@@ -207,13 +207,56 @@ have distinct primary readings. A fact type is said in any of its readings: in a
 reading the segmentation reads back, no two alike, and whose fact types have distinct names and each a reading
 (wfSchema), every reading parses to its fact type, any two readings of one fact type are equivalent, nf sends each to
 the fact type's primary reading, and the round trip holds over them; and a reading whose template has a text after each
-role but the first names its roles' players in its order (render_nouns). A well-formed binary rule "a q b if a p b",
+role but the first names its roles' players in its order (render_nouns). A well-formed binary rule `a q b if a p b`,
 said in the subset wording, is equivalent to its primary wording, where the segmentation splits a p and a q back
 (pairOK). The core places a fact said in an alternate reading in the primary's order: the values said name exactly one
-fact of the fact type, and saying that fact in the alternate gives them back. The executable a sentence denotes is the
-app its schema compiles to: sentences parsed are read again from their primary readings as the same objects; and the
-schema any objects give (schemaOf, which keeps of the rules only those that deny no fact type a rule derives) is written
-as a schema population accepted as that schema, so the results below hold of the app it compiles to. -/
+fact of the fact type, and saying that fact in the alternate gives them back. A reading a sentence declares names its
+fact type, its first role the fact type's first (resolve_declared); a reading has a name only where a sentence declares
+it, and no two readings share one (ftKey_some); and a reading names a fact type only as one a sentence declares or as an
+alternate a sentence lists that no sentence declares, placed from the reading it is listed with, so a reading neither
+declared nor listed names none (resolve_some). An alternate whose nouns are the declared reading's, in the same order or
+another, is placed in a fact type of at most two roles or of distinct nouns (permOf_complete): by noun where the nouns
+are distinct, and in a ring, a binary fact type of one noun, as the inverse reading, as a ring's alternate is to be said
+(one said in the same order is read as the inverse too); where a noun repeats in a fact type of more than two roles, its
+nouns do not say which role is which, and no placement is made (permOf_unsettled). An alternate declared in no sentence
+of its own, and an alternate of one declared reading only, names that reading's fact type wherever it is placed
+(resolve_of_alt). A sentence said in any reading of a binary fact type constrains one of the fact type's two roles, the
+one with its first noun, the other role having its second (firstRole_lt, firstRole_nouns), and said in a ring's
+alternate, the declared reading's second (firstRole_ring); a rule's reading names a declared fact type of as many roles
+and places at each role the term it says with that role's noun (placed_nouns); a rule over bare nouns whose readings
+name fact types, its consequent's declared derived only, compiles to the chained rule where its nouns chain, in either
+order of its antecedents, and to none where they do not (chainRule_of), nouns chaining where the three readings are
+binary, the consequent and the first antecedent have one first noun, the first antecedent's second noun is the second's
+first, and the second antecedent's last noun is the consequent's (chain_iff), and derives the join of the two fact types
+it chains, each fact
+said in its reading's order placed in its fact type's (chainRule_derive), which over the readings the fact types are
+declared in is the join of their facts (chainA_primary, Join.chain_derive); and a rule bound to its variables compiles,
+where each of its atoms says a fact type, is a subtype atom or, an antecedent, compares two values, to the join its
+atoms say (Join.jruleOf_spec): its head the consequent's leg; its legs the antecedents' that compare no values, each
+said or denied as the antecedent is, the said ones first; and its comparisons the antecedents' that compare values, each
+between its two terms' arguments, a denied one its complement, which holds exactly where the comparison does not
+(Join.holds_not). A leg is a subtype atom's instance in the more specific noun's population, or else its reading's fact
+type with the arguments placed in that fact type's order (Join.atomLeg_spec); an argument is its term's value where the
+term has one, and else the term's variable (Join.argsOf_getElem?); and two terms share a variable exactly where their
+keys, each its noun and subscript, are the same once taken through the rule's subtype links, each from an atom's second
+term to its first, a term linked to several taken to the first (Join.argsOf_var), and where no atom says one instance is
+another, a term's variable is its noun and subscript (Join.varKey_links_nil). The executable a sentence denotes is the
+app its schema compiles to: sentences parsed are read again from their primary readings as the same objects; the schema
+any objects give (schemaOf) holds a uniqueness constraint for each uniqueness sentence, its quantifier at most one,
+exactly one or a frequency of at most one, or of at least zero or one and at most one (uniqQ_iff), whose reading names a
+fact type, on the role its reading's
+first role is, and for each combination sentence whose binary reading names a fact type and whose nouns are the
+reading's, on both roles, and a mandatory for each mandatory sentence, its quantifier exactly one, at least one, some or
+a frequency whose least is one or more (mandQ_iff), whose reading names a fact type and whose noun plays a role of an
+asserted binary fact type, on the role its reading's first role is, obliging each object that plays a role the asserted
+binary fact types give its noun (mem_ucs, mem_mcs, mem_played); of the rules the sentences compile to, a chained rule
+for each rule over bare nouns as above and the join of each bound rule that compiles, whose consequent's fact type is
+declared derived only, a sentence declaring it declaring it derived and none asserted (derivedOnly_iff,
+derivedOnlyIn_iff), and whose join the core's round runs, its consequent binary and no leg over an object type's
+population (roundJoin_iff, mem_ruleOf), it holds those none of whose denied fact types a sentence declares derived, a
+parsed rule concludes or a compiled rule derives (mem_rules, mem_unfixed); and it holds nothing else. It is written as a
+schema population accepted as that schema, and is the schema computed once over the corpus (schemaOfFast), the one the
+census writes app:create from, so the results below hold of the app it compiles to. -/
 def ReadingsCanonical (Sg : Segmenter) : Prop :=
   (∀ r : List Verbalization.Tok, Verbalization.Admitted Sg r →
     (Verbalization.parse Sg r).isSome ∧
@@ -243,11 +286,125 @@ def ReadingsCanonical (Sg : Segmenter) : Prop :=
     ∀ (β : Type) [Inhabited β] (vs : List β), vs.length = (Join.nounsOf prim).length →
       Join.toAlt p (Join.toPrim q vs) = vs ∧ (Join.toPrim q vs).length = (Join.nounsOf prim).length ∧
         ∀ f : List β, f.length = (Join.nounsOf prim).length → Join.toAlt p f = vs → f = Join.toPrim q vs) ∧
+  (∀ (objs : List Verbalization.Obj) (r : Verbalization.BReading),
+    ((∃ d, Verbalization.Obj.factType r d ∈ objs) ∨ ∃ as d, Verbalization.Obj.readings r as d ∈ objs) →
+      ∃ k, ftKey objs r = some k ∧ Join.resolve objs r = some (k, none) ∧
+        firstRole (Join.resolve objs r) = some (k, 0)) ∧
+  (∀ (objs : List Verbalization.Obj) (r : Verbalization.BReading) (k : String), ftKey objs r = some k →
+    ((∃ d, Verbalization.Obj.factType r d ∈ objs) ∨ ∃ as d, Verbalization.Obj.readings r as d ∈ objs) ∧
+      ∀ r', ftKey objs r' = some k → r' = r) ∧
+  (∀ (objs : List Verbalization.Obj) (r : Verbalization.BReading) (k : String) (pq : Option (List Nat × List Nat)),
+    Join.resolve objs r = some (k, pq) → (pq = none ∧ ftKey objs r = some k) ∨
+      (ftKey objs r = none ∧ ∃ prim as d p, Verbalization.Obj.readings prim as d ∈ objs ∧ r ∈ as ∧
+        ftKey objs prim = some k ∧ Join.permOf prim r = some p ∧ pq = some p)) ∧
+  (∀ (objs : List Verbalization.Obj) (prim alt : Verbalization.BReading) (as : List Verbalization.BReading) (d : Bool)
+      (pq : List Nat × List Nat),
+    Verbalization.Obj.readings prim as d ∈ objs → alt ∈ as → ftKey objs alt = none →
+      (∀ prim' as' d', Verbalization.Obj.readings prim' as' d' ∈ objs → alt ∈ as' → prim' = prim) →
+      Join.permOf prim alt = some pq → ∃ k, ftKey objs prim = some k ∧ Join.resolve objs alt = some (k, some pq)) ∧
+  (∀ prim alt : Verbalization.BReading, 2 < (Join.nounsOf prim).length → ¬ (Join.nounsOf prim).Nodup →
+    Join.permOf prim alt = none) ∧
+  (∀ prim alt : Verbalization.BReading, (Join.nounsOf alt).Perm (Join.nounsOf prim) →
+    (Join.nounsOf prim).length ≤ 2 ∨ (Join.nounsOf prim).Nodup → ∃ pq, Join.permOf prim alt = some pq) ∧
+  (∀ (objs : List Verbalization.Obj) (r : Verbalization.BReading) (k : String) (j : Nat) (a b : Verbalization.Words),
+    firstRole (Join.resolve objs r) = some (k, j) → Join.nounsOf r = [a, b] →
+      j < 2 ∧ (∃ prim, ftKey objs prim = some k ∧ Join.nounsOf prim = atRole j a b) ∧
+        ∀ pq, Join.resolve objs r = some (k, some pq) → a = b → j = 1) ∧
+  (∀ (objs : List Verbalization.Obj) (r : Verbalization.BReading) (k : String) (pq : Option (List Nat × List Nat)),
+    Join.resolve objs r = some (k, pq) →
+      ∃ prim, ftKey objs prim = some k ∧ (Join.nounsOf prim).length = (Join.nounsOf r).length ∧
+        ∀ args : List Join.Arg, args.length = (Join.nounsOf r).length → ∀ j < (Join.nounsOf prim).length,
+          ∃ i : Nat, (Join.nounsOf r)[i]? = (Join.nounsOf prim)[j]? ∧ (Join.placed pq args)[j]? = args[i]?) ∧
+  (∀ (P : List Fact) (kp kq kc : String), Binary P kp → Binary P kq → ∀ f : Fact,
+    f ∈ Join.derive P (chainA kp none kq none kc none) ↔ f ∈ (joinSpec P kp kq).map fun ac => (kc, [ac.1, ac.2])) ∧
+  (∀ (objs : List Verbalization.Obj) (c p q : Verbalization.BReading), ∀ r ∈ chainRule objs c p q,
+    ∃ (x y : Verbalization.BReading) (kx ky kc : String) (px py pc : Option (List Nat × List Nat)),
+      ((x = p ∧ y = q) ∨ (x = q ∧ y = p)) ∧ chain c x y = true ∧
+      Join.resolve objs x = some (kx, px) ∧ Join.resolve objs y = some (ky, py) ∧
+      Join.resolve objs c = some (kc, pc) ∧ derivedOnlyIn (declsOf objs) kc = true ∧
+      ∀ (P : List Fact) (f : Fact), f ∈ Join.derive P r ↔
+        ∃ a b d, (kx, placedV px [a, b]) ∈ P ∧ (ky, placedV py [b, d]) ∈ P ∧ f = (kc, placedV pc [a, d])) ∧
+  (∀ (objs : List Verbalization.Obj) (c p q : Verbalization.BReading) (kc kp kq : String)
+      (pc pp pq : Option (List Nat × List Nat)),
+    Join.resolve objs c = some (kc, pc) → Join.resolve objs p = some (kp, pp) → Join.resolve objs q = some (kq, pq) →
+      derivedOnlyIn (declsOf objs) kc = true →
+        chainRule objs c p q = if chain c p q then [chainA kp pp kq pq kc pc]
+          else if chain c q p then [chainA kq pq kp pp kc pc] else []) ∧
+  (∀ (objs : List Verbalization.Obj) (i : Bool) (c : Verbalization.Atom) (as : List (Bool × Verbalization.Atom))
+      (b : Bool) (r : Join.JRule),
+    let atoms := c :: as.map (·.2)
+    let al := Join.links objs atoms
+    let ks := Join.keysOf al atoms
+    (Join.jruleOf objs (.drule i c as) = some (b, r) ↔
+      b = i ∧ Join.atomLeg objs al ks c = some (r.head, r.out) ∧
+      (∃ legs, (as.filter fun na => (Join.cmpAtom objs na.2).isNone).mapM (fun na =>
+          (Join.atomLeg objs al ks na.2).map fun fa => ({ ft := fa.1, args := fa.2, neg := na.1 } : Join.Leg)) =
+            some legs ∧ r.legs = legs.filter (!·.neg) ++ legs.filter (·.neg)) ∧
+      r.cmps = as.filterMap fun na => (Join.cmpAtom objs na.2).map fun op =>
+        let args := Join.argsOf al ks na.2
+        ({ op := if na.1 then op.not else op, a := args.headD (.var 0), b := (args.drop 1).headD (.var 0) } :
+          Join.Comp))) ∧
+  (∀ (objs : List Verbalization.Obj)
+      (al : List ((Verbalization.Words × Option Nat) × (Verbalization.Words × Option Nat)))
+      (ks : List (Verbalization.Words × Option Nat)) (a : Verbalization.Atom) (ft : String) (args : List Join.Arg),
+    Join.atomLeg objs al ks a = some (ft, args) ↔
+      (∃ h n, Join.subAtom objs a = some (h, n) ∧ ft = Join.typeKey n ∧ args = (Join.argsOf al ks a).take 1) ∨
+      (Join.subAtom objs a = none ∧ ∃ pq, Join.resolve objs a.r = some (ft, pq) ∧
+        args = Join.placed pq (Join.argsOf al ks a))) ∧
+  (∀ (al : List ((Verbalization.Words × Option Nat) × (Verbalization.Words × Option Nat)))
+      (ks : List (Verbalization.Words × Option Nat)) (a : Verbalization.Atom) (j : Nat),
+    (Join.argsOf al ks a)[j]? = a.ts[j]?.map fun t =>
+      (t.val.map Join.Arg.val).getD (Join.Arg.var (ks.idxOf (Join.varKey al a j t)))) ∧
+  (∀ (al : List ((Verbalization.Words × Option Nat) × (Verbalization.Words × Option Nat)))
+      (atoms : List Verbalization.Atom) (a a' : Verbalization.Atom) (j j' : Nat) (t t' : Verbalization.Term),
+    a ∈ atoms → a' ∈ atoms → a.ts[j]? = some t → a'.ts[j']? = some t' → t.val = none → t'.val = none →
+      ((Join.argsOf al (Join.keysOf al atoms) a)[j]? = (Join.argsOf al (Join.keysOf al atoms) a')[j']? ↔
+        Join.varKey al a j t = Join.varKey al a' j' t')) ∧
+  (∀ (objs : List Verbalization.Obj) (atoms : List Verbalization.Atom), (∀ a ∈ atoms, Join.subAtom objs a = none) →
+    ∀ a j t, Join.varKey (Join.links objs atoms) a j t = Join.keyOf a j t) ∧
+  (∀ (op : Join.Op) (x y : String), Join.holds op.not x y = !Join.holds op x y) ∧
   (∀ (ts : List (List Verbalization.Tok)) (objs : List Verbalization.Obj),
     ts.mapM (Verbalization.parse Sg) = some objs →
       (objs.map Verbalization.verbalize).mapM (Verbalization.parse Sg) = some objs) ∧
+  (∀ q : Verbalization.Quant, uniqQ q = true ↔
+    q = .atMostOne ∨ q = .exactlyOne ∨ q = .atMost 1 ∨ q = .between 0 1 ∨ q = .between 1 1) ∧
+  (∀ q : Verbalization.Quant, mandQ q = true ↔ q = .exactlyOne ∨ q = .atLeastOne ∨ q = .some ∨
+    (∃ n, q = .atLeast n ∧ 1 ≤ n) ∨ ∃ n m, q = .between n m ∧ 1 ≤ n) ∧
+  (∀ c p q : Verbalization.BReading, chain c p q = true ↔ ∃ mc mp mq, c.mids = [mc] ∧ p.mids = [mp] ∧
+    q.mids = [mq] ∧ c.head = p.head ∧ mp.2.2 = q.head ∧ mq.2.2 = mc.2.2) ∧
+  (∀ r : Join.JRule, roundJoin r = true ↔ r.out.length = 2 ∧ ∀ l ∈ r.legs, ∀ n, l.ft ≠ Join.typeKey n) ∧
   ∀ objs : List Verbalization.Obj,
-    readC? (describeC (schemaOf objs)) = some (schemaOf objs)
+    readC? (describeC (schemaOf objs)) = some (schemaOf objs) ∧ schemaOfFast objs = schemaOf objs ∧
+    (∀ u, u ∈ (schemaOf objs).ucs ↔
+      (∃ q a p b t kj, Verbalization.Obj.quantified q a p b t ∈ objs ∧ uniqQ q = true ∧
+        firstRole (Join.resolve objs (qReading a p b t)) = some kj ∧ u = (kj.1, [kj.2])) ∨
+      ∃ ns r m k pq, Verbalization.Obj.combination ns r ∈ objs ∧ r.mids = [m] ∧ Join.resolve objs r = some (k, pq) ∧
+        (ns = [r.head, m.2.2] ∨ ns = [m.2.2, r.head]) ∧ u = (k, [0, 1])) ∧
+    (∀ m, m ∈ (schemaOf objs).mcs ↔ ∃ q a p b t kj, Verbalization.Obj.quantified q a p b t ∈ objs ∧
+      mandQ q = true ∧ (played objs a).isEmpty = false ∧ firstRole (Join.resolve objs (qReading a p b t)) = some kj ∧
+        m = (played objs a, kj.1, kj.2)) ∧
+    (∀ (a : Verbalization.Words) (k : String) (j : Nat), (k, j) ∈ played objs a ↔
+      ∃ r m, (Verbalization.Obj.factType r false ∈ objs ∨ ∃ as, Verbalization.Obj.readings r as false ∈ objs) ∧
+        r.mids = [m] ∧ ftKey objs r = some k ∧ (j = 0 ∧ r.head = a ∨ j = 1 ∧ m.2.2 = a)) ∧
+    (∀ r, r ∈ (schemaOf objs).rules ↔ r ∈ objs.flatMap (ruleOf objs) ∧
+      ∀ l ∈ r.legs, l.neg = true → l.ft ∉ unfixedIn (declared objs) (altsOf objs) objs ∧
+        ∀ r' ∈ objs.flatMap (ruleOf objs), r'.head ≠ l.ft) ∧
+    (∀ r, r ∈ objs.flatMap (ruleOf objs) ↔
+      (∃ i c p q, Verbalization.Obj.rule i c [(false, p), (false, q)] ∈ objs ∧ r ∈ chainRule objs c p q) ∨
+      ∃ i c as b, Verbalization.Obj.drule i c as ∈ objs ∧ Join.jruleOf objs (.drule i c as) = some (b, r) ∧
+        derivedOnly objs c.r = true ∧ roundJoin r = true) ∧
+    (∀ k, k ∈ unfixedIn (declared objs) (altsOf objs) objs ↔
+      (∃ i c as pq, Verbalization.Obj.rule i c as ∈ objs ∧ Join.resolve objs c = some (k, pq)) ∨
+      (∃ i c as pq, Verbalization.Obj.drule i c as ∈ objs ∧ Join.resolve objs c.r = some (k, pq)) ∨
+      ∃ r, ftKey objs r = some k ∧ (Verbalization.Obj.factType r true ∈ objs ∨
+        ∃ as, Verbalization.Obj.readings r as true ∈ objs)) ∧
+    (∀ k, derivedOnlyIn (declsOf objs) k = true ↔
+      (∃ r, ftKey objs r = some k ∧ (Verbalization.Obj.factType r true ∈ objs ∨
+        ∃ as, Verbalization.Obj.readings r as true ∈ objs)) ∧
+      ¬ ∃ r, ftKey objs r = some k ∧ (Verbalization.Obj.factType r false ∈ objs ∨
+        ∃ as, Verbalization.Obj.readings r as false ∈ objs)) ∧
+    ∀ c, derivedOnly objs c = true ↔
+      ∃ k pq, Join.resolve objs c = some (k, pq) ∧ derivedOnlyIn (declsOf objs) k = true
 
 /-- Proposition 2 (Single transition), of the machine the app reads off a population, as TransitionControls reads it
 (admSchema, admPop); the statement names no schema. An entity's status is a fact, the one the population stores for it
@@ -429,24 +586,30 @@ def ControlMapNonredundant : Prop :=
       (∀ c e l, l ∈ H c e ↔ l ∈ Admissibility.links (admSchema N du M) (admPop N M) c e) ∧
       ∀ c e, mayRead c M = true → ∀ l, l ∈ H c e ↔ l ∈ navigate N du M c e
 
-/-- Corollary 3 (The view hierarchy), of the app the readings compile to (schemaOf). A sentence "Each f pred at most one
-g" in the reading a binary fact type is declared in, a uniqueness constraint spanning f's role alone, makes f a child of
-g (childOfR); said in one of the fact type's alternate readings it gives the schema nothing (Core.Readings) and makes no
-child. The schema holds that constraint, so over every population that validates, as every population the app commits
-does, whose facts of the fact type are pairs, the join maps each f to at most one g (functional_one), the value second
-reads off it, as the app's machine reads an entity's stored status and a transition's event and target. Conversely every
-uniqueness constraint the schema holds on one role alone is such a reading's: on a fact type's first role it comes from
-one (uc_functional), and none is on a second role alone (uc_not_second). Iterated removal of parentless entity types
-(Admissibility.ranks) ranks every entity type the readings declare within as many rounds as there are such types, a
-type's parent ranked below it, or both at the rank where removal stalls on a cycle of the child relation. -/
+/-- Corollary 3 (The view hierarchy), of the app the readings compile to (schemaOf). A sentence
+`Each f pred at most one g`, a uniqueness constraint spanning the role f plays in a binary fact type alone, said in any
+reading that names the fact type, the one it is declared in or an alternate, makes f a child of g (child_of_sentence,
+childOfR). The schema holds that constraint, on one of the fact type's two roles (functional_uc, functional_lt), whose
+noun is f, the other's being g, as the fact type is declared (functional_nouns), so over every population that
+validates, as every population the app commits does, the fact type maps each f to at most one g (functional_one); on a
+fact type's first role, whose facts are pairs, that one is the value second reads off it, as the app's machine reads an
+entity's stored status and a transition's event and target. Conversely every uniqueness constraint the schema holds on
+one role alone is such a sentence's (uc_functional). Iterated removal of parentless entity types (Admissibility.ranks)
+ranks every entity type the readings declare within as many rounds as there are such types, a type's parent ranked below
+it, or both at the rank where removal stalls on a cycle of the child relation. -/
 def ViewHierarchy : Prop :=
   ∀ objs : List Verbalization.Obj,
-    (∀ (k : String) (a b : Verbalization.Words), (k, a, b) ∈ functionalsOf objs →
-      (k, [0]) ∈ (schemaOf objs).ucs ∧
-        ∀ M : List Fact, validSpec (schemaOf objs) M = true → Binary M k → ∀ x y, [x, y] ∈ ofType M k →
-          second M k x = some y ∧ ∀ y', [x, y'] ∈ ofType M k → y' = y) ∧
-    (∀ k : String, (k, [0]) ∈ (schemaOf objs).ucs → ∃ a b, (k, a, b) ∈ functionalsOf objs) ∧
-    (∀ k : String, (k, [1]) ∉ (schemaOf objs).ucs) ∧
+    (∀ (q : Verbalization.Quant) (a p b t : Verbalization.Words) (k : String) (pq : Option (List Nat × List Nat)),
+      Verbalization.Obj.quantified q a p b t ∈ objs → uniqQ q = true →
+        Join.resolve objs (qReading a p b t) = some (k, pq) →
+          ∃ j, firstRole (Join.resolve objs (qReading a p b t)) = some (k, j) ∧ (k, j, a, b) ∈ functionalsOf objs ∧
+            childOfR objs a b = true) ∧
+    (∀ (k : String) (j : Nat) (a b : Verbalization.Words), (k, j, a, b) ∈ functionalsOf objs →
+      (k, [j]) ∈ (schemaOf objs).ucs ∧ j < 2 ∧ (∃ prim, ftKey objs prim = some k ∧ Join.nounsOf prim = atRole j a b) ∧
+        ∀ M : List Fact, validSpec (schemaOf objs) M = true →
+          (∀ x y y', atRole j x y ∈ ofType M k → atRole j x y' ∈ ofType M k → y' = y) ∧
+          (j = 0 → Binary M k → ∀ x y, [x, y] ∈ ofType M k → second M k x = some y)) ∧
+    (∀ (k : String) (j : Nat), (k, [j]) ∈ (schemaOf objs).ucs → ∃ a b, (k, j, a, b) ∈ functionalsOf objs) ∧
     (∀ t ∈ entityTypesOf objs, ∃ kt st,
       (t, kt, st) ∈ Admissibility.ranks (childOfR objs) (entityTypesOf objs).length 0 (entityTypesOf objs)) ∧
     ∀ t kt st, (t, kt, st) ∈ Admissibility.ranks (childOfR objs) (entityTypesOf objs).length 0 (entityTypesOf objs) →
@@ -684,7 +847,25 @@ theorem readingsCanonical (Sg : Segmenter) : ReadingsCanonical Sg :=
     fun F R hlen => Verbalization.render_nouns F R hlen,
     fun a p b q hap haq hw => Verbalization.subsetForm_equiv Sg a p b q hap haq hw,
     fun _ _ _ _ hpq _ _ _ hv => Join.alt_fact (Join.permOf_permB hpq) hv,
-    fun ts objs hp => mapM_primary Sg ts objs hp, readC?_schemaOf⟩
+    fun _ _ h => resolve_declared h, fun _ _ _ h => ftKey_some h, fun _ _ _ _ h => resolve_some h,
+    fun _ _ _ _ _ _ ho ha hn hone hp => resolve_of_alt ho ha hn hone hp,
+    fun _ _ h2 hd => permOf_unsettled h2 hd,
+    fun _ _ hp hs => permOf_complete hp hs,
+    fun _ _ _ _ _ b h hr => ⟨by simpa [hr] using firstRole_lt h, firstRole_nouns h hr,
+      fun _ hres hab =>
+        (Prod.mk.inj (Option.some.inj (h.symm.trans (firstRole_ring hres (a := b) (by rw [hr, hab]))))).2⟩,
+    fun _ _ _ _ h => placed_nouns h,
+    fun _ _ _ _ hp hq f => by rw [chainA_primary]; exact Join.chain_derive hp hq f,
+    fun _ _ _ _ _ hr => chainRule_derive hr,
+    fun _ _ _ _ _ _ _ _ _ _ hc hp hq hd => chainRule_of hc hp hq hd,
+    fun _ _ _ _ _ _ => Join.jruleOf_spec, fun _ _ _ _ _ _ => Join.atomLeg_spec, Join.argsOf_getElem?,
+    fun _ _ _ _ _ _ _ _ ha ha' ht ht' hv hv' => Join.argsOf_var ha ha' ht ht' hv hv',
+    fun _ _ h => Join.varKey_links_nil h, Join.holds_not,
+    fun ts objs hp => mapM_primary Sg ts objs hp,
+    fun _ => uniqQ_iff, fun _ => mandQ_iff, fun _ _ _ => chain_iff, fun _ => roundJoin_iff,
+    fun objs => ⟨readC?_schemaOf objs, schemaOfFast_eq objs, fun _ => mem_ucs, fun _ => mem_mcs,
+      fun _ _ _ => mem_played, fun _ => mem_rules, fun _ => mem_ruleOf, fun _ => mem_unfixed,
+      fun _ => derivedOnlyIn_iff, fun _ => derivedOnly_iff⟩⟩
 
 theorem singleTransition : SingleTransition :=
   ⟨fun S N P I _ _ hu hb h => stored_status_kept S N P I hu hb h,
@@ -734,8 +915,10 @@ theorem controlMapNonredundant : ControlMapNonredundant :=
 theorem viewHierarchy : ViewHierarchy :=
   fun objs =>
     have h := Admissibility.viewHierarchy (childOfR objs) (entityTypesOf objs)
-    ⟨fun _ _ _ hk => ⟨functional_uc objs hk, fun M hv hb _ _ hxy => functional_one objs hk M hv hb hxy⟩,
-      fun _ hk => uc_functional objs hk, fun k => uc_not_second objs k, h.1, h.2⟩
+    ⟨fun _ _ _ _ _ _ _ ho hq hr => child_of_sentence ho hq hr,
+      fun _ _ _ _ hk =>
+        ⟨functional_uc objs hk, functional_lt objs hk, functional_nouns objs hk, functional_one objs hk⟩,
+      fun _ _ hk => uc_functional objs hk, h.1, h.2⟩
 
 theorem representationDerived_of_facts (reg : Reg) (Q : List Fact) (S : CSchema) (hQ : readC? Q = some S) :
     RepresentationDerived reg S :=
@@ -784,24 +967,33 @@ theorem verdictCost_of_facts (Q : List Fact) (S : CSchema) (hQ : readC? Q = some
 
 /-! ## The central theorem -/
 
-/-- AN APPLICATION IS GENERATED FROM FACTS. A schema is facts, and readings are facts (SchemaIsFacts,
-ReadingsCanonical), and the paper's Table 1 is each of its commands written in turn, the app's create committing the
-command's facts and the write storing their moves, the status and the transition controls read off the population the
-write leaves being the table's (SymbolicExecution); the machine the app reads off any population reads an entity's
-status as a fact the population stores, or the status the machine starts at, the app's create keeps every status the
-population stores, the move a write stores is the command's step wherever the command commits, and the status the moves
-store is reconstruction's wherever the events arrived in time order (Proposition 2, short of its first sentence and of
-the ρ-application its second names, since no form of the app computes a move or reconstruction); a schema population
-whose rules deny a fact type a rule derives is refused by the reader, the condition a restriction over the schema
-population's facts that the mu answers, so the negation of every accepted schema's rules is stratified (Corollary 1); a
-control map that offers exactly the admissible labels offers the app's links (Corollary 2); the uniqueness constraints
-said in declared readings rank the entity types the readings declare (Corollary 3); and for the schema S read off any
-accepted schema population, S and the app it compiles to, run by lambda's own mu over lambda/base's definitions, meet
-Lemma 1, Theorem 1, Theorem 2's transition controls, Proposition 3, Corollaries 4 and 5, Proposition 4 and Corollaries 6
-and 7, as stated above; beside them, a host's runner answers create as the mu does, and each uniqueness verdict takes
-applications linear in the population in Core.Cost's count, which counts a dedup as one application, where the
-violations the representation lists take applications quadratic in their fact type's facts. An extension the app admits
-is an accepted schema again (Corollary 6), so every result stated of an accepted schema holds of it too. -/
+/-- AN APPLICATION IS GENERATED FROM FACTS. A schema is facts, and readings are facts, each alethic uniqueness,
+mandatory and combination sentence and each alethic rule bound to its variables or over bare nouns whose two said
+antecedents chain, said in readings that name fact types, a bound rule's antecedents comparing values besides, and
+constraining or deriving a binary one, giving the schema the constraint or rule it says on the roles its nouns name, of
+a frequency the uniqueness or mandatory Core.Readings says it implies, short of a mandatory whose noun plays no role of
+an asserted binary fact type, a combination whose nouns are not its reading's, and a rule whose consequent is not
+declared derived only, whose join the core's round does not run, or that denies a fact type a rule concludes or a
+sentence declares derived, and the schema holding only the constraints and rules the sentences give it, the sentences
+Core.Readings lists as not compiled giving it nothing (SchemaIsFacts, ReadingsCanonical), and the
+paper's Table 1 is each of its commands written in turn, the app's create committing the command's facts and the write
+storing their moves, the status and the transition controls read off the population the write leaves being the table's
+(SymbolicExecution); the machine the app reads off any population reads an entity's status as a fact the population
+stores, or the status the machine starts at, the app's create keeps every status the population stores, the move a write
+stores is the command's step wherever the command commits, and the status the moves store is reconstruction's wherever
+the events arrived in time order (Proposition 2, short of its first sentence and of the ρ-application its second names,
+since no form of the app computes a move or reconstruction); a schema population whose rules deny a fact type a rule
+derives is refused by the reader, the condition a restriction over the schema population's facts that the mu answers, so
+the negation of every accepted schema's rules is stratified (Corollary 1); a control map that offers exactly the
+admissible labels offers the app's links (Corollary 2); the uniqueness constraints said in the readings fact types are
+declared with, the reading each is declared in or an alternate, rank the entity types the readings declare (Corollary
+3); and for the schema S read off any accepted schema population, S and the app it compiles to, run by lambda's own mu
+over lambda/base's definitions, meet Lemma 1, Theorem 1, Theorem 2's transition controls, Proposition 3, Corollaries 4
+and 5, Proposition 4 and Corollaries 6 and 7, as stated above; beside them, a host's runner answers create as the mu
+does, and each uniqueness verdict takes applications linear in the population in Core.Cost's count, which counts a dedup
+as one application, where the violations the representation lists take applications quadratic in their fact type's
+facts. An extension the app admits is an accepted schema again (Corollary 6), so every result stated of an accepted
+schema holds of it too. -/
 theorem app_from_facts (reg : Reg) :
     SchemaIsFacts ∧ SymbolicExecution reg ∧ (∀ Sg, ReadingsCanonical Sg) ∧ SingleTransition ∧ HypothesesQueried reg ∧
       ControlMapNonredundant ∧ ViewHierarchy ∧
