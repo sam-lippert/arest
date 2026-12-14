@@ -4,6 +4,7 @@ import LambdaHost.Core.Controls
 import LambdaHost.Core.Tenant
 import LambdaHost.Core.Hypotheses
 import LambdaHost.Core.Hierarchy
+import LambdaHost.Core.Families
 import LambdaHost.Steps
 /-
 AN APPLICATION IS GENERATED FROM FACTS. The central theorem, app_from_facts, and the statements of the paper's results
@@ -47,10 +48,14 @@ theorem on generated controls (HATEOAS):
     sentence of the families Core.Readings compiles gives it the constraint or rule it says on the roles its nouns name,
     or of a frequency the uniqueness or mandatory Core.Readings says it implies, short of the cases ReadingsCanonical
     names, and the schema holds only what the sentences give it (Proposition 1, ReadingsCanonical). A schema is facts,
-    and every well-formed one whose rules meet the denial condition is accepted as itself (SchemaIsFacts). Of Lemma 1's
-    hypotheses of the rules, stratification is asked as the denial condition, a stricter one, which is a query the mu
-    answers, and the others hold by construction (Corollary 1, HypothesesQueried). And a change, the procedure run again
-    over a running app, is an extension, which admission checks and, admitted, is an accepted schema again (Corollary 6,
+    and every well-formed one whose rules meet the denial condition is accepted as itself (SchemaIsFacts).
+    Definition 2's two families, a count against declared bounds and a membership test, polarity the only parameter
+    between a subset and an exclusion, are stated with Definition 6's violations of each, and the schema's uniqueness
+    and mandatory constraints are counts, each offended at exactly the keys of the violations the app's check of it
+    answers, so the app's validation is its counts' emptiness (ConstraintFamilies). Of Lemma 1's hypotheses of the
+    rules, stratification is asked as the denial condition, a stricter one, which is a query the mu answers, and the
+    others hold by construction (Corollary 1, HypothesesQueried). And a change, the procedure run again over a running
+    app, is an extension, which admission checks and, admitted, is an accepted schema again (Corollary 6,
     ExtensionClosed): the metamodel's CSDP is how a schema changes as well as how it comes to be (metamodel/csdp.md), so
     the corollary is stated here.
   RMAP (MappedByRMAP): the app's functional fact types, the map's foreign keys, rank its entity types. The procedure,
@@ -99,28 +104,29 @@ write stores their moves, and after each, the status and the transition controls
 leaves are the table's, each control labeled by its event.
 
 What each result is stated of. Proposition 1 is stated of the parser as LambdaHost.Verbalization models it, and
-SchemaIsFacts and Corollary 1 of every schema and its description. Most results are stated of the schema S read off any
-accepted schema population and of the app S compiles to. Proposition 2 and Corollary 2 are stated of the machine read
-off any population, so they hold of every population an app commits. Corollary 3 and the relational controls are stated
-of the schema any readings give (schemaOf), which is read off the readings' schema population (ReadingsCanonical), so
-the results stated of S hold of it too. Table 1's app is the paper's declaration's, whose schema is read back off its
-description: one such app as well. An extension the app admits is an accepted schema again (Corollary 6), so every
-result stated of S holds of the extended app, and Corollary 3 and the relational controls hold of it where its schema is
-one that readings give.
+SchemaIsFacts and Corollary 1 of every schema and its description, and ConstraintFamilies of every population, count and
+join. Most results are stated of the schema S read off any accepted schema population and of the app S compiles to.
+Proposition 2 and Corollary 2 are stated of the machine read off any population, so they hold of every population an app
+commits. Corollary 3 and the relational controls are stated of the schema any readings give (schemaOf), which is read
+off the readings' schema population (ReadingsCanonical), so the results stated of S hold of it too. Table 1's app is the
+paper's declaration's, whose schema is read back off its description: one such app as well. An extension the app admits
+is an accepted schema again (Corollary 6), so every result stated of S holds of the extended app, and Corollary 3 and
+the relational controls hold of it where its schema is one that readings give.
 
 Where each part is proved. CSDP: the parser, LambdaHost.Verbalization, and the readings' schema, Core.Readings; a schema
-as facts, Core.Root; the admission checks, Core.Hypotheses; a rule as a join, Core.Join and Core.JoinCore; an
-extension's admission, Core.Represent (admitB, admitExt). RMAP: the uniqueness structure, Core.Hierarchy, and the
-ranking, LambdaHost.Admissibility (ranks, viewHierarchy). AST: lambda's mu, LambdaHost.Mu, and Backus's algebra of
-programs over it, LambdaHost.Algebra, with the runner given a budget of steps, LambdaHost.Steps; the forms, Core.FP,
-Core.Compare, Core.Derive and Core.JoinForm, run under the mu by Core.Bridge and written as lambda by Core.Emit; create,
-Core.Create, Core.Close and Core.Fixpoint, with Lemma 1 in LambdaHost.Finiteness; validation, Core.UCv and Core.Dedup
-with Core.DedupSort and Core.DedupRuns, counted by Core.Cost, and create as the mu answers it, Core.DedupRuns
-(createW_lambda), and as the budgeted runner does, LambdaHost.Steps (runs_of_Den); the machine and its move,
-Core.Controls, with the live machine and reconstruction, LambdaHost.Admissibility (live, machine, enter_live); the
-representation, a policy and a subscription, Core.Represent, with who may read, Core.Grant; stores, cells and tenants,
-LambdaHost.Tenancy and Core.Tenant. HATEOAS: the controls, LambdaHost.Admissibility and Core.Controls, and the
-relational controls by multiplicity, Core.Hierarchy; who may read and who may fire, Core.Grant.
+as facts, Core.Root; Definition 2's two families, Core.Families; the admission checks, Core.Hypotheses; a rule as a
+join, Core.Join and Core.JoinCore; an extension's admission, Core.Represent (admitB, admitExt). RMAP: the uniqueness
+structure, Core.Hierarchy, and the ranking, LambdaHost.Admissibility (ranks, viewHierarchy). AST: lambda's mu,
+LambdaHost.Mu, and Backus's algebra of programs over it, LambdaHost.Algebra, with the runner given a budget of steps,
+LambdaHost.Steps; the forms, Core.FP, Core.Compare, Core.Derive and Core.JoinForm, run under the mu by Core.Bridge and
+written as lambda by Core.Emit; create, Core.Create, Core.Close and Core.Fixpoint, with Lemma 1 in
+LambdaHost.Finiteness; validation, Core.UCv and Core.Dedup with Core.DedupSort and Core.DedupRuns, counted by Core.Cost,
+and create as the mu answers it, Core.DedupRuns (createW_lambda), and as the budgeted runner does, LambdaHost.Steps
+(runs_of_Den); the machine and its move, Core.Controls, with the live machine and reconstruction,
+LambdaHost.Admissibility (live, machine, enter_live); the representation, a policy and a subscription, Core.Represent,
+with who may read, Core.Grant; stores, cells and tenants, LambdaHost.Tenancy and Core.Tenant. HATEOAS: the controls,
+LambdaHost.Admissibility and Core.Controls, and the relational controls by multiplicity, Core.Hierarchy; who may read
+and who may fire, Core.Grant.
 
 What the app answers is stated of the mu's answer: create, which closes the population and the input by lambda's WHILE
 (createWV, which the census writes as the DEF app:create; Theorem 1, Corollaries 5 and 6, and the commit Theorem 2
@@ -165,6 +171,15 @@ What is stated here of a result is not always all of it:
     hyphen-bound adjective on some roles, a clause whose subject is not its first role, and the subset wording for other
     than two roles; and a sentence outside the families the core compiles, a deontic one among them, gives the schema
     nothing (Core.Readings).
+  Definition 2's two families are stated of any population, with Definition 6's violations of each
+    (ConstraintFamilies), and the uniqueness and mandatory constraints are shown to be counts; that every other
+    constraint of Definition 2 is one of them, the paper's claim, is not stated. Some are not one test of the shapes
+    stated: an antisymmetric ring constraint needs values that differ, which no comparison says where two distinct
+    values compare equal (`1` and `1.0`), a range of decimal values has no finite literal relation, an acyclic ring
+    constraint reads a derived path population, and an external uniqueness is a count over a join. A denied leg reads a
+    fact's absence as its falsity, Definition 3's closed world. The schema an app compiles holds uniqueness and
+    mandatory constraints and rules alone, so its create checks no other count or test, and Definition 6's deontic
+    reading, a violation that warns and commits, is not stated.
   Corollary 1 is stated of the denial condition, which is stricter than stratification: a schema whose rules deny a fact
     type a rule of a lower stratum derives is stratified, and refused, since closing every rule at once need not give
     its stratified model; Lemma 1 over strata of any number is LambdaHost.Finiteness's.
@@ -573,6 +588,52 @@ def ExtensionClosed (reg : Reg) (S : CSchema) : Prop :=
             grantRows (extPop S Δ P I) = grantRows (P ++ I) ∧
             ∀ c, mayRead c (extPop S Δ P I) = mayRead c (P ++ I))
 
+/-- Definition 2's two families, read by Definition 6: a count against declared bounds and a membership test, polarity
+the only parameter between a subset and an exclusion. A fact's key is its values at the counted positions, and a key's
+count is, summed over the count's source role sequences, the number of distinct facts of each that hold the key there
+(Core.countOf_spec). A count's keys are those its source's facts hold and the players of the roles it names
+(Core.mem_keysCounted), and its violations are the keys whose count lies outside its bounds (Core.mem_countViol). A
+uniqueness constraint is the count of at most one over the keys its fact type's facts hold, offended at the key of each
+pair of facts the app's check of it answers, and a mandatory constraint the count of at least one over the players of
+the roles its noun plays, offended at each player the check answers (Core.ucs_viol, Core.mcs_viol), so the app's
+validation is its counts' emptiness (Core.validSpec_counts). A membership test's violations, over the population and the
+literal relations a value constraint reads, are the bindings of its join, its said legs first and every variable of its
+consequent and comparisons occurring in a said one: those under which its said legs are facts, no assignment agreeing on
+their variables makes a denied leg a fact, and its comparisons hold (Core.mem_denialViol). The test of a target and the
+test of the opposite polarity together leave exactly the source's bindings (Core.polarity_split), as a subset and an
+exclusion, or a symmetric and an asymmetric ring constraint, do. -/
+def ConstraintFamilies : Prop :=
+  (∀ (ks : List Nat) (v : List String), keyAt ks v = ks.mapM fun k => v[k]?) ∧
+  (∀ (P : List Fact) (src : List (String × List Nat)) (k : List String),
+    ∃ L : String × List Nat → List (List String),
+      (∀ s, (L s).Nodup ∧ ∀ v, v ∈ L s ↔ (s.1, v) ∈ P ∧ keyAt s.2 v = some k) ∧
+      countOf P src k = (src.map fun s => (L s).length).sum) ∧
+  (∀ (P : List Fact) (c : Count) (k : List String), k ∈ keysCounted P c ↔
+    (∃ s ∈ c.src, ∃ v, (s.1, v) ∈ P ∧ keyAt s.2 v = some k) ∨
+      ∃ r ∈ c.over, ∃ v x, (r.1, v) ∈ P ∧ v[r.2]? = some x ∧ k = [x]) ∧
+  (∀ (P : List Fact) (c : Count) (k : List String), k ∈ countViol P c ↔ k ∈ keysCounted P c ∧
+    ¬(c.lo ≤ countOf P c.src k ∧ ∀ h, c.hi = some h → countOf P c.src k ≤ h)) ∧
+  (∀ u : String × List Nat, ucCount u = { src := [(u.1, u.2)], lo := 0, hi := some 1 }) ∧
+  (∀ m : List (String × Nat) × String × Nat,
+    mcCount m = { src := [(m.2.1, [m.2.2])], lo := 1, hi := none, over := m.1 }) ∧
+  (∀ (P : List Fact) (u : String × List Nat) (k : List String),
+    k ∈ countViol P (ucCount u) ↔ ∃ x y, (x, y) ∈ ucSpec P u.1 u.2 ∧ keyAt u.2 x = some k) ∧
+  (∀ (P : List Fact) (m : List (String × Nat) × String × Nat) (k : List String),
+    k ∈ countViol P (mcCount m) ↔ ∃ x, k = [x] ∧ x ∈ mcSpec P m.1 m.2.1 m.2.2) ∧
+  (∀ (S : CSchema) (P : List Fact),
+    validSpec S P = ((S.ucs.map ucCount ++ S.mcs.map mcCount).all fun c => (countViol P c).isEmpty)) ∧
+  (∀ (P lits : List Fact) (q : Join.JRule) (said denied : List Join.Leg), SaidFirst q said denied → ∀ f,
+    f ∈ denialViol P lits q ↔ ∃ σ : Nat → String, (∀ l ∈ said, (l.ft, l.args.map (Join.ev σ)) ∈ P ++ lits) ∧
+      (∀ l ∈ denied, ∀ τ : Nat → String, (∀ l' ∈ said, ∀ i ∈ Join.vars l'.args, τ i = σ i) →
+        (l.ft, l.args.map (Join.ev τ)) ∉ P ++ lits) ∧
+      (∀ c ∈ q.cmps, Join.holds c.op (Join.ev σ c.a) (Join.ev σ c.b) = true) ∧
+      f = (q.head, q.out.map (Join.ev σ))) ∧
+  ∀ (P : List Fact) (q : Join.JRule) (said : List Join.Leg) (t : Join.Leg), (∀ l ∈ said, l.neg = false) →
+    Join.Safe { q with legs := said } → ∀ f,
+      (f ∈ Join.derive P { q with legs := said ++ [{ t with neg := true }] } ∨
+        f ∈ Join.derive P { q with legs := said ++ [{ t with neg := false }] }) ↔
+        f ∈ Join.derive P { q with legs := said }
+
 /-- CSDP: the app is designed as readings, and its design is facts. The conceptual schema design procedure writes an app
 as readings, each an elementary fact, and the metamodel runs it as the machine CSDP; neither is stated here. The parser
 parses the readings into sentences, each read back from its primary reading as itself, and the schema the sentences give
@@ -584,12 +645,13 @@ it implies. The exceptions are a mandatory whose noun plays no role of an assert
 nouns are not its reading's, and a rule whose consequent is not declared derived only, whose join the core's round does
 not run, or that denies a fact type an alethic rule concludes or a sentence declares derived; and the schema holds only
 the constraints and rules the sentences give it, the sentences Core.Readings lists as not compiled giving it nothing. A
-schema is facts, and every well-formed one whose rules meet the denial condition is accepted as itself. Of Lemma 1's
-hypotheses of the rules, stratification is asked as the denial condition, a query the mu answers, and the others hold by
-construction (Corollary 1). A change, the procedure run again over a running app, is an extension, which admission
-checks and, admitted, is an accepted schema again (Corollary 6). -/
+schema is facts, and every well-formed one whose rules meet the denial condition is accepted as itself. Definition 2's
+two families are stated with their violations, the schema's uniqueness and mandatory constraints among the counts. Of
+Lemma 1's hypotheses of the rules, stratification is asked as the denial condition, a query the mu answers, and the
+others hold by construction (Corollary 1). A change, the procedure run again over a running app, is an extension, which
+admission checks and, admitted, is an accepted schema again (Corollary 6). -/
 def DesignedByCSDP (reg : Reg) : Prop :=
-  (∀ Sg, ReadingsCanonical Sg) ∧ SchemaIsFacts ∧ HypothesesQueried reg ∧
+  (∀ Sg, ReadingsCanonical Sg) ∧ SchemaIsFacts ∧ ConstraintFamilies ∧ HypothesesQueried reg ∧
     ∀ (Q : List Fact) (S : CSchema), readC? Q = some S → ExtensionClosed reg S
 
 /-! ### RMAP: the app's functional fact types rank its entity types -/
@@ -1137,6 +1199,11 @@ theorem readingsCanonical (Sg : Segmenter) : ReadingsCanonical Sg :=
 
 theorem schemaIsFacts : SchemaIsFacts := ⟨fun _ _ hQ => readC?_sound hQ, readC?_describeC⟩
 
+theorem constraintFamilies : ConstraintFamilies :=
+  ⟨fun _ _ => rfl, countOf_spec, fun _ _ _ => mem_keysCounted, fun _ _ _ => mem_countViol, fun _ => rfl, fun _ => rfl,
+   ucs_viol, mcs_viol, validSpec_counts, fun _ _ _ _ _ hq f => mem_denialViol hq f,
+   fun _ _ _ _ hp hs f => polarity_split hp hs f⟩
+
 theorem hypothesesQueried (reg : Reg) : HypothesesQueried reg :=
   ⟨fun R P hR => closeSpec_cand R hR P, fun R h => deniedFixed_stratified R h, fun S Q hp => deniedFixedF_mu reg S Q hp,
     Join.deniedFixedB_iff,
@@ -1149,7 +1216,8 @@ theorem extensionClosed (reg : Reg) (S : CSchema) : ExtensionClosed reg S :=
 
 /-- An app's design is facts: read from its readings, admitted by queries, and changed only as admission admits. -/
 theorem designedByCSDP (reg : Reg) : DesignedByCSDP reg :=
-  ⟨readingsCanonical, schemaIsFacts, hypothesesQueried reg, fun _ S _ => extensionClosed reg S⟩
+  ⟨readingsCanonical, schemaIsFacts, constraintFamilies, hypothesesQueried reg,
+    fun _ S _ => extensionClosed reg S⟩
 
 /-! ### RMAP: the app's functional fact types rank its entity types -/
 
