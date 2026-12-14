@@ -30,8 +30,9 @@ events move, and main:ec_answer validates what the moves leave; it is stated as 
 commits, the moves of its events, so the model validates before the moves, where the engine validates after them
 (Core.Controls). A move is one entity's status moved by one event (Core.moveSpec). A label names an operation a caller
 may ask of an entity (Definition 8): a state transition, which the engine and the core name by its event
-(Core.Controls), or a relational peer, child or collection operation; Theorem 2's controls are labels. Theorem 2 is
-stated against the paper's command semantics, which LambdaHost.Admissibility models with commands of its own, each a
+(Core.Controls), or a relational peer, child or collection operation. A transition control is a label, and a relational
+control names its fact type, the role the entity plays and its kind (Admissibility.Nav). Theorem 2's transition controls
+are stated against the paper's command semantics, which LambdaHost.Admissibility models with commands of its own, each a
 label entered for an entity by a caller, and a create of its own, which is not the app's (Core.Controls): a command
 entered for an entity, in this file, is Admissibility's.
 
@@ -78,16 +79,20 @@ theorem on generated controls (HATEOAS):
     (CreateRuns), and what a uniqueness constraint's forms cost in the core's count of applications, linear in the
     population for validation's verdict and quadratic in the fact type's facts for the violations the representation
     lists (VerdictCost).
-  HATEOAS (ServedByHATEOAS): the transition controls read off what the app commits are exactly the labels the command
-    semantics admits, as LambdaHost.Admissibility models it. For every machine whose stored status, transition event and
-    transition target the schema declares unique, as the metamodel does, and every population and input whose closure
-    validates, the transition controls read off the population the app commits are, for every entity and caller, exactly
-    the labels whose transitions the caller may take on the entity, authorization as Core.Grant models it included, and
-    exactly those whose commands, as Admissibility runs them, commit and fire (Theorem 2, for the transition controls,
-    TransitionControls). So a control map written apart from the model that offers exactly the admissible labels repeats
-    them (Corollary 2, ControlMapNonredundant). No form of the app computes these controls, so the representation its
-    forms emit does not carry them; the engine's links offer them (main:links_for), as Core.Controls models them, and
-    that the engine's definitions answer as the model does is not proved.
+  HATEOAS (ServedByHATEOAS): the controls read off what the app commits are exactly Definition 8's admissible controls,
+    as LambdaHost.Admissibility models them. For every machine whose stored status, transition event and transition
+    target the schema declares unique, as the metamodel does, and every population and input whose closure validates,
+    the transition controls read off the population the app commits are, for every entity and caller, exactly the labels
+    whose transitions the caller may take on the entity, authorization as Core.Grant models it included, and exactly
+    those whose commands, as Admissibility runs them, commit and fire (Theorem 2, for the transition controls,
+    TransitionControls). The relational controls are those the multiplicity of a binary fact type the readings declare
+    gives at a role the entity's types play, which is the uniqueness the app validates; a relational control has no
+    command in Admissibility, so its admissibility is Definition 8 (ii)'s condition as stated (Theorem 2, for the
+    relational controls, RelationalControls). So a control map written apart from the model that offers exactly the
+    admissible controls repeats them (Corollary 2, ControlMapNonredundant, and over both kinds RelationalControls). No
+    form of the app computes these controls, so the representation its forms emit does not carry them; the engine's
+    links offer the transition controls (main:links_for), as Core.Controls models them, and that the engine's
+    definitions answer as the model does is not proved.
 Table 1 (Symbolic execution of the declaration, SymbolicExecution) is the paper's declaration run as an app: the schema
 written for it is read back off its description as facts, the app's create commits each command's facts in turn and the
 write stores their moves, and after each, the status and the transition controls read off the population the write
@@ -96,11 +101,12 @@ leaves are the table's, each control labeled by its event.
 What each result is stated of. Proposition 1 is stated of the parser as LambdaHost.Verbalization models it, and
 SchemaIsFacts and Corollary 1 of every schema and its description. Most results are stated of the schema S read off any
 accepted schema population and of the app S compiles to. Proposition 2 and Corollary 2 are stated of the machine read
-off any population, so they hold of every population an app commits. Corollary 3 is stated of the schema any readings
-give (schemaOf), which is read off the readings' schema population (ReadingsCanonical), so the results stated of S hold
-of it too. Table 1's app is the paper's declaration's, whose schema is read back off its description: one such app as
-well. An extension the app admits is an accepted schema again (Corollary 6), so every result stated of S holds of the
-extended app, and Corollary 3 holds of it where its schema is one that readings give.
+off any population, so they hold of every population an app commits. Corollary 3 and the relational controls are stated
+of the schema any readings give (schemaOf), which is read off the readings' schema population (ReadingsCanonical), so
+the results stated of S hold of it too. Table 1's app is the paper's declaration's, whose schema is read back off its
+description: one such app as well. An extension the app admits is an accepted schema again (Corollary 6), so every
+result stated of S holds of the extended app, and Corollary 3 and the relational controls hold of it where its schema is
+one that readings give.
 
 Where each part is proved. CSDP: the parser, LambdaHost.Verbalization, and the readings' schema, Core.Readings; a schema
 as facts, Core.Root; the admission checks, Core.Hypotheses; a rule as a join, Core.Join and Core.JoinCore; an
@@ -113,8 +119,8 @@ with Core.DedupSort and Core.DedupRuns, counted by Core.Cost, and create as the 
 (createW_lambda), and as the budgeted runner does, LambdaHost.Steps (runs_of_Den); the machine and its move,
 Core.Controls, with the live machine and reconstruction, LambdaHost.Admissibility (live, machine, enter_live); the
 representation, a policy and a subscription, Core.Represent, with who may read, Core.Grant; stores, cells and tenants,
-LambdaHost.Tenancy and Core.Tenant. HATEOAS: the controls, LambdaHost.Admissibility and Core.Controls; who may read and
-who may fire, Core.Grant.
+LambdaHost.Tenancy and Core.Tenant. HATEOAS: the controls, LambdaHost.Admissibility and Core.Controls, and the
+relational controls by multiplicity, Core.Hierarchy; who may read and who may fire, Core.Grant.
 
 What the app answers is stated of the mu's answer: create, which closes the population and the input by lambda's WHILE
 (createWV, which the census writes as the DEF app:create; Theorem 1, Corollaries 5 and 6, and the commit Theorem 2
@@ -205,20 +211,27 @@ What is stated here of a result is not always all of it:
     tests, not by proof. The boundary over definitions of any kind, compiled and registered, is LambdaHost.Boundary's.
   Theorem 2 is stated of the transition controls, Definition 8 (i), one machine at a time, where the schema declares the
     uniqueness of an entity's stored status, of a transition's event and of its target, as the metamodel does, and where
-    the population the rules close validates; elsewhere it states nothing. Admissibility offers an event's label for
-    every entity of a type its machine is for: the paper's condition that the trigger fact has a role the entity plays,
-    its other roles supplied by the request or bound uniquely, is not modeled. A grant is a fact of two roles, a caller
-    and an operation, of a fact type a designation names (Core.Grant): the paper's grants by function, by access role
-    and by organization, short of a rule that derives the designated fact type, and its grant to any user, are not
-    modeled. The command semantics it is stated against is Admissibility's, whose create is not the app's: the app's
-    create refuses an input that breaks a constraint, which Admissibility's create does not ask, and the engine's write
-    gate, which grants by the population before the input, is not modeled (Core.Controls). The relational controls,
-    Definition 8 (ii), and the two together are proved over Admissibility's own model (navLinks_iff_adm,
-    allLinks_iff_adm). No form of the app computes the transition controls, so the representation the app's forms emit
-    does not carry them: its links are Proposition 3's. The engine's links offer them (main:links_for) as Core.Controls
-    models them, which is not proved of the engine's definitions.
-  Corollary 2 is stated of the transition controls, with admissibility as the app's machine reads a population; the
-    corollary over both kinds of control is Admissibility's (controlMap_nonredundant).
+    the population the rules close validates; elsewhere it states nothing of them. It is stated of the relational
+    controls, Definition 8 (ii), of the binary fact types the readings declare, over the entities a population holds an
+    instance fact of (RelationalControls); a unary or n-ary fact type's controls are not stated. Admissibility's
+    commands are transitions, so a relational control's admissibility is Definition 8 (ii)'s condition, which the links
+    compute; and the controls follow an entity's types, not its facts, so a peer control may name no entity, and what a
+    control navigates to is not modeled. The command semantics it is stated against is Admissibility's, whose create is
+    not the app's: the app's create refuses an input that breaks a constraint, which Admissibility's create does not
+    ask, and the engine's write gate, which grants by the population before the input, is not modeled (Core.Controls).
+    Admissibility offers an event's label for every entity of a type its machine is for: the paper's condition that the
+    trigger fact has a role the entity plays, its other roles supplied by the request or bound uniquely, is not modeled.
+    A grant is a fact of two roles, a caller and an operation, of a fact type a designation names (Core.Grant): the
+    paper's grants by function, by access role and by organization, short of a rule that derives the designated fact
+    type, and its grant to any user, are not modeled. No form of the app computes either kind, so the representation the
+    app's forms emit does not carry them: its links are Proposition 3's. The engine's links offer the transition
+    controls (main:links_for) as Core.Controls models them, which is not proved of the engine's definitions; its
+    relational links (nav:peers) are the representation's (Core.linksSpec), as a set, one for each fact type holding a
+    fact that mentions the entity, of any arity and of no kind, and the engine's classification of a fact type's
+    controls (system:nav_kind) is not stated: the classification here is the paper's.
+  Corollary 2 is stated of the transition controls, with admissibility as the app's machine reads a population
+    (ControlMapNonredundant), and of both kinds of control, over the entities a population holds an instance fact of
+    (RelationalControls).
   Table 1 is stated of each command written in turn, the app's create committing its facts and the write storing their
     moves, with the status and the transition controls read off the population the write leaves (SymbolicExecution). Its
     schema is written for the declaration (orderSchema), not read from the listing's sentences; the declaration departs
@@ -832,7 +845,7 @@ def RunByAST (reg : Reg) : Prop :=
       SubscriptionRepresented reg S ∧ TenantIsolated reg S ∧ HostBoundary S ∧ CreateRuns reg S ∧ VerdictCost S) ∧
   SingleTransition
 
-/-! ### HATEOAS: the transition controls read off what the app commits are those the command semantics admits -/
+/-! ### HATEOAS: the controls read off what the app commits are the admissible ones -/
 
 /-- Theorem 2 (Generated-control representation), for the transition controls (Definition 8 (i)), of an app whose schema
 declares the uniqueness of an entity's stored status, of a transition's event and of its target, whether or not it
@@ -883,6 +896,52 @@ def TransitionControls (reg : Reg) (S : CSchema) : Prop :=
         navigate N du M c e = Admissibility.links (admSchema N du M) (admPop N M) c e) ∧
       (∀ c e, mayRead c M = false → navigate N du M c e = [])
 
+/-- Theorem 2 (Generated-control representation), for the relational controls (Definition 8 (ii)), of the app the
+readings compile to (schemaOf): its relational controls are given by multiplicity. Every binary fact type the readings
+declare is a relation navigation reads (relsOf), with its roles' nouns as the fact type is declared, and only those; at
+each of its roles, a uniqueness spans that role alone exactly where the app validates one there, and over every
+population that validates, a role with one relates each of its players to at most one of the other's. From a player of a
+role the fact type gives the peer control where that role has a uniqueness alone, the children and their collection
+where the other role has one, and the collection where neither has (Admissibility.AdmNav): a many-to-one fact type gives
+its many side the peer and its one side the children and their collection, a one-to-one fact type gives each side all
+three, and a many-to-many fact type gives each side the collection. A relational control is admissible by Definition
+8 (ii)'s condition, Admissibility having no command for one, and the controls follow an entity's types, so a peer
+control may name no entity. Over any population M and the machine read off it, with the entities M holds an instance
+fact of, each with the types M's instance facts give it (appPop, typesIn): the relational links for an entity are
+exactly the admissible relational controls; reading, as Admissibility authorizes it, is what the app lets a caller read
+(mayRead), wherever the schema declares a user (du) exactly where M designates an authorization fact type; the
+transition links over those entities are those TransitionControls states, over the entities of the machine's types; the
+links of both kinds are exactly Definition 8's admissible controls, each admissible in one of its two ways; and a
+control map H authored apart from the schema that offers a caller, for an entity, every admissible control of either
+kind and only such controls offers exactly the links of both kinds (allLinks; Corollary 2, over both kinds), whose
+transition links, to a caller who may read, are what the app's navigation offers (ControlMapNonredundant). Unary and
+n-ary fact types' controls are not stated. -/
+def RelationalControls : Prop :=
+  ∀ (objs : List Verbalization.Obj),
+    (∀ prim a b, prim ∈ declared objs → Join.nounsOf prim = [a, b] →
+      ∃ r ∈ relsOf objs, ftKey objs prim = some r.factType ∧ r.first = nounName a ∧ r.second = nounName b) ∧
+    (∀ r ∈ relsOf objs, ∃ prim a b, prim ∈ declared objs ∧ ftKey objs prim = some r.factType ∧
+      Join.nounsOf prim = [a, b] ∧ r.first = nounName a ∧ r.second = nounName b) ∧
+    (∀ r ∈ relsOf objs, ∀ i < 2, r.unique i = true ↔ (r.factType, [i]) ∈ (schemaOf objs).ucs) ∧
+    (∀ M, validSpec (schemaOf objs) M = true → ∀ r ∈ relsOf objs, ∀ i < 2, r.unique i = true →
+      ∀ x y y', atRole i x y ∈ ofType M r.factType → atRole i x y' ∈ ofType M r.factType → y' = y) ∧
+    ∀ (M : List Fact) (N : Machine) (du : Bool),
+      (∀ c e n, n ∈ Admissibility.navLinks (admSchema N du M) (appPop N M) (relsOf objs) (typesIn N.instOf M)
+          readOp c e ↔
+        Admissibility.AdmNav (admSchema N du M) (appPop N M) (relsOf objs) (typesIn N.instOf M) readOp e c n) ∧
+      (du = !(designRows M).isEmpty →
+        ∀ c, Admissibility.authorized (admSchema N du M) (appPop N M) c readOp = mayRead c M) ∧
+      (∀ c e, Admissibility.links (admSchema N du M) (appPop N M) c e =
+        Admissibility.links (admSchema N du M) (admPop N M) c e) ∧
+      (∀ c e k, k ∈ Admissibility.allLinks (admSchema N du M) (appPop N M) (relsOf objs) (typesIn N.instOf M)
+          readOp c e ↔
+        Admissibility.AdmAll (admSchema N du M) (appPop N M) (relsOf objs) (typesIn N.instOf M) readOp e c k) ∧
+      ∀ H : String → String → List Admissibility.Control,
+        (∀ c e k, k ∈ H c e ↔
+          Admissibility.AdmAll (admSchema N du M) (appPop N M) (relsOf objs) (typesIn N.instOf M) readOp e c k) →
+        ∀ c e k, k ∈ H c e ↔
+          k ∈ Admissibility.allLinks (admSchema N du M) (appPop N M) (relsOf objs) (typesIn N.instOf M) readOp c e
+
 /-- Corollary 2 (Control-map nonredundancy), of the app's transition controls (Definition 8 (i)): over any population M,
 with admissibility as the app's machine reads M (Admissibility.Adm over admSchema and admPop, where an entity's status
 is the one M stores for it or the status the machine starts at), a control map H authored apart from the schema that
@@ -896,15 +955,18 @@ def ControlMapNonredundant : Prop :=
       (∀ c e l, l ∈ H c e ↔ l ∈ Admissibility.links (admSchema N du M) (admPop N M) c e) ∧
       ∀ c e, mayRead c M = true → ∀ l, l ∈ H c e ↔ l ∈ navigate N du M c e
 
-/-- HATEOAS: the transition controls read off what the app commits are exactly the labels the command semantics admits,
-as Admissibility models it. For every machine whose stored status, transition event and transition target the schema
-declares unique, and every population and input whose closure validates, they are, for every entity and caller, exactly
-the labels whose transitions the caller may take on the entity, authorization as Core.Grant models it included
-(Theorem 2, for the transition controls), so a control map written apart from the model that offers exactly the
-admissible labels repeats them (Corollary 2). No form of the app computes these controls, so the representation its
-forms emit does not carry them; the engine's links offer them, as Core.Controls models them. -/
+/-- HATEOAS: the controls read off what the app commits are exactly Definition 8's admissible controls, as Admissibility
+models them. For every machine whose stored status, transition event and transition target the schema declares unique,
+and every population and input whose closure validates, the transition controls are, for every entity and caller,
+exactly the labels whose transitions the caller may take on the entity, authorization as Core.Grant models it included
+(Theorem 2, for the transition controls); the relational controls are those the multiplicity of each binary fact type
+the readings declare gives at the roles the entity's types play (Theorem 2, for the relational controls); and a control
+map written apart from the model that offers exactly the admissible controls repeats them (Corollary 2). No form of the
+app computes these controls, so the representation its forms emit does not carry them; the engine's links offer the
+transition controls, as Core.Controls models them. -/
 def ServedByHATEOAS (reg : Reg) : Prop :=
-  (∀ (Q : List Fact) (S : CSchema), readC? Q = some S → TransitionControls reg S) ∧ ControlMapNonredundant
+  (∀ (Q : List Fact) (S : CSchema), readC? Q = some S → TransitionControls reg S) ∧ RelationalControls ∧
+    ControlMapNonredundant
 
 /-! ### Table 1: the paper's declaration, run as an app -/
 
@@ -1131,11 +1193,19 @@ theorem runByAST (reg : Reg) : RunByAST reg :=
       verdictCost_of_facts Q S hQ⟩,
     singleTransition⟩
 
-/-! ### HATEOAS: the transition controls read off what the app commits are those the command semantics admits -/
+/-! ### HATEOAS: the controls read off what the app commits are the admissible ones -/
 
 theorem transitionControls_of_facts (reg : Reg) (Q : List Fact) (S : CSchema) (hQ : readC? Q = some S) :
     TransitionControls reg S :=
   fun P I N du h hcu hev hto => controls_mu reg S (readC?_sound hQ).2.2 P I N h hcu hev hto du
+
+theorem relationalControls : RelationalControls := fun _ =>
+  ⟨fun _ _ _ hp hn => declared_rel hp hn,
+   fun _ hr => rel_declared hr,
+   fun _ hr _ hi => rel_unique hr hi,
+   fun _ hv _ hr _ hi hu => rel_one hr hi hu hv,
+   fun M N du => ⟨Admissibility.navLinks_iff_adm _ _ _ _ _, fun hd => read_gate N M du hd, links_appPop _ N M,
+     Admissibility.allLinks_iff_adm _ _ _ _ _, fun H hH => Admissibility.controlMap_nonredundant _ _ _ _ _ H hH⟩⟩
 
 theorem controlMapNonredundant : ControlMapNonredundant :=
   fun M N du H hH => by
@@ -1143,10 +1213,10 @@ theorem controlMapNonredundant : ControlMapNonredundant :=
       fun c e l => by rw [hH, Admissibility.links_iff_adm]
     exact ⟨hl, fun c e hr l => by rw [hl]; simp [navigate, hr]⟩
 
-/-- The transition controls read off what an app commits are exactly the labels the command semantics
-admits, as Admissibility models it. -/
+/-- The controls read off what an app commits are exactly Definition 8's admissible controls, as Admissibility models
+them. -/
 theorem servedByHATEOAS (reg : Reg) : ServedByHATEOAS reg :=
-  ⟨transitionControls_of_facts reg, controlMapNonredundant⟩
+  ⟨transitionControls_of_facts reg, relationalControls, controlMapNonredundant⟩
 
 /-! ### Table 1: the paper's declaration, run as an app -/
 
@@ -1189,14 +1259,15 @@ theorem symbolicExecution (reg : Reg) : SymbolicExecution reg :=
 
 /-- AN APPLICATION IS GENERATED FROM FACTS. An application, the paper's AREST system, is designed as readings, and its
 design is facts (DesignedByCSDP); its functional fact types rank its entity types (MappedByRMAP); it runs as an
-applicative state transition system, a tenant's step writing its own FILE cell alone (RunByAST); and the transition
-controls read off what it commits are exactly the labels the command semantics admits, as LambdaHost.Admissibility
-models it (ServedByHATEOAS). Each part holds of every app whose schema is read off facts, Corollary 3 of every app whose
-schema readings give, and the paper's declaration, run as an app, is Table 1 (SymbolicExecution). The header of this
-file lists what each part states short of the paper; the largest gaps are that neither procedure, CSDP or RMAP, is
-stated, nor RMAP's map; that no form of the app computes a move, a reconstruction or the transition controls; and that
-the engine's write and links, which compute the moves and the controls, are modeled (Core.Controls), not proved of its
-definitions. -/
+applicative state transition system, a tenant's step writing its own FILE cell alone (RunByAST); and the controls read
+off what it commits are exactly Definition 8's admissible controls, as LambdaHost.Admissibility models them
+(ServedByHATEOAS). Each part holds of every app whose schema is read off facts, Corollary 3 and the relational controls
+of every app whose schema readings give, and the paper's declaration, run as an app, is Table 1 (SymbolicExecution). The
+header of this file lists what each part states short of the paper; the largest gaps are that neither procedure, CSDP or
+RMAP, is stated, nor RMAP's map; that no form of the app computes a move, a reconstruction or the controls; that the
+command semantics the controls are stated against is Admissibility's, whose create is not the app's; and that the
+engine's write and links, which compute the moves and the transition controls, are modeled (Core.Controls), not proved
+of its definitions. -/
 theorem app_from_facts (reg : Reg) :
     DesignedByCSDP reg ∧ MappedByRMAP ∧ RunByAST reg ∧ ServedByHATEOAS reg ∧ SymbolicExecution reg :=
   ⟨designedByCSDP reg, mappedByRMAP, runByAST reg, servedByHATEOAS reg, symbolicExecution reg⟩

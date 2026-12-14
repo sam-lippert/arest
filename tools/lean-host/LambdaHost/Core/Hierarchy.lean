@@ -12,6 +12,22 @@ app's machine reads an entity's stored status and a transition's event and targe
 schema holds on one role alone is such a sentence's (uc_functional), so the child relation is exactly the single-role
 uniqueness the app validates. The ranking of the entity types the readings declare by that child relation is
 Admissibility's (ranks, viewHierarchy).
+
+The relational controls are the same uniqueness read at each role (Theorem 2, for the relational controls). Each binary
+fact type the readings declare is a relation navigation reads (relsOf), with its roles' nouns as the fact type is
+declared, and only those (rel_declared, declared_rel); at each of its roles, a uniqueness spans that role alone exactly
+where the app validates one there (rel_unique), so over every population the app commits, a role with one relates each
+of its players to at most one of the other's (rel_one). By that multiplicity Admissibility's nav gives the relational
+controls at a role: the peer, the children and their collection, or the collection, a one-to-one fact type giving all
+three. A value type's role is read as an entity type's is, so an entity's peer at a role whose other player is a value
+type names a value, a column of the entity's table and not an entity. An entity's types are those the population's
+instance facts give it (typesIn), a supertype among them where the population holds that instance fact too, and a noun
+names the type whose name is its words, spaced (nounName). Both kinds of control are read over the entities the
+population holds an instance fact of (appPop): the transition controls over them are those over the entities of the
+machine's types (links_appPop), so an entity of a type no machine is for has no transition control, and it has
+relational controls where its types play a role of a binary fact type and the caller may read; and reading, as
+Admissibility authorizes it over the app's grants, is what the app lets a caller read (read_gate), wherever the schema
+declares a user exactly where the population designates an authorization fact type.
 -/
 namespace Core
 open Verbalization (Words)
@@ -152,5 +168,131 @@ theorem functional_one (objs : List Verbalization.Obj) {k : String} {j : Nat} {a
   · exact atRole_inj (uc_unique hU hy' hy (by simp [atRole_at hj]) (by simp [atRole_at hj]))
   · subst h0
     exact second_of_uc hU hb hxy
+
+/-! ## The relational controls are the multiplicity -/
+
+/-- A noun's name: its words, spaced. -/
+def nounName (n : Words) : String := " ".intercalate n
+
+/-- The binary fact types the readings declare, as navigation reads them: the nouns of the two roles as the fact type is
+declared, and whether the schema the readings compile to holds a uniqueness on each role alone. A reading declared twice
+is listed once, and a value type's role is read as an entity type's is. -/
+def relsOf (objs : List Verbalization.Obj) : List Admissibility.Rel :=
+  let U := (schemaOf objs).ucs
+  ((declared objs).filterMap fun r =>
+    match Join.nounsOf r, ftKey objs r with
+    | [a, b], some k => some ⟨k, nounName a, nounName b, U.contains (k, [0]), U.contains (k, [1])⟩
+    | _, _ => none).eraseDups
+
+/-- The types M's instance facts give an entity. -/
+def typesIn (io : String) (M : List Fact) (e : String) : List String :=
+  (ofType M io).filterMap fun r => match r with
+    | [x, t] => if x = e then some t else none
+    | _ => none
+
+/-- The population Theorem 2 reads for both kinds of control: the entities M holds an instance fact of; the status of
+one of a type the machine is for, as admPop reads it; and the grants M holds. -/
+def appPop (N : Machine) (M : List Fact) : Admissibility.Population where
+  holds := ((ofType M N.instOf).filterMap (·.head?)).eraseDups
+  status e := if ofMachine N M e then (admPop N M).status e else none
+  grants := fireGrants M
+
+theorem mem_relsOf {objs : List Verbalization.Obj} {r : Admissibility.Rel} :
+    r ∈ relsOf objs ↔ ∃ prim ∈ declared objs, ∃ a b k, Join.nounsOf prim = [a, b] ∧ ftKey objs prim = some k ∧
+      r = ⟨k, nounName a, nounName b, (schemaOf objs).ucs.contains (k, [0]),
+        (schemaOf objs).ucs.contains (k, [1])⟩ := by
+  unfold relsOf
+  simp only [List.mem_eraseDups, List.mem_filterMap]
+  constructor
+  · rintro ⟨prim, hp, hr⟩
+    split at hr
+    next a b k hn hk =>
+      simp only [Option.some.injEq] at hr
+      exact ⟨prim, hp, a, b, k, hn, hk, hr.symm⟩
+    next => simp at hr
+  · rintro ⟨prim, hp, a, b, k, hn, hk, rfl⟩
+    exact ⟨prim, hp, by simp [hn, hk]⟩
+
+/-- At a role of a binary fact type the readings declare, a uniqueness spans the role alone exactly where the app
+validates one there. -/
+theorem rel_unique {objs : List Verbalization.Obj} {r : Admissibility.Rel} (hr : r ∈ relsOf objs) {i : Nat}
+    (hi : i < 2) : r.unique i = true ↔ (r.factType, [i]) ∈ (schemaOf objs).ucs := by
+  obtain ⟨prim, -, a, b, k, -, -, rfl⟩ := mem_relsOf.mp hr
+  rcases (by omega : i = 0 ∨ i = 1) with rfl | rfl <;> simp [Admissibility.Rel.unique]
+
+/-- Each relation navigation reads is a binary fact type the readings declare, its roles' nouns as declared. -/
+theorem rel_declared {objs : List Verbalization.Obj} {r : Admissibility.Rel} (hr : r ∈ relsOf objs) :
+    ∃ prim a b, prim ∈ declared objs ∧ ftKey objs prim = some r.factType ∧ Join.nounsOf prim = [a, b] ∧
+      r.first = nounName a ∧ r.second = nounName b := by
+  obtain ⟨prim, hp, a, b, k, hn, hk, rfl⟩ := mem_relsOf.mp hr
+  exact ⟨prim, a, b, hp, hk, hn, rfl, rfl⟩
+
+/-- Every binary fact type the readings declare is a relation navigation reads. -/
+theorem declared_rel {objs : List Verbalization.Obj} {prim : Verbalization.BReading} {a b : Words}
+    (hp : prim ∈ declared objs) (hn : Join.nounsOf prim = [a, b]) :
+    ∃ r ∈ relsOf objs, ftKey objs prim = some r.factType ∧ r.first = nounName a ∧ r.second = nounName b := by
+  obtain ⟨i, hi⟩ := Option.isSome_iff_exists.mp (List.isSome_idxOf?.mpr hp)
+  have hk : ftKey objs prim = some ("FT" ++ Nat.repr i) := by simp [ftKey, hi]
+  exact ⟨_, mem_relsOf.mpr ⟨prim, hp, a, b, _, hn, hk, rfl⟩, hk, rfl, rfl⟩
+
+/-- Over a population that validates, a role with a uniqueness alone relates each of its players to at most one. -/
+theorem rel_one {objs : List Verbalization.Obj} {r : Admissibility.Rel} (hr : r ∈ relsOf objs) {i : Nat} (hi : i < 2)
+    (hu : r.unique i = true) {M : List Fact} (hv : validSpec (schemaOf objs) M = true) :
+    ∀ x y y', atRole i x y ∈ ofType M r.factType → atRole i x y' ∈ ofType M r.factType → y' = y := by
+  intro x y y' hy hy'
+  have hU := uc_of_valid_at hv ((rel_unique hr hi).mp hu)
+  exact atRole_inj (uc_unique hU hy' hy (by simp [atRole_at hi]) (by simp [atRole_at hi]))
+
+theorem mem_admPop_holds {N : Machine} {M : List Fact} {e : String} :
+    e ∈ (admPop N M).holds ↔ ofMachine N M e = true := by
+  simp only [admPop, List.mem_filter, List.mem_eraseDups, List.mem_filterMap, and_iff_right_iff_imp]
+  intro h
+  simp only [ofMachine, List.any_eq_true, Bool.and_eq_true, beq_iff_eq] at h
+  obtain ⟨r, hr, hh, -⟩ := h
+  exact ⟨r, hr, hh⟩
+
+/-- The transition links over the entities M holds are those over the entities of the machine's types: an entity of a
+type no machine is for has none. -/
+theorem links_appPop (S : Admissibility.Schema) (N : Machine) (M : List Fact) (c e : String) :
+    Admissibility.links S (appPop N M) c e = Admissibility.links S (admPop N M) c e := by
+  unfold Admissibility.links
+  by_cases hm : ofMachine N M e = true
+  · have h1 : e ∈ (admPop N M).holds := mem_admPop_holds.mpr hm
+    have h2 : e ∈ (appPop N M).holds := by
+      simp only [appPop, List.mem_eraseDups, List.mem_filterMap]
+      simp only [ofMachine, List.any_eq_true, Bool.and_eq_true, beq_iff_eq] at hm
+      obtain ⟨r, hr, hh, -⟩ := hm
+      exact ⟨r, hr, hh⟩
+    have hs : (appPop N M).status e = (admPop N M).status e := by simp [appPop, hm]
+    have hg : Admissibility.authorized S (appPop N M) c = Admissibility.authorized S (admPop N M) c := rfl
+    simp [h1, h2, hs, hg]
+  · have h1 : e ∉ (admPop N M).holds := fun h => hm (mem_admPop_holds.mp h)
+    have hs : (appPop N M).status e = none := by simp [appPop, hm]
+    simp [h1, hs]
+
+/-- A grant M holds is a grant row of a caller other than the empty one. -/
+theorem fireGrants_contains (M : List Fact) (c l : String) :
+    (fireGrants M).contains (c, l) = (c != "" && (grantRows M).contains [c, l]) := by
+  apply Bool.eq_iff_iff.mpr
+  simp only [List.contains_iff_mem, Bool.and_eq_true, bne_iff_ne, ne_eq, fireGrants, List.mem_filterMap]
+  constructor
+  · rintro ⟨r, hr, he⟩
+    match r, he with
+    | [c', l'], he =>
+      by_cases hx : c' = ""
+      · simp [hx] at he
+      · simp only [hx, ↓reduceIte, Option.some.injEq, Prod.mk.injEq] at he
+        obtain ⟨rfl, rfl⟩ := he
+        exact ⟨hx, hr⟩
+  · rintro ⟨hc, hr⟩
+    exact ⟨[c, l], hr, by simp [hc]⟩
+
+/-- Reading, as Admissibility authorizes it over the app's grants, is what the app lets a caller read, wherever the
+schema declares a user exactly where M designates an authorization fact type. -/
+theorem read_gate (N : Machine) (M : List Fact) (du : Bool) (hd : du = !(designRows M).isEmpty) (c : String) :
+    Admissibility.authorized (admSchema N du M) (appPop N M) c readOp = mayRead c M := by
+  unfold Admissibility.authorized mayRead
+  simp only [admSchema, appPop, fireGrants_contains]
+  cases he : (designRows M).isEmpty <;> simp [hd, he]
 
 end Core

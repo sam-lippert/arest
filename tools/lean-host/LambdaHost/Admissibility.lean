@@ -14,6 +14,12 @@ So the generated controls are sound and complete for what a command would do, no
 The schema and population are kept abstract: what the theorem reads of them is the transition facts, which entities P
 holds, the status of each, and the authorization P derives (a grant to the user, an access role, an organization or
 any user, already closed under derivation), every label authorized when S declares no user.
+
+The relational controls (Definition 8 (ii)) are each binary fact type's multiplicity read at the roles an entity's types
+play (navLinks_iff_adm), and the two kinds together are Theorem 2 whole (allLinks_iff_adm) and Corollary 2 over both
+(controlMap_nonredundant). The commands here are transitions alone: a relational control has no command, so its
+admissibility is Definition 8 (ii)'s condition as stated, and what the theorem says of it is that the links compute that
+condition.
 -/
 namespace Admissibility
 
@@ -141,99 +147,156 @@ theorem unauthorized_is_refused (S : Schema) (P : Population) (k : Command)
 
 /-! ## The relational controls (Definition 8 (ii))
 
-A declared fact type whose uniqueness spans one role makes that role's player functional in it: the relational map puts
-it as a column of the player's table that refers to the other role's player. From an entity of the functional role's
-type the fact type gives a peer control (to the entity referred to); from an entity of the other role's type it gives
-child controls (the entities that refer to it) and their collection. Each is a label of its own kind, so the kinds are
-disjoint by construction. -/
+A binary fact type's multiplicity is its uniqueness constraints: one that spans a role alone makes each player of that
+role relate to at most one player of the other, and the relational map puts the fact type as a column of that player's
+table referring to the other's player, the mapping's foreign key, and a one-to-one fact type, unique at both roles, as a
+column of one of the two tables; a binary fact type with no uniqueness on one role alone is a table of its own, keyed by
+both roles. Navigation reads the multiplicity at each role an entity's types play, oriented as Corollary 3 orients the
+foreign key: from a player of role i the fact type gives the peer control where a uniqueness spans role i alone (the
+entity refers to at most one), the child controls and their collection where one spans the other role alone (each player
+of the other role refers to at most one, so those that refer to this entity are its children), and the collection where
+neither does (each player relates to many of the other's). The proof of Theorem 2 words the peer's condition as a
+uniqueness spanning the opposite role; Corollary 3, whose orientation this follows, puts it at the entity's own role. So
+a many-to-one fact type gives its many side the peer and its one side the children and their collection; a one-to-one
+fact type gives each side all three, which name the at most one entity it relates to, and makes each side's type a child
+of the other's (childOf), so the two share a rank, as types on a cycle do in Corollary 3; and a many-to-many fact type
+gives each side the collection. A control names its fact type and the role the entity plays, so each role of a ring fact
+type gives its own, and the kinds are distinct constructors, so they are disjoint.
 
-/-- A functional fact type: its uniqueness spans the role `subject` plays, so each subject has at most one `object`. -/
-structure Functional where
+Controls follow the entity's types, not its facts: the peer control is offered where P holds no fact of the fact type
+with the entity at that role, and then names no entity, and the child controls and their collection where none refers to
+it; what a control navigates to is not modeled. A relational control reads what it navigates to, so the operation P must
+authorize c for is reading, rd, whichever control it is. -/
+
+/-- A binary fact type as navigation reads it: the types playing its first and second roles, and whether a uniqueness
+spans each role alone. -/
+structure Rel where
   factType : String
-  subject : String
-  object : String
-
-/-- A relational control: the peer a functional fact type refers to, or the children that refer to an entity, or
-their collection. -/
-inductive Nav where
-  | peer (factType : String)
-  | child (factType : String)
-  | collection (factType : String)
+  first : String
+  second : String
+  uniqueFirst : Bool
+  uniqueSecond : Bool
 deriving DecidableEq
 
-def Nav.label : Nav → Label
-  | .peer f => "peer:" ++ f
-  | .child f => "child:" ++ f
-  | .collection f => "collection:" ++ f
+/-- The type playing role i of a binary fact type: the first at role 0, the second at the other. -/
+def Rel.player (r : Rel) (i : Nat) : String := if i = 0 then r.first else r.second
 
-/-- nav(e): each declared functional fact type in which e's type plays a role, projected to its controls: the peer where
-e's type is the functional role's player, the children and their collection where it is the other role's. -/
-def nav (fs : List Functional) (ty : Option String) : List Nav :=
-  match ty with
-  | some t =>
-    (fs.filter (·.subject == t)).map (fun f => .peer f.factType) ++
-    (fs.filter (·.object == t)).flatMap (fun f => [.child f.factType, .collection f.factType])
-  | none => []
+/-- Whether a uniqueness spans role i of a binary fact type alone. -/
+def Rel.unique (r : Rel) (i : Nat) : Bool := if i = 0 then r.uniqueFirst else r.uniqueSecond
 
-/-- links_c(e), its relational part: nav(e) ∩ auth_P(c), and nothing where P holds no fact of e. -/
-def navLinks (S : Schema) (P : Population) (fs : List Functional) (typeOf : Entity → Option String)
+/-- A relational control of a fact type, named by the role an entity plays in it and its kind: the peer, the at most one
+entity the entity refers to; the children, the entities that refer to it; or their collection. It names no entity: what
+it navigates to is not modeled. -/
+inductive Nav where
+  | peer (factType : String) (role : Nat)
+  | child (factType : String) (role : Nat)
+  | collection (factType : String) (role : Nat)
+deriving DecidableEq, Repr
+
+/-- The controls a binary fact type gives a player of role i, by its multiplicity: the peer where a uniqueness spans
+role i alone, the children and their collection where one spans the other role alone, and the collection where neither
+does. -/
+def roleNav (r : Rel) (i : Nat) : List Nav :=
+  (if r.unique i then [.peer r.factType i] else []) ++
+  (if r.unique (1 - i) then [.child r.factType i, .collection r.factType i] else []) ++
+  (if r.unique i || r.unique (1 - i) then [] else [.collection r.factType i])
+
+/-- nav(e): for each binary fact type and each of its two roles that one of e's types plays, the controls the
+multiplicity at that role gives. -/
+def nav (rs : List Rel) (tys : List String) : List Nav :=
+  rs.flatMap fun r => [0, 1].flatMap fun i => if tys.contains (r.player i) then roleNav r i else []
+
+/-- links_c(e), its relational part: nav(e) where P authorizes c to read, and nothing where P holds no fact of e. -/
+def navLinks (S : Schema) (P : Population) (rs : List Rel) (typesOf : Entity → List String) (rd : Label)
     (c : Caller) (e : Entity) : List Nav :=
-  if P.holds.contains e then (nav fs (typeOf e)).filter (fun n => authorized S P c n.label) else []
+  if P.holds.contains e && authorized S P c rd then nav rs (typesOf e) else []
 
-/-- Definition 8 (ii): a relational control is admissible for e and c when a declared functional fact type induces it
-in the direction its uniqueness determines (a peer from the functional role's side, children and their collection
-from the other), P authorizes c for it, and P still holds e. -/
-def AdmNav (S : Schema) (P : Population) (fs : List Functional) (typeOf : Entity → Option String)
+/-- Definition 8 (ii): a relational control is admissible for e and c when a binary fact type, at a role one of e's
+types plays, induces it in the direction its multiplicity determines (the peer where a uniqueness spans that role alone,
+the children and their collection where one spans the other role alone, the collection where neither does), P
+authorizes c to read, and P still holds e. -/
+def AdmNav (S : Schema) (P : Population) (rs : List Rel) (typesOf : Entity → List String) (rd : Label)
     (e : Entity) (c : Caller) (n : Nav) : Prop :=
-  e ∈ P.holds ∧ ∃ t, typeOf e = some t ∧ ∃ f ∈ fs,
-    ((n = .peer f.factType ∧ f.subject = t) ∨
-     ((n = .child f.factType ∨ n = .collection f.factType) ∧ f.object = t)) ∧
-    authorized S P c n.label = true
+  e ∈ P.holds ∧ authorized S P c rd = true ∧ ∃ r ∈ rs, ∃ i, i < 2 ∧ r.player i ∈ typesOf e ∧
+    ((n = .peer r.factType i ∧ r.unique i = true) ∨
+     ((n = .child r.factType i ∨ n = .collection r.factType i) ∧ r.unique (1 - i) = true) ∨
+     (n = .collection r.factType i ∧ r.unique i = false ∧ r.unique (1 - i) = false))
 
-/-- Theorem 2, relational controls: the emitted relational links are exactly the admissible relational controls. -/
-theorem navLinks_iff_adm (S : Schema) (P : Population) (fs : List Functional) (typeOf : Entity → Option String)
+theorem mem_roleNav (r : Rel) (i : Nat) (n : Nav) :
+    n ∈ roleNav r i ↔ (n = .peer r.factType i ∧ r.unique i = true) ∨
+      ((n = .child r.factType i ∨ n = .collection r.factType i) ∧ r.unique (1 - i) = true) ∨
+      (n = .collection r.factType i ∧ r.unique i = false ∧ r.unique (1 - i) = false) := by
+  unfold roleNav
+  cases r.unique i <;> cases r.unique (1 - i) <;> simp
+
+theorem mem_nav (rs : List Rel) (tys : List String) (n : Nav) :
+    n ∈ nav rs tys ↔ ∃ r ∈ rs, ∃ i, i < 2 ∧ r.player i ∈ tys ∧ n ∈ roleNav r i := by
+  unfold nav
+  simp only [List.mem_flatMap, List.mem_cons, List.not_mem_nil, or_false]
+  constructor
+  · rintro ⟨r, hr, i, hi, hn⟩
+    by_cases ht : r.player i ∈ tys
+    · exact ⟨r, hr, i, by omega, ht, by simpa [List.contains_iff_mem, ht] using hn⟩
+    · simp [ht] at hn
+  · rintro ⟨r, hr, i, hi, ht, hn⟩
+    refine ⟨r, hr, i, by omega, ?_⟩
+    simp [ht, hn]
+
+/-- Theorem 2, relational controls: the relational links navLinks computes are exactly the admissible relational
+controls. -/
+theorem navLinks_iff_adm (S : Schema) (P : Population) (rs : List Rel) (typesOf : Entity → List String) (rd : Label)
     (c : Caller) (e : Entity) (n : Nav) :
-    n ∈ navLinks S P fs typeOf c e ↔ AdmNav S P fs typeOf e c n := by
-  unfold navLinks AdmNav nav
+    n ∈ navLinks S P rs typesOf rd c e ↔ AdmNav S P rs typesOf rd e c n := by
+  unfold navLinks AdmNav
   by_cases h : e ∈ P.holds
   · have hc : P.holds.contains e = true := List.contains_iff_mem.mpr h
-    simp only [hc, ite_true, List.mem_filter]
-    cases ht : typeOf e with
-    | none => simp
-    | some t =>
-      simp only [List.mem_append, List.mem_map, List.mem_filter, List.mem_flatMap, List.mem_cons,
-        List.not_mem_nil, or_false, beq_iff_eq, Option.some.injEq]
-      constructor
-      · rintro ⟨hn | ⟨f, ⟨hf, hs⟩, hk⟩, ha⟩
-        · obtain ⟨f, ⟨hf, hs⟩, rfl⟩ := hn
-          exact ⟨h, t, rfl, f, hf, Or.inl ⟨rfl, hs⟩, ha⟩
-        · exact ⟨h, t, rfl, f, hf, Or.inr ⟨hk, hs⟩, ha⟩
-      · rintro ⟨-, t', rfl, f, hf, hk, ha⟩
-        refine ⟨?_, ha⟩
-        rcases hk with ⟨rfl, hs⟩ | ⟨hk, hs⟩
-        · exact Or.inl ⟨f, ⟨hf, hs⟩, rfl⟩
-        · exact Or.inr ⟨f, ⟨hf, hs⟩, hk⟩
+    by_cases ha : authorized S P c rd = true
+    · simp only [hc, ha, Bool.and_self, ite_true, mem_nav, mem_roleNav, h, true_and]
+    · have hf : authorized S P c rd = false := by simpa using ha
+      simp [hf]
   · simp [h]
+
+/-- A many-to-one fact type gives its many side the peer, and its one side the children and their collection. -/
+example : nav [⟨"OrderIsPlacedByCustomer", "Order", "Customer", true, false⟩] ["Order"] =
+    [.peer "OrderIsPlacedByCustomer" 0] := by decide
+
+example : nav [⟨"OrderIsPlacedByCustomer", "Order", "Customer", true, false⟩] ["Customer"] =
+    [.child "OrderIsPlacedByCustomer" 1, .collection "OrderIsPlacedByCustomer" 1] := by decide
+
+/-- A one-to-one fact type gives each side the peer, the child and its collection, which name the same entity where
+there is one. -/
+example : nav [⟨"CountryHasCapitalCity", "Country", "City", true, true⟩] ["City"] =
+    [.peer "CountryHasCapitalCity" 1, .child "CountryHasCapitalCity" 1, .collection "CountryHasCapitalCity" 1] := by
+  decide
+
+example : nav [⟨"CountryHasCapitalCity", "Country", "City", true, true⟩] ["Country"] =
+    [.peer "CountryHasCapitalCity" 0, .child "CountryHasCapitalCity" 0, .collection "CountryHasCapitalCity" 0] := by
+  decide
+
+/-- A many-to-many fact type gives each side the collection, and a ring fact type gives each of its roles its own. -/
+example : nav [⟨"PersonKnowsPerson", "Person", "Person", false, false⟩] ["Person"] =
+    [.collection "PersonKnowsPerson" 0, .collection "PersonKnowsPerson" 1] := by decide
 
 /-- A control of either kind: a state transition's label, or a relational control. -/
 inductive Control where
   | transition (l : Label)
   | relational (n : Nav)
 
-/-- Theorem 2 whole: links_c(e) = (nav(e) ∪ transitions(status(e))) ∩ auth_P(c) is exactly Adm_{S,P}(e, c), each
+/-- Theorem 2 whole: links_c(e) = (nav(e) ∪ transitions(status(e))) ∩ auth_P(c), each control kept where P authorizes c
+for its operation (a transition's label, and reading for a relational control), is exactly Adm_{S,P}(e, c), each
 control admissible in exactly one of Definition 8's two ways, by its kind. -/
-def allLinks (S : Schema) (P : Population) (fs : List Functional) (typeOf : Entity → Option String)
+def allLinks (S : Schema) (P : Population) (rs : List Rel) (typesOf : Entity → List String) (rd : Label)
     (c : Caller) (e : Entity) : List Control :=
-  (links S P c e).map .transition ++ (navLinks S P fs typeOf c e).map .relational
+  (links S P c e).map .transition ++ (navLinks S P rs typesOf rd c e).map .relational
 
-def AdmAll (S : Schema) (P : Population) (fs : List Functional) (typeOf : Entity → Option String)
+def AdmAll (S : Schema) (P : Population) (rs : List Rel) (typesOf : Entity → List String) (rd : Label)
     (e : Entity) (c : Caller) : Control → Prop
   | .transition l => Adm S P e c l
-  | .relational n => AdmNav S P fs typeOf e c n
+  | .relational n => AdmNav S P rs typesOf rd e c n
 
-theorem allLinks_iff_adm (S : Schema) (P : Population) (fs : List Functional) (typeOf : Entity → Option String)
+theorem allLinks_iff_adm (S : Schema) (P : Population) (rs : List Rel) (typesOf : Entity → List String) (rd : Label)
     (c : Caller) (e : Entity) (k : Control) :
-    k ∈ allLinks S P fs typeOf c e ↔ AdmAll S P fs typeOf e c k := by
+    k ∈ allLinks S P rs typesOf rd c e ↔ AdmAll S P rs typesOf rd e c k := by
   unfold allLinks AdmAll
   cases k with
   | transition l =>
@@ -243,7 +306,7 @@ theorem allLinks_iff_adm (S : Schema) (P : Population) (fs : List Functional) (t
   | relational n =>
     simp only [List.mem_append, List.mem_map, Control.relational.injEq, exists_eq_right, reduceCtorEq, and_false,
       exists_false, false_or]
-    exact navLinks_iff_adm S P fs typeOf c e n
+    exact navLinks_iff_adm S P rs typesOf rd c e n
 
 
 /-! ## Corollary 2 (Control-map nonredundancy)
@@ -251,10 +314,10 @@ theorem allLinks_iff_adm (S : Schema) (P : Population) (fs : List Functional) (t
 Any separately authored control map that holds every operationally admissible control and only those holds exactly
 the generated links: it adds nothing the model does not already say. -/
 
-theorem controlMap_nonredundant (S : Schema) (P : Population) (fs : List Functional) (typeOf : Entity → Option String)
-    (H : Caller → Entity → List Control)
-    (hH : ∀ c e k, k ∈ H c e ↔ AdmAll S P fs typeOf e c k) :
-    ∀ c e k, k ∈ H c e ↔ k ∈ allLinks S P fs typeOf c e := by
+theorem controlMap_nonredundant (S : Schema) (P : Population) (rs : List Rel) (typesOf : Entity → List String)
+    (rd : Label) (H : Caller → Entity → List Control)
+    (hH : ∀ c e k, k ∈ H c e ↔ AdmAll S P rs typesOf rd e c k) :
+    ∀ c e k, k ∈ H c e ↔ k ∈ allLinks S P rs typesOf rd c e := by
   intro c e k
   rw [hH, allLinks_iff_adm]
 
@@ -400,17 +463,20 @@ theorem viewHierarchy (T : List τ) :
 
 end Hierarchy
 
-/-- The child relation of the hierarchy, from the functional fact types: f is a child of g when a functional fact type
-maps f's role to g. -/
-def childOf (fs : List Functional) (f g : String) : Bool := fs.any fun x => x.subject == f && x.object == g
+/-- The child relation of the hierarchy, from the binary fact types: f is a child of g when a uniqueness spans alone a
+role f plays and g plays the other. -/
+def childOf (rs : List Rel) (f g : String) : Bool :=
+  rs.any fun r => (r.uniqueFirst && r.first == f && r.second == g) || (r.uniqueSecond && r.second == f && r.first == g)
 
 /-- Rank 0 of an acyclic schema: a customer's orders and an order's lines rank below it, the customer at 0. -/
-example : ranks (childOf [⟨"OrderIsPlacedByCustomer", "Order", "Customer"⟩, ⟨"LineIsOfOrder", "Line", "Order"⟩])
-    3 0 ["Line", "Order", "Customer"] = [("Customer", 0, false), ("Order", 1, false), ("Line", 2, false)] := by decide
+example : ranks (childOf [⟨"OrderIsPlacedByCustomer", "Order", "Customer", true, false⟩,
+    ⟨"LineIsOfOrder", "Line", "Order", true, false⟩]) 3 0 ["Line", "Order", "Customer"] =
+    [("Customer", 0, false), ("Order", 1, false), ("Line", 2, false)] := by decide
 
 /-- A cycle stalls removal: two types that each map to the other share a rank, both marked stalled. -/
-example : ranks (childOf [⟨"AIsOfB", "A", "B"⟩, ⟨"BIsOfA", "B", "A"⟩, ⟨"CIsOfA", "C", "A"⟩])
-    3 0 ["A", "B", "C"] = [("A", 0, true), ("B", 0, true), ("C", 0, true)] := by decide
+example : ranks (childOf [⟨"AIsOfB", "A", "B", true, false⟩, ⟨"BIsOfA", "B", "A", true, false⟩,
+    ⟨"CIsOfA", "C", "A", true, false⟩]) 3 0 ["A", "B", "C"] = [("A", 0, true), ("B", 0, true), ("C", 0, true)] := by
+  decide
 
 
 /-! ## Proposition 2 (Single transition)
