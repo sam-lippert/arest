@@ -48,16 +48,17 @@ theorem on generated controls (HATEOAS):
     sentence of the families Core.Readings compiles gives it the constraint or rule it says on the roles its nouns name,
     or of a frequency the uniqueness or mandatory Core.Readings says it implies, short of the cases ReadingsCanonical
     names, and the schema holds only what the sentences give it (Proposition 1, ReadingsCanonical). A schema is facts,
-    and every well-formed one whose rules meet the denial condition is accepted as itself (SchemaIsFacts).
+    and every well-formed one whose joins are as a reader reads them (JoinsWF) and whose rules meet the denial
+    condition is accepted as itself (SchemaIsFacts).
     Definition 2's two families, a count against declared bounds and a membership test, polarity the only parameter
     between a subset and an exclusion, are stated with Definition 6's violations of each, and the schema's uniqueness
     and mandatory constraints are counts, each offended at exactly the keys of the violations the app's check of it
-    answers, so the app's validation is its counts' emptiness (ConstraintFamilies). Of Lemma 1's hypotheses of the
-    rules, stratification is asked as the denial condition, a stricter one, which is a query the mu answers, and the
-    others hold by construction (Corollary 1, HypothesesQueried). And a change, the procedure run again over a running
-    app, is an extension, which admission checks and, admitted, is an accepted schema again (Corollary 6,
-    ExtensionClosed): the metamodel's CSDP is how a schema changes as well as how it comes to be (metamodel/csdp.md), so
-    the corollary is stated here.
+    answers, and the app's validation is that no count is offended and no membership test's join answers a binding
+    (ConstraintFamilies). Of Lemma 1's hypotheses of the rules, stratification is asked as the denial condition, a
+    stricter one, which is a query the mu answers, and the others hold by construction (Corollary 1, HypothesesQueried).
+    And a change, the procedure run again over a running app, is an extension, which admission checks and, admitted, is
+    an accepted schema again (Corollary 6, ExtensionClosed): the metamodel's CSDP is how a schema changes as well as how
+    it comes to be (metamodel/csdp.md), so the corollary is stated here.
   RMAP (MappedByRMAP): the app's functional fact types, the map's foreign keys, rank its entity types. The procedure,
     which the metamodel runs as the machine Rmap (metamodel/csdp.md), absorbs subtypes, gives each fact type whose
     uniqueness spans more than one role a table of its own, and puts each fact type whose uniqueness spans one role in
@@ -148,7 +149,8 @@ population the app commits.
 
 The schemas the core compiles are those of binary fact types, uniqueness and mandatory constraints, and derivation
 rules, each a join of said and denied legs and comparisons between values that derives a binary fact type (Core.Readings
-says which sentences give them). In CSDP's terms, those are part of what its first five steps give: elementary fact
+says which sentences give them); a schema read off facts may also hold membership tests, joins of any arity that derive
+nothing, which no sentence gives. In CSDP's terms, those are part of what its first five steps give: elementary fact
 types of two roles, internal uniqueness and simple mandatory constraints, and logical derivations of the shapes
 Core.Readings lists. Step 3's arithmetic derivations, external uniqueness, disjunctive mandatory and any deontic
 constraint are outside the fragment, as are object types, value-type domains and reference schemes, fact types of other
@@ -156,11 +158,12 @@ than two roles and objectified ones, and state machines, which the app reads off
 7, short of the uniqueness or mandatory Core.Readings says a frequency constraint implies. Those schemas' rules meet the
 second and third of Lemma 1's hypotheses by construction: they compare values, a total operation, and introduce none, so
 closing stays among Lemma 1's candidates. The first, stratification, is asked as the denial condition, a stricter one,
-because closing runs every rule at once: in an accepted schema every denied leg's fact type is one no rule derives
-(Join.DeniedFixed), which makes the negation stratified. The condition is a restriction over the schema population's
-facts that the mu answers (Corollary 1): the reader, readC?, refuses a schema population whose schema fails it,
-admission refuses an extension whose extended rules fail it, and schemaOf keeps it by keeping no rule that would fail
-it. So closing is Lemma 1's least model of the rules above the population.
+because closing runs every rule at once: in an accepted schema every denied leg of a rule is over a fact type no rule
+derives (Join.DeniedFixed), which makes the negation stratified, while a membership test, checked on the closed
+population, may deny a derived fact type. The condition is a restriction over the schema population's facts that the mu
+answers (Corollary 1): the reader, readC?, refuses a schema population whose schema fails it, admission refuses an
+extension whose extended rules fail it, and schemaOf keeps it by keeping no rule that would fail it. So closing is
+Lemma 1's least model of the rules above the population.
 
 What is stated here of a result is not always all of it:
   CSDP itself, the procedure and the metamodel's machine that runs it, is not stated: the part is stated of the readings
@@ -171,22 +174,25 @@ What is stated here of a result is not always all of it:
     hyphen-bound adjective on some roles, a clause whose subject is not its first role, and the subset wording for other
     than two roles; and a sentence outside the families the core compiles, a deontic one among them, gives the schema
     nothing (Core.Readings).
-  Definition 2's two families are stated of any population, with Definition 6's violations of each
-    (ConstraintFamilies), and the uniqueness and mandatory constraints are shown to be counts; that every other
-    constraint of Definition 2 is one of them, the paper's claim, is not stated. Some are not one test of the shapes
-    stated: an antisymmetric ring constraint needs values that differ, which no comparison says where two distinct
-    values compare equal (`1` and `1.0`), a range of decimal values has no finite literal relation, an acyclic ring
-    constraint reads a derived path population, and an external uniqueness is a count over a join. A denied leg reads a
-    fact's absence as its falsity, Definition 3's closed world. The schema an app compiles holds uniqueness and
-    mandatory constraints and rules alone, so its create checks no other count or test, and Definition 6's deontic
-    reading, a violation that warns and commits, is not stated.
+  Definition 2's two families are stated of any population, with Definition 6's violations of each (ConstraintFamilies),
+    and the uniqueness and mandatory constraints are shown to be counts; that every other constraint of Definition 2 is
+    one of them, the paper's claim, is not stated. Some are not one test of the shapes stated: an antisymmetric ring
+    constraint needs values that differ, which no comparison says where two distinct values compare equal (`1` and
+    `1.0`), a range of decimal values has no finite literal relation, an acyclic ring constraint reads a derived path
+    population, and an external uniqueness is a count over a join. A denied leg reads a fact's absence as its falsity,
+    Definition 3's closed world. The schema the readings give holds uniqueness and mandatory constraints and rules alone
+    (schemaOf), so no membership test a sentence states is checked, though a schema read off facts may hold tests, which
+    its create checks over the population alone: a schema holds no literal relation, so no value constraint is one of
+    its tests; no other count is checked, and Definition 6's deontic reading, a violation that warns and commits, is not
+    stated.
   Corollary 1 is stated of the denial condition, which is stricter than stratification: a schema whose rules deny a fact
     type a rule of a lower stratum derives is stratified, and refused, since closing every rule at once need not give
     its stratified model; Lemma 1 over strata of any number is LambdaHost.Finiteness's.
   Corollary 6 is stated of an extension Δ that is any schema, not one compiled from parsed readings, admitted where the
-    extended schema is well formed, its rules meet the denial condition, the facts of each fact type it constrains, and
-    of those that designate and grant authorization, are pairs of values, and the population its rules close validates
-    within VerdictsFit (admitB); that a step of it changes only DEFS and the schema facts describing it is not stated.
+    extended schema is well formed, its joins are as a reader reads them, its rules meet the denial condition, the facts
+    of each fact type its uniqueness and mandatory constraints are over, and of those that designate and grant
+    authorization, are pairs of values, and the population its rules close validates within VerdictsFit (admitB); that a
+    step of it changes only DEFS and the schema facts describing it is not stated.
   RMAP is stated of the uniqueness structure the map is drawn from: the map itself, each entity's facts as its cell and
     each fact in one cell, is not stated, and the core holds a population as facts, not as rows.
   Corollary 3 is stated of the readings, whose nouns name the entity types the ranking orders, and of a uniqueness said
@@ -330,9 +336,10 @@ compile to, a chained rule for each rule over bare nouns as above and the join o
 consequent's fact type is declared derived only, a sentence declaring it declaring it derived and none asserted
 (derivedOnly_iff, derivedOnlyIn_iff), and whose join the core's round runs, its consequent binary and no leg over an
 object type's population (roundJoin_iff, mem_ruleOf), it holds those none of whose denied fact types a sentence declares
-derived, an alethic rule concludes or a compiled rule derives (mem_rules, mem_unfixed); and it holds nothing else. It is
-written as a schema population accepted as that schema, and is the schema computed once over the corpus (schemaOfFast),
-the one the census writes app:create from, so the results below hold of the app it compiles to. -/
+derived, an alethic rule concludes or a compiled rule derives (mem_rules, mem_unfixed); and it holds nothing else, no
+membership test among it. It is written as a schema population accepted as that schema, and is the schema computed once
+over the corpus (schemaOfFast), the one the census writes app:create from, so the results below hold of the app it
+compiles to. -/
 def ReadingsCanonical (Sg : Segmenter) : Prop :=
   (∀ r : List Verbalization.Tok, Verbalization.Admitted Sg r →
     (Verbalization.parse Sg r).isSome ∧
@@ -490,6 +497,7 @@ def ReadingsCanonical (Sg : Segmenter) : Prop :=
   (∀ r : Join.JRule, roundJoin r = true ↔ r.out.length = 2 ∧ ∀ l ∈ r.legs, ∀ n, l.ft ≠ Join.typeKey n) ∧
   ∀ objs : List Verbalization.Obj,
     readC? (describeC (schemaOf objs)) = some (schemaOf objs) ∧ schemaOfFast objs = schemaOf objs ∧
+    (schemaOf objs).tests = [] ∧
     (∀ u, u ∈ (schemaOf objs).ucs ↔
       (∃ q a p b t kj, Verbalization.Obj.quantified q a p b t ∈ objs ∧ uniqQ q = true ∧
         firstRole (Join.resolve objs (qReading a p b t)) = some kj ∧ u = (kj.1, [kj.2])) ∨
@@ -522,13 +530,16 @@ def ReadingsCanonical (Sg : Segmenter) : Prop :=
       ∃ k pq, Join.resolve objs c = some (k, pq) ∧ derivedOnlyIn (declsOf objs) k = true
 
 /-- A schema is facts. A population accepted as a schema S holds facts of the metaschema's fact types only, each fact
-type holding what S's description holds, and S is well formed; and the description of every well-formed schema whose
-rules derive no fact type a rule denies is accepted as that schema, so no app of such a schema is out of reach of facts.
+type holding what S's description holds, and S is well formed, its rules and tests listing their said legs first and
+each test's said legs binding every variable its consequent or a comparison reads (JoinsWF); and the description of
+every well-formed schema of such joins whose rules derive no fact type a rule denies is accepted as that schema, so no
+app of such a schema is out of reach of facts.
 -/
 def SchemaIsFacts : Prop :=
   (∀ (Q : List Fact) (S : CSchema), readC? Q = some S →
-    (∀ f ∈ Q, f.1 ∈ metaFTs) ∧ (∀ ft ∈ metaFTs, (ofType Q ft).Perm (ofType (describeC S) ft)) ∧ WF S) ∧
-  ∀ S : CSchema, WF S → Join.DeniedFixed S.rules → readC? (describeC S) = some S
+    (∀ f ∈ Q, f.1 ∈ metaFTs) ∧ (∀ ft ∈ metaFTs, (ofType Q ft).Perm (ofType (describeC S) ft)) ∧ WF S ∧
+      JoinsWF S) ∧
+  ∀ S : CSchema, WF S → JoinsWF S → Join.DeniedFixed S.rules → readC? (describeC S) = some S
 
 /-- Corollary 1 (The graph hypotheses are queries). The rules compare values, a total operation, and introduce none:
 closing stays among Lemma 1's candidates, the population's facts and each rule's head over two of the values the
@@ -553,23 +564,24 @@ def HypothesesQueried (reg : Reg) : Prop :=
 
 /-- Corollary 6 (Closure under admitted extension). An extension Δ of the schema has as its violations the schema's and
 its own; admission refuses it exactly where its check fails; and an admitted one is the extended schema, well formed and
-so is the extension, whose rules deny no fact type a rule derives and whose description is accepted as it: an accepted
-schema again, so every result here holds of it at every later step (app_from_facts at that description). Its command,
-run by the mu, commits the population its rules close (admission checks that VerdictsFit holds of it), which holds
-the population and the input, lies below every set above them that a round leaves as it is and that holds, of each
-fact type an extended rule denies, only the population's and the input's facts, and is left as it is by a round; that
-population has no violation of either schema, and the extended schema's representation form with no further round
-answers on it; where neither schema's rules derive the designation fact type, every link a caller has over the
-population the schema's own rules close from the population and the input, it has over this one; and where no extended
-rule derives the designation fact type or a fact type the population and the input designate (GrantsAsserted), the
-designation, the grants and who may read are those of the population and the input. -/
+so is the extension, whose rules deny no fact type a rule derives, whose joins are as a reader reads them, and whose
+description is accepted as it: an accepted schema again, so every result here holds of it at every later step
+(app_from_facts at that description). Its command, run by the mu, commits the population its rules close (admission
+checks that VerdictsFit holds of it), which holds the population and the input, lies below every set above them that a
+round leaves as it is and that holds, of each fact type an extended rule denies, only the population's and the input's
+facts, and is left as it is by a round; that population has no violation of either schema, and the extended schema's
+representation form with no further round answers on it; where neither schema's rules derive the designation fact type,
+every link a caller has over the population the schema's own rules close from the population and the input, it has over
+this one; and where no extended rule derives the designation fact type or a fact type the population and the input
+designate (GrantsAsserted), the designation, the grants and who may read are those of the population and the input. -/
 def ExtensionClosed (reg : Reg) (S : CSchema) : Prop :=
   ∀ Δ : CSchema,
     (∀ X : List Fact, ucViol (extend S Δ) X = ucViol S X ++ ucViol Δ X ∧
-      mcViol (extend S Δ) X = mcViol S X ++ mcViol Δ X) ∧
+      mcViol (extend S Δ) X = mcViol S X ++ mcViol Δ X ∧ testViol (extend S Δ) X = testViol S X ++ testViol Δ X) ∧
     ∀ (P I : List Fact), (admitExt S Δ P I = none ↔ admitB S Δ P I = false) ∧
       ∀ S' : CSchema, admitExt S Δ P I = some S' →
-        S' = extend S Δ ∧ WF Δ ∧ WF S' ∧ Join.DeniedFixed S'.rules ∧ readC? (describeC S') = some S' ∧
+        S' = extend S Δ ∧ WF Δ ∧ WF S' ∧ Join.DeniedFixed S'.rules ∧ JoinsWF S' ∧
+          readC? (describeC S') = some S' ∧
           Den dedupTable reg (createWV S') (Obj.q [popObj P, popObj I]).toV =
             some (Obj.q [popObj (extPop S Δ P I), T]).toV ∧
           Finiteness.Sub (P ++ I) (extPop S Δ P I) ∧
@@ -578,6 +590,7 @@ def ExtensionClosed (reg : Reg) (S : CSchema) : Prop :=
           Finiteness.Sub (stepSpec S'.rules (extPop S Δ P I)) (extPop S Δ P I) ∧
           validSpec S (extPop S Δ P I) = true ∧ validSpec Δ (extPop S Δ P I) = true ∧
           ucViol S' (extPop S Δ P I) = [] ∧ mcViol S' (extPop S Δ P I) = [] ∧
+          testViol S' (extPop S Δ P I) = [] ∧
           (∀ e c, Den dedupTable reg (reprF S' 0 e c).toV (popObj (extPop S Δ P I)).toV =
             some (reprSpec S' 0 e c (extPop S Δ P I)).toV) ∧
           (NoDesign S.rules → NoDesign Δ.rules →
@@ -595,13 +608,17 @@ count is, summed over the count's source role sequences, the number of distinct 
 (Core.mem_keysCounted), and its violations are the keys whose count lies outside its bounds (Core.mem_countViol). A
 uniqueness constraint is the count of at most one over the keys its fact type's facts hold, offended at the key of each
 pair of facts the app's check of it answers, and a mandatory constraint the count of at least one over the players of
-the roles its noun plays, offended at each player the check answers (Core.ucs_viol, Core.mcs_viol), so the app's
-validation is its counts' emptiness (Core.validSpec_counts). A membership test's violations, over the population and the
-literal relations a value constraint reads, are the bindings of its join, its said legs first and every variable of its
-consequent and comparisons occurring in a said one: those under which its said legs are facts, no assignment agreeing on
-their variables makes a denied leg a fact, and its comparisons hold (Core.mem_denialViol). The test of a target and the
-test of the opposite polarity together leave exactly the source's bindings (Core.polarity_split), as a subset and an
-exclusion, or a symmetric and an asymmetric ring constraint, do. -/
+the roles its noun plays, offended at each player the check answers (Core.ucs_viol, Core.mcs_viol). A membership test's
+violations, over the population and the literal relations a value constraint reads, are the bindings of its join, its
+said legs first and every variable of its consequent and comparisons occurring in a said one: those under which its said
+legs are facts, no assignment agreeing on their variables makes a denied leg a fact, and its comparisons hold
+(Core.mem_denialViol). The test of a target and the test of the opposite polarity together leave exactly the source's
+bindings (Core.polarity_split), as a subset and an exclusion, or a symmetric and an asymmetric ring constraint, do. The
+app's validation is the two families': no count is offended and no membership test's join answers a binding
+(Core.validSpec_families). Every test of a schema whose joins are as a reader reads them (JoinsWF), so of every schema a
+population is accepted as or admission admits, lists its said legs first and binds in them every variable it reads
+(Core.joinsWF_saidFirst), and a said-first test answers the same bindings whatever the order of its said legs and of its
+denied legs (Core.derive_perm). -/
 def ConstraintFamilies : Prop :=
   (∀ (ks : List Nat) (v : List String), keyAt ks v = ks.mapM fun k => v[k]?) ∧
   (∀ (P : List Fact) (src : List (String × List Nat)) (k : List String),
@@ -621,13 +638,18 @@ def ConstraintFamilies : Prop :=
   (∀ (P : List Fact) (m : List (String × Nat) × String × Nat) (k : List String),
     k ∈ countViol P (mcCount m) ↔ ∃ x, k = [x] ∧ x ∈ mcSpec P m.1 m.2.1 m.2.2) ∧
   (∀ (S : CSchema) (P : List Fact),
-    validSpec S P = ((S.ucs.map ucCount ++ S.mcs.map mcCount).all fun c => (countViol P c).isEmpty)) ∧
+    validSpec S P = (((S.ucs.map ucCount ++ S.mcs.map mcCount).all fun c => (countViol P c).isEmpty) &&
+      S.tests.all fun q => (denialViol P [] q).isEmpty)) ∧
   (∀ (P lits : List Fact) (q : Join.JRule) (said denied : List Join.Leg), SaidFirst q said denied → ∀ f,
     f ∈ denialViol P lits q ↔ ∃ σ : Nat → String, (∀ l ∈ said, (l.ft, l.args.map (Join.ev σ)) ∈ P ++ lits) ∧
       (∀ l ∈ denied, ∀ τ : Nat → String, (∀ l' ∈ said, ∀ i ∈ Join.vars l'.args, τ i = σ i) →
         (l.ft, l.args.map (Join.ev τ)) ∉ P ++ lits) ∧
       (∀ c ∈ q.cmps, Join.holds c.op (Join.ev σ c.a) (Join.ev σ c.b) = true) ∧
       f = (q.head, q.out.map (Join.ev σ))) ∧
+  (∀ S : CSchema, JoinsWF S → ∀ q ∈ S.tests, SaidFirst q (q.legs.filter (!·.neg)) (q.legs.filter (·.neg))) ∧
+  (∀ (P : List Fact) (q q' : Join.JRule) (s d s' d' : List Join.Leg), SaidFirst q s d → SaidFirst q' s' d' →
+    s.Perm s' → d.Perm d' → q.head = q'.head → q.out = q'.out → q.cmps = q'.cmps → ∀ f,
+      f ∈ Join.derive P q ↔ f ∈ Join.derive P q') ∧
   ∀ (P : List Fact) (q : Join.JRule) (said : List Join.Leg) (t : Join.Leg), (∀ l ∈ said, l.neg = false) →
     Join.Safe { q with legs := said } → ∀ f,
       (f ∈ Join.derive P { q with legs := said ++ [{ t with neg := true }] } ∨
@@ -731,7 +753,7 @@ the rules do from Lemma 1's bound on (DerivationFinite), so it validates exactly
 answers no representation: Proposition 3's form over the population it commits is Corollary 5's
 (SubscriptionRepresented). Validation is the mu's answer too, wherever each fact type a uniqueness constraint spans
 holds fewer than 2^63 - 1 facts of the population, and a population is valid exactly where no uniqueness or mandatory
-constraint has a violation. -/
+constraint has a violation and no membership test's join answers a binding. -/
 def StateTransfer (reg : Reg) (S : CSchema) : Prop :=
   (∀ (P I : List Fact), BinOn S.binFTs (P ++ I) →
     (VerdictsFit S (closeSpec S.rules (P ++ I)) →
@@ -745,7 +767,7 @@ def StateTransfer (reg : Reg) (S : CSchema) : Prop :=
         validSpec S (closeSpec S.rules (P ++ I)) = validSpec S (iterSpec S.rules n (P ++ I))) ∧
   (∀ P : List Fact, BinOn S.binFTs P → VerdictsFit S P →
     Den dedupTable reg (validF S).toV (popObj P).toV = some (tv (validSpec S P)).toV) ∧
-  ∀ P : List Fact, validSpec S P = true ↔ ucViol S P = [] ∧ mcViol S P = []
+  ∀ P : List Fact, validSpec S P = true ↔ ucViol S P = [] ∧ mcViol S P = [] ∧ testViol S P = []
 
 /-- Proposition 2 (Single transition), of the machine the app reads off a population, as TransitionControls reads it
 (admSchema, admPop); the statement names no schema. An entity's status is a fact, the one the population stores for it
@@ -796,11 +818,12 @@ def SingleTransition : Prop :=
         Admissibility.live (admSchema N du D) s0 (Admissibility.sortByTime E)
 
 /-- Proposition 3 (Derivability). Every component of an entity's representation for a caller (the facts that mention it,
-the population after n rounds of the rules, each uniqueness and mandatory violation, and the caller's links, which are
-the representation's navigation: where the caller may read, the fact types of the facts that mention the entity; the
-transition links are TransitionControls') is the mu's answer for one form of the schema, n, the entity and the caller,
-the same form over every population whose facts of the designation fact type and of each fact type the schema constrains
-are pairs (reprFTs); and the facts each rule derives are the mu's answer for the rule's form over every population. -/
+the population after n rounds of the rules, each uniqueness and mandatory violation, the bindings each membership test's
+join answers, and the caller's links, which are the representation's navigation: where the caller may read, the fact
+types of the facts that mention the entity; the transition links are TransitionControls') is the mu's answer for one
+form of the schema, n, the entity and the caller, the same form over every population whose facts of the designation
+fact type and of each fact type the schema's uniqueness and mandatory constraints are over are pairs (reprFTs); and the
+facts each rule derives are the mu's answer for the rule's form over every population. -/
 def RepresentationDerived (reg : Reg) (S : CSchema) : Prop :=
   (∀ (n : Nat) (e c : String) (M : List Fact), BinOn S.reprFTs M →
     Den dedupTable reg (reprF S n e c).toV (popObj M).toV = some (reprSpec S n e c M).toV) ∧
@@ -1113,7 +1136,7 @@ one Customer`, with the metamodel's uniquenesses TransitionControls asks, of an 
 transition's event and of its target. -/
 def orderSchema : CSchema :=
   ⟨[("OrderIsPlacedByCustomer", [0]), ("StateMachineIsCurrentlyInStatus", [0]),
-    ("TransitionIsTriggeredByEventType", [0]), ("TransitionIsToStatus", [0])], [], []⟩
+    ("TransitionIsTriggeredByEventType", [0]), ("TransitionIsToStatus", [0])], [], [], []⟩
 
 /-- Table 1's create(o): o1 is an Order. -/
 def createOrder : List Fact := [("ObjectTypeInstanceIsInstanceOfObjectType", ["o1", "Order"])]
@@ -1193,15 +1216,19 @@ theorem readingsCanonical (Sg : Segmenter) : ReadingsCanonical Sg :=
     fun _ _ _ => Join.subAtom_some, fun _ _ => Join.cmpVerb_some, fun _ _ _ => Join.cmpAtom_some,
     fun ts objs hp => mapM_primary Sg ts objs hp,
     fun _ => uniqQ_iff, fun _ => mandQ_iff, fun _ _ _ => chain_iff, fun _ => roundJoin_iff,
-    fun objs => ⟨readC?_schemaOf objs, schemaOfFast_eq objs, fun _ => mem_ucs, fun _ => mem_mcs,
+    fun objs => ⟨readC?_schemaOf objs, schemaOfFast_eq objs, rfl, fun _ => mem_ucs, fun _ => mem_mcs,
       fun _ _ _ => mem_played, fun _ => mem_rules, fun _ => mem_ruleOf, fun _ => mem_unfixed,
       fun _ => derivedOnlyIn_iff, fun _ => derivedOnly_iff⟩⟩
 
-theorem schemaIsFacts : SchemaIsFacts := ⟨fun _ _ hQ => readC?_sound hQ, readC?_describeC⟩
+theorem schemaIsFacts : SchemaIsFacts :=
+  ⟨fun _ _ hQ => ⟨(readC?_sound hQ).1, (readC?_sound hQ).2.1, (readC?_sound hQ).2.2, readC?_joins hQ⟩,
+    readC?_describeC⟩
 
 theorem constraintFamilies : ConstraintFamilies :=
   ⟨fun _ _ => rfl, countOf_spec, fun _ _ _ => mem_keysCounted, fun _ _ _ => mem_countViol, fun _ => rfl, fun _ => rfl,
-   ucs_viol, mcs_viol, validSpec_counts, fun _ _ _ _ _ hq f => mem_denialViol hq f,
+   ucs_viol, mcs_viol, validSpec_families, fun _ _ _ _ _ hq f => mem_denialViol hq f,
+   fun _ h _ hq => joinsWF_saidFirst h hq,
+   fun _ _ _ _ _ _ _ hq hq' hs hd hh ho hc f => derive_perm hq hq' hs hd hh ho hc f,
    fun _ _ _ _ hp hs f => polarity_split hp hs f⟩
 
 theorem hypothesesQueried (reg : Reg) : HypothesesQueried reg :=
@@ -1211,8 +1238,8 @@ theorem hypothesesQueried (reg : Reg) : HypothesesQueried reg :=
 
 theorem extensionClosed (reg : Reg) (S : CSchema) : ExtensionClosed reg S :=
   fun Δ => ⟨extend_viol S Δ, fun P I => ⟨admit_refuses S Δ P I, fun S' ha => by
-    obtain ⟨h1, h2, h3, h4, h5⟩ := admit_commits reg S Δ P I S' ha
-    exact ⟨h1, h2, h3, h4, readC?_describeC S' h3 h4, h5⟩⟩⟩
+    obtain ⟨h1, h2, h3, h4, hj, h5⟩ := admit_commits reg S Δ P I S' ha
+    exact ⟨h1, h2, h3, h4, hj, readC?_describeC S' h3 hj h4, h5⟩⟩⟩
 
 /-- An app's design is facts: read from its readings, admitted by queries, and changed only as admission admits. -/
 theorem designedByCSDP (reg : Reg) : DesignedByCSDP reg :=
@@ -1371,7 +1398,9 @@ theorem tableRow_of (reg : Reg) (P I : List Fact) (st : String) (ls : List Strin
     hs, fun c => (links_open orderMachine (writeMoves orderMachine (P ++ I) I "o1") c "c1" "o1").trans hl⟩
 
 theorem symbolicExecution (reg : Reg) : SymbolicExecution reg :=
-  ⟨readC?_describeC orderSchema orderSchema_wf fun _ hr => by simp [orderSchema] at hr,
+  ⟨readC?_describeC orderSchema orderSchema_wf
+    ⟨fun _ hr => by simp [orderSchema] at hr, fun _ hq => by simp [orderSchema] at hq⟩
+    fun _ hr => by simp [orderSchema] at hr,
     tableRow_of reg _ _ _ _ (by decide) (by decide) (by decide) (by decide) (by decide) (by decide),
     tableRow_of reg _ _ _ _ (by decide) (by decide) (by decide) (by decide) (by decide) (by decide),
     tableRow_of reg _ _ _ _ (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)⟩

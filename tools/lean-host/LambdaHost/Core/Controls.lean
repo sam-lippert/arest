@@ -268,7 +268,7 @@ theorem uc_of_valid_at {S : CSchema} {M : List Fact} {ft : String} {j : Nat} (hv
     (h : (ft, [j]) ∈ S.ucs) : (ucSpec M ft [j]).isEmpty = true := by
   unfold validSpec at hv
   simp only [Bool.and_eq_true, List.all_eq_true] at hv
-  exact hv.1 _ h
+  exact hv.1.1 _ h
 
 theorem uc_of_valid {S : CSchema} {M : List Fact} {ft : String} (hv : validSpec S M = true) (h : (ft, [0]) ∈ S.ucs) :
     (ucSpec M ft [0]).isEmpty = true :=

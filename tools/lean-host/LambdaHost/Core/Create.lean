@@ -6,15 +6,18 @@ facts, resolves P' = P ++ I, derives n rounds of the schema's rules over it (eac
 rule's derived facts, each rule a join of any number of legs, Core.JoinCore), and validates the result: each uniqueness
 constraint by its verdict (Core.UCv: the facts of its type without repeats hold as many keys as facts, in applications
 linear in the population in Core.Cost's count, which counts a dedup as one, where answering every violating pair is
-quadratic), each mandatory constraint by whether it answers no violation. Where every check passes it commits ⟨P'', T⟩,
-and otherwise answers ⟨P, F⟩, the state as it was. Each stage is a form, and the whole command is one form (createF).
-The app runs create with closing in place of n rounds (Core.Close: createWV), which adds each derived fact once, in the
-round that first derives it, where n rounds hold a derived fact once for each way each round derives it.
+quadratic), each mandatory constraint by whether it answers no violation, and each membership test by whether its join
+answers no binding. Where every check passes it commits ⟨P'', T⟩, and otherwise answers ⟨P, F⟩, the state as it was.
+Each stage is a form, and the whole command is one form (createF). The app runs create with closing in place of n rounds
+(Core.Close: createWV), which adds each derived fact once, in the round that first derives it, where n rounds hold a
+derived fact once for each way each round derives it.
 
-The schema constrains binary fact types: every constrained position is one of the two, and the facts of every fact
-type it constrains have two values (BinOn, over binFTs), while a fact of any other type has as many values as it has.
-Every rule's consequent has two arguments, so a derivation round keeps that (iter_binOn). A rule's comparisons are
-tests on the rows its legs join, each the order Join.compareVal says (Core.Compare.holdsF).
+The schema's uniqueness and mandatory constraints are over binary fact types: every position they constrain is one of
+the two, and the facts of every fact type they are over have two values (BinOn, over binFTs), while a fact of any other
+type has as many values as it has. Every rule's consequent has two arguments, so a derivation round keeps that
+(iter_binOn). A rule's comparisons are tests on the rows its legs join, each the order Join.compareVal says
+(Core.Compare.holdsF). A membership test asks nothing of arity: its form answers its join's bindings over any population
+(JoinForm.compileJR_correct).
 
 Proved.
   step_correct: a derivation round as a form is the population followed by every rule's derived facts.
@@ -27,18 +30,21 @@ Proved.
 -/
 namespace Core
 
-/-- A schema over binary fact types: its uniqueness constraints ⟨fact type, positions⟩, its mandatory constraints
-⟨played roles, fact type, position⟩, and its rules. -/
+/-- A schema: its uniqueness constraints ⟨fact type, positions⟩ and its mandatory constraints ⟨played roles, fact type,
+position⟩, each over binary fact types, its rules, and its membership tests, each a join whose answers are the bindings
+that offend it (Definition 6's violations), its consequent the binding reported. -/
 structure CSchema where
   ucs : List (String × List Nat)
   mcs : List (List (String × Nat) × String × Nat)
   rules : List Join.JRule
+  tests : List Join.JRule := []
 
 /-- Every fact of a fact type in B has two values; a fact of any other type has as many as it has. -/
 def BinOn (B : List String) (P : List Fact) : Prop := ∀ f ∈ P, f.1 ∈ B → f.2.length = 2
 
-/-- The fact types a schema constrains: each uniqueness constraint's, and each mandatory constraint's and the roles it
-covers. -/
+/-- The fact types the schema's uniqueness and mandatory constraints are over, whose facts validation reads as pairs:
+each uniqueness constraint's, and each mandatory constraint's and the roles it covers. A membership test's are not among
+them: its form reads facts of any arity. -/
 def CSchema.binFTs (S : CSchema) : List String :=
   S.ucs.map (·.1) ++ S.mcs.flatMap fun m => m.2.1 :: m.1.map (·.1)
 
@@ -49,13 +55,22 @@ def RulesWF (R : List Join.JRule) : Prop := ∀ r ∈ R, r.out.length = 2
 def WF (S : CSchema) : Prop :=
   (∀ u ∈ S.ucs, ∀ k ∈ u.2, k < 2) ∧ (∀ m ∈ S.mcs, (∀ fp ∈ m.1, fp.2 < 2) ∧ m.2.2 < 2) ∧ RulesWF S.rules
 
+/-- Every rule and membership test lists its said legs first (Join.saidFirst), the order a schema population's joins
+are read in, and every test's said legs bind each variable its consequent or a comparison reads, so the bindings it
+answers are Definition 6's violations (Core.Families: mem_denialViol). -/
+def JoinsWF (S : CSchema) : Prop :=
+  (∀ r ∈ S.rules, Join.saidFirst r.legs = r.legs) ∧
+    ∀ q ∈ S.tests, Join.saidFirst q.legs = q.legs ∧ Join.Safe { q with legs := q.legs.filter (!·.neg) }
+
 /-! ## The specification -/
 
 def stepSpec (R : List Join.JRule) (P : List Fact) : List Fact := P ++ R.flatMap (Join.derive P)
 def iterSpec (R : List Join.JRule) (n : Nat) (P : List Fact) : List Fact := n.repeat (stepSpec R) P
 
+/-- Valid: no uniqueness or mandatory constraint has a violation, and no membership test's join answers a binding. -/
 def validSpec (S : CSchema) (P : List Fact) : Bool :=
-  S.ucs.all (fun u => (ucSpec P u.1 u.2).isEmpty) && S.mcs.all (fun m => (mcSpec P m.1 m.2.1 m.2.2).isEmpty)
+  S.ucs.all (fun u => (ucSpec P u.1 u.2).isEmpty) && S.mcs.all (fun m => (mcSpec P m.1 m.2.1 m.2.2).isEmpty) &&
+    S.tests.all fun q => (Join.derive P q).isEmpty
 
 /-- What create answers: the derived population and T, or the population as it was and F. -/
 def createSpec (S : CSchema) (n : Nat) (P I : List Fact) : Obj :=
@@ -72,10 +87,12 @@ def andAllF : List Form → Form
   | [] => .const T
   | f :: fs => and2 f (andAllF fs)
 
-/-- Validation: each uniqueness constraint's verdict, and each mandatory constraint answering no violation. -/
+/-- Validation: each uniqueness constraint's verdict, each mandatory constraint answering no violation, and each
+membership test answering no binding. -/
 def validF (S : CSchema) : Form :=
   andAllF ((S.ucs.map fun u => compileUCv u.1 u.2) ++
-    (S.mcs.map fun m => Form.comp (.prim "null") (compileMC m.1 m.2.1 m.2.2)))
+    (S.mcs.map fun m => Form.comp (.prim "null") (compileMC m.1 m.2.1 m.2.2)) ++
+      S.tests.map fun q => Form.comp (.prim "null") (JoinForm.compileJR q))
 
 def createF (S : CSchema) (n : Nat) : Form :=
   .comp (.cond (.comp (validF S) (.sel 1)) (.pair (.sel 1) (.const T)) (.pair (.sel 2) (.const F)))
@@ -209,28 +226,35 @@ theorem valid_correct (S : CSchema) (hS : WF S) (P : List Fact) (h : BinOn S.bin
     evF (validF S) (popObj P) = some (tv (validSpec S P)) := by
   have ha := andAll_correct (popObj P)
     ((S.ucs.map fun u => (compileUCv u.1 u.2, (ucSpec P u.1 u.2).isEmpty)) ++
-      (S.mcs.map fun m => (Form.comp (.prim "null") (compileMC m.1 m.2.1 m.2.2), (mcSpec P m.1 m.2.1 m.2.2).isEmpty)))
+      (S.mcs.map fun m => (Form.comp (.prim "null") (compileMC m.1 m.2.1 m.2.2), (mcSpec P m.1 m.2.1 m.2.2).isEmpty)) ++
+        (S.tests.map fun q => (Form.comp (.prim "null") (JoinForm.compileJR q), (Join.derive P q).isEmpty)))
     (by
       intro fb hfb
-      rcases List.mem_append.mp hfb with hu | hm
-      · obtain ⟨u, hu', rfl⟩ := List.mem_map.mp hu
-        exact compileUCv_correct P u.1 u.2 fun r hr k hk => binOn_arity h (uc_binFTs hu') k (hS.1 u hu' k hk) r hr
-      · obtain ⟨m, hm', rfl⟩ := List.mem_map.mp hm
-        have hw := hS.2.1 m hm'
-        rw [evF_comp, compileMC_correct P m.1 m.2.1 m.2.2
-          (fun fp hfp => binOn_arity h (mc_role_binFTs hm' hfp) _ (hw.1 fp hfp)) (binOn_arity h (mc_binFTs hm') _ hw.2),
-          Option.bind_some, evF_prim, prim_null]
+      rcases List.mem_append.mp hfb with hum | ht
+      · rcases List.mem_append.mp hum with hu | hm
+        · obtain ⟨u, hu', rfl⟩ := List.mem_map.mp hu
+          exact compileUCv_correct P u.1 u.2 fun r hr k hk => binOn_arity h (uc_binFTs hu') k (hS.1 u hu' k hk) r hr
+        · obtain ⟨m, hm', rfl⟩ := List.mem_map.mp hm
+          have hw := hS.2.1 m hm'
+          rw [evF_comp, compileMC_correct P m.1 m.2.1 m.2.2
+            (fun fp hfp => binOn_arity h (mc_role_binFTs hm' hfp) _ (hw.1 fp hfp))
+            (binOn_arity h (mc_binFTs hm') _ hw.2), Option.bind_some, evF_prim, prim_null]
+          simp
+      · obtain ⟨q, _, rfl⟩ := List.mem_map.mp ht
+        rw [evF_comp, JoinForm.compileJR_correct P q, Option.bind_some, evF_prim, prim_null]
         simp)
-  rw [List.map_append, List.map_map, List.map_map] at ha
+  simp only [List.map_append, List.map_map] at ha
   rw [validF]
   have e1 : (Prod.fst ∘ fun u : String × List Nat => (compileUCv u.1 u.2, (ucSpec P u.1 u.2).isEmpty)) =
       fun u => compileUCv u.1 u.2 := rfl
   have e2 : (Prod.fst ∘ fun m : List (String × Nat) × String × Nat => (Form.comp (.prim "null")
       (compileMC m.1 m.2.1 m.2.2), (mcSpec P m.1 m.2.1 m.2.2).isEmpty)) =
       fun m => Form.comp (.prim "null") (compileMC m.1 m.2.1 m.2.2) := rfl
-  rw [e1, e2] at ha
+  have e3 : (Prod.fst ∘ fun q : Join.JRule => (Form.comp (.prim "null") (JoinForm.compileJR q),
+      (Join.derive P q).isEmpty)) = fun q => Form.comp (.prim "null") (JoinForm.compileJR q) := rfl
+  rw [e1, e2, e3] at ha
   rw [ha, validSpec]
-  simp [List.all_append, List.all_map, Function.comp_def]
+  simp [List.all_append, List.all_map, Function.comp_def, Bool.and_assoc]
 
 /-- What create's commit is given: the population the rounds derive from the population and the input, and the
 population as it was. -/

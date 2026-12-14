@@ -25,13 +25,13 @@ bridge_pure) and, under DedupSpec, for any form whose run applies dedup only to 
 (compileUC_noDedup, compileMC_noDedup, compileJR_noDedup, incUC_noDedup), so their theorems hold under the mu outright
 (compileUC_mu, incUC_mu). A uniqueness constraint's verdict applies dedup to its fact type's facts and to their keys,
 neither longer than that fact type's facts (verdict_fits, ucv_fits), and validation is the verdicts with the mandatory
-checks, so it applies dedup only to lists shorter than 2^63 - 1 wherever each fact type a uniqueness constraint spans
-holds fewer facts than that (VerdictsFit, valid_fits). So create by n rounds holds under DedupSpec where VerdictsFit
-holds of the population the rounds derive, a derived fact counted once for each way each round derives it (create_fits,
-create_mu), and create by closing holds where VerdictsFit holds of the closed population (Core.Close: commit_fits,
-createW_mu); so does the verdict over a relation of fewer than 2^63 - 1 facts, each holding every key role
-(compileUCr_mu). DedupRuns's dedupTable meets DedupSpec, and createW_lambda and compileUCr_lambda are createW_mu and
-compileUCr_mu over it.
+checks and the membership tests' joins, which apply none (compileJR_noDedup), so it applies dedup only to lists shorter
+than 2^63 - 1 wherever each fact type a uniqueness constraint spans holds fewer facts than that (VerdictsFit,
+valid_fits). So create by n rounds holds under DedupSpec where VerdictsFit holds of the population the rounds derive, a
+derived fact counted once for each way each round derives it (create_fits, create_mu), and create by closing holds where
+VerdictsFit holds of the closed population (Core.Close: commit_fits, createW_mu); so does the verdict over a relation of
+fewer than 2^63 - 1 facts, each holding every key role (compileUCr_mu). DedupRuns's dedupTable meets DedupSpec, and
+createW_lambda and compileUCr_lambda are createW_mu and compileUCr_mu over it.
 -/
 
 DEFS_OF("../../../../lambda/base", "theta:append_phi", "theta:keep_eq", "theta:filter_eq", "theta:member",
@@ -990,11 +990,14 @@ only to lists shorter than 2^63 - 1 where each such fact type holds fewer facts 
 theorem valid_fits (S : CSchema) (P : List Fact) (hR : VerdictsFit S P) : Fits (validF S) (popObj P) := by
   apply fits_andAll
   intro f hf
-  rcases List.mem_append.mp hf with hu | hm
-  · obtain ⟨u, hmem, rfl⟩ := List.mem_map.mp hu
-    exact ucv_fits P u.1 u.2 (hR u hmem)
-  · obtain ⟨m, _, rfl⟩ := List.mem_map.mp hm
-    exact fits_pure _ (by simp [Form.usesDedup, compileMC_noDedup]) _
+  rcases List.mem_append.mp hf with hum | ht
+  · rcases List.mem_append.mp hum with hu | hm
+    · obtain ⟨u, hmem, rfl⟩ := List.mem_map.mp hu
+      exact ucv_fits P u.1 u.2 (hR u hmem)
+    · obtain ⟨m, _, rfl⟩ := List.mem_map.mp hm
+      exact fits_pure _ (by simp [Form.usesDedup, compileMC_noDedup]) _
+  · obtain ⟨q, _, rfl⟩ := List.mem_map.mp ht
+    exact fits_pure _ (by simp [Form.usesDedup, JoinForm.compileJR_noDedup]) _
 
 /-- create applies dedup only in validation, over the population the rounds derive. -/
 theorem create_fits (S : CSchema) (hS : WF S) (n : Nat) (P I : List Fact)

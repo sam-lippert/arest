@@ -13,8 +13,8 @@ hold and every player of the roles it names, a key of one value (mem_keysCounted
 source counts zero, and roles are named only for a count whose source keys are single positions. A uniqueness constraint
 is the count of at most one over the keys its fact type's facts hold, offended at the key of each pair of facts the
 development's check of it answers, and a mandatory constraint the count of at least one over the players of the roles
-its noun plays, offended at each player the check answers (ucs_viol, mcs_viol), so the app's validation is its counts'
-emptiness (validSpec_counts); a frequency is written as the count between its bounds.
+its noun plays, offended at each player the check answers (ucs_viol, mcs_viol); a frequency is written as the count
+between its bounds.
 
 A membership test is a join whose bindings offend (Core.JoinCore's JRule, its consequent the binding reported): the
 target population is one of its legs, denied for a subset (a binding offends where the target does not hold its
@@ -27,7 +27,11 @@ test of a target and the test of the opposite polarity differ in that leg alone,
 other are together the source's (polarity_split): a subset and an exclusion are such a pair, and so are a symmetric ring
 constraint, `R(x, y)` and not `R(y, x)`, and an asymmetric one, `R(x, y)` and `R(y, x)`. A comparison is written as the
 source join with the comparison's complement (Join.holds_not). A value constraint's target is its values, a literal
-relation every leg reads beside the population (denialViol's lits), so of a fact type the population does not hold.
+relation every leg reads beside the population (denialViol's lits), so of a fact type the population does not hold. The
+app's validation is the two families': no key offends a count, and no membership test's join answers a binding
+(validSpec_families). Every test of a schema whose joins are as a reader reads them (JoinsWF) lists its said legs first
+and binds in them every variable it reads (joinsWF_saidFirst), and its bindings are the same whatever the order of its
+said legs and of its denied legs (derive_perm).
 -/
 namespace Core
 
@@ -300,11 +304,6 @@ theorem mcs_viol (P : List Fact) (m : List (String × Nat) × String × Nat) (k 
     obtain ⟨⟨r, hr, v, hv, hvx⟩, hn⟩ := (mem_mc x).mp hx
     exact ⟨.inr ⟨r, hr, v, x, hv, hvx, rfl⟩, fun ⟨h1, _⟩ => hn ((pos x).mp h1)⟩
 
-/-- The app's validation is its counts' emptiness. -/
-theorem validSpec_counts (S : CSchema) (P : List Fact) :
-    validSpec S P = ((S.ucs.map ucCount ++ S.mcs.map mcCount).all fun c => (countViol P c).isEmpty) := by
-  simp only [validSpec, List.all_append, List.all_map, Function.comp_def, ucs_count, mcs_count]
-
 /-! ## Membership tests -/
 
 /-- A membership test's join as Definition 6 reads it: its said legs, then its denied ones, every variable of its
@@ -505,6 +504,14 @@ theorem mem_denialViol {P lits : List Fact} {q : Join.JRule} {said denied : List
       f = (q.head, q.out.map (Join.ev σ)) :=
   mem_derive_saidFirst hq f
 
+/-- The app's validation is the two families': no key offends its uniqueness and mandatory constraints' counts, and its
+membership tests' joins answer no binding over the population, no literal relation beside it. -/
+theorem validSpec_families (S : CSchema) (P : List Fact) :
+    validSpec S P = (((S.ucs.map ucCount ++ S.mcs.map mcCount).all fun c => (countViol P c).isEmpty) &&
+      S.tests.all fun q => (denialViol P [] q).isEmpty) := by
+  simp only [validSpec, List.all_append, List.all_map, Function.comp_def, ucs_count, mcs_count, denialViol,
+    List.append_nil]
+
 /-- Over an assignment its said legs leave, a join's consequent and comparisons, whose variables the said legs bind,
 read the same in every extension of it. -/
 theorem out_ext {P : List Fact} {q : Join.JRule} {said : List Join.Leg}
@@ -582,5 +589,32 @@ theorem polarity_split {P : List Fact} {q : Join.JRule} {said : List Join.Leg} {
         refine .inr ⟨e', ⟨e, he, v, hv, hme⟩, ?_⟩
         rw [out_ext hp hs he (Join.matchArgs_sound hme).1]
         exact hf
+
+
+/-! ## The tests a reader reads -/
+
+/-- A test of a schema whose joins are as a reader reads them lists its said legs first, and they bind each variable
+its consequent or a comparison reads: its bindings are Definition 6's violations (mem_denialViol). -/
+theorem joinsWF_saidFirst {S : CSchema} (h : JoinsWF S) {q : Join.JRule} (hq : q ∈ S.tests) :
+    SaidFirst q (q.legs.filter (!·.neg)) (q.legs.filter (·.neg)) := by
+  obtain ⟨hl, hs⟩ := h.2 q hq
+  refine ⟨hl.symm, fun l hl' => ?_, fun l hl' => ?_, hs⟩
+  · simpa using (List.mem_filter.mp hl').2
+  · simpa using (List.mem_filter.mp hl').2
+
+/-- A said-first join answers the same bindings whatever the order of its said legs and of its denied legs, so the
+facts of a schema population, which name a join's legs in no order, give a test one set of bindings. -/
+theorem derive_perm {P : List Fact} {q q' : Join.JRule} {s d s' d' : List Join.Leg}
+    (hq : SaidFirst q s d) (hq' : SaidFirst q' s' d') (hs : s.Perm s') (hd : d.Perm d')
+    (hh : q.head = q'.head) (ho : q.out = q'.out) (hc : q.cmps = q'.cmps) (f : Fact) :
+    f ∈ Join.derive P q ↔ f ∈ Join.derive P q' := by
+  rw [mem_derive_saidFirst hq, mem_derive_saidFirst hq', hh, ho, hc]
+  constructor
+  · rintro ⟨σ, h1, h2, h3, h4⟩
+    exact ⟨σ, fun l hl => h1 l (hs.mem_iff.mpr hl),
+      fun l hl τ hτ => h2 l (hd.mem_iff.mpr hl) τ (fun l' hl' => hτ l' (hs.mem_iff.mp hl')), h3, h4⟩
+  · rintro ⟨σ, h1, h2, h3, h4⟩
+    exact ⟨σ, fun l hl => h1 l (hs.mem_iff.mp hl),
+      fun l hl τ hτ => h2 l (hd.mem_iff.mp hl) τ (fun l' hl' => hτ l' (hs.mem_iff.mpr hl')), h3, h4⟩
 
 end Core

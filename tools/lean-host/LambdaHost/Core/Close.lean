@@ -705,7 +705,16 @@ theorem validSpec_same (S : CSchema) {A B : List Fact} (h : Same A B) : validSpe
       S.mcs.all fun m => (mcSpec B m.1 m.2.1 m.2.2).isEmpty :=
     Bool.eq_iff_iff.mpr (by simp only [List.all_eq_true]; exact ⟨fun h' m hm' => (hm m hm') ▸ h' m hm',
       fun h' m hm' => (hm m hm').symm ▸ h' m hm'⟩)
-  simp only [validSpec, e1, e2]
+  have ht : ∀ q ∈ S.tests, (Join.derive A q).isEmpty = (Join.derive B q).isEmpty := by
+    intro q _
+    have hs := derive_same h q
+    apply Bool.eq_iff_iff.mpr
+    simp only [List.isEmpty_iff, List.eq_nil_iff_forall_not_mem]
+    exact ⟨fun hA x hx => hA x ((hs x).mpr hx), fun hB x hx => hB x ((hs x).mp hx)⟩
+  have e3 : (S.tests.all fun q => (Join.derive A q).isEmpty) = S.tests.all fun q => (Join.derive B q).isEmpty :=
+    Bool.eq_iff_iff.mpr (by simp only [List.all_eq_true]; exact ⟨fun h' q hq => (ht q hq) ▸ h' q hq,
+      fun h' q hq => (ht q hq).symm ▸ h' q hq⟩)
+  simp only [validSpec, e1, e2, e3]
 
 /-- Closing stops at its first closed population: any two numbers of rounds that close s give the same population. -/
 theorem closeN_closed_eq (R : List Join.JRule) : ∀ k m s, (newSpec R (closeN R k s)).isEmpty = true →

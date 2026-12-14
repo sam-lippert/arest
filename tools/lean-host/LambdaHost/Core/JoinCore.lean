@@ -182,6 +182,21 @@ theorem positiveB_iff (r : JRule) : positiveB r = true ↔ Positive r := by
 theorem safeB_iff (r : JRule) : safeB r = true ↔ Safe r := by
   simp [safeB, Safe, List.all_eq_true, List.any_eq_true]
 
+/-- A join's legs, the said ones first and then the denied ones, each in the order given: the order a schema
+population's joins are read in (Core.Root: readJoins), in which a denied leg reads what the said legs bind. -/
+def saidFirst (legs : List Leg) : List Leg := legs.filter (!·.neg) ++ legs.filter (·.neg)
+
+/-- Legs all said are in their said-first order. -/
+theorem saidFirst_said {legs : List Leg} (h : ∀ l ∈ legs, l.neg = false) : saidFirst legs = legs := by
+  have h1 : legs.filter (!·.neg) = legs := List.filter_eq_self.mpr fun l hl => by simp [h l hl]
+  have h2 : legs.filter (·.neg) = [] := List.filter_eq_nil_iff.mpr fun l hl => by simp [h l hl]
+  simp only [saidFirst, h1, h2, List.append_nil]
+
+/-- Legs in their said-first order are in it once more. -/
+theorem saidFirst_saidFirst (legs : List Leg) : saidFirst (saidFirst legs) = saidFirst legs := by
+  have hf : legs.filter (fun _ => false) = [] := List.filter_eq_nil_iff.mpr fun _ _ => by simp
+  simp [saidFirst, List.filter_append, List.filter_filter, hf]
+
 /-- e' keeps every binding of e. -/
 def Ext (e e' : Env) : Prop := ∀ i w, e.lookup i = some w → e'.lookup i = some w
 

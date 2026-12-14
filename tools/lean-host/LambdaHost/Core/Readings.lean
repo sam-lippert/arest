@@ -969,6 +969,32 @@ theorem chainRule_out (objs : List Verbalization.Obj) (c p q : BReading) :
       · simp at hr
   · simp at hr
 
+/-- A chained rule's legs are said. -/
+theorem chainRule_said {objs : List Verbalization.Obj} {c p q : BReading} {r : Join.JRule}
+    (hr : r ∈ chainRule objs c p q) : ∀ l ∈ r.legs, l.neg = false := by
+  intro l hl
+  unfold chainRule at hr
+  rcases hc : Join.resolve objs c with _ | ⟨kc, pc⟩
+  · simp [hc] at hr
+  rcases hp : Join.resolve objs p with _ | ⟨kp, pp⟩
+  · simp [hc, hp] at hr
+  rcases hq : Join.resolve objs q with _ | ⟨kq, pq⟩
+  · simp [hc, hp, hq] at hr
+  simp only [hc, hp, hq] at hr
+  split at hr
+  · split at hr
+    · simp only [List.mem_singleton] at hr
+      subst hr
+      simp only [chainA, List.mem_cons, List.not_mem_nil, or_false] at hl
+      rcases hl with rfl | rfl <;> rfl
+    · split at hr
+      · simp only [List.mem_singleton] at hr
+        subst hr
+        simp only [chainA, List.mem_cons, List.not_mem_nil, or_false] at hl
+        rcases hl with rfl | rfl <;> rfl
+      · simp at hr
+  · simp at hr
+
 theorem resolve_binPlaced {objs : List Verbalization.Obj} {r : BReading} {k : String}
     {pq : Option (List Nat × List Nat)} (h : Join.resolve objs r = some (k, pq)) (hr : (Join.nounsOf r).length = 2) :
     BinPlaced pq := by
@@ -1454,10 +1480,20 @@ theorem schemaOf_WF (objs : List Verbalization.Obj) : WF (schemaOf objs) := by
       · simp at hr
     · simp at hr
 
+/-- The schema's rules list their said legs first: a chained rule's legs are said, and a bound rule's are
+listed said first (Join.jruleOf_spec); it holds no membership test. -/
+theorem schemaOf_joins (objs : List Verbalization.Obj) : JoinsWF (schemaOf objs) := by
+  refine ⟨fun r hr => ?_, fun _ hq => by simp [schemaOf] at hq⟩
+  rcases mem_ruleOf.mp (mem_keepFixed hr) with ⟨_, _, _, _, _, hc⟩ | ⟨_, _, _, _, _, hj, _⟩
+  · exact Join.saidFirst_said (chainRule_said hc)
+  · obtain ⟨-, -, ⟨legs, -, hl⟩, -⟩ := Join.jruleOf_spec.mp hj
+    rw [hl]
+    exact Join.saidFirst_saidFirst legs
+
 /-- The objects' schema population is accepted, and read back as their schema. -/
 theorem readC?_schemaOf (objs : List Verbalization.Obj) :
     readC? (describeC (schemaOf objs)) = some (schemaOf objs) :=
-  readC?_describeC _ (schemaOf_WF objs) (keepFixed_fixed _ _)
+  readC?_describeC _ (schemaOf_WF objs) (schemaOf_joins objs) (keepFixed_fixed _ _)
 
 /-- Each parsed object is what its primary reading parses to (Proposition 1's round trip). -/
 theorem parse_primary (S : Segmenter) {t : List Verbalization.Tok} {o : Verbalization.Obj}

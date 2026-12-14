@@ -9,7 +9,8 @@ and the caller alone, never from the population it is applied to:
   - the population after n rounds of the schema's rules (Lemma 1's iterate); over the population an app commits it
     is shown with no further round (Core.SubscriptionRepresented), and from the bound Lemma 1 counts on a round adds
     nothing to it (Core.DerivationFinite);
-  - the violations of each uniqueness constraint, and the players each mandatory constraint misses (validation);
+  - the violations of each uniqueness constraint, the players each mandatory constraint misses, and the bindings each
+    membership test's join answers (validation);
   - the caller's links: the fact type of each fact that mentions e, one entry for each such fact, where the caller may
     read, and none where it may not (linksF). These stand for the nav leg of the engine's links for an entity
     (main:links_for, whose nav links auth:links asks readOp of; its transition leg is Core.Controls'), as a set and not
@@ -102,21 +103,25 @@ theorem linksSpec_mem (c : String) (M : List Fact) (e t : String) :
   · rintro ⟨hr, vs, hf, he⟩
     exact ⟨(t, vs), ⟨⟨hf, he⟩, hr⟩, rfl⟩
 
-/-- The violations of every uniqueness constraint, and the players every mandatory constraint misses. -/
+/-- The violations of every uniqueness constraint. -/
 def violUCF (S : CSchema) : Form := catF (S.ucs.map fun u => compileUC u.1 u.2)
+/-- The players every mandatory constraint misses. -/
 def violMCF (S : CSchema) : Form := catF (S.mcs.map fun m => compileMC m.1 m.2.1 m.2.2)
+/-- The bindings every membership test's join answers. -/
+def violTestF (S : CSchema) : Form := catF (S.tests.map JoinForm.compileJR)
 
 def ucViol (S : CSchema) (P : List Fact) : List Obj := S.ucs.flatMap fun u => (ucSpec P u.1 u.2).map pairObj
 def mcViol (S : CSchema) (P : List Fact) : List String := S.mcs.flatMap fun m => mcSpec P m.1 m.2.1 m.2.2
+def testViol (S : CSchema) (P : List Fact) : List Fact := S.tests.flatMap fun q => Join.derive P q
 
 /-- The representation of e for the caller c, as one form over the population, with n rounds of the rules. -/
 def reprF (S : CSchema) (n : Nat) (e c : String) : Form :=
-  listF [mentionsF e, .iter n (stepF S.rules), violUCF S, violMCF S, linksF c e]
+  listF [mentionsF e, .iter n (stepF S.rules), violUCF S, violMCF S, violTestF S, linksF c e]
 
 /-- The representation of e for the caller c, each component defined directly over the population M. -/
 def reprSpec (S : CSchema) (n : Nat) (e c : String) (M : List Fact) : Obj :=
   .q [popObj (mentioning M e), popObj (iterSpec S.rules n M), .q (ucViol S M), .q ((mcViol S M).map .a),
-    .q ((linksSpec c M e).map .a)]
+    popObj (testViol S M), .q ((linksSpec c M e).map .a)]
 
 /-- A caller who may not read has no links. -/
 theorem refused_links (c : String) (M : List Fact) (e : String) (h : mayRead c M = false) : linksSpec c M e = [] := by
@@ -166,6 +171,18 @@ theorem violUC_correct (S : CSchema) (hS : WF S) (P : List Fact) (h : BinOn S.bi
   rw [List.map_map, List.flatMap_map] at hc
   exact hc
 
+theorem violTest_correct (S : CSchema) (P : List Fact) :
+    evF (violTestF S) (popObj P) = some (popObj (testViol S P)) := by
+  have hc := cat_obj (popObj P) (S.tests.map fun q => (JoinForm.compileJR q, (Join.derive P q).map Fact.obj))
+    (by
+      intro fv hfv
+      obtain ⟨q, _, rfl⟩ := List.mem_map.mp hfv
+      exact JoinForm.compileJR_correct P q)
+  rw [List.map_map, List.flatMap_map] at hc
+  rw [show popObj (testViol S P) = .q (S.tests.flatMap fun q => (Join.derive P q).map Fact.obj) by
+    simp [popObj, testViol, List.map_flatMap]]
+  exact hc
+
 theorem violMC_correct (S : CSchema) (hS : WF S) (P : List Fact) (h : BinOn S.binFTs P) :
     evF (violMCF S) (popObj P) = some (.q ((mcViol S P).map .a)) := by
   have hc := cat_correct (popObj P) (S.mcs.map fun m => (compileMC m.1 m.2.1 m.2.2, mcSpec P m.1 m.2.1 m.2.2))
@@ -195,16 +212,17 @@ theorem represent_correct (S : CSchema) (hS : WF S) (n : Nat) (e c : String) (M 
     evF (reprF S n e c) (popObj M) = some (reprSpec S n e c M) :=
   listF_correct (popObj M)
     [(mentionsF e, popObj (mentioning M e)), (.iter n (stepF S.rules), popObj (iterSpec S.rules n M)),
-      (violUCF S, .q (ucViol S M)), (violMCF S, .q ((mcViol S M).map .a)),
+      (violUCF S, .q (ucViol S M)), (violMCF S, .q ((mcViol S M).map .a)), (violTestF S, popObj (testViol S M)),
       (linksF c e, .q ((linksSpec c M e).map .a))]
     (by
       intro fv hfv
       simp only [List.mem_cons, List.not_mem_nil, or_false] at hfv
-      rcases hfv with rfl | rfl | rfl | rfl | rfl
+      rcases hfv with rfl | rfl | rfl | rfl | rfl | rfl
       · exact mentions_correct M e
       · exact iter_correct S.rules hS.2.2 n M
       · exact violUC_correct S hS M (binOn_tail h)
       · exact violMC_correct S hS M (binOn_tail h)
+      · exact violTest_correct S M
       · exact links_correct c e M (binOn_binary h List.mem_cons_self))
 
 /-! ## Under the mu -/
@@ -222,6 +240,10 @@ theorem violMCF_noDedup (S : CSchema) : (violMCF S).usesDedup = false :=
   catF_noDedup (S.mcs.map fun m : List (String × Nat) × String × Nat => compileMC m.1 m.2.1 m.2.2)
     (by intro f hf; obtain ⟨m, _, rfl⟩ := List.mem_map.mp hf; exact compileMC_noDedup _ _ _)
 
+theorem violTestF_noDedup (S : CSchema) : (violTestF S).usesDedup = false :=
+  catF_noDedup (S.tests.map JoinForm.compileJR)
+    (by intro f hf; obtain ⟨q, _, rfl⟩ := List.mem_map.mp hf; exact JoinForm.compileJR_noDedup q)
+
 theorem linksF_noDedup (c e : String) : (linksF c e).usesDedup = false := by
   unfold linksF allowF
   split <;> rfl
@@ -231,11 +253,12 @@ theorem reprF_noDedup (S : CSchema) (n : Nat) (e c : String) :
   apply listF_noDedup
   intro f hf
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hf
-  rcases hf with rfl | rfl | rfl | rfl | rfl
+  rcases hf with rfl | rfl | rfl | rfl | rfl | rfl
   · rfl
   · simp [Form.usesDedup, stepF_noDedup S.rules]
   · exact violUCF_noDedup S
   · exact violMCF_noDedup S
+  · exact violTestF_noDedup S
   · exact linksF_noDedup c e
 
 /-- **Proposition 3 (Derivability)**, under lambda's own mu over lambda/base's definitions: every component of the
@@ -269,8 +292,9 @@ theorem authorize_mu (reg : Reg) (S : CSchema) (r : Join.JRule) (hr : r ∈ S.ru
     fun _ hf => mem_stepSpec.mpr (Or.inr ⟨r, hr, hf⟩)⟩
 
 /-- A population is valid exactly where the representation's violation components are empty. -/
-theorem valid_iff (S : CSchema) (P : List Fact) : validSpec S P = true ↔ ucViol S P = [] ∧ mcViol S P = [] := by
-  simp [validSpec, ucViol, mcViol, List.flatMap_eq_nil_iff, List.isEmpty_iff]
+theorem valid_iff (S : CSchema) (P : List Fact) :
+    validSpec S P = true ↔ ucViol S P = [] ∧ mcViol S P = [] ∧ testViol S P = [] := by
+  simp [validSpec, ucViol, mcViol, testViol, List.flatMap_eq_nil_iff, List.isEmpty_iff, and_assoc]
 
 /-- Validation is the commit's check: the mu answers whether a population is valid where each fact type a uniqueness
 constraint spans holds fewer than 2^63 - 1 of its facts (its verdict applies dedup to them), and a population is valid
@@ -278,7 +302,7 @@ exactly where the representation's violation components are empty. -/
 theorem validate_mu (reg : Reg) (S : CSchema) (hS : WF S) (P : List Fact) (h : BinOn S.binFTs P)
     (hR : VerdictsFit S P) :
     Den dedupTable reg (validF S).toV (popObj P).toV = some (tv (validSpec S P)).toV ∧
-      (validSpec S P = true ↔ ucViol S P = [] ∧ mcViol S P = []) :=
+      (validSpec S P = true ↔ ucViol S P = [] ∧ mcViol S P = [] ∧ testViol S P = []) :=
   ⟨bridge dedupTable_defs.toCoreDefs _ (fun _ => dedupSpec dedupTable_defs) _ _ (valid_fits S P hR)
       (valid_correct S hS P h),
     valid_iff S P⟩
@@ -397,33 +421,38 @@ theorem subscription (reg : Reg) (S : CSchema) (hS : WF S) (M xs : List Fact) (h
 
 /-! ## Corollary 6: closure under admitted extension -/
 
-/-- A schema extended by another: their constraints and rules together. -/
+/-- A schema extended by another: their uniqueness and mandatory constraints, rules and membership tests together. -/
 def extend (S Δ : CSchema) : CSchema :=
-  { ucs := S.ucs ++ Δ.ucs, mcs := S.mcs ++ Δ.mcs, rules := S.rules ++ Δ.rules }
+  { ucs := S.ucs ++ Δ.ucs, mcs := S.mcs ++ Δ.mcs, rules := S.rules ++ Δ.rules, tests := S.tests ++ Δ.tests }
 
 /-- The extension's violations are the schema's and the extension's. -/
 theorem extend_viol (S Δ : CSchema) (P : List Fact) :
-    ucViol (extend S Δ) P = ucViol S P ++ ucViol Δ P ∧ mcViol (extend S Δ) P = mcViol S P ++ mcViol Δ P := by
-  simp [ucViol, mcViol, extend, List.flatMap_append]
+    ucViol (extend S Δ) P = ucViol S P ++ ucViol Δ P ∧ mcViol (extend S Δ) P = mcViol S P ++ mcViol Δ P ∧
+      testViol (extend S Δ) P = testViol S P ++ testViol Δ P := by
+  simp [ucViol, mcViol, testViol, extend, List.flatMap_append]
 
 theorem extend_valid (S Δ : CSchema) (P : List Fact) :
     validSpec (extend S Δ) P = (validSpec S P && validSpec Δ P) := by
   simp only [validSpec, extend, List.all_append]
   cases S.ucs.all (fun u => (ucSpec P u.1 u.2).isEmpty) <;> cases Δ.ucs.all (fun u => (ucSpec P u.1 u.2).isEmpty) <;>
     cases S.mcs.all (fun m => (mcSpec P m.1 m.2.1 m.2.2).isEmpty) <;>
-    cases Δ.mcs.all (fun m => (mcSpec P m.1 m.2.1 m.2.2).isEmpty) <;> rfl
+    cases Δ.mcs.all (fun m => (mcSpec P m.1 m.2.1 m.2.2).isEmpty) <;>
+    cases S.tests.all (fun q => (Join.derive P q).isEmpty) <;>
+    cases Δ.tests.all (fun q => (Join.derive P q).isEmpty) <;> rfl
 
 /-- The population the extended app closes from the population and the input. -/
 abbrev extPop (S Δ : CSchema) (P I : List Fact) : List Fact := closeSpec (extend S Δ).rules (P ++ I)
 
-/-- What admission checks: the extended schema is well formed (so the extension is), no extended rule derives a fact
-type an extended rule denies, the facts of the designation fact type and of each fact type the extended schema
-constrains are pairs in the population and the input, the schema's constraints and the extension's hold on the
+/-- What admission checks: the extended schema is well formed (so the extension is), its rules and tests list their said
+legs first and each test's said legs bind what it reads (JoinsWF), no extended rule derives a fact type an extended rule
+denies, the facts of the designation fact type and of each fact type the extended schema's uniqueness and mandatory
+constraints are over are pairs in the population and the input, the schema's constraints and the extension's hold on the
 population those rules close, and each fact type the extended schema's uniqueness constraints span holds fewer than
 2^63 - 1 facts of it, so the mu answers the extended app's create there. -/
 def admitB (S Δ : CSchema) (P I : List Fact) : Bool :=
-  wfB (extend S Δ) && Join.deniedFixedB (extend S Δ).rules && binOnB (extend S Δ).reprFTs (P ++ I) &&
-    validSpec (extend S Δ) (extPop S Δ P I) && verdictsFitB (extend S Δ) (extPop S Δ P I)
+  wfB (extend S Δ) && joinsWFB (extend S Δ) && Join.deniedFixedB (extend S Δ).rules &&
+    binOnB (extend S Δ).reprFTs (P ++ I) && validSpec (extend S Δ) (extPop S Δ P I) &&
+    verdictsFitB (extend S Δ) (extPop S Δ P I)
 
 /-- Admission of an extension against the population and the input. -/
 def admitExt (S Δ : CSchema) (P I : List Fact) : Option CSchema :=
@@ -486,18 +515,19 @@ theorem extend_keeps_links (S Δ : CSchema) (P I : List Fact) (hW : RulesWF (ext
   obtain ⟨f, ⟨⟨hf, hfe⟩, hr⟩, rfl⟩ := ht
   exact ⟨f, ⟨⟨hsub _ hf, hfe⟩, mayRead_mono hd hsub c hr⟩, rfl⟩
 
-/-- **Corollary 6.** An admitted extension and the extended schema are well formed, and no extended rule derives a fact
-type an extended rule denies. The extended app commits the population its rules close, as the mu answers, which holds
-the population and the input, lies below every set above them that a round leaves as it is and that holds, of each fact
-type an extended rule denies, only the population's and the input's facts, and is left as it is by a round. The schema's
-constraints and the extension's hold on it with no violation left, and the extended schema's representation form answers
-on it with no further round. Where neither the schema nor the extension has a rule deriving the designation fact type,
-every link a caller has over the population the schema's own rules close from the population and the input, it has over
-this one; and where no rule of either derives the designation fact type or a fact type the population and the input
-designate, its designation, grants and readers are those of the population and the input. -/
+/-- **Corollary 6.** An admitted extension and the extended schema are well formed, the extended schema's rules and
+tests are as a reader reads them (JoinsWF), and no extended rule derives a fact type an extended rule denies. The
+extended app commits the population its rules close, as the mu answers, which holds the population and the input, lies
+below every set above them that a round leaves as it is and that holds, of each fact type an extended rule denies, only
+the population's and the input's facts, and is left as it is by a round. The schema's constraints and the extension's
+hold on it with no violation left, and the extended schema's representation form answers on it with no further round.
+Where neither the schema nor the extension has a rule deriving the designation fact type, every link a caller has over
+the population the schema's own rules close from the population and the input, it has over this one; and where no rule
+of either derives the designation fact type or a fact type the population and the input designate, its designation,
+grants and readers are those of the population and the input. -/
 theorem admit_commits (reg : Reg) (S Δ : CSchema) (P I : List Fact) (S' : CSchema)
     (ha : admitExt S Δ P I = some S') :
-    S' = extend S Δ ∧ WF Δ ∧ WF S' ∧ Join.DeniedFixed S'.rules ∧
+    S' = extend S Δ ∧ WF Δ ∧ WF S' ∧ Join.DeniedFixed S'.rules ∧ JoinsWF S' ∧
       Den dedupTable reg (createWV S') (Obj.q [popObj P, popObj I]).toV =
         some (Obj.q [popObj (extPop S Δ P I), T]).toV ∧
       Finiteness.Sub (P ++ I) (extPop S Δ P I) ∧
@@ -505,7 +535,7 @@ theorem admit_commits (reg : Reg) (S Δ : CSchema) (P I : List Fact) (S' : CSche
         Finiteness.Sub (stepSpec S'.rules Q') Q' → Finiteness.Sub (extPop S Δ P I) Q') ∧
       Finiteness.Sub (stepSpec S'.rules (extPop S Δ P I)) (extPop S Δ P I) ∧
       validSpec S (extPop S Δ P I) = true ∧ validSpec Δ (extPop S Δ P I) = true ∧
-      ucViol S' (extPop S Δ P I) = [] ∧ mcViol S' (extPop S Δ P I) = [] ∧
+      ucViol S' (extPop S Δ P I) = [] ∧ mcViol S' (extPop S Δ P I) = [] ∧ testViol S' (extPop S Δ P I) = [] ∧
       (∀ e c, Den dedupTable reg (reprF S' 0 e c).toV (popObj (extPop S Δ P I)).toV =
         some (reprSpec S' 0 e c (extPop S Δ P I)).toV) ∧
       (NoDesign S.rules → NoDesign Δ.rules →
@@ -517,7 +547,7 @@ theorem admit_commits (reg : Reg) (S Δ : CSchema) (P I : List Fact) (S' : CSche
   split at ha
   · rename_i hab; injection ha with ha; subst ha
     simp only [admitB, Bool.and_eq_true] at hab
-    obtain ⟨⟨⟨⟨hw, hf⟩, hbn⟩, hv⟩, hvf⟩ := hab
+    obtain ⟨⟨⟨⟨⟨hw, hj⟩, hf⟩, hbn⟩, hv⟩, hvf⟩ := hab
     have hok := (Join.deniedFixedB_iff _).mp hf
     have h := (binOnB_iff _ _).mp hbn
     have hW := (wfB_iff _).mp hw
@@ -529,7 +559,8 @@ theorem admit_commits (reg : Reg) (S Δ : CSchema) (P I : List Fact) (S' : CSche
     rw [hv] at hsd
     have hb := (Bool.and_eq_true _ _).mp hsd.symm
     have hvi := (valid_iff _ _).mp hv
-    refine ⟨rfl, hWΔ, hW, hok, ?_, hl.1, hl.2.2.1, hl.2.1, hb.1, hb.2, hvi.1, hvi.2,
+    refine ⟨rfl, hWΔ, hW, hok, (joinsWFB_iff _).mp hj, ?_, hl.1, hl.2.2.1, hl.2.1, hb.1, hb.2, hvi.1,
+      hvi.2.1, hvi.2.2,
       fun e c => represent_mu reg _ hW 0 e c _ (closeN_binOn _ hW.2.2 _ _ h),
       fun hS hΔ e c t ht => extend_keeps_links S Δ P I hW.2.2 hok hS hΔ c e t ht,
       fun hg => ⟨(grantRows_close _ _ hg).1, (grantRows_close _ _ hg).2, fun c => mayRead_close _ _ hg c⟩⟩
