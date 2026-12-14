@@ -192,14 +192,55 @@ partial def stripComments (text : String) : String :=
       | [] => "\n\n")
 
 
+/-- The mark a semi-derived fact type's sentence ends in once derivedMark has moved it before the period. -/
+def semiMark : String := " +"
+
+/-- A sentence with its semi-derived mark taken off. -/
+def semiBase (s : String) : String :=
+  if s.endsWith semiMark then String.ofList (s.toList.take (s.length - semiMark.length)) else s
+
+/-- The derived declaration a semi-derived fact type's asserted one is read with: a fact type declared both asserted
+and derived, over which the core compiles neither a rule nor a test. -/
+def derivedTwin : Obj → Option Obj
+  | .factType r false => some (.factType r true)
+  | .readings r as false => some (.readings r as true)
+  | _ => none
+
+/-- The reading a rule's consequent is said in. -/
+def consequentOf : Obj → Option Verbalization.BReading
+  | .rule _ c _ => some c
+  | .drule _ c _ => some c.r
+  | _ => none
+
+/-- The reading a fact type is declared in, given a reading of it: the reading itself where a sentence declares it, or
+the declared reading of the first alternate it is whose roles it permutes, as Join.resolve reads it. -/
+def primaryOf (ds : List Verbalization.BReading) (as : List (Verbalization.BReading × Verbalization.BReading))
+    (c : Verbalization.BReading) : Option Verbalization.BReading :=
+  if ds.contains c then some c
+  else (as.find? fun pa => pa.2 == c && ds.contains pa.1 && (Core.Join.permOf pa.1 pa.2).isSome).map (·.1)
+
+/-- A declaration read where a rule marks the fact type fully derived: a sentence declaring one of those fact types
+asserted declares it derived. -/
+def fullyDerived (fs : List Verbalization.BReading) : Obj → Obj
+  | .factType r false => .factType r (fs.contains r)
+  | .readings r as false => .readings r as (fs.contains r)
+  | o => o
+
 /-- A fact type's derivation mark is written after its period, at the end of its line: "A has B. *" (derived) or "**"
-(derived and stored) is moved before the period, where the parser reads it as derived; "+" (partially derived: its
-facts may also be asserted) is dropped, so the fact type reads as asserted and no rule over it is derived only. -/
+(derived and stored) is moved before the period, where the parser reads it as derived; "+" or "++" (semi-derived, and
+semi-derived and stored: its facts are those entered together with those its rules derive) is moved before the period
+as semiMark, and the sentence is read as declaring the fact type both asserted and derived (derivedTwin). A rule written
+with a derivation mark at its start (`* A R B iff …`, `+ A R B if …`, the derivation patterns of the metamodel's
+verbalization) marks the fact type its consequent names: fully derived, each sentence declaring it asserted is read as
+declaring it derived (fullyDerived); semi-derived, it is declared asserted and derived besides. A fact type marked
+semi-derived anywhere is declared both, whatever else marks it: its facts may be entered, so no rule derives it
+alone. -/
 def derivedMark (t : String) : String :=
   let cut (m : String) := String.ofList (t.toList.take (t.length - m.length - 2))
   if t.endsWith ". **" then cut "**" ++ " *."
   else if t.endsWith ". *" then cut "*" ++ " *."
-  else if t.endsWith ". +" then cut "+" ++ "."
+  else if t.endsWith ". ++" then cut "++" ++ semiMark ++ "."
+  else if t.endsWith ". +" then cut "+" ++ semiMark ++ "."
   else t
 
 /-- The sentences of a markdown file: its prose outside code fences, headings, tables and comments, joined by
@@ -244,12 +285,13 @@ def sentences (text0 : String) : List String := Id.run do
     if !sent.isEmpty then out := out.push sent
   return out.toList
 
-/-- A sentence's raw items, with a leading derivation mark ("*" or "+") taken off. -/
-def body (s : String) : Bool × List Raw :=
+/-- A sentence's derivation mark at its start ("*", "**", "+" or "++", or none, the empty string) and its raw
+items with its leading marks, those and a list item's, taken off. -/
+def body (s : String) : String × List Raw :=
   let marks := ["*", "**", "++", "+", "-->", "-"]
   let r := rawLex s.toList
   let m := r.takeWhile fun | .w t => marks.contains t | _ => false
-  (m.any fun | .w t => t != "-->" && t != "-" | _ => false, r.drop m.length)
+  ((m.filterMap fun | .w t => if t != "-->" && t != "-" then some t else none | _ => none).headD "", r.drop m.length)
 
 def kind : Obj → String
   | .entityType .. => "entity type"
@@ -319,10 +361,10 @@ open Census in
 def main (args : List String) : IO UInt32 := do
   let mut files : Array System.FilePath := #[]
   for a in args do files := files ++ (← mdFiles a)
-  let mut sents : Array (String × Bool × List Tok) := #[]
+  let mut sents : Array (String × String × List Tok) := #[]
   for f in files do
     for s in sentences (← IO.FS.readFile f) do
-      let (m, raw) := body s
+      let (m, raw) := body (semiBase s)
       sents := sents.push (s, m, toks {} raw)
   let vocab : List Words := (sents.toList.flatMap fun (_, _, ts) => nouns ts).filter (!·.isEmpty) |>.eraseDups
   let S := Verbalization.vocabulary vocab
@@ -334,12 +376,32 @@ def main (args : List String) : IO UInt32 := do
   let dump ← IO.getEnv "CENSUS_DUMP"
   let mut dumped : Array String := #[]
   let mut said : Array (String × Verbalization.Obj) := #[]
+  let mut twins : Array Obj := #[]
+  let mut full : Array Verbalization.BReading := #[]
+  let mut semi : Array Verbalization.BReading := #[]
   for (s, m, ts) in sents do
     match Verbalization.parse S ts with
-    | some o => ok := bump ok (kind o) s; objs := objs.push o; said := said.push (s, o)
+    | some o =>
+      ok := bump ok (kind o) s; objs := objs.push o; said := said.push (s, o)
+      if s.endsWith semiMark then twins := twins ++ (derivedTwin o).toArray
+      if m == "*" || m == "**" then full := full ++ (consequentOf o).toArray
+      if m == "+" || m == "++" then semi := semi ++ (consequentOf o).toArray
     | none =>
-      bad := bump bad (shape ts m) s
-      if dump == some (shape ts m) || dump == some "all" then dumped := dumped.push s
+      bad := bump bad (shape ts (m != "")) s
+      if dump == some (shape ts (m != "")) || dump == some "all" then dumped := dumped.push s
+  -- a fact type marked semi-derived anywhere is declared both asserted and derived, and one marked fully derived and
+  -- nowhere semi-derived has its declarations read derived where they stand; a declaration added comes after every
+  -- other, so it names no fact type and moves no other's name
+  let ds0 := Core.declared objs.toList
+  let as0 := Core.altsOf objs.toList
+  let ss := (semi.filterMap (primaryOf ds0 as0)).toList
+  let sp := ss ++ twins.toList.filterMap fun
+    | .factType r _ => some r
+    | .readings r _ _ => some r
+    | _ => none
+  let fs := (full.filterMap (primaryOf ds0 as0)).toList.filter (!sp.contains ·)
+  objs := objs.map (fullyDerived fs) ++ twins ++
+    (ss.flatMap fun d => [Obj.factType d false, Obj.factType d true]).toArray
   if timed then IO.eprintln s!"parse {(← IO.monoMsNow) - t0} ms"
   let sch := Core.schemaOfFast objs.toList
   let nOk := ok.fold (fun n _ v => n + v.1) 0
@@ -352,8 +414,9 @@ def main (args : List String) : IO UInt32 := do
   IO.println "\nrefused, by shape (an example of each):"
   for (k, n, e) in bad.toList.toArray.qsort (fun a b => a.2.1 > b.2.1) do
     IO.println s!"  {n}\t{k}\n\t\t{e.take 160}"
-  IO.println s!"\ncompiled by the core: {sch.ucs.length} uniqueness, {sch.mcs.length} mandatory, {sch.rules.length} join rules"
-  let ar := (Core.declared objs.toList).map fun r => r.mids.length + 1
+  IO.println (s!"\ncompiled by the core: {sch.ucs.length} uniqueness, {sch.mcs.length} mandatory, " ++
+    s!"{sch.rules.length} join rules, {sch.tests.length} membership tests")
+  let ar := (Core.declared objs.toList).eraseDups.map fun r => r.mids.length + 1
   IO.println s!"declared fact types by arity: {(List.range 6).map fun k => (k, (ar.filter (· == k)).length)}, more {(ar.filter (· > 5)).length}"
   if timed then IO.eprintln s!"schema {(← IO.monoMsNow) - t0} ms"
   let drs := objs.toList.filter fun o => match o with | .drule .. => true | _ => false
@@ -371,6 +434,11 @@ def main (args : List String) : IO UInt32 := do
   let sr := sch.rules
   let srNeg := sr.filter fun r => !Core.Join.positiveB r
   IO.println s!"the core's join rules: {sr.length - srNeg.length} with every leg said, {srNeg.length} with a denied leg over a fact type no rule derives"
+  let fw := drs.filter fun o => match o, Core.Join.jruleOf objs.toList o with
+    | .drule _ c _, some (_, r) => Core.assertedOnlyD ds as dk c.r && Core.testable r
+    | _, _ => false
+  IO.println (s!"the core's membership tests: {fw.length} of rules whose consequent is declared asserted only, " ++
+    s!"{sch.tests.length - fw.length} of an equality's converse")
   let unf := Core.unfixedIn ds as objs.toList
   let pre := objs.toList.flatMap (Core.ruleOfD ds as dk objs.toList)
   let left := pre.filter fun r => r.legs.any fun l => l.neg && (unf.contains l.ft || pre.any (·.head == l.ft))

@@ -602,6 +602,23 @@ theorem joinsWF_saidFirst {S : CSchema} (h : JoinsWF S) {q : Join.JRule} (hq : q
   · simpa using (List.mem_filter.mp hl').2
   · simpa using (List.mem_filter.mp hl').2
 
+/-- A join said first with some said and denied legs lists its said legs first, and they bind each variable its
+consequent or a comparison reads: the condition JoinsWF asks of a test. -/
+theorem saidFirst_testWF {q : Join.JRule} {s d : List Join.Leg} (h : SaidFirst q s d) :
+    Join.saidFirst q.legs = q.legs ∧ Join.Safe { q with legs := q.legs.filter (!·.neg) } := by
+  obtain ⟨hl, hs, hd, hsafe⟩ := h
+  have h1 : q.legs.filter (!·.neg) = s := by
+    rw [hl, List.filter_append, List.filter_eq_self.mpr fun l hl' => by simp [hs l hl'],
+      List.filter_eq_nil_iff.mpr fun l hl' => by simp [hd l hl'], List.append_nil]
+  have h2 : q.legs.filter (·.neg) = d := by
+    rw [hl, List.filter_append, List.filter_eq_nil_iff.mpr fun l hl' => by simp [hs l hl'],
+      List.filter_eq_self.mpr fun l hl' => by simp [hd l hl'], List.nil_append]
+  refine ⟨?_, ?_⟩
+  · show q.legs.filter (!·.neg) ++ q.legs.filter (·.neg) = q.legs
+    rw [h1, h2, hl]
+  · rw [h1]
+    exact hsafe
+
 /-- A said-first join answers the same bindings whatever the order of its said legs and of its denied legs, so the
 facts of a schema population, which name a join's legs in no order, give a test one set of bindings. -/
 theorem derive_perm {P : List Fact} {q q' : Join.JRule} {s d s' d' : List Join.Leg}

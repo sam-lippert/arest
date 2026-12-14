@@ -1,5 +1,6 @@
 import LambdaHost.Core.Root
 import LambdaHost.Core.Join
+import LambdaHost.Core.Families
 /-
 AN APP IS DERIVED FROM READINGS. The results the central theorem gathers (Core.app_from_facts) are stated of the schema
 an accepted schema population reads; this module is the step before, from sentences. A sentence is parsed by Proposition
@@ -24,9 +25,9 @@ one said in the same order being read as the inverse too; where a noun repeats i
 do not say which of that noun's roles each of the alternate's is, and no placement is made (permOf_unsettled). A reading
 that is two fact types', as no well-formed schema's is, speaks of the one it declares, or else of the first it is an
 alternate of in which its roles are placed. Of the families Proposition 1 admits, the core compiles the alethic
-sentences of three, each only where the readings it names are declared, as the reading a fact type is declared in or as
-an alternate whose roles are placed, and the fact type it constrains or derives is binary, and the rest contribute
-nothing to the app here:
+sentences of four, each only where the readings it names are declared, as the reading a fact type is declared in or as
+an alternate whose roles are placed, and the fact type a uniqueness or a mandatory constrains or a rule derives is
+binary, and the rest contribute nothing to the app here:
   - uniqueness: `Each A pred at most one B` and `Each A pred exactly one B`, and a frequency whose most is one
     (`at least 0 and at most 1`, `at least 1 and at most 1`), span the reading's first role: the fact type's first where
     the sentence is said in the reading the fact type is declared in, and where it is said in an alternate, the role the
@@ -44,15 +45,29 @@ nothing to the app here:
     order. Of those rules, the ones kept are those with no leg over an object type's population and whose denied
     antecedents each read a fact type no alethic rule concludes and no sentence declares derived (keepFixed), so what a
     rule denies is the population's while the rules run and the rules' model is theirs. `if` and `if and only if` derive
-    alike.
-The schema holds the constraints and rules these give and no others (mem_ucs, mem_mcs, mem_ruleOf, mem_rules): the
-quantifiers that say a uniqueness and a mandatory are those above (uniqQ_iff, mandQ_iff); a uniqueness or mandatory said
-in the reading a fact type is declared in constrains its first role (resolve_declared); the roles a mandatory's noun
-plays are those the asserted binary fact types give it (mem_played); a rule over bare nouns compiles to the chained rule
-where its readings name fact types, its consequent's declared derived only, and its nouns chain (chainRule_of,
-chain_iff); a bound rule compiles to the join its atoms say (Join.jruleOf_spec, Join.atomLeg_spec, Join.argsOf_var),
-kept where its consequent's fact type is declared derived only (derivedOnly_iff) and the join has a binary consequent
-and no leg over an object type's population (roundJoin_iff); a fact type is declared derived only where a sentence
+    alike;
+  - membership: an alethic rule bound to its variables whose consequent's fact type is declared asserted only, compiled
+    to a join as a derived one's is, is a subset (`if`) or an equality (`if and only if`) constraint, which rejects
+    rather than fills. Where neither its consequent nor any leg reads an object type's population (factLegs), its test
+    is the join with its consequent denied, answering each binding of its said antecedents' variables under which its
+    said antecedents hold, no denied one does and its consequent does not, a variable no said antecedent binds read
+    inside the one denial that reads it (testOfJ, mem_testOfJ), kept where every variable of its comparisons occurs in a
+    said antecedent and no two of the legs it denies, its consequent among them, share a variable no said antecedent
+    binds (testable). An equality's converse is a test for each antecedent, the consequent said with that antecedent in
+    the opposite polarity, and one for each comparison, the consequent said with its complement, where no two
+    antecedents share a variable the consequent does not hold and every variable of its comparisons is the consequent's
+    (converseTests).
+The schema holds the constraints, rules and tests these give and no others (mem_ucs, mem_mcs, mem_ruleOf, mem_rules,
+mem_tests): the quantifiers that say a uniqueness and a mandatory are those above (uniqQ_iff, mandQ_iff); a uniqueness
+or mandatory said in the reading a fact type is declared in constrains its first role (resolve_declared); the roles a
+mandatory's noun plays are those the asserted binary fact types give it (mem_played); a rule over bare nouns compiles to
+the chained rule where its readings name fact types, its consequent's declared derived only, and its nouns chain
+(chainRule_of, chain_iff); a bound rule compiles to the join its atoms say (Join.jruleOf_spec, Join.atomLeg_spec,
+Join.argsOf_var), kept where its consequent's fact type is declared derived only (derivedOnly_iff) and the join has a
+binary consequent and no leg over an object type's population (roundJoin_iff), and to its test where its consequent's
+fact type is declared asserted only (assertedOnly_iff, assertedOnlyIn_iff), neither its consequent nor any leg reads an
+object type's population (factLegs_iff) and the test is one the core checks (testable_iff, mem_testOfJ), and an equality
+to its converse's tests where they are tests (mem_converseTests); a fact type is declared derived only where a sentence
 declaring it declares it derived and none declares it asserted (derivedOnlyIn_iff); and the fact types a kept rule's
 denied legs may not read are those an alethic rule concludes or a sentence declares derived (mem_unfixed). Of a
 frequency only the uniqueness or mandatory it implies is compiled (uniqQ_iff, mandQ_iff), not its counts, and one of at
@@ -60,11 +75,13 @@ most zero, or whose least exceeds its most, implies no uniqueness. A sentence in
 declares, other than a bound rule's antecedent comparing two values, as the reading a fact type is declared in or as an
 alternate whose roles are placed (a quantifier over a reading whose role binds a hyphened adjective among them, which
 Proposition 1 does not cover either), a deontic sentence (a deontic rule among them), a ring, a value, subtype or choice
-constraint, a rule over bare nouns of other shape, a rule over an asserted consequent (a subset or equality constraint
-that rejects rather than fills), a rule with a leg over an object type's population, a rule denying a fact type an
-alethic rule concludes or a sentence declares derived, and a constraint over, or a rule concluding, a fact type that is
-not binary are not compiled by the core: they give the schema nothing, so no result the central theorem gathers speaks
-of them.
+constraint, a rule over bare nouns of other shape, a rule over bare nouns whose consequent is asserted, a rule whose
+consequent's fact type is declared both asserted and derived, as a semi-derived one is, the converse of an equality two
+of whose antecedents share a variable its consequent does not hold or one of whose comparisons reads one, a rule or test
+with a leg over an object type's population, a test comparing a variable no said antecedent binds or two of whose denied
+legs, its consequent among them, share one, a rule denying a fact type an alethic rule concludes or a sentence declares
+derived, and a uniqueness or mandatory constraint over, or a rule deriving, a fact type that is not binary are not
+compiled by the core: they give the schema nothing, so no result the central theorem gathers speaks of them.
 -/
 namespace Core
 open Mu Algebra
@@ -791,6 +808,47 @@ theorem derivedOnly_iff {objs : List Verbalization.Obj} {c : BReading} :
     rw [hres] at h
     cases h
 
+/-- Whether a fact type is declared asserted only: some sentence declares it asserted and none declares it derived. -/
+def assertedOnlyIn (dk : List (String × Bool)) (k : String) : Bool := dk.contains (k, false) && !dk.contains (k, true)
+
+/-- Whether the fact type a reading says, as the reading it is declared in or as an alternate, is declared asserted
+only. -/
+def assertedOnly (objs : List Verbalization.Obj) (c : BReading) : Bool :=
+  match Join.resolve objs c with
+  | some (k, _) => assertedOnlyIn (declsOf objs) k
+  | none => false
+
+/-- A fact type is declared asserted only where a sentence declaring it declares it asserted and none declares it
+derived. -/
+theorem assertedOnlyIn_iff {objs : List Verbalization.Obj} {k : String} :
+    assertedOnlyIn (declsOf objs) k = true ↔
+      (∃ r, ftKey objs r = some k ∧ (Verbalization.Obj.factType r false ∈ objs ∨
+        ∃ as, Verbalization.Obj.readings r as false ∈ objs)) ∧
+      ¬ ∃ r, ftKey objs r = some k ∧ (Verbalization.Obj.factType r true ∈ objs ∨
+        ∃ as, Verbalization.Obj.readings r as true ∈ objs) := by
+  rw [← mem_decls, ← mem_decls]
+  simp [assertedOnlyIn]
+
+/-- The fact type a reading says is declared asserted only where the reading names a fact type, as the reading it is
+declared in or as an alternate, that is declared asserted only. -/
+theorem assertedOnly_iff {objs : List Verbalization.Obj} {c : BReading} :
+    assertedOnly objs c = true ↔
+      ∃ k pq, Join.resolve objs c = some (k, pq) ∧ assertedOnlyIn (declsOf objs) k = true := by
+  unfold assertedOnly
+  split
+  · rename_i k pq hres
+    constructor
+    · intro h; exact ⟨k, pq, hres, h⟩
+    · rintro ⟨k', pq', hres', h⟩
+      rw [hres] at hres'
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj hres')
+      exact h
+  · rename_i hres
+    simp only [Bool.false_eq_true, false_iff]
+    rintro ⟨k, pq, h, -⟩
+    rw [hres] at h
+    cases h
+
 /-- A compiled join the core's round runs: a binary consequent, and no leg over an object type's population, which a
 population holds no facts of (Join.typeKey); its comparisons are tests on the rows the legs join (JoinForm.passF). Each
 other leg reads a declared fact type with one argument for each of its roles, at whatever arity it is declared; a fact
@@ -1134,11 +1192,69 @@ theorem keepFixed_fixed (U : List String) (C : List Join.JRule) : Join.DeniedFix
   simp only [hn, Bool.not_true, Bool.false_or, Bool.and_eq_true, List.all_eq_true, bne_iff_ne, ne_eq] at h
   exact h.2 r' (mem_keepFixed hr') heq
 
+/-! ### Membership tests: rules over fact types declared asserted only -/
+
+/-- The variables a join's said legs bind. -/
+def saidVars (r : Join.JRule) : List Nat := (r.legs.filter fun l => !l.neg).flatMap fun l => Join.vars l.args
+
+/-- The consequent of a rule as a leg, said or denied. -/
+def consLeg (r : Join.JRule) (neg : Bool) : Join.Leg := { ft := r.head, args := r.out, neg := neg }
+
+/-- The legs a rule's test denies: the rule's denied legs, then its consequent. -/
+def deniedLegs (r : Join.JRule) : List Join.Leg := r.legs.filter (·.neg) ++ [consLeg r true]
+
+/-- Whether neither a join's consequent nor a leg reads an object type's population (Join.typeKey), which the
+population holds no facts of, so that a said leg over one would never match and a denied one never exclude. -/
+def factLegs (r : Join.JRule) : Bool := !r.head.startsWith "OT " && r.legs.all fun l => !l.ft.startsWith "OT "
+
+/-- A rule the core checks as a test: neither its consequent nor any leg over an object type's population (factLegs);
+every variable of its comparisons occurs in a said leg; and no two of the legs its test denies share a variable no said
+leg binds. A variable no said leg binds is read inside the one denial that reads it, as some instance; shared by two, it
+would be read in each apart, where the sentence speaks of one instance
+(`Person has some Badge if Person is a member and it is not true that that Badge is revoked`) or of each
+(`A has C if it is not true that A has B`). -/
+def testable (r : Join.JRule) : Bool :=
+  factLegs r && (r.cmps.all fun c => (Join.vars [c.a, c.b]).all fun i => (saidVars r).contains i) &&
+    decide ((deniedLegs r).Pairwise fun l₁ l₂ => ∀ i ∈ Join.vars l₁.args, i ∈ Join.vars l₂.args → i ∈ saidVars r)
+
+/-- A rule whose consequent's fact type is declared asserted only, as its test: the rule's legs and comparisons with its
+consequent denied, answering each binding of its said legs' variables under which its said antecedents hold, no denied
+one does and its consequent does not, a variable no said leg binds read inside the one denial that reads it. -/
+def testOfJ (r : Join.JRule) : Join.JRule :=
+  { head := r.head, out := (saidVars r).eraseDups.map .var, legs := r.legs ++ [consLeg r true], cmps := r.cmps }
+
+/-- An equality's converse as tests, where no two of its legs share a variable its consequent does not hold and every
+variable of its comparisons is its consequent's: the converse, the consequent implying each leg and each comparison, a
+leg's own variables read inside it, is a test for each leg, the consequent said with that leg in the opposite polarity,
+and for each comparison, the consequent said with its complement, each answering the consequent's binding. -/
+def converseTests (r : Join.JRule) : List Join.JRule :=
+  let out := (Join.vars r.out).eraseDups.map .var
+  if decide (r.legs.Pairwise fun l₁ l₂ => ∀ i ∈ Join.vars l₁.args, i ∈ Join.vars l₂.args → i ∈ Join.vars r.out) &&
+      r.cmps.all (fun c => (Join.vars [c.a, c.b]).all fun i => (Join.vars r.out).contains i) then
+    (r.legs.map fun l => { head := r.head, out := out, legs := [consLeg r false, { l with neg := !l.neg }] }) ++
+      r.cmps.map fun c => { head := r.head, out := out, legs := [consLeg r false], cmps := [{ c with op := c.op.not }] }
+  else []
+
+/-- The tests a sentence compiles to: for a rule bound to its variables whose join compiles (Join.jruleOf_spec), whose
+consequent's fact type is declared asserted only (assertedOnly) and neither whose consequent nor any of whose legs is
+over an object type's population (factLegs), its test where the core checks it (testable), and for an iff, its
+converse's. -/
+def testsOf (objs : List Verbalization.Obj) : Verbalization.Obj → List Join.JRule
+  | o@(.drule i c _) =>
+    match Join.jruleOf objs o with
+    | some (_, r) =>
+      if assertedOnly objs c.r && factLegs r then
+        (if testable r then [testOfJ r] else []) ++ (if i then converseTests r else [])
+      else []
+    | none => []
+  | _ => []
+
 /-- The schema the objects parsed say. -/
 def schemaOf (objs : List Verbalization.Obj) : CSchema where
   ucs := objs.flatMap (ucOf objs)
   mcs := objs.flatMap (mcOf objs)
   rules := keepFixed (unfixedIn (declared objs) (altsOf objs) objs) (objs.flatMap (ruleOf objs))
+  tests := objs.flatMap (testsOf objs)
 
 /-- The schema's uniqueness constraints are the sentences': a uniqueness sentence's, where its reading names a fact
 type, on the role its reading's first role is, and a combination sentence's, where its binary reading names a fact type
@@ -1246,6 +1362,193 @@ theorem mem_rules {objs : List Verbalization.Obj} {r : Join.JRule} :
   intro _
   cases l.neg <;> simp <;>
     exact fun _ => ⟨fun h r' x hx hr => h x hx r' hr, fun h x hx r' hr => h r' x hx hr⟩
+
+/-! ### The tests the sentences give -/
+
+/-- A variable is a said leg's exactly where some said leg's arguments hold it. -/
+theorem mem_saidVars {r : Join.JRule} {i : Nat} :
+    i ∈ saidVars r ↔ ∃ l ∈ r.legs, l.neg = false ∧ i ∈ Join.vars l.args := by
+  simp [saidVars, List.mem_flatMap, List.mem_filter, and_assoc]
+
+/-- No leg of a join is over an object type's population where neither its consequent nor a leg reads one. -/
+theorem factLegs_iff {r : Join.JRule} :
+    factLegs r = true ↔ (∀ n, r.head ≠ Join.typeKey n) ∧ ∀ l ∈ r.legs, ∀ n, l.ft ≠ Join.typeKey n := by
+  have hk : ∀ s : String, (!s.startsWith "OT ") = true ↔ ∀ n, s ≠ Join.typeKey n := by
+    intro s
+    rw [Bool.not_eq_true', ← Bool.not_eq_true, startsWith_typeKey]
+    simp only [not_exists, ne_eq]
+  simp only [factLegs, Bool.and_eq_true, List.all_eq_true, hk]
+
+/-- The core checks a rule as a test where neither its consequent nor any leg is over an object type's population, every
+variable of its comparisons is a said leg's, and every variable two of the legs its test denies share is a said leg's.
+-/
+theorem testable_iff {r : Join.JRule} :
+    testable r = true ↔ factLegs r = true ∧ (∀ c ∈ r.cmps, ∀ i ∈ Join.vars [c.a, c.b], i ∈ saidVars r) ∧
+      (deniedLegs r).Pairwise fun l₁ l₂ => ∀ i ∈ Join.vars l₁.args, i ∈ Join.vars l₂.args → i ∈ saidVars r := by
+  simp only [testable, Bool.and_eq_true, List.all_eq_true, List.contains_iff_mem, decide_eq_true_eq, and_assoc]
+
+/-- A bound rule's join lists its said legs first (Join.jruleOf_spec). -/
+theorem jruleOf_saidFirst {objs : List Verbalization.Obj} {i : Bool} {c : Verbalization.Atom}
+    {as : List (Bool × Verbalization.Atom)} {b : Bool} {r : Join.JRule}
+    (h : Join.jruleOf objs (.drule i c as) = some (b, r)) : Join.saidFirst r.legs = r.legs := by
+  obtain ⟨-, -, ⟨legs, -, hl⟩, -⟩ := Join.jruleOf_spec.mp h
+  rw [hl]
+  exact Join.saidFirst_saidFirst legs
+
+theorem mem_testsOf {objs : List Verbalization.Obj} {t : Join.JRule} :
+    t ∈ objs.flatMap (testsOf objs) ↔
+      ∃ i c as b r, Verbalization.Obj.drule i c as ∈ objs ∧ Join.jruleOf objs (.drule i c as) = some (b, r) ∧
+        assertedOnly objs c.r = true ∧ factLegs r = true ∧
+          ((testable r = true ∧ t = testOfJ r) ∨ (i = true ∧ t ∈ converseTests r)) := by
+  simp only [List.mem_flatMap]
+  constructor
+  · rintro ⟨o, ho, ht⟩
+    unfold testsOf at ht
+    split at ht
+    · split at ht
+      · rename_i hj
+        split at ht
+        · rename_i hc
+          simp only [Bool.and_eq_true] at hc
+          refine ⟨_, _, _, _, _, ho, hj, hc.1, hc.2, ?_⟩
+          rcases List.mem_append.mp ht with ht | ht
+          · split at ht
+            · exact .inl ⟨by assumption, List.mem_singleton.mp ht⟩
+            · cases ht
+          · split at ht
+            · exact .inr ⟨by assumption, ht⟩
+            · cases ht
+        · cases ht
+      · cases ht
+    · cases ht
+  · rintro ⟨i, c, as, b, r, ho, hj, hd, hf, hm⟩
+    refine ⟨_, ho, ?_⟩
+    simp only [testsOf, hj, hd, hf, Bool.and_self, ↓reduceIte, List.mem_append]
+    rcases hm with ⟨ht, rfl⟩ | ⟨rfl, hm⟩
+    · exact .inl (by simp [ht])
+    · exact .inr (by simpa using hm)
+
+/-- A rule's test reads as Definition 6 reads a subset: its said legs first, its denied legs and its consequent denied
+after them. -/
+theorem testOfJ_saidFirst {r : Join.JRule} (hs : Join.saidFirst r.legs = r.legs) (ht : testable r = true) :
+    SaidFirst (testOfJ r) (r.legs.filter fun l => !l.neg) (r.legs.filter (·.neg) ++ [consLeg r true]) := by
+  obtain ⟨-, hcm, -⟩ := testable_iff.mp ht
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  · show r.legs ++ [consLeg r true] = _
+    conv => lhs; rw [← hs]
+    simp [Join.saidFirst]
+  · intro l hl; simpa using (List.mem_filter.mp hl).2
+  · intro l hl
+    rcases List.mem_append.mp hl with hl | hl
+    · exact (List.mem_filter.mp hl).2
+    · simp at hl; subst hl; rfl
+  · intro i hi
+    simp only [testOfJ, Join.vars, List.filterMap_map, List.mem_filterMap, List.mem_eraseDups] at hi
+    simpa [saidVars, List.mem_flatMap] using hi
+  · intro c hc i hi
+    simpa [saidVars, List.mem_flatMap] using hcm c hc i hi
+
+/-- What a rule's test answers: each binding of its said legs' variables under which its said antecedents are facts, no
+assignment agreeing with it on their variables makes a denied antecedent a fact or its consequent one, and its
+comparisons hold. -/
+theorem mem_testOfJ {P : List Fact} {r : Join.JRule} (hs : Join.saidFirst r.legs = r.legs) (ht : testable r = true)
+    (f : Fact) :
+    f ∈ Join.derive P (testOfJ r) ↔ ∃ σ : Nat → String,
+      (∀ l ∈ r.legs, l.neg = false → (l.ft, l.args.map (Join.ev σ)) ∈ P) ∧
+      (∀ τ : Nat → String, (∀ i ∈ saidVars r, τ i = σ i) →
+        (∀ l ∈ r.legs, l.neg = true → (l.ft, l.args.map (Join.ev τ)) ∉ P) ∧ (r.head, r.out.map (Join.ev τ)) ∉ P) ∧
+      (∀ c ∈ r.cmps, Join.holds c.op (Join.ev σ c.a) (Join.ev σ c.b) = true) ∧
+      f = (r.head, (saidVars r).eraseDups.map fun i => σ i) := by
+  rw [mem_derive_saidFirst (testOfJ_saidFirst hs ht)]
+  have hag : ∀ σ τ : Nat → String, (∀ l' ∈ r.legs.filter (fun l => !l.neg), ∀ i ∈ Join.vars l'.args, τ i = σ i) ↔
+      ∀ i ∈ saidVars r, τ i = σ i := by
+    intro σ τ
+    simp only [saidVars, List.mem_flatMap]
+    exact ⟨fun h i ⟨l, hl, hi⟩ => h l hl i hi, fun h l hl i hi => h i ⟨l, hl, hi⟩⟩
+  apply exists_congr
+  intro σ
+  simp only [hag]
+  apply and_congr
+  · simp only [List.mem_filter, Bool.not_eq_true']
+    exact ⟨fun h l hl hn => h l ⟨hl, hn⟩, fun h l ⟨hl, hn⟩ => h l hl hn⟩
+  apply and_congr
+  · simp only [List.mem_append, List.mem_filter, List.mem_singleton]
+    constructor
+    · intro h τ hτ
+      exact ⟨fun l hl hn => h l (.inl ⟨hl, hn⟩) τ hτ, by simpa [consLeg] using h _ (.inr rfl) τ hτ⟩
+    · rintro h l (⟨hl, hn⟩ | rfl) τ hτ
+      · exact (h τ hτ).1 l hl hn
+      · simpa [consLeg] using (h τ hτ).2
+  apply and_congr Iff.rfl
+  have ho : (testOfJ r).out.map (Join.ev σ) = (saidVars r).eraseDups.map fun i => σ i := by
+    simp only [testOfJ, List.map_map]
+    rfl
+  rw [ho]
+  exact Iff.rfl
+
+/-- An equality's converse tests: where no two of its legs share a variable its consequent does not hold and every
+variable of its comparisons is a consequent's, for each leg the consequent said with the leg in the opposite polarity,
+and for each comparison the consequent said with its complement, each answering the consequent's variables. -/
+theorem mem_converseTests {r t : Join.JRule} :
+    t ∈ converseTests r ↔
+      (r.legs.Pairwise fun l₁ l₂ => ∀ i ∈ Join.vars l₁.args, i ∈ Join.vars l₂.args → i ∈ Join.vars r.out) ∧
+      (∀ c ∈ r.cmps, ∀ i ∈ Join.vars [c.a, c.b], i ∈ Join.vars r.out) ∧
+      ((∃ l ∈ r.legs, t =
+          { head := r.head, out := (Join.vars r.out).eraseDups.map .var,
+            legs := [consLeg r false, { l with neg := !l.neg }] }) ∨
+        ∃ c ∈ r.cmps, t =
+          { head := r.head, out := (Join.vars r.out).eraseDups.map .var, legs := [consLeg r false],
+            cmps := [{ c with op := c.op.not }] }) := by
+  unfold converseTests
+  split
+  · rename_i h
+    simp only [Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true, List.contains_iff_mem] at h
+    refine ⟨fun hm => ⟨h.1, h.2, ?_⟩, fun ⟨_, _, hm⟩ => ?_⟩
+    · rcases List.mem_append.mp hm with hm | hm
+      · obtain ⟨l, hl, rfl⟩ := List.mem_map.mp hm
+        exact .inl ⟨l, hl, rfl⟩
+      · obtain ⟨c, hc, rfl⟩ := List.mem_map.mp hm
+        exact .inr ⟨c, hc, rfl⟩
+    · rcases hm with ⟨l, hl, rfl⟩ | ⟨c, hc, rfl⟩
+      · exact List.mem_append_left _ (List.mem_map.mpr ⟨l, hl, rfl⟩)
+      · exact List.mem_append_right _ (List.mem_map.mpr ⟨c, hc, rfl⟩)
+  · rename_i h
+    simp only [Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true, List.contains_iff_mem] at h
+    simp only [List.not_mem_nil, false_iff]
+    rintro ⟨h1, h2, -⟩
+    exact h ⟨h1, h2⟩
+
+/-- Each converse test reads as Definition 6 reads a test: the consequent said first, then the antecedent leg said
+where it is denied in the rule, or denied where it is said. -/
+theorem converse_saidFirst {r t : Join.JRule} (ht : t ∈ converseTests r) :
+    ∃ said denied, SaidFirst t said denied := by
+  obtain ⟨-, hc, hl | ⟨c, hcm, rfl⟩⟩ := mem_converseTests.mp ht
+  · obtain ⟨l, -, rfl⟩ := hl
+    cases hn : l.neg
+    · refine ⟨[consLeg r false], [{ l with neg := true }], by simp, by simp [consLeg], by simp, ?_, by simp⟩
+      intro i hi
+      simp only [Join.vars, List.filterMap_map, List.mem_filterMap, List.mem_eraseDups] at hi
+      exact ⟨consLeg r false, by simp, by simpa [consLeg, Join.vars] using hi⟩
+    · refine ⟨[consLeg r false, { l with neg := false }], [], by simp, by simp [consLeg], by simp, ?_, by simp⟩
+      intro i hi
+      simp only [Join.vars, List.filterMap_map, List.mem_filterMap, List.mem_eraseDups] at hi
+      exact ⟨consLeg r false, by simp, by simpa [consLeg, Join.vars] using hi⟩
+  · refine ⟨[consLeg r false], [], by simp, by simp [consLeg], by simp, ?_, ?_⟩
+    · intro i hi
+      simp only [Join.vars, List.filterMap_map, List.mem_filterMap, List.mem_eraseDups] at hi
+      exact ⟨consLeg r false, by simp, by simpa [consLeg, Join.vars] using hi⟩
+    · intro c' hc' i hi
+      simp only [List.mem_singleton] at hc'
+      subst hc'
+      exact ⟨consLeg r false, by simp, by simpa [consLeg] using hc c hcm i hi⟩
+
+/-- The schema's tests are the tests the sentences compile to. -/
+theorem mem_tests {objs : List Verbalization.Obj} {t : Join.JRule} :
+    t ∈ (schemaOf objs).tests ↔
+      ∃ i c as b r, Verbalization.Obj.drule i c as ∈ objs ∧ Join.jruleOf objs (.drule i c as) = some (b, r) ∧
+        assertedOnly objs c.r = true ∧ factLegs r = true ∧
+          ((testable r = true ∧ t = testOfJ r) ∨ (i = true ∧ t ∈ converseTests r)) :=
+  mem_testsOf
 
 /-! ### The schema computed once over the corpus
 
@@ -1395,6 +1698,25 @@ def ruleOfD (ds : List BReading) (as : List (BReading × BReading)) (dk : List (
     | none => []
   | _ => []
 
+/-- assertedOnly over the declared readings, the alternates and the declarations, each listed once. -/
+def assertedOnlyD (ds : List BReading) (as : List (BReading × BReading)) (dk : List (String × Bool)) (c : BReading) :
+    Bool :=
+  match resolveIn ds as c with
+  | some (k, _) => assertedOnlyIn dk k
+  | none => false
+
+/-- testsOf over the declared readings, the alternates and the declarations, each listed once. -/
+def testsOfD (ds : List BReading) (as : List (BReading × BReading)) (dk : List (String × Bool))
+    (objs : List Verbalization.Obj) : Verbalization.Obj → List Join.JRule
+  | o@(.drule i c _) =>
+    match Join.jruleOf objs o with
+    | some (_, r) =>
+      if assertedOnlyD ds as dk c.r && factLegs r then
+        (if testable r then [testOfJ r] else []) ++ (if i then converseTests r else [])
+      else []
+    | none => []
+  | _ => []
+
 /-- The schema the objects parsed say, with the declared readings, the alternates, the declarations and the role table
 each computed once. -/
 def schemaOfFast (objs : List Verbalization.Obj) : CSchema :=
@@ -1403,7 +1725,8 @@ def schemaOfFast (objs : List Verbalization.Obj) : CSchema :=
   let dk := declsIn ds objs
   let rt := roleTable ds objs
   { ucs := objs.flatMap (ucOfD ds as), mcs := objs.flatMap (mcOfD ds as (playedIn rt)),
-    rules := keepFixed (unfixedIn ds as objs) (objs.flatMap (ruleOfD ds as dk objs)) }
+    rules := keepFixed (unfixedIn ds as objs) (objs.flatMap (ruleOfD ds as dk objs)),
+    tests := objs.flatMap (testsOfD ds as dk objs) }
 
 theorem schemaOfFast_eq (objs : List Verbalization.Obj) : schemaOfFast objs = schemaOf objs := by
   have hu : ucOfD (declared objs) (altsOf objs) = ucOf objs := by
@@ -1415,7 +1738,10 @@ theorem schemaOfFast_eq (objs : List Verbalization.Obj) : schemaOfFast objs = sc
   have hr : ruleOfD (declared objs) (altsOf objs) (declsIn (declared objs) objs) objs = ruleOf objs := by
     funext o
     cases o <;> rfl
-  simp only [schemaOfFast, schemaOf, hu, hm, hr]
+  have ht : testsOfD (declared objs) (altsOf objs) (declsIn (declared objs) objs) objs = testsOf objs := by
+    funext o
+    cases o <;> rfl
+  simp only [schemaOfFast, schemaOf, hu, hm, hr, ht]
 
 theorem rolesOfR_lt (objs : List Verbalization.Obj) (a : Words) (r : BReading) :
     ∀ fp ∈ rolesOfR objs a r, fp.2 < 2 := by
@@ -1480,15 +1806,18 @@ theorem schemaOf_WF (objs : List Verbalization.Obj) : WF (schemaOf objs) := by
       · simp at hr
     · simp at hr
 
-/-- The schema's rules list their said legs first: a chained rule's legs are said, and a bound rule's are
-listed said first (Join.jruleOf_spec); it holds no membership test. -/
+/-- The schema's rules and tests list their said legs first, and each test's said legs bind what it reads: a chained
+rule's legs are said, a bound rule's are listed said first (jruleOf_saidFirst), and each test is said first with its
+said and its denied legs (testOfJ_saidFirst, converse_saidFirst). -/
 theorem schemaOf_joins (objs : List Verbalization.Obj) : JoinsWF (schemaOf objs) := by
-  refine ⟨fun r hr => ?_, fun _ hq => by simp [schemaOf] at hq⟩
-  rcases mem_ruleOf.mp (mem_keepFixed hr) with ⟨_, _, _, _, _, hc⟩ | ⟨_, _, _, _, _, hj, _⟩
-  · exact Join.saidFirst_said (chainRule_said hc)
-  · obtain ⟨-, -, ⟨legs, -, hl⟩, -⟩ := Join.jruleOf_spec.mp hj
-    rw [hl]
-    exact Join.saidFirst_saidFirst legs
+  refine ⟨fun r hr => ?_, fun q hq => ?_⟩
+  · rcases mem_ruleOf.mp (mem_keepFixed hr) with ⟨_, _, _, _, _, hc⟩ | ⟨_, _, _, _, _, hj, _⟩
+    · exact Join.saidFirst_said (chainRule_said hc)
+    · exact jruleOf_saidFirst hj
+  · obtain ⟨_, _, _, _, r, _, hj, _, _, ⟨ht, rfl⟩ | ⟨_, hm⟩⟩ := mem_tests.mp hq
+    · exact saidFirst_testWF (testOfJ_saidFirst (jruleOf_saidFirst hj) ht)
+    · obtain ⟨_, _, h⟩ := converse_saidFirst hm
+      exact saidFirst_testWF h
 
 /-- The objects' schema population is accepted, and read back as their schema. -/
 theorem readC?_schemaOf (objs : List Verbalization.Obj) :

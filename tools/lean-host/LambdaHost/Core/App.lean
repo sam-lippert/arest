@@ -45,11 +45,11 @@ theorem on generated controls (HATEOAS):
     readings, each an elementary fact, and the metamodel runs it as the machine CSDP (metamodel/csdp.md); neither is
     stated here. The parser parses the readings into sentences, each read back from its primary reading as itself, and
     the schema the sentences give (schemaOf), written as the metaschema's facts, is accepted as itself: each alethic
-    sentence of the families Core.Readings compiles gives it the constraint or rule it says on the roles its nouns name,
-    or of a frequency the uniqueness or mandatory Core.Readings says it implies, short of the cases ReadingsCanonical
-    names, and the schema holds only what the sentences give it (Proposition 1, ReadingsCanonical). A schema is facts,
-    and every well-formed one whose joins are as a reader reads them (JoinsWF) and whose rules meet the denial
-    condition is accepted as itself (SchemaIsFacts).
+    sentence of the families Core.Readings compiles gives it the constraint, rule or test it says on the roles its nouns
+    name, or of a frequency the uniqueness or mandatory Core.Readings says it implies, short of the cases
+    ReadingsCanonical names, and the schema holds only what the sentences give it (Proposition 1, ReadingsCanonical). A
+    schema is facts, and every well-formed one whose joins are as a reader reads them (JoinsWF) and whose rules meet the
+    denial condition is accepted as itself (SchemaIsFacts).
     Definition 2's two families, a count against declared bounds and a membership test, polarity the only parameter
     between a subset and an exclusion, are stated with Definition 6's violations of each, and the schema's uniqueness
     and mandatory constraints are counts, each offended at exactly the keys of the violations the app's check of it
@@ -147,23 +147,24 @@ rounds and the closure (iterSpec, closeSpec), and Corollary 4's authorization an
 and of the grants (Join.derive, mayRead, linksSpec). Theorem 2's labels are LambdaHost.Admissibility's, read off the
 population the app commits.
 
-The schemas the core compiles are those of binary fact types, uniqueness and mandatory constraints, and derivation
-rules, each a join of said and denied legs and comparisons between values that derives a binary fact type (Core.Readings
-says which sentences give them); a schema read off facts may also hold membership tests, joins of any arity that derive
-nothing, which no sentence gives. In CSDP's terms, those are part of what its first five steps give: elementary fact
-types of two roles, internal uniqueness and simple mandatory constraints, and logical derivations of the shapes
-Core.Readings lists. Step 3's arithmetic derivations, external uniqueness, disjunctive mandatory and any deontic
-constraint are outside the fragment, as are object types, value-type domains and reference schemes, fact types of other
-than two roles and objectified ones, and state machines, which the app reads off the population, and so are steps 6 and
-7, short of the uniqueness or mandatory Core.Readings says a frequency constraint implies. Those schemas' rules meet the
-second and third of Lemma 1's hypotheses by construction: they compare values, a total operation, and introduce none, so
-closing stays among Lemma 1's candidates. The first, stratification, is asked as the denial condition, a stricter one,
-because closing runs every rule at once: in an accepted schema every denied leg of a rule is over a fact type no rule
-derives (Join.DeniedFixed), which makes the negation stratified, while a membership test, checked on the closed
-population, may deny a derived fact type. The condition is a restriction over the schema population's facts that the mu
-answers (Corollary 1): the reader, readC?, refuses a schema population whose schema fails it, admission refuses an
-extension whose extended rules fail it, and schemaOf keeps it by keeping no rule that would fail it. So closing is
-Lemma 1's least model of the rules above the population.
+The schemas the core compiles are those of binary fact types, uniqueness and mandatory constraints, derivation rules,
+each a join of said and denied legs and comparisons between values that derives a binary fact type, and membership
+tests, joins over fact types of any arity that derive nothing (Core.Readings says which sentences give them). In CSDP's
+terms, those are part of what its first six steps give: elementary fact types of two roles, internal uniqueness and
+simple mandatory constraints, logical derivations of the shapes Core.Readings lists, and the subset and equality
+constraints of those shapes whose consequent's fact type is declared asserted only. Step 3's arithmetic derivations,
+external uniqueness, disjunctive mandatory and any deontic constraint are outside the fragment, as are object types,
+value-type domains and reference schemes, fact types of other than two roles, short of what a test reads, and
+objectified ones, and state machines, which the app reads off the population, and so are step 6's value, exclusion and
+subtype constraints and step 7, short of the uniqueness or mandatory Core.Readings says a frequency constraint implies.
+Those schemas' rules meet the second and third of Lemma 1's hypotheses by construction: they compare values, a total
+operation, and introduce none, so closing stays among Lemma 1's candidates. The first, stratification, is asked as the
+denial condition, a stricter one, because closing runs every rule at once: in an accepted schema every denied leg of a
+rule is over a fact type no rule derives (Join.DeniedFixed), which makes the negation stratified, while a membership
+test, checked on the closed population, may deny a derived fact type. The condition is a restriction over the schema
+population's facts that the mu answers (Corollary 1): the reader, readC?, refuses a schema population whose schema fails
+it, admission refuses an extension whose extended rules fail it, and schemaOf keeps it by keeping no rule that would
+fail it. So closing is Lemma 1's least model of the rules above the population.
 
 What is stated here of a result is not always all of it:
   CSDP itself, the procedure and the metamodel's machine that runs it, is not stated: the part is stated of the readings
@@ -180,11 +181,11 @@ What is stated here of a result is not always all of it:
     constraint needs values that differ, which no comparison says where two distinct values compare equal (`1` and
     `1.0`), a range of decimal values has no finite literal relation, an acyclic ring constraint reads a derived path
     population, and an external uniqueness is a count over a join. A denied leg reads a fact's absence as its falsity,
-    Definition 3's closed world. The schema the readings give holds uniqueness and mandatory constraints and rules alone
-    (schemaOf), so no membership test a sentence states is checked, though a schema read off facts may hold tests, which
-    its create checks over the population alone: a schema holds no literal relation, so no value constraint is one of
-    its tests; no other count is checked, and Definition 6's deontic reading, a violation that warns and commits, is not
-    stated.
+    Definition 3's closed world. The schema the readings give holds as tests the subset and equality constraints of the
+    shapes Core.Readings lists whose consequent's fact type is declared asserted only, and no other membership test a
+    sentence states (schemaOf, mem_tests), and a schema's create checks its tests over the population alone: a schema
+    holds no literal relation, so no value constraint is one of its tests; no other count is checked, and Definition 6's
+    deontic reading, a violation that warns and commits, is not stated.
   Corollary 1 is stated of the denial condition, which is stricter than stratification: a schema whose rules deny a fact
     type a rule of a lower stratum derives is stratified, and refused, since closing every rule at once need not give
     its stratified model; Lemma 1 over strata of any number is LambdaHost.Finiteness's.
@@ -336,10 +337,19 @@ compile to, a chained rule for each rule over bare nouns as above and the join o
 consequent's fact type is declared derived only, a sentence declaring it declaring it derived and none asserted
 (derivedOnly_iff, derivedOnlyIn_iff), and whose join the core's round runs, its consequent binary and no leg over an
 object type's population (roundJoin_iff, mem_ruleOf), it holds those none of whose denied fact types a sentence declares
-derived, an alethic rule concludes or a compiled rule derives (mem_rules, mem_unfixed); and it holds nothing else, no
-membership test among it. It is written as a schema population accepted as that schema, and is the schema computed once
-over the corpus (schemaOfFast), the one the census writes app:create from, so the results below hold of the app it
-compiles to. -/
+derived, an alethic rule concludes or a compiled rule derives (mem_rules, mem_unfixed); of each bound rule that compiles
+whose consequent's fact type is declared asserted only, a sentence declaring it declaring it asserted and none derived
+(assertedOnly_iff, assertedOnlyIn_iff), and neither whose consequent nor any of whose legs is over an object type's
+population (factLegs_iff), it holds the test where the core checks it, each variable of its comparisons one a said leg
+binds and no two of the legs the test denies, the rule's denied legs and its consequent (deniedLegs), sharing a variable
+no said leg binds (testable_iff, mem_saidVars); the test, of a join that lists its said legs first as a bound rule's
+does (jruleOf_saidFirst), answers each binding of its said legs' variables under which its said antecedents are facts,
+no assignment agreeing with it makes a denied antecedent or the consequent a fact, and its comparisons hold
+(mem_testOfJ); and of an equality it holds its converse's tests besides, where no two legs share a variable the
+consequent does not hold and every variable of its comparisons is the consequent's, the consequent said with each leg in
+the opposite polarity and with each comparison's complement (mem_converseTests, mem_tests); and it holds nothing else.
+It is written as a schema population accepted as that schema, and is the schema computed once over the corpus
+(schemaOfFast), the one the census writes app:create from, so the results below hold of the app it compiles to. -/
 def ReadingsCanonical (Sg : Segmenter) : Prop :=
   (∀ r : List Verbalization.Tok, Verbalization.Admitted Sg r →
     (Verbalization.parse Sg r).isSome ∧
@@ -495,9 +505,36 @@ def ReadingsCanonical (Sg : Segmenter) : Prop :=
   (∀ c p q : Verbalization.BReading, chain c p q = true ↔ ∃ mc mp mq, c.mids = [mc] ∧ p.mids = [mp] ∧
     q.mids = [mq] ∧ c.head = p.head ∧ mp.2.2 = q.head ∧ mq.2.2 = mc.2.2) ∧
   (∀ r : Join.JRule, roundJoin r = true ↔ r.out.length = 2 ∧ ∀ l ∈ r.legs, ∀ n, l.ft ≠ Join.typeKey n) ∧
+  (∀ (r : Join.JRule) (i : Nat), i ∈ saidVars r ↔ ∃ l ∈ r.legs, l.neg = false ∧ i ∈ Join.vars l.args) ∧
+  (∀ (r : Join.JRule) (n : Bool), consLeg r n = { ft := r.head, args := r.out, neg := n }) ∧
+  (∀ r : Join.JRule, deniedLegs r = r.legs.filter (·.neg) ++ [consLeg r true]) ∧
+  (∀ r : Join.JRule, factLegs r = true ↔ (∀ n, r.head ≠ Join.typeKey n) ∧ ∀ l ∈ r.legs, ∀ n, l.ft ≠ Join.typeKey n) ∧
+  (∀ r : Join.JRule, testable r = true ↔ factLegs r = true ∧
+    (∀ c ∈ r.cmps, ∀ i ∈ Join.vars [c.a, c.b], i ∈ saidVars r) ∧
+    (deniedLegs r).Pairwise fun l₁ l₂ => ∀ i ∈ Join.vars l₁.args, i ∈ Join.vars l₂.args → i ∈ saidVars r) ∧
+  (∀ (P : List Fact) (r : Join.JRule), Join.saidFirst r.legs = r.legs → testable r = true → ∀ f : Fact,
+    f ∈ Join.derive P (testOfJ r) ↔ ∃ σ : Nat → String,
+      (∀ l ∈ r.legs, l.neg = false → (l.ft, l.args.map (Join.ev σ)) ∈ P) ∧
+      (∀ τ : Nat → String, (∀ i ∈ saidVars r, τ i = σ i) →
+        (∀ l ∈ r.legs, l.neg = true → (l.ft, l.args.map (Join.ev τ)) ∉ P) ∧ (r.head, r.out.map (Join.ev τ)) ∉ P) ∧
+      (∀ c ∈ r.cmps, Join.holds c.op (Join.ev σ c.a) (Join.ev σ c.b) = true) ∧
+      f = (r.head, (saidVars r).eraseDups.map fun i => σ i)) ∧
+  (∀ r t : Join.JRule, t ∈ converseTests r ↔
+    (r.legs.Pairwise fun l₁ l₂ => ∀ i ∈ Join.vars l₁.args, i ∈ Join.vars l₂.args → i ∈ Join.vars r.out) ∧
+    (∀ c ∈ r.cmps, ∀ i ∈ Join.vars [c.a, c.b], i ∈ Join.vars r.out) ∧
+    ((∃ l ∈ r.legs, t =
+        { head := r.head, out := (Join.vars r.out).eraseDups.map .var,
+          legs := [consLeg r false, { l with neg := !l.neg }] }) ∨
+      ∃ c ∈ r.cmps, t =
+        { head := r.head, out := (Join.vars r.out).eraseDups.map .var, legs := [consLeg r false],
+          cmps := [{ c with op := c.op.not }] })) ∧
   ∀ objs : List Verbalization.Obj,
     readC? (describeC (schemaOf objs)) = some (schemaOf objs) ∧ schemaOfFast objs = schemaOf objs ∧
-    (schemaOf objs).tests = [] ∧
+    (∀ t, t ∈ (schemaOf objs).tests ↔
+      ∃ i c as b r, Verbalization.Obj.drule i c as ∈ objs ∧ Join.jruleOf objs (.drule i c as) = some (b, r) ∧
+        assertedOnly objs c.r = true ∧ factLegs r = true ∧
+          ((testable r = true ∧ t = testOfJ r) ∨ (i = true ∧ t ∈ converseTests r))) ∧
+    (∀ i c as b r, Join.jruleOf objs (.drule i c as) = some (b, r) → Join.saidFirst r.legs = r.legs) ∧
     (∀ u, u ∈ (schemaOf objs).ucs ↔
       (∃ q a p b t kj, Verbalization.Obj.quantified q a p b t ∈ objs ∧ uniqQ q = true ∧
         firstRole (Join.resolve objs (qReading a p b t)) = some kj ∧ u = (kj.1, [kj.2])) ∨
@@ -526,8 +563,15 @@ def ReadingsCanonical (Sg : Segmenter) : Prop :=
         ∃ as, Verbalization.Obj.readings r as true ∈ objs)) ∧
       ¬ ∃ r, ftKey objs r = some k ∧ (Verbalization.Obj.factType r false ∈ objs ∨
         ∃ as, Verbalization.Obj.readings r as false ∈ objs)) ∧
-    ∀ c, derivedOnly objs c = true ↔
-      ∃ k pq, Join.resolve objs c = some (k, pq) ∧ derivedOnlyIn (declsOf objs) k = true
+    (∀ c, derivedOnly objs c = true ↔
+      ∃ k pq, Join.resolve objs c = some (k, pq) ∧ derivedOnlyIn (declsOf objs) k = true) ∧
+    (∀ k, assertedOnlyIn (declsOf objs) k = true ↔
+      (∃ r, ftKey objs r = some k ∧ (Verbalization.Obj.factType r false ∈ objs ∨
+        ∃ as, Verbalization.Obj.readings r as false ∈ objs)) ∧
+      ¬ ∃ r, ftKey objs r = some k ∧ (Verbalization.Obj.factType r true ∈ objs ∨
+        ∃ as, Verbalization.Obj.readings r as true ∈ objs)) ∧
+    ∀ c, assertedOnly objs c = true ↔
+      ∃ k pq, Join.resolve objs c = some (k, pq) ∧ assertedOnlyIn (declsOf objs) k = true
 
 /-- A schema is facts. A population accepted as a schema S holds facts of the metaschema's fact types only, each fact
 type holding what S's description holds, and S is well formed, its rules and tests listing their said legs first and
@@ -665,13 +709,15 @@ bound rule's antecedents comparing values besides, and constraining or deriving 
 constraint or rule it says on the roles its nouns name, or of a frequency the uniqueness or mandatory Core.Readings says
 it implies. The exceptions are a mandatory whose noun plays no role of an asserted binary fact type, a combination whose
 nouns are not its reading's, and a rule whose consequent is not declared derived only, whose join the core's round does
-not run, or that denies a fact type an alethic rule concludes or a sentence declares derived; and the schema holds only
-the constraints and rules the sentences give it, the sentences Core.Readings lists as not compiled giving it nothing. A
-schema is facts, and every well-formed one whose rules meet the denial condition is accepted as itself. Definition 2's
-two families are stated with their violations, the schema's uniqueness and mandatory constraints among the counts. Of
-Lemma 1's hypotheses of the rules, stratification is asked as the denial condition, a query the mu answers, and the
-others hold by construction (Corollary 1). A change, the procedure run again over a running app, is an extension, which
-admission checks and, admitted, is an accepted schema again (Corollary 6). -/
+not run, or that denies a fact type an alethic rule concludes or a sentence declares derived. A bound rule whose
+consequent's fact type is declared asserted only gives the schema its test instead, and an equality its converse's tests
+besides, where the core checks them; and the schema holds only the constraints, rules and tests the sentences give it,
+the sentences Core.Readings lists as not compiled giving it nothing. A schema is facts, and every well-formed one whose
+rules meet the denial condition is accepted as itself. Definition 2's two families are stated with their violations, the
+schema's uniqueness and mandatory constraints among the counts. Of Lemma 1's hypotheses of the rules, stratification is
+asked as the denial condition, a query the mu answers, and the others hold by construction (Corollary 1). A change, the
+procedure run again over a running app, is an extension, which admission checks and, admitted, is an accepted schema
+again (Corollary 6). -/
 def DesignedByCSDP (reg : Reg) : Prop :=
   (∀ Sg, ReadingsCanonical Sg) ∧ SchemaIsFacts ∧ ConstraintFamilies ∧ HypothesesQueried reg ∧
     ∀ (Q : List Fact) (S : CSchema), readC? Q = some S → ExtensionClosed reg S
@@ -1216,9 +1262,13 @@ theorem readingsCanonical (Sg : Segmenter) : ReadingsCanonical Sg :=
     fun _ _ _ => Join.subAtom_some, fun _ _ => Join.cmpVerb_some, fun _ _ _ => Join.cmpAtom_some,
     fun ts objs hp => mapM_primary Sg ts objs hp,
     fun _ => uniqQ_iff, fun _ => mandQ_iff, fun _ _ _ => chain_iff, fun _ => roundJoin_iff,
-    fun objs => ⟨readC?_schemaOf objs, schemaOfFast_eq objs, rfl, fun _ => mem_ucs, fun _ => mem_mcs,
+    fun _ _ => mem_saidVars, fun _ _ => rfl, fun _ => rfl, fun _ => factLegs_iff, fun _ => testable_iff,
+    fun _ _ hs ht f => mem_testOfJ hs ht f, fun _ _ => mem_converseTests,
+    fun objs => ⟨readC?_schemaOf objs, schemaOfFast_eq objs, fun _ => mem_tests,
+      fun _ _ _ _ _ h => jruleOf_saidFirst h, fun _ => mem_ucs, fun _ => mem_mcs,
       fun _ _ _ => mem_played, fun _ => mem_rules, fun _ => mem_ruleOf, fun _ => mem_unfixed,
-      fun _ => derivedOnlyIn_iff, fun _ => derivedOnly_iff⟩⟩
+      fun _ => derivedOnlyIn_iff, fun _ => derivedOnly_iff, fun _ => assertedOnlyIn_iff,
+      fun _ => assertedOnly_iff⟩⟩
 
 theorem schemaIsFacts : SchemaIsFacts :=
   ⟨fun _ _ hQ => ⟨(readC?_sound hQ).1, (readC?_sound hQ).2.1, (readC?_sound hQ).2.2, readC?_joins hQ⟩,
