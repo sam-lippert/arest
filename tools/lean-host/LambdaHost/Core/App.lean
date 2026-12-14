@@ -9,101 +9,224 @@ import LambdaHost.Steps
 AN APPLICATION IS GENERATED FROM FACTS. The central theorem, app_from_facts, and the statements of the paper's results
 it gathers.
 
-A schema is facts: a population of the metaschema's fact types (describeC) is read by readC?, which accepts it as a
-schema only where it holds facts of those fact types alone, each holding what that schema's description holds, the
-schema is well formed, and no rule of it derives a fact type a rule of it denies (Corollary 1); and the description of
-every well-formed schema whose rules derive no fact type a rule denies is accepted as that schema (SchemaIsFacts).
-Readings are facts too: the sentences the parser reads are written as the metaschema's facts, and that population is
-accepted as their schema (ReadingsCanonical). The app is what an accepted schema compiles to: forms of the core
-(Core.Form) as lambda objects (Form.toV, which Core.Emit writes as text), run by lambda's own mu over lambda/base's
-definitions (Algebra.Den over Core.dedupTable); that the text reads back as those objects, and that the other hosts
-evaluate as the mu does, is held by generated tests (Core.Emit), not proved. What the app answers is stated of the mu's
-answer: create, which closes the population and the input by lambda's WHILE (createWV, which the census writes as the
-DEF app:create; Theorem 1, Corollaries 5 and 6, and the commit Theorem 2 starts from), validation, each component of the
-representation and what a rule derives (Proposition 3), and a rate limit and a transformation (Corollary 4). Validation
-asks each uniqueness constraint's verdict, in applications linear in the population in Core.Cost's count, which counts a
-dedup as one application (Core.UCv), and the verdict applies lambda/base's theta:dedup, which answers as the core's
-dedup does on every list of fewer than 2^63 - 1 members and answers nothing on a list of 2^63 - 1 members or more
-(Core.DedupRuns): so what the mu answers of create and validation is stated where each fact type a uniqueness constraint
-spans holds fewer than 2^63 - 1 facts of the population validated (VerdictsFit). A closing round adds each derived fact
-the population lacks once, however many ways the rules derive it, so the closed population holds the population's facts
-and at most one more for each of Lemma 1's candidates it lacks (Core.Close: closeSpec_length), where n rounds hold a
-derived fact once for each way each round derives it, a count that multiplies through the joins. The rest is stated of
-the specifications those answers are proved equal to: Lemma 1 of the rounds and the closure (iterSpec, closeSpec), and
-Corollary 4's authorization and who may read of what a rule derives and of the grants (Join.derive, mayRead, linksSpec).
-Proposition 1 is stated of the reader as LambdaHost.Verbalization models it, and Theorem 2's links are
-LambdaHost.Admissibility's, read off the population the app commits. Nothing of the app is given but facts.
+The application is the paper's AREST system (Definition 1): Backus's applicative state transition system, AST, whose
+FILE cell holds a population of a schema and whose definition cells, DEFS, hold the FFP objects compiled from the
+schema's readings together with those the runtime registers. A schema is facts: a population of the metaschema's fact
+types is accepted as a schema where readC? reads one off it, which it does only where the population holds facts of
+those fact types alone, each holding what that schema's description (describeC) holds, the schema is well formed, and no
+rule of it derives a fact type a rule of it denies, the denial condition. The implementation's FFP language is lambda:
+its meaning function is the mu (LambdaHost.Mu), its named definitions are DEFs, and lambda/base holds the definitions
+every app shares. The app is what an accepted schema compiles to: forms of the core (Core.Form) as lambda objects
+(Form.toV), run by the mu over lambda/base's definitions (Algebra.Den over Core.dedupTable). Core.Emit writes each form
+as lambda text, the census (Census.lean, run over a corpus of readings) writes the app's create as the DEF app:create,
+and the engine is the DEFs a host serves a store by (store:closed_from, store:step_put and main:owned_write among them).
+Nothing of the app is given but facts, short of the mu, lambda/base's definitions, the engine and the functions a host
+registers: its schema is read off facts, and its command is compiled from what was read.
 
-The paper's results, in its order:
-  Table 1 (Symbolic execution of the declaration): SymbolicExecution.
-  Proposition 1 (Canonicalization of admitted readings): ReadingsCanonical.
-  Proposition 2 (Single transition): SingleTransition.
-  Lemma 1 (Finiteness): DerivationFinite.
-  Corollary 1 (The graph hypotheses are queries): HypothesesQueried.
-  Theorem 1 (State-transfer semantics): StateTransfer.
-  Theorem 2 (Generated-control representation), its transition controls: TransitionControls.
-  Corollary 2 (Control-map nonredundancy): ControlMapNonredundant.
-  Corollary 3 (The view hierarchy): ViewHierarchy.
-  Proposition 3 (Derivability): RepresentationDerived.
-  Corollary 4 (Application-policy representability): PolicyRepresentable.
-  Corollary 5 (Subscription representation): SubscriptionRepresented.
-  Proposition 4 (Store-relative tenant isolation): TenantIsolated.
-  Corollary 6 (Closure under admitted extension): ExtensionClosed.
-  Corollary 7 (Enumerable host boundary): HostBoundary.
-Beside them, what the paper does not claim (its claims are semantic): that a host's runner, given a budget of steps,
-answers create as the mu does (CreateRuns), and what a uniqueness constraint's forms cost in the core's count of
-applications, linear in the population for validation's verdict and quadratic in the fact type's facts for the
-violations the representation lists (VerdictCost).
+The words for what the app does. Create is Definition 5's command, short of the representation the paper's create also
+returns: it closes a population and an input by the rules and commits the closed population where it validates. A write
+is the engine's step on a store: store:closed_from closes the store and the input and moves the statuses the input's
+events move, and main:ec_answer validates what the moves leave; it is stated as a create and, beside what create
+commits, the moves of its events, so the model validates before the moves, where the engine validates after them
+(Core.Controls). A move is one entity's status moved by one event (Core.moveSpec). A label names an operation a caller
+may ask of an entity (Definition 8): a state transition, which the engine and the core name by its event
+(Core.Controls), or a relational peer, child or collection operation; Theorem 2's controls are labels. Theorem 2 is
+stated against the paper's command semantics, which LambdaHost.Admissibility models with commands of its own, each a
+label entered for an entity by a caller, and a create of its own, which is not the app's (Core.Controls): a command
+entered for an entity, in this file, is Admissibility's.
+
+The central theorem is stated in four parts, each a proposition of its own, with Table 1 beside them, after what the
+paper builds the app from: two procedures of the ORM book it cites, the conceptual schema design procedure (CSDP), which
+the paper does not name, and the relational mapping procedure (RMAP), which it names once (Section 3); AST; and its own
+theorem on generated controls (HATEOAS):
+  CSDP (DesignedByCSDP): the app is designed as readings, and its design is facts. The procedure writes an app as
+    readings, each an elementary fact, and the metamodel runs it as the machine CSDP (metamodel/csdp.md); neither is
+    stated here. The parser parses the readings into sentences, each read back from its primary reading as itself, and
+    the schema the sentences give (schemaOf), written as the metaschema's facts, is accepted as itself: each alethic
+    sentence of the families Core.Readings compiles gives it the constraint or rule it says on the roles its nouns name,
+    or of a frequency the uniqueness or mandatory Core.Readings says it implies, short of the cases ReadingsCanonical
+    names, and the schema holds only what the sentences give it (Proposition 1, ReadingsCanonical). A schema is facts,
+    and every well-formed one whose rules meet the denial condition is accepted as itself (SchemaIsFacts). Of Lemma 1's
+    hypotheses of the rules, stratification is asked as the denial condition, a stricter one, which is a query the mu
+    answers, and the others hold by construction (Corollary 1, HypothesesQueried). And a change, the procedure run again
+    over a running app, is an extension, which admission checks and, admitted, is an accepted schema again (Corollary 6,
+    ExtensionClosed): the metamodel's CSDP is how a schema changes as well as how it comes to be (metamodel/csdp.md), so
+    the corollary is stated here.
+  RMAP (MappedByRMAP): the app's functional fact types, the map's foreign keys, rank its entity types. The procedure,
+    which the metamodel runs as the machine Rmap (metamodel/csdp.md), absorbs subtypes, gives each fact type whose
+    uniqueness spans more than one role a table of its own, and puts each fact type whose uniqueness spans one role in
+    the row of that role's player, as a column referring to the other role's player where that player is an entity, so
+    each entity's row is its cell; the map itself is not stated. Each such fact type the readings say maps an entity to
+    at most one value over every population the app commits, and the references the map's columns make rank the entity
+    types the readings declare (Corollary 3, ViewHierarchy). The paper derives the corollary from Theorem 2, and the
+    views generated from the ranking are HATEOAS's, but what is stated of it is the map's structure, so it is stated
+    here.
+  AST (RunByAST): the app runs as an applicative state transition system, each create one application of the mu to the
+    population and the input. Create closes the population and the input by the rules in finitely many rounds and
+    commits the closed population where it validates (Lemma 1, DerivationFinite; Theorem 1, StateTransfer). An entity's
+    status is a fact, the one the population stores or the status the machine starts at; create keeps every status the
+    population stores, and a move takes an entity to the status Admissibility's command for its event gives it, wherever
+    that command commits (Proposition 2, SingleTransition). Every component of the representation, a rate limit, a
+    transformation and a subscription are applications of the app's forms, and Corollary 4's authorization and who may
+    read are stated of their specifications (Proposition 3, RepresentationDerived; Corollary 4, PolicyRepresentable;
+    Corollary 5, SubscriptionRepresented). The state is a store of cells, a cell may hold a whole store, and the app's
+    step at a tenant, a cell holding a whole store, writes the tenant's FILE cell and no other: every cell off the
+    tenant's path is as it was, at any depth, and so is every other cell of the tenant's own store (Proposition 4,
+    TenantIsolated), as the paper proves it from the store's addressing. A host's registered functions are consulted
+    only at an atom that neither a definition, apply nor a primitive resolves (Corollary 7, HostBoundary). Beside the
+    paper's claims, which are semantic: the Lean host's runner, given a budget of steps, answers create as the mu does
+    (CreateRuns), and what a uniqueness constraint's forms cost in the core's count of applications, linear in the
+    population for validation's verdict and quadratic in the fact type's facts for the violations the representation
+    lists (VerdictCost).
+  HATEOAS (ServedByHATEOAS): the transition controls read off what the app commits are exactly the labels the command
+    semantics admits, as LambdaHost.Admissibility models it. For every machine whose stored status, transition event and
+    transition target the schema declares unique, as the metamodel does, and every population and input whose closure
+    validates, the transition controls read off the population the app commits are, for every entity and caller, exactly
+    the labels whose transitions the caller may take on the entity, authorization as Core.Grant models it included, and
+    exactly those whose commands, as Admissibility runs them, commit and fire (Theorem 2, for the transition controls,
+    TransitionControls). So a control map written apart from the model that offers exactly the admissible labels repeats
+    them (Corollary 2, ControlMapNonredundant). No form of the app computes these controls, so the representation its
+    forms emit does not carry them; the engine's links offer them (main:links_for), as Core.Controls models them, and
+    that the engine's definitions answer as the model does is not proved.
+Table 1 (Symbolic execution of the declaration, SymbolicExecution) is the paper's declaration run as an app: the schema
+written for it is read back off its description as facts, the app's create commits each command's facts in turn and the
+write stores their moves, and after each, the status and the transition controls read off the population the write
+leaves are the table's, each control labeled by its event.
+
+What each result is stated of. Proposition 1 is stated of the parser as LambdaHost.Verbalization models it, and
+SchemaIsFacts and Corollary 1 of every schema and its description. Most results are stated of the schema S read off any
+accepted schema population and of the app S compiles to. Proposition 2 and Corollary 2 are stated of the machine read
+off any population, so they hold of every population an app commits. Corollary 3 is stated of the schema any readings
+give (schemaOf), which is read off the readings' schema population (ReadingsCanonical), so the results stated of S hold
+of it too. Table 1's app is the paper's declaration's, whose schema is read back off its description: one such app as
+well. An extension the app admits is an accepted schema again (Corollary 6), so every result stated of S holds of the
+extended app, and Corollary 3 holds of it where its schema is one that readings give.
+
+Where each part is proved. CSDP: the parser, LambdaHost.Verbalization, and the readings' schema, Core.Readings; a schema
+as facts, Core.Root; the admission checks, Core.Hypotheses; a rule as a join, Core.Join and Core.JoinCore; an
+extension's admission, Core.Represent (admitB, admitExt). RMAP: the uniqueness structure, Core.Hierarchy, and the
+ranking, LambdaHost.Admissibility (ranks, viewHierarchy). AST: lambda's mu, LambdaHost.Mu, and Backus's algebra of
+programs over it, LambdaHost.Algebra, with the runner given a budget of steps, LambdaHost.Steps; the forms, Core.FP,
+Core.Compare, Core.Derive and Core.JoinForm, run under the mu by Core.Bridge and written as lambda by Core.Emit; create,
+Core.Create, Core.Close and Core.Fixpoint, with Lemma 1 in LambdaHost.Finiteness; validation, Core.UCv and Core.Dedup
+with Core.DedupSort and Core.DedupRuns, counted by Core.Cost, and create as the mu answers it, Core.DedupRuns
+(createW_lambda), and as the budgeted runner does, LambdaHost.Steps (runs_of_Den); the machine and its move,
+Core.Controls, with the live machine and reconstruction, LambdaHost.Admissibility (live, machine, enter_live); the
+representation, a policy and a subscription, Core.Represent, with who may read, Core.Grant; stores, cells and tenants,
+LambdaHost.Tenancy and Core.Tenant. HATEOAS: the controls, LambdaHost.Admissibility and Core.Controls; who may read and
+who may fire, Core.Grant.
+
+What the app answers is stated of the mu's answer: create, which closes the population and the input by lambda's WHILE
+(createWV, which the census writes as the DEF app:create; Theorem 1, Corollaries 5 and 6, and the commit Theorem 2
+starts from), validation, each component of the representation and what a rule derives (Proposition 3), a rate limit and
+a transformation (Corollary 4), and the denial condition over a schema's description (Corollary 1). That the text
+Core.Emit writes reads back as the forms' objects, and that the other hosts evaluate as the mu does, is held by
+generated tests (Core.Emit), not proved. Validation asks each uniqueness constraint's verdict, in applications linear in
+the population in Core.Cost's count, which counts a dedup as one application (Core.UCv), and the verdict applies
+lambda/base's theta:dedup, which answers as the core's dedup does on every list of fewer than 2^63 - 1 members and
+answers nothing on a list of 2^63 - 1 members or more (Core.DedupRuns): so what the mu answers of create and validation
+is stated where each fact type a uniqueness constraint spans holds fewer than 2^63 - 1 facts of the population validated
+(VerdictsFit). A closing round adds each derived fact the population lacks once, however many ways the rules derive it,
+so the closed population holds the population's facts and at most one more for each of Lemma 1's candidates it lacks
+(Core.Close: closeSpec_length), where n rounds hold a derived fact once for each way each round derives it, a count that
+multiplies through the joins. The rest is stated of the specifications those answers are proved equal to: Lemma 1 of the
+rounds and the closure (iterSpec, closeSpec), and Corollary 4's authorization and who may read of what a rule derives
+and of the grants (Join.derive, mayRead, linksSpec). Theorem 2's labels are LambdaHost.Admissibility's, read off the
+population the app commits.
 
 The schemas the core compiles are those of binary fact types, uniqueness and mandatory constraints, and derivation
 rules, each a join of said and denied legs and comparisons between values that derives a binary fact type (Core.Readings
-says which sentences give them). Their rules meet the second and third of Lemma 1's hypotheses by construction: they
-compare values, a total operation, and introduce none, so closing stays among Lemma 1's candidates. The first,
-stratification, is asked as a stricter condition, because closing runs every rule at once: in an accepted schema every
-denied leg's fact type is one no rule derives (Join.DeniedFixed), which makes the negation stratified. The condition is
-a restriction over the schema population's facts that the mu answers (Corollary 1): the reader refuses a schema
-population whose schema fails it, admission refuses an extension whose extended rules fail it, and schemaOf keeps it by
-keeping no rule that would fail it. So closing is Lemma 1's least model of the rules above the population.
+says which sentences give them). In CSDP's terms, those are part of what its first five steps give: elementary fact
+types of two roles, internal uniqueness and simple mandatory constraints, and logical derivations of the shapes
+Core.Readings lists. Step 3's arithmetic derivations, external uniqueness, disjunctive mandatory and any deontic
+constraint are outside the fragment, as are object types, value-type domains and reference schemes, fact types of other
+than two roles and objectified ones, and state machines, which the app reads off the population, and so are steps 6 and
+7, short of the uniqueness or mandatory Core.Readings says a frequency constraint implies. Those schemas' rules meet the
+second and third of Lemma 1's hypotheses by construction: they compare values, a total operation, and introduce none, so
+closing stays among Lemma 1's candidates. The first, stratification, is asked as the denial condition, a stricter one,
+because closing runs every rule at once: in an accepted schema every denied leg's fact type is one no rule derives
+(Join.DeniedFixed), which makes the negation stratified. The condition is a restriction over the schema population's
+facts that the mu answers (Corollary 1): the reader, readC?, refuses a schema population whose schema fails it,
+admission refuses an extension whose extended rules fail it, and schemaOf keeps it by keeping no rule that would fail
+it. So closing is Lemma 1's least model of the rules above the population.
 
-What is stated here of a result is not always all of it. The paper's create also returns the representation; the core's
-create answers the population it commits and the verdict, and the representation is Proposition 3's form run over that
-population (Corollary 5). Theorem 2 is stated of the transition controls, Definition 8 (i); the relational controls,
-Definition 8 (ii), and the two together are proved over Admissibility's own model (navLinks_iff_adm, allLinks_iff_adm),
-and the links the representation shows (Proposition 3) are, where the caller may read, the fact types of the facts that
-mention the entity (Core.linksSpec). Corollary 4's authentication assertion is not stated: the forms take the caller as
-given. Corollary 2 is stated of the transition controls, with admissibility as the app's machine reads a population; the
-corollary over both kinds of control is Admissibility's (controlMap_nonredundant). Proposition 4 is stated of the app's
-create run by the mu at a tenant's FILE cell (Core.Tenant), which is Definition 5's create wherever the mu answers
-create, over LambdaHost.Tenancy's model of stores, with no allocator, every tenant inheriting its parent's definitions;
-a tenant carrying DEFS of its own is not stated. Corollary 7 is stated of the mu, where a host's registered functions
-are consulted only at an atom that neither DEFS, apply nor a primitive resolves, so a registration cannot shadow a
-definition or a primitive, and of the app's create and validation, which answer without registrations. The restriction
-of DEFS to its registered definitions by their origin (Definition 10, equation eq:boundary) is not stated, and neither
-is the shadowing the paper allows a certified registration; a host that runs its own code in place of a definition
-answers as the mu does by generated tests, not by proof. The boundary over definitions of any kind, compiled and
-registered, is LambdaHost.Boundary's. Proposition 2 is stated of the machine the app reads off a population, which reads
-an entity's status as a fact: the status the population stores for it, or where it stores none, the status the machine
-starts at. Its first sentence, that the live step is the mu's transition, is not stated. The app's create keeps every
-status the population stores, one for each entity (stored_status_kept), and moves none where no rule derives a fact type
-the machine is read from and the input holds none (commit_keeps_machine); an entity that stores none takes a status an
-input asserts for it, where the engine takes no POST or PUT of the stored status, a fact type derived and stored
-(main:owned_write), and the app's create refuses such an input only where what it commits does not validate. The live
-step is the move the engine's write stores beside what create commits (store:step_put), stated as the facts it stores
-(Core.moveSpec): a move reads one population, as the proof's step reads D, frozen throughout, and wherever the command
-commits, the moved entity's status after it is the command's (Admissibility.create_step), and every other entity's is as
-it was. Moves in the order the events arrive, each reading what the moves before it leave, are the live machine, and
-reconstruction (Admissibility.machine), the same transition folded over the events in the order of their times, is the
-status the moves store wherever the events arrived in time order. No form of the app computes a move or reconstruction,
-and the events are given as a list with their times, not read off the population as facts, so the second sentence, that
-reconstruction is a ρ-application over the event facts and not a transition, is not stated either; the paper's Table 1
-is stated of each command written in turn, the app's create committing its facts and the write storing their moves, with
-the status and the transition controls read off the population the write leaves (SymbolicExecution). Corollary 1 is
-stated of the denial condition, which is stricter than stratification: a schema whose rules deny a fact type a rule of a
-lower stratum derives is stratified, and refused, since closing every rule at once need not give its stratified model;
-Lemma 1 over strata of any number is LambdaHost.Finiteness's. Corollary 3 is stated of the readings, whose nouns name
-the entity types the ranking orders, and of a uniqueness said in any of a fact type's readings, the one it is declared
-in or an alternate, on the role that reading's first role is, whose noun is the reading's first (Core.Readings). The
-views generated from the ranking are not stated.
+What is stated here of a result is not always all of it:
+  CSDP itself, the procedure and the metamodel's machine that runs it, is not stated: the part is stated of the readings
+    the procedure writes, as the parser reads them.
+  Proposition 1 is stated of the parser as LambdaHost.Verbalization models it, an admitted sentence being an object's
+    primary reading. LambdaHost.Verbalization lists what its proof does not cover, which rests on the paper's claim
+    alone: the lexer, state-machine readings, objectification, value comparison, a rule's numbered variables, a
+    hyphen-bound adjective on some roles, a clause whose subject is not its first role, and the subset wording for other
+    than two roles; and a sentence outside the families the core compiles, a deontic one among them, gives the schema
+    nothing (Core.Readings).
+  Corollary 1 is stated of the denial condition, which is stricter than stratification: a schema whose rules deny a fact
+    type a rule of a lower stratum derives is stratified, and refused, since closing every rule at once need not give
+    its stratified model; Lemma 1 over strata of any number is LambdaHost.Finiteness's.
+  Corollary 6 is stated of an extension Δ that is any schema, not one compiled from parsed readings, admitted where the
+    extended schema is well formed, its rules meet the denial condition, the facts of each fact type it constrains, and
+    of those that designate and grant authorization, are pairs of values, and the population its rules close validates
+    within VerdictsFit (admitB); that a step of it changes only DEFS and the schema facts describing it is not stated.
+  RMAP is stated of the uniqueness structure the map is drawn from: the map itself, each entity's facts as its cell and
+    each fact in one cell, is not stated, and the core holds a population as facts, not as rows.
+  Corollary 3 is stated of the readings, whose nouns name the entity types the ranking orders, and of a uniqueness said
+    in any of a fact type's readings, the one it is declared in or an alternate, on the role that reading's first role
+    is, whose noun is the reading's first (Core.Readings). The views the ranking generates, HATEOAS's, are not stated.
+  Definition 1's system function is not stated: REST operations as its applications (eq:sys), its routing of an
+    operation to the entity addressed, and a step's output. What is stated is each create as the mu answers it, over the
+    definitions the schema compiles to, with a host's registered functions consulted apart from them (Corollary 7).
+  Lemma 1 is stated of the rules the core compiles, each comparing values, introducing none and deriving a binary fact
+    type, under the denial condition (DerivationFinite).
+  Create: the paper's create also returns the representation; the core's create answers the population it commits and
+    the verdict, and the representation is Proposition 3's form run over that population (Corollary 5). It has no
+    allocator, an entity's identifier given by the input, and no deontic constraint, which no sentence gives the schema,
+    so it neither warns of one nor commits past one (Theorem 1). Its violations are the bindings that offend a
+    constraint, not Definition 6's message, the constraint's canonical reading; and its population is a list of facts,
+    without Definition 3's explicit negation, consistency or unknown truth value.
+  Proposition 2 is stated of the machine the app reads off a population, which reads an entity's status as a fact, and
+    of the move the engine's write stores beside what create commits (store:step_put, Core.moveSpec), as
+    SingleTransition says. Neither of its sentences is stated as written: no form of the app computes a move or
+    reconstruction, so the live step is not stated as the mu's transition, and the events are given as a list with their
+    times, not read off the population as facts, so reconstruction is not stated as a ρ-application over the event
+    facts.
+  Proposition 3's links are the representation's: where the caller may read, the fact types of the facts that mention
+    the entity (Core.linksSpec), not the paper's links_c(e), which are Theorem 2's controls.
+  Corollary 4's authentication assertion is not stated: the forms take the caller as given.
+  Corollary 5 is stated of the facts entered as the next command's input: a subscription a host registers, and a store
+    operation, are not stated.
+  Proposition 4 is stated of the app's create run by the mu at a tenant's FILE cell (Core.Tenant), which is
+    Definition 5's create wherever the mu answers create, over LambdaHost.Tenancy's model of stores, with no allocator,
+    every tenant inheriting its parent's definitions; a tenant carrying DEFS of its own is not stated, and neither is a
+    step that creates a tenant's cell.
+  Corollary 7 is stated of the mu, where a host's registered functions are consulted only at an atom that neither DEFS,
+    apply nor a primitive resolves, so a registration cannot shadow a definition or a primitive, and of the app's create
+    and validation, which answer without registrations. The restriction of DEFS to its registered definitions by their
+    origin (Definition 10, equation eq:boundary) is not stated, and neither is the shadowing the paper allows a
+    certified registration; a host that runs its own code in place of a definition answers as the mu does by generated
+    tests, not by proof. The boundary over definitions of any kind, compiled and registered, is LambdaHost.Boundary's.
+  Theorem 2 is stated of the transition controls, Definition 8 (i), one machine at a time, where the schema declares the
+    uniqueness of an entity's stored status, of a transition's event and of its target, as the metamodel does, and where
+    the population the rules close validates; elsewhere it states nothing. Admissibility offers an event's label for
+    every entity of a type its machine is for: the paper's condition that the trigger fact has a role the entity plays,
+    its other roles supplied by the request or bound uniquely, is not modeled. A grant is a fact of two roles, a caller
+    and an operation, of a fact type a designation names (Core.Grant): the paper's grants by function, by access role
+    and by organization, short of a rule that derives the designated fact type, and its grant to any user, are not
+    modeled. The command semantics it is stated against is Admissibility's, whose create is not the app's: the app's
+    create refuses an input that breaks a constraint, which Admissibility's create does not ask, and the engine's write
+    gate, which grants by the population before the input, is not modeled (Core.Controls). The relational controls,
+    Definition 8 (ii), and the two together are proved over Admissibility's own model (navLinks_iff_adm,
+    allLinks_iff_adm). No form of the app computes the transition controls, so the representation the app's forms emit
+    does not carry them: its links are Proposition 3's. The engine's links offer them (main:links_for) as Core.Controls
+    models them, which is not proved of the engine's definitions.
+  Corollary 2 is stated of the transition controls, with admissibility as the app's machine reads a population; the
+    corollary over both kinds of control is Admissibility's (controlMap_nonredundant).
+  Table 1 is stated of each command written in turn, the app's create committing its facts and the write storing their
+    moves, with the status and the transition controls read off the population the write leaves (SymbolicExecution). Its
+    schema is written for the declaration (orderSchema), not read from the listing's sentences; the declaration departs
+    from the listing twice, defining each transition in the machine and triggering place by the fact type the listing
+    declares; the listing's entity types and reference schemes are not facts; and a control is labeled by its event, so
+    the table's place and ship are offered as the fact types that trigger them, `Order is placed by Customer` and
+    `Customer ships Order`. The representation the app emits lists its links by fact type (Core.linksSpec), not these
+    controls.
 -/
 namespace Core
 open Mu Algebra
@@ -111,91 +234,7 @@ open Verbalization (Segmenter)
 
 /-! ## The paper's results, stated of an app generated from facts -/
 
-/-- A schema is facts. A population accepted as a schema S holds facts of the metaschema's fact types only, each fact
-type holding what S's description holds, and S is well formed; and the description of every well-formed schema whose
-rules derive no fact type a rule denies is accepted as that schema, so no app of such a schema is out of reach of facts.
--/
-def SchemaIsFacts : Prop :=
-  (∀ (Q : List Fact) (S : CSchema), readC? Q = some S →
-    (∀ f ∈ Q, f.1 ∈ metaFTs) ∧ (∀ ft ∈ metaFTs, (ofType Q ft).Perm (ofType (describeC S) ft)) ∧ WF S) ∧
-  ∀ S : CSchema, WF S → Join.DeniedFixed S.rules → readC? (describeC S) = some S
-
-/-- The paper's declaration (its listing in Section 2) as a population of the metamodel's fact types: the machine Order
-is for Order and starts at In Cart; place goes from In Cart to Placed, ship from Placed to Shipped. It departs from the
-listing twice. Each transition is defined in the machine, which the listing leaves unsaid and the metamodel asks (each
-Transition is defined in exactly one State Machine Definition). And place is triggered by the fact type the listing
-declares, Order is placed by Customer, where the listing names its trigger by the reading Customer places Order, which
-it does not declare, so as written the listing triggers place by no fact type it declares (the engine names an event by
-the fact type of its reading, main:event_ftid). The listing's entity types and reference schemes are not facts here: a
-command's values are the strings it names, o1 an Order by the fact create(o) asserts, and c1 of no type, since no
-command asserts one. -/
-def orderDecl : List Fact :=
-  [("StateMachineDefinitionIsForObjectType", ["Order", "Order"]),
-   ("StatusIsInitialInStateMachineDefinition", ["In Cart", "Order"]),
-   ("TransitionIsDefinedInStateMachineDefinition", ["place", "Order"]),
-   ("TransitionIsFromStatus", ["place", "In Cart"]),
-   ("TransitionIsToStatus", ["place", "Placed"]),
-   ("TransitionIsTriggeredByEventType", ["place", "OrderIsPlacedByCustomer"]),
-   ("TransitionIsDefinedInStateMachineDefinition", ["ship", "Order"]),
-   ("TransitionIsFromStatus", ["ship", "Placed"]),
-   ("TransitionIsToStatus", ["ship", "Shipped"]),
-   ("TransitionIsTriggeredByEventType", ["ship", "CustomerShipsOrder"])]
-
-/-- The machine of the paper's declaration, read through the metamodel's fact types. -/
-def orderMachine : Machine :=
-  { smd := "Order", forType := "StateMachineDefinitionIsForObjectType",
-    instOf := "ObjectTypeInstanceIsInstanceOfObjectType", defined := "TransitionIsDefinedInStateMachineDefinition",
-    «from» := "TransitionIsFromStatus", event := "TransitionIsTriggeredByEventType", to := "TransitionIsToStatus",
-    initial := "StatusIsInitialInStateMachineDefinition", current := "StateMachineIsCurrentlyInStatus" }
-
-/-- The declaration's schema, written here and not read from the listing's sentences: each Order is placed by at most
-one Customer, with the metamodel's uniquenesses TransitionControls asks, of an entity's stored status, of a transition's
-event and of its target. -/
-def orderSchema : CSchema :=
-  ⟨[("OrderIsPlacedByCustomer", [0]), ("StateMachineIsCurrentlyInStatus", [0]),
-    ("TransitionIsTriggeredByEventType", [0]), ("TransitionIsToStatus", [0])], [], []⟩
-
-/-- Table 1's create(o): o1 is an Order. -/
-def createOrder : List Fact := [("ObjectTypeInstanceIsInstanceOfObjectType", ["o1", "Order"])]
-
-/-- Table 1's place(c, o): c1 places o1. -/
-def placeOrder : List Fact := [("OrderIsPlacedByCustomer", ["o1", "c1"])]
-
-/-- Table 1's ship(c, o): c1 ships o1. -/
-def shipOrder : List Fact := [("CustomerShipsOrder", ["c1", "o1"])]
-
-/-- A row of Table 1, the command I written over P: the mu's create commits I as it is, and the write stores the moves
-of I's facts for o1 (writeMoves, which no form of the app computes); o1 then stands at st, and the transition controls
-offered for it to every caller are ls. -/
-def TableRow (reg : Reg) (P I : List Fact) (st : String) (ls : List String) : Prop :=
-  Den dedupTable reg (createWV orderSchema) (Obj.q [popObj P, popObj I]).toV = some (Obj.q [popObj (P ++ I), T]).toV ∧
-    (admPop orderMachine (writeMoves orderMachine (P ++ I) I "o1")).status "o1" = some st ∧
-    ∀ c, Admissibility.links (admSchema orderMachine false (writeMoves orderMachine (P ++ I) I "o1"))
-      (admPop orderMachine (writeMoves orderMachine (P ++ I) I "o1")) c "o1" = ls
-
-/-- The state Table 1's create(o) writes. -/
-def orderInCart : List Fact := writeMoves orderMachine (orderDecl ++ createOrder) createOrder "o1"
-
-/-- The state Table 1's place(c, o) writes. -/
-def orderPlaced : List Fact := writeMoves orderMachine (orderInCart ++ placeOrder) placeOrder "o1"
-
-/-- Table 1 (Symbolic execution of the declaration), of the app whose schema is written for the paper's declaration
-(orderSchema), read back off its description as facts. Each of the table's commands is written in turn over the
-declaration: the mu's create commits it, and the write stores the moves of its facts for o1 (writeMoves, as the engine's
-write stores them beside what create commits, store:step_put; no form of the app computes them). The first command,
-create(o), asserts that o1 is an Order, which puts o1 at the status the machine starts at; place and ship assert no fact
-the machine is read from, so create alone moves no status for them (commit_keeps_machine), and their moves do. After
-each, o1's status and the transition controls offered for it, as the machine reads them off the population the write
-leaves (admPop and Admissibility.links, Theorem 2's links: TransitionControls), are the table's: In Cart and place,
-Placed and ship, Shipped and none. A control is labeled by its event (Core.Controls), so place is offered as the fact
-type that triggers it, Order is placed by Customer, and ship as Customer ships Order; the declaration declares no user,
-so every caller is offered them. The representation the app emits lists its links by fact type (Core.linksSpec), not
-these controls. -/
-def SymbolicExecution (reg : Reg) : Prop :=
-  readC? (describeC orderSchema) = some orderSchema ∧
-    TableRow reg orderDecl createOrder "In Cart" ["OrderIsPlacedByCustomer"] ∧
-    TableRow reg orderInCart placeOrder "Placed" ["CustomerShipsOrder"] ∧
-    TableRow reg orderPlaced shipOrder "Shipped" []
+/-! ### CSDP: the app is designed as readings, and its design is facts -/
 
 /-- Proposition 1 (Canonicalization of admitted readings), under a segmentation Sg that splits a well-formed reading
 back into its nouns and its predicate text and a noun followed by text back into the two (Segmenter's reading_split and
@@ -406,6 +445,185 @@ def ReadingsCanonical (Sg : Segmenter) : Prop :=
     ∀ c, derivedOnly objs c = true ↔
       ∃ k pq, Join.resolve objs c = some (k, pq) ∧ derivedOnlyIn (declsOf objs) k = true
 
+/-- A schema is facts. A population accepted as a schema S holds facts of the metaschema's fact types only, each fact
+type holding what S's description holds, and S is well formed; and the description of every well-formed schema whose
+rules derive no fact type a rule denies is accepted as that schema, so no app of such a schema is out of reach of facts.
+-/
+def SchemaIsFacts : Prop :=
+  (∀ (Q : List Fact) (S : CSchema), readC? Q = some S →
+    (∀ f ∈ Q, f.1 ∈ metaFTs) ∧ (∀ ft ∈ metaFTs, (ofType Q ft).Perm (ofType (describeC S) ft)) ∧ WF S) ∧
+  ∀ S : CSchema, WF S → Join.DeniedFixed S.rules → readC? (describeC S) = some S
+
+/-- Corollary 1 (The graph hypotheses are queries). The rules compare values, a total operation, and introduce none:
+closing stays among Lemma 1's candidates, the population's facts and each rule's head over two of the values the
+population's facts and the rules' consequents hold. Because closing runs every rule at once, stratification is asked as
+a stricter condition, that every denied leg's fact type be one no rule derives (Join.DeniedFixed): under it the negation
+is stratified, as the paper's reachability query over the rules' dependency graph decides it (Finiteness.stratifiedB,
+deniedFixed_stratified), and the converse fails: a stratified schema may have a rule deny a fact type a rule of a lower
+stratum derives, and closing every rule at once could derive a fact of the denying rule while the fact it denies is
+still to be derived (stratifiedRefused). The condition is a restriction over the facts describing the schema
+(deniedFixedF), which the mu answers over every population whose facts of each fact type of the metaschema are those of
+a schema's description, in any order, and under any registered functions, with whether the schema's rules meet it. The
+reader refuses a schema population whose schema fails it (readC?), and admission an extension whose extended rules fail
+it (admitExt). -/
+def HypothesesQueried (reg : Reg) : Prop :=
+  (∀ (R : List Join.JRule) (P : List Fact), RulesWF R → Finiteness.Sub (closeSpec R P) (cand R P)) ∧
+  (∀ R : List Join.JRule, Join.DeniedFixed R → Finiteness.stratifiedB (depNodes R) (depEdges R) (negEdges R) = true) ∧
+  (∀ (S : CSchema) (Q : List Fact), (∀ ft ∈ metaFTs, (ofType Q ft).Perm (ofType (describeC S) ft)) →
+    Den dedupTable reg deniedFixedF.toV (popObj Q).toV = some (tv (Join.deniedFixedB S.rules)).toV) ∧
+  (∀ R : List Join.JRule, Join.deniedFixedB R = true ↔ Join.DeniedFixed R) ∧
+  (∀ (Q : List Fact) (S : CSchema), readC? Q = some S → Join.DeniedFixed S.rules) ∧
+  ∀ (S Δ S' : CSchema) (P I : List Fact), admitExt S Δ P I = some S' → Join.DeniedFixed S'.rules
+
+/-- Corollary 6 (Closure under admitted extension). An extension Δ of the schema has as its violations the schema's and
+its own; admission refuses it exactly where its check fails; and an admitted one is the extended schema, well formed and
+so is the extension, whose rules deny no fact type a rule derives and whose description is accepted as it: an accepted
+schema again, so every result here holds of it at every later step (app_from_facts at that description). Its command,
+run by the mu, commits the population its rules close (admission checks that VerdictsFit holds of it), which holds
+the population and the input, lies below every set above them that a round leaves as it is and that holds, of each
+fact type an extended rule denies, only the population's and the input's facts, and is left as it is by a round; that
+population has no violation of either schema, and the extended schema's representation form with no further round
+answers on it; where neither schema's rules derive the designation fact type, every link a caller has over the
+population the schema's own rules close from the population and the input, it has over this one; and where no extended
+rule derives the designation fact type or a fact type the population and the input designate (GrantsAsserted), the
+designation, the grants and who may read are those of the population and the input. -/
+def ExtensionClosed (reg : Reg) (S : CSchema) : Prop :=
+  ∀ Δ : CSchema,
+    (∀ X : List Fact, ucViol (extend S Δ) X = ucViol S X ++ ucViol Δ X ∧
+      mcViol (extend S Δ) X = mcViol S X ++ mcViol Δ X) ∧
+    ∀ (P I : List Fact), (admitExt S Δ P I = none ↔ admitB S Δ P I = false) ∧
+      ∀ S' : CSchema, admitExt S Δ P I = some S' →
+        S' = extend S Δ ∧ WF Δ ∧ WF S' ∧ Join.DeniedFixed S'.rules ∧ readC? (describeC S') = some S' ∧
+          Den dedupTable reg (createWV S') (Obj.q [popObj P, popObj I]).toV =
+            some (Obj.q [popObj (extPop S Δ P I), T]).toV ∧
+          Finiteness.Sub (P ++ I) (extPop S Δ P I) ∧
+          (∀ Q', Finiteness.Sub (P ++ I) Q' → Join.DeniedIn S'.rules (P ++ I) Q' →
+            Finiteness.Sub (stepSpec S'.rules Q') Q' → Finiteness.Sub (extPop S Δ P I) Q') ∧
+          Finiteness.Sub (stepSpec S'.rules (extPop S Δ P I)) (extPop S Δ P I) ∧
+          validSpec S (extPop S Δ P I) = true ∧ validSpec Δ (extPop S Δ P I) = true ∧
+          ucViol S' (extPop S Δ P I) = [] ∧ mcViol S' (extPop S Δ P I) = [] ∧
+          (∀ e c, Den dedupTable reg (reprF S' 0 e c).toV (popObj (extPop S Δ P I)).toV =
+            some (reprSpec S' 0 e c (extPop S Δ P I)).toV) ∧
+          (NoDesign S.rules → NoDesign Δ.rules →
+            ∀ e c t, t ∈ linksSpec c (closeSpec S.rules (P ++ I)) e →
+              t ∈ linksSpec c (extPop S Δ P I) e) ∧
+          (GrantsAsserted S'.rules (P ++ I) →
+            designRows (extPop S Δ P I) = designRows (P ++ I) ∧
+            grantRows (extPop S Δ P I) = grantRows (P ++ I) ∧
+            ∀ c, mayRead c (extPop S Δ P I) = mayRead c (P ++ I))
+
+/-- CSDP: the app is designed as readings, and its design is facts. The conceptual schema design procedure writes an app
+as readings, each an elementary fact, and the metamodel runs it as the machine CSDP; neither is stated here. The parser
+parses the readings into sentences, each read back from its primary reading as itself, and the schema the sentences give
+is accepted as itself (Proposition 1). Each alethic uniqueness, mandatory and combination sentence and each alethic rule
+bound to its variables or over bare nouns whose two said antecedents chain, said in readings that name fact types, a
+bound rule's antecedents comparing values besides, and constraining or deriving a binary one, gives the schema the
+constraint or rule it says on the roles its nouns name, or of a frequency the uniqueness or mandatory Core.Readings says
+it implies. The exceptions are a mandatory whose noun plays no role of an asserted binary fact type, a combination whose
+nouns are not its reading's, and a rule whose consequent is not declared derived only, whose join the core's round does
+not run, or that denies a fact type a rule concludes or a sentence declares derived; and the schema holds only the
+constraints and rules the sentences give it, the sentences Core.Readings lists as not compiled giving it nothing. A
+schema is facts, and every well-formed one whose rules meet the denial condition is accepted as itself. Of Lemma 1's
+hypotheses of the rules, stratification is asked as the denial condition, a query the mu answers, and the others hold by
+construction (Corollary 1). A change, the procedure run again over a running app, is an extension, which admission
+checks and, admitted, is an accepted schema again (Corollary 6). -/
+def DesignedByCSDP (reg : Reg) : Prop :=
+  (∀ Sg, ReadingsCanonical Sg) ∧ SchemaIsFacts ∧ HypothesesQueried reg ∧
+    ∀ (Q : List Fact) (S : CSchema), readC? Q = some S → ExtensionClosed reg S
+
+/-! ### RMAP: the app's functional fact types rank its entity types -/
+
+/-- Corollary 3 (The view hierarchy), of the app the readings compile to (schemaOf). A sentence
+`Each f pred at most one g`, a uniqueness constraint spanning the role f plays in a binary fact type alone, said in any
+reading that names the fact type, the one it is declared in or an alternate, makes f a child of g (child_of_sentence,
+childOfR). The schema holds that constraint, on one of the fact type's two roles (functional_uc, functional_lt), whose
+noun is f, the other's being g, as the fact type is declared (functional_nouns), so over every population that
+validates, as every population the app commits does, the fact type maps each f to at most one g (functional_one); on a
+fact type's first role, whose facts are pairs, that one is the value second reads off it, as the app's machine reads an
+entity's stored status and a transition's event and target. Conversely every uniqueness constraint the schema holds on
+one role alone is such a sentence's (uc_functional). Iterated removal of parentless entity types (Admissibility.ranks)
+ranks every entity type the readings declare within as many rounds as there are such types, a type's parent ranked below
+it, or both at the rank where removal stalls on a cycle of the child relation. -/
+def ViewHierarchy : Prop :=
+  ∀ objs : List Verbalization.Obj,
+    (∀ (q : Verbalization.Quant) (a p b t : Verbalization.Words) (k : String) (pq : Option (List Nat × List Nat)),
+      Verbalization.Obj.quantified q a p b t ∈ objs → uniqQ q = true →
+        Join.resolve objs (qReading a p b t) = some (k, pq) →
+          ∃ j, firstRole (Join.resolve objs (qReading a p b t)) = some (k, j) ∧ (k, j, a, b) ∈ functionalsOf objs ∧
+            childOfR objs a b = true) ∧
+    (∀ (k : String) (j : Nat) (a b : Verbalization.Words), (k, j, a, b) ∈ functionalsOf objs →
+      (k, [j]) ∈ (schemaOf objs).ucs ∧ j < 2 ∧ (∃ prim, ftKey objs prim = some k ∧ Join.nounsOf prim = atRole j a b) ∧
+        ∀ M : List Fact, validSpec (schemaOf objs) M = true →
+          (∀ x y y', atRole j x y ∈ ofType M k → atRole j x y' ∈ ofType M k → y' = y) ∧
+          (j = 0 → Binary M k → ∀ x y, [x, y] ∈ ofType M k → second M k x = some y)) ∧
+    (∀ (k : String) (j : Nat), (k, [j]) ∈ (schemaOf objs).ucs → ∃ a b, (k, j, a, b) ∈ functionalsOf objs) ∧
+    (∀ t ∈ entityTypesOf objs, ∃ kt st,
+      (t, kt, st) ∈ Admissibility.ranks (childOfR objs) (entityTypesOf objs).length 0 (entityTypesOf objs)) ∧
+    ∀ t kt st, (t, kt, st) ∈ Admissibility.ranks (childOfR objs) (entityTypesOf objs).length 0 (entityTypesOf objs) →
+      ∀ g ∈ entityTypesOf objs, childOfR objs t g = true → ∀ kg sg,
+        (g, kg, sg) ∈ Admissibility.ranks (childOfR objs) (entityTypesOf objs).length 0 (entityTypesOf objs) →
+          kg < kt ∨ (kg = kt ∧ st = true ∧ sg = true)
+
+/-- RMAP: the app's functional fact types, the map's foreign keys, rank its entity types. The relational mapping
+procedure, which the metamodel runs as the machine Rmap, absorbs subtypes, gives each fact type whose uniqueness spans
+more than one role a table of its own, and puts each fact type whose uniqueness spans one role in the row of that role's
+player, as a column referring to the other role's player where that player is an entity; the map itself, each entity's
+facts as its cell and each fact in one cell, is not stated. Each such fact type the readings say maps an entity to at
+most one value over every population the app commits, and the references the map's columns make rank the entity types
+the readings declare (Corollary 3). -/
+def MappedByRMAP : Prop := ViewHierarchy
+
+/-! ### AST: the app runs as an applicative state transition system -/
+
+/-- Lemma 1 (Finiteness), for the rules of a schema none of which derives a fact type a rule denies, as in every
+accepted schema (Corollary 1), over any population P. Every rule derives a binary fact type, so where P's facts of some
+fact types are pairs, so are those of every round and of closing. Every number n of rounds derives a set above P that
+lies below every set above P that a round leaves as it is and that holds, of each fact type a rule denies, only P's
+facts; and from the bound the lemma counts from P's facts on (rounds), a round adds nothing to it. Closing, rounds until
+one adds nothing (closeSpec), is above P, a round adds nothing to it, it lies below every such set, and it holds, of
+each fact type a rule denies, only P's facts, so it is one of those sets itself and the least: Lemma 1's stratified
+least model of the rules above P. From the bound on, closing holds exactly the facts the rounds derive. -/
+def DerivationFinite (S : CSchema) : Prop :=
+  ∀ P : List Fact,
+    (∀ B : List String, BinOn B P → (∀ n, BinOn B (iterSpec S.rules n P)) ∧ BinOn B (closeSpec S.rules P)) ∧
+    (∀ n, Finiteness.Sub P (iterSpec S.rules n P) ∧
+      (∀ Q, Finiteness.Sub P Q → Join.DeniedIn S.rules P Q → Finiteness.Sub (stepSpec S.rules Q) Q →
+        Finiteness.Sub (iterSpec S.rules n P) Q) ∧
+      (rounds S.rules P ≤ n → Finiteness.Sub (stepSpec S.rules (iterSpec S.rules n P)) (iterSpec S.rules n P))) ∧
+    Finiteness.Sub P (closeSpec S.rules P) ∧
+    Finiteness.Sub (stepSpec S.rules (closeSpec S.rules P)) (closeSpec S.rules P) ∧
+    (∀ Q, Finiteness.Sub P Q → Join.DeniedIn S.rules P Q → Finiteness.Sub (stepSpec S.rules Q) Q →
+      Finiteness.Sub (closeSpec S.rules P) Q) ∧
+    Join.DeniedIn S.rules P (closeSpec S.rules P) ∧
+    ∀ n, rounds S.rules P ≤ n → Same (closeSpec S.rules P) (iterSpec S.rules n P)
+
+/-- Theorem 1 (State-transfer semantics), over a population P and an input I whose facts of each fact type the schema
+constrains are pairs. The app's create closes P and I by lambda's WHILE (createWV) and, run by lambda's own mu, answers
+wherever each fact type a uniqueness constraint spans holds fewer than 2^63 - 1 facts of the closed population
+(VerdictsFit): that population with T where it validates, and P as it was with F otherwise. The closed population holds
+P's and I's facts and at most one more for each of Lemma 1's candidates they lack, so the bound holds wherever their
+facts and the candidates number fewer than 2^63 - 1 together (verdictsFit_close). Where no rule derives a fact type a
+rule denies, as in every accepted schema, closing is Lemma 1's least model; and it holds exactly the facts n rounds of
+the rules do from Lemma 1's bound on (DerivationFinite), so it validates exactly where they do. The core's create
+answers no representation: Proposition 3's form over the population it commits is Corollary 5's
+(SubscriptionRepresented). Validation is the mu's answer too, wherever each fact type a uniqueness constraint spans
+holds fewer than 2^63 - 1 facts of the population, and a population is valid exactly where no uniqueness or mandatory
+constraint has a violation. -/
+def StateTransfer (reg : Reg) (S : CSchema) : Prop :=
+  (∀ (P I : List Fact), BinOn S.binFTs (P ++ I) →
+    (VerdictsFit S (closeSpec S.rules (P ++ I)) →
+      Den dedupTable reg (createWV S) (Obj.q [popObj P, popObj I]).toV = some (createWSpec S P I).toV) ∧
+      createWSpec S P I = (if validSpec S (closeSpec S.rules (P ++ I)) then
+        Obj.q [popObj (closeSpec S.rules (P ++ I)), T] else Obj.q [popObj P, F]) ∧
+      (closeSpec S.rules (P ++ I)).length ≤
+        (P ++ I).length + ((cand S.rules (P ++ I)).filter fun f => f ∉ P ++ I).length ∧
+      ((P ++ I).length + rounds S.rules (P ++ I) < 2 ^ 63 - 1 → VerdictsFit S (closeSpec S.rules (P ++ I))) ∧
+      ∀ n, rounds S.rules (P ++ I) ≤ n →
+        validSpec S (closeSpec S.rules (P ++ I)) = validSpec S (iterSpec S.rules n (P ++ I))) ∧
+  (∀ P : List Fact, BinOn S.binFTs P → VerdictsFit S P →
+    Den dedupTable reg (validF S).toV (popObj P).toV = some (tv (validSpec S P)).toV) ∧
+  ∀ P : List Fact, validSpec S P = true ↔ ucViol S P = [] ∧ mcViol S P = []
+
 /-- Proposition 2 (Single transition), of the machine the app reads off a population, as TransitionControls reads it
 (admSchema, admPop); the statement names no schema. An entity's status is a fact, the one the population stores for it
 or the status the machine starts at. The app's create keeps every status the population stores, one for each entity,
@@ -453,169 +671,6 @@ def SingleTransition : Prop :=
     ∀ (s0 : String) (E : List Admissibility.Event),
       Admissibility.machine (admSchema N du D) s0 E =
         Admissibility.live (admSchema N du D) s0 (Admissibility.sortByTime E)
-
-/-- Lemma 1 (Finiteness), for the rules of a schema none of which derives a fact type a rule denies, as in every
-accepted schema (Corollary 1), over any population P. Every rule derives a binary fact type, so where P's facts of some
-fact types are pairs, so are those of every round and of closing. Every number n of rounds derives a set above P that
-lies below every set above P that a round leaves as it is and that holds, of each fact type a rule denies, only P's
-facts; and from the bound the lemma counts from P's facts on (rounds), a round adds nothing to it. Closing, rounds until
-one adds nothing (closeSpec), is above P, a round adds nothing to it, it lies below every such set, and it holds, of
-each fact type a rule denies, only P's facts, so it is one of those sets itself and the least: Lemma 1's stratified
-least model of the rules above P. From the bound on, closing holds exactly the facts the rounds derive. -/
-def DerivationFinite (S : CSchema) : Prop :=
-  ∀ P : List Fact,
-    (∀ B : List String, BinOn B P → (∀ n, BinOn B (iterSpec S.rules n P)) ∧ BinOn B (closeSpec S.rules P)) ∧
-    (∀ n, Finiteness.Sub P (iterSpec S.rules n P) ∧
-      (∀ Q, Finiteness.Sub P Q → Join.DeniedIn S.rules P Q → Finiteness.Sub (stepSpec S.rules Q) Q →
-        Finiteness.Sub (iterSpec S.rules n P) Q) ∧
-      (rounds S.rules P ≤ n → Finiteness.Sub (stepSpec S.rules (iterSpec S.rules n P)) (iterSpec S.rules n P))) ∧
-    Finiteness.Sub P (closeSpec S.rules P) ∧
-    Finiteness.Sub (stepSpec S.rules (closeSpec S.rules P)) (closeSpec S.rules P) ∧
-    (∀ Q, Finiteness.Sub P Q → Join.DeniedIn S.rules P Q → Finiteness.Sub (stepSpec S.rules Q) Q →
-      Finiteness.Sub (closeSpec S.rules P) Q) ∧
-    Join.DeniedIn S.rules P (closeSpec S.rules P) ∧
-    ∀ n, rounds S.rules P ≤ n → Same (closeSpec S.rules P) (iterSpec S.rules n P)
-
-/-- Corollary 1 (The graph hypotheses are queries). The rules compare values, a total operation, and introduce none:
-closing stays among Lemma 1's candidates, the population's facts and each rule's head over two of the values the
-population's facts and the rules' consequents hold. Because closing runs every rule at once, stratification is asked as
-a stricter condition, that every denied leg's fact type be one no rule derives (Join.DeniedFixed): under it the negation
-is stratified, as the paper's reachability query over the rules' dependency graph decides it (Finiteness.stratifiedB,
-deniedFixed_stratified), and the converse fails: a stratified schema may have a rule deny a fact type a rule of a lower
-stratum derives, and closing every rule at once could derive a fact of the denying rule while the fact it denies is
-still to be derived (stratifiedRefused). The condition is a restriction over the facts describing the schema
-(deniedFixedF), which the mu answers over every population whose facts of each fact type of the metaschema are those of
-a schema's description, in any order, and under any registered functions, with whether the schema's rules meet it. The
-reader refuses a schema population whose schema fails it (readC?), and admission an extension whose extended rules fail
-it (admitExt). -/
-def HypothesesQueried (reg : Reg) : Prop :=
-  (∀ (R : List Join.JRule) (P : List Fact), RulesWF R → Finiteness.Sub (closeSpec R P) (cand R P)) ∧
-  (∀ R : List Join.JRule, Join.DeniedFixed R → Finiteness.stratifiedB (depNodes R) (depEdges R) (negEdges R) = true) ∧
-  (∀ (S : CSchema) (Q : List Fact), (∀ ft ∈ metaFTs, (ofType Q ft).Perm (ofType (describeC S) ft)) →
-    Den dedupTable reg deniedFixedF.toV (popObj Q).toV = some (tv (Join.deniedFixedB S.rules)).toV) ∧
-  (∀ R : List Join.JRule, Join.deniedFixedB R = true ↔ Join.DeniedFixed R) ∧
-  (∀ (Q : List Fact) (S : CSchema), readC? Q = some S → Join.DeniedFixed S.rules) ∧
-  ∀ (S Δ S' : CSchema) (P I : List Fact), admitExt S Δ P I = some S' → Join.DeniedFixed S'.rules
-
-/-- Theorem 1 (State-transfer semantics), over a population P and an input I whose facts of each fact type the schema
-constrains are pairs. The app's create closes P and I by lambda's WHILE (createWV) and, run by lambda's own mu, answers
-wherever each fact type a uniqueness constraint spans holds fewer than 2^63 - 1 facts of the closed population
-(VerdictsFit): that population with T where it validates, and P as it was with F otherwise. The closed population holds
-P's and I's facts and at most one more for each of Lemma 1's candidates they lack, so the bound holds wherever their
-facts and the candidates number fewer than 2^63 - 1 together (verdictsFit_close). Where no rule derives a fact type a
-rule denies, as in every accepted schema, closing is Lemma 1's least model; and it holds exactly the facts n rounds of
-the rules do from Lemma 1's bound on (DerivationFinite), so it validates exactly where they do. The core's create
-answers no representation: Proposition 3's form over the population it commits is Corollary 5's
-(SubscriptionRepresented). Validation is the mu's answer too, wherever each fact type a uniqueness constraint spans
-holds fewer than 2^63 - 1 facts of the population, and a population is valid exactly where no uniqueness or mandatory
-constraint has a violation. -/
-def StateTransfer (reg : Reg) (S : CSchema) : Prop :=
-  (∀ (P I : List Fact), BinOn S.binFTs (P ++ I) →
-    (VerdictsFit S (closeSpec S.rules (P ++ I)) →
-      Den dedupTable reg (createWV S) (Obj.q [popObj P, popObj I]).toV = some (createWSpec S P I).toV) ∧
-      createWSpec S P I = (if validSpec S (closeSpec S.rules (P ++ I)) then
-        Obj.q [popObj (closeSpec S.rules (P ++ I)), T] else Obj.q [popObj P, F]) ∧
-      (closeSpec S.rules (P ++ I)).length ≤
-        (P ++ I).length + ((cand S.rules (P ++ I)).filter fun f => f ∉ P ++ I).length ∧
-      ((P ++ I).length + rounds S.rules (P ++ I) < 2 ^ 63 - 1 → VerdictsFit S (closeSpec S.rules (P ++ I))) ∧
-      ∀ n, rounds S.rules (P ++ I) ≤ n →
-        validSpec S (closeSpec S.rules (P ++ I)) = validSpec S (iterSpec S.rules n (P ++ I))) ∧
-  (∀ P : List Fact, BinOn S.binFTs P → VerdictsFit S P →
-    Den dedupTable reg (validF S).toV (popObj P).toV = some (tv (validSpec S P)).toV) ∧
-  ∀ P : List Fact, validSpec S P = true ↔ ucViol S P = [] ∧ mcViol S P = []
-
-/-- Theorem 2 (Generated-control representation), for the transition controls (Definition 8 (i)), of an app whose schema
-declares the uniqueness of an entity's stored status, of a transition's event and of its target, whether or not it
-declares a user (du; the engine reads it as whether M holds a designation), over a population P and an input I whose
-facts of the instance-of fact type and of each fact type the schema constrains are pairs, where the population M the
-rules close from them validates. Then the mu's create over P and I commits M where VerdictsFit holds of it (as in
-Theorem 1); an entity's status is the one M stores for it, or where M stores none and the entity is of a type the
-machine is for, the status the machine starts at (initialOf), which is a status M holds initial in the machine, and the
-one M holds wherever it holds at most one, as the metamodel declares, in a sentence of a form the core does not compile
-(Core.Readings); each transition defined in the machine with a source, an event and a target is read whole, labeled by
-its event; every link is an event M holds for a transition of the machine, none is readOp where M holds no event so
-named, and a link is offered only for an entity of a type the machine is for; the entities held are exactly those of a
-type the machine is for, and where at most one of an entity's types has a machine, the machine is for it exactly where
-it is for that type; no grant is of the empty caller; where no rule derives the designation fact type or a fact type the
-population and the input designate (GrantsAsserted), M's grants are theirs; for every caller, the links for an entity
-are exactly the operationally admissible labels and exactly the labels whose commands, as Admissibility's create runs
-them over the machine read off M, commit and fire; and navigation (navigate, so defined) offers a caller who may read
-those links, and one who may not, nothing. -/
-def TransitionControls (reg : Reg) (S : CSchema) : Prop :=
-  ∀ (P I : List Fact) (N : Machine) (du : Bool), BinOn (N.instOf :: S.binFTs) (P ++ I) →
-    (N.current, [0]) ∈ S.ucs → (N.event, [0]) ∈ S.ucs → (N.to, [0]) ∈ S.ucs →
-    let M := closeSpec S.rules (P ++ I)
-    validSpec S M = true →
-      (VerdictsFit S M →
-        Den dedupTable reg (createWV S) (Obj.q [popObj P, popObj I]).toV = some (Obj.q [popObj M, T]).toV) ∧
-      (∀ e s, (admPop N M).status e = some s ↔ (N.current, [e, s]) ∈ M ∨ ((∀ s', (N.current, [e, s']) ∉ M) ∧
-        (∃ ty, (N.instOf, [e, ty]) ∈ M ∧ (N.forType, [N.smd, ty]) ∈ M) ∧ initialOf N M = some s)) ∧
-      (∀ s, initialOf N M = some s → (N.initial, [s, N.smd]) ∈ M) ∧
-      ((∀ s₁ s₂, (N.initial, [s₁, N.smd]) ∈ M → (N.initial, [s₂, N.smd]) ∈ M → s₁ = s₂) →
-        ∀ s, (N.initial, [s, N.smd]) ∈ M → initialOf N M = some s) ∧
-      (∀ t ev s s', (N.defined, [t, N.smd]) ∈ M → (N.from, [t, s]) ∈ M → (N.event, [t, ev]) ∈ M →
-        (N.to, [t, s']) ∈ M → (⟨ev, s, s'⟩ : Admissibility.Transition) ∈ (admSchema N du M).transitions) ∧
-      (∀ c e l, l ∈ Admissibility.links (admSchema N du M) (admPop N M) c e →
-        (∃ x, (N.defined, [x, N.smd]) ∈ M ∧ (N.event, [x, l]) ∈ M) ∧
-        ((∀ x, (N.event, [x, readOp]) ∉ M) → l ≠ readOp)) ∧
-      (∀ c e l, l ∈ Admissibility.links (admSchema N du M) (admPop N M) c e →
-        ∃ ty, (N.instOf, [e, ty]) ∈ M ∧ (N.forType, [N.smd, ty]) ∈ M) ∧
-      (∀ e, e ∈ (admPop N M).holds ↔ ∃ ty, (N.instOf, [e, ty]) ∈ M ∧ (N.forType, [N.smd, ty]) ∈ M) ∧
-      (∀ e ty, OneMachineType N M e → (N.instOf, [e, ty]) ∈ M → HasMachine N M ty →
-        (ofMachine N M e = true ↔ (N.forType, [N.smd, ty]) ∈ M)) ∧
-      (∀ c l, (c, l) ∈ (admPop N M).grants → c ≠ "") ∧
-      (GrantsAsserted S.rules (P ++ I) → (admPop N M).grants = (admPop N (P ++ I)).grants) ∧
-      (∀ c e l, l ∈ Admissibility.links (admSchema N du M) (admPop N M) c e ↔
-        Admissibility.Adm (admSchema N du M) (admPop N M) e c l) ∧
-      (∀ c e l, l ∈ Admissibility.links (admSchema N du M) (admPop N M) c e ↔
-        (Admissibility.create (admSchema N du M) (admPop N M) ⟨l, e, c⟩).fires = true) ∧
-      (∀ c e, mayRead c M = true →
-        navigate N du M c e = Admissibility.links (admSchema N du M) (admPop N M) c e) ∧
-      (∀ c e, mayRead c M = false → navigate N du M c e = [])
-
-/-- Corollary 2 (Control-map nonredundancy), of the app's transition controls (Definition 8 (i)): over any population M,
-with admissibility as the app's machine reads M (Admissibility.Adm over admSchema and admPop, where an entity's status
-is the one M stores for it or the status the machine starts at), a control map H authored apart from the schema that
-offers a caller, for an entity, every operationally admissible label and only such labels offers exactly the app's
-links, and, to a caller who may read M, exactly what the app's navigation offers. Where the schema makes an entity's
-stored status and a transition's event and target functional and M validates, as TransitionControls has it, that
-admissibility is Definition 8 (i)'s. The statement names no schema: it holds of the machine read off any population. -/
-def ControlMapNonredundant : Prop :=
-  ∀ (M : List Fact) (N : Machine) (du : Bool) (H : String → String → List String),
-    (∀ c e l, l ∈ H c e ↔ Admissibility.Adm (admSchema N du M) (admPop N M) e c l) →
-      (∀ c e l, l ∈ H c e ↔ l ∈ Admissibility.links (admSchema N du M) (admPop N M) c e) ∧
-      ∀ c e, mayRead c M = true → ∀ l, l ∈ H c e ↔ l ∈ navigate N du M c e
-
-/-- Corollary 3 (The view hierarchy), of the app the readings compile to (schemaOf). A sentence
-`Each f pred at most one g`, a uniqueness constraint spanning the role f plays in a binary fact type alone, said in any
-reading that names the fact type, the one it is declared in or an alternate, makes f a child of g (child_of_sentence,
-childOfR). The schema holds that constraint, on one of the fact type's two roles (functional_uc, functional_lt), whose
-noun is f, the other's being g, as the fact type is declared (functional_nouns), so over every population that
-validates, as every population the app commits does, the fact type maps each f to at most one g (functional_one); on a
-fact type's first role, whose facts are pairs, that one is the value second reads off it, as the app's machine reads an
-entity's stored status and a transition's event and target. Conversely every uniqueness constraint the schema holds on
-one role alone is such a sentence's (uc_functional). Iterated removal of parentless entity types (Admissibility.ranks)
-ranks every entity type the readings declare within as many rounds as there are such types, a type's parent ranked below
-it, or both at the rank where removal stalls on a cycle of the child relation. -/
-def ViewHierarchy : Prop :=
-  ∀ objs : List Verbalization.Obj,
-    (∀ (q : Verbalization.Quant) (a p b t : Verbalization.Words) (k : String) (pq : Option (List Nat × List Nat)),
-      Verbalization.Obj.quantified q a p b t ∈ objs → uniqQ q = true →
-        Join.resolve objs (qReading a p b t) = some (k, pq) →
-          ∃ j, firstRole (Join.resolve objs (qReading a p b t)) = some (k, j) ∧ (k, j, a, b) ∈ functionalsOf objs ∧
-            childOfR objs a b = true) ∧
-    (∀ (k : String) (j : Nat) (a b : Verbalization.Words), (k, j, a, b) ∈ functionalsOf objs →
-      (k, [j]) ∈ (schemaOf objs).ucs ∧ j < 2 ∧ (∃ prim, ftKey objs prim = some k ∧ Join.nounsOf prim = atRole j a b) ∧
-        ∀ M : List Fact, validSpec (schemaOf objs) M = true →
-          (∀ x y y', atRole j x y ∈ ofType M k → atRole j x y' ∈ ofType M k → y' = y) ∧
-          (j = 0 → Binary M k → ∀ x y, [x, y] ∈ ofType M k → second M k x = some y)) ∧
-    (∀ (k : String) (j : Nat), (k, [j]) ∈ (schemaOf objs).ucs → ∃ a b, (k, j, a, b) ∈ functionalsOf objs) ∧
-    (∀ t ∈ entityTypesOf objs, ∃ kt st,
-      (t, kt, st) ∈ Admissibility.ranks (childOfR objs) (entityTypesOf objs).length 0 (entityTypesOf objs)) ∧
-    ∀ t kt st, (t, kt, st) ∈ Admissibility.ranks (childOfR objs) (entityTypesOf objs).length 0 (entityTypesOf objs) →
-      ∀ g ∈ entityTypesOf objs, childOfR objs t g = true → ∀ kg sg,
-        (g, kg, sg) ∈ Admissibility.ranks (childOfR objs) (entityTypesOf objs).length 0 (entityTypesOf objs) →
-          kg < kt ∨ (kg = kt ∧ st = true ∧ sg = true)
 
 /-- Proposition 3 (Derivability). Every component of an entity's representation for a caller (the facts that mention it,
 the population after n rounds of the rules, each uniqueness and mandatory violation, and the caller's links, which are
@@ -708,43 +763,6 @@ def TenantIsolated (reg : Reg) (S : CSchema) : Prop :=
       tenantCreate reg S root t I = if validSpec S (closeSpec S.rules (P ++ I)) then
         Tenancy.update root (t ++ [fileCell]) (popVal (closeSpec S.rules (P ++ I))) else root
 
-/-- Corollary 6 (Closure under admitted extension). An extension Δ of the schema has as its violations the schema's and
-its own; admission refuses it exactly where its check fails; and an admitted one is the extended schema, well formed and
-so is the extension, whose rules deny no fact type a rule derives and whose description is accepted as it: an accepted
-schema again, so every result here holds of it at every later step (app_from_facts at that description). Its command,
-run by the mu, commits the population its rules close (admission checks that VerdictsFit holds of it), which holds
-the population and the input, lies below every set above them that a round leaves as it is and that holds, of each
-fact type an extended rule denies, only the population's and the input's facts, and is left as it is by a round; that
-population has no violation of either schema, and the extended schema's representation form with no further round
-answers on it; where neither schema's rules derive the designation fact type, every link a caller has over the
-population the schema's own rules close from the population and the input, it has over this one; and where no extended
-rule derives the designation fact type or a fact type the population and the input designate (GrantsAsserted), the
-designation, the grants and who may read are those of the population and the input. -/
-def ExtensionClosed (reg : Reg) (S : CSchema) : Prop :=
-  ∀ Δ : CSchema,
-    (∀ X : List Fact, ucViol (extend S Δ) X = ucViol S X ++ ucViol Δ X ∧
-      mcViol (extend S Δ) X = mcViol S X ++ mcViol Δ X) ∧
-    ∀ (P I : List Fact), (admitExt S Δ P I = none ↔ admitB S Δ P I = false) ∧
-      ∀ S' : CSchema, admitExt S Δ P I = some S' →
-        S' = extend S Δ ∧ WF Δ ∧ WF S' ∧ Join.DeniedFixed S'.rules ∧ readC? (describeC S') = some S' ∧
-          Den dedupTable reg (createWV S') (Obj.q [popObj P, popObj I]).toV =
-            some (Obj.q [popObj (extPop S Δ P I), T]).toV ∧
-          Finiteness.Sub (P ++ I) (extPop S Δ P I) ∧
-          (∀ Q', Finiteness.Sub (P ++ I) Q' → Join.DeniedIn S'.rules (P ++ I) Q' →
-            Finiteness.Sub (stepSpec S'.rules Q') Q' → Finiteness.Sub (extPop S Δ P I) Q') ∧
-          Finiteness.Sub (stepSpec S'.rules (extPop S Δ P I)) (extPop S Δ P I) ∧
-          validSpec S (extPop S Δ P I) = true ∧ validSpec Δ (extPop S Δ P I) = true ∧
-          ucViol S' (extPop S Δ P I) = [] ∧ mcViol S' (extPop S Δ P I) = [] ∧
-          (∀ e c, Den dedupTable reg (reprF S' 0 e c).toV (popObj (extPop S Δ P I)).toV =
-            some (reprSpec S' 0 e c (extPop S Δ P I)).toV) ∧
-          (NoDesign S.rules → NoDesign Δ.rules →
-            ∀ e c t, t ∈ linksSpec c (closeSpec S.rules (P ++ I)) e →
-              t ∈ linksSpec c (extPop S Δ P I) e) ∧
-          (GrantsAsserted S'.rules (P ++ I) →
-            designRows (extPop S Δ P I) = designRows (P ++ I) ∧
-            grantRows (extPop S Δ P I) = grantRows (P ++ I) ∧
-            ∀ c, mayRead c (extPop S Δ P I) = mayRead c (P ++ I))
-
 /-- Corollary 7 (Enumerable host boundary), of the mu and of the app. In the mu an atom resolves through DEFS, then
 apply, then Backus's primitives, and only then the host's registered functions (Mu.ev), so the host's functions are
 consulted only at an atom none of those resolves, and a registration cannot shadow a definition or a primitive: what the
@@ -797,9 +815,340 @@ def VerdictCost (S : CSchema) : Prop :=
     (evC (compileUC u.1 u.2) (popObj P)).map Prod.snd =
       some (15 + 10 * P.length + 3 * (ofType P u.1).length + (3 + 12 * u.2.length) * (ofType P u.1).length ^ 2)
 
+/-- AST: the app runs as an applicative state transition system, each create one application of the mu to the population
+and the input. Create closes the population and the input by the rules in finitely many rounds and commits the closed
+population where it validates (Lemma 1, Theorem 1). An entity's status is a fact, the one the population stores or the
+status the machine starts at; create keeps every status the population stores, and a move takes an entity to the status
+Admissibility's command for its event gives it, wherever that command commits (Proposition 2). Every component of the
+representation, a rate limit, a transformation and a subscription are applications of the app's forms, and Corollary 4's
+authorization and who may read are stated of their specifications (Proposition 3, Corollaries 4 and 5). The app's step
+at a tenant, a cell holding a whole store, writes the tenant's FILE cell and no other (Proposition 4). A host's
+registered functions are consulted only at an atom that neither a definition, apply nor a primitive resolves
+(Corollary 7). Beside the paper's claims, which are semantic: the Lean host's runner answers create as the mu does, and
+what a uniqueness constraint's forms cost in applications. -/
+def RunByAST (reg : Reg) : Prop :=
+  (∀ (Q : List Fact) (S : CSchema), readC? Q = some S →
+    DerivationFinite S ∧ StateTransfer reg S ∧ RepresentationDerived reg S ∧ PolicyRepresentable reg S ∧
+      SubscriptionRepresented reg S ∧ TenantIsolated reg S ∧ HostBoundary S ∧ CreateRuns reg S ∧ VerdictCost S) ∧
+  SingleTransition
+
+/-! ### HATEOAS: the transition controls read off what the app commits are those the command semantics admits -/
+
+/-- Theorem 2 (Generated-control representation), for the transition controls (Definition 8 (i)), of an app whose schema
+declares the uniqueness of an entity's stored status, of a transition's event and of its target, whether or not it
+declares a user (du; the engine reads it as whether M holds a designation), over a population P and an input I whose
+facts of the instance-of fact type and of each fact type the schema constrains are pairs, where the population M the
+rules close from them validates. Then the mu's create over P and I commits M where VerdictsFit holds of it (as in
+Theorem 1); an entity's status is the one M stores for it, or where M stores none and the entity is of a type the
+machine is for, the status the machine starts at (initialOf), which is a status M holds initial in the machine, and the
+one M holds wherever it holds at most one, as the metamodel declares, in a sentence of a form the core does not compile
+(Core.Readings); each transition defined in the machine with a source, an event and a target is read whole, labeled by
+its event; every link is an event M holds for a transition of the machine, none is readOp where M holds no event so
+named, and a link is offered only for an entity of a type the machine is for; the entities held are exactly those of a
+type the machine is for, and where at most one of an entity's types has a machine, the machine is for it exactly where
+it is for that type; no grant is of the empty caller; where no rule derives the designation fact type or a fact type the
+population and the input designate (GrantsAsserted), M's grants are theirs; for every caller, the links for an entity
+are exactly the operationally admissible labels and exactly the labels whose commands, as Admissibility's create runs
+them over the machine read off M, commit and fire; and navigation (navigate, so defined) offers a caller who may read
+those links, and one who may not, nothing. -/
+def TransitionControls (reg : Reg) (S : CSchema) : Prop :=
+  ∀ (P I : List Fact) (N : Machine) (du : Bool), BinOn (N.instOf :: S.binFTs) (P ++ I) →
+    (N.current, [0]) ∈ S.ucs → (N.event, [0]) ∈ S.ucs → (N.to, [0]) ∈ S.ucs →
+    let M := closeSpec S.rules (P ++ I)
+    validSpec S M = true →
+      (VerdictsFit S M →
+        Den dedupTable reg (createWV S) (Obj.q [popObj P, popObj I]).toV = some (Obj.q [popObj M, T]).toV) ∧
+      (∀ e s, (admPop N M).status e = some s ↔ (N.current, [e, s]) ∈ M ∨ ((∀ s', (N.current, [e, s']) ∉ M) ∧
+        (∃ ty, (N.instOf, [e, ty]) ∈ M ∧ (N.forType, [N.smd, ty]) ∈ M) ∧ initialOf N M = some s)) ∧
+      (∀ s, initialOf N M = some s → (N.initial, [s, N.smd]) ∈ M) ∧
+      ((∀ s₁ s₂, (N.initial, [s₁, N.smd]) ∈ M → (N.initial, [s₂, N.smd]) ∈ M → s₁ = s₂) →
+        ∀ s, (N.initial, [s, N.smd]) ∈ M → initialOf N M = some s) ∧
+      (∀ t ev s s', (N.defined, [t, N.smd]) ∈ M → (N.from, [t, s]) ∈ M → (N.event, [t, ev]) ∈ M →
+        (N.to, [t, s']) ∈ M → (⟨ev, s, s'⟩ : Admissibility.Transition) ∈ (admSchema N du M).transitions) ∧
+      (∀ c e l, l ∈ Admissibility.links (admSchema N du M) (admPop N M) c e →
+        (∃ x, (N.defined, [x, N.smd]) ∈ M ∧ (N.event, [x, l]) ∈ M) ∧
+        ((∀ x, (N.event, [x, readOp]) ∉ M) → l ≠ readOp)) ∧
+      (∀ c e l, l ∈ Admissibility.links (admSchema N du M) (admPop N M) c e →
+        ∃ ty, (N.instOf, [e, ty]) ∈ M ∧ (N.forType, [N.smd, ty]) ∈ M) ∧
+      (∀ e, e ∈ (admPop N M).holds ↔ ∃ ty, (N.instOf, [e, ty]) ∈ M ∧ (N.forType, [N.smd, ty]) ∈ M) ∧
+      (∀ e ty, OneMachineType N M e → (N.instOf, [e, ty]) ∈ M → HasMachine N M ty →
+        (ofMachine N M e = true ↔ (N.forType, [N.smd, ty]) ∈ M)) ∧
+      (∀ c l, (c, l) ∈ (admPop N M).grants → c ≠ "") ∧
+      (GrantsAsserted S.rules (P ++ I) → (admPop N M).grants = (admPop N (P ++ I)).grants) ∧
+      (∀ c e l, l ∈ Admissibility.links (admSchema N du M) (admPop N M) c e ↔
+        Admissibility.Adm (admSchema N du M) (admPop N M) e c l) ∧
+      (∀ c e l, l ∈ Admissibility.links (admSchema N du M) (admPop N M) c e ↔
+        (Admissibility.create (admSchema N du M) (admPop N M) ⟨l, e, c⟩).fires = true) ∧
+      (∀ c e, mayRead c M = true →
+        navigate N du M c e = Admissibility.links (admSchema N du M) (admPop N M) c e) ∧
+      (∀ c e, mayRead c M = false → navigate N du M c e = [])
+
+/-- Corollary 2 (Control-map nonredundancy), of the app's transition controls (Definition 8 (i)): over any population M,
+with admissibility as the app's machine reads M (Admissibility.Adm over admSchema and admPop, where an entity's status
+is the one M stores for it or the status the machine starts at), a control map H authored apart from the schema that
+offers a caller, for an entity, every operationally admissible label and only such labels offers exactly the app's
+links, and, to a caller who may read M, exactly what the app's navigation offers. Where the schema makes an entity's
+stored status and a transition's event and target functional and M validates, as TransitionControls has it, that
+admissibility is Definition 8 (i)'s. The statement names no schema: it holds of the machine read off any population. -/
+def ControlMapNonredundant : Prop :=
+  ∀ (M : List Fact) (N : Machine) (du : Bool) (H : String → String → List String),
+    (∀ c e l, l ∈ H c e ↔ Admissibility.Adm (admSchema N du M) (admPop N M) e c l) →
+      (∀ c e l, l ∈ H c e ↔ l ∈ Admissibility.links (admSchema N du M) (admPop N M) c e) ∧
+      ∀ c e, mayRead c M = true → ∀ l, l ∈ H c e ↔ l ∈ navigate N du M c e
+
+/-- HATEOAS: the transition controls read off what the app commits are exactly the labels the command semantics admits,
+as Admissibility models it. For every machine whose stored status, transition event and transition target the schema
+declares unique, and every population and input whose closure validates, they are, for every entity and caller, exactly
+the labels whose transitions the caller may take on the entity, authorization as Core.Grant models it included
+(Theorem 2, for the transition controls), so a control map written apart from the model that offers exactly the
+admissible labels repeats them (Corollary 2). No form of the app computes these controls, so the representation its
+forms emit does not carry them; the engine's links offer them, as Core.Controls models them. -/
+def ServedByHATEOAS (reg : Reg) : Prop :=
+  (∀ (Q : List Fact) (S : CSchema), readC? Q = some S → TransitionControls reg S) ∧ ControlMapNonredundant
+
+/-! ### Table 1: the paper's declaration, run as an app -/
+
+/-- The paper's declaration (its listing in Section 2) as a population of the metamodel's fact types: the machine Order
+is for Order and starts at In Cart; place goes from In Cart to Placed, ship from Placed to Shipped. It departs from the
+listing twice. Each transition is defined in the machine, which the listing leaves unsaid and the metamodel asks (`Each
+Transition is defined in exactly one State Machine Definition`). And place is triggered by the fact type the listing
+declares, `Order is placed by Customer`, where the listing names its trigger by the reading `Customer places Order`,
+which it does not declare, so as written the listing triggers place by no fact type it declares (the engine names an
+event by the fact type of its reading, main:event_ftid). The listing's entity types and reference schemes are not facts
+here: a command's values are the strings it names, o1 an Order by the fact create(o) asserts, and c1 of no type, since
+no command asserts one. -/
+def orderDecl : List Fact :=
+  [("StateMachineDefinitionIsForObjectType", ["Order", "Order"]),
+   ("StatusIsInitialInStateMachineDefinition", ["In Cart", "Order"]),
+   ("TransitionIsDefinedInStateMachineDefinition", ["place", "Order"]),
+   ("TransitionIsFromStatus", ["place", "In Cart"]),
+   ("TransitionIsToStatus", ["place", "Placed"]),
+   ("TransitionIsTriggeredByEventType", ["place", "OrderIsPlacedByCustomer"]),
+   ("TransitionIsDefinedInStateMachineDefinition", ["ship", "Order"]),
+   ("TransitionIsFromStatus", ["ship", "Placed"]),
+   ("TransitionIsToStatus", ["ship", "Shipped"]),
+   ("TransitionIsTriggeredByEventType", ["ship", "CustomerShipsOrder"])]
+
+/-- The machine of the paper's declaration, read through the metamodel's fact types. -/
+def orderMachine : Machine :=
+  { smd := "Order", forType := "StateMachineDefinitionIsForObjectType",
+    instOf := "ObjectTypeInstanceIsInstanceOfObjectType", defined := "TransitionIsDefinedInStateMachineDefinition",
+    «from» := "TransitionIsFromStatus", event := "TransitionIsTriggeredByEventType", to := "TransitionIsToStatus",
+    initial := "StatusIsInitialInStateMachineDefinition", current := "StateMachineIsCurrentlyInStatus" }
+
+/-- The declaration's schema, written here and not read from the listing's sentences: `Each Order is placed by at most
+one Customer`, with the metamodel's uniquenesses TransitionControls asks, of an entity's stored status, of a
+transition's event and of its target. -/
+def orderSchema : CSchema :=
+  ⟨[("OrderIsPlacedByCustomer", [0]), ("StateMachineIsCurrentlyInStatus", [0]),
+    ("TransitionIsTriggeredByEventType", [0]), ("TransitionIsToStatus", [0])], [], []⟩
+
+/-- Table 1's create(o): o1 is an Order. -/
+def createOrder : List Fact := [("ObjectTypeInstanceIsInstanceOfObjectType", ["o1", "Order"])]
+
+/-- Table 1's place(c, o): c1 places o1. -/
+def placeOrder : List Fact := [("OrderIsPlacedByCustomer", ["o1", "c1"])]
+
+/-- Table 1's ship(c, o): c1 ships o1. -/
+def shipOrder : List Fact := [("CustomerShipsOrder", ["c1", "o1"])]
+
+/-- A row of Table 1, the command I written over P: the mu's create commits I as it is, and the write stores the moves
+of I's facts for o1 (writeMoves, which no form of the app computes); o1 then stands at st, and the transition controls
+offered for it to every caller are ls. -/
+def TableRow (reg : Reg) (P I : List Fact) (st : String) (ls : List String) : Prop :=
+  Den dedupTable reg (createWV orderSchema) (Obj.q [popObj P, popObj I]).toV = some (Obj.q [popObj (P ++ I), T]).toV ∧
+    (admPop orderMachine (writeMoves orderMachine (P ++ I) I "o1")).status "o1" = some st ∧
+    ∀ c, Admissibility.links (admSchema orderMachine false (writeMoves orderMachine (P ++ I) I "o1"))
+      (admPop orderMachine (writeMoves orderMachine (P ++ I) I "o1")) c "o1" = ls
+
+/-- The state Table 1's create(o) writes. -/
+def orderInCart : List Fact := writeMoves orderMachine (orderDecl ++ createOrder) createOrder "o1"
+
+/-- The state Table 1's place(c, o) writes. -/
+def orderPlaced : List Fact := writeMoves orderMachine (orderInCart ++ placeOrder) placeOrder "o1"
+
+/-- Table 1 (Symbolic execution of the declaration), of the app whose schema is written for the paper's declaration
+(orderSchema), read back off its description as facts. Each of the table's commands is written in turn over the
+declaration: the mu's create commits it, and the write stores the moves of its facts for o1 (writeMoves, as the engine's
+write stores them beside what create commits, store:step_put; no form of the app computes them). The first command,
+create(o), asserts that o1 is an Order, which puts o1 at the status the machine starts at; place and ship assert no fact
+the machine is read from, so create alone moves no status for them (commit_keeps_machine), and their moves do. After
+each, o1's status and the transition controls offered for it, as the machine reads them off the population the write
+leaves (admPop and Admissibility.links, Theorem 2's links: TransitionControls), are the table's: In Cart and place,
+Placed and ship, Shipped and none. A control is labeled by its event (Core.Controls), so place is offered as the fact
+type that triggers it, `Order is placed by Customer`, and ship as `Customer ships Order`; the declaration declares no
+user, so every caller is offered them. The representation the app emits lists its links by fact type (Core.linksSpec),
+not these controls. -/
+def SymbolicExecution (reg : Reg) : Prop :=
+  readC? (describeC orderSchema) = some orderSchema ∧
+    TableRow reg orderDecl createOrder "In Cart" ["OrderIsPlacedByCustomer"] ∧
+    TableRow reg orderInCart placeOrder "Placed" ["CustomerShipsOrder"] ∧
+    TableRow reg orderPlaced shipOrder "Shipped" []
+
 /-! ## Each holds of an app generated from facts -/
 
+/-! ### CSDP: the app is designed as readings, and its design is facts -/
+
+theorem readingsCanonical (Sg : Segmenter) : ReadingsCanonical Sg :=
+  ⟨fun _ hr => ⟨Verbalization.parse_defined Sg hr, Verbalization.nf_admitted Sg hr⟩,
+    fun _ _ h => ⟨Verbalization.nf_idem (Verbalization.roundTrip Sg) h,
+      Verbalization.nf_equiv (Verbalization.roundTrip Sg) h⟩,
+    fun _ _ h h' e => Verbalization.verbalize_injective Sg h h' e,
+    fun sch hs => ⟨Verbalization.roundTripFT Sg sch hs, fun F hF i j hi hj =>
+      ⟨Verbalization.parseFT_reading Sg sch hs F hF i hi, Verbalization.readings_equiv Sg sch hs F hF i j hi hj,
+        Verbalization.nf_reading Sg sch hs F hF i hi⟩⟩,
+    fun F R hlen => Verbalization.render_nouns F R hlen,
+    fun a p b q hap haq hw => Verbalization.subsetForm_equiv Sg a p b q hap haq hw,
+    fun _ _ _ _ hpq _ _ _ hv => Join.alt_fact (Join.permOf_permB hpq) hv,
+    fun _ _ h => resolve_declared h, fun _ _ _ h => ftKey_some h, fun _ _ _ _ h => resolve_some h,
+    fun _ _ _ _ _ _ ho ha hn hone hp => resolve_of_alt ho ha hn hone hp,
+    fun _ _ h2 hd => permOf_unsettled h2 hd,
+    fun _ _ hp hs => permOf_complete hp hs,
+    fun _ _ _ _ _ b h hr => ⟨by simpa [hr] using firstRole_lt h, firstRole_nouns h hr,
+      fun _ hres hab =>
+        (Prod.mk.inj (Option.some.inj (h.symm.trans (firstRole_ring hres (a := b) (by rw [hr, hab]))))).2⟩,
+    fun _ _ _ _ h => placed_nouns h,
+    fun _ _ _ _ hp hq f => by rw [chainA_primary]; exact Join.chain_derive hp hq f,
+    fun _ _ _ _ _ hr => chainRule_derive hr,
+    fun _ _ _ _ _ _ _ _ _ _ hc hp hq hd => chainRule_of hc hp hq hd,
+    fun _ _ _ _ _ _ => Join.jruleOf_spec, fun _ _ _ _ _ _ => Join.atomLeg_spec, Join.argsOf_getElem?,
+    fun _ _ _ _ _ _ _ _ ha ha' ht ht' hv hv' => Join.argsOf_var ha ha' ht ht' hv hv',
+    fun _ _ h => Join.varKey_links_nil h, Join.holds_not,
+    fun ts objs hp => mapM_primary Sg ts objs hp,
+    fun _ => uniqQ_iff, fun _ => mandQ_iff, fun _ _ _ => chain_iff, fun _ => roundJoin_iff,
+    fun objs => ⟨readC?_schemaOf objs, schemaOfFast_eq objs, fun _ => mem_ucs, fun _ => mem_mcs,
+      fun _ _ _ => mem_played, fun _ => mem_rules, fun _ => mem_ruleOf, fun _ => mem_unfixed,
+      fun _ => derivedOnlyIn_iff, fun _ => derivedOnly_iff⟩⟩
+
 theorem schemaIsFacts : SchemaIsFacts := ⟨fun _ _ hQ => readC?_sound hQ, readC?_describeC⟩
+
+theorem hypothesesQueried (reg : Reg) : HypothesesQueried reg :=
+  ⟨fun R P hR => closeSpec_cand R hR P, fun R h => deniedFixed_stratified R h, fun S Q hp => deniedFixedF_mu reg S Q hp,
+    Join.deniedFixedB_iff,
+    fun _ _ hQ => readC?_fixed hQ, fun S Δ S' P I ha => (admit_commits reg S Δ P I S' ha).2.2.2.1⟩
+
+theorem extensionClosed (reg : Reg) (S : CSchema) : ExtensionClosed reg S :=
+  fun Δ => ⟨extend_viol S Δ, fun P I => ⟨admit_refuses S Δ P I, fun S' ha => by
+    obtain ⟨h1, h2, h3, h4, h5⟩ := admit_commits reg S Δ P I S' ha
+    exact ⟨h1, h2, h3, h4, readC?_describeC S' h3 h4, h5⟩⟩⟩
+
+/-- An app's design is facts: read from its readings, admitted by queries, and changed only as admission admits. -/
+theorem designedByCSDP (reg : Reg) : DesignedByCSDP reg :=
+  ⟨readingsCanonical, schemaIsFacts, hypothesesQueried reg, fun _ S _ => extensionClosed reg S⟩
+
+/-! ### RMAP: the app's functional fact types rank its entity types -/
+
+theorem viewHierarchy : ViewHierarchy :=
+  fun objs =>
+    have h := Admissibility.viewHierarchy (childOfR objs) (entityTypesOf objs)
+    ⟨fun _ _ _ _ _ _ _ ho hq hr => child_of_sentence ho hq hr,
+      fun _ _ _ _ hk =>
+        ⟨functional_uc objs hk, functional_lt objs hk, functional_nouns objs hk, functional_one objs hk⟩,
+      fun _ _ hk => uc_functional objs hk, h.1, h.2⟩
+
+/-- An app's functional fact types rank its entity types. -/
+theorem mappedByRMAP : MappedByRMAP := viewHierarchy
+
+/-! ### AST: the app runs as an applicative state transition system -/
+
+theorem derivationFinite_of_facts (Q : List Fact) (S : CSchema) (hQ : readC? Q = some S) : DerivationFinite S := by
+  intro P
+  have hR := (readC?_sound hQ).2.2.2.2
+  have hc := close_least S.rules hR P
+  exact ⟨fun B h => ⟨fun n => iter_binOn S.rules hR n P h, closeN_binOn S.rules hR (rounds S.rules P) P h⟩,
+    fun n => ⟨(iterSpec_least S.rules P n).1, (iterSpec_least S.rules P n).2,
+      fun hn x hx =>
+        have hs := close_iter S.rules hR P n hn
+        (hs x).mp (hc.2.1 x ((stepSpec_same S.rules hs x).mpr hx))⟩,
+    hc.1, hc.2.1, hc.2.2.1, hc.2.2.2 (readC?_fixed hQ), fun n hn => close_iter S.rules hR P n hn⟩
+
+theorem stateTransfer_of_facts (reg : Reg) (Q : List Fact) (S : CSchema) (hQ : readC? Q = some S) :
+    StateTransfer reg S := by
+  have hS := (readC?_sound hQ).2.2
+  exact ⟨fun P I h => ⟨createW_lambda reg S hS P I h, rfl, closeSpec_length S.rules hS.2.2 (P ++ I),
+      verdictsFit_close S hS.2.2 (P ++ I), fun n hn => validSpec_same S (close_iter S.rules hS.2.2 (P ++ I) n hn)⟩,
+    fun P h hR => (validate_mu reg S hS P h hR).1, valid_iff S⟩
+
+theorem singleTransition : SingleTransition :=
+  ⟨fun S N P I _ _ hu hb h => stored_status_kept S N P I hu hb h,
+    fun S N du P I hr hI => commit_keeps_machine S N du P I hr hI,
+    fun N du D hc => ⟨fun l e c hk => move_command N du D l e c hk,
+      fun l e e' h => move_frame N D l e e' hc h,
+      fun l e => move_schema N du D l e hc,
+      fun e s0 E he hs => ⟨moves_live N du e hc E D s0 he hs, fun c ha => by
+        rw [moves_live N du e hc E D s0 he hs, Admissibility.enter_live _ c e E _ s0 he ha hs], fun ho => by
+        rw [moves_live N du e hc E D s0 he hs, Admissibility.machine_eq_live_ordered _ s0 E ho]⟩,
+      fun s0 E E' hp hn => Admissibility.machine_perm _ s0 E E' hp hn,
+      fun s0 E => Admissibility.machine_eq_live_sorted _ s0 E⟩⟩
+
+theorem representationDerived_of_facts (reg : Reg) (Q : List Fact) (S : CSchema) (hQ : readC? Q = some S) :
+    RepresentationDerived reg S :=
+  have hS := (readC?_sound hQ).2.2
+  ⟨fun n e c M h => represent_mu reg S hS n e c M h, fun r hr M => (authorize_mu reg S r hr M).1⟩
+
+theorem policyRepresentable_of_facts (reg : Reg) (Q : List Fact) (S : CSchema) (hQ : readC? Q = some S) :
+    PolicyRepresentable reg S :=
+  have hS := (readC?_sound hQ).2.2
+  ⟨fun r hr M => (authorize_mu reg S r hr M).2, refused_links, open_links,
+    fun M h => ⟨fun c => mayRead_first c M h, grantRows_first M h⟩, grantRows_eq_first,
+    fun _ hg => ⟨(grantRows_close _ _ hg).1, (grantRows_close _ _ hg).2, fun c => mayRead_close _ _ hg c⟩,
+    fun M req c W k h => rate_mu reg M req c W k h, fun P req c W hd => rate_notDerived S.rules P req c W hd,
+    fun n e c M h t ht w hw => transform_mu reg S hS n e c M h t ht w hw⟩
+
+theorem subscriptionRepresented_of_facts (reg : Reg) (Q : List Fact) (S : CSchema) (hQ : readC? Q = some S) :
+    SubscriptionRepresented reg S :=
+  fun M xs hM hxs => subscription reg S (readC?_sound hQ).2.2 M xs hM hxs
+
+theorem tenantIsolated_of_facts (reg : Reg) (Q : List Fact) (S : CSchema) (hQ : readC? Q = some S) :
+    TenantIsolated reg S :=
+  fun root t I => ⟨fun q h => tenant_isolated reg S root t I q (Tenancy.diverge_append h [fileCell]),
+    fun c rest hc => tenant_isolated reg S root t I _ ⟨t, fileCell, c, [], rest, rfl, rfl, Ne.symm hc⟩,
+    fun root' h => tenant_own reg S root root' t I h,
+    fun P hP h hR => tenant_commits reg S (readC?_sound hQ).2.2 root t I P hP h hR⟩
+
+theorem hostBoundary_of_facts (Q : List Fact) (S : CSchema) (hQ : readC? Q = some S) : HostBoundary S :=
+  have hS := (readC?_sound hQ).2.2
+  ⟨fun defs reg _ _ _ h => Den_reg defs reg h, fun P I h hR => createW_lambda _ S hS P I h hR,
+    fun P h hR => (validate_mu _ S hS P h hR).1, fun _ xs h => Den_dedup_over dedupTable_defs xs (by simpa using h)⟩
+
+theorem createRuns_of_facts (reg : Reg) (Q : List Fact) (S : CSchema) (hQ : readC? Q = some S) : CreateRuns reg S :=
+  fun P I h hR => Steps.runs_of_Den (createW_lambda reg S (readC?_sound hQ).2.2 P I h hR)
+
+theorem verdictCost_of_facts (Q : List Fact) (S : CSchema) (hQ : readC? Q = some S) : VerdictCost S :=
+  have hS := (readC?_sound hQ).2.2
+  fun u hu P h =>
+    have ha : ∀ r ∈ ofType P u.1, ∀ k ∈ u.2, k < r.length :=
+      fun r hr k hk => binOn_arity h (uc_binFTs hu) k (hS.1 u hu k hk) r hr
+    ⟨ucv_cost P u.1 u.2 ha, uc_cost P u.1 u.2 ha⟩
+
+/-- An app runs as an applicative state transition system: each create finite and committing where it
+validates, and a tenant's step writing its own FILE cell alone. -/
+theorem runByAST (reg : Reg) : RunByAST reg :=
+  ⟨fun Q S hQ =>
+    ⟨derivationFinite_of_facts Q S hQ, stateTransfer_of_facts reg Q S hQ, representationDerived_of_facts reg Q S hQ,
+      policyRepresentable_of_facts reg Q S hQ, subscriptionRepresented_of_facts reg Q S hQ,
+      tenantIsolated_of_facts reg Q S hQ, hostBoundary_of_facts Q S hQ, createRuns_of_facts reg Q S hQ,
+      verdictCost_of_facts Q S hQ⟩,
+    singleTransition⟩
+
+/-! ### HATEOAS: the transition controls read off what the app commits are those the command semantics admits -/
+
+theorem transitionControls_of_facts (reg : Reg) (Q : List Fact) (S : CSchema) (hQ : readC? Q = some S) :
+    TransitionControls reg S :=
+  fun P I N du h hcu hev hto => controls_mu reg S (readC?_sound hQ).2.2 P I N h hcu hev hto du
+
+theorem controlMapNonredundant : ControlMapNonredundant :=
+  fun M N du H hH => by
+    have hl : ∀ c e l, l ∈ H c e ↔ l ∈ Admissibility.links (admSchema N du M) (admPop N M) c e :=
+      fun c e l => by rw [hH, Admissibility.links_iff_adm]
+    exact ⟨hl, fun c e hr l => by rw [hl]; simp [navigate, hr]⟩
+
+/-- The transition controls read off what an app commits are exactly the labels the command semantics
+admits, as Admissibility models it. -/
+theorem servedByHATEOAS (reg : Reg) : ServedByHATEOAS reg :=
+  ⟨transitionControls_of_facts reg, controlMapNonredundant⟩
+
+/-! ### Table 1: the paper's declaration, run as an app -/
 
 /-- Where closing adds nothing and the population validates, create commits the population and the input as they
 are. -/
@@ -836,177 +1185,20 @@ theorem symbolicExecution (reg : Reg) : SymbolicExecution reg :=
     tableRow_of reg _ _ _ _ (by decide) (by decide) (by decide) (by decide) (by decide) (by decide),
     tableRow_of reg _ _ _ _ (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)⟩
 
-theorem readingsCanonical (Sg : Segmenter) : ReadingsCanonical Sg :=
-  ⟨fun _ hr => ⟨Verbalization.parse_defined Sg hr, Verbalization.nf_admitted Sg hr⟩,
-    fun _ _ h => ⟨Verbalization.nf_idem (Verbalization.roundTrip Sg) h,
-      Verbalization.nf_equiv (Verbalization.roundTrip Sg) h⟩,
-    fun _ _ h h' e => Verbalization.verbalize_injective Sg h h' e,
-    fun sch hs => ⟨Verbalization.roundTripFT Sg sch hs, fun F hF i j hi hj =>
-      ⟨Verbalization.parseFT_reading Sg sch hs F hF i hi, Verbalization.readings_equiv Sg sch hs F hF i j hi hj,
-        Verbalization.nf_reading Sg sch hs F hF i hi⟩⟩,
-    fun F R hlen => Verbalization.render_nouns F R hlen,
-    fun a p b q hap haq hw => Verbalization.subsetForm_equiv Sg a p b q hap haq hw,
-    fun _ _ _ _ hpq _ _ _ hv => Join.alt_fact (Join.permOf_permB hpq) hv,
-    fun _ _ h => resolve_declared h, fun _ _ _ h => ftKey_some h, fun _ _ _ _ h => resolve_some h,
-    fun _ _ _ _ _ _ ho ha hn hone hp => resolve_of_alt ho ha hn hone hp,
-    fun _ _ h2 hd => permOf_unsettled h2 hd,
-    fun _ _ hp hs => permOf_complete hp hs,
-    fun _ _ _ _ _ b h hr => ⟨by simpa [hr] using firstRole_lt h, firstRole_nouns h hr,
-      fun _ hres hab =>
-        (Prod.mk.inj (Option.some.inj (h.symm.trans (firstRole_ring hres (a := b) (by rw [hr, hab]))))).2⟩,
-    fun _ _ _ _ h => placed_nouns h,
-    fun _ _ _ _ hp hq f => by rw [chainA_primary]; exact Join.chain_derive hp hq f,
-    fun _ _ _ _ _ hr => chainRule_derive hr,
-    fun _ _ _ _ _ _ _ _ _ _ hc hp hq hd => chainRule_of hc hp hq hd,
-    fun _ _ _ _ _ _ => Join.jruleOf_spec, fun _ _ _ _ _ _ => Join.atomLeg_spec, Join.argsOf_getElem?,
-    fun _ _ _ _ _ _ _ _ ha ha' ht ht' hv hv' => Join.argsOf_var ha ha' ht ht' hv hv',
-    fun _ _ h => Join.varKey_links_nil h, Join.holds_not,
-    fun ts objs hp => mapM_primary Sg ts objs hp,
-    fun _ => uniqQ_iff, fun _ => mandQ_iff, fun _ _ _ => chain_iff, fun _ => roundJoin_iff,
-    fun objs => ⟨readC?_schemaOf objs, schemaOfFast_eq objs, fun _ => mem_ucs, fun _ => mem_mcs,
-      fun _ _ _ => mem_played, fun _ => mem_rules, fun _ => mem_ruleOf, fun _ => mem_unfixed,
-      fun _ => derivedOnlyIn_iff, fun _ => derivedOnly_iff⟩⟩
-
-theorem singleTransition : SingleTransition :=
-  ⟨fun S N P I _ _ hu hb h => stored_status_kept S N P I hu hb h,
-    fun S N du P I hr hI => commit_keeps_machine S N du P I hr hI,
-    fun N du D hc => ⟨fun l e c hk => move_command N du D l e c hk,
-      fun l e e' h => move_frame N D l e e' hc h,
-      fun l e => move_schema N du D l e hc,
-      fun e s0 E he hs => ⟨moves_live N du e hc E D s0 he hs, fun c ha => by
-        rw [moves_live N du e hc E D s0 he hs, Admissibility.enter_live _ c e E _ s0 he ha hs], fun ho => by
-        rw [moves_live N du e hc E D s0 he hs, Admissibility.machine_eq_live_ordered _ s0 E ho]⟩,
-      fun s0 E E' hp hn => Admissibility.machine_perm _ s0 E E' hp hn,
-      fun s0 E => Admissibility.machine_eq_live_sorted _ s0 E⟩⟩
-
-theorem derivationFinite_of_facts (Q : List Fact) (S : CSchema) (hQ : readC? Q = some S) : DerivationFinite S := by
-  intro P
-  have hR := (readC?_sound hQ).2.2.2.2
-  have hc := close_least S.rules hR P
-  exact ⟨fun B h => ⟨fun n => iter_binOn S.rules hR n P h, closeN_binOn S.rules hR (rounds S.rules P) P h⟩,
-    fun n => ⟨(iterSpec_least S.rules P n).1, (iterSpec_least S.rules P n).2,
-      fun hn x hx =>
-        have hs := close_iter S.rules hR P n hn
-        (hs x).mp (hc.2.1 x ((stepSpec_same S.rules hs x).mpr hx))⟩,
-    hc.1, hc.2.1, hc.2.2.1, hc.2.2.2 (readC?_fixed hQ), fun n hn => close_iter S.rules hR P n hn⟩
-
-theorem hypothesesQueried (reg : Reg) : HypothesesQueried reg :=
-  ⟨fun R P hR => closeSpec_cand R hR P, fun R h => deniedFixed_stratified R h, fun S Q hp => deniedFixedF_mu reg S Q hp,
-    Join.deniedFixedB_iff,
-    fun _ _ hQ => readC?_fixed hQ, fun S Δ S' P I ha => (admit_commits reg S Δ P I S' ha).2.2.2.1⟩
-
-theorem stateTransfer_of_facts (reg : Reg) (Q : List Fact) (S : CSchema) (hQ : readC? Q = some S) :
-    StateTransfer reg S := by
-  have hS := (readC?_sound hQ).2.2
-  exact ⟨fun P I h => ⟨createW_lambda reg S hS P I h, rfl, closeSpec_length S.rules hS.2.2 (P ++ I),
-      verdictsFit_close S hS.2.2 (P ++ I), fun n hn => validSpec_same S (close_iter S.rules hS.2.2 (P ++ I) n hn)⟩,
-    fun P h hR => (validate_mu reg S hS P h hR).1, valid_iff S⟩
-
-theorem transitionControls_of_facts (reg : Reg) (Q : List Fact) (S : CSchema) (hQ : readC? Q = some S) :
-    TransitionControls reg S :=
-  fun P I N du h hcu hev hto => controls_mu reg S (readC?_sound hQ).2.2 P I N h hcu hev hto du
-
-theorem controlMapNonredundant : ControlMapNonredundant :=
-  fun M N du H hH => by
-    have hl : ∀ c e l, l ∈ H c e ↔ l ∈ Admissibility.links (admSchema N du M) (admPop N M) c e :=
-      fun c e l => by rw [hH, Admissibility.links_iff_adm]
-    exact ⟨hl, fun c e hr l => by rw [hl]; simp [navigate, hr]⟩
-
-theorem viewHierarchy : ViewHierarchy :=
-  fun objs =>
-    have h := Admissibility.viewHierarchy (childOfR objs) (entityTypesOf objs)
-    ⟨fun _ _ _ _ _ _ _ ho hq hr => child_of_sentence ho hq hr,
-      fun _ _ _ _ hk =>
-        ⟨functional_uc objs hk, functional_lt objs hk, functional_nouns objs hk, functional_one objs hk⟩,
-      fun _ _ hk => uc_functional objs hk, h.1, h.2⟩
-
-theorem representationDerived_of_facts (reg : Reg) (Q : List Fact) (S : CSchema) (hQ : readC? Q = some S) :
-    RepresentationDerived reg S :=
-  have hS := (readC?_sound hQ).2.2
-  ⟨fun n e c M h => represent_mu reg S hS n e c M h, fun r hr M => (authorize_mu reg S r hr M).1⟩
-
-theorem policyRepresentable_of_facts (reg : Reg) (Q : List Fact) (S : CSchema) (hQ : readC? Q = some S) :
-    PolicyRepresentable reg S :=
-  have hS := (readC?_sound hQ).2.2
-  ⟨fun r hr M => (authorize_mu reg S r hr M).2, refused_links, open_links,
-    fun M h => ⟨fun c => mayRead_first c M h, grantRows_first M h⟩, grantRows_eq_first,
-    fun _ hg => ⟨(grantRows_close _ _ hg).1, (grantRows_close _ _ hg).2, fun c => mayRead_close _ _ hg c⟩,
-    fun M req c W k h => rate_mu reg M req c W k h, fun P req c W hd => rate_notDerived S.rules P req c W hd,
-    fun n e c M h t ht w hw => transform_mu reg S hS n e c M h t ht w hw⟩
-
-theorem subscriptionRepresented_of_facts (reg : Reg) (Q : List Fact) (S : CSchema) (hQ : readC? Q = some S) :
-    SubscriptionRepresented reg S :=
-  fun M xs hM hxs => subscription reg S (readC?_sound hQ).2.2 M xs hM hxs
-
-theorem tenantIsolated_of_facts (reg : Reg) (Q : List Fact) (S : CSchema) (hQ : readC? Q = some S) :
-    TenantIsolated reg S :=
-  fun root t I => ⟨fun q h => tenant_isolated reg S root t I q (Tenancy.diverge_append h [fileCell]),
-    fun c rest hc => tenant_isolated reg S root t I _ ⟨t, fileCell, c, [], rest, rfl, rfl, Ne.symm hc⟩,
-    fun root' h => tenant_own reg S root root' t I h,
-    fun P hP h hR => tenant_commits reg S (readC?_sound hQ).2.2 root t I P hP h hR⟩
-
-theorem extensionClosed (reg : Reg) (S : CSchema) : ExtensionClosed reg S :=
-  fun Δ => ⟨extend_viol S Δ, fun P I => ⟨admit_refuses S Δ P I, fun S' ha => by
-    obtain ⟨h1, h2, h3, h4, h5⟩ := admit_commits reg S Δ P I S' ha
-    exact ⟨h1, h2, h3, h4, readC?_describeC S' h3 h4, h5⟩⟩⟩
-
-theorem hostBoundary_of_facts (Q : List Fact) (S : CSchema) (hQ : readC? Q = some S) : HostBoundary S :=
-  have hS := (readC?_sound hQ).2.2
-  ⟨fun defs reg _ _ _ h => Den_reg defs reg h, fun P I h hR => createW_lambda _ S hS P I h hR,
-    fun P h hR => (validate_mu _ S hS P h hR).1, fun _ xs h => Den_dedup_over dedupTable_defs xs (by simpa using h)⟩
-
-theorem createRuns_of_facts (reg : Reg) (Q : List Fact) (S : CSchema) (hQ : readC? Q = some S) : CreateRuns reg S :=
-  fun P I h hR => Steps.runs_of_Den (createW_lambda reg S (readC?_sound hQ).2.2 P I h hR)
-
-theorem verdictCost_of_facts (Q : List Fact) (S : CSchema) (hQ : readC? Q = some S) : VerdictCost S :=
-  have hS := (readC?_sound hQ).2.2
-  fun u hu P h =>
-    have ha : ∀ r ∈ ofType P u.1, ∀ k ∈ u.2, k < r.length :=
-      fun r hr k hk => binOn_arity h (uc_binFTs hu) k (hS.1 u hu k hk) r hr
-    ⟨ucv_cost P u.1 u.2 ha, uc_cost P u.1 u.2 ha⟩
-
 /-! ## The central theorem -/
 
-/-- AN APPLICATION IS GENERATED FROM FACTS. A schema is facts, and readings are facts, each alethic uniqueness,
-mandatory and combination sentence and each alethic rule bound to its variables or over bare nouns whose two said
-antecedents chain, said in readings that name fact types, a bound rule's antecedents comparing values besides, and
-constraining or deriving a binary one, giving the schema the constraint or rule it says on the roles its nouns name, of
-a frequency the uniqueness or mandatory Core.Readings says it implies, short of a mandatory whose noun plays no role of
-an asserted binary fact type, a combination whose nouns are not its reading's, and a rule whose consequent is not
-declared derived only, whose join the core's round does not run, or that denies a fact type a rule concludes or a
-sentence declares derived, and the schema holding only the constraints and rules the sentences give it, the sentences
-Core.Readings lists as not compiled giving it nothing (SchemaIsFacts, ReadingsCanonical), and the
-paper's Table 1 is each of its commands written in turn, the app's create committing the command's facts and the write
-storing their moves, the status and the transition controls read off the population the write leaves being the table's
-(SymbolicExecution); the machine the app reads off any population reads an entity's status as a fact the population
-stores, or the status the machine starts at, the app's create keeps every status the population stores, the move a write
-stores is the command's step wherever the command commits, and the status the moves store is reconstruction's wherever
-the events arrived in time order (Proposition 2, short of its first sentence and of the ρ-application its second names,
-since no form of the app computes a move or reconstruction); a schema population whose rules deny a fact type a rule
-derives is refused by the reader, the condition a restriction over the schema population's facts that the mu answers, so
-the negation of every accepted schema's rules is stratified (Corollary 1); a control map that offers exactly the
-admissible labels offers the app's links (Corollary 2); the uniqueness constraints said in the readings fact types are
-declared with, the reading each is declared in or an alternate, rank the entity types the readings declare (Corollary
-3); and for the schema S read off any accepted schema population, S and the app it compiles to, run by lambda's own mu
-over lambda/base's definitions, meet Lemma 1, Theorem 1, Theorem 2's transition controls, Proposition 3, Corollaries 4
-and 5, Proposition 4 and Corollaries 6 and 7, as stated above; beside them, a host's runner answers create as the mu
-does, and each uniqueness verdict takes applications linear in the population in Core.Cost's count, which counts a dedup
-as one application, where the violations the representation lists take applications quadratic in their fact type's
-facts. An extension the app admits is an accepted schema again (Corollary 6), so every result stated of an accepted
-schema holds of it too. -/
+/-- AN APPLICATION IS GENERATED FROM FACTS. An application, the paper's AREST system, is designed as readings, and its
+design is facts (DesignedByCSDP); its functional fact types rank its entity types (MappedByRMAP); it runs as an
+applicative state transition system, a tenant's step writing its own FILE cell alone (RunByAST); and the transition
+controls read off what it commits are exactly the labels the command semantics admits, as LambdaHost.Admissibility
+models it (ServedByHATEOAS). Each part holds of every app whose schema is read off facts, Corollary 3 of every app whose
+schema readings give, and the paper's declaration, run as an app, is Table 1 (SymbolicExecution). The header of this
+file lists what each part states short of the paper; the largest gaps are that neither procedure, CSDP or RMAP, is
+stated, nor RMAP's map; that no form of the app computes a move, a reconstruction or the transition controls; and that
+the engine's write and links, which compute the moves and the controls, are modeled (Core.Controls), not proved of its
+definitions. -/
 theorem app_from_facts (reg : Reg) :
-    SchemaIsFacts ∧ SymbolicExecution reg ∧ (∀ Sg, ReadingsCanonical Sg) ∧ SingleTransition ∧ HypothesesQueried reg ∧
-      ControlMapNonredundant ∧ ViewHierarchy ∧
-      ∀ (Q : List Fact) (S : CSchema), readC? Q = some S →
-        DerivationFinite S ∧ StateTransfer reg S ∧ TransitionControls reg S ∧ RepresentationDerived reg S ∧
-          PolicyRepresentable reg S ∧ SubscriptionRepresented reg S ∧ TenantIsolated reg S ∧ ExtensionClosed reg S ∧
-          HostBoundary S ∧ CreateRuns reg S ∧ VerdictCost S :=
-  ⟨schemaIsFacts, symbolicExecution reg, readingsCanonical, singleTransition, hypothesesQueried reg,
-    controlMapNonredundant, viewHierarchy,
-    fun Q S hQ =>
-      ⟨derivationFinite_of_facts Q S hQ, stateTransfer_of_facts reg Q S hQ, transitionControls_of_facts reg Q S hQ,
-        representationDerived_of_facts reg Q S hQ, policyRepresentable_of_facts reg Q S hQ,
-        subscriptionRepresented_of_facts reg Q S hQ, tenantIsolated_of_facts reg Q S hQ, extensionClosed reg S,
-        hostBoundary_of_facts Q S hQ, createRuns_of_facts reg Q S hQ, verdictCost_of_facts Q S hQ⟩⟩
+    DesignedByCSDP reg ∧ MappedByRMAP ∧ RunByAST reg ∧ ServedByHATEOAS reg ∧ SymbolicExecution reg :=
+  ⟨designedByCSDP reg, mappedByRMAP, runByAST reg, servedByHATEOAS reg, symbolicExecution reg⟩
 
 end Core
