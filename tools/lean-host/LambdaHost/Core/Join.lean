@@ -11,19 +11,27 @@ one instance is another (`that Patient is some Person`) links its second term to
 leg over the more specific noun's population: an instance is an instance of its type and of every supertype, and every
 instance is an Object Type Instance, so where the two nouns are related by subtyping, or one is Object Type Instance,
 being both is being in the more specific one. An object type's population is the leg's fact type, a fact for each
-instance (typeKey). An antecedent in a reading no fact type declares, saying a comparison between two roles (`Timestamp1
-< Timestamp2`, `is at most`, `exceeds`), is a comparison the assignment's values must satisfy, and a denied one is the
-complement; values compare as numbers where both are decimal numerals of at most eighteen digits, else as text. The said
-antecedents are joined first and the denied ones after, so a denied antecedent reads the terms the said ones bind, and a
-term only it names is any value (`it is not true that A has some B`). The rule compiled is the one its atoms say
-(jruleOf_spec): its head the consequent's leg; its legs the antecedents' that compare no values, each said or denied as
-the antecedent is, the said ones first; and its comparisons the antecedents' that compare values, each between its two
-terms' arguments, a denied one its complement (holds_not). A leg is a subtype atom's instance in the more specific
-noun's population, or else its reading's fact type with the arguments placed in that fact type's order (atomLeg_spec);
-an argument is its term's value where the term has one, and else the term's variable (argsOf_getElem?); and two terms
-share a variable exactly where their keys, each its noun and subscript, are the same once taken through the rule's
-subtype links, each from an atom's second term to its first, a term linked to several taken to the first (argsOf_var,
-varKey), and where no atom says one instance is another, a term's variable is its noun and subscript (varKey_links_nil).
+instance (typeKey). An antecedent in a reading no fact type declares, saying a comparison between two roles
+(`Timestamp1 < Timestamp2`, `is at most`, `exceeds`), is a comparison the assignment's values must satisfy, and a denied
+one is the complement; values compare as numbers where both are decimal numerals of at most eighteen digits, else as
+text. The said antecedents are joined first and the denied ones after, so a denied antecedent reads the terms the said
+ones bind, and a term only it names is any value (`it is not true that A has some B`). The rule compiled is the one its
+atoms say (jruleOf_spec): its head the consequent's leg; its legs the antecedents' that compare no values, each said or
+denied as the antecedent is, the said ones first; and its comparisons the antecedents' that compare values, each between
+its two terms' arguments, a denied one its complement (holds_not). A leg is a subtype atom's instance in the more
+specific noun's population, or else its reading's fact type with the arguments placed in that fact type's order
+(atomLeg_spec); an argument is its term's value where the term has one, and else the term's variable (argsOf_getElem?);
+and two terms share a variable exactly where their keys, each its noun and subscript, are the same once taken through
+the rule's subtype links, each from an atom's second term to its first, a term linked to several taken to the first
+(argsOf_var, varKey), and where no atom says one instance is another, a term's variable is its noun and subscript
+(varKey_links_nil). These pieces are characterized: a term's key, its atom's noun at its role and its subscript
+(keyOf_eq, nounAt_zero, nounAt_succ), and its variable, that key taken along the first link from it, then the first from
+where that leads, through at most as many links as the rule has (varKey_eq, follow_zero, follow_succ); a rule's links,
+one for each of its subtype atoms of two terms, neither a value, in the order the atoms are said (links_eq,
+linkOf_some); a subtype atom (subAtom_some) over the pairs the subtype sentences declare, in the order they are said
+(subPairs_eq, subPairOf_some), the subtype relation through them (isSubOf_zero, isSubOf_succ) and the object type every
+instance is one of (instanceNoun_eq); and a comparison atom (cmpAtom_some) and the verbs that say a comparison
+(cmpVerb_some).
 -/
 namespace Core
 open Verbalization (BReading)
@@ -200,23 +208,60 @@ def nounAt (r : BReading) : Nat → Words
   | k + 1 => (r.mids[k]?.map (·.2.2)).getD []
 
 open Verbalization in
-/-- A term's variable: its noun and subscript. -/
+/-- The noun of an atom's first role is its reading's head. -/
+theorem nounAt_zero (r : BReading) : nounAt r 0 = r.head := rfl
+
+open Verbalization in
+/-- The noun of the role after an atom's k-th middle is that middle's noun, and none where the reading has no k-th
+middle. -/
+theorem nounAt_succ (r : BReading) (k : Nat) : nounAt r (k + 1) = (r.mids[k]?.map (·.2.2)).getD [] := rfl
+
+open Verbalization in
+/-- A term's key: its noun and subscript. -/
 def keyOf (a : Atom) (j : Nat) (t : Term) : Words × Option Nat := (nounAt a.r j, t.sub)
 
-/-- The declared subtype pairs, (subtype, supertype). -/
-def subPairs (objs : List Verbalization.Obj) : List (Verbalization.Words × Verbalization.Words) :=
-  objs.filterMap fun o => match o with
-    | .subtype a b => some (a, b)
-    | _ => none
+open Verbalization in
+/-- A term's key is its atom's noun at its role and its subscript. -/
+theorem keyOf_eq (a : Atom) (j : Nat) (t : Term) : keyOf a j t = (nounAt a.r j, t.sub) := rfl
 
-/-- Whether a is b or one of its subtypes, through at most n declared subtype links. -/
+/-- The subtype pair a sentence declares, (subtype, supertype): a subtype sentence's, and no other sentence's. -/
+def subPairOf : Verbalization.Obj → Option (Verbalization.Words × Verbalization.Words)
+  | .subtype a b => some (a, b)
+  | _ => none
+
+/-- The declared subtype pairs, in the order the sentences are said. -/
+def subPairs (objs : List Verbalization.Obj) : List (Verbalization.Words × Verbalization.Words) :=
+  objs.filterMap subPairOf
+
+/-- The declared subtype pairs are the pairs the sentences declare, in the order they are said. -/
+theorem subPairs_eq (objs : List Verbalization.Obj) : subPairs objs = objs.filterMap subPairOf := rfl
+
+/-- A sentence declares a subtype pair exactly where it is the subtype sentence of that subtype and supertype. -/
+theorem subPairOf_some {o : Verbalization.Obj} {p : Verbalization.Words × Verbalization.Words} :
+    subPairOf o = some p ↔ o = .subtype p.1 p.2 := by
+  obtain ⟨x, y⟩ := p
+  cases o <;> simp [subPairOf]
+
+/-- Whether a is b or one of its subtypes, through at most n of the pairs. -/
 def isSubOf (ps : List (Verbalization.Words × Verbalization.Words)) :
     Nat → Verbalization.Words → Verbalization.Words → Bool
   | 0, a, b => a == b
   | n + 1, a, b => a == b || ps.any fun p => p.1 == a && isSubOf ps n p.2 b
 
+/-- Through no pair, a is b or one of its subtypes exactly where it is b. -/
+theorem isSubOf_zero (ps : List (Verbalization.Words × Verbalization.Words)) (a b : Verbalization.Words) :
+    isSubOf ps 0 a b = (a == b) := rfl
+
+/-- Through n + 1 pairs, a is b or one of its subtypes where it is b, or where a pair makes a a subtype of a type
+that is b or one of its subtypes through n. -/
+theorem isSubOf_succ (ps : List (Verbalization.Words × Verbalization.Words)) (n : Nat) (a b : Verbalization.Words) :
+    isSubOf ps (n + 1) a b = (a == b || ps.any fun p => p.1 == a && isSubOf ps n p.2 b) := rfl
+
 /-- The object type every instance is one of. -/
 def instanceNoun : Verbalization.Words := ["Object", "Type", "Instance"]
+
+/-- The object type every instance is one of is Object Type Instance. -/
+theorem instanceNoun_eq : instanceNoun = ["Object", "Type", "Instance"] := rfl
 
 open Verbalization in
 /-- An atom that says an instance is an instance (`that Patient is some Person`): its two nouns' more specific
@@ -230,6 +275,59 @@ def subAtom (objs : List Verbalization.Obj) (a : Atom) : Option (Words × Words)
     else none
   | _ => none
 
+open Verbalization in
+/-- An atom read `h is n` is a subtype atom where h is n, or a subtype of n through at most as many pairs as the subtype
+sentences declare, or n is the object type every instance is one of, its instance then in h's population; and else
+where n is such a subtype of h, or h is that object type, its instance then in n's. No other atom is one. -/
+theorem subAtom_some {objs : List Verbalization.Obj} {a : Atom} {p : Words × Words} :
+    subAtom objs a = some p ↔ ∃ h n, a.r = ⟨h, [(["is"], [], n)], []⟩ ∧
+      (((isSubOf (subPairs objs) (subPairs objs).length h n = true ∨ n = instanceNoun) ∧ p = (h, h)) ∨
+       (¬(isSubOf (subPairs objs) (subPairs objs).length h n = true ∨ n = instanceNoun) ∧
+        (isSubOf (subPairs objs) (subPairs objs).length n h = true ∨ h = instanceNoun) ∧ p = (h, n))) := by
+  unfold subAtom
+  split
+  · rename_i h n heq
+    rw [heq]
+    dsimp only
+    have key : ∀ h' n', (BReading.mk h [(["is"], [], n)] [] = BReading.mk h' [(["is"], [], n')] []) ↔
+        h = h' ∧ n = n' := by
+      intro h' n'; simp
+    split
+    · rename_i c1
+      simp only [Bool.or_eq_true, beq_iff_eq] at c1
+      constructor
+      · intro hp; cases hp; exact ⟨h, n, rfl, Or.inl ⟨c1, rfl⟩⟩
+      · rintro ⟨h', n', he, hc⟩
+        obtain ⟨rfl, rfl⟩ := (key h' n').mp he
+        rcases hc with ⟨_, rfl⟩ | ⟨hn, _⟩
+        · rfl
+        · exact absurd c1 hn
+    · rename_i c1
+      simp only [Bool.or_eq_true, beq_iff_eq] at c1
+      split
+      · rename_i c2
+        simp only [Bool.or_eq_true, beq_iff_eq] at c2
+        constructor
+        · intro hp; cases hp; exact ⟨h, n, rfl, Or.inr ⟨c1, c2, rfl⟩⟩
+        · rintro ⟨h', n', he, hc⟩
+          obtain ⟨rfl, rfl⟩ := (key h' n').mp he
+          rcases hc with ⟨hn, _⟩ | ⟨_, _, rfl⟩
+          · exact absurd hn c1
+          · rfl
+      · rename_i c2
+        simp only [Bool.or_eq_true, beq_iff_eq] at c2
+        constructor
+        · intro hp; cases hp
+        · rintro ⟨h', n', he, hc⟩
+          obtain ⟨rfl, rfl⟩ := (key h' n').mp he
+          rcases hc with ⟨hn, _⟩ | ⟨_, hn, _⟩
+          · exact absurd hn c1
+          · exact absurd hn c2
+  · rename_i hne
+    constructor
+    · intro hp; cases hp
+    · rintro ⟨h', n', he, _⟩; exact absurd he (hne h' n')
+
 /-- An object type's population, as a fact type: a unary fact for each of its instances. -/
 def typeKey (n : Verbalization.Words) : String := "OT " ++ " ".intercalate n
 
@@ -240,18 +338,62 @@ def follow {κ : Type} [BEq κ] (al : List (κ × κ)) : Nat → κ → κ
     | some k' => follow al n k'
     | none => k
 
-open Verbalization in
-/-- The links a rule's subtype atoms say: the second term is the first's instance. -/
-def links (objs : List Verbalization.Obj) (atoms : List Atom) : List ((Words × Option Nat) × (Words × Option Nat)) :=
-  atoms.filterMap fun a => match subAtom objs a, a.ts with
-    | some _, [t0, t1] => if t0.val.isNone && t1.val.isNone then some (keyOf a 1 t1, keyOf a 0 t0) else none
-    | _, _ => none
+/-- Through no link a key is itself. -/
+theorem follow_zero {κ : Type} [BEq κ] (al : List (κ × κ)) (k : κ) : follow al 0 k = k := rfl
+
+/-- Through n + 1 links a key is the one its first link leads to, taken through n, or itself where it has none. -/
+theorem follow_succ {κ : Type} [BEq κ] (al : List (κ × κ)) (n : Nat) (k : κ) :
+    follow al (n + 1) k = ((al.lookup k).map (follow al n)).getD k := by
+  simp only [follow]; cases al.lookup k <;> rfl
 
 open Verbalization in
-/-- A term's variable: its noun and subscript, taken through the subtype links to the instance it is. -/
+/-- The link a subtype atom of two terms, neither a value, says: its second term is its first's instance. -/
+def linkOf (objs : List Verbalization.Obj) (a : Atom) : Option ((Words × Option Nat) × (Words × Option Nat)) :=
+  match subAtom objs a, a.ts with
+  | some _, [t0, t1] => if t0.val.isNone && t1.val.isNone then some (keyOf a 1 t1, keyOf a 0 t0) else none
+  | _, _ => none
+
+open Verbalization in
+/-- An atom says a link exactly where it is a subtype atom of two terms, neither a value, the link from its second
+term's key to its first's. -/
+theorem linkOf_some {objs : List Verbalization.Obj} {a : Atom} {l : (Words × Option Nat) × (Words × Option Nat)} :
+    linkOf objs a = some l ↔ ∃ t0 t1, (subAtom objs a).isSome ∧ a.ts = [t0, t1] ∧ t0.val = none ∧
+      t1.val = none ∧ l = (keyOf a 1 t1, keyOf a 0 t0) := by
+  unfold linkOf
+  constructor
+  · intro h
+    split at h
+    · rename_i _ t0 t1 hs hts
+      split at h
+      · rename_i hv
+        simp only [Bool.and_eq_true, Option.isNone_iff_eq_none] at hv
+        exact ⟨t0, t1, by simp [hs], hts, hv.1, hv.2, (Option.some.inj h).symm⟩
+      · simp at h
+    · simp at h
+  · rintro ⟨t0, t1, hs, hts, h0, h1, rfl⟩
+    obtain ⟨p, hp⟩ := Option.isSome_iff_exists.mp hs
+    simp [hp, hts, h0, h1]
+
+open Verbalization in
+/-- The links a rule's subtype atoms say, in the order the atoms are said. -/
+def links (objs : List Verbalization.Obj) (atoms : List Atom) : List ((Words × Option Nat) × (Words × Option Nat)) :=
+  atoms.filterMap (linkOf objs)
+
+open Verbalization in
+/-- A rule's links are the links its atoms say, in the order the atoms are said. -/
+theorem links_eq (objs : List Verbalization.Obj) (atoms : List Atom) :
+    links objs atoms = atoms.filterMap (linkOf objs) := rfl
+
+open Verbalization in
+/-- A term's variable: its key, taken through the subtype links to the instance it is. -/
 def varKey (al : List ((Words × Option Nat) × (Words × Option Nat))) (a : Atom) (j : Nat) (t : Term) :
     Words × Option Nat :=
   follow al al.length (keyOf a j t)
+
+open Verbalization in
+/-- A term's variable is its key taken along the links through at most as many as there are. -/
+theorem varKey_eq (al : List ((Words × Option Nat) × (Words × Option Nat))) (a : Atom) (j : Nat) (t : Term) :
+    varKey al a j t = follow al al.length (keyOf a j t) := rfl
 
 open Verbalization in
 /-- The variables of a rule's atoms, in the order they are first said. -/
@@ -328,7 +470,7 @@ theorem varKey_links_nil {objs : List Verbalization.Obj} {atoms : List Atom}
     unfold links
     rw [List.filterMap_eq_nil_iff]
     intro a' ha'
-    simp only [h a' ha']
+    simp only [linkOf, h a' ha']
   rw [hl]
   rfl
 
@@ -374,6 +516,26 @@ def cmpVerb : List String → Option Op
     some .ge
   | _ => none
 
+/-- The verbs that say a comparison, each with the comparison it says, and no others. -/
+theorem cmpVerb_some {v : List String} {op : Op} :
+    cmpVerb v = some op ↔ (v, op) ∈ [
+      (["<"], .lt), (["is", "less", "than"], .lt), (["is", "before"], .lt), (["is", "earlier", "than"], .lt),
+      (["<="], .le), (["is", "at", "most"], .le), (["is", "less", "than", "or", "equal", "to"], .le),
+      (["is", "no", "later", "than"], .le),
+      ([">"], .gt), (["is", "greater", "than"], .gt), (["exceeds"], .gt), (["is", "after"], .gt),
+      (["is", "later", "than"], .gt),
+      ([">="], .ge), (["is", "at", "least"], .ge), (["is", "greater", "than", "or", "equal", "to"], .ge),
+      (["is", "no", "earlier", "than"], .ge)] := by
+  constructor
+  · intro h
+    unfold cmpVerb at h
+    split at h <;> simp_all
+  · intro h
+    simp only [List.mem_cons, Prod.mk.injEq, List.not_mem_nil, or_false] at h
+    rcases h with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ |
+      ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ |
+      ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> rfl
+
 /-- The comparison that holds exactly where an operator's does not. -/
 def Op.not : Op → Op
   | .lt => .ge | .le => .gt | .gt => .le | .ge => .lt
@@ -385,6 +547,39 @@ def cmpAtom (objs : List Verbalization.Obj) (a : Atom) : Option Op :=
   | ⟨_, [(v, [], _)], []⟩ =>
     if (resolve objs a.r).isNone && (subAtom objs a).isNone && a.ts.length == 2 then cmpVerb v else none
   | _ => none
+
+open Verbalization in
+/-- An atom compares two values exactly where its reading, a noun, a verb and a noun, names no fact type, the atom is
+no subtype atom and says two terms, and its verb says a comparison. -/
+theorem cmpAtom_some {objs : List Verbalization.Obj} {a : Atom} {op : Op} :
+    cmpAtom objs a = some op ↔ ∃ h v n, a.r = ⟨h, [(v, [], n)], []⟩ ∧ (resolve objs a.r).isNone ∧
+      (subAtom objs a).isNone ∧ a.ts.length = 2 ∧ cmpVerb v = some op := by
+  unfold cmpAtom
+  split
+  · rename_i h v n heq
+    have key : ∀ h' v' n', (BReading.mk h [(v, [], n)] [] = BReading.mk h' [(v', [], n')] []) ↔
+        h = h' ∧ v = v' ∧ n = n' := by
+      intro h' v' n'; simp
+    split
+    · rename_i c
+      simp only [Bool.and_eq_true, beq_iff_eq] at c
+      obtain ⟨⟨hr, hs⟩, hl⟩ := c
+      constructor
+      · intro hv; exact ⟨h, v, n, heq, hr, hs, hl, hv⟩
+      · rintro ⟨h', v', n', he, _, _, _, hv⟩
+        rw [heq] at he
+        obtain ⟨rfl, rfl, rfl⟩ := (key h' v' n').mp he
+        exact hv
+    · rename_i c
+      simp only [Bool.and_eq_true, beq_iff_eq, not_and] at c
+      constructor
+      · intro hp; cases hp
+      · rintro ⟨h', v', n', _, hr, hs, hl, _⟩
+        exact absurd hl (c ⟨hr, hs⟩)
+  · rename_i hne
+    constructor
+    · intro hp; cases hp
+    · rintro ⟨h', v', n', he, _⟩; exact absurd he (hne h' v' n')
 
 theorem holds_not (op : Op) (x y : String) : holds op.not x y = !holds op x y := by
   cases op <;> cases h : compareVal x y <;> simp [Op.not, holds, h]

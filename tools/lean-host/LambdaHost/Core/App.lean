@@ -280,35 +280,44 @@ name fact types, its consequent's declared derived only, compiles to the chained
 order of its antecedents, and to none where they do not (chainRule_of), nouns chaining where the three readings are
 binary, the consequent and the first antecedent have one first noun, the first antecedent's second noun is the second's
 first, and the second antecedent's last noun is the consequent's (chain_iff), and derives the join of the two fact types
-it chains, each fact
-said in its reading's order placed in its fact type's (chainRule_derive), which over the readings the fact types are
-declared in is the join of their facts (chainA_primary, Join.chain_derive); and a rule bound to its variables compiles,
-where each of its atoms says a fact type, is a subtype atom or, an antecedent, compares two values, to the join its
-atoms say (Join.jruleOf_spec): its head the consequent's leg; its legs the antecedents' that compare no values, each
-said or denied as the antecedent is, the said ones first; and its comparisons the antecedents' that compare values, each
-between its two terms' arguments, a denied one its complement, which holds exactly where the comparison does not
-(Join.holds_not). A leg is a subtype atom's instance in the more specific noun's population, or else its reading's fact
-type with the arguments placed in that fact type's order (Join.atomLeg_spec); an argument is its term's value where the
-term has one, and else the term's variable (Join.argsOf_getElem?); and two terms share a variable exactly where their
-keys, each its noun and subscript, are the same once taken through the rule's subtype links, each from an atom's second
-term to its first, a term linked to several taken to the first (Join.argsOf_var), and where no atom says one instance is
-another, a term's variable is its noun and subscript (Join.varKey_links_nil). The executable a sentence denotes is the
-app its schema compiles to: sentences parsed are read again from their primary readings as the same objects; the schema
-any objects give (schemaOf) holds a uniqueness constraint for each uniqueness sentence, its quantifier at most one,
-exactly one or a frequency of at most one, or of at least zero or one and at most one (uniqQ_iff), whose reading names a
-fact type, on the role its reading's
-first role is, and for each combination sentence whose binary reading names a fact type and whose nouns are the
-reading's, on both roles, and a mandatory for each mandatory sentence, its quantifier exactly one, at least one, some or
-a frequency whose least is one or more (mandQ_iff), whose reading names a fact type and whose noun plays a role of an
-asserted binary fact type, on the role its reading's first role is, obliging each object that plays a role the asserted
-binary fact types give its noun (mem_ucs, mem_mcs, mem_played); of the rules the sentences compile to, a chained rule
-for each rule over bare nouns as above and the join of each bound rule that compiles, whose consequent's fact type is
-declared derived only, a sentence declaring it declaring it derived and none asserted (derivedOnly_iff,
-derivedOnlyIn_iff), and whose join the core's round runs, its consequent binary and no leg over an object type's
-population (roundJoin_iff, mem_ruleOf), it holds those none of whose denied fact types a sentence declares derived, a
-parsed rule concludes or a compiled rule derives (mem_rules, mem_unfixed); and it holds nothing else. It is written as a
-schema population accepted as that schema, and is the schema computed once over the corpus (schemaOfFast), the one the
-census writes app:create from, so the results below hold of the app it compiles to. -/
+it chains, each fact said in its reading's order placed in its fact type's (chainRule_derive), which over the readings
+the fact types are declared in is the join of their facts (chainA_primary, Join.chain_derive); and a rule bound to its
+variables compiles, where each of its atoms says a fact type, is a subtype atom or, an antecedent, compares two values,
+to the join its atoms say (Join.jruleOf_spec): its head the consequent's leg; its legs the antecedents' that compare no
+values, each said or denied as the antecedent is, the said ones first; and its comparisons the antecedents' that compare
+values, each between its two terms' arguments, a denied one its complement, which holds exactly where the comparison
+does not (Join.holds_not). A leg is a subtype atom's instance in the more specific noun's population, or else its
+reading's fact type with the arguments placed in that fact type's order (Join.atomLeg_spec); an argument is its term's
+value where the term has one, and else the term's variable (Join.argsOf_getElem?); and two terms share a variable
+exactly where their keys are the same once taken through the rule's subtype links (Join.argsOf_var), and where no atom
+says one instance is another, a term's variable is its key (Join.varKey_links_nil). A term's key is its atom's noun at
+its role, the reading's head for the first and each middle's noun after, and its subscript (Join.keyOf_eq,
+Join.nounAt_zero, Join.nounAt_succ), and its variable is that key taken along the first link from it, then the first
+from where that leads, through at most as many links as the rule has (Join.varKey_eq, Join.follow_zero,
+Join.follow_succ). A rule's links are one for each of its subtype atoms of two terms, neither a value, from its second
+term's key to its first's, in the order the atoms are said, the consequent first (Join.links_eq, Join.linkOf_some). An
+atom read `h is n` is a subtype atom where h is n, or a subtype of n through at most as many pairs as the subtype
+sentences (`A is a subtype of B`) declare, in the order they are said, or n is the object type every instance is one of,
+Object Type Instance, its instance then in h's population, and else where n is such a subtype of h, or h is that object
+type, its instance then in n's, and no other atom is one (Join.subAtom_some, Join.subPairs_eq, Join.subPairOf_some,
+Join.isSubOf_zero, Join.isSubOf_succ, Join.instanceNoun_eq); and an antecedent compares two values exactly where its
+reading, a noun, a verb and a noun, names no fact type, the atom is no subtype atom and says two terms, and its verb is
+one of those that say a comparison (Join.cmpAtom_some, Join.cmpVerb_some). The executable a sentence denotes is the app
+its schema compiles to: sentences parsed are read again from their primary readings as the same objects; the schema any
+objects give (schemaOf) holds a uniqueness constraint for each uniqueness sentence, its quantifier at most one, exactly
+one or a frequency of at most one, or of at least zero or one and at most one (uniqQ_iff), whose reading names a fact
+type, on the role its reading's first role is, and for each combination sentence whose binary reading names a fact type
+and whose nouns are the reading's, on both roles, and a mandatory for each mandatory sentence, its quantifier exactly
+one, at least one, some or a frequency whose least is one or more (mandQ_iff), whose reading names a fact type and whose
+noun plays a role of an asserted binary fact type, on the role its reading's first role is, obliging each object that
+plays a role the asserted binary fact types give its noun (mem_ucs, mem_mcs, mem_played); of the rules the sentences
+compile to, a chained rule for each rule over bare nouns as above and the join of each bound rule that compiles, whose
+consequent's fact type is declared derived only, a sentence declaring it declaring it derived and none asserted
+(derivedOnly_iff, derivedOnlyIn_iff), and whose join the core's round runs, its consequent binary and no leg over an
+object type's population (roundJoin_iff, mem_ruleOf), it holds those none of whose denied fact types a sentence declares
+derived, an alethic rule concludes or a compiled rule derives (mem_rules, mem_unfixed); and it holds nothing else. It is
+written as a schema population accepted as that schema, and is the schema computed once over the corpus (schemaOfFast),
+the one the census writes app:create from, so the results below hold of the app it compiles to. -/
 def ReadingsCanonical (Sg : Segmenter) : Prop :=
   (∀ r : List Verbalization.Tok, Verbalization.Admitted Sg r →
     (Verbalization.parse Sg r).isSome ∧
@@ -415,6 +424,45 @@ def ReadingsCanonical (Sg : Segmenter) : Prop :=
   (∀ (objs : List Verbalization.Obj) (atoms : List Verbalization.Atom), (∀ a ∈ atoms, Join.subAtom objs a = none) →
     ∀ a j t, Join.varKey (Join.links objs atoms) a j t = Join.keyOf a j t) ∧
   (∀ (op : Join.Op) (x y : String), Join.holds op.not x y = !Join.holds op x y) ∧
+  (∀ (r : Verbalization.BReading) (k : Nat),
+    Join.nounAt r 0 = r.head ∧ Join.nounAt r (k + 1) = (r.mids[k]?.map (·.2.2)).getD []) ∧
+  (∀ (a : Verbalization.Atom) (j : Nat) (t : Verbalization.Term), Join.keyOf a j t = (Join.nounAt a.r j, t.sub)) ∧
+  (∀ (al : List ((Verbalization.Words × Option Nat) × (Verbalization.Words × Option Nat)))
+      (a : Verbalization.Atom) (j : Nat) (t : Verbalization.Term),
+    Join.varKey al a j t = Join.follow al al.length (Join.keyOf a j t)) ∧
+  (∀ (al : List ((Verbalization.Words × Option Nat) × (Verbalization.Words × Option Nat)))
+      (k : Verbalization.Words × Option Nat),
+    Join.follow al 0 k = k ∧ ∀ n, Join.follow al (n + 1) k = ((al.lookup k).map (Join.follow al n)).getD k) ∧
+  (∀ (objs : List Verbalization.Obj) (atoms : List Verbalization.Atom),
+    Join.links objs atoms = atoms.filterMap (Join.linkOf objs)) ∧
+  (∀ (objs : List Verbalization.Obj) (a : Verbalization.Atom)
+      (l : (Verbalization.Words × Option Nat) × (Verbalization.Words × Option Nat)),
+    Join.linkOf objs a = some l ↔ ∃ t0 t1, (Join.subAtom objs a).isSome ∧ a.ts = [t0, t1] ∧
+      t0.val = none ∧ t1.val = none ∧ l = (Join.keyOf a 1 t1, Join.keyOf a 0 t0)) ∧
+  (∀ objs : List Verbalization.Obj, Join.subPairs objs = objs.filterMap Join.subPairOf) ∧
+  (∀ (o : Verbalization.Obj) (p : Verbalization.Words × Verbalization.Words),
+    Join.subPairOf o = some p ↔ o = .subtype p.1 p.2) ∧
+  Join.instanceNoun = ["Object", "Type", "Instance"] ∧
+  (∀ (ps : List (Verbalization.Words × Verbalization.Words)) (a b : Verbalization.Words),
+    Join.isSubOf ps 0 a b = (a == b) ∧
+      ∀ n, Join.isSubOf ps (n + 1) a b = (a == b || ps.any fun p => p.1 == a && Join.isSubOf ps n p.2 b)) ∧
+  (∀ (objs : List Verbalization.Obj) (a : Verbalization.Atom) (p : Verbalization.Words × Verbalization.Words),
+    let ps := Join.subPairs objs
+    Join.subAtom objs a = some p ↔ ∃ h n, a.r = ⟨h, [(["is"], [], n)], []⟩ ∧
+      (((Join.isSubOf ps ps.length h n = true ∨ n = Join.instanceNoun) ∧ p = (h, h)) ∨
+       (¬(Join.isSubOf ps ps.length h n = true ∨ n = Join.instanceNoun) ∧
+        (Join.isSubOf ps ps.length n h = true ∨ h = Join.instanceNoun) ∧ p = (h, n)))) ∧
+  (∀ (v : List String) (op : Join.Op), Join.cmpVerb v = some op ↔ (v, op) ∈ [
+      (["<"], .lt), (["is", "less", "than"], .lt), (["is", "before"], .lt), (["is", "earlier", "than"], .lt),
+      (["<="], .le), (["is", "at", "most"], .le), (["is", "less", "than", "or", "equal", "to"], .le),
+      (["is", "no", "later", "than"], .le),
+      ([">"], .gt), (["is", "greater", "than"], .gt), (["exceeds"], .gt), (["is", "after"], .gt),
+      (["is", "later", "than"], .gt),
+      ([">="], .ge), (["is", "at", "least"], .ge), (["is", "greater", "than", "or", "equal", "to"], .ge),
+      (["is", "no", "earlier", "than"], .ge)]) ∧
+  (∀ (objs : List Verbalization.Obj) (a : Verbalization.Atom) (op : Join.Op),
+    Join.cmpAtom objs a = some op ↔ ∃ h v n, a.r = ⟨h, [(v, [], n)], []⟩ ∧ (Join.resolve objs a.r).isNone ∧
+      (Join.subAtom objs a).isNone ∧ a.ts.length = 2 ∧ Join.cmpVerb v = some op) ∧
   (∀ (ts : List (List Verbalization.Tok)) (objs : List Verbalization.Obj),
     ts.mapM (Verbalization.parse Sg) = some objs →
       (objs.map Verbalization.verbalize).mapM (Verbalization.parse Sg) = some objs) ∧
@@ -534,8 +582,8 @@ bound rule's antecedents comparing values besides, and constraining or deriving 
 constraint or rule it says on the roles its nouns name, or of a frequency the uniqueness or mandatory Core.Readings says
 it implies. The exceptions are a mandatory whose noun plays no role of an asserted binary fact type, a combination whose
 nouns are not its reading's, and a rule whose consequent is not declared derived only, whose join the core's round does
-not run, or that denies a fact type a rule concludes or a sentence declares derived; and the schema holds only the
-constraints and rules the sentences give it, the sentences Core.Readings lists as not compiled giving it nothing. A
+not run, or that denies a fact type an alethic rule concludes or a sentence declares derived; and the schema holds only
+the constraints and rules the sentences give it, the sentences Core.Readings lists as not compiled giving it nothing. A
 schema is facts, and every well-formed one whose rules meet the denial condition is accepted as itself. Of Lemma 1's
 hypotheses of the rules, stratification is asked as the denial condition, a query the mu answers, and the others hold by
 construction (Corollary 1). A change, the procedure run again over a running app, is an extension, which admission
@@ -1076,6 +1124,11 @@ theorem readingsCanonical (Sg : Segmenter) : ReadingsCanonical Sg :=
     fun _ _ _ _ _ _ => Join.jruleOf_spec, fun _ _ _ _ _ _ => Join.atomLeg_spec, Join.argsOf_getElem?,
     fun _ _ _ _ _ _ _ _ ha ha' ht ht' hv hv' => Join.argsOf_var ha ha' ht ht' hv hv',
     fun _ _ h => Join.varKey_links_nil h, Join.holds_not,
+    fun r k => ⟨Join.nounAt_zero r, Join.nounAt_succ r k⟩, Join.keyOf_eq, Join.varKey_eq,
+    fun al k => ⟨Join.follow_zero al k, fun n => Join.follow_succ al n k⟩, Join.links_eq, fun _ _ _ => Join.linkOf_some,
+    Join.subPairs_eq, fun _ _ => Join.subPairOf_some, Join.instanceNoun_eq,
+    fun ps a b => ⟨Join.isSubOf_zero ps a b, fun n => Join.isSubOf_succ ps n a b⟩,
+    fun _ _ _ => Join.subAtom_some, fun _ _ => Join.cmpVerb_some, fun _ _ _ => Join.cmpAtom_some,
     fun ts objs hp => mapM_primary Sg ts objs hp,
     fun _ => uniqQ_iff, fun _ => mandQ_iff, fun _ _ _ => chain_iff, fun _ => roundJoin_iff,
     fun objs => ⟨readC?_schemaOf objs, schemaOfFast_eq objs, fun _ => mem_ucs, fun _ => mem_mcs,

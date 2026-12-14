@@ -34,8 +34,7 @@ rounds hold a derived fact once for each way each round derives it.
 The representation is their construction (reprF), applied to the population, and represent_mu says that the mu, over
 lambda/base's definitions, answers it on every population whose designation and constrained fact types hold pairs
 (reprFTs); facts of other fact types, unary or ternary, may be held beside them. Admission decides that of the
-population and the input (binOnB). So no value of the representation arises outside
-the forms the app compiles.
+population and the input (binOnB). So no value of the representation arises outside the forms the app compiles.
 
 The corollaries, over the same forms. Authorization is a join rule, and it decides as it reads: a pair the join answers
 is a fact the next round holds. Validation is the commit's check, true exactly where the violation components are empty.

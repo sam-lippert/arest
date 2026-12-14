@@ -13,8 +13,9 @@ not bind), or an "iff". The lexer is not proved: it is the boundary between a fi
                                   no fact type declares, as a JOIN line
   CENSUS_DUMP=lambda ...          also prints each compiled rule's emitted form (Core.JoinForm.compileJR) as lambda
   CENSUS_DUMP=heads ...           also prints each bound rule's consequent reading, after whether it is declared derived only
-  CENSUS_DUMP=unfixed ...         also prints each join rule left out for denying a fact type a rule concludes or a
-                                  sentence declares derived: its consequent's reading, then each such denied reading
+  CENSUS_DUMP=unfixed ...         also prints each join rule left out for denying a fact type an alethic rule
+                                  concludes or a sentence declares derived: its consequent's reading, then each such
+                                  denied reading
   CENSUS_EMIT=<file> ...          also writes the schema's create, closing (Core.createWV), as the DEF app:create, and
                                   the DEF test:app_create_empty, which holds a host to Core.createWSpec over the empty
                                   population and input
@@ -373,7 +374,8 @@ def main (args : List String) : IO UInt32 := do
   let unf := Core.unfixedIn ds as objs.toList
   let pre := objs.toList.flatMap (Core.ruleOfD ds as dk objs.toList)
   let left := pre.filter fun r => r.legs.any fun l => l.neg && (unf.contains l.ft || pre.any (·.head == l.ft))
-  IO.println s!"join rules left out for denying a fact type a rule concludes or a sentence declares derived: {left.length}"
+  IO.println (s!"join rules left out for denying a fact type an alethic rule concludes or a sentence declares " ++
+    s!"derived: {left.length}")
   if dump == some "unfixed" then
     let words (ft : String) : String :=
       match (ds[(ft.drop 2).toNat!]?) with | some r => s!"{r.words}" | none => ft

@@ -23,9 +23,10 @@ by noun where the nouns are distinct, and in a ring, a binary fact type of one n
 one said in the same order being read as the inverse too; where a noun repeats in a fact type of more roles, its nouns
 do not say which of that noun's roles each of the alternate's is, and no placement is made (permOf_unsettled). A reading
 that is two fact types', as no well-formed schema's is, speaks of the one it declares, or else of the first it is an
-alternate of in which its roles are placed. Of the families Proposition 1 admits, the core compiles three, each only
-where the readings it names are declared, as the reading a fact type is declared in or as an alternate whose roles are
-placed, and the fact type it constrains or derives is binary, and the rest contribute nothing to the app here:
+alternate of in which its roles are placed. Of the families Proposition 1 admits, the core compiles the alethic
+sentences of three, each only where the readings it names are declared, as the reading a fact type is declared in or as
+an alternate whose roles are placed, and the fact type it constrains or derives is binary, and the rest contribute
+nothing to the app here:
   - uniqueness: `Each A pred at most one B` and `Each A pred exactly one B`, and a frequency whose most is one
     (`at least 0 and at most 1`, `at least 1 and at most 1`), span the reading's first role: the fact type's first where
     the sentence is said in the reading the fact type is declared in, and where it is said in an alternate, the role the
@@ -35,13 +36,13 @@ placed, and the fact type it constrains or derives is binary, and the rest contr
     (`at least n` with n at least two, `at least n and at most m` with n at least one), oblige every A, an object that
     plays a role an asserted binary fact type gives A, declared in one reading or with alternates, to play the reading's
     first role, placed as a uniqueness's is; where A plays no such role the sentence adds nothing;
-  - a rule whose consequent is a declared derived binary fact type, not also declared asserted, compiled to a join
-    (Join.jruleOf): each antecedent a leg, said or denied, its role terms the join's variables and its quoted values
-    selections, or a comparison of two values (`Timestamp1 < Timestamp2`, `is at most`); and a rule over bare nouns
-    whose two said antecedents chain the consequent's nouns in either order (`A q C if A p B and B r C`, or
+  - an alethic rule whose consequent is a declared derived binary fact type, not also declared asserted, compiled to a
+    join (Join.jruleOf): each antecedent a leg, said or denied, its role terms the join's variables and its quoted
+    values selections, or a comparison of two values (`Timestamp1 < Timestamp2`, `is at most`); and a rule over bare
+    nouns whose two said antecedents chain the consequent's nouns in either order (`A q C if A p B and B r C`, or
     `A q C if B r C and A p B`). A reading of a rule said in an alternate has its terms placed in the declared reading's
     order. Of those rules, the ones kept are those with no leg over an object type's population and whose denied
-    antecedents each read a fact type no parsed rule concludes and no sentence declares derived (keepFixed), so what a
+    antecedents each read a fact type no alethic rule concludes and no sentence declares derived (keepFixed), so what a
     rule denies is the population's while the rules run and the rules' model is theirs. `if` and `if and only if` derive
     alike.
 The schema holds the constraints and rules these give and no others (mem_ucs, mem_mcs, mem_ruleOf, mem_rules): the
@@ -53,16 +54,17 @@ chain_iff); a bound rule compiles to the join its atoms say (Join.jruleOf_spec, 
 kept where its consequent's fact type is declared derived only (derivedOnly_iff) and the join has a binary consequent
 and no leg over an object type's population (roundJoin_iff); a fact type is declared derived only where a sentence
 declaring it declares it derived and none declares it asserted (derivedOnlyIn_iff); and the fact types a kept rule's
-denied legs may not read are those a parsed rule concludes or a sentence declares derived (mem_unfixed). Of a frequency
-only the uniqueness or mandatory it implies is compiled (uniqQ_iff, mandQ_iff), not its counts, and one of at most zero,
-or whose least exceeds its most, implies no uniqueness. A sentence in a reading no fact-type sentence declares, other
-than a bound rule's antecedent comparing two values, as the reading a fact type is declared in or as an alternate whose
-roles are placed (a quantifier over a reading whose role binds a hyphened adjective among them, which Proposition 1 does
-not cover either), a deontic sentence (a deontic rule among them), a ring, a value, subtype or choice constraint, a rule
-over bare nouns of other shape, a rule over an asserted consequent (a subset or equality constraint that rejects rather
-than fills), a rule with a leg over an object type's population, a rule denying a fact type a rule concludes or a
-sentence declares derived, and a constraint over, or a rule concluding, a fact type that is not binary are not compiled
-by the core: they give the schema nothing, so no result the central theorem gathers speaks of them.
+denied legs may not read are those an alethic rule concludes or a sentence declares derived (mem_unfixed). Of a
+frequency only the uniqueness or mandatory it implies is compiled (uniqQ_iff, mandQ_iff), not its counts, and one of at
+most zero, or whose least exceeds its most, implies no uniqueness. A sentence in a reading no fact-type sentence
+declares, other than a bound rule's antecedent comparing two values, as the reading a fact type is declared in or as an
+alternate whose roles are placed (a quantifier over a reading whose role binds a hyphened adjective among them, which
+Proposition 1 does not cover either), a deontic sentence (a deontic rule among them), a ring, a value, subtype or choice
+constraint, a rule over bare nouns of other shape, a rule over an asserted consequent (a subset or equality constraint
+that rejects rather than fills), a rule with a leg over an object type's population, a rule denying a fact type an
+alethic rule concludes or a sentence declares derived, and a constraint over, or a rule concluding, a fact type that is
+not binary are not compiled by the core: they give the schema nothing, so no result the central theorem gathers speaks
+of them.
 -/
 namespace Core
 open Mu Algebra
@@ -1047,10 +1049,11 @@ def resolveIn (ds : List BReading) (as : List (BReading × BReading)) (r : BRead
 theorem resolve_eq (objs : List Verbalization.Obj) (r : BReading) :
     Join.resolve objs r = resolveIn (declared objs) (altsOf objs) r := rfl
 
-/-- The fact types a sentence declares derived, and those a parsed rule's consequent names, whether or not the core
-compiles that rule: every fact type a rule may add to, and besides those any that a rule the core does not compile
-concludes, a subset constraint's among them. A consequent whose reading names no fact type, as the reading it is
-declared in or as an alternate whose roles are placed, names none. -/
+/-- The fact types a sentence declares derived, and those an alethic rule's consequent names, whether or not the core
+compiles that rule: every fact type a rule may add to, and besides those any that an alethic rule the core does not
+compile concludes, a subset constraint's among them. A rule under a deontic modality (`It is obligatory that …`) is not
+among them: it warns, and neither fills nor rejects, whatever its consequent's fact type. A consequent whose reading
+names no fact type, as the reading it is declared in or as an alternate whose roles are placed, names none. -/
 def unfixedIn (ds : List BReading) (as : List (BReading × BReading)) (objs : List Verbalization.Obj) :
     List String :=
   objs.filterMap fun o => match o with
@@ -1060,7 +1063,7 @@ def unfixedIn (ds : List BReading) (as : List (BReading × BReading)) (objs : Li
     | .readings r _ true => ftKeyIn ds r
     | _ => none
 
-/-- The fact types a denied leg may not read: those a parsed rule's consequent names, as the reading the fact type is
+/-- The fact types a denied leg may not read: those an alethic rule's consequent names, as the reading the fact type is
 declared in or as an alternate, whether or not the core compiles the rule, and those a sentence declaring them declares
 derived. -/
 theorem mem_unfixed {objs : List Verbalization.Obj} {k : String} :
@@ -1203,7 +1206,7 @@ theorem mem_ruleOf {objs : List Verbalization.Obj} {r : Join.JRule} :
     · exact ⟨_, ho, by simp [ruleOf, hj, hd, hround]⟩
 
 /-- The schema's rules are the rules the sentences compile to whose denied legs each read a fact type no sentence
-declares derived, no parsed rule concludes and no compiled rule derives. -/
+declares derived, no alethic rule concludes and no compiled rule derives. -/
 theorem mem_rules {objs : List Verbalization.Obj} {r : Join.JRule} :
     r ∈ (schemaOf objs).rules ↔ r ∈ objs.flatMap (ruleOf objs) ∧
       ∀ l ∈ r.legs, l.neg = true → l.ft ∉ unfixedIn (declared objs) (altsOf objs) objs ∧
