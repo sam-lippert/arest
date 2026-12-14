@@ -43,9 +43,8 @@ binary, and the rest contribute nothing to the app here:
     nouns whose two said antecedents chain the consequent's nouns in either order (`A q C if A p B and B r C`, or
     `A q C if B r C and A p B`). A reading of a rule said in an alternate has its terms placed in the declared reading's
     order. Of those rules, the ones kept are those with no leg over an object type's population and whose denied
-    antecedents each read a fact type no alethic rule concludes and no sentence declares derived (keepFixed), so what a
-    rule denies is the population's while the rules run and the rules' model is theirs. `if` and `if and only if` derive
-    alike;
+    antecedents each read a fact type no sentence declares derived (keepFixed), so what a rule denies is the
+    population's while the rules run and the rules' model is theirs. `if` and `if and only if` derive alike;
   - membership: an alethic rule bound to its variables whose consequent's fact type is declared asserted only, compiled
     to a join as a derived one's is, is a subset (`if`) or an equality (`if and only if`) constraint, which rejects
     rather than fills. Where neither its consequent nor any leg reads an object type's population (factLegs), its test
@@ -69,19 +68,20 @@ fact type is declared asserted only (assertedOnly_iff, assertedOnlyIn_iff), neit
 object type's population (factLegs_iff) and the test is one the core checks (testable_iff, mem_testOfJ), and an equality
 to its converse's tests where they are tests (mem_converseTests); a fact type is declared derived only where a sentence
 declaring it declares it derived and none declares it asserted (derivedOnlyIn_iff); and the fact types a kept rule's
-denied legs may not read are those an alethic rule concludes or a sentence declares derived (mem_unfixed). Of a
-frequency only the uniqueness or mandatory it implies is compiled (uniqQ_iff, mandQ_iff), not its counts, and one of at
-most zero, or whose least exceeds its most, implies no uniqueness. A sentence in a reading no fact-type sentence
-declares, other than a bound rule's antecedent comparing two values, as the reading a fact type is declared in or as an
-alternate whose roles are placed (a quantifier over a reading whose role binds a hyphened adjective among them, which
-Proposition 1 does not cover either), a deontic sentence (a deontic rule among them), a ring, a value, subtype or choice
-constraint, a rule over bare nouns of other shape, a rule over bare nouns whose consequent is asserted, a rule whose
-consequent's fact type is declared both asserted and derived, as a semi-derived one is, the converse of an equality two
-of whose antecedents share a variable its consequent does not hold or one of whose comparisons reads one, a rule or test
-with a leg over an object type's population, a test comparing a variable no said antecedent binds or two of whose denied
-legs, its consequent among them, share one, a rule denying a fact type an alethic rule concludes or a sentence declares
-derived, and a uniqueness or mandatory constraint over, or a rule deriving, a fact type that is not binary are not
-compiled by the core: they give the schema nothing, so no result the central theorem gathers speaks of them.
+denied legs may not read are those a sentence declares derived (mem_unfixed), a rule over a consequent declared asserted
+only adding no fact. Of a frequency only the uniqueness or mandatory it implies is compiled (uniqQ_iff, mandQ_iff), not
+its counts, and one of at most zero, or whose least exceeds its most, implies no uniqueness. A sentence in a reading no
+fact-type sentence declares, other than a bound rule's antecedent comparing two values, as the reading a fact type is
+declared in or as an alternate whose roles are placed (a quantifier over a reading whose role binds a hyphened adjective
+among them, which Proposition 1 does not cover either), a deontic sentence (a deontic rule among them), a ring, a value,
+subtype or choice constraint, a rule over bare nouns of other shape, a rule over bare nouns whose consequent is
+asserted, a rule whose consequent's fact type is declared both asserted and derived, as a semi-derived one is, the
+converse of an equality two of whose antecedents share a variable its consequent does not hold or one of whose
+comparisons reads one, a rule or test with a leg over an object type's population, a test comparing a variable no said
+antecedent binds or two of whose denied legs, its consequent among them, share one, a rule denying a fact type a
+sentence declares derived, and a uniqueness or mandatory constraint over, or a rule deriving, a fact type that is not
+binary are not compiled by the core: they give the schema nothing, so no result the central theorem gathers speaks of
+them.
 -/
 namespace Core
 open Mu Algebra
@@ -1133,50 +1133,26 @@ def resolveIn (ds : List BReading) (as : List (BReading × BReading)) (r : BRead
 theorem resolve_eq (objs : List Verbalization.Obj) (r : BReading) :
     Join.resolve objs r = resolveIn (declared objs) (altsOf objs) r := rfl
 
-/-- The fact types a sentence declares derived, and those an alethic rule's consequent names, whether or not the core
-compiles that rule: every fact type a rule may add to, and besides those any that an alethic rule the core does not
-compile concludes, a subset constraint's among them. A rule under a deontic modality (`It is obligatory that …`) is not
-among them: it warns, and neither fills nor rejects, whatever its consequent's fact type. A consequent whose reading
-names no fact type, as the reading it is declared in or as an alternate whose roles are placed, names none. -/
-def unfixedIn (ds : List BReading) (as : List (BReading × BReading)) (objs : List Verbalization.Obj) :
-    List String :=
-  objs.filterMap fun o => match o with
-    | .rule _ c _ => (resolveIn ds as c).map (·.1)
-    | .drule _ c _ => (resolveIn ds as c.r).map (·.1)
-    | .factType r true => ftKeyIn ds r
-    | .readings r _ true => ftKeyIn ds r
-    | _ => none
+/-- The fact types a sentence declaring them declares derived: those a rule may add to, whether or not the core
+compiles the rule. An alethic rule whose consequent's fact type is declared asserted only adds nothing: it is a subset
+or an equality constraint, which rejects rather than fills, so a rule may deny that fact type, whose population is the
+population's while the rules run. A rule under a deontic modality (`It is obligatory that …`) warns, and neither fills
+nor rejects. -/
+def unfixedIn (dk : List (String × Bool)) : List String := dk.filterMap fun p => if p.2 then some p.1 else none
 
-/-- The fact types a denied leg may not read: those an alethic rule's consequent names, as the reading the fact type is
-declared in or as an alternate, whether or not the core compiles the rule, and those a sentence declaring them declares
-derived. -/
+/-- The fact types a denied leg may not read: those a sentence declaring them declares derived. -/
 theorem mem_unfixed {objs : List Verbalization.Obj} {k : String} :
-    k ∈ unfixedIn (declared objs) (altsOf objs) objs ↔
-      (∃ i c as pq, Verbalization.Obj.rule i c as ∈ objs ∧ Join.resolve objs c = some (k, pq)) ∨
-      (∃ i c as pq, Verbalization.Obj.drule i c as ∈ objs ∧ Join.resolve objs c.r = some (k, pq)) ∨
-      ∃ r, ftKey objs r = some k ∧ (Verbalization.Obj.factType r true ∈ objs ∨
-        ∃ as, Verbalization.Obj.readings r as true ∈ objs) := by
+    k ∈ unfixedIn (declsOf objs) ↔ ∃ r, ftKey objs r = some k ∧ (Verbalization.Obj.factType r true ∈ objs ∨
+      ∃ as, Verbalization.Obj.readings r as true ∈ objs) := by
+  rw [← mem_decls]
   unfold unfixedIn
   rw [List.mem_filterMap]
   constructor
-  · rintro ⟨o, ho, he⟩
-    split at he
-    · obtain ⟨⟨k', pq⟩, hres, rfl⟩ := Option.map_eq_some_iff.mp he
-      exact Or.inl ⟨_, _, _, pq, ho, hres⟩
-    · obtain ⟨⟨k', pq⟩, hres, rfl⟩ := Option.map_eq_some_iff.mp he
-      exact Or.inr (Or.inl ⟨_, _, _, pq, ho, hres⟩)
-    · exact Or.inr (Or.inr ⟨_, he, Or.inl ho⟩)
-    · exact Or.inr (Or.inr ⟨_, he, Or.inr ⟨_, ho⟩⟩)
-    · cases he
-  · rintro (⟨i, c, as, pq, ho, hres⟩ | ⟨i, c, as, pq, ho, hres⟩ | ⟨r, hk, ho | ⟨as, ho⟩⟩)
-    · refine ⟨_, ho, ?_⟩
-      show (resolveIn (declared objs) (altsOf objs) c).map (·.1) = some k
-      rw [← resolve_eq, hres]; rfl
-    · refine ⟨_, ho, ?_⟩
-      show (resolveIn (declared objs) (altsOf objs) c.r).map (·.1) = some k
-      rw [← resolve_eq, hres]; rfl
-    · exact ⟨_, ho, hk⟩
-    · exact ⟨_, ho, hk⟩
+  · rintro ⟨⟨k', d⟩, hm, he⟩
+    cases d <;> simp only [Bool.false_eq_true, ↓reduceIte, reduceCtorEq, Option.some.injEq] at he
+    exact he ▸ hm
+  · intro h
+    exact ⟨(k, true), h, rfl⟩
 
 /-- The rules whose denied legs each read a fact type none of U and none of the rules derives: what a denied leg
 denies is then the population's, fixed while the rules run. -/
@@ -1253,7 +1229,7 @@ def testsOf (objs : List Verbalization.Obj) : Verbalization.Obj → List Join.JR
 def schemaOf (objs : List Verbalization.Obj) : CSchema where
   ucs := objs.flatMap (ucOf objs)
   mcs := objs.flatMap (mcOf objs)
-  rules := keepFixed (unfixedIn (declared objs) (altsOf objs) objs) (objs.flatMap (ruleOf objs))
+  rules := keepFixed (unfixedIn (declsOf objs)) (objs.flatMap (ruleOf objs))
   tests := objs.flatMap (testsOf objs)
 
 /-- The schema's uniqueness constraints are the sentences': a uniqueness sentence's, where its reading names a fact
@@ -1348,10 +1324,10 @@ theorem mem_ruleOf {objs : List Verbalization.Obj} {r : Join.JRule} :
     · exact ⟨_, ho, by simp [ruleOf, hj, hd, hround]⟩
 
 /-- The schema's rules are the rules the sentences compile to whose denied legs each read a fact type no sentence
-declares derived, no alethic rule concludes and no compiled rule derives. -/
+declares derived and no compiled rule derives. -/
 theorem mem_rules {objs : List Verbalization.Obj} {r : Join.JRule} :
     r ∈ (schemaOf objs).rules ↔ r ∈ objs.flatMap (ruleOf objs) ∧
-      ∀ l ∈ r.legs, l.neg = true → l.ft ∉ unfixedIn (declared objs) (altsOf objs) objs ∧
+      ∀ l ∈ r.legs, l.neg = true → l.ft ∉ unfixedIn (declsOf objs) ∧
         ∀ r' ∈ objs.flatMap (ruleOf objs), r'.head ≠ l.ft := by
   simp only [schemaOf, keepFixed, List.mem_filter, List.all_eq_true]
   apply and_congr_right
@@ -1725,7 +1701,7 @@ def schemaOfFast (objs : List Verbalization.Obj) : CSchema :=
   let dk := declsIn ds objs
   let rt := roleTable ds objs
   { ucs := objs.flatMap (ucOfD ds as), mcs := objs.flatMap (mcOfD ds as (playedIn rt)),
-    rules := keepFixed (unfixedIn ds as objs) (objs.flatMap (ruleOfD ds as dk objs)),
+    rules := keepFixed (unfixedIn dk) (objs.flatMap (ruleOfD ds as dk objs)),
     tests := objs.flatMap (testsOfD ds as dk objs) }
 
 theorem schemaOfFast_eq (objs : List Verbalization.Obj) : schemaOfFast objs = schemaOf objs := by
@@ -1741,7 +1717,9 @@ theorem schemaOfFast_eq (objs : List Verbalization.Obj) : schemaOfFast objs = sc
   have ht : testsOfD (declared objs) (altsOf objs) (declsIn (declared objs) objs) objs = testsOf objs := by
     funext o
     cases o <;> rfl
-  simp only [schemaOfFast, schemaOf, hu, hm, hr, ht]
+  have hd : declsIn (declared objs) objs = declsOf objs := rfl
+  rw [hd] at hr ht
+  simp only [schemaOfFast, schemaOf, hu, hm, hr, ht, hd]
 
 theorem rolesOfR_lt (objs : List Verbalization.Obj) (a : Words) (r : BReading) :
     ∀ fp ∈ rolesOfR objs a r, fp.2 < 2 := by

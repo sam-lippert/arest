@@ -337,19 +337,19 @@ compile to, a chained rule for each rule over bare nouns as above and the join o
 consequent's fact type is declared derived only, a sentence declaring it declaring it derived and none asserted
 (derivedOnly_iff, derivedOnlyIn_iff), and whose join the core's round runs, its consequent binary and no leg over an
 object type's population (roundJoin_iff, mem_ruleOf), it holds those none of whose denied fact types a sentence declares
-derived, an alethic rule concludes or a compiled rule derives (mem_rules, mem_unfixed); of each bound rule that compiles
-whose consequent's fact type is declared asserted only, a sentence declaring it declaring it asserted and none derived
-(assertedOnly_iff, assertedOnlyIn_iff), and neither whose consequent nor any of whose legs is over an object type's
-population (factLegs_iff), it holds the test where the core checks it, each variable of its comparisons one a said leg
-binds and no two of the legs the test denies, the rule's denied legs and its consequent (deniedLegs), sharing a variable
-no said leg binds (testable_iff, mem_saidVars); the test, of a join that lists its said legs first as a bound rule's
-does (jruleOf_saidFirst), answers each binding of its said legs' variables under which its said antecedents are facts,
-no assignment agreeing with it makes a denied antecedent or the consequent a fact, and its comparisons hold
-(mem_testOfJ); and of an equality it holds its converse's tests besides, where no two legs share a variable the
-consequent does not hold and every variable of its comparisons is the consequent's, the consequent said with each leg in
-the opposite polarity and with each comparison's complement (mem_converseTests, mem_tests); and it holds nothing else.
-It is written as a schema population accepted as that schema, and is the schema computed once over the corpus
-(schemaOfFast), the one the census writes app:create from, so the results below hold of the app it compiles to. -/
+derived or a compiled rule derives (mem_rules, mem_unfixed); of each bound rule that compiles whose consequent's fact
+type is declared asserted only, a sentence declaring it declaring it asserted and none derived (assertedOnly_iff,
+assertedOnlyIn_iff), and neither whose consequent nor any of whose legs is over an object type's population
+(factLegs_iff), it holds the test where the core checks it, each variable of its comparisons one a said leg binds and no
+two of the legs the test denies, the rule's denied legs and its consequent (deniedLegs), sharing a variable no said leg
+binds (testable_iff, mem_saidVars); the test, of a join that lists its said legs first as a bound rule's does
+(jruleOf_saidFirst), answers each binding of its said legs' variables under which its said antecedents are facts, no
+assignment agreeing with it makes a denied antecedent or the consequent a fact, and its comparisons hold (mem_testOfJ);
+and of an equality it holds its converse's tests besides, where no two legs share a variable the consequent does not
+hold and every variable of its comparisons is the consequent's, the consequent said with each leg in the opposite
+polarity and with each comparison's complement (mem_converseTests, mem_tests); and it holds nothing else. It is written
+as a schema population accepted as that schema, and is the schema computed once over the corpus (schemaOfFast), the one
+the census writes app:create from, so the results below hold of the app it compiles to. -/
 def ReadingsCanonical (Sg : Segmenter) : Prop :=
   (∀ r : List Verbalization.Tok, Verbalization.Admitted Sg r →
     (Verbalization.parse Sg r).isSome ∧
@@ -547,17 +547,14 @@ def ReadingsCanonical (Sg : Segmenter) : Prop :=
       ∃ r m, (Verbalization.Obj.factType r false ∈ objs ∨ ∃ as, Verbalization.Obj.readings r as false ∈ objs) ∧
         r.mids = [m] ∧ ftKey objs r = some k ∧ (j = 0 ∧ r.head = a ∨ j = 1 ∧ m.2.2 = a)) ∧
     (∀ r, r ∈ (schemaOf objs).rules ↔ r ∈ objs.flatMap (ruleOf objs) ∧
-      ∀ l ∈ r.legs, l.neg = true → l.ft ∉ unfixedIn (declared objs) (altsOf objs) objs ∧
+      ∀ l ∈ r.legs, l.neg = true → l.ft ∉ unfixedIn (declsOf objs) ∧
         ∀ r' ∈ objs.flatMap (ruleOf objs), r'.head ≠ l.ft) ∧
     (∀ r, r ∈ objs.flatMap (ruleOf objs) ↔
       (∃ i c p q, Verbalization.Obj.rule i c [(false, p), (false, q)] ∈ objs ∧ r ∈ chainRule objs c p q) ∨
       ∃ i c as b, Verbalization.Obj.drule i c as ∈ objs ∧ Join.jruleOf objs (.drule i c as) = some (b, r) ∧
         derivedOnly objs c.r = true ∧ roundJoin r = true) ∧
-    (∀ k, k ∈ unfixedIn (declared objs) (altsOf objs) objs ↔
-      (∃ i c as pq, Verbalization.Obj.rule i c as ∈ objs ∧ Join.resolve objs c = some (k, pq)) ∨
-      (∃ i c as pq, Verbalization.Obj.drule i c as ∈ objs ∧ Join.resolve objs c.r = some (k, pq)) ∨
-      ∃ r, ftKey objs r = some k ∧ (Verbalization.Obj.factType r true ∈ objs ∨
-        ∃ as, Verbalization.Obj.readings r as true ∈ objs)) ∧
+    (∀ k, k ∈ unfixedIn (declsOf objs) ↔ ∃ r, ftKey objs r = some k ∧ (Verbalization.Obj.factType r true ∈ objs ∨
+      ∃ as, Verbalization.Obj.readings r as true ∈ objs)) ∧
     (∀ k, derivedOnlyIn (declsOf objs) k = true ↔
       (∃ r, ftKey objs r = some k ∧ (Verbalization.Obj.factType r true ∈ objs ∨
         ∃ as, Verbalization.Obj.readings r as true ∈ objs)) ∧
@@ -709,15 +706,14 @@ bound rule's antecedents comparing values besides, and constraining or deriving 
 constraint or rule it says on the roles its nouns name, or of a frequency the uniqueness or mandatory Core.Readings says
 it implies. The exceptions are a mandatory whose noun plays no role of an asserted binary fact type, a combination whose
 nouns are not its reading's, and a rule whose consequent is not declared derived only, whose join the core's round does
-not run, or that denies a fact type an alethic rule concludes or a sentence declares derived. A bound rule whose
-consequent's fact type is declared asserted only gives the schema its test instead, and an equality its converse's tests
-besides, where the core checks them; and the schema holds only the constraints, rules and tests the sentences give it,
-the sentences Core.Readings lists as not compiled giving it nothing. A schema is facts, and every well-formed one whose
-rules meet the denial condition is accepted as itself. Definition 2's two families are stated with their violations, the
-schema's uniqueness and mandatory constraints among the counts. Of Lemma 1's hypotheses of the rules, stratification is
-asked as the denial condition, a query the mu answers, and the others hold by construction (Corollary 1). A change, the
-procedure run again over a running app, is an extension, which admission checks and, admitted, is an accepted schema
-again (Corollary 6). -/
+not run, or that denies a fact type a sentence declares derived. A bound rule whose consequent's fact type is declared
+asserted only gives the schema its test instead, and an equality its converse's tests besides, where the core checks
+them; and the schema holds only the constraints, rules and tests the sentences give it, the sentences Core.Readings
+lists as not compiled giving it nothing. A schema is facts, and every well-formed one whose rules meet the denial
+condition is accepted as itself. Definition 2's two families are stated with their violations, the schema's uniqueness
+and mandatory constraints among the counts. Of Lemma 1's hypotheses of the rules, stratification is asked as the denial
+condition, a query the mu answers, and the others hold by construction (Corollary 1). A change, the procedure run again
+over a running app, is an extension, which admission checks and, admitted, is an accepted schema again (Corollary 6). -/
 def DesignedByCSDP (reg : Reg) : Prop :=
   (∀ Sg, ReadingsCanonical Sg) ∧ SchemaIsFacts ∧ ConstraintFamilies ∧ HypothesesQueried reg ∧
     ∀ (Q : List Fact) (S : CSchema), readC? Q = some S → ExtensionClosed reg S

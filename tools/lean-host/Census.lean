@@ -439,11 +439,11 @@ def main (args : List String) : IO UInt32 := do
     | _, _ => false
   IO.println (s!"the core's membership tests: {fw.length} of rules whose consequent is declared asserted only, " ++
     s!"{sch.tests.length - fw.length} of an equality's converse")
-  let unf := Core.unfixedIn ds as objs.toList
+  let unf := Core.unfixedIn dk
   let pre := objs.toList.flatMap (Core.ruleOfD ds as dk objs.toList)
   let left := pre.filter fun r => r.legs.any fun l => l.neg && (unf.contains l.ft || pre.any (·.head == l.ft))
-  IO.println (s!"join rules left out for denying a fact type an alethic rule concludes or a sentence declares " ++
-    s!"derived: {left.length}")
+  IO.println (s!"join rules left out for denying a fact type a sentence declares derived or a rule derives: " ++
+    s!"{left.length}")
   if dump == some "unfixed" then
     let words (ft : String) : String :=
       match (ds[(ft.drop 2).toNat!]?) with | some r => s!"{r.words}" | none => ft
