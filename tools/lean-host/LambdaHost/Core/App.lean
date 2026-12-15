@@ -172,7 +172,8 @@ Core.Readings lists, and the subset and equality constraints of those shapes who
 asserted only. Step 3's arithmetic derivations, external uniqueness constraints of other shapes and disjunctive
 mandatory constraints are outside the fragment, as are object types, value types' data types and reference schemes, fact
 types of other than two roles, short of what a test reads and a uniqueness constraint spans, and objectified ones, and
-state machines, which the app reads off the population, and so are step 6's exclusion and subtype constraints, its value
+state machines, which the app reads off the population, and so are step 6's exclusion and subtype constraints and a
+subtype's definition, short of the subtype it declares, its value
 constraints, short of the literal relation each states and the test of each role of an asserted binary fact type its
 noun plays, where a noun's value sentences list a value and all list the same values, and step 7, short of the
 uniqueness or mandatory Core.Readings says a frequency constraint implies. A deontic constraint of the shapes above is
@@ -330,7 +331,9 @@ antecedents first, `If some A P then that A Q`, a "some" the lexer reads as a qu
 noun (parseRestricted_ifThen). Where its restriction ends, the nouns do not tell and the declared readings do: it is
 read as its one reading, among each place after its "that" the restriction may end, whose every atom says a reading a
 sentence declares or lists as an alternate, and not read where there is none or more than one (restrictedIn_spec,
-restrictedIn_unique); what it is read as is well formed (wf_of_restricted).
+restrictedIn_unique); what it is read as is well formed (wf_of_restricted). A subtype's definition, Halpin's
+`Each A is a B that P` said derived, declares the subtype A of B (definedSubtype_eq), and is read as that declaration
+where it is well formed (definedSubtypeOf_eq).
 The core places a fact said in an alternate reading in the primary's order: the values said name exactly one
 fact of the fact type, and saying that fact in the alternate gives them back. A reading a sentence declares names its
 fact type, its first role the fact type's first (resolve_declared); a reading has a name only where a sentence declares
@@ -467,6 +470,13 @@ def ReadingsCanonical (Sg : Segmenter) : Prop :=
       (∀ a ∈ atomsOf o', (res a.r).isSome = true) → o' = o) ∧
   (∀ (k : Nat) (ts : List Verbalization.Tok) (o : Verbalization.Obj), Verbalization.restricted Sg k ts = some o →
     Verbalization.wf Sg o = true) ∧
+  (∀ (a b : Verbalization.Words) (art : String) (p : List Verbalization.Tok), "is" ∉ a → (art = "a" ∨ art = "an") →
+    a ≠ [] → b ≠ [] →
+    Verbalization.definedSubtype (.kw .each :: Verbalization.ws (a ++ "is" :: art :: b) ++ .kw .that :: p) =
+      some (a, b, p)) ∧
+  (∀ (ts : List Verbalization.Tok) (o : Verbalization.Obj), Verbalization.definedSubtypeOf Sg ts = some o →
+    ∃ a b body, Verbalization.definedSubtype ts = some (a, b, body) ∧ o = .subtype a b ∧
+      Verbalization.wf Sg o = true) ∧
   (∀ (prim alt : Verbalization.BReading) (p q : List Nat), Join.permOf prim alt = some (p, q) →
     ∀ (β : Type) [Inhabited β] (vs : List β), vs.length = (Join.nounsOf prim).length →
       Join.toAlt p (Join.toPrim q vs) = vs ∧ (Join.toPrim q vs).length = (Join.nounsOf prim).length ∧
@@ -1474,6 +1484,8 @@ theorem readingsCanonical (Sg : Segmenter) : ReadingsCanonical Sg :=
     fun a p q => Verbalization.parseRestricted_ifThen Sg a p q,
     fun _ _ _ h => ⟨restrictedIn_spec h, fun _ _ h0 hk hr ha => restrictedIn_unique h h0 hk hr ha⟩,
     fun _ _ _ h => Verbalization.wf_of_restricted Sg h,
+    fun a b art p ha hart ha0 hb0 => Verbalization.definedSubtype_eq a b art p ha hart ha0 hb0,
+    fun _ _ h => Verbalization.definedSubtypeOf_eq Sg h,
     fun _ _ _ _ hpq _ _ _ hv => Join.alt_fact (Join.permOf_permB hpq) hv,
     fun _ _ h => resolve_declared h, fun _ _ _ h => ftKey_some h, fun _ _ _ _ h => resolve_some h,
     fun _ _ _ _ _ _ ho ha hn hone hp => resolve_of_alt ho ha hn hone hp,

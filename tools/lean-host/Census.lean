@@ -419,6 +419,18 @@ def nouns (ts : List Tok) : List Words :=
     [a, ws.drop a.length]
   else []
 
+/-- Whether a sentence is marked derived: fully (`*`, `**`) or in part (`+`, `++`). -/
+def markedDerived (m : String) : Bool := m == "*" || m == "**" || m == "+" || m == "++"
+
+/-- The nouns a subtype's definition, said derived, names: its subtype and its supertype
+(Verbalization.definedSubtype). -/
+def definedNouns (m : String) (ts : List Tok) : List Words :=
+  if markedDerived m then
+    match Verbalization.definedSubtype ts with
+    | some (a, b, _) => [a, b]
+    | none => []
+  else []
+
 partial def mdFiles (p : System.FilePath) : IO (Array System.FilePath) := do
   if ← p.isDir then
     let mut out := #[]
@@ -470,7 +482,8 @@ def main (args : List String) : IO UInt32 := do
     for s in sentences (← IO.FS.readFile f) do
       let (m, raw) := body (semiBase s)
       sents := sents.push (s, m, modalFirst (toks {} raw))
-  let vocab : List Words := (sents.toList.flatMap fun (_, _, ts) => nouns ts).filter (!·.isEmpty) |>.eraseDups
+  let vocab : List Words :=
+    (sents.toList.flatMap fun (_, m, ts) => nouns ts ++ definedNouns m ts).filter (!·.isEmpty) |>.eraseDups
   let S := Verbalization.vocabulary vocab
   let t0 ← IO.monoMsNow
   let timed := (← IO.getEnv "CENSUS_TIME").isSome
@@ -484,6 +497,7 @@ def main (args : List String) : IO UInt32 := do
   let mut full : Array Verbalization.BReading := #[]
   let mut semi : Array Verbalization.BReading := #[]
   let mut refused : Array (String × String × List Tok) := #[]
+  let mut nDefined := 0
   for (s, m, ts) in sents do
     match parseSentence S ts with
     | some o =>
@@ -491,7 +505,11 @@ def main (args : List String) : IO UInt32 := do
       if s.endsWith semiMark then twins := twins ++ (derivedTwin o).toArray
       if m == "*" || m == "**" then full := full ++ (consequentOf o).toArray
       if m == "+" || m == "++" then semi := semi ++ (consequentOf o).toArray
-    | none => refused := refused.push (s, m, ts)
+    | none =>
+      -- a subtype's definition, said derived, declares its subtype (Verbalization.definedSubtypeOf)
+      match if markedDerived m then Verbalization.definedSubtypeOf S ts else none with
+      | some o => ok := bump ok (kind o) s; objs := objs.push o; said := said.push (s, o); nDefined := nDefined + 1
+      | none => refused := refused.push (s, m, ts)
   -- a restricted constraint (`Each A that P Q`) is read where the readings the corpus declares end its restriction
   let res0 := Core.resolveIn (Core.named (Core.declared objs.toList)) (Core.altsOf objs.toList)
   let mut nRestricted := 0
@@ -526,6 +544,7 @@ def main (args : List String) : IO UInt32 := do
   IO.println s!"files {files.size}, sentences {sents.size}, nouns {vocab.length}"
   IO.println s!"parsed {nOk}, refused {nBad}"
   IO.println s!"restricted constraints read where the declared readings end their restriction: {nRestricted}"
+  IO.println s!"subtype definitions read as the subtype they declare: {nDefined}"
   IO.println "\nparsed, by kind:"
   for (k, n, _) in ok.toList.toArray.qsort (fun a b => a.2.1 > b.2.1) do
     IO.println s!"  {n}\t{k}"

@@ -2013,6 +2013,60 @@ theorem wf_of_restricted {k : Nat} {ts : List Tok} {o : Obj} (h : restricted S k
   unfold restricted at h
   exact (Option.filter_eq_some_iff.mp h).2
 
+/-! ### A subtype's definition
+
+Halpin defines a subtype by the instances of its supertype it holds, said derived:
+`Each Male Person is a Person who is of Gender 'M'`. The definition declares the subtype,
+`Male Person is a subtype of Person`, and says its population is the supertype's instances that what follows "that"
+holds of. -/
+
+/-- Words cut at their first "is a" or "is an": the words before it and those after. -/
+def splitIsA : Words → Option (Words × Words)
+  | [] => none
+  | w :: rest =>
+    if w = "is" ∧ (rest.head? = some "a" ∨ rest.head? = some "an") then some ([], rest.drop 1)
+    else (splitIsA rest).map fun p => (w :: p.1, p.2)
+
+/-- A subtype's definition after "Each": the subtype, the words before "is a" or "is an"; the supertype, the words
+after it up to "that"; and what follows that "that", which the supertype's instances in the subtype satisfy. -/
+def definedSubtype : List Tok → Option (Words × Words × List Tok)
+  | .kw .each :: rest => do
+    let (pre, body) ← breakAt .that rest
+    let (a, b) ← splitIsA (← words? pre)
+    if a.isEmpty || b.isEmpty then none else some (a, b, body)
+  | _ => none
+
+/-- The subtype a definition declares, where its two nouns are nouns. -/
+def definedSubtypeOf (ts : List Tok) : Option Obj :=
+  (definedSubtype ts).bind fun d => (some (Obj.subtype d.1 d.2.1)).filter (wf S)
+
+theorem splitIsA_append (a b : Words) (art : String) (ha : "is" ∉ a) (hart : art = "a" ∨ art = "an") :
+    splitIsA (a ++ "is" :: art :: b) = some (a, b) := by
+  induction a with
+  | nil => rcases hart with rfl | rfl <;> simp [splitIsA]
+  | cons w ws ih =>
+    have hw : w ≠ "is" := fun e => ha (by simp [e])
+    have hws : "is" ∉ ws := fun h => ha (by simp [h])
+    simp [splitIsA, hw, ih hws]
+
+/-- `Each A is a B that P` defines the subtype A of B by P, where A says no "is". -/
+theorem definedSubtype_eq (a b : Words) (art : String) (p : List Tok) (ha : "is" ∉ a)
+    (hart : art = "a" ∨ art = "an") (ha0 : a ≠ []) (hb0 : b ≠ []) :
+    definedSubtype (.kw .each :: ws (a ++ "is" :: art :: b) ++ .kw .that :: p) = some (a, b, p) := by
+  simp [definedSubtype, breakAt_append .that _ p (ws_no_kw _ .that), words_ws, splitIsA_append a b art ha hart,
+    ha0, hb0]
+
+/-- What a definition is read as is the well-formed declaration of its subtype. -/
+theorem definedSubtypeOf_eq {ts : List Tok} {o : Obj} (h : definedSubtypeOf S ts = some o) :
+    ∃ a b body, definedSubtype ts = some (a, b, body) ∧ o = .subtype a b ∧ wf S o = true := by
+  unfold definedSubtypeOf at h
+  rcases hd : definedSubtype ts with _ | ⟨a, b, body⟩
+  · simp [hd] at h
+  · rw [hd, Option.bind_some] at h
+    obtain ⟨he, hw⟩ := Option.filter_eq_some_iff.mp h
+    cases he
+    exact ⟨a, b, body, rfl, rfl, hw⟩
+
 /-! ### Proposition 1 for the admitted families -/
 
 /-- The admitted sentences R: the primary readings of the well-formed objects. -/
