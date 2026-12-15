@@ -1,8 +1,9 @@
 import LambdaHost.Core.DedupRuns
 /-
-A WRITE IS CHECKED WHERE IT LANDS. create over a committed population P and an input I closes P ++ I and validates the
-closure; a store answers it by reading only the fact types the write can reach, and this module says which those are
-and that reading them is enough.
+A WRITE IS CHECKED WHERE IT LANDS. create over a committed population P and an input I closes the entered facts of
+P ++ I and validates the closure; where P is the closure of its own entered facts, as create commits it, and I holds no
+fact of a fact type a rule derives or denies, that is closing P ++ I (close_entered). A store answers such a write by
+reading only the fact types the write can reach, and this module says which those are and that reading them is enough.
 
 A write changes the fact types its input asserts and the heads of the rules that say one of them, and so on (Ch, closed
 under the rules: ChClosed). A host reads the loaded fact types Rd: the changed ones, every leg of a rule that says a
@@ -1050,9 +1051,11 @@ theorem createL_store {S : CSchema} {P P' I : List Fact} (hf : Join.DeniedFixed 
 under the rules that validates, and any P' with the facts of P of the fact types readsF names for an input I (in any
 order, with repeats): lambda's evaluator answers readsF and the local create (createLV over ⟨P', I⟩) as their
 specifications say, wherever the facts of each fact type the mandatory constraints read are pairs in P' and I and
-VerdictsFit holds of the local closure; and the local create answers T exactly where create over all of P and I does,
-with a closure that, beside P, has the same facts as the whole closure. So a host answers a write by loading the facts
-of the fact types readsF names, not the store. -/
+VerdictsFit holds of the local closure; and the local create answers T exactly where closing all of P and I validates,
+with a closure that, beside P, has the same facts as the whole closure. Where P is the closure of its entered facts, as
+create commits it, and I holds no fact of a fact type a rule derives or denies, the same holds of create's closure, that
+of the entered facts of P and I (close_entered). So a host answers such a write by loading the facts of the fact types
+readsF names, not the store; a write of a fact type a rule derives or denies is answered by create over the store. -/
 def LocalWrite (reg : Reg) (S : CSchema) : Prop :=
   (∀ r ∈ S.rules, ∃ l ∈ r.legs, l.neg = false) →
   ∀ (P P' I : List Fact), Sub (stepSpec S.rules P) P → validSpec S P = true →
@@ -1061,12 +1064,20 @@ def LocalWrite (reg : Reg) (S : CSchema) : Prop :=
       Den dedupTable reg (readsF S).toV (popObj I).toV = some (atoms (rdU S (I.map (·.1)))).toV ∧
       Den dedupTable reg (createLV S) (Obj.q [popObj P', popObj I]).toV = some (createLGSpec S P' I).toV ∧
       validSpec S (closeSpec S.rules (P ++ I)) = validOn S (guardOf S I) (closeSpec S.rules (P' ++ I)) ∧
-      Same (closeSpec S.rules (P ++ I)) (P ++ closeSpec S.rules (P' ++ I))
+      Same (closeSpec S.rules (P ++ I)) (P ++ closeSpec S.rules (P' ++ I)) ∧
+      (Sub P (closeSpec S.rules (entered S.rules P)) → (∀ x ∈ I, ∀ r ∈ S.rules, r.head ≠ x.1) →
+        (∀ x ∈ I, ∀ r ∈ S.rules, ∀ l ∈ r.legs, l.neg = true → l.ft ≠ x.1) →
+        validSpec S (closeSpec S.rules (entered S.rules (P ++ I))) =
+          validOn S (guardOf S I) (closeSpec S.rules (P' ++ I)) ∧
+        Same (closeSpec S.rules (entered S.rules (P ++ I))) (P ++ closeSpec S.rules (P' ++ I)))
 
 theorem localWrite (reg : Reg) (S : CSchema) (hS : WF S) (hf : Join.DeniedFixed S.rules) : LocalWrite reg S :=
-  fun hs _ P' I hc hP hL h hR =>
+  fun hs P P' I hc hP hL h hR =>
+    have hl := createL_store hf hs hc hP hL
     ⟨reads_mu dedupTable_defs.toCoreDefs S I,
-      createL_mu dedupTable_defs.toCoreDefs (dedupSpec dedupTable_defs) S hS P' I h hR,
-      createL_store hf hs hc hP hL⟩
+      createL_mu dedupTable_defs.toCoreDefs (dedupSpec dedupTable_defs) S hS P' I h hR, hl.1, hl.2,
+      fun hE hIh hId =>
+        have he := close_entered hf hE hIh hId
+        ⟨(validSpec_same S he).trans hl.1, fun x => (he x).trans (hl.2 x)⟩⟩
 
 end Core

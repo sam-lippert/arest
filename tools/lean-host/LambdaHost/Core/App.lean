@@ -78,8 +78,9 @@ theorem on generated controls (HATEOAS):
     readings declare (Corollary 3, ViewHierarchy). The paper derives the corollary from Theorem 2, and the views
     generated from the ranking are HATEOAS's, but what is stated of it is the map's structure, so it is stated here.
   AST (RunByAST): the app runs as an applicative state transition system, each create one application of the mu to the
-    population and the input. Create closes the population and the input by the rules in finitely many rounds and
-    commits the closed population where it validates (Lemma 1, DerivationFinite; Theorem 1, StateTransfer). An entity's
+    population and the input. Create closes their entered facts, those of a fact type no rule derives, by the rules in
+    finitely many rounds and commits the closed population where it validates (Lemma 1, DerivationFinite; Theorem 1,
+    StateTransfer). An entity's
     status is a fact, the one the population stores or the status the machine starts at; create keeps every status the
     population stores, and a move takes an entity to the status Admissibility's command for its event gives it, wherever
     that command commits (Proposition 2, SingleTransition). Every component of the representation, a rate limit, a
@@ -140,7 +141,8 @@ with who may read, Core.Grant; stores, cells and tenants, LambdaHost.Tenancy and
 LambdaHost.Admissibility and Core.Controls, and the relational controls by multiplicity, Core.Hierarchy; who may read
 and who may fire, Core.Grant.
 
-What the app answers is stated of the mu's answer: create, which closes the population and the input by lambda's WHILE
+What the app answers is stated of the mu's answer: create, which closes the entered facts of the population and the
+input by lambda's WHILE
 (createWV, which the census writes as the DEF app:create; Theorem 1, Corollaries 5 and 6, and the commit Theorem 2
 starts from), validation, each component of the representation and what a rule derives (Proposition 3), a rate limit and
 a transformation (Corollary 4), and the denial condition over a schema's description (Corollary 1). That the text
@@ -792,14 +794,15 @@ admission refuses it exactly where its check fails; and an admitted one is the e
 the extension, whose rules deny no fact type a rule derives, whose joins are as a reader reads them, the two schemas'
 tests each reading, of the other's literal facts, only those it states itself (LitsApart), and whose description is
 accepted as it: an accepted schema again, so every result here holds of it at every later step (app_from_facts at that
-description). Its command, run by the mu, commits the population its rules close (admission checks that VerdictsFit
-holds of it), which holds the population and the input, lies below every set above them that a round leaves as it is and
-that holds, of each fact type an extended rule denies, only the population's and the input's facts, and is left as it is
-by a round; that population has no violation of either schema, and the extended schema's representation form with no
-further round answers on it; where neither schema's rules derive the designation fact type, every link a caller has over
-the population the schema's own rules close from the population and the input, it has over this one; and where no
-extended rule derives the designation fact type or a fact type the population and the input designate (GrantsAsserted),
-the designation, the grants and who may read are those of the population and the input. -/
+description). Its command, run by the mu, commits the population its rules close from the entered facts of the
+population and the input (admission checks that VerdictsFit holds of it), which holds those facts, lies below every set
+above them that a round leaves as it is and that holds, of each fact type an extended rule denies, only their facts, and
+is left as it is by a round; that population has no violation of either schema, and the extended schema's
+representation form with no further round answers on it; where neither schema's rules derive the designation fact type
+and the extension's derive no fact type of a fact the schema enters, every link a caller has over the population the
+schema's own rules close from the entered facts, it has over this one; and where no extended rule derives the
+designation fact type or a fact type the population and the input designate (GrantsAsserted), the designation, the
+grants and who may read are those of the population and the input. -/
 def ExtensionClosed (reg : Reg) (S : CSchema) : Prop :=
   ∀ Δ : CSchema,
     (LitsApart S Δ → ∀ X : List Fact, (ucViol (extend S Δ) X).Perm (ucViol S X ++ ucViol Δ X) ∧
@@ -811,8 +814,9 @@ def ExtensionClosed (reg : Reg) (S : CSchema) : Prop :=
           readC? (describeC S') = some S' ∧
           Den dedupTable reg (createWV S') (Obj.q [popObj P, popObj I]).toV =
             some (Obj.q [popObj (extPop S Δ P I), T]).toV ∧
-          Finiteness.Sub (P ++ I) (extPop S Δ P I) ∧
-          (∀ Q', Finiteness.Sub (P ++ I) Q' → Join.DeniedIn S'.rules (P ++ I) Q' →
+          Finiteness.Sub (entered S'.rules (P ++ I)) (extPop S Δ P I) ∧
+          (∀ Q', Finiteness.Sub (entered S'.rules (P ++ I)) Q' →
+            Join.DeniedIn S'.rules (entered S'.rules (P ++ I)) Q' →
             Finiteness.Sub (stepSpec S'.rules Q') Q' → Finiteness.Sub (extPop S Δ P I) Q') ∧
           Finiteness.Sub (stepSpec S'.rules (extPop S Δ P I)) (extPop S Δ P I) ∧
           validSpec S (extPop S Δ P I) = true ∧ validSpec Δ (extPop S Δ P I) = true ∧
@@ -820,8 +824,8 @@ def ExtensionClosed (reg : Reg) (S : CSchema) : Prop :=
           testViol S' (extPop S Δ P I) = [] ∧
           (∀ e c, Den dedupTable reg (reprF S' 0 e c).toV (popObj (extPop S Δ P I)).toV =
             some (reprSpec S' 0 e c (extPop S Δ P I)).toV) ∧
-          (NoDesign S.rules → NoDesign Δ.rules →
-            ∀ e c t, t ∈ linksSpec c (closeSpec S.rules (P ++ I)) e →
+          (NoDesign S.rules → NoDesign Δ.rules → (∀ r ∈ Δ.rules, ∀ f ∈ entered S.rules (P ++ I), r.head ≠ f.1) →
+            ∀ e c t, t ∈ linksSpec c (closeSpec S.rules (entered S.rules (P ++ I))) e →
               t ∈ linksSpec c (extPop S Δ P I) e) ∧
           (GrantsAsserted S'.rules (P ++ I) →
             designRows (extPop S Δ P I) = designRows (P ++ I) ∧
@@ -1028,36 +1032,43 @@ def DerivationFinite (S : CSchema) : Prop :=
     ∀ n, rounds S.rules P ≤ n → Same (closeSpec S.rules P) (iterSpec S.rules n P)
 
 /-- Theorem 1 (State-transfer semantics), over a population P and an input I whose facts of each fact type the schema
-constrains are pairs. The app's create closes P and I by lambda's WHILE (createWV) and, run by lambda's own mu, answers
+constrains are pairs. The app's create closes the entered facts of P and I, those of a fact type no rule derives, by
+lambda's WHILE (createWV): a derived fact type's facts are its rules' rows, and storing them decides only when they
+are derived (Halpin), so a fact a denial or a retraction falsifies is not kept. Run by lambda's own mu, create answers
 wherever each fact type a uniqueness constraint spans holds fewer than 2^63 - 1 facts of the closed population
 (VerdictsFit): that population with T where it validates, and P as it was with F otherwise. The closed population holds
-P's and I's facts and at most one more for each of Lemma 1's candidates they lack, so the bound holds wherever their
+the entered facts and at most one more for each of Lemma 1's candidates they lack, so the bound holds wherever those
 facts and the candidates number fewer than 2^63 - 1 together (verdictsFit_close). Where no rule derives a fact type a
 rule denies, as in every accepted schema, closing is Lemma 1's least model; and it holds exactly the facts n rounds of
-the rules do from Lemma 1's bound on (DerivationFinite), so it validates exactly where they do. The core's create
+the rules do from Lemma 1's bound on (DerivationFinite), so it validates exactly where they do. Where P is the closure
+of its entered facts, as create commits it, and I holds no fact of a fact type a rule derives or denies, closing the
+entered facts is closing P and I (close_entered): such a write only adds. The core's create
 answers no representation: Proposition 3's form over the population it commits is Corollary 5's
 (SubscriptionRepresented). Validation is the mu's answer too, wherever each fact type a uniqueness constraint spans
 holds fewer than 2^63 - 1 facts of the population, and a population is valid exactly where no uniqueness or mandatory
 constraint has a violation and no membership test's join answers a binding. -/
 def StateTransfer (reg : Reg) (S : CSchema) : Prop :=
   (∀ (P I : List Fact), BinOn S.binFTs (P ++ I) →
-    (VerdictsFit S (closeSpec S.rules (P ++ I)) →
+    let E := entered S.rules (P ++ I)
+    (VerdictsFit S (closeSpec S.rules E) →
       Den dedupTable reg (createWV S) (Obj.q [popObj P, popObj I]).toV = some (createWSpec S P I).toV) ∧
-      createWSpec S P I = (if validSpec S (closeSpec S.rules (P ++ I)) then
-        Obj.q [popObj (closeSpec S.rules (P ++ I)), T] else Obj.q [popObj P, F]) ∧
-      (closeSpec S.rules (P ++ I)).length ≤
-        (P ++ I).length + ((cand S.rules (P ++ I)).filter fun f => f ∉ P ++ I).length ∧
-      ((P ++ I).length + rounds S.rules (P ++ I) < 2 ^ 63 - 1 → VerdictsFit S (closeSpec S.rules (P ++ I))) ∧
-      ∀ n, rounds S.rules (P ++ I) ≤ n →
-        validSpec S (closeSpec S.rules (P ++ I)) = validSpec S (iterSpec S.rules n (P ++ I))) ∧
+      createWSpec S P I = (if validSpec S (closeSpec S.rules E) then
+        Obj.q [popObj (closeSpec S.rules E), T] else Obj.q [popObj P, F]) ∧
+      (closeSpec S.rules E).length ≤ E.length + ((cand S.rules E).filter fun f => f ∉ E).length ∧
+      (E.length + rounds S.rules E < 2 ^ 63 - 1 → VerdictsFit S (closeSpec S.rules E)) ∧
+      (∀ n, rounds S.rules E ≤ n → validSpec S (closeSpec S.rules E) = validSpec S (iterSpec S.rules n E)) ∧
+      (Join.DeniedFixed S.rules → Finiteness.Sub P (closeSpec S.rules (entered S.rules P)) →
+        (∀ x ∈ I, ∀ r ∈ S.rules, r.head ≠ x.1) → (∀ x ∈ I, ∀ r ∈ S.rules, ∀ l ∈ r.legs, l.neg = true → l.ft ≠ x.1) →
+        Same (closeSpec S.rules E) (closeSpec S.rules (P ++ I)))) ∧
   (∀ P : List Fact, BinOn S.binFTs P → VerdictsFit S P →
     Den dedupTable reg (validF S).toV (popObj P).toV = some (tv (validSpec S P)).toV) ∧
   ∀ P : List Fact, validSpec S P = true ↔ ucViol S P = [] ∧ mcViol S P = [] ∧ testViol S P = []
 
 /-- Proposition 2 (Single transition), of the machine the app reads off a population, as TransitionControls reads it
 (admSchema, admPop); the statement names no schema. An entity's status is a fact, the one the population stores for it
-or the status the machine starts at. The app's create keeps every status the population stores, one for each entity,
-whatever the input asserts (stored_status_kept), and where no rule derives a fact type the machine is read from and the
+or the status the machine starts at. Where no rule derives the status fact type, as none does in the metamodel, whose
+machine moves it, the app's create keeps every status the population stores, one for each entity, whatever the input
+asserts (stored_status_kept), and where no rule derives a fact type the machine is read from and the
 input holds none, it reads the same transitions and every entity's status as the population did (commit_keeps_machine);
 an entity that stores no status takes one the input asserts for it, where the engine takes no POST or PUT of the stored
 status, a fact type derived and stored (main:owned_write), and the app's create refuses such an input only where what it
@@ -1077,12 +1088,13 @@ order they arrived in. The events are given as a list, each with a label and a t
 facts, so the proposition's second sentence, that reconstruction is a ρ-application over the event facts and not a
 transition, is not stated; and no form of the app computes a move or reconstruction. -/
 def SingleTransition : Prop :=
-  (∀ (S : CSchema) (N : Machine) (P I : List Fact) (e s : String), (ucSpec P N.current [0]).isEmpty = true →
-    Binary P N.current → [e, s] ∈ ofType P N.current → (admPop N (closeSpec S.rules (P ++ I))).status e = some s) ∧
+  (∀ (S : CSchema) (N : Machine) (P I : List Fact) (e s : String), (∀ r ∈ S.rules, r.head ≠ N.current) →
+    (ucSpec P N.current [0]).isEmpty = true → Binary P N.current → [e, s] ∈ ofType P N.current →
+    (admPop N (closeSpec S.rules (entered S.rules (P ++ I)))).status e = some s) ∧
   (∀ (S : CSchema) (N : Machine) (du : Bool) (P I : List Fact),
     (∀ r ∈ S.rules, r.head ∉ machFTs N) → (∀ f ∈ I, f.1 ∉ machFTs N) →
-    admSchema N du (closeSpec S.rules (P ++ I)) = admSchema N du P ∧
-      ∀ e, (admPop N (closeSpec S.rules (P ++ I))).status e = (admPop N P).status e) ∧
+    admSchema N du (closeSpec S.rules (entered S.rules (P ++ I))) = admSchema N du P ∧
+      ∀ e, (admPop N (closeSpec S.rules (entered S.rules (P ++ I)))).status e = (admPop N P).status e) ∧
   ∀ (N : Machine) (du : Bool) (D : List Fact), N.current ∉ readFTs N →
     (∀ l e c : String, (Admissibility.create (admSchema N du D) (admPop N D) ⟨l, e, c⟩).commits = true →
       (admPop N (moveSpec N D l e)).status e =
@@ -1160,18 +1172,18 @@ def PolicyRepresentable (reg : Reg) (S : CSchema) : Prop :=
 /-- Corollary 5 (Subscription representation), over a population M and facts entered whose facts of the designation fact
 type and of each fact type the schema's mandatory constraints read are pairs, as are those its rules derive of the
 designation fact type. Facts entered are what the next command
-takes as its input, which closes M and them and which the mu runs wherever VerdictsFit holds of the closed population
-(as in Theorem 1): it commits that population where it validates, and the representation's form with no further round
-answers on that population as Proposition 3 says; otherwise it leaves M as it was. -/
+takes as its input, which closes the entered facts of M and them and which the mu runs wherever VerdictsFit holds of
+the closed population (as in Theorem 1): it commits that population where it validates, and the representation's form
+with no further round answers on that population as Proposition 3 says; otherwise it leaves M as it was. -/
 def SubscriptionRepresented (reg : Reg) (S : CSchema) : Prop :=
   RulesOn [designFT] S.rules → ∀ (M xs : List Fact), BinOn S.reprFTs M → BinOn S.reprFTs xs →
-    (VerdictsFit S (closeSpec S.rules (M ++ xs)) →
+    let C := closeSpec S.rules (entered S.rules (M ++ xs))
+    (VerdictsFit S C →
       Den dedupTable reg (createWV S) (Obj.q [popObj M, popObj xs]).toV = some (createWSpec S M xs).toV) ∧
-      (validSpec S (closeSpec S.rules (M ++ xs)) = true →
-        createWSpec S M xs = Obj.q [popObj (closeSpec S.rules (M ++ xs)), T] ∧
-        ∀ e c, Den dedupTable reg (reprF S 0 e c).toV (popObj (closeSpec S.rules (M ++ xs))).toV =
-          some (reprSpec S 0 e c (closeSpec S.rules (M ++ xs))).toV) ∧
-      (validSpec S (closeSpec S.rules (M ++ xs)) = false → createWSpec S M xs = Obj.q [popObj M, F])
+      (validSpec S C = true →
+        createWSpec S M xs = Obj.q [popObj C, T] ∧
+        ∀ e c, Den dedupTable reg (reprF S 0 e c).toV (popObj C).toV = some (reprSpec S 0 e c C).toV) ∧
+      (validSpec S C = false → createWSpec S M xs = Obj.q [popObj M, F])
 
 /-- Proposition 4 (Store-relative tenant isolation), of the app's step. A tenant is a cell holding a whole store, and
 the app's step at a tenant is the mu's create over the population the tenant's FILE cell holds and the input
@@ -1180,8 +1192,8 @@ sibling tenant, its sub-tenants and the parent's other cells; so is every cell o
 sub-tenants among them; and what the tenant's store holds depends on that store alone. Those three hold by where the
 step writes, whatever the schema and the registered functions. And the step is Definition 5's create, Theorem 1 at the
 tenant: where FILE holds a population whose facts and the input's, of each fact type the schema's mandatory constraints
-read, are pairs, and each fact type a uniqueness constraint spans holds fewer than 2^63 - 1 facts of the closed
-population, the step stores the closed population in FILE where it validates and leaves the store as it was where it
+read, are pairs, and each fact type a uniqueness constraint spans holds fewer than 2^63 - 1 facts of the closure of
+their entered facts, the step stores that closure in FILE where it validates and leaves the store as it was where it
 does not, D[FILE ↦ P''] and D. -/
 def TenantIsolated (reg : Reg) (S : CSchema) : Prop :=
   ∀ (root : Tenancy.Val) (t : List String) (I : List Fact),
@@ -1191,9 +1203,9 @@ def TenantIsolated (reg : Reg) (S : CSchema) : Prop :=
     (∀ root', Tenancy.fetch root t = Tenancy.fetch root' t →
       Tenancy.fetch (tenantCreate reg S root t I) t = Tenancy.fetch (tenantCreate reg S root' t I) t) ∧
     ∀ P, Tenancy.fetch root (t ++ [fileCell]) = some (popVal P) → BinOn S.binFTs (P ++ I) →
-      VerdictsFit S (closeSpec S.rules (P ++ I)) →
-      tenantCreate reg S root t I = if validSpec S (closeSpec S.rules (P ++ I)) then
-        Tenancy.update root (t ++ [fileCell]) (popVal (closeSpec S.rules (P ++ I))) else root
+      VerdictsFit S (closeSpec S.rules (entered S.rules (P ++ I))) →
+      tenantCreate reg S root t I = if validSpec S (closeSpec S.rules (entered S.rules (P ++ I))) then
+        Tenancy.update root (t ++ [fileCell]) (popVal (closeSpec S.rules (entered S.rules (P ++ I)))) else root
 
 /-- Corollary 7 (Enumerable host boundary), of the mu and of the app. In the mu an atom resolves through DEFS, then
 apply, then Backus's primitives, and only then the host's registered functions (Mu.ev), so the host's functions are
@@ -1214,7 +1226,7 @@ modeled: in the mu a registration lies outside DEFS, so the restriction of DEFS 
 a certified registration, is outside this statement. -/
 def HostBoundary (S : CSchema) : Prop :=
   (∀ (defs : Defs) (reg : Reg) (f x v : V), Den defs (fun _ => none) f x = some v → Den defs reg f x = some v) ∧
-  (∀ P I : List Fact, BinOn S.binFTs (P ++ I) → VerdictsFit S (closeSpec S.rules (P ++ I)) →
+  (∀ P I : List Fact, BinOn S.binFTs (P ++ I) → VerdictsFit S (closeSpec S.rules (entered S.rules (P ++ I))) →
     Den dedupTable (fun _ => none) (createWV S) (Obj.q [popObj P, popObj I]).toV = some (createWSpec S P I).toV) ∧
   (∀ P : List Fact, BinOn S.binFTs P → VerdictsFit S P →
     Den dedupTable (fun _ => none) (validF S).toV (popObj P).toV = some (tv (validSpec S P)).toV) ∧
@@ -1229,7 +1241,7 @@ the mu with a budget of steps and a depth, the evaluator Platform.evalSteps runs
 of its IO.Ref and with registrations taken as effect-free. No budget is given here as a function of the population;
 that the other hosts' runners answer as this one does is held by the generated tests, not proved. -/
 def CreateRuns (reg : Reg) (S : CSchema) : Prop :=
-  ∀ (P I : List Fact), BinOn S.binFTs (P ++ I) → VerdictsFit S (closeSpec S.rules (P ++ I)) →
+  ∀ (P I : List Fact), BinOn S.binFTs (P ++ I) → VerdictsFit S (closeSpec S.rules (entered S.rules (P ++ I))) →
     Steps.Runs dedupTable reg (createWV S) (Obj.q [popObj P, popObj I]).toV (createWSpec S P I).toV
 
 /-- Beside the paper's results: what a uniqueness constraint's forms cost, at any arity. Each uniqueness constraint's
@@ -1279,8 +1291,9 @@ theorem deonticWarns (reg : Reg) : DeonticWarns reg := fun objs =>
     deonticOfFast_eq objs, fun P h => warn_mu reg (deonticOf objs) (deonticOf_WF objs) P h⟩
 
 /-- AST: the app runs as an applicative state transition system, each create one application of the mu to the population
-and the input. Create closes the population and the input by the rules in finitely many rounds and commits the closed
-population where it validates (Lemma 1, Theorem 1). An entity's status is a fact, the one the population stores or the
+and the input. Create closes their entered facts, those of a fact type no rule derives, by the rules in finitely many
+rounds and commits the closed population where it validates (Lemma 1, Theorem 1). An entity's status is a fact, the one
+the population stores or the
 status the machine starts at; create keeps every status the population stores, and a move takes an entity to the status
 Admissibility's command for its event gives it, wherever that command commits (Proposition 2). Every component of the
 representation, a rate limit, a transformation and a subscription are applications of the app's forms, and Corollary 4's
@@ -1324,7 +1337,7 @@ def TransitionControls (reg : Reg) (S : CSchema) : Prop :=
     BinOn (N.instOf :: N.current :: N.event :: N.to :: S.binFTs) (P ++ I) →
     RulesOn [N.instOf, N.current, N.event, N.to] S.rules →
     (N.current, [0]) ∈ S.ucs → (N.event, [0]) ∈ S.ucs → (N.to, [0]) ∈ S.ucs →
-    let M := closeSpec S.rules (P ++ I)
+    let M := closeSpec S.rules (entered S.rules (P ++ I))
     validSpec S M = true →
       (VerdictsFit S M →
         Den dedupTable reg (createWV S) (Obj.q [popObj P, popObj I]).toV = some (Obj.q [popObj M, T]).toV) ∧
@@ -1627,12 +1640,13 @@ theorem derivationFinite_of_facts (Q : List Fact) (S : CSchema) (hQ : readC? Q =
 theorem stateTransfer_of_facts (reg : Reg) (Q : List Fact) (S : CSchema) (hQ : readC? Q = some S) :
     StateTransfer reg S := by
   have hS := (readC?_sound hQ).2.2
-  exact ⟨fun P I h => ⟨createW_lambda reg S hS P I h, rfl, closeSpec_length S.rules (P ++ I),
-      verdictsFit_close S (P ++ I), fun n hn => validSpec_same S (close_iter S.rules (P ++ I) n hn)⟩,
+  exact ⟨fun P I h => ⟨createW_lambda reg S hS P I h, rfl, closeSpec_length S.rules _,
+      verdictsFit_close S _, fun n hn => validSpec_same S (close_iter S.rules _ n hn),
+      fun hok hE hIh hId => close_entered hok hE hIh hId⟩,
     fun P h hR => (validate_mu reg S hS P h hR).1, valid_iff S⟩
 
 theorem singleTransition : SingleTransition :=
-  ⟨fun S N P I _ _ hu hb h => stored_status_kept S N P I hu hb h,
+  ⟨fun S N P I _ _ hr hu hb h => stored_status_kept S N P I hr hu hb h,
     fun S N du P I hr hI => commit_keeps_machine S N du P I hr hI,
     fun N du D hc => ⟨fun l e c hk => move_command N du D l e c hk,
       fun l e e' h => move_frame N D l e e' hc h,
@@ -1717,9 +1731,9 @@ theorem servedByHATEOAS (reg : Reg) : ServedByHATEOAS reg :=
 
 /-! ### Table 1: the paper's declaration, run as an app -/
 
-/-- Where closing adds nothing and the population validates, create commits the population and the input as they
-are. -/
-theorem createWSpec_of (S : CSchema) (P I : List Fact) (hc : closeSpec S.rules (P ++ I) = P ++ I)
+/-- Where closing the entered facts gives the population and the input, and they validate, create commits them as
+they are. -/
+theorem createWSpec_of (S : CSchema) (P I : List Fact) (hc : closeSpec S.rules (entered S.rules (P ++ I)) = P ++ I)
     (hv : validSpec S (P ++ I) = true) : createWSpec S P I = .q [popObj (P ++ I), T] := by
   simp only [createWSpec, hc, hv, ite_true]
 
@@ -1736,8 +1750,9 @@ theorem orderSchema_wf : WF orderSchema := (wfB_iff _).mp (by decide)
 
 theorem tableRow_of (reg : Reg) (P I : List Fact) (st : String) (ls : List String)
     (hb : binOnB orderSchema.binFTs (P ++ I) = true)
-    (hR : verdictsFitB orderSchema (closeSpec orderSchema.rules (P ++ I)) = true)
-    (hc : closeSpec orderSchema.rules (P ++ I) = P ++ I) (hv : validSpec orderSchema (P ++ I) = true)
+    (hR : verdictsFitB orderSchema (closeSpec orderSchema.rules (entered orderSchema.rules (P ++ I))) = true)
+    (hc : closeSpec orderSchema.rules (entered orderSchema.rules (P ++ I)) = P ++ I)
+    (hv : validSpec orderSchema (P ++ I) = true)
     (hs : (admPop orderMachine (writeMoves orderMachine (P ++ I) I "o1")).status "o1" = some st)
     (hl : Admissibility.links (admSchema orderMachine false (writeMoves orderMachine (P ++ I) I "o1"))
       (admPop orderMachine (writeMoves orderMachine (P ++ I) I "o1")) "c1" "o1" = ls) :

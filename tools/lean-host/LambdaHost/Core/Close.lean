@@ -32,8 +32,14 @@ whatever the rules deny (close_iter); and whether a population validates depends
 each round derives it, and a join derives a fact once for each copy of each fact it joins, so under a rule that reads
 what it derives that count multiplies round after round.
 
-createWV is create with closing in place of a number of rounds: the population and the input joined, closed by WHILE,
-and the commit (commitF) over what that gives and the population as it was. Its validation asks each uniqueness
+createWV is create with closing in place of a number of rounds: the population and the input joined, their entered
+facts kept, those of a fact type no rule derives (enteredF), closed by WHILE, and the commit (commitF) over what that
+gives and the population as it was. A fact type a rule derives is fully derived, as the reader compiles no rule whose
+consequent's fact type is declared asserted too: its facts are its rules' rows over the entered ones, and storing them
+decides only when they are derived (Halpin), so closing derives them anew and keeps none a write's denial or a
+retraction falsifies. Where the population is the closure of its entered facts, as create commits it, and the input
+holds no fact of a fact type a rule derives or denies, closing the entered facts holds the facts closing the population
+and the input does (close_entered). Its validation asks each uniqueness
 constraint's verdict, which applies dedup to the facts of the fact type the constraint spans and to their keys
 (commit_fits), so under the mu it answers createWSpec wherever theta:dedup answers as the core's dedup does and each
 such fact type holds fewer than 2^63 - 1 facts of the closed population (VerdictsFit; createW_mu), as each does wherever
@@ -758,10 +764,27 @@ def commitF (S : CSchema) : Form :=
 /-- The population and the input as one population. -/
 def joinF : Form := .comp (.prim "concat") (.pair (.sel 1) (.sel 2))
 
-/-- create over ⟨population, input⟩, closing: the population with the input, closed by lambda's WHILE, then the
-commit. -/
+/-- The fact types the rules derive. -/
+def ruleHeads (R : List Join.JRule) : List String := R.map (·.head)
+
+/-- The entered facts of a population: those of a fact type no rule derives. The reader compiles no rule whose
+consequent's fact type is declared asserted too, as a semi-derived one is, so a fact type a rule derives is fully
+derived, its facts exactly its rules' rows over the entered ones: storing them decides when its derivation runs, never
+what it answers (Halpin), so closing starts from the entered facts and derives the rest anew, and a fact a write's
+denial or a retraction falsifies is not kept. -/
+def entered (R : List Join.JRule) (P : List Fact) : List Fact := P.filter fun f => !(ruleHeads R).contains f.1
+
+/-- The entered facts, as a form over a population. -/
+def enteredF (R : List Join.JRule) : Form :=
+  .filter (.comp (.prim "not") (.comp (.prim "member") (.pair (.sel 1) (.const (.q ((ruleHeads R).map .a))))))
+
+/-- The entered facts of the population and the input as one population. -/
+def inF (R : List Join.JRule) : Form := .comp (enteredF R) joinF
+
+/-- create over ⟨population, input⟩, closing: the entered facts of the population with the input, closed by lambda's
+WHILE, then the commit. -/
 def createWV (S : CSchema) : V :=
-  form "COMP" [(commitF S).toV, form "CONS" [form "COMP" [closeV S.rules, joinF.toV], (Form.sel 1).toV]]
+  form "COMP" [(commitF S).toV, form "CONS" [form "COMP" [closeV S.rules, (inF S.rules).toV], (Form.sel 1).toV]]
 
 /-- A value as lambda's notation writes it: an atom A, a number N, a sequence S, the empty sequence PHI. -/
 partial def vLambda : V → String
@@ -772,17 +795,18 @@ partial def vLambda : V → String
 /-- createWV as lambda: written from the value itself, so the text is the object createW_mu is about. -/
 def createWLambda (S : CSchema) : String := vLambda (createWV S)
 
-/-- What it answers: the closed population and T where it validates, else the population as it was and F. -/
+/-- What it answers: the closure of the entered facts of the population and the input, and T, where it validates,
+else the population as it was and F. -/
 def createWSpec (S : CSchema) (P I : List Fact) : Obj :=
-  let C := closeSpec S.rules (P ++ I)
+  let C := closeSpec S.rules (entered S.rules (P ++ I))
   if validSpec S C then .q [popObj C, T] else .q [popObj P, F]
 
-/-- createWSpec, computed with k rounds where they close the population and the input. -/
+/-- createWSpec, computed with k rounds where they close the entered facts of the population and the input. -/
 theorem createWSpec_eq (S : CSchema) (P I : List Fact) (k : Nat)
-    (hk : (newSpec S.rules (closeN S.rules k (P ++ I))).isEmpty = true) :
-    createWSpec S P I = let C := closeN S.rules k (P ++ I)
+    (hk : (newSpec S.rules (closeN S.rules k (entered S.rules (P ++ I)))).isEmpty = true) :
+    createWSpec S P I = let C := closeN S.rules k (entered S.rules (P ++ I))
       if validSpec S C then .q [popObj C, T] else .q [popObj P, F] := by
-  simp only [createWSpec, closeSpec_eq S.rules (P ++ I) k hk]
+  simp only [createWSpec, closeSpec_eq S.rules (entered S.rules (P ++ I)) k hk]
 
 theorem commit_correct (S : CSchema) (hS : WF S) (C P : List Fact) (h : BinOn S.binFTs C) :
     evF (commitF S) (.q [popObj C, popObj P]) =
@@ -808,6 +832,116 @@ theorem joinF_correct (P I : List Fact) : evF joinF (.q [popObj P, popObj I]) = 
   have h1 : ([popObj P, popObj I])[1]? = some (popObj I) := rfl
   rw [h1, Option.bind_some, popObj, popObj, Option.bind_some, evF_prim, prim_concat2, ← List.map_append, ← popObj]
 
+theorem enteredF_correct (R : List Join.JRule) (P : List Fact) :
+    evF (enteredF R) (popObj P) = some (popObj (entered R P)) := by
+  have hm : ∀ x : Fact, evF (.comp (.prim "not") (.comp (.prim "member") (.pair (.sel 1)
+      (.const (.q ((ruleHeads R).map .a)))))) x.obj = some (tv !(ruleHeads R).contains x.1) := by
+    intro x
+    rw [evF_comp, evF_comp, evF_pair, Fact.obj, evF_sel]
+    simp only [Nat.sub_self, List.getElem?_cons_zero, Option.bind_some, evF_const]
+    rw [evF_prim, member_atoms, Option.bind_some, evF_prim, prim_not]
+  rw [popObj, enteredF, evF_filter]
+  · rw [List.filter_map, entered, popObj]
+    congr 3
+    apply List.filter_congr
+    intro x _
+    simp [hm, holds_tv]
+  · intro y hy
+    obtain ⟨x, _, rfl⟩ := List.mem_map.mp hy
+    rw [hm]
+    rfl
+
+theorem inF_correct (R : List Join.JRule) (P I : List Fact) :
+    evF (inF R) (.q [popObj P, popObj I]) = some (popObj (entered R (P ++ I))) := by
+  rw [inF, evF_comp, joinF_correct, Option.bind_some, enteredF_correct]
+
+theorem entered_sub (R : List Join.JRule) (P : List Fact) : Sub (entered R P) P := fun _ hx =>
+  (List.mem_filter.mp hx).1
+
+theorem mem_entered {R : List Join.JRule} {P : List Fact} {x : Fact} :
+    x ∈ entered R P ↔ x ∈ P ∧ ∀ r ∈ R, r.head ≠ x.1 := by
+  simp [entered, ruleHeads]
+
+theorem entered_length (R : List Join.JRule) (P : List Fact) : (entered R P).length ≤ P.length :=
+  List.length_filter_le _ _
+
+theorem binOn_entered {B : List String} (R : List Join.JRule) {P : List Fact} (h : BinOn B P) :
+    BinOn B (entered R P) := fun f hf hb => h f (entered_sub R P f hf) hb
+
+/-- The entered facts hold every fact of a fact type no rule derives, in the population's order. -/
+theorem ofType_entered (R : List Join.JRule) (P : List Fact) (ft : String) (h : ∀ r ∈ R, r.head ≠ ft) :
+    ofType (entered R P) ft = ofType P ft := by
+  simp only [ofType, entered, List.filter_filter]
+  congr 1
+  apply List.filter_congr
+  intro x _
+  by_cases hx : x.1 = ft
+  · have hn : ft ∉ ruleHeads R := by
+      simp only [ruleHeads, List.mem_map, not_exists, not_and]
+      exact fun r hr he => h r hr he
+    simp [hx, hn]
+  · simp [hx]
+
+theorem entered_append (R : List Join.JRule) (P I : List Fact) :
+    entered R (P ++ I) = entered R P ++ entered R I := by
+  simp only [entered, List.filter_append]
+
+/-- More rules keep the entered facts where none of them derives the fact type of an entered fact. -/
+theorem entered_rules_append (R R' : List Join.JRule) (P : List Fact)
+    (h : ∀ r ∈ R', ∀ f ∈ entered R P, r.head ≠ f.1) : entered (R ++ R') P = entered R P := by
+  unfold entered
+  apply List.filter_congr
+  intro f hf
+  have ha : (ruleHeads (R ++ R')).contains f.1 = ((ruleHeads R).contains f.1 || (ruleHeads R').contains f.1) := by
+    simp only [ruleHeads, List.map_append, List.contains_append]
+  rw [ha]
+  cases hc : (ruleHeads R).contains f.1
+  · have hfe : f ∈ entered R P := List.mem_filter.mpr ⟨hf, by rw [hc]; rfl⟩
+    cases hc' : (ruleHeads R').contains f.1
+    · rfl
+    · obtain ⟨r, hr, he⟩ := List.mem_map.mp (List.contains_iff_mem.mp hc')
+      exact absurd he (h r hr f hfe)
+  · rfl
+
+/-- Closing the entered facts of a population and an input holds the facts closing the two does, where the population
+is the closure of its own entered facts, as a store create committed is, no rule derives a fact type a rule denies, and
+the input holds no fact of a fact type a rule derives or one a rule denies: such a write only adds, so it falsifies no
+derived fact the store holds, and closing what is stored with it is closing anew. -/
+theorem close_entered {R : List Join.JRule} {P I : List Fact} (hok : Join.DeniedFixed R)
+    (hP : Sub P (closeSpec R (entered R P))) (hIh : ∀ x ∈ I, ∀ r ∈ R, r.head ≠ x.1)
+    (hId : ∀ x ∈ I, ∀ r ∈ R, ∀ l ∈ r.legs, l.neg = true → l.ft ≠ x.1) :
+    Same (closeSpec R (entered R (P ++ I))) (closeSpec R (P ++ I)) := by
+  have hE := close_least R (entered R (P ++ I))
+  have hC := close_least R (P ++ I)
+  have hdE : Join.DeniedIn R (entered R (P ++ I)) (closeSpec R (entered R (P ++ I))) := closeN_denied R hok _ _
+  have hdC : Join.DeniedIn R (P ++ I) (closeSpec R (P ++ I)) := closeN_denied R hok _ _
+  have hnh : ∀ r ∈ R, ∀ l ∈ r.legs, l.neg = true → ∀ r' ∈ R, r'.head ≠ l.ft := fun r hr l hl hn r' hr' =>
+    hok r hr l hl hn r' hr'
+  intro x
+  constructor
+  · intro hx
+    refine hE.2.2.1 _ (fun y hy => sub_closeN R _ _ y (entered_sub R _ y hy)) ?_ hC.2.1 x hx
+    intro r hr l hl hn v hv
+    exact mem_entered.mpr ⟨hdC r hr l hl hn v hv, hnh r hr l hl hn⟩
+  · intro hx
+    have hPD : Sub (closeSpec R (entered R P)) (closeSpec R (entered R (P ++ I))) := by
+      refine (close_least R (entered R P)).2.2.1 _ ?_ ?_ hE.2.1
+      · intro y hy
+        obtain ⟨hyP, hyh⟩ := mem_entered.mp hy
+        exact hE.1 y (mem_entered.mpr ⟨List.mem_append_left _ hyP, hyh⟩)
+      · intro r hr l hl hn v hv
+        obtain ⟨hvPI, hvh⟩ := mem_entered.mp (hdE r hr l hl hn v hv)
+        rcases List.mem_append.mp hvPI with hvP | hvI
+        · exact mem_entered.mpr ⟨hvP, hvh⟩
+        · exact absurd rfl (hId _ hvI r hr l hl hn)
+    refine hC.2.2.1 _ ?_ ?_ hE.2.1 x hx
+    · intro y hy
+      rcases List.mem_append.mp hy with hyP | hyI
+      · exact hPD y (hP y hyP)
+      · exact hE.1 y (mem_entered.mpr ⟨List.mem_append_right _ hyI, hIh y hyI⟩)
+    · intro r hr l hl hn v hv
+      exact entered_sub R _ _ (hdE r hr l hl hn v hv)
+
 /-- The commit applies dedup only in validation, over the population it is given to commit. -/
 theorem commit_fits (S : CSchema) (C P : List Fact) (hR : VerdictsFit S C) :
     Fits (commitF S) (.q [popObj C, popObj P]) := by
@@ -825,25 +959,28 @@ rounds, commits the closed population where it validates and leaves the populati
 theta:dedup answers as the core's dedup does and each fact type a uniqueness constraint spans holds fewer than
 2^63 - 1 facts of the closed population (VerdictsFit; verdictsFit_close). -/
 theorem createW_mu (hdd : DedupSpec defs reg) (S : CSchema) (hS : WF S) (P I : List Fact)
-    (h : BinOn S.binFTs (P ++ I)) (hR : VerdictsFit S (closeSpec S.rules (P ++ I))) :
+    (h : BinOn S.binFTs (P ++ I)) (hR : VerdictsFit S (closeSpec S.rules (entered S.rules (P ++ I)))) :
     Den defs reg (createWV S) (Obj.q [popObj P, popObj I]).toV = some (createWSpec S P I).toV := by
   have hb := hd.base
-  have hC := closeV_den (reg := reg) hd S.rules _ (P ++ I) (close_closed S.rules (P ++ I))
+  have hC := closeV_den (reg := reg) hd S.rules _ (entered S.rules (P ++ I))
+    (close_closed S.rules (entered S.rules (P ++ I)))
   rw [createWV, Den_comp defs reg hb.comp, compL, compL, compL]
   simp only [Option.bind_eq_bind, Option.bind_some]
   rw [Den_cons reg hb]
   simp only [List.mapM_cons, List.mapM_nil, Option.bind_eq_bind]
   rw [Den_comp defs reg hb.comp, compL, compL, compL]
   simp only [Option.bind_eq_bind, Option.bind_some]
-  rw [bridge_pure hd _ rfl _ _ (joinF_correct P I)]
+  rw [bridge_pure hd _ rfl _ _ (inF_correct S.rules P I)]
   simp only [Option.pure_def, Option.bind_some]
   rw [hC, bridge_pure hd (.sel 1) rfl _ (popObj P) (by rw [evF_sel]; rfl)]
   simp only [Option.bind_some, Option.map_some]
-  have hq : V.q #[(popObj (closeSpec S.rules (P ++ I))).toV, (popObj P).toV] =
-      (Obj.q [popObj (closeSpec S.rules (P ++ I)), popObj P]).toV := by simp [Obj.toV, Obj.toVL]
-  rw [show closeN S.rules (rounds S.rules (P ++ I)) (P ++ I) = closeSpec S.rules (P ++ I) from rfl, hq,
+  have hq : V.q #[(popObj (closeSpec S.rules (entered S.rules (P ++ I)))).toV, (popObj P).toV] =
+      (Obj.q [popObj (closeSpec S.rules (entered S.rules (P ++ I))), popObj P]).toV := by simp [Obj.toV, Obj.toVL]
+  rw [show closeN S.rules (rounds S.rules (entered S.rules (P ++ I))) (entered S.rules (P ++ I)) =
+    closeSpec S.rules (entered S.rules (P ++ I)) from rfl, hq,
     bridge hd (commitF S) (fun _ => hdd) _ _ (commit_fits S _ P hR)
-      (commit_correct S hS (closeSpec S.rules (P ++ I)) P (closeN_binOn S.rules hS.2 _ _ h))]
+      (commit_correct S hS (closeSpec S.rules (entered S.rules (P ++ I))) P
+        (closeN_binOn S.rules hS.2 _ _ (binOn_entered S.rules h)))]
   rfl
 
 end mu

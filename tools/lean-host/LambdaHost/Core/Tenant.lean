@@ -97,12 +97,13 @@ def committed? : V → Option (List Fact)
     | _ => none
   | _ => none
 
-/-- Read from what create answers, the population it commits is the closed population where it validates, and none
-where it does not. -/
+/-- Read from what create answers, the population it commits is the closure of the entered facts where it validates,
+and none where it does not. -/
 theorem committed?_createWSpec (S : CSchema) (P I : List Fact) :
     committed? (createWSpec S P I).toV =
-      if validSpec S (closeSpec S.rules (P ++ I)) then some (closeSpec S.rules (P ++ I)) else none := by
-  by_cases hv : validSpec S (closeSpec S.rules (P ++ I)) = true
+      if validSpec S (closeSpec S.rules (entered S.rules (P ++ I))) then
+        some (closeSpec S.rules (entered S.rules (P ++ I))) else none := by
+  by_cases hv : validSpec S (closeSpec S.rules (entered S.rules (P ++ I))) = true
   · simp only [createWSpec, hv, ↓reduceIte, toV_q, List.map_cons, List.map_nil, toV_T, Mu.T, committed?]
     exact vPop?_popObj _
   · simp only [createWSpec, hv, Bool.false_eq_true, ↓reduceIte, toV_q, List.map_cons, List.map_nil, toV_F, Mu.F,
@@ -147,19 +148,20 @@ theorem tenant_own (reg : Reg) (S : CSchema) (root root' : Tenancy.Val) (t : Lis
 
 /-- Where the tenant's FILE cell holds a population whose facts and the input's, of each fact type the schema's
 mandatory constraints read, are pairs, and each fact type a uniqueness constraint spans holds fewer than 2^63 - 1 facts
-of the closed population, the step stores the closed population in FILE where it validates and leaves the store as it
-was where it does not. -/
+of the closure of their entered facts, the step stores that closure in FILE where it validates and leaves the store as
+it was where it does not. -/
 theorem tenant_commits (reg : Reg) (S : CSchema) (hS : WF S) (root : Tenancy.Val) (t : List String) (I P : List Fact)
     (hP : Tenancy.fetch root (t ++ [fileCell]) = some (popVal P)) (h : BinOn S.binFTs (P ++ I))
-    (hR : VerdictsFit S (closeSpec S.rules (P ++ I))) :
-    tenantCreate reg S root t I = if validSpec S (closeSpec S.rules (P ++ I)) then
-      Tenancy.update root (t ++ [fileCell]) (popVal (closeSpec S.rules (P ++ I))) else root := by
+    (hR : VerdictsFit S (closeSpec S.rules (entered S.rules (P ++ I)))) :
+    tenantCreate reg S root t I = if validSpec S (closeSpec S.rules (entered S.rules (P ++ I))) then
+      Tenancy.update root (t ++ [fileCell]) (popVal (closeSpec S.rules (entered S.rules (P ++ I)))) else root := by
   have hc : commitOf reg S I (Tenancy.fetch root (t ++ [fileCell])) =
-      if validSpec S (closeSpec S.rules (P ++ I)) then some (closeSpec S.rules (P ++ I)) else none := by
+      if validSpec S (closeSpec S.rules (entered S.rules (P ++ I))) then
+        some (closeSpec S.rules (entered S.rules (P ++ I))) else none := by
     simp only [commitOf, hP, Option.bind_some, valPop?_popVal, createW_lambda reg S hS P I h hR]
     exact committed?_createWSpec S P I
   unfold tenantCreate
   rw [hc]
-  by_cases hv : validSpec S (closeSpec S.rules (P ++ I)) = true <;> simp [hv]
+  by_cases hv : validSpec S (closeSpec S.rules (entered S.rules (P ++ I))) = true <;> simp [hv]
 
 end Core

@@ -25,8 +25,8 @@ read before the For-list, where NORMA's verbalizer writes it for the same constr
   CENSUS_DUMP=lambda ...          also prints each compiled rule's emitted form (Core.JoinForm.compileJR) as lambda
   CENSUS_DUMP=heads ...           also prints each bound rule's consequent reading, after whether it is declared derived only
   CENSUS_DUMP=unfixed ...         also prints each join rule left out for denying a fact type an alethic rule
-                                  concludes or a sentence declares derived: its consequent's reading, then each such
-                                  denied reading
+                                  concludes or a sentence declares derived: its consequent's fact type, then each
+                                  such denied fact type, as an UNFIXED line
   CENSUS_DUMP=values ...          also prints each noun whose value sentences list different values, as a VALUES line
   CENSUS_DUMP=rings ...           also prints each ring sentence's kind, how many tests it compiles to, and its
                                   reading, as a RING line
@@ -811,11 +811,9 @@ def main (args : List String) : IO UInt32 := do
   IO.println (s!"join rules left out for a consequent of other than two roles over a fact type a mandatory " ++
     s!"constraint covers: {kept.length - sch.rules.length}")
   if dump == some "unfixed" then
-    let words (ft : String) : String :=
-      match (ds[(ft.drop 2).toNat!]?) with | some r => s!"{r.words}" | none => ft
     for r in left do
       let denied := r.legs.filter fun l => l.neg && (unf.contains l.ft || pre.any (·.head == l.ft))
-      IO.println (s!"UNFIXED\t{words r.head}\t" ++ " | ".intercalate (denied.map fun l => words l.ft))
+      IO.println (s!"UNFIXED\t{r.head}\t" ++ " | ".intercalate (denied.map (·.ft)))
   if let some path ← IO.getEnv "CENSUS_EMIT" then
     -- createWSpec computed with as many rounds as close the population (Core.createWSpec_eq), not the candidates' count
     let C := Core.closeN sch.rules 100000 []
