@@ -6,7 +6,9 @@ a subtype), and each sentence is parsed. A sentence the parser refuses is counte
 whether it holds a quoted literal (a fact about an instance), a "that" or a "some" (a role path the parser's rules do
 not bind), or an "iff". The lexer is not proved: it is the boundary between a file's text and Proposition 1's tokens. It
 splits a hyphen that ends a word off it ("lower-" is "lower" and "-"), as those tokens say the hyphen that binds an
-adjective to the noun after it; a word of hyphens alone stays whole.
+adjective to the noun after it; a word of hyphens alone stays whole. A keyword phrase's first word is matched without
+case, as a sentence may open with it, and its other words as written, so a capitalized noun is no word of one:
+`that Object Type is an Entity Type` says the noun Entity Type.
 
   lake exe readings-census <dir or file>...
   CENSUS_DUMP=<shape> ...         also prints each refused sentence of that shape, as a DUMP line
@@ -107,10 +109,18 @@ def low (s : String) : String := s.toLower
 def trimS (s : String) : String :=
   String.ofList ((s.toList.dropWhile Char.isWhitespace).reverse.dropWhile Char.isWhitespace).reverse
 
-/-- Whether the raw items open with these words, compared without case. -/
+/-- Whether the raw items open with these words, each said as it is. -/
+def saysWords : List String → List Raw → Option (List Raw)
+  | [], rest => some rest
+  | p :: ps, .w s :: rest => if s == p then saysWords ps rest else none
+  | _, _ => none
+
+/-- Whether the raw items open with a keyword phrase: its first word compared without case, as a sentence may open
+with it, and the rest as they are, so a capitalized noun is no word of one (`that Object Type is an Entity Type` says
+the noun Entity Type, not the declaration's "is an entity type"). -/
 def opensWith : List String → List Raw → Option (List Raw)
   | [], rest => some rest
-  | p :: ps, .w s :: rest => if low s == p then opensWith ps rest else none
+  | p :: ps, .w s :: rest => if low s == p then saysWords ps rest else none
   | _, _ => none
 
 def num? : Raw → Option Nat
@@ -513,9 +523,23 @@ def main (args : List String) : IO UInt32 := do
   let vt := Core.valTestsOfV pl vals
   let rings := objs.toList.filter fun o => match o with | .ring .. => true | _ => false
   let rt := (rings.flatMap (Core.ringOfD nm as)).eraseDups
+  let choices := objs.toList.filter fun o => match o with | .choice .. => true | _ => false
+  let ct := choices.flatMap (Core.choiceOfIn res dk pl)
   IO.println (s!"the core's membership tests: {fw.length} of rules whose consequent is declared asserted only, " ++
-    s!"{sch.tests.length - fw.length - vt.length - rt.length} of an equality's converse, " ++
-    s!"{vt.length} of a value constraint, {rt.length} of a ring constraint, a test two sentences give counted once")
+    s!"{sch.tests.length - fw.length - vt.length - rt.length - ct.length} of an equality's converse, " ++
+    s!"{vt.length} of a value constraint, {rt.length} of a ring constraint, {ct.length} of a choice, " ++
+    s!"a ring test two sentences give counted once")
+  let clausesNamed : Verbalization.Obj → Bool := fun
+    | .choice _ x cs => (Core.clauseFTs res x cs).isSome
+    | _ => false
+  let byHolds := fun (os : List Verbalization.Obj) =>
+    let ks := os.map fun o => match o with
+      | .choice .atMostOne .. => "at most one" | .choice .exactlyOne .. => "exactly one"
+      | .choice .atLeastOne .. => "at least one" | _ => ""
+    ks.eraseDups.map fun k => (k, (ks.filter (· == k)).length)
+  IO.println (s!"choices whose every clause names a unary fact type of their noun: " ++
+    s!"{byHolds (choices.filter clausesNamed)} of {choices.length}; the rest, a clause a subtype's or no declared " ++
+    s!"unary reading: {byHolds (choices.filter (!clausesNamed ·))}")
   let ringKind : Verbalization.Ring → String := fun
     | .irreflexive => "irreflexive" | .asymmetric => "asymmetric" | .antisymmetric => "antisymmetric"
     | .symmetric => "symmetric" | .intransitive => "intransitive" | .transitive => "transitive"

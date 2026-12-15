@@ -15,7 +15,9 @@ the closure needs, over one with a value constraint, its input holding facts of 
 do not add to the relation (core_createv), over one with an external uniqueness over p and q joined on their first
 roles, which refuses a population where two values hold one pair through them (core_createxuc), over one with the tests
 of a ring constraint of each kind a join tests (core_ringirreflexive, core_ringasymmetric, core_ringsymmetric,
-core_ringintransitive, core_ringtransitive, core_ringreflexive), over the closure with an irreflexive ring constraint
+core_ringintransitive, core_ringtransitive, core_ringreflexive), over one with the tests of a choice of each kind over
+two unary fact types, the role p's first value plays giving its noun's population, its input each fact of q as a fact
+of one of them (core_choiceexcl, core_choiceincl, core_choicexor), over the closure with an irreflexive ring constraint
 over the fact type it derives (core_closex_cycle, core_closex_chain3irr), over the tests of a transitive and of an
 intransitive ring constraint on chains of three values (core_closex_transchain, core_closex_transclosed,
 core_closex_intranschain, core_closex_intransopen), and over chains and populations where a round derives a fact in more
@@ -109,6 +111,17 @@ def ringed (rk : Verbalization.Ring) : CSchema where
   rules := []
   tests := ringTests "p" rk
 
+/-- The tests of a choice of kind h over the unary fact types u and w, the noun's population the objects at p's first
+role (Core.choiceTests). -/
+def choiced (h : Verbalization.Holds) : CSchema where
+  ucs := []
+  mcs := []
+  rules := []
+  tests := choiceTests h ["u", "w"] [("p", 0)]
+
+/-- A fact of q as a unary fact of its first value: of u where its second value is a, else of w. -/
+def unaryOf (f : Fact) : Fact := (if f.2.getD 1 "" == "a" then "u" else "w", [f.2.getD 0 ""])
+
 /-- p's transitive closure r, irreflexive: a ring constraint over a fact type the rules derive. -/
 def closureIrr : CSchema := { closure with tests := ringTests "r" .irreflexive }
 
@@ -170,16 +183,24 @@ def kinds : List (String × (List Fact → Option (Form × Obj))) := [
   ("joincmp", fun P => some (JoinForm.compileJR joinCmp, popObj P)),
   ("create", fun P => some (createF schema 2, .q [popObj (P.filter (·.1 == "p")), popObj (P.filter (·.1 == "q"))]))]
 
+/-- The ring cases: the tests of each kind a join tests over p, the input each fact of q as a fact of p. -/
+def ringKinds : List (String × CSchema × (List Fact → List Fact × List Fact)) :=
+  ([("irreflexive", .irreflexive), ("asymmetric", .asymmetric), ("symmetric", .symmetric),
+    ("intransitive", .intransitive), ("transitive", .transitive), ("reflexive", .reflexive)] :
+      List (String × Verbalization.Ring)).map fun (nm, rk) =>
+      (s!"ring{nm}", ringed rk, fun P => (P.filter (·.1 == "p"), (P.filter (·.1 == "q")).map fun f => ("p", f.2)))
+
+/-- The choice cases: the tests of each kind over u and w, the input each fact of q as a unary fact (unaryOf). -/
+def choiceKinds : List (String × CSchema × (List Fact → List Fact × List Fact)) :=
+  ([("excl", .atMostOne), ("incl", .atLeastOne), ("xor", .exactlyOne)] : List (String × Verbalization.Holds)).map
+    fun (nm, h) => (s!"choice{nm}", choiced h, fun P => (P.filter (·.1 == "p"), (P.filter (·.1 == "q")).map unaryOf))
+
 /-- The closing cases: a schema and the population and input a population is split into. -/
 def wkinds : List (String × CSchema × (List Fact → List Fact × List Fact)) := [
   ("createw", schema, fun P => (P.filter (·.1 == "p"), P.filter (·.1 == "q"))),
   ("closew", closure, fun P => (P.filter (·.1 == "q"), P.filter (·.1 == "p"))),
   ("createv", valued, fun P => (P.filter (·.1 == "q"), (P.filter (·.1 == "p")).map fun f => ("v", [f.2.getD 1 ""]))),
-  ("createxuc", xuced, fun P => (P.filter (·.1 == "p"), P.filter (·.1 == "q")))] ++
-  ([("irreflexive", .irreflexive), ("asymmetric", .asymmetric), ("symmetric", .symmetric),
-    ("intransitive", .intransitive), ("transitive", .transitive), ("reflexive", .reflexive)] :
-      List (String × Verbalization.Ring)).map fun (nm, rk) =>
-      (s!"ring{nm}", ringed rk, fun P => (P.filter (·.1 == "p"), (P.filter (·.1 == "q")).map fun f => ("p", f.2)))
+  ("createxuc", xuced, fun P => (P.filter (·.1 == "p"), P.filter (·.1 == "q")))] ++ ringKinds ++ choiceKinds
 
 def render : IO Unit := do
   let path ← IO.getEnv "AREST_CORE_TESTS"

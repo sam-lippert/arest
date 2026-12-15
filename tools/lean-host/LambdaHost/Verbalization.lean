@@ -163,7 +163,8 @@ inductive Kw where
   /-- "The possible values of", then "are" -/
   | possibleValuesOf
   | are
-  /-- "For each", then "at most one of the following holds:" and the rest, each clause opening "that" -/
+  /-- "For each", then the noun, a comma and "at most one of the following holds:" and the rest, each clause opening
+  "that" -/
   | forEach
   | holds (h : Holds)
   | that
@@ -314,7 +315,8 @@ inductive Obj where
   | combination (ns : List Words) (r : BReading)
   /-- the reading is irreflexive, and the rest -/
   | ring (k : Ring) (r : BReading)
-  /-- For each X, h of the following holds: that X c1; that X c2 -/
+  /-- For each X, h of the following holds: that X c1; that X c2 (Halpin and Curland's group exclusion and
+  exclusive-or, the noun said as their compact For-each quantifier says it, `for each {0}, {1}`) -/
   | choice (h : Holds) (x : Words) (clauses : List Words)
   /-- For each X1, …, X(n-1) and Xn, an atom: Halpin and Curland's uniqueness, or mandatory, said of the roles the
   nouns play, each such role said "that" before its noun, and its other role said with a quantifier, or "some" -/
@@ -391,7 +393,7 @@ def verbalize : Obj → List Tok
   | .quantified q a p adj b t => .kw .each :: (ws (a ++ p) ++ .kw (.quant q) :: ws (adj ++ b ++ t))
   | .combination ns r => .kw .each :: (sepBy (.kw .comma) (ns.map ws) ++ .kw .combination :: ws r.words)
   | .ring k r => ws r.words ++ [.kw (.ring k)]
-  | .choice h x cs => .kw .forEach :: (ws x ++ .kw (.holds h) :: sepBy (.kw .semi) (cs.map (clause x)))
+  | .choice h x cs => .kw .forEach :: (ws x ++ .kw .comma :: .kw (.holds h) :: sepBy (.kw .semi) (cs.map (clause x)))
   | .forEach xs x a => .kw .forEach :: sepBy (.kw .comma) ((andWords xs x).map ws ++ [atomToks a])
   | .rule i c as => ws c.words ++ .kw (if i then .iff else .ifKw) :: sepBy (.kw .andKw) (as.map ante)
   | .deontic d o => .kw (.deon d) :: verbalize o
@@ -704,7 +706,7 @@ def parseValues (rest : List Tok) : Option Obj :=
 
 def parseChoice (rest : List Tok) : Option Obj :=
   match breakKw rest with
-  | (pre, some (.holds h, post)) => do
+  | (pre, some (.comma, .kw (.holds h) :: post)) => do
     let x ← words? pre
     let (c0, cs) := splitTok (.kw .semi) post
     let cs ← clauses x (c0 :: cs)
@@ -906,15 +908,19 @@ def parseDecl (ts : List Tok) : Option Obj :=
     | none => parseFact S pre
   | _ => none
 
+/-- Whether a For-each sentence is a choice: its noun, then a comma and "at most one of the following holds" or the
+rest. -/
+def choiceOpens (rest : List Tok) : Bool :=
+  match (breakKw rest).2 with
+  | some (.comma, .kw (.holds _) :: _) => true
+  | _ => false
+
 /-- The family is chosen by the keywords a sentence opens with, else by its first keyword. -/
 def parseCore : List Tok → Option Obj
   | .kw .each :: rest => parseEach S rest
   | .kw .lbrace :: rest => parseExclusive rest
   | .kw .possibleValuesOf :: rest => parseValues rest
-  | .kw .forEach :: rest =>
-    match breakKw rest with
-    | (_, some (.holds _, _)) => parseChoice rest
-    | _ => parseForEach S rest
+  | .kw .forEach :: rest => if choiceOpens rest then parseChoice rest else parseForEach S rest
   | .kw .ifSome :: rest => parseSubset S rest
   | ts => if isDRule ts then parseDRule S ts else parseDecl S ts
 
@@ -1502,14 +1508,36 @@ theorem sepBy_cons_cons (sep : Tok) (c d : List Tok) (ds : List (List Tok)) :
     sepBy sep (c :: d :: ds) = c ++ sep :: sepBy sep (d :: ds) := by
   simp [sepBy]
 
-/-- A For-each sentence after its opening phrase: its first noun's words, then a comma. -/
+/-- A For-each sentence after its opening phrase: its first noun's words, then a comma, and after it no "at most one of
+the following holds" or the rest. -/
 theorem forEach_tail (xs : List Words) (x : Words) (a : Atom) :
-    ∃ w0 rest, sepBy (.kw .comma) ((andWords xs x).map ws ++ [atomToks a]) = ws w0 ++ .kw .comma :: rest := by
+    ∃ w0 rest, sepBy (.kw .comma) ((andWords xs x).map ws ++ [atomToks a]) = ws w0 ++ .kw .comma :: rest ∧
+      ∀ h, .kw (.holds h) ∉ rest := by
   obtain ⟨w0, ws', e⟩ := andWords_cons xs x
   obtain ⟨d, ds, hd⟩ : ∃ d ds, ws'.map ws ++ [atomToks a] = d :: ds :=
     List.exists_cons_of_ne_nil (by simp)
-  refine ⟨w0, sepBy (.kw .comma) (d :: ds), ?_⟩
-  rw [e, List.map_cons, List.cons_append, hd, sepBy_cons_cons]
+  refine ⟨w0, sepBy (.kw .comma) (d :: ds), by rw [e, List.map_cons, List.cons_append, hd, sepBy_cons_cons], ?_⟩
+  intro h hm
+  have hany : (sepBy (.kw .comma) (d :: ds)).any (· == .kw (.holds h)) = true :=
+    List.any_eq_true.mpr ⟨_, hm, by simp⟩
+  rw [any_sepBy _ _ (by simp), ← hd, List.any_append, List.any_map] at hany
+  simp only [Function.comp_def, List.any_cons, List.any_nil, Bool.or_false, Bool.or_eq_true, List.any_eq_true,
+    beq_iff_eq] at hany
+  rcases hany with ⟨w, _, t, ht, rfl⟩ | ⟨t, ht, rfl⟩
+  · exact ws_no_kw w _ ht
+  · simpa [atomTok] using atomToks_all a _ ht
+
+/-- A For-each sentence's tokens after "For each" open no choice: its first noun's comma is followed by no "at most
+one of the following holds" or the rest. -/
+theorem choiceOpens_forEach (w0 : Words) (rest : List Tok) (hr : ∀ h, .kw (.holds h) ∉ rest) :
+    choiceOpens (ws w0 ++ .kw .comma :: rest) = false := by
+  simp only [choiceOpens, breakKw_ws]
+  cases rest with
+  | nil => rfl
+  | cons t r =>
+    cases t with
+    | kw k => cases k <;> first | rfl | exact absurd List.mem_cons_self (hr _)
+    | _ => rfl
 
 theorem atomToks_no_comma (a : Atom) : .kw .comma ∉ atomToks a := fun h => by
   have := atomToks_all a _ h
@@ -1648,16 +1676,14 @@ theorem parseCore_verbalize (o : Obj) (hc : ∀ d o', o ≠ .deontic d o') (h : 
       have := hn n hm
       simp only [Bool.and_eq_true, Bool.not_eq_true'] at this
       exact this.2
-    obtain ⟨w0, rest, e⟩ := forEach_tail xs x a
+    obtain ⟨w0, rest, e, hr⟩ := forEach_tail xs x a
     simp only [verbalize, parseCore]
-    rw [e, breakKw_ws]
-    simp only
-    rw [← e]
+    rw [e, choiceOpens_forEach w0 rest hr, ← e]
     exact parseForEach_verbalize S xs x a hn' ha
   | choice hk x cs =>
     simp only [wf, Bool.and_eq_true, decide_eq_true_eq] at h
     obtain ⟨c0, c1, cs', rfl⟩ := two_le h.1.2
-    simp only [verbalize, parseCore, parseChoice, breakKw_ws]
+    simp only [verbalize, parseCore, choiceOpens, parseChoice, breakKw_ws, ↓reduceIte]
     have hs := splitTok_sepBy (.kw .semi) (clause x c0) ((c1 :: cs').map (clause x))
       (by simpa using no_semi_clauses x (c0 :: c1 :: cs'))
     have := clauses_map x (c0 :: c1 :: cs')

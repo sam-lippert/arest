@@ -201,11 +201,12 @@ What is stated here of a result is not always all of it:
     constraints' tests of the roles of asserted binary fact types, of nouns whose value sentences list a value and
     agree, the tests of the irreflexive, asymmetric, symmetric, intransitive, transitive and reflexive ring constraints
     said in a binary reading of one noun that names a fact type, which answer no fact exactly where the constraint holds
-    as Halpin states it (mem_ringTests, ringHolds_iff, ringViol_inverse), and no other membership test a sentence states
-    (schemaOf, mem_tests), and a schema's create checks its tests over the population beside the literal relations its
-    value constraints state, the population's facts of those relations' fact types not read (mem_lits, mem_valTest,
-    withLits); no other count is checked, and Definition 6's deontic reading, a violation that warns and commits, is not
-    stated.
+    as Halpin states it (mem_ringTests, ringHolds_iff, ringViol_inverse), the tests of the exclusions and inclusive-ors
+    a choice says over unary fact types of its noun, which answer no fact exactly where the choice holds as Halpin
+    states it (mem_choiceTests, choiceHolds_iff), and no other membership test a sentence states (schemaOf, mem_tests),
+    and a schema's create checks its tests over the population beside the literal relations its value constraints state,
+    the population's facts of those relations' fact types not read (mem_lits, mem_valTest, withLits); no other count is
+    checked, and Definition 6's deontic reading, a violation that warns and commits, is not stated.
   Corollary 1 is stated of the denial condition, which is stricter than stratification: a schema whose rules deny a fact
     type a rule of a lower stratum derives is stratified, and refused, since closing every rule at once need not give
     its stratified model; Lemma 1 over strata of any number is LambdaHost.Finiteness's.
@@ -394,9 +395,15 @@ holds the tests of its kind over that fact type (mem_tests), which answer the fa
 it forbids, which holds, or one it requires, which does not (ringViol, mem_ringTests), none exactly where the constraint
 holds as Halpin states it (ringHolds, ringHolds_iff), and the same constraint where it is said in the inverse reading,
 whose placement reads a fact's two values swapped (ringViol_inverse, inverseOf_alt); of an acyclic or antisymmetric one,
-which no join tests, it holds no test (ringTests_untested); and it holds nothing else. It is written as a schema
-population accepted as that schema, and is the schema computed once over the corpus (schemaOfFast), the one the
-census writes app:create from, so the results below hold of the app it compiles to. -/
+which no join tests, it holds no test (ringTests_untested); of each choice whose every clause, said after its noun, is a
+unary reading of the noun naming a fact type (clauseFTs), it holds the choice's tests over those fact types (mem_tests):
+of an exclusion, at most one or exactly one of the following holding, a test of each two of them, and of an
+inclusive-or, at least one or exactly one, a test of each role an asserted binary fact type gives the noun, where no
+sentence declares one of the fact types derived (orRoles), which answer the facts at issue (choiceViol,
+mem_choiceTests), none exactly where the choice holds as Halpin states it, no object playing two of the fact types and
+each object that plays such a role playing one of them (choiceHolds, choiceHolds_iff); and it holds nothing else. It is
+written as a schema population accepted as that schema, and is the schema computed once over the corpus (schemaOfFast),
+the one the census writes app:create from, so the results below hold of the app it compiles to. -/
 def ReadingsCanonical (Sg : Segmenter) : Prop :=
   (∀ r : List Verbalization.Tok, Verbalization.Admitted Sg r →
     (Verbalization.parse Sg r).isSome ∧
@@ -586,6 +593,10 @@ def ReadingsCanonical (Sg : Segmenter) : Prop :=
     ringViol (P.map (inverseOf k)) k rk f ↔ ringViol P k rk (inverseOf k f)) ∧
   (∀ (prim alt : Verbalization.BReading) (a : Verbalization.Words) (p q : List Nat), Join.nounsOf alt = [a, a] →
     Join.permOf prim alt = some (p, q) → ∀ k x y, inverseOf k (k, [x, y]) = (k, Join.toAlt p [x, y])) ∧
+  (∀ (P lits : List Fact) (h : Verbalization.Holds) (ks : List String) (pl : List (String × Nat)) (f : Fact),
+    (∃ q ∈ choiceTests h ks pl, f ∈ denialViol P lits q) ↔ choiceViol (withLits lits P) h ks pl f) ∧
+  (∀ (P : List Fact) (h : Verbalization.Holds) (ks : List String) (pl : List (String × Nat)),
+    (∀ f, ¬ choiceViol P h ks pl f) ↔ choiceHolds P h ks pl) ∧
   ∀ objs : List Verbalization.Obj,
     readC? (describeC (schemaOf objs)) = some (schemaOf objs) ∧ schemaOfFast objs = schemaOf objs ∧
     (∀ t, t ∈ (schemaOf objs).tests ↔
@@ -594,8 +605,10 @@ def ReadingsCanonical (Sg : Segmenter) : Prop :=
           ((testable r = true ∧ t = testOfJ r) ∨ (i = true ∧ t ∈ converseTests r))) ∨
       (∃ n vs k j, Verbalization.Obj.values n vs ∈ objs ∧ vs ≠ [] ∧ agreed (valsOf objs) n vs = true ∧
         (k, j) ∈ played objs n ∧ t = valTest (valKey n) k j) ∨
-      ∃ rk r m k pq, Verbalization.Obj.ring rk r ∈ objs ∧ r.mids = [m] ∧ m.2.2 = r.head ∧
-        Join.resolve objs r = some (k, pq) ∧ t ∈ ringTests k rk) ∧
+      (∃ rk r m k pq, Verbalization.Obj.ring rk r ∈ objs ∧ r.mids = [m] ∧ m.2.2 = r.head ∧
+        Join.resolve objs r = some (k, pq) ∧ t ∈ ringTests k rk) ∨
+      ∃ h x cs ks, Verbalization.Obj.choice h x cs ∈ objs ∧ clauseFTs (Join.resolve objs) x cs = some ks ∧
+        t ∈ choiceTests h ks (orRoles (declsOf objs) ks (played objs x))) ∧
     (∀ f, f ∈ (schemaOf objs).lits ↔ ∃ n vs v, Verbalization.Obj.values n vs ∈ objs ∧
       agreed (valsOf objs) n vs = true ∧ v ∈ vs ∧ f = (valKey n, [v])) ∧
     (∀ n vs, agreed (valsOf objs) n vs = true ↔
@@ -1409,6 +1422,7 @@ theorem readingsCanonical (Sg : Segmenter) : ReadingsCanonical Sg :=
     fun _ _ hs ht f => mem_testOfJ hs ht f, fun _ _ => mem_converseTests, fun _ _ _ _ _ hj f => mem_valTest hj f,
     fun _ _ _ _ ht f => mem_ringTests ht f, fun _ _ h => ringTests_untested h,
     fun _ _ _ => ringHolds_iff, fun _ _ _ f => ringViol_inverse f, fun _ _ _ _ _ hn h k x y => inverseOf_alt hn h k x y,
+    fun _ _ _ _ _ f => mem_choiceTests f, fun _ _ _ _ => choiceHolds_iff,
     fun objs => ⟨readC?_schemaOf objs, schemaOfFast_eq objs, fun _ => mem_tests, fun _ => mem_lits,
       fun _ _ => agreed_iff,
       fun _ _ _ _ _ h => jruleOf_saidFirst h, fun _ => mem_ucs, fun _ => mem_xucs,
