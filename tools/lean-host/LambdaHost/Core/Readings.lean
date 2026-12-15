@@ -25,9 +25,9 @@ one said in the same order being read as the inverse too; where a noun repeats i
 do not say which of that noun's roles each of the alternate's is, and no placement is made (permOf_unsettled). A reading
 that is two fact types', as no well-formed schema's is, speaks of the one it declares, or else of the first it is an
 alternate of in which its roles are placed. Of the families Proposition 1 admits, the core compiles the alethic
-sentences of five, each only where the readings it names are declared, as the reading a fact type is declared in or as
-an alternate whose roles are placed, and the fact type a uniqueness or a mandatory constrains or a rule derives is
-binary, and the rest contribute nothing to the app here:
+sentences of six, each only where the readings it names are declared, as the reading a fact type is declared in or as an
+alternate whose roles are placed, and the fact type a uniqueness, a mandatory or a ring constraint constrains or a rule
+derives is binary, and the rest contribute nothing to the app here:
   - uniqueness: `Each A pred at most one B` and `Each A pred exactly one B`, and a frequency whose most is one
     (`at least 0 and at most 1`, `at least 1 and at most 1`), span the reading's first role: the fact type's first where
     the sentence is said in the reading the fact type is declared in, and where it is said in an alternate, the role the
@@ -43,6 +43,17 @@ binary, and the rest contribute nothing to the app here:
     with alternates, once each, for the facts of two values whose value at that role is no fact of the relation, each
     answered as itself (valTest, mem_valTest); the relation is the schema's, a population's facts of its fact type not
     read (withLits); where A plays no such role the sentence states the relation alone;
+  - ring: `A R A is irreflexive`, `… is asymmetric`, `… is symmetric`, `… is intransitive`, `… is transitive` and `… is
+    reflexive`, said in a binary reading whose two nouns are one noun and that names a fact type, asserted or derived,
+    as a ring constraint may constrain either (Halpin), tests that fact type, each test a join over it answering the
+    fact of it at issue (ringTests, mem_ringTests): a fact the constraint forbids, which holds (of irreflexive, one of a
+    value with itself; of asymmetric, one whose inverse holds; of intransitive, x R z where x R y and y R z hold), or
+    one it requires, which does not hold (of symmetric, the inverse of a fact; of transitive, x R z where x R y and y R
+    z hold; of reflexive, x R x for each value x that plays either role, where x R x does not hold, reflexive read over
+    the population as Halpin reads it); no fact is at issue exactly where the constraint holds as Halpin states it
+    (ringHolds, ringHolds_iff); said in the inverse reading, whose placement reads a fact's two values swapped
+    (inverseOf_alt), a ring constraint compiles to the same tests: each kind holds of a population exactly where it
+    holds of the population read in the inverse order (ringViol_inverse);
   - an alethic rule whose consequent is a declared derived binary fact type, not also declared asserted, compiled to a
     join (Join.jruleOf): each antecedent a leg, said or denied, its role terms the join's variables and its quoted
     values selections, or a comparison of two values (`Timestamp1 < Timestamp2`, `is at most`); and a rule over bare
@@ -72,23 +83,26 @@ Join.atomLeg_spec, Join.argsOf_var), kept where its consequent's fact type is de
 and the join has a binary consequent and no leg over an object type's population (roundJoin_iff), and to its test where
 its consequent's fact type is declared asserted only (assertedOnly_iff, assertedOnlyIn_iff), neither its consequent nor
 any leg reads an object type's population (factLegs_iff) and the test is one the core checks (testable_iff,
-mem_testOfJ), and an equality to its converse's tests where they are tests (mem_converseTests); a fact type is declared
-derived only where a sentence declaring it declares it derived and none declares it asserted (derivedOnlyIn_iff); and
-the fact types a kept rule's denied legs may not read are those a sentence declares derived (mem_unfixed), a rule over a
-consequent declared asserted only adding no fact. Of a frequency only the uniqueness or mandatory it implies is compiled
-(uniqQ_iff, mandQ_iff), not its counts, and one of at most zero, or whose least exceeds its most, implies no uniqueness.
-A sentence in a reading no fact-type sentence declares, other than a bound rule's antecedent comparing two values, as
-the reading a fact type is declared in or as an alternate whose roles are placed (a quantifier over a reading whose role
-binds a hyphened adjective among them, which Proposition 1 does not cover either), a deontic sentence (a deontic rule
-among them), a ring, subtype or choice constraint, value sentences on one noun listing different values, a value
-sentence listing no value, a value constraint's test of a role of a fact type that is not binary or that no sentence
-declares asserted, a rule over bare nouns of other shape, a rule over bare nouns whose consequent is asserted, a rule
-whose consequent's fact type is declared both asserted and derived, as a semi-derived one is, the converse of an
-equality two of whose antecedents share a variable its consequent does not hold or one of whose comparisons reads one, a
-rule or test with a leg over an object type's population, a test comparing a variable no said antecedent binds or two of
-whose denied legs, its consequent among them, share one, a rule denying a fact type a sentence declares derived, and a
-uniqueness or mandatory constraint over, or a rule deriving, a fact type that is not binary are not compiled by the
-core: they give the schema nothing, so no result the central theorem gathers speaks of them.
+mem_testOfJ), and an equality to its converse's tests where they are tests (mem_converseTests); a ring sentence of a
+kind a join tests compiles to the kind's tests where its reading is binary, has one noun at both roles, and names a fact
+type (mem_ringOf); a fact type is declared derived only where a sentence declaring it declares it derived and none
+declares it asserted (derivedOnlyIn_iff); and the fact types a kept rule's denied legs may not read are those a sentence
+declares derived (mem_unfixed), a rule over a consequent declared asserted only adding no fact. Of a frequency only the
+uniqueness or mandatory it implies is compiled (uniqQ_iff, mandQ_iff), not its counts, and one of at most zero, or whose
+least exceeds its most, implies no uniqueness. A sentence in a reading no fact-type sentence declares, other than a
+bound rule's antecedent comparing two values, as the reading a fact type is declared in or as an alternate whose roles
+are placed (a quantifier over a reading whose role binds a hyphened adjective among them, which Proposition 1 does not
+cover either), a deontic sentence (a deontic rule among them), an acyclic or antisymmetric ring constraint, which no
+join tests (ringTested, ringTests_untested), a ring constraint in a reading that is not binary or whose two nouns
+differ, a subtype or choice constraint, value sentences on one noun listing different values, a value sentence listing
+no value, a value constraint's test of a role of a fact type that is not binary or that no sentence declares asserted, a
+rule over bare nouns of other shape, a rule over bare nouns whose consequent is asserted, a rule whose consequent's fact
+type is declared both asserted and derived, as a semi-derived one is, the converse of an equality two of whose
+antecedents share a variable its consequent does not hold or one of whose comparisons reads one, a rule or test with a
+leg over an object type's population, a test comparing a variable no said antecedent binds or two of whose denied legs,
+its consequent among them, share one, a rule denying a fact type a sentence declares derived, and a uniqueness or
+mandatory constraint over, or a rule deriving, a fact type that is not binary are not compiled by the core: they give
+the schema nothing, so no result the central theorem gathers speaks of them.
 -/
 namespace Core
 open Mu Algebra
@@ -1300,12 +1314,386 @@ theorem mem_valTest {P lits : List Fact} {key k : String} {j : Nat} (hj : j < 2)
       all_goals simpa [Join.ev, this] using hn
     · simp [valTest, Join.ev]
 
+/-! ### Ring constraints: tests of a binary fact type of one noun -/
+/-- A join whose denied legs read only variables its said legs bind answers the bindings under which its said legs are
+facts and its denied legs are not. -/
+theorem mem_derive_bound {P : List Fact} {q : Join.JRule} {said denied : List Join.Leg}
+    (hq : SaidFirst q said denied)
+    (hb : ∀ l ∈ denied, ∀ i ∈ Join.vars l.args, ∃ l' ∈ said, i ∈ Join.vars l'.args) (f : Fact) :
+    f ∈ Join.derive P q ↔ ∃ σ : Nat → String, (∀ l ∈ said, (l.ft, l.args.map (Join.ev σ)) ∈ P) ∧
+      (∀ l ∈ denied, (l.ft, l.args.map (Join.ev σ)) ∉ P) ∧
+      (∀ c ∈ q.cmps, Join.holds c.op (Join.ev σ c.a) (Join.ev σ c.b) = true) ∧
+      f = (q.head, q.out.map (Join.ev σ)) := by
+  rw [mem_derive_saidFirst hq]
+  have he : ∀ σ τ : Nat → String, (∀ l' ∈ said, ∀ i ∈ Join.vars l'.args, τ i = σ i) →
+      ∀ l ∈ denied, l.args.map (Join.ev τ) = l.args.map (Join.ev σ) := by
+    intro σ τ h l hl
+    apply List.map_congr_left
+    intro a ha
+    cases a with
+    | val c => rfl
+    | var i =>
+      obtain ⟨l', hl', hi⟩ := hb l hl i (List.mem_filterMap.mpr ⟨.var i, ha, rfl⟩)
+      exact h l' hl' i hi
+  constructor
+  · rintro ⟨σ, hs, hd, hc, rfl⟩
+    exact ⟨σ, hs, fun l hl => hd l hl σ (fun _ _ _ _ => rfl), hc, rfl⟩
+  · rintro ⟨σ, hs, hd, hc, rfl⟩
+    refine ⟨σ, hs, fun l hl τ hτ => ?_, hc, rfl⟩
+    rw [he σ τ hτ l hl]
+    exact hd l hl
+
+/-- A leg over the binary fact type k at the variables i and j, said or denied. -/
+def rleg (k : String) (i j : Nat) (neg : Bool := false) : Join.Leg :=
+  { ft := k, args := [.var i, .var j], neg := neg }
+
+/-- A ring constraint's tests over the binary fact type k, for the kinds a join over k tests, each answering the fact of
+k at issue: a fact it forbids, which holds, or a fact it requires, which does not. -/
+def ringTests (k : String) : Verbalization.Ring → List Join.JRule
+  | .irreflexive => [{ head := k, out := [.var 0, .var 0], legs := [rleg k 0 0] }]
+  | .asymmetric => [{ head := k, out := [.var 0, .var 1], legs := [rleg k 0 1, rleg k 1 0] }]
+  | .symmetric => [{ head := k, out := [.var 1, .var 0], legs := [rleg k 0 1, rleg k 1 0 true] }]
+  | .intransitive => [{ head := k, out := [.var 0, .var 2], legs := [rleg k 0 1, rleg k 1 2, rleg k 0 2] }]
+  | .transitive => [{ head := k, out := [.var 0, .var 2], legs := [rleg k 0 1, rleg k 1 2, rleg k 0 2 true] }]
+  | .reflexive => [{ head := k, out := [.var 0, .var 0], legs := [rleg k 0 1, rleg k 0 0 true] },
+      { head := k, out := [.var 1, .var 1], legs := [rleg k 0 1, rleg k 1 1 true] }]
+  | _ => []
+
+/-- The kinds of ring constraint a join over the fact type tests: all but acyclic, whose violation is a path of any
+length, and antisymmetric, whose violation is two values that differ, which no comparison says where two distinct
+values compare equal (`1` and `1.0`). -/
+def ringTested : Verbalization.Ring → Bool
+  | .acyclic | .antisymmetric => false
+  | _ => true
+
+/-- The binary fact type k's facts in P, as a relation of its first value to its second. -/
+def ringRel (P : List Fact) (k : String) (x y : String) : Prop := (k, [x, y]) ∈ P
+
+/-- A ring constraint over k as Halpin states it of a population (7.3), the facts of k in P its relation R:
+irreflexive, no x R x; asymmetric, no y R x where x R y; antisymmetric, x = y where x R y and y R x; symmetric, y R x
+where x R y; intransitive, no x R z where x R y and y R z; transitive, x R z where x R y and y R z; acyclic, no x
+reaches itself through R; and reflexive, x R x of each x that plays either role. -/
+def ringHolds (P : List Fact) (k : String) : Verbalization.Ring → Prop
+  | .irreflexive => ∀ x, ¬ ringRel P k x x
+  | .asymmetric => ∀ x y, ringRel P k x y → ¬ ringRel P k y x
+  | .antisymmetric => ∀ x y, ringRel P k x y → ringRel P k y x → x = y
+  | .symmetric => ∀ x y, ringRel P k x y → ringRel P k y x
+  | .intransitive => ∀ x y z, ringRel P k x y → ringRel P k y z → ¬ ringRel P k x z
+  | .transitive => ∀ x y z, ringRel P k x y → ringRel P k y z → ringRel P k x z
+  | .acyclic => ∀ x, ¬ Relation.TransGen (ringRel P k) x x
+  | .reflexive => ∀ x, (∃ y, ringRel P k x y ∨ ringRel P k y x) → ringRel P k x x
+
+/-- What a ring constraint over k forbids or requires of the population P, as the facts at issue. A fact it forbids,
+which holds: of irreflexive, a fact of a value with itself; of asymmetric, a fact whose inverse holds; of antisymmetric,
+a fact of two values that differ whose inverse holds; of intransitive, x R z where x R y and y R z hold; of acyclic, a
+fact on a cycle. A fact it requires, which does not hold: of symmetric, the inverse of a fact; of transitive, x R z
+where x R y and y R z hold; of reflexive, x R x of each x that plays either role. -/
+def ringViol (P : List Fact) (k : String) : Verbalization.Ring → Fact → Prop
+  | .irreflexive, f => ∃ x, (k, [x, x]) ∈ P ∧ f = (k, [x, x])
+  | .asymmetric, f => ∃ x y, (k, [x, y]) ∈ P ∧ (k, [y, x]) ∈ P ∧ f = (k, [x, y])
+  | .symmetric, f => ∃ x y, (k, [x, y]) ∈ P ∧ (k, [y, x]) ∉ P ∧ f = (k, [y, x])
+  | .intransitive, f => ∃ x y z, (k, [x, y]) ∈ P ∧ (k, [y, z]) ∈ P ∧ (k, [x, z]) ∈ P ∧ f = (k, [x, z])
+  | .transitive, f => ∃ x y z, (k, [x, y]) ∈ P ∧ (k, [y, z]) ∈ P ∧ (k, [x, z]) ∉ P ∧ f = (k, [x, z])
+  | .reflexive, f => ∃ x, (∃ y, (k, [x, y]) ∈ P ∨ (k, [y, x]) ∈ P) ∧ (k, [x, x]) ∉ P ∧ f = (k, [x, x])
+  | .antisymmetric, f => ∃ x y, x ≠ y ∧ (k, [x, y]) ∈ P ∧ (k, [y, x]) ∈ P ∧ f = (k, [x, y])
+  | .acyclic, f => ∃ x y, (k, [x, y]) ∈ P ∧ Relation.TransGen (ringRel P k) y x ∧ f = (k, [x, y])
+
+private theorem transGen_head {r : String → String → Prop} {a c : String} (h : Relation.TransGen r a c) :
+    r a c ∨ ∃ b, r a b ∧ Relation.TransGen r b c := by
+  induction h with
+  | single h => exact .inl h
+  | tail _ hbc ih =>
+    rcases ih with h | ⟨b', h1, h2⟩
+    · exact .inr ⟨_, h, .single hbc⟩
+    · exact .inr ⟨b', h1, .tail h2 hbc⟩
+
+private theorem transGen_cons {r : String → String → Prop} {a b c : String} (hab : r a b)
+    (h : Relation.TransGen r b c) : Relation.TransGen r a c := by
+  induction h with
+  | single hbc => exact .tail (.single hab) hbc
+  | tail _ hcd ih => exact .tail ih hcd
+
+private theorem transGen_swap {r : String → String → Prop} {a b : String} (h : Relation.TransGen r a b) :
+    Relation.TransGen (fun x y => r y x) b a := by
+  induction h with
+  | single h => exact .single h
+  | tail _ hbc ih => exact transGen_cons (r := fun x y => r y x) hbc ih
+
+/-- A population passes a ring constraint's facts at issue, none answering, exactly where the constraint holds as
+Halpin states it. -/
+theorem ringHolds_iff {P : List Fact} {k : String} {rk : Verbalization.Ring} :
+    (∀ f, ¬ ringViol P k rk f) ↔ ringHolds P k rk := by
+  cases rk with
+  | irreflexive =>
+    exact ⟨fun h x hx => h _ ⟨x, hx, rfl⟩, fun h f ⟨x, hx, _⟩ => h x hx⟩
+  | asymmetric =>
+    exact ⟨fun h x y hxy hyx => h _ ⟨x, y, hxy, hyx, rfl⟩, fun h f ⟨x, y, hxy, hyx, _⟩ => h x y hxy hyx⟩
+  | antisymmetric =>
+    exact ⟨fun h x y hxy hyx => Classical.byContradiction fun hne => h _ ⟨x, y, hne, hxy, hyx, rfl⟩,
+      fun h f ⟨x, y, hne, hxy, hyx, _⟩ => hne (h x y hxy hyx)⟩
+  | symmetric =>
+    exact ⟨fun h x y hxy => Classical.byContradiction fun hn => h _ ⟨x, y, hxy, hn, rfl⟩,
+      fun h f ⟨x, y, hxy, hn, _⟩ => hn (h x y hxy)⟩
+  | intransitive =>
+    exact ⟨fun h x y z hxy hyz hxz => h _ ⟨x, y, z, hxy, hyz, hxz, rfl⟩,
+      fun h f ⟨x, y, z, hxy, hyz, hxz, _⟩ => h x y z hxy hyz hxz⟩
+  | transitive =>
+    exact ⟨fun h x y z hxy hyz => Classical.byContradiction fun hn => h _ ⟨x, y, z, hxy, hyz, hn, rfl⟩,
+      fun h f ⟨x, y, z, hxy, hyz, hn, _⟩ => hn (h x y z hxy hyz)⟩
+  | acyclic =>
+    refine ⟨fun h x hx => ?_, fun h f ⟨x, y, hxy, hyx, _⟩ => h x (transGen_cons hxy hyx)⟩
+    rcases transGen_head hx with hxx | ⟨b, hxb, hbx⟩
+    · exact h _ ⟨x, x, hxx, .single hxx, rfl⟩
+    · exact h _ ⟨x, b, hxb, hbx, rfl⟩
+  | reflexive =>
+    exact ⟨fun h x hp => Classical.byContradiction fun hn => h _ ⟨x, hp, hn, rfl⟩,
+      fun h f ⟨x, hp, hn, _⟩ => hn (h x hp)⟩
+
+private theorem sigma2 {p : String → String → Prop} : (∃ σ : Nat → String, p (σ 0) (σ 1)) ↔ ∃ x y, p x y :=
+  ⟨fun ⟨σ, h⟩ => ⟨_, _, h⟩, fun ⟨x, y, h⟩ => ⟨fun i => if i = 0 then x else y, by simpa using h⟩⟩
+
+private theorem sigma3 {p : String → String → String → Prop} :
+    (∃ σ : Nat → String, p (σ 0) (σ 1) (σ 2)) ↔ ∃ x y z, p x y z :=
+  ⟨fun ⟨σ, h⟩ => ⟨_, _, _, h⟩,
+    fun ⟨x, y, z, h⟩ => ⟨fun i => if i = 0 then x else if i = 1 then y else z, by simpa using h⟩⟩
+
+/-- A ring constraint's tests answer, over a population, the facts at issue its kind says. -/
+theorem mem_ringTests_derive {P : List Fact} {k : String} {rk : Verbalization.Ring} (ht : ringTested rk = true)
+    (f : Fact) : (∃ q ∈ ringTests k rk, f ∈ Join.derive P q) ↔ ringViol P k rk f := by
+  cases rk with
+  | irreflexive =>
+    simp only [ringTests, ringViol, List.mem_singleton, exists_eq_left]
+    rw [mem_derive_bound (said := [rleg k 0 0]) (denied := [])
+      ⟨by simp, by simp [rleg], by simp, (Join.safeB_iff _).mp rfl⟩ (by simp)]
+    simp only [List.mem_singleton, forall_eq, rleg, List.map_cons, List.map_nil, Join.ev,
+      false_imp_iff, implies_true, true_and, List.mem_nil_iff]
+    exact ⟨fun ⟨σ, h, e⟩ => ⟨σ 0, h, e⟩, fun ⟨x, h, e⟩ => ⟨fun _ => x, h, e⟩⟩
+  | asymmetric =>
+    simp only [ringTests, ringViol, List.mem_singleton, exists_eq_left]
+    rw [mem_derive_bound (said := [rleg k 0 1, rleg k 1 0]) (denied := [])
+      ⟨by simp, by simp [rleg], by simp, (Join.safeB_iff _).mp rfl⟩ (by simp)]
+    simp only [List.mem_cons, forall_eq_or_imp, rleg, List.map_cons, List.map_nil,
+      Join.ev, false_imp_iff, implies_true, true_and, List.mem_nil_iff, and_assoc]
+    exact sigma2 (p := fun x y => (k, [x, y]) ∈ P ∧ (k, [y, x]) ∈ P ∧ f = (k, [x, y]))
+  | symmetric =>
+    simp only [ringTests, ringViol, List.mem_singleton, exists_eq_left]
+    rw [mem_derive_bound (said := [rleg k 0 1]) (denied := [rleg k 1 0 true])
+      ⟨by simp, by simp [rleg], by simp [rleg], (Join.safeB_iff _).mp rfl⟩
+      (by intro l hl i hi; simp only [List.mem_singleton] at hl; subst hl
+          refine ⟨rleg k 0 1, by simp, ?_⟩; simp [rleg, Join.vars] at hi ⊢; omega)]
+    simp only [List.mem_singleton, forall_eq, rleg, List.map_cons, List.map_nil, Join.ev,
+      false_imp_iff, implies_true, true_and, List.mem_nil_iff]
+    exact sigma2 (p := fun x y => (k, [x, y]) ∈ P ∧ (k, [y, x]) ∉ P ∧ f = (k, [y, x]))
+  | intransitive =>
+    simp only [ringTests, ringViol, List.mem_singleton, exists_eq_left]
+    rw [mem_derive_bound (said := [rleg k 0 1, rleg k 1 2, rleg k 0 2]) (denied := [])
+      ⟨by simp, by simp [rleg], by simp, (Join.safeB_iff _).mp rfl⟩ (by simp)]
+    simp only [List.mem_cons, forall_eq_or_imp, rleg, List.map_cons, List.map_nil,
+      Join.ev, false_imp_iff, implies_true, true_and, List.mem_nil_iff, and_assoc]
+    exact sigma3 (p := fun x y z => (k, [x, y]) ∈ P ∧ (k, [y, z]) ∈ P ∧ (k, [x, z]) ∈ P ∧ f = (k, [x, z]))
+  | transitive =>
+    simp only [ringTests, ringViol, List.mem_singleton, exists_eq_left]
+    rw [mem_derive_bound (said := [rleg k 0 1, rleg k 1 2]) (denied := [rleg k 0 2 true])
+      ⟨by simp, by simp [rleg], by simp [rleg], (Join.safeB_iff _).mp rfl⟩
+      (by intro l hl i hi; simp only [List.mem_singleton] at hl; subst hl
+          simp only [rleg, Join.vars, List.filterMap_cons, List.filterMap_nil, List.mem_cons,
+            List.not_mem_nil, or_false] at hi
+          rcases hi with rfl | rfl
+          · exact ⟨rleg k 0 1, by simp, by simp [rleg, Join.vars]⟩
+          · exact ⟨rleg k 1 2, by simp, by simp [rleg, Join.vars]⟩)]
+    simp only [List.mem_cons, forall_eq_or_imp, rleg, List.map_cons, List.map_nil,
+      Join.ev, false_imp_iff, implies_true, true_and, List.mem_nil_iff, and_assoc]
+    exact sigma3 (p := fun x y z => (k, [x, y]) ∈ P ∧ (k, [y, z]) ∈ P ∧ (k, [x, z]) ∉ P ∧ f = (k, [x, z]))
+  | reflexive =>
+    have h1 := mem_derive_bound (P := P) (said := [rleg k 0 1]) (denied := [rleg k 0 0 true])
+      (q := { head := k, out := [.var 0, .var 0], legs := [rleg k 0 1, rleg k 0 0 true] })
+      ⟨by simp, by simp [rleg], by simp [rleg], (Join.safeB_iff _).mp rfl⟩
+      (by intro l hl i hi; simp only [List.mem_singleton] at hl; subst hl
+          refine ⟨rleg k 0 1, by simp, ?_⟩; simp [rleg, Join.vars] at hi ⊢; omega) f
+    have h2 := mem_derive_bound (P := P) (said := [rleg k 0 1]) (denied := [rleg k 1 1 true])
+      (q := { head := k, out := [.var 1, .var 1], legs := [rleg k 0 1, rleg k 1 1 true] })
+      ⟨by simp, by simp [rleg], by simp [rleg], (Join.safeB_iff _).mp rfl⟩
+      (by intro l hl i hi; simp only [List.mem_singleton] at hl; subst hl
+          refine ⟨rleg k 0 1, by simp, ?_⟩; simp [rleg, Join.vars] at hi ⊢; omega) f
+    simp only [ringTests, ringViol, List.mem_cons, List.not_mem_nil, or_false, exists_eq_or_imp, exists_eq_left]
+    rw [h1, h2]
+    simp only [List.mem_singleton, forall_eq, rleg, List.map_cons, List.map_nil, Join.ev,
+      false_imp_iff, implies_true, true_and, List.mem_nil_iff]
+    constructor
+    · rintro (⟨σ, h, hn, rfl⟩ | ⟨σ, h, hn, rfl⟩)
+      · exact ⟨σ 0, ⟨σ 1, .inl h⟩, hn, rfl⟩
+      · exact ⟨σ 1, ⟨σ 0, .inr h⟩, hn, rfl⟩
+    · rintro ⟨x, ⟨y, h | h⟩, hn, rfl⟩
+      · exact .inl ⟨fun i => if i = 0 then x else y, by simpa using h, by simpa using hn, by simp⟩
+      · exact .inr ⟨fun i => if i = 0 then y else x, by simpa using h, by simpa using hn, by simp⟩
+  | antisymmetric => simp [ringTested] at ht
+  | acyclic => simp [ringTested] at ht
+
+/-- The kinds no join tests compile to no test. -/
+theorem ringTests_untested {k : String} {rk : Verbalization.Ring} (h : ringTested rk = false) :
+    ringTests k rk = [] := by
+  cases rk <;> simp_all [ringTested, ringTests]
+
+/-- A ring constraint's tests, of a kind a join tests, answer, as the core checks a test over a population beside the
+schema's literal relations (denialViol), the facts at issue its kind says over that population (ringViol). -/
+theorem mem_ringTests {P lits : List Fact} {k : String} {rk : Verbalization.Ring} (ht : ringTested rk = true)
+    (f : Fact) : (∃ q ∈ ringTests k rk, f ∈ denialViol P lits q) ↔ ringViol (withLits lits P) k rk f :=
+  mem_ringTests_derive ht f
+
+/-- A fact of the binary fact type k as its inverse reading says it: its two values swapped. -/
+def inverseOf (k : String) (f : Fact) : Fact := if f.1 = k then (f.1, f.2.reverse) else f
+
+theorem inverseOf_pair (k x y : String) : inverseOf k (k, [x, y]) = (k, [y, x]) := by simp [inverseOf]
+
+theorem inverseOf_inverseOf (k : String) (f : Fact) : inverseOf k (inverseOf k f) = f := by
+  obtain ⟨a, b⟩ := f
+  unfold inverseOf
+  by_cases h : a = k <;> simp [h]
+
+theorem mem_map_inverseOf {P : List Fact} {k x y : String} : (k, [x, y]) ∈ P.map (inverseOf k) ↔ (k, [y, x]) ∈ P := by
+  constructor
+  · intro h
+    obtain ⟨g, hg, he⟩ := List.mem_map.mp h
+    have := congrArg (inverseOf k) he
+    rw [inverseOf_inverseOf, inverseOf_pair] at this
+    exact this ▸ hg
+  · intro h
+    exact List.mem_map.mpr ⟨_, h, inverseOf_pair k y x⟩
+
+/-- A ring constraint said in the inverse reading of k is the same constraint: over the population as the inverse
+reading reads it, its violations are the facts at issue over the population, each as the inverse reading says it. -/
+theorem ringViol_inverse {P : List Fact} {k : String} {rk : Verbalization.Ring} (f : Fact) :
+    ringViol (P.map (inverseOf k)) k rk f ↔ ringViol P k rk (inverseOf k f) := by
+  cases rk with
+  | irreflexive =>
+    simp only [ringViol, mem_map_inverseOf]
+    constructor
+    · rintro ⟨x, h, rfl⟩; exact ⟨x, h, inverseOf_pair k x x⟩
+    · rintro ⟨x, h, e⟩
+      refine ⟨x, h, ?_⟩
+      have := congrArg (inverseOf k) e
+      rwa [inverseOf_inverseOf, inverseOf_pair] at this
+  | asymmetric =>
+    simp only [ringViol, mem_map_inverseOf]
+    constructor
+    · rintro ⟨x, y, h1, h2, rfl⟩; exact ⟨y, x, h1, h2, inverseOf_pair k x y⟩
+    · rintro ⟨x, y, h1, h2, e⟩
+      refine ⟨y, x, h1, h2, ?_⟩
+      have := congrArg (inverseOf k) e
+      rwa [inverseOf_inverseOf, inverseOf_pair] at this
+  | symmetric =>
+    simp only [ringViol, mem_map_inverseOf]
+    constructor
+    · rintro ⟨x, y, h1, h2, rfl⟩; exact ⟨y, x, h1, h2, inverseOf_pair k y x⟩
+    · rintro ⟨x, y, h1, h2, e⟩
+      refine ⟨y, x, h1, h2, ?_⟩
+      have := congrArg (inverseOf k) e
+      rwa [inverseOf_inverseOf, inverseOf_pair] at this
+  | intransitive =>
+    simp only [ringViol, mem_map_inverseOf]
+    constructor
+    · rintro ⟨x, y, z, h1, h2, h3, rfl⟩; exact ⟨z, y, x, h2, h1, h3, inverseOf_pair k x z⟩
+    · rintro ⟨x, y, z, h1, h2, h3, e⟩
+      refine ⟨z, y, x, h2, h1, h3, ?_⟩
+      have := congrArg (inverseOf k) e
+      rwa [inverseOf_inverseOf, inverseOf_pair] at this
+  | transitive =>
+    simp only [ringViol, mem_map_inverseOf]
+    constructor
+    · rintro ⟨x, y, z, h1, h2, h3, rfl⟩; exact ⟨z, y, x, h2, h1, h3, inverseOf_pair k x z⟩
+    · rintro ⟨x, y, z, h1, h2, h3, e⟩
+      refine ⟨z, y, x, h2, h1, h3, ?_⟩
+      have := congrArg (inverseOf k) e
+      rwa [inverseOf_inverseOf, inverseOf_pair] at this
+  | reflexive =>
+    simp only [ringViol, mem_map_inverseOf]
+    constructor
+    · rintro ⟨x, ⟨y, h | h⟩, hn, rfl⟩
+      · exact ⟨x, ⟨y, .inr h⟩, hn, inverseOf_pair k x x⟩
+      · exact ⟨x, ⟨y, .inl h⟩, hn, inverseOf_pair k x x⟩
+    · rintro ⟨x, ⟨y, h | h⟩, hn, e⟩
+      all_goals
+        refine ⟨x, ⟨y, ?_⟩, hn, ?_⟩
+        · first | exact .inr h | exact .inl h
+        · have := congrArg (inverseOf k) e
+          rwa [inverseOf_inverseOf, inverseOf_pair] at this
+  | antisymmetric =>
+    simp only [ringViol, mem_map_inverseOf]
+    constructor
+    · rintro ⟨x, y, hne, h1, h2, rfl⟩; exact ⟨y, x, Ne.symm hne, h1, h2, inverseOf_pair k x y⟩
+    · rintro ⟨x, y, hne, h1, h2, e⟩
+      refine ⟨y, x, Ne.symm hne, h1, h2, ?_⟩
+      have := congrArg (inverseOf k) e
+      rwa [inverseOf_inverseOf, inverseOf_pair] at this
+  | acyclic =>
+    have hr : ringRel (P.map (inverseOf k)) k = fun a b => ringRel P k b a :=
+      funext fun a => funext fun b => propext mem_map_inverseOf
+    simp only [ringViol, mem_map_inverseOf, hr]
+    constructor
+    · rintro ⟨x, y, h1, h2, rfl⟩; exact ⟨y, x, h1, transGen_swap h2, inverseOf_pair k x y⟩
+    · rintro ⟨x, y, h1, h2, e⟩
+      refine ⟨y, x, h1, transGen_swap (r := ringRel P k) h2, ?_⟩
+      have := congrArg (inverseOf k) e
+      rwa [inverseOf_inverseOf, inverseOf_pair] at this
+
+/-- The inverse reading is the alternate a ring is declared with: its placement reads a fact's two values swapped
+(permOf_ring), as inverseOf does. -/
+theorem inverseOf_alt {prim alt : BReading} {a : Words} {p q : List Nat} (hn : Join.nounsOf alt = [a, a])
+    (h : Join.permOf prim alt = some (p, q)) (k x y : String) :
+    inverseOf k (k, [x, y]) = (k, Join.toAlt p [x, y]) := by
+  rw [permOf_ring hn h]
+  simp [inverseOf, Join.toAlt]
+
+/-- A ring constraint's tests each list their said legs first, and their said legs bind every variable their
+consequent reads. -/
+theorem ringTests_testWF {k : String} {rk : Verbalization.Ring} {q : Join.JRule} (h : q ∈ ringTests k rk) :
+    Join.saidFirst q.legs = q.legs ∧ Join.Safe { q with legs := q.legs.filter (!·.neg) } := by
+  cases rk <;> simp only [ringTests, List.mem_cons, List.not_mem_nil, or_false] at h
+  all_goals first
+    | (subst h; exact ⟨rfl, (Join.safeB_iff _).mp rfl⟩)
+    | (rcases h with rfl | rfl <;> exact ⟨rfl, (Join.safeB_iff _).mp rfl⟩)
+
+/-- The tests a ring sentence compiles to: where its reading is binary, has one noun at both roles, and names a fact
+type, as the reading the fact type is declared in or as an alternate, the tests of its kind over that fact type, derived
+or asserted. -/
+def ringOf (objs : List Verbalization.Obj) : Verbalization.Obj → List Join.JRule
+  | .ring rk r =>
+    match r.mids, Join.resolve objs r with
+    | [m], some (k, _) => if m.2.2 == r.head then ringTests k rk else []
+    | _, _ => []
+  | _ => []
+
+/-- The schema's ring tests are the ring sentences': each, where its reading is binary with one noun twice and names a
+fact type, tests that fact type as its kind says. -/
+theorem mem_ringOf {objs : List Verbalization.Obj} {t : Join.JRule} :
+    t ∈ objs.flatMap (ringOf objs) ↔ ∃ rk r m k pq, Verbalization.Obj.ring rk r ∈ objs ∧ r.mids = [m] ∧
+      m.2.2 = r.head ∧ Join.resolve objs r = some (k, pq) ∧ t ∈ ringTests k rk := by
+  simp only [List.mem_flatMap]
+  constructor
+  · rintro ⟨o, ho, ht⟩
+    unfold ringOf at ht
+    split at ht
+    · rename_i rk r
+      split at ht
+      · rename_i m k pq hm hres
+        split at ht
+        · rename_i hc
+          exact ⟨rk, r, m, k, pq, ho, hm, beq_iff_eq.mp hc, hres, ht⟩
+        · cases ht
+      · cases ht
+    · cases ht
+  · rintro ⟨rk, r, m, k, pq, ho, hm, he, hres, ht⟩
+    refine ⟨_, ho, ?_⟩
+    simp only [ringOf, hm, hres, he, beq_self_eq_true, ↓reduceIte]
+    exact ht
+
 /-- The schema the objects parsed say. -/
 def schemaOf (objs : List Verbalization.Obj) : CSchema where
   ucs := objs.flatMap (ucOf objs)
   mcs := objs.flatMap (mcOf objs)
   rules := keepFixed (unfixedIn (declsOf objs)) (objs.flatMap (ruleOf objs))
-  tests := objs.flatMap (testsOf objs) ++ valTestsOfV (played objs) (valsOf objs)
+  tests := objs.flatMap (testsOf objs) ++ valTestsOfV (played objs) (valsOf objs) ++
+    (objs.flatMap (ringOf objs)).eraseDups
   lits := litsOfV (valsOf objs)
 
 /-- The schema's uniqueness constraints are the sentences': a uniqueness sentence's, where its reading names a fact
@@ -1651,10 +2039,13 @@ theorem mem_tests {objs : List Verbalization.Obj} {t : Join.JRule} :
       (∃ i c as b r, Verbalization.Obj.drule i c as ∈ objs ∧ Join.jruleOf objs (.drule i c as) = some (b, r) ∧
         assertedOnly objs c.r = true ∧ factLegs r = true ∧
           ((testable r = true ∧ t = testOfJ r) ∨ (i = true ∧ t ∈ converseTests r))) ∨
-      ∃ n vs k j, Verbalization.Obj.values n vs ∈ objs ∧ vs ≠ [] ∧ agreed (valsOf objs) n vs = true ∧
-        (k, j) ∈ played objs n ∧ t = valTest (valKey n) k j := by
-  show t ∈ objs.flatMap (testsOf objs) ++ valTestsOfV (played objs) (valsOf objs) ↔ _
-  rw [List.mem_append, mem_testsOf, mem_valTestsOfV]
+      (∃ n vs k j, Verbalization.Obj.values n vs ∈ objs ∧ vs ≠ [] ∧ agreed (valsOf objs) n vs = true ∧
+        (k, j) ∈ played objs n ∧ t = valTest (valKey n) k j) ∨
+      ∃ rk r m k pq, Verbalization.Obj.ring rk r ∈ objs ∧ r.mids = [m] ∧ m.2.2 = r.head ∧
+        Join.resolve objs r = some (k, pq) ∧ t ∈ ringTests k rk := by
+  show t ∈ objs.flatMap (testsOf objs) ++ valTestsOfV (played objs) (valsOf objs) ++
+    (objs.flatMap (ringOf objs)).eraseDups ↔ _
+  rw [List.mem_append, List.mem_append, mem_testsOf, mem_valTestsOfV, List.mem_eraseDups, mem_ringOf, or_assoc]
 
 /-- The schema's literal facts are the value constraints': one fact of the relation of a compiled value sentence's noun
 for each value it lists. -/
@@ -1830,6 +2221,19 @@ def testsOfD (ds : List BReading) (as : List (BReading × BReading)) (dk : List 
     | none => []
   | _ => []
 
+/-- ringOf over the declared readings and the alternates, each listed once. -/
+def ringOfD (ds : List BReading) (as : List (BReading × BReading)) : Verbalization.Obj → List Join.JRule
+  | .ring rk r =>
+    match r.mids, resolveIn ds as r with
+    | [m], some (k, _) => if m.2.2 == r.head then ringTests k rk else []
+    | _, _ => []
+  | _ => []
+
+theorem ringOfD_eq (objs : List Verbalization.Obj) :
+    ringOfD (declared objs) (altsOf objs) = ringOf objs := by
+  funext o
+  cases o <;> rfl
+
 /-- The schema the objects parsed say, with the declared readings, the alternates, the declarations and the role table
 each computed once. -/
 def schemaOfFast (objs : List Verbalization.Obj) : CSchema :=
@@ -1839,7 +2243,8 @@ def schemaOfFast (objs : List Verbalization.Obj) : CSchema :=
   let rt := roleTable ds objs
   { ucs := objs.flatMap (ucOfD ds as), mcs := objs.flatMap (mcOfD ds as (playedIn rt)),
     rules := keepFixed (unfixedIn dk) (objs.flatMap (ruleOfD ds as dk objs)),
-    tests := objs.flatMap (testsOfD ds as dk objs) ++ valTestsOfV (playedIn rt) (valsOf objs),
+    tests := objs.flatMap (testsOfD ds as dk objs) ++ valTestsOfV (playedIn rt) (valsOf objs) ++
+      (objs.flatMap (ringOfD ds as)).eraseDups,
     lits := litsOfV (valsOf objs) }
 
 theorem schemaOfFast_eq (objs : List Verbalization.Obj) : schemaOfFast objs = schemaOf objs := by
@@ -1859,7 +2264,7 @@ theorem schemaOfFast_eq (objs : List Verbalization.Obj) : schemaOfFast objs = sc
   have hp : playedIn (roleTable (declared objs) objs) = played objs := funext fun a => (played_eq objs a).symm
   rw [hd] at hr ht
   rw [hp] at hm
-  simp only [schemaOfFast, schemaOf, hu, hm, hr, ht, hd, hp]
+  simp only [schemaOfFast, schemaOf, hu, hm, hr, ht, hd, hp, ringOfD_eq]
 
 theorem rolesOfR_lt (objs : List Verbalization.Obj) (a : Words) (r : BReading) :
     ∀ fp ∈ rolesOfR objs a r, fp.2 < 2 := by
@@ -1932,11 +2337,13 @@ theorem schemaOf_joins (objs : List Verbalization.Obj) : JoinsWF (schemaOf objs)
   · rcases mem_ruleOf.mp (mem_keepFixed hr) with ⟨_, _, _, _, _, hc⟩ | ⟨_, _, _, _, _, hj, _⟩
     · exact Join.saidFirst_said (chainRule_said hc)
     · exact jruleOf_saidFirst hj
-  · rcases mem_tests.mp hq with ⟨_, _, _, _, r, _, hj, _, _, ⟨ht, rfl⟩ | ⟨_, hm⟩⟩ | ⟨_, _, k, j, _, _, _, _, rfl⟩
+  · rcases mem_tests.mp hq with ⟨_, _, _, _, r, _, hj, _, _, ⟨ht, rfl⟩ | ⟨_, hm⟩⟩ | ⟨_, _, k, j, _, _, _, _, rfl⟩ |
+      ⟨_, _, _, _, _, _, _, _, _, hm⟩
     · exact saidFirst_testWF (testOfJ_saidFirst (jruleOf_saidFirst hj) ht)
     · obtain ⟨_, _, h⟩ := converse_saidFirst hm
       exact saidFirst_testWF h
     · exact saidFirst_testWF (valTest_saidFirst _ k j)
+    · exact ringTests_testWF hm
 
 /-- The objects' schema population is accepted, and read back as their schema. -/
 theorem readC?_schemaOf (objs : List Verbalization.Obj) :

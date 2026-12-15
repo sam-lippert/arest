@@ -17,6 +17,8 @@ not bind), or an "iff". The lexer is not proved: it is the boundary between a fi
                                   concludes or a sentence declares derived: its consequent's reading, then each such
                                   denied reading
   CENSUS_DUMP=values ...          also prints each noun whose value sentences list different values, as a VALUES line
+  CENSUS_DUMP=rings ...           also prints each ring sentence's kind, how many tests it compiles to, and its
+                                  reading, as a RING line
   CENSUS_EMIT=<file> ...          also writes the schema's create, closing (Core.createWV), as the DEF app:create, and
                                   the DEF test:app_create_empty, which holds a host to Core.createWSpec over the empty
                                   population and input
@@ -441,8 +443,29 @@ def main (args : List String) : IO UInt32 := do
   let vals := Core.valsOf objs.toList
   let pl := Core.playedIn (Core.roleTable ds objs.toList)
   let vt := Core.valTestsOfV pl vals
+  let rings := objs.toList.filter fun o => match o with | .ring .. => true | _ => false
+  let rt := (rings.flatMap (Core.ringOfD ds as)).eraseDups
   IO.println (s!"the core's membership tests: {fw.length} of rules whose consequent is declared asserted only, " ++
-    s!"{sch.tests.length - fw.length - vt.length} of an equality's converse, {vt.length} of a value constraint")
+    s!"{sch.tests.length - fw.length - vt.length - rt.length} of an equality's converse, " ++
+    s!"{vt.length} of a value constraint, {rt.length} of a ring constraint, a test two sentences give counted once")
+  let ringKind : Verbalization.Ring → String := fun
+    | .irreflexive => "irreflexive" | .asymmetric => "asymmetric" | .antisymmetric => "antisymmetric"
+    | .symmetric => "symmetric" | .intransitive => "intransitive" | .transitive => "transitive"
+    | .acyclic => "acyclic" | .reflexive => "reflexive"
+  let tested := rings.filter fun o => !(Core.ringOfD ds as o).isEmpty
+  let byKind := fun (os : List Verbalization.Obj) =>
+    let ks := os.map fun o => match o with | .ring k _ => ringKind k | _ => ""
+    ks.eraseDups.map fun k => (k, (ks.filter (· == k)).length)
+  let kindTested := fun (o : Verbalization.Obj) => match o with | .ring k _ => Core.ringTested k | _ => false
+  let untested := rings.filter fun o => (Core.ringOfD ds as o).isEmpty
+  IO.println (s!"ring constraints testing a fact type: {tested.length} of {rings.length}; " ++
+    s!"of a kind no join tests: {byKind (untested.filter (!kindTested ·))}; " ++
+    s!"in a reading not binary of one noun or naming no fact type: {byKind (untested.filter kindTested)}")
+  if dump == some "rings" then
+    for o in rings do
+      match o with
+      | .ring k r => IO.println s!"RING\t{ringKind k}\t{(Core.ringOfD ds as o).length}\t{" ".intercalate r.words}"
+      | _ => pure ()
   let dis := ((vals.filter fun p => !Core.agreed vals p.1 p.2).map (·.1)).eraseDups
   IO.println s!"nouns whose value sentences list different values, their value constraints left out: {dis.length}"
   let vn := ((Core.valsAgreed vals).map (·.1)).eraseDups

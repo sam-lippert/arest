@@ -188,11 +188,13 @@ What is stated here of a result is not always all of it:
     population, and an external uniqueness is a count over a join. A denied leg reads a fact's absence as its falsity,
     Definition 3's closed world. The schema the readings give holds as tests the subset and equality constraints of the
     shapes Core.Readings lists whose consequent's fact type is declared asserted only, and the value constraints' tests
-    of the roles of asserted binary fact types, of nouns whose value sentences list a value and agree, and no other
-    membership test a sentence states (schemaOf, mem_tests), and a schema's create checks its tests over the population
-    beside the literal relations its value constraints state, the population's facts of those relations' fact types not
-    read (mem_lits, mem_valTest, withLits); no other count is checked, and Definition 6's deontic reading, a violation
-    that warns and commits, is not stated.
+    of the roles of asserted binary fact types, of nouns whose value sentences list a value and agree, the tests of the
+    irreflexive, asymmetric, symmetric, intransitive, transitive and reflexive ring constraints said in a binary reading
+    of one noun that names a fact type, which answer no fact exactly where the constraint holds as Halpin states it
+    (mem_ringTests, ringHolds_iff, ringViol_inverse), and no other membership test a sentence states (schemaOf,
+    mem_tests), and a schema's create checks its tests over the population beside the literal relations its value
+    constraints state, the population's facts of those relations' fact types not read (mem_lits, mem_valTest, withLits);
+    no other count is checked, and Definition 6's deontic reading, a violation that warns and commits, is not stated.
   Corollary 1 is stated of the denial condition, which is stricter than stratification: a schema whose rules deny a fact
     type a rule of a lower stratum derives is stratified, and refused, since closing every rule at once need not give
     its stratified model; Lemma 1 over strata of any number is LambdaHost.Finiteness's.
@@ -360,9 +362,15 @@ polarity and with each comparison's complement (mem_converseTests, mem_tests); o
 value and whose noun's value sentences all list the same values (agreed_iff) it holds a literal relation named by the
 noun, one fact of it for each value (valKey, mem_lits), and a test of each role an asserted binary fact type gives
 the noun, which answers each fact of two values of the fact type whose value at the role is no fact of the relation
-(mem_valTest, mem_played); and it holds nothing else. It is written as a schema population accepted as that schema,
-and is the schema computed once over the corpus (schemaOfFast), the one the census writes app:create from, so the
-results below hold of the app it compiles to. -/
+(mem_valTest, mem_played); of each irreflexive, asymmetric, symmetric, intransitive, transitive or reflexive ring
+sentence said in a binary reading that has one noun at both roles and names a fact type, it holds the tests of its
+kind over that fact type (mem_tests), which answer the facts at issue the kind says, each a fact it forbids, which
+holds, or one it requires, which does not (ringViol, mem_ringTests), none exactly where the constraint holds as
+Halpin states it (ringHolds, ringHolds_iff), and the same constraint where it is said in the inverse reading, whose
+placement reads a fact's two values swapped (ringViol_inverse, inverseOf_alt); of an acyclic or antisymmetric one,
+which no join tests, it holds no test (ringTests_untested); and it holds nothing else. It is written as a schema
+population accepted as that schema, and is the schema computed once over the corpus (schemaOfFast), the one the
+census writes app:create from, so the results below hold of the app it compiles to. -/
 def ReadingsCanonical (Sg : Segmenter) : Prop :=
   (∀ r : List Verbalization.Tok, Verbalization.Admitted Sg r →
     (Verbalization.parse Sg r).isSome ∧
@@ -544,14 +552,24 @@ def ReadingsCanonical (Sg : Segmenter) : Prop :=
   (∀ (P lits : List Fact) (key k : String) (j : Nat), j < 2 → ∀ f : Fact,
     f ∈ denialViol P lits (valTest key k j) ↔
       ∃ x y, (k, [x, y]) ∈ withLits lits P ∧ (key, [[x, y].getD j ""]) ∉ withLits lits P ∧ f = (k, [x, y])) ∧
+  (∀ (P lits : List Fact) (k : String) (rk : Verbalization.Ring), ringTested rk = true → ∀ f : Fact,
+    (∃ q ∈ ringTests k rk, f ∈ denialViol P lits q) ↔ ringViol (withLits lits P) k rk f) ∧
+  (∀ (k : String) (rk : Verbalization.Ring), ringTested rk = false → ringTests k rk = []) ∧
+  (∀ (P : List Fact) (k : String) (rk : Verbalization.Ring), (∀ f, ¬ ringViol P k rk f) ↔ ringHolds P k rk) ∧
+  (∀ (P : List Fact) (k : String) (rk : Verbalization.Ring) (f : Fact),
+    ringViol (P.map (inverseOf k)) k rk f ↔ ringViol P k rk (inverseOf k f)) ∧
+  (∀ (prim alt : Verbalization.BReading) (a : Verbalization.Words) (p q : List Nat), Join.nounsOf alt = [a, a] →
+    Join.permOf prim alt = some (p, q) → ∀ k x y, inverseOf k (k, [x, y]) = (k, Join.toAlt p [x, y])) ∧
   ∀ objs : List Verbalization.Obj,
     readC? (describeC (schemaOf objs)) = some (schemaOf objs) ∧ schemaOfFast objs = schemaOf objs ∧
     (∀ t, t ∈ (schemaOf objs).tests ↔
       (∃ i c as b r, Verbalization.Obj.drule i c as ∈ objs ∧ Join.jruleOf objs (.drule i c as) = some (b, r) ∧
         assertedOnly objs c.r = true ∧ factLegs r = true ∧
           ((testable r = true ∧ t = testOfJ r) ∨ (i = true ∧ t ∈ converseTests r))) ∨
-      ∃ n vs k j, Verbalization.Obj.values n vs ∈ objs ∧ vs ≠ [] ∧ agreed (valsOf objs) n vs = true ∧
-        (k, j) ∈ played objs n ∧ t = valTest (valKey n) k j) ∧
+      (∃ n vs k j, Verbalization.Obj.values n vs ∈ objs ∧ vs ≠ [] ∧ agreed (valsOf objs) n vs = true ∧
+        (k, j) ∈ played objs n ∧ t = valTest (valKey n) k j) ∨
+      ∃ rk r m k pq, Verbalization.Obj.ring rk r ∈ objs ∧ r.mids = [m] ∧ m.2.2 = r.head ∧
+        Join.resolve objs r = some (k, pq) ∧ t ∈ ringTests k rk) ∧
     (∀ f, f ∈ (schemaOf objs).lits ↔ ∃ n vs v, Verbalization.Obj.values n vs ∈ objs ∧
       agreed (valsOf objs) n vs = true ∧ v ∈ vs ∧ f = (valKey n, [v])) ∧
     (∀ n vs, agreed (valsOf objs) n vs = true ↔
@@ -679,12 +697,12 @@ violations, over the population beside the literal relations the schema states, 
 said legs first and every variable of its consequent and comparisons occurring in a said one: those under which its said
 legs are facts, no assignment agreeing on their variables makes a denied leg a fact, and its comparisons hold
 (Core.mem_denialViol). The test of a target and the test of the opposite polarity together leave exactly the source's
-bindings (Core.polarity_split), as a subset and an exclusion, or a symmetric and an asymmetric ring constraint, do. The
-app's validation is the two families': no count is offended and no membership test's join answers a binding over the
-population beside the schema's literal relations (Core.validSpec_families, Core.withLits). Every test of a schema
-whose joins are as a reader reads them (JoinsWF), so of every schema a population is accepted as or admission admits,
-lists its said legs first and binds in them every variable it reads (Core.joinsWF_saidFirst), and a said-first test
-answers the same bindings whatever the order of its said legs and of its denied legs (Core.derive_perm). -/
+bindings (Core.polarity_split), as a subset and an exclusion do. The app's validation is the two families': no count is
+offended and no membership test's join answers a binding over the population beside the schema's literal relations
+(Core.validSpec_families, Core.withLits). Every test of a schema whose joins are as a reader reads them (JoinsWF), so of
+every schema a population is accepted as or admission admits, lists its said legs first and binds in them every variable
+it reads (Core.joinsWF_saidFirst), and a said-first test answers the same bindings whatever the order of its said legs
+and of its denied legs (Core.derive_perm). -/
 def ConstraintFamilies : Prop :=
   (∀ (ks : List Nat) (v : List String), keyAt ks v = ks.mapM fun k => v[k]?) ∧
   (∀ (P : List Fact) (src : List (String × List Nat)) (k : List String),
@@ -734,13 +752,14 @@ nouns are not its reading's, and a rule whose consequent is not declared derived
 not run, or that denies a fact type a sentence declares derived. A bound rule whose consequent's fact type is declared
 asserted only gives the schema its test instead, and an equality its converse's tests besides, where the core checks
 them, and a value sentence that lists a value, where its noun's value sentences agree, the literal relation it states
-and a test of each role of an asserted binary fact type its noun plays; and the schema holds only the constraints,
-rules, tests and literal relations the sentences give it, the sentences Core.Readings lists as not compiled giving it
-nothing. A schema is facts, and every well-formed one whose rules meet the denial condition is accepted as itself.
-Definition 2's two families are stated with their violations, the schema's uniqueness and mandatory constraints among
-the counts. Of Lemma 1's hypotheses of the rules, stratification is asked as the denial condition, a query the mu
-answers, and the others hold by construction (Corollary 1). A change, the procedure run again over a running app, is an
-extension, which admission checks and, admitted, is an accepted schema again (Corollary 6). -/
+and a test of each role of an asserted binary fact type its noun plays, and a ring sentence of a kind a join tests, said
+in a binary reading of one noun that names a fact type, its kind's tests of that fact type; and the schema holds only
+the constraints, rules, tests and literal relations the sentences give it, the sentences Core.Readings lists as not
+compiled giving it nothing. A schema is facts, and every well-formed one whose rules meet the denial condition is
+accepted as itself. Definition 2's two families are stated with their violations, the schema's uniqueness and mandatory
+constraints among the counts. Of Lemma 1's hypotheses of the rules, stratification is asked as the denial condition, a
+query the mu answers, and the others hold by construction (Corollary 1). A change, the procedure run again over a
+running app, is an extension, which admission checks and, admitted, is an accepted schema again (Corollary 6). -/
 def DesignedByCSDP (reg : Reg) : Prop :=
   (∀ Sg, ReadingsCanonical Sg) ∧ SchemaIsFacts ∧ ConstraintFamilies ∧ HypothesesQueried reg ∧
     ∀ (Q : List Fact) (S : CSchema), readC? Q = some S → ExtensionClosed reg S
@@ -1287,6 +1306,8 @@ theorem readingsCanonical (Sg : Segmenter) : ReadingsCanonical Sg :=
     fun _ => uniqQ_iff, fun _ => mandQ_iff, fun _ _ _ => chain_iff, fun _ => roundJoin_iff,
     fun _ _ => mem_saidVars, fun _ _ => rfl, fun _ => rfl, fun _ => factLegs_iff, fun _ => testable_iff,
     fun _ _ hs ht f => mem_testOfJ hs ht f, fun _ _ => mem_converseTests, fun _ _ _ _ _ hj f => mem_valTest hj f,
+    fun _ _ _ _ ht f => mem_ringTests ht f, fun _ _ h => ringTests_untested h,
+    fun _ _ _ => ringHolds_iff, fun _ _ _ f => ringViol_inverse f, fun _ _ _ _ _ hn h k x y => inverseOf_alt hn h k x y,
     fun objs => ⟨readC?_schemaOf objs, schemaOfFast_eq objs, fun _ => mem_tests, fun _ => mem_lits,
       fun _ _ => agreed_iff,
       fun _ _ _ _ _ h => jruleOf_saidFirst h, fun _ => mem_ucs, fun _ => mem_mcs,

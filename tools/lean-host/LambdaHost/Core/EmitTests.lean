@@ -1,6 +1,7 @@
 import LambdaHost.Core.Emit
 import LambdaHost.Core.UCInc
 import LambdaHost.Core.Close
+import LambdaHost.Core.Readings
 /-
 Writes lambda tests holding each host to evF on the core's compiled forms, over every population of two binary fact
 types p and q drawn from a small candidate set: each compiled uniqueness constraint, its verdict over the population and
@@ -11,9 +12,14 @@ schema with all three (two rounds, an iteration the host runs as a counted WHILE
 comparison operator over every pair from a list of numerals and texts (core_cmp), and create closing by WHILE
 (Core.Close.createWV) over that schema, over one whose rules close p transitively, so the loop runs as many rounds as
 the closure needs, over one with a value constraint, its input holding facts of the literal relation's fact type, which
-do not add to the relation (core_createv), and over chains and populations where a round derives a fact in more than one
-way (core_closex), so the round keeps once each fact the population lacks; those cases expect createWSpec, the
-specification itself. Run with the output path as AREST_CORE_TESTS:
+do not add to the relation (core_createv), over one with the tests of a ring constraint of each kind a join tests
+(core_ringirreflexive, core_ringasymmetric, core_ringsymmetric, core_ringintransitive, core_ringtransitive,
+core_ringreflexive), over the closure with an irreflexive ring constraint over the fact type it derives
+(core_closex_cycle, core_closex_chain3irr), over the tests of a transitive and of an intransitive ring constraint on
+chains of three values (core_closex_transchain, core_closex_transclosed, core_closex_intranschain,
+core_closex_intransopen), and over chains and populations where a round derives a fact in more than one way
+(core_closex), so the round keeps once each fact the population lacks; those cases expect createWSpec, the specification
+itself. Run with the output path as AREST_CORE_TESTS:
 
   AREST_CORE_TESTS=<file> lake env lean LambdaHost/Core/EmitTests.lean
 
@@ -79,6 +85,16 @@ def valued : CSchema where
   tests := [{ head := "q", out := [.var 0, .var 1], legs := [⟨"q", [.var 0, .var 1], false⟩, ⟨"v", [.var 1], true⟩] }]
   lits := [("v", ["a"])]
 
+/-- The tests of a ring constraint of kind rk over p (Core.ringTests). -/
+def ringed (rk : Verbalization.Ring) : CSchema where
+  ucs := []
+  mcs := []
+  rules := []
+  tests := ringTests "p" rk
+
+/-- p's transitive closure r, irreflexive: a ring constraint over a fact type the rules derive. -/
+def closureIrr : CSchema := { closure with tests := ringTests "r" .irreflexive }
+
 /-- A chain of n edges of p. -/
 def chainPop (n : Nat) : List Fact := (List.range n).map fun i => ("p", [toString i, toString (i + 1)])
 
@@ -86,12 +102,18 @@ def chainPop (n : Nat) : List Fact := (List.range n).map fun i => ("p", [toStrin
 def diamond : List Fact := [("p", ["a", "b"]), ("p", ["a", "c"]), ("p", ["b", "d"]), ("p", ["c", "d"])]
 
 /-- Closing cases no population of the candidates reaches: chains, closed by a rule that extends a path by one edge a
-round (as many rounds as the chain has edges) and by one that joins two paths, and populations where a round derives a
-fact the population lacks in more than one way. -/
+round (as many rounds as the chain has edges) and by one that joins two paths; populations where a round derives a fact
+the population lacks in more than one way; and chains under a ring constraint, the closure's irreflexive one and a
+transitive and an intransitive one over p. -/
 def xcases : List (String × CSchema × List Fact) :=
   [("diamond", closure, diamond), ("diamond2", closure2, diamond)] ++
     [1, 2, 3, 5, 8].map (fun n => (s!"chain{n}", closure, chainPop n)) ++
-    [2, 4, 8].map (fun n => (s!"chain{n}r", closure2, chainPop n))
+    [2, 4, 8].map (fun n => (s!"chain{n}r", closure2, chainPop n)) ++
+    [("cycle", closureIrr, chainPop 2 ++ [("p", ["2", "0"])]), ("chain3irr", closureIrr, chainPop 3)] ++
+    [("transchain", ringed .transitive, chainPop 2),
+      ("transclosed", ringed .transitive, chainPop 2 ++ [("p", ["0", "2"])]),
+      ("intranschain", ringed .intransitive, chainPop 2 ++ [("p", ["0", "2"])]),
+      ("intransopen", ringed .intransitive, chainPop 2)]
 
 /-- A lambda test that the host answers createWV over ⟨P, I⟩ as createWSpec says. -/
 def emitCreateW (name : String) (S : CSchema) (P I : List Fact) : String :=
@@ -123,7 +145,11 @@ def kinds : List (String × (List Fact → Option (Form × Obj))) := [
 def wkinds : List (String × CSchema × (List Fact → List Fact × List Fact)) := [
   ("createw", schema, fun P => (P.filter (·.1 == "p"), P.filter (·.1 == "q"))),
   ("closew", closure, fun P => (P.filter (·.1 == "q"), P.filter (·.1 == "p"))),
-  ("createv", valued, fun P => (P.filter (·.1 == "q"), (P.filter (·.1 == "p")).map fun f => ("v", [f.2.getD 1 ""])))]
+  ("createv", valued, fun P => (P.filter (·.1 == "q"), (P.filter (·.1 == "p")).map fun f => ("v", [f.2.getD 1 ""])))] ++
+  ([("irreflexive", .irreflexive), ("asymmetric", .asymmetric), ("symmetric", .symmetric),
+    ("intransitive", .intransitive), ("transitive", .transitive), ("reflexive", .reflexive)] :
+      List (String × Verbalization.Ring)).map fun (nm, rk) =>
+      (s!"ring{nm}", ringed rk, fun P => (P.filter (·.1 == "p"), (P.filter (·.1 == "q")).map fun f => ("p", f.2)))
 
 def render : IO Unit := do
   let path ← IO.getEnv "AREST_CORE_TESTS"
@@ -131,7 +157,8 @@ def render : IO Unit := do
   let pops := subsets cands
   let mut out := "DOC(\"Generated by tools/lean-host/LambdaHost/Core/EmitTests.lean: each case holds the host " ++
     "to what the core's evF answers for a compiled form over one population, or for a comparison over one " ++
-    "pair of values, and each closing case (core_createw, core_closew, core_createv, core_closex) to " ++
+    "pair of values, and each closing case (core_createw, core_closew, core_createv, core_ring*, " ++
+    "core_closex) to " ++
     "createWSpec.\");\n"
   let mut kindTests : List String := []
   let mut total := 0
