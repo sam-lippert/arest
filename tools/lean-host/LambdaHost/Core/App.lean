@@ -336,7 +336,13 @@ read as its one reading, among each place after its "that" the restriction may e
 sentence declares or lists as an alternate, and not read where there is none or more than one (restrictedIn_spec,
 restrictedIn_unique); what it is read as is well formed (wf_of_restricted). A subtype's definition, Halpin's
 `Each A is a B that P` said derived, declares the subtype A of B (definedSubtype_eq), and is read as that declaration
-where it is well formed (definedSubtypeOf_eq).
+where it is well formed (definedSubtypeOf_eq). A compound reference scheme, Halpin's
+`Line(.Hexagram, .Position) is an entity type.`, is read as the sentences it abbreviates that the corpus does not say
+(mem_withCompounds, mem_compoundOf):
+the value type of each part no sentence names, `Line has Hexagram` of each part with no reading declared, its one
+declared reading otherwise (partReading_none, partReading_one), each part's uniqueness and mandatory said in that
+reading (partSents_first), and the external uniqueness over the parts, Line's preferred identifier, where every part's
+reading reads Line first; a scheme one of whose parts has more than one declared reading abbreviates nothing.
 The core places a fact said in an alternate reading in the primary's order: the values said name exactly one
 fact of the fact type, and saying that fact in the alternate gives them back. A reading a sentence declares names its
 fact type, its first role the fact type's first (resolve_declared); a reading has a name only where a sentence declares
@@ -659,6 +665,22 @@ def ReadingsCanonical (Sg : Segmenter) : Prop :=
   (∀ (res : Verbalization.BReading → Option (String × Option (List Nat × List Nat))) (e : Bool)
     (x : Verbalization.Words) (as : List Verbalization.Atom) (cs : List (String × Nat × Nat)),
     disjRoles res e x as = some cs → ∀ c ∈ cs, c.2.2 < c.2.1) ∧
+  (∀ (objs : List Verbalization.Obj) (o : Verbalization.Obj),
+    o ∈ withCompounds objs ↔ o ∈ objs ∨ ∃ e ∈ objs, o ∈ compoundOf objs e) ∧
+  (∀ (objs : List Verbalization.Obj) (n : Verbalization.Words) (m : String) (o : Verbalization.Obj),
+    o ∈ compoundOf objs (.entityType n m) ↔
+      ∃ rs, (refParts m).mapM (partReading (declared objs) n) = some rs ∧
+        o ∈ ((refParts m).filter (!namedNoun objs ·)).map .valueType ++
+          ((refParts m).filter fun c => (partCands (declared objs) n c).isEmpty).map
+            (fun c => .factType (hasReading n c) false) ++
+          ((refParts m).zip rs).flatMap (fun p => partSents n p.1 p.2) ++ schemeXuc n (refParts m) rs) ∧
+  (∀ (ds : List Verbalization.BReading) (n c : Verbalization.Words),
+    partCands ds n c = [] → partReading ds n c = some (true, hasReading n c)) ∧
+  (∀ (ds : List Verbalization.BReading) (n c : Verbalization.Words) (rc : Bool × Verbalization.BReading),
+    partCands ds n c = [rc] → partReading ds n c = some rc) ∧
+  (∀ n c p a b : Verbalization.Words,
+    partSents n c (true, (⟨n, [(p, a, b)], []⟩ : Verbalization.BReading)) =
+      [.quantified .atMostOne n p [] c [], .quantified .some n p [] c []]) ∧
   ∀ objs : List Verbalization.Obj,
     readC? (describeC (schemaOf objs)) = some (schemaOf objs) ∧ schemaOfFast objs = schemaOf objs ∧
     (∀ t, t ∈ (schemaOf objs).tests ↔
@@ -1530,6 +1552,8 @@ theorem readingsCanonical (Sg : Segmenter) : ReadingsCanonical Sg :=
     fun _ _ _ => ringHolds_iff, fun _ _ _ f => ringViol_inverse f, fun _ _ _ _ _ hn h k x y => inverseOf_alt hn h k x y,
     fun _ _ _ _ _ f => mem_choiceTests f, fun _ _ _ _ => choiceHolds_iff,
     fun _ _ _ _ hcs f => mem_disjTests hcs f, fun _ _ _ => disjHolds_iff, fun _ _ _ _ _ h => disjRoles_lt h,
+    fun _ _ => mem_withCompounds, fun _ _ _ _ => mem_compoundOf, fun _ _ _ h => partReading_none h,
+    fun _ _ _ _ h => partReading_one h, partSents_first,
     fun objs => ⟨readC?_schemaOf objs, schemaOfFast_eq objs, fun _ => mem_tests, fun _ => mem_lits,
       fun _ _ => agreed_iff,
       fun _ _ _ _ _ h => jruleOf_saidFirst h, fun _ => mem_ucs, fun _ => mem_xucs,

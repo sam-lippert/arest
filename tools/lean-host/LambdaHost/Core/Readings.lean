@@ -1011,6 +1011,136 @@ def xucOfIn (res : BReading → Option (String × Option (List Nat × List Nat))
 /-- The external uniqueness constraints a sentence says, its readings resolved over the objects. -/
 def xucOf (objs : List Verbalization.Obj) : Verbalization.Obj → List Join.JRule := xucOfIn (Join.resolve objs)
 
+/-! ### A compound reference scheme: the sentences it abbreviates -/
+
+/-- A word of a reference mode, its dot dropped. -/
+def undot (w : String) : String := String.ofList (w.toList.dropWhile (· == '.'))
+
+/-- The parts of a reference mode said as a list, "," or "+" between each two, each its words, its dot dropped: the
+mode of `Line(.Hexagram, .Position) is an entity type.` gives Hexagram and Position. A mode of one part gives none. -/
+def refParts (m : String) : List Words :=
+  let ps := (m.splitToList fun c => c == ',' || c == '+').map fun p =>
+    (((p.splitOn " ").filter (!·.isEmpty)).map undot).filter (!·.isEmpty)
+  if 2 ≤ ps.length && ps.all (!·.isEmpty) then ps else []
+
+/-- The declared readings of a part c of an entity n, each once: a binary reading of n, a predicate and c, or of c, a
+predicate and n, with no adjective and no tail, and with whether it reads n first. Halpin: the roles of a reference
+scheme are roles of the fact types the readings declare. -/
+def partCands (ds : List BReading) (n c : Words) : List (Bool × BReading) :=
+  (ds.filterMap fun r => match r.mids, r.tail with
+    | [(p, [], b)], [] =>
+      if !p.isEmpty && r.head == n && b == c then some (true, r)
+      else if !p.isEmpty && r.head == c && b == n then some (false, r) else none
+    | _, _ => none).eraseDups
+
+/-- `n has c`, the reading a part with no declared reading is had through. -/
+def hasReading (n c : Words) : BReading := ⟨n, [(["has"], [], c)], []⟩
+
+/-- The reading a part c of an entity n is had through, and whether it reads n first: the one declared reading of it
+(partCands), `n has c` where none is declared, and none where more than one is. -/
+def partReading (ds : List BReading) (n c : Words) : Option (Bool × BReading) :=
+  match partCands ds n c with
+  | [] => some (true, hasReading n c)
+  | [rc] => some rc
+  | _ => none
+
+/-- The sentences a part c's reading implies: each n has at most one c and some c through it, said in its own reading,
+`Each n p at most one c` and `Each n p some c` of one reading n first, and `For each n, at most one c p that n` and
+`For each n, some c p that n` of one reading c first. -/
+def partSents (n c : Words) : Bool × BReading → List Verbalization.Obj
+  | (true, r) => match r.mids with
+    | [(p, _, _)] => [.quantified .atMostOne n p [] c [], .quantified .some n p [] c []]
+    | _ => []
+  | (false, r) =>
+    [.forEach [] n ⟨r, [{ q := .quant .atMostOne }, { q := .that }]⟩,
+      .forEach [] n ⟨r, [{ q := .some }, { q := .that }]⟩]
+
+/-- The external uniqueness a compound reference scheme's parts cs imply, n's preferred identifier, where every part's
+reading reads n first: `For each c1, … and ck, at most one n p1 that c1 and p2 that c2 …`, its readings joined by
+"and" as splitAnd splits them. -/
+def schemeXuc (n : Words) (cs : List Words) (rs : List (Bool × BReading)) : List Verbalization.Obj :=
+  if rs.all (·.1) then
+    match rs.filterMap (·.2.mids.head?), cs.reverse with
+    | m :: ms, x :: xs =>
+      [.forEach xs.reverse x ⟨⟨n, m :: ms.map (fun m' => ("and" :: m'.1, m'.2)), []⟩,
+        { q := .quant .atMostOne } :: (m :: ms).map fun _ => { q := .that }⟩]
+    | _, _ => []
+  else []
+
+/-- Whether a sentence of objs declares the object type c: an entity type, a value type or a subtype. -/
+def namedNoun (objs : List Verbalization.Obj) (c : Words) : Bool :=
+  objs.any fun
+    | .entityType n _ | .valueType n | .subtype n _ => n == c
+    | _ => false
+
+/-- The sentences an entity type's compound reference scheme abbreviates (Halpin's reference scheme, unpacked by Rmap):
+the value type of each part no sentence names, the fact type `n has c` of each part no sentence declares a reading of,
+each part's uniqueness and mandatory (partSents), and n's preferred identifier (schemeXuc); nothing where a part has
+more than one declared reading, which none of them is preferred over. -/
+def compoundOf (objs : List Verbalization.Obj) : Verbalization.Obj → List Verbalization.Obj
+  | .entityType n m =>
+    match (refParts m).mapM (partReading (declared objs) n) with
+    | some rs =>
+      ((refParts m).filter (!namedNoun objs ·)).map .valueType ++
+        ((refParts m).filter fun c => (partCands (declared objs) n c).isEmpty).map
+          (fun c => .factType (hasReading n c) false) ++
+        ((refParts m).zip rs).flatMap (fun p => partSents n p.1 p.2) ++ schemeXuc n (refParts m) rs
+    | none => []
+  | _ => []
+
+/-- The objects of a corpus with the sentences its compound reference schemes abbreviate and it does not say, each
+once. -/
+def withCompounds (objs : List Verbalization.Obj) : List Verbalization.Obj :=
+  objs ++ ((objs.flatMap (compoundOf objs)).filter (!objs.contains ·)).eraseDups
+
+/-- The objects with a corpus's compound reference schemes are its own and those its schemes abbreviate. -/
+theorem mem_withCompounds {objs : List Verbalization.Obj} {o : Verbalization.Obj} :
+    o ∈ withCompounds objs ↔ o ∈ objs ∨ ∃ e ∈ objs, o ∈ compoundOf objs e := by
+  unfold withCompounds
+  simp only [List.mem_append, List.mem_eraseDups, List.mem_filter, List.mem_flatMap]
+  constructor
+  · rintro (h | ⟨h, -⟩)
+    · exact Or.inl h
+    · exact Or.inr h
+  · rintro (h | h)
+    · exact Or.inl h
+    · by_cases ho : o ∈ objs
+      · exact Or.inl ho
+      · exact Or.inr ⟨h, by simpa using ho⟩
+
+/-- What an entity type's compound reference scheme abbreviates, where each of its parts has one reading or none
+declared: the value types of the parts no sentence names, `n has c` of each part with no reading declared, each part's
+uniqueness and mandatory in its reading (partSents), and the external uniqueness over the parts (schemeXuc). -/
+theorem mem_compoundOf {objs : List Verbalization.Obj} {n : Words} {m : String} {o : Verbalization.Obj} :
+    o ∈ compoundOf objs (.entityType n m) ↔
+      ∃ rs, (refParts m).mapM (partReading (declared objs) n) = some rs ∧
+        o ∈ ((refParts m).filter (!namedNoun objs ·)).map .valueType ++
+          ((refParts m).filter fun c => (partCands (declared objs) n c).isEmpty).map
+            (fun c => .factType (hasReading n c) false) ++
+          ((refParts m).zip rs).flatMap (fun p => partSents n p.1 p.2) ++ schemeXuc n (refParts m) rs := by
+  simp only [compoundOf]
+  split
+  · rename_i rs h
+    simp only [h, Option.some.injEq, exists_eq_left']
+  · rename_i h
+    simp [h]
+
+/-- A part read n first implies each n has at most one c and some c through its reading. -/
+theorem partSents_first (n c p a b : Words) :
+    partSents n c (true, (⟨n, [(p, a, b)], []⟩ : BReading)) =
+      [.quantified .atMostOne n p [] c [], .quantified .some n p [] c []] :=
+  rfl
+
+/-- A part with no reading declared is had through `n has c`, read n first. -/
+theorem partReading_none {ds : List BReading} {n c : Words} (h : partCands ds n c = []) :
+    partReading ds n c = some (true, hasReading n c) := by
+  simp [partReading, h]
+
+/-- A part with one reading declared is had through it. -/
+theorem partReading_one {ds : List BReading} {n c : Words} {rc : Bool × BReading} (h : partCands ds n c = [rc]) :
+    partReading ds n c = some rc := by
+  simp [partReading, h]
+
 /-- Whether a consequent's and two antecedents' nouns chain as in `A q C if A p B and B r C`. -/
 def chain (c p q : BReading) : Bool :=
   match c.mids, p.mids, q.mids with

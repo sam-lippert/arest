@@ -38,6 +38,8 @@ read before the For-list, where NORMA's verbalizer writes it for the same constr
                                   the positions it spans and the fact type's nouns, as a KEY line
   CENSUS_DUMP=disj ...            also prints each disjunctive mandatory read and the fact types of its clauses'
                                   roles, as a DISJ line
+  CENSUS_DUMP=compound ...        also prints each compound reference scheme, its parts and the sentences it
+                                  abbreviates, or "ambiguous" where a part has more than one declared reading
   CENSUS_EMIT=<file> ...          also writes the schema's create, closing (Core.createWV), as the DEF app:create, and
                                   the DEF test:app_create_empty, which holds a host to Core.createWSpec over the empty
                                   population and input; the local create (Core.createLV) as app:create_local and the
@@ -576,6 +578,25 @@ def main (args : List String) : IO UInt32 := do
   let fs := (full.filterMap (primaryOf ds0 as0)).toList.filter (!sp.contains ·)
   objs := objs.map (fullyDerived fs) ++ twins ++
     (ss.flatMap fun d => [Obj.factType d false, Obj.factType d true]).toArray
+  -- a compound reference scheme is read as the sentences it abbreviates, those the corpus does not say added after
+  -- every other
+  let nSaid := objs.size
+  let nSchemes := (objs.toList.filter fun o => match o with
+    | .entityType _ m => !(Core.refParts m).isEmpty
+    | _ => false).length
+  if dump == some "compound" then
+    for o in objs do
+      match o with
+      | .entityType n m =>
+        let cs := Core.refParts m
+        if !cs.isEmpty then
+          let imp := Core.compoundOf objs.toList o
+          let ambiguous := (cs.mapM (Core.partReading (Core.declared objs.toList) n)).isNone
+          let gives := if ambiguous then "ambiguous"
+            else s!"{imp.length} implied, {(imp.filter (!objs.contains ·)).length} unsaid"
+          dumped := dumped.push s!"COMPOUND\t{" ".intercalate n}\t{cs.map (" ".intercalate ·)}\t{gives}"
+      | _ => pure ()
+  objs := (Core.withCompounds objs.toList).toArray
   if timed then IO.eprintln s!"parse {(← IO.monoMsNow) - t0} ms"
   let sch := Core.schemaOfFast objs.toList
   let nOk := ok.fold (fun n _ v => n + v.1) 0
@@ -584,6 +605,8 @@ def main (args : List String) : IO UInt32 := do
   IO.println s!"parsed {nOk}, refused {nBad}"
   IO.println s!"restricted constraints read where the declared readings end their restriction: {nRestricted}"
   IO.println s!"subtype definitions read as the subtype they declare: {nDefined}"
+  IO.println (s!"compound reference schemes: {nSchemes}, abbreviating {objs.size - nSaid} sentences the corpus " ++
+    "does not say")
   IO.println "\nparsed, by kind:"
   for (k, n, _) in ok.toList.toArray.qsort (fun a b => a.2.1 > b.2.1) do
     IO.println s!"  {n}\t{k}"
