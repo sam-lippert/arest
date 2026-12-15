@@ -23,16 +23,23 @@ adjective to the noun after it; a word of hyphens alone stays whole.
                                   reading, as a RING line
   CENSUS_DUMP=quantified ...      also prints each quantified sentence in a reading no fact type declares, as a QUANT
                                   line
+  CENSUS_DUMP=rmap ...            also prints each declared fact type's table under Halpin's default grouping
+                                  (Core.halpinGrouping): its name, the table and its nouns, as an RMAP line
   CENSUS_EMIT=<file> ...          also writes the schema's create, closing (Core.createWV), as the DEF app:create, and
                                   the DEF test:app_create_empty, which holds a host to Core.createWSpec over the empty
                                   population and input
   CENSUS_TIME=1 ...               also prints, to stderr, the time taken to parse and to compile the schema
 
-The schema is computed by Core.schemaOfFast, proved the same as Core.schemaOf.
+The schema is computed by Core.schemaOfFast, proved the same as Core.schemaOf. The relational map is Halpin's default
+grouping, Core.halpinIn over the schema's uniqueness and mandatory constraints, with each fact type listed once and the
+top of a noun's chain of absorbing subtype pairs (Core.topIn over Core.absorbPairs) computed once for each subtype.
 -/
 import LambdaHost.Core.Readings
 import LambdaHost.Core.Emit
+import LambdaHost.Core.Rmap
 open Verbalization
+
+instance : Hashable Verbalization.BReading := ⟨fun r => hash (r.head, r.mids, r.tail)⟩
 
 namespace Census
 
@@ -477,6 +484,59 @@ def main (args : List String) : IO UInt32 := do
   if dump == some "quantified" then
     for (s, o) in said do
       if unnamed o then IO.println s!"QUANT\t{s}"
+  -- the relational map: each declared fact type once, under its name, the place of its first declaration
+  let fts := Id.run do
+    let mut seen : Std.HashSet Verbalization.BReading := {}
+    let mut out : Array (String × List Words) := #[]
+    let mut i := 0
+    for r in ds do
+      if !seen.contains r then
+        seen := seen.insert r
+        out := out.push ("FT" ++ Nat.repr i, Core.Join.nounsOf r)
+      i := i + 1
+    return out.toList
+  let sps := Core.absorbPairs objs.toList
+  let tops : Std.HashMap Words Words :=
+    sps.foldl (fun m p => m.insert p.1 (Core.topIn sps sps.length p.1)) {}
+  let top : Words → Words := fun n => tops.getD n n
+  let U := sch.ucs
+  let Mn := sch.mcs.map (·.2)
+  let F := Core.functionalTopsIn U top fts
+  let g := Core.halpinIn U Mn F top
+  let tableOf : String × List Words → Core.Table := fun x =>
+    match (g x.1 x.2).bind (x.2[·]?) with
+    | some n => .object (top n)
+    | none => .own x.1
+  let objTabs := fts.filterMap fun x => match tableOf x with | .object t => some (t, x.2.length) | _ => none
+  let tabs : Std.HashSet Words := objTabs.foldl (fun h p => h.insert p.1) {}
+  let own := fts.filter fun x => match tableOf x with | .own _ => true | _ => false
+  let keyed := own.filter fun x => (Core.ownKey U x.1 x.2.length).isSome
+  let other : Words → String → Bool := fun n k => let t := top n; F.any fun p => p.1 == t && p.2 != k
+  let oneOne := fts.filterMap fun x => match x.2 with
+    | [a, b] => if U.contains (x.1, [0]) && U.contains (x.1, [1]) then some (x.1, a, b) else none
+    | _ => none
+  let cases := oneOne.map fun (k, a, b) =>
+    let o0 := other a k
+    let o1 := other b k
+    if o0 != o1 then 0 else if !o0 then 2 else if Mn.contains (k, 0) != Mn.contains (k, 1) then 1 else 3
+  let open_ := sps.map (·.1) |>.eraseDups |>.filter fun t => (sps.lookup (top t)).isSome
+  let ets := Core.entityTypesOf objs.toList
+  let seps := (Core.subtypePairs objs.toList).map (·.1) |>.eraseDups |>.filter ets.contains
+  IO.println (s!"Rmap, Halpin's default grouping of {fts.length} fact types: {objTabs.length} grouped into " ++
+    s!"{tabs.size} object types' tables ({(objTabs.filter (·.2 == 1)).length} unary, " ++
+    s!"{(objTabs.filter (·.2 == 2)).length} binary); {own.length} separate tables, {keyed.length} keyed by a " ++
+    s!"uniqueness and {own.length - keyed.length} by all their roles")
+  IO.println (s!"1:1 binaries: {oneOne.length}; on the side of the only one with another functional role " ++
+    s!"{(cases.filter (· == 0)).length}, of the only mandatory role {(cases.filter (· == 1)).length}, the first " ++
+    s!"role {(cases.filter (· == 3)).length}, a separate table {(cases.filter (· == 2)).length}")
+  IO.println (s!"subtypes with a reference scheme of their own, each its own table: {seps.length}; " ++
+    s!"absorbed subtypes whose chain does not end, in no top supertype's table: {open_.length}")
+  if dump == some "rmap" then
+    for x in fts do
+      let t := match tableOf x with
+        | .object n => s!"table of {" ".intercalate n}"
+        | .own k => s!"own table {k}"
+      IO.println s!"RMAP\t{x.1}\t{t}\t{x.2.map (" ".intercalate ·)}"
   if dump == some "rings" then
     for o in rings do
       match o with

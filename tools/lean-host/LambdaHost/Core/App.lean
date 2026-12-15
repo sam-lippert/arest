@@ -4,6 +4,7 @@ import LambdaHost.Core.Controls
 import LambdaHost.Core.Tenant
 import LambdaHost.Core.Hypotheses
 import LambdaHost.Core.Hierarchy
+import LambdaHost.Core.Rmap
 import LambdaHost.Core.Families
 import LambdaHost.Steps
 /-
@@ -61,15 +62,20 @@ theorem on generated controls (HATEOAS):
     And a change, the procedure run again over a running app, is an extension, which admission checks and, admitted, is
     an accepted schema again (Corollary 6, ExtensionClosed): the metamodel's CSDP is how a schema changes as well as how
     it comes to be (metamodel/csdp.md), so the corollary is stated here.
-  RMAP (MappedByRMAP): the app's functional fact types, the map's foreign keys, rank its entity types. The procedure,
-    which the metamodel runs as the machine Rmap (metamodel/csdp.md), absorbs subtypes, gives each fact type whose
-    uniqueness spans more than one role a table of its own, and puts each fact type whose uniqueness spans one role in
-    the row of that role's player, as a column referring to the other role's player where that player is an entity, so
-    each entity's row is its cell; the map itself is not stated. Each such fact type the readings say maps an entity to
-    at most one value over every population the app commits, and the references the map's columns make rank the entity
-    types the readings declare (Corollary 3, ViewHierarchy). The paper derives the corollary from Theorem 2, and the
-    views generated from the ranking are HATEOAS's, but what is stated of it is the map's structure, so it is stated
-    here.
+  RMAP (MappedByRMAP): each entity its own cell, the row of facts depending on its key, and the app's functional fact
+    types, the map's foreign keys, rank its entity types. Halpin's procedure, which the metamodel runs as the machine
+    Rmap (metamodel/csdp.md), absorbs each subtype identified through its supertype into its top supertype, maps each
+    fact type whose uniqueness constraints are compound to a separate table, and groups the fact types with functional
+    roles attached to one object type into its table, keyed on its identifier. Of any grouping that keeps those rules,
+    Halpin's default among them, each fact of a population that is of a declared fact type and has as many values as its
+    reading has nouns is in exactly one cell of the store the map makes of the population, a sequence of distinct cells
+    holding the population's facts alone; over every population the app commits, a cell holds at most one fact of each
+    fact type, a row; a subtype with a reference scheme of its own has its own table, and an absorbed subtype whose
+    chain ends is in its supertype's; and the column a binary fact type gives a table holds the other role's player, the
+    view hierarchy's child relation (RmapCells). Each fact type the readings make functional maps an entity to at most
+    one value over every population the app commits, and the references the map's columns make rank the entity types the
+    readings declare (Corollary 3, ViewHierarchy). The paper derives the corollary from Theorem 2, and the views
+    generated from the ranking are HATEOAS's, but what is stated of it is the map's structure, so it is stated here.
   AST (RunByAST): the app runs as an applicative state transition system, each create one application of the mu to the
     population and the input. Create closes the population and the input by the rules in finitely many rounds and
     commits the closed population where it validates (Lemma 1, DerivationFinite; Theorem 1, StateTransfer). An entity's
@@ -118,14 +124,14 @@ the relational controls hold of it where its schema is one that readings give.
 
 Where each part is proved. CSDP: the parser, LambdaHost.Verbalization, and the readings' schema, Core.Readings; a schema
 as facts, Core.Root; Definition 2's two families, Core.Families; the admission checks, Core.Hypotheses; a rule as a
-join, Core.Join and Core.JoinCore; an extension's admission, Core.Represent (admitB, admitExt). RMAP: the uniqueness
-structure, Core.Hierarchy, and the ranking, LambdaHost.Admissibility (ranks, viewHierarchy). AST: lambda's mu,
-LambdaHost.Mu, and Backus's algebra of programs over it, LambdaHost.Algebra, with the runner given a budget of steps,
-LambdaHost.Steps; the forms, Core.FP, Core.Compare, Core.Derive and Core.JoinForm, run under the mu by Core.Bridge and
-written as lambda by Core.Emit; create, Core.Create, Core.Close and Core.Fixpoint, with Lemma 1 in
-LambdaHost.Finiteness; validation, Core.UCv and Core.Dedup with Core.DedupSort and Core.DedupRuns, counted by Core.Cost,
-and create as the mu answers it, Core.DedupRuns (createW_lambda), and as the budgeted runner does, LambdaHost.Steps
-(runs_of_Den); the machine and its move, Core.Controls, with the live machine and reconstruction,
+join, Core.Join and Core.JoinCore; an extension's admission, Core.Represent (admitB, admitExt). RMAP: the map and its
+cells, Core.Rmap; the uniqueness structure, Core.Hierarchy; and the ranking, LambdaHost.Admissibility (ranks,
+viewHierarchy). AST: lambda's mu, LambdaHost.Mu, and Backus's algebra of programs over it, LambdaHost.Algebra, with the
+runner given a budget of steps, LambdaHost.Steps; the forms, Core.FP, Core.Compare, Core.Derive and Core.JoinForm, run
+under the mu by Core.Bridge and written as lambda by Core.Emit; create, Core.Create, Core.Close and Core.Fixpoint, with
+Lemma 1 in LambdaHost.Finiteness; validation, Core.UCv and Core.Dedup with Core.DedupSort and Core.DedupRuns, counted by
+Core.Cost, and create as the mu answers it, Core.DedupRuns (createW_lambda), and as the budgeted runner does,
+LambdaHost.Steps (runs_of_Den); the machine and its move, Core.Controls, with the live machine and reconstruction,
 LambdaHost.Admissibility (live, machine, enter_live); the representation, a policy and a subscription, Core.Represent,
 with who may read, Core.Grant; stores, cells and tenants, LambdaHost.Tenancy and Core.Tenant. HATEOAS: the controls,
 LambdaHost.Admissibility and Core.Controls, and the relational controls by multiplicity, Core.Hierarchy; who may read
@@ -205,8 +211,14 @@ What is stated here of a result is not always all of it:
     values, and the population its rules close validates within VerdictsFit (admitB); the extended schema's test
     violations are stated as a set, the schema's and the extension's together, and that a step of it changes only DEFS
     and the schema facts describing it is not stated.
-  RMAP is stated of the uniqueness structure the map is drawn from: the map itself, each entity's facts as its cell and
-    each fact in one cell, is not stated, and the core holds a population as facts, not as rows.
+  RMAP is stated of Halpin's steps 0 to 2 over the readings parsed here, where a subtype with a reference scheme of its
+    own is separated and every other is absorbed. That a row is in third normal form past each column depending on the
+    key is not stated, nor whether a referenced type has a table of its own. Steps 3 and 4 are not stated, as the parser
+    reads no sentence declaring an object type independent or its reference scheme composite; nor step 5, which the core
+    holds as the schema's constraints, rules and tests over facts; nor which derived fact types are stored, the other
+    absorption overrides, an objectified fact type's table, or the names, data types and nullability of tables and
+    columns. The core holds a population as facts: the store as cells is the map of that population (cellsOf), which no
+    form of the app computes.
   Corollary 3 is stated of the readings, whose nouns name the entity types the ranking orders, and of a uniqueness said
     in any of a fact type's readings, the one it is declared in or an alternate, on the role that reading's first role
     is, whose noun is the reading's first (Core.Readings). The views the ranking generates, HATEOAS's, are not stated.
@@ -765,7 +777,7 @@ def DesignedByCSDP (reg : Reg) : Prop :=
   (∀ Sg, ReadingsCanonical Sg) ∧ SchemaIsFacts ∧ ConstraintFamilies ∧ HypothesesQueried reg ∧
     ∀ (Q : List Fact) (S : CSchema), readC? Q = some S → ExtensionClosed reg S
 
-/-! ### RMAP: the app's functional fact types rank its entity types -/
+/-! ### RMAP: each entity its own cell, and the app's functional fact types rank its entity types -/
 
 /-- Corollary 3 (The view hierarchy), of the app the readings compile to (schemaOf). A sentence
 `Each f pred at most one g`, a uniqueness constraint spanning the role f plays in a binary fact type alone, said in any
@@ -798,14 +810,54 @@ def ViewHierarchy : Prop :=
         (g, kg, sg) ∈ Admissibility.ranks (childOfR objs) (entityTypesOf objs).length 0 (entityTypesOf objs) →
           kg < kt ∨ (kg = kt ∧ st = true ∧ sg = true)
 
-/-- RMAP: the app's functional fact types, the map's foreign keys, rank its entity types. The relational mapping
-procedure, which the metamodel runs as the machine Rmap, absorbs subtypes, gives each fact type whose uniqueness spans
-more than one role a table of its own, and puts each fact type whose uniqueness spans one role in the row of that role's
-player, as a column referring to the other role's player where that player is an entity; the map itself, each entity's
-facts as its cell and each fact in one cell, is not stated. Each such fact type the readings say maps an entity to at
-most one value over every population the app commits, and the references the map's columns make rank the entity types
-the readings declare (Corollary 3). -/
-def MappedByRMAP : Prop := ViewHierarchy
+/-- The relational map, Halpin's Rmap steps 0 to 2 (Core.Rmap), of any grouping of the declared fact types that keeps
+rules 1 and 2, Halpin's default among them (halpin_admissible). A type declared with a reference scheme of its own has
+its own table, and an absorbed subtype whose chain ends is in its supertype's table. A fact has a cell exactly where its
+fact type is declared and it has as many values as the reading has nouns; a fact of a unary, or of a binary with one
+functional role, is in its entity's cell, the fact's value at that role; a cell of an object type's table is keyed by
+one entity, the fact's value at the role it is grouped on, in the table of the top of that role's noun; and a binary
+fact type grouped on a role gives that role's table a column for the other's player, the view hierarchy's child
+relation. The store the map makes of a population holds each cell once, every such fact of the population in exactly one
+cell, and facts of the population alone; and over every population that validates, as every population the app commits
+does, a cell holds at most one fact of each fact type: it is one row. -/
+def RmapCells : Prop :=
+  ∀ objs : List Verbalization.Obj,
+    Admissible objs (halpinGrouping objs) ∧
+    (∀ t ∈ entityTypesOf objs, topOf objs t = t) ∧
+    (∀ a b, (absorbPairs objs).lookup a = some b → (absorbPairs objs).lookup (topOf objs a) = none →
+      topOf objs a = topOf objs b) ∧
+    ∀ g, Admissible objs g →
+      (∀ prim ∈ declared objs, ∀ f : Fact, ftKey objs prim = some f.1 →
+        f.2.length = (Join.nounsOf prim).length → (cellOf objs g f).isSome = true) ∧
+      (∀ f c, cellOf objs g f = some c →
+        ∃ prim ∈ declared objs, ftKey objs prim = some f.1 ∧ f.2.length = (Join.nounsOf prim).length) ∧
+      (∀ prim ∈ declared objs, ∀ (f : Fact) (j : Nat), ftKey objs prim = some f.1 →
+        f.2.length = (Join.nounsOf prim).length → (Join.nounsOf prim).length ≤ 2 →
+          functional (schemaOf objs).ucs f.1 (Join.nounsOf prim) j = true →
+            (∀ i, functional (schemaOf objs).ucs f.1 (Join.nounsOf prim) i = true → i = j) →
+              ∃ n e, (Join.nounsOf prim)[j]? = some n ∧ f.2[j]? = some e ∧
+                cellOf objs g f = some (.object (topOf objs n), [e])) ∧
+      (∀ f t ks, cellOf objs g f = some (.object t, ks) → ∃ prim j n e, prim ∈ declared objs ∧
+        ftKey objs prim = some f.1 ∧ g f.1 (Join.nounsOf prim) = some j ∧ (Join.nounsOf prim)[j]? = some n ∧
+          t = topOf objs n ∧ f.2[j]? = some e ∧ ks = [e]) ∧
+      (∀ prim k a b j, ftKey objs prim = some k → Join.nounsOf prim = [a, b] → g k [a, b] = some j →
+        ∃ c d, [a, b] = atRole j c d ∧ childOfR objs c d = true) ∧
+      ∀ M : List Fact, ((cellsOf objs g M).map (·.1)).Nodup ∧
+        (∀ f ∈ M, ∀ c, cellOf objs g f = some c → ∃ x ∈ cellsOf objs g M, x.1 = c ∧ f ∈ x.2) ∧
+        (∀ x ∈ cellsOf objs g M, ∀ f ∈ x.2, f ∈ M ∧ cellOf objs g f = some x.1) ∧
+        (∀ x ∈ cellsOf objs g M, ∀ y ∈ cellsOf objs g M, ∀ f, f ∈ x.2 → f ∈ y.2 → x = y) ∧
+        (validSpec (schemaOf objs) M = true →
+          ∀ x ∈ cellsOf objs g M, ∀ f ∈ x.2, ∀ f' ∈ x.2, f.1 = f'.1 → f = f')
+
+/-- RMAP: each entity its own cell, the row of facts depending on its key, and the app's functional fact types, the
+map's foreign keys, rank its entity types. Halpin's relational mapping procedure, which the metamodel runs as the
+machine Rmap, absorbs each subtype identified through its supertype into its top supertype, maps each fact type whose
+uniqueness constraints are compound to a separate table, and groups the fact types with functional roles attached to one
+object type into its table, keyed on its identifier; of any grouping that keeps those rules, each fact of a declared
+fact type with as many values as its reading has nouns is in one cell, and a cell of a population the app commits is one
+row (RmapCells). Each fact type the readings make functional maps an entity to at most one value over every population
+the app commits, and the references the map's columns make rank the entity types the readings declare (Corollary 3). -/
+def MappedByRMAP : Prop := RmapCells ∧ ViewHierarchy
 
 /-! ### AST: the app runs as an applicative state transition system -/
 
@@ -1342,7 +1394,16 @@ theorem designedByCSDP (reg : Reg) : DesignedByCSDP reg :=
   ⟨readingsCanonical, schemaIsFacts, constraintFamilies, hypothesesQueried reg,
     fun _ S _ => extensionClosed reg S⟩
 
-/-! ### RMAP: the app's functional fact types rank its entity types -/
+/-! ### RMAP: each entity its own cell, and the app's functional fact types rank its entity types -/
+
+theorem rmapCells : RmapCells := fun objs =>
+  ⟨halpin_admissible objs, fun _ h => topOf_own h, fun _ _ h he => topOf_sub h he, fun g hg =>
+    ⟨fun _ hp _ hk hl => cellOf_isSome hg hp hk hl, fun _ _ h => cellOf_some h,
+      fun _ hp _ _ hk hl h2 hj hu => cellOf_functional hg hp hk hl h2 hj hu, fun _ _ _ h => cellOf_object h,
+      fun _ _ _ _ _ hk hn hj => key_child hg hk hn hj, fun M =>
+      ⟨cells_nodup objs g M, fun _ hf _ hc => mem_cell hf hc, fun _ hx _ hf => of_cell hx hf,
+        fun _ hx _ hy _ hfx hfy => one_cell hx hy hfx hfy,
+        fun hv _ hx _ hf _ hf' he => cell_row hg hv hx hf hf' he⟩⟩⟩
 
 theorem viewHierarchy : ViewHierarchy :=
   fun objs =>
@@ -1352,8 +1413,9 @@ theorem viewHierarchy : ViewHierarchy :=
         ⟨functional_uc objs hk, functional_lt objs hk, functional_nouns objs hk, functional_one objs hk⟩,
       fun _ _ hk => uc_functional objs hk, h.1, h.2⟩
 
-/-- An app's functional fact types rank its entity types. -/
-theorem mappedByRMAP : MappedByRMAP := viewHierarchy
+/-- Each entity has its own cell, a row over every population the app commits, and an app's functional fact types rank
+its entity types. -/
+theorem mappedByRMAP : MappedByRMAP := ⟨rmapCells, viewHierarchy⟩
 
 /-! ### AST: the app runs as an applicative state transition system -/
 
@@ -1504,16 +1566,16 @@ theorem symbolicExecution (reg : Reg) : SymbolicExecution reg :=
 /-! ## The central theorem -/
 
 /-- AN APPLICATION IS GENERATED FROM FACTS. An application, the paper's AREST system, is designed as readings, and its
-design is facts (DesignedByCSDP); its functional fact types rank its entity types (MappedByRMAP); it runs as an
-applicative state transition system, a tenant's step writing its own FILE cell alone (RunByAST); and the controls read
-off what it commits are exactly Definition 8's admissible controls, as LambdaHost.Admissibility models them
-(ServedByHATEOAS). Each part holds of every app whose schema is read off facts, Corollary 3 and the relational controls
-of every app whose schema readings give, and the paper's declaration, run as an app, is Table 1 (SymbolicExecution). The
-header of this file lists what each part states short of the paper; the largest gaps are that neither procedure, CSDP or
-RMAP, is stated, nor RMAP's map; that no form of the app computes a move, a reconstruction or the controls; that the
-command semantics the controls are stated against is Admissibility's, whose create is not the app's; and that the
-engine's write and links, which compute the moves and the transition controls, are modeled (Core.Controls), not proved
-of its definitions. -/
+design is facts (DesignedByCSDP); each entity has its own cell, and its functional fact types rank its entity types
+(MappedByRMAP); it runs as an applicative state transition system, a tenant's step writing its own FILE cell alone
+(RunByAST); and the controls read off what it commits are exactly Definition 8's admissible controls, as
+LambdaHost.Admissibility models them (ServedByHATEOAS). Each part holds of every app whose schema is read off facts,
+Corollary 3 and the relational controls of every app whose schema readings give, and the paper's declaration, run as an
+app, is Table 1 (SymbolicExecution). The header of this file lists what each part states short of the paper; the largest
+gaps are that CSDP, the procedure, is not stated, nor RMAP past its steps 0 to 2; that no form of the app computes the
+store those steps make, a move, a reconstruction or the controls; that the command semantics the controls are stated
+against is Admissibility's, whose create is not the app's; and that the engine's write and links, which compute the
+moves and the transition controls, are modeled (Core.Controls), not proved of its definitions. -/
 theorem app_from_facts (reg : Reg) :
     DesignedByCSDP reg ∧ MappedByRMAP ∧ RunByAST reg ∧ ServedByHATEOAS reg ∧ SymbolicExecution reg :=
   ⟨designedByCSDP reg, mappedByRMAP, runByAST reg, servedByHATEOAS reg, symbolicExecution reg⟩
