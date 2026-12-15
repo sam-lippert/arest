@@ -190,9 +190,9 @@ What is stated here of a result is not always all of it:
   Proposition 1 is stated of the parser as LambdaHost.Verbalization models it, an admitted sentence being an object's
     primary reading. LambdaHost.Verbalization lists what its proof does not cover, which rests on the paper's claim
     alone: the lexer, state-machine readings, objectification, value comparison, a rule's numbered variables, a
-    hyphen-bound adjective on some roles, a clause whose subject is not its first role, and the subset wording for other
-    than two roles; and a sentence outside the families the core compiles gives the schema nothing, as an obligation
-    does, whose constraint the deontic schema holds (Core.Readings).
+    hyphen-bound adjective on some roles, a clause whose subject is not its first role, and a rule said antecedents
+    first one of whose readings says the word "then"; and a sentence outside the families the core compiles gives the
+    schema nothing, as an obligation does, whose constraint the deontic schema holds (Core.Readings).
   Definition 2's two families are stated of any population, with Definition 6's violations of each (ConstraintFamilies),
     and the uniqueness constraints, an external one over the rows of its join, and the mandatory constraints are shown
     to be counts; that every other constraint of Definition 2 is one of them, the paper's claim, is not stated. Some are
@@ -320,7 +320,10 @@ reading the segmentation reads back, no two alike, and whose fact types have dis
 the fact type's primary reading, and the round trip holds over them; and a reading whose template has a text after each
 role but the first names its roles' players in its order (render_nouns). A well-formed binary rule `a q b if a p b`,
 said in the subset wording, is equivalent to its primary wording, where the segmentation splits a p and a q back
-(pairOK). The core places a fact said in an alternate reading in the primary's order: the values said name exactly one
+(pairOK); and a well-formed rule bound to its variables, said antecedents first with its first antecedent said and
+opening with "some" and no reading saying the word "then", is equivalent to its primary wording, consequent first,
+where it is not the subset wording (ifThen_equiv).
+The core places a fact said in an alternate reading in the primary's order: the values said name exactly one
 fact of the fact type, and saying that fact in the alternate gives them back. A reading a sentence declares names its
 fact type, its first role the fact type's first (resolve_declared); a reading has a name only where a sentence declares
 it, and no two readings share one (ftKey_some); and a reading names a fact type only as one a sentence declares or as an
@@ -383,8 +386,9 @@ the join of each bound rule that compiles, whose consequent's fact type is decla
 it declaring it derived and none asserted (derivedOnly_iff, derivedOnlyIn_iff), and whose join the core's round runs,
 its consequent binary and no leg over an object type's population (roundJoin_iff, mem_ruleOf), it holds those none of
 whose denied fact types a sentence declares derived or a compiled rule derives (mem_rules, mem_unfixed); of each bound
-rule that compiles whose consequent's fact type is declared asserted only, a sentence declaring it declaring it asserted
-and none derived (assertedOnly_iff, assertedOnlyIn_iff), and neither whose consequent nor any of whose legs is over an
+rule that compiles, a rule over bare nouns read as the bound rule it says, each noun one variable (boundOf), whose
+consequent's fact type is declared asserted only, a sentence declaring it declaring it asserted and none derived
+(assertedOnly_iff, assertedOnlyIn_iff), and neither whose consequent nor any of whose legs is over an
 object type's population (factLegs_iff), it holds the test where the core checks it, each variable of its comparisons
 one a said leg binds and no two of the legs the test denies, the rule's denied legs and its consequent (deniedLegs),
 sharing a variable no said leg binds (testable_iff, mem_saidVars); the test, of a join that lists its said legs first as
@@ -436,6 +440,12 @@ def ReadingsCanonical (Sg : Segmenter) : Prop :=
     Verbalization.wf Sg (.rule false (Verbalization.bin a q b) [(false, Verbalization.bin a p b)]) = true →
     Verbalization.Equiv (Verbalization.parse Sg) id (Verbalization.subsetForm a p b q)
       (Verbalization.verbalize (.rule false (Verbalization.bin a q b) [(false, Verbalization.bin a p b)]))) ∧
+  (∀ (c a : Verbalization.Atom) (as : List (Bool × Verbalization.Atom)), (a.ts.headD {}).q = .some →
+    (∀ b ∈ (false, a) :: as, .word "then" ∉ Verbalization.atomToks b.2) →
+    Verbalization.parseSubset Sg (Verbalization.ifThenRest c ((false, a) :: as)) = none →
+    Verbalization.wf Sg (.drule false c ((false, a) :: as)) = true →
+    Verbalization.Equiv (Verbalization.parse Sg) id (Verbalization.ifThenToks c ((false, a) :: as))
+      (Verbalization.verbalize (.drule false c ((false, a) :: as)))) ∧
   (∀ (prim alt : Verbalization.BReading) (p q : List Nat), Join.permOf prim alt = some (p, q) →
     ∀ (β : Type) [Inhabited β] (vs : List β), vs.length = (Join.nounsOf prim).length →
       Join.toAlt p (Join.toPrim q vs) = vs ∧ (Join.toPrim q vs).length = (Join.nounsOf prim).length ∧
@@ -607,8 +617,8 @@ def ReadingsCanonical (Sg : Segmenter) : Prop :=
   ∀ objs : List Verbalization.Obj,
     readC? (describeC (schemaOf objs)) = some (schemaOf objs) ∧ schemaOfFast objs = schemaOf objs ∧
     (∀ t, t ∈ (schemaOf objs).tests ↔
-      (∃ i c as b r, Verbalization.Obj.drule i c as ∈ objs ∧ Join.jruleOf objs (.drule i c as) = some (b, r) ∧
-        assertedOnly objs c.r = true ∧ factLegs r = true ∧
+      (∃ i c as b r, Verbalization.Obj.drule i c as ∈ objs.map boundOf ∧
+        Join.jruleOf objs (.drule i c as) = some (b, r) ∧ assertedOnly objs c.r = true ∧ factLegs r = true ∧
           ((testable r = true ∧ t = testOfJ r) ∨ (i = true ∧ t ∈ converseTests r))) ∨
       (∃ n vs k j, Verbalization.Obj.values n vs ∈ objs ∧ vs ≠ [] ∧ agreed (valsOf objs) n vs = true ∧
         (k, j) ∈ played objs n ∧ t = valTest (valKey n) k j) ∨
@@ -1431,6 +1441,7 @@ theorem readingsCanonical (Sg : Segmenter) : ReadingsCanonical Sg :=
         Verbalization.nf_reading Sg sch hs F hF i hi⟩⟩,
     fun F R hlen => Verbalization.render_nouns F R hlen,
     fun a p b q hap haq hw => Verbalization.subsetForm_equiv Sg a p b q hap haq hw,
+    fun c a as hq ht hs hw => Verbalization.ifThen_equiv Sg c a as hq ht hs hw,
     fun _ _ _ _ hpq _ _ _ hv => Join.alt_fact (Join.permOf_permB hpq) hv,
     fun _ _ h => resolve_declared h, fun _ _ _ h => ftKey_some h, fun _ _ _ _ h => resolve_some h,
     fun _ _ _ _ _ _ ho ha hn hone hp => resolve_of_alt ho ha hn hone hp,

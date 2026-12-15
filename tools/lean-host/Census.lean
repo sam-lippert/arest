@@ -156,6 +156,8 @@ def phrases : List (List String × Kw) :=
 structure St where
   start : Bool := true
   each : Bool := false
+  /-- After a rule's "if" or "iff", or a sentence's opening "If some", "and" joins the rule's antecedents, and so does
+  "where", which opens a join path's conjunction in NORMA's verbalization ("where" and then "and"). -/
   ruled : Bool := false
   values : Bool := false
 
@@ -216,11 +218,11 @@ where
       let l := low s
       if st.start && l == "each" then .kw .each :: toks { st' with each := true } rest
       else if st.start && l == "if" && (match rest with | .w t :: _ => low t == "some" | _ => false) then
-        .kw .ifSome :: toks st' (rest.drop 1)
+        .kw .ifSome :: toks { st' with ruled := true } (rest.drop 1)
       else if l == "that" then .kw .that :: toks st' rest
       else if l == "some" then (if st.each then .kw (.quant .some) else .kw .someKw) :: toks st' rest
       else if l == "if" then .kw .ifKw :: toks { st' with ruled := true } rest
-      else if l == "and" && st.ruled then .kw .andKw :: toks st' rest
+      else if (l == "and" || l == "where") && st.ruled then .kw .andKw :: toks st' rest
       else if l == "are" && st.values then .kw .are :: toks st' rest
       else if s == "*" then .kw .derived :: toks st' rest
       else if s == "/" then .kw .slash :: toks st' rest
@@ -541,8 +543,8 @@ def main (args : List String) : IO UInt32 := do
   let sr := sch.rules
   let srNeg := sr.filter fun r => !Core.Join.positiveB r
   IO.println s!"the core's join rules: {sr.length - srNeg.length} with every leg said, {srNeg.length} with a denied leg over a fact type no rule derives"
-  let fw := drs.filter fun o => match o, jr o with
-    | .drule _ c _, some (_, r) => Core.assertedOnlyD nm as dk c.r && Core.testable r
+  let fw := (objs.toList.map Core.boundOf).filter fun o => match o, jr o with
+    | .drule _ c _, some (_, r) => Core.assertedOnlyD nm as dk c.r && Core.factLegs r && Core.testable r
     | _, _ => false
   let vals := Core.valsOf objs.toList
   let pl := Core.playedIn (Core.roleTable nm objs.toList)

@@ -82,7 +82,8 @@ contribute nothing to the app here:
     population's while the rules run and the rules' model is theirs. `if` and `if and only if` derive alike;
   - membership: an alethic rule bound to its variables whose consequent's fact type is declared asserted only, compiled
     to a join as a derived one's is, is a subset (`if`) or an equality (`if and only if`) constraint, which rejects
-    rather than fills. Where neither its consequent nor any leg reads an object type's population (factLegs), its test
+    rather than fills; a rule over bare nouns is read as the bound rule it says, each noun one variable (boundOf).
+    Where neither its consequent nor any leg reads an object type's population (factLegs), its test
     is the join with its consequent denied, answering each binding of its said antecedents' variables under which its
     said antecedents hold, no denied one does and its consequent does not, a variable no said antecedent binds read
     inside the one denial that reads it (testOfJ, mem_testOfJ), kept where every variable of its comparisons occurs in a
@@ -98,9 +99,10 @@ role (resolve_declared); the roles a mandatory's noun plays are those the assert
 (mem_played); a rule over bare nouns compiles to the chained rule where its readings name fact types, its consequent's
 declared derived only, and its nouns chain (chainRule_of, chain_iff); a bound rule compiles to the join its atoms say
 (Join.jruleOf_spec, Join.atomLeg_spec, Join.argsOf_var), kept where its consequent's fact type is declared derived only
-(derivedOnly_iff) and the join has a binary consequent and no leg over an object type's population (roundJoin_iff), and
-to its test where its consequent's fact type is declared asserted only (assertedOnly_iff, assertedOnlyIn_iff), neither
-its consequent nor any leg reads an object type's population (factLegs_iff) and the test is one the core checks
+(derivedOnly_iff) and the join has a binary consequent and no leg over an object type's population (roundJoin_iff), and,
+a rule over bare nouns read as the bound rule it says (boundOf), to its test where its consequent's fact type is
+declared asserted only (assertedOnly_iff, assertedOnlyIn_iff), neither its consequent nor any leg reads an object
+type's population (factLegs_iff) and the test is one the core checks
 (testable_iff, mem_testOfJ), and an equality to its converse's tests where they are tests (mem_converseTests); a ring
 sentence of a kind a join tests compiles to the kind's tests where its reading is binary, has one noun at both roles,
 and names a fact type (mem_ringOf); a choice compiles to its tests where each clause, said after its noun, is a unary
@@ -123,7 +125,7 @@ nouns differ, a subtype constraint, a choice one of whose clauses is no unary re
 subtype's, a role's said with "some", or that of a choice over two nouns), the inclusive-or of a choice over a fact type
 a sentence declares derived, value sentences on one noun listing different values, a value sentence listing no value, a
 value constraint's test of a role of a fact type that is not binary or that no sentence declares asserted, a rule over
-bare nouns of other shape, a rule over bare nouns whose consequent is asserted, a rule whose consequent's fact type is
+bare nouns whose consequent is declared derived and whose nouns do not chain, a rule whose consequent's fact type is
 declared both asserted and derived, as a semi-derived one is, the converse of an equality two of whose antecedents share
 a variable its consequent does not hold or one of whose comparisons reads one, a rule or test with a leg over an object
 type's population, a test comparing a variable no said antecedent binds or two of whose denied legs, its consequent
@@ -1531,11 +1533,22 @@ def converseTests (r : Join.JRule) : List Join.JRule :=
       r.cmps.map fun c => { head := r.head, out := out, legs := [consLeg r false], cmps := [{ c with op := c.op.not }] }
   else []
 
-/-- The tests a sentence compiles to: for a rule bound to its variables whose join compiles (Join.jruleOf_spec), whose
-consequent's fact type is declared asserted only (assertedOnly) and neither whose consequent nor any of whose legs is
-over an object type's population (factLegs), its test where the core checks it (testable), and for an iff, its
-converse's. -/
-def testsOf (objs : List Verbalization.Obj) : Verbalization.Obj → List Join.JRule
+/-- A reading's atom with each role's term a bare noun: no binder, subscript or value. -/
+def bareAtom (r : BReading) : Verbalization.Atom := ⟨r, List.replicate (r.mids.length + 1) {}⟩
+
+/-- A rule over bare nouns as the rule bound to its variables it says: a bare noun's variable is its noun (Join.keyOf),
+so each noun one variable however often the rule says it, as in a rule bound to its variables. Any other sentence is
+itself. -/
+def boundOf : Verbalization.Obj → Verbalization.Obj
+  | .rule i c as => .drule i (bareAtom c) (as.map fun a => (a.1, bareAtom a.2))
+  | o => o
+
+/-- The tests a sentence compiles to, read as a rule bound to its variables (boundOf): for one whose join compiles
+(Join.jruleOf_spec), whose consequent's fact type is declared asserted only (assertedOnly) and neither whose consequent
+nor any of whose legs is over an object type's population (factLegs), its test where the core checks it (testable), and
+for an iff, its converse's. -/
+def testsOf (objs : List Verbalization.Obj) (o : Verbalization.Obj) : List Join.JRule :=
+  match boundOf o with
   | o@(.drule i c _) =>
     match Join.jruleOf objs o with
     | some (_, r) =>
@@ -2616,12 +2629,13 @@ theorem jruleOf_saidFirst {objs : List Verbalization.Obj} {i : Bool} {c : Verbal
   rw [hl]
   exact Join.saidFirst_saidFirst legs
 
-/-- The tests of sentences os, over the declarations of objs, are their bound rules': each whose consequent's fact type
-is declared asserted only and whose join reads no object type's population gives its test where the core checks it,
-and an equality its converse's tests. -/
+/-- The tests of sentences os, over the declarations of objs, are their bound rules', a rule over bare nouns read as
+the bound rule it says (boundOf): each whose consequent's fact type is declared asserted only and whose join reads no
+object type's population gives its test where the core checks it, and an equality its converse's tests. -/
 theorem mem_testsOf {objs os : List Verbalization.Obj} {t : Join.JRule} :
     t ∈ os.flatMap (testsOf objs) ↔
-      ∃ i c as b r, Verbalization.Obj.drule i c as ∈ os ∧ Join.jruleOf objs (.drule i c as) = some (b, r) ∧
+      ∃ i c as b r, Verbalization.Obj.drule i c as ∈ os.map boundOf ∧
+        Join.jruleOf objs (.drule i c as) = some (b, r) ∧
         assertedOnly objs c.r = true ∧ factLegs r = true ∧
           ((testable r = true ∧ t = testOfJ r) ∨ (i = true ∧ t ∈ converseTests r)) := by
   simp only [List.mem_flatMap]
@@ -2629,12 +2643,13 @@ theorem mem_testsOf {objs os : List Verbalization.Obj} {t : Join.JRule} :
   · rintro ⟨o, ho, ht⟩
     unfold testsOf at ht
     split at ht
-    · split at ht
+    · rename_i hb
+      split at ht
       · rename_i hj
         split at ht
         · rename_i hc
           simp only [Bool.and_eq_true] at hc
-          refine ⟨_, _, _, _, _, ho, hj, hc.1, hc.2, ?_⟩
+          refine ⟨_, _, _, _, _, List.mem_map.mpr ⟨o, ho, hb⟩, hj, hc.1, hc.2, ?_⟩
           rcases List.mem_append.mp ht with ht | ht
           · split at ht
             · exact .inl ⟨by assumption, List.mem_singleton.mp ht⟩
@@ -2646,8 +2661,9 @@ theorem mem_testsOf {objs os : List Verbalization.Obj} {t : Join.JRule} :
       · cases ht
     · cases ht
   · rintro ⟨i, c, as, b, r, ho, hj, hd, hf, hm⟩
-    refine ⟨_, ho, ?_⟩
-    simp only [testsOf, hj, hd, hf, Bool.and_self, ↓reduceIte, List.mem_append]
+    obtain ⟨o, ho, hb⟩ := List.mem_map.mp ho
+    refine ⟨o, ho, ?_⟩
+    simp only [testsOf, hb, hj, hd, hf, Bool.and_self, ↓reduceIte, List.mem_append]
     rcases hm with ⟨ht, rfl⟩ | ⟨rfl, hm⟩
     · exact .inl (by simp [ht])
     · exact .inr (by simpa using hm)
@@ -2821,8 +2837,8 @@ theorem mem_valTestsOfV {pl : Words → List (String × Nat)} {objs : List Verba
 constraints' and the choices'. -/
 theorem mem_tests {objs : List Verbalization.Obj} {t : Join.JRule} :
     t ∈ (schemaOf objs).tests ↔
-      (∃ i c as b r, Verbalization.Obj.drule i c as ∈ objs ∧ Join.jruleOf objs (.drule i c as) = some (b, r) ∧
-        assertedOnly objs c.r = true ∧ factLegs r = true ∧
+      (∃ i c as b r, Verbalization.Obj.drule i c as ∈ objs.map boundOf ∧
+        Join.jruleOf objs (.drule i c as) = some (b, r) ∧ assertedOnly objs c.r = true ∧ factLegs r = true ∧
           ((testable r = true ∧ t = testOfJ r) ∨ (i = true ∧ t ∈ converseTests r))) ∨
       (∃ n vs k j, Verbalization.Obj.values n vs ∈ objs ∧ vs ≠ [] ∧ agreed (valsOf objs) n vs = true ∧
         (k, j) ∈ played objs n ∧ t = valTest (valKey n) k j) ∨
@@ -3094,7 +3110,8 @@ def assertedOnlyD (ds : List (BReading × String)) (as : List (BReading × BRead
 /-- testsOf over the declared readings, the alternates and the declarations, each listed once, its bound rules compiled
 by jr. -/
 def testsOfD (ds : List (BReading × String)) (as : List (BReading × BReading)) (dk : List (String × Bool))
-    (jr : Verbalization.Obj → Option (Bool × Join.JRule)) : Verbalization.Obj → List Join.JRule
+    (jr : Verbalization.Obj → Option (Bool × Join.JRule)) (o : Verbalization.Obj) : List Join.JRule :=
+  match boundOf o with
   | o@(.drule i c _) =>
     match jr o with
     | some (_, r) =>

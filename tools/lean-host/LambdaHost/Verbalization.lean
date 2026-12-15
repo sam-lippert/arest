@@ -28,7 +28,9 @@ and the proof of that round trip for it:
     ("it is not true that"). A subset or equality constraint and a derivation rule are this one family, with no
     mark in the sentence: whether a rule fills or rejects is its consequent fact type's (derived or asserted), as
     LambdaHost.Finiteness proves. "If some A p some B then that A q that B" is another wording of the rule
-    "A q B if A p B", parsing to that rule;
+    "A q B if A p B", parsing to that rule, and a rule bound to its variables said antecedents first, as Halpin
+    verbalizes a subset ("If some A p some B and that A r some C then that A q that C"), is another wording of the
+    rule said consequent first, parsing to it (parse_ifThen);
   - a deontic modality over any constraint ("It is obligatory that", "It is forbidden that").
 A sentence is a list of tokens: a keyword phrase is one token, and a quoted literal and a reference mode each one, as
 the reader's lexer makes them; the lexical condition of Definition 4 (a declared name holds no formal item) is what lets
@@ -53,8 +55,9 @@ Not covered, and so still the paper's claim alone: the lexer itself (that the le
 tokens); a hyphen-bound adjective on a reading's first role, or on a role that a subset or a clause names; a quantifier
 over a role whose bare adjective and noun read as a declared noun ("Status has Display- Name" where Display Name is
 declared), or whose adjective holds a second hyphen; clauses whose subject is not their first role ("some X meters as
-that X"); a For-each sentence's subscripts and values; a rule's numbered variables ("Commit1"), and the subset wording
-for other than two roles; value comparison; objectification; state-machine readings. A sentence whose compiled object
+that X"); a For-each sentence's subscripts and values; a rule's numbered variables ("Commit1"); a rule said
+antecedents first one of whose readings says the word "then"; value comparison; objectification; state-machine
+readings. A sentence whose compiled object
 drops a clause (a prohibition whose last clause compares two values, which compiles to a population restriction holding
 nothing of the comparison) is outside every family here: its round trip fails in the compile, not the verbalizer, and
 Part A says that is where it must be settled.
@@ -852,6 +855,24 @@ def parseDRule (ts : List Tok) : Option Obj := do
   let as ← (a0 :: as).mapM (danteOf S)
   pure (.drule i c as)
 
+/-- The tokens of a rule said antecedents first, before its "then", and its consequent's: after "then that" the
+consequent's first role is said "that", and after "then" alone the consequent is as it is said. -/
+def breakThen : List Tok → Option (List Tok × List Tok)
+  | [] => none
+  | t :: rest =>
+    if t = .kw .thenThat then some ([], .kw .that :: rest)
+    else if t = .word "then" then some ([], rest)
+    else (breakThen rest).map fun p => (t :: p.1, p.2)
+
+/-- A rule said antecedents first, as Halpin verbalizes a subset constraint: "If some" and its antecedents, "and"
+between each two, then its consequent. The first antecedent's first role is the one "If some" says "some". -/
+def parseIfThen (rest : List Tok) : Option Obj := do
+  let (ante, cons) ← breakThen rest
+  let (a0, as) := splitTok (.kw .andKw) ante
+  let as ← ((.kw .someKw :: a0) :: as).mapM (danteOf S)
+  let c ← parseAtom S cons
+  pure (.drule false c as)
+
 /-- A noun list's last chunk at its "and": the noun before it and the noun after. -/
 def breakAnd : Words → Option (Words × Words)
   | [] => none
@@ -921,7 +942,10 @@ def parseCore : List Tok → Option Obj
   | .kw .lbrace :: rest => parseExclusive rest
   | .kw .possibleValuesOf :: rest => parseValues rest
   | .kw .forEach :: rest => if choiceOpens rest then parseChoice rest else parseForEach S rest
-  | .kw .ifSome :: rest => parseSubset S rest
+  | .kw .ifSome :: rest =>
+    match parseSubset S rest with
+    | some o => some o
+    | none => parseIfThen S rest
   | ts => if isDRule ts then parseDRule S ts else parseDecl S ts
 
 /-- A deontic modality opens the sentence, then a constraint. -/
@@ -1838,6 +1862,110 @@ theorem subsetForm_equiv (a p b q : Words) (hap : S.pairOK a p = true) (haq : S.
     Equiv (parse S) id (subsetForm a p b q) (verbalize (.rule false (bin a q b) [(false, bin a p b)])) := by
   unfold Equiv
   rw [parse_subsetForm S a p b q hap haq hw, parse_verbalize S _ hw]
+
+/-! ### A bound rule said antecedents first
+
+Halpin verbalizes a subset constraint antecedents first: "If some A p some B and that A r some C then that A q that C".
+Said so, a rule bound to its variables parses to that rule (parseIfThen), so its normal form is the rule's primary
+wording, consequent first, and the two are equivalent. The subset form above is one such sentence, read as the rule
+over bare nouns it says. -/
+
+/-- The consequent said after "then", "then that" one keyword where the consequent opens with "that". -/
+def thenToks (c : Atom) : List Tok :=
+  match atomToks c with
+  | .kw .that :: rest => .kw .thenThat :: rest
+  | ts => .word "then" :: ts
+
+/-- What follows "If some" in a rule said antecedents first: its first antecedent after that "some", each further
+antecedent after "and", then its consequent after "then". -/
+def ifThenRest (c : Atom) (as : List (Bool × Atom)) : List Tok :=
+  (sepBy (.kw .andKw) (as.map danteToks)).drop 1 ++ thenToks c
+
+/-- A rule bound to its variables said antecedents first. -/
+def ifThenToks (c : Atom) (as : List (Bool × Atom)) : List Tok := .kw .ifSome :: ifThenRest c as
+
+theorem breakThen_append (c : Atom) (x : List Tok) (hx : ∀ t ∈ x, t ≠ .kw .thenThat ∧ t ≠ .word "then") :
+    breakThen (x ++ thenToks c) = some (x, atomToks c) := by
+  induction x with
+  | nil =>
+    simp only [List.nil_append, thenToks]
+    split
+    · rename_i rest h; simp [breakThen, h]
+    · simp [breakThen]
+  | cons t ts ih =>
+    obtain ⟨h1, h2⟩ := hx t List.mem_cons_self
+    simp [breakThen, h1, h2, ih (fun u hu => hx u (List.mem_cons_of_mem _ hu))]
+
+/-- No antecedent's token is "then", alone or in "then that", where no antecedent's reading says the word "then". -/
+theorem dantes_then (as : List (Bool × Atom)) (h : ∀ a ∈ as, .word "then" ∉ atomToks a.2) :
+    ∀ t ∈ sepBy (.kw .andKw) (as.map danteToks), t ≠ .kw .thenThat ∧ t ≠ .word "then" := by
+  intro t ht
+  rcases sepBy_mem ht with e | ⟨y, hy, hm⟩
+  · subst e; simp
+  · simp only [List.mem_map] at hy
+    obtain ⟨⟨neg, a⟩, ha, rfl⟩ := hy
+    simp only [danteToks, List.mem_append] at hm
+    rcases hm with hm | hm
+    · cases neg <;> simp at hm
+      subst hm; simp
+    · exact ⟨atomTok_ne (atomToks_all a _ hm) .thenThat (by decide), fun e => h _ ha (e ▸ hm)⟩
+
+/-- A rule said antecedents first, its first antecedent said and opening with "some", parses to the rule. -/
+theorem parseIfThen_ifThen (c a : Atom) (as : List (Bool × Atom)) (hq : (a.ts.headD {}).q = .some)
+    (hc : atomOK S c = true) (hok : ∀ b ∈ (false, a) :: as, atomOK S b.2 = true)
+    (hthen : ∀ b ∈ (false, a) :: as, .word "then" ∉ atomToks b.2) :
+    parseIfThen S (ifThenRest c ((false, a) :: as)) = some (.drule false c ((false, a) :: as)) := by
+  have hd : danteToks (false, a) = .kw .someKw :: (atomToks a).tail := by
+    have e : atomToks a = .kw .someKw :: (atomToks a).tail := by
+      unfold atomToks; rw [hq]; rfl
+    simp only [danteToks, Bool.false_eq_true, ite_false, List.nil_append]
+    exact e
+  have hL : sepBy (.kw .andKw) (((false, a) :: as).map danteToks) =
+      .kw .someKw :: ((atomToks a).tail ++ (as.map danteToks).flatMap (.kw .andKw :: ·)) := by
+    simp only [List.map_cons, sepBy, hd, List.cons_append]
+  have hx : ∀ t ∈ (atomToks a).tail ++ (as.map danteToks).flatMap (.kw .andKw :: ·),
+      t ≠ .kw .thenThat ∧ t ≠ .word "then" :=
+    fun t ht => dantes_then _ hthen t (by rw [hL]; exact List.mem_cons_of_mem _ ht)
+  have hs : splitTok (.kw .andKw) ((atomToks a).tail ++ (as.map danteToks).flatMap (.kw .andKw :: ·)) =
+      ((atomToks a).tail, as.map danteToks) := by
+    have h := splitTok_sepBy (.kw .andKw) (danteToks (false, a)) (as.map danteToks)
+      (by simpa using no_and_dantes ((false, a) :: as))
+    have e : sepBy (.kw .andKw) (danteToks (false, a) :: as.map danteToks) =
+        .kw .someKw :: ((atomToks a).tail ++ (as.map danteToks).flatMap (.kw .andKw :: ·)) := by
+      simpa using hL
+    rw [e, hd] at h
+    simp only [splitTok] at h
+    rw [if_neg (by decide)] at h
+    simp only [Prod.mk.injEq, List.cons.injEq, true_and] at h
+    exact Prod.ext h.1 h.2
+  unfold parseIfThen ifThenRest
+  rw [hL, List.drop_one, List.tail_cons, breakThen_append c _ hx]
+  simp only [Option.bind_eq_bind, Option.bind_some, hs]
+  rw [← hd, ← List.map_cons, dantes_map S _ hok]
+  simp [parseAtom_atomToks S c hc]
+
+/-- A rule bound to its variables, said antecedents first, its first antecedent said and opening with "some", parses
+to the rule, where the sentence is not the subset form, whose rule over bare nouns it then says (parse_subsetForm). -/
+theorem parse_ifThen (c a : Atom) (as : List (Bool × Atom)) (hq : (a.ts.headD {}).q = .some)
+    (hthen : ∀ b ∈ (false, a) :: as, .word "then" ∉ atomToks b.2)
+    (hs : parseSubset S (ifThenRest c ((false, a) :: as)) = none)
+    (hw : wf S (.drule false c ((false, a) :: as)) = true) :
+    parse S (ifThenToks c ((false, a) :: as)) = some (.drule false c ((false, a) :: as)) := by
+  have hw' := hw
+  simp only [wf, Bool.and_eq_true, List.all_eq_true] at hw'
+  have hraw : parseRaw S (ifThenToks c ((false, a) :: as)) = some (.drule false c ((false, a) :: as)) := by
+    simp only [ifThenToks, parseRaw, parseCore, hs]
+    exact parseIfThen_ifThen S c a as hq hw'.1.1.1.1.1 hw'.1.1.1.2 hthen
+  simp [parse, hraw, hw]
+
+/-- A rule said antecedents first and its primary wording are equivalent: one sentence. -/
+theorem ifThen_equiv (c a : Atom) (as : List (Bool × Atom)) (hq : (a.ts.headD {}).q = .some)
+    (hthen : ∀ b ∈ (false, a) :: as, .word "then" ∉ atomToks b.2)
+    (hs : parseSubset S (ifThenRest c ((false, a) :: as)) = none)
+    (hw : wf S (.drule false c ((false, a) :: as)) = true) :
+    Equiv (parse S) id (ifThenToks c ((false, a) :: as)) (verbalize (.drule false c ((false, a) :: as))) := by
+  unfold Equiv
+  rw [parse_ifThen S c a as hq hthen hs hw, parse_verbalize S _ hw]
 
 /-! ### Proposition 1 for the admitted families -/
 
