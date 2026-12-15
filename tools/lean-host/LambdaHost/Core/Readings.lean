@@ -4,11 +4,12 @@ import LambdaHost.Core.Families
 /-
 AN APP IS DERIVED FROM READINGS. The results the central theorem gathers (Core.app_from_facts) are stated of the schema
 an accepted schema population reads; this module is the step before, from sentences. A sentence is parsed by Proposition
-1's parser (Verbalization.parse, over any segmentation that splits a well-formed reading back into it and a noun
-followed by text back into the two), the objects parsed are written as the metaschema's facts (describeC of schemaOf),
-and that population is accepted as their schema, so the central theorem's results hold of the app it compiles to
-(Core.ReadingsCanonical states this). The app depends on the objects parsed only, and each is what its own primary
-reading parses to (Proposition 1's round trip), so a sentence and its primary reading give one app.
+1's parser (Verbalization.parse, over any segmentation that splits a well-formed reading back into it, a noun followed
+by text back into the two, and text, if any, followed by words that open with a noun back into that text and those
+words), the objects parsed are written as the metaschema's facts (describeC of schemaOf), and that population is
+accepted as their schema, so the central theorem's results hold of the app it compiles to (Core.ReadingsCanonical states
+this). The app depends on the objects parsed only, and each is what its own primary reading parses to (Proposition 1's
+round trip), so a sentence and its primary reading give one app.
 
 What a sentence contributes. A fact type is a declared reading (a fact-type sentence), named by where it is first
 declared, so two declared readings never share a name and a reading has a name only where a sentence declares it
@@ -28,15 +29,18 @@ alternate of in which its roles are placed. Of the families Proposition 1 admits
 sentences of six, each only where the readings it names are declared, as the reading a fact type is declared in or as an
 alternate whose roles are placed, and the fact type a uniqueness, a mandatory or a ring constraint constrains or a rule
 derives is binary, and the rest contribute nothing to the app here:
-  - uniqueness: `Each A pred at most one B` and `Each A pred exactly one B`, and a frequency whose most is one
-    (`at least 0 and at most 1`, `at least 1 and at most 1`), span the reading's first role: the fact type's first where
-    the sentence is said in the reading the fact type is declared in, and where it is said in an alternate, the role the
-    alternate places its first at (firstRole), whose noun is A (firstRole_nouns); `Each A, B combination occurs at most
-    once in the population of` a binary reading whose nouns are A and B spans both;
-  - mandatory: `Each A pred exactly one B`, `… at least one B`, `… some B`, and a frequency whose least is one or more
-    (`at least n` with n at least two, `at least n and at most m` with n at least one), oblige every A, an object that
-    plays a role an asserted binary fact type gives A, declared in one reading or with alternates, to play the reading's
-    first role, placed as a uniqueness's is; where A plays no such role the sentence adds nothing;
+  - uniqueness: `Each A pred at most one B` and `Each A pred exactly one B`, B said after the adjective its role binds
+    where the reading binds one, bare (`Each Value Range has at most one lower Bound` of
+    `Value Range has lower- Bound`), and a frequency whose most is one (`at least 0 and at most 1`,
+    `at least 1 and at most 1`), span the reading's first role: the fact type's first where the sentence is said in the
+    reading the fact type is declared in, and where it is said in an alternate, the role the alternate places its first
+    at (firstRole), whose noun is A (firstRole_nouns); `Each A, B combination occurs at most once in the population of`
+    a binary reading whose nouns are A and B spans both;
+  - mandatory: `Each A pred exactly one B`, `… at least one B`, `… some B`, B said as in a uniqueness, and a frequency
+    whose least is one or more (`at least n` with n at least two, `at least n and at most m` with n at least one),
+    oblige every A, an object that plays a role an asserted binary fact type gives A, declared in one reading or with
+    alternates, to play the reading's first role, placed as a uniqueness's is; where A plays no such role the sentence
+    adds nothing;
   - value: `The possible values of A are 'v1', 'v2'`, where it lists a value and every value sentence on A lists the
     same values (agreed_iff), as a value type has one value constraint, states a literal relation named by A (valKey),
     one fact of it for each value, and tests each role an asserted binary fact type gives A, declared in one reading or
@@ -91,8 +95,8 @@ declares derived (mem_unfixed), a rule over a consequent declared asserted only 
 uniqueness or mandatory it implies is compiled (uniqQ_iff, mandQ_iff), not its counts, and one of at most zero, or whose
 least exceeds its most, implies no uniqueness. A sentence in a reading no fact-type sentence declares, other than a
 bound rule's antecedent comparing two values, as the reading a fact type is declared in or as an alternate whose roles
-are placed (a quantifier over a reading whose role binds a hyphened adjective among them, which Proposition 1 does not
-cover either), a deontic sentence (a deontic rule among them), an acyclic or antisymmetric ring constraint, which no
+are placed (a quantifier leaving out the adjective a declared reading binds, or binding words it holds as text, among
+them), a deontic sentence (a deontic rule among them), an acyclic or antisymmetric ring constraint, which no
 join tests (ringTested, ringTests_untested), a ring constraint in a reading that is not binary or whose two nouns
 differ, a subtype or choice constraint, value sentences on one noun listing different values, a value sentence listing
 no value, a value constraint's test of a role of a fact type that is not binary or that no sentence declares asserted, a
@@ -108,8 +112,8 @@ namespace Core
 open Mu Algebra
 open Verbalization (BReading Words Quant Segmenter)
 
-/-- The binary reading a quantified sentence quantifies: a pred b tail. -/
-def qReading (a p b t : Words) : BReading := ⟨a, [(p, [], b)], t⟩
+/-- The binary reading a quantified sentence quantifies: a pred b tail, b's role binding the adjective adj. -/
+def qReading (a p adj b t : Words) : BReading := ⟨a, [(p, adj, b)], t⟩
 
 /-- The quantifiers that are a uniqueness over the reading's first role, and those that are a mandatory one. -/
 def uniqQ : Quant → Bool
@@ -706,8 +710,8 @@ theorem mem_played {objs : List Verbalization.Obj} {a : Words} {k : String} {j :
 role its reading's first role is (firstRole), and a combination's, where its binary reading names a fact type and its
 two nouns are the reading's in either order, on both roles of that fact type. -/
 def ucOf (objs : List Verbalization.Obj) : Verbalization.Obj → List (String × List Nat)
-  | .quantified q a p b t =>
-    if uniqQ q then (firstRole (Join.resolve objs (qReading a p b t))).toList.map fun kj => (kj.1, [kj.2]) else []
+  | .quantified q a p adj b t =>
+    if uniqQ q then (firstRole (Join.resolve objs (qReading a p adj b t))).toList.map fun kj => (kj.1, [kj.2]) else []
   | .combination ns r =>
     match r.mids, Join.resolve objs r with
     | [m], some (k, _) => if ns == [r.head, m.2.2] || ns == [m.2.2, r.head] then [(k, [0, 1])] else []
@@ -718,9 +722,9 @@ def ucOf (objs : List Verbalization.Obj) : Verbalization.Obj → List (String ×
 noun plays a role of an asserted binary fact type (played), on the role its reading's first role is (firstRole), each
 object that plays one of those roles obliged to play it. -/
 def mcOf (objs : List Verbalization.Obj) : Verbalization.Obj → List (List (String × Nat) × String × Nat)
-  | .quantified q a p b t =>
+  | .quantified q a p adj b t =>
     if mandQ q && !(played objs a).isEmpty then
-      (firstRole (Join.resolve objs (qReading a p b t))).toList.map fun kj => (played objs a, kj.1, kj.2)
+      (firstRole (Join.resolve objs (qReading a p adj b t))).toList.map fun kj => (played objs a, kj.1, kj.2)
     else []
   | _ => []
 
@@ -1701,8 +1705,8 @@ type, on the role its reading's first role is, and a combination sentence's, whe
 and its nouns are the reading's, on both roles of that fact type. -/
 theorem mem_ucs {objs : List Verbalization.Obj} {u : String × List Nat} :
     u ∈ (schemaOf objs).ucs ↔
-      (∃ q a p b t kj, Verbalization.Obj.quantified q a p b t ∈ objs ∧ uniqQ q = true ∧
-        firstRole (Join.resolve objs (qReading a p b t)) = some kj ∧ u = (kj.1, [kj.2])) ∨
+      (∃ q a p adj b t kj, Verbalization.Obj.quantified q a p adj b t ∈ objs ∧ uniqQ q = true ∧
+        firstRole (Join.resolve objs (qReading a p adj b t)) = some kj ∧ u = (kj.1, [kj.2])) ∨
       (∃ ns r m k pq, Verbalization.Obj.combination ns r ∈ objs ∧ r.mids = [m] ∧
         Join.resolve objs r = some (k, pq) ∧ (ns = [r.head, m.2.2] ∨ ns = [m.2.2, r.head]) ∧ u = (k, [0, 1])) := by
   simp only [schemaOf, List.mem_flatMap]
@@ -1710,12 +1714,12 @@ theorem mem_ucs {objs : List Verbalization.Obj} {u : String × List Nat} :
   · rintro ⟨o, ho, hu⟩
     unfold ucOf at hu
     split at hu
-    · rename_i q a p b t
+    · rename_i q a p adj b t
       split at hu
       · rename_i hq
         simp only [List.mem_map, Option.mem_toList] at hu
         obtain ⟨kj, hkj, rfl⟩ := hu
-        exact Or.inl ⟨q, a, p, b, t, kj, ho, hq, hkj, rfl⟩
+        exact Or.inl ⟨q, a, p, adj, b, t, kj, ho, hq, hkj, rfl⟩
       · cases hu
     · rename_i ns r
       split at hu
@@ -1729,7 +1733,7 @@ theorem mem_ucs {objs : List Verbalization.Obj} {u : String × List Nat} :
         · cases hu
       · cases hu
     · cases hu
-  · rintro (⟨q, a, p, b, t, kj, ho, hq, hkj, rfl⟩ | ⟨ns, r, m, k, pq, ho, hm, hres, hns, rfl⟩)
+  · rintro (⟨q, a, p, adj, b, t, kj, ho, hq, hkj, rfl⟩ | ⟨ns, r, m, k, pq, ho, hm, hres, hns, rfl⟩)
     · exact ⟨_, ho, by simp [ucOf, hq, hkj]⟩
     · refine ⟨_, ho, ?_⟩
       simp only [ucOf, hm, hres]
@@ -1738,24 +1742,24 @@ theorem mem_ucs {objs : List Verbalization.Obj} {u : String × List Nat} :
 /-- The schema's mandatories are the sentences': a mandatory sentence's, where its noun plays a role of an asserted
 binary fact type (mem_played), obliging each object that plays one to play the role its reading's first role is. -/
 theorem mem_mcs {objs : List Verbalization.Obj} {m : List (String × Nat) × String × Nat} :
-    m ∈ (schemaOf objs).mcs ↔ ∃ q a p b t kj, Verbalization.Obj.quantified q a p b t ∈ objs ∧ mandQ q = true ∧
-      (played objs a).isEmpty = false ∧ firstRole (Join.resolve objs (qReading a p b t)) = some kj ∧
+    m ∈ (schemaOf objs).mcs ↔ ∃ q a p adj b t kj, Verbalization.Obj.quantified q a p adj b t ∈ objs ∧ mandQ q = true ∧
+      (played objs a).isEmpty = false ∧ firstRole (Join.resolve objs (qReading a p adj b t)) = some kj ∧
         m = (played objs a, kj.1, kj.2) := by
   simp only [schemaOf, List.mem_flatMap]
   constructor
   · rintro ⟨o, ho, hm⟩
     unfold mcOf at hm
     split at hm
-    · rename_i q a p b t
+    · rename_i q a p adj b t
       split at hm
       · rename_i hc
         simp only [Bool.and_eq_true, Bool.not_eq_eq_eq_not, Bool.not_true] at hc
         simp only [List.mem_map, Option.mem_toList] at hm
         obtain ⟨kj, hkj, rfl⟩ := hm
-        exact ⟨q, a, p, b, t, kj, ho, hc.1, hc.2, hkj, rfl⟩
+        exact ⟨q, a, p, adj, b, t, kj, ho, hc.1, hc.2, hkj, rfl⟩
       · cases hm
     · cases hm
-  · rintro ⟨q, a, p, b, t, kj, ho, hq, hpl, hkj, rfl⟩
+  · rintro ⟨q, a, p, adj, b, t, kj, ho, hq, hpl, hkj, rfl⟩
     exact ⟨_, ho, by simp [mcOf, hq, hpl, hkj]⟩
 
 /-- The rules the sentences compile to: the chained rules of the rules over bare nouns (chainRule_of says where there is
@@ -2153,8 +2157,8 @@ theorem played_eq (objs : List Verbalization.Obj) (a : Words) :
   | _ => rfl
 
 def ucOfD (ds : List BReading) (as : List (BReading × BReading)) : Verbalization.Obj → List (String × List Nat)
-  | .quantified q a p b t =>
-    if uniqQ q then (firstRole (resolveIn ds as (qReading a p b t))).toList.map fun kj => (kj.1, [kj.2]) else []
+  | .quantified q a p adj b t =>
+    if uniqQ q then (firstRole (resolveIn ds as (qReading a p adj b t))).toList.map fun kj => (kj.1, [kj.2]) else []
   | .combination ns r =>
     match r.mids, resolveIn ds as r with
     | [m], some (k, _) => if ns == [r.head, m.2.2] || ns == [m.2.2, r.head] then [(k, [0, 1])] else []
@@ -2163,9 +2167,9 @@ def ucOfD (ds : List BReading) (as : List (BReading × BReading)) : Verbalizatio
 
 def mcOfD (ds : List BReading) (as : List (BReading × BReading)) (pl : Words → List (String × Nat)) :
     Verbalization.Obj → List (List (String × Nat) × String × Nat)
-  | .quantified q a p b t =>
+  | .quantified q a p adj b t =>
     if mandQ q && !(pl a).isEmpty then
-      (firstRole (resolveIn ds as (qReading a p b t))).toList.map fun kj => (pl a, kj.1, kj.2)
+      (firstRole (resolveIn ds as (qReading a p adj b t))).toList.map fun kj => (pl a, kj.1, kj.2)
     else []
   | _ => []
 

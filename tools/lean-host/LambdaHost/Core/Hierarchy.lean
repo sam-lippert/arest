@@ -37,8 +37,8 @@ roles, the functional one first: a uniqueness spanning one role (`Each A pred at
 fact type is declared in or an alternate, as the schema compiles it (ucOf). -/
 def functionalsOf (objs : List Verbalization.Obj) : List (String × Nat × Words × Words) :=
   objs.flatMap fun o => match o with
-    | .quantified q a p b t =>
-      if uniqQ q then (firstRole (Join.resolve objs (qReading a p b t))).toList.map fun kj => (kj.1, kj.2, a, b)
+    | .quantified q a p adj b t =>
+      if uniqQ q then (firstRole (Join.resolve objs (qReading a p adj b t))).toList.map fun kj => (kj.1, kj.2, a, b)
       else []
     | _ => []
 
@@ -48,12 +48,12 @@ def childOfR (objs : List Verbalization.Obj) (f g : Words) : Bool :=
 
 /-- A uniqueness sentence said in a reading that names a fact type, the one it is declared in or an alternate, makes
 the role its first role is functional, and its first noun a child of its second. -/
-theorem child_of_sentence {objs : List Verbalization.Obj} {q : Verbalization.Quant} {a p b t : Words}
-    (ho : Verbalization.Obj.quantified q a p b t ∈ objs) (hq : uniqQ q = true) {k : String}
-    {pq : Option (List Nat × List Nat)} (h : Join.resolve objs (qReading a p b t) = some (k, pq)) :
-    ∃ j, firstRole (Join.resolve objs (qReading a p b t)) = some (k, j) ∧ (k, j, a, b) ∈ functionalsOf objs ∧
+theorem child_of_sentence {objs : List Verbalization.Obj} {q : Verbalization.Quant} {a p adj b t : Words}
+    (ho : Verbalization.Obj.quantified q a p adj b t ∈ objs) (hq : uniqQ q = true) {k : String}
+    {pq : Option (List Nat × List Nat)} (h : Join.resolve objs (qReading a p adj b t) = some (k, pq)) :
+    ∃ j, firstRole (Join.resolve objs (qReading a p adj b t)) = some (k, j) ∧ (k, j, a, b) ∈ functionalsOf objs ∧
       childOfR objs a b = true := by
-  have hj : ∃ j, firstRole (Join.resolve objs (qReading a p b t)) = some (k, j) := by
+  have hj : ∃ j, firstRole (Join.resolve objs (qReading a p adj b t)) = some (k, j) := by
     rw [h]
     cases pq with
     | none => exact ⟨0, rfl⟩
@@ -86,7 +86,7 @@ theorem functional_uc (objs : List Verbalization.Obj) {k : String} {j : Nat} {a 
   simp only [schemaOf, List.mem_flatMap]
   refine ⟨o, ho, ?_⟩
   match o, hk with
-  | .quantified q a' p b' t, hk =>
+  | .quantified q a' p adj b' t, hk =>
     simp only at hk
     split at hk
     · rename_i hq
@@ -102,7 +102,7 @@ theorem functional_lt (objs : List Verbalization.Obj) {k : String} {j : Nat} {a 
   simp only [functionalsOf, List.mem_flatMap] at h
   obtain ⟨o, -, hk⟩ := h
   match o, hk with
-  | .quantified q a' p b' t, hk =>
+  | .quantified q a' p adj b' t, hk =>
     simp only at hk
     split at hk
     · obtain ⟨⟨k', j'⟩, hkj, he⟩ := List.mem_map.mp hk
@@ -118,7 +118,7 @@ theorem functional_nouns (objs : List Verbalization.Obj) {k : String} {j : Nat} 
   simp only [functionalsOf, List.mem_flatMap] at h
   obtain ⟨o, -, hk⟩ := h
   match o, hk with
-  | .quantified q a' p b' t, hk =>
+  | .quantified q a' p adj b' t, hk =>
     simp only at hk
     split at hk
     · obtain ⟨⟨k', j'⟩, hkj, he⟩ := List.mem_map.mp hk
@@ -133,7 +133,7 @@ theorem uc_functional (objs : List Verbalization.Obj) {k : String} {j : Nat} (h 
   simp only [schemaOf, List.mem_flatMap] at h
   obtain ⟨o, ho, hk⟩ := h
   cases o
-  case quantified q a p b t =>
+  case quantified q a p adj b t =>
     simp only [ucOf] at hk
     split at hk
     · rename_i hq

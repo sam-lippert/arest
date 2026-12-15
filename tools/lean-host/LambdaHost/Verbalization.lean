@@ -11,8 +11,10 @@ and the proof of that round trip for it:
   - object types: an entity type and its reference mode, a value type, a subtype, mutually exclusive subtypes;
   - elementary fact-type readings of any arity, asserted or derived, whose roles after the first may bind an
     adjective with NORMA's hyphen ("Value Range has lower- Bound");
-  - a quantifier before the second role of a binary reading: uniqueness (at most one, exactly one), mandatory (at
-    least one, some) and frequency (at most n, at least n, at least n and at most m);
+  - a quantifier before the second role of a binary reading: uniqueness (at most one, exactly one), mandatory (at least
+    one, some) and frequency (at most n, at least n, at least n and at most m), the role's noun said after the adjective
+    the role binds, bare, as NORMA verbalizes it ("Each Value Range has at most one lower Bound"), an adjective said
+    with its hyphen read bare;
   - uniqueness over a combination of roles ("Each A, B combination occurs at most once in the population of …");
   - the eight ring constraints said after a reading ("Job blocks Job is irreflexive");
   - a value constraint ("The possible values of Severity are 'error', 'warning', 'info'");
@@ -25,10 +27,11 @@ and the proof of that round trip for it:
     "A q B if A p B", parsing to that rule;
   - a deontic modality over any constraint ("It is obligatory that", "It is forbidden that").
 A sentence is a list of tokens: a keyword phrase is one token, and a quoted literal and a reference mode each one, as
-the reader's lexer makes them; the lexical condition of Definition 4 (a declared name holds no formal item) is what
-lets the lexer do so. The family is chosen by the keywords alone; a reading's nouns and predicate text are told apart
-by a segmentation, and the proof holds for any segmentation with two properties: a well-formed reading's words split
-back into it, and a noun followed by text splits back into that noun and that text.
+the reader's lexer makes them; the lexical condition of Definition 4 (a declared name holds no formal item) is what lets
+the lexer do so. The family is chosen by the keywords alone; a reading's nouns and predicate text are told apart by a
+segmentation, and the proof holds for any segmentation with three properties: a well-formed reading's words split back
+into it, a noun followed by text splits back into that noun and that text, and text, if any, followed by words that open
+with a noun splits back into that text and those words.
 
 Part D gives a fact type its alternate readings: each visits the fact type's roles in its own order with its own
 predicate text ("Person drives Car", "Car is driven by Person"), and a sentence is looked up among every reading of
@@ -43,12 +46,14 @@ matched longest first on word boundaries, the rest predicate text. Its condition
 the longest declared noun matching there is that role's noun, and inside predicate text no declared noun matches.
 
 Not covered, and so still the paper's claim alone: the lexer itself (that the lexical condition makes keyword phrases
-tokens); a hyphen-bound adjective on a reading's first role, or on a role that a quantifier, a subset or a clause
-names; clauses whose subject is not their first role ("some X meters as that X"); a rule's numbered variables
-("Commit1"), and the subset wording for other than two roles; value comparison; objectification; state-machine
-readings. A sentence whose compiled object drops a clause (a prohibition whose last clause compares two values,
-which compiles to a population restriction holding nothing of the comparison) is outside every family here: its
-round trip fails in the compile, not the verbalizer, and Part A says that is where it must be settled.
+tokens); a hyphen-bound adjective on a reading's first role, or on a role that a subset or a clause names; a quantifier
+over a role whose bare adjective and noun read as a declared noun ("Status has Display- Name" where Display Name is
+declared), or whose adjective holds a second hyphen; clauses whose subject is not their first role ("some X meters as
+that X"); a rule's numbered variables ("Commit1"), and the subset wording for other than two roles; value comparison;
+objectification; state-machine readings. A sentence whose compiled object drops a clause (a prohibition whose last
+clause compares two values, which compiles to a population restriction holding nothing of the comparison) is outside
+every family here: its round trip fails in the compile, not the verbalizer, and Part A says that is where it must be
+settled.
 -/
 namespace Verbalization
 
@@ -220,6 +225,18 @@ def hyph : Words → Words
   | [] => []
   | w :: ws => w :: "-" :: ws
 
+/-- An adjective bare, said with its hyphen or without: the "-" after its first word dropped. -/
+def unhyph : Words → Words
+  | w :: y :: ws => if y = "-" then w :: ws else w :: y :: ws
+  | ws => ws
+
+theorem unhyph_bare : ∀ adj : Words, (!adj.contains "-") = true → unhyph adj = adj
+  | [], _ => rfl
+  | [_], _ => rfl
+  | _ :: y :: _, h => by
+    have hy : y ≠ "-" := by rintro rfl; simp at h
+    simp [unhyph, hy]
+
 /-- The reading as words split by nouns, an adjective said as part of the text before its noun. -/
 def BReading.unbind (r : BReading) : Reading :=
   ⟨r.head, r.mids.map (fun m => (m.1 ++ hyph m.2.1, m.2.2)), r.tail⟩
@@ -284,8 +301,9 @@ inductive Obj where
   /-- A fact type said in its primary reading and its alternates, "/" between them, each alternate saying the same
   roles in its own order. -/
   | readings (r : BReading) (alts : List BReading) (derived : Bool)
-  /-- Each a pred q b tail: the quantifier q before the second role of the binary reading a pred b tail. -/
-  | quantified (q : Quant) (a pred b tail : Words)
+  /-- Each a pred q adj b tail: the quantifier q before the second role of the binary reading a pred b tail, whose
+  role binds the adjective adj (none when empty), said bare before its noun. -/
+  | quantified (q : Quant) (a pred adj b tail : Words)
   /-- Each N1, N2 combination occurs at most once in the population of the reading -/
   | combination (ns : List Words) (r : BReading)
   /-- the reading is irreflexive, and the rest -/
@@ -354,7 +372,7 @@ def verbalize : Obj → List Tok
   | .fact r vs => factToks r vs
   | .factType r d => ws r.words ++ (if d then [.kw .derived] else [])
   | .readings r as d => sepBy (.kw .slash) ((r :: as).map fun x => ws x.words) ++ (if d then [.kw .derived] else [])
-  | .quantified q a p b t => .kw .each :: (ws (a ++ p) ++ .kw (.quant q) :: ws (b ++ t))
+  | .quantified q a p adj b t => .kw .each :: (ws (a ++ p) ++ .kw (.quant q) :: ws (adj ++ b ++ t))
   | .combination ns r => .kw .each :: (sepBy (.kw .comma) (ns.map ws) ++ .kw .combination :: ws r.words)
   | .ring k r => ws r.words ++ [.kw (.ring k)]
   | .choice h x cs => .kw .forEach :: (ws x ++ .kw (.holds h) :: sepBy (.kw .semi) (cs.map (clause x)))
@@ -597,19 +615,25 @@ theorem bind_unbind (r : BReading) (h : wfHyph r = true) : bind r.unbind = r := 
 
 /-! ### The families, over any segmentation of a reading
 
-A segmentation says how a reading's words come apart into its nouns and its predicate text. The families need two
-properties of it: a well-formed reading's words split back into that reading, and a noun followed by text splits
-back into that noun and that text. -/
+A segmentation says how a reading's words come apart into its nouns and its predicate text. The families need three
+properties of it: a well-formed reading's words split back into that reading, a noun followed by text splits back into
+that noun and that text, and text, if any, followed by words that open with a noun splits back into that text and those
+words. -/
 
 structure Segmenter where
   /-- The noun a word list opens with, and what follows it. -/
   nounSplit : Words → Words × Words
+  /-- The predicate text a word list opens with, before its first noun, and what follows it. -/
+  textSplit : Words → Words × Words
   /-- The reading of a word list. -/
   readingOf : Words → Option Reading
   nounOK : Words → Bool
   pairOK : Words → Words → Bool
+  textOK : Words → Words → Bool
   readingOK : Reading → Bool
   pair_split : ∀ a p, pairOK a p = true → nounSplit (a ++ p) = (a, p)
+  text_split : ∀ t r, textOK t r = true → textSplit (t ++ r) = (t, r)
+  pair_text : ∀ a p, pairOK a p = true → textSplit (a ++ p) = ([], a ++ p)
   reading_split : ∀ r, readingOK r = true → readingOf r.words = some r
 
 section Families
@@ -624,15 +648,17 @@ theorem readingB_words (r : BReading) (h : wfB S r = true) : readingB S r.words 
   simp only [wfB, Bool.and_eq_true] at h
   simp [readingB, BReading.words, S.reading_split _ h.1, bind_unbind r h.2]
 
-/-- After "Each": a quantified binary reading, or a combination's uniqueness. -/
+/-- After "Each": a quantified binary reading, its second role's adjective read bare whether said with its hyphen
+or without, or a combination's uniqueness. -/
 def parseEach (rest : List Tok) : Option Obj :=
   match breakKw rest with
   | (pre, some (.quant q, post)) => do
     let w1 ← words? pre
     let w2 ← words? post
     let (a, p) := S.nounSplit w1
-    let (b, t) := S.nounSplit w2
-    pure (.quantified q a p b t)
+    let (adj, w3) := S.textSplit w2
+    let (b, t) := S.nounSplit w3
+    pure (.quantified q a p (unhyph adj) b t)
   | _ => do
     let (names, post) ← breakAt .combination rest
     let (n0, ns) := splitTok (.kw .comma) names
@@ -874,7 +900,8 @@ def wf : Obj → Bool
   | .fact r vs => wfB S r && vs.length == r.mids.length + 1
   | .factType r _ => wfB S r
   | .readings r as _ => wfB S r && !as.isEmpty && as.all (wfB S)
-  | .quantified _ a p b t => S.pairOK a p && !p.isEmpty && S.pairOK b t
+  | .quantified _ a p adj b t => S.pairOK a p && !p.isEmpty && S.pairOK b t && !adj.contains "-" &&
+    (adj.isEmpty || S.textOK adj (b ++ t))
   | .combination ns r => decide (2 ≤ ns.length) && ns.all S.nounOK && wfB S r
   | .ring _ r => wfB S r
   | .choice _ x cs => S.nounOK x && decide (2 ≤ cs.length) && cs.all (fun c => !c.isEmpty)
@@ -1448,11 +1475,16 @@ theorem parseCore_verbalize (o : Obj) (hc : ∀ d o', o ≠ .deontic d o') (h : 
     rw [e] at hd ⊢
     rw [parseCore_decl S (opens_ws _ _ rfl) hd, parseDecl, breakKw_ws]
     exact parseAlts_verbalize S r a0 rest d hr has
-  | quantified q a p b t =>
-    simp only [wf, Bool.and_eq_true] at h
-    obtain ⟨⟨hap, _⟩, hbt⟩ := h
+  | quantified q a p adj b t =>
+    simp only [wf, Bool.and_eq_true, Bool.or_eq_true] at h
+    obtain ⟨⟨⟨⟨hap, _⟩, hbt⟩, hnh⟩, hadj⟩ := h
+    have hs : S.textSplit (adj ++ (b ++ t)) = (adj, b ++ t) := by
+      rcases hadj with he | ht
+      · rw [List.isEmpty_iff.mp he]
+        exact S.pair_text b t hbt
+      · exact S.text_split adj _ ht
     simp only [verbalize, parseCore, parseEach, breakKw_ws]
-    simp [words_ws, S.pair_split a p hap, S.pair_split b t hbt]
+    simp [words_ws, List.append_assoc, S.pair_split a p hap, hs, S.pair_split b t hbt, unhyph_bare adj hnh]
   | combination ns r =>
     simp only [wf, Bool.and_eq_true, decide_eq_true_eq] at h
     obtain ⟨⟨hlen, _⟩, hr⟩ := h
@@ -1807,14 +1839,24 @@ theorem length_le_restOf (ms : List (Words × Words)) (tl : Words) (hm : ∀ m �
 
 def classifier : Segmenter where
   nounSplit := span isNoun
+  textSplit := span fun x => !isNoun x
   readingOf := parseReadingC isNoun
   nounOK := noun isNoun
   pairOK a p := noun isNoun a && tailText isNoun p
+  textOK t r := tailText isNoun t && r.head?.any isNoun
   readingOK := wfReadingC isNoun
   pair_split a p h := by
     simp only [Bool.and_eq_true] at h
     exact span_append _ _ _ (fun x hx => all_true_of_noun isNoun h.1 x hx)
       (fun y ys e => by rw [e] at h; exact not_noun_of_tail isNoun h.2 y (by simp))
+  text_split t r h := by
+    simp only [Bool.and_eq_true] at h
+    exact span_append _ _ _ (fun x hx => by simp [not_noun_of_tail isNoun h.1 x hx])
+      (fun y ys e => by subst e; simpa using h.2)
+  pair_text a p h := by
+    simp only [Bool.and_eq_true] at h
+    obtain ⟨x, xs, rfl⟩ : ∃ x xs, a = x :: xs := List.exists_cons_of_ne_nil (ne_nil_of_noun isNoun h.1)
+    simp [span, all_true_of_noun isNoun h.1 x (by simp)]
   reading_split r h := by
     obtain ⟨hd, ms, tl⟩ := r
     simp only [wfReadingC, Bool.and_eq_true] at h
@@ -2004,13 +2046,21 @@ theorem length_le_clean (ms : List (Words × Words)) (tl : Words) (hc : cleanFro
 
 def vocabulary : Segmenter where
   nounSplit := nounSplitV V
+  textSplit := textSpan V
   readingOf := readingOfV V
   nounOK n := V.contains n
   pairOK a p := longest V (a ++ p) == some a
+  textOK t r := noMatchIn V t r && (longest V r).isSome
   readingOK r := longest V r.words == some r.head && cleanFrom V r.mids r.tail
   pair_split a p h := by
     simp only [beq_iff_eq] at h
     simp [nounSplitV, h]
+  text_split t r h := by
+    simp only [Bool.and_eq_true, Option.isSome_iff_exists] at h
+    exact textSpan_clean V t r h.1 (Or.inr h.2)
+  pair_text a p h := by
+    simp only [beq_iff_eq] at h
+    simpa using textSpan_clean V [] (a ++ p) rfl (Or.inr ⟨a, h⟩)
   reading_split r h := by
     obtain ⟨hd, ms, tl⟩ := r
     simp only [Bool.and_eq_true, beq_iff_eq] at h
@@ -2273,13 +2323,16 @@ def verified : Obj := .factType (plainReading ["Commit"] [] ["is", "verified"]) 
 def holdsAt : Obj :=
   .factType (plainReading ["Lambda", "Host"] [(["holds"], ["Suite"]), (["at"], ["Commit"])] []) true
 /-- Each Suite Run is of exactly one Suite. -/
-def exactlyOne : Obj := .quantified .exactlyOne ["Suite", "Run"] ["is", "of"] ["Suite"] []
+def exactlyOne : Obj := .quantified .exactlyOne ["Suite", "Run"] ["is", "of"] [] ["Suite"] []
 /-- Suite Run(.id) is an entity type. -/
 def suiteRun : Obj := .entityType ["Suite", "Run"] "id"
 /-- Value Range has lower- Bound. -/
 def lowerBound : Obj := .factType ⟨["Value", "Range"], [(["has"], ["lower"], ["Bound"])], []⟩ false
 /-- Each Order has at least 2 and at most 5 Line Item. -/
-def lineItems : Obj := .quantified (.between 2 5) ["Order"] ["has"] ["Line", "Item"] []
+def lineItems : Obj := .quantified (.between 2 5) ["Order"] ["has"] [] ["Line", "Item"] []
+/-- Each Value Range has at most one lower Bound: a uniqueness on lowerBound's first role, the quantifier said
+before its second, whose adjective is said bare. -/
+def lowerUnique : Obj := .quantified .atMostOne ["Value", "Range"] ["has"] ["lower"] ["Bound"] []
 /-- Job blocks Job is irreflexive. -/
 def blocks : Obj := .ring .irreflexive (plainReading ["Job"] [(["blocks"], ["Job"])] [])
 /-- The possible values of Severity are 'error', 'warning', 'info'. -/
@@ -2317,6 +2370,10 @@ example : parse (vocabulary hv) (verbalize exactlyOne) = some exactlyOne := by d
 example : parse (vocabulary hv) (verbalize suiteRun) = some suiteRun := by decide
 example : parse (vocabulary hv) (verbalize lowerBound) = some lowerBound := by decide
 example : parse (vocabulary hv) (verbalize lineItems) = some lineItems := by decide
+example : parse (vocabulary hv) (verbalize lowerUnique) = some lowerUnique := by decide
+/-- Said with its hyphen, the adjective is read bare: the sentence parses to the same object, which nf says bare. -/
+example : parse (vocabulary hv) [.kw .each, .word "Value", .word "Range", .word "has", .kw (.quant .atMostOne),
+    .word "lower", .word "-", .word "Bound"] = some lowerUnique := by decide
 example : parse (vocabulary hv) (verbalize blocks) = some blocks := by decide
 example : parse (vocabulary hv) (verbalize severity) = some severity := by decide
 example : parse (vocabulary hv) (verbalize party) = some party := by decide
@@ -2336,6 +2393,11 @@ example : parse (vocabulary hv) (verbalize obliged) = some obliged := by decide
 /-- The bound adjective is said with its hyphen: Value Range has lower - Bound, the lexer's split of "lower-". -/
 example : (verbalize lowerBound) =
     [.word "Value", .word "Range", .word "has", .word "lower", .word "-", .word "Bound"] := by decide
+
+/-- A quantifier names the role bare: Each Value Range has at most one lower Bound. -/
+example : (verbalize lowerUnique) =
+    [.kw .each, .word "Value", .word "Range", .word "has", .kw (.quant .atMostOne), .word "lower", .word "Bound"] := by
+  decide
 
 /-- Where the condition fails: with a noun Suite Run declared, a reading whose text after Suite opens with the word
 Run, "Suite Run count is Quantity" read as Suite + "Run count is", is not well formed, since the longest match at its

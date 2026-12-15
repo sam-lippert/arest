@@ -4,7 +4,9 @@ segmentation) reads, and how much of what it reads the core compiles (Core.schem
 file is lexed into the parser's tokens, the vocabulary is every noun the corpus declares (an entity type, a value type,
 a subtype), and each sentence is parsed. A sentence the parser refuses is counted by its shape: what it opens with, and
 whether it holds a quoted literal (a fact about an instance), a "that" or a "some" (a role path the parser's rules do
-not bind), or an "iff". The lexer is not proved: it is the boundary between a file's text and Proposition 1's tokens.
+not bind), or an "iff". The lexer is not proved: it is the boundary between a file's text and Proposition 1's tokens. It
+splits a hyphen that ends a word off it ("lower-" is "lower" and "-"), as those tokens say the hyphen that binds an
+adjective to the noun after it; a word of hyphens alone stays whole.
 
   lake exe readings-census <dir or file>...
   CENSUS_DUMP=<shape> ...         also prints each refused sentence of that shape, as a DUMP line
@@ -19,6 +21,8 @@ not bind), or an "iff". The lexer is not proved: it is the boundary between a fi
   CENSUS_DUMP=values ...          also prints each noun whose value sentences list different values, as a VALUES line
   CENSUS_DUMP=rings ...           also prints each ring sentence's kind, how many tests it compiles to, and its
                                   reading, as a RING line
+  CENSUS_DUMP=quantified ...      also prints each quantified sentence in a reading no fact type declares, as a QUANT
+                                  line
   CENSUS_EMIT=<file> ...          also writes the schema's create, closing (Core.createWV), as the DEF app:create, and
                                   the DEF test:app_create_empty, which holds a host to Core.createWSpec over the empty
                                   population and input
@@ -65,7 +69,10 @@ partial def rawLex : List Char → List Raw
     else if punct.contains c then .p c :: rawLex cs
     else
       let (v, rest) := cs.span fun d => !d.isWhitespace && !punct.contains d && d != '(' && d != '\''
-      .w (String.ofList (c :: v)) :: rawLex rest
+      let w := c :: v
+      if w.getLast? == some '-' && w.any (· != '-') then
+        .w (String.ofList w.dropLast) :: .w "-" :: rawLex rest
+      else .w (String.ofList w) :: rawLex rest
 
 def low (s : String) : String := s.toLower
 
@@ -461,6 +468,15 @@ def main (args : List String) : IO UInt32 := do
   IO.println (s!"ring constraints testing a fact type: {tested.length} of {rings.length}; " ++
     s!"of a kind no join tests: {byKind (untested.filter (!kindTested ·))}; " ++
     s!"in a reading not binary of one noun or naming no fact type: {byKind (untested.filter kindTested)}")
+  let quants := objs.toList.filter fun o => match o with | .quantified .. => true | _ => false
+  let unnamed : Verbalization.Obj → Bool := fun
+    | .quantified _ a p adj b t => (Core.resolveIn ds as (Core.qReading a p adj b t)).isNone
+    | _ => false
+  IO.println (s!"quantified sentences naming a fact type: {(quants.filter (!unnamed ·)).length} of {quants.length} " ++
+    s!"(the rest name a reading no fact type declares)")
+  if dump == some "quantified" then
+    for (s, o) in said do
+      if unnamed o then IO.println s!"QUANT\t{s}"
   if dump == some "rings" then
     for o in rings do
       match o with

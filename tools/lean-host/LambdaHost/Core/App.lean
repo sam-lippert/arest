@@ -283,7 +283,8 @@ open Verbalization (Segmenter)
 /-! ### CSDP: the app is designed as readings, and its design is facts -/
 
 /-- Proposition 1 (Canonicalization of admitted readings), under a segmentation Sg that splits a well-formed reading
-back into its nouns and its predicate text and a noun followed by text back into the two (Segmenter's reading_split and
+back into its nouns and its predicate text, a noun followed by text back into the two, and text, if any, followed by
+words that open with a noun back into that text and those words (Segmenter's reading_split, text_split, pair_text and
 pair_split). That is this proof's hypothesis: the paper's name condition, the lexical condition of Definition 4, is what
 lets a lexer make each keyword phrase one token, and the lexer is not modeled here, a sentence being a list of tokens.
 Every admitted sentence (the primary reading of a well-formed object) parses, and nf, verbalize after parse, is the
@@ -576,13 +577,13 @@ def ReadingsCanonical (Sg : Segmenter) : Prop :=
       ∀ vs', Verbalization.Obj.values n vs' ∈ objs → ∀ v, v ∈ vs' ↔ v ∈ vs) ∧
     (∀ i c as b r, Join.jruleOf objs (.drule i c as) = some (b, r) → Join.saidFirst r.legs = r.legs) ∧
     (∀ u, u ∈ (schemaOf objs).ucs ↔
-      (∃ q a p b t kj, Verbalization.Obj.quantified q a p b t ∈ objs ∧ uniqQ q = true ∧
-        firstRole (Join.resolve objs (qReading a p b t)) = some kj ∧ u = (kj.1, [kj.2])) ∨
+      (∃ q a p adj b t kj, Verbalization.Obj.quantified q a p adj b t ∈ objs ∧ uniqQ q = true ∧
+        firstRole (Join.resolve objs (qReading a p adj b t)) = some kj ∧ u = (kj.1, [kj.2])) ∨
       ∃ ns r m k pq, Verbalization.Obj.combination ns r ∈ objs ∧ r.mids = [m] ∧ Join.resolve objs r = some (k, pq) ∧
         (ns = [r.head, m.2.2] ∨ ns = [m.2.2, r.head]) ∧ u = (k, [0, 1])) ∧
-    (∀ m, m ∈ (schemaOf objs).mcs ↔ ∃ q a p b t kj, Verbalization.Obj.quantified q a p b t ∈ objs ∧
-      mandQ q = true ∧ (played objs a).isEmpty = false ∧ firstRole (Join.resolve objs (qReading a p b t)) = some kj ∧
-        m = (played objs a, kj.1, kj.2)) ∧
+    (∀ m, m ∈ (schemaOf objs).mcs ↔ ∃ q a p adj b t kj, Verbalization.Obj.quantified q a p adj b t ∈ objs ∧
+      mandQ q = true ∧ (played objs a).isEmpty = false ∧
+        firstRole (Join.resolve objs (qReading a p adj b t)) = some kj ∧ m = (played objs a, kj.1, kj.2)) ∧
     (∀ (a : Verbalization.Words) (k : String) (j : Nat), (k, j) ∈ played objs a ↔
       ∃ r m, (Verbalization.Obj.factType r false ∈ objs ∨ ∃ as, Verbalization.Obj.readings r as false ∈ objs) ∧
         r.mids = [m] ∧ ftKey objs r = some k ∧ (j = 0 ∧ r.head = a ∨ j = 1 ∧ m.2.2 = a)) ∧
@@ -779,10 +780,10 @@ ranks every entity type the readings declare within as many rounds as there are 
 it, or both at the rank where removal stalls on a cycle of the child relation. -/
 def ViewHierarchy : Prop :=
   ∀ objs : List Verbalization.Obj,
-    (∀ (q : Verbalization.Quant) (a p b t : Verbalization.Words) (k : String) (pq : Option (List Nat × List Nat)),
-      Verbalization.Obj.quantified q a p b t ∈ objs → uniqQ q = true →
-        Join.resolve objs (qReading a p b t) = some (k, pq) →
-          ∃ j, firstRole (Join.resolve objs (qReading a p b t)) = some (k, j) ∧ (k, j, a, b) ∈ functionalsOf objs ∧
+    (∀ (q : Verbalization.Quant) (a p adj b t : Verbalization.Words) (k : String) (pq : Option (List Nat × List Nat)),
+      Verbalization.Obj.quantified q a p adj b t ∈ objs → uniqQ q = true →
+        Join.resolve objs (qReading a p adj b t) = some (k, pq) →
+          ∃ j, firstRole (Join.resolve objs (qReading a p adj b t)) = some (k, j) ∧ (k, j, a, b) ∈ functionalsOf objs ∧
             childOfR objs a b = true) ∧
     (∀ (k : String) (j : Nat) (a b : Verbalization.Words), (k, j, a, b) ∈ functionalsOf objs →
       (k, [j]) ∈ (schemaOf objs).ucs ∧ j < 2 ∧ (∃ prim, ftKey objs prim = some k ∧ Join.nounsOf prim = atRole j a b) ∧
@@ -1346,7 +1347,7 @@ theorem designedByCSDP (reg : Reg) : DesignedByCSDP reg :=
 theorem viewHierarchy : ViewHierarchy :=
   fun objs =>
     have h := Admissibility.viewHierarchy (childOfR objs) (entityTypesOf objs)
-    ⟨fun _ _ _ _ _ _ _ ho hq hr => child_of_sentence ho hq hr,
+    ⟨fun _ _ _ _ _ _ _ _ ho hq hr => child_of_sentence ho hq hr,
       fun _ _ _ _ hk =>
         ⟨functional_uc objs hk, functional_lt objs hk, functional_nouns objs hk, functional_one objs hk⟩,
       fun _ _ hk => uc_functional objs hk, h.1, h.2⟩
