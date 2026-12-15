@@ -33,7 +33,11 @@ adjective to the noun after it; a word of hyphens alone stays whole.
                                   the positions it spans and the fact type's nouns, as a KEY line
   CENSUS_EMIT=<file> ...          also writes the schema's create, closing (Core.createWV), as the DEF app:create, and
                                   the DEF test:app_create_empty, which holds a host to Core.createWSpec over the empty
-                                  population and input
+                                  population and input; the local create (Core.createLV) as app:create_local and the
+                                  fact types a write loads (Core.readsF) as app:reads, with test:app_create_local and
+                                  test:app_reads holding a host to Core.createLGSpec and Core.rdU over an input of one
+                                  fact of the first rule's first said leg; and prints how many fact types each fact
+                                  type's write loads, and how many rules say no leg (LocalWrite asks for none)
   CENSUS_TIME=1 ...               also prints, to stderr, the time taken to parse and to compile the schema
 
 The schema is computed by Core.schemaOfFast, proved the same as Core.schemaOf. The relational map is Halpin's default
@@ -43,6 +47,7 @@ top of a noun's chain of absorbing subtype pairs (Core.topIn over Core.absorbPai
 import LambdaHost.Core.Readings
 import LambdaHost.Core.Emit
 import LambdaHost.Core.Rmap
+import LambdaHost.Core.Local
 open Verbalization
 
 instance : Hashable Verbalization.BReading := ⟨fun r => hash (r.head, r.mids, r.tail)⟩
@@ -602,10 +607,29 @@ def main (args : List String) : IO UInt32 := do
     if !(Core.newSpec sch.rules C).isEmpty then throw (IO.userError "closing did not close in 100000 rounds")
     let spec : Core.Obj := if Core.validSpec sch C then .q [Core.popObj C, Core.T] else .q [Core.popObj [], Core.F]
     let x : Core.Obj := .q [Core.popObj [], Core.popObj []]
+    let testDef (name verb : String) (arg want : Core.Obj) : String :=
+      s!"DEF(\"{name}\",\n    S(A(\"COMP\"), A(\"eq\"), S(A(\"CONS\"), S(A(\"COMP\"), A(\"{verb}\"), " ++
+        s!"K({arg.lambda})), K({want.lambda}))));\n"
+    -- the local create's test input: one fact of the first rule's first said leg, over an empty store
+    let leg? := (sch.rules.flatMap (·.legs)).find? (!·.neg)
+    let I : List Core.Fact := match leg? with
+      | some l => [(l.ft, (List.range l.args.length).map fun i => s!"v{i}")]
+      | none => []
+    let F := I.map (·.1)
+    let loaded := Core.restrict (Core.rdU sch F) []
     IO.FS.writeFile path (s!"DEF(\"app:create\",\n    {Core.createWLambda sch});\n" ++
-      s!"DEF(\"test:app_create_empty\",\n    S(A(\"COMP\"), A(\"eq\"), S(A(\"CONS\"), S(A(\"COMP\"), A(\"app:create\"), " ++
-      s!"K({x.lambda})), K({spec.lambda}))));\n")
-    IO.println s!"wrote app:create, {(← IO.FS.readFile path).length} bytes, to {path}"
+      testDef "test:app_create_empty" "app:create" x spec ++
+      s!"DEF(\"app:create_local\",\n    {Core.createLVLambda sch});\n" ++
+      s!"DEF(\"app:reads\",\n    {Core.readsLambda sch});\n" ++
+      testDef "test:app_create_local" "app:create_local" (.q [Core.popObj loaded, Core.popObj I])
+        (Core.createLGSpec sch loaded I) ++
+      testDef "test:app_reads" "app:reads" (Core.popObj I) (Core.atoms (Core.rdU sch F)))
+    IO.println s!"wrote app:create, app:create_local and app:reads, {(← IO.FS.readFile path).length} bytes, to {path}"
+    let sizes := ((Core.rdTable sch).map fun p => (p.2.eraseDups).length).toArray.qsort (· < ·)
+    let pct (q : Nat) : Nat := sizes[(sizes.size * q / 100).min (sizes.size - 1)]?.getD 0
+    IO.println (s!"fact types a write of one fact type loads, over {sizes.size}: median {pct 50}, p90 {pct 90}, " ++
+      s!"max {sizes.back?.getD 0}")
+    IO.println s!"rules that say no leg: {(sch.rules.filter fun r => !r.legs.any (!·.neg)).length}"
   if dump == some "heads" then
     for o in drs do
       match o with

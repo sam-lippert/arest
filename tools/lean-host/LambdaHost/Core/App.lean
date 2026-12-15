@@ -6,6 +6,7 @@ import LambdaHost.Core.Hypotheses
 import LambdaHost.Core.Hierarchy
 import LambdaHost.Core.Rmap
 import LambdaHost.Core.Families
+import LambdaHost.Core.Local
 import LambdaHost.Steps
 /-
 AN APPLICATION IS GENERATED FROM FACTS. The central theorem, app_from_facts, and the statements of the paper's results
@@ -1155,12 +1156,14 @@ representation, a rate limit, a transformation and a subscription are applicatio
 authorization and who may read are stated of their specifications (Proposition 3, Corollaries 4 and 5). The app's step
 at a tenant, a cell holding a whole store, writes the tenant's FILE cell and no other (Proposition 4). A host's
 registered functions are consulted only at an atom that neither a definition, apply nor a primitive resolves
-(Corollary 7). Beside the paper's claims, which are semantic: the Lean host's runner answers create as the mu does, and
-what a uniqueness constraint's forms cost in applications. -/
+(Corollary 7). Beside the paper's claims, which are semantic: the Lean host's runner answers create as the mu does, what
+a uniqueness constraint's forms cost in applications, and that a write over a store that validates is answered by
+loading the facts of the fact types it reaches (LocalWrite). -/
 def RunByAST (reg : Reg) : Prop :=
   (∀ (Q : List Fact) (S : CSchema), readC? Q = some S →
     DerivationFinite S ∧ StateTransfer reg S ∧ RepresentationDerived reg S ∧ PolicyRepresentable reg S ∧
-      SubscriptionRepresented reg S ∧ TenantIsolated reg S ∧ HostBoundary S ∧ CreateRuns reg S ∧ VerdictCost S) ∧
+      SubscriptionRepresented reg S ∧ TenantIsolated reg S ∧ HostBoundary S ∧ CreateRuns reg S ∧ VerdictCost S ∧
+        LocalWrite reg S) ∧
   SingleTransition
 
 /-! ### HATEOAS: the controls read off what the app commits are the admissible ones -/
@@ -1540,7 +1543,7 @@ theorem runByAST (reg : Reg) : RunByAST reg :=
     ⟨derivationFinite_of_facts Q S hQ, stateTransfer_of_facts reg Q S hQ, representationDerived_of_facts reg Q S hQ,
       policyRepresentable_of_facts reg Q S hQ, subscriptionRepresented_of_facts reg Q S hQ,
       tenantIsolated_of_facts reg Q S hQ, hostBoundary_of_facts Q S hQ, createRuns_of_facts reg Q S hQ,
-      verdictCost_of_schema S⟩,
+      verdictCost_of_schema S, localWrite reg S (readC?_sound hQ).2.2 (readC?_fixed hQ)⟩,
     singleTransition⟩
 
 /-! ### HATEOAS: the controls read off what the app commits are the admissible ones -/

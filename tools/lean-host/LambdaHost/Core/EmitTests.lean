@@ -1,6 +1,6 @@
 import LambdaHost.Core.Emit
 import LambdaHost.Core.UCInc
-import LambdaHost.Core.Close
+import LambdaHost.Core.Local
 import LambdaHost.Core.Readings
 /-
 Writes lambda tests holding each host to evF on the core's compiled forms, over every population of two binary fact
@@ -20,7 +20,10 @@ over the fact type it derives (core_closex_cycle, core_closex_chain3irr), over t
 intransitive ring constraint on chains of three values (core_closex_transchain, core_closex_transclosed,
 core_closex_intranschain, core_closex_intransopen), and over chains and populations where a round derives a fact in more
 than one way (core_closex), so the round keeps once each fact the population lacks; those cases expect createWSpec, the
-specification itself. Run with the output path as AREST_CORE_TESTS:
+specification itself. The local create (Core.createLV) over the facts of the fact types readsF names and the input, for
+the first two of those schemas and the external uniqueness one (core_localw, core_localclose, core_localxuc), expects
+createLGSpec, and readsF over each input of the closure schema (core_reads) expects rdU. Run with the output path as
+AREST_CORE_TESTS:
 
   AREST_CORE_TESTS=<file> lake env lean LambdaHost/Core/EmitTests.lean
 
@@ -134,6 +137,18 @@ def emitCreateW (name : String) (S : CSchema) (P I : List Fact) : String :=
   s!"DEF(\"{name}\",\n    S(A(\"COMP\"), A(\"eq\"), S(A(\"CONS\"), S(A(\"COMP\"), {createWLambda S}, " ++
     s!"K({(Obj.q [popObj P, popObj I]).lambda})), K({(createWSpec S P I).lambda}))));"
 
+/-- A lambda test that the host answers createLV over the facts of P of the fact types readsF names and I as
+createLGSpec says. -/
+def emitCreateL (name : String) (S : CSchema) (P I : List Fact) : String :=
+  let P' := restrict (rdU S (I.map (·.1))) P
+  s!"DEF(\"{name}\",\n    S(A(\"COMP\"), A(\"eq\"), S(A(\"CONS\"), S(A(\"COMP\"), {createLVLambda S}, " ++
+    s!"K({(Obj.q [popObj P', popObj I]).lambda})), K({(createLGSpec S P' I).lambda}))));"
+
+/-- A lambda test that the host answers readsF over I as rdU says. -/
+def emitReads (name : String) (S : CSchema) (I : List Fact) : String :=
+  s!"DEF(\"{name}\",\n    S(A(\"COMP\"), A(\"eq\"), S(A(\"CONS\"), S(A(\"COMP\"), {readsLambda S}, " ++
+    s!"K({(popObj I).lambda})), K({(atoms (rdU S (I.map (·.1)))).lambda}))));"
+
 /-- Whether a relation satisfies a uniqueness constraint: its keys number as many as its facts, without repeats. -/
 def ucHolds (ks : List Nat) (R : List (List String)) : Bool := (ddS ((ddS R).map (key ks))).length == (ddS R).length
 
@@ -174,7 +189,7 @@ def render : IO Unit := do
     "to what the core's evF answers for a compiled form over one population, or for a comparison over one " ++
     "pair of values, and each closing case (core_createw, core_closew, core_createv, core_createxuc, core_ring*, " ++
     "core_closex) to " ++
-    "createWSpec.\");\n"
+    "createWSpec, each local case (core_local*) to createLGSpec and each core_reads case to rdU.\");\n"
   let mut kindTests : List String := []
   let mut total := 0
   for (kind, mk) in kinds do
@@ -225,10 +240,35 @@ def render : IO Unit := do
   out := out ++ "DEF(\"test:core_closex\",\n    S(A(\"COMP\"), A(\"fp:and_all\"), S(A(\"CONS\"), " ++
     ", ".intercalate (xnames.map fun n => s!"A(\"{n}\")") ++ ")));\n"
   kindTests := kindTests ++ ["test:core_closex"]
+  let lkinds := [("localw", schema, fun P : List Fact => (P.filter (·.1 == "p"), P.filter (·.1 == "q"))),
+    ("localclose", closure, fun P : List Fact => (P.filter (·.1 == "q"), P.filter (·.1 == "p"))),
+    ("localxuc", xuced, fun P : List Fact => (P.filter (·.1 == "p"), P.filter (·.1 == "q")))]
+  for (kind, S, split) in lkinds do
+    let mut names : List String := []
+    let mut i := 0
+    for P in pops do
+      let (Pp, I) := split P
+      let name := s!"test:core_{kind}_{i}"
+      out := out ++ emitCreateL name S Pp I ++ "\n"; names := names ++ [name]; total := total + 1
+      i := i + 1
+    let all := s!"test:core_{kind}"
+    let seqBody := "S(A(\"CONS\"), " ++ ", ".intercalate (names.map fun n => s!"A(\"{n}\")") ++ ")"
+    out := out ++ s!"DEF(\"{all}\",\n    S(A(\"COMP\"), A(\"fp:and_all\"), {seqBody}));\n"
+    kindTests := kindTests ++ [all]
+  let mut rnames : List String := []
+  let mut ri := 0
+  for P in pops do
+    let name := s!"test:core_reads_{ri}"
+    out := out ++ emitReads name closure (P.filter (·.1 == "p")) ++ "\n"; rnames := rnames ++ [name]
+    total := total + 1
+    ri := ri + 1
+  out := out ++ "DEF(\"test:core_reads\",\n    S(A(\"COMP\"), A(\"fp:and_all\"), S(A(\"CONS\"), " ++
+    ", ".intercalate (rnames.map fun n => s!"A(\"{n}\")") ++ ")));\n"
+  kindTests := kindTests ++ ["test:core_reads"]
   out := out ++ "DEF(\"test:core_all\",\n    S(A(\"COMP\"), A(\"fp:and_all\"), S(A(\"CONS\"), " ++
     ", ".intercalate (kindTests.map fun n => s!"A(\"{n}\")") ++ ")));\n"
   IO.FS.writeFile path out
-  let nk := kinds.length + wkinds.length + 2
+  let nk := kinds.length + wkinds.length + 2 + lkinds.length + 1
   IO.println s!"{total} cases over {pops.length} populations, {nk} kinds, written to {path}"
 
 #eval render
