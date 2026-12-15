@@ -483,11 +483,24 @@ def main (args : List String) : IO UInt32 := do
   let mut twins : Array Obj := #[]
   let mut full : Array Verbalization.BReading := #[]
   let mut semi : Array Verbalization.BReading := #[]
+  let mut refused : Array (String × String × List Tok) := #[]
   for (s, m, ts) in sents do
     match parseSentence S ts with
     | some o =>
       ok := bump ok (kind o) s; objs := objs.push o; said := said.push (s, o)
       if s.endsWith semiMark then twins := twins ++ (derivedTwin o).toArray
+      if m == "*" || m == "**" then full := full ++ (consequentOf o).toArray
+      if m == "+" || m == "++" then semi := semi ++ (consequentOf o).toArray
+    | none => refused := refused.push (s, m, ts)
+  -- a restricted constraint (`Each A that P Q`) is read where the readings the corpus declares end its restriction
+  let res0 := Core.resolveIn (Core.named (Core.declared objs.toList)) (Core.altsOf objs.toList)
+  let mut nRestricted := 0
+  for (s, m, ts) in refused do
+    match Core.restrictedIn S res0 ts with
+    | some o =>
+      ok := bump ok (kind o) s; objs := objs.push o; said := said.push (s, o); nRestricted := nRestricted + 1
+      if dump == some "restricted" then
+        dumped := dumped.push s!"{s}\t{(Core.atomsOf o).map fun a => " ".intercalate a.r.words}"
       if m == "*" || m == "**" then full := full ++ (consequentOf o).toArray
       if m == "+" || m == "++" then semi := semi ++ (consequentOf o).toArray
     | none =>
@@ -512,6 +525,7 @@ def main (args : List String) : IO UInt32 := do
   let nBad := bad.fold (fun n _ v => n + v.1) 0
   IO.println s!"files {files.size}, sentences {sents.size}, nouns {vocab.length}"
   IO.println s!"parsed {nOk}, refused {nBad}"
+  IO.println s!"restricted constraints read where the declared readings end their restriction: {nRestricted}"
   IO.println "\nparsed, by kind:"
   for (k, n, _) in ok.toList.toArray.qsort (fun a b => a.2.1 > b.2.1) do
     IO.println s!"  {n}\t{k}"

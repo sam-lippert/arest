@@ -114,7 +114,8 @@ declares it derived and none declares it asserted (derivedOnlyIn_iff); and the f
 not read are those a sentence declares derived (mem_unfixed), a kept rule's consequent is binary where a mandatory
 constraint covers its fact type (pairsOn, mem_rules), and a rule over a consequent declared asserted only adds no
 fact. A sentence under the obligatory modality gives the schema nothing: its constraint is compiled as the sentence said
-alone is, over the same declarations, into the deontic schema, which holds what those sentences give and no others
+alone is, over the same declarations, an obliged rule as its test whatever its consequent's declaration
+(obligedTestsOf), into the deontic schema, which holds what those sentences give and no others
 (deonticOf, mem_deonticUcs, mem_deonticMcs, mem_deonticTests, mem_deonticXucs), no rule and no literal fact
 (deonticOf_rules_lits), and is well formed as the schema is (deonticOf_WF, deonticOf_joins). Of a frequency only the
 uniqueness or mandatory it implies is compiled (uniqQ_iff, mandQ_iff), not its counts, and one of at most zero, or whose
@@ -1454,6 +1455,69 @@ theorem resolve_eq (objs : List Verbalization.Obj) (r : BReading) :
   simp only [Join.resolve, resolveIn, ftKey_eq]
   rfl
 
+/-- The atoms of a bound rule, its consequent first, under a modality or not. -/
+def atomsOf : Verbalization.Obj → List Verbalization.Atom
+  | .deontic _ o => atomsOf o
+  | .drule _ c as => c :: as.map (·.2)
+  | _ => []
+
+/-- The readings of a restricted constraint (Verbalization.restricted), over each place after its "that" its
+restriction may end, whose every atom says a reading res resolves. -/
+def restrictedAll (S : Segmenter) (res : BReading → Option (String × Option (List Nat × List Nat)))
+    (ts : List Verbalization.Tok) : List Verbalization.Obj :=
+  ((List.range ts.length).filterMap fun k => Verbalization.restricted S (k + 1) ts).filter fun o =>
+    (atomsOf o).all fun a => (res a.r).isSome
+
+/-- A restricted constraint read where its restriction ends: its one reading, among each place after its "that" the
+restriction may end, whose every atom says a declared reading or an alternate (res). A sentence with no such reading,
+or with two, is not read. -/
+def restrictedIn (S : Segmenter) (res : BReading → Option (String × Option (List Nat × List Nat)))
+    (ts : List Verbalization.Tok) : Option Verbalization.Obj :=
+  match (restrictedAll S res ts).eraseDups with
+  | [o] => some o
+  | _ => none
+
+theorem mem_restrictedAll {S : Segmenter} {res : BReading → Option (String × Option (List Nat × List Nat))}
+    {ts : List Verbalization.Tok} {o : Verbalization.Obj} :
+    o ∈ restrictedAll S res ts ↔ (∃ k, 0 < k ∧ k ≤ ts.length ∧ Verbalization.restricted S k ts = some o) ∧
+      ∀ a ∈ atomsOf o, (res a.r).isSome = true := by
+  unfold restrictedAll
+  simp only [List.mem_filter, List.mem_filterMap, List.mem_range, List.all_eq_true]
+  constructor
+  · rintro ⟨⟨k, hk, h⟩, ha⟩
+    exact ⟨⟨k + 1, by omega, by omega, h⟩, ha⟩
+  · rintro ⟨⟨k, h0, hk, h⟩, ha⟩
+    refine ⟨⟨k - 1, by omega, ?_⟩, ha⟩
+    rwa [show k - 1 + 1 = k by omega]
+
+theorem restrictedIn_eq {S : Segmenter} {res : BReading → Option (String × Option (List Nat × List Nat))}
+    {ts : List Verbalization.Tok} {o : Verbalization.Obj} (h : restrictedIn S res ts = some o) :
+    (restrictedAll S res ts).eraseDups = [o] := by
+  unfold restrictedIn at h
+  split at h
+  · rename_i o' he
+    cases h
+    exact he
+  · cases h
+
+/-- A restricted constraint is read as a reading of it, its restriction ending at some place after its "that", whose
+every atom says a reading res resolves. -/
+theorem restrictedIn_spec {S : Segmenter} {res : BReading → Option (String × Option (List Nat × List Nat))}
+    {ts : List Verbalization.Tok} {o : Verbalization.Obj} (h : restrictedIn S res ts = some o) :
+    (∃ k, 0 < k ∧ k ≤ ts.length ∧ Verbalization.restricted S k ts = some o) ∧
+      ∀ a ∈ atomsOf o, (res a.r).isSome = true :=
+  mem_restrictedAll.mp (List.mem_eraseDups.mp (by rw [restrictedIn_eq h]; exact List.mem_singleton_self o))
+
+/-- The reading a restricted constraint is read as is its only one whose every atom says a reading res resolves. -/
+theorem restrictedIn_unique {S : Segmenter} {res : BReading → Option (String × Option (List Nat × List Nat))}
+    {ts : List Verbalization.Tok} {o : Verbalization.Obj} (h : restrictedIn S res ts = some o) {k : Nat}
+    {o' : Verbalization.Obj} (h0 : 0 < k) (hk : k ≤ ts.length) (hr : Verbalization.restricted S k ts = some o')
+    (ha : ∀ a ∈ atomsOf o', (res a.r).isSome = true) : o' = o := by
+  have hm : o' ∈ (restrictedAll S res ts).eraseDups :=
+    List.mem_eraseDups.mpr (mem_restrictedAll.mpr ⟨⟨k, h0, hk, hr⟩, ha⟩)
+  rw [restrictedIn_eq h] at hm
+  simpa using hm
+
 /-- The fact types a sentence declaring them declares derived: those a rule may add to, whether or not the core
 compiles the rule. An alethic rule whose consequent's fact type is declared asserted only adds nothing: it is a subset
 or an equality constraint, which rejects rather than fills, so a rule may deny that fact type, whose population is the
@@ -1575,6 +1639,24 @@ def testsOf (objs : List Verbalization.Obj) (o : Verbalization.Obj) : List Join.
       else []
     | none => []
   | _ => []
+
+/-- The tests an obliged sentence compiles to, its bound rules compiled by jr. An obligation fills nothing
+(deonticOf_rules_lits), and its warnings read the population create commits, which holds the closure's derived facts;
+so an obliged rule is read as its test whether its consequent's fact type is declared asserted or derived: for one
+whose join compiles and neither whose consequent nor any of whose legs is over an object type's population (factLegs),
+its test where the core checks it (testable), and for an iff, its converse's. -/
+def obligedTestsIn (jr : Verbalization.Obj → Option (Bool × Join.JRule)) (o : Verbalization.Obj) : List Join.JRule :=
+  match boundOf o with
+  | o@(.drule i _ _) =>
+    match jr o with
+    | some (_, r) =>
+      if factLegs r then (if testable r then [testOfJ r] else []) ++ (if i then converseTests r else []) else []
+    | none => []
+  | _ => []
+
+/-- obligedTestsIn over the objects' rule compiler. -/
+def obligedTestsOf (objs : List Verbalization.Obj) : Verbalization.Obj → List Join.JRule :=
+  obligedTestsIn (Join.jruleOf objs)
 
 /-- The fact type of the literal relation of the value constraint on the noun n, its words joined by spaces. Where no
 word is empty or holds a space, as none the census's lexer reads is (Census.rawLex), two nouns have two keys; and none
@@ -2691,6 +2773,43 @@ theorem mem_testsOf {objs os : List Verbalization.Obj} {t : Join.JRule} :
     · exact .inl (by simp [ht])
     · exact .inr (by simpa using hm)
 
+/-- The tests of obliged sentences os, over the declarations of objs, are their bound rules', a rule over bare nouns
+read as the bound rule it says (boundOf): each whose join reads no object type's population gives its test where the
+core checks it, whatever its consequent's declaration, and an equality its converse's tests. -/
+theorem mem_obligedTestsOf {objs os : List Verbalization.Obj} {t : Join.JRule} :
+    t ∈ os.flatMap (obligedTestsOf objs) ↔
+      ∃ i c as b r, Verbalization.Obj.drule i c as ∈ os.map boundOf ∧
+        Join.jruleOf objs (.drule i c as) = some (b, r) ∧ factLegs r = true ∧
+          ((testable r = true ∧ t = testOfJ r) ∨ (i = true ∧ t ∈ converseTests r)) := by
+  simp only [List.mem_flatMap]
+  constructor
+  · rintro ⟨o, ho, ht⟩
+    unfold obligedTestsOf obligedTestsIn at ht
+    split at ht
+    · rename_i hb
+      split at ht
+      · rename_i hj
+        split at ht
+        · rename_i hc
+          refine ⟨_, _, _, _, _, List.mem_map.mpr ⟨o, ho, hb⟩, hj, hc, ?_⟩
+          rcases List.mem_append.mp ht with ht | ht
+          · split at ht
+            · exact .inl ⟨by assumption, List.mem_singleton.mp ht⟩
+            · cases ht
+          · split at ht
+            · exact .inr ⟨by assumption, ht⟩
+            · cases ht
+        · cases ht
+      · cases ht
+    · cases ht
+  · rintro ⟨i, c, as, b, r, ho, hj, hf, hm⟩
+    obtain ⟨o, ho, hb⟩ := List.mem_map.mp ho
+    refine ⟨o, ho, ?_⟩
+    simp only [obligedTestsOf, obligedTestsIn, hb, hj, hf, ↓reduceIte, List.mem_append]
+    rcases hm with ⟨ht, rfl⟩ | ⟨rfl, hm⟩
+    · exact .inl (by simp [ht])
+    · exact .inr (by simpa using hm)
+
 /-- A rule's test reads as Definition 6 reads a subset: its said legs first, its denied legs and its consequent denied
 after them. -/
 theorem testOfJ_saidFirst {r : Join.JRule} (hs : Join.saidFirst r.legs = r.legs) (ht : testable r = true) :
@@ -2886,8 +3005,9 @@ theorem mem_lits {objs : List Verbalization.Obj} {f : Fact} :
 Halpin's deontic constraint is an alethic constraint's sentence under the obligatory modality: `It is obligatory that`
 and the sentence. Its violations are the alethic constraint's, and it warns of them and commits (Definition 6), so it is
 compiled as the sentence said alone is, over the same declarations, into a schema of its own that the app's create does
-not read (deonticOf). An obligation derives nothing, so that schema holds no rule; an obliged value sentence is not
-compiled, and gives it no test and no literal relation. -/
+not read (deonticOf). An obligation derives nothing, so that schema holds no rule, and an obliged rule is its test
+whether its consequent is declared asserted or derived (obligedTestsOf); an obliged value sentence is not compiled, and
+gives it no test and no literal relation. -/
 
 /-- The constraint a sentence obliges: the sentence said after `It is obligatory that`. -/
 def obliged : Verbalization.Obj → List Verbalization.Obj
@@ -2912,11 +3032,11 @@ theorem mem_flatMap_obliged {β : Type} {objs : List Verbalization.Obj} {f : Ver
   exact exists_congr fun _ => and_congr_left' mem_obliged
 
 /-- The deontic schema the objects give: each obliged constraint compiled as the sentence said alone is, over the
-objects' declarations. -/
+objects' declarations, an obliged rule as its test. -/
 def deonticOf (objs : List Verbalization.Obj) : CSchema :=
   let os := objs.flatMap obliged
   { ucs := os.flatMap (ucOf objs), mcs := os.flatMap (mcOf objs), rules := [],
-    tests := os.flatMap (testsOf objs) ++ (os.flatMap (ringOf objs)).eraseDups ++ os.flatMap (choiceOf objs),
+    tests := os.flatMap (obligedTestsOf objs) ++ (os.flatMap (ringOf objs)).eraseDups ++ os.flatMap (choiceOf objs),
     xucs := os.flatMap (xucOf objs) }
 
 /-- The deontic schema's uniqueness constraints are those its obliged sentences give said alone. -/
@@ -2934,12 +3054,12 @@ theorem mem_deonticXucs {objs : List Verbalization.Obj} {x : Join.JRule} :
     x ∈ (deonticOf objs).xucs ↔ ∃ o, Verbalization.Obj.deontic .obligatory o ∈ objs ∧ x ∈ xucOf objs o :=
   mem_flatMap_obliged
 
-/-- The deontic schema's membership tests are those its obliged sentences give said alone: a subset's or an
-equality's, a ring constraint's and a choice's. -/
+/-- The deontic schema's membership tests are those its obliged sentences give: a rule's, whatever its consequent's
+declaration, or an equality's, and a ring constraint's and a choice's, as said alone. -/
 theorem mem_deonticTests {objs : List Verbalization.Obj} {t : Join.JRule} :
     t ∈ (deonticOf objs).tests ↔ ∃ o, Verbalization.Obj.deontic .obligatory o ∈ objs ∧
-      (t ∈ testsOf objs o ∨ t ∈ ringOf objs o ∨ t ∈ choiceOf objs o) := by
-  show t ∈ (objs.flatMap obliged).flatMap (testsOf objs) ++
+      (t ∈ obligedTestsOf objs o ∨ t ∈ ringOf objs o ∨ t ∈ choiceOf objs o) := by
+  show t ∈ (objs.flatMap obliged).flatMap (obligedTestsOf objs) ++
     ((objs.flatMap obliged).flatMap (ringOf objs)).eraseDups ++ (objs.flatMap obliged).flatMap (choiceOf objs) ↔ _
   simp only [List.mem_append, List.mem_eraseDups, mem_flatMap_obliged]
   constructor
@@ -3231,7 +3351,7 @@ def deonticOfIn (ds : List (BReading × String)) (as : List (BReading × BReadin
     (objs : List Verbalization.Obj) : CSchema :=
   let os := objs.flatMap obliged
   { ucs := os.flatMap (ucOfD ds as), mcs := os.flatMap (mcOfD ds as pl), rules := [],
-    tests := os.flatMap (testsOfD ds as dk jr) ++ (os.flatMap (ringOfD ds as)).eraseDups ++
+    tests := os.flatMap (obligedTestsIn jr) ++ (os.flatMap (ringOfD ds as)).eraseDups ++
       os.flatMap (choiceOfIn (resolveIn ds as) dk pl),
     xucs := os.flatMap (xucOfIn (resolveIn ds as)) }
 
@@ -3243,7 +3363,7 @@ def deonticOfFast (objs : List Verbalization.Obj) : CSchema :=
 
 theorem deonticOfFast_eq (objs : List Verbalization.Obj) : deonticOfFast objs = deonticOf objs := by
   simp only [deonticOfFast, deonticOfIn, deonticOf, declsIn_eq, jruleOfIn_eq, playedIn_eq, ucOfD_eq, mcOfD_eq,
-    testsOfD_eq, xucOfIn_eq, choiceOfIn_eq, ringOfD_eq]
+    obligedTestsOf, xucOfIn_eq, choiceOfIn_eq, ringOfD_eq]
 
 theorem rolesOfR_lt (objs : List Verbalization.Obj) (a : Words) (r : BReading) :
     ∀ fp ∈ rolesOfR objs a r, fp.2 < 2 := by
@@ -3327,7 +3447,7 @@ theorem deonticOf_joins (objs : List Verbalization.Obj) : JoinsWF (deonticOf obj
   refine ⟨fun r hr => by simp [deonticOf] at hr, fun q hq => ?_, fun x hx => ?_⟩
   · simp only [deonticOf, List.mem_append, List.mem_eraseDups] at hq
     rcases hq with (hq | hq) | hq
-    · rcases mem_testsOf.mp hq with ⟨_, _, _, _, r, _, hj, _, _, ⟨ht, rfl⟩ | ⟨_, hm⟩⟩
+    · rcases mem_obligedTestsOf.mp hq with ⟨_, _, _, _, r, _, hj, _, ⟨ht, rfl⟩ | ⟨_, hm⟩⟩
       · exact saidFirst_testWF (testOfJ_saidFirst (jruleOf_saidFirst hj) ht)
       · obtain ⟨_, _, h⟩ := converse_saidFirst hm
         exact saidFirst_testWF h

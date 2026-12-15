@@ -176,8 +176,9 @@ state machines, which the app reads off the population, and so are step 6's excl
 constraints, short of the literal relation each states and the test of each role of an asserted binary fact type its
 noun plays, where a noun's value sentences list a value and all list the same values, and step 7, short of the
 uniqueness or mandatory Core.Readings says a frequency constraint implies. A deontic constraint of the shapes above is
-compiled as its sentence said alone is, into a deontic schema of its own that create does not read (Core.Readings:
-deonticOf). Those schemas' rules meet the second and third of Lemma 1's hypotheses by construction: they compare values,
+compiled as its sentence said alone is, an obliged rule, which fills nothing, as its test whatever its consequent's
+declaration, into a deontic schema of its own that create does not read (Core.Readings: deonticOf).
+Those schemas' rules meet the second and third of Lemma 1's hypotheses by construction: they compare values,
 a total operation, and introduce none, so closing stays among Lemma 1's candidates. The first, stratification, is asked
 as the denial condition, a stricter one, because closing runs every rule at once: in an accepted schema every denied leg
 of a rule is over a fact type no rule derives (Join.DeniedFixed), which makes the negation stratified, while a
@@ -324,7 +325,12 @@ role but the first names its roles' players in its order (render_nouns). A well-
 said in the subset wording, is equivalent to its primary wording, where the segmentation splits a p and a q back
 (pairOK); and a well-formed rule bound to its variables, said antecedents first with its first antecedent said and
 opening with "some" and no reading saying the word "then", is equivalent to its primary wording, consequent first,
-where it is not the subset wording (ifThen_equiv).
+where it is not the subset wording (ifThen_equiv). A restricted constraint, Halpin's `Each A that P Q`, is the rule said
+antecedents first, `If some A P then that A Q`, a "some" the lexer reads as a quantifier read as the one that binds its
+noun (parseRestricted_ifThen). Where its restriction ends, the nouns do not tell and the declared readings do: it is
+read as its one reading, among each place after its "that" the restriction may end, whose every atom says a reading a
+sentence declares or lists as an alternate, and not read where there is none or more than one (restrictedIn_spec,
+restrictedIn_unique); what it is read as is well formed (wf_of_restricted).
 The core places a fact said in an alternate reading in the primary's order: the values said name exactly one
 fact of the fact type, and saying that fact in the alternate gives them back. A reading a sentence declares names its
 fact type, its first role the fact type's first (resolve_declared); a reading has a name only where a sentence declares
@@ -449,6 +455,18 @@ def ReadingsCanonical (Sg : Segmenter) : Prop :=
     Verbalization.wf Sg (.drule false c ((false, a) :: as)) = true →
     Verbalization.Equiv (Verbalization.parse Sg) id (Verbalization.ifThenToks c ((false, a) :: as))
       (Verbalization.verbalize (.drule false c ((false, a) :: as)))) ∧
+  (∀ (a : Verbalization.Words) (p q : List Verbalization.Tok),
+    Verbalization.parseRestricted Sg p.length (.kw .each :: Verbalization.ws a ++ .kw .that :: p ++ q) =
+      Verbalization.parseIfThen Sg (Verbalization.ws a ++ p.map Verbalization.someOf ++
+        .kw .thenThat :: Verbalization.ws a ++ q.map Verbalization.someOf)) ∧
+  (∀ (res : Verbalization.BReading → Option (String × Option (List Nat × List Nat))) (ts : List Verbalization.Tok)
+      (o : Verbalization.Obj), restrictedIn Sg res ts = some o →
+    ((∃ k, 0 < k ∧ k ≤ ts.length ∧ Verbalization.restricted Sg k ts = some o) ∧
+      ∀ a ∈ atomsOf o, (res a.r).isSome = true) ∧
+    ∀ k o', 0 < k → k ≤ ts.length → Verbalization.restricted Sg k ts = some o' →
+      (∀ a ∈ atomsOf o', (res a.r).isSome = true) → o' = o) ∧
+  (∀ (k : Nat) (ts : List Verbalization.Tok) (o : Verbalization.Obj), Verbalization.restricted Sg k ts = some o →
+    Verbalization.wf Sg o = true) ∧
   (∀ (prim alt : Verbalization.BReading) (p q : List Nat), Join.permOf prim alt = some (p, q) →
     ∀ (β : Type) [Inhabited β] (vs : List β), vs.length = (Join.nounsOf prim).length →
       Join.toAlt p (Join.toPrim q vs) = vs ∧ (Join.toPrim q vs).length = (Join.nounsOf prim).length ∧
@@ -1188,7 +1206,8 @@ def VerdictCost (S : CSchema) : Prop :=
 /-- **Definition 6 (Violation), its deontic reading.** Each sentence `It is obligatory that` and a constraint's sentence
 says gives the deontic schema the constraint the sentence said alone gives the schema, over the same declarations, and
 nothing else: its uniqueness, external uniqueness and mandatory constraints and its membership tests are those of the
-obliged sentences, and it holds no rule and no literal fact. It is well formed as the schema is, and the census's form
+obliged sentences, an obliged rule, which fills nothing, giving its test whether its consequent is declared asserted or
+derived, and it holds no rule and no literal fact. It is well formed as the schema is, and the census's form
 of it is it. Over any population whose fact types its mandatory constraints read hold pairs, the mu answers its
 violations, the warnings, for one form applied to the population, with no dedup, and they are none exactly where the
 population holds the deontic constraints read as alethic. Create's verdict reads the app's schema alone (createWSpec),
@@ -1199,7 +1218,7 @@ def DeonticWarns (reg : Reg) : Prop :=
     (∀ m, m ∈ (deonticOf objs).mcs ↔ ∃ o, Verbalization.Obj.deontic .obligatory o ∈ objs ∧ m ∈ mcOf objs o) ∧
     (∀ x, x ∈ (deonticOf objs).xucs ↔ ∃ o, Verbalization.Obj.deontic .obligatory o ∈ objs ∧ x ∈ xucOf objs o) ∧
     (∀ t, t ∈ (deonticOf objs).tests ↔ ∃ o, Verbalization.Obj.deontic .obligatory o ∈ objs ∧
-      (t ∈ testsOf objs o ∨ t ∈ ringOf objs o ∨ t ∈ choiceOf objs o)) ∧
+      (t ∈ obligedTestsOf objs o ∨ t ∈ ringOf objs o ∨ t ∈ choiceOf objs o)) ∧
     (deonticOf objs).rules = [] ∧ (deonticOf objs).lits = [] ∧ WF (deonticOf objs) ∧ JoinsWF (deonticOf objs) ∧
     deonticOfFast objs = deonticOf objs ∧
     ∀ P : List Fact, BinOn (deonticOf objs).binFTs P →
@@ -1452,6 +1471,9 @@ theorem readingsCanonical (Sg : Segmenter) : ReadingsCanonical Sg :=
     fun F R hlen => Verbalization.render_nouns F R hlen,
     fun a p b q hap haq hw => Verbalization.subsetForm_equiv Sg a p b q hap haq hw,
     fun c a as hq ht hs hw => Verbalization.ifThen_equiv Sg c a as hq ht hs hw,
+    fun a p q => Verbalization.parseRestricted_ifThen Sg a p q,
+    fun _ _ _ h => ⟨restrictedIn_spec h, fun _ _ h0 hk hr ha => restrictedIn_unique h h0 hk hr ha⟩,
+    fun _ _ _ h => Verbalization.wf_of_restricted Sg h,
     fun _ _ _ _ hpq _ _ _ hv => Join.alt_fact (Join.permOf_permB hpq) hv,
     fun _ _ h => resolve_declared h, fun _ _ _ h => ftKey_some h, fun _ _ _ _ h => resolve_some h,
     fun _ _ _ _ _ _ ho ha hn hone hp => resolve_of_alt ho ha hn hone hp,

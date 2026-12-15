@@ -1967,6 +1967,52 @@ theorem ifThen_equiv (c a : Atom) (as : List (Bool × Atom)) (hq : (a.ts.headD {
   unfold Equiv
   rw [parse_ifThen S c a as hq hthen hs hw, parse_verbalize S _ hw]
 
+/-! ### A restricted constraint
+
+Halpin reads a restricted constraint, `Each Person who smokes is cancer-prone`, as the subset constraint said
+antecedents first, `If some Person smokes then that Person is cancer-prone`: the restriction after "that" is the rule's
+antecedent and what follows it its consequent, each said of the noun after "Each". The nouns do not tell where the
+restriction ends; the readings the corpus declares do (Core.restrictedIn). -/
+
+/-- A "some" the lexer reads as a quantifier, in a sentence that opens with "Each", read as the "some" that binds its
+noun in a rule. -/
+def someOf : Tok → Tok
+  | .kw (.quant .some) => .kw .someKw
+  | t => t
+
+/-- What follows "If some" in the rule a restricted constraint says, its noun a and its restriction the first k tokens
+of what follows its "that". -/
+def restrictedRest (k : Nat) (a : Words) (body : List Tok) : List Tok :=
+  ws a ++ (body.map someOf).take k ++ .kw .thenThat :: ws a ++ (body.map someOf).drop k
+
+/-- After "Each": the noun before "that", and the rule its restriction, the first k tokens after that "that", and its
+consequent, the rest, say antecedents first. -/
+def parseRestricted (k : Nat) : List Tok → Option Obj
+  | .kw .each :: rest => do
+    let (a, body) ← breakAt .that rest
+    let a ← words? a
+    parseIfThen S (restrictedRest k a body)
+  | _ => none
+
+/-- A restricted constraint, under a modality or not, its restriction the first k tokens after its "that", where the
+rule it says is well formed. -/
+def restricted (k : Nat) (ts : List Tok) : Option Obj :=
+  let o := match ts with
+    | .kw (.deon d) :: rest => (parseRestricted S k rest).map (Obj.deontic d)
+    | ts => parseRestricted S k ts
+  o.filter (wf S)
+
+/-- `Each A that P Q` is the rule said antecedents first, `If some A P then that A Q`. -/
+theorem parseRestricted_ifThen (a : Words) (p q : List Tok) :
+    parseRestricted S p.length (.kw .each :: ws a ++ .kw .that :: p ++ q) =
+      parseIfThen S (ws a ++ p.map someOf ++ .kw .thenThat :: ws a ++ q.map someOf) := by
+  simp [parseRestricted, breakAt_append .that (ws a) (p ++ q) (ws_no_kw a .that), words_ws, restrictedRest]
+
+/-- What a restricted constraint is read as is well formed. -/
+theorem wf_of_restricted {k : Nat} {ts : List Tok} {o : Obj} (h : restricted S k ts = some o) : wf S o = true := by
+  unfold restricted at h
+  exact (Option.filter_eq_some_iff.mp h).2
+
 /-! ### Proposition 1 for the admitted families -/
 
 /-- The admitted sentences R: the primary readings of the well-formed objects. -/
