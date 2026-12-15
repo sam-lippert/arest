@@ -210,7 +210,9 @@ What is stated here of a result is not always all of it:
     said in a binary reading of one noun that names a fact type, which answer no fact exactly where the constraint holds
     as Halpin states it (mem_ringTests, ringHolds_iff, ringViol_inverse), the tests of the exclusions and inclusive-ors
     a choice says over unary fact types of its noun, which answer no fact exactly where the choice holds as Halpin
-    states it (mem_choiceTests, choiceHolds_iff), and no other membership test a sentence states (schemaOf, mem_tests),
+    states it (mem_choiceTests, choiceHolds_iff), the tests of a disjunctive mandatory over roles of its noun, which
+    answer no fact exactly where it holds as Halpin states it (mem_disjTests, disjHolds_iff), and no other membership
+    test a sentence states (schemaOf, mem_tests),
     and a schema's create checks its tests over the population beside the literal relations its value constraints state,
     the population's facts of those relations' fact types not read (mem_lits, mem_valTest, withLits); no other count is
     checked. Definition 6's deontic reading is stated of the deontic schema an app's obligations compile to: its
@@ -424,7 +426,11 @@ of an exclusion, at most one or exactly one of the following holding, a test of 
 inclusive-or, at least one or exactly one, a test of each role an asserted binary fact type gives the noun, where no
 sentence declares one of the fact types derived (orRoles), which answer the facts at issue (choiceViol,
 mem_choiceTests), none exactly where the choice holds as Halpin states it, no object playing two of the fact types and
-each object that plays such a role playing one of them (choiceHolds, choiceHolds_iff); and it holds nothing else. It is
+each object that plays such a role playing one of them (choiceHolds, choiceHolds_iff); of each disjunctive mandatory
+whose every clause names a role of its noun and says each other role with "some" (disjRoles), a test of each role an
+asserted binary fact type gives the noun, where no sentence declares one of the clauses' fact types derived, which
+answer the facts at issue (disjViol, mem_disjTests), none exactly where each object that plays such a role plays one of
+the clauses' roles (disjHolds, disjHolds_iff); and it holds nothing else. It is
 written as a schema population accepted as that schema, and is the schema computed once over the corpus (schemaOfFast),
 the one the census writes app:create from, so the results below hold of the app it compiles to. -/
 def ReadingsCanonical (Sg : Segmenter) : Prop :=
@@ -645,6 +651,13 @@ def ReadingsCanonical (Sg : Segmenter) : Prop :=
     (∃ q ∈ choiceTests h ks pl, f ∈ denialViol P lits q) ↔ choiceViol (withLits lits P) h ks pl f) ∧
   (∀ (P : List Fact) (h : Verbalization.Holds) (ks : List String) (pl : List (String × Nat)),
     (∀ f, ¬ choiceViol P h ks pl f) ↔ choiceHolds P h ks pl) ∧
+  (∀ (P lits : List Fact) (cs : List (String × Nat × Nat)) (pl : List (String × Nat)), (∀ c ∈ cs, c.2.2 < c.2.1) →
+    ∀ f : Fact, (∃ q ∈ pl.map (disjTest cs), f ∈ denialViol P lits q) ↔ disjViol (withLits lits P) cs pl f) ∧
+  (∀ (P : List Fact) (cs : List (String × Nat × Nat)) (pl : List (String × Nat)),
+    (∀ f, ¬ disjViol P cs pl f) ↔ disjHolds P cs pl) ∧
+  (∀ (res : Verbalization.BReading → Option (String × Option (List Nat × List Nat))) (e : Bool)
+    (x : Verbalization.Words) (as : List Verbalization.Atom) (cs : List (String × Nat × Nat)),
+    disjRoles res e x as = some cs → ∀ c ∈ cs, c.2.2 < c.2.1) ∧
   ∀ objs : List Verbalization.Obj,
     readC? (describeC (schemaOf objs)) = some (schemaOf objs) ∧ schemaOfFast objs = schemaOf objs ∧
     (∀ t, t ∈ (schemaOf objs).tests ↔
@@ -655,8 +668,10 @@ def ReadingsCanonical (Sg : Segmenter) : Prop :=
         (k, j) ∈ played objs n ∧ t = valTest (valKey n) k j) ∨
       (∃ rk r m k pq, Verbalization.Obj.ring rk r ∈ objs ∧ r.mids = [m] ∧ m.2.2 = r.head ∧
         Join.resolve objs r = some (k, pq) ∧ t ∈ ringTests k rk) ∨
-      ∃ h x cs ks, Verbalization.Obj.choice h x cs ∈ objs ∧ clauseFTs (Join.resolve objs) x cs = some ks ∧
-        t ∈ choiceTests h ks (orRoles (declsOf objs) ks (played objs x))) ∧
+      (∃ h x cs ks, Verbalization.Obj.choice h x cs ∈ objs ∧ clauseFTs (Join.resolve objs) x cs = some ks ∧
+        t ∈ choiceTests h ks (orRoles (declsOf objs) ks (played objs x))) ∨
+      ∃ e x as cs, Verbalization.Obj.disj e x as ∈ objs ∧ disjRoles (Join.resolve objs) e x as = some cs ∧
+        t ∈ (orRoles (declsOf objs) (cs.map (·.1)) (played objs x)).map (disjTest cs)) ∧
     (∀ f, f ∈ (schemaOf objs).lits ↔ ∃ n vs v, Verbalization.Obj.values n vs ∈ objs ∧
       agreed (valsOf objs) n vs = true ∧ v ∈ vs ∧ f = (valKey n, [v])) ∧
     (∀ n vs, agreed (valsOf objs) n vs = true ↔
@@ -1513,6 +1528,7 @@ theorem readingsCanonical (Sg : Segmenter) : ReadingsCanonical Sg :=
     fun _ _ _ _ ht f => mem_ringTests ht f, fun _ _ h => ringTests_untested h,
     fun _ _ _ => ringHolds_iff, fun _ _ _ f => ringViol_inverse f, fun _ _ _ _ _ hn h k x y => inverseOf_alt hn h k x y,
     fun _ _ _ _ _ f => mem_choiceTests f, fun _ _ _ _ => choiceHolds_iff,
+    fun _ _ _ _ hcs f => mem_disjTests hcs f, fun _ _ _ => disjHolds_iff, fun _ _ _ _ _ h => disjRoles_lt h,
     fun objs => ⟨readC?_schemaOf objs, schemaOfFast_eq objs, fun _ => mem_tests, fun _ => mem_lits,
       fun _ _ => agreed_iff,
       fun _ _ _ _ _ h => jruleOf_saidFirst h, fun _ => mem_ucs, fun _ => mem_xucs,

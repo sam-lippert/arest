@@ -36,6 +36,8 @@ read before the For-list, where NORMA's verbalizer writes it for the same constr
                                   (Core.halpinGrouping): its name, the table and its nouns, as an RMAP line
   CENSUS_DUMP=keys ...            also prints each uniqueness over a fact type of three roles or more: its fact type,
                                   the positions it spans and the fact type's nouns, as a KEY line
+  CENSUS_DUMP=disj ...            also prints each disjunctive mandatory read and the fact types of its clauses'
+                                  roles, as a DISJ line
   CENSUS_EMIT=<file> ...          also writes the schema's create, closing (Core.createWV), as the DEF app:create, and
                                   the DEF test:app_create_empty, which holds a host to Core.createWSpec over the empty
                                   population and input; the local create (Core.createLV) as app:create_local and the
@@ -383,6 +385,8 @@ def kind : Obj → String
   | .ring .. => "ring"
   | .choice .. => "choice"
   | .forEach .. => "for each"
+  | .disj true .. => "disjunctive mandatory (each)"
+  | .disj false .. => "disjunctive mandatory (for each)"
   | .rule true .. => "rule (iff)"
   | .rule false .. => "rule (if)"
   | .deontic _ o => "deontic " ++ kind o
@@ -454,6 +458,21 @@ def thatText : Obj → Bool
   | .deontic _ o => thatText o
   | _ => false
 
+/-- A sentence's tokens with each "or" read as the keyword between a disjunctive mandatory's clauses. -/
+def orKws (ts : List Tok) : List Tok := ts.map fun t => if t == .word "or" then .kw .orKw else t
+
+/-- A sentence the parser refuses, read as a disjunctive mandatory: the parser's object for it with each "or" read as
+the keyword between the clauses, under a modality or not, where every clause names a role of its noun in a reading res
+declares and says each other role with "some" (Core.disjRoles). A sentence whose "or" is inside one declared reading is
+not read so: `Each Light is on or off`, where `Light is on or off` is the reading declared. -/
+def disjunctiveIn (S : Segmenter) (res : Verbalization.BReading → Option (String × Option (List Nat × List Nat)))
+    (ts : List Tok) : Option Obj :=
+  if ts.contains (.word "or") then
+    (Verbalization.parse S (orKws ts)).filter fun
+      | .disj e x as | .deontic _ (.disj e x as) => (Core.disjRoles res e x as).isSome
+      | _ => false
+  else none
+
 /-- The parser's object for a sentence. Where the parser refuses it and it binds no variable, a "that" in it is
 predicate text (`Component holds Quantity live rules that divide by a bound value`): the parser's object for it with
 each "that" read as a word, where that object is one whose readings a "that" can only be text of. A sentence the parser
@@ -510,7 +529,8 @@ def main (args : List String) : IO UInt32 := do
       match if markedDerived m then Verbalization.definedSubtypeOf S ts else none with
       | some o => ok := bump ok (kind o) s; objs := objs.push o; said := said.push (s, o); nDefined := nDefined + 1
       | none => refused := refused.push (s, m, ts)
-  -- a restricted constraint (`Each A that P Q`) is read where the readings the corpus declares end its restriction
+  -- a restricted constraint (`Each A that P Q`) is read where the readings the corpus declares end its restriction,
+  -- and a disjunctive mandatory where they name each clause's role
   let res0 := Core.resolveIn (Core.named (Core.declared objs.toList)) (Core.altsOf objs.toList)
   let mut nRestricted := 0
   for (s, m, ts) in refused do
@@ -522,8 +542,11 @@ def main (args : List String) : IO UInt32 := do
       if m == "*" || m == "**" then full := full ++ (consequentOf o).toArray
       if m == "+" || m == "++" then semi := semi ++ (consequentOf o).toArray
     | none =>
-      bad := bump bad (shape ts (m != "")) s
-      if dump == some (shape ts (m != "")) || dump == some "all" then dumped := dumped.push s
+      match disjunctiveIn S res0 ts with
+      | some o => ok := bump ok (kind o) s; objs := objs.push o; said := said.push (s, o)
+      | none =>
+        bad := bump bad (shape ts (m != "")) s
+        if dump == some (shape ts (m != "")) || dump == some "all" then dumped := dumped.push s
   -- a fact type marked semi-derived anywhere is declared both asserted and derived, and one marked fully derived and
   -- nowhere semi-derived has its declarations read derived where they stand; a declaration added comes after every
   -- other, so it names no fact type and moves no other's name
@@ -586,10 +609,21 @@ def main (args : List String) : IO UInt32 := do
   let rt := (rings.flatMap (Core.ringOfD nm as)).eraseDups
   let choices := objs.toList.filter fun o => match o with | .choice .. => true | _ => false
   let ct := choices.flatMap (Core.choiceOfIn res dk pl)
+  let disjs := objs.toList.filter fun o => match o with | .disj .. => true | _ => false
+  let dt := disjs.flatMap (Core.choiceOfIn res dk pl)
+  let deonDisjs := objs.toList.filter fun o => match o with | .deontic _ (.disj ..) => true | _ => false
   IO.println (s!"the core's membership tests: {fw.length} of rules whose consequent is declared asserted only, " ++
-    s!"{sch.tests.length - fw.length - vt.length - rt.length - ct.length} of an equality's converse, " ++
+    s!"{sch.tests.length - fw.length - vt.length - rt.length - ct.length - dt.length} of an equality's converse, " ++
     s!"{vt.length} of a value constraint, {rt.length} of a ring constraint, {ct.length} of a choice, " ++
-    s!"a ring test two sentences give counted once")
+    s!"{dt.length} of a disjunctive mandatory, a ring test two sentences give counted once")
+  IO.println (s!"disjunctive mandatories read, each clause naming a role of its noun: {disjs.length}, and " ++
+    s!"{deonDisjs.length} under a modality")
+  if dump == some "disj" then
+    for (s, o) in said do
+      match o with
+      | .disj e x as | .deontic _ (.disj e x as) =>
+        IO.println s!"DISJ\t{s}\t{((Core.disjRoles res e x as).getD []).map (·.1)}"
+      | _ => pure ()
   let dsch := Core.deonticOfIn nm as dk pl jr objs.toList
   let obliged := objs.toList.flatMap Core.obliged
   let oneOb := fun (o : Verbalization.Obj) => Core.deonticOfIn nm as dk pl jr [.deontic .obligatory o]
