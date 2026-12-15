@@ -818,7 +818,7 @@ theorem createW_mu (hdd : DedupSpec defs reg) (S : CSchema) (hS : WF S) (P I : L
     (h : BinOn S.binFTs (P ++ I)) (hR : VerdictsFit S (closeSpec S.rules (P ++ I))) :
     Den defs reg (createWV S) (Obj.q [popObj P, popObj I]).toV = some (createWSpec S P I).toV := by
   have hb := hd.base
-  have hC := closeV_den (reg := reg) hd S.rules hS.2.2 _ (P ++ I) (close_closed S.rules hS.2.2 (P ++ I))
+  have hC := closeV_den (reg := reg) hd S.rules hS.2 _ (P ++ I) (close_closed S.rules hS.2 (P ++ I))
   rw [createWV, Den_comp defs reg hb.comp, compL, compL, compL]
   simp only [Option.bind_eq_bind, Option.bind_some]
   rw [Den_cons reg hb]
@@ -833,7 +833,7 @@ theorem createW_mu (hdd : DedupSpec defs reg) (S : CSchema) (hS : WF S) (P I : L
       (Obj.q [popObj (closeSpec S.rules (P ++ I)), popObj P]).toV := by simp [Obj.toV, Obj.toVL]
   rw [show closeN S.rules (rounds S.rules (P ++ I)) (P ++ I) = closeSpec S.rules (P ++ I) from rfl, hq,
     bridge hd (commitF S) (fun _ => hdd) _ _ (commit_fits S _ P hR)
-      (commit_correct S hS (closeSpec S.rules (P ++ I)) P (closeN_binOn S.rules hS.2.2 _ _ h))]
+      (commit_correct S hS (closeSpec S.rules (P ++ I)) P (closeN_binOn S.rules hS.2 _ _ h))]
   rfl
 
 end mu

@@ -33,9 +33,10 @@ refusal of the request, outside these forms.
 Closing adds each derived fact the population lacks once, so such a fact is held, and so mentioned and linked, once; n
 rounds hold a derived fact once for each way each round derives it.
 The representation is their construction (reprF), applied to the population, and represent_mu says that the mu, over
-lambda/base's definitions, answers it on every population whose designation and constrained fact types hold pairs
-(reprFTs); facts of other fact types, unary or ternary, may be held beside them. Admission decides that of the
-population and the input (binOnB). So no value of the representation arises outside the forms the app compiles.
+lambda/base's definitions, answers it on every population whose designation fact type and the fact types its mandatory
+constraints read hold pairs (reprFTs); facts of other fact types, unary or ternary, may be held beside them. Admission
+decides that of the population and the input (binOnB). So no value of the representation arises outside the forms the
+app compiles.
 
 The corollaries, over the same forms. Authorization is a join rule, and it decides as it reads: a pair the join answers
 is a fact the next round holds. Validation is the commit's check, true exactly where the violation components are empty.
@@ -50,22 +51,22 @@ and otherwise the population stays as it was (subscription). A schema extended b
 schema is well formed (and so the extension is), its rules and tests list their said legs first and each test's said
 legs bind what it reads (JoinsWF), no extended rule derives a fact type an extended rule denies (Join.DeniedFixed), each
 schema's tests read, of the literal facts the other states, only those it states itself (LitsApart), the facts of the
-designation fact type and of each fact type the extended schema constrains are pairs in the population and the input,
-the schema's constraints and the extension's both hold on the population the extended rules close, and each fact type
-the extended schema's uniqueness constraints span holds fewer than 2^63 - 1 facts of that population, so that the mu
-answers the extended app's create there. Where each schema's tests read, of the literal facts the other states, only
-those it states itself, its violations are the schema's and the extension's, the uniqueness and mandatory violations in
-order and the tests' bindings as a set; an admitted extension commits that population, which holds the population and
-the input, lies below every set above them that a round leaves as it is and that holds, of each fact type an extended
-rule denies, only the population's and the input's facts, and is left as it is by a round; it has no violation and the
-extended schema's representation form answers on it with no further round. Beyond that size check, admission asks what
-the engine's does and no more, so it admits an extension with a rule deriving the designation fact type, which could
-close an open app; where neither the schema nor the extension has such a rule, the extended app's designation is the
-schema app's, its grants only grow, derived ones included, and every link a caller has over the population the schema's
-own rules close, it has over the extended one (extend_keeps_links). Where no rule of either derives the designation fact
-type or a fact type the population and the input designate (Core.GrantsAsserted), its designation, grants and readers
-are those of the population and the input. A schema names no grant fact type, so an extension cannot name one either,
-and nothing is asked of an extension's grant fact type.
+designation fact type and of each fact type the extended schema's mandatory constraints read are pairs in the population
+and the input, the schema's constraints and the extension's both hold on the population the extended rules close, and
+each fact type the extended schema's uniqueness constraints span holds fewer than 2^63 - 1 facts of that population, so
+that the mu answers the extended app's create there. Where each schema's tests read, of the literal facts the other
+states, only those it states itself, its violations are the schema's and the extension's, the uniqueness and mandatory
+violations in order and the tests' bindings as a set; an admitted extension commits that population, which holds the
+population and the input, lies below every set above them that a round leaves as it is and that holds, of each fact type
+an extended rule denies, only the population's and the input's facts, and is left as it is by a round; it has no
+violation and the extended schema's representation form answers on it with no further round. Beyond that size check,
+admission asks what the engine's does and no more, so it admits an extension with a rule deriving the designation fact
+type, which could close an open app; where neither the schema nor the extension has such a rule, the extended app's
+designation is the schema app's, its grants only grow, derived ones included, and every link a caller has over the
+population the schema's own rules close, it has over the extended one (extend_keeps_links). Where no rule of either
+derives the designation fact type or a fact type the population and the input designate (Core.GrantsAsserted), its
+designation, grants and readers are those of the population and the input. A schema names no grant fact type, so an
+extension cannot name one either, and nothing is asked of an extension's grant fact type.
 
 Core.App states these as the paper's Proposition 3 and Corollaries 4, 5 and 6, of the app an accepted schema population
 compiles to.
@@ -106,8 +107,8 @@ theorem linksSpec_mem (c : String) (M : List Fact) (e t : String) :
   · rintro ⟨hr, vs, hf, he⟩
     exact ⟨(t, vs), ⟨⟨hf, he⟩, hr⟩, rfl⟩
 
-/-- The violations of every uniqueness constraint. -/
-def violUCF (S : CSchema) : Form := catF (S.ucs.map fun u => compileUC u.1 u.2)
+/-- The violations of every uniqueness constraint, at any arity. -/
+def violUCF (S : CSchema) : Form := catF (S.ucs.map fun u => ucViolF u.1 u.2)
 /-- The players every mandatory constraint misses. -/
 def violMCF (S : CSchema) : Form := catF (S.mcs.map fun m => compileMC m.1 m.2.1 m.2.2)
 /-- The bindings every membership test's join answers, over the population beside the literal facts it reads. -/
@@ -165,13 +166,12 @@ theorem links_correct (c e : String) (M : List Fact) (h : Binary M designFT) :
       (fun f : Fact => Obj.a f.1) _ (fun _ _ => rfl)]
   simp [linksSpec, Function.comp_def, hs, holds_tv]
 
-theorem violUC_correct (S : CSchema) (hS : WF S) (P : List Fact) (h : BinOn S.binFTs P) :
-    evF (violUCF S) (popObj P) = some (.q (ucViol S P)) := by
-  have hc := cat_obj (popObj P) (S.ucs.map fun u => (compileUC u.1 u.2, (ucSpec P u.1 u.2).map pairObj))
+theorem violUC_correct (S : CSchema) (P : List Fact) : evF (violUCF S) (popObj P) = some (.q (ucViol S P)) := by
+  have hc := cat_obj (popObj P) (S.ucs.map fun u => (ucViolF u.1 u.2, (ucSpec P u.1 u.2).map pairObj))
     (by
       intro fv hfv
-      obtain ⟨u, hu, rfl⟩ := List.mem_map.mp hfv
-      exact compileUC_correct P _ _ (fun k hk => binOn_arity h (uc_binFTs hu) _ (hS.1 u hu k hk)))
+      obtain ⟨u, -, rfl⟩ := List.mem_map.mp hfv
+      exact ucViolF_correct P _ _)
   rw [List.map_map, List.flatMap_map] at hc
   exact hc
 
@@ -196,7 +196,7 @@ theorem violMC_correct (S : CSchema) (hS : WF S) (P : List Fact) (h : BinOn S.bi
     (by
       intro fv hfv
       obtain ⟨m, hm, rfl⟩ := List.mem_map.mp hfv
-      have hw := hS.2.1 m hm
+      have hw := hS.1 m hm
       exact compileMC_correct P m.1 m.2.1 m.2.2 (fun fp hfp => binOn_arity h (mc_role_binFTs hm hfp) _ (hw.1 fp hfp))
         (binOn_arity h (mc_binFTs hm) _ hw.2))
   rw [List.map_map, List.flatMap_map] at hc
@@ -210,11 +210,12 @@ theorem listF_correct (x : Obj) : ∀ fs : List (Form × Obj), (∀ fv ∈ fs, e
       listF_correct x fs (fun g hg => h g (by simp [hg])), Option.bind_some, Option.bind_some, evF_prim, prim_apndl]
     rfl
 
-/-- The fact types whose facts the representation reads as pairs: the designation's and those the schema constrains. -/
+/-- The fact types whose facts the representation reads as pairs: the designation's and those the schema's mandatory
+constraints are over. -/
 def CSchema.reprFTs (S : CSchema) : List String := designFT :: S.binFTs
 
 /-- Proposition 3 over the core: the representation's form answers every component on every population whose
-designation and constrained fact types hold pairs. -/
+designation fact type and the fact types the schema's mandatory constraints read hold pairs. -/
 theorem represent_correct (S : CSchema) (hS : WF S) (n : Nat) (e c : String) (M : List Fact) (h : BinOn S.reprFTs M) :
     evF (reprF S n e c) (popObj M) = some (reprSpec S n e c M) :=
   listF_correct (popObj M)
@@ -226,8 +227,8 @@ theorem represent_correct (S : CSchema) (hS : WF S) (n : Nat) (e c : String) (M 
       simp only [List.mem_cons, List.not_mem_nil, or_false] at hfv
       rcases hfv with rfl | rfl | rfl | rfl | rfl | rfl
       · exact mentions_correct M e
-      · exact iter_correct S.rules hS.2.2 n M
-      · exact violUC_correct S hS M (binOn_tail h)
+      · exact iter_correct S.rules hS.2 n M
+      · exact violUC_correct S M
       · exact violMC_correct S hS M (binOn_tail h)
       · exact violTest_correct S M
       · exact links_correct c e M (binOn_binary h List.mem_cons_self))
@@ -240,8 +241,8 @@ theorem listF_noDedup : ∀ fs : List Form, (∀ f ∈ fs, f.usesDedup = false) 
     simp [listF, Form.usesDedup, h f (by simp), listF_noDedup fs (fun g hg => h g (by simp [hg]))]
 
 theorem violUCF_noDedup (S : CSchema) : (violUCF S).usesDedup = false :=
-  catF_noDedup (S.ucs.map fun u : String × List Nat => compileUC u.1 u.2)
-    (by intro f hf; obtain ⟨u, _, rfl⟩ := List.mem_map.mp hf; exact compileUC_noDedup _ _)
+  catF_noDedup (S.ucs.map fun u : String × List Nat => ucViolF u.1 u.2)
+    (by intro f hf; obtain ⟨u, _, rfl⟩ := List.mem_map.mp hf; exact ucViolF_noDedup _ _)
 
 theorem violMCF_noDedup (S : CSchema) : (violMCF S).usesDedup = false :=
   catF_noDedup (S.mcs.map fun m : List (String × Nat) × String × Nat => compileMC m.1 m.2.1 m.2.2)
@@ -279,8 +280,8 @@ theorem represent_mu (reg : Reg) (S : CSchema) (hS : WF S) (n : Nat) (e c : Stri
   bridge_pure dedupTable_defs.toCoreDefs _ (reprF_noDedup ..) _ _ (represent_correct S hS n e c M h)
 
 /-- The form is fixed by the schema, the number of rounds, the entity and the caller: one form answers every population
-whose designation and constrained fact types hold pairs, its second component being the population after that many
-rounds. -/
+whose designation fact type and the fact types the schema's mandatory constraints read hold pairs, its second component
+being the population after that many rounds. -/
 theorem derivability_exists (reg : Reg) (S : CSchema) (hS : WF S) (n : Nat) (e c : String) :
     ∃ f : Form, ∀ M, BinOn S.reprFTs M → Den dedupTable reg f.toV (popObj M).toV = some (reprSpec S n e c M).toV :=
   ⟨reprF S n e c, fun M h => represent_mu reg S hS n e c M h⟩
@@ -425,7 +426,7 @@ theorem subscription (reg : Reg) (S : CSchema) (hS : WF S) (M xs : List Fact) (h
       (validSpec S (closeSpec S.rules (M ++ xs)) = false → createWSpec S M xs = Obj.q [popObj M, F]) := by
   have hb : BinOn S.reprFTs (M ++ xs) := binOn_append hM hxs
   refine ⟨createW_lambda reg S hS M xs (binOn_tail hb), fun hv => ⟨?_, fun e c =>
-    represent_mu reg S hS 0 e c _ (closeN_binOn S.rules hS.2.2 _ _ hb)⟩, fun hv => ?_⟩
+    represent_mu reg S hS 0 e c _ (closeN_binOn S.rules hS.2 _ _ hb)⟩, fun hv => ?_⟩
   · simp only [createWSpec, hv, ↓reduceIte]
   · simp only [createWSpec, hv, Bool.false_eq_true, ↓reduceIte]
 
@@ -629,17 +630,16 @@ theorem admit_commits (reg : Reg) (S Δ : CSchema) (P I : List Fact) (S' : CSche
     have h := (binOnB_iff _ _).mp hbn
     have hW := (wfB_iff _).mp hw
     have hWΔ : WF Δ :=
-      ⟨fun u hu => hW.1 u (List.mem_append_right _ hu), fun m hm => hW.2.1 m (List.mem_append_right _ hm),
-        fun r hr => hW.2.2 r (List.mem_append_right _ hr)⟩
-    have hl := close_least (extend S Δ).rules hW.2.2 (P ++ I)
+      ⟨fun m hm => hW.1 m (List.mem_append_right _ hm), fun r hr => hW.2 r (List.mem_append_right _ hr)⟩
+    have hl := close_least (extend S Δ).rules hW.2 (P ++ I)
     have hsd := extend_valid S Δ hL (extPop S Δ P I)
     rw [hv] at hsd
     have hb := (Bool.and_eq_true _ _).mp hsd.symm
     have hvi := (valid_iff _ _).mp hv
     refine ⟨rfl, hWΔ, hW, hok, (joinsWFB_iff _).mp hj, hL, ?_, hl.1, hl.2.2.1, hl.2.1, hb.1, hb.2, hvi.1,
       hvi.2.1, hvi.2.2,
-      fun e c => represent_mu reg _ hW 0 e c _ (closeN_binOn _ hW.2.2 _ _ h),
-      fun hS hΔ e c t ht => extend_keeps_links S Δ P I hW.2.2 hok hS hΔ c e t ht,
+      fun e c => represent_mu reg _ hW 0 e c _ (closeN_binOn _ hW.2 _ _ h),
+      fun hS hΔ e c t ht => extend_keeps_links S Δ P I hW.2 hok hS hΔ c e t ht,
       fun hg => ⟨(grantRows_close _ _ hg).1, (grantRows_close _ _ hg).2, fun c => mayRead_close _ _ hg c⟩⟩
     rw [createW_lambda reg _ hW P I (binOn_tail h) ((verdictsFitB_iff _ _).mp hvf)]
     simp only [createWSpec, extPop] at hv ⊢

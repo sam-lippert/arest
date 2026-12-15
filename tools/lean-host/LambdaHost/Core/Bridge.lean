@@ -970,6 +970,33 @@ theorem ucv_fits (P : List Fact) (ft : String) (ks : List Nat) (hR : (ofType P f
   · rw [evF_comp, rows_correct, Option.bind_some] at hu
     exact hv.2 u hu
 
+/-- The rows that hold every spanned position apply no dedup. -/
+theorem holdF_noDedup : ∀ ks : List Nat, (holdF ks).usesDedup = false
+  | [] => rfl
+  | _ :: _ => rfl
+
+theorem holdRowsF_noDedup (ft : String) (ks : List Nat) : (holdRowsF ft ks).usesDedup = false := by
+  rw [holdRowsF, Form.usesDedup, holdF_noDedup, rowsF_noDedup]
+  rfl
+
+theorem ucViolF_noDedup (ft : String) (ks : List Nat) : (ucViolF ft ks).usesDedup = false := by
+  simp [ucViolF, pairsF, Form.usesDedup, testF_noDedup, holdRowsF_noDedup]
+
+/-- A uniqueness constraint's verdict at any arity applies dedup where compileUCv does over the facts of its type that
+hold every position it spans, and those are no more than the fact type has. -/
+theorem ucVF_fits (P : List Fact) (ft : String) (ks : List Nat) (hR : (ofType P ft).length < 2 ^ 63 - 1) :
+    Fits (ucVF ft ks) (popObj P) := by
+  have hl : (ofType (keep ft ks P) ft).length < 2 ^ 63 - 1 := by
+    rw [ofType_keep]
+    exact Nat.lt_of_le_of_lt (List.length_filter_le _ _) hR
+  have h := ucv_fits (keep ft ks P) ft ks hl
+  have he : evF (holdRowsF ft ks) (popObj P) = evF (rowsF ft) (popObj (keep ft ks P)) := by
+    rw [holdRows_correct, rows_correct]
+  refine ⟨⟨fits_pure _ (holdRowsF_noDedup ft ks) _, fun u hu => h.1.2 u (he ▸ hu)⟩, fun u hu => h.2 u ?_⟩
+  rw [evF_comp] at hu ⊢
+  rw [← he]
+  exact hu
+
 /-- Each fact type a uniqueness constraint of S spans holds fewer than 2^63 - 1 facts of P: what validation's dedups
 need (valid_fits). -/
 def VerdictsFit (S : CSchema) (P : List Fact) : Prop := ∀ u ∈ S.ucs, (ofType P u.1).length < 2 ^ 63 - 1
@@ -1001,7 +1028,7 @@ theorem valid_fits (S : CSchema) (P : List Fact) (hR : VerdictsFit S P) : Fits (
   rcases List.mem_append.mp hf with hum | ht
   · rcases List.mem_append.mp hum with hu | hm
     · obtain ⟨u, hmem, rfl⟩ := List.mem_map.mp hu
-      exact ucv_fits P u.1 u.2 (hR u hmem)
+      exact ucVF_fits P u.1 u.2 (hR u hmem)
     · obtain ⟨m, _, rfl⟩ := List.mem_map.mp hm
       exact fits_pure _ (by simp [Form.usesDedup, compileMC_noDedup]) _
   · obtain ⟨q, _, rfl⟩ := List.mem_map.mp ht
@@ -1012,7 +1039,7 @@ theorem create_fits (S : CSchema) (hS : WF S) (n : Nat) (P I : List Fact)
     (hR : VerdictsFit S (iterSpec S.rules n (P ++ I))) :
     Fits (createF S n) (.q [popObj P, popObj I]) := by
   refine ⟨fits_pure _ (by simp [Form.usesDedup, stepF_noDedup]) _, fun u hu => ?_⟩
-  rw [prep_correct S.rules hS.2.2 n P I] at hu
+  rw [prep_correct S.rules hS.2 n P I] at hu
   cases hu
   refine ⟨⟨trivial, fun w hw => ?_⟩, fun _ => fits_pure _ rfl _, fun _ => fits_pure _ rfl _⟩
   rw [evF_sel] at hw

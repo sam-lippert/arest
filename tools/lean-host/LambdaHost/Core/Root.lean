@@ -341,13 +341,13 @@ theorem readC_describeC (S : CSchema) (hJ : JoinsWF S) : readC (describeC S) = S
 
 /-! ## Reading a schema population -/
 
-/-- Whether every constrained position is one of a binary fact's two, as a test. -/
+/-- WF as a test: whether every position a mandatory constraint constrains or covers is one of a binary fact's two, and
+every rule derives binary facts. -/
 def wfB (S : CSchema) : Bool :=
-  S.ucs.all (fun u => u.2.all (· < 2)) && S.mcs.all (fun m => m.1.all (·.2 < 2) && decide (m.2.2 < 2)) &&
-    S.rules.all fun r => r.out.length == 2
+  S.mcs.all (fun m => m.1.all (·.2 < 2) && decide (m.2.2 < 2)) && S.rules.all fun r => r.out.length == 2
 
 theorem wfB_iff (S : CSchema) : wfB S = true ↔ WF S := by
-  simp [wfB, WF, RulesWF, and_assoc]
+  simp [wfB, WF, RulesWF]
 
 /-- Whether every rule and membership test lists its said legs first and every test's said legs bind what it reads. -/
 def joinsWFB (S : CSchema) : Bool :=

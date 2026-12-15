@@ -716,7 +716,7 @@ the links for an entity are exactly the operationally admissible labels (Theorem
 commands, as Admissibility's create runs them over the machine read off M, commit and fire; and navigation (navigate, so
 defined) offers a caller who may read those links, and one who may not, nothing. -/
 theorem controls_mu (reg : Reg) (S : CSchema) (hS : WF S)
-    (P I : List Fact) (N : Machine) (h : BinOn (N.instOf :: S.binFTs) (P ++ I))
+    (P I : List Fact) (N : Machine) (h : BinOn (N.instOf :: N.current :: N.event :: N.to :: S.binFTs) (P ++ I))
     (hcu : (N.current, [0]) ∈ S.ucs) (hev : (N.event, [0]) ∈ S.ucs) (hto : (N.to, [0]) ∈ S.ucs)
     (du : Bool) :
     let M := closeSpec S.rules (P ++ I)
@@ -748,11 +748,11 @@ theorem controls_mu (reg : Reg) (S : CSchema) (hS : WF S)
         navigate N du M c e = Admissibility.links (admSchema N du M) (admPop N M) c e) ∧
       (∀ c e, mayRead c M = false → navigate N du M c e = []) := by
   intro M hv
-  have hbin : BinOn (N.instOf :: S.binFTs) M := closeN_binOn S.rules hS.2.2 _ _ h
-  have hbe : Binary M N.event := binOn_binary hbin (List.mem_cons_of_mem _ (uc_binFTs hev))
+  have hbin : BinOn (N.instOf :: N.current :: N.event :: N.to :: S.binFTs) M := closeN_binOn S.rules hS.2 _ _ h
+  have hbe : Binary M N.event := binOn_binary hbin (by simp)
   have hbi : Binary M N.instOf := binOn_binary hbin List.mem_cons_self
-  have hbt : Binary M N.to := binOn_binary hbin (List.mem_cons_of_mem _ (uc_binFTs hto))
-  have hbc : Binary M N.current := binOn_binary hbin (List.mem_cons_of_mem _ (uc_binFTs hcu))
+  have hbt : Binary M N.to := binOn_binary hbin (by simp)
+  have hbc : Binary M N.current := binOn_binary hbin (by simp)
   refine ⟨?_, fun e s => ?_, fun s hs => ofType_mem (initialOf_mem N M s hs),
     fun hu s hs => initialOf_one (fun s₁ s₂ h₁ h₂ => hu s₁ s₂ (ofType_mem h₁) (ofType_mem h₂)) (mem_ofType_of hs),
     fun t ev s s' hd hf he ht => ?_, fun c e l hl => ?_,
@@ -761,7 +761,9 @@ theorem controls_mu (reg : Reg) (S : CSchema) (hS : WF S)
     fun c e l => Admissibility.links_iff_fires _ _ c e l, fun c e hr => by simp [navigate, hr],
     fun c e hr => by simp [navigate, hr]⟩
   · intro hR
-    rw [createW_lambda reg S hS P I (binOn_tail h) hR]; simp only [createWSpec, M] at hv ⊢; simp only [hv, ↓reduceIte]
+    rw [createW_lambda reg S hS P I (binOn_mono (fun _ hx => by simp [hx]) h) hR]
+    simp only [createWSpec, M] at hv ⊢
+    simp only [hv, ↓reduceIte]
   · rw [status_iff (uc_of_valid hv hcu) hbc hbi e s]
     constructor
     · rintro (h1 | ⟨h1, ⟨ty, h2, h3⟩, h4⟩)

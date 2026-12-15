@@ -263,12 +263,13 @@ theorem length_pairs {α β γ : Type} (ys : List β) (f : α → β → γ) :
       Nat.succ_mul]
     omega
 
-/-- The compiled uniqueness constraint takes exactly 15 + 10·|P| + 3·N + (3 + 12·k)·N² applications, N the facts of its
-fact type and k its spanned positions, wherever each of those facts has every spanned position. -/
-theorem uc_cost (P : List Fact) (ft : String) (ks : List Nat) (h : ∀ r ∈ ofType P ft, ∀ k ∈ ks, k < r.length) :
-    (evC (compileUC ft ks) (popObj P)).map Prod.snd =
-      some (15 + 10 * P.length + 3 * (ofType P ft).length + (3 + 12 * ks.length) * ((ofType P ft).length ^ 2)) := by
-  rw [compileUC, evC_comp, pairs_cost _ _ _ _ (rows_cost P ft), Option.bind_some]
+/-- The pairs of a row source's rows that differ and agree on every spanned position take 9 + 2R + n + (3 + 12k)n²
+applications over n rows that each hold every spanned position, R what the source takes and k the positions. -/
+theorem pairsTest_cost (rows : Form) (x : Obj) (rs : List (List String)) (R : Nat) (ks : List Nat)
+    (hr : evC rows x = some (.q (rs.map row), R)) (h : ∀ r ∈ rs, ∀ k ∈ ks, k < r.length) :
+    (evC (.comp (.filter (testF ks)) (pairsF rows)) x).map Prod.snd =
+      some (9 + 2 * R + rs.length + (3 + 12 * ks.length) * rs.length ^ 2) := by
+  rw [evC_comp, pairs_cost _ _ _ _ hr, Option.bind_some]
   simp only []
   rw [evC_filter, sumC_const _ (fun o => match o with
       | .q [.q xs, .q ys] => tv ((xs.filterMap Obj.atom?) != (ys.filterMap Obj.atom?) &&
@@ -277,16 +278,25 @@ theorem uc_cost (P : List Fact) (ft : String) (ks : List Nat) (h : ∀ r ∈ ofT
   · simp only [Option.map_some, length_pairs, List.length_map]
     congr 1
     rw [Nat.pow_two]
-    generalize (3 + 12 * ks.length) * ((ofType P ft).length * (ofType P ft).length) = t
+    generalize (3 + 12 * ks.length) * (rs.length * rs.length) = t
     omega
   · intro o ho
     obtain ⟨a, ha, hab⟩ := List.mem_flatMap.mp ho
     obtain ⟨b, hb, rfl⟩ := List.mem_map.mp hab
-    obtain ⟨x, hx, rfl⟩ := List.mem_map.mp ha
-    obtain ⟨y, hy, rfl⟩ := List.mem_map.mp hb
-    have := test_cost x y ks (fun k hk => ⟨h x hx k hk, h y hy k hk⟩)
+    obtain ⟨r, hr, rfl⟩ := List.mem_map.mp ha
+    obtain ⟨r', hr', rfl⟩ := List.mem_map.mp hb
+    have := test_cost r r' ks (fun k hk => ⟨h r hr k hk, h r' hr' k hk⟩)
     simp only [pairObj] at this
     rw [this]
     simp [row, filterMap_atoms]
+
+/-- The compiled uniqueness constraint takes exactly 15 + 10·|P| + 3·N + (3 + 12·k)·N² applications, N the facts of its
+fact type and k its spanned positions, wherever each of those facts has every spanned position. -/
+theorem uc_cost (P : List Fact) (ft : String) (ks : List Nat) (h : ∀ r ∈ ofType P ft, ∀ k ∈ ks, k < r.length) :
+    (evC (compileUC ft ks) (popObj P)).map Prod.snd =
+      some (15 + 10 * P.length + 3 * (ofType P ft).length + (3 + 12 * ks.length) * ((ofType P ft).length ^ 2)) := by
+  rw [compileUC, pairsTest_cost _ _ _ _ ks (rows_cost P ft) h]
+  congr 1
+  omega
 
 end Core

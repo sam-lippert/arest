@@ -155,19 +155,20 @@ rounds and the closure (iterSpec, closeSpec), and Corollary 4's authorization an
 and of the grants (Join.derive, mayRead, linksSpec). Theorem 2's labels are LambdaHost.Admissibility's, read off the
 population the app commits.
 
-The schemas the core compiles are those of binary fact types, uniqueness and mandatory constraints, derivation rules,
-each a join of said and denied legs and comparisons between values that derives a binary fact type, and membership
-tests, joins over fact types of any arity that derive nothing, read over the population beside the literal relations the
-schema states (Core.Readings says which sentences give them). In CSDP's terms, those are part of what its first six
-steps give: elementary fact types of two roles, internal uniqueness and simple mandatory constraints, logical
-derivations of the shapes Core.Readings lists, and the subset and equality constraints of those shapes whose
-consequent's fact type is declared asserted only. Step 3's arithmetic derivations, external uniqueness, disjunctive
-mandatory and any deontic constraint are outside the fragment, as are object types, value types' data types and
-reference schemes, fact types of other than two roles, short of what a test reads, and objectified ones, and state
-machines, which the app reads off the population, and so are step 6's exclusion and subtype constraints, its value
-constraints, short of the literal relation each states and the test of each role of an asserted binary fact type its
-noun plays, where a noun's value sentences list a value and all list the same values, and step 7, short of the
-uniqueness or mandatory Core.Readings says a frequency constraint implies.
+The schemas the core compiles are those of binary fact types, uniqueness constraints over fact types of any arity,
+mandatory constraints, derivation rules, each a join of said and denied legs and comparisons between values that derives
+a binary fact type, and membership tests, joins over fact types of any arity that derive nothing, read over the
+population beside the literal relations the schema states (Core.Readings says which sentences give them). In CSDP's
+terms, those are part of what its first six steps give: elementary fact types of two roles, internal uniqueness
+constraints of any arity and simple mandatory constraints, logical derivations of the shapes Core.Readings lists, and
+the subset and equality constraints of those shapes whose consequent's fact type is declared asserted only. Step 3's
+arithmetic derivations, external uniqueness, disjunctive mandatory and any deontic constraint are outside the fragment,
+as are object types, value types' data types and reference schemes, fact types of other than two roles, short of what a
+test reads and a uniqueness constraint spans, and objectified ones, and state machines, which the app reads off the
+population, and so are step 6's exclusion and subtype constraints, its value constraints, short of the literal relation
+each states and the test of each role of an asserted binary fact type its noun plays, where a noun's value sentences
+list a value and all list the same values, and step 7, short of the uniqueness or mandatory Core.Readings says a
+frequency constraint implies.
 Those schemas' rules meet the second and third of Lemma 1's hypotheses by construction: they compare values, a total
 operation, and introduce none, so closing stays among Lemma 1's candidates. The first, stratification, is asked as the
 denial condition, a stricter one, because closing runs every rule at once: in an accepted schema every denied leg of a
@@ -1030,10 +1031,10 @@ def PolicyRepresentable (reg : Reg) (S : CSchema) : Prop :=
       Den dedupTable reg (Form.comp t (reprF S n e c)).toV (popObj M).toV = some w.toV
 
 /-- Corollary 5 (Subscription representation), over a population M and facts entered whose facts of the designation fact
-type and of each fact type the schema constrains are pairs. Facts entered are what the next command takes as its input,
-which closes M and them and which the mu runs wherever VerdictsFit holds of the closed population (as in Theorem 1): it
-commits that population where it validates, and the representation's form with no further round answers on that
-population as Proposition 3 says; otherwise it leaves M as it was. -/
+type and of each fact type the schema's mandatory constraints read are pairs. Facts entered are what the next command
+takes as its input, which closes M and them and which the mu runs wherever VerdictsFit holds of the closed population
+(as in Theorem 1): it commits that population where it validates, and the representation's form with no further round
+answers on that population as Proposition 3 says; otherwise it leaves M as it was. -/
 def SubscriptionRepresented (reg : Reg) (S : CSchema) : Prop :=
   ∀ (M xs : List Fact), BinOn S.reprFTs M → BinOn S.reprFTs xs →
     (VerdictsFit S (closeSpec S.rules (M ++ xs)) →
@@ -1050,10 +1051,10 @@ the app's step at a tenant is the mu's create over the population the tenant's F
 sibling tenant, its sub-tenants and the parent's other cells; so is every cell of the tenant's own store but FILE, its
 sub-tenants among them; and what the tenant's store holds depends on that store alone. Those three hold by where the
 step writes, whatever the schema and the registered functions. And the step is Definition 5's create, Theorem 1 at the
-tenant: where FILE holds a population whose facts and the input's, of each fact type the schema constrains, are pairs,
-and each fact type a uniqueness constraint spans holds fewer than 2^63 - 1 facts of the closed population, the step
-stores the closed population in FILE where it validates and leaves the store as it was where it does not, D[FILE ↦ P'']
-and D. -/
+tenant: where FILE holds a population whose facts and the input's, of each fact type the schema's mandatory constraints
+read, are pairs, and each fact type a uniqueness constraint spans holds fewer than 2^63 - 1 facts of the closed
+population, the step stores the closed population in FILE where it validates and leaves the store as it was where it
+does not, D[FILE ↦ P''] and D. -/
 def TenantIsolated (reg : Reg) (S : CSchema) : Prop :=
   ∀ (root : Tenancy.Val) (t : List String) (I : List Fact),
     (∀ q, Tenancy.Diverge t q → Tenancy.fetch (tenantCreate reg S root t I) q = Tenancy.fetch root q) ∧
@@ -1071,18 +1072,18 @@ apply, then Backus's primitives, and only then the host's registered functions (
 consulted only at an atom none of those resolves, and a registration cannot shadow a definition or a primitive: what the
 mu answers without registered functions it answers under every table of them, whatever DEFS holds (Den_reg). The app's
 create and validation answer without registered functions what their specifications say (createWSpec, validSpec), over a
-population and an input whose facts of each fact type the schema constrains are pairs (the population alone, for
-validation), wherever each fact type a uniqueness constraint spans holds fewer than 2^63 - 1 facts of the population
-validated, the closed one for create (VerdictsFit): those two conjuncts are Theorem 1's (StateTransfer) at the empty
-table, and with the first they give it at every table, so no registered function bears on what the mu answers of them.
-Definition 10 has a compiled definition total where the base operations it depends on are total, and the mu's integers
-stop at 2^63 - 1, as each host's do: so the base operation dedup, lambda/base's theta:dedup, answers nothing on a list
-of 2^63 - 1 members or more under any registered functions (Den_dedup_over). Create and validation apply it, so they are
-stated where VerdictsFit holds, and so is this corollary of them; that they answer nothing past the bound, as their
-forms apply dedup strictly, is not stated, only that theta:dedup does. Definition 10's origin field is not modeled: in
-the mu a registration lies outside DEFS, so the restriction of DEFS to its registered definitions (eq:boundary) is not
-stated; and a host that runs its own code in place of a definition, the shadowing the paper allows a certified
-registration, is outside this statement. -/
+population and an input whose facts of each fact type the schema's mandatory constraints read are pairs (the population
+alone, for validation), wherever each fact type a uniqueness constraint spans holds fewer than 2^63 - 1 facts of the
+population validated, the closed one for create (VerdictsFit): those two conjuncts are Theorem 1's (StateTransfer) at
+the empty table, and with the first they give it at every table, so no registered function bears on what the mu answers
+of them. Definition 10 has a compiled definition total where the base operations it depends on are total, and the mu's
+integers stop at 2^63 - 1, as each host's do: so the base operation dedup, lambda/base's theta:dedup, answers nothing on
+a list of 2^63 - 1 members or more under any registered functions (Den_dedup_over). Create and validation apply it, so
+they are stated where VerdictsFit holds, and so is this corollary of them; that they answer nothing past the bound, as
+their forms apply dedup strictly, is not stated, only that theta:dedup does. Definition 10's origin field is not
+modeled: in the mu a registration lies outside DEFS, so the restriction of DEFS to its registered definitions
+(eq:boundary) is not stated; and a host that runs its own code in place of a definition, the shadowing the paper allows
+a certified registration, is outside this statement. -/
 def HostBoundary (S : CSchema) : Prop :=
   (∀ (defs : Defs) (reg : Reg) (f x v : V), Den defs (fun _ => none) f x = some v → Den defs reg f x = some v) ∧
   (∀ P I : List Fact, BinOn S.binFTs (P ++ I) → VerdictsFit S (closeSpec S.rules (P ++ I)) →
@@ -1093,30 +1094,34 @@ def HostBoundary (S : CSchema) : Prop :=
     Den dedupTable reg (.s "theta:dedup") (Obj.q xs).toV = none
 
 /-- Beside the paper's results: how a host runs the app's create. Over a population and an input whose facts of each
-fact type the schema constrains are pairs, a run with a budget of steps answers what the mu answers of create
-wherever VerdictsFit holds of the closed population (Steps.Runs): from some budget and depth on, every run answers
-it in the same number of steps, and no run, whatever its budget and depth, answers another value. Steps.evB is the
-mu with a budget of steps and a depth, the evaluator Platform.evalSteps runs with AREST_STEPS, over a count in place
+fact type the schema's mandatory constraints read are pairs, a run with a budget of steps answers what the mu answers of
+create wherever VerdictsFit holds of the closed population (Steps.Runs): from some budget and depth on, every run
+answers it in the same number of steps, and no run, whatever its budget and depth, answers another value. Steps.evB is
+the mu with a budget of steps and a depth, the evaluator Platform.evalSteps runs with AREST_STEPS, over a count in place
 of its IO.Ref and with registrations taken as effect-free. No budget is given here as a function of the population;
 that the other hosts' runners answer as this one does is held by the generated tests, not proved. -/
 def CreateRuns (reg : Reg) (S : CSchema) : Prop :=
   ∀ (P I : List Fact), BinOn S.binFTs (P ++ I) → VerdictsFit S (closeSpec S.rules (P ++ I)) →
     Steps.Runs dedupTable reg (createWV S) (Obj.q [popObj P, popObj I]).toV (createWSpec S P I).toV
 
-/-- Beside the paper's results: what a uniqueness constraint's forms cost. Each uniqueness constraint's verdict over a
-population P whose facts of each fact type the schema constrains are pairs takes 15 + 5|P| + N + (1 + 4k)M applications
-of the core's forms in Core.Cost's count, which counts a dedup and a length as one application each: N the facts of its
-fact type, M those without repeats and k the roles it spans (ucv_cost). That is linear in the population, where the
-constraint's form that answers every violating pair (compileUC) takes 15 + 10|P| + 3N + (3 + 12k)N² (uc_cost), quadratic
-in its fact type's facts, and the representation runs it for every uniqueness constraint (violUCF, among reprF's
-components), so every representation the app shows (Proposition 3) pays that count. What a dedup takes is the host's:
-lambda/base's theta:dedup is a fold over theta:member up to 64 members and a merge sort above that (Core.UCv). -/
+/-- Beside the paper's results: what a uniqueness constraint's forms cost, at any arity. Each uniqueness constraint's
+verdict over a population P takes 17 + 5|P| + cN + (1 + 4k)M applications of the core's forms in Core.Cost's count,
+which counts a dedup and a length as one application each: N the facts of its fact type, M those that hold every
+position it spans, without repeats, k the positions it spans, and c one where it spans none and six where it spans some,
+for the pass that keeps the facts holding them (ucVF_cost). That is linear in the population, where the form that
+answers every violating pair (ucViolF) takes 19 + 10|P| + 2cN + N' + (3 + 12k)N'² (ucViolF_cost), N' the facts that hold
+every spanned position, quadratic in those, and the representation runs it for every uniqueness constraint (violUCF,
+among reprF's components), so every representation the app shows (Proposition 3) pays that count. What a dedup takes is
+the host's: lambda/base's theta:dedup is a fold over theta:member up to 64 members and a merge sort above that
+(Core.UCv). -/
 def VerdictCost (S : CSchema) : Prop :=
-  ∀ u ∈ S.ucs, ∀ P : List Fact, BinOn S.binFTs P →
-    (evC (compileUCv u.1 u.2) (popObj P)).map Prod.snd =
-      some (15 + 5 * P.length + (ofType P u.1).length + (1 + 4 * u.2.length) * (ddS (ofType P u.1)).length) ∧
-    (evC (compileUC u.1 u.2) (popObj P)).map Prod.snd =
-      some (15 + 10 * P.length + 3 * (ofType P u.1).length + (3 + 12 * u.2.length) * (ofType P u.1).length ^ 2)
+  ∀ u ∈ S.ucs, ∀ P : List Fact,
+    (evC (ucVF u.1 u.2) (popObj P)).map Prod.snd = some (17 + 5 * P.length +
+      (if u.2 = [] then 1 else 6) * (ofType P u.1).length +
+        (1 + 4 * u.2.length) * (ddS (ofType (keep u.1 u.2 P) u.1)).length) ∧
+    (evC (ucViolF u.1 u.2) (popObj P)).map Prod.snd = some (19 + 10 * P.length +
+      2 * (if u.2 = [] then 1 else 6) * (ofType P u.1).length + (ofType (keep u.1 u.2 P) u.1).length +
+        (3 + 12 * u.2.length) * (ofType (keep u.1 u.2 P) u.1).length ^ 2)
 
 /-- AST: the app runs as an applicative state transition system, each create one application of the mu to the population
 and the input. Create closes the population and the input by the rules in finitely many rounds and commits the closed
@@ -1140,22 +1145,23 @@ def RunByAST (reg : Reg) : Prop :=
 /-- Theorem 2 (Generated-control representation), for the transition controls (Definition 8 (i)), of an app whose schema
 declares the uniqueness of an entity's stored status, of a transition's event and of its target, whether or not it
 declares a user (du; the engine reads it as whether M holds a designation), over a population P and an input I whose
-facts of the instance-of fact type and of each fact type the schema constrains are pairs, where the population M the
-rules close from them validates. Then the mu's create over P and I commits M where VerdictsFit holds of it (as in
-Theorem 1); an entity's status is the one M stores for it, or where M stores none and the entity is of a type the
-machine is for, the status the machine starts at (initialOf), which is a status M holds initial in the machine, and the
-one M holds wherever it holds at most one, as the metamodel declares, in a sentence of a form the core does not compile
-(Core.Readings); each transition defined in the machine with a source, an event and a target is read whole, labeled by
-its event; every link is an event M holds for a transition of the machine, none is readOp where M holds no event so
-named, and a link is offered only for an entity of a type the machine is for; the entities held are exactly those of a
-type the machine is for, and where at most one of an entity's types has a machine, the machine is for it exactly where
-it is for that type; no grant is of the empty caller; where no rule derives the designation fact type or a fact type the
-population and the input designate (GrantsAsserted), M's grants are theirs; for every caller, the links for an entity
-are exactly the operationally admissible labels and exactly the labels whose commands, as Admissibility's create runs
-them over the machine read off M, commit and fire; and navigation (navigate, so defined) offers a caller who may read
-those links, and one who may not, nothing. -/
+facts of the instance-of, status, event and target fact types and of each fact type the schema's mandatory constraints
+read are pairs, where the population M the rules close from them validates. Then the mu's create over P and I commits M
+where VerdictsFit holds of it (as in Theorem 1); an entity's status is the one M stores for it, or where M stores none
+and the entity is of a type the machine is for, the status the machine starts at (initialOf), which is a status M holds
+initial in the machine, and the one M holds wherever it holds at most one, as the metamodel declares, in a sentence of a
+form the core does not compile (Core.Readings); each transition defined in the machine with a source, an event and a
+target is read whole, labeled by its event; every link is an event M holds for a transition of the machine, none is
+readOp where M holds no event so named, and a link is offered only for an entity of a type the machine is for; the
+entities held are exactly those of a type the machine is for, and where at most one of an entity's types has a machine,
+the machine is for it exactly where it is for that type; no grant is of the empty caller; where no rule derives the
+designation fact type or a fact type the population and the input designate (GrantsAsserted), M's grants are theirs; for
+every caller, the links for an entity are exactly the operationally admissible labels and exactly the labels whose
+commands, as Admissibility's create runs them over the machine read off M, commit and fire; and navigation (navigate, so
+defined) offers a caller who may read those links, and one who may not, nothing. -/
 def TransitionControls (reg : Reg) (S : CSchema) : Prop :=
-  ∀ (P I : List Fact) (N : Machine) (du : Bool), BinOn (N.instOf :: S.binFTs) (P ++ I) →
+  ∀ (P I : List Fact) (N : Machine) (du : Bool),
+    BinOn (N.instOf :: N.current :: N.event :: N.to :: S.binFTs) (P ++ I) →
     (N.current, [0]) ∈ S.ucs → (N.event, [0]) ∈ S.ucs → (N.to, [0]) ∈ S.ucs →
     let M := closeSpec S.rules (P ++ I)
     validSpec S M = true →
@@ -1438,7 +1444,7 @@ theorem mappedByRMAP : MappedByRMAP := ⟨rmapCells, viewHierarchy⟩
 
 theorem derivationFinite_of_facts (Q : List Fact) (S : CSchema) (hQ : readC? Q = some S) : DerivationFinite S := by
   intro P
-  have hR := (readC?_sound hQ).2.2.2.2
+  have hR := (readC?_sound hQ).2.2.2
   have hc := close_least S.rules hR P
   exact ⟨fun B h => ⟨fun n => iter_binOn S.rules hR n P h, closeN_binOn S.rules hR (rounds S.rules P) P h⟩,
     fun n => ⟨(iterSpec_least S.rules P n).1, (iterSpec_least S.rules P n).2,
@@ -1450,8 +1456,8 @@ theorem derivationFinite_of_facts (Q : List Fact) (S : CSchema) (hQ : readC? Q =
 theorem stateTransfer_of_facts (reg : Reg) (Q : List Fact) (S : CSchema) (hQ : readC? Q = some S) :
     StateTransfer reg S := by
   have hS := (readC?_sound hQ).2.2
-  exact ⟨fun P I h => ⟨createW_lambda reg S hS P I h, rfl, closeSpec_length S.rules hS.2.2 (P ++ I),
-      verdictsFit_close S hS.2.2 (P ++ I), fun n hn => validSpec_same S (close_iter S.rules hS.2.2 (P ++ I) n hn)⟩,
+  exact ⟨fun P I h => ⟨createW_lambda reg S hS P I h, rfl, closeSpec_length S.rules hS.2 (P ++ I),
+      verdictsFit_close S hS.2 (P ++ I), fun n hn => validSpec_same S (close_iter S.rules hS.2 (P ++ I) n hn)⟩,
     fun P h hR => (validate_mu reg S hS P h hR).1, valid_iff S⟩
 
 theorem singleTransition : SingleTransition :=
@@ -1499,12 +1505,9 @@ theorem hostBoundary_of_facts (Q : List Fact) (S : CSchema) (hQ : readC? Q = som
 theorem createRuns_of_facts (reg : Reg) (Q : List Fact) (S : CSchema) (hQ : readC? Q = some S) : CreateRuns reg S :=
   fun P I h hR => Steps.runs_of_Den (createW_lambda reg S (readC?_sound hQ).2.2 P I h hR)
 
-theorem verdictCost_of_facts (Q : List Fact) (S : CSchema) (hQ : readC? Q = some S) : VerdictCost S :=
-  have hS := (readC?_sound hQ).2.2
-  fun u hu P h =>
-    have ha : ∀ r ∈ ofType P u.1, ∀ k ∈ u.2, k < r.length :=
-      fun r hr k hk => binOn_arity h (uc_binFTs hu) k (hS.1 u hu k hk) r hr
-    ⟨ucv_cost P u.1 u.2 ha, uc_cost P u.1 u.2 ha⟩
+/-- What a uniqueness constraint's forms cost holds of every schema: it asks nothing of the population's arities. -/
+theorem verdictCost_of_schema (S : CSchema) : VerdictCost S :=
+  fun u _ P => ⟨ucVF_cost P u.1 u.2, ucViolF_cost P u.1 u.2⟩
 
 /-- An app runs as an applicative state transition system: each create finite and committing where it
 validates, and a tenant's step writing its own FILE cell alone. -/
@@ -1513,7 +1516,7 @@ theorem runByAST (reg : Reg) : RunByAST reg :=
     ⟨derivationFinite_of_facts Q S hQ, stateTransfer_of_facts reg Q S hQ, representationDerived_of_facts reg Q S hQ,
       policyRepresentable_of_facts reg Q S hQ, subscriptionRepresented_of_facts reg Q S hQ,
       tenantIsolated_of_facts reg Q S hQ, hostBoundary_of_facts Q S hQ, createRuns_of_facts reg Q S hQ,
-      verdictCost_of_facts Q S hQ⟩,
+      verdictCost_of_schema S⟩,
     singleTransition⟩
 
 /-! ### HATEOAS: the controls read off what the app commits are the admissible ones -/

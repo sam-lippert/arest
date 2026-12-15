@@ -2479,34 +2479,7 @@ theorem rolesOf_lt (objs : List Verbalization.Obj) (a : Words) (o : Verbalizatio
   · simp at hfp
 
 theorem schemaOf_WF (objs : List Verbalization.Obj) : WF (schemaOf objs) := by
-  refine ⟨fun u hu k hk => ?_, fun m hm => ?_, fun r hr => ?_⟩
-  · obtain ⟨o, _, hu⟩ := List.mem_flatMap.mp hu
-    unfold ucOf at hu
-    split at hu
-    · split at hu
-      · obtain ⟨kj, hkj, rfl⟩ := List.mem_map.mp hu
-        simp only [List.mem_singleton] at hk
-        subst hk
-        have := firstRole_lt (Option.mem_toList.mp hkj)
-        simpa [qReading, Join.nounsOf] using this
-      · simp at hu
-    · split at hu
-      · split at hu
-        · simp only [List.mem_singleton] at hu; subst hu; simp at hk; omega
-        · simp at hu
-      · simp at hu
-    · split at hu
-      · rename_i i b hs
-        split at hu
-        · obtain ⟨kj, hkj, rfl⟩ := List.mem_map.mp hu
-          simp only [List.mem_singleton] at hk
-          subst hk
-          obtain ⟨hi, hn⟩ := spanOf_spec hs
-          have := roleAt_lt (Option.mem_toList.mp hkj) (by omega)
-          omega
-        · simp at hu
-      · simp at hu
-    · simp at hu
+  refine ⟨fun m hm => ?_, fun r hr => ?_⟩
   · obtain ⟨o, _, hm⟩ := List.mem_flatMap.mp hm
     unfold mcOf at hm
     split at hm

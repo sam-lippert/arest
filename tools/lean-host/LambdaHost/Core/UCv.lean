@@ -12,6 +12,13 @@ ucv_cost says it takes 15 + 5|P| + N + (1 + 4k)M applications, M the distinct fa
 and its lengths. What a dedup takes is the host's: a host that registers theta:dedup hashes, in time linear in what it
 is given; a host that does not evaluates lambda's own definition (lambda/base), a fold over theta:member up to 64
 elements and a merge sort above that, whose applications count on top of these.
+
+At any arity. A fact that misses a spanned position cannot offend the constraint, so the verdict at any arity (ucVF)
+first keeps the facts of the type that hold every position it spans (holdF: those longer than the greatest), and is
+compileUCv over them: ucVF_correct says it answers T exactly when no two facts agree on every spanned position, of any
+population, whatever the arities of its facts; ucVF_cost says the keeping adds 5N applications where a position is
+spanned. ucViolF is compileUC over the same facts: ucViolF_correct says it answers exactly the violations, of any
+population, and ucViolF_cost what it takes.
 -/
 namespace Core
 
@@ -207,24 +214,243 @@ theorem keyF_cost (x : List String) : ∀ ks : List Nat, (∀ k ∈ ks, k < x.le
     congr 2
     omega
 
-/-- The verdict takes 15 + 5|P| + N + (1 + 4k)M applications, N the facts of its type and M those without repeats,
-besides what its two registered dedups and its lengths take on a host. -/
-theorem ucv_cost (P : List Fact) (ft : String) (ks : List Nat) (h : ∀ r ∈ ofType P ft, ∀ k ∈ ks, k < r.length) :
-    (evC (compileUCv ft ks) (popObj P)).map Prod.snd = some (15 + 5 * P.length + (ofType P ft).length +
-      (1 + 4 * ks.length) * (ddS (ofType P ft)).length) := by
-  have ha : sumC (evC (keyF ks)) ((ddS (ofType P ft)).map row) =
-      some (((ddS (ofType P ft)).map row).map (fun o => row (key ks (o.seq?.getD [] |>.filterMap Obj.atom?))),
-        (1 + 4 * ks.length) * ((ddS (ofType P ft)).map row).length) := by
+/-- The verdict over the rows a form answers, the form counting c: 12 + c + (1 + 4k)M applications, M the rows without
+repeats, besides its dedups and its lengths. -/
+theorem rowsVerdict_cost (X : Form) (x : Obj) (rs : List (List String)) (c : Nat) (ks : List Nat)
+    (hX : evC X x = some (.q (rs.map row), c)) (h : ∀ r ∈ rs, ∀ k ∈ ks, k < r.length) :
+    (evC (.comp (.comp (.prim "eq") (.pair (.comp (.prim "length") (.comp (.prim "dedup") (.alpha (keyF ks))))
+      (.prim "length"))) (.comp (.prim "dedup") X)) x).map Prod.snd =
+        some (12 + c + (1 + 4 * ks.length) * (ddS rs).length) := by
+  have ha : sumC (evC (keyF ks)) ((ddS rs).map row) =
+      some (((ddS rs).map row).map (fun o => row (key ks (o.seq?.getD [] |>.filterMap Obj.atom?))),
+        (1 + 4 * ks.length) * ((ddS rs).map row).length) := by
     apply sumC_const
     intro o ho
-    obtain ⟨x, hx, rfl⟩ := List.mem_map.mp ho
-    rw [keyF_cost x ks (h x (mem_ddS.mp hx))]
+    obtain ⟨y, hy, rfl⟩ := List.mem_map.mp ho
+    rw [keyF_cost y ks (h y (mem_ddS.mp hy))]
     simp [row, Obj.seq?, Function.comp_def, Obj.atom?]
-  rw [compileUCv, evC_comp, evC_comp, rows_cost, Option.bind_some]
+  rw [evC_comp, evC_comp, hX, Option.bind_some]
   simp only [evC_prim, prim_dedup, dedupL_rows, Option.map_some, Option.bind_some, evC_comp, evC_pair, evC_alpha, ha,
     prim_length]
   simp only [prim_eq, Option.map_some, List.length_map]
   congr 1
   omega
+
+/-- The verdict takes 15 + 5|P| + N + (1 + 4k)M applications, N the facts of its type and M those without repeats,
+besides what its two registered dedups and its lengths take on a host. -/
+theorem ucv_cost (P : List Fact) (ft : String) (ks : List Nat) (h : ∀ r ∈ ofType P ft, ∀ k ∈ ks, k < r.length) :
+    (evC (compileUCv ft ks) (popObj P)).map Prod.snd = some (15 + 5 * P.length + (ofType P ft).length +
+      (1 + 4 * ks.length) * (ddS (ofType P ft)).length) := by
+  rw [compileUCv, rowsVerdict_cost _ _ _ _ ks (rows_cost P ft) h]
+  congr 1
+  omega
+
+/-! ## At any arity: the facts that hold every spanned position -/
+
+/-- The greatest of the positions, 0 where there are none. -/
+def topPos (ks : List Nat) : Nat := ks.foldr max 0
+
+theorem topPos_lt {ks : List Nat} (hk : ks ≠ []) (n : Nat) : topPos ks < n ↔ ∀ k ∈ ks, k < n := by
+  induction ks with
+  | nil => exact absurd rfl hk
+  | cons k ks ih =>
+    by_cases hks : ks = []
+    · subst hks
+      simp [topPos]
+    · have e : topPos (k :: ks) = max k (topPos ks) := rfl
+      rw [e, Nat.max_lt, ih hks]
+      simp
+
+/-- Whether a row holds every position of ks. -/
+def holdsAll (ks : List Nat) (r : List String) : Bool := ks.all (· < r.length)
+
+theorem holdsAll_iff {ks : List Nat} {r : List String} : holdsAll ks r = true ↔ ∀ k ∈ ks, k < r.length := by
+  simp [holdsAll]
+
+/-- The rows that hold every position ks names: every row where ks names none, and otherwise those longer than the
+greatest. -/
+def holdF : List Nat → Form
+  | [] => .prim "id"
+  | k :: ks => .filter (.comp (.prim "gt") (.pair (.prim "length") (.const (.n (topPos (k :: ks))))))
+
+/-- The rows holding every spanned position, counted: one application where none is spanned, and otherwise five a row
+besides the filter's one. -/
+theorem holdF_cost (ks : List Nat) (rs : List (List String)) :
+    evC (holdF ks) (.q (rs.map row)) =
+      some (.q ((rs.filter (holdsAll ks)).map row), if ks = [] then 1 else 1 + 5 * rs.length) := by
+  cases ks with
+  | nil =>
+    have e : rs.filter (holdsAll []) = rs := List.filter_eq_self.mpr fun _ _ => rfl
+    simp [holdF, evC_prim, prim_id, e]
+  | cons k ks =>
+    let g : Obj → Obj := fun o => match o with
+      | .q ys => tv (decide (topPos (k :: ks) < ys.length))
+      | o => o
+    have hp : ∀ o ∈ rs.map row,
+        evC (.comp (.prim "gt") (.pair (.prim "length") (.const (.n (topPos (k :: ks)))))) o = some (g o, 5) := by
+      intro o ho
+      obtain ⟨r, _, rfl⟩ := List.mem_map.mp ho
+      simp only [evC_comp, evC_pair, evC_prim, evC_const, row, prim_length, Option.map_some, Option.bind_some,
+        prim_gt_n, g, List.length_map]
+    rw [holdF, evC_filter, sumC_const _ g 5 _ hp]
+    simp only [Option.map_some, List.length_map, reduceCtorEq, ↓reduceIte, Option.some.injEq, Prod.mk.injEq,
+      and_true]
+    rw [zip_filter g (fun v => holds (some v)), List.filter_map]
+    congr 2
+    apply List.filter_congr
+    intro r _
+    simp only [Function.comp_apply, row, g, List.length_map, holds_tv]
+    exact Bool.eq_iff_iff.mpr (by rw [decide_eq_true_iff, topPos_lt (List.cons_ne_nil k ks), holdsAll_iff])
+
+/-- The population without the facts of a fact type that miss a position ks names. -/
+def keep (ft : String) (ks : List Nat) (P : List Fact) : List Fact := P.filter fun f => f.1 != ft || holdsAll ks f.2
+
+theorem ofType_keep (ft : String) (ks : List Nat) (P : List Fact) :
+    ofType (keep ft ks P) ft = (ofType P ft).filter (holdsAll ks) := by
+  simp only [ofType, keep, List.filter_filter, List.filter_map]
+  congr 1
+  apply List.filter_congr
+  intro f _
+  by_cases hf : f.1 = ft
+  · simp [hf]
+  · have e : (f.1 == ft) = false := by rw [beq_eq_false_iff_ne]; exact hf
+    simp [e]
+
+/-- Filtering a list on a property every member of a kept pair has, before pairing, keeps the same pairs. -/
+theorem pairs_filter {α : Type} (rs : List α) (h : α → Bool) (p : α × α → Bool)
+    (hp : ∀ x y, p (x, y) = true → h x = true ∧ h y = true) :
+    ((rs.filter h).flatMap fun x => (rs.filter h).map fun y => (x, y)).filter p =
+      (rs.flatMap fun x => rs.map fun y => (x, y)).filter p := by
+  have inner : ∀ (x : α) (L : List α),
+      ((L.filter h).map fun y => (x, y)).filter p = (L.map fun y => (x, y)).filter p := by
+    intro x L
+    induction L with
+    | nil => rfl
+    | cons y L ih =>
+      by_cases hy : h y = true
+      · simp [List.filter_cons, hy, ih]
+      · have : p (x, y) = false := by
+          cases hq : p (x, y)
+          · rfl
+          · exact absurd (hp x y hq).2 hy
+        simp [hy, this, ih]
+  have outer : ∀ O : List α, ((O.filter h).flatMap fun x => (rs.filter h).map fun y => (x, y)).filter p =
+      (O.flatMap fun x => rs.map fun y => (x, y)).filter p := by
+    intro O
+    induction O with
+    | nil => rfl
+    | cons x O ih =>
+      by_cases hx : h x = true
+      · simp only [List.filter_cons, hx, ↓reduceIte, List.flatMap_cons, List.filter_append, inner x rs]
+        rw [ih]
+      · have hnil : (rs.map fun y => (x, y)).filter p = [] := by
+          rw [List.filter_eq_nil_iff]
+          intro q hq hpq
+          obtain ⟨y, _, rfl⟩ := List.mem_map.mp hq
+          exact hx (hp x y hpq).1
+        simp only [List.filter_cons, hx, Bool.false_eq_true, ↓reduceIte, List.flatMap_cons, List.filter_append, hnil,
+          List.nil_append]
+        exact ih
+  exact outer rs
+
+/-- A pair of facts that offends a uniqueness constraint holds every position it spans, so leaving out the facts that
+miss one leaves its violations as they are. -/
+theorem ucSpec_keep (P : List Fact) (ft : String) (ks : List Nat) : ucSpec (keep ft ks P) ft ks = ucSpec P ft ks := by
+  simp only [ucSpec]
+  rw [ofType_keep]
+  apply pairs_filter
+  intro x y hxy
+  simp only [Bool.and_eq_true, bne_iff_ne, ne_eq, List.all_eq_true, beq_iff_eq] at hxy
+  refine ⟨holdsAll_iff.mpr fun k hk => ?_, holdsAll_iff.mpr fun k hk => ?_⟩
+  · obtain ⟨hs, -⟩ := hxy.2 k hk
+    exact Classical.byContradiction fun hk' => by simp [List.getElem?_eq_none (Nat.le_of_not_lt hk')] at hs
+  · obtain ⟨hs, he⟩ := hxy.2 k hk
+    have hy : (y[k]?).isSome = true := by rw [← he]; exact hs
+    exact Classical.byContradiction fun hk' => by simp [List.getElem?_eq_none (Nat.le_of_not_lt hk')] at hy
+
+/-- The facts of a fact type that hold every position ks names, each as the sequence of its values. -/
+def holdRowsF (ft : String) (ks : List Nat) : Form := .comp (holdF ks) (rowsF ft)
+
+theorem holdRows_cost (P : List Fact) (ft : String) (ks : List Nat) :
+    evC (holdRowsF ft ks) (popObj P) = some (.q ((ofType (keep ft ks P) ft).map row),
+      5 + 5 * P.length + (if ks = [] then 1 else 6) * (ofType P ft).length) := by
+  simp only [holdRowsF, evC_comp, rows_cost, Option.bind_some, holdF_cost, ofType_keep, Option.map_some]
+  by_cases hk : ks = [] <;> simp [hk] <;> omega
+
+theorem holdRows_correct (P : List Fact) (ft : String) (ks : List Nat) :
+    evF (holdRowsF ft ks) (popObj P) = some (.q ((ofType (keep ft ks P) ft).map row)) := by
+  rw [← evC_val, holdRows_cost]
+  rfl
+
+/-- A uniqueness constraint's verdict at any arity: compileUCv's, over the facts of its type that hold every position it
+spans, the only facts that can offend it (ucSpec_keep). -/
+def ucVF (ft : String) (ks : List Nat) : Form :=
+  .comp (.comp (.prim "eq")
+      (.pair (.comp (.prim "length") (.comp (.prim "dedup") (.alpha (keyF ks)))) (.prim "length")))
+    (.comp (.prim "dedup") (holdRowsF ft ks))
+
+theorem ucVF_eq (P : List Fact) (ft : String) (ks : List Nat) :
+    evF (ucVF ft ks) (popObj P) = evF (compileUCv ft ks) (popObj (keep ft ks P)) := by
+  simp only [ucVF, compileUCv, evF_comp]
+  rw [holdRows_correct, rows_correct]
+
+/-- The verdict answers T exactly when no two facts of the type agree on every position it spans, over any population:
+no fact of the type need have a given number of values. -/
+theorem ucVF_correct (P : List Fact) (ft : String) (ks : List Nat) :
+    evF (ucVF ft ks) (popObj P) = some (tv (ucSpec P ft ks).isEmpty) := by
+  have ha : ∀ r ∈ ofType (keep ft ks P) ft, ∀ k ∈ ks, k < r.length := by
+    intro r hr
+    rw [ofType_keep, List.mem_filter] at hr
+    exact holdsAll_iff.mp hr.2
+  rw [ucVF_eq, compileUCv_correct _ _ _ ha, ucSpec_keep]
+
+/-- The verdict at any arity takes 17 + 5|P| + N + (1 + 4k)M applications, N the facts of its type and M those that
+hold every spanned position, without repeats, and 5N more where it spans a position, to keep those, besides what its
+two registered dedups and its lengths take on a host. -/
+theorem ucVF_cost (P : List Fact) (ft : String) (ks : List Nat) :
+    (evC (ucVF ft ks) (popObj P)).map Prod.snd = some (17 + 5 * P.length +
+      (if ks = [] then 1 else 6) * (ofType P ft).length +
+        (1 + 4 * ks.length) * (ddS (ofType (keep ft ks P) ft)).length) := by
+  have ha : ∀ r ∈ ofType (keep ft ks P) ft, ∀ k ∈ ks, k < r.length := by
+    intro r hr
+    rw [ofType_keep, List.mem_filter] at hr
+    exact holdsAll_iff.mp hr.2
+  rw [ucVF, rowsVerdict_cost _ _ _ _ ks (holdRows_cost P ft ks) ha]
+  congr 1
+  omega
+
+/-- A uniqueness constraint's violations at any arity: compileUC's, over the facts of its type that hold every position
+it spans. -/
+def ucViolF (ft : String) (ks : List Nat) : Form := .comp (.filter (testF ks)) (pairsF (holdRowsF ft ks))
+
+theorem ucViolF_eq (P : List Fact) (ft : String) (ks : List Nat) :
+    evF (ucViolF ft ks) (popObj P) = evF (compileUC ft ks) (popObj (keep ft ks P)) := by
+  simp only [ucViolF, compileUC, evF_comp]
+  rw [pairs_correct _ _ _ (holdRows_correct P ft ks), pairs_correct _ _ _ (rows_correct _ ft)]
+
+/-- The violations at any arity take 19 + 10|P| + 2cN + N' + (3 + 12k)N'² applications, N the facts of its type, N'
+those that hold every spanned position, k the positions, and c one where it spans none and six where it spans some:
+quadratic in N', as compileUC is in N. -/
+theorem ucViolF_cost (P : List Fact) (ft : String) (ks : List Nat) :
+    (evC (ucViolF ft ks) (popObj P)).map Prod.snd = some (19 + 10 * P.length +
+      2 * (if ks = [] then 1 else 6) * (ofType P ft).length + (ofType (keep ft ks P) ft).length +
+        (3 + 12 * ks.length) * (ofType (keep ft ks P) ft).length ^ 2) := by
+  have ha : ∀ r ∈ ofType (keep ft ks P) ft, ∀ k ∈ ks, k < r.length := by
+    intro r hr
+    rw [ofType_keep, List.mem_filter] at hr
+    exact holdsAll_iff.mp hr.2
+  rw [ucViolF, pairsTest_cost _ _ _ _ ks (holdRows_cost P ft ks) ha]
+  congr 1
+  rw [Nat.mul_assoc]
+  omega
+
+/-- The violations at any arity are exactly the uniqueness constraint's, over any population. -/
+theorem ucViolF_correct (P : List Fact) (ft : String) (ks : List Nat) :
+    evF (ucViolF ft ks) (popObj P) = some (.q ((ucSpec P ft ks).map pairObj)) := by
+  have ha : ∀ k ∈ ks, Arity (keep ft ks P) ft k := by
+    intro k hk r hr
+    rw [ofType_keep, List.mem_filter] at hr
+    exact holdsAll_iff.mp hr.2 k hk
+  rw [ucViolF_eq, compileUC_correct _ _ _ ha, ucSpec_keep]
 
 end Core
