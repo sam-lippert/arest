@@ -205,6 +205,8 @@ theorem uc_functional (objs : List Verbalization.Obj) {k : String} {j : Nat} (h 
     simp only [ucOf] at hk
     split at hk
     · split at hk <;> simp at hk
+    · have := combOf_two (Option.mem_toList.mp hk)
+      simp at this
     · simp at hk
   case forEach xs x a =>
     simp only [ucOf] at hk
@@ -218,7 +220,14 @@ theorem uc_functional (objs : List Verbalization.Obj) {k : String} {j : Nat} (h 
         simp only [hs, hb, ite_true]
         exact List.mem_map.mpr ⟨_, hkj, rfl⟩
       · simp at hk
-    · simp at hk
+    · split at hk
+      · rename_i i b hf
+        split at hk
+        · obtain ⟨⟨k', j'⟩, -, he⟩ := List.mem_map.mp hk
+          simp only [Prod.mk.injEq] at he
+          exact absurd he.2 (butOne_ne (by have := freeOf_two hf; omega))
+        · simp at hk
+      · simp at hk
   all_goals simp [ucOf] at hk
 
 theorem atRole_at {α : Type} {j : Nat} (hj : j < 2) (x y : α) : (atRole j x y)[j]? = some x := by

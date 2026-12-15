@@ -26,6 +26,8 @@ adjective to the noun after it; a word of hyphens alone stays whole.
                                   line
   CENSUS_DUMP=rmap ...            also prints each declared fact type's table under Halpin's default grouping
                                   (Core.halpinGrouping): its name, the table and its nouns, as an RMAP line
+  CENSUS_DUMP=keys ...            also prints each uniqueness over a fact type of three roles or more: its fact type,
+                                  the positions it spans and the fact type's nouns, as a KEY line
   CENSUS_EMIT=<file> ...          also writes the schema's create, closing (Core.createWV), as the DEF app:create, and
                                   the DEF test:app_create_empty, which holds a host to Core.createWSpec over the empty
                                   population and input
@@ -544,6 +546,17 @@ def main (args : List String) : IO UInt32 := do
     s!"role {(cases.filter (· == 3)).length}, a separate table {(cases.filter (· == 2)).length}")
   IO.println (s!"subtypes with a reference scheme of their own, each its own table: {seps.length}; " ++
     s!"absorbed subtypes whose chain does not end, in no top supertype's table: {open_.length}")
+  -- the uniqueness constraints over fact types of three roles or more, against Halpin's rule that each spans all the
+  -- roles of its fact type but at most one
+  let ftm : Std.HashMap String (List Words) := fts.foldl (fun m x => m.insert x.1 x.2) {}
+  let nary := U.eraseDups.filterMap fun u => (ftm.get? u.1).bind fun ns =>
+    if 3 ≤ ns.length then some (u, ns) else none
+  let short := nary.filter fun p => p.1.2.length + 1 < p.2.length
+  IO.println (s!"uniqueness over fact types of three roles or more: {nary.length} over " ++
+    s!"{(nary.map (·.1.1)).eraseDups.length} fact types, {short.length} spanning fewer than all their roles but one")
+  if dump == some "keys" then
+    for (u, ns) in nary do
+      IO.println s!"KEY\t{u.1}\t{u.2}\t{ns.map (" ".intercalate ·)}"
   if dump == some "rmap" then
     for x in fts do
       let t := match tableOf x with

@@ -27,8 +27,8 @@ do not say which of that noun's roles each of the alternate's is, and no placeme
 that is two fact types', as no well-formed schema's is, speaks of the one it declares, or else of the first it is an
 alternate of in which its roles are placed. Of the families Proposition 1 admits, the core compiles the alethic
 sentences of six, each only where the readings it names are declared, as the reading a fact type is declared in or as an
-alternate whose roles are placed, and the fact type a uniqueness, a mandatory or a ring constraint constrains or a rule
-derives is binary, and the rest contribute nothing to the app here:
+alternate whose roles are placed, and the fact type a mandatory or a ring constraint constrains or a rule derives is
+binary, while a uniqueness constrains one of any arity, and the rest contribute nothing to the app here:
   - uniqueness: `Each A pred at most one B` and `Each A pred exactly one B`, B said after the adjective its role binds
     where the reading binds one, bare (`Each Value Range has at most one lower Bound` of
     `Value Range has lower- Bound`), and a frequency whose most is one (`at least 0 and at most 1`,
@@ -38,7 +38,9 @@ derives is binary, and the rest contribute nothing to the app here:
     wording for a role other than the reading's first, with any of those quantifiers, spans the role whose noun it
     says after "that": the fact type's role that role is (roleAt), whose noun is B (roleAt_nouns);
     `Each A, B combination occurs at most once in the population of` a binary reading whose nouns are A and B spans
-    both;
+    both, and over a reading of three roles or more the roles its nouns name, each naming one of the reading's roles
+    (combOf); `For each A and B, that A p that B q at most one C`, over a reading of three roles or more, spans every
+    role but the one it says with the quantifier (freeOf, butOne), Halpin's n - 1 roles;
   - mandatory: `Each A pred exactly one B`, `… at least one B`, `… some B`, B said as in a uniqueness, and a frequency
     whose least is one or more (`at least n` with n at least two, `at least n and at most m` with n at least one),
     oblige every A, an object that plays a role an asserted binary fact type gives A, declared in one reading or with
@@ -206,6 +208,30 @@ def mandB : Verbalization.Q → Bool
 
 /-- The noun of a reading's i-th role. -/
 def nounAt (r : BReading) (i : Nat) : Words := (Join.nounsOf r).getD i []
+
+/-- A For-each sentence over a reading of three roles or more (Verbalization.Obj.forEach): its one role not said
+"that", and that role's binder. -/
+def freeOf (a : Verbalization.Atom) : Option (Nat × Verbalization.Q) :=
+  if 2 ≤ a.r.mids.length then
+    match (List.range a.ts.length).filter fun i => a.ts[i]?.map (·.q) != some .that with
+    | [i] => a.ts[i]?.map fun t => (i, t.q)
+    | _ => none
+  else none
+
+/-- The positions of a fact type of n roles but its j-th, in its order: the roles a For-each uniqueness spans where
+its other role is the j-th, Halpin's n - 1 roles. -/
+def butOne (n j : Nat) : List Nat := (List.range n).filter (· != j)
+
+/-- A combination sentence's uniqueness over a reading of three roles or more, where each noun it lists names one role
+of the reading: the fact type's positions of those roles, in its order, where they are two or more and as many as the
+nouns. -/
+def combOf (ns : List Words) (r : BReading) (o : Option (String × Option (List Nat × List Nat))) :
+    Option (String × List Nat) :=
+  if ns.all fun n => (Join.nounsOf r).count n == 1 then
+    (ns.mapM fun n => roleAt o ((Join.nounsOf r).idxOf n)).bind fun kjs => o.bind fun kp =>
+      let ks := (List.range (Join.nounsOf r).length).filter fun j => kjs.any (·.2 == j)
+      if 2 ≤ ns.length && ks.length == ns.length then some (kp.1, ks) else none
+  else none
 
 theorem assign_length (prim : List Words) : ∀ (ws : List Words) (acc res : List Nat),
     Join.assign prim ws acc = some res → res.length = ws.length + acc.length
@@ -843,19 +869,28 @@ theorem mem_played {objs : List Verbalization.Obj} {a : Words} {k : String} {j :
     · exact ⟨_, ho, by simpa [rolesOf] using hr⟩
 
 /-- The uniqueness constraints a sentence says: a uniqueness quantifier's, where its reading names a fact type, on the
-role its reading's first role is (firstRole), and a combination's, where its binary reading names a fact type and its
-two nouns are the reading's in either order, on both roles of that fact type. -/
+role its reading's first role is (firstRole); a combination's, where its reading names a fact type, on both roles of a
+binary one whose two nouns are the reading's in either order, and on the roles its nouns name of one of three roles or
+more (combOf); and a For-each uniqueness's, where its reading names a fact type, on the role said "that" of a binary one
+(spanOf, roleAt), and on every role but the one not said "that" of one of three roles or more (freeOf, butOne). -/
 def ucOf (objs : List Verbalization.Obj) : Verbalization.Obj → List (String × List Nat)
   | .quantified q a p adj b t =>
     if uniqQ q then (firstRole (Join.resolve objs (qReading a p adj b t))).toList.map fun kj => (kj.1, [kj.2]) else []
   | .combination ns r =>
     match r.mids, Join.resolve objs r with
     | [m], some (k, _) => if ns == [r.head, m.2.2] || ns == [m.2.2, r.head] then [(k, [0, 1])] else []
+    | _ :: _ :: _, o => (combOf ns r o).toList
     | _, _ => []
   | .forEach _ _ a =>
     match spanOf a with
     | some (i, b) => if uniqB b then (roleAt (Join.resolve objs a.r) i).toList.map fun kj => (kj.1, [kj.2]) else []
-    | none => []
+    | none =>
+      match freeOf a with
+      | some (i, b) =>
+        if uniqB b then
+          (roleAt (Join.resolve objs a.r) i).toList.map fun kj => (kj.1, butOne (a.r.mids.length + 1) kj.2)
+        else []
+      | none => []
   | _ => []
 
 /-- The mandatory constraints a sentence says: a mandatory quantifier's, where its reading names a fact type and its
@@ -1847,18 +1882,81 @@ def schemaOf (objs : List Verbalization.Obj) : CSchema where
     (objs.flatMap (ringOf objs)).eraseDups
   lits := litsOfV (valsOf objs)
 
+theorem two_le_cons {α : Type} : ∀ {l : List α}, 2 ≤ l.length → ∃ a b t, l = a :: b :: t
+  | a :: b :: t, _ => ⟨a, b, t, rfl⟩
+  | [], h => by simp at h
+  | [_], h => by simp at h
+
+/-- A For-each sentence over three roles or more is not one over a binary reading. -/
+theorem freeOf_two {a : Verbalization.Atom} {p : Nat × Verbalization.Q} (h : freeOf a = some p) :
+    2 ≤ a.r.mids.length := by
+  unfold freeOf at h
+  split at h
+  · assumption
+  · cases h
+
+theorem spanOf_none {a : Verbalization.Atom} {p : Nat × Verbalization.Q} (h : freeOf a = some p) :
+    spanOf a = none := by
+  have hl := freeOf_two h
+  unfold spanOf
+  split
+  · simp_all
+  · rfl
+
+/-- The roles a For-each uniqueness spans over three roles or more are two or more, so never one role alone. -/
+theorem butOne_ne {n j i : Nat} (hn : 3 ≤ n) : butOne n j ≠ [i] := by
+  intro h
+  have hm : ∀ x, x < n → x ≠ j → x = i := fun x hx hxj => by
+    have hx' : x ∈ butOne n j := by simp [butOne, hx, hxj]
+    rw [h] at hx'
+    simpa using hx'
+  rcases (by omega : j ≠ 0 ∧ j ≠ 1 ∨ j ≠ 0 ∧ j ≠ 2 ∨ j ≠ 1 ∧ j ≠ 2) with ⟨ha, hb⟩ | ⟨ha, hb⟩ | ⟨ha, hb⟩
+  · have := hm 0 (by omega) (Ne.symm ha)
+    have := hm 1 (by omega) (Ne.symm hb)
+    omega
+  · have := hm 0 (by omega) (Ne.symm ha)
+    have := hm 2 (by omega) (Ne.symm hb)
+    omega
+  · have := hm 1 (by omega) (Ne.symm ha)
+    have := hm 2 (by omega) (Ne.symm hb)
+    omega
+
+/-- The roles a combination sentence's uniqueness spans over three roles or more are two or more. -/
+theorem combOf_two {ns : List Words} {r : BReading} {o : Option (String × Option (List Nat × List Nat))}
+    {u : String × List Nat} (h : combOf ns r o = some u) : 2 ≤ u.2.length := by
+  unfold combOf at h
+  split at h
+  · obtain ⟨kjs, -, h⟩ := Option.bind_eq_some_iff.mp h
+    obtain ⟨kp, -, h⟩ := Option.bind_eq_some_iff.mp h
+    dsimp only at h
+    split at h
+    · rename_i hc
+      simp only [Option.some.injEq] at h
+      subst h
+      simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at hc
+      simp only
+      omega
+    · cases h
+  · cases h
+
 /-- The schema's uniqueness constraints are the sentences': a uniqueness sentence's, where its reading names a fact
 type, on the role its reading's first role is; a combination sentence's, where its binary reading names a fact type
-and its nouns are the reading's, on both roles of that fact type; and a For-each uniqueness's over a binary reading
-that names a fact type, on the role the reading's role whose noun it says after "that" is. -/
+and its nouns are the reading's, on both roles of that fact type, and where its reading of three roles or more names
+one, on the roles its nouns name (combOf); and a For-each uniqueness's, where its reading names a fact type, over a
+binary reading on the role the reading's role whose noun it says after "that" is, and over a reading of three roles or
+more on every role but the one its role not said "that" is. -/
 theorem mem_ucs {objs : List Verbalization.Obj} {u : String × List Nat} :
     u ∈ (schemaOf objs).ucs ↔
       (∃ q a p adj b t kj, Verbalization.Obj.quantified q a p adj b t ∈ objs ∧ uniqQ q = true ∧
         firstRole (Join.resolve objs (qReading a p adj b t)) = some kj ∧ u = (kj.1, [kj.2])) ∨
       (∃ ns r m k pq, Verbalization.Obj.combination ns r ∈ objs ∧ r.mids = [m] ∧
         Join.resolve objs r = some (k, pq) ∧ (ns = [r.head, m.2.2] ∨ ns = [m.2.2, r.head]) ∧ u = (k, [0, 1])) ∨
+      (∃ ns r, Verbalization.Obj.combination ns r ∈ objs ∧ 2 ≤ r.mids.length ∧
+        combOf ns r (Join.resolve objs r) = some u) ∨
       (∃ xs x a i b kj, Verbalization.Obj.forEach xs x a ∈ objs ∧ spanOf a = some (i, b) ∧ uniqB b = true ∧
-        roleAt (Join.resolve objs a.r) i = some kj ∧ u = (kj.1, [kj.2])) := by
+        roleAt (Join.resolve objs a.r) i = some kj ∧ u = (kj.1, [kj.2])) ∨
+      (∃ xs x a i b kj, Verbalization.Obj.forEach xs x a ∈ objs ∧ freeOf a = some (i, b) ∧ uniqB b = true ∧
+        roleAt (Join.resolve objs a.r) i = some kj ∧ u = (kj.1, butOne (a.r.mids.length + 1) kj.2)) := by
   simp only [schemaOf, List.mem_flatMap]
   constructor
   · rintro ⟨o, ho, hu⟩
@@ -1881,6 +1979,8 @@ theorem mem_ucs {objs : List Verbalization.Obj} {u : String × List Nat} :
           simp only [Bool.or_eq_true, beq_iff_eq] at hns
           exact Or.inr (Or.inl ⟨ns, r, m, k, pq, ho, hm, hres, hns, rfl⟩)
         · cases hu
+      · rename_i hm
+        exact Or.inr (Or.inr (Or.inl ⟨ns, r, ho, by simp [hm], Option.mem_toList.mp hu⟩))
       · cases hu
     · rename_i xs x a
       split at hu
@@ -1889,17 +1989,29 @@ theorem mem_ucs {objs : List Verbalization.Obj} {u : String × List Nat} :
         · rename_i hb
           simp only [List.mem_map, Option.mem_toList] at hu
           obtain ⟨kj, hkj, rfl⟩ := hu
-          exact Or.inr (Or.inr ⟨xs, x, a, i, b, kj, ho, hs, hb, hkj, rfl⟩)
+          exact Or.inr (Or.inr (Or.inr (Or.inl ⟨xs, x, a, i, b, kj, ho, hs, hb, hkj, rfl⟩)))
         · cases hu
-      · cases hu
+      · split at hu
+        · rename_i i b hf
+          split at hu
+          · rename_i hb
+            simp only [List.mem_map, Option.mem_toList] at hu
+            obtain ⟨kj, hkj, rfl⟩ := hu
+            exact Or.inr (Or.inr (Or.inr (Or.inr ⟨xs, x, a, i, b, kj, ho, hf, hb, hkj, rfl⟩)))
+          · cases hu
+        · cases hu
     · cases hu
   · rintro (⟨q, a, p, adj, b, t, kj, ho, hq, hkj, rfl⟩ | ⟨ns, r, m, k, pq, ho, hm, hres, hns, rfl⟩ |
-      ⟨xs, x, a, i, b, kj, ho, hs, hb, hkj, rfl⟩)
+      ⟨ns, r, ho, hl, hc⟩ | ⟨xs, x, a, i, b, kj, ho, hs, hb, hkj, rfl⟩ | ⟨xs, x, a, i, b, kj, ho, hf, hb, hkj, rfl⟩)
     · exact ⟨_, ho, by simp [ucOf, hq, hkj]⟩
     · refine ⟨_, ho, ?_⟩
       simp only [ucOf, hm, hres]
       rcases hns with rfl | rfl <;> simp
+    · refine ⟨_, ho, ?_⟩
+      obtain ⟨m1, m2, rest, hm⟩ := two_le_cons hl
+      simp [ucOf, hm, hc]
     · exact ⟨_, ho, by simp [ucOf, hs, hb, hkj]⟩
+    · exact ⟨_, ho, by simp [ucOf, spanOf_none hf, hf, hb, hkj]⟩
 
 /-- The schema's mandatories are the sentences': a mandatory sentence's, where its noun plays a role of an asserted
 binary fact type (mem_played), obliging each object that plays one to play the role its reading's first role is, and a
@@ -2341,11 +2453,18 @@ def ucOfD (ds : List BReading) (as : List (BReading × BReading)) : Verbalizatio
   | .combination ns r =>
     match r.mids, resolveIn ds as r with
     | [m], some (k, _) => if ns == [r.head, m.2.2] || ns == [m.2.2, r.head] then [(k, [0, 1])] else []
+    | _ :: _ :: _, o => (combOf ns r o).toList
     | _, _ => []
   | .forEach _ _ a =>
     match spanOf a with
     | some (i, b) => if uniqB b then (roleAt (resolveIn ds as a.r) i).toList.map fun kj => (kj.1, [kj.2]) else []
-    | none => []
+    | none =>
+      match freeOf a with
+      | some (i, b) =>
+        if uniqB b then
+          (roleAt (resolveIn ds as a.r) i).toList.map fun kj => (kj.1, butOne (a.r.mids.length + 1) kj.2)
+        else []
+      | none => []
   | _ => []
 
 def mcOfD (ds : List BReading) (as : List (BReading × BReading)) (pl : Words → List (String × Nat)) :

@@ -354,8 +354,10 @@ its schema compiles to: sentences parsed are read again from their primary readi
 objects give (schemaOf) holds a uniqueness constraint for each uniqueness sentence, its quantifier at most one, exactly
 one or a frequency of at most one, or of at least zero or one and at most one (uniqQ_iff), whose reading names a fact
 type, on the role its reading's first role is, for each combination sentence whose binary reading names a fact type and
-whose nouns are the reading's, on both roles, and for each For-each sentence with such a quantifier over a binary
-reading that names a fact type, on the role of it whose noun the sentence says after "that" (roleAt), and a mandatory
+whose nouns are the reading's, on both roles, and whose reading of three roles or more names one, on the roles its nouns
+name, each one role of the reading (combOf), and for each For-each sentence with such a quantifier whose reading names a
+fact type, over a binary reading on the role of it whose noun the sentence says after "that" (roleAt), and over a
+reading of three roles or more on every role but the one it says with the quantifier (freeOf, butOne), and a mandatory
 for each mandatory sentence, its quantifier exactly one, at least one, some or a frequency whose least is one or more
 (mandQ_iff), whose reading names a fact type and whose noun plays a role of an asserted binary fact type, on the role
 its reading's first role is, and for each For-each sentence with such a quantifier, or "some", over a binary reading
@@ -597,8 +599,12 @@ def ReadingsCanonical (Sg : Segmenter) : Prop :=
         firstRole (Join.resolve objs (qReading a p adj b t)) = some kj ∧ u = (kj.1, [kj.2])) ∨
       (∃ ns r m k pq, Verbalization.Obj.combination ns r ∈ objs ∧ r.mids = [m] ∧ Join.resolve objs r = some (k, pq) ∧
         (ns = [r.head, m.2.2] ∨ ns = [m.2.2, r.head]) ∧ u = (k, [0, 1])) ∨
-      ∃ xs x a i b kj, Verbalization.Obj.forEach xs x a ∈ objs ∧ spanOf a = some (i, b) ∧ uniqB b = true ∧
-        roleAt (Join.resolve objs a.r) i = some kj ∧ u = (kj.1, [kj.2])) ∧
+      (∃ ns r, Verbalization.Obj.combination ns r ∈ objs ∧ 2 ≤ r.mids.length ∧
+        combOf ns r (Join.resolve objs r) = some u) ∨
+      (∃ xs x a i b kj, Verbalization.Obj.forEach xs x a ∈ objs ∧ spanOf a = some (i, b) ∧ uniqB b = true ∧
+        roleAt (Join.resolve objs a.r) i = some kj ∧ u = (kj.1, [kj.2])) ∨
+      ∃ xs x a i b kj, Verbalization.Obj.forEach xs x a ∈ objs ∧ freeOf a = some (i, b) ∧ uniqB b = true ∧
+        roleAt (Join.resolve objs a.r) i = some kj ∧ u = (kj.1, butOne (a.r.mids.length + 1) kj.2)) ∧
     (∀ m, m ∈ (schemaOf objs).mcs ↔ (∃ q a p adj b t kj, Verbalization.Obj.quantified q a p adj b t ∈ objs ∧
       mandQ q = true ∧ (played objs a).isEmpty = false ∧
         firstRole (Join.resolve objs (qReading a p adj b t)) = some kj ∧ m = (played objs a, kj.1, kj.2)) ∨
