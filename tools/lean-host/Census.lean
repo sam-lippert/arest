@@ -389,6 +389,33 @@ partial def mdFiles (p : System.FilePath) : IO (Array System.FilePath) := do
     return out
   else if p.extension == some "md" then return #[p] else return #[]
 
+/-- Whether a sentence binds no variable: it holds none of the keywords that introduce or join one ("some", "if", "iff",
+"For each", "then that", "it is not true that", a rule's "and"), so a "that" in it can only be predicate text. -/
+def bindsNone (ts : List Tok) : Bool :=
+  ts.all fun
+    | .kw .someKw | .kw (.quant .some) | .kw .ifSome | .kw .thenThat | .kw .ifKw | .kw .iff | .kw .forEach
+    | .kw .notTrue | .kw .andKw => false
+    | _ => true
+
+/-- The objects whose readings a "that" can only be predicate text of: a declaration, a fact, and a quantified or
+combination constraint, under a modality or not. -/
+def thatText : Obj → Bool
+  | .factType .. | .fact .. | .readings .. | .quantified .. | .combination .. => true
+  | .deontic _ o => thatText o
+  | _ => false
+
+/-- The parser's object for a sentence. Where the parser refuses it and it binds no variable, a "that" in it is
+predicate text (`Component holds Quantity live rules that divide by a bound value`): the parser's object for it with
+each "that" read as a word, where that object is one whose readings a "that" can only be text of. A sentence the parser
+reads is read as it is. -/
+def parseSentence (S : Segmenter) (ts : List Tok) : Option Obj :=
+  match Verbalization.parse S ts with
+  | some o => some o
+  | none =>
+    if bindsNone ts && ts.contains (.kw .that) then
+      (Verbalization.parse S (ts.map fun t => if t == .kw .that then .word "that" else t)).filter thatText
+    else none
+
 def bump (m : Std.HashMap String (Nat × String)) (k ex : String) : Std.HashMap String (Nat × String) :=
   match m.get? k with
   | some (n, e) => m.insert k (n + 1, e)
@@ -419,7 +446,7 @@ def main (args : List String) : IO UInt32 := do
   let mut full : Array Verbalization.BReading := #[]
   let mut semi : Array Verbalization.BReading := #[]
   for (s, m, ts) in sents do
-    match Verbalization.parse S ts with
+    match parseSentence S ts with
     | some o =>
       ok := bump ok (kind o) s; objs := objs.push o; said := said.push (s, o)
       if s.endsWith semiMark then twins := twins ++ (derivedTwin o).toArray
