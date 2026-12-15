@@ -41,6 +41,9 @@ app compiles.
 
 The corollaries, over the same forms. Authorization is a join rule, and it decides as it reads: a pair the join answers
 is a fact the next round holds. Validation is the commit's check, true exactly where the violation components are empty.
+A deontic schema's warnings are the same violation components of its constraints (warnF), and the commit does not read
+them, so a deontic constraint warns and commits (Definition 6); they are none exactly where the population holds its
+constraints read as alethic.
 A rate limit is a count of the caller's requests in a window: a window is given by the instants it holds, and the count
 is compared by membership among 0 to k. Where no rule derives the request fact type, the requests counted in the
 committed population are those of the population and the input, and where those hold no request twice the count is of
@@ -331,6 +334,53 @@ theorem validate_mu (reg : Reg) (S : CSchema) (hS : WF S) (P : List Fact) (h : B
   ⟨bridge dedupTable_defs.toCoreDefs _ (fun _ => dedupSpec dedupTable_defs) _ _ (valid_fits S P hR)
       (valid_correct S hS P h),
     valid_iff S P⟩
+
+/-! ## Definition 6's deontic reading: a deontic constraint warns and commits -/
+
+/-- The warnings of a deontic schema D over a population: the violations of each of its uniqueness constraints and then
+of each external one, the players each of its mandatory constraints misses, and the bindings each of its membership
+tests answers over the population beside its literal facts. -/
+def warnF (D : CSchema) : Form := listF [violUCF D, violMCF D, violTestF D]
+
+/-- The warnings, each component defined directly over the population P. -/
+def warnSpec (D : CSchema) (P : List Fact) : Obj :=
+  .q [.q (ucViol D P), .q ((mcViol D P).map .a), popObj (testViol D P)]
+
+theorem warn_correct (D : CSchema) (hD : WF D) (P : List Fact) (h : BinOn D.binFTs P) :
+    evF (warnF D) (popObj P) = some (warnSpec D P) :=
+  listF_correct (popObj P)
+    [(violUCF D, .q (ucViol D P)), (violMCF D, .q ((mcViol D P).map .a)), (violTestF D, popObj (testViol D P))]
+    (by
+      intro fv hfv
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hfv
+      rcases hfv with rfl | rfl | rfl
+      · exact violUC_correct D P
+      · exact violMC_correct D hD P h
+      · exact violTest_correct D P)
+
+theorem warnF_noDedup (D : CSchema) : (warnF D).usesDedup = false := by
+  apply listF_noDedup
+  intro f hf
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at hf
+  rcases hf with rfl | rfl | rfl
+  · exact violUCF_noDedup D
+  · exact violMCF_noDedup D
+  · exact violTestF_noDedup D
+
+/-- A population is warned of nothing exactly where it is valid under the deontic schema read as alethic. -/
+theorem warn_none_iff (D : CSchema) (P : List Fact) :
+    warnSpec D P = .q [.q [], .q [], .q []] ↔ validSpec D P = true := by
+  rw [valid_iff]
+  simp [warnSpec, popObj]
+
+/-- **Definition 6 (Violation), its deontic reading**, under lambda's own mu over lambda/base's definitions: the mu
+answers the warnings of a deontic schema over any population whose fact types its mandatory constraints read hold
+pairs, applying no dedup, and they are none exactly where the population holds its constraints. A deontic schema is no
+part of create's verdict (createWSpec reads the app's schema alone), so its violations warn and the write commits. -/
+theorem warn_mu (reg : Reg) (D : CSchema) (hD : WF D) (P : List Fact) (h : BinOn D.binFTs P) :
+    Den dedupTable reg (warnF D).toV (popObj P).toV = some (warnSpec D P).toV ∧
+      (warnSpec D P = .q [.q [], .q [], .q []] ↔ validSpec D P = true) :=
+  ⟨bridge_pure dedupTable_defs.toCoreDefs _ (warnF_noDedup D) _ _ (warn_correct D hD P h), warn_none_iff D P⟩
 
 /-- The caller's requests (binary facts ⟨caller, instant⟩ of the request fact type) at an instant of the window. -/
 def byCallerIn (P : List Fact) (req c : String) (W : List String) : List (List String) :=

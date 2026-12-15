@@ -89,7 +89,9 @@ theorem on generated controls (HATEOAS):
     step at a tenant, a cell holding a whole store, writes the tenant's FILE cell and no other: every cell off the
     tenant's path is as it was, at any depth, and so is every other cell of the tenant's own store (Proposition 4,
     TenantIsolated), as the paper proves it from the store's addressing. A host's registered functions are consulted
-    only at an atom that neither a definition, apply nor a primitive resolves (Corollary 7, HostBoundary). Beside the
+    only at an atom that neither a definition, apply nor a primitive resolves (Corollary 7, HostBoundary). A deontic
+    constraint warns and commits: an obligation's constraint is compiled into a deontic schema create does not read, and
+    its violations over a population are what the mu answers for one form (Definition 6, DeonticWarns). Beside the
     paper's claims, which are semantic: the Lean host's runner, given a budget of steps, answers create as the mu does
     (CreateRuns), and what a uniqueness constraint's forms cost in the core's count of applications, linear in the
     population for validation's verdict and quadratic in the fact type's facts for the violations the representation
@@ -165,21 +167,22 @@ states (Core.Readings says which sentences give them). In CSDP's terms, those ar
 elementary fact types of two roles, internal uniqueness constraints of any arity, external uniqueness constraints over
 binary fact types joined on their head noun's role and simple mandatory constraints, logical derivations of the shapes
 Core.Readings lists, and the subset and equality constraints of those shapes whose consequent's fact type is declared
-asserted only. Step 3's arithmetic derivations, external uniqueness constraints of other shapes, disjunctive mandatory
-and any deontic constraint are outside the fragment, as are object types, value types' data types and reference schemes,
-fact types of other than two roles, short of what a test reads and a uniqueness constraint spans, and objectified ones,
-and state machines, which the app reads off the population, and so are step 6's exclusion and subtype constraints, its
-value constraints, short of the literal relation each states and the test of each role of an asserted binary fact type
-its noun plays, where a noun's value sentences list a value and all list the same values, and step 7, short of the
-uniqueness or mandatory Core.Readings says a frequency constraint implies. Those schemas' rules meet the second and
-third of Lemma 1's hypotheses by construction: they compare values, a total operation, and introduce none, so closing
-stays among Lemma 1's candidates. The first, stratification, is asked as the denial condition, a stricter one, because
-closing runs every rule at once: in an accepted schema every denied leg of a rule is over a fact type no rule derives
-(Join.DeniedFixed), which makes the negation stratified, while a membership test, checked on the closed population, may
-deny a derived fact type. The condition is a restriction over the schema population's facts that the mu answers
-(Corollary 1): the reader, readC?, refuses a schema population whose schema fails it, admission refuses an extension
-whose extended rules fail it, and schemaOf keeps it by keeping no rule that would fail it. So closing is Lemma 1's least
-model of the rules above the population.
+asserted only. Step 3's arithmetic derivations, external uniqueness constraints of other shapes and disjunctive
+mandatory constraints are outside the fragment, as are object types, value types' data types and reference schemes, fact
+types of other than two roles, short of what a test reads and a uniqueness constraint spans, and objectified ones, and
+state machines, which the app reads off the population, and so are step 6's exclusion and subtype constraints, its value
+constraints, short of the literal relation each states and the test of each role of an asserted binary fact type its
+noun plays, where a noun's value sentences list a value and all list the same values, and step 7, short of the
+uniqueness or mandatory Core.Readings says a frequency constraint implies. A deontic constraint of the shapes above is
+compiled as its sentence said alone is, into a deontic schema of its own that create does not read (Core.Readings:
+deonticOf). Those schemas' rules meet the second and third of Lemma 1's hypotheses by construction: they compare values,
+a total operation, and introduce none, so closing stays among Lemma 1's candidates. The first, stratification, is asked
+as the denial condition, a stricter one, because closing runs every rule at once: in an accepted schema every denied leg
+of a rule is over a fact type no rule derives (Join.DeniedFixed), which makes the negation stratified, while a
+membership test, checked on the closed population, may deny a derived fact type. The condition is a restriction over the
+schema population's facts that the mu answers (Corollary 1): the reader, readC?, refuses a schema population whose
+schema fails it, admission refuses an extension whose extended rules fail it, and schemaOf keeps it by keeping no rule
+that would fail it. So closing is Lemma 1's least model of the rules above the population.
 
 What is stated here of a result is not always all of it:
   CSDP itself, the procedure and the metamodel's machine that runs it, is not stated: the part is stated of the readings
@@ -188,8 +191,8 @@ What is stated here of a result is not always all of it:
     primary reading. LambdaHost.Verbalization lists what its proof does not cover, which rests on the paper's claim
     alone: the lexer, state-machine readings, objectification, value comparison, a rule's numbered variables, a
     hyphen-bound adjective on some roles, a clause whose subject is not its first role, and the subset wording for other
-    than two roles; and a sentence outside the families the core compiles, a deontic one among them, gives the schema
-    nothing (Core.Readings).
+    than two roles; and a sentence outside the families the core compiles gives the schema nothing, as an obligation
+    does, whose constraint the deontic schema holds (Core.Readings).
   Definition 2's two families are stated of any population, with Definition 6's violations of each (ConstraintFamilies),
     and the uniqueness constraints, an external one over the rows of its join, and the mandatory constraints are shown
     to be counts; that every other constraint of Definition 2 is one of them, the paper's claim, is not stated. Some are
@@ -206,7 +209,11 @@ What is stated here of a result is not always all of it:
     states it (mem_choiceTests, choiceHolds_iff), and no other membership test a sentence states (schemaOf, mem_tests),
     and a schema's create checks its tests over the population beside the literal relations its value constraints state,
     the population's facts of those relations' fact types not read (mem_lits, mem_valTest, withLits); no other count is
-    checked, and Definition 6's deontic reading, a violation that warns and commits, is not stated.
+    checked. Definition 6's deontic reading is stated of the deontic schema an app's obligations compile to: its
+    violations are what the mu answers for one form over a population, none exactly where the population holds its
+    constraints read as alethic, and create does not read them, so they warn and the write commits (DeonticWarns); the
+    warnings are answered beside create's verdict, over the population it commits, and a prohibition, the forbidden
+    modality before a fact type's reading, is not compiled.
   Corollary 1 is stated of the denial condition, which is stricter than stratification: a schema whose rules deny a fact
     type a rule of a lower stratum derives is stratified, and refused, since closing every rule at once need not give
     its stratified model; Lemma 1 over strata of any number is LambdaHost.Finiteness's.
@@ -235,8 +242,8 @@ What is stated here of a result is not always all of it:
     type, under the denial condition (DerivationFinite).
   Create: the paper's create also returns the representation; the core's create answers the population it commits and
     the verdict, and the representation is Proposition 3's form run over that population (Corollary 5). It has no
-    allocator, an entity's identifier given by the input, and no deontic constraint, which no sentence gives the schema,
-    so it neither warns of one nor commits past one (Theorem 1). Its violations are the bindings that offend a
+    allocator, an entity's identifier given by the input, and reads no deontic constraint, whose warnings a form of
+    their own answers over the population it commits (DeonticWarns). Its violations are the bindings that offend a
     constraint, not Definition 6's message, the constraint's canonical reading; and its population is a list of facts,
     without Definition 3's explicit negation, consistency or unknown truth value.
   Proposition 2 is stated of the machine the app reads off a population, which reads an entity's status as a fact, and
@@ -1160,6 +1167,32 @@ def VerdictCost (S : CSchema) : Prop :=
       2 * (if u.2 = [] then 1 else 6) * (ofType P u.1).length + (ofType (keep u.1 u.2 P) u.1).length +
         (3 + 12 * u.2.length) * (ofType (keep u.1 u.2 P) u.1).length ^ 2)
 
+/-- **Definition 6 (Violation), its deontic reading.** Each sentence `It is obligatory that` and a constraint's sentence
+says gives the deontic schema the constraint the sentence said alone gives the schema, over the same declarations, and
+nothing else: its uniqueness, external uniqueness and mandatory constraints and its membership tests are those of the
+obliged sentences, and it holds no rule and no literal fact. It is well formed as the schema is, and the census's form
+of it is it. Over any population whose fact types its mandatory constraints read hold pairs, the mu answers its
+violations, the warnings, for one form applied to the population, with no dedup, and they are none exactly where the
+population holds the deontic constraints read as alethic. Create's verdict reads the app's schema alone (createWSpec),
+so a deontic constraint's violation warns and the write commits. -/
+def DeonticWarns (reg : Reg) : Prop :=
+  ∀ objs : List Verbalization.Obj,
+    (∀ u, u ∈ (deonticOf objs).ucs ↔ ∃ o, Verbalization.Obj.deontic .obligatory o ∈ objs ∧ u ∈ ucOf objs o) ∧
+    (∀ m, m ∈ (deonticOf objs).mcs ↔ ∃ o, Verbalization.Obj.deontic .obligatory o ∈ objs ∧ m ∈ mcOf objs o) ∧
+    (∀ x, x ∈ (deonticOf objs).xucs ↔ ∃ o, Verbalization.Obj.deontic .obligatory o ∈ objs ∧ x ∈ xucOf objs o) ∧
+    (∀ t, t ∈ (deonticOf objs).tests ↔ ∃ o, Verbalization.Obj.deontic .obligatory o ∈ objs ∧
+      (t ∈ testsOf objs o ∨ t ∈ ringOf objs o ∨ t ∈ choiceOf objs o)) ∧
+    (deonticOf objs).rules = [] ∧ (deonticOf objs).lits = [] ∧ WF (deonticOf objs) ∧ JoinsWF (deonticOf objs) ∧
+    deonticOfFast objs = deonticOf objs ∧
+    ∀ P : List Fact, BinOn (deonticOf objs).binFTs P →
+      Den dedupTable reg (warnF (deonticOf objs)).toV (popObj P).toV = some (warnSpec (deonticOf objs) P).toV ∧
+        (warnSpec (deonticOf objs) P = .q [.q [], .q [], .q []] ↔ validSpec (deonticOf objs) P = true)
+
+theorem deonticWarns (reg : Reg) : DeonticWarns reg := fun objs =>
+  ⟨fun _ => mem_deonticUcs, fun _ => mem_deonticMcs, fun _ => mem_deonticXucs, fun _ => mem_deonticTests,
+    (deonticOf_rules_lits objs).1, (deonticOf_rules_lits objs).2, deonticOf_WF objs, deonticOf_joins objs,
+    deonticOfFast_eq objs, fun P h => warn_mu reg (deonticOf objs) (deonticOf_WF objs) P h⟩
+
 /-- AST: the app runs as an applicative state transition system, each create one application of the mu to the population
 and the input. Create closes the population and the input by the rules in finitely many rounds and commits the closed
 population where it validates (Lemma 1, Theorem 1). An entity's status is a fact, the one the population stores or the
@@ -1171,13 +1204,15 @@ at a tenant, a cell holding a whole store, writes the tenant's FILE cell and no 
 registered functions are consulted only at an atom that neither a definition, apply nor a primitive resolves
 (Corollary 7). Beside the paper's claims, which are semantic: the Lean host's runner answers create as the mu does, what
 a uniqueness constraint's forms cost in applications, and that a write over a store that validates is answered by
-loading the facts of the fact types it reaches (LocalWrite). -/
+loading the facts of the fact types it reaches (LocalWrite). An obligation's constraint warns and commits: its
+violations over a population are what the mu answers for one form, and create reads the app's schema alone
+(DeonticWarns). -/
 def RunByAST (reg : Reg) : Prop :=
   (∀ (Q : List Fact) (S : CSchema), readC? Q = some S →
     DerivationFinite S ∧ StateTransfer reg S ∧ RepresentationDerived reg S ∧ PolicyRepresentable reg S ∧
       SubscriptionRepresented reg S ∧ TenantIsolated reg S ∧ HostBoundary S ∧ CreateRuns reg S ∧ VerdictCost S ∧
         LocalWrite reg S) ∧
-  SingleTransition
+  SingleTransition ∧ DeonticWarns reg
 
 /-! ### HATEOAS: the controls read off what the app commits are the admissible ones -/
 
@@ -1558,7 +1593,7 @@ theorem runByAST (reg : Reg) : RunByAST reg :=
       policyRepresentable_of_facts reg Q S hQ, subscriptionRepresented_of_facts reg Q S hQ,
       tenantIsolated_of_facts reg Q S hQ, hostBoundary_of_facts Q S hQ, createRuns_of_facts reg Q S hQ,
       verdictCost_of_schema S, localWrite reg S (readC?_sound hQ).2.2 (readC?_fixed hQ)⟩,
-    singleTransition⟩
+    singleTransition, deonticWarns reg⟩
 
 /-! ### HATEOAS: the controls read off what the app commits are the admissible ones -/
 

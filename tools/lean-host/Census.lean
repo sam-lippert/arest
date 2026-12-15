@@ -8,7 +8,10 @@ not bind), or an "iff". The lexer is not proved: it is the boundary between a fi
 splits a hyphen that ends a word off it ("lower-" is "lower" and "-"), as those tokens say the hyphen that binds an
 adjective to the noun after it; a word of hyphens alone stays whole. A keyword phrase's first word is matched without
 case, as a sentence may open with it, and its other words as written, so a capitalized noun is no word of one:
-`that Object Type is an Entity Type` says the noun Entity Type.
+`that Object Type is an Entity Type` says the noun Entity Type. A modality's phrase leaves the sentence at its start, so
+the constraint after it opens as it would alone: the "each" of `It is obligatory that each Memory has some Kind` is the
+keyword, as the "If some" of a subset is. A modality said after a For-list, where Halpin's verbalization appends it, is
+read before the For-list, where NORMA's verbalizer writes it for the same constraint (modalFirst).
 
   lake exe readings-census <dir or file>...
   CENSUS_DUMP=<shape> ...         also prints each refused sentence of that shape, as a DUMP line
@@ -206,6 +209,7 @@ where
       let st2 := match k with
         | .iff => { st' with ruled := true }
         | .possibleValuesOf => { st' with values := true }
+        | .deon _ => st
         | _ => st'
       .kw k :: toks st2 r
     | none =>
@@ -227,6 +231,28 @@ where
         if !ds.isEmpty && (stem.getLast?.map Char.isAlpha).getD false then
           .word (String.ofList stem) :: .sub (String.ofList ds.reverse).toNat! :: toks st' rest
         else .word s :: toks st' rest
+
+/-- A sentence's tokens with a modality said after its For-list read before the For-list. Halpin's verbalization of a
+deontic constraint appends the modality to the For-list,
+  `For each Translator, it is obligatory that some Language is known by that Translator`
+and NORMA's verbalizer writes the same constraint with the modality first,
+  `It is obligatory that for each Translator, some Language is known by that Translator`
+The For-list is words and commas. -/
+def modalFirst (ts : List Tok) : List Tok :=
+  match ts with
+  | .kw .forEach :: rest =>
+    match split rest [] with
+    | some (pre, d, post) => .kw (.deon d) :: .kw .forEach :: pre ++ .kw .comma :: post
+    | none => ts
+  | _ => ts
+where
+  /-- The For-list's tokens before the comma the modality follows, the modality, and the tokens after it. -/
+  split : List Tok → List Tok → Option (List Tok × Deon × List Tok)
+    | .kw .comma :: .kw (.deon d) :: post, acc => some (acc.reverse, d, post)
+    | .word w :: r, acc => split r (.word w :: acc)
+    | .sub n :: r, acc => split r (.sub n :: acc)
+    | .kw .comma :: r, acc => split r (.kw .comma :: acc)
+    | _, _ => none
 
 /-- The text with each HTML comment, <!-- to -->, taken out and a paragraph break left in its place. -/
 partial def stripComments (text : String) : String :=
@@ -441,7 +467,7 @@ def main (args : List String) : IO UInt32 := do
   for f in files do
     for s in sentences (← IO.FS.readFile f) do
       let (m, raw) := body (semiBase s)
-      sents := sents.push (s, m, toks {} raw)
+      sents := sents.push (s, m, modalFirst (toks {} raw))
   let vocab : List Words := (sents.toList.flatMap fun (_, _, ts) => nouns ts).filter (!·.isEmpty) |>.eraseDups
   let S := Verbalization.vocabulary vocab
   let t0 ← IO.monoMsNow
@@ -529,6 +555,14 @@ def main (args : List String) : IO UInt32 := do
     s!"{sch.tests.length - fw.length - vt.length - rt.length - ct.length} of an equality's converse, " ++
     s!"{vt.length} of a value constraint, {rt.length} of a ring constraint, {ct.length} of a choice, " ++
     s!"a ring test two sentences give counted once")
+  let dsch := Core.deonticOfIn nm as dk pl jr objs.toList
+  let obliged := objs.toList.flatMap Core.obliged
+  let oneOb := fun (o : Verbalization.Obj) => Core.deonticOfIn nm as dk pl jr [.deontic .obligatory o]
+  let gives := obliged.filter fun o => let d := oneOb o
+    !(d.ucs.isEmpty && d.mcs.isEmpty && d.tests.isEmpty && d.xucs.isEmpty)
+  IO.println (s!"the deontic schema, of {obliged.length} obliged sentences, {gives.length} giving a constraint: " ++
+    s!"{dsch.ucs.length} uniqueness, {dsch.xucs.length} external uniqueness, {dsch.mcs.length} mandatory, " ++
+    s!"{dsch.tests.length} membership tests")
   let clausesNamed : Verbalization.Obj → Bool := fun
     | .choice _ x cs => (Core.clauseFTs res x cs).isSome
     | _ => false
