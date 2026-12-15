@@ -533,6 +533,64 @@ theorem derive_mono_denied {P Q : List Fact} {r : JRule} (hPQ : Sub P Q)
   obtain ⟨e, he, hf⟩ := hf
   exact ⟨e, fold_mono hPQ r.legs _ _ hn (Sub.refl _) e he, hf⟩
 
+theorem step_mono_on {P Q : List Fact} {l : Leg} {E E' : List Env}
+    (hs : l.neg = false → ∀ v, (l.ft, v) ∈ P → (l.ft, v) ∈ Q)
+    (hn : l.neg = true → ∀ v, (l.ft, v) ∈ Q → (l.ft, v) ∈ P) (hE : Sub E E') :
+    Sub (step P E l) (step Q E' l) := by
+  intro e he
+  cases hneg : l.neg with
+  | true =>
+    simp only [step, hneg, ↓reduceIte, List.mem_filter, List.all_eq_true] at he ⊢
+    exact ⟨hE e he.1, fun v hv => he.2 v (mem_ofType.mpr (hn hneg v (mem_ofType.mp hv)))⟩
+  | false =>
+    simp only [step, hneg, Bool.false_eq_true, ↓reduceIte, List.mem_flatMap, List.mem_filterMap] at he ⊢
+    obtain ⟨e0, he0, v, hv, hm⟩ := he
+    exact ⟨e0, hE e0 he0, v, mem_ofType.mpr (hs hneg _ (mem_ofType.mp hv)), hm⟩
+
+theorem fold_mono_on {P Q : List Fact} : ∀ (legs : List Leg) (E E' : List Env),
+    (∀ l ∈ legs, l.neg = false → ∀ v, (l.ft, v) ∈ P → (l.ft, v) ∈ Q) →
+    (∀ l ∈ legs, l.neg = true → ∀ v, (l.ft, v) ∈ Q → (l.ft, v) ∈ P) → Sub E E' →
+    Sub (legs.foldl (step P) E) (legs.foldl (step Q) E')
+  | [], _, _, _, _, hE => hE
+  | l :: ls, E, E', hs, hn, hE => by
+    simp only [List.foldl_cons]
+    exact fold_mono_on ls _ _ (fun l' hl' => hs l' (List.mem_cons_of_mem _ hl'))
+      (fun l' hl' => hn l' (List.mem_cons_of_mem _ hl')) (step_mono_on (hs l (by simp)) (hn l (by simp)) hE)
+
+/-- A join reads a population only through the facts of its legs' fact types: two populations that hold the same facts
+of each, in the same order, derive the same facts in the same order. -/
+theorem derive_congr {P Q : List Fact} {r : JRule} (h : ∀ l ∈ r.legs, ofType P l.ft = ofType Q l.ft) :
+    derive P r = derive Q r := by
+  have hf : ∀ (legs : List Leg) (E : List Env), (∀ l ∈ legs, ofType P l.ft = ofType Q l.ft) →
+      legs.foldl (step P) E = legs.foldl (step Q) E := by
+    intro legs
+    induction legs with
+    | nil => intro _ _; rfl
+    | cons l ls ih =>
+      intro E h
+      simp only [List.foldl_cons]
+      have hl : step P E l = step Q E l := by simp only [step, h l (by simp)]
+      rw [hl]
+      exact ih _ fun l' hl' => h l' (List.mem_cons_of_mem _ hl')
+  simp only [derive, envsOf, hf r.legs [[]] h]
+
+/-- A join reads only the facts of its legs' fact types: where, of each fact type it says, the one population holds no
+fact the other lacks, and of each it denies the other holds none the one lacks, the other derives no fewer. -/
+theorem derive_mono_on {P Q : List Fact} {r : JRule}
+    (hs : ∀ l ∈ r.legs, l.neg = false → ∀ v, (l.ft, v) ∈ P → (l.ft, v) ∈ Q)
+    (hn : ∀ l ∈ r.legs, l.neg = true → ∀ v, (l.ft, v) ∈ Q → (l.ft, v) ∈ P) :
+    Sub (derive P r) (derive Q r) := by
+  intro f hf
+  simp only [derive, envsOf, List.mem_filterMap] at hf ⊢
+  obtain ⟨e, he, hf⟩ := hf
+  exact ⟨e, fold_mono_on r.legs _ _ hs hn (Sub.refl _) e he, hf⟩
+
+/-- Two populations that hold the same facts of each fact type a join reads derive the same facts by it. -/
+theorem derive_on {P Q : List Fact} {r : JRule} (h : ∀ l ∈ r.legs, ∀ v, (l.ft, v) ∈ P ↔ (l.ft, v) ∈ Q) :
+    Sub (derive P r) (derive Q r) ∧ Sub (derive Q r) (derive P r) :=
+  ⟨derive_mono_on (fun l hl _ v hv => (h l hl v).mp hv) (fun l hl _ v hv => (h l hl v).mpr hv),
+    derive_mono_on (fun l hl _ v hv => (h l hl v).mpr hv) (fun l hl _ v hv => (h l hl v).mp hv)⟩
+
 /-- Each value an assignment binds is a value of some fact of P. -/
 def Bound (P : List Fact) (e : Env) : Prop := ∀ i w, e.lookup i = some w → ∃ g ∈ P, w ∈ g.2
 

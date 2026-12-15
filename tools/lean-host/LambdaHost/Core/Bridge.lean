@@ -985,6 +985,14 @@ theorem verdictsFitB_iff (S : CSchema) (P : List Fact) : verdictsFitB S P = true
 theorem verdictsFit_of_length (S : CSchema) (P : List Fact) (hR : P.length < 2 ^ 63 - 1) : VerdictsFit S P :=
   fun u _ => Nat.lt_of_le_of_lt (ofType_length_le P u.1) hR
 
+/-- A form over a test's literal facts applies dedup where the form does: the literal facts are a constant. -/
+theorem overLits_noDedup (S : CSchema) (q : Join.JRule) {f : Form} (h : f.usesDedup = false) :
+    (overLits S q f).usesDedup = false := by
+  unfold overLits
+  split
+  · exact h
+  · simp [Form.usesDedup, h, dropLitsF]
+
 /-- Validation applies dedup only to the facts of each fact type a uniqueness constraint spans and to their keys, so
 only to lists shorter than 2^63 - 1 where each such fact type holds fewer facts than that. -/
 theorem valid_fits (S : CSchema) (P : List Fact) (hR : VerdictsFit S P) : Fits (validF S) (popObj P) := by
@@ -997,7 +1005,7 @@ theorem valid_fits (S : CSchema) (P : List Fact) (hR : VerdictsFit S P) : Fits (
     · obtain ⟨m, _, rfl⟩ := List.mem_map.mp hm
       exact fits_pure _ (by simp [Form.usesDedup, compileMC_noDedup]) _
   · obtain ⟨q, _, rfl⟩ := List.mem_map.mp ht
-    exact fits_pure _ (by simp [Form.usesDedup, JoinForm.compileJR_noDedup]) _
+    exact fits_pure _ (by simp [Form.usesDedup, overLits_noDedup S q (JoinForm.compileJR_noDedup q)]) _
 
 /-- create applies dedup only in validation, over the population the rounds derive. -/
 theorem create_fits (S : CSchema) (hS : WF S) (n : Nat) (P I : List Fact)

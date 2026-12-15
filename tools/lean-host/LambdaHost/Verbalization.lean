@@ -310,6 +310,9 @@ def sepBy (sep : Tok) : List (List Tok) → List Tok
   | [] => []
   | x :: xs => x ++ xs.flatMap (sep :: ·)
 
+/-- A list of values as it is said: the literals, a comma between each two. -/
+def litList (vs : List String) : List Tok := sepBy (.kw .comma) (vs.map fun v => [.lit v])
+
 def clause (x c : Words) : List Tok := .kw .that :: ws (x ++ c)
 
 /-- An antecedent as it is said: denied with "it is not true that", else as it reads. -/
@@ -347,7 +350,7 @@ def verbalize : Obj → List Tok
   | .subtype a b => ws a ++ .kw .isASubtypeOf :: ws b
   | .exclusiveSubtypes subs sup =>
     .kw .lbrace :: (sepBy (.kw .comma) (subs.map ws) ++ .kw .rbrace :: .kw .mutuallyExclusiveSubtypesOf :: ws sup)
-  | .values n vs => .kw .possibleValuesOf :: (ws n ++ .kw .are :: vs.map .lit)
+  | .values n vs => .kw .possibleValuesOf :: (ws n ++ .kw .are :: litList vs)
   | .fact r vs => factToks r vs
   | .factType r d => ws r.words ++ (if d then [.kw .derived] else [])
   | .readings r as d => sepBy (.kw .slash) ((r :: as).map fun x => ws x.words) ++ (if d then [.kw .derived] else [])
@@ -392,6 +395,12 @@ def words? : List Tok → Option Words
 def lits? : List Tok → Option (List String)
   | [] => some []
   | .lit v :: rest => (lits? rest).map (v :: ·)
+  | _ => none
+
+/-- The values of a list of literals said one after another, a comma between each two: none where it is empty. -/
+def litsC? : List Tok → Option (List String)
+  | [.lit v] => some [v]
+  | .lit v :: .kw .comma :: rest => (litsC? rest).map (v :: ·)
   | _ => none
 
 /-- The noun of an entity type and its reference mode: words, then the mode. -/
@@ -452,6 +461,18 @@ theorem lits_map (vs : List String) : lits? (vs.map .lit) = some vs := by
   induction vs with
   | nil => rfl
   | cons v vs ih => simp [lits?, ih]
+
+theorem litsC_litList {vs : List String} (h : vs ≠ []) : litsC? (litList vs) = some vs := by
+  induction vs with
+  | nil => exact absurd rfl h
+  | cons v vs ih =>
+    cases vs with
+    | nil => rfl
+    | cons w ws' =>
+      have e : litList (v :: w :: ws') = .lit v :: .kw .comma :: litList (w :: ws') := by
+        simp [litList, sepBy]
+      rw [e, litsC?, ih (List.cons_ne_nil _ _)]
+      rfl
 
 theorem entityPre_ws (w : Words) (m : String) : entityPre (ws w ++ [.ref m]) = some (w, m) := by
   induction w with
@@ -634,7 +655,7 @@ def parseValues (rest : List Tok) : Option Obj :=
   match breakKw rest with
   | (pre, some (.are, post)) => do
     let n ← words? pre
-    let vs ← lits? post
+    let vs ← litsC? post
     pure (.values n vs)
   | _ => none
 
@@ -1384,8 +1405,9 @@ theorem parseCore_verbalize (o : Obj) (hc : ∀ d o', o ≠ .deontic d o') (h : 
     simp only [List.map_cons] at hs this ⊢
     simp [hs, this, words_ws]
   | values n vs =>
+    simp only [wf, Bool.and_eq_true, Bool.not_eq_true', List.isEmpty_eq_false_iff] at h
     simp only [verbalize, parseCore, parseValues, breakKw_ws]
-    simp [words_ws, lits_map]
+    simp [words_ws, litsC_litList h.2]
   | fact r vs =>
     simp only [wf, Bool.and_eq_true, beq_iff_eq] at h
     have hd : isDRule (verbalize (.fact r vs)) = false :=

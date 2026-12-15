@@ -4,21 +4,21 @@ import LambdaHost.Core.Close
 import Std.Data.String.ToNat
 /-
 A SCHEMA IS FACTS. A schema is itself a population, of the metaschema's fact types: each uniqueness constraint,
-mandatory constraint, rule and membership test is facts (describeC). It is held apart from the population the app runs
-over, as the store's schema cells are from its business cells, so its facts need not be binary and its fact type names
-do not meet the app's. A schema population is read by readC?: it is accepted where it holds facts of the metaschema's
-fact types only, each fact type holding the facts the description of the schema read off it holds, in any order, that
-schema is well formed, each membership test's said legs bind every variable its consequent or a comparison reads
-(JoinsWF), and no rule of it derives a fact type a rule of it denies, a condition under which closing every rule at once
-gives Lemma 1's stratified least model (Core.Hypotheses decides it by a restriction over the population); it is refused
-otherwise: a fact the reading would drop, merge or misread (a span with no constraint, two constraints under one name, a
-position that is no numeral) is a refusal, not a different schema, and so is a test a variable of whose consequent or
-comparisons no said leg binds, and a schema whose rules deny a fact type a rule derives, stratified or not. A join's
-legs are facts in no order: its said legs are read first, then its denied ones (Join.saidFirst), the order in which a
-denied leg reads what the said legs bind, and a test answers the same bindings whatever the order of its said legs and
-of its denied legs (Core.Families: derive_perm). Every well-formed schema whose joins list their said legs first, whose
-tests' said legs bind what they read, and whose rules derive no fact type a rule denies is read back from its own
-description (readC?_describeC).
+mandatory constraint, rule and membership test is facts, and so is each literal fact it states (describeC). It is held
+apart from the population the app runs over, as the store's schema cells are from its business cells, so its facts need
+not be binary and its fact type names do not meet the app's. A schema population is read by readC?: it is accepted where
+it holds facts of the metaschema's fact types only, each fact type holding the facts the description of the schema read
+off it holds, in any order, that schema is well formed, each membership test's said legs bind every variable its
+consequent or a comparison reads (JoinsWF), and no rule of it derives a fact type a rule of it denies, a condition under
+which closing every rule at once gives Lemma 1's stratified least model (Core.Hypotheses decides it by a restriction
+over the population); it is refused otherwise: a fact the reading would drop, merge or misread (a span with no
+constraint, two constraints under one name, a position that is no numeral) is a refusal, not a different schema, and so
+is a test a variable of whose consequent or comparisons no said leg binds, and a schema whose rules deny a fact type a
+rule derives, stratified or not. A join's legs are facts in no order: its said legs are read first, then its denied ones
+(Join.saidFirst), the order in which a denied leg reads what the said legs bind, and a test answers the same bindings
+whatever the order of its said legs and of its denied legs (Core.Families: derive_perm). Every well-formed schema whose
+joins list their said legs first, whose tests' said legs bind what they read, and whose rules derive no fact type a rule
+denies is read back from its own description (readC?_describeC).
 
 The app is what an accepted schema population compiles to (its create is createWV of what was read, closing by lambda's
 WHILE), as lambda objects run by lambda's own mu over lambda/base's definitions: nothing of it is given but facts, since
@@ -26,8 +26,9 @@ its schema is read off them and its command is compiled from what was read. What
 stated and proved in Core.App.
 
 Each element of the schema is named by its index among its kind, written as a numeral (Nat.repr), and every fact about
-it leads with that name; positions are numerals too. A fact type of the metaschema holds the facts of one kind only, so
-reading a kind is reading its fact types in the order written.
+it leads with that name, except a literal fact, which leads with its fact type (litFacts); positions are numerals too. A
+fact type of the metaschema holds the facts of one kind only, so reading a kind is reading its fact types in the order
+written.
 -/
 namespace Core
 open Mu Algebra
@@ -44,6 +45,7 @@ def ruleCmp := "RuleComparesValues"
 def testOverFT := "MembershipTestIsOverFactType"
 def testLeg := "MembershipTestHasLeg"
 def testCmp := "MembershipTestComparesValues"
+def litStated := "SchemaStatesFact"
 
 /-- A numeral read back as a number. -/
 def numeral (s : String) : Nat := s.toNat?.getD 0
@@ -102,10 +104,14 @@ def ruleFacts (i : Nat) (r : Join.JRule) : List Fact := joinFacts ruleDerives ru
 /-- A membership test as facts: the fact type it constrains and the binding it answers, its legs and its comparisons. -/
 def testFacts (i : Nat) (q : Join.JRule) : List Fact := joinFacts testOverFT testLeg testCmp i q
 
+/-- A literal fact the schema states, as a fact: its fact type, then its values. -/
+def litFacts (f : Fact) : List Fact := [(litStated, f.1 :: f.2)]
+
 /-- A schema as facts. -/
 def describeC (S : CSchema) : List Fact :=
   (S.ucs.zipIdx.flatMap fun (u, i) => ucFacts i u) ++ (S.mcs.zipIdx.flatMap fun (m, i) => mcFacts i m) ++
-    (S.rules.zipIdx.flatMap fun (ru, i) => ruleFacts i ru) ++ (S.tests.zipIdx.flatMap fun (q, i) => testFacts i q)
+    (S.rules.zipIdx.flatMap fun (ru, i) => ruleFacts i ru) ++ (S.tests.zipIdx.flatMap fun (q, i) => testFacts i q) ++
+      S.lits.flatMap litFacts
 
 /-- The facts of a fact type that lead with one name. -/
 def about (P : List Fact) (ft : String) (id : String) : List (List String) := (ofType P ft).filter (·.head? == some id)
@@ -130,6 +136,7 @@ def readC (P : List Fact) : CSchema where
       row.getD 1 "", numeral (row.getD 2 ""))
   rules := readJoins ruleDerives ruleLeg ruleCmp P
   tests := readJoins testOverFT testLeg testCmp P
+  lits := (ofType P litStated).map fun row => (row.headD "", row.tail)
 
 /-! ## Reading back what was described -/
 
@@ -189,15 +196,16 @@ private theorem filter_true' {α : Type} (l : List α) : l.filter (fun _ => true
 
 section names
 attribute [local simp] ucOverFT ucSpansPos mcOverRole mcCoversRole ruleDerives ruleLeg ruleCmp testOverFT testLeg
-  testCmp ucFacts mcFacts joinFacts ruleFacts testFacts List.filter_map Function.comp_def List.filter_cons filter_false'
-  filter_true' flatMap_nil'
+  testCmp litStated ucFacts mcFacts joinFacts ruleFacts testFacts litFacts List.filter_map Function.comp_def
+  List.filter_cons filter_false' filter_true' flatMap_nil'
 
 /-- The description's facts of one fact type, element by element. -/
 theorem ofType_describeC (S : CSchema) (ft : String) : ofType (describeC S) ft =
     (S.ucs.zipIdx.flatMap fun (u, i) => ofType (ucFacts i u) ft) ++
       (S.mcs.zipIdx.flatMap fun (m, i) => ofType (mcFacts i m) ft) ++
         (S.rules.zipIdx.flatMap fun (ru, i) => ofType (ruleFacts i ru) ft) ++
-          (S.tests.zipIdx.flatMap fun (q, i) => ofType (testFacts i q) ft) := by
+          (S.tests.zipIdx.flatMap fun (q, i) => ofType (testFacts i q) ft) ++
+            S.lits.flatMap fun f => ofType (litFacts f) ft := by
   simp only [describeC, ofType_append, ofType_flatMap]
 
 theorem ofType_ucOverFT (S : CSchema) :
@@ -252,6 +260,13 @@ theorem ofType_testCmp (S : CSchema) :
         q.cmps.map fun c => Nat.repr i :: opTag c.op :: (argCells c.a ++ argCells c.b) := by
   rw [ofType_describeC]; simp [ofType]
 
+theorem ofType_litStated (S : CSchema) :
+    ofType (describeC S) litStated = S.lits.map fun f => f.1 :: f.2 := by
+  rw [ofType_describeC]; simp [ofType]
+  induction S.lits with
+  | nil => rfl
+  | cons f fs ih => simp [ih]
+
 end names
 
 private theorem flatMap_single {α β : Type} (l : List α) (f : α → β) : l.flatMap (fun a => [f a]) = l.map f := by
@@ -298,16 +313,17 @@ theorem readJoins_of (over leg cmp : String) (P : List Fact) (rs : List Join.JRu
 
 /-- A schema whose joins list their said legs first is read off its own description. -/
 theorem readC_describeC (S : CSchema) (hJ : JoinsWF S) : readC (describeC S) = S := by
-  obtain ⟨ucs, mcs, rules, tests⟩ := S
-  have hu := ofType_ucOverFT ⟨ucs, mcs, rules, tests⟩
-  have hs := ofType_ucSpansPos ⟨ucs, mcs, rules, tests⟩
-  have hm := ofType_mcOverRole ⟨ucs, mcs, rules, tests⟩
-  have hc := ofType_mcCoversRole ⟨ucs, mcs, rules, tests⟩
-  simp only at hu hs hm hc
-  simp only [readC, about, hu, hs, hm, hc, flatMap_single, List.map_map, CSchema.mk.injEq]
+  obtain ⟨ucs, mcs, rules, tests, lits⟩ := S
+  have hu := ofType_ucOverFT ⟨ucs, mcs, rules, tests, lits⟩
+  have hs := ofType_ucSpansPos ⟨ucs, mcs, rules, tests, lits⟩
+  have hm := ofType_mcOverRole ⟨ucs, mcs, rules, tests, lits⟩
+  have hc := ofType_mcCoversRole ⟨ucs, mcs, rules, tests, lits⟩
+  have hl := ofType_litStated ⟨ucs, mcs, rules, tests, lits⟩
+  simp only at hu hs hm hc hl
+  simp only [readC, about, hu, hs, hm, hc, hl, flatMap_single, List.map_map, CSchema.mk.injEq]
   refine ⟨?_, ?_, readJoins_of _ _ _ _ rules (ofType_ruleDerives _) (ofType_ruleLeg _) (ofType_ruleCmp _) hJ.1,
     readJoins_of _ _ _ _ tests (ofType_testOverFT _) (ofType_testLeg _) (ofType_testCmp _)
-      fun q hq => (hJ.2 q hq).1⟩
+      fun q hq => (hJ.2 q hq).1, ?_⟩
   · refine (map_zipIdx_of ucs _ id ?_).trans (List.map_id _)
     rintro ⟨u, i⟩ hp
     rw [Function.comp_apply]
@@ -321,6 +337,7 @@ theorem readC_describeC (S : CSchema) (hJ : JoinsWF S) : readC (describeC S) = S
     rw [filter_tagged (fun m i => m.1.map fun fp => [Nat.repr i, fp.1, Nat.repr fp.2])
       (fun _ _ _ hr => by obtain ⟨_, _, rfl⟩ := List.mem_map.mp hr; rfl) mcs 0 m i hp]
     simp [Function.comp_def, numeral_repr]
+  · simp [Function.comp_def]
 
 /-! ## Reading a schema population -/
 
@@ -342,7 +359,8 @@ theorem joinsWFB_iff (S : CSchema) : joinsWFB S = true ↔ JoinsWF S := by
 
 /-- The metaschema's fact types for a schema. -/
 def metaFTs : List String :=
-  [ucOverFT, ucSpansPos, mcOverRole, mcCoversRole, ruleDerives, ruleLeg, ruleCmp, testOverFT, testLeg, testCmp]
+  [ucOverFT, ucSpansPos, mcOverRole, mcCoversRole, ruleDerives, ruleLeg, ruleCmp, testOverFT, testLeg, testCmp,
+    litStated]
 
 /-- Whether a population holds a schema's description: facts of the metaschema's fact types only, each fact type
 holding what the description holds, in any order. -/
@@ -390,11 +408,11 @@ theorem readC?_joins {Q : List Fact} {S : CSchema} (h : readC? Q = some S) : Joi
 
 theorem describeC_metaFTs (S : CSchema) : ∀ f ∈ describeC S, f.1 ∈ metaFTs := by
   intro f hf
-  simp only [describeC, List.mem_append, List.mem_flatMap, ucFacts, mcFacts, ruleFacts, testFacts, joinFacts,
-    List.mem_cons, List.mem_map] at hf
+  simp only [describeC, List.mem_append, List.mem_flatMap, ucFacts, mcFacts, ruleFacts, testFacts, joinFacts, litFacts,
+    List.mem_cons, List.mem_map, List.not_mem_nil, or_false] at hf
   simp only [metaFTs, List.mem_cons, List.not_mem_nil, or_false]
-  rcases hf with ((⟨_, _, rfl | ⟨_, _, rfl⟩⟩ | ⟨_, _, rfl | ⟨_, _, rfl⟩⟩) |
-      ⟨_, _, rfl | (⟨_, _, rfl⟩ | ⟨_, _, rfl⟩)⟩) | ⟨_, _, rfl | (⟨_, _, rfl⟩ | ⟨_, _, rfl⟩)⟩ <;>
+  rcases hf with (((⟨_, _, rfl | ⟨_, _, rfl⟩⟩ | ⟨_, _, rfl | ⟨_, _, rfl⟩⟩) |
+      ⟨_, _, rfl | (⟨_, _, rfl⟩ | ⟨_, _, rfl⟩)⟩) | ⟨_, _, rfl | (⟨_, _, rfl⟩ | ⟨_, _, rfl⟩)⟩) | ⟨_, _, rfl⟩ <;>
     simp_all
 
 /-- Every well-formed schema whose joins list their said legs first, whose tests' said legs bind what they read, and

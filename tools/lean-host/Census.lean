@@ -16,6 +16,7 @@ not bind), or an "iff". The lexer is not proved: it is the boundary between a fi
   CENSUS_DUMP=unfixed ...         also prints each join rule left out for denying a fact type an alethic rule
                                   concludes or a sentence declares derived: its consequent's reading, then each such
                                   denied reading
+  CENSUS_DUMP=values ...          also prints each noun whose value sentences list different values, as a VALUES line
   CENSUS_EMIT=<file> ...          also writes the schema's create, closing (Core.createWV), as the DEF app:create, and
                                   the DEF test:app_create_empty, which holds a host to Core.createWSpec over the empty
                                   population and input
@@ -415,7 +416,7 @@ def main (args : List String) : IO UInt32 := do
   for (k, n, e) in bad.toList.toArray.qsort (fun a b => a.2.1 > b.2.1) do
     IO.println s!"  {n}\t{k}\n\t\t{e.take 160}"
   IO.println (s!"\ncompiled by the core: {sch.ucs.length} uniqueness, {sch.mcs.length} mandatory, " ++
-    s!"{sch.rules.length} join rules, {sch.tests.length} membership tests")
+    s!"{sch.rules.length} join rules, {sch.tests.length} membership tests, {sch.lits.length} literal facts")
   let ar := (Core.declared objs.toList).eraseDups.map fun r => r.mids.length + 1
   IO.println s!"declared fact types by arity: {(List.range 6).map fun k => (k, (ar.filter (· == k)).length)}, more {(ar.filter (· > 5)).length}"
   if timed then IO.eprintln s!"schema {(← IO.monoMsNow) - t0} ms"
@@ -437,8 +438,18 @@ def main (args : List String) : IO UInt32 := do
   let fw := drs.filter fun o => match o, Core.Join.jruleOf objs.toList o with
     | .drule _ c _, some (_, r) => Core.assertedOnlyD ds as dk c.r && Core.testable r
     | _, _ => false
+  let vals := Core.valsOf objs.toList
+  let pl := Core.playedIn (Core.roleTable ds objs.toList)
+  let vt := Core.valTestsOfV pl vals
   IO.println (s!"the core's membership tests: {fw.length} of rules whose consequent is declared asserted only, " ++
-    s!"{sch.tests.length - fw.length} of an equality's converse")
+    s!"{sch.tests.length - fw.length - vt.length} of an equality's converse, {vt.length} of a value constraint")
+  let dis := ((vals.filter fun p => !Core.agreed vals p.1 p.2).map (·.1)).eraseDups
+  IO.println s!"nouns whose value sentences list different values, their value constraints left out: {dis.length}"
+  let vn := ((Core.valsAgreed vals).map (·.1)).eraseDups
+  IO.println (s!"value constraints stating a relation and testing no role, their noun playing none: " ++
+    s!"{(vn.filter fun n => (pl n).isEmpty).length}")
+  if dump == some "values" then
+    for n in dis do IO.println s!"VALUES\t{" ".intercalate n}"
   let unf := Core.unfixedIn dk
   let pre := objs.toList.flatMap (Core.ruleOfD ds as dk objs.toList)
   let left := pre.filter fun r => r.legs.any fun l => l.neg && (unf.contains l.ft || pre.any (·.head == l.ft))

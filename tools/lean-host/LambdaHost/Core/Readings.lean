@@ -25,7 +25,7 @@ one said in the same order being read as the inverse too; where a noun repeats i
 do not say which of that noun's roles each of the alternate's is, and no placement is made (permOf_unsettled). A reading
 that is two fact types', as no well-formed schema's is, speaks of the one it declares, or else of the first it is an
 alternate of in which its roles are placed. Of the families Proposition 1 admits, the core compiles the alethic
-sentences of four, each only where the readings it names are declared, as the reading a fact type is declared in or as
+sentences of five, each only where the readings it names are declared, as the reading a fact type is declared in or as
 an alternate whose roles are placed, and the fact type a uniqueness or a mandatory constrains or a rule derives is
 binary, and the rest contribute nothing to the app here:
   - uniqueness: `Each A pred at most one B` and `Each A pred exactly one B`, and a frequency whose most is one
@@ -37,6 +37,12 @@ binary, and the rest contribute nothing to the app here:
     (`at least n` with n at least two, `at least n and at most m` with n at least one), oblige every A, an object that
     plays a role an asserted binary fact type gives A, declared in one reading or with alternates, to play the reading's
     first role, placed as a uniqueness's is; where A plays no such role the sentence adds nothing;
+  - value: `The possible values of A are 'v1', 'v2'`, where it lists a value and every value sentence on A lists the
+    same values (agreed_iff), as a value type has one value constraint, states a literal relation named by A (valKey),
+    one fact of it for each value, and tests each role an asserted binary fact type gives A, declared in one reading or
+    with alternates, once each, for the facts of two values whose value at that role is no fact of the relation, each
+    answered as itself (valTest, mem_valTest); the relation is the schema's, a population's facts of its fact type not
+    read (withLits); where A plays no such role the sentence states the relation alone;
   - an alethic rule whose consequent is a declared derived binary fact type, not also declared asserted, compiled to a
     join (Join.jruleOf): each antecedent a leg, said or denied, its role terms the join's variables and its quoted
     values selections, or a comparison of two values (`Timestamp1 < Timestamp2`, `is at most`); and a rule over bare
@@ -56,32 +62,33 @@ binary, and the rest contribute nothing to the app here:
     the opposite polarity, and one for each comparison, the consequent said with its complement, where no two
     antecedents share a variable the consequent does not hold and every variable of its comparisons is the consequent's
     (converseTests).
-The schema holds the constraints, rules and tests these give and no others (mem_ucs, mem_mcs, mem_ruleOf, mem_rules,
-mem_tests): the quantifiers that say a uniqueness and a mandatory are those above (uniqQ_iff, mandQ_iff); a uniqueness
-or mandatory said in the reading a fact type is declared in constrains its first role (resolve_declared); the roles a
-mandatory's noun plays are those the asserted binary fact types give it (mem_played); a rule over bare nouns compiles to
-the chained rule where its readings name fact types, its consequent's declared derived only, and its nouns chain
-(chainRule_of, chain_iff); a bound rule compiles to the join its atoms say (Join.jruleOf_spec, Join.atomLeg_spec,
-Join.argsOf_var), kept where its consequent's fact type is declared derived only (derivedOnly_iff) and the join has a
-binary consequent and no leg over an object type's population (roundJoin_iff), and to its test where its consequent's
-fact type is declared asserted only (assertedOnly_iff, assertedOnlyIn_iff), neither its consequent nor any leg reads an
-object type's population (factLegs_iff) and the test is one the core checks (testable_iff, mem_testOfJ), and an equality
-to its converse's tests where they are tests (mem_converseTests); a fact type is declared derived only where a sentence
-declaring it declares it derived and none declares it asserted (derivedOnlyIn_iff); and the fact types a kept rule's
-denied legs may not read are those a sentence declares derived (mem_unfixed), a rule over a consequent declared asserted
-only adding no fact. Of a frequency only the uniqueness or mandatory it implies is compiled (uniqQ_iff, mandQ_iff), not
-its counts, and one of at most zero, or whose least exceeds its most, implies no uniqueness. A sentence in a reading no
-fact-type sentence declares, other than a bound rule's antecedent comparing two values, as the reading a fact type is
-declared in or as an alternate whose roles are placed (a quantifier over a reading whose role binds a hyphened adjective
-among them, which Proposition 1 does not cover either), a deontic sentence (a deontic rule among them), a ring, a value,
-subtype or choice constraint, a rule over bare nouns of other shape, a rule over bare nouns whose consequent is
-asserted, a rule whose consequent's fact type is declared both asserted and derived, as a semi-derived one is, the
-converse of an equality two of whose antecedents share a variable its consequent does not hold or one of whose
-comparisons reads one, a rule or test with a leg over an object type's population, a test comparing a variable no said
-antecedent binds or two of whose denied legs, its consequent among them, share one, a rule denying a fact type a
-sentence declares derived, and a uniqueness or mandatory constraint over, or a rule deriving, a fact type that is not
-binary are not compiled by the core: they give the schema nothing, so no result the central theorem gathers speaks of
-them.
+The schema holds the constraints, rules, tests and literal facts these give and no others (mem_ucs, mem_mcs, mem_ruleOf,
+mem_rules, mem_tests, mem_lits): the quantifiers that say a uniqueness and a mandatory are those above (uniqQ_iff,
+mandQ_iff); a uniqueness or mandatory said in the reading a fact type is declared in constrains its first role
+(resolve_declared); the roles a mandatory's noun plays are those the asserted binary fact types give it (mem_played); a
+rule over bare nouns compiles to the chained rule where its readings name fact types, its consequent's declared derived
+only, and its nouns chain (chainRule_of, chain_iff); a bound rule compiles to the join its atoms say (Join.jruleOf_spec,
+Join.atomLeg_spec, Join.argsOf_var), kept where its consequent's fact type is declared derived only (derivedOnly_iff)
+and the join has a binary consequent and no leg over an object type's population (roundJoin_iff), and to its test where
+its consequent's fact type is declared asserted only (assertedOnly_iff, assertedOnlyIn_iff), neither its consequent nor
+any leg reads an object type's population (factLegs_iff) and the test is one the core checks (testable_iff,
+mem_testOfJ), and an equality to its converse's tests where they are tests (mem_converseTests); a fact type is declared
+derived only where a sentence declaring it declares it derived and none declares it asserted (derivedOnlyIn_iff); and
+the fact types a kept rule's denied legs may not read are those a sentence declares derived (mem_unfixed), a rule over a
+consequent declared asserted only adding no fact. Of a frequency only the uniqueness or mandatory it implies is compiled
+(uniqQ_iff, mandQ_iff), not its counts, and one of at most zero, or whose least exceeds its most, implies no uniqueness.
+A sentence in a reading no fact-type sentence declares, other than a bound rule's antecedent comparing two values, as
+the reading a fact type is declared in or as an alternate whose roles are placed (a quantifier over a reading whose role
+binds a hyphened adjective among them, which Proposition 1 does not cover either), a deontic sentence (a deontic rule
+among them), a ring, subtype or choice constraint, value sentences on one noun listing different values, a value
+sentence listing no value, a value constraint's test of a role of a fact type that is not binary or that no sentence
+declares asserted, a rule over bare nouns of other shape, a rule over bare nouns whose consequent is asserted, a rule
+whose consequent's fact type is declared both asserted and derived, as a semi-derived one is, the converse of an
+equality two of whose antecedents share a variable its consequent does not hold or one of whose comparisons reads one, a
+rule or test with a leg over an object type's population, a test comparing a variable no said antecedent binds or two of
+whose denied legs, its consequent among them, share one, a rule denying a fact type a sentence declares derived, and a
+uniqueness or mandatory constraint over, or a rule deriving, a fact type that is not binary are not compiled by the
+core: they give the schema nothing, so no result the central theorem gathers speaks of them.
 -/
 namespace Core
 open Mu Algebra
@@ -1225,12 +1232,81 @@ def testsOf (objs : List Verbalization.Obj) : Verbalization.Obj → List Join.JR
     | none => []
   | _ => []
 
+/-- The fact type of the literal relation of the value constraint on the noun n, its words joined by spaces. Where no
+word is empty or holds a space, as none the census's lexer reads is (Census.rawLex), two nouns have two keys; and none
+is a fact type's name (ftKey), which holds no space. -/
+def valKey (n : Words) : String := "VC " ++ " ".intercalate n
+
+/-- A value constraint's test of the role at position j of the binary fact type k: each fact of k of two values whose
+value there is no fact of the literal relation key, answered as itself, a fact of the fact type the test constrains. -/
+def valTest (key k : String) (j : Nat) : Join.JRule :=
+  { head := k, out := [.var 0, .var 1],
+    legs := [{ ft := k, args := [.var 0, .var 1] }, { ft := key, args := [.var j], neg := true }] }
+
+/-- The value sentences: each one's noun and the values it lists. -/
+def valsOf (objs : List Verbalization.Obj) : List (Words × List String) :=
+  objs.filterMap fun o => match o with
+    | .values n vs => some (n, vs)
+    | _ => none
+
+/-- Whether every value sentence on the noun n lists the values vs, in any order and with any repeats. -/
+def agreed (vals : List (Words × List String)) (n : Words) (vs : List String) : Bool :=
+  vals.all fun p => p.1 != n || (p.2.all (vs.contains ·) && vs.all (p.2.contains ·))
+
+/-- The value sentences compiled: those listing a value, on a noun whose value sentences agree. -/
+def valsAgreed (vals : List (Words × List String)) : List (Words × List String) :=
+  vals.filter fun p => !p.2.isEmpty && agreed vals p.1 p.2
+
+/-- The literal facts the value sentences state: one fact of a noun's relation for each value, each once. -/
+def litsOfV (vals : List (Words × List String)) : List Fact :=
+  ((valsAgreed vals).flatMap fun p => p.2.map fun v => (valKey p.1, [v])).eraseDups
+
+/-- The tests the value sentences compile to: for each noun, once, one for each role it plays, as pl answers them. -/
+def valTestsOfV (pl : Words → List (String × Nat)) (vals : List (Words × List String)) : List Join.JRule :=
+  ((valsAgreed vals).map (·.1)).eraseDups.flatMap fun n => (pl n).eraseDups.map fun kj => valTest (valKey n) kj.1 kj.2
+
+/-- A value test lists its said leg first, and the leg binds every variable its consequent reads. -/
+theorem valTest_saidFirst (key k : String) (j : Nat) :
+    SaidFirst (valTest key k j) [{ ft := k, args := [.var 0, .var 1] }]
+      [{ ft := key, args := [.var j], neg := true }] := by
+  refine ⟨rfl, by simp, by simp, fun i hi => ?_, by simp [valTest]⟩
+  refine ⟨{ ft := k, args := [.var 0, .var 1] }, by simp, ?_⟩
+  simpa [valTest, Join.vars] using hi
+
+/-- A value test of a role of a binary fact type answers, over the population beside the literal relations (withLits),
+each fact of the fact type that holds two values and whose value at the role is no fact of the constraint's relation. -/
+theorem mem_valTest {P lits : List Fact} {key k : String} {j : Nat} (hj : j < 2) (f : Fact) :
+    f ∈ denialViol P lits (valTest key k j) ↔
+      ∃ x y, (k, [x, y]) ∈ withLits lits P ∧ (key, [[x, y].getD j ""]) ∉ withLits lits P ∧ f = (k, [x, y]) := by
+  rw [mem_denialViol (valTest_saidFirst key k j)]
+  have hjv : ∀ τ σ : Nat → String, (∀ i ∈ Join.vars [Join.Arg.var 0, .var 1], τ i = σ i) → τ j = σ j := by
+    intro τ σ h
+    obtain rfl | rfl : j = 0 ∨ j = 1 := by omega
+    · exact h 0 (by simp [Join.vars])
+    · exact h 1 (by simp [Join.vars])
+  constructor
+  · rintro ⟨σ, hs, hd, -, rfl⟩
+    refine ⟨σ 0, σ 1, by simpa [Join.ev] using hs, ?_, by simp [valTest, Join.ev]⟩
+    have h := hd _ (List.mem_singleton_self _) σ (fun _ _ _ _ => rfl)
+    obtain rfl | rfl : j = 0 ∨ j = 1 := by omega
+    all_goals simpa [Join.ev] using h
+  · rintro ⟨x, y, hxy, hn, rfl⟩
+    refine ⟨fun i => if i = 0 then x else y, by simpa [Join.ev] using hxy, ?_, by simp [valTest], ?_⟩
+    · intro l hl τ hτ
+      simp only [List.mem_singleton] at hl
+      subst hl
+      have := hjv τ _ (hτ _ (List.mem_singleton_self _))
+      obtain rfl | rfl : j = 0 ∨ j = 1 := by omega
+      all_goals simpa [Join.ev, this] using hn
+    · simp [valTest, Join.ev]
+
 /-- The schema the objects parsed say. -/
 def schemaOf (objs : List Verbalization.Obj) : CSchema where
   ucs := objs.flatMap (ucOf objs)
   mcs := objs.flatMap (mcOf objs)
   rules := keepFixed (unfixedIn (declsOf objs)) (objs.flatMap (ruleOf objs))
-  tests := objs.flatMap (testsOf objs)
+  tests := objs.flatMap (testsOf objs) ++ valTestsOfV (played objs) (valsOf objs)
+  lits := litsOfV (valsOf objs)
 
 /-- The schema's uniqueness constraints are the sentences': a uniqueness sentence's, where its reading names a fact
 type, on the role its reading's first role is, and a combination sentence's, where its binary reading names a fact type
@@ -1518,13 +1594,74 @@ theorem converse_saidFirst {r t : Join.JRule} (ht : t ∈ converseTests r) :
       subst hc'
       exact ⟨consLeg r false, by simp, by simpa [consLeg] using hc c hcm i hi⟩
 
-/-- The schema's tests are the tests the sentences compile to. -/
+theorem mem_valsOf {objs : List Verbalization.Obj} {n : Words} {vs : List String} :
+    (n, vs) ∈ valsOf objs ↔ Verbalization.Obj.values n vs ∈ objs := by
+  simp only [valsOf, List.mem_filterMap]
+  constructor
+  · rintro ⟨o, ho, h⟩
+    cases o <;> simp at h
+    obtain ⟨rfl, rfl⟩ := h
+    exact ho
+  · intro h
+    exact ⟨_, h, rfl⟩
+
+/-- A value sentence that lists a value is compiled where every value sentence on its noun lists the same values, in
+any order. -/
+theorem agreed_iff {objs : List Verbalization.Obj} {n : Words} {vs : List String} :
+    agreed (valsOf objs) n vs = true ↔
+      ∀ vs', Verbalization.Obj.values n vs' ∈ objs → ∀ v, v ∈ vs' ↔ v ∈ vs := by
+  simp only [agreed, List.all_eq_true, Bool.or_eq_true, bne_iff_ne, ne_eq, Bool.and_eq_true,
+    List.contains_iff_mem, Prod.forall, mem_valsOf]
+  constructor
+  · intro h vs' ho v
+    rcases h n vs' ho with h | ⟨h1, h2⟩
+    · exact absurd rfl h
+    · exact ⟨fun hv => h1 v hv, fun hv => h2 v hv⟩
+  · intro h n' vs' ho
+    by_cases hn : n' = n
+    · subst hn
+      exact Or.inr ⟨fun v hv => (h vs' ho v).mp hv, fun v hv => (h vs' ho v).mpr hv⟩
+    · exact Or.inl hn
+
+theorem mem_litsOfV {objs : List Verbalization.Obj} {f : Fact} :
+    f ∈ litsOfV (valsOf objs) ↔ ∃ n vs v, Verbalization.Obj.values n vs ∈ objs ∧
+      agreed (valsOf objs) n vs = true ∧ v ∈ vs ∧ f = (valKey n, [v]) := by
+  simp only [litsOfV, valsAgreed, List.mem_eraseDups, List.mem_flatMap, List.mem_filter, List.mem_map, Prod.exists,
+    Bool.and_eq_true, Bool.not_eq_true', List.isEmpty_eq_false_iff]
+  constructor
+  · rintro ⟨n, vs, ⟨hm, -, ha⟩, v, hv, rfl⟩
+    exact ⟨n, vs, v, mem_valsOf.mp hm, ha, hv, rfl⟩
+  · rintro ⟨n, vs, v, ho, ha, hv, rfl⟩
+    exact ⟨n, vs, ⟨mem_valsOf.mpr ho, List.ne_nil_of_mem hv, ha⟩, v, hv, rfl⟩
+
+theorem mem_valTestsOfV {pl : Words → List (String × Nat)} {objs : List Verbalization.Obj} {t : Join.JRule} :
+    t ∈ valTestsOfV pl (valsOf objs) ↔ ∃ n vs k j, Verbalization.Obj.values n vs ∈ objs ∧ vs ≠ [] ∧
+      agreed (valsOf objs) n vs = true ∧ (k, j) ∈ pl n ∧ t = valTest (valKey n) k j := by
+  simp only [valTestsOfV, valsAgreed, List.mem_flatMap, List.mem_eraseDups, List.mem_map, List.mem_filter,
+    Prod.exists, Bool.and_eq_true, Bool.not_eq_true', List.isEmpty_eq_false_iff]
+  constructor
+  · rintro ⟨n, ⟨n', vs, ⟨hm, hne, ha⟩, rfl⟩, k, j, hkj, rfl⟩
+    exact ⟨n', vs, k, j, mem_valsOf.mp hm, hne, ha, hkj, rfl⟩
+  · rintro ⟨n, vs, k, j, ho, hne, ha, hkj, rfl⟩
+    exact ⟨n, ⟨n, vs, ⟨mem_valsOf.mpr ho, hne, ha⟩, rfl⟩, k, j, hkj, rfl⟩
+
+/-- The schema's tests are the tests the sentences compile to: the rules' and the value constraints'. -/
 theorem mem_tests {objs : List Verbalization.Obj} {t : Join.JRule} :
     t ∈ (schemaOf objs).tests ↔
-      ∃ i c as b r, Verbalization.Obj.drule i c as ∈ objs ∧ Join.jruleOf objs (.drule i c as) = some (b, r) ∧
+      (∃ i c as b r, Verbalization.Obj.drule i c as ∈ objs ∧ Join.jruleOf objs (.drule i c as) = some (b, r) ∧
         assertedOnly objs c.r = true ∧ factLegs r = true ∧
-          ((testable r = true ∧ t = testOfJ r) ∨ (i = true ∧ t ∈ converseTests r)) :=
-  mem_testsOf
+          ((testable r = true ∧ t = testOfJ r) ∨ (i = true ∧ t ∈ converseTests r))) ∨
+      ∃ n vs k j, Verbalization.Obj.values n vs ∈ objs ∧ vs ≠ [] ∧ agreed (valsOf objs) n vs = true ∧
+        (k, j) ∈ played objs n ∧ t = valTest (valKey n) k j := by
+  show t ∈ objs.flatMap (testsOf objs) ++ valTestsOfV (played objs) (valsOf objs) ↔ _
+  rw [List.mem_append, mem_testsOf, mem_valTestsOfV]
+
+/-- The schema's literal facts are the value constraints': one fact of the relation of a compiled value sentence's noun
+for each value it lists. -/
+theorem mem_lits {objs : List Verbalization.Obj} {f : Fact} :
+    f ∈ (schemaOf objs).lits ↔ ∃ n vs v, Verbalization.Obj.values n vs ∈ objs ∧
+      agreed (valsOf objs) n vs = true ∧ v ∈ vs ∧ f = (valKey n, [v]) :=
+  mem_litsOfV
 
 /-! ### The schema computed once over the corpus
 
@@ -1702,7 +1839,8 @@ def schemaOfFast (objs : List Verbalization.Obj) : CSchema :=
   let rt := roleTable ds objs
   { ucs := objs.flatMap (ucOfD ds as), mcs := objs.flatMap (mcOfD ds as (playedIn rt)),
     rules := keepFixed (unfixedIn dk) (objs.flatMap (ruleOfD ds as dk objs)),
-    tests := objs.flatMap (testsOfD ds as dk objs) }
+    tests := objs.flatMap (testsOfD ds as dk objs) ++ valTestsOfV (playedIn rt) (valsOf objs),
+    lits := litsOfV (valsOf objs) }
 
 theorem schemaOfFast_eq (objs : List Verbalization.Obj) : schemaOfFast objs = schemaOf objs := by
   have hu : ucOfD (declared objs) (altsOf objs) = ucOf objs := by
@@ -1718,8 +1856,10 @@ theorem schemaOfFast_eq (objs : List Verbalization.Obj) : schemaOfFast objs = sc
     funext o
     cases o <;> rfl
   have hd : declsIn (declared objs) objs = declsOf objs := rfl
+  have hp : playedIn (roleTable (declared objs) objs) = played objs := funext fun a => (played_eq objs a).symm
   rw [hd] at hr ht
-  simp only [schemaOfFast, schemaOf, hu, hm, hr, ht, hd]
+  rw [hp] at hm
+  simp only [schemaOfFast, schemaOf, hu, hm, hr, ht, hd, hp]
 
 theorem rolesOfR_lt (objs : List Verbalization.Obj) (a : Words) (r : BReading) :
     ∀ fp ∈ rolesOfR objs a r, fp.2 < 2 := by
@@ -1786,16 +1926,17 @@ theorem schemaOf_WF (objs : List Verbalization.Obj) : WF (schemaOf objs) := by
 
 /-- The schema's rules and tests list their said legs first, and each test's said legs bind what it reads: a chained
 rule's legs are said, a bound rule's are listed said first (jruleOf_saidFirst), and each test is said first with its
-said and its denied legs (testOfJ_saidFirst, converse_saidFirst). -/
+said and its denied legs (testOfJ_saidFirst, converse_saidFirst, valTest_saidFirst). -/
 theorem schemaOf_joins (objs : List Verbalization.Obj) : JoinsWF (schemaOf objs) := by
   refine ⟨fun r hr => ?_, fun q hq => ?_⟩
   · rcases mem_ruleOf.mp (mem_keepFixed hr) with ⟨_, _, _, _, _, hc⟩ | ⟨_, _, _, _, _, hj, _⟩
     · exact Join.saidFirst_said (chainRule_said hc)
     · exact jruleOf_saidFirst hj
-  · obtain ⟨_, _, _, _, r, _, hj, _, _, ⟨ht, rfl⟩ | ⟨_, hm⟩⟩ := mem_tests.mp hq
+  · rcases mem_tests.mp hq with ⟨_, _, _, _, r, _, hj, _, _, ⟨ht, rfl⟩ | ⟨_, hm⟩⟩ | ⟨_, _, k, j, _, _, _, _, rfl⟩
     · exact saidFirst_testWF (testOfJ_saidFirst (jruleOf_saidFirst hj) ht)
     · obtain ⟨_, _, h⟩ := converse_saidFirst hm
       exact saidFirst_testWF h
+    · exact saidFirst_testWF (valTest_saidFirst _ k j)
 
 /-- The objects' schema population is accepted, and read back as their schema. -/
 theorem readC?_schemaOf (objs : List Verbalization.Obj) :

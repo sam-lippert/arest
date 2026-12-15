@@ -27,11 +27,12 @@ test of a target and the test of the opposite polarity differ in that leg alone,
 other are together the source's (polarity_split): a subset and an exclusion are such a pair, and so are a symmetric ring
 constraint, `R(x, y)` and not `R(y, x)`, and an asymmetric one, `R(x, y)` and `R(y, x)`. A comparison is written as the
 source join with the comparison's complement (Join.holds_not). A value constraint's target is its values, a literal
-relation every leg reads beside the population (denialViol's lits), so of a fact type the population does not hold. The
-app's validation is the two families': no key offends a count, and no membership test's join answers a binding
-(validSpec_families). Every test of a schema whose joins are as a reader reads them (JoinsWF) lists its said legs first
-and binds in them every variable it reads (joinsWF_saidFirst), and its bindings are the same whatever the order of its
-said legs and of its denied legs (derive_perm).
+relation the schema states, which a leg over its fact type reads in place of the population's facts of that fact type
+(denialViol's lits, withLits), so a population or an input holding facts of that fact type does not add to it. The app's
+validation is the two families': no key offends a count, and no membership test's join answers a binding over the
+population beside the literal relations (validSpec_families). Every test of a schema whose joins are as a reader reads
+them (JoinsWF) lists its said legs first and binds in them every variable it reads (joinsWF_saidFirst), and its bindings
+are the same whatever the order of its said legs and of its denied legs (derive_perm).
 -/
 namespace Core
 
@@ -491,26 +492,26 @@ theorem mem_derive_saidFirst {P : List Fact} {q : Join.JRule} {said denied : Lis
     obtain ⟨l, hlm, hil⟩ := hs.1 i hi
     exact hb' l hlm i hil
 
-/-- Definition 6 for a membership test: the bindings its join leaves over the population and the literal relations (a
-value constraint's values, which every leg reads, so of fact types the population does not hold). -/
-def denialViol (P lits : List Fact) (q : Join.JRule) : List Fact := Join.derive (P ++ lits) q
+/-- Definition 6 for a membership test: the bindings its join leaves over the population beside the literal relations
+lits (a value constraint's values): the population's facts of no fact type a literal fact is of, then the literal facts
+(withLits), so the relations are the schema's alone. -/
+def denialViol (P lits : List Fact) (q : Join.JRule) : List Fact := Join.derive (withLits lits P) q
 
 theorem mem_denialViol {P lits : List Fact} {q : Join.JRule} {said denied : List Join.Leg}
     (hq : SaidFirst q said denied) (f : Fact) :
-    f ∈ denialViol P lits q ↔ ∃ σ : Nat → String, (∀ l ∈ said, (l.ft, l.args.map (Join.ev σ)) ∈ P ++ lits) ∧
+    f ∈ denialViol P lits q ↔ ∃ σ : Nat → String, (∀ l ∈ said, (l.ft, l.args.map (Join.ev σ)) ∈ withLits lits P) ∧
       (∀ l ∈ denied, ∀ τ : Nat → String, (∀ l' ∈ said, ∀ i ∈ Join.vars l'.args, τ i = σ i) →
-        (l.ft, l.args.map (Join.ev τ)) ∉ P ++ lits) ∧
+        (l.ft, l.args.map (Join.ev τ)) ∉ withLits lits P) ∧
       (∀ c ∈ q.cmps, Join.holds c.op (Join.ev σ c.a) (Join.ev σ c.b) = true) ∧
       f = (q.head, q.out.map (Join.ev σ)) :=
   mem_derive_saidFirst hq f
 
 /-- The app's validation is the two families': no key offends its uniqueness and mandatory constraints' counts, and its
-membership tests' joins answer no binding over the population, no literal relation beside it. -/
+membership tests' joins answer no binding over the population beside the schema's literal relations. -/
 theorem validSpec_families (S : CSchema) (P : List Fact) :
     validSpec S P = (((S.ucs.map ucCount ++ S.mcs.map mcCount).all fun c => (countViol P c).isEmpty) &&
-      S.tests.all fun q => (denialViol P [] q).isEmpty) := by
-  simp only [validSpec, List.all_append, List.all_map, Function.comp_def, ucs_count, mcs_count, denialViol,
-    List.append_nil]
+      S.tests.all fun q => (denialViol P S.lits q).isEmpty) := by
+  simp only [validSpec, List.all_append, List.all_map, Function.comp_def, ucs_count, mcs_count, denialViol]
 
 /-- Over an assignment its said legs leave, a join's consequent and comparisons, whose variables the said legs bind,
 read the same in every extension of it. -/

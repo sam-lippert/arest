@@ -7,7 +7,10 @@ rule's derived facts, each rule a join of any number of legs, Core.JoinCore), an
 constraint by its verdict (Core.UCv: the facts of its type without repeats hold as many keys as facts, in applications
 linear in the population in Core.Cost's count, which counts a dedup as one, where answering every violating pair is
 quadratic), each mandatory constraint by whether it answers no violation, and each membership test by whether its join
-answers no binding. Where every check passes it commits ⟨P'', T⟩, and otherwise answers ⟨P, F⟩, the state as it was.
+answers no binding over the population beside the schema's literal relations, the facts the schema states itself (a
+value constraint's possible values), which a round neither derives nor stores and a test reads in place of the
+population's facts of their fact types, so a population or an input holding such facts does not add to a relation
+(withLits). Where every check passes it commits ⟨P'', T⟩, and otherwise answers ⟨P, F⟩, the state as it was.
 Each stage is a form, and the whole command is one form (createF). The app runs create with closing in place of n rounds
 (Core.Close: createWV), which adds each derived fact once, in the round that first derives it, where n rounds hold a
 derived fact once for each way each round derives it.
@@ -17,7 +20,9 @@ the two, and the facts of every fact type they are over have two values (BinOn, 
 type has as many values as it has. Every rule's consequent has two arguments, so a derivation round keeps that
 (iter_binOn). A rule's comparisons are tests on the rows its legs join, each the order Join.compareVal says
 (Core.Compare.holdsF). A membership test asks nothing of arity: its form answers its join's bindings over any population
-(JoinForm.compileJR_correct).
+(JoinForm.compileJR_correct), and a schema that states literal relations gives each test's form the population without
+its facts of the fact types of the literal facts the test reads, then those facts (dropLitsF_correct, overLits_correct),
+which derive what all of the schema's would (derive_litsFor).
 
 Proved.
   step_correct: a derivation round as a form is the population followed by every rule's derived facts.
@@ -31,13 +36,16 @@ Proved.
 namespace Core
 
 /-- A schema: its uniqueness constraints ⟨fact type, positions⟩ and its mandatory constraints ⟨played roles, fact type,
-position⟩, each over binary fact types, its rules, and its membership tests, each a join whose answers are the bindings
-that offend it (Definition 6's violations), its consequent the binding reported. -/
+position⟩, each over binary fact types, its rules, its membership tests, each a join whose answers are the bindings that
+offend it (Definition 6's violations), its consequent the binding reported, and its literal relations, the facts it
+states itself, which its tests read beside the population: constants entering as literal relations, as a value
+constraint's possible values do. -/
 structure CSchema where
   ucs : List (String × List Nat)
   mcs : List (List (String × Nat) × String × Nat)
   rules : List Join.JRule
   tests : List Join.JRule := []
+  lits : List Fact := []
 
 /-- Every fact of a fact type in B has two values; a fact of any other type has as many as it has. -/
 def BinOn (B : List String) (P : List Fact) : Prop := ∀ f ∈ P, f.1 ∈ B → f.2.length = 2
@@ -67,10 +75,22 @@ def JoinsWF (S : CSchema) : Prop :=
 def stepSpec (R : List Join.JRule) (P : List Fact) : List Fact := P ++ R.flatMap (Join.derive P)
 def iterSpec (R : List Join.JRule) (n : Nat) (P : List Fact) : List Fact := n.repeat (stepSpec R) P
 
-/-- Valid: no uniqueness or mandatory constraint has a violation, and no membership test's join answers a binding. -/
+/-- The population a membership test reads beside the literal facts L: the population's facts of no fact type a
+literal fact of L is of, then L. A literal relation is the schema's, so facts of its fact type that a population or an
+input holds do not add to it. -/
+def withLits (L P : List Fact) : List Fact := P.filter (fun f => !L.any fun g => g.1 == f.1) ++ L
+
+theorem mem_withLits {L P : List Fact} {f : Fact} :
+    f ∈ withLits L P ↔ (f ∈ P ∧ ∀ g ∈ L, g.1 ≠ f.1) ∨ f ∈ L := by
+  simp only [withLits, List.mem_append, List.mem_filter, Bool.not_eq_true', List.any_eq_false, beq_iff_eq, ne_eq]
+
+theorem withLits_nil (P : List Fact) : withLits [] P = P := by simp [withLits]
+
+/-- Valid: no uniqueness or mandatory constraint has a violation, and no membership test's join answers a binding over
+the population beside the schema's literal relations (withLits). -/
 def validSpec (S : CSchema) (P : List Fact) : Bool :=
   S.ucs.all (fun u => (ucSpec P u.1 u.2).isEmpty) && S.mcs.all (fun m => (mcSpec P m.1 m.2.1 m.2.2).isEmpty) &&
-    S.tests.all fun q => (Join.derive P q).isEmpty
+    S.tests.all fun q => (Join.derive (withLits S.lits P) q).isEmpty
 
 /-- What create answers: the derived population and T, or the population as it was and F. -/
 def createSpec (S : CSchema) (n : Nat) (P I : List Fact) : Obj :=
@@ -87,12 +107,28 @@ def andAllF : List Form → Form
   | [] => .const T
   | f :: fs => and2 f (andAllF fs)
 
+/-- The literal facts a test reads: the schema's literal facts of the fact types its legs say or deny. -/
+def litsFor (S : CSchema) (q : Join.JRule) : List Fact := S.lits.filter fun f => q.legs.any fun l => l.ft == f.1
+
+/-- The fact types of the literal facts L, each once. -/
+def litKeys (L : List Fact) : List String := (L.map (·.1)).eraseDups
+
+/-- The population's facts of no fact type among keys. -/
+def dropLitsF (keys : List String) : Form :=
+  .filter (.comp (.prim "not") (.comp (.prim "member") (.pair (.sel 1) (.const (.q (keys.map .a))))))
+
+/-- A form over the population beside the literal facts the test q reads: the population without its facts of their
+fact types, then those facts; the form itself where q reads none. -/
+def overLits (S : CSchema) (q : Join.JRule) (f : Form) : Form :=
+  if (litsFor S q).isEmpty then f
+  else .comp f (.comp (.prim "concat") (.pair (dropLitsF (litKeys (litsFor S q))) (.const (popObj (litsFor S q)))))
+
 /-- Validation: each uniqueness constraint's verdict, each mandatory constraint answering no violation, and each
-membership test answering no binding. -/
+membership test answering no binding over the population beside the literal relations (withLits). -/
 def validF (S : CSchema) : Form :=
   andAllF ((S.ucs.map fun u => compileUCv u.1 u.2) ++
     (S.mcs.map fun m => Form.comp (.prim "null") (compileMC m.1 m.2.1 m.2.2)) ++
-      S.tests.map fun q => Form.comp (.prim "null") (JoinForm.compileJR q))
+      S.tests.map fun q => Form.comp (.prim "null") (overLits S q (JoinForm.compileJR q)))
 
 def createF (S : CSchema) (n : Nat) : Form :=
   .comp (.cond (.comp (validF S) (.sel 1)) (.pair (.sel 1) (.const T)) (.pair (.sel 2) (.const F)))
@@ -102,6 +138,100 @@ def createF (S : CSchema) (n : Nat) : Form :=
 
 theorem popObj_append (P Q : List Fact) : popObj (P ++ Q) = .q ((P.map Fact.obj) ++ (Q.map Fact.obj)) := by
   simp [popObj]
+
+theorem litKeys_contains (L : List Fact) (x : String) : (litKeys L).contains x = L.any fun g => g.1 == x := by
+  apply Bool.eq_iff_iff.mpr
+  simp only [litKeys, List.contains_iff_mem, List.mem_eraseDups, List.mem_map, List.any_eq_true, beq_iff_eq]
+
+theorem atoms_any_beq (keys : List String) (x : String) :
+    (keys.map Obj.a).any (Obj.beq (.a x)) = keys.contains x := by
+  induction keys with
+  | nil => rfl
+  | cons k ks ih => simp only [List.map_cons, List.any_cons, ih, List.contains_cons, beq_atoms]
+
+/-- The drop form keeps the population's facts of no fact type among the keys. -/
+theorem dropLitsF_correct (keys : List String) (P : List Fact) :
+    evF (dropLitsF keys) (popObj P) = some (popObj (P.filter fun f => !keys.contains f.1)) := by
+  have hm : ∀ f : Fact, evF (.comp (.prim "not") (.comp (.prim "member") (.pair (.sel 1)
+      (.const (.q (keys.map .a)))))) (Fact.obj f) = some (tv !keys.contains f.1) := by
+    intro f
+    rw [evF_comp, evF_comp, evF_pair, Fact.obj, evF_sel, evF_const]
+    simp only [List.getElem?_cons_zero, Nat.sub_self, Option.bind_some, evF_prim]
+    rw [show prim "member" (.q [.a f.1, .q (keys.map .a)]) = some (tv ((keys.map Obj.a).any (Obj.beq (.a f.1))))
+      by simp [prim], atoms_any_beq, Option.bind_some, evF_prim, prim_not]
+  unfold dropLitsF popObj
+  rw [evF_filter _ _ (by
+    intro y hy
+    obtain ⟨f, _, rfl⟩ := List.mem_map.mp hy
+    rw [hm]; rfl)]
+  simp only [List.filter_map, Function.comp_def, hm, holds_tv]
+
+/-- A form over a test's literal facts reads the population beside the literal facts the test reads. -/
+theorem overLits_correct (S : CSchema) (q : Join.JRule) (f : Form) (P : List Fact) :
+    evF (overLits S q f) (popObj P) = evF f (popObj (withLits (litsFor S q) P)) := by
+  unfold overLits
+  split
+  · rename_i h
+    rw [List.isEmpty_iff.mp h, withLits_nil]
+  · rw [evF_comp, evF_comp, evF_pair, dropLitsF_correct, Option.bind_some, evF_const, Option.bind_some,
+      Option.bind_some, evF_prim, show popObj (P.filter fun f => !(litKeys (litsFor S q)).contains f.1) =
+        Obj.q ((P.filter fun f => !(litKeys (litsFor S q)).contains f.1).map Fact.obj) from rfl,
+      show popObj (litsFor S q) = Obj.q ((litsFor S q).map Fact.obj) from rfl, prim_concat2, Option.bind_some]
+    simp only [withLits, popObj, List.map_append, litKeys_contains]
+
+/-- A test derives over the population beside the literal facts it reads what it derives beside all the schema's: it
+reads no other literal fact, and of each fact type it reads, the one holds a literal fact where the other does. -/
+theorem derive_litsFor (S : CSchema) (q : Join.JRule) (P : List Fact) :
+    Join.derive (withLits (litsFor S q) P) q = Join.derive (withLits S.lits P) q := by
+  apply Join.derive_congr
+  intro l hl
+  have hk : ((litsFor S q).any fun g => g.1 == l.ft) = (S.lits.any fun g => g.1 == l.ft) := by
+    apply Bool.eq_iff_iff.mpr
+    simp only [litsFor, List.any_eq_true, List.mem_filter, beq_iff_eq]
+    exact ⟨fun ⟨g, ⟨hg, _⟩, he⟩ => ⟨g, hg, he⟩, fun ⟨g, hg, he⟩ => ⟨g, ⟨hg, l, hl, he.symm⟩, he⟩⟩
+  have hl' : (litsFor S q).filter (fun g => g.1 == l.ft) = S.lits.filter (fun g => g.1 == l.ft) := by
+    unfold litsFor
+    rw [List.filter_filter]
+    apply List.filter_congr
+    intro g _
+    by_cases he : g.1 = l.ft
+    · simp [he]
+      exact ⟨l, hl, rfl⟩
+    · simp [he]
+  have hp : (P.filter fun f => !(litsFor S q).any fun g => g.1 == f.1).filter (fun f => f.1 == l.ft) =
+      (P.filter fun f => !S.lits.any fun g => g.1 == f.1).filter (fun f => f.1 == l.ft) := by
+    rw [List.filter_filter, List.filter_filter]
+    apply List.filter_congr
+    intro f _
+    by_cases he : f.1 = l.ft
+    · rw [he, hk]
+    · have hb : (f.1 == l.ft) = false := by simp [he]
+      simp [hb]
+  simp only [ofType, withLits, List.filter_append, List.map_append, hl', hp]
+
+/-- A test reads the same beside two lists of literal facts that hold the same facts of each fact type a leg of it
+reads. -/
+theorem derive_withLits {P A B : List Fact} {q : Join.JRule}
+    (h : ∀ l ∈ q.legs, ∀ v, (l.ft, v) ∈ A ↔ (l.ft, v) ∈ B) :
+    ∀ f, f ∈ Join.derive (withLits A P) q ↔ f ∈ Join.derive (withLits B P) q := by
+  have hk : ∀ l ∈ q.legs, (∀ g ∈ A, g.1 ≠ l.ft) ↔ (∀ g ∈ B, g.1 ≠ l.ft) := by
+    intro l hl
+    constructor
+    · intro hA g hg he
+      obtain ⟨ft, v⟩ := g
+      simp only at he
+      subst he
+      exact hA _ ((h l hl v).mpr hg) rfl
+    · intro hB g hg he
+      obtain ⟨ft, v⟩ := g
+      simp only at he
+      subst he
+      exact hB _ ((h l hl v).mp hg) rfl
+  have e : ∀ l ∈ q.legs, ∀ v, (l.ft, v) ∈ withLits A P ↔ (l.ft, v) ∈ withLits B P := by
+    intro l hl v
+    rw [mem_withLits, mem_withLits, hk l hl, h l hl v]
+  intro f
+  exact ⟨fun hf => (Join.derive_on e).1 f hf, fun hf => (Join.derive_on e).2 f hf⟩
 
 /-- Concatenating what the forms answer, for any lists. -/
 theorem cat_obj (x : Obj) : ∀ fs : List (Form × List Obj), (∀ fv ∈ fs, evF fv.1 x = some (.q fv.2)) →
@@ -227,7 +357,8 @@ theorem valid_correct (S : CSchema) (hS : WF S) (P : List Fact) (h : BinOn S.bin
   have ha := andAll_correct (popObj P)
     ((S.ucs.map fun u => (compileUCv u.1 u.2, (ucSpec P u.1 u.2).isEmpty)) ++
       (S.mcs.map fun m => (Form.comp (.prim "null") (compileMC m.1 m.2.1 m.2.2), (mcSpec P m.1 m.2.1 m.2.2).isEmpty)) ++
-        (S.tests.map fun q => (Form.comp (.prim "null") (JoinForm.compileJR q), (Join.derive P q).isEmpty)))
+        (S.tests.map fun q => (Form.comp (.prim "null") (overLits S q (JoinForm.compileJR q)),
+          (Join.derive (withLits S.lits P) q).isEmpty)))
     (by
       intro fb hfb
       rcases List.mem_append.mp hfb with hum | ht
@@ -241,7 +372,8 @@ theorem valid_correct (S : CSchema) (hS : WF S) (P : List Fact) (h : BinOn S.bin
             (binOn_arity h (mc_binFTs hm') _ hw.2), Option.bind_some, evF_prim, prim_null]
           simp
       · obtain ⟨q, _, rfl⟩ := List.mem_map.mp ht
-        rw [evF_comp, JoinForm.compileJR_correct P q, Option.bind_some, evF_prim, prim_null]
+        rw [evF_comp, overLits_correct, JoinForm.compileJR_correct (withLits (litsFor S q) P) q, derive_litsFor,
+          Option.bind_some, evF_prim, prim_null]
         simp)
   simp only [List.map_append, List.map_map] at ha
   rw [validF]
@@ -250,8 +382,9 @@ theorem valid_correct (S : CSchema) (hS : WF S) (P : List Fact) (h : BinOn S.bin
   have e2 : (Prod.fst ∘ fun m : List (String × Nat) × String × Nat => (Form.comp (.prim "null")
       (compileMC m.1 m.2.1 m.2.2), (mcSpec P m.1 m.2.1 m.2.2).isEmpty)) =
       fun m => Form.comp (.prim "null") (compileMC m.1 m.2.1 m.2.2) := rfl
-  have e3 : (Prod.fst ∘ fun q : Join.JRule => (Form.comp (.prim "null") (JoinForm.compileJR q),
-      (Join.derive P q).isEmpty)) = fun q => Form.comp (.prim "null") (JoinForm.compileJR q) := rfl
+  have e3 : (Prod.fst ∘ fun q : Join.JRule => (Form.comp (.prim "null") (overLits S q (JoinForm.compileJR q)),
+      (Join.derive (withLits S.lits P) q).isEmpty)) =
+      fun q => Form.comp (.prim "null") (overLits S q (JoinForm.compileJR q)) := rfl
   rw [e1, e2, e3] at ha
   rw [ha, validSpec]
   simp [List.all_append, List.all_map, Function.comp_def, Bool.and_assoc]
