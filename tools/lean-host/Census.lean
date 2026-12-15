@@ -74,6 +74,16 @@ def litEnd (acc : List Char) : List Char → List Char × List Char
       else litEnd ('\'' :: acc) rest
   | c :: rest => litEnd (c :: acc) rest
 
+/-- A word's rest after the character prev, and what follows it: it ends at a space, an opening parenthesis, a quote or
+a punctuation mark, save a colon between two letters, which stays in the word as lambda's names keep it
+(`schema:Thing`). -/
+def wordEnd (prev : Char) : List Char → List Char × List Char
+  | [] => ([], [])
+  | d :: rest =>
+    let inner := d == ':' && prev.isAlpha && match rest with | e :: _ => e.isAlpha | [] => false
+    if d.isWhitespace || d == '(' || d == '\'' || (punct.contains d && !inner) then ([], d :: rest)
+    else let (v, r) := wordEnd d rest; (d :: v, r)
+
 partial def rawLex : List Char → List Raw
   | [] => []
   | c :: cs =>
@@ -86,7 +96,7 @@ partial def rawLex : List Char → List Raw
       .ref (String.ofList v) :: rawLex (rest.drop 1)
     else if punct.contains c then .p c :: rawLex cs
     else
-      let (v, rest) := cs.span fun d => !d.isWhitespace && !punct.contains d && d != '(' && d != '\''
+      let (v, rest) := wordEnd c cs
       let w := c :: v
       if w.getLast? == some '-' && w.any (· != '-') then
         .w (String.ofList w.dropLast) :: .w "-" :: rawLex rest
@@ -450,28 +460,32 @@ def main (args : List String) : IO UInt32 := do
   IO.println s!"declared fact types by arity: {(List.range 6).map fun k => (k, (ar.filter (· == k)).length)}, more {(ar.filter (· > 5)).length}"
   if timed then IO.eprintln s!"schema {(← IO.monoMsNow) - t0} ms"
   let drs := objs.toList.filter fun o => match o with | .drule .. => true | _ => false
-  let js := drs.filterMap (Core.Join.jruleOf objs.toList)
+  let ds := Core.declared objs.toList
+  let nm := Core.named ds
+  let as := Core.altsOf objs.toList
+  let sp := Core.Join.subPairs objs.toList
+  let res := Core.resolveIn nm as
+  let jr := Core.Join.jruleOfIn sp res
+  let js := drs.filterMap jr
   let jok := js.filter fun p => Core.Join.positiveB p.2 && Core.Join.safeB p.2
   let neg := js.filter fun p => !Core.Join.positiveB p.2
-  let ds := Core.declared objs.toList
-  let as := Core.altsOf objs.toList
-  let dk := Core.declsIn ds objs.toList
+  let dk := Core.declsIn nm objs.toList
   let dOnly := drs.filter fun o => match o with
-    | .drule _ c _ => (Core.Join.jruleOf objs.toList o).isSome && Core.derivedOnlyD ds as dk c.r
+    | .drule _ c _ => (jr o).isSome && Core.derivedOnlyD nm as dk c.r
     | _ => false
   let rj := js.filter fun p => Core.roundJoin p.2
   IO.println s!"joins over a consequent declared derived only: {dOnly.length}; a binary consequent and no object type leg: {rj.length}"
   let sr := sch.rules
   let srNeg := sr.filter fun r => !Core.Join.positiveB r
   IO.println s!"the core's join rules: {sr.length - srNeg.length} with every leg said, {srNeg.length} with a denied leg over a fact type no rule derives"
-  let fw := drs.filter fun o => match o, Core.Join.jruleOf objs.toList o with
-    | .drule _ c _, some (_, r) => Core.assertedOnlyD ds as dk c.r && Core.testable r
+  let fw := drs.filter fun o => match o, jr o with
+    | .drule _ c _, some (_, r) => Core.assertedOnlyD nm as dk c.r && Core.testable r
     | _, _ => false
   let vals := Core.valsOf objs.toList
-  let pl := Core.playedIn (Core.roleTable ds objs.toList)
+  let pl := Core.playedIn (Core.roleTable nm objs.toList)
   let vt := Core.valTestsOfV pl vals
   let rings := objs.toList.filter fun o => match o with | .ring .. => true | _ => false
-  let rt := (rings.flatMap (Core.ringOfD ds as)).eraseDups
+  let rt := (rings.flatMap (Core.ringOfD nm as)).eraseDups
   IO.println (s!"the core's membership tests: {fw.length} of rules whose consequent is declared asserted only, " ++
     s!"{sch.tests.length - fw.length - vt.length - rt.length} of an equality's converse, " ++
     s!"{vt.length} of a value constraint, {rt.length} of a ring constraint, a test two sentences give counted once")
@@ -479,18 +493,18 @@ def main (args : List String) : IO UInt32 := do
     | .irreflexive => "irreflexive" | .asymmetric => "asymmetric" | .antisymmetric => "antisymmetric"
     | .symmetric => "symmetric" | .intransitive => "intransitive" | .transitive => "transitive"
     | .acyclic => "acyclic" | .reflexive => "reflexive"
-  let tested := rings.filter fun o => !(Core.ringOfD ds as o).isEmpty
+  let tested := rings.filter fun o => !(Core.ringOfD nm as o).isEmpty
   let byKind := fun (os : List Verbalization.Obj) =>
     let ks := os.map fun o => match o with | .ring k _ => ringKind k | _ => ""
     ks.eraseDups.map fun k => (k, (ks.filter (· == k)).length)
   let kindTested := fun (o : Verbalization.Obj) => match o with | .ring k _ => Core.ringTested k | _ => false
-  let untested := rings.filter fun o => (Core.ringOfD ds as o).isEmpty
+  let untested := rings.filter fun o => (Core.ringOfD nm as o).isEmpty
   IO.println (s!"ring constraints testing a fact type: {tested.length} of {rings.length}; " ++
     s!"of a kind no join tests: {byKind (untested.filter (!kindTested ·))}; " ++
     s!"in a reading not binary of one noun or naming no fact type: {byKind (untested.filter kindTested)}")
   let quants := objs.toList.filter fun o => match o with | .quantified .. => true | _ => false
   let unnamed : Verbalization.Obj → Bool := fun
-    | .quantified _ a p adj b t => (Core.resolveIn ds as (Core.qReading a p adj b t)).isNone
+    | .quantified _ a p adj b t => (res (Core.qReading a p adj b t)).isNone
     | _ => false
   IO.println (s!"quantified sentences naming a fact type: {(quants.filter (!unnamed ·)).length} of {quants.length} " ++
     s!"(the rest name a reading no fact type declares)")
@@ -502,16 +516,16 @@ def main (args : List String) : IO UInt32 := do
     | .forEach _ _ a => some (so.1, a)
     | .deontic _ (.forEach _ _ a) => some (so.1, a)
     | _ => none
-  let feNamed := fes.filter fun sa => (Core.resolveIn ds as sa.2.r).isSome
+  let feNamed := fes.filter fun sa => (res sa.2.r).isSome
   let feBin := feNamed.filter fun sa => sa.2.ts.length == 2
-  let external (a : Verbalization.Atom) : Bool := !(Core.xucOfIn (Core.resolveIn ds as) (.forEach [] [] a)).isEmpty
+  let external (a : Verbalization.Atom) : Bool := !(Core.xucOfIn res (.forEach [] [] a)).isEmpty
   let feExt := fes.filter fun sa => external sa.2
   IO.println (s!"For-each sentences naming a fact type: {feNamed.length} of {fes.length}, " ++
     s!"{feBin.length} binary and {feNamed.length - feBin.length} of more roles; " ++
     s!"{feExt.length} more an external uniqueness over binary fact types each names")
   if dump == some "foreach" then
     for (s, a) in fes do
-      if (Core.resolveIn ds as a.r).isNone && !external a then IO.println s!"FOREACH\t{s}"
+      if (res a.r).isNone && !external a then IO.println s!"FOREACH\t{s}"
   if dump == some "xucs" then
     for x in sch.xucs do
       IO.println s!"XUC\t{x.head}\t{x.legs.map (·.ft)}"
@@ -522,7 +536,7 @@ def main (args : List String) : IO UInt32 := do
     for r in ds do
       if !seen.contains r then
         seen := seen.insert r
-        out := out.push ("FT" ++ Nat.repr i, Core.Join.nounsOf r)
+        out := out.push (Core.nameIn nm r i, Core.Join.nounsOf r)
       i := i + 1
     return out.toList
   let sps := Core.absorbPairs objs.toList
@@ -581,7 +595,7 @@ def main (args : List String) : IO UInt32 := do
   if dump == some "rings" then
     for o in rings do
       match o with
-      | .ring k r => IO.println s!"RING\t{ringKind k}\t{(Core.ringOfD ds as o).length}\t{" ".intercalate r.words}"
+      | .ring k r => IO.println s!"RING\t{ringKind k}\t{(Core.ringOfD nm as o).length}\t{" ".intercalate r.words}"
       | _ => pure ()
   let dis := ((vals.filter fun p => !Core.agreed vals p.1 p.2).map (·.1)).eraseDups
   IO.println s!"nouns whose value sentences list different values, their value constraints left out: {dis.length}"
@@ -591,7 +605,7 @@ def main (args : List String) : IO UInt32 := do
   if dump == some "values" then
     for n in dis do IO.println s!"VALUES\t{" ".intercalate n}"
   let unf := Core.unfixedIn dk
-  let pre := objs.toList.flatMap (Core.ruleOfD ds as dk objs.toList)
+  let pre := objs.toList.flatMap (Core.ruleOfD nm as dk jr)
   let left := pre.filter fun r => r.legs.any fun l => l.neg && (unf.contains l.ft || pre.any (·.head == l.ft))
   IO.println (s!"join rules left out for denying a fact type a sentence declares derived or a rule derives: " ++
     s!"{left.length}")
@@ -633,16 +647,16 @@ def main (args : List String) : IO UInt32 := do
   if dump == some "heads" then
     for o in drs do
       match o with
-      | .drule _ c _ => if (Core.Join.jruleOf objs.toList o).isSome then
-          IO.println s!"HEAD\t{Core.derivedOnlyD ds as dk c.r}\t{c.r.words}"
+      | .drule _ c _ => if (jr o).isSome then
+          IO.println s!"HEAD\t{Core.derivedOnlyD nm as dk c.r}\t{c.r.words}"
       | _ => pure ()
   if dump == some "joins" then
     for (s, o) in said do
       match o with
       | .drule _ c as =>
-        if (Core.Join.jruleOf objs.toList o).isNone then
+        if (jr o).isNone then
           let miss := (c :: as.map (·.2)).filter fun a =>
-            (Core.Join.subAtom objs.toList a).isNone && (Core.Join.resolve objs.toList a.r).isNone
+            (Core.Join.subAtomIn sp a).isNone && (res a.r).isNone
           IO.println s!"JOIN\t{s}\t[{" | ".intercalate (miss.map fun a => " ".intercalate a.r.words)}]"
       | _ => pure ()
   IO.println s!"bound rules as joins: {js.length} of {drs.length} (the rest name a reading no fact type declares); {jok.length} said and safe, {neg.length} with a denied leg, {(js.filter (·.1)).length} iff"
