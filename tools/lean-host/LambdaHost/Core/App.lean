@@ -157,27 +157,28 @@ and of the grants (Join.derive, mayRead, linksSpec). Theorem 2's labels are Lamb
 population the app commits.
 
 The schemas the core compiles are those of binary fact types, uniqueness constraints over fact types of any arity,
-mandatory constraints, derivation rules, each a join of said and denied legs and comparisons between values that derives
-a binary fact type, and membership tests, joins over fact types of any arity that derive nothing, read over the
-population beside the literal relations the schema states (Core.Readings says which sentences give them). In CSDP's
-terms, those are part of what its first six steps give: elementary fact types of two roles, internal uniqueness
-constraints of any arity and simple mandatory constraints, logical derivations of the shapes Core.Readings lists, and
-the subset and equality constraints of those shapes whose consequent's fact type is declared asserted only. Step 3's
-arithmetic derivations, external uniqueness, disjunctive mandatory and any deontic constraint are outside the fragment,
-as are object types, value types' data types and reference schemes, fact types of other than two roles, short of what a
-test reads and a uniqueness constraint spans, and objectified ones, and state machines, which the app reads off the
-population, and so are step 6's exclusion and subtype constraints, its value constraints, short of the literal relation
-each states and the test of each role of an asserted binary fact type its noun plays, where a noun's value sentences
-list a value and all list the same values, and step 7, short of the uniqueness or mandatory Core.Readings says a
-frequency constraint implies.
-Those schemas' rules meet the second and third of Lemma 1's hypotheses by construction: they compare values, a total
-operation, and introduce none, so closing stays among Lemma 1's candidates. The first, stratification, is asked as the
-denial condition, a stricter one, because closing runs every rule at once: in an accepted schema every denied leg of a
-rule is over a fact type no rule derives (Join.DeniedFixed), which makes the negation stratified, while a membership
-test, checked on the closed population, may deny a derived fact type. The condition is a restriction over the schema
-population's facts that the mu answers (Corollary 1): the reader, readC?, refuses a schema population whose schema fails
-it, admission refuses an extension whose extended rules fail it, and schemaOf keeps it by keeping no rule that would
-fail it. So closing is Lemma 1's least model of the rules above the population.
+external uniqueness constraints over binary fact types joined on one role, mandatory constraints, derivation rules, each
+a join of said and denied legs and comparisons between values that derives a binary fact type, and membership tests,
+joins over fact types of any arity that derive nothing, read over the population beside the literal relations the schema
+states (Core.Readings says which sentences give them). In CSDP's terms, those are part of what its first six steps give:
+elementary fact types of two roles, internal uniqueness constraints of any arity, external uniqueness constraints over
+binary fact types joined on their head noun's role and simple mandatory constraints, logical derivations of the shapes
+Core.Readings lists, and the subset and equality constraints of those shapes whose consequent's fact type is declared
+asserted only. Step 3's arithmetic derivations, external uniqueness constraints of other shapes, disjunctive mandatory
+and any deontic constraint are outside the fragment, as are object types, value types' data types and reference schemes,
+fact types of other than two roles, short of what a test reads and a uniqueness constraint spans, and objectified ones,
+and state machines, which the app reads off the population, and so are step 6's exclusion and subtype constraints, its
+value constraints, short of the literal relation each states and the test of each role of an asserted binary fact type
+its noun plays, where a noun's value sentences list a value and all list the same values, and step 7, short of the
+uniqueness or mandatory Core.Readings says a frequency constraint implies. Those schemas' rules meet the second and
+third of Lemma 1's hypotheses by construction: they compare values, a total operation, and introduce none, so closing
+stays among Lemma 1's candidates. The first, stratification, is asked as the denial condition, a stricter one, because
+closing runs every rule at once: in an accepted schema every denied leg of a rule is over a fact type no rule derives
+(Join.DeniedFixed), which makes the negation stratified, while a membership test, checked on the closed population, may
+deny a derived fact type. The condition is a restriction over the schema population's facts that the mu answers
+(Corollary 1): the reader, readC?, refuses a schema population whose schema fails it, admission refuses an extension
+whose extended rules fail it, and schemaOf keeps it by keeping no rule that would fail it. So closing is Lemma 1's least
+model of the rules above the population.
 
 What is stated here of a result is not always all of it:
   CSDP itself, the procedure and the metamodel's machine that runs it, is not stated: the part is stated of the readings
@@ -189,20 +190,21 @@ What is stated here of a result is not always all of it:
     than two roles; and a sentence outside the families the core compiles, a deontic one among them, gives the schema
     nothing (Core.Readings).
   Definition 2's two families are stated of any population, with Definition 6's violations of each (ConstraintFamilies),
-    and the uniqueness and mandatory constraints are shown to be counts; that every other constraint of Definition 2 is
-    one of them, the paper's claim, is not stated. Some are not one test of the shapes stated: an antisymmetric ring
-    constraint needs values that differ, which no comparison says where two distinct values compare equal (`1` and
-    `1.0`), a range of decimal values has no finite literal relation, an acyclic ring constraint reads a derived path
-    population, and an external uniqueness is a count over a join. A denied leg reads a fact's absence as its falsity,
-    Definition 3's closed world. The schema the readings give holds as tests the subset and equality constraints of the
-    shapes Core.Readings lists whose consequent's fact type is declared asserted only, and the value constraints' tests
-    of the roles of asserted binary fact types, of nouns whose value sentences list a value and agree, the tests of the
-    irreflexive, asymmetric, symmetric, intransitive, transitive and reflexive ring constraints said in a binary reading
-    of one noun that names a fact type, which answer no fact exactly where the constraint holds as Halpin states it
-    (mem_ringTests, ringHolds_iff, ringViol_inverse), and no other membership test a sentence states (schemaOf,
-    mem_tests), and a schema's create checks its tests over the population beside the literal relations its value
-    constraints state, the population's facts of those relations' fact types not read (mem_lits, mem_valTest, withLits);
-    no other count is checked, and Definition 6's deontic reading, a violation that warns and commits, is not stated.
+    and the uniqueness constraints, an external one over the rows of its join, and the mandatory constraints are shown
+    to be counts; that every other constraint of Definition 2 is one of them, the paper's claim, is not stated. Some are
+    not one test of the shapes stated: an antisymmetric ring constraint needs values that differ, which no comparison
+    says where two distinct values compare equal (`1` and `1.0`), a range of decimal values has no finite literal
+    relation, and an acyclic ring constraint reads a derived path population. A denied leg reads a fact's absence as its
+    falsity, Definition 3's closed world. The schema the readings give holds as tests the subset and equality
+    constraints of the shapes Core.Readings lists whose consequent's fact type is declared asserted only, and the value
+    constraints' tests of the roles of asserted binary fact types, of nouns whose value sentences list a value and
+    agree, the tests of the irreflexive, asymmetric, symmetric, intransitive, transitive and reflexive ring constraints
+    said in a binary reading of one noun that names a fact type, which answer no fact exactly where the constraint holds
+    as Halpin states it (mem_ringTests, ringHolds_iff, ringViol_inverse), and no other membership test a sentence states
+    (schemaOf, mem_tests), and a schema's create checks its tests over the population beside the literal relations its
+    value constraints state, the population's facts of those relations' fact types not read (mem_lits, mem_valTest,
+    withLits); no other count is checked, and Definition 6's deontic reading, a violation that warns and commits, is not
+    stated.
   Corollary 1 is stated of the denial condition, which is stricter than stratification: a schema whose rules deny a fact
     type a rule of a lower stratum derives is stratified, and refused, since closing every rule at once need not give
     its stratified model; Lemma 1 over strata of any number is LambdaHost.Finiteness's.
