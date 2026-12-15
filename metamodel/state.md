@@ -381,7 +381,7 @@ Predicate 'decide:moore_mealy' has Symbol Name 'decide:moore_mealy'.
 
 * Status is effective initial in State Machine Definition if that Status is rooted in that State Machine Definition and no Status is initial in that State Machine Definition.
 
-* Status is leaf initial in State Machine Definition1 if that Status is effective initial in that State Machine Definition1 and it is not true that that Status has some sub-machine State Machine Definition2.
+* Status is leaf initial in State Machine Definition1 if that Status is effective initial in that State Machine Definition1 and it is not true that that Status has sub-machine some State Machine Definition2.
 
 * Status1 is leaf initial in State Machine Definition1 if some Status2 is effective initial in that State Machine Definition1 and that Status2 has sub-machine some State Machine Definition2 and that Status1 is leaf initial in that State Machine Definition2.
 <!-- residue fix: the effective-initial rules

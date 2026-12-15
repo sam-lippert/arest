@@ -2147,8 +2147,8 @@ Constraint Span has Value Range.
      is in: the rule `H iff P and it is not true that Q` is provided by a
      constraint whose antecedent spans P's roles and Q's, Q's entry role
      negated. A Position only the negated step's roles take is quantified
-     inside the negation (their Existential Placement rule), so `it is not
-     true that that Status has some sub-machine State Machine Definition2`
+     inside the negation (their Existential Placement rule), so
+     `it is not true that that Status has sub-machine some State Machine Definition2`
      needs no second Status. A negation over more than one fact type is read
      through a derived fact type, first derived and then negated, as the same
      paper does for a negated conjunction. -->
