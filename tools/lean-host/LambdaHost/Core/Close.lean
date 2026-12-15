@@ -717,7 +717,19 @@ theorem validSpec_same (S : CSchema) {A B : List Fact} (h : Same A B) : validSpe
       S.tests.all fun q => (Join.derive (withLits S.lits B) q).isEmpty :=
     Bool.eq_iff_iff.mpr (by simp only [List.all_eq_true]; exact ⟨fun h' q hq => (ht q hq) ▸ h' q hq,
       fun h' q hq => (ht q hq).symm ▸ h' q hq⟩)
-  simp only [validSpec, e1, e2, e3]
+  have hx : ∀ x ∈ S.xucs, (ucSpec (Join.derive A x) x.head (xucKs x)).isEmpty =
+      (ucSpec (Join.derive B x) x.head (xucKs x)).isEmpty := by
+    intro x _
+    have hs := derive_same (P := A) (Q := B) h x
+    apply Bool.eq_iff_iff.mpr
+    rw [ucSpec_nil, ucSpec_nil]
+    exact ⟨fun hA r hr r' hr' => hA r ((hs (x.head, r)).mpr hr) r' ((hs (x.head, r')).mpr hr'),
+      fun hB r hr r' hr' => hB r ((hs (x.head, r)).mp hr) r' ((hs (x.head, r')).mp hr')⟩
+  have e4 : (S.xucs.all fun x => (ucSpec (Join.derive A x) x.head (xucKs x)).isEmpty) =
+      S.xucs.all fun x => (ucSpec (Join.derive B x) x.head (xucKs x)).isEmpty :=
+    Bool.eq_iff_iff.mpr (by simp only [List.all_eq_true]; exact ⟨fun h' x hx' => (hx x hx') ▸ h' x hx',
+      fun h' x hx' => (hx x hx').symm ▸ h' x hx'⟩)
+  simp only [validSpec, e1, e2, e3, e4]
 
 /-- Closing stops at its first closed population: any two numbers of rounds that close s give the same population. -/
 theorem closeN_closed_eq (R : List Join.JRule) : ∀ k m s, (newSpec R (closeN R k s)).isEmpty = true →

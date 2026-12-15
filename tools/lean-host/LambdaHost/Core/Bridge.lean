@@ -25,7 +25,8 @@ bridge_pure) and, under DedupSpec, for any form whose run applies dedup only to 
 (compileUC_noDedup, compileMC_noDedup, compileJR_noDedup, incUC_noDedup), so their theorems hold under the mu outright
 (compileUC_mu, incUC_mu). A uniqueness constraint's verdict applies dedup to its fact type's facts and to their keys,
 neither longer than that fact type's facts (verdict_fits, ucv_fits), and validation is the verdicts with the mandatory
-checks and the membership tests' joins, which apply none (compileJR_noDedup), so it applies dedup only to lists shorter
+checks, the membership tests' joins and the external uniqueness verdicts, which apply none (compileJR_noDedup,
+xucVF_noDedup), so it applies dedup only to lists shorter
 than 2^63 - 1 wherever each fact type a uniqueness constraint spans holds fewer facts than that (VerdictsFit,
 valid_fits). So create by n rounds holds under DedupSpec where VerdictsFit holds of the population the rounds derive, a
 derived fact counted once for each way each round derives it (create_fits, create_mu), and create by closing holds where
@@ -982,6 +983,15 @@ theorem holdRowsF_noDedup (ft : String) (ks : List Nat) : (holdRowsF ft ks).uses
 theorem ucViolF_noDedup (ft : String) (ks : List Nat) : (ucViolF ft ks).usesDedup = false := by
   simp [ucViolF, pairsF, Form.usesDedup, testF_noDedup, holdRowsF_noDedup]
 
+/-- An external uniqueness's violations apply no dedup: its join applies none, and neither do the pairs it asks of
+the join's rows. -/
+theorem xucViolF_noDedup (x : Join.JRule) : (xucViolF x).usesDedup = false := by
+  simp [xucViolF, Form.usesDedup, ucViolF_noDedup, JoinForm.compileJR_noDedup x]
+
+/-- An external uniqueness's verdict applies no dedup. -/
+theorem xucVF_noDedup (x : Join.JRule) : (xucVF x).usesDedup = false := by
+  simp [xucVF, Form.usesDedup, xucViolF_noDedup x]
+
 /-- A uniqueness constraint's verdict at any arity applies dedup where compileUCv does over the facts of its type that
 hold every position it spans, and those are no more than the fact type has. -/
 theorem ucVF_fits (P : List Fact) (ft : String) (ks : List Nat) (hR : (ofType P ft).length < 2 ^ 63 - 1) :
@@ -1025,14 +1035,17 @@ only to lists shorter than 2^63 - 1 where each such fact type holds fewer facts 
 theorem valid_fits (S : CSchema) (P : List Fact) (hR : VerdictsFit S P) : Fits (validF S) (popObj P) := by
   apply fits_andAll
   intro f hf
-  rcases List.mem_append.mp hf with hum | ht
-  · rcases List.mem_append.mp hum with hu | hm
-    · obtain ⟨u, hmem, rfl⟩ := List.mem_map.mp hu
-      exact ucVF_fits P u.1 u.2 (hR u hmem)
-    · obtain ⟨m, _, rfl⟩ := List.mem_map.mp hm
-      exact fits_pure _ (by simp [Form.usesDedup, compileMC_noDedup]) _
-  · obtain ⟨q, _, rfl⟩ := List.mem_map.mp ht
-    exact fits_pure _ (by simp [Form.usesDedup, overLits_noDedup S q (JoinForm.compileJR_noDedup q)]) _
+  rcases List.mem_append.mp hf with humt | hx
+  · rcases List.mem_append.mp humt with hum | ht
+    · rcases List.mem_append.mp hum with hu | hm
+      · obtain ⟨u, hmem, rfl⟩ := List.mem_map.mp hu
+        exact ucVF_fits P u.1 u.2 (hR u hmem)
+      · obtain ⟨m, _, rfl⟩ := List.mem_map.mp hm
+        exact fits_pure _ (by simp [Form.usesDedup, compileMC_noDedup]) _
+    · obtain ⟨q, _, rfl⟩ := List.mem_map.mp ht
+      exact fits_pure _ (by simp [Form.usesDedup, overLits_noDedup S q (JoinForm.compileJR_noDedup q)]) _
+  · obtain ⟨x, _, rfl⟩ := List.mem_map.mp hx
+    exact fits_pure _ (xucVF_noDedup x) _
 
 /-- create applies dedup only in validation, over the population the rounds derive. -/
 theorem create_fits (S : CSchema) (hS : WF S) (n : Nat) (P I : List Fact)

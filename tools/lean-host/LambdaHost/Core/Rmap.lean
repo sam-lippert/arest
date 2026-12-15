@@ -507,7 +507,7 @@ theorem uc_of_valid_ks {S : CSchema} {M : List Fact} {u : String × List Nat} (h
     (h : u ∈ S.ucs) : (ucSpec M u.1 u.2).isEmpty = true := by
   unfold validSpec at hv
   simp only [Bool.and_eq_true, List.all_eq_true] at hv
-  exact hv.1.1 _ h
+  exact hv.1.1.1 _ h
 
 theorem filterMap_getElem_eq {l l' : List String} :
     ∀ {ks : List Nat}, (∀ i ∈ ks, i < l.length) → (∀ i ∈ ks, i < l'.length) →

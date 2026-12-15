@@ -10,7 +10,9 @@ answering every violating pair is quadratic), each mandatory constraint by wheth
 membership test by whether its join answers no binding over the population beside the schema's literal relations, the
 facts the schema states itself (a value constraint's possible values), which a round neither derives nor stores and a
 test reads in place of the population's facts of their fact types, so a population or an input holding such facts does
-not add to a relation (withLits). Where every check passes it commits ⟨P'', T⟩, and otherwise answers ⟨P, F⟩, the state
+not add to a relation (withLits), and each external uniqueness by whether no two rows of its join that agree on every
+value differ (xucVF_correct), the pairs asked of the join's rows without dedup, quadratic in those rows. Where every
+check passes it commits ⟨P'', T⟩, and otherwise answers ⟨P, F⟩, the state
 as it was.
 Each stage is a form, and the whole command is one form (createF). The app runs create with closing in place of n rounds
 (Core.Close: createWV), which adds each derived fact once, in the round that first derives it, where n rounds hold a
@@ -30,6 +32,7 @@ schema's would (derive_litsFor).
 Proved.
   step_correct: a derivation round as a form is the population followed by every rule's derived facts.
   iter_correct: n rounds as a form are n rounds of the specification.
+  xucVF_correct: an external uniqueness's verdict is whether its join's rows offend no uniqueness over their values.
   valid_correct: validity as a form is whether every constraint's violations are empty, each uniqueness constraint
     asked by its verdict.
   prep_correct: the rounds as a form, over the population and the input joined, beside the population as it was.
@@ -42,13 +45,16 @@ namespace Core
 constraints ⟨played roles, fact type, position⟩, over binary fact types, its rules, its membership tests, each a join
 whose answers are the bindings that offend it (Definition 6's violations), its consequent the binding reported, and its
 literal relations, the facts it states itself, which its tests read beside the population: constants entering as literal
-relations, as a value constraint's possible values do. -/
+relations, as a value constraint's possible values do; and its external uniqueness constraints, each a join whose rows
+are an entity and the values it is joined to, of which no two rows of different entities hold the same values
+(Halpin's external uniqueness over the roles of fact types joined on the role none of them spans). -/
 structure CSchema where
   ucs : List (String × List Nat)
   mcs : List (List (String × Nat) × String × Nat)
   rules : List Join.JRule
   tests : List Join.JRule := []
   lits : List Fact := []
+  xucs : List Join.JRule := []
 
 /-- Every fact of a fact type in B has two values; a fact of any other type has as many as it has. -/
 def BinOn (B : List String) (P : List Fact) : Prop := ∀ f ∈ P, f.1 ∈ B → f.2.length = 2
@@ -67,12 +73,13 @@ a round of forms runs. -/
 def WF (S : CSchema) : Prop :=
   (∀ m ∈ S.mcs, (∀ fp ∈ m.1, fp.2 < 2) ∧ m.2.2 < 2) ∧ RulesWF S.rules
 
-/-- Every rule and membership test lists its said legs first (Join.saidFirst), the order a schema population's joins
-are read in, and every test's said legs bind each variable its consequent or a comparison reads, so the bindings it
-answers are Definition 6's violations (Core.Families: mem_denialViol). -/
+/-- Every rule, membership test and external uniqueness lists its said legs first (Join.saidFirst), the order a
+schema population's joins are read in, and every test's said legs bind each variable its consequent or a comparison
+reads, so the bindings it answers are Definition 6's violations (Core.Families: mem_denialViol). -/
 def JoinsWF (S : CSchema) : Prop :=
   (∀ r ∈ S.rules, Join.saidFirst r.legs = r.legs) ∧
-    ∀ q ∈ S.tests, Join.saidFirst q.legs = q.legs ∧ Join.Safe { q with legs := q.legs.filter (!·.neg) }
+    (∀ q ∈ S.tests, Join.saidFirst q.legs = q.legs ∧ Join.Safe { q with legs := q.legs.filter (!·.neg) }) ∧
+      ∀ x ∈ S.xucs, Join.saidFirst x.legs = x.legs
 
 /-! ## The specification -/
 
@@ -90,11 +97,16 @@ theorem mem_withLits {L P : List Fact} {f : Fact} :
 
 theorem withLits_nil (P : List Fact) : withLits [] P = P := by simp [withLits]
 
-/-- Valid: no uniqueness or mandatory constraint has a violation, and no membership test's join answers a binding over
-the population beside the schema's literal relations (withLits). -/
+/-- The positions an external uniqueness spans over its join's rows: every one but the first, the entity's. -/
+def xucKs (x : Join.JRule) : List Nat := (List.range x.out.length).tail
+
+/-- Valid: no uniqueness or mandatory constraint has a violation, no membership test's join answers a binding over the
+population beside the schema's literal relations (withLits), and no external uniqueness's join answers two rows that
+differ and agree on every value. -/
 def validSpec (S : CSchema) (P : List Fact) : Bool :=
   S.ucs.all (fun u => (ucSpec P u.1 u.2).isEmpty) && S.mcs.all (fun m => (mcSpec P m.1 m.2.1 m.2.2).isEmpty) &&
-    S.tests.all fun q => (Join.derive (withLits S.lits P) q).isEmpty
+    (S.tests.all fun q => (Join.derive (withLits S.lits P) q).isEmpty) &&
+      S.xucs.all fun x => (ucSpec (Join.derive P x) x.head (xucKs x)).isEmpty
 
 /-- What create answers: the derived population and T, or the population as it was and F. -/
 def createSpec (S : CSchema) (n : Nat) (P I : List Fact) : Obj :=
@@ -127,12 +139,34 @@ def overLits (S : CSchema) (q : Join.JRule) (f : Form) : Form :=
   if (litsFor S q).isEmpty then f
   else .comp f (.comp (.prim "concat") (.pair (dropLitsF (litKeys (litsFor S q))) (.const (popObj (litsFor S q)))))
 
-/-- Validation: each uniqueness constraint's verdict at any arity, each mandatory constraint answering no violation, and
-each membership test answering no binding over the population beside the literal relations (withLits). -/
+/-- An external uniqueness's violations: the pairs of rows of its join that differ and agree on every value, asked of
+the rows the join answers (JoinForm.compileJR), applying no dedup, so in applications quadratic in those rows. -/
+def xucViolF (x : Join.JRule) : Form := .comp (ucViolF x.head (xucKs x)) (JoinForm.compileJR x)
+
+/-- An external uniqueness's violations as a form are the pairs of its join's rows that offend a uniqueness over their
+values, over any population. -/
+theorem xucViolF_correct (P : List Fact) (x : Join.JRule) :
+    evF (xucViolF x) (popObj P) = some (.q ((ucSpec (Join.derive P x) x.head (xucKs x)).map pairObj)) := by
+  have hj : evF (JoinForm.compileJR x) (popObj P) = some (popObj (Join.derive P x)) := JoinForm.compileJR_correct P x
+  rw [xucViolF, evF_comp, hj, Option.bind_some, ucViolF_correct]
+
+/-- An external uniqueness's verdict: whether its violations are none. -/
+def xucVF (x : Join.JRule) : Form := .comp (.prim "null") (xucViolF x)
+
+/-- An external uniqueness's verdict is whether its join's rows offend no uniqueness over their values, over any
+population. -/
+theorem xucVF_correct (P : List Fact) (x : Join.JRule) :
+    evF (xucVF x) (popObj P) = some (tv (ucSpec (Join.derive P x) x.head (xucKs x)).isEmpty) := by
+  rw [xucVF, evF_comp, xucViolF_correct, Option.bind_some, evF_prim, prim_null]
+  simp
+
+/-- Validation: each uniqueness constraint's verdict at any arity, each mandatory constraint answering no violation,
+each membership test answering no binding over the population beside the literal relations (withLits), and each external
+uniqueness's verdict. -/
 def validF (S : CSchema) : Form :=
   andAllF ((S.ucs.map fun u => ucVF u.1 u.2) ++
     (S.mcs.map fun m => Form.comp (.prim "null") (compileMC m.1 m.2.1 m.2.2)) ++
-      S.tests.map fun q => Form.comp (.prim "null") (overLits S q (JoinForm.compileJR q)))
+      (S.tests.map fun q => Form.comp (.prim "null") (overLits S q (JoinForm.compileJR q))) ++ S.xucs.map xucVF)
 
 def createF (S : CSchema) (n : Nat) : Form :=
   .comp (.cond (.comp (validF S) (.sel 1)) (.pair (.sel 1) (.const T)) (.pair (.sel 2) (.const F)))
@@ -359,23 +393,27 @@ theorem valid_correct (S : CSchema) (hS : WF S) (P : List Fact) (h : BinOn S.bin
     ((S.ucs.map fun u => (ucVF u.1 u.2, (ucSpec P u.1 u.2).isEmpty)) ++
       (S.mcs.map fun m => (Form.comp (.prim "null") (compileMC m.1 m.2.1 m.2.2), (mcSpec P m.1 m.2.1 m.2.2).isEmpty)) ++
         (S.tests.map fun q => (Form.comp (.prim "null") (overLits S q (JoinForm.compileJR q)),
-          (Join.derive (withLits S.lits P) q).isEmpty)))
+          (Join.derive (withLits S.lits P) q).isEmpty)) ++
+          (S.xucs.map fun x => (xucVF x, (ucSpec (Join.derive P x) x.head (xucKs x)).isEmpty)))
     (by
       intro fb hfb
-      rcases List.mem_append.mp hfb with hum | ht
-      · rcases List.mem_append.mp hum with hu | hm
-        · obtain ⟨u, -, rfl⟩ := List.mem_map.mp hu
-          exact ucVF_correct P u.1 u.2
-        · obtain ⟨m, hm', rfl⟩ := List.mem_map.mp hm
-          have hw := hS.1 m hm'
-          rw [evF_comp, compileMC_correct P m.1 m.2.1 m.2.2
-            (fun fp hfp => binOn_arity h (mc_role_binFTs hm' hfp) _ (hw.1 fp hfp))
-            (binOn_arity h (mc_binFTs hm') _ hw.2), Option.bind_some, evF_prim, prim_null]
+      rcases List.mem_append.mp hfb with humt | hx
+      · rcases List.mem_append.mp humt with hum | ht
+        · rcases List.mem_append.mp hum with hu | hm
+          · obtain ⟨u, -, rfl⟩ := List.mem_map.mp hu
+            exact ucVF_correct P u.1 u.2
+          · obtain ⟨m, hm', rfl⟩ := List.mem_map.mp hm
+            have hw := hS.1 m hm'
+            rw [evF_comp, compileMC_correct P m.1 m.2.1 m.2.2
+              (fun fp hfp => binOn_arity h (mc_role_binFTs hm' hfp) _ (hw.1 fp hfp))
+              (binOn_arity h (mc_binFTs hm') _ hw.2), Option.bind_some, evF_prim, prim_null]
+            simp
+        · obtain ⟨q, _, rfl⟩ := List.mem_map.mp ht
+          rw [evF_comp, overLits_correct, JoinForm.compileJR_correct (withLits (litsFor S q) P) q, derive_litsFor,
+            Option.bind_some, evF_prim, prim_null]
           simp
-      · obtain ⟨q, _, rfl⟩ := List.mem_map.mp ht
-        rw [evF_comp, overLits_correct, JoinForm.compileJR_correct (withLits (litsFor S q) P) q, derive_litsFor,
-          Option.bind_some, evF_prim, prim_null]
-        simp)
+      · obtain ⟨x, -, rfl⟩ := List.mem_map.mp hx
+        exact xucVF_correct P x)
   simp only [List.map_append, List.map_map] at ha
   rw [validF]
   have e1 : (Prod.fst ∘ fun u : String × List Nat => (ucVF u.1 u.2, (ucSpec P u.1 u.2).isEmpty)) =
@@ -386,7 +424,9 @@ theorem valid_correct (S : CSchema) (hS : WF S) (P : List Fact) (h : BinOn S.bin
   have e3 : (Prod.fst ∘ fun q : Join.JRule => (Form.comp (.prim "null") (overLits S q (JoinForm.compileJR q)),
       (Join.derive (withLits S.lits P) q).isEmpty)) =
       fun q => Form.comp (.prim "null") (overLits S q (JoinForm.compileJR q)) := rfl
-  rw [e1, e2, e3] at ha
+  have e4 : (Prod.fst ∘ fun x : Join.JRule => (xucVF x, (ucSpec (Join.derive P x) x.head (xucKs x)).isEmpty)) =
+      xucVF := rfl
+  rw [e1, e2, e3, e4] at ha
   rw [ha, validSpec]
   simp [List.all_append, List.all_map, Function.comp_def, Bool.and_assoc]
 

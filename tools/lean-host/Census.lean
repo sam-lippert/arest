@@ -11,7 +11,10 @@ adjective to the noun after it; a word of hyphens alone stays whole.
   lake exe readings-census <dir or file>...
   CENSUS_DUMP=<shape> ...         also prints each refused sentence of that shape, as a DUMP line
   CENSUS_DUMP=all ...             also prints every refused sentence
-  CENSUS_DUMP=foreach ...         also prints each For-each sentence whose reading names no fact type
+  CENSUS_DUMP=foreach ...         also prints each For-each sentence whose reading names no fact type and that says
+                                  no external uniqueness, as a FOREACH line
+  CENSUS_DUMP=xucs ...            also prints each external uniqueness: its join's name and the fact type of each leg,
+                                  as an XUC line
   CENSUS_DUMP=joins ...           also prints each bound rule that does not compile to a join, with the readings in it
                                   no fact type declares, as a JOIN line
   CENSUS_DUMP=lambda ...          also prints each compiled rule's emitted form (Core.JoinForm.compileJR) as lambda
@@ -435,7 +438,8 @@ def main (args : List String) : IO UInt32 := do
   IO.println "\nrefused, by shape (an example of each):"
   for (k, n, e) in bad.toList.toArray.qsort (fun a b => a.2.1 > b.2.1) do
     IO.println s!"  {n}\t{k}\n\t\t{e.take 160}"
-  IO.println (s!"\ncompiled by the core: {sch.ucs.length} uniqueness, {sch.mcs.length} mandatory, " ++
+  IO.println (s!"\ncompiled by the core: {sch.ucs.length} uniqueness, {sch.xucs.length} external uniqueness, " ++
+    s!"{sch.mcs.length} mandatory, " ++
     s!"{sch.rules.length} join rules, {sch.tests.length} membership tests, {sch.lits.length} literal facts")
   let ar := (Core.declared objs.toList).eraseDups.map fun r => r.mids.length + 1
   IO.println s!"declared fact types by arity: {(List.range 6).map fun k => (k, (ar.filter (· == k)).length)}, more {(ar.filter (· > 5)).length}"
@@ -495,11 +499,17 @@ def main (args : List String) : IO UInt32 := do
     | _ => none
   let feNamed := fes.filter fun sa => (Core.resolveIn ds as sa.2.r).isSome
   let feBin := feNamed.filter fun sa => sa.2.ts.length == 2
+  let external (a : Verbalization.Atom) : Bool := !(Core.xucOfIn (Core.resolveIn ds as) (.forEach [] [] a)).isEmpty
+  let feExt := fes.filter fun sa => external sa.2
   IO.println (s!"For-each sentences naming a fact type: {feNamed.length} of {fes.length}, " ++
-    s!"{feBin.length} binary and {feNamed.length - feBin.length} of more roles")
+    s!"{feBin.length} binary and {feNamed.length - feBin.length} of more roles; " ++
+    s!"{feExt.length} more an external uniqueness over binary fact types each names")
   if dump == some "foreach" then
     for (s, a) in fes do
-      if (Core.resolveIn ds as a.r).isNone then IO.println s!"FOREACH\t{s}"
+      if (Core.resolveIn ds as a.r).isNone && !external a then IO.println s!"FOREACH\t{s}"
+  if dump == some "xucs" then
+    for x in sch.xucs do
+      IO.println s!"XUC\t{x.head}\t{x.legs.map (·.ft)}"
   let fts := Id.run do
     let mut seen : Std.HashSet Verbalization.BReading := {}
     let mut out : Array (String × List Words) := #[]

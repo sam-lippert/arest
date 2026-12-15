@@ -143,7 +143,8 @@ starts from), validation, each component of the representation and what a rule d
 a transformation (Corollary 4), and the denial condition over a schema's description (Corollary 1). That the text
 Core.Emit writes reads back as the forms' objects, and that the other hosts evaluate as the mu does, is held by
 generated tests (Core.Emit), not proved. Validation asks each uniqueness constraint's verdict, in applications linear in
-the population in Core.Cost's count, which counts a dedup as one application (Core.UCv), and the verdict applies
+the population in Core.Cost's count, which counts a dedup as one application (Core.UCv), and each external uniqueness's,
+the pairs of its join's rows, quadratic in those rows and applying no dedup; a uniqueness constraint's verdict applies
 lambda/base's theta:dedup, which answers as the core's dedup does on every list of fewer than 2^63 - 1 members and
 answers nothing on a list of 2^63 - 1 members or more (Core.DedupRuns): so what the mu answers of create and validation
 is stated where each fact type a uniqueness constraint spans holds fewer than 2^63 - 1 facts of the population validated
@@ -357,36 +358,39 @@ type, on the role its reading's first role is, for each combination sentence who
 whose nouns are the reading's, on both roles, and whose reading of three roles or more names one, on the roles its nouns
 name, each one role of the reading (combOf), and for each For-each sentence with such a quantifier whose reading names a
 fact type, over a binary reading on the role of it whose noun the sentence says after "that" (roleAt), and over a
-reading of three roles or more on every role but the one it says with the quantifier (freeOf, butOne), and a mandatory
-for each mandatory sentence, its quantifier exactly one, at least one, some or a frequency whose least is one or more
-(mandQ_iff), whose reading names a fact type and whose noun plays a role of an asserted binary fact type, on the role
-its reading's first role is, and for each For-each sentence with such a quantifier, or "some", over a binary reading
-that names a fact type, whose noun said after "that" plays one, on that noun's role, each obliging each object that
-plays a role the asserted binary fact types give its noun (mem_ucs, mem_mcs, mem_played); of the rules the sentences
-compile to, a chained rule for each rule over bare nouns as above and the join of each bound rule that compiles, whose
-consequent's fact type is declared derived only, a sentence declaring it declaring it derived and none asserted
-(derivedOnly_iff, derivedOnlyIn_iff), and whose join the core's round runs, its consequent binary and no leg over an
-object type's population (roundJoin_iff, mem_ruleOf), it holds those none of whose denied fact types a sentence declares
-derived or a compiled rule derives (mem_rules, mem_unfixed); of each bound rule that compiles whose consequent's fact
-type is declared asserted only, a sentence declaring it declaring it asserted and none derived (assertedOnly_iff,
-assertedOnlyIn_iff), and neither whose consequent nor any of whose legs is over an object type's population
-(factLegs_iff), it holds the test where the core checks it, each variable of its comparisons one a said leg binds and no
-two of the legs the test denies, the rule's denied legs and its consequent (deniedLegs), sharing a variable no said leg
-binds (testable_iff, mem_saidVars); the test, of a join that lists its said legs first as a bound rule's does
-(jruleOf_saidFirst), answers each binding of its said legs' variables under which its said antecedents are facts, no
-assignment agreeing with it makes a denied antecedent or the consequent a fact, and its comparisons hold (mem_testOfJ);
-and of an equality it holds its converse's tests besides, where no two legs share a variable the consequent does not
-hold and every variable of its comparisons is the consequent's, the consequent said with each leg in the opposite
-polarity and with each comparison's complement (mem_converseTests, mem_tests); of each value constraint that lists a
-value and whose noun's value sentences all list the same values (agreed_iff) it holds a literal relation named by the
-noun, one fact of it for each value (valKey, mem_lits), and a test of each role an asserted binary fact type gives
-the noun, which answers each fact of two values of the fact type whose value at the role is no fact of the relation
-(mem_valTest, mem_played); of each irreflexive, asymmetric, symmetric, intransitive, transitive or reflexive ring
-sentence said in a binary reading that has one noun at both roles and names a fact type, it holds the tests of its
-kind over that fact type (mem_tests), which answer the facts at issue the kind says, each a fact it forbids, which
-holds, or one it requires, which does not (ringViol, mem_ringTests), none exactly where the constraint holds as
-Halpin states it (ringHolds, ringHolds_iff), and the same constraint where it is said in the inverse reading, whose
-placement reads a fact's two values swapped (ringViol_inverse, inverseOf_alt); of an acyclic or antisymmetric one,
+reading of three roles or more on every role but the one it says with the quantifier (freeOf, butOne), an external
+uniqueness for each For-each sentence with such a quantifier on its reading's first role whose reading names no fact
+type and splits at each "and" into binary readings that each name one (splitAnd, xucLegs), the join of those fact types
+on that role, which holds exactly where no two of its rows that agree on every joined value differ in the object they
+join (mem_xucs, xucs_shape, xuc_holds), and a mandatory for each mandatory sentence, its quantifier exactly one, at
+least one, some or a frequency whose least is one or more (mandQ_iff), whose reading names a fact type and whose noun
+plays a role of an asserted binary fact type, on the role its reading's first role is, and for each For-each sentence
+with such a quantifier, or "some", over a binary reading that names a fact type, whose noun said after "that" plays one,
+on that noun's role, each obliging each object that plays a role the asserted binary fact types give its noun (mem_ucs,
+mem_mcs, mem_played); of the rules the sentences compile to, a chained rule for each rule over bare nouns as above and
+the join of each bound rule that compiles, whose consequent's fact type is declared derived only, a sentence declaring
+it declaring it derived and none asserted (derivedOnly_iff, derivedOnlyIn_iff), and whose join the core's round runs,
+its consequent binary and no leg over an object type's population (roundJoin_iff, mem_ruleOf), it holds those none of
+whose denied fact types a sentence declares derived or a compiled rule derives (mem_rules, mem_unfixed); of each bound
+rule that compiles whose consequent's fact type is declared asserted only, a sentence declaring it declaring it asserted
+and none derived (assertedOnly_iff, assertedOnlyIn_iff), and neither whose consequent nor any of whose legs is over an
+object type's population (factLegs_iff), it holds the test where the core checks it, each variable of its comparisons
+one a said leg binds and no two of the legs the test denies, the rule's denied legs and its consequent (deniedLegs),
+sharing a variable no said leg binds (testable_iff, mem_saidVars); the test, of a join that lists its said legs first as
+a bound rule's does (jruleOf_saidFirst), answers each binding of its said legs' variables under which its said
+antecedents are facts, no assignment agreeing with it makes a denied antecedent or the consequent a fact, and its
+comparisons hold (mem_testOfJ); and of an equality it holds its converse's tests besides, where no two legs share a
+variable the consequent does not hold and every variable of its comparisons is the consequent's, the consequent said
+with each leg in the opposite polarity and with each comparison's complement (mem_converseTests, mem_tests); of each
+value constraint that lists a value and whose noun's value sentences all list the same values (agreed_iff) it holds a
+literal relation named by the noun, one fact of it for each value (valKey, mem_lits), and a test of each role an
+asserted binary fact type gives the noun, which answers each fact of two values of the fact type whose value at the role
+is no fact of the relation (mem_valTest, mem_played); of each irreflexive, asymmetric, symmetric, intransitive,
+transitive or reflexive ring sentence said in a binary reading that has one noun at both roles and names a fact type, it
+holds the tests of its kind over that fact type (mem_tests), which answer the facts at issue the kind says, each a fact
+it forbids, which holds, or one it requires, which does not (ringViol, mem_ringTests), none exactly where the constraint
+holds as Halpin states it (ringHolds, ringHolds_iff), and the same constraint where it is said in the inverse reading,
+whose placement reads a fact's two values swapped (ringViol_inverse, inverseOf_alt); of an acyclic or antisymmetric one,
 which no join tests, it holds no test (ringTests_untested); and it holds nothing else. It is written as a schema
 population accepted as that schema, and is the schema computed once over the corpus (schemaOfFast), the one the
 census writes app:create from, so the results below hold of the app it compiles to. -/
@@ -605,6 +609,13 @@ def ReadingsCanonical (Sg : Segmenter) : Prop :=
         roleAt (Join.resolve objs a.r) i = some kj ∧ u = (kj.1, [kj.2])) ∨
       ∃ xs x a i b kj, Verbalization.Obj.forEach xs x a ∈ objs ∧ freeOf a = some (i, b) ∧ uniqB b = true ∧
         roleAt (Join.resolve objs a.r) i = some kj ∧ u = (kj.1, butOne (a.r.mids.length + 1) kj.2)) ∧
+    (∀ x, x ∈ (schemaOf objs).xucs ↔ ∃ xs n a b bs legs, Verbalization.Obj.forEach xs n a ∈ objs ∧
+      freeOf a = some (0, b) ∧ uniqB b = true ∧ Join.resolve objs a.r = none ∧ splitAnd a.r = some bs ∧
+        xucLegs (Join.resolve objs) bs 1 = some legs ∧ x = xucJoin a.r legs) ∧
+    (∀ x ∈ (schemaOf objs).xucs, ∀ P : List Fact, (ucSpec (Join.derive P x) x.head (xucKs x)).isEmpty = true ↔
+      ∀ σ τ : Nat → String, (∀ l ∈ x.legs, (l.ft, l.args.map (Join.ev σ)) ∈ P) →
+        (∀ l ∈ x.legs, (l.ft, l.args.map (Join.ev τ)) ∈ P) → (∀ i, 1 ≤ i → i ≤ x.legs.length → σ i = τ i) →
+          σ 0 = τ 0) ∧
     (∀ m, m ∈ (schemaOf objs).mcs ↔ (∃ q a p adj b t kj, Verbalization.Obj.quantified q a p adj b t ∈ objs ∧
       mandQ q = true ∧ (played objs a).isEmpty = false ∧
         firstRole (Join.resolve objs (qReading a p adj b t)) = some kj ∧ m = (played objs a, kj.1, kj.2)) ∨
@@ -673,21 +684,22 @@ def HypothesesQueried (reg : Reg) : Prop :=
 
 /-- Corollary 6 (Closure under admitted extension). An extension Δ of the schema, where each schema's tests read, of the
 literal facts the other states, only those it states itself (LitsApart), has as its violations the schema's and its own,
-its tests' bindings as a set; admission refuses it exactly where its check fails; and an admitted one is the extended
-schema, well formed and so is the extension, whose rules deny no fact type a rule derives, whose joins are as a reader
-reads them, the two schemas' tests each reading, of the other's literal facts, only those it states itself (LitsApart),
-and whose description is accepted as it: an accepted schema again, so every result here holds of it at every later step
-(app_from_facts at that description). Its command, run by the mu, commits the population its rules close (admission
-checks that VerdictsFit holds of it), which holds the population and the input, lies below every set above them that a
-round leaves as it is and that holds, of each fact type an extended rule denies, only the population's and the input's
-facts, and is left as it is by a round; that population has no violation of either schema, and the extended schema's
-representation form with no further round answers on it; where neither schema's rules derive the designation fact type,
-every link a caller has over the population the schema's own rules close from the population and the input, it has over
-this one; and where no extended rule derives the designation fact type or a fact type the population and the input
-designate (GrantsAsserted), the designation, the grants and who may read are those of the population and the input. -/
+its uniqueness violations each as often, an external uniqueness's after the others, and its tests' bindings as a set;
+admission refuses it exactly where its check fails; and an admitted one is the extended schema, well formed and so is
+the extension, whose rules deny no fact type a rule derives, whose joins are as a reader reads them, the two schemas'
+tests each reading, of the other's literal facts, only those it states itself (LitsApart), and whose description is
+accepted as it: an accepted schema again, so every result here holds of it at every later step (app_from_facts at that
+description). Its command, run by the mu, commits the population its rules close (admission checks that VerdictsFit
+holds of it), which holds the population and the input, lies below every set above them that a round leaves as it is and
+that holds, of each fact type an extended rule denies, only the population's and the input's facts, and is left as it is
+by a round; that population has no violation of either schema, and the extended schema's representation form with no
+further round answers on it; where neither schema's rules derive the designation fact type, every link a caller has over
+the population the schema's own rules close from the population and the input, it has over this one; and where no
+extended rule derives the designation fact type or a fact type the population and the input designate (GrantsAsserted),
+the designation, the grants and who may read are those of the population and the input. -/
 def ExtensionClosed (reg : Reg) (S : CSchema) : Prop :=
   ∀ Δ : CSchema,
-    (LitsApart S Δ → ∀ X : List Fact, ucViol (extend S Δ) X = ucViol S X ++ ucViol Δ X ∧
+    (LitsApart S Δ → ∀ X : List Fact, (ucViol (extend S Δ) X).Perm (ucViol S X ++ ucViol Δ X) ∧
       mcViol (extend S Δ) X = mcViol S X ++ mcViol Δ X ∧
       ∀ f, f ∈ testViol (extend S Δ) X ↔ f ∈ testViol S X ++ testViol Δ X) ∧
     ∀ (P I : List Fact), (admitExt S Δ P I = none ↔ admitB S Δ P I = false) ∧
@@ -725,9 +737,11 @@ violations, over the population beside the literal relations the schema states, 
 said legs first and every variable of its consequent and comparisons occurring in a said one: those under which its said
 legs are facts, no assignment agreeing on their variables makes a denied leg a fact, and its comparisons hold
 (Core.mem_denialViol). The test of a target and the test of the opposite polarity together leave exactly the source's
-bindings (Core.polarity_split), as a subset and an exclusion do. The app's validation is the two families': no count is
-offended and no membership test's join answers a binding over the population beside the schema's literal relations
-(Core.validSpec_families, Core.withLits). Every test of a schema whose joins are as a reader reads them (JoinsWF), so of
+bindings (Core.polarity_split), as a subset and an exclusion do. An external uniqueness is the count of at most one
+over the rows of its join, each the object it joins and the values it joins it to, keyed by those values. The app's
+validation is the two families': no count is offended, an external uniqueness's over its join's rows, and no membership
+test's join answers a binding over the population beside the schema's literal relations (Core.validSpec_families,
+Core.withLits). Every test of a schema whose joins are as a reader reads them (JoinsWF), so of
 every schema a population is accepted as or admission admits, lists its said legs first and binds in them every variable
 it reads (Core.joinsWF_saidFirst), and a said-first test answers the same bindings whatever the order of its said legs
 and of its denied legs (Core.derive_perm). -/
@@ -751,7 +765,8 @@ def ConstraintFamilies : Prop :=
     k ∈ countViol P (mcCount m) ↔ ∃ x, k = [x] ∧ x ∈ mcSpec P m.1 m.2.1 m.2.2) ∧
   (∀ (S : CSchema) (P : List Fact),
     validSpec S P = (((S.ucs.map ucCount ++ S.mcs.map mcCount).all fun c => (countViol P c).isEmpty) &&
-      S.tests.all fun q => (denialViol P S.lits q).isEmpty)) ∧
+      (S.tests.all fun q => (denialViol P S.lits q).isEmpty) &&
+        S.xucs.all fun x => (countViol (Join.derive P x) (ucCount (x.head, xucKs x))).isEmpty)) ∧
   (∀ (P lits : List Fact) (q : Join.JRule) (said denied : List Join.Leg), SaidFirst q said denied → ∀ f,
     f ∈ denialViol P lits q ↔ ∃ σ : Nat → String, (∀ l ∈ said, (l.ft, l.args.map (Join.ev σ)) ∈ withLits lits P) ∧
       (∀ l ∈ denied, ∀ τ : Nat → String, (∀ l' ∈ said, ∀ i ∈ Join.vars l'.args, τ i = σ i) →
@@ -1305,7 +1320,7 @@ one Customer`, with the metamodel's uniquenesses TransitionControls asks, of an 
 transition's event and of its target. -/
 def orderSchema : CSchema :=
   ⟨[("OrderIsPlacedByCustomer", [0]), ("StateMachineIsCurrentlyInStatus", [0]),
-    ("TransitionIsTriggeredByEventType", [0]), ("TransitionIsToStatus", [0])], [], [], [], []⟩
+    ("TransitionIsTriggeredByEventType", [0]), ("TransitionIsToStatus", [0])], [], [], [], [], []⟩
 
 /-- Table 1's create(o): o1 is an Order. -/
 def createOrder : List Fact := [("ObjectTypeInstanceIsInstanceOfObjectType", ["o1", "Order"])]
@@ -1391,7 +1406,8 @@ theorem readingsCanonical (Sg : Segmenter) : ReadingsCanonical Sg :=
     fun _ _ _ => ringHolds_iff, fun _ _ _ f => ringViol_inverse f, fun _ _ _ _ _ hn h k x y => inverseOf_alt hn h k x y,
     fun objs => ⟨readC?_schemaOf objs, schemaOfFast_eq objs, fun _ => mem_tests, fun _ => mem_lits,
       fun _ _ => agreed_iff,
-      fun _ _ _ _ _ h => jruleOf_saidFirst h, fun _ => mem_ucs, fun _ => mem_mcs,
+      fun _ _ _ _ _ h => jruleOf_saidFirst h, fun _ => mem_ucs, fun _ => mem_xucs,
+      fun _ hx P => let ⟨hp, hs, hc, ho⟩ := xucs_shape hx; xuc_holds hp hs hc ho P, fun _ => mem_mcs,
       fun _ _ _ => mem_played, fun _ => mem_rules, fun _ => mem_ruleOf, fun _ => mem_unfixed,
       fun _ => derivedOnlyIn_iff, fun _ => derivedOnly_iff, fun _ => assertedOnlyIn_iff,
       fun _ => assertedOnly_iff⟩⟩
@@ -1583,7 +1599,8 @@ theorem tableRow_of (reg : Reg) (P I : List Fact) (st : String) (ls : List Strin
 
 theorem symbolicExecution (reg : Reg) : SymbolicExecution reg :=
   ⟨readC?_describeC orderSchema orderSchema_wf
-    ⟨fun _ hr => by simp [orderSchema] at hr, fun _ hq => by simp [orderSchema] at hq⟩
+    ⟨fun _ hr => by simp [orderSchema] at hr, fun _ hq => by simp [orderSchema] at hq,
+      fun _ hx => by simp [orderSchema] at hx⟩
     fun _ hr => by simp [orderSchema] at hr,
     tableRow_of reg _ _ _ _ (by decide) (by decide) (by decide) (by decide) (by decide) (by decide),
     tableRow_of reg _ _ _ _ (by decide) (by decide) (by decide) (by decide) (by decide) (by decide),

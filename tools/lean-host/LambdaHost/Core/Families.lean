@@ -29,11 +29,11 @@ constraint, `R(x, y)` and not `R(y, x)`, and an asymmetric one, `R(x, y)` and `R
 source join with the comparison's complement (Join.holds_not). A value constraint's target is its values, a literal
 relation the schema states, which a leg over its fact type reads in place of the population's facts of that fact type
 (denialViol's lits, withLits), so a population or an input holding facts of that fact type does not add to it. The app's
-validation is the two families': no key offends a count, and no membership test's join answers a binding over the
-population beside the literal relations (validSpec_families). Every test of a schema whose joins are as a reader reads
-them (JoinsWF) lists its said legs first and binds in them every variable it reads (joinsWF_saidFirst), and its bindings
-are the same whatever the order of its said legs and of its denied legs (derive_perm).
--/
+validation is the two families': no key offends a count, an external uniqueness's counted over the rows of its join, and
+no membership test's join answers a binding over the population beside the literal relations (validSpec_families). Every
+test of a schema whose joins are as a reader reads them (JoinsWF) lists its said legs first and binds in them every
+variable it reads (joinsWF_saidFirst), and its bindings are the same whatever the order of its said legs and of its
+denied legs (derive_perm). -/
 namespace Core
 
 /-! ## Counts -/
@@ -506,12 +506,17 @@ theorem mem_denialViol {P lits : List Fact} {q : Join.JRule} {said denied : List
       f = (q.head, q.out.map (Join.ev σ)) :=
   mem_derive_saidFirst hq f
 
-/-- The app's validation is the two families': no key offends its uniqueness and mandatory constraints' counts, and its
-membership tests' joins answer no binding over the population beside the schema's literal relations. -/
+/-- The app's validation is the two families': no key offends its uniqueness and mandatory constraints' counts, its
+membership tests' joins answer no binding over the population beside the schema's literal relations, and no key of an
+external uniqueness offends its count over the rows of its join. -/
 theorem validSpec_families (S : CSchema) (P : List Fact) :
     validSpec S P = (((S.ucs.map ucCount ++ S.mcs.map mcCount).all fun c => (countViol P c).isEmpty) &&
-      S.tests.all fun q => (denialViol P S.lits q).isEmpty) := by
+      (S.tests.all fun q => (denialViol P S.lits q).isEmpty) &&
+        S.xucs.all fun x => (countViol (Join.derive P x) (ucCount (x.head, xucKs x))).isEmpty) := by
   simp only [validSpec, List.all_append, List.all_map, Function.comp_def, ucs_count, mcs_count, denialViol]
+  congr 1
+  apply List.all_congr rfl
+  exact fun x => ucs_count _ (x.head, xucKs x)
 
 /-- Over an assignment its said legs leave, a join's consequent and comparisons, whose variables the said legs bind,
 read the same in every extension of it. -/
@@ -598,7 +603,7 @@ theorem polarity_split {P : List Fact} {q : Join.JRule} {said : List Join.Leg} {
 its consequent or a comparison reads: its bindings are Definition 6's violations (mem_denialViol). -/
 theorem joinsWF_saidFirst {S : CSchema} (h : JoinsWF S) {q : Join.JRule} (hq : q ∈ S.tests) :
     SaidFirst q (q.legs.filter (!·.neg)) (q.legs.filter (·.neg)) := by
-  obtain ⟨hl, hs⟩ := h.2 q hq
+  obtain ⟨hl, hs⟩ := h.2.1 q hq
   refine ⟨hl.symm, fun l hl' => ?_, fun l hl' => ?_, hs⟩
   · simpa using (List.mem_filter.mp hl').2
   · simpa using (List.mem_filter.mp hl').2

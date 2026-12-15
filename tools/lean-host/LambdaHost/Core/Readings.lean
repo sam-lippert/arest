@@ -28,19 +28,27 @@ that is two fact types', as no well-formed schema's is, speaks of the one it dec
 alternate of in which its roles are placed. Of the families Proposition 1 admits, the core compiles the alethic
 sentences of six, each only where the readings it names are declared, as the reading a fact type is declared in or as an
 alternate whose roles are placed, and the fact type a mandatory or a ring constraint constrains or a rule derives is
-binary, while a uniqueness constrains one of any arity, and the rest contribute nothing to the app here:
+binary, while a uniqueness constrains one of any arity, or binary ones joined (an external uniqueness), and the rest
+contribute nothing to the app here:
   - uniqueness: `Each A pred at most one B` and `Each A pred exactly one B`, B said after the adjective its role binds
     where the reading binds one, bare (`Each Value Range has at most one lower Bound` of
     `Value Range has lower- Bound`), and a frequency whose most is one (`at least 0 and at most 1`,
     `at least 1 and at most 1`), span the reading's first role: the fact type's first where the sentence is said in the
     reading the fact type is declared in, and where it is said in an alternate, the role the alternate places its first
     at (firstRole), whose noun is A (firstRole_nouns); `For each B, at most one A pred that B`, Halpin and Curland's
-    wording for a role other than the reading's first, with any of those quantifiers, spans the role whose noun it
-    says after "that": the fact type's role that role is (roleAt), whose noun is B (roleAt_nouns);
+    wording for a role other than the reading's first, with any of those quantifiers, spans the role whose noun it says
+    after "that": the fact type's role that role is (roleAt), whose noun is B (roleAt_nouns);
     `Each A, B combination occurs at most once in the population of` a binary reading whose nouns are A and B spans
     both, and over a reading of three roles or more the roles its nouns name, each naming one of the reading's roles
     (combOf); `For each A and B, that A p that B q at most one C`, over a reading of three roles or more, spans every
-    role but the one it says with the quantifier (freeOf, butOne), Halpin's n - 1 roles;
+    role but the one it says with the quantifier (freeOf, butOne), Halpin's n - 1 roles; and
+    `For each B and C, at most one A r that B and s that C`, Halpin and Curland's wording for an external uniqueness
+    (`For each Domain and Local Name, at most one Function belongs to that Domain and has that Local Name`), with any of
+    those quantifiers, where its reading names no fact type and each predicate after the first opens with "and", is
+    split there into a binary reading of A for each predicate (splitAnd), each naming a fact type, in the reading it is
+    declared in or an alternate whose roles are placed (xucLegs); it joins those fact types on A's role, each row A's
+    object and the value it holds through each (xucJoin), and holds exactly where no two rows that agree on every value
+    differ in their object (xuc_holds);
   - mandatory: `Each A pred exactly one B`, `… at least one B`, `… some B`, B said as in a uniqueness, and a frequency
     whose least is one or more (`at least n` with n at least two, `at least n and at most m` with n at least one),
     oblige every A, an object that plays a role an asserted binary fact type gives A, declared in one reading or with
@@ -83,7 +91,8 @@ binary, while a uniqueness constrains one of any arity, and the rest contribute 
     the opposite polarity, and one for each comparison, the consequent said with its complement, where no two
     antecedents share a variable the consequent does not hold and every variable of its comparisons is the consequent's
     (converseTests).
-The schema holds the constraints, rules, tests and literal facts these give and no others (mem_ucs, mem_mcs, mem_ruleOf,
+The schema holds the constraints, rules, tests and literal facts these give and no others (mem_ucs, mem_xucs, mem_mcs,
+mem_ruleOf,
 mem_rules, mem_tests, mem_lits): the quantifiers that say a uniqueness and a mandatory are those above (uniqQ_iff,
 mandQ_iff); a uniqueness or mandatory said in the reading a fact type is declared in constrains its first role
 (resolve_declared); the roles a mandatory's noun plays are those the asserted binary fact types give it (mem_played); a
@@ -909,6 +918,53 @@ def mcOf (objs : List Verbalization.Obj) : Verbalization.Obj → List (List (Str
       else []
     | none => []
   | _ => []
+
+/-- An external uniqueness's reading split at its "and"s: a reading of a head noun and two predicates or more, the
+first not opening with "and" and each after it opening with "and", as a binary reading of the head noun for each
+predicate, its "and" taken off (Halpin and Curland's `For each B and C, at most one A r that B and s that C`). -/
+def splitAnd (r : BReading) : Option (List BReading) :=
+  match r.mids, r.tail with
+  | m :: ms@(_ :: _), [] =>
+    if m.1.head? = some "and" then none
+    else (ms.mapM fun (m' : Words × Words × Words) => match m'.1 with
+      | "and" :: v => some (⟨r.head, [(v, m'.2.1, m'.2.2)], []⟩ : BReading)
+      | _ => none).map (⟨r.head, [m], []⟩ :: ·)
+  | _, _ => none
+
+/-- The leg an external uniqueness joins for one of its binary readings, at the i-th variable: the fact type the reading
+names, with the first variable, the head noun's, at the role the reading's first role is, and the i-th at the role its
+second is. -/
+def xucLegOf (o : Option (String × Option (List Nat × List Nat))) (i : Nat) : Option Join.Leg :=
+  match roleAt o 0, roleAt o 1 with
+  | some (k, 0), some (_, 1) => some { ft := k, args := [.var 0, .var i] }
+  | some (k, 1), some (_, 0) => some { ft := k, args := [.var i, .var 0] }
+  | _, _ => none
+
+/-- The legs of an external uniqueness's binary readings, from the i-th variable on, where each names a fact type
+(res, the reading's resolution). -/
+def xucLegs (res : BReading → Option (String × Option (List Nat × List Nat))) :
+    List BReading → Nat → Option (List Join.Leg)
+  | [], _ => some []
+  | b :: bs, i => (xucLegOf (res b) i).bind fun l => (xucLegs res bs (i + 1)).map (l :: ·)
+
+/-- An external uniqueness's join: each row the head noun's object and the value it holds through each leg, in the
+legs' order, named by the sentence's reading. -/
+def xucJoin (r : BReading) (legs : List Join.Leg) : Join.JRule :=
+  { head := " ".intercalate r.words, out := (List.range (legs.length + 1)).map .var, legs, cmps := [] }
+
+/-- The external uniqueness constraints a sentence says, its readings resolved by res: a For-each uniqueness whose role
+said with the quantifier is its reading's first, whose reading names no fact type, and whose reading splits at its
+"and"s into binary readings each naming a fact type, joins those fact types on the head noun's role (xucJoin). -/
+def xucOfIn (res : BReading → Option (String × Option (List Nat × List Nat))) :
+    Verbalization.Obj → List Join.JRule
+  | .forEach _ _ a =>
+    match freeOf a, res a.r, splitAnd a.r with
+    | some (0, b), none, some bs => if uniqB b then ((xucLegs res bs 1).map (xucJoin a.r)).toList else []
+    | _, _, _ => []
+  | _ => []
+
+/-- The external uniqueness constraints a sentence says, its readings resolved over the objects. -/
+def xucOf (objs : List Verbalization.Obj) : Verbalization.Obj → List Join.JRule := xucOfIn (Join.resolve objs)
 
 /-- Whether a consequent's and two antecedents' nouns chain as in `A q C if A p B and B r C`. -/
 def chain (c p q : BReading) : Bool :=
@@ -1881,6 +1937,177 @@ def schemaOf (objs : List Verbalization.Obj) : CSchema where
   tests := objs.flatMap (testsOf objs) ++ valTestsOfV (played objs) (valsOf objs) ++
     (objs.flatMap (ringOf objs)).eraseDups
   lits := litsOfV (valsOf objs)
+  xucs := objs.flatMap (xucOf objs)
+
+/-- A leg of an external uniqueness is said, and holds the head noun's variable and its own. -/
+theorem xucLegOf_some {o : Option (String × Option (List Nat × List Nat))} {i : Nat} {l : Join.Leg}
+    (h : xucLegOf o i = some l) : l.neg = false ∧ 0 ∈ Join.vars l.args ∧ i ∈ Join.vars l.args := by
+  unfold xucLegOf at h
+  split at h <;> (try cases h) <;> simp [Join.vars]
+
+/-- An external uniqueness has a leg for each of its binary readings, each said and holding the head noun's variable,
+and each of its variables from the i-th on is held by a leg. -/
+theorem xucLegs_some {res : BReading → Option (String × Option (List Nat × List Nat))} :
+    ∀ {bs : List BReading} {i : Nat} {ls : List Join.Leg}, xucLegs res bs i = some ls →
+      ls.length = bs.length ∧ (∀ l ∈ ls, l.neg = false ∧ 0 ∈ Join.vars l.args) ∧
+        ∀ k, i ≤ k → k < i + bs.length → ∃ l ∈ ls, k ∈ Join.vars l.args
+  | [], i, ls, h => by
+    simp only [xucLegs, Option.some.injEq] at h
+    subst h
+    exact ⟨rfl, by simp, fun k h1 h2 => by simp at h2; omega⟩
+  | b :: bs, i, ls, h => by
+    simp only [xucLegs, Option.bind_eq_some_iff, Option.map_eq_some_iff] at h
+    obtain ⟨l, hl, ls', hls, rfl⟩ := h
+    obtain ⟨hn, h0, hi⟩ := xucLegOf_some hl
+    obtain ⟨hlen, hall, hk⟩ := xucLegs_some hls
+    refine ⟨by simp [hlen], ?_, ?_⟩
+    · intro l' hl'
+      rcases List.mem_cons.mp hl' with rfl | hl'
+      · exact ⟨hn, h0⟩
+      · exact hall l' hl'
+    · intro k h1 h2
+      by_cases hki : k = i
+      · subst hki; exact ⟨l, List.mem_cons_self, hi⟩
+      · obtain ⟨l', hl', hk'⟩ := hk k (by omega) (by simp at h2; omega)
+        exact ⟨l', List.mem_cons_of_mem _ hl', hk'⟩
+
+/-- A reading split at its "and"s gives one binary reading or more. -/
+theorem splitAnd_ne {r : BReading} {bs : List BReading} (h : splitAnd r = some bs) : bs ≠ [] := by
+  unfold splitAnd at h
+  split at h
+  · split at h
+    · cases h
+    · obtain ⟨_, _, rfl⟩ := Option.map_eq_some_iff.mp h
+      simp
+  · cases h
+
+/-- A join the reader makes of an external uniqueness: every leg said, every variable of its rows in a leg, no
+comparison, and its rows the variables in order, one for the head noun's object and one for each leg. -/
+theorem xucOfIn_shape {res : BReading → Option (String × Option (List Nat × List Nat))} {o : Verbalization.Obj}
+    {x : Join.JRule} (h : x ∈ xucOfIn res o) :
+    Join.Positive x ∧ Join.Safe x ∧ x.cmps = [] ∧ x.out = (List.range (x.legs.length + 1)).map .var := by
+  unfold xucOfIn at h
+  split at h
+  · split at h
+    · split at h
+      · rename_i b bs hf hr hbs hu
+        obtain ⟨ls, hls, rfl⟩ := Option.map_eq_some_iff.mp (Option.mem_toList.mp h)
+        obtain ⟨hlen, hall, hk⟩ := xucLegs_some hls
+        have hne := splitAnd_ne hbs
+        refine ⟨fun l hl => (hall l hl).1, ⟨?_, by simp [xucJoin]⟩, rfl, rfl⟩
+        intro k hk'
+        have hv : ∀ m, Join.vars ((List.range m).map Join.Arg.var) = List.range m := fun m => by
+          simp [Join.vars, List.filterMap_map, Function.comp_def]
+        simp only [xucJoin, hv, List.mem_range] at hk' ⊢
+        by_cases h0 : k = 0
+        · subst h0
+          have hl : ls ≠ [] := fun he => hne (List.eq_nil_of_length_eq_zero (by rw [← hlen, he]; rfl))
+          obtain ⟨l, hl⟩ := List.exists_mem_of_ne_nil ls hl
+          exact ⟨l, hl, (hall l hl).2⟩
+        · exact hk k (by omega) (by omega)
+      · simp at h
+    · simp at h
+  · simp at h
+
+/-- Two rows of variables, the first the object's, offend no uniqueness over every value but the object exactly where
+they agree on the object whenever they agree on every value. -/
+theorem rows_agree (n : Nat) (σ τ : Nat → String) :
+    (((List.range (n + 1)).map σ != (List.range (n + 1)).map τ &&
+      (List.range (n + 1)).tail.all fun k => (((List.range (n + 1)).map σ)[k]?).isSome &&
+        ((List.range (n + 1)).map σ)[k]? == ((List.range (n + 1)).map τ)[k]?) = false) ↔
+      ((∀ i, 1 ≤ i → i ≤ n → σ i = τ i) → σ 0 = τ 0) := by
+  have hall : ((List.range (n + 1)).tail.all fun k => (((List.range (n + 1)).map σ)[k]?).isSome &&
+      ((List.range (n + 1)).map σ)[k]? == ((List.range (n + 1)).map τ)[k]?) = true ↔
+      ∀ i, 1 ≤ i → i ≤ n → σ i = τ i := by
+    rw [List.range_succ_eq_map]
+    simp only [List.tail_cons, List.all_eq_true, List.mem_map, List.mem_range, Bool.and_eq_true]
+    constructor
+    · intro h i h1 h2
+      obtain ⟨j, rfl⟩ : ∃ j, i = j + 1 := ⟨i - 1, by omega⟩
+      have := (h (j + 1) ⟨j, by omega, rfl⟩).2
+      simpa [List.getElem?_range (show j < n by omega)] using this
+    · rintro h _ ⟨j, hj, rfl⟩
+      simpa [List.getElem?_range hj] using h (j + 1) (by omega) (by omega)
+  have heq : (List.range (n + 1)).map σ = (List.range (n + 1)).map τ ↔ ∀ i, i ≤ n → σ i = τ i := by
+    rw [List.map_inj_left]
+    simp only [List.mem_range]
+    exact ⟨fun h i hi => h i (by omega), fun h i hi => h i (by omega)⟩
+  rw [Bool.and_eq_false_iff, bne_eq_false_iff_eq, Bool.eq_false_iff, Ne, hall, heq]
+  constructor
+  · rintro (h | h) h1
+    · exact h 0 (Nat.zero_le _)
+    · exact absurd h1 h
+  · intro h
+    by_cases h1 : ∀ i, 1 ≤ i → i ≤ n → σ i = τ i
+    · refine Or.inl fun i hi => ?_
+      by_cases h0 : i = 0
+      · subst h0; exact h h1
+      · exact h1 i (by omega) hi
+    · exact Or.inr h1
+
+/-- An external uniqueness holds exactly where no two rows of its join that agree on every joined value differ in the
+object they join: Halpin's external uniqueness, for each combination of values at most one object. -/
+theorem xuc_holds {x : Join.JRule} {n : Nat} (hp : Join.Positive x) (hs : Join.Safe x) (hc : x.cmps = [])
+    (ho : x.out = (List.range (n + 1)).map .var) (P : List Fact) :
+    (ucSpec (Join.derive P x) x.head (xucKs x)).isEmpty = true ↔
+      ∀ σ τ : Nat → String, (∀ l ∈ x.legs, (l.ft, l.args.map (Join.ev σ)) ∈ P) →
+        (∀ l ∈ x.legs, (l.ft, l.args.map (Join.ev τ)) ∈ P) → (∀ i, 1 ≤ i → i ≤ n → σ i = τ i) → σ 0 = τ 0 := by
+  have hrow : ∀ v, (x.head, v) ∈ Join.derive P x ↔
+      ∃ σ : Nat → String, (∀ l ∈ x.legs, (l.ft, l.args.map (Join.ev σ)) ∈ P) ∧ v = (List.range (n + 1)).map σ := by
+    intro v
+    rw [Join.mem_derive hp hs]
+    simp [hc, ho, List.map_map, Function.comp_def, Join.ev]
+  have hks : xucKs x = (List.range (n + 1)).tail := by simp [xucKs, ho]
+  rw [ucSpec_nil, hks]
+  constructor
+  · intro h σ τ hσ hτ
+    exact (rows_agree n σ τ).mp (h _ ((hrow _).mpr ⟨σ, hσ, rfl⟩) _ ((hrow _).mpr ⟨τ, hτ, rfl⟩))
+  · intro h v hv w hw
+    obtain ⟨σ, hσ, rfl⟩ := (hrow v).mp hv
+    obtain ⟨τ, hτ, rfl⟩ := (hrow w).mp hw
+    exact (rows_agree n σ τ).mpr (h σ τ hσ hτ)
+
+/-- The external uniqueness constraints a sentence says are those its reading's split gives, joined. -/
+theorem mem_xucOfIn {res : BReading → Option (String × Option (List Nat × List Nat))} {o : Verbalization.Obj}
+    {x : Join.JRule} :
+    x ∈ xucOfIn res o ↔ ∃ xs n a b bs legs, o = .forEach xs n a ∧ freeOf a = some (0, b) ∧ uniqB b = true ∧
+      res a.r = none ∧ splitAnd a.r = some bs ∧ xucLegs res bs 1 = some legs ∧ x = xucJoin a.r legs := by
+  constructor
+  · intro h
+    unfold xucOfIn at h
+    split at h
+    · rename_i xs n a
+      split at h
+      · rename_i b bs hf hr hs
+        split at h
+        · rename_i hu
+          obtain ⟨legs, hl, rfl⟩ := Option.map_eq_some_iff.mp (Option.mem_toList.mp h)
+          exact ⟨xs, n, a, b, bs, legs, rfl, hf, hu, hr, hs, hl, rfl⟩
+        · simp at h
+      · simp at h
+    · simp at h
+  · rintro ⟨xs, n, a, b, bs, legs, rfl, hf, hu, hr, hs, hl, rfl⟩
+    simp [xucOfIn, hf, hr, hs, hu, hl]
+
+/-- The schema's external uniqueness constraints are exactly those its sentences say. -/
+theorem mem_xucs {objs : List Verbalization.Obj} {x : Join.JRule} :
+    x ∈ (schemaOf objs).xucs ↔ ∃ xs n a b bs legs, Verbalization.Obj.forEach xs n a ∈ objs ∧
+      freeOf a = some (0, b) ∧ uniqB b = true ∧ Join.resolve objs a.r = none ∧ splitAnd a.r = some bs ∧
+        xucLegs (Join.resolve objs) bs 1 = some legs ∧ x = xucJoin a.r legs := by
+  simp only [schemaOf, List.mem_flatMap, xucOf, mem_xucOfIn]
+  constructor
+  · rintro ⟨o, ho, xs, n, a, b, bs, legs, rfl, h⟩
+    exact ⟨xs, n, a, b, bs, legs, ho, h⟩
+  · rintro ⟨xs, n, a, b, bs, legs, ho, h⟩
+    exact ⟨_, ho, xs, n, a, b, bs, legs, rfl, h⟩
+
+/-- The schema's external uniqueness constraints are joins whose every leg is said and whose rows read every value
+they report, with no comparison. -/
+theorem xucs_shape {objs : List Verbalization.Obj} {x : Join.JRule} (h : x ∈ (schemaOf objs).xucs) :
+    Join.Positive x ∧ Join.Safe x ∧ x.cmps = [] ∧ x.out = (List.range (x.legs.length + 1)).map .var := by
+  simp only [schemaOf, List.mem_flatMap, xucOf] at h
+  obtain ⟨_, _, hx⟩ := h
+  exact xucOfIn_shape hx
 
 theorem two_le_cons {α : Type} : ∀ {l : List α}, 2 ≤ l.length → ∃ a b t, l = a :: b :: t
   | a :: b :: t, _ => ⟨a, b, t, rfl⟩
@@ -2558,7 +2785,7 @@ def schemaOfFast (objs : List Verbalization.Obj) : CSchema :=
     rules := keepFixed (unfixedIn dk) (objs.flatMap (ruleOfD ds as dk objs)),
     tests := objs.flatMap (testsOfD ds as dk objs) ++ valTestsOfV (playedIn rt) (valsOf objs) ++
       (objs.flatMap (ringOfD ds as)).eraseDups,
-    lits := litsOfV (valsOf objs) }
+    lits := litsOfV (valsOf objs), xucs := objs.flatMap (xucOfIn (resolveIn ds as)) }
 
 theorem schemaOfFast_eq (objs : List Verbalization.Obj) : schemaOfFast objs = schemaOf objs := by
   have hu : ucOfD (declared objs) (altsOf objs) = ucOf objs := by
@@ -2575,9 +2802,10 @@ theorem schemaOfFast_eq (objs : List Verbalization.Obj) : schemaOfFast objs = sc
     cases o <;> rfl
   have hd : declsIn (declared objs) objs = declsOf objs := rfl
   have hp : playedIn (roleTable (declared objs) objs) = played objs := funext fun a => (played_eq objs a).symm
+  have hx : xucOfIn (resolveIn (declared objs) (altsOf objs)) = xucOf objs := rfl
   rw [hd] at hr ht
   rw [hp] at hm
-  simp only [schemaOfFast, schemaOf, hu, hm, hr, ht, hd, hp, ringOfD_eq]
+  simp only [schemaOfFast, schemaOf, hu, hm, hr, ht, hd, hp, hx, ringOfD_eq]
 
 theorem rolesOfR_lt (objs : List Verbalization.Obj) (a : Words) (r : BReading) :
     ∀ fp ∈ rolesOfR objs a r, fp.2 < 2 := by
@@ -2644,7 +2872,7 @@ theorem schemaOf_WF (objs : List Verbalization.Obj) : WF (schemaOf objs) := by
 rule's legs are said, a bound rule's are listed said first (jruleOf_saidFirst), and each test is said first with its
 said and its denied legs (testOfJ_saidFirst, converse_saidFirst, valTest_saidFirst). -/
 theorem schemaOf_joins (objs : List Verbalization.Obj) : JoinsWF (schemaOf objs) := by
-  refine ⟨fun r hr => ?_, fun q hq => ?_⟩
+  refine ⟨fun r hr => ?_, fun q hq => ?_, fun x hx => Join.saidFirst_said (xucs_shape hx).1⟩
   · rcases mem_ruleOf.mp (mem_keepFixed hr) with ⟨_, _, _, _, _, hc⟩ | ⟨_, _, _, _, _, hj, _⟩
     · exact Join.saidFirst_said (chainRule_said hc)
     · exact jruleOf_saidFirst hj

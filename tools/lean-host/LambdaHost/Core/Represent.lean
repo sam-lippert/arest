@@ -9,8 +9,9 @@ and the caller alone, never from the population it is applied to:
   - the population after n rounds of the schema's rules (Lemma 1's iterate); over the population an app commits it
     is shown with no further round (Core.SubscriptionRepresented), and from the bound Lemma 1 counts on a round adds
     nothing to it (Core.DerivationFinite);
-  - the violations of each uniqueness constraint, the players each mandatory constraint misses, and the bindings each
-    membership test's join answers over the population beside the literal facts it reads (validation, withLits);
+  - the violations of each uniqueness constraint, an external one's the pairs of its join's rows that agree on every
+    value, the players each mandatory constraint misses, and the bindings each membership test's join answers over the
+    population beside the literal facts it reads (validation, withLits);
   - the caller's links: the fact type of each fact that mentions e, one entry for each such fact, where the caller may
     read, and none where it may not (linksF). These stand for the nav leg of the engine's links for an entity
     (main:links_for, whose nav links auth:links asks readOp of; its transition leg is Core.Controls'), as a set and not
@@ -55,18 +56,19 @@ designation fact type and of each fact type the extended schema's mandatory cons
 and the input, the schema's constraints and the extension's both hold on the population the extended rules close, and
 each fact type the extended schema's uniqueness constraints span holds fewer than 2^63 - 1 facts of that population, so
 that the mu answers the extended app's create there. Where each schema's tests read, of the literal facts the other
-states, only those it states itself, its violations are the schema's and the extension's, the uniqueness and mandatory
-violations in order and the tests' bindings as a set; an admitted extension commits that population, which holds the
-population and the input, lies below every set above them that a round leaves as it is and that holds, of each fact type
-an extended rule denies, only the population's and the input's facts, and is left as it is by a round; it has no
-violation and the extended schema's representation form answers on it with no further round. Beyond that size check,
-admission asks what the engine's does and no more, so it admits an extension with a rule deriving the designation fact
-type, which could close an open app; where neither the schema nor the extension has such a rule, the extended app's
-designation is the schema app's, its grants only grow, derived ones included, and every link a caller has over the
-population the schema's own rules close, it has over the extended one (extend_keeps_links). Where no rule of either
-derives the designation fact type or a fact type the population and the input designate (Core.GrantsAsserted), its
-designation, grants and readers are those of the population and the input. A schema names no grant fact type, so an
-extension cannot name one either, and nothing is asked of an extension's grant fact type.
+states, only those it states itself, its violations are the schema's and the extension's, the uniqueness violations each
+as often, an external uniqueness's after the others, the mandatory violations in order and the tests' bindings as a set;
+an admitted extension commits that population, which holds the population and the input, lies below every set above them
+that a round leaves as it is and that holds, of each fact type an extended rule denies, only the population's and the
+input's facts, and is left as it is by a round; it has no violation and the extended schema's representation form
+answers on it with no further round. Beyond that size check, admission asks what the engine's does and no more, so it
+admits an extension with a rule deriving the designation fact type, which could close an open app; where neither the
+schema nor the extension has such a rule, the extended app's designation is the schema app's, its grants only grow,
+derived ones included, and every link a caller has over the population the schema's own rules close, it has over the
+extended one (extend_keeps_links). Where no rule of either derives the designation fact type or a fact type the
+population and the input designate (Core.GrantsAsserted), its designation, grants and readers are those of the
+population and the input. A schema names no grant fact type, so an extension cannot name one either, and nothing is
+asked of an extension's grant fact type.
 
 Core.App states these as the paper's Proposition 3 and Corollaries 4, 5 and 6, of the app an accepted schema population
 compiles to.
@@ -107,14 +109,16 @@ theorem linksSpec_mem (c : String) (M : List Fact) (e t : String) :
   · rintro ⟨hr, vs, hf, he⟩
     exact ⟨(t, vs), ⟨⟨hf, he⟩, hr⟩, rfl⟩
 
-/-- The violations of every uniqueness constraint, at any arity. -/
-def violUCF (S : CSchema) : Form := catF (S.ucs.map fun u => ucViolF u.1 u.2)
+/-- The violations of every uniqueness constraint, at any arity, then of every external uniqueness constraint. -/
+def violUCF (S : CSchema) : Form := catF ((S.ucs.map fun u => ucViolF u.1 u.2) ++ S.xucs.map xucViolF)
 /-- The players every mandatory constraint misses. -/
 def violMCF (S : CSchema) : Form := catF (S.mcs.map fun m => compileMC m.1 m.2.1 m.2.2)
 /-- The bindings every membership test's join answers, over the population beside the literal facts it reads. -/
 def violTestF (S : CSchema) : Form := catF (S.tests.map fun q => overLits S q (JoinForm.compileJR q))
 
-def ucViol (S : CSchema) (P : List Fact) : List Obj := S.ucs.flatMap fun u => (ucSpec P u.1 u.2).map pairObj
+def ucViol (S : CSchema) (P : List Fact) : List Obj :=
+  (S.ucs.flatMap fun u => (ucSpec P u.1 u.2).map pairObj) ++
+    S.xucs.flatMap fun x => (ucSpec (Join.derive P x) x.head (xucKs x)).map pairObj
 def mcViol (S : CSchema) (P : List Fact) : List String := S.mcs.flatMap fun m => mcSpec P m.1 m.2.1 m.2.2
 def testViol (S : CSchema) (P : List Fact) : List Fact :=
   S.tests.flatMap fun q => Join.derive (withLits S.lits P) q
@@ -167,12 +171,16 @@ theorem links_correct (c e : String) (M : List Fact) (h : Binary M designFT) :
   simp [linksSpec, Function.comp_def, hs, holds_tv]
 
 theorem violUC_correct (S : CSchema) (P : List Fact) : evF (violUCF S) (popObj P) = some (.q (ucViol S P)) := by
-  have hc := cat_obj (popObj P) (S.ucs.map fun u => (ucViolF u.1 u.2, (ucSpec P u.1 u.2).map pairObj))
+  have hc := cat_obj (popObj P) ((S.ucs.map fun u => (ucViolF u.1 u.2, (ucSpec P u.1 u.2).map pairObj)) ++
+      S.xucs.map fun x => (xucViolF x, (ucSpec (Join.derive P x) x.head (xucKs x)).map pairObj))
     (by
       intro fv hfv
-      obtain ⟨u, -, rfl⟩ := List.mem_map.mp hfv
-      exact ucViolF_correct P _ _)
-  rw [List.map_map, List.flatMap_map] at hc
+      rcases List.mem_append.mp hfv with hu | hx
+      · obtain ⟨u, -, rfl⟩ := List.mem_map.mp hu
+        exact ucViolF_correct P _ _
+      · obtain ⟨x, -, rfl⟩ := List.mem_map.mp hx
+        exact xucViolF_correct P x)
+  rw [List.map_append, List.map_map, List.map_map, List.flatMap_append, List.flatMap_map, List.flatMap_map] at hc
   exact hc
 
 theorem violTest_correct (S : CSchema) (P : List Fact) :
@@ -241,8 +249,12 @@ theorem listF_noDedup : ∀ fs : List Form, (∀ f ∈ fs, f.usesDedup = false) 
     simp [listF, Form.usesDedup, h f (by simp), listF_noDedup fs (fun g hg => h g (by simp [hg]))]
 
 theorem violUCF_noDedup (S : CSchema) : (violUCF S).usesDedup = false :=
-  catF_noDedup (S.ucs.map fun u : String × List Nat => ucViolF u.1 u.2)
-    (by intro f hf; obtain ⟨u, _, rfl⟩ := List.mem_map.mp hf; exact ucViolF_noDedup _ _)
+  catF_noDedup ((S.ucs.map fun u : String × List Nat => ucViolF u.1 u.2) ++ S.xucs.map xucViolF)
+    (by
+      intro f hf
+      rcases List.mem_append.mp hf with hu | hx
+      · obtain ⟨u, _, rfl⟩ := List.mem_map.mp hu; exact ucViolF_noDedup _ _
+      · obtain ⟨x, _, rfl⟩ := List.mem_map.mp hx; exact xucViolF_noDedup x)
 
 theorem violMCF_noDedup (S : CSchema) : (violMCF S).usesDedup = false :=
   catF_noDedup (S.mcs.map fun m : List (String × Nat) × String × Nat => compileMC m.1 m.2.1 m.2.2)
@@ -305,7 +317,9 @@ theorem authorize_mu (reg : Reg) (S : CSchema) (r : Join.JRule) (hr : r ∈ S.ru
 /-- A population is valid exactly where the representation's violation components are empty. -/
 theorem valid_iff (S : CSchema) (P : List Fact) :
     validSpec S P = true ↔ ucViol S P = [] ∧ mcViol S P = [] ∧ testViol S P = [] := by
-  simp [validSpec, ucViol, mcViol, testViol, List.flatMap_eq_nil_iff, List.isEmpty_iff, and_assoc]
+  simp only [validSpec, ucViol, mcViol, testViol, Bool.and_eq_true, List.all_eq_true, List.isEmpty_iff,
+    List.append_eq_nil_iff, List.flatMap_eq_nil_iff, List.map_eq_nil_iff]
+  exact ⟨fun ⟨⟨⟨hu, hm⟩, ht⟩, hx⟩ => ⟨⟨hu, hx⟩, hm, ht⟩, fun ⟨⟨hu, hx⟩, hm, ht⟩ => ⟨⟨⟨hu, hm⟩, ht⟩, hx⟩⟩
 
 /-- Validation is the commit's check: the mu answers whether a population is valid where each fact type a uniqueness
 constraint spans holds fewer than 2^63 - 1 of its facts (its verdict applies dedup to them), and a population is valid
@@ -436,7 +450,7 @@ theorem subscription (reg : Reg) (S : CSchema) (hS : WF S) (M xs : List Fact) (h
 relations together. -/
 def extend (S Δ : CSchema) : CSchema :=
   { ucs := S.ucs ++ Δ.ucs, mcs := S.mcs ++ Δ.mcs, rules := S.rules ++ Δ.rules, tests := S.tests ++ Δ.tests,
-    lits := S.lits ++ Δ.lits }
+    lits := S.lits ++ Δ.lits, xucs := S.xucs ++ Δ.xucs }
 
 /-- Each schema's membership tests read, of the literal facts the other states, only those it states itself, so that
 joining their literal relations changes what no test of either reads. An extension stating facts of a literal relation
@@ -484,12 +498,14 @@ private theorem derive_lits_same (P A B : List Fact) (q : Join.JRule)
       rw [List.mem_append]; exact ⟨fun h' => h'.elim (h l hl v) id, Or.inr⟩⟩
 
 /-- The extension's violations are the schema's and the extension's, where each schema's tests read, of the literal
-facts the other states, only those it states itself: the uniqueness and mandatory violations in order, and the
-bindings the tests answer as a set. -/
+facts the other states, only those it states itself: the uniqueness violations each as often, the external ones after
+the others, the mandatory violations in order, and the bindings the tests answer as a set. -/
 theorem extend_viol (S Δ : CSchema) (hL : LitsApart S Δ) (P : List Fact) :
-    ucViol (extend S Δ) P = ucViol S P ++ ucViol Δ P ∧ mcViol (extend S Δ) P = mcViol S P ++ mcViol Δ P ∧
+    (ucViol (extend S Δ) P).Perm (ucViol S P ++ ucViol Δ P) ∧ mcViol (extend S Δ) P = mcViol S P ++ mcViol Δ P ∧
       ∀ f, f ∈ testViol (extend S Δ) P ↔ f ∈ testViol S P ++ testViol Δ P := by
-  refine ⟨by simp [ucViol, extend, List.flatMap_append], by simp [mcViol, extend, List.flatMap_append], fun f => ?_⟩
+  refine ⟨?_, by simp [mcViol, extend, List.flatMap_append], fun f => ?_⟩
+  · simp only [ucViol, extend, List.flatMap_append, List.append_assoc]
+    exact List.Perm.append_left _ (List.perm_append_comm_assoc _ _ _)
   simp only [testViol, extend, List.flatMap_append, List.mem_append, List.mem_flatMap]
   constructor
   · rintro (⟨q, hq, hf⟩ | ⟨q, hq, hf⟩)
@@ -504,7 +520,8 @@ theorem extend_valid (S Δ : CSchema) (hL : LitsApart S Δ) (P : List Fact) :
   apply Bool.eq_iff_iff.mpr
   rw [Bool.and_eq_true, valid_iff, valid_iff, valid_iff]
   obtain ⟨hu, hm, ht⟩ := extend_viol S Δ hL P
-  rw [hu, hm, List.append_eq_nil_iff, List.append_eq_nil_iff]
+  rw [← List.length_eq_zero_iff, hu.length_eq, List.length_eq_zero_iff, hm, List.append_eq_nil_iff,
+    List.append_eq_nil_iff]
   have hT : testViol (extend S Δ) P = [] ↔ testViol S P = [] ∧ testViol Δ P = [] := by
     rw [← List.append_eq_nil_iff, List.eq_nil_iff_forall_not_mem, List.eq_nil_iff_forall_not_mem]
     exact ⟨fun h f hf => h f ((ht f).mpr hf), fun h f hf => h f ((ht f).mp hf)⟩
