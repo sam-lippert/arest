@@ -352,10 +352,13 @@ one of those that say a comparison (Join.cmpAtom_some, Join.cmpVerb_some). The e
 its schema compiles to: sentences parsed are read again from their primary readings as the same objects; the schema any
 objects give (schemaOf) holds a uniqueness constraint for each uniqueness sentence, its quantifier at most one, exactly
 one or a frequency of at most one, or of at least zero or one and at most one (uniqQ_iff), whose reading names a fact
-type, on the role its reading's first role is, and for each combination sentence whose binary reading names a fact type
-and whose nouns are the reading's, on both roles, and a mandatory for each mandatory sentence, its quantifier exactly
-one, at least one, some or a frequency whose least is one or more (mandQ_iff), whose reading names a fact type and whose
-noun plays a role of an asserted binary fact type, on the role its reading's first role is, obliging each object that
+type, on the role its reading's first role is, for each combination sentence whose binary reading names a fact type and
+whose nouns are the reading's, on both roles, and for each For-each sentence with such a quantifier over a binary
+reading that names a fact type, on the role of it whose noun the sentence says after "that" (roleAt), and a mandatory
+for each mandatory sentence, its quantifier exactly one, at least one, some or a frequency whose least is one or more
+(mandQ_iff), whose reading names a fact type and whose noun plays a role of an asserted binary fact type, on the role
+its reading's first role is, and for each For-each sentence with such a quantifier, or "some", over a binary reading
+that names a fact type, whose noun said after "that" plays one, on that noun's role, each obliging each object that
 plays a role the asserted binary fact types give its noun (mem_ucs, mem_mcs, mem_played); of the rules the sentences
 compile to, a chained rule for each rule over bare nouns as above and the join of each bound rule that compiles, whose
 consequent's fact type is declared derived only, a sentence declaring it declaring it derived and none asserted
@@ -591,11 +594,16 @@ def ReadingsCanonical (Sg : Segmenter) : Prop :=
     (∀ u, u ∈ (schemaOf objs).ucs ↔
       (∃ q a p adj b t kj, Verbalization.Obj.quantified q a p adj b t ∈ objs ∧ uniqQ q = true ∧
         firstRole (Join.resolve objs (qReading a p adj b t)) = some kj ∧ u = (kj.1, [kj.2])) ∨
-      ∃ ns r m k pq, Verbalization.Obj.combination ns r ∈ objs ∧ r.mids = [m] ∧ Join.resolve objs r = some (k, pq) ∧
-        (ns = [r.head, m.2.2] ∨ ns = [m.2.2, r.head]) ∧ u = (k, [0, 1])) ∧
-    (∀ m, m ∈ (schemaOf objs).mcs ↔ ∃ q a p adj b t kj, Verbalization.Obj.quantified q a p adj b t ∈ objs ∧
+      (∃ ns r m k pq, Verbalization.Obj.combination ns r ∈ objs ∧ r.mids = [m] ∧ Join.resolve objs r = some (k, pq) ∧
+        (ns = [r.head, m.2.2] ∨ ns = [m.2.2, r.head]) ∧ u = (k, [0, 1])) ∨
+      ∃ xs x a i b kj, Verbalization.Obj.forEach xs x a ∈ objs ∧ spanOf a = some (i, b) ∧ uniqB b = true ∧
+        roleAt (Join.resolve objs a.r) i = some kj ∧ u = (kj.1, [kj.2])) ∧
+    (∀ m, m ∈ (schemaOf objs).mcs ↔ (∃ q a p adj b t kj, Verbalization.Obj.quantified q a p adj b t ∈ objs ∧
       mandQ q = true ∧ (played objs a).isEmpty = false ∧
-        firstRole (Join.resolve objs (qReading a p adj b t)) = some kj ∧ m = (played objs a, kj.1, kj.2)) ∧
+        firstRole (Join.resolve objs (qReading a p adj b t)) = some kj ∧ m = (played objs a, kj.1, kj.2)) ∨
+      ∃ xs x a i b kj, Verbalization.Obj.forEach xs x a ∈ objs ∧ spanOf a = some (i, b) ∧ mandB b = true ∧
+        (played objs (nounAt a.r i)).isEmpty = false ∧ roleAt (Join.resolve objs a.r) i = some kj ∧
+          m = (played objs (nounAt a.r i), kj.1, kj.2)) ∧
     (∀ (a : Verbalization.Words) (k : String) (j : Nat), (k, j) ∈ played objs a ↔
       ∃ r m, (Verbalization.Obj.factType r false ∈ objs ∨ ∃ as, Verbalization.Obj.readings r as false ∈ objs) ∧
         r.mids = [m] ∧ ftKey objs r = some k ∧ (j = 0 ∧ r.head = a ∨ j = 1 ∧ m.2.2 = a)) ∧
@@ -780,16 +788,17 @@ def DesignedByCSDP (reg : Reg) : Prop :=
 /-! ### RMAP: each entity its own cell, and the app's functional fact types rank its entity types -/
 
 /-- Corollary 3 (The view hierarchy), of the app the readings compile to (schemaOf). A sentence
-`Each f pred at most one g`, a uniqueness constraint spanning the role f plays in a binary fact type alone, said in any
-reading that names the fact type, the one it is declared in or an alternate, makes f a child of g (child_of_sentence,
-childOfR). The schema holds that constraint, on one of the fact type's two roles (functional_uc, functional_lt), whose
-noun is f, the other's being g, as the fact type is declared (functional_nouns), so over every population that
-validates, as every population the app commits does, the fact type maps each f to at most one g (functional_one); on a
-fact type's first role, whose facts are pairs, that one is the value second reads off it, as the app's machine reads an
-entity's stored status and a transition's event and target. Conversely every uniqueness constraint the schema holds on
-one role alone is such a sentence's (uc_functional). Iterated removal of parentless entity types (Admissibility.ranks)
-ranks every entity type the readings declare within as many rounds as there are such types, a type's parent ranked below
-it, or both at the rank where removal stalls on a cycle of the child relation. -/
+`Each f pred at most one g`, or `For each f, at most one g pred that f`, a uniqueness constraint spanning the role f
+plays in a binary fact type alone, said in any reading that names the fact type, the one it is declared in or an
+alternate, makes f a child of g (child_of_sentence, child_of_forEach, childOfR). The schema holds that constraint, on
+one of the fact type's two roles (functional_uc, functional_lt), whose noun is f, the other's being g, as the fact type
+is declared (functional_nouns), so over every population that validates, as every population the app commits does, the
+fact type maps each f to at most one g (functional_one); on a fact type's first role, whose facts are pairs, that one is
+the value second reads off it, as the app's machine reads an entity's stored status and a transition's event and target.
+Conversely every uniqueness constraint the schema holds on one role alone is such a sentence's (uc_functional). Iterated
+removal of parentless entity types (Admissibility.ranks) ranks every entity type the readings declare within as many
+rounds as there are such types, a type's parent ranked below it, or both at the rank where removal stalls on a cycle of
+the child relation. -/
 def ViewHierarchy : Prop :=
   ∀ objs : List Verbalization.Obj,
     (∀ (q : Verbalization.Quant) (a p adj b t : Verbalization.Words) (k : String) (pq : Option (List Nat × List Nat)),
@@ -797,6 +806,13 @@ def ViewHierarchy : Prop :=
         Join.resolve objs (qReading a p adj b t) = some (k, pq) →
           ∃ j, firstRole (Join.resolve objs (qReading a p adj b t)) = some (k, j) ∧ (k, j, a, b) ∈ functionalsOf objs ∧
             childOfR objs a b = true) ∧
+    (∀ (xs : List Verbalization.Words) (x : Verbalization.Words) (a : Verbalization.Atom) (i : Nat)
+      (b : Verbalization.Q) (k : String) (pq : Option (List Nat × List Nat)),
+      Verbalization.Obj.forEach xs x a ∈ objs → spanOf a = some (i, b) → uniqB b = true →
+        Join.resolve objs a.r = some (k, pq) →
+          ∃ j, roleAt (Join.resolve objs a.r) i = some (k, j) ∧
+            (k, j, nounAt a.r i, nounAt a.r (1 - i)) ∈ functionalsOf objs ∧
+              childOfR objs (nounAt a.r i) (nounAt a.r (1 - i)) = true) ∧
     (∀ (k : String) (j : Nat) (a b : Verbalization.Words), (k, j, a, b) ∈ functionalsOf objs →
       (k, [j]) ∈ (schemaOf objs).ucs ∧ j < 2 ∧ (∃ prim, ftKey objs prim = some k ∧ Join.nounsOf prim = atRole j a b) ∧
         ∀ M : List Fact, validSpec (schemaOf objs) M = true →
@@ -1409,6 +1425,7 @@ theorem viewHierarchy : ViewHierarchy :=
   fun objs =>
     have h := Admissibility.viewHierarchy (childOfR objs) (entityTypesOf objs)
     ⟨fun _ _ _ _ _ _ _ _ ho hq hr => child_of_sentence ho hq hr,
+      fun _ _ _ _ _ _ _ ho hs hb hr => child_of_forEach ho hs hb hr,
       fun _ _ _ _ hk =>
         ⟨functional_uc objs hk, functional_lt objs hk, functional_nouns objs hk, functional_one objs hk⟩,
       fun _ _ hk => uc_functional objs hk, h.1, h.2⟩

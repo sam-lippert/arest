@@ -2,9 +2,10 @@ import LambdaHost.Core.Readings
 import LambdaHost.Core.Controls
 /-
 THE VIEW HIERARCHY IS THE UNIQUENESS STRUCTURE (the paper's Corollary 3). f is a child of g where a binary fact type of
-f and g carries a uniqueness constraint on f's role alone, `Each f pred at most one g`, said in any reading that names
-the fact type, the one it is declared in or an alternate (functionalsOf, childOfR, child_of_sentence): the mapping's
-foreign key. The schema the readings compile to holds that constraint on one of the fact type's two roles
+f and g carries a uniqueness constraint on f's role alone, `Each f pred at most one g` or, where f's role is not the
+reading's first, `For each f, at most one g pred that f`, said in any reading that names the fact type, the one it is
+declared in or an alternate (functionalsOf, childOfR, child_of_sentence, child_of_forEach): the mapping's foreign
+key. The schema the readings compile to holds that constraint on one of the fact type's two roles
 (functional_uc, functional_lt), the role whose noun is f, the other's being g (functional_nouns), so over every
 population that validates, as every population the app commits does, the fact type maps each f to at most one g
 (functional_one); on a fact type's first role, whose facts are pairs, that one is the value second reads off it, as the
@@ -33,13 +34,21 @@ namespace Core
 open Verbalization (Words)
 
 /-- The fact types the readings make functional, each with the role the functional noun plays and the nouns of the two
-roles, the functional one first: a uniqueness spanning one role (`Each A pred at most one B`), said in the reading the
-fact type is declared in or an alternate, as the schema compiles it (ucOf). -/
+roles, the functional one first: a uniqueness spanning one role (`Each A pred at most one B`, or
+`For each A, at most one B pred that A`), said in the reading the fact type is declared in or an alternate, as the
+schema compiles it (ucOf). -/
 def functionalsOf (objs : List Verbalization.Obj) : List (String × Nat × Words × Words) :=
   objs.flatMap fun o => match o with
     | .quantified q a p adj b t =>
       if uniqQ q then (firstRole (Join.resolve objs (qReading a p adj b t))).toList.map fun kj => (kj.1, kj.2, a, b)
       else []
+    | .forEach _ _ a =>
+      match spanOf a with
+      | some (i, b) =>
+        if uniqB b then (roleAt (Join.resolve objs a.r) i).toList.map fun kj =>
+          (kj.1, kj.2, nounAt a.r i, nounAt a.r (1 - i))
+        else []
+      | none => []
     | _ => []
 
 /-- f is a child of g where a functional fact type maps f's role to g: the mapping's foreign key. -/
@@ -66,6 +75,20 @@ theorem child_of_sentence {objs : List Verbalization.Obj} {q : Verbalization.Qua
       | cons j _ => exact ⟨j, rfl⟩
   obtain ⟨j, hj⟩ := hj
   have hf : (k, j, a, b) ∈ functionalsOf objs := List.mem_flatMap.mpr ⟨_, ho, by simp [hq, hj]⟩
+  exact ⟨j, hj, hf, List.any_eq_true.mpr ⟨_, hf, by simp⟩⟩
+
+/-- A For-each uniqueness said in a binary reading that names a fact type, the one it is declared in or an alternate,
+makes the role whose noun it says after "that" functional, and that noun a child of the other role's. -/
+theorem child_of_forEach {objs : List Verbalization.Obj} {xs : List Words} {x : Words} {a : Verbalization.Atom}
+    (ho : Verbalization.Obj.forEach xs x a ∈ objs) {i : Nat} {b : Verbalization.Q} (hs : spanOf a = some (i, b))
+    (hb : uniqB b = true) {k : String} {pq : Option (List Nat × List Nat)} (h : Join.resolve objs a.r = some (k, pq)) :
+    ∃ j, roleAt (Join.resolve objs a.r) i = some (k, j) ∧
+      (k, j, nounAt a.r i, nounAt a.r (1 - i)) ∈ functionalsOf objs ∧
+        childOfR objs (nounAt a.r i) (nounAt a.r (1 - i)) = true := by
+  obtain ⟨hi, hn⟩ := spanOf_spec hs
+  obtain ⟨j, hj⟩ := roleAt_some h (by omega : i < (Join.nounsOf a.r).length)
+  have hf : (k, j, nounAt a.r i, nounAt a.r (1 - i)) ∈ functionalsOf objs :=
+    List.mem_flatMap.mpr ⟨_, ho, by simp [hs, hb, hj]⟩
   exact ⟨j, hj, hf, List.any_eq_true.mpr ⟨_, hf, by simp⟩⟩
 
 /-- The entity types the readings declare. -/
@@ -95,6 +118,18 @@ theorem functional_uc (objs : List Verbalization.Obj) {k : String} {j : Nat} {a 
       cases he
       exact List.mem_map.mpr ⟨_, hkj, rfl⟩
     · simp at hk
+  | .forEach xs x a, hk =>
+    simp only at hk
+    split at hk
+    · rename_i i b hs
+      split at hk
+      · rename_i hb
+        simp only [ucOf, hs, hb, ite_true]
+        obtain ⟨⟨k', j'⟩, hkj, he⟩ := List.mem_map.mp hk
+        cases he
+        exact List.mem_map.mpr ⟨_, hkj, rfl⟩
+      · simp at hk
+    · simp at hk
 
 /-- The role a functional fact type's uniqueness spans is one of its two. -/
 theorem functional_lt (objs : List Verbalization.Obj) {k : String} {j : Nat} {a b : Words}
@@ -110,6 +145,18 @@ theorem functional_lt (objs : List Verbalization.Obj) {k : String} {j : Nat} {a 
       have := firstRole_lt (Option.mem_toList.mp hkj)
       simpa [qReading, Join.nounsOf] using this
     · simp at hk
+  | .forEach xs x a, hk =>
+    simp only at hk
+    split at hk
+    · rename_i i b hs
+      split at hk
+      · obtain ⟨⟨k', j'⟩, hkj, he⟩ := List.mem_map.mp hk
+        cases he
+        obtain ⟨hi, hn⟩ := spanOf_spec hs
+        have := roleAt_lt (Option.mem_toList.mp hkj) (by omega)
+        omega
+      · simp at hk
+    · simp at hk
 
 /-- A functional fact type, as it is declared, has the functional noun at the role its uniqueness spans and the other
 noun at its other role. -/
@@ -124,6 +171,17 @@ theorem functional_nouns (objs : List Verbalization.Obj) {k : String} {j : Nat} 
     · obtain ⟨⟨k', j'⟩, hkj, he⟩ := List.mem_map.mp hk
       cases he
       exact firstRole_nouns (Option.mem_toList.mp hkj) (by simp [qReading, Join.nounsOf])
+    · simp at hk
+  | .forEach xs x a, hk =>
+    simp only at hk
+    split at hk
+    · rename_i i b hs
+      split at hk
+      · obtain ⟨⟨k', j'⟩, hkj, he⟩ := List.mem_map.mp hk
+        cases he
+        obtain ⟨hi, hn⟩ := spanOf_spec hs
+        exact roleAt_nouns (Option.mem_toList.mp hkj) hi hn
+      · simp at hk
     · simp at hk
 
 /-- Every uniqueness constraint the readings give on one role alone is a functional sentence's: with functional_uc,
@@ -147,6 +205,19 @@ theorem uc_functional (objs : List Verbalization.Obj) {k : String} {j : Nat} (h 
     simp only [ucOf] at hk
     split at hk
     · split at hk <;> simp at hk
+    · simp at hk
+  case forEach xs x a =>
+    simp only [ucOf] at hk
+    split at hk
+    · rename_i i b hs
+      split at hk
+      · rename_i hb
+        obtain ⟨⟨k', j'⟩, hkj, he⟩ := List.mem_map.mp hk
+        cases he
+        refine ⟨nounAt a.r i, nounAt a.r (1 - i), List.mem_flatMap.mpr ⟨_, ho, ?_⟩⟩
+        simp only [hs, hb, ite_true]
+        exact List.mem_map.mpr ⟨_, hkj, rfl⟩
+      · simp at hk
     · simp at hk
   all_goals simp [ucOf] at hk
 

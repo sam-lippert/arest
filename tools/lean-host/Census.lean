@@ -11,6 +11,7 @@ adjective to the noun after it; a word of hyphens alone stays whole.
   lake exe readings-census <dir or file>...
   CENSUS_DUMP=<shape> ...         also prints each refused sentence of that shape, as a DUMP line
   CENSUS_DUMP=all ...             also prints every refused sentence
+  CENSUS_DUMP=foreach ...         also prints each For-each sentence whose reading names no fact type
   CENSUS_DUMP=joins ...           also prints each bound rule that does not compile to a join, with the readings in it
                                   no fact type declares, as a JOIN line
   CENSUS_DUMP=lambda ...          also prints each compiled rule's emitted form (Core.JoinForm.compileJR) as lambda
@@ -323,6 +324,7 @@ def kind : Obj → String
   | .combination .. => "combination"
   | .ring .. => "ring"
   | .choice .. => "choice"
+  | .forEach .. => "for each"
   | .rule true .. => "rule (iff)"
   | .rule false .. => "rule (if)"
   | .deontic _ o => "deontic " ++ kind o
@@ -484,7 +486,18 @@ def main (args : List String) : IO UInt32 := do
   if dump == some "quantified" then
     for (s, o) in said do
       if unnamed o then IO.println s!"QUANT\t{s}"
-  -- the relational map: each declared fact type once, under its name, the place of its first declaration
+  -- the For-each sentences: Halpin and Curland's uniqueness or mandatory over the roles said "that"
+  let fes := said.toList.filterMap fun so => match so.2 with
+    | .forEach _ _ a => some (so.1, a)
+    | .deontic _ (.forEach _ _ a) => some (so.1, a)
+    | _ => none
+  let feNamed := fes.filter fun sa => (Core.resolveIn ds as sa.2.r).isSome
+  let feBin := feNamed.filter fun sa => sa.2.ts.length == 2
+  IO.println (s!"For-each sentences naming a fact type: {feNamed.length} of {fes.length}, " ++
+    s!"{feBin.length} binary and {feNamed.length - feBin.length} of more roles")
+  if dump == some "foreach" then
+    for (s, a) in fes do
+      if (Core.resolveIn ds as a.r).isNone then IO.println s!"FOREACH\t{s}"
   let fts := Id.run do
     let mut seen : Std.HashSet Verbalization.BReading := {}
     let mut out : Array (String × List Words) := #[]
