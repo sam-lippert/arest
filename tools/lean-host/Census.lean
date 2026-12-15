@@ -385,6 +385,7 @@ def kind : Obj → String
   | .ring .. => "ring"
   | .choice .. => "choice"
   | .forEach .. => "for each"
+  | .disj true _ [_] => "mandatory on one role (each)"
   | .disj true .. => "disjunctive mandatory (each)"
   | .disj false .. => "disjunctive mandatory (for each)"
   | .rule true .. => "rule (iff)"
@@ -485,6 +486,21 @@ def parseSentence (S : Segmenter) (ts : List Tok) : Option Obj :=
       (Verbalization.parse S (ts.map fun t => if t == .kw .that then .word "that" else t)).filter thatText
     else none
 
+/-- Whether an object is a mandatory on one role, said as one clause (Verbalization.parseDisjEach), under a modality or
+not. -/
+def oneRole : Obj → Bool
+  | .disj _ _ [_] | .deontic _ (.disj _ _ [_]) => true
+  | _ => false
+
+/-- A sentence the parser reads as a mandatory on one role, read so where its clause names a role of its noun in a
+reading res declares (Core.disjRoles). Whether it does is known once every declaration is read; one that does not is
+tried as a restricted constraint and as a disjunctive mandatory. -/
+def oneRoleIn (S : Segmenter) (res : Verbalization.BReading → Option (String × Option (List Nat × List Nat)))
+    (ts : List Tok) : Option Obj :=
+  (parseSentence S ts).filter fun
+    | .disj e x as | .deontic _ (.disj e x as) => as.length == 1 && (Core.disjRoles res e x as).isSome
+    | _ => false
+
 def bump (m : Std.HashMap String (Nat × String)) (k ex : String) : Std.HashMap String (Nat × String) :=
   match m.get? k with
   | some (n, e) => m.insert k (n + 1, e)
@@ -518,7 +534,7 @@ def main (args : List String) : IO UInt32 := do
   let mut refused : Array (String × String × List Tok) := #[]
   let mut nDefined := 0
   for (s, m, ts) in sents do
-    match parseSentence S ts with
+    match (parseSentence S ts).filter (!oneRole ·) with
     | some o =>
       ok := bump ok (kind o) s; objs := objs.push o; said := said.push (s, o)
       if s.endsWith semiMark then twins := twins ++ (derivedTwin o).toArray
@@ -530,7 +546,7 @@ def main (args : List String) : IO UInt32 := do
       | some o => ok := bump ok (kind o) s; objs := objs.push o; said := said.push (s, o); nDefined := nDefined + 1
       | none => refused := refused.push (s, m, ts)
   -- a restricted constraint (`Each A that P Q`) is read where the readings the corpus declares end its restriction,
-  -- and a disjunctive mandatory where they name each clause's role
+  -- and a mandatory on one role or a disjunctive mandatory where they name each clause's role
   let res0 := Core.resolveIn (Core.named (Core.declared objs.toList)) (Core.altsOf objs.toList)
   let mut nRestricted := 0
   for (s, m, ts) in refused do
@@ -542,7 +558,7 @@ def main (args : List String) : IO UInt32 := do
       if m == "*" || m == "**" then full := full ++ (consequentOf o).toArray
       if m == "+" || m == "++" then semi := semi ++ (consequentOf o).toArray
     | none =>
-      match disjunctiveIn S res0 ts with
+      match (oneRoleIn S res0 ts).orElse fun _ => disjunctiveIn S res0 ts with
       | some o => ok := bump ok (kind o) s; objs := objs.push o; said := said.push (s, o)
       | none =>
         bad := bump bad (shape ts (m != "")) s
@@ -612,12 +628,17 @@ def main (args : List String) : IO UInt32 := do
   let disjs := objs.toList.filter fun o => match o with | .disj .. => true | _ => false
   let dt := disjs.flatMap (Core.choiceOfIn res dk pl)
   let deonDisjs := objs.toList.filter fun o => match o with | .deontic _ (.disj ..) => true | _ => false
+  let one : Verbalization.Obj → Bool := fun o => match o with
+    | .disj _ _ [_] | .deontic _ (.disj _ _ [_]) => true
+    | _ => false
   IO.println (s!"the core's membership tests: {fw.length} of rules whose consequent is declared asserted only, " ++
     s!"{sch.tests.length - fw.length - vt.length - rt.length - ct.length - dt.length} of an equality's converse, " ++
     s!"{vt.length} of a value constraint, {rt.length} of a ring constraint, {ct.length} of a choice, " ++
-    s!"{dt.length} of a disjunctive mandatory, a ring test two sentences give counted once")
-  IO.println (s!"disjunctive mandatories read, each clause naming a role of its noun: {disjs.length}, and " ++
-    s!"{deonDisjs.length} under a modality")
+    s!"{dt.length} of a disjunctive mandatory or a mandatory on one role, a ring test two sentences give counted once")
+  IO.println (s!"disjunctive mandatories read, each clause naming a role of its noun: " ++
+    s!"{(disjs.filter (!one ·)).length}, and {(deonDisjs.filter (!one ·)).length} under a modality; " ++
+    s!"mandatories on one role read as one such clause: {(disjs.filter one).length}, and " ++
+    s!"{(deonDisjs.filter one).length} under a modality")
   if dump == some "disj" then
     for (s, o) in said do
       match o with

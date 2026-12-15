@@ -109,7 +109,8 @@ sentence of a kind a join tests compiles to the kind's tests where its reading i
 and names a fact type (mem_ringOf); a choice compiles to its tests where each clause, said after its noun, is a unary
 reading of the noun naming a fact type (clauseFTs, mem_choiceOf): an exclusion's test of each two of those fact types
 and an inclusive-or's test of each role an asserted binary fact type gives the noun, an inclusive-or over a fact type a
-sentence declares derived testing no role (orRoles); a disjunctive mandatory compiles to a test of each such role where
+sentence declares derived testing no role (orRoles); a disjunctive mandatory, a simple mandatory on a role of a reading
+of any arity being one of one clause, compiles to a test of each such role where
 each clause names a role of its noun in a fact type, said once, before its first clause, or with "that" in each
 (disjRoles, mem_choiceOf), which answers the objects playing the role and none of the clauses' roles (mem_disjTest),
 one over a fact type a sentence declares derived testing no role (orRoles); a fact type is declared derived only
@@ -2394,18 +2395,13 @@ theorem disjTests_testWF {cs : List (String × Nat × Nat)} {pl : List (String �
   obtain ⟨r, _, rfl⟩ := List.mem_map.mp hq
   exact saidFirst_testWF (disjTest_saidFirst cs r)
 
-/-- Whether a disjunctive mandatory's clause says no value and each role but its noun's, at i, with "some", as Halpin
-and Curland's verbalization of one does. -/
-def someElse (i : Nat) (a : Verbalization.Atom) : Bool :=
-  a.ts.zipIdx.all fun (t, j) => t.val.isNone && (j == i || t.q == .some || t.q == .quant .some)
-
 /-- A disjunctive mandatory's clauses' roles, each clause's reading resolved by res: its fact type, its arity and the
 position of the noun's role in it (Verbalization.disjRole), where every clause names one and says each other role with
-"some" (someElse). -/
+"some" (Verbalization.someRest). -/
 def disjRoles (res : BReading → Option (String × Option (List Nat × List Nat))) (e : Bool) (x : Words)
     (as : List Verbalization.Atom) : Option (List (String × Nat × Nat)) :=
   (as.mapM fun a => (Verbalization.disjRole e x a).bind fun i => (roleAt (res a.r) i).bind fun kj =>
-    if someElse i a then some (kj.1, a.r.mids.length + 1, kj.2) else none).filter
+    if Verbalization.someRest i a then some (kj.1, a.r.mids.length + 1, kj.2) else none).filter
       fun cs => cs.all fun c => decide (c.2.2 < c.2.1)
 
 /-- Each role a disjunctive mandatory's clauses give lies within its fact type. -/

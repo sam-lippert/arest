@@ -328,7 +328,8 @@ inductive Obj where
   | forEach (xs : List Words) (x : Words) (a : Atom)
   /-- Each X c1 or c2 or …: Halpin and Curland's disjunctive mandatory, an inclusive-or over roles X plays, each
   clause a reading of X's role said first and X said once, before the first (each); or For each X, a1 or a2 or …,
-  each atom saying X's role "that" (not each) -/
+  each atom saying X's role "that" (not each); each clause says each other role "some". With one clause, said after
+  "Each", it is their simple mandatory on a role of a reading of any arity (`Each A r1 some B r2 some C`) -/
   | disj (each : Bool) (x : Words) (as : List Atom)
   /-- A rule: its consequent reading if (or if and only if) its antecedents, each said or denied. A subset or
   equality constraint and a derivation rule are this one sentence: whether it fills (its consequent fact type
@@ -908,13 +909,19 @@ def parseForEach (rest : List Tok) : Option Obj := do
   let a ← parseAtom S body
   pure (.forEach xs x a)
 
+/-- Whether an atom says no value and each role but the one at i with "some", as each clause of Halpin and Curland's
+verbalization of a mandatory constraint does. -/
+def someRest (i : Nat) (a : Atom) : Bool :=
+  a.ts.zipIdx.all fun (t, j) => t.val.isNone && (j == i || t.q == .some || t.q == .quant .some)
+
 /-- After "Each": a disjunctive mandatory's clauses, "or" between each two, the first an atom of the noun's role and
-each after it that role's further roles and tail, the noun said once. -/
+each after it that role's further roles and tail, the noun said once, each clause saying each other role "some"
+(someRest). -/
 def parseDisjEach (rest : List Tok) : Option Obj := do
   let p := splitTok (.kw .orKw) rest
   let a0 ← parseAtom S p.1
   let as ← p.2.mapM fun c => parseAtom S (ws a0.r.head ++ c)
-  pure (.disj true a0.r.head (a0 :: as))
+  if (a0 :: as).all (someRest 0) then pure (.disj true a0.r.head (a0 :: as)) else none
 
 /-- After "For each": the noun, a comma, then a disjunctive mandatory's atoms, "or" between each two. -/
 def parseDisjFor (rest : List Tok) : Option Obj :=
@@ -967,9 +974,14 @@ def choiceOpens (rest : List Tok) : Bool :=
   | _ => false
 
 /-- The family is chosen by the keywords a sentence opens with, else by its first keyword; after "Each" or "For each",
-an "or" says a disjunctive mandatory. -/
+an "or" says a disjunctive mandatory, and after "Each" a sentence the quantified family does not read is a mandatory
+said of one role (parseDisjEach). -/
 def parseCore : List Tok → Option Obj
-  | .kw .each :: rest => if Tok.kw .orKw ∈ rest then parseDisjEach S rest else parseEach S rest
+  | .kw .each :: rest =>
+    if Tok.kw .orKw ∈ rest then parseDisjEach S rest
+    else match parseEach S rest with
+      | some o => some o
+      | none => parseDisjEach S rest
   | .kw .lbrace :: rest => parseExclusive rest
   | .kw .possibleValuesOf :: rest => parseValues rest
   | .kw .forEach :: rest =>
@@ -1032,8 +1044,10 @@ def wf : Obj → Bool
   | .ring _ r => wfB S r
   | .choice _ x cs => S.nounOK x && decide (2 ≤ cs.length) && cs.all (fun c => !c.isEmpty)
   | .forEach xs x a => (x :: xs).all (fun n => S.nounOK n && !n.contains "and") && atomOK S a && spans (xs ++ [x]) a
-  | .disj e x as => decide (2 ≤ as.length) && as.all (atomOK S) && S.nounOK x &&
-    as.all fun a => (disjRole e x a).isSome && (!e || a.r.head == x && a.ts.headD {} == {})
+  | .disj e x as =>
+    (decide (2 ≤ as.length) || e && as.length == 1 && (parseEach S (ws x ++ as.flatMap restToks)).isNone) &&
+      as.all (atomOK S) && S.nounOK x &&
+      as.all fun a => (disjRole e x a).any (someRest · a) && (!e || a.r.head == x && a.ts.headD {} == {})
   | .rule _ c as => wfB S c && !as.isEmpty && as.all (fun a => wfB S a.2)
   | .deontic _ o => isConstraint o && wf o
   | .drule _ c as => atomOK S c && !as.isEmpty && as.all (fun a => atomOK S a.2) &&
@@ -1658,18 +1672,16 @@ theorem atoms_mapM (as : List Atom) (ha : ∀ a ∈ as, atomOK S a = true) :
   | cons a as ih =>
     simp [parseAtom_atomToks S a (ha a List.mem_cons_self), ih (fun b hb => ha b (List.mem_cons_of_mem _ hb))]
 
-/-- A disjunctive mandatory said "Each", its noun said once, parses back to itself. -/
-theorem parseDisjEach_verbalize (x : Words) (as : List Atom) (h2 : 2 ≤ as.length)
-    (ha : ∀ a ∈ as, atomOK S a = true) (hx : ∀ a ∈ as, a.r.head = x ∧ a.ts.headD {} = {}) :
-    parseCore S (verbalize (.disj true x as)) = some (.disj true x as) := by
-  obtain ⟨a0, a1, rest, rfl⟩ := two_le h2
-  have e : ws x ++ sepBy (.kw .orKw) ((a0 :: a1 :: rest).map restToks) =
-      sepBy (.kw .orKw) ((ws x ++ restToks a0) :: (a1 :: rest).map restToks) := by
+/-- A mandatory's clauses said after its noun, "or" between each two, each saying its noun's role first and each other
+role "some", parse back to it. -/
+theorem parseDisjEach_sepBy (x : Words) (a0 : Atom) (rest : List Atom) (ha : ∀ a ∈ a0 :: rest, atomOK S a = true)
+    (hx : ∀ a ∈ a0 :: rest, a.r.head = x ∧ a.ts.headD {} = {}) (hs : ∀ a ∈ a0 :: rest, someRest 0 a = true) :
+    parseDisjEach S (ws x ++ sepBy (.kw .orKw) ((a0 :: rest).map restToks)) = some (.disj true x (a0 :: rest)) := by
+  have e : ws x ++ sepBy (.kw .orKw) ((a0 :: rest).map restToks) =
+      sepBy (.kw .orKw) ((ws x ++ restToks a0) :: rest.map restToks) := by
     simp [sepBy, List.append_assoc]
-  have hor : Tok.kw .orKw ∈ ws x ++ sepBy (.kw .orKw) ((a0 :: a1 :: rest).map restToks) := by
-    simp [sepBy]
-  have hs : splitTok (.kw .orKw) (ws x ++ sepBy (.kw .orKw) ((a0 :: a1 :: rest).map restToks)) =
-      (ws x ++ restToks a0, (a1 :: rest).map restToks) := by
+  have hsp : splitTok (.kw .orKw) (ws x ++ sepBy (.kw .orKw) ((a0 :: rest).map restToks)) =
+      (ws x ++ restToks a0, rest.map restToks) := by
     rw [e]
     apply splitTok_sepBy
     intro y hy hm
@@ -1682,11 +1694,38 @@ theorem parseDisjEach_verbalize (x : Words) (as : List Atom) (h2 : 2 ≤ as.leng
   have h0 : parseAtom S (ws x ++ restToks a0) = some a0 := by
     rw [← (hx a0 List.mem_cons_self).1, ← atomToks_lead a0 (hx a0 List.mem_cons_self).2]
     exact parseAtom_atomToks S a0 (ha a0 List.mem_cons_self)
-  have hr := disjRest_mapM S x (a1 :: rest) (fun b hb => ha b (List.mem_cons_of_mem _ hb))
+  have hr := disjRest_mapM S x rest (fun b hb => ha b (List.mem_cons_of_mem _ hb))
     (fun b hb => hx b (List.mem_cons_of_mem _ hb))
-  simp only [verbalize, parseCore, hor, ↓reduceIte, parseDisjEach, hs, h0, Option.bind_eq_bind, Option.bind_some,
-    (hx a0 List.mem_cons_self).1, hr]
+  have hall : (a0 :: rest).all (someRest 0) = true := List.all_eq_true.mpr hs
+  simp only [parseDisjEach, hsp, h0, Option.bind_eq_bind, Option.bind_some, (hx a0 List.mem_cons_self).1, hr, hall,
+    ↓reduceIte]
   rfl
+
+/-- A disjunctive mandatory said "Each", its noun said once, parses back to itself. -/
+theorem parseDisjEach_verbalize (x : Words) (as : List Atom) (h2 : 2 ≤ as.length)
+    (ha : ∀ a ∈ as, atomOK S a = true) (hx : ∀ a ∈ as, a.r.head = x ∧ a.ts.headD {} = {})
+    (hs : ∀ a ∈ as, someRest 0 a = true) :
+    parseCore S (verbalize (.disj true x as)) = some (.disj true x as) := by
+  obtain ⟨a0, a1, rest, rfl⟩ := two_le h2
+  have hor : Tok.kw .orKw ∈ ws x ++ sepBy (.kw .orKw) ((a0 :: a1 :: rest).map restToks) := by
+    simp [sepBy]
+  simp only [verbalize, parseCore, hor, ↓reduceIte]
+  exact parseDisjEach_sepBy S x a0 (a1 :: rest) ha hx hs
+
+/-- A mandatory said of one role after "Each" parses back to itself where the quantified family does not read it. -/
+theorem parseDisjEach_one (x : Words) (a : Atom) (ha : atomOK S a = true) (hx : a.r.head = x ∧ a.ts.headD {} = {})
+    (hs : someRest 0 a = true) (hq : parseEach S (ws x ++ restToks a) = none) :
+    parseCore S (verbalize (.disj true x [a])) = some (.disj true x [a]) := by
+  have hno : Tok.kw .orKw ∉ ws x ++ restToks a := by
+    intro hm
+    rcases List.mem_append.mp hm with hm | hm
+    · exact ws_no_kw x _ hm
+    · exact atomTok_ne (restToks_all a _ hm) .orKw rfl rfl
+  have e : ws x ++ sepBy (.kw .orKw) ([a].map restToks) = ws x ++ restToks a := by simp [sepBy]
+  have h1 := parseDisjEach_sepBy S x a [] (by simpa using ha) (by simpa using hx) (by simpa using hs)
+  rw [e] at h1
+  simp only [verbalize, e, parseCore, hno, ↓reduceIte, hq]
+  exact h1
 
 /-- A disjunctive mandatory said "For each" parses back to itself. -/
 theorem parseDisjFor_verbalize (x : Words) (as : List Atom) (h2 : 2 ≤ as.length)
@@ -1848,16 +1887,25 @@ theorem parseCore_verbalize (o : Obj) (hc : ∀ d o', o ≠ .deontic d o') (h : 
     simp only [Bool.false_eq_true, hno, ↓reduceIte]
     exact parseForEach_verbalize S xs x a hn' ha
   | disj b x as =>
-    simp only [wf, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true] at h
-    obtain ⟨⟨⟨h2, ha⟩, -⟩, hall⟩ := h
     cases b with
     | true =>
-      refine parseDisjEach_verbalize S x as h2 ha fun a hm => ?_
-      have := hall a hm
-      simp only [disjRole, ↓reduceIte, Option.isSome_some, Bool.not_true, Bool.false_or, true_and,
-        Bool.and_eq_true, beq_iff_eq] at this
-      exact this
-    | false => exact parseDisjFor_verbalize S x as h2 ha
+      simp only [wf, Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq, beq_iff_eq, List.all_eq_true,
+        Bool.true_and, Option.isNone_iff_eq_none] at h
+      obtain ⟨⟨⟨hn, ha⟩, -⟩, hall⟩ := h
+      have hx : ∀ a ∈ as, a.r.head = x ∧ a.ts.headD {} = {} := fun a hm => by
+        have := (hall a hm).2
+        simpa using this
+      have hs : ∀ a ∈ as, someRest 0 a = true := fun a hm => by
+        have := (hall a hm).1
+        simpa [disjRole] using this
+      rcases hn with h2 | ⟨h1, hq⟩
+      · exact parseDisjEach_verbalize S x as h2 ha hx hs
+      · obtain ⟨a, rfl⟩ := List.length_eq_one_iff.mp h1
+        exact parseDisjEach_one S x a (ha a (by simp)) (hx a (by simp)) (hs a (by simp)) (by simpa using hq)
+    | false =>
+      simp only [wf, Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq, List.all_eq_true, Bool.false_and,
+        Bool.false_eq_true, or_false] at h
+      exact parseDisjFor_verbalize S x as h.1.1.1 h.1.1.2
   | choice hk x cs =>
     simp only [wf, Bool.and_eq_true, decide_eq_true_eq] at h
     obtain ⟨c0, c1, cs', rfl⟩ := two_le h.1.2

@@ -210,7 +210,8 @@ What is stated here of a result is not always all of it:
     said in a binary reading of one noun that names a fact type, which answer no fact exactly where the constraint holds
     as Halpin states it (mem_ringTests, ringHolds_iff, ringViol_inverse), the tests of the exclusions and inclusive-ors
     a choice says over unary fact types of its noun, which answer no fact exactly where the choice holds as Halpin
-    states it (mem_choiceTests, choiceHolds_iff), the tests of a disjunctive mandatory over roles of its noun, which
+    states it (mem_choiceTests, choiceHolds_iff), the tests of a disjunctive mandatory over roles of its noun, a simple
+    mandatory on a role of a reading of any arity being one of one clause, which
     answer no fact exactly where it holds as Halpin states it (mem_disjTests, disjHolds_iff), and no other membership
     test a sentence states (schemaOf, mem_tests),
     and a schema's create checks its tests over the population beside the literal relations its value constraints state,
