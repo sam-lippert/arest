@@ -703,7 +703,8 @@ theorem moves_live (N : Machine) (du : Bool) (e : String) (hc : N.current ∉ re
     rw [movesSpec, Admissibility.live, moves_live N du e hc E _ _ he' h1, move_schema N du D ev.label e hc]
 
 /-- The app's controls, for any choice of whether the app declares a user. Read off the population M the app commits for
-a well-formed schema (the mu's create commits it where each fact type a uniqueness constraint spans holds fewer than
+a well-formed schema whose rules derive pairs of an entity's type, its stored status, and a transition's event and
+target (the mu's create commits it where each fact type a uniqueness constraint spans holds fewer than
 2^63 - 1 of its facts), where it holds the uniqueness of an entity's stored status, of a transition's event and of its
 target: an entity's status is the one M stores for it, or where M stores none and the entity is of a type the machine is
 for, the status the machine starts at, a status M holds initial in the machine and the one wherever M holds at most one;
@@ -717,6 +718,7 @@ commands, as Admissibility's create runs them over the machine read off M, commi
 defined) offers a caller who may read those links, and one who may not, nothing. -/
 theorem controls_mu (reg : Reg) (S : CSchema) (hS : WF S)
     (P I : List Fact) (N : Machine) (h : BinOn (N.instOf :: N.current :: N.event :: N.to :: S.binFTs) (P ++ I))
+    (hN : RulesOn [N.instOf, N.current, N.event, N.to] S.rules)
     (hcu : (N.current, [0]) ∈ S.ucs) (hev : (N.event, [0]) ∈ S.ucs) (hto : (N.to, [0]) ∈ S.ucs)
     (du : Bool) :
     let M := closeSpec S.rules (P ++ I)
@@ -748,7 +750,8 @@ theorem controls_mu (reg : Reg) (S : CSchema) (hS : WF S)
         navigate N du M c e = Admissibility.links (admSchema N du M) (admPop N M) c e) ∧
       (∀ c e, mayRead c M = false → navigate N du M c e = []) := by
   intro M hv
-  have hbin : BinOn (N.instOf :: N.current :: N.event :: N.to :: S.binFTs) M := closeN_binOn S.rules hS.2 _ _ h
+  have hbin : BinOn (N.instOf :: N.current :: N.event :: N.to :: S.binFTs) M :=
+    closeN_binOn S.rules (rulesOn_append hN hS.2) _ _ h
   have hbe : Binary M N.event := binOn_binary hbin (by simp)
   have hbi : Binary M N.instOf := binOn_binary hbin List.mem_cons_self
   have hbt : Binary M N.to := binOn_binary hbin (by simp)

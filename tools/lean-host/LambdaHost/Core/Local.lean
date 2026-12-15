@@ -191,13 +191,12 @@ def restrict (fs : List String) (P : List Fact) : List Fact := P.filter fun f =>
 theorem mem_restrict {fs : List String} {P : List Fact} {x : Fact} : x ∈ restrict fs P ↔ x ∈ P ∧ x.1 ∈ fs := by
   simp [restrict]
 
-/-- What a local create supposes: the rules derive binary facts, derive no fact type a rule denies, and each says a leg;
+/-- What a local create supposes: the rules derive no fact type a rule denies, and each says a leg;
 P is closed under them; the input asserts only changed fact types; the changed fact types hold each head of a rule that
 says one of them; the loaded ones hold the changed ones, each leg of a rule that says a changed one, and each fact type
 a constraint reads where it reads a changed one; and a rule that says a loaded one has its head and denied legs loaded.
 -/
 structure LocalHyp (S : CSchema) (Ch Rd : List String) (P I : List Fact) : Prop where
-  rwf : RulesWF S.rules
   fixed : Join.DeniedFixed S.rules
   said : ∀ r ∈ S.rules, ∃ l ∈ r.legs, l.neg = false
   closed : Sub (stepSpec S.rules P) P
@@ -255,7 +254,7 @@ theorem derive_closed : ∀ r ∈ S.rules, Sub (Join.derive P r) P := sub_step_i
 
 /-- The closure of P ++ I holds, of each fact type a write does not change, exactly P's facts. -/
 theorem close_outside : ∀ x ∈ closeSpec S.rules (P ++ I), x.1 ∉ Ch → x ∈ P := by
-  have hl := close_least S.rules H.rwf (P ++ I)
+  have hl := close_least S.rules (P ++ I)
   have hden := hl.2.2.2 H.fixed
   let Q := P ++ (closeSpec S.rules (P ++ I)).filter fun f => decide (f.1 ∈ Ch)
   have hQC : Sub Q (closeSpec S.rules (P ++ I)) := fun x hx => by
@@ -297,9 +296,9 @@ theorem close_outside : ∀ x ∈ closeSpec S.rules (P ++ I), x.1 ∉ Ch → x �
 /-- The local closure holds only the closure's facts of the loaded fact types. -/
 theorem close_local : ∀ x ∈ closeSpec S.rules (restrict Rd P ++ I),
     x ∈ closeSpec S.rules (P ++ I) ∧ x.1 ∈ Rd := by
-  have hl := close_least S.rules H.rwf (P ++ I)
+  have hl := close_least S.rules (P ++ I)
   have hden := hl.2.2.2 H.fixed
-  have hl' := close_least S.rules H.rwf (restrict Rd P ++ I)
+  have hl' := close_least S.rules (restrict Rd P ++ I)
   let Q := (closeSpec S.rules (P ++ I)).filter fun f => decide (f.1 ∈ Rd)
   have hsub : Sub (closeSpec S.rules (restrict Rd P ++ I)) Q := by
     apply hl'.2.2.1 Q
@@ -335,8 +334,8 @@ theorem close_local : ∀ x ∈ closeSpec S.rules (restrict Rd P ++ I),
 
 /-- The closure's facts of the loaded fact types are the local closure's. -/
 theorem local_close : ∀ x ∈ closeSpec S.rules (P ++ I), x.1 ∈ Rd → x ∈ closeSpec S.rules (restrict Rd P ++ I) := by
-  have hl := close_least S.rules H.rwf (P ++ I)
-  have hl' := close_least S.rules H.rwf (restrict Rd P ++ I)
+  have hl := close_least S.rules (P ++ I)
+  have hl' := close_least S.rules (restrict Rd P ++ I)
   have hden' := hl'.2.2.2 H.fixed
   let C' := closeSpec S.rules (restrict Rd P ++ I)
   have hPC' : ∀ x ∈ P, x.1 ∈ Rd → x ∈ C' := fun x hx hr =>
@@ -380,7 +379,7 @@ theorem local_close : ∀ x ∈ closeSpec S.rules (P ++ I), x.1 ∈ Rd → x ∈
 
 /-- The closure of P ++ I is P beside the local closure. -/
 theorem close_same : Same (closeSpec S.rules (P ++ I)) (P ++ closeSpec S.rules (restrict Rd P ++ I)) := by
-  have hl := close_least S.rules H.rwf (P ++ I)
+  have hl := close_least S.rules (P ++ I)
   intro x
   constructor
   · intro hx
@@ -397,7 +396,7 @@ changed fact type, its validation over P. -/
 theorem validSpec_local :
     validSpec S (closeSpec S.rules (P ++ I)) =
       (validOn S (touch Ch) (closeSpec S.rules (restrict Rd P ++ I)) && validOn S (fun fs => !touch Ch fs) P) := by
-  have hl := close_least S.rules H.rwf (P ++ I)
+  have hl := close_least S.rules (P ++ I)
   rw [validSpec_split S (touch Ch)]
   congr 1
   · apply validOn_congr
@@ -624,12 +623,12 @@ theorem saysIn_chU {S : CSchema} {F : List String} {r : Join.JRule} (hr : r ∈ 
   obtain ⟨g, hg, hm, hxg⟩ := mem_chU hx (leg_allFTs hr hl)
   exact ⟨g, hg, hm, l, hl, hn, hxg⟩
 
-/-- Where the schema's rules derive binary facts, derive no fact type a rule denies and each say a leg, and P is closed
-under them, the fact types of an input and their entries are what LocalHyp asks. -/
-theorem localHyp_of {S : CSchema} {P I : List Fact} (hw : RulesWF S.rules) (hf : Join.DeniedFixed S.rules)
+/-- Where the schema's rules derive no fact type a rule denies and each say a leg, and P is closed under them, the fact
+types of an input and their entries are what LocalHyp asks. -/
+theorem localHyp_of {S : CSchema} {P I : List Fact} (hf : Join.DeniedFixed S.rules)
     (hs : ∀ r ∈ S.rules, ∃ l ∈ r.legs, l.neg = false) (hc : Sub (stepSpec S.rules P) P) :
     LocalHyp S (chU S (I.map (·.1))) (rdU S (I.map (·.1))) P I := by
-  refine ⟨hw, hf, hs, hc, fun f hf => List.mem_append_left _ (List.mem_map_of_mem hf), ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨hf, hs, hc, fun f hf => List.mem_append_left _ (List.mem_map_of_mem hf), ?_, ?_, ?_, ?_, ?_⟩
   · intro r hr h
     obtain ⟨g, hg, hm, hsg⟩ := saysIn_chU hr h
     exact chOf_sub_chU hg hm _ ((chOf_ok S g).2 r hr hsg)
@@ -713,15 +712,15 @@ theorem validOn_guard (S : CSchema) (I X : List Fact) :
   validOn_ext S (fun fs hfs => by rw [touch_chU S _ hfs, guardOf, List.any_map]; rfl) X
 
 /-- create over a committed population and an input, read where the write lands: where the schema's rules derive
-binary facts, derive no fact type a rule denies and each say a leg, and P is closed under them and validates, the
+no fact type a rule denies and each say a leg, and P is closed under them and validates, the
 closure of P and I validates exactly where the closure of the loaded facts and I passes the constraints the input's
 guard picks, and it is P beside that closure. -/
-theorem create_local {S : CSchema} {P I : List Fact} (hw : RulesWF S.rules) (hf : Join.DeniedFixed S.rules)
+theorem create_local {S : CSchema} {P I : List Fact} (hf : Join.DeniedFixed S.rules)
     (hs : ∀ r ∈ S.rules, ∃ l ∈ r.legs, l.neg = false) (hc : Sub (stepSpec S.rules P) P) (hP : validSpec S P = true) :
     validSpec S (closeSpec S.rules (P ++ I)) =
         validOn S (guardOf S I) (closeSpec S.rules (restrict (rdU S (I.map (·.1))) P ++ I)) ∧
       Same (closeSpec S.rules (P ++ I)) (P ++ closeSpec S.rules (restrict (rdU S (I.map (·.1))) P ++ I)) := by
-  have h := createL_local (localHyp_of (I := I) hw hf hs hc) hP
+  have h := createL_local (localHyp_of (I := I) hf hs hc) hP
   exact ⟨by rw [h.1, validOn_guard], h.2⟩
 
 /-! ### The local create as lambda
@@ -985,11 +984,11 @@ theorem readsF_noDedup (S : CSchema) : (readsF S).usesDedup = false := by
   simp [readsF, lookF, Form.usesDedup]
 
 /-- Two populations with the same facts close to populations with the same facts. -/
-theorem close_same_of_same (R : List Join.JRule) (hR : RulesWF R) {A B : List Fact} (h : Same A B) :
+theorem close_same_of_same (R : List Join.JRule) {A B : List Fact} (h : Same A B) :
     Same (closeSpec R A) (closeSpec R B) :=
   let n := rounds R A + rounds R B
-  same_trans (close_iter R hR A n (Nat.le_add_right _ _))
-    (same_trans (iterSpec_same R h n) (same_symm (close_iter R hR B n (Nat.le_add_left _ _))))
+  same_trans (close_iter R A n (Nat.le_add_right _ _))
+    (same_trans (iterSpec_same R h n) (same_symm (close_iter R B n (Nat.le_add_left _ _))))
 
 theorem validOn_same (S : CSchema) (g : List String → Bool) {A B : List Fact} (h : Same A B) :
     validOn S g A = validOn S g B :=
@@ -1011,7 +1010,7 @@ theorem createL_mu (hdd : DedupSpec defs reg) (S : CSchema) (hS : WF S) (P' I : 
     (h : BinOn S.binFTs (P' ++ I)) (hR : VerdictsFit S (closeSpec S.rules (P' ++ I))) :
     Den defs reg (createLV S) (Obj.q [popObj P', popObj I]).toV = some (createLGSpec S P' I).toV := by
   have hb := hd.base
-  have hC := closeV_den (reg := reg) hd S.rules hS.2 _ (P' ++ I) (close_closed S.rules hS.2 (P' ++ I))
+  have hC := closeV_den (reg := reg) hd S.rules _ (P' ++ I) (close_closed S.rules (P' ++ I))
   rw [createLV, Den_comp defs reg hb.comp, compL, compL, compL]
   simp only [Option.bind_eq_bind, Option.bind_some]
   rw [Den_cons reg hb]
@@ -1036,14 +1035,14 @@ end mu
 a leg and derives no fact type a rule denies: loading any P' with the facts of P of the fact types readsF names, the
 local create answers T exactly where create over all of P answers T, and its closure is the whole closure's facts
 beyond P. -/
-theorem createL_store {S : CSchema} (hS : WF S) {P P' I : List Fact} (hf : Join.DeniedFixed S.rules)
+theorem createL_store {S : CSchema} {P P' I : List Fact} (hf : Join.DeniedFixed S.rules)
     (hs : ∀ r ∈ S.rules, ∃ l ∈ r.legs, l.neg = false) (hc : Sub (stepSpec S.rules P) P) (hP : validSpec S P = true)
     (hL : Same P' (restrict (rdU S (I.map (·.1))) P)) :
     validSpec S (closeSpec S.rules (P ++ I)) = validOn S (guardOf S I) (closeSpec S.rules (P' ++ I)) ∧
       Same (closeSpec S.rules (P ++ I)) (P ++ closeSpec S.rules (P' ++ I)) := by
-  have h := create_local (I := I) hS.2 hf hs hc hP
+  have h := create_local (I := I) hf hs hc hP
   have hcl : Same (closeSpec S.rules (P' ++ I)) (closeSpec S.rules (restrict (rdU S (I.map (·.1))) P ++ I)) :=
-    close_same_of_same S.rules hS.2 fun x => by simp only [List.mem_append, hL x]
+    close_same_of_same S.rules fun x => by simp only [List.mem_append, hL x]
   refine ⟨by rw [h.1, validOn_same S _ hcl], fun x => (h.2 x).trans ?_⟩
   simp only [List.mem_append, hcl x]
 
@@ -1068,6 +1067,6 @@ theorem localWrite (reg : Reg) (S : CSchema) (hS : WF S) (hf : Join.DeniedFixed 
   fun hs _ P' I hc hP hL h hR =>
     ⟨reads_mu dedupTable_defs.toCoreDefs S I,
       createL_mu dedupTable_defs.toCoreDefs (dedupSpec dedupTable_defs) S hS P' I h hR,
-      createL_store hS hf hs hc hP hL⟩
+      createL_store hf hs hc hP hL⟩
 
 end Core

@@ -238,7 +238,7 @@ theorem represent_correct (S : CSchema) (hS : WF S) (n : Nat) (e c : String) (M 
       simp only [List.mem_cons, List.not_mem_nil, or_false] at hfv
       rcases hfv with rfl | rfl | rfl | rfl | rfl | rfl
       · exact mentions_correct M e
-      · exact iter_correct S.rules hS.2 n M
+      · exact iter_correct S.rules n M
       · exact violUC_correct S M
       · exact violMC_correct S hS M (binOn_tail h)
       · exact violTest_correct S M
@@ -475,12 +475,13 @@ theorem transform_mu (reg : Reg) (S : CSchema) (hS : WF S) (n : Nat) (e c : Stri
 
 /-! ## Corollary 5: subscription -/
 
-/-- Facts entered are the input of the next create, which closes the population and them, and which the mu answers
+/-- Facts entered are the input of the next create, which closes the population and them, and which the mu answers,
+where every rule that derives facts of the designation fact type derives pairs,
 where each fact type a uniqueness constraint spans holds fewer than 2^63 - 1 facts of the closed population. Where that
 population validates, create commits it and the representation is the same form applied to it with no further round;
 otherwise the population stays as it was. -/
-theorem subscription (reg : Reg) (S : CSchema) (hS : WF S) (M xs : List Fact) (hM : BinOn S.reprFTs M)
-    (hxs : BinOn S.reprFTs xs) :
+theorem subscription (reg : Reg) (S : CSchema) (hS : WF S) (hd : RulesOn [designFT] S.rules) (M xs : List Fact)
+    (hM : BinOn S.reprFTs M) (hxs : BinOn S.reprFTs xs) :
     (VerdictsFit S (closeSpec S.rules (M ++ xs)) →
       Den dedupTable reg (createWV S) (Obj.q [popObj M, popObj xs]).toV = some (createWSpec S M xs).toV) ∧
       (validSpec S (closeSpec S.rules (M ++ xs)) = true →
@@ -490,7 +491,7 @@ theorem subscription (reg : Reg) (S : CSchema) (hS : WF S) (M xs : List Fact) (h
       (validSpec S (closeSpec S.rules (M ++ xs)) = false → createWSpec S M xs = Obj.q [popObj M, F]) := by
   have hb : BinOn S.reprFTs (M ++ xs) := binOn_append hM hxs
   refine ⟨createW_lambda reg S hS M xs (binOn_tail hb), fun hv => ⟨?_, fun e c =>
-    represent_mu reg S hS 0 e c _ (closeN_binOn S.rules hS.2 _ _ hb)⟩, fun hv => ?_⟩
+    represent_mu reg S hS 0 e c _ (closeN_binOn S.rules (rulesOn_append hd hS.2) _ _ hb)⟩, fun hv => ?_⟩
   · simp only [createWSpec, hv, ↓reduceIte]
   · simp only [createWSpec, hv, Bool.false_eq_true, ↓reduceIte]
 
@@ -585,7 +586,8 @@ theorem extend_valid (S Δ : CSchema) (hL : LitsApart S Δ) (P : List Fact) :
 /-- The population the extended app closes from the population and the input. -/
 abbrev extPop (S Δ : CSchema) (P I : List Fact) : List Fact := closeSpec (extend S Δ).rules (P ++ I)
 
-/-- What admission checks: the extended schema is well formed (so the extension is), its rules and tests list their
+/-- What admission checks: the extended schema is well formed (so the extension is), each extended rule that derives
+the designation fact type derives pairs, its rules and tests list their
 said legs first and each test's said legs bind what it reads (JoinsWF), no extended rule derives a fact type an
 extended rule denies, each schema's tests read, of the literal facts the other states, only those it states itself
 (LitsApart), the facts of the designation fact type and of each fact type the extended schema's uniqueness and
@@ -593,7 +595,8 @@ mandatory constraints are over are pairs in the population and the input, the sc
 extension's hold on the population those rules close, and each fact type the extended schema's uniqueness constraints
 span holds fewer than 2^63 - 1 facts of it, so the mu answers the extended app's create there. -/
 def admitB (S Δ : CSchema) (P I : List Fact) : Bool :=
-  wfB (extend S Δ) && joinsWFB (extend S Δ) && Join.deniedFixedB (extend S Δ).rules && litsApartB S Δ &&
+  wfB (extend S Δ) && rulesOnB [designFT] (extend S Δ).rules && joinsWFB (extend S Δ) &&
+    Join.deniedFixedB (extend S Δ).rules && litsApartB S Δ &&
     binOnB (extend S Δ).reprFTs (P ++ I) && validSpec (extend S Δ) (extPop S Δ P I) &&
     verdictsFitB (extend S Δ) (extPop S Δ P I)
 
@@ -629,10 +632,10 @@ theorem iter_rules_mono (R R' : List Join.JRule) (hok : Join.DeniedFixed (R ++ R
 /-- More rules close to more, where no rule of either derives a fact type a rule denies: what the extended rules close
 is a set above the population that a round of the fewer rules leaves as it is and that holds, of each fact type they
 deny, only the population's facts, so what the fewer rules close lies below it. -/
-theorem close_rules_mono (R R' : List Join.JRule) (hW : RulesWF (R ++ R')) (hok : Join.DeniedFixed (R ++ R'))
+theorem close_rules_mono (R R' : List Join.JRule) (hok : Join.DeniedFixed (R ++ R'))
     (P : List Fact) : Finiteness.Sub (closeSpec R P) (closeSpec (R ++ R') P) := by
-  have hc := close_least (R ++ R') hW P
-  refine (close_least R (fun r hr => hW r (List.mem_append_left _ hr)) P).2.2.1 _ hc.1
+  have hc := close_least (R ++ R') P
+  refine (close_least R P).2.2.1 _ hc.1
     (fun r hr => hc.2.2.2 hok r (List.mem_append_left _ hr)) ?_
   intro x hx
   rcases mem_stepSpec.mp hx with hx | ⟨r, hr, hdr⟩
@@ -643,7 +646,7 @@ theorem close_rules_mono (R R' : List Join.JRule) (hW : RulesWF (R ++ R')) (hok 
 denies, every link a caller has over the population the schema's rules close from the population and the input, it has
 over the population the extended rules close: the designation is the same over both, the extended rules derive every
 grant and every mentioning fact the schema's do, derived grants included, so a caller who may read still may. -/
-theorem extend_keeps_links (S Δ : CSchema) (P I : List Fact) (hW : RulesWF (extend S Δ).rules)
+theorem extend_keeps_links (S Δ : CSchema) (P I : List Fact)
     (hok : Join.DeniedFixed (extend S Δ).rules) (hS : NoDesign S.rules) (hΔ : NoDesign Δ.rules) (c e t : String)
     (ht : t ∈ linksSpec c (closeSpec S.rules (P ++ I)) e) : t ∈ linksSpec c (extPop S Δ P I) e := by
   have hE : NoDesign (extend S Δ).rules := by
@@ -653,7 +656,7 @@ theorem extend_keeps_links (S Δ : CSchema) (P I : List Fact) (hW : RulesWF (ext
     · exact hΔ ru h
   have hd : designRows (closeSpec S.rules (P ++ I)) = designRows (extPop S Δ P I) :=
     (designRows_close S.rules hS _).trans (designRows_close _ hE _).symm
-  have hsub := close_rules_mono S.rules Δ.rules hW hok (P ++ I)
+  have hsub := close_rules_mono S.rules Δ.rules hok (P ++ I)
   simp only [linksSpec, mentioning, List.mem_map, List.mem_filter] at ht ⊢
   obtain ⟨f, ⟨⟨hf, hfe⟩, hr⟩, rfl⟩ := ht
   exact ⟨f, ⟨⟨hsub _ hf, hfe⟩, mayRead_mono hd hsub c hr⟩, rfl⟩
@@ -691,22 +694,24 @@ theorem admit_commits (reg : Reg) (S Δ : CSchema) (P I : List Fact) (S' : CSche
   split at ha
   · rename_i hab; injection ha with ha; subst ha
     simp only [admitB, Bool.and_eq_true] at hab
-    obtain ⟨⟨⟨⟨⟨⟨hw, hj⟩, hf⟩, hla⟩, hbn⟩, hv⟩, hvf⟩ := hab
+    obtain ⟨⟨⟨⟨⟨⟨⟨hw, hdn⟩, hj⟩, hf⟩, hla⟩, hbn⟩, hv⟩, hvf⟩ := hab
     have hL := (litsApartB_iff S Δ).mp hla
     have hok := (Join.deniedFixedB_iff _).mp hf
     have h := (binOnB_iff _ _).mp hbn
     have hW := (wfB_iff _).mp hw
     have hWΔ : WF Δ :=
-      ⟨fun m hm => hW.1 m (List.mem_append_right _ hm), fun r hr => hW.2 r (List.mem_append_right _ hr)⟩
-    have hl := close_least (extend S Δ).rules hW.2 (P ++ I)
+      ⟨fun m hm => hW.1 m (List.mem_append_right _ hm), fun r hr hb => hW.2 r (List.mem_append_right _ hr)
+        (by simp only [CSchema.binFTs, extend, List.flatMap_append, List.mem_append]; exact Or.inr hb)⟩
+    have hl := close_least (extend S Δ).rules (P ++ I)
     have hsd := extend_valid S Δ hL (extPop S Δ P I)
     rw [hv] at hsd
     have hb := (Bool.and_eq_true _ _).mp hsd.symm
     have hvi := (valid_iff _ _).mp hv
     refine ⟨rfl, hWΔ, hW, hok, (joinsWFB_iff _).mp hj, hL, ?_, hl.1, hl.2.2.1, hl.2.1, hb.1, hb.2, hvi.1,
       hvi.2.1, hvi.2.2,
-      fun e c => represent_mu reg _ hW 0 e c _ (closeN_binOn _ hW.2 _ _ h),
-      fun hS hΔ e c t ht => extend_keeps_links S Δ P I hW.2 hok hS hΔ c e t ht,
+      fun e c => represent_mu reg _ hW 0 e c _
+        (closeN_binOn _ (rulesOn_append ((rulesOnB_iff _ _).mp hdn) hW.2) _ _ h),
+      fun hS hΔ e c t ht => extend_keeps_links S Δ P I hok hS hΔ c e t ht,
       fun hg => ⟨(grantRows_close _ _ hg).1, (grantRows_close _ _ hg).2, fun c => mayRead_close _ _ hg c⟩⟩
     rw [createW_lambda reg _ hW P I (binOn_tail h) ((verdictsFitB_iff _ _).mp hvf)]
     simp only [createWSpec, extPop] at hv ⊢

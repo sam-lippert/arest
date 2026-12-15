@@ -22,7 +22,8 @@ A uniqueness constraint spans any positions of a fact type of any arity: its ver
 hold every position it spans, the only facts that can offend it, and asks nothing of arity (ucVF_correct). The schema's
 mandatory constraints are over binary fact types: every position they constrain is one of the two, and the facts of
 every fact type they are over have two values (BinOn, over binFTs), while a fact of any other type has as many values
-as it has. Every rule's consequent has two arguments, so a derivation round keeps that (iter_binOn). A rule's
+as it has. A rule that derives facts of a fact type they are over derives pairs (RulesOn), so a derivation round keeps
+that (iter_binOn); any other rule derives facts of its consequent's arity. A rule's
 comparisons are tests on the rows its legs join, each the order Join.compareVal says (Core.Compare.holdsF). A membership
 test asks nothing of arity: its form answers its join's bindings over any population (JoinForm.compileJR_correct), and a
 schema that states literal relations gives each test's form the population without its facts of the fact types of the
@@ -65,13 +66,16 @@ read facts of any arity. -/
 def CSchema.binFTs (S : CSchema) : List String :=
   S.mcs.flatMap fun m => m.2.1 :: m.1.map (·.1)
 
-/-- Rules a round of forms runs: each derives binary facts. -/
-def RulesWF (R : List Join.JRule) : Prop := ∀ r ∈ R, r.out.length = 2
+/-- Rules each of which derives pairs where it derives facts of a fact type of B. -/
+def RulesOn (B : List String) (R : List Join.JRule) : Prop := ∀ r ∈ R, r.head ∈ B → r.out.length = 2
 
-/-- Every position a mandatory constraint constrains or covers is one of a binary fact type's two, and every rule is one
-a round of forms runs. -/
+theorem rulesOn_append {B B' : List String} {R : List Join.JRule} (h : RulesOn B R) (h' : RulesOn B' R) :
+    RulesOn (B ++ B') R := fun r hr hb => (List.mem_append.mp hb).elim (h r hr) (h' r hr)
+
+/-- Every position a mandatory constraint constrains or covers is one of a binary fact type's two, and every rule that
+derives facts of a fact type a mandatory constraint is over derives pairs (RulesOn). -/
 def WF (S : CSchema) : Prop :=
-  (∀ m ∈ S.mcs, (∀ fp ∈ m.1, fp.2 < 2) ∧ m.2.2 < 2) ∧ RulesWF S.rules
+  (∀ m ∈ S.mcs, (∀ fp ∈ m.1, fp.2 < 2) ∧ m.2.2 < 2) ∧ RulesOn S.binFTs S.rules
 
 /-- Every rule, membership test and external uniqueness lists its said legs first (Join.saidFirst), the order a
 schema population's joins are read in, and every test's said legs bind each variable its consequent or a comparison
@@ -319,7 +323,7 @@ theorem binOn_append {B : List String} {P Q : List Fact} (hP : BinOn B P) (hQ : 
   · exact hP f hf hb
   · exact hQ f hf hb
 
-theorem step_correct (R : List Join.JRule) (hR : RulesWF R) (P : List Fact) :
+theorem step_correct (R : List Join.JRule) (P : List Fact) :
     evF (stepF R) (popObj P) = some (popObj (stepSpec R P)) := by
   have hc := cat_obj (popObj P) (R.map fun r => (JoinForm.compileJR r, (Join.derive P r).map Fact.obj))
     (by
@@ -351,15 +355,16 @@ theorem derive_shape {P : List Fact} {r : Join.JRule} {f : Fact} (h : f ∈ Join
       exact ⟨rfl, JoinForm.mapM_length hm⟩
   · cases he
 
-theorem step_binOn {B : List String} (R : List Join.JRule) (hR : RulesWF R) (P : List Fact) (h : BinOn B P) :
+theorem step_binOn {B : List String} (R : List Join.JRule) (hR : RulesOn B R) (P : List Fact) (h : BinOn B P) :
     BinOn B (stepSpec R P) := by
   intro f hf hb
   rcases List.mem_append.mp hf with hf | hf
   · exact h f hf hb
   · obtain ⟨r, hr, hf⟩ := List.mem_flatMap.mp hf
-    rw [(derive_shape hf).2, hR r hr]
+    rw [(derive_shape hf).2]
+    exact hR r hr ((derive_shape hf).1 ▸ hb)
 
-theorem iter_binOn {B : List String} (R : List Join.JRule) (hR : RulesWF R) :
+theorem iter_binOn {B : List String} (R : List Join.JRule) (hR : RulesOn B R) :
     ∀ (n : Nat) (P : List Fact), BinOn B P → BinOn B (iterSpec R n P)
   | 0, _, h => h
   | n + 1, P, h => step_binOn R hR _ (iter_binOn R hR n P h)
@@ -371,11 +376,11 @@ theorem mc_role_binFTs {S : CSchema} {m : List (String × Nat) × String × Nat}
     {fp : String × Nat} (hfp : fp ∈ m.1) : fp.1 ∈ S.binFTs :=
   List.mem_flatMap.mpr ⟨m, hm, List.mem_cons_of_mem _ (List.mem_map_of_mem hfp)⟩
 
-theorem iter_correct (R : List Join.JRule) (hR : RulesWF R) : ∀ (n : Nat) (P : List Fact),
+theorem iter_correct (R : List Join.JRule) : ∀ (n : Nat) (P : List Fact),
     evF (.iter n (stepF R)) (popObj P) = some (popObj (iterSpec R n P))
   | 0, _ => rfl
   | n + 1, P => by
-    rw [evF_iter_succ, iter_correct R hR n P, Option.bind_some, step_correct R hR]
+    rw [evF_iter_succ, iter_correct R n P, Option.bind_some, step_correct R]
     rfl
 
 /-- Every form answering a truth value: their conjunction. -/
@@ -432,7 +437,7 @@ theorem valid_correct (S : CSchema) (hS : WF S) (P : List Fact) (h : BinOn S.bin
 
 /-- What create's commit is given: the population the rounds derive from the population and the input, and the
 population as it was. -/
-theorem prep_correct (R : List Join.JRule) (hR : RulesWF R) (n : Nat) (P I : List Fact) :
+theorem prep_correct (R : List Join.JRule) (n : Nat) (P I : List Fact) :
     evF (.pair (.comp (.iter n (stepF R)) (.comp (.prim "concat") (.pair (.sel 1) (.sel 2)))) (.sel 1))
       (.q [popObj P, popObj I]) = some (.q [popObj (iterSpec R n (P ++ I)), popObj P]) := by
   rw [evF_pair, evF_comp, evF_comp, evF_pair]
@@ -441,7 +446,7 @@ theorem prep_correct (R : List Join.JRule) (hR : RulesWF R) (n : Nat) (P I : Lis
   rw [h1, Option.bind_some, Option.bind_some, popObj, popObj, evF_prim, prim_concat2, ← List.map_append,
     ← popObj]
   simp only [Option.bind_some]
-  rw [iter_correct R hR n (P ++ I)]
+  rw [iter_correct R n (P ++ I)]
   simp
 
 /-- Theorem 1 over the core's forms: create commits exactly the derived population when it validates, and otherwise
@@ -449,7 +454,7 @@ leaves the population as it was. -/
 theorem create_correct (S : CSchema) (hS : WF S) (n : Nat) (P I : List Fact) (h : BinOn S.binFTs (P ++ I)) :
     evF (createF S n) (.q [popObj P, popObj I]) = some (createSpec S n P I) := by
   have hP'' := iter_binOn S.rules hS.2 n (P ++ I) h
-  rw [createF, evF_comp, prep_correct S.rules hS.2 n P I, Option.bind_some, createSpec]
+  rw [createF, evF_comp, prep_correct S.rules n P I, Option.bind_some, createSpec]
   by_cases hv : validSpec S (iterSpec S.rules n (P ++ I)) = true
   · rw [evF_cond_T]
     · simp [evF_pair, evF_sel, evF_const, hv]

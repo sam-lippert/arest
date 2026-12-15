@@ -72,7 +72,8 @@ contribute nothing to the app here:
     (ringHolds, ringHolds_iff); said in the inverse reading, whose placement reads a fact's two values swapped
     (inverseOf_alt), a ring constraint compiles to the same tests: each kind holds of a population exactly where it
     holds of the population read in the inverse order (ringViol_inverse);
-  - an alethic rule whose consequent is a declared derived binary fact type, not also declared asserted, compiled to a
+  - an alethic rule whose consequent is a declared derived fact type, not also declared asserted, and of two roles
+    where a mandatory constraint is over it, compiled to a
     join (Join.jruleOf): each antecedent a leg, said or denied, its role terms the join's variables and its quoted
     values selections, or a comparison of two values (`Timestamp1 < Timestamp2`, `is at most`); and a rule over bare
     nouns whose two said antecedents chain the consequent's nouns in either order (`A q C if A p B and B r C`, or
@@ -99,7 +100,7 @@ role (resolve_declared); the roles a mandatory's noun plays are those the assert
 (mem_played); a rule over bare nouns compiles to the chained rule where its readings name fact types, its consequent's
 declared derived only, and its nouns chain (chainRule_of, chain_iff); a bound rule compiles to the join its atoms say
 (Join.jruleOf_spec, Join.atomLeg_spec, Join.argsOf_var), kept where its consequent's fact type is declared derived only
-(derivedOnly_iff) and the join has a binary consequent and no leg over an object type's population (roundJoin_iff), and,
+(derivedOnly_iff) and the join has no leg over an object type's population (roundJoin_iff), and,
 a rule over bare nouns read as the bound rule it says (boundOf), to its test where its consequent's fact type is
 declared asserted only (assertedOnly_iff, assertedOnlyIn_iff), neither its consequent nor any leg reads an object
 type's population (factLegs_iff) and the test is one the core checks
@@ -110,7 +111,8 @@ reading of the noun naming a fact type (clauseFTs, mem_choiceOf): an exclusion's
 and an inclusive-or's test of each role an asserted binary fact type gives the noun, an inclusive-or over a fact type a
 sentence declares derived testing no role (orRoles); a fact type is declared derived only where a sentence declaring it
 declares it derived and none declares it asserted (derivedOnlyIn_iff); and the fact types a kept rule's denied legs may
-not read are those a sentence declares derived (mem_unfixed), a rule over a consequent declared asserted only adding no
+not read are those a sentence declares derived (mem_unfixed), a kept rule's consequent is binary where a mandatory
+constraint covers its fact type (pairsOn, mem_rules), and a rule over a consequent declared asserted only adds no
 fact. A sentence under the obligatory modality gives the schema nothing: its constraint is compiled as the sentence said
 alone is, over the same declarations, into the deontic schema, which holds what those sentences give and no others
 (deonticOf, mem_deonticUcs, mem_deonticMcs, mem_deonticTests, mem_deonticXucs), no rule and no literal fact
@@ -1147,13 +1149,13 @@ theorem assertedOnly_iff {objs : List Verbalization.Obj} {c : BReading} :
     rw [hres] at h
     cases h
 
-/-- A compiled join the core's round runs: a binary consequent, and no leg over an object type's population, which a
-population holds no facts of (Join.typeKey); its comparisons are tests on the rows the legs join (JoinForm.passF). Each
-other leg reads a declared fact type with one argument for each of its roles, at whatever arity it is declared; a fact
-of another arity in the population matches no such leg, and BinOn asks the arity only of the fact types a constraint
-covers. -/
+/-- A compiled join the core's round runs: no leg over an object type's population, which a population holds no facts
+of (Join.typeKey); its comparisons are tests on the rows the legs join (JoinForm.passF). Each other leg reads a
+declared fact type with one argument for each of its roles, at whatever arity it is declared, and the consequent
+derives facts of its fact type's arity; a fact of another arity in the population matches no such leg, and BinOn asks
+the arity only of the fact types a constraint covers. -/
 def roundJoin (r : Join.JRule) : Bool :=
-  r.out.length == 2 && r.legs.all fun l => !l.ft.startsWith "OT "
+  r.legs.all fun l => !l.ft.startsWith "OT "
 
 /-- A name begins with `"OT "` exactly where it is an object type's population (Join.typeKey). -/
 theorem startsWith_typeKey {s : String} : s.startsWith "OT " = true ↔ ∃ n, s = Join.typeKey n := by
@@ -1168,13 +1170,10 @@ theorem startsWith_typeKey {s : String} : s.startsWith "OT " = true ↔ ∃ n, s
     apply String.startsWith_string_iff.mpr
     simp [Join.typeKey]
 
-/-- The core's round runs a join whose consequent is binary and none of whose legs reads an object type's population.
--/
+/-- The core's round runs a join none of whose legs reads an object type's population. -/
 theorem roundJoin_iff {r : Join.JRule} :
-    roundJoin r = true ↔ r.out.length = 2 ∧ ∀ l ∈ r.legs, ∀ n, l.ft ≠ Join.typeKey n := by
-  simp only [roundJoin, Bool.and_eq_true, beq_iff_eq, List.all_eq_true, Bool.not_eq_true']
-  apply and_congr_right
-  intro _
+    roundJoin r = true ↔ ∀ l ∈ r.legs, ∀ n, l.ft ≠ Join.typeKey n := by
+  simp only [roundJoin, List.all_eq_true, Bool.not_eq_true']
   apply forall_congr'
   intro l
   apply imp_congr_right
@@ -1489,6 +1488,25 @@ theorem keepFixed_fixed (U : List String) (C : List Join.JRule) : Join.DeniedFix
   have h := List.all_eq_true.mp (List.mem_filter.mp hr).2 l hl
   simp only [hn, Bool.not_true, Bool.false_or, Bool.and_eq_true, List.all_eq_true, bne_iff_ne, ne_eq] at h
   exact h.2 r' (mem_keepFixed hr') heq
+
+/-- The fact types the mandatory constraints ms are over, which validation reads as pairs: each one's and the roles it
+covers, as CSchema.binFTs lists them. -/
+def mcFTs (ms : List (List (String × Nat) × String × Nat)) : List String := ms.flatMap fun m => m.2.1 :: m.1.map (·.1)
+
+/-- The rules each of which derives pairs where it derives facts of a fact type of B. -/
+def pairsOn (B : List String) (C : List Join.JRule) : List Join.JRule :=
+  C.filter fun r => r.out.length == 2 || !B.contains r.head
+
+theorem mem_pairsOn {B : List String} {C : List Join.JRule} {r : Join.JRule} :
+    r ∈ pairsOn B C ↔ r ∈ C ∧ (r.out.length = 2 ∨ r.head ∉ B) := by
+  simp [pairsOn]
+
+theorem pairsOn_rulesOn (B : List String) (C : List Join.JRule) : RulesOn B (pairsOn B C) := fun r hr hb =>
+  (mem_pairsOn.mp hr).2.resolve_right fun h => h hb
+
+theorem pairsOn_fixed {B : List String} {C : List Join.JRule} (h : Join.DeniedFixed C) :
+    Join.DeniedFixed (pairsOn B C) := fun r hr l hl hn r' hr' =>
+  h r (mem_pairsOn.mp hr).1 l hl hn r' (mem_pairsOn.mp hr').1
 
 /-! ### Membership tests: rules over fact types declared asserted only -/
 
@@ -2205,7 +2223,8 @@ theorem mem_choiceOf {objs os : List Verbalization.Obj} {t : Join.JRule} :
 def schemaOf (objs : List Verbalization.Obj) : CSchema where
   ucs := objs.flatMap (ucOf objs)
   mcs := objs.flatMap (mcOf objs)
-  rules := keepFixed (unfixedIn (declsOf objs)) (objs.flatMap (ruleOf objs))
+  rules := pairsOn (mcFTs (objs.flatMap (mcOf objs)))
+    (keepFixed (unfixedIn (declsOf objs)) (objs.flatMap (ruleOf objs)))
   tests := objs.flatMap (testsOf objs) ++ valTestsOfV (played objs) (valsOf objs) ++
     (objs.flatMap (ringOf objs)).eraseDups ++ objs.flatMap (choiceOf objs)
   lits := litsOfV (valsOf objs)
@@ -2582,12 +2601,16 @@ theorem mem_ruleOf {objs : List Verbalization.Obj} {r : Join.JRule} :
     · exact ⟨_, ho, by simp [ruleOf, hj, hd, hround]⟩
 
 /-- The schema's rules are the rules the sentences compile to whose denied legs each read a fact type no sentence
-declares derived and no compiled rule derives. -/
+declares derived and no compiled rule derives, each binary where a mandatory constraint covers its consequent's fact
+type. -/
 theorem mem_rules {objs : List Verbalization.Obj} {r : Join.JRule} :
-    r ∈ (schemaOf objs).rules ↔ r ∈ objs.flatMap (ruleOf objs) ∧
+    r ∈ (schemaOf objs).rules ↔ (r ∈ objs.flatMap (ruleOf objs) ∧
       ∀ l ∈ r.legs, l.neg = true → l.ft ∉ unfixedIn (declsOf objs) ∧
-        ∀ r' ∈ objs.flatMap (ruleOf objs), r'.head ≠ l.ft := by
-  simp only [schemaOf, keepFixed, List.mem_filter, List.all_eq_true]
+        ∀ r' ∈ objs.flatMap (ruleOf objs), r'.head ≠ l.ft) ∧ (r.out.length = 2 ∨ r.head ∉ (schemaOf objs).binFTs) := by
+  rw [show (schemaOf objs).rules = pairsOn (schemaOf objs).binFTs
+    (keepFixed (unfixedIn (declsOf objs)) (objs.flatMap (ruleOf objs))) from rfl, mem_pairsOn]
+  refine and_congr_left fun _ => ?_
+  simp only [keepFixed, List.mem_filter, List.all_eq_true]
   apply and_congr_right
   intro _
   apply forall_congr'
@@ -3143,7 +3166,8 @@ def schemaOfFast (objs : List Verbalization.Obj) : CSchema :=
   let rt := roleTable ds objs
   let jr := Join.jruleOfIn (Join.subPairs objs) (resolveIn ds as)
   { ucs := objs.flatMap (ucOfD ds as), mcs := objs.flatMap (mcOfD ds as (playedIn rt)),
-    rules := keepFixed (unfixedIn dk) (objs.flatMap (ruleOfD ds as dk jr)),
+    rules := pairsOn (mcFTs (objs.flatMap (mcOfD ds as (playedIn rt)))) (keepFixed (unfixedIn dk)
+      (objs.flatMap (ruleOfD ds as dk jr))),
     tests := objs.flatMap (testsOfD ds as dk jr) ++ valTestsOfV (playedIn rt) (valsOf objs) ++
       (objs.flatMap (ringOfD ds as)).eraseDups ++ objs.flatMap (choiceOfIn (resolveIn ds as) dk (playedIn rt)),
     lits := litsOfV (valsOf objs), xucs := objs.flatMap (xucOfIn (resolveIn ds as)) }
@@ -3270,29 +3294,16 @@ theorem mcOf_wf (objs : List Verbalization.Obj) (o : Verbalization.Obj) {m : Lis
   · simp at hm
 
 theorem schemaOf_WF (objs : List Verbalization.Obj) : WF (schemaOf objs) := by
-  refine ⟨fun m hm => ?_, fun r hr => ?_⟩
-  · obtain ⟨o, _, hm⟩ := List.mem_flatMap.mp hm
-    exact mcOf_wf objs o hm
-  · obtain ⟨o, _, hr⟩ := List.mem_flatMap.mp (mem_keepFixed hr)
-    unfold ruleOf at hr
-    split at hr
-    · exact chainRule_out objs _ _ _ r hr
-    · split at hr
-      · split at hr
-        · rename_i hc
-          simp only [List.mem_singleton] at hr; subst hr
-          simp only [roundJoin, Bool.and_eq_true, beq_iff_eq] at hc
-          exact hc.2.1
-        · simp at hr
-      · simp at hr
-    · simp at hr
+  refine ⟨fun m hm => ?_, pairsOn_rulesOn _ _⟩
+  obtain ⟨o, _, hm⟩ := List.mem_flatMap.mp hm
+  exact mcOf_wf objs o hm
 
 /-- The schema's rules and tests list their said legs first, and each test's said legs bind what it reads: a chained
 rule's legs are said, a bound rule's are listed said first (jruleOf_saidFirst), and each test is said first with its
 said and its denied legs (testOfJ_saidFirst, converse_saidFirst, valTest_saidFirst). -/
 theorem schemaOf_joins (objs : List Verbalization.Obj) : JoinsWF (schemaOf objs) := by
   refine ⟨fun r hr => ?_, fun q hq => ?_, fun x hx => Join.saidFirst_said (xucs_shape hx).1⟩
-  · rcases mem_ruleOf.mp (mem_keepFixed hr) with ⟨_, _, _, _, _, hc⟩ | ⟨_, _, _, _, _, hj, _⟩
+  · rcases mem_ruleOf.mp (mem_keepFixed (mem_pairsOn.mp hr).1) with ⟨_, _, _, _, _, hc⟩ | ⟨_, _, _, _, _, hj, _⟩
     · exact Join.saidFirst_said (chainRule_said hc)
     · exact jruleOf_saidFirst hj
   · rcases mem_tests.mp hq with ⟨_, _, _, _, r, _, hj, _, _, ⟨ht, rfl⟩ | ⟨_, hm⟩⟩ | ⟨_, _, k, j, _, _, _, _, rfl⟩ |
@@ -3330,7 +3341,7 @@ theorem deonticOf_joins (objs : List Verbalization.Obj) : JoinsWF (deonticOf obj
 /-- The objects' schema population is accepted, and read back as their schema. -/
 theorem readC?_schemaOf (objs : List Verbalization.Obj) :
     readC? (describeC (schemaOf objs)) = some (schemaOf objs) :=
-  readC?_describeC _ (schemaOf_WF objs) (schemaOf_joins objs) (keepFixed_fixed _ _)
+  readC?_describeC _ (schemaOf_WF objs) (schemaOf_joins objs) (pairsOn_fixed (keepFixed_fixed _ _))
 
 /-- Each parsed object is what its primary reading parses to (Proposition 1's round trip). -/
 theorem parse_primary (S : Segmenter) {t : List Verbalization.Tok} {o : Verbalization.Obj}

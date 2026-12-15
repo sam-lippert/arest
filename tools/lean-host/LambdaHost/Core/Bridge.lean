@@ -1052,7 +1052,7 @@ theorem create_fits (S : CSchema) (hS : WF S) (n : Nat) (P I : List Fact)
     (hR : VerdictsFit S (iterSpec S.rules n (P ++ I))) :
     Fits (createF S n) (.q [popObj P, popObj I]) := by
   refine ⟨fits_pure _ (by simp [Form.usesDedup, stepF_noDedup]) _, fun u hu => ?_⟩
-  rw [prep_correct S.rules hS.2 n P I] at hu
+  rw [prep_correct S.rules n P I] at hu
   cases hu
   refine ⟨⟨trivial, fun w hw => ?_⟩, fun _ => fits_pure _ rfl _, fun _ => fits_pure _ rfl _⟩
   rw [evF_sel] at hw

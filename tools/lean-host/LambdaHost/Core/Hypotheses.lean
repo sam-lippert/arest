@@ -93,11 +93,12 @@ theorem deniedFTs_correct (Q : List Fact) (hL : ∀ x ∈ ofType Q ruleLeg, 3 �
     simp [row, Obj.seq?, Obj.atom?, Function.comp_def]
 
 /-- The core's rules introduce no value, so closing stays among Lemma 1's candidates: the population's facts and each
-rule's head over two of the values the population's facts and the rules' consequents hold. -/
-theorem closeSpec_cand (R : List Join.JRule) (hR : RulesWF R) (P : List Fact) :
+rule's head over as many of the values the population's facts and the rules' consequents hold as its consequent has
+arguments. -/
+theorem closeSpec_cand (R : List Join.JRule) (P : List Fact) :
     Finiteness.Sub (closeSpec R P) (cand R P) := by
   obtain ⟨B, hB, -, -, hs⟩ :=
-    closeN_adds R hR P (rounds R P) [] List.nodup_nil (by simp) (by simpa using sub_cand R P)
+    closeN_adds R P (rounds R P) [] List.nodup_nil (by simp) (by simpa using sub_cand R P)
   have hc : closeSpec R P = P ++ B := by simpa [closeSpec] using hB
   rw [hc]
   exact hs

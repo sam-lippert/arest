@@ -369,13 +369,21 @@ theorem readC_describeC (S : CSchema) (hJ : JoinsWF S) : readC (describeC S) = S
 
 /-! ## Reading a schema population -/
 
+/-- RulesOn as a test: whether every rule that derives facts of a fact type of B derives pairs. -/
+def rulesOnB (B : List String) (R : List Join.JRule) : Bool := R.all fun r => r.out.length == 2 || !B.contains r.head
+
+theorem rulesOnB_iff (B : List String) (R : List Join.JRule) : rulesOnB B R = true ↔ RulesOn B R := by
+  simp only [rulesOnB, RulesOn, List.all_eq_true]
+  refine forall_congr' fun r => imp_congr_right fun _ => ?_
+  by_cases h : r.head ∈ B <;> simp [h]
+
 /-- WF as a test: whether every position a mandatory constraint constrains or covers is one of a binary fact's two, and
-every rule derives binary facts. -/
+every rule that derives facts of a fact type a mandatory constraint is over derives pairs. -/
 def wfB (S : CSchema) : Bool :=
-  S.mcs.all (fun m => m.1.all (·.2 < 2) && decide (m.2.2 < 2)) && S.rules.all fun r => r.out.length == 2
+  S.mcs.all (fun m => m.1.all (·.2 < 2) && decide (m.2.2 < 2)) && rulesOnB S.binFTs S.rules
 
 theorem wfB_iff (S : CSchema) : wfB S = true ↔ WF S := by
-  simp [wfB, WF, RulesWF]
+  simp [wfB, WF, rulesOnB_iff]
 
 /-- Whether every rule, membership test and external uniqueness lists its said legs first and every test's said legs
 bind what it reads. -/

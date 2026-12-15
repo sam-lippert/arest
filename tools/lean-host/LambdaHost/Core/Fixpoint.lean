@@ -36,9 +36,29 @@ def outVals (r : Join.JRule) : List String :=
 /-- The values a candidate may hold: the population's, and those the rules' consequents name. -/
 def cvals (R : List Join.JRule) (P : List Fact) : List String := (vals P ++ R.flatMap outVals).eraseDups
 
-/-- The distinct candidates: the population's facts, and each rule's head over every two values a candidate may hold. -/
+/-- Every list of n values, each one of vs. -/
+def tuples (vs : List String) : Nat → List (List String)
+  | 0 => [[]]
+  | n + 1 => vs.flatMap fun v => (tuples vs n).map (v :: ·)
+
+theorem mem_tuples {vs : List String} : ∀ {n : Nat} {xs : List String},
+    xs ∈ tuples vs n ↔ xs.length = n ∧ ∀ x ∈ xs, x ∈ vs
+  | 0, xs => by cases xs <;> simp [tuples]
+  | n + 1, [] => by simp [tuples]
+  | n + 1, x :: xs => by
+    simp only [tuples, List.mem_flatMap, List.mem_map, List.cons.injEq]
+    constructor
+    · rintro ⟨v, hv, ys, hys, rfl, rfl⟩
+      obtain ⟨h1, h2⟩ := mem_tuples.mp hys
+      exact ⟨by simp [h1], fun y hy => (List.mem_cons.mp hy).elim (fun e => e ▸ hv) (h2 y)⟩
+    · rintro ⟨h1, h2⟩
+      exact ⟨x, h2 x List.mem_cons_self, xs,
+        mem_tuples.mpr ⟨by simpa using h1, fun y hy => h2 y (List.mem_cons_of_mem _ hy)⟩, rfl, rfl⟩
+
+/-- The distinct candidates: the population's facts, and each rule's head over every list of values a candidate may
+hold, as many as its consequent has arguments. -/
 def cand (R : List Join.JRule) (P : List Fact) : List Fact :=
-  (P ++ R.flatMap fun r => (cvals R P).flatMap fun a => (cvals R P).map fun c => (r.head, [a, c])).eraseDups
+  (P ++ R.flatMap fun r => (tuples (cvals R P) r.out.length).map fun vs => (r.head, vs)).eraseDups
 
 theorem mem_vals {P : List Fact} {v : String} : v ∈ vals P ↔ ∃ f ∈ P, v ∈ f.2 := by
   simp [vals, List.mem_eraseDups]
@@ -51,13 +71,10 @@ theorem mem_stepSpec {R : List Join.JRule} {P : List Fact} {x : Fact} :
 theorem vals_cand (R : List Join.JRule) (P : List Fact) {v : String} (h : v ∈ vals (cand R P)) : v ∈ cvals R P := by
   obtain ⟨f, hf, hv⟩ := mem_vals.mp h
   simp only [cand, List.mem_eraseDups, List.mem_append, List.mem_flatMap, List.mem_map] at hf
-  rcases hf with hf | ⟨r, _, a, ha, c, hc, rfl⟩
+  rcases hf with hf | ⟨r, _, vs, hvs, rfl⟩
   · simp only [cvals, List.mem_eraseDups, List.mem_append]
     exact Or.inl (mem_vals.mpr ⟨f, hf, hv⟩)
-  · simp only [List.mem_cons, List.not_mem_nil, or_false] at hv
-    rcases hv with rfl | rfl
-    · exact ha
-    · exact hc
+  · exact (mem_tuples.mp hvs).2 v hv
 
 theorem iterSpec_iter (R : List Join.JRule) (P : List Fact) : ∀ n, iterSpec R n P = iter (stepSpec R) n P
   | 0 => rfl
@@ -110,7 +127,7 @@ theorem stepAt_monotone (R : List Join.JRule) (P s t : List Fact) (h : Sub s t) 
     · intro l hl hn v hv
       exact mem_freeze.mpr (Or.inr ⟨freeze_denied r hr l hl hn v hv, deniedFT_of hr hl hn⟩)
 
-theorem stepAt_bounded (R : List Join.JRule) (hR : RulesWF R) (P s : List Fact) (h : Sub s (cand R P)) :
+theorem stepAt_bounded (R : List Join.JRule) (P s : List Fact) (h : Sub s (cand R P)) :
     Sub (stepAt R P s) (cand R P) := by
   intro x hx
   simp only [stepAt, List.mem_append, List.mem_flatMap] at hx
@@ -127,21 +144,18 @@ theorem stepAt_bounded (R : List Join.JRule) (hR : RulesWF R) (P s : List Fact) 
       · simp only [cvals, List.mem_eraseDups, List.mem_append, List.mem_flatMap]
         exact Or.inr ⟨r, hr, by simp only [outVals, List.mem_filterMap]; exact ⟨_, hy, rfl⟩⟩
     obtain ⟨h1, h2⟩ := derive_shape hd
-    rw [hR r hr] at h2
     obtain ⟨ft, vs⟩ := x
     simp only at h1 h2 hv
     subst h1
-    match vs, h2 with
-    | [a, c], _ =>
-      simp only [cand, List.mem_eraseDups, List.mem_append, List.mem_flatMap, List.mem_map]
-      exact Or.inr ⟨r, hr, a, hv a (by simp), c, hv c (by simp), rfl⟩
+    exact List.mem_eraseDups.mpr (List.mem_append_right _
+      (List.mem_flatMap.mpr ⟨r, hr, List.mem_map.mpr ⟨vs, mem_tuples.mpr ⟨h2, hv⟩, rfl⟩⟩))
 
 /-- A derivation round that reads each denied fact type from P, as Lemma 1's operator over P's candidates. -/
-def stepAtOp (R : List Join.JRule) (hR : RulesWF R) (P : List Fact) : Operator (cand R P) where
+def stepAtOp (R : List Join.JRule) (P : List Fact) : Operator (cand R P) where
   F := stepAt R P
   inflationary := fun _ _ hx => List.mem_append_left _ hx
   monotone := stepAt_monotone R P
-  bounded := stepAt_bounded R hR P
+  bounded := stepAt_bounded R P
 
 theorem sub_stepSpec (R : List Join.JRule) (s : List Fact) : Sub s (stepSpec R s) := fun _ hx =>
   mem_stepSpec.mpr (Or.inl hx)
@@ -223,9 +237,9 @@ theorem iterSpec_least (R : List Join.JRule) (P : List Fact) (n : Nat) :
       exact sub_iterSpec R P n _ (hD r hr l hl hn v hv)
 
 /-- From the bound on, every number of rounds gives a population a round leaves as it is (Lemma 1). -/
-theorem iterSpec_fixed (R : List Join.JRule) (hok : Join.DeniedFixed R) (hR : RulesWF R) (P : List Fact) (n : Nat)
+theorem iterSpec_fixed (R : List Join.JRule) (hok : Join.DeniedFixed R) (P : List Fact) (n : Nat)
     (hn : rounds R P ≤ n) : Sub (stepSpec R (iterSpec R n P)) (iterSpec R n P) := by
-  have hfix := fixed_from (stepAtOp R hR P) P _ (fixed_at_length (stepAtOp R hR P) P (sub_cand R P)) n hn
+  have hfix := fixed_from (stepAtOp R P) P _ (fixed_at_length (stepAtOp R P) P (sub_cand R P)) n hn
   obtain ⟨hA, hB⟩ := iter_stepAt R hok P n
   intro x hx
   have h1 : x ∈ iterSpec R (n + 1) P := by

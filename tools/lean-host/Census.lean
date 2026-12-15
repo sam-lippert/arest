@@ -539,7 +539,7 @@ def main (args : List String) : IO UInt32 := do
     | .drule _ c _ => (jr o).isSome && Core.derivedOnlyD nm as dk c.r
     | _ => false
   let rj := js.filter fun p => Core.roundJoin p.2
-  IO.println s!"joins over a consequent declared derived only: {dOnly.length}; a binary consequent and no object type leg: {rj.length}"
+  IO.println s!"joins over a consequent declared derived only: {dOnly.length}; no object type leg: {rj.length}"
   let sr := sch.rules
   let srNeg := sr.filter fun r => !Core.Join.positiveB r
   IO.println s!"the core's join rules: {sr.length - srNeg.length} with every leg said, {srNeg.length} with a denied leg over a fact type no rule derives"
@@ -696,6 +696,9 @@ def main (args : List String) : IO UInt32 := do
   let left := pre.filter fun r => r.legs.any fun l => l.neg && (unf.contains l.ft || pre.any (·.head == l.ft))
   IO.println (s!"join rules left out for denying a fact type a sentence declares derived or a rule derives: " ++
     s!"{left.length}")
+  let kept := Core.keepFixed unf pre
+  IO.println (s!"join rules left out for a consequent of other than two roles over a fact type a mandatory " ++
+    s!"constraint covers: {kept.length - sch.rules.length}")
   if dump == some "unfixed" then
     let words (ft : String) : String :=
       match (ds[(ft.drop 2).toNat!]?) with | some r => s!"{r.words}" | none => ft
