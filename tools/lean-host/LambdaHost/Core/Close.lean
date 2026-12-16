@@ -6,20 +6,21 @@ import LambdaHost.Core.Emit
 /-
 CLOSING: ROUNDS WHILE A ROUND ADDS A FACT. A closing round (growSpec) adds to the population the facts the rules derive
 over it that it does not hold, each once however many ways the rules derive it (newSpec), and closing (closeN) runs such
-rounds until one adds nothing. As forms: the derived facts (derivedF, every rule's join), each paired with the
-population and kept where it is no member of it (freshF); lambda's WHILE over those facts one at a time (keepV), which
-puts each in front of the facts it keeps where it is not among them, by member (keepF), so a round's facts come in the
-reverse of the order the rules first derive them; and the population with what that keeps appended (addV). Closing
-carries the population paired with the derived facts it lacks (withFreshF): a round grows the population by those facts
-and pairs the grown population with the derived facts it lacks (roundV), asking only the rules one of whose legs reads
-the fact type of a fact it grew by (touchF), since a rule that reads none of them reads over the grown population the
-facts it read before the round, and the round holds what it derived then (quiet_derive), so what the rules asked find is
-exactly what the grown population lacks (freshQ_eq). Closing's rounds are lambda's WHILE over whether a derived fact is
-pending (pendingF) and the round (roundsV), and closing answers the population they leave (closeV): no primitive beyond
-lambda's, and no dedup, so the bridge needs no bound on what it is applied to. As the forms are written, closing joins
-every rule once before its first round, and a round joins only the rules that read a fact type of a fact the round
-before it added; no theorem counts the joins, since Den answers a value and Core.Cost counts the core's forms, not
-lambda's WHILE.
+rounds until one adds nothing. As forms: the derived facts (derivedF, every rule's join, each over the facts of the fact
+types it reads, which the population is scanned for once for all the rules, since a rule derives only by those facts
+(derive_slices)), each paired with the population and kept where it is no member of it (freshF); lambda's WHILE over
+those facts one at a time (keepV), which puts each in front of the facts it keeps where it is not among them, by member
+(keepF), so a round's facts come in the reverse of the order the rules first derive them; and the population with what
+that keeps appended (addV). Closing carries the population paired with the derived facts it lacks (withFreshF): a round
+grows the population by those facts and pairs the grown population with the derived facts it lacks (roundV), asking only
+the rules one of whose legs reads the fact type of a fact it grew by (touchF), since a rule that reads none of them
+reads over the grown population the facts it read before the round, and the round holds what it derived then
+(quiet_derive), so what the rules asked find is exactly what the grown population lacks (freshQ_eq). Closing's rounds
+are lambda's WHILE over whether a derived fact is pending (pendingF) and the round (roundsV), and closing answers the
+population they leave (closeV): no primitive beyond lambda's, and no dedup, so the bridge needs no bound on what it is
+applied to. As the forms are written, closing joins every rule once before its first round, and a round joins only the
+rules that read a fact type of a fact the round before it added; no theorem counts the joins, since Den answers a value
+and Core.Cost counts the core's forms, not lambda's WHILE.
 
 Each round that adds a fact adds a candidate the population lacked (derived_bounded: a derived fact is a candidate of
 Core.Fixpoint), so as many rounds as there are candidates close the population (close_fuel); the mu's WHILE answers
@@ -218,10 +219,94 @@ theorem freshQ_eq (R : List Join.JRule) (s : List Fact) :
     simpa using quiet_derive hr ht f hf
   · rfl
 
+/-! ### A rule joined over the facts of the fact types it reads -/
+
+/-- A list of names, each kept once, where it is first met. -/
+def uniqS : List String → List String
+  | [] => []
+  | a :: l => a :: (uniqS l).filter (· != a)
+
+theorem mem_uniqS {x : String} : ∀ {l : List String}, x ∈ uniqS l ↔ x ∈ l
+  | [] => by simp [uniqS]
+  | a :: l => by
+    simp only [uniqS, List.mem_cons, List.mem_filter, bne_iff_ne, ne_eq]
+    rw [mem_uniqS]
+    by_cases h : x = a <;> simp [h]
+
+theorem nodup_uniqS : ∀ l : List String, (uniqS l).Nodup
+  | [] => List.nodup_nil
+  | a :: l => by
+    rw [uniqS, List.nodup_cons]
+    exact ⟨by simp, (nodup_uniqS l).filter _⟩
+
+/-- The fact types the rules read, each once. -/
+def allTypes (R : List Join.JRule) : List String := uniqS (R.flatMap legTypes)
+
+/-- The facts of one fact type. -/
+def sliceOf (P : List Fact) (t : String) : List Fact := P.filter (·.1 == t)
+
+/-- Over the facts of distinct fact types, each type's facts are its facts in the population. -/
+theorem ofType_slices (P : List Fact) {us : List String} (hu : us.Nodup) {ft : String} (hf : ft ∈ us) :
+    ofType (us.flatMap (sliceOf P)) ft = ofType P ft := by
+  have key : ∀ us : List String, us.Nodup → ft ∈ us →
+      (us.flatMap (sliceOf P)).filter (·.1 == ft) = sliceOf P ft := by
+    intro us
+    induction us with
+    | nil => intro _ h; cases h
+    | cons a l ih =>
+      intro hn hm
+      rw [List.flatMap_cons, List.filter_append]
+      have hn' := List.nodup_cons.mp hn
+      by_cases ha : a = ft
+      · subst ha
+        have h1 : (sliceOf P a).filter (·.1 == a) = sliceOf P a := by
+          rw [sliceOf, List.filter_filter]; congr 1; funext f; simp
+        have h2 : (l.flatMap (sliceOf P)).filter (·.1 == a) = [] := by
+          rw [List.filter_eq_nil_iff]
+          intro f hf'
+          simp only [List.mem_flatMap, sliceOf, List.mem_filter, beq_iff_eq] at hf'
+          obtain ⟨t, ht, _, hft⟩ := hf'
+          simp only [beq_iff_eq]
+          intro hfa
+          have hat : a = t := hfa.symm.trans hft
+          exact hn'.1 (by rw [hat]; exact ht)
+        rw [h1, h2, List.append_nil]
+      · have h1 : (sliceOf P a).filter (·.1 == ft) = [] := by
+          rw [List.filter_eq_nil_iff]
+          intro f hf'
+          simp only [sliceOf, List.mem_filter, beq_iff_eq] at hf'
+          simp only [beq_iff_eq]
+          intro hft
+          exact ha (hf'.2 ▸ hft)
+        rw [h1, List.nil_append]
+        exact ih hn'.2 (by
+          rcases List.mem_cons.mp hm with h | h
+          · exact absurd h.symm ha
+          · exact h)
+  rw [ofType, key us hu hf, ofType, sliceOf]
+
+/-- A rule over the facts of the fact types it reads derives what it derives over the population. -/
+theorem derive_slices (P : List Fact) (r : Join.JRule) :
+    Join.derive ((uniqS (legTypes r)).flatMap (sliceOf P)) r = Join.derive P r :=
+  Join.derive_congr fun l hl => ofType_slices P (nodup_uniqS _)
+    (mem_uniqS.mpr (List.mem_map.mpr ⟨l, hl, rfl⟩))
+
 /-! ### The closing round, as forms -/
 
-/-- What the rules derive over a population. -/
-def derivedF (R : List Join.JRule) : Form := catF (R.map JoinForm.compileJR)
+/-- Over the population: the facts of one fact type. -/
+def typeF (ft : String) : Form := .filter (.comp (.prim "eq") (.pair (.sel 1) (.const (.a ft))))
+
+/-- Over the population: the facts of each of the fact types, in order. -/
+def slicesF (Ts : List String) : Form := listF (Ts.map typeF)
+
+/-- Over the facts of each of the fact types Ts: those of the fact types a rule reads, each type's once. -/
+def subPopF (Ts : List String) (r : Join.JRule) : Form :=
+  .comp (.prim "concat") (listF ((uniqS (legTypes r)).map fun t => .sel (Ts.idxOf t + 1)))
+
+/-- What the rules derive over a population: every rule's join, each over the facts of the fact types it reads
+(subPopF), which the population is scanned for once for all the rules (slicesF), not once for each leg. -/
+def derivedF (R : List Join.JRule) : Form :=
+  .comp (catF (R.map fun r => .comp (JoinForm.compileJR r) (subPopF (allTypes R) r))) (slicesF (allTypes R))
 
 /-- The derived facts the population lacks, as the rules derive them: each derived fact paired with the population,
 kept where it is no member of it, and taken back out of the pair. -/
@@ -287,19 +372,66 @@ theorem obj_beq_eq (a b : Fact) : Obj.beq a.obj b.obj = decide (a = b) := by
       exact Prod.ext h1 ((List.map_inj_right (fun x y hxy => by injection hxy)).mp h2)
     simp [h, this]
 
+theorem typeF_correct (P : List Fact) (ft : String) : evF (typeF ft) (popObj P) = some (popObj (sliceOf P ft)) := by
+  have hv : ∀ f : Fact, evF (.comp (.prim "eq") (.pair (.sel 1) (.const (.a ft)))) f.obj = some (tv (f.1 == ft)) := by
+    intro f
+    rw [evF_comp, evF_pair]
+    simp only [Fact.obj, evF_sel, evF_const, Nat.sub_self, List.getElem?_cons_zero, Option.bind_some]
+    rw [evF_prim, prim_eq]
+    rfl
+  rw [typeF, popObj, evF_filter _ _ (by
+    intro y hy
+    obtain ⟨f, _, rfl⟩ := List.mem_map.mp hy
+    rw [hv]; rfl), List.filter_map]
+  have hc : ((fun y => holds (evF (.comp (.prim "eq") (.pair (.sel 1) (.const (.a ft)))) y)) ∘ Fact.obj) =
+      fun f : Fact => f.1 == ft := by funext f; rw [Function.comp_apply, hv, holds_tv]
+  rw [hc]; rfl
+
+theorem slicesF_correct (P : List Fact) (Ts : List String) :
+    evF (slicesF Ts) (popObj P) = some (.q (Ts.map fun t => popObj (sliceOf P t))) := by
+  rw [slicesF, evF_listF, List.mapM_map]
+  rw [show (fun f => evF f (popObj P)) ∘ typeF = fun t => evF (typeF t) (popObj P) from rfl,
+    mapM_some _ (fun t => popObj (sliceOf P t)) Ts (fun t ht => typeF_correct P t)]
+  rfl
+
+theorem sel_idxOf {α : Type} (Ts : List String) (g : String → α) {t : String} (ht : t ∈ Ts) :
+    (Ts.map g)[Ts.idxOf t]? = some (g t) := by
+  rw [List.getElem?_map, List.getElem?_eq_getElem (List.idxOf_lt_length_of_mem ht), List.getElem_idxOf]
+  rfl
+
+theorem subPopF_correct (P : List Fact) (Ts : List String) (r : Join.JRule) (h : ∀ t ∈ legTypes r, t ∈ Ts) :
+    evF (subPopF Ts r) (.q (Ts.map fun t => popObj (sliceOf P t))) =
+      some (popObj ((uniqS (legTypes r)).flatMap (sliceOf P))) := by
+  rw [subPopF, evF_comp, evF_listF, List.mapM_map]
+  have hs : ∀ t ∈ uniqS (legTypes r), ((fun f => evF f (.q (Ts.map fun t => popObj (sliceOf P t)))) ∘
+      fun t => Form.sel (Ts.idxOf t + 1)) t = some (popObj (sliceOf P t)) := by
+    intro t ht
+    simp only [Function.comp_apply]
+    rw [evF_sel, Nat.add_sub_cancel, sel_idxOf Ts (fun t => popObj (sliceOf P t)) (h t (mem_uniqS.mp ht))]
+  rw [mapM_some _ (fun t => popObj (sliceOf P t)) _ hs, Option.map_some, Option.bind_some]
+  have hq : (uniqS (legTypes r)).map (fun t => popObj (sliceOf P t)) =
+      ((uniqS (legTypes r)).map fun t => (sliceOf P t).map Fact.obj).map Obj.q := by
+    simp [popObj, List.map_map, Function.comp_def]
+  rw [hq, evF_prim, prim_concat]
+  simp [popObj, List.map_flatMap, List.flatMap_map, Function.comp_def, List.flatMap_def]
+
 theorem derivedF_correct (R : List Join.JRule) (s : List Fact) :
     evF (derivedF R) (popObj s) = some (popObj (derivedSpec R s)) := by
-  have hc := cat_obj (popObj s) (R.map fun r => (JoinForm.compileJR r, (Join.derive s r).map Fact.obj))
+  have hT : ∀ r ∈ R, ∀ t ∈ legTypes r, t ∈ allTypes R := fun r hr t ht =>
+    mem_uniqS.mpr (List.mem_flatMap.mpr ⟨r, hr, ht⟩)
+  have hc := cat_obj (.q ((allTypes R).map fun t => popObj (sliceOf s t)))
+    (R.map fun r => (Form.comp (JoinForm.compileJR r) (subPopF (allTypes R) r), (Join.derive s r).map Fact.obj))
     (by
       intro fv hfv
       obtain ⟨r, hr, rfl⟩ := List.mem_map.mp hfv
-      exact JoinForm.compileJR_correct s r)
+      rw [evF_comp, subPopF_correct s (allTypes R) r (hT r hr), Option.bind_some, JoinForm.compileJR_correct,
+        derive_slices])
   rw [List.map_map] at hc
-  have hfst : (Prod.fst ∘ fun r : Join.JRule => (JoinForm.compileJR r, (Join.derive s r).map Fact.obj)) =
-      JoinForm.compileJR := rfl
+  have hfst : (Prod.fst ∘ fun r : Join.JRule => (Form.comp (JoinForm.compileJR r) (subPopF (allTypes R) r),
+      (Join.derive s r).map Fact.obj)) = fun r => Form.comp (JoinForm.compileJR r) (subPopF (allTypes R) r) := rfl
   rw [hfst] at hc
-  rw [derivedF, hc]
-  simp [popObj, derivedSpec, List.flatMap_map, List.map_flatMap]
+  rw [derivedF, evF_comp, slicesF_correct, Option.bind_some, hc]
+  simp [popObj, derivedSpec, List.map_flatMap, List.flatMap_map]
 
 theorem notMember_fact (s : List Fact) (f : Fact) :
     evF (.comp (.prim "not") (.prim "member")) (.q [f.obj, popObj s]) = some (tv !(decide (f ∈ s))) := by
@@ -433,8 +565,23 @@ theorem withFreshF_correct (R : List Join.JRule) (s : List Fact) :
   rw [withFreshF, evF_pair, evF_prim, prim_id, freshF_correct R s]
   rfl
 
-theorem derivedF_noDedup (R : List Join.JRule) : (derivedF R).usesDedup = false :=
-  catF_noDedup _ (by intro f hf; obtain ⟨r, _, rfl⟩ := List.mem_map.mp hf; exact JoinForm.compileJR_noDedup r)
+theorem derivedF_noDedup (R : List Join.JRule) : (derivedF R).usesDedup = false := by
+  have hs : (slicesF (allTypes R)).usesDedup = false := JoinForm.listF_noDedup _ (by
+    intro f hf
+    obtain ⟨t, _, rfl⟩ := List.mem_map.mp hf
+    rfl)
+  have hc : (catF (R.map fun r => Form.comp (JoinForm.compileJR r) (subPopF (allTypes R) r))).usesDedup = false :=
+    catF_noDedup _ (by
+      intro f hf
+      obtain ⟨r, _, rfl⟩ := List.mem_map.mp hf
+      have hp : (subPopF (allTypes R) r).usesDedup = false := by
+        rw [subPopF, Form.usesDedup, JoinForm.listF_noDedup _ (by
+          intro g hg
+          obtain ⟨t, _, rfl⟩ := List.mem_map.mp hg
+          rfl)]
+        rfl
+      simp [Form.usesDedup, JoinForm.compileJR_noDedup, hp])
+  simp [derivedF, Form.usesDedup, hs, hc]
 
 theorem freshF_noDedup (R : List Join.JRule) : (freshF R).usesDedup = false := by
   simp [freshF, Form.usesDedup, derivedF_noDedup]
