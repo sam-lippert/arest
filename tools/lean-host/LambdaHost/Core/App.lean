@@ -10,6 +10,7 @@ import LambdaHost.Core.Rmap
 import LambdaHost.Core.Csdp
 import LambdaHost.Core.Families
 import LambdaHost.Core.Local
+import LambdaHost.Core.Ground
 import LambdaHost.Steps
 /-
 AN APPLICATION IS GENERATED FROM FACTS. The central theorem, app_from_facts, and the statements of the paper's results
@@ -54,23 +55,25 @@ theorem on generated controls (HATEOAS):
     is not elementary; the app booted from the readings answers the population check, the examples consistent with the
     readings, as its first step's output; the examples of a derived fact type follow from the others exactly where the
     app keeps them; and of AREST's additions to the procedure, an objectification without a spanning uniqueness is not
-    atomic, and a state machine, as its facts define it, is decided not to loop. The parser parses the readings into
-    sentences, each read back from its primary reading as itself, and the schema the sentences give (schemaOf), written
-    as the metaschema's facts, is accepted as itself: each alethic sentence of the families Core.Readings compiles gives
-    it the constraint, rule or test it says on the roles its nouns name, or of a frequency the uniqueness or mandatory
-    Core.Readings says it implies, and of a value constraint the literal relation it states of its noun, short of the
-    cases ReadingsCanonical names, and the schema holds only what the sentences give it (Proposition 1,
-    ReadingsCanonical). A schema is facts, and every well-formed one whose joins are as a reader reads them (JoinsWF)
-    and whose rules are stratified is accepted as itself (SchemaIsFacts). Definition 2's two families, a count against
-    declared bounds and a membership test, polarity the only parameter between a subset and an exclusion, are stated
-    with Definition 6's violations of each, and the schema's uniqueness and mandatory constraints are counts, each
-    offended at exactly the keys of the violations the app's check of it answers, and the app's validation is that no
-    count is offended and no membership test's join answers a binding over the population beside the schema's literal
+    atomic; a state machine, as its facts define it, is decided not to loop, and its forecast holds of any estimate on
+    its transitions (ProcessForecast); and "follows from" and "is consistent with" are Explain's relations over the
+    rules read as ground clauses, so its abduction and induction are of the app (Explanation). The parser parses the
+    readings into sentences, each read back from its primary reading as itself, and the schema the sentences give
+    (schemaOf), written as the metaschema's facts, is accepted as itself: each alethic sentence of the families
+    Core.Readings compiles gives it the constraint, rule or test it says on the roles its nouns name, or of a frequency
+    the uniqueness or mandatory Core.Readings says it implies, and of a value constraint the literal relation it states
+    of its noun, short of the cases ReadingsCanonical names, and the schema holds only what the sentences give it
+    (Proposition 1, ReadingsCanonical). A schema is facts, and every well-formed one whose joins are as a reader reads
+    them (JoinsWF) and whose rules are stratified is accepted as itself (SchemaIsFacts). Definition 2's two families, a
+    count against declared bounds and a membership test, polarity the only parameter between a subset and an exclusion,
+    are stated with Definition 6's violations of each, and the schema's uniqueness and mandatory constraints are counts,
+    each offended at exactly the keys of the violations the app's check of it answers, and the app's validation is that
+    no count is offended and no membership test's join answers a binding over the population beside the schema's literal
     relations (ConstraintFamilies). Of Lemma 1's hypotheses of the rules, stratification is decided as the paper's
-    reachability query decides it, and the others hold by construction (Corollary 1, HypothesesQueried).
-    And a change, the procedure run again over a running app, is an extension, which admission checks and, admitted, is
-    an accepted schema again (Corollary 6, ExtensionClosed): the metamodel's CSDP is how a schema changes as well as how
-    it comes to be (metamodel/csdp.md), so the corollary is stated here.
+    reachability query decides it, and the others hold by construction (Corollary 1, HypothesesQueried). And a change,
+    the procedure run again over a running app, is an extension, which admission checks and, admitted, is an accepted
+    schema again (Corollary 6, ExtensionClosed): the metamodel's CSDP is how a schema changes as well as how it comes to
+    be (metamodel/csdp.md), so the corollary is stated here.
   RMAP (MappedByRMAP): each entity its own cell, the row of facts depending on its key, and the app's functional fact
     types, the map's foreign keys, rank its entity types. Halpin's procedure, which the metamodel runs as the machine
     Rmap (metamodel/csdp.md), absorbs each subtype identified through its supertype into its top supertype, maps each
@@ -92,23 +95,26 @@ theorem on generated controls (HATEOAS):
     population and the input. Create closes their entered facts, those of a fact type no rule or aggregate derives,
     stratum by stratum, each stratum adding its aggregates' facts by Backus's insert over folds the mu's primitives
     answer and then its rules' in finitely many rounds, and commits the closed population where it validates (Lemma 1,
-    DerivationFinite; Theorem 1, StateTransfer). An entity's
-    status is a fact, the one the population stores or the status the machine starts at; create keeps every status the
-    population stores, and a move takes an entity to the status Admissibility's command for its event gives it, wherever
-    that command commits (Proposition 2, SingleTransition). Every component of the representation, a rate limit, a
-    transformation and a subscription are applications of the app's forms, and Corollary 4's authorization and who may
-    read are stated of their specifications (Proposition 3, RepresentationDerived; Corollary 4, PolicyRepresentable;
-    Corollary 5, SubscriptionRepresented). The state is a store of cells, a cell may hold a whole store, and the app's
-    step at a tenant, a cell holding a whole store, writes the tenant's FILE cell and no other: every cell off the
-    tenant's path is as it was, at any depth, and so is every other cell of the tenant's own store (Proposition 4,
-    TenantIsolated), as the paper proves it from the store's addressing. A host's registered functions are consulted
-    only at an atom that neither a definition, apply nor a primitive resolves (Corollary 7, HostBoundary). A deontic
-    constraint warns and commits: an obligation's constraint is compiled into a deontic schema create does not read, and
-    its violations over a population are what the mu answers for one form (Definition 6, DeonticWarns). Beside the
-    paper's claims, which are semantic: the Lean host's runner, given a budget of steps, answers create as the mu does
-    (CreateRuns), and what a uniqueness constraint's forms cost in the core's count of applications, linear in the
-    population for validation's verdict and quadratic in the fact type's facts for the violations the representation
-    lists (VerdictCost).
+    DerivationFinite; Theorem 1, StateTransfer). An entity's status is a fact, the one the population stores or the
+    status the machine starts at; create keeps every status the population stores, and a move takes an entity to the
+    status Admissibility's command for its event gives it, wherever that command commits (Proposition 2,
+    SingleTransition). Every component of the representation, a rate limit, a transformation and a subscription are
+    applications of the app's forms, and Corollary 4's authorization and who may read are stated of their specifications
+    (Proposition 3, RepresentationDerived; Corollary 4, PolicyRepresentable; Corollary 5, SubscriptionRepresented). The
+    state is a store of cells, a cell may hold a whole store, and the app's step at a tenant, a cell holding a whole
+    store, writes the tenant's FILE cell and no other: every cell off the tenant's path is as it was, at any depth, and
+    so is every other cell of the tenant's own store (Proposition 4, TenantIsolated), as the paper proves it from the
+    store's addressing. A host's registered functions are consulted only at an atom that neither a definition, apply nor
+    a primitive resolves (Corollary 7, HostBoundary). A deontic constraint warns and commits: an obligation's constraint
+    is compiled into a deontic schema create does not read, and its violations over a population are what the mu answers
+    for one form (Definition 6, DeonticWarns). Beside the paper's claims, which are semantic: the Lean host's runner,
+    given a budget of steps, answers create as the mu does (CreateRuns), and what a uniqueness constraint's forms cost
+    in the core's count of applications, linear in the population for validation's verdict and quadratic in the fact
+    type's facts for the violations the representation lists (VerdictCost), and over its fact type's relation, where one
+    write's check costs the same whatever the relation's size (RelationChecks); a write over a store that validates is
+    answered by loading the facts of the fact types it reaches (LocalWrite); and a change to the facts or to the rules,
+    of rules that deny nothing, is installed incrementally: DRed over the closure before it gives exactly the closure
+    after it, and examines only what the change reaches (IncrementalInstall).
   HATEOAS (ServedByHATEOAS): the controls read off what the app commits are exactly Definition 8's admissible controls,
     as LambdaHost.Admissibility models them. For every machine whose stored status, transition event and transition
     target the schema declares unique, as the metamodel does, and every population and input whose model validates, the
@@ -278,7 +284,8 @@ What is stated here of a result is not always all of it:
     consequent's arity, stratified (DerivationFinite). Of a schema with aggregates, the model is stated above the
     population, left as it is by a round of the rules and holding each aggregate's facts over it, not least among such
     sets, and Lemma 1's candidates do not bound it. The localized write is stated of rules in one stratum and no
-    aggregate (LocalWrite).
+    aggregate (LocalWrite), and the incremental install and the explanations of rules that deny nothing, the
+    explanations of a schema with no aggregate besides (IncrementalInstall, Explanation).
   Create: the paper's create also returns the representation; the core's create answers the population it commits and
     the verdict, and the representation is Proposition 3's form run over that population (Corollary 5). It has no
     allocator, an entity's identifier given by the input, and reads no deontic constraint, whose warnings a form of
@@ -961,6 +968,54 @@ def ConstraintFamilies : Prop :=
         f ∈ Join.derive P { q with legs := said ++ [{ t with neg := false }] }) ↔
         f ∈ Join.derive P { q with legs := said }
 
+/-- AREST's addition of process modeling, its forecast (Forecast), over a process that does not loop: for any weight on
+its transitions, an estimate of cost or of latency such as the metamodel gives each Transition, a status's forecast is
+the largest, over the transitions leaving it, of the transition's weight plus its target's forecast. That rule
+introduces a value and reads itself along leads-to, so Lemma 1's hypothesis does not cover it; it holds all the same,
+because its recursion descends along leads-to, which no status is reached again along. The rule has exactly one fixed
+point, the forecast, reached within as many rounds as the machine has statuses, and it lies below every assignment the
+rule cannot raise (forecast_fixed, fixed_unique, forecast_least): the rounds rise, and each value a round gives a status
+is the weight of a path from it, one of finitely many (rounds_rise, rounds_mem_cands). The forecast is the weight of the
+heaviest path to a status no transition leaves: some such path weighs exactly that, no path weighs more, and it is the
+least bound on those paths' weights (forecast_eq_heaviest, forecast_attained, path_le_forecast, forecast_least_bound);
+and Lemma 1's least model of the facts that a path from a status weighs a value holds exactly the weights of the paths,
+the forecast the largest it holds of the status (weighs_iff, forecast_eq_weighs). So a run each of whose transitions
+costs or takes at most its estimate totals at most the forecast from where it starts (run_sound); a path's weight and
+the forecast where it ends total at most the forecast where it starts (through), so a run totals at most what it has
+spent plus the forecast where it stands (run_through); and forecasts compose, a status's stay in its sub-machine weighed
+as the sub-machine's forecast (nested_sound). -/
+def ProcessForecast (N : Forecast.Machine String) : Prop :=
+  ∀ w : Forecast.Trans String → Nat,
+    (∀ s, Forecast.step N w (Forecast.forecast N w) s = Forecast.forecast N w s) ∧
+    (∀ g : String → Nat, (∀ s, Forecast.step N w g s = g s) → ∀ s, g s = Forecast.forecast N w s) ∧
+    (∀ g : String → Nat, (∀ s, Forecast.step N w g s ≤ g s) → ∀ s, Forecast.forecast N w s ≤ g s) ∧
+    (∀ n s, Forecast.rounds N w n s ≤ Forecast.rounds N w (n + 1) s) ∧
+    (∀ n, ∀ s ∈ N.statuses, (s, Forecast.rounds N w n s) ∈ Forecast.cands N w) ∧
+    (∀ s, Forecast.forecast N w s = Forecast.heaviest N w s) ∧
+    (∀ s, ∃ ts, Forecast.IsPath N s ts ∧ Forecast.outs N (Forecast.endOf s ts) = [] ∧
+      Forecast.total w ts = Forecast.forecast N w s) ∧
+    (∀ s ts, Forecast.IsPath N s ts → Forecast.total w ts ≤ Forecast.forecast N w s) ∧
+    (∀ s b, (∀ ts, Forecast.IsPath N s ts → Forecast.outs N (Forecast.endOf s ts) = [] → Forecast.total w ts ≤ b) →
+      Forecast.forecast N w s ≤ b) ∧
+    (∀ s v, (s, v) ∈ Forecast.weighs N w ↔ s ∈ N.statuses ∧ ∃ ts, Forecast.IsPath N s ts ∧ Forecast.total w ts = v) ∧
+    (∀ s ∈ N.statuses,
+      Forecast.forecast N w s = Forecast.maxBy Prod.snd ((Forecast.weighs N w).filter fun x => decide (x.1 = s))) ∧
+    (∀ s (r : Forecast.Run String), Forecast.IsPath N s (r.map Prod.fst) → Forecast.Within w r →
+      Forecast.spent r ≤ Forecast.forecast N w s) ∧
+    (∀ s p, Forecast.IsPath N s p →
+      Forecast.total w p + Forecast.forecast N w (Forecast.endOf s p) ≤ Forecast.forecast N w s) ∧
+    (∀ s (r₁ r₂ : Forecast.Run String), Forecast.IsPath N s ((r₁ ++ r₂).map Prod.fst) → Forecast.Within w (r₁ ++ r₂) →
+      Forecast.spent (r₁ ++ r₂) ≤ Forecast.spent r₁ + Forecast.forecast N w (Forecast.endOf s (r₁.map Prod.fst))) ∧
+    ∀ (sub : String → Forecast.Machine String × String) (v : Forecast.Trans String → Nat),
+      (∀ u, Forecast.Closed (sub u).1 ∧ Forecast.Acyclic (sub u).1) →
+      ∀ s (r₀ : Forecast.Run String) (r : Forecast.NestedRun String String),
+        Forecast.IsPath (sub s).1 (sub s).2 (r₀.map Prod.fst) → Forecast.Within v r₀ →
+        Forecast.IsPath N s (r.map Prod.fst) →
+        (∀ x ∈ r, x.2.1 ≤ w x.1 ∧ Forecast.IsPath (sub x.1.dst).1 (sub x.1.dst).2 (x.2.2.map Prod.fst) ∧
+          Forecast.Within v x.2.2) →
+        Forecast.spent r₀ + Forecast.nestedSpent r ≤
+          Forecast.subStay sub v s + Forecast.forecast N (Forecast.withStay w (Forecast.subStay sub v)) s
+
 /-- CSDP's checks (Core.Csdp), decided over the readings and the facts they say. Step 1: each fact the readings say is
 read, in the fact type its reading names and the order of the reading the fact type is declared in, or listed unread,
 and the facts read are typed on the readings' fact types. Step 4: the arity check decides Halpin's n-1 rule: a
@@ -974,9 +1029,12 @@ a derived fact type can fail to. Of AREST's additions, an objectification withou
 2020 note rules out, is not atomic: every fact type attached to it, functional on it and populated as NORMA populates
 it, splits, and where each uniqueness on it spans its roles, every such fact type passes the arity check, so the
 restriction is exactly the arity check over the fact types attached; and the process check decides that a state machine,
-as its facts define it, does not loop, so every run of it ends within as many transitions as it has statuses, less one.
-Step 2: booted from the readings with FILE empty, the app's first step on the facts they say answers T exactly where the
-population check passes, where the facts meet Theorem 1's hypotheses, and the next state runs the app again. -/
+as its facts define it, does not loop, so every run of it ends within as many transitions as it has statuses, less one,
+and its forecast holds for any weight on its transitions (ProcessForecast); where a machine loops along transitions of
+any positive weight, no assignment of values to its statuses is one the forecast's rule cannot raise, which is what the
+check rules out (Forecast.no_closed_on_cycle). Step 2: booted from the readings with FILE empty, the app's first step on
+the facts they say answers T exactly where the population check passes, where the facts meet Theorem 1's hypotheses, and
+the next state runs the app again. -/
 def CSDPChecks (reg : Reg) : Prop :=
   (∀ objs : List Verbalization.Obj, TypedOn (signatureOf objs) (factsOf objs) ∧
     ∀ r vs, Verbalization.Obj.fact r vs ∈ objs →
@@ -1003,12 +1061,58 @@ def CSDPChecks (reg : Reg) : Prop :=
     spanningB fts S k = true → ∀ u ∈ S.ucs, u.1 = k → shortKey (ft.arity + 1) u.2 = false) ∧
   (∀ (M : Machine) (P : List Fact), (Forecast.acyclicB (processOf M P) = true ↔ Forecast.Acyclic (processOf M P)) ∧
     (Forecast.acyclicB (processOf M P) = true → ∀ s ts, Forecast.IsPath (processOf M P) s ts → ts ≠ [] →
-      ts.length < (processOf M P).statuses.length)) ∧
+      ts.length < (processOf M P).statuses.length) ∧
+    (Forecast.acyclicB (processOf M P) = true → ProcessForecast (processOf M P)) ∧
+    ∀ (w : Forecast.Trans String → Nat) s ts, Forecast.IsPath (processOf M P) s ts → Forecast.endOf s ts = s →
+      0 < Forecast.total w ts → ∀ g : String → Nat, ¬ ∀ s, Forecast.step (processOf M P) w g s ≤ g s) ∧
   ∀ objs : List Verbalization.Obj, coversB (signatureOf objs) (schemaOf objs).binFTs = true →
     VerdictsFit (schemaOf objs) (modelSpec (schemaOf objs) (entered (schemaOf objs).lv ([] ++ factsOf objs))) →
     answersSpec (schemaOf objs) (entered (schemaOf objs).lv ([] ++ factsOf objs)) = true →
     ∃ l, AST.step reg (.q (AST.appCells (schemaOf objs) (signatureOf objs) []).toArray) (popObj (factsOf objs)).toV =
       ((if popCheck objs then T else F).toV, .q l.toArray) ∧ AST.Runs (schemaOf objs) (signatureOf objs) l
+
+/-- AREST's inference verbalization over a schema with no aggregate whose rules deny nothing, the rules read as ground
+clauses over any candidates U holding those of the facts in question (Core.Ground): "follows from" and "is consistent
+with", as AREST says them of the schema (Core.Csdp), are Explain's relations over the rules' clauses, the check being
+the schema's validation (followsFrom_ground, consistentWith_ground), so the explanations Explain decides are the app's.
+Facts posited by abduction, and rules that deny nothing posited by induction, that explain the observations over a
+background make every observation follow, in a closure the schema's validation passes (explainsF_ground,
+explainsR_ground); positing more facts, or adopting more rules, takes no conclusion away (follows_mono_posits,
+follows_mono_rules); the background, the population without the observations' facts, lies in the population and holds
+no observed fact (background_sub, background_excludes); and of candidate clauses, the one selected explains, costs no
+more than any candidate that explains, by the facts of the target it derives that were not observed, and once adopted
+makes the observations follow by deduction; none is selected exactly when none explains; and one that explains at no
+cost derives of the target exactly what was observed (select_sound, select_minimal, learned_follows, select_none,
+exact_of_cost_zero). -/
+def Explanation (S : CSchema) : Prop :=
+  S.aggs = [] → (∀ r ∈ S.rules, Join.Positive r) → ∀ U : List Fact,
+    (∀ B O, Finiteness.Sub (cand S.rules (entered S.rules B)) U →
+      followsFrom S B O = Explain.followsFrom U (groundOn U S.rules) (entered S.rules B) O ∧
+      consistentWith S B = Explain.consistentWith U (validSpec S) (groundOn U S.rules) (entered S.rules B)) ∧
+    (∀ B H O, Finiteness.Sub (cand S.rules (B ++ H)) U →
+      Explain.explainsF U (validSpec S) (groundOn U S.rules) B H O = true →
+      Finiteness.Sub O (closeSpec S.rules (B ++ H)) ∧ validSpec S (closeSpec S.rules (B ++ H)) = true) ∧
+    (∀ (C : List Join.JRule) B O, (∀ r ∈ C, Join.Positive r) → Finiteness.Sub (cand (S.rules ++ C) B) U →
+      Explain.explainsR U (validSpec S) (groundOn U S.rules) B (groundOn U C) O = true →
+      Finiteness.Sub O (closeSpec (S.rules ++ C) B) ∧ validSpec S (closeSpec (S.rules ++ C) B) = true) ∧
+    (∀ B H H' O, Finiteness.Sub (B ++ H') U → Finiteness.Sub H H' →
+      Explain.followsFrom U (groundOn U S.rules) (B ++ H) O = true →
+      Explain.followsFrom U (groundOn U S.rules) (B ++ H') O = true) ∧
+    (∀ (C : List Join.JRule) B O, Finiteness.Sub B U → Explain.followsFrom U (groundOn U S.rules) B O = true →
+      Explain.followsFrom U (groundOn U (S.rules ++ C)) B O = true) ∧
+    (∀ P O : List Fact, Finiteness.Sub (Explain.background P O) P ∧ ∀ o ∈ O, o ∉ Explain.background P O) ∧
+    ∀ B (target : Fact → Bool) O (cands : List (List (Incremental.Clause Fact))),
+      (∀ C, Explain.select U (validSpec S) (groundOn U S.rules) B target O cands = some C →
+        C ∈ cands ∧ Explain.explainsR U (validSpec S) (groundOn U S.rules) B C O = true ∧
+        (∀ C' ∈ cands, Explain.explainsR U (validSpec S) (groundOn U S.rules) B C' O = true →
+          Explain.cost U (groundOn U S.rules) B target O C ≤ Explain.cost U (groundOn U S.rules) B target O C') ∧
+        Explain.followsFrom U (groundOn U S.rules ++ C) B O = true) ∧
+      (Explain.select U (validSpec S) (groundOn U S.rules) B target O cands = none ↔
+        ∀ C ∈ cands, Explain.explainsR U (validSpec S) (groundOn U S.rules) B C O = false) ∧
+      ∀ C, Explain.explainsR U (validSpec S) (groundOn U S.rules) B C O = true →
+        Explain.cost U (groundOn U S.rules) B target O C = 0 →
+        Finiteness.Sub O (Incremental.model U (groundOn U S.rules ++ C) B) ∧
+        ∀ x ∈ Incremental.model U (groundOn U S.rules ++ C) B, target x = true → x ∈ O
 
 /-- CSDP: the app is designed as readings, and its design is facts. The conceptual schema design procedure writes an app
 as readings, each an elementary fact, and the metamodel runs it as the machine CSDP, which is not stated here; the
@@ -1031,10 +1135,12 @@ schema is facts, and every well-formed one whose rules are stratified is accepte
 are stated with their violations, the schema's uniqueness and mandatory constraints among the counts. Of Lemma 1's
 hypotheses of the rules, stratification is decided as the paper's reachability query decides it, and the others hold by
 construction (Corollary 1). A change, the procedure run again over a running app, is an extension, which admission
-checks and, admitted, is an accepted schema again (Corollary 6). -/
+checks and, admitted, is an accepted schema again (Corollary 6). Of AREST's additions, "follows from" and "is consistent
+with" are Explain's relations over the schema's rules read as ground clauses, so its abduction and induction are of the
+app (Explanation). -/
 def DesignedByCSDP (reg : Reg) : Prop :=
   (∀ Sg, ReadingsCanonical Sg) ∧ SchemaIsFacts ∧ ConstraintFamilies ∧ HypothesesQueried reg ∧
-    (∀ (Q : List Fact) (S : CSchema), readC? Q = some S → ExtensionClosed reg S) ∧ CSDPChecks reg
+    (∀ (Q : List Fact) (S : CSchema), readC? Q = some S → ExtensionClosed reg S ∧ Explanation S) ∧ CSDPChecks reg
 
 /-! ### RMAP: each entity its own cell, and the app's functional fact types rank its entity types -/
 
@@ -1167,18 +1273,21 @@ followed by the facts it derives (closeN_prefix). Read as one rule over the cand
 P (roundIn), the stratum's rules are also subset constraints, the paper's one sentence read two ways: the closure
 violates none of them, and it lies below every population above P that violates none (Finiteness.lfp_satisfies_subset
 and lfp_least_satisfying, over ruleOp, Finiteness.ofRule's operator of that rule, which takes the round's steps from P
-on). The strata closed in order (stratSpec, each stratum closing what the one before it leaves) are above P, a round of
-all the rules adds nothing to them, and they lie below every set above P that a round leaves as it is and that holds, of
-each fact type a rule denies, no fact they lack: Lemma 1's stratified least model of the rules above P. Each fact they
-hold is P's or of a fact type some rule derives (stratSpec_heads). An aggregate stands in the strata as a rule that
-denies each leg of its join (CSchema.lv), so it lies above every fact type it folds: the strata with their aggregates
-are in order, each stratum's rules and aggregates reading no fact type a later stratum derives and its aggregates none
-its own rules derive (strataA, StrataAOK), and every rule and aggregate is in one. Closing them in order, each stratum
-adding its aggregates' facts over what the strata below it closed and then closing its rules (modelSpec), is above P, a
-round of the rules adds nothing to it, and it holds each aggregate's facts over it; where the rules and aggregates
-derive pairs of some fact types and P's facts of them are pairs, so are its; and with no aggregate it is the stratified
-least model of the rules. An aggregate's fact holds the value its fold computes, which P need not hold, so Lemma 1's
-candidates bound only a schema with no aggregate. -/
+on). Read as ground clauses over the candidates, each deriving a fact from a set of candidates a rule derives it from,
+each denied fact type read from P (Core.Ground), the stratum's rules have the closure as their least model above P,
+which their full install holds exactly (groundAt_isModel, model_groundAt), so Incremental's results of a least model
+hold of it. The strata closed in order (stratSpec, each stratum closing what the one before it leaves) are above P, a
+round of all the rules adds nothing to them, and they lie below every set above P that a round leaves as it is and that
+holds, of each fact type a rule denies, no fact they lack: Lemma 1's stratified least model of the rules above P. Each
+fact they hold is P's or of a fact type some rule derives (stratSpec_heads). An aggregate stands in the strata as a rule
+that denies each leg of its join (CSchema.lv), so it lies above every fact type it folds: the strata with their
+aggregates are in order, each stratum's rules and aggregates reading no fact type a later stratum derives and its
+aggregates none its own rules derive (strataA, StrataAOK), and every rule and aggregate is in one. Closing them in
+order, each stratum adding its aggregates' facts over what the strata below it closed and then closing its rules
+(modelSpec), is above P, a round of the rules adds nothing to it, and it holds each aggregate's facts over it; where the
+rules and aggregates derive pairs of some fact types and P's facts of them are pairs, so are its; and with no aggregate
+it is the stratified least model of the rules. An aggregate's fact holds the value its fold computes, which P need not
+hold, so Lemma 1's candidates bound only a schema with no aggregate. -/
 def DerivationFinite (S : CSchema) : Prop :=
   StrataOK (strata S.rules) ∧ (∀ r, r ∈ S.rules ↔ ∃ Rk ∈ strata S.rules, r ∈ Rk) ∧
   StrataAOK (strataA S) ∧ (∀ r, r ∈ S.rules ↔ ∃ p ∈ strataA S, r ∈ p.1) ∧
@@ -1202,8 +1311,10 @@ def DerivationFinite (S : CSchema) : Prop :=
       (∀ Q, Finiteness.Sub P Q → Finiteness.Fixed (stepAtOp Rk P) Q → Finiteness.Sub (closeSpec Rk P) Q) ∧
       Finiteness.Sub (closeSpec Rk P) (cand Rk P) ∧ (∃ B, closeSpec Rk P = P ++ B) ∧
       Finiteness.subsetViolations (roundIn Rk P) (closeSpec Rk P) = [] ∧
-      ∀ Q, Finiteness.Sub P Q → Finiteness.subsetViolations (roundIn Rk P) Q = [] →
+      (∀ Q, Finiteness.Sub P Q → Finiteness.subsetViolations (roundIn Rk P) Q = [] →
         Finiteness.Sub (closeSpec Rk P) Q) ∧
+      Incremental.IsModel (cand Rk P) (groundAt Rk P) P (closeSpec Rk P) ∧
+      Incremental.Same (Incremental.model (cand Rk P) (groundAt Rk P) P) (closeSpec Rk P)) ∧
     stratSpec S.rules P = closeStrata (strata S.rules) P ∧
     (∀ x ∈ stratSpec S.rules P, x ∈ P ∨ ∃ r ∈ S.rules, x.1 = r.head) ∧
     Finiteness.Sub P (stratSpec S.rules P) ∧
@@ -1681,6 +1792,52 @@ theorem astSystem (reg : Reg) {S : CSchema} (hS : WF S) : ASTSystem reg S := by
     fun t D D' x h => AST.tenantStep_local reg h x,
     fun S' fts' l hl => AST.extend_runs hl⟩
 
+/-- Beside the paper's results: the incremental install (Incremental, after Gupta, Mumick and Subrahmanian's DRed) of a
+schema whose rules deny nothing, the rules read as ground clauses over any candidates U holding those of the facts in
+question (Core.Ground). The closure over facts B is the least model of the rules' clauses over B (groundOn_isModel). So
+a write that adds facts is installed from the closure before it by the semi-naive insertion, which gives exactly the
+closure after it (insert_ground); one that retracts facts, by DRed, which gives exactly the closure over the facts that
+remain (delete_correct); a readings change, to rules R' that deny nothing, by DRed over the closure, which gives exactly
+the closure under R' (rules_correct); both at once, likewise (dred_ground); and any change of facts and clauses, by
+DRed, exactly the least model after it (applyChange_correct). Where a change only retracts facts and removes rules,
+rederiving what DRed overestimates suffices (shrink_rederive_exact); every fact a change loses is in the overestimate
+(lost_sub_overestimate); every fact DRed examines is reachable from the change along the clauses (examined_in_cone);
+and a fact the change cannot reach is in the closure after it exactly where it is in the closure before it
+(full_unchanged_outside_cone). -/
+def IncrementalInstall (S : CSchema) : Prop :=
+  (∀ r ∈ S.rules, Join.Positive r) → ∀ U : List Fact,
+    (∀ B, Finiteness.Sub (cand S.rules B) U → Incremental.IsModel U (groundOn U S.rules) B (closeSpec S.rules B)) ∧
+    (∀ B D, Finiteness.Sub (cand S.rules (B ++ D)) U →
+      Incremental.Same (Incremental.insertInc U (groundOn U S.rules) (closeSpec S.rules B) D)
+        (closeSpec S.rules (B ++ D))) ∧
+    (∀ B (D : List Fact), Finiteness.Sub (cand S.rules B) U →
+      Incremental.Same
+        (Incremental.dred U (groundOn U S.rules) B (closeSpec S.rules B) (groundOn U S.rules) (Ground.without B D))
+        (closeSpec S.rules (Ground.without B D))) ∧
+    (∀ (R' : List Join.JRule) B, (∀ r ∈ R', Join.Positive r) → Finiteness.Sub (cand S.rules B) U →
+      Finiteness.Sub (cand R' B) U →
+      Incremental.Same (Incremental.dred U (groundOn U S.rules) B (closeSpec S.rules B) (groundOn U R') B)
+        (closeSpec R' B)) ∧
+    (∀ (R' : List Join.JRule) B B', (∀ r ∈ R', Join.Positive r) → Finiteness.Sub (cand S.rules B) U →
+      Finiteness.Sub (cand R' B') U →
+      Incremental.Same (Incremental.dred U (groundOn U S.rules) B (closeSpec S.rules B) (groundOn U R') B')
+        (closeSpec R' B')) ∧
+    (∀ B (ch : Incremental.Change Fact), Finiteness.Sub (cand S.rules B) U → Finiteness.Sub ch.insFacts U →
+      Incremental.Same (Incremental.applyChange U (groundOn U S.rules) B (closeSpec S.rules B) ch)
+        (Incremental.model U (ch.prog (groundOn U S.rules)) (ch.base B))) ∧
+    (∀ (R' : List Join.JRule) B B', (∀ r ∈ R', r ∈ S.rules) → Finiteness.Sub B' B →
+      Finiteness.Sub (cand S.rules B) U → Finiteness.Sub (cand R' B') U →
+      Incremental.Same (Incremental.rederive U (groundOn U S.rules) B (closeSpec S.rules B) (groundOn U R') B')
+        (closeSpec R' B')) ∧
+    ∀ (R' : List Join.JRule) B B', (∀ r ∈ R', Join.Positive r) → Finiteness.Sub (cand S.rules B) U →
+      Finiteness.Sub (cand R' B') U →
+      (∀ x ∈ closeSpec S.rules B, x ∉ closeSpec R' B' →
+        x ∈ Incremental.overestimate U (groundOn U S.rules) B (closeSpec S.rules B) (groundOn U R') B') ∧
+      (∀ x ∈ Incremental.examined U (groundOn U S.rules) B (closeSpec S.rules B) (groundOn U R') B',
+        Incremental.Reach U (groundOn U S.rules) B (groundOn U R') B' x) ∧
+      ∀ x, ¬ Incremental.Reach U (groundOn U S.rules) B (groundOn U R') B' x →
+        (x ∈ closeSpec R' B' ↔ x ∈ closeSpec S.rules B)
+
 /-- AST: the app runs as an applicative state transition system, each create one application of the mu to the population
 and the input. Create closes their entered facts, those of a fact type no rule or aggregate derives, stratum by stratum,
 each stratum adding its aggregates' facts and then its rules' in finitely many rounds, and commits the closed population
@@ -1693,21 +1850,22 @@ at a tenant, a cell holding a whole store, writes the tenant's FILE cell and no 
 registered functions are consulted only at an atom that neither a definition, apply nor a primitive resolves (Corollary
 7). Beside the paper's claims, which are semantic: the Lean host's runner answers create as the mu does, what a
 uniqueness constraint's forms cost in applications, over the population and over its fact type's relation, where one
-write's check costs the same whatever the relation's size (RelationChecks), and that a write over a store that
-validates is answered by loading
-the facts of the fact types it reaches (LocalWrite). An obligation's constraint warns and commits: its violations over a
-population are what the mu answers for one form, and create reads the app's schema alone (DeonticWarns). The app is
-Backus's AST itself (Definition 1, Core.AST): RESETs start a state whose SYSTEM cell holds the app's program, each typed
-input steps it to create's verdict and the state with FILE holding what create commits, a tenant with definitions of its
-own steps alone, and an extension changes the SYSTEM and FACTTYPES cells alone (Corollary 6), each step as Backus's
-transition rule says (SystemRules, ASTSystem). The fact types are FFP objects of the state, and an input not typed on
-them is refused (Core.FactTypes). Backus's algebra of programs holds of the definitions every app's state holds, so its
-programs may be transformed by his identities (ProgramsAlgebra). -/
+write's check costs the same whatever the relation's size (RelationChecks), and that a write over a store that validates
+is answered by loading the facts of the fact types it reaches (LocalWrite); and a change to the facts or to the rules,
+of rules that deny nothing, is installed incrementally: DRed over the closure before it gives exactly the closure after
+it, and examines only what the change reaches (IncrementalInstall). An obligation's constraint warns and commits: its
+violations over a population are what the mu answers for one form, and create reads the app's schema alone
+(DeonticWarns). The app is Backus's AST itself (Definition 1, Core.AST): RESETs start a state whose SYSTEM cell holds
+the app's program, each typed input steps it to create's verdict and the state with FILE holding what create commits, a
+tenant with definitions of its own steps alone, and an extension changes the SYSTEM and FACTTYPES cells alone (Corollary
+6), each step as Backus's transition rule says (SystemRules, ASTSystem). The fact types are FFP objects of the state,
+and an input not typed on them is refused (Core.FactTypes). Backus's algebra of programs holds of the definitions every
+app's state holds, so its programs may be transformed by his identities (ProgramsAlgebra). -/
 def RunByAST (reg : Reg) : Prop :=
   (∀ (Q : List Fact) (S : CSchema), readC? Q = some S →
     DerivationFinite S ∧ StateTransfer reg S ∧ RepresentationDerived reg S ∧ PolicyRepresentable reg S ∧
       SubscriptionRepresented reg S ∧ TenantIsolated reg S ∧ HostBoundary S ∧ CreateRuns reg S ∧ VerdictCost S ∧
-        RelationChecks reg S ∧ LocalWrite reg S ∧ ASTSystem reg S) ∧
+        RelationChecks reg S ∧ LocalWrite reg S ∧ IncrementalInstall S ∧ ASTSystem reg S) ∧
   SingleTransition ∧ DeonticWarns reg ∧ SystemRules reg ∧ ProgramsAlgebra reg
 
 /-! ### HATEOAS: the controls read off what the app commits are the admissible ones -/
@@ -2001,19 +2159,44 @@ theorem extensionClosed (reg : Reg) (S : CSchema) : ExtensionClosed reg S :=
     obtain ⟨h1, h2, h3, h4, hj, hL, h5⟩ := admit_commits reg S Δ P I S' ha
     exact ⟨h1, h2, h3, h4, hj, hL, readC?_describeC S' h3 hj h4, h5⟩⟩⟩
 
+theorem processForecast {N : Forecast.Machine String} (hc : Forecast.Closed N) (ha : Forecast.Acyclic N) :
+    ProcessForecast N := fun _ =>
+  ⟨Forecast.forecast_fixed hc ha, fun _ hg s => Forecast.fixed_unique hc ha hg s,
+    fun _ hg s => Forecast.forecast_least hg s, Forecast.rounds_rise,
+    fun n _ hs => Forecast.rounds_mem_cands hc ha n hs,
+    Forecast.forecast_eq_heaviest hc ha, Forecast.forecast_attained hc ha,
+    fun _ _ hp => Forecast.path_le_forecast hc ha hp, fun _ _ h => Forecast.forecast_least_bound hc ha h,
+    fun _ _ => Forecast.weighs_iff hc ha, fun _ hs => Forecast.forecast_eq_weighs hc ha hs,
+    fun _ _ hp hw => Forecast.run_sound hc ha hp hw, fun _ _ hp => Forecast.through hc ha hp,
+    fun _ _ _ hp hw => Forecast.run_through hc ha hp hw,
+    fun _ _ hsub _ r₀ r h₀ h₀w hp hr => Forecast.nested_sound hc ha hsub r₀ r h₀ h₀w hp hr⟩
+
 /-- An app's design is facts: read from its readings, admitted by queries, and changed only as admission admits. -/
 theorem csdpChecks (reg : Reg) : CSDPChecks reg :=
   ⟨fun objs => ⟨factsOf_typed objs, fun _ _ h => read_or_unread h⟩, fun _ _ hK h => n_minus_one hK h,
     fun _ _ hk ha => split_of_arity hk ha, coversB_iff, rulesTypedB_iff, fun _ _ hc => kept_iff_follows hc,
     fun _ _ _ hf hd => follows_entered hf hd, fun _ _ _ _ hk hs h => objectify_split hk hs h,
     fun _ _ _ _ hs h => objectify_spanning hs h,
-    fun M P => ⟨process_acyclic M P, fun h _ _ hp hne => process_ends h hp hne⟩, fun objs hc hR hA =>
+    fun M P => ⟨process_acyclic M P, fun h _ _ hp hne => process_ends h hp hne,
+      fun h => processForecast (processOf_closed M P) ((process_acyclic M P).mp h),
+      fun _ _ _ hp hend hw g => Forecast.no_closed_on_cycle hp hend hw g⟩, fun objs hc hR hA =>
       have h := csdp_step reg objs hc hR hA
       ⟨_, by rw [h.1, h.2.1], h.2.2.1⟩⟩
 
+theorem explanation (S : CSchema) : Explanation S := fun ha hp U =>
+  ⟨fun B O hU => ⟨followsFrom_ground ha hp B O hU, consistentWith_ground ha hp B hU⟩,
+    fun _ _ _ hU h => explainsF_ground hp hU h,
+    fun _ _ _ hC hU h => explainsR_ground (fun r hr => (List.mem_append.mp hr).elim (hp r) (hC r)) hU h,
+    fun _ _ _ _ hU hH hf => Explain.follows_mono_posits hU hH hf,
+    fun C _ _ hB hf => Explain.follows_mono_rules hB
+      (by rw [groundOn_append]; exact fun c hc => List.mem_append_left _ hc) hf,
+    fun P O => ⟨Explain.background_sub P O, Explain.background_excludes P O⟩,
+    fun _ _ _ _ => ⟨fun _ h => ⟨(Explain.select_sound h).1, (Explain.select_sound h).2, Explain.select_minimal h,
+      Explain.learned_follows h⟩, Explain.select_none, fun _ he h0 => Explain.exact_of_cost_zero he h0⟩⟩
+
 theorem designedByCSDP (reg : Reg) : DesignedByCSDP reg :=
   ⟨readingsCanonical, schemaIsFacts, constraintFamilies, hypothesesQueried reg,
-    fun _ S _ => extensionClosed reg S, csdpChecks reg⟩
+    fun _ S _ => ⟨extensionClosed reg S, explanation S⟩, csdpChecks reg⟩
 
 /-! ### RMAP: each entity its own cell, and the app's functional fact types rank its entity types -/
 
@@ -2062,10 +2245,7 @@ theorem derivationFinite_of_facts (Q : List Fact) (S : CSchema) (hQ : readC? Q =
   have hf := strataOK_fixed hok Rk hk
   have hc := close_least Rk P
   have hL := Finiteness.lfp_spec (stepAtOp Rk P) P (sub_cand Rk P)
-  have hsame : Same (closeSpec Rk P) (Finiteness.lfp (stepAtOp Rk P) P) := fun x =>
-    have h1 := close_iter Rk P (rounds Rk P) (Nat.le_refl _)
-    have h2 := iter_stepAt Rk hf P (rounds Rk P)
-    ⟨fun hx => h2.2 x ((h1 x).mp hx), fun hx => (h1 x).mpr (h2.1 x hx)⟩
+  have hsame : Same (closeSpec Rk P) (Finiteness.lfp (stepAtOp Rk P) P) := closeSpec_lfp hf P
   exact ⟨hf, fun n => ⟨(iterSpec_least Rk P n).1, (iterSpec_least Rk P n).2, iterSpec_fixed Rk hf P n⟩,
     hc.1, hc.2.1, hc.2.2.1, hc.2.2.2 hf, fun n hn => close_iter Rk P n hn, hsame,
     fun x hx => (hsame x).mpr (hL.1 x ((stepAtOp Rk P).monotone _ _ (fun y hy => (hsame y).mp hy) x hx)),
@@ -2078,7 +2258,8 @@ theorem derivationFinite_of_facts (Q : List Fact) (S : CSchema) (hQ : readC? Q =
       have h : Finiteness.Sub (Finiteness.lfp (ruleOp Rk P) P) Q :=
         Finiteness.lfp_least_satisfying _ _ _ _ P Q (sub_cand Rk P) hPQ hQ
       rw [lfp_ruleOp] at h
-      exact h x ((hsame x).mp hx)⟩
+      exact h x ((hsame x).mp hx),
+    groundAt_isModel hf P, model_groundAt hf P⟩
 
 theorem stateTransfer_of_facts (reg : Reg) (Q : List Fact) (S : CSchema) (hQ : readC? Q = some S) :
     StateTransfer reg S := by
@@ -2154,12 +2335,34 @@ theorem verdictCost_of_schema (S : CSchema) : VerdictCost S :=
 
 /-- An app runs as an applicative state transition system: each create finite and committing where it
 validates, and a tenant's step writing its own FILE cell alone. -/
+theorem incrementalInstall (S : CSchema) : IncrementalInstall S := fun hp U => by
+  have hM : ∀ {B}, Finiteness.Sub (cand S.rules B) U →
+      Incremental.IsModel U (groundOn U S.rules) B (closeSpec S.rules B) := fun hB => groundOn_isModel hp hB
+  have hBU : ∀ {R : List Join.JRule} {B}, Finiteness.Sub (cand R B) U → Finiteness.Sub B U :=
+    fun hB => Finiteness.Sub.trans (sub_cand _ _) hB
+  refine ⟨fun _ hB => hM hB, fun _ _ hB => insert_ground hp hB, fun B D hB => ?_, fun R' B hp' hB hB' => ?_,
+    fun _ _ _ hp' hB hB' => dred_ground hp hp' hB hB', fun B ch hB hI => ?_, fun R' B B' hR hBB hB hB' => ?_,
+    fun R' B B' hp' hB hB' => ⟨fun x hx hn => ?_, ?_, fun x hx => ?_⟩⟩
+  · have hF : Finiteness.Sub (cand S.rules (Ground.without B D)) U :=
+      Finiteness.Sub.trans (cand_mono S.rules (Incremental.sub_filter B _)) hB
+    exact (Incremental.delete_correct (hBU hB) (hM hB) D).trans (model_groundOn hp hF)
+  · exact (Incremental.rules_correct (hBU hB) (hM hB) (groundOn U R')).trans (model_groundOn hp' hB')
+  · exact Incremental.applyChange_correct ch (hBU hB) hI (hM hB)
+  · have hp' : ∀ r ∈ R', Join.Positive r := fun r hr => hp r (hR r hr)
+    exact (Incremental.shrink_rederive_exact (hBU hB) (hM hB) (groundOn_mono hR) hBB).trans
+      (model_groundOn hp' hB')
+  · exact Incremental.lost_sub_overestimate (R' := groundOn U R') (B' := B') (hBU hB) (hBU hB') (hM hB) hx
+      (fun h => hn ((model_groundOn hp' hB').1 x h))
+  · exact Incremental.examined_in_cone (hBU hB) (hBU hB') (hM hB)
+  · have h := Incremental.full_unchanged_outside_cone (R' := groundOn U R') (hBU hB) (hBU hB') (hM hB) hx
+    exact ⟨fun h' => h.mp ((model_groundOn hp' hB').2 x h'), fun h' => (model_groundOn hp' hB').1 x (h.mpr h')⟩
+
 theorem runByAST (reg : Reg) : RunByAST reg :=
   ⟨fun Q S hQ =>
     ⟨derivationFinite_of_facts Q S hQ, stateTransfer_of_facts reg Q S hQ, representationDerived_of_facts reg Q S hQ,
       policyRepresentable_of_facts reg Q S hQ, subscriptionRepresented_of_facts reg Q S hQ,
       tenantIsolated_of_facts reg Q S hQ, hostBoundary_of_facts Q S hQ, createRuns_of_facts reg Q S hQ,
-      verdictCost_of_schema S, relationChecks reg S, localWrite reg S (readC?_sound hQ).2.2,
+      verdictCost_of_schema S, relationChecks reg S, localWrite reg S (readC?_sound hQ).2.2, incrementalInstall S,
       astSystem reg (readC?_sound hQ).2.2⟩,
     singleTransition, deonticWarns reg, systemRules reg, programsAlgebra reg⟩
 
