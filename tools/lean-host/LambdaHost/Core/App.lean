@@ -435,7 +435,7 @@ placed (resolve_of_alt). A sentence said in any reading of a binary fact type co
 roles, the one with its first noun, the other role having its second (firstRole_lt, firstRole_nouns), and said in a
 ring's alternate, the declared reading's second (firstRole_ring); a rule's reading names a declared fact type of as many
 roles and places at each role the term it says with that role's noun (placed_nouns); a rule over bare nouns whose
-readings name fact types, its consequent's declared derived only, compiles to the chained rule, its consequent of two
+readings name fact types, its consequent's declared derived, compiles to the chained rule, its consequent of two
 arguments (chainRule_out), where its nouns chain, in either order of its antecedents, and to none where they do not
 (chainRule_of), nouns chaining where the three readings are binary, the consequent and the first antecedent have one
 first noun, the first antecedent's second noun is the second's first, and the second antecedent's last noun is the
@@ -481,36 +481,42 @@ For-each sentence with such a quantifier, or "some", over a binary reading that 
 "that" or one of its subtypes plays one, on that noun's role, each obliging each object that plays a role such fact
 types give its noun or one of its subtypes, and none on the role an instance plays in instance-of, which that fact
 type's own rule gives every instance (mem_ucs, mem_mcs, mem_playedAll, instRole); of the rules the sentences compile to,
-a chained rule for each rule over bare nouns as above and the join of each bound rule that compiles, whose consequent's
-fact type is declared derived only, a sentence declaring it declaring it derived and none asserted (derivedOnly_iff,
-derivedOnlyIn_iff), and whose join the core's round runs, no leg over an object type's population (roundJoin_iff,
-mem_ruleOf), it holds those none of whose denied fact types a sentence declares derived or a compiled rule derives and
-each deriving a value at each position a mandatory constraint reads of its consequent's fact type (mem_rules,
-mem_unfixed); of each bound rule that compiles, a rule over bare nouns read as the bound rule it says, each noun one
-variable (boundOf), whose consequent's fact type is declared asserted only, a sentence declaring it declaring it
-asserted and none derived (assertedOnly_iff, assertedOnlyIn_iff), and neither whose consequent nor any of whose legs is
-over an object type's population (factLegs_iff), it holds the test where the core checks it, each variable of its
-comparisons one a said leg binds and no two of the legs the test denies, the rule's denied legs and its consequent
-(deniedLegs), sharing a variable no said leg binds (testable_iff, mem_saidVars); the test, of a join that lists its said
-legs first as a bound rule's does (jruleOf_saidFirst), answers each binding of its said legs' variables under which its
-said antecedents are facts, no assignment agreeing with it makes a denied antecedent or the consequent a fact, and its
-comparisons hold (mem_testOfJ); and of an equality it holds its converse's tests besides, where no two legs share a
-variable the consequent does not hold and every variable of its comparisons is the consequent's, the consequent said
-with each leg in the opposite polarity and with each comparison's complement (mem_converseTests, mem_tests); of each
-value constraint that lists a value and whose noun's value sentences all list the same values (agreed_iff) it holds a
-literal relation named by the noun, one fact of it for each value (valKey, mem_lits), and a test of each role an
-asserted binary fact type gives the noun, which answers each fact of two values of the fact type whose value at the role
-is no fact of the relation (mem_valTest, mem_played); of each irreflexive, asymmetric, symmetric, intransitive,
-transitive or reflexive ring sentence said in a binary reading that has one noun at both roles and names a fact type, it
-holds the tests of its kind over that fact type (mem_tests), which answer the facts at issue the kind says, each a fact
-it forbids, which holds, or one it requires, which does not (ringViol, mem_ringTests), none exactly where the constraint
-holds as Halpin states it (ringHolds, ringHolds_iff), and the same constraint where it is said in the inverse reading,
-whose placement reads a fact's two values swapped (ringViol_inverse, inverseOf_alt); of an acyclic or antisymmetric one,
-which no join tests, it holds no test (ringTests_untested); of each choice whose every clause, said after its noun, is a
-unary reading of the noun naming a fact type (clauseFTs), it holds the choice's tests over those fact types (mem_tests):
-of an exclusion, at most one or exactly one of the following holding, a test of each two of them, and of an
-inclusive-or, at least one or exactly one, a test of each role an asserted binary fact type gives the noun, where no
-sentence declares one of the fact types derived (orRoles), which answer the facts at issue (choiceViol,
+a chained rule for each rule over bare nouns as above and the joins of each bound rule that compiles, whose consequent's
+fact type is declared derived, in full or in part, a sentence declaring it declaring it derived (derived_iff,
+derivedIn_iff), and whose join the core's round runs, no leg over an object type's population (roundJoin_iff,
+mem_ruleOf), a join for each choice, for each variable of its consequent and its comparisons that no said leg binds, of
+a role its noun or one of its subtypes plays in a fact type declared asserted, of any arity (mem_playedAr), a said leg
+over that role binding the variable (bindPop), so that its said legs bind every variable its consequent and its
+comparisons read (bindPop_bound, playedAr_lt), and the joins derive together its consequent under each assignment that
+makes its said legs facts, puts each such variable in its noun's population, some fact of such a role holding it at that
+role, passes its comparisons and makes no denied leg a fact under an assignment agreeing on its said legs' variables and
+those (mem_bindPop_derive, mem_freeVars), it holds those none of whose denied fact types a sentence declares derived or
+a compiled rule derives and each deriving a value at each position a mandatory constraint reads of its consequent's fact
+type (mem_rules, mem_unfixed); of each bound rule that compiles, a rule over bare nouns read as the bound rule it says,
+each noun one variable (boundOf), whose consequent's fact type is declared asserted only, a sentence declaring it
+declaring it asserted and none derived (assertedOnly_iff, assertedOnlyIn_iff), and neither whose consequent nor any of
+whose legs is over an object type's population (factLegs_iff), it holds the test where the core checks it, each variable
+of its comparisons one a said leg binds and no two of the legs the test denies, the rule's denied legs and its
+consequent (deniedLegs), sharing a variable no said leg binds (testable_iff, mem_saidVars); the test, of a join that
+lists its said legs first as a bound rule's does (jruleOf_saidFirst), answers each binding of its said legs' variables
+under which its said antecedents are facts, no assignment agreeing with it makes a denied antecedent or the consequent a
+fact, and its comparisons hold (mem_testOfJ); and of an equality it holds its converse's tests besides, where no two
+legs share a variable the consequent does not hold and every variable of its comparisons is the consequent's, the
+consequent said with each leg in the opposite polarity and with each comparison's complement (mem_converseTests,
+mem_tests); of each value constraint that lists a value and whose noun's value sentences all list the same values
+(agreed_iff) it holds a literal relation named by the noun, one fact of it for each value (valKey, mem_lits), and a test
+of each role an asserted binary fact type gives the noun, which answers each fact of two values of the fact type whose
+value at the role is no fact of the relation (mem_valTest, mem_played); of each irreflexive, asymmetric, symmetric,
+intransitive, transitive or reflexive ring sentence said in a binary reading that has one noun at both roles and names a
+fact type, it holds the tests of its kind over that fact type (mem_tests), which answer the facts at issue the kind
+says, each a fact it forbids, which holds, or one it requires, which does not (ringViol, mem_ringTests), none exactly
+where the constraint holds as Halpin states it (ringHolds, ringHolds_iff), and the same constraint where it is said in
+the inverse reading, whose placement reads a fact's two values swapped (ringViol_inverse, inverseOf_alt); of an acyclic
+or antisymmetric one, which no join tests, it holds no test (ringTests_untested); of each choice whose every clause,
+said after its noun, is a unary reading of the noun naming a fact type (clauseFTs), it holds the choice's tests over
+those fact types (mem_tests): of an exclusion, at most one or exactly one of the following holding, a test of each two
+of them, and of an inclusive-or, at least one or exactly one, a test of each role an asserted binary fact type gives the
+noun, where no sentence declares one of the fact types derived (orRoles), which answer the facts at issue (choiceViol,
 mem_choiceTests), none exactly where the choice holds as Halpin states it, no object playing two of the fact types and
 each object that plays such a role playing one of them (choiceHolds, choiceHolds_iff); of each disjunctive mandatory
 whose every clause names a role of its noun and says each other role with "some" (disjRoles), a test of each role an
@@ -641,13 +647,13 @@ def ReadingsCanonical (Sg : Segmenter) : Prop :=
     ∃ (x y : Verbalization.BReading) (kx ky kc : String) (px py pc : Option (List Nat × List Nat)),
       ((x = p ∧ y = q) ∨ (x = q ∧ y = p)) ∧ chain c x y = true ∧
       Join.resolve objs x = some (kx, px) ∧ Join.resolve objs y = some (ky, py) ∧
-      Join.resolve objs c = some (kc, pc) ∧ derivedOnlyIn (declsOf objs) kc = true ∧
+      Join.resolve objs c = some (kc, pc) ∧ derivedIn (declsOf objs) kc = true ∧
       ∀ (P : List Fact) (f : Fact), f ∈ Join.derive P r ↔
         ∃ a b d, (kx, placedV px [a, b]) ∈ P ∧ (ky, placedV py [b, d]) ∈ P ∧ f = (kc, placedV pc [a, d])) ∧
   (∀ (objs : List Verbalization.Obj) (c p q : Verbalization.BReading) (kc kp kq : String)
       (pc pp pq : Option (List Nat × List Nat)),
     Join.resolve objs c = some (kc, pc) → Join.resolve objs p = some (kp, pp) → Join.resolve objs q = some (kq, pq) →
-      derivedOnlyIn (declsOf objs) kc = true →
+      derivedIn (declsOf objs) kc = true →
         chainRule objs c p q = if chain c p q then [chainA kp pp kq pq kc pc]
           else if chain c q p then [chainA kq pq kp pp kc pc] else []) ∧
   (∀ (objs : List Verbalization.Obj) (i : Bool) (c : Verbalization.Atom) (as : List (Bool × Verbalization.Atom))
@@ -862,6 +868,12 @@ def ReadingsCanonical (Sg : Segmenter) : Prop :=
       ∃ r, (Verbalization.Obj.factType r false ∈ objs ∨ ∃ as, Verbalization.Obj.readings r as false ∈ objs) ∧
         ftKey objs r = some k ∧ j < (Join.nounsOf r).length ∧
           Join.isSubOf (Join.subPairs objs) (Join.subPairs objs).length (nounAt r j) a = true) ∧
+    (∀ (a : Verbalization.Words) (k : String) (j n : Nat), (k, j, n) ∈ playedAr objs a ↔
+      ∃ r, (Verbalization.Obj.factType r false ∈ objs ∨ ∃ as, Verbalization.Obj.readings r as false ∈ objs) ∧
+        ftKey objs r = some k ∧ j < (Join.nounsOf r).length ∧
+          Join.isSubOf (Join.subPairs objs) (Join.subPairs objs).length (nounAt r j) a = true ∧
+            n = (Join.nounsOf r).length) ∧
+    (∀ a kjn, kjn ∈ playedAr objs a → kjn.2.1 < kjn.2.2) ∧
     (∀ r, (r ∈ (schemaOf objs).rules → r ∈ objs.flatMap (ruleOf objs) ∧
         ∀ p, (r.head, p) ∈ (schemaOf objs).mcPos → p < r.out.length) ∧
       (r ∈ objs.flatMap (ruleOf objs) → (∀ l ∈ r.legs, l.neg = true → l.ft ∉ unfixedIn (declsOf objs) ∧
@@ -875,8 +887,24 @@ def ReadingsCanonical (Sg : Segmenter) : Prop :=
     stratB (schemaOf objs).lv = true ∧
     (∀ r, r ∈ objs.flatMap (ruleOf objs) ↔
       (∃ i c p q, Verbalization.Obj.rule i c [(false, p), (false, q)] ∈ objs ∧ r ∈ chainRule objs c p q) ∨
-      ∃ i c as b, Verbalization.Obj.drule i c as ∈ objs ∧ Join.jruleOf objs (.drule i c as) = some (b, r) ∧
-        derivedOnly objs c.r = true ∧ roundJoin r = true) ∧
+      ∃ i c as b r0, Verbalization.Obj.drule i c as ∈ objs ∧ Join.jruleOf objs (.drule i c as) = some (b, r0) ∧
+        derived objs c.r = true ∧ roundJoin r0 = true ∧
+        r ∈ bindPop (varNounIn (Join.subPairs objs) (c :: as.map (·.2))) (playedAr objs) r0) ∧
+    (∀ (nf : Nat → Verbalization.Words) (pr : Verbalization.Words → List (String × Nat × Nat)),
+      (∀ a kjn, kjn ∈ pr a → kjn.2.1 < kjn.2.2) → ∀ r r', r' ∈ bindPop nf pr r → freeVars r' = []) ∧
+    (∀ (r : Join.JRule) (i : Nat), i ∈ freeVars r ↔
+      (i ∈ Join.vars r.out ∨ ∃ c ∈ r.cmps, i ∈ Join.vars [c.a, c.b]) ∧ i ∉ saidVars r) ∧
+    (∀ (nf : Nat → Verbalization.Words) (pr : Verbalization.Words → List (String × Nat × Nat)),
+      (∀ a kjn, kjn ∈ pr a → kjn.2.1 < kjn.2.2) → ∀ (P : List Fact) (r : Join.JRule) (said denied : List Join.Leg),
+        r.legs = said ++ denied → (∀ l ∈ said, l.neg = false) → (∀ l ∈ denied, l.neg = true) → ∀ f : Fact,
+          ((∃ r' ∈ bindPop nf pr r, f ∈ Join.derive P r') ↔
+            ∃ σ : Nat → String, (∀ l ∈ said, (l.ft, l.args.map (Join.ev σ)) ∈ P) ∧
+              (∀ i ∈ freeVars r, ∃ kjn ∈ pr (nf i), ∃ vs, (kjn.1, vs) ∈ P ∧ vs.length = kjn.2.2 ∧
+                vs[kjn.2.1]? = some (σ i)) ∧
+              (∀ l ∈ denied, ∀ τ : Nat → String, (∀ l' ∈ said, ∀ i ∈ Join.vars l'.args, τ i = σ i) →
+                (∀ i ∈ freeVars r, τ i = σ i) → (l.ft, l.args.map (Join.ev τ)) ∉ P) ∧
+              (∀ c ∈ r.cmps, Join.holds c.op (Join.ev σ c.a) (Join.ev σ c.b) = true) ∧
+              f = (r.head, r.out.map (Join.ev σ)))) ∧
     (∀ k, k ∈ unfixedIn (declsOf objs) ↔ ∃ r, ftKey objs r = some k ∧ (Verbalization.Obj.factType r true ∈ objs ∨
       ∃ as, Verbalization.Obj.readings r as true ∈ objs)) ∧
     (∀ k, derivedOnlyIn (declsOf objs) k = true ↔
@@ -886,6 +914,9 @@ def ReadingsCanonical (Sg : Segmenter) : Prop :=
         ∃ as, Verbalization.Obj.readings r as false ∈ objs)) ∧
     (∀ c, derivedOnly objs c = true ↔
       ∃ k pq, Join.resolve objs c = some (k, pq) ∧ derivedOnlyIn (declsOf objs) k = true) ∧
+    (∀ k, derivedIn (declsOf objs) k = true ↔ ∃ r, ftKey objs r = some k ∧
+      (Verbalization.Obj.factType r true ∈ objs ∨ ∃ as, Verbalization.Obj.readings r as true ∈ objs)) ∧
+    (∀ c, derived objs c = true ↔ ∃ k pq, Join.resolve objs c = some (k, pq) ∧ derivedIn (declsOf objs) k = true) ∧
     (∀ k, assertedOnlyIn (declsOf objs) k = true ↔
       (∃ r, ftKey objs r = some k ∧ (Verbalization.Obj.factType r false ∈ objs ∨
         ∃ as, Verbalization.Obj.readings r as false ∈ objs)) ∧
@@ -2511,10 +2542,12 @@ theorem readingsCanonical (Sg : Segmenter) : ReadingsCanonical Sg :=
       fun _ _ => agreed_iff,
       fun _ _ _ _ _ h => jruleOf_saidFirst h, fun _ => mem_ucs, fun _ => mem_xucs,
       fun _ hx P => let ⟨hp, hs, hc, ho⟩ := xucs_shape hx; xuc_holds hp hs hc ho P, fun _ => mem_mcs,
-      fun _ _ _ => mem_played, fun _ _ _ => mem_playedAll, fun _ => mem_rules, schemaOf_strat objs,
-      fun _ ha => mem_aggs ha, schemaOf_lv_strat objs, fun _ => mem_ruleOf, fun _ => mem_unfixed,
-      fun _ => derivedOnlyIn_iff, fun _ => derivedOnly_iff, fun _ => assertedOnlyIn_iff,
-      fun _ => assertedOnly_iff⟩⟩
+      fun _ _ _ => mem_played, fun _ _ _ => mem_playedAll, fun _ _ _ _ => mem_playedAr, fun _ _ h => playedAr_lt h,
+      fun _ => mem_rules, schemaOf_strat objs, fun _ ha => mem_aggs ha, schemaOf_lv_strat objs, fun _ => mem_ruleOf,
+      fun _ _ hpr _ _ h => bindPop_bound hpr h, fun _ _ => mem_freeVars,
+      fun _ _ hpr _ _ _ _ hl hs hd f => mem_bindPop_derive hpr hl hs hd f, fun _ => mem_unfixed,
+      fun _ => derivedOnlyIn_iff, fun _ => derivedOnly_iff, fun _ => derivedIn_iff, fun _ => derived_iff,
+      fun _ => assertedOnlyIn_iff, fun _ => assertedOnly_iff⟩⟩
 
 theorem schemaIsFacts : SchemaIsFacts :=
   ⟨fun _ _ hQ => ⟨(readC?_sound hQ).1, (readC?_sound hQ).2.1, (readC?_sound hQ).2.2, readC?_joins hQ⟩,

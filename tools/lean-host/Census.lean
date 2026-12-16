@@ -733,11 +733,11 @@ def main (args : List String) : IO UInt32 := do
   let jok := js.filter fun p => Core.Join.positiveB p.2 && Core.Join.safeB p.2
   let neg := js.filter fun p => !Core.Join.positiveB p.2
   let dk := Core.declsIn nm objs.toList
-  let dOnly := drs.filter fun o => match o with
-    | .drule _ c _ => (jr o).isSome && Core.derivedOnlyD nm as dk c.r
+  let dHead := drs.filter fun o => match o with
+    | .drule _ c _ => (jr o).isSome && Core.derivedD nm as dk c.r
     | _ => false
   let rj := js.filter fun p => Core.roundJoin p.2
-  IO.println s!"joins over a consequent declared derived only: {dOnly.length}; no object type leg: {rj.length}"
+  IO.println s!"joins over a consequent declared derived: {dHead.length}; no object type leg: {rj.length}"
   let sr := sch.rules
   let srNeg := sr.filter fun r => !Core.Join.positiveB r
   let srHeads := Core.ruleHeads sr
@@ -937,9 +937,10 @@ def main (args : List String) : IO UInt32 := do
     for n in dis do IO.println s!"VALUES\t{" ".intercalate n}"
   -- the rules as Core.rulesOf keeps them: keepStrat over the compiled rules, then posRules
   let unf := Core.unfixedIn dk
-  let pre := objs.toList.flatMap (Core.ruleOfD nm as dk jr)
+  let pr := Core.playedArIn (Core.roleTableAr sp nm objs.toList)
+  let pre := objs.toList.flatMap (Core.ruleOfD nm as dk sp pr jr)
   let B := Core.mcPosOf sch.mcs
-  let short := Core.shortOf unf (Core.failedIn nm as dk jr objs.toList ++ Core.dropHeads B pre) pre
+  let short := Core.shortOf unf (Core.failedIn nm as dk sp pr jr objs.toList ++ Core.dropHeads B pre) pre
   let K := pre.filter fun r => r.legs.all fun l => !l.neg || !unf.contains l.ft || !short.contains l.ft
   let strat := Core.stratB K
   let shortDenial : Core.Join.Leg → Bool := fun l => l.neg && unf.contains l.ft && (!strat || short.contains l.ft)
@@ -1028,7 +1029,7 @@ def main (args : List String) : IO UInt32 := do
     for o in drs do
       match o with
       | .drule _ c _ => if (jr o).isSome then
-          IO.println s!"HEAD\t{Core.derivedOnlyD nm as dk c.r}\t{c.r.words}"
+          IO.println s!"HEAD\t{Core.derivedD nm as dk c.r}\t{Core.derivedOnlyD nm as dk c.r}\t{c.r.words}"
       | _ => pure ()
   if dump == some "joins" then
     for (s, o) in said do
