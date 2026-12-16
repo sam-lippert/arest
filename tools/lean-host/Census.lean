@@ -156,6 +156,7 @@ def phrases : List (List String × Kw) :=
     (["is", "acyclic"], .ring .acyclic), (["is", "reflexive"], .ring .reflexive),
     (["for", "each"], .forEach),
     (["if", "and", "only", "if"], .iff), (["iff"], .iff),
+    (["is", "the", "count", "of"], .aggOf .count), (["is", "the", "sum", "of"], .aggOf .sum),
     (["then", "that"], .thenThat),
     (["at", "most", "one"], .quant .atMostOne), (["exactly", "one"], .quant .exactlyOne),
     (["at", "least", "one"], .quant .atLeastOne) ]
@@ -293,6 +294,7 @@ def derivedTwin : Obj → Option Obj
 def consequentOf : Obj → Option Verbalization.BReading
   | .rule _ c _ => some c
   | .drule _ c _ => some c.r
+  | .agg _ c .. => some c.r
   | _ => none
 
 /-- The reading a fact type is declared in, given a reading of it: the reading itself where a sentence declares it, or
@@ -399,6 +401,10 @@ def kind : Obj → String
   | .drule true .. => "bound rule (iff)"
   | .readings .. => "fact type (readings)"
   | .drule false .. => "bound rule (if)"
+  | .agg true _ _ .count .. => "aggregate count (iff)"
+  | .agg false _ _ .count .. => "aggregate count (if)"
+  | .agg true _ _ .sum .. => "aggregate sum (iff)"
+  | .agg false _ _ .sum .. => "aggregate sum (if)"
 
 /-- A refused sentence's shape. -/
 def shape (ts : List Tok) (marked : Bool) : String :=
@@ -824,6 +830,35 @@ def main (args : List String) : IO UInt32 := do
   if !strat then
     IO.println "those rules would not be stratified: each denying a fact type a sentence declares derived is left out"
   IO.println s!"strata the rules are closed in: {(Core.strata sch.rules).length}"
+  let aggSents := objs.toList.filter fun o => match o with | .agg .. => true | _ => false
+  let aggHeads := sch.aggs.map (·.head)
+  let denyAgg := sch.rules.filter fun r => r.legs.any fun l => l.neg && aggHeads.contains l.ft
+  IO.println (s!"aggregates: {sch.aggs.length} of {aggSents.length} aggregate sentences, " ++
+    s!"{(sch.aggs.filter (·.op == .count)).length} counts and {(sch.aggs.filter (·.op == .sum)).length} sums, " ++
+    s!"{(sch.aggs.filter (·.nkey == 1)).length} grouped by one value; the rules and aggregates closed in " ++
+    s!"{(Core.strata sch.lv).length} strata; {denyAgg.length} rules deny an aggregate's fact type")
+  if dump == some "aggs" then
+    let mB := Core.mcFTs sch.mcs
+    for (t, o) in said do
+      match o with
+      | .agg i c v f x ants =>
+        let why := if !Core.derivedOnlyD nm as dk c.r then "consequent not declared derived only" else
+          let n := Core.freshSub (c :: ants.map (·.2))
+          let c' := Core.foldAtom c v n
+          match jr (.drule i c' ants) with
+          | none => "no join"
+          | some (_, r) =>
+            let atoms := c' :: ants.map (·.2)
+            let al := Core.Join.linksIn sp atoms
+            match Core.aggOfJ al (Core.Join.keysOf al atoms) c' (v.1, some n) f x ants r with
+            | none =>
+              let xk := (ants.map (·.2)).findSome? (Core.namedKey al x)
+              s!"no aggregate over {r.head}: {if xk.isNone then "no antecedent role X names" else "unbound"}"
+            | some a => if !Core.aggKeep mB a then s!"not kept: {a.head}"
+              else if sch.aggs.any (fun b => b.head == a.head && b.nkey == a.nkey && b.pos == a.pos) then "kept"
+              else "left out for its strata"
+        IO.println s!"AGG\t{why}\t{t}"
+      | _ => pure ()
   let kept := if strat then K else Core.keepFixed unf pre
   IO.println (s!"join rules left out for a consequent of other than two roles over a fact type a mandatory " ++
     s!"constraint covers: {kept.length - sch.rules.length}")

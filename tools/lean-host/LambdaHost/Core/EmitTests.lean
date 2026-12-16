@@ -244,6 +244,51 @@ def summedLines : CSchema where
   rules := []
   aggs := [{ head := "s", jr := linesJ, nkey := 1, pos := 1, op := .sum }]
 
+/-- `Team fields Player`, `Team has Player Count` declared derived, and the count of the Players a Team fields, as the
+parser reads these sentences, the last one this:
+`* Team has Player Count iff Player Count is the count of Player where that Team fields that Player` -/
+def countSents : List Verbalization.Obj :=
+  let team := ["Team"]; let pl := ["Player"]; let pc := ["Player", "Count"]
+  let fields : Verbalization.BReading := ⟨team, [(["fields"], [], pl)], []⟩
+  let has : Verbalization.BReading := ⟨team, [(["has"], [], pc)], []⟩
+  [.entityType team "", .entityType pl "", .valueType pc, .factType fields false, .factType has true,
+    .agg true ⟨has, [{}, {}]⟩ (pc, none) .count (pl, none) [(false, ⟨fields, [{ q := .that }, { q := .that }]⟩)]]
+
+/-- The join countSents' count folds: a Team and each Player it fields. -/
+def countSentsJ : Join.JRule :=
+  { head := "TeamHasPlayerCount", out := [.var 0, .var 2], legs := [⟨"TeamFieldsPlayer", [.var 0, .var 2], false⟩] }
+
+/-! The reader gives countSents' count, countQ's shape over the fact type it names: a Team's Players. -/
+#guard (schemaOf countSents).aggs ==
+  [{ head := "TeamHasPlayerCount", jr := countSentsJ, nkey := 1, pos := 1, op := .count }]
+
+/-- A sum whose value's noun is the summed one's, `total- Amount` beside `Amount`, grouped by two roles: the consequent
+`Order has total- Amount for Day`, its value `the sum of Amount`, and the antecedents `Line is of that Order`,
+`Line has that Amount` and `Line is on that Day`, as the parser reads them. -/
+def sumSents : List Verbalization.Obj :=
+  let ord := ["Order"]; let ln := ["Line"]; let amt := ["Amount"]; let day := ["Day"]
+  let total : Verbalization.BReading := ⟨ord, [(["has"], ["total"], amt), (["for"], [], day)], []⟩
+  let isOf : Verbalization.BReading := ⟨ln, [(["is", "of"], [], ord)], []⟩
+  let hasA : Verbalization.BReading := ⟨ln, [(["has"], [], amt)], []⟩
+  let isOn : Verbalization.BReading := ⟨ln, [(["is", "on"], [], day)], []⟩
+  [.entityType ord "", .entityType ln "", .valueType amt, .valueType day, .factType isOf false, .factType hasA false,
+    .factType isOn false, .factType total true,
+    .agg true ⟨total, [{}, {}, {}]⟩ (["total", "-"] ++ amt, none) .sum (amt, none)
+      [(false, ⟨isOf, [{}, { q := .that }]⟩), (false, ⟨hasA, [{}, { q := .that }]⟩),
+        (false, ⟨isOn, [{}, { q := .that }]⟩)]]
+
+/-- The join sumSents' sum folds: each row an Order, a Day, a Line's Amount and the Line, so one Amount two Lines hold
+is summed twice. -/
+def sumSentsJ : Join.JRule :=
+  { head := "OrderHasTotalAmountForDay", out := [.var 0, .var 2, .var 4, .var 3],
+    legs := [⟨"LineIsOfOrder", [.var 3, .var 0], false⟩, ⟨"LineHasAmount", [.var 3, .var 4], false⟩,
+      ⟨"LineIsOnDay", [.var 3, .var 2], false⟩] }
+
+/-! The reader gives sumSents' sum: the total its own variable, not the Amount it sums, grouped by the Order and the
+Day. -/
+#guard (schemaOf sumSents).aggs ==
+  [{ head := "OrderHasTotalAmountForDay", jr := sumSentsJ, nkey := 2, pos := 1, op := .sum }]
+
 /-- The stale case's split: the closure of the population's facts of p, as create commits it, and its facts of q. -/
 def staleSplit (P : List Fact) : List Fact × List Fact :=
   (closeSpec denied.rules (P.filter (·.1 == "p")), P.filter (·.1 == "q"))

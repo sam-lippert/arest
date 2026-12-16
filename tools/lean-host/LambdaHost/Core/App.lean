@@ -168,7 +168,8 @@ a join of said and denied legs and comparisons between values that derives facts
 a mandatory constraint is over its fact type, membership tests, joins over fact types of any arity that derive nothing,
 read over the population beside the literal relations the schema states, and aggregates, each the count of the rows of a
 join that share their first positions or the sum of one position of them (Core.Aggregate). Core.Readings says which
-sentences give them; no sentence it reads gives an aggregate (schemaOf_aggs). In CSDP's terms, those are part of what
+sentences give them; an aggregate is the count or the sum a sentence says its consequent's value is, folded over the
+join its antecedents compile to as a bound rule's (mem_aggs). In CSDP's terms, those are part of what
 its first six steps give: elementary fact types of two roles and derived ones of any arity, internal uniqueness
 constraints of any arity, external uniqueness constraints over binary fact types joined on their head noun's role and
 simple mandatory constraints, logical derivations of the shapes Core.Readings lists, and the subset and equality
@@ -191,7 +192,8 @@ that graph (Core.Strata: stratB_iff_stratified); an aggregate stands in that gra
 join (CSchema.lv). Create closes the strata, the rules and aggregates of each level, in order, so a denial and an
 aggregate read the closed population of the strata below them, while a membership test, checked on the model, may deny
 any derived fact type. The reader, readC?, refuses a schema population whose rules and aggregates are not stratified,
-admission refuses an extension whose extended ones are not, and schemaOf keeps only stratified rules (Corollary 1). So,
+admission refuses an extension whose extended ones are not, and schemaOf keeps only stratified rules, and aggregates
+where they and the rules are stratified (Corollary 1). So,
 with no aggregate, the strata closed in order are Lemma 1's stratified least model of the rules above the population.
 Where no rule derives a fact type a rule denies (Join.DeniedFixed), the rules are one stratum, a condition a restriction
 over the schema population's facts decides, which the mu answers.
@@ -744,6 +746,11 @@ def ReadingsCanonical (Sg : Segmenter) : Prop :=
           ∀ r' ∈ objs.flatMap (ruleOf objs), r'.head ≠ l.ft) → (r.out.length = 2 ∨ r.head ∉ (schemaOf objs).binFTs) →
         r ∈ (schemaOf objs).rules)) ∧
     stratB (schemaOf objs).rules = true ∧
+    (∀ a ∈ (schemaOf objs).aggs, ∃ i c v f x as b r, Verbalization.Obj.agg i c v f x as ∈ objs ∧
+      derivedOnly objs c.r = true ∧
+      Join.jruleOf objs (.drule i (foldAtom c v (freshSub (c :: as.map (·.2)))) as) = some (b, r) ∧
+      (∃ al ks c' vn, aggOfJ al ks c' vn f x as r = some a) ∧ aggKeep (mcFTs (objs.flatMap (mcOf objs))) a = true) ∧
+    stratB (schemaOf objs).lv = true ∧
     (∀ r, r ∈ objs.flatMap (ruleOf objs) ↔
       (∃ i c p q, Verbalization.Obj.rule i c [(false, p), (false, q)] ∈ objs ∧ r ∈ chainRule objs c p q) ∨
       ∃ i c as b, Verbalization.Obj.drule i c as ∈ objs ∧ Join.jruleOf objs (.drule i c as) = some (b, r) ∧
@@ -1630,7 +1637,8 @@ theorem readingsCanonical (Sg : Segmenter) : ReadingsCanonical Sg :=
       fun _ _ => agreed_iff,
       fun _ _ _ _ _ h => jruleOf_saidFirst h, fun _ => mem_ucs, fun _ => mem_xucs,
       fun _ hx P => let ⟨hp, hs, hc, ho⟩ := xucs_shape hx; xuc_holds hp hs hc ho P, fun _ => mem_mcs,
-      fun _ _ _ => mem_played, fun _ => mem_rules, schemaOf_strat objs, fun _ => mem_ruleOf, fun _ => mem_unfixed,
+      fun _ _ _ => mem_played, fun _ => mem_rules, schemaOf_strat objs, fun _ ha => mem_aggs ha, schemaOf_lv_strat objs,
+      fun _ => mem_ruleOf, fun _ => mem_unfixed,
       fun _ => derivedOnlyIn_iff, fun _ => derivedOnly_iff, fun _ => assertedOnlyIn_iff,
       fun _ => assertedOnly_iff⟩⟩
 

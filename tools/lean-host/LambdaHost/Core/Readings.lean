@@ -95,36 +95,45 @@ contribute nothing to the app here:
     binds (testable). An equality's converse is a test for each antecedent, the consequent said with that antecedent in
     the opposite polarity, and one for each comparison, the consequent said with its complement, where no two
     antecedents share a variable the consequent does not hold and every variable of its comparisons is the consequent's
-    (converseTests).
-The schema holds the constraints, rules, tests and literal facts these give and no others (mem_ucs, mem_xucs, mem_mcs,
-mem_ruleOf, mem_rules, mem_tests, mem_lits): the quantifiers that say a uniqueness and a mandatory are those above
-(uniqQ_iff, mandQ_iff); a uniqueness or mandatory said in the reading a fact type is declared in constrains its first
-role (resolve_declared); the roles a mandatory's noun plays are those the asserted binary fact types give it
-(mem_played); a rule over bare nouns compiles to the chained rule where its readings name fact types, its consequent's
-declared derived only, and its nouns chain (chainRule_of, chain_iff); a bound rule compiles to the join its atoms say
-(Join.jruleOf_spec, Join.atomLeg_spec, Join.argsOf_var), kept where its consequent's fact type is declared derived only
-(derivedOnly_iff) and the join has no leg over an object type's population (roundJoin_iff), and,
-a rule over bare nouns read as the bound rule it says (boundOf), to its test where its consequent's fact type is
-declared asserted only (assertedOnly_iff, assertedOnlyIn_iff), neither its consequent nor any leg reads an object
-type's population (factLegs_iff) and the test is one the core checks
-(testable_iff, mem_testOfJ), and an equality to its converse's tests where they are tests (mem_converseTests); a ring
-sentence of a kind a join tests compiles to the kind's tests where its reading is binary, has one noun at both roles,
-and names a fact type (mem_ringOf); a choice compiles to its tests where each clause, said after its noun, is a unary
-reading of the noun naming a fact type (clauseFTs, mem_choiceOf): an exclusion's test of each two of those fact types
-and an inclusive-or's test of each role an asserted binary fact type gives the noun, an inclusive-or over a fact type a
-sentence declares derived testing no role (orRoles); a disjunctive mandatory, a simple mandatory on a role of a reading
-of any arity being one of one clause, compiles to a test of each such role where
-each clause names a role of its noun in a fact type, said once, before its first clause, or with "that" in each
-(disjRoles, mem_choiceOf), which answers the objects playing the role and none of the clauses' roles (mem_disjTest),
-one over a fact type a sentence declares derived testing no role (orRoles); a fact type is declared derived only
-where a sentence declaring it
-declares it derived and none declares it asserted (derivedOnlyIn_iff); a compiled rule whose denied legs read no fact
-type a sentence declares derived (mem_unfixed) is kept, the kept rules are stratified (schemaOf_strat), a kept rule's
-consequent is binary where a mandatory constraint covers its fact type (pairsOn, mem_rules), and a rule over a
-consequent declared asserted only adds no fact. A sentence under the obligatory modality gives the schema nothing: its
-constraint is compiled as the sentence said alone is, over the same declarations, an obliged rule as its test whatever
-its consequent's declaration (obligedTestsOf), into the deontic schema, which holds what those sentences give and no
-others (deonticOf, mem_deonticUcs, mem_deonticMcs, mem_deonticTests, mem_deonticXucs), no rule and no literal fact
+    (converseTests);
+  - an aggregate: an alethic rule whose consequent's fact type is declared derived only and whose first antecedent says
+    its value V is the count or the sum of a noun X, as in this one:
+    `* Team has Player Count iff Player Count is the count of Player where that Team fields that Player`
+    Its other antecedents compile to a join as a bound rule's do, with V's role given a subscript of its own (foldAtom),
+    so V names no variable they read whatever noun it shares with X; a row of the join is the consequent's other roles,
+    its group's key, in the order the fact type is declared in, and X's value, and for a sum every other variable the
+    said antecedents bind, so a value is summed once for each row that holds it (aggOfJ). V's value is the fold of each
+    group's rows, kept where the key and X are bound by said antecedents, no antecedent reads V, the join reads no
+    object type's population, the consequent is binary where a mandatory constraint covers its fact type (aggKeep), and
+    the rules and the aggregates are stratified as the levels see them (keepAggs).
+The schema holds the constraints, rules, aggregates, tests and literal facts these give and no others (mem_ucs,
+mem_xucs, mem_mcs, mem_ruleOf, mem_rules, mem_aggs, mem_tests, mem_lits): the quantifiers that say a uniqueness and a
+mandatory are those above (uniqQ_iff, mandQ_iff); a uniqueness or mandatory said in the reading a fact type is declared
+in constrains its first role (resolve_declared); the roles a mandatory's noun plays are those the asserted binary fact
+types give it (mem_played); a rule over bare nouns compiles to the chained rule where its readings name fact types, its
+consequent's declared derived only, and its nouns chain (chainRule_of, chain_iff); a bound rule compiles to the join its
+atoms say (Join.jruleOf_spec, Join.atomLeg_spec, Join.argsOf_var), kept where its consequent's fact type is declared
+derived only (derivedOnly_iff) and the join has no leg over an object type's population (roundJoin_iff), and, a rule
+over bare nouns read as the bound rule it says (boundOf), to its test where its consequent's fact type is declared
+asserted only (assertedOnly_iff, assertedOnlyIn_iff), neither its consequent nor any leg reads an object type's
+population (factLegs_iff) and the test is one the core checks (testable_iff, mem_testOfJ), and an equality to its
+converse's tests where they are tests (mem_converseTests); a ring sentence of a kind a join tests compiles to the kind's
+tests where its reading is binary, has one noun at both roles, and names a fact type (mem_ringOf); a choice compiles to
+its tests where each clause, said after its noun, is a unary reading of the noun naming a fact type (clauseFTs,
+mem_choiceOf): an exclusion's test of each two of those fact types and an inclusive-or's test of each role an asserted
+binary fact type gives the noun, an inclusive-or over a fact type a sentence declares derived testing no role (orRoles);
+a disjunctive mandatory, a simple mandatory on a role of a reading of any arity being one of one clause, compiles to a
+test of each such role where each clause names a role of its noun in a fact type, said once, before its first clause, or
+with "that" in each (disjRoles, mem_choiceOf), which answers the objects playing the role and none of the clauses' roles
+(mem_disjTest), one over a fact type a sentence declares derived testing no role (orRoles); a fact type is declared
+derived only where a sentence declaring it declares it derived and none declares it asserted (derivedOnlyIn_iff); a
+compiled rule whose denied legs read no fact type a sentence declares derived (mem_unfixed) is kept, the kept rules are
+stratified (schemaOf_strat) and so are they and the kept aggregates (schemaOf_lv_strat), a kept rule's consequent is
+binary where a mandatory constraint covers its fact type (pairsOn, mem_rules), and a rule over a consequent declared
+asserted only adds no fact. A sentence under the obligatory modality gives the schema nothing: its constraint is
+compiled as the sentence said alone is, over the same declarations, an obliged rule as its test whatever its
+consequent's declaration (obligedTestsOf), into the deontic schema, which holds what those sentences give and no others
+(deonticOf, mem_deonticUcs, mem_deonticMcs, mem_deonticTests, mem_deonticXucs), no rule and no literal fact
 (deonticOf_rules_lits), and is well formed as the schema is (deonticOf_WF, deonticOf_joins). Of a frequency only the
 uniqueness or mandatory it implies is compiled (uniqQ_iff, mandQ_iff), not its counts, and one of at most zero, or whose
 least exceeds its most, implies no uniqueness. A sentence in a reading no fact-type sentence declares, other than a
@@ -2680,6 +2689,172 @@ theorem choiceOf_testWF {objs os : List Verbalization.Obj} {q : Join.JRule} (hq 
   · exact choiceTests_testWF hm
   · exact disjTests_testWF hm
 
+/-! ### Aggregates: a count or a sum over a bound rule's join -/
+
+/-- The aggregate a fold is. -/
+def foldOp : Verbalization.Fold → Agg.AggOp
+  | .count => .count
+  | .sum => .sum
+
+/-- The words a role of a reading is said in: its noun, after the adjective it binds. -/
+def roleWords (r : BReading) : Nat → Words
+  | 0 => r.head
+  | k + 1 => (r.mids[k]?.map fun m => Verbalization.hyph m.2.1 ++ m.2.2).getD []
+
+/-- The variable of the first role of an atom said in the words and with the subscript n names, and held to no value. -/
+def namedKey (al : List ((Words × Option Nat) × (Words × Option Nat))) (n : Words × Option Nat)
+    (a : Verbalization.Atom) : Option (Words × Option Nat) :=
+  (a.ts.zipIdx.find? fun tj => roleWords a.r tj.2 == n.1 && tj.1.sub == n.2 && tj.1.val.isNone).map
+    fun tj => Join.varKey al a tj.2 tj.1
+
+/-- A subscript no term of the atoms has. -/
+def freshSub (atoms : List Verbalization.Atom) : Nat :=
+  (atoms.flatMap fun a => a.ts.filterMap (·.sub)).foldl max 0 + 1
+
+/-- An aggregate sentence's consequent with the first role V names, held to no value, given the subscript n: the fold
+binds V's variable, and no antecedent reads it, whatever words the noun V names shares with another term's, as
+`total- Amount` shares its noun with the `Amount` it sums. -/
+def foldAtom (c : Verbalization.Atom) (v : Words × Option Nat) (n : Nat) : Verbalization.Atom :=
+  match c.ts.zipIdx.find? (fun tj => roleWords c.r tj.2 == v.1 && tj.1.sub == v.2 && tj.1.val.isNone) with
+  | some (_, j) => { c with ts := c.ts.zipIdx.map fun tj => if tj.2 == j then { tj.1 with sub := some n } else tj.1 }
+  | none => c
+
+/-- The aggregate over a join r: its consequent's arguments regrouped as the group's key grp, the value folded xa, and
+the other values extra, the fold's answer standing at pos among the head's values. -/
+def aggRule (r : Join.JRule) (grp : List Join.Arg) (xa : Join.Arg) (extra : List Join.Arg) (pos : Nat)
+    (f : Verbalization.Fold) : Agg.ARule :=
+  { head := r.head, jr := { r with out := grp ++ xa :: extra }, nkey := grp.length, pos := pos, op := foldOp f }
+
+/-- The values a join's said legs bind. -/
+def saidArgs (r : Join.JRule) : List Join.Arg := (r.legs.filter (!·.neg)).flatMap (·.args)
+
+/-- Whether an aggregate's join r cannot give it: a leg or a comparison reads the variable va the fold answers, or the
+value folded xa or a variable of the key grp is bound by no said leg. -/
+def aggBad (r : Join.JRule) (va xa : Join.Arg) (grp : List Join.Arg) : Bool :=
+  (r.legs.any fun l => l.args.contains va) || (r.cmps.any fun q => q.a == va || q.b == va) ||
+    !((xa :: grp).all fun a => !(a matches .var _) || (saidArgs r).contains a)
+
+/-- A row's values past the key grp and the value folded xa: none for a count, and for a sum every other variable the
+said legs bind, so a value is summed once for each row of the join that holds it. -/
+def aggExtra (f : Verbalization.Fold) (r : Join.JRule) (xa : Join.Arg) (grp : List Join.Arg) : List Join.Arg :=
+  match f with
+  | .count => []
+  | .sum => ((saidArgs r).filter fun a => !(xa :: grp).contains a && a matches .var _).eraseDups
+
+/-- An aggregate sentence's aggregate, from the join r its consequent and antecedents compile to as a bound rule's
+(Join.jruleOfIn), its subtype links al and its variables ks: the fold's answer stands at the consequent's role V names,
+and the group's key is the consequent's other roles, in the order the fact type is declared in; a row is the key and
+the value of the role X names in an antecedent, and, for a sum, every other variable the said legs bind, so a value is
+summed once for each row of the join that holds it. None where V names no role of the consequent, an antecedent reads
+V's variable, or the key or X's variable is bound by no said leg. -/
+def aggOfJ (al : List ((Words × Option Nat) × (Words × Option Nat))) (ks : List (Words × Option Nat))
+    (c : Verbalization.Atom) (v : Words × Option Nat) (f : Verbalization.Fold) (x : Words × Option Nat)
+    (as : List (Bool × Verbalization.Atom)) (r : Join.JRule) : Option Agg.ARule :=
+  match namedKey al v c, (as.map (·.2)).findSome? (namedKey al x) with
+  | some vk, some xk =>
+    match r.out.idxOf? (.var (ks.idxOf vk)) with
+    | some pos =>
+      if aggBad r (.var (ks.idxOf vk)) (.var (ks.idxOf xk)) (r.out.eraseIdx pos) then none
+      else some (aggRule r (r.out.eraseIdx pos) (.var (ks.idxOf xk))
+        (aggExtra f r (.var (ks.idxOf xk)) (r.out.eraseIdx pos)) pos f)
+    | none => none
+  | _, _ => none
+
+theorem aggOfJ_some {al : List ((Words × Option Nat) × (Words × Option Nat))} {ks : List (Words × Option Nat)}
+    {c : Verbalization.Atom} {v : Words × Option Nat} {f : Verbalization.Fold} {x : Words × Option Nat}
+    {as : List (Bool × Verbalization.Atom)} {r : Join.JRule} {a : Agg.ARule} (h : aggOfJ al ks c v f x as r = some a) :
+    ∃ grp xa extra pos, a = aggRule r grp xa extra pos f := by
+  unfold aggOfJ at h
+  split at h
+  · split at h
+    · split at h
+      · cases h
+      · exact ⟨_, _, _, _, (Option.some.inj h).symm⟩
+    · cases h
+  · cases h
+
+/-- An aggregate is well formed, its join is the rule's with the consequent regrouped, and its head is the rule's. -/
+theorem aggRule_spec (r : Join.JRule) (grp : List Join.Arg) (xa : Join.Arg) (extra : List Join.Arg) (pos : Nat)
+    (f : Verbalization.Fold) :
+    (aggRule r grp xa extra pos f).WF ∧ (aggRule r grp xa extra pos f).jr.legs = r.legs ∧
+      (aggRule r grp xa extra pos f).jr.head = r.head ∧ (aggRule r grp xa extra pos f).head = r.head := by
+  refine ⟨?_, rfl, rfl, rfl⟩
+  simp only [Agg.ARule.WF, aggRule, List.length_append, List.length_cons]
+  omega
+
+/-- Whether an aggregate is kept: its join reads no object type's population and its head is a fact type, and it
+derives pairs where it derives facts of a fact type of B. -/
+def aggKeep (B : List String) (a : Agg.ARule) : Bool :=
+  roundJoin a.jr && !a.head.startsWith "OT " && (!B.contains a.head || a.nkey == 1)
+
+/-- The aggregates the sentences objs give, each compiled through jr, the bound rules' compiler over the subtype pairs
+sp, its consequent's role V names given a subscript of its own (foldAtom), where its consequent's fact type is declared
+derived only (don) and aggKeep keeps it. -/
+def aggCandsIn (jr : Verbalization.Obj → Option (Bool × Join.JRule)) (sp : List (Words × Words))
+    (don : BReading → Bool) (B : List String) (objs : List Verbalization.Obj) : List Agg.ARule :=
+  objs.filterMap fun o => match o with
+    | .agg i c v f x as =>
+      if don c.r then
+        match jr (.drule i (foldAtom c v (freshSub (c :: as.map (·.2)))) as) with
+        | some (_, r) =>
+          let c' := foldAtom c v (freshSub (c :: as.map (·.2)))
+          let atoms := c' :: as.map (·.2)
+          let al := Join.linksIn sp atoms
+          (aggOfJ al (Join.keysOf al atoms) c' (v.1, some (freshSub (c :: as.map (·.2)))) f x as r).filter
+            (aggKeep B)
+        | none => none
+      else none
+    | _ => none
+
+/-- The aggregates of A kept beside the rules R, each in turn where the rules and the aggregates kept with it are
+stratified as the levels see them (CSchema.lv), after those of acc. -/
+def keepEach (R : List Join.JRule) : List Agg.ARule → List Agg.ARule → List Agg.ARule
+  | acc, [] => acc
+  | acc, a :: as =>
+    keepEach R (if stratB (R ++ (acc ++ [a]).map Agg.ARule.stand) then acc ++ [a] else acc) as
+
+theorem keepEach_strat (R : List Join.JRule) :
+    ∀ (acc A : List Agg.ARule), stratB (R ++ acc.map Agg.ARule.stand) = true →
+      stratB (R ++ (keepEach R acc A).map Agg.ARule.stand) = true
+  | acc, [], h => h
+  | acc, a :: as, h => by
+    unfold keepEach
+    split
+    · exact keepEach_strat R _ as (by assumption)
+    · exact keepEach_strat R _ as h
+
+theorem mem_keepEach {R : List Join.JRule} :
+    ∀ {acc A : List Agg.ARule} {a : Agg.ARule}, a ∈ keepEach R acc A → a ∈ acc ∨ a ∈ A
+  | acc, [], a, h => .inl h
+  | acc, b :: bs, a, h => by
+    unfold keepEach at h
+    rcases mem_keepEach h with h | h
+    · split at h
+      · rcases List.mem_append.mp h with h | h
+        · exact .inl h
+        · exact .inr (List.mem_cons.mpr (.inl (List.mem_singleton.mp h)))
+      · exact .inl h
+    · exact .inr (List.mem_cons_of_mem _ h)
+
+/-- The aggregates of A kept beside the stratified rules R: all of them where the rules and they are stratified as the
+levels see them, and otherwise those keepEach keeps, one at a time. Checking them together costs one stratification
+where most corpora need no other. -/
+def keepAggs (R : List Join.JRule) (A : List Agg.ARule) : List Agg.ARule :=
+  if stratB (R ++ A.map Agg.ARule.stand) then A else keepEach R [] A
+
+theorem keepAggs_strat {R : List Join.JRule} (A : List Agg.ARule) (h : stratB R = true) :
+    stratB (R ++ (keepAggs R A).map Agg.ARule.stand) = true := by
+  unfold keepAggs
+  split
+  · assumption
+  · exact keepEach_strat R [] A (by rw [List.map_nil, List.append_nil]; exact h)
+
+theorem mem_keepAggs {R : List Join.JRule} {A : List Agg.ARule} {a : Agg.ARule} (h : a ∈ keepAggs R A) : a ∈ A := by
+  unfold keepAggs at h
+  split at h
+  · exact h
+  · exact (mem_keepEach h).resolve_left List.not_mem_nil
+
 /-- The schema the objects parsed say. -/
 def schemaOf (objs : List Verbalization.Obj) : CSchema where
   ucs := objs.flatMap (ucOf objs)
@@ -2690,9 +2865,34 @@ def schemaOf (objs : List Verbalization.Obj) : CSchema where
     (objs.flatMap (ringOf objs)).eraseDups ++ objs.flatMap (choiceOf objs)
   lits := litsOfV (valsOf objs)
   xucs := objs.flatMap (xucOf objs)
+  aggs := keepAggs (rulesOf (mcFTs (objs.flatMap (mcOf objs))) (unfixedIn (declsOf objs)) (failedOf objs)
+    (objs.flatMap (ruleOf objs)))
+    (aggCandsIn (Join.jruleOf objs) (Join.subPairs objs) (derivedOnly objs) (mcFTs (objs.flatMap (mcOf objs))) objs)
 
-/-- The schema read from sentences of the forms the core compiles has no aggregate. -/
-theorem schemaOf_aggs (objs : List Verbalization.Obj) : (schemaOf objs).aggs = [] := rfl
+/-- Each aggregate of the schema is an aggregate sentence's, its consequent's fact type declared derived only, compiled
+from the join its consequent and antecedents compile to as a bound rule's, and kept by aggKeep. -/
+theorem mem_aggs {objs : List Verbalization.Obj} {a : Agg.ARule} (h : a ∈ (schemaOf objs).aggs) :
+    ∃ i c v f x as b r, Verbalization.Obj.agg i c v f x as ∈ objs ∧ derivedOnly objs c.r = true ∧
+      Join.jruleOf objs (.drule i (foldAtom c v (freshSub (c :: as.map (·.2)))) as) = some (b, r) ∧
+      (∃ al ks c' vn, aggOfJ al ks c' vn f x as r = some a) ∧
+      aggKeep (mcFTs (objs.flatMap (mcOf objs))) a = true := by
+  obtain ⟨o, ho, he⟩ := List.mem_filterMap.mp (mem_keepAggs h)
+  cases o with
+  | agg i c v f x as =>
+    simp only at he
+    split at he
+    · rename_i hd
+      split at he
+      · rename_i b r hj
+        obtain ⟨he, hk⟩ := Option.filter_eq_some_iff.mp he
+        exact ⟨i, c, v, f, x, as, b, r, ho, hd, hj, ⟨_, _, _, _, he⟩, hk⟩
+      · cases he
+    · cases he
+  | _ => simp at he
+
+/-- The schema's rules and aggregates are stratified as the levels see them. -/
+theorem schemaOf_lv_strat (objs : List Verbalization.Obj) : stratB (schemaOf objs).lv = true :=
+  keepAggs_strat _ (rulesOf_strat _ _ _ _)
 
 /-- A leg of an external uniqueness is said, and holds the head noun's variable and its own. -/
 theorem xucLegOf_some {o : Option (String × Option (List Nat × List Nat))} {i : Nat} {l : Join.Leg}
@@ -3689,7 +3889,11 @@ def schemaOfFast (objs : List Verbalization.Obj) : CSchema :=
       (objs.flatMap (ruleOfD ds as dk jr)),
     tests := objs.flatMap (testsOfD ds as dk jr) ++ valTestsOfV (playedIn rt) (valsOf objs) ++
       (objs.flatMap (ringOfD ds as)).eraseDups ++ objs.flatMap (choiceOfIn (resolveIn ds as) dk (playedIn rt)),
-    lits := litsOfV (valsOf objs), xucs := objs.flatMap (xucOfIn (resolveIn ds as)) }
+    lits := litsOfV (valsOf objs), xucs := objs.flatMap (xucOfIn (resolveIn ds as)),
+    aggs := keepAggs (rulesOf (mcFTs (objs.flatMap (mcOfD ds as (playedIn rt)))) (unfixedIn dk)
+        (failedIn ds as dk jr objs) (objs.flatMap (ruleOfD ds as dk jr)))
+      (aggCandsIn jr (Join.subPairs objs) (derivedOnlyD ds as dk) (mcFTs (objs.flatMap (mcOfD ds as (playedIn rt))))
+        objs) }
 
 theorem ucOfD_eq (objs : List Verbalization.Obj) : ucOfD (named (declared objs)) (altsOf objs) = ucOf objs := by
   funext o
@@ -3746,9 +3950,14 @@ theorem choiceOfIn_eq (objs : List Verbalization.Obj) :
   funext r
   exact (resolve_eq objs r).symm
 
+theorem derivedOnlyD_eq (objs : List Verbalization.Obj) :
+    derivedOnlyD (named (declared objs)) (altsOf objs) (declsOf objs) = derivedOnly objs := by
+  funext c
+  simp only [derivedOnlyD, derivedOnly, ← resolve_eq]
+
 theorem schemaOfFast_eq (objs : List Verbalization.Obj) : schemaOfFast objs = schemaOf objs := by
   simp only [schemaOfFast, schemaOf, declsIn_eq, jruleOfIn_eq, playedIn_eq, ucOfD_eq, mcOfD_eq, ruleOfD_eq,
-    failedIn_eq, testsOfD_eq, xucOfIn_eq, choiceOfIn_eq, ringOfD_eq]
+    failedIn_eq, testsOfD_eq, xucOfIn_eq, choiceOfIn_eq, ringOfD_eq, derivedOnlyD_eq]
 
 /-- The deontic schema over the declared readings, alternates, declarations, roles played and rule compiler computed
 once: the census computes them for the schema, and reads the deontic schema off the same. -/
@@ -3820,16 +4029,22 @@ theorem mcOf_wf (objs : List Verbalization.Obj) (o : Verbalization.Obj) {m : Lis
   · simp at hm
 
 theorem schemaOf_WF (objs : List Verbalization.Obj) : WF (schemaOf objs) := by
-  refine ⟨fun m hm => ?_, pairsOn_rulesOn _ _, fun a ha => by simp [schemaOf_aggs] at ha⟩
-  obtain ⟨o, _, hm⟩ := List.mem_flatMap.mp hm
-  exact mcOf_wf objs o hm
+  refine ⟨fun m hm => ?_, pairsOn_rulesOn _ _, fun a ha => ?_⟩
+  · obtain ⟨o, _, hm⟩ := List.mem_flatMap.mp hm
+    exact mcOf_wf objs o hm
+  · obtain ⟨_, _, _, _, _, _, _, r, _, _, _, ⟨_, _, _, _, hj⟩, hk⟩ := mem_aggs ha
+    obtain ⟨grp, xa, extra, pos, rfl⟩ := aggOfJ_some hj
+    refine ⟨(aggRule_spec r grp xa extra pos _).1, fun hb => ?_⟩
+    simp only [aggKeep, Bool.and_eq_true, Bool.or_eq_true, Bool.not_eq_true', beq_iff_eq] at hk
+    rcases hk.2 with hk | hk
+    · exact absurd (List.contains_iff_mem.mpr hb) (by simp [CSchema.binFTs, schemaOf, mcFTs] at hk ⊢; exact hk)
+    · exact hk
 
 /-- The schema's rules and tests list their said legs first, and each test's said legs bind what it reads: a chained
 rule's legs are said, a bound rule's are listed said first (jruleOf_saidFirst), and each test is said first with its
 said and its denied legs (testOfJ_saidFirst, converse_saidFirst, valTest_saidFirst). -/
 theorem schemaOf_joins (objs : List Verbalization.Obj) : JoinsWF (schemaOf objs) := by
-  refine ⟨fun r hr => ?_, fun q hq => ?_, fun x hx => Join.saidFirst_said (xucs_shape hx).1,
-    fun a ha => by simp [schemaOf] at ha⟩
+  refine ⟨fun r hr => ?_, fun q hq => ?_, fun x hx => Join.saidFirst_said (xucs_shape hx).1, fun a ha => ?_⟩
   · rcases mem_ruleOf.mp (mem_keepStrat (mem_pairsOn.mp hr).1) with ⟨_, _, _, _, _, hc⟩ | ⟨_, _, _, _, _, hj, _⟩
     · exact Join.saidFirst_said (chainRule_said hc)
     · exact jruleOf_saidFirst hj
@@ -3842,6 +4057,11 @@ theorem schemaOf_joins (objs : List Verbalization.Obj) : JoinsWF (schemaOf objs)
     · exact ringTests_testWF hm
     · exact choiceTests_testWF hm
     · exact disjTests_testWF hm
+  · obtain ⟨_, _, _, _, _, _, _, r, _, _, hr, ⟨_, _, _, _, hj⟩, _⟩ := mem_aggs ha
+    obtain ⟨grp, xa, extra, pos, rfl⟩ := aggOfJ_some hj
+    obtain ⟨-, hl, hh, -⟩ := aggRule_spec r grp xa extra pos _
+    rw [hl, hh]
+    exact ⟨jruleOf_saidFirst hr, rfl⟩
 
 /-- The deontic schema is well formed: its mandatory constraints are the alethic sentences', and it holds no rule. -/
 theorem deonticOf_WF (objs : List Verbalization.Obj) : WF (deonticOf objs) := by
@@ -3868,8 +4088,7 @@ theorem deonticOf_joins (objs : List Verbalization.Obj) : JoinsWF (deonticOf obj
 /-- The objects' schema population is accepted, and read back as their schema. -/
 theorem readC?_schemaOf (objs : List Verbalization.Obj) :
     readC? (describeC (schemaOf objs)) = some (schemaOf objs) :=
-  readC?_describeC _ (schemaOf_WF objs) (schemaOf_joins objs)
-    (by rw [CSchema.lv_nil (schemaOf_aggs objs)]; exact schemaOf_strat objs)
+  readC?_describeC _ (schemaOf_WF objs) (schemaOf_joins objs) (schemaOf_lv_strat objs)
 
 /-- Each parsed object is what its primary reading parses to (Proposition 1's round trip). -/
 theorem parse_primary (S : Segmenter) {t : List Verbalization.Tok} {o : Verbalization.Obj}

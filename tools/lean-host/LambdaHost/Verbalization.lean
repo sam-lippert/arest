@@ -151,6 +151,12 @@ inductive Deon where
   | forbidden
 deriving DecidableEq, Repr
 
+/-- An aggregate's fold: the number of the values it folds, or their sum. -/
+inductive Fold where
+  | count
+  | sum
+deriving DecidableEq, Repr
+
 /-- The formal items: each keyword phrase is one token, as the reader's lexer makes it. -/
 inductive Kw where
   | each
@@ -181,6 +187,8 @@ inductive Kw where
   | andKw
   | notTrue
   | iff
+  /-- "is the count of", "is the sum of": an aggregate's fold, after the name of the value it gives -/
+  | aggOf (f : Fold)
   /-- "or" between a disjunctive mandatory's clauses -/
   | orKw
   | comma
@@ -340,6 +348,11 @@ inductive Obj where
   /-- A rule whose roles are bound: its consequent if (or iff) its antecedents, each said or denied, each role said
   bare, "some" or "that" before its noun, with a subscript or a value after it -/
   | drule (iff : Bool) (cons : Atom) (antes : List (Bool × Atom))
+  /-- An aggregate: its consequent if (or iff) V is the count, or the sum, of X where its antecedents, each said or
+  denied, V naming a role of the consequent and X a role of an antecedent, each by the words its noun is said in and its
+  subscript -/
+  | agg (iff : Bool) (cons : Atom) (v : Words × Option Nat) (f : Fold) (x : Words × Option Nat)
+      (antes : List (Bool × Atom))
 deriving DecidableEq, Repr
 
 def ws (w : Words) : List Tok := w.map Tok.word
@@ -387,6 +400,13 @@ def restToks (a : Atom) : List Tok := ((a.r.mids.zip a.ts.tail).flatMap fun p =>
 /-- An antecedent of a bound rule: denied with "it is not true that", else as it reads. -/
 def danteToks (a : Bool × Atom) : List Tok := (if a.1 then [.kw .notTrue] else []) ++ atomToks a.2
 
+/-- A role an aggregate names: the words its noun is said in, then its subscript. -/
+def nameToks (n : Words × Option Nat) : List Tok := ws n.1 ++ (match n.2 with | some k => [.sub k] | none => [])
+
+/-- An aggregate's fold as it is said: the name of the value it gives, the fold, and the name of the role it folds. -/
+def aggToks (v : Words × Option Nat) (f : Fold) (x : Words × Option Nat) : List Tok :=
+  nameToks v ++ .kw (.aggOf f) :: nameToks x
+
 /-- A For-each sentence's nouns, the chunks between its commas: the last two said with "and" between them. -/
 def andWords : List Words → Words → List Words
   | [], x => [x]
@@ -414,6 +434,8 @@ def verbalize : Obj → List Tok
   | .rule i c as => ws c.words ++ .kw (if i then .iff else .ifKw) :: sepBy (.kw .andKw) (as.map ante)
   | .deontic d o => .kw (.deon d) :: verbalize o
   | .drule i c as => atomToks c ++ .kw (if i then .iff else .ifKw) :: sepBy (.kw .andKw) (as.map danteToks)
+  | .agg i c v f x as =>
+    atomToks c ++ .kw (if i then .iff else .ifKw) :: sepBy (.kw .andKw) (aggToks v f x :: as.map danteToks)
 
 /-! ### The pieces every segmentation shares -/
 
@@ -779,14 +801,15 @@ def parseFact (ts : List Tok) : Option Obj := do
   if factToks r vs = ts then pure (.fact r vs) else none
 
 def bindTok : Tok → Bool
-  | .kw .someKw | .kw .that | .sub _ | .lit _ => true
+  | .kw .someKw | .kw .that | .sub _ | .lit _ | .kw (.aggOf _) => true
   | _ => false
 
 def connTok : Tok → Bool
   | .kw .iff | .kw .ifKw => true
   | _ => false
 
-/-- Whether a sentence is a bound rule: a role bound by "some", "that", a subscript or a value, and a connective. -/
+/-- Whether a sentence is a bound rule: a role bound by "some", "that", a subscript, a value or an aggregate's fold,
+and a connective. -/
 def isDRule (ts : List Tok) : Bool := ts.any bindTok && ts.any connTok
 
 /-- The tokens an atom is said in: words, a binder, a subscript, a value. -/
@@ -861,12 +884,34 @@ def breakConn : List Tok → Option (Bool × List Tok × List Tok)
     else if t = .kw .ifKw then some (false, [], rest)
     else (breakConn rest).map fun p => (p.1, t :: p.2.1, p.2.2)
 
+/-- A role an aggregate names: words, then a subscript where one is said. -/
+def nameOf (ts : List Tok) : Option (Words × Option Nat) :=
+  match ts.getLast? with
+  | some (.sub k) => (words? ts.dropLast).map (·, some k)
+  | _ => (words? ts).map (·, none)
+
+/-- An aggregate's fold, where a rule's first antecedent says one: the name of the value it gives, the fold, and the
+name of the role it folds. -/
+def breakAgg (ts : List Tok) : Option ((Words × Option Nat) × Fold × (Words × Option Nat)) :=
+  match breakKw ts with
+  | (pre, some (.aggOf f, post)) => do
+    let v ← nameOf pre
+    let x ← nameOf post
+    pure (v, f, x)
+  | _ => none
+
+/-- A bound rule, or an aggregate where the first chunk after the connective says a fold. -/
 def parseDRule (ts : List Tok) : Option Obj := do
   let (i, pre, post) ← breakConn ts
   let c ← parseAtom S pre
   let (a0, as) := splitTok (.kw .andKw) post
-  let as ← (a0 :: as).mapM (danteOf S)
-  pure (.drule i c as)
+  match breakAgg a0 with
+  | some (v, f, x) => do
+    let as ← as.mapM (danteOf S)
+    pure (.agg i c v f x as)
+  | none => do
+    let as ← (a0 :: as).mapM (danteOf S)
+    pure (.drule i c as)
 
 /-- The tokens of a rule said antecedents first, before its "then", and its consequent's: after "then that" the
 consequent's first role is said "that", and after "then" alone the consequent is as it is said. -/
@@ -1053,6 +1098,8 @@ def wf : Obj → Bool
   | .drule _ c as => atomOK S c && !as.isEmpty && as.all (fun a => atomOK S a.2) &&
     ((atomToks c).any bindTok || as.any fun a => (atomToks a.2).any bindTok) &&
     unquantified c && as.all (fun a => unquantified a.2)
+  | .agg _ c v _ x as => atomOK S c && !as.isEmpty && as.all (fun a => atomOK S a.2) && !v.1.isEmpty &&
+    !x.1.isEmpty && unquantified c && as.all (fun a => unquantified a.2)
 
 /-- parse: the parser's object where it is well formed. -/
 def parse (ts : List Tok) : Option Obj :=
@@ -1502,6 +1549,78 @@ theorem no_and_dantes (as : List (Bool × Atom)) : ∀ y ∈ as.map danteToks, .
   rcases hm with hm | hm
   · cases neg <;> simp at hm
   · exact atomTok_ne (atomToks_all a _ hm) .andKw (by decide) rfl
+
+theorem breakKw_kw_mem : ∀ {ts pre post : List Tok} {k : Kw}, breakKw ts = (pre, some (k, post)) → Tok.kw k ∈ ts
+  | [], _, _, _, h => by simp [breakKw] at h
+  | t :: rest, pre, post, k, h => by
+    cases t with
+    | kw k' =>
+      simp only [breakKw, Prod.mk.injEq, Option.some.injEq] at h
+      obtain ⟨-, rfl, -⟩ := h
+      exact List.mem_cons_self
+    | _ =>
+      simp only [breakKw, Prod.mk.injEq] at h
+      exact List.mem_cons_of_mem _ (breakKw_kw_mem (Prod.ext rfl h.2))
+
+theorem breakAgg_none {ts : List Tok} (h : ∀ f, Tok.kw (.aggOf f) ∉ ts) : breakAgg ts = none := by
+  unfold breakAgg
+  split
+  · rename_i pre f post he
+    exact absurd (breakKw_kw_mem he) (h f)
+  · rfl
+
+/-- No antecedent's tokens say a fold. -/
+theorem danteToks_no_agg (a : Bool × Atom) (f : Fold) : Tok.kw (.aggOf f) ∉ danteToks a := by
+  intro hm
+  obtain ⟨neg, at'⟩ := a
+  simp only [danteToks, List.mem_append] at hm
+  rcases hm with hm | hm
+  · cases neg <;> simp at hm
+  · exact atomTok_ne (atomToks_all at' _ hm) (.aggOf f) rfl rfl
+
+theorem breakKw_noKw (x rest : List Tok) (k : Kw) (hx : ∀ t ∈ x, ∀ k', t ≠ .kw k') :
+    breakKw (x ++ .kw k :: rest) = (x, some (k, rest)) := by
+  induction x with
+  | nil => rfl
+  | cons t ts ih =>
+    have ht := hx t List.mem_cons_self
+    have ih' := ih (fun u hu => hx u (List.mem_cons_of_mem _ hu))
+    cases t with
+    | kw k' => exact absurd rfl (ht k')
+    | _ => simp [breakKw, ih']
+
+theorem nameToks_noKw (n : Words × Option Nat) : ∀ t ∈ nameToks n, ∀ k, t ≠ .kw k := by
+  obtain ⟨w, sub⟩ := n
+  intro t ht k e
+  subst e
+  cases sub <;> simp [nameToks, ws] at ht
+
+theorem nameOf_nameToks (n : Words × Option Nat) : nameOf (nameToks n) = some n := by
+  obtain ⟨w, sub⟩ := n
+  cases sub with
+  | some k => simp [nameOf, nameToks, words_ws]
+  | none =>
+    simp only [nameToks, List.append_nil, nameOf]
+    have hl : ∀ k, (ws w).getLast? ≠ some (.sub k) := by
+      intro k e
+      have := List.mem_of_getLast? e
+      simp [ws] at this
+    split
+    · rename_i k e; exact absurd e (hl k)
+    · simp [words_ws]
+
+theorem breakAgg_aggToks (v : Words × Option Nat) (f : Fold) (x : Words × Option Nat) :
+    breakAgg (aggToks v f x) = some (v, f, x) := by
+  simp [breakAgg, aggToks, breakKw_noKw _ _ _ (nameToks_noKw v), nameOf_nameToks]
+
+theorem no_and_aggToks (v : Words × Option Nat) (f : Fold) (x : Words × Option Nat) :
+    .kw .andKw ∉ aggToks v f x := by
+  intro hm
+  simp only [aggToks, List.mem_append, List.mem_cons] at hm
+  rcases hm with hm | hm | hm
+  · exact nameToks_noKw v _ hm .andKw rfl
+  · cases hm
+  · exact nameToks_noKw x _ hm .andKw rfl
 
 theorem alts_mapM (as : List BReading) (h : ∀ a ∈ as, wfB S a = true) :
     (as.map fun x => ws x.words).mapM (fun p => (words? p).bind (readingB S)) = some as := by
@@ -1970,7 +2089,42 @@ theorem parseCore_verbalize (o : Obj) (hc : ∀ d o', o ≠ .deontic d o') (h : 
       (by simpa using no_and_dantes (a0 :: rest))
     have h0 := danteOf_danteToks S a0 (hall a0 List.mem_cons_self)
     have hr := dantes_comp S rest (fun a h => hall a (List.mem_cons_of_mem _ h))
-    simp [parseAtom_atomToks S c hc', hs, h0, hr]
+    have hna : breakAgg (danteToks a0) = none := breakAgg_none (danteToks_no_agg a0)
+    simp [parseAtom_atomToks S c hc', hs, h0, hr, hna]
+  | agg i c v f x as =>
+    simp only [wf, Bool.and_eq_true, List.all_eq_true, Bool.not_eq_true', List.isEmpty_eq_false_iff] at h
+    obtain ⟨⟨⟨⟨⟨⟨hc', -⟩, hall⟩, -⟩, -⟩, -⟩, -⟩ := h
+    have hhd : c.r.head ≠ [] := by
+      simp only [atomOK, Bool.and_eq_true, Bool.not_eq_true', List.isEmpty_eq_false_iff] at hc'
+      exact hc'.1.2
+    have hop : opens (verbalize (.agg i c v f x as)) = false := by
+      obtain ⟨h0, hs, hh⟩ : ∃ h0 hs, c.r.head = h0 :: hs := by
+        cases e : c.r.head with
+        | nil => exact absurd e hhd
+        | cons h0 hs => exact ⟨h0, hs, rfl⟩
+      simp only [verbalize, atomToks]
+      rw [hh]
+      generalize (c.ts.headD {}).q = q
+      cases q <;> rfl
+    have hbind : (verbalize (.agg i c v f x as)).any bindTok = true := by
+      simp only [verbalize, List.any_append, List.any_cons, any_sepBy bindTok (.kw .andKw) rfl, aggToks,
+        List.any_map]
+      cases i <;> simp [bindTok]
+    have hconn : (verbalize (.agg i c v f x as)).any connTok = true := by
+      cases i <;> simp [verbalize, List.any_append, connTok]
+    have hdr : isDRule (verbalize (.agg i c v f x as)) = true := by simp [isDRule, hbind, hconn]
+    rw [parseCore_drule S hop hdr]
+    simp only [verbalize, parseDRule]
+    rw [breakConn_append _ _ i (fun t ht => atomTok_conn (atomToks_all c t ht))]
+    have hs := splitTok_sepBy (.kw .andKw) (aggToks v f x) (as.map danteToks)
+      (by
+        intro y hy
+        simp only [List.mem_cons] at hy
+        rcases hy with rfl | hy
+        · exact no_and_aggToks v f x
+        · exact no_and_dantes as y hy)
+    have hr := dantes_comp S as hall
+    simp [parseAtom_atomToks S c hc', hs, breakAgg_aggToks, hr]
 
 theorem ws_ne_deon (w : Words) (r : List Tok) (hr : ∀ d' r', r ≠ .kw (.deon d') :: r') :
     ∀ d rest, ws w ++ r ≠ .kw (.deon d) :: rest := by
@@ -2005,6 +2159,16 @@ theorem verbalize_not_deon (o : Obj) (hc : ∀ d o', o ≠ .deontic d o') :
   | rule i c as => simpa [verbalize] using ws_ne_deon c.words _ (by intro d' r' e'; cases i <;> simp at e')
   | deontic d' o' => exact absurd rfl (hc d' o')
   | drule i c as =>
+    intro d rest e
+    simp only [verbalize] at e
+    cases ha : atomToks c with
+    | nil => rw [ha] at e; cases i <;> simp at e
+    | cons x xs =>
+      rw [ha] at e
+      simp only [List.cons_append, List.cons.injEq] at e
+      have hx : x ∈ atomToks c := by rw [ha]; exact List.mem_cons_self
+      exact atomTok_ne (atomToks_all c x hx) (.deon d) rfl e.1
+  | agg i c v f x as =>
     intro d rest e
     simp only [verbalize] at e
     cases ha : atomToks c with
