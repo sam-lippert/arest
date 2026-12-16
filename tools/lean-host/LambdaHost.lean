@@ -39,5 +39,6 @@ import LambdaHost.Core.JoinForm
 import LambdaHost.Core.Grant
 import LambdaHost.Core.Controls
 import LambdaHost.Core.Represent
+import LambdaHost.Core.Judge
 import LambdaHost.Core.App
 import LambdaHost.Core.CsdpTests

@@ -58,10 +58,11 @@ Halpin and Curland's verbalization says it; before another word it is predicate 
                                   line
   CENSUS_EMIT=<file> ...          also writes the schema's create, closing (Core.createWV), as the DEF app:create, and
                                   the DEF test:app_create_empty, which holds a host to Core.createWSpec over the empty
-                                  population and input; the local create (Core.createLV) as app:create_local and the
-                                  fact types a write loads (Core.readsF) as app:reads, with test:app_create_local and
-                                  test:app_reads holding a host to Core.createLGSpec and Core.rdU over an input of one
-                                  fact of the first rule's first said leg; and prints how many fact types each fact
+                                  population and input; the judged create (Core.createNV), which commits a write
+                                  that adds no violation and names those a refused one adds, as app:create_local and
+                                  the fact types a write loads (Core.readsF) as app:reads, with test:app_create_local
+                                  and test:app_reads holding a host to Core.createNSpec and Core.rdU over an input of
+                                  one fact of the first rule's first said leg; and prints how many fact types each fact
                                   type's write loads, and how many rules say no leg (LocalWrite asks for none)
   CENSUS_TIME=1 ...               also prints, to stderr, the time taken to parse and to compile the schema
 
@@ -73,6 +74,7 @@ import LambdaHost.Core.Readings
 import LambdaHost.Core.Emit
 import LambdaHost.Core.Rmap
 import LambdaHost.Core.Local
+import LambdaHost.Core.Judge
 import LambdaHost.Core.Csdp
 open Verbalization
 
@@ -1002,10 +1004,10 @@ def main (args : List String) : IO UInt32 := do
     let loaded := Core.restrict (Core.rdU sch F) []
     IO.FS.writeFile path (s!"DEF(\"app:create\",\n    {Core.createWLambda sch});\n" ++
       testDef "test:app_create_empty" "app:create" x spec ++
-      s!"DEF(\"app:create_local\",\n    {Core.createLVLambda sch});\n" ++
+      s!"DEF(\"app:create_local\",\n    {Core.createNVLambda sch});\n" ++
       s!"DEF(\"app:reads\",\n    {Core.readsLambda sch});\n" ++
       testDef "test:app_create_local" "app:create_local" (.q [Core.popObj loaded, Core.popObj I])
-        (Core.createLGSpec sch loaded I) ++
+        (Core.createNSpec sch loaded I) ++
       testDef "test:app_reads" "app:reads" (Core.popObj I) (Core.atoms (Core.rdU sch F)))
     IO.println s!"wrote app:create, app:create_local and app:reads, {(← IO.FS.readFile path).length} bytes, to {path}"
     let sizes := ((Core.rdTable sch).map fun p => (p.2.eraseDups).length).toArray.qsort (· < ·)
