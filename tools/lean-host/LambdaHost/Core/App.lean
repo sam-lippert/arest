@@ -12,6 +12,7 @@ import LambdaHost.Core.Families
 import LambdaHost.Core.Local
 import LambdaHost.Core.Ground
 import LambdaHost.Steps
+import LambdaHost.AlgebraLambda
 /-
 AN APPLICATION IS GENERATED FROM FACTS. The central theorem, app_from_facts, and the statements of the paper's results
 it gathers.
@@ -152,16 +153,16 @@ as facts, Core.Root; Definition 2's two families, Core.Families; the admission c
 join, Core.Join and Core.JoinCore; an extension's admission, Core.Represent (admitB, admitExt); the procedure's checks,
 Core.Csdp, run over Halpin's examples by Core.CsdpTests. RMAP: the map and its cells, Core.Rmap; the uniqueness
 structure, Core.Hierarchy; the keys of its tables, Core.Csdp; and the ranking, LambdaHost.Admissibility (ranks,
-viewHierarchy). AST: lambda's mu, LambdaHost.Mu, and Backus's algebra of programs over it, LambdaHost.Algebra, with the
-runner given a budget of steps, LambdaHost.Steps; the forms, Core.FP, Core.Compare, Core.Derive and Core.JoinForm, run
-under the mu by Core.Bridge and written as lambda by Core.Emit; create, Core.Create, Core.Close and Core.Fixpoint, with
-Lemma 1 in LambdaHost.Finiteness; validation, Core.UCv and Core.Dedup with Core.DedupSort and Core.DedupRuns, counted by
-Core.Cost, and create as the mu answers it, Core.DedupRuns (createW_lambda), and as the budgeted runner does,
-LambdaHost.Steps (runs_of_Den); the machine and its move, Core.Controls, with the live machine and reconstruction,
-LambdaHost.Admissibility (live, machine, enter_live); the representation, a policy and a subscription, Core.Represent,
-with who may read, Core.Grant; stores, cells and tenants, LambdaHost.Tenancy and Core.Tenant. HATEOAS: the controls,
-LambdaHost.Admissibility and Core.Controls, and the relational controls by multiplicity, Core.Hierarchy; who may read
-and who may fire, Core.Grant.
+viewHierarchy). AST: lambda's mu, LambdaHost.Mu, and Backus's algebra of programs over it, LambdaHost.Algebra, held of
+lambda's definitions as written by LambdaHost.AlgebraLambda, with the runner given a budget of steps, LambdaHost.Steps;
+the forms, Core.FP, Core.Compare, Core.Derive and Core.JoinForm, run under the mu by Core.Bridge and written as lambda
+by Core.Emit; create, Core.Create, Core.Close and Core.Fixpoint, with Lemma 1 in LambdaHost.Finiteness; validation,
+Core.UCv and Core.Dedup with Core.DedupSort and Core.DedupRuns, counted by Core.Cost, and create as the mu answers it,
+Core.DedupRuns (createW_lambda), and as the budgeted runner does, LambdaHost.Steps (runs_of_Den); the machine and its
+move, Core.Controls, with the live machine and reconstruction, LambdaHost.Admissibility (live, machine, enter_live); the
+representation, a policy and a subscription, Core.Represent, with who may read, Core.Grant; stores, cells and tenants,
+LambdaHost.Tenancy and Core.Tenant. HATEOAS: the controls, LambdaHost.Admissibility and Core.Controls, and the
+relational controls by multiplicity, Core.Hierarchy; who may read and who may fire, Core.Grant.
 
 What the app answers is stated of the mu's answer: create, which closes the entered facts of the population and the
 input stratum by stratum, each stratum's aggregates by Backus's insert and its rules by lambda's WHILE (createWV, which
@@ -1719,8 +1720,20 @@ constant <> (Algebra.AlgebraHolds); so the app's programs may be transformed by 
 stated in, Den, is the limit of the runners' own evaluator: at fuel n, den is Mu.ev over Except with an error read as ⊥
 (den_is_ev), the pure mu where nothing is registered (den_is_evPure), and nothing at fuel 0 (den_zero); two fuels that
 answer answer alike (den_unique), so the limit is well defined, and Den answers nothing exactly where every fuel answers
-nothing (Den_eq_none). Its one mechanism is the paper's eq. (1), metacomposition: a form headed by a defined atom means
-that atom's meaning at the pair of the form and the operand (Den_meta). -/
+nothing (Den_eq_none); programs whose runs answer alike at every fuel mean alike (lim_congr). Backus's order on results,
+⊥ below every result (12.2), is a partial order (Le.refl, Le.bot, Le.trans, Le.antisymm), and of two equivalent programs
+each is below the other (Equiv.below). Its one mechanism is the paper's eq. (1), metacomposition: a form headed by a
+defined atom means that atom's meaning at the pair of the form and the operand (Den_meta). What the identities assume of
+CONS, CONST and BU is what lambda/base defines, read from its file (AlgebraLambda: cons_is_lambdas, const_is_lambdas,
+bu_is_lambdas, table_base), and lambda's own definitions are transformed by them as Backus transforms his examples:
+fp:swap, which lambda/base writes [2, 1] (swap_is_lambdas), twice is [1, 2] (swap_swap_table), and compile:path joins
+the texts of a nested sequence with "/" (compile_path_example_table); in steps of the mu fp:swap takes 11 on a pair and
+wherever it answers (swap_steps, swap_steps_const), and compile:path 21 + 7·n on texts n singletons down
+(compile_path_steps). The mu's steps compose over the combining forms: apply-to-all over n members, each taking at most
+M, takes at most 1 + n·M (Steps.alpha_steps_le); a condition at most 1 + p's + M, where M bounds both branches
+(Steps.cond_steps_le); insert over n members at most 1 + (n - 1)·M (Steps.insert_steps_le); and a while loop whose body
+lowers a measure μ answers in at most 1 + (μ x + 1)·P + μ x·G, its tests taking at most P and its bodies G
+(Steps.while_steps_le). -/
 def ProgramsAlgebra (reg : Reg) : Prop :=
   (∀ (S : CSchema) (fts : List FactType) (l : List V), AST.Runs S fts l → AlgebraHolds (AST.defsOf l) reg) ∧
   (∀ (defs : Defs) (h : String) (args : List V) (x : V), defs.contains h = true →
@@ -1730,13 +1743,55 @@ def ProgramsAlgebra (reg : Reg) : Prop :=
   (∀ (defs : Defs) (n : Nat) (f x : V), den defs (fun _ => none) n f x = (evPure defs n f x).toOption) ∧
   (∀ (defs : Defs) (f x : V), den defs reg 0 f x = none) ∧
   (∀ (defs : Defs) (n m : Nat) (f x v w : V), den defs reg n f x = some v → den defs reg m f x = some w → v = w) ∧
-  ∀ (defs : Defs) (f x : V), Den defs reg f x = none ↔ ∀ n, den defs reg n f x = none
+  (∀ (defs : Defs) (f x : V), Den defs reg f x = none ↔ ∀ n, den defs reg n f x = none) ∧
+  (∀ (defs defs' : Defs) (reg' : Reg) (f g x y : V), (∀ n, den defs reg n f x = den defs' reg' n g y) →
+    Den defs reg f x = Den defs' reg' g y) ∧
+  (∀ a b c : Option V, Le a a ∧ Le none a ∧ (Le a b → Le b c → Le a c) ∧ (Le a b → Le b a → a = b)) ∧
+  (∀ (defs : Defs) (f g : V), Equiv defs reg f g → Below defs reg f g) ∧
+  L.CONS = consBody ∧ L.CONST = constBody ∧ L.BU = buBody ∧ Base AlgebraLambda.table ∧
+  L.«fp:swap» = .q #[.s "CONS", .n 2, .n 1] ∧
+  Equiv AlgebraLambda.table reg (.q #[.s "COMP", .s "fp:swap", .s "fp:swap"]) (.q #[.s "CONS", .n 1, .n 2]) ∧
+  Den AlgebraLambda.table reg (.s "compile:path") (.q #[.q #[.q #[.s "a", .s "b"]]]) = some (.s "a/b") ∧
+  (∀ defs : Defs, Base defs → defs["fp:swap"]? = some L.«fp:swap» →
+    (∀ a b : V, Steps.Steps defs reg (.s "fp:swap") (.q #[a, b]) (.q #[b, a]) 11) ∧
+    ∀ (x v : V) (k : Nat), Steps.Steps defs reg (.s "fp:swap") x v k → k = 11) ∧
+  (∀ defs : Defs, Base defs → defs["compile:path"]? = some L.«compile:path» → defs["atom"]? = none →
+    defs["implode"]? = none → ∀ (a : String) (l : List String) (n : Nat),
+      Steps.Steps defs reg (.s "compile:path") (AlgebraLambda.wrap (.q ((a :: l).map V.s).toArray) n)
+        (.s ("/".intercalate (a :: l))) (21 + 7 * n)) ∧
+  (∀ defs : Defs, defs["ALPHA"]? = none → ∀ (f : V) (xs : Array V) (z : V) (k M : Nat),
+    Steps.Steps defs reg (form "ALPHA" [f]) (.q xs) z k →
+    (∀ (i : Nat) (hi : i < xs.size) (v : V) (c : Nat), Steps.Steps defs reg f xs[i] v c → c ≤ M) →
+    k ≤ 1 + xs.size * M) ∧
+  (∀ defs : Defs, defs["COND"]? = none → ∀ (p f g x z : V) (k M : Nat),
+    Steps.Steps defs reg (form "COND" [p, f, g]) x z k →
+    (∀ (v : V) (c : Nat), Steps.Steps defs reg f x v c → c ≤ M) →
+    (∀ (v : V) (c : Nat), Steps.Steps defs reg g x v c → c ≤ M) →
+    ∃ b a, Steps.Steps defs reg p x b a ∧ k ≤ 1 + a + M) ∧
+  (∀ defs : Defs, defs["INSERT"]? = none → ∀ (f x z : V) (l : List V) (k M : Nat),
+    Steps.Steps defs reg (form "INSERT" [f]) (.q (x :: l).toArray) z k →
+    (∀ (y w : V) (c : Nat), Steps.Steps defs reg f y w c → c ≤ M) → k ≤ 1 + l.length * M) ∧
+  ∀ (defs : Defs) (p g : V) (μ : V → Nat) (P G : Nat), defs["WHILE"]? = none →
+    (∀ v : V, ∃ b a, Steps.Steps defs reg p v b a ∧ a ≤ P ∧
+      (isT b = true → ∃ w c, Steps.Steps defs reg g v w c ∧ c ≤ G ∧ μ w < μ v)) →
+    ∀ x : V, ∃ z k, Steps.Steps defs reg (form "WHILE" [p, g]) x z k ∧ k ≤ 1 + (μ x + 1) * P + μ x * G
 
 theorem programsAlgebra (reg : Reg) : ProgramsAlgebra reg :=
   ⟨fun _ _ _ hl => algebraHolds reg hl.dedupDefs.base hl.dedupDefs.insert hl.dedupDefs.and hl.dedupDefs.not,
     fun defs _ args x hh => Den_meta defs reg hh args x, fun defs n f x => den_is_ev defs reg n f x,
     fun defs n f x => den_is_evPure defs n f x, fun defs f x => den_zero defs reg f x,
-    fun defs _ _ _ _ _ _ hv hw => den_unique defs reg hv hw, fun defs _ _ => Den_eq_none defs reg⟩
+    fun defs _ _ _ _ _ _ hv hw => den_unique defs reg hv hw, fun defs _ _ => Den_eq_none defs reg,
+    fun _ _ _ _ _ _ _ h => lim_congr h,
+    fun _ _ _ => ⟨Le.refl _, Le.bot _, Le.trans, Le.antisymm⟩, fun _ _ _ h => Equiv.below h,
+    AlgebraLambda.cons_is_lambdas, AlgebraLambda.const_is_lambdas, AlgebraLambda.bu_is_lambdas,
+    AlgebraLambda.table_base, AlgebraLambda.swap_is_lambdas, AlgebraLambda.swap_swap_table reg,
+    AlgebraLambda.compile_path_example_table reg,
+    fun _ hb hs => ⟨AlgebraLambda.swap_steps hb hs, fun _ _ _ h => AlgebraLambda.swap_steps_const hb hs h⟩,
+    fun _ hb hc ha hi => AlgebraLambda.compile_path_steps hb hc ha hi,
+    fun _ hd _ _ _ _ _ h hM => Steps.alpha_steps_le hd h hM,
+    fun _ hd _ _ _ _ _ _ _ h hf hg => Steps.cond_steps_le hd h hf hg,
+    fun _ hi _ _ _ _ _ _ h hM => Steps.insert_steps_le hi h hM,
+    fun _ _ _ _ _ _ hw hstep x => Steps.while_steps_le hw hstep x⟩
 
 /-- Definition 1, the app as an AST system (Core.AST), over any fact types fts (Core.FactTypes). The pairs hypotheses
 the paper's results take are typing: a population, rules and aggregates whose facts of the fact types of B are pairs are
@@ -1917,7 +1972,8 @@ it to create's verdict and the state with FILE holding what create commits, a te
 alone, and an extension changes the SYSTEM and FACTTYPES cells alone (Corollary 6), each step as Backus's transition
 rule says (SystemRules, ASTSystem). The fact types are FFP objects of the state, and an input not typed on them is
 refused (Core.FactTypes). Backus's algebra of programs holds of the definitions every app's state holds, so its programs
-may be transformed by his identities (ProgramsAlgebra). -/
+may be transformed by his identities, and lambda's own definitions are transformed and costed by them as they are
+written (ProgramsAlgebra). -/
 def RunByAST (reg : Reg) : Prop :=
   (∀ (Q : List Fact) (S : CSchema), readC? Q = some S →
     DerivationFinite S ∧ StateTransfer reg S ∧ RepresentationDerived reg S ∧ PolicyRepresentable reg S ∧
