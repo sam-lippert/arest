@@ -925,7 +925,8 @@ theorem legNegF_noDedup (ft : String) (n : Nat) (cs : List Chk) : (legNegF ft n 
 
 theorem legForm_noDedup (B : List Nat) (l : Join.Leg) : (legForm B l).usesDedup = false := by
   unfold legForm
-  split <;> simp [legNegF_noDedup, legPosF, pairs2F, Form.usesDedup, jtestF_noDedup, projF_noDedup, rowsF_noDedup]
+  split <;> simp [legNegF_noDedup, legPosF, pairs2F, factOkF, Form.usesDedup, jtestF_noDedup, projF_noDedup,
+    rowsF_noDedup]
 
 theorem legsF_noDedup : ∀ (B : List Nat) (legs : List Join.Leg), (legsF B legs).usesDedup = false
   | _, [] => rfl

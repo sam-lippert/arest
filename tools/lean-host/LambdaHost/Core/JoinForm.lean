@@ -589,10 +589,6 @@ theorem evF_legTest (B : List Nat) (l : Leg) (r v : List String) (hr : r.length 
 /-- The state a leg's form works on: the rows so far, and the population. -/
 def stObj (rows : List (List String)) (P : List Fact) : Obj := .q [.q (rows.map row), popObj P]
 
-/-- A said leg: every row paired with every fact of the leg's type, kept where the test holds, each made the row after. -/
-def legPosF (ft : String) (n : Nat) (cs : List Chk) (S : List Src) : Form :=
-  .comp (.alpha (projF S)) (.comp (.filter (testF n cs)) (pairs2F (.sel 1) (.comp (rowsF ft) (.sel 2))))
-
 /-- The positions of a leg's checks that compare the fact with a column of the row, each with that column. -/
 def keyIdx : Nat → List Chk → List (Nat × Nat)
   | _, [] => []
@@ -617,6 +613,13 @@ def factKeyF (cs : List Chk) : Form := listF ((keyIdx 0 cs).map fun p => .sel (p
 /-- Whether a fact can pass a leg's test with some row: it has the leg's arity, and every check that reads no row
 holds. -/
 def factOkF (n : Nat) (cs : List Chk) : Form := .comp (testF n (cs.map dropRow)) (.pair (.const (.q [])) (.prim "id"))
+
+/-- A said leg: the facts of the leg's type that can pass its test with some row (factOkF), each paired with every row,
+kept where the test holds, each made the row after. The facts are tested once for the checks that read no row, a
+value or another field of the same fact, so a fact no row can match is paired with none (evF_legPos). -/
+def legPosF (ft : String) (n : Nat) (cs : List Chk) (S : List Src) : Form :=
+  .comp (.alpha (projF S)) (.comp (.filter (testF n cs))
+    (pairs2F (.sel 1) (.comp (.filter (factOkF n cs)) (.comp (rowsF ft) (.sel 2)))))
 
 /-- A denied leg: the rows whose key is no key of a fact of the leg's type that can pass its test. A fact passes the
 test with a row exactly where it can pass it with some row and its key is the row's (chksOk_split), so these are the
@@ -663,36 +666,6 @@ theorem alpha_filtered (proj : Form) (g : List String → List String → Option
     cases hg : g x.1 x.2 with
     | none => simp [List.filter_cons, hg, ih]
     | some w => simp [List.filter_cons, hg, List.mapM_cons, h x (by simp) w hg, ih]
-
-theorem evF_pairs_st (ft : String) (rows : List (List String)) (P : List Fact) :
-    evF (pairs2F (.sel 1) (.comp (rowsF ft) (.sel 2))) (stObj rows P) =
-      some (.q ((rows.flatMap fun r => (ofType P ft).map fun v => (r, v)).map fun x => pr x.1 x.2)) := by
-  rw [pairs2_correct _ _ _ (rows.map row) ((ofType P ft).map row) (by rfl)
-    (by rw [evF_comp, stObj, sel2, Option.bind_some, rows_correct])]
-  simp [List.flatMap_map, List.map_flatMap, pr, Function.comp_def]
-
-theorem evF_legPos (P : List Fact) (B : List Nat) (l : Leg) (rows : List (List String))
-    (hr : ∀ r ∈ rows, r.length = B.length) :
-    evF (legPosF l.ft l.args.length (planLeg B l).1 (planLeg B l).2.2) (stObj rows P) =
-      some (.q ((rows.flatMap fun r => (ofType P l.ft).filterMap
-        (rowMatch l.args.length (planLeg B l).1 (planLeg B l).2.2 r)).map row)) := by
-  let g := fun r v => rowMatch l.args.length (planLeg B l).1 (planLeg B l).2.2 r v
-  have hL : ∀ x ∈ rows.flatMap (fun r => (ofType P l.ft).map fun v => (r, v)), x.1.length = B.length := by
-    intro x hx
-    simp only [List.mem_flatMap, List.mem_map] at hx
-    obtain ⟨r, hr', v, _, rfl⟩ := hx
-    exact hr r hr'
-  rw [legPosF, evF_comp, evF_comp, evF_pairs_st, Option.bind_some,
-    filter_pr _ (fun r v => (g r v).isSome) _ (fun x hx => evF_legTest B l x.1 x.2 (hL x hx)),
-    Option.bind_some, evF_alpha, alpha_filtered (projF (planLeg B l).2.2) g _ (by
-      intro x _ w hw
-      rw [evF_projF]
-      simp only [g, rowMatch] at hw
-      split at hw
-      · rw [hw]; rfl
-      · cases hw)]
-  simp only [Option.map_some, List.filterMap_flatMap, List.filterMap_map]
-  rfl
 
 /-- A fact passes a leg's checks with a row where it passes those that read no row and agrees with the row at every
 position the others name. -/
@@ -893,6 +866,81 @@ theorem evF_legNeg (P : List Fact) (B : List Nat) (l : Leg) (rows : List (List S
     simp only [factOk, hv, decide_true, Bool.true_and, rowKey, factKey, Bool.not_and]
     congr
   · simp [factOk, hv]
+
+/-- The facts of a type that can pass a leg's test with some row, each a row. -/
+theorem evF_factsOk_st (ft : String) (n : Nat) (cs : List Chk) (rows : List (List String)) (P : List Fact)
+    (hn : cs.length = n) (hf : ∀ c ∈ cs, ∀ j, c = .src (.fld j) → j < n) :
+    evF (.comp (.filter (factOkF n cs)) (.comp (rowsF ft) (.sel 2))) (stObj rows P) =
+      some (.q (((ofType P ft).filter (factOk n cs)).map row)) := by
+  rw [evF_comp, evF_comp, stObj, sel2, Option.bind_some, rows_correct, Option.bind_some,
+    evF_filter _ _ (by
+      intro y hy; obtain ⟨v, _, rfl⟩ := List.mem_map.mp hy
+      rw [evF_factOkF _ _ v hn hf]; rfl), List.filter_map]
+  congr 3
+  apply List.filter_congr
+  intro v _
+  simp only [Function.comp_def, evF_factOkF _ _ v hn hf, holds_tv]
+
+/-- Filtering a list by a test every element some map keeps passes leaves what the map keeps. -/
+theorem filterMap_filter_of {α β : Type} (p : α → Bool) (g : α → Option β) :
+    ∀ L : List α, (∀ x ∈ L, (g x).isSome → p x = true) → (L.filter p).filterMap g = L.filterMap g
+  | [], _ => rfl
+  | x :: L, h => by
+    have ih := filterMap_filter_of p g L (fun y hy => h y (List.mem_cons_of_mem _ hy))
+    by_cases hp : p x = true
+    · simp [List.filter_cons, hp, List.filterMap_cons, ih]
+    · have hg : g x = none := by
+        cases hgx : g x with
+        | none => rfl
+        | some _ => exact absurd (h x (by simp) (by simp [hgx])) hp
+      simp [List.filter_cons, hp, List.filterMap_cons, hg, ih]
+
+/-- A fact a row matches can pass the leg's test with some row. -/
+theorem factOk_of_rowMatch (B : List Nat) (l : Leg) (r v : List String) (hr : r.length = B.length)
+    (h : (rowMatch l.args.length (planLeg B l).1 (planLeg B l).2.2 r v).isSome) :
+    factOk l.args.length (planLeg B l).1 v = true := by
+  rw [rowMatch_isSome B l r v hr, chksOk_split r v 0] at h
+  simp only [Bool.and_eq_true, decide_eq_true_eq] at h
+  simp only [factOk, Bool.and_eq_true, decide_eq_true_eq]
+  exact ⟨h.1, h.2.1⟩
+
+/-- A said leg's form joins each row with each fact of its type the row matches: the facts it drops before pairing are
+facts no row matches (factOk_of_rowMatch). -/
+theorem evF_legPos (P : List Fact) (B : List Nat) (l : Leg) (rows : List (List String))
+    (hr : ∀ r ∈ rows, r.length = B.length) :
+    evF (legPosF l.ft l.args.length (planLeg B l).1 (planLeg B l).2.2) (stObj rows P) =
+      some (.q ((rows.flatMap fun r => (ofType P l.ft).filterMap
+        (rowMatch l.args.length (planLeg B l).1 (planLeg B l).2.2 r)).map row)) := by
+  obtain ⟨hsc, _, _⟩ := planLeg_scoped B l
+  have hcs : (planLeg B l).1.length = l.args.length := by simp [planLeg, planArgs_len]
+  have hfld : ∀ c ∈ (planLeg B l).1, ∀ j, c = .src (.fld j) → j < l.args.length :=
+    fun c hc j hj => hsc c hc (.fld j) hj
+  let g := fun r v => rowMatch l.args.length (planLeg B l).1 (planLeg B l).2.2 r v
+  let Q := (ofType P l.ft).filter (factOk l.args.length (planLeg B l).1)
+  have hL : ∀ x ∈ rows.flatMap (fun r => Q.map fun v => (r, v)), x.1.length = B.length := by
+    intro x hx
+    simp only [List.mem_flatMap, List.mem_map] at hx
+    obtain ⟨r, hr', v, _, rfl⟩ := hx
+    exact hr r hr'
+  have hp : evF (pairs2F (.sel 1) (.comp (.filter (factOkF l.args.length (planLeg B l).1))
+      (.comp (rowsF l.ft) (.sel 2)))) (stObj rows P) =
+      some (.q ((rows.flatMap fun r => Q.map fun v => (r, v)).map fun x => pr x.1 x.2)) := by
+    rw [pairs2_correct _ _ _ (rows.map row) (Q.map row) (by rfl) (evF_factsOk_st _ _ _ _ _ hcs hfld)]
+    simp [List.flatMap_map, List.map_flatMap, pr, Function.comp_def]
+  rw [legPosF, evF_comp, evF_comp, hp, Option.bind_some,
+    filter_pr _ (fun r v => (g r v).isSome) _ (fun x hx => evF_legTest B l x.1 x.2 (hL x hx)),
+    Option.bind_some, evF_alpha, alpha_filtered (projF (planLeg B l).2.2) g _ (by
+      intro x _ w hw
+      rw [evF_projF]
+      simp only [g, rowMatch] at hw
+      split at hw
+      · rw [hw]; rfl
+      · cases hw)]
+  simp only [Option.map_some, List.filterMap_flatMap, List.filterMap_map]
+  congr 3
+  apply flatMap_congr'
+  intro r hrm
+  exact filterMap_filter_of _ _ _ (fun v _ h => factOk_of_rowMatch B l r v (hr r hrm) h)
 
 /-! ### The rule's form -/
 
