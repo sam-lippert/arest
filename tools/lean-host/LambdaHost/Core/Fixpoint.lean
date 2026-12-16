@@ -22,6 +22,10 @@ round comes; the iteration as specified appends a round's facts rather than taki
 to the bound carries repeats it does not need: a derived fact once for each way each round derives it, a count that
 multiplies through the joins under a rule that reads what it derives. Closing (Core.Close) adds each derived fact once,
 in the round that first derives it, and is the app's create.
+The stratum's rules, each denied fact type read from the population the stratum started from and kept among its
+candidates, are one rule (roundIn), and the round is Finiteness.ofRule's operator of it from that population on
+(ruleOp, iter_ruleOp): so the paper's reading of a rule as a subset constraint applies to the stratum, whose least
+model is the least population above the start in which the rules, read as subset constraints, have no violation.
 -/
 namespace Core
 open Finiteness
@@ -249,5 +253,64 @@ theorem iterSpec_fixed (R : List Join.JRule) (hok : Join.DeniedFixed R) (P : Lis
     obtain ⟨_, hB1⟩ := iter_stepAt R hok P (n + 1)
     exact hB1 x h1
   exact hA x (hfix x h2)
+
+/-- What a round of the rules derives among P's candidates, each denied fact type read from P: the stratum's rules read
+as one rule. -/
+def roundIn (R : List Join.JRule) (P s : List Fact) : List Fact :=
+  (R.flatMap (Join.derive (freeze R P s))).filter fun x => decide (x ∈ cand R P)
+
+theorem roundIn_monotone (R : List Join.JRule) (P : List Fact) :
+    ∀ s t, Sub s t → Sub (roundIn R P s) (roundIn R P t) := by
+  intro s t h x hx
+  simp only [roundIn, List.mem_filter, List.mem_flatMap, decide_eq_true_eq] at hx ⊢
+  obtain ⟨⟨r, hr, hd⟩, hc⟩ := hx
+  refine ⟨⟨r, hr, Join.derive_mono_denied ?_ ?_ x hd⟩, hc⟩
+  · intro f hf
+    rcases mem_freeze.mp hf with ⟨h1, h2⟩ | h1
+    · exact mem_freeze.mpr (Or.inl ⟨h _ h1, h2⟩)
+    · exact mem_freeze.mpr (Or.inr h1)
+  · intro l hl hn v hv
+    exact mem_freeze.mpr (Or.inr ⟨freeze_denied r hr l hl hn v hv, deniedFT_of hr hl hn⟩)
+
+theorem roundIn_bounded (R : List Join.JRule) (P : List Fact) : ∀ s, Sub (roundIn R P s) (cand R P) := by
+  intro s x hx
+  simp only [roundIn, List.mem_filter, decide_eq_true_eq] at hx
+  exact hx.2
+
+/-- The stratum's rules as Finiteness's operator of one rule over P's candidates. -/
+def ruleOp (R : List Join.JRule) (P : List Fact) : Operator (cand R P) :=
+  ofRule (cand R P) (roundIn R P) (roundIn_monotone R P) (roundIn_bounded R P)
+
+/-- Among P's candidates the rule's operator is the round. -/
+theorem ruleOp_stepAt (R : List Join.JRule) (P s : List Fact) (h : Sub s (cand R P)) :
+    (ruleOp R P).F s = stepAt R P s := by
+  show s ++ roundIn R P s = s ++ R.flatMap (Join.derive (freeze R P s))
+  congr 1
+  unfold roundIn
+  exact List.filter_eq_self.mpr fun x hx =>
+    decide_eq_true (stepAt_bounded R P s h x (List.mem_append_right _ hx))
+
+/-- From P on, the rule's operator takes the round's steps. -/
+theorem iter_ruleOp (R : List Join.JRule) (P : List Fact) : ∀ n, iter (ruleOp R P).F n P = iter (stepAt R P) n P
+  | 0 => rfl
+  | n + 1 => by
+    show (ruleOp R P).F (iter (ruleOp R P).F n P) = stepAt R P (iter (stepAt R P) n P)
+    rw [iter_ruleOp R P n]
+    exact ruleOp_stepAt R P _ (iter_sub_U (stepAtOp R P) (sub_cand R P) n)
+
+/-- The rule's least model above P is the round's. -/
+theorem lfp_ruleOp (R : List Join.JRule) (P : List Fact) : lfp (ruleOp R P) P = lfp (stepAtOp R P) P :=
+  iter_ruleOp R P _
+
+/-- Two populations that hold the same facts violate the rules, read as subset constraints, alike. -/
+theorem roundIn_same {R : List Join.JRule} {P A B : List Fact} (h : ∀ x, x ∈ A ↔ x ∈ B)
+    (hA : subsetViolations (roundIn R P) A = []) : subsetViolations (roundIn R P) B = [] := by
+  have hf := (fixed_iff_no_violations (cand R P) (roundIn R P) (roundIn_monotone R P) (roundIn_bounded R P) A).mpr hA
+  apply (fixed_iff_no_violations (cand R P) (roundIn R P) (roundIn_monotone R P) (roundIn_bounded R P) B).mp
+  intro x hx
+  change x ∈ B ++ roundIn R P B at hx
+  rcases List.mem_append.mp hx with hx | hx
+  · exact hx
+  · exact (h x).mp (hf x (List.mem_append_right _ (roundIn_monotone R P B A (fun y hy => (h y).mpr hy) x hx)))
 
 end Core

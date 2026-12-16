@@ -808,13 +808,21 @@ def ReadingsCanonical (Sg : Segmenter) : Prop :=
 type holding what S's description holds, and S is well formed, its rules, tests and aggregates listing their said legs
 first and each test's said legs binding every variable its consequent or a comparison reads (JoinsWF); and the
 description of every well-formed schema of such joins whose rules and aggregates are stratified is accepted as that
-schema, so no app of such a schema is out of reach of facts.
+schema, so no app of such a schema is out of reach of facts. The metaschema is facts too, and describes itself
+(Core.Seed, over the seed's metaschema of fact types, roles, players, positions and uniqueness constraints): describing
+the schema read off its description gives the description (seed_fixed), and the description satisfies the metaschema's
+own uniqueness constraints, each applied by ρ, which applies a sequence by the paper's eq. (1), Backus's metacomposition
+(seed_valid, rho_meta).
 -/
 def SchemaIsFacts : Prop :=
   (∀ (Q : List Fact) (S : CSchema), readC? Q = some S →
     (∀ f ∈ Q, f.1 ∈ metaFTs) ∧ (∀ ft ∈ metaFTs, (ofType Q ft).Perm (ofType (describeC S) ft)) ∧ WF S ∧
       JoinsWF S) ∧
-  ∀ S : CSchema, WF S → JoinsWF S → stratB S.lv = true → readC? (describeC S) = some S
+  (∀ S : CSchema, WF S → JoinsWF S → stratB S.lv = true → readC? (describeC S) = some S) ∧
+  Core.describe (Core.reflect Core.seed) = Core.seed ∧
+  Core.validate Core.metaSchema Core.seed = Core.metaSchema.ucs.map (fun _ => some (.q [])) ∧
+  ∀ (d : Core.D) (n : String) (rest : List Obj) (y : Obj),
+    Core.rho d (.q (.a n :: rest)) y = Core.rho d (.a n) (.q [.q (.a n :: rest), y])
 
 /-- Corollary 1 (The graph hypotheses are queries). The rules compare values, a total operation, and introduce none:
 closing them stratum by stratum stays among Lemma 1's candidates, the population's facts and each rule's head over as
@@ -1149,17 +1157,28 @@ is and that holds, of each fact type a rule of the stratum denies, only P's fact
 from P's facts on (rounds), a round adds nothing to it. Closing the stratum, rounds until one adds nothing (closeSpec),
 is above P, a round adds nothing to it, it lies below every such set, and it holds, of each fact type a rule of the
 stratum denies, only P's facts, so it is one of those sets itself and the least; from the bound on, it holds exactly the
-facts the rounds derive. The strata closed in order (stratSpec, each stratum closing what the one before it leaves) are
-above P, a round of all the rules adds nothing to them, and they lie below every set above P that a round leaves as it
-is and that holds, of each fact type a rule denies, no fact they lack: Lemma 1's stratified least model of the rules
-above P. An aggregate stands in the strata as a rule that denies each leg of its join (CSchema.lv), so it lies above
-every fact type it folds: the strata with their aggregates are in order, each stratum's rules and aggregates reading no
-fact type a later stratum derives and its aggregates none its own rules derive (strataA, StrataAOK), and every rule and
-aggregate is in one. Closing them in order, each stratum adding its aggregates' facts over what the strata below it
-closed and then closing its rules (modelSpec), is above P, a round of the rules adds nothing to it, and it holds each
-aggregate's facts over it; where the rules and aggregates derive pairs of some fact types and P's facts of them are
-pairs, so are its; and with no aggregate it is the stratified least model of the rules. An aggregate's fact holds the
-value its fold computes, which P need not hold, so Lemma 1's candidates bound only a schema with no aggregate. -/
+facts the rounds derive. That is Lemma 1 itself, of the stratum's round read as its operator over the candidates
+(stepAtOp: a round that reads each denied fact type from P, inflationary, monotone, and kept among the candidates): the
+closure is, as a set, the operator's least fixed point above P (Finiteness.lfp, by Finiteness.lfp_spec), which |U|
+iterations reach as each round that adds a fact adds a candidate; the operator adds nothing to it, and it lies below
+every set above P the operator adds nothing to. The rounds are fixed from the bound on by the same count
+(iterSpec_fixed). The closure stays among the candidates (closeSpec_cand), which is why |U| rounds bound it, and it is P
+followed by the facts it derives (closeN_prefix). Read as one rule over the candidates, each denied fact type read from
+P (roundIn), the stratum's rules are also subset constraints, the paper's one sentence read two ways: the closure
+violates none of them, and it lies below every population above P that violates none (Finiteness.lfp_satisfies_subset
+and lfp_least_satisfying, over ruleOp, Finiteness.ofRule's operator of that rule, which takes the round's steps from P
+on). The strata closed in order (stratSpec, each stratum closing what the one before it leaves) are above P, a round of
+all the rules adds nothing to them, and they lie below every set above P that a round leaves as it is and that holds, of
+each fact type a rule denies, no fact they lack: Lemma 1's stratified least model of the rules above P. Each fact they
+hold is P's or of a fact type some rule derives (stratSpec_heads). An aggregate stands in the strata as a rule that
+denies each leg of its join (CSchema.lv), so it lies above every fact type it folds: the strata with their aggregates
+are in order, each stratum's rules and aggregates reading no fact type a later stratum derives and its aggregates none
+its own rules derive (strataA, StrataAOK), and every rule and aggregate is in one. Closing them in order, each stratum
+adding its aggregates' facts over what the strata below it closed and then closing its rules (modelSpec), is above P, a
+round of the rules adds nothing to it, and it holds each aggregate's facts over it; where the rules and aggregates
+derive pairs of some fact types and P's facts of them are pairs, so are its; and with no aggregate it is the stratified
+least model of the rules. An aggregate's fact holds the value its fold computes, which P need not hold, so Lemma 1's
+candidates bound only a schema with no aggregate. -/
 def DerivationFinite (S : CSchema) : Prop :=
   StrataOK (strata S.rules) ∧ (∀ r, r ∈ S.rules ↔ ∃ Rk ∈ strata S.rules, r ∈ Rk) ∧
   StrataAOK (strataA S) ∧ (∀ r, r ∈ S.rules ↔ ∃ p ∈ strataA S, r ∈ p.1) ∧
@@ -1177,8 +1196,16 @@ def DerivationFinite (S : CSchema) : Prop :=
       (∀ Q, Finiteness.Sub P Q → Join.DeniedIn Rk P Q → Finiteness.Sub (stepSpec Rk Q) Q →
         Finiteness.Sub (closeSpec Rk P) Q) ∧
       Join.DeniedIn Rk P (closeSpec Rk P) ∧
-      ∀ n, rounds Rk P ≤ n → Same (closeSpec Rk P) (iterSpec Rk n P)) ∧
+      (∀ n, rounds Rk P ≤ n → Same (closeSpec Rk P) (iterSpec Rk n P)) ∧
+      Same (closeSpec Rk P) (Finiteness.lfp (stepAtOp Rk P) P) ∧
+      Finiteness.Fixed (stepAtOp Rk P) (closeSpec Rk P) ∧
+      (∀ Q, Finiteness.Sub P Q → Finiteness.Fixed (stepAtOp Rk P) Q → Finiteness.Sub (closeSpec Rk P) Q) ∧
+      Finiteness.Sub (closeSpec Rk P) (cand Rk P) ∧ (∃ B, closeSpec Rk P = P ++ B) ∧
+      Finiteness.subsetViolations (roundIn Rk P) (closeSpec Rk P) = [] ∧
+      ∀ Q, Finiteness.Sub P Q → Finiteness.subsetViolations (roundIn Rk P) Q = [] →
+        Finiteness.Sub (closeSpec Rk P) Q) ∧
     stratSpec S.rules P = closeStrata (strata S.rules) P ∧
+    (∀ x ∈ stratSpec S.rules P, x ∈ P ∨ ∃ r ∈ S.rules, x.1 = r.head) ∧
     Finiteness.Sub P (stratSpec S.rules P) ∧
     Finiteness.Sub (stepSpec S.rules (stratSpec S.rules P)) (stratSpec S.rules P) ∧
     (∀ Q, Finiteness.Sub P Q → Join.DeniedIn S.rules (stratSpec S.rules P) Q → Finiteness.Sub (stepSpec S.rules Q) Q →
@@ -1243,7 +1270,9 @@ here. The live step for an event of a fact type and an entity of a type the mach
 (moveSpec, as the engine's write stores it beside what the app's create commits, store:step_put), where the statuses the
 population stores are a fact type of their own. A move reads one population, as the proof's step reads D, frozen
 throughout: the entity's status after it is its status after the command of Admissibility's model that Theorem 2's links
-are stated against, wherever that command commits (move_command, through Admissibility.create_step); every other
+are stated against, wherever that command commits (move_command, through Admissibility.create_step), and a command
+whose caller is not authorized for the event's label does not commit and leaves the entities the population holds as
+they were (Admissibility.unauthorized_is_refused, Theorem 1's commit rule for the command); every other
 entity's status is as it was, and so are the transitions. For an entity the population holds, events moved in the order
 they arrive, each move reading what the moves before it leave, take it from its status to the live machine's state over
 them (moves_live), the status the commands entered one per event give it where the caller is authorized for each event's
@@ -1265,6 +1294,9 @@ def SingleTransition : Prop :=
     (∀ l e c : String, (Admissibility.create (admSchema N du D) (admPop N D) ⟨l, e, c⟩).commits = true →
       (admPop N (moveSpec N D l e)).status e =
         (Admissibility.create (admSchema N du D) (admPop N D) ⟨l, e, c⟩).after.status e) ∧
+    (∀ l e c : String, Admissibility.authorized (admSchema N du D) (admPop N D) c l = false →
+      (Admissibility.create (admSchema N du D) (admPop N D) ⟨l, e, c⟩).commits = false ∧
+        (Admissibility.create (admSchema N du D) (admPop N D) ⟨l, e, c⟩).after.holds = (admPop N D).holds) ∧
     (∀ l e e' : String, e' ≠ e → (admPop N (moveSpec N D l e)).status e' = (admPop N D).status e') ∧
     (∀ l e : String, admSchema N du (moveSpec N D l e) = admSchema N du D) ∧
     (∀ (e s0 : String) (E : List Admissibility.Event), e ∈ (admPop N D).holds → (admPop N D).status e = some s0 →
@@ -1285,11 +1317,15 @@ the population after n rounds of the rules, each uniqueness and mandatory violat
 join answers, and the caller's links, which are the representation's navigation: where the caller may read, the fact
 types of the facts that mention the entity; the transition links are TransitionControls') is the mu's answer for one
 form of the schema, n, the entity and the caller, the same form over every population whose facts of the designation
-fact type and of each fact type the schema's uniqueness and mandatory constraints are over are pairs (reprFTs); and the
-facts each rule derives are the mu's answer for the rule's form over every population. -/
+fact type and of each fact type the schema's uniqueness and mandatory constraints are over are pairs (reprFTs); so, as
+the paper states it, for each n, entity and caller there is a form whose application to every such population is the
+representation (derivability_exists); and the facts each rule derives are the mu's answer for the rule's form over
+every population. -/
 def RepresentationDerived (reg : Reg) (S : CSchema) : Prop :=
   (∀ (n : Nat) (e c : String) (M : List Fact), BinOn S.reprFTs M →
     Den dedupTable reg (reprF S n e c).toV (popObj M).toV = some (reprSpec S n e c M).toV) ∧
+  (∀ (n : Nat) (e c : String), ∃ f : Form, ∀ M : List Fact, BinOn S.reprFTs M →
+    Den dedupTable reg f.toV (popObj M).toV = some (reprSpec S n e c M).toV) ∧
   ∀ r ∈ S.rules, ∀ M : List Fact,
     Den dedupTable reg (JoinForm.compileJR r).toV (popObj M).toV = some (Obj.q ((Join.derive M r).map Fact.obj)).toV
 
@@ -1297,7 +1333,9 @@ def RepresentationDerived (reg : Reg) (S : CSchema) : Prop :=
 authorization is a rule: what it derives is exactly its consequent under each assignment that satisfies its legs and its
 comparisons, where every leg is said and every variable of the consequent and of a comparison occurs in a leg
 (Join.Positive, Join.Safe), and lies within a round's facts. Who may read is facts: a caller who may not read has no
-link; where the population designates no authorization fact type every caller has every mentioning fact's type as a
+link (the fact types among a caller's links for an entity are exactly those of the facts that mention it, where the
+caller may read: linksSpec_mem); where the population designates no authorization fact type every caller has every
+mentioning fact's type as a
 link; the engine, which reads the first designation, reads who may read and the grants as these do where every
 designation designates what the first does, and the grants as the same list where there is at most one; and where no
 rule or aggregate derives the designation fact type or a fact type the population designates (GrantsAsserted), closing
@@ -1318,6 +1356,8 @@ def PolicyRepresentable (reg : Reg) (S : CSchema) : Prop :=
         f = (r.head, r.out.map (Join.ev σ))) ∧
     Finiteness.Sub (Join.derive M r) (stepSpec S.rules M)) ∧
   (∀ (c : String) (M : List Fact) (e : String), mayRead c M = false → linksSpec c M e = []) ∧
+  (∀ (c : String) (M : List Fact) (e t : String),
+    t ∈ linksSpec c M e ↔ mayRead c M = true ∧ ∃ vs, (t, vs) ∈ M ∧ e ∈ vs) ∧
   (∀ (c : String) (M : List Fact) (e : String), designRows M = [] →
     linksSpec c M e = (mentioning M e).map (·.1)) ∧
   (∀ M : List Fact, OneDesign M →
@@ -1357,15 +1397,25 @@ def SubscriptionRepresented (reg : Reg) (S : CSchema) : Prop :=
 the app's step at a tenant is the mu's create over the population the tenant's FILE cell holds and the input
 (tenantCreate). After the step, every cell on a path that diverges from the tenant's is as it was, at any depth: a
 sibling tenant, its sub-tenants and the parent's other cells; so is every cell of the tenant's own store but FILE, its
-sub-tenants among them; and what the tenant's store holds depends on that store alone. Those three hold by where the
-step writes, whatever the schema and the registered functions. And the step is Definition 5's create, Theorem 1 at the
-tenant: where FILE holds a population whose facts and the input's, of each fact type the schema's mandatory constraints
-read, are pairs, each fact type a uniqueness constraint spans holds fewer than 2^63 - 1 facts of the model of their
-entered facts and each aggregate's fold answers, the step stores that model in FILE where it validates and leaves the
-store as it was where it does not, D[FILE ↦ P''] and D. -/
+sub-tenants among them; and what the tenant's store holds depends on that store alone. As the paper states it, of
+sibling tenant cells: the step at a top-level tenant leaves every cell of a sibling's store as it was, and the
+containment recurses, so the step at a sub-tenant leaves every cell of a sibling sub-tenant of the same parent as it
+was; and what any expression reads relative to a tenant's store, at any path below it, depends on that store alone, so
+no read relative to it sees a sibling's cell (Tenancy.tenant_read). Those hold by where the step writes, whatever the
+schema and the registered functions. And the step is Definition 5's create, Theorem 1 at the tenant: where FILE holds a
+population whose facts and the input's, of each fact type the schema's mandatory constraints read, are pairs, each fact
+type a uniqueness constraint spans holds fewer than 2^63 - 1 facts of the model of their entered facts and each
+aggregate's fold answers, the step stores that model in FILE where it validates and leaves the store as it was where it
+does not, D[FILE ↦ P''] and D. -/
 def TenantIsolated (reg : Reg) (S : CSchema) : Prop :=
   ∀ (root : Tenancy.Val) (t : List String) (I : List Fact),
     (∀ q, Tenancy.Diverge t q → Tenancy.fetch (tenantCreate reg S root t I) q = Tenancy.fetch root q) ∧
+    (∀ a b q, t = [a] → a ≠ b →
+      Tenancy.fetch (tenantCreate reg S root t I) (b :: q) = Tenancy.fetch root (b :: q)) ∧
+    (∀ pre x y q, t = pre ++ [x] → x ≠ y →
+      Tenancy.fetch (tenantCreate reg S root t I) (pre ++ y :: q) = Tenancy.fetch root (pre ++ y :: q)) ∧
+    (∀ root' rel, Tenancy.fetch root t = Tenancy.fetch root' t →
+      Tenancy.fetch root (t ++ rel) = Tenancy.fetch root' (t ++ rel)) ∧
     (∀ c rest, c ≠ fileCell →
       Tenancy.fetch (tenantCreate reg S root t I) (t ++ c :: rest) = Tenancy.fetch root (t ++ c :: rest)) ∧
     (∀ root', Tenancy.fetch root t = Tenancy.fetch root' t →
@@ -1387,7 +1437,9 @@ of its groups (answersSpec): those two conjuncts are Theorem 1's (StateTransfer)
 the empty table, and with the first they give it at every table, so no registered function bears on what the mu answers
 of them. Definition 10 has a compiled definition total where the base operations it depends on are total, and the mu's
 integers stop at 2^63 - 1, as each host's do: so the base operation dedup, lambda/base's theta:dedup, answers nothing on
-a list of 2^63 - 1 members or more under any registered functions (Den_dedup_over). Create and validation apply it, so
+a list of 2^63 - 1 members or more under any registered functions (Den_dedup_over), while on every shorter list it
+answers the core's dedup (dedup_lambda); and no table that defines theta:dedup as lambda/base does answers the core's
+dedup at every length (not_dedup_unbounded), so the bound is the mu's on every host. Create and validation apply it, so
 they are stated where VerdictsFit holds, and so is this corollary of them; that they answer nothing past the bound, as
 their forms apply dedup strictly, is not stated, only that theta:dedup does. Definition 10's origin field is not
 modeled: in the mu a registration lies outside DEFS, so the restriction of DEFS to its registered definitions
@@ -1400,6 +1452,10 @@ def HostBoundary (S : CSchema) : Prop :=
     Den dedupTable (fun _ => none) (createWV S) (Obj.q [popObj P, popObj I]).toV = some (createWSpec S P I).toV) ∧
   (∀ P : List Fact, BinOn S.binFTs P → VerdictsFit S P →
     Den dedupTable (fun _ => none) (validF S).toV (popObj P).toV = some (tv (validSpec S P)).toV) ∧
+  (∀ (reg : Reg) (xs : List Obj), xs.length < 2 ^ 63 - 1 →
+    Den dedupTable reg (.s "theta:dedup") (Obj.q xs).toV = some (Obj.q (dedupL xs)).toV) ∧
+  (∀ (defs : Defs) (reg : Reg), DedupDefs defs →
+    ¬ ∀ xs : List Obj, Den defs reg (.s "theta:dedup") (Obj.q xs).toV = some (Obj.q (dedupL xs)).toV) ∧
   ∀ (reg : Reg) (xs : List Obj), 2 ^ 63 - 1 ≤ xs.length →
     Den dedupTable reg (.s "theta:dedup") (Obj.q xs).toV = none
 
@@ -1409,12 +1465,30 @@ create wherever VerdictsFit holds of the closed population and each aggregate's 
 budget and depth on, every run
 answers it in the same number of steps, and no run, whatever its budget and depth, answers another value. Steps.evB is
 the mu with a budget of steps and a depth, the evaluator Platform.evalSteps runs with AREST_STEPS, over a count in place
-of its IO.Ref and with registrations taken as effect-free. No budget is given here as a function of the population;
-that the other hosts' runners answer as this one does is held by the generated tests, not proved. -/
+of its IO.Ref and with registrations taken as effect-free. The counting mu takes create the same number of steps, to
+the same answer, at every fuel at which it answers (Steps.steps_unique). Where the schema has no aggregate and no rule
+derives a fact type a rule denies, VerdictsFit holds of the model of every population whose facts and Lemma 1's
+candidates over it number fewer than 2^63 - 1 together (verdictsFit_close), so that hypothesis asks only that the
+population be within the mu's integers; create's answer is computed by any number of rounds after which a round adds
+nothing, so a host may stop at the first such round (createWSpec_eq); and with no aggregate, create as lambda is the
+rules' strata closed in order over the entered facts of the population and the input, paired with the population, then
+committed (createWV_nil). No budget is given here as a function of the population; that the other hosts' runners answer
+as this one does is held by the generated tests, not proved. -/
 def CreateRuns (reg : Reg) (S : CSchema) : Prop :=
-  ∀ (P I : List Fact), BinOn S.binFTs (P ++ I) → VerdictsFit S (modelSpec S (entered S.lv (P ++ I))) →
+  (∀ (P I : List Fact), BinOn S.binFTs (P ++ I) → VerdictsFit S (modelSpec S (entered S.lv (P ++ I))) →
     answersSpec S (entered S.lv (P ++ I)) = true →
-    Steps.Runs dedupTable reg (createWV S) (Obj.q [popObj P, popObj I]).toV (createWSpec S P I).toV
+    Steps.Runs dedupTable reg (createWV S) (Obj.q [popObj P, popObj I]).toV (createWSpec S P I).toV ∧
+    ∀ (n n' k k' : Nat) (v v' : V),
+      Steps.run dedupTable reg n (createWV S) (Obj.q [popObj P, popObj I]).toV = .ok (v, k) →
+      Steps.run dedupTable reg n' (createWV S) (Obj.q [popObj P, popObj I]).toV = .ok (v', k') → v = v' ∧ k = k') ∧
+  (S.aggs = [] → Join.DeniedFixed S.rules → ∀ P : List Fact, P.length + rounds S.rules P < 2 ^ 63 - 1 →
+    VerdictsFit S (modelSpec S P)) ∧
+  (S.aggs = [] → Join.DeniedFixed S.rules → ∀ (P I : List Fact) (k : Nat),
+    (newSpec S.rules (closeN S.rules k (entered S.rules (P ++ I)))).isEmpty = true →
+    createWSpec S P I = let C := closeN S.rules k (entered S.rules (P ++ I))
+      if validSpec S C then .q [popObj C, T] else .q [popObj P, F]) ∧
+  (S.aggs = [] → createWV S = form "COMP" [(commitF S).toV,
+    form "CONS" [form "COMP" [closeStrataV (strata S.rules), (inF S.rules).toV], (Form.sel 1).toV]])
 
 /-- Beside the paper's results: what a uniqueness constraint's forms cost, at any arity. Each uniqueness constraint's
 verdict over a population P takes 17 + 5|P| + cN + (1 + 4k)M applications of the core's forms in Core.Cost's count,
@@ -1434,6 +1508,32 @@ def VerdictCost (S : CSchema) : Prop :=
     (evC (ucViolF u.1 u.2) (popObj P)).map Prod.snd = some (19 + 10 * P.length +
       2 * (if u.2 = [] then 1 else 6) * (ofType P u.1).length + (ofType (keep u.1 u.2 P) u.1).length +
         (3 + 12 * u.2.length) * (ofType (keep u.1 u.2 P) u.1).length ^ 2)
+
+/-- Beside the paper's results: a uniqueness constraint over its fact type's relation, as the store holds each fact
+type, Codd's relation and RMAP's table. Over the relation of a population's facts of its fact type, each holding every
+position it spans and fewer than 2^63 - 1 of them, lambda's mu answers whether the constraint holds of them
+(compileUCr_lambda), in 11 + M applications for a key of one role and 11 + (1 + 4k)M for k roles, M the relation's facts
+without repeats (compileUCr_cost); a write of one fact that holds every spanned position, to a relation the constraint
+holds of, is answered under the mu by whether the relation with the fact added still satisfies it (incUC_mu), in 7
+applications where the relation holds the fact and 14 + keyCost otherwise, whatever the size of the relation
+(incUC_cost); and the key index both read is the key form applied to each fact (keyIndex_eq), so one index serves the
+verdict and every write's check. Each count is besides the dedups, lengths and member lookups, which are the host's. -/
+def RelationChecks (reg : Reg) (S : CSchema) : Prop :=
+  ∀ u ∈ S.ucs,
+    (∀ P : List Fact, (∀ r ∈ ofType P u.1, ∀ k ∈ u.2, k < r.length) → (ofType P u.1).length < 2 ^ 63 - 1 →
+      Den dedupTable reg (compileUCr u.2).toV (relObj (ofType P u.1)).toV =
+        some (tv (ucSpec P u.1 u.2).isEmpty).toV) ∧
+    (∀ R : List (List String), (∀ r ∈ R, ∀ k ∈ u.2, k < r.length) →
+      (evC (compileUCr u.2) (relObj R)).map Prod.snd = some (11 + keyCost u.2 * (ddS R).length) ∧
+        evF (.alpha (keyForm u.2)) (relObj R) = some (keyIndex u.2 R)) ∧
+    ∀ (x : List String) (R : List (List String)), InjOn (key u.2) R → (∀ k ∈ u.2, k < x.length) →
+      (∃ b, Den dedupTable reg (incUC u.2).toV (incObj u.2 x R).toV = some (tv b).toV ∧
+        (b = true ↔ InjOn (key u.2) (x :: R))) ∧
+      (evC (incUC u.2) (incObj u.2 x R)).map Prod.snd = some (if x ∈ R then 7 else 14 + keyCost u.2)
+
+theorem relationChecks (reg : Reg) (S : CSchema) : RelationChecks reg S := fun u _ =>
+  ⟨fun P h hR => compileUCr_lambda reg P u.1 u.2 h hR, fun R h => ⟨compileUCr_cost u.2 R h, keyIndex_eq u.2 R h⟩,
+    fun x R h hx => ⟨incUC_mu dedupTable_defs.toCoreDefs u.2 x R h hx, incUC_cost u.2 x R hx⟩⟩
 
 /-- **Definition 6 (Violation), its deontic reading.** Each sentence `It is obligatory that` and a constraint's sentence
 says gives the deontic schema the constraint the sentence said alone gives the schema, over the same declarations, and
@@ -1466,7 +1566,11 @@ theorem deonticWarns (reg : Reg) : DeonticWarns reg := fun objs =>
 a RESET as 14.3.1 says, where the mu's meaning of SYSTEM:x under D is a pair <o, d>, the output o and the next state d,
 and where it is anything else, the error output and D as it was; the runner's step at any fuel, where it answers a pair,
 answers the system's. <RESET, y> is a normal input y where SYSTEM is defined and puts y first in D where it is not
-(14.3.2). DEFS answers D where no cell of D is so named (14.3.3). -/
+(14.3.2), and where SYSTEM is not defined, <RESET, <CELL, SYSTEM, s>> defines it: the next state's SYSTEM cell holds s
+and SYSTEM:x means s:x there, while an ordinary input, where no registration of the host's is named SYSTEM, means ⊥, so
+the output is the error and the state is as it was. The runner at a fuel at which SYSTEM:x answers nothing answers the
+error output and D as it was. DEFS answers D where no cell of D is so named (14.3.3); none of the mu's primitives is
+named SYSTEM or DEFS, so each is resolved through the state. -/
 def SystemRules (reg : Reg) : Prop :=
   (∀ D x, AST.resetOf? x = none → AST.step reg D x = AST.transit reg D x) ∧
   (∀ D x o d, AST.sysAt reg D x = some (.q #[o, d]) → AST.transit reg D x = (o, d)) ∧
@@ -1475,26 +1579,54 @@ def SystemRules (reg : Reg) : Prop :=
   (∀ D y, AST.sysDefined D = true → AST.step reg D (.q #[.s "RESET", y]) = AST.transit reg D y) ∧
   (∀ a y, AST.sysDefined (.q a) = false →
     AST.step reg (.q a) (.q #[.s "RESET", y]) = (AST.resetOut, .q (#[y] ++ a))) ∧
+  (∀ (a : Array V) (s : V), AST.sysDefined (.q a) = false →
+    let D' := (AST.step reg (.q a) (.q #[.s "RESET", AST.cell "SYSTEM" s])).2
+    AST.fetch "SYSTEM" (AST.cellsIn D') = some s ∧
+      ∀ x, AST.sysAt reg D' x = Den (AST.defsAt D') (AST.withDefs D' reg) s x) ∧
+  (∀ D x, AST.sysDefined D = false → reg "SYSTEM" = none → AST.resetOf? x = none →
+    AST.step reg D x = (AST.errorOut, D)) ∧
+  (∀ n D x, AST.sysAtFuel reg n D x = none → AST.transitAt reg n D x = (AST.errorOut, D)) ∧
+  (∀ x, Mu.prim "SYSTEM" x = none ∧ Mu.prim "DEFS" x = none) ∧
   ∀ D x, AST.fetch "DEFS" (AST.cellsIn D) = none →
     Den (AST.defsAt D) (AST.withDefs D reg) (.s "DEFS") x = some D
 
 theorem systemRules (reg : Reg) : SystemRules reg :=
   ⟨fun _ _ h => AST.step_input h, fun _ _ _ _ h => AST.transit_pair h, fun _ _ h => AST.transit_error h,
     fun _ _ _ _ h => AST.transitAt_le h, fun _ y h => AST.step_reset_defined h y,
-    fun _ y h => AST.step_reset_undefined h y, fun _ x h => AST.Den_defs h x⟩
+    fun _ y h => AST.step_reset_undefined h y, fun _ s h => AST.reset_defines h s,
+    fun _ _ hs hr hx => AST.step_undefined hs hr hx, fun _ _ _ h => AST.transitAt_out h,
+    fun x => ⟨AST.prim_system x, AST.prim_defs x⟩, fun _ x h => AST.Den_defs h x⟩
 
 /-- Backus's algebra of programs holds of every app's program. Over the definitions the state of a running app holds,
 the core's table and the app's accessors and check (AST.Runs), the identities of Backus's 12.2 hold, as does the
 expansion of a recursive definition into its infinite expansion (12.4 to 12.6), and lambda's mu departs from Backus's in
 two places alone, its condition taking any answer but T to the else branch and its construction of no members being the
-constant <> (Algebra.AlgebraHolds); so the app's programs may be transformed by his identities. -/
+constant <> (Algebra.AlgebraHolds); so the app's programs may be transformed by his identities. The meaning they are
+stated in, Den, is the limit of the runners' own evaluator: at fuel n, den is Mu.ev over Except with an error read as ⊥
+(den_is_ev), the pure mu where nothing is registered (den_is_evPure), and nothing at fuel 0 (den_zero); two fuels that
+answer answer alike (den_unique), so the limit is well defined, and Den answers nothing exactly where every fuel answers
+nothing (Den_eq_none). Its one mechanism is the paper's eq. (1), metacomposition: a form headed by a defined atom means
+that atom's meaning at the pair of the form and the operand (Den_meta). -/
 def ProgramsAlgebra (reg : Reg) : Prop :=
-  ∀ (S : CSchema) (fts : List FactType) (l : List V), AST.Runs S fts l → AlgebraHolds (AST.defsOf l) reg
+  (∀ (S : CSchema) (fts : List FactType) (l : List V), AST.Runs S fts l → AlgebraHolds (AST.defsOf l) reg) ∧
+  (∀ (defs : Defs) (h : String) (args : List V) (x : V), defs.contains h = true →
+    Den defs reg (form h args) x = Den defs reg (.s h) (.q #[form h args, x])) ∧
+  (∀ (defs : Defs) (n : Nat) (f x : V),
+    den defs reg n f x = (ev (m := Except String) defs reg (pure ()) n f x).toOption) ∧
+  (∀ (defs : Defs) (n : Nat) (f x : V), den defs (fun _ => none) n f x = (evPure defs n f x).toOption) ∧
+  (∀ (defs : Defs) (f x : V), den defs reg 0 f x = none) ∧
+  (∀ (defs : Defs) (n m : Nat) (f x v w : V), den defs reg n f x = some v → den defs reg m f x = some w → v = w) ∧
+  ∀ (defs : Defs) (f x : V), Den defs reg f x = none ↔ ∀ n, den defs reg n f x = none
 
-theorem programsAlgebra (reg : Reg) : ProgramsAlgebra reg := fun _ _ _ hl =>
-  algebraHolds reg hl.dedupDefs.base hl.dedupDefs.insert hl.dedupDefs.and hl.dedupDefs.not
+theorem programsAlgebra (reg : Reg) : ProgramsAlgebra reg :=
+  ⟨fun _ _ _ hl => algebraHolds reg hl.dedupDefs.base hl.dedupDefs.insert hl.dedupDefs.and hl.dedupDefs.not,
+    fun defs _ args x hh => Den_meta defs reg hh args x, fun defs n f x => den_is_ev defs reg n f x,
+    fun defs n f x => den_is_evPure defs n f x, fun defs f x => den_zero defs reg f x,
+    fun defs _ _ _ _ _ _ hv hw => den_unique defs reg hv hw, fun defs _ _ => Den_eq_none defs reg⟩
 
-/-- Definition 1, the app as an AST system (Core.AST), over any fact types fts (Core.FactTypes). For every population P,
+/-- Definition 1, the app as an AST system (Core.AST), over any fact types fts (Core.FactTypes). The pairs hypotheses
+the paper's results take are typing: a population, rules and aggregates whose facts of the fact types of B are pairs are
+typed on the signature that declares each fact type of B binary, and only those are (binSig). For every population P,
 RESETs of the app's cells from the empty state, SYSTEM last, leave a state that runs the app of S over fts (AST.Runs)
 with FILE holding P and FACTTYPES the fact types, each an FFP object of the state. At a state that runs the app, an
 input not typed on fts is refused: the output is the error and the state is as it was. Where fts declares binary the
@@ -1503,11 +1635,14 @@ fact type's arity, at a state that runs the app with FILE holding a typed popula
 meet Theorem 1's hypotheses, is a step whose output is create's verdict and whose next state has FILE holding the
 population create commits, typed, every other cell as it was, and runs the app again. A tenant, a cell t of a state
 holding a whole state that runs the app, with its own definitions and fact types, steps by its own state alone: the
-output is its state's, the next state its state's stored at t, and every other cell is as it was (Proposition 4). An
-extension to any schema S' over any fact types fts' stores S''s system program in SYSTEM and fts' in FACTTYPES, every
-other cell as it was, and the state runs the extended app (Corollary 6: it changes a definition and the schema's fact
-types alone). -/
+output is its state's, the next state its state's stored at t, and every other cell is as it was; and at any state, what
+a tenant's step outputs and stores at t depends on the cell t alone (Proposition 4). An extension to any schema S' over
+any fact types fts' stores S''s system program in SYSTEM and fts' in FACTTYPES, every other cell as it was, and the
+state runs the extended app (Corollary 6: it changes a definition and the schema's fact types alone). -/
 def ASTSystem (reg : Reg) (S : CSchema) : Prop :=
+  (∀ (B : List String) (P : List Fact), BinOn B P ↔ TypedOn (binSig B) P) ∧
+  (∀ (B : List String) (R : List Join.JRule), RulesOn B R ↔ RulesTyped (binSig B) R) ∧
+  (∀ (B : List String) (A : List Agg.ARule), AggsOn B A ↔ AggsTyped (binSig B) A) ∧
   ∀ fts : List FactType,
   (∀ P, AST.load reg (.q #[]) (AST.bootCells S fts P) = .q (AST.appCells S fts P).toArray ∧
     AST.Runs S fts (AST.appCells S fts P) ∧ AST.fetch "FILE" (AST.appCells S fts P) = some (popObj P).toV) ∧
@@ -1528,18 +1663,22 @@ def ASTSystem (reg : Reg) (S : CSchema) : Prop :=
     AST.tenantStep reg t D (popObj I).toV = ((AST.verdictOf S P I).toV,
       AST.store t (.q (AST.store "FILE" (popObj (AST.committedOf S P I)).toV lt).toArray) D) ∧
     ∀ k, k ≠ t → AST.fetch k (AST.tenantStep reg t D (popObj I).toV).2 = AST.fetch k D) ∧
+  (∀ (t : String) (D D' : List V) (x : V), AST.fetch t D = AST.fetch t D' →
+    (AST.tenantStep reg t D x).1 = (AST.tenantStep reg t D' x).1 ∧
+      AST.fetch t (AST.tenantStep reg t D x).2 = AST.fetch t (AST.tenantStep reg t D' x).2) ∧
   ∀ (S' : CSchema) (fts' : List FactType) (l : List V), AST.Runs S fts l →
     AST.Runs S' fts' (AST.extendCells S' fts' l) ∧
       ∀ k, k ≠ "SYSTEM" → k ≠ "FACTTYPES" → AST.fetch k (AST.extendCells S' fts' l) = AST.fetch k l
 
 theorem astSystem (reg : Reg) {S : CSchema} (hS : WF S) : ASTSystem reg S := by
-  intro fts
+  refine ⟨binOn_iff_typedOn, rulesOn_iff_typed, aggsOn_iff_typed, fun fts => ?_⟩
   refine ⟨fun P => ⟨AST.app_boot reg S fts P, AST.appCells_runs S fts P, AST.appCells_file S fts P⟩,
     fun l I hl hI => AST.app_refuse reg hl hI,
     fun hc hRt hAt l P I hl hP hPt hIt hR hA => ⟨AST.app_step reg hS hl hP hc hPt hIt hR hA, hl.store _,
       AST.committedOf_typed hRt hAt hPt hIt, fun k hk => AST.fetch_store_ne hk _ _⟩,
     fun hc t D lt P I hD hl hP hPt hIt hR hA => ⟨(AST.tenantStep_app reg hS hD hl hP hc hPt hIt hR hA).1,
       fun k hk => AST.tenantStep_others reg hk D _⟩,
+    fun t D D' x h => AST.tenantStep_local reg h x,
     fun S' fts' l hl => AST.extend_runs hl⟩
 
 /-- AST: the app runs as an applicative state transition system, each create one application of the mu to the population
@@ -1553,7 +1692,9 @@ authorization and who may read are stated of their specifications (Proposition 3
 at a tenant, a cell holding a whole store, writes the tenant's FILE cell and no other (Proposition 4). A host's
 registered functions are consulted only at an atom that neither a definition, apply nor a primitive resolves (Corollary
 7). Beside the paper's claims, which are semantic: the Lean host's runner answers create as the mu does, what a
-uniqueness constraint's forms cost in applications, and that a write over a store that validates is answered by loading
+uniqueness constraint's forms cost in applications, over the population and over its fact type's relation, where one
+write's check costs the same whatever the relation's size (RelationChecks), and that a write over a store that
+validates is answered by loading
 the facts of the fact types it reaches (LocalWrite). An obligation's constraint warns and commits: its violations over a
 population are what the mu answers for one form, and create reads the app's schema alone (DeonticWarns). The app is
 Backus's AST itself (Definition 1, Core.AST): RESETs start a state whose SYSTEM cell holds the app's program, each typed
@@ -1566,7 +1707,7 @@ def RunByAST (reg : Reg) : Prop :=
   (∀ (Q : List Fact) (S : CSchema), readC? Q = some S →
     DerivationFinite S ∧ StateTransfer reg S ∧ RepresentationDerived reg S ∧ PolicyRepresentable reg S ∧
       SubscriptionRepresented reg S ∧ TenantIsolated reg S ∧ HostBoundary S ∧ CreateRuns reg S ∧ VerdictCost S ∧
-        LocalWrite reg S ∧ ASTSystem reg S) ∧
+        RelationChecks reg S ∧ LocalWrite reg S ∧ ASTSystem reg S) ∧
   SingleTransition ∧ DeonticWarns reg ∧ SystemRules reg ∧ ProgramsAlgebra reg
 
 /-! ### HATEOAS: the controls read off what the app commits are the admissible ones -/
@@ -1839,7 +1980,7 @@ theorem readingsCanonical (Sg : Segmenter) : ReadingsCanonical Sg :=
 
 theorem schemaIsFacts : SchemaIsFacts :=
   ⟨fun _ _ hQ => ⟨(readC?_sound hQ).1, (readC?_sound hQ).2.1, (readC?_sound hQ).2.2, readC?_joins hQ⟩,
-    readC?_describeC⟩
+    readC?_describeC, seed_fixed, seed_valid, rho_meta⟩
 
 theorem constraintFamilies : ConstraintFamilies :=
   ⟨fun _ _ => rfl, countOf_spec, fun _ _ _ => mem_keysCounted, fun _ _ _ => mem_countViol, fun _ => rfl, fun _ => rfl,
@@ -1915,15 +2056,29 @@ theorem derivationFinite_of_facts (Q : List Fact) (S : CSchema) (hQ : readC? Q =
   have hl := stratSpec_least hs P
   have hm := modelSpec_model hsA P
   refine ⟨fun B hB h => ⟨fun n => iter_binOn S.rules hB n P h, stratSpec_binOn S.rules hB P h⟩, fun Rk hk => ?_, rfl,
-    hl.1, hl.2.1, hl.2.2, rfl, hm.1, hm.2.1, hm.2.2, fun B hB hA h => modelSpec_binOn hB hA P h,
+    stratSpec_heads S.rules P, hl.1, hl.2.1, hl.2.2, rfl, hm.1, hm.2.1, hm.2.2,
+    fun B hB hA h => modelSpec_binOn hB hA P h,
     fun ha => modelSpec_nil ha P⟩
   have hf := strataOK_fixed hok Rk hk
   have hc := close_least Rk P
-  exact ⟨hf, fun n => ⟨(iterSpec_least Rk P n).1, (iterSpec_least Rk P n).2,
-      fun hn x hx =>
-        have hs := close_iter Rk P n hn
-        (hs x).mp (hc.2.1 x ((stepSpec_same Rk hs x).mpr hx))⟩,
-    hc.1, hc.2.1, hc.2.2.1, hc.2.2.2 hf, fun n hn => close_iter Rk P n hn⟩
+  have hL := Finiteness.lfp_spec (stepAtOp Rk P) P (sub_cand Rk P)
+  have hsame : Same (closeSpec Rk P) (Finiteness.lfp (stepAtOp Rk P) P) := fun x =>
+    have h1 := close_iter Rk P (rounds Rk P) (Nat.le_refl _)
+    have h2 := iter_stepAt Rk hf P (rounds Rk P)
+    ⟨fun hx => h2.2 x ((h1 x).mp hx), fun hx => (h1 x).mpr (h2.1 x hx)⟩
+  exact ⟨hf, fun n => ⟨(iterSpec_least Rk P n).1, (iterSpec_least Rk P n).2, iterSpec_fixed Rk hf P n⟩,
+    hc.1, hc.2.1, hc.2.2.1, hc.2.2.2 hf, fun n hn => close_iter Rk P n hn, hsame,
+    fun x hx => (hsame x).mpr (hL.1 x ((stepAtOp Rk P).monotone _ _ (fun y hy => (hsame y).mp hy) x hx)),
+    fun Q hPQ hQ x hx => hL.2.2.2 Q hPQ hQ x ((hsame x).mp hx), closeSpec_cand Rk P, closeN_prefix Rk _ P,
+    roundIn_same (fun x => (hsame x).symm) (by
+      have h : Finiteness.subsetViolations (roundIn Rk P) (Finiteness.lfp (ruleOp Rk P) P) = [] :=
+        Finiteness.lfp_satisfies_subset _ _ _ _ P (sub_cand Rk P)
+      rwa [lfp_ruleOp] at h),
+    fun Q hPQ hQ x hx => by
+      have h : Finiteness.Sub (Finiteness.lfp (ruleOp Rk P) P) Q :=
+        Finiteness.lfp_least_satisfying _ _ _ _ P Q (sub_cand Rk P) hPQ hQ
+      rw [lfp_ruleOp] at h
+      exact h x ((hsame x).mp hx)⟩
 
 theorem stateTransfer_of_facts (reg : Reg) (Q : List Fact) (S : CSchema) (hQ : readC? Q = some S) :
     StateTransfer reg S := by
@@ -1943,6 +2098,7 @@ theorem singleTransition : SingleTransition :=
   ⟨fun S N P I _ _ hr hu hb h => stored_status_kept S N P I hr hu hb h,
     fun S N du P I hr hI => commit_keeps_machine S N du P I hr hI,
     fun N du D hc => ⟨fun l e c hk => move_command N du D l e c hk,
+      fun l e c h => Admissibility.unauthorized_is_refused _ _ ⟨l, e, c⟩ h,
       fun l e e' h => move_frame N D l e e' hc h,
       fun l e => move_schema N du D l e hc,
       fun e s0 E he hs => ⟨moves_live N du e hc E D s0 he hs, fun c ha => by
@@ -1954,12 +2110,13 @@ theorem singleTransition : SingleTransition :=
 theorem representationDerived_of_facts (reg : Reg) (Q : List Fact) (S : CSchema) (hQ : readC? Q = some S) :
     RepresentationDerived reg S :=
   have hS := (readC?_sound hQ).2.2
-  ⟨fun n e c M h => represent_mu reg S hS n e c M h, fun r hr M => (authorize_mu reg S r hr M).1⟩
+  ⟨fun n e c M h => represent_mu reg S hS n e c M h, fun n e c => derivability_exists reg S hS n e c,
+    fun r hr M => (authorize_mu reg S r hr M).1⟩
 
 theorem policyRepresentable_of_facts (reg : Reg) (Q : List Fact) (S : CSchema) (hQ : readC? Q = some S) :
     PolicyRepresentable reg S :=
   have hS := (readC?_sound hQ).2.2
-  ⟨fun r hr M => (authorize_mu reg S r hr M).2, refused_links, open_links,
+  ⟨fun r hr M => (authorize_mu reg S r hr M).2, refused_links, fun c M e t => linksSpec_mem c M e t, open_links,
     fun M h => ⟨fun c => mayRead_first c M h, grantRows_first M h⟩, grantRows_eq_first,
     fun _ hg => ⟨(grantRows_modelSpec _ _ hg).1, (grantRows_modelSpec _ _ hg).2, fun c => mayRead_modelSpec _ _ hg c⟩,
     fun M req c W k h => rate_mu reg M req c W k h, fun P req c W hd => rate_model S P req c W hd,
@@ -1972,6 +2129,9 @@ theorem subscriptionRepresented_of_facts (reg : Reg) (Q : List Fact) (S : CSchem
 theorem tenantIsolated_of_facts (reg : Reg) (Q : List Fact) (S : CSchema) (hQ : readC? Q = some S) :
     TenantIsolated reg S :=
   fun root t I => ⟨fun q h => tenant_isolated reg S root t I q (Tenancy.diverge_append h [fileCell]),
+    fun a b q ht hab => by subst ht; exact tenant_sibling reg S root hab I q,
+    fun pre x y q ht hxy => by subst ht; exact tenant_nested reg S root pre hxy I q,
+    fun root' rel h => Tenancy.tenant_read root root' t h rel,
     fun c rest hc => tenant_isolated reg S root t I _ ⟨t, fileCell, c, [], rest, rfl, rfl, Ne.symm hc⟩,
     fun root' h => tenant_own reg S root root' t I h,
     fun P hP h hR hA => tenant_commits reg S (readC?_sound hQ).2.2 root t I P hP h hR hA⟩
@@ -1979,10 +2139,14 @@ theorem tenantIsolated_of_facts (reg : Reg) (Q : List Fact) (S : CSchema) (hQ : 
 theorem hostBoundary_of_facts (Q : List Fact) (S : CSchema) (hQ : readC? Q = some S) : HostBoundary S :=
   have hS := (readC?_sound hQ).2.2
   ⟨fun defs reg _ _ _ h => Den_reg defs reg h, fun P I h hR hA => createW_lambda _ S hS P I h hR hA,
-    fun P h hR => (validate_mu _ S hS P h hR).1, fun _ xs h => Den_dedup_over dedupTable_defs xs (by simpa using h)⟩
+    fun P h hR => (validate_mu _ S hS P h hR).1, fun reg xs h => dedup_lambda reg xs h,
+    fun _ _ hd => not_dedup_unbounded hd, fun _ xs h => Den_dedup_over dedupTable_defs xs (by simpa using h)⟩
 
 theorem createRuns_of_facts (reg : Reg) (Q : List Fact) (S : CSchema) (hQ : readC? Q = some S) : CreateRuns reg S :=
-  fun P I h hR hA => Steps.runs_of_Den (createW_lambda reg S (readC?_sound hQ).2.2 P I h hR hA)
+  ⟨fun P I h hR hA => ⟨Steps.runs_of_Den (createW_lambda reg S (readC?_sound hQ).2.2 P I h hR hA),
+    fun _ _ _ _ _ _ h1 h2 => Steps.steps_unique _ _ h1 h2⟩,
+    fun ha hf P h => by rw [modelSpec_nil ha, stratSpec_fixed hf]; exact verdictsFit_close S P h,
+    fun ha hf P I k hk => createWSpec_eq S ha hf P I k hk, fun ha => createWV_nil ha⟩
 
 /-- What a uniqueness constraint's forms cost holds of every schema: it asks nothing of the population's arities. -/
 theorem verdictCost_of_schema (S : CSchema) : VerdictCost S :=
@@ -1995,7 +2159,8 @@ theorem runByAST (reg : Reg) : RunByAST reg :=
     ⟨derivationFinite_of_facts Q S hQ, stateTransfer_of_facts reg Q S hQ, representationDerived_of_facts reg Q S hQ,
       policyRepresentable_of_facts reg Q S hQ, subscriptionRepresented_of_facts reg Q S hQ,
       tenantIsolated_of_facts reg Q S hQ, hostBoundary_of_facts Q S hQ, createRuns_of_facts reg Q S hQ,
-      verdictCost_of_schema S, localWrite reg S (readC?_sound hQ).2.2, astSystem reg (readC?_sound hQ).2.2⟩,
+      verdictCost_of_schema S, relationChecks reg S, localWrite reg S (readC?_sound hQ).2.2,
+      astSystem reg (readC?_sound hQ).2.2⟩,
     singleTransition, deonticWarns reg, systemRules reg, programsAlgebra reg⟩
 
 /-! ### HATEOAS: the controls read off what the app commits are the admissible ones -/

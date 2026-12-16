@@ -145,13 +145,11 @@ theorem nested_write (root : Val) (w : Val) (pre : List String) (x y : String) (
     fetch (update root (pre ++ x :: rel) w) (pre ++ y :: q) = fetch root (pre ++ y :: q) :=
   update_diverge root w _ _ ⟨pre, x, y, rel, q, rfl, rfl, hxy⟩
 
-/-- Proposition 4, reads: what an expression relative to tenant a reads depends on a's store alone. -/
-theorem tenant_read (root root' : Val) (a : String) (h : fetch root [a] = fetch root' [a]) (rel : List String) :
-    fetch root (a :: rel) = fetch root' (a :: rel) := by
-  have e1 := fetch_relative root [a] rel
-  have e2 := fetch_relative root' [a] rel
-  simp only [List.singleton_append] at e1 e2
-  rw [e1, e2, h]
+/-- Proposition 4, reads: what an expression relative to a tenant reads depends on the tenant's store alone, at any
+depth of the tenant tree. -/
+theorem tenant_read (root root' : Val) (t : List String) (h : fetch root t = fetch root' t) (rel : List String) :
+    fetch root (t ++ rel) = fetch root' (t ++ rel) := by
+  rw [fetch_relative root t rel, fetch_relative root' t rel, h]
 
 /-! ### Example -/
 

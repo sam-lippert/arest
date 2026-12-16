@@ -134,6 +134,26 @@ theorem tenant_isolated (reg : Reg) (S : CSchema) (root : Tenancy.Val) (t : List
   · exact Tenancy.update_diverge root _ _ q h
   · rfl
 
+/-- Proposition 4 as the paper states it, of sibling tenant cells: the step at a top-level tenant leaves every cell of
+a sibling's store as it was. -/
+theorem tenant_sibling (reg : Reg) (S : CSchema) (root : Tenancy.Val) {a b : String} (hab : a ≠ b) (I : List Fact)
+    (q : List String) : Tenancy.fetch (tenantCreate reg S root [a] I) (b :: q) = Tenancy.fetch root (b :: q) := by
+  unfold tenantCreate
+  split
+  · exact Tenancy.sibling_write root _ a b hab [fileCell] q
+  · rfl
+
+/-- The containment recurses: the step at a sub-tenant leaves every cell of a sibling sub-tenant of the same parent as
+it was. -/
+theorem tenant_nested (reg : Reg) (S : CSchema) (root : Tenancy.Val) (pre : List String) {x y : String} (hxy : x ≠ y)
+    (I : List Fact) (q : List String) :
+    Tenancy.fetch (tenantCreate reg S root (pre ++ [x]) I) (pre ++ y :: q) = Tenancy.fetch root (pre ++ y :: q) := by
+  unfold tenantCreate
+  split
+  · rw [List.append_assoc]
+    exact Tenancy.nested_write root _ pre x y hxy [fileCell] q
+  · rfl
+
 /-- What the tenant's store holds after the step depends on the tenant's store alone. -/
 theorem tenant_own (reg : Reg) (S : CSchema) (root root' : Tenancy.Val) (t : List String) (I : List Fact)
     (h : Tenancy.fetch root t = Tenancy.fetch root' t) :

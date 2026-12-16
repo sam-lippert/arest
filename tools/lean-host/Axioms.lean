@@ -20,7 +20,9 @@ lemmas Lean generates are checked for holes but not counted, so the count is wha
                                their statements and proofs use: per module of LambdaHost, how many of its written
                                theorems a root uses and how many it does not, then each theorem no root uses. A
                                theorem outside every root's closure proves nothing the roots claim; this is the list a
-                               consolidation works down.
+                               consolidation works down. Of those, each that no constant uses at all is listed again
+                               as a `top`: the theorems the unused ones hang from, each one a root's statement can take
+                               as a conjunct, which brings what it uses into the closure with it.
 -/
 import Lean
 open Lean
@@ -38,6 +40,15 @@ def ofHost (env : Environment) (n : Name) : Bool :=
 def written (env : Environment) (n : Name) : Bool :=
   (declRangeExt.find? env n).isSome
 
+/-- The constants a constant's statement and value name. -/
+def uses (ci : ConstantInfo) : Array Name :=
+  ci.type.getUsedConstants ++
+    (match ci with
+     | .thmInfo t => t.value.getUsedConstants
+     | .defnInfo d => d.value.getUsedConstants
+     | .opaqueInfo o => o.value.getUsedConstants
+     | _ => #[])
+
 /-- The constants of LambdaHost a constant's statement and value use, followed to every constant they use in turn. -/
 def closure (env : Environment) (roots : List Name) : NameSet := Id.run do
   let mut seen : NameSet := {}
@@ -51,13 +62,7 @@ def closure (env : Environment) (roots : List Name) : NameSet := Id.run do
       seen := seen.insert n
       match env.find? n with
       | some ci =>
-        let used := ci.type.getUsedConstants ++
-          (match ci with
-           | .thmInfo t => t.value.getUsedConstants
-           | .defnInfo d => d.value.getUsedConstants
-           | .opaqueInfo o => o.value.getUsedConstants
-           | _ => #[])
-        for u in used do
+        for u in uses ci do
           if ofHost env u && !seen.contains u then work := u :: work
         -- an inductive's constructors are used through it (a structure's projections are constants of their own,
         -- in the closure where a statement or proof names them)
@@ -98,6 +103,15 @@ unsafe def main (args : List String) : IO UInt32 := do
     for m in mods do
       let outside := (theorems.filter fun n => moduleOf env n == m && !used.contains n).qsort (·.toString < ·.toString)
       for n in outside do IO.println s!"unused {m} {n}"
+    -- what any constant of LambdaHost names, other than itself
+    let named : NameSet := host.foldl (init := {}) fun acc n =>
+      match env.find? n with
+      | some ci => (uses ci).foldl (init := acc) fun a u => if u == n then a else a.insert u
+      | none => acc
+    let tops := theorems.filter fun n => !used.contains n && !named.contains n
+    IO.println s!"tops {tops.size}"
+    for m in mods do
+      for n in (tops.filter (moduleOf env · == m)).qsort (·.toString < ·.toString) do IO.println s!"top {m} {n}"
     return 0
   if !args.isEmpty then
     let mut all := true
