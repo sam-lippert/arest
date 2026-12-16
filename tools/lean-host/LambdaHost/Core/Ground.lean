@@ -40,7 +40,8 @@ holding the facts and, for each stratum, its candidates over every set of them (
 are Incremental's stratified install of their ground rules (install_stratSpec); no stratum's ground rule denies a fact
 it or a later stratum derives (negBelow_ground), so each reads its denied facts as the final store holds them
 (readsFinal_ground); and a change of facts and of rules, installed stratum by stratum by DRed from the install before
-it, gives exactly the strata after it (incInstall_ground).
+it, gives exactly the strata after it (incInstall_ground). An insertion below a denial can retract a fact above it
+(insert_retracts_above).
 -/
 
 namespace Core.Ground
@@ -615,5 +616,18 @@ theorem stratSpec_mono {R : List Join.JRule} (hok : StrataOK (strata R)) (hp : �
   obtain ⟨Rk, hk, rfl⟩ := List.mem_map.mp hrs
   rw [(of_mem_groundRules hg).2.2.2, deniedCands_positive (fun r hr => hp r (mem_strata.mpr ⟨Rk, hk, hr⟩)) _,
     List.filter_nil]
+
+/-- A rule with a denied leg: a person is unmatched where it is not true that the person is matched. -/
+def unmatchedRules : List Join.JRule :=
+  [{ head := "Person is unmatched", out := [.var 0],
+     legs := [{ ft := "Person", args := [.var 0] }, { ft := "Person is matched", args := [.var 0], neg := true }] }]
+
+/-- With a denied leg an insertion can retract a fact the strata derived: the person a is unmatched until a fact that a
+is matched is inserted, the rules' strata being in order. -/
+theorem insert_retracts_above : StrataOK (strata unmatchedRules) ∧
+    ¬ ∀ P D : List Fact, Sub (stratSpec unmatchedRules P) (stratSpec unmatchedRules (P ++ D)) := by
+  refine ⟨strata_ok ((stratB_iff _).mp (by decide)), fun h => ?_⟩
+  have h1 := h [("Person", ["a"])] [("Person is matched", ["a"])] ("Person is unmatched", ["a"]) (by decide)
+  exact absurd h1 (by decide)
 
 end Core

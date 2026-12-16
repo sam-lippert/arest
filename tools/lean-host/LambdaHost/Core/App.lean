@@ -382,41 +382,40 @@ after its "that" the restriction may end, whose every atom says a reading a sent
 and not read where there is none or more than one (restrictedIn_spec, restrictedIn_unique); what it is read as is well
 formed (wf_of_restricted). A subtype's definition, Halpin's `Each A is a B that P` said derived, declares the subtype A
 of B (definedSubtype_eq), and is read as that declaration where it is well formed (definedSubtypeOf_eq). A compound
-reference scheme, Halpin's
-`Line(.Hexagram, .Position) is an entity type.`, is read as the sentences it abbreviates that the corpus does not say
-(mem_withCompounds, mem_compoundOf):
-the value type of each part no sentence names, `Line has Hexagram` of each part with no reading declared, its one
-declared reading otherwise (partReading_none, partReading_one), each part's uniqueness and mandatory said in that
-reading (partSents_first), and the external uniqueness over the parts, Line's preferred identifier, where every part's
-reading reads Line first; a scheme one of whose parts has more than one declared reading abbreviates nothing.
-The core places a fact said in an alternate reading in the primary's order: the values said name exactly one
-fact of the fact type, and saying that fact in the alternate gives them back. A reading a sentence declares names its
-fact type, its first role the fact type's first (resolve_declared); a reading has a name only where a sentence declares
-it, and no two readings share one (ftKey_some); and a reading names a fact type only as one a sentence declares or as an
-alternate a sentence lists that no sentence declares, placed from the reading it is listed with, so a reading neither
-declared nor listed names none (resolve_some). An alternate whose nouns are the declared reading's, in the same order or
-another, is placed in a fact type of at most two roles or of distinct nouns (permOf_complete): by noun where the nouns
-are distinct, and in a ring, a binary fact type of one noun, as the inverse reading, as a ring's alternate is to be said
-(one said in the same order is read as the inverse too); where a noun repeats in a fact type of more than two roles, its
-nouns do not say which role is which, and no placement is made (permOf_unsettled). An alternate declared in no sentence
-of its own, and an alternate of one declared reading only, names that reading's fact type wherever it is placed
-(resolve_of_alt). A sentence said in any reading of a binary fact type constrains one of the fact type's two roles, the
-one with its first noun, the other role having its second (firstRole_lt, firstRole_nouns), and said in a ring's
-alternate, the declared reading's second (firstRole_ring); a rule's reading names a declared fact type of as many roles
-and places at each role the term it says with that role's noun (placed_nouns); a rule over bare nouns whose readings
-name fact types, its consequent's declared derived only, compiles to the chained rule where its nouns chain, in either
-order of its antecedents, and to none where they do not (chainRule_of), nouns chaining where the three readings are
-binary, the consequent and the first antecedent have one first noun, the first antecedent's second noun is the second's
-first, and the second antecedent's last noun is the consequent's (chain_iff), and derives the join of the two fact types
-it chains, each fact said in its reading's order placed in its fact type's (chainRule_derive), which over the readings
-the fact types are declared in is the join of their facts (chainA_primary, Join.chain_derive); and a rule bound to its
-variables compiles, where each of its atoms says a fact type, is a subtype atom or, an antecedent, compares two values,
-to the join its atoms say (Join.jruleOf_spec): its head the consequent's leg; its legs the antecedents' that compare no
-values, each said or denied as the antecedent is, the said ones first; and its comparisons the antecedents' that compare
-values, each between its two terms' arguments, a denied one its complement, which holds exactly where the comparison
-does not (Join.holds_not). A leg is a subtype atom's instance in the more specific noun's population, or else its
-reading's fact type with the arguments placed in that fact type's order (Join.atomLeg_spec); an argument is its term's
-value where the term has one, and else the term's variable (Join.argsOf_getElem?); and two terms share a variable
+reference scheme, Halpin's `Line(.Hexagram, .Position) is an entity type.`, is read as the sentences it abbreviates that
+the corpus does not say (mem_withCompounds, mem_compoundOf): the value type of each part no sentence names,
+`Line has Hexagram` of each part with no reading declared, its one declared reading otherwise (partReading_none,
+partReading_one), each part's uniqueness and mandatory said in that reading (partSents_first), and the external
+uniqueness over the parts, Line's preferred identifier, where every part's reading reads Line first; a scheme one of
+whose parts has more than one declared reading abbreviates nothing. The core places a fact said in an alternate reading
+in the primary's order: the values said name exactly one fact of the fact type, and saying that fact in the alternate
+gives them back. A reading a sentence declares names its fact type, its first role the fact type's first
+(resolve_declared); a reading has a name only where a sentence declares it, and no two readings share one (ftKey_some);
+and a reading names a fact type only as one a sentence declares or as an alternate a sentence lists that no sentence
+declares, placed from the reading it is listed with, so a reading neither declared nor listed names none (resolve_some).
+An alternate whose nouns are the declared reading's, in the same order or another, is placed in a fact type of at most
+two roles or of distinct nouns (permOf_complete): by noun where the nouns are distinct, and in a ring, a binary fact
+type of one noun, as the inverse reading, as a ring's alternate is to be said (one said in the same order is read as the
+inverse too); where a noun repeats in a fact type of more than two roles, its nouns do not say which role is which, and
+no placement is made (permOf_unsettled). An alternate declared in no sentence of its own, and an alternate of one
+declared reading only, names that reading's fact type wherever it is placed (resolve_of_alt). A sentence said in any
+reading of a binary fact type constrains one of the fact type's two roles, the one with its first noun, the other role
+having its second (firstRole_lt, firstRole_nouns), and said in a ring's alternate, the declared reading's second
+(firstRole_ring); a rule's reading names a declared fact type of as many roles and places at each role the term it says
+with that role's noun (placed_nouns); a rule over bare nouns whose readings name fact types, its consequent's declared
+derived only, compiles to the chained rule, its consequent of two arguments (chainRule_out), where its nouns chain, in
+either order of its antecedents, and to none where they do not (chainRule_of), nouns chaining where the three readings
+are binary, the consequent and the first antecedent have one first noun, the first antecedent's second noun is the
+second's first, and the second antecedent's last noun is the consequent's (chain_iff), and derives the join of the two
+fact types it chains, each fact said in its reading's order placed in its fact type's (chainRule_derive), which over the
+readings the fact types are declared in is the join of their facts (chainA_primary, Join.chain_derive); and a rule bound
+to its variables compiles, where each of its atoms says a fact type, is a subtype atom or, an antecedent, compares two
+values, to the join its atoms say (Join.jruleOf_spec): its head the consequent's leg; its legs the antecedents' that
+compare no values, each said or denied as the antecedent is, the said ones first; and its comparisons the antecedents'
+that compare values, each between its two terms' arguments, a denied one its complement, which holds exactly where the
+comparison does not (Join.holds_not). A leg is a subtype atom's instance in the more specific noun's population, or else
+its reading's fact type with the arguments placed in that fact type's order (Join.atomLeg_spec); an argument is its
+term's value where the term has one, and else the term's variable (Join.argsOf_getElem?); and two terms share a variable
 exactly where their keys are the same once taken through the rule's subtype links (Join.argsOf_var), and where no atom
 says one instance is another, a term's variable is its key (Join.varKey_links_nil). A term's key is its atom's noun at
 its role, the reading's head for the first and each middle's noun after, and its subscript (Join.keyOf_eq,
@@ -449,43 +448,42 @@ with such a quantifier, or "some", over a binary reading that names a fact type,
 on that noun's role, each obliging each object that plays a role the asserted binary fact types give its noun (mem_ucs,
 mem_mcs, mem_played); of the rules the sentences compile to, a chained rule for each rule over bare nouns as above and
 the join of each bound rule that compiles, whose consequent's fact type is declared derived only, a sentence declaring
-it declaring it derived and none asserted (derivedOnly_iff, derivedOnlyIn_iff), and whose join the core's round runs,
-no leg over an object type's population (roundJoin_iff, mem_ruleOf), it holds those none of whose denied fact types a
+it declaring it derived and none asserted (derivedOnly_iff, derivedOnlyIn_iff), and whose join the core's round runs, no
+leg over an object type's population (roundJoin_iff, mem_ruleOf), it holds those none of whose denied fact types a
 sentence declares derived or a compiled rule derives and each deriving pairs where a mandatory constraint is over its
-consequent's fact type (mem_rules, mem_unfixed); of each bound
-rule that compiles, a rule over bare nouns read as the bound rule it says, each noun one variable (boundOf), whose
-consequent's fact type is declared asserted only, a sentence declaring it declaring it asserted and none derived
-(assertedOnly_iff, assertedOnlyIn_iff), and neither whose consequent nor any of whose legs is over an
-object type's population (factLegs_iff), it holds the test where the core checks it, each variable of its comparisons
-one a said leg binds and no two of the legs the test denies, the rule's denied legs and its consequent (deniedLegs),
-sharing a variable no said leg binds (testable_iff, mem_saidVars); the test, of a join that lists its said legs first as
-a bound rule's does (jruleOf_saidFirst), answers each binding of its said legs' variables under which its said
-antecedents are facts, no assignment agreeing with it makes a denied antecedent or the consequent a fact, and its
-comparisons hold (mem_testOfJ); and of an equality it holds its converse's tests besides, where no two legs share a
-variable the consequent does not hold and every variable of its comparisons is the consequent's, the consequent said
-with each leg in the opposite polarity and with each comparison's complement (mem_converseTests, mem_tests); of each
-value constraint that lists a value and whose noun's value sentences all list the same values (agreed_iff) it holds a
-literal relation named by the noun, one fact of it for each value (valKey, mem_lits), and a test of each role an
-asserted binary fact type gives the noun, which answers each fact of two values of the fact type whose value at the role
-is no fact of the relation (mem_valTest, mem_played); of each irreflexive, asymmetric, symmetric, intransitive,
-transitive or reflexive ring sentence said in a binary reading that has one noun at both roles and names a fact type, it
-holds the tests of its kind over that fact type (mem_tests), which answer the facts at issue the kind says, each a fact
-it forbids, which holds, or one it requires, which does not (ringViol, mem_ringTests), none exactly where the constraint
-holds as Halpin states it (ringHolds, ringHolds_iff), and the same constraint where it is said in the inverse reading,
-whose placement reads a fact's two values swapped (ringViol_inverse, inverseOf_alt); of an acyclic or antisymmetric one,
-which no join tests, it holds no test (ringTests_untested); of each choice whose every clause, said after its noun, is a
-unary reading of the noun naming a fact type (clauseFTs), it holds the choice's tests over those fact types (mem_tests):
-of an exclusion, at most one or exactly one of the following holding, a test of each two of them, and of an
-inclusive-or, at least one or exactly one, a test of each role an asserted binary fact type gives the noun, where no
-sentence declares one of the fact types derived (orRoles), which answer the facts at issue (choiceViol,
+consequent's fact type (mem_rules, mem_unfixed); of each bound rule that compiles, a rule over bare nouns read as the
+bound rule it says, each noun one variable (boundOf), whose consequent's fact type is declared asserted only, a sentence
+declaring it declaring it asserted and none derived (assertedOnly_iff, assertedOnlyIn_iff), and neither whose consequent
+nor any of whose legs is over an object type's population (factLegs_iff), it holds the test where the core checks it,
+each variable of its comparisons one a said leg binds and no two of the legs the test denies, the rule's denied legs and
+its consequent (deniedLegs), sharing a variable no said leg binds (testable_iff, mem_saidVars); the test, of a join that
+lists its said legs first as a bound rule's does (jruleOf_saidFirst), answers each binding of its said legs' variables
+under which its said antecedents are facts, no assignment agreeing with it makes a denied antecedent or the consequent a
+fact, and its comparisons hold (mem_testOfJ); and of an equality it holds its converse's tests besides, where no two
+legs share a variable the consequent does not hold and every variable of its comparisons is the consequent's, the
+consequent said with each leg in the opposite polarity and with each comparison's complement (mem_converseTests,
+mem_tests); of each value constraint that lists a value and whose noun's value sentences all list the same values
+(agreed_iff) it holds a literal relation named by the noun, one fact of it for each value (valKey, mem_lits), and a test
+of each role an asserted binary fact type gives the noun, which answers each fact of two values of the fact type whose
+value at the role is no fact of the relation (mem_valTest, mem_played); of each irreflexive, asymmetric, symmetric,
+intransitive, transitive or reflexive ring sentence said in a binary reading that has one noun at both roles and names a
+fact type, it holds the tests of its kind over that fact type (mem_tests), which answer the facts at issue the kind
+says, each a fact it forbids, which holds, or one it requires, which does not (ringViol, mem_ringTests), none exactly
+where the constraint holds as Halpin states it (ringHolds, ringHolds_iff), and the same constraint where it is said in
+the inverse reading, whose placement reads a fact's two values swapped (ringViol_inverse, inverseOf_alt); of an acyclic
+or antisymmetric one, which no join tests, it holds no test (ringTests_untested); of each choice whose every clause,
+said after its noun, is a unary reading of the noun naming a fact type (clauseFTs), it holds the choice's tests over
+those fact types (mem_tests): of an exclusion, at most one or exactly one of the following holding, a test of each two
+of them, and of an inclusive-or, at least one or exactly one, a test of each role an asserted binary fact type gives the
+noun, where no sentence declares one of the fact types derived (orRoles), which answer the facts at issue (choiceViol,
 mem_choiceTests), none exactly where the choice holds as Halpin states it, no object playing two of the fact types and
 each object that plays such a role playing one of them (choiceHolds, choiceHolds_iff); of each disjunctive mandatory
 whose every clause names a role of its noun and says each other role with "some" (disjRoles), a test of each role an
 asserted binary fact type gives the noun, where no sentence declares one of the clauses' fact types derived, which
 answer the facts at issue (disjViol, mem_disjTests), none exactly where each object that plays such a role plays one of
-the clauses' roles (disjHolds, disjHolds_iff); and it holds nothing else. It is
-written as a schema population accepted as that schema, and is the schema computed once over the corpus (schemaOfFast),
-the one the census writes app:create from, so the results below hold of the app it compiles to. -/
+the clauses' roles (disjHolds, disjHolds_iff); and it holds nothing else. It is written as a schema population accepted
+as that schema, and is the schema computed once over the corpus (schemaOfFast), the one the census writes app:create
+from, so the results below hold of the app it compiles to. -/
 def ReadingsCanonical (Sg : Segmenter) : Prop :=
   (∀ r : List Verbalization.Tok, Verbalization.Admitted Sg r →
     (Verbalization.parse Sg r).isSome ∧
@@ -581,6 +579,7 @@ def ReadingsCanonical (Sg : Segmenter) : Prop :=
   (∀ (P : List Fact) (kp kq kc : String), Binary P kp → Binary P kq → ∀ f : Fact,
     f ∈ Join.derive P (chainA kp none kq none kc none) ↔ f ∈ (joinSpec P kp kq).map fun ac => (kc, [ac.1, ac.2])) ∧
   (∀ (objs : List Verbalization.Obj) (c p q : Verbalization.BReading), ∀ r ∈ chainRule objs c p q,
+    r.out.length = 2 ∧
     ∃ (x y : Verbalization.BReading) (kx ky kc : String) (px py pc : Option (List Nat × List Nat)),
       ((x = p ∧ y = q) ∨ (x = q ∧ y = p)) ∧ chain c x y = true ∧
       Join.resolve objs x = some (kx, px) ∧ Join.resolve objs y = some (ky, py) ∧
@@ -875,15 +874,16 @@ description). Its command, run by the mu, commits the population it closes strat
 the population and the input (admission checks that VerdictsFit holds of it and that each aggregate's fold answers),
 which holds those facts, is left as it is by a round, and holds every aggregate's facts over it; where neither schema
 has an aggregate it lies below every set above them that a round leaves as it is and that holds, of each fact type an
-extended rule denies, no fact it lacks: their stratified least model. That population has no violation of either
-schema, and the extended schema's representation form with no further round answers on it; where the extended rules
-are one stratum, neither schema has an aggregate, neither schema's rules derive the designation fact type and the
-extension's derive no fact type of a fact the schema enters, every link a caller has over the population the schema
-closes from the entered facts, it has over this one; and where no extended rule or aggregate derives the designation
-fact type or a fact type the population and the input designate (GrantsAsserted), the designation, the grants and who
-may read are those of the population and the input. -/
+extended rule denies, no fact it lacks: their stratified least model. That population has no violation of either schema,
+and the extended schema's representation form with no further round answers on it; where the extended rules are one
+stratum, neither schema has an aggregate, neither schema's rules derive the designation fact type (NoDesign, which
+noDesignB decides) and the extension's derive no fact type of a fact the schema enters, every link a caller has over the
+population the schema closes from the entered facts, it has over this one; and where no extended rule or aggregate
+derives the designation fact type or a fact type the population and the input designate (GrantsAsserted), the
+designation, the grants and who may read are those of the population and the input. -/
 def ExtensionClosed (reg : Reg) (S : CSchema) : Prop :=
   ∀ Δ : CSchema,
+    (noDesignB S.rules = true ↔ NoDesign S.rules) ∧ (noDesignB Δ.rules = true ↔ NoDesign Δ.rules) ∧
     (LitsApart S Δ → ∀ X : List Fact, (ucViol (extend S Δ) X).Perm (ucViol S X ++ ucViol Δ X) ∧
       mcViol (extend S Δ) X = mcViol S X ++ mcViol Δ X ∧
       ∀ f, f ∈ testViol (extend S Δ) X ↔ f ∈ testViol S X ++ testViol Δ X) ∧
@@ -1850,26 +1850,34 @@ def IncrementalInstall (S : CSchema) : Prop :=
 (Incremental, after Gupta, Mumick and Subrahmanian's DRed). Each stratum's rules are read as ground rules with denied
 premises over candidates U (Core.Ground.groundRules: a rule derives a candidate from a sublist of the candidates
 wherever the stratum's input holds no candidate of a denied fact type the sublist lacks), and the strata's ground rules,
-stratum by stratum, are the program Incremental installs (groundStrata). Over its input L, the clauses of the ground
-rules L enables (Incremental.reduct) have the stratum's closure as their least model above L (groundRules_isModel); so
-over candidates holding the facts and, for each stratum, its candidates over every set of them (CandClosed: the schema's
-candidates over any facts are such, candClosed_self, as are two programs' candidates over any facts, for each program,
-candClosed_cand), the strata closed in order are Incremental's stratified install of their ground rules
-(install_stratSpec). No stratum's ground rule denies a fact it or a later stratum derives, as Incremental's check finds
-(negBelow_ground, by Incremental.negBelowB_iff), so each stratum reads its denied facts from its input as the final
-store holds them (Incremental.negBelow_reads_final). A fact inserted below a stratum disables ground rules of the
-stratum, and one retracted enables them (Incremental.reduct_antitone), so an insertion can retract facts above a denial;
-a change of facts and of rules, to rules whose strata are in order, is installed stratum by stratum by DRed from the
-install before it, which gives exactly the strata after it closed in order, and in the candidates' order the same list
-(incInstall_ground, Incremental.incInstall_inOrder); and where the rules deny nothing, an insertion only adds
-(stratSpec_mono, by Incremental.install_insert_adds). -/
+stratum by stratum, are the program Incremental installs (groundStrata): each ground rule's premises are among the
+candidates, and its head is a candidate a rule of its stratum derives from them (of_mem_groundRules,
+Core.Ground.sub_of_mem_subs). Over its input L, the clauses of the ground rules L enables (Incremental.reduct) have the
+stratum's closure as their least model above L (groundRules_isModel); so over candidates holding the facts and, for each
+stratum, its candidates over every set of them (CandClosed: the schema's candidates over any facts are such,
+candClosed_self, as are two programs' candidates over any facts, for each program, candClosed_cand), the strata closed
+in order are Incremental's stratified install of their ground rules (install_stratSpec). No stratum's ground rule denies
+a fact it or a later stratum derives, as Incremental's check finds (negBelow_ground, by Incremental.negBelowB_iff), so
+each stratum reads its denied facts from its input as the final store holds them (Incremental.negBelow_reads_final). A
+fact inserted below a stratum disables ground rules of the stratum, and one retracted enables them
+(Incremental.reduct_antitone), so an insertion can retract facts above a denial, as inserting that a person is matched
+retracts that the person is unmatched (insert_retracts_above); a change of facts and of rules, to rules whose strata are
+in order, is installed stratum by stratum by DRed from the install before it, which gives exactly the strata after it
+closed in order, and in the candidates' order the same list (incInstall_ground, Incremental.incInstall_inOrder); and
+where the rules deny nothing, as Join.positiveB decides, an insertion only adds (stratSpec_mono, by
+Incremental.install_insert_adds). -/
 def StratifiedInstall (S : CSchema) : Prop :=
   (∀ P : List Fact, CandClosed (cand S.rules P) (strata S.rules)) ∧
   (∀ (R' : List Join.JRule) (P : List Fact),
     CandClosed (cand (S.rules ++ R') P) (strata S.rules) ∧ CandClosed (cand (S.rules ++ R') P) (strata R')) ∧
+  (S.rules.all Join.positiveB = true ↔ ∀ r ∈ S.rules, Join.Positive r) ∧
   ((∀ r ∈ S.rules, Join.Positive r) → ∀ P P' : List Fact, Finiteness.Sub P P' →
     Finiteness.Sub (stratSpec S.rules P) (stratSpec S.rules P')) ∧
+  (StrataOK (strata unmatchedRules) ∧
+    ¬ ∀ P D : List Fact, Finiteness.Sub (stratSpec unmatchedRules P) (stratSpec unmatchedRules (P ++ D))) ∧
   ∀ U : List Fact,
+    (∀ Rk ∈ strata S.rules, ∀ g ∈ groundRules U Rk,
+      Finiteness.Sub g.pos U ∧ g.head ∈ U ∧ ∃ r ∈ Rk, g.head ∈ Join.derive g.pos r) ∧
     Incremental.NegBelow (groundStrata U S.rules) ∧ Incremental.negBelowB (groundStrata U S.rules) = true ∧
     (∀ Rk ∈ strata S.rules, ∀ L L' : List Fact, Finiteness.Sub L L' →
       Finiteness.Sub (Incremental.reduct L' (groundRules U Rk)) (Incremental.reduct L (groundRules U Rk))) ∧
@@ -2156,7 +2164,7 @@ theorem readingsCanonical (Sg : Segmenter) : ReadingsCanonical Sg :=
         (Prod.mk.inj (Option.some.inj (h.symm.trans (firstRole_ring hres (a := b) (by rw [hr, hab]))))).2⟩,
     fun _ _ _ _ h => placed_nouns h,
     fun _ _ _ _ hp hq f => by rw [chainA_primary]; exact Join.chain_derive hp hq f,
-    fun _ _ _ _ _ hr => chainRule_derive hr,
+    fun objs c p q r hr => ⟨chainRule_out objs c p q r hr, chainRule_derive hr⟩,
     fun _ _ _ _ _ _ _ _ _ _ hc hp hq hd => chainRule_of hc hp hq hd,
     fun _ _ _ _ _ _ => Join.jruleOf_spec, fun _ _ _ _ _ _ => Join.atomLeg_spec, Join.argsOf_getElem?,
     fun _ _ _ _ _ _ _ _ ha ha' ht ht' hv hv' => Join.argsOf_var ha ha' ht ht' hv hv',
@@ -2204,7 +2212,7 @@ theorem hypothesesQueried (reg : Reg) : HypothesesQueried reg :=
     fun _ _ hQ => readC?_strat hQ, fun S Δ S' P I ha => (admit_commits reg S Δ P I S' ha).2.2.2.1⟩
 
 theorem extensionClosed (reg : Reg) (S : CSchema) : ExtensionClosed reg S :=
-  fun Δ => ⟨extend_viol S Δ, fun P I => ⟨admit_refuses S Δ P I, fun S' ha => by
+  fun Δ => ⟨noDesignB_iff _, noDesignB_iff _, extend_viol S Δ, fun P I => ⟨admit_refuses S Δ P I, fun S' ha => by
     obtain ⟨h1, h2, h3, h4, hj, hL, h5⟩ := admit_commits reg S Δ P I S' ha
     exact ⟨h1, h2, h3, h4, hj, hL, readC?_describeC S' h3 hj h4, h5⟩⟩⟩
 
@@ -2411,8 +2419,11 @@ theorem incrementalInstall (S : CSchema) : IncrementalInstall S := fun hp U => b
 schema read from facts are (DerivationFinite). -/
 theorem stratifiedInstall {S : CSchema} (hok : StrataOK (strata S.rules)) : StratifiedInstall S :=
   ⟨fun P => candClosed_self S.rules P, fun R' P => candClosed_cand S.rules R' P,
-    fun hp _ _ h => stratSpec_mono hok hp h,
-    fun U => ⟨negBelow_ground (strata S.rules) U hok,
+    ⟨fun h r hr => (Join.positiveB_iff r).mp (List.all_eq_true.mp h r hr),
+      fun h => List.all_eq_true.mpr fun r hr => (Join.positiveB_iff r).mpr (h r hr)⟩,
+    fun hp _ _ h => stratSpec_mono hok hp h, insert_retracts_above,
+    fun U => ⟨fun _ _ _ hg => ⟨Ground.sub_of_mem_subs (of_mem_groundRules hg).1, (of_mem_groundRules hg).2.1,
+        (of_mem_groundRules hg).2.2.1⟩, negBelow_ground (strata S.rules) U hok,
       (Incremental.negBelowB_iff _).mpr (negBelow_ground (strata S.rules) U hok),
       fun _ _ _ _ h => Incremental.reduct_antitone _ h,
       fun Rk hk _ hL => groundRules_isModel (strataOK_fixed hok Rk hk) hL,
