@@ -51,6 +51,11 @@ Halpin and Curland's verbalization says it; before another word it is predicate 
                                   (Core.unreadOf), its reading's nouns and its values, as an UNREAD line
   CENSUS_DUMP=impossible ...      also prints each sentence of facts said together under "It is impossible that" or
                                   "It is forbidden that" that compiles to no test, with why, as an IMPOSSIBLE line
+  CENSUS_DUMP=restricted ...      also prints each restricted constraint read, with the reading of each of its atoms, as
+                                  a DUMP line
+  CENSUS_DUMP=relative ...        also prints each rule, or facts said together, read with each relative clause a fact
+                                  of its own (Verbalization.relative), with the reading of each of its atoms, as a DUMP
+                                  line
   CENSUS_EMIT=<file> ...          also writes the schema's create, closing (Core.createWV), as the DEF app:create, and
                                   the DEF test:app_create_empty, which holds a host to Core.createWSpec over the empty
                                   population and input; the local create (Core.createLV) as app:create_local and the
@@ -611,10 +616,12 @@ def main (args : List String) : IO UInt32 := do
       match if markedDerived m then Verbalization.definedSubtypeOf S ts else none with
       | some o => ok := bump ok (kind o) s; objs := objs.push o; said := said.push (s, o); nDefined := nDefined + 1
       | none => refused := refused.push (s, m, ts)
-  -- a restricted constraint (`Each A that P Q`) is read where the readings the corpus declares end its restriction,
-  -- and a mandatory on one role or a disjunctive mandatory where they name each clause's role
+  -- a restricted constraint (`Each A that P Q`) is read where the readings the corpus declares end its restriction, a
+  -- rule or facts said together whose clauses say a relative "that" with each relative clause a fact of its own
+  -- (Verbalization.relative), and a mandatory on one role or a disjunctive mandatory where they name each clause's role
   let res0 := Core.resolveIn (Core.named (Core.declared objs.toList)) (Core.altsOf objs.toList)
   let mut nRestricted := 0
+  let mut nRelative := 0
   for (s, m, ts) in refused do
     match Core.restrictedIn S res0 ts with
     | some o =>
@@ -624,11 +631,22 @@ def main (args : List String) : IO UInt32 := do
       if m == "*" || m == "**" then full := full ++ (consequentOf o).toArray
       if m == "+" || m == "++" then semi := semi ++ (consequentOf o).toArray
     | none =>
-      match (oneRoleIn S res0 ts).orElse fun _ => disjunctiveIn S res0 ts with
-      | some o => ok := bump ok (kind o) s; objs := objs.push o; said := said.push (s, o)
+      match Verbalization.relative S ts with
+      | some o =>
+        ok := bump ok (kind o) s; objs := objs.push o; said := said.push (s, o); nRelative := nRelative + 1
+        if dump == some "relative" then
+          let atoms := match o with
+            | .impossible _ as => as
+            | o => Core.atomsOf o
+          dumped := dumped.push s!"{s}\t{atoms.map fun a => " ".intercalate a.r.words}"
+        if m == "*" || m == "**" then full := full ++ (consequentOf o).toArray
+        if m == "+" || m == "++" then semi := semi ++ (consequentOf o).toArray
       | none =>
-        bad := bump bad (shape ts (m != "")) s
-        if dump == some (shape ts (m != "")) || dump == some "all" then dumped := dumped.push s
+        match (oneRoleIn S res0 ts).orElse fun _ => disjunctiveIn S res0 ts with
+        | some o => ok := bump ok (kind o) s; objs := objs.push o; said := said.push (s, o)
+        | none =>
+          bad := bump bad (shape ts (m != "")) s
+          if dump == some (shape ts (m != "")) || dump == some "all" then dumped := dumped.push s
   -- a fact type marked semi-derived anywhere is declared both asserted and derived, and one marked fully derived and
   -- nowhere semi-derived has its declarations read derived where they stand; a declaration added comes after every
   -- other, so it names no fact type and moves no other's name
@@ -668,6 +686,7 @@ def main (args : List String) : IO UInt32 := do
   IO.println s!"files {files.size}, sentences {sents.size}, nouns {vocab.length}"
   IO.println s!"parsed {nOk}, refused {nBad}"
   IO.println s!"restricted constraints read where the declared readings end their restriction: {nRestricted}"
+  IO.println s!"rules and facts said together read with each relative clause a fact of its own: {nRelative}"
   IO.println s!"subtype definitions read as the subtype they declare: {nDefined}"
   IO.println (s!"compound reference schemes: {nSchemes}, abbreviating {objs.size - nSaid} sentences the corpus " ++
     "does not say")

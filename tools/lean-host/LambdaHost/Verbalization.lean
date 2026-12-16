@@ -2931,6 +2931,230 @@ theorem wf_of_restricted {k : Nat} {ts : List Tok} {o : Obj} (h : restricted S k
   unfold restricted at h
   exact (Option.filter_eq_some_iff.mp h).2
 
+/-! ### A relative clause
+
+FORML chains a clause on through a relative "that", as NORMA's verbalizer writes a join path whose next fact type reads
+first the noun the last one ends with (its back reference, the impersonal pronoun):
+`that Plan Change Request is into some Plan that is offered for change` is `that Plan Change Request is into some Plan`
+and `that Plan is offered for change`. A "that" is relative where it follows its noun, a word that opens with a capital
+or a subscript, as lambda reads one (rpath:relpos); a "that" after predicate text binds the noun after it. A rule's
+antecedent, or a fact of facts said together, is read as its clauses, each relative clause a fact of its own whose first
+role is the noun the clause before it ends with (relAtoms_that); an antecedent with no relative "that" is the one atom
+the parser reads (relAtoms_plain). A denied antecedent says no relative clause: denying one would deny two facts
+together, which no antecedent of a rule says. -/
+
+/-- A relative "that" follows its noun: a word that opens with a capital, or a subscript, as lambda reads one
+(rpath:relpos, a that after a capitalized word). -/
+def relAfter : Tok → Bool
+  | .word w => (w.toList.head?.map Char.isUpper).getD false
+  | .sub _ => true
+  | _ => false
+
+/-- Tokens split at each relative "that", the "that" dropped, the tokens read so far kept reversed in acc. -/
+def relSegsAux : List Tok → List Tok → List (List Tok)
+  | acc, [] => [acc.reverse]
+  | acc, t :: rest =>
+    if t == .kw .that && (acc.head?.map relAfter).getD false then acc.reverse :: relSegsAux [] rest
+    else relSegsAux (t :: acc) rest
+
+/-- Tokens split at each relative "that": a "that" after a token relAfter holds of. -/
+def relSegs (ts : List Tok) : List (List Tok) := relSegsAux [] ts
+
+/-- The tokens of an atom's last noun, its subscript after it where one is said, where the atom ends with that noun:
+no text after it and no value said of it. -/
+def lastNoun (a : Atom) : Option (List Tok) :=
+  if a.r.tail.isEmpty then
+    match a.ts.getLast? with
+    | some t =>
+      if t.val.isNone then some (ws ((a.r.mids.getLast?.map (·.2.2)).getD a.r.head) ++ (t.sub.map Tok.sub).toList)
+      else none
+    | none => none
+  else none
+
+/-- The atoms of relative clauses after the atom a: each clause says "that" and the noun the clause before it ends
+with, then its own tokens. -/
+def relChain : Atom → List (List Tok) → Option (List Atom)
+  | a, [] => some [a]
+  | a, s :: ss => do
+    let nt ← lastNoun a
+    let b ← parseAtom S (.kw .that :: nt ++ s)
+    (relChain b ss).map (a :: ·)
+
+/-- The atoms an antecedent says, each relative clause in it an atom of its own. -/
+def relAtoms (c : List Tok) : Option (List Atom) :=
+  match relSegs c with
+  | [] => none
+  | s0 :: ss => (parseAtom S s0).bind fun a => relChain S a ss
+
+/-- A bound rule's antecedent, each relative clause in it an antecedent of its own; a denied one says none. -/
+def danteRel (c : List Tok) : Option (List (Bool × Atom)) :=
+  match c with
+  | .kw .notTrue :: rest => (parseAtom S rest).map fun a => [(true, a)]
+  | c => (relAtoms S c).map (·.map ((false, ·)))
+
+/-- A bound rule said consequent first whose antecedents say relative clauses. -/
+def relDRule (ts : List Tok) : Option Obj := do
+  let (i, pre, post) ← breakConn ts
+  let c ← parseAtom S pre
+  let (a0, as) := splitTok (.kw .andKw) post
+  match breakAgg a0 with
+  | some _ => none
+  | none => do
+    let as ← (a0 :: as).mapM (danteRel S)
+    pure (.drule i c as.flatten)
+
+/-- A bound rule said antecedents first, "If some" opening it, whose antecedents say relative clauses. -/
+def relIfThen (rest : List Tok) : Option Obj := do
+  let (ante, cons) ← breakThen rest
+  let (a0, as) := splitTok (.kw .andKw) ante
+  let as ← ((.kw .someKw :: a0) :: as).mapM (danteRel S)
+  let c ← parseAtom S cons
+  pure (.drule false c as.flatten)
+
+/-- A bound rule whose antecedents say relative clauses, said consequent first or antecedents first. -/
+def relRule : List Tok → Option Obj
+  | .kw .ifSome :: rest => relIfThen S rest
+  | ts => if isDRule ts then relDRule S ts else none
+
+/-- Facts said together, the word "and" between each two, each relative clause in them a fact of its own. -/
+def relConj (ts : List Tok) : Option (List Atom) :=
+  let p := splitTok (.word "and") ts
+  ((p.1 :: p.2).mapM (relAtoms S)).map List.flatten
+
+/-- A bound rule, or facts said together, that say relative clauses, under a modality or not, as the parser reads
+either (parseRaw), where what it says is well formed. -/
+def relative (ts : List Tok) : Option Obj :=
+  let o : Option Obj := match ts with
+    | .kw (.deon .forbidden) :: rest =>
+      match relConj S rest with
+      | some as => some (.impossible true as)
+      | none => (relRule S rest).map (Obj.deontic .forbidden)
+    | .kw (.deon d) :: rest => (relRule S rest).map (Obj.deontic d)
+    | .kw .impossible :: rest => (relConj S rest).map (Obj.impossible false)
+    | ts => relRule S ts
+  o.filter (wf S)
+
+/-- Tokens split at each relative "that" make one segment or more. -/
+theorem relSegsAux_ne_nil : ∀ (acc s : List Tok), relSegsAux acc s ≠ []
+  | acc, [] => by simp [relSegsAux]
+  | acc, t :: rest => by
+    simp only [relSegsAux]
+    split
+    · simp
+    · exact relSegsAux_ne_nil _ rest
+
+/-- Tokens read before acc's do not move where the tokens after it split. -/
+theorem relSegsAux_append_acc (pre : List Tok) : ∀ (s acc : List Tok), acc ≠ [] →
+    relSegsAux (acc ++ pre) s = (relSegsAux acc s).modifyHead (pre.reverse ++ ·)
+  | [], acc, _ => by simp [relSegsAux]
+  | t :: rest, acc, h => by
+    have hh : (acc ++ pre).head? = acc.head? := by
+      cases acc with
+      | nil => exact absurd rfl h
+      | cons x xs => simp
+    simp only [relSegsAux, hh]
+    split
+    · simp [List.reverse_append]
+    · rw [← List.cons_append]
+      exact relSegsAux_append_acc pre rest (t :: acc) (by simp)
+
+/-- Tokens with no relative "that" read as one segment, and what follows them splits as it would after them. -/
+theorem relSegsAux_append : ∀ (s u acc : List Tok), relSegsAux acc s = [acc.reverse ++ s] →
+    relSegsAux acc (s ++ u) = relSegsAux (s.reverse ++ acc) u
+  | [], u, acc, _ => by simp
+  | t :: rest, u, acc, h => by
+    simp only [relSegsAux] at h
+    split at h
+    · have := relSegsAux_ne_nil [] rest
+      simp only [List.cons.injEq] at h
+      obtain ⟨_, h2⟩ := h
+      cases hr : relSegsAux [] rest with
+      | nil => exact absurd hr this
+      | cons _ _ => rw [hr] at h2; simp at h2
+    · rename_i hc
+      have h' : relSegsAux (t :: acc) rest = [(t :: acc).reverse ++ rest] := by simpa using h
+      simp only [List.cons_append, relSegsAux, hc]
+      rw [relSegsAux_append rest u (t :: acc) h']
+      simp
+
+/-- Tokens with no "that" read as one segment. -/
+theorem relSegsAux_noThat : ∀ (s acc : List Tok), (∀ t ∈ s, t ≠ .kw .that) → relSegsAux acc s = [acc.reverse ++ s]
+  | [], acc, _ => by simp [relSegsAux]
+  | t :: rest, acc, h => by
+    have ht : (t == .kw .that) = false := by simpa using h t (by simp)
+    simp only [relSegsAux, ht, Bool.false_and]
+    rw [relSegsAux_noThat rest (t :: acc) (fun x hx => h x (by simp [hx]))]
+    simp
+
+/-- A relative "that" after tokens with none ends their segment. -/
+theorem relSegs_that (s0 s1 : List Tok) (h0 : relSegs s0 = [s0])
+    (hl : (s0.getLast?.map relAfter).getD false = true) :
+    relSegs (s0 ++ .kw .that :: s1) = s0 :: relSegs s1 := by
+  unfold relSegs at h0 ⊢
+  rw [relSegsAux_append s0 _ [] (by simpa using h0)]
+  simp only [List.append_nil, relSegsAux, List.head?_reverse, hl, beq_self_eq_true, Bool.and_self, ite_true,
+    List.reverse_reverse]
+
+/-- Tokens with no relative "that" lead the first segment of what follows them, where that opens with no "that". -/
+theorem relSegs_lead (p s1 : List Tok) (hp : relSegs p = [p]) (hs : s1.head? ≠ some (.kw .that)) :
+    relSegs (p ++ s1) = (relSegs s1).modifyHead (p ++ ·) := by
+  unfold relSegs at hp ⊢
+  rw [relSegsAux_append p _ [] (by simpa using hp)]
+  cases s1 with
+  | nil => simp [relSegsAux]
+  | cons t rest =>
+    have ht : (t == .kw .that) = false := by simpa using hs
+    simp only [List.append_nil, relSegsAux, ht, Bool.false_and, List.head?_nil, Option.map_none,
+      Option.getD_none, Bool.and_false]
+    rw [show t :: p.reverse = [t] ++ p.reverse from rfl, relSegsAux_append_acc p.reverse rest [t] (by simp)]
+    simp
+
+/-- An atom's last noun says no "that". -/
+theorem lastNoun_noThat {a : Atom} {nt : List Tok} (h : lastNoun a = some nt) : ∀ t ∈ nt, t ≠ .kw .that := by
+  unfold lastNoun at h
+  split at h
+  · split at h
+    · split at h
+      · cases h
+        intro t ht
+        simp only [List.mem_append, ws, List.mem_map, Option.mem_toList, Option.map_eq_some_iff] at ht
+        rcases ht with ⟨w, _, rfl⟩ | ⟨n, _, rfl⟩ <;> simp
+      · cases h
+    · cases h
+  · cases h
+
+/-- An antecedent with no relative "that" says one atom, as the parser reads it. -/
+theorem relAtoms_plain {c : List Tok} (h : relSegs c = [c]) : relAtoms S c = (parseAtom S c).map ([·]) := by
+  unfold relAtoms
+  rw [h]
+  cases hc : parseAtom S c <;> simp [relChain, hc]
+
+/-- A relative clause is two clauses: `… B that P`, where the atom before the "that" ends with the noun B, says that
+atom and then `that B P`, as lambda reads a relative that (rpath:rel). -/
+theorem relAtoms_that {s0 s1 nt : List Tok} {a : Atom} (h0 : relSegs s0 = [s0]) (ha : parseAtom S s0 = some a)
+    (hn : lastNoun a = some nt) (hl : (s0.getLast?.map relAfter).getD false = true)
+    (hs : s1.head? ≠ some (.kw .that)) :
+    relAtoms S (s0 ++ .kw .that :: s1) = (relAtoms S (.kw .that :: nt ++ s1)).map (a :: ·) := by
+  have hp : relSegs (.kw .that :: nt) = [.kw .that :: nt] := by
+    unfold relSegs
+    simp only [relSegsAux, beq_self_eq_true, List.head?_nil, Option.map_none, Option.getD_none, Bool.and_false,
+      Bool.false_eq_true, ite_false]
+    rw [relSegsAux_noThat nt _ (lastNoun_noThat hn)]
+    simp
+  have hl' := relSegs_lead (.kw .that :: nt) s1 hp hs
+  unfold relAtoms
+  rw [relSegs_that s0 s1 h0 hl, hl']
+  cases hr : relSegs s1 with
+  | nil => exact absurd hr (relSegsAux_ne_nil [] s1)
+  | cons s ss =>
+    simp only [List.modifyHead_cons, ha, Option.bind_some, relChain, hn]
+    cases hb : parseAtom S (.kw .that :: (nt ++ s)) <;> simp [hb]
+
+/-- What a rule with relative clauses is read as is well formed. -/
+theorem wf_of_relative {ts : List Tok} {o : Obj} (h : relative S ts = some o) : wf S o = true := by
+  unfold relative at h
+  exact (Option.filter_eq_some_iff.mp h).2
+
 /-! ### A subtype's definition
 
 Halpin defines a subtype by the instances of its supertype it holds, said derived:

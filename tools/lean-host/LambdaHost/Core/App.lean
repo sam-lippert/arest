@@ -404,7 +404,11 @@ A restricted constraint, Halpin's `Each A that P Q`, is the rule said antecedent
 restriction ends, the nouns do not tell and the declared readings do: it is read as its one reading, among each place
 after its "that" the restriction may end, whose every atom says a reading a sentence declares or lists as an alternate,
 and not read where there is none or more than one (restrictedIn_spec, restrictedIn_unique); what it is read as is well
-formed (wf_of_restricted). A subtype's definition, Halpin's `Each A is a B that P` said derived, declares the subtype A
+formed (wf_of_restricted). A relative clause, FORML's `… some B that P` as NORMA verbalizes a join path through its back
+reference, is two clauses, the atom before the "that" and `that B P`, B the noun that atom ends with (relAtoms_that); a
+clause with no relative "that" is the one atom the parser reads (relAtoms_plain); a rule, or facts said together, whose
+clauses say one is read so where it is well formed (wf_of_relative). A subtype's definition, Halpin's
+`Each A is a B that P` said derived, declares the subtype A
 of B (definedSubtype_eq), and is read as that declaration where it is well formed (definedSubtypeOf_eq). A compound
 reference scheme, Halpin's `Line(.Hexagram, .Position) is an entity type.`, is read as the sentences it abbreviates that
 the corpus does not say (mem_withCompounds, mem_compoundOf): the value type of each part no sentence names,
@@ -569,6 +573,15 @@ def ReadingsCanonical (Sg : Segmenter) : Prop :=
     ∀ k o', 0 < k → k ≤ ts.length → Verbalization.restricted Sg k ts = some o' →
       (∀ a ∈ atomsOf o', (res a.r).isSome = true) → o' = o) ∧
   (∀ (k : Nat) (ts : List Verbalization.Tok) (o : Verbalization.Obj), Verbalization.restricted Sg k ts = some o →
+    Verbalization.wf Sg o = true) ∧
+  (∀ (s0 s1 nt : List Verbalization.Tok) (a : Verbalization.Atom), Verbalization.relSegs s0 = [s0] →
+    Verbalization.parseAtom Sg s0 = some a → Verbalization.lastNoun a = some nt →
+    (s0.getLast?.map Verbalization.relAfter).getD false = true → s1.head? ≠ some (.kw .that) →
+    Verbalization.relAtoms Sg (s0 ++ .kw .that :: s1) =
+      (Verbalization.relAtoms Sg (.kw .that :: nt ++ s1)).map (a :: ·)) ∧
+  (∀ c : List Verbalization.Tok, Verbalization.relSegs c = [c] →
+    Verbalization.relAtoms Sg c = (Verbalization.parseAtom Sg c).map ([·])) ∧
+  (∀ (ts : List Verbalization.Tok) (o : Verbalization.Obj), Verbalization.relative Sg ts = some o →
     Verbalization.wf Sg o = true) ∧
   (∀ (a b : Verbalization.Words) (art : String) (p : List Verbalization.Tok), "is" ∉ a → (art = "a" ∨ art = "an") →
     a ≠ [] → b ≠ [] →
@@ -2435,6 +2448,9 @@ theorem readingsCanonical (Sg : Segmenter) : ReadingsCanonical Sg :=
     fun a p q => Verbalization.parseRestricted_ifThen Sg a p q,
     fun _ _ _ h => ⟨restrictedIn_spec h, fun _ _ h0 hk hr ha => restrictedIn_unique h h0 hk hr ha⟩,
     fun _ _ _ h => Verbalization.wf_of_restricted Sg h,
+    fun _ _ _ _ h0 ha hn hl hs => Verbalization.relAtoms_that Sg h0 ha hn hl hs,
+    fun _ h => Verbalization.relAtoms_plain Sg h,
+    fun _ _ h => Verbalization.wf_of_relative Sg h,
     fun a b art p ha hart ha0 hb0 => Verbalization.definedSubtype_eq a b art p ha hart ha0 hb0,
     fun _ _ h => Verbalization.definedSubtypeOf_eq Sg h,
     fun _ _ _ _ hpq _ _ _ hv => Join.alt_fact (Join.permOf_permB hpq) hv,
