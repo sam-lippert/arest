@@ -915,9 +915,17 @@ theorem chksF_noDedup : ∀ (j : Nat) (cs : List Chk), (chksF j cs).usesDedup = 
 theorem jtestF_noDedup (n : Nat) (cs : List Chk) : (JoinForm.testF n cs).usesDedup = false := by
   simp [JoinForm.testF, eqF, Form.usesDedup, chksF_noDedup]
 
+theorem selsF_noDedup (L : List (Nat × Nat)) (sel : Nat × Nat → Nat) :
+    (listF (L.map fun p => Form.sel (sel p + 1))).usesDedup = false :=
+  listF_noDedup _ (by intro f hf; obtain ⟨p, _, rfl⟩ := List.mem_map.mp hf; rfl)
+
+theorem legNegF_noDedup (ft : String) (n : Nat) (cs : List Chk) : (legNegF ft n cs).usesDedup = false := by
+  simp [legNegF, rowKeyF, factKeyF, factOkF, Form.usesDedup, jtestF_noDedup, rowsF_noDedup,
+    selsF_noDedup _ (fun p => p.2), selsF_noDedup _ (fun p => p.1)]
+
 theorem legForm_noDedup (B : List Nat) (l : Join.Leg) : (legForm B l).usesDedup = false := by
   unfold legForm
-  split <;> simp [legNegF, legPosF, pairs2F, Form.usesDedup, jtestF_noDedup, projF_noDedup, rowsF_noDedup]
+  split <;> simp [legNegF_noDedup, legPosF, pairs2F, Form.usesDedup, jtestF_noDedup, projF_noDedup, rowsF_noDedup]
 
 theorem legsF_noDedup : ∀ (B : List Nat) (legs : List Join.Leg), (legsF B legs).usesDedup = false
   | _, [] => rfl
