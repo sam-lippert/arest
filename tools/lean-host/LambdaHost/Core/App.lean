@@ -11,6 +11,7 @@ import LambdaHost.Core.Csdp
 import LambdaHost.Core.Families
 import LambdaHost.Core.Local
 import LambdaHost.Core.World
+import LambdaHost.Core.Query
 import LambdaHost.Core.Ground
 import LambdaHost.Steps
 import LambdaHost.AlgebraLambda
@@ -124,7 +125,11 @@ theorem on generated controls (HATEOAS):
     writes alone where no rule reads them (IncrementalInstall); with denied legs, a change is installed stratum by
     stratum: the strata closed in order are Incremental's stratified install of their rules read as ground rules, each
     stratum reading its denied facts as the final store holds them, and DRed from the install before a change gives
-    exactly the strata after it (StratifiedInstall).
+    exactly the strata after it (StratifiedInstall). A query, a recipe over the app's fact types, is answered by its
+    meaning over the stored population, which over a closed world is Definition 3's three-valued answer, every row
+    decided; over what is known, the three-valued answer brackets the meaning in every completion of it, gains only as
+    more is read, decides a row whose facts are covered, and answers derived fact types defined in terms of themselves
+    by Fitting's fixpoint (QueriesKnown).
   HATEOAS (ServedByHATEOAS): the controls read off what the app commits are exactly Definition 8's admissible controls,
     as LambdaHost.Admissibility models them. For every machine whose stored status, transition event and transition
     target the schema declares unique, as the metamodel does, and every population and input whose model validates, the
@@ -2036,6 +2041,16 @@ def OpenWorldRead : Prop :=
     OpenWorld.reported S K offending = [] ∧ OpenWorld.Consistent S K T ∧ OpenWorld.Consistent S K T' ∧
       (∀ φ ∈ offending, OpenWorld.eval2 T φ = false) ∧ (∃ φ ∈ offending, OpenWorld.eval2 T' φ = true))
 
+/-- A query's answer (Core.Query, LambdaHost.OpenWorldEval): the core answers a query, a recipe over the app's fact
+types, with the candidate rows its meaning over the stored population holds, the store read as the whole truth, and
+over a closed world Definition 3's three-valued answer decides every row as the core's answer does. Over what is known,
+the three-valued answer of each form is Kleene's strong logic over rows; it brackets the meaning in every completion of
+what is known and only gains as more is read; a row is decided where every fact it rests on is covered, as a walk over
+links that reads its dependence set covers it; derived fact types defined in terms of themselves are answered by
+Fitting's fixpoint, the least, sound for every model of their rules; and the implementation's set-at-a-time forms keep
+the bracket, an aggregate's excepted (Query.Answers, Query.Forms, Query.Coverage, Query.Recursion, Query.Shapes). -/
+def QueriesKnown : Prop := Query.Answers ∧ Query.Forms ∧ Query.Coverage ∧ Query.Recursion ∧ Query.Shapes
+
 /-- AST: the app runs as an applicative state transition system, each create one application of the mu to the population
 and the input. Create closes their entered facts, those of a fact type no rule or aggregate derives, stratum by stratum,
 each stratum adding its aggregates' facts and then its rules' in finitely many rounds, and commits the closed population
@@ -2055,25 +2070,28 @@ it, and examines only what the change reaches, and an insertion costs at most it
 read what it writes and adds, its writes alone where no rule reads them (IncrementalInstall); with denied legs, a change
 is installed stratum by stratum: the strata closed in order are Incremental's stratified install of their rules read as
 ground rules, each stratum reading its denied facts as the final store holds them, and DRed from the install before a
-change gives exactly the strata after it (StratifiedInstall). An obligation's constraint warns and commits: its
-violations over a population are what the mu answers for one form, and create reads the app's schema alone
-(DeonticWarns). Definition 3 reads the app's facts three-valued, true where stored, false where explicitly negated or
-absent from a fact type read under the closed world, unknown otherwise: a denied leg's minus is its "not" over a
-closed-world fact type, and a reported deontic violation is genuine under every full truth consistent with what is
-known, while over an open world none reported guarantees nothing (OpenWorldRead). The app is Backus's AST itself
-(Definition 1, Core.AST): RESETs start a state whose SYSTEM cell holds the app's program, each typed input steps it to
-create's verdict and the state with FILE holding what create commits, a tenant with definitions of its own steps alone,
-and an extension changes the SYSTEM and FACTTYPES cells alone (Corollary 6), each step as Backus's transition rule says
-(SystemRules, ASTSystem). The fact types are FFP objects of the state, and an input not typed on them is refused
-(Core.FactTypes). Backus's algebra of programs holds of the definitions every app's state holds, so its programs may be
-transformed by his identities, and lambda's own definitions are transformed and costed by them as they are written
-(ProgramsAlgebra). -/
+change gives exactly the strata after it (StratifiedInstall). A query, a recipe over the app's fact types, is answered
+by its meaning over the stored population, which over a closed world is Definition 3's three-valued answer, every row
+decided; over what is known, the three-valued answer brackets the meaning in every completion of it, gains only as more
+is read, decides a row whose facts are covered, and answers derived fact types defined in terms of themselves by
+Fitting's fixpoint (QueriesKnown). An obligation's constraint warns and commits: its violations over a population are
+what the mu answers for one form, and create reads the app's schema alone (DeonticWarns). Definition 3 reads the app's
+facts three-valued, true where stored, false where explicitly negated or absent from a fact type read under the closed
+world, unknown otherwise: a denied leg's minus is its "not" over a closed-world fact type, and a reported deontic
+violation is genuine under every full truth consistent with what is known, while over an open world none reported
+guarantees nothing (OpenWorldRead). The app is Backus's AST itself (Definition 1, Core.AST): RESETs start a state whose
+SYSTEM cell holds the app's program, each typed input steps it to create's verdict and the state with FILE holding what
+create commits, a tenant with definitions of its own steps alone, and an extension changes the SYSTEM and FACTTYPES
+cells alone (Corollary 6), each step as Backus's transition rule says (SystemRules, ASTSystem). The fact types are FFP
+objects of the state, and an input not typed on them is refused (Core.FactTypes). Backus's algebra of programs holds of
+the definitions every app's state holds, so its programs may be transformed by his identities, and lambda's own
+definitions are transformed and costed by them as they are written (ProgramsAlgebra). -/
 def RunByAST (reg : Reg) : Prop :=
   (∀ (Q : List Fact) (S : CSchema), readC? Q = some S →
     DerivationFinite S ∧ StateTransfer reg S ∧ RepresentationDerived reg S ∧ PolicyRepresentable reg S ∧
       SubscriptionRepresented reg S ∧ TenantIsolated reg S ∧ HostBoundary S ∧ CreateRuns reg S ∧ VerdictCost S ∧
         RelationChecks reg S ∧ LocalWrite reg S ∧ IncrementalInstall S ∧ StratifiedInstall S ∧ ASTSystem reg S) ∧
-  SingleTransition ∧ DeonticWarns reg ∧ SystemRules reg ∧ ProgramsAlgebra reg ∧ OpenWorldRead
+  SingleTransition ∧ DeonticWarns reg ∧ SystemRules reg ∧ ProgramsAlgebra reg ∧ OpenWorldRead ∧ QueriesKnown
 
 /-! ### HATEOAS: the controls read off what the app commits are the admissible ones -/
 
@@ -2620,6 +2638,8 @@ theorem openWorldRead : OpenWorldRead :=
     fun S K T hK => OpenWorld.deontic_violation_genuine S K T hK, OpenWorld.closed_world_misreading_unsound,
     OpenWorld.deontic_absence_uninformative⟩
 
+theorem queriesKnown : QueriesKnown := ⟨Query.answers, Query.forms, Query.coverage, Query.recursion, Query.shapes⟩
+
 theorem runByAST (reg : Reg) : RunByAST reg :=
   ⟨fun Q S hQ =>
     ⟨derivationFinite_of_facts Q S hQ, stateTransfer_of_facts reg Q S hQ, representationDerived_of_facts reg Q S hQ,
@@ -2627,7 +2647,7 @@ theorem runByAST (reg : Reg) : RunByAST reg :=
       tenantIsolated_of_facts reg Q S hQ, hostBoundary_of_facts Q S hQ, createRuns_of_facts reg Q S hQ,
       verdictCost_of_schema S, relationChecks reg S, localWrite reg S (readC?_sound hQ).2.2, incrementalInstall S,
       stratifiedInstall (derivationFinite_of_facts Q S hQ).1, astSystem reg (readC?_sound hQ).2.2⟩,
-    singleTransition, deonticWarns reg, systemRules reg, programsAlgebra reg, openWorldRead⟩
+    singleTransition, deonticWarns reg, systemRules reg, programsAlgebra reg, openWorldRead, queriesKnown⟩
 
 /-! ### HATEOAS: the controls read off what the app commits are the admissible ones -/
 
