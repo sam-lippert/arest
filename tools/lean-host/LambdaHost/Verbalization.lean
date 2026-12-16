@@ -23,7 +23,14 @@ and the proof of that round trip for it:
   - the eight ring constraints said after a reading ("Job blocks Job is irreflexive");
   - a value constraint ("The possible values of Severity are 'error', 'warning', 'info'");
   - exclusion, exclusive-or and inclusive-or over clauses of one subject ("For each X, at most one of the following
-    holds: that X …; that X …");
+    holds: that X …; that X …"), and over the roles one or two For-each nouns play in fact types of any arity, each
+    clause saying each of those nouns with "that" and each other role with "some" or "that" ("For each Person, at most
+    one of the following holds: that Person reviews some Paper; that Person writes some Paper");
+  - facts said together, "and" between each two, under "It is impossible that", Halpin and Curland's negative
+    verbalization of a join, or "It is forbidden that", a prohibition of the facts ("It is forbidden that API Response
+    names Data Provider and API Response is answered by API Product"), where no reading of them says the word "and";
+    a constraint said under "It is forbidden that" is read as the forbidden constraint, since its sentence says a
+    token no fact says (parseConj_constraint);
   - rules: a consequent reading "if", or "if and only if", its antecedents, joined by "and", each said or denied
     ("it is not true that"). A subset or equality constraint and a derivation rule are this one family, with no
     mark in the sentence: whether a rule fills or rejects is its consequent fact type's (derived or asserted), as
@@ -199,6 +206,8 @@ inductive Kw where
   | mutuallyExclusiveSubtypesOf
   /-- "It is obligatory that", "It is forbidden that" -/
   | deon (d : Deon)
+  /-- "It is impossible that": Halpin and Curland's negative verbalization -/
+  | impossible
 deriving DecidableEq, Repr
 
 inductive Tok where
@@ -353,6 +362,14 @@ inductive Obj where
   subscript -/
   | agg (iff : Bool) (cons : Atom) (v : Words × Option Nat) (f : Fold) (x : Words × Option Nat)
       (antes : List (Bool × Atom))
+  /-- It is impossible that (or, deontic, it is forbidden that) a1 and a2 and …: no binding of the atoms' roles makes
+  each of them a fact. Halpin and Curland's negative verbalization of a join, and the prohibition of a fact or of facts
+  together, each role said bare, "some" or "that" before its noun, with a subscript or a value after it -/
+  | impossible (deontic : Bool) (as : List Atom)
+  /-- For each X, or For each X and Y, h of the following holds: a1; a2; …: Halpin and Curland's exclusion and
+  exclusive-or over roles of fact types, each clause a fact in its own reading, the For-each nouns said "that" and each
+  other role "some" -/
+  | choiceOf (h : Holds) (xs : List Words) (x : Words) (as : List Atom)
 deriving DecidableEq, Repr
 
 def ws (w : Words) : List Tok := w.map Tok.word
@@ -436,6 +453,9 @@ def verbalize : Obj → List Tok
   | .drule i c as => atomToks c ++ .kw (if i then .iff else .ifKw) :: sepBy (.kw .andKw) (as.map danteToks)
   | .agg i c v f x as =>
     atomToks c ++ .kw (if i then .iff else .ifKw) :: sepBy (.kw .andKw) (aggToks v f x :: as.map danteToks)
+  | .impossible d as => .kw (if d then .deon .forbidden else .impossible) :: sepBy (.word "and") (as.map atomToks)
+  | .choiceOf h xs x as => .kw .forEach :: (sepBy (.kw .comma) ((andWords xs x).map ws) ++
+      .kw .comma :: .kw (.holds h) :: sepBy (.kw .semi) (as.map atomToks))
 
 /-! ### The pieces every segmentation shares -/
 
@@ -1018,6 +1038,23 @@ def choiceOpens (rest : List Tok) : Bool :=
   | some (.comma, .kw (.holds _) :: _) => true
   | _ => false
 
+/-- A conjunction of facts, the word "and" between each two: each an atom. -/
+def parseConj (ts : List Tok) : Option (List Atom) :=
+  let p := splitTok (.word "and") ts
+  (p.1 :: p.2).mapM (parseAtom S)
+
+/-- After "For each": the noun, or two with "and" between them, a comma, how many of the following hold, and the
+clauses, ";" between each two, each an atom: Halpin and Curland's exclusion and exclusive-or over roles. -/
+def parseChoiceOf (rest : List Tok) : Option Obj :=
+  match breakKw rest with
+  | (pre, some (.comma, .kw (.holds h) :: post)) => do
+    let w ← words? pre
+    let (xs, x) ← andSplit [w]
+    let p := splitTok (.kw .semi) post
+    let as ← (p.1 :: p.2).mapM (parseAtom S)
+    pure (.choiceOf h xs x as)
+  | _ => none
+
 /-- The family is chosen by the keywords a sentence opens with, else by its first keyword; after "Each" or "For each",
 an "or" says a disjunctive mandatory, and after "Each" a sentence the quantified family does not read is a mandatory
 said of one role (parseDisjEach). -/
@@ -1030,23 +1067,29 @@ def parseCore : List Tok → Option Obj
   | .kw .lbrace :: rest => parseExclusive rest
   | .kw .possibleValuesOf :: rest => parseValues rest
   | .kw .forEach :: rest =>
-    if choiceOpens rest then parseChoice rest
+    if choiceOpens rest then (parseChoice rest).orElse fun _ => parseChoiceOf S rest
     else if Tok.kw .orKw ∈ rest then parseDisjFor S rest else parseForEach S rest
+  | .kw .impossible :: rest => (parseConj S rest).map (.impossible false)
   | .kw .ifSome :: rest =>
     match parseSubset S rest with
     | some o => some o
     | none => parseIfThen S rest
   | ts => if isDRule ts then parseDRule S ts else parseDecl S ts
 
-/-- A deontic modality opens the sentence, then a constraint. -/
+/-- A deontic modality opens the sentence, then a constraint; or the forbidden modality, then facts said together, a
+prohibition. -/
 def parseRaw : List Tok → Option Obj
+  | .kw (.deon .forbidden) :: rest =>
+    match parseConj S rest with
+    | some as => some (.impossible true as)
+    | none => (parseCore S rest).map (.deontic .forbidden)
   | .kw (.deon d) :: rest => (parseCore S rest).map (.deontic d)
   | ts => parseCore S ts
 
 /-- The constraints, which a modality may govern. -/
 def isConstraint : Obj → Bool
   | .exclusiveSubtypes .. | .values .. | .quantified .. | .combination .. | .ring .. | .choice .. | .forEach ..
-  | .disj .. | .rule .. | .drule .. => true
+  | .disj .. | .rule .. | .drule .. | .choiceOf .. => true
   | _ => false
 
 /-- A well-formed atom: its reading well formed, a term for each role, and its nouns and role texts said. -/
@@ -1071,6 +1114,12 @@ role with a subscript or a value, and the nouns said "that" the sentence's nouns
 def spans (ns : List Words) (a : Atom) : Bool :=
   (a.ts.filter fun t => t.q != .that).length == 1 &&
     (a.ts.all fun t => t.sub.isNone && t.val.isNone && t.q != .bare) &&
+    (((a.r.nouns.zip a.ts).filter fun p => p.2.q == .that).map (·.1)).isPerm ns
+
+/-- A clause of a choice over roles: no role said with a subscript or a value, each said "that" or "some", and the nouns
+said "that" the For-each sentence's nouns. -/
+def choiceAtom (ns : List Words) (a : Atom) : Bool :=
+  (a.ts.all fun t => t.sub.isNone && t.val.isNone && (t.q == .that || t.q == .some)) &&
     (((a.r.nouns.zip a.ts).filter fun p => p.2.q == .that).map (·.1)).isPerm ns
 
 /-- The well-formed objects, as the segmentation judges their nouns and readings. -/
@@ -1100,6 +1149,11 @@ def wf : Obj → Bool
     unquantified c && as.all (fun a => unquantified a.2)
   | .agg _ c v _ x as => atomOK S c && !as.isEmpty && as.all (fun a => atomOK S a.2) && !v.1.isEmpty &&
     !x.1.isEmpty && unquantified c && as.all (fun a => unquantified a.2)
+  | .impossible _ as => !as.isEmpty && as.all (atomOK S) && as.all unquantified &&
+    as.all fun a => !(atomToks a).contains (.word "and")
+  | .choiceOf _ xs x as => decide (xs.length ≤ 1) && (x :: xs).all (fun n => S.nounOK n && !n.contains "and") &&
+    decide (2 ≤ as.length) && as.all (atomOK S) && as.any (fun a => decide (2 ≤ a.ts.length)) &&
+    as.all (choiceAtom (xs ++ [x]))
 
 /-- parse: the parser's object where it is well formed. -/
 def parse (ts : List Tok) : Option Obj :=
@@ -1110,7 +1164,7 @@ def parse (ts : List Tok) : Option Obj :=
 /-- Whether a sentence opens with a keyword the dispatch reads: a modality, or a family's opening phrase. -/
 def opens : List Tok → Bool
   | .kw .each :: _ | .kw .lbrace :: _ | .kw .possibleValuesOf :: _ | .kw .forEach :: _ | .kw .ifSome :: _
-  | .kw (.deon _) :: _ => true
+  | .kw (.deon _) :: _ | .kw .impossible :: _ => true
   | _ => false
 
 theorem opens_ws (w : Words) (rest : List Tok) (h : opens rest = false) : opens (ws w ++ rest) = false := by
@@ -1132,7 +1186,8 @@ theorem parseRaw_core {ts : List Tok} (h : ∀ d rest, ts ≠ .kw (.deon d) :: r
     parseRaw S ts = parseCore S ts := by
   unfold parseRaw
   split
-  · rename_i d rest; exact absurd rfl (h d rest)
+  · exact absurd rfl (h _ _)
+  · exact absurd rfl (h _ _)
   · rfl
 
 theorem sepBy_mem {sep x : Tok} {l : List (List Tok)} (h : x ∈ sepBy sep l) : x = sep ∨ ∃ c ∈ l, x ∈ c := by
@@ -1873,7 +1928,233 @@ theorem parseDisjFor_verbalize (x : Words) (as : List Atom) (h2 : 2 ≤ as.lengt
   simp only [List.map_cons, hm, Option.bind_some]
   rfl
 
-theorem parseCore_verbalize (o : Obj) (hc : ∀ d o', o ≠ .deontic d o') (h : wf S o = true) :
+/-! ### A conjunction of facts, and a choice over roles
+
+Halpin and Curland's negative verbalization of a join, "It is impossible that" and its facts, "and" between each two,
+and the prohibition of a fact, "It is forbidden that" and the same, parse back to themselves where no reading of the
+facts says the word "and"; and a choice whose clauses are facts of fact types the For-each nouns play roles of parses
+back to itself, its clauses not being the clauses of a choice over unary readings. A sentence that says a constraint
+says some token no fact says, so it is never read as facts said together. -/
+
+theorem words_none_of_kw {ts : List Tok} {k : Kw} (h : .kw k ∈ ts) : words? ts = none := by
+  induction ts with
+  | nil => simp at h
+  | cons t ts ih =>
+    rcases List.mem_cons.mp h with rfl | hm
+    · rfl
+    · cases t with
+      | word w => simp [words?, ih hm]
+      | _ => rfl
+
+/-- Clauses one of which says a keyword after its first token are no clauses "that x c". -/
+theorem clauses_none (x : Words) :
+    ∀ (cs : List (List Tok)), (∃ c ∈ cs, ∃ k, .kw k ∈ c.tail) → clauses x cs = none
+  | [], ⟨_, hc, _⟩ => by simp at hc
+  | c :: cs, ⟨c', hc', k, hk⟩ => by
+    rcases List.mem_cons.mp hc' with rfl | hc'
+    · cases c' with
+      | nil => simp [clauses]
+      | cons t rest =>
+        by_cases ht : t = .kw .that
+        · subst ht
+          have hk' : .kw k ∈ rest := hk
+          simp [clauses, words_none_of_kw hk']
+        · cases t with
+          | kw k' => cases k' <;> simp_all [clauses]
+          | _ => simp [clauses]
+    · have ih := clauses_none x cs ⟨c', hc', k, hk⟩
+      simp [clauses, ih]
+
+theorem mem_tail_append {p q : List α} {x : α} (hp : p ≠ []) (hx : x ∈ q) : x ∈ (p ++ q).tail := by
+  cases p with
+  | nil => exact absurd rfl hp
+  | cons y ys => simp [hx]
+
+/-- A clause of a choice over roles that says two roles or more says a keyword after its first token: the "that" or
+"some" before its second role's noun. -/
+theorem choiceAtom_kw (ns : List Words) (a : Atom) (ha : atomOK S a = true) (h2 : 2 ≤ a.ts.length)
+    (hc : choiceAtom ns a = true) : ∃ k, .kw k ∈ (atomToks a).tail := by
+  obtain ⟨r, ts⟩ := a
+  simp only [atomOK, Bool.and_eq_true, beq_iff_eq, Bool.not_eq_true', List.isEmpty_eq_false_iff,
+    List.all_eq_true] at ha
+  obtain ⟨⟨⟨_, hl⟩, hh⟩, _⟩ := ha
+  obtain ⟨t0, t1, tr, rfl⟩ : ∃ t0 t1 tr, ts = t0 :: t1 :: tr := by
+    match ts, h2 with
+    | t0 :: t1 :: tr, _ => exact ⟨t0, t1, tr, rfl⟩
+  obtain ⟨m0, mr, hm⟩ : ∃ m0 mr, r.mids = m0 :: mr := by
+    cases e : r.mids with
+    | nil => simp [e] at hl
+    | cons m0 mr => exact ⟨m0, mr, rfl⟩
+  simp only [choiceAtom, Bool.and_eq_true, List.all_eq_true] at hc
+  have hq := hc.1 t1 (by simp)
+  simp only [Bool.or_eq_true, beq_iff_eq] at hq
+  have hne : qToks t0.q ++ ws r.head ≠ [] := by
+    intro e
+    have := congrArg List.length e
+    simp only [List.length_append, ws, List.length_map, List.length_nil] at this
+    exact hh (List.eq_nil_of_length_eq_zero (by omega))
+  rcases hq.2 with hq | hq
+  · refine ⟨.that, ?_⟩
+    simp only [atomToks, List.headD_cons, List.tail_cons, hm, List.zip_cons_cons, List.flatMap_cons]
+    rw [← List.append_assoc]
+    apply mem_tail_append hne
+    simp [midToks, qToks, hq]
+  · refine ⟨.someKw, ?_⟩
+    simp only [atomToks, List.headD_cons, List.tail_cons, hm, List.zip_cons_cons, List.flatMap_cons]
+    rw [← List.append_assoc]
+    apply mem_tail_append hne
+    simp [midToks, qToks, hq]
+
+theorem parseConj_sepBy (as : List Atom) (hne : as ≠ []) (ha : ∀ a ∈ as, atomOK S a = true)
+    (hand : ∀ a ∈ as, (atomToks a).contains (.word "and") = false) :
+    parseConj S (sepBy (.word "and") (as.map atomToks)) = some as := by
+  obtain ⟨a0, rest, rfl⟩ := List.exists_cons_of_ne_nil hne
+  have hs : splitTok (.word "and") (sepBy (.word "and") ((a0 :: rest).map atomToks)) =
+      (atomToks a0, rest.map atomToks) := by
+    rw [List.map_cons]
+    apply splitTok_sepBy
+    intro y hy
+    simp only [List.mem_cons, List.mem_map] at hy
+    rcases hy with rfl | ⟨a, hm, rfl⟩
+    · simpa using hand a0 (by simp)
+    · simpa using hand a (by simp [hm])
+  have hm := atoms_mapM S (a0 :: rest) ha
+  simp only [List.map_cons] at hm
+  simp only [parseConj, hs, hm]
+
+theorem parseAtom_toks {ts : List Tok} {a : Atom} (h : parseAtom S ts = some a) : ts = atomToks a := by
+  unfold parseAtom at h
+  cases hr : readingB S (wordsOf ts) with
+  | none => simp [hr] at h
+  | some r =>
+    cases hb : termsOf r ts with
+    | none => simp [hr, hb] at h
+    | some bs =>
+      simp [hr, hb] at h
+      obtain ⟨he, rfl⟩ := h
+      exact he.symm
+
+theorem splitTok_mem (sep : Tok) : ∀ (ts : List Tok) (t : Tok), t ∈ ts →
+    t = sep ∨ t ∈ (splitTok sep ts).1 ∨ ∃ c ∈ (splitTok sep ts).2, t ∈ c
+  | [], _, h => by simp at h
+  | x :: xs, t, h => by
+    have ih := splitTok_mem sep xs
+    simp only [splitTok]
+    split
+    · next hx =>
+      rcases List.mem_cons.mp h with rfl | h
+      · exact Or.inl hx
+      · rcases ih t h with e | m | ⟨c, hc, m⟩
+        · exact Or.inl e
+        · exact Or.inr (Or.inr ⟨_, List.mem_cons_self, m⟩)
+        · exact Or.inr (Or.inr ⟨c, List.mem_cons_of_mem _ hc, m⟩)
+    · rcases List.mem_cons.mp h with rfl | h
+      · exact Or.inr (Or.inl List.mem_cons_self)
+      · rcases ih t h with e | m | ⟨c, hc, m⟩
+        · exact Or.inl e
+        · exact Or.inr (Or.inl (List.mem_cons_of_mem _ m))
+        · exact Or.inr (Or.inr ⟨c, hc, m⟩)
+
+theorem mapM_some {f : α → Option β} : ∀ (l : List α) (r : List β), l.mapM f = some r → ∀ x ∈ l, ∃ y, f x = some y
+  | [], _, _, x, hx => by simp at hx
+  | a :: l, r, h, x, hx => by
+    rw [List.mapM_cons] at h
+    cases ha : f a with
+    | none => simp [ha] at h
+    | some b =>
+      cases hl : l.mapM f with
+      | none => simp [ha, hl] at h
+      | some bs =>
+        rcases List.mem_cons.mp hx with rfl | hx
+        · exact ⟨b, ha⟩
+        · exact mapM_some l bs hl x hx
+
+/-- Facts said together are said in an atom's tokens and the word "and" alone. -/
+theorem parseConj_atomTok {ts : List Tok} {as : List Atom} (h : parseConj S ts = some as) :
+    ∀ t ∈ ts, atomTok t = true := by
+  intro t ht
+  unfold parseConj at h
+  rcases splitTok_mem (.word "and") ts t ht with rfl | m | ⟨c, hc, m⟩
+  · rfl
+  · obtain ⟨a, ha⟩ := mapM_some _ _ h _ List.mem_cons_self
+    rw [parseAtom_toks S ha] at m
+    exact atomToks_all a t m
+  · obtain ⟨a, ha⟩ := mapM_some _ _ h _ (List.mem_cons_of_mem _ hc)
+    rw [parseAtom_toks S ha] at m
+    exact atomToks_all a t m
+
+/-- A constraint's sentence says a token no fact says. -/
+theorem verbalize_nonAtom (o : Obj) (hc : isConstraint o = true) : ∃ t ∈ verbalize o, atomTok t = false := by
+  cases o with
+  | exclusiveSubtypes => exact ⟨.kw .lbrace, by simp [verbalize], rfl⟩
+  | values => exact ⟨.kw .possibleValuesOf, by simp [verbalize], rfl⟩
+  | quantified => exact ⟨.kw .each, by simp [verbalize], rfl⟩
+  | combination => exact ⟨.kw .each, by simp [verbalize], rfl⟩
+  | ring k r => exact ⟨.kw (.ring k), by simp [verbalize], rfl⟩
+  | choice => exact ⟨.kw .forEach, by simp [verbalize], rfl⟩
+  | forEach => exact ⟨.kw .forEach, by simp [verbalize], rfl⟩
+  | choiceOf => exact ⟨.kw .forEach, by simp [verbalize], rfl⟩
+  | disj b x as =>
+    cases b
+    · exact ⟨.kw .forEach, by simp [verbalize], rfl⟩
+    · exact ⟨.kw .each, by simp [verbalize], rfl⟩
+  | rule i => exact ⟨.kw (if i then .iff else .ifKw), by simp [verbalize], by cases i <;> rfl⟩
+  | drule i => exact ⟨.kw (if i then .iff else .ifKw), by simp [verbalize], by cases i <;> rfl⟩
+  | _ => simp [isConstraint] at hc
+
+/-- A constraint said after "It is forbidden that" is not read as facts said together. -/
+theorem parseConj_constraint (o : Obj) (hc : isConstraint o = true) : parseConj S (verbalize o) = none := by
+  cases h : parseConj S (verbalize o) with
+  | none => rfl
+  | some as =>
+    obtain ⟨t, ht, hf⟩ := verbalize_nonAtom o hc
+    have := parseConj_atomTok S h t ht
+    rw [hf] at this
+    cases this
+
+/-- A choice over roles parses back to itself. -/
+theorem parseChoiceOf_verbalize (hk : Holds) (xs : List Words) (x : Words) (as : List Atom)
+    (h : wf S (.choiceOf hk xs x as) = true) :
+    parseCore S (verbalize (.choiceOf hk xs x as)) = some (.choiceOf hk xs x as) := by
+  simp only [wf, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true, List.any_eq_true] at h
+  obtain ⟨⟨⟨⟨⟨hxs, hn⟩, h2⟩, ha⟩, ⟨a2, ha2, hl2⟩⟩, hc⟩ := h
+  have hn' : ∀ n ∈ x :: xs, n.contains "and" = false := fun n hm => by
+    have := hn n hm
+    simp only [Bool.not_eq_true'] at this
+    exact this.2
+  obtain ⟨c, hcw⟩ : ∃ c, andWords xs x = [c] := by
+    match xs, hxs with
+    | [], _ => exact ⟨x, rfl⟩
+    | [y], _ => exact ⟨y ++ "and" :: x, rfl⟩
+    | _ :: _ :: _, h => exact absurd h (by simp)
+  have hsplit : andSplit [c] = some (xs, x) := hcw ▸ andSplit_andWords xs x hn'
+  obtain ⟨a0, a1, rest, rfl⟩ := two_le h2
+  have hsemi : splitTok (.kw .semi) (sepBy (.kw .semi) ((a0 :: a1 :: rest).map atomToks)) =
+      (atomToks a0, (a1 :: rest).map atomToks) := by
+    rw [List.map_cons]
+    apply splitTok_sepBy
+    intro y hy
+    simp only [List.mem_cons, List.mem_map] at hy
+    rcases hy with rfl | ⟨a, _, rfl⟩ <;> exact fun hm => atomTok_ne (atomToks_all _ _ hm) .semi rfl rfl
+  have hm : (atomToks a0 :: (a1 :: rest).map atomToks).mapM (parseAtom S) = some (a0 :: a1 :: rest) :=
+    atoms_mapM S (a0 :: a1 :: rest) ha
+  have hnone : clauses c (atomToks a0 :: (a1 :: rest).map atomToks) = none := by
+    apply clauses_none c
+    obtain ⟨k, hk⟩ := choiceAtom_kw S _ a2 (ha a2 ha2) hl2 (hc a2 ha2)
+    refine ⟨atomToks a2, ?_, k, hk⟩
+    rcases List.mem_cons.mp ha2 with rfl | ha2
+    · exact List.mem_cons_self
+    · exact List.mem_cons_of_mem _ (List.mem_map_of_mem ha2)
+  have hv : verbalize (.choiceOf hk xs x (a0 :: a1 :: rest)) = .kw .forEach :: (ws c ++ .kw .comma ::
+      .kw (.holds hk) :: sepBy (.kw .semi) ((a0 :: a1 :: rest).map atomToks)) := by
+    simp [verbalize, hcw, sepBy]
+  rw [hv]
+  simp only [parseCore, choiceOpens, breakKw_ws, ↓reduceIte, parseChoice, words_ws, Option.bind_eq_bind,
+    Option.bind_some, hsemi, hnone, Option.bind_none, Option.orElse, parseChoiceOf, hsplit, hm]
+  rfl
+
+theorem parseCore_verbalize (o : Obj) (hc : ∀ d o', o ≠ .deontic d o')
+    (hi : ∀ as, o ≠ .impossible true as) (h : wf S o = true) :
     parseCore S (verbalize o) = some o := by
   cases o with
   | entityType n m =>
@@ -2053,6 +2334,15 @@ theorem parseCore_verbalize (o : Obj) (hc : ∀ d o', o ≠ .deontic d o') (h : 
     rw [parseCore_decl S (opens_ws _ _ (by cases i <;> rfl)) hd, parseDecl, breakKw_ws]
     cases i <;> simp [parseRule, words_ws, readingB_words S c hc', hs, ha]
   | deontic d o' => exact absurd rfl (hc d o')
+  | impossible d as =>
+    cases d with
+    | true => exact absurd rfl (hi as)
+    | false =>
+      simp only [wf, Bool.and_eq_true, Bool.not_eq_true', List.isEmpty_eq_false_iff, List.all_eq_true] at h
+      obtain ⟨⟨⟨hne, ha⟩, -⟩, hand⟩ := h
+      simp only [verbalize, Bool.false_eq_true, ↓reduceIte, parseCore, parseConj_sepBy S as hne ha hand]
+      rfl
+  | choiceOf hk xs x as => exact parseChoiceOf_verbalize S hk xs x as h
   | drule i c as =>
     simp only [wf, Bool.and_eq_true, List.all_eq_true, Bool.or_eq_true, Bool.not_eq_true',
       List.isEmpty_eq_false_iff] at h
@@ -2134,9 +2424,13 @@ theorem ws_ne_deon (w : Words) (r : List Tok) (hr : ∀ d' r', r ≠ .kw (.deon 
   | cons x xs => simp [ws] at e
 
 /-- Only a modality's primary reading opens with a modality. -/
-theorem verbalize_not_deon (o : Obj) (hc : ∀ d o', o ≠ .deontic d o') :
+theorem verbalize_not_deon (o : Obj) (hc : ∀ d o', o ≠ .deontic d o') (hi : ∀ as, o ≠ .impossible true as) :
     ∀ d rest, verbalize o ≠ .kw (.deon d) :: rest := by
   cases o with
+  | impossible dd as =>
+    cases dd with
+    | true => exact absurd rfl (hi as)
+    | false => intro d rest e; simp [verbalize] at e
   | entityType n m => simpa [verbalize] using ws_ne_deon n _ (by intro d' r' e'; simp at e')
   | valueType n => simpa [verbalize] using ws_ne_deon n _ (by intro d' r' e'; simp at e')
   | subtype a b => simpa [verbalize] using ws_ne_deon a _ (by intro d' r' e'; simp at e')
@@ -2189,10 +2483,23 @@ theorem parse_verbalize (o : Obj) (h : wf S o = true) : parse S (verbalize o) = 
       simp only [wf, Bool.and_eq_true] at h
       have hc : ∀ d' o'', o' ≠ .deontic d' o'' := by
         intro d' o'' e; rw [e] at h; simp [isConstraint] at h
-      simp [verbalize, parseRaw, parseCore_verbalize S o' hc h.2]
+      have hi : ∀ as, o' ≠ .impossible true as := by
+        intro as e; rw [e] at h; simp [isConstraint] at h
+      cases d with
+      | obligatory => simp [verbalize, parseRaw, parseCore_verbalize S o' hc hi h.2]
+      | forbidden => simp [verbalize, parseRaw, parseConj_constraint S o' h.1, parseCore_verbalize S o' hc hi h.2]
+    | impossible d as =>
+      cases d with
+      | true =>
+        simp only [wf, Bool.and_eq_true, Bool.not_eq_true', List.isEmpty_eq_false_iff, List.all_eq_true] at h
+        obtain ⟨⟨⟨hne, ha⟩, -⟩, hand⟩ := h
+        simp [verbalize, parseRaw, parseConj_sepBy S as hne ha hand]
+      | false =>
+        rw [parseRaw_core S (verbalize_not_deon _ (by intro d o' e; cases e) (by intro as e; cases e))]
+        exact parseCore_verbalize S _ (by intro d o' e; cases e) (by intro as e; cases e) h
     | _ =>
-      rw [parseRaw_core S (verbalize_not_deon _ (by intro d o' e; cases e))]
-      exact parseCore_verbalize S _ (by intro d o' e; cases e) h
+      rw [parseRaw_core S (verbalize_not_deon _ (by intro d o' e; cases e) (by intro as e; cases e))]
+      exact parseCore_verbalize S _ (by intro d o' e; cases e) (by intro as e; cases e) h
   simp [parse, hraw, h]
 
 /-! ### The subset form is another wording of the same rule

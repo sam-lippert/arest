@@ -144,6 +144,7 @@ def phrases : List (List String × Kw) :=
   [ (["it", "is", "obligatory", "that"], .deon .obligatory),
     (["it", "is", "forbidden", "that"], .deon .forbidden),
     (["it", "is", "not", "true", "that"], .notTrue),
+    (["it", "is", "impossible", "that"], .impossible),
     (["at", "most", "one", "of", "the", "following", "holds"], .holds .atMostOne),
     (["exactly", "one", "of", "the", "following", "holds"], .holds .exactlyOne),
     (["at", "least", "one", "of", "the", "following", "holds"], .holds .atLeastOne),
@@ -408,6 +409,9 @@ def kind : Obj → String
   | .agg false _ _ .count .. => "aggregate count (if)"
   | .agg true _ _ .sum .. => "aggregate sum (iff)"
   | .agg false _ _ .sum .. => "aggregate sum (if)"
+  | .impossible true _ => "prohibition of facts said together"
+  | .impossible false _ => "facts said together, impossible"
+  | .choiceOf .. => "choice over roles"
 
 /-- A refused sentence's shape. -/
 def shape (ts : List Tok) (marked : Bool) : String :=

@@ -139,10 +139,12 @@ uniqueness or mandatory it implies is compiled (uniqQ_iff, mandQ_iff), not its c
 least exceeds its most, implies no uniqueness. A sentence in a reading no fact-type sentence declares, other than a
 bound rule's antecedent comparing two values, as the reading a fact type is declared in or as an alternate whose roles
 are placed (a quantifier leaving out the adjective a declared reading binds, or binding words it holds as text, among
-them), a sentence under the forbidden modality, an obliged value sentence, an acyclic or antisymmetric ring constraint,
+them), a sentence under the forbidden modality, facts said together under "It is impossible that" or "It is forbidden
+that", an obliged value sentence, an acyclic or antisymmetric ring constraint,
 which no join tests (ringTested, ringTests_untested), a ring constraint in a reading that is not binary or whose two
 nouns differ, a subtype constraint, a choice one of whose clauses is no unary reading of its noun naming a fact type (a
-subtype's, a role's said with "some", or that of a choice over two nouns), the inclusive-or of a choice over a fact type
+subtype's, a role's said with "some", or that of a choice over two nouns), a choice over the roles its nouns play, the
+inclusive-or of a choice over a fact type
 a sentence declares derived, a disjunctive mandatory one of whose clauses names no role of its noun, says a value or
 says another role other than with "some", value sentences on one noun listing different values, a value sentence listing
 no value, a value constraint's test of a role of a fact type that is not binary or that no sentence declares asserted, a
