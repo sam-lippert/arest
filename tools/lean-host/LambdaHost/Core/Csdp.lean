@@ -60,8 +60,8 @@ Not stated: steps 6 and 7 past the population check, which their constraints joi
 types should be combined and whether a fact type is derivable, which are the modeler's judgments, the check being that
 the examples agree with the derivations the modeler notes; the n-1 rule is sufficient for a split, not necessary, as a
 fact type with an embedded functional dependency splits as well (Halpin's Figure 4.50), so passing the check does not
-make a fact type elementary. The parser reads no objectification sentence (LambdaHost.Verbalization), so the objectified
-fact type is given to the check, not read.
+make a fact type elementary. The checks are stated of any fact type, so of each one an objectification sentence
+objectifies (Verbalization.Obj.objectifies), which the core names by the type that objectifies it (nameOf).
 -/
 namespace Core
 open Verbalization (BReading)

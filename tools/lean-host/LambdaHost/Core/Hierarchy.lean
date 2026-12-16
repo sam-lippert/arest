@@ -320,7 +320,7 @@ theorem declared_rel {objs : List Verbalization.Obj} {prim : Verbalization.BRead
     (hp : prim ∈ declared objs) (hn : Join.nounsOf prim = [a, b]) :
     ∃ r ∈ relsOf objs, ftKey objs prim = some r.factType ∧ r.first = nounName a ∧ r.second = nounName b := by
   obtain ⟨i, hi⟩ := Option.isSome_iff_exists.mp (List.isSome_idxOf?.mpr hp)
-  have hk : ftKey objs prim = some (ftName (declared objs) prim i) := by simp [ftKey, hi]
+  have hk : ftKey objs prim = some (ftName (objectified objs) (declared objs) prim i) := by simp [ftKey, hi]
   exact ⟨_, mem_relsOf.mpr ⟨prim, hp, a, b, _, hn, hk, rfl⟩, hk, rfl, rfl⟩
 
 /-- Over a population that validates, a role with a uniqueness alone relates each of its players to at most one. -/

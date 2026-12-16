@@ -66,8 +66,12 @@ which the core holds as the schema's constraints, rules and tests over facts, no
 subtype's qualified optional columns; which derived fact types are stored (step 0.4), the map storing every declared
 fact type, as the core's create commits the facts the rules derive, so a derived fact type's functional roles count
 toward Halpin's 1:1 default; absorption overrides (step 0.3), separation and partition, past a subtype with a reference
-scheme of its own; an objectified fact type's table, as the readings parsed here have no objectification; and the names,
-data types and nullability of tables and columns. -/ namespace Core open Verbalization (Words BReading)
+scheme of its own; an objectified fact type's table, which Halpin's map makes one with the table of the type that
+objectifies it, keyed on the fact type's uniqueness, where this map groups the fact type as any other, under that type's
+name (nameOf); and the names, data types and nullability of tables and columns.
+-/
+namespace Core
+open Verbalization (Words BReading)
 
 /-! ### The fact types the map is drawn from -/
 

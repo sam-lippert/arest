@@ -582,8 +582,9 @@ theorem resolve_declared {objs : List Verbalization.Obj} {r : BReading}
     · exact ⟨_, hd, rfl⟩
     · exact ⟨_, hd, rfl⟩
   obtain ⟨i, hi⟩ := Option.isSome_iff_exists.mp (List.isSome_idxOf?.mpr hd)
-  have hk : ftKey objs r = some (ftName (declared objs) r i) := by simp [ftKey, hi]
-  have hres : Join.resolve objs r = some (ftName (declared objs) r i, none) := by simp [Join.resolve, hk]
+  have hk : ftKey objs r = some (ftName (objectified objs) (declared objs) r i) := by simp [ftKey, hi]
+  have hres : Join.resolve objs r = some (ftName (objectified objs) (declared objs) r i, none) := by
+    simp [Join.resolve, hk]
   exact ⟨_, hk, hres, by rw [hres]; rfl⟩
 
 /-- A reading resolved as an alternate is placed by permOf from the reading the fact type it names is declared in. -/
@@ -602,21 +603,22 @@ theorem resolve_alt {objs : List Verbalization.Obj} {r : BReading} {k : String} 
       exact ⟨pa.1, hk, hpq⟩
     · cases hf
 
-/-- No two declared readings, each at its first place, share a name: two Pascal names are one reading's where either
-names it alone (pascalOK), a Pascal name holds no space where a place's name does, and two places' names are one
-place's. -/
-theorem ftName_inj {ds : List BReading} {r r' : BReading} {i i' : Nat} (hi : ds.idxOf? r = some i)
-    (hi' : ds.idxOf? r' = some i') (he : ftName ds r' i' = ftName ds r i) : r' = r := by
+/-- No two declared readings, each at its first place, share a name: two names nameOf gives are one reading's where
+either names it alone (pascalOK), a name nameOf gives holds no space where a place's name does, and two places' names
+are one place's. -/
+theorem ftName_inj {os : List (BReading × Words)} {ds : List BReading} {r r' : BReading} {i i' : Nat}
+    (hi : ds.idxOf? r = some i) (hi' : ds.idxOf? r' = some i') (he : ftName os ds r' i' = ftName os ds r i) :
+    r' = r := by
   have hm' : r' ∈ ds := List.isSome_idxOf?.mp (by rw [hi']; rfl)
   have hm : r ∈ ds := List.isSome_idxOf?.mp (by rw [hi]; rfl)
-  have sp : ∀ (b : BReading) (j : Nat), pascalOK ds b = true → pascalOf b ≠ "FT " ++ Nat.repr j := by
+  have sp : ∀ (b : BReading) (j : Nat), pascalOK os ds b = true → nameOf os b ≠ "FT " ++ Nat.repr j := by
     intro b j hb hp
     simp only [pascalOK, Bool.and_eq_true, Bool.not_eq_true'] at hb
-    have hs : (pascalOf b).toList.contains ' ' = true := by rw [hp]; simp [String.toList_append]
+    have hs : (nameOf os b).toList.contains ' ' = true := by rw [hp]; simp [String.toList_append]
     rw [hb.1] at hs
     exact Bool.false_ne_true hs
   unfold ftName at he
-  by_cases h' : pascalOK ds r' = true <;> by_cases h : pascalOK ds r = true <;>
+  by_cases h' : pascalOK os ds r' = true <;> by_cases h : pascalOK os ds r = true <;>
     simp only [h, h', ↓reduceIte, Bool.false_eq_true] at he
   · have hb := h
     simp only [pascalOK, Bool.and_eq_true, List.all_eq_true, Bool.or_eq_true, beq_iff_eq, bne_iff_ne, ne_eq] at hb
@@ -2203,13 +2205,15 @@ def consKey (objs : List Verbalization.Obj) : Verbalization.Obj → Option Strin
 def failedOf (objs : List Verbalization.Obj) : List String :=
   objs.filterMap fun o => if (ruleOf objs o).isEmpty then consKey objs o else none
 
-/-- The declared readings, each with its Pascal name, computed once for every lookup ftKeyIn makes of them. -/
-def named (ds : List BReading) : List (BReading × String) := ds.map fun b => (b, pascalOf b)
+/-- The declared readings, each with its name over the objectifications os (nameOf), computed once for every lookup
+ftKeyIn makes of them. -/
+def named (os : List (BReading × Words)) (ds : List BReading) : List (BReading × String) :=
+  ds.map fun b => (b, nameOf os b)
 
-/-- ftName over the named declared readings: the reading's Pascal name where it holds no space and no other reading has
-it, else its place after "FT ". -/
+/-- ftName over the named declared readings: the name named gives the reading at place i where it holds no space and
+no other reading has it, else its place after "FT ". -/
 def nameIn (nm : List (BReading × String)) (r : BReading) (i : Nat) : String :=
-  let p := pascalOf r
+  let p := ((nm[i]?).map (·.2)).getD ""
   if !p.toList.contains ' ' && nm.all (fun q => q.1 == r || q.2 != p) then p else "FT " ++ Nat.repr i
 
 /-- A reading's fact type name among the named declared readings. -/
@@ -2218,12 +2222,20 @@ def ftKeyIn (nm : List (BReading × String)) (r : BReading) : Option String :=
 
 /-- Over the declared readings named, ftKeyIn is the name ftKey gives: the same place, and the same check made over the
 names computed once. -/
-theorem ftKeyIn_named (ds : List BReading) (r : BReading) : ftKeyIn (named ds) r = (ds.idxOf? r).map (ftName ds r) := by
-  simp only [ftKeyIn, named, List.findIdx?_map, Function.comp_def, List.idxOf?]
-  congr 1
-  funext i
-  simp only [nameIn, ftName, pascalOK, List.all_map, Function.comp_def]
-  rfl
+theorem ftKeyIn_named (os : List (BReading × Words)) (ds : List BReading) (r : BReading) :
+    ftKeyIn (named os ds) r = (ds.idxOf? r).map (ftName os ds r) := by
+  have hf : (named os ds).findIdx? (·.1 == r) = ds.idxOf? r := by
+    simp only [named, List.findIdx?_map, Function.comp_def, List.idxOf?]
+  rw [ftKeyIn, hf]
+  cases h : ds.idxOf? r with
+  | none => rfl
+  | some i =>
+    obtain ⟨hi, hget, -⟩ := List.idxOf?_eq_some_iff.mp h
+    have hp : (((named os ds)[i]?).map (·.2)).getD "" = nameOf os r := by
+      simp [named, hi, hget]
+    simp only [Option.map_some, nameIn, hp]
+    simp only [ftName, pascalOK, named, List.all_map, Function.comp_def]
+    rfl
 
 /-- The alternate readings the objects declare, each with the reading its fact type is declared in. -/
 def altsOf (objs : List Verbalization.Obj) : List (BReading × BReading) :=
@@ -2239,11 +2251,14 @@ def resolveIn (ds : List (BReading × String)) (as : List (BReading × BReading)
   | none => as.findSome? fun pa =>
       if pa.2 = r then (ftKeyIn ds pa.1).bind fun k => (Join.permOf pa.1 pa.2).map fun pq => (k, some pq) else none
 
-theorem ftKey_eq (objs : List Verbalization.Obj) (r : BReading) : ftKey objs r = ftKeyIn (named (declared objs)) r :=
-  (ftKeyIn_named _ r).symm
+/-- The objects' declared readings, named over their objectifications. -/
+def namedOf (objs : List Verbalization.Obj) : List (BReading × String) := named (objectified objs) (declared objs)
+
+theorem ftKey_eq (objs : List Verbalization.Obj) (r : BReading) : ftKey objs r = ftKeyIn (namedOf objs) r :=
+  (ftKeyIn_named (objectified objs) (declared objs) r).symm
 
 theorem resolve_eq (objs : List Verbalization.Obj) (r : BReading) :
-    Join.resolve objs r = resolveIn (named (declared objs)) (altsOf objs) r := by
+    Join.resolve objs r = resolveIn (namedOf objs) (altsOf objs) r := by
   simp only [Join.resolve, resolveIn, ftKey_eq]
   rfl
 
@@ -4686,8 +4701,9 @@ theorem resolve_of_alt {objs : List Verbalization.Obj} {prim alt : BReading} {as
     ∃ k, ftKey objs prim = some k ∧ Join.resolve objs alt = some (k, some pq) := by
   have hd : prim ∈ declared objs := List.mem_filterMap.mpr ⟨_, ho, rfl⟩
   obtain ⟨i, hi⟩ := Option.isSome_iff_exists.mp (List.isSome_idxOf?.mpr hd)
-  have hk : ftKey objs prim = some (ftName (declared objs) prim i) := by simp [ftKey, hi]
-  have hk' : ftKeyIn (named (declared objs)) prim = some (ftName (declared objs) prim i) := by rw [← ftKey_eq]; exact hk
+  have hk : ftKey objs prim = some (ftName (objectified objs) (declared objs) prim i) := by simp [ftKey, hi]
+  have hk' : ftKeyIn (namedOf objs) prim = some (ftName (objectified objs) (declared objs) prim i) := by
+    rw [← ftKey_eq]; exact hk
   refine ⟨_, hk, ?_⟩
   rw [resolve_eq]
   unfold resolveIn
@@ -4729,12 +4745,12 @@ def playedIn (rt : List (Words × String × Nat)) (a : Words) : List (String × 
   rt.filterMap fun t => if t.1 = a then some t.2 else none
 
 theorem rolesOfR_eq (objs : List Verbalization.Obj) (a : Words) (r : BReading) :
-    rolesOfR objs a r = (roleRows (named (declared objs)) r).filterMap fun t => if t.1 = a then some t.2 else none := by
+    rolesOfR objs a r = (roleRows (namedOf objs) r).filterMap fun t => if t.1 = a then some t.2 else none := by
   simp only [rolesOfR, roleRows, ← ftKey_eq]
   split <;> (try split) <;> simp_all [List.filterMap_cons] <;> split <;> split <;> simp_all
 
 theorem played_eq (objs : List Verbalization.Obj) (a : Words) :
-    played objs a = playedIn (roleTable (named (declared objs)) objs) a := by
+    played objs a = playedIn (roleTable (namedOf objs) objs) a := by
   simp only [played, playedIn, roleTable, List.filterMap_flatMap]
   congr 1
   funext o
@@ -4809,7 +4825,7 @@ def playedArIn (rt : List (List Words × String × Nat × Nat)) (a : Words) : Li
   rt.filterMap fun t => if a ∈ t.1 then some t.2 else none
 
 theorem rolesAllR_eq (objs : List Verbalization.Obj) (a : Words) (r : BReading) :
-    rolesAllR (Join.subPairs objs) objs a r = (roleRowsAll (Join.subPairs objs) (named (declared objs)) r).filterMap
+    rolesAllR (Join.subPairs objs) objs a r = (roleRowsAll (Join.subPairs objs) (namedOf objs) r).filterMap
       fun t => if a ∈ t.1 then some t.2 else none := by
   cases hk : ftKey objs r with
   | none => simp [rolesAllR, roleRowsAll, ← ftKey_eq, hk]
@@ -4820,7 +4836,7 @@ theorem rolesAllR_eq (objs : List Verbalization.Obj) (a : Words) (r : BReading) 
     simp [mem_upsOf]
 
 theorem playedAll_eq (objs : List Verbalization.Obj) (a : Words) :
-    playedAll objs a = playedAllIn (roleTableAll (Join.subPairs objs) (named (declared objs)) objs) a := by
+    playedAll objs a = playedAllIn (roleTableAll (Join.subPairs objs) (namedOf objs) objs) a := by
   simp only [playedAll, playedAllIn, roleTableAll, List.filterMap_flatMap]
   congr 1
   funext o
@@ -4937,7 +4953,7 @@ def ringOfD (ds : List (BReading × String)) (as : List (BReading × BReading)) 
   | _ => []
 
 theorem ringOfD_eq (objs : List Verbalization.Obj) :
-    ringOfD (named (declared objs)) (altsOf objs) = ringOf objs := by
+    ringOfD (namedOf objs) (altsOf objs) = ringOf objs := by
   funext o
   cases o <;> (try simp only [ringOfD, ← resolve_eq]) <;> rfl
 
@@ -4945,7 +4961,7 @@ theorem ringOfD_eq (objs : List Verbalization.Obj) :
 tables, the subtype pairs, the mandatory constraints and the rules each computed once, and the bound rules compiled
 over them (Join.jruleOfIn). -/
 def schemaOfFast (objs : List Verbalization.Obj) : CSchema :=
-  let ds := named (declared objs)
+  let ds := namedOf objs
   let as := altsOf objs
   let dk := declsIn ds objs
   let rt := roleTable ds objs
@@ -4962,20 +4978,20 @@ def schemaOfFast (objs : List Verbalization.Obj) : CSchema :=
     lits := litsOfV (valsOf objs), xucs := objs.flatMap (xucOfIn (resolveIn ds as)),
     aggs := keepAggs rs (aggCandsIn jr ps (derivedOnlyD ds as dk) (mcPosOf ms) objs) }
 
-theorem ucOfD_eq (objs : List Verbalization.Obj) : ucOfD (named (declared objs)) (altsOf objs) = ucOf objs := by
+theorem ucOfD_eq (objs : List Verbalization.Obj) : ucOfD (namedOf objs) (altsOf objs) = ucOf objs := by
   funext o
   cases o <;> simp only [ucOfD, ucOf, ← resolve_eq]
 
 theorem playedIn_eq (objs : List Verbalization.Obj) :
-    playedIn (roleTable (named (declared objs)) objs) = played objs :=
+    playedIn (roleTable (namedOf objs) objs) = played objs :=
   funext fun a => (played_eq objs a).symm
 
 theorem playedAllIn_eq (objs : List Verbalization.Obj) :
-    playedAllIn (roleTableAll (Join.subPairs objs) (named (declared objs)) objs) = playedAll objs :=
+    playedAllIn (roleTableAll (Join.subPairs objs) (namedOf objs) objs) = playedAll objs :=
   funext fun a => (playedAll_eq objs a).symm
 
 theorem rolesArR_eq (objs : List Verbalization.Obj) (a : Words) (r : BReading) :
-    rolesArR (Join.subPairs objs) objs a r = (roleRowsAr (Join.subPairs objs) (named (declared objs)) r).filterMap
+    rolesArR (Join.subPairs objs) objs a r = (roleRowsAr (Join.subPairs objs) (namedOf objs) r).filterMap
       fun t => if a ∈ t.1 then some t.2 else none := by
   rw [rolesArR, rolesAllR_eq, roleRowsAr, List.filterMap_map, List.map_filterMap]
   congr 1
@@ -4983,7 +4999,7 @@ theorem rolesArR_eq (objs : List Verbalization.Obj) (a : Words) (r : BReading) :
   by_cases h : a ∈ t.1 <;> simp [h]
 
 theorem playedArIn_eq (objs : List Verbalization.Obj) :
-    playedArIn (roleTableAr (Join.subPairs objs) (named (declared objs)) objs) = playedAr objs := by
+    playedArIn (roleTableAr (Join.subPairs objs) (namedOf objs) objs) = playedAr objs := by
   funext a
   simp only [playedAr, playedArIn, roleTableAr, List.filterMap_flatMap]
   congr 1
@@ -5000,56 +5016,56 @@ theorem playedArIn_eq (objs : List Verbalization.Obj) :
   | _ => rfl
 
 theorem mcOfD_eq (objs : List Verbalization.Obj) :
-    mcOfD (named (declared objs)) (altsOf objs) (playedAll objs) (ftKey objs instReading) = mcOf objs := by
+    mcOfD (namedOf objs) (altsOf objs) (playedAll objs) (ftKey objs instReading) = mcOf objs := by
   funext o
   cases o <;> simp only [mcOfD, mcOf, ← resolve_eq]
 
-theorem declsIn_eq (objs : List Verbalization.Obj) : declsIn (named (declared objs)) objs = declsOf objs := by
+theorem declsIn_eq (objs : List Verbalization.Obj) : declsIn (namedOf objs) objs = declsOf objs := by
   unfold declsIn declsOf
   simp only [ftKey_eq]
 
 theorem jruleOfIn_eq (objs : List Verbalization.Obj) :
-    Join.jruleOfIn (Join.subPairs objs) (resolveIn (named (declared objs)) (altsOf objs)) = Join.jruleOf objs := by
-  have hres : resolveIn (named (declared objs)) (altsOf objs) = Join.resolve objs :=
+    Join.jruleOfIn (Join.subPairs objs) (resolveIn (namedOf objs) (altsOf objs)) = Join.jruleOf objs := by
+  have hres : resolveIn (namedOf objs) (altsOf objs) = Join.resolve objs :=
     funext fun r => (resolve_eq objs r).symm
   rw [hres]
   rfl
 
 theorem ruleOfD_eq (objs : List Verbalization.Obj) :
-    ruleOfD (named (declared objs)) (altsOf objs) (declsOf objs) (Join.subPairs objs) (playedAr objs)
+    ruleOfD (namedOf objs) (altsOf objs) (declsOf objs) (Join.subPairs objs) (playedAr objs)
       (Join.jruleOf objs) = ruleOf objs := by
   funext o
   cases o <;> (try simp only [ruleOfD, chainRuleIn, derivedD, ← resolve_eq]) <;> rfl
 
 theorem failedIn_eq (objs : List Verbalization.Obj) :
-    failedIn (named (declared objs)) (altsOf objs) (declsOf objs) (Join.subPairs objs) (playedAr objs)
+    failedIn (namedOf objs) (altsOf objs) (declsOf objs) (Join.subPairs objs) (playedAr objs)
       (Join.jruleOf objs) objs = failedOf objs := by
-  have hk : consKeyIn (named (declared objs)) (altsOf objs) = consKey objs := by
+  have hk : consKeyIn (namedOf objs) (altsOf objs) = consKey objs := by
     funext o
     cases o <;> (try simp only [consKeyIn, consKey, ← resolve_eq])
   simp only [failedIn, failedOf, ruleOfD_eq, hk]
 
 theorem testsOfD_eq (objs : List Verbalization.Obj) :
-    testsOfD (named (declared objs)) (altsOf objs) (declsOf objs) (Join.jruleOf objs) = testsOf objs := by
+    testsOfD (namedOf objs) (altsOf objs) (declsOf objs) (Join.jruleOf objs) = testsOf objs := by
   funext o
   cases o <;> (try simp only [testsOfD, assertedOnlyD, ← resolve_eq]) <;> rfl
 
 theorem xucOfIn_eq (objs : List Verbalization.Obj) :
-    xucOfIn (resolveIn (named (declared objs)) (altsOf objs)) = xucOf objs := by
+    xucOfIn (resolveIn (namedOf objs) (altsOf objs)) = xucOf objs := by
   unfold xucOf
   congr 1
   funext r
   exact (resolve_eq objs r).symm
 
 theorem choiceOfIn_eq (objs : List Verbalization.Obj) :
-    choiceOfIn (resolveIn (named (declared objs)) (altsOf objs)) (declsOf objs) (played objs) = choiceOf objs := by
+    choiceOfIn (resolveIn (namedOf objs) (altsOf objs)) (declsOf objs) (played objs) = choiceOf objs := by
   unfold choiceOf
   congr 1
   funext r
   exact (resolve_eq objs r).symm
 
 theorem derivedOnlyD_eq (objs : List Verbalization.Obj) :
-    derivedOnlyD (named (declared objs)) (altsOf objs) (declsOf objs) = derivedOnly objs := by
+    derivedOnlyD (namedOf objs) (altsOf objs) (declsOf objs) = derivedOnly objs := by
   funext c
   simp only [derivedOnlyD, derivedOnly, ← resolve_eq]
 
@@ -5071,7 +5087,7 @@ def deonticOfIn (ds : List (BReading × String)) (as : List (BReading × BReadin
 
 /-- The deontic schema computed once over the corpus. -/
 def deonticOfFast (objs : List Verbalization.Obj) : CSchema :=
-  let ds := named (declared objs)
+  let ds := namedOf objs
   deonticOfIn ds (altsOf objs) (declsIn ds objs) (playedIn (roleTable ds objs))
     (playedAllIn (roleTableAll (Join.subPairs objs) ds objs)) (ftKeyIn ds instReading)
     (Join.jruleOfIn (Join.subPairs objs) (resolveIn ds (altsOf objs))) objs

@@ -10,7 +10,9 @@ Part B is a model of the admitted families, in the surface forms of the reader's
 and the proof of that round trip for it:
   - object types: an entity type and its reference mode, or with none (a subtype identified as its supertype is), a
     value type and the data type of its values ("The data type of Claim is text"), a subtype, mutually exclusive
-    subtypes;
+    subtypes, and Halpin's objectification of a fact type, an object type whose instances are its facts, said with the
+    reading the fact type is declared in between double quotes (`Constraint Span objectifies "Constraint spans Role"`),
+    of which the lexer makes the word "objectifies" and the opening quote one keyword and the closing quote another;
   - elementary fact-type readings of any arity, asserted or derived, whose roles after the first may bind an
     adjective with NORMA's hyphen ("Value Range has lower- Bound");
   - a quantifier before the second role of a binary reading: uniqueness (at most one, exactly one), mandatory (at least
@@ -74,12 +76,11 @@ Not covered, and so still the paper's claim alone: the lexer itself (that the le
 tokens); a hyphen-bound adjective on a reading's first role, or on a role that a subset or a clause names; a quantifier
 over a role whose bare adjective and noun read as a declared noun ("Status has Display- Name" where Display Name is
 declared), or whose adjective holds a second hyphen; clauses whose subject is not their first role ("some X meters as
-that X"); a For-each sentence's subscripts and values; a rule's numbered variables ("Commit1"); a rule said
-antecedents first one of whose readings says the word "then"; value comparison; objectification; state-machine
-readings. A sentence whose compiled object
-drops a clause (a prohibition whose last clause compares two values, which compiles to a population restriction holding
-nothing of the comparison) is outside every family here: its round trip fails in the compile, not the verbalizer, and
-Part A says that is where it must be settled.
+that X"); a For-each sentence's subscripts and values; a rule's numbered variables ("Commit1"); a rule said antecedents
+first one of whose readings says the word "then"; value comparison; state-machine readings. A sentence whose compiled
+object drops a clause (a prohibition whose last clause compares two values, which compiles to a population restriction
+holding nothing of the comparison) is outside every family here: its round trip fails in the compile, not the
+verbalizer, and Part A says that is where it must be settled.
 -/
 namespace Verbalization
 
@@ -233,6 +234,9 @@ inductive Kw where
   | cyclesBack
   /-- "The data type of", then the value type, "is" and its data type -/
   | dataTypeOf
+  /-- "objectifies" and the opening double quote of the reading after it, and the closing quote: N objectifies "R" -/
+  | objectifies
+  | endQuote
 deriving DecidableEq, Repr
 
 inductive Tok where
@@ -408,6 +412,9 @@ inductive Obj where
   NORMA says a ring fact type's ("It is possible that for some Person1, more than one Person2 is a parent of that
   Person1") -/
   | possible (cs : List (Option (Words × Option Nat) × Atom))
+  /-- N objectifies "R": Halpin's objectification, the fact type the reading R is declared in made an object type N,
+  whose instances are its facts -/
+  | objectifies (n : Words) (r : BReading)
 deriving DecidableEq, Repr
 
 def ws (w : Words) : List Tok := w.map Tok.word
@@ -512,6 +519,7 @@ def verbalize : Obj → List Tok
       .kw .comma :: .kw (.holds h) :: sepBy (.kw .semi) (as.map atomToks))
   | .dataType n t => .kw .dataTypeOf :: (ws n ++ [.word "is", .word t])
   | .possible cs => .kw .possible :: sepBy (.word "and") (possClauses cs)
+  | .objectifies n r => ws n ++ .kw .objectifies :: (ws r.words ++ [.kw .endQuote])
 
 /-! ### The pieces every segmentation shares -/
 
@@ -1082,6 +1090,13 @@ def parseDecl (ts : List Tok) : Option Obj :=
     let a ← words? pre
     let b ← words? post
     pure (.subtype a b)
+  | (pre, some (.objectifies, post)) =>
+    match post.getLast? with
+    | some (.kw .endQuote) => do
+      let n ← words? pre
+      let r ← (words? post.dropLast).bind (readingB S)
+      pure (.objectifies n r)
+    | _ => none
   | (pre, some (.isAValueType, [])) => (words? pre).map .valueType
   | (pre, some (.isAnEntityType, [])) => (entityPre pre).map fun p => .entityType p.1 p.2
   | (pre, some (.derived, [])) => ((words? pre).bind (readingB S)).map (.factType · true)
@@ -1250,6 +1265,7 @@ def wf : Obj → Bool
   | .entityType n _ => S.nounOK n
   | .valueType n => S.nounOK n
   | .subtype a b => S.nounOK a && S.nounOK b
+  | .objectifies n r => S.nounOK n && wfB S r
   | .exclusiveSubtypes subs sup => decide (2 ≤ subs.length) && subs.all S.nounOK && S.nounOK sup
   | .values n vs => S.nounOK n && !vs.isEmpty
   | .fact r vs => wfB S r && vs.length == r.mids.length + 1
@@ -2358,6 +2374,13 @@ theorem parseCore_verbalize (o : Obj) (hc : ∀ d o', o ≠ .deontic d o')
     simp only [verbalize] at hd ⊢
     rw [parseCore_decl S (opens_ws a _ rfl) hd, parseDecl, breakKw_ws]
     simp [words_ws]
+  | objectifies n r =>
+    simp only [wf, Bool.and_eq_true] at h
+    have hd : isDRule (verbalize (.objectifies n r)) = false :=
+      isDRule_of_noBind (by simp [verbalize, ws, List.any_append, bindTok])
+    simp only [verbalize] at hd ⊢
+    rw [parseCore_decl S (opens_ws n _ rfl) hd, parseDecl, breakKw_ws]
+    simp [words_ws, readingB_words S r h.2]
   | exclusiveSubtypes subs sup =>
     simp only [wf, Bool.and_eq_true, decide_eq_true_eq] at h
     obtain ⟨s0, s1, ss, rfl⟩ := two_le h.1.1
@@ -2627,6 +2650,7 @@ theorem verbalize_not_deon (o : Obj) (hc : ∀ d o', o ≠ .deontic d o') (hi : 
     simpa [verbalize] using ws_ne_deon n _ (by intro d' r' e'; by_cases hm : m = "" <;> simp [refToks, hm] at e')
   | valueType n => simpa [verbalize] using ws_ne_deon n _ (by intro d' r' e'; simp at e')
   | subtype a b => simpa [verbalize] using ws_ne_deon a _ (by intro d' r' e'; simp at e')
+  | objectifies n r => simpa [verbalize] using ws_ne_deon n _ (by intro d' r' e'; simp at e')
   | factType r dd =>
     cases dd with
     | true => simpa [verbalize] using ws_ne_deon r.words _ (by intro d' r' e'; simp at e')

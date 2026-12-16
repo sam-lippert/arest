@@ -1,21 +1,24 @@
 /-
 readings-census: how much of a corpus of readings the proved parser (Verbalization.parse over the vocabulary
-segmentation) reads, and how much of what it reads the core compiles (Core.schemaOf, and Core.Join for bound rules). Each sentence of each markdown
-file is lexed into the parser's tokens, the vocabulary is every noun the corpus declares (an entity type, a value type,
-a subtype, and the value type a general reference mode names, `Order(.Order Id)` naming Order Id), and each sentence is
-parsed. A sentence the parser refuses is counted by its shape: what it opens with, and
-whether it holds a quoted literal (a fact about an instance), a "that" or a "some" (a role path the parser's rules do
-not bind), or an "iff". The lexer is not proved: it is the boundary between a file's text and Proposition 1's tokens. It
-splits a hyphen that ends a word off it ("lower-" is "lower" and "-"), as those tokens say the hyphen that binds an
-adjective to the noun after it; a word of hyphens alone stays whole. A keyword phrase's first word is matched without
-case, as a sentence may open with it, and its other words as written, so a capitalized noun is no word of one:
-`that Object Type is an Entity Type` says the noun Entity Type. A modality's phrase leaves the sentence at its start, so
-the constraint after it opens as it would alone: the "each" of `It is obligatory that each Memory has some Kind` is the
-keyword, as the "If some" of a subset is. A modality said after a For-list, where Halpin's verbalization appends it, is
-read before the For-list, where NORMA's verbalizer writes it for the same constraint (modalFirst). A role's binder
-"more than one" or "the same" is a keyword where a noun follows it, its word capitalized or an adjective bound to it, as
-Halpin and Curland's verbalization says it; before another word it is predicate text (`VIN allows more than one year`).
-"No" opening a sentence is the keyword, as "Each" is: a noun that opens with it is said quoted.
+segmentation) reads, and how much of what it reads the core compiles (Core.schemaOf, and Core.Join for bound rules).
+Each sentence of each markdown file is lexed into the parser's tokens, the vocabulary is every noun the corpus declares
+(an entity type, a value type, a subtype, the object type an objectification makes, and the value type a general
+reference mode names, `Order(.Order Id)` naming Order Id), and each sentence is parsed. A sentence the parser refuses is
+counted by its shape: what it opens with, and whether it holds a quoted literal (a fact about an instance), a "that" or
+a "some" (a role path the parser's rules do not bind), or an "iff". The lexer is not proved: it is the boundary between
+a file's text and Proposition 1's tokens. It splits a hyphen that ends a word off it ("lower-" is "lower" and "-"), as
+those tokens say the hyphen that binds an adjective to the noun after it; a word of hyphens alone stays whole. An
+objectification says its reading between double quotes: "objectifies" before a word the opening quote starts is one
+keyword with that quote, and the quote that ends the reading's last word another (Kw.objectifies, Kw.endQuote). A
+keyword phrase's first word is matched without case, as a sentence may open with it, and its other words as written, so
+a capitalized noun is no word of one: `that Object Type is an Entity Type` says the noun Entity Type. A modality's
+phrase leaves the sentence at its start, so the constraint after it opens as it would alone: the "each" of
+`It is obligatory that each Memory has some Kind` is the keyword, as the "If some" of a subset is. A modality said after
+a For-list, where Halpin's verbalization appends it, is read before the For-list, where NORMA's verbalizer writes it for
+the same constraint (modalFirst). A role's binder "more than one" or "the same" is a keyword where a noun follows it,
+its word capitalized or an adjective bound to it, as Halpin and Curland's verbalization says it; before another word it
+is predicate text (`VIN allows more than one year`). "No" opening a sentence is the keyword, as "Each" is: a noun that
+opens with it is said quoted.
 
   lake exe readings-census <dir or file>...
   CENSUS_DUMP=<shape> ...         also prints each refused sentence of that shape, as a DUMP line
@@ -209,6 +212,18 @@ structure St where
   opens the clause, binding the noun NORMA's possibility of a ring fact type says "that" (Kw.forSome). -/
   opened : Bool := false
   possible : Bool := false
+  /-- Within an objectification's quoted reading: the word the closing quote ends ends it. -/
+  quoting : Bool := false
+
+/-- Whether the next raw item is a word a double quote opens. -/
+def opensQuote : List Raw → Bool
+  | .w t :: _ => t.toList.head? == some '"'
+  | _ => false
+
+/-- The raw items with the double quote that opens the first word taken off it. -/
+def unquote : List Raw → List Raw
+  | .w t :: rest => if t.length ≤ 1 then rest else .w (String.ofList (t.toList.drop 1)) :: rest
+  | rs => rs
 
 /-- A bare numeral ("207", "-3", "2.5"): a value, as a quoted one is. -/
 def isNumeral (s : String) : Bool :=
@@ -266,7 +281,11 @@ where
       .kw k :: toks st2 r
     | none =>
       let l := low s
-      if st.start && l == "each" then .kw .each :: toks { st' with each := true } rest
+      if l == "objectifies" && opensQuote rest then .kw .objectifies :: toks { st' with quoting := true } (unquote rest)
+      else if st.quoting && s.endsWith "\"" then
+        let w := String.ofList s.toList.dropLast
+        (if w.isEmpty then [] else [.word w]) ++ .kw .endQuote :: toks { st' with quoting := false } rest
+      else if st.start && l == "each" then .kw .each :: toks { st' with each := true } rest
       else if st.start && l == "no" then .kw .no :: toks st' rest
       else if st.start && l == "if" && (match rest with | .w t :: _ => low t == "some" | _ => false) then
         .kw .ifSome :: toks { st' with ruled := true } (rest.drop 1)
@@ -455,6 +474,7 @@ def kind : Obj → String
   | .choiceOf .. => "choice over roles"
   | .dataType .. => "data type"
   | .possible .. => "possibility"
+  | .objectifies .. => "objectification"
 
 /-- A refused sentence's shape. -/
 def shape (ts : List Tok) (marked : Bool) : String :=
@@ -497,6 +517,7 @@ def nouns (ts : List Tok) : List Words :=
   else if ts.contains (.kw .isASubtypeOf) then
     let a := before .isASubtypeOf
     [a, ws.drop a.length]
+  else if ts.contains (.kw .objectifies) then [before .objectifies]
   else []
 
 /-- Whether a sentence is marked derived: fully (`*`, `**`) or in part (`+`, `++`). -/
@@ -623,7 +644,7 @@ def main (args : List String) : IO UInt32 := do
   -- a restricted constraint (`Each A that P Q`) is read where the readings the corpus declares end its restriction, a
   -- rule or facts said together whose clauses say a relative "that" with each relative clause a fact of its own
   -- (Verbalization.relative), and a mandatory on one role or a disjunctive mandatory where they name each clause's role
-  let res0 := Core.resolveIn (Core.named (Core.declared objs.toList)) (Core.altsOf objs.toList)
+  let res0 := Core.resolveIn (Core.namedOf objs.toList) (Core.altsOf objs.toList)
   let mut nRestricted := 0
   let mut nRelative := 0
   for (s, m, ts) in refused do
@@ -724,7 +745,7 @@ def main (args : List String) : IO UInt32 := do
   if timed then IO.eprintln s!"schema {(← IO.monoMsNow) - t0} ms"
   let drs := objs.toList.filter fun o => match o with | .drule .. => true | _ => false
   let ds := Core.declared objs.toList
-  let nm := Core.named ds
+  let nm := Core.namedOf objs.toList
   let as := Core.altsOf objs.toList
   let sp := Core.Join.subPairs objs.toList
   let res := Core.resolveIn nm as

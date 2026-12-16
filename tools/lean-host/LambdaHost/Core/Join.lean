@@ -62,19 +62,37 @@ def capWord (w : String) : String :=
 joined (`User has Email`, UserHasEmail). -/
 def pascalOf (r : BReading) : String := String.join (r.words.map capWord)
 
-/-- Whether a declared reading is named by its Pascal name among the declared readings ds: the name holds no space, and
-no other reading of ds has it. -/
-def pascalOK (ds : List BReading) (r : BReading) : Bool :=
-  !(pascalOf r).toList.contains ' ' && ds.all fun b => b == r || pascalOf b != pascalOf r
+/-- The objectifications the readings declare, in the order declared: each the reading it objectifies and the noun of
+the object type it makes. -/
+def objectified (objs : List Verbalization.Obj) : List (BReading × Verbalization.Words) :=
+  objs.filterMap fun o =>
+    match o with
+    | .objectifies n r => some (r, n)
+    | _ => none
 
-/-- The name of the fact type a reading at place i among the declared readings ds declares: its Pascal name where that
-names it alone (pascalOK), else its place after "FT ", which holds a space as no Pascal name it gives does. -/
-def ftName (ds : List BReading) (r : BReading) (i : Nat) : String :=
-  if pascalOK ds r then pascalOf r else "FT " ++ Nat.repr i
+/-- A declared reading's name: where an object type objectifies its fact type, that type's noun, its words as capWord
+spells them joined, as lambda's reader gives the fact type an objectification renames its objectifier's name
+(`Constraint Span objectifies "Constraint spans Role"`, ConstraintSpan); else its Pascal name. At most one object type
+objectifies a fact type (core.md), so a reading's first objectification is its one. -/
+def nameOf (os : List (BReading × Verbalization.Words)) (r : BReading) : String :=
+  match os.lookup r with
+  | some n => String.join (n.map capWord)
+  | none => pascalOf r
 
-/-- A declared reading's fact type name: ftName at its first place among the declared readings. -/
+/-- Whether a declared reading is named by its name (nameOf) among the declared readings ds, over the objectifications
+os: the name holds no space, and no other reading of ds has it. -/
+def pascalOK (os : List (BReading × Verbalization.Words)) (ds : List BReading) (r : BReading) : Bool :=
+  !(nameOf os r).toList.contains ' ' && ds.all fun b => b == r || nameOf os b != nameOf os r
+
+/-- The name of the fact type a reading at place i among the declared readings ds declares: its name where that names
+it alone (pascalOK), else its place after "FT ", which holds a space as no name nameOf gives does. -/
+def ftName (os : List (BReading × Verbalization.Words)) (ds : List BReading) (r : BReading) (i : Nat) : String :=
+  if pascalOK os ds r then nameOf os r else "FT " ++ Nat.repr i
+
+/-- A declared reading's fact type name: ftName at its first place among the declared readings, over the readings'
+objectifications. -/
 def ftKey (objs : List Verbalization.Obj) (r : BReading) : Option String :=
-  ((declared objs).idxOf? r).map (ftName (declared objs) r)
+  ((declared objs).idxOf? r).map (ftName (objectified objs) (declared objs) r)
 
 end Core
 

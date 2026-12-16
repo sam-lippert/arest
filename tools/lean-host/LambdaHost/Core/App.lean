@@ -220,26 +220,27 @@ Core.Readings lists, and the subset and equality constraints of those shapes who
 asserted only. Step 3's arithmetic derivations, short of an aggregate's count or sum, external uniqueness constraints of
 other shapes and disjunctive mandatory constraints are outside the fragment, as are object types, value types' data
 types and reference schemes, fact types of other than two roles, short of what a test reads, a uniqueness constraint
-spans and a mandatory constraint counts, and objectified ones, and state machines, which the app reads off the
-population, and so are step 6's exclusion and subtype constraints and a subtype's definition, short of the subtype it
-declares, its value constraints, short of the literal relation each states and the test of each role of an asserted
-binary fact type its noun plays, where a noun's value sentences list a value and all list the same values, and step 7,
-short of the uniqueness or mandatory Core.Readings says a frequency constraint implies. A deontic constraint of the
-shapes above is compiled as its sentence said alone is, an obliged rule, which fills nothing, as its test whatever its
-consequent's declaration, into a deontic schema of its own that create does not read (Core.Readings: deonticOf). Those
-schemas' rules meet the second and third of Lemma 1's hypotheses by construction: they compare values, a total
-operation, and introduce none, so closing stays among Lemma 1's candidates. An aggregate introduces the value its fold
-computes, so a schema with one is outside that bound, and its folds are given primitives of the mu, whose arithmetic the
-core takes as the mu answers it. The first hypothesis, stratification, is decided by each rule's level, the least the
-rules' dependency graph allows, which is exactly the paper's reachability query over that graph (Core.Strata:
-stratB_iff_stratified); an aggregate stands in that graph as a rule that denies each leg of its join (CSchema.lv).
-Create closes the strata, the rules and aggregates of each level, in order, so a denial and an aggregate read the closed
-population of the strata below them, while a membership test, checked on the model, may deny any derived fact type. The
-reader, readC?, refuses a schema population whose rules and aggregates are not stratified, admission refuses an
-extension whose extended ones are not, and schemaOf keeps only stratified rules, and aggregates where they and the rules
-are stratified (Corollary 1). So, with no aggregate, the strata closed in order are Lemma 1's stratified least model of
-the rules above the population. Where no rule derives a fact type a rule denies (Join.DeniedFixed), the rules are one
-stratum, a condition a restriction over the schema population's facts decides, which the mu answers.
+spans and a mandatory constraint counts, and an objectification, short of the name it gives the fact type it objectifies
+(nameOf), and state machines, which the app reads off the population, and so are step 6's exclusion and subtype
+constraints and a subtype's definition, short of the subtype it declares, its value constraints, short of the literal
+relation each states and the test of each role of an asserted binary fact type its noun plays, where a noun's value
+sentences list a value and all list the same values, and step 7, short of the uniqueness or mandatory Core.Readings says
+a frequency constraint implies. A deontic constraint of the shapes above is compiled as its sentence said alone is, an
+obliged rule, which fills nothing, as its test whatever its consequent's declaration, into a deontic schema of its own
+that create does not read (Core.Readings: deonticOf). Those schemas' rules meet the second and third of Lemma 1's
+hypotheses by construction: they compare values, a total operation, and introduce none, so closing stays among Lemma 1's
+candidates. An aggregate introduces the value its fold computes, so a schema with one is outside that bound, and its
+folds are given primitives of the mu, whose arithmetic the core takes as the mu answers it. The first hypothesis,
+stratification, is decided by each rule's level, the least the rules' dependency graph allows, which is exactly the
+paper's reachability query over that graph (Core.Strata: stratB_iff_stratified); an aggregate stands in that graph as a
+rule that denies each leg of its join (CSchema.lv). Create closes the strata, the rules and aggregates of each level, in
+order, so a denial and an aggregate read the closed population of the strata below them, while a membership test,
+checked on the model, may deny any derived fact type. The reader, readC?, refuses a schema population whose rules and
+aggregates are not stratified, admission refuses an extension whose extended ones are not, and schemaOf keeps only
+stratified rules, and aggregates where they and the rules are stratified (Corollary 1). So, with no aggregate, the
+strata closed in order are Lemma 1's stratified least model of the rules above the population. Where no rule derives a
+fact type a rule denies (Join.DeniedFixed), the rules are one stratum, a condition a restriction over the schema
+population's facts decides, which the mu answers.
 
 What is stated here of a result is not always all of it:
   CSDP's machine, the metamodel's, is not stated past its process check, nor the judgments of its steps 3 and 5, whether
@@ -248,10 +249,10 @@ What is stated here of a result is not always all of it:
     check is Halpin's sufficient condition for a split, not a necessary one.
   Proposition 1 is stated of the parser as LambdaHost.Verbalization models it, an admitted sentence being an object's
     primary reading. LambdaHost.Verbalization lists what its proof does not cover, which rests on the paper's claim
-    alone: the lexer, state-machine readings, objectification, value comparison, a rule's numbered variables, a
-    hyphen-bound adjective on some roles, a clause whose subject is not its first role, and a rule said antecedents
-    first one of whose readings says the word "then"; and a sentence outside the families the core compiles gives the
-    schema nothing, as an obligation does, whose constraint the deontic schema holds (Core.Readings).
+    alone: the lexer, state-machine readings, value comparison, a rule's numbered variables, a hyphen-bound adjective on
+    some roles, a clause whose subject is not its first role, and a rule said antecedents first one of whose readings
+    says the word "then"; and a sentence outside the families the core compiles gives the schema nothing, as an
+    obligation does, whose constraint the deontic schema holds (Core.Readings).
   Definition 2's two families are stated of any population, with Definition 6's violations of each (ConstraintFamilies),
     and the uniqueness constraints, an external one over the rows of its join, and the mandatory constraints are shown
     to be counts; that every other constraint of Definition 2 is one of them, the paper's claim, is not stated. Some are
