@@ -219,13 +219,13 @@ theorem grantRows_close (R : List Join.JRule) (P : List Fact) (h : GrantsAsserte
 entered facts holds its designations and grants. -/
 theorem grantRows_entered (R : List Join.JRule) (P : List Fact) (h : GrantsAsserted R P) :
     designRows (stratSpec R (entered R P)) = designRows P ∧ grantRows (stratSpec R (entered R P)) = grantRows P := by
-  have hd : designRows (entered R P) = designRows P := ofType_entered R P designFT fun ru hr => (h ru hr).1
+  have hd : designRows (entered R P) = designRows P := ofType_entered R P designFT (Or.inr fun ru hr => (h ru hr).1)
   have hg : GrantsAsserted R (entered R P) := fun ru hr => ⟨(h ru hr).1, fun r hrd => (h ru hr).2 r (hd ▸ hrd)⟩
   obtain ⟨h1, h2⟩ := grantRows_close R (entered R P) hg
   refine ⟨h1.trans hd, h2.trans ?_⟩
   unfold grantRows
   rw [hd]
-  exact flatMap_congr_mem _ _ _ fun r hr => ofType_entered R P _ fun ru hru => (h ru hru).2 r hr
+  exact flatMap_congr_mem _ _ _ fun r hr => ofType_entered R P _ (Or.inr fun ru hru => (h ru hru).2 r hr)
 
 /-- Where no rule derives the designation fact type, the stratified model leaves the designation as it was. -/
 theorem designRows_close (R : List Join.JRule) (h : NoDesign R) (P : List Fact) :
@@ -243,7 +243,7 @@ theorem mayRead_close (R : List Join.JRule) (P : List Fact) (h : GrantsAsserted 
 designations. -/
 theorem designRows_entered (R : List Join.JRule) (h : NoDesign R) (P : List Fact) :
     designRows (stratSpec R (entered R P)) = designRows P :=
-  (designRows_close R h _).trans (ofType_entered R P designFT h)
+  (designRows_close R h _).trans (ofType_entered R P designFT (Or.inr h))
 
 /-- Where no rule derives the designation fact type or a designated one, who may read the stratified model of a
 population's entered facts is who may read the population. -/
@@ -274,7 +274,8 @@ entered facts holds its designations and grants. -/
 theorem grantRows_model (S : CSchema) (P : List Fact) (h : GrantsAsserted S.lv P) :
     designRows (modelSpec S (entered S.lv P)) = designRows P ∧
       grantRows (modelSpec S (entered S.lv P)) = grantRows P := by
-  have hd : designRows (entered S.lv P) = designRows P := ofType_entered S.lv P designFT fun ru hr => (h ru hr).1
+  have hd : designRows (entered S.lv P) = designRows P :=
+    ofType_entered S.lv P designFT (Or.inr fun ru hr => (h ru hr).1)
   have hm : designRows (modelSpec S (entered S.lv P)) = designRows (entered S.lv P) :=
     ofType_modelSpec S _ fun ru hr => (h ru hr).1
   refine ⟨hm.trans hd, ?_⟩
@@ -282,7 +283,7 @@ theorem grantRows_model (S : CSchema) (P : List Fact) (h : GrantsAsserted S.lv P
   rw [hm, hd]
   exact flatMap_congr_mem _ _ _ fun r hr =>
     (ofType_modelSpec S _ fun ru hru => (h ru hru).2 r hr).trans
-      (ofType_entered S.lv P _ fun ru hru => (h ru hru).2 r hr)
+      (ofType_entered S.lv P _ (Or.inr fun ru hru => (h ru hru).2 r hr))
 
 /-- Where no rule or aggregate derives the designation fact type or a designated one, who may read the model of a
 population's entered facts is who may read the population. -/

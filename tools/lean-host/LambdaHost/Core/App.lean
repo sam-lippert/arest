@@ -101,11 +101,12 @@ theorem on generated controls (HATEOAS):
     the old map's entry of it, and the change costs a host its cost for each table created and each column added
     (RmapExtension).
   AST (RunByAST): the app runs as an applicative state transition system, each create one application of the mu to the
-    population and the input. Create closes their entered facts, those of a fact type no rule or aggregate derives,
-    stratum by stratum, each stratum adding its aggregates' facts by Backus's insert over folds the mu's primitives
-    answer and then its rules' in finitely many rounds, and commits the closed population where it validates (Lemma 1,
-    DerivationFinite; Theorem 1, StateTransfer). An entity's status is a fact, the one the population stores or the
-    status the machine starts at; create keeps every status the population stores, and a move takes an entity to the
+    population and the input. Create closes their entered facts, those of a fact type no rule or aggregate derives and
+    those a machine's step writes (stepHeads), stratum by stratum, each stratum adding its aggregates' facts by Backus's
+    insert over folds the mu's primitives answer and then its rules' in finitely many rounds, and commits the closed
+    population where it validates (Lemma 1, DerivationFinite; Theorem 1, StateTransfer). An entity's status is a fact,
+    the one the population stores or the status the machine starts at; create keeps every status the population stores,
+    and a move takes an entity to the
     status Admissibility's command for its event gives it, wherever that command commits (Proposition 2,
     SingleTransition). Every component of the representation, a rate limit, a transformation and a subscription are
     applications of the app's forms, and Corollary 4's authorization and who may read are stated of their specifications
@@ -249,10 +250,14 @@ What is stated here of a result is not always all of it:
     check is Halpin's sufficient condition for a split, not a necessary one.
   Proposition 1 is stated of the parser as LambdaHost.Verbalization models it, an admitted sentence being an object's
     primary reading. LambdaHost.Verbalization lists what its proof does not cover, which rests on the paper's claim
-    alone: the lexer, state-machine readings, value comparison, a rule's numbered variables, a hyphen-bound adjective on
-    some roles, a clause whose subject is not its first role, and a rule said antecedents first one of whose readings
-    says the word "then"; and a sentence outside the families the core compiles gives the schema nothing, as an
-    obligation does, whose constraint the deontic schema holds (Core.Readings).
+    alone: the lexer, value comparison, a rule's numbered variables, a hyphen-bound adjective on some roles, a clause
+    whose subject is not its first role, and a rule said antecedents first one of whose readings says the word "then";
+    and a sentence outside the families the core compiles gives the schema nothing, as an obligation does, whose
+    constraint the deontic schema holds (Core.Readings).
+  A fact type declared asserted and derived, as a semi-derived one is, has its rules compiled, and create derives it
+    anew from the entered facts, so what was entered of it is not kept: keeping it needs a record of which of its stored
+    facts were entered, which a population does not carry. The local create keeps what it loads of it, closing the
+    loaded facts and the input (Local.create_local).
   Definition 2's two families are stated of any population, with Definition 6's violations of each (ConstraintFamilies),
     and the uniqueness constraints, an external one over the rows of its join, and the mandatory constraints are shown
     to be counts; that every other constraint of Definition 2 is one of them, the paper's claim, is not stated. Some are
@@ -458,10 +463,12 @@ Join.mem_supersIn, Join.mem_ancestorsIn, Join.withNounAt), the membership a leg 
 where the term has one, and else the term's variable (Join.argsOf_getElem?); and two terms share a variable exactly
 where their keys are the same once taken through the rule's subtype links (Join.argsOf_var), and where no atom says one
 instance is another, a term's variable is its key (Join.varKey_links_nil). A term's key is its atom's noun at its role,
-the reading's head for the first and each middle's noun after, and its subscript (Join.keyOf_eq, Join.nounAt_zero,
-Join.nounAt_succ), and its variable is that key taken along the first link from it, then the first from where that
-leads, through at most as many links as the rule has (Join.varKey_eq, Join.follow_zero, Join.follow_succ). A rule's
-links are one for each of its subtype atoms of two terms, neither a value, from its second term's key to its first's, in
+the reading's head for the first and each middle's noun after, set apart where the term is said "no", so that a denied
+antecedent opening "no" holds where no value of that term makes its atom a fact, and its subscript (Join.keyOf_eq,
+Join.nounAt_zero, Join.nounAt_succ), and its variable is that key taken along the first link from it, then the first
+from where that leads, through at most as many links as the rule has (Join.varKey_eq, Join.follow_zero,
+Join.follow_succ). A rule's links are one for each of its subtype atoms of two terms, neither a value, from its second
+term's key to its first's, in
 the order the atoms are said, the consequent first (Join.links_eq, Join.linkOf_some). An atom read `h is n` is a subtype
 atom where h is n, or a subtype of n through at most as many pairs as the subtype sentences (`A is a subtype of B`)
 declare, in the order they are said, or n is the object type every instance is one of, Object Type Instance, its
@@ -724,7 +731,8 @@ def ReadingsCanonical (Sg : Segmenter) : Prop :=
   (∀ (op : Join.Op) (x y : String), Join.holds op.not x y = !Join.holds op x y) ∧
   (∀ (r : Verbalization.BReading) (k : Nat),
     Join.nounAt r 0 = r.head ∧ Join.nounAt r (k + 1) = (r.mids[k]?.map (·.2.2)).getD []) ∧
-  (∀ (a : Verbalization.Atom) (j : Nat) (t : Verbalization.Term), Join.keyOf a j t = (Join.nounAt a.r j, t.sub)) ∧
+  (∀ (a : Verbalization.Atom) (j : Nat) (t : Verbalization.Term),
+    Join.keyOf a j t = (if t.q = .no then "" :: Join.nounAt a.r j else Join.nounAt a.r j, t.sub)) ∧
   (∀ (al : List ((Verbalization.Words × Option Nat) × (Verbalization.Words × Option Nat)))
       (a : Verbalization.Atom) (j : Nat) (t : Verbalization.Term),
     Join.varKey al a j t = Join.follow al al.length (Join.keyOf a j t)) ∧
@@ -1540,11 +1548,12 @@ def DerivationFinite (S : CSchema) : Prop :=
 
 /-- Theorem 1 (State-transfer semantics), over a population P and an input I whose facts hold a value at each position
 the schema's mandatory constraints read. The app's create closes the entered facts of P and I, those of a fact type no
-rule or aggregate derives, stratum by stratum, each stratum's aggregates by Backus's insert over a fold the mu's
-primitives answer and its rules by lambda's WHILE (createWV): a derived fact type's facts are its rules' rows and its
-aggregates' groups, and storing them decides only when they are derived (Halpin), so a fact a denial or a retraction
-falsifies is not kept. Run by lambda's own mu, create answers wherever each fact type a uniqueness constraint spans
-holds fewer than 2^63 - 1 facts of the model (VerdictsFit) and each aggregate's fold answers on each of its groups
+rule or aggregate derives and those a machine's step writes (stepHeads), stratum by stratum, each stratum's aggregates
+by Backus's insert over a fold the mu's primitives answer and its rules by lambda's WHILE (createWV): a derived fact
+type's facts are its rules' rows and its aggregates' groups, and storing them decides only when they are derived
+(Halpin), so a fact a denial or a retraction falsifies is not kept. Run by lambda's own mu, create answers wherever each
+fact type a uniqueness constraint spans holds fewer than 2^63 - 1 facts of the model (VerdictsFit) and each aggregate's
+fold answers on each of its groups
 (answersSpec): that model with T where it validates, and P as it was with F otherwise. The model is Lemma 1's
 (DerivationFinite). With no aggregate every fold answers, the model is the rules' stratified least model, and it holds
 the entered facts and at most one more for each of Lemma 1's candidates they lack, so the bound holds wherever those
@@ -1579,32 +1588,32 @@ def StateTransfer (reg : Reg) (S : CSchema) : Prop :=
 
 /-- Proposition 2 (Single transition), of the machine the app reads off a population, as TransitionControls reads it
 (admSchema, admPop); the statement names no schema. An entity's status is a fact, the one the population stores for it
-or the status the machine starts at. Where no rule or aggregate derives the status fact type, as none does in the
-metamodel, whose machine moves it, the app's create keeps every status the population stores, one for each entity,
-whatever the input asserts (stored_status_kept), and where no rule or aggregate derives a fact type the machine is read
-from and the input holds none, it reads the same transitions and every entity's status as the population did
-(commit_keeps_machine);
-an entity that stores no status takes one the input asserts for it, where the engine takes no POST or PUT of the stored
-status, a fact type derived and stored (main:owned_write), and the app's create refuses such an input only where what it
-commits does not validate. So the proposition's first sentence, that the live step is the mu's transition, is not stated
-here. The live step for an event of a fact type and an entity of a type the machine is for is the move a write stores
-(moveSpec, as the engine's write stores it beside what the app's create commits, store:step_put), where the statuses the
-population stores are a fact type of their own. A move reads one population, as the proof's step reads D, frozen
-throughout: the entity's status after it is its status after the command of Admissibility's model that Theorem 2's links
-are stated against, wherever that command commits (move_command, through Admissibility.create_step), and a command
-whose caller is not authorized for the event's label does not commit and leaves the entities the population holds as
-they were (Admissibility.unauthorized_is_refused, Theorem 1's commit rule for the command); every other
-entity's status is as it was, and so are the transitions. For an entity the population holds, events moved in the order
-they arrive, each move reading what the moves before it leave, take it from its status to the live machine's state over
-them (moves_live), the status the commands entered one per event give it where the caller is authorized for each event's
-label (Admissibility.enter_live); and wherever they arrived in time order, they take it to reconstruction's
-(Admissibility.machine, the same transition folded over the events in the order of their times). Reconstruction is the
-live machine's state over the events sorted by time, and where no two events share a time it does not depend on the
-order they arrived in. The events are given as a list, each with a label and a time, not read off the population as
-facts, so the proposition's second sentence, that reconstruction is a ρ-application over the event facts and not a
-transition, is not stated; and no form of the app computes a move or reconstruction. -/
+or the status the machine starts at. Where no rule or aggregate derives the status fact type, or it is the one a
+machine's step writes (stepHeads), as the metamodel's is, the app's create keeps every status the population stores, one
+for each entity, whatever the input asserts (stored_status_kept), and where no rule or aggregate derives a fact type the
+machine is read from and the input holds none, it reads the same transitions and every entity's status as the population
+did (commit_keeps_machine); an entity that stores no status takes one the input asserts for it, where the engine takes
+no POST or PUT of the stored status, a fact type derived and stored (main:owned_write), and the app's create refuses
+such an input only where what it commits does not validate. So the proposition's first sentence, that the live step is
+the mu's transition, is not stated here. The live step for an event of a fact type and an entity of a type the machine
+is for is the move a write stores (moveSpec, as the engine's write stores it beside what the app's create commits,
+store:step_put), where the statuses the population stores are a fact type of their own. A move reads one population, as
+the proof's step reads D, frozen throughout: the entity's status after it is its status after the command of
+Admissibility's model that Theorem 2's links are stated against, wherever that command commits (move_command, through
+Admissibility.create_step), and a command whose caller is not authorized for the event's label does not commit and
+leaves the entities the population holds as they were (Admissibility.unauthorized_is_refused, Theorem 1's commit rule
+for the command); every other entity's status is as it was, and so are the transitions. For an entity the population
+holds, events moved in the order they arrive, each move reading what the moves before it leave, take it from its status
+to the live machine's state over them (moves_live), the status the commands entered one per event give it where the
+caller is authorized for each event's label (Admissibility.enter_live); and wherever they arrived in time order, they
+take it to reconstruction's (Admissibility.machine, the same transition folded over the events in the order of their
+times). Reconstruction is the live machine's state over the events sorted by time, and where no two events share a time
+it does not depend on the order they arrived in. The events are given as a list, each with a label and a time, not read
+off the population as facts, so the proposition's second sentence, that reconstruction is a ρ-application over the event
+facts and not a transition, is not stated; and no form of the app computes a move or reconstruction. -/
 def SingleTransition : Prop :=
-  (∀ (S : CSchema) (N : Machine) (P I : List Fact) (e s : String), (∀ r ∈ S.lv, r.head ≠ N.current) →
+  (∀ (S : CSchema) (N : Machine) (P I : List Fact) (e s : String),
+    (N.current ∈ stepHeads ∨ ∀ r ∈ S.lv, r.head ≠ N.current) →
     (ucSpec P N.current [0]).isEmpty = true → Binary P N.current → [e, s] ∈ ofType P N.current →
     (admPop N (modelSpec S (entered S.lv (P ++ I)))).status e = some s) ∧
   (∀ (S : CSchema) (N : Machine) (du : Bool) (P I : List Fact),
@@ -2242,10 +2251,11 @@ the bracket, an aggregate's excepted (Query.Answers, Query.Forms, Query.Coverage
 def QueriesKnown : Prop := Query.Answers ∧ Query.Forms ∧ Query.Coverage ∧ Query.Recursion ∧ Query.Shapes
 
 /-- AST: the app runs as an applicative state transition system, each create one application of the mu to the population
-and the input. Create closes their entered facts, those of a fact type no rule or aggregate derives, stratum by stratum,
-each stratum adding its aggregates' facts and then its rules' in finitely many rounds, and commits the closed population
-where it validates (Lemma 1, Theorem 1). An entity's status is a fact, the one the population stores or the status the
-machine starts at; create keeps every status the population stores, and a move takes an entity to the status
+and the input. Create closes their entered facts, those of a fact type no rule or aggregate derives and those a
+machine's step writes (stepHeads), stratum by stratum, each stratum adding its aggregates' facts and then its rules' in
+finitely many rounds, and commits the closed population where it validates (Lemma 1, Theorem 1). An entity's status is a
+fact, the one the population stores or the status the machine starts at; create keeps every status the population
+stores, and a move takes an entity to the status
 Admissibility's command for its event gives it, wherever that command commits (Proposition 2). Every component of the
 representation, a rate limit, a transformation and a subscription are applications of the app's forms, and Corollary 4's
 authorization and who may read are stated of their specifications (Proposition 3, Corollaries 4 and 5). The app's step

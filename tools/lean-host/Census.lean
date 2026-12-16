@@ -18,7 +18,8 @@ a For-list, where Halpin's verbalization appends it, is read before the For-list
 the same constraint (modalFirst). A role's binder "more than one" or "the same" is a keyword where a noun follows it,
 its word capitalized or an adjective bound to it, as Halpin and Curland's verbalization says it; before another word it
 is predicate text (`VIN allows more than one year`). "No" opening a sentence is the keyword, as "Each" is: a noun that
-opens with it is said quoted.
+opens with it is said quoted; and "no" opening a rule's antecedent, after its "if", its "iff" or its "and", is the
+keyword where a noun follows it (Q.no), and before another word predicate text.
 
   lake exe readings-census <dir or file>...
   CENSUS_DUMP=<shape> ...         also prints each refused sentence of that shape, as a DUMP line
@@ -214,6 +215,9 @@ structure St where
   possible : Bool := false
   /-- Within an objectification's quoted reading: the word the closing quote ends ends it. -/
   quoting : Bool := false
+  /-- Where a rule's antecedent opens: right after its "if", its "iff" or its "and", where "no" before a noun opens a
+  denied antecedent (Q.no). -/
+  clause : Bool := false
 
 /-- Whether the next raw item is a word a double quote opens. -/
 def opensQuote : List Raw → Bool
@@ -238,15 +242,15 @@ def isNumeral (s : String) : Bool :=
 /-- The parser's tokens of one sentence's raw items. -/
 partial def toks (st : St) : List Raw → List Tok
   | [] => []
-  | .lit s :: rest => .lit s :: toks { st with start := false, opened := false } rest
-  | .ref s :: rest => .ref s :: toks { st with start := false, opened := false } rest
-  | .p ',' :: rest => .kw .comma :: toks { st with start := false, opened := false } rest
-  | .p ';' :: rest => .kw .semi :: toks { st with start := false, opened := false } rest
-  | .p '{' :: rest => .kw .lbrace :: toks { st with start := false, opened := false } rest
-  | .p '}' :: rest => .kw .rbrace :: toks { st with start := false, opened := false } rest
+  | .lit s :: rest => .lit s :: toks { st with start := false, opened := false, clause := false } rest
+  | .ref s :: rest => .ref s :: toks { st with start := false, opened := false, clause := false } rest
+  | .p ',' :: rest => .kw .comma :: toks { st with start := false, opened := false, clause := false } rest
+  | .p ';' :: rest => .kw .semi :: toks { st with start := false, opened := false, clause := false } rest
+  | .p '{' :: rest => .kw .lbrace :: toks { st with start := false, opened := false, clause := false } rest
+  | .p '}' :: rest => .kw .rbrace :: toks { st with start := false, opened := false, clause := false } rest
   | .p _ :: rest => toks st rest
   | rs@(.w s :: rest) =>
-    let st' := { st with start := false, opened := false }
+    let st' := { st with start := false, opened := false, clause := false }
     -- "at least n and at most m", "at most n", "at least n"
     match opensWith ["at", "least"] rs with
     | some (n :: r1) =>
@@ -273,7 +277,7 @@ where
         | .holds _, .p ':' :: r' => r'
         | _, _ => r
       let st2 := match k with
-        | .iff => { st' with ruled := true }
+        | .iff => { st' with ruled := true, clause := true }
         | .possibleValuesOf => { st' with values := true }
         | .possible => { st' with possible := true, opened := true }
         | .deon _ => st
@@ -287,14 +291,15 @@ where
         (if w.isEmpty then [] else [.word w]) ++ .kw .endQuote :: toks { st' with quoting := false } rest
       else if st.start && l == "each" then .kw .each :: toks { st' with each := true } rest
       else if st.start && l == "no" then .kw .no :: toks st' rest
+      else if st.clause && l == "no" && capNext rest then .kw .no :: toks st' rest
       else if st.start && l == "if" && (match rest with | .w t :: _ => low t == "some" | _ => false) then
         .kw .ifSome :: toks { st' with ruled := true } (rest.drop 1)
       else if st.opened && l == "for" && (match rest with | .w t :: _ => low t == "some" | _ => false) then
         .kw .forSome :: toks st' (rest.drop 1)
       else if l == "that" then .kw .that :: toks { st' with opened := st.possible } rest
       else if l == "some" then (if st.each then .kw (.quant .some) else .kw .someKw) :: toks st' rest
-      else if l == "if" then .kw .ifKw :: toks { st' with ruled := true } rest
-      else if (l == "and" || l == "where") && st.ruled then .kw .andKw :: toks st' rest
+      else if l == "if" then .kw .ifKw :: toks { st' with ruled := true, clause := true } rest
+      else if (l == "and" || l == "where") && st.ruled then .kw .andKw :: toks { st' with clause := true } rest
       else if l == "are" && st.values then .kw .are :: toks st' rest
       else if s == "*" then .kw .derived :: toks st' rest
       else if s == "/" then .kw .slash :: toks st' rest
@@ -348,7 +353,7 @@ def semiBase (s : String) : String :=
   if s.endsWith semiMark then String.ofList (s.toList.take (s.length - semiMark.length)) else s
 
 /-- The derived declaration a semi-derived fact type's asserted one is read with: a fact type declared both asserted
-and derived, over which the core compiles neither a rule nor a test. -/
+and derived, whose rules the core compiles as a derived one's and tests none of. -/
 def derivedTwin : Obj → Option Obj
   | .factType r false => some (.factType r true)
   | .readings r as false => some (.readings r as true)

@@ -476,7 +476,7 @@ theorem machine_close (S : CSchema) (N : Machine) (P I : List Fact) (hr : ∀ r 
     ∀ ft ∈ machFTs N, ofType (modelSpec S (entered S.lv (P ++ I))) ft = ofType P ft := by
   intro ft hft
   rw [ofType_modelSpec S _ (fun r hr' he => hr r hr' (he ▸ hft)),
-    ofType_entered S.lv _ ft (fun r hr' he => hr r hr' (he ▸ hft)), ofType_append]
+    ofType_entered S.lv _ ft (Or.inr fun r hr' he => hr r hr' (he ▸ hft)), ofType_append]
   have hI' : ofType I ft = [] := by
     simp only [ofType, List.map_eq_nil_iff, List.filter_eq_nil_iff, beq_iff_eq]
     intro f hf hfe
@@ -503,16 +503,15 @@ theorem second_append_of_some {P X : List Fact} {ft x y : String} (h : second P 
   | some r => simpa [hf] using h
 
 /-- The app's create keeps every status the population stores, one for each entity, where no rule or aggregate derives
-the status fact type, as none does in the metamodel, whose machine moves it: the entered facts keep the population's
-facts of that fact type in its order, the strata closed in order only add facts after them (modelSpec_appends), and the
-machine reads an
-entity's status off the first status fact the population stores for it, so whatever the input asserts, another status
-for the entity included, the entity keeps the status it stores. An entity that stores none takes a status the input
-asserts for it: the engine takes no POST or PUT of the stored status, a fact type the metamodel marks derived and stored
-(main:owned_write, main:owned_refusal), and the app's create refuses an input only where what it commits does not
-validate. -/
+the status fact type, or where it is the one a machine's step writes (stepHeads), as the metamodel's is: the entered
+facts keep the population's facts of that fact type in its order, the strata closed in order only add facts after them
+(modelSpec_appends), and the machine reads an entity's status off the first status fact the population stores for it, so
+whatever the input asserts, another status for the entity included, the entity keeps the status it stores. An entity
+that stores none takes a status the input asserts for it: the engine takes no POST or PUT of the stored status, a fact
+type the metamodel marks derived and stored (main:owned_write, main:owned_refusal), and the app's create refuses an
+input only where what it commits does not validate. -/
 theorem stored_status_kept (S : CSchema) (N : Machine) (P I : List Fact) {e s : String}
-    (hr : ∀ r ∈ S.lv, r.head ≠ N.current)
+    (hr : N.current ∈ stepHeads ∨ ∀ r ∈ S.lv, r.head ≠ N.current)
     (hu : (ucSpec P N.current [0]).isEmpty = true) (hb : Binary P N.current) (h : [e, s] ∈ ofType P N.current) :
     (admPop N (modelSpec S (entered S.lv (P ++ I)))).status e = some s := by
   obtain ⟨B, hB, -⟩ := modelSpec_appends S (entered S.lv (P ++ I))

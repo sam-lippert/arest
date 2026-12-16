@@ -46,10 +46,11 @@ the population and each aggregate's form (Agg.aggF, Backus's insert over a fold 
 (aggStepF), then closes its rules by WHILE (stratAV; one stratum's closeV alone where the rules are one and no aggregate
 is declared). What the strata closed in order hold (modelSpec) holds the entered facts, is left as it is by a round of
 the rules, and holds each aggregate's facts over it (modelSpec_model); with no aggregate it is the rules' stratified
-least model (modelSpec_nil). A fact type a rule or an aggregate derives is fully derived, as the reader compiles no rule
-whose consequent's fact type is declared asserted too: its facts are its rules' rows and its aggregates' groups over the
+least model (modelSpec_nil). A fact type a rule or an aggregate derives is derived anew, but the one a machine's step
+writes, whose stored facts are entered (stepHeads): its facts are its rules' rows and its aggregates' groups over the
 entered ones, and storing them decides only when they are derived (Halpin), so closing derives them anew and keeps none
-a write's denial or a retraction falsifies. Where the rules are one stratum and no aggregate is declared, the population
+a write's denial or a retraction falsifies. A semi-derived one, declared asserted too, is derived anew as well, so what
+was entered of it is not kept. Where the rules are one stratum and no aggregate is declared, the population
 is the closure of its entered facts, as create commits it, and the input holds no fact of a fact type a rule derives or
 denies, closing the entered facts holds the facts closing the population and the input does (close_entered). Its
 validation asks each uniqueness constraint's verdict, which applies dedup to the facts of the fact type the constraint
@@ -1361,16 +1362,26 @@ def commitF (S : CSchema) : Form :=
 /-- The population and the input as one population. -/
 def joinF : Form := .comp (.prim "concat") (.pair (.sel 1) (.sel 2))
 
-/-- The entered facts of a population: those of a fact type no rule derives. The reader compiles no rule whose
-consequent's fact type is declared asserted too, as a semi-derived one is, so a fact type a rule derives is fully
-derived, its facts exactly its rules' rows over the entered ones: storing them decides when its derivation runs, never
-what it answers (Halpin), so closing starts from the entered facts and derives the rest anew, and a fact a write's
-denial or a retraction falsifies is not kept. -/
-def entered (R : List Join.JRule) (P : List Fact) : List Fact := P.filter fun f => !(ruleHeads R).contains f.1
+/-- The fact types a machine's step writes: State Machine is currently in Status (instances.md), derived from the event
+stream by the step's fold, which no join states, and stored where the step moves a machine, beside the Event and the
+Transition it caused. The rule over it seeds the leaf initial of a machine no Event moved, so a closure keeps what the
+step stored beside what the rule derives, as lambda's does (derive:step_heads). -/
+def stepHeads : List String := ["StateMachineIsCurrentlyInStatus"]
+
+/-- The fact types the rules R derive anew: each a rule derives, but one a machine's step writes. -/
+def fullHeads (R : List Join.JRule) : List String := (ruleHeads R).filter fun h => !stepHeads.contains h
+
+/-- The entered facts of a population: those of a fact type no rule derives, and those of one a machine's step writes
+(stepHeads). Every other fact type a rule derives is derived anew from them, its facts exactly its rules' rows over the
+entered ones: storing them decides when its derivation runs, never what it answers (Halpin), so a fact a write's denial
+or a retraction falsifies is not kept. A fact type declared asserted and derived, as a semi-derived one is, is derived
+anew as well, so what was entered of it is not among them: keeping it needs a record of which of its stored facts were
+entered, which a population does not carry. -/
+def entered (R : List Join.JRule) (P : List Fact) : List Fact := P.filter fun f => !(fullHeads R).contains f.1
 
 /-- The entered facts, as a form over a population. -/
 def enteredF (R : List Join.JRule) : Form :=
-  .filter (.comp (.prim "not") (.comp (.prim "member") (.pair (.sel 1) (.const (.q ((ruleHeads R).map .a))))))
+  .filter (.comp (.prim "not") (.comp (.prim "member") (.pair (.sel 1) (.const (.q ((fullHeads R).map .a))))))
 
 /-- The entered facts of the population and the input as one population. -/
 def inF (R : List Join.JRule) : Form := .comp (enteredF R) joinF
@@ -1812,7 +1823,7 @@ theorem joinF_correct (P I : List Fact) : evF joinF (.q [popObj P, popObj I]) = 
 theorem enteredF_correct (R : List Join.JRule) (P : List Fact) :
     evF (enteredF R) (popObj P) = some (popObj (entered R P)) := by
   have hm : ∀ x : Fact, evF (.comp (.prim "not") (.comp (.prim "member") (.pair (.sel 1)
-      (.const (.q ((ruleHeads R).map .a)))))) x.obj = some (tv !(ruleHeads R).contains x.1) := by
+      (.const (.q ((fullHeads R).map .a)))))) x.obj = some (tv !(fullHeads R).contains x.1) := by
     intro x
     rw [evF_comp, evF_comp, evF_pair, Fact.obj, evF_sel]
     simp only [Nat.sub_self, List.getElem?_cons_zero, Option.bind_some, evF_const]
@@ -1836,8 +1847,14 @@ theorem entered_sub (R : List Join.JRule) (P : List Fact) : Sub (entered R P) P 
   (List.mem_filter.mp hx).1
 
 theorem mem_entered {R : List Join.JRule} {P : List Fact} {x : Fact} :
-    x ∈ entered R P ↔ x ∈ P ∧ ∀ r ∈ R, r.head ≠ x.1 := by
-  simp [entered, ruleHeads]
+    x ∈ entered R P ↔ x ∈ P ∧ (x.1 ∈ stepHeads ∨ ∀ r ∈ R, r.head ≠ x.1) := by
+  unfold entered fullHeads
+  rw [List.mem_filter]
+  apply and_congr_right
+  intro _
+  by_cases hs : x.1 ∈ stepHeads
+  · simp [hs]
+  · simp [hs, ruleHeads]
 
 theorem entered_length (R : List Join.JRule) (P : List Fact) : (entered R P).length ≤ P.length :=
   List.length_filter_le _ _
@@ -1848,17 +1865,21 @@ theorem binOn_entered {B : List String} (R : List Join.JRule) {P : List Fact} (h
 theorem posOn_entered {B : List (String × Nat)} (R : List Join.JRule) {P : List Fact} (h : PosOn B P) :
     PosOn B (entered R P) := posOn_sub (entered_sub R P) h
 
-/-- The entered facts hold every fact of a fact type no rule derives, in the population's order. -/
-theorem ofType_entered (R : List Join.JRule) (P : List Fact) (ft : String) (h : ∀ r ∈ R, r.head ≠ ft) :
-    ofType (entered R P) ft = ofType P ft := by
+/-- The entered facts hold every fact of a fact type no rule derives, or of one a machine's step writes, in the
+population's order. -/
+theorem ofType_entered (R : List Join.JRule) (P : List Fact) (ft : String)
+    (h : ft ∈ stepHeads ∨ ∀ r ∈ R, r.head ≠ ft) : ofType (entered R P) ft = ofType P ft := by
   simp only [ofType, entered, List.filter_filter]
   congr 1
   apply List.filter_congr
   intro x _
   by_cases hx : x.1 = ft
-  · have hn : ft ∉ ruleHeads R := by
-      simp only [ruleHeads, List.mem_map, not_exists, not_and]
-      exact fun r hr he => h r hr he
+  · have hn : ft ∉ fullHeads R := fun hm => by
+      obtain ⟨hm1, hm2⟩ := List.mem_filter.mp hm
+      rcases h with hs | h
+      · simp [hs] at hm2
+      · obtain ⟨r, hr, he⟩ := List.mem_map.mp hm1
+        exact h r hr he
     simp [hx, hn]
   · simp [hx]
 
@@ -1872,14 +1893,14 @@ theorem entered_rules_append (R R' : List Join.JRule) (P : List Fact)
   unfold entered
   apply List.filter_congr
   intro f hf
-  have ha : (ruleHeads (R ++ R')).contains f.1 = ((ruleHeads R).contains f.1 || (ruleHeads R').contains f.1) := by
-    simp only [ruleHeads, List.map_append, List.contains_append]
+  have ha : (fullHeads (R ++ R')).contains f.1 = ((fullHeads R).contains f.1 || (fullHeads R').contains f.1) := by
+    simp only [fullHeads, ruleHeads, List.map_append, List.filter_append, List.contains_append]
   rw [ha]
-  cases hc : (ruleHeads R).contains f.1
+  cases hc : (fullHeads R).contains f.1
   · have hfe : f ∈ entered R P := List.mem_filter.mpr ⟨hf, by rw [hc]; rfl⟩
-    cases hc' : (ruleHeads R').contains f.1
+    cases hc' : (fullHeads R').contains f.1
     · rfl
-    · obtain ⟨r, hr, he⟩ := List.mem_map.mp (List.contains_iff_mem.mp hc')
+    · obtain ⟨r, hr, he⟩ := List.mem_map.mp (List.mem_filter.mp (List.contains_iff_mem.mp hc')).1
       exact absurd he (h r hr f hfe)
   · rfl
 
@@ -1902,7 +1923,7 @@ theorem close_entered {R : List Join.JRule} {P I : List Fact} (hok : Join.Denied
   · intro hx
     refine hE.2.2.1 _ (fun y hy => sub_closeN R _ _ y (entered_sub R _ y hy)) ?_ hC.2.1 x hx
     intro r hr l hl hn v hv
-    exact mem_entered.mpr ⟨hdC r hr l hl hn v hv, hnh r hr l hl hn⟩
+    exact mem_entered.mpr ⟨hdC r hr l hl hn v hv, Or.inr (hnh r hr l hl hn)⟩
   · intro hx
     have hPD : Sub (closeSpec R (entered R P)) (closeSpec R (entered R (P ++ I))) := by
       refine (close_least R (entered R P)).2.2.1 _ ?_ ?_ hE.2.1
@@ -1918,7 +1939,7 @@ theorem close_entered {R : List Join.JRule} {P I : List Fact} (hok : Join.Denied
     · intro y hy
       rcases List.mem_append.mp hy with hyP | hyI
       · exact hPD y (hP y hyP)
-      · exact hE.1 y (mem_entered.mpr ⟨List.mem_append_right _ hyI, hIh y hyI⟩)
+      · exact hE.1 y (mem_entered.mpr ⟨List.mem_append_right _ hyI, Or.inr (hIh y hyI)⟩)
     · intro r hr l hl hn v hv
       exact entered_sub R _ _ (hdE r hr l hl hn v hv)
 

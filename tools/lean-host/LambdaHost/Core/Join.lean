@@ -19,26 +19,28 @@ one of its ancestors, is that reading's fact type, with its term at that role an
 (`Object Type Instance is instance of Object Type`): a subtype plays every role of its supertypes, and its population is
 the part of theirs its instances are. The said antecedents are joined first and the denied ones after, so a denied
 antecedent reads the terms the said ones bind, and a term only it names is any value
-(`it is not true that A has some B`). The rule compiled is the one its atoms say (jruleOf_spec): its head the
-consequent's leg; its legs the antecedents' that compare no values, each said or denied as the antecedent is and a
-narrowed one's two legs said (atomLegs_spec), the said ones first; and its comparisons the antecedents' that compare
-values, each between its two terms' arguments, a denied one its complement (holds_not). A leg is a subtype atom's
-instance in the more specific noun's population, or else its reading's fact type with the arguments placed in that fact
-type's order (atomLeg_spec); an argument is its term's value where the term has one, and else the term's variable
-(argsOf_getElem?); and two terms share a variable exactly where their keys, each its noun and subscript, are the same
-once taken through the rule's subtype links, each from an atom's second term to its first, a term linked to several
-taken to the first (argsOf_var, varKey), and where no atom says one instance is another, a term's variable is its noun
-and subscript (varKey_links_nil). These pieces are characterized: a term's key, its atom's noun at its role and its
-subscript (keyOf_eq, nounAt_zero, nounAt_succ), and its variable, that key taken along the first link from it, then the
-first from where that leads, through at most as many links as the rule has (varKey_eq, follow_zero, follow_succ); a
-rule's links, one for each of its subtype atoms of two terms, neither a value, in the order the atoms are said
-(links_eq, linkOf_some); a subtype atom (subAtom_some) over the pairs the subtype sentences declare, in the order they
-are said (subPairs_eq, subPairOf_some), the subtype relation through them (isSubOf_zero, isSubOf_succ) and the object
-type every instance is one of (instanceNoun_eq); a comparison atom (cmpAtom_some) and the verbs that say a comparison
-(cmpVerb_some); and a narrowing, of the roles in order the first, and of its noun's ancestors through the subtype pairs,
-nearest first, the first, whose reading with that ancestor put for the noun a fact type is declared in (narrow,
-ancestorsIn, mem_supersIn, mem_ancestorsIn, withNounAt), and the leg of an instance's membership in a noun's population,
-a fact of instance-of (extentLeg, instOfReading).
+(`it is not true that A has some B`), as is a term said "no", which opens a denied antecedent and is keyed apart from
+every other term (keyOf_eq), so the antecedent holds where no value of it makes its atom a fact
+(`no Status is initial in that State Machine Definition`). The rule compiled is the one its atoms say (jruleOf_spec):
+its head the consequent's leg; its legs the antecedents' that compare no values, each said or denied as the antecedent
+is and a narrowed one's two legs said (atomLegs_spec), the said ones first; and its comparisons the antecedents' that
+compare values, each between its two terms' arguments, a denied one its complement (holds_not). A leg is a subtype
+atom's instance in the more specific noun's population, or else its reading's fact type with the arguments placed in
+that fact type's order (atomLeg_spec); an argument is its term's value where the term has one, and else the term's
+variable (argsOf_getElem?); and two terms share a variable exactly where their keys, each its noun and subscript, are
+the same once taken through the rule's subtype links, each from an atom's second term to its first, a term linked to
+several taken to the first (argsOf_var, varKey), and where no atom says one instance is another, a term's variable is
+its key (varKey_links_nil). These pieces are characterized: a term's key, its atom's noun at its role, set apart where
+the term is said "no", and its subscript (keyOf_eq, nounAt_zero, nounAt_succ), and its variable, that key taken along
+the first link from it, then the first from where that leads, through at most as many links as the rule has (varKey_eq,
+follow_zero, follow_succ); a rule's links, one for each of its subtype atoms of two terms, neither a value, in the order
+the atoms are said (links_eq, linkOf_some); a subtype atom (subAtom_some) over the pairs the subtype sentences declare,
+in the order they are said (subPairs_eq, subPairOf_some), the subtype relation through them (isSubOf_zero, isSubOf_succ)
+and the object type every instance is one of (instanceNoun_eq); a comparison atom (cmpAtom_some) and the verbs that say
+a comparison (cmpVerb_some); and a narrowing, of the roles in order the first, and of its noun's ancestors through the
+subtype pairs, nearest first, the first, whose reading with that ancestor put for the noun a fact type is declared in
+(narrow, ancestorsIn, mem_supersIn, mem_ancestorsIn, withNounAt), and the leg of an instance's membership in a noun's
+population, a fact of instance-of (extentLeg, instOfReading).
 -/
 namespace Core
 open Verbalization (BReading)
@@ -263,12 +265,15 @@ middle. -/
 theorem nounAt_succ (r : BReading) (k : Nat) : nounAt r (k + 1) = (r.mids[k]?.map (·.2.2)).getD [] := rfl
 
 open Verbalization in
-/-- A term's key: its noun and subscript. -/
-def keyOf (a : Atom) (j : Nat) (t : Term) : Words × Option Nat := (nounAt a.r j, t.sub)
+/-- A term's key: its noun and subscript, the noun set apart where the term is said "no", by an empty word before it,
+which no declared noun holds, so that term's variable is no other term's. -/
+def keyOf (a : Atom) (j : Nat) (t : Term) : Words × Option Nat :=
+  (if t.q = .no then "" :: nounAt a.r j else nounAt a.r j, t.sub)
 
 open Verbalization in
-/-- A term's key is its atom's noun at its role and its subscript. -/
-theorem keyOf_eq (a : Atom) (j : Nat) (t : Term) : keyOf a j t = (nounAt a.r j, t.sub) := rfl
+/-- A term's key is its atom's noun at its role, set apart where the term is said "no", and its subscript. -/
+theorem keyOf_eq (a : Atom) (j : Nat) (t : Term) :
+    keyOf a j t = (if t.q = .no then "" :: nounAt a.r j else nounAt a.r j, t.sub) := rfl
 
 /-- The subtype pair a sentence declares, (subtype, supertype): a subtype sentence's, and no other sentence's. -/
 def subPairOf : Verbalization.Obj → Option (Verbalization.Words × Verbalization.Words)
@@ -523,7 +528,7 @@ theorem argsOf_var {al : List ((Words × Option Nat) × (Words × Option Nat))} 
     rw [h]
 
 open Verbalization (Atom Term) in
-/-- Where none of a rule's atoms says one instance is another, a term's variable is its noun and subscript. -/
+/-- Where none of a rule's atoms says one instance is another, a term's variable is its key. -/
 theorem varKey_links_nil {objs : List Verbalization.Obj} {atoms : List Atom}
     (h : ∀ a ∈ atoms, subAtom objs a = none) (a : Atom) (j : Nat) (t : Term) :
     varKey (links objs atoms) a j t = keyOf a j t := by

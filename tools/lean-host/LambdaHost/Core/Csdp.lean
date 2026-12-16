@@ -419,7 +419,7 @@ def followsFrom (S : CSchema) (B O : List Fact) : Bool := O.all fun f => decide 
 /-- A fact of a fact type no rule derives follows from any facts that hold it. -/
 theorem follows_entered {S : CSchema} {B : List Fact} {f : Fact} (hf : f ∈ B) (hd : ∀ r ∈ S.lv, r.head ≠ f.1) :
     f ∈ modelSpec S (entered S.lv B) :=
-  sub_modelSpec S _ f (mem_entered.mpr ⟨hf, hd⟩)
+  sub_modelSpec S _ f (mem_entered.mpr ⟨hf, Or.inr hd⟩)
 
 /-- **The derivations noted, checked against the examples.** Where the examples are consistent with the readings, they
 all follow from the facts they enter exactly where the app, run on them, commits every one: an example of a derived

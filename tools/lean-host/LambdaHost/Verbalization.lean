@@ -45,13 +45,14 @@ and the proof of that round trip for it:
     Fact and that more than one Observation is of the same Fact"), a clause of a ring fact type opening "for some" and
     the noun it binds, which its fact says "that", as NORMA says one ("It is possible that for some Domain1, more than
     one Domain2 uses that Domain1");
-  - rules: a consequent reading "if", or "if and only if", its antecedents, joined by "and", each said or denied
-    ("it is not true that"). A subset or equality constraint and a derivation rule are this one family, with no
-    mark in the sentence: whether a rule fills or rejects is its consequent fact type's (derived or asserted), as
-    LambdaHost.Finiteness proves. "If some A p some B then that A q that B" is another wording of the rule
-    "A q B if A p B", parsing to that rule, and a rule bound to its variables said antecedents first, as Halpin
-    verbalizes a subset ("If some A p some B and that A r some C then that A q that C"), is another wording of the
-    rule said consequent first, parsing to it (parse_ifThen);
+  - rules: a consequent reading "if", or "if and only if", its antecedents, joined by "and", each said or denied: "it is
+    not true that" before it, or "no" before its first noun, which gives that role a variable of its own, no value of
+    which makes the antecedent a fact (`no Status is initial in that State Machine Definition`). A subset or equality
+    constraint and a derivation rule are this one family, with no mark in the sentence: whether a rule fills or rejects
+    is its consequent fact type's (derived or asserted), as LambdaHost.Finiteness proves. "If some A p some B then that
+    A q that B" is another wording of the rule "A q B if A p B", parsing to that rule, and a rule bound to its variables
+    said antecedents first, as Halpin verbalizes a subset ("If some A p some B and that A r some C then that A q that
+    C"), is another wording of the rule said consequent first, parsing to it (parse_ifThen);
   - a deontic modality over any constraint ("It is obligatory that", "It is forbidden that").
 A sentence is a list of tokens: a keyword phrase is one token, and a quoted literal and a reference mode each one, as
 the reader's lexer makes them; the lexical condition of Definition 4 (a declared name holds no formal item) is what lets
@@ -77,10 +78,10 @@ tokens); a hyphen-bound adjective on a reading's first role, or on a role that a
 over a role whose bare adjective and noun read as a declared noun ("Status has Display- Name" where Display Name is
 declared), or whose adjective holds a second hyphen; clauses whose subject is not their first role ("some X meters as
 that X"); a For-each sentence's subscripts and values; a rule's numbered variables ("Commit1"); a rule said antecedents
-first one of whose readings says the word "then"; value comparison; state-machine readings. A sentence whose compiled
-object drops a clause (a prohibition whose last clause compares two values, which compiles to a population restriction
-holding nothing of the comparison) is outside every family here: its round trip fails in the compile, not the
-verbalizer, and Part A says that is where it must be settled.
+first one of whose readings says the word "then"; value comparison. A sentence whose compiled object drops a clause (a
+prohibition whose last clause compares two values, which compiles to a population restriction holding nothing of the
+comparison) is outside every family here: its round trip fails in the compile, not the verbalizer, and Part A says that
+is where it must be settled.
 -/
 namespace Verbalization
 
@@ -228,7 +229,8 @@ inductive Kw where
   | theSame
   /-- "for some", opening a possibility's clause before the noun it binds, which the clause's fact says "that" -/
   | forSome
-  /-- "No", opening a sentence: a ring said of its noun ("No A p itself") -/
+  /-- "No", opening a sentence: a ring said of its noun ("No A p itself"); and "no" opening a rule's antecedent, before
+  its first noun (Q.no) -/
   | no
   /-- "may cycle back to itself via one or more traversals through", after an acyclic ring's noun -/
   | cyclesBack
@@ -332,6 +334,9 @@ inductive Q where
   | moreThanOne
   /-- "the same" before a role's noun: one instance at that role of each fact said -/
   | theSame
+  /-- "no" before the first noun of a rule's antecedent: a variable of its own, and the antecedent denied of each of
+  its values (`no Status is initial in that State Machine Definition`) -/
+  | no
 deriving DecidableEq, Repr
 
 /-- A role's term in a rule: its binder, the subscript after its noun, and the value it is held to. -/
@@ -444,6 +449,7 @@ def qToks : Q → List Tok
   | .quant q => [.kw (.quant q)]
   | .moreThanOne => [.kw .moreThanOne]
   | .theSame => [.kw .theSame]
+  | .no => [.kw .no]
 
 /-- What follows a role's noun: its subscript, then its value. -/
 def afterToks (t : Term) : List Tok :=
@@ -461,8 +467,12 @@ def atomToks (a : Atom) : List Tok :=
 clause so, its noun said once, before the first. -/
 def restToks (a : Atom) : List Tok := ((a.r.mids.zip a.ts.tail).flatMap fun p => midToks p.1 p.2) ++ ws a.r.tail
 
-/-- An antecedent of a bound rule: denied with "it is not true that", else as it reads. -/
-def danteToks (a : Bool × Atom) : List Tok := (if a.1 then [.kw .notTrue] else []) ++ atomToks a.2
+/-- Whether an atom says its first role "no", which denies the antecedent it says. -/
+def noFirst (a : Atom) : Bool := (a.ts.headD {}).q == .no
+
+/-- An antecedent of a bound rule: denied with "it is not true that", or by the "no" before its first noun (noFirst),
+else as it reads. -/
+def danteToks (a : Bool × Atom) : List Tok := (if a.1 && !noFirst a.2 then [.kw .notTrue] else []) ++ atomToks a.2
 
 /-- A role an aggregate names: the words its noun is said in, then its subscript. -/
 def nameToks (n : Words × Option Nat) : List Tok := ws n.1 ++ (match n.2 with | some k => [.sub k] | none => [])
@@ -891,20 +901,21 @@ def parseFact (ts : List Tok) : Option Obj := do
   if factToks r vs = ts then pure (.fact r vs) else none
 
 def bindTok : Tok → Bool
-  | .kw .someKw | .kw .that | .sub _ | .lit _ | .kw (.aggOf _) => true
+  | .kw .someKw | .kw .that | .kw .no | .sub _ | .lit _ | .kw (.aggOf _) => true
   | _ => false
 
 def connTok : Tok → Bool
   | .kw .iff | .kw .ifKw => true
   | _ => false
 
-/-- Whether a sentence is a bound rule: a role bound by "some", "that", a subscript, a value or an aggregate's fold,
-and a connective. -/
+/-- Whether a sentence is a bound rule: a role bound by "some", "that", "no", a subscript, a value or an aggregate's
+fold, and a connective. -/
 def isDRule (ts : List Tok) : Bool := ts.any bindTok && ts.any connTok
 
 /-- The tokens an atom is said in: words, a binder, a subscript, a value. -/
 def atomTok : Tok → Bool
-  | .word _ | .kw .someKw | .kw .that | .kw (.quant _) | .kw .moreThanOne | .kw .theSame | .sub _ | .lit _ => true
+  | .word _ | .kw .someKw | .kw .that | .kw (.quant _) | .kw .moreThanOne | .kw .theSame | .kw .no | .sub _
+  | .lit _ => true
   | _ => false
 
 /-- The empty list, or one that opens with a word. -/
@@ -919,6 +930,7 @@ def optQ : List Tok → Q × List Tok
   | .kw (.quant q) :: rest => (.quant q, rest)
   | .kw .moreThanOne :: rest => (.moreThanOne, rest)
   | .kw .theSame :: rest => (.theSame, rest)
+  | .kw .no :: rest => (.no, rest)
   | ts => (.bare, ts)
 
 /-- Exactly n words taken off the front. -/
@@ -963,9 +975,12 @@ def parseAtom (ts : List Tok) : Option Atom := do
   let bs ← termsOf r ts
   if atomToks ⟨r, bs⟩ = ts then pure ⟨r, bs⟩ else none
 
+/-- A bound rule's antecedent: denied where it opens with "it is not true that" and does not say its first role "no",
+or where it opens with that "no"; else said. -/
 def danteOf (c : List Tok) : Option (Bool × Atom) :=
   match c with
-  | .kw .notTrue :: rest => (parseAtom S rest).map (true, ·)
+  | .kw .notTrue :: rest => (parseAtom S rest).bind fun a => if noFirst a then none else some (true, a)
+  | .kw .no :: _ => (parseAtom S c).map (true, ·)
   | c => (parseAtom S c).map (false, ·)
 
 /-- The tokens before a rule's connective, the connective, and what follows it. -/
@@ -1231,8 +1246,17 @@ def atomOK (a : Atom) : Bool :=
 /-- An atom of a rule: each role said bare, "some" or "that" before its noun. -/
 def unquantified (a : Atom) : Bool := a.ts.all fun t => match t.q with | .bare | .some | .that => true | _ => false
 
-/-- An atom of facts said together or of a possibility: no role said with a quantifier. -/
-def uncounted (a : Atom) : Bool := a.ts.all fun t => match t.q with | .quant _ => false | _ => true
+/-- An antecedent of a bound rule: each role said bare, "some" or "that" before its noun, or a denied antecedent's first
+role said "no", which says its denial (`no Status is initial in that State Machine Definition`). -/
+def anteOK (a : Bool × Atom) : Bool :=
+  (a.2.ts.drop 1).all (fun t => match t.q with | .bare | .some | .that => true | _ => false) &&
+    match (a.2.ts.headD {}).q with
+    | .bare | .some | .that => true
+    | .no => a.1
+    | _ => false
+
+/-- An atom of facts said together or of a possibility: no role said with a quantifier, or "no". -/
+def uncounted (a : Atom) : Bool := a.ts.all fun t => match t.q with | .quant _ | .no => false | _ => true
 
 /-- Facts that say a role "the same" say one "more than one": the same instance is said against more than one. -/
 def sameAgainstMore (as : List Atom) : Bool :=
@@ -1285,9 +1309,9 @@ def wf : Obj → Bool
   | .deontic _ o => isConstraint o && wf o
   | .drule _ c as => atomOK S c && !as.isEmpty && as.all (fun a => atomOK S a.2) &&
     ((atomToks c).any bindTok || as.any fun a => (atomToks a.2).any bindTok) &&
-    unquantified c && as.all (fun a => unquantified a.2)
+    unquantified c && as.all anteOK
   | .agg _ c v _ x as => atomOK S c && !as.isEmpty && as.all (fun a => atomOK S a.2) && !v.1.isEmpty &&
-    !x.1.isEmpty && unquantified c && as.all (fun a => unquantified a.2)
+    !x.1.isEmpty && unquantified c && as.all anteOK
   | .impossible _ as => !as.isEmpty && as.all (atomOK S) && as.all uncounted &&
     as.all (fun a => !(atomToks a).contains (.word "and")) && sameAgainstMore as
   | .choiceOf _ xs x as => decide (xs.length ≤ 1) && (x :: xs).all (fun n => S.nounOK n && !n.contains "and") &&
@@ -1589,6 +1613,7 @@ theorem optQ_qToks (q : Q) (X : List Tok) (hX : wordy X) : optQ (qToks q ++ X) =
   | quant _ => rfl
   | moreThanOne => rfl
   | theSame => rfl
+  | no => rfl
 
 theorem termAt_after (q : Q) (t : Term) (X : List Tok) (hX : wordy X) :
     termAt q (afterToks t ++ X) = (⟨q, t.sub, t.val⟩, X) := by
@@ -1716,32 +1741,89 @@ theorem parseAtom_atomToks (a : Atom) (h : atomOK S a = true) : parseAtom S (ato
   rw [termsOf_atomToks a hl hh hm']
   simp
 
-theorem danteOf_danteToks (a : Bool × Atom) (h : atomOK S a.2 = true) : danteOf S (danteToks a) = some a := by
+/-- An atom whose tokens open with "no" says its first role "no", where its reading's head is said. -/
+theorem noFirst_of_atomToks {a : Atom} (hh : a.r.head ≠ []) {rest : List Tok} (e : atomToks a = .kw .no :: rest) :
+    noFirst a = true := by
+  obtain ⟨w, ws', hw⟩ : ∃ w ws', a.r.head = w :: ws' := by
+    cases h' : a.r.head with
+    | nil => exact absurd h' hh
+    | cons w ws' => exact ⟨w, ws', rfl⟩
+  unfold noFirst
+  simp only [atomToks, hw] at e
+  generalize (a.ts.headD {}).q = q at e ⊢
+  cases q <;> simp_all [qToks, ws]
+
+/-- An atom that says its first role "no" opens with it. -/
+theorem atomToks_of_noFirst {a : Atom} (h : noFirst a = true) : atomToks a = .kw .no :: (atomToks a).tail := by
+  unfold noFirst at h
+  simp only [beq_iff_eq] at h
+  unfold atomToks
+  rw [h]
+  rfl
+
+theorem danteOf_no (rest : List Tok) : danteOf S (.kw .no :: rest) = (parseAtom S (.kw .no :: rest)).map (true, ·) :=
+  rfl
+
+theorem danteOf_danteToks (a : Bool × Atom) (h : atomOK S a.2 = true) (hn : anteOK a = true) :
+    danteOf S (danteToks a) = some a := by
   obtain ⟨neg, at'⟩ := a
+  have hh : at'.r.head ≠ [] := by
+    simp only [atomOK, Bool.and_eq_true, Bool.not_eq_true', List.isEmpty_eq_false_iff] at h
+    exact h.1.2
   cases neg with
-  | true => simp [danteToks, danteOf, parseAtom_atomToks S at' h]
+  | true =>
+    cases hf : noFirst at' with
+    | false => simp [danteToks, danteOf, hf, parseAtom_atomToks S at' h]
+    | true =>
+      have e := atomToks_of_noFirst hf
+      have hd : danteToks (true, at') = atomToks at' := by simp [danteToks, hf]
+      rw [hd, e, danteOf_no, ← e]
+      simp [parseAtom_atomToks S at' h]
   | false =>
-    simp only [danteToks, Bool.false_eq_true, ite_false, List.nil_append]
+    have hf : noFirst at' = false := by
+      simp only [anteOK, Bool.and_eq_true] at hn
+      unfold noFirst
+      revert hn
+      generalize (at'.ts.headD {}).q = q
+      cases q <;> simp
+    simp only [danteToks, Bool.false_and, Bool.false_eq_true, ite_false, List.nil_append]
     unfold danteOf
     split
     · rename_i rest e
       have hmem : Tok.kw .notTrue ∈ atomToks at' := e ▸ List.mem_cons_self
       exact absurd rfl (atomTok_ne (atomToks_all at' _ hmem) .notTrue (by decide))
+    · rename_i rest e
+      exact absurd (noFirst_of_atomToks hh e) (by simp [hf])
     · simp [parseAtom_atomToks S at' h]
 
-theorem dantes_map (as : List (Bool × Atom)) (h : ∀ a ∈ as, atomOK S a.2 = true) :
+theorem dantes_map (as : List (Bool × Atom)) (h : ∀ a ∈ as, atomOK S a.2 = true) (hn : ∀ a ∈ as, anteOK a = true) :
     (as.map danteToks).mapM (danteOf S) = some as := by
   induction as with
   | nil => rfl
   | cons a as ih =>
-    simp [danteOf_danteToks S a (h a (by simp)), ih (fun b hb => h b (by simp [hb]))]
+    simp [danteOf_danteToks S a (h a (by simp)) (hn a (by simp)), ih (fun b hb => h b (by simp [hb]))
+      (fun b hb => hn b (by simp [hb]))]
 
-theorem dantes_comp (as : List (Bool × Atom)) (h : ∀ a ∈ as, atomOK S a.2 = true) :
+theorem dantes_comp (as : List (Bool × Atom)) (h : ∀ a ∈ as, atomOK S a.2 = true) (hn : ∀ a ∈ as, anteOK a = true) :
     as.mapM (danteOf S ∘ danteToks) = some as := by
   induction as with
   | nil => rfl
   | cons a as ih =>
-    simp [danteOf_danteToks S a (h a (by simp)), ih (fun b hb => h b (by simp [hb]))]
+    simp [danteOf_danteToks S a (h a (by simp)) (hn a (by simp)), ih (fun b hb => h b (by simp [hb]))
+      (fun b hb => hn b (by simp [hb]))]
+
+/-- A rule's consequent, each role said bare, "some" or "that", does not say its first role "no". -/
+theorem headQ_of_unquantified {a : Atom} (h : unquantified a = true) : (a.ts.headD {}).q ≠ .no := by
+  unfold unquantified at h
+  cases e : a.ts with
+  | nil => simp
+  | cons t ts =>
+    rw [e] at h
+    simp only [List.all_cons, Bool.and_eq_true] at h
+    simp only [List.headD_cons]
+    intro hq
+    rw [hq] at h
+    simp at h
 
 theorem no_and_dantes (as : List (Bool × Atom)) : ∀ y ∈ as.map danteToks, .kw .andKw ∉ y := by
   intro y hy hm
@@ -2561,7 +2643,7 @@ theorem parseCore_verbalize (o : Obj) (hc : ∀ d o', o ≠ .deontic d o')
   | drule i c as =>
     simp only [wf, Bool.and_eq_true, List.all_eq_true, Bool.or_eq_true, Bool.not_eq_true',
       List.isEmpty_eq_false_iff] at h
-    obtain ⟨⟨⟨⟨⟨hc', hne⟩, hall⟩, hb⟩, -⟩, -⟩ := h
+    obtain ⟨⟨⟨⟨⟨hc', hne⟩, hall⟩, hb⟩, hcq⟩, hant⟩ := h
     obtain ⟨a0, rest, rfl⟩ : ∃ a0 rest, as = a0 :: rest := by
       cases as with
       | nil => exact absurd rfl hne
@@ -2574,12 +2656,13 @@ theorem parseCore_verbalize (o : Obj) (hc : ∀ d o', o ≠ .deontic d o')
         cases e : c.r.head with
         | nil => exact absurd e hhd
         | cons h0 hs => exact ⟨h0, hs, rfl⟩
+      have hq := headQ_of_unquantified hcq
       simp only [verbalize, atomToks]
       rw [hh]
-      generalize (c.ts.headD {}).q = q
-      cases q <;> rfl
+      generalize (c.ts.headD {}).q = q at hq
+      cases q <;> first | rfl | exact absurd rfl hq
     have hdb : ∀ a : Bool × Atom, (danteToks a).any bindTok = (atomToks a.2).any bindTok := by
-      intro a; obtain ⟨n, x⟩ := a; cases n <;> simp [danteToks, bindTok, List.any_append]
+      intro a; obtain ⟨n, x⟩ := a; simp only [danteToks, List.any_append]; split <;> simp [bindTok]
     have hbind : (verbalize (.drule i c (a0 :: rest))).any bindTok = true := by
       simp only [verbalize, List.any_append, List.any_cons, any_sepBy bindTok (.kw .andKw) rfl, List.map_cons,
         List.any_map, Function.comp_def, hdb]
@@ -2592,13 +2675,14 @@ theorem parseCore_verbalize (o : Obj) (hc : ∀ d o', o ≠ .deontic d o')
     rw [breakConn_append _ _ i (fun t ht => atomTok_conn (atomToks_all c t ht))]
     have hs := splitTok_sepBy (.kw .andKw) (danteToks a0) (rest.map danteToks)
       (by simpa using no_and_dantes (a0 :: rest))
-    have h0 := danteOf_danteToks S a0 (hall a0 List.mem_cons_self)
+    have h0 := danteOf_danteToks S a0 (hall a0 List.mem_cons_self) (hant a0 List.mem_cons_self)
     have hr := dantes_comp S rest (fun a h => hall a (List.mem_cons_of_mem _ h))
+      (fun a h => hant a (List.mem_cons_of_mem _ h))
     have hna : breakAgg (danteToks a0) = none := breakAgg_none (danteToks_no_agg a0)
     simp [parseAtom_atomToks S c hc', hs, h0, hr, hna]
   | agg i c v f x as =>
     simp only [wf, Bool.and_eq_true, List.all_eq_true, Bool.not_eq_true', List.isEmpty_eq_false_iff] at h
-    obtain ⟨⟨⟨⟨⟨⟨hc', -⟩, hall⟩, -⟩, -⟩, -⟩, -⟩ := h
+    obtain ⟨⟨⟨⟨⟨⟨hc', -⟩, hall⟩, -⟩, -⟩, hcq⟩, hant⟩ := h
     have hhd : c.r.head ≠ [] := by
       simp only [atomOK, Bool.and_eq_true, Bool.not_eq_true', List.isEmpty_eq_false_iff] at hc'
       exact hc'.1.2
@@ -2607,10 +2691,11 @@ theorem parseCore_verbalize (o : Obj) (hc : ∀ d o', o ≠ .deontic d o')
         cases e : c.r.head with
         | nil => exact absurd e hhd
         | cons h0 hs => exact ⟨h0, hs, rfl⟩
+      have hq := headQ_of_unquantified hcq
       simp only [verbalize, atomToks]
       rw [hh]
-      generalize (c.ts.headD {}).q = q
-      cases q <;> rfl
+      generalize (c.ts.headD {}).q = q at hq
+      cases q <;> first | rfl | exact absurd rfl hq
     have hbind : (verbalize (.agg i c v f x as)).any bindTok = true := by
       simp only [verbalize, List.any_append, List.any_cons, any_sepBy bindTok (.kw .andKw) rfl, aggToks,
         List.any_map]
@@ -2628,7 +2713,7 @@ theorem parseCore_verbalize (o : Obj) (hc : ∀ d o', o ≠ .deontic d o')
         rcases hy with rfl | hy
         · exact no_and_aggToks v f x
         · exact no_and_dantes as y hy)
-    have hr := dantes_comp S as hall
+    have hr := dantes_comp S as hall hant
     simp [parseAtom_atomToks S c hc', hs, breakAgg_aggToks, hr]
 
 theorem ws_ne_deon (w : Words) (r : List Tok) (hr : ∀ d' r', r ≠ .kw (.deon d') :: r') :
@@ -2848,19 +2933,21 @@ theorem dantes_then (as : List (Bool × Atom)) (h : ∀ a ∈ as, .word "then" �
     obtain ⟨⟨neg, a⟩, ha, rfl⟩ := hy
     simp only [danteToks, List.mem_append] at hm
     rcases hm with hm | hm
-    · cases neg <;> simp at hm
-      subst hm; simp
+    · split at hm
+      · simp only [List.mem_singleton] at hm
+        subst hm; simp
+      · simp at hm
     · exact ⟨atomTok_ne (atomToks_all a _ hm) .thenThat (by decide), fun e => h _ ha (e ▸ hm)⟩
 
 /-- A rule said antecedents first, its first antecedent said and opening with "some", parses to the rule. -/
 theorem parseIfThen_ifThen (c a : Atom) (as : List (Bool × Atom)) (hq : (a.ts.headD {}).q = .some)
     (hc : atomOK S c = true) (hok : ∀ b ∈ (false, a) :: as, atomOK S b.2 = true)
-    (hthen : ∀ b ∈ (false, a) :: as, .word "then" ∉ atomToks b.2) :
+    (hant : ∀ b ∈ (false, a) :: as, anteOK b = true) (hthen : ∀ b ∈ (false, a) :: as, .word "then" ∉ atomToks b.2) :
     parseIfThen S (ifThenRest c ((false, a) :: as)) = some (.drule false c ((false, a) :: as)) := by
   have hd : danteToks (false, a) = .kw .someKw :: (atomToks a).tail := by
     have e : atomToks a = .kw .someKw :: (atomToks a).tail := by
       unfold atomToks; rw [hq]; rfl
-    simp only [danteToks, Bool.false_eq_true, ite_false, List.nil_append]
+    simp only [danteToks, Bool.false_and, Bool.false_eq_true, ite_false, List.nil_append]
     exact e
   have hL : sepBy (.kw .andKw) (((false, a) :: as).map danteToks) =
       .kw .someKw :: ((atomToks a).tail ++ (as.map danteToks).flatMap (.kw .andKw :: ·)) := by
@@ -2883,7 +2970,7 @@ theorem parseIfThen_ifThen (c a : Atom) (as : List (Bool × Atom)) (hq : (a.ts.h
   unfold parseIfThen ifThenRest
   rw [hL, List.drop_one, List.tail_cons, breakThen_append c _ hx]
   simp only [Option.bind_eq_bind, Option.bind_some, hs]
-  rw [← hd, ← List.map_cons, dantes_map S _ hok]
+  rw [← hd, ← List.map_cons, dantes_map S _ hok hant]
   simp [parseAtom_atomToks S c hc]
 
 /-- A rule bound to its variables, said antecedents first, its first antecedent said and opening with "some", parses
@@ -2897,7 +2984,7 @@ theorem parse_ifThen (c a : Atom) (as : List (Bool × Atom)) (hq : (a.ts.headD {
   simp only [wf, Bool.and_eq_true, List.all_eq_true] at hw'
   have hraw : parseRaw S (ifThenToks c ((false, a) :: as)) = some (.drule false c ((false, a) :: as)) := by
     simp only [ifThenToks, parseRaw, parseCore, hs]
-    exact parseIfThen_ifThen S c a as hq hw'.1.1.1.1.1 hw'.1.1.1.2 hthen
+    exact parseIfThen_ifThen S c a as hq hw'.1.1.1.1.1 hw'.1.1.1.2 hw'.2 hthen
   simp [parse, hraw, hw]
 
 /-- A rule said antecedents first and its primary wording are equivalent: one sentence. -/
@@ -3036,6 +3123,7 @@ def relAtoms (c : List Tok) : Option (List Atom) :=
 def danteRel (c : List Tok) : Option (List (Bool × Atom)) :=
   match c with
   | .kw .notTrue :: rest => (parseAtom S rest).map fun a => [(true, a)]
+  | .kw .no :: _ => (parseAtom S c).map fun a => [(true, a)]
   | c => (relAtoms S c).map (·.map ((false, ·)))
 
 /-- A bound rule said consequent first whose antecedents say relative clauses. -/
