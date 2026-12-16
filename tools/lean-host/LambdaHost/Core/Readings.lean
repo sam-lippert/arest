@@ -125,37 +125,45 @@ binary fact type gives the noun, an inclusive-or over a fact type a sentence dec
 a disjunctive mandatory, a simple mandatory on a role of a reading of any arity being one of one clause, compiles to a
 test of each such role where each clause names a role of its noun in a fact type, said once, before its first clause, or
 with "that" in each (disjRoles, mem_choiceOf), which answers the objects playing the role and none of the clauses' roles
-(mem_disjTest), one over a fact type a sentence declares derived testing no role (orRoles); a fact type is declared
-derived only where a sentence declaring it declares it derived and none declares it asserted (derivedOnlyIn_iff); a
-compiled rule whose denied legs read no fact type a sentence declares derived (mem_unfixed) is kept, the kept rules are
+(mem_disjTest), one over a fact type a sentence declares derived testing no role (orRoles); a choice over the roles one
+noun plays, each clause a fact said in its own reading with the noun said "that" and each other role "some", compiles,
+where each clause names a role of its noun (disjRoles), to an exclusion's test of each two of those roles, which answers
+the objects that play both (mem_roleExclTest), and an inclusive-or's test of each role the disjunctive mandatory of its
+clauses tests (roleChoiceTests); facts said together under "It is impossible that", each role said bare, "some" or
+"that", compile to the test of their join, read as a bound rule's with the first fact its consequent (conjRule,
+mem_conjTestsOf), which answers each binding under which the facts all hold, as the first fact (mem_conjTest), where the
+join reads no object type's population and a fact binds each value a comparison reads; a fact type is declared derived
+only where a sentence declaring it declares it derived and none declares it asserted (derivedOnlyIn_iff); a compiled
+rule whose denied legs read no fact type a sentence declares derived (mem_unfixed) is kept, the kept rules are
 stratified (schemaOf_strat) and so are they and the kept aggregates (schemaOf_lv_strat), a kept rule's consequent is
 binary where a mandatory constraint covers its fact type (pairsOn, mem_rules), and a rule over a consequent declared
 asserted only adds no fact. A sentence under the obligatory modality gives the schema nothing: its constraint is
 compiled as the sentence said alone is, over the same declarations, an obliged rule as its test whatever its
-consequent's declaration (obligedTestsOf), into the deontic schema, which holds what those sentences give and no others
-(deonticOf, mem_deonticUcs, mem_deonticMcs, mem_deonticTests, mem_deonticXucs), no rule and no literal fact
-(deonticOf_rules_lits), and is well formed as the schema is (deonticOf_WF, deonticOf_joins). Of a frequency only the
-uniqueness or mandatory it implies is compiled (uniqQ_iff, mandQ_iff), not its counts, and one of at most zero, or whose
-least exceeds its most, implies no uniqueness. A sentence in a reading no fact-type sentence declares, other than a
-bound rule's antecedent comparing two values, as the reading a fact type is declared in or as an alternate whose roles
-are placed (a quantifier leaving out the adjective a declared reading binds, or binding words it holds as text, among
-them), a sentence under the forbidden modality, facts said together under "It is impossible that" or "It is forbidden
-that", a statement that it is possible that a role is played more than once, which says no constraint, a data type
-sentence, an obliged value sentence, an acyclic or antisymmetric ring constraint,
-which no join tests (ringTested, ringTests_untested), a ring constraint in a reading that is not binary or whose two
-nouns differ, a subtype constraint, a choice one of whose clauses is no unary reading of its noun naming a fact type (a
-subtype's, a role's said with "some", or that of a choice over two nouns), a choice over the roles its nouns play, the
-inclusive-or of a choice over a fact type
-a sentence declares derived, a disjunctive mandatory one of whose clauses names no role of its noun, says a value or
-says another role other than with "some", value sentences on one noun listing different values, a value sentence listing
-no value, a value constraint's test of a role of a fact type that is not binary or that no sentence declares asserted, a
-rule over bare nouns whose consequent is declared derived and whose nouns do not chain, a rule whose consequent's fact
-type is declared both asserted and derived, as a semi-derived one is, the converse of an equality two of whose
-antecedents share a variable its consequent does not hold or one of whose comparisons reads one, a rule or test with a
-leg over an object type's population, a test comparing a variable no said antecedent binds or two of whose denied legs,
-its consequent among them, share one, a rule denying a fact type a sentence declares derived, and a uniqueness or
-mandatory constraint over, or a rule deriving, a fact type that is not binary are not compiled by the core: they give
-the schema nothing, so no result the central theorem gathers speaks of them. -/
+consequent's declaration (obligedTestsOf), into the deontic schema, as is a prohibition, facts said together under "It
+is forbidden that", to the test the same facts compile to under "It is impossible that" (conjTestsOf); the deontic
+schema holds what those sentences give and no others (deonticOf, mem_deonticUcs, mem_deonticMcs, mem_deonticTests,
+mem_deonticXucs), no rule and no literal fact (deonticOf_rules_lits), and is well formed as the schema is (deonticOf_WF,
+deonticOf_joins). Of a frequency only the uniqueness or mandatory it implies is compiled (uniqQ_iff, mandQ_iff), not its
+counts, and one of at most zero, or whose least exceeds its most, implies no uniqueness. A sentence in a reading no
+fact-type sentence declares, other than a bound rule's antecedent comparing two values, as the reading a fact type is
+declared in or as an alternate whose roles are placed (a quantifier leaving out the adjective a declared reading binds,
+or binding words it holds as text, among them), a constraint under the forbidden modality, facts said together one of
+whose roles is said "more than one" or "the same", Halpin and Curland's negative verbalization of a uniqueness, a
+statement that it is possible that a role is played more than once, which says no constraint, a data type sentence, an
+obliged value sentence, an acyclic or antisymmetric ring constraint, which no join tests (ringTested,
+ringTests_untested), a ring constraint in a reading that is not binary or whose two nouns differ, a subtype constraint,
+a choice one of whose clauses is no unary reading of its noun naming a fact type (a subtype's, a role's said with
+"some", or that of a choice over two nouns), a choice over the roles two nouns play, the inclusive-or of a choice over a
+fact type a sentence declares derived, a disjunctive mandatory one of whose clauses names no role of its noun, says a
+value or says another role other than with "some", value sentences on one noun listing different values, a value
+sentence listing no value, a value constraint's test of a role of a fact type that is not binary or that no sentence
+declares asserted, a rule over bare nouns whose consequent is declared derived and whose nouns do not chain, a rule
+whose consequent's fact type is declared both asserted and derived, as a semi-derived one is, the converse of an
+equality two of whose antecedents share a variable its consequent does not hold or one of whose comparisons reads one, a
+rule or test with a leg over an object type's population, a test comparing a variable no said antecedent binds or two of
+whose denied legs, its consequent among them, share one, a rule denying a fact type a sentence declares derived, and a
+uniqueness or mandatory constraint over, or a rule deriving, a fact type that is not binary are not compiled by the
+core: they give the schema nothing, so no result the central theorem gathers speaks of them. -/
 namespace Core
 open Mu Algebra
 open Verbalization (BReading Words Quant Segmenter)
@@ -2633,10 +2641,181 @@ fact types derived (dk, the declarations), and none where one does, as the core'
 def orRoles (dk : List (String × Bool)) (ks : List String) (pl : List (String × Nat)) : List (String × Nat) :=
   if ks.any fun k => dk.contains (k, true) then [] else pl
 
+/-! ### A choice over roles: an exclusion and an inclusive-or over roles one noun plays -/
+
+/-- Whether an object x plays a role c of a population P, c its fact type, its arity and the role's position: some fact
+of the fact type, of that arity, holds x at the role. -/
+def playsRole (P : List Fact) (c : String × Nat × Nat) (x : String) : Prop :=
+  ∃ v, (c.1, v) ∈ P ∧ v.length = c.2.1 ∧ v[c.2.2]? = some x
+
+/-- The said leg of a role c a noun plays, its fact type, its arity and the role's position: the variable 0 at the role
+and a variable of its own, from off on, at each other role. -/
+def roleSaid (off : Nat) (c : String × Nat × Nat) : Join.Leg :=
+  { ft := c.1, args := (List.range c.2.1).map fun m => if m = c.2.2 then .var 0 else .var (m + off) }
+
+/-- An exclusion's test of two roles its noun plays, each of a fact type of any arity, each other role read with a
+variable of its own: the objects that play both, as the first role's fact type. -/
+def roleExclTest (p : (String × Nat × Nat) × (String × Nat × Nat)) : Join.JRule :=
+  { head := p.1.1, out := [.var 0], legs := [roleSaid 1 p.1, roleSaid (p.1.2.1 + 1) p.2] }
+
+/-- A role's said leg answers, under an assignment σ, the values of a fact of the role's arity that hold σ 0 at the role
+and σ (m + off) at each other role m. -/
+theorem roleSaid_eval {c : String × Nat × Nat} (hc : c.2.2 < c.2.1) {off : Nat} (σ : Nat → String)
+    (v : List String) : (roleSaid off c).args.map (Join.ev σ) = v ↔
+      v.length = c.2.1 ∧ v[c.2.2]? = some (σ 0) ∧ ∀ m < c.2.1, m ≠ c.2.2 → v[m]? = some (σ (m + off)) := by
+  obtain ⟨k, n, j⟩ := c
+  simp only at hc ⊢
+  constructor
+  · rintro rfl
+    refine ⟨by simp [roleSaid], by simp [roleSaid, hc, Join.ev], fun m hm hmj => by simp [roleSaid, hm, hmj, Join.ev]⟩
+  · rintro ⟨hl, hj, hm⟩
+    apply List.ext_getElem (by simp [roleSaid, hl])
+    intro m h1 h2
+    have h3 : m < n := by simpa [roleSaid] using h1
+    simp only [roleSaid, List.getElem_map, List.getElem_range]
+    split
+    · rename_i hmj
+      subst hmj
+      exact (Option.some.inj ((List.getElem?_eq_getElem h2).symm.trans hj)).symm
+    · rename_i hmj
+      exact (Option.some.inj ((List.getElem?_eq_getElem h2).symm.trans (hm m h3 hmj))).symm
+
+/-- An exclusion's test of two roles lists its two said legs, the first binding what it answers. -/
+theorem roleExclTest_saidFirst {p : (String × Nat × Nat) × (String × Nat × Nat)} (hp : p.1.2.2 < p.1.2.1) :
+    SaidFirst (roleExclTest p) [roleSaid 1 p.1, roleSaid (p.1.2.1 + 1) p.2] [] := by
+  refine ⟨by simp [roleExclTest], by simp [roleSaid], by simp, ?_, by simp [roleExclTest]⟩
+  intro i hi
+  simp only [roleExclTest, Join.vars, List.filterMap_cons, List.filterMap_nil, List.mem_singleton] at hi
+  subst hi
+  refine ⟨roleSaid 1 p.1, List.mem_cons_self, ?_⟩
+  simp only [roleSaid, Join.vars, List.mem_filterMap, List.mem_map, List.mem_range]
+  exact ⟨.var 0, ⟨p.1.2.2, hp, by simp⟩, rfl⟩
+
+/-- An exclusion's test of two roles answers, of each object that plays both, the first role's fact type and the
+object. -/
+theorem mem_roleExclTest {P : List Fact} {p : (String × Nat × Nat) × (String × Nat × Nat)}
+    (h1 : p.1.2.2 < p.1.2.1) (h2 : p.2.2.2 < p.2.2.1) (f : Fact) :
+    f ∈ Join.derive P (roleExclTest p) ↔ ∃ x, playsRole P p.1 x ∧ playsRole P p.2 x ∧ f = (p.1.1, [x]) := by
+  rw [mem_derive_bound (roleExclTest_saidFirst h1) (by simp) f]
+  simp only [List.mem_cons, List.mem_nil_iff, or_false, forall_eq_or_imp, forall_eq, false_imp_iff, implies_true,
+    true_and]
+  constructor
+  · rintro ⟨σ, ⟨hl1, hl2⟩, -, rfl⟩
+    obtain ⟨e1, e2, -⟩ := (roleSaid_eval h1 σ _).mp rfl
+    obtain ⟨e3, e4, -⟩ := (roleSaid_eval h2 σ _).mp rfl
+    exact ⟨σ 0, ⟨_, hl1, e1, e2⟩, ⟨_, hl2, e3, e4⟩, by simp [roleExclTest, Join.ev, roleSaid]⟩
+  · rintro ⟨x, ⟨v, hv, hvl, hvx⟩, ⟨w, hw, hwl, hwx⟩, rfl⟩
+    let σ : Nat → String := fun i =>
+      if i = 0 then x else if i < p.1.2.1 + 1 then v.getD (i - 1) "" else w.getD (i - (p.1.2.1 + 1)) ""
+    have hσ0 : σ 0 = x := rfl
+    refine ⟨σ, ⟨?_, ?_⟩, by simp [roleExclTest], by simp [roleExclTest, Join.ev, hσ0]⟩
+    · rw [(roleSaid_eval h1 σ v).mpr ⟨hvl, hσ0 ▸ hvx, fun m hm _ => ?_⟩]
+      · exact hv
+      · have e : σ (m + 1) = v.getD m "" := by
+          simp only [σ, show m + 1 ≠ 0 by omega, show m + 1 < p.1.2.1 + 1 by omega, ite_true, ite_false,
+            Nat.add_sub_cancel]
+        rw [e, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by omega), Option.getD_some]
+    · rw [(roleSaid_eval h2 σ w).mpr ⟨hwl, hσ0 ▸ hwx, fun m hm _ => ?_⟩]
+      · exact hw
+      · have e : σ (m + (p.1.2.1 + 1)) = w.getD m "" := by
+          simp only [σ, show m + (p.1.2.1 + 1) ≠ 0 by omega, show ¬ m + (p.1.2.1 + 1) < p.1.2.1 + 1 by omega,
+            ite_false, Nat.add_sub_cancel]
+        rw [e, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by omega), Option.getD_some]
+
+/-- Each pair a list's pairs hold is of two of its members. -/
+theorem pairsOf_mem {α : Type} : ∀ {l : List α} {p : α × α}, p ∈ pairsOf l → p.1 ∈ l ∧ p.2 ∈ l
+  | [], _, h => by simp [pairsOf] at h
+  | a :: as, p, h => by
+    rcases List.mem_append.mp h with h | h
+    · obtain ⟨b, hb, rfl⟩ := List.mem_map.mp h
+      exact ⟨List.mem_cons_self, List.mem_cons_of_mem _ hb⟩
+    · obtain ⟨h1, h2⟩ := pairsOf_mem h
+      exact ⟨List.mem_cons_of_mem _ h1, List.mem_cons_of_mem _ h2⟩
+
+/-- What an exclusion over the roles cs forbids of a population P, as the facts at issue: of each two of the roles, the
+first's fact type and an object that plays both. -/
+def roleExclViol (P : List Fact) (cs : List (String × Nat × Nat)) (f : Fact) : Prop :=
+  ∃ p ∈ pairsOf cs, ∃ x, playsRole P p.1 x ∧ playsRole P p.2 x ∧ f = (p.1.1, [x])
+
+/-- The tests of a choice over the roles cs its clauses give its noun, and the roles pl its noun plays: of an
+exclusion, a test of each two of cs (roleExclTest); of an inclusive-or, a disjunctive mandatory's test of each role of
+pl (disjTest). -/
+def roleChoiceTests (h : Verbalization.Holds) (cs : List (String × Nat × Nat)) (pl : List (String × Nat)) :
+    List Join.JRule :=
+  (if exclH h then (pairsOf cs).map roleExclTest else []) ++ (if inclH h then pl.map (disjTest cs) else [])
+
+/-- What a choice over roles forbids of a population P, as the facts at issue: of an exclusion, an object that plays two
+of its roles cs (roleExclViol); of an inclusive-or, an object that plays a role of pl and none of cs (disjViol). -/
+def roleChoiceViol (P : List Fact) (h : Verbalization.Holds) (cs : List (String × Nat × Nat))
+    (pl : List (String × Nat)) (f : Fact) : Prop :=
+  (exclH h = true ∧ roleExclViol P cs f) ∨ (inclH h = true ∧ disjViol P cs pl f)
+
+/-- A choice over roles as Halpin states it of a population P: of an exclusion, no object plays two of its roles cs; of
+an inclusive-or, each object that plays a role of pl plays one of them (disjHolds), the objects that play a role of pl
+being the noun's population as a mandatory counts it (mcOf). -/
+def roleChoiceHolds (P : List Fact) (h : Verbalization.Holds) (cs : List (String × Nat × Nat))
+    (pl : List (String × Nat)) : Prop :=
+  (exclH h = true → ∀ p ∈ pairsOf cs, ∀ x, playsRole P p.1 x → ¬ playsRole P p.2 x) ∧
+    (inclH h = true → disjHolds P cs pl)
+
+/-- A population passes a choice over roles' facts at issue, none answering, exactly where the choice holds as Halpin
+states it. -/
+theorem roleChoiceHolds_iff {P : List Fact} {h : Verbalization.Holds} {cs : List (String × Nat × Nat)}
+    {pl : List (String × Nat)} : (∀ f, ¬ roleChoiceViol P h cs pl f) ↔ roleChoiceHolds P h cs pl := by
+  constructor
+  · intro hv
+    refine ⟨fun he p hp x h1 h2 => hv _ (.inl ⟨he, p, hp, x, h1, h2, rfl⟩), fun hi => ?_⟩
+    exact disjHolds_iff.mp fun f hf => hv f (.inr ⟨hi, hf⟩)
+  · rintro ⟨he, hi⟩ f (⟨hx, p, hp, x, h1, h2, -⟩ | ⟨hx, hf⟩)
+    · exact he hx p hp x h1 h2
+    · exact disjHolds_iff.mpr (hi hx) f hf
+
+/-- A choice over roles' tests answer, over a population, the facts at issue it says. -/
+theorem mem_roleChoiceTests_derive {P : List Fact} {h : Verbalization.Holds} {cs : List (String × Nat × Nat)}
+    (hcs : ∀ c ∈ cs, c.2.2 < c.2.1) {pl : List (String × Nat)} (f : Fact) :
+    (∃ q ∈ roleChoiceTests h cs pl, f ∈ Join.derive P q) ↔ roleChoiceViol P h cs pl f := by
+  unfold roleChoiceTests roleChoiceViol
+  simp only [List.mem_append, or_and_right, exists_or]
+  apply or_congr
+  · cases exclH h
+    · simp
+    · simp only [ite_true, List.mem_map, true_and, roleExclViol]
+      constructor
+      · rintro ⟨q, ⟨p, hp, rfl⟩, hf⟩
+        have hm := pairsOf_mem hp
+        exact ⟨p, hp, (mem_roleExclTest (hcs _ hm.1) (hcs _ hm.2) f).mp hf⟩
+      · rintro ⟨p, hp, hx⟩
+        have hm := pairsOf_mem hp
+        exact ⟨_, ⟨p, hp, rfl⟩, (mem_roleExclTest (hcs _ hm.1) (hcs _ hm.2) f).mpr hx⟩
+  · cases inclH h
+    · simp
+    · simp only [ite_true, true_and]
+      exact mem_disjTests_derive hcs f
+
+/-- A choice over roles' tests answer, over the population beside the literal relations, the facts at issue it says. -/
+theorem mem_roleChoiceTests {P lits : List Fact} {h : Verbalization.Holds} {cs : List (String × Nat × Nat)}
+    (hcs : ∀ c ∈ cs, c.2.2 < c.2.1) {pl : List (String × Nat)} (f : Fact) :
+    (∃ q ∈ roleChoiceTests h cs pl, f ∈ denialViol P lits q) ↔ roleChoiceViol (withLits lits P) h cs pl f :=
+  mem_roleChoiceTests_derive hcs f
+
+/-- A choice over roles' tests each list their said legs first, and their said legs bind every variable they read. -/
+theorem roleChoiceTests_testWF {h : Verbalization.Holds} {cs : List (String × Nat × Nat)}
+    (hcs : ∀ c ∈ cs, c.2.2 < c.2.1) {pl : List (String × Nat)} {q : Join.JRule} (hq : q ∈ roleChoiceTests h cs pl) :
+    Join.saidFirst q.legs = q.legs ∧ Join.Safe { q with legs := q.legs.filter (!·.neg) } := by
+  unfold roleChoiceTests at hq
+  rcases List.mem_append.mp hq with hq | hq <;> split at hq
+  · obtain ⟨p, hp, rfl⟩ := List.mem_map.mp hq
+    exact saidFirst_testWF (roleExclTest_saidFirst (hcs _ (pairsOf_mem hp).1))
+  · simp at hq
+  · exact disjTests_testWF hq
+  · simp at hq
+
 /-- The tests a choice sentence compiles to, its readings resolved by res, dk the declarations and pl the roles each
 noun plays: where every clause names a unary fact type of the choice's noun, the choice's tests over those fact types
 and the roles its inclusive-or tests (orRoles); and a disjunctive mandatory's, where every clause names a role of its
-noun, a test of each role it tests of those its noun plays (orRoles, disjTest). -/
+noun, a test of each role it tests of those its noun plays (orRoles, disjTest); and a choice over the roles one noun
+plays, where every clause names a role of its noun, said "that", and says each other role "some" (disjRoles), its tests
+over those roles and the roles its inclusive-or tests (orRoles, roleChoiceTests). -/
 def choiceOfIn (res : BReading → Option (String × Option (List Nat × List Nat))) (dk : List (String × Bool))
     (pl : Words → List (String × Nat)) : Verbalization.Obj → List Join.JRule
   | .choice h x cs =>
@@ -2647,22 +2826,30 @@ def choiceOfIn (res : BReading → Option (String × Option (List Nat × List Na
     match disjRoles res e x as with
     | some cs => (orRoles dk (cs.map (·.1)) (pl x)).map (disjTest cs)
     | none => []
+  | .choiceOf h [] x as =>
+    match disjRoles res false x as with
+    | some cs => roleChoiceTests h cs (orRoles dk (cs.map (·.1)) (pl x))
+    | none => []
   | _ => []
 
 /-- The tests a choice sentence compiles to, over the objects. -/
 def choiceOf (objs : List Verbalization.Obj) : Verbalization.Obj → List Join.JRule :=
   choiceOfIn (Join.resolve objs) (declsOf objs) (played objs)
 
-/-- The choice tests of sentences os, over the declarations of objs, are the choice sentences' and the disjunctive
-mandatories' among them: a choice, where every clause names a unary fact type of its noun, tests those fact types as
-its kind says, over the roles its inclusive-or tests; a disjunctive mandatory, where every clause names a role of its
-noun, tests those roles over the roles it tests. -/
+/-- The choice tests of sentences os, over the declarations of objs, are the choice sentences', the disjunctive
+mandatories' and the choices over roles' among them: a choice, where every clause names a unary fact type of its noun,
+tests those fact types as its kind says, over the roles its inclusive-or tests; a disjunctive mandatory, where every
+clause names a role of its noun, tests those roles over the roles it tests; a choice over the roles one noun plays,
+where every clause names a role of its noun, tests those roles as its kind says, over the roles its inclusive-or
+tests. -/
 theorem mem_choiceOf {objs os : List Verbalization.Obj} {t : Join.JRule} :
     t ∈ os.flatMap (choiceOf objs) ↔ (∃ h x cs ks, Verbalization.Obj.choice h x cs ∈ os ∧
       clauseFTs (Join.resolve objs) x cs = some ks ∧
         t ∈ choiceTests h ks (orRoles (declsOf objs) ks (played objs x))) ∨
-      ∃ e x as cs, Verbalization.Obj.disj e x as ∈ os ∧ disjRoles (Join.resolve objs) e x as = some cs ∧
-        t ∈ (orRoles (declsOf objs) (cs.map (·.1)) (played objs x)).map (disjTest cs) := by
+      (∃ e x as cs, Verbalization.Obj.disj e x as ∈ os ∧ disjRoles (Join.resolve objs) e x as = some cs ∧
+        t ∈ (orRoles (declsOf objs) (cs.map (·.1)) (played objs x)).map (disjTest cs)) ∨
+      ∃ h x as cs, Verbalization.Obj.choiceOf h [] x as ∈ os ∧ disjRoles (Join.resolve objs) false x as = some cs ∧
+        t ∈ roleChoiceTests h cs (orRoles (declsOf objs) (cs.map (·.1)) (played objs x)) := by
   simp only [List.mem_flatMap]
   constructor
   · rintro ⟨o, ho, ht⟩
@@ -2677,20 +2864,162 @@ theorem mem_choiceOf {objs os : List Verbalization.Obj} {t : Join.JRule} :
       simp only [choiceOf, choiceOfIn] at ht
       split at ht
       · rename_i cs hk
-        exact .inr ⟨e, x, as, cs, ho, hk, ht⟩
+        exact .inr (.inl ⟨e, x, as, cs, ho, hk, ht⟩)
       · cases ht
+    | choiceOf h xs x as =>
+      cases xs with
+      | nil =>
+        simp only [choiceOf, choiceOfIn] at ht
+        split at ht
+        · rename_i cs hk
+          exact .inr (.inr ⟨h, x, as, cs, ho, hk, ht⟩)
+        · cases ht
+      | cons _ _ => simp [choiceOf, choiceOfIn] at ht
     | _ => simp [choiceOf, choiceOfIn] at ht
-  · rintro (⟨h, x, cs, ks, ho, hk, ht⟩ | ⟨e, x, as, cs, ho, hk, ht⟩)
+  · rintro (⟨h, x, cs, ks, ho, hk, ht⟩ | ⟨e, x, as, cs, ho, hk, ht⟩ | ⟨h, x, as, cs, ho, hk, ht⟩)
+    · exact ⟨_, ho, by simp only [choiceOf, choiceOfIn, hk]; exact ht⟩
     · exact ⟨_, ho, by simp only [choiceOf, choiceOfIn, hk]; exact ht⟩
     · exact ⟨_, ho, by simp only [choiceOf, choiceOfIn, hk]; exact ht⟩
 
-/-- A choice's or a disjunctive mandatory's tests each list their said legs first, and their said legs bind every
-variable they read. -/
+/-- A choice's, a disjunctive mandatory's or a choice over roles' tests each list their said legs first, and their said
+legs bind every variable they read. -/
 theorem choiceOf_testWF {objs os : List Verbalization.Obj} {q : Join.JRule} (hq : q ∈ os.flatMap (choiceOf objs)) :
     Join.saidFirst q.legs = q.legs ∧ Join.Safe { q with legs := q.legs.filter (!·.neg) } := by
-  rcases mem_choiceOf.mp hq with ⟨_, _, _, _, _, _, hm⟩ | ⟨_, _, _, _, _, _, hm⟩
+  rcases mem_choiceOf.mp hq with ⟨_, _, _, _, _, _, hm⟩ | ⟨_, _, _, _, _, _, hm⟩ | ⟨_, _, _, _, _, hd, hm⟩
   · exact choiceTests_testWF hm
   · exact disjTests_testWF hm
+  · exact roleChoiceTests_testWF (disjRoles_lt hd) hm
+
+/-! ### Facts said together: what is impossible, and what is forbidden -/
+
+/-- Each value a list's options give satisfies what each option's value does. -/
+theorem mapM_all {α β : Type} {f : α → Option β} {p : β → Prop} :
+    ∀ {l : List α} {vs : List β}, (∀ a ∈ l, ∀ b, f a = some b → p b) → l.mapM f = some vs → ∀ b ∈ vs, p b
+  | [], vs, _, h => by
+    simp at h
+    subst h
+    simp
+  | a :: l, vs, hf, h => by
+    simp only [List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
+      Option.some.injEq] at h
+    obtain ⟨b, hb, bs, hbs, rfl⟩ := h
+    intro x hx
+    rcases List.mem_cons.mp hx with rfl | hx
+    · exact hf a List.mem_cons_self _ hb
+    · exact mapM_all (fun a' ha' => hf a' (List.mem_cons_of_mem _ ha')) hbs x hx
+
+/-- Facts said together as a bound rule: the first fact its consequent, each other an antecedent, said. -/
+def conjRule (a : Verbalization.Atom) (as : List Verbalization.Atom) : Verbalization.Obj :=
+  .drule false a (as.map ((false, ·)))
+
+/-- The join of facts said together denies no leg: each antecedent is said. -/
+theorem conjRule_said {objs : List Verbalization.Obj} {a : Verbalization.Atom} {as : List Verbalization.Atom}
+    {b : Bool} {r : Join.JRule} (h : Join.jruleOf objs (conjRule a as) = some (b, r)) :
+    ∀ l ∈ r.legs, l.neg = false := by
+  obtain ⟨-, -, ⟨legs, hl, hr⟩, -⟩ := Join.jruleOf_spec.mp h
+  have hneg : ∀ l ∈ legs, l.neg = false := mapM_all (fun na hna l hl' => by
+    obtain ⟨fa, -, rfl⟩ := Option.map_eq_some_iff.mp hl'
+    obtain ⟨a', -, rfl⟩ := List.mem_map.mp (List.mem_filter.mp hna).1
+    rfl) hl
+  rw [hr]
+  intro l hl'
+  rcases List.mem_append.mp hl' with h' | h'
+  · exact hneg l (List.mem_filter.mp h').1
+  · exact hneg l (List.mem_filter.mp h').1
+
+/-- The test of facts said together, r the join they say as a bound rule (conjRule): each binding under which every
+fact holds, the first, the join's consequent, among them, and each comparison does, answered as the first fact. -/
+def conjTest (r : Join.JRule) : Join.JRule :=
+  { head := r.head, out := r.out, legs := consLeg r false :: r.legs, cmps := r.cmps }
+
+/-- The tests facts said together compile to under a modality, the alethic ("It is impossible that", d false) or the
+deontic ("It is forbidden that", d true), their join compiled by jr: where each role is said bare, "some" or "that"
+(Verbalization.unquantified), neither the join's consequent nor any leg reads an object type's population (factLegs),
+and a fact binds each value a comparison reads (Join.safeB), the test of their join (conjTest). A role said "more than
+one" is Halpin and Curland's negative verbalization of a uniqueness, not a join, and gives no test. -/
+def conjTestsIn (jr : Verbalization.Obj → Option (Bool × Join.JRule)) (d : Bool) :
+    Verbalization.Obj → List Join.JRule
+  | .impossible d' (a :: as) =>
+    if (d' == d && (a :: as).all Verbalization.unquantified) = true then
+      match jr (conjRule a as) with
+      | some (_, r) => if (factLegs r && Join.safeB (conjTest r)) = true then [conjTest r] else []
+      | none => []
+    else []
+  | _ => []
+
+/-- conjTestsIn over the objects' rule compiler. -/
+def conjTestsOf (objs : List Verbalization.Obj) (d : Bool) : Verbalization.Obj → List Join.JRule :=
+  conjTestsIn (Join.jruleOf objs) d
+
+/-- The tests of facts said together among sentences os under a modality, over the declarations of objs: each such
+sentence's whose roles are said bare, "some" or "that", whose join compiles as a bound rule's with the first fact its
+consequent, reads no object type's population and binds what its comparisons read, the test of that join. -/
+theorem mem_conjTestsOf {objs os : List Verbalization.Obj} {d : Bool} {t : Join.JRule} :
+    t ∈ os.flatMap (conjTestsOf objs d) ↔ ∃ a as b r, Verbalization.Obj.impossible d (a :: as) ∈ os ∧
+      (a :: as).all Verbalization.unquantified = true ∧ Join.jruleOf objs (conjRule a as) = some (b, r) ∧
+        factLegs r = true ∧ Join.safeB (conjTest r) = true ∧ t = conjTest r := by
+  simp only [List.mem_flatMap]
+  constructor
+  · rintro ⟨o, ho, ht⟩
+    cases o with
+    | impossible d' as' =>
+      cases as' with
+      | nil => simp [conjTestsOf, conjTestsIn] at ht
+      | cons a as =>
+        simp only [conjTestsOf, conjTestsIn] at ht
+        split at ht
+        · rename_i hc
+          simp only [Bool.and_eq_true, beq_iff_eq] at hc
+          obtain ⟨rfl, hu⟩ := hc
+          split at ht
+          · rename_i b r hj
+            split at ht
+            · rename_i hk
+              simp only [Bool.and_eq_true] at hk
+              exact ⟨a, as, b, r, ho, hu, hj, hk.1, hk.2, List.mem_singleton.mp ht⟩
+            · cases ht
+          · cases ht
+        · cases ht
+    | _ => simp [conjTestsOf, conjTestsIn] at ht
+  · rintro ⟨a, as, b, r, ho, hu, hj, hf, hs, rfl⟩
+    refine ⟨_, ho, ?_⟩
+    simp only [conjTestsOf, conjTestsIn, beq_self_eq_true, Bool.true_and, hu, ite_true, hj, hf, hs, Bool.and_self]
+    exact List.mem_singleton_self _
+
+/-- The test of a join whose legs are said and bind what its comparisons read lists its said legs first: the
+consequent's leg, then the join's. -/
+theorem conjTest_saidFirst {r : Join.JRule} (hp : ∀ l ∈ r.legs, l.neg = false) (hs : Join.safeB (conjTest r) = true) :
+    SaidFirst (conjTest r) (consLeg r false :: r.legs) [] := by
+  refine ⟨(List.append_nil _).symm, fun l hl => ?_, fun l hl => by simp at hl, (Join.safeB_iff _).mp hs⟩
+  rcases List.mem_cons.mp hl with rfl | hl
+  · rfl
+  · exact hp l hl
+
+/-- The test of facts said together, their join's legs said and binding what its comparisons read, answers each
+binding under which the first fact, the join's consequent, and every leg are facts and each comparison holds, as the
+first fact: no binding makes each of the facts a fact exactly where it answers none. -/
+theorem mem_conjTest {P : List Fact} {r : Join.JRule} (hp : ∀ l ∈ r.legs, l.neg = false)
+    (hs : Join.safeB (conjTest r) = true) (f : Fact) :
+    f ∈ Join.derive P (conjTest r) ↔ ∃ σ : Nat → String, (r.head, r.out.map (Join.ev σ)) ∈ P ∧
+      (∀ l ∈ r.legs, (l.ft, l.args.map (Join.ev σ)) ∈ P) ∧
+      (∀ c ∈ r.cmps, Join.holds c.op (Join.ev σ c.a) (Join.ev σ c.b) = true) ∧
+      f = (r.head, r.out.map (Join.ev σ)) := by
+  rw [mem_derive_saidFirst (conjTest_saidFirst hp hs)]
+  constructor
+  · rintro ⟨σ, hsd, -, hc, rfl⟩
+    exact ⟨σ, hsd _ List.mem_cons_self, fun l hl => hsd l (List.mem_cons_of_mem _ hl), hc, rfl⟩
+  · rintro ⟨σ, h0, hl, hc, rfl⟩
+    refine ⟨σ, fun l hl' => ?_, fun l hl' => by simp at hl', hc, rfl⟩
+    rcases List.mem_cons.mp hl' with rfl | hl'
+    · exact h0
+    · exact hl l hl'
+
+/-- The tests of facts said together list their said legs first, and their said legs bind every variable they read. -/
+theorem conjTests_testWF {objs os : List Verbalization.Obj} {d : Bool} {q : Join.JRule}
+    (hq : q ∈ os.flatMap (conjTestsOf objs d)) :
+    Join.saidFirst q.legs = q.legs ∧ Join.Safe { q with legs := q.legs.filter (!·.neg) } := by
+  obtain ⟨a, as, b, r, -, -, hj, -, hs, rfl⟩ := mem_conjTestsOf.mp hq
+  exact saidFirst_testWF (conjTest_saidFirst (conjRule_said hj) hs)
 
 /-! ### Aggregates: a count or a sum over a bound rule's join -/
 
@@ -2865,7 +3194,7 @@ def schemaOf (objs : List Verbalization.Obj) : CSchema where
   rules := rulesOf (mcFTs (objs.flatMap (mcOf objs))) (unfixedIn (declsOf objs)) (failedOf objs)
     (objs.flatMap (ruleOf objs))
   tests := objs.flatMap (testsOf objs) ++ valTestsOfV (played objs) (valsOf objs) ++
-    (objs.flatMap (ringOf objs)).eraseDups ++ objs.flatMap (choiceOf objs)
+    (objs.flatMap (ringOf objs)).eraseDups ++ objs.flatMap (choiceOf objs) ++ objs.flatMap (conjTestsOf objs false)
   lits := litsOfV (valsOf objs)
   xucs := objs.flatMap (xucOf objs)
   aggs := keepAggs (rulesOf (mcFTs (objs.flatMap (mcOf objs))) (unfixedIn (declsOf objs)) (failedOf objs)
@@ -3564,7 +3893,7 @@ theorem mem_valTestsOfV {pl : Words → List (String × Nat)} {objs : List Verba
     exact ⟨n, ⟨n, vs, ⟨mem_valsOf.mpr ho, hne, ha⟩, rfl⟩, k, j, hkj, rfl⟩
 
 /-- The schema's tests are the tests the sentences compile to: the rules', the value constraints', the ring
-constraints' and the choices'. -/
+constraints', the choices' and those of facts said together under "It is impossible that". -/
 theorem mem_tests {objs : List Verbalization.Obj} {t : Join.JRule} :
     t ∈ (schemaOf objs).tests ↔
       (∃ i c as b r, Verbalization.Obj.drule i c as ∈ objs.map boundOf ∧
@@ -3576,12 +3905,18 @@ theorem mem_tests {objs : List Verbalization.Obj} {t : Join.JRule} :
         Join.resolve objs r = some (k, pq) ∧ t ∈ ringTests k rk) ∨
       (∃ h x cs ks, Verbalization.Obj.choice h x cs ∈ objs ∧ clauseFTs (Join.resolve objs) x cs = some ks ∧
         t ∈ choiceTests h ks (orRoles (declsOf objs) ks (played objs x))) ∨
-      ∃ e x as cs, Verbalization.Obj.disj e x as ∈ objs ∧ disjRoles (Join.resolve objs) e x as = some cs ∧
-        t ∈ (orRoles (declsOf objs) (cs.map (·.1)) (played objs x)).map (disjTest cs) := by
+      (∃ e x as cs, Verbalization.Obj.disj e x as ∈ objs ∧ disjRoles (Join.resolve objs) e x as = some cs ∧
+        t ∈ (orRoles (declsOf objs) (cs.map (·.1)) (played objs x)).map (disjTest cs)) ∨
+      (∃ h x as cs, Verbalization.Obj.choiceOf h [] x as ∈ objs ∧ disjRoles (Join.resolve objs) false x as = some cs ∧
+        t ∈ roleChoiceTests h cs (orRoles (declsOf objs) (cs.map (·.1)) (played objs x))) ∨
+      ∃ a as b r, Verbalization.Obj.impossible false (a :: as) ∈ objs ∧
+        (a :: as).all Verbalization.unquantified = true ∧ Join.jruleOf objs (conjRule a as) = some (b, r) ∧
+          factLegs r = true ∧ Join.safeB (conjTest r) = true ∧ t = conjTest r := by
   show t ∈ objs.flatMap (testsOf objs) ++ valTestsOfV (played objs) (valsOf objs) ++
-    (objs.flatMap (ringOf objs)).eraseDups ++ objs.flatMap (choiceOf objs) ↔ _
-  rw [List.mem_append, List.mem_append, List.mem_append, mem_testsOf, mem_valTestsOfV, List.mem_eraseDups,
-    mem_ringOf, mem_choiceOf, or_assoc, or_assoc]
+    (objs.flatMap (ringOf objs)).eraseDups ++ objs.flatMap (choiceOf objs) ++ objs.flatMap (conjTestsOf objs false) ↔ _
+  rw [List.mem_append, List.mem_append, List.mem_append, List.mem_append, mem_testsOf, mem_valTestsOfV,
+    List.mem_eraseDups, mem_ringOf, mem_choiceOf, mem_conjTestsOf]
+  simp only [or_assoc]
 
 /-- The schema's literal facts are the value constraints': one fact of the relation of a compiled value sentence's noun
 for each value it lists. -/
@@ -3626,7 +3961,8 @@ objects' declarations, an obliged rule as its test. -/
 def deonticOf (objs : List Verbalization.Obj) : CSchema :=
   let os := objs.flatMap obliged
   { ucs := os.flatMap (ucOf objs), mcs := os.flatMap (mcOf objs), rules := [],
-    tests := os.flatMap (obligedTestsOf objs) ++ (os.flatMap (ringOf objs)).eraseDups ++ os.flatMap (choiceOf objs),
+    tests := os.flatMap (obligedTestsOf objs) ++ (os.flatMap (ringOf objs)).eraseDups ++ os.flatMap (choiceOf objs) ++
+      objs.flatMap (conjTestsOf objs true),
     xucs := os.flatMap (xucOf objs) }
 
 /-- The deontic schema's uniqueness constraints are those its obliged sentences give said alone. -/
@@ -3644,15 +3980,21 @@ theorem mem_deonticXucs {objs : List Verbalization.Obj} {x : Join.JRule} :
     x ∈ (deonticOf objs).xucs ↔ ∃ o, Verbalization.Obj.deontic .obligatory o ∈ objs ∧ x ∈ xucOf objs o :=
   mem_flatMap_obliged
 
-/-- The deontic schema's membership tests are those its obliged sentences give: a rule's, whatever its consequent's
-declaration, or an equality's, and a ring constraint's and a choice's, as said alone. -/
+/-- The deontic schema's membership tests are those its obliged sentences give, a rule's, whatever its consequent's
+declaration, or an equality's, and a ring constraint's and a choice's, as said alone, and those of its prohibitions,
+facts said together under "It is forbidden that". -/
 theorem mem_deonticTests {objs : List Verbalization.Obj} {t : Join.JRule} :
-    t ∈ (deonticOf objs).tests ↔ ∃ o, Verbalization.Obj.deontic .obligatory o ∈ objs ∧
-      (t ∈ obligedTestsOf objs o ∨ t ∈ ringOf objs o ∨ t ∈ choiceOf objs o) := by
+    t ∈ (deonticOf objs).tests ↔ (∃ o, Verbalization.Obj.deontic .obligatory o ∈ objs ∧
+      (t ∈ obligedTestsOf objs o ∨ t ∈ ringOf objs o ∨ t ∈ choiceOf objs o)) ∨
+      ∃ a as b r, Verbalization.Obj.impossible true (a :: as) ∈ objs ∧
+        (a :: as).all Verbalization.unquantified = true ∧ Join.jruleOf objs (conjRule a as) = some (b, r) ∧
+          factLegs r = true ∧ Join.safeB (conjTest r) = true ∧ t = conjTest r := by
   show t ∈ (objs.flatMap obliged).flatMap (obligedTestsOf objs) ++
-    ((objs.flatMap obliged).flatMap (ringOf objs)).eraseDups ++ (objs.flatMap obliged).flatMap (choiceOf objs) ↔ _
+    ((objs.flatMap obliged).flatMap (ringOf objs)).eraseDups ++ (objs.flatMap obliged).flatMap (choiceOf objs) ++
+      objs.flatMap (conjTestsOf objs true) ↔ _
+  rw [List.mem_append, mem_conjTestsOf]
   simp only [List.mem_append, List.mem_eraseDups, mem_flatMap_obliged]
-  constructor
+  refine or_congr ⟨?_, ?_⟩ Iff.rfl
   · rintro ((⟨o, ho, h⟩ | ⟨o, ho, h⟩) | ⟨o, ho, h⟩)
     · exact ⟨o, ho, .inl h⟩
     · exact ⟨o, ho, .inr (.inl h)⟩
@@ -3891,7 +4233,8 @@ def schemaOfFast (objs : List Verbalization.Obj) : CSchema :=
     rules := rulesOf (mcFTs (objs.flatMap (mcOfD ds as (playedIn rt)))) (unfixedIn dk) (failedIn ds as dk jr objs)
       (objs.flatMap (ruleOfD ds as dk jr)),
     tests := objs.flatMap (testsOfD ds as dk jr) ++ valTestsOfV (playedIn rt) (valsOf objs) ++
-      (objs.flatMap (ringOfD ds as)).eraseDups ++ objs.flatMap (choiceOfIn (resolveIn ds as) dk (playedIn rt)),
+      (objs.flatMap (ringOfD ds as)).eraseDups ++ objs.flatMap (choiceOfIn (resolveIn ds as) dk (playedIn rt)) ++
+      objs.flatMap (conjTestsIn jr false),
     lits := litsOfV (valsOf objs), xucs := objs.flatMap (xucOfIn (resolveIn ds as)),
     aggs := keepAggs (rulesOf (mcFTs (objs.flatMap (mcOfD ds as (playedIn rt)))) (unfixedIn dk)
         (failedIn ds as dk jr objs) (objs.flatMap (ruleOfD ds as dk jr)))
@@ -3960,7 +4303,7 @@ theorem derivedOnlyD_eq (objs : List Verbalization.Obj) :
 
 theorem schemaOfFast_eq (objs : List Verbalization.Obj) : schemaOfFast objs = schemaOf objs := by
   simp only [schemaOfFast, schemaOf, declsIn_eq, jruleOfIn_eq, playedIn_eq, ucOfD_eq, mcOfD_eq, ruleOfD_eq,
-    failedIn_eq, testsOfD_eq, xucOfIn_eq, choiceOfIn_eq, ringOfD_eq, derivedOnlyD_eq]
+    failedIn_eq, testsOfD_eq, xucOfIn_eq, choiceOfIn_eq, ringOfD_eq, derivedOnlyD_eq, conjTestsOf]
 
 /-- The deontic schema over the declared readings, alternates, declarations, roles played and rule compiler computed
 once: the census computes them for the schema, and reads the deontic schema off the same. -/
@@ -3970,7 +4313,7 @@ def deonticOfIn (ds : List (BReading × String)) (as : List (BReading × BReadin
   let os := objs.flatMap obliged
   { ucs := os.flatMap (ucOfD ds as), mcs := os.flatMap (mcOfD ds as pl), rules := [],
     tests := os.flatMap (obligedTestsIn jr) ++ (os.flatMap (ringOfD ds as)).eraseDups ++
-      os.flatMap (choiceOfIn (resolveIn ds as) dk pl),
+      os.flatMap (choiceOfIn (resolveIn ds as) dk pl) ++ objs.flatMap (conjTestsIn jr true),
     xucs := os.flatMap (xucOfIn (resolveIn ds as)) }
 
 /-- The deontic schema computed once over the corpus. -/
@@ -3981,7 +4324,7 @@ def deonticOfFast (objs : List Verbalization.Obj) : CSchema :=
 
 theorem deonticOfFast_eq (objs : List Verbalization.Obj) : deonticOfFast objs = deonticOf objs := by
   simp only [deonticOfFast, deonticOfIn, deonticOf, declsIn_eq, jruleOfIn_eq, playedIn_eq, ucOfD_eq, mcOfD_eq,
-    obligedTestsOf, xucOfIn_eq, choiceOfIn_eq, ringOfD_eq]
+    obligedTestsOf, xucOfIn_eq, choiceOfIn_eq, ringOfD_eq, conjTestsOf]
 
 theorem rolesOfR_lt (objs : List Verbalization.Obj) (a : Words) (r : BReading) :
     ∀ fp ∈ rolesOfR objs a r, fp.2 < 2 := by
@@ -4045,14 +4388,16 @@ theorem schemaOf_WF (objs : List Verbalization.Obj) : WF (schemaOf objs) := by
 
 /-- The schema's rules and tests list their said legs first, and each test's said legs bind what it reads: a chained
 rule's legs are said, a bound rule's are listed said first (jruleOf_saidFirst), and each test is said first with its
-said and its denied legs (testOfJ_saidFirst, converse_saidFirst, valTest_saidFirst). -/
+said and its denied legs (testOfJ_saidFirst, converse_saidFirst, valTest_saidFirst, roleChoiceTests_testWF,
+conjTest_saidFirst). -/
 theorem schemaOf_joins (objs : List Verbalization.Obj) : JoinsWF (schemaOf objs) := by
   refine ⟨fun r hr => ?_, fun q hq => ?_, fun x hx => Join.saidFirst_said (xucs_shape hx).1, fun a ha => ?_⟩
   · rcases mem_ruleOf.mp (mem_keepStrat (mem_pairsOn.mp hr).1) with ⟨_, _, _, _, _, hc⟩ | ⟨_, _, _, _, _, hj, _⟩
     · exact Join.saidFirst_said (chainRule_said hc)
     · exact jruleOf_saidFirst hj
   · rcases mem_tests.mp hq with ⟨_, _, _, _, r, _, hj, _, _, ⟨ht, rfl⟩ | ⟨_, hm⟩⟩ | ⟨_, _, k, j, _, _, _, _, rfl⟩ |
-      ⟨_, _, _, _, _, _, _, _, _, hm⟩ | ⟨_, _, _, _, _, _, hm⟩ | ⟨_, _, _, _, _, _, hm⟩
+      ⟨_, _, _, _, _, _, _, _, _, hm⟩ | ⟨_, _, _, _, _, _, hm⟩ | ⟨_, _, _, _, _, _, hm⟩ |
+      ⟨_, _, _, _, _, hd, hm⟩ | ⟨_, _, _, _, _, _, hj', _, hs, rfl⟩
     · exact saidFirst_testWF (testOfJ_saidFirst (jruleOf_saidFirst hj) ht)
     · obtain ⟨_, _, h⟩ := converse_saidFirst hm
       exact saidFirst_testWF h
@@ -4060,6 +4405,8 @@ theorem schemaOf_joins (objs : List Verbalization.Obj) : JoinsWF (schemaOf objs)
     · exact ringTests_testWF hm
     · exact choiceTests_testWF hm
     · exact disjTests_testWF hm
+    · exact roleChoiceTests_testWF (disjRoles_lt hd) hm
+    · exact saidFirst_testWF (conjTest_saidFirst (conjRule_said hj') hs)
   · obtain ⟨_, _, _, _, _, _, _, r, _, _, hr, ⟨_, _, _, _, hj⟩, _⟩ := mem_aggs ha
     obtain ⟨grp, xa, extra, pos, rfl⟩ := aggOfJ_some hj
     obtain ⟨-, hl, hh, -⟩ := aggRule_spec r grp xa extra pos _
@@ -4077,7 +4424,7 @@ and each test's said legs binding what it reads. -/
 theorem deonticOf_joins (objs : List Verbalization.Obj) : JoinsWF (deonticOf objs) := by
   refine ⟨fun r hr => by simp [deonticOf] at hr, fun q hq => ?_, fun x hx => ?_, fun a ha => by simp [deonticOf] at ha⟩
   · simp only [deonticOf, List.mem_append, List.mem_eraseDups] at hq
-    rcases hq with (hq | hq) | hq
+    rcases hq with ((hq | hq) | hq) | hq
     · rcases mem_obligedTestsOf.mp hq with ⟨_, _, _, _, r, _, hj, _, ⟨ht, rfl⟩ | ⟨_, hm⟩⟩
       · exact saidFirst_testWF (testOfJ_saidFirst (jruleOf_saidFirst hj) ht)
       · obtain ⟨_, _, h⟩ := converse_saidFirst hm
@@ -4085,6 +4432,7 @@ theorem deonticOf_joins (objs : List Verbalization.Obj) : JoinsWF (deonticOf obj
     · obtain ⟨_, _, _, _, _, _, _, _, _, hm⟩ := mem_ringOf.mp hq
       exact ringTests_testWF hm
     · exact choiceOf_testWF hq
+    · exact conjTests_testWF hq
   · obtain ⟨o, -, hx⟩ := mem_deonticXucs.mp hx
     exact Join.saidFirst_said (xucOfIn_shape hx).1
 

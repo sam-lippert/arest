@@ -265,14 +265,18 @@ What is stated here of a result is not always all of it:
     and inclusive-ors a choice says over unary fact types of its noun, which answer no fact exactly where the choice
     holds as Halpin states it (mem_choiceTests, choiceHolds_iff), the tests of a disjunctive mandatory over roles of its
     noun, a simple mandatory on a role of a reading of any arity being one of one clause, which answer no fact exactly
-    where it holds as Halpin states it (mem_disjTests, disjHolds_iff), and no other membership test a sentence states
-    (schemaOf, mem_tests), and a schema's create checks its tests over the population beside the literal relations its
-    value constraints state, the population's facts of those relations' fact types not read (mem_lits, mem_valTest,
-    withLits); no other count is checked. Definition 6's deontic reading is stated of the deontic schema an app's
-    obligations compile to: its violations are what the mu answers for one form over a population, none exactly where
-    the population holds its constraints read as alethic, and create does not read them, so they warn and the write
-    commits (DeonticWarns); the warnings are answered beside create's verdict, over the population it commits, and a
-    prohibition, the forbidden modality before a fact type's reading, is not compiled.
+    where it holds as Halpin states it (mem_disjTests, disjHolds_iff), the tests of the exclusions and inclusive-ors a
+    choice says over roles one noun plays, which answer no fact exactly where the choice holds as Halpin states it
+    (mem_roleChoiceTests, roleChoiceHolds_iff), the test of facts said together under "It is impossible that", which
+    answers each binding under which every one of them holds (mem_conjTest), and no other membership test a sentence
+    states (schemaOf, mem_tests), and a schema's create checks its tests over the population beside the literal
+    relations its value constraints state, the population's facts of those relations' fact types not read (mem_lits,
+    mem_valTest, withLits); no other count is checked. Definition 6's deontic reading is stated of the deontic schema an
+    app's obligations compile to: its violations are what the mu answers for one form over a population, none exactly
+    where the population holds its constraints read as alethic, and create does not read them, so they warn and the
+    write commits (DeonticWarns); the warnings are answered beside create's verdict, over the population it commits, and
+    a prohibition, facts said together under "It is forbidden that", warns of each binding under which every one of them
+    holds (mem_conjTest), while a constraint said under the forbidden modality is not compiled.
   Corollary 1's reachability query and the one-stratum condition are forms the mu answers over the facts describing a
     schema (stratV, deniedFixedF), the first where its aggregates' heads are their joins'; the reader and admission
     decide stratification by the rules' levels (stratB), which the query answers, and are functions of the schema, not
@@ -501,9 +505,19 @@ each object that plays such a role playing one of them (choiceHolds, choiceHolds
 whose every clause names a role of its noun and says each other role with "some" (disjRoles), a test of each role an
 asserted binary fact type gives the noun, where no sentence declares one of the clauses' fact types derived, which
 answer the facts at issue (disjViol, mem_disjTests), none exactly where each object that plays such a role plays one of
-the clauses' roles (disjHolds, disjHolds_iff); and it holds nothing else. It is written as a schema population accepted
-as that schema, and is the schema computed once over the corpus (schemaOfFast), the one the census writes app:create
-from, so the results below hold of the app it compiles to. -/
+the clauses' roles (disjHolds, disjHolds_iff); of each choice over the roles one noun plays whose every clause names a
+role of its noun, said "that", and says each other role "some" (disjRoles), its tests over those roles (mem_tests): of
+an exclusion, a test of each two of the roles, which answers the objects that play both (roleExclTest), and of an
+inclusive-or, the disjunctive mandatory's test of each role it tests, which answer the facts at issue (roleChoiceViol,
+mem_roleChoiceTests), none exactly where the choice holds as Halpin states it, no object playing two of the roles and
+each object that plays such a role playing one of them (roleChoiceHolds, roleChoiceHolds_iff); of each sentence of facts
+said together under "It is impossible that", each role said bare, "some" or "that", whose facts compile as a bound
+rule's join with the first fact its consequent (conjRule), every leg of which is said (conjRule_said), and which reads
+no object type's population and binds each value a comparison reads, the test of that join (conjTest, mem_tests), which
+answers each binding under which the facts all hold and the comparisons do, as the first fact (mem_conjTest); and it
+holds nothing else. It is written as a schema population accepted as that schema, and is the schema computed once over
+the corpus (schemaOfFast), the one the census writes app:create from, so the results below hold of the app it compiles
+to. -/
 def ReadingsCanonical (Sg : Segmenter) : Prop :=
   (∀ r : List Verbalization.Tok, Verbalization.Admitted Sg r →
     (Verbalization.parse Sg r).isSome ∧
@@ -739,6 +753,18 @@ def ReadingsCanonical (Sg : Segmenter) : Prop :=
   (∀ (res : Verbalization.BReading → Option (String × Option (List Nat × List Nat))) (e : Bool)
     (x : Verbalization.Words) (as : List Verbalization.Atom) (cs : List (String × Nat × Nat)),
     disjRoles res e x as = some cs → ∀ c ∈ cs, c.2.2 < c.2.1) ∧
+  (∀ (P lits : List Fact) (h : Verbalization.Holds) (cs : List (String × Nat × Nat)) (pl : List (String × Nat)),
+    (∀ c ∈ cs, c.2.2 < c.2.1) → ∀ f : Fact,
+      (∃ q ∈ roleChoiceTests h cs pl, f ∈ denialViol P lits q) ↔ roleChoiceViol (withLits lits P) h cs pl f) ∧
+  (∀ (P : List Fact) (h : Verbalization.Holds) (cs : List (String × Nat × Nat)) (pl : List (String × Nat)),
+    (∀ f, ¬ roleChoiceViol P h cs pl f) ↔ roleChoiceHolds P h cs pl) ∧
+  (∀ (P : List Fact) (r : Join.JRule), (∀ l ∈ r.legs, l.neg = false) → Join.safeB (conjTest r) = true →
+    ∀ f : Fact, f ∈ Join.derive P (conjTest r) ↔ ∃ σ : Nat → String, (r.head, r.out.map (Join.ev σ)) ∈ P ∧
+      (∀ l ∈ r.legs, (l.ft, l.args.map (Join.ev σ)) ∈ P) ∧
+      (∀ c ∈ r.cmps, Join.holds c.op (Join.ev σ c.a) (Join.ev σ c.b) = true) ∧
+      f = (r.head, r.out.map (Join.ev σ))) ∧
+  (∀ (objs : List Verbalization.Obj) (a : Verbalization.Atom) (as : List Verbalization.Atom) (b : Bool)
+    (r : Join.JRule), Join.jruleOf objs (conjRule a as) = some (b, r) → ∀ l ∈ r.legs, l.neg = false) ∧
   (∀ (objs : List Verbalization.Obj) (o : Verbalization.Obj),
     o ∈ withCompounds objs ↔ o ∈ objs ∨ ∃ e ∈ objs, o ∈ compoundOf objs e) ∧
   (∀ (objs : List Verbalization.Obj) (n : Verbalization.Words) (m : String) (o : Verbalization.Obj),
@@ -767,8 +793,14 @@ def ReadingsCanonical (Sg : Segmenter) : Prop :=
         Join.resolve objs r = some (k, pq) ∧ t ∈ ringTests k rk) ∨
       (∃ h x cs ks, Verbalization.Obj.choice h x cs ∈ objs ∧ clauseFTs (Join.resolve objs) x cs = some ks ∧
         t ∈ choiceTests h ks (orRoles (declsOf objs) ks (played objs x))) ∨
-      ∃ e x as cs, Verbalization.Obj.disj e x as ∈ objs ∧ disjRoles (Join.resolve objs) e x as = some cs ∧
-        t ∈ (orRoles (declsOf objs) (cs.map (·.1)) (played objs x)).map (disjTest cs)) ∧
+      (∃ e x as cs, Verbalization.Obj.disj e x as ∈ objs ∧ disjRoles (Join.resolve objs) e x as = some cs ∧
+        t ∈ (orRoles (declsOf objs) (cs.map (·.1)) (played objs x)).map (disjTest cs)) ∨
+      (∃ h x as cs, Verbalization.Obj.choiceOf h [] x as ∈ objs ∧
+        disjRoles (Join.resolve objs) false x as = some cs ∧
+          t ∈ roleChoiceTests h cs (orRoles (declsOf objs) (cs.map (·.1)) (played objs x))) ∨
+      ∃ a as b r, Verbalization.Obj.impossible false (a :: as) ∈ objs ∧
+        (a :: as).all Verbalization.unquantified = true ∧ Join.jruleOf objs (conjRule a as) = some (b, r) ∧
+          factLegs r = true ∧ Join.safeB (conjTest r) = true ∧ t = conjTest r) ∧
     (∀ f, f ∈ (schemaOf objs).lits ↔ ∃ n vs v, Verbalization.Obj.values n vs ∈ objs ∧
       agreed (valsOf objs) n vs = true ∧ v ∈ vs ∧ f = (valKey n, [v])) ∧
     (∀ n vs, agreed (valsOf objs) n vs = true ↔
@@ -1730,18 +1762,22 @@ theorem relationChecks (reg : Reg) (S : CSchema) : RelationChecks reg S := fun u
 says gives the deontic schema the constraint the sentence said alone gives the schema, over the same declarations, and
 nothing else: its uniqueness, external uniqueness and mandatory constraints and its membership tests are those of the
 obliged sentences, an obliged rule, which fills nothing, giving its test whether its consequent is declared asserted or
-derived, and it holds no rule and no literal fact. It is well formed as the schema is, and the census's form
-of it is it. Over any population whose fact types its mandatory constraints read hold pairs, the mu answers its
-violations, the warnings, for one form applied to the population, with no dedup, and they are none exactly where the
-population holds the deontic constraints read as alethic. Create's verdict reads the app's schema alone (createWSpec),
-so a deontic constraint's violation warns and the write commits. -/
+derived, and it holds no rule and no literal fact; and each prohibition, facts said together under "It is forbidden
+that", gives it the test the same facts said under "It is impossible that" give the schema (conjTest). It is well formed
+as the schema is, and the census's form of it is it. Over any population whose fact types its mandatory constraints read
+hold pairs, the mu answers its violations, the warnings, for one form applied to the population, with no dedup, and they
+are none exactly where the population holds the deontic constraints read as alethic. Create's verdict reads the app's
+schema alone (createWSpec), so a deontic constraint's violation warns and the write commits. -/
 def DeonticWarns (reg : Reg) : Prop :=
   ∀ objs : List Verbalization.Obj,
     (∀ u, u ∈ (deonticOf objs).ucs ↔ ∃ o, Verbalization.Obj.deontic .obligatory o ∈ objs ∧ u ∈ ucOf objs o) ∧
     (∀ m, m ∈ (deonticOf objs).mcs ↔ ∃ o, Verbalization.Obj.deontic .obligatory o ∈ objs ∧ m ∈ mcOf objs o) ∧
     (∀ x, x ∈ (deonticOf objs).xucs ↔ ∃ o, Verbalization.Obj.deontic .obligatory o ∈ objs ∧ x ∈ xucOf objs o) ∧
-    (∀ t, t ∈ (deonticOf objs).tests ↔ ∃ o, Verbalization.Obj.deontic .obligatory o ∈ objs ∧
-      (t ∈ obligedTestsOf objs o ∨ t ∈ ringOf objs o ∨ t ∈ choiceOf objs o)) ∧
+    (∀ t, t ∈ (deonticOf objs).tests ↔ (∃ o, Verbalization.Obj.deontic .obligatory o ∈ objs ∧
+      (t ∈ obligedTestsOf objs o ∨ t ∈ ringOf objs o ∨ t ∈ choiceOf objs o)) ∨
+      ∃ a as b r, Verbalization.Obj.impossible true (a :: as) ∈ objs ∧
+        (a :: as).all Verbalization.unquantified = true ∧ Join.jruleOf objs (conjRule a as) = some (b, r) ∧
+          factLegs r = true ∧ Join.safeB (conjTest r) = true ∧ t = conjTest r) ∧
     (deonticOf objs).rules = [] ∧ (deonticOf objs).lits = [] ∧ WF (deonticOf objs) ∧ JoinsWF (deonticOf objs) ∧
     deonticOfFast objs = deonticOf objs ∧
     ∀ P : List Fact, BinOn (deonticOf objs).binFTs P →
@@ -2429,6 +2465,8 @@ theorem readingsCanonical (Sg : Segmenter) : ReadingsCanonical Sg :=
     fun _ _ _ => ringHolds_iff, fun _ _ _ f => ringViol_inverse f, fun _ _ _ _ _ hn h k x y => inverseOf_alt hn h k x y,
     fun _ _ _ _ _ f => mem_choiceTests f, fun _ _ _ _ => choiceHolds_iff,
     fun _ _ _ _ hcs f => mem_disjTests hcs f, fun _ _ _ => disjHolds_iff, fun _ _ _ _ _ h => disjRoles_lt h,
+    fun _ _ _ _ _ hcs f => mem_roleChoiceTests hcs f, fun _ _ _ _ => roleChoiceHolds_iff,
+    fun _ _ hp hs f => mem_conjTest hp hs f, fun _ _ _ _ _ h => conjRule_said h,
     fun _ _ => mem_withCompounds, fun _ _ _ _ => mem_compoundOf, fun _ _ _ h => partReading_none h,
     fun _ _ _ _ h => partReading_one h, partSents_first,
     fun objs => ⟨readC?_schemaOf objs, schemaOfFast_eq objs, fun _ => mem_tests, fun _ => mem_lits,

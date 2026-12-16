@@ -49,6 +49,8 @@ Halpin and Curland's verbalization says it; before another word it is predicate 
                                   abbreviates, or "ambiguous" where a part has more than one declared reading
   CENSUS_DUMP=unread ...          also prints each fact a sentence says that is not read into a declared fact type
                                   (Core.unreadOf), its reading's nouns and its values, as an UNREAD line
+  CENSUS_DUMP=impossible ...      also prints each sentence of facts said together under "It is impossible that" or
+                                  "It is forbidden that" that compiles to no test, with why, as an IMPOSSIBLE line
   CENSUS_EMIT=<file> ...          also writes the schema's create, closing (Core.createWV), as the DEF app:create, and
                                   the DEF test:app_create_empty, which holds a host to Core.createWSpec over the empty
                                   population and input; the local create (Core.createLV) as app:create_local and the
@@ -733,13 +735,18 @@ def main (args : List String) : IO UInt32 := do
   let disjs := objs.toList.filter fun o => match o with | .disj .. => true | _ => false
   let dt := disjs.flatMap (Core.choiceOfIn res dk pl)
   let deonDisjs := objs.toList.filter fun o => match o with | .deontic _ (.disj ..) => true | _ => false
+  let it := objs.toList.flatMap (Core.conjTestsIn jr false)
+  let roleChoices := objs.toList.filter fun o => match o with | .choiceOf .. => true | _ => false
+  let rct := roleChoices.flatMap (Core.choiceOfIn res dk pl)
   let one : Verbalization.Obj → Bool := fun o => match o with
     | .disj _ _ [_] | .deontic _ (.disj _ _ [_]) => true
     | _ => false
   IO.println (s!"the core's membership tests: {fw.length} of rules whose consequent is declared asserted only, " ++
-    s!"{sch.tests.length - fw.length - vt.length - rt.length - ct.length - dt.length} of an equality's converse, " ++
-    s!"{vt.length} of a value constraint, {rt.length} of a ring constraint, {ct.length} of a choice, " ++
-    s!"{dt.length} of a disjunctive mandatory or a mandatory on one role, a ring test two sentences give counted once")
+    s!"{sch.tests.length - fw.length - vt.length - rt.length - ct.length - dt.length - rct.length - it.length} " ++
+    s!"of an equality's converse, {vt.length} of a value constraint, {rt.length} of a ring constraint, " ++
+    s!"{ct.length} of a choice, {dt.length} of a disjunctive mandatory or a mandatory on one role, " ++
+    s!"{rct.length} of the {roleChoices.length} choices over roles, {it.length} of facts said together as " ++
+    "impossible, a ring test two sentences give counted once")
   IO.println (s!"disjunctive mandatories read, each clause naming a role of its noun: " ++
     s!"{(disjs.filter (!one ·)).length}, and {(deonDisjs.filter (!one ·)).length} under a modality; " ++
     s!"mandatories on one role read as one such clause: {(disjs.filter one).length}, and " ++
@@ -755,9 +762,23 @@ def main (args : List String) : IO UInt32 := do
   let oneOb := fun (o : Verbalization.Obj) => Core.deonticOfIn nm as dk pl jr [.deontic .obligatory o]
   let gives := obliged.filter fun o => let d := oneOb o
     !(d.ucs.isEmpty && d.mcs.isEmpty && d.tests.isEmpty && d.xucs.isEmpty)
+  let prohibited := objs.toList.filter fun o => match o with | .impossible true _ => true | _ => false
+  let pt := objs.toList.flatMap (Core.conjTestsIn jr true)
   IO.println (s!"the deontic schema, of {obliged.length} obliged sentences, {gives.length} giving a constraint: " ++
     s!"{dsch.ucs.length} uniqueness, {dsch.xucs.length} external uniqueness, {dsch.mcs.length} mandatory, " ++
-    s!"{dsch.tests.length} membership tests")
+    s!"{dsch.tests.length} membership tests, {pt.length} of them of the {prohibited.length} prohibitions")
+  if dump == some "impossible" then
+    for (s, o) in said do
+      match o with
+      | .impossible d (a :: as) =>
+        if (Core.conjTestsIn jr d o).isEmpty then
+          let why := if !((a :: as).all Verbalization.unquantified) then "a role said more than one or the same"
+            else match jr (Core.conjRule a as) with
+              | none => "no join"
+              | some (_, r) => if !Core.factLegs r then "a leg over an object type's population"
+                else "a comparison reads a value no fact binds"
+          IO.println s!"IMPOSSIBLE\t{if d then "forbidden" else "impossible"}\t{why}\t{s}"
+      | _ => pure ()
   let clausesNamed : Verbalization.Obj → Bool := fun
     | .choice _ x cs => (Core.clauseFTs res x cs).isSome
     | _ => false
