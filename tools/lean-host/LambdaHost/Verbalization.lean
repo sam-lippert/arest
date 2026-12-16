@@ -2890,7 +2890,10 @@ theorem ifThen_equiv (c a : Atom) (as : List (Bool × Atom)) (hq : (a.ts.headD {
 Halpin reads a restricted constraint, `Each Person who smokes is cancer-prone`, as the subset constraint said
 antecedents first, `If some Person smokes then that Person is cancer-prone`: the restriction after "that" is the rule's
 antecedent and what follows it its consequent, each said of the noun after "Each". The nouns do not tell where the
-restriction ends; the readings the corpus declares do (Core.restrictedIn). -/
+restriction ends; the readings the corpus declares do (Core.restrictedIn). It never ends between a noun and what is said
+of that noun after it, its value or its subscript (parseRestricted_ofNoun):
+`Each Request Context that has Country 'United States' has some Edge Distance Miles` restricts by the Country 'United
+States', and its consequent says the value of no role. -/
 
 /-- A "some" the lexer reads as a quantifier, in a sentence that opens with "Each", read as the "some" that binds its
 noun in a rule. -/
@@ -2903,13 +2906,19 @@ of what follows its "that". -/
 def restrictedRest (k : Nat) (a : Words) (body : List Tok) : List Tok :=
   ws a ++ (body.map someOf).take k ++ .kw .thenThat :: ws a ++ (body.map someOf).drop k
 
+/-- A token said of the noun before it: its value or its subscript. -/
+def ofNoun : Tok → Bool
+  | .lit _ | .sub _ => true
+  | _ => false
+
 /-- After "Each": the noun before "that", and the rule its restriction, the first k tokens after that "that", and its
-consequent, the rest, say antecedents first. -/
+consequent, the rest, say antecedents first, where the rest does not open with a token said of the noun before it. -/
 def parseRestricted (k : Nat) : List Tok → Option Obj
   | .kw .each :: rest => do
     let (a, body) ← breakAt .that rest
     let a ← words? a
-    parseIfThen S (restrictedRest k a body)
+    if ((body.drop k).head?.map ofNoun).getD false then none
+    else parseIfThen S (restrictedRest k a body)
   | _ => none
 
 /-- A restricted constraint, under a modality or not, its restriction the first k tokens after its "that", where the
@@ -2920,11 +2929,24 @@ def restricted (k : Nat) (ts : List Tok) : Option Obj :=
     | ts => parseRestricted S k ts
   o.filter (wf S)
 
-/-- `Each A that P Q` is the rule said antecedents first, `If some A P then that A Q`. -/
-theorem parseRestricted_ifThen (a : Words) (p q : List Tok) :
+/-- `Each A that P Q` is the rule said antecedents first, `If some A P then that A Q`, where Q does not open with a
+token said of the noun P ends with. -/
+theorem parseRestricted_ifThen (a : Words) (p q : List Tok) (hq : (q.head?.map ofNoun).getD false = false) :
     parseRestricted S p.length (.kw .each :: ws a ++ .kw .that :: p ++ q) =
       parseIfThen S (ws a ++ p.map someOf ++ .kw .thenThat :: ws a ++ q.map someOf) := by
-  simp [parseRestricted, breakAt_append .that (ws a) (p ++ q) (ws_no_kw a .that), words_ws, restrictedRest]
+  have h : (p ++ q)[p.length]? = q.head? := by
+    rw [List.getElem?_append_right (Nat.le_refl _), Nat.sub_self]
+    cases q <;> rfl
+  simp [parseRestricted, breakAt_append .that (ws a) (p ++ q) (ws_no_kw a .that), words_ws, restrictedRest, h, hq]
+
+/-- A restriction does not end between a noun and its value or its subscript: where what follows it opens with a token
+said of the noun before it, the sentence is not read so. -/
+theorem parseRestricted_ofNoun (a : Words) (p q : List Tok) (hq : (q.head?.map ofNoun).getD false = true) :
+    parseRestricted S p.length (.kw .each :: ws a ++ .kw .that :: p ++ q) = none := by
+  have h : (p ++ q)[p.length]? = q.head? := by
+    rw [List.getElem?_append_right (Nat.le_refl _), Nat.sub_self]
+    cases q <;> rfl
+  simp [parseRestricted, breakAt_append .that (ws a) (p ++ q) (ws_no_kw a .that), words_ws, h, hq]
 
 /-- What a restricted constraint is read as is well formed. -/
 theorem wf_of_restricted {k : Nat} {ts : List Tok} {o : Obj} (h : restricted S k ts = some o) : wf S o = true := by

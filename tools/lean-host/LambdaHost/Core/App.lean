@@ -400,7 +400,9 @@ wording, consequent first, where it is not the subset wording (ifThen_equiv). An
 `No A p itself`, and an acyclic one, `No A may cycle back to itself via one or more traversals through` its reading, as
 Halpin and NORMA verbalize them, are each equivalent to the ring's primary wording (itselfForm_equiv, cycleForm_equiv).
 A restricted constraint, Halpin's `Each A that P Q`, is the rule said antecedents first, `If some A P then that A Q`, a
-"some" the lexer reads as a quantifier read as the one that binds its noun (parseRestricted_ifThen). Where its
+"some" the lexer reads as a quantifier read as the one that binds its noun (parseRestricted_ifThen). It never ends
+between a noun and its value or its subscript (parseRestricted_ofNoun), so
+`Each Request Context that has Country 'United States' has some Edge Distance Miles` restricts by the value. Where its
 restriction ends, the nouns do not tell and the declared readings do: it is read as its one reading, among each place
 after its "that" the restriction may end, whose every atom says a reading a sentence declares or lists as an alternate,
 and not read where there is none or more than one (restrictedIn_spec, restrictedIn_unique); what it is read as is well
@@ -563,9 +565,13 @@ def ReadingsCanonical (Sg : Segmenter) : Prop :=
     Verbalization.Equiv (Verbalization.parse Sg) id (Verbalization.cycleForm r)
       (Verbalization.verbalize (.ring .acyclic r))) ∧
   (∀ (a : Verbalization.Words) (p q : List Verbalization.Tok),
+    (q.head?.map Verbalization.ofNoun).getD false = false →
     Verbalization.parseRestricted Sg p.length (.kw .each :: Verbalization.ws a ++ .kw .that :: p ++ q) =
       Verbalization.parseIfThen Sg (Verbalization.ws a ++ p.map Verbalization.someOf ++
         .kw .thenThat :: Verbalization.ws a ++ q.map Verbalization.someOf)) ∧
+  (∀ (a : Verbalization.Words) (p q : List Verbalization.Tok),
+    (q.head?.map Verbalization.ofNoun).getD false = true →
+    Verbalization.parseRestricted Sg p.length (.kw .each :: Verbalization.ws a ++ .kw .that :: p ++ q) = none) ∧
   (∀ (res : Verbalization.BReading → Option (String × Option (List Nat × List Nat))) (ts : List Verbalization.Tok)
       (o : Verbalization.Obj), restrictedIn Sg res ts = some o →
     ((∃ k, 0 < k ∧ k ≤ ts.length ∧ Verbalization.restricted Sg k ts = some o) ∧
@@ -2445,7 +2451,8 @@ theorem readingsCanonical (Sg : Segmenter) : ReadingsCanonical Sg :=
     fun c a as hq ht hs hw => Verbalization.ifThen_equiv Sg c a as hq ht hs hw,
     fun a p hap hw => Verbalization.itselfForm_equiv Sg a p hap hw,
     fun r hw => Verbalization.cycleForm_equiv Sg r hw,
-    fun a p q => Verbalization.parseRestricted_ifThen Sg a p q,
+    fun a p q hq => Verbalization.parseRestricted_ifThen Sg a p q hq,
+    fun a p q hq => Verbalization.parseRestricted_ofNoun Sg a p q hq,
     fun _ _ _ h => ⟨restrictedIn_spec h, fun _ _ h0 hk hr ha => restrictedIn_unique h h0 hk hr ha⟩,
     fun _ _ _ h => Verbalization.wf_of_restricted Sg h,
     fun _ _ _ _ h0 ha hn hl hs => Verbalization.relAtoms_that Sg h0 ha hn hl hs,
