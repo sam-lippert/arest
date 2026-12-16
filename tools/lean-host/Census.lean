@@ -2,7 +2,8 @@
 readings-census: how much of a corpus of readings the proved parser (Verbalization.parse over the vocabulary
 segmentation) reads, and how much of what it reads the core compiles (Core.schemaOf, and Core.Join for bound rules). Each sentence of each markdown
 file is lexed into the parser's tokens, the vocabulary is every noun the corpus declares (an entity type, a value type,
-a subtype), and each sentence is parsed. A sentence the parser refuses is counted by its shape: what it opens with, and
+a subtype, and the value type a general reference mode names, `Order(.Order Id)` naming Order Id), and each sentence is
+parsed. A sentence the parser refuses is counted by its shape: what it opens with, and
 whether it holds a quoted literal (a fact about an instance), a "that" or a "some" (a role path the parser's rules do
 not bind), or an "iff". The lexer is not proved: it is the boundary between a file's text and Proposition 1's tokens. It
 splits a hyphen that ends a word off it ("lower-" is "lower" and "-"), as those tokens say the hyphen that binds an
@@ -11,7 +12,10 @@ case, as a sentence may open with it, and its other words as written, so a capit
 `that Object Type is an Entity Type` says the noun Entity Type. A modality's phrase leaves the sentence at its start, so
 the constraint after it opens as it would alone: the "each" of `It is obligatory that each Memory has some Kind` is the
 keyword, as the "If some" of a subset is. A modality said after a For-list, where Halpin's verbalization appends it, is
-read before the For-list, where NORMA's verbalizer writes it for the same constraint (modalFirst).
+read before the For-list, where NORMA's verbalizer writes it for the same constraint (modalFirst). A role's binder
+"more than one" or "the same" is a keyword where a noun follows it, its word capitalized or an adjective bound to it, as
+Halpin and Curland's verbalization says it; before another word it is predicate text (`VIN allows more than one year`).
+"No" opening a sentence is the keyword, as "Each" is: a noun that opens with it is said quoted.
 
   lake exe readings-census <dir or file>...
   CENSUS_DUMP=<shape> ...         also prints each refused sentence of that shape, as a DUMP line
@@ -136,6 +140,19 @@ def opensWith : List String → List Raw → Option (List Raw)
   | p :: ps, .w s :: rest => if low s == p then saysWords ps rest else none
   | _, _ => none
 
+/-- Whether a noun comes next, after a role's binder: a capitalized word, or an adjective bound to the noun after it by
+its hyphen ("more than one measured- Churn Category"). -/
+def capNext : List Raw → Bool
+  | .w _ :: .w "-" :: _ => true
+  | .w s :: _ => (s.toList.head?.map Char.isUpper).getD false
+  | _ => false
+
+/-- Whether a phrase is a keyword where it is said: a role's binder only before a noun. -/
+def phraseOK (k : Kw) (r : List Raw) : Bool :=
+  match k with
+  | .moreThanOne | .theSame => capNext r
+  | _ => true
+
 def num? : Raw → Option Nat
   | .w s => s.toNat?
   | _ => none
@@ -145,6 +162,11 @@ def phrases : List (List String × Kw) :=
     (["it", "is", "forbidden", "that"], .deon .forbidden),
     (["it", "is", "not", "true", "that"], .notTrue),
     (["it", "is", "impossible", "that"], .impossible),
+    (["it", "is", "possible", "that"], .possible),
+    (["more", "than", "one"], .moreThanOne),
+    (["the", "same"], .theSame),
+    (["may", "cycle", "back", "to", "itself", "via", "one", "or", "more", "traversals", "through"], .cyclesBack),
+    (["the", "data", "type", "of"], .dataTypeOf),
     (["at", "most", "one", "of", "the", "following", "holds"], .holds .atMostOne),
     (["exactly", "one", "of", "the", "following", "holds"], .holds .exactlyOne),
     (["at", "least", "one", "of", "the", "following", "holds"], .holds .atLeastOne),
@@ -172,6 +194,10 @@ structure St where
   "where", which opens a join path's conjunction in NORMA's verbalization ("where" and then "and"). -/
   ruled : Bool := false
   values : Bool := false
+  /-- Within "It is possible that", where a clause opens: after it, and after a further clause's "that", "for some"
+  opens the clause, binding the noun NORMA's possibility of a ring fact type says "that" (Kw.forSome). -/
+  opened : Bool := false
+  possible : Bool := false
 
 /-- A bare numeral ("207", "-3", "2.5"): a value, as a quoted one is. -/
 def isNumeral (s : String) : Bool :=
@@ -186,15 +212,15 @@ def isNumeral (s : String) : Bool :=
 /-- The parser's tokens of one sentence's raw items. -/
 partial def toks (st : St) : List Raw → List Tok
   | [] => []
-  | .lit s :: rest => .lit s :: toks { st with start := false } rest
-  | .ref s :: rest => .ref s :: toks { st with start := false } rest
-  | .p ',' :: rest => .kw .comma :: toks { st with start := false } rest
-  | .p ';' :: rest => .kw .semi :: toks { st with start := false } rest
-  | .p '{' :: rest => .kw .lbrace :: toks { st with start := false } rest
-  | .p '}' :: rest => .kw .rbrace :: toks { st with start := false } rest
+  | .lit s :: rest => .lit s :: toks { st with start := false, opened := false } rest
+  | .ref s :: rest => .ref s :: toks { st with start := false, opened := false } rest
+  | .p ',' :: rest => .kw .comma :: toks { st with start := false, opened := false } rest
+  | .p ';' :: rest => .kw .semi :: toks { st with start := false, opened := false } rest
+  | .p '{' :: rest => .kw .lbrace :: toks { st with start := false, opened := false } rest
+  | .p '}' :: rest => .kw .rbrace :: toks { st with start := false, opened := false } rest
   | .p _ :: rest => toks st rest
   | rs@(.w s :: rest) =>
-    let st' := { st with start := false }
+    let st' := { st with start := false, opened := false }
     -- "at least n and at most m", "at most n", "at least n"
     match opensWith ["at", "least"] rs with
     | some (n :: r1) =>
@@ -214,7 +240,7 @@ partial def toks (st : St) : List Raw → List Tok
       | _ => fallback st st' s rest rs
 where
   fallback (st st' : St) (s : String) (rest : List Raw) (rs : List Raw) : List Tok :=
-    match phrases.find? (fun p => (opensWith p.1 rs).isSome) with
+    match phrases.find? (fun p => match opensWith p.1 rs with | some r => phraseOK p.2 r | none => false) with
     | some (ps, k) =>
       let r := (opensWith ps rs).getD []
       let r := match k, r with
@@ -223,15 +249,19 @@ where
       let st2 := match k with
         | .iff => { st' with ruled := true }
         | .possibleValuesOf => { st' with values := true }
+        | .possible => { st' with possible := true, opened := true }
         | .deon _ => st
         | _ => st'
       .kw k :: toks st2 r
     | none =>
       let l := low s
       if st.start && l == "each" then .kw .each :: toks { st' with each := true } rest
+      else if st.start && l == "no" then .kw .no :: toks st' rest
       else if st.start && l == "if" && (match rest with | .w t :: _ => low t == "some" | _ => false) then
         .kw .ifSome :: toks { st' with ruled := true } (rest.drop 1)
-      else if l == "that" then .kw .that :: toks st' rest
+      else if st.opened && l == "for" && (match rest with | .w t :: _ => low t == "some" | _ => false) then
+        .kw .forSome :: toks st' (rest.drop 1)
+      else if l == "that" then .kw .that :: toks { st' with opened := st.possible } rest
       else if l == "some" then (if st.each then .kw (.quant .some) else .kw .someKw) :: toks st' rest
       else if l == "if" then .kw .ifKw :: toks { st' with ruled := true } rest
       else if (l == "and" || l == "where") && st.ruled then .kw .andKw :: toks st' rest
@@ -412,6 +442,8 @@ def kind : Obj → String
   | .impossible true _ => "prohibition of facts said together"
   | .impossible false _ => "facts said together, impossible"
   | .choiceOf .. => "choice over roles"
+  | .dataType .. => "data type"
+  | .possible .. => "possibility"
 
 /-- A refused sentence's shape. -/
 def shape (ts : List Tok) (marked : Bool) : String :=
@@ -422,6 +454,9 @@ def shape (ts : List Tok) (marked : Bool) : String :=
     | .kw (.deon _) :: _ => "It is (deontic)"
     | .kw .possibleValuesOf :: _ => "The possible values"
     | .kw .lbrace :: _ => "{...}"
+    | .kw .possible :: _ => "It is possible"
+    | .kw .impossible :: _ => "It is impossible"
+    | .kw .no :: _ => "No"
     | _ => if marked then "marked rule" else "plain"
   let has (p : Tok → Bool) := ts.any p
   let lit := has fun | .lit _ => true | _ => false
@@ -432,10 +467,21 @@ def shape (ts : List Tok) (marked : Bool) : String :=
   opener ++ (if lit then " +literal" else "") ++ (if that then " +that" else "") ++ (if some' then " +some" else "")
     ++ (if iff then " +iff" else "") ++ (if ifk then " +if" else "")
 
+/-- The value types a general reference mode names, each part of it whose first word is capitalized, its dot dropped:
+`(.Order Id)` names Order Id, and `(.Hexagram, .Position)` Hexagram and Position. A popular mode (`.id`, `.name`) names
+none. -/
+def modeNouns (m : String) : List Words :=
+  ((m.splitToList fun c => c == ',' || c == '+').map fun p =>
+    (((p.splitOn " ").filter (!·.isEmpty)).map Core.undot).filter (!·.isEmpty)).filter fun w =>
+      match w.head? >>= (·.toList.head?) with
+      | some c => c.isUpper
+      | none => false
+
 def nouns (ts : List Tok) : List Words :=
   let ws := ts.filterMap fun | .word w => some w | _ => none
   let before (k : Kw) := (ts.takeWhile (· != .kw k)).filterMap fun | .word w => some w | _ => none
-  if ts.contains (.kw .isAnEntityType) then [ws]
+  if ts.contains (.kw .isAnEntityType) then
+    ws :: ts.flatMap fun | .ref m => modeNouns m | _ => []
   else if ts.contains (.kw .isAValueType) then [ws]
   else if ts.contains (.kw .isASubtypeOf) then
     let a := before .isASubtypeOf
@@ -798,7 +844,7 @@ def main (args : List String) : IO UInt32 := do
     let o1 := other b k
     if o0 != o1 then 0 else if !o0 then 2 else if Mn.contains (k, 0) != Mn.contains (k, 1) then 1 else 3
   let open_ := sps.map (·.1) |>.eraseDups |>.filter fun t => (sps.lookup (top t)).isSome
-  let ets := Core.entityTypesOf objs.toList
+  let ets := Core.schemedTypesOf objs.toList
   let seps := (Core.subtypePairs objs.toList).map (·.1) |>.eraseDups |>.filter ets.contains
   IO.println (s!"Rmap, Halpin's default grouping of {fts.length} fact types: {objTabs.length} grouped into " ++
     s!"{tabs.size} object types' tables ({(objTabs.filter (·.2 == 1)).length} unary, " ++

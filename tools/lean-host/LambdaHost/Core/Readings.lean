@@ -140,7 +140,8 @@ least exceeds its most, implies no uniqueness. A sentence in a reading no fact-t
 bound rule's antecedent comparing two values, as the reading a fact type is declared in or as an alternate whose roles
 are placed (a quantifier leaving out the adjective a declared reading binds, or binding words it holds as text, among
 them), a sentence under the forbidden modality, facts said together under "It is impossible that" or "It is forbidden
-that", an obliged value sentence, an acyclic or antisymmetric ring constraint,
+that", a statement that it is possible that a role is played more than once, which says no constraint, a data type
+sentence, an obliged value sentence, an acyclic or antisymmetric ring constraint,
 which no join tests (ringTested, ringTests_untested), a ring constraint in a reading that is not binary or whose two
 nouns differ, a subtype constraint, a choice one of whose clauses is no unary reading of its noun naming a fact type (a
 subtype's, a role's said with "some", or that of a choice over two nouns), a choice over the roles its nouns play, the

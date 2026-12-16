@@ -360,16 +360,19 @@ reading the segmentation reads back, no two alike, and whose fact types have dis
 the fact type's primary reading, and the round trip holds over them; and a reading whose template has a text after each
 role but the first names its roles' players in its order (render_nouns). A well-formed binary rule `a q b if a p b`,
 said in the subset wording, is equivalent to its primary wording, where the segmentation splits a p and a q back
-(pairOK); and a well-formed rule bound to its variables, said antecedents first with its first antecedent said and
-opening with "some" and no reading saying the word "then", is equivalent to its primary wording, consequent first,
-where it is not the subset wording (ifThen_equiv). A restricted constraint, Halpin's `Each A that P Q`, is the rule said
-antecedents first, `If some A P then that A Q`, a "some" the lexer reads as a quantifier read as the one that binds its
-noun (parseRestricted_ifThen). Where its restriction ends, the nouns do not tell and the declared readings do: it is
-read as its one reading, among each place after its "that" the restriction may end, whose every atom says a reading a
-sentence declares or lists as an alternate, and not read where there is none or more than one (restrictedIn_spec,
-restrictedIn_unique); what it is read as is well formed (wf_of_restricted). A subtype's definition, Halpin's
-`Each A is a B that P` said derived, declares the subtype A of B (definedSubtype_eq), and is read as that declaration
-where it is well formed (definedSubtypeOf_eq). A compound reference scheme, Halpin's
+(pairOK), nf sending it to that wording; and a well-formed rule bound to its variables, said antecedents first with its
+first antecedent said and opening with "some" and no reading saying the word "then", is equivalent to its primary
+wording, consequent first, where it is not the subset wording (ifThen_equiv). An irreflexive ring said of its noun,
+`No A p itself`, and an acyclic one, `No A may cycle back to itself via one or more traversals through` its reading, as
+Halpin and NORMA verbalize them, are each equivalent to the ring's primary wording (itselfForm_equiv, cycleForm_equiv).
+A restricted constraint, Halpin's `Each A that P Q`, is the rule said antecedents first, `If some A P then that A Q`, a
+"some" the lexer reads as a quantifier read as the one that binds its noun (parseRestricted_ifThen). Where its
+restriction ends, the nouns do not tell and the declared readings do: it is read as its one reading, among each place
+after its "that" the restriction may end, whose every atom says a reading a sentence declares or lists as an alternate,
+and not read where there is none or more than one (restrictedIn_spec, restrictedIn_unique); what it is read as is well
+formed (wf_of_restricted). A subtype's definition, Halpin's `Each A is a B that P` said derived, declares the subtype A
+of B (definedSubtype_eq), and is read as that declaration where it is well formed (definedSubtypeOf_eq). A compound
+reference scheme, Halpin's
 `Line(.Hexagram, .Position) is an entity type.`, is read as the sentences it abbreviates that the corpus does not say
 (mem_withCompounds, mem_compoundOf):
 the value type of each part no sentence names, `Line has Hexagram` of each part with no reading declared, its one
@@ -496,6 +499,8 @@ def ReadingsCanonical (Sg : Segmenter) : Prop :=
       (Verbalization.render F R).mids.map Prod.snd = R.order.tail.map F.player) ∧
   (∀ a p b q : Verbalization.Words, Sg.pairOK a p = true → Sg.pairOK a q = true →
     Verbalization.wf Sg (.rule false (Verbalization.bin a q b) [(false, Verbalization.bin a p b)]) = true →
+    Verbalization.nf (Verbalization.parse Sg) id Verbalization.verbalize (Verbalization.subsetForm a p b q) =
+      some (Verbalization.verbalize (.rule false (Verbalization.bin a q b) [(false, Verbalization.bin a p b)])) ∧
     Verbalization.Equiv (Verbalization.parse Sg) id (Verbalization.subsetForm a p b q)
       (Verbalization.verbalize (.rule false (Verbalization.bin a q b) [(false, Verbalization.bin a p b)]))) ∧
   (∀ (c a : Verbalization.Atom) (as : List (Bool × Verbalization.Atom)), (a.ts.headD {}).q = .some →
@@ -504,6 +509,13 @@ def ReadingsCanonical (Sg : Segmenter) : Prop :=
     Verbalization.wf Sg (.drule false c ((false, a) :: as)) = true →
     Verbalization.Equiv (Verbalization.parse Sg) id (Verbalization.ifThenToks c ((false, a) :: as))
       (Verbalization.verbalize (.drule false c ((false, a) :: as)))) ∧
+  (∀ a p : Verbalization.Words, Sg.pairOK a p = true →
+    Verbalization.wf Sg (.ring .irreflexive (Verbalization.bin a p a)) = true →
+    Verbalization.Equiv (Verbalization.parse Sg) id (Verbalization.itselfForm a p)
+      (Verbalization.verbalize (.ring .irreflexive (Verbalization.bin a p a)))) ∧
+  (∀ r : Verbalization.BReading, Verbalization.wf Sg (.ring .acyclic r) = true →
+    Verbalization.Equiv (Verbalization.parse Sg) id (Verbalization.cycleForm r)
+      (Verbalization.verbalize (.ring .acyclic r))) ∧
   (∀ (a : Verbalization.Words) (p q : List Verbalization.Tok),
     Verbalization.parseRestricted Sg p.length (.kw .each :: Verbalization.ws a ++ .kw .that :: p ++ q) =
       Verbalization.parseIfThen Sg (Verbalization.ws a ++ p.map Verbalization.someOf ++
@@ -1071,7 +1083,7 @@ population the app commits does, a cell holds at most one fact of each fact type
 def RmapCells : Prop :=
   ∀ objs : List Verbalization.Obj,
     Admissible objs (halpinGrouping objs) ∧
-    (∀ t ∈ entityTypesOf objs, topOf objs t = t) ∧
+    (∀ t ∈ schemedTypesOf objs, topOf objs t = t) ∧
     (∀ a b, (absorbPairs objs).lookup a = some b → (absorbPairs objs).lookup (topOf objs a) = none →
       topOf objs a = topOf objs b) ∧
     ∀ g, Admissible objs g →
@@ -1768,7 +1780,7 @@ def SymbolicExecution (reg : Reg) : Prop :=
 /-! ### CSDP: the app is designed as readings, and its design is facts -/
 
 theorem readingsCanonical (Sg : Segmenter) : ReadingsCanonical Sg :=
-  ⟨fun _ hr => ⟨Verbalization.parse_defined Sg hr, Verbalization.nf_admitted Sg hr⟩,
+  ⟨fun _ hr => ⟨(Verbalization.canonicalization Sg (r' := []) hr).1, Verbalization.nf_admitted Sg hr⟩,
     fun _ _ h => ⟨Verbalization.nf_idem (Verbalization.roundTrip Sg) h,
       Verbalization.nf_equiv (Verbalization.roundTrip Sg) h⟩,
     fun _ _ h h' e => Verbalization.verbalize_injective Sg h h' e,
@@ -1776,8 +1788,11 @@ theorem readingsCanonical (Sg : Segmenter) : ReadingsCanonical Sg :=
       ⟨Verbalization.parseFT_reading Sg sch hs F hF i hi, Verbalization.readings_equiv Sg sch hs F hF i j hi hj,
         Verbalization.nf_reading Sg sch hs F hF i hi⟩⟩,
     fun F R hlen => Verbalization.render_nouns F R hlen,
-    fun a p b q hap haq hw => Verbalization.subsetForm_equiv Sg a p b q hap haq hw,
+    fun a p b q hap haq hw =>
+      ⟨Verbalization.nf_subsetForm Sg a p b q hap haq hw, Verbalization.subsetForm_equiv Sg a p b q hap haq hw⟩,
     fun c a as hq ht hs hw => Verbalization.ifThen_equiv Sg c a as hq ht hs hw,
+    fun a p hap hw => Verbalization.itselfForm_equiv Sg a p hap hw,
+    fun r hw => Verbalization.cycleForm_equiv Sg r hw,
     fun a p q => Verbalization.parseRestricted_ifThen Sg a p q,
     fun _ _ _ h => ⟨restrictedIn_spec h, fun _ _ h0 hk hr ha => restrictedIn_unique h h0 hk hr ha⟩,
     fun _ _ _ h => Verbalization.wf_of_restricted Sg h,

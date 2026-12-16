@@ -97,6 +97,14 @@ def entityTypesOf (objs : List Verbalization.Obj) : List Words :=
     | .entityType n _ => some n
     | _ => none
 
+/-- The entity types the readings declare with a reference scheme of their own, a reference mode said
+(`Agent(.id) is an entity type`); a subtype declared with none (`Reading is an entity type`) is identified as its
+supertype is. -/
+def schemedTypesOf (objs : List Verbalization.Obj) : List Words :=
+  objs.filterMap fun o => match o with
+    | .entityType n m => if m = "" then none else some n
+    | _ => none
+
 /-- A binary fact type's two roles with x at role 0 where j is 0 and at role 1 otherwise, and y at the other: a fact,
 or the fact type's nouns. -/
 def atRole {α : Type} (j : Nat) (x y : α) : List α := if j = 0 then [x, y] else [y, x]

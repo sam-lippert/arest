@@ -8,7 +8,9 @@ is the step the paper's proof takes from NORMA.
 
 Part B is a model of the admitted families, in the surface forms of the reader's grammar (readings/forml2-grammar.md),
 and the proof of that round trip for it:
-  - object types: an entity type and its reference mode, a value type, a subtype, mutually exclusive subtypes;
+  - object types: an entity type and its reference mode, or with none (a subtype identified as its supertype is), a
+    value type and the data type of its values ("The data type of Claim is text"), a subtype, mutually exclusive
+    subtypes;
   - elementary fact-type readings of any arity, asserted or derived, whose roles after the first may bind an
     adjective with NORMA's hyphen ("Value Range has lower- Bound");
   - a quantifier before the second role of a binary reading: uniqueness (at most one, exactly one), mandatory (at least
@@ -20,7 +22,10 @@ and the proof of that round trip for it:
     nouns of the roles it spans listed, "and" before the last, then the reading with "that" before each of those nouns
     and a quantifier, or "some", before the other's ("For each Reading, at most one Fact Type has that Reading";
     "For each A and B, that A has at most one C for that B");
-  - the eight ring constraints said after a reading ("Job blocks Job is irreflexive");
+  - the eight ring constraints said after a reading ("Job blocks Job is irreflexive"), and an irreflexive or acyclic one
+    said of its noun, as Halpin and NORMA verbalize them, another wording of the same constraint ("No Job blocks
+    itself", "No Job may cycle back to itself via one or more traversals through Job blocks Job"; parse_itselfForm,
+    parse_cycleForm);
   - a value constraint ("The possible values of Severity are 'error', 'warning', 'info'");
   - exclusion, exclusive-or and inclusive-or over clauses of one subject ("For each X, at most one of the following
     holds: that X …; that X …"), and over the roles one or two For-each nouns play in fact types of any arity, each
@@ -29,8 +34,15 @@ and the proof of that round trip for it:
   - facts said together, "and" between each two, under "It is impossible that", Halpin and Curland's negative
     verbalization of a join, or "It is forbidden that", a prohibition of the facts ("It is forbidden that API Response
     names Data Provider and API Response is answered by API Product"), where no reading of them says the word "and";
-    a constraint said under "It is forbidden that" is read as the forbidden constraint, since its sentence says a
-    token no fact says (parseConj_constraint);
+    a role among them may be said "more than one" before its noun, and then one "the same", as their negative
+    verbalization of a uniqueness says it ("It is impossible that the same Object Type is of more than one Object
+    Kind"); a constraint said under "It is forbidden that" is read as the forbidden constraint, since its sentence
+    says a token no fact says (parseConj_constraint);
+  - Halpin and Curland's statement of a role no uniqueness constrains, facts under "It is possible that", "and that"
+    between each two, each with a role said "more than one" ("It is possible that some Observation is of more than one
+    Fact and that more than one Observation is of the same Fact"), a clause of a ring fact type opening "for some" and
+    the noun it binds, which its fact says "that", as NORMA says one ("It is possible that for some Domain1, more than
+    one Domain2 uses that Domain1");
   - rules: a consequent reading "if", or "if and only if", its antecedents, joined by "and", each said or denied
     ("it is not true that"). A subset or equality constraint and a derivation rule are this one family, with no
     mark in the sentence: whether a rule fills or rejects is its consequent fact type's (derived or asserted), as
@@ -208,6 +220,19 @@ inductive Kw where
   | deon (d : Deon)
   /-- "It is impossible that": Halpin and Curland's negative verbalization -/
   | impossible
+  /-- "It is possible that": Halpin and Curland's verbalization of a role no uniqueness constrains -/
+  | possible
+  /-- "more than one", "the same": a role's binder in a possibility or a negative verbalization -/
+  | moreThanOne
+  | theSame
+  /-- "for some", opening a possibility's clause before the noun it binds, which the clause's fact says "that" -/
+  | forSome
+  /-- "No", opening a sentence: a ring said of its noun ("No A p itself") -/
+  | no
+  /-- "may cycle back to itself via one or more traversals through", after an acyclic ring's noun -/
+  | cyclesBack
+  /-- "The data type of", then the value type, "is" and its data type -/
+  | dataTypeOf
 deriving DecidableEq, Repr
 
 inductive Tok where
@@ -299,6 +324,10 @@ inductive Q where
   | that
   /-- a quantifier before a role's noun: the role a For-each sentence does not span -/
   | quant (q : Quant)
+  /-- "more than one" before a role's noun: a role played more than once -/
+  | moreThanOne
+  /-- "the same" before a role's noun: one instance at that role of each fact said -/
+  | theSame
 deriving DecidableEq, Repr
 
 /-- A role's term in a rule: its binder, the subscript after its noun, and the value it is held to. -/
@@ -317,6 +346,7 @@ deriving DecidableEq, Repr
 /-! ### The objects and their primary readings -/
 
 inductive Obj where
+  /-- N(.mode) is an entity type; the empty mode where none is said, as of a subtype, identified as its supertype is -/
   | entityType (n : Words) (refMode : String)
   | valueType (n : Words)
   | subtype (sub sup : Words)
@@ -370,6 +400,14 @@ inductive Obj where
   exclusive-or over roles of fact types, each clause a fact in its own reading, the For-each nouns said "that" and each
   other role "some" -/
   | choiceOf (h : Holds) (xs : List Words) (x : Words) (as : List Atom)
+  /-- The data type of N is t: the data type of a value type's values -/
+  | dataType (n : Words) (t : String)
+  /-- It is possible that c1 and that c2 …: Halpin and Curland's verbalization of a role no uniqueness constrains,
+  each clause a fact with a role said "more than one" ("It is possible that some Person reviews more than one Paper and
+  that more than one Person reviews the same Paper"), or "for some" a noun, then that fact saying "that" before it, as
+  NORMA says a ring fact type's ("It is possible that for some Person1, more than one Person2 is a parent of that
+  Person1") -/
+  | possible (cs : List (Option (Words × Option Nat) × Atom))
 deriving DecidableEq, Repr
 
 def ws (w : Words) : List Tok := w.map Tok.word
@@ -397,6 +435,8 @@ def qToks : Q → List Tok
   | .some => [.kw .someKw]
   | .that => [.kw .that]
   | .quant q => [.kw (.quant q)]
+  | .moreThanOne => [.kw .moreThanOne]
+  | .theSame => [.kw .theSame]
 
 /-- What follows a role's noun: its subscript, then its value. -/
 def afterToks (t : Term) : List Tok :=
@@ -430,9 +470,23 @@ def andWords : List Words → Words → List Words
   | [y], x => [y ++ "and" :: x]
   | y :: z :: rest, x => y :: andWords (z :: rest) x
 
+/-- An entity type's reference mode as it is said: none where it has none. -/
+def refToks (m : String) : List Tok := if m = "" then [] else [.ref m]
+
+/-- A possibility's clause: its fact as it reads, after "for some" and the noun it binds, with its subscript, where
+one is said. -/
+def clauseToks : Option (Words × Option Nat) × Atom → List Tok
+  | (none, a) => atomToks a
+  | (some b, a) => .kw .forSome :: (nameToks b ++ .kw .comma :: atomToks a)
+
+/-- A possibility's clauses: the first as it reads, each further one after "that". -/
+def possClauses : List (Option (Words × Option Nat) × Atom) → List (List Tok)
+  | [] => []
+  | c :: cs => clauseToks c :: cs.map fun c => .kw .that :: clauseToks c
+
 /-- The primary reading of each object. -/
 def verbalize : Obj → List Tok
-  | .entityType n m => ws n ++ [.ref m, .kw .isAnEntityType]
+  | .entityType n m => ws n ++ (refToks m ++ [.kw .isAnEntityType])
   | .valueType n => ws n ++ [.kw .isAValueType]
   | .subtype a b => ws a ++ .kw .isASubtypeOf :: ws b
   | .exclusiveSubtypes subs sup =>
@@ -456,6 +510,8 @@ def verbalize : Obj → List Tok
   | .impossible d as => .kw (if d then .deon .forbidden else .impossible) :: sepBy (.word "and") (as.map atomToks)
   | .choiceOf h xs x as => .kw .forEach :: (sepBy (.kw .comma) ((andWords xs x).map ws) ++
       .kw .comma :: .kw (.holds h) :: sepBy (.kw .semi) (as.map atomToks))
+  | .dataType n t => .kw .dataTypeOf :: (ws n ++ [.word "is", .word t])
+  | .possible cs => .kw .possible :: sepBy (.word "and") (possClauses cs)
 
 /-! ### The pieces every segmentation shares -/
 
@@ -498,8 +554,9 @@ def litsC? : List Tok → Option (List String)
   | .lit v :: .kw .comma :: rest => (litsC? rest).map (v :: ·)
   | _ => none
 
-/-- The noun of an entity type and its reference mode: words, then the mode. -/
+/-- The noun of an entity type and its reference mode: words, then the mode, the empty mode where none is said. -/
 def entityPre : List Tok → Option (Words × String)
+  | [] => some ([], "")
   | [.ref m] => some ([], m)
   | .word w :: rest => (entityPre rest).map fun p => (w :: p.1, p.2)
   | _ => none
@@ -570,6 +627,11 @@ theorem litsC_litList {vs : List String} (h : vs ≠ []) : litsC? (litList vs) =
       rfl
 
 theorem entityPre_ws (w : Words) (m : String) : entityPre (ws w ++ [.ref m]) = some (w, m) := by
+  induction w with
+  | nil => rfl
+  | cons x xs ih => simp [ws, entityPre] at ih ⊢; simp [ih]
+
+theorem entityPre_ws_nil (w : Words) : entityPre (ws w) = some (w, "") := by
   induction w with
   | nil => rfl
   | cons x xs ih => simp [ws, entityPre] at ih ⊢; simp [ih]
@@ -834,7 +896,7 @@ def isDRule (ts : List Tok) : Bool := ts.any bindTok && ts.any connTok
 
 /-- The tokens an atom is said in: words, a binder, a subscript, a value. -/
 def atomTok : Tok → Bool
-  | .word _ | .kw .someKw | .kw .that | .kw (.quant _) | .sub _ | .lit _ => true
+  | .word _ | .kw .someKw | .kw .that | .kw (.quant _) | .kw .moreThanOne | .kw .theSame | .sub _ | .lit _ => true
   | _ => false
 
 /-- The empty list, or one that opens with a word. -/
@@ -847,6 +909,8 @@ def optQ : List Tok → Q × List Tok
   | .kw .someKw :: rest => (.some, rest)
   | .kw .that :: rest => (.that, rest)
   | .kw (.quant q) :: rest => (.quant q, rest)
+  | .kw .moreThanOne :: rest => (.moreThanOne, rest)
+  | .kw .theSame :: rest => (.theSame, rest)
   | ts => (.bare, ts)
 
 /-- Exactly n words taken off the front. -/
@@ -1055,6 +1119,55 @@ def parseChoiceOf (rest : List Tok) : Option Obj :=
     pure (.choiceOf h xs x as)
   | _ => none
 
+/-- After "The data type of": the value type, "is" and its data type. -/
+def parseDataType (rest : List Tok) : Option Obj :=
+  match (words? rest).map List.reverse with
+  | some (t :: "is" :: rn) => some (.dataType rn.reverse t)
+  | _ => none
+
+/-- After "No": a ring said of its noun. Its acyclic reading is the noun, then "may cycle back to itself via one or
+more traversals through" and the fact type's reading; its irreflexive reading the noun and the predicate text, then
+"itself", where the reading the noun, that text and the noun again segment into is that binary ring. -/
+def parseNo (rest : List Tok) : Option Obj :=
+  match breakKw rest with
+  | (pre, some (.cyclesBack, post)) => do
+    let a ← words? pre
+    let r ← (words? post).bind (readingB S)
+    if r.head = a then pure (.ring .acyclic r) else none
+  | (pre, none) => do
+    let w ← words? pre
+    if w.getLast? = some "itself" then
+      let (a, p) := S.nounSplit w.dropLast
+      let r ← readingB S (a ++ p ++ a)
+      if r = ⟨a, [(p, [], a)], []⟩ then pure (.ring .irreflexive r) else none
+    else none
+  | _ => none
+
+/-- A possibility's clause: "for some", a noun and its subscript, a comma and a fact, or a fact. -/
+def parseClause (c : List Tok) : Option (Option (Words × Option Nat) × Atom) :=
+  match c with
+  | .kw .forSome :: rest =>
+    match breakKw rest with
+    | (pre, some (.comma, post)) => do
+      let b ← nameOf pre
+      let a ← parseAtom S post
+      pure (some b, a)
+    | _ => none
+  | c => (parseAtom S c).map (none, ·)
+
+/-- A possibility's further clause: "that", then a clause. -/
+def thatClause (c : List Tok) : Option (Option (Words × Option Nat) × Atom) :=
+  match c with
+  | .kw .that :: c' => parseClause S c'
+  | _ => none
+
+/-- After "It is possible that": clauses, "and that" between each two. -/
+def parsePossible (ts : List Tok) : Option Obj := do
+  let p := splitTok (.word "and") ts
+  let c0 ← parseClause S p.1
+  let cs ← p.2.mapM (thatClause S)
+  pure (.possible (c0 :: cs))
+
 /-- The family is chosen by the keywords a sentence opens with, else by its first keyword; after "Each" or "For each",
 an "or" says a disjunctive mandatory, and after "Each" a sentence the quantified family does not read is a mandatory
 said of one role (parseDisjEach). -/
@@ -1070,6 +1183,9 @@ def parseCore : List Tok → Option Obj
     if choiceOpens rest then (parseChoice rest).orElse fun _ => parseChoiceOf S rest
     else if Tok.kw .orKw ∈ rest then parseDisjFor S rest else parseForEach S rest
   | .kw .impossible :: rest => (parseConj S rest).map (.impossible false)
+  | .kw .possible :: rest => parsePossible S rest
+  | .kw .dataTypeOf :: rest => parseDataType rest
+  | .kw .no :: rest => parseNo S rest
   | .kw .ifSome :: rest =>
     match parseSubset S rest with
     | some o => some o
@@ -1097,8 +1213,15 @@ def atomOK (a : Atom) : Bool :=
   wfB S a.r && a.ts.length == a.r.mids.length + 1 && !a.r.head.isEmpty &&
     a.r.mids.all fun m => !m.1.isEmpty && !m.2.2.isEmpty
 
-/-- An atom of a rule: no role said with a quantifier. -/
-def unquantified (a : Atom) : Bool := a.ts.all fun t => match t.q with | .quant _ => false | _ => true
+/-- An atom of a rule: each role said bare, "some" or "that" before its noun. -/
+def unquantified (a : Atom) : Bool := a.ts.all fun t => match t.q with | .bare | .some | .that => true | _ => false
+
+/-- An atom of facts said together or of a possibility: no role said with a quantifier. -/
+def uncounted (a : Atom) : Bool := a.ts.all fun t => match t.q with | .quant _ => false | _ => true
+
+/-- Facts that say a role "the same" say one "more than one": the same instance is said against more than one. -/
+def sameAgainstMore (as : List Atom) : Bool :=
+  !(as.any fun a => a.ts.any (·.q == .theSame)) || as.any fun a => a.ts.any (·.q == .moreThanOne)
 
 /-- The nouns of a reading's roles, in its order. -/
 def BReading.nouns (r : BReading) : List Words := r.head :: r.mids.map (·.2.2)
@@ -1149,11 +1272,17 @@ def wf : Obj → Bool
     unquantified c && as.all (fun a => unquantified a.2)
   | .agg _ c v _ x as => atomOK S c && !as.isEmpty && as.all (fun a => atomOK S a.2) && !v.1.isEmpty &&
     !x.1.isEmpty && unquantified c && as.all (fun a => unquantified a.2)
-  | .impossible _ as => !as.isEmpty && as.all (atomOK S) && as.all unquantified &&
-    as.all fun a => !(atomToks a).contains (.word "and")
+  | .impossible _ as => !as.isEmpty && as.all (atomOK S) && as.all uncounted &&
+    as.all (fun a => !(atomToks a).contains (.word "and")) && sameAgainstMore as
   | .choiceOf _ xs x as => decide (xs.length ≤ 1) && (x :: xs).all (fun n => S.nounOK n && !n.contains "and") &&
     decide (2 ≤ as.length) && as.all (atomOK S) && as.any (fun a => decide (2 ≤ a.ts.length)) &&
     as.all (choiceAtom (xs ++ [x]))
+  | .dataType n t => S.nounOK n && !t.isEmpty
+  | .possible cs => !cs.isEmpty && cs.all (fun c => atomOK S c.2) && cs.all (fun c => uncounted c.2) &&
+    cs.all (fun c => !(clauseToks c).contains (.word "and")) && cs.all (fun c => c.2.ts.any (·.q == .moreThanOne)) &&
+    cs.all fun c => match c.1 with
+      | some b => S.nounOK b.1 && (c.2.r.nouns.zip c.2.ts).any fun p => p.1 == b.1 && p.2.q == .that && p.2.sub == b.2
+      | none => true
 
 /-- parse: the parser's object where it is well formed. -/
 def parse (ts : List Tok) : Option Obj :=
@@ -1164,7 +1293,7 @@ def parse (ts : List Tok) : Option Obj :=
 /-- Whether a sentence opens with a keyword the dispatch reads: a modality, or a family's opening phrase. -/
 def opens : List Tok → Bool
   | .kw .each :: _ | .kw .lbrace :: _ | .kw .possibleValuesOf :: _ | .kw .forEach :: _ | .kw .ifSome :: _
-  | .kw (.deon _) :: _ | .kw .impossible :: _ => true
+  | .kw (.deon _) :: _ | .kw .impossible :: _ | .kw .possible :: _ | .kw .dataTypeOf :: _ | .kw .no :: _ => true
   | _ => false
 
 theorem opens_ws (w : Words) (rest : List Tok) (h : opens rest = false) : opens (ws w ++ rest) = false := by
@@ -1442,6 +1571,8 @@ theorem optQ_qToks (q : Q) (X : List Tok) (hX : wordy X) : optQ (qToks q ++ X) =
   | some => rfl
   | that => rfl
   | quant _ => rfl
+  | moreThanOne => rfl
+  | theSame => rfl
 
 theorem termAt_after (q : Q) (t : Term) (X : List Tok) (hX : wordy X) :
     termAt q (afterToks t ++ X) = (⟨q, t.sub, t.val⟩, X) := by
@@ -2153,16 +2284,68 @@ theorem parseChoiceOf_verbalize (hk : Holds) (xs : List Words) (x : Words) (as :
     Option.bind_some, hsemi, hnone, Option.bind_none, Option.orElse, parseChoiceOf, hsplit, hm]
   rfl
 
+/-- A possibility's clause parses back to itself. -/
+theorem parseClause_clauseToks (c : Option (Words × Option Nat) × Atom) (h : atomOK S c.2 = true) :
+    parseClause S (clauseToks c) = some c := by
+  obtain ⟨b, a⟩ := c
+  cases b with
+  | some b =>
+    simp [clauseToks, parseClause, breakKw_noKw _ _ _ (nameToks_noKw b), nameOf_nameToks, parseAtom_atomToks S a h]
+  | none =>
+    simp only [clauseToks]
+    unfold parseClause
+    split
+    · rename_i rest e
+      have hmem : Tok.kw .forSome ∈ atomToks a := e ▸ List.mem_cons_self
+      exact absurd rfl (atomTok_ne (atomToks_all a _ hmem) .forSome (by decide))
+    · simp [parseAtom_atomToks S a h]
+
+/-- A possibility parses back to itself. -/
+theorem parsePossible_verbalize (cs : List (Option (Words × Option Nat) × Atom)) (hne : cs ≠ [])
+    (ha : ∀ c ∈ cs, atomOK S c.2 = true) (hand : ∀ c ∈ cs, (clauseToks c).contains (.word "and") = false) :
+    parsePossible S (sepBy (.word "and") (possClauses cs)) = some (.possible cs) := by
+  obtain ⟨c0, rest, rfl⟩ := List.exists_cons_of_ne_nil hne
+  have hs : splitTok (.word "and") (sepBy (.word "and") (possClauses (c0 :: rest))) =
+      (clauseToks c0, rest.map fun c => .kw .that :: clauseToks c) := by
+    simp only [possClauses]
+    apply splitTok_sepBy
+    intro y hy
+    simp only [List.mem_cons, List.mem_map] at hy
+    rcases hy with rfl | ⟨c, hm, rfl⟩
+    · simpa using hand c0 (by simp)
+    · simpa using hand c (by simp [hm])
+  have hr : ∀ l : List (Option (Words × Option Nat) × Atom), (∀ c ∈ l, atomOK S c.2 = true) →
+      (l.map fun c => Tok.kw .that :: clauseToks c).mapM (thatClause S) = some l := by
+    intro l hl
+    induction l with
+    | nil => rfl
+    | cons c l ih =>
+      simp only [List.map_cons, List.mapM_cons, thatClause, parseClause_clauseToks S c (hl c (by simp)),
+        ih (fun d hd => hl d (by simp [hd]))]
+      rfl
+  simp only [parsePossible, hs, parseClause_clauseToks S c0 (ha c0 (by simp)),
+    hr rest (fun d hd => ha d (by simp [hd]))]
+  rfl
+
 theorem parseCore_verbalize (o : Obj) (hc : ∀ d o', o ≠ .deontic d o')
     (hi : ∀ as, o ≠ .impossible true as) (h : wf S o = true) :
     parseCore S (verbalize o) = some o := by
   cases o with
   | entityType n m =>
-    have hd : isDRule (verbalize (.entityType n m)) = false :=
-      isDRule_of_noBind (by simp [verbalize, ws, List.any_append, bindTok])
-    simp only [verbalize] at hd ⊢
-    rw [parseCore_decl S (opens_ws n _ rfl) hd, parseDecl, breakKw_ws_ref]
-    simp [entityPre_ws]
+    by_cases hm : m = ""
+    · subst hm
+      have hr : refToks "" = [] := by simp [refToks]
+      have hd : isDRule (verbalize (.entityType n "")) = false :=
+        isDRule_of_noBind (by simp [verbalize, hr, ws, List.any_append, bindTok])
+      simp only [verbalize, hr, List.nil_append] at hd ⊢
+      rw [parseCore_decl S (opens_ws n _ rfl) hd, parseDecl, breakKw_ws]
+      simp [entityPre_ws_nil]
+    · have hr : refToks m = [.ref m] := by simp [refToks, hm]
+      have hd : isDRule (verbalize (.entityType n m)) = false :=
+        isDRule_of_noBind (by simp [verbalize, hr, ws, List.any_append, bindTok])
+      simp only [verbalize, hr, List.cons_append, List.nil_append] at hd ⊢
+      rw [parseCore_decl S (opens_ws n _ rfl) hd, parseDecl, breakKw_ws_ref]
+      simp [entityPre_ws]
   | valueType n =>
     have hd : isDRule (verbalize (.valueType n)) = false :=
       isDRule_of_noBind (by simp [verbalize, ws, List.any_append, bindTok])
@@ -2339,10 +2522,19 @@ theorem parseCore_verbalize (o : Obj) (hc : ∀ d o', o ≠ .deontic d o')
     | true => exact absurd rfl (hi as)
     | false =>
       simp only [wf, Bool.and_eq_true, Bool.not_eq_true', List.isEmpty_eq_false_iff, List.all_eq_true] at h
-      obtain ⟨⟨⟨hne, ha⟩, -⟩, hand⟩ := h
+      obtain ⟨⟨⟨⟨hne, ha⟩, -⟩, hand⟩, -⟩ := h
       simp only [verbalize, Bool.false_eq_true, ↓reduceIte, parseCore, parseConj_sepBy S as hne ha hand]
       rfl
   | choiceOf hk xs x as => exact parseChoiceOf_verbalize S hk xs x as h
+  | dataType n t =>
+    have e : ws n ++ [.word "is", .word t] = ws (n ++ ["is", t]) := by simp [ws]
+    simp only [verbalize, parseCore, parseDataType, e, words_ws]
+    simp
+  | possible cs =>
+    simp only [wf, Bool.and_eq_true, Bool.not_eq_true', List.isEmpty_eq_false_iff, List.all_eq_true] at h
+    obtain ⟨⟨⟨⟨⟨hne, ha⟩, -⟩, hand⟩, -⟩, -⟩ := h
+    simp only [verbalize, parseCore]
+    exact parsePossible_verbalize S cs hne ha hand
   | drule i c as =>
     simp only [wf, Bool.and_eq_true, List.all_eq_true, Bool.or_eq_true, Bool.not_eq_true',
       List.isEmpty_eq_false_iff] at h
@@ -2431,7 +2623,8 @@ theorem verbalize_not_deon (o : Obj) (hc : ∀ d o', o ≠ .deontic d o') (hi : 
     cases dd with
     | true => exact absurd rfl (hi as)
     | false => intro d rest e; simp [verbalize] at e
-  | entityType n m => simpa [verbalize] using ws_ne_deon n _ (by intro d' r' e'; simp at e')
+  | entityType n m =>
+    simpa [verbalize] using ws_ne_deon n _ (by intro d' r' e'; by_cases hm : m = "" <;> simp [refToks, hm] at e')
   | valueType n => simpa [verbalize] using ws_ne_deon n _ (by intro d' r' e'; simp at e')
   | subtype a b => simpa [verbalize] using ws_ne_deon a _ (by intro d' r' e'; simp at e')
   | factType r dd =>
@@ -2492,7 +2685,7 @@ theorem parse_verbalize (o : Obj) (h : wf S o = true) : parse S (verbalize o) = 
       cases d with
       | true =>
         simp only [wf, Bool.and_eq_true, Bool.not_eq_true', List.isEmpty_eq_false_iff, List.all_eq_true] at h
-        obtain ⟨⟨⟨hne, ha⟩, -⟩, hand⟩ := h
+        obtain ⟨⟨⟨⟨hne, ha⟩, -⟩, hand⟩, -⟩ := h
         simp [verbalize, parseRaw, parseConj_sepBy S as hne ha hand]
       | false =>
         rw [parseRaw_core S (verbalize_not_deon _ (by intro d o' e; cases e) (by intro as e; cases e))]
@@ -2536,6 +2729,57 @@ theorem subsetForm_equiv (a p b q : Words) (hap : S.pairOK a p = true) (haq : S.
     Equiv (parse S) id (subsetForm a p b q) (verbalize (.rule false (bin a q b) [(false, bin a p b)])) := by
   unfold Equiv
   rw [parse_subsetForm S a p b q hap haq hw, parse_verbalize S _ hw]
+
+/-! ### A ring said of its noun
+
+Halpin verbalizes an irreflexive ring by its noun, "No Person is a parent of itself", and NORMA an acyclic one by its
+noun and the fact type's reading, "No Person may cycle back to itself via one or more traversals through Person is a
+parent of Person". Said so, each parses to the ring said after the reading (parseNo), so its normal form is the ring's
+primary wording, and the two are equivalent. -/
+
+/-- An irreflexive ring said of its noun: "No", the noun and the predicate text, then "itself". -/
+def itselfForm (a p : Words) : List Tok := .kw .no :: (ws (a ++ p) ++ [.word "itself"])
+
+/-- An acyclic ring said of its noun: "No", the noun, "may cycle back to itself via one or more traversals through"
+and the fact type's reading. -/
+def cycleForm (r : BReading) : List Tok := .kw .no :: (ws r.head ++ .kw .cyclesBack :: ws r.words)
+
+/-- The irreflexive ring said of its noun parses to the ring its primary wording says. -/
+theorem parse_itselfForm (a p : Words) (hap : S.pairOK a p = true)
+    (hw : wf S (.ring .irreflexive (bin a p a)) = true) :
+    parse S (itselfForm a p) = some (.ring .irreflexive (bin a p a)) := by
+  have hwb : wfB S (bin a p a) = true := by simpa [wf] using hw
+  have hwords : (bin a p a).words = a ++ p ++ a := by
+    simp [bin, BReading.words, BReading.unbind, Reading.words, hyph]
+  have hrb : readingB S (a ++ (p ++ a)) = some (bin a p a) := by
+    rw [← List.append_assoc, ← hwords]; exact readingB_words S _ hwb
+  have e : ws (a ++ p) ++ [Tok.word "itself"] = ws (a ++ p ++ ["itself"]) := by simp [ws]
+  have hraw : parseRaw S (itselfForm a p) = some (.ring .irreflexive (bin a p a)) := by
+    simp only [itselfForm, parseRaw, parseCore, parseNo, e, breakKw_ws_nil, words_ws]
+    simp [S.pair_split a p hap, hrb, bin]
+  simp [parse, hraw, hw]
+
+/-- The acyclic ring said of its noun parses to the ring its primary wording says. -/
+theorem parse_cycleForm (r : BReading) (hw : wf S (.ring .acyclic r) = true) :
+    parse S (cycleForm r) = some (.ring .acyclic r) := by
+  have hwb : wfB S r = true := by simpa [wf] using hw
+  have hraw : parseRaw S (cycleForm r) = some (.ring .acyclic r) := by
+    simp only [cycleForm, parseRaw, parseCore, parseNo, breakKw_ws]
+    simp [words_ws, readingB_words S r hwb]
+  simp [parse, hraw, hw]
+
+/-- The irreflexive ring said of its noun and its primary wording are equivalent: one sentence. -/
+theorem itselfForm_equiv (a p : Words) (hap : S.pairOK a p = true)
+    (hw : wf S (.ring .irreflexive (bin a p a)) = true) :
+    Equiv (parse S) id (itselfForm a p) (verbalize (.ring .irreflexive (bin a p a))) := by
+  unfold Equiv
+  rw [parse_itselfForm S a p hap hw, parse_verbalize S _ hw]
+
+/-- The acyclic ring said of its noun and its primary wording are equivalent: one sentence. -/
+theorem cycleForm_equiv (r : BReading) (hw : wf S (.ring .acyclic r) = true) :
+    Equiv (parse S) id (cycleForm r) (verbalize (.ring .acyclic r)) := by
+  unfold Equiv
+  rw [parse_cycleForm S r hw, parse_verbalize S _ hw]
 
 /-! ### A bound rule said antecedents first
 

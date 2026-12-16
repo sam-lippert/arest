@@ -41,6 +41,16 @@ Compound uniqueness applies when the combination of two roles is unique, though 
 Each Employee earns at most one Salary in each Year.
 ```
 
+A role no uniqueness constrains may be said as a possibility, as Halpin and Curland verbalize it. The sentence
+constrains nothing: it states that the fact type is many-to-many there, and each clause says a role "more than one".
+
+```forml2
+It is possible that some Function yields more than one Fact Type and that more than one Function yields the same Fact Type.
+It is possible that for some Domain1, more than one Domain2 uses that Domain1.
+```
+
+The second form is a ring fact type's, where "the same" would not say which role is meant.
+
 ### Mandatory (MC)
 
 At least one value required.
@@ -111,8 +121,11 @@ Person is registered iff Person has verified Email and Person accepted Terms.
 Irreflexive constraints forbid self-reference. They are a form of ring constraint, which applies when both roles are played by the same noun.
 
 ```forml2
-No Person is a parent of themselves.
+No Person is a parent of itself.
+Person is a parent of Person is irreflexive.
 ```
+
+The two sentences say the same constraint, the first as Halpin and NORMA verbalize it, the second by its kind.
 
 ### Asymmetric (AS)
 

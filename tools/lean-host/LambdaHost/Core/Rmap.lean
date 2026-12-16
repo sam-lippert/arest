@@ -136,7 +136,7 @@ Halpin requires all specific roles attached to an entity type to be identified b
 10.4), so a subtype declared with a scheme of its own (`Agent(.id) is an entity type`), identified by it rather than
 through its supertype, is not absorbed: its table is its own. -/
 def absorbPairs (objs : List Verbalization.Obj) : List (Words × Words) :=
-  (subtypePairs objs).filter fun p => !(entityTypesOf objs).contains p.1
+  (subtypePairs objs).filter fun p => !(schemedTypesOf objs).contains p.1
 
 /-- The object type whose table a type's facts are grouped into: the top of its chain of absorbing subtype pairs,
 followed at most as many steps as there are such pairs. -/
@@ -171,7 +171,7 @@ theorem lookup_none_of {l : List (Words × Words)} {t : Words} (h : ∀ p ∈ l,
     exact ih fun q hq => h q (List.mem_cons_of_mem _ hq)
 
 /-- A type declared with a reference scheme of its own is the top of its chain: its table is its own. -/
-theorem topOf_own {objs : List Verbalization.Obj} {t : Words} (h : t ∈ entityTypesOf objs) : topOf objs t = t := by
+theorem topOf_own {objs : List Verbalization.Obj} {t : Words} (h : t ∈ schemedTypesOf objs) : topOf objs t = t := by
   have hl : (absorbPairs objs).lookup t = none := lookup_none_of fun p hp e => by
     have hc := (List.mem_filter.mp hp).2
     rw [e] at hc

@@ -249,7 +249,7 @@ List Style 'SemicolonList' ends with Verbalization Snippet 'SemicolonListSeparat
 Verbalization Pattern 'entity-type' is in Pattern Family 'declaration'.
 Verbalization Pattern 'entity-type' has Pattern Form 'A(.ref) is an entity type.'.
 Verbalization Pattern 'entity-type' has Pattern Example 'Order(.OrderId) is an entity type.'.
-Verbalization Pattern 'entity-type' has Pattern Note 'the reference mode in parentheses is how an instance is identified; .id makes the identifier auto-generated'.
+Verbalization Pattern 'entity-type' has Pattern Note 'the reference mode in parentheses is how an instance is identified; .id makes the identifier auto-generated; a subtype identified as its supertype is says none, as Reading is an entity type, then Reading is a subtype of Function'.
 
 Verbalization Pattern 'value-type' is in Pattern Family 'declaration'.
 Verbalization Pattern 'value-type' has Pattern Form 'A is a value type.'.
@@ -715,6 +715,18 @@ Pattern Step 'uniqueness-external-negative.1.1.2.1.1' is of Pattern Construct 'P
 Pattern Step 'uniqueness-external-negative.1.1.2.1.1.1' fills a field of Pattern Step 'uniqueness-external-negative.1.1.2.1.1'.
 Pattern Step 'uniqueness-external-negative.1.1.2.1.1.1' has Position 1.
 Pattern Step 'uniqueness-external-negative.1.1.2.1.1.1' uses Verbalization Snippet 'IdentityReferenceQuantifier'.
+
+Verbalization Pattern 'uniqueness-missing' is in Pattern Family 'uniqueness'.
+Verbalization Pattern 'uniqueness-missing' has Pattern Form 'It is possible that some A R more than one B and that more than one A R the same B.'.
+Verbalization Pattern 'uniqueness-missing' has Pattern Example 'It is possible that some Function yields more than one Fact Type and that more than one Function yields the same Fact Type.'.
+Verbalization Pattern 'uniqueness-missing' has Pattern Note 'Halpin and Curland say a role no uniqueness constrains as a possibility, a clause for each such role, and so state that the fact type is many-to-many; it constrains nothing, and each clause says a role more than one'.
+Verbalization Pattern 'uniqueness-missing' has Verbalization Sign 'positive'.
+
+Verbalization Pattern 'uniqueness-missing-ring' is in Pattern Family 'uniqueness'.
+Verbalization Pattern 'uniqueness-missing-ring' has Pattern Form 'It is possible that for some A1, more than one A2 R that A1.'.
+Verbalization Pattern 'uniqueness-missing-ring' has Pattern Example 'It is possible that for some Domain1, more than one Domain2 uses that Domain1.'.
+Verbalization Pattern 'uniqueness-missing-ring' has Pattern Note 'the possibility of a ring fact type, where the same would not say which role is meant: for some instance, bound with its subscript, more than one plays the other role with that instance'.
+Verbalization Pattern 'uniqueness-missing-ring' has Verbalization Sign 'positive'.
 
 ## Mandatory
 
