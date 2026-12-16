@@ -212,20 +212,20 @@ theorem ofType_closeN_notDerived (R : List Join.JRule) (ft : String) (h : ∀ r 
     · rfl
     · exact (ofType_closeN_notDerived R ft h k _).trans (ofType_grow_notDerived R s ft h)
 
-/-- Where no rule derives them, the designation and the grants of the closed population are the population's. -/
+/-- Where no rule derives them, the designation and the grants of the stratified model are the population's. -/
 theorem grantRows_close (R : List Join.JRule) (P : List Fact) (h : GrantsAsserted R P) :
-    designRows (closeSpec R P) = designRows P ∧ grantRows (closeSpec R P) = grantRows P := by
-  have hd : designRows (closeSpec R P) = designRows P :=
-    ofType_closeN_notDerived R designFT (fun ru hr => (h ru hr).1) _ P
+    designRows (stratSpec R P) = designRows P ∧ grantRows (stratSpec R P) = grantRows P := by
+  have hd : designRows (stratSpec R P) = designRows P :=
+    ofType_stratSpec R P (fun ru hr => (h ru hr).1)
   refine ⟨hd, ?_⟩
   unfold grantRows
   rw [hd]
-  exact flatMap_congr_mem _ _ _ fun r hr => ofType_closeN_notDerived R _ (fun ru hru => (h ru hru).2 r hr) _ P
+  exact flatMap_congr_mem _ _ _ fun r hr => ofType_stratSpec R P (fun ru hru => (h ru hru).2 r hr)
 
-/-- Where no rule derives the designation fact type or one a population designates, the closure of its entered facts
-holds its designations and grants. -/
+/-- Where no rule derives the designation fact type or one a population designates, the stratified model of its
+entered facts holds its designations and grants. -/
 theorem grantRows_entered (R : List Join.JRule) (P : List Fact) (h : GrantsAsserted R P) :
-    designRows (closeSpec R (entered R P)) = designRows P ∧ grantRows (closeSpec R (entered R P)) = grantRows P := by
+    designRows (stratSpec R (entered R P)) = designRows P ∧ grantRows (stratSpec R (entered R P)) = grantRows P := by
   have hd : designRows (entered R P) = designRows P := ofType_entered R P designFT fun ru hr => (h ru hr).1
   have hg : GrantsAsserted R (entered R P) := fun ru hr => ⟨(h ru hr).1, fun r hrd => (h ru hr).2 r (hd ▸ hrd)⟩
   obtain ⟨h1, h2⟩ := grantRows_close R (entered R P) hg
@@ -234,28 +234,28 @@ theorem grantRows_entered (R : List Join.JRule) (P : List Fact) (h : GrantsAsser
   rw [hd]
   exact flatMap_congr_mem _ _ _ fun r hr => ofType_entered R P _ fun ru hru => (h ru hru).2 r hr
 
-/-- Where no rule derives the designation fact type, closing leaves the designation as it was. -/
+/-- Where no rule derives the designation fact type, the stratified model leaves the designation as it was. -/
 theorem designRows_close (R : List Join.JRule) (h : NoDesign R) (P : List Fact) :
-    designRows (closeSpec R P) = designRows P :=
-  ofType_closeN_notDerived R designFT h _ P
+    designRows (stratSpec R P) = designRows P :=
+  ofType_stratSpec R P h
 
-/-- Where no rule derives the designation fact type or a designated one, who may read the closed population is who may
+/-- Where no rule derives the designation fact type or a designated one, who may read the stratified model is who may
 read the population. -/
 theorem mayRead_close (R : List Join.JRule) (P : List Fact) (h : GrantsAsserted R P) (c : String) :
-    mayRead c (closeSpec R P) = mayRead c P := by
+    mayRead c (stratSpec R P) = mayRead c P := by
   obtain ⟨hd, hg⟩ := grantRows_close R P h
   simp only [mayRead, hd, hg]
 
-/-- Where no rule derives the designation fact type, the closure of a population's entered facts holds its
+/-- Where no rule derives the designation fact type, the stratified model of a population's entered facts holds its
 designations. -/
 theorem designRows_entered (R : List Join.JRule) (h : NoDesign R) (P : List Fact) :
-    designRows (closeSpec R (entered R P)) = designRows P :=
+    designRows (stratSpec R (entered R P)) = designRows P :=
   (designRows_close R h _).trans (ofType_entered R P designFT h)
 
-/-- Where no rule derives the designation fact type or a designated one, who may read the closure of a population's
-entered facts is who may read the population. -/
+/-- Where no rule derives the designation fact type or a designated one, who may read the stratified model of a
+population's entered facts is who may read the population. -/
 theorem mayRead_entered (R : List Join.JRule) (P : List Fact) (h : GrantsAsserted R P) (c : String) :
-    mayRead c (closeSpec R (entered R P)) = mayRead c P := by
+    mayRead c (stratSpec R (entered R P)) = mayRead c P := by
   obtain ⟨hd, hg⟩ := grantRows_entered R P h
   simp only [mayRead, hd, hg]
 

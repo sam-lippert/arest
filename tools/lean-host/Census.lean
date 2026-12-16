@@ -24,9 +24,12 @@ read before the For-list, where NORMA's verbalizer writes it for the same constr
                                   no fact type declares, as a JOIN line
   CENSUS_DUMP=lambda ...          also prints each compiled rule's emitted form (Core.JoinForm.compileJR) as lambda
   CENSUS_DUMP=heads ...           also prints each bound rule's consequent reading, after whether it is declared derived only
-  CENSUS_DUMP=unfixed ...         also prints each join rule left out for denying a fact type an alethic rule
-                                  concludes or a sentence declares derived: its consequent's fact type, then each
-                                  such denied fact type, as an UNFIXED line
+  CENSUS_DUMP=unfixed ...         also prints each join rule left out for denying a fact type a sentence declares
+                                  derived that the rules derive short of what the sentences say (Core.shortOf), or,
+                                  where the rules kept would not be stratified, any fact type a sentence declares
+                                  derived: its consequent's fact type, then each such denied fact type with the rules
+                                  that derive it, each as its said and denied legs' count ("declared" where no rule
+                                  derives it), as an UNFIXED line
   CENSUS_DUMP=values ...          also prints each noun whose value sentences list different values, as a VALUES line
   CENSUS_DUMP=rings ...           also prints each ring sentence's kind, how many tests it compiles to, and its
                                   reading, as a RING line
@@ -637,7 +640,11 @@ def main (args : List String) : IO UInt32 := do
   IO.println s!"joins over a consequent declared derived only: {dOnly.length}; no object type leg: {rj.length}"
   let sr := sch.rules
   let srNeg := sr.filter fun r => !Core.Join.positiveB r
-  IO.println s!"the core's join rules: {sr.length - srNeg.length} with every leg said, {srNeg.length} with a denied leg over a fact type no rule derives"
+  let srHeads := Core.ruleHeads sr
+  let srLower := srNeg.filter fun r => r.legs.any fun l => l.neg && srHeads.contains l.ft
+  IO.println (s!"the core's join rules: {sr.length - srNeg.length} with every leg said, " ++
+    s!"{srNeg.length - srLower.length} with each denied leg over a fact type no rule derives, " ++
+    s!"{srLower.length} denying one a lower stratum derives")
   let fw := (objs.toList.map Core.boundOf).filter fun o => match o, jr o with
     | .drule _ c _, some (_, r) => Core.assertedOnlyD nm as dk c.r && Core.factLegs r && Core.testable r
     | _, _ => false
@@ -802,22 +809,41 @@ def main (args : List String) : IO UInt32 := do
     s!"{(vn.filter fun n => (pl n).isEmpty).length}")
   if dump == some "values" then
     for n in dis do IO.println s!"VALUES\t{" ".intercalate n}"
+  -- the rules as Core.rulesOf keeps them: keepStrat over the compiled rules, then pairsOn
   let unf := Core.unfixedIn dk
   let pre := objs.toList.flatMap (Core.ruleOfD nm as dk jr)
-  let left := pre.filter fun r => r.legs.any fun l => l.neg && (unf.contains l.ft || pre.any (·.head == l.ft))
-  IO.println (s!"join rules left out for denying a fact type a sentence declares derived or a rule derives: " ++
-    s!"{left.length}")
-  let kept := Core.keepFixed unf pre
+  let B := Core.mcFTs sch.mcs
+  let short := Core.shortOf unf (Core.failedIn nm as dk jr objs.toList ++ Core.dropHeads B pre) pre
+  let K := pre.filter fun r => r.legs.all fun l => !l.neg || !unf.contains l.ft || !short.contains l.ft
+  let strat := Core.stratB K
+  let shortDenial : Core.Join.Leg → Bool := fun l => l.neg && unf.contains l.ft && (!strat || short.contains l.ft)
+  let left := pre.filter fun r => r.legs.any shortDenial
+  let keptD := (sch.rules.filter fun r => r.legs.any fun l => l.neg && unf.contains l.ft).length
+  IO.println (s!"join rules denying a fact type a sentence declares derived: {keptD} kept, {left.length} left " ++
+    s!"out for denying one the rules derive short of what the sentences say")
+  if !strat then
+    IO.println "those rules would not be stratified: each denying a fact type a sentence declares derived is left out"
+  IO.println s!"strata the rules are closed in: {(Core.strata sch.rules).length}"
+  let kept := if strat then K else Core.keepFixed unf pre
   IO.println (s!"join rules left out for a consequent of other than two roles over a fact type a mandatory " ++
     s!"constraint covers: {kept.length - sch.rules.length}")
   if dump == some "unfixed" then
     for r in left do
-      let denied := r.legs.filter fun l => l.neg && (unf.contains l.ft || pre.any (·.head == l.ft))
-      IO.println (s!"UNFIXED\t{r.head}\t" ++ " | ".intercalate (denied.map (·.ft)))
+      let denied := r.legs.filter shortDenial
+      -- each denied fact type's shape: the rules that derive it, each as its said and denied legs' count
+      let shapeOf (ft : String) : String :=
+        match pre.filter (·.head == ft) with
+        | [] => "declared"
+        | rs => ",".intercalate (rs.map fun q =>
+          s!"{(q.legs.filter (!·.neg)).length}+{(q.legs.filter (·.neg)).length}")
+      IO.println (s!"UNFIXED\t{r.head}\t" ++ " | ".intercalate (denied.map fun l => s!"{l.ft} {shapeOf l.ft}"))
   if let some path ← IO.getEnv "CENSUS_EMIT" then
-    -- createWSpec computed with as many rounds as close the population (Core.createWSpec_eq), not the candidates' count
-    let C := Core.closeN sch.rules 100000 []
-    if !(Core.newSpec sch.rules C).isEmpty then throw (IO.userError "closing did not close in 100000 rounds")
+    -- createWSpec computed with as many rounds as close each stratum in turn (Core.closeSpec_eq), not the candidates'
+    -- count
+    let mut C : List Core.Fact := []
+    for Rk in Core.strata sch.rules do
+      C := Core.closeN Rk 100000 C
+      if !(Core.newSpec Rk C).isEmpty then throw (IO.userError "a stratum did not close in 100000 rounds")
     let spec : Core.Obj := if Core.validSpec sch C then .q [Core.popObj C, Core.T] else .q [Core.popObj [], Core.F]
     let x : Core.Obj := .q [Core.popObj [], Core.popObj []]
     let testDef (name verb : String) (arg want : Core.Obj) : String :=

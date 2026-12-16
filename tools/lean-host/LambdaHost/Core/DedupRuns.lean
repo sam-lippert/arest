@@ -850,10 +850,10 @@ theorem dedup_lambda (reg : Reg) (xs : List Obj) (hn : xs.length < 2 ^ 63 - 1) :
   Den_dedup dedupTable_defs xs hn
 
 /-- The app's create, closing: its meaning under lambda's own mu (Den, with no fuel bound) over dedupTable, where
-each fact type a uniqueness constraint spans holds fewer than 2^63 - 1 facts of the closure of the entered facts
-(createW_mu with dedupSpec). -/
+each fact type a uniqueness constraint spans holds fewer than 2^63 - 1 facts of the stratified model of the entered
+facts (createW_mu with dedupSpec). -/
 theorem createW_lambda (reg : Reg) (S : CSchema) (hS : WF S) (P I : List Fact) (h : BinOn S.binFTs (P ++ I))
-    (hR : VerdictsFit S (closeSpec S.rules (entered S.rules (P ++ I)))) :
+    (hR : VerdictsFit S (stratSpec S.rules (entered S.rules (P ++ I)))) :
     Den dedupTable reg (createWV S) (Obj.q [popObj P, popObj I]).toV = some (createWSpec S P I).toV :=
   createW_mu dedupTable_defs.toCoreDefs (dedupSpec dedupTable_defs) S hS P I h hR
 

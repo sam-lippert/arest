@@ -469,14 +469,13 @@ theorem status_congr (N : Machine) {M P : List Fact} (h : ∀ ft ∈ machFTs N, 
   rw [ofMachine_congr N hr, initialOf_congr N hr]
   simp only [second, h N.current List.mem_cons_self]
 
-/-- Where no rule derives a fact type the machine is read from and the input holds none, the closure of the entered
-facts holds the facts of those fact types the population holds. -/
+/-- Where no rule derives a fact type the machine is read from and the input holds none, the stratified model of the
+entered facts holds the facts of those fact types the population holds. -/
 theorem machine_close (S : CSchema) (N : Machine) (P I : List Fact) (hr : ∀ r ∈ S.rules, r.head ∉ machFTs N)
     (hI : ∀ f ∈ I, f.1 ∉ machFTs N) :
-    ∀ ft ∈ machFTs N, ofType (closeSpec S.rules (entered S.rules (P ++ I))) ft = ofType P ft := by
+    ∀ ft ∈ machFTs N, ofType (stratSpec S.rules (entered S.rules (P ++ I))) ft = ofType P ft := by
   intro ft hft
-  unfold closeSpec
-  rw [ofType_closeN_notDerived S.rules ft (fun r hr' he => hr r hr' (he ▸ hft)) _ _,
+  rw [ofType_stratSpec S.rules _ (fun r hr' he => hr r hr' (he ▸ hft)),
     ofType_entered S.rules _ ft (fun r hr' he => hr r hr' (he ▸ hft)), ofType_append]
   have hI' : ofType I ft = [] := by
     simp only [ofType, List.map_eq_nil_iff, List.filter_eq_nil_iff, beq_iff_eq]
@@ -489,8 +488,8 @@ status: the population it commits from a population and an input reads the same 
 the population did. -/
 theorem commit_keeps_machine (S : CSchema) (N : Machine) (du : Bool) (P I : List Fact)
     (hr : ∀ r ∈ S.rules, r.head ∉ machFTs N) (hI : ∀ f ∈ I, f.1 ∉ machFTs N) :
-    admSchema N du (closeSpec S.rules (entered S.rules (P ++ I))) = admSchema N du P ∧
-      ∀ e, (admPop N (closeSpec S.rules (entered S.rules (P ++ I)))).status e = (admPop N P).status e :=
+    admSchema N du (stratSpec S.rules (entered S.rules (P ++ I))) = admSchema N du P ∧
+      ∀ e, (admPop N (stratSpec S.rules (entered S.rules (P ++ I)))).status e = (admPop N P).status e :=
   have h := machine_close S N P I hr hI
   ⟨admSchema_congr N du fun ft hft => h ft (List.mem_cons_of_mem _ hft), status_congr N h⟩
 
@@ -505,23 +504,23 @@ theorem second_append_of_some {P X : List Fact} {ft x y : String} (h : second P 
 
 /-- The app's create keeps every status the population stores, one for each entity, where no rule derives the status
 fact type, as none does in the metamodel, whose machine moves it: the entered facts keep the population's facts of that
-fact type in its order, closing only adds facts after them (closeN_prefix), and the machine reads an entity's status off
-the first status fact the population stores for it, so whatever the input asserts, another status for the entity
-included, the entity keeps the status it stores. An entity that stores none takes a status the input asserts for it:
-the engine takes no POST or PUT of the stored status, a fact type the metamodel marks derived and stored
+fact type in its order, the strata closed in order only add facts after them (stratSpec_adds), and the machine reads an
+entity's status off the first status fact the population stores for it, so whatever the input asserts, another status
+for the entity included, the entity keeps the status it stores. An entity that stores none takes a status the input
+asserts for it: the engine takes no POST or PUT of the stored status, a fact type the metamodel marks derived and stored
 (main:owned_write, main:owned_refusal), and the app's create refuses an input only where what it commits does not
 validate. -/
 theorem stored_status_kept (S : CSchema) (N : Machine) (P I : List Fact) {e s : String}
     (hr : ∀ r ∈ S.rules, r.head ≠ N.current)
     (hu : (ucSpec P N.current [0]).isEmpty = true) (hb : Binary P N.current) (h : [e, s] ∈ ofType P N.current) :
-    (admPop N (closeSpec S.rules (entered S.rules (P ++ I)))).status e = some s := by
-  obtain ⟨B, hB⟩ := closeN_prefix S.rules (rounds S.rules (entered S.rules (P ++ I))) (entered S.rules (P ++ I))
+    (admPop N (stratSpec S.rules (entered S.rules (P ++ I)))).status e = some s := by
+  obtain ⟨B, hB, -⟩ := stratSpec_adds S.rules (entered S.rules (P ++ I))
   have hs : second (entered S.rules P) N.current e = some s := by
     unfold second
     rw [ofType_entered S.rules P N.current hr]
     exact second_of_uc hu hb h
-  show (second (closeSpec S.rules (entered S.rules (P ++ I))) N.current e).or _ = some s
-  rw [closeSpec, hB, entered_append, List.append_assoc, second_append_of_some hs, Option.some_or]
+  show (second (stratSpec S.rules (entered S.rules (P ++ I))) N.current e).or _ = some s
+  rw [hB, entered_append, List.append_assoc, second_append_of_some hs, Option.some_or]
 
 /-- Where every element satisfying p satisfies q, filtering by q first finds what p finds. -/
 theorem find?_filter_of {α : Type} (L : List α) (p q : α → Bool) (h : ∀ a ∈ L, p a = true → q a = true) :
@@ -730,7 +729,7 @@ theorem controls_mu (reg : Reg) (S : CSchema) (hS : WF S)
     (hN : RulesOn [N.instOf, N.current, N.event, N.to] S.rules)
     (hcu : (N.current, [0]) ∈ S.ucs) (hev : (N.event, [0]) ∈ S.ucs) (hto : (N.to, [0]) ∈ S.ucs)
     (du : Bool) :
-    let M := closeSpec S.rules (entered S.rules (P ++ I))
+    let M := stratSpec S.rules (entered S.rules (P ++ I))
     validSpec S M = true →
       (VerdictsFit S M →
         Den dedupTable reg (createWV S) (Obj.q [popObj P, popObj I]).toV = some (Obj.q [popObj M, T]).toV) ∧
@@ -760,7 +759,7 @@ theorem controls_mu (reg : Reg) (S : CSchema) (hS : WF S)
       (∀ c e, mayRead c M = false → navigate N du M c e = []) := by
   intro M hv
   have hbin : BinOn (N.instOf :: N.current :: N.event :: N.to :: S.binFTs) M :=
-    closeN_binOn S.rules (rulesOn_append hN hS.2) _ _ (binOn_entered S.rules h)
+    stratSpec_binOn S.rules (rulesOn_append hN hS.2) _ (binOn_entered S.rules h)
   have hbe : Binary M N.event := binOn_binary hbin (by simp)
   have hbi : Binary M N.instOf := binOn_binary hbin List.mem_cons_self
   have hbt : Binary M N.to := binOn_binary hbin (by simp)

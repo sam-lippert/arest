@@ -5,20 +5,18 @@ LEMMA 1'S HYPOTHESES, OF THE CORE'S RULES (the paper's Corollary 1). Lemma 1 ask
 stratified, that every base operation they use be total, and that no value-introducing rule lie on a cycle. The second
 and third hold of the core's rules by construction: their one kind of base operation is a comparison of two values,
 which is total, and they introduce no value, since a derived fact's values are the population's or the ones its rule
-names, so closing stays among Lemma 1's candidates (closeSpec_cand). The first is replaced by a stricter condition,
-which a restriction over the schema's facts decides, as Corollary 1 has the graph hypotheses decided by such
-restrictions. Closing runs every rule at once, in one stratum, so the condition asks more than stratification: that
-every denied leg's fact type be one no rule derives (Join.DeniedFixed). Then the fact types fall in two strata, those no
-rule derives, which every denied leg reads, and those a rule derives, and the negation is stratified as the paper's
-reachability query over the rules' dependency graph decides it (deniedFixed_stratified, over Finiteness.stratifiedB).
-The converse fails: a stratified schema may have a rule deny a fact type that a rule of a lower stratum derives, and
-closing every rule at once could then derive a fact of the denying rule while the fact it denies is still to be derived
-(stratifiedRefused), so the core refuses such a schema. deniedFixedF is that restriction: it asks whether any fact type
-the RuleHasLeg facts of denied legs name is one the RuleDerivesFactType facts name, and answers T exactly where none is,
-over any population whose facts of each fact type of the metaschema are those of a schema's description, in any order
-(deniedFixedF_describes), the mu answering the same (deniedFixedF_mu). The reader refuses a schema population whose
-schema fails it (readC?, Core.Root, which tests the condition of the schema it reads), and admission an extension whose
-extended rules fail it (admitB, Core.Represent).
+names, so closing stays among Lemma 1's candidates (stratSpec_cand). The first, stratification, is decided by each
+rule's level (Core.Strata: stratB), exactly as the paper's reachability query over the rules' dependency graph decides
+it (stratB_iff_stratified, over Finiteness.stratifiedB), and create closes the strata in order, so a rule may deny a
+fact type a rule of a lower stratum derives: closing every rule at once could derive a fact of the denying rule while
+the fact it denies is still to be derived, and the strata closed in order do not (twoStrata). Where every denied
+leg's fact type is one no rule derives (Join.DeniedFixed), the rules are one stratum (strata_fixed), and that condition
+is a restriction over the schema's facts, as Corollary 1 has the graph hypotheses decided by such restrictions:
+deniedFixedF asks whether any fact type the RuleHasLeg facts of denied legs name is one the RuleDerivesFactType facts
+name, and answers T exactly where none is, over any population whose facts of each fact type of the metaschema are those
+of a schema's description, in any order (deniedFixedF_describes), the mu answering the same (deniedFixedF_mu). The
+reader refuses a schema population whose rules are not stratified (readC?, Core.Root), and admission an extension whose
+extended rules are not (admitB, Core.Represent).
 -/
 namespace Core
 open Mu Algebra
@@ -33,7 +31,7 @@ def deniedLegF : Form := .comp (.prim "eq") (.pair (.sel 3) (.const (.a "T")))
 /-- The fact types the schema's rules deny: the second value of each RuleHasLeg fact of a denied leg. -/
 def deniedFTsF : Form := .comp (.alpha (.sel 2)) (.comp (.filter deniedLegF) (rowsF ruleLeg))
 
-/-- The denial condition as a query over the schema's facts: no fact type a rule denies is one a rule derives. -/
+/-- The one-stratum condition as a query over the schema's facts: no fact type a rule denies is one a rule derives. -/
 def deniedFixedF : Form :=
   .comp (.prim "null") (.comp (.filter (.prim "member")) (.comp (.prim "distr") (.pair deniedFTsF derivedFTsF)))
 
@@ -201,60 +199,21 @@ theorem deniedFixedF_mu (reg : Reg) (S : CSchema) (Q : List Fact)
     Den dedupTable reg deniedFixedF.toV (popObj Q).toV = some (tv (Join.deniedFixedB S.rules)).toV :=
   bridge_pure dedupTable_defs.toCoreDefs deniedFixedF deniedFixedF_noDedup _ _ (deniedFixedF_describes S Q hp)
 
-/-! ## The denial condition stratifies the rules' negation -/
-
-/-- The fact types of the rules' dependency graph: each rule's head and the fact type of each of its legs. -/
-def depNodes (R : List Join.JRule) : List String := R.flatMap fun r => r.head :: r.legs.map (·.ft)
-
-/-- The dependency graph's edges, Definition 7's: from each rule's head to the fact type of each of its legs. -/
-def depEdges (R : List Join.JRule) : List (String × String) := R.flatMap fun r => r.legs.map fun l => (r.head, l.ft)
-
-/-- Its negative edges: from each rule's head to the fact type of each of its denied legs. -/
-def negEdges (R : List Join.JRule) : List (String × String) :=
-  R.flatMap fun r => (r.legs.filter (·.neg)).map fun l => (r.head, l.ft)
-
-theorem depEdges_closed (R : List Join.JRule) : Finiteness.Closed (depNodes R) (depEdges R) := by
-  intro e he
-  simp only [depEdges, List.mem_flatMap, List.mem_map] at he
-  obtain ⟨r, hr, l, hl, rfl⟩ := he
-  simp only [depNodes, List.mem_flatMap, List.mem_cons, List.mem_map]
-  exact ⟨⟨r, hr, Or.inl rfl⟩, ⟨r, hr, Or.inr ⟨l, hl, rfl⟩⟩⟩
-
-/-- A path starts with an edge from its first node. -/
-theorem path_start {edges : List (String × String)} {a b : String} (h : Finiteness.Path edges a b) :
-    ∃ c, (a, c) ∈ edges := by
-  induction h with
-  | edge he => exact ⟨_, he⟩
-  | step _ _ ih => exact ih
-
-/-- Where no rule derives a fact type a rule denies, the rules' negation is stratified as the paper's reachability
-query over their dependency graph decides it: no negative edge lies on a cycle (Finiteness.stratifiedB_iff), since a
-denied fact type is no rule's head and so no path leads back from it. -/
-theorem deniedFixed_stratified (R : List Join.JRule) (h : Join.DeniedFixed R) :
-    Finiteness.stratifiedB (depNodes R) (depEdges R) (negEdges R) = true := by
-  rw [Finiteness.stratifiedB_iff _ _ _ (depEdges_closed R)]
-  intro e he
-  simp only [negEdges, List.mem_flatMap, List.mem_map, List.mem_filter] at he
-  obtain ⟨r, hr, l, ⟨hl, hn⟩, rfl⟩ := he
-  refine ⟨fun heq => h r hr l hl hn r hr heq, fun hp => ?_⟩
-  obtain ⟨c, hc⟩ := path_start hp
-  simp only [depEdges, List.mem_flatMap, List.mem_map, Prod.mk.injEq] at hc
-  obtain ⟨r', hr', l', _, he1, _⟩ := hc
-  exact h r hr l hl hn r' hr' he1
-
-/-- A stratified rule set the denial condition refuses: B(x, y) if A(x, y), and C(x, y) if A(x, y) and it is not true
-that B(x, y). C's rule denies the fact type B's derives, a stratum below it. -/
-def stratifiedRefused : List Join.JRule :=
+/-- A stratified rule set of two strata: B(x, y) if A(x, y), and C(x, y) if A(x, y) and it is not true that B(x, y).
+C's rule denies the fact type B's derives, a stratum below it. -/
+def twoStrata : List Join.JRule :=
   [{ head := "B", out := [.var 0, .var 1], legs := [{ ft := "A", args := [.var 0, .var 1] }] },
    { head := "C", out := [.var 0, .var 1],
      legs := [{ ft := "A", args := [.var 0, .var 1] }, { ft := "B", args := [.var 0, .var 1], neg := true }] }]
 
-/-- The converse fails: the rule set is stratified and fails the denial condition, and closing every rule at once over
-A(1, 2) derives C(1, 2) in the round that derives B(1, 2), where the stratified model holds B(1, 2) and no C(1, 2). -/
-example : Finiteness.stratifiedB (depNodes stratifiedRefused) (depEdges stratifiedRefused)
-      (negEdges stratifiedRefused) = true ∧ Join.deniedFixedB stratifiedRefused = false ∧
-    ("B", ["1", "2"]) ∈ closeSpec stratifiedRefused [("A", ["1", "2"])] ∧
-    ("C", ["1", "2"]) ∈ closeSpec stratifiedRefused [("A", ["1", "2"])] := by
+/-- The one-stratum condition is stricter than stratification: the rule set is stratified and fails it, and closing
+every rule at once over A(1, 2) derives C(1, 2) in the round that derives B(1, 2), where closing the strata in order, as
+create does, holds B(1, 2) and no C(1, 2). -/
+example : stratB twoStrata = true ∧ Join.deniedFixedB twoStrata = false ∧
+    ("B", ["1", "2"]) ∈ closeSpec twoStrata [("A", ["1", "2"])] ∧
+    ("C", ["1", "2"]) ∈ closeSpec twoStrata [("A", ["1", "2"])] ∧
+    ("B", ["1", "2"]) ∈ stratSpec twoStrata [("A", ["1", "2"])] ∧
+    ("C", ["1", "2"]) ∉ stratSpec twoStrata [("A", ["1", "2"])] := by
   decide
 
 end Core

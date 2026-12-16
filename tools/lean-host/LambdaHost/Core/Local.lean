@@ -1,9 +1,11 @@
 import LambdaHost.Core.DedupRuns
 /-
 A WRITE IS CHECKED WHERE IT LANDS. create over a committed population P and an input I closes the entered facts of
-P ++ I and validates the closure; where P is the closure of its own entered facts, as create commits it, and I holds no
-fact of a fact type a rule derives or denies, that is closing P ++ I (close_entered). A store answers such a write by
-reading only the fact types the write can reach, and this module says which those are and that reading them is enough.
+P ++ I stratum by stratum and validates their stratified model; where no rule derives a fact type a rule denies, the
+rules are one stratum and that model is the closure (stratSpec_fixed), and where P is the closure of its own entered
+facts, as create commits it, and I holds no fact of a fact type a rule derives or denies, it is closing P ++ I
+(close_entered). A store answers such a write by reading only the fact types the write can reach, and this module says
+which those are and that reading them is enough, of rules in one stratum.
 
 A write changes the fact types its input asserts and the heads of the rules that say one of them, and so on (Ch, closed
 under the rules: ChClosed). A host reads the loaded fact types Rd: the changed ones, every leg of a rule that says a
@@ -728,10 +730,11 @@ theorem create_local {S : CSchema} {P I : List Fact} (hf : Join.DeniedFixed S.ru
 
 A store answers a write in two calls. readsF over the input answers the fact types to load (rdU of the input's fact
 types, from the table the schema compiles to); the store loads its facts of those, P'; createLV over ⟨P', I⟩ closes
-P' ++ I by lambda's WHILE and decides, of each constraint, only those whose touch set meets the input's fact types
-(guardedF), answering the closure and T where they all hold and P' and F otherwise. Both are proved under lambda's mu
-(reads_mu, createL_mu), and createL_store says what the two answer of a store P that is closed and validates: T exactly
-where create over all of P answers T, and a closure that is P's beside it. -/
+P' ++ I stratum by stratum, each by lambda's WHILE, and decides, of each constraint, only those whose touch set meets
+the input's fact types (guardedF), answering the stratified model and T where they all hold and P' and F otherwise. Both
+are proved under lambda's mu (reads_mu, createL_mu), and createL_store says what the two answer, of rules in one
+stratum, of a store P that is closed and validates: T exactly where create over all of P answers T, and a closure that
+is P's beside it. -/
 
 /-- A list of fact types as atoms. -/
 def atoms (fs : List String) : Obj := .q (fs.map .a)
@@ -858,17 +861,17 @@ theorem commitL_correct (S : CSchema) (hS : WF S) (C P' I : List Fact) (h : BinO
     rw [evF_cond_T _ _ _ _ hv]
     simp [evF_pair, evF_sel, evF_const]
 
-/-- The local create over ⟨loaded facts, input⟩: the loaded facts with the input closed by lambda's WHILE, then the
-guarded commit. -/
+/-- The local create over ⟨loaded facts, input⟩: the loaded facts with the input closed stratum by stratum, each by
+lambda's WHILE, then the guarded commit. -/
 def createLV (S : CSchema) : V :=
   form "COMP" [(commitLF S).toV,
-    form "CONS" [form "COMP" [closeV S.rules, joinF.toV], (Form.sel 1).toV, (Form.sel 2).toV]]
+    form "CONS" [form "COMP" [closeStrataV (strata S.rules), joinF.toV], (Form.sel 1).toV, (Form.sel 2).toV]]
 
 def createLVLambda (S : CSchema) : String := vLambda (createLV S)
 
 /-- What it answers. -/
 def createLGSpec (S : CSchema) (P' I : List Fact) : Obj :=
-  let C := closeSpec S.rules (P' ++ I)
+  let C := stratSpec S.rules (P' ++ I)
   if validOn S (guardOf S I) C then .q [popObj C, T] else .q [popObj P', F]
 
 theorem guardedF_fits (ts : List String) (v : Form) (C I : List Fact) (hv : Fits v (popObj C)) :
@@ -1004,14 +1007,14 @@ theorem reads_mu (S : CSchema) (I : List Fact) :
     Den defs reg (readsF S).toV (popObj I).toV = some (atoms (rdU S (I.map (·.1)))).toV :=
   bridge_pure hd _ (readsF_noDedup S) _ _ (readsF_correct S I)
 
-/-- The local create under the mu: lambda's evaluator, running createLV, answers the local closure and T where the
-guarded constraints hold and the loaded facts and F otherwise, wherever theta:dedup answers as the core's dedup does and
-each fact type a uniqueness constraint spans holds fewer than 2^63 - 1 facts of the local closure. -/
+/-- The local create under the mu: lambda's evaluator, running createLV, answers the local stratified model and T where
+the guarded constraints hold and the loaded facts and F otherwise, wherever theta:dedup answers as the core's dedup does
+and each fact type a uniqueness constraint spans holds fewer than 2^63 - 1 facts of that model. -/
 theorem createL_mu (hdd : DedupSpec defs reg) (S : CSchema) (hS : WF S) (P' I : List Fact)
-    (h : BinOn S.binFTs (P' ++ I)) (hR : VerdictsFit S (closeSpec S.rules (P' ++ I))) :
+    (h : BinOn S.binFTs (P' ++ I)) (hR : VerdictsFit S (stratSpec S.rules (P' ++ I))) :
     Den defs reg (createLV S) (Obj.q [popObj P', popObj I]).toV = some (createLGSpec S P' I).toV := by
   have hb := hd.base
-  have hC := closeV_den (reg := reg) hd S.rules _ (P' ++ I) (close_closed S.rules (P' ++ I))
+  have hC := closeStrataV_den (reg := reg) hd (strata S.rules) (P' ++ I)
   rw [createLV, Den_comp defs reg hb.comp, compL, compL, compL]
   simp only [Option.bind_eq_bind, Option.bind_some]
   rw [Den_cons reg hb]
@@ -1023,11 +1026,11 @@ theorem createL_mu (hdd : DedupSpec defs reg) (S : CSchema) (hS : WF S) (P' I : 
   rw [hC, bridge_pure hd (.sel 1) rfl _ (popObj P') (by rw [evF_sel]; rfl),
     bridge_pure hd (.sel 2) rfl _ (popObj I) (by rw [evF_sel]; rfl)]
   simp only [Option.bind_some, Option.map_some]
-  have hq : V.q #[(popObj (closeSpec S.rules (P' ++ I))).toV, (popObj P').toV, (popObj I).toV] =
-      (Obj.q [popObj (closeSpec S.rules (P' ++ I)), popObj P', popObj I]).toV := by simp [Obj.toV, Obj.toVL]
-  rw [show closeN S.rules (rounds S.rules (P' ++ I)) (P' ++ I) = closeSpec S.rules (P' ++ I) from rfl, hq,
+  have hq : V.q #[(popObj (stratSpec S.rules (P' ++ I))).toV, (popObj P').toV, (popObj I).toV] =
+      (Obj.q [popObj (stratSpec S.rules (P' ++ I)), popObj P', popObj I]).toV := by simp [Obj.toV, Obj.toVL]
+  rw [show closeStrata (strata S.rules) (P' ++ I) = stratSpec S.rules (P' ++ I) from rfl, hq,
     bridge hd (commitLF S) (fun _ => hdd) _ _ (commitL_fits S _ P' I hR)
-      (commitL_correct S hS (closeSpec S.rules (P' ++ I)) P' I (closeN_binOn S.rules hS.2 _ _ h))]
+      (commitL_correct S hS (stratSpec S.rules (P' ++ I)) P' I (stratSpec_binOn S.rules hS.2 _ h))]
   rfl
 
 end mu
@@ -1051,33 +1054,37 @@ theorem createL_store {S : CSchema} {P P' I : List Fact} (hf : Join.DeniedFixed 
 under the rules that validates, and any P' with the facts of P of the fact types readsF names for an input I (in any
 order, with repeats): lambda's evaluator answers readsF and the local create (createLV over ⟨P', I⟩) as their
 specifications say, wherever the facts of each fact type the mandatory constraints read are pairs in P' and I and
-VerdictsFit holds of the local closure; and the local create answers T exactly where closing all of P and I validates,
-with a closure that, beside P, has the same facts as the whole closure. Where P is the closure of its entered facts, as
-create commits it, and I holds no fact of a fact type a rule derives or denies, the same holds of create's closure, that
-of the entered facts of P and I (close_entered). So a host answers such a write by loading the facts of the fact types
-readsF names, not the store; a write of a fact type a rule derives or denies is answered by create over the store. -/
+VerdictsFit holds of the local stratified model. Where no rule derives a fact type a rule denies, so the rules are one
+stratum, the local create answers T exactly where closing all of P and I validates, with a closure that, beside P, has
+the same facts as the whole closure; and where P is the closure of its entered facts, as create commits it, and I holds
+no fact of a fact type a rule derives or denies, the same holds of create's closure, that of the entered facts of P and
+I (close_entered). So a host answers such a write by loading the facts of the fact types readsF names, not the store; a
+write of a fact type a rule derives or denies, or to a schema of more than one stratum, is answered by create over the
+store. -/
 def LocalWrite (reg : Reg) (S : CSchema) : Prop :=
   (∀ r ∈ S.rules, ∃ l ∈ r.legs, l.neg = false) →
   ∀ (P P' I : List Fact), Sub (stepSpec S.rules P) P → validSpec S P = true →
     Same P' (restrict (rdU S (I.map (·.1))) P) → BinOn S.binFTs (P' ++ I) →
-    VerdictsFit S (closeSpec S.rules (P' ++ I)) →
+    VerdictsFit S (stratSpec S.rules (P' ++ I)) →
       Den dedupTable reg (readsF S).toV (popObj I).toV = some (atoms (rdU S (I.map (·.1)))).toV ∧
       Den dedupTable reg (createLV S) (Obj.q [popObj P', popObj I]).toV = some (createLGSpec S P' I).toV ∧
-      validSpec S (closeSpec S.rules (P ++ I)) = validOn S (guardOf S I) (closeSpec S.rules (P' ++ I)) ∧
-      Same (closeSpec S.rules (P ++ I)) (P ++ closeSpec S.rules (P' ++ I)) ∧
-      (Sub P (closeSpec S.rules (entered S.rules P)) → (∀ x ∈ I, ∀ r ∈ S.rules, r.head ≠ x.1) →
-        (∀ x ∈ I, ∀ r ∈ S.rules, ∀ l ∈ r.legs, l.neg = true → l.ft ≠ x.1) →
-        validSpec S (closeSpec S.rules (entered S.rules (P ++ I))) =
-          validOn S (guardOf S I) (closeSpec S.rules (P' ++ I)) ∧
-        Same (closeSpec S.rules (entered S.rules (P ++ I))) (P ++ closeSpec S.rules (P' ++ I)))
+      (Join.DeniedFixed S.rules →
+        validSpec S (stratSpec S.rules (P ++ I)) = validOn S (guardOf S I) (stratSpec S.rules (P' ++ I)) ∧
+        Same (stratSpec S.rules (P ++ I)) (P ++ stratSpec S.rules (P' ++ I)) ∧
+        (Sub P (stratSpec S.rules (entered S.rules P)) → (∀ x ∈ I, ∀ r ∈ S.rules, r.head ≠ x.1) →
+          (∀ x ∈ I, ∀ r ∈ S.rules, ∀ l ∈ r.legs, l.neg = true → l.ft ≠ x.1) →
+          validSpec S (stratSpec S.rules (entered S.rules (P ++ I))) =
+            validOn S (guardOf S I) (stratSpec S.rules (P' ++ I)) ∧
+          Same (stratSpec S.rules (entered S.rules (P ++ I))) (P ++ stratSpec S.rules (P' ++ I))))
 
-theorem localWrite (reg : Reg) (S : CSchema) (hS : WF S) (hf : Join.DeniedFixed S.rules) : LocalWrite reg S :=
+theorem localWrite (reg : Reg) (S : CSchema) (hS : WF S) : LocalWrite reg S :=
   fun hs P P' I hc hP hL h hR =>
-    have hl := createL_store hf hs hc hP hL
     ⟨reads_mu dedupTable_defs.toCoreDefs S I,
-      createL_mu dedupTable_defs.toCoreDefs (dedupSpec dedupTable_defs) S hS P' I h hR, hl.1, hl.2,
-      fun hE hIh hId =>
-        have he := close_entered hf hE hIh hId
-        ⟨(validSpec_same S he).trans hl.1, fun x => (he x).trans (hl.2 x)⟩⟩
+      createL_mu dedupTable_defs.toCoreDefs (dedupSpec dedupTable_defs) S hS P' I h hR, fun hf => by
+        simp only [stratSpec_fixed hf]
+        have hl := createL_store hf hs hc hP hL
+        exact ⟨hl.1, hl.2, fun hE hIh hId =>
+          have he := close_entered hf hE hIh hId
+          ⟨(validSpec_same S he).trans hl.1, fun x => (he x).trans (hl.2 x)⟩⟩⟩
 
 end Core

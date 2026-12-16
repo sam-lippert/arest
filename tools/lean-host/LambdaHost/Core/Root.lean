@@ -14,17 +14,17 @@ consequent or a comparison reads (JoinsWF), and no rule of it derives a fact typ
 which closing every rule at once gives Lemma 1's stratified least model (Core.Hypotheses decides it by a restriction
 over the population); it is refused otherwise: a fact the reading would drop, merge or misread (a span with no
 constraint, two constraints under one name, a position that is no numeral) is a refusal, not a different schema, and so
-is a test a variable of whose consequent or comparisons no said leg binds, and a schema whose rules deny a fact type a
-rule derives, stratified or not. A join's legs are facts in no order: its said legs are read first, then its denied ones
-(Join.saidFirst), the order in which a denied leg reads what the said legs bind, and a test answers the same bindings
-whatever the order of its said legs and of its denied legs (Core.Families: derive_perm). Every well-formed schema whose
-joins list their said legs first, whose tests' said legs bind what they read, and whose rules derive no fact type a rule
-denies is read back from its own description (readC?_describeC).
+is a test a variable of whose consequent or comparisons no said leg binds, and a schema whose rules are not stratified,
+some rule denying a fact type it depends on (Core.Strata: stratB). A join's legs are facts in no order: its said legs
+are read first, then its denied ones (Join.saidFirst), the order in which a denied leg reads what the said legs bind,
+and a test answers the same bindings whatever the order of its said legs and of its denied legs (Core.Families:
+derive_perm). Every well-formed schema whose joins list their said legs first, whose tests' said legs bind what they
+read, and whose rules are stratified is read back from its own description (readC?_describeC).
 
-The app is what an accepted schema population compiles to (its create is createWV of what was read, closing by lambda's
-WHILE), as lambda objects run by lambda's own mu over lambda/base's definitions: nothing of it is given but facts, since
-its schema is read off them and its command is compiled from what was read. What that app is, the paper's results, is
-stated and proved in Core.App.
+The app is what an accepted schema population compiles to (its create is createWV of what was read, closing each
+stratum by lambda's WHILE), as lambda objects run by lambda's own mu over lambda/base's definitions: nothing of it is
+given but facts, since its schema is read off them and its command is compiled from what was read. What that app is, the
+paper's results, is stated and proved in Core.App.
 
 Each element of the schema is named by its index among its kind, written as a numeral (Nat.repr), and every fact about
 it leads with that name, except a literal fact, which leads with its fact type (litFacts); positions are numerals too. A
@@ -150,9 +150,6 @@ def readC (P : List Fact) : CSchema where
 /-! ## Reading back what was described -/
 
 /-- A fact type's facts in two populations appended: the first's, then the second's. -/
-theorem ofType_append (P Q : List Fact) (ft : String) : ofType (P ++ Q) ft = ofType P ft ++ ofType Q ft := by
-  simp [ofType, List.filter_append]
-
 private theorem ofType_flatMap {α : Type} (L : List α) (g : α → List Fact) (ft : String) :
     ofType (L.flatMap g) ft = L.flatMap fun a => ofType (g a) ft := by
   induction L with
@@ -406,17 +403,16 @@ def describes (S : CSchema) (Q : List Fact) : Bool :=
   Q.all (fun f => metaFTs.contains f.1) && metaFTs.all fun ft => (ofType Q ft).isPerm (ofType (describeC S) ft)
 
 /-- A schema population read: the schema read off it, where the population holds that schema's description, the schema
-is well formed, its tests' said legs bind what they read (JoinsWF), and no rule of it derives a fact type a rule of it
-denies; nothing otherwise. -/
+is well formed, its tests' said legs bind what they read (JoinsWF), and its rules are stratified; nothing otherwise. -/
 def readC? (Q : List Fact) : Option CSchema :=
   if describes (readC Q) Q = true ∧ wfB (readC Q) = true ∧ joinsWFB (readC Q) = true ∧
-      Join.deniedFixedB (readC Q).rules = true then
+      stratB (readC Q).rules = true then
     some (readC Q)
   else none
 
 /-- Of what readC? accepts as S: the population holds facts of the metaschema's fact types only, each holding what S's
-description holds, and S is well formed (that its joins are as JoinsWF asks is readC?_joins, and that its rules deny no
-fact type a rule derives readC?_fixed). -/
+description holds, and S is well formed (that its joins are as JoinsWF asks is readC?_joins, and that its rules are
+stratified readC?_strat). -/
 theorem readC?_sound {Q : List Fact} {S : CSchema} (h : readC? Q = some S) :
     (∀ f ∈ Q, f.1 ∈ metaFTs) ∧ (∀ ft ∈ metaFTs, (ofType Q ft).Perm (ofType (describeC S) ft)) ∧ WF S := by
   unfold readC? at h
@@ -427,12 +423,12 @@ theorem readC?_sound {Q : List Fact} {S : CSchema} (h : readC? Q = some S) :
     exact ⟨hd.1, hd.2, (wfB_iff _).mp hw⟩
   · cases h
 
-/-- No rule of an accepted schema derives a fact type a rule of it denies. -/
-theorem readC?_fixed {Q : List Fact} {S : CSchema} (h : readC? Q = some S) : Join.DeniedFixed S.rules := by
+/-- An accepted schema's rules are stratified. -/
+theorem readC?_strat {Q : List Fact} {S : CSchema} (h : readC? Q = some S) : stratB S.rules = true := by
   unfold readC? at h
   split at h
   · rename_i hc; injection h with h; subst h
-    exact (Join.deniedFixedB_iff _).mp hc.2.2.2
+    exact hc.2.2.2
   · cases h
 
 /-- Every rule and membership test of an accepted schema lists its said legs first, and each test's said legs bind every
@@ -455,14 +451,14 @@ theorem describeC_metaFTs (S : CSchema) : ∀ f ∈ describeC S, f.1 ∈ metaFTs
     simp_all
 
 /-- Every well-formed schema whose joins list their said legs first, whose tests' said legs bind what they read, and
-whose rules derive no fact type a rule denies is read back from its own description. -/
-theorem readC?_describeC (S : CSchema) (hS : WF S) (hJ : JoinsWF S) (hF : Join.DeniedFixed S.rules) :
+whose rules are stratified is read back from its own description. -/
+theorem readC?_describeC (S : CSchema) (hS : WF S) (hJ : JoinsWF S) (hF : stratB S.rules = true) :
     readC? (describeC S) = some S := by
   have hd : describes S (describeC S) = true := by
     simp only [describes, Bool.and_eq_true, List.all_eq_true, List.contains_iff_mem, List.isPerm_iff]
     exact ⟨describeC_metaFTs S, fun _ _ => List.Perm.refl _⟩
   unfold readC?
   simp only [readC_describeC S hJ, hd, (wfB_iff S).mpr hS, (joinsWFB_iff S).mpr hJ,
-    (Join.deniedFixedB_iff _).mpr hF, and_self, ↓reduceIte]
+    hF, and_self, ↓reduceIte]
 
 end Core
