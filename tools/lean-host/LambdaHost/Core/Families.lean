@@ -13,8 +13,8 @@ hold and every player of the roles it names, a key of one value (mem_keysCounted
 source counts zero, and roles are named only for a count whose source keys are single positions. A uniqueness constraint
 is the count of at most one over the keys its fact type's facts hold, offended at the key of each pair of facts the
 development's check of it answers, and a mandatory constraint the count of at least one over the players of the roles
-its noun plays, offended at each player the check answers (ucs_viol, mcs_viol); a frequency is written as the count
-between its bounds.
+its noun plays, offended at each player the check answers (ucs_viol, mcs_viol), though no fact files the player as one
+of the noun's instances (mandatory_over_players); a frequency is written as the count between its bounds.
 
 A membership test is a join whose bindings offend (Core.JoinCore's JRule, its consequent the binding reported): the
 target population is one of its legs, denied for a subset (a binding offends where the target does not hold its
@@ -304,6 +304,16 @@ theorem mcs_viol (P : List Fact) (m : List (String × Nat) × String × Nat) (k 
   · rintro ⟨x, rfl, hx⟩
     obtain ⟨⟨r, hr, v, hv, hvx⟩, hn⟩ := (mem_mc x).mp hx
     exact ⟨.inr ⟨r, hr, v, x, hv, hvx, rfl⟩, fun ⟨h1, _⟩ => hn ((pos x).mp h1)⟩
+
+/-- A mandatory is judged over the players of its noun's roles, filed as instances or not: p1 plays a role of Person,
+and no fact files it as a Person, so the mandatory that each Person was born in some Country is offended at p1. -/
+theorem mandatory_over_players (k : List String) :
+    k ∈ countViol [("Person has Name", ["p1", "Ann"])]
+      (mcCount ([("Person has Name", 0)], "Person was born in Country", 0)) ↔ k = ["p1"] := by
+  have h : mcSpec [("Person has Name", ["p1", "Ann"])] [("Person has Name", 0)] "Person was born in Country" 0 =
+      ["p1"] := by decide
+  rw [mcs_viol]
+  simp [h]
 
 /-! ## Membership tests -/
 

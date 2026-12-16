@@ -129,10 +129,11 @@ theorem on generated controls (HATEOAS):
     gives at a role the entity's types play, which is the uniqueness the app validates; a relational control has no
     command in Admissibility, so its admissibility is Definition 8 (ii)'s condition as stated (Theorem 2, for the
     relational controls, RelationalControls). So a control map written apart from the model that offers exactly the
-    admissible controls repeats them (Corollary 2, ControlMapNonredundant, and over both kinds RelationalControls). No
-    form of the app computes these controls, so the representation its forms emit does not carry them; the engine's
-    links offer the transition controls (main:links_for), as Core.Controls models them, and that the engine's
-    definitions answer as the model does is not proved.
+    admissible controls repeats them (Corollary 2, ControlMapNonredundant, and over both kinds RelationalControls). A
+    caller an operation's grant names is offered its transitions though the caller may not read, and a screen offers
+    that caller nothing (GrantedLinks). No form of the app computes these controls, so the representation its forms emit
+    does not carry them; the engine's links offer the transition controls (main:links_for), as Core.Controls models
+    them, and that the engine's definitions answer as the model does is not proved.
 Table 1 (Symbolic execution of the declaration, SymbolicExecution) is the paper's declaration run as an app: the schema
 written for it is read back off its description as facts, the app's create commits each command's facts in turn and the
 write stores their moves, and after each, the status and the transition controls read off the population the write
@@ -278,12 +279,12 @@ What is stated here of a result is not always all of it:
   Corollary 3 is stated of the readings, whose nouns name the entity types the ranking orders, and of a uniqueness said
     in any of a fact type's readings, the one it is declared in or an alternate, on the role that reading's first role
     is, whose noun is the reading's first (Core.Readings). The views the ranking generates, HATEOAS's, are not stated.
-  Definition 1's system function is stated as Backus's (Core.AST): a state of cells, the transition rule, RESET and
-    DEFS (SystemRules), and the app's program a cell of the state, SYSTEM, whose step on an input typed on the state's
-    fact types is create at FILE, the output create's verdict, and on any other input the error (ASTSystem). REST
-    operations as its applications (eq:sys), its routing of an operation to the entity addressed, and the schema's
-    constraints and rules as facts of the state are not stated: they are the program's parameter, the fact types alone
-    a cell of the state.
+  Definition 1's system function is stated as Backus's (Core.AST): a state of cells, read and written by his list
+    functions, the transition rule, RESET and DEFS (SystemRules), and the app's program a cell of the state, SYSTEM,
+    whose step on an input typed on the state's fact types is create at FILE, the output create's verdict, and on any
+    other input the error (ASTSystem). REST operations as its applications (eq:sys), its routing of an operation to the
+    entity addressed, and the schema's constraints and rules as facts of the state are not stated: they are the
+    program's parameter, the fact types alone a cell of the state.
   Lemma 1 is stated of the rules the core compiles, each comparing values, introducing none and deriving facts of its
     consequent's arity, stratified (DerivationFinite). Of a schema with aggregates, the model is stated above the
     population, left as it is by a round of the rules and holding each aggregate's facts over it, not least among such
@@ -921,19 +922,21 @@ count is, summed over the count's source role sequences, the number of distinct 
 (Core.mem_keysCounted), and its violations are the keys whose count lies outside its bounds (Core.mem_countViol). A
 uniqueness constraint is the count of at most one over the keys its fact type's facts hold, offended at the key of each
 pair of facts the app's check of it answers, and a mandatory constraint the count of at least one over the players of
-the roles its noun plays, offended at each player the check answers (Core.ucs_viol, Core.mcs_viol). A membership test's
-violations, over the population beside the literal relations the schema states, are the bindings of its join, its
-said legs first and every variable of its consequent and comparisons occurring in a said one: those under which its said
-legs are facts, no assignment agreeing on their variables makes a denied leg a fact, and its comparisons hold
+the roles its noun plays, offended at each player the check answers (Core.ucs_viol, Core.mcs_viol), though no fact files
+the player as one of the noun's instances: where p1 plays a role of Person that no fact files it under, the mandatory
+that each Person was born in some Country is offended at p1 (Core.mandatory_over_players). A membership test's
+violations, over the population beside the literal relations the schema states, are the bindings of its join, its said
+legs first and every variable of its consequent and comparisons occurring in a said one: those under which its said legs
+are facts, no assignment agreeing on their variables makes a denied leg a fact, and its comparisons hold
 (Core.mem_denialViol). The test of a target and the test of the opposite polarity together leave exactly the source's
-bindings (Core.polarity_split), as a subset and an exclusion do. An external uniqueness is the count of at most one
-over the rows of its join, each the object it joins and the values it joins it to, keyed by those values. The app's
+bindings (Core.polarity_split), as a subset and an exclusion do. An external uniqueness is the count of at most one over
+the rows of its join, each the object it joins and the values it joins it to, keyed by those values. The app's
 validation is the two families': no count is offended, an external uniqueness's over its join's rows, and no membership
 test's join answers a binding over the population beside the schema's literal relations (Core.validSpec_families,
-Core.withLits). Every test of a schema whose joins are as a reader reads them (JoinsWF), so of
-every schema a population is accepted as or admission admits, lists its said legs first and binds in them every variable
-it reads (Core.joinsWF_saidFirst), and a said-first test answers the same bindings whatever the order of its said legs
-and of its denied legs (Core.derive_perm). -/
+Core.withLits). Every test of a schema whose joins are as a reader reads them (JoinsWF), so of every schema a population
+is accepted as or admission admits, lists its said legs first and binds in them every variable it reads
+(Core.joinsWF_saidFirst), and a said-first test answers the same bindings whatever the order of its said legs and of its
+denied legs (Core.derive_perm). -/
 def ConstraintFamilies : Prop :=
   (∀ (ks : List Nat) (v : List String), keyAt ks v = ks.mapM fun k => v[k]?) ∧
   (∀ (P : List Fact) (src : List (String × List Nat)) (k : List String),
@@ -952,6 +955,8 @@ def ConstraintFamilies : Prop :=
     k ∈ countViol P (ucCount u) ↔ ∃ x y, (x, y) ∈ ucSpec P u.1 u.2 ∧ keyAt u.2 x = some k) ∧
   (∀ (P : List Fact) (m : List (String × Nat) × String × Nat) (k : List String),
     k ∈ countViol P (mcCount m) ↔ ∃ x, k = [x] ∧ x ∈ mcSpec P m.1 m.2.1 m.2.2) ∧
+  (∀ k : List String, k ∈ countViol [("Person has Name", ["p1", "Ann"])]
+    (mcCount ([("Person has Name", 0)], "Person was born in Country", 0)) ↔ k = ["p1"]) ∧
   (∀ (S : CSchema) (P : List Fact),
     validSpec S P = (((S.ucs.map ucCount ++ S.mcs.map mcCount).all fun c => (countViol P c).isEmpty) &&
       (S.tests.all fun q => (denialViol P S.lits q).isEmpty) &&
@@ -1677,15 +1682,17 @@ theorem deonticWarns (reg : Reg) : DeonticWarns reg := fun objs =>
     (deonticOf_rules_lits objs).1, (deonticOf_rules_lits objs).2, deonticOf_WF objs, deonticOf_joins objs,
     deonticOfFast_eq objs, fun P h => warn_mu reg (deonticOf objs) (deonticOf_WF objs) P h⟩
 
-/-- Backus's system, section 14 (Core.AST), whatever the definitions a state holds. A step takes an input other than
-a RESET as 14.3.1 says, where the mu's meaning of SYSTEM:x under D is a pair <o, d>, the output o and the next state d,
+/-- Backus's system, section 14 (Core.AST), whatever the definitions a state holds. A step takes an input other than a
+RESET as 14.3.1 says, where the mu's meaning of SYSTEM:x under D is a pair <o, d>, the output o and the next state d,
 and where it is anything else, the error output and D as it was; the runner's step at any fuel, where it answers a pair,
 answers the system's. <RESET, y> is a normal input y where SYSTEM is defined and puts y first in D where it is not
 (14.3.2), and where SYSTEM is not defined, <RESET, <CELL, SYSTEM, s>> defines it: the next state's SYSTEM cell holds s
 and SYSTEM:x means s:x there, while an ordinary input, where no registration of the host's is named SYSTEM, means ⊥, so
 the output is the error and the state is as it was. The runner at a fuel at which SYSTEM:x answers nothing answers the
 error output and D as it was. DEFS answers D where no cell of D is so named (14.3.3); none of the mu's primitives is
-named SYSTEM or DEFS, so each is resolved through the state. -/
+named SYSTEM or DEFS, so each is resolved through the state. The cells are read and written by Backus's list functions:
+↑n after ↓n of x is x, and after purge n nothing, while ↑m of another name is as it was after ↓n, pop n and purge n
+(AST.fetch_store, AST.fetch_store_ne, AST.fetch_pop, AST.fetch_purge, AST.fetch_purge_ne). -/
 def SystemRules (reg : Reg) : Prop :=
   (∀ D x, AST.resetOf? x = none → AST.step reg D x = AST.transit reg D x) ∧
   (∀ D x o d, AST.sysAt reg D x = some (.q #[o, d]) → AST.transit reg D x = (o, d)) ∧
@@ -1701,6 +1708,9 @@ def SystemRules (reg : Reg) : Prop :=
   (∀ D x, AST.sysDefined D = false → reg "SYSTEM" = none → AST.resetOf? x = none →
     AST.step reg D x = (AST.errorOut, D)) ∧
   (∀ n D x, AST.sysAtFuel reg n D x = none → AST.transitAt reg n D x = (AST.errorOut, D)) ∧
+  (∀ (m n : String) (x : V) (D : List V), AST.fetch n (AST.store n x D) = some x ∧
+    (m ≠ n → AST.fetch m (AST.store n x D) = AST.fetch m D) ∧ (m ≠ n → AST.fetch m (AST.pop n D) = AST.fetch m D) ∧
+    AST.fetch n (AST.purge n D) = none ∧ (m ≠ n → AST.fetch m (AST.purge n D) = AST.fetch m D)) ∧
   (∀ x, Mu.prim "SYSTEM" x = none ∧ Mu.prim "DEFS" x = none) ∧
   ∀ D x, AST.fetch "DEFS" (AST.cellsIn D) = none →
     Den (AST.defsAt D) (AST.withDefs D reg) (.s "DEFS") x = some D
@@ -1710,6 +1720,8 @@ theorem systemRules (reg : Reg) : SystemRules reg :=
     fun _ _ _ _ h => AST.transitAt_le h, fun _ y h => AST.step_reset_defined h y,
     fun _ y h => AST.step_reset_undefined h y, fun _ s h => AST.reset_defines h s,
     fun _ _ hs hr hx => AST.step_undefined hs hr hx, fun _ _ _ h => AST.transitAt_out h,
+    fun _ n x D => ⟨AST.fetch_store n x D, fun h => AST.fetch_store_ne h x D, fun h => AST.fetch_pop h D,
+      AST.fetch_purge n D, fun h => AST.fetch_purge_ne h D⟩,
     fun x => ⟨AST.prim_system x, AST.prim_defs x⟩, fun _ x h => AST.Den_defs h x⟩
 
 /-- Backus's algebra of programs holds of every app's program. Over the definitions the state of a running app holds,
@@ -1726,14 +1738,14 @@ each is below the other (Equiv.below). Its one mechanism is the paper's eq. (1),
 defined atom means that atom's meaning at the pair of the form and the operand (Den_meta). What the identities assume of
 CONS, CONST and BU is what lambda/base defines, read from its file (AlgebraLambda: cons_is_lambdas, const_is_lambdas,
 bu_is_lambdas, table_base), and lambda's own definitions are transformed by them as Backus transforms his examples:
-fp:swap, which lambda/base writes [2, 1] (swap_is_lambdas), twice is [1, 2] (swap_swap_table), and compile:path joins
-the texts of a nested sequence with "/" (compile_path_example_table); in steps of the mu fp:swap takes 11 on a pair and
-wherever it answers (swap_steps, swap_steps_const), and compile:path 21 + 7·n on texts n singletons down
-(compile_path_steps). The mu's steps compose over the combining forms: apply-to-all over n members, each taking at most
-M, takes at most 1 + n·M (Steps.alpha_steps_le); a condition at most 1 + p's + M, where M bounds both branches
-(Steps.cond_steps_le); insert over n members at most 1 + (n - 1)·M (Steps.insert_steps_le); and a while loop whose body
-lowers a measure μ answers in at most 1 + (μ x + 1)·P + μ x·G, its tests taking at most P and its bodies G
-(Steps.while_steps_le). -/
+fp:swap, which lambda/base writes [2, 1] (swap_is_lambdas), twice is [1, 2] (swap_swap_table) and so, wherever its
+definition is lambda's, the identity on a pair (swap_swap_pair), and compile:path joins the texts of a nested sequence
+with "/" (compile_path_example_table); in steps of the mu fp:swap takes 11 on a pair and wherever it answers
+(swap_steps, swap_steps_const), and compile:path 21 + 7·n on texts n singletons down (compile_path_steps). The mu's
+steps compose over the combining forms: apply-to-all over n members, each taking at most M, takes at most 1 + n·M
+(Steps.alpha_steps_le); a condition at most 1 + p's + M, where M bounds both branches (Steps.cond_steps_le); insert over
+n members at most 1 + (n - 1)·M (Steps.insert_steps_le); and a while loop whose body lowers a measure μ answers in at
+most 1 + (μ x + 1)·P + μ x·G, its tests taking at most P and its bodies G (Steps.while_steps_le). -/
 def ProgramsAlgebra (reg : Reg) : Prop :=
   (∀ (S : CSchema) (fts : List FactType) (l : List V), AST.Runs S fts l → AlgebraHolds (AST.defsOf l) reg) ∧
   (∀ (defs : Defs) (h : String) (args : List V) (x : V), defs.contains h = true →
@@ -1753,6 +1765,7 @@ def ProgramsAlgebra (reg : Reg) : Prop :=
   Equiv AlgebraLambda.table reg (.q #[.s "COMP", .s "fp:swap", .s "fp:swap"]) (.q #[.s "CONS", .n 1, .n 2]) ∧
   Den AlgebraLambda.table reg (.s "compile:path") (.q #[.q #[.q #[.s "a", .s "b"]]]) = some (.s "a/b") ∧
   (∀ defs : Defs, Base defs → defs["fp:swap"]? = some L.«fp:swap» →
+    (∀ a b : V, Den defs reg (.q #[.s "COMP", .s "fp:swap", .s "fp:swap"]) (.q #[a, b]) = some (.q #[a, b])) ∧
     (∀ a b : V, Steps.Steps defs reg (.s "fp:swap") (.q #[a, b]) (.q #[b, a]) 11) ∧
     ∀ (x v : V) (k : Nat), Steps.Steps defs reg (.s "fp:swap") x v k → k = 11) ∧
   (∀ defs : Defs, Base defs → defs["compile:path"]? = some L.«compile:path» → defs["atom"]? = none →
@@ -1786,7 +1799,8 @@ theorem programsAlgebra (reg : Reg) : ProgramsAlgebra reg :=
     AlgebraLambda.cons_is_lambdas, AlgebraLambda.const_is_lambdas, AlgebraLambda.bu_is_lambdas,
     AlgebraLambda.table_base, AlgebraLambda.swap_is_lambdas, AlgebraLambda.swap_swap_table reg,
     AlgebraLambda.compile_path_example_table reg,
-    fun _ hb hs => ⟨AlgebraLambda.swap_steps hb hs, fun _ _ _ h => AlgebraLambda.swap_steps_const hb hs h⟩,
+    fun _ hb hs => ⟨AlgebraLambda.swap_swap_pair hb hs, AlgebraLambda.swap_steps hb hs,
+      fun _ _ _ h => AlgebraLambda.swap_steps_const hb hs h⟩,
     fun _ hb hc ha hi => AlgebraLambda.compile_path_steps hb hc ha hi,
     fun _ hd _ _ _ _ _ h hM => Steps.alpha_steps_le hd h hM,
     fun _ hd _ _ _ _ _ _ _ h hf hg => Steps.cond_steps_le hd h hf hg,
@@ -1989,19 +2003,18 @@ declares a user (du; the engine reads it as whether M holds a designation), over
 facts of the instance-of, status, event and target fact types and of each fact type the schema's mandatory constraints
 read are pairs, as are those the schema's rules and aggregates derive of the first four, where the population M the
 schema closes from them validates. Then the mu's create over P and I commits M where VerdictsFit holds of it and each
-aggregate's fold answers (as in Theorem 1); an entity's status is the one M stores for it, or where M stores none
-and the entity is of a type the machine is for, the status the machine starts at (initialOf), which is a status M holds
+aggregate's fold answers (as in Theorem 1); an entity's status is the one M stores for it, or where M stores none and
+the entity is of a type the machine is for, the status the machine starts at (initialOf), which is a status M holds
 initial in the machine, and the one M holds wherever it holds at most one, as the metamodel declares, in a sentence of a
 form the core does not compile (Core.Readings); each transition defined in the machine with a source, an event and a
 target is read whole, labeled by its event; every link is an event M holds for a transition of the machine, none is
 readOp where M holds no event so named, and a link is offered only for an entity of a type the machine is for; the
 entities held are exactly those of a type the machine is for, and where at most one of an entity's types has a machine,
 the machine is for it exactly where it is for that type; no grant is of the empty caller; where no rule or aggregate
-derives the designation fact type or a fact type the population and the input designate (GrantsAsserted), M's grants
-are theirs; for every caller, the links for an entity are exactly the operationally admissible labels and exactly the
-labels whose
-commands, as Admissibility's create runs them over the machine read off M, commit and fire; and navigation (navigate, so
-defined) offers a caller who may read those links, and one who may not, nothing. -/
+derives the designation fact type or a fact type the population and the input designate (GrantsAsserted), M's grants are
+theirs; for every caller, the links for an entity are exactly the operationally admissible labels and exactly the labels
+whose commands, as Admissibility's create runs them over the machine read off M, commit and fire; and navigation
+(navigate, so defined) offers a caller who may read those links, and one who may not, nothing. -/
 def TransitionControls (reg : Reg) (S : CSchema) : Prop :=
   ∀ (P I : List Fact) (N : Machine) (du : Bool),
     BinOn (N.instOf :: N.current :: N.event :: N.to :: S.binFTs) (P ++ I) →
@@ -2095,18 +2108,39 @@ def ControlMapNonredundant : Prop :=
       (∀ c e l, l ∈ H c e ↔ l ∈ Admissibility.links (admSchema N du M) (admPop N M) c e) ∧
       ∀ c e, mayRead c M = true → ∀ l, l ∈ H c e ↔ l ∈ navigate N du M c e
 
+/-- Who may fire beside who may read, over Core.Controls's hand model of an app that designates `User may Operation`:
+sal may `Note has Stamp` and holds no grant of reading, and bob holds no grant. The Note machine starts at Draft, and
+its transition t1 goes on that event from Draft to Stamped; t2, of another machine, goes on the same event from Draft to
+Filed. n1 stands at its stored status Stamped, and n2, of which none is stored, at Draft. Over n2, sal is offered the
+event, though sal may not read, and bob and the empty caller are offered nothing; over n1, at Stamped, none of the three
+is offered anything; a screen offers sal nothing, since sal may not read; and the move of n2's stamp stores n2 at
+Stamped, t1's target, not at Filed, t2's (gate_ops_store). -/
+def GrantedLinks : Prop :=
+  (admPop gateOpsMachine gateOps).status "n1" = some "Stamped" ∧
+    (admPop gateOpsMachine gateOps).status "n2" = some "Draft" ∧
+    Admissibility.links (admSchema gateOpsMachine true gateOps) (admPop gateOpsMachine gateOps) "sal" "n2" =
+      ["Note has Stamp"] ∧
+    Admissibility.links (admSchema gateOpsMachine true gateOps) (admPop gateOpsMachine gateOps) "bob" "n2" = [] ∧
+    Admissibility.links (admSchema gateOpsMachine true gateOps) (admPop gateOpsMachine gateOps) "" "n2" = [] ∧
+    Admissibility.links (admSchema gateOpsMachine true gateOps) (admPop gateOpsMachine gateOps) "sal" "n1" = [] ∧
+    Admissibility.links (admSchema gateOpsMachine true gateOps) (admPop gateOpsMachine gateOps) "bob" "n1" = [] ∧
+    Admissibility.links (admSchema gateOpsMachine true gateOps) (admPop gateOpsMachine gateOps) "" "n1" = [] ∧
+    navigate gateOpsMachine true gateOps "sal" "n2" = [] ∧
+    (admPop gateOpsMachine (moveSpec gateOpsMachine gateOps "Note has Stamp" "n2")).status "n2" = some "Stamped"
+
 /-- HATEOAS: the controls read off what the app commits are exactly Definition 8's admissible controls, as Admissibility
 models them. For every machine whose stored status, transition event and transition target the schema declares unique,
 and every population and input whose model validates, the transition controls are, for every entity and caller, exactly
-the labels whose transitions the caller may take on the entity, authorization as Core.Grant models it included
-(Theorem 2, for the transition controls); the relational controls are those the multiplicity of each binary fact type
-the readings declare gives at the roles the entity's types play (Theorem 2, for the relational controls); and a control
-map written apart from the model that offers exactly the admissible controls repeats them (Corollary 2). No form of the
-app computes these controls, so the representation its forms emit does not carry them; the engine's links offer the
-transition controls, as Core.Controls models them. -/
+the labels whose transitions the caller may take on the entity, authorization as Core.Grant models it included (Theorem
+2, for the transition controls); the relational controls are those the multiplicity of each binary fact type the
+readings declare gives at the roles the entity's types play (Theorem 2, for the relational controls); and a control map
+written apart from the model that offers exactly the admissible controls repeats them (Corollary 2). A caller an
+operation's grant names is offered its transitions though the caller may not read, and a screen offers that caller
+nothing (GrantedLinks). No form of the app computes these controls, so the representation its forms emit does not carry
+them; the engine's links offer the transition controls, as Core.Controls models them. -/
 def ServedByHATEOAS (reg : Reg) : Prop :=
   (∀ (Q : List Fact) (S : CSchema), readC? Q = some S → TransitionControls reg S) ∧ RelationalControls ∧
-    ControlMapNonredundant
+    ControlMapNonredundant ∧ GrantedLinks
 
 /-! ### Table 1: the paper's declaration, run as an app -/
 
@@ -2255,7 +2289,7 @@ theorem schemaIsFacts : SchemaIsFacts :=
 
 theorem constraintFamilies : ConstraintFamilies :=
   ⟨fun _ _ => rfl, countOf_spec, fun _ _ _ => mem_keysCounted, fun _ _ _ => mem_countViol, fun _ => rfl, fun _ => rfl,
-   ucs_viol, mcs_viol, validSpec_families, fun _ _ _ _ _ hq f => mem_denialViol hq f,
+   ucs_viol, mcs_viol, mandatory_over_players, validSpec_families, fun _ _ _ _ _ hq f => mem_denialViol hq f,
    fun _ h _ hq => joinsWF_saidFirst h hq,
    fun _ _ _ _ _ _ _ hq hq' hs hd hh ho hc f => derive_perm hq hq' hs hd hh ho hc f,
    fun _ _ _ _ hp hs f => polarity_split hp hs f⟩
@@ -2521,7 +2555,7 @@ theorem controlMapNonredundant : ControlMapNonredundant :=
 /-- The controls read off what an app commits are exactly Definition 8's admissible controls, as Admissibility models
 them. -/
 theorem servedByHATEOAS (reg : Reg) : ServedByHATEOAS reg :=
-  ⟨transitionControls_of_facts reg, relationalControls, controlMapNonredundant⟩
+  ⟨transitionControls_of_facts reg, relationalControls, controlMapNonredundant, gate_ops_store⟩
 
 /-! ### Table 1: the paper's declaration, run as an app -/
 
