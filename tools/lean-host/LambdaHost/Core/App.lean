@@ -6,6 +6,7 @@ import LambdaHost.Core.AST
 import LambdaHost.Core.Hypotheses
 import LambdaHost.Core.Hierarchy
 import LambdaHost.Core.Rmap
+import LambdaHost.Core.Csdp
 import LambdaHost.Core.Families
 import LambdaHost.Core.Local
 import LambdaHost.Steps
@@ -45,21 +46,24 @@ paper builds the app from: two procedures of the ORM book it cites, the conceptu
 the paper does not name, and the relational mapping procedure (RMAP), which it names once (Section 3); AST; and its own
 theorem on generated controls (HATEOAS):
   CSDP (DesignedByCSDP): the app is designed as readings, and its design is facts. The procedure writes an app as
-    readings, each an elementary fact, and the metamodel runs it as the machine CSDP (metamodel/csdp.md); neither is
-    stated here. The parser parses the readings into sentences, each read back from its primary reading as itself, and
-    the schema the sentences give (schemaOf), written as the metaschema's facts, is accepted as itself: each alethic
-    sentence of the families Core.Readings compiles gives it the constraint, rule or test it says on the roles its nouns
-    name, or of a frequency the uniqueness or mandatory Core.Readings says it implies, and of a value constraint the
-    literal relation it states of its noun, short of the cases ReadingsCanonical names, and the schema holds only what
-    the sentences give it (Proposition 1, ReadingsCanonical). A schema is facts, and every well-formed one whose joins
-    are as a reader reads them (JoinsWF) and whose rules are stratified is accepted as itself (SchemaIsFacts).
-    Definition 2's two families, a count against declared bounds and a membership test, polarity the only parameter
-    between a subset and an exclusion, are stated with Definition 6's violations of each, and the schema's uniqueness
-    and mandatory constraints are counts, each offended at exactly the keys of the violations the app's check of it
-    answers, and the app's validation is that no count is offended and no membership test's join answers a binding over
-    the population beside the schema's literal relations (ConstraintFamilies). Of Lemma 1's hypotheses of the rules,
-    stratification is decided as the paper's reachability query decides it, and the others hold by construction
-    (Corollary 1, HypothesesQueried).
+    readings, each an elementary fact, and the metamodel runs it as the machine CSDP (metamodel/csdp.md), which is not
+    stated here; the checks closing its steps are decided over the readings and the facts they say (CSDPChecks,
+    Core.Csdp). The examples it starts from are read as facts typed on the readings' fact types, or listed unread; the
+    arity check decides Halpin's n-1 rule, a fact type it fails splitting over every population the schema admits, so it
+    is not elementary; and the app booted from the readings answers the population check as its first step's output. The
+    parser parses the readings into sentences, each read back from its primary reading as itself, and the schema the
+    sentences give (schemaOf), written as the metaschema's facts, is accepted as itself: each alethic sentence of the
+    families Core.Readings compiles gives it the constraint, rule or test it says on the roles its nouns name, or of a
+    frequency the uniqueness or mandatory Core.Readings says it implies, and of a value constraint the literal relation
+    it states of its noun, short of the cases ReadingsCanonical names, and the schema holds only what the sentences give
+    it (Proposition 1, ReadingsCanonical). A schema is facts, and every well-formed one whose joins are as a reader
+    reads them (JoinsWF) and whose rules are stratified is accepted as itself (SchemaIsFacts). Definition 2's two
+    families, a count against declared bounds and a membership test, polarity the only parameter between a subset and an
+    exclusion, are stated with Definition 6's violations of each, and the schema's uniqueness and mandatory constraints
+    are counts, each offended at exactly the keys of the violations the app's check of it answers, and the app's
+    validation is that no count is offended and no membership test's join answers a binding over the population beside
+    the schema's literal relations (ConstraintFamilies). Of Lemma 1's hypotheses of the rules, stratification is decided
+    as the paper's reachability query decides it, and the others hold by construction (Corollary 1, HypothesesQueried).
     And a change, the procedure run again over a running app, is an extension, which admission checks and, admitted, is
     an accepted schema again (Corollary 6, ExtensionClosed): the metamodel's CSDP is how a schema changes as well as how
     it comes to be (metamodel/csdp.md), so the corollary is stated here.
@@ -73,10 +77,13 @@ theorem on generated controls (HATEOAS):
     holding the population's facts alone; over every population the app commits, a cell holds at most one fact of each
     fact type, a row; a subtype with a reference scheme of its own has its own table, and an absorbed subtype whose
     chain ends is in its supertype's; and the column a binary fact type gives a table holds the other role's player, the
-    view hierarchy's child relation (RmapCells). Each fact type the readings make functional maps an entity to at most
-    one value over every population the app commits, and the references the map's columns make rank the entity types the
-    readings declare (Corollary 3, ViewHierarchy). The paper derives the corollary from Theorem 2, and the views
-    generated from the ranking are HATEOAS's, but what is stated of it is the map's structure, so it is stated here.
+    view hierarchy's child relation (RmapCells). Each uniqueness the schema holds is a key of the table its fact type
+    maps to, so every dependency the schema declares has a key on its left, and under the arity check a separate table
+    has one column outside its key at most (RmapKeys). Each fact type the readings make functional maps an entity to at
+    most one value over every population the app commits, and the references the map's columns make rank the entity
+    types the readings declare (Corollary 3, ViewHierarchy). The paper derives the corollary from Theorem 2, and the
+    views generated from the ranking are HATEOAS's, but what is stated of it is the map's structure, so it is stated
+    here.
   AST (RunByAST): the app runs as an applicative state transition system, each create one application of the mu to the
     population and the input. Create closes their entered facts, those of a fact type no rule or aggregate derives,
     stratum by stratum, each stratum adding its aggregates' facts by Backus's insert over folds the mu's primitives
@@ -129,8 +136,9 @@ the relational controls hold of it where its schema is one that readings give.
 
 Where each part is proved. CSDP: the parser, LambdaHost.Verbalization, and the readings' schema, Core.Readings; a schema
 as facts, Core.Root; Definition 2's two families, Core.Families; the admission checks, Core.Hypotheses; a rule as a
-join, Core.Join and Core.JoinCore; an extension's admission, Core.Represent (admitB, admitExt). RMAP: the map and its
-cells, Core.Rmap; the uniqueness structure, Core.Hierarchy; and the ranking, LambdaHost.Admissibility (ranks,
+join, Core.Join and Core.JoinCore; an extension's admission, Core.Represent (admitB, admitExt); the procedure's checks,
+Core.Csdp, run over Halpin's examples by Core.CsdpTests. RMAP: the map and its cells, Core.Rmap; the uniqueness
+structure, Core.Hierarchy; the keys of its tables, Core.Csdp; and the ranking, LambdaHost.Admissibility (ranks,
 viewHierarchy). AST: lambda's mu, LambdaHost.Mu, and Backus's algebra of programs over it, LambdaHost.Algebra, with the
 runner given a budget of steps, LambdaHost.Steps; the forms, Core.FP, Core.Compare, Core.Derive and Core.JoinForm, run
 under the mu by Core.Bridge and written as lambda by Core.Emit; create, Core.Create, Core.Close and Core.Fixpoint, with
@@ -200,8 +208,10 @@ Where no rule derives a fact type a rule denies (Join.DeniedFixed), the rules ar
 over the schema population's facts decides, which the mu answers.
 
 What is stated here of a result is not always all of it:
-  CSDP itself, the procedure and the metamodel's machine that runs it, is not stated: the part is stated of the readings
-    the procedure writes, as the parser reads them.
+  CSDP's machine, the metamodel's, is not stated, nor the judgments of its steps 3 and 5, whether two entity types are
+    one and whether a fact type is derivable: the part is stated of the readings the procedure writes and the facts they
+    say, as the parser reads them, and of the checks Core.Csdp decides, of which the arity check is Halpin's sufficient
+    condition for a split, not a necessary one.
   Proposition 1 is stated of the parser as LambdaHost.Verbalization models it, an admitted sentence being an object's
     primary reading. LambdaHost.Verbalization lists what its proof does not cover, which rests on the paper's claim
     alone: the lexer, state-machine readings, objectification, value comparison, a rule's numbered variables, a
@@ -921,30 +931,58 @@ def ConstraintFamilies : Prop :=
         f ∈ Join.derive P { q with legs := said ++ [{ t with neg := false }] }) ↔
         f ∈ Join.derive P { q with legs := said }
 
+/-- CSDP's checks (Core.Csdp), decided over the readings and the facts they say. Step 1: each fact the readings say is
+read, in the fact type its reading names and the order of the reading the fact type is declared in, or listed unread,
+and the facts read are typed on the readings' fact types. Step 4: the arity check decides Halpin's n-1 rule: a
+uniqueness spanning fewer than n-1 of a fact type's n roles splits every population of it on which it holds into the
+join of its projections on two smaller role sets, and where the check fails over a schema, every typed population that
+validates splits a fact type of it. The checks the app's step needs of the signature are decided: that the fact types
+the mandatory constraints read are binary, and that the rules derive facts of each fact type's arity. Step 2: booted
+from the readings with FILE empty, the app's first step on the facts they say answers T exactly where the population
+check passes, where the facts meet Theorem 1's hypotheses, and the next state runs the app again. -/
+def CSDPChecks (reg : Reg) : Prop :=
+  (∀ objs : List Verbalization.Obj, TypedOn (signatureOf objs) (factsOf objs) ∧
+    ∀ r vs, Verbalization.Obj.fact r vs ∈ objs →
+      (∃ f, instanceOf objs (.fact r vs) = some f ∧ f ∈ factsOf objs) ∨ Verbalization.Obj.fact r vs ∈ unreadOf objs) ∧
+  (∀ (n : Nat) (K : List Nat), (∀ i ∈ K, i < n) → shortKey n K = true →
+    ∃ A B : List Nat, (∃ j < n, j ∉ A) ∧ (∃ i < n, i ∉ B) ∧
+      ∀ R : List (List String), (∀ x ∈ R, x.length = n) → UniqueOn K R → SplitsOn n R A B) ∧
+  (∀ (fts : List FactType) (S : CSchema), keysInB fts S = true → arityB fts S = false →
+    ∃ u ∈ S.ucs, ∃ ft, sigOf fts u.1 = some ft ∧ ∃ A B : List Nat, (∃ j < ft.arity, j ∉ A) ∧
+      (∃ i < ft.arity, i ∉ B) ∧ ∀ P, TypedOn fts P → validSpec S P = true → SplitsOn ft.arity (ofType P u.1) A B) ∧
+  (∀ (fts : List FactType) (B : List String), coversB fts B = true ↔ Covers fts B) ∧
+  (∀ (fts : List FactType) (R : List Join.JRule), rulesTypedB fts R = true ↔ RulesTyped fts R) ∧
+  ∀ objs : List Verbalization.Obj, coversB (signatureOf objs) (schemaOf objs).binFTs = true →
+    VerdictsFit (schemaOf objs) (modelSpec (schemaOf objs) (entered (schemaOf objs).lv ([] ++ factsOf objs))) →
+    answersSpec (schemaOf objs) (entered (schemaOf objs).lv ([] ++ factsOf objs)) = true →
+    ∃ l, AST.step reg (.q (AST.appCells (schemaOf objs) (signatureOf objs) []).toArray) (popObj (factsOf objs)).toV =
+      ((if popCheck objs then T else F).toV, .q l.toArray) ∧ AST.Runs (schemaOf objs) (signatureOf objs) l
+
 /-- CSDP: the app is designed as readings, and its design is facts. The conceptual schema design procedure writes an app
-as readings, each an elementary fact, and the metamodel runs it as the machine CSDP; neither is stated here. The parser
-parses the readings into sentences, each read back from its primary reading as itself, and the schema the sentences give
-is accepted as itself (Proposition 1). Each alethic uniqueness, mandatory and combination sentence and each alethic rule
+as readings, each an elementary fact, and the metamodel runs it as the machine CSDP, which is not stated here; the
+checks closing its steps are stated, decided over the readings and the facts they say (CSDPChecks). The parser parses
+the readings into sentences, each read back from its primary reading as itself, and the schema the sentences give is
+accepted as itself (Proposition 1). Each alethic uniqueness, mandatory and combination sentence and each alethic rule
 bound to its variables or over bare nouns whose two said antecedents chain, said in readings that name fact types, a
 bound rule's antecedents comparing values besides, and constraining a binary one or deriving one, gives the schema the
 constraint or rule it says on the roles its nouns name, or of a frequency the uniqueness or mandatory Core.Readings says
 it implies. The exceptions are a mandatory whose noun plays no role of an asserted binary fact type, a combination whose
 nouns are not its reading's, and a rule whose consequent is not declared derived only, whose join the core's round does
-not run, that denies a fact type a sentence declares derived, or that derives facts of other than two values of a
-fact type a mandatory constraint is over. A bound rule whose consequent's fact type is declared
-asserted only gives the schema its test instead, and an equality its converse's tests besides, where the core checks
-them, and a value sentence that lists a value, where its noun's value sentences agree, the literal relation it states
-and a test of each role of an asserted binary fact type its noun plays, and a ring sentence of a kind a join tests, said
-in a binary reading of one noun that names a fact type, its kind's tests of that fact type; and the schema holds only
-the constraints, rules, tests and literal relations the sentences give it, the sentences Core.Readings lists as not
-compiled giving it nothing. A schema is facts, and every well-formed one whose rules are stratified is accepted as
-itself. Definition 2's two families are stated with their violations, the schema's uniqueness and mandatory constraints
-among the counts. Of Lemma 1's hypotheses of the rules, stratification is decided as the paper's reachability query
-decides it, and the others hold by construction (Corollary 1). A change, the procedure run again over a
-running app, is an extension, which admission checks and, admitted, is an accepted schema again (Corollary 6). -/
+not run, that denies a fact type a sentence declares derived, or that derives facts of other than two values of a fact
+type a mandatory constraint is over. A bound rule whose consequent's fact type is declared asserted only gives the
+schema its test instead, and an equality its converse's tests besides, where the core checks them, and a value sentence
+that lists a value, where its noun's value sentences agree, the literal relation it states and a test of each role of an
+asserted binary fact type its noun plays, and a ring sentence of a kind a join tests, said in a binary reading of one
+noun that names a fact type, its kind's tests of that fact type; and the schema holds only the constraints, rules, tests
+and literal relations the sentences give it, the sentences Core.Readings lists as not compiled giving it nothing. A
+schema is facts, and every well-formed one whose rules are stratified is accepted as itself. Definition 2's two families
+are stated with their violations, the schema's uniqueness and mandatory constraints among the counts. Of Lemma 1's
+hypotheses of the rules, stratification is decided as the paper's reachability query decides it, and the others hold by
+construction (Corollary 1). A change, the procedure run again over a running app, is an extension, which admission
+checks and, admitted, is an accepted schema again (Corollary 6). -/
 def DesignedByCSDP (reg : Reg) : Prop :=
   (∀ Sg, ReadingsCanonical Sg) ∧ SchemaIsFacts ∧ ConstraintFamilies ∧ HypothesesQueried reg ∧
-    ∀ (Q : List Fact) (S : CSchema), readC? Q = some S → ExtensionClosed reg S
+    (∀ (Q : List Fact) (S : CSchema), readC? Q = some S → ExtensionClosed reg S) ∧ CSDPChecks reg
 
 /-! ### RMAP: each entity its own cell, and the app's functional fact types rank its entity types -/
 
@@ -1029,15 +1067,32 @@ def RmapCells : Prop :=
         (validSpec (schemaOf objs) M = true →
           ∀ x ∈ cellsOf objs g M, ∀ f ∈ x.2, ∀ f' ∈ x.2, f.1 = f'.1 → f = f')
 
+/-- The relational map's tables read with the schema's uniqueness constraints, the dependencies it declares (Core.Csdp).
+Over every population that validates, as every population the app commits does, each uniqueness the schema holds on
+roles its fact type has is a key of the table the fact type maps to: two rows holding facts of the fact type that agree
+on its roles are one row, so every dependency the schema declares has a key of its table on its left. Under the arity
+check, a separate table's key spans all of its fact type's roles but one at most, so no column outside it depends on
+another. Halpin's map of elementary fact types is in fifth normal form; that the fact types are elementary is the
+modeler's, past the arity check, and a dependency the schema does not declare is not seen. -/
+def RmapKeys : Prop :=
+  (∀ (objs : List Verbalization.Obj) (g : Grouping) (M : List Fact), validSpec (schemaOf objs) M = true →
+    keysInB (signatureOf objs) (schemaOf objs) = true → ∀ u ∈ (schemaOf objs).ucs,
+      ∀ x ∈ cellsOf objs g M, ∀ y ∈ cellsOf objs g M, ∀ f ∈ x.2, ∀ f' ∈ y.2, f.1 = u.1 → f'.1 = u.1 →
+        Agree u.2 f.2 f'.2 → x = y) ∧
+  ∀ (fts : List FactType) (S : CSchema), arityB fts S = true → ∀ k ft, sigOf fts k = some ft →
+    ∀ ks, ownKey S.ucs k ft.arity = some ks → ((List.range ft.arity).filter fun i => !ks.contains i).length ≤ 1
+
 /-- RMAP: each entity its own cell, the row of facts depending on its key, and the app's functional fact types, the
 map's foreign keys, rank its entity types. Halpin's relational mapping procedure, which the metamodel runs as the
 machine Rmap, absorbs each subtype identified through its supertype into its top supertype, maps each fact type whose
 uniqueness constraints are compound to a separate table, and groups the fact types with functional roles attached to one
 object type into its table, keyed on its identifier; of any grouping that keeps those rules, each fact of a declared
 fact type with as many values as its reading has nouns is in one cell, and a cell of a population the app commits is one
-row (RmapCells). Each fact type the readings make functional maps an entity to at most one value over every population
-the app commits, and the references the map's columns make rank the entity types the readings declare (Corollary 3). -/
-def MappedByRMAP : Prop := RmapCells ∧ ViewHierarchy
+row (RmapCells); each uniqueness the schema holds is a key of the table its fact type maps to, and under the arity check
+a separate table has one column outside its key at most (RmapKeys). Each fact type the readings make functional maps an
+entity to at most one value over every population the app commits, and the references the map's columns make rank the
+entity types the readings declare (Corollary 3). -/
+def MappedByRMAP : Prop := RmapCells ∧ ViewHierarchy ∧ RmapKeys
 
 /-! ### AST: the app runs as an applicative state transition system -/
 
@@ -1746,9 +1801,15 @@ theorem extensionClosed (reg : Reg) (S : CSchema) : ExtensionClosed reg S :=
     exact ⟨h1, h2, h3, h4, hj, hL, readC?_describeC S' h3 hj h4, h5⟩⟩⟩
 
 /-- An app's design is facts: read from its readings, admitted by queries, and changed only as admission admits. -/
+theorem csdpChecks (reg : Reg) : CSDPChecks reg :=
+  ⟨fun objs => ⟨factsOf_typed objs, fun _ _ h => read_or_unread h⟩, fun _ _ hK h => n_minus_one hK h,
+    fun _ _ hk ha => split_of_arity hk ha, coversB_iff, rulesTypedB_iff, fun objs hc hR hA =>
+      have h := csdp_step reg objs hc hR hA
+      ⟨_, by rw [h.1, h.2.1], h.2.2.1⟩⟩
+
 theorem designedByCSDP (reg : Reg) : DesignedByCSDP reg :=
   ⟨readingsCanonical, schemaIsFacts, constraintFamilies, hypothesesQueried reg,
-    fun _ S _ => extensionClosed reg S⟩
+    fun _ S _ => extensionClosed reg S, csdpChecks reg⟩
 
 /-! ### RMAP: each entity its own cell, and the app's functional fact types rank its entity types -/
 
@@ -1772,7 +1833,11 @@ theorem viewHierarchy : ViewHierarchy :=
 
 /-- Each entity has its own cell, a row over every population the app commits, and an app's functional fact types rank
 its entity types. -/
-theorem mappedByRMAP : MappedByRMAP := ⟨rmapCells, viewHierarchy⟩
+theorem rmapKeys : RmapKeys :=
+  ⟨fun _ _ _ hv hk _ hu _ hx _ hy _ hf _ hf' h1 h2 ha => uc_key hv hk hu hx hy hf hf' h1 h2 ha,
+    fun _ _ ha _ _ hs _ ho => ownKey_long ha hs ho⟩
+
+theorem mappedByRMAP : MappedByRMAP := ⟨rmapCells, viewHierarchy, rmapKeys⟩
 
 /-! ### AST: the app runs as an applicative state transition system -/
 
@@ -1949,10 +2014,11 @@ design is facts (DesignedByCSDP); each entity has its own cell, and its function
 LambdaHost.Admissibility models them (ServedByHATEOAS). Each part holds of every app whose schema is read off facts,
 Corollary 3 and the relational controls of every app whose schema readings give, and the paper's declaration, run as an
 app, is Table 1 (SymbolicExecution). The header of this file lists what each part states short of the paper; the largest
-gaps are that CSDP, the procedure, is not stated, nor RMAP past its steps 0 to 2; that no form of the app computes the
-store those steps make, a move, a reconstruction or the controls; that the command semantics the controls are stated
-against is Admissibility's, whose create is not the app's; and that the engine's write and links, which compute the
-moves and the transition controls, are modeled (Core.Controls), not proved of its definitions. -/
+gaps are that CSDP's machine is not stated, only the checks closing its steps, nor RMAP past its steps 0 to 2 and the
+keys of its tables; that no form of the app computes the store those steps make, a move, a reconstruction or the
+controls; that the command semantics the controls are stated against is Admissibility's, whose create is not the app's;
+and that the engine's write and links, which compute the moves and the transition controls, are modeled (Core.Controls),
+not proved of its definitions. -/
 theorem app_from_facts (reg : Reg) :
     DesignedByCSDP reg ∧ MappedByRMAP ∧ RunByAST reg ∧ ServedByHATEOAS reg ∧ SymbolicExecution reg :=
   ⟨designedByCSDP reg, mappedByRMAP, runByAST reg, servedByHATEOAS reg, symbolicExecution reg⟩

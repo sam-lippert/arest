@@ -40,3 +40,4 @@ import LambdaHost.Core.Grant
 import LambdaHost.Core.Controls
 import LambdaHost.Core.Represent
 import LambdaHost.Core.App
+import LambdaHost.Core.CsdpTests

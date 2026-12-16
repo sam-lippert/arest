@@ -56,19 +56,18 @@ binary fact type grouped into an object type's table gives it a column for the o
 where that player is an entity type, the map's foreign key; the column is the view hierarchy's child relation
 (key_child, Corollary 3).
 
-Not stated: that a row is in third normal form, the paper's 3NF, past each column depending on the key, which needs the
-fact types elementary (CSDP); whether a referenced type has a table of its own; step 0.1's merging of exclusive unaries
-into one column, and its relative closure; step 0.2, as the parser reads reference modes only; steps 3 and 4, as the
-parser reads no sentence declaring an object type independent or its reference scheme composite; step 5, which the core
-holds as the schema's constraints, rules and tests over facts, not as table constraints, among them a subtype's
-qualified optional columns; which derived fact types are stored (step 0.4), the map storing every declared fact type, as
-the core's create commits the facts the rules derive, so a derived fact type's functional roles count toward Halpin's
-1:1 default; absorption overrides (step 0.3), separation and partition, past a subtype with a reference scheme of its
-own; an objectified fact type's table, as the readings parsed here have no objectification; and the names, data types
-and nullability of tables and columns.
--/
-namespace Core
-open Verbalization (Words BReading)
+Not stated: that a row is in the paper's third normal form, which the map gives where the fact types are elementary,
+past each column depending on the key, each uniqueness the schema holds being a key of its table, and a separate table
+under the arity check having one column outside its key at most (Core.Csdp: uc_key, ownKey_long), a dependency the
+schema does not declare not being seen; whether a referenced type has a table of its own; step 0.1's merging of
+exclusive unaries into one column, and its relative closure; step 0.2, as the parser reads reference modes only; steps 3
+and 4, as the parser reads no sentence declaring an object type independent or its reference scheme composite; step 5,
+which the core holds as the schema's constraints, rules and tests over facts, not as table constraints, among them a
+subtype's qualified optional columns; which derived fact types are stored (step 0.4), the map storing every declared
+fact type, as the core's create commits the facts the rules derive, so a derived fact type's functional roles count
+toward Halpin's 1:1 default; absorption overrides (step 0.3), separation and partition, past a subtype with a reference
+scheme of its own; an objectified fact type's table, as the readings parsed here have no objectification; and the names,
+data types and nullability of tables and columns. -/ namespace Core open Verbalization (Words BReading)
 
 /-! ### The fact types the map is drawn from -/
 
