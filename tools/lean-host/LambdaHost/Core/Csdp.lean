@@ -1,5 +1,7 @@
 import LambdaHost.Core.Rmap
 import LambdaHost.Core.AST
+import LambdaHost.Core.Controls
+import LambdaHost.Forecast
 /-!
 CSDP, HALPIN'S CONCEPTUAL SCHEMA DESIGN PROCEDURE: ITS CHECKS, DECIDED OVER THE READINGS AND THE FACTS THEY SAY.
 
@@ -16,8 +18,15 @@ Step 1. Each example is read as a fact of the fact type its reading names, its v
   on the readings' fact types (factsOf_typed): each is an atomic fact of a declared fact type, with a value for each of
   its roles.
 Step 2. The population check: the facts the examples say, closed under the schema's rules and aggregates, satisfy its
-  constraints (popCheck). The app answers it: booted with FILE empty and given the examples, its first step's output is
-  create's verdict, T exactly where the check passes (csdp_step).
+  constraints, which AREST says as the examples being consistent with the readings (consistentWith, popCheck). The app
+  answers it: booted with FILE empty and given the examples, its first step's output is create's verdict, T exactly
+  where the check passes (csdp_step).
+Steps 3 and 5. The derivations noted, arithmetic at step 3 and logical at step 5, are rules of the readings, and the
+  examples of a derived fact type are checked against them: each follows from the examples, as AREST says it, where it
+  is in the least model of the facts they enter, those of the fact types no rule derives (followsFrom; follows_entered).
+  Where the examples are consistent with the readings, they all follow exactly where the app, run on them, keeps every
+  one (kept_iff_follows): an example the rules do not derive from the others is dropped, so the example or a rule is
+  wrong.
 Step 4. The arity check, Halpin's n-1 rule (Section 4.5): each uniqueness constraint spans at least n-1 of the n roles
   of its fact type (arityB), and only roles it has (keysInB). Halpin sketches why: a key shorter than that leaves two
   roles outside it, and the fact table is the join of the key paired with one of them and the key paired with the rest,
@@ -28,12 +37,31 @@ The fact types the mandatory constraints read are binary (coversB), the rules de
   (rulesTypedB), and so do the aggregates (aggsArityB): each decided, each the hypothesis the app's step needs of the
   signature (Core.AST).
 
-Not stated: steps 3, 5, 6 and 7 past the population check, which their constraints join: whether two entity types should
-be combined, and whether a fact type is derivable, are the modeler's judgments; the n-1 rule is sufficient for a split,
-not necessary, as a fact type with an embedded functional dependency splits as well (Halpin's Figure 4.50), so passing
-the check does not make a fact type elementary. Of AREST's additions to the procedure, process modeling as a substep,
-objectification as Halpin's 2020 note restricts it, and inference said as "is consistent with" or "follows from" are not
-read by the parser (LambdaHost.Verbalization), so no check of them is stated here.
+AREST's additions to the procedure:
+  Inference, said as "is consistent with" and "follows from" (steps 2, 3 and 5 above). LambdaHost.Explain states the
+    same two relations over Incremental's least model, where abduction and induction posit facts and rules; here they
+    are stated over the core's, the model create commits.
+  Objectification as Halpin's 2020 note restricts it: a fact type is objectified only where its uniqueness spans all of
+    its roles (spanningB). The note's reason is atomicity. A fact type attached to the objectification of a fact type
+    keyed on fewer roles, populated as NORMA populates it, each of its facts naming the objectified fact by all of its
+    values, is in effect one role longer and keyed on the objectified fact type's key: in the note's example,
+    `Birth occurred in Year` over `Person was born in Country` is a ternary keyed on Person alone, which violates the
+    n-1 rule. Flattened, its facts satisfy that key (flat_unique), which leaves two of its n+1 roles outside it
+    (short_of_missing), so it splits (objectify_split); where the key spans all n roles, one role is left outside and it
+    passes (objectify_spanning).
+  Process modeling, a substep: a state machine, as its facts define it through the fact types a machine description
+    names (processOf; Core.Controls' Machine, read here through `Transition is defined in State Machine Definition`,
+    `Transition is from Status` and `Transition is to Status`), does not loop, as the metamodel holds alethically: no
+    Status is reached again (metamodel/state.md). Forecast.acyclicB decides it (process_acyclic), and every run of a
+    machine that passes has fewer transitions than the machine has statuses (process_ends), so a process ends and its
+    forecast is the least fixed point Forecast computes.
+
+Not stated: steps 6 and 7 past the population check, which their constraints join; of steps 3 and 5, whether two entity
+types should be combined and whether a fact type is derivable, which are the modeler's judgments, the check being that
+the examples agree with the derivations the modeler notes; the n-1 rule is sufficient for a split, not necessary, as a
+fact type with an embedded functional dependency splits as well (Halpin's Figure 4.50), so passing the check does not
+make a fact type elementary. The parser reads no objectification sentence (LambdaHost.Verbalization), so the objectified
+fact type is given to the check, not read.
 -/
 namespace Core
 open Verbalization (BReading)
@@ -347,10 +375,12 @@ theorem aggsTyped_of {fts : List FactType} {A : List Agg.ARule} (hw : ∀ a ∈ 
 
 /-! ## Step 2: the population check -/
 
-/-- The population check (CSDP step 2): the facts the readings say, closed under the schema's rules and aggregates,
-satisfy its constraints. -/
-def popCheck (objs : List Verbalization.Obj) : Bool :=
-  validSpec (schemaOf objs) (modelSpec (schemaOf objs) (entered (schemaOf objs).lv (factsOf objs)))
+/-- The facts B are consistent with the schema S, as AREST says it: the facts B enters, closed under the schema's rules
+and aggregates, satisfy its constraints. -/
+def consistentWith (S : CSchema) (B : List Fact) : Bool := validSpec S (modelSpec S (entered S.lv B))
+
+/-- The population check (CSDP step 2): the facts the readings say are consistent with them. -/
+def popCheck (objs : List Verbalization.Obj) : Bool := consistentWith (schemaOf objs) (factsOf objs)
 
 /-- **The app runs the population check.** Booted from the readings with FILE empty (AST.app_boot), FACTTYPES holding
 the readings' fact types, the app's first step on the facts the readings say answers create's verdict, T exactly where
@@ -375,9 +405,154 @@ theorem csdp_step (reg : Algebra.Reg) (objs : List Verbalization.Obj)
   have hl := AST.appCells_runs (schemaOf objs) (signatureOf objs) []
   have hP0 : TypedOn (signatureOf objs) [] := fun _ h => by cases h
   refine ⟨AST.app_step reg (schemaOf_WF objs) hl (AST.appCells_file _ _ _) ((coversB_iff _ _).mp hc) hP0
-    (factsOf_typed objs) hR hA, by simp only [AST.verdictOf, popCheck, List.nil_append]; congr, hl.store _,
-    fun hr ha => ?_⟩
+    (factsOf_typed objs) hR hA, by simp only [AST.verdictOf, popCheck, consistentWith, List.nil_append]; congr,
+    hl.store _, fun hr ha => ?_⟩
   exact AST.committedOf_typed ((rulesTypedB_iff _ _).mp hr)
     (aggsTyped_of (fun a h => ((schemaOf_WF objs).2.2 a h).1) ha) hP0 (factsOf_typed objs)
+
+/-! ## Steps 3 and 5: the derivations noted -/
+
+/-- The facts O follow from the facts B under the schema S, as AREST says it: each is in the least model of the facts B
+enters. -/
+def followsFrom (S : CSchema) (B O : List Fact) : Bool := O.all fun f => decide (f ∈ modelSpec S (entered S.lv B))
+
+/-- A fact of a fact type no rule derives follows from any facts that hold it. -/
+theorem follows_entered {S : CSchema} {B : List Fact} {f : Fact} (hf : f ∈ B) (hd : ∀ r ∈ S.lv, r.head ≠ f.1) :
+    f ∈ modelSpec S (entered S.lv B) :=
+  sub_modelSpec S _ f (mem_entered.mpr ⟨hf, hd⟩)
+
+/-- **The derivations noted, checked against the examples.** Where the examples are consistent with the readings, they
+all follow from the facts they enter exactly where the app, run on them, commits every one: an example of a derived
+fact type that the rules do not derive from the others is dropped. -/
+theorem kept_iff_follows {S : CSchema} {B : List Fact} (hc : consistentWith S B = true) :
+    Finiteness.Sub B (AST.committedOf S [] B) ↔ followsFrom S B B = true := by
+  unfold consistentWith at hc
+  simp only [AST.committedOf, List.nil_append, hc, ite_true, followsFrom, List.all_eq_true, decide_eq_true_eq,
+    Finiteness.Sub]
+
+/-! ## AREST's additions: objectification as Halpin's 2020 note restricts it -/
+
+/-- The facts of a fact type attached to an objectification as NORMA populates it, flattened: each names the
+objectified fact by all of its values, then gives its own value. -/
+def flatObj (G : List (List String × String)) : List (List String) := G.map fun p => p.1 ++ [p.2]
+
+theorem flat_length {n : Nat} {R : List (List String)} {G : List (List String × String)}
+    (hR : ∀ x ∈ R, x.length = n) (hG : ∀ p ∈ G, p.1 ∈ R) : ∀ x ∈ flatObj G, x.length = n + 1 := by
+  intro x hx
+  obtain ⟨p, hp, rfl⟩ := List.mem_map.mp hx
+  simp [hR _ (hG p hp)]
+
+/-- Flattened, the facts of a fact type attached to an objectification satisfy the objectified fact type's key, where
+the attached fact type holds only objectified facts and is functional on them. -/
+theorem flat_unique {n : Nat} {K : List Nat} {R : List (List String)} {G : List (List String × String)}
+    (hR : ∀ x ∈ R, x.length = n) (hK : ∀ i ∈ K, i < n) (hu : UniqueOn K R) (hG : ∀ p ∈ G, p.1 ∈ R)
+    (hf : ∀ p ∈ G, ∀ q ∈ G, p.1 = q.1 → p.2 = q.2) : UniqueOn K (flatObj G) := by
+  intro x hx y hy ha
+  obtain ⟨p, hp, rfl⟩ := List.mem_map.mp hx
+  obtain ⟨q, hq, rfl⟩ := List.mem_map.mp hy
+  have e : p.1 = q.1 := hu _ (hG p hp) _ (hG q hq) fun i hi => by
+    have h1 := ha i hi
+    rwa [List.getElem?_append_left (by rw [hR _ (hG p hp)]; exact hK i hi),
+      List.getElem?_append_left (by rw [hR _ (hG q hq)]; exact hK i hi)] at h1
+  rw [e, hf p hp q hq e]
+
+/-- A key of roles below n that misses one of them leaves two of n+1 roles outside it. -/
+theorem short_of_missing {n : Nat} {K : List Nat} (hK : ∀ i ∈ K, i < n) {j : Nat} (hj : j < n) (hjK : j ∉ K) :
+    shortKey (n + 1) K = true := by
+  have hn : n ∉ K := fun h => Nat.lt_irrefl n (hK n h)
+  have hpos : 0 < ((List.range n).filter fun i => !K.contains i).length :=
+    List.length_pos_of_mem (List.mem_filter.mpr ⟨List.mem_range.mpr hj, by simpa using hjK⟩)
+  have hc : K.contains n = false := by simpa using hn
+  unfold shortKey
+  rw [List.range_succ, List.filter_append, List.length_append]
+  simp only [List.filter_cons, List.filter_nil, hc, Bool.not_false, ite_true, List.length_singleton,
+    decide_eq_true_eq]
+  omega
+
+/-- A key holding every role below n leaves one of n+1 roles outside it at most. -/
+theorem short_of_spanning {n : Nat} {K : List Nat} (hK : ∀ i < n, i ∈ K) : shortKey (n + 1) K = false := by
+  have h0 : ((List.range n).filter fun i => !K.contains i) = [] :=
+    List.filter_eq_nil_iff.mpr fun i hi => by simpa using hK i (List.mem_range.mp hi)
+  unfold shortKey
+  rw [List.range_succ, List.filter_append, List.length_append, h0]
+  simp only [List.length_nil, Nat.zero_add, decide_eq_false_iff_not, Nat.not_le]
+  exact Nat.lt_of_le_of_lt (List.length_filter_le _ _) (by simp)
+
+/-- Halpin's 2020 restriction, decided: each uniqueness the schema holds on the fact type k spans all of its roles. -/
+def spanningB (fts : List FactType) (S : CSchema) (k : String) : Bool :=
+  match sigOf fts k with
+  | some ft => S.ucs.all fun u => u.1 != k || (List.range ft.arity).all fun i => u.2.contains i
+  | none => false
+
+/-- **An objectification without a spanning uniqueness is not atomic** (Halpin 2020). Where a uniqueness the schema
+holds on k misses one of its n roles, every fact type attached to k's objectification, functional on it and populated as
+NORMA populates it, splits over every typed population that validates: flattened, it has n+1 roles and is keyed on fewer
+than n of them, so by the n-1 rule it is not elementary. -/
+theorem objectify_split {fts : List FactType} {S : CSchema} {k : String} {ft : FactType}
+    (hk : keysInB fts S = true) (hs : sigOf fts k = some ft) (h : spanningB fts S k = false) :
+    ∃ u ∈ S.ucs, u.1 = k ∧ ∃ A B : List Nat, (∃ j < ft.arity + 1, j ∉ A) ∧ (∃ i < ft.arity + 1, i ∉ B) ∧
+      ∀ P, TypedOn fts P → validSpec S P = true → ∀ G : List (List String × String),
+        (∀ p ∈ G, p.1 ∈ ofType P k) → (∀ p ∈ G, ∀ q ∈ G, p.1 = q.1 → p.2 = q.2) →
+          SplitsOn (ft.arity + 1) (flatObj G) A B := by
+  unfold spanningB at h
+  rw [hs] at h
+  obtain ⟨u, hu, hf⟩ := List.all_eq_false.mp h
+  simp only [Bool.or_eq_true, bne_iff_ne, ne_eq, List.all_eq_true, List.mem_range, not_or, Classical.not_not] at hf
+  obtain ⟨hk1, hnot⟩ := hf
+  obtain ⟨j, hj, hjK⟩ : ∃ j, j < ft.arity ∧ ¬ u.2.contains j = true := Classical.byContradiction fun hc =>
+    hnot fun j hj => Classical.byContradiction fun hjc => hc ⟨j, hj, hjc⟩
+  have hK : ∀ i ∈ u.2, i < ft.arity := by
+    have := List.all_eq_true.mp hk u hu
+    rw [hk1, hs] at this
+    simpa using this
+  have hjK' : j ∉ u.2 := fun hm => hjK (List.contains_iff_mem.mpr hm)
+  obtain ⟨A, B, hA, hB, hsplit⟩ := n_minus_one (fun i hi => Nat.lt_succ_of_lt (hK i hi))
+    (short_of_missing hK hj hjK')
+  refine ⟨u, hu, hk1, A, B, hA, hB, fun P hP hv G hG hf => ?_⟩
+  have hn : ∀ x ∈ ofType P u.1, x.length = ft.arity := fun x hx => hP _ (mem_ofType'.mp hx) ft (hk1 ▸ hs)
+  rw [hk1] at hn
+  have hu' := uniqueOn_of_valid hv hu (hk1 ▸ hn) hK
+  rw [hk1] at hu'
+  exact hsplit _ (flat_length hn hG) (flat_unique hn hK hu' hG hf)
+
+/-- Where each uniqueness on k spans its roles, a fact type attached to k's objectification, flattened, passes the arity
+check: its key, the objectified fact type's, leaves one of its roles outside. -/
+theorem objectify_spanning {fts : List FactType} {S : CSchema} {k : String} {ft : FactType}
+    (hs : sigOf fts k = some ft) (h : spanningB fts S k = true) :
+    ∀ u ∈ S.ucs, u.1 = k → shortKey (ft.arity + 1) u.2 = false := by
+  intro u hu hk1
+  unfold spanningB at h
+  rw [hs] at h
+  have := List.all_eq_true.mp h u hu
+  simp only [hk1, bne_self_eq_false, Bool.false_or, List.all_eq_true, List.mem_range] at this
+  exact short_of_spanning fun i hi => List.contains_iff_mem.mp (this i hi)
+
+/-! ## AREST's additions: process modeling -/
+
+/-- The state machine M describes, as the facts P define it through the fact types M names: a transition for each
+Transition defined in M's machine, from the Status it is from to the Status it is to, and the statuses those
+transitions join. The metamodel's estimates are not read, so each transition weighs nothing. -/
+def processOf (M : Machine) (P : List Fact) : Forecast.Machine String :=
+  let ts := (ofType P M.defined).filterMap fun x => if x.getD 1 "" = M.smd then some (x.getD 0 "") else none
+  let trans : List (Forecast.Trans String) := ts.flatMap fun t =>
+    ((ofType P M.«from»).filter (·.getD 0 "" == t)).flatMap fun a =>
+      ((ofType P M.to).filter (·.getD 0 "" == t)).map fun b => ⟨a.getD 1 "", b.getD 1 "", 0, 0⟩
+  { statuses := (trans.flatMap fun t => [t.src, t.dst]).eraseDups, trans := trans }
+
+theorem processOf_closed (M : Machine) (P : List Fact) : Forecast.Closed (processOf M P) := by
+  intro t ht
+  constructor <;> simp only [processOf] <;> rw [List.mem_eraseDups] <;> exact List.mem_flatMap.mpr ⟨t, ht, by simp⟩
+
+/-- The process check decides that the machine does not loop: no Status is reached again. -/
+theorem process_acyclic (M : Machine) (P : List Fact) :
+    Forecast.acyclicB (processOf M P) = true ↔ Forecast.Acyclic (processOf M P) :=
+  ⟨fun h => ((Forecast.acyclicB_iff _).mp h).2, fun h => (Forecast.acyclicB_iff _).mpr ⟨processOf_closed M P, h⟩⟩
+
+/-- **A process ends.** Where the process check passes, every run of the machine has fewer transitions than the machine
+has statuses. -/
+theorem process_ends {M : Machine} {P : List Fact} (h : Forecast.acyclicB (processOf M P) = true) {s : String}
+    {ts : List (Forecast.Trans String)} (hp : Forecast.IsPath (processOf M P) s ts) (hne : ts ≠ []) :
+    ts.length < (processOf M P).statuses.length :=
+  Forecast.path_length_lt (processOf_closed M P) ((process_acyclic M P).mp h) hp hne
 
 end Core

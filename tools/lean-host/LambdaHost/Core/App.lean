@@ -50,20 +50,23 @@ theorem on generated controls (HATEOAS):
     stated here; the checks closing its steps are decided over the readings and the facts they say (CSDPChecks,
     Core.Csdp). The examples it starts from are read as facts typed on the readings' fact types, or listed unread; the
     arity check decides Halpin's n-1 rule, a fact type it fails splitting over every population the schema admits, so it
-    is not elementary; and the app booted from the readings answers the population check as its first step's output. The
-    parser parses the readings into sentences, each read back from its primary reading as itself, and the schema the
-    sentences give (schemaOf), written as the metaschema's facts, is accepted as itself: each alethic sentence of the
-    families Core.Readings compiles gives it the constraint, rule or test it says on the roles its nouns name, or of a
-    frequency the uniqueness or mandatory Core.Readings says it implies, and of a value constraint the literal relation
-    it states of its noun, short of the cases ReadingsCanonical names, and the schema holds only what the sentences give
-    it (Proposition 1, ReadingsCanonical). A schema is facts, and every well-formed one whose joins are as a reader
-    reads them (JoinsWF) and whose rules are stratified is accepted as itself (SchemaIsFacts). Definition 2's two
-    families, a count against declared bounds and a membership test, polarity the only parameter between a subset and an
-    exclusion, are stated with Definition 6's violations of each, and the schema's uniqueness and mandatory constraints
-    are counts, each offended at exactly the keys of the violations the app's check of it answers, and the app's
-    validation is that no count is offended and no membership test's join answers a binding over the population beside
-    the schema's literal relations (ConstraintFamilies). Of Lemma 1's hypotheses of the rules, stratification is decided
-    as the paper's reachability query decides it, and the others hold by construction (Corollary 1, HypothesesQueried).
+    is not elementary; the app booted from the readings answers the population check, the examples consistent with the
+    readings, as its first step's output; the examples of a derived fact type follow from the others exactly where the
+    app keeps them; and of AREST's additions to the procedure, an objectification without a spanning uniqueness is not
+    atomic, and a state machine, as its facts define it, is decided not to loop. The parser parses the readings into
+    sentences, each read back from its primary reading as itself, and the schema the sentences give (schemaOf), written
+    as the metaschema's facts, is accepted as itself: each alethic sentence of the families Core.Readings compiles gives
+    it the constraint, rule or test it says on the roles its nouns name, or of a frequency the uniqueness or mandatory
+    Core.Readings says it implies, and of a value constraint the literal relation it states of its noun, short of the
+    cases ReadingsCanonical names, and the schema holds only what the sentences give it (Proposition 1,
+    ReadingsCanonical). A schema is facts, and every well-formed one whose joins are as a reader reads them (JoinsWF)
+    and whose rules are stratified is accepted as itself (SchemaIsFacts). Definition 2's two families, a count against
+    declared bounds and a membership test, polarity the only parameter between a subset and an exclusion, are stated
+    with Definition 6's violations of each, and the schema's uniqueness and mandatory constraints are counts, each
+    offended at exactly the keys of the violations the app's check of it answers, and the app's validation is that no
+    count is offended and no membership test's join answers a binding over the population beside the schema's literal
+    relations (ConstraintFamilies). Of Lemma 1's hypotheses of the rules, stratification is decided as the paper's
+    reachability query decides it, and the others hold by construction (Corollary 1, HypothesesQueried).
     And a change, the procedure run again over a running app, is an extension, which admission checks and, admitted, is
     an accepted schema again (Corollary 6, ExtensionClosed): the metamodel's CSDP is how a schema changes as well as how
     it comes to be (metamodel/csdp.md), so the corollary is stated here.
@@ -208,10 +211,10 @@ Where no rule derives a fact type a rule denies (Join.DeniedFixed), the rules ar
 over the schema population's facts decides, which the mu answers.
 
 What is stated here of a result is not always all of it:
-  CSDP's machine, the metamodel's, is not stated, nor the judgments of its steps 3 and 5, whether two entity types are
-    one and whether a fact type is derivable: the part is stated of the readings the procedure writes and the facts they
-    say, as the parser reads them, and of the checks Core.Csdp decides, of which the arity check is Halpin's sufficient
-    condition for a split, not a necessary one.
+  CSDP's machine, the metamodel's, is not stated past its process check, nor the judgments of its steps 3 and 5, whether
+    two entity types are one and whether a fact type is derivable: the part is stated of the readings the procedure
+    writes and the facts they say, as the parser reads them, and of the checks Core.Csdp decides, of which the arity
+    check is Halpin's sufficient condition for a split, not a necessary one.
   Proposition 1 is stated of the parser as LambdaHost.Verbalization models it, an admitted sentence being an object's
     primary reading. LambdaHost.Verbalization lists what its proof does not cover, which rests on the paper's claim
     alone: the lexer, state-machine readings, objectification, value comparison, a rule's numbered variables, a
@@ -937,9 +940,14 @@ and the facts read are typed on the readings' fact types. Step 4: the arity chec
 uniqueness spanning fewer than n-1 of a fact type's n roles splits every population of it on which it holds into the
 join of its projections on two smaller role sets, and where the check fails over a schema, every typed population that
 validates splits a fact type of it. The checks the app's step needs of the signature are decided: that the fact types
-the mandatory constraints read are binary, and that the rules derive facts of each fact type's arity. Step 2: booted
-from the readings with FILE empty, the app's first step on the facts they say answers T exactly where the population
-check passes, where the facts meet Theorem 1's hypotheses, and the next state runs the app again. -/
+the mandatory constraints read are binary, and that the rules derive facts of each fact type's arity. Steps 3 and 5:
+where the examples are consistent with the readings, they follow from the facts they enter, as AREST says it, exactly
+where the app keeps every one. Of AREST's additions, an objectification without a spanning uniqueness, which Halpin's
+2020 note rules out, is not atomic: every fact type attached to it, functional on it and populated as NORMA populates
+it, splits; and the process check decides that a state machine, as its facts define it, does not loop, so every run of
+it ends within as many transitions as it has statuses, less one. Step 2: booted from the readings with FILE empty, the
+app's first step on the facts they say answers T exactly where the population check passes, where the facts meet Theorem
+1's hypotheses, and the next state runs the app again. -/
 def CSDPChecks (reg : Reg) : Prop :=
   (∀ objs : List Verbalization.Obj, TypedOn (signatureOf objs) (factsOf objs) ∧
     ∀ r vs, Verbalization.Obj.fact r vs ∈ objs →
@@ -952,6 +960,17 @@ def CSDPChecks (reg : Reg) : Prop :=
       (∃ i < ft.arity, i ∉ B) ∧ ∀ P, TypedOn fts P → validSpec S P = true → SplitsOn ft.arity (ofType P u.1) A B) ∧
   (∀ (fts : List FactType) (B : List String), coversB fts B = true ↔ Covers fts B) ∧
   (∀ (fts : List FactType) (R : List Join.JRule), rulesTypedB fts R = true ↔ RulesTyped fts R) ∧
+  (∀ (S : CSchema) (B : List Fact), consistentWith S B = true →
+    (Finiteness.Sub B (AST.committedOf S [] B) ↔ followsFrom S B B = true)) ∧
+  (∀ (fts : List FactType) (S : CSchema) (k : String) (ft : FactType), keysInB fts S = true → sigOf fts k = some ft →
+    spanningB fts S k = false →
+      ∃ u ∈ S.ucs, u.1 = k ∧ ∃ A B : List Nat, (∃ j < ft.arity + 1, j ∉ A) ∧ (∃ i < ft.arity + 1, i ∉ B) ∧
+        ∀ P, TypedOn fts P → validSpec S P = true → ∀ G : List (List String × String),
+          (∀ p ∈ G, p.1 ∈ ofType P k) → (∀ p ∈ G, ∀ q ∈ G, p.1 = q.1 → p.2 = q.2) →
+            SplitsOn (ft.arity + 1) (flatObj G) A B) ∧
+  (∀ (M : Machine) (P : List Fact), (Forecast.acyclicB (processOf M P) = true ↔ Forecast.Acyclic (processOf M P)) ∧
+    (Forecast.acyclicB (processOf M P) = true → ∀ s ts, Forecast.IsPath (processOf M P) s ts → ts ≠ [] →
+      ts.length < (processOf M P).statuses.length)) ∧
   ∀ objs : List Verbalization.Obj, coversB (signatureOf objs) (schemaOf objs).binFTs = true →
     VerdictsFit (schemaOf objs) (modelSpec (schemaOf objs) (entered (schemaOf objs).lv ([] ++ factsOf objs))) →
     answersSpec (schemaOf objs) (entered (schemaOf objs).lv ([] ++ factsOf objs)) = true →
@@ -1644,13 +1663,13 @@ def ServedByHATEOAS (reg : Reg) : Prop :=
 
 /-- The paper's declaration (its listing in Section 2) as a population of the metamodel's fact types: the machine Order
 is for Order and starts at In Cart; place goes from In Cart to Placed, ship from Placed to Shipped. It departs from the
-listing twice. Each transition is defined in the machine, which the listing leaves unsaid and the metamodel asks (`Each
-Transition is defined in exactly one State Machine Definition`). And place is triggered by the fact type the listing
-declares, `Order is placed by Customer`, where the listing names its trigger by the reading `Customer places Order`,
-which it does not declare, so as written the listing triggers place by no fact type it declares (the engine names an
-event by the fact type of its reading, main:event_ftid). The listing's entity types and reference schemes are not facts
-here: a command's values are the strings it names, o1 an Order by the fact create(o) asserts, and c1 of no type, since
-no command asserts one. -/
+listing twice. Each transition is defined in the machine, which the listing leaves unsaid and the metamodel asks
+(`Each Transition is defined in exactly one State Machine Definition`). And place is triggered by the fact type the
+listing declares, `Order is placed by Customer`, where the listing names its trigger by the reading
+`Customer places Order`, which it does not declare, so as written the listing triggers place by no fact type it declares
+(the engine names an event by the fact type of its reading, main:event_ftid). The listing's entity types and reference
+schemes are not facts here: a command's values are the strings it names, o1 an Order by the fact create(o) asserts, and
+c1 of no type, since no command asserts one. -/
 def orderDecl : List Fact :=
   [("StateMachineDefinitionIsForObjectType", ["Order", "Order"]),
    ("StatusIsInitialInStateMachineDefinition", ["In Cart", "Order"]),
@@ -1670,9 +1689,9 @@ def orderMachine : Machine :=
     «from» := "TransitionIsFromStatus", event := "TransitionIsTriggeredByEventType", to := "TransitionIsToStatus",
     initial := "StatusIsInitialInStateMachineDefinition", current := "StateMachineIsCurrentlyInStatus" }
 
-/-- The declaration's schema, written here and not read from the listing's sentences: `Each Order is placed by at most
-one Customer`, with the metamodel's uniquenesses TransitionControls asks, of an entity's stored status, of a
-transition's event and of its target. -/
+/-- The declaration's schema, written here and not read from the listing's sentences:
+`Each Order is placed by at most one Customer`, with the metamodel's uniquenesses TransitionControls asks, of an
+entity's stored status, of a transition's event and of its target. -/
 def orderSchema : CSchema :=
   ⟨[("OrderIsPlacedByCustomer", [0]), ("StateMachineIsCurrentlyInStatus", [0]),
     ("TransitionIsTriggeredByEventType", [0]), ("TransitionIsToStatus", [0])], [], [], [], [], [], []⟩
@@ -1803,7 +1822,9 @@ theorem extensionClosed (reg : Reg) (S : CSchema) : ExtensionClosed reg S :=
 /-- An app's design is facts: read from its readings, admitted by queries, and changed only as admission admits. -/
 theorem csdpChecks (reg : Reg) : CSDPChecks reg :=
   ⟨fun objs => ⟨factsOf_typed objs, fun _ _ h => read_or_unread h⟩, fun _ _ hK h => n_minus_one hK h,
-    fun _ _ hk ha => split_of_arity hk ha, coversB_iff, rulesTypedB_iff, fun objs hc hR hA =>
+    fun _ _ hk ha => split_of_arity hk ha, coversB_iff, rulesTypedB_iff, fun _ _ hc => kept_iff_follows hc,
+    fun _ _ _ _ hk hs h => objectify_split hk hs h,
+    fun M P => ⟨process_acyclic M P, fun h _ _ hp hne => process_ends h hp hne⟩, fun objs hc hR hA =>
       have h := csdp_step reg objs hc hR hA
       ⟨_, by rw [h.1, h.2.1], h.2.2.1⟩⟩
 

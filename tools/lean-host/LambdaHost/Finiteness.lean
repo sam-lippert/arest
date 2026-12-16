@@ -444,10 +444,12 @@ theorem fill_never_rejects (U : List α) (ss : List (Sentence U)) (P : List α)
 /-! ## Corollary 1 (The graph hypotheses are queries)
 
 Lemma 1 assumes the rules are stratified (no dependency cycle through a negative edge) and that no value-introducing
-rule lies on a cycle. Both are decided by reachability in the dependency graph, and reachability is itself a
-derivation: the transitive closure of the edges, the least fixed point of a monotone rule over the finite pairs of
-nodes, which Lemma 1 says the iteration reaches. So the hypotheses are queries: the computed closure holds exactly the
-pairs a path joins, and each hypothesis holds exactly when its query says so. -/
+rule lies on a cycle. Both are decided by reachability in the dependency graph, and reachability is itself a derivation:
+the transitive closure of the edges, the least fixed point of a monotone rule over the finite pairs of nodes, which
+Lemma 1 says the iteration reaches. So the hypotheses are queries: the computed closure holds exactly the pairs a path
+joins, and each hypothesis holds exactly when its query says so. The queries run the closure as closureD, each of whose
+steps keeps only the pairs it adds, where the operator's step appends all it derives and so doubles what it holds; it
+holds the closure's pairs (mem_closureD). -/
 
 section Graph
 variable {ν : Type} [DecidableEq ν]
@@ -536,25 +538,68 @@ theorem closure_iff (nodes : List ν) (edges : List (ν × ν)) (hc : Closed nod
         (closeRule_bounded nodes edges)) [] (fun _ h => by simp at h)).2.2.1 _ ih
       exact ⟨Or.inr ⟨_, ih, _, hbc, by simp⟩, (mem_pairs.mp hb).1, (hc _ hbc).2⟩
 
+/-- One step of the closure as it is run: the pairs so far, and once each, those the step adds that they lack. -/
+def closeStepD (nodes : List ν) (edges : List (ν × ν)) (s : List (ν × ν)) : List (ν × ν) :=
+  s ++ ((closeRule nodes edges s).filter fun q => !decide (q ∈ s)).eraseDups
+
+/-- The closure as it is run: each step keeps only the pairs it adds, so no step holds more pairs than there are
+candidates, where the operator's step, which appends all it derives, doubles what it holds. -/
+def closureD (nodes : List ν) (edges : List (ν × ν)) : List (ν × ν) :=
+  iter (closeStepD nodes edges) (pairs nodes).length []
+
+theorem mem_closeRule_congr {nodes : List ν} {edges : List (ν × ν)} {s t : List (ν × ν)} (h : ∀ x, x ∈ s ↔ x ∈ t)
+    (q : ν × ν) : q ∈ closeRule nodes edges s ↔ q ∈ closeRule nodes edges t :=
+  ⟨fun hq => closeRule_mono nodes edges s t (fun x hx => (h x).mp hx) q hq,
+    fun hq => closeRule_mono nodes edges t s (fun x hx => (h x).mpr hx) q hq⟩
+
+/-- The closure as it is run holds the closure's pairs. -/
+theorem mem_closureD (nodes : List ν) (edges : List (ν × ν)) (q : ν × ν) :
+    q ∈ closureD nodes edges ↔ q ∈ closure nodes edges := by
+  have key : ∀ n, ∀ x, x ∈ iter (closeStepD nodes edges) n [] ↔
+      x ∈ iter (ofRule (pairs nodes) (closeRule nodes edges) (closeRule_mono nodes edges)
+        (closeRule_bounded nodes edges)).F n [] := by
+    intro n
+    induction n with
+    | zero => intro x; rfl
+    | succ n ih =>
+      intro x
+      simp only [iter, closeStepD, ofRule, List.mem_append, List.mem_eraseDups, List.mem_filter, Bool.not_eq_true',
+        decide_eq_false_iff_not]
+      rw [ih x, mem_closeRule_congr ih x]
+      constructor
+      · rintro (h | ⟨h, _⟩)
+        · exact Or.inl h
+        · exact Or.inr h
+      · rintro (h | h)
+        · exact Or.inl h
+        · by_cases hx : x ∈ iter (ofRule (pairs nodes) (closeRule nodes edges) (closeRule_mono nodes edges)
+            (closeRule_bounded nodes edges)).F n []
+          · exact Or.inl hx
+          · exact Or.inr ⟨h, hx⟩
+  exact key _ q
+
 /-- Stratified, as a query: no negative edge lies on a cycle, which is to say none returns to its own source. -/
 def stratifiedB (nodes : List ν) (edges negative : List (ν × ν)) : Bool :=
-  negative.all fun e => !(e.1 == e.2) && !decide ((e.2, e.1) ∈ closure nodes edges)
+  let c := closureD nodes edges
+  negative.all fun e => !(e.1 == e.2) && !decide ((e.2, e.1) ∈ c)
 
 /-- Corollary 1, stratification: the query holds exactly when no negative edge lies on a dependency cycle. -/
 theorem stratifiedB_iff (nodes : List ν) (edges negative : List (ν × ν)) (hc : Closed nodes edges) :
     stratifiedB nodes edges negative = true ↔ ∀ e ∈ negative, e.1 ≠ e.2 ∧ ¬ Path edges e.2 e.1 := by
   simp only [stratifiedB, List.all_eq_true, Bool.and_eq_true, Bool.not_eq_true', beq_eq_false_iff_ne,
-    decide_eq_false_iff_not, closure_iff nodes edges hc]
+    decide_eq_false_iff_not, mem_closureD, closure_iff nodes edges hc]
 
 /-- No value-introducing rule on a cycle, as a query: none of them reaches itself. -/
 def acyclicValuesB (nodes : List ν) (edges : List (ν × ν)) (valueRules : List ν) : Bool :=
-  valueRules.all fun v => !decide ((v, v) ∈ closure nodes edges)
+  let c := closureD nodes edges
+  valueRules.all fun v => !decide ((v, v) ∈ c)
 
 /-- Corollary 1, value introduction: the query holds exactly when no value-introducing rule lies on a cycle. -/
 theorem acyclicValuesB_iff (nodes : List ν) (edges : List (ν × ν)) (valueRules : List ν)
     (hc : Closed nodes edges) :
     acyclicValuesB nodes edges valueRules = true ↔ ∀ v ∈ valueRules, ¬ Path edges v v := by
-  simp only [acyclicValuesB, List.all_eq_true, Bool.not_eq_true', decide_eq_false_iff_not, closure_iff nodes edges hc]
+  simp only [acyclicValuesB, List.all_eq_true, Bool.not_eq_true', decide_eq_false_iff_not, mem_closureD,
+    closure_iff nodes edges hc]
 
 end Graph
 
