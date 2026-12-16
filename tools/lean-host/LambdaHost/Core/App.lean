@@ -949,12 +949,14 @@ join of its projections on two smaller role sets, and where the check fails over
 validates splits a fact type of it. The checks the app's step needs of the signature are decided: that the fact types
 the mandatory constraints read are binary, and that the rules derive facts of each fact type's arity. Steps 3 and 5:
 where the examples are consistent with the readings, they follow from the facts they enter, as AREST says it, exactly
-where the app keeps every one. Of AREST's additions, an objectification without a spanning uniqueness, which Halpin's
+where the app keeps every one; an example of a fact type no rule derives follows from them always, so only an example of
+a derived fact type can fail to. Of AREST's additions, an objectification without a spanning uniqueness, which Halpin's
 2020 note rules out, is not atomic: every fact type attached to it, functional on it and populated as NORMA populates
-it, splits; and the process check decides that a state machine, as its facts define it, does not loop, so every run of
-it ends within as many transitions as it has statuses, less one. Step 2: booted from the readings with FILE empty, the
-app's first step on the facts they say answers T exactly where the population check passes, where the facts meet Theorem
-1's hypotheses, and the next state runs the app again. -/
+it, splits, and where each uniqueness on it spans its roles, every such fact type passes the arity check, so the
+restriction is exactly the arity check over the fact types attached; and the process check decides that a state machine,
+as its facts define it, does not loop, so every run of it ends within as many transitions as it has statuses, less one.
+Step 2: booted from the readings with FILE empty, the app's first step on the facts they say answers T exactly where the
+population check passes, where the facts meet Theorem 1's hypotheses, and the next state runs the app again. -/
 def CSDPChecks (reg : Reg) : Prop :=
   (∀ objs : List Verbalization.Obj, TypedOn (signatureOf objs) (factsOf objs) ∧
     ∀ r vs, Verbalization.Obj.fact r vs ∈ objs →
@@ -969,12 +971,16 @@ def CSDPChecks (reg : Reg) : Prop :=
   (∀ (fts : List FactType) (R : List Join.JRule), rulesTypedB fts R = true ↔ RulesTyped fts R) ∧
   (∀ (S : CSchema) (B : List Fact), consistentWith S B = true →
     (Finiteness.Sub B (AST.committedOf S [] B) ↔ followsFrom S B B = true)) ∧
+  (∀ (S : CSchema) (B : List Fact) (f : Fact), f ∈ B → (∀ r ∈ S.lv, r.head ≠ f.1) →
+    f ∈ modelSpec S (entered S.lv B)) ∧
   (∀ (fts : List FactType) (S : CSchema) (k : String) (ft : FactType), keysInB fts S = true → sigOf fts k = some ft →
     spanningB fts S k = false →
       ∃ u ∈ S.ucs, u.1 = k ∧ ∃ A B : List Nat, (∃ j < ft.arity + 1, j ∉ A) ∧ (∃ i < ft.arity + 1, i ∉ B) ∧
         ∀ P, TypedOn fts P → validSpec S P = true → ∀ G : List (List String × String),
           (∀ p ∈ G, p.1 ∈ ofType P k) → (∀ p ∈ G, ∀ q ∈ G, p.1 = q.1 → p.2 = q.2) →
             SplitsOn (ft.arity + 1) (flatObj G) A B) ∧
+  (∀ (fts : List FactType) (S : CSchema) (k : String) (ft : FactType), sigOf fts k = some ft →
+    spanningB fts S k = true → ∀ u ∈ S.ucs, u.1 = k → shortKey (ft.arity + 1) u.2 = false) ∧
   (∀ (M : Machine) (P : List Fact), (Forecast.acyclicB (processOf M P) = true ↔ Forecast.Acyclic (processOf M P)) ∧
     (Forecast.acyclicB (processOf M P) = true → ∀ s ts, Forecast.IsPath (processOf M P) s ts → ts ≠ [] →
       ts.length < (processOf M P).statuses.length)) ∧
@@ -1465,6 +1471,17 @@ theorem systemRules (reg : Reg) : SystemRules reg :=
     fun _ _ _ _ h => AST.transitAt_le h, fun _ y h => AST.step_reset_defined h y,
     fun _ y h => AST.step_reset_undefined h y, fun _ x h => AST.Den_defs h x⟩
 
+/-- Backus's algebra of programs holds of every app's program. Over the definitions the state of a running app holds,
+the core's table and the app's accessors and check (AST.Runs), the identities of Backus's 12.2 hold, as does the
+expansion of a recursive definition into its infinite expansion (12.4 to 12.6), and lambda's mu departs from Backus's in
+two places alone, its condition taking any answer but T to the else branch and its construction of no members being the
+constant <> (Algebra.AlgebraHolds); so the app's programs may be transformed by his identities. -/
+def ProgramsAlgebra (reg : Reg) : Prop :=
+  ∀ (S : CSchema) (fts : List FactType) (l : List V), AST.Runs S fts l → AlgebraHolds (AST.defsOf l) reg
+
+theorem programsAlgebra (reg : Reg) : ProgramsAlgebra reg := fun _ _ _ hl =>
+  algebraHolds reg hl.dedupDefs.base hl.dedupDefs.insert hl.dedupDefs.and hl.dedupDefs.not
+
 /-- Definition 1, the app as an AST system (Core.AST), over any fact types fts (Core.FactTypes). For every population P,
 RESETs of the app's cells from the empty state, SYSTEM last, leave a state that runs the app of S over fts (AST.Runs)
 with FILE holding P and FACTTYPES the fact types, each an FFP object of the state. At a state that runs the app, an
@@ -1522,22 +1539,23 @@ Admissibility's command for its event gives it, wherever that command commits (P
 representation, a rate limit, a transformation and a subscription are applications of the app's forms, and Corollary 4's
 authorization and who may read are stated of their specifications (Proposition 3, Corollaries 4 and 5). The app's step
 at a tenant, a cell holding a whole store, writes the tenant's FILE cell and no other (Proposition 4). A host's
-registered functions are consulted only at an atom that neither a definition, apply nor a primitive resolves
-(Corollary 7). Beside the paper's claims, which are semantic: the Lean host's runner answers create as the mu does, what
-a uniqueness constraint's forms cost in applications, and that a write over a store that validates is answered by
-loading the facts of the fact types it reaches (LocalWrite). An obligation's constraint warns and commits: its
-violations over a population are what the mu answers for one form, and create reads the app's schema alone
-(DeonticWarns). The app is Backus's AST itself (Definition 1, Core.AST): RESETs start a state whose SYSTEM cell holds
-the app's program, each typed input steps it to create's verdict and the state with FILE holding what create commits, a
-tenant with definitions of its own steps alone, and an extension changes the SYSTEM and FACTTYPES cells alone
-(Corollary 6), each step as Backus's transition rule says (SystemRules, ASTSystem). The fact types are FFP objects of
-the state, and an input not typed on them is refused (Core.FactTypes). -/
+registered functions are consulted only at an atom that neither a definition, apply nor a primitive resolves (Corollary
+7). Beside the paper's claims, which are semantic: the Lean host's runner answers create as the mu does, what a
+uniqueness constraint's forms cost in applications, and that a write over a store that validates is answered by loading
+the facts of the fact types it reaches (LocalWrite). An obligation's constraint warns and commits: its violations over a
+population are what the mu answers for one form, and create reads the app's schema alone (DeonticWarns). The app is
+Backus's AST itself (Definition 1, Core.AST): RESETs start a state whose SYSTEM cell holds the app's program, each typed
+input steps it to create's verdict and the state with FILE holding what create commits, a tenant with definitions of its
+own steps alone, and an extension changes the SYSTEM and FACTTYPES cells alone (Corollary 6), each step as Backus's
+transition rule says (SystemRules, ASTSystem). The fact types are FFP objects of the state, and an input not typed on
+them is refused (Core.FactTypes). Backus's algebra of programs holds of the definitions every app's state holds, so its
+programs may be transformed by his identities (ProgramsAlgebra). -/
 def RunByAST (reg : Reg) : Prop :=
   (∀ (Q : List Fact) (S : CSchema), readC? Q = some S →
     DerivationFinite S ∧ StateTransfer reg S ∧ RepresentationDerived reg S ∧ PolicyRepresentable reg S ∧
       SubscriptionRepresented reg S ∧ TenantIsolated reg S ∧ HostBoundary S ∧ CreateRuns reg S ∧ VerdictCost S ∧
         LocalWrite reg S ∧ ASTSystem reg S) ∧
-  SingleTransition ∧ DeonticWarns reg ∧ SystemRules reg
+  SingleTransition ∧ DeonticWarns reg ∧ SystemRules reg ∧ ProgramsAlgebra reg
 
 /-! ### HATEOAS: the controls read off what the app commits are the admissible ones -/
 
@@ -1831,7 +1849,8 @@ theorem extensionClosed (reg : Reg) (S : CSchema) : ExtensionClosed reg S :=
 theorem csdpChecks (reg : Reg) : CSDPChecks reg :=
   ⟨fun objs => ⟨factsOf_typed objs, fun _ _ h => read_or_unread h⟩, fun _ _ hK h => n_minus_one hK h,
     fun _ _ hk ha => split_of_arity hk ha, coversB_iff, rulesTypedB_iff, fun _ _ hc => kept_iff_follows hc,
-    fun _ _ _ _ hk hs h => objectify_split hk hs h,
+    fun _ _ _ hf hd => follows_entered hf hd, fun _ _ _ _ hk hs h => objectify_split hk hs h,
+    fun _ _ _ _ hs h => objectify_spanning hs h,
     fun M P => ⟨process_acyclic M P, fun h _ _ hp hne => process_ends h hp hne⟩, fun objs hc hR hA =>
       have h := csdp_step reg objs hc hR hA
       ⟨_, by rw [h.1, h.2.1], h.2.2.1⟩⟩
@@ -1962,7 +1981,7 @@ theorem runByAST (reg : Reg) : RunByAST reg :=
       policyRepresentable_of_facts reg Q S hQ, subscriptionRepresented_of_facts reg Q S hQ,
       tenantIsolated_of_facts reg Q S hQ, hostBoundary_of_facts Q S hQ, createRuns_of_facts reg Q S hQ,
       verdictCost_of_schema S, localWrite reg S (readC?_sound hQ).2.2, astSystem reg (readC?_sound hQ).2.2⟩,
-    singleTransition, deonticWarns reg, systemRules reg⟩
+    singleTransition, deonticWarns reg, systemRules reg, programsAlgebra reg⟩
 
 /-! ### HATEOAS: the controls read off what the app commits are the admissible ones -/
 

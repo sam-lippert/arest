@@ -51,6 +51,10 @@ exactly where some n has p∘kⁱ:x defined and not T for every i < n, p∘kⁿ:
 least fixed point, by fuel: an answer is reached in finitely many unfoldings (expansion_of_den); the other is the
 unfolding at the limit (Den_unfold), n times.
 
+Gathered, the identities, the expansion and the two places lambda is not Backus are one statement of a table
+(AlgebraHolds), which holds of every Base table that leaves INSERT, and and not to the mu (algebraHolds); Core.App
+claims it of the definitions every app's state holds (ProgramsAlgebra).
+
 DEFS_OF("path", "name", ...) reads the named DEFs of a lambda file with the host's parser and DEF's elaborator,
 nothing else of it, for the proofs about them.
 -/
@@ -1609,6 +1613,69 @@ theorem cond_not_bottom (f g x : V) :
   rfl
 
 end differ
+
+/-! ## The algebra, gathered -/
+
+/-- Backus's algebra of programs (12.2 to 12.6) holds over a table of definitions: the identities of composition and
+construction (I.1, I.2, I.3, I.4 where lambda's BU is defined, I.5), of composition and condition (II.1, II.2, II.3,
+II.3.1), the miscellaneous ones (III.1, III.1.1, III.2, III.4) and of condition and construction (IV.1), each as the
+section above states it; the expansion of a definition f ≡ p → g; h∘f∘k into its infinite expansion; and the two places
+lambda's mu is not Backus's, its condition taking any answer but T to the else branch and its construction of no members
+being the constant <>. -/
+def AlgebraHolds (defs : Defs) (reg : Reg) : Prop :=
+  (∀ (fs : List V) (g : V), fs ≠ [] →
+    Equiv defs reg (form "COMP" [form "CONS" fs, g]) (form "CONS" (fs.map fun f => form "COMP" [f, g]))) ∧
+  (∀ (f : V) (gs : List V), Equiv defs reg (form "COMP" [form "ALPHA" [f], form "CONS" gs])
+    (form "CONS" (gs.map fun g => form "COMP" [f, g]))) ∧
+  (∀ (f g₁ g₂ : V) (gs : List V), Equiv defs reg (form "COMP" [form "INSERT" [f], form "CONS" (g₁ :: g₂ :: gs)])
+    (form "COMP" [f, form "CONS" [g₁, form "COMP" [form "INSERT" [f], form "CONS" (g₂ :: gs)]]])) ∧
+  (∀ f g : V, Equiv defs reg (form "COMP" [form "INSERT" [f], form "CONS" [g]]) g) ∧
+  (defs["BU"]? = some buBody → ∀ f c g : V,
+    Equiv defs reg (lam% S(A("COMP"), f, S(A("CONS"), K(c), g))) (lam% S(A("COMP"), S(A("BU"), f, c), g))) ∧
+  (∀ (fs : List V) (s : Nat) (hs : s < fs.length),
+    Below defs reg (form "COMP" [.n ((s : Int) + 1), form "CONS" fs]) fs[s]) ∧
+  (∀ (fs : List V) (s : Nat) (hs : s < fs.length) (x : V),
+    (∀ i (hi : i < fs.length), i ≠ s → Den defs reg fs[i] x ≠ none) →
+      Den defs reg (form "COMP" [.n ((s : Int) + 1), form "CONS" fs]) x = Den defs reg fs[s] x) ∧
+  (∀ p f g h : V, Equiv defs reg (lam% S(A("COMP"), S(A("COND"), p, f, g), h))
+    (lam% S(A("COND"), S(A("COMP"), p, h), S(A("COMP"), f, h), S(A("COMP"), g, h)))) ∧
+  (∀ p f g h : V, Equiv defs reg (lam% S(A("COMP"), h, S(A("COND"), p, f, g)))
+    (lam% S(A("COND"), p, S(A("COMP"), h, f), S(A("COMP"), h, g)))) ∧
+  (∀ p q f g h x : V, Den defs reg q x ≠ none →
+    Den defs reg (lam% S(A("COND"), S(A("COMP"), A("and"), S(A("CONS"), p, q)), f,
+        S(A("COND"), S(A("COMP"), A("and"), S(A("CONS"), p, S(A("COMP"), A("not"), q))), g, h))) x =
+      Den defs reg (lam% S(A("COND"), p, S(A("COND"), q, f, g), h)) x) ∧
+  (∀ p f g h : V, Equiv defs reg (lam% S(A("COND"), p, S(A("COND"), p, f, g), h)) (lam% S(A("COND"), p, f, h))) ∧
+  (∀ c f : V, Below defs reg (lam% S(A("COMP"), K(c), f)) (lam% K(c))) ∧
+  (∀ c f x : V, Den defs reg f x ≠ none → Den defs reg (lam% S(A("COMP"), K(c), f)) x = Den defs reg (lam% K(c)) x) ∧
+  (∀ b f : V, (∀ x, Den defs reg b x = none) → ∀ x,
+    Den defs reg (lam% S(A("COMP"), b, f)) x = none ∧ Den defs reg (lam% S(A("COMP"), f, b)) x = none) ∧
+  (∀ f : V, Equiv defs reg (lam% S(A("COMP"), f, A("id"))) f ∧ Equiv defs reg (lam% S(A("COMP"), A("id"), f)) f) ∧
+  (∀ f g : V,
+    Equiv defs reg (lam% S(A("ALPHA"), S(A("COMP"), f, g))) (lam% S(A("COMP"), S(A("ALPHA"), f), S(A("ALPHA"), g)))) ∧
+  (∀ (pre post : List V) (p g h : V), Equiv defs reg (form "CONS" (pre ++ (lam% S(A("COND"), p, g, h)) :: post))
+    (form "COND" [p, form "CONS" (pre ++ g :: post), form "CONS" (pre ++ h :: post)])) ∧
+  (∀ (F : String) (p g : V) (hs ks : List V), defs[F]? = some (form "COND" [p, g, form "COMP" (hs ++ .s F :: ks)]) →
+    ∀ x v : V, Den defs reg (.s F) x = some v ↔ ∃ n,
+      (∀ i < n, ∃ b, Den defs reg (form "COMP" (p :: pow ks i)) x = some b ∧ isT b = false) ∧
+      Den defs reg (form "COMP" (p :: pow ks n)) x = some T ∧
+      Den defs reg (form "COMP" (pow hs n ++ g :: pow ks n)) x = some v) ∧
+  (∀ f g x : V, Den defs reg (lam% S(A("COND"), K(N(7)), f, g)) x = Den defs reg g x) ∧
+  ¬ Equiv defs reg (lam% S(A("COMP"), S(A("CONS")), N(1))) (lam% S(A("CONS")))
+
+/-- The algebra holds over every table that keeps the mu's forms and the primitives the identities name, binds CONS and
+CONST to lambda's own bodies (Base), and leaves INSERT, and and not to the mu. -/
+theorem algebraHolds {defs : Defs} (reg : Reg) (hb : Base defs) (hi : defs["INSERT"]? = none)
+    (hand : defs["and"]? = none) (hnot : defs["not"]? = none) : AlgebraHolds defs reg :=
+  ⟨fun fs g hne => law_I1 hb fs hne g, fun f gs => law_I2 hb f gs, fun f g₁ g₂ gs => law_I3 hb hi f g₁ g₂ gs,
+    fun f g => law_I3_one hb hi f g, fun hbu f c g => law_I4 hb hbu f c g, fun fs s hs => law_I5_le hb fs s hs,
+    fun fs s hs x hdef => law_I5 hb fs s hs x hdef, fun p f g h => law_II1 hb p f g h,
+    fun p f g h => law_II2 hb p f g h, fun p q f g h x hq => law_II3 hb hand hnot p q f g h x hq,
+    fun p f g h => law_II31 hb p f g h, fun c f => law_III1_le hb c f, fun c f x hf => law_III1 hb c f x hf,
+    fun b f hbot x => law_III11 hb b f hbot x, fun f => law_III2 hb f, fun f g => law_III4 hb f g,
+    fun pre post p g h => law_IV1 hb pre post p g h,
+    fun _ _ _ _ _ hF x v => expansion_iterate hb.comp hb.cond hF x v,
+    fun f g x => cond_not_bottom hb f g x, law_I1_empty_fails hb⟩
 
 end Algebra
 

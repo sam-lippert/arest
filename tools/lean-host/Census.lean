@@ -43,6 +43,8 @@ read before the For-list, where NORMA's verbalizer writes it for the same constr
                                   roles, as a DISJ line
   CENSUS_DUMP=compound ...        also prints each compound reference scheme, its parts and the sentences it
                                   abbreviates, or "ambiguous" where a part has more than one declared reading
+  CENSUS_DUMP=unread ...          also prints each fact a sentence says that is not read into a declared fact type
+                                  (Core.unreadOf), its reading's nouns and its values, as an UNREAD line
   CENSUS_EMIT=<file> ...          also writes the schema's create, closing (Core.createWV), as the DEF app:create, and
                                   the DEF test:app_create_empty, which holds a host to Core.createWSpec over the empty
                                   population and input; the local create (Core.createLV) as app:create_local and the
@@ -60,6 +62,7 @@ import LambdaHost.Core.Readings
 import LambdaHost.Core.Emit
 import LambdaHost.Core.Rmap
 import LambdaHost.Core.Local
+import LambdaHost.Core.Csdp
 open Verbalization
 
 instance : Hashable Verbalization.BReading := ⟨fun r => hash (r.head, r.mids, r.tail)⟩
@@ -616,6 +619,22 @@ def main (args : List String) : IO UInt32 := do
   IO.println s!"subtype definitions read as the subtype they declare: {nDefined}"
   IO.println (s!"compound reference schemes: {nSchemes}, abbreviating {objs.size - nSaid} sentences the corpus " ++
     "does not say")
+  -- CSDP step 1: each fact a sentence says is read into the fact type its reading names (Core.instanceOf, which
+  -- resolves the reading against the declarations alone), or listed unread (Core.unreadOf)
+  let decls := objs.toList.filter fun o => match o with | .factType _ _ => true | .readings _ _ _ => true | _ => false
+  let saidFacts := objs.toList.filter fun o => match o with | .fact _ _ => true | _ => false
+  let unread := saidFacts.filter fun o => (Core.instanceOf decls o).isNone
+  let arityOff := unread.filter fun o => match o with
+    | .fact r vs => vs.length != (Core.Join.nounsOf r).length
+    | _ => false
+  IO.println (s!"facts said: {saidFacts.length}; read into their declared fact types: " ++
+    s!"{saidFacts.length - unread.length}; unread: {unread.length} ({arityOff.length} with a number of values their " ++
+    s!"reading does not have, {unread.length - arityOff.length} in a reading that names no fact type)")
+  if dump == some "unread" then
+    for o in unread do
+      match o with
+      | .fact r vs => IO.println s!"UNREAD\t{(Core.Join.nounsOf r).map (" ".intercalate ·)}\t{vs}"
+      | _ => pure ()
   IO.println "\nparsed, by kind:"
   for (k, n, _) in ok.toList.toArray.qsort (fun a b => a.2.1 > b.2.1) do
     IO.println s!"  {n}\t{k}"
