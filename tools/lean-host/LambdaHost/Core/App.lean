@@ -2,6 +2,7 @@ import LambdaHost.Core.Readings
 import LambdaHost.Core.Represent
 import LambdaHost.Core.Controls
 import LambdaHost.Core.Tenant
+import LambdaHost.Core.AST
 import LambdaHost.Core.Hypotheses
 import LambdaHost.Core.Hierarchy
 import LambdaHost.Core.Rmap
@@ -252,9 +253,11 @@ What is stated here of a result is not always all of it:
   Corollary 3 is stated of the readings, whose nouns name the entity types the ranking orders, and of a uniqueness said
     in any of a fact type's readings, the one it is declared in or an alternate, on the role that reading's first role
     is, whose noun is the reading's first (Core.Readings). The views the ranking generates, HATEOAS's, are not stated.
-  Definition 1's system function is not stated: REST operations as its applications (eq:sys), its routing of an
-    operation to the entity addressed, and a step's output. What is stated is each create as the mu answers it, over the
-    definitions the schema compiles to, with a host's registered functions consulted apart from them (Corollary 7).
+  Definition 1's system function is stated as Backus's (Core.AST): a state of cells, the transition rule, RESET and
+    DEFS (SystemRules), and the app's program a cell of the state, SYSTEM, whose step on an input is create at FILE,
+    the output create's verdict (ASTSystem). REST operations as its applications (eq:sys), its routing of an operation
+    to the entity addressed, and the schema as facts of the state are not stated: the schema is the program's
+    parameter.
   Lemma 1 is stated of the rules the core compiles, each comparing values, introducing none and deriving facts of its
     consequent's arity, stratified (DerivationFinite). Of a schema with aggregates, the model is stated above the
     population, left as it is by a round of the rules and holding each aggregate's facts over it, not least among such
@@ -279,8 +282,9 @@ What is stated here of a result is not always all of it:
     operation, are not stated.
   Proposition 4 is stated of the app's create run by the mu at a tenant's FILE cell (Core.Tenant), which is
     Definition 5's create wherever the mu answers create, over LambdaHost.Tenancy's model of stores, with no allocator,
-    every tenant inheriting its parent's definitions; a tenant carrying DEFS of its own is not stated, and neither is a
-    step that creates a tenant's cell.
+    every tenant inheriting its parent's definitions, and of a tenant that is a cell holding a whole state, with
+    definitions and a SYSTEM of its own, whose step changes that cell alone (ASTSystem). A step that creates a tenant's
+    cell is not stated.
   Corollary 7 is stated of the mu, where a host's registered functions are consulted only at an atom that neither DEFS,
     apply nor a primitive resolves, so a registration cannot shadow a definition or a primitive, and of the app's create
     and validation, which answer without registrations. The restriction of DEFS to its registered definitions by their
@@ -1355,6 +1359,61 @@ theorem deonticWarns (reg : Reg) : DeonticWarns reg := fun objs =>
     (deonticOf_rules_lits objs).1, (deonticOf_rules_lits objs).2, deonticOf_WF objs, deonticOf_joins objs,
     deonticOfFast_eq objs, fun P h => warn_mu reg (deonticOf objs) (deonticOf_WF objs) P h⟩
 
+/-- Backus's system, section 14 (Core.AST), whatever the definitions a state holds. A step takes an input other than
+a RESET as 14.3.1 says, where the mu's meaning of SYSTEM:x under D is a pair <o, d>, the output o and the next state d,
+and where it is anything else, the error output and D as it was; the runner's step at any fuel, where it answers a pair,
+answers the system's. <RESET, y> is a normal input y where SYSTEM is defined and puts y first in D where it is not
+(14.3.2). DEFS answers D where no cell of D is so named (14.3.3). -/
+def SystemRules (reg : Reg) : Prop :=
+  (∀ D x, AST.resetOf? x = none → AST.step reg D x = AST.transit reg D x) ∧
+  (∀ D x o d, AST.sysAt reg D x = some (.q #[o, d]) → AST.transit reg D x = (o, d)) ∧
+  (∀ D x, AST.pairOf? (AST.sysAt reg D x) = none → AST.transit reg D x = (AST.errorOut, D)) ∧
+  (∀ n D x od, AST.pairOf? (AST.sysAtFuel reg n D x) = some od → AST.transit reg D x = od) ∧
+  (∀ D y, AST.sysDefined D = true → AST.step reg D (.q #[.s "RESET", y]) = AST.transit reg D y) ∧
+  (∀ a y, AST.sysDefined (.q a) = false →
+    AST.step reg (.q a) (.q #[.s "RESET", y]) = (AST.resetOut, .q (#[y] ++ a))) ∧
+  ∀ D x, AST.fetch "DEFS" (AST.cellsIn D) = none →
+    Den (AST.defsAt D) (AST.withDefs D reg) (.s "DEFS") x = some D
+
+theorem systemRules (reg : Reg) : SystemRules reg :=
+  ⟨fun _ _ h => AST.step_input h, fun _ _ _ _ h => AST.transit_pair h, fun _ _ h => AST.transit_error h,
+    fun _ _ _ _ h => AST.transitAt_le h, fun _ y h => AST.step_reset_defined h y,
+    fun _ y h => AST.step_reset_undefined h y, fun _ x h => AST.Den_defs h x⟩
+
+/-- Definition 1, the app as an AST system (Core.AST). For every population P, RESETs of the app's cells from the empty
+state, SYSTEM last, leave a state that runs the app of S (AST.Runs) with FILE holding P. At a state that runs the app
+with FILE holding P, the input I, where P and I meet Theorem 1's hypotheses, is a step whose output is create's verdict
+and whose next state has FILE holding the population create commits, every other cell as it was, and runs the app
+again. A tenant, a cell t of a state holding a whole state that runs the app, with its own definitions, steps by its
+own state alone: the output is its state's, the next state its state's stored at t, and every other cell is as it was
+(Proposition 4). An extension to any schema S' stores S''s system program in SYSTEM, every other cell as it was, and
+the state runs the extended app (Corollary 6). -/
+def ASTSystem (reg : Reg) (S : CSchema) : Prop :=
+  (∀ P, AST.load reg (.q #[]) (AST.bootCells S P) = .q (AST.appCells S P).toArray ∧ AST.Runs S (AST.appCells S P) ∧
+    AST.fetch "FILE" (AST.appCells S P) = some (popObj P).toV) ∧
+  (∀ (l : List V) (P I : List Fact), AST.Runs S l → AST.fetch "FILE" l = some (popObj P).toV →
+    BinOn S.binFTs (P ++ I) → VerdictsFit S (modelSpec S (entered S.lv (P ++ I))) →
+    answersSpec S (entered S.lv (P ++ I)) = true →
+    AST.step reg (.q l.toArray) (popObj I).toV =
+      ((AST.verdictOf S P I).toV, .q (AST.store "FILE" (popObj (AST.committedOf S P I)).toV l).toArray) ∧
+    AST.Runs S (AST.store "FILE" (popObj (AST.committedOf S P I)).toV l) ∧
+    ∀ k, k ≠ "FILE" → AST.fetch k (AST.store "FILE" (popObj (AST.committedOf S P I)).toV l) = AST.fetch k l) ∧
+  (∀ (t : String) (D lt : List V) (P I : List Fact), AST.fetch t D = some (.q lt.toArray) → AST.Runs S lt →
+    AST.fetch "FILE" lt = some (popObj P).toV → BinOn S.binFTs (P ++ I) →
+    VerdictsFit S (modelSpec S (entered S.lv (P ++ I))) → answersSpec S (entered S.lv (P ++ I)) = true →
+    AST.tenantStep reg t D (popObj I).toV = ((AST.verdictOf S P I).toV,
+      AST.store t (.q (AST.store "FILE" (popObj (AST.committedOf S P I)).toV lt).toArray) D) ∧
+    ∀ k, k ≠ t → AST.fetch k (AST.tenantStep reg t D (popObj I).toV).2 = AST.fetch k D) ∧
+  ∀ (S' : CSchema) (l : List V), AST.Runs S l → AST.Runs S' (AST.store "SYSTEM" (AST.systemV S') l) ∧
+    ∀ k, k ≠ "SYSTEM" → AST.fetch k (AST.store "SYSTEM" (AST.systemV S') l) = AST.fetch k l
+
+theorem astSystem (reg : Reg) {S : CSchema} (hS : WF S) : ASTSystem reg S := by
+  refine ⟨fun P => ⟨AST.app_boot reg S P, AST.appCells_runs S P, AST.appCells_file S P⟩,
+    fun l P I hl hP h hR hA => ⟨AST.app_step reg hS hl hP h hR hA, hl.store _, fun k hk => AST.fetch_store_ne hk _ _⟩,
+    fun t D lt P I hD hl hP h hR hA => ⟨(AST.tenantStep_app reg hS hD hl hP h hR hA).1,
+      fun k hk => AST.tenantStep_others reg hk D _⟩,
+    fun S' l hl => AST.extend_runs hl⟩
+
 /-- AST: the app runs as an applicative state transition system, each create one application of the mu to the population
 and the input. Create closes their entered facts, those of a fact type no rule or aggregate derives, stratum by stratum,
 each stratum adding its aggregates' facts and then its rules' in finitely many rounds, and commits the closed population
@@ -1369,13 +1428,16 @@ registered functions are consulted only at an atom that neither a definition, ap
 a uniqueness constraint's forms cost in applications, and that a write over a store that validates is answered by
 loading the facts of the fact types it reaches (LocalWrite). An obligation's constraint warns and commits: its
 violations over a population are what the mu answers for one form, and create reads the app's schema alone
-(DeonticWarns). -/
+(DeonticWarns). The app is Backus's AST itself (Definition 1, Core.AST): RESETs start a state whose SYSTEM cell holds
+the app's program, each input steps it to create's verdict and the state with FILE holding what create commits, a
+tenant with definitions of its own steps alone, and an extension changes the SYSTEM cell alone (Corollary 6), each step
+as Backus's transition rule says (SystemRules, ASTSystem). -/
 def RunByAST (reg : Reg) : Prop :=
   (∀ (Q : List Fact) (S : CSchema), readC? Q = some S →
     DerivationFinite S ∧ StateTransfer reg S ∧ RepresentationDerived reg S ∧ PolicyRepresentable reg S ∧
       SubscriptionRepresented reg S ∧ TenantIsolated reg S ∧ HostBoundary S ∧ CreateRuns reg S ∧ VerdictCost S ∧
-        LocalWrite reg S) ∧
-  SingleTransition ∧ DeonticWarns reg
+        LocalWrite reg S ∧ ASTSystem reg S) ∧
+  SingleTransition ∧ DeonticWarns reg ∧ SystemRules reg
 
 /-! ### HATEOAS: the controls read off what the app commits are the admissible ones -/
 
@@ -1786,8 +1848,8 @@ theorem runByAST (reg : Reg) : RunByAST reg :=
     ⟨derivationFinite_of_facts Q S hQ, stateTransfer_of_facts reg Q S hQ, representationDerived_of_facts reg Q S hQ,
       policyRepresentable_of_facts reg Q S hQ, subscriptionRepresented_of_facts reg Q S hQ,
       tenantIsolated_of_facts reg Q S hQ, hostBoundary_of_facts Q S hQ, createRuns_of_facts reg Q S hQ,
-      verdictCost_of_schema S, localWrite reg S (readC?_sound hQ).2.2⟩,
-    singleTransition, deonticWarns reg⟩
+      verdictCost_of_schema S, localWrite reg S (readC?_sound hQ).2.2, astSystem reg (readC?_sound hQ).2.2⟩,
+    singleTransition, deonticWarns reg, systemRules reg⟩
 
 /-! ### HATEOAS: the controls read off what the app commits are the admissible ones -/
 
