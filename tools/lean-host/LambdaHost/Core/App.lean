@@ -12,6 +12,7 @@ import LambdaHost.Core.Families
 import LambdaHost.Core.Local
 import LambdaHost.Core.World
 import LambdaHost.Core.Query
+import LambdaHost.Core.Storage
 import LambdaHost.Core.Ground
 import LambdaHost.Steps
 import LambdaHost.AlgebraLambda
@@ -93,7 +94,11 @@ theorem on generated controls (HATEOAS):
     most one value over every population the app commits, and the references the map's columns make rank the entity
     types the readings declare (Corollary 3, ViewHierarchy). The paper derives the corollary from Theorem 2, and the
     views generated from the ranking are HATEOAS's, but what is stated of it is the map's structure, so it is stated
-    here.
+    here. A schema change is installed in storage by creating the tables the old map lacks and adding the columns its
+    tables lack, which leaves each table of the new map holding its columns and those it held and every other table as
+    it was, so an extension whose map keeps the old map's tables is installed exactly; what a table asks depends only on
+    the old map's entry of it, and the change costs a host its cost for each table created and each column added
+    (RmapExtension).
   AST (RunByAST): the app runs as an applicative state transition system, each create one application of the mu to the
     population and the input. Create closes their entered facts, those of a fact type no rule or aggregate derives,
     stratum by stratum, each stratum adding its aggregates' facts by Backus's insert over folds the mu's primitives
@@ -286,7 +291,8 @@ What is stated here of a result is not always all of it:
     holds as the schema's constraints, rules and tests over facts; nor which derived fact types are stored, the other
     absorption overrides, an objectified fact type's table, or the names, data types and nullability of tables and
     columns. The core holds a population as facts: the store as cells is the map of that population (cellsOf), which no
-    form of the app computes.
+    form of the app computes. A change that moves a column, regrouping a fact type or absorbing a type into another,
+    leaves the column where it was: removing it is a migration, which is not stated, as Corollary 6 claims no removal.
   Corollary 3 is stated of the readings, whose nouns name the entity types the ranking orders, and of a uniqueness said
     in any of a fact type's readings, the one it is declared in or an alternate, on the role that reading's first role
     is, whose noun is the reading's first (Core.Readings). The views the ranking generates, HATEOAS's, are not stated.
@@ -1261,6 +1267,57 @@ def RmapKeys : Prop :=
   ∀ (fts : List FactType) (S : CSchema), arityB fts S = true → ∀ k ft, sigOf fts k = some ft →
     ∀ ks, ownKey S.ucs k ft.arity = some ks → ((List.range ft.arity).filter fun i => !ks.contains i).length ≤ 1
 
+/-- What a schema change asks of storage (Core.Storage, LambdaHost.RmapCost). The relational map's tables are listed
+once each, with their columns, and a fact's cell is in the table its fact type's entry names, which the map lists with
+every column of the entry: grouped on a role, one column of the table of the top of that role's noun, the fact type at
+that role; grouped on none, a table of the fact type's own, a column for each role. A change of schema is installed by
+creating the tables the old map lacks and adding the columns its tables lack: applied to storage holding the old map's
+tables, that leaves each table of the new map holding exactly its columns and those it held, and every other table as
+it was, so an extension whose map keeps each of the old map's tables with its columns is installed exactly, and one that
+moves a column leaves it where it was, for a migration to remove. What a table asks depends only on the old map's entry
+of its name, a table the old map holds with every column asks nothing, and the change costs a host its cost for each
+table created and each column added. Exhibited over a scenario at the grain of fact types and the roles their
+uniqueness spans, two entity types each with two functional fact types and then a many-to-many fact type between them:
+the five operations it asks, declaring the second entity type asking the same whether or not the first was declared,
+and a host's runtime, its time per application times the applications plus those operations at its cost and the
+declaration rows the reader writes. -/
+def RmapExtension : Prop :=
+  (∀ (objs : List Verbalization.Obj) (g : Grouping), ((tablesOf objs g).map (·.1)).Nodup) ∧
+  (∀ (objs : List Verbalization.Obj) (g : Grouping) (f : Fact) (c : Table × List String), cellOf objs g f = some c →
+    ∃ prim ∈ declared objs, ftKey objs prim = some f.1 ∧ ∃ cs, entryOf objs g f.1 (Join.nounsOf prim) = some (c.1, cs) ∧
+      ∃ cols, (c.1, cols) ∈ tablesOf objs g ∧ ∀ x ∈ cs, x ∈ cols) ∧
+  (∀ (objs objs' : List Verbalization.Obj) (g g' : Grouping),
+    (∀ p ∈ tablesOf objs' g', ∃ cs, RmapCost.lookup ((RmapCost.ops (tablesOf objs g) (tablesOf objs' g')).foldl
+        RmapCost.applyOp (tablesOf objs g)) p.1 = some cs ∧
+      ∀ c, c ∈ cs ↔ c ∈ p.2 ∨ ∃ oc, RmapCost.lookup (tablesOf objs g) p.1 = some oc ∧ c ∈ oc) ∧
+    ∀ t, t ∉ (tablesOf objs' g').map (·.1) → RmapCost.lookup ((RmapCost.ops (tablesOf objs g)
+      (tablesOf objs' g')).foldl RmapCost.applyOp (tablesOf objs g)) t = RmapCost.lookup (tablesOf objs g) t) ∧
+  (∀ (objs objs' : List Verbalization.Obj) (g g' : Grouping),
+    (∀ p ∈ tablesOf objs g, ∃ cs, (p.1, cs) ∈ tablesOf objs' g' ∧ ∀ c ∈ p.2, c ∈ cs) → ∀ t : Table,
+      (RmapCost.lookup (tablesOf objs' g') t = none → RmapCost.lookup ((RmapCost.ops (tablesOf objs g)
+        (tablesOf objs' g')).foldl RmapCost.applyOp (tablesOf objs g)) t = none) ∧
+      ∀ cs', RmapCost.lookup (tablesOf objs' g') t = some cs' → ∃ cs, RmapCost.lookup ((RmapCost.ops
+        (tablesOf objs g) (tablesOf objs' g')).foldl RmapCost.applyOp (tablesOf objs g)) t = some cs ∧
+        ∀ c, c ∈ cs ↔ c ∈ cs') ∧
+  (∀ old old' new : List (Table × List (String × Nat)),
+    (∀ p ∈ new, RmapCost.lookup old p.1 = RmapCost.lookup old' p.1) → RmapCost.ops old new = RmapCost.ops old' new) ∧
+  (∀ (old : List (Table × List (String × Nat))) (p : Table × List (String × Nat)) (oc : List (String × Nat)),
+    RmapCost.lookup old p.1 = some oc → (∀ c ∈ p.2, c ∈ oc) → RmapCost.relOps old p = []) ∧
+  (∀ (cCreate : Nat → Nat) (cPlace : Nat) (old new : List (Table × List (String × Nat))),
+    ((RmapCost.ops old new).map (RmapCost.opCost cCreate cPlace)).sum =
+      (new.map (RmapCost.relCost cCreate cPlace old)).sum) ∧
+  (RmapCost.scenarioOps = [.createRelation "A" ["id", "a1"], .addPlace "A" "a2", .createRelation "B" ["id", "b1"],
+      .addPlace "B" "b2", .createRelation "AB" ["A", "B"]] ∧
+    RmapCost.ops (RmapCost.rmap RmapCost.s2) (RmapCost.rmap RmapCost.s3) =
+      RmapCost.ops (RmapCost.rmap RmapCost.s0)
+        (RmapCost.rmap (RmapCost.declare RmapCost.s0 "B" (RmapCost.has "B" "b1"))) ∧
+    RmapCost.ops (RmapCost.rmap RmapCost.s3) (RmapCost.rmap RmapCost.s4) =
+      RmapCost.ops (RmapCost.rmap (RmapCost.declare RmapCost.s0 "B" (RmapCost.has "B" "b1")))
+        (RmapCost.rmap
+          (RmapCost.addFact (RmapCost.declare RmapCost.s0 "B" (RmapCost.has "B" "b1")) (RmapCost.has "B" "b2"))) ∧
+    ∀ (y x : Nat) (cCreate : Nat → Nat) (cPlace cRow kE kF : Nat),
+      RmapCost.runtime y x cCreate cPlace cRow kE kF = y * x + 3 * cCreate 2 + 2 * cPlace + (2 * kE + 5 * kF) * cRow)
+
 /-- RMAP: each entity its own cell, the row of facts depending on its key, and the app's functional fact types, the
 map's foreign keys, rank its entity types. Halpin's relational mapping procedure, which the metamodel runs as the
 machine Rmap, absorbs each subtype identified through its supertype into its top supertype, maps each fact type whose
@@ -1270,8 +1327,10 @@ fact type with as many values as its reading has nouns is in one cell, and a cel
 row (RmapCells); each uniqueness the schema holds is a key of the table its fact type maps to, and under the arity check
 a separate table has one column outside its key at most (RmapKeys). Each fact type the readings make functional maps an
 entity to at most one value over every population the app commits, and the references the map's columns make rank the
-entity types the readings declare (Corollary 3). -/
-def MappedByRMAP : Prop := RmapCells ∧ ViewHierarchy ∧ RmapKeys
+entity types the readings declare (Corollary 3). A schema change is installed in storage by creating the tables the old
+map lacks and adding the columns its tables lack, which installs exactly an extension whose map keeps each of the old
+map's tables with its columns (RmapExtension). -/
+def MappedByRMAP : Prop := RmapCells ∧ ViewHierarchy ∧ RmapKeys ∧ RmapExtension
 
 /-! ### AST: the app runs as an applicative state transition system -/
 
@@ -2469,7 +2528,12 @@ theorem rmapKeys : RmapKeys :=
   ⟨fun _ _ _ hv hk _ hu _ hx _ hy _ hf _ hf' h1 h2 ha => uc_key hv hk hu hx hy hf hf' h1 h2 ha,
     fun _ _ ha _ _ hs _ ho => ownKey_long ha hs ho⟩
 
-theorem mappedByRMAP : MappedByRMAP := ⟨rmapCells, viewHierarchy, rmapKeys⟩
+theorem rmapExtension : RmapExtension :=
+  ⟨tablesOf_nodup, fun _ _ _ _ h => cellOf_table h, tables_apply, tables_exact, fun _ _ _ h => RmapCost.ops_local h,
+    fun _ _ _ h hc => RmapCost.relOps_held h hc, fun cC cP old new => RmapCost.ops_cost cC cP old new,
+    RmapCost.scenario_ops, RmapCost.b_independent.1, RmapCost.b_independent.2, RmapCost.runtime_eq⟩
+
+theorem mappedByRMAP : MappedByRMAP := ⟨rmapCells, viewHierarchy, rmapKeys, rmapExtension⟩
 
 /-! ### AST: the app runs as an applicative state transition system -/
 
