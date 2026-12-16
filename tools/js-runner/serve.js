@@ -1,7 +1,8 @@
 // ONE APP'S STORE OVER MCP, a peer of tools/java-runner/Serve.java. JSON-RPC on stdio, one message to a line, and
 // every answer lambda's: mcp:instructions at initialize, mcp:tools_json for the tools, k:as for a verb, k:mcp_call for
-// a fact type's own resource, mcp:prompts, mcp:prompt and mcp:prompt_description for the verbalization patterns, and
-// mcp:not_committed for a write this host cannot commit. This file builds the protocol's envelopes and nothing else.
+// a fact type's own resource, mcp:prompts, mcp:prompt and mcp:prompt_description for the verbalization patterns,
+// mcp:skills and mcp:skill_read for the skill that teaches them, and mcp:not_committed for a write this host cannot
+// commit. This file builds the protocol's envelopes and nothing else.
 //
 // The store is the app's database: lambda reads a population where the database places it (store:for_read,
 // store:sql_rows) once the store names its database in state:store_db. The schema it is read through is the one its
@@ -84,7 +85,7 @@ function handle(msg) {
   const method = str(msg.method);
   const p = isObj(msg.params) ? msg.params : {};
   if (method === "initialize") {
-    const r = { protocolVersion: "2024-11-05", capabilities: { tools: {}, prompts: {} }, serverInfo: { name: "arest", version: "1.0.0" } };
+    const r = { protocolVersion: "2024-11-05", capabilities: { tools: {}, prompts: {}, resources: {} }, serverInfo: { name: "arest", version: "1.0.0" } };
     try { r.instructions = String(A.Ev("mcp:instructions", read())); }
     catch (e) { process.stderr.write("serve: mcp:instructions: " + e.message + "\n"); }
     return reply(id, r);
@@ -97,6 +98,17 @@ function handle(msg) {
     const t = String(A.Ev("mcp:prompt", [name, read()]));
     return reply(id, { description: String(A.Ev("mcp:prompt_description", name)),
       messages: [{ role: "user", content: { type: "text", text: t } }] });
+  }
+  // the skills, which a client shows the model as it does not show prompts: each row <uri, name, description, MIME type>
+  if (method === "resources/list")
+    return reply(id, { resources: A.Ev("mcp:skills", read()).map((r) =>
+      ({ uri: text(r[0]), name: text(r[1]), description: text(r[2]), mimeType: text(r[3]) })) });
+  if (method === "resources/read") {
+    const uri = p.uri == null ? "" : String(p.uri);
+    const st = read();
+    const r = A.Ev("mcp:skills", st).find((x) => text(x[0]) === uri);
+    if (!r) return fail(id, "no resource at " + uri);
+    return reply(id, { contents: [{ uri, mimeType: text(r[3]), text: String(A.Ev("mcp:skill_read", [uri, st])) }] });
   }
   if (method === "tools/call") {
     return call(p).catch((e) => [String(e.message), 500])

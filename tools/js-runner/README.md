@@ -17,7 +17,10 @@ strategy a host keeps is one every other host must keep too, so speed belongs in
 
 - `serve.js`: one app's store over MCP on stdio. It builds the JSON-RPC envelopes around lambda's answers
   (`mcp:instructions`, `mcp:tools_json`, `k:as`, `k:mcp_call`, `mcp:prompts`, `mcp:prompt`, `mcp:prompt_description`,
-  `mcp:not_committed`) and writes nothing of its own. Over the same store its answers are Java's, byte for byte.
+  `mcp:skills`, `mcp:skill_read`, `mcp:not_committed`) and writes nothing of its own. Over the same store its answers
+  are Java's, byte for byte. The verbalization patterns are served twice: as prompts, which a client offers a person as
+  commands, and as the skill `skill://readings/SKILL.md`, which a client shows the model, whose description says to
+  load it before a reading is written, changed or reviewed.
 
       bun serve.js <app .check directory>                        # as java Serve <dir>
       bun serve.js <app .check directory> --call <tool> <json>   # one call, answered on stdout

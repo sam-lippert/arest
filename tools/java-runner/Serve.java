@@ -9,8 +9,8 @@ import java.util.Map;
 
 // ONE APP'S STORE OVER MCP. JSON-RPC on stdio, one message to a line, and every answer lambda's:
 // mcp:instructions at initialize, mcp:tools_json for the tools, k:as for a verb, k:mcp_call for a fact
-// type's own resource, mcp:prompts and mcp:prompt for the verbalization patterns. This file builds
-// the protocol's envelopes and nothing else.
+// type's own resource, mcp:prompts and mcp:prompt for the verbalization patterns, and mcp:skills and
+// mcp:skill_read for the skill that teaches them. This file builds the protocol's envelopes and nothing else.
 //
 // The store is the app's database: lambda reads a population where the database places it
 // (store:for_read, store:sql_rows) once the store names its database in state:store_db. The schema
@@ -135,7 +135,7 @@ public class Serve {
         Map<?, ?> p = msg.get("params") instanceof Map ? (Map<?, ?>) msg.get("params") : new LinkedHashMap<String, Object>();
         if ("initialize".equals(method)) {
             Map<String, Object> r = obj("protocolVersion", "2024-11-05",
-                "capabilities", obj("tools", obj(), "prompts", obj()),
+                "capabilities", obj("tools", obj(), "prompts", obj(), "resources", obj()),
                 "serverInfo", obj("name", "arest", "version", "1.0.0"));
             try { r.put("instructions", String.valueOf(Arest.Ev("mcp:instructions", read()))); }
             catch (Throwable e) { System.err.println("serve: mcp:instructions: " + e.getMessage()); }
@@ -153,6 +153,26 @@ public class Serve {
             String t = String.valueOf(Arest.Ev("mcp:prompt", new Object[] { name, read() }));
             return reply(id, obj("description", String.valueOf(Arest.Ev("mcp:prompt_description", name)),
                 "messages", new Object[] { obj("role", "user", "content", obj("type", "text", "text", t)) }));
+        }
+        // the skills, which a client shows the model as it does not show prompts: each row <uri, name, description, MIME type>
+        if ("resources/list".equals(method)) {
+            List<Object> out = new ArrayList<Object>();
+            for (Object row : (Object[]) Arest.Ev("mcp:skills", read())) {
+                Object[] r = (Object[]) row;
+                out.add(obj("uri", text(r[0]), "name", text(r[1]), "description", text(r[2]), "mimeType", text(r[3])));
+            }
+            return reply(id, obj("resources", out));
+        }
+        if ("resources/read".equals(method)) {
+            String uri = p.get("uri") == null ? "" : String.valueOf(p.get("uri"));
+            Object st = read();
+            for (Object row : (Object[]) Arest.Ev("mcp:skills", st)) {
+                Object[] r = (Object[]) row;
+                if (uri.equals(text(r[0])))
+                    return reply(id, obj("contents", new Object[] { obj("uri", uri, "mimeType", text(r[3]),
+                        "text", String.valueOf(Arest.Ev("mcp:skill_read", new Object[] { uri, st }))) }));
+            }
+            return fail(id, "no resource at " + uri);
         }
         if ("tools/call".equals(method)) {
             Object[] out;

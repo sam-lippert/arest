@@ -199,11 +199,12 @@ async function handle1(msg) {
   if (method === "initialize") {
     const lines = [];
     for (const a of APPS.values()) if (a.instructions !== null) lines.push([a.name, a.instructions]);
-    return serve.reply(id, { protocolVersion: "2024-11-05", capabilities: { tools: {}, prompts: {} },
+    return serve.reply(id, { protocolVersion: "2024-11-05", capabilities: { tools: {}, prompts: {}, resources: {} },
       serverInfo: { name: "arest", version: "1.0.0" }, instructions: say("router:instructions", names(), lines) });
   }
   if (method === "tools/list") return serve.reply(id, { tools: JSON.parse(say("router:tools_json", names(), serve.read())) });
-  if (method === "prompts/list" || method === "prompts/get") return serve.handle(msg);
+  if (method === "prompts/list" || method === "prompts/get" || method === "resources/list" || method === "resources/read")
+    return serve.handle(msg);
   if (method === "tools/call") {
     const name = p.name == null ? "null" : String(p.name);
     const a = isObj(p.arguments) ? Object.assign({}, p.arguments) : {};

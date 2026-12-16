@@ -310,13 +310,13 @@ public class Router {
             List<Object> lines = new ArrayList<Object>();
             for (App a : APPS.values()) if (a.instructions != null) lines.add(new Object[] { a.name, a.instructions });
             return Serve.reply(id, Serve.obj("protocolVersion", version,
-                "capabilities", Serve.obj("tools", Serve.obj("listChanged", true), "prompts", Serve.obj()),
+                "capabilities", Serve.obj("tools", Serve.obj("listChanged", true), "prompts", Serve.obj(), "resources", Serve.obj()),
                 "serverInfo", Serve.obj("name", "arest", "version", "1.0.0"),
                 "instructions", say("router:instructions", names(), lines.toArray())));
         }
         if ("tools/list".equals(method))
             return Serve.reply(id, Serve.obj("tools", Gui.Json.parse(say("router:tools_json", names(), Serve.read()))));
-        if ("prompts/list".equals(method) || "prompts/get".equals(method)) {
+        if ("prompts/list".equals(method) || "prompts/get".equals(method) || "resources/list".equals(method) || "resources/read".equals(method)) {
             Object r = Serve.handle(msg);
             return r;
         }

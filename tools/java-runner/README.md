@@ -44,7 +44,9 @@ same set. A number is a 64-bit integer, and arithmetic past 64 bits is bottom.
 `Serve <app>/.check` serves one app's store over MCP on stdio, one JSON-RPC
 message to a line. It loads lambda, names the database in `state:store_db`, and boots through lambda's
 `store:boot`; every answer is lambda's (`mcp:instructions`, `mcp:verbs`,
-`main:as`, `mcp:call`, `mcp:prompts`). A read is answered over the database
+`main:as`, `mcp:call`, `mcp:prompts`, and `mcp:skills` and `mcp:skill_read`
+for the skill that teaches the patterns, which a client shows the model as it
+does not show prompts). A read is answered over the database
 (`store:for_read`). A write is committed by lambda or refused: a verb lambda
 says writes (`main:verb_writes`), or a fact call other than GET, goes to lambda
 as any request does, and SYSTEM commits it in one program (`k:system`,
