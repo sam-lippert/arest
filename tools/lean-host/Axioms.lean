@@ -22,7 +22,10 @@ lemmas Lean generates are checked for holes but not counted, so the count is wha
                                theorem outside every root's closure proves nothing the roots claim; this is the list a
                                consolidation works down. Of those, each that no constant uses at all is listed again
                                as a `top`: the theorems the unused ones hang from, each one a root's statement can take
-                               as a conjunct, which brings what it uses into the closure with it.
+                               as a conjunct, which brings what it uses into the closure with it. A theorem a tool
+                               applies without naming it in a term, a `csimp` lemma the compiler applies or a `simp`
+                               lemma proved by `rfl` that `simp` applies by unfolding, is listed as a `tool` instead:
+                               no term names it, and it is no root's to state.
 -/
 import Lean
 open Lean
@@ -78,9 +81,19 @@ def moduleOf (env : Environment) (n : Name) : Name :=
   | some i => env.header.moduleNames[i.toNat]!
   | none => .anonymous
 
+/-- Whether a theorem is one a tool applies without naming it in a term: a `csimp` lemma, or a `simp` lemma proved by
+`rfl`. -/
+def tool (n : Name) : CoreM Bool := do
+  if (Compiler.CSimp.ext.getState (← getEnv)).thmNames.contains n then return true
+  if !(← Meta.isRflTheorem n) then return false
+  return (← Meta.getSimpTheorems).isLemma (.decl n)
+
 unsafe def main (args : List String) : IO UInt32 := do
   initSearchPath (← findSysroot)
-  let env ← importModules #[{ module := `LambdaHost }] {} (trustLevel := 1024)
+  -- the extensions' imported state, which says which theorems are simp and csimp lemmas; LambdaHost's initializers
+  -- only make references and its DEF table
+  enableInitializersExecution
+  let env ← importModules #[{ module := `LambdaHost }] {} (trustLevel := 1024) (loadExts := true)
   let ctx : Core.Context := { fileName := "<proof-axioms>", fileMap := default }
   let st : Core.State := { env }
   if args.head? == some "--root" then
@@ -108,10 +121,18 @@ unsafe def main (args : List String) : IO UInt32 := do
       match env.find? n with
       | some ci => (uses ci).foldl (init := acc) fun a u => if u == n then a else a.insert u
       | none => acc
-    let tops := theorems.filter fun n => !used.contains n && !named.contains n
+    let unnamed := theorems.filter fun n => !used.contains n && !named.contains n
+    let mut tops := #[]
+    let mut tools := #[]
+    for n in unnamed do
+      let (t, _) ← (tool n).toIO ctx st
+      if t then tools := tools.push n else tops := tops.push n
     IO.println s!"tops {tops.size}"
     for m in mods do
       for n in (tops.filter (moduleOf env · == m)).qsort (·.toString < ·.toString) do IO.println s!"top {m} {n}"
+    IO.println s!"tools {tools.size}"
+    for m in mods do
+      for n in (tools.filter (moduleOf env · == m)).qsort (·.toString < ·.toString) do IO.println s!"tool {m} {n}"
     return 0
   if !args.isEmpty then
     let mut all := true
