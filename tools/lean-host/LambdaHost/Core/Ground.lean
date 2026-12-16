@@ -1,6 +1,7 @@
 import LambdaHost.Core.Csdp
 import LambdaHost.Core.Hypotheses
 import LambdaHost.Explain
+import LambdaHost.DeltaCost
 
 /-
 THE APP'S RULES AS GROUND CLAUSES: THEOREM 1'S CLOSURE IS THE LEAST MODEL OF A PROGRAM OF CLAUSES, SO THE INCREMENTAL
@@ -31,6 +32,14 @@ constraints hold of, wherever they explain them (explainsF_ground, explainsR_gro
 before a write or a readings change, gives exactly the closure after it (dred_ground), as the semi-naive insertion does
 for a write that only adds facts (insert_ground), whose closure is also what closing again from the closure before it,
 the inserted facts added, reaches (closeSpec_insert).
+
+Of a round's clauses, those with no premise to spare (clausesMin: whose head no shorter sublist of the body derives) are
+closed under by exactly the sets the round's clauses are, since under every clause lies one of them (exists_clausesMin),
+so they have the same least model (isModel_minAll_iff); of a rule's, a fact of a fact type no leg of the rule says is a
+premise of none (notMem_body_groundMin). Over the rules' (groundMin), the semi-naive insertion gives exactly the closure
+after a write that only adds facts (insert_groundMin), and LambdaHost.DeltaCost's count of a round's work, the clauses
+with a premise among the facts the round before made new, counts none for a fact of a fact type no rule reads
+(deg_groundMin_unread).
 
 With denied legs, a stratum's rules over candidates U are ground rules with denied premises (groundRules): for each
 sublist T of U and each candidate a rule derives from T, the rule that derives it from T wherever the stratum's input
@@ -126,6 +135,83 @@ theorem isModel_clausesAll {U : List α} {gs : List (List α → List α)}
     have hc : (⟨x, U.filter fun x => decide (x ∈ Q)⟩ : Incremental.Clause α) ∈ clausesAll U gs :=
       List.mem_flatMap.mpr ⟨g, hgs, mem_clausesOf.mpr ⟨filter_mem_subs _ U, hx, hU⟩⟩
     exact List.mem_filter.mpr ⟨hU, decide_eq_true (hQ _ hc hU hNQ)⟩
+
+omit [DecidableEq α] in
+/-- The sublists of a list are exactly the lists it holds in order. -/
+theorem mem_subs : ∀ {U T : List α}, T ∈ subs U ↔ T.Sublist U
+  | [], T => by simp [subs]
+  | x :: xs, T => by
+    simp only [subs, List.mem_append, List.mem_map, List.sublist_cons_iff]
+    constructor
+    · rintro (h | ⟨T', hT', rfl⟩)
+      · exact Or.inl (mem_subs.mp h)
+      · exact Or.inr ⟨T', rfl, mem_subs.mp hT'⟩
+    · rintro (h | ⟨T', rfl, hT'⟩)
+      · exact Or.inl (mem_subs.mpr h)
+      · exact Or.inr ⟨T', mem_subs.mpr hT', rfl⟩
+
+omit [DecidableEq α] in
+theorem subs_trans {T S U : List α} (h1 : T ∈ subs S) (h2 : S ∈ subs U) : T ∈ subs U :=
+  mem_subs.mpr ((mem_subs.mp h1).trans (mem_subs.mp h2))
+
+/-- A round's ground clauses over U with no premise to spare: those of clausesOf whose head no shorter sublist of the
+body derives. -/
+def clausesMin (U : List α) (g : List α → List α) : List (Incremental.Clause α) :=
+  (clausesOf U g).filter fun c => (subs c.body).all fun T => decide (c.body.length ≤ T.length) || decide (c.head ∉ g T)
+
+theorem mem_clausesMin {U : List α} {g : List α → List α} {c : Incremental.Clause α} :
+    c ∈ clausesMin U g ↔ c ∈ clausesOf U g ∧ ∀ T ∈ subs c.body, T.length < c.body.length → c.head ∉ g T := by
+  simp only [clausesMin, List.mem_filter, List.all_eq_true, Bool.or_eq_true, decide_eq_true_eq]
+  refine and_congr_right fun _ => ⟨fun h T hT hl hx => ?_, fun h T hT => ?_⟩
+  · rcases h T hT with h | h
+    · omega
+    · exact h hx
+  · by_cases hl : c.body.length ≤ T.length
+    · exact Or.inl hl
+    · exact Or.inr (h T hT (by omega))
+
+/-- Under every clause of a round lies one with no premise to spare: the same head, from premises among its own. -/
+theorem exists_clausesMin {U : List α} {g : List α → List α} (c : Incremental.Clause α) (hc : c ∈ clausesOf U g) :
+    ∃ c' ∈ clausesMin U g, c'.head = c.head ∧ Sub c'.body c.body := by
+  by_cases hm : ∀ T ∈ subs c.body, T.length < c.body.length → c.head ∉ g T
+  · exact ⟨c, mem_clausesMin.mpr ⟨hc, hm⟩, rfl, Sub.refl _⟩
+  · obtain ⟨T, hT, hl, hx⟩ : ∃ T ∈ subs c.body, T.length < c.body.length ∧ c.head ∈ g T :=
+      Classical.byContradiction fun hne => hm fun T hT hl hx => hne ⟨T, hT, hl, hx⟩
+    have hc' : (⟨c.head, T⟩ : Incremental.Clause α) ∈ clausesOf U g := by
+      have h := mem_clausesOf.mp hc
+      exact mem_clausesOf.mpr ⟨subs_trans hT h.1, hx, h.2.2⟩
+    obtain ⟨c', hm', hh, hs⟩ := exists_clausesMin ⟨c.head, T⟩ hc'
+    exact ⟨c', hm', hh, Sub.trans hs (sub_of_mem_subs hT)⟩
+termination_by c.body.length
+
+/-- A family of rounds over U as ground clauses with no premise to spare, each round's in turn. -/
+def clausesMinAll (U : List α) (gs : List (List α → List α)) : List (Incremental.Clause α) := gs.flatMap (clausesMin U)
+
+/-- A set is closed under a family of rounds' clauses with no premise to spare exactly where it is closed under all of
+their clauses. -/
+theorem closedUnder_minAll_iff {U : List α} {gs : List (List α → List α)} {s : List α} :
+    Incremental.ClosedUnder U (clausesMinAll U gs) s ↔ Incremental.ClosedUnder U (clausesAll U gs) s := by
+  constructor
+  · intro h c hc hU hb
+    obtain ⟨g, hg, hc⟩ := List.mem_flatMap.mp hc
+    obtain ⟨c', hm, hh, hs⟩ := exists_clausesMin c hc
+    rw [← hh] at hU ⊢
+    exact h c' (List.mem_flatMap.mpr ⟨g, hg, hm⟩) hU (Sub.trans hs hb)
+  · intro h c hc hU hb
+    obtain ⟨g, hg, hc⟩ := List.mem_flatMap.mp hc
+    exact h c (List.mem_flatMap.mpr ⟨g, hg, (mem_clausesMin.mp hc).1⟩) hU hb
+
+/-- So the two have the same least model. -/
+theorem isModel_minAll_iff {U : List α} {gs : List (List α → List α)} {B M : List α} :
+    Incremental.IsModel U (clausesMinAll U gs) B M ↔ Incremental.IsModel U (clausesAll U gs) B M :=
+  ⟨fun h => ⟨h.base, closedUnder_minAll_iff.mp h.closed, fun Q hB hQ => h.least Q hB (closedUnder_minAll_iff.mpr hQ)⟩,
+    fun h => ⟨h.base, closedUnder_minAll_iff.mpr h.closed, fun Q hB hQ => h.least Q hB (closedUnder_minAll_iff.mp hQ)⟩⟩
+
+/-- The semi-naive insertion's store is the store before it, the inserted facts, then exactly the facts its rounds
+add. -/
+theorem insertInc_added (U : List α) (R : List (Incremental.Clause α)) (M D : List α) :
+    Incremental.insertInc U R M D = M ++ D ++ Incremental.snAdded U R (U.length + 1) (M ++ D) D :=
+  Incremental.snIter_added (U := U) (R := R) (U.length + 1) (M ++ D) D
 
 end Core.Ground
 
@@ -369,6 +455,52 @@ theorem closeSpec_insert {R : List Join.JRule} (hp : ∀ r ∈ R, Join.Positive 
   exact ⟨Sub.trans hm.2 (Sub.trans hi.1 (model_groundOn hp hBD).1),
     (model_groundOn hp hX).symm.trans ((Incremental.model_same_base (Sub.trans (sub_cand R _) hX) hs).trans
       (hi.2.trans (model_groundOn hp hBD)))⟩
+
+/-! ## The app's rules as clauses with no premise to spare, and what an insertion costs -/
+
+/-- The rules over the candidates U as ground clauses with no premise to spare, each rule's in turn. -/
+def groundMin (U : List Fact) (R : List Join.JRule) : List (Incremental.Clause Fact) :=
+  clausesMinAll U (R.map fun r s => Join.derive s r)
+
+/-- For rules that deny nothing, the closure over any facts whose candidates lie in U is the least model of the rules'
+clauses with no premise to spare. -/
+theorem groundMin_isModel {R : List Join.JRule} (hp : ∀ r ∈ R, Join.Positive r) {U B : List Fact}
+    (hU : Sub (cand R B) U) : Incremental.IsModel U (groundMin U R) B (closeSpec R B) :=
+  isModel_minAll_iff.mpr (groundOn_isModel hp hU)
+
+/-- The semi-naive insertion over them from the closure before a write that only adds facts gives exactly the closure
+after it. -/
+theorem insert_groundMin {R : List Join.JRule} (hp : ∀ r ∈ R, Join.Positive r) {U B D : List Fact}
+    (hBD : Sub (cand R (B ++ D)) U) :
+    Incremental.Same (Incremental.insertInc U (groundMin U R) (closeSpec R B) D) (closeSpec R (B ++ D)) := by
+  have hBDU : Sub (B ++ D) U := Sub.trans (sub_cand R (B ++ D)) hBD
+  exact Incremental.Same.trans
+    (Incremental.insert_correct (Sub.trans (Incremental.sub_append_left B D) hBDU)
+      (Sub.trans (Incremental.sub_append_right B D) hBDU)
+      (groundMin_isModel hp (Sub.trans (cand_mono R (Incremental.sub_append_left B D)) hBD)))
+    ((Incremental.model_isModel _ hBDU).same (groundMin_isModel hp hBD))
+
+/-- A fact of a fact type no leg of any rule says is a premise of none of the rules' clauses with no premise to spare:
+dropped from the premises, the rule derives what it did (Join.derive_on). -/
+theorem notMem_body_groundMin {U : List Fact} {R : List Join.JRule} {y : Fact}
+    (hy : ∀ r ∈ R, ∀ l ∈ r.legs, l.ft ≠ y.1) : ∀ c ∈ groundMin U R, y ∉ c.body := by
+  intro c hc hyc
+  obtain ⟨g, hg, hc⟩ := List.mem_flatMap.mp hc
+  obtain ⟨r, hr, rfl⟩ := List.mem_map.mp hg
+  obtain ⟨hco, hmin⟩ := mem_clausesMin.mp hc
+  have hx : c.head ∈ Join.derive c.body r := (mem_clausesOf.mp hco).2.1
+  refine hmin (c.body.erase y) (mem_subs.mpr List.erase_sublist) ?_ ?_
+  · rw [List.length_erase_of_mem hyc]
+    exact Nat.sub_lt (List.length_pos_of_mem hyc) Nat.one_pos
+  · exact (Join.derive_on fun l hl v =>
+      ⟨fun h => (List.mem_erase_of_ne fun he => hy r hr l hl (congrArg Prod.fst he)).mpr h,
+        List.mem_of_mem_erase⟩).1 _ hx
+
+/-- So no clause of theirs reads it. -/
+theorem deg_groundMin_unread {U : List Fact} {R : List Join.JRule} {y : Fact}
+    (hy : ∀ r ∈ R, ∀ l ∈ r.legs, l.ft ≠ y.1) : Incremental.deg (groundMin U R) y = 0 := by
+  simp only [Incremental.deg, List.length_eq_zero_iff, List.filter_eq_nil_iff, decide_eq_true_eq]
+  exact notMem_body_groundMin hy
 
 /-! ## Inference and explanation of the app -/
 

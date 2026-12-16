@@ -115,10 +115,11 @@ theorem on generated controls (HATEOAS):
     write's check costs the same whatever the relation's size (RelationChecks); a write over a store that validates is
     answered by loading the facts of the fact types it reaches (LocalWrite); and a change to the facts or to the rules,
     of rules that deny nothing, is installed incrementally: DRed over the closure before it gives exactly the closure
-    after it, and examines only what the change reaches (IncrementalInstall); with denied legs, a change is installed
-    stratum by stratum: the strata closed in order are Incremental's stratified install of their rules read as ground
-    rules, each stratum reading its denied facts as the final store holds them, and DRed from the install before a
-    change gives exactly the strata after it (StratifiedInstall).
+    after it, and examines only what the change reaches, and an insertion costs at most its writes and the ground
+    clauses that read what it writes and adds, its writes alone where no rule reads them (IncrementalInstall); with
+    denied legs, a change is installed stratum by stratum: the strata closed in order are Incremental's stratified
+    install of their rules read as ground rules, each stratum reading its denied facts as the final store holds them,
+    and DRed from the install before a change gives exactly the strata after it (StratifiedInstall).
   HATEOAS (ServedByHATEOAS): the controls read off what the app commits are exactly Definition 8's admissible controls,
     as LambdaHost.Admissibility models them. For every machine whose stored status, transition event and transition
     target the schema declares unique, as the metamodel does, and every population and input whose model validates, the
@@ -1870,11 +1871,20 @@ question (Core.Ground). The closure over facts B is the least model of the rules
 a write that adds facts is installed from the closure before it by the semi-naive insertion, which gives exactly the
 closure after it (insert_ground) and holds the closure before it (Incremental.insert_adds), the closure after it being
 what closing again from the closure before it, the inserted facts added, reaches (closeSpec_insert, by
-Incremental.lfp_insert); one that retracts facts, by DRed, which gives exactly the closure over the facts that remain
-(delete_correct); a readings change, to rules R' that deny nothing, by DRed over the closure, which gives exactly the
-closure under R' (rules_correct); both at once, likewise (dred_ground); and any change of facts and clauses, by DRed,
-exactly the least model after it (applyChange_correct). Where a change only retracts facts and removes rules, rederiving
-what DRed overestimates suffices (shrink_rederive_exact); every fact a change loses is in the overestimate
+Incremental.lfp_insert). Read as ground clauses with no premise to spare (groundMin: of a rule's clauses, those whose
+head no shorter sublist of the body derives), the rules have the same least model (groundMin_isModel, by
+Ground.isModel_minAll_iff), over which the semi-naive insertion gives the closure after the write as well
+(insert_groundMin); its store is the closure before it, the inserted facts, then exactly the facts its rounds add, which
+are what the storage writes, one write each (Ground.insertInc_added, by Incremental.snIter_added); the whole cost, each
+write at what it costs and every round's work, the clauses with a premise among the facts the round before made new, is
+at most the sum, over the inserted facts and the added ones, of what writing each costs and how many of the clauses read
+it (Incremental.installCost_le); and an insertion of facts of fact types no rule's leg says does no work and adds
+nothing, costing its own writes alone (Incremental.unread_costs_nothing, deg_groundMin_unread). A write that retracts
+facts is installed by DRed, which gives exactly the closure over the facts that remain (delete_correct); a readings
+change, to rules R' that deny nothing, by DRed over the closure, which gives exactly the closure under R'
+(rules_correct); both at once, likewise (dred_ground); and any change of facts and clauses, by DRed, exactly the least
+model after it (applyChange_correct). Where a change only retracts facts and removes rules, rederiving what DRed
+overestimates suffices (shrink_rederive_exact); every fact a change loses is in the overestimate
 (lost_sub_overestimate); every fact DRed examines is reachable from the change along the clauses (examined_in_cone); and
 a fact the change cannot reach is in the closure after it exactly where it is in the closure before it
 (full_unchanged_outside_cone). -/
@@ -1887,6 +1897,18 @@ def IncrementalInstall (S : CSchema) : Prop :=
       Finiteness.Sub (closeSpec S.rules B) (Incremental.insertInc U (groundOn U S.rules) (closeSpec S.rules B) D) ∧
       Finiteness.Sub (closeSpec S.rules B) (closeSpec S.rules (B ++ D)) ∧
       Incremental.Same (closeSpec S.rules (closeSpec S.rules B ++ D)) (closeSpec S.rules (B ++ D))) ∧
+    (∀ B (D : List Fact) (w : Fact → Nat), Finiteness.Sub (cand S.rules (B ++ D)) U →
+      Incremental.IsModel U (groundMin U S.rules) B (closeSpec S.rules B) ∧
+      Incremental.Same (Incremental.insertInc U (groundMin U S.rules) (closeSpec S.rules B) D)
+        (closeSpec S.rules (B ++ D)) ∧
+      Incremental.insertInc U (groundMin U S.rules) (closeSpec S.rules B) D = closeSpec S.rules B ++ D ++
+        Incremental.snAdded U (groundMin U S.rules) (U.length + 1) (closeSpec S.rules B ++ D) D ∧
+      Incremental.installCost U (groundMin U S.rules) w (U.length + 1) (closeSpec S.rules B ++ D) D ≤
+        ((D ++ Incremental.snAdded U (groundMin U S.rules) (U.length + 1) (closeSpec S.rules B ++ D) D).map
+          fun x => w x + Incremental.deg (groundMin U S.rules) x).sum ∧
+      ((∀ x ∈ D, ∀ r ∈ S.rules, ∀ l ∈ r.legs, l.ft ≠ x.1) →
+        Incremental.snCost U (groundMin U S.rules) (U.length + 1) (closeSpec S.rules B ++ D) D = 0 ∧
+        Incremental.insertInc U (groundMin U S.rules) (closeSpec S.rules B) D = closeSpec S.rules B ++ D)) ∧
     (∀ B (D : List Fact), Finiteness.Sub (cand S.rules B) U →
       Incremental.Same
         (Incremental.dred U (groundOn U S.rules) B (closeSpec S.rules B) (groundOn U S.rules) (Ground.without B D))
@@ -1976,18 +1998,19 @@ uniqueness constraint's forms cost in applications, over the population and over
 write's check costs the same whatever the relation's size (RelationChecks), and that a write over a store that validates
 is answered by loading the facts of the fact types it reaches (LocalWrite); and a change to the facts or to the rules,
 of rules that deny nothing, is installed incrementally: DRed over the closure before it gives exactly the closure after
-it, and examines only what the change reaches (IncrementalInstall); with denied legs, a change is installed stratum by
-stratum: the strata closed in order are Incremental's stratified install of their rules read as ground rules, each
-stratum reading its denied facts as the final store holds them, and DRed from the install before a change gives exactly
-the strata after it (StratifiedInstall). An obligation's constraint warns and commits: its violations over a population
-are what the mu answers for one form, and create reads the app's schema alone (DeonticWarns). The app is Backus's AST
-itself (Definition 1, Core.AST): RESETs start a state whose SYSTEM cell holds the app's program, each typed input steps
-it to create's verdict and the state with FILE holding what create commits, a tenant with definitions of its own steps
-alone, and an extension changes the SYSTEM and FACTTYPES cells alone (Corollary 6), each step as Backus's transition
-rule says (SystemRules, ASTSystem). The fact types are FFP objects of the state, and an input not typed on them is
-refused (Core.FactTypes). Backus's algebra of programs holds of the definitions every app's state holds, so its programs
-may be transformed by his identities, and lambda's own definitions are transformed and costed by them as they are
-written (ProgramsAlgebra). -/
+it, and examines only what the change reaches, and an insertion costs at most its writes and the ground clauses that
+read what it writes and adds, its writes alone where no rule reads them (IncrementalInstall); with denied legs, a change
+is installed stratum by stratum: the strata closed in order are Incremental's stratified install of their rules read as
+ground rules, each stratum reading its denied facts as the final store holds them, and DRed from the install before a
+change gives exactly the strata after it (StratifiedInstall). An obligation's constraint warns and commits: its
+violations over a population are what the mu answers for one form, and create reads the app's schema alone
+(DeonticWarns). The app is Backus's AST itself (Definition 1, Core.AST): RESETs start a state whose SYSTEM cell holds
+the app's program, each typed input steps it to create's verdict and the state with FILE holding what create commits, a
+tenant with definitions of its own steps alone, and an extension changes the SYSTEM and FACTTYPES cells alone (Corollary
+6), each step as Backus's transition rule says (SystemRules, ASTSystem). The fact types are FFP objects of the state,
+and an input not typed on them is refused (Core.FactTypes). Backus's algebra of programs holds of the definitions every
+app's state holds, so its programs may be transformed by his identities, and lambda's own definitions are transformed
+and costed by them as they are written (ProgramsAlgebra). -/
 def RunByAST (reg : Reg) : Prop :=
   (∀ (Q : List Fact) (S : CSchema), readC? Q = some S →
     DerivationFinite S ∧ StateTransfer reg S ∧ RepresentationDerived reg S ∧ PolicyRepresentable reg S ∧
@@ -2488,7 +2511,14 @@ theorem incrementalInstall (S : CSchema) : IncrementalInstall S := fun hp U => b
     fun hB => Finiteness.Sub.trans (sub_cand _ _) hB
   refine ⟨fun _ hB => hM hB,
     fun _ _ hB => ⟨insert_ground hp hB, Incremental.insert_adds _ _, (closeSpec_insert hp hB).1,
-      (closeSpec_insert hp hB).2⟩, fun B D hB => ?_, fun R' B hp' hB hB' => ?_,
+      (closeSpec_insert hp hB).2⟩,
+    fun B D w hB => ⟨groundMin_isModel hp
+        (Finiteness.Sub.trans (cand_mono S.rules (Incremental.sub_append_left B D)) hB),
+      insert_groundMin hp hB, Ground.insertInc_added _ _ _ _, Incremental.installCost_le w _ _ _, fun hun =>
+        have h0 := Incremental.unread_costs_nothing (U := U) (R := groundMin U S.rules) (U.length + 1)
+          (closeSpec S.rules B ++ D) D fun x hx => deg_groundMin_unread (hun x hx)
+        ⟨h0.1, by rw [Ground.insertInc_added, h0.2, List.append_nil]⟩⟩,
+    fun B D hB => ?_, fun R' B hp' hB hB' => ?_,
     fun _ _ _ hp' hB hB' => dred_ground hp hp' hB hB', fun B ch hB hI => ?_, fun R' B B' hR hBB hB hB' => ?_,
     fun R' B B' hp' hB hB' => ⟨fun x hx hn => ?_, ?_, fun x hx => ?_⟩⟩
   · have hF : Finiteness.Sub (cand S.rules (Ground.without B D)) U :=
