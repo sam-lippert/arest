@@ -254,10 +254,11 @@ What is stated here of a result is not always all of it:
     in any of a fact type's readings, the one it is declared in or an alternate, on the role that reading's first role
     is, whose noun is the reading's first (Core.Readings). The views the ranking generates, HATEOAS's, are not stated.
   Definition 1's system function is stated as Backus's (Core.AST): a state of cells, the transition rule, RESET and
-    DEFS (SystemRules), and the app's program a cell of the state, SYSTEM, whose step on an input is create at FILE,
-    the output create's verdict (ASTSystem). REST operations as its applications (eq:sys), its routing of an operation
-    to the entity addressed, and the schema as facts of the state are not stated: the schema is the program's
-    parameter.
+    DEFS (SystemRules), and the app's program a cell of the state, SYSTEM, whose step on an input typed on the state's
+    fact types is create at FILE, the output create's verdict, and on any other input the error (ASTSystem). REST
+    operations as its applications (eq:sys), its routing of an operation to the entity addressed, and the schema's
+    constraints and rules as facts of the state are not stated: they are the program's parameter, the fact types alone
+    a cell of the state.
   Lemma 1 is stated of the rules the core compiles, each comparing values, introducing none and deriving facts of its
     consequent's arity, stratified (DerivationFinite). Of a schema with aggregates, the model is stated above the
     population, left as it is by a round of the rules and holding each aggregate's facts over it, not least among such
@@ -283,8 +284,8 @@ What is stated here of a result is not always all of it:
   Proposition 4 is stated of the app's create run by the mu at a tenant's FILE cell (Core.Tenant), which is
     Definition 5's create wherever the mu answers create, over LambdaHost.Tenancy's model of stores, with no allocator,
     every tenant inheriting its parent's definitions, and of a tenant that is a cell holding a whole state, with
-    definitions and a SYSTEM of its own, whose step changes that cell alone (ASTSystem). A step that creates a tenant's
-    cell is not stated.
+    definitions, fact types and a SYSTEM of its own, whose step changes that cell alone (ASTSystem). A step that creates
+    a tenant's cell is not stated.
   Corollary 7 is stated of the mu, where a host's registered functions are consulted only at an atom that neither DEFS,
     apply nor a primitive resolves, so a registration cannot shadow a definition or a primitive, and of the app's create
     and validation, which answer without registrations. The restriction of DEFS to its registered definitions by their
@@ -989,13 +990,14 @@ def ViewHierarchy : Prop :=
 /-- The relational map, Halpin's Rmap steps 0 to 2 (Core.Rmap), of any grouping of the declared fact types that keeps
 rules 1 and 2, Halpin's default among them (halpin_admissible). A type declared with a reference scheme of its own has
 its own table, and an absorbed subtype whose chain ends is in its supertype's table. A fact has a cell exactly where its
-fact type is declared and it has as many values as the reading has nouns; a fact of a unary, or of a binary with one
-functional role, is in its entity's cell, the fact's value at that role; a cell of an object type's table is keyed by
-one entity, the fact's value at the role it is grouped on, in the table of the top of that role's noun; and a binary
-fact type grouped on a role gives that role's table a column for the other's player, the view hierarchy's child
-relation. The store the map makes of a population holds each cell once, every such fact of the population in exactly one
-cell, and facts of the population alone; and over every population that validates, as every population the app commits
-does, a cell holds at most one fact of each fact type: it is one row. -/
+fact type is declared and it has as many values as the reading has nouns, so a population of declared fact types is
+typed on the readings' fact types (signatureOf) exactly where each of its facts has a cell; a fact of a unary, or of a
+binary with one functional role, is in its entity's cell, the fact's value at that role; a cell of an object type's
+table is keyed by one entity, the fact's value at the role it is grouped on, in the table of the top of that role's
+noun; and a binary fact type grouped on a role gives that role's table a column for the other's player, the view
+hierarchy's child relation. The store the map makes of a population holds each cell once, every such fact of the
+population in exactly one cell, and facts of the population alone; and over every population that validates, as every
+population the app commits does, a cell holds at most one fact of each fact type: it is one row. -/
 def RmapCells : Prop :=
   ∀ objs : List Verbalization.Obj,
     Admissible objs (halpinGrouping objs) ∧
@@ -1007,6 +1009,8 @@ def RmapCells : Prop :=
         f.2.length = (Join.nounsOf prim).length → (cellOf objs g f).isSome = true) ∧
       (∀ f c, cellOf objs g f = some c →
         ∃ prim ∈ declared objs, ftKey objs prim = some f.1 ∧ f.2.length = (Join.nounsOf prim).length) ∧
+      (∀ M : List Fact, (∀ f ∈ M, ∃ prim ∈ declared objs, ftKey objs prim = some f.1) →
+        (TypedOn (signatureOf objs) M ↔ ∀ f ∈ M, (cellOf objs g f).isSome = true)) ∧
       (∀ prim ∈ declared objs, ∀ (f : Fact) (j : Nat), ftKey objs prim = some f.1 →
         f.2.length = (Join.nounsOf prim).length → (Join.nounsOf prim).length ≤ 2 →
           functional (schemaOf objs).ucs f.1 (Join.nounsOf prim) j = true →
@@ -1380,39 +1384,53 @@ theorem systemRules (reg : Reg) : SystemRules reg :=
     fun _ _ _ _ h => AST.transitAt_le h, fun _ y h => AST.step_reset_defined h y,
     fun _ y h => AST.step_reset_undefined h y, fun _ x h => AST.Den_defs h x⟩
 
-/-- Definition 1, the app as an AST system (Core.AST). For every population P, RESETs of the app's cells from the empty
-state, SYSTEM last, leave a state that runs the app of S (AST.Runs) with FILE holding P. At a state that runs the app
-with FILE holding P, the input I, where P and I meet Theorem 1's hypotheses, is a step whose output is create's verdict
-and whose next state has FILE holding the population create commits, every other cell as it was, and runs the app
-again. A tenant, a cell t of a state holding a whole state that runs the app, with its own definitions, steps by its
-own state alone: the output is its state's, the next state its state's stored at t, and every other cell is as it was
-(Proposition 4). An extension to any schema S' stores S''s system program in SYSTEM, every other cell as it was, and
-the state runs the extended app (Corollary 6). -/
+/-- Definition 1, the app as an AST system (Core.AST), over any fact types fts (Core.FactTypes). For every population P,
+RESETs of the app's cells from the empty state, SYSTEM last, leave a state that runs the app of S over fts (AST.Runs)
+with FILE holding P and FACTTYPES the fact types, each an FFP object of the state. At a state that runs the app, an
+input not typed on fts is refused: the output is the error and the state is as it was. Where fts declares binary the
+fact types the schema's mandatory constraints read (Covers) and the schema's rules and aggregates derive facts of each
+fact type's arity, at a state that runs the app with FILE holding a typed population P, a typed input I, where P and I
+meet Theorem 1's hypotheses, is a step whose output is create's verdict and whose next state has FILE holding the
+population create commits, typed, every other cell as it was, and runs the app again. A tenant, a cell t of a state
+holding a whole state that runs the app, with its own definitions and fact types, steps by its own state alone: the
+output is its state's, the next state its state's stored at t, and every other cell is as it was (Proposition 4). An
+extension to any schema S' over any fact types fts' stores S''s system program in SYSTEM and fts' in FACTTYPES, every
+other cell as it was, and the state runs the extended app (Corollary 6: it changes a definition and the schema's fact
+types alone). -/
 def ASTSystem (reg : Reg) (S : CSchema) : Prop :=
-  (∀ P, AST.load reg (.q #[]) (AST.bootCells S P) = .q (AST.appCells S P).toArray ∧ AST.Runs S (AST.appCells S P) ∧
-    AST.fetch "FILE" (AST.appCells S P) = some (popObj P).toV) ∧
-  (∀ (l : List V) (P I : List Fact), AST.Runs S l → AST.fetch "FILE" l = some (popObj P).toV →
-    BinOn S.binFTs (P ++ I) → VerdictsFit S (modelSpec S (entered S.lv (P ++ I))) →
+  ∀ fts : List FactType,
+  (∀ P, AST.load reg (.q #[]) (AST.bootCells S fts P) = .q (AST.appCells S fts P).toArray ∧
+    AST.Runs S fts (AST.appCells S fts P) ∧ AST.fetch "FILE" (AST.appCells S fts P) = some (popObj P).toV) ∧
+  (∀ (l : List V) (I : List Fact), AST.Runs S fts l → typedB fts I = false →
+    AST.step reg (.q l.toArray) (popObj I).toV = (AST.errorOut, .q l.toArray)) ∧
+  (Covers fts S.binFTs → RulesTyped fts S.rules → AggsTyped fts S.aggs →
+    ∀ (l : List V) (P I : List Fact), AST.Runs S fts l → AST.fetch "FILE" l = some (popObj P).toV →
+    TypedOn fts P → TypedOn fts I → VerdictsFit S (modelSpec S (entered S.lv (P ++ I))) →
     answersSpec S (entered S.lv (P ++ I)) = true →
     AST.step reg (.q l.toArray) (popObj I).toV =
       ((AST.verdictOf S P I).toV, .q (AST.store "FILE" (popObj (AST.committedOf S P I)).toV l).toArray) ∧
-    AST.Runs S (AST.store "FILE" (popObj (AST.committedOf S P I)).toV l) ∧
+    AST.Runs S fts (AST.store "FILE" (popObj (AST.committedOf S P I)).toV l) ∧
+    TypedOn fts (AST.committedOf S P I) ∧
     ∀ k, k ≠ "FILE" → AST.fetch k (AST.store "FILE" (popObj (AST.committedOf S P I)).toV l) = AST.fetch k l) ∧
-  (∀ (t : String) (D lt : List V) (P I : List Fact), AST.fetch t D = some (.q lt.toArray) → AST.Runs S lt →
-    AST.fetch "FILE" lt = some (popObj P).toV → BinOn S.binFTs (P ++ I) →
+  (Covers fts S.binFTs → ∀ (t : String) (D lt : List V) (P I : List Fact), AST.fetch t D = some (.q lt.toArray) →
+    AST.Runs S fts lt → AST.fetch "FILE" lt = some (popObj P).toV → TypedOn fts P → TypedOn fts I →
     VerdictsFit S (modelSpec S (entered S.lv (P ++ I))) → answersSpec S (entered S.lv (P ++ I)) = true →
     AST.tenantStep reg t D (popObj I).toV = ((AST.verdictOf S P I).toV,
       AST.store t (.q (AST.store "FILE" (popObj (AST.committedOf S P I)).toV lt).toArray) D) ∧
     ∀ k, k ≠ t → AST.fetch k (AST.tenantStep reg t D (popObj I).toV).2 = AST.fetch k D) ∧
-  ∀ (S' : CSchema) (l : List V), AST.Runs S l → AST.Runs S' (AST.store "SYSTEM" (AST.systemV S') l) ∧
-    ∀ k, k ≠ "SYSTEM" → AST.fetch k (AST.store "SYSTEM" (AST.systemV S') l) = AST.fetch k l
+  ∀ (S' : CSchema) (fts' : List FactType) (l : List V), AST.Runs S fts l →
+    AST.Runs S' fts' (AST.extendCells S' fts' l) ∧
+      ∀ k, k ≠ "SYSTEM" → k ≠ "FACTTYPES" → AST.fetch k (AST.extendCells S' fts' l) = AST.fetch k l
 
 theorem astSystem (reg : Reg) {S : CSchema} (hS : WF S) : ASTSystem reg S := by
-  refine ⟨fun P => ⟨AST.app_boot reg S P, AST.appCells_runs S P, AST.appCells_file S P⟩,
-    fun l P I hl hP h hR hA => ⟨AST.app_step reg hS hl hP h hR hA, hl.store _, fun k hk => AST.fetch_store_ne hk _ _⟩,
-    fun t D lt P I hD hl hP h hR hA => ⟨(AST.tenantStep_app reg hS hD hl hP h hR hA).1,
+  intro fts
+  refine ⟨fun P => ⟨AST.app_boot reg S fts P, AST.appCells_runs S fts P, AST.appCells_file S fts P⟩,
+    fun l I hl hI => AST.app_refuse reg hl hI,
+    fun hc hRt hAt l P I hl hP hPt hIt hR hA => ⟨AST.app_step reg hS hl hP hc hPt hIt hR hA, hl.store _,
+      AST.committedOf_typed hRt hAt hPt hIt, fun k hk => AST.fetch_store_ne hk _ _⟩,
+    fun hc t D lt P I hD hl hP hPt hIt hR hA => ⟨(AST.tenantStep_app reg hS hD hl hP hc hPt hIt hR hA).1,
       fun k hk => AST.tenantStep_others reg hk D _⟩,
-    fun S' l hl => AST.extend_runs hl⟩
+    fun S' fts' l hl => AST.extend_runs hl⟩
 
 /-- AST: the app runs as an applicative state transition system, each create one application of the mu to the population
 and the input. Create closes their entered facts, those of a fact type no rule or aggregate derives, stratum by stratum,
@@ -1429,9 +1447,10 @@ a uniqueness constraint's forms cost in applications, and that a write over a st
 loading the facts of the fact types it reaches (LocalWrite). An obligation's constraint warns and commits: its
 violations over a population are what the mu answers for one form, and create reads the app's schema alone
 (DeonticWarns). The app is Backus's AST itself (Definition 1, Core.AST): RESETs start a state whose SYSTEM cell holds
-the app's program, each input steps it to create's verdict and the state with FILE holding what create commits, a
-tenant with definitions of its own steps alone, and an extension changes the SYSTEM cell alone (Corollary 6), each step
-as Backus's transition rule says (SystemRules, ASTSystem). -/
+the app's program, each typed input steps it to create's verdict and the state with FILE holding what create commits, a
+tenant with definitions of its own steps alone, and an extension changes the SYSTEM and FACTTYPES cells alone
+(Corollary 6), each step as Backus's transition rule says (SystemRules, ASTSystem). The fact types are FFP objects of
+the state, and an input not typed on them is refused (Core.FactTypes). -/
 def RunByAST (reg : Reg) : Prop :=
   (∀ (Q : List Fact) (S : CSchema), readC? Q = some S →
     DerivationFinite S ∧ StateTransfer reg S ∧ RepresentationDerived reg S ∧ PolicyRepresentable reg S ∧
@@ -1735,7 +1754,7 @@ theorem designedByCSDP (reg : Reg) : DesignedByCSDP reg :=
 
 theorem rmapCells : RmapCells := fun objs =>
   ⟨halpin_admissible objs, fun _ h => topOf_own h, fun _ _ h he => topOf_sub h he, fun g hg =>
-    ⟨fun _ hp _ hk hl => cellOf_isSome hg hp hk hl, fun _ _ h => cellOf_some h,
+    ⟨fun _ hp _ hk hl => cellOf_isSome hg hp hk hl, fun _ _ h => cellOf_some h, fun _ hM => typedOn_iff_cells hg hM,
       fun _ hp _ _ hk hl h2 hj hu => cellOf_functional hg hp hk hl h2 hj hu, fun _ _ _ h => cellOf_object h,
       fun _ _ _ _ _ hk hn hj => key_child hg hk hn hj, fun M =>
       ⟨cells_nodup objs g M, fun _ hf _ hc => mem_cell hf hc, fun _ hx _ hf => of_cell hx hf,

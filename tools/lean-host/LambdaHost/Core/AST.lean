@@ -1,4 +1,5 @@
 import LambdaHost.Core.Tenant
+import LambdaHost.Core.FactTypes
 /-
 THE APP AS BACKUS'S APPLICATIVE STATE TRANSITION SYSTEM (Definition 1). Backus's AST (section 14) is a state D, a
 sequence whose cells, <CELL, n, c>, hold the definitions the mu reads (13.3.4, 13.3.5), and a transition: on an input x,
@@ -16,20 +17,26 @@ This module states that system over the mu (Mu.ev, Algebra.Den) and runs the app
     answers a pair, answers the system's (transitAt_le).
   ↑ and ↓ as FFP definitions, cell:named, cell:fetch, cell:pop and cell:store, which the mu runs over the core's forms
     and primitives, each answering as its list function says (Den_named, Den_fetch, Den_pop, Den_store).
-  The app: a state runs the app of a schema S where its cells hold the core's table, the four accessors, and SYSTEM
-    holding S's system program (Runs). The program reads FILE by name, runs create over the population FILE holds and
-    the input, and answers create's verdict as the output, with FILE holding the population create commits as the next
-    state (app_step). That state runs the app again, so every input is such a step. RESETs of the app's cells from the
+  Fact types as FFP objects: each a cell named by the fact type, holding its players' nouns (ftCell), the signature the
+    sequence of them (sigV). typed:fact and typed:all check a fact and a population against a signature, answering as
+    factTypedB and typedB do (Den_typedFact, Den_typedAll).
+  The app: a state runs the app of a schema S over fact types fts where its cells hold the core's table, the accessors
+    and the check, FACTTYPES holding fts, and SYSTEM holding S's system program (Runs). The program reads FACTTYPES and
+    FILE by name. An input typed on the fact types is create's: the output is create's verdict and the next state has
+    FILE holding the population create commits (app_step), which is typed where the schema's rules derive facts of each
+    fact type's arity (committedOf_typed); that state runs the app again, so every typed input is such a step. Any other
+    input is refused, the error the output and the state as it was (app_refuse). RESETs of the app's cells from the
     empty state, SYSTEM last, start it (app_boot).
-  A tenant is a cell holding a whole state, with definitions and a SYSTEM of its own, whose step changes that cell alone
-    (Proposition 4: tenantStep_others, tenantStep_app).
-  An extension to a schema S' stores S''s program in SYSTEM, every other cell as it was, and the state runs the
-    extended app (Corollary 6: extend_runs).
+  A tenant is a cell holding a whole state, with definitions, fact types and a SYSTEM of its own, whose step changes
+    that cell alone (Proposition 4: tenantStep_others, tenantStep_app).
+  An extension to a schema S' over fact types fts' stores S''s program in SYSTEM and fts' in FACTTYPES, every other cell
+    as it was, and the state runs the extended app (Corollary 6: extend_runs).
 
 Not stated: eq:sys's routing of a REST operation to the entity it addresses, ρ(↑entity(x):D):↑op(x); the representation
-the paper's create also returns, the program answering create's verdict; the schema as facts of the state that SYSTEM
-reads, S being the program's parameter; that lambda's ast:Fetch, ast:Pop and ast:Store, which the core does not emit,
-answer as cell:fetch, cell:pop and cell:store do; and a step that creates a tenant's cell.
+the paper's create also returns, the program answering create's verdict; the schema's constraints and rules as facts of
+the state that SYSTEM reads, S being the program's parameter and its fact types alone a cell; that lambda's ast:Fetch,
+ast:Pop and ast:Store, which the core does not emit, answer as cell:fetch, cell:pop and cell:store do; and a step that
+creates a tenant's cell.
 -/
 
 namespace Core
@@ -464,6 +471,71 @@ def storeBody : V :=
 def accessCells : List V :=
   [cell "cell:named" namedBody, cell "cell:fetch" fetchBody, cell "cell:pop" popBody, cell "cell:store" storeBody]
 
+/-! ## Fact types as cells, and the check of a fact against them
+
+A signature's fact types are FFP objects of the state: each a cell named by the fact type, holding the nouns of its
+players (ftCell), the signature the sequence of them (sigV), which ↑ reads as sigOf does (fetch_sig). typed:fact checks
+a fact against the fact type the signature declares of its name, and typed:all a population, each answering as
+factTypedB and typedB say (Den_typedFact, Den_typedAll). -/
+
+/-- A noun as an object: the sequence of its words. -/
+def nounV (w : List String) : V := .q (w.map V.s).toArray
+
+/-- What a fact type's cell holds: the sequence of its players' nouns, one for each role. -/
+def playersV (ft : FactType) : V := .q (ft.players.map nounV).toArray
+
+/-- A fact type as a cell: named by the fact type, holding its players' nouns. -/
+def ftCell (ft : FactType) : V := cell ft.name (playersV ft)
+
+/-- A signature as an object: the sequence of its fact types' cells. -/
+def sigV (fts : List FactType) : V := .q (fts.map ftCell).toArray
+
+theorem fetch_sig (fts : List FactType) (n : String) : fetch n (fts.map ftCell) = (sigOf fts n).map playersV := by
+  induction fts with
+  | nil => rfl
+  | cons ft rest ih =>
+    simp only [List.map_cons, fetch, ftCell, cellOf?_cell, sigOf, List.find?_cons] at ih ⊢
+    by_cases h : ft.name = n
+    · simp [h]
+    · have hb : (ft.name == n) = false := by simpa using h
+      simp [h, hb, ih]
+
+/-- The fact type a signature declares of a fact's name, on <SIG, f>: cell:fetch∘[1∘2, 1]. -/
+def lookV : V := form "COMP" [.s "cell:fetch", form "CONS" [form "COMP" [.n 1, .n 2], .n 1]]
+
+/-- typed:fact of <SIG, f>, f a fact <n, v₁, …, vₖ>: atom∘look → T̄; eq∘[length∘tl∘2, length∘look], look the players
+of the fact type SIG declares of n, # where it declares none. -/
+def typedFactBody : V :=
+  form "COND" [form "COMP" [.s "atom", lookV], form "CONST" [Mu.T],
+    form "COMP" [.s "eq", form "CONS" [form "COMP" [.s "length", .s "tl", .n 2], form "COMP" [.s "length", lookV]]]]
+
+/-- typed:all of <SIG, P>: null∘2 → T̄; and∘[typed:fact∘[1, 1∘2], typed:all∘[1, tl∘2]]. -/
+def typedAllBody : V :=
+  form "COND" [form "COMP" [.s "null", .n 2], form "CONST" [Mu.T],
+    form "COMP" [.s "and", form "CONS" [
+      form "COMP" [.s "typed:fact", form "CONS" [.n 1, form "COMP" [.n 1, .n 2]]],
+      form "COMP" [.s "typed:all", form "CONS" [.n 1, form "COMP" [.s "tl", .n 2]]]]]]
+
+/-- The definitions of the check as cells. -/
+def typeCells : List V := [cell "typed:fact" typedFactBody, cell "typed:all" typedAllBody]
+
+/-- A fact as an object: its fact type's name, then its values. -/
+theorem fact_toV (f : Fact) : (Fact.obj f).toV = .q (.s f.1 :: f.2.map V.s).toArray := by
+  obtain ⟨n, vs⟩ := f
+  simp only [Fact.obj, Obj.toV, Obj.toVL]
+  congr
+  induction vs with
+  | nil => rfl
+  | cons v vs ih => simp [Obj.toVL, Obj.toV, ih]
+
+/-- A population as an object: the sequence of its facts. -/
+theorem popObj_toV (P : List Fact) : (popObj P).toV = .q (P.map fun f => (Fact.obj f).toV).toArray := by
+  simp only [popObj, Obj.toV]
+  congr
+  induction P with
+  | nil => rfl
+  | cons f fs ih => simp [Obj.toVL, ih]
+
 theorem cellOf?_eq_some {d : V} {m : String} {c : V} (h : cellOf? d = some (m, c)) : d = cell m c := by
   unfold cellOf? at h
   split at h
@@ -516,7 +588,7 @@ theorem pop_not_named {n : String} {d : V} (h : isNamed n d = false) (ds : List 
     simp [h]
   · rfl
 
-/-- A table that runs ↑ and ↓: the core's forms and primitives, and the four definitions. -/
+/-- A table that runs ↑, ↓ and the check: the core's forms and primitives, and the six definitions. -/
 structure CellDefs (defs : Defs) : Prop where
   core : CoreDefs defs
   atom : defs["atom"]? = none
@@ -524,6 +596,8 @@ structure CellDefs (defs : Defs) : Prop where
   fetch : defs["cell:fetch"]? = some fetchBody
   pop : defs["cell:pop"]? = some popBody
   store : defs["cell:store"]? = some storeBody
+  typedFact : defs["typed:fact"]? = some typedFactBody
+  typedAll : defs["typed:all"]? = some typedAllBody
 
 section access
 variable {defs : Defs} {reg : Reg} (hc : CellDefs defs)
@@ -622,17 +696,17 @@ theorem Den_named (n : String) (d : V) :
           Den_sel2, Den_const reg hb, Den_eqV hc, Den_andV hc, isT_tv, isNamed_three, veq_s]
     · simp [veq, h3, isNamed_size h3, Den_const reg hb, Mu.tv, show ¬ ((a.size : Int) = 3) by omega]
 
-/-- [1, 1∘2] and [1, tl∘2] of <n, D>, D a sequence with a first member. -/
-theorem Den_nameHead (n : String) (d : V) (ds : List V) :
-    Den defs reg (form "CONS" [.n 1, form "COMP" [.n 1, .n 2]]) (.q #[.s n, .q (d :: ds).toArray]) =
-      some (.q #[.s n, d]) := by
+/-- [1, 1∘2] and [1, tl∘2] of <a, D>, D a sequence with a first member. -/
+theorem Den_nameHead (a d : V) (ds : List V) :
+    Den defs reg (form "CONS" [.n 1, form "COMP" [.n 1, .n 2]]) (.q #[a, .q (d :: ds).toArray]) =
+      some (.q #[a, d]) := by
   have hb := hc.core.base
   rw [Den_cons reg hb]
   simp [Den_comp _ _ hb.comp, compL, Den_sel1, Den_sel2, Den_sel_head]
 
-theorem Den_nameTail (n : String) (d : V) (ds : List V) :
-    Den defs reg (form "CONS" [.n 1, form "COMP" [.s "tl", .n 2]]) (.q #[.s n, .q (d :: ds).toArray]) =
-      some (.q #[.s n, .q ds.toArray]) := by
+theorem Den_nameTail (a d : V) (ds : List V) :
+    Den defs reg (form "CONS" [.n 1, form "COMP" [.s "tl", .n 2]]) (.q #[a, .q (d :: ds).toArray]) =
+      some (.q #[a, .q ds.toArray]) := by
   have hb := hc.core.base
   rw [Den_cons reg hb]
   simp [Den_comp _ _ hb.comp, compL, Den_sel1, Den_sel2, Den_tlV hc]
@@ -717,17 +791,98 @@ theorem Den_store (n : String) (x : V) (l : List V) :
     rw [Den_cons reg hb]
     simp [Den_sel_1, Den_sel_3, Den_pop hc]
   simp [h1, h2, Den_apndlV hc, store]
+/-- look answers the players of the fact type the signature declares of a fact's name, # where it declares none. -/
+theorem Den_look (fts : List FactType) (n : String) (vs : List V) :
+    Den defs reg lookV (.q #[sigV fts, .q (.s n :: vs).toArray]) =
+      some (((sigOf fts n).map playersV).getD (.s "#")) := by
+  have hb := hc.core.base
+  rw [lookV, Den_comp _ _ hb.comp]
+  simp only [compL, Option.bind_eq_bind, Option.bind_some]
+  rw [Den_cons reg hb]
+  have h1 : Den defs reg (form "COMP" [.n 1, .n 2]) (.q #[sigV fts, .q (.s n :: vs).toArray]) = some (.s n) := by
+    rw [Den_comp _ _ hb.comp]
+    simp [compL, Den_sel2, Den_sel_head]
+  simp only [List.mapM_cons, List.mapM_nil, h1, Den_sel1]
+  simp only [Option.pure_def, Option.bind_eq_bind, Option.bind_some, Option.map_some]
+  rw [sigV, show ([V.s n, V.q (fts.map ftCell).toArray] : List V).toArray = #[V.s n, .q (fts.map ftCell).toArray]
+    from rfl, Den_fetch hc, fetch_sig]
+
+/-- typed:fact answers whether a fact is typed on the signature. -/
+theorem Den_typedFact (fts : List FactType) (f : Fact) :
+    Den defs reg (.s "typed:fact") (.q #[sigV fts, (Fact.obj f).toV]) = some (Mu.tv (factTypedB fts f)) := by
+  have hb := hc.core.base
+  rw [fact_toV, Den_def _ _ hc.typedFact, typedFactBody, Den_cond _ _ hb.cond, Den_comp _ _ hb.comp]
+  simp only [compL, Option.bind_eq_bind, Option.bind_some]
+  rw [Den_look hc]
+  simp only [Option.bind_some, Den_atomV hc]
+  unfold factTypedB
+  cases hs : sigOf fts f.1 with
+  | none => simp [Den_const reg hb, Mu.tv, Mu.T, isT]
+  | some ft =>
+    simp only [Option.map_some, Option.getD_some, playersV, isT_tv, Bool.false_eq_true, ite_false]
+    rw [Den_comp _ _ hb.comp]
+    simp only [compL, Option.bind_eq_bind, Option.bind_some]
+    rw [Den_cons reg hb]
+    have hl : Den defs reg (form "COMP" [.s "length", .s "tl", .n 2])
+        (.q #[sigV fts, .q (.s f.1 :: f.2.map V.s).toArray]) = some (.n f.2.length) := by
+      rw [Den_comp _ _ hb.comp]
+      simp [compL, Den_sel2, Den_tlV hc, Den_lengthV hc]
+    have hr : Den defs reg (form "COMP" [.s "length", lookV])
+        (.q #[sigV fts, .q (.s f.1 :: f.2.map V.s).toArray]) = some (.n ft.arity) := by
+      rw [Den_comp _ _ hb.comp]
+      simp [compL, Den_look hc, hs, playersV, Den_lengthV hc, FactType.arity]
+    simp only [List.mapM_cons, List.mapM_nil, hl, hr, Option.pure_def, Option.bind_eq_bind, Option.bind_some,
+      Option.map_some]
+    rw [show ([V.n f.2.length, V.n ft.arity] : List V).toArray = #[.n f.2.length, .n ft.arity] from rfl, Den_eqV hc]
+    congr 2
+    simp only [veq]
+    cases h : (f.2.length == ft.arity) <;> simp_all [beq_iff_eq, beq_eq_false_iff_ne] <;> omega
+
+/-- typed:all answers whether a population is typed on the signature. -/
+theorem Den_typedAll (fts : List FactType) : ∀ P : List Fact,
+    Den defs reg (.s "typed:all") (.q #[sigV fts, .q (P.map fun f => (Fact.obj f).toV).toArray]) =
+      some (Mu.tv (typedB fts P))
+  | [] => by
+    have hb := hc.core.base
+    rw [Den_def _ _ hc.typedAll, typedAllBody, Den_cond _ _ hb.cond]
+    simp [Den_null2 hc, Den_const reg hb, typedB, Mu.tv, Mu.T, isT]
+  | f :: fs => by
+    have hb := hc.core.base
+    have ih := Den_typedAll fts fs
+    rw [Den_def _ _ hc.typedAll, typedAllBody, Den_cond _ _ hb.cond]
+    rw [show (List.map (fun f => (Fact.obj f).toV) (f :: fs)) = (Fact.obj f).toV :: fs.map fun f => (Fact.obj f).toV
+      from rfl, Den_null2 hc]
+    simp only [List.isEmpty_cons, isT_tv, Bool.false_eq_true, ite_false, Option.bind_eq_bind, Option.bind_some]
+    rw [Den_comp _ _ hb.comp]
+    simp only [compL, Option.bind_eq_bind, Option.bind_some]
+    rw [Den_cons reg hb]
+    have h1 : Den defs reg (form "COMP" [.s "typed:fact", form "CONS" [.n 1, form "COMP" [.n 1, .n 2]]])
+        (.q #[sigV fts, .q ((Fact.obj f).toV :: fs.map fun f => (Fact.obj f).toV).toArray]) =
+          some (Mu.tv (factTypedB fts f)) := by
+      rw [Den_comp _ _ hb.comp]
+      simp [compL, Den_nameHead hc, Den_typedFact hc]
+    have h2 : Den defs reg (form "COMP" [.s "typed:all", form "CONS" [.n 1, form "COMP" [.s "tl", .n 2]]])
+        (.q #[sigV fts, .q ((Fact.obj f).toV :: fs.map fun f => (Fact.obj f).toV).toArray]) =
+          some (Mu.tv (typedB fts fs)) := by
+      rw [Den_comp _ _ hb.comp]
+      simp [compL, Den_nameTail hc, ih]
+    simp [h1, h2, Den_andV hc, isT_tv, typedB]
+
 end access
 
 /-! ## The app as an AST system (Definition 1) -/
 
-/-- The names an app's state adds to the core's table: FILE, SYSTEM and the four accessors. -/
-def appNames : List String := ["FILE", "SYSTEM", "cell:named", "cell:fetch", "cell:pop", "cell:store"]
+/-- The names an app's state adds to the core's table: FILE, SYSTEM, FACTTYPES, the four accessors and the check. -/
+def appNames : List String :=
+  ["FILE", "SYSTEM", "FACTTYPES", "cell:named", "cell:fetch", "cell:pop", "cell:store", "typed:fact", "typed:all"]
 
-/-- The app's system program, of input x at state D = defs:x: create over the population ↑FILE:D and the input x answers
-<P'', v>, and SYSTEM:x is <v, ↓FILE:<P'', D>>, the verdict the output and the state with FILE holding P'' the next:
+/-- The definitions an app's state holds beside the core's table: the accessors and the check. -/
+def defCells : List V := accessCells ++ typeCells
+
+/-- Create at FILE, of input x at state D = defs:x: create over the population ↑FILE:D and the input x answers
+<P'', v>, and the answer is <v, ↓FILE:<P'', D>>, the verdict the output and the state with FILE holding P'' the next:
 [2∘1, cell:store∘[FILĒ, 1∘1, 2]] ∘ [create∘[cell:fetch∘[FILĒ, 2], 1], 2] ∘ [id, DEFS]. -/
-def systemV (S : CSchema) : V :=
+def mainV (S : CSchema) : V :=
   form "COMP" [
     form "CONS" [form "COMP" [.n 2, .n 1],
       form "COMP" [.s "cell:store", form "CONS" [form "CONST" [.s "FILE"], form "COMP" [.n 1, .n 1], .n 2]]],
@@ -735,28 +890,40 @@ def systemV (S : CSchema) : V :=
       form "CONS" [form "COMP" [.s "cell:fetch", form "CONS" [form "CONST" [.s "FILE"], .n 2]], .n 1]], .n 2],
     form "CONS" [.s "id", .s "DEFS"]]
 
-/-- A state, as its cells, that runs the app of schema S: every name but the app's own is defined as the core's table
-defines it, so DEFS is not, nor any name the table leaves to the mu; SYSTEM holds S's system program, and the four
-accessors their definitions. Where the cells are in the state, and in what order, is not asked: SYSTEM reads FILE by
-name. -/
-structure Runs (S : CSchema) (l : List V) : Prop where
+/-- Whether the input is typed on the fact types ↑FACTTYPES:D: typed:all∘[cell:fetch∘[FACTTYPES̄, DEFS], id]. -/
+def checkV : V :=
+  form "COMP" [.s "typed:all",
+    form "CONS" [form "COMP" [.s "cell:fetch", form "CONS" [form "CONST" [.s "FACTTYPES"], .s "DEFS"]], .s "id"]]
+
+/-- The app's system program: check → create at FILE; F̄. An input typed on the state's fact types is create's; any
+other answers F, which is no pair, so the step's output is the error and the state is as it was (14.3.1). -/
+def systemV (S : CSchema) : V := form "COND" [checkV, mainV S, form "CONST" [Mu.F]]
+
+/-- A state, as its cells, that runs the app of schema S over the fact types fts: every name but the app's own is
+defined as the core's table defines it, so DEFS is not, nor any name the table leaves to the mu; SYSTEM holds S's
+system program, FACTTYPES the fact types, and the accessors and the check their definitions. Where the cells are in the
+state, and in what order, is not asked: SYSTEM reads FILE and FACTTYPES by name. -/
+structure Runs (S : CSchema) (fts : List FactType) (l : List V) : Prop where
   core : ∀ k, k ∉ appNames → fetch k l = coreTable[k]?
   sys : fetch "SYSTEM" l = some (systemV S)
+  sig : fetch "FACTTYPES" l = some (sigV fts)
   named : fetch "cell:named" l = some namedBody
   fetchc : fetch "cell:fetch" l = some fetchBody
   popc : fetch "cell:pop" l = some popBody
   storec : fetch "cell:store" l = some storeBody
+  typedFact : fetch "typed:fact" l = some typedFactBody
+  typedAll : fetch "typed:all" l = some typedAllBody
 
 theorem coreTable_appNames : ∀ k ∈ appNames, coreTable[k]? = none := by
   simp only [appNames, List.mem_cons, List.mem_nil_iff, or_false]
-  rintro k (rfl | rfl | rfl | rfl | rfl | rfl) <;>
+  rintro k (rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl) <;>
     (simp only [coreTable, Std.HashMap.getElem?_insert, Std.HashMap.getElem?_empty]; rfl)
 
 theorem fresh_appNames : ∀ k ∈ appNames, Fresh (fun _ => none) k := by
   simp only [appNames, List.mem_cons, List.mem_nil_iff, or_false]
-  rintro k (rfl | rfl | rfl | rfl | rfl | rfl) <;> exact ⟨by decide, by decide, fun _ => rfl, rfl⟩
+  rintro k (rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl) <;> exact ⟨by decide, by decide, fun _ => rfl, rfl⟩
 
-theorem defsOf_runs {S : CSchema} {l : List V} (hl : Runs S l) (k : String) :
+theorem defsOf_runs {S : CSchema} {fts : List FactType} {l : List V} (hl : Runs S fts l) (k : String) :
     (defsOf l)[k]? = if k ∈ appNames then fetch k l else coreTable[k]? := by
   rw [defsOf_get]
   split
@@ -764,7 +931,8 @@ theorem defsOf_runs {S : CSchema} {l : List V} (hl : Runs S l) (k : String) :
   · exact hl.core k ‹_›
 
 /-- The cells extend the core's table by fresh names alone. -/
-theorem Runs.ext {S : CSchema} {l : List V} (hl : Runs S l) : Extends (fun _ => none) coreTable (defsOf l) := by
+theorem Runs.ext {S : CSchema} {fts : List FactType} {l : List V} (hl : Runs S fts l) :
+    Extends (fun _ => none) coreTable (defsOf l) := by
   intro k
   by_cases hk : k ∈ appNames
   · exact .inr ⟨coreTable_appNames k hk, fresh_appNames k hk⟩
@@ -772,31 +940,39 @@ theorem Runs.ext {S : CSchema} {l : List V} (hl : Runs S l) : Extends (fun _ => 
 
 /-- The definitions of such a state meet DedupDefs: the core's table's, and what the mu runs over the table it runs over
 them. -/
-theorem Runs.dedupDefs {S : CSchema} {l : List V} (hl : Runs S l) : DedupDefs (defsOf l) := by
+theorem Runs.dedupDefs {S : CSchema} {fts : List FactType} {l : List V} (hl : Runs S fts l) : DedupDefs (defsOf l) := by
   refine ⟨⟨⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
     ?_, ?_, fun p _ x w h => Den_ext hl.ext (den_le_Den coreTable _ givenFuel (givenV p) x w h)⟩, ?_, ?_, ?_, ?_, ?_,
     ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
     (rw [defsOf_runs hl, ite_eq_right (by decide)]
      simp only [coreTable, Std.HashMap.getElem?_insert, Std.HashMap.getElem?_empty]; rfl)
 
-theorem Runs.cellDefs {S : CSchema} {l : List V} (hl : Runs S l) : CellDefs (defsOf l) :=
+theorem Runs.cellDefs {S : CSchema} {fts : List FactType} {l : List V} (hl : Runs S fts l) : CellDefs (defsOf l) :=
   ⟨hl.dedupDefs.toCoreDefs, hl.dedupDefs.atom, by rw [defsOf_get, hl.named], by rw [defsOf_get, hl.fetchc],
-    by rw [defsOf_get, hl.popc], by rw [defsOf_get, hl.storec]⟩
+    by rw [defsOf_get, hl.popc], by rw [defsOf_get, hl.storec], by rw [defsOf_get, hl.typedFact],
+    by rw [defsOf_get, hl.typedAll]⟩
 
-theorem Runs.noDefs {S : CSchema} {l : List V} (hl : Runs S l) : fetch "DEFS" l = none := by
+theorem Runs.noDefs {S : CSchema} {fts : List FactType} {l : List V} (hl : Runs S fts l) : fetch "DEFS" l = none := by
   rw [hl.core _ (by decide)]
   simp only [coreTable, Std.HashMap.getElem?_insert, Std.HashMap.getElem?_empty]; rfl
 
+/-- A state that agrees with one running the app at every cell but FILE runs it. -/
+theorem Runs.congr {S : CSchema} {fts : List FactType} {l l' : List V} (hl : Runs S fts l)
+    (h : ∀ k, k ≠ "FILE" → fetch k l' = fetch k l) : Runs S fts l' where
+  core k hk := by rw [h k (by rintro rfl; exact hk (by decide)), hl.core k hk]
+  sys := by rw [h _ (by decide), hl.sys]
+  sig := by rw [h _ (by decide), hl.sig]
+  named := by rw [h _ (by decide), hl.named]
+  fetchc := by rw [h _ (by decide), hl.fetchc]
+  popc := by rw [h _ (by decide), hl.popc]
+  storec := by rw [h _ (by decide), hl.storec]
+  typedFact := by rw [h _ (by decide), hl.typedFact]
+  typedAll := by rw [h _ (by decide), hl.typedAll]
+
 /-- A store at FILE leaves a state that runs the app running it: only FILE's contents change. -/
-theorem Runs.store {S : CSchema} {l : List V} (hl : Runs S l) (x : V) : Runs S (store "FILE" x l) where
-  core k hk := by
-    have hne : k ≠ "FILE" := by rintro rfl; exact hk (by decide)
-    rw [fetch_store_ne hne, hl.core k hk]
-  sys := by rw [fetch_store_ne (by decide), hl.sys]
-  named := by rw [fetch_store_ne (by decide), hl.named]
-  fetchc := by rw [fetch_store_ne (by decide), hl.fetchc]
-  popc := by rw [fetch_store_ne (by decide), hl.popc]
-  storec := by rw [fetch_store_ne (by decide), hl.storec]
+theorem Runs.store {S : CSchema} {fts : List FactType} {l : List V} (hl : Runs S fts l) (x : V) :
+    Runs S fts (store "FILE" x l) :=
+  hl.congr fun _ hk => fetch_store_ne hk _ _
 
 /-- The population create commits: the closed population where it validates, P where it does not. -/
 def committedOf (S : CSchema) (P I : List Fact) : List Fact :=
@@ -812,31 +988,56 @@ theorem createWSpec_eq (S : CSchema) (P I : List Fact) :
   dsimp only
   split <;> rfl
 
+/-- What create commits from a typed population and a typed input is typed, where the schema's rules and aggregates
+derive facts of each fact type's arity. -/
+theorem committedOf_typed {S : CSchema} {fts : List FactType} (hRt : RulesTyped fts S.rules)
+    (hAt : AggsTyped fts S.aggs) {P I : List Fact} (hP : TypedOn fts P) (hI : TypedOn fts I) :
+    TypedOn fts (committedOf S P I) := by
+  unfold committedOf
+  split
+  · exact modelSpec_typedOn hRt hAt _ (typedOn_entered _ (typedOn_append hP hI))
+  · exact hP
+
 /-- A population is no RESET: its members are facts, each a sequence. -/
 theorem resetOf?_popObj (I : List Fact) : resetOf? (popObj I).toV = none := by
   cases I with
   | nil => rfl
   | cons f fs => simp [resetOf?, popObj, Obj.toV, Obj.toVL, Fact.obj]
 
-/-- **Definition 1, the app as an AST system.** At a state whose cells run the app of schema S (Runs), FILE holding the
-population P, the input I is a transition (14.3.1): the mu's meaning of SYSTEM:I under the state is the pair of create's
-verdict and the state with FILE holding the population create commits, ↓FILE, where the population P and the input
-close to a population that VerdictsFit holds of and each aggregate's fold answers, as Theorem 1 asks. The next state
-runs the app again (Runs.store), so every later input is such a transition. -/
-theorem app_step (reg : Reg) {S : CSchema} (hS : WF S) {l : List V} (hl : Runs S l) {P I : List Fact}
-    (hP : fetch "FILE" l = some (popObj P).toV) (h : BinOn S.binFTs (P ++ I))
-    (hR : VerdictsFit S (modelSpec S (entered S.lv (P ++ I)))) (hA : answersSpec S (entered S.lv (P ++ I)) = true) :
-    step reg (.q l.toArray) (popObj I).toV =
-      ((verdictOf S P I).toV, .q (store "FILE" (popObj (committedOf S P I)).toV l).toArray) := by
+/-- The check answers whether the input is typed on the state's fact types. -/
+theorem Den_check (reg : Reg) {S : CSchema} {fts : List FactType} {l : List V} (hl : Runs S fts l) (I : List Fact) :
+    Den (defsOf l) (withDefs (.q l.toArray) reg) checkV (popObj I).toV = some (Mu.tv (typedB fts I)) := by
   have hc := hl.cellDefs
   have hb := hc.core.base
   have hcl : cellsIn (.q l.toArray) = l := by simp [cellsIn]
-  rw [step_input (resetOf?_popObj I)]
-  apply transit_pair
-  unfold sysAt
+  have hD := Den_defs (reg := reg) (D := .q l.toArray) (by rw [hcl]; exact hl.noDefs) (popObj I).toV
+  rw [show defsAt (.q l.toArray) = defsOf l by simp [defsAt, hcl]] at hD
+  have hs : Den (defsOf l) (withDefs (.q l.toArray) reg)
+      (form "COMP" [.s "cell:fetch", form "CONS" [form "CONST" [.s "FACTTYPES"], .s "DEFS"]]) (popObj I).toV =
+        some (sigV fts) := by
+    rw [Den_comp _ _ hb.comp]
+    simp only [compL, Option.bind_eq_bind, Option.bind_some]
+    rw [Den_cons (withDefs (.q l.toArray) reg) hb]
+    simp [Den_const (withDefs (.q l.toArray) reg) hb, hD, Den_fetch hc, hl.sig]
+  rw [checkV, Den_comp _ _ hb.comp]
+  simp only [compL, Option.bind_eq_bind, Option.bind_some]
+  rw [Den_cons (withDefs (.q l.toArray) reg) hb]
+  simp only [List.mapM_cons, List.mapM_nil, hs, Den_id (withDefs (.q l.toArray) reg) hb, Option.pure_def,
+    Option.bind_eq_bind, Option.bind_some, Option.map_some]
+  rw [show ([sigV fts, (popObj I).toV] : List V).toArray = #[sigV fts, (popObj I).toV] from rfl, popObj_toV,
+    Den_typedAll hc]
+
+/-- Create at FILE answers create's verdict and the state with FILE holding what create commits. -/
+theorem Den_main (reg : Reg) {S : CSchema} (hS : WF S) {fts : List FactType} {l : List V} (hl : Runs S fts l)
+    {P I : List Fact} (hP : fetch "FILE" l = some (popObj P).toV) (h : BinOn S.binFTs (P ++ I))
+    (hR : VerdictsFit S (modelSpec S (entered S.lv (P ++ I)))) (hA : answersSpec S (entered S.lv (P ++ I)) = true) :
+    Den (defsOf l) (withDefs (.q l.toArray) reg) (mainV S) (popObj I).toV =
+      some (.q #[(verdictOf S P I).toV, .q (store "FILE" (popObj (committedOf S P I)).toV l).toArray]) := by
+  have hc := hl.cellDefs
+  have hb := hc.core.base
+  have hcl : cellsIn (.q l.toArray) = l := by simp [cellsIn]
   have hdefs : defsAt (.q l.toArray) = defsOf l := by simp [defsAt, hcl]
-  have hsys : (defsAt (.q l.toArray))["SYSTEM"]? = some (systemV S) := by rw [defsAt_get, hcl, hl.sys]
-  rw [Den_def _ _ hsys, hdefs, systemV, Den_comp _ _ hb.comp]
+  rw [mainV, Den_comp _ _ hb.comp]
   simp only [compL, Option.bind_eq_bind]
   have hx : Den (defsOf l) (withDefs (.q l.toArray) reg) (form "CONS" [.s "id", .s "DEFS"]) (popObj I).toV =
       some (.q #[(popObj I).toV, .q l.toArray]) := by
@@ -886,6 +1087,43 @@ theorem app_step (reg : Reg) {S : CSchema} (hS : WF S) {l : List V} (hl : Runs S
     simp [Obj.toV, Obj.toVL, h21, hst]
   simp [hx, hmid, hout]
 
+/-- **Definition 1, the app as an AST system.** At a state whose cells run the app of schema S over the fact types fts
+(Runs), FILE holding a population P typed on them, an input I typed on them is a transition (14.3.1): the mu's meaning
+of SYSTEM:I under the state is the pair of create's verdict and the state with FILE holding the population create
+commits, ↓FILE, where fts declares binary the fact types the schema's mandatory constraints read (Covers) and the
+population and the input close to a population that VerdictsFit holds of and each aggregate's fold answers, as Theorem 1
+asks. The next state runs the app again (Runs.store), FILE typed where the schema's rules and aggregates derive facts of
+each fact type's arity (committedOf_typed), so every later typed input is such a transition. -/
+theorem app_step (reg : Reg) {S : CSchema} (hS : WF S) {fts : List FactType} {l : List V} (hl : Runs S fts l)
+    {P I : List Fact} (hP : fetch "FILE" l = some (popObj P).toV) (hc : Covers fts S.binFTs) (hPt : TypedOn fts P)
+    (hIt : TypedOn fts I) (hR : VerdictsFit S (modelSpec S (entered S.lv (P ++ I))))
+    (hA : answersSpec S (entered S.lv (P ++ I)) = true) :
+    step reg (.q l.toArray) (popObj I).toV =
+      ((verdictOf S P I).toV, .q (store "FILE" (popObj (committedOf S P I)).toV l).toArray) := by
+  have hb := hl.cellDefs.core.base
+  have hcl : cellsIn (.q l.toArray) = l := by simp [cellsIn]
+  rw [step_input (resetOf?_popObj I)]
+  apply transit_pair
+  unfold sysAt
+  have hsys : (defsAt (.q l.toArray))["SYSTEM"]? = some (systemV S) := by rw [defsAt_get, hcl, hl.sys]
+  rw [Den_def _ _ hsys, show defsAt (.q l.toArray) = defsOf l by simp [defsAt, hcl], systemV, Den_cond _ _ hb.cond,
+    Den_check reg hl]
+  simp only [(typedB_iff fts I).mpr hIt, Option.bind_eq_bind, Option.bind_some, isT_tv, ite_true]
+  exact Den_main reg hS hl hP (typedOn_binOn hc (typedOn_append hPt hIt)) hR hA
+
+/-- An input not typed on the state's fact types is refused: the output is the error and the state is as it was. -/
+theorem app_refuse (reg : Reg) {S : CSchema} {fts : List FactType} {l : List V} (hl : Runs S fts l) {I : List Fact}
+    (hIt : typedB fts I = false) : step reg (.q l.toArray) (popObj I).toV = (errorOut, .q l.toArray) := by
+  have hb := hl.cellDefs.core.base
+  have hcl : cellsIn (.q l.toArray) = l := by simp [cellsIn]
+  rw [step_input (resetOf?_popObj I)]
+  apply transit_error
+  unfold sysAt
+  have hsys : (defsAt (.q l.toArray))["SYSTEM"]? = some (systemV S) := by rw [defsAt_get, hcl, hl.sys]
+  rw [Den_def _ _ hsys, show defsAt (.q l.toArray) = defsOf l by simp [defsAt, hcl], systemV, Den_cond _ _ hb.cond,
+    Den_check reg hl]
+  simp [hIt, isT_tv, Den_const (withDefs (.q l.toArray) reg) hb, pairOf?, Mu.F]
+
 /-! ## Startup (14.3.2) -/
 
 /-- The state after RESETs of the cells cs, in order. -/
@@ -909,72 +1147,76 @@ theorem load_cells (reg : Reg) : ∀ (cs : List V) (a : Array V), fetch "SYSTEM"
           · exact fetch_eq_none.mp ha d hd)]
     simp
 
-/-- The cells an app boots from, in the order RESET loads them: the core's table and the accessors, each last first,
-FILE holding the population P, and SYSTEM last, as a RESET after SYSTEM is defined is taken as an input. -/
-def bootCells (S : CSchema) (P : List Fact) : List V :=
-  (tableCells coreTable).reverse ++ accessCells.reverse ++ [cell "FILE" (popObj P).toV, cell "SYSTEM" (systemV S)]
+theorem fetch_reverse_none {n : String} {l : List V} (h : fetch n l = none) : fetch n l.reverse = none :=
+  fetch_eq_none.mpr fun d hd => fetch_eq_none.mp h d (List.mem_reverse.mp hd)
 
-/-- The cells of the booted app: SYSTEM, FILE, the accessors and the core's table. -/
-def appCells (S : CSchema) (P : List Fact) : List V :=
-  cell "SYSTEM" (systemV S) :: cell "FILE" (popObj P).toV :: accessCells ++ tableCells coreTable
+/-- The cells an app boots from, in the order RESET loads them: the core's table and the definitions, each last first,
+FACTTYPES holding the fact types, FILE holding the population P, and SYSTEM last, as a RESET after SYSTEM is defined is
+taken as an input. -/
+def bootCells (S : CSchema) (fts : List FactType) (P : List Fact) : List V :=
+  (tableCells coreTable).reverse ++ defCells.reverse ++
+    [cell "FACTTYPES" (sigV fts), cell "FILE" (popObj P).toV, cell "SYSTEM" (systemV S)]
 
-theorem appCells_runs (S : CSchema) (P : List Fact) : Runs S (appCells S P) where
+/-- The cells of the booted app: SYSTEM, FILE, FACTTYPES, the definitions and the core's table. -/
+def appCells (S : CSchema) (fts : List FactType) (P : List Fact) : List V :=
+  cell "SYSTEM" (systemV S) :: cell "FILE" (popObj P).toV :: cell "FACTTYPES" (sigV fts) :: defCells ++
+    tableCells coreTable
+
+theorem appCells_runs (S : CSchema) (fts : List FactType) (P : List Fact) : Runs S fts (appCells S fts P) where
   core k hk := by
-    have h1 : k ≠ "SYSTEM" := by rintro rfl; exact hk (by decide)
-    have h2 : k ≠ "FILE" := by rintro rfl; exact hk (by decide)
-    have ha : fetch k accessCells = none := by
+    have hpre : fetch k (cell "SYSTEM" (systemV S) :: cell "FILE" (popObj P).toV :: cell "FACTTYPES" (sigV fts) ::
+        defCells) = none := by
       rw [fetch_eq_none]
       intro d hd
-      simp only [accessCells, List.mem_cons, List.mem_nil_iff, or_false] at hd
-      rcases hd with rfl | rfl | rfl | rfl <;> simp only [isNamed, cellOf?_cell, beq_eq_false_iff_ne] <;>
-        (rintro rfl; exact hk (by decide))
-    have hpre : fetch k (cell "SYSTEM" (systemV S) :: cell "FILE" (popObj P).toV :: accessCells) = none := by
-      simp only [fetch, cellOf?_cell, Ne.symm h1, Ne.symm h2, ha]
-      simp [h1.symm, h2.symm, ha]
-    rw [appCells, fetch_append, hpre, fetch_tableCells]
+      simp only [defCells, accessCells, typeCells, List.cons_append, List.nil_append, List.mem_cons,
+        List.mem_nil_iff, or_false] at hd
+      rcases hd with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+        simp only [isNamed, cellOf?_cell, beq_eq_false_iff_ne] <;> (rintro rfl; exact hk (by decide))
+    rw [show appCells S fts P = (cell "SYSTEM" (systemV S) :: cell "FILE" (popObj P).toV ::
+      cell "FACTTYPES" (sigV fts) :: defCells) ++ tableCells coreTable from rfl, fetch_append, hpre, fetch_tableCells]
     rfl
   sys := by simp [appCells, fetch, cellOf?_cell]
-  named := by simp [appCells, fetch, cellOf?_cell, accessCells]
-  fetchc := by simp [appCells, fetch, cellOf?_cell, accessCells]
-  popc := by simp [appCells, fetch, cellOf?_cell, accessCells]
-  storec := by simp [appCells, fetch, cellOf?_cell, accessCells]
+  sig := by simp [appCells, fetch, cellOf?_cell]
+  named := by simp [appCells, defCells, accessCells, fetch, cellOf?_cell]
+  fetchc := by simp [appCells, defCells, accessCells, fetch, cellOf?_cell]
+  popc := by simp [appCells, defCells, accessCells, fetch, cellOf?_cell]
+  storec := by simp [appCells, defCells, accessCells, fetch, cellOf?_cell]
+  typedFact := by simp [appCells, defCells, accessCells, typeCells, fetch, cellOf?_cell]
+  typedAll := by simp [appCells, defCells, accessCells, typeCells, fetch, cellOf?_cell]
 
-theorem appCells_file (S : CSchema) (P : List Fact) : fetch "FILE" (appCells S P) = some (popObj P).toV := by
+theorem appCells_file (S : CSchema) (fts : List FactType) (P : List Fact) :
+    fetch "FILE" (appCells S fts P) = some (popObj P).toV := by
   simp [appCells, fetch, cellOf?_cell]
 
 /-- **Startup.** From the empty state, RESETs of the boot cells leave the app's state: SYSTEM is defined last, by
-<RESET, <CELL, SYSTEM, s>>, and the cells ahead of it in the list are loaded as 14.3.2 (b) says. -/
-theorem app_boot (reg : Reg) (S : CSchema) (P : List Fact) :
-    load reg (.q #[]) (bootCells S P) = .q (appCells S P).toArray := by
+<RESET, <CELL, SYSTEM, s>>, and the cells ahead of it in the list, the fact types among them, are loaded as 14.3.2 (b)
+says. -/
+theorem app_boot (reg : Reg) (S : CSchema) (fts : List FactType) (P : List Fact) :
+    load reg (.q #[]) (bootCells S fts P) = .q (appCells S fts P).toArray := by
   have hs : fetch "SYSTEM" (tableCells coreTable).reverse = none := by
-    have ht : fetch "SYSTEM" (tableCells coreTable) = none := by
-      rw [fetch_tableCells]; exact coreTable_appNames _ (by decide)
-    rw [fetch_eq_none] at ht ⊢
-    exact fun d hd => ht d (List.mem_reverse.mp hd)
-  have hacc : fetch "SYSTEM" accessCells.reverse = none := by
-    rw [fetch_eq_none]
-    intro d hd
-    simp only [accessCells, List.reverse_cons, List.reverse_nil, List.nil_append, List.cons_append,
-      List.singleton_append, List.mem_cons, List.mem_nil_iff, or_false] at hd
-    rcases hd with rfl | rfl | rfl | rfl <;> simp [isNamed, cellOf?_cell]
-  have hpre : fetch "SYSTEM" ((tableCells coreTable).reverse ++ accessCells.reverse ++
-      [cell "FILE" (popObj P).toV]) = none := by
-    rw [fetch_append, fetch_append, hs, hacc]
+    apply fetch_reverse_none
+    rw [fetch_tableCells]; exact coreTable_appNames _ (by decide)
+  have hd : fetch "SYSTEM" defCells.reverse = none := by
+    apply fetch_reverse_none
+    simp [defCells, accessCells, typeCells, fetch, cellOf?_cell]
+  have hpre : fetch "SYSTEM" ((tableCells coreTable).reverse ++ defCells.reverse ++
+      [cell "FACTTYPES" (sigV fts), cell "FILE" (popObj P).toV]) = none := by
+    rw [fetch_append, fetch_append, hs, hd]
     simp [fetch, cellOf?_cell]
   have hsplit : ∀ (l : List V) (c : V) (D : V), load reg D (l ++ [c]) = load reg (load reg D l) [c] := by
     intro l c D
     induction l generalizing D with
     | nil => rfl
     | cons d ds ih => exact ih _
-  have hb : bootCells S P = ((tableCells coreTable).reverse ++ accessCells.reverse ++ [cell "FILE" (popObj P).toV]) ++
-      [cell "SYSTEM" (systemV S)] := by simp [bootCells]
+  have hb : bootCells S fts P = ((tableCells coreTable).reverse ++ defCells.reverse ++
+      [cell "FACTTYPES" (sigV fts), cell "FILE" (popObj P).toV]) ++ [cell "SYSTEM" (systemV S)] := by
+    simp [bootCells]
   rw [hb, hsplit, load_cells reg _ #[] hpre rfl]
-  have hsys : sysDefined (.q (((tableCells coreTable).reverse ++ accessCells.reverse ++
-      [cell "FILE" (popObj P).toV]).reverse.toArray ++ #[])) = false := by
-    have := fetch_eq_none.mp hpre
+  have hsys : sysDefined (.q (((tableCells coreTable).reverse ++ defCells.reverse ++
+      [cell "FACTTYPES" (sigV fts), cell "FILE" (popObj P).toV]).reverse.toArray ++ #[])) = false := by
     simp only [sysDefined, cellsIn, Array.append_empty, List.toList_toArray, Option.isSome_eq_false_iff,
       Option.isNone_iff_eq_none]
-    exact fetch_eq_none.mpr fun d hd => this d (List.mem_reverse.mp hd)
+    exact fetch_reverse_none hpre
   simp only [load, step_reset_undefined hsys]
   simp [appCells, List.reverse_append]
 
@@ -1011,32 +1253,42 @@ theorem tenantStep_local (reg : Reg) {t : String} {D D' : List V} (h : fetch t D
   · simp [fetch_store]
   · exact ⟨rfl, h⟩
 
-/-- A tenant whose state runs an app of its own, schema S' and FILE holding P: its input I is that app's create, and
-the tenant's state runs the app again. -/
-theorem tenantStep_app (reg : Reg) {S : CSchema} (hS : WF S) {t : String} {D lt : List V} {P I : List Fact}
-    (hD : fetch t D = some (.q lt.toArray)) (hl : Runs S lt) (hP : fetch "FILE" lt = some (popObj P).toV)
-    (h : BinOn S.binFTs (P ++ I)) (hR : VerdictsFit S (modelSpec S (entered S.lv (P ++ I))))
+/-- A tenant whose state runs an app of its own, schema S over the fact types fts and FILE holding P typed on them: its
+typed input I is that app's create, and the tenant's state runs the app again. -/
+theorem tenantStep_app (reg : Reg) {S : CSchema} (hS : WF S) {fts : List FactType} {t : String} {D lt : List V}
+    {P I : List Fact} (hD : fetch t D = some (.q lt.toArray)) (hl : Runs S fts lt)
+    (hP : fetch "FILE" lt = some (popObj P).toV) (hc : Covers fts S.binFTs) (hPt : TypedOn fts P)
+    (hIt : TypedOn fts I) (hR : VerdictsFit S (modelSpec S (entered S.lv (P ++ I))))
     (hA : answersSpec S (entered S.lv (P ++ I)) = true) :
     tenantStep reg t D (popObj I).toV = ((verdictOf S P I).toV,
       store t (.q (store "FILE" (popObj (committedOf S P I)).toV lt).toArray) D) ∧
-      Runs S (store "FILE" (popObj (committedOf S P I)).toV lt) := by
-  rw [tenantStep_own reg hD, app_step reg hS hl hP h hR hA]
+      Runs S fts (store "FILE" (popObj (committedOf S P I)).toV lt) := by
+  rw [tenantStep_own reg hD, app_step reg hS hl hP hc hPt hIt hR hA]
   exact ⟨rfl, hl.store _⟩
 
 /-! ## An extension's state (Corollary 6) -/
 
-/-- An extension of the app's schema to S' changes one cell of the state, SYSTEM's, which it stores with S''s system
-program: every other cell, FILE and every definition, is as it was, and the state runs the extended app. -/
-theorem extend_runs {S S' : CSchema} {l : List V} (hl : Runs S l) :
-    Runs S' (store "SYSTEM" (systemV S') l) ∧
-      ∀ k, k ≠ "SYSTEM" → fetch k (store "SYSTEM" (systemV S') l) = fetch k l := by
-  refine ⟨⟨fun k hk => ?_, fetch_store _ _ _, ?_, ?_, ?_, ?_⟩, fun k hk => fetch_store_ne hk _ _⟩
-  · have hne : k ≠ "SYSTEM" := by rintro rfl; exact hk (by decide)
-    rw [fetch_store_ne hne, hl.core k hk]
-  · rw [fetch_store_ne (by decide), hl.named]
-  · rw [fetch_store_ne (by decide), hl.fetchc]
-  · rw [fetch_store_ne (by decide), hl.popc]
-  · rw [fetch_store_ne (by decide), hl.storec]
+/-- An extension's step on the state: SYSTEM holding the extended schema's program, and FACTTYPES its fact types. -/
+def extendCells (S : CSchema) (fts : List FactType) (l : List V) : List V :=
+  store "FACTTYPES" (sigV fts) (store "SYSTEM" (systemV S) l)
+
+/-- An extension of the app's schema to S' over the fact types fts' changes two cells of the state, SYSTEM's, which it
+stores with S''s system program, a definition, and FACTTYPES', the schema's fact types: every other cell, FILE and every
+other definition, is as it was, and the state runs the extended app. -/
+theorem extend_runs {S S' : CSchema} {fts fts' : List FactType} {l : List V} (hl : Runs S fts l) :
+    Runs S' fts' (extendCells S' fts' l) ∧
+      ∀ k, k ≠ "SYSTEM" → k ≠ "FACTTYPES" → fetch k (extendCells S' fts' l) = fetch k l := by
+  have ho : ∀ k, k ≠ "SYSTEM" → k ≠ "FACTTYPES" → fetch k (extendCells S' fts' l) = fetch k l := fun k h1 h2 => by
+    rw [extendCells, fetch_store_ne h2, fetch_store_ne h1]
+  refine ⟨⟨fun k hk => ?_, ?_, fetch_store _ _ _, ?_, ?_, ?_, ?_, ?_, ?_⟩, ho⟩
+  · rw [ho k (by rintro rfl; exact hk (by decide)) (by rintro rfl; exact hk (by decide)), hl.core k hk]
+  · rw [extendCells, fetch_store_ne (by decide), fetch_store]
+  · rw [ho _ (by decide) (by decide), hl.named]
+  · rw [ho _ (by decide) (by decide), hl.fetchc]
+  · rw [ho _ (by decide) (by decide), hl.popc]
+  · rw [ho _ (by decide) (by decide), hl.storec]
+  · rw [ho _ (by decide) (by decide), hl.typedFact]
+  · rw [ho _ (by decide) (by decide), hl.typedAll]
 
 end AST
 end Core

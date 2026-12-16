@@ -1,4 +1,5 @@
 import LambdaHost.Core.Hierarchy
+import LambdaHost.Core.FactTypes
 /-
 RMAP: EACH ENTITY ITS OWN CELL, THE ROW OF FACTS DEPENDING ON ITS KEY (the paper's Section 3, after Halpin's relational
 mapping procedure: Halpin, Information Modeling and Relational Databases, 2001, Section 10.3, and the refinements of
@@ -40,18 +41,20 @@ the chain ends, as it does unless the subtype sentences form a cycle, an absorbe
 A fact's cell (cellOf) is its table and the values keying it there: grouped on a role, the table of the top of that
 role's noun, keyed by the fact's value at the role, the entity; a separate table keyed by the values at the roles of the
 first uniqueness the schema holds on it, or by all its values where it holds none. A fact has a cell where its fact type
-is declared and it has as many values as the reading has nouns, and only then (cellOf_some, cellOf_isSome); a fact of a
-unary, or of a binary with one functional role, is in the cell of its entity, the value at that role
-(cellOf_functional). The store the map makes of a population is a sequence of cells, each once (cells_nodup), with the
-facts whose cell it is (cellsOf): every fact of the population that has a cell is in exactly one cell (mem_cell,
-one_cell), and a cell holds facts of the population alone (of_cell), so the population is the cells' facts together with
-the facts that have no cell, of no declared fact type or with a number of values its reading does not have. Over a
-population that validates, as every population the app commits does, a cell holds at most one fact of each fact type
-(cell_row): it is one row, at most one value for each fact type grouped there, which depends on the key. A cell of an
-object type's table is keyed by one entity, the value at a role its noun plays (cellOf_object), so every fact grouped
-into a top type's table about one entity is in that entity's one cell. A binary fact type grouped into an object type's
-table gives it a column for the other role's player, a reference to it where that player is an entity type, the map's
-foreign key; the column is the view hierarchy's child relation (key_child, Corollary 3).
+is declared and it has as many values as the reading has nouns, and only then (cellOf_some, cellOf_isSome), so a
+population of declared fact types is typed on the readings' fact types as a signature (signatureOf, Core.FactTypes)
+exactly where each of its facts has a cell (typedOn_iff_cells); a fact of a unary, or of a binary with one functional
+role, is in the cell of its entity, the value at that role (cellOf_functional). The store the map makes of a population
+is a sequence of cells, each once (cells_nodup), with the facts whose cell it is (cellsOf): every fact of the population
+that has a cell is in exactly one cell (mem_cell, one_cell), and a cell holds facts of the population alone (of_cell),
+so the population is the cells' facts together with the facts that have no cell, of no declared fact type or with a
+number of values its reading does not have. Over a population that validates, as every population the app commits does,
+a cell holds at most one fact of each fact type (cell_row): it is one row, at most one value for each fact type grouped
+there, which depends on the key. A cell of an object type's table is keyed by one entity, the value at a role its noun
+plays (cellOf_object), so every fact grouped into a top type's table about one entity is in that entity's one cell. A
+binary fact type grouped into an object type's table gives it a column for the other role's player, a reference to it
+where that player is an entity type, the map's foreign key; the column is the view hierarchy's child relation
+(key_child, Corollary 3).
 
 Not stated: that a row is in third normal form, the paper's 3NF, past each column depending on the key, which needs the
 fact types elementary (CSDP); whether a referenced type has a table of its own; step 0.1's merging of exclusive unaries
@@ -88,6 +91,29 @@ theorem readingOf_of {objs : List Verbalization.Obj} {prim : BReading} {k : Stri
     have := List.find?_eq_none.mp h prim hp
     simp [hk] at this
   | some r => exact congrArg some ((ftKey_some hk).2 r (readingOf_some h).2)
+
+/-- The readings' fact types as a signature (Core.FactTypes): each declared fact type, its players the nouns of the
+reading it is declared in. -/
+def signatureOf (objs : List Verbalization.Obj) : List FactType :=
+  (declared objs).filterMap fun r => (ftKey objs r).map fun k => ⟨k, Join.nounsOf r⟩
+
+private theorem find_keyed (key : BReading → Option String) (nn : BReading → List Words) (k : String) :
+    ∀ L : List BReading, (L.filterMap fun r => (key r).map fun k' => (⟨k', nn r⟩ : FactType)).find? (·.name == k) =
+      (L.find? fun r => key r == some k).map fun r => ⟨k, nn r⟩
+  | [] => rfl
+  | r :: rs => by
+    cases hr : key r with
+    | none => simp [hr, find_keyed key nn k rs]
+    | some k' =>
+      by_cases hk : k' = k
+      · subst hk; simp [hr]
+      · have hb : (k' == k) = false := by simpa using hk
+        simp [hr, hk, find_keyed key nn k rs]
+
+/-- The signature declares, of a name, the fact type of the reading that name names. -/
+theorem sigOf_signatureOf (objs : List Verbalization.Obj) (k : String) :
+    sigOf (signatureOf objs) k = (readingOf objs k).map fun r => ⟨k, Join.nounsOf r⟩ :=
+  find_keyed (ftKey objs) Join.nounsOf k (declared objs)
 
 /-! ### Step 0: subtypes absorbed into their top supertype -/
 
@@ -385,6 +411,29 @@ theorem cellOf_isSome {objs : List Verbalization.Obj} {g : Grouping} (hg : Admis
   | none =>
     simp only
     cases ownKey (schemaOf objs).ucs f.1 (Join.nounsOf prim).length <;> rfl
+
+/-- A population of declared fact types is typed on the readings' signature exactly where each of its facts has a cell:
+the map stores the typed population whole, and a fact with no cell is one its fact type's reading does not type. -/
+theorem typedOn_iff_cells {objs : List Verbalization.Obj} {g : Grouping} (hg : Admissible objs g) {M : List Fact}
+    (hM : ∀ f ∈ M, ∃ prim ∈ declared objs, ftKey objs prim = some f.1) :
+    TypedOn (signatureOf objs) M ↔ ∀ f ∈ M, (cellOf objs g f).isSome = true := by
+  constructor
+  · intro h f hf
+    obtain ⟨prim, hp, hk⟩ := hM f hf
+    have hs : sigOf (signatureOf objs) f.1 = some ⟨f.1, Join.nounsOf prim⟩ := by
+      rw [sigOf_signatureOf, readingOf_of hp hk]; rfl
+    exact cellOf_isSome hg hp hk (h f hf _ hs)
+  · intro h f hf ft hft
+    rw [sigOf_signatureOf] at hft
+    cases hr : readingOf objs f.1 with
+    | none => rw [hr] at hft; cases hft
+    | some r =>
+      rw [hr] at hft
+      cases hft
+      obtain ⟨c, hc⟩ := Option.isSome_iff_exists.mp (h f hf)
+      obtain ⟨prim, -, hk, hl⟩ := cellOf_some hc
+      rw [← (ftKey_some hk).2 r (readingOf_some hr).2] at hl
+      exact hl
 
 /-- Rule 2 kept: under a grouping that keeps the rules, a fact of a unary, or of a binary with one functional role, is
 in the cell of its value at that role, the entity, in the table of the top of that role's noun. -/
