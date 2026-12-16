@@ -503,13 +503,13 @@ Object Type is described to AI by prompt Text.
 Object Type has World Assumption. +
   Each Object Type has exactly one World Assumption.
 Object Type is declared open-world.
-  <!-- HOW A MODEL OVERRIDES THE DEFAULT. The rules below are subset constraints (`if` is a subset), so a row a model
-       asserts beside them is not an override but a second World Assumption, and the uniqueness above refuses it:
-       law-core's `Object Type 'Right' has World Assumption 'open'` sat beside the derived 'closed' one. A model says
-       instead that a type is declared open-world, which opens a type no Federation backs, and the closed default
-       for such a type holds only where it is not declared. A type a Federation backs takes its assumption from the
-       Federation whatever a model declares: open where it is not compiled, closed where it is, since then its
-       population is whole. -->
+  <!-- HOW A MODEL OVERRIDES THE DEFAULT. The rules below derive the fact type in part (`+ ... if ...`, its
+       semiderived form), so a row a model asserts beside them is not an override but a second World Assumption, and
+       the uniqueness above refuses it: an asserted `Object Type 'Right' has World Assumption 'open'` beside a
+       derived 'closed' one is two. A model says instead that a type is declared open-world, which opens a type no
+       Federation backs, and the closed default for such a type holds only where it is not declared. A type a
+       Federation backs takes its assumption from the Federation whatever a model declares: open where it is not
+       compiled, closed where it is, since then its population is whole. -->
   <!-- SEMI-DERIVED: the default world assumption is
        closed unless the type comes from an external
        system. The mandatory says every Object Type has exactly one;
@@ -540,16 +540,17 @@ Object Type is declared open-world.
        fact type and the oracle refuses it outright; moving the value into
        the condition (`iff World Assumption is 'open' and ...`) resolves the
        derived fact type, reads badly, and lands among the 22 rules no arm accepts. The
-       shape this wants is a SUBSET CONSTRAINT derivation pair,
+       shape this wants is a SEMIDERIVATION RULE for each case, `+ ... if ...`,
        written with the World Assumption definition (open if the
        function source is external, closed otherwise),
-       which is a declarative statement about
-       populations rather than a recipe, is written beside the definition
-       it constrains, and carries its own modality. -->
-If some Object Type is backed by some Federation and that Federation is not compiled then that Object Type has World Assumption 'open'.
-If some Object Type is declared open-world and that Object Type is not backed by some Federation then that Object Type has World Assumption 'open'.
-If some Object Type is not backed by some Federation and it is not true that that Object Type is declared open-world then that Object Type has World Assumption 'closed'.
-If some Object Type is backed by some Federation and that Federation is compiled then that Object Type has World Assumption 'closed'.
+       each a declarative statement about
+       populations rather than a recipe, written beside the definition
+       it derives. Each negation is said `it is not true that`, the
+       pattern library's form, so it denies a fact rather than a verb. -->
++ Object Type has World Assumption 'open' if that Object Type is backed by some Federation and it is not true that that Federation is compiled.
++ Object Type has World Assumption 'open' if that Object Type is declared open-world and it is not true that that Object Type is backed by some Federation.
++ Object Type has World Assumption 'closed' if it is not true that that Object Type is backed by some Federation and it is not true that that Object Type is declared open-world.
++ Object Type has World Assumption 'closed' if that Object Type is backed by some Federation and that Federation is compiled.
   <!-- KEYED ON THE FETCHER'S ORIGIN, NOT ON THE BACKING ALONE. §355's line
        is that a population "fetched by a registered function" enters under the open world;
        eq:boundary is Filter(origin = registered):DEFS. A population lambda fetches for itself is
@@ -1635,7 +1636,7 @@ Derivation Rule depends on Derivation Rule. *
 
 * Role is mandatory iff some Constraint is of Constraint Type 'MC' and that Constraint has modality of Modality Type 'Alethic' and that Constraint is simple and that Constraint spans that Role and it is not true that some Object Type implies mandatory that Constraint.
 
-** Constraint is semantic iff Constraint has modality of Modality Type 'Deontic' and Constraint has some Text and Constraint is not machine-decidable.
+** Constraint is semantic iff Constraint has modality of Modality Type 'Deontic' and Constraint has some Text and it is not true that Constraint is machine-decidable.
 
 * Constraint is machine-decidable iff Constraint is decided by some Predicate and that Predicate is bound.
 
