@@ -14,24 +14,31 @@ being both is being in the more specific one. An object type's population is the
 instance (typeKey). An antecedent in a reading no fact type declares, saying a comparison between two roles
 (`Timestamp1 < Timestamp2`, `is at most`, `exceeds`), is a comparison the assignment's values must satisfy, and a denied
 one is the complement; values compare as numbers where both are decimal numerals of at most eighteen digits, else as
-text. The said antecedents are joined first and the denied ones after, so a denied antecedent reads the terms the said
-ones bind, and a term only it names is any value (`it is not true that A has some B`). The rule compiled is the one its
-atoms say (jruleOf_spec): its head the consequent's leg; its legs the antecedents' that compare no values, each said or
-denied as the antecedent is, the said ones first; and its comparisons the antecedents' that compare values, each between
-its two terms' arguments, a denied one its complement (holds_not). A leg is a subtype atom's instance in the more
-specific noun's population, or else its reading's fact type with the arguments placed in that fact type's order
-(atomLeg_spec); an argument is its term's value where the term has one, and else the term's variable (argsOf_getElem?);
-and two terms share a variable exactly where their keys, each its noun and subscript, are the same once taken through
-the rule's subtype links, each from an atom's second term to its first, a term linked to several taken to the first
-(argsOf_var, varKey), and where no atom says one instance is another, a term's variable is its noun and subscript
-(varKey_links_nil). These pieces are characterized: a term's key, its atom's noun at its role and its subscript
-(keyOf_eq, nounAt_zero, nounAt_succ), and its variable, that key taken along the first link from it, then the first from
-where that leads, through at most as many links as the rule has (varKey_eq, follow_zero, follow_succ); a rule's links,
-one for each of its subtype atoms of two terms, neither a value, in the order the atoms are said (links_eq,
-linkOf_some); a subtype atom (subAtom_some) over the pairs the subtype sentences declare, in the order they are said
-(subPairs_eq, subPairOf_some), the subtype relation through them (isSubOf_zero, isSubOf_succ) and the object type every
-instance is one of (instanceNoun_eq); and a comparison atom (cmpAtom_some) and the verbs that say a comparison
-(cmpVerb_some).
+text. A said antecedent in a reading no fact type declares, naming a subtype at a role where a declared reading names
+one of its ancestors, is that reading's fact type, with its term at that role an instance of the subtype
+(`Object Type Instance is instance of Object Type`): a subtype plays every role of its supertypes, and its population is
+the part of theirs its instances are. The said antecedents are joined first and the denied ones after, so a denied
+antecedent reads the terms the said ones bind, and a term only it names is any value
+(`it is not true that A has some B`). The rule compiled is the one its atoms say (jruleOf_spec): its head the
+consequent's leg; its legs the antecedents' that compare no values, each said or denied as the antecedent is and a
+narrowed one's two legs said (atomLegs_spec), the said ones first; and its comparisons the antecedents' that compare
+values, each between its two terms' arguments, a denied one its complement (holds_not). A leg is a subtype atom's
+instance in the more specific noun's population, or else its reading's fact type with the arguments placed in that fact
+type's order (atomLeg_spec); an argument is its term's value where the term has one, and else the term's variable
+(argsOf_getElem?); and two terms share a variable exactly where their keys, each its noun and subscript, are the same
+once taken through the rule's subtype links, each from an atom's second term to its first, a term linked to several
+taken to the first (argsOf_var, varKey), and where no atom says one instance is another, a term's variable is its noun
+and subscript (varKey_links_nil). These pieces are characterized: a term's key, its atom's noun at its role and its
+subscript (keyOf_eq, nounAt_zero, nounAt_succ), and its variable, that key taken along the first link from it, then the
+first from where that leads, through at most as many links as the rule has (varKey_eq, follow_zero, follow_succ); a
+rule's links, one for each of its subtype atoms of two terms, neither a value, in the order the atoms are said
+(links_eq, linkOf_some); a subtype atom (subAtom_some) over the pairs the subtype sentences declare, in the order they
+are said (subPairs_eq, subPairOf_some), the subtype relation through them (isSubOf_zero, isSubOf_succ) and the object
+type every instance is one of (instanceNoun_eq); a comparison atom (cmpAtom_some) and the verbs that say a comparison
+(cmpVerb_some); and a narrowing, of the roles in order the first, and of its noun's ancestors through the subtype pairs,
+nearest first, the first, whose reading with that ancestor put for the noun a fact type is declared in (narrow,
+ancestorsIn, mem_supersIn, mem_ancestorsIn, withNounAt), and the leg of an instance's membership in a noun's population,
+a fact of instance-of (extentLeg, instOfReading).
 -/
 namespace Core
 open Verbalization (BReading)
@@ -636,10 +643,182 @@ theorem cmpAtom_some {objs : List Verbalization.Obj} {a : Atom} {op : Op} :
 theorem holds_not (op : Op) (x y : String) : holds op.not x y = !holds op x y := by
   cases op <;> cases h : compareVal x y <;> simp [Op.not, holds, h]
 
+/-! ### A subtype in its supertype's role
+
+A subtype plays every role of its supertypes (Halpin: subtyping is population inclusion), so an antecedent said in a
+reading no fact type is declared in, naming a subtype where a declared reading names one of its ancestors, is that
+reading's fact type, with the term at the role it names the subtype at an instance of the subtype: the leg of the
+supertype's fact type joined to the leg of instance-of at the subtype. -/
+
+open Verbalization in
+/-- The supertypes the pairs give a noun, in the pairs' order. -/
+def supersIn (sp : List (Words × Words)) (n : Words) : List Words :=
+  sp.filterMap fun p => if p.1 == n then some p.2 else none
+
+open Verbalization in
+theorem mem_supersIn {sp : List (Words × Words)} {n a : Words} : a ∈ supersIn sp n ↔ (n, a) ∈ sp := by
+  unfold supersIn
+  rw [List.mem_filterMap]
+  constructor
+  · rintro ⟨⟨x, y⟩, hp, h⟩
+    by_cases hx : x = n
+    · subst hx
+      simp only [beq_self_eq_true, ite_true, Option.some.injEq] at h
+      subst h
+      exact hp
+    · simp [hx] at h
+  · intro h
+    exact ⟨(n, a), h, by simp⟩
+
+open Verbalization in
+/-- The ancestors of the nouns ns through the subtype pairs, nearest first: their supertypes, then those supertypes'
+ancestors, through at most k pairs. -/
+def ancestorsIn (sp : List (Words × Words)) : Nat → List Words → List Words
+  | 0, _ => []
+  | k + 1, ns => ns.flatMap (supersIn sp) ++ ancestorsIn sp k (ns.flatMap (supersIn sp))
+
+open Verbalization in
+theorem isSubOf_refl (ps : List (Words × Words)) : ∀ (k : Nat) (a : Words), isSubOf ps k a a = true
+  | 0, a => by simp [isSubOf]
+  | k + 1, a => by simp [isSubOf]
+
+open Verbalization in
+/-- Each ancestor of some nouns is a supertype of one of them through as many pairs. -/
+theorem mem_ancestorsIn {sp : List (Words × Words)} :
+    ∀ {k : Nat} {ns : List Words} {a : Words}, a ∈ ancestorsIn sp k ns → ∃ n ∈ ns, isSubOf sp k n a = true
+  | 0, _, _, h => by simp [ancestorsIn] at h
+  | k + 1, ns, a, h => by
+    rw [ancestorsIn, List.mem_append] at h
+    rcases h with h | h
+    · obtain ⟨n, hn, ha⟩ := List.mem_flatMap.mp h
+      refine ⟨n, hn, ?_⟩
+      rw [isSubOf_succ]
+      simp only [Bool.or_eq_true, List.any_eq_true, Bool.and_eq_true, beq_iff_eq]
+      exact Or.inr ⟨(n, a), mem_supersIn.mp ha, rfl, isSubOf_refl sp k a⟩
+    · obtain ⟨m, hm, hs⟩ := mem_ancestorsIn h
+      obtain ⟨n, hn, hnm⟩ := List.mem_flatMap.mp hm
+      refine ⟨n, hn, ?_⟩
+      rw [isSubOf_succ]
+      simp only [Bool.or_eq_true, List.any_eq_true, Bool.and_eq_true, beq_iff_eq]
+      exact Or.inr ⟨(n, m), mem_supersIn.mp hnm, rfl, hs⟩
+
+open Verbalization in
+/-- A reading with another noun at one of its roles: at the first, its head; at another, that role's noun. -/
+def withNounAt (r : BReading) : Nat → Words → BReading
+  | 0, n => { r with head := n }
+  | k + 1, n => { r with mids := r.mids.mapIdx fun i m => if i = k then (m.1, m.2.1, n) else m }
+
+open Verbalization in
+/-- A reading no fact type is declared in, read with an ancestor put for the noun of one of its roles, over the subtype
+pairs sp and the resolver res: of its roles in order, the first, and of that role's noun's ancestors, nearest first,
+the first whose reading res names a fact type, that fact type with the role. -/
+def narrowIn (sp : List (Words × Words)) (res : BReading → Option (String × Option (List Nat × List Nat)))
+    (r : BReading) : Option ((String × Option (List Nat × List Nat)) × Nat) :=
+  (List.range (r.mids.length + 1)).findSome? fun j =>
+    (ancestorsIn sp sp.length [nounAt r j]).findSome? fun a => (res (withNounAt r j a)).map (·, j)
+
+open Verbalization in
+/-- The reading of an instance's membership in an object type: `Object Type Instance is instance of Object Type`. -/
+def instOfReading : BReading := ⟨instanceNoun, [(["is", "instance", "of"], [], ["Object", "Type"])], []⟩
+
+open Verbalization in
+/-- A term's membership in a noun's population, over the resolver res: a said leg of instance-of, the term at its
+instance and the noun's name at its object type. -/
+def extentLegIn (res : BReading → Option (String × Option (List Nat × List Nat))) (n : Words) (x : Arg) :
+    Option Leg :=
+  (res instOfReading).map fun kp => { ft := kp.1, args := placed kp.2 [x, .val (" ".intercalate n)] }
+
+open Verbalization in
+theorem extentLegIn_neg {res : BReading → Option (String × Option (List Nat × List Nat))} {n : Words} {x : Arg}
+    {e : Leg} (h : extentLegIn res n x = some e) : e.neg = false := by
+  obtain ⟨kp, -, rfl⟩ := Option.map_eq_some_iff.mp h
+  rfl
+
+open Verbalization in
+/-- An antecedent's legs over the subtype pairs sp and the resolver res: its own leg (atomLegIn), said or denied as it
+is; and else, said, its reading with an ancestor put for the noun of one of its roles (narrowIn), the arguments placed
+in that fact type's order, with that role's term an instance of the noun the antecedent names there (extentLegIn): a
+subtype plays its supertypes' roles, and its population is the part of theirs its instances are. -/
+def atomLegsIn (sp : List (Words × Words)) (res : BReading → Option (String × Option (List Nat × List Nat)))
+    (al : List ((Words × Option Nat) × (Words × Option Nat))) (ks : List (Words × Option Nat))
+    (na : Bool × Atom) : Option (List Leg) :=
+  match atomLegIn sp res al ks na.2 with
+  | some fa => some [{ ft := fa.1, args := fa.2, neg := na.1 }]
+  | none =>
+    if na.1 then none
+    else (narrowIn sp res na.2.r).bind fun kj =>
+      (extentLegIn res (nounAt na.2.r kj.2) ((argsOf al ks na.2).getD kj.2 (.var 0))).map fun e =>
+        [{ ft := kj.1.1, args := placed kj.1.2 (argsOf al ks na.2) }, e]
+
+open Verbalization in
+/-- narrowIn over the subtype pairs the sentences declare and their resolver. -/
+def narrow (objs : List Verbalization.Obj) (r : BReading) : Option ((String × Option (List Nat × List Nat)) × Nat) :=
+  narrowIn (subPairs objs) (resolve objs) r
+
+open Verbalization in
+/-- extentLegIn over the sentences' resolver. -/
+def extentLeg (objs : List Verbalization.Obj) (n : Words) (x : Arg) : Option Leg := extentLegIn (resolve objs) n x
+
+open Verbalization in
+/-- atomLegsIn over the subtype pairs the sentences declare and their resolver. -/
+def atomLegs (objs : List Verbalization.Obj) (al : List ((Words × Option Nat) × (Words × Option Nat)))
+    (ks : List (Words × Option Nat)) (na : Bool × Atom) : Option (List Leg) :=
+  atomLegsIn (subPairs objs) (resolve objs) al ks na
+
+open Verbalization in
+/-- An antecedent's legs: its leg, said or denied as it is; or, where it has none and is said, its narrowed reading's
+leg and the narrowed role's term's membership in the population of the noun it names there. -/
+theorem atomLegs_spec {objs : List Verbalization.Obj} {al : List ((Words × Option Nat) × (Words × Option Nat))}
+    {ks : List (Words × Option Nat)} {na : Bool × Atom} {ls : List Leg} :
+    atomLegs objs al ks na = some ls ↔
+      (∃ ft args, atomLeg objs al ks na.2 = some (ft, args) ∧ ls = [{ ft := ft, args := args, neg := na.1 }]) ∨
+      (atomLeg objs al ks na.2 = none ∧ na.1 = false ∧ ∃ kp j e, narrow objs na.2.r = some (kp, j) ∧
+        extentLeg objs (nounAt na.2.r j) ((argsOf al ks na.2).getD j (.var 0)) = some e ∧
+        ls = [{ ft := kp.1, args := placed kp.2 (argsOf al ks na.2) }, e]) := by
+  unfold atomLegs atomLegsIn extentLeg narrow
+  rw [show atomLegIn (subPairs objs) (resolve objs) al ks na.2 = atomLeg objs al ks na.2 from rfl]
+  rcases hl : atomLeg objs al ks na.2 with _ | ⟨ft, args⟩
+  · simp only [reduceCtorEq, false_and, exists_false, false_or, true_and]
+    rcases hn : na.1
+    · simp only [Bool.false_eq_true, ite_false, true_and]
+      constructor
+      · intro h
+        obtain ⟨⟨kp, j⟩, hk, h'⟩ := Option.bind_eq_some_iff.mp h
+        obtain ⟨e, he, rfl⟩ := Option.map_eq_some_iff.mp h'
+        exact ⟨kp, j, e, hk, he, rfl⟩
+      · rintro ⟨kp, j, e, hk, he, rfl⟩
+        rw [hk, Option.bind_some, he, Option.map_some]
+    · simp
+  · simp only [Option.some.injEq, reduceCtorEq, false_and, or_false]
+    constructor
+    · intro h
+      exact ⟨ft, args, rfl, h.symm⟩
+    · rintro ⟨ft', args', he, rfl⟩
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj he
+      rfl
+
+open Verbalization in
+/-- The legs of a said antecedent are each said. -/
+theorem atomLegs_said {objs : List Verbalization.Obj} {al : List ((Words × Option Nat) × (Words × Option Nat))}
+    {ks : List (Words × Option Nat)} {a : Atom} {ls : List Leg} (h : atomLegs objs al ks (false, a) = some ls) :
+    ∀ l ∈ ls, l.neg = false := by
+  rcases atomLegs_spec.mp h with ⟨ft, args, -, rfl⟩ | ⟨-, -, kp, j, e, -, he, rfl⟩
+  · intro l hl
+    rw [List.mem_singleton] at hl
+    subst hl
+    rfl
+  · intro l hl
+    rcases List.mem_cons.mp hl with rfl | hl
+    · rfl
+    · rw [List.mem_singleton] at hl
+      subst hl
+      exact extentLegIn_neg he
+
 open Verbalization in
 /-- A parsed rule as a join over the subtype pairs sp and the resolver res, with whether it is an iff: each atom's
 reading must be a fact type res names, a subtype's `is`, or, for an antecedent, a comparison (a denied one its
-complement). A caller that compiles many rules computes sp and res once. -/
+complement) or, said, a reading res names once an ancestor is put for one of its nouns (atomLegsIn). A caller that
+compiles many rules computes sp and res once. -/
 def jruleOfIn (sp : List (Words × Words)) (res : BReading → Option (String × Option (List Nat × List Nat))) :
     Verbalization.Obj → Option (Bool × JRule)
   | .drule iff c as =>
@@ -650,10 +829,10 @@ def jruleOfIn (sp : List (Words × Words)) (res : BReading → Option (String ×
       let args := argsOf al ks na.2
       ({ op := if na.1 then op.not else op, a := args.headD (.var 0), b := (args.drop 1).headD (.var 0) } : Comp)
     let rest := as.filter fun na => (cmpAtomIn sp res na.2).isNone
-    match atomLegIn sp res al ks c, rest.mapM (fun na => (atomLegIn sp res al ks na.2).map fun fa =>
-      ({ ft := fa.1, args := fa.2, neg := na.1 } : Leg)) with
-    | some h, some legs =>
-      some (iff, { head := h.1, out := h.2, legs := legs.filter (!·.neg) ++ legs.filter (·.neg), cmps := cmps })
+    match atomLegIn sp res al ks c, rest.mapM (atomLegsIn sp res al ks) with
+    | some h, some legss =>
+      some (iff, { head := h.1, out := h.2, legs := legss.flatten.filter (!·.neg) ++ legss.flatten.filter (·.neg),
+                   cmps := cmps })
     | _, _ => none
   | _ => none
 
@@ -662,20 +841,19 @@ def jruleOf (objs : List Verbalization.Obj) : Verbalization.Obj → Option (Bool
   jruleOfIn (subPairs objs) (resolve objs)
 
 /-- A rule bound to its variables compiles to the join its atoms say, where each of its atoms says a fact type, is a
-subtype atom or, an antecedent, compares two values: whether it is an iff is the sentence's; its head is the
-consequent's leg (atomLeg); its legs are the antecedents' that compare no values, each said or denied as the antecedent
-is, the said ones first; and its comparisons are the antecedents' that compare values, each between its two terms'
-arguments, a denied one its complement (holds_not). Its variables are its keys (keysOf), through its subtype links
-(links). -/
+subtype atom or, an antecedent, compares two values or, said, names a subtype where a declared reading names one of its
+ancestors: whether it is an iff is the sentence's; its head is the consequent's leg (atomLeg); its legs are the
+antecedents' that compare no values (atomLegs), each said or denied as the antecedent is, the said ones first; and its
+comparisons are the antecedents' that compare values, each between its two terms' arguments, a denied one its
+complement (holds_not). Its variables are its keys (keysOf), through its subtype links (links). -/
 theorem jruleOf_spec {objs : List Verbalization.Obj} {i : Bool} {c : Verbalization.Atom}
     {as : List (Bool × Verbalization.Atom)} {b : Bool} {r : JRule} :
     jruleOf objs (.drule i c as) = some (b, r) ↔
       b = i ∧ atomLeg objs (links objs (c :: as.map (·.2))) (keysOf (links objs (c :: as.map (·.2)))
         (c :: as.map (·.2))) c = some (r.head, r.out) ∧
-      (∃ legs, (as.filter fun na => (cmpAtom objs na.2).isNone).mapM (fun na =>
-          (atomLeg objs (links objs (c :: as.map (·.2))) (keysOf (links objs (c :: as.map (·.2)))
-            (c :: as.map (·.2))) na.2).map fun fa => ({ ft := fa.1, args := fa.2, neg := na.1 } : Leg)) = some legs ∧
-        r.legs = legs.filter (!·.neg) ++ legs.filter (·.neg)) ∧
+      (∃ legss, (as.filter fun na => (cmpAtom objs na.2).isNone).mapM (atomLegs objs (links objs (c :: as.map (·.2)))
+          (keysOf (links objs (c :: as.map (·.2))) (c :: as.map (·.2)))) = some legss ∧
+        r.legs = legss.flatten.filter (!·.neg) ++ legss.flatten.filter (·.neg)) ∧
       r.cmps = as.filterMap fun na => (cmpAtom objs na.2).map fun op =>
         let args := argsOf (links objs (c :: as.map (·.2))) (keysOf (links objs (c :: as.map (·.2)))
           (c :: as.map (·.2))) na.2
@@ -684,14 +862,15 @@ theorem jruleOf_spec {objs : List Verbalization.Obj} {i : Bool} {c : Verbalizati
   unfold jruleOf jruleOfIn
   simp only [show ∀ atoms, linksIn (subPairs objs) atoms = links objs atoms from fun _ => rfl,
     show ∀ al ks a, atomLegIn (subPairs objs) (resolve objs) al ks a = atomLeg objs al ks a from fun _ _ _ => rfl,
+    show ∀ al ks, atomLegsIn (subPairs objs) (resolve objs) al ks = atomLegs objs al ks from fun _ _ => rfl,
     show ∀ a, cmpAtomIn (subPairs objs) (resolve objs) a = cmpAtom objs a from fun _ => rfl]
   split
-  · rename_i hh legs hhead hlegs
+  · rename_i hh legss hhead hlegs
     simp only [Option.some.injEq, Prod.mk.injEq]
     constructor
     · rintro ⟨rfl, rfl⟩
-      exact ⟨rfl, hhead, ⟨legs, hlegs, rfl⟩, rfl⟩
-    · rintro ⟨rfl, hh', ⟨legs', hl', hr⟩, hc⟩
+      exact ⟨rfl, hhead, ⟨legss, hlegs, rfl⟩, rfl⟩
+    · rintro ⟨rfl, hh', ⟨legss', hl', hr⟩, hc⟩
       rw [hhead] at hh'
       rw [hlegs] at hl'
       obtain ⟨rfl⟩ := Option.some.inj hl'
@@ -701,7 +880,7 @@ theorem jruleOf_spec {objs : List Verbalization.Obj} {i : Bool} {c : Verbalizati
       simp_all
   · rename_i hn
     simp only [reduceCtorEq, false_iff, not_and]
-    rintro _ hh ⟨legs, hl, -⟩ -
+    rintro _ hh ⟨legss, hl, -⟩ -
     exact hn _ _ hh hl
 
 end Core.Join

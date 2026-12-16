@@ -17,31 +17,32 @@ do not add to the relation (core_createv), over one with an external uniqueness 
 roles, which refuses a population where two values hold one pair through them (core_createxuc), over one with the tests
 of a ring constraint of each kind a join tests (core_ringirreflexive, core_ringasymmetric, core_ringsymmetric,
 core_ringintransitive, core_ringtransitive, core_ringreflexive), over one with the tests of a choice of each kind over
-two unary fact types, the role p's first value plays giving its noun's population, its input each fact of q as a fact
-of one of them (core_choiceexcl, core_choiceincl, core_choicexor), over one with the tests of a disjunctive mandatory
-over q's second role and a unary fact type, the role p's first value plays giving its noun's population, its input each
-fact of q as itself or a unary fact (disjOf), so a denied leg reads a variable of its own (core_disj), over one with the
-test of a mandatory on the middle role of a ternary fact type, said as one clause, its input each fact of q as a ternary
-fact (mandOf) (core_mand3), over one whose rule denies a fact of q, the population the closure of its facts of p, as
-create commits it, holding the facts the rule derived, and the input its facts of q, which falsify some of them, so
-create closes the entered facts and keeps no derived fact the input falsifies (core_createstale), over one whose rules
-are two strata, a rule deriving s from q and one deriving r from p where s does not hold the converse, so create closes
-s before the rule that denies it reads it (core_createstrat), over one with an aggregate, the count of q's second values
-for each first value, at most one count each, and a rule that reads the count and one that denies it, so the count is
-folded before either reads it (core_aggcount), over the closure with the count of the values each value reaches, folded
-once the closure is closed (core_aggclose), over sums of integers, decimals and signed numerals, the sum before the key
-or after it and a value summed once for each row that holds it (core_aggsum), over the closure with an irreflexive ring
-constraint
-over the fact type it derives (core_closex_cycle, core_closex_chain3irr), over the tests of a transitive and of an
-intransitive ring constraint on chains of three values (core_closex_transchain, core_closex_transclosed,
-core_closex_intranschain, core_closex_intransopen), and over chains and populations where a round derives a fact in more
-than one way (core_closex), so the round keeps once each fact the population lacks; those cases expect createWSpec, the
-specification itself. The warnings of a deontic schema with a uniqueness, a mandatory, an external uniqueness and a ring
-constraint's test (core_warn) expect what evF answers, which the emitter checks is warnSpec over each population
-(warn_correct). The local create (Core.createLV) over the facts of the fact types readsF names and the input, for
-the first two of those schemas and the external uniqueness one (core_localw, core_localclose, core_localxuc), expects
-createLGSpec, and readsF over each input of the closure schema (core_reads) expects rdU. Run with the output path as
-AREST_CORE_TESTS:
+two unary fact types, the role p's first value plays giving its noun's population, its input each fact of q as a fact of
+one of them (core_choiceexcl, core_choiceincl, core_choicexor), over one with the tests of a disjunctive mandatory over
+q's second role and a unary fact type, the role p's first value plays giving its noun's population, its input each fact
+of q as itself or a unary fact (disjOf), so a denied leg reads a variable of its own (core_disj), over one with the test
+of a mandatory on the middle role of a ternary fact type, said as one clause, its input each fact of q as a ternary fact
+(mandOf) (core_mand3), over one whose rule says the subtype Dog where the declared reading says Animal, the population
+each fact of q as an instance's type and the input each fact of p as an Animal's Name, so the rule derives a Name only
+where its Animal is a Dog (core_narrow), over one whose rule denies a fact of q, the population the closure of its facts
+of p, as create commits it, holding the facts the rule derived, and the input its facts of q, which falsify some of
+them, so create closes the entered facts and keeps no derived fact the input falsifies (core_createstale), over one
+whose rules are two strata, a rule deriving s from q and one deriving r from p where s does not hold the converse, so
+create closes s before the rule that denies it reads it (core_createstrat), over one with an aggregate, the count of q's
+second values for each first value, at most one count each, and a rule that reads the count and one that denies it, so
+the count is folded before either reads it (core_aggcount), over the closure with the count of the values each value
+reaches, folded once the closure is closed (core_aggclose), over sums of integers, decimals and signed numerals, the sum
+before the key or after it and a value summed once for each row that holds it (core_aggsum), over the closure with an
+irreflexive ring constraint over the fact type it derives (core_closex_cycle, core_closex_chain3irr), over the tests of
+a transitive and of an intransitive ring constraint on chains of three values (core_closex_transchain,
+core_closex_transclosed, core_closex_intranschain, core_closex_intransopen), and over chains and populations where a
+round derives a fact in more than one way (core_closex), so the round keeps once each fact the population lacks; those
+cases expect createWSpec, the specification itself. The warnings of a deontic schema with a uniqueness, a mandatory, an
+external uniqueness and a ring constraint's test (core_warn) expect what evF answers, which the emitter checks is
+warnSpec over each population (warn_correct). The local create (Core.createLV) over the facts of the fact types readsF
+names and the input, for the first two of those schemas and the external uniqueness one (core_localw, core_localclose,
+core_localxuc), expects createLGSpec, and readsF over each input of the closure schema (core_reads) expects rdU. Run
+with the output path as AREST_CORE_TESTS:
 
   AREST_CORE_TESTS=<file> lake env lean LambdaHost/Core/EmitTests.lean
 
@@ -289,6 +290,36 @@ Day. -/
 #guard (schemaOf sumSents).aggs ==
   [{ head := "OrderHasTotalAmountForDay", jr := sumSentsJ, nkey := 2, pos := 1, op := .sum }]
 
+/-- `Dog is a subtype of Animal`, `Animal has Name`, instance-of and `Dog answers to Name` declared derived, and the
+rule `* Dog answers to Name iff Dog has Name`, as the parser reads these sentences: its antecedent says Dog where the
+declared reading says Animal. -/
+def narrowSents : List Verbalization.Obj :=
+  let an := ["Animal"]; let dog := ["Dog"]; let nm := ["Name"]
+  let oti := ["Object", "Type", "Instance"]; let ot := ["Object", "Type"]
+  let has : Verbalization.BReading := ⟨an, [(["has"], [], nm)], []⟩
+  let instOf : Verbalization.BReading := ⟨oti, [(["is", "instance", "of"], [], ot)], []⟩
+  let answers : Verbalization.BReading := ⟨dog, [(["answers", "to"], [], nm)], []⟩
+  let dogHas : Verbalization.BReading := ⟨dog, [(["has"], [], nm)], []⟩
+  [.entityType an "", .entityType dog "", .valueType nm, .entityType oti "", .entityType ot "", .subtype dog an,
+    .factType has false, .factType instOf false, .factType answers true,
+    .drule true ⟨answers, [{}, {}]⟩ [(false, ⟨dogHas, [{}, {}]⟩)]]
+
+/-- The join narrowSents' rule compiles to: an Animal's Name, the Animal an instance of Dog. -/
+def narrowJ : Join.JRule :=
+  { head := "DogAnswersToName", out := [.var 0, .var 1],
+    legs := [⟨"AnimalHasName", [.var 0, .var 1], false⟩,
+      ⟨"ObjectTypeInstanceIsInstanceOfObjectType", [.var 0, .val "Dog"], false⟩] }
+
+/-! The reader gives narrowSents' rule as the supertype's fact type joined to instance-of at the subtype. -/
+#guard (schemaOf narrowSents).rules == [narrowJ]
+
+/-- The narrowing case's split: the population each fact of q as an instance's type, Dog where its second value is b
+and else Animal, and the input each fact of p as an Animal's Name. -/
+def narrowSplit (P : List Fact) : List Fact × List Fact :=
+  ((P.filter (·.1 == "q")).map fun f =>
+      ("ObjectTypeInstanceIsInstanceOfObjectType", [f.2.getD 0 "", if f.2.getD 1 "" == "b" then "Dog" else "Animal"]),
+    (P.filter (·.1 == "p")).map fun f => ("AnimalHasName", f.2))
+
 /-- The stale case's split: the closure of the population's facts of p, as create commits it, and its facts of q. -/
 def staleSplit (P : List Fact) : List Fact × List Fact :=
   (closeSpec denied.rules (P.filter (·.1 == "p")), P.filter (·.1 == "q"))
@@ -388,7 +419,8 @@ def wkinds : List (String × CSchema × (List Fact → List Fact × List Fact)) 
   ("createstale", denied, staleSplit),
   ("createstrat", stratified, fun P => (P.filter (·.1 == "p"), P.filter (·.1 == "q"))),
   ("aggcount", counted, fun P => (P.filter (·.1 == "p"), P.filter (·.1 == "q"))),
-  ("aggclose", closureCount, fun P => (P.filter (·.1 == "q"), P.filter (·.1 == "p")))] ++ ringKinds ++ choiceKinds
+  ("aggclose", closureCount, fun P => (P.filter (·.1 == "q"), P.filter (·.1 == "p"))),
+  ("narrow", schemaOf narrowSents, narrowSplit)] ++ ringKinds ++ choiceKinds
 
 def render : IO Unit := do
   let path ← IO.getEnv "AREST_CORE_TESTS"

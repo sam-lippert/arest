@@ -444,14 +444,20 @@ placed in its fact type's (chainRule_derive), which over the readings the fact t
 their facts (chainA_primary, Join.chain_derive); and a rule bound to its variables compiles, where each of its atoms
 says a fact type, is a subtype atom or, an antecedent, compares two values, to the join its atoms say
 (Join.jruleOf_spec): its head the consequent's leg; its legs the antecedents' that compare no values, each said or
-denied as the antecedent is, the said ones first; and its comparisons the antecedents' that compare values, each between
-its two terms' arguments, a denied one its complement, which holds exactly where the comparison does not
-(Join.holds_not). A leg is a subtype atom's instance in the more specific noun's population, or else its reading's fact
-type with the arguments placed in that fact type's order (Join.atomLeg_spec); an argument is its term's value where the
-term has one, and else the term's variable (Join.argsOf_getElem?); and two terms share a variable exactly where their
-keys are the same once taken through the rule's subtype links (Join.argsOf_var), and where no atom says one instance is
-another, a term's variable is its key (Join.varKey_links_nil). A term's key is its atom's noun at its role, the
-reading's head for the first and each middle's noun after, and its subscript (Join.keyOf_eq, Join.nounAt_zero,
+denied as the antecedent is and a narrowed one's two legs said, the said ones first; and its comparisons the
+antecedents' that compare values, each between its two terms' arguments, a denied one its complement, which holds
+exactly where the comparison does not (Join.holds_not). A leg is a subtype atom's instance in the more specific noun's
+population, or else its reading's fact type with the arguments placed in that fact type's order (Join.atomLeg_spec); an
+antecedent's legs are its leg, said or denied as it is, or, where it has none and is said, the leg of the fact type its
+reading narrows to, with its term at the narrowed role an instance of the noun it names there (Join.atomLegs_spec): of
+the roles in order the first, and of its noun's ancestors through the declared subtype pairs, nearest first, the first,
+whose reading with that ancestor put for the noun a fact type is declared in (Join.narrow, Join.ancestorsIn,
+Join.mem_supersIn, Join.mem_ancestorsIn, Join.withNounAt), the membership a leg of
+`Object Type Instance is instance of Object Type` (Join.extentLeg, Join.instOfReading); an argument is its term's value
+where the term has one, and else the term's variable (Join.argsOf_getElem?); and two terms share a variable exactly
+where their keys are the same once taken through the rule's subtype links (Join.argsOf_var), and where no atom says one
+instance is another, a term's variable is its key (Join.varKey_links_nil). A term's key is its atom's noun at its role,
+the reading's head for the first and each middle's noun after, and its subscript (Join.keyOf_eq, Join.nounAt_zero,
 Join.nounAt_succ), and its variable is that key taken along the first link from it, then the first from where that
 leads, through at most as many links as the rule has (Join.varKey_eq, Join.follow_zero, Join.follow_succ). A rule's
 links are one for each of its subtype atoms of two terms, neither a value, from its second term's key to its first's, in
@@ -663,9 +669,8 @@ def ReadingsCanonical (Sg : Segmenter) : Prop :=
     let ks := Join.keysOf al atoms
     (Join.jruleOf objs (.drule i c as) = some (b, r) ↔
       b = i ∧ Join.atomLeg objs al ks c = some (r.head, r.out) ∧
-      (∃ legs, (as.filter fun na => (Join.cmpAtom objs na.2).isNone).mapM (fun na =>
-          (Join.atomLeg objs al ks na.2).map fun fa => ({ ft := fa.1, args := fa.2, neg := na.1 } : Join.Leg)) =
-            some legs ∧ r.legs = legs.filter (!·.neg) ++ legs.filter (·.neg)) ∧
+      (∃ legss, (as.filter fun na => (Join.cmpAtom objs na.2).isNone).mapM (Join.atomLegs objs al ks) = some legss ∧
+        r.legs = legss.flatten.filter (!·.neg) ++ legss.flatten.filter (·.neg)) ∧
       r.cmps = as.filterMap fun na => (Join.cmpAtom objs na.2).map fun op =>
         let args := Join.argsOf al ks na.2
         ({ op := if na.1 then op.not else op, a := args.headD (.var 0), b := (args.drop 1).headD (.var 0) } :
@@ -677,6 +682,33 @@ def ReadingsCanonical (Sg : Segmenter) : Prop :=
       (∃ h n, Join.subAtom objs a = some (h, n) ∧ ft = Join.typeKey n ∧ args = (Join.argsOf al ks a).take 1) ∨
       (Join.subAtom objs a = none ∧ ∃ pq, Join.resolve objs a.r = some (ft, pq) ∧
         args = Join.placed pq (Join.argsOf al ks a))) ∧
+  (∀ (objs : List Verbalization.Obj)
+      (al : List ((Verbalization.Words × Option Nat) × (Verbalization.Words × Option Nat)))
+      (ks : List (Verbalization.Words × Option Nat)) (na : Bool × Verbalization.Atom) (ls : List Join.Leg),
+    Join.atomLegs objs al ks na = some ls ↔
+      (∃ ft args, Join.atomLeg objs al ks na.2 = some (ft, args) ∧ ls = [{ ft := ft, args := args, neg := na.1 }]) ∨
+      (Join.atomLeg objs al ks na.2 = none ∧ na.1 = false ∧ ∃ kp j e, Join.narrow objs na.2.r = some (kp, j) ∧
+        Join.extentLeg objs (Join.nounAt na.2.r j) ((Join.argsOf al ks na.2).getD j (.var 0)) = some e ∧
+        ls = [{ ft := kp.1, args := Join.placed kp.2 (Join.argsOf al ks na.2) }, e])) ∧
+  (∀ (objs : List Verbalization.Obj) (r : Verbalization.BReading),
+    Join.narrow objs r = (List.range (r.mids.length + 1)).findSome? fun j =>
+      (Join.ancestorsIn (Join.subPairs objs) (Join.subPairs objs).length [Join.nounAt r j]).findSome? fun a =>
+        (Join.resolve objs (Join.withNounAt r j a)).map (·, j)) ∧
+  (∀ (sp : List (Verbalization.Words × Verbalization.Words)) (k : Nat) (ns : List Verbalization.Words),
+    Join.ancestorsIn sp 0 ns = [] ∧
+      Join.ancestorsIn sp (k + 1) ns =
+        ns.flatMap (Join.supersIn sp) ++ Join.ancestorsIn sp k (ns.flatMap (Join.supersIn sp))) ∧
+  (∀ (sp : List (Verbalization.Words × Verbalization.Words)) (n a : Verbalization.Words),
+    a ∈ Join.supersIn sp n ↔ (n, a) ∈ sp) ∧
+  (∀ (sp : List (Verbalization.Words × Verbalization.Words)) (k : Nat) (ns : List Verbalization.Words)
+      (a : Verbalization.Words), a ∈ Join.ancestorsIn sp k ns → ∃ n ∈ ns, Join.isSubOf sp k n a = true) ∧
+  (∀ (r : Verbalization.BReading) (k : Nat) (n : Verbalization.Words),
+    Join.withNounAt r 0 n = { r with head := n } ∧
+      Join.withNounAt r (k + 1) n = { r with mids := r.mids.mapIdx fun i m => if i = k then (m.1, m.2.1, n) else m }) ∧
+  (∀ (objs : List Verbalization.Obj) (n : Verbalization.Words) (x : Join.Arg),
+    Join.extentLeg objs n x = (Join.resolve objs Join.instOfReading).map fun kp =>
+      { ft := kp.1, args := Join.placed kp.2 [x, .val (" ".intercalate n)] }) ∧
+  Join.instOfReading = ⟨["Object", "Type", "Instance"], [(["is", "instance", "of"], [], ["Object", "Type"])], []⟩ ∧
   (∀ (al : List ((Verbalization.Words × Option Nat) × (Verbalization.Words × Option Nat)))
       (ks : List (Verbalization.Words × Option Nat)) (a : Verbalization.Atom) (j : Nat),
     (Join.argsOf al ks a)[j]? = a.ts[j]?.map fun t =>
@@ -2518,7 +2550,9 @@ theorem readingsCanonical (Sg : Segmenter) : ReadingsCanonical Sg :=
     fun _ _ _ _ hp hq f => by rw [chainA_primary]; exact Join.chain_derive hp hq f,
     fun objs c p q r hr => ⟨chainRule_out objs c p q r hr, chainRule_derive hr⟩,
     fun _ _ _ _ _ _ _ _ _ _ hc hp hq hd => chainRule_of hc hp hq hd,
-    fun _ _ _ _ _ _ => Join.jruleOf_spec, fun _ _ _ _ _ _ => Join.atomLeg_spec, Join.argsOf_getElem?,
+    fun _ _ _ _ _ _ => Join.jruleOf_spec, fun _ _ _ _ _ _ => Join.atomLeg_spec,
+    fun _ _ _ _ _ => Join.atomLegs_spec, fun _ _ => rfl, fun _ _ _ => ⟨rfl, rfl⟩, fun _ _ _ => Join.mem_supersIn,
+    fun _ _ _ _ h => Join.mem_ancestorsIn h, fun _ _ _ => ⟨rfl, rfl⟩, fun _ _ _ => rfl, rfl, Join.argsOf_getElem?,
     fun _ _ _ _ _ _ _ _ ha ha' ht ht' hv hv' => Join.argsOf_var ha ha' ht ht' hv hv',
     fun _ _ h => Join.varKey_links_nil h, Join.holds_not,
     fun r k => ⟨Join.nounAt_zero r, Join.nounAt_succ r k⟩, Join.keyOf_eq, Join.varKey_eq,

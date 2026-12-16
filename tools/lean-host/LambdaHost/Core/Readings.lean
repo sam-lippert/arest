@@ -3559,16 +3559,18 @@ def conjRule (a : Verbalization.Atom) (as : List Verbalization.Atom) : Verbaliza
 theorem conjRule_said {objs : List Verbalization.Obj} {a : Verbalization.Atom} {as : List Verbalization.Atom}
     {b : Bool} {r : Join.JRule} (h : Join.jruleOf objs (conjRule a as) = some (b, r)) :
     ∀ l ∈ r.legs, l.neg = false := by
-  obtain ⟨-, -, ⟨legs, hl, hr⟩, -⟩ := Join.jruleOf_spec.mp h
-  have hneg : ∀ l ∈ legs, l.neg = false := mapM_all (fun na hna l hl' => by
-    obtain ⟨fa, -, rfl⟩ := Option.map_eq_some_iff.mp hl'
+  obtain ⟨-, -, ⟨legss, hl, hr⟩, -⟩ := Join.jruleOf_spec.mp h
+  have hneg : ∀ ls ∈ legss, ∀ l ∈ ls, l.neg = false := mapM_all (fun na hna ls hls => by
     obtain ⟨a', -, rfl⟩ := List.mem_map.mp (List.mem_filter.mp hna).1
-    rfl) hl
+    exact Join.atomLegs_said hls) hl
+  have hf : ∀ l ∈ legss.flatten, l.neg = false := fun l hl' => by
+    obtain ⟨ls, hls, hl''⟩ := List.mem_flatten.mp hl'
+    exact hneg ls hls l hl''
   rw [hr]
   intro l hl'
   rcases List.mem_append.mp hl' with h' | h'
-  · exact hneg l (List.mem_filter.mp h').1
-  · exact hneg l (List.mem_filter.mp h').1
+  · exact hf l (List.mem_filter.mp h').1
+  · exact hf l (List.mem_filter.mp h').1
 
 /-- The test of facts said together, r the join they say as a bound rule (conjRule): each binding under which every
 fact holds, the first, the join's consequent, among them, and each comparison does, answered as the first fact. -/
@@ -4290,9 +4292,9 @@ theorem testable_iff {r : Join.JRule} :
 theorem jruleOf_saidFirst {objs : List Verbalization.Obj} {i : Bool} {c : Verbalization.Atom}
     {as : List (Bool × Verbalization.Atom)} {b : Bool} {r : Join.JRule}
     (h : Join.jruleOf objs (.drule i c as) = some (b, r)) : Join.saidFirst r.legs = r.legs := by
-  obtain ⟨-, -, ⟨legs, -, hl⟩, -⟩ := Join.jruleOf_spec.mp h
+  obtain ⟨-, -, ⟨legss, -, hl⟩, -⟩ := Join.jruleOf_spec.mp h
   rw [hl]
-  exact Join.saidFirst_saidFirst legs
+  exact Join.saidFirst_saidFirst legss.flatten
 
 /-- The tests of sentences os, over the declarations of objs, are their bound rules', a rule over bare nouns read as
 the bound rule it says (boundOf): each whose consequent's fact type is declared asserted only and whose join reads no
