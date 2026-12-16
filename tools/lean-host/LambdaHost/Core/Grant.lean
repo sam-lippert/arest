@@ -76,13 +76,6 @@ theorem noDesignB_iff (R : List Join.JRule) : noDesignB R = true ↔ NoDesign R 
 def GrantsAsserted (R : List Join.JRule) (P : List Fact) : Prop :=
   ∀ ru ∈ R, ru.head ≠ designFT ∧ ∀ r ∈ designRows P, ru.head ≠ r.getD 1 ""
 
-theorem flatMap_congr_mem {α β : Type} (f g : α → List β) :
-    ∀ xs : List α, (∀ x ∈ xs, f x = g x) → xs.flatMap f = xs.flatMap g
-  | [], _ => rfl
-  | x :: xs, h => by
-    rw [List.flatMap_cons, List.flatMap_cons, h x (by simp),
-      flatMap_congr_mem f g xs (fun y hy => h y (by simp [hy]))]
-
 /-- Where no rule derives them, the designation and the grants after any rounds are the population's. -/
 theorem grantRows_iter (R : List Join.JRule) (P : List Fact) (h : GrantsAsserted R P) (n : Nat) :
     designRows (iterSpec R n P) = designRows P ∧ grantRows (iterSpec R n P) = grantRows P := by
@@ -326,11 +319,6 @@ theorem contains_grantRows (M : List Fact) (x : List String) :
     (grantRows M).contains x = (designRows M).any fun r => (ofType M (r.getD 1 "")).contains x := by
   rw [Bool.eq_iff_iff, List.contains_iff_mem, List.any_eq_true]
   simp only [grantRows, List.mem_flatMap, List.contains_iff_mem]
-
-theorem not_isEmpty_filter {α : Type} (l : List α) (p : α → Bool) : (!(l.filter p).isEmpty) = l.any p := by
-  induction l with
-  | nil => rfl
-  | cons a l ih => cases hp : p a <;> simp [hp, ih]
 
 /-- On ⟨a designation row, the population⟩: whether the population holds ⟨caller, readOp⟩ of the designated fact type. -/
 def okT (c : String) : Form :=
