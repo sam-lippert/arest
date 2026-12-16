@@ -259,6 +259,45 @@ theorem mayRead_entered (R : List Join.JRule) (P : List Fact) (h : GrantsAsserte
   obtain ⟨hd, hg⟩ := grantRows_entered R P h
   simp only [mayRead, hd, hg]
 
+/-- Where no rule or aggregate derives the designation fact type or a designated one, the designation and the grants of
+the model are the population's. -/
+theorem grantRows_modelSpec (S : CSchema) (P : List Fact) (h : GrantsAsserted S.lv P) :
+    designRows (modelSpec S P) = designRows P ∧ grantRows (modelSpec S P) = grantRows P := by
+  have hd : designRows (modelSpec S P) = designRows P := ofType_modelSpec S P fun ru hr => (h ru hr).1
+  refine ⟨hd, ?_⟩
+  unfold grantRows
+  rw [hd]
+  exact flatMap_congr_mem _ _ _ fun r hr => ofType_modelSpec S P fun ru hru => (h ru hru).2 r hr
+
+/-- Where no rule or aggregate derives the designation fact type or a designated one, who may read the model is who may
+read the population. -/
+theorem mayRead_modelSpec (S : CSchema) (P : List Fact) (h : GrantsAsserted S.lv P) (c : String) :
+    mayRead c (modelSpec S P) = mayRead c P := by
+  obtain ⟨hd, hg⟩ := grantRows_modelSpec S P h
+  simp only [mayRead, hd, hg]
+
+/-- Where no rule or aggregate derives the designation fact type or one a population designates, the model of its
+entered facts holds its designations and grants. -/
+theorem grantRows_model (S : CSchema) (P : List Fact) (h : GrantsAsserted S.lv P) :
+    designRows (modelSpec S (entered S.lv P)) = designRows P ∧
+      grantRows (modelSpec S (entered S.lv P)) = grantRows P := by
+  have hd : designRows (entered S.lv P) = designRows P := ofType_entered S.lv P designFT fun ru hr => (h ru hr).1
+  have hm : designRows (modelSpec S (entered S.lv P)) = designRows (entered S.lv P) :=
+    ofType_modelSpec S _ fun ru hr => (h ru hr).1
+  refine ⟨hm.trans hd, ?_⟩
+  unfold grantRows
+  rw [hm, hd]
+  exact flatMap_congr_mem _ _ _ fun r hr =>
+    (ofType_modelSpec S _ fun ru hru => (h ru hru).2 r hr).trans
+      (ofType_entered S.lv P _ fun ru hru => (h ru hru).2 r hr)
+
+/-- Where no rule or aggregate derives the designation fact type or a designated one, who may read the model of a
+population's entered facts is who may read the population. -/
+theorem mayRead_model (S : CSchema) (P : List Fact) (h : GrantsAsserted S.lv P) (c : String) :
+    mayRead c (modelSpec S (entered S.lv P)) = mayRead c P := by
+  obtain ⟨hd, hg⟩ := grantRows_model S P h
+  simp only [mayRead, hd, hg]
+
 /-! ## The read test as a form -/
 
 theorem member_rows (x : List String) (ys : List (List String)) :

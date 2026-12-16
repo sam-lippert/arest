@@ -2,7 +2,7 @@ import LambdaHost.Core.Bridge
 import LambdaHost.Core.DedupSort
 /-
 THE DEFINITIONS THETA:DEDUP CALLS, UNDER THE MU. lambda/base's theta:dedup folds a list of at most 64 members through
-INSERT (theta:dedup_fold) and sorts a longer one (theta:dedup_sorted, over rmap:msort and rmap:runs). This module
+INSERT (theta:dedup_fold) and sorts a longer one (theta:dedup_sorted, over rmap:msort and rmap:runs). Core.Tables
 reads those definitions from lambda/base (DEFS_OF), with lambda/base's lt (not ∘ ge, Den_lt_n), and proves the loops
 they are built of: theta:iota, theta:last, the chunked builder theta:push and theta:pushed, theta:drop, rmap:merge
 (Den_merge), rmap:mpass (Den_mpass) and rmap:msort (Den_msort), each against its list function in DedupSort.
@@ -13,11 +13,6 @@ each theorem here bounds the length it counts to (Small n: n < 2^63 - 1), and th
 theta:iota of any n of at least 2^63 - 1 counts to 2^63, past MAX, and answers nothing (Den_iota_over, in
 DedupRuns).
 -/
-
-DEFS_OF("../../../../lambda/base", "lt", "theta:iota", "theta:last", "theta:push", "theta:push_close", "theta:pushed",
-  "theta:drop", "rmap:merge", "rmap:mg_more", "rmap:mg_step", "rmap:mg_end", "rmap:msort", "rmap:mpass",
-  "rmap:mp_more", "rmap:mp_step", "rmap:mp_end", "rmap:runs", "rmap:rv_flags", "rmap:rv_starts", "rmap:rv_cut",
-  "rmap:rv_run", "rmap:vtext", "system:isnum", "theta:dedup", "theta:dedup_fold", "theta:dedup_sorted");
 
 namespace Core
 open Mu Algebra

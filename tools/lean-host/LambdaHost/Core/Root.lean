@@ -4,27 +4,28 @@ import LambdaHost.Core.Close
 import Std.Data.String.ToNat
 /-
 A SCHEMA IS FACTS. A schema is itself a population, of the metaschema's fact types: each uniqueness constraint,
-mandatory constraint, rule, membership test and external uniqueness constraint is facts, and so is each literal fact it
-states (describeC). It is held
+mandatory constraint, rule, membership test, external uniqueness constraint and aggregate is facts, and so is each
+literal fact it states (describeC). An aggregate is its join, as an external uniqueness constraint's is, and a fact of
+the fold it applies, the positions it groups by and the position it folds (aggFolds). It is held
 apart from the population the app runs over, as the store's schema cells are from its business cells, so its facts need
 not be binary and its fact type names do not meet the app's. A schema population is read by readC?: it is accepted where
 it holds facts of the metaschema's fact types only, each fact type holding the facts the description of the schema read
 off it holds, in any order, that schema is well formed, each membership test's said legs bind every variable its
-consequent or a comparison reads (JoinsWF), and no rule of it derives a fact type a rule of it denies, a condition under
-which closing every rule at once gives Lemma 1's stratified least model (Core.Hypotheses decides it by a restriction
-over the population); it is refused otherwise: a fact the reading would drop, merge or misread (a span with no
-constraint, two constraints under one name, a position that is no numeral) is a refusal, not a different schema, and so
-is a test a variable of whose consequent or comparisons no said leg binds, and a schema whose rules are not stratified,
-some rule denying a fact type it depends on (Core.Strata: stratB). A join's legs are facts in no order: its said legs
+consequent or a comparison reads (JoinsWF), and its rules and aggregates are stratified, an aggregate standing as a
+rule that denies each leg of its join (CSchema.lv; Core.Strata: stratB); it is refused otherwise: a fact the reading
+would drop, merge or misread (a span with no constraint, two constraints under one name, a position that is no numeral)
+is a refusal, not a different schema, and so is a test a variable of whose consequent or comparisons no said leg binds,
+and a schema whose rules and aggregates are not stratified, some rule denying or some aggregate folding a fact type it
+depends on. A join's legs are facts in no order: its said legs
 are read first, then its denied ones (Join.saidFirst), the order in which a denied leg reads what the said legs bind,
 and a test answers the same bindings whatever the order of its said legs and of its denied legs (Core.Families:
 derive_perm). Every well-formed schema whose joins list their said legs first, whose tests' said legs bind what they
-read, and whose rules are stratified is read back from its own description (readC?_describeC).
+read, and whose rules and aggregates are stratified is read back from its own description (readC?_describeC).
 
-The app is what an accepted schema population compiles to (its create is createWV of what was read, closing each
-stratum by lambda's WHILE), as lambda objects run by lambda's own mu over lambda/base's definitions: nothing of it is
-given but facts, since its schema is read off them and its command is compiled from what was read. What that app is, the
-paper's results, is stated and proved in Core.App.
+The app is what an accepted schema population compiles to (its create is createWV of what was read, adding each
+stratum's aggregates' facts by Backus's insert and closing its rules by lambda's WHILE), as lambda objects run by
+lambda's own mu over lambda/base's definitions: nothing of it is given but facts, since its schema is read off them and
+its command is compiled from what was read. What that app is, the paper's results, is stated and proved in Core.App.
 
 Each element of the schema is named by its index among its kind, written as a numeral (Nat.repr), and every fact about
 it leads with that name, except a literal fact, which leads with its fact type (litFacts); positions are numerals too. A
@@ -50,6 +51,10 @@ def litStated := "SchemaStatesFact"
 def xucOver := "ExternalUniquenessIsOverJoin"
 def xucLeg := "ExternalUniquenessHasLeg"
 def xucCmp := "ExternalUniquenessComparesValues"
+def aggOver := "AggregateIsOverJoin"
+def aggLeg := "AggregateHasLeg"
+def aggCmp := "AggregateComparesValues"
+def aggFolds := "AggregateFolds"
 
 /-- A numeral read back as a number. -/
 def numeral (s : String) : Nat := s.toNat?.getD 0
@@ -115,11 +120,31 @@ def litFacts (f : Fact) : List Fact := [(litStated, f.1 :: f.2)]
 comparisons. -/
 def xucFacts (i : Nat) (x : Join.JRule) : List Fact := joinFacts xucOver xucLeg xucCmp i x
 
+/-- An aggregate's join as facts: the fact type the aggregate derives and its consequent's arguments, its legs and its
+comparisons. -/
+def aggJoinFacts (i : Nat) (x : Join.JRule) : List Fact := joinFacts aggOver aggLeg aggCmp i x
+
+def aggTag : Agg.AggOp → String
+  | .count => "count"
+  | .sum => "sum"
+
+def aggOpOf (s : String) : Agg.AggOp := if s = "sum" then .sum else .count
+
+theorem aggOpOf_tag (o : Agg.AggOp) : aggOpOf (aggTag o) = o := by cases o <;> decide
+
+/-- What an aggregate folds, as cells: its key's width, where the fold's answer stands, and the fold. -/
+def aggRow (a : Agg.ARule) : List String := [Nat.repr a.nkey, Nat.repr a.pos, aggTag a.op]
+
+/-- An aggregate's fold as a fact: its name, then aggRow. -/
+def aggFoldFacts (i : Nat) (a : Agg.ARule) : List Fact := [(aggFolds, Nat.repr i :: aggRow a)]
+
 /-- A schema as facts. -/
 def describeC (S : CSchema) : List Fact :=
   (S.ucs.zipIdx.flatMap fun (u, i) => ucFacts i u) ++ (S.mcs.zipIdx.flatMap fun (m, i) => mcFacts i m) ++
     (S.rules.zipIdx.flatMap fun (ru, i) => ruleFacts i ru) ++ (S.tests.zipIdx.flatMap fun (q, i) => testFacts i q) ++
-      S.lits.flatMap litFacts ++ S.xucs.zipIdx.flatMap fun (x, i) => xucFacts i x
+      S.lits.flatMap litFacts ++ (S.xucs.zipIdx.flatMap fun (x, i) => xucFacts i x) ++
+        ((S.aggs.map (·.jr)).zipIdx.flatMap fun (x, i) => aggJoinFacts i x) ++
+          S.aggs.zipIdx.flatMap fun (a, i) => aggFoldFacts i a
 
 /-- The facts of a fact type that lead with one name. -/
 def about (P : List Fact) (ft : String) (id : String) : List (List String) := (ofType P ft).filter (·.head? == some id)
@@ -135,6 +160,11 @@ def readJoins (over leg cmp : String) (P : List Fact) : List Join.JRule :=
         { op := opOf (cr.getD 1 ""), a := (readArgs (cr.drop 2)).headD (.val ""),
           b := (readArgs (cr.drop 2)).getD 1 (.val "") } }
 
+/-- An aggregate read off its join and what it folds: named by the fact type its join derives. -/
+def aggOfRow (jr : Join.JRule) (row : List String) : Agg.ARule :=
+  { head := jr.head, jr := jr, nkey := numeral (row.getD 0 ""), pos := numeral (row.getD 1 ""),
+    op := aggOpOf (row.getD 2 "") }
+
 /-- A schema read off facts. -/
 def readC (P : List Fact) : CSchema where
   ucs := (ofType P ucOverFT).map fun row =>
@@ -146,6 +176,7 @@ def readC (P : List Fact) : CSchema where
   tests := readJoins testOverFT testLeg testCmp P
   lits := (ofType P litStated).map fun row => (row.headD "", row.tail)
   xucs := readJoins xucOver xucLeg xucCmp P
+  aggs := List.zipWith aggOfRow (readJoins aggOver aggLeg aggCmp P) ((ofType P aggFolds).map (·.drop 1))
 
 /-! ## Reading back what was described -/
 
@@ -202,7 +233,8 @@ private theorem filter_true' {α : Type} (l : List α) : l.filter (fun _ => true
 
 section names
 attribute [local simp] ucOverFT ucSpansPos mcOverRole mcCoversRole ruleDerives ruleLeg ruleCmp testOverFT testLeg
-  testCmp litStated xucOver xucLeg xucCmp ucFacts mcFacts joinFacts ruleFacts testFacts litFacts xucFacts
+  testCmp litStated xucOver xucLeg xucCmp aggOver aggLeg aggCmp aggFolds ucFacts mcFacts joinFacts ruleFacts testFacts
+  litFacts xucFacts aggJoinFacts aggFoldFacts
   List.filter_map Function.comp_def List.filter_cons filter_false' filter_true' flatMap_nil'
 
 /-- The description's facts of one fact type, element by element. -/
@@ -212,7 +244,9 @@ theorem ofType_describeC (S : CSchema) (ft : String) : ofType (describeC S) ft =
         (S.rules.zipIdx.flatMap fun (ru, i) => ofType (ruleFacts i ru) ft) ++
           (S.tests.zipIdx.flatMap fun (q, i) => ofType (testFacts i q) ft) ++
             (S.lits.flatMap fun f => ofType (litFacts f) ft) ++
-              S.xucs.zipIdx.flatMap fun (x, i) => ofType (xucFacts i x) ft := by
+              (S.xucs.zipIdx.flatMap fun (x, i) => ofType (xucFacts i x) ft) ++
+                ((S.aggs.map (·.jr)).zipIdx.flatMap fun (x, i) => ofType (aggJoinFacts i x) ft) ++
+                  S.aggs.zipIdx.flatMap fun (a, i) => ofType (aggFoldFacts i a) ft := by
   simp only [describeC, ofType_append, ofType_flatMap]
 
 theorem ofType_ucOverFT (S : CSchema) :
@@ -284,6 +318,27 @@ theorem ofType_xucCmp (S : CSchema) :
         x.cmps.map fun c => Nat.repr i :: opTag c.op :: (argCells c.a ++ argCells c.b) := by
   rw [ofType_describeC]; simp [ofType]
 
+theorem ofType_aggOver (S : CSchema) :
+    ofType (describeC S) aggOver =
+      (S.aggs.map (·.jr)).zipIdx.flatMap fun (x, i) => [Nat.repr i :: x.head :: x.out.flatMap argCells] := by
+  rw [ofType_describeC]; simp [ofType]
+
+theorem ofType_aggLeg (S : CSchema) :
+    ofType (describeC S) aggLeg =
+      (S.aggs.map (·.jr)).zipIdx.flatMap fun (x, i) =>
+        x.legs.map fun l => Nat.repr i :: l.ft :: negTag l.neg :: l.args.flatMap argCells := by
+  rw [ofType_describeC]; simp [ofType]
+
+theorem ofType_aggCmp (S : CSchema) :
+    ofType (describeC S) aggCmp =
+      (S.aggs.map (·.jr)).zipIdx.flatMap fun (x, i) =>
+        x.cmps.map fun c => Nat.repr i :: opTag c.op :: (argCells c.a ++ argCells c.b) := by
+  rw [ofType_describeC]; simp [ofType]
+
+theorem ofType_aggFolds (S : CSchema) :
+    ofType (describeC S) aggFolds = S.aggs.zipIdx.flatMap fun (a, i) => [Nat.repr i :: aggRow a] := by
+  rw [ofType_describeC]; simp [ofType]
+
 theorem ofType_litStated (S : CSchema) :
     ofType (describeC S) litStated = S.lits.map fun f => f.1 :: f.2 := by
   rw [ofType_describeC]; simp [ofType]
@@ -335,20 +390,42 @@ theorem readJoins_of (over leg cmp : String) (P : List Fact) (rs : List Join.JRu
       simpa using readArgs_cells [a, b]
     simp [this]
 
+private theorem map_zipIdx_fst {α β : Type} (h : α → β) : ∀ (l : List α) (k : Nat),
+    (l.zipIdx k).map (fun p => h p.1) = l.map h
+  | [], _ => rfl
+  | a :: l, k => by simp [List.zipIdx_cons, map_zipIdx_fst h l (k + 1)]
+
+/-- Aggregates are read back off their joins and what they fold, where each join is named by its aggregate's head. -/
+private theorem zipWith_aggOfRow : ∀ as : List Agg.ARule, (∀ a ∈ as, a.jr.head = a.head) →
+    List.zipWith aggOfRow (as.map (·.jr)) (as.map aggRow) = as
+  | [], _ => rfl
+  | ⟨head, jr, nkey, pos, op⟩ :: as, h => by
+    have hh : jr.head = head := h _ List.mem_cons_self
+    simp only [List.map_cons, List.zipWith_cons_cons, aggOfRow, aggRow, List.getD_cons_zero, List.getD_cons_succ,
+      numeral_repr, aggOpOf_tag, hh, zipWith_aggOfRow as fun a ha => h a (List.mem_cons_of_mem _ ha)]
+
 /-- A schema whose joins list their said legs first is read off its own description. -/
 theorem readC_describeC (S : CSchema) (hJ : JoinsWF S) : readC (describeC S) = S := by
-  obtain ⟨ucs, mcs, rules, tests, lits, xucs⟩ := S
-  have hu := ofType_ucOverFT ⟨ucs, mcs, rules, tests, lits, xucs⟩
-  have hs := ofType_ucSpansPos ⟨ucs, mcs, rules, tests, lits, xucs⟩
-  have hm := ofType_mcOverRole ⟨ucs, mcs, rules, tests, lits, xucs⟩
-  have hc := ofType_mcCoversRole ⟨ucs, mcs, rules, tests, lits, xucs⟩
-  have hl := ofType_litStated ⟨ucs, mcs, rules, tests, lits, xucs⟩
-  simp only at hu hs hm hc hl
-  simp only [readC, about, hu, hs, hm, hc, hl, flatMap_single, List.map_map, CSchema.mk.injEq]
+  have hA : List.zipWith aggOfRow (readJoins aggOver aggLeg aggCmp (describeC S))
+      ((ofType (describeC S) aggFolds).map (·.drop 1)) = S.aggs := by
+    rw [readJoins_of _ _ _ _ (S.aggs.map (·.jr)) (ofType_aggOver _) (ofType_aggLeg _) (ofType_aggCmp _)
+      (fun x hx => by obtain ⟨a, ha, rfl⟩ := List.mem_map.mp hx; exact (hJ.2.2.2 a ha).1), ofType_aggFolds,
+      flatMap_single, List.map_map]
+    simp only [Function.comp_def, List.drop_succ_cons, List.drop_zero]
+    rw [map_zipIdx_fst aggRow S.aggs 0]
+    exact zipWith_aggOfRow S.aggs fun a ha => (hJ.2.2.2 a ha).2
+  obtain ⟨ucs, mcs, rules, tests, lits, xucs, aggs⟩ := S
+  have hu := ofType_ucOverFT ⟨ucs, mcs, rules, tests, lits, xucs, aggs⟩
+  have hs := ofType_ucSpansPos ⟨ucs, mcs, rules, tests, lits, xucs, aggs⟩
+  have hm := ofType_mcOverRole ⟨ucs, mcs, rules, tests, lits, xucs, aggs⟩
+  have hc := ofType_mcCoversRole ⟨ucs, mcs, rules, tests, lits, xucs, aggs⟩
+  have hl := ofType_litStated ⟨ucs, mcs, rules, tests, lits, xucs, aggs⟩
+  simp only at hu hs hm hc hl hA
+  simp only [readC, about, hu, hs, hm, hc, hl, hA, flatMap_single, List.map_map, CSchema.mk.injEq, and_true]
   refine ⟨?_, ?_, readJoins_of _ _ _ _ rules (ofType_ruleDerives _) (ofType_ruleLeg _) (ofType_ruleCmp _) hJ.1,
     readJoins_of _ _ _ _ tests (ofType_testOverFT _) (ofType_testLeg _) (ofType_testCmp _)
       fun q hq => (hJ.2.1 q hq).1, ?_,
-    readJoins_of _ _ _ _ xucs (ofType_xucOver _) (ofType_xucLeg _) (ofType_xucCmp _) hJ.2.2⟩
+    readJoins_of _ _ _ _ xucs (ofType_xucOver _) (ofType_xucLeg _) (ofType_xucCmp _) hJ.2.2.1⟩
   · refine (map_zipIdx_of ucs _ id ?_).trans (List.map_id _)
     rintro ⟨u, i⟩ hp
     rw [Function.comp_apply]
@@ -374,20 +451,32 @@ theorem rulesOnB_iff (B : List String) (R : List Join.JRule) : rulesOnB B R = tr
   refine forall_congr' fun r => imp_congr_right fun _ => ?_
   by_cases h : r.head ∈ B <;> simp [h]
 
+/-- AggsOn as a test: whether every aggregate is well formed and each that derives facts of a fact type of B derives
+pairs. -/
+def aggsOnB (B : List String) (A : List Agg.ARule) : Bool :=
+  A.all fun a => decide (a.nkey < a.jr.out.length) && (!B.contains a.head || a.nkey == 1)
+
+theorem aggsOnB_iff (B : List String) (A : List Agg.ARule) : aggsOnB B A = true ↔ AggsOn B A := by
+  simp only [aggsOnB, AggsOn, Agg.ARule.WF, List.all_eq_true, Bool.and_eq_true, decide_eq_true_eq]
+  refine forall_congr' fun a => imp_congr_right fun _ => and_congr_right fun _ => ?_
+  by_cases h : a.head ∈ B <;> simp [h]
+
 /-- WF as a test: whether every position a mandatory constraint constrains or covers is one of a binary fact's two, and
-every rule that derives facts of a fact type a mandatory constraint is over derives pairs. -/
+every rule and aggregate that derives facts of a fact type a mandatory constraint is over derives pairs. -/
 def wfB (S : CSchema) : Bool :=
-  S.mcs.all (fun m => m.1.all (·.2 < 2) && decide (m.2.2 < 2)) && rulesOnB S.binFTs S.rules
+  S.mcs.all (fun m => m.1.all (·.2 < 2) && decide (m.2.2 < 2)) && rulesOnB S.binFTs S.rules &&
+    aggsOnB S.binFTs S.aggs
 
 theorem wfB_iff (S : CSchema) : wfB S = true ↔ WF S := by
-  simp [wfB, WF, rulesOnB_iff]
+  simp [wfB, WF, rulesOnB_iff, aggsOnB_iff, and_assoc]
 
 /-- Whether every rule, membership test and external uniqueness lists its said legs first and every test's said legs
 bind what it reads. -/
 def joinsWFB (S : CSchema) : Bool :=
   S.rules.all (fun r => Join.saidFirst r.legs == r.legs) &&
     (S.tests.all fun q => Join.saidFirst q.legs == q.legs && Join.safeB { q with legs := q.legs.filter (!·.neg) }) &&
-      S.xucs.all fun x => Join.saidFirst x.legs == x.legs
+      (S.xucs.all fun x => Join.saidFirst x.legs == x.legs) &&
+        S.aggs.all fun a => Join.saidFirst a.jr.legs == a.jr.legs && a.jr.head == a.head
 
 theorem joinsWFB_iff (S : CSchema) : joinsWFB S = true ↔ JoinsWF S := by
   simp [joinsWFB, JoinsWF, Join.safeB_iff, and_assoc]
@@ -395,7 +484,7 @@ theorem joinsWFB_iff (S : CSchema) : joinsWFB S = true ↔ JoinsWF S := by
 /-- The metaschema's fact types for a schema. -/
 def metaFTs : List String :=
   [ucOverFT, ucSpansPos, mcOverRole, mcCoversRole, ruleDerives, ruleLeg, ruleCmp, testOverFT, testLeg, testCmp,
-    litStated, xucOver, xucLeg, xucCmp]
+    litStated, xucOver, xucLeg, xucCmp, aggOver, aggLeg, aggCmp, aggFolds]
 
 /-- Whether a population holds a schema's description: facts of the metaschema's fact types only, each fact type
 holding what the description holds, in any order. -/
@@ -403,10 +492,11 @@ def describes (S : CSchema) (Q : List Fact) : Bool :=
   Q.all (fun f => metaFTs.contains f.1) && metaFTs.all fun ft => (ofType Q ft).isPerm (ofType (describeC S) ft)
 
 /-- A schema population read: the schema read off it, where the population holds that schema's description, the schema
-is well formed, its tests' said legs bind what they read (JoinsWF), and its rules are stratified; nothing otherwise. -/
+is well formed, its tests' said legs bind what they read (JoinsWF), and its rules and aggregates are stratified, each
+aggregate as a rule whose legs are all denied (CSchema.lv); nothing otherwise. -/
 def readC? (Q : List Fact) : Option CSchema :=
   if describes (readC Q) Q = true ∧ wfB (readC Q) = true ∧ joinsWFB (readC Q) = true ∧
-      stratB (readC Q).rules = true then
+      stratB (readC Q).lv = true then
     some (readC Q)
   else none
 
@@ -423,8 +513,8 @@ theorem readC?_sound {Q : List Fact} {S : CSchema} (h : readC? Q = some S) :
     exact ⟨hd.1, hd.2, (wfB_iff _).mp hw⟩
   · cases h
 
-/-- An accepted schema's rules are stratified. -/
-theorem readC?_strat {Q : List Fact} {S : CSchema} (h : readC? Q = some S) : stratB S.rules = true := by
+/-- An accepted schema's rules and aggregates are stratified. -/
+theorem readC?_strat {Q : List Fact} {S : CSchema} (h : readC? Q = some S) : stratB S.lv = true := by
   unfold readC? at h
   split at h
   · rename_i hc; injection h with h; subst h
@@ -443,16 +533,16 @@ theorem readC?_joins {Q : List Fact} {S : CSchema} (h : readC? Q = some S) : Joi
 theorem describeC_metaFTs (S : CSchema) : ∀ f ∈ describeC S, f.1 ∈ metaFTs := by
   intro f hf
   simp only [describeC, List.mem_append, List.mem_flatMap, ucFacts, mcFacts, ruleFacts, testFacts, joinFacts, litFacts,
-    xucFacts, List.mem_cons, List.mem_map, List.not_mem_nil, or_false] at hf
+    xucFacts, aggJoinFacts, aggFoldFacts, List.mem_cons, List.mem_map, List.not_mem_nil, or_false] at hf
   simp only [metaFTs, List.mem_cons, List.not_mem_nil, or_false]
-  rcases hf with ((((⟨_, _, rfl | ⟨_, _, rfl⟩⟩ | ⟨_, _, rfl | ⟨_, _, rfl⟩⟩) |
+  rcases hf with ((((((⟨_, _, rfl | ⟨_, _, rfl⟩⟩ | ⟨_, _, rfl | ⟨_, _, rfl⟩⟩) |
       ⟨_, _, rfl | (⟨_, _, rfl⟩ | ⟨_, _, rfl⟩)⟩) | ⟨_, _, rfl | (⟨_, _, rfl⟩ | ⟨_, _, rfl⟩)⟩) | ⟨_, _, rfl⟩) |
-      ⟨_, _, rfl | (⟨_, _, rfl⟩ | ⟨_, _, rfl⟩)⟩ <;>
+      ⟨_, _, rfl | (⟨_, _, rfl⟩ | ⟨_, _, rfl⟩)⟩) | ⟨_, _, rfl | (⟨_, _, rfl⟩ | ⟨_, _, rfl⟩)⟩) | ⟨_, _, rfl⟩ <;>
     simp_all
 
 /-- Every well-formed schema whose joins list their said legs first, whose tests' said legs bind what they read, and
-whose rules are stratified is read back from its own description. -/
-theorem readC?_describeC (S : CSchema) (hS : WF S) (hJ : JoinsWF S) (hF : stratB S.rules = true) :
+whose rules and aggregates are stratified is read back from its own description. -/
+theorem readC?_describeC (S : CSchema) (hS : WF S) (hJ : JoinsWF S) (hF : stratB S.lv = true) :
     readC? (describeC S) = some S := by
   have hd : describes S (describeC S) = true := by
     simp only [describes, Bool.and_eq_true, List.all_eq_true, List.contains_iff_mem, List.isPerm_iff]

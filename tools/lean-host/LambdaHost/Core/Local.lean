@@ -1030,7 +1030,7 @@ theorem createL_mu (hdd : DedupSpec defs reg) (S : CSchema) (hS : WF S) (P' I : 
       (Obj.q [popObj (stratSpec S.rules (P' ++ I)), popObj P', popObj I]).toV := by simp [Obj.toV, Obj.toVL]
   rw [show closeStrata (strata S.rules) (P' ++ I) = stratSpec S.rules (P' ++ I) from rfl, hq,
     bridge hd (commitLF S) (fun _ => hdd) _ _ (commitL_fits S _ P' I hR)
-      (commitL_correct S hS (stratSpec S.rules (P' ++ I)) P' I (stratSpec_binOn S.rules hS.2 _ h))]
+      (commitL_correct S hS (stratSpec S.rules (P' ++ I)) P' I (stratSpec_binOn S.rules hS.2.1 _ h))]
   rfl
 
 end mu
@@ -1056,11 +1056,12 @@ order, with repeats): lambda's evaluator answers readsF and the local create (cr
 specifications say, wherever the facts of each fact type the mandatory constraints read are pairs in P' and I and
 VerdictsFit holds of the local stratified model. Where no rule derives a fact type a rule denies, so the rules are one
 stratum, the local create answers T exactly where closing all of P and I validates, with a closure that, beside P, has
-the same facts as the whole closure; and where P is the closure of its entered facts, as create commits it, and I holds
-no fact of a fact type a rule derives or denies, the same holds of create's closure, that of the entered facts of P and
-I (close_entered). So a host answers such a write by loading the facts of the fact types readsF names, not the store; a
-write of a fact type a rule derives or denies, or to a schema of more than one stratum, is answered by create over the
-store. -/
+the same facts as the whole closure; and where P is the closure of its entered facts, as create commits it, I holds no
+fact of a fact type a rule derives or denies, and the schema has no aggregate, the same holds of create's model, the
+closure of the entered facts of P and I (close_entered). So a host answers such a write by loading the facts of the fact
+types readsF names, not the store; a write of a fact type a rule derives or denies, or to a schema of more than one
+stratum or with an aggregate, which reads every fact of the fact types it folds, is answered by create over the store.
+-/
 def LocalWrite (reg : Reg) (S : CSchema) : Prop :=
   (∀ r ∈ S.rules, ∃ l ∈ r.legs, l.neg = false) →
   ∀ (P P' I : List Fact), Sub (stepSpec S.rules P) P → validSpec S P = true →
@@ -1072,10 +1073,10 @@ def LocalWrite (reg : Reg) (S : CSchema) : Prop :=
         validSpec S (stratSpec S.rules (P ++ I)) = validOn S (guardOf S I) (stratSpec S.rules (P' ++ I)) ∧
         Same (stratSpec S.rules (P ++ I)) (P ++ stratSpec S.rules (P' ++ I)) ∧
         (Sub P (stratSpec S.rules (entered S.rules P)) → (∀ x ∈ I, ∀ r ∈ S.rules, r.head ≠ x.1) →
-          (∀ x ∈ I, ∀ r ∈ S.rules, ∀ l ∈ r.legs, l.neg = true → l.ft ≠ x.1) →
-          validSpec S (stratSpec S.rules (entered S.rules (P ++ I))) =
+          (∀ x ∈ I, ∀ r ∈ S.rules, ∀ l ∈ r.legs, l.neg = true → l.ft ≠ x.1) → S.aggs = [] →
+          validSpec S (modelSpec S (entered S.lv (P ++ I))) =
             validOn S (guardOf S I) (stratSpec S.rules (P' ++ I)) ∧
-          Same (stratSpec S.rules (entered S.rules (P ++ I))) (P ++ stratSpec S.rules (P' ++ I))))
+          Same (modelSpec S (entered S.lv (P ++ I))) (P ++ stratSpec S.rules (P' ++ I))))
 
 theorem localWrite (reg : Reg) (S : CSchema) (hS : WF S) : LocalWrite reg S :=
   fun hs P P' I hc hP hL h hR =>
@@ -1083,8 +1084,9 @@ theorem localWrite (reg : Reg) (S : CSchema) (hS : WF S) : LocalWrite reg S :=
       createL_mu dedupTable_defs.toCoreDefs (dedupSpec dedupTable_defs) S hS P' I h hR, fun hf => by
         simp only [stratSpec_fixed hf]
         have hl := createL_store hf hs hc hP hL
-        exact ⟨hl.1, hl.2, fun hE hIh hId =>
+        exact ⟨hl.1, hl.2, fun hE hIh hId ha => by
+          rw [modelSpec_nil ha, CSchema.lv_nil ha, stratSpec_fixed hf]
           have he := close_entered hf hE hIh hId
-          ⟨(validSpec_same S he).trans hl.1, fun x => (he x).trans (hl.2 x)⟩⟩⟩
+          exact ⟨(validSpec_same S he).trans hl.1, fun x => (he x).trans (hl.2 x)⟩⟩⟩
 
 end Core

@@ -1,7 +1,9 @@
-import LambdaHost.Core.Seed
+import LambdaHost.Core.Tables
 /-
 BACKUS'S FORMS OVER THE CORE'S OBJECTS, AND A CONSTRAINT COMPILED INTO THEM. A form is a primitive, a selector, a
-constant, a composition, a construction of two, apply-to-all, or a filter (Backus 11.2.3-11.2.4). Its meaning, evF,
+constant, a composition, a construction of two, apply-to-all, a filter, a condition, an iteration, or insert (Backus
+11.2.3-11.2.4). A primitive is the mu's own or a lambda definition, and one the core leaves to the mu (Core.Tables:
+givenNames) means what the mu's run of it answers. Its meaning, evF,
 recurses on the form, which is finite, so a form with no named definition is total and needs no fuel; recursion
 through named definitions comes in a later layer, with fuel, as the paper's Lemma 1 bounds it. A form is emitted as
 an object (Form.obj): the sequence whose head names its controlling operator, which a host applies by metacomposition.
@@ -75,7 +77,7 @@ def prim : String → Obj → Option Obj
   | "+", .q [.n j, .n k] => if j + k < 2 ^ 63 then some (.n (j + k)) else none
   | "*", .q [.n j, .n k] => if j * k < 2 ^ 63 then some (.n (j * k)) else none
   | "chars", .a t => some (.q (t.toList.map fun c => .a (String.singleton c)))
-  | _, _ => none
+  | p, x => if givenNames.contains p then givenPrim p x else none
 
 /-- The forms. -/
 inductive Form where
@@ -88,6 +90,13 @@ inductive Form where
   | filter (p : Form)
   | cond (p f g : Form)
   | iter (n : Nat) (f : Form)
+  | insert (f : Form)
+
+/-- Backus's insert under a meaning: /f:<x> = x, /f:<x1, x2..xn> = f:<x1, /f:<x2..xn>>, ⊥ on <> (11.2.4). -/
+def insO (g : Obj → Option Obj) : List Obj → Option Obj
+  | [] => none
+  | [x] => some x
+  | x :: y :: l => (insO g (y :: l)).bind fun acc => g (.q [x, acc])
 
 /-- Whether a predicate's answer is T. -/
 def holds (r : Option Obj) : Bool := match r with
@@ -111,6 +120,8 @@ def evF : Form → Obj → Option Obj
     | some (.a "F") => evF g x
     | _ => none
   | .iter n f, x => n.repeat (fun o => o.bind (evF f)) (some x)
+  | .insert f, .q xs => insO (evF f) xs
+  | .insert _, _ => none
 
 /-- A form as the object a host reads: its controlling operator first. -/
 def Form.obj : Form → Obj
@@ -123,6 +134,7 @@ def Form.obj : Form → Obj
   | .filter p => .q [.a "FILTER", p.obj]
   | .cond p f g => .q [.a "COND", p.obj, f.obj, g.obj]
   | .iter n f => .q [.a "ITER", .n n, f.obj]
+  | .insert f => .q [.a "INSERT", f.obj]
 
 /-! ## A uniqueness constraint, compiled -/
 

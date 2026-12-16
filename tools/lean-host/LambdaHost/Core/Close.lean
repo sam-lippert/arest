@@ -34,19 +34,27 @@ each round derives it, and a join derives a fact once for each copy of each fact
 what it derives that count multiplies round after round.
 
 createWV is create with closing in place of a number of rounds: the population and the input joined, their entered
-facts kept, those of a fact type no rule derives (enteredF), closed stratum by stratum, each by WHILE (closeStrataV,
-one stratum's closeV alone where the rules are one), and the commit (commitF) over what that gives and the population as
-it was. A fact type a rule derives is fully derived, as the reader compiles no rule whose
-consequent's fact type is declared asserted too: its facts are its rules' rows over the entered ones, and storing them
-decides only when they are derived (Halpin), so closing derives them anew and keeps none a write's denial or a
-retraction falsifies. Where the rules are one stratum, the population is the closure of its entered facts, as create
-commits it, and the input holds no fact of a fact type a rule derives or denies, closing the entered facts holds the
-facts closing the population and the input does (close_entered). Its validation asks each uniqueness
-constraint's verdict, which applies dedup to the facts of the fact type the constraint spans and to their keys
-(commit_fits), so under the mu it answers createWSpec wherever theta:dedup answers as the core's dedup does and each
-such fact type holds fewer than 2^63 - 1 facts of the stratified model (VerdictsFit; createW_mu), as each does wherever
-the population and the input, with one fact for each of Lemma 1's candidates over them, number fewer than 2^63 - 1
-(verdictsFit_strat). A host runs it with no round count to choose. It is the app's create (Core.App).
+facts kept, those of a fact type no rule or aggregate derives (enteredF), closed stratum by stratum, and the commit
+(commitF) over what that gives and the population as it was. An aggregate stands in the strata as a rule that denies
+each leg of its join (CSchema.lv), so it lies above every fact type it folds and reads them only once the strata below
+it are closed (strataA, StrataAOK). Each stratum first adds its aggregates' facts over what the strata below it closed,
+the population and each aggregate's form (Agg.aggF, Backus's insert over a fold the mu's primitives answer) concatenated
+(aggStepF), then closes its rules by WHILE (stratAV; one stratum's closeV alone where the rules are one and no aggregate
+is declared). What the strata closed in order hold (modelSpec) holds the entered facts, is left as it is by a round of
+the rules, and holds each aggregate's facts over it (modelSpec_model); with no aggregate it is the rules' stratified
+least model (modelSpec_nil). A fact type a rule or an aggregate derives is fully derived, as the reader compiles no rule
+whose consequent's fact type is declared asserted too: its facts are its rules' rows and its aggregates' groups over the
+entered ones, and storing them decides only when they are derived (Halpin), so closing derives them anew and keeps none
+a write's denial or a retraction falsifies. Where the rules are one stratum and no aggregate is declared, the population
+is the closure of its entered facts, as create commits it, and the input holds no fact of a fact type a rule derives or
+denies, closing the entered facts holds the facts closing the population and the input does (close_entered). Its
+validation asks each uniqueness constraint's verdict, which applies dedup to the facts of the fact type the constraint
+spans and to their keys (commit_fits), so under the mu it answers createWSpec wherever theta:dedup answers as the core's
+dedup does, each such fact type holds fewer than 2^63 - 1 facts of the model (VerdictsFit) and each aggregate's fold
+answers on each of its groups (answersSpec; createW_mu). With no aggregate every fold answers, and each such fact type
+holds fewer than 2^63 - 1 facts wherever the population and the input, with one fact for each of Lemma 1's candidates
+over them, number fewer than 2^63 - 1 (verdictsFit_strat). A host runs it with no round count to choose. It is the app's
+create (Core.App).
 -/
 namespace Core
 open Finiteness Mu Algebra
@@ -1011,11 +1019,59 @@ def closeStrataV : List (List Join.JRule) → V
   | [Rk] => closeV Rk
   | Rk :: Rj :: rest => form "COMP" [closeStrataV (Rj :: rest), closeV Rk]
 
+/-! ### Aggregates in the strata
+
+An aggregate stands among the levels as a rule whose every leg is denied (Agg.ARule.stand, CSchema.lv), so its head
+stands above every fact type it reads, and a rule or aggregate that reads its head stands with it or above. Each stratum
+first adds its aggregates' facts, each read from what the strata below it closed (aggStep), and then closes its rules
+(closeStrataA), so an aggregate folds groups no later stratum changes (strataA_ok). Where the schema has no aggregate,
+these are its rules' strata closed in order (modelSpec_nil), and the forms are theirs (closeStrataAV_nil). -/
+
+/-- The strata of a schema's rules and aggregates, at the levels CSchema.lv gives them: at each level from 0 to the
+highest, the rules and the aggregates that derive a fact type of that level, in their order. -/
+def strataA (S : CSchema) : List (List Join.JRule × List Agg.ARule) :=
+  let m := levels S.lv
+  (List.range (maxL ((ruleHeads S.lv).map (lvOf m)) + 1)).map fun k =>
+    (S.rules.filter fun r => lvOf m r.head == k, S.aggs.filter fun a => lvOf m a.head == k)
+
+/-- A population with the facts its aggregates derive over it. -/
+def aggStep (A : List Agg.ARule) (P : List Fact) : List Fact := P ++ A.flatMap (·.derive P)
+
+/-- The strata closed in order, each adding its aggregates' facts over what the strata before it left, and then closing
+its rules. -/
+def closeStrataA : List (List Join.JRule × List Agg.ARule) → List Fact → List Fact
+  | [], P => P
+  | (Rk, Ak) :: rest, P => closeStrataA rest (closeSpec Rk (aggStep Ak P))
+
+/-- Whether each aggregate's fold answers on each group of the population its stratum reads. -/
+def answersA : List (List Join.JRule × List Agg.ARule) → List Fact → Bool
+  | [], _ => true
+  | (Rk, Ak) :: rest, P => Ak.all (·.answers P) && answersA rest (closeSpec Rk (aggStep Ak P))
+
+/-- The schema's model over a population: its strata, with their aggregates, closed in order. -/
+def modelSpec (S : CSchema) (P : List Fact) : List Fact := closeStrataA (strataA S) P
+
+/-- Whether each of the schema's aggregates answers on each group of the population its stratum reads, from P. -/
+def answersSpec (S : CSchema) (P : List Fact) : Bool := answersA (strataA S) P
+
+/-- An aggregate stratum's step as a form: the population and each aggregate's facts over it, concatenated. -/
+def aggStepF (A : List Agg.ARule) : Form := .comp (.prim "concat") (listF (.prim "id" :: A.map Agg.aggF))
+
+/-- A stratum as lambda: its aggregates' step, where it has an aggregate, and then its rules closed by WHILE. -/
+def stratAV (p : List Join.JRule × List Agg.ARule) : V :=
+  if p.2.isEmpty then closeV p.1 else form "COMP" [closeV p.1, (aggStepF p.2).toV]
+
+/-- The strata composed in order: one stratum alone where there is one. -/
+def closeStrataAV : List (List Join.JRule × List Agg.ARule) → V
+  | [] => .s "id"
+  | [p] => stratAV p
+  | p :: q :: rest => form "COMP" [closeStrataAV (q :: rest), stratAV p]
+
 /-- create over ⟨population, input⟩, closing: the entered facts of the population with the input, closed stratum by
-stratum, each by lambda's WHILE, then the commit. -/
+stratum, each stratum's aggregates first and then its rules by lambda's WHILE, then the commit. -/
 def createWV (S : CSchema) : V :=
   form "COMP" [(commitF S).toV,
-    form "CONS" [form "COMP" [closeStrataV (strata S.rules), (inF S.rules).toV], (Form.sel 1).toV]]
+    form "CONS" [form "COMP" [closeStrataAV (strataA S), (inF S.lv).toV], (Form.sel 1).toV]]
 
 /-- A value as lambda's notation writes it: an atom A, a number N, a sequence S, the empty sequence PHI. -/
 partial def vLambda : V → String
@@ -1029,16 +1085,319 @@ def createWLambda (S : CSchema) : String := vLambda (createWV S)
 /-- What it answers: the stratified model of the entered facts of the population and the input, and T, where it
 validates, else the population as it was and F. -/
 def createWSpec (S : CSchema) (P I : List Fact) : Obj :=
-  let C := stratSpec S.rules (entered S.rules (P ++ I))
+  let C := modelSpec S (entered S.lv (P ++ I))
   if validSpec S C then .q [popObj C, T] else .q [popObj P, F]
+
+theorem strataA_nil {S : CSchema} (h : S.aggs = []) : strataA S = (strata S.rules).map fun Rk => (Rk, []) := by
+  simp only [strataA, strata, topLv, CSchema.lv_nil h, h, List.filter_nil, List.map_map]
+  rfl
+
+theorem aggStep_nil (P : List Fact) : aggStep [] P = P := by simp [aggStep]
+
+theorem closeStrataA_nil : ∀ (Rs : List (List Join.JRule)) (P : List Fact),
+    closeStrataA (Rs.map fun Rk => (Rk, [])) P = closeStrata Rs P
+  | [], _ => rfl
+  | Rk :: rest, P => by
+    show closeStrataA _ (closeSpec Rk (aggStep [] P)) = closeStrata rest (closeSpec Rk P)
+    rw [aggStep_nil]
+    exact closeStrataA_nil rest _
+
+theorem answersA_nil : ∀ (Rs : List (List Join.JRule)) (P : List Fact), answersA (Rs.map fun Rk => (Rk, [])) P = true
+  | [], _ => rfl
+  | Rk :: rest, P => by
+    show ([] : List Agg.ARule).all _ && answersA _ _ = true
+    exact answersA_nil rest _
+
+/-- With no aggregate, the model is the rules' strata closed in order. -/
+theorem modelSpec_nil {S : CSchema} (h : S.aggs = []) (P : List Fact) : modelSpec S P = stratSpec S.rules P := by
+  rw [modelSpec, strataA_nil h, closeStrataA_nil]
+  rfl
+
+theorem answersSpec_nil {S : CSchema} (h : S.aggs = []) (P : List Fact) : answersSpec S P = true := by
+  rw [answersSpec, strataA_nil h, answersA_nil]
+
+/-- With no aggregate, the strata as lambda are the rules' strata as lambda. -/
+theorem closeStrataAV_nil : ∀ Rs : List (List Join.JRule), closeStrataAV (Rs.map fun Rk => (Rk, [])) = closeStrataV Rs
+  | [] => rfl
+  | [Rk] => by simp [closeStrataAV, stratAV, closeStrataV]
+  | Rk :: Rj :: rest => by
+    have h := closeStrataAV_nil (Rj :: rest)
+    simp only [List.map_cons] at h ⊢
+    rw [closeStrataAV, h, closeStrataV]
+    simp [stratAV]
+
+/-- With no aggregate, create as lambda is the rules' strata closed in order: the same text. -/
+theorem createWV_nil {S : CSchema} (h : S.aggs = []) :
+    createWV S = form "COMP" [(commitF S).toV,
+      form "CONS" [form "COMP" [closeStrataV (strata S.rules), (inF S.rules).toV], (Form.sel 1).toV]] := by
+  rw [createWV, strataA_nil h, closeStrataAV_nil, CSchema.lv_nil h]
+
+theorem mem_strataA {S : CSchema} {p : List Join.JRule × List Agg.ARule} (hp : p ∈ strataA S) :
+    (∀ r ∈ p.1, r ∈ S.rules) ∧ ∀ a ∈ p.2, a ∈ S.aggs := by
+  simp only [strataA, List.mem_map] at hp
+  obtain ⟨k, _, rfl⟩ := hp
+  exact ⟨fun r hr => (List.mem_filter.mp hr).1, fun a ha => (List.mem_filter.mp ha).1⟩
+
+theorem rule_lv {S : CSchema} {r : Join.JRule} (hr : r ∈ S.rules) : r ∈ S.lv := List.mem_append_left _ hr
+
+theorem stand_lv {S : CSchema} {a : Agg.ARule} (ha : a ∈ S.aggs) : a.stand ∈ S.lv :=
+  List.mem_append_right _ (List.mem_map.mpr ⟨a, ha, rfl⟩)
+
+theorem head_lv {S : CSchema} {g : String} :
+    g ∈ ruleHeads S.lv ↔ (∃ r ∈ S.rules, r.head = g) ∨ ∃ a ∈ S.aggs, a.head = g := by
+  simp only [ruleHeads, CSchema.lv, List.map_append, List.mem_append, List.mem_map, List.map_map, Function.comp_def]
+  rfl
+
+/-- Every rule and every aggregate stands in a stratum. -/
+theorem rule_mem_strataA {S : CSchema} {r : Join.JRule} (hr : r ∈ S.rules) : ∃ p ∈ strataA S, r ∈ p.1 := by
+  refine ⟨_, List.mem_map.mpr ⟨lvOf (levels S.lv) r.head, List.mem_range.mpr (Nat.lt_succ_of_le (le_maxL
+    (List.mem_map.mpr ⟨r.head, head_lv.mpr (Or.inl ⟨r, hr, rfl⟩), rfl⟩))), rfl⟩, ?_⟩
+  exact List.mem_filter.mpr ⟨hr, by simp⟩
+
+theorem agg_mem_strataA {S : CSchema} {a : Agg.ARule} (ha : a ∈ S.aggs) : ∃ p ∈ strataA S, a ∈ p.2 := by
+  refine ⟨_, List.mem_map.mpr ⟨lvOf (levels S.lv) a.head, List.mem_range.mpr (Nat.lt_succ_of_le (le_maxL
+    (List.mem_map.mpr ⟨a.head, head_lv.mpr (Or.inr ⟨a, ha, rfl⟩), rfl⟩))), rfl⟩, ?_⟩
+  exact List.mem_filter.mpr ⟨ha, by simp⟩
+
+/-- The strata with their aggregates, closed in order, append to the population only facts of a fact type a rule or
+an aggregate of theirs derives. -/
+theorem closeStrataA_appends : ∀ (ps : List (List Join.JRule × List Agg.ARule)) (s : List Fact),
+    ∃ B, closeStrataA ps s = s ++ B ∧ ∀ x ∈ B, ∃ p ∈ ps, (∃ r ∈ p.1, x.1 = r.head) ∨ ∃ a ∈ p.2, x.1 = a.head
+  | [], s => ⟨[], by simp [closeStrataA], by simp⟩
+  | (Rk, Ak) :: rest, s => by
+    obtain ⟨B1, hc, hB1⟩ := closeSpec_appends Rk (aggStep Ak s)
+    obtain ⟨B2, hc2, hB2⟩ := closeStrataA_appends rest (closeSpec Rk (aggStep Ak s))
+    refine ⟨Ak.flatMap (·.derive s) ++ B1 ++ B2, ?_, ?_⟩
+    · show closeStrataA rest (closeSpec Rk (aggStep Ak s)) = _
+      rw [hc2, hc, aggStep]
+      simp only [List.append_assoc]
+    · intro x hx
+      simp only [List.mem_append] at hx
+      rcases hx with (hx | hx) | hx
+      · obtain ⟨a, ha, hx⟩ := List.mem_flatMap.mp hx
+        exact ⟨(Rk, Ak), List.mem_cons_self, Or.inr ⟨a, ha, Agg.derive_head hx⟩⟩
+      · obtain ⟨_, r, hr, he⟩ := hB1 x hx
+        exact ⟨(Rk, Ak), List.mem_cons_self, Or.inl ⟨r, hr, he⟩⟩
+      · obtain ⟨p, hp, h⟩ := hB2 x hx
+        exact ⟨p, List.mem_cons_of_mem _ hp, h⟩
+
+/-- The model appends to the population only facts of a fact type a rule or an aggregate derives. -/
+theorem modelSpec_appends (S : CSchema) (s : List Fact) :
+    ∃ B, modelSpec S s = s ++ B ∧ ∀ x ∈ B, ∃ r ∈ S.lv, x.1 = r.head := by
+  obtain ⟨B, hc, hB⟩ := closeStrataA_appends (strataA S) s
+  refine ⟨B, hc, fun x hx => ?_⟩
+  obtain ⟨p, hp, (⟨r, hr, he⟩ | ⟨a, ha, he⟩)⟩ := hB x hx
+  · exact ⟨r, rule_lv ((mem_strataA hp).1 r hr), he⟩
+  · exact ⟨a.stand, stand_lv ((mem_strataA hp).2 a ha), he⟩
+
+theorem sub_modelSpec (S : CSchema) (s : List Fact) : Sub s (modelSpec S s) := by
+  obtain ⟨B, hc, _⟩ := modelSpec_appends S s
+  rw [hc]
+  exact fun x hx => List.mem_append_left _ hx
+
+/-- The model holds, of a fact type no rule or aggregate derives, the population's facts, in order. -/
+theorem ofType_modelSpec (S : CSchema) (s : List Fact) {g : String} (hg : ∀ r ∈ S.lv, r.head ≠ g) :
+    ofType (modelSpec S s) g = ofType s g := by
+  obtain ⟨B, hc, hB⟩ := modelSpec_appends S s
+  have hn : ofType B g = [] := List.eq_nil_iff_forall_not_mem.mpr fun v hv => by
+    obtain ⟨r, hr, he⟩ := hB _ (mem_ofType.mp hv)
+    exact hg r hr he.symm
+  rw [hc, ofType_append, hn, List.append_nil]
+
+theorem aggStep_binOn {B : List String} {A : List Agg.ARule} (hA : AggsOn B A) {P : List Fact} (h : BinOn B P) :
+    BinOn B (aggStep A P) := by
+  intro f hf hb
+  rcases List.mem_append.mp hf with hf | hf
+  · exact h f hf hb
+  · obtain ⟨a, ha, hf⟩ := List.mem_flatMap.mp hf
+    obtain ⟨he, hl⟩ := Agg.derive_arity a P (hA a ha).1 f hf
+    rw [hl, (hA a ha).2 (he ▸ hb)]
+
+theorem closeStrataA_binOn {B : List String} : ∀ (ps : List (List Join.JRule × List Agg.ARule)),
+    (∀ p ∈ ps, RulesOn B p.1 ∧ AggsOn B p.2) → ∀ s, BinOn B s → BinOn B (closeStrataA ps s)
+  | [], _, _, h => h
+  | (Rk, _) :: rest, hp, _, h =>
+    closeStrataA_binOn rest (fun p hq => hp p (List.mem_cons_of_mem _ hq)) _
+      (closeN_binOn Rk (hp _ List.mem_cons_self).1 _ _ (aggStep_binOn (hp _ List.mem_cons_self).2 h))
+
+/-- Where every rule and aggregate that derives facts of a fact type of B derives pairs, the model of a population
+whose facts of those fact types are pairs holds only pairs of them. -/
+theorem modelSpec_binOn {B : List String} {S : CSchema} (hR : RulesOn B S.rules) (hA : AggsOn B S.aggs) (s : List Fact)
+    (h : BinOn B s) : BinOn B (modelSpec S s) :=
+  closeStrataA_binOn _ (fun _ hp => ⟨fun r hr => hR r ((mem_strataA hp).1 r hr),
+    fun a ha => hA a ((mem_strataA hp).2 a ha)⟩) s h
+
+/-- Strata in order, with their aggregates: no rule or aggregate of a stratum reads a fact type a later stratum's rule
+or aggregate derives; no aggregate reads one its own stratum's rules or aggregates derive, so it folds what the strata
+below it closed, which no later stratum changes; and no rule denies one its own stratum's rules or aggregates derive. -/
+def StrataAOK : List (List Join.JRule × List Agg.ARule) → Prop
+  | [] => True
+  | (Rk, Ak) :: rest =>
+    (∀ l ∈ Rk.flatMap (·.legs) ++ Ak.flatMap (·.jr.legs), ∀ p ∈ rest,
+      (∀ r ∈ p.1, r.head ≠ l.ft) ∧ ∀ a ∈ p.2, a.head ≠ l.ft) ∧
+    (∀ a ∈ Ak, ∀ l ∈ a.jr.legs, (∀ r ∈ Rk, r.head ≠ l.ft) ∧ ∀ a' ∈ Ak, a'.head ≠ l.ft) ∧
+    (∀ r ∈ Rk, ∀ l ∈ r.legs, l.neg = true → (∀ r' ∈ Rk, r'.head ≠ l.ft) ∧ ∀ a ∈ Ak, a.head ≠ l.ft) ∧
+    StrataAOK rest
+
+theorem strataA_ok_map {S : CSchema} (hs : Stratified S.lv) : ∀ ks : List Nat, ks.Pairwise (· < ·) →
+    StrataAOK (ks.map fun k => (S.rules.filter fun r => lvOf (levels S.lv) r.head == k,
+      S.aggs.filter fun a => lvOf (levels S.lv) a.head == k))
+  | [], _ => trivial
+  | k :: ks, hp => by
+    obtain ⟨hlt, hp⟩ := List.pairwise_cons.mp hp
+    have hrh : ∀ r ∈ S.rules, r.head ∈ ruleHeads S.lv := fun r hr => head_lv.mpr (Or.inl ⟨r, hr, rfl⟩)
+    have hah : ∀ a ∈ S.aggs, a.head ∈ ruleHeads S.lv := fun a ha => head_lv.mpr (Or.inr ⟨a, ha, rfl⟩)
+    -- what a rule's leg asks of its level, and an aggregate's
+    have hrl : ∀ r ∈ S.rules, ∀ l ∈ r.legs, l.ft ∈ ruleHeads S.lv →
+        lvOf (levels S.lv) l.ft + (if l.neg then 1 else 0) ≤ lvOf (levels S.lv) r.head := fun r hr l hl hm => by
+      have := hs r (rule_lv hr) l hl
+      rwa [legLv_of_mem hm] at this
+    have hal : ∀ a ∈ S.aggs, ∀ l ∈ a.jr.legs, l.ft ∈ ruleHeads S.lv →
+        lvOf (levels S.lv) l.ft + 1 ≤ lvOf (levels S.lv) a.head := fun a ha l hl hm => by
+      have := hs a.stand (stand_lv ha) { l with neg := true } (List.mem_map.mpr ⟨l, hl, rfl⟩)
+      rw [legLv_of_mem (l := { l with neg := true }) hm] at this
+      simpa [Agg.ARule.stand] using this
+    -- a fact type read at level k derives from no level above k, nor from k where the leg is denied or an aggregate's
+    have hread : ∀ l ∈ (S.rules.filter fun r => lvOf (levels S.lv) r.head == k).flatMap (·.legs) ++
+        (S.aggs.filter fun a => lvOf (levels S.lv) a.head == k).flatMap (·.jr.legs),
+        l.ft ∈ ruleHeads S.lv → lvOf (levels S.lv) l.ft ≤ k := by
+      intro l hl hm
+      rcases List.mem_append.mp hl with hl | hl
+      · obtain ⟨r, hr, hl⟩ := List.mem_flatMap.mp hl
+        obtain ⟨hr, hk⟩ := List.mem_filter.mp hr
+        simp only [beq_iff_eq] at hk
+        have := hrl r hr l hl hm
+        omega
+      · obtain ⟨a, ha, hl⟩ := List.mem_flatMap.mp hl
+        obtain ⟨ha, hk⟩ := List.mem_filter.mp ha
+        simp only [beq_iff_eq] at hk
+        have := hal a ha l hl hm
+        omega
+    refine ⟨?_, ?_, ?_, strataA_ok_map hs ks hp⟩
+    · intro l hl p hp'
+      obtain ⟨j, hj, rfl⟩ := List.mem_map.mp hp'
+      have hkj := hlt j hj
+      refine ⟨fun r hr he => ?_, fun a ha he => ?_⟩
+      · obtain ⟨hr, hrj⟩ := List.mem_filter.mp hr
+        simp only [beq_iff_eq] at hrj
+        have := hread l hl (he ▸ hrh r hr)
+        rw [← he] at this
+        omega
+      · obtain ⟨ha, haj⟩ := List.mem_filter.mp ha
+        simp only [beq_iff_eq] at haj
+        have := hread l hl (he ▸ hah a ha)
+        rw [← he] at this
+        omega
+    · intro a ha l hl
+      obtain ⟨ha, hak⟩ := List.mem_filter.mp ha
+      simp only [beq_iff_eq] at hak
+      refine ⟨fun r hr he => ?_, fun a' ha' he => ?_⟩
+      · obtain ⟨hr, hrk⟩ := List.mem_filter.mp hr
+        simp only [beq_iff_eq] at hrk
+        have := hal a ha l hl (he ▸ hrh r hr)
+        rw [← he] at this
+        omega
+      · obtain ⟨ha', hak'⟩ := List.mem_filter.mp ha'
+        simp only [beq_iff_eq] at hak'
+        have := hal a ha l hl (he ▸ hah a' ha')
+        rw [← he] at this
+        omega
+    · intro r hr l hl hn
+      obtain ⟨hr, hrk⟩ := List.mem_filter.mp hr
+      simp only [beq_iff_eq] at hrk
+      refine ⟨fun r' hr' he => ?_, fun a ha he => ?_⟩
+      · obtain ⟨hr', hrk'⟩ := List.mem_filter.mp hr'
+        simp only [beq_iff_eq] at hrk'
+        have := hrl r hr l hl (he ▸ hrh r' hr')
+        rw [← he, hn] at this
+        simp only [↓reduceIte] at this
+        omega
+      · obtain ⟨ha, hak⟩ := List.mem_filter.mp ha
+        simp only [beq_iff_eq] at hak
+        have := hrl r hr l hl (he ▸ hah a ha)
+        rw [← he, hn] at this
+        simp only [↓reduceIte] at this
+        omega
+
+theorem sub_closeStrataA : ∀ (ps : List (List Join.JRule × List Agg.ARule)) (s : List Fact), Sub s (closeStrataA ps s)
+  | [], _ => fun _ h => h
+  | (Rk, _) :: rest, _ => fun x h =>
+    sub_closeStrataA rest _ x ((close_least Rk _).1 x (List.mem_append_left _ h))
+
+/-- The strata closed in order leave the facts of a fact type no stratum's rule or aggregate derives as they were. -/
+theorem ofType_closeStrataA : ∀ (ps : List (List Join.JRule × List Agg.ARule)) (s : List Fact) {g : String},
+    (∀ p ∈ ps, (∀ r ∈ p.1, r.head ≠ g) ∧ ∀ a ∈ p.2, a.head ≠ g) → ofType (closeStrataA ps s) g = ofType s g := by
+  intro ps s g hg
+  obtain ⟨B, hc, hB⟩ := closeStrataA_appends ps s
+  have hn : ofType B g = [] := List.eq_nil_iff_forall_not_mem.mpr fun v hv => by
+    obtain ⟨p, hp, (⟨r, hr, he⟩ | ⟨a, ha, he⟩)⟩ := hB _ (mem_ofType.mp hv)
+    · exact (hg p hp).1 r hr he.symm
+    · exact (hg p hp).2 a ha he.symm
+  rw [hc, ofType_append, hn, List.append_nil]
+
+/-- Strata in order, with their aggregates, closed from s are a model of each stratum's rules and hold each of its
+aggregates' facts: a stratum's rules and aggregates read only what no later stratum changes. -/
+theorem closeStrataA_model : ∀ (ps : List (List Join.JRule × List Agg.ARule)) (s : List Fact), StrataAOK ps →
+    (∀ p ∈ ps, ∀ r ∈ p.1, Sub (Join.derive (closeStrataA ps s) r) (closeStrataA ps s)) ∧
+      ∀ p ∈ ps, ∀ a ∈ p.2, Sub (a.derive (closeStrataA ps s)) (closeStrataA ps s)
+  | [], _, _ => ⟨fun _ hp => (by simp at hp), fun _ hp => (by simp at hp)⟩
+  | (Rk, Ak) :: rest, s, ⟨hread, haread, _, hok⟩ => by
+    have ih := closeStrataA_model rest (closeSpec Rk (aggStep Ak s)) hok
+    have hlater : ∀ l ∈ Rk.flatMap (·.legs) ++ Ak.flatMap (·.jr.legs),
+        ofType (closeStrataA rest (closeSpec Rk (aggStep Ak s))) l.ft = ofType (closeSpec Rk (aggStep Ak s)) l.ft :=
+      fun l hl => ofType_closeStrataA rest _ fun p hp => hread l hl p hp
+    refine ⟨fun p hp r hr => ?_, fun p hp a ha => ?_⟩
+    · rcases List.mem_cons.mp hp with rfl | hp
+      · show Sub (Join.derive (closeStrataA rest (closeSpec Rk (aggStep Ak s))) r) _
+        rw [Join.derive_congr fun l hl => hlater l
+          (List.mem_append_left _ (List.mem_flatMap.mpr ⟨r, hr, hl⟩))]
+        intro x hx
+        exact sub_closeStrataA rest _ x ((close_least Rk _).2.1 x (mem_stepSpec.mpr (Or.inr ⟨r, hr, hx⟩)))
+      · exact ih.1 p hp r hr
+    · rcases List.mem_cons.mp hp with rfl | hp
+      · show Sub (a.derive (closeStrataA rest (closeSpec Rk (aggStep Ak s)))) _
+        have hsame : ∀ l ∈ a.jr.legs,
+            ofType (closeStrataA rest (closeSpec Rk (aggStep Ak s))) l.ft = ofType s l.ft := by
+          intro l hl
+          rw [hlater l (List.mem_append_right _ (List.mem_flatMap.mpr ⟨a, ha, hl⟩)),
+            ofType_closeSpec Rk _ fun r hr => (haread a ha l hl).1 r hr, aggStep, ofType_append]
+          have hn : ofType (Ak.flatMap (·.derive s)) l.ft = [] := List.eq_nil_iff_forall_not_mem.mpr fun v hv => by
+            obtain ⟨a', ha', hv⟩ := List.mem_flatMap.mp (mem_ofType.mp hv)
+            exact (haread a ha l hl).2 a' ha' (Agg.derive_head hv).symm
+          rw [hn, List.append_nil]
+        rw [Agg.derive_congr (Join.derive_congr hsame)]
+        intro x hx
+        exact sub_closeStrataA rest _ x ((close_least Rk _).1 x
+          (List.mem_append_right _ (List.mem_flatMap.mpr ⟨a, ha, hx⟩)))
+      · exact ih.2 p hp a ha
+
+/-- The strata of a schema whose rules and aggregates are stratified, as CSchema.lv sees them, are in order: each
+aggregate folds groups the strata below it closed. -/
+theorem strataA_ok {S : CSchema} (hs : Stratified S.lv) : StrataAOK (strataA S) :=
+  strataA_ok_map hs _ List.pairwise_lt_range
+
+/-- The model of a schema whose rules and aggregates are stratified holds the population, a round of the rules adds
+nothing to it, and it holds every aggregate's facts over it. -/
+theorem modelSpec_model {S : CSchema} (hs : Stratified S.lv) (P : List Fact) :
+    Sub P (modelSpec S P) ∧ Sub (stepSpec S.rules (modelSpec S P)) (modelSpec S P) ∧
+      ∀ a ∈ S.aggs, Sub (a.derive (modelSpec S P)) (modelSpec S P) := by
+  have hm := closeStrataA_model (strataA S) P (strataA_ok hs)
+  refine ⟨sub_modelSpec S P, fun x hx => ?_, fun a ha => ?_⟩
+  · rcases mem_stepSpec.mp hx with hx | ⟨r, hr, hx⟩
+    · exact hx
+    · obtain ⟨p, hp, hrp⟩ := rule_mem_strataA hr
+      exact hm.1 p hp r hrp x hx
+  · obtain ⟨p, hp, hap⟩ := agg_mem_strataA ha
+    exact hm.2 p hp a hap
 
 /-- createWSpec, where no rule derives a fact type a rule denies, computed with k rounds where they close the entered
 facts of the population and the input. -/
-theorem createWSpec_eq (S : CSchema) (hf : Join.DeniedFixed S.rules) (P I : List Fact) (k : Nat)
+theorem createWSpec_eq (S : CSchema) (ha : S.aggs = []) (hf : Join.DeniedFixed S.rules) (P I : List Fact) (k : Nat)
     (hk : (newSpec S.rules (closeN S.rules k (entered S.rules (P ++ I)))).isEmpty = true) :
     createWSpec S P I = let C := closeN S.rules k (entered S.rules (P ++ I))
       if validSpec S C then .q [popObj C, T] else .q [popObj P, F] := by
-  simp only [createWSpec, stratSpec_fixed hf, closeSpec_eq S.rules (entered S.rules (P ++ I)) k hk]
+  simp only [createWSpec, modelSpec_nil ha, CSchema.lv_nil ha, stratSpec_fixed hf,
+    closeSpec_eq S.rules (entered S.rules (P ++ I)) k hk]
 
 theorem commit_correct (S : CSchema) (hS : WF S) (C P : List Fact) (h : BinOn S.binFTs C) :
     evF (commitF S) (.q [popObj C, popObj P]) =
@@ -1182,9 +1541,93 @@ theorem commit_fits (S : CSchema) (C P : List Fact) (hR : VerdictsFit S C) :
   cases hu
   exact valid_fits S C hR
 
+theorem aggKeyF_noDedup (n : Nat) : (Agg.keyF n).usesDedup = false :=
+  JoinForm.listF_noDedup _ fun f hf => by
+    obtain ⟨i, _, rfl⟩ := List.mem_map.mp hf
+    rfl
+
+theorem placeF_noDedup (a : Agg.ARule) : (Agg.placeF a).usesDedup = false :=
+  JoinForm.listF_noDedup _ fun f hf => by
+    simp only [List.mem_append, List.mem_cons, List.mem_map] at hf
+    rcases hf with ⟨i, _, rfl⟩ | rfl | ⟨i, _, rfl⟩ <;> rfl
+
+theorem fold_noDedup (a : Agg.ARule) : a.fold.usesDedup = false := by
+  unfold Agg.ARule.fold
+  cases a.op <;> rfl
+
+/-- An aggregate applies no dedup: its rows are kept once by member, and its folds are the mu's own. -/
+theorem aggF_noDedup (a : Agg.ARule) : (Agg.aggF a).usesDedup = false := by
+  simp [Agg.aggF, Agg.factF, Agg.aRowsF, Agg.distF, Agg.keepF, Agg.valsF, Form.usesDedup, JoinForm.compileJR_noDedup,
+    aggKeyF_noDedup, placeF_noDedup, fold_noDedup]
+
+theorem aggStepF_noDedup (A : List Agg.ARule) : (aggStepF A).usesDedup = false := by
+  simp only [aggStepF, Form.usesDedup, Bool.or_eq_false_iff]
+  refine ⟨rfl, JoinForm.listF_noDedup _ fun f hf => ?_⟩
+  rcases List.mem_cons.mp hf with rfl | hf
+  · rfl
+  · obtain ⟨a, _, rfl⟩ := List.mem_map.mp hf
+    exact aggF_noDedup a
+
+/-- An aggregate stratum's step answers the population with each aggregate's facts over it, where each is well formed
+and its fold answers on each of its groups. -/
+theorem aggStepF_correct (A : List Agg.ARule) (P : List Fact) (hw : ∀ a ∈ A, a.WF) (ha : A.all (·.answers P) = true) :
+    evF (aggStepF A) (popObj P) = some (popObj (aggStep A P)) := by
+  have hm : ∀ A : List Agg.ARule, (∀ a ∈ A, a.WF) → A.all (·.answers P) = true →
+      (A.map Agg.aggF).mapM (fun f => evF f (popObj P)) = some (A.map fun a => .q ((a.derive P).map Fact.obj)) := by
+    intro A hw ha
+    induction A with
+    | nil => rfl
+    | cons a A ih =>
+      simp only [List.all_cons, Bool.and_eq_true] at ha
+      simp only [List.map_cons, List.mapM_cons, Agg.aggF_correct a P (hw a List.mem_cons_self) ha.1,
+        ih (fun b hb => hw b (List.mem_cons_of_mem _ hb)) ha.2]
+      rfl
+  have hc := prim_concat ((P.map Fact.obj) :: A.map fun a => (a.derive P).map Fact.obj)
+  simp only [List.map_cons, List.map_map, Function.comp_def] at hc
+  rw [aggStepF, evF_comp, evF_listF]
+  simp only [List.mapM_cons, hm A hw ha, evF_prim, prim_id]
+  simp only [popObj, Option.bind_eq_bind, Option.bind_some, Option.pure_def, Option.map_some, aggStep,
+    List.map_append, List.map_flatMap]
+  rw [evF_prim, hc, List.flatten_cons, List.flatMap_def]
+
 section mu
 variable {defs : Defs} {reg : Reg} (hd : CoreDefs defs)
 include hd
+
+/-- The mu runs a stratum as its aggregates' step and then its rules' closing, wherever its aggregates are well formed
+and their folds answer. -/
+theorem stratAV_den (p : List Join.JRule × List Agg.ARule) (s : List Fact) (hw : ∀ a ∈ p.2, a.WF)
+    (ha : p.2.all (·.answers s) = true) :
+    Den defs reg (stratAV p) (popObj s).toV = some (popObj (closeSpec p.1 (aggStep p.2 s))).toV := by
+  obtain ⟨Rk, Ak⟩ := p
+  cases Ak with
+  | nil =>
+    simp only [stratAV, List.isEmpty_nil, ↓reduceIte, aggStep_nil]
+    exact closeV_den hd Rk _ s (close_closed Rk s)
+  | cons a A =>
+    have hb := hd.base
+    simp only [stratAV, List.isEmpty_cons, Bool.false_eq_true, ↓reduceIte]
+    rw [Den_comp defs reg hb.comp, compL, compL, compL]
+    simp only [Option.bind_eq_bind, Option.bind_some]
+    rw [bridge_pure hd _ (aggStepF_noDedup _) _ _ (aggStepF_correct _ s hw ha), Option.bind_some]
+    exact closeV_den hd Rk _ _ (close_closed Rk _)
+
+/-- The mu closes the strata with their aggregates in order as closeStrataA does, wherever each aggregate is well
+formed and its fold answers on each group of what its stratum reads. -/
+theorem closeStrataAV_den : ∀ (ps : List (List Join.JRule × List Agg.ARule)) (s : List Fact),
+    (∀ p ∈ ps, ∀ a ∈ p.2, a.WF) → answersA ps s = true →
+    Den defs reg (closeStrataAV ps) (popObj s).toV = some (popObj (closeStrataA ps s)).toV
+  | [], s, _, _ => Den_id' hd (popObj s)
+  | [(Rk, Ak)], s, hw, ha => by
+    simp only [answersA, Bool.and_eq_true] at ha
+    exact stratAV_den hd (Rk, Ak) s (hw _ List.mem_cons_self) ha.1
+  | (Rk, Ak) :: q :: rest, s, hw, ha => by
+    have hb := hd.base
+    rw [answersA, Bool.and_eq_true] at ha
+    rw [closeStrataAV, Den_comp defs reg hb.comp, compL, compL, compL]
+    simp only [Option.bind_eq_bind, Option.bind_some]
+    rw [stratAV_den hd (Rk, Ak) s (hw _ List.mem_cons_self) ha.1, Option.bind_some]
+    exact closeStrataAV_den (q :: rest) _ (fun p hp => hw p (List.mem_cons_of_mem _ hp)) ha.2
 
 /-- The mu closes the strata in order as closeStrata does. -/
 theorem closeStrataV_den : ∀ (Rs : List (List Join.JRule)) (s : List Fact),
@@ -1200,30 +1643,32 @@ theorem closeStrataV_den : ∀ (Rs : List (List Join.JRule)) (s : List Fact),
 
 /-- Theorem 1, closing, under the mu: lambda's evaluator, running create with WHILE in place of a fixed number of
 rounds in each stratum, commits the stratified model where it validates and leaves the population as it was
-otherwise, wherever theta:dedup answers as the core's dedup does and each fact type a uniqueness constraint spans holds
-fewer than 2^63 - 1 facts of the stratified model (VerdictsFit; verdictsFit_strat). -/
+otherwise, wherever theta:dedup answers as the core's dedup does, each fact type a uniqueness constraint spans holds
+fewer than 2^63 - 1 facts of the model (VerdictsFit; verdictsFit_strat), and each aggregate's fold answers on each of
+its groups (answersSpec), as a fold with no aggregate always does (answersSpec_nil). -/
 theorem createW_mu (hdd : DedupSpec defs reg) (S : CSchema) (hS : WF S) (P I : List Fact)
-    (h : BinOn S.binFTs (P ++ I)) (hR : VerdictsFit S (stratSpec S.rules (entered S.rules (P ++ I)))) :
+    (h : BinOn S.binFTs (P ++ I)) (hR : VerdictsFit S (modelSpec S (entered S.lv (P ++ I))))
+    (hA : answersSpec S (entered S.lv (P ++ I)) = true) :
     Den defs reg (createWV S) (Obj.q [popObj P, popObj I]).toV = some (createWSpec S P I).toV := by
   have hb := hd.base
-  have hC := closeStrataV_den (reg := reg) hd (strata S.rules) (entered S.rules (P ++ I))
+  have hC := closeStrataAV_den (reg := reg) hd (strataA S) (entered S.lv (P ++ I))
+    (fun p hp a ha => (hS.2.2 a ((mem_strataA hp).2 a ha)).1) hA
   rw [createWV, Den_comp defs reg hb.comp, compL, compL, compL]
   simp only [Option.bind_eq_bind, Option.bind_some]
   rw [Den_cons reg hb]
   simp only [List.mapM_cons, List.mapM_nil, Option.bind_eq_bind]
   rw [Den_comp defs reg hb.comp, compL, compL, compL]
   simp only [Option.bind_eq_bind, Option.bind_some]
-  rw [bridge_pure hd _ rfl _ _ (inF_correct S.rules P I)]
+  rw [bridge_pure hd _ rfl _ _ (inF_correct S.lv P I)]
   simp only [Option.pure_def, Option.bind_some]
   rw [hC, bridge_pure hd (.sel 1) rfl _ (popObj P) (by rw [evF_sel]; rfl)]
   simp only [Option.bind_some, Option.map_some]
-  have hq : V.q #[(popObj (stratSpec S.rules (entered S.rules (P ++ I)))).toV, (popObj P).toV] =
-      (Obj.q [popObj (stratSpec S.rules (entered S.rules (P ++ I))), popObj P]).toV := by simp [Obj.toV, Obj.toVL]
-  rw [show closeStrata (strata S.rules) (entered S.rules (P ++ I)) =
-    stratSpec S.rules (entered S.rules (P ++ I)) from rfl, hq,
+  have hq : V.q #[(popObj (modelSpec S (entered S.lv (P ++ I)))).toV, (popObj P).toV] =
+      (Obj.q [popObj (modelSpec S (entered S.lv (P ++ I))), popObj P]).toV := by simp [Obj.toV, Obj.toVL]
+  rw [show closeStrataA (strataA S) (entered S.lv (P ++ I)) = modelSpec S (entered S.lv (P ++ I)) from rfl, hq,
     bridge hd (commitF S) (fun _ => hdd) _ _ (commit_fits S _ P hR)
-      (commit_correct S hS (stratSpec S.rules (entered S.rules (P ++ I))) P
-        (stratSpec_binOn S.rules hS.2 _ (binOn_entered S.rules h)))]
+      (commit_correct S hS (modelSpec S (entered S.lv (P ++ I))) P
+        (modelSpec_binOn hS.2.1 hS.2.2 _ (binOn_entered S.lv h)))]
   rfl
 
 end mu

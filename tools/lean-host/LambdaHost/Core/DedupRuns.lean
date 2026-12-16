@@ -14,10 +14,10 @@ refuses as past MAX: theta:iota answers nothing (Den_iota_over), so theta:dedup 
 members or more (Den_dedup_over), where the core's dedup answers dedupL. not_dedup_unbounded states it for every table
 meeting DedupDefs. The bound is exact: below it every count the pipeline makes stays at or under MAX.
 
-dedupTable is coreTable with theta:dedup and the definitions of lambda/base it calls, lt among them; it meets DedupDefs
+dedupTable is coreTable, which holds theta:dedup and the definitions of lambda/base it calls; it meets DedupDefs
 (dedupTable_defs), so dedup_lambda holds of lambda/base's definitions as written, and so do createW_lambda and
 compileUCr_lambda, which are Core.Close's createW_mu and Bridge's compileUCr_mu with dedupSpec: the app's create,
-closing, where each fact type a uniqueness constraint spans holds fewer than 2^63 - 1 facts of the closed population
+closing, where each fact type a uniqueness constraint spans holds fewer than 2^63 - 1 facts of the stratified model
 (VerdictsFit), and the verdict over a relation of fewer than 2^63 - 1 facts, each holding every key role.
 -/
 
@@ -815,31 +815,16 @@ theorem dedupSpec {defs : Defs} {reg : Reg} (hd : DedupDefs defs) : DedupSpec de
 
 /-! ## A table with theta:dedup -/
 
-/-- coreTable, whose lambda/base definitions (CONS, CONST, theta:append_phi, theta:keep_eq, theta:filter_eq,
-theta:member, theta:flatten) theta:dedup also calls, with the 26 further definitions of lambda/base it needs
-(theta:dedup itself, lt, and theta:iota through theta:dedup_sorted), each as lambda/base writes it, read by DEFS_OF, and
-nothing more. Every other name it calls (le, ge, +, -, trans, tlr, atom, implode, chars, WHILE and the core's
-primitives) is the mu's own, which lambda/base does not redefine. It meets DedupDefs (dedupTable_defs), so Den_dedup and
-DedupSpec (dedupSpec) hold of it. -/
-def dedupTable : Defs :=
-  coreTable |>.insert "lt" L.lt |>.insert "theta:iota" L.«theta:iota» |>.insert "theta:last" L.«theta:last»
-    |>.insert "theta:push" L.«theta:push» |>.insert "theta:push_close" L.«theta:push_close»
-    |>.insert "theta:pushed" L.«theta:pushed» |>.insert "theta:drop" L.«theta:drop»
-    |>.insert "rmap:merge" L.«rmap:merge» |>.insert "rmap:mg_more" L.«rmap:mg_more»
-    |>.insert "rmap:mg_step" L.«rmap:mg_step» |>.insert "rmap:mg_end" L.«rmap:mg_end»
-    |>.insert "rmap:msort" L.«rmap:msort» |>.insert "rmap:mpass" L.«rmap:mpass»
-    |>.insert "rmap:mp_more" L.«rmap:mp_more» |>.insert "rmap:mp_step" L.«rmap:mp_step»
-    |>.insert "rmap:mp_end" L.«rmap:mp_end» |>.insert "rmap:runs" L.«rmap:runs»
-    |>.insert "rmap:rv_flags" L.«rmap:rv_flags» |>.insert "rmap:rv_starts" L.«rmap:rv_starts»
-    |>.insert "rmap:rv_cut" L.«rmap:rv_cut» |>.insert "rmap:rv_run" L.«rmap:rv_run»
-    |>.insert "rmap:vtext" L.«rmap:vtext» |>.insert "system:isnum" L.«system:isnum»
-    |>.insert "theta:dedup" L.«theta:dedup» |>.insert "theta:dedup_fold" L.«theta:dedup_fold»
-    |>.insert "theta:dedup_sorted" L.«theta:dedup_sorted»
+/-- The runner's table: coreTable (Core.Tables), every lambda definition the core names as lambda writes it, theta:dedup
+and the 26 definitions of lambda/base it calls among them (lt, and theta:iota through theta:dedup_sorted). Every other
+name they call (le, ge, +, -, trans, tlr, atom, implode, chars, WHILE and the core's primitives) is the mu's own, which
+lambda does not redefine. It meets DedupDefs (dedupTable_defs), so Den_dedup and DedupSpec (dedupSpec) hold of it. -/
+def dedupTable : Defs := coreTable
 
 theorem dedupTable_defs : DedupDefs dedupTable := by
   refine ⟨⟨⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
-    ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
-    ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
+    ?_, ?_, fun p _ x w h => den_le_Den coreTable _ givenFuel (givenV p) x w h⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
+    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
     (simp only [dedupTable, coreTable, Std.HashMap.getElem?_insert, Std.HashMap.getElem?_empty]; rfl)
 
 /-- theta:dedup's meaning under lambda's own mu (Den, the limit of the mu's approximations, with no fuel bound; not
@@ -850,12 +835,12 @@ theorem dedup_lambda (reg : Reg) (xs : List Obj) (hn : xs.length < 2 ^ 63 - 1) :
   Den_dedup dedupTable_defs xs hn
 
 /-- The app's create, closing: its meaning under lambda's own mu (Den, with no fuel bound) over dedupTable, where
-each fact type a uniqueness constraint spans holds fewer than 2^63 - 1 facts of the stratified model of the entered
-facts (createW_mu with dedupSpec). -/
+each fact type a uniqueness constraint spans holds fewer than 2^63 - 1 facts of the model of the entered facts and each
+aggregate's fold answers on each of its groups (createW_mu with dedupSpec). -/
 theorem createW_lambda (reg : Reg) (S : CSchema) (hS : WF S) (P I : List Fact) (h : BinOn S.binFTs (P ++ I))
-    (hR : VerdictsFit S (stratSpec S.rules (entered S.rules (P ++ I)))) :
+    (hR : VerdictsFit S (modelSpec S (entered S.lv (P ++ I)))) (hA : answersSpec S (entered S.lv (P ++ I)) = true) :
     Den dedupTable reg (createWV S) (Obj.q [popObj P, popObj I]).toV = some (createWSpec S P I).toV :=
-  createW_mu dedupTable_defs.toCoreDefs (dedupSpec dedupTable_defs) S hS P I h hR
+  createW_mu dedupTable_defs.toCoreDefs (dedupSpec dedupTable_defs) S hS P I h hR hA
 
 /-- The verdict over a relation, its meaning under lambda's own mu (Den, with no fuel bound) over dedupTable, for a
 relation of fewer than 2^63 - 1 facts whose facts hold every key role (compileUCr_mu with dedupSpec). -/

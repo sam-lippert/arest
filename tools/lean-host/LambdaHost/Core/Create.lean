@@ -1,5 +1,6 @@
 import LambdaHost.Core.JoinForm
 import LambdaHost.Core.UCv
+import LambdaHost.Core.Aggregate
 /-
 THE COMMAND, COMPILED: THEOREM 1 OF THE PAPER OVER THE CORE'S FORMS. create takes ⟨P, I⟩, the population and the input
 facts, resolves P' = P ++ I, derives n rounds of the schema's rules over it (each round the population followed by every
@@ -48,7 +49,8 @@ whose answers are the bindings that offend it (Definition 6's violations), its c
 literal relations, the facts it states itself, which its tests read beside the population: constants entering as literal
 relations, as a value constraint's possible values do; and its external uniqueness constraints, each a join whose rows
 are an entity and the values it is joined to, of which no two rows of different entities hold the same values
-(Halpin's external uniqueness over the roles of fact types joined on the role none of them spans). -/
+(Halpin's external uniqueness over the roles of fact types joined on the role none of them spans); and its aggregates,
+each deriving a fact for each group of a join's rows, a count or a sum of the group's values (Core.Aggregate). -/
 structure CSchema where
   ucs : List (String × List Nat)
   mcs : List (List (String × Nat) × String × Nat)
@@ -56,6 +58,13 @@ structure CSchema where
   tests : List Join.JRule := []
   lits : List Fact := []
   xucs : List Join.JRule := []
+  aggs : List Agg.ARule := []
+
+/-- The schema's rules as its levels see them: its join rules, and each aggregate as a rule whose legs are all denied
+(Agg.ARule.stand), so that an aggregate's head stands above every fact type it reads. -/
+def CSchema.lv (S : CSchema) : List Join.JRule := S.rules ++ S.aggs.map Agg.ARule.stand
+
+theorem CSchema.lv_nil {S : CSchema} (h : S.aggs = []) : S.lv = S.rules := by simp [CSchema.lv, h]
 
 /-- Every fact of a fact type in B has two values; a fact of any other type has as many as it has. -/
 def BinOn (B : List String) (P : List Fact) : Prop := ∀ f ∈ P, f.1 ∈ B → f.2.length = 2
@@ -72,18 +81,27 @@ def RulesOn (B : List String) (R : List Join.JRule) : Prop := ∀ r ∈ R, r.hea
 theorem rulesOn_append {B B' : List String} {R : List Join.JRule} (h : RulesOn B R) (h' : RulesOn B' R) :
     RulesOn (B ++ B') R := fun r hr hb => (List.mem_append.mp hb).elim (h r hr) (h' r hr)
 
-/-- Every position a mandatory constraint constrains or covers is one of a binary fact type's two, and every rule that
-derives facts of a fact type a mandatory constraint is over derives pairs (RulesOn). -/
-def WF (S : CSchema) : Prop :=
-  (∀ m ∈ S.mcs, (∀ fp ∈ m.1, fp.2 < 2) ∧ m.2.2 < 2) ∧ RulesOn S.binFTs S.rules
+/-- Aggregates each well formed (Agg.ARule.WF), each of which derives pairs where it derives facts of a fact type of
+B. -/
+def AggsOn (B : List String) (A : List Agg.ARule) : Prop := ∀ a ∈ A, a.WF ∧ (a.head ∈ B → a.nkey = 1)
 
-/-- Every rule, membership test and external uniqueness lists its said legs first (Join.saidFirst), the order a
-schema population's joins are read in, and every test's said legs bind each variable its consequent or a comparison
-reads, so the bindings it answers are Definition 6's violations (Core.Families: mem_denialViol). -/
+theorem aggsOn_append {B B' : List String} {A : List Agg.ARule} (h : AggsOn B A) (h' : AggsOn B' A) :
+    AggsOn (B ++ B') A := fun a ha => ⟨(h a ha).1, fun hb => (List.mem_append.mp hb).elim (h a ha).2 (h' a ha).2⟩
+
+/-- Every position a mandatory constraint constrains or covers is one of a binary fact type's two, and every rule and
+aggregate that derives facts of a fact type a mandatory constraint is over derives pairs (RulesOn, AggsOn). -/
+def WF (S : CSchema) : Prop :=
+  (∀ m ∈ S.mcs, (∀ fp ∈ m.1, fp.2 < 2) ∧ m.2.2 < 2) ∧ RulesOn S.binFTs S.rules ∧ AggsOn S.binFTs S.aggs
+
+/-- Every rule, membership test, external uniqueness and aggregate lists its said legs first (Join.saidFirst), the
+order a schema population's joins are read in, every test's said legs bind each variable its consequent or a comparison
+reads, so the bindings it answers are Definition 6's violations (Core.Families: mem_denialViol), and each aggregate's
+join is named by the fact type the aggregate derives, which is what its description names it by. -/
 def JoinsWF (S : CSchema) : Prop :=
   (∀ r ∈ S.rules, Join.saidFirst r.legs = r.legs) ∧
     (∀ q ∈ S.tests, Join.saidFirst q.legs = q.legs ∧ Join.Safe { q with legs := q.legs.filter (!·.neg) }) ∧
-      ∀ x ∈ S.xucs, Join.saidFirst x.legs = x.legs
+      (∀ x ∈ S.xucs, Join.saidFirst x.legs = x.legs) ∧
+        ∀ a ∈ S.aggs, Join.saidFirst a.jr.legs = a.jr.legs ∧ a.jr.head = a.head
 
 /-! ## The specification -/
 
@@ -453,7 +471,7 @@ theorem prep_correct (R : List Join.JRule) (n : Nat) (P I : List Fact) :
 leaves the population as it was. -/
 theorem create_correct (S : CSchema) (hS : WF S) (n : Nat) (P I : List Fact) (h : BinOn S.binFTs (P ++ I)) :
     evF (createF S n) (.q [popObj P, popObj I]) = some (createSpec S n P I) := by
-  have hP'' := iter_binOn S.rules hS.2 n (P ++ I) h
+  have hP'' := iter_binOn S.rules hS.2.1 n (P ++ I) h
   rw [createF, evF_comp, prep_correct S.rules n P I, Option.bind_some, createSpec]
   by_cases hv : validSpec S (iterSpec S.rules n (P ++ I)) = true
   · rw [evF_cond_T]

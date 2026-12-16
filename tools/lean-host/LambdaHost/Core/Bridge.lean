@@ -35,23 +35,8 @@ fewer than 2^63 - 1 facts, each holding every key role (compileUCr_mu). DedupRun
 createW_lambda and compileUCr_lambda are createW_mu and compileUCr_mu over it.
 -/
 
-DEFS_OF("../../../../lambda/base", "theta:append_phi", "theta:keep_eq", "theta:filter_eq", "theta:member",
-  "theta:flatten");
-
 namespace Core
 open Mu Algebra
-
-mutual
-/-- An object as the hosts' value. -/
-def Obj.toV : Obj → V
-  | .a s => .s s
-  | .n k => .n k
-  | .q xs => .q (Obj.toVL xs).toArray
-/-- A list of objects as values. -/
-def Obj.toVL : List Obj → List V
-  | [] => []
-  | x :: xs => x.toV :: Obj.toVL xs
-end
 
 theorem toVL_eq : ∀ xs : List Obj, Obj.toVL xs = xs.map Obj.toV
   | [] => rfl
@@ -82,9 +67,19 @@ theorem veqL_toVL : ∀ xs ys : List Obj, veqL (Obj.toVL xs) (Obj.toVL ys) = Obj
   | _ :: _, [] => rfl
 end
 
+/-- A primitive as the mu's value: its lambda name, or for value:text_add the composition it names (givenV). -/
+def primV : String → V
+  | "value:text_add" => givenV "value:text_add"
+  | p => .s (primName p)
+
+theorem primV_of {p : String} (h : p ≠ "value:text_add") : primV p = .s (primName p) := by
+  unfold primV; split
+  · contradiction
+  · rfl
+
 /-- A form as the lambda object Form.lambda writes. -/
 def Form.toV : Form → V
-  | .prim p => .s (primName p)
+  | .prim p => primV p
   | .sel k => .n k
   | .const c => .q #[.s "CONST", c.toV]
   | .comp f g => .q #[.s "COMP", f.toV, g.toV]
@@ -94,6 +89,7 @@ def Form.toV : Form → V
       .q #[.s "ALPHA", .q #[.s "COND", p.toV, .q #[.s "CONS", .s "id"], .q #[.s "CONST", .q #[]]]]]
   | .cond p f g => .q #[.s "COND", p.toV, f.toV, g.toV]
   | .iter n f => if n < 2 ^ 63 then iterLoop n f.toV else iterV n f.toV
+  | .insert f => .q #[.s "INSERT", f.toV]
 where
   /-- n compositions of a form, the n-th outermost. -/
   iterV : Nat → V → V
@@ -133,6 +129,9 @@ structure CoreDefs (defs : Defs) : Prop where
   filter_eq : defs["theta:filter_eq"]? = some L.«theta:filter_eq»
   member : defs["theta:member"]? = some L.«theta:member»
   flatten : defs["theta:flatten"]? = some L.«theta:flatten»
+  /-- each definition the core leaves to the mu answers what its run over coreTable answers -/
+  given : ∀ p, givenNames.contains p = true → ∀ x w,
+    den coreTable (fun _ => none) givenFuel (givenV p) x = some w → Den defs (fun _ => none) (givenV p) x = some w
 
 /-- theta:dedup answers the core's dedup, a member once where it last stands, on every list of fewer
 than 2^63 - 1 members, the lists whose length plus one, theta:iota's last count, the mu can hold. Unbounded it
@@ -153,6 +152,7 @@ def Fits : Form → Obj → Prop
   | .filter p, x => ∀ xs, x = .q xs → ∀ y ∈ xs, Fits p y
   | .cond p f g, x => Fits p x ∧ (evF p x = some T → Fits f x) ∧ (evF p x = some F → Fits g x)
   | .iter n f, x => ∀ k < n, ∀ u, evF (.iter k f) x = some u → Fits f u
+  | .insert f, _ => ∀ y, Fits f y
 
 /-- Whether a form applies dedup anywhere. -/
 def Form.usesDedup : Form → Bool
@@ -165,6 +165,7 @@ def Form.usesDedup : Form → Bool
   | .filter p => p.usesDedup
   | .cond p f g => p.usesDedup || f.usesDedup || g.usesDedup
   | .iter _ f => f.usesDedup
+  | .insert f => f.usesDedup
 
 section prims
 variable {defs : Defs} {reg : Reg}
@@ -388,11 +389,28 @@ theorem Den_concat (ls : List (List Obj)) :
   simp only [toV_q, List.map_map, Function.comp_def, toV_q, List.map_flatten]
   exact this
 
+/-- A definition the core leaves to the mu answers under the mu what the core's run of it answers. -/
+theorem den_given (p : String) (hg : givenNames.contains p = true) (x v : Obj) (h : givenPrim p x = some v) :
+    Den defs reg (givenV p) x.toV = some v.toV := by
+  simp only [givenPrim] at h
+  cases hw : den coreTable (fun _ => none) givenFuel (givenV p) x.toV with
+  | none => rw [hw] at h; cases h
+  | some w =>
+    rw [hw, Option.bind_some] at h
+    rw [Obj.toV_ofV? h]
+    exact Den_reg defs reg (hd.given p hg _ w hw)
+
 /-- Each primitive the core names answers under the mu, through lambda/base where it is lambda's, as the core's
 primitive does. -/
 theorem bridge_prim (p : String) (hdd : p = "dedup" → DedupSpec defs reg) (x v : Obj) (hfit : Fits (.prim p) x)
     (h : prim p x = some v) :
-    Den defs reg (.s (primName p)) x.toV = some v.toV := by
+    Den defs reg (primV p) x.toV = some v.toV := by
+  by_cases hq : p = "value:text_add"
+  · subst hq
+    have hp : prim "value:text_add" x = givenPrim "value:text_add" x := by
+      cases x <;> simp [prim, givenNames]
+    exact den_given hd "value:text_add" (by decide) x v (hp ▸ h)
+  rw [primV_of hq]
   unfold prim at h
   split at h
   · injection h with h; subst h; exact Den_tl hd _ _
@@ -429,7 +447,18 @@ theorem bridge_prim (p : String) (hdd : p = "dedup" → DedupSpec defs reg) (x v
     · injection h with h; subst h; exact Den_times_n hd _ _ (by assumption)
     · cases h
   · injection h with h; subst h; exact Den_chars_obj hd _
-  · cases h
+  · split at h
+    · rename_i hg
+      have hp : primName p = p := by
+        unfold primName
+        split <;> first | rfl | simp [givenNames] at hg
+      have hv : givenV p = .s p := by
+        unfold givenV; split
+        · exact absurd rfl hq
+        · rfl
+      rw [hp, ← hv]
+      exact den_given hd p hg x v h
+    · cases h
 
 omit hd in
 theorem mapM_length {α β : Type} (g : α → Option β) : ∀ (xs : List α) (bs : List β), xs.mapM g = some bs →
@@ -559,6 +588,24 @@ theorem Den_iterLoop (fv : V) (f : Form) (n : Nat) (hn : n < 2 ^ 63)
       rw [show (Obj.n i).toV = V.n i from rfl] at hstep
       rw [hstep, Option.bind_some]
       exact hrest
+
+omit hd in
+/-- Insert under the mu folds from the right as the core's insert does, wherever each application of its form does. -/
+theorem insO_den (g : Obj → Option Obj) (fv : V) (hg : ∀ y w, g y = some w → Den defs reg fv y.toV = some w.toV) :
+    ∀ (xs : List Obj) (v : Obj), insO g xs = some v → insL (Den defs reg) fv (xs.map Obj.toV) = some v.toV
+  | [], v, h => by simp [insO] at h
+  | [x], v, h => by simp only [insO, Option.some.injEq] at h; subst h; rfl
+  | x :: y :: l, v, h => by
+    simp only [insO] at h
+    cases hy : insO g (y :: l) with
+    | none => rw [hy] at h; cases h
+    | some acc =>
+      rw [hy, Option.bind_some] at h
+      have ih := insO_den g fv hg (y :: l) acc hy
+      simp only [List.map_cons] at ih ⊢
+      rw [insL, ih, Option.bind_some]
+      have := hg _ _ h
+      simpa [Obj.toV, Obj.toVL] using this
 
 /-- The mu answers every form the core compiles as evF does: the core's theorems are theorems about lambda. A form
 that applies dedup needs DedupSpec and a run that applies it only to lists of fewer than 2^63 - 1 members (Fits); bridge_pure is the
@@ -756,6 +803,16 @@ theorem bridge : ∀ (f : Form), (f.usesDedup → DedupSpec defs reg) → ∀ (x
         have ihn' := ihn u v hfu h
         rw [Form.toV.iterV, Den_comp2 hd.base, ih hf' x u hfx hf, Option.bind_some]
         exact ihn'
+  | insert f ih =>
+    intro hdd x v hfit h
+    have hf' : f.usesDedup → DedupSpec defs reg := fun u => hdd (by simp [Form.usesDedup, u])
+    cases x with
+    | q xs =>
+      simp only [Form.toV, toV_q]
+      rw [show V.q #[V.s "INSERT", f.toV] = form "INSERT" [f.toV] from rfl, Den_insert defs reg hd.insert]
+      exact insO_den (evF f) f.toV (fun y w hy => ih hf' y w (hfit y) hy) xs v (by simpa only [evF] using h)
+    | a _ => cases h
+    | n _ => cases h
 
 omit hd in
 /-- A form that applies no dedup fits every input. -/
@@ -789,6 +846,9 @@ theorem fits_pure : ∀ (f : Form), f.usesDedup = false → ∀ x, Fits f x := b
   | iter n f ih =>
     intro hu x k _ u _
     exact ih (by simpa [Form.usesDedup] using hu) u
+  | insert f ih =>
+    intro hu _ y
+    exact ih (by simpa [Form.usesDedup] using hu) y
 
 /-- bridge for a form that applies no dedup: no hypothesis on theta:dedup or on the run. -/
 theorem bridge_pure (f : Form) (hu : f.usesDedup = false) (x v : Obj) (h : evF f x = some v) :
@@ -1096,19 +1156,13 @@ theorem compileUCr_mu (hdd : DedupSpec defs reg) (P : List Fact) (ft : String) (
 
 end mu
 
-/-- A table holding the lambda/base definitions the core's dedup-free forms name, as the runner's holds them among the
-others. It meets CoreDefs (coreTable_defs), so the theorems that need no more (compileUC_mu, incUC_mu) are not vacuous;
-it holds no theta:dedup, so DedupSpec fails over it for any reg that supplies none, and create, whose validation applies
-dedup, is stated over DedupRuns's dedupTable, which adds theta:dedup and what it calls. -/
-def coreTable : Defs :=
-  (({} : Defs).insert "CONS" L.CONS |>.insert "CONST" L.CONST
-    |>.insert "theta:append_phi" L.«theta:append_phi» |>.insert "theta:keep_eq" L.«theta:keep_eq»
-    |>.insert "theta:filter_eq" L.«theta:filter_eq» |>.insert "theta:member" L.«theta:member»
-    |>.insert "theta:flatten" L.«theta:flatten»)
-
+/-- coreTable (Core.Tables) meets CoreDefs: the lambda definitions the core's forms name are there as lambda writes
+them, the mu's own primitives and forms are left to the mu, and each definition the core leaves to the mu answers what
+its run over coreTable answers, as the limit keeps every answer a run gives (den_le_Den). So the theorems that need no
+more (compileUC_mu, incUC_mu) are not vacuous. -/
 theorem coreTable_defs : CoreDefs coreTable := by
   refine ⟨⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
-    ?_, ?_⟩ <;>
+    ?_, ?_, fun p _ x w h => den_le_Den coreTable _ givenFuel (givenV p) x w h⟩ <;>
     (simp only [coreTable, Std.HashMap.getElem?_insert, Std.HashMap.getElem?_empty]; rfl)
 
 end Core

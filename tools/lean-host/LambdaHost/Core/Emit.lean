@@ -35,6 +35,7 @@ def primName : String → String
 
 /-- A form as lambda. -/
 def Form.lambda : Form → String
+  | .prim "value:text_add" => "S(A(\"COMP\"), A(\"value:text\"), A(\"value:add\"))"
   | .prim p => s!"A({quote (primName p)})"
   | .sel k => s!"N({k})"
   | .const c => s!"K({c.lambda})"
@@ -50,6 +51,7 @@ def Form.lambda : Form → String
         s!"S(A(\"CONS\"), S(A(\"COMP\"), A(\"+\"), S(A(\"CONS\"), N(1), K(N(1)))), S(A(\"COMP\"), {f.lambda}, N(2)))), " ++
         "S(A(\"CONS\"), K(N(0)), A(\"id\"))))"
     else iterText n f.lambda
+  | .insert f => s!"S(A(\"INSERT\"), {f.lambda})"
 where
   /-- n compositions of a form's text, the n-th outermost: an iteration whose count the mu's numbers cannot hold. -/
   iterText : Nat → String → String

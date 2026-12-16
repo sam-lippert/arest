@@ -469,27 +469,27 @@ theorem status_congr (N : Machine) {M P : List Fact} (h : ∀ ft ∈ machFTs N, 
   rw [ofMachine_congr N hr, initialOf_congr N hr]
   simp only [second, h N.current List.mem_cons_self]
 
-/-- Where no rule derives a fact type the machine is read from and the input holds none, the stratified model of the
+/-- Where no rule or aggregate derives a fact type the machine is read from and the input holds none, the model of the
 entered facts holds the facts of those fact types the population holds. -/
-theorem machine_close (S : CSchema) (N : Machine) (P I : List Fact) (hr : ∀ r ∈ S.rules, r.head ∉ machFTs N)
+theorem machine_close (S : CSchema) (N : Machine) (P I : List Fact) (hr : ∀ r ∈ S.lv, r.head ∉ machFTs N)
     (hI : ∀ f ∈ I, f.1 ∉ machFTs N) :
-    ∀ ft ∈ machFTs N, ofType (stratSpec S.rules (entered S.rules (P ++ I))) ft = ofType P ft := by
+    ∀ ft ∈ machFTs N, ofType (modelSpec S (entered S.lv (P ++ I))) ft = ofType P ft := by
   intro ft hft
-  rw [ofType_stratSpec S.rules _ (fun r hr' he => hr r hr' (he ▸ hft)),
-    ofType_entered S.rules _ ft (fun r hr' he => hr r hr' (he ▸ hft)), ofType_append]
+  rw [ofType_modelSpec S _ (fun r hr' he => hr r hr' (he ▸ hft)),
+    ofType_entered S.lv _ ft (fun r hr' he => hr r hr' (he ▸ hft)), ofType_append]
   have hI' : ofType I ft = [] := by
     simp only [ofType, List.map_eq_nil_iff, List.filter_eq_nil_iff, beq_iff_eq]
     intro f hf hfe
     exact hI f hf (hfe ▸ hft)
   rw [hI', List.append_nil]
 
-/-- Where no rule derives a fact type the machine is read from and the input holds none, the app's create moves no
-status: the population it commits from a population and an input reads the same transitions and every entity's status as
-the population did. -/
+/-- Where no rule or aggregate derives a fact type the machine is read from and the input holds none, the app's create
+moves no status: the population it commits from a population and an input reads the same transitions and every entity's
+status as the population did. -/
 theorem commit_keeps_machine (S : CSchema) (N : Machine) (du : Bool) (P I : List Fact)
-    (hr : ∀ r ∈ S.rules, r.head ∉ machFTs N) (hI : ∀ f ∈ I, f.1 ∉ machFTs N) :
-    admSchema N du (stratSpec S.rules (entered S.rules (P ++ I))) = admSchema N du P ∧
-      ∀ e, (admPop N (stratSpec S.rules (entered S.rules (P ++ I)))).status e = (admPop N P).status e :=
+    (hr : ∀ r ∈ S.lv, r.head ∉ machFTs N) (hI : ∀ f ∈ I, f.1 ∉ machFTs N) :
+    admSchema N du (modelSpec S (entered S.lv (P ++ I))) = admSchema N du P ∧
+      ∀ e, (admPop N (modelSpec S (entered S.lv (P ++ I)))).status e = (admPop N P).status e :=
   have h := machine_close S N P I hr hI
   ⟨admSchema_congr N du fun ft hft => h ft (List.mem_cons_of_mem _ hft), status_congr N h⟩
 
@@ -502,24 +502,25 @@ theorem second_append_of_some {P X : List Fact} {ft x y : String} (h : second P 
   | none => simp [hf] at h
   | some r => simpa [hf] using h
 
-/-- The app's create keeps every status the population stores, one for each entity, where no rule derives the status
-fact type, as none does in the metamodel, whose machine moves it: the entered facts keep the population's facts of that
-fact type in its order, the strata closed in order only add facts after them (stratSpec_adds), and the machine reads an
+/-- The app's create keeps every status the population stores, one for each entity, where no rule or aggregate derives
+the status fact type, as none does in the metamodel, whose machine moves it: the entered facts keep the population's
+facts of that fact type in its order, the strata closed in order only add facts after them (modelSpec_appends), and the
+machine reads an
 entity's status off the first status fact the population stores for it, so whatever the input asserts, another status
 for the entity included, the entity keeps the status it stores. An entity that stores none takes a status the input
 asserts for it: the engine takes no POST or PUT of the stored status, a fact type the metamodel marks derived and stored
 (main:owned_write, main:owned_refusal), and the app's create refuses an input only where what it commits does not
 validate. -/
 theorem stored_status_kept (S : CSchema) (N : Machine) (P I : List Fact) {e s : String}
-    (hr : ∀ r ∈ S.rules, r.head ≠ N.current)
+    (hr : ∀ r ∈ S.lv, r.head ≠ N.current)
     (hu : (ucSpec P N.current [0]).isEmpty = true) (hb : Binary P N.current) (h : [e, s] ∈ ofType P N.current) :
-    (admPop N (stratSpec S.rules (entered S.rules (P ++ I)))).status e = some s := by
-  obtain ⟨B, hB, -⟩ := stratSpec_adds S.rules (entered S.rules (P ++ I))
-  have hs : second (entered S.rules P) N.current e = some s := by
+    (admPop N (modelSpec S (entered S.lv (P ++ I)))).status e = some s := by
+  obtain ⟨B, hB, -⟩ := modelSpec_appends S (entered S.lv (P ++ I))
+  have hs : second (entered S.lv P) N.current e = some s := by
     unfold second
-    rw [ofType_entered S.rules P N.current hr]
+    rw [ofType_entered S.lv P N.current hr]
     exact second_of_uc hu hb h
-  show (second (stratSpec S.rules (entered S.rules (P ++ I))) N.current e).or _ = some s
+  show (second (modelSpec S (entered S.lv (P ++ I))) N.current e).or _ = some s
   rw [hB, entered_append, List.append_assoc, second_append_of_some hs, Option.some_or]
 
 /-- Where every element satisfying p satisfies q, filtering by q first finds what p finds. -/
@@ -711,27 +712,30 @@ theorem moves_live (N : Machine) (du : Bool) (e : String) (hc : N.current ∉ re
     rw [movesSpec, Admissibility.live, moves_live N du e hc E _ _ he' h1, move_schema N du D ev.label e hc]
 
 /-- The app's controls, for any choice of whether the app declares a user. Read off the population M the app commits for
-a well-formed schema whose rules derive pairs of an entity's type, its stored status, and a transition's event and
-target (the mu's create commits it where each fact type a uniqueness constraint spans holds fewer than
-2^63 - 1 of its facts), where it holds the uniqueness of an entity's stored status, of a transition's event and of its
+a well-formed schema whose rules and aggregates derive pairs of an entity's type, its stored status, and a transition's
+event and target (the mu's create commits it where each fact type a uniqueness constraint spans holds fewer than
+2^63 - 1 of its facts and each aggregate's fold answers on each of its groups), where it holds the uniqueness of an
+entity's stored status, of a transition's event and of its
 target: an entity's status is the one M stores for it, or where M stores none and the entity is of a type the machine is
 for, the status the machine starts at, a status M holds initial in the machine and the one wherever M holds at most one;
 each transition defined in the machine with a source, an event and a target is read whole, labeled by its event; every
 link is an event M holds for a transition of the machine, and none is readOp where M holds no event so named; the
 entities held are exactly those of a type the machine is for, and where at most one of an entity's types has a machine,
-the machine is for it exactly where it is for that type; no grant is of the empty caller; where no rule derives the
-designation fact type or a fact type the population and the input designate, M's grants are theirs; for every caller,
-the links for an entity are exactly the operationally admissible labels (Theorem 2) and exactly the labels whose
+the machine is for it exactly where it is for that type; no grant is of the empty caller; where no rule or aggregate
+derives the designation fact type or a fact type the population and the input designate, M's grants are theirs; for
+every caller, the links for an entity are exactly the operationally admissible labels (Theorem 2) and exactly the labels
+whose
 commands, as Admissibility's create runs them over the machine read off M, commit and fire; and navigation (navigate, so
 defined) offers a caller who may read those links, and one who may not, nothing. -/
 theorem controls_mu (reg : Reg) (S : CSchema) (hS : WF S)
     (P I : List Fact) (N : Machine) (h : BinOn (N.instOf :: N.current :: N.event :: N.to :: S.binFTs) (P ++ I))
     (hN : RulesOn [N.instOf, N.current, N.event, N.to] S.rules)
+    (hNa : AggsOn [N.instOf, N.current, N.event, N.to] S.aggs)
     (hcu : (N.current, [0]) ∈ S.ucs) (hev : (N.event, [0]) ∈ S.ucs) (hto : (N.to, [0]) ∈ S.ucs)
     (du : Bool) :
-    let M := stratSpec S.rules (entered S.rules (P ++ I))
+    let M := modelSpec S (entered S.lv (P ++ I))
     validSpec S M = true →
-      (VerdictsFit S M →
+      (VerdictsFit S M → answersSpec S (entered S.lv (P ++ I)) = true →
         Den dedupTable reg (createWV S) (Obj.q [popObj P, popObj I]).toV = some (Obj.q [popObj M, T]).toV) ∧
       (∀ e s, (admPop N M).status e = some s ↔ (N.current, [e, s]) ∈ M ∨ ((∀ s', (N.current, [e, s']) ∉ M) ∧
         (∃ ty, (N.instOf, [e, ty]) ∈ M ∧ (N.forType, [N.smd, ty]) ∈ M) ∧ initialOf N M = some s)) ∧
@@ -749,7 +753,7 @@ theorem controls_mu (reg : Reg) (S : CSchema) (hS : WF S)
       (∀ e ty, OneMachineType N M e → (N.instOf, [e, ty]) ∈ M → HasMachine N M ty →
         (ofMachine N M e = true ↔ (N.forType, [N.smd, ty]) ∈ M)) ∧
       (∀ c l, (c, l) ∈ (admPop N M).grants → c ≠ "") ∧
-      (GrantsAsserted S.rules (P ++ I) → (admPop N M).grants = (admPop N (P ++ I)).grants) ∧
+      (GrantsAsserted S.lv (P ++ I) → (admPop N M).grants = (admPop N (P ++ I)).grants) ∧
       (∀ c e l, l ∈ Admissibility.links (admSchema N du M) (admPop N M) c e ↔
         Admissibility.Adm (admSchema N du M) (admPop N M) e c l) ∧
       (∀ c e l, l ∈ Admissibility.links (admSchema N du M) (admPop N M) c e ↔
@@ -759,7 +763,7 @@ theorem controls_mu (reg : Reg) (S : CSchema) (hS : WF S)
       (∀ c e, mayRead c M = false → navigate N du M c e = []) := by
   intro M hv
   have hbin : BinOn (N.instOf :: N.current :: N.event :: N.to :: S.binFTs) M :=
-    stratSpec_binOn S.rules (rulesOn_append hN hS.2) _ (binOn_entered S.rules h)
+    modelSpec_binOn (rulesOn_append hN hS.2.1) (aggsOn_append hNa hS.2.2) _ (binOn_entered S.lv h)
   have hbe : Binary M N.event := binOn_binary hbin (by simp)
   have hbi : Binary M N.instOf := binOn_binary hbin List.mem_cons_self
   have hbt : Binary M N.to := binOn_binary hbin (by simp)
@@ -771,8 +775,8 @@ theorem controls_mu (reg : Reg) (S : CSchema) (hS : WF S)
     fun hg => ?_, fun c e l => Admissibility.links_iff_adm _ _ c e l,
     fun c e l => Admissibility.links_iff_fires _ _ c e l, fun c e hr => by simp [navigate, hr],
     fun c e hr => by simp [navigate, hr]⟩
-  · intro hR
-    rw [createW_lambda reg S hS P I (binOn_mono (fun _ hx => by simp [hx]) h) hR]
+  · intro hR hA
+    rw [createW_lambda reg S hS P I (binOn_mono (fun _ hx => by simp [hx]) h) hR hA]
     simp only [createWSpec, M] at hv ⊢
     simp only [hv, ↓reduceIte]
   · rw [status_iff (uc_of_valid hv hcu) hbc hbi e s]
@@ -800,7 +804,7 @@ theorem controls_mu (reg : Reg) (S : CSchema) (hS : WF S)
   · rw [ofMachine_one N M hbi e ty h1 (mem_ofType_of hty) hm]
     exact ⟨ofType_mem, mem_ofType_of⟩
   · simp only [admPop, fireGrants]
-    rw [(grantRows_entered _ _ hg).2]
+    rw [(grantRows_model _ _ hg).2]
 
 /-- A hand model of fixture:gate-ops-machine, fixture:gate-ops-store with its machines declared: the app designates
 `User may Operation`, sal may `Note has Stamp`; the Note machine is for Note and starts at Draft, and t1, defined in it

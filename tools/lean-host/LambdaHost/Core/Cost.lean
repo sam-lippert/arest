@@ -18,6 +18,27 @@ def sumC {α : Type} (f : α → Option (Obj × Nat)) : List α → Option (List
   | [] => some ([], 0)
   | x :: xs => (f x).bind fun (v, c) => (sumC f xs).map fun (vs, d) => (v :: vs, c + d)
 
+/-- Insert, counting: each application of its form counted, ⊥ on <>. -/
+def insC (g : Obj → Option (Obj × Nat)) : List Obj → Option (Obj × Nat)
+  | [] => none
+  | [x] => some (x, 0)
+  | x :: y :: l => (insC g (y :: l)).bind fun (acc, c) => (g (.q [x, acc])).map fun (v, d) => (v, c + d)
+
+theorem insC_fst (g : Obj → Option (Obj × Nat)) (h : Obj → Option Obj) (hg : ∀ y, (g y).map Prod.fst = h y) :
+    ∀ xs : List Obj, (insC g xs).map Prod.fst = insO h xs
+  | [] => rfl
+  | [_] => rfl
+  | x :: y :: l => by
+    simp only [insC, insO]
+    rw [← insC_fst g h hg (y :: l)]
+    cases insC g (y :: l) with
+    | none => rfl
+    | some ac =>
+      obtain ⟨acc, c⟩ := ac
+      simp only [Option.bind_some, Option.map_some]
+      rw [← hg]
+      cases g (.q [x, acc]) <;> rfl
+
 /-- Evaluation, counting applications. -/
 def evC : Form → Obj → Option (Obj × Nat)
   | .prim p, x => (prim p x).map (·, 1)
@@ -36,6 +57,8 @@ def evC : Form → Obj → Option (Obj × Nat)
     | .a "F" => (evC g x).map fun (v, d) => (v, 1 + c + d)
     | _ => none
   | .iter n f, x => n.repeat (fun o => o.bind fun (v, c) => (evC f v).map fun (w, d) => (w, c + d)) (some (x, 1))
+  | .insert f, .q xs => (insC (evC f) xs).map fun (v, c) => (v, 1 + c)
+  | .insert _, _ => none
 
 /-! ## Each form's count, by its definition -/
 
@@ -170,6 +193,13 @@ theorem evC_val : ∀ (f : Form) (x : Obj), (evC f x).map Prod.fst = evF f x
         simp only [Option.bind_some, Option.map_some]
         rw [← evC_val f v]
         cases evC f v <;> rfl
+  | .insert f, x => by
+    cases x with
+    | q xs =>
+      simp only [evC, evF]
+      rw [← insC_fst (evC f) (evF f) (evC_val f) xs]
+      cases insC (evC f) xs <;> rfl
+    | _ => rfl
 
 /-! ## The uniqueness constraint's count -/
 

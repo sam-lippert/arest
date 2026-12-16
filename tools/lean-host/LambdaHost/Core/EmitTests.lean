@@ -26,8 +26,12 @@ fact (mandOf) (core_mand3), over one whose rule denies a fact of q, the populati
 create commits it, holding the facts the rule derived, and the input its facts of q, which falsify some of them, so
 create closes the entered facts and keeps no derived fact the input falsifies (core_createstale), over one whose rules
 are two strata, a rule deriving s from q and one deriving r from p where s does not hold the converse, so create closes
-s before the rule that denies it reads it (core_createstrat), over the closure
-with an irreflexive ring constraint
+s before the rule that denies it reads it (core_createstrat), over one with an aggregate, the count of q's second values
+for each first value, at most one count each, and a rule that reads the count and one that denies it, so the count is
+folded before either reads it (core_aggcount), over the closure with the count of the values each value reaches, folded
+once the closure is closed (core_aggclose), over sums of integers, decimals and signed numerals, the sum before the key
+or after it and a value summed once for each row that holds it (core_aggsum), over the closure with an irreflexive ring
+constraint
 over the fact type it derives (core_closex_cycle, core_closex_chain3irr), over the tests of a transitive and of an
 intransitive ring constraint on chains of three values (core_closex_transchain, core_closex_transclosed,
 core_closex_intranschain, core_closex_intransopen), and over chains and populations where a round derives a fact in more
@@ -191,6 +195,55 @@ def stratified : CSchema where
   mcs := []
   rules := [stratHigh, stratLow]
 
+/-- c, for each first value of q, the number of its second values. -/
+def countQ : Agg.ARule :=
+  { head := "c", jr := { head := "c", out := [.var 0, .var 1], legs := [⟨"q", [.var 0, .var 1], false⟩] },
+    nkey := 1, pos := 1, op := .count }
+
+/-- An aggregate and the rules above it: c counts q's second values for each first value, at most one count each; A d
+if A c '2'; A e B if A p B and it is not true that A c '1'. -/
+def counted : CSchema where
+  ucs := [("c", [0])]
+  mcs := []
+  rules := [{ head := "d", out := [.var 0], legs := [⟨"c", [.var 0, .val "2"], false⟩] },
+    { head := "e", out := [.var 0, .var 1], legs := [⟨"p", [.var 0, .var 1], false⟩, ⟨"c", [.var 0, .val "1"], true⟩] }]
+  aggs := [countQ]
+
+/-- c, for each first value of r, the number of its second values. -/
+def countR : Agg.ARule :=
+  { head := "c", jr := { head := "c", out := [.var 0, .var 1], legs := [⟨"r", [.var 0, .var 1], false⟩] },
+    nkey := 1, pos := 1, op := .count }
+
+/-- s, for each first value of p, the sum of its second values, the sum at pos. -/
+def sumP (pos : Nat) : Agg.ARule :=
+  { head := "s", jr := { head := "s", out := [.var 0, .var 1], legs := [⟨"p", [.var 0, .var 1], false⟩] },
+    nkey := 1, pos := pos, op := .sum }
+
+/-- p's transitive closure r, and c, for each first value of r, the number of values it reaches: an aggregate over a
+fact type the rules derive, which folds r once its stratum is closed. -/
+def closureCount : CSchema :=
+  { closure with aggs := [countR] }
+
+/-- s, for each first value of p, the sum of its second values, the sum first or after the key. -/
+def summed (pos : Nat) : CSchema where
+  ucs := []
+  mcs := []
+  rules := []
+  aggs := [sumP pos]
+
+/-- O s V if L p O and L q V: each row an order, an amount and a line. -/
+def linesJ : Join.JRule :=
+  { head := "s", out := [.var 1, .var 2, .var 0],
+    legs := [⟨"p", [.var 0, .var 1], false⟩, ⟨"q", [.var 0, .var 2], false⟩] }
+
+/-- s, for each order, the sum of the amounts of its lines, each row a line, so two lines of the same amount are both
+summed. -/
+def summedLines : CSchema where
+  ucs := []
+  mcs := []
+  rules := []
+  aggs := [{ head := "s", jr := linesJ, nkey := 1, pos := 1, op := .sum }]
+
 /-- The stale case's split: the closure of the population's facts of p, as create commits it, and its facts of q. -/
 def staleSplit (P : List Fact) : List Fact × List Fact :=
   (closeSpec denied.rules (P.filter (·.1 == "p")), P.filter (·.1 == "q"))
@@ -217,6 +270,16 @@ def xcases : List (String × CSchema × List Fact) :=
       ("transclosed", ringed .transitive, chainPop 2 ++ [("p", ["0", "2"])]),
       ("intranschain", ringed .intransitive, chainPop 2 ++ [("p", ["0", "2"])]),
       ("intransopen", ringed .intransitive, chainPop 2)]
+
+/-- Sums over numerals: integers, decimals, signs, a value summed once for each row that holds it, and a group of
+one. -/
+def acases : List (String × CSchema × List Fact) :=
+  [("ints", summed 1, [("p", ["a", "1"]), ("p", ["a", "2"]), ("p", ["b", "5"])]),
+    ("decs", summed 1, [("p", ["a", "1.5"]), ("p", ["a", "2.25"]), ("p", ["b", "-1"]), ("p", ["b", "0.5"])]),
+    ("first", summed 0, [("p", ["a", "10"]), ("p", ["a", "-3"]), ("p", ["b", "0"])]),
+    ("lines", summedLines, [("p", ["l1", "o1"]), ("p", ["l2", "o1"]), ("p", ["l3", "o2"]), ("q", ["l1", "2"]),
+      ("q", ["l2", "2"]), ("q", ["l3", "7.5"])]),
+    ("reach", closureCount, chainPop 3)]
 
 /-- A lambda test that the host answers createWV over ⟨P, I⟩ as createWSpec says. -/
 def emitCreateW (name : String) (S : CSchema) (P I : List Fact) : String :=
@@ -278,7 +341,9 @@ def wkinds : List (String × CSchema × (List Fact → List Fact × List Fact)) 
   ("disj", disjed, fun P => (P.filter (·.1 == "p"), (P.filter (·.1 == "q")).map disjOf)),
   ("mand3", manded, fun P => (P.filter (·.1 == "p"), (P.filter (·.1 == "q")).map mandOf)),
   ("createstale", denied, staleSplit),
-  ("createstrat", stratified, fun P => (P.filter (·.1 == "p"), P.filter (·.1 == "q")))] ++ ringKinds ++ choiceKinds
+  ("createstrat", stratified, fun P => (P.filter (·.1 == "p"), P.filter (·.1 == "q"))),
+  ("aggcount", counted, fun P => (P.filter (·.1 == "p"), P.filter (·.1 == "q"))),
+  ("aggclose", closureCount, fun P => (P.filter (·.1 == "q"), P.filter (·.1 == "p")))] ++ ringKinds ++ choiceKinds
 
 def render : IO Unit := do
   let path ← IO.getEnv "AREST_CORE_TESTS"
@@ -300,11 +365,27 @@ def render : IO Unit := do
     (closeSpec stratified.rules E).any fun f => !(stratSpec stratified.rules E).contains f
   if strat.isEmpty then
     throw (IO.userError "core_createstrat: no population tells the strata closed in order from one closing")
+  for (kind, S, split) in wkinds do
+    for P in pops do
+      let (Pp, I) := split P
+      if answersSpec S (entered S.lv (Pp ++ I)) != true then
+        throw (IO.userError s!"core_{kind}: an aggregate's fold answers no text over {P}")
+  for (nm, S, I) in acases do
+    if answersSpec S (entered S.lv I) != true then
+      throw (IO.userError s!"core_aggsum_{nm}: an aggregate's fold answers no text")
+  if stratB counted.lv != true || (strataA counted).length != 2 then
+    throw (IO.userError "core_aggcount: the count and the rule that denies it are not two strata")
+  -- the populations where a rule reads the count, and where a rule's denial of it holds a fact back
+  let aggd := pops.filter fun P =>
+    let C := modelSpec counted (entered counted.lv P)
+    (C.any (·.1 == "d")) && (ofType C "e").length < (ofType C "p").length
+  if aggd.isEmpty then
+    throw (IO.userError "core_aggcount: no population where a rule reads the count and a denial of it holds")
   let mut out := "DOC(\"Generated by tools/lean-host/LambdaHost/Core/EmitTests.lean: each case holds the host " ++
     "to what the core's evF answers for a compiled form over one population, or for a comparison over one " ++
     "pair of values, and each closing case (core_createw, core_closew, core_createv, core_createxuc, core_disj, " ++
-    "core_mand3, core_createstale, core_createstrat, " ++
-    "core_ring*, core_choice*, core_closex) to " ++
+    "core_mand3, core_createstale, core_createstrat, core_aggcount, core_aggclose, " ++
+    "core_ring*, core_choice*, core_closex, core_aggsum) to " ++
     "createWSpec, each local case (core_local*) to createLGSpec and each core_reads case to rdU.\");\n"
   let mut kindTests : List String := []
   let mut total := 0
@@ -356,6 +437,13 @@ def render : IO Unit := do
   out := out ++ "DEF(\"test:core_closex\",\n    S(A(\"COMP\"), A(\"fp:and_all\"), S(A(\"CONS\"), " ++
     ", ".intercalate (xnames.map fun n => s!"A(\"{n}\")") ++ ")));\n"
   kindTests := kindTests ++ ["test:core_closex"]
+  let mut anames : List String := []
+  for (nm, S, I) in acases do
+    let name := s!"test:core_aggsum_{nm}"
+    out := out ++ emitCreateW name S [] I ++ "\n"; anames := anames ++ [name]; total := total + 1
+  out := out ++ "DEF(\"test:core_aggsum\",\n    S(A(\"COMP\"), A(\"fp:and_all\"), S(A(\"CONS\"), " ++
+    ", ".intercalate (anames.map fun n => s!"A(\"{n}\")") ++ ")));\n"
+  kindTests := kindTests ++ ["test:core_aggsum"]
   let lkinds := [("localw", schema, fun P : List Fact => (P.filter (·.1 == "p"), P.filter (·.1 == "q"))),
     ("localclose", closure, fun P : List Fact => (P.filter (·.1 == "q"), P.filter (·.1 == "p"))),
     ("localxuc", xuced, fun P : List Fact => (P.filter (·.1 == "p"), P.filter (·.1 == "q")))]
@@ -384,9 +472,10 @@ def render : IO Unit := do
   out := out ++ "DEF(\"test:core_all\",\n    S(A(\"COMP\"), A(\"fp:and_all\"), S(A(\"CONS\"), " ++
     ", ".intercalate (kindTests.map fun n => s!"A(\"{n}\")") ++ ")));\n"
   IO.FS.writeFile path out
-  let nk := kinds.length + wkinds.length + 2 + lkinds.length + 1
+  let nk := kinds.length + wkinds.length + 3 + lkinds.length + 1
   IO.println (s!"{total} cases over {pops.length} populations, {nk} kinds, written to {path}; " ++
     s!"{stale.length} stale cases hold a derived fact the input falsifies; in {strat.length} cases one closing " ++
-    "keeps a fact the strata closed in order do not")
+    s!"keeps a fact the strata closed in order do not; in {aggd.length} a rule reads the count and a denial of " ++
+    "it holds")
 
 #eval render

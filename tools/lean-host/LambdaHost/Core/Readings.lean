@@ -2691,6 +2691,9 @@ def schemaOf (objs : List Verbalization.Obj) : CSchema where
   lits := litsOfV (valsOf objs)
   xucs := objs.flatMap (xucOf objs)
 
+/-- The schema read from sentences of the forms the core compiles has no aggregate. -/
+theorem schemaOf_aggs (objs : List Verbalization.Obj) : (schemaOf objs).aggs = [] := rfl
+
 /-- A leg of an external uniqueness is said, and holds the head noun's variable and its own. -/
 theorem xucLegOf_some {o : Option (String × Option (List Nat × List Nat))} {i : Nat} {l : Join.Leg}
     (h : xucLegOf o i = some l) : l.neg = false ∧ 0 ∈ Join.vars l.args ∧ i ∈ Join.vars l.args := by
@@ -3817,7 +3820,7 @@ theorem mcOf_wf (objs : List Verbalization.Obj) (o : Verbalization.Obj) {m : Lis
   · simp at hm
 
 theorem schemaOf_WF (objs : List Verbalization.Obj) : WF (schemaOf objs) := by
-  refine ⟨fun m hm => ?_, pairsOn_rulesOn _ _⟩
+  refine ⟨fun m hm => ?_, pairsOn_rulesOn _ _, fun a ha => by simp [schemaOf_aggs] at ha⟩
   obtain ⟨o, _, hm⟩ := List.mem_flatMap.mp hm
   exact mcOf_wf objs o hm
 
@@ -3825,7 +3828,8 @@ theorem schemaOf_WF (objs : List Verbalization.Obj) : WF (schemaOf objs) := by
 rule's legs are said, a bound rule's are listed said first (jruleOf_saidFirst), and each test is said first with its
 said and its denied legs (testOfJ_saidFirst, converse_saidFirst, valTest_saidFirst). -/
 theorem schemaOf_joins (objs : List Verbalization.Obj) : JoinsWF (schemaOf objs) := by
-  refine ⟨fun r hr => ?_, fun q hq => ?_, fun x hx => Join.saidFirst_said (xucs_shape hx).1⟩
+  refine ⟨fun r hr => ?_, fun q hq => ?_, fun x hx => Join.saidFirst_said (xucs_shape hx).1,
+    fun a ha => by simp [schemaOf] at ha⟩
   · rcases mem_ruleOf.mp (mem_keepStrat (mem_pairsOn.mp hr).1) with ⟨_, _, _, _, _, hc⟩ | ⟨_, _, _, _, _, hj, _⟩
     · exact Join.saidFirst_said (chainRule_said hc)
     · exact jruleOf_saidFirst hj
@@ -3841,14 +3845,14 @@ theorem schemaOf_joins (objs : List Verbalization.Obj) : JoinsWF (schemaOf objs)
 
 /-- The deontic schema is well formed: its mandatory constraints are the alethic sentences', and it holds no rule. -/
 theorem deonticOf_WF (objs : List Verbalization.Obj) : WF (deonticOf objs) := by
-  refine ⟨fun m hm => ?_, fun r hr => by simp [deonticOf] at hr⟩
+  refine ⟨fun m hm => ?_, fun r hr => by simp [deonticOf] at hr, fun a ha => by simp [deonticOf] at ha⟩
   obtain ⟨o, -, hm⟩ := mem_deonticMcs.mp hm
   exact mcOf_wf objs o hm
 
 /-- The deontic schema's tests and external uniqueness constraints read as the alethic sentences' do: said legs first,
 and each test's said legs binding what it reads. -/
 theorem deonticOf_joins (objs : List Verbalization.Obj) : JoinsWF (deonticOf objs) := by
-  refine ⟨fun r hr => by simp [deonticOf] at hr, fun q hq => ?_, fun x hx => ?_⟩
+  refine ⟨fun r hr => by simp [deonticOf] at hr, fun q hq => ?_, fun x hx => ?_, fun a ha => by simp [deonticOf] at ha⟩
   · simp only [deonticOf, List.mem_append, List.mem_eraseDups] at hq
     rcases hq with (hq | hq) | hq
     · rcases mem_obligedTestsOf.mp hq with ⟨_, _, _, _, r, _, hj, _, ⟨ht, rfl⟩ | ⟨_, hm⟩⟩
@@ -3864,7 +3868,8 @@ theorem deonticOf_joins (objs : List Verbalization.Obj) : JoinsWF (deonticOf obj
 /-- The objects' schema population is accepted, and read back as their schema. -/
 theorem readC?_schemaOf (objs : List Verbalization.Obj) :
     readC? (describeC (schemaOf objs)) = some (schemaOf objs) :=
-  readC?_describeC _ (schemaOf_WF objs) (schemaOf_joins objs) (schemaOf_strat objs)
+  readC?_describeC _ (schemaOf_WF objs) (schemaOf_joins objs)
+    (by rw [CSchema.lv_nil (schemaOf_aggs objs)]; exact schemaOf_strat objs)
 
 /-- Each parsed object is what its primary reading parses to (Proposition 1's round trip). -/
 theorem parse_primary (S : Segmenter) {t : List Verbalization.Tok} {o : Verbalization.Obj}
