@@ -7,16 +7,17 @@ and third hold of the core's rules by construction: their one kind of base opera
 which is total, and they introduce no value, since a derived fact's values are the population's or the ones its rule
 names, so closing stays among Lemma 1's candidates (stratSpec_cand). The first, stratification, is decided by each
 rule's level (Core.Strata: stratB), exactly as the paper's reachability query over the rules' dependency graph decides
-it (stratB_iff_stratified, over Finiteness.stratifiedB), and create closes the strata in order, so a rule may deny a
-fact type a rule of a lower stratum derives: closing every rule at once could derive a fact of the denying rule while
-the fact it denies is still to be derived, and the strata closed in order do not (twoStrata). Where every denied
-leg's fact type is one no rule derives (Join.DeniedFixed), the rules are one stratum (strata_fixed), and that condition
-is a restriction over the schema's facts, as Corollary 1 has the graph hypotheses decided by such restrictions:
-deniedFixedF asks whether any fact type the RuleHasLeg facts of denied legs name is one the RuleDerivesFactType facts
-name, and answers T exactly where none is, over any population whose facts of each fact type of the metaschema are those
-of a schema's description, in any order (deniedFixedF_describes), the mu answering the same (deniedFixedF_mu). The
-reader refuses a schema population whose rules are not stratified (readC?, Core.Root), and admission an extension whose
-extended rules are not (admitB, Core.Represent).
+it (stratB_iff_stratified, over Finiteness.stratifiedB), a query the mu answers over the schema's facts
+(Core.StratQuery: stratV), and create closes the strata in order, so a rule may deny a fact type a rule of a lower
+stratum derives: closing every rule at once could derive a fact of the denying rule while the fact it denies is still to
+be derived, and the strata closed in order do not (twoStrata). Where every denied leg's fact type is one no rule derives
+(Join.DeniedFixed), the rules are one stratum (strata_fixed), and that condition is a restriction over the schema's
+facts, as Corollary 1 has the graph hypotheses decided by such restrictions: deniedFixedF asks whether any fact type the
+RuleHasLeg facts of denied legs name is one the RuleDerivesFactType facts name, and answers T exactly where none is,
+over any population whose facts of each fact type of the metaschema are those of a schema's description, in any order
+(deniedFixedF_describes), the mu answering the same (deniedFixedF_mu). The reader refuses a schema population whose
+rules are not stratified (readC?, Core.Root), and admission an extension whose extended rules are not (admitB,
+Core.Represent).
 -/
 namespace Core
 open Mu Algebra

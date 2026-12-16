@@ -4,6 +4,7 @@ import LambdaHost.Core.Controls
 import LambdaHost.Core.Tenant
 import LambdaHost.Core.AST
 import LambdaHost.Core.Hypotheses
+import LambdaHost.Core.StratQuery
 import LambdaHost.Core.Hierarchy
 import LambdaHost.Core.Rmap
 import LambdaHost.Core.Csdp
@@ -245,9 +246,10 @@ What is stated here of a result is not always all of it:
     constraints read as alethic, and create does not read them, so they warn and the write commits (DeonticWarns); the
     warnings are answered beside create's verdict, over the population it commits, and a prohibition, the forbidden
     modality before a fact type's reading, is not compiled.
-  Corollary 1 decides stratification by the rules' levels, proved the paper's reachability query
-    (Finiteness.stratifiedB), which is a function of the rules, not a form over the schema population's facts that the
-    mu answers; the one-stratum condition is such a form (deniedFixedF).
+  Corollary 1's reachability query and the one-stratum condition are forms the mu answers over the facts describing a
+    schema (stratV, deniedFixedF), the first where its aggregates' heads are their joins'; the reader and admission
+    decide stratification by the rules' levels (stratB), which the query answers, and are functions of the schema, not
+    forms the mu answers.
   Corollary 6 is stated of an extension Δ that is any schema, not one compiled from parsed readings, admitted where the
     extended schema is well formed, its joins are as a reader reads them, its rules and aggregates are stratified, each
     schema's tests read, of the literal facts the other states, only those it states itself, the facts of each fact type
@@ -807,14 +809,17 @@ closing them stratum by stratum stays among Lemma 1's candidates, the population
 many of the values the population's facts and the rules' consequents hold as its consequent has arguments. Their
 negation is stratified exactly where each rule's level, the least the rules' dependency graph allows, is at least each
 leg's, and one more than a denied leg's (stratB, Core.Strata), which is the paper's reachability query over that graph
-(Finiteness.stratifiedB): no denied edge lies on a cycle. The strata are the rules of each level in order, each closed
-by create in turn. Where no rule derives a fact type a rule denies (Join.DeniedFixed), the rules are one stratum, a
-stricter condition that a restriction over the facts describing the schema decides (deniedFixedF), which the mu answers
-over every population whose facts of each fact type of the metaschema are those of a schema's description, in any
-order, and under any registered functions. An aggregate stands in this graph as a rule that denies each leg of its join
-(CSchema.lv), so it is levelled above every fact type it folds. The reader refuses a schema population whose rules and
-aggregates are not stratified (readC?), and admission an extension whose extended rules and aggregates are not
-(admitExt). -/
+(Finiteness.stratifiedB): no denied edge lies on a cycle. An aggregate stands in this graph as a rule that denies each
+leg of its join (CSchema.lv), so it is levelled above every fact type it folds. The query is one the mu answers over the
+facts describing the schema (stratV, Core.StratQuery): a restriction reads the graph's edges off the rule and aggregate
+facts, the mu closes over them, as it closes every derivation, rules that say which fact types reach which and which are
+on a negative cycle, and the query answers whether none is, which is the stratification of the rules and aggregates of a
+schema whose aggregates' heads are their joins', over every population whose facts of each fact type of the metaschema
+are those of its description, in any order, and under any registered functions. The strata are the rules of each level
+in order, each closed by create in turn. Where no rule derives a fact type a rule denies (Join.DeniedFixed), the rules
+are one stratum, a stricter condition that a restriction over the facts describing the schema decides (deniedFixedF),
+which the mu answers over the same populations. The reader refuses a schema population whose rules and aggregates are
+not stratified (readC?), and admission an extension whose extended rules and aggregates are not (admitExt). -/
 def HypothesesQueried (reg : Reg) : Prop :=
   (∀ (R : List Join.JRule) (P : List Fact), Finiteness.Sub (stratSpec R P) (cand R P)) ∧
   (∀ R : List Join.JRule,
@@ -823,6 +828,8 @@ def HypothesesQueried (reg : Reg) : Prop :=
   (∀ R : List Join.JRule, Join.DeniedFixed R → stratB R = true ∧ strata R = [R]) ∧
   (∀ (S : CSchema) (Q : List Fact), (∀ ft ∈ metaFTs, (ofType Q ft).Perm (ofType (describeC S) ft)) →
     Den dedupTable reg deniedFixedF.toV (popObj Q).toV = some (tv (Join.deniedFixedB S.rules)).toV) ∧
+  (∀ (S : CSchema) (Q : List Fact), (∀ ft ∈ metaFTs, (ofType Q ft).Perm (ofType (describeC S) ft)) →
+    (∀ g ∈ S.aggs, g.jr.head = g.head) → Den dedupTable reg stratV (popObj Q).toV = some (tv (stratB S.lv)).toV) ∧
   (∀ R : List Join.JRule, Join.deniedFixedB R = true ↔ Join.DeniedFixed R) ∧
   (∀ (Q : List Fact) (S : CSchema), readC? Q = some S → stratB S.lv = true) ∧
   ∀ (S Δ S' : CSchema) (P I : List Fact), admitExt S Δ P I = some S' → stratB S'.lv = true
@@ -1811,6 +1818,7 @@ theorem constraintFamilies : ConstraintFamilies :=
 theorem hypothesesQueried (reg : Reg) : HypothesesQueried reg :=
   ⟨fun R P => stratSpec_cand R P, stratB_iff_stratified, stratB_iff,
     fun _ h => ⟨deniedFixed_strat h, strata_fixed h⟩, fun S Q hp => deniedFixedF_mu reg S Q hp,
+    fun S Q hp ha => stratV_mu reg S Q hp ha,
     Join.deniedFixedB_iff,
     fun _ _ hQ => readC?_strat hQ, fun S Δ S' P I ha => (admit_commits reg S Δ P I S' ha).2.2.2.1⟩
 
