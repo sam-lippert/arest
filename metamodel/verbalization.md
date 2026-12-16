@@ -12,8 +12,10 @@
      its constrained roles and the readings available; field replacement
      over the constraint's facts. The forms are Halpin's (Technical Report 2,
      sections 2 and 3; AREST.tex Definition 4, the admitted fragment); every
-     example is a sentence this metamodel already speaks. A, B, C stand for
-     object types, R and S for predicates, N for a name. -->
+     example is a sentence this metamodel already speaks, but those of the
+     inference family, which is arest's extension of FORML 2 rather than
+     Halpin's and whose examples are said in an investigation's readings.
+     A, B, C stand for object types, R and S for predicates, N for a name. -->
 
 ## Domain Metadata
 
@@ -30,7 +32,7 @@ Verbalization Pattern is an entity type.
 Verbalization Pattern is a subtype of Object Type Instance.
 
 Pattern Family is a value type.
-  The possible values of Pattern Family are 'declaration', 'fact type', 'uniqueness', 'mandatory', 'ring', 'set comparison', 'value', 'subtyping', 'objectification', 'derivation', 'deontic', 'state machine', 'population'.
+  The possible values of Pattern Family are 'declaration', 'fact type', 'uniqueness', 'mandatory', 'ring', 'set comparison', 'value', 'subtyping', 'objectification', 'derivation', 'inference', 'deontic', 'state machine', 'population'.
   The data type of Pattern Family is text.
 Pattern Form is a value type.
   The data type of Pattern Form is text.
@@ -1442,6 +1444,34 @@ Verbalization Pattern 'derivation-semi' is in Pattern Family 'derivation'.
 Verbalization Pattern 'derivation-semi' has Pattern Form '+ A R B if A S B.'.
 Verbalization Pattern 'derivation-semi' has Pattern Example '+ User is authorized for Permission on Function if that User has some Access Role and that Access Role is authorized for that Permission on that Function.'.
 Verbalization Pattern 'derivation-semi' has Pattern Note 'a plus marks a semi-derived fact type, derived where the rule applies and assertable directly elsewhere; two pluses store it'.
+
+## Inference
+
+<!-- arest's extension of FORML 2: "follows from" and "is consistent with" relate
+     sets of facts, which no FORML 2 sentence relates, since its roles are played
+     by instances. An instance stands for facts through its fact type with Fact
+     (instances.md), as an Observation is of Fact and a Hypothesis posits Fact. A
+     fact type said in either reading is declared fully derived with no rule: the
+     core supplies its facts (LambdaHost.Core.Csdp, followsFrom and
+     consistentWith; LambdaHost.Explain over the least model). CSDP says its own
+     checks in the same words: the examples are consistent with the readings
+     (step 2), and each derived example follows from the examples (steps 3
+     and 5). -->
+
+Verbalization Pattern 'inference-follows' is in Pattern Family 'inference'.
+Verbalization Pattern 'inference-follows' has Pattern Form 'A follows from B in C. *'.
+Verbalization Pattern 'inference-follows' has Pattern Example 'Observation follows from Hypothesis in Case. *'.
+Verbalization Pattern 'inference-follows' has Pattern Note 'deduction: an A follows from a B in a C when the facts the A stands for are in the least model of the C world with the facts the B stands for; the C world is the population less the facts of every A the C relates to, so that no A follows from itself; declared fully derived with no rule, its facts supplied by the core'.
+
+Verbalization Pattern 'inference-consistent' is in Pattern Family 'inference'.
+Verbalization Pattern 'inference-consistent' has Pattern Form 'B is consistent with C. *'.
+Verbalization Pattern 'inference-consistent' has Pattern Example 'Hypothesis is consistent with Case. *'.
+Verbalization Pattern 'inference-consistent' has Pattern Note 'a B is consistent with a C when the C world with the facts the B stands for, closed under the rules, breaks no alethic constraint; declared fully derived with no rule, its facts supplied by the core; CSDP step 2 is the same check, the examples being consistent with the readings'.
+
+Verbalization Pattern 'inference-abduction' is in Pattern Family 'inference'.
+Verbalization Pattern 'inference-abduction' has Pattern Form '* B explains A iff that A follows from that B in some C and that B is consistent with that C.'.
+Verbalization Pattern 'inference-abduction' has Pattern Example '* Hypothesis explains Observation iff that Observation follows from that Hypothesis in some Case and that Hypothesis is consistent with that Case.'.
+Verbalization Pattern 'inference-abduction' has Pattern Note 'abduction: a B that posits facts explains an A that follows from it in a world it is consistent with; a derivation rule over the two inference fact types, as derivation-fully says one; induction posits a rule where abduction posits facts, and its candidates are the induce verb answers (induction.md)'.
 
 ## Deontic
 
