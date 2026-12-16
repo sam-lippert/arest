@@ -204,41 +204,41 @@ each stratum's closure and the strata closed in order (iterSpec, closeSpec, stra
 authorization and who may read of what a rule derives and of the grants (Join.derive, mayRead, linksSpec). Theorem 2's
 labels are LambdaHost.Admissibility's, read off the population the app commits.
 
-The schemas the core compiles are those of binary fact types, uniqueness constraints over fact types of any arity,
-external uniqueness constraints over binary fact types joined on one role, mandatory constraints, derivation rules, each
-a join of said and denied legs and comparisons between values that derives facts of its consequent's arity, pairs where
-a mandatory constraint is over its fact type, membership tests, joins over fact types of any arity that derive nothing,
-read over the population beside the literal relations the schema states, and aggregates, each the count of the rows of a
-join that share their first positions or the sum of one position of them (Core.Aggregate). Core.Readings says which
-sentences give them; an aggregate is the count or the sum a sentence says its consequent's value is, folded over the
-join its antecedents compile to as a bound rule's (mem_aggs). In CSDP's terms, those are part of what
-its first six steps give: elementary fact types of two roles and derived ones of any arity, internal uniqueness
-constraints of any arity, external uniqueness constraints over binary fact types joined on their head noun's role and
-simple mandatory constraints, logical derivations of the shapes Core.Readings lists, and the subset and equality
-constraints of those shapes whose consequent's fact type is declared asserted only. Step 3's arithmetic derivations,
-short of an aggregate's count or sum, external uniqueness constraints of other shapes and disjunctive mandatory
-constraints are outside the fragment, as are object types, value types' data types and reference schemes, fact types of
-other than two roles, short of what a test reads and a uniqueness constraint spans, and objectified ones, and state
-machines, which the app reads off the population, and so are step 6's exclusion and subtype constraints and a subtype's
-definition, short of the subtype it declares, its value constraints, short of the literal relation each states and the
-test of each role of an asserted binary fact type its noun plays, where a noun's value sentences list a value and all
-list the same values, and step 7, short of the uniqueness or mandatory Core.Readings says a frequency constraint
-implies. A deontic constraint of the shapes above is compiled as its sentence said alone is, an obliged rule, which
-fills nothing, as its test whatever its consequent's declaration, into a deontic schema of its own that create does not
-read (Core.Readings: deonticOf). Those schemas' rules meet the second and third of Lemma 1's hypotheses by construction:
-they compare values, a total operation, and introduce none, so closing stays among Lemma 1's candidates. An aggregate
-introduces the value its fold computes, so a schema with one is outside that bound, and its folds are given primitives
-of the mu, whose arithmetic the core takes as the mu answers it. The first hypothesis, stratification, is decided by
-each rule's level, the least the rules' dependency graph allows, which is exactly the paper's reachability query over
-that graph (Core.Strata: stratB_iff_stratified); an aggregate stands in that graph as a rule that denies each leg of its
-join (CSchema.lv). Create closes the strata, the rules and aggregates of each level, in order, so a denial and an
-aggregate read the closed population of the strata below them, while a membership test, checked on the model, may deny
-any derived fact type. The reader, readC?, refuses a schema population whose rules and aggregates are not stratified,
-admission refuses an extension whose extended ones are not, and schemaOf keeps only stratified rules, and aggregates
-where they and the rules are stratified (Corollary 1). So,
-with no aggregate, the strata closed in order are Lemma 1's stratified least model of the rules above the population.
-Where no rule derives a fact type a rule denies (Join.DeniedFixed), the rules are one stratum, a condition a restriction
-over the schema population's facts decides, which the mu answers.
+The schemas the core compiles are those of fact types of any arity, uniqueness constraints over fact types of any arity,
+external uniqueness constraints over binary fact types joined on one role, mandatory constraints, each on a role and
+counting the players of roles of any arity, derivation rules, each a join of said and denied legs and comparisons
+between values that derives facts of its consequent's arity, with a value at each position a mandatory constraint reads,
+membership tests, joins over fact types of any arity that derive nothing, read over the population beside the literal
+relations the schema states, and aggregates, each the count of the rows of a join that share their first positions or
+the sum of one position of them (Core.Aggregate). Core.Readings says which sentences give them; an aggregate is the
+count or the sum a sentence says its consequent's value is, folded over the join its antecedents compile to as a bound
+rule's (mem_aggs). In CSDP's terms, those are part of what its first six steps give: elementary fact types of two roles
+and derived ones of any arity, internal uniqueness constraints of any arity, external uniqueness constraints over binary
+fact types joined on their head noun's role and simple mandatory constraints, logical derivations of the shapes
+Core.Readings lists, and the subset and equality constraints of those shapes whose consequent's fact type is declared
+asserted only. Step 3's arithmetic derivations, short of an aggregate's count or sum, external uniqueness constraints of
+other shapes and disjunctive mandatory constraints are outside the fragment, as are object types, value types' data
+types and reference schemes, fact types of other than two roles, short of what a test reads, a uniqueness constraint
+spans and a mandatory constraint counts, and objectified ones, and state machines, which the app reads off the
+population, and so are step 6's exclusion and subtype constraints and a subtype's definition, short of the subtype it
+declares, its value constraints, short of the literal relation each states and the test of each role of an asserted
+binary fact type its noun plays, where a noun's value sentences list a value and all list the same values, and step 7,
+short of the uniqueness or mandatory Core.Readings says a frequency constraint implies. A deontic constraint of the
+shapes above is compiled as its sentence said alone is, an obliged rule, which fills nothing, as its test whatever its
+consequent's declaration, into a deontic schema of its own that create does not read (Core.Readings: deonticOf). Those
+schemas' rules meet the second and third of Lemma 1's hypotheses by construction: they compare values, a total
+operation, and introduce none, so closing stays among Lemma 1's candidates. An aggregate introduces the value its fold
+computes, so a schema with one is outside that bound, and its folds are given primitives of the mu, whose arithmetic the
+core takes as the mu answers it. The first hypothesis, stratification, is decided by each rule's level, the least the
+rules' dependency graph allows, which is exactly the paper's reachability query over that graph (Core.Strata:
+stratB_iff_stratified); an aggregate stands in that graph as a rule that denies each leg of its join (CSchema.lv).
+Create closes the strata, the rules and aggregates of each level, in order, so a denial and an aggregate read the closed
+population of the strata below them, while a membership test, checked on the model, may deny any derived fact type. The
+reader, readC?, refuses a schema population whose rules and aggregates are not stratified, admission refuses an
+extension whose extended ones are not, and schemaOf keeps only stratified rules, and aggregates where they and the rules
+are stratified (Corollary 1). So, with no aggregate, the strata closed in order are Lemma 1's stratified least model of
+the rules above the population. Where no rule derives a fact type a rule denies (Join.DeniedFixed), the rules are one
+stratum, a condition a restriction over the schema population's facts decides, which the mu answers.
 
 What is stated here of a result is not always all of it:
   CSDP's machine, the metamodel's, is not stated past its process check, nor the judgments of its steps 3 and 5, whether
@@ -285,11 +285,11 @@ What is stated here of a result is not always all of it:
     forms the mu answers.
   Corollary 6 is stated of an extension Δ that is any schema, not one compiled from parsed readings, admitted where the
     extended schema is well formed, its joins are as a reader reads them, its rules and aggregates are stratified, each
-    schema's tests read, of the literal facts the other states, only those it states itself, the facts of each fact type
-    the extended schema's uniqueness and mandatory constraints are over, and of the designation fact type, are pairs of
-    values, and the population it closes validates within VerdictsFit, each aggregate's fold answering (admitB); the
-    extended schema's test violations are stated as a set, the schema's and the extension's together, and that a step of
-    it changes only DEFS and the schema facts describing it is not stated.
+    schema's tests read, of the literal facts the other states, only those it states itself, the facts of the
+    designation fact type are pairs of values, every fact holds a value at each position the extended schema's mandatory
+    constraints read, and the population it closes validates within VerdictsFit, each aggregate's fold answering
+    (admitB); the extended schema's test violations are stated as a set, the schema's and the extension's together, and
+    that a step of it changes only DEFS and the schema facts describing it is not stated.
   RMAP is stated of Halpin's steps 0 to 2 over the readings parsed here, where a subtype with a reference scheme of its
     own is separated and every other is absorbed. That a row is in third normal form past each column depending on the
     key is not stated, nor whether a referenced type has a table of its own. Steps 3 and 4 are not stated, as the parser
@@ -412,102 +412,104 @@ formed (wf_of_restricted). A relative clause, FORML's `… some B that P` as NOR
 reference, is two clauses, the atom before the "that" and `that B P`, B the noun that atom ends with (relAtoms_that); a
 clause with no relative "that" is the one atom the parser reads (relAtoms_plain); a rule, or facts said together, whose
 clauses say one is read so where it is well formed (wf_of_relative). A subtype's definition, Halpin's
-`Each A is a B that P` said derived, declares the subtype A
-of B (definedSubtype_eq), and is read as that declaration where it is well formed (definedSubtypeOf_eq). A compound
-reference scheme, Halpin's `Line(.Hexagram, .Position) is an entity type.`, is read as the sentences it abbreviates that
-the corpus does not say (mem_withCompounds, mem_compoundOf): the value type of each part no sentence names,
-`Line has Hexagram` of each part with no reading declared, its one declared reading otherwise (partReading_none,
-partReading_one), each part's uniqueness and mandatory said in that reading (partSents_first), and the external
-uniqueness over the parts, Line's preferred identifier, where every part's reading reads Line first; a scheme one of
-whose parts has more than one declared reading abbreviates nothing. The core places a fact said in an alternate reading
-in the primary's order: the values said name exactly one fact of the fact type, and saying that fact in the alternate
-gives them back. A reading a sentence declares names its fact type, its first role the fact type's first
-(resolve_declared); a reading has a name only where a sentence declares it, and no two readings share one (ftKey_some);
-and a reading names a fact type only as one a sentence declares or as an alternate a sentence lists that no sentence
-declares, placed from the reading it is listed with, so a reading neither declared nor listed names none (resolve_some).
-An alternate whose nouns are the declared reading's, in the same order or another, is placed in a fact type of at most
-two roles or of distinct nouns (permOf_complete): by noun where the nouns are distinct, and in a ring, a binary fact
-type of one noun, as the inverse reading, as a ring's alternate is to be said (one said in the same order is read as the
-inverse too); where a noun repeats in a fact type of more than two roles, its nouns do not say which role is which, and
-no placement is made (permOf_unsettled). An alternate declared in no sentence of its own, and an alternate of one
-declared reading only, names that reading's fact type wherever it is placed (resolve_of_alt). A sentence said in any
-reading of a binary fact type constrains one of the fact type's two roles, the one with its first noun, the other role
-having its second (firstRole_lt, firstRole_nouns), and said in a ring's alternate, the declared reading's second
-(firstRole_ring); a rule's reading names a declared fact type of as many roles and places at each role the term it says
-with that role's noun (placed_nouns); a rule over bare nouns whose readings name fact types, its consequent's declared
-derived only, compiles to the chained rule, its consequent of two arguments (chainRule_out), where its nouns chain, in
-either order of its antecedents, and to none where they do not (chainRule_of), nouns chaining where the three readings
-are binary, the consequent and the first antecedent have one first noun, the first antecedent's second noun is the
-second's first, and the second antecedent's last noun is the consequent's (chain_iff), and derives the join of the two
-fact types it chains, each fact said in its reading's order placed in its fact type's (chainRule_derive), which over the
-readings the fact types are declared in is the join of their facts (chainA_primary, Join.chain_derive); and a rule bound
-to its variables compiles, where each of its atoms says a fact type, is a subtype atom or, an antecedent, compares two
-values, to the join its atoms say (Join.jruleOf_spec): its head the consequent's leg; its legs the antecedents' that
-compare no values, each said or denied as the antecedent is, the said ones first; and its comparisons the antecedents'
-that compare values, each between its two terms' arguments, a denied one its complement, which holds exactly where the
-comparison does not (Join.holds_not). A leg is a subtype atom's instance in the more specific noun's population, or else
-its reading's fact type with the arguments placed in that fact type's order (Join.atomLeg_spec); an argument is its
-term's value where the term has one, and else the term's variable (Join.argsOf_getElem?); and two terms share a variable
-exactly where their keys are the same once taken through the rule's subtype links (Join.argsOf_var), and where no atom
-says one instance is another, a term's variable is its key (Join.varKey_links_nil). A term's key is its atom's noun at
-its role, the reading's head for the first and each middle's noun after, and its subscript (Join.keyOf_eq,
-Join.nounAt_zero, Join.nounAt_succ), and its variable is that key taken along the first link from it, then the first
-from where that leads, through at most as many links as the rule has (Join.varKey_eq, Join.follow_zero,
-Join.follow_succ). A rule's links are one for each of its subtype atoms of two terms, neither a value, from its second
-term's key to its first's, in the order the atoms are said, the consequent first (Join.links_eq, Join.linkOf_some). An
-atom read `h is n` is a subtype atom where h is n, or a subtype of n through at most as many pairs as the subtype
-sentences (`A is a subtype of B`) declare, in the order they are said, or n is the object type every instance is one of,
-Object Type Instance, its instance then in h's population, and else where n is such a subtype of h, or h is that object
-type, its instance then in n's, and no other atom is one (Join.subAtom_some, Join.subPairs_eq, Join.subPairOf_some,
-Join.isSubOf_zero, Join.isSubOf_succ, Join.instanceNoun_eq); and an antecedent compares two values exactly where its
-reading, a noun, a verb and a noun, names no fact type, the atom is no subtype atom and says two terms, and its verb is
-one of those that say a comparison (Join.cmpAtom_some, Join.cmpVerb_some). The executable a sentence denotes is the app
-its schema compiles to: sentences parsed are read again from their primary readings as the same objects; the schema any
-objects give (schemaOf) holds a uniqueness constraint for each uniqueness sentence, its quantifier at most one, exactly
-one or a frequency of at most one, or of at least zero or one and at most one (uniqQ_iff), whose reading names a fact
-type, on the role its reading's first role is, for each combination sentence whose binary reading names a fact type and
-whose nouns are the reading's, on both roles, and whose reading of three roles or more names one, on the roles its nouns
-name, each one role of the reading (combOf), and for each For-each sentence with such a quantifier whose reading names a
-fact type, over a binary reading on the role of it whose noun the sentence says after "that" (roleAt), and over a
-reading of three roles or more on every role but the one it says with the quantifier (freeOf, butOne), an external
-uniqueness for each For-each sentence with such a quantifier on its reading's first role whose reading names no fact
-type and splits at each "and" into binary readings that each name one (splitAnd, xucLegs), the join of those fact types
-on that role, which holds exactly where no two of its rows that agree on every joined value differ in the object they
-join (mem_xucs, xucs_shape, xuc_holds), and a mandatory for each mandatory sentence, its quantifier exactly one, at
-least one, some or a frequency whose least is one or more (mandQ_iff), whose reading names a fact type and whose noun
-plays a role of an asserted binary fact type, on the role its reading's first role is, and for each For-each sentence
-with such a quantifier, or "some", over a binary reading that names a fact type, whose noun said after "that" plays one,
-on that noun's role, each obliging each object that plays a role the asserted binary fact types give its noun (mem_ucs,
-mem_mcs, mem_played); of the rules the sentences compile to, a chained rule for each rule over bare nouns as above and
-the join of each bound rule that compiles, whose consequent's fact type is declared derived only, a sentence declaring
-it declaring it derived and none asserted (derivedOnly_iff, derivedOnlyIn_iff), and whose join the core's round runs, no
-leg over an object type's population (roundJoin_iff, mem_ruleOf), it holds those none of whose denied fact types a
-sentence declares derived or a compiled rule derives and each deriving pairs where a mandatory constraint is over its
-consequent's fact type (mem_rules, mem_unfixed); of each bound rule that compiles, a rule over bare nouns read as the
-bound rule it says, each noun one variable (boundOf), whose consequent's fact type is declared asserted only, a sentence
-declaring it declaring it asserted and none derived (assertedOnly_iff, assertedOnlyIn_iff), and neither whose consequent
-nor any of whose legs is over an object type's population (factLegs_iff), it holds the test where the core checks it,
-each variable of its comparisons one a said leg binds and no two of the legs the test denies, the rule's denied legs and
-its consequent (deniedLegs), sharing a variable no said leg binds (testable_iff, mem_saidVars); the test, of a join that
-lists its said legs first as a bound rule's does (jruleOf_saidFirst), answers each binding of its said legs' variables
-under which its said antecedents are facts, no assignment agreeing with it makes a denied antecedent or the consequent a
-fact, and its comparisons hold (mem_testOfJ); and of an equality it holds its converse's tests besides, where no two
-legs share a variable the consequent does not hold and every variable of its comparisons is the consequent's, the
-consequent said with each leg in the opposite polarity and with each comparison's complement (mem_converseTests,
-mem_tests); of each value constraint that lists a value and whose noun's value sentences all list the same values
-(agreed_iff) it holds a literal relation named by the noun, one fact of it for each value (valKey, mem_lits), and a test
-of each role an asserted binary fact type gives the noun, which answers each fact of two values of the fact type whose
-value at the role is no fact of the relation (mem_valTest, mem_played); of each irreflexive, asymmetric, symmetric,
-intransitive, transitive or reflexive ring sentence said in a binary reading that has one noun at both roles and names a
-fact type, it holds the tests of its kind over that fact type (mem_tests), which answer the facts at issue the kind
-says, each a fact it forbids, which holds, or one it requires, which does not (ringViol, mem_ringTests), none exactly
-where the constraint holds as Halpin states it (ringHolds, ringHolds_iff), and the same constraint where it is said in
-the inverse reading, whose placement reads a fact's two values swapped (ringViol_inverse, inverseOf_alt); of an acyclic
-or antisymmetric one, which no join tests, it holds no test (ringTests_untested); of each choice whose every clause,
-said after its noun, is a unary reading of the noun naming a fact type (clauseFTs), it holds the choice's tests over
-those fact types (mem_tests): of an exclusion, at most one or exactly one of the following holding, a test of each two
-of them, and of an inclusive-or, at least one or exactly one, a test of each role an asserted binary fact type gives the
-noun, where no sentence declares one of the fact types derived (orRoles), which answer the facts at issue (choiceViol,
+`Each A is a B that P` said derived, declares the subtype A of B (definedSubtype_eq), and is read as that declaration
+where it is well formed (definedSubtypeOf_eq). A compound reference scheme, Halpin's
+`Line(.Hexagram, .Position) is an entity type.`, is read as the sentences it abbreviates that the corpus does not say
+(mem_withCompounds, mem_compoundOf): the value type of each part no sentence names, `Line has Hexagram` of each part
+with no reading declared, its one declared reading otherwise (partReading_none, partReading_one), each part's uniqueness
+and mandatory said in that reading (partSents_first), and the external uniqueness over the parts, Line's preferred
+identifier, where every part's reading reads Line first; a scheme one of whose parts has more than one declared reading
+abbreviates nothing. The core places a fact said in an alternate reading in the primary's order: the values said name
+exactly one fact of the fact type, and saying that fact in the alternate gives them back. A reading a sentence declares
+names its fact type, its first role the fact type's first (resolve_declared); a reading has a name only where a sentence
+declares it, and no two readings share one (ftKey_some); and a reading names a fact type only as one a sentence declares
+or as an alternate a sentence lists that no sentence declares, placed from the reading it is listed with, so a reading
+neither declared nor listed names none (resolve_some). An alternate whose nouns are the declared reading's, in the same
+order or another, is placed in a fact type of at most two roles or of distinct nouns (permOf_complete): by noun where
+the nouns are distinct, and in a ring, a binary fact type of one noun, as the inverse reading, as a ring's alternate is
+to be said (one said in the same order is read as the inverse too); where a noun repeats in a fact type of more than two
+roles, its nouns do not say which role is which, and no placement is made (permOf_unsettled). An alternate declared in
+no sentence of its own, and an alternate of one declared reading only, names that reading's fact type wherever it is
+placed (resolve_of_alt). A sentence said in any reading of a binary fact type constrains one of the fact type's two
+roles, the one with its first noun, the other role having its second (firstRole_lt, firstRole_nouns), and said in a
+ring's alternate, the declared reading's second (firstRole_ring); a rule's reading names a declared fact type of as many
+roles and places at each role the term it says with that role's noun (placed_nouns); a rule over bare nouns whose
+readings name fact types, its consequent's declared derived only, compiles to the chained rule, its consequent of two
+arguments (chainRule_out), where its nouns chain, in either order of its antecedents, and to none where they do not
+(chainRule_of), nouns chaining where the three readings are binary, the consequent and the first antecedent have one
+first noun, the first antecedent's second noun is the second's first, and the second antecedent's last noun is the
+consequent's (chain_iff), and derives the join of the two fact types it chains, each fact said in its reading's order
+placed in its fact type's (chainRule_derive), which over the readings the fact types are declared in is the join of
+their facts (chainA_primary, Join.chain_derive); and a rule bound to its variables compiles, where each of its atoms
+says a fact type, is a subtype atom or, an antecedent, compares two values, to the join its atoms say
+(Join.jruleOf_spec): its head the consequent's leg; its legs the antecedents' that compare no values, each said or
+denied as the antecedent is, the said ones first; and its comparisons the antecedents' that compare values, each between
+its two terms' arguments, a denied one its complement, which holds exactly where the comparison does not
+(Join.holds_not). A leg is a subtype atom's instance in the more specific noun's population, or else its reading's fact
+type with the arguments placed in that fact type's order (Join.atomLeg_spec); an argument is its term's value where the
+term has one, and else the term's variable (Join.argsOf_getElem?); and two terms share a variable exactly where their
+keys are the same once taken through the rule's subtype links (Join.argsOf_var), and where no atom says one instance is
+another, a term's variable is its key (Join.varKey_links_nil). A term's key is its atom's noun at its role, the
+reading's head for the first and each middle's noun after, and its subscript (Join.keyOf_eq, Join.nounAt_zero,
+Join.nounAt_succ), and its variable is that key taken along the first link from it, then the first from where that
+leads, through at most as many links as the rule has (Join.varKey_eq, Join.follow_zero, Join.follow_succ). A rule's
+links are one for each of its subtype atoms of two terms, neither a value, from its second term's key to its first's, in
+the order the atoms are said, the consequent first (Join.links_eq, Join.linkOf_some). An atom read `h is n` is a subtype
+atom where h is n, or a subtype of n through at most as many pairs as the subtype sentences (`A is a subtype of B`)
+declare, in the order they are said, or n is the object type every instance is one of, Object Type Instance, its
+instance then in h's population, and else where n is such a subtype of h, or h is that object type, its instance then in
+n's, and no other atom is one (Join.subAtom_some, Join.subPairs_eq, Join.subPairOf_some, Join.isSubOf_zero,
+Join.isSubOf_succ, Join.instanceNoun_eq); and an antecedent compares two values exactly where its reading, a noun, a
+verb and a noun, names no fact type, the atom is no subtype atom and says two terms, and its verb is one of those that
+say a comparison (Join.cmpAtom_some, Join.cmpVerb_some). The executable a sentence denotes is the app its schema
+compiles to: sentences parsed are read again from their primary readings as the same objects; the schema any objects
+give (schemaOf) holds a uniqueness constraint for each uniqueness sentence, its quantifier at most one, exactly one or a
+frequency of at most one, or of at least zero or one and at most one (uniqQ_iff), whose reading names a fact type, on
+the role its reading's first role is, for each combination sentence whose binary reading names a fact type and whose
+nouns are the reading's, on both roles, and whose reading of three roles or more names one, on the roles its nouns name,
+each one role of the reading (combOf), and for each For-each sentence with such a quantifier whose reading names a fact
+type, over a binary reading on the role of it whose noun the sentence says after "that" (roleAt), and over a reading of
+three roles or more on every role but the one it says with the quantifier (freeOf, butOne), an external uniqueness for
+each For-each sentence with such a quantifier on its reading's first role whose reading names no fact type and splits at
+each "and" into binary readings that each name one (splitAnd, xucLegs), the join of those fact types on that role, which
+holds exactly where no two of its rows that agree on every joined value differ in the object they join (mem_xucs,
+xucs_shape, xuc_holds), and a mandatory for each mandatory sentence, its quantifier exactly one, at least one, some or a
+frequency whose least is one or more (mandQ_iff), whose reading names a fact type and whose noun or one of its subtypes
+plays a role of a fact type declared asserted, of any arity, on the role its reading's first role is, and for each
+For-each sentence with such a quantifier, or "some", over a binary reading that names a fact type, whose noun said after
+"that" or one of its subtypes plays one, on that noun's role, each obliging each object that plays a role such fact
+types give its noun or one of its subtypes, and none on the role an instance plays in instance-of, which that fact
+type's own rule gives every instance (mem_ucs, mem_mcs, mem_playedAll, instRole); of the rules the sentences compile to,
+a chained rule for each rule over bare nouns as above and the join of each bound rule that compiles, whose consequent's
+fact type is declared derived only, a sentence declaring it declaring it derived and none asserted (derivedOnly_iff,
+derivedOnlyIn_iff), and whose join the core's round runs, no leg over an object type's population (roundJoin_iff,
+mem_ruleOf), it holds those none of whose denied fact types a sentence declares derived or a compiled rule derives and
+each deriving a value at each position a mandatory constraint reads of its consequent's fact type (mem_rules,
+mem_unfixed); of each bound rule that compiles, a rule over bare nouns read as the bound rule it says, each noun one
+variable (boundOf), whose consequent's fact type is declared asserted only, a sentence declaring it declaring it
+asserted and none derived (assertedOnly_iff, assertedOnlyIn_iff), and neither whose consequent nor any of whose legs is
+over an object type's population (factLegs_iff), it holds the test where the core checks it, each variable of its
+comparisons one a said leg binds and no two of the legs the test denies, the rule's denied legs and its consequent
+(deniedLegs), sharing a variable no said leg binds (testable_iff, mem_saidVars); the test, of a join that lists its said
+legs first as a bound rule's does (jruleOf_saidFirst), answers each binding of its said legs' variables under which its
+said antecedents are facts, no assignment agreeing with it makes a denied antecedent or the consequent a fact, and its
+comparisons hold (mem_testOfJ); and of an equality it holds its converse's tests besides, where no two legs share a
+variable the consequent does not hold and every variable of its comparisons is the consequent's, the consequent said
+with each leg in the opposite polarity and with each comparison's complement (mem_converseTests, mem_tests); of each
+value constraint that lists a value and whose noun's value sentences all list the same values (agreed_iff) it holds a
+literal relation named by the noun, one fact of it for each value (valKey, mem_lits), and a test of each role an
+asserted binary fact type gives the noun, which answers each fact of two values of the fact type whose value at the role
+is no fact of the relation (mem_valTest, mem_played); of each irreflexive, asymmetric, symmetric, intransitive,
+transitive or reflexive ring sentence said in a binary reading that has one noun at both roles and names a fact type, it
+holds the tests of its kind over that fact type (mem_tests), which answer the facts at issue the kind says, each a fact
+it forbids, which holds, or one it requires, which does not (ringViol, mem_ringTests), none exactly where the constraint
+holds as Halpin states it (ringHolds, ringHolds_iff), and the same constraint where it is said in the inverse reading,
+whose placement reads a fact's two values swapped (ringViol_inverse, inverseOf_alt); of an acyclic or antisymmetric one,
+which no join tests, it holds no test (ringTests_untested); of each choice whose every clause, said after its noun, is a
+unary reading of the noun naming a fact type (clauseFTs), it holds the choice's tests over those fact types (mem_tests):
+of an exclusion, at most one or exactly one of the following holding, a test of each two of them, and of an
+inclusive-or, at least one or exactly one, a test of each role an asserted binary fact type gives the noun, where no
+sentence declares one of the fact types derived (orRoles), which answer the facts at issue (choiceViol,
 mem_choiceTests), none exactly where the choice holds as Halpin states it, no object playing two of the fact types and
 each object that plays such a role playing one of them (choiceHolds, choiceHolds_iff); of each disjunctive mandatory
 whose every clause names a role of its noun and says each other role with "some" (disjRoles), a test of each role an
@@ -846,24 +848,29 @@ def ReadingsCanonical (Sg : Segmenter) : Prop :=
         (∀ l ∈ x.legs, (l.ft, l.args.map (Join.ev τ)) ∈ P) → (∀ i, 1 ≤ i → i ≤ x.legs.length → σ i = τ i) →
           σ 0 = τ 0) ∧
     (∀ m, m ∈ (schemaOf objs).mcs ↔ (∃ q a p adj b t kj, Verbalization.Obj.quantified q a p adj b t ∈ objs ∧
-      mandQ q = true ∧ (played objs a).isEmpty = false ∧
-        firstRole (Join.resolve objs (qReading a p adj b t)) = some kj ∧ m = (played objs a, kj.1, kj.2)) ∨
+      mandQ q = true ∧ (playedAll objs a).isEmpty = false ∧
+        firstRole (Join.resolve objs (qReading a p adj b t)) = some kj ∧
+          instRole (ftKey objs instReading) kj = false ∧ m = (playedAll objs a, kj.1, kj.2)) ∨
       ∃ xs x a i b kj, Verbalization.Obj.forEach xs x a ∈ objs ∧ spanOf a = some (i, b) ∧ mandB b = true ∧
-        (played objs (nounAt a.r i)).isEmpty = false ∧ roleAt (Join.resolve objs a.r) i = some kj ∧
-          m = (played objs (nounAt a.r i), kj.1, kj.2)) ∧
+        (playedAll objs (nounAt a.r i)).isEmpty = false ∧ roleAt (Join.resolve objs a.r) i = some kj ∧
+          instRole (ftKey objs instReading) kj = false ∧ m = (playedAll objs (nounAt a.r i), kj.1, kj.2)) ∧
     (∀ (a : Verbalization.Words) (k : String) (j : Nat), (k, j) ∈ played objs a ↔
       ∃ r m, (Verbalization.Obj.factType r false ∈ objs ∨ ∃ as, Verbalization.Obj.readings r as false ∈ objs) ∧
         r.mids = [m] ∧ ftKey objs r = some k ∧ (j = 0 ∧ r.head = a ∨ j = 1 ∧ m.2.2 = a)) ∧
+    (∀ (a : Verbalization.Words) (k : String) (j : Nat), (k, j) ∈ playedAll objs a ↔
+      ∃ r, (Verbalization.Obj.factType r false ∈ objs ∨ ∃ as, Verbalization.Obj.readings r as false ∈ objs) ∧
+        ftKey objs r = some k ∧ j < (Join.nounsOf r).length ∧
+          Join.isSubOf (Join.subPairs objs) (Join.subPairs objs).length (nounAt r j) a = true) ∧
     (∀ r, (r ∈ (schemaOf objs).rules → r ∈ objs.flatMap (ruleOf objs) ∧
-        (r.out.length = 2 ∨ r.head ∉ (schemaOf objs).binFTs)) ∧
+        ∀ p, (r.head, p) ∈ (schemaOf objs).mcPos → p < r.out.length) ∧
       (r ∈ objs.flatMap (ruleOf objs) → (∀ l ∈ r.legs, l.neg = true → l.ft ∉ unfixedIn (declsOf objs) ∧
-          ∀ r' ∈ objs.flatMap (ruleOf objs), r'.head ≠ l.ft) → (r.out.length = 2 ∨ r.head ∉ (schemaOf objs).binFTs) →
-        r ∈ (schemaOf objs).rules)) ∧
+          ∀ r' ∈ objs.flatMap (ruleOf objs), r'.head ≠ l.ft) →
+        (∀ p, (r.head, p) ∈ (schemaOf objs).mcPos → p < r.out.length) → r ∈ (schemaOf objs).rules)) ∧
     stratB (schemaOf objs).rules = true ∧
     (∀ a ∈ (schemaOf objs).aggs, ∃ i c v f x as b r, Verbalization.Obj.agg i c v f x as ∈ objs ∧
       derivedOnly objs c.r = true ∧
       Join.jruleOf objs (.drule i (foldAtom c v (freshSub (c :: as.map (·.2)))) as) = some (b, r) ∧
-      (∃ al ks c' vn, aggOfJ al ks c' vn f x as r = some a) ∧ aggKeep (mcFTs (objs.flatMap (mcOf objs))) a = true) ∧
+      (∃ al ks c' vn, aggOfJ al ks c' vn f x as r = some a) ∧ aggKeep (mcPosOf (objs.flatMap (mcOf objs))) a = true) ∧
     stratB (schemaOf objs).lv = true ∧
     (∀ r, r ∈ objs.flatMap (ruleOf objs) ↔
       (∃ i c p q, Verbalization.Obj.rule i c [(false, p), (false, q)] ∈ objs ∧ r ∈ chainRule objs c p q) ∨
@@ -1101,20 +1108,20 @@ read, in the fact type its reading names and the order of the reading the fact t
 and the facts read are typed on the readings' fact types. Step 4: the arity check decides Halpin's n-1 rule: a
 uniqueness spanning fewer than n-1 of a fact type's n roles splits every population of it on which it holds into the
 join of its projections on two smaller role sets, and where the check fails over a schema, every typed population that
-validates splits a fact type of it. The checks the app's step needs of the signature are decided: that the fact types
-the mandatory constraints read are binary, and that the rules derive facts of each fact type's arity. Steps 3 and 5:
-where the examples are consistent with the readings, they follow from the facts they enter, as AREST says it, exactly
-where the app keeps every one; an example of a fact type no rule derives follows from them always, so only an example of
-a derived fact type can fail to. Of AREST's additions, an objectification without a spanning uniqueness, which Halpin's
-2020 note rules out, is not atomic: every fact type attached to it, functional on it and populated as NORMA populates
-it, splits, and where each uniqueness on it spans its roles, every such fact type passes the arity check, so the
-restriction is exactly the arity check over the fact types attached; and the process check decides that a state machine,
-as its facts define it, does not loop, so every run of it ends within as many transitions as it has statuses, less one,
-and its forecast holds for any weight on its transitions (ProcessForecast); where a machine loops along transitions of
-any positive weight, no assignment of values to its statuses is one the forecast's rule cannot raise, which is what the
-check rules out (Forecast.no_closed_on_cycle). Step 2: booted from the readings with FILE empty, the app's first step on
-the facts they say answers T exactly where the population check passes, where the facts meet Theorem 1's hypotheses, and
-the next state runs the app again. -/
+validates splits a fact type of it. The checks the app's step needs of the signature are decided: that it declares a
+role at each position the mandatory constraints read, and that the rules derive facts of each fact type's arity. Steps 3
+and 5: where the examples are consistent with the readings, they follow from the facts they enter, as AREST says it,
+exactly where the app keeps every one; an example of a fact type no rule derives follows from them always, so only an
+example of a derived fact type can fail to. Of AREST's additions, an objectification without a spanning uniqueness,
+which Halpin's 2020 note rules out, is not atomic: every fact type attached to it, functional on it and populated as
+NORMA populates it, splits, and where each uniqueness on it spans its roles, every such fact type passes the arity
+check, so the restriction is exactly the arity check over the fact types attached; and the process check decides that a
+state machine, as its facts define it, does not loop, so every run of it ends within as many transitions as it has
+statuses, less one, and its forecast holds for any weight on its transitions (ProcessForecast); where a machine loops
+along transitions of any positive weight, no assignment of values to its statuses is one the forecast's rule cannot
+raise, which is what the check rules out (Forecast.no_closed_on_cycle). Step 2: booted from the readings with FILE
+empty, the app's first step on the facts they say answers T exactly where the population check passes, where the facts
+meet Theorem 1's hypotheses, and the next state runs the app again. -/
 def CSDPChecks (reg : Reg) : Prop :=
   (∀ objs : List Verbalization.Obj, TypedOn (signatureOf objs) (factsOf objs) ∧
     ∀ r vs, Verbalization.Obj.fact r vs ∈ objs →
@@ -1125,7 +1132,7 @@ def CSDPChecks (reg : Reg) : Prop :=
   (∀ (fts : List FactType) (S : CSchema), keysInB fts S = true → arityB fts S = false →
     ∃ u ∈ S.ucs, ∃ ft, sigOf fts u.1 = some ft ∧ ∃ A B : List Nat, (∃ j < ft.arity, j ∉ A) ∧
       (∃ i < ft.arity, i ∉ B) ∧ ∀ P, TypedOn fts P → validSpec S P = true → SplitsOn ft.arity (ofType P u.1) A B) ∧
-  (∀ (fts : List FactType) (B : List String), coversB fts B = true ↔ Covers fts B) ∧
+  (∀ (fts : List FactType) (B : List (String × Nat)), coversB fts B = true ↔ Covers fts B) ∧
   (∀ (fts : List FactType) (R : List Join.JRule), rulesTypedB fts R = true ↔ RulesTyped fts R) ∧
   (∀ (S : CSchema) (B : List Fact), consistentWith S B = true →
     (Finiteness.Sub B (AST.committedOf S [] B) ↔ followsFrom S B B = true)) ∧
@@ -1145,7 +1152,7 @@ def CSDPChecks (reg : Reg) : Prop :=
     (Forecast.acyclicB (processOf M P) = true → ProcessForecast (processOf M P)) ∧
     ∀ (w : Forecast.Trans String → Nat) s ts, Forecast.IsPath (processOf M P) s ts → Forecast.endOf s ts = s →
       0 < Forecast.total w ts → ∀ g : String → Nat, ¬ ∀ s, Forecast.step (processOf M P) w g s ≤ g s) ∧
-  ∀ objs : List Verbalization.Obj, coversB (signatureOf objs) (schemaOf objs).binFTs = true →
+  ∀ objs : List Verbalization.Obj, coversB (signatureOf objs) (schemaOf objs).mcPos = true →
     VerdictsFit (schemaOf objs) (modelSpec (schemaOf objs) (entered (schemaOf objs).lv ([] ++ factsOf objs))) →
     answersSpec (schemaOf objs) (entered (schemaOf objs).lv ([] ++ factsOf objs)) = true →
     ∃ l, AST.step reg (.q (AST.appCells (schemaOf objs) (signatureOf objs) []).toArray) (popObj (factsOf objs)).toV =
@@ -1202,22 +1209,22 @@ accepted as itself (Proposition 1). Each alethic uniqueness, mandatory and combi
 bound to its variables or over bare nouns whose two said antecedents chain, said in readings that name fact types, a
 bound rule's antecedents comparing values besides, and constraining a binary one or deriving one, gives the schema the
 constraint or rule it says on the roles its nouns name, or of a frequency the uniqueness or mandatory Core.Readings says
-it implies. The exceptions are a mandatory whose noun plays no role of an asserted binary fact type, a combination whose
-nouns are not its reading's, and a rule whose consequent is not declared derived only, whose join the core's round does
-not run, that denies a fact type a sentence declares derived, or that derives facts of other than two values of a fact
-type a mandatory constraint is over. A bound rule whose consequent's fact type is declared asserted only gives the
-schema its test instead, and an equality its converse's tests besides, where the core checks them, and a value sentence
-that lists a value, where its noun's value sentences agree, the literal relation it states and a test of each role of an
-asserted binary fact type its noun plays, and a ring sentence of a kind a join tests, said in a binary reading of one
-noun that names a fact type, its kind's tests of that fact type; and the schema holds only the constraints, rules, tests
-and literal relations the sentences give it, the sentences Core.Readings lists as not compiled giving it nothing. A
-schema is facts, and every well-formed one whose rules are stratified is accepted as itself. Definition 2's two families
-are stated with their violations, the schema's uniqueness and mandatory constraints among the counts. Of Lemma 1's
-hypotheses of the rules, stratification is decided as the paper's reachability query decides it, and the others hold by
-construction (Corollary 1). A change, the procedure run again over a running app, is an extension, which admission
-checks and, admitted, is an accepted schema again (Corollary 6). Of AREST's additions, "follows from" and "is consistent
-with" are Explain's relations over the schema's rules read as ground clauses, so its abduction and induction are of the
-app (Explanation). -/
+it implies. The exceptions are a mandatory whose noun and its subtypes play no role of a fact type declared asserted, or
+that is on the role an instance plays in instance-of, a combination whose nouns are not its reading's, and a rule whose
+consequent is not declared derived only, whose join the core's round does not run, that denies a fact type a sentence
+declares derived, or that derives no value at a position a mandatory constraint reads of its fact type. A bound rule
+whose consequent's fact type is declared asserted only gives the schema its test instead, and an equality its converse's
+tests besides, where the core checks them, and a value sentence that lists a value, where its noun's value sentences
+agree, the literal relation it states and a test of each role of an asserted binary fact type its noun plays, and a ring
+sentence of a kind a join tests, said in a binary reading of one noun that names a fact type, its kind's tests of that
+fact type; and the schema holds only the constraints, rules, tests and literal relations the sentences give it, the
+sentences Core.Readings lists as not compiled giving it nothing. A schema is facts, and every well-formed one whose
+rules are stratified is accepted as itself. Definition 2's two families are stated with their violations, the schema's
+uniqueness and mandatory constraints among the counts. Of Lemma 1's hypotheses of the rules, stratification is decided
+as the paper's reachability query decides it, and the others hold by construction (Corollary 1). A change, the procedure
+run again over a running app, is an extension, which admission checks and, admitted, is an accepted schema again
+(Corollary 6). Of AREST's additions, "follows from" and "is consistent with" are Explain's relations over the schema's
+rules read as ground clauses, so its abduction and induction are of the app (Explanation). -/
 def DesignedByCSDP (reg : Reg) : Prop :=
   (∀ Sg, ReadingsCanonical Sg) ∧ SchemaIsFacts ∧ ConstraintFamilies ∧ HypothesesQueried reg ∧
     (∀ (Q : List Fact) (S : CSchema), readC? Q = some S → ExtensionClosed reg S ∧ Explanation S) ∧ CSDPChecks reg
@@ -1390,36 +1397,38 @@ def MappedByRMAP : Prop := RmapCells ∧ ViewHierarchy ∧ RmapKeys ∧ RmapExte
 /-- Lemma 1 (Finiteness), for the rules of an accepted schema, which are stratified (Corollary 1), over any population
 P. The strata are in order: no rule of a stratum reads a fact type a later stratum's rule derives, and no stratum's
 rules derive a fact type one of them denies; every rule is in one. Where every rule that derives facts of some fact
-types derives pairs and P's facts of them are pairs, so are those of every round and of the strata closed in order. Of
-each stratum, every number n of rounds derives a set above P that lies below every set above P that a round leaves as it
-is and that holds, of each fact type a rule of the stratum denies, only P's facts; and from the bound the lemma counts
-from P's facts on (rounds), a round adds nothing to it. Closing the stratum, rounds until one adds nothing (closeSpec),
-is above P, a round adds nothing to it, it lies below every such set, and it holds, of each fact type a rule of the
-stratum denies, only P's facts, so it is one of those sets itself and the least; from the bound on, it holds exactly the
-facts the rounds derive. That is Lemma 1 itself, of the stratum's round read as its operator over the candidates
-(stepAtOp: a round that reads each denied fact type from P, inflationary, monotone, and kept among the candidates): the
-closure is, as a set, the operator's least fixed point above P (Finiteness.lfp, by Finiteness.lfp_spec), which |U|
-iterations reach as each round that adds a fact adds a candidate; the operator adds nothing to it, and it lies below
-every set above P the operator adds nothing to. The rounds are fixed from the bound on by the same count
-(iterSpec_fixed). The closure stays among the candidates (closeSpec_cand), which is why |U| rounds bound it, and it is P
-followed by the facts it derives (closeN_prefix). Read as one rule over the candidates, each denied fact type read from
-P (roundIn), the stratum's rules are also subset constraints, the paper's one sentence read two ways: the closure
-violates none of them, and it lies below every population above P that violates none (Finiteness.lfp_satisfies_subset
-and lfp_least_satisfying, over ruleOp, Finiteness.ofRule's operator of that rule, which takes the round's steps from P
-on). Read as ground clauses over the candidates, each deriving a fact from a set of candidates a rule derives it from,
-each denied fact type read from P (Core.Ground), the stratum's rules have the closure as their least model above P,
-which their full install holds exactly (groundAt_isModel, model_groundAt), so Incremental's results of a least model
-hold of it. The strata closed in order (stratSpec, each stratum closing what the one before it leaves) are above P, a
-round of all the rules adds nothing to them, and they lie below every set above P that a round leaves as it is and that
-holds, of each fact type a rule denies, no fact they lack: Lemma 1's stratified least model of the rules above P. Each
-fact they hold is P's or of a fact type some rule derives (stratSpec_heads). An aggregate stands in the strata as a rule
-that denies each leg of its join (CSchema.lv), so it lies above every fact type it folds: the strata with their
-aggregates are in order, each stratum's rules and aggregates reading no fact type a later stratum derives and its
-aggregates none its own rules derive (strataA, StrataAOK), and every rule and aggregate is in one. Closing them in
-order, each stratum adding its aggregates' facts over what the strata below it closed and then closing its rules
-(modelSpec), is above P, a round of the rules adds nothing to it, and it holds each aggregate's facts over it; where the
-rules and aggregates derive pairs of some fact types and P's facts of them are pairs, so are its; and with no aggregate
-it is the stratified least model of the rules. An aggregate's fact holds the value its fold computes, which P need not
+types derives pairs and P's facts of them are pairs, so are those of every round and of the strata closed in order; and
+where every rule derives a value at each of some positions of the fact type it derives and P's facts hold one at each,
+so do those. Of each stratum, every number n of rounds derives a set above P that lies below every set above P that a
+round leaves as it is and that holds, of each fact type a rule of the stratum denies, only P's facts; and from the bound
+the lemma counts from P's facts on (rounds), a round adds nothing to it. Closing the stratum, rounds until one adds
+nothing (closeSpec), is above P, a round adds nothing to it, it lies below every such set, and it holds, of each fact
+type a rule of the stratum denies, only P's facts, so it is one of those sets itself and the least; from the bound on,
+it holds exactly the facts the rounds derive. That is Lemma 1 itself, of the stratum's round read as its operator over
+the candidates (stepAtOp: a round that reads each denied fact type from P, inflationary, monotone, and kept among the
+candidates): the closure is, as a set, the operator's least fixed point above P (Finiteness.lfp, by
+Finiteness.lfp_spec), which |U| iterations reach as each round that adds a fact adds a candidate; the operator adds
+nothing to it, and it lies below every set above P the operator adds nothing to. The rounds are fixed from the bound on
+by the same count (iterSpec_fixed). The closure stays among the candidates (closeSpec_cand), which is why |U| rounds
+bound it, and it is P followed by the facts it derives (closeN_prefix). Read as one rule over the candidates, each
+denied fact type read from P (roundIn), the stratum's rules are also subset constraints, the paper's one sentence read
+two ways: the closure violates none of them, and it lies below every population above P that violates none
+(Finiteness.lfp_satisfies_subset and lfp_least_satisfying, over ruleOp, Finiteness.ofRule's operator of that rule, which
+takes the round's steps from P on). Read as ground clauses over the candidates, each deriving a fact from a set of
+candidates a rule derives it from, each denied fact type read from P (Core.Ground), the stratum's rules have the closure
+as their least model above P, which their full install holds exactly (groundAt_isModel, model_groundAt), so
+Incremental's results of a least model hold of it. The strata closed in order (stratSpec, each stratum closing what the
+one before it leaves) are above P, a round of all the rules adds nothing to them, and they lie below every set above P
+that a round leaves as it is and that holds, of each fact type a rule denies, no fact they lack: Lemma 1's stratified
+least model of the rules above P. Each fact they hold is P's or of a fact type some rule derives (stratSpec_heads). An
+aggregate stands in the strata as a rule that denies each leg of its join (CSchema.lv), so it lies above every fact type
+it folds: the strata with their aggregates are in order, each stratum's rules and aggregates reading no fact type a
+later stratum derives and its aggregates none its own rules derive (strataA, StrataAOK), and every rule and aggregate is
+in one. Closing them in order, each stratum adding its aggregates' facts over what the strata below it closed and then
+closing its rules (modelSpec), is above P, a round of the rules adds nothing to it, and it holds each aggregate's facts
+over it; where the rules and aggregates derive pairs of some fact types and P's facts of them are pairs, so are its, and
+where they derive a value at each of some positions and P's facts hold one at each, so do its; and with no aggregate it
+is the stratified least model of the rules. An aggregate's fact holds the value its fold computes, which P need not
 hold, so Lemma 1's candidates bound only a schema with no aggregate. -/
 def DerivationFinite (S : CSchema) : Prop :=
   StrataOK (strata S.rules) ∧ (∀ r, r ∈ S.rules ↔ ∃ Rk ∈ strata S.rules, r ∈ Rk) ∧
@@ -1428,6 +1437,8 @@ def DerivationFinite (S : CSchema) : Prop :=
   ∀ P : List Fact,
     (∀ B : List String, RulesOn B S.rules → BinOn B P →
       (∀ n, BinOn B (iterSpec S.rules n P)) ∧ BinOn B (stratSpec S.rules P)) ∧
+    (∀ B : List (String × Nat), RulesPos B S.rules → PosOn B P →
+      (∀ n, PosOn B (iterSpec S.rules n P)) ∧ PosOn B (stratSpec S.rules P)) ∧
     (∀ Rk ∈ strata S.rules, Join.DeniedFixed Rk ∧
       (∀ n, Finiteness.Sub P (iterSpec Rk n P) ∧
         (∀ Q, Finiteness.Sub P Q → Join.DeniedIn Rk P Q → Finiteness.Sub (stepSpec Rk Q) Q →
@@ -1459,29 +1470,30 @@ def DerivationFinite (S : CSchema) : Prop :=
     Finiteness.Sub (stepSpec S.rules (modelSpec S P)) (modelSpec S P) ∧
     (∀ a ∈ S.aggs, Finiteness.Sub (a.derive (modelSpec S P)) (modelSpec S P)) ∧
     (∀ B : List String, RulesOn B S.rules → AggsOn B S.aggs → BinOn B P → BinOn B (modelSpec S P)) ∧
+    (∀ B : List (String × Nat), RulesPos B S.rules → AggsPos B S.aggs → PosOn B P → PosOn B (modelSpec S P)) ∧
     (S.aggs = [] → modelSpec S P = stratSpec S.rules P)
 
-/-- Theorem 1 (State-transfer semantics), over a population P and an input I whose facts of each fact type the schema
-constrains are pairs. The app's create closes the entered facts of P and I, those of a fact type no rule or aggregate
-derives, stratum by stratum, each stratum's aggregates by Backus's insert over a fold the mu's primitives answer and its
-rules by lambda's WHILE (createWV): a derived fact type's facts are its rules' rows and its aggregates' groups, and
-storing them decides only when they are derived (Halpin), so a fact a denial or a retraction falsifies is not kept. Run
-by lambda's own mu, create answers wherever each fact type a uniqueness constraint spans holds fewer than 2^63 - 1 facts
-of the model (VerdictsFit) and each aggregate's fold answers on each of its groups (answersSpec): that model with T
-where it validates, and P as it was with F otherwise. The model is Lemma 1's (DerivationFinite). With no aggregate every
-fold answers, the model is the rules' stratified least model, and it holds the entered facts and at most one more for
-each of Lemma 1's candidates they lack, so the bound holds wherever those facts and the candidates number fewer than
-2^63 - 1 together (verdictsFit_strat). Where no rule derives a fact type a rule denies either, the rules are one stratum
-and the model is their closure, which holds exactly the facts n rounds of the rules do from Lemma 1's bound on, so it
-validates exactly where they do; and where P is the closure of its entered facts, as create commits it, and I holds no
-fact of a fact type a rule derives or denies, closing the entered facts is closing P and I (close_entered): such a write
-only adds. An aggregate reads every fact of the fact types it folds, so a write under one may change what it derived.
-The core's create answers no representation: Proposition 3's form over the population it commits is Corollary 5's
-(SubscriptionRepresented). Validation is the mu's answer too, wherever each fact type a uniqueness constraint spans
-holds fewer than 2^63 - 1 facts of the population, and a population is valid exactly where no uniqueness or mandatory
-constraint has a violation and no membership test's join answers a binding. -/
+/-- Theorem 1 (State-transfer semantics), over a population P and an input I whose facts hold a value at each position
+the schema's mandatory constraints read. The app's create closes the entered facts of P and I, those of a fact type no
+rule or aggregate derives, stratum by stratum, each stratum's aggregates by Backus's insert over a fold the mu's
+primitives answer and its rules by lambda's WHILE (createWV): a derived fact type's facts are its rules' rows and its
+aggregates' groups, and storing them decides only when they are derived (Halpin), so a fact a denial or a retraction
+falsifies is not kept. Run by lambda's own mu, create answers wherever each fact type a uniqueness constraint spans
+holds fewer than 2^63 - 1 facts of the model (VerdictsFit) and each aggregate's fold answers on each of its groups
+(answersSpec): that model with T where it validates, and P as it was with F otherwise. The model is Lemma 1's
+(DerivationFinite). With no aggregate every fold answers, the model is the rules' stratified least model, and it holds
+the entered facts and at most one more for each of Lemma 1's candidates they lack, so the bound holds wherever those
+facts and the candidates number fewer than 2^63 - 1 together (verdictsFit_strat). Where no rule derives a fact type a
+rule denies either, the rules are one stratum and the model is their closure, which holds exactly the facts n rounds of
+the rules do from Lemma 1's bound on, so it validates exactly where they do; and where P is the closure of its entered
+facts, as create commits it, and I holds no fact of a fact type a rule derives or denies, closing the entered facts is
+closing P and I (close_entered): such a write only adds. An aggregate reads every fact of the fact types it folds, so a
+write under one may change what it derived. The core's create answers no representation: Proposition 3's form over the
+population it commits is Corollary 5's (SubscriptionRepresented). Validation is the mu's answer too, wherever each fact
+type a uniqueness constraint spans holds fewer than 2^63 - 1 facts of the population, and a population is valid exactly
+where no uniqueness or mandatory constraint has a violation and no membership test's join answers a binding. -/
 def StateTransfer (reg : Reg) (S : CSchema) : Prop :=
-  (∀ (P I : List Fact), BinOn S.binFTs (P ++ I) →
+  (∀ (P I : List Fact), PosOn S.mcPos (P ++ I) →
     let E := entered S.lv (P ++ I)
     (VerdictsFit S (modelSpec S E) → answersSpec S E = true →
       Den dedupTable reg (createWV S) (Obj.q [popObj P, popObj I]).toV = some (createWSpec S P I).toV) ∧
@@ -1496,7 +1508,7 @@ def StateTransfer (reg : Reg) (S : CSchema) : Prop :=
             (∀ x ∈ I, ∀ r ∈ S.rules, r.head ≠ x.1) →
             (∀ x ∈ I, ∀ r ∈ S.rules, ∀ l ∈ r.legs, l.neg = true → l.ft ≠ x.1) →
             Same (stratSpec S.rules E) (stratSpec S.rules (P ++ I)))))) ∧
-  (∀ P : List Fact, BinOn S.binFTs P → VerdictsFit S P →
+  (∀ P : List Fact, PosOn S.mcPos P → VerdictsFit S P →
     Den dedupTable reg (validF S).toV (popObj P).toV = some (tv (validSpec S P)).toV) ∧
   ∀ P : List Fact, validSpec S P = true ↔ ucViol S P = [] ∧ mcViol S P = [] ∧ testViol S P = []
 
@@ -1561,14 +1573,14 @@ the population after n rounds of the rules, each uniqueness and mandatory violat
 join answers, and the caller's links, which are the representation's navigation: where the caller may read, the fact
 types of the facts that mention the entity; the transition links are TransitionControls') is the mu's answer for one
 form of the schema, n, the entity and the caller, the same form over every population whose facts of the designation
-fact type and of each fact type the schema's uniqueness and mandatory constraints are over are pairs (reprFTs); so, as
-the paper states it, for each n, entity and caller there is a form whose application to every such population is the
-representation (derivability_exists); and the facts each rule derives are the mu's answer for the rule's form over
-every population. -/
+fact type are pairs and whose facts hold a value at each position the schema's mandatory constraints read (ReprOn); so,
+as the paper states it, for each n, entity and caller there is a form whose application to every such population is the
+representation (derivability_exists); and the facts each rule derives are the mu's answer for the rule's form over every
+population. -/
 def RepresentationDerived (reg : Reg) (S : CSchema) : Prop :=
-  (∀ (n : Nat) (e c : String) (M : List Fact), BinOn S.reprFTs M →
+  (∀ (n : Nat) (e c : String) (M : List Fact), ReprOn S M →
     Den dedupTable reg (reprF S n e c).toV (popObj M).toV = some (reprSpec S n e c M).toV) ∧
-  (∀ (n : Nat) (e c : String), ∃ f : Form, ∀ M : List Fact, BinOn S.reprFTs M →
+  (∀ (n : Nat) (e c : String), ∃ f : Form, ∀ M : List Fact, ReprOn S M →
     Den dedupTable reg f.toV (popObj M).toV = some (reprSpec S n e c M).toV) ∧
   ∀ r ∈ S.rules, ∀ M : List Fact,
     Den dedupTable reg (JoinForm.compileJR r).toV (popObj M).toV = some (Obj.q ((Join.derive M r).map Fact.obj)).toV
@@ -1579,19 +1591,18 @@ comparisons, where every leg is said and every variable of the consequent and of
 (Join.Positive, Join.Safe), and lies within a round's facts. Who may read is facts: a caller who may not read has no
 link (the fact types among a caller's links for an entity are exactly those of the facts that mention it, where the
 caller may read: linksSpec_mem); where the population designates no authorization fact type every caller has every
-mentioning fact's type as a
-link; the engine, which reads the first designation, reads who may read and the grants as these do where every
-designation designates what the first does, and the grants as the same list where there is at most one; and where no
-rule or aggregate derives the designation fact type or a fact type the population designates (GrantsAsserted), closing
-leaves the designation, the grants and who may read as the population has them. Validation is Theorem 1's
-(StateTransfer). A rate limit over a caller's requests in a window, over a population whose request facts are pairs, is
-the mu's answer for a form: whether the caller's requests in the window number more than k; and where no rule or
-aggregate derives the request fact type, the requests counted in the closed population are the population's, distinct
-where it holds none twice. A transformation
-of the representation, over a population whose facts of the designation fact type and of each fact type the schema
-constrains are pairs, by a form that answers on the representation and applies dedup on it only to lists of fewer than
-2^63 - 1 members (Fits; so does any form that applies none), is the mu's answer for that form composed with the
-representation's. -/
+mentioning fact's type as a link; the engine, which reads the first designation, reads who may read and the grants as
+these do where every designation designates what the first does, and the grants as the same list where there is at most
+one; and where no rule or aggregate derives the designation fact type or a fact type the population designates
+(GrantsAsserted), closing leaves the designation, the grants and who may read as the population has them. Validation is
+Theorem 1's (StateTransfer). A rate limit over a caller's requests in a window, over a population whose request facts
+are pairs, is the mu's answer for a form: whether the caller's requests in the window number more than k; and where no
+rule or aggregate derives the request fact type, the requests counted in the closed population are the population's,
+distinct where it holds none twice. A transformation of the representation, over a population whose facts of the
+designation fact type are pairs and whose facts hold a value at each position the schema's mandatory constraints read
+(ReprOn), by a form that answers on the representation and applies dedup on it only to lists of fewer than 2^63 - 1
+members (Fits; so does any form that applies none), is the mu's answer for that form composed with the representation's.
+-/
 def PolicyRepresentable (reg : Reg) (S : CSchema) : Prop :=
   (∀ r ∈ S.rules, ∀ M : List Fact,
     (Join.Positive r → Join.Safe r → ∀ f, f ∈ Join.derive M r ↔
@@ -1616,19 +1627,18 @@ def PolicyRepresentable (reg : Reg) (S : CSchema) : Prop :=
   (∀ (P : List Fact) (req c : String) (W : List String), (∀ r ∈ S.lv, r.head ≠ req) →
     byCallerIn (modelSpec S P) req c W = byCallerIn P req c W ∧
       ((ofType P req).Nodup → (byCallerIn (modelSpec S P) req c W).Nodup)) ∧
-  ∀ (n : Nat) (e c : String) (M : List Fact), BinOn S.reprFTs M → ∀ t : Form, Fits t (reprSpec S n e c M) →
+  ∀ (n : Nat) (e c : String) (M : List Fact), ReprOn S M → ∀ t : Form, Fits t (reprSpec S n e c M) →
     ∀ w, evF t (reprSpec S n e c M) = some w →
       Den dedupTable reg (Form.comp t (reprF S n e c)).toV (popObj M).toV = some w.toV
 
 /-- Corollary 5 (Subscription representation), over a population M and facts entered whose facts of the designation fact
-type and of each fact type the schema's mandatory constraints read are pairs, as are those its rules and aggregates
-derive of the designation fact type. Facts entered are what the next command takes as its input, which closes the
-entered facts of M and them and which the mu runs wherever VerdictsFit holds of the closed population and each
-aggregate's fold answers (as in Theorem 1): it commits that population where it validates, and the representation's
-form with no further round answers on that population as Proposition 3 says; otherwise it leaves M as it was. -/
+type are pairs, as are those its rules and aggregates derive of it, and whose facts hold a value at each position the
+schema's mandatory constraints read (ReprOn). Facts entered are what the next command takes as its input, which closes
+the entered facts of M and them and which the mu runs wherever VerdictsFit holds of the closed population and each
+aggregate's fold answers (as in Theorem 1): it commits that population where it validates, and the representation's form
+with no further round answers on that population as Proposition 3 says; otherwise it leaves M as it was. -/
 def SubscriptionRepresented (reg : Reg) (S : CSchema) : Prop :=
-  RulesOn [designFT] S.rules → AggsOn [designFT] S.aggs → ∀ (M xs : List Fact), BinOn S.reprFTs M →
-    BinOn S.reprFTs xs →
+  RulesOn [designFT] S.rules → AggsOn [designFT] S.aggs → ∀ (M xs : List Fact), ReprOn S M → ReprOn S xs →
     let C := modelSpec S (entered S.lv (M ++ xs))
     (VerdictsFit S C → answersSpec S (entered S.lv (M ++ xs)) = true →
       Den dedupTable reg (createWV S) (Obj.q [popObj M, popObj xs]).toV = some (createWSpec S M xs).toV) ∧
@@ -1647,7 +1657,7 @@ containment recurses, so the step at a sub-tenant leaves every cell of a sibling
 was; and what any expression reads relative to a tenant's store, at any path below it, depends on that store alone, so
 no read relative to it sees a sibling's cell (Tenancy.tenant_read). Those hold by where the step writes, whatever the
 schema and the registered functions. And the step is Definition 5's create, Theorem 1 at the tenant: where FILE holds a
-population whose facts and the input's, of each fact type the schema's mandatory constraints read, are pairs, each fact
+population whose facts and the input's hold a value at each position the schema's mandatory constraints read, each fact
 type a uniqueness constraint spans holds fewer than 2^63 - 1 facts of the model of their entered facts and each
 aggregate's fold answers, the step stores that model in FILE where it validates and leaves the store as it was where it
 does not, D[FILE ↦ P''] and D. -/
@@ -1664,7 +1674,7 @@ def TenantIsolated (reg : Reg) (S : CSchema) : Prop :=
       Tenancy.fetch (tenantCreate reg S root t I) (t ++ c :: rest) = Tenancy.fetch root (t ++ c :: rest)) ∧
     (∀ root', Tenancy.fetch root t = Tenancy.fetch root' t →
       Tenancy.fetch (tenantCreate reg S root t I) t = Tenancy.fetch (tenantCreate reg S root' t I) t) ∧
-    ∀ P, Tenancy.fetch root (t ++ [fileCell]) = some (popVal P) → BinOn S.binFTs (P ++ I) →
+    ∀ P, Tenancy.fetch root (t ++ [fileCell]) = some (popVal P) → PosOn S.mcPos (P ++ I) →
       VerdictsFit S (modelSpec S (entered S.lv (P ++ I))) → answersSpec S (entered S.lv (P ++ I)) = true →
       tenantCreate reg S root t I = if validSpec S (modelSpec S (entered S.lv (P ++ I))) then
         Tenancy.update root (t ++ [fileCell]) (popVal (modelSpec S (entered S.lv (P ++ I)))) else root
@@ -1674,27 +1684,27 @@ apply, then Backus's primitives, and only then the host's registered functions (
 consulted only at an atom none of those resolves, and a registration cannot shadow a definition or a primitive: what the
 mu answers without registered functions it answers under every table of them, whatever DEFS holds (Den_reg). The app's
 create and validation answer without registered functions what their specifications say (createWSpec, validSpec), over a
-population and an input whose facts of each fact type the schema's mandatory constraints read are pairs (the population
-alone, for validation), wherever each fact type a uniqueness constraint spans holds fewer than 2^63 - 1 facts of the
-population validated, the closed one for create (VerdictsFit), where for create each aggregate's fold answers on each
-of its groups (answersSpec): those two conjuncts are Theorem 1's (StateTransfer) at
-the empty table, and with the first they give it at every table, so no registered function bears on what the mu answers
-of them. Definition 10 has a compiled definition total where the base operations it depends on are total, and the mu's
-integers stop at 2^63 - 1, as each host's do: so the base operation dedup, lambda/base's theta:dedup, answers nothing on
-a list of 2^63 - 1 members or more under any registered functions (Den_dedup_over), while on every shorter list it
-answers the core's dedup (dedup_lambda); and no table that defines theta:dedup as lambda/base does answers the core's
-dedup at every length (not_dedup_unbounded), so the bound is the mu's on every host. Create and validation apply it, so
-they are stated where VerdictsFit holds, and so is this corollary of them; that they answer nothing past the bound, as
-their forms apply dedup strictly, is not stated, only that theta:dedup does. Definition 10's origin field is not
-modeled: in the mu a registration lies outside DEFS, so the restriction of DEFS to its registered definitions
-(eq:boundary) is not stated; and a host that runs its own code in place of a definition, the shadowing the paper allows
-a certified registration, is outside this statement. -/
+population and an input whose facts hold a value at each position the schema's mandatory constraints read (the
+population alone, for validation), wherever each fact type a uniqueness constraint spans holds fewer than 2^63 - 1 facts
+of the population validated, the closed one for create (VerdictsFit), where for create each aggregate's fold answers on
+each of its groups (answersSpec): those two conjuncts are Theorem 1's (StateTransfer) at the empty table, and with the
+first they give it at every table, so no registered function bears on what the mu answers of them. Definition 10 has a
+compiled definition total where the base operations it depends on are total, and the mu's integers stop at 2^63 - 1, as
+each host's do: so the base operation dedup, lambda/base's theta:dedup, answers nothing on a list of 2^63 - 1 members or
+more under any registered functions (Den_dedup_over), while on every shorter list it answers the core's dedup
+(dedup_lambda); and no table that defines theta:dedup as lambda/base does answers the core's dedup at every length
+(not_dedup_unbounded), so the bound is the mu's on every host. Create and validation apply it, so they are stated where
+VerdictsFit holds, and so is this corollary of them; that they answer nothing past the bound, as their forms apply dedup
+strictly, is not stated, only that theta:dedup does. Definition 10's origin field is not modeled: in the mu a
+registration lies outside DEFS, so the restriction of DEFS to its registered definitions (eq:boundary) is not stated;
+and a host that runs its own code in place of a definition, the shadowing the paper allows a certified registration, is
+outside this statement. -/
 def HostBoundary (S : CSchema) : Prop :=
   (∀ (defs : Defs) (reg : Reg) (f x v : V), Den defs (fun _ => none) f x = some v → Den defs reg f x = some v) ∧
-  (∀ P I : List Fact, BinOn S.binFTs (P ++ I) → VerdictsFit S (modelSpec S (entered S.lv (P ++ I))) →
+  (∀ P I : List Fact, PosOn S.mcPos (P ++ I) → VerdictsFit S (modelSpec S (entered S.lv (P ++ I))) →
     answersSpec S (entered S.lv (P ++ I)) = true →
     Den dedupTable (fun _ => none) (createWV S) (Obj.q [popObj P, popObj I]).toV = some (createWSpec S P I).toV) ∧
-  (∀ P : List Fact, BinOn S.binFTs P → VerdictsFit S P →
+  (∀ P : List Fact, PosOn S.mcPos P → VerdictsFit S P →
     Den dedupTable (fun _ => none) (validF S).toV (popObj P).toV = some (tv (validSpec S P)).toV) ∧
   (∀ (reg : Reg) (xs : List Obj), xs.length < 2 ^ 63 - 1 →
     Den dedupTable reg (.s "theta:dedup") (Obj.q xs).toV = some (Obj.q (dedupL xs)).toV) ∧
@@ -1703,23 +1713,22 @@ def HostBoundary (S : CSchema) : Prop :=
   ∀ (reg : Reg) (xs : List Obj), 2 ^ 63 - 1 ≤ xs.length →
     Den dedupTable reg (.s "theta:dedup") (Obj.q xs).toV = none
 
-/-- Beside the paper's results: how a host runs the app's create. Over a population and an input whose facts of each
-fact type the schema's mandatory constraints read are pairs, a run with a budget of steps answers what the mu answers of
-create wherever VerdictsFit holds of the closed population and each aggregate's fold answers (Steps.Runs): from some
-budget and depth on, every run
-answers it in the same number of steps, and no run, whatever its budget and depth, answers another value. Steps.evB is
-the mu with a budget of steps and a depth, the evaluator Platform.evalSteps runs with AREST_STEPS, over a count in place
-of its IO.Ref and with registrations taken as effect-free. The counting mu takes create the same number of steps, to
-the same answer, at every fuel at which it answers (Steps.steps_unique). Where the schema has no aggregate and no rule
-derives a fact type a rule denies, VerdictsFit holds of the model of every population whose facts and Lemma 1's
-candidates over it number fewer than 2^63 - 1 together (verdictsFit_close), so that hypothesis asks only that the
-population be within the mu's integers; create's answer is computed by any number of rounds after which a round adds
-nothing, so a host may stop at the first such round (createWSpec_eq); and with no aggregate, create as lambda is the
-rules' strata closed in order over the entered facts of the population and the input, paired with the population, then
-committed (createWV_nil). No budget is given here as a function of the population; that the other hosts' runners answer
-as this one does is held by the generated tests, not proved. -/
+/-- Beside the paper's results: how a host runs the app's create. Over a population and an input whose facts hold a
+value at each position the schema's mandatory constraints read, a run with a budget of steps answers what the mu answers
+of create wherever VerdictsFit holds of the closed population and each aggregate's fold answers (Steps.Runs): from some
+budget and depth on, every run answers it in the same number of steps, and no run, whatever its budget and depth,
+answers another value. Steps.evB is the mu with a budget of steps and a depth, the evaluator Platform.evalSteps runs
+with AREST_STEPS, over a count in place of its IO.Ref and with registrations taken as effect-free. The counting mu takes
+create the same number of steps, to the same answer, at every fuel at which it answers (Steps.steps_unique). Where the
+schema has no aggregate and no rule derives a fact type a rule denies, VerdictsFit holds of the model of every
+population whose facts and Lemma 1's candidates over it number fewer than 2^63 - 1 together (verdictsFit_close), so that
+hypothesis asks only that the population be within the mu's integers; create's answer is computed by any number of
+rounds after which a round adds nothing, so a host may stop at the first such round (createWSpec_eq); and with no
+aggregate, create as lambda is the rules' strata closed in order over the entered facts of the population and the input,
+paired with the population, then committed (createWV_nil). No budget is given here as a function of the population; that
+the other hosts' runners answer as this one does is held by the generated tests, not proved. -/
 def CreateRuns (reg : Reg) (S : CSchema) : Prop :=
-  (∀ (P I : List Fact), BinOn S.binFTs (P ++ I) → VerdictsFit S (modelSpec S (entered S.lv (P ++ I))) →
+  (∀ (P I : List Fact), PosOn S.mcPos (P ++ I) → VerdictsFit S (modelSpec S (entered S.lv (P ++ I))) →
     answersSpec S (entered S.lv (P ++ I)) = true →
     Steps.Runs dedupTable reg (createWV S) (Obj.q [popObj P, popObj I]).toV (createWSpec S P I).toV ∧
     ∀ (n n' k k' : Nat) (v v' : V),
@@ -1785,10 +1794,10 @@ nothing else: its uniqueness, external uniqueness and mandatory constraints and 
 obliged sentences, an obliged rule, which fills nothing, giving its test whether its consequent is declared asserted or
 derived, and it holds no rule and no literal fact; and each prohibition, facts said together under "It is forbidden
 that", gives it the test the same facts said under "It is impossible that" give the schema (conjTest). It is well formed
-as the schema is, and the census's form of it is it. Over any population whose fact types its mandatory constraints read
-hold pairs, the mu answers its violations, the warnings, for one form applied to the population, with no dedup, and they
-are none exactly where the population holds the deontic constraints read as alethic. Create's verdict reads the app's
-schema alone (createWSpec), so a deontic constraint's violation warns and the write commits. -/
+as the schema is, and the census's form of it is it. Over any population whose facts hold a value at each position its
+mandatory constraints read, the mu answers its violations, the warnings, for one form applied to the population, with no
+dedup, and they are none exactly where the population holds the deontic constraints read as alethic. Create's verdict
+reads the app's schema alone (createWSpec), so a deontic constraint's violation warns and the write commits. -/
 def DeonticWarns (reg : Reg) : Prop :=
   ∀ objs : List Verbalization.Obj,
     (∀ u, u ∈ (deonticOf objs).ucs ↔ ∃ o, Verbalization.Obj.deontic .obligatory o ∈ objs ∧ u ∈ ucOf objs o) ∧
@@ -1801,14 +1810,14 @@ def DeonticWarns (reg : Reg) : Prop :=
           factLegs r = true ∧ Join.safeB (conjTest r) = true ∧ t = conjTest r) ∧
     (deonticOf objs).rules = [] ∧ (deonticOf objs).lits = [] ∧ WF (deonticOf objs) ∧ JoinsWF (deonticOf objs) ∧
     deonticOfFast objs = deonticOf objs ∧
-    ∀ P : List Fact, BinOn (deonticOf objs).binFTs P →
+    ∀ P : List Fact, PosOn (deonticOf objs).mcPos P →
       Den dedupTable reg (warnF (deonticOf objs)).toV (popObj P).toV = some (warnSpec (deonticOf objs) P).toV ∧
         (warnSpec (deonticOf objs) P = .q [.q [], .q [], .q []] ↔ validSpec (deonticOf objs) P = true)
 
 theorem deonticWarns (reg : Reg) : DeonticWarns reg := fun objs =>
   ⟨fun _ => mem_deonticUcs, fun _ => mem_deonticMcs, fun _ => mem_deonticXucs, fun _ => mem_deonticTests,
     (deonticOf_rules_lits objs).1, (deonticOf_rules_lits objs).2, deonticOf_WF objs, deonticOf_joins objs,
-    deonticOfFast_eq objs, fun P h => warn_mu reg (deonticOf objs) (deonticOf_WF objs) P h⟩
+    deonticOfFast_eq objs, fun P h => warn_mu reg (deonticOf objs) P h⟩
 
 /-- Backus's system, section 14 (Core.AST), whatever the definitions a state holds. A step takes an input other than a
 RESET as 14.3.1 says, where the mu's meaning of SYSTEM:x under D is a pair <o, d>, the output o and the next state d,
@@ -1940,8 +1949,8 @@ the paper's results take are typing: a population, rules and aggregates whose fa
 typed on the signature that declares each fact type of B binary, and only those are (binSig). For every population P,
 RESETs of the app's cells from the empty state, SYSTEM last, leave a state that runs the app of S over fts (AST.Runs)
 with FILE holding P and FACTTYPES the fact types, each an FFP object of the state. At a state that runs the app, an
-input not typed on fts is refused: the output is the error and the state is as it was. Where fts declares binary the
-fact types the schema's mandatory constraints read (Covers) and the schema's rules and aggregates derive facts of each
+input not typed on fts is refused: the output is the error and the state is as it was. Where fts declares a role at each
+position the schema's mandatory constraints read (Covers) and the schema's rules and aggregates derive facts of each
 fact type's arity, at a state that runs the app with FILE holding a typed population P, a typed input I, where P and I
 meet Theorem 1's hypotheses, is a step whose output is create's verdict and whose next state has FILE holding the
 population create commits, typed, every other cell as it was, and runs the app again. A tenant, a cell t of a state
@@ -1959,7 +1968,7 @@ def ASTSystem (reg : Reg) (S : CSchema) : Prop :=
     AST.Runs S fts (AST.appCells S fts P) ∧ AST.fetch "FILE" (AST.appCells S fts P) = some (popObj P).toV) ∧
   (∀ (l : List V) (I : List Fact), AST.Runs S fts l → typedB fts I = false →
     AST.step reg (.q l.toArray) (popObj I).toV = (AST.errorOut, .q l.toArray)) ∧
-  (Covers fts S.binFTs → RulesTyped fts S.rules → AggsTyped fts S.aggs →
+  (Covers fts S.mcPos → RulesTyped fts S.rules → AggsTyped fts S.aggs →
     ∀ (l : List V) (P I : List Fact), AST.Runs S fts l → AST.fetch "FILE" l = some (popObj P).toV →
     TypedOn fts P → TypedOn fts I → VerdictsFit S (modelSpec S (entered S.lv (P ++ I))) →
     answersSpec S (entered S.lv (P ++ I)) = true →
@@ -1968,7 +1977,7 @@ def ASTSystem (reg : Reg) (S : CSchema) : Prop :=
     AST.Runs S fts (AST.store "FILE" (popObj (AST.committedOf S P I)).toV l) ∧
     TypedOn fts (AST.committedOf S P I) ∧
     ∀ k, k ≠ "FILE" → AST.fetch k (AST.store "FILE" (popObj (AST.committedOf S P I)).toV l) = AST.fetch k l) ∧
-  (Covers fts S.binFTs → ∀ (t : String) (D lt : List V) (P I : List Fact), AST.fetch t D = some (.q lt.toArray) →
+  (Covers fts S.mcPos → ∀ (t : String) (D lt : List V) (P I : List Fact), AST.fetch t D = some (.q lt.toArray) →
     AST.Runs S fts lt → AST.fetch "FILE" lt = some (popObj P).toV → TypedOn fts P → TypedOn fts I →
     VerdictsFit S (modelSpec S (entered S.lv (P ++ I))) → answersSpec S (entered S.lv (P ++ I)) = true →
     AST.tenantStep reg t D (popObj I).toV = ((AST.verdictOf S P I).toV,
@@ -2217,24 +2226,24 @@ def RunByAST (reg : Reg) : Prop :=
 /-- Theorem 2 (Generated-control representation), for the transition controls (Definition 8 (i)), of an app whose schema
 declares the uniqueness of an entity's stored status, of a transition's event and of its target, whether or not it
 declares a user (du; the engine reads it as whether M holds a designation), over a population P and an input I whose
-facts of the instance-of, status, event and target fact types and of each fact type the schema's mandatory constraints
-read are pairs, as are those the schema's rules and aggregates derive of the first four, where the population M the
-schema closes from them validates. Then the mu's create over P and I commits M where VerdictsFit holds of it and each
-aggregate's fold answers (as in Theorem 1); an entity's status is the one M stores for it, or where M stores none and
-the entity is of a type the machine is for, the status the machine starts at (initialOf), which is a status M holds
-initial in the machine, and the one M holds wherever it holds at most one, as the metamodel declares, in a sentence of a
-form the core does not compile (Core.Readings); each transition defined in the machine with a source, an event and a
-target is read whole, labeled by its event; every link is an event M holds for a transition of the machine, none is
-readOp where M holds no event so named, and a link is offered only for an entity of a type the machine is for; the
-entities held are exactly those of a type the machine is for, and where at most one of an entity's types has a machine,
-the machine is for it exactly where it is for that type; no grant is of the empty caller; where no rule or aggregate
-derives the designation fact type or a fact type the population and the input designate (GrantsAsserted), M's grants are
-theirs; for every caller, the links for an entity are exactly the operationally admissible labels and exactly the labels
-whose commands, as Admissibility's create runs them over the machine read off M, commit and fire; and navigation
-(navigate, so defined) offers a caller who may read those links, and one who may not, nothing. -/
+facts of the instance-of, status, event and target fact types are pairs, as are those the schema's rules and aggregates
+derive of them, and whose facts hold a value at each position the schema's mandatory constraints read, where the
+population M the schema closes from them validates. Then the mu's create over P and I commits M where VerdictsFit holds
+of it and each aggregate's fold answers (as in Theorem 1); an entity's status is the one M stores for it, or where M
+stores none and the entity is of a type the machine is for, the status the machine starts at (initialOf), which is a
+status M holds initial in the machine, and the one M holds wherever it holds at most one, as the metamodel declares, in
+a sentence of a form the core does not compile (Core.Readings); each transition defined in the machine with a source, an
+event and a target is read whole, labeled by its event; every link is an event M holds for a transition of the machine,
+none is readOp where M holds no event so named, and a link is offered only for an entity of a type the machine is for;
+the entities held are exactly those of a type the machine is for, and where at most one of an entity's types has a
+machine, the machine is for it exactly where it is for that type; no grant is of the empty caller; where no rule or
+aggregate derives the designation fact type or a fact type the population and the input designate (GrantsAsserted), M's
+grants are theirs; for every caller, the links for an entity are exactly the operationally admissible labels and exactly
+the labels whose commands, as Admissibility's create runs them over the machine read off M, commit and fire; and
+navigation (navigate, so defined) offers a caller who may read those links, and one who may not, nothing. -/
 def TransitionControls (reg : Reg) (S : CSchema) : Prop :=
   ∀ (P I : List Fact) (N : Machine) (du : Bool),
-    BinOn (N.instOf :: N.current :: N.event :: N.to :: S.binFTs) (P ++ I) →
+    BinOn [N.instOf, N.current, N.event, N.to] (P ++ I) → PosOn S.mcPos (P ++ I) →
     RulesOn [N.instOf, N.current, N.event, N.to] S.rules → AggsOn [N.instOf, N.current, N.event, N.to] S.aggs →
     (N.current, [0]) ∈ S.ucs → (N.event, [0]) ∈ S.ucs → (N.to, [0]) ∈ S.ucs →
     let M := modelSpec S (entered S.lv (P ++ I))
@@ -2501,8 +2510,8 @@ theorem readingsCanonical (Sg : Segmenter) : ReadingsCanonical Sg :=
       fun _ _ => agreed_iff,
       fun _ _ _ _ _ h => jruleOf_saidFirst h, fun _ => mem_ucs, fun _ => mem_xucs,
       fun _ hx P => let ⟨hp, hs, hc, ho⟩ := xucs_shape hx; xuc_holds hp hs hc ho P, fun _ => mem_mcs,
-      fun _ _ _ => mem_played, fun _ => mem_rules, schemaOf_strat objs, fun _ ha => mem_aggs ha, schemaOf_lv_strat objs,
-      fun _ => mem_ruleOf, fun _ => mem_unfixed,
+      fun _ _ _ => mem_played, fun _ _ _ => mem_playedAll, fun _ => mem_rules, schemaOf_strat objs,
+      fun _ ha => mem_aggs ha, schemaOf_lv_strat objs, fun _ => mem_ruleOf, fun _ => mem_unfixed,
       fun _ => derivedOnlyIn_iff, fun _ => derivedOnly_iff, fun _ => assertedOnlyIn_iff,
       fun _ => assertedOnly_iff⟩⟩
 
@@ -2613,9 +2622,10 @@ theorem derivationFinite_of_facts (Q : List Fact) (S : CSchema) (hQ : readC? Q =
     fun _ => ⟨agg_mem_strataA, fun ⟨_, hp, ha⟩ => (mem_strataA hp).2 _ ha⟩, fun P => ?_⟩
   have hl := stratSpec_least hs P
   have hm := modelSpec_model hsA P
-  refine ⟨fun B hB h => ⟨fun n => iter_binOn S.rules hB n P h, stratSpec_binOn S.rules hB P h⟩, fun Rk hk => ?_, rfl,
+  refine ⟨fun B hB h => ⟨fun n => iter_binOn S.rules hB n P h, stratSpec_binOn S.rules hB P h⟩,
+    fun B hB h => ⟨fun n => iter_posOn S.rules hB n P h, stratSpec_posOn S.rules hB P h⟩, fun Rk hk => ?_, rfl,
     stratSpec_heads S.rules P, hl.1, hl.2.1, hl.2.2, rfl, hm.1, hm.2.1, hm.2.2,
-    fun B hB hA h => modelSpec_binOn hB hA P h,
+    fun B hB hA h => modelSpec_binOn hB hA P h, fun B hB hA h => modelSpec_posOn hB hA P h,
     fun ha => modelSpec_nil ha P⟩
   have hf := strataOK_fixed hok Rk hk
   have hc := close_least Rk P
@@ -2639,7 +2649,7 @@ theorem derivationFinite_of_facts (Q : List Fact) (S : CSchema) (hQ : readC? Q =
 theorem stateTransfer_of_facts (reg : Reg) (Q : List Fact) (S : CSchema) (hQ : readC? Q = some S) :
     StateTransfer reg S := by
   have hS := (readC?_sound hQ).2.2
-  refine ⟨fun P I h => ?_, fun P h hR => (validate_mu reg S hS P h hR).1, valid_iff S⟩
+  refine ⟨fun P I h => ?_, fun P h hR => (validate_mu reg S P h hR).1, valid_iff S⟩
   intro E
   refine ⟨createW_lambda reg S hS P I h, rfl, fun ha => ?_⟩
   have hE : E = entered S.rules (P ++ I) := by simp only [E, CSchema.lv_nil ha]
@@ -2663,20 +2673,16 @@ theorem singleTransition : SingleTransition :=
       fun s0 E E' hp hn => Admissibility.machine_perm _ s0 E E' hp hn,
       fun s0 E => Admissibility.machine_eq_live_sorted _ s0 E⟩⟩
 
-theorem representationDerived_of_facts (reg : Reg) (Q : List Fact) (S : CSchema) (hQ : readC? Q = some S) :
-    RepresentationDerived reg S :=
-  have hS := (readC?_sound hQ).2.2
-  ⟨fun n e c M h => represent_mu reg S hS n e c M h, fun n e c => derivability_exists reg S hS n e c,
+theorem representationDerived (reg : Reg) (S : CSchema) : RepresentationDerived reg S :=
+  ⟨fun n e c M h => represent_mu reg S n e c M h, fun n e c => derivability_exists reg S n e c,
     fun r hr M => (authorize_mu reg S r hr M).1⟩
 
-theorem policyRepresentable_of_facts (reg : Reg) (Q : List Fact) (S : CSchema) (hQ : readC? Q = some S) :
-    PolicyRepresentable reg S :=
-  have hS := (readC?_sound hQ).2.2
+theorem policyRepresentable (reg : Reg) (S : CSchema) : PolicyRepresentable reg S :=
   ⟨fun r hr M => (authorize_mu reg S r hr M).2, refused_links, fun c M e t => linksSpec_mem c M e t, open_links,
     fun M h => ⟨fun c => mayRead_first c M h, grantRows_first M h⟩, grantRows_eq_first,
     fun _ hg => ⟨(grantRows_modelSpec _ _ hg).1, (grantRows_modelSpec _ _ hg).2, fun c => mayRead_modelSpec _ _ hg c⟩,
     fun M req c W k h => rate_mu reg M req c W k h, fun P req c W hd => rate_model S P req c W hd,
-    fun n e c M h t ht w hw => transform_mu reg S hS n e c M h t ht w hw⟩
+    fun n e c M h t ht w hw => transform_mu reg S n e c M h t ht w hw⟩
 
 theorem subscriptionRepresented_of_facts (reg : Reg) (Q : List Fact) (S : CSchema) (hQ : readC? Q = some S) :
     SubscriptionRepresented reg S :=
@@ -2695,7 +2701,7 @@ theorem tenantIsolated_of_facts (reg : Reg) (Q : List Fact) (S : CSchema) (hQ : 
 theorem hostBoundary_of_facts (Q : List Fact) (S : CSchema) (hQ : readC? Q = some S) : HostBoundary S :=
   have hS := (readC?_sound hQ).2.2
   ⟨fun defs reg _ _ _ h => Den_reg defs reg h, fun P I h hR hA => createW_lambda _ S hS P I h hR hA,
-    fun P h hR => (validate_mu _ S hS P h hR).1, fun reg xs h => dedup_lambda reg xs h,
+    fun P h hR => (validate_mu _ S P h hR).1, fun reg xs h => dedup_lambda reg xs h,
     fun _ _ hd => not_dedup_unbounded hd, fun _ xs h => Den_dedup_over dedupTable_defs xs (by simpa using h)⟩
 
 theorem createRuns_of_facts (reg : Reg) (Q : List Fact) (S : CSchema) (hQ : readC? Q = some S) : CreateRuns reg S :=
@@ -2772,8 +2778,8 @@ theorem queriesKnown : QueriesKnown := ⟨Query.answers, Query.forms, Query.cove
 
 theorem runByAST (reg : Reg) : RunByAST reg :=
   ⟨fun Q S hQ =>
-    ⟨derivationFinite_of_facts Q S hQ, stateTransfer_of_facts reg Q S hQ, representationDerived_of_facts reg Q S hQ,
-      policyRepresentable_of_facts reg Q S hQ, subscriptionRepresented_of_facts reg Q S hQ,
+    ⟨derivationFinite_of_facts Q S hQ, stateTransfer_of_facts reg Q S hQ, representationDerived reg S,
+      policyRepresentable reg S, subscriptionRepresented_of_facts reg Q S hQ,
       tenantIsolated_of_facts reg Q S hQ, hostBoundary_of_facts Q S hQ, createRuns_of_facts reg Q S hQ,
       verdictCost_of_schema S, relationChecks reg S, localWrite reg S (readC?_sound hQ).2.2,
       judgedWrite reg S (readC?_sound hQ).2.2, incrementalInstall S,
@@ -2784,7 +2790,7 @@ theorem runByAST (reg : Reg) : RunByAST reg :=
 
 theorem transitionControls_of_facts (reg : Reg) (Q : List Fact) (S : CSchema) (hQ : readC? Q = some S) :
     TransitionControls reg S :=
-  fun P I N du h hN hNa hcu hev hto => controls_mu reg S (readC?_sound hQ).2.2 P I N h hN hNa hcu hev hto du
+  fun P I N du h hp hN hNa hcu hev hto => controls_mu reg S (readC?_sound hQ).2.2 P I N h hp hN hNa hcu hev hto du
 
 theorem relationalControls : RelationalControls := fun _ =>
   ⟨fun _ _ _ hp hn => declared_rel hp hn,
@@ -2825,7 +2831,7 @@ theorem links_open (N : Machine) (M : List Fact) (c c' e : String) :
 theorem orderSchema_wf : WF orderSchema := (wfB_iff _).mp (by decide)
 
 theorem tableRow_of (reg : Reg) (P I : List Fact) (st : String) (ls : List String)
-    (hb : binOnB orderSchema.binFTs (P ++ I) = true)
+    (hb : posOnB orderSchema.mcPos (P ++ I) = true)
     (hR : verdictsFitB orderSchema (stratSpec orderSchema.rules (entered orderSchema.rules (P ++ I))) = true)
     (hc : stratSpec orderSchema.rules (entered orderSchema.rules (P ++ I)) = P ++ I)
     (hv : validSpec orderSchema (P ++ I) = true)
@@ -2836,7 +2842,7 @@ theorem tableRow_of (reg : Reg) (P I : List Fact) (st : String) (ls : List Strin
   have hm : modelSpec orderSchema (entered orderSchema.lv (P ++ I)) =
       stratSpec orderSchema.rules (entered orderSchema.rules (P ++ I)) := by
     rw [modelSpec_nil rfl, CSchema.lv_nil rfl]
-  ⟨by rw [createW_lambda reg orderSchema orderSchema_wf P I ((binOnB_iff _ _).mp hb)
+  ⟨by rw [createW_lambda reg orderSchema orderSchema_wf P I ((posOnB_iff _ _).mp hb)
         (hm ▸ (verdictsFitB_iff _ _).mp hR) (answersSpec_nil rfl _),
       createWSpec_of orderSchema P I (hm.trans hc) hv],
     hs, fun c => (links_open orderMachine (writeMoves orderMachine (P ++ I) I "o1") c "c1" "o1").trans hl⟩

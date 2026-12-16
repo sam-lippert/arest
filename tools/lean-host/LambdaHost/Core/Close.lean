@@ -576,6 +576,21 @@ theorem closeN_binOn {B : List String} (R : List Join.JRule) (hR : RulesOn B R) 
         rw [(derive_shape hdr).2]
         exact hR r hr ((derive_shape hdr).1 ▸ hb)
 
+theorem closeN_posOn {B : List (String × Nat)} (R : List Join.JRule) (hR : RulesPos B R) :
+    ∀ k s, PosOn B s → PosOn B (closeN R k s)
+  | 0, _, h => h
+  | k + 1, s, h => by
+    unfold closeN
+    split
+    · exact h
+    · apply closeN_posOn R hR k
+      intro f hf p hb
+      rcases List.mem_append.mp hf with hf | hf
+      · exact h f hf p hb
+      · obtain ⟨r, hr, hdr⟩ := List.mem_flatMap.mp (mem_newSpec.mp hf).1
+        rw [(derive_shape hdr).2]
+        exact hR r hr p ((derive_shape hdr).1 ▸ hb)
+
 /-- Closing holds the population, a round adds nothing to it, and it is below every set above the population that a
 round leaves as it is and that holds, of each fact type a rule denies, only the population's facts; where no rule
 derives a fact type a rule denies, it is such a set itself, and so the rules' least model above the population. -/
@@ -842,6 +857,13 @@ theorem closeStrata_binOn {B : List String} : ∀ (Rs : List (List Join.JRule)),
     closeStrata_binOn rest (fun Rj hj => hR Rj (List.mem_cons_of_mem _ hj)) _
       (closeN_binOn Rk (hR Rk List.mem_cons_self) _ s h)
 
+theorem closeStrata_posOn {B : List (String × Nat)} : ∀ (Rs : List (List Join.JRule)), (∀ Rk ∈ Rs, RulesPos B Rk) →
+    ∀ s, PosOn B s → PosOn B (closeStrata Rs s)
+  | [], _, _, h => h
+  | Rk :: rest, hR, s, h =>
+    closeStrata_posOn rest (fun Rj hj => hR Rj (List.mem_cons_of_mem _ hj)) _
+      (closeN_posOn Rk (hR Rk List.mem_cons_self) _ s h)
+
 /-- Some of the rules, over a population among all the rules' candidates over P, have no candidate outside those. -/
 theorem cand_sub {R Rk : List Join.JRule} {P s : List Fact} (hR : ∀ r ∈ Rk, r ∈ R) (hs : Sub s (cand R P)) :
     Sub (cand Rk s) (cand R P) := by
@@ -937,6 +959,10 @@ theorem ofType_stratSpec (R : List Join.JRule) (P : List Fact) {g : String} (hg 
 theorem stratSpec_binOn {B : List String} (R : List Join.JRule) (hR : RulesOn B R) (P : List Fact)
     (h : BinOn B P) : BinOn B (stratSpec R P) :=
   closeStrata_binOn _ (fun _ hk r hr => hR r (mem_strata.mpr ⟨_, hk, hr⟩)) P h
+
+theorem stratSpec_posOn {B : List (String × Nat)} (R : List Join.JRule) (hR : RulesPos B R) (P : List Fact)
+    (h : PosOn B P) : PosOn B (stratSpec R P) :=
+  closeStrata_posOn _ (fun _ hk r hr => hR r (mem_strata.mpr ⟨_, hk, hr⟩)) P h
 
 /-- Strata in order closed from s are a model of each stratum's rules: a stratum's rules read what it left, which the
 strata above it leave as it is. -/
@@ -1227,6 +1253,30 @@ theorem modelSpec_binOn {B : List String} {S : CSchema} (hR : RulesOn B S.rules)
   closeStrataA_binOn _ (fun _ hp => ⟨fun r hr => hR r ((mem_strataA hp).1 r hr),
     fun a ha => hA a ((mem_strataA hp).2 a ha)⟩) s h
 
+theorem aggStep_posOn {B : List (String × Nat)} {A : List Agg.ARule} (hA : AggsPos B A) {P : List Fact}
+    (h : PosOn B P) : PosOn B (aggStep A P) := by
+  intro f hf p hb
+  rcases List.mem_append.mp hf with hf | hf
+  · exact h f hf p hb
+  · obtain ⟨a, ha, hf⟩ := List.mem_flatMap.mp hf
+    obtain ⟨he, hl⟩ := Agg.derive_arity a P (hA a ha).1 f hf
+    rw [hl]
+    exact (hA a ha).2 p (he ▸ hb)
+
+theorem closeStrataA_posOn {B : List (String × Nat)} : ∀ (ps : List (List Join.JRule × List Agg.ARule)),
+    (∀ p ∈ ps, RulesPos B p.1 ∧ AggsPos B p.2) → ∀ s, PosOn B s → PosOn B (closeStrataA ps s)
+  | [], _, _, h => h
+  | (Rk, _) :: rest, hp, _, h =>
+    closeStrataA_posOn rest (fun p hq => hp p (List.mem_cons_of_mem _ hq)) _
+      (closeN_posOn Rk (hp _ List.mem_cons_self).1 _ _ (aggStep_posOn (hp _ List.mem_cons_self).2 h))
+
+/-- Where every rule and aggregate that derives facts of a fact type with a position in B derives a value there, the
+model of a population whose facts hold a value at each such position holds one at each. -/
+theorem modelSpec_posOn {B : List (String × Nat)} {S : CSchema} (hR : RulesPos B S.rules) (hA : AggsPos B S.aggs)
+    (s : List Fact) (h : PosOn B s) : PosOn B (modelSpec S s) :=
+  closeStrataA_posOn _ (fun _ hp => ⟨fun r hr => hR r ((mem_strataA hp).1 r hr),
+    fun a ha => hA a ((mem_strataA hp).2 a ha)⟩) s h
+
 /-- Strata in order, with their aggregates: no rule or aggregate of a stratum reads a fact type a later stratum's rule
 or aggregate derives; no aggregate reads one its own stratum's rules or aggregates derive, so it folds what the strata
 below it closed, which no later stratum changes; and no rule denies one its own stratum's rules or aggregates derive. -/
@@ -1399,7 +1449,7 @@ theorem createWSpec_eq (S : CSchema) (ha : S.aggs = []) (hf : Join.DeniedFixed S
   simp only [createWSpec, modelSpec_nil ha, CSchema.lv_nil ha, stratSpec_fixed hf,
     closeSpec_eq S.rules (entered S.rules (P ++ I)) k hk]
 
-theorem commit_correct (S : CSchema) (hS : WF S) (C P : List Fact) (h : BinOn S.binFTs C) :
+theorem commit_correct (S : CSchema) (C P : List Fact) (h : PosOn S.mcPos C) :
     evF (commitF S) (.q [popObj C, popObj P]) =
       some (if validSpec S C then .q [popObj C, T] else .q [popObj P, F]) := by
   rw [commitF]
@@ -1408,13 +1458,13 @@ theorem commit_correct (S : CSchema) (hS : WF S) (C P : List Fact) (h : BinOn S.
     · simp [evF_pair, evF_sel, evF_const, hv]
     · rw [evF_comp, evF_sel]
       simp only [Nat.sub_self, List.getElem?_cons_zero, Option.bind_some]
-      rw [valid_correct S hS _ h, hv]
+      rw [valid_correct S _ h, hv]
       rfl
   · rw [evF_cond_F]
     · simp [evF_pair, evF_sel, evF_const, hv]
     · rw [evF_comp, evF_sel]
       simp only [Nat.sub_self, List.getElem?_cons_zero, Option.bind_some]
-      rw [valid_correct S hS _ h]
+      rw [valid_correct S _ h]
       simp [hv, tv, F]
 
 theorem joinF_correct (P I : List Fact) : evF joinF (.q [popObj P, popObj I]) = some (popObj (P ++ I)) := by
@@ -1458,6 +1508,9 @@ theorem entered_length (R : List Join.JRule) (P : List Fact) : (entered R P).len
 
 theorem binOn_entered {B : List String} (R : List Join.JRule) {P : List Fact} (h : BinOn B P) :
     BinOn B (entered R P) := fun f hf hb => h f (entered_sub R P f hf) hb
+
+theorem posOn_entered {B : List (String × Nat)} (R : List Join.JRule) {P : List Fact} (h : PosOn B P) :
+    PosOn B (entered R P) := posOn_sub (entered_sub R P) h
 
 /-- The entered facts hold every fact of a fact type no rule derives, in the population's order. -/
 theorem ofType_entered (R : List Join.JRule) (P : List Fact) (ft : String) (h : ∀ r ∈ R, r.head ≠ ft) :
@@ -1647,12 +1700,12 @@ otherwise, wherever theta:dedup answers as the core's dedup does, each fact type
 fewer than 2^63 - 1 facts of the model (VerdictsFit; verdictsFit_strat), and each aggregate's fold answers on each of
 its groups (answersSpec), as a fold with no aggregate always does (answersSpec_nil). -/
 theorem createW_mu (hdd : DedupSpec defs reg) (S : CSchema) (hS : WF S) (P I : List Fact)
-    (h : BinOn S.binFTs (P ++ I)) (hR : VerdictsFit S (modelSpec S (entered S.lv (P ++ I))))
+    (h : PosOn S.mcPos (P ++ I)) (hR : VerdictsFit S (modelSpec S (entered S.lv (P ++ I))))
     (hA : answersSpec S (entered S.lv (P ++ I)) = true) :
     Den defs reg (createWV S) (Obj.q [popObj P, popObj I]).toV = some (createWSpec S P I).toV := by
   have hb := hd.base
   have hC := closeStrataAV_den (reg := reg) hd (strataA S) (entered S.lv (P ++ I))
-    (fun p hp a ha => (hS.2.2 a ((mem_strataA hp).2 a ha)).1) hA
+    (fun p hp a ha => (hS.2 a ((mem_strataA hp).2 a ha)).1) hA
   rw [createWV, Den_comp defs reg hb.comp, compL, compL, compL]
   simp only [Option.bind_eq_bind, Option.bind_some]
   rw [Den_cons reg hb]
@@ -1667,8 +1720,8 @@ theorem createW_mu (hdd : DedupSpec defs reg) (S : CSchema) (hS : WF S) (P I : L
       (Obj.q [popObj (modelSpec S (entered S.lv (P ++ I))), popObj P]).toV := by simp [Obj.toV, Obj.toVL]
   rw [show closeStrataA (strataA S) (entered S.lv (P ++ I)) = modelSpec S (entered S.lv (P ++ I)) from rfl, hq,
     bridge hd (commitF S) (fun _ => hdd) _ _ (commit_fits S _ P hR)
-      (commit_correct S hS (modelSpec S (entered S.lv (P ++ I))) P
-        (modelSpec_binOn hS.2.1 hS.2.2 _ (binOn_entered S.lv h)))]
+      (commit_correct S (modelSpec S (entered S.lv (P ++ I))) P
+        (modelSpec_posOn hS.1 hS.2 _ (posOn_entered S.lv h)))]
   rfl
 
 end mu

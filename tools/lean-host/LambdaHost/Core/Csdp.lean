@@ -33,9 +33,9 @@ Step 4. The arity check, Halpin's n-1 rule (Section 4.5): each uniqueness constr
   since two rows that agree on the key are one. split_of_key proves it of every population that satisfies the
   uniqueness, and n_minus_one gives the two smaller role sets, so a fact type that fails the check is not elementary: it
   splits over every population the schema admits (split_of_arity).
-The fact types the mandatory constraints read are binary (coversB), the rules derive facts of each fact type's arity
-  (rulesTypedB), and so do the aggregates (aggsArityB): each decided, each the hypothesis the app's step needs of the
-  signature (Core.AST).
+The signature declares a role at each position the mandatory constraints read (coversB), the rules derive facts of
+  each fact type's arity (rulesTypedB), and so do the aggregates (aggsArityB): each decided, each the hypothesis the
+  app's step needs of the signature (Core.AST).
 
 AREST's additions to the procedure:
   Inference, said as "is consistent with" and "follows from" (steps 2, 3 and 5 above). LambdaHost.Explain states the
@@ -329,17 +329,17 @@ theorem ownKey_long {fts : List FactType} {S : CSchema} (ha : arityB fts S = tru
 
 /-! ## The signature the app's step needs -/
 
-/-- Whether the signature declares binary each fact type of B. -/
-def coversB (fts : List FactType) (B : List String) : Bool :=
-  B.all fun b => match sigOf fts b with
-    | some ft => ft.arity == 2
+/-- Whether the signature declares, for each position of B, its fact type with a role there. -/
+def coversB (fts : List FactType) (B : List (String × Nat)) : Bool :=
+  B.all fun bp => match sigOf fts bp.1 with
+    | some ft => decide (bp.2 < ft.arity)
     | none => false
 
-theorem coversB_iff (fts : List FactType) (B : List String) : coversB fts B = true ↔ Covers fts B := by
+theorem coversB_iff (fts : List FactType) (B : List (String × Nat)) : coversB fts B = true ↔ Covers fts B := by
   unfold coversB Covers
   rw [List.all_eq_true]
-  refine forall_congr' fun b => imp_congr_right fun _ => ?_
-  cases sigOf fts b with
+  refine forall_congr' fun bp => imp_congr_right fun _ => ?_
+  cases sigOf fts bp.1 with
   | none => simp
   | some ft => simp
 
@@ -384,11 +384,11 @@ def popCheck (objs : List Verbalization.Obj) : Bool := consistentWith (schemaOf 
 
 /-- **The app runs the population check.** Booted from the readings with FILE empty (AST.app_boot), FACTTYPES holding
 the readings' fact types, the app's first step on the facts the readings say answers create's verdict, T exactly where
-the population check passes, where the readings' mandatory constraints read binary fact types and the examples meet
-Theorem 1's hypotheses; the next state holds what create commits, typed where the rules and aggregates pass their arity
-checks, and runs the app again. -/
+the population check passes, where the signature declares a role at each position the readings' mandatory constraints
+read and the examples meet Theorem 1's hypotheses; the next state holds what create commits, typed where the rules and
+aggregates pass their arity checks, and runs the app again. -/
 theorem csdp_step (reg : Algebra.Reg) (objs : List Verbalization.Obj)
-    (hc : coversB (signatureOf objs) (schemaOf objs).binFTs = true)
+    (hc : coversB (signatureOf objs) (schemaOf objs).mcPos = true)
     (hR : VerdictsFit (schemaOf objs) (modelSpec (schemaOf objs) (entered (schemaOf objs).lv ([] ++ factsOf objs))))
     (hA : answersSpec (schemaOf objs) (entered (schemaOf objs).lv ([] ++ factsOf objs)) = true) :
     AST.step reg (.q (AST.appCells (schemaOf objs) (signatureOf objs) []).toArray) (popObj (factsOf objs)).toV =
@@ -408,7 +408,7 @@ theorem csdp_step (reg : Algebra.Reg) (objs : List Verbalization.Obj)
     (factsOf_typed objs) hR hA, by simp only [AST.verdictOf, popCheck, consistentWith, List.nil_append]; congr,
     hl.store _, fun hr ha => ?_⟩
   exact AST.committedOf_typed ((rulesTypedB_iff _ _).mp hr)
-    (aggsTyped_of (fun a h => ((schemaOf_WF objs).2.2 a h).1) ha) hP0 (factsOf_typed objs)
+    (aggsTyped_of (fun a h => ((schemaOf_WF objs).2 a h).1) ha) hP0 (factsOf_typed objs)
 
 /-! ## Steps 3 and 5: the derivations noted -/
 

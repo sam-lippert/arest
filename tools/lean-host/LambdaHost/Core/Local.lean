@@ -801,7 +801,7 @@ def validLF (S : CSchema) : Form :=
         (Form.comp (.prim "null") (overLits S q (JoinForm.compileJR q)))) ++
         S.xucs.map fun x => guardedF (touchIn tbl (joinReads x)) (xucVF x))
 
-theorem validLF_correct (S : CSchema) (hS : WF S) (C I : List Fact) (h : BinOn S.binFTs C) :
+theorem validLF_correct (S : CSchema) (C I : List Fact) (h : PosOn S.mcPos C) :
     evF (validLF S) (.q [popObj C, popObj I]) = some (tv (validOn S (guardOf S I) C)) := by
   have ha := andAll_correct (.q [popObj C, popObj I])
     ((S.ucs.map fun u => (guardedF (touchSet S [u.1]) (ucVF u.1 u.2),
@@ -821,11 +821,10 @@ theorem validLF_correct (S : CSchema) (hS : WF S) (C I : List Fact) (h : BinOn S
           · obtain ⟨u, -, rfl⟩ := List.mem_map.mp hu
             exact guardedF_correct _ _ C I _ (ucVF_correct C u.1 u.2)
           · obtain ⟨m, hm', rfl⟩ := List.mem_map.mp hm
-            have hw := hS.1 m hm'
             refine guardedF_correct _ _ C I _ ?_
             rw [evF_comp, compileMC_correct C m.1 m.2.1 m.2.2
-              (fun fp hfp => binOn_arity h (mc_role_binFTs hm' hfp) _ (hw.1 fp hfp))
-              (binOn_arity h (mc_binFTs hm') _ hw.2), Option.bind_some, evF_prim, prim_null]
+              (fun fp hfp => posOn_arity h (mc_role_pos hm' hfp))
+              (posOn_arity h (mc_pos hm')), Option.bind_some, evF_prim, prim_null]
             simp
         · obtain ⟨q, _, rfl⟩ := List.mem_map.mp ht
           refine guardedF_correct _ _ C I _ ?_
@@ -844,14 +843,14 @@ loaded facts and F. -/
 def commitLF (S : CSchema) : Form :=
   .cond (.comp (validLF S) (.pair (.sel 1) (.sel 3))) (.pair (.sel 1) (.const T)) (.pair (.sel 2) (.const F))
 
-theorem commitL_correct (S : CSchema) (hS : WF S) (C P' I : List Fact) (h : BinOn S.binFTs C) :
+theorem commitL_correct (S : CSchema) (C P' I : List Fact) (h : PosOn S.mcPos C) :
     evF (commitLF S) (.q [popObj C, popObj P', popObj I]) =
       some (if validOn S (guardOf S I) C then .q [popObj C, T] else .q [popObj P', F]) := by
   have hv : evF (.comp (validLF S) (.pair (.sel 1) (.sel 3))) (.q [popObj C, popObj P', popObj I]) =
       some (tv (validOn S (guardOf S I) C)) := by
     rw [evF_comp, evF_pair]
     simp only [evF_sel]
-    exact validLF_correct S hS C I h
+    exact validLF_correct S C I h
   rw [commitLF]
   cases hb : validOn S (guardOf S I) C
   · rw [hb] at hv
@@ -1011,7 +1010,7 @@ theorem reads_mu (S : CSchema) (I : List Fact) :
 the guarded constraints hold and the loaded facts and F otherwise, wherever theta:dedup answers as the core's dedup does
 and each fact type a uniqueness constraint spans holds fewer than 2^63 - 1 facts of that model. -/
 theorem createL_mu (hdd : DedupSpec defs reg) (S : CSchema) (hS : WF S) (P' I : List Fact)
-    (h : BinOn S.binFTs (P' ++ I)) (hR : VerdictsFit S (stratSpec S.rules (P' ++ I))) :
+    (h : PosOn S.mcPos (P' ++ I)) (hR : VerdictsFit S (stratSpec S.rules (P' ++ I))) :
     Den defs reg (createLV S) (Obj.q [popObj P', popObj I]).toV = some (createLGSpec S P' I).toV := by
   have hb := hd.base
   have hC := closeStrataV_den (reg := reg) hd (strata S.rules) (P' ++ I)
@@ -1030,7 +1029,7 @@ theorem createL_mu (hdd : DedupSpec defs reg) (S : CSchema) (hS : WF S) (P' I : 
       (Obj.q [popObj (stratSpec S.rules (P' ++ I)), popObj P', popObj I]).toV := by simp [Obj.toV, Obj.toVL]
   rw [show closeStrata (strata S.rules) (P' ++ I) = stratSpec S.rules (P' ++ I) from rfl, hq,
     bridge hd (commitLF S) (fun _ => hdd) _ _ (commitL_fits S _ P' I hR)
-      (commitL_correct S hS (stratSpec S.rules (P' ++ I)) P' I (stratSpec_binOn S.rules hS.2.1 _ h))]
+      (commitL_correct S (stratSpec S.rules (P' ++ I)) P' I (stratSpec_posOn S.rules hS.1 _ h))]
   rfl
 
 end mu
@@ -1053,7 +1052,7 @@ theorem createL_store {S : CSchema} {P P' I : List Fact} (hf : Join.DeniedFixed 
 /-- Beside the paper's results: a write is checked where it lands. Where every rule says a leg, over a store P closed
 under the rules that validates, and any P' with the facts of P of the fact types readsF names for an input I (in any
 order, with repeats): lambda's evaluator answers readsF and the local create (createLV over ⟨P', I⟩) as their
-specifications say, wherever the facts of each fact type the mandatory constraints read are pairs in P' and I and
+specifications say, wherever the facts in P' and I hold a value at each position the mandatory constraints read and
 VerdictsFit holds of the local stratified model. Where no rule derives a fact type a rule denies, so the rules are one
 stratum, the local create answers T exactly where closing all of P and I validates, with a closure that, beside P, has
 the same facts as the whole closure; and where P is the closure of its entered facts, as create commits it, I holds no
@@ -1065,7 +1064,7 @@ stratum or with an aggregate, which reads every fact of the fact types it folds,
 def LocalWrite (reg : Reg) (S : CSchema) : Prop :=
   (∀ r ∈ S.rules, ∃ l ∈ r.legs, l.neg = false) →
   ∀ (P P' I : List Fact), Sub (stepSpec S.rules P) P → validSpec S P = true →
-    Same P' (restrict (rdU S (I.map (·.1))) P) → BinOn S.binFTs (P' ++ I) →
+    Same P' (restrict (rdU S (I.map (·.1))) P) → PosOn S.mcPos (P' ++ I) →
     VerdictsFit S (stratSpec S.rules (P' ++ I)) →
       Den dedupTable reg (readsF S).toV (popObj I).toV = some (atoms (rdU S (I.map (·.1)))).toV ∧
       Den dedupTable reg (createLV S) (Obj.q [popObj P', popObj I]).toV = some (createLGSpec S P' I).toV ∧

@@ -9,12 +9,12 @@ typed on a signature where every fact of a fact type the signature declares has 
 first fact type the signature declares of a name the one read (TypedOn).
 
 TypedOn generalizes BinOn, which types a set of fact types as binary: BinOn B is TypedOn of the signature declaring each
-fact type of B with two roles (binOn_iff_typedOn), and over a signature that declares each fact type of B binary
-(Covers), TypedOn gives BinOn (typedOn_binOn). Closing a typed population by rules and aggregates that derive, for each
-fact type the signature declares, facts of its arity (RulesTyped, AggsTyped), as create does, leaves it typed
-(modelSpec_typedOn), so a state whose population is typed stays typed under every create it commits. TypedOn is decided
-by typedB (typedB_iff), which the app's system program runs as FFP definitions over its fact types loaded as cells of
-the state (Core.AST).
+fact type of B with two roles (binOn_iff_typedOn). Over a signature that declares, for each position of B, its fact type
+with a role there (Covers), TypedOn gives PosOn (typedOn_posOn): each fact holds a value at each position of B. Closing
+a typed population by rules and aggregates that derive, for each fact type the signature declares, facts of its arity
+(RulesTyped, AggsTyped), as create does, leaves it typed (modelSpec_typedOn), so a state whose population is typed stays
+typed under every create it commits. TypedOn is decided by typedB (typedB_iff), which the app's system program runs as
+FFP definitions over its fact types loaded as cells of the state (Core.AST).
 
 Not stated: that a value of a role is an instance of the object type that plays it, the signature reading no population
 of object types; and the signature as facts of the schema, readC? reading none.
@@ -181,14 +181,16 @@ theorem aggsOn_iff_typed (B : List String) (A : List Agg.ARule) : AggsOn B A ↔
     simp [FactType.arity] at this
     omega
 
-/-- A signature covers fact types B where it declares each of them, with two roles. -/
-def Covers (fts : List FactType) (B : List String) : Prop := ∀ b ∈ B, ∃ ft, sigOf fts b = some ft ∧ ft.arity = 2
+/-- A signature covers positions B where it declares the fact type of each, with a role at that position. -/
+def Covers (fts : List FactType) (B : List (String × Nat)) : Prop :=
+  ∀ bp ∈ B, ∃ ft, sigOf fts bp.1 = some ft ∧ bp.2 < ft.arity
 
-/-- A population typed on a signature covering B holds, of each fact type of B, pairs alone. -/
-theorem typedOn_binOn {fts : List FactType} {B : List String} (hc : Covers fts B) {P : List Fact}
-    (h : TypedOn fts P) : BinOn B P := by
-  intro f hf hb
-  obtain ⟨ft, hft, ha⟩ := hc f.1 hb
-  rw [h f hf ft hft, ha]
+/-- A population typed on a signature covering positions B holds a value at each of them. -/
+theorem typedOn_posOn {fts : List FactType} {B : List (String × Nat)} (hc : Covers fts B) {P : List Fact}
+    (h : TypedOn fts P) : PosOn B P := by
+  intro f hf p hb
+  obtain ⟨ft, hft, ha⟩ := hc (f.1, p) hb
+  rw [h f hf ft hft]
+  exact ha
 
 end Core

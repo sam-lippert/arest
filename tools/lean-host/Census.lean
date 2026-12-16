@@ -22,6 +22,8 @@ Halpin and Curland's verbalization says it; before another word it is predicate 
   CENSUS_DUMP=all ...             also prints every refused sentence
   CENSUS_DUMP=foreach ...         also prints each For-each sentence whose reading names no fact type and that says
                                   no external uniqueness, as a FOREACH line
+  CENSUS_DUMP=mcs ...             also prints each mandatory: its place among the constraints, its fact type and role,
+                                  and how many roles it counts, as an MC line
   CENSUS_DUMP=xucs ...            also prints each external uniqueness: its join's name and the fact type of each leg,
                                   as an XUC line
   CENSUS_DUMP=joins ...           also prints each bound rule that does not compile to a join, with the readings in it
@@ -778,9 +780,11 @@ def main (args : List String) : IO UInt32 := do
       | .disj e x as | .deontic _ (.disj e x as) =>
         IO.println s!"DISJ\t{s}\t{((Core.disjRoles res e x as).getD []).map (·.1)}"
       | _ => pure ()
-  let dsch := Core.deonticOfIn nm as dk pl jr objs.toList
+  let pa := Core.playedAllIn (Core.roleTableAll sp nm objs.toList)
+  let ik := Core.ftKeyIn nm Core.instReading
+  let dsch := Core.deonticOfIn nm as dk pl pa ik jr objs.toList
   let obliged := objs.toList.flatMap Core.obliged
-  let oneOb := fun (o : Verbalization.Obj) => Core.deonticOfIn nm as dk pl jr [.deontic .obligatory o]
+  let oneOb := fun (o : Verbalization.Obj) => Core.deonticOfIn nm as dk pl pa ik jr [.deontic .obligatory o]
   let gives := obliged.filter fun o => let d := oneOb o
     !(d.ucs.isEmpty && d.mcs.isEmpty && d.tests.isEmpty && d.xucs.isEmpty)
   let prohibited := objs.toList.filter fun o => match o with | .impossible true _ => true | _ => false
@@ -851,6 +855,11 @@ def main (args : List String) : IO UInt32 := do
   if dump == some "xucs" then
     for x in sch.xucs do
       IO.println s!"XUC\t{x.head}\t{x.legs.map (·.ft)}"
+  if dump == some "mcs" then
+    let mut i := sch.ucs.length
+    for m in sch.mcs do
+      IO.println s!"MC\t{i}\t{m.2.1}\t{m.2.2}\t{m.1.length} roles counted"
+      i := i + 1
   let fts := Id.run do
     let mut seen : Std.HashSet Verbalization.BReading := {}
     let mut out : Array (String × List Words) := #[]
@@ -926,10 +935,10 @@ def main (args : List String) : IO UInt32 := do
     s!"{(vn.filter fun n => (pl n).isEmpty).length}")
   if dump == some "values" then
     for n in dis do IO.println s!"VALUES\t{" ".intercalate n}"
-  -- the rules as Core.rulesOf keeps them: keepStrat over the compiled rules, then pairsOn
+  -- the rules as Core.rulesOf keeps them: keepStrat over the compiled rules, then posRules
   let unf := Core.unfixedIn dk
   let pre := objs.toList.flatMap (Core.ruleOfD nm as dk jr)
-  let B := Core.mcFTs sch.mcs
+  let B := Core.mcPosOf sch.mcs
   let short := Core.shortOf unf (Core.failedIn nm as dk jr objs.toList ++ Core.dropHeads B pre) pre
   let K := pre.filter fun r => r.legs.all fun l => !l.neg || !unf.contains l.ft || !short.contains l.ft
   let strat := Core.stratB K
@@ -949,7 +958,7 @@ def main (args : List String) : IO UInt32 := do
     s!"{(sch.aggs.filter (·.nkey == 1)).length} grouped by one value; the rules and aggregates closed in " ++
     s!"{(Core.strata sch.lv).length} strata; {denyAgg.length} rules deny an aggregate's fact type")
   if dump == some "aggs" then
-    let mB := Core.mcFTs sch.mcs
+    let mB := Core.mcPosOf sch.mcs
     for (t, o) in said do
       match o with
       | .agg i c v f x ants =>
@@ -971,8 +980,8 @@ def main (args : List String) : IO UInt32 := do
         IO.println s!"AGG\t{why}\t{t}"
       | _ => pure ()
   let kept := if strat then K else Core.keepFixed unf pre
-  IO.println (s!"join rules left out for a consequent of other than two roles over a fact type a mandatory " ++
-    s!"constraint covers: {kept.length - sch.rules.length}")
+  IO.println (s!"join rules left out for deriving no value at a position a mandatory constraint reads: " ++
+    s!"{kept.length - sch.rules.length}")
   if dump == some "unfixed" then
     for r in left do
       let denied := r.legs.filter shortDenial

@@ -166,12 +166,12 @@ theorem tenant_own (reg : Reg) (S : CSchema) (root root' : Tenancy.Val) (t : Lis
   | none => exact h
   | some P' => rw [Tenancy.fetch_update_prefix, Tenancy.fetch_update_prefix, h]
 
-/-- Where the tenant's FILE cell holds a population whose facts and the input's, of each fact type the schema's
-mandatory constraints read, are pairs, each fact type a uniqueness constraint spans holds fewer than 2^63 - 1 facts of
+/-- Where the tenant's FILE cell holds a population whose facts and the input's hold a value at each position the
+schema's mandatory constraints read, each fact type a uniqueness constraint spans holds fewer than 2^63 - 1 facts of
 the model of their entered facts, and each aggregate's fold answers on each of its groups, the step stores that model
 in FILE where it validates and leaves the store as it was where it does not. -/
 theorem tenant_commits (reg : Reg) (S : CSchema) (hS : WF S) (root : Tenancy.Val) (t : List String) (I P : List Fact)
-    (hP : Tenancy.fetch root (t ++ [fileCell]) = some (popVal P)) (h : BinOn S.binFTs (P ++ I))
+    (hP : Tenancy.fetch root (t ++ [fileCell]) = some (popVal P)) (h : PosOn S.mcPos (P ++ I))
     (hR : VerdictsFit S (modelSpec S (entered S.lv (P ++ I))))
     (hA : answersSpec S (entered S.lv (P ++ I)) = true) :
     tenantCreate reg S root t I = if validSpec S (modelSpec S (entered S.lv (P ++ I))) then

@@ -158,15 +158,14 @@ def newLF (S : CSchema) : Form :=
       (S.tests.map fun q => guardedNewF (touchIn tbl (joinReads q)) (overLits S q (JoinForm.compileJR q))) ++
         S.xucs.map fun x => guardedNewF (touchIn tbl (joinReads x)) (xucViolF x))
 
-theorem newLF_correct (S : CSchema) (hS : WF S) (C P' I : List Fact) (hC : BinOn S.binFTs C)
-    (hP : BinOn S.binFTs P') :
+theorem newLF_correct (S : CSchema) (C P' I : List Fact) (hC : PosOn S.mcPos C)
+    (hP : PosOn S.mcPos P') :
     evF (newLF S) (.q [popObj C, popObj P', popObj I]) = some (.q ((newLSpec S (guardOf S I) C P').map .q)) := by
-  have hmc : ∀ (Q : List Fact), BinOn S.binFTs Q → ∀ m ∈ S.mcs,
+  have hmc : ∀ (Q : List Fact), PosOn S.mcPos Q → ∀ m ∈ S.mcs,
       evF (compileMC m.1 m.2.1 m.2.2) (popObj Q) = some (.q ((mcSpec Q m.1 m.2.1 m.2.2).map .a)) := by
     intro Q hQ m hm
-    have hw := hS.1 m hm
-    exact compileMC_correct Q m.1 m.2.1 m.2.2 (fun fp hfp => binOn_arity hQ (mc_role_binFTs hm hfp) _ (hw.1 fp hfp))
-      (binOn_arity hQ (mc_binFTs hm) _ hw.2)
+    exact compileMC_correct Q m.1 m.2.1 m.2.2 (fun fp hfp => posOn_arity hQ (mc_role_pos hm hfp))
+      (posOn_arity hQ (mc_pos hm))
   have htest : ∀ (Q : List Fact) (q : Join.JRule), evF (overLits S q (JoinForm.compileJR q)) (popObj Q) =
       some (.q ((Join.derive (withLits S.lits Q) q).map Fact.obj)) := by
     intro Q q
@@ -273,15 +272,15 @@ def commitNSpec (S : CSchema) (C P' I : List Fact) : Obj :=
   if (newLSpec S (guardOf S I) C P').all (·.isEmpty) then .q [popObj C, T]
   else .q [popObj P', F, .q ((newLSpec S (guardOf S I) C P').map .q)]
 
-theorem commitN_correct (S : CSchema) (hS : WF S) (C P' I : List Fact) (hC : BinOn S.binFTs C)
-    (hP : BinOn S.binFTs P') :
+theorem commitN_correct (S : CSchema) (C P' I : List Fact) (hC : PosOn S.mcPos C)
+    (hP : PosOn S.mcPos P') :
     evF (commitNF S) (.q [popObj C, popObj P', popObj I]) = some (commitNSpec S C P' I) := by
   have hv : evF (.comp (validLF S) (.pair (.sel 1) (.sel 3))) (.q [popObj C, popObj P', popObj I]) =
       some (tv (validOn S (guardOf S I) C)) := by
     rw [evF_comp, evF_pair]
     simp only [evF_sel]
-    exact validLF_correct S hS C I hC
-  have hn := newLF_correct S hS C P' I hC hP
+    exact validLF_correct S C I hC
+  have hn := newLF_correct S C P' I hC hP
   have hx : evF (.pair (newLF S) (.prim "id")) (.q [popObj C, popObj P', popObj I]) =
       some (.q [.q ((newLSpec S (guardOf S I) C P').map .q), .q [popObj C, popObj P', popObj I]]) := by
     rw [evF_pair, hn, evF_prim, prim_id]
@@ -344,11 +343,11 @@ section mu
 variable {defs : Defs} {reg : Reg} (hd : CoreDefs defs)
 include hd
 
-/-- The judged create under the mu: lambda's evaluator, running createNV, answers createNSpec wherever the facts of
-each fact type the mandatory constraints read are pairs in the loaded facts and the input, and VerdictsFit holds of the
-local stratified model. -/
+/-- The judged create under the mu: lambda's evaluator, running createNV, answers createNSpec wherever the loaded facts
+and the input hold a value at each position the mandatory constraints read, and VerdictsFit holds of the local
+stratified model. -/
 theorem createN_mu (hdd : DedupSpec defs reg) (S : CSchema) (hS : WF S) (P' I : List Fact)
-    (h : BinOn S.binFTs (P' ++ I)) (hR : VerdictsFit S (stratSpec S.rules (P' ++ I))) :
+    (h : PosOn S.mcPos (P' ++ I)) (hR : VerdictsFit S (stratSpec S.rules (P' ++ I))) :
     Den defs reg (createNV S) (Obj.q [popObj P', popObj I]).toV = some (createNSpec S P' I).toV := by
   have hb := hd.base
   have hC := closeStrataV_den (reg := reg) hd (strata S.rules) (P' ++ I)
@@ -367,7 +366,7 @@ theorem createN_mu (hdd : DedupSpec defs reg) (S : CSchema) (hS : WF S) (P' I : 
       (Obj.q [popObj (stratSpec S.rules (P' ++ I)), popObj P', popObj I]).toV := by simp [Obj.toV, Obj.toVL]
   rw [show closeStrata (strata S.rules) (P' ++ I) = stratSpec S.rules (P' ++ I) from rfl, hq,
     bridge hd (commitNF S) (fun _ => hdd) _ _ (commitN_fits S _ P' I hR)
-      (commitN_correct S hS (stratSpec S.rules (P' ++ I)) P' I (stratSpec_binOn S.rules hS.2.1 _ h)
+      (commitN_correct S (stratSpec S.rules (P' ++ I)) P' I (stratSpec_posOn S.rules hS.1 _ h)
         (fun f hf hb => h f (List.mem_append_left _ hf) hb))]
   rfl
 
@@ -402,16 +401,16 @@ theorem judged_store {S : CSchema} {P P' I : List Fact} (hf : Join.DeniedFixed S
     rw [hL (ft, v), mem_restrict]
     simp [hrd]
 
-/-- Beside the paper's results: a write is judged by the violations it adds. Over any loaded facts P' and input I whose
-facts of each fact type the mandatory constraints read are pairs, and whose local stratified model VerdictsFit holds
-of: lambda's evaluator answers the judged create (createNV over ⟨P', I⟩) as createNSpec says, the local stratified
-model and T where no constraint the input's guard picks has a violation over it that P' does not have, else
-P', F and each such constraint's added violations; it commits wherever the local create commits; where P' validates the
-guarded constraints it answers the local create's verdict and closure, its refusal naming each guarded constraint's
-violations; and P' validates them wherever it is the facts of a store that validates and is closed under rules that
-each say a leg and derive no fact type a rule denies, of the fact types readsF names. -/
+/-- Beside the paper's results: a write is judged by the violations it adds. Over any loaded facts P' and input I that
+hold a value at each position the mandatory constraints read, and whose local stratified model VerdictsFit holds of:
+lambda's evaluator answers the judged create (createNV over ⟨P', I⟩) as createNSpec says, the local stratified model and
+T where no constraint the input's guard picks has a violation over it that P' does not have, else P', F and each such
+constraint's added violations; it commits wherever the local create commits; where P' validates the guarded constraints
+it answers the local create's verdict and closure, its refusal naming each guarded constraint's violations; and P'
+validates them wherever it is the facts of a store that validates and is closed under rules that each say a leg and
+derive no fact type a rule denies, of the fact types readsF names. -/
 def JudgedWrite (reg : Reg) (S : CSchema) : Prop :=
-  ∀ (P' I : List Fact), BinOn S.binFTs (P' ++ I) → VerdictsFit S (stratSpec S.rules (P' ++ I)) →
+  ∀ (P' I : List Fact), PosOn S.mcPos (P' ++ I) → VerdictsFit S (stratSpec S.rules (P' ++ I)) →
     Den dedupTable reg (createNV S) (Obj.q [popObj P', popObj I]).toV = some (createNSpec S P' I).toV ∧
     (validOn S (guardOf S I) (stratSpec S.rules (P' ++ I)) = true →
       createNSpec S P' I = .q [popObj (stratSpec S.rules (P' ++ I)), T]) ∧

@@ -1129,7 +1129,7 @@ dedup does and VerdictsFit holds of the derived population. The rounds hold a de
 derives it, a count that multiplies through the joins under a rule that reads what it derives; the app's create closes
 instead (Core.Close: createW_mu). -/
 theorem create_mu (hdd : DedupSpec defs reg) (S : CSchema) (hS : WF S) (n : Nat) (P I : List Fact)
-    (h : BinOn S.binFTs (P ++ I)) (hR : VerdictsFit S (iterSpec S.rules n (P ++ I))) :
+    (h : PosOn S.mcPos (P ++ I)) (hR : VerdictsFit S (iterSpec S.rules n (P ++ I))) :
     Den defs reg (createF S n).toV (Obj.q [popObj P, popObj I]).toV = some (createSpec S n P I).toV :=
   bridge hd (createF S n) (fun _ => hdd) _ _ (create_fits S hS n P I hR) (create_correct S hS n P I h)
 

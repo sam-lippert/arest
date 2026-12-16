@@ -728,7 +728,8 @@ whose
 commands, as Admissibility's create runs them over the machine read off M, commit and fire; and navigation (navigate, so
 defined) offers a caller who may read those links, and one who may not, nothing. -/
 theorem controls_mu (reg : Reg) (S : CSchema) (hS : WF S)
-    (P I : List Fact) (N : Machine) (h : BinOn (N.instOf :: N.current :: N.event :: N.to :: S.binFTs) (P ++ I))
+    (P I : List Fact) (N : Machine) (h : BinOn [N.instOf, N.current, N.event, N.to] (P ++ I))
+    (hp : PosOn S.mcPos (P ++ I))
     (hN : RulesOn [N.instOf, N.current, N.event, N.to] S.rules)
     (hNa : AggsOn [N.instOf, N.current, N.event, N.to] S.aggs)
     (hcu : (N.current, [0]) ∈ S.ucs) (hev : (N.event, [0]) ∈ S.ucs) (hto : (N.to, [0]) ∈ S.ucs)
@@ -762,8 +763,7 @@ theorem controls_mu (reg : Reg) (S : CSchema) (hS : WF S)
         navigate N du M c e = Admissibility.links (admSchema N du M) (admPop N M) c e) ∧
       (∀ c e, mayRead c M = false → navigate N du M c e = []) := by
   intro M hv
-  have hbin : BinOn (N.instOf :: N.current :: N.event :: N.to :: S.binFTs) M :=
-    modelSpec_binOn (rulesOn_append hN hS.2.1) (aggsOn_append hNa hS.2.2) _ (binOn_entered S.lv h)
+  have hbin : BinOn [N.instOf, N.current, N.event, N.to] M := modelSpec_binOn hN hNa _ (binOn_entered S.lv h)
   have hbe : Binary M N.event := binOn_binary hbin (by simp)
   have hbi : Binary M N.instOf := binOn_binary hbin List.mem_cons_self
   have hbt : Binary M N.to := binOn_binary hbin (by simp)
@@ -776,7 +776,7 @@ theorem controls_mu (reg : Reg) (S : CSchema) (hS : WF S)
     fun c e l => Admissibility.links_iff_fires _ _ c e l, fun c e hr => by simp [navigate, hr],
     fun c e hr => by simp [navigate, hr]⟩
   · intro hR hA
-    rw [createW_lambda reg S hS P I (binOn_mono (fun _ hx => by simp [hx]) h) hR hA]
+    rw [createW_lambda reg S hS P I hp hR hA]
     simp only [createWSpec, M] at hv ⊢
     simp only [hv, ↓reduceIte]
   · rw [status_iff (uc_of_valid hv hcu) hbc hbi e s]

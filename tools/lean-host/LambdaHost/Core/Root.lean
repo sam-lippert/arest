@@ -461,14 +461,56 @@ theorem aggsOnB_iff (B : List String) (A : List Agg.ARule) : aggsOnB B A = true 
   refine forall_congr' fun a => imp_congr_right fun _ => and_congr_right fun _ => ?_
   by_cases h : a.head ∈ B <;> simp [h]
 
-/-- WF as a test: whether every position a mandatory constraint constrains or covers is one of a binary fact's two, and
-every rule and aggregate that derives facts of a fact type a mandatory constraint is over derives pairs. -/
-def wfB (S : CSchema) : Bool :=
-  S.mcs.all (fun m => m.1.all (·.2 < 2) && decide (m.2.2 < 2)) && rulesOnB S.binFTs S.rules &&
-    aggsOnB S.binFTs S.aggs
+/-- RulesPos as a test: whether every rule that derives facts of a fact type with a position in B derives a value
+there. -/
+def rulesPosB (B : List (String × Nat)) (R : List Join.JRule) : Bool :=
+  R.all fun r => B.all fun bp => bp.1 != r.head || decide (bp.2 < r.out.length)
+
+theorem rulesPosB_iff (B : List (String × Nat)) (R : List Join.JRule) : rulesPosB B R = true ↔ RulesPos B R := by
+  simp only [rulesPosB, RulesPos, List.all_eq_true, Bool.or_eq_true, bne_iff_ne, ne_eq, decide_eq_true_eq]
+  constructor
+  · intro h r hr p hb
+    rcases h r hr _ hb with h | h
+    · exact absurd rfl h
+    · exact h
+  · intro h r hr bp hb
+    by_cases he : bp.1 = r.head
+    · right
+      obtain ⟨b, q⟩ := bp
+      simp only at he
+      subst he
+      exact h r hr q hb
+    · exact Or.inl he
+
+/-- AggsPos as a test: whether every aggregate is well formed and each that derives facts of a fact type with a
+position in B derives a value there. -/
+def aggsPosB (B : List (String × Nat)) (A : List Agg.ARule) : Bool :=
+  A.all fun a => decide (a.nkey < a.jr.out.length) && B.all fun bp => bp.1 != a.head || decide (bp.2 < a.nkey + 1)
+
+theorem aggsPosB_iff (B : List (String × Nat)) (A : List Agg.ARule) : aggsPosB B A = true ↔ AggsPos B A := by
+  simp only [aggsPosB, AggsPos, Agg.ARule.WF, List.all_eq_true, Bool.and_eq_true, decide_eq_true_eq, Bool.or_eq_true,
+    bne_iff_ne, ne_eq]
+  refine forall_congr' fun a => imp_congr_right fun _ => and_congr_right fun _ => ?_
+  constructor
+  · intro h p hb
+    rcases h _ hb with h | h
+    · exact absurd rfl h
+    · exact h
+  · intro h bp hb
+    by_cases he : bp.1 = a.head
+    · right
+      obtain ⟨b, q⟩ := bp
+      simp only at he
+      subst he
+      exact h q hb
+    · exact Or.inl he
+
+/-- WF as a test: whether every rule and aggregate that derives facts of a fact type a mandatory constraint reads
+derives a value at each position the constraint reads there. -/
+def wfB (S : CSchema) : Bool := rulesPosB S.mcPos S.rules && aggsPosB S.mcPos S.aggs
 
 theorem wfB_iff (S : CSchema) : wfB S = true ↔ WF S := by
-  simp [wfB, WF, rulesOnB_iff, aggsOnB_iff, and_assoc]
+  simp [wfB, WF, rulesPosB_iff, aggsPosB_iff]
 
 /-- Whether every rule, membership test and external uniqueness lists its said legs first and every test's said legs
 bind what it reads. -/

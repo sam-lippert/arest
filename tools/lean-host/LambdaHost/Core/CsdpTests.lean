@@ -85,7 +85,7 @@ def split : List Verbalization.Obj :=
 #guard unreadOf split == [.fact admires ["Adams", "Brown"]]
 #guard typedB (signatureOf split) (factsOf split)
 #guard keysInB (signatureOf split) (schemaOf split) && arityB (signatureOf split) (schemaOf split)
-#guard coversB (signatureOf split) (schemaOf split).binFTs
+#guard coversB (signatureOf split) (schemaOf split).mcPos
 #guard rulesTypedB (signatureOf split) (schemaOf split).rules
 #guard aggsArityB (signatureOf split) (schemaOf split).aggs
 #guard popCheck split

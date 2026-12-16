@@ -34,10 +34,10 @@ refusal of the request, outside these forms.
 Closing adds each derived fact the population lacks once, so such a fact is held, and so mentioned and linked, once; n
 rounds hold a derived fact once for each way each round derives it.
 The representation is their construction (reprF), applied to the population, and represent_mu says that the mu, over
-lambda/base's definitions, answers it on every population whose designation fact type and the fact types its mandatory
-constraints read hold pairs (reprFTs); facts of other fact types, unary or ternary, may be held beside them. Admission
-decides that of the population and the input (binOnB). So no value of the representation arises outside the forms the
-app compiles.
+lambda/base's definitions, answers it on every population whose designation fact type holds pairs and whose facts hold
+a value at each position its mandatory constraints read (ReprOn); facts of other fact types, of any arity, may be held
+beside them. Admission decides that of the population and the input (binOnB, posOnB). So no value of the
+representation arises outside the forms the app compiles.
 
 The corollaries, over the same forms. Authorization is a join rule, and it decides as it reads: a pair the join answers
 is a fact the next round holds. Validation is the commit's check, true exactly where the violation components are empty.
@@ -201,15 +201,14 @@ theorem violTest_correct (S : CSchema) (P : List Fact) :
     simp [popObj, testViol, List.map_flatMap]]
   exact hc
 
-theorem violMC_correct (S : CSchema) (hS : WF S) (P : List Fact) (h : BinOn S.binFTs P) :
+theorem violMC_correct (S : CSchema) (P : List Fact) (h : PosOn S.mcPos P) :
     evF (violMCF S) (popObj P) = some (.q ((mcViol S P).map .a)) := by
   have hc := cat_correct (popObj P) (S.mcs.map fun m => (compileMC m.1 m.2.1 m.2.2, mcSpec P m.1 m.2.1 m.2.2))
     (by
       intro fv hfv
       obtain ⟨m, hm, rfl⟩ := List.mem_map.mp hfv
-      have hw := hS.1 m hm
-      exact compileMC_correct P m.1 m.2.1 m.2.2 (fun fp hfp => binOn_arity h (mc_role_binFTs hm hfp) _ (hw.1 fp hfp))
-        (binOn_arity h (mc_binFTs hm) _ hw.2))
+      exact compileMC_correct P m.1 m.2.1 m.2.2 (fun fp hfp => posOn_arity h (mc_role_pos hm hfp))
+        (posOn_arity h (mc_pos hm)))
   rw [List.map_map, List.flatMap_map] at hc
   exact hc
 
@@ -221,13 +220,14 @@ theorem listF_correct (x : Obj) : ∀ fs : List (Form × Obj), (∀ fv ∈ fs, e
       listF_correct x fs (fun g hg => h g (by simp [hg])), Option.bind_some, Option.bind_some, evF_prim, prim_apndl]
     rfl
 
-/-- The fact types whose facts the representation reads as pairs: the designation's and those the schema's mandatory
-constraints are over. -/
-def CSchema.reprFTs (S : CSchema) : List String := designFT :: S.binFTs
+/-- What the representation reads of a population: the designation's facts are pairs, and the facts hold a value at
+each position the schema's mandatory constraints read. -/
+def ReprOn (S : CSchema) (M : List Fact) : Prop := BinOn [designFT] M ∧ PosOn S.mcPos M
 
 /-- Proposition 3 over the core: the representation's form answers every component on every population whose
-designation fact type and the fact types the schema's mandatory constraints read hold pairs. -/
-theorem represent_correct (S : CSchema) (hS : WF S) (n : Nat) (e c : String) (M : List Fact) (h : BinOn S.reprFTs M) :
+designation fact type holds pairs and whose facts hold a value at each position the schema's mandatory constraints
+read. -/
+theorem represent_correct (S : CSchema) (n : Nat) (e c : String) (M : List Fact) (h : ReprOn S M) :
     evF (reprF S n e c) (popObj M) = some (reprSpec S n e c M) :=
   listF_correct (popObj M)
     [(mentionsF e, popObj (mentioning M e)), (.iter n (stepF S.rules), popObj (iterSpec S.rules n M)),
@@ -240,9 +240,9 @@ theorem represent_correct (S : CSchema) (hS : WF S) (n : Nat) (e c : String) (M 
       · exact mentions_correct M e
       · exact iter_correct S.rules n M
       · exact violUC_correct S M
-      · exact violMC_correct S hS M (binOn_tail h)
+      · exact violMC_correct S M h.2
       · exact violTest_correct S M
-      · exact links_correct c e M (binOn_binary h List.mem_cons_self))
+      · exact links_correct c e M (binOn_binary h.1 List.mem_cons_self))
 
 /-! ## Under the mu -/
 
@@ -289,17 +289,16 @@ theorem reprF_noDedup (S : CSchema) (n : Nat) (e c : String) :
 
 /-- **Proposition 3 (Derivability)**, under lambda's own mu over lambda/base's definitions: every component of the
 representation of e for the caller c is what the mu answers for one form applied to the population. -/
-theorem represent_mu (reg : Reg) (S : CSchema) (hS : WF S) (n : Nat) (e c : String) (M : List Fact)
-    (h : BinOn S.reprFTs M) :
+theorem represent_mu (reg : Reg) (S : CSchema) (n : Nat) (e c : String) (M : List Fact) (h : ReprOn S M) :
     Den dedupTable reg (reprF S n e c).toV (popObj M).toV = some (reprSpec S n e c M).toV :=
-  bridge_pure dedupTable_defs.toCoreDefs _ (reprF_noDedup ..) _ _ (represent_correct S hS n e c M h)
+  bridge_pure dedupTable_defs.toCoreDefs _ (reprF_noDedup ..) _ _ (represent_correct S n e c M h)
 
 /-- The form is fixed by the schema, the number of rounds, the entity and the caller: one form answers every population
-whose designation fact type and the fact types the schema's mandatory constraints read hold pairs, its second component
-being the population after that many rounds. -/
-theorem derivability_exists (reg : Reg) (S : CSchema) (hS : WF S) (n : Nat) (e c : String) :
-    ∃ f : Form, ∀ M, BinOn S.reprFTs M → Den dedupTable reg f.toV (popObj M).toV = some (reprSpec S n e c M).toV :=
-  ⟨reprF S n e c, fun M h => represent_mu reg S hS n e c M h⟩
+whose designation fact type holds pairs and whose facts hold a value at each position the schema's mandatory constraints
+read, its second component being the population after that many rounds. -/
+theorem derivability_exists (reg : Reg) (S : CSchema) (n : Nat) (e c : String) :
+    ∃ f : Form, ∀ M, ReprOn S M → Den dedupTable reg f.toV (popObj M).toV = some (reprSpec S n e c M).toV :=
+  ⟨reprF S n e c, fun M h => represent_mu reg S n e c M h⟩
 
 /-! ## Corollary 4: authorization, validation, a rate limit and a transformation -/
 
@@ -327,12 +326,12 @@ theorem valid_iff (S : CSchema) (P : List Fact) :
 /-- Validation is the commit's check: the mu answers whether a population is valid where each fact type a uniqueness
 constraint spans holds fewer than 2^63 - 1 of its facts (its verdict applies dedup to them), and a population is valid
 exactly where the representation's violation components are empty. -/
-theorem validate_mu (reg : Reg) (S : CSchema) (hS : WF S) (P : List Fact) (h : BinOn S.binFTs P)
+theorem validate_mu (reg : Reg) (S : CSchema) (P : List Fact) (h : PosOn S.mcPos P)
     (hR : VerdictsFit S P) :
     Den dedupTable reg (validF S).toV (popObj P).toV = some (tv (validSpec S P)).toV ∧
       (validSpec S P = true ↔ ucViol S P = [] ∧ mcViol S P = [] ∧ testViol S P = []) :=
   ⟨bridge dedupTable_defs.toCoreDefs _ (fun _ => dedupSpec dedupTable_defs) _ _ (valid_fits S P hR)
-      (valid_correct S hS P h),
+      (valid_correct S P h),
     valid_iff S P⟩
 
 /-! ## Definition 6's deontic reading: a deontic constraint warns and commits -/
@@ -346,7 +345,7 @@ def warnF (D : CSchema) : Form := listF [violUCF D, violMCF D, violTestF D]
 def warnSpec (D : CSchema) (P : List Fact) : Obj :=
   .q [.q (ucViol D P), .q ((mcViol D P).map .a), popObj (testViol D P)]
 
-theorem warn_correct (D : CSchema) (hD : WF D) (P : List Fact) (h : BinOn D.binFTs P) :
+theorem warn_correct (D : CSchema) (P : List Fact) (h : PosOn D.mcPos P) :
     evF (warnF D) (popObj P) = some (warnSpec D P) :=
   listF_correct (popObj P)
     [(violUCF D, .q (ucViol D P)), (violMCF D, .q ((mcViol D P).map .a)), (violTestF D, popObj (testViol D P))]
@@ -355,7 +354,7 @@ theorem warn_correct (D : CSchema) (hD : WF D) (P : List Fact) (h : BinOn D.binF
       simp only [List.mem_cons, List.not_mem_nil, or_false] at hfv
       rcases hfv with rfl | rfl | rfl
       · exact violUC_correct D P
-      · exact violMC_correct D hD P h
+      · exact violMC_correct D P h
       · exact violTest_correct D P)
 
 theorem warnF_noDedup (D : CSchema) : (warnF D).usesDedup = false := by
@@ -374,13 +373,14 @@ theorem warn_none_iff (D : CSchema) (P : List Fact) :
   simp [warnSpec, popObj]
 
 /-- **Definition 6 (Violation), its deontic reading**, under lambda's own mu over lambda/base's definitions: the mu
-answers the warnings of a deontic schema over any population whose fact types its mandatory constraints read hold
-pairs, applying no dedup, and they are none exactly where the population holds its constraints. A deontic schema is no
-part of create's verdict (createWSpec reads the app's schema alone), so its violations warn and the write commits. -/
-theorem warn_mu (reg : Reg) (D : CSchema) (hD : WF D) (P : List Fact) (h : BinOn D.binFTs P) :
+answers the warnings of a deontic schema over any population whose facts hold a value at each position its mandatory
+constraints read, applying no dedup, and they are none exactly where the population holds its constraints. A deontic
+schema is no part of create's verdict (createWSpec reads the app's schema alone), so its violations warn and the write
+commits. -/
+theorem warn_mu (reg : Reg) (D : CSchema) (P : List Fact) (h : PosOn D.mcPos P) :
     Den dedupTable reg (warnF D).toV (popObj P).toV = some (warnSpec D P).toV ∧
       (warnSpec D P = .q [.q [], .q [], .q []] ↔ validSpec D P = true) :=
-  ⟨bridge_pure dedupTable_defs.toCoreDefs _ (warnF_noDedup D) _ _ (warn_correct D hD P h), warn_none_iff D P⟩
+  ⟨bridge_pure dedupTable_defs.toCoreDefs _ (warnF_noDedup D) _ _ (warn_correct D P h), warn_none_iff D P⟩
 
 /-- The caller's requests (binary facts ⟨caller, instant⟩ of the request fact type) at an instant of the window. -/
 def byCallerIn (P : List Fact) (req c : String) (W : List String) : List (List String) :=
@@ -471,16 +471,16 @@ theorem rate_mu (reg : Reg) (P : List Fact) (req c : String) (W : List String) (
 /-- A transformation of the representation is its composition with the representation's form, by any form whose run
 on the representation applies dedup only to lists of fewer than 2^63 - 1 members (Fits), as every form that applies none
 does (fits_pure). -/
-theorem transform_mu (reg : Reg) (S : CSchema) (hS : WF S) (n : Nat) (e c : String) (M : List Fact)
-    (h : BinOn S.reprFTs M) (t : Form) (ht : Fits t (reprSpec S n e c M)) (w : Obj)
+theorem transform_mu (reg : Reg) (S : CSchema) (n : Nat) (e c : String) (M : List Fact)
+    (h : ReprOn S M) (t : Form) (ht : Fits t (reprSpec S n e c M)) (w : Obj)
     (hw : evF t (reprSpec S n e c M) = some w) :
     Den dedupTable reg (Form.comp t (reprF S n e c)).toV (popObj M).toV = some w.toV :=
   bridge dedupTable_defs.toCoreDefs _ (fun _ => dedupSpec dedupTable_defs) _ _
     ⟨fits_pure _ (reprF_noDedup ..) _, fun u hu => by
-      rw [represent_correct S hS n e c M h] at hu
+      rw [represent_correct S n e c M h] at hu
       cases hu
       exact ht⟩
-    (by rw [evF_comp, represent_correct S hS n e c M h, Option.bind_some, hw])
+    (by rw [evF_comp, represent_correct S n e c M h, Option.bind_some, hw])
 
 /-! ## Corollary 5: subscription -/
 
@@ -490,7 +490,7 @@ derives pairs, where each fact type a uniqueness constraint spans holds fewer th
 each aggregate's fold answers on each of its groups. Where it validates, create commits it and the representation is
 the same form applied to it with no further round; otherwise the population stays as it was. -/
 theorem subscription (reg : Reg) (S : CSchema) (hS : WF S) (hd : RulesOn [designFT] S.rules)
-    (hda : AggsOn [designFT] S.aggs) (M xs : List Fact) (hM : BinOn S.reprFTs M) (hxs : BinOn S.reprFTs xs) :
+    (hda : AggsOn [designFT] S.aggs) (M xs : List Fact) (hM : ReprOn S M) (hxs : ReprOn S xs) :
     let C := modelSpec S (entered S.lv (M ++ xs))
     (VerdictsFit S C → answersSpec S (entered S.lv (M ++ xs)) = true →
       Den dedupTable reg (createWV S) (Obj.q [popObj M, popObj xs]).toV = some (createWSpec S M xs).toV) ∧
@@ -499,10 +499,10 @@ theorem subscription (reg : Reg) (S : CSchema) (hS : WF S) (hd : RulesOn [design
         ∀ e c, Den dedupTable reg (reprF S 0 e c).toV (popObj C).toV = some (reprSpec S 0 e c C).toV) ∧
       (validSpec S C = false → createWSpec S M xs = Obj.q [popObj M, F]) := by
   intro C
-  have hb : BinOn S.reprFTs (M ++ xs) := binOn_append hM hxs
-  refine ⟨createW_lambda reg S hS M xs (binOn_tail hb), fun hv => ⟨?_, fun e c =>
-    represent_mu reg S hS 0 e c _ (modelSpec_binOn (rulesOn_append hd hS.2.1) (aggsOn_append hda hS.2.2) _
-      (binOn_entered S.lv hb))⟩,
+  have hb : ReprOn S (M ++ xs) := ⟨binOn_append hM.1 hxs.1, posOn_append hM.2 hxs.2⟩
+  refine ⟨createW_lambda reg S hS M xs hb.2, fun hv => ⟨?_, fun e c =>
+    represent_mu reg S 0 e c _ ⟨modelSpec_binOn hd hda _ (binOn_entered S.lv hb.1),
+      modelSpec_posOn hS.1 hS.2 _ (posOn_entered S.lv hb.2)⟩⟩,
     fun hv => ?_⟩
   · simp only [C] at hv ⊢
     simp only [createWSpec, hv, ↓reduceIte]
@@ -604,16 +604,16 @@ abbrev extPop (S Δ : CSchema) (P I : List Fact) : List Fact :=
 
 /-- What admission checks: the extended schema is well formed (so the extension is), each extended rule and aggregate
 that derives the designation fact type derives pairs, its joins list their said legs first and each test's said legs
-bind what it reads (JoinsWF), the extended rules and aggregates are stratified, each schema's tests read, of the
-literal facts the other states, only those it states itself (LitsApart), the facts of the designation fact type and of
-each fact type the extended schema's uniqueness and mandatory constraints are over are pairs in the population and the
-input, the schema's constraints and the extension's hold on the population the extended schema closes, each fact type
-the extended schema's uniqueness constraints span holds fewer than 2^63 - 1 facts of it, and each extended aggregate's
-fold answers on each of its groups, so the mu answers the extended app's create there. -/
+bind what it reads (JoinsWF), the extended rules and aggregates are stratified, each schema's tests read, of the literal
+facts the other states, only those it states itself (LitsApart), the facts of the designation fact type are pairs in the
+population and the input, which hold a value at each position the extended schema's mandatory constraints read, the
+schema's constraints and the extension's hold on the population the extended schema closes, each fact type the extended
+schema's uniqueness constraints span holds fewer than 2^63 - 1 facts of it, and each extended aggregate's fold answers
+on each of its groups, so the mu answers the extended app's create there. -/
 def admitB (S Δ : CSchema) (P I : List Fact) : Bool :=
   wfB (extend S Δ) && rulesOnB [designFT] (extend S Δ).rules && aggsOnB [designFT] (extend S Δ).aggs &&
     joinsWFB (extend S Δ) && stratB (extend S Δ).lv && litsApartB S Δ &&
-    binOnB (extend S Δ).reprFTs (P ++ I) && validSpec (extend S Δ) (extPop S Δ P I) &&
+    binOnB [designFT] (P ++ I) && posOnB (extend S Δ).mcPos (P ++ I) && validSpec (extend S Δ) (extPop S Δ P I) &&
     verdictsFitB (extend S Δ) (extPop S Δ P I) && answersSpec (extend S Δ) (entered (extend S Δ).lv (P ++ I))
 
 /-- Admission of an extension against the population and the input. -/
@@ -733,18 +733,19 @@ theorem admit_commits (reg : Reg) (S Δ : CSchema) (P I : List Fact) (S' : CSche
   split at ha
   · rename_i hab; injection ha with ha; subst ha
     simp only [admitB, Bool.and_eq_true] at hab
-    obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨hw, hdn⟩, hda⟩, hj⟩, hf⟩, hla⟩, hbn⟩, hv⟩, hvf⟩, hans⟩ := hab
+    obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨hw, hdn⟩, hda⟩, hj⟩, hf⟩, hla⟩, hbn⟩, hpn⟩, hv⟩, hvf⟩, hans⟩ := hab
     have hL := (litsApartB_iff S Δ).mp hla
     have hok := (stratB_iff _).mp hf
     have hokR : Stratified (extend S Δ).rules :=
       (stratB_iff _).mp (stratB_sub (fun r hr => List.mem_append_left _ hr) hf)
     have h := (binOnB_iff _ _).mp hbn
+    have hp := (posOnB_iff _ _).mp hpn
     have hW := (wfB_iff _).mp hw
     have hWΔ : WF Δ :=
-      ⟨fun m hm => hW.1 m (List.mem_append_right _ hm), fun r hr hb => hW.2.1 r (List.mem_append_right _ hr)
-        (by simp only [CSchema.binFTs, extend, List.flatMap_append, List.mem_append]; exact Or.inr hb),
-        fun a ha => ⟨(hW.2.2 a (List.mem_append_right _ ha)).1, fun hb => (hW.2.2 a (List.mem_append_right _ ha)).2
-          (by simp only [CSchema.binFTs, extend, List.flatMap_append, List.mem_append]; exact Or.inr hb)⟩⟩
+      ⟨fun r hr p hb => hW.1 r (List.mem_append_right _ hr) p
+        (by simp only [CSchema.mcPos, extend, List.flatMap_append, List.mem_append]; exact Or.inr hb),
+        fun a ha => ⟨(hW.2 a (List.mem_append_right _ ha)).1, fun p hb => (hW.2 a (List.mem_append_right _ ha)).2 p
+          (by simp only [CSchema.mcPos, extend, List.flatMap_append, List.mem_append]; exact Or.inr hb)⟩⟩
     have hm := modelSpec_model hok (entered (extend S Δ).lv (P ++ I))
     have hsd := extend_valid S Δ hL (extPop S Δ P I)
     rw [hv] at hsd
@@ -752,12 +753,12 @@ theorem admit_commits (reg : Reg) (S Δ : CSchema) (P I : List Fact) (S' : CSche
     have hvi := (valid_iff _ _).mp hv
     refine ⟨rfl, hWΔ, hW, hf, (joinsWFB_iff _).mp hj, hL, ?_, hm.1, fun ha0 => ?_, hm.2.1, hm.2.2, hb.1, hb.2, hvi.1,
       hvi.2.1, hvi.2.2,
-      fun e c => represent_mu reg _ hW 0 e c _
-        (modelSpec_binOn (rulesOn_append ((rulesOnB_iff _ _).mp hdn) hW.2.1)
-          (aggsOn_append ((aggsOnB_iff _ _).mp hda) hW.2.2) _ (binOn_entered _ h)),
+      fun e c => represent_mu reg _ 0 e c _
+        ⟨modelSpec_binOn ((rulesOnB_iff _ _).mp hdn) ((aggsOnB_iff _ _).mp hda) _ (binOn_entered _ h),
+          modelSpec_posOn hW.1 hW.2 _ (posOn_entered _ hp)⟩,
       fun hfx ha0 hS hΔ he e c t ht => extend_keeps_links S Δ P I hfx ha0 hS hΔ he c e t ht,
       fun hg => ⟨(grantRows_model _ _ hg).1, (grantRows_model _ _ hg).2, fun c => mayRead_model _ _ hg c⟩⟩
-    · rw [createW_lambda reg _ hW P I (binOn_tail h) ((verdictsFitB_iff _ _).mp hvf) hans]
+    · rw [createW_lambda reg _ hW P I hp ((verdictsFitB_iff _ _).mp hvf) hans]
       simp only [createWSpec, extPop] at hv ⊢
       simp only [hv, ↓reduceIte]
     · unfold extPop

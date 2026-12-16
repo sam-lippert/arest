@@ -20,11 +20,12 @@ Each stage is a form, and the whole command is one form (createF). The app runs 
 derived fact once for each way each round derives it.
 
 A uniqueness constraint spans any positions of a fact type of any arity: its verdict reads the facts of its type that
-hold every position it spans, the only facts that can offend it, and asks nothing of arity (ucVF_correct). The schema's
-mandatory constraints are over binary fact types: every position they constrain is one of the two, and the facts of
-every fact type they are over have two values (BinOn, over binFTs), while a fact of any other type has as many values
-as it has. A rule that derives facts of a fact type they are over derives pairs (RulesOn), so a derivation round keeps
-that (iter_binOn); any other rule derives facts of its consequent's arity. A rule's
+hold every position it spans, the only facts that can offend it, and asks nothing of arity (ucVF_correct). A mandatory
+constraint reads positions of fact types of any arity: its mandatory role, and each role whose players it counts, a
+role of a unary, a binary or a longer fact type; the facts of each fact type it reads hold a value at each position it
+reads there (PosOn, over mcPos), while a fact of any other type has as many values as it has. A rule that derives facts
+of a fact type a mandatory reads derives a value at each position it reads (RulesPos), so a derivation round keeps that
+(iter_posOn); any other rule derives facts of its consequent's arity. A rule's
 comparisons are tests on the rows its legs join, each the order Join.compareVal says (Core.Compare.holdsF). A membership
 test asks nothing of arity: its form answers its join's bindings over any population (JoinForm.compileJR_correct), and a
 schema that states literal relations gives each test's form the population without its facts of the fact types of the
@@ -44,11 +45,11 @@ Proved.
 namespace Core
 
 /-- A schema: its uniqueness constraints ⟨fact type, positions⟩, over fact types of any arity, and its mandatory
-constraints ⟨played roles, fact type, position⟩, over binary fact types, its rules, its membership tests, each a join
-whose answers are the bindings that offend it (Definition 6's violations), its consequent the binding reported, and its
-literal relations, the facts it states itself, which its tests read beside the population: constants entering as literal
-relations, as a value constraint's possible values do; and its external uniqueness constraints, each a join whose rows
-are an entity and the values it is joined to, of which no two rows of different entities hold the same values
+constraints ⟨played roles, fact type, position⟩, over fact types of any arity, its rules, its membership tests, each a
+join whose answers are the bindings that offend it (Definition 6's violations), its consequent the binding reported, and
+its literal relations, the facts it states itself, which its tests read beside the population: constants entering as
+literal relations, as a value constraint's possible values do; and its external uniqueness constraints, each a join
+whose rows are an entity and the values it is joined to, of which no two rows of different entities hold the same values
 (Halpin's external uniqueness over the roles of fact types joined on the role none of them spans); and its aggregates,
 each deriving a fact for each group of a join's rows, a count or a sum of the group's values (Core.Aggregate). -/
 structure CSchema where
@@ -69,11 +70,15 @@ theorem CSchema.lv_nil {S : CSchema} (h : S.aggs = []) : S.lv = S.rules := by si
 /-- Every fact of a fact type in B has two values; a fact of any other type has as many as it has. -/
 def BinOn (B : List String) (P : List Fact) : Prop := ∀ f ∈ P, f.1 ∈ B → f.2.length = 2
 
-/-- The fact types the schema's mandatory constraints are over, whose facts validation reads as pairs: each mandatory
-constraint's and the roles it covers. A uniqueness constraint's and a membership test's are not among them: their forms
-read facts of any arity. -/
-def CSchema.binFTs (S : CSchema) : List String :=
-  S.mcs.flatMap fun m => m.2.1 :: m.1.map (·.1)
+/-- Every fact of a fact type with a position in B holds a value at that position; a fact of any other type has as many
+as it has. -/
+def PosOn (B : List (String × Nat)) (P : List Fact) : Prop := ∀ f ∈ P, ∀ p, (f.1, p) ∈ B → p < f.2.length
+
+/-- The positions the schema's mandatory constraints read, at which validation reads facts: each mandatory constraint's
+mandatory role and the roles whose players it counts. A uniqueness constraint's and a membership test's are not among
+them: their forms read facts of any arity. -/
+def CSchema.mcPos (S : CSchema) : List (String × Nat) :=
+  S.mcs.flatMap fun m => (m.2.1, m.2.2) :: m.1
 
 /-- Rules each of which derives pairs where it derives facts of a fact type of B. -/
 def RulesOn (B : List String) (R : List Join.JRule) : Prop := ∀ r ∈ R, r.head ∈ B → r.out.length = 2
@@ -88,10 +93,18 @@ def AggsOn (B : List String) (A : List Agg.ARule) : Prop := ∀ a ∈ A, a.WF �
 theorem aggsOn_append {B B' : List String} {A : List Agg.ARule} (h : AggsOn B A) (h' : AggsOn B' A) :
     AggsOn (B ++ B') A := fun a ha => ⟨(h a ha).1, fun hb => (List.mem_append.mp hb).elim (h a ha).2 (h' a ha).2⟩
 
-/-- Every position a mandatory constraint constrains or covers is one of a binary fact type's two, and every rule and
-aggregate that derives facts of a fact type a mandatory constraint is over derives pairs (RulesOn, AggsOn). -/
-def WF (S : CSchema) : Prop :=
-  (∀ m ∈ S.mcs, (∀ fp ∈ m.1, fp.2 < 2) ∧ m.2.2 < 2) ∧ RulesOn S.binFTs S.rules ∧ AggsOn S.binFTs S.aggs
+/-- Rules each of which derives a value at each position of B of its consequent. -/
+def RulesPos (B : List (String × Nat)) (R : List Join.JRule) : Prop :=
+  ∀ r ∈ R, ∀ p, (r.head, p) ∈ B → p < r.out.length
+
+/-- Aggregates each well formed (Agg.ARule.WF), each of which derives a value at each position of B of its consequent: a
+value for each of its key's roles and one for the fold. -/
+def AggsPos (B : List (String × Nat)) (A : List Agg.ARule) : Prop :=
+  ∀ a ∈ A, a.WF ∧ ∀ p, (a.head, p) ∈ B → p < a.nkey + 1
+
+/-- Every rule and aggregate that derives facts of a fact type a mandatory constraint reads derives a value at each
+position the constraint reads there (RulesPos, AggsPos). -/
+def WF (S : CSchema) : Prop := RulesPos S.mcPos S.rules ∧ AggsPos S.mcPos S.aggs
 
 /-- Every rule, membership test, external uniqueness and aggregate lists its said legs first (Join.saidFirst), the
 order a schema population's joins are read in, every test's said legs bind each variable its consequent or a comparison
@@ -341,6 +354,39 @@ theorem binOn_append {B : List String} {P Q : List Fact} (hP : BinOn B P) (hQ : 
   · exact hP f hf hb
   · exact hQ f hf hb
 
+theorem posOn_arity {B : List (String × Nat)} {P : List Fact} (h : PosOn B P) {ft : String} {k : Nat}
+    (hb : (ft, k) ∈ B) : Arity P ft k := by
+  intro r hr
+  simp only [ofType, List.mem_map, List.mem_filter, beq_iff_eq] at hr
+  obtain ⟨f, ⟨hf, he⟩, rfl⟩ := hr
+  exact h f hf k (he ▸ hb)
+
+theorem posOn_sub {B : List (String × Nat)} {P Q : List Fact} (hs : ∀ f ∈ Q, f ∈ P) (h : PosOn B P) : PosOn B Q :=
+  fun f hf => h f (hs f hf)
+
+theorem posOn_append {B : List (String × Nat)} {P Q : List Fact} (hP : PosOn B P) (hQ : PosOn B Q) :
+    PosOn B (P ++ Q) := fun f hf => (List.mem_append.mp hf).elim (hP f) (hQ f)
+
+/-- PosOn, decided. -/
+def posOnB (B : List (String × Nat)) (P : List Fact) : Bool :=
+  P.all fun f => B.all fun bp => bp.1 != f.1 || decide (bp.2 < f.2.length)
+
+theorem posOnB_iff (B : List (String × Nat)) (P : List Fact) : posOnB B P = true ↔ PosOn B P := by
+  simp only [posOnB, PosOn, List.all_eq_true, Bool.or_eq_true, bne_iff_ne, ne_eq, decide_eq_true_eq]
+  constructor
+  · intro h f hf p hb
+    rcases h f hf _ hb with h | h
+    · exact absurd rfl h
+    · exact h
+  · intro h f hf bp hb
+    by_cases he : bp.1 = f.1
+    · right
+      obtain ⟨b, q⟩ := bp
+      simp only at he
+      subst he
+      exact h f hf q hb
+    · exact Or.inl he
+
 theorem step_correct (R : List Join.JRule) (P : List Fact) :
     evF (stepF R) (popObj P) = some (popObj (stepSpec R P)) := by
   have hc := cat_obj (popObj P) (R.map fun r => (JoinForm.compileJR r, (Join.derive P r).map Fact.obj))
@@ -387,12 +433,26 @@ theorem iter_binOn {B : List String} (R : List Join.JRule) (hR : RulesOn B R) :
   | 0, _, h => h
   | n + 1, P, h => step_binOn R hR _ (iter_binOn R hR n P h)
 
-theorem mc_binFTs {S : CSchema} {m : List (String × Nat) × String × Nat} (hm : m ∈ S.mcs) : m.2.1 ∈ S.binFTs :=
+theorem step_posOn {B : List (String × Nat)} (R : List Join.JRule) (hR : RulesPos B R) (P : List Fact)
+    (h : PosOn B P) : PosOn B (stepSpec R P) := by
+  intro f hf p hb
+  rcases List.mem_append.mp hf with hf | hf
+  · exact h f hf p hb
+  · obtain ⟨r, hr, hf⟩ := List.mem_flatMap.mp hf
+    rw [(derive_shape hf).2]
+    exact hR r hr p ((derive_shape hf).1 ▸ hb)
+
+theorem iter_posOn {B : List (String × Nat)} (R : List Join.JRule) (hR : RulesPos B R) :
+    ∀ (n : Nat) (P : List Fact), PosOn B P → PosOn B (iterSpec R n P)
+  | 0, _, h => h
+  | n + 1, P, h => step_posOn R hR _ (iter_posOn R hR n P h)
+
+theorem mc_pos {S : CSchema} {m : List (String × Nat) × String × Nat} (hm : m ∈ S.mcs) : (m.2.1, m.2.2) ∈ S.mcPos :=
   List.mem_flatMap.mpr ⟨m, hm, List.mem_cons_self⟩
 
-theorem mc_role_binFTs {S : CSchema} {m : List (String × Nat) × String × Nat} (hm : m ∈ S.mcs)
-    {fp : String × Nat} (hfp : fp ∈ m.1) : fp.1 ∈ S.binFTs :=
-  List.mem_flatMap.mpr ⟨m, hm, List.mem_cons_of_mem _ (List.mem_map_of_mem hfp)⟩
+theorem mc_role_pos {S : CSchema} {m : List (String × Nat) × String × Nat} (hm : m ∈ S.mcs)
+    {fp : String × Nat} (hfp : fp ∈ m.1) : fp ∈ S.mcPos :=
+  List.mem_flatMap.mpr ⟨m, hm, List.mem_cons_of_mem _ hfp⟩
 
 theorem iter_correct (R : List Join.JRule) : ∀ (n : Nat) (P : List Fact),
     evF (.iter n (stepF R)) (popObj P) = some (popObj (iterSpec R n P))
@@ -410,7 +470,7 @@ theorem andAll_correct (x : Obj) : ∀ fs : List (Form × Bool), (∀ fb ∈ fs,
       andAll_correct x fs (fun g hg => h g (by simp [hg])), Option.bind_some, Option.bind_some, evF_prim, prim_and]
     simp [List.all_cons]
 
-theorem valid_correct (S : CSchema) (hS : WF S) (P : List Fact) (h : BinOn S.binFTs P) :
+theorem valid_correct (S : CSchema) (P : List Fact) (h : PosOn S.mcPos P) :
     evF (validF S) (popObj P) = some (tv (validSpec S P)) := by
   have ha := andAll_correct (popObj P)
     ((S.ucs.map fun u => (ucVF u.1 u.2, (ucSpec P u.1 u.2).isEmpty)) ++
@@ -426,10 +486,9 @@ theorem valid_correct (S : CSchema) (hS : WF S) (P : List Fact) (h : BinOn S.bin
           · obtain ⟨u, -, rfl⟩ := List.mem_map.mp hu
             exact ucVF_correct P u.1 u.2
           · obtain ⟨m, hm', rfl⟩ := List.mem_map.mp hm
-            have hw := hS.1 m hm'
             rw [evF_comp, compileMC_correct P m.1 m.2.1 m.2.2
-              (fun fp hfp => binOn_arity h (mc_role_binFTs hm' hfp) _ (hw.1 fp hfp))
-              (binOn_arity h (mc_binFTs hm') _ hw.2), Option.bind_some, evF_prim, prim_null]
+              (fun fp hfp => posOn_arity h (mc_role_pos hm' hfp)) (posOn_arity h (mc_pos hm')), Option.bind_some,
+              evF_prim, prim_null]
             simp
         · obtain ⟨q, _, rfl⟩ := List.mem_map.mp ht
           rw [evF_comp, overLits_correct, JoinForm.compileJR_correct (withLits (litsFor S q) P) q, derive_litsFor,
@@ -469,22 +528,22 @@ theorem prep_correct (R : List Join.JRule) (n : Nat) (P I : List Fact) :
 
 /-- Theorem 1 over the core's forms: create commits exactly the derived population when it validates, and otherwise
 leaves the population as it was. -/
-theorem create_correct (S : CSchema) (hS : WF S) (n : Nat) (P I : List Fact) (h : BinOn S.binFTs (P ++ I)) :
+theorem create_correct (S : CSchema) (hS : WF S) (n : Nat) (P I : List Fact) (h : PosOn S.mcPos (P ++ I)) :
     evF (createF S n) (.q [popObj P, popObj I]) = some (createSpec S n P I) := by
-  have hP'' := iter_binOn S.rules hS.2.1 n (P ++ I) h
+  have hP'' := iter_posOn S.rules hS.1 n (P ++ I) h
   rw [createF, evF_comp, prep_correct S.rules n P I, Option.bind_some, createSpec]
   by_cases hv : validSpec S (iterSpec S.rules n (P ++ I)) = true
   · rw [evF_cond_T]
     · simp [evF_pair, evF_sel, evF_const, hv]
     · rw [evF_comp, evF_sel]
       simp only [Nat.sub_self, List.getElem?_cons_zero, Option.bind_some]
-      rw [valid_correct S hS _ hP'', hv]
+      rw [valid_correct S _ hP'', hv]
       rfl
   · rw [evF_cond_F]
     · simp [evF_pair, evF_sel, evF_const, hv, popObj]
     · rw [evF_comp, evF_sel]
       simp only [Nat.sub_self, List.getElem?_cons_zero, Option.bind_some]
-      rw [valid_correct S hS _ hP'']
+      rw [valid_correct S _ hP'']
       simp [hv, tv, F]
 
 end Core

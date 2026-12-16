@@ -1029,7 +1029,7 @@ theorem Den_check (reg : Reg) {S : CSchema} {fts : List FactType} {l : List V} (
 
 /-- Create at FILE answers create's verdict and the state with FILE holding what create commits. -/
 theorem Den_main (reg : Reg) {S : CSchema} (hS : WF S) {fts : List FactType} {l : List V} (hl : Runs S fts l)
-    {P I : List Fact} (hP : fetch "FILE" l = some (popObj P).toV) (h : BinOn S.binFTs (P ++ I))
+    {P I : List Fact} (hP : fetch "FILE" l = some (popObj P).toV) (h : PosOn S.mcPos (P ++ I))
     (hR : VerdictsFit S (modelSpec S (entered S.lv (P ++ I)))) (hA : answersSpec S (entered S.lv (P ++ I)) = true) :
     Den (defsOf l) (withDefs (.q l.toArray) reg) (mainV S) (popObj I).toV =
       some (.q #[(verdictOf S P I).toV, .q (store "FILE" (popObj (committedOf S P I)).toV l).toArray]) := by
@@ -1090,12 +1090,12 @@ theorem Den_main (reg : Reg) {S : CSchema} (hS : WF S) {fts : List FactType} {l 
 /-- **Definition 1, the app as an AST system.** At a state whose cells run the app of schema S over the fact types fts
 (Runs), FILE holding a population P typed on them, an input I typed on them is a transition (14.3.1): the mu's meaning
 of SYSTEM:I under the state is the pair of create's verdict and the state with FILE holding the population create
-commits, ↓FILE, where fts declares binary the fact types the schema's mandatory constraints read (Covers) and the
+commits, ↓FILE, where fts declares a role at each position the schema's mandatory constraints read (Covers) and the
 population and the input close to a population that VerdictsFit holds of and each aggregate's fold answers, as Theorem 1
 asks. The next state runs the app again (Runs.store), FILE typed where the schema's rules and aggregates derive facts of
 each fact type's arity (committedOf_typed), so every later typed input is such a transition. -/
 theorem app_step (reg : Reg) {S : CSchema} (hS : WF S) {fts : List FactType} {l : List V} (hl : Runs S fts l)
-    {P I : List Fact} (hP : fetch "FILE" l = some (popObj P).toV) (hc : Covers fts S.binFTs) (hPt : TypedOn fts P)
+    {P I : List Fact} (hP : fetch "FILE" l = some (popObj P).toV) (hc : Covers fts S.mcPos) (hPt : TypedOn fts P)
     (hIt : TypedOn fts I) (hR : VerdictsFit S (modelSpec S (entered S.lv (P ++ I))))
     (hA : answersSpec S (entered S.lv (P ++ I)) = true) :
     step reg (.q l.toArray) (popObj I).toV =
@@ -1109,7 +1109,7 @@ theorem app_step (reg : Reg) {S : CSchema} (hS : WF S) {fts : List FactType} {l 
   rw [Den_def _ _ hsys, show defsAt (.q l.toArray) = defsOf l by simp [defsAt, hcl], systemV, Den_cond _ _ hb.cond,
     Den_check reg hl]
   simp only [(typedB_iff fts I).mpr hIt, Option.bind_eq_bind, Option.bind_some, isT_tv, ite_true]
-  exact Den_main reg hS hl hP (typedOn_binOn hc (typedOn_append hPt hIt)) hR hA
+  exact Den_main reg hS hl hP (typedOn_posOn hc (typedOn_append hPt hIt)) hR hA
 
 /-- An input not typed on the state's fact types is refused: the output is the error and the state is as it was. -/
 theorem app_refuse (reg : Reg) {S : CSchema} {fts : List FactType} {l : List V} (hl : Runs S fts l) {I : List Fact}
@@ -1257,7 +1257,7 @@ theorem tenantStep_local (reg : Reg) {t : String} {D D' : List V} (h : fetch t D
 typed input I is that app's create, and the tenant's state runs the app again. -/
 theorem tenantStep_app (reg : Reg) {S : CSchema} (hS : WF S) {fts : List FactType} {t : String} {D lt : List V}
     {P I : List Fact} (hD : fetch t D = some (.q lt.toArray)) (hl : Runs S fts lt)
-    (hP : fetch "FILE" lt = some (popObj P).toV) (hc : Covers fts S.binFTs) (hPt : TypedOn fts P)
+    (hP : fetch "FILE" lt = some (popObj P).toV) (hc : Covers fts S.mcPos) (hPt : TypedOn fts P)
     (hIt : TypedOn fts I) (hR : VerdictsFit S (modelSpec S (entered S.lv (P ++ I))))
     (hA : answersSpec S (entered S.lv (P ++ I)) = true) :
     tenantStep reg t D (popObj I).toV = ((verdictOf S P I).toV,
