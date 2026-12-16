@@ -114,7 +114,10 @@ theorem on generated controls (HATEOAS):
     write's check costs the same whatever the relation's size (RelationChecks); a write over a store that validates is
     answered by loading the facts of the fact types it reaches (LocalWrite); and a change to the facts or to the rules,
     of rules that deny nothing, is installed incrementally: DRed over the closure before it gives exactly the closure
-    after it, and examines only what the change reaches (IncrementalInstall).
+    after it, and examines only what the change reaches (IncrementalInstall); with denied legs, a change is installed
+    stratum by stratum: the strata closed in order are Incremental's stratified install of their rules read as ground
+    rules, each stratum reading its denied facts as the final store holds them, and DRed from the install before a
+    change gives exactly the strata after it (StratifiedInstall).
   HATEOAS (ServedByHATEOAS): the controls read off what the app commits are exactly Definition 8's admissible controls,
     as LambdaHost.Admissibility models them. For every machine whose stored status, transition event and transition
     target the schema declares unique, as the metamodel does, and every population and input whose model validates, the
@@ -284,8 +287,8 @@ What is stated here of a result is not always all of it:
     consequent's arity, stratified (DerivationFinite). Of a schema with aggregates, the model is stated above the
     population, left as it is by a round of the rules and holding each aggregate's facts over it, not least among such
     sets, and Lemma 1's candidates do not bound it. The localized write is stated of rules in one stratum and no
-    aggregate (LocalWrite), and the incremental install and the explanations of rules that deny nothing, the
-    explanations of a schema with no aggregate besides (IncrementalInstall, Explanation).
+    aggregate (LocalWrite), the incremental install of the rules, aggregates aside (IncrementalInstall,
+    StratifiedInstall), and the explanations of rules that deny nothing, of a schema with no aggregate (Explanation).
   Create: the paper's create also returns the representation; the core's create answers the population it commits and
     the verdict, and the representation is Proposition 3's form run over that population (Corollary 5). It has no
     allocator, an entity's identifier given by the input, and reads no deontic constraint, whose warnings a form of
@@ -1796,20 +1799,25 @@ theorem astSystem (reg : Reg) {S : CSchema} (hS : WF S) : ASTSystem reg S := by
 schema whose rules deny nothing, the rules read as ground clauses over any candidates U holding those of the facts in
 question (Core.Ground). The closure over facts B is the least model of the rules' clauses over B (groundOn_isModel). So
 a write that adds facts is installed from the closure before it by the semi-naive insertion, which gives exactly the
-closure after it (insert_ground); one that retracts facts, by DRed, which gives exactly the closure over the facts that
-remain (delete_correct); a readings change, to rules R' that deny nothing, by DRed over the closure, which gives exactly
-the closure under R' (rules_correct); both at once, likewise (dred_ground); and any change of facts and clauses, by
-DRed, exactly the least model after it (applyChange_correct). Where a change only retracts facts and removes rules,
-rederiving what DRed overestimates suffices (shrink_rederive_exact); every fact a change loses is in the overestimate
-(lost_sub_overestimate); every fact DRed examines is reachable from the change along the clauses (examined_in_cone);
-and a fact the change cannot reach is in the closure after it exactly where it is in the closure before it
+closure after it (insert_ground) and holds the closure before it (Incremental.insert_adds), the closure after it being
+what closing again from the closure before it, the inserted facts added, reaches (closeSpec_insert, by
+Incremental.lfp_insert); one that retracts facts, by DRed, which gives exactly the closure over the facts that remain
+(delete_correct); a readings change, to rules R' that deny nothing, by DRed over the closure, which gives exactly the
+closure under R' (rules_correct); both at once, likewise (dred_ground); and any change of facts and clauses, by DRed,
+exactly the least model after it (applyChange_correct). Where a change only retracts facts and removes rules, rederiving
+what DRed overestimates suffices (shrink_rederive_exact); every fact a change loses is in the overestimate
+(lost_sub_overestimate); every fact DRed examines is reachable from the change along the clauses (examined_in_cone); and
+a fact the change cannot reach is in the closure after it exactly where it is in the closure before it
 (full_unchanged_outside_cone). -/
 def IncrementalInstall (S : CSchema) : Prop :=
   (∀ r ∈ S.rules, Join.Positive r) → ∀ U : List Fact,
     (∀ B, Finiteness.Sub (cand S.rules B) U → Incremental.IsModel U (groundOn U S.rules) B (closeSpec S.rules B)) ∧
     (∀ B D, Finiteness.Sub (cand S.rules (B ++ D)) U →
       Incremental.Same (Incremental.insertInc U (groundOn U S.rules) (closeSpec S.rules B) D)
-        (closeSpec S.rules (B ++ D))) ∧
+        (closeSpec S.rules (B ++ D)) ∧
+      Finiteness.Sub (closeSpec S.rules B) (Incremental.insertInc U (groundOn U S.rules) (closeSpec S.rules B) D) ∧
+      Finiteness.Sub (closeSpec S.rules B) (closeSpec S.rules (B ++ D)) ∧
+      Incremental.Same (closeSpec S.rules (closeSpec S.rules B ++ D)) (closeSpec S.rules (B ++ D))) ∧
     (∀ B (D : List Fact), Finiteness.Sub (cand S.rules B) U →
       Incremental.Same
         (Incremental.dred U (groundOn U S.rules) B (closeSpec S.rules B) (groundOn U S.rules) (Ground.without B D))
@@ -1838,6 +1846,44 @@ def IncrementalInstall (S : CSchema) : Prop :=
       ∀ x, ¬ Incremental.Reach U (groundOn U S.rules) B (groundOn U R') B' x →
         (x ∈ closeSpec R' B' ↔ x ∈ closeSpec S.rules B)
 
+/-- Beside the paper's results: the incremental install of the rules stratum by stratum, denied legs and all
+(Incremental, after Gupta, Mumick and Subrahmanian's DRed). Each stratum's rules are read as ground rules with denied
+premises over candidates U (Core.Ground.groundRules: a rule derives a candidate from a sublist of the candidates
+wherever the stratum's input holds no candidate of a denied fact type the sublist lacks), and the strata's ground rules,
+stratum by stratum, are the program Incremental installs (groundStrata). Over its input L, the clauses of the ground
+rules L enables (Incremental.reduct) have the stratum's closure as their least model above L (groundRules_isModel); so
+over candidates holding the facts and, for each stratum, its candidates over every set of them (CandClosed: the schema's
+candidates over any facts are such, candClosed_self, as are two programs' candidates over any facts, for each program,
+candClosed_cand), the strata closed in order are Incremental's stratified install of their ground rules
+(install_stratSpec). No stratum's ground rule denies a fact it or a later stratum derives, as Incremental's check finds
+(negBelow_ground, by Incremental.negBelowB_iff), so each stratum reads its denied facts from its input as the final
+store holds them (Incremental.negBelow_reads_final). A fact inserted below a stratum disables ground rules of the
+stratum, and one retracted enables them (Incremental.reduct_antitone), so an insertion can retract facts above a denial;
+a change of facts and of rules, to rules whose strata are in order, is installed stratum by stratum by DRed from the
+install before it, which gives exactly the strata after it closed in order, and in the candidates' order the same list
+(incInstall_ground, Incremental.incInstall_inOrder); and where the rules deny nothing, an insertion only adds
+(stratSpec_mono, by Incremental.install_insert_adds). -/
+def StratifiedInstall (S : CSchema) : Prop :=
+  (∀ P : List Fact, CandClosed (cand S.rules P) (strata S.rules)) ∧
+  (∀ (R' : List Join.JRule) (P : List Fact),
+    CandClosed (cand (S.rules ++ R') P) (strata S.rules) ∧ CandClosed (cand (S.rules ++ R') P) (strata R')) ∧
+  ((∀ r ∈ S.rules, Join.Positive r) → ∀ P P' : List Fact, Finiteness.Sub P P' →
+    Finiteness.Sub (stratSpec S.rules P) (stratSpec S.rules P')) ∧
+  ∀ U : List Fact,
+    Incremental.NegBelow (groundStrata U S.rules) ∧ Incremental.negBelowB (groundStrata U S.rules) = true ∧
+    (∀ Rk ∈ strata S.rules, ∀ L L' : List Fact, Finiteness.Sub L L' →
+      Finiteness.Sub (Incremental.reduct L' (groundRules U Rk)) (Incremental.reduct L (groundRules U Rk))) ∧
+    (∀ Rk ∈ strata S.rules, ∀ L : List Fact, Finiteness.Sub (cand Rk L) U →
+      Incremental.IsModel U (Incremental.reduct L (groundRules U Rk)) L (closeSpec Rk L)) ∧
+    (∀ P : List Fact, Finiteness.Sub P U → Incremental.ReadsFinal U (groundStrata U S.rules) P) ∧
+    (∀ P : List Fact, CandClosed U (strata S.rules) → Finiteness.Sub P U →
+      Incremental.Same (Incremental.install U (groundStrata U S.rules) P) (stratSpec S.rules P)) ∧
+    ∀ (R' : List Join.JRule) (P P' : List Fact), StrataOK (strata R') → CandClosed U (strata R') →
+      Finiteness.Sub P U → Finiteness.Sub P' U →
+      Incremental.Same (Incremental.incInstall U (groundStrata U S.rules) (groundStrata U R') P P') (stratSpec R' P') ∧
+      Incremental.inOrder U (Incremental.incInstall U (groundStrata U S.rules) (groundStrata U R') P P') =
+        Incremental.inOrder U (Incremental.install U (groundStrata U R') P')
+
 /-- AST: the app runs as an applicative state transition system, each create one application of the mu to the population
 and the input. Create closes their entered facts, those of a fact type no rule or aggregate derives, stratum by stratum,
 each stratum adding its aggregates' facts and then its rules' in finitely many rounds, and commits the closed population
@@ -1853,19 +1899,22 @@ uniqueness constraint's forms cost in applications, over the population and over
 write's check costs the same whatever the relation's size (RelationChecks), and that a write over a store that validates
 is answered by loading the facts of the fact types it reaches (LocalWrite); and a change to the facts or to the rules,
 of rules that deny nothing, is installed incrementally: DRed over the closure before it gives exactly the closure after
-it, and examines only what the change reaches (IncrementalInstall). An obligation's constraint warns and commits: its
-violations over a population are what the mu answers for one form, and create reads the app's schema alone
-(DeonticWarns). The app is Backus's AST itself (Definition 1, Core.AST): RESETs start a state whose SYSTEM cell holds
-the app's program, each typed input steps it to create's verdict and the state with FILE holding what create commits, a
-tenant with definitions of its own steps alone, and an extension changes the SYSTEM and FACTTYPES cells alone (Corollary
-6), each step as Backus's transition rule says (SystemRules, ASTSystem). The fact types are FFP objects of the state,
-and an input not typed on them is refused (Core.FactTypes). Backus's algebra of programs holds of the definitions every
-app's state holds, so its programs may be transformed by his identities (ProgramsAlgebra). -/
+it, and examines only what the change reaches (IncrementalInstall); with denied legs, a change is installed stratum by
+stratum: the strata closed in order are Incremental's stratified install of their rules read as ground rules, each
+stratum reading its denied facts as the final store holds them, and DRed from the install before a change gives exactly
+the strata after it (StratifiedInstall). An obligation's constraint warns and commits: its violations over a population
+are what the mu answers for one form, and create reads the app's schema alone (DeonticWarns). The app is Backus's AST
+itself (Definition 1, Core.AST): RESETs start a state whose SYSTEM cell holds the app's program, each typed input steps
+it to create's verdict and the state with FILE holding what create commits, a tenant with definitions of its own steps
+alone, and an extension changes the SYSTEM and FACTTYPES cells alone (Corollary 6), each step as Backus's transition
+rule says (SystemRules, ASTSystem). The fact types are FFP objects of the state, and an input not typed on them is
+refused (Core.FactTypes). Backus's algebra of programs holds of the definitions every app's state holds, so its programs
+may be transformed by his identities (ProgramsAlgebra). -/
 def RunByAST (reg : Reg) : Prop :=
   (∀ (Q : List Fact) (S : CSchema), readC? Q = some S →
     DerivationFinite S ∧ StateTransfer reg S ∧ RepresentationDerived reg S ∧ PolicyRepresentable reg S ∧
       SubscriptionRepresented reg S ∧ TenantIsolated reg S ∧ HostBoundary S ∧ CreateRuns reg S ∧ VerdictCost S ∧
-        RelationChecks reg S ∧ LocalWrite reg S ∧ IncrementalInstall S ∧ ASTSystem reg S) ∧
+        RelationChecks reg S ∧ LocalWrite reg S ∧ IncrementalInstall S ∧ StratifiedInstall S ∧ ASTSystem reg S) ∧
   SingleTransition ∧ DeonticWarns reg ∧ SystemRules reg ∧ ProgramsAlgebra reg
 
 /-! ### HATEOAS: the controls read off what the app commits are the admissible ones -/
@@ -2333,14 +2382,15 @@ theorem createRuns_of_facts (reg : Reg) (Q : List Fact) (S : CSchema) (hQ : read
 theorem verdictCost_of_schema (S : CSchema) : VerdictCost S :=
   fun u _ P => ⟨ucVF_cost P u.1 u.2, ucViolF_cost P u.1 u.2⟩
 
-/-- An app runs as an applicative state transition system: each create finite and committing where it
-validates, and a tenant's step writing its own FILE cell alone. -/
+/-- The incremental install of rules that deny nothing holds of every schema, its rules read as ground clauses. -/
 theorem incrementalInstall (S : CSchema) : IncrementalInstall S := fun hp U => by
   have hM : ∀ {B}, Finiteness.Sub (cand S.rules B) U →
       Incremental.IsModel U (groundOn U S.rules) B (closeSpec S.rules B) := fun hB => groundOn_isModel hp hB
   have hBU : ∀ {R : List Join.JRule} {B}, Finiteness.Sub (cand R B) U → Finiteness.Sub B U :=
     fun hB => Finiteness.Sub.trans (sub_cand _ _) hB
-  refine ⟨fun _ hB => hM hB, fun _ _ hB => insert_ground hp hB, fun B D hB => ?_, fun R' B hp' hB hB' => ?_,
+  refine ⟨fun _ hB => hM hB,
+    fun _ _ hB => ⟨insert_ground hp hB, Incremental.insert_adds _ _, (closeSpec_insert hp hB).1,
+      (closeSpec_insert hp hB).2⟩, fun B D hB => ?_, fun R' B hp' hB hB' => ?_,
     fun _ _ _ hp' hB hB' => dred_ground hp hp' hB hB', fun B ch hB hI => ?_, fun R' B B' hR hBB hB hB' => ?_,
     fun R' B B' hp' hB hB' => ⟨fun x hx hn => ?_, ?_, fun x hx => ?_⟩⟩
   · have hF : Finiteness.Sub (cand S.rules (Ground.without B D)) U :=
@@ -2357,13 +2407,28 @@ theorem incrementalInstall (S : CSchema) : IncrementalInstall S := fun hp U => b
   · have h := Incremental.full_unchanged_outside_cone (R' := groundOn U R') (hBU hB) (hBU hB') (hM hB) hx
     exact ⟨fun h' => h.mp ((model_groundOn hp' hB').2 x h'), fun h' => (model_groundOn hp' hB').1 x (h.mpr h')⟩
 
+/-- The incremental install stratum by stratum holds of every schema whose strata are in order, as those of every
+schema read from facts are (DerivationFinite). -/
+theorem stratifiedInstall {S : CSchema} (hok : StrataOK (strata S.rules)) : StratifiedInstall S :=
+  ⟨fun P => candClosed_self S.rules P, fun R' P => candClosed_cand S.rules R' P,
+    fun hp _ _ h => stratSpec_mono hok hp h,
+    fun U => ⟨negBelow_ground (strata S.rules) U hok,
+      (Incremental.negBelowB_iff _).mpr (negBelow_ground (strata S.rules) U hok),
+      fun _ _ _ _ h => Incremental.reduct_antitone _ h,
+      fun Rk hk _ hL => groundRules_isModel (strataOK_fixed hok Rk hk) hL,
+      fun _ hP => readsFinal_ground hok hP,
+      fun _ hU hP => install_stratSpec hok hU hP,
+      fun _ _ _ hok' hU' hP hP' => ⟨incInstall_ground hok' hP hP' hU', Incremental.incInstall_inOrder _ _ hP hP'⟩⟩⟩
+
+/-- An app runs as an applicative state transition system: each create finite and committing where it
+validates, and a tenant's step writing its own FILE cell alone. -/
 theorem runByAST (reg : Reg) : RunByAST reg :=
   ⟨fun Q S hQ =>
     ⟨derivationFinite_of_facts Q S hQ, stateTransfer_of_facts reg Q S hQ, representationDerived_of_facts reg Q S hQ,
       policyRepresentable_of_facts reg Q S hQ, subscriptionRepresented_of_facts reg Q S hQ,
       tenantIsolated_of_facts reg Q S hQ, hostBoundary_of_facts Q S hQ, createRuns_of_facts reg Q S hQ,
       verdictCost_of_schema S, relationChecks reg S, localWrite reg S (readC?_sound hQ).2.2, incrementalInstall S,
-      astSystem reg (readC?_sound hQ).2.2⟩,
+      stratifiedInstall (derivationFinite_of_facts Q S hQ).1, astSystem reg (readC?_sound hQ).2.2⟩,
     singleTransition, deonticWarns reg, systemRules reg, programsAlgebra reg⟩
 
 /-! ### HATEOAS: the controls read off what the app commits are the admissible ones -/

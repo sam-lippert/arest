@@ -29,7 +29,18 @@ of a schema (Core.Csdp), are Explain's relations over that program (followsFrom_
 facts an abduction posits, and the rules an induction posits, make the observations follow over a world the schema's
 constraints hold of, wherever they explain them (explainsF_ground, explainsR_ground); and DRed, run over the closure
 before a write or a readings change, gives exactly the closure after it (dred_ground), as the semi-naive insertion does
-for a write that only adds facts (insert_ground).
+for a write that only adds facts (insert_ground), whose closure is also what closing again from the closure before it,
+the inserted facts added, reaches (closeSpec_insert).
+
+With denied legs, a stratum's rules over candidates U are ground rules with denied premises (groundRules): for each
+sublist T of U and each candidate a rule derives from T, the rule that derives it from T wherever the stratum's input
+holds no candidate of a denied fact type that T lacks. Over its input L, the clauses of the ground rules L enables
+(Incremental.reduct) have the stratum's closure as their least model above L (groundRules_isModel). So over candidates
+holding the facts and, for each stratum, its candidates over every set of them (CandClosed), the strata closed in order
+are Incremental's stratified install of their ground rules (install_stratSpec); no stratum's ground rule denies a fact
+it or a later stratum derives (negBelow_ground), so each reads its denied facts as the final store holds them
+(readsFinal_ground); and a change of facts and of rules, installed stratum by stratum by DRed from the install before
+it, gives exactly the strata after it (incInstall_ground).
 -/
 
 namespace Core.Ground
@@ -237,6 +248,26 @@ theorem cand_mono (R : List Join.JRule) {B B' : List Fact} (h : Sub B B') : Sub 
       exact Or.inl (mem_vals.mpr ⟨f, h f hf, hvf⟩)
     · exact Or.inr hc
 
+/-- A stratum's candidates over facts among a schema's candidates are among the schema's, its rules being the
+schema's. -/
+theorem cand_closed {R Rk : List Join.JRule} (hR : ∀ r ∈ Rk, r ∈ R) {P Q : List Fact} (hQ : Sub Q (cand R P)) :
+    Sub (cand Rk Q) (cand R P) := by
+  intro x hx
+  simp only [cand, List.mem_eraseDups, List.mem_append, List.mem_flatMap, List.mem_map] at hx
+  rcases hx with hx | ⟨r, hr, vs, hvs, rfl⟩
+  · exact hQ x hx
+  · simp only [cand, List.mem_eraseDups, List.mem_append, List.mem_flatMap, List.mem_map]
+    refine Or.inr ⟨r, hR r hr, vs, ?_, rfl⟩
+    rw [mem_tuples] at hvs ⊢
+    refine ⟨hvs.1, fun v hv => ?_⟩
+    have hc := hvs.2 v hv
+    simp only [cvals, List.mem_eraseDups, List.mem_append, List.mem_flatMap] at hc
+    rcases hc with hc | ⟨r', hr', hv'⟩
+    · obtain ⟨f, hf, hvf⟩ := mem_vals.mp hc
+      exact vals_cand R P (mem_vals.mpr ⟨f, hQ f hf, hvf⟩)
+    · simp only [cvals, List.mem_eraseDups, List.mem_append, List.mem_flatMap]
+      exact Or.inr ⟨r', hR r' hr', hv'⟩
+
 /-- The rules over the candidates U as ground clauses, each rule's in turn: for rules that deny nothing, one program
 whatever the facts. -/
 def groundOn (U : List Fact) (R : List Join.JRule) : List (Incremental.Clause Fact) :=
@@ -317,6 +348,27 @@ theorem insert_ground {R : List Join.JRule} (hp : ∀ r ∈ R, Join.Positive r) 
       (groundOn_isModel hp (Sub.trans (cand_mono R (Incremental.sub_append_left B D)) hBD)))
     (model_groundOn hp hBD)
 
+/-- A write that only adds facts, rules that deny nothing: the closure after it holds the closure before it, and is
+what closing again from the closure before it, the inserted facts added, reaches (Incremental.lfp_insert). -/
+theorem closeSpec_insert {R : List Join.JRule} (hp : ∀ r ∈ R, Join.Positive r) {U B D : List Fact}
+    (hBD : Sub (cand R (B ++ D)) U) :
+    Sub (closeSpec R B) (closeSpec R (B ++ D)) ∧
+      Incremental.Same (closeSpec R (closeSpec R B ++ D)) (closeSpec R (B ++ D)) := by
+  have hB : Sub (cand R B) U := Sub.trans (cand_mono R (Incremental.sub_append_left B D)) hBD
+  have hDU : Sub D U := Sub.trans (Sub.trans (Incremental.sub_append_right B D) (sub_cand R (B ++ D))) hBD
+  have hX : Sub (cand R (closeSpec R B ++ D)) U :=
+    Sub.trans (cand_closed (R := R) (Rk := R) (fun _ h => h) (Incremental.sub_append
+      (Sub.trans (closeSpec_cand R B) (cand_mono R (Incremental.sub_append_left B D)))
+      (Sub.trans (Incremental.sub_append_right B D) (sub_cand R (B ++ D))))) hBD
+  have hm := model_groundOn hp hB
+  have hi := Incremental.lfp_insert (Incremental.progOp U (groundOn U R)) (Sub.trans (sub_cand R B) hB) hDU
+  have hs : Incremental.Same (closeSpec R B ++ D) (Incremental.model U (groundOn U R) B ++ D) :=
+    ⟨Incremental.sub_append (Sub.trans hm.2 (Incremental.sub_append_left _ D)) (Incremental.sub_append_right _ D),
+      Incremental.sub_append (Sub.trans hm.1 (Incremental.sub_append_left _ D)) (Incremental.sub_append_right _ D)⟩
+  exact ⟨Sub.trans hm.2 (Sub.trans hi.1 (model_groundOn hp hBD).1),
+    (model_groundOn hp hX).symm.trans ((Incremental.model_same_base (Sub.trans (sub_cand R _) hX) hs).trans
+      (hi.2.trans (model_groundOn hp hBD)))⟩
+
 /-! ## Inference and explanation of the app -/
 
 /-- "Follows from", as AREST says it of a schema with no aggregate whose rules deny nothing, is Explain's over the
@@ -359,5 +411,209 @@ theorem explainsR_ground {S : CSchema} {C : List Join.JRule} (hp : ∀ r ∈ S.r
   rw [groundOn_append] at hm
   obtain ⟨h1, h2⟩ := Explain.explainsR_sound h
   exact ⟨Sub.trans h1 hm.1, (validSpec_same S fun x => ⟨fun h => hm.2 x h, fun h => hm.1 x h⟩) ▸ h2⟩
+
+/-! ## Strata with denied legs: the strata closed in order are Incremental's stratified install -/
+
+/-- The candidates of a fact type the rules deny. -/
+def deniedCands (U : List Fact) (R : List Join.JRule) : List Fact := U.filter fun f => deniedFT R f.1
+
+/-- A stratum's rules over the candidates U as ground rules with denied premises: for each sublist T of U and each
+candidate a rule derives from T, the rule that derives it from T wherever the stratum's input holds no candidate of a
+denied fact type that T lacks. -/
+def groundRules (U : List Fact) (R : List Join.JRule) : List (Incremental.Rule Fact) :=
+  (subs U).flatMap fun T => ((R.flatMap (Join.derive T)).filter fun x => decide (x ∈ U)).map fun x =>
+    { head := x, pos := T, neg := (deniedCands U R).filter fun y => decide (y ∉ T) }
+
+/-- The rules' strata as ground rules over U, stratum by stratum: the program Incremental installs. -/
+def groundStrata (U : List Fact) (R : List Join.JRule) : List (List (Incremental.Rule Fact)) :=
+  (strata R).map (groundRules U)
+
+/-- A ground rule derives, from a sublist of the candidates, a candidate a rule derives from it, and denies the
+candidates of denied fact types the sublist lacks. -/
+theorem of_mem_groundRules {U : List Fact} {R : List Join.JRule} {g : Incremental.Rule Fact}
+    (h : g ∈ groundRules U R) :
+    g.pos ∈ subs U ∧ g.head ∈ U ∧ (∃ r ∈ R, g.head ∈ Join.derive g.pos r) ∧
+      g.neg = (deniedCands U R).filter fun y => decide (y ∉ g.pos) := by
+  unfold groundRules at h
+  obtain ⟨T, hT, h⟩ := List.mem_flatMap.mp h
+  obtain ⟨x, hx, rfl⟩ := List.mem_map.mp h
+  obtain ⟨hx, hU⟩ := List.mem_filter.mp hx
+  obtain ⟨r, hr, hd⟩ := List.mem_flatMap.mp hx
+  exact ⟨hT, of_decide_eq_true hU, ⟨r, hr, hd⟩, rfl⟩
+
+/-- Each candidate a rule derives from a sublist of the candidates has its ground rule. -/
+theorem mem_groundRules {U : List Fact} {R : List Join.JRule} {T : List Fact} {x : Fact} (hT : T ∈ subs U)
+    (hx : x ∈ U) {r : Join.JRule} (hr : r ∈ R) (hd : x ∈ Join.derive T r) :
+    ({ head := x, pos := T, neg := (deniedCands U R).filter fun y => decide (y ∉ T) } : Incremental.Rule Fact) ∈
+      groundRules U R := by
+  unfold groundRules
+  exact List.mem_flatMap.mpr ⟨T, hT, List.mem_map.mpr
+    ⟨x, List.mem_filter.mpr ⟨List.mem_flatMap.mpr ⟨r, hr, hd⟩, decide_eq_true hx⟩, rfl⟩⟩
+
+/-- Where Q holds, of each fact type a rule denies, no fact P lacks, each of its facts of a denied fact type is P's. -/
+theorem mem_of_deniedIn {R : List Join.JRule} {P Q : List Fact} (h : Join.DeniedIn R P Q) :
+    ∀ {f : Fact}, deniedFT R f.1 = true → f ∈ Q → f ∈ P
+  | (ft, v), hd, hf => by
+    simp only [deniedFT, List.any_eq_true, Bool.and_eq_true, beq_iff_eq] at hd
+    obtain ⟨r, hr, l, hl, hn, rfl⟩ := hd
+    exact h r hr l hl hn v hf
+
+/-- A stratum's closure over its input L is the least model above L of the clauses of the ground rules L enables, over
+any candidates holding the stratum's candidates over L, wherever no rule of the stratum derives a fact type one of them
+denies. -/
+theorem groundRules_isModel {R : List Join.JRule} (hf : Join.DeniedFixed R) {U L : List Fact}
+    (hU : Sub (cand R L) U) :
+    Incremental.IsModel U (Incremental.reduct L (groundRules U R)) L (closeSpec R L) where
+  base := closeSpec_base R L
+  closed := by
+    intro c hc _ hb
+    obtain ⟨g, hg, hen, rfl⟩ := Incremental.mem_reduct.mp hc
+    obtain ⟨_, _, ⟨r, hr, hd⟩, hneg⟩ := of_mem_groundRules hg
+    have hL : Sub L U := Sub.trans (sub_cand R L) hU
+    have hD := (close_least R L).2.2.2 hf
+    have hx : g.head ∈ Join.derive (freeze R L (closeSpec R L)) r := by
+      refine Join.derive_mono_denied (fun f hf' => ?_) (fun l hl hn v hv => ?_) g.head hd
+      · cases hdf : deniedFT R f.1
+        · exact mem_freeze.mpr (Or.inl ⟨hb f hf', hdf⟩)
+        · exact mem_freeze.mpr (Or.inr ⟨mem_of_deniedIn hD hdf (hb f hf'), hdf⟩)
+      · have hvL := freeze_denied r hr l hl hn v hv
+        exact Decidable.byContradiction fun hvT => hen (l.ft, v) (by
+          rw [hneg]
+          exact List.mem_filter.mpr ⟨List.mem_filter.mpr ⟨hL _ hvL, deniedFT_of hr hl hn⟩, decide_eq_true hvT⟩) hvL
+    have hxr : g.head ∈ R.flatMap (Join.derive (freeze R L (closeSpec R L))) := List.mem_flatMap.mpr ⟨r, hr, hx⟩
+    exact closeSpec_closed hf L g.head (List.mem_filter.mpr ⟨hxr,
+      decide_eq_true (stepAt_bounded R L _ (closeSpec_cand R L) g.head (List.mem_append_right _ hxr))⟩)
+  least := by
+    intro Q hLQ hQ
+    have hL : Sub L U := Sub.trans (sub_cand R L) hU
+    obtain ⟨N, hN⟩ : ∃ N : List Fact, ∀ f, f ∈ N ↔ f ∈ U ∧ f ∈ Q :=
+      ⟨U.filter fun f => decide (f ∈ Q), fun f => by simp⟩
+    refine Sub.trans (closeSpec_least hf L N (fun x hx => (hN x).mpr ⟨hL x hx, hLQ x hx⟩) fun x hx => ?_)
+      fun x hx => ((hN x).mp hx).2
+    simp only [roundIn, List.mem_filter, List.mem_flatMap, decide_eq_true_eq] at hx
+    obtain ⟨⟨r, hr, hd⟩, hc⟩ := hx
+    have hF : ∀ f ∈ freeze R L N, f ∈ U ∧ f ∈ Q := fun f hf' => by
+      rcases mem_freeze.mp hf' with ⟨h, _⟩ | ⟨h, _⟩
+      · exact (hN f).mp h
+      · exact ⟨hL f h, hLQ f h⟩
+    obtain ⟨T, hT, hTs⟩ : ∃ T : List Fact, (∀ f, f ∈ T ↔ f ∈ U ∧ f ∈ freeze R L N) ∧ T ∈ subs U :=
+      ⟨U.filter fun f => decide (f ∈ freeze R L N), fun f => by simp, filter_mem_subs _ U⟩
+    have hdT : x ∈ Join.derive T r :=
+      Join.derive_mono_denied (fun f hf' => (hT f).mpr ⟨(hF f hf').1, hf'⟩) (fun _ _ _ _ hv => ((hT _).mp hv).2) x hd
+    have hxU : x ∈ U := hU x hc
+    have hcl : Incremental.Rule.clause
+        ({ head := x, pos := T, neg := (deniedCands U R).filter fun y => decide (y ∉ T) } : Incremental.Rule Fact) ∈
+        Incremental.reduct L (groundRules U R) :=
+      Incremental.mem_reduct.mpr ⟨_, mem_groundRules hTs hxU hr hdT, fun y hy hyL => by
+        obtain ⟨hyD, hyT⟩ := List.mem_filter.mp hy
+        exact of_decide_eq_true hyT ((hT y).mpr ⟨(List.mem_filter.mp hyD).1,
+          mem_freeze.mpr (Or.inr ⟨hyL, (List.mem_filter.mp hyD).2⟩)⟩), rfl⟩
+    exact (hN x).mpr ⟨hxU, hQ _ hcl hxU fun f hf' => (hF f ((hT f).mp hf').2).2⟩
+
+/-- The install of strata is the first stratum's least model with the rest installed over it. -/
+theorem install_cons (U : List Fact) (rs : List (Incremental.Rule Fact)) (prog : List (List (Incremental.Rule Fact)))
+    (L : List Fact) :
+    Incremental.install U (rs :: prog) L =
+      Incremental.install U prog (Incremental.model U (Incremental.reduct L rs) L) := rfl
+
+/-- Facts the same as a set give the same install. -/
+theorem install_same {U : List Fact} (prog : List (List (Incremental.Rule Fact))) {L L' : List Fact} (hL : Sub L U)
+    (h : Incremental.Same L L') : Incremental.Same (Incremental.install U prog L) (Incremental.install U prog L') := by
+  unfold Incremental.install
+  rw [Incremental.stratified_eq_lastOr, Incremental.stratified_eq_lastOr]
+  exact Incremental.lastOr_same (Incremental.installStages_same prog hL h) h
+
+/-- Candidates that hold, for each stratum, its candidates over every set of them. -/
+def CandClosed (U : List Fact) (Rs : List (List Join.JRule)) : Prop :=
+  ∀ Rk ∈ Rs, ∀ Q, Sub Q U → Sub (cand Rk Q) U
+
+/-- A schema's candidates over facts are so closed for its strata. -/
+theorem candClosed_self (R : List Join.JRule) (P : List Fact) : CandClosed (cand R P) (strata R) :=
+  fun Rk hk _ hQ => cand_closed (fun _ hr => mem_strata.mpr ⟨Rk, hk, hr⟩) hQ
+
+/-- The candidates of two programs' rules over facts are so closed for each program's strata. -/
+theorem candClosed_cand (R R' : List Join.JRule) (P : List Fact) :
+    CandClosed (cand (R ++ R') P) (strata R) ∧ CandClosed (cand (R ++ R') P) (strata R') :=
+  ⟨fun Rk hk _ hQ => cand_closed (fun _ hr => List.mem_append_left _ (mem_strata.mpr ⟨Rk, hk, hr⟩)) hQ,
+    fun Rk hk _ hQ => cand_closed (fun _ hr => List.mem_append_right _ (mem_strata.mpr ⟨Rk, hk, hr⟩)) hQ⟩
+
+/-- Strata closed in order, where no rule of a stratum derives a fact type one of its rules denies, are Incremental's
+stratified install of their ground rules, over candidates holding the facts and so closed. -/
+theorem install_ground : ∀ (Rs : List (List Join.JRule)) {U P : List Fact}, (∀ Rk ∈ Rs, Join.DeniedFixed Rk) →
+    CandClosed U Rs → Sub P U → Incremental.Same (Incremental.install U (Rs.map (groundRules U)) P) (closeStrata Rs P)
+  | [], _, _, _, _, _ => Incremental.Same.refl _
+  | Rk :: rest, U, P, hf, hU, hP => by
+    have hk : Rk ∈ Rk :: rest := List.mem_cons.mpr (Or.inl rfl)
+    have hc : Sub (cand Rk P) U := hU Rk hk P hP
+    have hs := (Incremental.model_isModel (Incremental.reduct P (groundRules U Rk)) hP).same
+      (groundRules_isModel (hf Rk hk) hc)
+    rw [List.map_cons, install_cons]
+    exact (install_same (rest.map (groundRules U)) (Incremental.model_sub_U _ hP) hs).trans
+      (install_ground rest (fun R h => hf R (List.mem_cons_of_mem _ h)) (fun R h => hU R (List.mem_cons_of_mem _ h))
+        (Sub.trans (closeSpec_cand Rk P) hc))
+
+/-- So the rules' stratified model over P is Incremental's install of their strata's ground rules over P. -/
+theorem install_stratSpec {R : List Join.JRule} (hok : StrataOK (strata R)) {U P : List Fact}
+    (hU : CandClosed U (strata R)) (hP : Sub P U) :
+    Incremental.Same (Incremental.install U (groundStrata U R) P) (stratSpec R P) :=
+  install_ground (strata R) (fun Rk hk => strataOK_fixed hok Rk hk) hU hP
+
+/-- No stratum's ground rule denies a fact it or a later stratum derives. -/
+theorem negBelow_ground : ∀ (Rs : List (List Join.JRule)) (U : List Fact), StrataOK Rs →
+    Incremental.NegBelow (Rs.map (groundRules U))
+  | [], _, _ => trivial
+  | Rk :: rest, U, ⟨hup, hf, hrest⟩ => by
+    refine ⟨fun g hg y hy rs' hrs' hyh => ?_, negBelow_ground rest U hrest⟩
+    obtain ⟨_, _, _, hneg⟩ := of_mem_groundRules hg
+    rw [hneg] at hy
+    have hyd := (List.mem_filter.mp (List.mem_filter.mp hy).1).2
+    simp only [deniedFT, List.any_eq_true, Bool.and_eq_true, beq_iff_eq] at hyd
+    obtain ⟨r, hr, l, hl, hn, he⟩ := hyd
+    obtain ⟨g', hg', rfl⟩ := List.mem_map.mp hyh
+    have hRj : ∃ Rj ∈ Rk :: rest, rs' = groundRules U Rj := by
+      rcases List.mem_cons.mp hrs' with h | h
+      · exact ⟨Rk, List.mem_cons.mpr (Or.inl rfl), h⟩
+      · obtain ⟨Rj, hRj, rfl⟩ := List.mem_map.mp h
+        exact ⟨Rj, List.mem_cons_of_mem _ hRj, rfl⟩
+    obtain ⟨Rj, hRj, rfl⟩ := hRj
+    obtain ⟨_, _, ⟨r', hr', hd'⟩, _⟩ := of_mem_groundRules hg'
+    have hh : r'.head = l.ft := (derive_shape hd').1.symm.trans he.symm
+    rcases List.mem_cons.mp hRj with rfl | hRj
+    · exact hf r hr l hl hn r' hr' hh
+    · exact hup r hr l hl Rj hRj r' hr' hh
+
+/-- So each stratum reads its denied facts from its input as the final store holds them. -/
+theorem readsFinal_ground {R : List Join.JRule} (hok : StrataOK (strata R)) {U P : List Fact} (hP : Sub P U) :
+    Incremental.ReadsFinal U (groundStrata U R) P :=
+  Incremental.negBelow_reads_final _ (negBelow_ground (strata R) U hok) hP
+
+/-- A change of facts and of rules, to rules whose strata are in order, installed stratum by stratum by DRed from the
+install before it, gives exactly the strata after it closed in order. -/
+theorem incInstall_ground {R R' : List Join.JRule} (hok' : StrataOK (strata R')) {U P P' : List Fact}
+    (hP : Sub P U) (hP' : Sub P' U) (hU' : CandClosed U (strata R')) :
+    Incremental.Same (Incremental.incInstall U (groundStrata U R) (groundStrata U R') P P') (stratSpec R' P') :=
+  (Incremental.incInstall_correct _ _ hP hP').trans (install_stratSpec hok' hU' hP')
+
+/-- Rules that deny nothing deny no candidate. -/
+theorem deniedCands_positive {R : List Join.JRule} (hp : ∀ r ∈ R, Join.Positive r) (U : List Fact) :
+    deniedCands U R = [] := by
+  unfold deniedCands
+  rw [List.filter_eq_nil_iff]
+  intro f _ h
+  simp only [deniedFT, List.any_eq_true, Bool.and_eq_true] at h
+  obtain ⟨r, hr, l, hl, hn, _⟩ := h
+  rw [hp r hr l hl] at hn
+  cases hn
+
+/-- Over rules that deny nothing, more facts derive no fewer: an insertion only adds. -/
+theorem stratSpec_mono {R : List Join.JRule} (hok : StrataOK (strata R)) (hp : ∀ r ∈ R, Join.Positive r)
+    {P P' : List Fact} (h : Sub P P') : Sub (stratSpec R P) (stratSpec R P') := by
+  have hU := candClosed_self R P'
+  have hP' := sub_cand R P'
+  refine Sub.trans (install_stratSpec hok hU (Sub.trans h hP')).2 (Sub.trans ?_ (install_stratSpec hok hU hP').1)
+  refine Incremental.install_insert_adds _ (fun rs hrs g hg => ?_) hP' h
+  obtain ⟨Rk, hk, rfl⟩ := List.mem_map.mp hrs
+  rw [(of_mem_groundRules hg).2.2.2, deniedCands_positive (fun r hr => hp r (mem_strata.mpr ⟨Rk, hk, hr⟩)) _,
+    List.filter_nil]
 
 end Core
