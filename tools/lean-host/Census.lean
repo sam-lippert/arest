@@ -68,11 +68,16 @@ keyword where a noun follows it (Q.no), and before another word predicate text.
                                   table (Core.createTV), which answers the facts a write adds where it adds no violation
                                   and names those a refused one adds, as app:create_local, the closing of loaded facts
                                   no write has closed (Core.closeStrataV) as app:close, and the fact types a write loads
-                                  (Core.readsF) as app:reads, with test:app_create_local, test:app_close and
-                                  test:app_reads holding a host to Core.createTSpec, Core.stratSpec and Core.rdU over an
-                                  input of one fact of the first rule's first said leg, app:create_local's over a table
-                                  of the fact types its write loads, each empty; and prints how many fact types each
-                                  fact type's write loads, and how many rules say no leg (LocalWrite asks for none)
+                                  (Core.readsF) as app:reads; the judged write from what it adds with the checks that
+                                  say it is exact (Core.placedJV), as app:judge, and the model of the schema's rules
+                                  and aggregates (Core.closeStrataAV over Core.strataA) as app:model, which a served
+                                  store's table is built by; each constraint's name in refusal order as app:cnames;
+                                  with test:app_create_local, test:app_close, test:app_reads, test:app_judge and
+                                  test:app_model holding a host to Core.createTSpec, Core.stratSpec, Core.rdU,
+                                  Core.placedJSpec and Core.modelSpec over an input of one fact of the first rule's
+                                  first said leg, app:create_local's and app:judge's over a table of the fact types its
+                                  write loads, each empty; and prints how many fact types each fact type's write loads,
+                                  and how many rules say no leg (LocalWrite asks for none)
   CENSUS_TIME=1 ...               also prints, to stderr, the time taken to parse and to compile the schema
 
 The schema is computed by Core.schemaOfFast, proved the same as Core.schemaOf. The relational map is Halpin's default
@@ -85,7 +90,7 @@ import LambdaHost.Core.Rmap
 import LambdaHost.Core.Local
 import LambdaHost.Core.Judge
 import LambdaHost.Core.Csdp
-import LambdaHost.Core.Delta
+import LambdaHost.Core.Exact
 open Verbalization
 
 instance : Hashable Verbalization.BReading := ⟨fun r => hash (r.head, r.mids, r.tail)⟩
@@ -611,6 +616,15 @@ def bump (m : Std.HashMap String (Nat × String)) (k ex : String) : Std.HashMap 
   | some (n, e) => m.insert k (n + 1, e)
   | none => m.insert k (1, ex)
 
+/-- Each constraint of the schema in the order a refusal lists its violations (uniqueness, mandatory, the rules that
+must derive nothing, external uniqueness), named by its kind and the fact types it reads, so that a refusal says which
+constraint each violation breaks. -/
+def cnames (S : Core.CSchema) : List String :=
+  S.ucs.map (fun u => s!"uniqueness of {u.1} over roles {u.2}") ++
+    S.mcs.map (fun m => s!"each {m.2.1} plays some role of {m.1.map (·.1)}") ++
+      S.tests.map (fun q => s!"{q.head} over {q.legs.map (·.ft)}") ++
+        S.xucs.map fun x => s!"external uniqueness {x.head} over {x.legs.map (·.ft)}"
+
 end Census
 
 open Census in
@@ -1055,13 +1069,21 @@ def main (args : List String) : IO UInt32 := do
       s!"DEF(\"app:create_local\",\n    {Core.placedTVLambda P sch});\n" ++
       s!"DEF(\"app:close\",\n    {Core.vLambda (Core.closeStrataV (Core.strata sch.rules))});\n" ++
       s!"DEF(\"app:reads\",\n    {Core.readsLambda sch});\n" ++
+      s!"DEF(\"app:judge\",\n    {Core.placedJVLambda P sch});\n" ++
+      s!"DEF(\"app:model\",\n    {Core.vLambda (Core.closeStrataAV (Core.strataA sch))});\n" ++
+      s!"DEF(\"app:cnames\",\n    K({(Core.atoms (cnames sch)).lambda}));\n" ++
       testDef "test:app_create_local" "app:create_local" (Core.stT L I) (Core.placedTSpec P sch L I) ++
       testDef "test:app_create_unplaced" "app:create_local" (Core.stT [] U) (Core.placedTSpec P sch [] U) ++
       testDef "test:app_create_held" "app:create_local" (Core.stT [("no place", [["v0"]])] U)
         (Core.placedTSpec P sch [("no place", [["v0"]])] U) ++
       testDef "test:app_close" "app:close" (Core.popObj I) (Core.popObj (Core.stratSpec sch.rules I)) ++
-      testDef "test:app_reads" "app:reads" (Core.popObj I) (Core.atoms (Core.rdU sch F)))
-    IO.println (s!"wrote app:create, app:create_local, app:close and app:reads, " ++
+      testDef "test:app_reads" "app:reads" (Core.popObj I) (Core.atoms (Core.rdU sch F)) ++
+      testDef "test:app_judge" "app:judge" (Core.stT L I) (Core.placedJSpec P sch L I) ++
+      testDef "test:app_judge_unplaced" "app:judge" (Core.stT [] U) (Core.placedJSpec P sch [] U) ++
+      testDef "test:app_model" "app:model" (Core.popObj I) (Core.popObj (Core.modelSpec sch I)))
+    IO.println (s!"wrote app:create, app:create_local, app:close, app:reads, app:judge " ++
+      s!"({(Core.killPairs (Core.rulesA sch)).length} denied legs checked, " ++
+      s!"{(Core.aggReads sch).eraseDups.length} fact types counts read) and app:model, " ++
       s!"{(← IO.FS.readFile path).length} bytes, to {path}")
     let sizes := ((Core.rdTable sch).map fun p => (p.2.eraseDups).length).toArray.qsort (· < ·)
     let pct (q : Nat) : Nat := sizes[(sizes.size * q / 100).min (sizes.size - 1)]?.getD 0
