@@ -6,7 +6,8 @@ what the antecedents' legs reach together, projected onto the consequent's roles
 a subset constraint), or is exactly them (iff: an equality constraint); read as a rule, it is what derives the
 consequent (Finiteness, "One sentence, two enforcements"). Each antecedent is a leg over its fact type; a role term
 said again (the same noun and subscript, introduced by "some" and taken up by "that") is a join column; a quoted value
-selects; a denied antecedent ("it is not true that") is a minus; a comparison between two roles is a test the
+selects; a denied antecedent ("it is not true that") is a minus; an antecedent whose role terms are each said before
+it is a semi-join, keeping once each assignment some fact of it matches; a comparison between two roles is a test the
 assignment's values pass.
 
 JRule is that join: legs of arguments, each a variable or a value, and the consequent's arguments. Its meaning is the
@@ -84,11 +85,21 @@ def matchArgs : Env → List Arg → List String → Option Env
   | e, a :: as, v :: vs => (matchArg e a v).bind fun e' => matchArgs e' as vs
   | _, _, _ => none
 
-/-- One leg joined in: each assignment extended by each fact the leg matches; a denied leg keeps the assignments no
-fact of its type matches (a minus). -/
+/-- Whether an assignment binds every variable among a leg's arguments. -/
+def boundB (e : Env) (as : List Arg) : Bool :=
+  as.all fun a => match a with
+    | .var i => (e.lookup i).isSome
+    | .val _ => true
+
+/-- One leg joined in: each assignment extended by each fact the leg matches, where the leg binds a variable the
+assignment does not; where it binds none, a fact it matches extends the assignment by nothing, so the assignment is
+kept once where some fact matches (a semi-join); a denied leg keeps the assignments no fact of its type matches (a
+minus). -/
 def step (P : List Fact) (envs : List Env) (l : Leg) : List Env :=
   if l.neg then envs.filter fun e => (ofType P l.ft).all fun v => (matchArgs e l.args v).isNone
-  else envs.flatMap fun e => (ofType P l.ft).filterMap (matchArgs e l.args)
+  else envs.flatMap fun e =>
+    if boundB e l.args then (if (ofType P l.ft).any fun v => (matchArgs e l.args v).isSome then [e] else [])
+    else (ofType P l.ft).filterMap (matchArgs e l.args)
 
 /-- The assignments every leg's join leaves. -/
 def envsOf (P : List Fact) (legs : List Leg) : List Env := legs.foldl (step P) [[]]
@@ -299,9 +310,48 @@ theorem map_ev_total {e : Env} : ∀ {as : List Arg} {vs : List String}, as.mapM
           | val c => simp [inst] at h1; simp [ev, h1]
         simp [this, map_ev_total h2]
 
+/-- Arguments whose variables an assignment binds match a fact without extending it. -/
+theorem matchArgs_self : ∀ {e : Env} {as : List Arg} {vs : List String} {e' : Env}, boundB e as = true →
+    matchArgs e as vs = some e' → e' = e
+  | _, [], [], _, _, h => by simp [matchArgs] at h; exact h.symm
+  | _, [], _ :: _, _, _, h => by simp [matchArgs] at h
+  | _, _ :: _, [], _, _, h => by simp [matchArgs] at h
+  | e, a :: as, v :: vs, e', hb, h => by
+    simp only [boundB, List.all_cons, Bool.and_eq_true] at hb
+    have he1 : matchArg e a v = some e ∨ matchArg e a v = none := by
+      cases a with
+      | var i =>
+        obtain ⟨w, hw⟩ := Option.isSome_iff_exists.mp hb.1
+        by_cases hwv : w = v <;> simp [matchArg, hw, hwv]
+      | val c => by_cases hc : c = v <;> simp [matchArg, hc]
+    simp only [matchArgs] at h
+    rcases he1 with he1 | he1 <;> rw [he1] at h
+    · exact matchArgs_self hb.2 h
+    · simp at h
+
 theorem mem_step_pos {P : List Fact} {envs : List Env} {l : Leg} (hl : l.neg = false) {e1 : Env} :
     e1 ∈ step P envs l ↔ ∃ e ∈ envs, ∃ v ∈ ofType P l.ft, matchArgs e l.args v = some e1 := by
-  simp [step, hl, List.mem_flatMap, List.mem_filterMap]
+  simp only [step, hl, Bool.false_eq_true, ↓reduceIte, List.mem_flatMap]
+  refine exists_congr fun e => and_congr_right fun _ => ?_
+  by_cases hb : boundB e l.args = true
+  · simp only [hb, ↓reduceIte]
+    constructor
+    · intro h
+      split at h
+      · rename_i ha
+        obtain ⟨v, hv, hs⟩ := List.any_eq_true.mp ha
+        obtain ⟨e', he'⟩ := Option.isSome_iff_exists.mp hs
+        have h1 : e1 = e := List.mem_singleton.mp h
+        have h2 : e' = e := matchArgs_self hb he'
+        subst h1 h2
+        exact ⟨v, hv, he'⟩
+      · simp at h
+    · rintro ⟨v, hv, hm⟩
+      have he := matchArgs_self hb hm
+      subst he
+      rw [if_pos (List.any_eq_true.mpr ⟨v, hv, by simp [hm]⟩)]
+      exact List.mem_singleton_self _
+  · simp only [hb, Bool.false_eq_true, ↓reduceIte, List.mem_filterMap]
 
 /-- Every assignment the legs leave extends one it started from, and makes each leg a fact of P. -/
 theorem fold_sound {P : List Fact} : ∀ (legs : List Leg) (envs : List Env), (∀ l ∈ legs, l.neg = false) →
@@ -511,9 +561,8 @@ theorem step_mono {P Q : List Fact} {l : Leg} {E E' : List Env} (hPQ : Sub P Q)
     simp only [step, hneg, ↓reduceIte, List.mem_filter, List.all_eq_true] at he ⊢
     exact ⟨hE e he.1, fun v hv => he.2 v (mem_ofType.mpr (hn hneg v (mem_ofType.mp hv)))⟩
   | false =>
-    simp only [step, hneg, Bool.false_eq_true, ↓reduceIte, List.mem_flatMap, List.mem_filterMap] at he ⊢
-    obtain ⟨e0, he0, v, hv, hm⟩ := he
-    exact ⟨e0, hE e0 he0, v, mem_ofType.mpr (hPQ _ (mem_ofType.mp hv)), hm⟩
+    obtain ⟨e0, he0, v, hv, hm⟩ := (mem_step_pos hneg).mp he
+    exact (mem_step_pos hneg).mpr ⟨e0, hE e0 he0, v, mem_ofType.mpr (hPQ _ (mem_ofType.mp hv)), hm⟩
 
 theorem fold_mono {P Q : List Fact} (hPQ : Sub P Q) : ∀ (legs : List Leg) (E E' : List Env),
     (∀ l ∈ legs, l.neg = true → ∀ v, (l.ft, v) ∈ Q → (l.ft, v) ∈ P) → Sub E E' →
@@ -543,9 +592,8 @@ theorem step_mono_on {P Q : List Fact} {l : Leg} {E E' : List Env}
     simp only [step, hneg, ↓reduceIte, List.mem_filter, List.all_eq_true] at he ⊢
     exact ⟨hE e he.1, fun v hv => he.2 v (mem_ofType.mpr (hn hneg v (mem_ofType.mp hv)))⟩
   | false =>
-    simp only [step, hneg, Bool.false_eq_true, ↓reduceIte, List.mem_flatMap, List.mem_filterMap] at he ⊢
-    obtain ⟨e0, he0, v, hv, hm⟩ := he
-    exact ⟨e0, hE e0 he0, v, mem_ofType.mpr (hs hneg _ (mem_ofType.mp hv)), hm⟩
+    obtain ⟨e0, he0, v, hv, hm⟩ := (mem_step_pos hneg).mp he
+    exact (mem_step_pos hneg).mpr ⟨e0, hE e0 he0, v, mem_ofType.mpr (hs hneg _ (mem_ofType.mp hv)), hm⟩
 
 theorem fold_mono_on {P Q : List Fact} : ∀ (legs : List Leg) (E E' : List Env),
     (∀ l ∈ legs, l.neg = false → ∀ v, (l.ft, v) ∈ P → (l.ft, v) ∈ Q) →
@@ -642,8 +690,7 @@ theorem fold_bound {P : List Fact} : ∀ (legs : List Leg) (E : List Env), (∀ 
       simp only [step, hneg, ↓reduceIte, List.mem_filter] at he
       exact h e he.1
     | false =>
-      simp only [step, hneg, Bool.false_eq_true, ↓reduceIte, List.mem_flatMap, List.mem_filterMap] at he
-      obtain ⟨e0, he0, v, hv, hm⟩ := he
+      obtain ⟨e0, he0, v, hv, hm⟩ := (mem_step_pos hneg).mp he
       exact matchArgs_bound (mem_ofType.mp hv) (fun w hw => hw) (h e0 he0) hm
 
 theorem mapM_inst_mem {e : Env} : ∀ {as : List Arg} {vs : List String}, as.mapM (inst e) = some vs →

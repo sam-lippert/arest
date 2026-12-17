@@ -582,9 +582,10 @@ theorem polarity_split {P : List Fact} {q : Join.JRule} {said : List Join.Leg} {
     intro t'; simp only [Join.envsOf, List.foldl_append, List.foldl_cons, List.foldl_nil]
   have hn : Join.step P (Join.envsOf P said) { t with neg := true } =
       (Join.envsOf P said).filter fun e => (ofType P t.ft).all fun v => (Join.matchArgs e t.args v).isNone := rfl
-  have hq : Join.step P (Join.envsOf P said) { t with neg := false } =
-      (Join.envsOf P said).flatMap fun e => (ofType P t.ft).filterMap (Join.matchArgs e t.args) := rfl
-  simp only [Join.derive, hE, hn, hq, List.mem_filterMap, List.mem_filter, List.mem_flatMap]
+  have hq : ∀ e1, e1 ∈ Join.step P (Join.envsOf P said) { t with neg := false } ↔
+      ∃ e ∈ Join.envsOf P said, ∃ v ∈ ofType P t.ft, Join.matchArgs e t.args v = some e1 :=
+    fun _ => Join.mem_step_pos rfl
+  simp only [Join.derive, hE, hn, hq, List.mem_filterMap, List.mem_filter]
   constructor
   · rintro (⟨e, ⟨he, -⟩, hf⟩ | ⟨e', ⟨e, he, v, -, hm⟩, hf⟩)
     · exact ⟨e, he, hf⟩

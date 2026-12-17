@@ -5,7 +5,10 @@ leg by leg (derive). A form cannot hold a map; it holds sequences. So the join i
 the variables bound so far, in the order they were bound. Which variables are bound after each leg is known when the
 rule is compiled, so every argument position of every leg is planned then (planArgs): a value it must be, the row
 column or the earlier field of the same fact it must equal, or a new variable it binds; and each column of the row
-after the leg is planned too, as the column of the row before it or the field of the fact it came from (Src).
+after the leg is planned too, as the column of the row before it or the field of the fact it came from (Src). A said
+leg that binds no variable the row lacks extends it by nothing, so the row is kept once where some fact matches: a
+semi-join, which a form runs as one membership of the row's key among the facts' keys (legSemiF) rather than as a
+pairing of each row with each fact.
 
 rowsDerive runs that plan, and it is derive: the rows after each leg are the assignments after it, each read at the
 variables bound (sim_fold), so the consequents answered are the same facts in the same order (rowsDerive_eq). The
@@ -61,11 +64,19 @@ def planLeg (B : List Nat) (l : Leg) : List Chk × List Nat × List Src := planA
 def rowMatch (n : Nat) (chks : List Chk) (S' : List Src) (r v : List String) : Option (List String) :=
   if v.length = n && chksOk r v 0 chks then S'.mapM (srcVal r v) else none
 
-/-- One leg over rows: a said leg joins each row with each fact it matches; a denied leg keeps the rows no fact
-matches, and binds nothing. -/
+/-- Whether every variable among a leg's arguments is one of the variables B bound before it. -/
+def boundIn (B : List Nat) (as : List Arg) : Bool :=
+  as.all fun a => match a with
+    | .var i => decide (i ∈ B)
+    | .val _ => true
+
+/-- One leg over rows: a said leg joins each row with each fact it matches, or, where it binds no variable the rows
+lack, keeps each row some fact matches, once; a denied leg keeps the rows no fact matches, and binds nothing. -/
 def rowStep (P : List Fact) (st : List Nat × List (List String)) (l : Leg) : List Nat × List (List String) :=
   let p := planLeg st.1 l
   if l.neg then (st.1, st.2.filter fun r => (ofType P l.ft).all fun v => (rowMatch l.args.length p.1 p.2.2 r v).isNone)
+  else if boundIn st.1 l.args then
+    (p.2.1, st.2.filter fun r => (ofType P l.ft).any fun v => (rowMatch l.args.length p.1 p.2.2 r v).isSome)
   else (p.2.1, st.2.flatMap fun r => (ofType P l.ft).filterMap (rowMatch l.args.length p.1 p.2.2 r))
 
 /-- A consequent's arguments read off a row. -/
@@ -107,6 +118,31 @@ theorem idxOf?_none {B : List Nat} {i : Nat} (h : B.idxOf? i = none) : i ∉ B :
   intro hm
   rw [List.idxOf?, List.findIdx?_eq_none_iff] at h
   simpa using h i hm
+
+/-- An assignment binding B binds every variable of a leg's arguments exactly where B holds them all. -/
+theorem boundB_dom {e : Env} {B : List Nat} (hd : Dom e B) (as : List Arg) : Join.boundB e as = boundIn B as := by
+  unfold Join.boundB boundIn
+  congr 1
+  funext a
+  cases a with
+  | var i => exact Bool.eq_iff_iff.mpr (by simpa using hd i)
+  | val c => rfl
+
+/-- A leg whose variables are all bound before it binds none: its plan leaves the variables and their sources. -/
+theorem planArgs_bound : ∀ (B : List Nat) (S : List Src) (j : Nat) (as : List Arg), boundIn B as = true →
+    (planArgs B S j as).2 = (B, S)
+  | _, _, _, [], _ => rfl
+  | B, S, j, .val c :: as, h => by
+    simp only [boundIn, List.all_cons, Bool.true_and] at h
+    exact planArgs_bound B S (j + 1) as h
+  | B, S, j, .var i :: as, h => by
+    simp only [boundIn, List.all_cons, Bool.and_eq_true, decide_eq_true_eq] at h
+    cases hk : B.idxOf? i with
+    | none => exact absurd h.1 (idxOf?_none hk)
+    | some k => simp only [planArgs, hk]; exact planArgs_bound B S (j + 1) as h.2
+
+theorem planLeg_bound {B : List Nat} {l : Leg} (h : boundIn B l.args = true) : (planLeg B l).2.1 = B := by
+  simp only [planLeg, planArgs_bound B (rowSrcs B.length) 0 l.args h]
 
 theorem idxOf?_some_of_mem {B : List Nat} {i : Nat} (h : i ∈ B) : ∃ k, B.idxOf? i = some k := by
   cases hk : B.idxOf? i with
@@ -231,6 +267,14 @@ theorem mapM_of_get {α β : Type} (f : α → Option β) : ∀ (S : List α) (L
     simp only [List.getElem_cons_zero] at h0
     simp [List.mapM_cons, h0, hr]
 
+/-- Keeping each element as itself or as nothing is a filter. -/
+theorem flatMap_ite_single {α : Type} (q : α → Bool) : ∀ L : List α,
+    (L.flatMap fun e => if q e then [e] else []) = L.filter q
+  | [] => rfl
+  | x :: xs => by
+    simp only [List.flatMap_cons, List.filter_cons, flatMap_ite_single q xs]
+    split <;> simp
+
 theorem flatMap_congr' {α β : Type} {f g : α → List β} : ∀ (l : List α), (∀ x ∈ l, f x = g x) →
     l.flatMap f = l.flatMap g
   | [], _ => rfl
@@ -313,19 +357,38 @@ theorem step_sim (P : List Fact) (l : Leg) (B : List Nat) (envs : List Env) (hd 
       simp only [step, hn, ite_true, List.mem_filter] at he
       exact hd e he.1
   · have hn' : l.neg = false := by simpa using hn
-    have h1 : (rowStep P (B, envs.map (toRow B)) l).1 = (planLeg B l).2.1 := by simp [rowStep, hn']
+    have h1 : (rowStep P (B, envs.map (toRow B)) l).1 = (planLeg B l).2.1 := by
+      unfold rowStep; simp only [hn', Bool.false_eq_true, ↓reduceIte]; split <;> rfl
     rw [h1]
     refine ⟨?_, ?_⟩
-    · simp only [rowStep, hn', Bool.false_eq_true, ite_false, step, Prod.mk.injEq, true_and, List.flatMap_map,
-        List.map_flatMap, List.map_filterMap]
-      apply flatMap_congr'
-      intro e he
-      apply filterMap_congr'
-      intro v _
-      exact ((match_sim (hd e he) l v).1).symm
+    · by_cases hb : boundIn B l.args = true
+      · have hc : ∀ e ∈ envs, (if Join.boundB e l.args then
+            (if (ofType P l.ft).any (fun v => (Join.matchArgs e l.args v).isSome) then [e] else [])
+            else (ofType P l.ft).filterMap (Join.matchArgs e l.args)) =
+            if (ofType P l.ft).any (fun v => (Join.matchArgs e l.args v).isSome) then [e] else [] :=
+          fun e he => by rw [boundB_dom (hd e he), hb]; rfl
+        simp only [rowStep, hn', Bool.false_eq_true, ite_false, hb, ite_true, step, Prod.mk.injEq, true_and]
+        rw [flatMap_congr' envs hc, flatMap_ite_single, planLeg_bound hb, List.filter_map]
+        congr 1
+        apply List.filter_congr
+        intro e he
+        simp only [Function.comp_apply]
+        congr 1
+        funext v
+        rw [← (match_sim (hd e he) l v).1]
+        cases Join.matchArgs e l.args v <;> rfl
+      · have hb' : boundIn B l.args = false := by simpa using hb
+        simp only [rowStep, hn', Bool.false_eq_true, ite_false, hb', step, Prod.mk.injEq, true_and,
+          List.flatMap_map, List.map_flatMap]
+        apply flatMap_congr'
+        intro e he
+        rw [boundB_dom (hd e he), hb']
+        simp only [Bool.false_eq_true, ite_false, List.map_filterMap]
+        apply filterMap_congr'
+        intro v _
+        exact ((match_sim (hd e he) l v).1).symm
     · intro e' he'
-      simp only [step, hn', Bool.false_eq_true, ite_false, List.mem_flatMap, List.mem_filterMap] at he'
-      obtain ⟨e, he, v, _, hm⟩ := he'
+      obtain ⟨e, he, v, _, hm⟩ := (Join.mem_step_pos hn').mp he'
       exact (match_sim (hd e he) l v).2 e' hm
 
 /-- The rows after the legs are the assignments after them, each read at the variables bound. -/
@@ -648,6 +711,16 @@ def legNegF (ft : String) (n : Nat) (cs : List Chk) (rd : String → Form := row
     (.comp (.prim "distr") (.pair (.sel 1)
       (.comp (.alpha (factKeyF cs)) (.comp (.filter (factOkF n cs)) (.comp (rd ft) (.sel 2)))))))
 
+/-- A said leg that binds no variable the rows lack: the rows whose key is the key of a fact of the leg's type that
+can pass its test, each kept once. Such a fact names no value the row does not, so a row some fact matches is the row
+after, and keeping it is one membership of its key among the facts' keys, formed once, rather than a pairing of every
+row with every fact (evF_legSemi). -/
+def legSemiF (ft : String) (n : Nat) (cs : List Chk) (rd : String → Form := rowsF) : Form :=
+  .comp (.alpha (.sel 1)) (.comp (.filter (.comp (.prim "member")
+      (.pair (.comp (rowKeyF cs) (.sel 1)) (.sel 2))))
+    (.comp (.prim "distr") (.pair (.sel 1)
+      (.comp (.alpha (factKeyF cs)) (.comp (.filter (factOkF n cs)) (.comp (rd ft) (.sel 2)))))))
+
 /-- The values of a row's key. -/
 def rowKey (cs : List Chk) (r : List String) : List String := (keyIdx 0 cs).map fun p => r.getD p.2 ""
 
@@ -806,6 +879,19 @@ theorem not_any_filter_map {α : Type} (p : α → Bool) (f : α → List String
       congr 1
       by_cases h : a = f x <;> simp [h]
 
+theorem any_filter_map {α : Type} (p : α → Bool) (f : α → List String) (a : List String) : ∀ L : List α,
+    ((L.filter p).map f).any (fun k => a == k) = L.any (fun v => p v && decide (a = f v))
+  | [] => rfl
+  | x :: L => by
+    have ih := any_filter_map p f a L
+    cases hp : p x
+    · simp only [List.filter_cons, hp, Bool.false_eq_true, ↓reduceIte, List.any_cons, Bool.false_and,
+        Bool.false_or]
+      exact ih
+    · simp only [List.filter_cons, hp, ↓reduceIte, List.map_cons, List.any_cons, Bool.true_and, ih]
+      congr 1
+      by_cases h : a = f x <;> simp [h]
+
 /-- A denied leg's form keeps the rows no fact of its type matches. -/
 theorem evF_legNeg {rd : String → Form} {X : Obj} {P : List Fact} (hX : Reads rd X P) (B : List Nat) (l : Leg)
     (rows : List (List String)) (hr : ∀ r ∈ rows, r.length = B.length) :
@@ -885,6 +971,88 @@ theorem evF_legNeg {rd : String → Form} {X : Obj} {P : List Fact} (hX : Reads 
   by_cases hv : v.length = l.args.length
   · rw [all_key r v _ (fun p hp => by rw [hr r hrm]; exact hk2 p hp) (fun p hp => by rw [hv]; exact hk1 p hp)]
     simp only [factOk, hv, decide_true, Bool.true_and, rowKey, factKey, Bool.not_and]
+    congr
+  · simp [factOk, hv]
+
+/-- A said leg that binds no variable the rows lack keeps exactly the rows some fact of its type matches, each once. -/
+theorem evF_legSemi {rd : String → Form} {X : Obj} {P : List Fact} (hX : Reads rd X P) (B : List Nat) (l : Leg)
+    (rows : List (List String)) (hr : ∀ r ∈ rows, r.length = B.length) :
+    evF (legSemiF l.ft l.args.length (planLeg B l).1 rd) (stX rows X) =
+      some (.q ((rows.filter fun r => (ofType P l.ft).any fun v =>
+        (rowMatch l.args.length (planLeg B l).1 (planLeg B l).2.2 r v).isSome).map row)) := by
+  obtain ⟨hsc, _, _⟩ := planLeg_scoped B l
+  have hcs : (planLeg B l).1.length = l.args.length := by simp [planLeg, planArgs_len]
+  have hk1 : ∀ p ∈ keyIdx 0 (planLeg B l).1, p.1 < l.args.length := fun p hp => by
+    have := (keyIdx_mem 0 _ p hp).1; omega
+  have hk2 : ∀ p ∈ keyIdx 0 (planLeg B l).1, p.2 < B.length := fun p hp =>
+    hsc _ (keyIdx_mem 0 _ p hp).2 (.row p.2) rfl
+  have hfld : ∀ c ∈ (planLeg B l).1, ∀ j, c = .src (.fld j) → j < l.args.length :=
+    fun c hc j hj => hsc c hc (.fld j) hj
+  have hok : ∀ v : List String, holds (evF (factOkF l.args.length (planLeg B l).1) (row v)) =
+      factOk l.args.length (planLeg B l).1 v := fun v => by rw [evF_factOkF _ _ v hcs hfld, holds_tv]
+  have hkeys : evF (.comp (.alpha (factKeyF (planLeg B l).1)) (.comp (.filter (factOkF l.args.length (planLeg B l).1))
+      (.comp (rd l.ft) (.sel 2)))) (stX rows X) = some (.q (((ofType P l.ft).filter
+        (factOk l.args.length (planLeg B l).1)).map fun v => row (factKey (planLeg B l).1 v))) := by
+    rw [evF_comp, evF_comp, evF_comp, stX, sel2, Option.bind_some, hX, Option.bind_some,
+      evF_filter _ _ (by
+        intro y hy; obtain ⟨v, _, rfl⟩ := List.mem_map.mp hy
+        rw [evF_factOkF _ _ v hcs hfld]; rfl),
+      Option.bind_some, List.filter_map, evF_alpha, mapM_map']
+    have hf : ((ofType P l.ft).filter ((fun y => holds (evF (factOkF l.args.length (planLeg B l).1) y)) ∘ row)) =
+        (ofType P l.ft).filter (factOk l.args.length (planLeg B l).1) :=
+      List.filter_congr (fun v _ => by simp only [Function.comp_def, hok])
+    rw [hf, mapM_some _ (fun v => row (factKey (planLeg B l).1 v)) _ (by
+      intro v hv
+      have hlen : v.length = l.args.length := by
+        simp only [List.mem_filter, factOk, Bool.and_eq_true, decide_eq_true_eq] at hv; exact hv.2.1
+      simp only [Function.comp_def, factKeyF, factKey]
+      exact evF_selsF v (fun p => p.1) _ (fun p hp => by rw [hlen]; exact hk1 p hp))]
+    rfl
+  have hmem : ∀ (x : Obj) (ys : List Obj), prim "member" (.q [x, .q ys]) = some (tv (ys.any (Obj.beq x))) :=
+    fun x ys => by simp [prim]
+  have hpred : ∀ r ∈ rows, evF (.comp (.prim "member")
+      (.pair (.comp (rowKeyF (planLeg B l).1) (.sel 1)) (.sel 2)))
+        (.q [row r, .q (((ofType P l.ft).filter (factOk l.args.length (planLeg B l).1)).map
+          fun v => row (factKey (planLeg B l).1 v))]) =
+      some (tv ((((ofType P l.ft).filter (factOk l.args.length (planLeg B l).1)).map
+        (factKey (planLeg B l).1)).any fun k => rowKey (planLeg B l).1 r == k)) := by
+    intro r hrm
+    have hrk : evF (rowKeyF (planLeg B l).1) (row r) = some (row (rowKey (planLeg B l).1 r)) := by
+      simp only [rowKeyF, rowKey]
+      exact evF_selsF r (fun p => p.2) _ (fun p hp => by rw [hr r hrm]; exact hk2 p hp)
+    rw [evF_comp, evF_pair, evF_comp, sel1, Option.bind_some, hrk, Option.bind_some, sel2,
+      Option.bind_some, Option.bind_some, evF_prim, hmem]
+    congr 2
+    rw [List.any_map, List.any_map]
+    congr 1
+    funext v
+    simp only [Function.comp_def, beq_rows]
+  rw [legSemiF, evF_comp, evF_comp, evF_comp, evF_pair, stX, sel1, Option.bind_some, ← stX, hkeys,
+    Option.bind_some, Option.bind_some, evF_prim, prim_distr, Option.bind_some]
+  rw [evF_filter _ _ (by
+    intro y hy
+    simp only [List.mem_map] at hy
+    obtain ⟨_, ⟨r, hrm, rfl⟩, rfl⟩ := hy
+    rw [hpred r hrm]; rfl)]
+  rw [Option.bind_some, evF_alpha, List.map_map, List.filter_map,
+    mapM_some (evF (.sel 1)) (fun o => match o with | .q (x :: _) => x | o => o) _ (by
+      intro y hy
+      simp only [List.mem_map, List.mem_filter] at hy
+      obtain ⟨r, _, rfl⟩ := hy
+      rfl)]
+  simp only [Option.map_some, List.map_map]
+  congr 2
+  congr 1
+  apply List.filter_congr
+  intro r hrm
+  simp only [Function.comp_def, hpred r hrm, holds_tv]
+  rw [any_filter_map]
+  congr 1
+  funext v
+  rw [rowMatch_isSome B l r v (hr r hrm), chksOk_split r v 0]
+  by_cases hv : v.length = l.args.length
+  · rw [all_key r v _ (fun p hp => by rw [hr r hrm]; exact hk2 p hp) (fun p hp => by rw [hv]; exact hk1 p hp)]
+    simp only [factOk, hv, decide_true, Bool.true_and, rowKey, factKey]
     congr
   · simp [factOk, hv]
 
@@ -1053,9 +1221,11 @@ theorem evF_legPos {rd : String → Form} {X : Obj} {P : List Fact} (hX : Reads 
 /-- The variables bound after a leg. -/
 def nextB (B : List Nat) (l : Leg) : List Nat := if l.neg then B else (planLeg B l).2.1
 
-/-- A leg's form on the state: the rows after it, and the population carried on. -/
+/-- A leg's form on the state: the rows after it, and the population carried on. A denied leg is a minus of the rows,
+a said leg whose variables are bound before it a semi-join of them, and any other said leg their join with its facts. -/
 def legForm (B : List Nat) (l : Leg) (rd : String → Form := rowsF) : Form :=
   .pair (if l.neg then legNegF l.ft l.args.length (planLeg B l).1 rd
+    else if boundIn B l.args then legSemiF l.ft l.args.length (planLeg B l).1 rd
     else legPosF l.ft l.args.length (planLeg B l).1 (planLeg B l).2.2 rd) (.sel 2)
 
 def legsF (B : List Nat) (legs : List Leg) (rd : String → Form := rowsF) : Form :=
@@ -1085,7 +1255,9 @@ theorem mapM_length {α β : Type} {f : α → Option β} : ∀ {S : List α} {L
 
 theorem rowStep_fst (P : List Fact) (B : List Nat) (rows : List (List String)) (l : Leg) :
     (rowStep P (B, rows) l).1 = nextB B l := by
-  unfold rowStep nextB; split <;> rfl
+  unfold rowStep nextB; split
+  · rfl
+  · split <;> rfl
 
 theorem rowStep_len (P : List Fact) (B : List Nat) (rows : List (List String)) (l : Leg)
     (hr : ∀ r ∈ rows, r.length = B.length) : ∀ r ∈ (rowStep P (B, rows) l).2, r.length = (nextB B l).length := by
@@ -1094,12 +1266,17 @@ theorem rowStep_len (P : List Fact) (B : List Nat) (rows : List (List String)) (
   by_cases hn : l.neg = true
   · simp only [hn, ite_true, List.mem_filter] at hrm ⊢
     exact hr r hrm.1
-  · simp only [hn, Bool.false_eq_true, ite_false, List.mem_flatMap, List.mem_filterMap] at hrm ⊢
-    obtain ⟨r0, _, v, _, hm⟩ := hrm
-    unfold rowMatch at hm
-    split at hm
-    · rw [mapM_length hm, (planLeg_scoped B l).2.2]
-    · cases hm
+  · simp only [hn, Bool.false_eq_true, ite_false] at hrm ⊢
+    by_cases hb : boundIn B l.args = true
+    · simp only [hb, ite_true, List.mem_filter] at hrm
+      rw [planLeg_bound hb]
+      exact hr r hrm.1
+    · simp only [hb, Bool.false_eq_true, ite_false, List.mem_flatMap, List.mem_filterMap] at hrm
+      obtain ⟨r0, _, v, _, hm⟩ := hrm
+      unfold rowMatch at hm
+      split at hm
+      · rw [mapM_length hm, (planLeg_scoped B l).2.2]
+      · cases hm
 
 theorem evF_legForm {rd : String → Form} {X : Obj} {P : List Fact} (hX : Reads rd X P) (B : List Nat) (l : Leg)
     (rows : List (List String)) (hr : ∀ r ∈ rows, r.length = B.length) :
@@ -1110,8 +1287,14 @@ theorem evF_legForm {rd : String → Form} {X : Obj} {P : List Fact} (hX : Reads
     rw [evF_pair, evF_legNeg hX B l rows hr]
     simp [stX, sel2, rowStep, hn]
   · simp only [hn, Bool.false_eq_true, ↓reduceIte]
-    rw [evF_pair, evF_legPos hX B l rows hr]
-    simp [stX, sel2, rowStep, hn]
+    by_cases hb : boundIn B l.args = true
+    · simp only [hb, ↓reduceIte]
+      rw [evF_pair, evF_legSemi hX B l rows hr]
+      simp [stX, sel2, rowStep, hn, hb]
+    · have hb' : boundIn B l.args = false := by simpa using hb
+      simp only [hb', Bool.false_eq_true, ↓reduceIte]
+      rw [evF_pair, evF_legPos hX B l rows hr]
+      simp [stX, sel2, rowStep, hn, hb']
 
 theorem evF_legsF {rd : String → Form} {X : Obj} {P : List Fact} (hX : Reads rd X P) :
     ∀ (legs : List Leg) (B : List Nat) (rows : List (List String)),

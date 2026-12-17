@@ -923,6 +923,10 @@ theorem legNegF_noDedup (ft : String) (n : Nat) (cs : List Chk) : (legNegF ft n 
   simp [legNegF, rowKeyF, factKeyF, factOkF, Form.usesDedup, jtestF_noDedup, rowsF_noDedup,
     selsF_noDedup _ (fun p => p.2), selsF_noDedup _ (fun p => p.1)]
 
+theorem legSemiF_noDedup (ft : String) (n : Nat) (cs : List Chk) : (legSemiF ft n cs).usesDedup = false := by
+  simp [legSemiF, rowKeyF, factKeyF, factOkF, Form.usesDedup, jtestF_noDedup, rowsF_noDedup,
+    selsF_noDedup _ (fun p => p.2), selsF_noDedup _ (fun p => p.1)]
+
 /-- The semi-join before a said leg adds no dedup to the facts it filters. -/
 theorem keyedF_usesDedup (cs : List Chk) (facts : Form) : (keyedF cs facts).usesDedup = facts.usesDedup := by
   unfold keyedF
@@ -930,8 +934,10 @@ theorem keyedF_usesDedup (cs : List Chk) (facts : Form) : (keyedF cs facts).uses
 
 theorem legForm_noDedup (B : List Nat) (l : Join.Leg) : (legForm B l).usesDedup = false := by
   unfold legForm
-  split <;> simp [legNegF_noDedup, legPosF, keyedF_usesDedup, pairs2F, factOkF, Form.usesDedup, jtestF_noDedup,
-    projF_noDedup, rowsF_noDedup]
+  split
+  · simp [legNegF_noDedup, Form.usesDedup]
+  · split <;> simp [legSemiF_noDedup, legPosF, keyedF_usesDedup, pairs2F, factOkF, Form.usesDedup, jtestF_noDedup,
+      projF_noDedup, rowsF_noDedup]
 
 theorem legsF_noDedup : ∀ (B : List Nat) (legs : List Join.Leg), (legsF B legs).usesDedup = false
   | _, [] => rfl

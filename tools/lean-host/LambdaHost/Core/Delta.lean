@@ -888,11 +888,18 @@ theorem legNegF_noDedupR (ft : String) (n : Nat) (cs : List Chk) (rd : String �
   simp [legNegF, rowKeyF, factKeyF, factOkF, Form.usesDedup, jtestF_noDedup, hrd,
     selsF_noDedup _ (fun p => p.2), selsF_noDedup _ (fun p => p.1)]
 
+theorem legSemiF_noDedupR (ft : String) (n : Nat) (cs : List Chk) (rd : String → Form)
+    (hrd : ∀ ft, (rd ft).usesDedup = false) : (legSemiF ft n cs rd).usesDedup = false := by
+  simp [legSemiF, rowKeyF, factKeyF, factOkF, Form.usesDedup, jtestF_noDedup, hrd,
+    selsF_noDedup _ (fun p => p.2), selsF_noDedup _ (fun p => p.1)]
+
 theorem legForm_noDedupR (B : List Nat) (l : Leg) (rd : String → Form) (hrd : ∀ ft, (rd ft).usesDedup = false) :
     (legForm B l rd).usesDedup = false := by
   unfold legForm
-  split <;> simp [legNegF_noDedupR _ _ _ rd hrd, legPosF, keyedF_usesDedup, pairs2F, factOkF, Form.usesDedup,
-    jtestF_noDedup, projF_noDedup, hrd]
+  split
+  · simp [legNegF_noDedupR _ _ _ rd hrd, Form.usesDedup]
+  · split <;> simp [legSemiF_noDedupR _ _ _ rd hrd, legPosF, keyedF_usesDedup, pairs2F, factOkF, Form.usesDedup,
+      jtestF_noDedup, projF_noDedup, hrd]
 
 theorem legsF_noDedupR (rd : String → Form) (hrd : ∀ ft, (rd ft).usesDedup = false) :
     ∀ (B : List Nat) (legs : List Leg), (legsF B legs rd).usesDedup = false
