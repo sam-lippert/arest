@@ -19,7 +19,10 @@ the same constraint (modalFirst). A role's binder "more than one" or "the same" 
 its word capitalized or an adjective bound to it, as Halpin and Curland's verbalization says it; before another word it
 is predicate text (`VIN allows more than one year`). "No" opening a sentence is the keyword, as "Each" is: a noun that
 opens with it is said quoted; and "no" opening a rule's antecedent, after its "if", its "iff" or its "and", is the
-keyword where a noun follows it (Q.no), and before another word predicate text.
+keyword where a noun follows it (Q.no), and before another word predicate text. A clause of a rule, an aggregate or a
+prohibition, of a For-each sentence, a disjunctive mandatory or a choice, that says a declared reading's bound
+adjectives bare, a reading no fact type declares, reads that declared reading, its roles in the same order
+(bindClauses): `App has navigable Domain` reads `App has navigable- Domain`.
 
   lake exe readings-census <dir or file>...
   CENSUS_DUMP=<shape> ...         also prints each refused sentence of that shape, as a DUMP line
@@ -625,6 +628,33 @@ def cnames (S : Core.CSchema) : List String :=
       S.tests.map (fun q => s!"{q.head} over {q.legs.map (·.ft)}") ++
         S.xucs.map fun x => s!"external uniqueness {x.head} over {x.legs.map (·.ft)}"
 
+/-- A reading with each role's bound adjective said bare, as part of the text before its noun. -/
+def bareOf (r : Verbalization.BReading) : Verbalization.BReading :=
+  { r with mids := r.mids.map fun m => (m.1 ++ m.2.1, [], m.2.2) }
+
+/-- A clause's reading where no fact type declares it but it says a declared reading's bound adjectives bare: that
+declared reading, whose roles are the clause's in the same order, since Halpin's hyphen binds an adjective to a role's
+noun and moves no role ("App has navigable Domain" reads "App has navigable- Domain"). Any other reading is itself. -/
+def bindBare (ds : List Verbalization.BReading) (r : Verbalization.BReading) : Verbalization.BReading :=
+  if ds.contains r then r else (ds.find? fun d => d.mids.any (!·.2.1.isEmpty) && bareOf d == r).getD r
+
+/-- An atom whose reading bindBare reads. -/
+def bindAtom (ds : List Verbalization.BReading) (a : Verbalization.Atom) : Verbalization.Atom :=
+  { a with r := bindBare ds a.r }
+
+/-- Each clause of a rule, an aggregate, a prohibition, a For-each sentence, a disjunctive mandatory or a choice over
+the roles of fact types, its reading read by bindBare. -/
+def bindClauses (ds : List Verbalization.BReading) : Verbalization.Obj → Verbalization.Obj
+  | .rule i c as => .rule i (bindBare ds c) (as.map fun p => (p.1, bindBare ds p.2))
+  | .drule i c as => .drule i (bindAtom ds c) (as.map fun p => (p.1, bindAtom ds p.2))
+  | .agg i c v f x as => .agg i (bindAtom ds c) v f x (as.map fun p => (p.1, bindAtom ds p.2))
+  | .impossible d as => .impossible d (as.map (bindAtom ds))
+  | .forEach xs x a => .forEach xs x (bindAtom ds a)
+  | .disj e x as => .disj e x (as.map (bindAtom ds))
+  | .choiceOf h xs x as => .choiceOf h xs x (as.map (bindAtom ds))
+  | .deontic d o => .deontic d (bindClauses ds o)
+  | o => o
+
 end Census
 
 open Census in
@@ -727,12 +757,17 @@ def main (args : List String) : IO UInt32 := do
           dumped := dumped.push s!"COMPOUND\t{" ".intercalate n}\t{cs.map (" ".intercalate ·)}\t{gives}"
       | _ => pure ()
   objs := (Core.withCompounds objs.toList).toArray
+  -- a clause that says a declared reading's bound adjectives bare reads that reading (bindClauses)
+  let dsB := Core.declared objs.toList ++ (Core.altsOf objs.toList).map (·.2)
+  let nBare := (objs.toList.filter fun o => bindClauses dsB o != o).length
+  objs := objs.map (bindClauses dsB)
   if timed then IO.eprintln s!"parse {(← IO.monoMsNow) - t0} ms"
   let sch := Core.schemaOfFast objs.toList
   let nOk := ok.fold (fun n _ v => n + v.1) 0
   let nBad := bad.fold (fun n _ v => n + v.1) 0
   IO.println s!"files {files.size}, sentences {sents.size}, nouns {vocab.length}"
   IO.println s!"parsed {nOk}, refused {nBad}"
+  IO.println s!"sentences a clause of which says a declared reading's bound adjective bare: {nBare}"
   IO.println s!"restricted constraints read where the declared readings end their restriction: {nRestricted}"
   IO.println s!"rules and facts said together read with each relative clause a fact of its own: {nRelative}"
   IO.println s!"subtype definitions read as the subtype they declare: {nDefined}"
