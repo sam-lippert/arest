@@ -75,8 +75,9 @@ contribute nothing to the app here:
   - an alethic rule whose consequent is a fact type declared derived, in full or in part (semiderived: declared asserted
     too, its facts those asserted and those its rules derive), compiled to a join (Join.jruleOf): each antecedent a leg,
     said or denied, its role terms the join's variables and its quoted values selections, or a comparison of two values
-    (`Timestamp1 < Timestamp2`, `is at most`); and a rule over bare nouns whose two said antecedents chain the
-    consequent's nouns in either order (`A q C if A p B and B r C`, or `A q C if B r C and A p B`). A reading of a rule
+    (`Timestamp1 < Timestamp2`, `is at most`); a rule over bare nouns whose two said antecedents chain the consequent's
+    nouns in either order (`A q C if A p B and B r C`, or `A q C if B r C and A p B`); and any other rule over bare
+    nouns as the rule bound to its variables it says, each noun one variable (`A q B if A p B`). A reading of a rule
     said in an alternate has its terms placed in the declared reading's order. A variable of a bound rule's consequent
     or comparisons that no said antecedent binds is read from its noun's population, the objects that play a role its
     noun or one of its subtypes plays in a fact type declared asserted: the rule compiles to a join for each choice of
@@ -2177,22 +2178,40 @@ theorem mem_bindPop_derive {nf : Nat → Words} {pr : Words → List (String × 
         hσ' i (lt_freshOf (Or.inl hi))
       simp [he]
 
+/-- A reading's atom with each role's term a bare noun: no binder, subscript or value. -/
+def bareAtom (r : BReading) : Verbalization.Atom := ⟨r, List.replicate (r.mids.length + 1) {}⟩
+
+/-- A rule over bare nouns as the rule bound to its variables it says: a bare noun's variable is its noun (Join.keyOf),
+so each noun one variable however often the rule says it, as in a rule bound to its variables. Any other sentence is
+itself. -/
+def boundOf : Verbalization.Obj → Verbalization.Obj
+  | .rule i c as => .drule i (bareAtom c) (as.map fun a => (a.1, bareAtom a.2))
+  | o => o
+
+/-- The rules a rule bound to its variables compiles to: its join, where each of its atoms says a fact type, is a
+subtype atom or, an antecedent, compares two values (Join.jruleOf_spec), its consequent's fact type is declared
+derived, in full or in part, and the core's round runs the join (roundJoin), each variable of its consequent and its
+comparisons that no said leg binds read from its noun's population, the roles its noun or one of its subtypes plays in
+the fact types declared asserted (bindPop, playedAr). -/
+def druleOf (objs : List Verbalization.Obj) (i : Bool) (c : Verbalization.Atom)
+    (as : List (Bool × Verbalization.Atom)) : List Join.JRule :=
+  match Join.jruleOf objs (.drule i c as) with
+  | some (_, r) =>
+    if derived objs c.r && roundJoin r then
+      bindPop (varNounIn (Join.subPairs objs) (c :: as.map (·.2))) (playedAr objs) r
+    else []
+  | none => []
+
 /-- The rules a sentence compiles to: for a rule over bare nouns of two said antecedents, the chained rule, where its
-three readings name fact types, its consequent's declared derived, and its nouns chain (chainRule_of); for a rule bound
-to its variables, its join, where each of its atoms says a fact type, is a subtype atom or, an antecedent, compares two
-values (Join.jruleOf_spec), its consequent's fact type is declared derived, in full or in part, and the core's round
-runs the join (roundJoin), each variable of its consequent and its comparisons that no said leg binds read from its
-noun's population, the roles its noun or one of its subtypes plays in the fact types declared asserted (bindPop,
-playedAr). -/
+three readings name fact types, its consequent's declared derived, and its nouns chain (chainRule_of); for any other
+rule over bare nouns, the rule bound to its variables it says (boundOf), and for a rule bound to its variables, its
+join (druleOf). -/
 def ruleOf (objs : List Verbalization.Obj) : Verbalization.Obj → List Join.JRule
-  | .rule _ c [(false, p), (false, q)] => chainRule objs c p q
-  | o@(.drule _ c as) =>
-    match Join.jruleOf objs o with
-    | some (_, r) =>
-      if derived objs c.r && roundJoin r then
-        bindPop (varNounIn (Join.subPairs objs) (c :: as.map (·.2))) (playedAr objs) r
-      else []
-    | none => []
+  | .rule i c as =>
+    match as with
+    | [(false, p), (false, q)] => chainRule objs c p q
+    | _ => druleOf objs i (bareAtom c) (as.map fun a => (a.1, bareAtom a.2))
+  | .drule i c as => druleOf objs i c as
   | _ => []
 
 /-- The fact type a rule sentence's consequent says, whether or not the sentence compiles. -/
@@ -2504,16 +2523,6 @@ def converseTests (r : Join.JRule) : List Join.JRule :=
     (r.legs.map fun l => { head := r.head, out := out, legs := [consLeg r false, { l with neg := !l.neg }] }) ++
       r.cmps.map fun c => { head := r.head, out := out, legs := [consLeg r false], cmps := [{ c with op := c.op.not }] }
   else []
-
-/-- A reading's atom with each role's term a bare noun: no binder, subscript or value. -/
-def bareAtom (r : BReading) : Verbalization.Atom := ⟨r, List.replicate (r.mids.length + 1) {}⟩
-
-/-- A rule over bare nouns as the rule bound to its variables it says: a bare noun's variable is its noun (Join.keyOf),
-so each noun one variable however often the rule says it, as in a rule bound to its variables. Any other sentence is
-itself. -/
-def boundOf : Verbalization.Obj → Verbalization.Obj
-  | .rule i c as => .drule i (bareAtom c) (as.map fun a => (a.1, bareAtom a.2))
-  | o => o
 
 /-- The tests a sentence compiles to, read as a rule bound to its variables (boundOf): for one whose join compiles
 (Join.jruleOf_spec), whose consequent's fact type is declared asserted only (assertedOnly) and neither whose consequent
@@ -4232,34 +4241,69 @@ theorem mem_mcs {objs : List Verbalization.Obj} {m : List (String × Nat) × Str
     · exact ⟨_, ho, by simp [mcOf, mcRole, hq, hpl, hkj, hi]⟩
     · exact ⟨_, ho, by simp [mcOf, mcRole, hs, hb, hpl, hkj, hi]⟩
 
-/-- The rules the sentences compile to: the chained rules of the rules over bare nouns (chainRule_of says where there is
-one), and the joins of each bound rule that compiles (Join.jruleOf_spec) whose consequent is declared derived and whose
-join the core's round runs, each variable of its consequent and its comparisons that no said leg binds read from its
-noun's population (bindPop). -/
+/-- A rule bound to its variables compiles to a rule just where its join compiles, its consequent's fact type is
+declared derived and the core's round runs the join: each of the join's bindings over its nouns' populations. -/
+theorem mem_druleOf {objs : List Verbalization.Obj} {i : Bool} {c : Verbalization.Atom}
+    {as : List (Bool × Verbalization.Atom)} {r : Join.JRule} :
+    r ∈ druleOf objs i c as ↔ ∃ b r0, Join.jruleOf objs (.drule i c as) = some (b, r0) ∧ derived objs c.r = true ∧
+      roundJoin r0 = true ∧ r ∈ bindPop (varNounIn (Join.subPairs objs) (c :: as.map (·.2))) (playedAr objs) r0 := by
+  unfold druleOf
+  split
+  · rename_i b r0 hj
+    constructor
+    · intro h
+      split at h
+      · rename_i hc
+        simp only [Bool.and_eq_true] at hc
+        exact ⟨b, r0, hj, hc.1, hc.2, h⟩
+      · cases h
+    · rintro ⟨b', r0', hj', hd, hround, hb⟩
+      rw [hj] at hj'
+      cases hj'
+      simpa [hd, hround] using hb
+  · rename_i hj
+    constructor
+    · intro h
+      cases h
+    · rintro ⟨b, r0, hj', -⟩
+      rw [hj] at hj'
+      cases hj'
+
+/-- A rule over bare nouns not of two said antecedents compiles as the rule bound to its variables it says. -/
+theorem ruleOf_plain {objs : List Verbalization.Obj} {i : Bool} {c : BReading} {as : List (Bool × BReading)}
+    (h : ∀ p q, as ≠ [(false, p), (false, q)]) :
+    ruleOf objs (.rule i c as) = druleOf objs i (bareAtom c) (as.map fun a => (a.1, bareAtom a.2)) := by
+  simp only [ruleOf]
+
+/-- The rules the sentences compile to: the chained rules of the rules over bare nouns of two said antecedents
+(chainRule_of says where there is one), and the joins of each bound rule, and of each other rule over bare nouns read
+as the rule bound to its variables it says, that compiles (Join.jruleOf_spec) whose consequent is declared derived and
+whose join the core's round runs, each variable of its consequent and its comparisons that no said leg binds read from
+its noun's population (bindPop). -/
 theorem mem_ruleOf {objs : List Verbalization.Obj} {r : Join.JRule} :
     r ∈ objs.flatMap (ruleOf objs) ↔
       (∃ i c p q, Verbalization.Obj.rule i c [(false, p), (false, q)] ∈ objs ∧ r ∈ chainRule objs c p q) ∨
-      (∃ i c as b r0, Verbalization.Obj.drule i c as ∈ objs ∧ Join.jruleOf objs (.drule i c as) = some (b, r0) ∧
-        derived objs c.r = true ∧ roundJoin r0 = true ∧
+      (∃ i c as b r0, (Verbalization.Obj.drule i c as ∈ objs ∨ ∃ c' as', Verbalization.Obj.rule i c' as' ∈ objs ∧
+          (∀ p q, as' ≠ [(false, p), (false, q)]) ∧ c = bareAtom c' ∧ as = as'.map fun a => (a.1, bareAtom a.2)) ∧
+        Join.jruleOf objs (.drule i c as) = some (b, r0) ∧ derived objs c.r = true ∧ roundJoin r0 = true ∧
         r ∈ bindPop (varNounIn (Join.subPairs objs) (c :: as.map (·.2))) (playedAr objs) r0) := by
   simp only [List.mem_flatMap]
   constructor
   · rintro ⟨o, ho, hr⟩
     unfold ruleOf at hr
     split at hr
-    · exact Or.inl ⟨_, _, _, _, ho, hr⟩
     · split at hr
-      · rename_i hj
-        split at hr
-        · rename_i hc
-          simp only [Bool.and_eq_true] at hc
-          exact Or.inr ⟨_, _, _, _, _, ho, hj, hc.1, hc.2, hr⟩
-        · cases hr
-      · cases hr
+      · exact Or.inl ⟨_, _, _, _, ho, hr⟩
+      · rename_i hne
+        obtain ⟨b, r0, hj, hd, hround, hb⟩ := mem_druleOf.mp hr
+        exact Or.inr ⟨_, _, _, b, r0, Or.inr ⟨_, _, ho, fun p q h => hne p q h, rfl, rfl⟩, hj, hd, hround, hb⟩
+    · obtain ⟨b, r0, hj, hd, hround, hb⟩ := mem_druleOf.mp hr
+      exact Or.inr ⟨_, _, _, b, r0, Or.inl ho, hj, hd, hround, hb⟩
     · cases hr
-  · rintro (⟨i, c, p, q, ho, hr⟩ | ⟨i, c, as, b, r0, ho, hj, hd, hround, hb⟩)
+  · rintro (⟨i, c, p, q, ho, hr⟩ | ⟨i, c, as, b, r0, ho | ⟨c', as', ho, hne, rfl, rfl⟩, hj, hd, hround, hb⟩)
     · exact ⟨_, ho, by simpa [ruleOf] using hr⟩
-    · exact ⟨_, ho, by simpa [ruleOf, hj, hd, hround] using hb⟩
+    · exact ⟨_, ho, by simp only [ruleOf]; exact mem_druleOf.mpr ⟨b, r0, hj, hd, hround, hb⟩⟩
+    · exact ⟨_, ho, by rw [ruleOf_plain hne]; exact mem_druleOf.mpr ⟨b, r0, hj, hd, hround, hb⟩⟩
 
 /-- The schema's rules are stratified. -/
 theorem schemaOf_strat (objs : List Verbalization.Obj) : stratB (schemaOf objs).rules = true := rulesOf_strat _ _ _ _
@@ -4904,17 +4948,27 @@ def chainRuleIn (ds : List (BReading × String)) (as : List (BReading × BReadin
     else []
   | _, _, _ => []
 
+/-- druleOf over the declared readings, the alternates, the declarations and the subtype pairs sp, each listed once,
+the roles a noun's population is read from given by pr, its join compiled by jr. -/
+def druleOfD (ds : List (BReading × String)) (as : List (BReading × BReading)) (dk : List (String × Bool))
+    (sp : List (Words × Words)) (pr : Words → List (String × Nat × Nat))
+    (jr : Verbalization.Obj → Option (Bool × Join.JRule)) (i : Bool) (c : Verbalization.Atom)
+    (ants : List (Bool × Verbalization.Atom)) : List Join.JRule :=
+  match jr (.drule i c ants) with
+  | some (_, r) =>
+    if derivedD ds as dk c.r && roundJoin r then bindPop (varNounIn sp (c :: ants.map (·.2))) pr r else []
+  | none => []
+
 /-- ruleOf over the declared readings, the alternates, the declarations and the subtype pairs sp, each listed once, the
 roles a noun's population is read from given by pr, its bound rules compiled by jr. -/
 def ruleOfD (ds : List (BReading × String)) (as : List (BReading × BReading)) (dk : List (String × Bool))
     (sp : List (Words × Words)) (pr : Words → List (String × Nat × Nat))
     (jr : Verbalization.Obj → Option (Bool × Join.JRule)) : Verbalization.Obj → List Join.JRule
-  | .rule _ c [(false, p), (false, q)] => chainRuleIn ds as dk c p q
-  | o@(.drule _ c ants) =>
-    match jr o with
-    | some (_, r) =>
-      if derivedD ds as dk c.r && roundJoin r then bindPop (varNounIn sp (c :: ants.map (·.2))) pr r else []
-    | none => []
+  | .rule i c ants =>
+    match ants with
+    | [(false, p), (false, q)] => chainRuleIn ds as dk c p q
+    | _ => druleOfD ds as dk sp pr jr i (bareAtom c) (ants.map fun a => (a.1, bareAtom a.2))
+  | .drule i c ants => druleOfD ds as dk sp pr jr i c ants
   | _ => []
 
 /-- consKey over the declared readings and the alternates, each listed once. -/
@@ -5041,8 +5095,23 @@ theorem jruleOfIn_eq (objs : List Verbalization.Obj) :
 theorem ruleOfD_eq (objs : List Verbalization.Obj) :
     ruleOfD (namedOf objs) (altsOf objs) (declsOf objs) (Join.subPairs objs) (playedAr objs)
       (Join.jruleOf objs) = ruleOf objs := by
+  have hd : ∀ i c ants, druleOfD (namedOf objs) (altsOf objs) (declsOf objs) (Join.subPairs objs) (playedAr objs)
+      (Join.jruleOf objs) i c ants = druleOf objs i c ants := by
+    intro i c ants
+    simp only [druleOfD, druleOf, derivedD, ← resolve_eq]
+    rfl
   funext o
-  cases o <;> (try simp only [ruleOfD, chainRuleIn, derivedD, ← resolve_eq]) <;> rfl
+  cases o
+  case rule i c ants =>
+    by_cases hch : ∃ p q, ants = [(false, p), (false, q)]
+    · obtain ⟨p, q, rfl⟩ := hch
+      simp only [ruleOfD, ruleOf, chainRuleIn, ← resolve_eq]
+      rfl
+    · have hne : ∀ p q, ants ≠ [(false, p), (false, q)] := fun p q h => hch ⟨p, q, h⟩
+      rw [ruleOf_plain hne, ← hd]
+      simp only [ruleOfD]
+  case drule i c ants => exact hd i c ants
+  all_goals rfl
 
 theorem failedIn_eq (objs : List Verbalization.Obj) :
     failedIn (namedOf objs) (altsOf objs) (declsOf objs) (Join.subPairs objs) (playedAr objs)

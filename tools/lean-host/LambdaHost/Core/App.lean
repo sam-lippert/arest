@@ -516,8 +516,9 @@ For-each sentence with such a quantifier, or "some", over a binary reading that 
 "that" or one of its subtypes plays one, on that noun's role, each obliging each object that plays a role such fact
 types give its noun or one of its subtypes, and none on the role an instance plays in instance-of, which that fact
 type's own rule gives every instance (mem_ucs, mem_mcs, mem_playedAll, instRole); of the rules the sentences compile to,
-a chained rule for each rule over bare nouns as above and the joins of each bound rule that compiles, whose consequent's
-fact type is declared derived, in full or in part, a sentence declaring it declaring it derived (derived_iff,
+a chained rule for each rule over bare nouns of two antecedents as above and the joins of each bound rule, and of each
+other rule over bare nouns read as the rule bound to its variables it says, that compiles, whose consequent's fact type
+is declared derived, in full or in part, a sentence declaring it declaring it derived (derived_iff,
 derivedIn_iff), and whose join the core's round runs, no leg over an object type's population (roundJoin_iff,
 mem_ruleOf), a join for each choice, for each variable of its consequent and its comparisons that no said leg binds, of
 a role its noun or one of its subtypes plays in a fact type declared asserted, of any arity (mem_playedAr), a said leg
@@ -949,9 +950,10 @@ def ReadingsCanonical (Sg : Segmenter) : Prop :=
     stratB (schemaOf objs).lv = true ∧
     (∀ r, r ∈ objs.flatMap (ruleOf objs) ↔
       (∃ i c p q, Verbalization.Obj.rule i c [(false, p), (false, q)] ∈ objs ∧ r ∈ chainRule objs c p q) ∨
-      ∃ i c as b r0, Verbalization.Obj.drule i c as ∈ objs ∧ Join.jruleOf objs (.drule i c as) = some (b, r0) ∧
-        derived objs c.r = true ∧ roundJoin r0 = true ∧
-        r ∈ bindPop (varNounIn (Join.subPairs objs) (c :: as.map (·.2))) (playedAr objs) r0) ∧
+      (∃ i c as b r0, (Verbalization.Obj.drule i c as ∈ objs ∨ ∃ c' as', Verbalization.Obj.rule i c' as' ∈ objs ∧
+          (∀ p q, as' ≠ [(false, p), (false, q)]) ∧ c = bareAtom c' ∧ as = as'.map fun a => (a.1, bareAtom a.2)) ∧
+        Join.jruleOf objs (.drule i c as) = some (b, r0) ∧ derived objs c.r = true ∧ roundJoin r0 = true ∧
+        r ∈ bindPop (varNounIn (Join.subPairs objs) (c :: as.map (·.2))) (playedAr objs) r0)) ∧
     (∀ (nf : Nat → Verbalization.Words) (pr : Verbalization.Words → List (String × Nat × Nat)),
       (∀ a kjn, kjn ∈ pr a → kjn.2.1 < kjn.2.2) → ∀ r r', r' ∈ bindPop nf pr r → freeVars r' = []) ∧
     (∀ (r : Join.JRule) (i : Nat), i ∈ freeVars r ↔
