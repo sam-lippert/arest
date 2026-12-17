@@ -81,6 +81,9 @@ adjectives bare, a reading no fact type declares, reads that declared reading, i
                                   first said leg, app:create_local's and app:judge's over a table of the fact types its
                                   write loads, each empty; and prints how many fact types each fact type's write loads,
                                   and how many rules say no leg (LocalWrite asks for none)
+  CENSUS_SHARE=<n> ...            with CENSUS_EMIT, writes each form the DEFs repeat of at least n values once, as a
+                                  DEF of its own called by name where it recurs (Core.Share), 48 where it is unset;
+                                  0 writes each DEF whole
   CENSUS_TIME=1 ...               also prints, to stderr, the time taken to parse and to compile the schema, the
                                   time at which each part of the report is printed, and with CENSUS_EMIT the time at
                                   which each DEF's text is written
@@ -96,6 +99,7 @@ import LambdaHost.Core.Local
 import LambdaHost.Core.Judge
 import LambdaHost.Core.Csdp
 import LambdaHost.Core.Exact
+import LambdaHost.Core.Share
 open Verbalization
 
 instance : Hashable Verbalization.BReading := ⟨fun r => hash (r.head, r.mids, r.tail)⟩
@@ -1133,19 +1137,41 @@ def main (args : List String) : IO UInt32 := do
     let U : List Core.Fact := [("no place", ["v0"])]
     -- each DEF's text in turn, the time at which it is written printed where CENSUS_TIME asks
     stamp "the reads of the test's input" L.length
-    -- each text written as soon as it is made, so no more than one is held at a time
+    -- the app's DEFs, each form they repeat of at least CENSUS_SHARE values (48 where it is unset) written once as a
+    -- DEF of its own and called by name where it recurs (Core.Share): the forms counted over all of them, then each DEF
+    -- written with its forms named; CENSUS_SHARE=0 writes each DEF whole
+    let apps : List (String × V) := [
+        ("app:create", Core.createWV sch),
+        ("app:create_local", Core.placedTV P sch),
+        ("app:close", Core.closeStrataV (Core.strata sch.rules)),
+        ("app:reads", (Core.tblReadsF rdT).toV),
+        ("app:judge", Core.placedJV P sch),
+        ("app:model", Core.closeStrataAV (Core.strataA sch))]
+    let th := match (← IO.getEnv "CENSUS_SHARE").bind String.toNat? with
+      | some 0 => 1000000000000
+      | some n => n
+      | none => 48
+    let counts := apps.foldl (fun m p => (Core.countV th false m p.2).1) {}
+    stamp "forms counted" counts.size
     let h ← IO.FS.Handle.mk path .write
     let mut bytes := 0
+    let mut st : Core.Sharing := { counts }
+    for (name, v) in apps do
+      let n0 := st.defs.size
+      let (st', v', _, _) := Core.shareV th false st v
+      st := st'
+      for (nm, body) in st.defs.extract n0 st.defs.size do
+        let t := s!"DEF(\"{nm}\",\n    {Core.vLambda body});\n"
+        bytes := bytes + t.length
+        h.putStr t
+      let t := s!"DEF(\"{name}\",\n    {Core.vLambda v'});\n"
+      bytes := bytes + t.length
+      stamp name t.length
+      h.putStr t
+    stamp "forms named" st.defs.size
+    -- each test's text written as soon as it is made, so no more than one is held at a time
     for (what, text) in [
-        ("app:create", fun (_ : Unit) => s!"DEF(\"app:create\",\n    {Core.createWLambda sch});\n"),
-        ("test:app_create_empty", fun _ => testDef "test:app_create_empty" "app:create" x spec),
-        ("app:create_local", fun _ => s!"DEF(\"app:create_local\",\n    {Core.placedTVLambda P sch});\n"),
-        ("app:close", fun _ =>
-          s!"DEF(\"app:close\",\n    {Core.vLambda (Core.closeStrataV (Core.strata sch.rules))});\n"),
-        ("app:reads", fun _ => s!"DEF(\"app:reads\",\n    {Core.vLambda (Core.tblReadsF rdT).toV});\n"),
-        ("app:judge", fun _ => s!"DEF(\"app:judge\",\n    {Core.placedJVLambda P sch});\n"),
-        ("app:model", fun _ =>
-          s!"DEF(\"app:model\",\n    {Core.vLambda (Core.closeStrataAV (Core.strataA sch))});\n"),
+        ("test:app_create_empty", fun (_ : Unit) => testDef "test:app_create_empty" "app:create" x spec),
         ("app:cnames", fun _ => s!"DEF(\"app:cnames\",\n    K({(Core.atoms (cnames sch)).lambda}));\n"),
         ("test:app_create_local", fun _ =>
           testDef "test:app_create_local" "app:create_local" (Core.stT L I) (Core.placedTSpec P sch L I)),
@@ -1171,7 +1197,7 @@ def main (args : List String) : IO UInt32 := do
     IO.println (s!"wrote app:create, app:create_local, app:close, app:reads, app:judge " ++
       s!"({(Core.killPairs (Core.rulesA sch)).length} denied legs checked, " ++
       s!"{(Core.aggReads sch).eraseDups.length} fact types counts read) and app:model, " ++
-      s!"{bytes} bytes, to {path}")
+      s!"{st.defs.size} forms they repeat named, {bytes} bytes, to {path}")
     let sizes := (rdT.map fun p => (p.2.eraseDups).length).toArray.qsort (· < ·)
     let pct (q : Nat) : Nat := sizes[(sizes.size * q / 100).min (sizes.size - 1)]?.getD 0
     IO.println (s!"fact types a write of one fact type loads, over {sizes.size}: median {pct 50}, p90 {pct 90}, " ++

@@ -18,6 +18,7 @@ import LambdaHost.Core.Ground
 import LambdaHost.Steps
 import LambdaHost.AlgebraLambda
 import LambdaHost.Core.Exact
+import LambdaHost.Core.Share
 import LambdaHost.Boundary
 import LambdaHost.Deployed
 import LambdaHost.Instances
@@ -2311,13 +2312,19 @@ runs to emit an app's lambda, in place of the closings and the commit the census
 of lambda's value equality, which the runners' evaluator runs, implementations each proved to answer as the definition
 does (`@[csimp]`: strata_eq_strataFast, strataA_eq_strataAFast, stratB_eq_stratBFast, levels_eq_levelsFast,
 lvRoundsB0_eq_lvRoundsB0Fast, lvRounds_eq_lvRoundsL, rdTable_eq_rdTableFast, closeSpec_eq_closeSpecFast,
-closeTSpec_eq_closeTSpecFast, commitDSpec_eq_commitDSpecFast, veq_csimp); and the proofs' objects are lambda's values:
-an atom is an atom, a number a number, and T and F are lambda's truth values. -/
+closeTSpec_eq_closeTSpecFast, commitDSpec_eq_commitDSpecFast, veq_csimp); the proofs' objects are lambda's values: an
+atom is an atom, a number a number, and T and F are lambda's truth values; and the census writes each form an app's DEFs
+repeat once, as a DEF of its own called by name where the form recurs (Core.Share), and a value whose names expand so to
+a value denotes what that value denotes, under any definition table holding each name's body that leaves lambda's
+forms to the mu (Den_unshare). -/
 def CompiledAsProved : Prop :=
   @strata = @strataFast ∧ @strataA = @strataAFast ∧ @stratB = @stratBFast ∧ @levels = @levelsFast ∧
     @lvRoundsB0 = @lvRoundsB0Fast ∧ @lvRounds = @lvRoundsL ∧ @rdTable = @rdTableFast ∧ @closeSpec = @closeSpecFast ∧
     @closeTSpec = @closeTSpecFast ∧ @commitDSpec = @commitDSpecFast ∧ @Mu.veq = @Mu.veqFast ∧
-    (∀ s, (Obj.a s).toV = .s s) ∧ (∀ k, (Obj.n k).toV = .n k) ∧ Core.T.toV = Mu.T ∧ Core.F.toV = Mu.F
+    (∀ s, (Obj.a s).toV = .s s) ∧ (∀ k, (Obj.n k).toV = .n k) ∧ Core.T.toV = Mu.T ∧ Core.F.toV = Mu.F ∧
+    ∀ (defs : Defs) (reg : Reg), Algebra.Base defs → defs["INSERT"]? = none → defs["WHILE"]? = none →
+      ∀ T : String → Option V, (∀ n b, T n = some b → defs[n]? = some b) →
+        ∀ k v, Algebra.Den defs reg (unshare T k v) = Algebra.Den defs reg v
 
 /-- A deployed app needs no metamodel (LambdaHost.Deployed). An app served with no domain evolution never writes the
 cells that hold its schema, the metamodel's populations, though a program evaluated over the store reads them; compiled
@@ -2996,7 +3003,8 @@ theorem queriesKnown : QueriesKnown := ⟨Query.answers, Query.forms, Query.cove
 theorem compiledAsProved : CompiledAsProved :=
   ⟨strata_eq_strataFast, strataA_eq_strataAFast, stratB_eq_stratBFast, levels_eq_levelsFast,
     lvRoundsB0_eq_lvRoundsB0Fast, lvRounds_eq_lvRoundsL, rdTable_eq_rdTableFast, closeSpec_eq_closeSpecFast,
-    closeTSpec_eq_closeTSpecFast, commitDSpec_eq_commitDSpecFast, Mu.veq_csimp, toV_a, toV_n, toV_T, toV_F⟩
+    closeTSpec_eq_closeTSpecFast, commitDSpec_eq_commitDSpecFast, Mu.veq_csimp, toV_a, toV_n, toV_T, toV_F,
+    fun defs reg hb hi hw T hT => Den_unshare defs reg hb hi hw T hT⟩
 
 theorem deployedNeedsNoMetamodel : DeployedNeedsNoMetamodel := fun _ Meta x =>
   ⟨fun s e => Deployed.spec_eval Meta s x e, fun s e => Deployed.spec_reads Meta s e,
