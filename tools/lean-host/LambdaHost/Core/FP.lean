@@ -310,6 +310,15 @@ theorem rows_correct (P : List Fact) (ft : String) :
     obtain ⟨f, _, rfl⟩ := List.mem_map.mp hx
     simp [Fact.obj, evF_prim, prim_tl]
 
+/-- An object a reader reads as the population P: each fact type's facts, each the sequence of its values, in P's
+order, as the reader's form for the fact type answers them. A population of fact objects is read so by rowsF
+(rows_reads), and a population given fact type by fact type by a form that finds its fact type's part, so a form that
+reads its population only through a reader reads either. -/
+def Reads (rd : String → Form) (X : Obj) (P : List Fact) : Prop :=
+  ∀ ft, evF (rd ft) X = some (.q ((ofType P ft).map row))
+
+theorem rows_reads (P : List Fact) : Reads rowsF (popObj P) P := rows_correct P
+
 theorem pairs_correct (rows : Form) (x : Obj) (rs : List Obj) (h : evF rows x = some (.q rs)) :
     evF (pairsF rows) x = some (.q (rs.flatMap fun a => rs.map fun b => .q [a, b])) := by
   rw [pairsF, evF_comp, evF_comp, evF_comp, evF_pair, h]
@@ -424,8 +433,8 @@ theorem compileUC_correct (P : List Fact) (ft : String) (ks : List Nat) (ha : �
 
 /-! ## A mandatory constraint, compiled -/
 
-/-- The values at a position of each fact of a fact type. -/
-def colF (ft : String) (k : Nat) : Form := .comp (.alpha (.sel (k + 1))) (rowsF ft)
+/-- The values at a position of each fact of a fact type, its facts read by rd. -/
+def colF (ft : String) (k : Nat) (rd : String → Form := rowsF) : Form := .comp (.alpha (.sel (k + 1))) (rd ft)
 
 /-- The concatenation of the lists some forms answer. -/
 def catF : List Form → Form
@@ -433,11 +442,11 @@ def catF : List Form → Form
   | f :: fs => .comp (.prim "concat") (.pair f (catF fs))
 
 /-- The compiled mandatory constraint: each object that plays one of the roles `plays` (fact type, position) and
-does not play the mandatory role, position `k` of `ft`. -/
-def compileMC (plays : List (String × Nat)) (ft : String) (k : Nat) : Form :=
+does not play the mandatory role, position `k` of `ft`, the population read by rd. -/
+def compileMC (plays : List (String × Nat)) (ft : String) (k : Nat) (rd : String → Form := rowsF) : Form :=
   .comp (.alpha (.sel 1))
     (.comp (.filter (.comp (.prim "not") (.prim "member")))
-      (.comp (.prim "distr") (.pair (catF (plays.map fun (f, p) => colF f p)) (colF ft k))))
+      (.comp (.prim "distr") (.pair (catF (plays.map fun (f, p) => colF f p rd)) (colF ft k rd))))
 
 /-- What it should answer: the players of the roles `plays`, in order, that do not play the mandatory role. -/
 def mcSpec (P : List Fact) (plays : List (String × Nat)) (ft : String) (k : Nat) : List String :=
@@ -453,15 +462,19 @@ theorem col_rows (k : Nat) : ∀ rs : List (List String), (∀ r ∈ rs, k < r.l
     simp only [List.map_cons, List.filterMap_cons, List.getElem?_eq_getElem hk, row, List.getElem?_map,
       Option.map_some, Option.getD_some, col_rows k rs (fun r' hr => h r' (by simp [hr]))]
 
-theorem col_correct (P : List Fact) (ft : String) (k : Nat) (h : Arity P ft k) :
-    evF (colF ft k) (popObj P) = some (.q (((ofType P ft).filterMap (·[k]?)).map .a)) := by
-  rw [colF, evF_comp, rows_correct, Option.bind_some, evF_alpha]
+theorem col_correctR {rd : String → Form} {X : Obj} {P : List Fact} (hX : Reads rd X P) (ft : String) (k : Nat)
+    (h : Arity P ft k) : evF (colF ft k rd) X = some (.q (((ofType P ft).filterMap (·[k]?)).map .a)) := by
+  rw [colF, evF_comp, hX ft, Option.bind_some, evF_alpha]
   rw [mapM_some (evF (.sel (k + 1))) (fun o => match o with | .q xs => (xs[k]?).getD o | o => o)]
   · rw [col_rows k _ h]; rfl
   · intro o ho
     obtain ⟨r, hr, rfl⟩ := List.mem_map.mp ho
     have hk := h r hr
     simp [row, evF_sel, List.getElem?_map, List.getElem?_eq_getElem hk]
+
+theorem col_correct (P : List Fact) (ft : String) (k : Nat) (h : Arity P ft k) :
+    evF (colF ft k) (popObj P) = some (.q (((ofType P ft).filterMap (·[k]?)).map .a)) :=
+  col_correctR (rows_reads P) ft k h
 
 theorem prim_concat2 (xs ys : List Obj) : prim "concat" (.q [.q xs, .q ys]) = some (.q (xs ++ ys)) := by
   have := prim_concat [xs, ys]
@@ -486,22 +499,23 @@ theorem member_atoms (c : String) (s : List String) :
     simp only [List.map_cons, List.any_cons, beq_atoms, ih, List.contains_cons]
 
 /-- The compiled mandatory constraint answers exactly its violations, over any population with its fact types'
-arity. -/
-theorem compileMC_correct (P : List Fact) (plays : List (String × Nat)) (ft : String) (k : Nat)
+arity, however a reader reads it. -/
+theorem compileMC_correctR {rd : String → Form} {X : Obj} {P : List Fact} (hX : Reads rd X P)
+    (plays : List (String × Nat)) (ft : String) (k : Nat)
     (hp : ∀ fp ∈ plays, Arity P fp.1 fp.2) (hk : Arity P ft k) :
-    evF (compileMC plays ft k) (popObj P) = some (.q ((mcSpec P plays ft k).map .a)) := by
-  have hc := cat_correct (popObj P) (plays.map fun (f, p) => (colF f p, (ofType P f).filterMap (·[p]?)))
+    evF (compileMC plays ft k rd) X = some (.q ((mcSpec P plays ft k).map .a)) := by
+  have hc := cat_correct X (plays.map fun (f, p) => (colF f p rd, (ofType P f).filterMap (·[p]?)))
     (by
       intro fv hfv
       obtain ⟨⟨f, p⟩, hfp, rfl⟩ := List.mem_map.mp hfv
-      exact col_correct P f p (hp (f, p) hfp))
+      exact col_correctR hX f p (hp (f, p) hfp))
   rw [List.map_map] at hc
-  have hfst : (Prod.fst ∘ fun x : String × Nat => (colF x.1 x.2, (ofType P x.1).filterMap (·[x.2]?))) =
-      fun x : String × Nat => colF x.1 x.2 := rfl
+  have hfst : (Prod.fst ∘ fun x : String × Nat => (colF x.1 x.2 rd, (ofType P x.1).filterMap (·[x.2]?))) =
+      fun x : String × Nat => colF x.1 x.2 rd := rfl
   rw [hfst, List.flatMap_map] at hc
   rw [compileMC, evF_comp, evF_comp, evF_comp, evF_pair]
-  have hpl : (plays.map fun (f, p) => colF f p) = plays.map fun x => colF x.1 x.2 := rfl
-  rw [hpl, hc, Option.bind_some, col_correct P ft k hk, Option.bind_some, Option.bind_some, evF_prim, prim_distr,
+  have hpl : (plays.map fun (f, p) => colF f p rd) = plays.map fun x => colF x.1 x.2 rd := rfl
+  rw [hpl, hc, Option.bind_some, col_correctR hX ft k hk, Option.bind_some, Option.bind_some, evF_prim, prim_distr,
     Option.bind_some, evF_filter _ _ (by
       intro y hy
       obtain ⟨_, hc, rfl⟩ := List.mem_map.mp hy
@@ -519,5 +533,10 @@ theorem compileMC_correct (P : List Fact) (plays : List (String × Nat)) (ft : S
     simp only [Function.comp, evF_comp, evF_prim, member_atoms, Option.bind_some, prim_not, holds_tv]
   · intro o _
     rfl
+
+theorem compileMC_correct (P : List Fact) (plays : List (String × Nat)) (ft : String) (k : Nat)
+    (hp : ∀ fp ∈ plays, Arity P fp.1 fp.2) (hk : Arity P ft k) :
+    evF (compileMC plays ft k) (popObj P) = some (.q ((mcSpec P plays ft k).map .a)) :=
+  compileMC_correctR (rows_reads P) plays ft k hp hk
 
 end Core

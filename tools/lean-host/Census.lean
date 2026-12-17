@@ -64,15 +64,15 @@ keyword where a noun follows it (Q.no), and before another word predicate text.
                                   line
   CENSUS_EMIT=<file> ...          also writes the schema's create, closing (Core.createWV), as the DEF app:create, and
                                   the DEF test:app_create_empty, which holds a host to Core.createWSpec over the empty
-                                  population and input; the judged create over a closed store's loaded facts
-                                  (Core.createDV), which commits a write that adds no violation and names those a
-                                  refused one adds, as app:create_local, the closing of loaded facts no write has
-                                  closed (Core.closeStrataV) as app:close, and the fact types a write loads
+                                  population and input; the judged create from what a write adds over a closed store's
+                                  table (Core.createTV), which answers the facts a write adds where it adds no violation
+                                  and names those a refused one adds, as app:create_local, the closing of loaded facts
+                                  no write has closed (Core.closeStrataV) as app:close, and the fact types a write loads
                                   (Core.readsF) as app:reads, with test:app_create_local, test:app_close and
-                                  test:app_reads holding a host to Core.createNSpec, Core.stratSpec and Core.rdU over
-                                  an input of one fact of the first rule's first said leg; and prints how many fact
-                                  types each fact type's write loads, and how many rules say no leg (LocalWrite asks
-                                  for none)
+                                  test:app_reads holding a host to Core.createTSpec, Core.stratSpec and Core.rdU over an
+                                  input of one fact of the first rule's first said leg, app:create_local's over a table
+                                  of the fact types its write loads, each empty; and prints how many fact types each
+                                  fact type's write loads, and how many rules say no leg (LocalWrite asks for none)
   CENSUS_TIME=1 ...               also prints, to stderr, the time taken to parse and to compile the schema
 
 The schema is computed by Core.schemaOfFast, proved the same as Core.schemaOf. The relational map is Halpin's default
@@ -85,6 +85,7 @@ import LambdaHost.Core.Rmap
 import LambdaHost.Core.Local
 import LambdaHost.Core.Judge
 import LambdaHost.Core.Csdp
+import LambdaHost.Core.Delta
 open Verbalization
 
 instance : Hashable Verbalization.BReading := ⟨fun r => hash (r.head, r.mids, r.tail)⟩
@@ -1040,14 +1041,14 @@ def main (args : List String) : IO UInt32 := do
       | some l => [(l.ft, (List.range l.args.length).map fun i => s!"v{i}")]
       | none => []
     let F := I.map (·.1)
-    let loaded := Core.restrict (Core.rdU sch F) []
+    -- the table the local create's test reads: the fact types the input's write loads, each empty
+    let L : Core.Tbl := (Core.rdU sch F).eraseDups.map fun ft => (ft, [])
     IO.FS.writeFile path (s!"DEF(\"app:create\",\n    {Core.createWLambda sch});\n" ++
       testDef "test:app_create_empty" "app:create" x spec ++
-      s!"DEF(\"app:create_local\",\n    {Core.createDVLambda sch});\n" ++
+      s!"DEF(\"app:create_local\",\n    {Core.createTVLambda sch});\n" ++
       s!"DEF(\"app:close\",\n    {Core.vLambda (Core.closeStrataV (Core.strata sch.rules))});\n" ++
       s!"DEF(\"app:reads\",\n    {Core.readsLambda sch});\n" ++
-      testDef "test:app_create_local" "app:create_local" (.q [Core.popObj loaded, Core.popObj I])
-        (Core.createNSpec sch loaded I) ++
+      testDef "test:app_create_local" "app:create_local" (Core.stT L I) (Core.createTSpec sch L I) ++
       testDef "test:app_close" "app:close" (Core.popObj I) (Core.popObj (Core.stratSpec sch.rules I)) ++
       testDef "test:app_reads" "app:reads" (Core.popObj I) (Core.atoms (Core.rdU sch F)))
     IO.println (s!"wrote app:create, app:create_local, app:close and app:reads, " ++

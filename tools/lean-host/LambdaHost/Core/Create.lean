@@ -175,7 +175,8 @@ def overLits (S : CSchema) (q : Join.JRule) (f : Form) : Form :=
 
 /-- An external uniqueness's violations: the pairs of rows of its join that differ and agree on every value, asked of
 the rows the join answers (JoinForm.compileJR), applying no dedup, so in applications quadratic in those rows. -/
-def xucViolF (x : Join.JRule) : Form := .comp (ucViolF x.head (xucKs x)) (JoinForm.compileJR x)
+def xucViolF (x : Join.JRule) (rd : String → Form := rowsF) : Form :=
+  .comp (ucViolF x.head (xucKs x)) (JoinForm.compileJR x rd)
 
 /-- An external uniqueness's violations as a form are the pairs of its join's rows that offend a uniqueness over their
 values, over any population. -/
@@ -187,7 +188,8 @@ theorem xucViolF_correct (P : List Fact) (x : Join.JRule) :
 /-- An external uniqueness's verdict: a uniqueness constraint's verdict over its join's rows, each a fact of the join's
 head, so that the rows that hold every position it spans, without repeats, hold as many keys as rows (ucVF), in
 applications linear in those rows where Core.Cost counts a dedup as one. -/
-def xucVF (x : Join.JRule) : Form := .comp (ucVF x.head (xucKs x)) (JoinForm.compileJR x)
+def xucVF (x : Join.JRule) (rd : String → Form := rowsF) : Form :=
+  .comp (ucVF x.head (xucKs x)) (JoinForm.compileJR x rd)
 
 /-- An external uniqueness's verdict is whether its join's rows offend no uniqueness over their values, over any
 population. -/

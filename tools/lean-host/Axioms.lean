@@ -24,8 +24,10 @@ lemmas Lean generates are checked for holes but not counted, so the count is wha
                                as a `top`: the theorems the unused ones hang from, each one a root's statement can take
                                as a conjunct, which brings what it uses into the closure with it. A theorem a tool
                                applies without naming it in a term, a `csimp` lemma the compiler applies or a `simp`
-                               lemma proved by `rfl` that `simp` applies by unfolding, is listed as a `tool` instead:
-                               no term names it, and it is no root's to state.
+                               lemma proved by `rfl` that `simp` applies by unfolding, is listed as a `tool` instead
+                               where its module is one the roots' modules import: no term names it, and it is no
+                               root's to state. One outside those modules serves only theorems no root uses, and is
+                               listed as unused alone.
 -/
 import Lean
 open Lean
@@ -81,6 +83,22 @@ def moduleOf (env : Environment) (n : Name) : Name :=
   | some i => env.header.moduleNames[i.toNat]!
   | none => .anonymous
 
+/-- The modules the given modules import, followed through every import in turn, with themselves. -/
+def importClosure (env : Environment) (ms : List Name) : NameSet := Id.run do
+  let mut seen : NameSet := {}
+  let mut work := ms
+  while !work.isEmpty do
+    match work with
+    | [] => break
+    | m :: rest =>
+      work := rest
+      if seen.contains m then continue
+      seen := seen.insert m
+      match env.getModuleIdx? m with
+      | some i => for imp in env.header.moduleData[i.toNat]!.imports do work := imp.module :: work
+      | none => pure ()
+  return seen
+
 /-- Whether a theorem is one a tool applies without naming it in a term: a `csimp` lemma, or a `simp` lemma proved by
 `rfl`. -/
 def tool (n : Name) : CoreM Bool := do
@@ -122,11 +140,13 @@ unsafe def main (args : List String) : IO UInt32 := do
       | some ci => (uses ci).foldl (init := acc) fun a u => if u == n then a else a.insert u
       | none => acc
     let unnamed := theorems.filter fun n => !used.contains n && !named.contains n
+    let reach := importClosure env (roots.map (moduleOf env))
     let mut tops := #[]
     let mut tools := #[]
     for n in unnamed do
       let (t, _) ← (tool n).toIO ctx st
-      if t then tools := tools.push n else tops := tops.push n
+      if !t then tops := tops.push n
+      else if reach.contains (moduleOf env n) then tools := tools.push n
     IO.println s!"tops {tops.size}"
     for m in mods do
       for n in (tops.filter (moduleOf env · == m)).qsort (·.toString < ·.toString) do IO.println s!"top {m} {n}"

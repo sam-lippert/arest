@@ -17,6 +17,10 @@ import LambdaHost.Core.Storage
 import LambdaHost.Core.Ground
 import LambdaHost.Steps
 import LambdaHost.AlgebraLambda
+import LambdaHost.Core.Delta
+import LambdaHost.Boundary
+import LambdaHost.Deployed
+import LambdaHost.Instances
 /-
 AN APPLICATION IS GENERATED FROM FACTS. The central theorem, app_from_facts, and the statements of the paper's results
 it gathers.
@@ -115,21 +119,25 @@ theorem on generated controls (HATEOAS):
     store, writes the tenant's FILE cell and no other: every cell off the tenant's path is as it was, at any depth, and
     so is every other cell of the tenant's own store (Proposition 4, TenantIsolated), as the paper proves it from the
     store's addressing. A host's registered functions are consulted only at an atom that neither a definition, apply nor
-    a primitive resolves (Corollary 7, HostBoundary). A deontic constraint warns and commits: an obligation's constraint
-    is compiled into a deontic schema create does not read, and its violations over a population are what the mu answers
-    for one form (Definition 6, DeonticWarns). Definition 3 reads the app's facts three-valued: a fact is true where
-    stored, false where explicitly negated or absent from a fact type read under the closed world, and unknown
-    otherwise; a denied leg's minus is Definition 3's "not" exactly over a closed-world fact type, a reported deontic
-    violation is genuine, and over an open world none reported guarantees nothing (OpenWorldRead). Beside the paper's
-    claims, which are semantic: the Lean host's runner, given a budget of steps, answers create as the mu does
-    (CreateRuns), and what a uniqueness constraint's forms cost in the core's count of applications, linear in the
-    population for validation's verdict and quadratic in the fact type's facts for the violations the representation
-    lists (VerdictCost), and over its fact type's relation, where one write's check costs the same whatever the
-    relation's size (RelationChecks); a write over a store that validates is answered by loading the facts of the fact
-    types it reaches (LocalWrite), and a write is judged by the violations it adds to those its loaded facts have under
-    the rules, refused naming them, which is the local create's verdict where the store validates, and is judged over a
-    store closed under the rules by closing only what the rules that read a fact type the write changes derive
-    (JudgedWrite); and a change to the facts or to the rules, of rules that deny nothing, is installed incrementally:
+    a primitive resolves; over definitions that carry their origin, compiled or registered, an evaluation that fails
+    reaches one that is not compiled, and logic that reaches only compiled definitions answers alike on every host
+    (Corollary 7, HostBoundary). A deontic constraint warns and commits: an obligation's constraint is compiled into a
+    deontic schema create does not read, and its violations over a population are what the mu answers for one form
+    (Definition 6, DeonticWarns). Definition 3 reads the app's facts three-valued: a fact is true where stored, false
+    where explicitly negated or absent from a fact type read under the closed world, and unknown otherwise; a denied
+    leg's minus is Definition 3's "not" exactly over a closed-world fact type, a reported deontic violation is genuine,
+    and over an open world none reported guarantees nothing (OpenWorldRead). Beside the paper's claims, which are
+    semantic: the Lean host's runner, given a budget of steps, answers create as the mu does (CreateRuns), and what a
+    uniqueness constraint's forms cost in the core's count of applications, linear in the population for validation's
+    verdict and quadratic in the fact type's facts for the violations the representation lists (VerdictCost), and over
+    its fact type's relation, where one write's check costs the same whatever the relation's size (RelationChecks); a
+    write over a store that validates is answered by loading the facts of the fact types it reaches (LocalWrite), and a
+    write is judged by the violations it adds to those its loaded facts have under the rules, refused naming them, which
+    is the local create's verdict where the store validates, and is judged over a store closed under the rules by
+    closing only what the rules that read a fact type the write changes derive (JudgedWrite), and a write over a store
+    held as a table is judged from what it adds, closing only from the facts it adds and listing each constraint's
+    violations from those facts and the rows they reach, which agrees with the judged create over the table's facts
+    (DeltaWrite); and a change to the facts or to the rules, of rules that deny nothing, is installed incrementally:
     DRed over the closure before it gives exactly the closure after it, and examines only what the change reaches, and
     an insertion costs at most its writes and the ground clauses that read what it writes and adds, its writes alone
     where no rule reads them (IncrementalInstall); with denied legs, a change is installed stratum by stratum: the
@@ -139,7 +147,13 @@ theorem on generated controls (HATEOAS):
     the stored population, which over a closed world is Definition 3's three-valued answer, every row decided; over what
     is known, the three-valued answer brackets the meaning in every completion of it, gains only as more is read,
     decides a row whose facts are covered, and answers derived fact types defined in terms of themselves by Fitting's
-    fixpoint (QueriesKnown).
+    fixpoint (QueriesKnown). The app is built and run by the code proved: what Lean's compiler runs in place of the
+    stratification an app's lambda is emitted by, and of lambda's value equality, answers as the definition does, and
+    the proofs' objects are lambda's values (CompiledAsProved). Compiled against its schema once, a program reads no
+    cell of the schema's, so a store of the business cells alone answers it, and its runs of writes, as the full store
+    does (DeployedNeedsNoMetamodel). An instance is an object that plays a role of its type: the core judges a mandatory
+    over those instances, which a filing of instances can miss, and a write that only adds facts leaves no violation but
+    one before it or one on an object it names (InstancesPlayed).
   HATEOAS (ServedByHATEOAS): the controls read off what the app commits are exactly Definition 8's admissible controls,
     as LambdaHost.Admissibility models them. For every machine whose stored status, transition event and transition
     target the schema declares unique, as the metamodel does, and every population and input whose model validates, the
@@ -349,9 +363,10 @@ What is stated here of a result is not always all of it:
   Corollary 7 is stated of the mu, where a host's registered functions are consulted only at an atom that neither DEFS,
     apply nor a primitive resolves, so a registration cannot shadow a definition or a primitive, and of the app's create
     and validation, which answer without registrations. The restriction of DEFS to its registered definitions by their
-    origin (Definition 10, equation eq:boundary) is not stated, and neither is the shadowing the paper allows a
-    certified registration; a host that runs its own code in place of a definition answers as the mu does by generated
-    tests, not by proof. The boundary over definitions of any kind, compiled and registered, is LambdaHost.Boundary's.
+    origin (Definition 10, equation eq:boundary) is stated of LambdaHost.Boundary's definitions, each compiled or
+    registered, not of the mu's, where a registration lies outside DEFS; the shadowing the paper allows a certified
+    registration is not stated, and a host that runs its own code in place of a definition answers as the mu does by
+    generated tests, not by proof.
   Theorem 2 is stated of the transition controls, Definition 8 (i), one machine at a time, where the schema declares the
     uniqueness of an entity's stored status, of a transition's event and of its target, as the metamodel does, and where
     the population the schema closes validates; elsewhere it states nothing of them. It is stated of the relational
@@ -1774,9 +1789,18 @@ lambda/base's theta:dedup, answers nothing on a list of 2^63 - 1 members or more
 theta:dedup as lambda/base does answers the core's dedup at every length (not_dedup_unbounded), so the bound is the mu's
 on every host. Create and validation apply it, so they are stated where VerdictsFit holds, and so is this corollary of
 them; that they answer nothing past the bound, as their forms apply dedup strictly, is not stated, only that theta:dedup
-does. Definition 10's origin field is not modeled: in the mu a registration lies outside DEFS, so the restriction of
-DEFS to its registered definitions (eq:boundary) is not stated; and a host that runs its own code in place of a
-definition, the shadowing the paper allows a certified registration, is outside this statement. -/
+does. Definition 10's origin field is not the mu's, where a registration lies outside DEFS; it is LambdaHost.Boundary's,
+whose definitions are each compiled, with a rank its body's calls of compiled definitions lie below, or registered, host
+code that may answer nothing, evaluated within fuel as each host's mu is. There an evaluation that answers within some
+fuel answers the same within more (eval_mono_le); an expression whose calls go to compiled definitions of rank below r,
+all of whose reachable definitions are compiled, answers within fuel r, so it is total (compiled_total); one that
+answers nothing at every fuel reaches, through compiled bodies, a definition that is not compiled, one the boundary
+filter over DEFS selects (eq:boundary, Boundary.boundary) or one DEFS lacks (failure_at_boundary); a DEFS of compiled
+definitions alone has an empty boundary (boundary_empty); and DEFS composed with a host's registrations, its own
+definitions first, answers an expression as it does composed with another host's wherever the two agree on every
+definition the expression reaches (hosts_agree), and as DEFS alone wherever all the expression reaches is DEFS's own
+compiled definitions (platform_independent). A host that runs its own code in place of a definition, the shadowing the
+paper allows a certified registration, is outside this statement. -/
 def HostBoundary (S : CSchema) : Prop :=
   (∀ (defs : Defs) (reg : Reg) (f x v : V), Den defs (fun _ => none) f x = some v → Den defs reg f x = some v) ∧
   (∀ P I : List Fact, PosOn S.mcPos (P ++ I) → VerdictsFit S (modelSpec S (entered S.lv (P ++ I))) →
@@ -1788,8 +1812,22 @@ def HostBoundary (S : CSchema) : Prop :=
     Den dedupTable reg (.s "theta:dedup") (Obj.q xs).toV = some (Obj.q (dedupL xs)).toV) ∧
   (∀ (defs : Defs) (reg : Reg), DedupDefs defs →
     ¬ ∀ xs : List Obj, Den defs reg (.s "theta:dedup") (Obj.q xs).toV = some (Obj.q (dedupL xs)).toV) ∧
-  ∀ (reg : Reg) (xs : List Obj), 2 ^ 63 - 1 ≤ xs.length →
-    Den dedupTable reg (.s "theta:dedup") (Obj.q xs).toV = none
+  (∀ (reg : Reg) (xs : List Obj), 2 ^ 63 - 1 ≤ xs.length →
+    Den dedupTable reg (.s "theta:dedup") (Obj.q xs).toV = none) ∧
+  (∀ (D : Boundary.Defs) (n n' : Nat), n ≤ n' → ∀ e x w, Boundary.eval D n e x = some w →
+    Boundary.eval D n' e x = some w) ∧
+  (∀ D : Boundary.Defs, Boundary.Admitted D → ∀ r e, Boundary.Below D r e → Boundary.AllCompiled D e →
+    ∀ x, ∃ v, Boundary.eval D r e x = some v) ∧
+  (∀ D : Boundary.Defs, Boundary.Admitted D → ∀ e x, (∀ n, Boundary.eval D n e x = none) →
+    ∃ f, Boundary.Reaches D e f ∧ ∀ k body, Boundary.find D f ≠ some (.compiled k body)) ∧
+  (∀ D : Boundary.Defs, (∀ d ∈ D, ∃ k body, d.2 = .compiled k body) → Boundary.boundary D = []) ∧
+  (∀ (D : Boundary.Defs) (h₁ h₂ : Boundary.Host) (e : Boundary.Expr),
+    Boundary.AgreeOn (Boundary.withHost D h₁) (Boundary.withHost D h₂) e →
+    ∀ n x, Boundary.eval (Boundary.withHost D h₁) n e x = Boundary.eval (Boundary.withHost D h₂) n e x) ∧
+  ∀ (D : Boundary.Defs) (h : Boundary.Host) (e : Boundary.Expr),
+    (∀ f, Boundary.Reaches (Boundary.withHost D h) e f →
+      ∃ k body, Boundary.find (Boundary.withHost D h) f = some (.compiled k body)) →
+    ∀ n x, Boundary.eval (Boundary.withHost D h) n e x = Boundary.eval D n e x
 
 /-- Beside the paper's results: how a host runs the app's create. Over a population and an input whose facts hold a
 value at each position the schema's mandatory constraints read, a run with a budget of steps answers what the mu answers
@@ -1946,28 +1984,30 @@ expansion of a recursive definition into its infinite expansion (12.4 to 12.6), 
 two places alone, its condition taking any answer but T to the else branch and its construction of no members being the
 constant <> (Algebra.AlgebraHolds); so the app's programs may be transformed by his identities. The meaning they are
 stated in, Den, is the limit of the runners' own evaluator: at fuel n, den is Mu.ev over Except with an error read as ⊥
-(den_is_ev), the pure mu where nothing is registered (den_is_evPure), and nothing at fuel 0 (den_zero); two fuels that
-answer answer alike (den_unique), so the limit is well defined, and Den answers nothing exactly where every fuel answers
-nothing (Den_eq_none); programs whose runs answer alike at every fuel mean alike (lim_congr). Backus's order on results,
-⊥ below every result (12.2), is a partial order (Le.refl, Le.bot, Le.trans, Le.antisymm), and of two equivalent programs
-each is below the other (Equiv.below). Its one mechanism is the paper's eq. (1), metacomposition: a form headed by a
-defined atom means that atom's meaning at the pair of the form and the operand (Den_meta). What the identities assume of
-CONS, CONST and BU is what lambda/base defines, read from its file (AlgebraLambda: cons_is_lambdas, const_is_lambdas,
-bu_is_lambdas, table_base), and lambda's own definitions are transformed by them as Backus transforms his examples:
-fp:swap, which lambda/base writes [2, 1] (swap_is_lambdas), twice is [1, 2] (swap_swap_table) and so, wherever its
-definition is lambda's, the identity on a pair (swap_swap_pair), and compile:path joins the texts of a nested sequence
-with "/" (compile_path_example_table); in steps of the mu fp:swap takes 11 on a pair and wherever it answers
-(swap_steps, swap_steps_const), and compile:path 21 + 7·n on texts n singletons down (compile_path_steps). The mu's
-steps compose over the combining forms: apply-to-all over n members, each taking at most M, takes at most 1 + n·M
-(Steps.alpha_steps_le); a condition at most 1 + p's + M, where M bounds both branches (Steps.cond_steps_le); insert over
-n members at most 1 + (n - 1)·M (Steps.insert_steps_le); and a while loop whose body lowers a measure μ answers in at
-most 1 + (μ x + 1)·P + μ x·G, its tests taking at most P and its bodies G (Steps.while_steps_le). -/
+(den_is_ev; an error is ⊥, toOption_throw), the pure mu where nothing is registered (den_is_evPure), and nothing at fuel
+0 (den_zero); two fuels that answer answer alike (den_unique), so the limit is well defined, and Den answers nothing
+exactly where every fuel answers nothing (Den_eq_none); programs whose runs answer alike at every fuel mean alike
+(lim_congr). Backus's order on results, ⊥ below every result (12.2), is a partial order (Le.refl, Le.bot, Le.trans,
+Le.antisymm), and of two equivalent programs each is below the other (Equiv.below). Its one mechanism is the paper's eq.
+(1), metacomposition: a form headed by a defined atom means that atom's meaning at the pair of the form and the operand
+(Den_meta). What the identities assume of CONS, CONST and BU is what lambda/base defines, read from its file
+(AlgebraLambda: cons_is_lambdas, const_is_lambdas, bu_is_lambdas, table_base), and lambda's own definitions are
+transformed by them as Backus transforms his examples: fp:swap, which lambda/base writes [2, 1] (swap_is_lambdas), twice
+is [1, 2] (swap_swap_table) and so, wherever its definition is lambda's, the identity on a pair (swap_swap_pair), and
+compile:path joins the texts of a nested sequence with "/" (compile_path_example_table); in steps of the mu fp:swap
+takes 11 on a pair and wherever it answers (swap_steps, swap_steps_const), and compile:path 21 + 7·n on texts n
+singletons down (compile_path_steps). The mu's steps compose over the combining forms: apply-to-all over n members, each
+taking at most M, takes at most 1 + n·M (Steps.alpha_steps_le); a condition at most 1 + p's + M, where M bounds both
+branches (Steps.cond_steps_le); insert over n members at most 1 + (n - 1)·M (Steps.insert_steps_le); and a while loop
+whose body lowers a measure μ answers in at most 1 + (μ x + 1)·P + μ x·G, its tests taking at most P and its bodies G
+(Steps.while_steps_le). -/
 def ProgramsAlgebra (reg : Reg) : Prop :=
   (∀ (S : CSchema) (fts : List FactType) (l : List V), AST.Runs S fts l → AlgebraHolds (AST.defsOf l) reg) ∧
   (∀ (defs : Defs) (h : String) (args : List V) (x : V), defs.contains h = true →
     Den defs reg (form h args) x = Den defs reg (.s h) (.q #[form h args, x])) ∧
   (∀ (defs : Defs) (n : Nat) (f x : V),
     den defs reg n f x = (ev (m := Except String) defs reg (pure ()) n f x).toOption) ∧
+  (∀ (α : Type) (e : String), (throw e : Except String α).toOption = none) ∧
   (∀ (defs : Defs) (n : Nat) (f x : V), den defs (fun _ => none) n f x = (evPure defs n f x).toOption) ∧
   (∀ (defs : Defs) (f x : V), den defs reg 0 f x = none) ∧
   (∀ (defs : Defs) (n m : Nat) (f x v w : V), den defs reg n f x = some v → den defs reg m f x = some w → v = w) ∧
@@ -2008,6 +2048,7 @@ def ProgramsAlgebra (reg : Reg) : Prop :=
 theorem programsAlgebra (reg : Reg) : ProgramsAlgebra reg :=
   ⟨fun _ _ _ hl => algebraHolds reg hl.dedupDefs.base hl.dedupDefs.insert hl.dedupDefs.and hl.dedupDefs.not,
     fun defs _ args x hh => Den_meta defs reg hh args x, fun defs n f x => den_is_ev defs reg n f x,
+    fun _ e => Algebra.toOption_throw e,
     fun defs n f x => den_is_evPure defs n f x, fun defs f x => den_zero defs reg f x,
     fun defs _ _ _ _ _ _ hv hw => den_unique defs reg hv hw, fun defs _ _ => Den_eq_none defs reg,
     fun _ _ _ _ _ _ _ h => lim_congr h,
@@ -2255,6 +2296,66 @@ Fitting's fixpoint, the least, sound for every model of their rules; and the imp
 the bracket, an aggregate's excepted (Query.Answers, Query.Forms, Query.Coverage, Query.Recursion, Query.Shapes). -/
 def QueriesKnown : Prop := Query.Answers ∧ Query.Forms ∧ Query.Coverage ∧ Query.Recursion ∧ Query.Shapes
 
+/-- The app is built and run by the code proved. Lean's compiler runs, in place of a schema's strata, the decision
+whether its rules are stratified and the rounds of levels both are read from, which the census runs to emit an app's
+lambda, and in place of lambda's value equality, which the runners' evaluator runs, implementations each proved to
+answer as the definition does (`@[csimp]`: strata_eq_strataFast, stratB_eq_stratBFast, lvRounds_eq_lvRoundsL,
+veq_csimp); and the proofs' objects are lambda's values: an atom is an atom, a number a number, and T and F are
+lambda's truth values. -/
+def CompiledAsProved : Prop :=
+  @strata = @strataFast ∧ @stratB = @stratBFast ∧ @lvRounds = @lvRoundsL ∧ @Mu.veq = @Mu.veqFast ∧
+    (∀ s, (Obj.a s).toV = .s s) ∧ (∀ k, (Obj.n k).toV = .n k) ∧ Core.T.toV = Mu.T ∧ Core.F.toV = Mu.F
+
+/-- A deployed app needs no metamodel (LambdaHost.Deployed). An app served with no domain evolution never writes the
+cells that hold its schema, the metamodel's populations, though a program evaluated over the store reads them; compiled
+against them once, as the app's forms are emitted from the schema read off its facts with that schema in them, a program
+reads none. Over a store of cells, whose programs are expressions over their argument, constants, a cell's contents, an
+operation and a condition, the compile against a store replaces each read of a schema cell by that cell's contents
+there: the compiled program answers what the program answers over that store (spec_eval) and reads no schema cell
+(spec_reads), so a store that agrees with it on the business cells, whatever it holds of the schema's, answers the
+compiled program as the full store answers the program (deployed_answers); a run of writes to business cells leaves
+every schema cell as it was (run_keeps_meta), and compiled once against the store it starts from and performed over a
+store that agrees with that one on the business cells, it leaves every business cell as the full run over the full
+store does (deployed_run). -/
+def DeployedNeedsNoMetamodel : Prop :=
+  ∀ (V : Type) (Meta : String → Bool) (x : V),
+    (∀ (s : Deployed.Store V) (e : Deployed.Expr V),
+      Deployed.eval s x (Deployed.spec Meta s e) = Deployed.eval s x e) ∧
+    (∀ (s : Deployed.Store V) (e : Deployed.Expr V), ∀ n ∈ Deployed.reads (Deployed.spec Meta s e), Meta n = false) ∧
+    (∀ s s' : Deployed.Store V, Deployed.AgreeBusiness Meta s s' → ∀ e : Deployed.Expr V,
+      Deployed.eval s' x (Deployed.spec Meta s e) = Deployed.eval s x e) ∧
+    (∀ (w : List (String × Deployed.Expr V)) (s : Deployed.Store V), (∀ p ∈ w, Meta p.1 = false) →
+      Deployed.AgreeMeta Meta s (Deployed.run x s w)) ∧
+    ∀ (w : List (String × Deployed.Expr V)) (s s' : Deployed.Store V), (∀ p ∈ w, Meta p.1 = false) →
+      Deployed.AgreeBusiness Meta s s' →
+      Deployed.AgreeBusiness Meta (Deployed.run x s w)
+        (Deployed.run x s' (w.map fun p => (p.1, Deployed.spec Meta s p.2)))
+
+/-- A population's facts as LambdaHost.Instances writes them. -/
+def instFacts (P : List Fact) : List Instances.Fact := P.map fun f => ⟨f.1, f.2⟩
+
+/-- What an instance is, and where a mandatory is judged (LambdaHost.Instances). An object is an instance of a type
+where it plays one of the type's roles: a fact holds it at a position the type plays. Judged over the objects the roles
+say are instances, a mandatory role's violations are exactly the instances that do not play it
+(judged_over_played_exact); judged over the objects a filing of instances names, a mandatory can miss them, as some
+population holds a violation no such filing finds (filed_misses); and a write that only adds facts leaves no violation
+but one before it or one on an object of a fact it adds (write_violations_local), so a write is judged by what it adds
+(DeltaWrite). The core's mandatory verdict, over the fact types and positions its player plays (mcSpec), is that
+judgment: where the schema's player of a role is the mandatory's type exactly at the roles the verdict lists, an object
+is in the verdict exactly where it violates the mandatory over the instances the roles say (mcSpec_instances). -/
+def InstancesPlayed : Prop :=
+  (∀ (sch : Instances.Schema) (P : List Instances.Fact) (T ft : String) (i : Nat) (x : String),
+    Instances.Violation P ft i (Instances.Plays sch P T) x ↔ Instances.Plays sch P T x ∧ ¬ Instances.Has P ft i x) ∧
+  (∃ (sch : Instances.Schema) (P : List Instances.Fact) (filed : List (String × String)) (T ft : String) (i : Nat)
+      (x : String), Instances.Violation P ft i (Instances.Plays sch P T) x ∧
+        ∀ y, ¬ Instances.Violation P ft i (fun y => (y, T) ∈ filed) y) ∧
+  (∀ (sch : Instances.Schema) (P W : List Instances.Fact) (T ft : String) (i : Nat) (x : String),
+    Instances.Violation (P ++ W) ft i (Instances.Plays sch (P ++ W) T) x →
+      Instances.Violation P ft i (Instances.Plays sch P T) x ∨ ∃ f ∈ W, x ∈ f.args) ∧
+  ∀ (P : List Fact) (plays : List (String × Nat)) (sch : Instances.Schema) (T ft : String) (k : Nat),
+    (∀ f p, (f, p) ∈ plays ↔ sch f p = T) → ∀ x,
+      x ∈ mcSpec P plays ft k ↔ Instances.Violation (instFacts P) ft k (Instances.Plays sch (instFacts P) T) x
+
 /-- AST: the app runs as an applicative state transition system, each create one application of the mu to the population
 and the input. Create closes their entered facts, those of a fact type no rule or aggregate derives and those a
 machine's step writes (stepHeads), stratum by stratum, each stratum adding its aggregates' facts and then its rules' in
@@ -2265,42 +2366,50 @@ Admissibility's command for its event gives it, wherever that command commits (P
 representation, a rate limit, a transformation and a subscription are applications of the app's forms, and Corollary 4's
 authorization and who may read are stated of their specifications (Proposition 3, Corollaries 4 and 5). The app's step
 at a tenant, a cell holding a whole store, writes the tenant's FILE cell and no other (Proposition 4). A host's
-registered functions are consulted only at an atom that neither a definition, apply nor a primitive resolves (Corollary
-7). Beside the paper's claims, which are semantic: the Lean host's runner answers create as the mu does, what a
-uniqueness constraint's forms cost in applications, over the population and over its fact type's relation, where one
-write's check costs the same whatever the relation's size (RelationChecks), and that a write over a store that validates
-is answered by loading the facts of the fact types it reaches (LocalWrite), and a write is judged by the violations it
-adds to those its loaded facts have under the rules, refused naming them, which is the local create's verdict where the
-store validates, and is judged over a store closed under the rules by closing only what the rules that read a fact type
-the write changes derive (JudgedWrite); and a change to the facts or to the rules, of rules that deny nothing, is
-installed incrementally: DRed over the closure before it gives exactly the closure after it, and examines only what the
-change reaches, and an insertion costs at most its writes and the ground clauses that read what it writes and adds, its
-writes alone where no rule reads them (IncrementalInstall); with denied legs, a change is installed stratum by stratum:
-the strata closed in order are Incremental's stratified install of their rules read as ground rules, each stratum
-reading its denied facts as the final store holds them, and DRed from the install before a change gives exactly the
-strata after it (StratifiedInstall). A query, a recipe over the app's fact types, is answered by its meaning over the
-stored population, which over a closed world is Definition 3's three-valued answer, every row decided; over what is
-known, the three-valued answer brackets the meaning in every completion of it, gains only as more is read, decides a row
-whose facts are covered, and answers derived fact types defined in terms of themselves by Fitting's fixpoint
-(QueriesKnown). An obligation's constraint warns and commits: its violations over a population are what the mu answers
-for one form, and create reads the app's schema alone (DeonticWarns). Definition 3 reads the app's facts three-valued,
-true where stored, false where explicitly negated or absent from a fact type read under the closed world, unknown
-otherwise: a denied leg's minus is its "not" over a closed-world fact type, and a reported deontic violation is genuine
-under every full truth consistent with what is known, while over an open world none reported guarantees nothing
-(OpenWorldRead). The app is Backus's AST itself (Definition 1, Core.AST): RESETs start a state whose SYSTEM cell holds
-the app's program, each typed input steps it to create's verdict and the state with FILE holding what create commits, a
-tenant with definitions of its own steps alone, and an extension changes the SYSTEM and FACTTYPES cells alone (Corollary
-6), each step as Backus's transition rule says (SystemRules, ASTSystem). The fact types are FFP objects of the state,
-and an input not typed on them is refused (Core.FactTypes). Backus's algebra of programs holds of the definitions every
-app's state holds, so its programs may be transformed by his identities, and lambda's own definitions are transformed
-and costed by them as they are written (ProgramsAlgebra). -/
+registered functions are consulted only at an atom that neither a definition, apply nor a primitive resolves, and over
+definitions that carry their origin, an evaluation that fails reaches one that is not compiled, and logic that reaches
+only compiled definitions answers alike on every host (Corollary 7). Beside the paper's claims, which are semantic: the
+Lean host's runner answers create as the mu does, what a uniqueness constraint's forms cost in applications, over the
+population and over its fact type's relation, where one write's check costs the same whatever the relation's size
+(RelationChecks), and that a write over a store that validates is answered by loading the facts of the fact types it
+reaches (LocalWrite), and a write is judged by the violations it adds to those its loaded facts have under the rules,
+refused naming them, which is the local create's verdict where the store validates, and is judged over a store closed
+under the rules by closing only what the rules that read a fact type the write changes derive (JudgedWrite), and a write
+over a store held as a table is judged from what it adds, which agrees with the judged create over the table's facts
+(DeltaWrite); and a change to the facts or to the rules, of rules that deny nothing, is installed incrementally: DRed
+over the closure before it gives exactly the closure after it, and examines only what the change reaches, and an
+insertion costs at most its writes and the ground clauses that read what it writes and adds, its writes alone where no
+rule reads them (IncrementalInstall); with denied legs, a change is installed stratum by stratum: the strata closed in
+order are Incremental's stratified install of their rules read as ground rules, each stratum reading its denied facts as
+the final store holds them, and DRed from the install before a change gives exactly the strata after it
+(StratifiedInstall). A query, a recipe over the app's fact types, is answered by its meaning over the stored population,
+which over a closed world is Definition 3's three-valued answer, every row decided; over what is known, the three-valued
+answer brackets the meaning in every completion of it, gains only as more is read, decides a row whose facts are
+covered, and answers derived fact types defined in terms of themselves by Fitting's fixpoint (QueriesKnown). An
+obligation's constraint warns and commits: its violations over a population are what the mu answers for one form, and
+create reads the app's schema alone (DeonticWarns). Definition 3 reads the app's facts three-valued, true where stored,
+false where explicitly negated or absent from a fact type read under the closed world, unknown otherwise: a denied leg's
+minus is its "not" over a closed-world fact type, and a reported deontic violation is genuine under every full truth
+consistent with what is known, while over an open world none reported guarantees nothing (OpenWorldRead). The app is
+Backus's AST itself (Definition 1, Core.AST): RESETs start a state whose SYSTEM cell holds the app's program, each typed
+input steps it to create's verdict and the state with FILE holding what create commits, a tenant with definitions of its
+own steps alone, and an extension changes the SYSTEM and FACTTYPES cells alone (Corollary 6), each step as Backus's
+transition rule says (SystemRules, ASTSystem). The fact types are FFP objects of the state, and an input not typed on
+them is refused (Core.FactTypes). Backus's algebra of programs holds of the definitions every app's state holds, so its
+programs may be transformed by his identities, and lambda's own definitions are transformed and costed by them as they
+are written (ProgramsAlgebra). The app is built and run by the code proved (CompiledAsProved). Compiled against its
+schema once, a program reads no cell of the schema's, so a store of the business cells alone answers it, and its runs of
+writes, as the full store does (DeployedNeedsNoMetamodel). The core judges a mandatory over the objects that play a role
+of its type, which a filing of instances can miss, and a write that only adds facts leaves no violation but one before
+it or one on an object it names (InstancesPlayed). -/
 def RunByAST (reg : Reg) : Prop :=
   (∀ (Q : List Fact) (S : CSchema), readC? Q = some S →
     DerivationFinite S ∧ StateTransfer reg S ∧ RepresentationDerived reg S ∧ PolicyRepresentable reg S ∧
       SubscriptionRepresented reg S ∧ TenantIsolated reg S ∧ HostBoundary S ∧ CreateRuns reg S ∧ VerdictCost S ∧
-        RelationChecks reg S ∧ LocalWrite reg S ∧ JudgedWrite reg S ∧ IncrementalInstall S ∧ StratifiedInstall S ∧
-          ASTSystem reg S) ∧
-  SingleTransition ∧ DeonticWarns reg ∧ SystemRules reg ∧ ProgramsAlgebra reg ∧ OpenWorldRead ∧ QueriesKnown
+        RelationChecks reg S ∧ LocalWrite reg S ∧ JudgedWrite reg S ∧ DeltaWrite reg S ∧ IncrementalInstall S ∧
+          StratifiedInstall S ∧ ASTSystem reg S) ∧
+  SingleTransition ∧ DeonticWarns reg ∧ SystemRules reg ∧ ProgramsAlgebra reg ∧ OpenWorldRead ∧ QueriesKnown ∧
+    CompiledAsProved ∧ DeployedNeedsNoMetamodel ∧ InstancesPlayed
 
 /-! ### HATEOAS: the controls read off what the app commits are the admissible ones -/
 
@@ -2787,7 +2896,12 @@ theorem hostBoundary_of_facts (Q : List Fact) (S : CSchema) (hQ : readC? Q = som
   have hS := (readC?_sound hQ).2.2
   ⟨fun defs reg _ _ _ h => Den_reg defs reg h, fun P I h hR hA => createW_lambda _ S hS P I h hR hA,
     fun P h hR => (validate_mu _ S P h hR).1, fun reg xs h => dedup_lambda reg xs h,
-    fun _ _ hd => not_dedup_unbounded hd, fun _ xs h => Den_dedup_over dedupTable_defs xs (by simpa using h)⟩
+    fun _ _ hd => not_dedup_unbounded hd, fun _ xs h => Den_dedup_over dedupTable_defs xs (by simpa using h),
+    fun D n n' hle e x w h => Boundary.eval_mono_le D n n' hle e x w h,
+    fun D hD r e hb ha x => Boundary.compiled_total D hD r e hb ha x,
+    fun D hD e x h => Boundary.failure_at_boundary D hD e x h, fun D h => Boundary.boundary_empty D h,
+    fun D h₁ h₂ e hag n x => Boundary.hosts_agree D h₁ h₂ e hag n x,
+    fun D h e hall n x => Boundary.platform_independent D h e hall n x⟩
 
 theorem createRuns_of_facts (reg : Reg) (Q : List Fact) (S : CSchema) (hQ : readC? Q = some S) : CreateRuns reg S :=
   ⟨fun P I h hR hA => ⟨Steps.runs_of_Den (createW_lambda reg S (readC?_sound hQ).2.2 P I h hR hA),
@@ -2862,15 +2976,57 @@ theorem openWorldRead : OpenWorldRead :=
 
 theorem queriesKnown : QueriesKnown := ⟨Query.answers, Query.forms, Query.coverage, Query.recursion, Query.shapes⟩
 
+theorem compiledAsProved : CompiledAsProved :=
+  ⟨strata_eq_strataFast, stratB_eq_stratBFast, lvRounds_eq_lvRoundsL, Mu.veq_csimp, toV_a, toV_n, toV_T, toV_F⟩
+
+theorem deployedNeedsNoMetamodel : DeployedNeedsNoMetamodel := fun _ Meta x =>
+  ⟨fun s e => Deployed.spec_eval Meta s x e, fun s e => Deployed.spec_reads Meta s e,
+    fun s s' hb e => Deployed.deployed_answers Meta s s' hb x e, fun w s hw => Deployed.run_keeps_meta Meta x w s hw,
+    fun w s s' hw hb => Deployed.deployed_run Meta x w s s' hw hb⟩
+
+/-- The core's mandatory verdict is Instances' violation over the instances the roles say, where the schema's player of
+a role is the mandatory's type exactly at the roles the verdict lists. -/
+theorem mcSpec_instances (P : List Fact) (plays : List (String × Nat)) (sch : Instances.Schema) (T ft : String)
+    (k : Nat) (hp : ∀ f p, (f, p) ∈ plays ↔ sch f p = T) (x : String) :
+    x ∈ mcSpec P plays ft k ↔ Instances.Violation (instFacts P) ft k (Instances.Plays sch (instFacts P) T) x := by
+  have hhas : x ∈ (ofType P ft).filterMap (·[k]?) ↔ Instances.Has (instFacts P) ft k x := by
+    constructor
+    · intro hx
+      obtain ⟨r, hr, hrx⟩ := List.mem_filterMap.mp hx
+      exact ⟨⟨ft, r⟩, List.mem_map.mpr ⟨(ft, r), mem_ofType'.mp hr, rfl⟩, rfl, hrx⟩
+    · rintro ⟨g, hg, hft, hgx⟩
+      obtain ⟨⟨f, r⟩, hfr, rfl⟩ := List.mem_map.mp hg
+      obtain rfl : f = ft := hft
+      exact List.mem_filterMap.mpr ⟨r, mem_ofType'.mpr hfr, hgx⟩
+  constructor
+  · intro h
+    obtain ⟨hin, hnot⟩ := List.mem_filter.mp h
+    obtain ⟨⟨f, p⟩, hfp, hx⟩ := List.mem_flatMap.mp hin
+    obtain ⟨r, hr, hrx⟩ := List.mem_filterMap.mp hx
+    refine ⟨⟨⟨f, r⟩, List.mem_map.mpr ⟨(f, r), mem_ofType'.mp hr, rfl⟩, p, hrx, (hp f p).mp hfp⟩, fun hh => ?_⟩
+    exact absurd (hhas.mpr hh) (by simpa using hnot)
+  · rintro ⟨⟨g, hg, i, hgx, hgT⟩, hnh⟩
+    obtain ⟨⟨f, r⟩, hfr, rfl⟩ := List.mem_map.mp hg
+    refine List.mem_filter.mpr ⟨List.mem_flatMap.mpr ⟨(f, i), (hp f i).mpr hgT,
+      List.mem_filterMap.mpr ⟨r, mem_ofType'.mpr hfr, hgx⟩⟩, ?_⟩
+    have hm : x ∉ (ofType P ft).filterMap (·[k]?) := fun hm => hnh (hhas.mp hm)
+    simpa using hm
+
+theorem instancesPlayed : InstancesPlayed :=
+  ⟨Instances.judged_over_played_exact, Instances.filed_misses, Instances.write_violations_local,
+    fun P plays sch T ft k hp x => mcSpec_instances P plays sch T ft k hp x⟩
+
 theorem runByAST (reg : Reg) : RunByAST reg :=
   ⟨fun Q S hQ =>
     ⟨derivationFinite_of_facts Q S hQ, stateTransfer_of_facts reg Q S hQ, representationDerived reg S,
       policyRepresentable reg S, subscriptionRepresented_of_facts reg Q S hQ,
       tenantIsolated_of_facts reg Q S hQ, hostBoundary_of_facts Q S hQ, createRuns_of_facts reg Q S hQ,
       verdictCost_of_schema S, relationChecks reg S, localWrite reg S (readC?_sound hQ).2.2,
-      judgedWrite reg S (readC?_sound hQ).2.2, incrementalInstall S,
-      stratifiedInstall (derivationFinite_of_facts Q S hQ).1, astSystem reg (readC?_sound hQ).2.2⟩,
-    singleTransition, deonticWarns reg, systemRules reg, programsAlgebra reg, openWorldRead, queriesKnown⟩
+      judgedWrite reg S (readC?_sound hQ).2.2, deltaWrite reg S (readC?_sound hQ).2.2 (readC?_joins hQ).1,
+      incrementalInstall S, stratifiedInstall (derivationFinite_of_facts Q S hQ).1,
+      astSystem reg (readC?_sound hQ).2.2⟩,
+    singleTransition, deonticWarns reg, systemRules reg, programsAlgebra reg, openWorldRead, queriesKnown,
+    compiledAsProved, deployedNeedsNoMetamodel, instancesPlayed⟩
 
 /-! ### HATEOAS: the controls read off what the app commits are the admissible ones -/
 

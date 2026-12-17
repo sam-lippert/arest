@@ -589,6 +589,9 @@ theorem evF_legTest (B : List Nat) (l : Leg) (r v : List String) (hr : r.length 
 /-- The state a leg's form works on: the rows so far, and the population. -/
 def stObj (rows : List (List String)) (P : List Fact) : Obj := .q [.q (rows.map row), popObj P]
 
+/-- The state over any population object: the rows so far, and the object its legs read their facts from. -/
+def stX (rows : List (List String)) (X : Obj) : Obj := .q [.q (rows.map row), X]
+
 /-- The positions of a leg's checks that compare the fact with a column of the row, each with that column. -/
 def keyIdx : Nat → List Chk → List (Nat × Nat)
   | _, [] => []
@@ -616,20 +619,21 @@ def factOkF (n : Nat) (cs : List Chk) : Form := .comp (testF n (cs.map dropRow))
 
 /-- A said leg: the facts of the leg's type that can pass its test with some row (factOkF), each paired with every row,
 kept where the test holds, each made the row after. The facts are tested once for the checks that read no row, a
-value or another field of the same fact, so a fact no row can match is paired with none (evF_legPos). -/
-def legPosF (ft : String) (n : Nat) (cs : List Chk) (S : List Src) : Form :=
+value or another field of the same fact, so a fact no row can match is paired with none (evF_legPos). The facts of
+the leg's type are what the reader rd answers of the population. -/
+def legPosF (ft : String) (n : Nat) (cs : List Chk) (S : List Src) (rd : String → Form := rowsF) : Form :=
   .comp (.alpha (projF S)) (.comp (.filter (testF n cs))
-    (pairs2F (.sel 1) (.comp (.filter (factOkF n cs)) (.comp (rowsF ft) (.sel 2)))))
+    (pairs2F (.sel 1) (.comp (.filter (factOkF n cs)) (.comp (rd ft) (.sel 2)))))
 
 /-- A denied leg: the rows whose key is no key of a fact of the leg's type that can pass its test. A fact passes the
 test with a row exactly where it can pass it with some row and its key is the row's (chksOk_split), so these are the
 rows no fact passes the test with (evF_legNeg). The facts' keys are formed once, and each row asks whether its own is
 among them: one membership, not a pairing with every fact. -/
-def legNegF (ft : String) (n : Nat) (cs : List Chk) : Form :=
+def legNegF (ft : String) (n : Nat) (cs : List Chk) (rd : String → Form := rowsF) : Form :=
   .comp (.alpha (.sel 1)) (.comp (.filter (.comp (.prim "not") (.comp (.prim "member")
       (.pair (.comp (rowKeyF cs) (.sel 1)) (.sel 2)))))
     (.comp (.prim "distr") (.pair (.sel 1)
-      (.comp (.alpha (factKeyF cs)) (.comp (.filter (factOkF n cs)) (.comp (rowsF ft) (.sel 2)))))))
+      (.comp (.alpha (factKeyF cs)) (.comp (.filter (factOkF n cs)) (.comp (rd ft) (.sel 2)))))))
 
 /-- The values of a row's key. -/
 def rowKey (cs : List Chk) (r : List String) : List String := (keyIdx 0 cs).map fun p => r.getD p.2 ""
@@ -786,9 +790,9 @@ theorem not_any_filter_map {α : Type} (p : α → Bool) (f : α → List String
       by_cases h : a = f x <;> simp [h]
 
 /-- A denied leg's form keeps the rows no fact of its type matches. -/
-theorem evF_legNeg (P : List Fact) (B : List Nat) (l : Leg) (rows : List (List String))
-    (hr : ∀ r ∈ rows, r.length = B.length) :
-    evF (legNegF l.ft l.args.length (planLeg B l).1) (stObj rows P) =
+theorem evF_legNeg {rd : String → Form} {X : Obj} {P : List Fact} (hX : Reads rd X P) (B : List Nat) (l : Leg)
+    (rows : List (List String)) (hr : ∀ r ∈ rows, r.length = B.length) :
+    evF (legNegF l.ft l.args.length (planLeg B l).1 rd) (stX rows X) =
       some (.q ((rows.filter fun r => (ofType P l.ft).all fun v =>
         (rowMatch l.args.length (planLeg B l).1 (planLeg B l).2.2 r v).isNone).map row)) := by
   obtain ⟨hsc, _, _⟩ := planLeg_scoped B l
@@ -802,9 +806,9 @@ theorem evF_legNeg (P : List Fact) (B : List Nat) (l : Leg) (rows : List (List S
   have hok : ∀ v : List String, holds (evF (factOkF l.args.length (planLeg B l).1) (row v)) =
       factOk l.args.length (planLeg B l).1 v := fun v => by rw [evF_factOkF _ _ v hcs hfld, holds_tv]
   have hkeys : evF (.comp (.alpha (factKeyF (planLeg B l).1)) (.comp (.filter (factOkF l.args.length (planLeg B l).1))
-      (.comp (rowsF l.ft) (.sel 2)))) (stObj rows P) = some (.q (((ofType P l.ft).filter
+      (.comp (rd l.ft) (.sel 2)))) (stX rows X) = some (.q (((ofType P l.ft).filter
         (factOk l.args.length (planLeg B l).1)).map fun v => row (factKey (planLeg B l).1 v))) := by
-    rw [evF_comp, evF_comp, evF_comp, stObj, sel2, Option.bind_some, rows_correct, Option.bind_some,
+    rw [evF_comp, evF_comp, evF_comp, stX, sel2, Option.bind_some, hX, Option.bind_some,
       evF_filter _ _ (by
         intro y hy; obtain ⟨v, _, rfl⟩ := List.mem_map.mp hy
         rw [evF_factOkF _ _ v hcs hfld]; rfl),
@@ -838,7 +842,7 @@ theorem evF_legNeg (P : List Fact) (B : List Nat) (l : Leg) (rows : List (List S
     congr 1
     funext v
     simp only [Function.comp_def, beq_rows]
-  rw [legNegF, evF_comp, evF_comp, evF_comp, evF_pair, stObj, sel1, Option.bind_some, ← stObj, hkeys,
+  rw [legNegF, evF_comp, evF_comp, evF_comp, evF_pair, stX, sel1, Option.bind_some, ← stX, hkeys,
     Option.bind_some, Option.bind_some, evF_prim, prim_distr, Option.bind_some]
   rw [evF_filter _ _ (by
     intro y hy
@@ -868,11 +872,11 @@ theorem evF_legNeg (P : List Fact) (B : List Nat) (l : Leg) (rows : List (List S
   · simp [factOk, hv]
 
 /-- The facts of a type that can pass a leg's test with some row, each a row. -/
-theorem evF_factsOk_st (ft : String) (n : Nat) (cs : List Chk) (rows : List (List String)) (P : List Fact)
-    (hn : cs.length = n) (hf : ∀ c ∈ cs, ∀ j, c = .src (.fld j) → j < n) :
-    evF (.comp (.filter (factOkF n cs)) (.comp (rowsF ft) (.sel 2))) (stObj rows P) =
+theorem evF_factsOk_st {rd : String → Form} {X : Obj} {P : List Fact} (hX : Reads rd X P) (ft : String) (n : Nat)
+    (cs : List Chk) (rows : List (List String)) (hn : cs.length = n) (hf : ∀ c ∈ cs, ∀ j, c = .src (.fld j) → j < n) :
+    evF (.comp (.filter (factOkF n cs)) (.comp (rd ft) (.sel 2))) (stX rows X) =
       some (.q (((ofType P ft).filter (factOk n cs)).map row)) := by
-  rw [evF_comp, evF_comp, stObj, sel2, Option.bind_some, rows_correct, Option.bind_some,
+  rw [evF_comp, evF_comp, stX, sel2, Option.bind_some, hX, Option.bind_some,
     evF_filter _ _ (by
       intro y hy; obtain ⟨v, _, rfl⟩ := List.mem_map.mp hy
       rw [evF_factOkF _ _ v hn hf]; rfl), List.filter_map]
@@ -906,9 +910,9 @@ theorem factOk_of_rowMatch (B : List Nat) (l : Leg) (r v : List String) (hr : r.
 
 /-- A said leg's form joins each row with each fact of its type the row matches: the facts it drops before pairing are
 facts no row matches (factOk_of_rowMatch). -/
-theorem evF_legPos (P : List Fact) (B : List Nat) (l : Leg) (rows : List (List String))
-    (hr : ∀ r ∈ rows, r.length = B.length) :
-    evF (legPosF l.ft l.args.length (planLeg B l).1 (planLeg B l).2.2) (stObj rows P) =
+theorem evF_legPos {rd : String → Form} {X : Obj} {P : List Fact} (hX : Reads rd X P) (B : List Nat) (l : Leg)
+    (rows : List (List String)) (hr : ∀ r ∈ rows, r.length = B.length) :
+    evF (legPosF l.ft l.args.length (planLeg B l).1 (planLeg B l).2.2 rd) (stX rows X) =
       some (.q ((rows.flatMap fun r => (ofType P l.ft).filterMap
         (rowMatch l.args.length (planLeg B l).1 (planLeg B l).2.2 r)).map row)) := by
   obtain ⟨hsc, _, _⟩ := planLeg_scoped B l
@@ -923,9 +927,9 @@ theorem evF_legPos (P : List Fact) (B : List Nat) (l : Leg) (rows : List (List S
     obtain ⟨r, hr', v, _, rfl⟩ := hx
     exact hr r hr'
   have hp : evF (pairs2F (.sel 1) (.comp (.filter (factOkF l.args.length (planLeg B l).1))
-      (.comp (rowsF l.ft) (.sel 2)))) (stObj rows P) =
+      (.comp (rd l.ft) (.sel 2)))) (stX rows X) =
       some (.q ((rows.flatMap fun r => Q.map fun v => (r, v)).map fun x => pr x.1 x.2)) := by
-    rw [pairs2_correct _ _ _ (rows.map row) (Q.map row) (by rfl) (evF_factsOk_st _ _ _ _ _ hcs hfld)]
+    rw [pairs2_correct _ _ _ (rows.map row) (Q.map row) (by rfl) (evF_factsOk_st hX _ _ _ _ hcs hfld)]
     simp [List.flatMap_map, List.map_flatMap, pr, Function.comp_def]
   rw [legPosF, evF_comp, evF_comp, hp, Option.bind_some,
     filter_pr _ (fun r v => (g r v).isSome) _ (fun x hx => evF_legTest B l x.1 x.2 (hL x hx)),
@@ -948,13 +952,14 @@ theorem evF_legPos (P : List Fact) (B : List Nat) (l : Leg) (rows : List (List S
 def nextB (B : List Nat) (l : Leg) : List Nat := if l.neg then B else (planLeg B l).2.1
 
 /-- A leg's form on the state: the rows after it, and the population carried on. -/
-def legForm (B : List Nat) (l : Leg) : Form :=
-  .pair (if l.neg then legNegF l.ft l.args.length (planLeg B l).1
-    else legPosF l.ft l.args.length (planLeg B l).1 (planLeg B l).2.2) (.sel 2)
+def legForm (B : List Nat) (l : Leg) (rd : String → Form := rowsF) : Form :=
+  .pair (if l.neg then legNegF l.ft l.args.length (planLeg B l).1 rd
+    else legPosF l.ft l.args.length (planLeg B l).1 (planLeg B l).2.2 rd) (.sel 2)
 
-def legsF : List Nat → List Leg → Form
-  | _, [] => .prim "id"
-  | B, l :: ls => .comp (legsF (nextB B l) ls) (legForm B l)
+def legsF (B : List Nat) (legs : List Leg) (rd : String → Form := rowsF) : Form :=
+  match legs with
+  | [] => .prim "id"
+  | l :: ls => .comp (legsF (nextB B l) ls rd) (legForm B l rd)
 
 def legsB : List Nat → List Leg → List Nat
   | B, [] => B
@@ -994,27 +999,30 @@ theorem rowStep_len (P : List Fact) (B : List Nat) (rows : List (List String)) (
     · rw [mapM_length hm, (planLeg_scoped B l).2.2]
     · cases hm
 
-theorem evF_legForm (P : List Fact) (B : List Nat) (l : Leg) (rows : List (List String))
-    (hr : ∀ r ∈ rows, r.length = B.length) :
-    evF (legForm B l) (stObj rows P) = some (stObj (rowStep P (B, rows) l).2 P) := by
+theorem evF_legForm {rd : String → Form} {X : Obj} {P : List Fact} (hX : Reads rd X P) (B : List Nat) (l : Leg)
+    (rows : List (List String)) (hr : ∀ r ∈ rows, r.length = B.length) :
+    evF (legForm B l rd) (stX rows X) = some (stX (rowStep P (B, rows) l).2 X) := by
   unfold legForm
   by_cases hn : l.neg = true
-  · rw [if_pos hn, evF_pair, evF_legNeg P B l rows hr]
-    simp [stObj, sel2, rowStep, hn]
-  · rw [if_neg hn, evF_pair, evF_legPos P B l rows hr]
-    simp [stObj, sel2, rowStep, hn]
+  · simp only [hn, ↓reduceIte]
+    rw [evF_pair, evF_legNeg hX B l rows hr]
+    simp [stX, sel2, rowStep, hn]
+  · simp only [hn, Bool.false_eq_true, ↓reduceIte]
+    rw [evF_pair, evF_legPos hX B l rows hr]
+    simp [stX, sel2, rowStep, hn]
 
-theorem evF_legsF (P : List Fact) : ∀ (legs : List Leg) (B : List Nat) (rows : List (List String)),
+theorem evF_legsF {rd : String → Form} {X : Obj} {P : List Fact} (hX : Reads rd X P) :
+    ∀ (legs : List Leg) (B : List Nat) (rows : List (List String)),
     (∀ r ∈ rows, r.length = B.length) →
-    evF (legsF B legs) (stObj rows P) = some (stObj (legs.foldl (rowStep P) (B, rows)).2 P) ∧
+    evF (legsF B legs rd) (stX rows X) = some (stX (legs.foldl (rowStep P) (B, rows)).2 X) ∧
       (legs.foldl (rowStep P) (B, rows)).1 = legsB B legs ∧
       ∀ r ∈ (legs.foldl (rowStep P) (B, rows)).2, r.length = (legsB B legs).length
   | [], B, rows, hr => ⟨by simp [legsF, evF_prim, prim_id], rfl, hr⟩
   | l :: ls, B, rows, hr => by
     have hst : rowStep P (B, rows) l = (nextB B l, (rowStep P (B, rows) l).2) := by
       rw [← rowStep_fst P B rows l]
-    obtain ⟨h1, h2, h3⟩ := evF_legsF P ls (nextB B l) (rowStep P (B, rows) l).2 (rowStep_len P B rows l hr)
-    simp only [List.foldl_cons, legsF, legsB, evF_comp, evF_legForm P B l rows hr, Option.bind_some]
+    obtain ⟨h1, h2, h3⟩ := evF_legsF hX ls (nextB B l) (rowStep P (B, rows) l).2 (rowStep_len P B rows l hr)
+    simp only [List.foldl_cons, legsF, legsB, evF_comp, evF_legForm hX B l rows hr, Option.bind_some]
     rw [hst]
     exact ⟨h1, h2, h3⟩
 
@@ -1140,22 +1148,23 @@ theorem evF_passF (B : List Nat) (cs : List Comp) (rows : List (List String))
     simp [evF_prim, prim_id, cmpsRow, List.filter_eq_self.mpr (fun _ _ => rfl)]
 
 /-- A rule as one form: the rows after its legs, those that pass its comparisons, each made a fact of its
-consequent. -/
-def compileJR (jr : JRule) : Form :=
+consequent. Its legs read their facts through rd. -/
+def compileJR (jr : JRule) (rd : String → Form := rowsF) : Form :=
   match jr.out.mapM (outF (legsB [] jr.legs)) with
   | some fs =>
     .comp (.alpha (.comp (.prim "apndl") (.pair (.const (.a jr.head)) (listF fs))))
       (.comp (passF (legsB [] jr.legs) jr.cmps)
-        (.comp (.sel 1) (.comp (legsF [] jr.legs) (.pair (.const (.q [.q []])) (.prim "id")))))
+        (.comp (.sel 1) (.comp (legsF [] jr.legs rd) (.pair (.const (.q [.q []])) (.prim "id")))))
   | none => .const (.q [])
 
-/-- The rule's form answers what the rule derives: the emitted join is the join, comparisons and all. -/
-theorem compileJR_correct (P : List Fact) (jr : JRule) :
-    evF (compileJR jr) (popObj P) = some (.q ((derive P jr).map Fact.obj)) := by
+/-- The rule's form answers what the rule derives over the population its reader reads: the emitted join is the join,
+comparisons and all. -/
+theorem compileJR_correctR {rd : String → Form} {X : Obj} {P : List Fact} (hX : Reads rd X P) (jr : JRule) :
+    evF (compileJR jr rd) X = some (.q ((derive P jr).map Fact.obj)) := by
   rw [← rowsDerive_eq]
-  have hstart : evF (.pair (.const (.q [.q []])) (.prim "id")) (popObj P) = some (stObj [[]] P) := by
-    simp [evF_pair, evF_const, evF_prim, prim_id, stObj, row]
-  obtain ⟨hev, hB, hlen⟩ := evF_legsF P jr.legs [] [[]] (by simp)
+  have hstart : evF (.pair (.const (.q [.q []])) (.prim "id")) X = some (stX [[]] X) := by
+    simp [evF_pair, evF_const, evF_prim, prim_id, stX, row]
+  obtain ⟨hev, hB, hlen⟩ := evF_legsF hX jr.legs [] [[]] (by simp)
   unfold compileJR rowsDerive
   simp only [hB]
   rw [← List.filterMap_filter]
@@ -1182,8 +1191,13 @@ theorem compileJR_correct (P : List Fact) (jr : JRule) :
             some (Fact.obj (jr.head, vs)) := by
           simp [evF_comp, evF_pair, evF_const, evF_listF, hf, evF_prim, prim_apndl, Fact.obj]
         simp [List.mapM_cons, he, ih (fun r' hr' => hr r' (by simp [hr'])), hv]
-    rw [evF_comp, evF_comp, evF_comp, evF_comp, hstart, Option.bind_some, hev, Option.bind_some, stObj, sel1,
+    rw [evF_comp, evF_comp, evF_comp, evF_comp, hstart, Option.bind_some, hev, Option.bind_some, stX, sel1,
       Option.bind_some, evF_passF _ _ _ hlen, Option.bind_some, evF_alpha, key _ hlenF]
     rfl
+
+/-- The rule's form answers what the rule derives: the emitted join is the join, comparisons and all. -/
+theorem compileJR_correct (P : List Fact) (jr : JRule) :
+    evF (compileJR jr) (popObj P) = some (.q ((derive P jr).map Fact.obj)) :=
+  compileJR_correctR (rows_reads P) jr
 
 end Core.JoinForm

@@ -368,8 +368,9 @@ theorem ucSpec_keep (P : List Fact) (ft : String) (ks : List Nat) : ucSpec (keep
     have hy : (y[k]?).isSome = true := by rw [← he]; exact hs
     exact Classical.byContradiction fun hk' => by simp [List.getElem?_eq_none (Nat.le_of_not_lt hk')] at hy
 
-/-- The facts of a fact type that hold every position ks names, each as the sequence of its values. -/
-def holdRowsF (ft : String) (ks : List Nat) : Form := .comp (holdF ks) (rowsF ft)
+/-- The facts of a fact type that hold every position ks names, each as the sequence of its values, the fact type's
+facts read by rd. -/
+def holdRowsF (ft : String) (ks : List Nat) (rd : String → Form := rowsF) : Form := .comp (holdF ks) (rd ft)
 
 theorem holdRows_cost (P : List Fact) (ft : String) (ks : List Nat) :
     evC (holdRowsF ft ks) (popObj P) = some (.q ((ofType (keep ft ks P) ft).map row),
@@ -384,10 +385,10 @@ theorem holdRows_correct (P : List Fact) (ft : String) (ks : List Nat) :
 
 /-- A uniqueness constraint's verdict at any arity: compileUCv's, over the facts of its type that hold every position it
 spans, the only facts that can offend it (ucSpec_keep). -/
-def ucVF (ft : String) (ks : List Nat) : Form :=
+def ucVF (ft : String) (ks : List Nat) (rd : String → Form := rowsF) : Form :=
   .comp (.comp (.prim "eq")
       (.pair (.comp (.prim "length") (.comp (.prim "dedup") (.alpha (keyF ks)))) (.prim "length")))
-    (.comp (.prim "dedup") (holdRowsF ft ks))
+    (.comp (.prim "dedup") (holdRowsF ft ks rd))
 
 theorem ucVF_eq (P : List Fact) (ft : String) (ks : List Nat) :
     evF (ucVF ft ks) (popObj P) = evF (compileUCv ft ks) (popObj (keep ft ks P)) := by
@@ -421,7 +422,8 @@ theorem ucVF_cost (P : List Fact) (ft : String) (ks : List Nat) :
 
 /-- A uniqueness constraint's violations at any arity: compileUC's, over the facts of its type that hold every position
 it spans. -/
-def ucViolF (ft : String) (ks : List Nat) : Form := .comp (.filter (testF ks)) (pairsF (holdRowsF ft ks))
+def ucViolF (ft : String) (ks : List Nat) (rd : String → Form := rowsF) : Form :=
+  .comp (.filter (testF ks)) (pairsF (holdRowsF ft ks rd))
 
 theorem ucViolF_eq (P : List Fact) (ft : String) (ks : List Nat) :
     evF (ucViolF ft ks) (popObj P) = evF (compileUC ft ks) (popObj (keep ft ks P)) := by
