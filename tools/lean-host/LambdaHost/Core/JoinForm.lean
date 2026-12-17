@@ -617,13 +617,26 @@ def factKeyF (cs : List Chk) : Form := listF ((keyIdx 0 cs).map fun p => .sel (p
 holds. -/
 def factOkF (n : Nat) (cs : List Chk) : Form := .comp (testF n (cs.map dropRow)) (.pair (.const (.q [])) (.prim "id"))
 
-/-- A said leg: the facts of the leg's type that can pass its test with some row (factOkF), each paired with every row,
-kept where the test holds, each made the row after. The facts are tested once for the checks that read no row, a
-value or another field of the same fact, so a fact no row can match is paired with none (evF_legPos). The facts of
-the leg's type are what the reader rd answers of the population. -/
+/-- The facts a form answers over the state whose key is the key of one of its rows: the rows' keys are formed once,
+and each fact asks whether its own is among them, one membership rather than a pairing with every row. Where the
+leg compares the fact with no column of the row, every fact is kept. A fact a row matches has that row's key
+(rowKey_of_rowMatch), so the facts dropped are facts no row matches (evF_keyedF). -/
+def keyedF (cs : List Chk) (facts : Form) : Form :=
+  match keyIdx 0 cs with
+  | [] => facts
+  | _ :: _ => .comp (.alpha (.sel 1)) (.comp (.filter (.comp (.prim "member")
+      (.pair (.comp (factKeyF cs) (.sel 1)) (.sel 2))))
+    (.comp (.prim "distr") (.pair facts (.comp (.alpha (rowKeyF cs)) (.sel 1)))))
+
+/-- A said leg: the facts of the leg's type that can pass its test with some row (factOkF) and whose key is some row's
+(keyedF), each paired with every row, kept where the test holds, each made the row after. The facts are tested once
+for the checks that read no row, a value or another field of the same fact, and asked once whether their key is a
+row's, so a fact no row can match is paired with none, and a join costs the facts of the leg's type and the pairs that
+share a key rather than every row with every fact (evF_legPos). The facts of the leg's type are what the reader rd
+answers of the population. -/
 def legPosF (ft : String) (n : Nat) (cs : List Chk) (S : List Src) (rd : String → Form := rowsF) : Form :=
   .comp (.alpha (projF S)) (.comp (.filter (testF n cs))
-    (pairs2F (.sel 1) (.comp (.filter (factOkF n cs)) (.comp (rd ft) (.sel 2)))))
+    (pairs2F (.sel 1) (keyedF cs (.comp (.filter (factOkF n cs)) (.comp (rd ft) (.sel 2))))))
 
 /-- A denied leg: the rows whose key is no key of a fact of the leg's type that can pass its test. A fact passes the
 test with a row exactly where it can pass it with some row and its key is the row's (chksOk_split), so these are the
@@ -640,6 +653,10 @@ def rowKey (cs : List Chk) (r : List String) : List String := (keyIdx 0 cs).map 
 
 /-- The values of a fact's key. -/
 def factKey (cs : List Chk) (v : List String) : List String := (keyIdx 0 cs).map fun p => v.getD p.1 ""
+
+/-- Whether keyedF keeps a fact: the leg compares it with no column of the row, or its key is some row's. -/
+def keyedB (cs : List Chk) (rows : List (List String)) (v : List String) : Bool :=
+  (keyIdx 0 cs).isEmpty || rows.any fun r => factKey cs v == rowKey cs r
 
 /-- Whether a fact can pass a leg's test with some row. -/
 def factOk (n : Nat) (cs : List Chk) (v : List String) : Bool :=
@@ -908,8 +925,78 @@ theorem factOk_of_rowMatch (B : List Nat) (l : Leg) (r v : List String) (hr : r.
   simp only [factOk, Bool.and_eq_true, decide_eq_true_eq]
   exact ⟨h.1, h.2.1⟩
 
+/-- A row and a fact it matches have one key. -/
+theorem rowKey_of_rowMatch (B : List Nat) (l : Leg) (r v : List String) (hr : r.length = B.length)
+    (h : (rowMatch l.args.length (planLeg B l).1 (planLeg B l).2.2 r v).isSome) :
+    factKey (planLeg B l).1 v = rowKey (planLeg B l).1 r := by
+  obtain ⟨hsc, _, _⟩ := planLeg_scoped B l
+  have hcs : (planLeg B l).1.length = l.args.length := by simp [planLeg, planArgs_len]
+  have hk1 : ∀ p ∈ keyIdx 0 (planLeg B l).1, p.1 < l.args.length := fun p hp => by
+    have := (keyIdx_mem 0 _ p hp).1; omega
+  have hk2 : ∀ p ∈ keyIdx 0 (planLeg B l).1, p.2 < B.length := fun p hp =>
+    hsc _ (keyIdx_mem 0 _ p hp).2 (.row p.2) rfl
+  rw [rowMatch_isSome B l r v hr, chksOk_split r v 0] at h
+  simp only [Bool.and_eq_true, decide_eq_true_eq] at h
+  obtain ⟨hv, _, hall⟩ := h
+  rw [all_key r v _ (fun p hp => by rw [hr]; exact hk2 p hp) (fun p hp => by rw [hv]; exact hk1 p hp)] at hall
+  simp only [decide_eq_true_eq] at hall
+  simp only [rowKey, factKey]
+  exact hall.symm
+
+/-- keyedF keeps the facts keyedB keeps, in order. -/
+theorem evF_keyedF (cs : List Chk) (facts : Form) (rows Q : List (List String)) (X : Obj)
+    (hf : evF facts (stX rows X) = some (.q (Q.map row)))
+    (hr : ∀ r ∈ rows, ∀ p ∈ keyIdx 0 cs, p.2 < r.length) (hv : ∀ v ∈ Q, ∀ p ∈ keyIdx 0 cs, p.1 < v.length) :
+    evF (keyedF cs facts) (stX rows X) = some (.q ((Q.filter (keyedB cs rows)).map row)) := by
+  unfold keyedF keyedB
+  split
+  · rename_i hk
+    simp only [hk, List.isEmpty_nil, Bool.true_or, hf]
+    rw [(List.filter_eq_self (p := fun _ => true)).mpr (fun _ _ => rfl)]
+  · rename_i hk
+    simp only [hk, List.isEmpty_cons, Bool.false_or]
+    have hrk : evF (.comp (.alpha (rowKeyF cs)) (.sel 1)) (stX rows X) =
+        some (.q (rows.map fun r => row (rowKey cs r))) := by
+      rw [evF_comp, stX, sel1, Option.bind_some, evF_alpha, mapM_map', mapM_some _ (fun r => row (rowKey cs r)) _ (by
+        intro r hrm
+        simp only [Function.comp_def, rowKeyF, rowKey]
+        exact evF_selsF r (fun p => p.2) _ (hr r hrm))]
+      rfl
+    have hmem : ∀ (x : Obj) (ys : List Obj), prim "member" (.q [x, .q ys]) = some (tv (ys.any (Obj.beq x))) :=
+      fun x ys => by simp [prim]
+    have hpred : ∀ v ∈ Q, evF (.comp (.prim "member") (.pair (.comp (factKeyF cs) (.sel 1)) (.sel 2)))
+        (.q [row v, .q (rows.map fun r => row (rowKey cs r))]) =
+        some (tv (rows.any fun r => factKey cs v == rowKey cs r)) := by
+      intro v hvm
+      have hfk : evF (factKeyF cs) (row v) = some (row (factKey cs v)) := by
+        simp only [factKeyF, factKey]
+        exact evF_selsF v (fun p => p.1) _ (hv v hvm)
+      rw [evF_comp, evF_pair, evF_comp, sel1, Option.bind_some, hfk, Option.bind_some, sel2, Option.bind_some,
+        Option.bind_some, evF_prim, hmem, List.any_map]
+      congr 3
+      funext r
+      simp only [Function.comp_def, beq_rows]
+    rw [evF_comp, evF_comp, evF_comp, evF_pair, hf, Option.bind_some, hrk, Option.bind_some, Option.bind_some,
+      evF_prim, prim_distr, Option.bind_some, List.map_map]
+    rw [evF_filter _ _ (by
+      intro y hy
+      obtain ⟨v, hvm, rfl⟩ := List.mem_map.mp hy
+      rw [Function.comp_apply, hpred v hvm]; rfl)]
+    rw [Option.bind_some, evF_alpha, List.filter_map,
+      mapM_some (evF (.sel 1)) (fun o => match o with | .q (x :: _) => x | o => o) _ (by
+        intro y hy
+        simp only [List.mem_map, List.mem_filter] at hy
+        obtain ⟨v, _, rfl⟩ := hy
+        rfl)]
+    simp only [Option.map_some, List.map_map]
+    congr 2
+    congr 1
+    apply List.filter_congr
+    intro v hvm
+    simp only [Function.comp_def, hpred v hvm, holds_tv]
+
 /-- A said leg's form joins each row with each fact of its type the row matches: the facts it drops before pairing are
-facts no row matches (factOk_of_rowMatch). -/
+facts no row matches (factOk_of_rowMatch, rowKey_of_rowMatch). -/
 theorem evF_legPos {rd : String → Form} {X : Obj} {P : List Fact} (hX : Reads rd X P) (B : List Nat) (l : Leg)
     (rows : List (List String)) (hr : ∀ r ∈ rows, r.length = B.length) :
     evF (legPosF l.ft l.args.length (planLeg B l).1 (planLeg B l).2.2 rd) (stX rows X) =
@@ -919,17 +1006,29 @@ theorem evF_legPos {rd : String → Form} {X : Obj} {P : List Fact} (hX : Reads 
   have hcs : (planLeg B l).1.length = l.args.length := by simp [planLeg, planArgs_len]
   have hfld : ∀ c ∈ (planLeg B l).1, ∀ j, c = .src (.fld j) → j < l.args.length :=
     fun c hc j hj => hsc c hc (.fld j) hj
+  have hk1 : ∀ p ∈ keyIdx 0 (planLeg B l).1, p.1 < l.args.length := fun p hp => by
+    have := (keyIdx_mem 0 _ p hp).1; omega
+  have hk2 : ∀ p ∈ keyIdx 0 (planLeg B l).1, p.2 < B.length := fun p hp =>
+    hsc _ (keyIdx_mem 0 _ p hp).2 (.row p.2) rfl
   let g := fun r v => rowMatch l.args.length (planLeg B l).1 (planLeg B l).2.2 r v
-  let Q := (ofType P l.ft).filter (factOk l.args.length (planLeg B l).1)
+  let Q := ((ofType P l.ft).filter (factOk l.args.length (planLeg B l).1)).filter (keyedB (planLeg B l).1 rows)
   have hL : ∀ x ∈ rows.flatMap (fun r => Q.map fun v => (r, v)), x.1.length = B.length := by
     intro x hx
     simp only [List.mem_flatMap, List.mem_map] at hx
     obtain ⟨r, hr', v, _, rfl⟩ := hx
     exact hr r hr'
-  have hp : evF (pairs2F (.sel 1) (.comp (.filter (factOkF l.args.length (planLeg B l).1))
-      (.comp (rd l.ft) (.sel 2)))) (stX rows X) =
+  have hkeyed : evF (keyedF (planLeg B l).1 (.comp (.filter (factOkF l.args.length (planLeg B l).1))
+      (.comp (rd l.ft) (.sel 2)))) (stX rows X) = some (.q (Q.map row)) :=
+    evF_keyedF _ _ rows _ X (evF_factsOk_st hX _ _ _ _ hcs hfld)
+      (fun r hrm p hp => by rw [hr r hrm]; exact hk2 p hp)
+      (fun v hv p hp => by
+        have hlen : v.length = l.args.length := by
+          simp only [List.mem_filter, factOk, Bool.and_eq_true, decide_eq_true_eq] at hv; exact hv.2.1
+        rw [hlen]; exact hk1 p hp)
+  have hp : evF (pairs2F (.sel 1) (keyedF (planLeg B l).1 (.comp (.filter (factOkF l.args.length (planLeg B l).1))
+      (.comp (rd l.ft) (.sel 2))))) (stX rows X) =
       some (.q ((rows.flatMap fun r => Q.map fun v => (r, v)).map fun x => pr x.1 x.2)) := by
-    rw [pairs2_correct _ _ _ (rows.map row) (Q.map row) (by rfl) (evF_factsOk_st hX _ _ _ _ hcs hfld)]
+    rw [pairs2_correct _ _ _ (rows.map row) (Q.map row) (by rfl) hkeyed]
     simp [List.flatMap_map, List.map_flatMap, pr, Function.comp_def]
   rw [legPosF, evF_comp, evF_comp, hp, Option.bind_some,
     filter_pr _ (fun r v => (g r v).isSome) _ (fun x hx => evF_legTest B l x.1 x.2 (hL x hx)),
@@ -944,6 +1043,9 @@ theorem evF_legPos {rd : String → Form} {X : Obj} {P : List Fact} (hX : Reads 
   congr 3
   apply flatMap_congr'
   intro r hrm
+  rw [filterMap_filter_of _ _ _ (fun v _ h => by
+    simp only [keyedB, Bool.or_eq_true, List.any_eq_true]
+    exact Or.inr ⟨r, hrm, by rw [rowKey_of_rowMatch B l r v (hr r hrm) h]; exact beq_self_eq_true _⟩)]
   exact filterMap_filter_of _ _ _ (fun v _ h => factOk_of_rowMatch B l r v (hr r hrm) h)
 
 /-! ### The rule's form -/
