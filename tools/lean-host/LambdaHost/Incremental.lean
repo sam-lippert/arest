@@ -16,39 +16,34 @@ say. The clauses' operator (progOp) is Lemma 1's Operator, monotone by construct
 is its lfp from the base facts (model). Equal stores are equal as sets (Same); written out in the candidates' order
 (inOrder) they are equal lists.
 
-Proved.
-(1) Insertion. For any Operator of Lemma 1, the least model over P ++ D is the least model iterated from the old least
-model with D added, and the old one lies inside it (lfp_insert). Over the clauses, the semi-naive iteration from the
-old store with D added, which fires only clauses one of whose premises is new in the round before (snNew), reaches
+Proved. (1) Insertion. For any Operator of Lemma 1, the least model over P ++ D is the least model iterated from the old
+least model with D added, and the old one lies inside it (lfp_insert). Over the clauses, the semi-naive iteration from
+the old store with D added, which fires only clauses one of whose premises is new in the round before (snNew), reaches
 exactly the full install (insert_correct) and only adds (insert_adds). Over strata in order: where each stratum reads
-the strata below it monotonically (no negation), an insertion only adds (stratified_insert_adds), and each stratum's new
-result is its lfp from its old result plus its new input (stratum_insert_incremental). With negation it is false: an
-insertion below can delete above (insertion_can_delete_above, on Finiteness's own two-stratum example).
-(2) Deletion, DRed. The overestimate (overestimate) is the old model's facts that a deleted base fact or a removed
-clause starts, closed along the old clauses whose bodies hold in the old model; it lies in the old model
-(overestimate_sub) and holds every fact the change loses (lost_sub_overestimate). The rederive step (rederive) is the
-least set above (old model minus overestimate) and the overestimated facts still asserted, closed under the new
-clauses whose heads are overestimated. Where the change only deletes (facts and clauses), the rederived store is
-already exactly the new model (shrink_rederive_exact; delete_correct for base facts alone). In general a third step
-(insertion, semi-naive from the inserted base facts and the heads of added clauses) closes it, and the result is
-exactly the full install over the new program and base facts (dred_correct), for any old store that is the old least
-model (IsModel; model_isModel).
-(3) A readings change. Rules added are an insertion into the operator and rules removed a deletion of what they derived
-(its overestimate, then rederive), both carried by the same DRed (Change, applyChange, applyChange_correct,
-rules_correct). Over strata with negation (Rule: positive and negated premises; reduct: the clauses whose negated
-premises the frozen input lacks; install, the Finiteness.stratified install), a change to a lower stratum is a change to
-the next stratum's input: its facts are that stratum's base facts, and through negation deletions below enable clauses
-above and insertions below disable them (reduct_antitone). Taking each stratum's change by DRed, in order
-(incStages, incInstall), gives exactly the full install over the new program and base facts (incInstall_correct), and
-every stratum's store along the way (incStages_correct).
-(4) The cone. The cone (cone) is the facts reachable from the changed base facts and the heads of the changed clauses
-along the derivation dependency (body fact to head, through the old and the new clauses), and it is exactly that
-(mem_cone_iff, Reach). Every fact DRed examines, the overestimate and every fact its insertion step adds, lies in the
-cone (examined_in_cone); outside the cone the incremental store and the old store agree (unchanged_outside_cone), and so
-do the full install and the old store (full_unchanged_outside_cone).
-(5) Executable. Every procedure is a computable function over lists, and the exhibits are checked by `decide`: an
-insertion, a deletion whose lost fact is rederived through another path, a rule removed, and two strata with negation
-where a deletion below becomes an insertion above.
+the strata below it monotonically (no negation), an insertion only adds (stratified_insert_adds). (2) Deletion, DRed.
+The overestimate (overestimate) is the old model's facts that a deleted base fact or a removed clause starts, closed
+along the old clauses whose bodies hold in the old model; it lies in the old model (overestimate_sub) and holds every
+fact the change loses (lost_sub_overestimate). The rederive step (rederive) is the least set above (old model minus
+overestimate) and the overestimated facts still asserted, closed under the new clauses whose heads are overestimated.
+Where the change only deletes (facts and clauses), the rederived store is already exactly the new model
+(shrink_rederive_exact; delete_correct for base facts alone). In general a third step (insertion, semi-naive from the
+inserted base facts and the heads of added clauses) closes it, and the result is exactly the full install over the new
+program and base facts (dred_correct), for any old store that is the old least model (IsModel; model_isModel). (3) A
+readings change. Rules added are an insertion into the operator and rules removed a deletion of what they derived (its
+overestimate, then rederive), both carried by the same DRed (Change, applyChange, applyChange_correct, rules_correct).
+Over strata with negation (Rule: positive and negated premises; reduct: the clauses whose negated premises the frozen
+input lacks; install, the Finiteness.stratified install), a change to a lower stratum is a change to the next stratum's
+input: its facts are that stratum's base facts, and through negation deletions below enable clauses above and insertions
+below disable them (reduct_antitone). Taking each stratum's change by DRed, in order (incStages, incInstall), gives
+exactly the full install over the new program and base facts (incInstall_correct), and every stratum's store along the
+way (incStages_correct). (4) The cone. The cone (cone) is the facts reachable from the changed base facts and the heads
+of the changed clauses along the derivation dependency (body fact to head, through the old and the new clauses), and it
+is exactly that (mem_cone_iff, Reach). Every fact DRed examines, the overestimate and every fact its insertion step
+adds, lies in the cone (examined_in_cone); outside the cone the incremental store and the old store agree
+(unchanged_outside_cone), and so do the full install and the old store (full_unchanged_outside_cone). (5) Executable.
+Every procedure is a computable function over lists, and the exhibits are checked by `decide`: an insertion, a deletion
+whose lost fact is rederived through another path, a rule removed, and two strata with negation where a deletion below
+becomes an insertion above.
 
 Hypotheses, exactly. The base facts lie among the candidates (Sub B U, Sub B' U); the old store is the old least model
 (IsModel, which model_isModel supplies); the clauses are monotone (by construction: a clause fires when its whole body
@@ -119,10 +114,6 @@ theorem inOrder_eq {U s t : List α} (h : Same s t) : inOrder U s = inOrder U t 
 theorem or_decide {p q : Prop} [Decidable p] [Decidable q] (h : p ∨ q) : (decide p || decide q) = true := by
   rcases h with h | h <;> simp [h]
 
-/-- Checking every member of l is in s is l inside s. -/
-theorem all_mem_iff {l s : List α} : (l.all fun x => decide (x ∈ s)) = true ↔ Sub l s := by
-  simp [Finiteness.Sub, List.all_eq_true]
-
 /-- Checking some member of l is in s is some member of l in s. -/
 theorem any_mem_iff {l s : List α} : (l.any fun x => decide (x ∈ s)) = true ↔ ∃ x ∈ l, x ∈ s := by
   simp [List.any_eq_true]
@@ -174,13 +165,6 @@ theorem stratum_insert_adds {U : List α} (St : Stratum U) (hSt : MonotoneBelow 
   have hs := lfp_spec (St P') P' hP'
   exact lfp_least (St P) (Sub.trans h hP') (Sub.trans h hs.2.1) (Sub.trans (hSt P P' _ h) hs.1)
 
-/-- Insertion, one stratum among strata, incrementally: its new result is its least model iterated from its old
-result with its new input added. -/
-theorem stratum_insert_incremental {U : List α} (St : Stratum U) (hSt : MonotoneBelow St) {P P' : List α}
-    (hP' : Sub P' U) (h : Sub P P') : Same (lfp (St P') (lfp (St P) P ++ P')) (lfp (St P') P') :=
-  lfp_between (St P') hP' (sub_append_right _ _)
-    (sub_append (stratum_insert_adds St hSt hP' h) (lfp_spec (St P') P' hP').2.1)
-
 /-- Insertion over strata in order: where every stratum reads below monotonically, an insertion only adds. -/
 theorem stratified_insert_adds {U : List α} :
     ∀ (strata : List (Stratum U)), (∀ St ∈ strata, MonotoneBelow St) → ∀ {P P' : List α}, Sub P' U → Sub P P' →
@@ -189,14 +173,6 @@ theorem stratified_insert_adds {U : List α} :
   | St :: rest, hm, P, P', hP', h =>
     stratified_insert_adds rest (fun S hS => hm S (List.mem_cons_of_mem _ hS)) (lfp_spec (St P') P' hP').2.2.1
       (stratum_insert_adds St (hm St (by simp)) hP' h)
-
-/-- The corrected statement: with negation across strata an insertion does not only add. On Finiteness's example
-(verified iff checked and not falls short), inserting 'falls short' below deletes 'verified' above. -/
-theorem insertion_can_delete_above :
-    ¬ ∀ P D : List Fact, Sub (stratified strata0 P) (stratified strata0 (P ++ D)) := by
-  intro h
-  have h1 := h [Fact.runAt 1 1] [Fact.short 1] (Fact.verified 1) (by decide)
-  exact absurd h1 (by decide)
 
 /-! ## Programs of clauses -/
 
@@ -283,12 +259,6 @@ theorem IsModel.sub_U {B M : List α} (h : IsModel U R B M) (hB : Sub B U) : Sub
 /-- Two least models of the same clauses over the same facts are the same store. -/
 theorem IsModel.same {B M M' : List α} (h : IsModel U R B M) (h' : IsModel U R B M') : Same M M' :=
   ⟨h.least _ h'.base h'.closed, h'.least _ h.base h.closed⟩
-
-/-- A store the same as a least model is a least model. -/
-theorem IsModel.of_same {B M M' : List α} (h : IsModel U R B M) (hs : Same M M') : IsModel U R B M' where
-  base := Sub.trans h.base hs.1
-  closed := fun c hc hU hb => hs.1 _ (h.closed c hc hU (Sub.trans hb hs.2))
-  least := fun Q hBQ hQ => Sub.trans hs.2 (h.least Q hBQ hQ)
 
 /-- A least model over B is one over any base facts the same as B. -/
 theorem IsModel.of_same_base {B B' M : List α} (h : IsModel U R B M) (hs : Same B B') : IsModel U R B' M where

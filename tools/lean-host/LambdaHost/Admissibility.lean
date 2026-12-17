@@ -308,7 +308,6 @@ theorem allLinks_iff_adm (S : Schema) (P : Population) (rs : List Rel) (typesOf 
       exists_false, false_or]
     exact navLinks_iff_adm S P rs typesOf rd c e n
 
-
 /-! ## Corollary 2 (Control-map nonredundancy)
 
 Any separately authored control map that holds every operationally admissible control and only those holds exactly
@@ -477,7 +476,6 @@ example : ranks (childOf [⟨"OrderIsPlacedByCustomer", "Order", "Customer", tru
 example : ranks (childOf [⟨"AIsOfB", "A", "B", true, false⟩, ⟨"BIsOfA", "B", "A", true, false⟩,
     ⟨"CIsOfA", "C", "A", true, false⟩]) 3 0 ["A", "B", "C"] = [("A", 0, true), ("B", 0, true), ("C", 0, true)] := by
   decide
-
 
 /-! ## Proposition 2 (Single transition)
 
@@ -668,23 +666,6 @@ theorem machine_perm (S : Schema) (s0 : Status) (E E' : List Event) (hp : E.Perm
     strict_perm_eq _ _ (strict_sortByTime E hn) (strict_sortByTime E' hn')
       (((perm_sortByTime E).trans hp).trans (perm_sortByTime E').symm)
   simp [machine, he]
-
-theorem sortByTime_strict (l : List Event) (h : Strict l) : sortByTime l = l :=
-  have hn : (l.map Event.time).Nodup := by
-    unfold Strict at h
-    induction l with
-    | nil => simp
-    | cons x xs ih =>
-      rw [List.pairwise_cons] at h
-      simp only [List.map_cons, List.nodup_cons, List.mem_map]
-      exact ⟨fun ⟨y, hy, e⟩ => by have := h.1 y hy; omega, ih h.2⟩
-  strict_perm_eq _ _ (strict_sortByTime l hn) h (perm_sortByTime l)
-
-/-- Where the events arrived in the order they occurred, no two at one time, replay is the live state; with ties,
-machine_eq_live_ordered. -/
-theorem machine_eq_live (S : Schema) (s0 : Status) (E : List Event) (h : Strict E) :
-    machine S s0 E = live S s0 E := by
-  simp [machine, sortByTime_strict E h, live_eq_foldl]
 
 /-- Where they arrived out of order, replay still says what their occurrence order makes of them: the live state of
 the same events arriving in time order. -/

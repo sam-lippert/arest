@@ -177,23 +177,6 @@ def stages {U : List α} : List (Stratum U) → List α → List (List α)
   | [], _ => []
   | St :: rest, P => lfp (St P) P :: stages rest (lfp (St P) P)
 
-theorem stratified_sub_U {U : List α} (strata : List (Stratum U)) (P : List α) (hP : Sub P U) :
-    Sub (stratified strata P) U := by
-  induction strata generalizing P with
-  | nil => exact hP
-  | cons St rest ih => exact ih _ ((lfp_spec (St P) P hP).2.2.1)
-
-/-- Lemma 1 for strata in order: from a population inside the candidates, the stratified derivation ends inside the
-candidates within (number of strata) * |U| steps, it holds P, and each stratum's result is a fixed point of that
-stratum's operator (for the state below it, frozen) that lies below every closed set above that state: the
-stratified least model. -/
-theorem stratified_spec {U : List α} (St : Stratum U) (rest : List (Stratum U)) (P : List α) (hP : Sub P U) :
-    let R := lfp (St P) P
-    Fixed (St P) R ∧ Sub P R ∧ (∀ Q, Sub P Q → Fixed (St P) Q → Sub R Q) ∧
-      Sub (stratified (St :: rest) P) U ∧ stratified (St :: rest) P = stratified rest R := by
-  have h := lfp_spec (St P) P hP
-  exact ⟨h.1, h.2.1, h.2.2.2, stratified_sub_U _ P hP, rfl⟩
-
 theorem P_sub_stratified {U : List α} (strata : List (Stratum U)) (P : List α) (hP : Sub P U) :
     Sub P (stratified strata P) := by
   induction strata generalizing P with
@@ -222,83 +205,9 @@ def ofRule (U : List α) (r : List α → List α) (hm : ∀ s t, Sub s t → Su
 
 /-! ## Theorem 1 (State-transfer semantics), over Lemma 1 -/
 
-/-- A constraint: the bindings that offend it in a population, and whether it is alethic (it rejects the commit) or
-deontic (it warns and commits). -/
-structure Constraint (α β : Type) where
-  offends : List α → List β
-  alethic : Bool
-
-/-- What a schema gives the command: its candidates, its strata, its constraints. -/
-structure Schema (α β : Type) [DecidableEq α] where
-  U : List α
-  strata : List (Stratum U)
-  constraints : List (Constraint α β)
-
 variable {β : Type}
 
-/-- The violations of a population: each constraint with the bindings that offend it. -/
-def violations (S : Schema α β) (P : List α) : List (Constraint α β × List β) :=
-  S.constraints.map fun c => (c, c.offends P)
-
-/-- Whether some alethic constraint is offended. -/
-def rejects (S : Schema α β) (P : List α) : Bool :=
-  S.constraints.any fun c => c.alethic && !(c.offends P).isEmpty
-
-/-- create_S: resolve adds the input's facts to the state, derive runs the strata to their fixed points, validate
-takes the violations, and the state is the derived population when no alethic constraint is offended and the state
-as it was otherwise. The output is the derived population and its violations. -/
-def create (S : Schema α β) (I D : List α) : (List α × List (Constraint α β × List β)) × List α :=
-  let P' := D ++ I
-  let P'' := stratified S.strata P'
-  ((P'', violations S P''), if rejects S P'' then D else P'')
-
-/-- Theorem 1: from a state and an input inside the candidates, create's next state is the stratified derivation of
-the resolved population when it offends no alethic constraint, the state unchanged otherwise; the derivation holds
-the resolved facts and stays among the candidates; and a deontic constraint never blocks the commit. -/
-theorem create_spec (S : Schema α β) (I D : List α) (hD : Sub D S.U) (hI : Sub I S.U) :
-    let P'' := stratified S.strata (D ++ I)
-    (create S I D).2 = (if rejects S P'' then D else P'') ∧
-      Sub (D ++ I) P'' ∧ Sub P'' S.U ∧
-      ((∀ c ∈ S.constraints, c.alethic = false) → (create S I D).2 = P'') := by
-  have hP : Sub (D ++ I) S.U := fun x hx => by
-    rcases List.mem_append.mp hx with hx | hx
-    · exact hD x hx
-    · exact hI x hx
-  refine ⟨rfl, P_sub_stratified _ _ hP, stratified_sub_U _ _ hP, ?_⟩
-  intro hdeon
-  have : rejects S (stratified S.strata (D ++ I)) = false := by
-    unfold rejects
-    rw [List.any_eq_false]
-    intro c hc
-    simp [hdeon c hc]
-  simp [create, this]
-
-/-- Rejection leaves the state as it was. -/
-theorem create_rejected (S : Schema α β) (I D : List α) (h : rejects S (stratified S.strata (D ++ I)) = true) :
-    (create S I D).2 = D := by
-  simp [create, h]
-
 /-! ## Rules that map facts, and an example with negation across strata -/
-
-/-- A rule that derives a fact from each fact it maps, kept to the candidates: monotone and bounded by
-construction. -/
-def mapRule (U : List α) (f : α → Option α) (s : List α) : List α :=
-  (s.filterMap f).filter (fun x => decide (x ∈ U))
-
-theorem mapRule_mono (U : List α) (f : α → Option α) :
-    ∀ s t, Sub s t → Sub (mapRule U f s) (mapRule U f t) := by
-  intro s t h x hx
-  simp only [mapRule, List.mem_filter, List.mem_filterMap, decide_eq_true_eq] at hx ⊢
-  obtain ⟨⟨y, hy, hfy⟩, hxU⟩ := hx
-  exact ⟨⟨y, h y hy, hfy⟩, hxU⟩
-
-theorem mapRule_bounded (U : List α) (f : α → Option α) : ∀ s, Sub (mapRule U f s) U := by
-  intro s x hx
-  simp only [mapRule, List.mem_filter, decide_eq_true_eq] at hx
-  exact hx.2
-
-def mapOp (U : List α) (f : α → Option α) : Operator U :=
-  ofRule U (mapRule U f) (mapRule_mono U f) (mapRule_bounded U f)
 
 /-! ## A subset constraint and a derivation rule are one sentence read two ways
 
@@ -346,15 +255,6 @@ theorem lfp_least_satisfying (U : List α) (r : List α → List α) (hm : ∀ s
     Sub (lfp (ofRule U r hm hb) P) Q :=
   (lfp_spec (ofRule U r hm hb) P hP).2.2.2 Q hPQ ((fixed_iff_no_violations U r hm hb Q).mpr hQ)
 
-/-- An equality constraint is the subset constraint both ways: satisfied exactly when the population is closed
-under both directions' rules. -/
-theorem equality_iff_closed_both (U : List α) (r₁ r₂ : List α → List α)
-    (hm₁ : ∀ s t, Sub s t → Sub (r₁ s) (r₁ t)) (hb₁ : ∀ s, Sub (r₁ s) U)
-    (hm₂ : ∀ s t, Sub s t → Sub (r₂ s) (r₂ t)) (hb₂ : ∀ s, Sub (r₂ s) U) (P : List α) :
-    (subsetViolations r₁ P = [] ∧ subsetViolations r₂ P = []) ↔
-      (Fixed (ofRule U r₁ hm₁ hb₁) P ∧ Fixed (ofRule U r₂ hm₂ hb₂) P) := by
-  rw [fixed_iff_no_violations, fixed_iff_no_violations]
-
 /-! ## One sentence, two enforcements
 
 A derivation is an alethic constraint that fills from the source facts where a constraint on an asserted fact type
@@ -363,83 +263,6 @@ by the sentence. A schema's sentences are each a rule over the populations (what
 projected onto the consequent's roles) and a mark of whether the consequent is derived. The derived ones fill, as one
 stratum; the asserted ones check, as alethic constraints. Then every sentence holds in every state create commits,
 whichever its enforcement, and the filling ones never reject. -/
-
-structure Sentence (U : List α) where
-  rule : List α → List α
-  monotone : ∀ s t, Sub s t → Sub (rule s) (rule t)
-  bounded : ∀ s, Sub (rule s) U
-  /-- whether the consequent fact type is derived: then the sentence fills, else it checks -/
-  derived : Bool
-
-/-- What every filling sentence derives from s. -/
-def fillRule (U : List α) (ss : List (Sentence U)) (s : List α) : List α :=
-  (ss.filter (·.derived)).flatMap fun x => x.rule s
-
-theorem fillRule_monotone (U : List α) (ss : List (Sentence U)) :
-    ∀ s t, Sub s t → Sub (fillRule U ss s) (fillRule U ss t) := by
-  intro s t h x hx
-  simp only [fillRule, List.mem_flatMap] at hx ⊢
-  obtain ⟨y, hy, hxy⟩ := hx
-  exact ⟨y, hy, y.monotone s t h x hxy⟩
-
-theorem fillRule_bounded (U : List α) (ss : List (Sentence U)) : ∀ s, Sub (fillRule U ss s) U := by
-  intro s x hx
-  simp only [fillRule, List.mem_flatMap] at hx
-  obtain ⟨y, _, hxy⟩ := hx
-  exact y.bounded s x hxy
-
-/-- The schema a list of sentences gives: the filling ones as one stratum, the checking ones as alethic
-constraints whose violations are the subset constraint's. -/
-def sentenceSchema (U : List α) (ss : List (Sentence U)) : Schema α α where
-  U := U
-  strata := [fun _ => ofRule U (fillRule U ss) (fillRule_monotone U ss) (fillRule_bounded U ss)]
-  constraints := (ss.filter (fun x => !x.derived)).map fun x => ⟨subsetViolations x.rule, true⟩
-
-/-- Every sentence holds in every state create commits, whether it fills or checks. -/
-theorem sentences_hold (U : List α) (ss : List (Sentence U)) (I D : List α) (hD : Sub D U) (hI : Sub I U)
-    (hc : rejects (sentenceSchema U ss) (stratified (sentenceSchema U ss).strata (D ++ I)) = false) :
-    ∀ x ∈ ss, subsetViolations x.rule (create (sentenceSchema U ss) I D).2 = [] := by
-  have hP : Sub (D ++ I) U := fun y hy => by
-    rcases List.mem_append.mp hy with hy | hy
-    · exact hD y hy
-    · exact hI y hy
-  have hstate : (create (sentenceSchema U ss) I D).2 = stratified (sentenceSchema U ss).strata (D ++ I) := by
-    simp [create, hc]
-  intro x hx
-  rw [hstate]
-  cases hd : x.derived with
-  | true =>
-    -- a filling sentence: the stratum's least model is closed under every filling rule, this one among them
-    have hfix := (lfp_spec (ofRule U (fillRule U ss) (fillRule_monotone U ss) (fillRule_bounded U ss))
-      (D ++ I) hP).1
-    simp only [sentenceSchema, stratified]
-    apply List.eq_nil_iff_forall_not_mem.mpr
-    intro y hy
-    simp only [subsetViolations, List.mem_filter, decide_eq_true_eq] at hy
-    apply hy.2
-    apply hfix y
-    apply List.mem_append.mpr
-    right
-    simp only [fillRule, List.mem_flatMap, List.mem_filter]
-    exact ⟨x, ⟨hx, hd⟩, hy.1⟩
-  | false =>
-    -- a checking sentence: create committed, so no alethic constraint is offended, this one among them
-    simp only [rejects, List.any_eq_false] at hc
-    have := hc ⟨subsetViolations x.rule, true⟩ (by
-      simp only [sentenceSchema, List.mem_map, List.mem_filter]
-      exact ⟨x, ⟨hx, by simp [hd]⟩, rfl⟩)
-    simpa using this
-
-/-- A filling sentence never rejects: none of the schema's constraints is a filling sentence's, so whether create
-commits is decided by the checking sentences alone. -/
-theorem fill_never_rejects (U : List α) (ss : List (Sentence U)) (P : List α)
-    (h : ∀ x ∈ ss, x.derived = false → subsetViolations x.rule P = []) :
-    rejects (sentenceSchema U ss) P = false := by
-  simp only [rejects, List.any_eq_false]
-  intro c hc
-  simp only [sentenceSchema, List.mem_map, List.mem_filter] at hc
-  obtain ⟨x, ⟨hx, hd⟩, rfl⟩ := hc
-  simp [h x hx (by simpa using hd)]
 
 /-! ## Corollary 1 (The graph hypotheses are queries)
 
@@ -624,49 +447,5 @@ set_option maxRecDepth 20000 in
 example : acyclicValuesB ["total", "line", "next"] [("total", "line"), ("next", "next")] ["total"] = true := by decide
 set_option maxRecDepth 20000 in
 example : acyclicValuesB ["total", "line", "next"] [("total", "line"), ("next", "next")] ["next"] = false := by decide
-
-section Example
-
-/-- Facts of the example: Suite Run r is at Commit c, Commit c is checked, Commit c falls short, Commit c is
-verified. -/
-inductive Fact where
-  | runAt (r c : Nat)
-  | checked (c : Nat)
-  | short (c : Nat)
-  | verified (c : Nat)
-deriving DecidableEq
-
-open Fact
-
-/-- The candidates for one commit and two suite runs. -/
-def U0 : List Fact := [runAt 1 1, runAt 2 1, checked 1, short 1, verified 1]
-
-/-- Commit1 is checked iff Suite Run1 is at Commit1. -/
-def checkedRule : Fact → Option Fact
-  | runAt _ c => some (checked c)
-  | _ => none
-
-/-- Commit1 is verified iff Commit1 is checked and it is not true that Commit1 falls short: it reads the stratum
-below under negation, which is frozen while this stratum runs. -/
-def verifiedOp (L : List Fact) : Operator U0 :=
-  mapOp U0 fun
-    | checked c => if decide (short c ∈ L) then none else some (verified c)
-    | _ => none
-
-def strata0 : List (Stratum U0) := [fun _ => mapOp U0 checkedRule, verifiedOp]
-
-example : verified 1 ∈ stratified strata0 [runAt 1 1] := by decide
-example : checked 1 ∈ stratified strata0 [runAt 1 1, runAt 2 1] := by decide
-/-- Where the commit falls short, it is checked and not verified. -/
-example : verified 1 ∉ stratified strata0 [runAt 1 1, short 1] := by decide
-example : checked 1 ∈ stratified strata0 [runAt 1 1, short 1] := by decide
-/-- Read as a subset constraint ("if some Suite Run is at some Commit then that Commit is checked"), the checked
-rule is violated by a run at a commit not yet checked, and satisfied once the rule has derived it. -/
-example : subsetViolations (mapRule U0 checkedRule) [runAt 1 1] = [checked 1] := by decide
-example : subsetViolations (mapRule U0 checkedRule) (lfp (mapOp U0 checkedRule) [runAt 1 1]) = [] := by decide
-/-- A commit no run is at is neither checked nor verified. -/
-example : checked 1 ∉ stratified strata0 [] := by decide
-
-end Example
 
 end Finiteness

@@ -14,8 +14,8 @@ describing a schema as a population (describe) are inverse on it.
 
 Proved.
   rho_meta: applying a sequence is applying its head to the sequence and the operand (eq. 1 of the paper).
-  seed_describe: describing the metaschema gives its population; seed_reflect: reading the metaschema off its
-    population gives the metaschema. So the seed is a fixed point of describe ∘ reflect (seed_fixed).
+  seed_reflect: reading the metaschema off its population gives the metaschema, and the seed is a fixed point of
+    describe ∘ reflect (seed_fixed).
   seed_valid: the seed's population satisfies the seed's own uniqueness constraints, evaluated by ρ over the
     constraint objects the seed describes: the metaschema is a model of itself.
   validate_rho: validating any population against any schema's uniqueness constraints by ρ is the direct definition.
@@ -171,9 +171,6 @@ def metaSchema : Schema where
 
 /-- The seed: the metaschema's description of itself. -/
 def seed : List Fact := describe metaSchema
-
-/-- Describing the metaschema gives the seed. -/
-theorem seed_describe : describe metaSchema = seed := rfl
 
 /-- Reading the metaschema off the seed gives the metaschema. -/
 theorem seed_reflect : reflect seed = metaSchema := by decide

@@ -1097,9 +1097,6 @@ end cons
 section fuelfree
 variable {defs : Defs} {reg : Reg}
 
-theorem Steps.of_mono {f x v : V} {k : Nat} {n : Nat} (h : ∀ m, n ≤ m → runO defs reg m f x = some (v, k)) :
-    Steps defs reg f x v k := ⟨n, h n (Nat.le_refl _)⟩
-
 /-- A defined atom is one step more than its definition. -/
 theorem steps_def {name : String} {body : V} (h : defs[name]? = some body) {x v : V} {k : Nat}
     (hb : Steps defs reg body x v k) : Steps defs reg (.s name) x v (1 + k) := by

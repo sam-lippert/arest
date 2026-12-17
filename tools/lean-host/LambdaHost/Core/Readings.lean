@@ -2415,10 +2415,6 @@ theorem mem_posRules {B : List (String × Nat)} {C : List Join.JRule} {r : Join.
 theorem posRules_rulesPos (B : List (String × Nat)) (C : List Join.JRule) : RulesPos B (posRules B C) :=
   fun r hr => (mem_posRules.mp hr).2
 
-theorem posRules_fixed {B : List (String × Nat)} {C : List Join.JRule} (h : Join.DeniedFixed C) :
-    Join.DeniedFixed (posRules B C) := fun r hr l hl hn r' hr' =>
-  h r (mem_posRules.mp hr).1 l hl hn r' (mem_posRules.mp hr').1
-
 /-- The fact types of the rules posRules leaves out: each rule's that derives no value at a position of B of the fact
 type it derives. -/
 def dropHeads (B : List (String × Nat)) (C : List Join.JRule) : List String :=

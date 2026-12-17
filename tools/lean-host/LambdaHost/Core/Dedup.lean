@@ -84,9 +84,6 @@ theorem eP {defs : Defs} {reg : Reg} {name : String} (h : defs[name]? = none) (h
 /-- The numbers a, a+1, ..., a+k-1. -/
 def nums (a k : Nat) : List V := (List.range k).map fun i => V.n ((a + i : Nat) : Int)
 
-theorem nums_succ (a k : Nat) : nums a (k + 1) = nums a k ++ [V.n ((a + k : Nat) : Int)] := by
-  simp [nums, List.range_succ]
-
 theorem int_cmp_le (a b : Int) : (compare a b != .gt) = decide (a ≤ b) := by
   have h1 := @Int.compare_ne_gt a b
   cases h : compare a b <;> simp_all

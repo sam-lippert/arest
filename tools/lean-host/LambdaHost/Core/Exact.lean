@@ -672,8 +672,6 @@ def placedJV (P : List (String × Nat)) (S : CSchema) : V :=
   form "COND" [(Form.comp (.prim "null") (unfitF P)).toV, judgeTV S,
     (listF [listF [.const (.q []), .const F, listF [unfitF P]], .const (.q [.q [], .q []])]).toV]
 
-def placedJVLambda (P : List (String × Nat)) (S : CSchema) : String := vLambda (placedJV P S)
-
 /-- What it answers over a table L and an input I: judgeTSpec where every fact of I fits one of places P, else no
 facts, F and those that fit none, with both checks empty. -/
 def placedJSpec (P : List (String × Nat)) (S : CSchema) (L : Tbl) (I : List Fact) : Obj :=

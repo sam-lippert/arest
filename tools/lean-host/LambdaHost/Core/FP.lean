@@ -472,10 +472,6 @@ theorem col_correctR {rd : String → Form} {X : Obj} {P : List Fact} (hX : Read
     have hk := h r hr
     simp [row, evF_sel, List.getElem?_map, List.getElem?_eq_getElem hk]
 
-theorem col_correct (P : List Fact) (ft : String) (k : Nat) (h : Arity P ft k) :
-    evF (colF ft k) (popObj P) = some (.q (((ofType P ft).filterMap (·[k]?)).map .a)) :=
-  col_correctR (rows_reads P) ft k h
-
 theorem prim_concat2 (xs ys : List Obj) : prim "concat" (.q [.q xs, .q ys]) = some (.q (xs ++ ys)) := by
   have := prim_concat [xs, ys]
   simpa using this

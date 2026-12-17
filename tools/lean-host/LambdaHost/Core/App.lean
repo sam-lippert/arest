@@ -1304,28 +1304,31 @@ def Explanation (S : CSchema) : Prop :=
 as readings, each an elementary fact, and the metamodel runs it as the machine CSDP, which is not stated here; the
 checks closing its steps are stated, decided over the readings and the facts they say (CSDPChecks). The parser parses
 the readings into sentences, each read back from its primary reading as itself, and the schema the sentences give is
-accepted as itself (Proposition 1). Each alethic uniqueness, mandatory and combination sentence and each alethic rule
-bound to its variables or over bare nouns whose two said antecedents chain, said in readings that name fact types, a
-bound rule's antecedents comparing values besides, and constraining a binary one or deriving one, gives the schema the
-constraint or rule it says on the roles its nouns name, or of a frequency the uniqueness or mandatory Core.Readings says
-it implies. The exceptions are a mandatory whose noun and its subtypes play no role of a fact type declared asserted, or
-that is on the role an instance plays in instance-of, a combination whose nouns are not its reading's, and a rule whose
-consequent is not declared derived only, whose join the core's round does not run, that denies a fact type a sentence
-declares derived, or that derives no value at a position a mandatory constraint reads of its fact type. A bound rule
-whose consequent's fact type is declared asserted only gives the schema its test instead, and an equality its converse's
-tests besides, where the core checks them, and a value sentence that lists a value, where its noun's value sentences
-agree, the literal relation it states and a test of each role of an asserted binary fact type its noun plays, and a ring
-sentence of a kind a join tests, said in a binary reading of one noun that names a fact type, its kind's tests of that
-fact type; and the schema holds only the constraints, rules, tests and literal relations the sentences give it, the
-sentences Core.Readings lists as not compiled giving it nothing. A schema is facts, and every well-formed one whose
-rules are stratified is accepted as itself. Definition 2's two families are stated with their violations, the schema's
-uniqueness and mandatory constraints among the counts. Of Lemma 1's hypotheses of the rules, stratification is decided
-as the paper's reachability query decides it, and the others hold by construction (Corollary 1). A change, the procedure
-run again over a running app, is an extension, which admission checks and, admitted, is an accepted schema again
-(Corollary 6). Of AREST's additions, "follows from" and "is consistent with" are Explain's relations over the schema's
-rules read as ground clauses, so its abduction and induction are of the app (Explanation). -/
+accepted as itself (Proposition 1). The census reads with the vocabulary's segmentation, its declared nouns matched
+longest first (Verbalization's Part C), which meets a segmentation's laws, so this holds of the readings as the census
+reads them. Each alethic uniqueness, mandatory and combination sentence and each alethic rule bound to its variables or
+over bare nouns whose two said antecedents chain, said in readings that name fact types, a bound rule's antecedents
+comparing values besides, and constraining a binary one or deriving one, gives the schema the constraint or rule it says
+on the roles its nouns name, or of a frequency the uniqueness or mandatory Core.Readings says it implies. The exceptions
+are a mandatory whose noun and its subtypes play no role of a fact type declared asserted, or that is on the role an
+instance plays in instance-of, a combination whose nouns are not its reading's, and a rule whose consequent is not
+declared derived only, whose join the core's round does not run, that denies a fact type a sentence declares derived, or
+that derives no value at a position a mandatory constraint reads of its fact type. A bound rule whose consequent's fact
+type is declared asserted only gives the schema its test instead, and an equality its converse's tests besides, where
+the core checks them, and a value sentence that lists a value, where its noun's value sentences agree, the literal
+relation it states and a test of each role of an asserted binary fact type its noun plays, and a ring sentence of a kind
+a join tests, said in a binary reading of one noun that names a fact type, its kind's tests of that fact type; and the
+schema holds only the constraints, rules, tests and literal relations the sentences give it, the sentences Core.Readings
+lists as not compiled giving it nothing. A schema is facts, and every well-formed one whose rules are stratified is
+accepted as itself. Definition 2's two families are stated with their violations, the schema's uniqueness and mandatory
+constraints among the counts. Of Lemma 1's hypotheses of the rules, stratification is decided as the paper's
+reachability query decides it, and the others hold by construction (Corollary 1). A change, the procedure run again over
+a running app, is an extension, which admission checks and, admitted, is an accepted schema again (Corollary 6). Of
+AREST's additions, "follows from" and "is consistent with" are Explain's relations over the schema's rules read as
+ground clauses, so its abduction and induction are of the app (Explanation). -/
 def DesignedByCSDP (reg : Reg) : Prop :=
-  (∀ Sg, ReadingsCanonical Sg) ∧ SchemaIsFacts ∧ ConstraintFamilies ∧ HypothesesQueried reg ∧
+  (∀ Sg, ReadingsCanonical Sg) ∧ (∀ V, ReadingsCanonical (Verbalization.vocabulary V)) ∧ SchemaIsFacts ∧
+    ConstraintFamilies ∧ HypothesesQueried reg ∧
     (∀ (Q : List Fact) (S : CSchema), readC? Q = some S → ExtensionClosed reg S ∧ Explanation S) ∧ CSDPChecks reg
 
 /-! ### RMAP: each entity its own cell, and the app's functional fact types rank its entity types -/
@@ -2792,7 +2795,8 @@ theorem explanation (S : CSchema) : Explanation S := fun ha hp U =>
       Explain.learned_follows h⟩, Explain.select_none, fun _ he h0 => Explain.exact_of_cost_zero he h0⟩⟩
 
 theorem designedByCSDP (reg : Reg) : DesignedByCSDP reg :=
-  ⟨readingsCanonical, schemaIsFacts, constraintFamilies, hypothesesQueried reg,
+  ⟨readingsCanonical, fun V => readingsCanonical (Verbalization.vocabulary V), schemaIsFacts, constraintFamilies,
+    hypothesesQueried reg,
     fun _ S _ => ⟨extensionClosed reg S, explanation S⟩, csdpChecks reg⟩
 
 /-! ### RMAP: each entity its own cell, and the app's functional fact types rank its entity types -/

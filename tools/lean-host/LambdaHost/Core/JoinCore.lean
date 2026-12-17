@@ -1,14 +1,14 @@
 import LambdaHost.Core.Derive
 import LambdaHost.Finiteness
 /-
-A RULE'S "AND" IS A JOIN LEG. A FORML 2 rule says its consequent if, or iff, its antecedents: read as a constraint,
-what the antecedents' legs reach together, projected onto the consequent's roles, is among the consequent's facts (if:
-a subset constraint), or is exactly them (iff: an equality constraint); read as a rule, it is what derives the
-consequent (Finiteness, "One sentence, two enforcements"). Each antecedent is a leg over its fact type; a role term
-said again (the same noun and subscript, introduced by "some" and taken up by "that") is a join column; a quoted value
-selects; a denied antecedent ("it is not true that") is a minus; an antecedent whose role terms are each said before
-it is a semi-join, keeping once each assignment some fact of it matches; a comparison between two roles is a test the
-assignment's values pass.
+A RULE'S "AND" IS A JOIN LEG. A FORML 2 rule says its consequent if, or iff, its antecedents: read as a constraint, what
+the antecedents' legs reach together, projected onto the consequent's roles, is among the consequent's facts (if: a
+subset constraint), or is exactly them (iff: an equality constraint); read as a rule, it is what derives the consequent
+(Finiteness.fixed_iff_no_violations). Each antecedent is a leg over its fact type; a role term said again (the same noun
+and subscript, introduced by "some" and taken up by "that") is a join column; a quoted value selects; a denied
+antecedent ("it is not true that") is a minus; an antecedent whose role terms are each said before it is a semi-join,
+keeping once each assignment some fact of it matches; a comparison between two roles is a test the assignment's values
+pass.
 
 JRule is that join: legs of arguments, each a variable or a value, and the consequent's arguments. Its meaning is the
 conjunctive query's: a fact is derived exactly when some assignment of values to the variables makes every leg a fact
@@ -16,12 +16,9 @@ of the population, passes every comparison, and the fact is the consequent's arg
 rule whose legs are said and whose consequent's and comparisons' variables each occur in a leg). Evaluation (derive)
 joins leg by leg, extending partial assignments, which is what a host runs; mem_derive is what it means.
 
-So a rule whose legs are said is monotone in the population (derive_mono), and a rule with a denied leg is monotone
-where the facts of the type it denies stay as they are (derive_mono_denied); the rules of a schema whose legs are said,
-kept among the candidates, are an Operator of Lemma 1 (joinOp): its least model is the derived population, and a population is closed under the rules
-exactly when the subset constraints have no violation (closed_iff_no_violations). The two-leg chain "A r C if A p B and
-B q C" is one such join (chain_derive). Core.Join compiles a parsed rule into a JRule; Core.JoinForm, a JRule into
-forms.
+So a rule is monotone in the population where the facts of each type it denies stay as they are (derive_mono_denied),
+and a rule whose legs are all said is monotone in it outright. The two-leg chain "A r C if A p B and B q C" is one such
+join (chain_derive). Core.Join compiles a parsed rule into a JRule; Core.JoinForm, a JRule into forms.
 -/
 namespace Core
 
@@ -515,13 +512,6 @@ theorem mem_derive {P : List Fact} {r : JRule} (hp : Positive r) (hs : Safe r) (
     obtain ⟨l, hlm, hil⟩ := hs.1 i hi
     exact hb' l hlm i hil
 
-/-- More facts derive no fewer. -/
-theorem derive_mono {P Q : List Fact} {r : JRule} (hp : Positive r) (hs : Safe r) (h : Sub P Q) :
-    Sub (derive P r) (derive Q r) := by
-  intro f hf
-  obtain ⟨σ, hl, hc, rfl⟩ := (mem_derive hp hs f).mp hf
-  exact (mem_derive hp hs _).mpr ⟨σ, fun l hm => h _ (hl l hm), hc, rfl⟩
-
 /-! ### A denied leg over a fact type no rule derives
 
 A denied leg derives fewer facts from more of its fact type, so a rule with one is not monotone in the population. It
@@ -733,54 +723,6 @@ theorem derive_vals {P : List Fact} {r : JRule} {f : Fact} (hf : f ∈ derive P 
   · cases hf
 
 /-! ### The rules of a schema as Lemma 1's operator -/
-
-/-- What the rules derive over P, among the candidates U. -/
-def joinRule (U : List Fact) (rs : List JRule) (P : List Fact) : List Fact :=
-  (rs.flatMap (derive P)).filter fun f => decide (f ∈ U)
-
-/-- Rules that Lemma 1 takes: every leg said, every consequent variable in a leg. -/
-def Ok (rs : List JRule) : Prop := ∀ r ∈ rs, Positive r ∧ Safe r
-
-theorem joinRule_mono (U : List Fact) {rs : List JRule} (hok : Ok rs) :
-    ∀ P Q, Sub P Q → Sub (joinRule U rs P) (joinRule U rs Q) := by
-  intro P Q h f hf
-  simp only [joinRule, List.mem_filter, List.mem_flatMap] at hf ⊢
-  obtain ⟨⟨r, hr, hd⟩, hu⟩ := hf
-  exact ⟨⟨r, hr, derive_mono (hok r hr).1 (hok r hr).2 h f hd⟩, hu⟩
-
-theorem joinRule_bounded (U : List Fact) (rs : List JRule) : ∀ P, Sub (joinRule U rs P) U := by
-  intro P f hf
-  simp only [joinRule, List.mem_filter, decide_eq_true_eq] at hf
-  exact hf.2
-
-/-- The rules as Lemma 1's operator over the candidates. -/
-def joinOp (U : List Fact) (rs : List JRule) (hok : Ok rs) : Operator U :=
-  ofRule U (joinRule U rs) (joinRule_mono U hok) (joinRule_bounded U rs)
-
-/-- The derived population: Lemma 1's least model of the rules above P. -/
-def model (U : List Fact) (rs : List JRule) (hok : Ok rs) (P : List Fact) : List Fact := lfp (joinOp U rs hok) P
-
-/-- A population is closed under the rules exactly when their subset constraints have no violation: the sentence
-read as a rule and read as a constraint. -/
-theorem closed_iff_no_violations (U : List Fact) (rs : List JRule) (hok : Ok rs) (P : List Fact) :
-    Fixed (joinOp U rs hok) P ↔ subsetViolations (joinRule U rs) P = [] :=
-  fixed_iff_no_violations U _ _ _ P
-
-/-- Lemma 1 for the rules: the model holds P, is closed, stays among the candidates, and lies below every closed set
-above P. -/
-theorem model_spec (U : List Fact) (rs : List JRule) (hok : Ok rs) (P : List Fact) (hP : Sub P U) :
-    Fixed (joinOp U rs hok) (model U rs hok P) ∧ Sub P (model U rs hok P) ∧ Sub (model U rs hok P) U ∧
-      ∀ Q, Sub P Q → Fixed (joinOp U rs hok) Q → Sub (model U rs hok P) Q :=
-  lfp_spec _ P hP
-
-/-- An iff's other direction, the equality constraint's: the consequent's facts the legs do not reach. -/
-def eqViolations (P : List Fact) (r : JRule) : List Fact :=
-  (ofType P r.head).filterMap fun v => if (r.head, v) ∈ derive P r then none else some (r.head, v)
-
-theorem eqViolations_nil {P : List Fact} {r : JRule} :
-    eqViolations P r = [] ↔ ∀ v, (r.head, v) ∈ P → (r.head, v) ∈ derive P r := by
-  simp only [eqViolations, List.filterMap_eq_nil_iff, ite_eq_left_iff, reduceCtorEq, imp_false, Classical.not_not]
-  exact ⟨fun h v hv => h v (mem_ofType.mpr hv), fun h v hv => h v (mem_ofType.mp hv)⟩
 
 /-! ### The two-leg chain is a join -/
 

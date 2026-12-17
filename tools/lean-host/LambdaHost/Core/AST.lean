@@ -256,8 +256,6 @@ theorem Den_ext {d₁ d₂ : Defs} {reg : Reg} (h : Extends reg d₁ d₂) {f x 
   obtain ⟨n, hn⟩ := (Den_eq_some d₁ reg).mp hv
   exact (Den_eq_some d₂ reg).mpr ⟨n, toOption_eq_some.mpr (ev_ext h n f x v (toOption_eq_some.mp hn))⟩
 
-theorem extends_refl (reg : Reg) (d : Defs) : Extends reg d d := fun _ => .inl rfl
-
 /-! ## The system (14.3) -/
 
 /-- What DEFS answers at a state D (14.3.3): defs:x = D, for every x the mu applies it to. DEFS reads the state, which

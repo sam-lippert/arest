@@ -21,18 +21,17 @@ the mu's largest number, and theta:dedup answers nothing.
 
 bridge: evF f x = some v gives Den f.toV x.toV = some v.toV, for a form that applies no dedup (Form.usesDedup,
 bridge_pure) and, under DedupSpec, for any form whose run applies dedup only to lists of fewer than 2^63 - 1 members
-(Fits). The pairwise uniqueness check, the mandatory constraints, rule derivation and one write's check apply none
-(compileUC_noDedup, compileMC_noDedup, compileJR_noDedup, incUC_noDedup), so their theorems hold under the mu outright
-(compileUC_mu, incUC_mu). A uniqueness constraint's verdict applies dedup to its fact type's facts and to their keys,
-neither longer than that fact type's facts (verdict_fits, ucv_fits), an external uniqueness's verdict to its join's rows
-and their keys (xucVF_fits), and validation is the verdicts with the mandatory checks and the membership tests' joins,
-which apply none (compileMC_noDedup, compileJR_noDedup), so it applies dedup only to lists shorter than 2^63 - 1
-wherever each fact type a uniqueness constraint spans holds fewer facts than that and each external uniqueness's join
-fewer rows (VerdictsFit, valid_fits). So create by n rounds holds under DedupSpec where VerdictsFit holds of the
-population the rounds derive, a derived fact counted once for each way each round derives it (create_fits, create_mu),
-and create by closing holds where VerdictsFit holds of the closed population (Core.Close: commit_fits, createW_mu); so
-does the verdict over a relation of fewer than 2^63 - 1 facts, each holding every key role (compileUCr_mu). DedupRuns's
-dedupTable meets DedupSpec, and createW_lambda and compileUCr_lambda are createW_mu and compileUCr_mu over it.
+(Fits). The mandatory constraints, rule derivation and one write's check apply none (compileMC_noDedup,
+compileJR_noDedup, incUC_noDedup), so their theorems hold under the mu outright (incUC_mu). A uniqueness constraint's
+verdict applies dedup to its fact type's facts and to their keys, neither longer than that fact type's facts
+(verdict_fits, ucv_fits), an external uniqueness's verdict to its join's rows and their keys (xucVF_fits), and
+validation is the verdicts with the mandatory checks and the membership tests' joins, which apply none
+(compileMC_noDedup, compileJR_noDedup), so it applies dedup only to lists shorter than 2^63 - 1 wherever each fact type
+a uniqueness constraint spans holds fewer facts than that and each external uniqueness's join fewer rows (VerdictsFit,
+valid_fits). So create by closing holds under DedupSpec where VerdictsFit holds of the closed population (Core.Close:
+commit_fits, createW_mu); so does the verdict over a relation of fewer than 2^63 - 1 facts, each holding every key role
+(compileUCr_mu). DedupRuns's dedupTable meets DedupSpec, and createW_lambda and compileUCr_lambda are createW_mu and
+compileUCr_mu over it.
 -/
 
 namespace Core
@@ -526,7 +525,6 @@ theorem Den_cons2 (f g x : V) : Den defs reg (.q #[.s "CONS", f, g]) x =
   simp only [List.mapM_cons, List.mapM_nil]
   cases Den defs reg f x <;> cases Den defs reg g x <;> rfl
 
-
 omit hd in
 theorem Den_sel1 (a b : V) : Den defs reg (.n 1) (.q #[a, b]) = some a := by
   rw [Den_sel]; rfl
@@ -881,9 +879,6 @@ theorem rowsF_noDedup (ft : String) : (rowsF ft).usesDedup = false := rfl
 
 theorem colF_noDedup (ft : String) (k : Nat) : (colF ft k).usesDedup = false := rfl
 
-theorem compileUC_noDedup (ft : String) (ks : List Nat) : (compileUC ft ks).usesDedup = false := by
-  simp [compileUC, pairsF, Form.usesDedup, testF_noDedup, rowsF_noDedup]
-
 theorem compileMC_noDedup (plays : List (String × Nat)) (ft : String) (k : Nat) :
     (compileMC plays ft k).usesDedup = false := by
   have : (catF (plays.map fun (f, p) => colF f p)).usesDedup = false :=
@@ -1137,36 +1132,9 @@ theorem valid_fits (S : CSchema) (P : List Fact) (hR : VerdictsFit S P) : Fits (
   · obtain ⟨x, hmem, rfl⟩ := List.mem_map.mp hx
     exact xucVF_fits P x (hR.2 x hmem)
 
-/-- create applies dedup only in validation, over the population the rounds derive. -/
-theorem create_fits (S : CSchema) (hS : WF S) (n : Nat) (P I : List Fact)
-    (hR : VerdictsFit S (iterSpec S.rules n (P ++ I))) :
-    Fits (createF S n) (.q [popObj P, popObj I]) := by
-  refine ⟨fits_pure _ (by simp [Form.usesDedup, stepF_noDedup]) _, fun u hu => ?_⟩
-  rw [prep_correct S.rules n P I] at hu
-  cases hu
-  refine ⟨⟨trivial, fun w hw => ?_⟩, fun _ => fits_pure _ rfl _, fun _ => fits_pure _ rfl _⟩
-  rw [evF_sel] at hw
-  cases hw
-  exact valid_fits S _ hR
-
 section mu
 variable {defs : Defs} {reg : Reg} (hd : CoreDefs defs)
 include hd
-
-/-- Theorem 1 by n rounds under the mu: lambda's evaluator, running the compiled create, commits exactly the derived
-population when it validates and leaves the population as it was otherwise, wherever theta:dedup answers as the core's
-dedup does and VerdictsFit holds of the derived population. The rounds hold a derived fact once for each way each round
-derives it, a count that multiplies through the joins under a rule that reads what it derives; the app's create closes
-instead (Core.Close: createW_mu). -/
-theorem create_mu (hdd : DedupSpec defs reg) (S : CSchema) (hS : WF S) (n : Nat) (P I : List Fact)
-    (h : PosOn S.mcPos (P ++ I)) (hR : VerdictsFit S (iterSpec S.rules n (P ++ I))) :
-    Den defs reg (createF S n).toV (Obj.q [popObj P, popObj I]).toV = some (createSpec S n P I).toV :=
-  bridge hd (createF S n) (fun _ => hdd) _ _ (create_fits S hS n P I hR) (create_correct S hS n P I h)
-
-/-- The uniqueness constraint under the mu answers exactly its violations. -/
-theorem compileUC_mu (P : List Fact) (ft : String) (ks : List Nat) (ha : ∀ k ∈ ks, Arity P ft k) :
-    Den defs reg (compileUC ft ks).toV (popObj P).toV = some (Obj.q ((ucSpec P ft ks).map pairObj)).toV :=
-  bridge_pure hd _ (compileUC_noDedup ft ks) _ _ (compileUC_correct P ft ks ha)
 
 /-- One write's check under the mu: T exactly when the relation with the fact added satisfies the constraint. -/
 theorem incUC_mu (ks : List Nat) (x : List String) (R : List (List String)) (h : InjOn (key ks) R)
@@ -1185,14 +1153,5 @@ theorem compileUCr_mu (hdd : DedupSpec defs reg) (P : List Fact) (ft : String) (
     (compileUCr_correct P ft ks h)
 
 end mu
-
-/-- coreTable (Core.Tables) meets CoreDefs: the lambda definitions the core's forms name are there as lambda writes
-them, the mu's own primitives and forms are left to the mu, and each definition the core leaves to the mu answers what
-its run over coreTable answers, as the limit keeps every answer a run gives (den_le_Den). So the theorems that need no
-more (compileUC_mu, incUC_mu) are not vacuous. -/
-theorem coreTable_defs : CoreDefs coreTable := by
-  refine ⟨⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
-    ?_, ?_, fun p _ x w h => den_le_Den coreTable _ givenFuel (givenV p) x w h⟩ <;>
-    (simp only [coreTable, Std.HashMap.getElem?_insert, Std.HashMap.getElem?_empty]; rfl)
 
 end Core

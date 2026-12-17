@@ -68,10 +68,10 @@ parses back to its own fact type, any two readings of one fact type are equivale
 sends each to the fact type's primary reading, and a reading's nouns are its fact type's players in the places its
 order gives, so whichever reading said it, a sentence fills the fact type's roles.
 
-Part C gives two segmentations with those properties proved. C1 tells noun words from predicate words by a
-classifier. C2 is the precursor's (GraphDL's toPredicate over nounListToRegex): the vocabulary's declared noun names
-matched longest first on word boundaries, the rest predicate text. Its condition is local and checkable: at each role
-the longest declared noun matching there is that role's noun, and inside predicate text no declared noun matches.
+Part C gives the reader's segmentation with those properties proved, the precursor's (GraphDL's toPredicate over
+nounListToRegex): the vocabulary's declared noun names matched longest first on word boundaries, the rest predicate
+text. Its condition is local and checkable: at each role the longest declared noun matching there is that role's noun,
+and inside predicate text no declared noun matches.
 
 Not covered, and so still the paper's claim alone: the lexer itself (that the lexical condition makes keyword phrases
 tokens); a hyphen-bound adjective on a reading's first role, or on a role that a subset or a clause names; a quantifier
@@ -626,11 +626,6 @@ theorem words_ws (w : Words) : words? (ws w) = some w := by
   induction w with
   | nil => rfl
   | cons x xs ih => simp [ws, words?] at ih ⊢; simp [ih]
-
-theorem lits_map (vs : List String) : lits? (vs.map .lit) = some vs := by
-  induction vs with
-  | nil => rfl
-  | cons v vs ih => simp [lits?, ih]
 
 theorem litsC_litList {vs : List String} (h : vs ≠ []) : litsC? (litList vs) = some vs := by
   induction vs with
@@ -3387,122 +3382,14 @@ theorem verbalize_injective {o o' : Obj} (h : wf S o = true) (h' : wf S o' = tru
 
 end Families
 
-/-! ## Part C: two segmentations
+/-! ## Part C: a segmentation
 
-C1 tells a noun's words from the predicate's by a classifier (a capitalized word, say). C2 is the precursor's: the
-reader splits a reading by the vocabulary's declared noun names, the longest first, on word boundaries, and what lies
-between them is predicate text (GraphDL's toPredicate over nounListToRegex). Its condition is local and checkable: at
-each role the longest declared noun that matches there is that role's noun, and inside predicate text no declared
-noun matches. -/
+The reader's segmentation, the precursor's: a reading is split by the vocabulary's declared noun names, the longest
+first, on word boundaries, and what lies between them is predicate text (GraphDL's toPredicate over nounListToRegex).
+Its condition is local and checkable: at each role the longest declared noun that matches there is that role's noun, and
+inside predicate text no declared noun matches. -/
 
-/-! ### C1: a classifier of noun words -/
-
-section Classifier
-variable (isNoun : String → Bool)
-
-def noun (n : Words) : Bool := !n.isEmpty && n.all isNoun
-def tailText (t : Words) : Bool := t.all (fun x => !isNoun x)
-def text (t : Words) : Bool := !t.isEmpty && tailText isNoun t
-
-def segs : Nat → Words → List (Words × Words) × Words
-  | 0, w => ([], w)
-  | f + 1, w =>
-    let (t, rest) := span (fun x => !isNoun x) w
-    match rest with
-    | [] => ([], t)
-    | y :: ys =>
-      let (n, rest') := span isNoun (y :: ys)
-      let r := segs f rest'
-      ((t, n) :: r.1, r.2)
-
-def parseReadingC (w : Words) : Option Reading :=
-  let (h, rest) := span isNoun w
-  let r := segs isNoun w.length rest
-  some ⟨h, r.1, r.2⟩
-
-def wfReadingC (r : Reading) : Bool :=
-  noun isNoun r.head && r.mids.all (fun m => text isNoun m.1 && noun isNoun m.2) && tailText isNoun r.tail
-
-theorem span_append (p : α → Bool) (xs ys : List α) (hx : ∀ x ∈ xs, p x = true)
-    (hy : ∀ y ys', ys = y :: ys' → p y = false) : span p (xs ++ ys) = (xs, ys) := by
-  induction xs with
-  | nil =>
-    cases ys with
-    | nil => rfl
-    | cons y ys' => simp [span, hy y ys' rfl]
-  | cons x xs ih =>
-    have h1 : p x = true := hx x (by simp)
-    have h2 : ∀ z ∈ xs, p z = true := fun z hz => hx z (by simp [hz])
-    simp [span, h1, ih h2]
-
-theorem all_true_of_noun {n : Words} (h : noun isNoun n = true) : ∀ x ∈ n, isNoun x = true := by
-  simp [noun, List.all_eq_true] at h; exact h.2
-
-theorem ne_nil_of_noun {n : Words} (h : noun isNoun n = true) : n ≠ [] := by
-  simp [noun] at h; intro e; simp [e] at h
-
-theorem not_noun_of_tail {t : Words} (h : tailText isNoun t = true) : ∀ x ∈ t, isNoun x = false := by
-  simp [tailText, List.all_eq_true] at h; exact h
-
-theorem not_noun_of_text {t : Words} (h : text isNoun t = true) : ∀ x ∈ t, isNoun x = false := by
-  simp [text, Bool.and_eq_true] at h; exact not_noun_of_tail isNoun h.2
-
-theorem ne_nil_of_text {t : Words} (h : text isNoun t = true) : t ≠ [] := by
-  simp [text] at h; intro e; simp [e] at h
-
-theorem startsText_rest (ms : List (Words × Words)) (tl : Words)
-    (hm : ms.all (fun m => text isNoun m.1 && noun isNoun m.2) = true) (ht : tailText isNoun tl = true) :
-    ∀ y ys, restOf ms tl = y :: ys → isNoun y = false := by
-  intro y ys e
-  cases ms with
-  | nil => exact not_noun_of_tail isNoun ht y (by simp [restOf] at e; simp [e])
-  | cons m ms' =>
-    obtain ⟨t, n⟩ := m
-    simp only [List.all_cons, Bool.and_eq_true] at hm
-    have htx := hm.1.1
-    cases t with
-    | nil => exact absurd rfl (ne_nil_of_text isNoun htx)
-    | cons t0 ts =>
-      simp only [restOf, List.flatMap_cons, List.cons_append, List.append_assoc, List.cons.injEq] at e
-      rw [← e.1]
-      exact not_noun_of_text isNoun htx t0 (by simp)
-
-theorem segs_rest (ms : List (Words × Words)) (tl : Words) (f : Nat) (hf : ms.length + 1 ≤ f)
-    (hm : ms.all (fun m => text isNoun m.1 && noun isNoun m.2) = true) (ht : tailText isNoun tl = true) :
-    segs isNoun f (restOf ms tl) = (ms, tl) := by
-  induction ms generalizing f with
-  | nil =>
-    obtain ⟨f', rfl⟩ : ∃ f', f = f' + 1 := ⟨f - 1, by simp at hf; omega⟩
-    have hs : span (fun x => !isNoun x) tl = (tl, []) := by
-      have := span_append (fun x => !isNoun x) tl [] (fun x hx => by simp [not_noun_of_tail isNoun ht x hx])
-        (fun _ _ h => by cases h)
-      simpa using this
-    simp [segs, restOf, hs]
-  | cons m ms ih =>
-    obtain ⟨t, n⟩ := m
-    obtain ⟨f', rfl⟩ : ∃ f', f = f' + 1 := ⟨f - 1, by simp at hf; omega⟩
-    simp only [List.all_cons, Bool.and_eq_true] at hm
-    obtain ⟨⟨htx, hn⟩, hms⟩ := hm
-    have hR := startsText_rest isNoun ms tl hms ht
-    cases n with
-    | nil => exact absurd rfl (ne_nil_of_noun isNoun hn)
-    | cons n0 ns =>
-      have hs1 : span (fun x => !isNoun x) (t ++ (n0 :: ns ++ restOf ms tl)) = (t, n0 :: ns ++ restOf ms tl) :=
-        span_append _ _ _ (fun x hx => by simp [not_noun_of_text isNoun htx x hx])
-          (fun y _ h => by
-            simp only [List.cons_append, List.cons.injEq] at h
-            rw [← h.1]; simp [all_true_of_noun isNoun hn n0 (by simp)])
-      have hs2 : span isNoun (n0 :: ns ++ restOf ms tl) = (n0 :: ns, restOf ms tl) :=
-        span_append _ _ _ (fun x hx => all_true_of_noun isNoun hn x hx) hR
-      have hih := ih f' (by simp at hf; omega) hms
-      have e : restOf ((t, n0 :: ns) :: ms) tl = t ++ (n0 :: ns ++ restOf ms tl) := by
-        simp [restOf, List.append_assoc]
-      rw [e]
-      unfold segs
-      rw [hs1]
-      simp only [List.cons_append] at hs2 ⊢
-      simp only [hs2, hih]
-
+/-- What follows a list of roles is at least as long as the list where each role has text. -/
 theorem length_le_restOf (ms : List (Words × Words)) (tl : Words) (hm : ∀ m ∈ ms, m.1 ≠ []) :
     ms.length ≤ (restOf ms tl).length := by
   induction ms with
@@ -3513,47 +3400,7 @@ theorem length_le_restOf (ms : List (Words × Words)) (tl : Words) (hm : ∀ m �
     simp only [restOf, List.flatMap_cons, List.length_append, List.length_cons] at this ⊢
     omega
 
-def classifier : Segmenter where
-  nounSplit := span isNoun
-  textSplit := span fun x => !isNoun x
-  readingOf := parseReadingC isNoun
-  nounOK := noun isNoun
-  pairOK a p := noun isNoun a && tailText isNoun p
-  textOK t r := tailText isNoun t && r.head?.any isNoun
-  readingOK := wfReadingC isNoun
-  pair_split a p h := by
-    simp only [Bool.and_eq_true] at h
-    exact span_append _ _ _ (fun x hx => all_true_of_noun isNoun h.1 x hx)
-      (fun y ys e => by rw [e] at h; exact not_noun_of_tail isNoun h.2 y (by simp))
-  text_split t r h := by
-    simp only [Bool.and_eq_true] at h
-    exact span_append _ _ _ (fun x hx => by simp [not_noun_of_tail isNoun h.1 x hx])
-      (fun y ys e => by subst e; simpa using h.2)
-  pair_text a p h := by
-    simp only [Bool.and_eq_true] at h
-    obtain ⟨x, xs, rfl⟩ : ∃ x xs, a = x :: xs := List.exists_cons_of_ne_nil (ne_nil_of_noun isNoun h.1)
-    simp [span, all_true_of_noun isNoun h.1 x (by simp)]
-  reading_split r h := by
-    obtain ⟨hd, ms, tl⟩ := r
-    simp only [wfReadingC, Bool.and_eq_true] at h
-    obtain ⟨⟨hh, hm⟩, ht⟩ := h
-    have hs : span isNoun (hd ++ restOf ms tl) = (hd, restOf ms tl) :=
-      span_append _ _ _ (fun x hx => all_true_of_noun isNoun hh x hx) (startsText_rest isNoun ms tl hm ht)
-    have hlen : ms.length + 1 ≤ (hd ++ restOf ms tl).length := by
-      have h1 := length_le_restOf ms tl (fun m hm' => by
-        simp only [List.all_eq_true, Bool.and_eq_true] at hm
-        exact ne_nil_of_text isNoun (hm m hm').1)
-      have h2 := pos_of_ne_nil (ne_nil_of_noun isNoun hh)
-      simp only [List.length_append]
-      omega
-    rw [words_eq]
-    simp only [parseReadingC]
-    rw [hs]
-    simp only [segs_rest isNoun ms tl _ hlen hm ht]
-
-end Classifier
-
-/-! ### C2: the precursor's longest-first match of declared nouns -/
+/-! ### The precursor's longest-first match of declared nouns -/
 
 section Vocabulary
 variable (V : List Words)
@@ -3751,7 +3598,6 @@ def vocabulary : Segmenter where
 
 end Vocabulary
 
-
 /-! ## Part D: alternate readings verbalize back to one fact type
 
 A fact type is read in any of its readings ("Person drives Car", "Car is driven by Person"), and every reading must
@@ -3937,7 +3783,6 @@ theorem render_nouns (F : FactType) (R : Template) (hlen : R.texts.length = R.or
   simp [hlen]
 
 end Alternate
-
 
 /-! ### Example: one fact type read two ways, another read one way -/
 

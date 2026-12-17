@@ -7,9 +7,7 @@ registered operation's own cost; the count is the part that holds on every host.
 
 Proved.
   evC_val: counting changes no answer: the value evC gives is the value evF gives.
-  uc_cost: the compiled uniqueness constraint, over a population of |P| facts of which N are of its fact type (each
-    with every spanned position), takes exactly 15 + 10·|P| + 3·N + (3 + 12·k)·N² applications for k spanned
-    positions: linear in the population, quadratic in the constrained fact type.
+
 -/
 namespace Core
 
@@ -319,14 +317,5 @@ theorem pairsTest_cost (rows : Form) (x : Obj) (rs : List (List String)) (R : Na
     simp only [pairObj] at this
     rw [this]
     simp [row, filterMap_atoms]
-
-/-- The compiled uniqueness constraint takes exactly 15 + 10·|P| + 3·N + (3 + 12·k)·N² applications, N the facts of its
-fact type and k its spanned positions, wherever each of those facts has every spanned position. -/
-theorem uc_cost (P : List Fact) (ft : String) (ks : List Nat) (h : ∀ r ∈ ofType P ft, ∀ k ∈ ks, k < r.length) :
-    (evC (compileUC ft ks) (popObj P)).map Prod.snd =
-      some (15 + 10 * P.length + 3 * (ofType P ft).length + (3 + 12 * ks.length) * ((ofType P ft).length ^ 2)) := by
-  rw [compileUC, pairsTest_cost _ _ _ _ ks (rows_cost P ft) h]
-  congr 1
-  omega
 
 end Core

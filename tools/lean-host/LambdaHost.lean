@@ -9,7 +9,6 @@ import LambdaHost.Incremental
 import LambdaHost.Explain
 import LambdaHost.Tenancy
 import LambdaHost.Boundary
-import LambdaHost.Derivability
 import LambdaHost.OpenWorld
 import LambdaHost.OpenWorldEval
 import LambdaHost.Algebra

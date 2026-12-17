@@ -144,11 +144,6 @@ theorem planArgs_bound : ∀ (B : List Nat) (S : List Src) (j : Nat) (as : List 
 theorem planLeg_bound {B : List Nat} {l : Leg} (h : boundIn B l.args = true) : (planLeg B l).2.1 = B := by
   simp only [planLeg, planArgs_bound B (rowSrcs B.length) 0 l.args h]
 
-theorem idxOf?_some_of_mem {B : List Nat} {i : Nat} (h : i ∈ B) : ∃ k, B.idxOf? i = some k := by
-  cases hk : B.idxOf? i with
-  | none => exact absurd h (idxOf?_none hk)
-  | some k => exact ⟨k, rfl⟩
-
 theorem matchArgs_len : ∀ {e : Env} {as : List Arg} {vs : List String}, vs.length ≠ as.length →
     matchArgs e as vs = none
   | _, [], [], h => absurd rfl h
@@ -648,9 +643,6 @@ theorem evF_legTest (B : List Nat) (l : Leg) (r v : List String) (hr : r.length 
     exact srcVal_some (by rw [hr, hv]; exact h1 c hc s hcs)
 
 /-! ### A leg's form -/
-
-/-- The state a leg's form works on: the rows so far, and the population. -/
-def stObj (rows : List (List String)) (P : List Fact) : Obj := .q [.q (rows.map row), popObj P]
 
 /-- The state over any population object: the rows so far, and the object its legs read their facts from. -/
 def stX (rows : List (List String)) (X : Obj) : Obj := .q [.q (rows.map row), X]

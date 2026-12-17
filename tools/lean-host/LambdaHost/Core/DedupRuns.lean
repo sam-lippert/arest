@@ -148,8 +148,6 @@ theorem rv_starts_body : L.«rmap:rv_starts» = lam% S(A("COMP"), A("theta:flatt
     S(A("CONS"), A("rmap:rv_flags"), S(A("COMP"), A("theta:iota"), A("length"))))) := rfl
 def cutEq : V := lam% S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("length"), N(1)), S(A("COMP"), A("length"), N(2))))
 def cutOne : V := lam% S(A("COMP"), S(A("ALPHA"), S(A("CONS"), A("id"))), N(1))
-def cutEnds : V := lam% S(A("COMP"), A("apndr"), S(A("CONS"), S(A("COMP"), S(A("ALPHA"), S(A("COMP"), A("-"),
-  S(A("CONS"), A("id"), K(N(1))))), S(A("COMP"), A("tl"), N(2))), S(A("COMP"), A("length"), N(1))))
 theorem rv_cut_body : L.«rmap:rv_cut» = .q #[.s "COND", cutEq, cutOne, lam% S(A("COMP"), S(A("ALPHA"), A("rmap:rv_run")),
     A("distr"), S(A("CONS"), S(A("COMP"), A("trans"), S(A("CONS"), N(2), S(A("COMP"), A("apndr"), S(A("CONS"),
     S(A("COMP"), S(A("ALPHA"), S(A("COMP"), A("-"), S(A("CONS"), A("id"), K(N(1))))), S(A("COMP"), A("tl"), N(2))),

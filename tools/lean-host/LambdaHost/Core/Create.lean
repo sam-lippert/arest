@@ -37,9 +37,7 @@ Proved.
   xucVF_correct: an external uniqueness's verdict is whether its join's rows offend no uniqueness over their values.
   valid_correct: validity as a form is whether every constraint's violations are empty, each uniqueness constraint
     asked by its verdict.
-  prep_correct: the rounds as a form, over the population and the input joined, beside the population as it was.
-  create_correct: the command as a form commits exactly when the specification's validation passes, with exactly the
-    derived population, and otherwise answers the population as it was.
+
 -/
 namespace Core
 
@@ -82,15 +80,9 @@ def CSchema.mcPos (S : CSchema) : List (String × Nat) :=
 /-- Rules each of which derives pairs where it derives facts of a fact type of B. -/
 def RulesOn (B : List String) (R : List Join.JRule) : Prop := ∀ r ∈ R, r.head ∈ B → r.out.length = 2
 
-theorem rulesOn_append {B B' : List String} {R : List Join.JRule} (h : RulesOn B R) (h' : RulesOn B' R) :
-    RulesOn (B ++ B') R := fun r hr hb => (List.mem_append.mp hb).elim (h r hr) (h' r hr)
-
 /-- Aggregates each well formed (Agg.ARule.WF), each of which derives pairs where it derives facts of a fact type of
 B. -/
 def AggsOn (B : List String) (A : List Agg.ARule) : Prop := ∀ a ∈ A, a.WF ∧ (a.head ∈ B → a.nkey = 1)
-
-theorem aggsOn_append {B B' : List String} {A : List Agg.ARule} (h : AggsOn B A) (h' : AggsOn B' A) :
-    AggsOn (B ++ B') A := fun a ha => ⟨(h a ha).1, fun hb => (List.mem_append.mp hb).elim (h a ha).2 (h' a ha).2⟩
 
 /-- Rules each of which derives a value at each position of B of its consequent. -/
 def RulesPos (B : List (String × Nat)) (R : List Join.JRule) : Prop :=
@@ -141,11 +133,6 @@ def validSpec (S : CSchema) (P : List Fact) : Bool :=
   S.ucs.all (fun u => (ucSpec P u.1 u.2).isEmpty) && S.mcs.all (fun m => (mcSpec P m.1 m.2.1 m.2.2).isEmpty) &&
     (S.tests.all fun q => (Join.derive (withLits S.lits P) q).isEmpty) &&
       S.xucs.all fun x => (ucSpec (Join.derive P x) x.head (xucKs x)).isEmpty
-
-/-- What create answers: the derived population and T, or the population as it was and F. -/
-def createSpec (S : CSchema) (n : Nat) (P I : List Fact) : Obj :=
-  let P'' := iterSpec S.rules n (P ++ I)
-  if validSpec S P'' then .q [popObj P'', T] else .q [popObj P, F]
 
 /-! ## The forms -/
 
@@ -323,18 +310,6 @@ theorem binOn_binary {B : List String} {P : List Fact} (h : BinOn B P) {ft : Str
   simp only [ofType, List.mem_map, List.mem_filter, beq_iff_eq] at hv
   obtain ⟨f, ⟨hf, he⟩, rfl⟩ := hv
   exact h f hf (he ▸ hft)
-
-theorem binOn_arity {B : List String} {P : List Fact} (h : BinOn B P) {ft : String} (hft : ft ∈ B) (k : Nat)
-    (hk : k < 2) : Arity P ft k := by
-  intro r hr
-  rw [binOn_binary h hft r hr]
-  exact hk
-
-theorem binOn_mono {B C : List String} {P : List Fact} (hCB : ∀ x ∈ C, x ∈ B) (h : BinOn B P) : BinOn C P :=
-  fun f hf hc => h f hf (hCB _ hc)
-
-theorem binOn_tail {x : String} {B : List String} {P : List Fact} (h : BinOn (x :: B) P) : BinOn B P :=
-  binOn_mono (fun _ hy => List.mem_cons_of_mem _ hy) h
 
 /-- BinOn, decided. -/
 def binOnB (B : List String) (P : List Fact) : Bool := P.all fun f => !B.contains f.1 || f.2.length == 2
@@ -514,39 +489,5 @@ theorem valid_correct (S : CSchema) (P : List Fact) (h : PosOn S.mcPos P) :
   rw [e1, e2, e3, e4] at ha
   rw [ha, validSpec]
   simp [List.all_append, List.all_map, Function.comp_def, Bool.and_assoc]
-
-/-- What create's commit is given: the population the rounds derive from the population and the input, and the
-population as it was. -/
-theorem prep_correct (R : List Join.JRule) (n : Nat) (P I : List Fact) :
-    evF (.pair (.comp (.iter n (stepF R)) (.comp (.prim "concat") (.pair (.sel 1) (.sel 2)))) (.sel 1))
-      (.q [popObj P, popObj I]) = some (.q [popObj (iterSpec R n (P ++ I)), popObj P]) := by
-  rw [evF_pair, evF_comp, evF_comp, evF_pair]
-  simp only [evF_sel, Nat.sub_self, List.getElem?_cons_zero, Option.bind_some]
-  have h1 : ([popObj P, popObj I])[1]? = some (popObj I) := rfl
-  rw [h1, Option.bind_some, Option.bind_some, popObj, popObj, evF_prim, prim_concat2, ← List.map_append,
-    ← popObj]
-  simp only [Option.bind_some]
-  rw [iter_correct R n (P ++ I)]
-  simp
-
-/-- Theorem 1 over the core's forms: create commits exactly the derived population when it validates, and otherwise
-leaves the population as it was. -/
-theorem create_correct (S : CSchema) (hS : WF S) (n : Nat) (P I : List Fact) (h : PosOn S.mcPos (P ++ I)) :
-    evF (createF S n) (.q [popObj P, popObj I]) = some (createSpec S n P I) := by
-  have hP'' := iter_posOn S.rules hS.1 n (P ++ I) h
-  rw [createF, evF_comp, prep_correct S.rules n P I, Option.bind_some, createSpec]
-  by_cases hv : validSpec S (iterSpec S.rules n (P ++ I)) = true
-  · rw [evF_cond_T]
-    · simp [evF_pair, evF_sel, evF_const, hv]
-    · rw [evF_comp, evF_sel]
-      simp only [Nat.sub_self, List.getElem?_cons_zero, Option.bind_some]
-      rw [valid_correct S _ hP'', hv]
-      rfl
-  · rw [evF_cond_F]
-    · simp [evF_pair, evF_sel, evF_const, hv, popObj]
-    · rw [evF_comp, evF_sel]
-      simp only [Nat.sub_self, List.getElem?_cons_zero, Option.bind_some]
-      rw [valid_correct S _ hP'']
-      simp [hv, tv, F]
 
 end Core

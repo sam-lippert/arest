@@ -390,8 +390,6 @@ def createNV (S : CSchema) : V :=
           (Form.sel 3).toV]]],
     form "CONS" [form "COMP" [closeStrataV (strata S.rules), joinF.toV], (Form.sel 1).toV, (Form.sel 2).toV]]
 
-def createNVLambda (S : CSchema) : String := vLambda (createNV S)
-
 /-- What it answers: the local stratified model and T where the guarded constraints add no violation over it to those
 they have over the stratified model of the loaded facts, else that model, F and the violations each adds. -/
 def createNSpec (S : CSchema) (P' I : List Fact) : Obj :=

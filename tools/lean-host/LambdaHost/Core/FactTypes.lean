@@ -34,9 +34,6 @@ def FactType.arity (ft : FactType) : Nat := ft.players.length
 /-- The fact type a signature declares of a name: its first of that name. -/
 def sigOf (fts : List FactType) (n : String) : Option FactType := fts.find? (·.name == n)
 
-theorem sigOf_name {fts : List FactType} {n : String} {ft : FactType} (h : sigOf fts n = some ft) : ft.name = n := by
-  simpa using List.find?_some h
-
 /-- Every fact of a fact type the signature declares has a value for each of its roles; a fact of a fact type it does
 not declare has as many as it has. -/
 def TypedOn (fts : List FactType) (P : List Fact) : Prop :=

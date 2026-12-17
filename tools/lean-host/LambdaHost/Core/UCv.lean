@@ -1,17 +1,16 @@
 import LambdaHost.Core.Cost
 /-
 A UNIQUENESS CONSTRAINT AS A VERDICT, IN LINEAR APPLICATIONS. compileUC answers every violating pair, and so compares
-every pair: (3 + 12k)N² applications (uc_cost). The verdict asks only whether there is one. Over the facts of the type
+every pair, in applications quadratic in N. The verdict asks only whether there is one. Over the facts of the type
 without repeats, the constraint holds exactly when their keys (the values at the spanned positions) number as many as
 the facts do: a key two facts share is one key fewer. So
 
   compileUCv = eq ∘ [length ∘ dedup ∘ α key, length] ∘ dedup ∘ rows
 
-where dedup is lambda's theta:dedup. compileUCv_correct says it answers T exactly when compileUC answers no pair;
-ucv_cost says it takes 15 + 5|P| + N + (1 + 4k)M applications, M the distinct facts of the type, besides its two dedups
-and its lengths. What a dedup takes is the host's: a host that registers theta:dedup hashes, in time linear in what it
-is given; a host that does not evaluates lambda's own definition (lambda/base), a fold over theta:member up to 64
-elements and a merge sort above that, whose applications count on top of these.
+where dedup is lambda's theta:dedup. compileUCv_correct says it answers T exactly when compileUC answers no pair. What a
+dedup takes is the host's: a host that registers theta:dedup hashes, in time linear in what it is given; a host that
+does not evaluates lambda's own definition (lambda/base), a fold over theta:member up to 64 elements and a merge sort
+above that, whose applications count on top of these.
 
 At any arity. A fact that misses a spanned position cannot offend the constraint, so the verdict at any arity (ucVF)
 first keeps the facts of the type that hold every position it spans (holdF: those longer than the greatest), and is
@@ -233,15 +232,6 @@ theorem rowsVerdict_cost (X : Form) (x : Obj) (rs : List (List String)) (c : Nat
   simp only [evC_prim, prim_dedup, dedupL_rows, Option.map_some, Option.bind_some, evC_comp, evC_pair, evC_alpha, ha,
     prim_length]
   simp only [prim_eq, Option.map_some, List.length_map]
-  congr 1
-  omega
-
-/-- The verdict takes 15 + 5|P| + N + (1 + 4k)M applications, N the facts of its type and M those without repeats,
-besides what its two registered dedups and its lengths take on a host. -/
-theorem ucv_cost (P : List Fact) (ft : String) (ks : List Nat) (h : ∀ r ∈ ofType P ft, ∀ k ∈ ks, k < r.length) :
-    (evC (compileUCv ft ks) (popObj P)).map Prod.snd = some (15 + 5 * P.length + (ofType P ft).length +
-      (1 + 4 * ks.length) * (ddS (ofType P ft)).length) := by
-  rw [compileUCv, rowsVerdict_cost _ _ _ _ ks (rows_cost P ft) h]
   congr 1
   omega
 

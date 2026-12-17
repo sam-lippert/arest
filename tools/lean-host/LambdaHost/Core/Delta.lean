@@ -2327,8 +2327,6 @@ judged by refuseDF from the facts that closing adds. -/
 def createTV (S : CSchema) : V :=
   form "COMP" [(refuseDF S).toV, form "CONS" [closeStrataTV (strata S.rules), (Form.sel 2).toV]]
 
-def createTVLambda (S : CSchema) : String := vLambda (createTV S)
-
 /-- What it answers over a table L and an input I: commitDSpec over the facts the strata's closings from I over L
 add. -/
 def createTSpec (S : CSchema) (L : Tbl) (I : List Fact) : Obj :=
@@ -2368,8 +2366,6 @@ it. -/
 def placedTV (P : List (String × Nat)) (S : CSchema) : V :=
   form "COND" [(Form.comp (.prim "null") (unfitF P)).toV, createTV S,
     (listF [.const (.q []), .const F, listF [unfitF P]]).toV]
-
-def placedTVLambda (P : List (String × Nat)) (S : CSchema) : String := vLambda (placedTV P S)
 
 /-- What it answers over a table L and an input I: createTSpec where every fact of I fits one of places P, else no
 facts, F and those that fit none. -/

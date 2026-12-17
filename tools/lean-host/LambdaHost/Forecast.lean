@@ -43,7 +43,7 @@ forecast is the maximum over the paths to such statuses (forecast_eq_heaviest) a
 (forecast_least_bound).
 
 (Soundness.) A run is a path taken with an actual weight on each transition; where each actual is at most its
-transition's estimate, the run's total is at most the forecast (run_sound; run_cost_sound, run_latency_sound).
+transition's estimate, the run's total is at most the forecast (run_sound).
 
 (Composition.) A path so far plus the forecast where it stands is at most the forecast where it started (through), and a
 run's total is at most what it has spent so far plus the forecast where it stands (run_through). A status whose stay is
@@ -251,11 +251,6 @@ theorem isPath_append {s : σ} {p q : List (Trans σ)} :
   induction p generalizing s with
   | nil => simp [IsPath, endOf]
   | cons t p ih => simp only [List.cons_append, IsPath, endOf, ih, and_assoc]
-
-theorem endOf_append {s : σ} {p q : List (Trans σ)} : endOf s (p ++ q) = endOf (endOf s p) q := by
-  induction p generalizing s with
-  | nil => rfl
-  | cons t p ih => exact ih
 
 theorem total_append {p q : List (Trans σ)} : total w (p ++ q) = total w p + total w q := by
   induction p with
@@ -657,16 +652,6 @@ forecast from s. -/
 theorem run_sound (hc : Closed M) (ha : Acyclic M) {s : σ} {r : Run σ} (hp : IsPath M s (r.map Prod.fst))
     (hw : Within w r) : spent r ≤ forecast M w s :=
   Nat.le_trans (spent_le_total hw) (path_le_forecast hc ha hp)
-
-/-- For cost. -/
-theorem run_cost_sound (hc : Closed M) (ha : Acyclic M) {s : σ} {r : Run σ} (hp : IsPath M s (r.map Prod.fst))
-    (hw : Within Trans.cost r) : spent r ≤ forecast M Trans.cost s :=
-  run_sound hc ha hp hw
-
-/-- For latency. -/
-theorem run_latency_sound (hc : Closed M) (ha : Acyclic M) {s : σ} {r : Run σ} (hp : IsPath M s (r.map Prod.fst))
-    (hw : Within Trans.latency r) : spent r ≤ forecast M Trans.latency s :=
-  run_sound hc ha hp hw
 
 /-! ## Composition -/
 

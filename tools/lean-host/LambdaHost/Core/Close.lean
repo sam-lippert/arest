@@ -1930,9 +1930,6 @@ theorem mem_entered {R : List Join.JRule} {P : List Fact} {x : Fact} :
   · simp [hs]
   · simp [hs, ruleHeads]
 
-theorem entered_length (R : List Join.JRule) (P : List Fact) : (entered R P).length ≤ P.length :=
-  List.length_filter_le _ _
-
 theorem binOn_entered {B : List String} (R : List Join.JRule) {P : List Fact} (h : BinOn B P) :
     BinOn B (entered R P) := fun f hf hb => h f (entered_sub R P f hf) hb
 

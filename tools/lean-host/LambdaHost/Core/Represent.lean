@@ -439,16 +439,6 @@ theorem rate_correct (P : List Fact) (req c : String) (W : List String) (k : Nat
   simp only [Option.bind_some, evF_prim, List.length_map]
   rw [member_nums, Option.bind_some, evF_prim, prim_not, range_contains]
 
-/-- Where no rule derives the request fact type, the requests counted in the stratified model are the population's,
-and where it holds no request twice they are distinct. -/
-theorem rate_notDerived (R : List Join.JRule) (P : List Fact) (req c : String) (W : List String)
-    (h : ∀ r ∈ R, r.head ≠ req) :
-    byCallerIn (stratSpec R P) req c W = byCallerIn P req c W ∧
-      ((ofType P req).Nodup → (byCallerIn (stratSpec R P) req c W).Nodup) := by
-  have he : byCallerIn (stratSpec R P) req c W = byCallerIn P req c W := by
-    simp only [byCallerIn, ofType_stratSpec R P h]
-  exact ⟨he, fun hn => he ▸ hn.filter _⟩
-
 /-- Where no rule or aggregate derives the request fact type, the requests counted in the model are the population's,
 distinct where it holds none twice. -/
 theorem rate_model (S : CSchema) (P : List Fact) (req c : String) (W : List String) (h : ∀ r ∈ S.lv, r.head ≠ req) :
@@ -622,27 +612,6 @@ def admitExt (S Δ : CSchema) (P I : List Fact) : Option CSchema :=
 theorem admit_refuses (S Δ : CSchema) (P I : List Fact) :
     admitExt S Δ P I = none ↔ admitB S Δ P I = false := by
   unfold admitExt; cases admitB S Δ P I <;> simp
-
-/-- A round with more rules over more facts derives more, where of each fact type a rule denies the more facts hold
-no more. -/
-theorem step_rules_mono (R R' : List Join.JRule) (Q Q' : List Fact) (h : Finiteness.Sub Q Q')
-    (hd : Join.DeniedIn R Q Q') : Finiteness.Sub (stepSpec R Q) (stepSpec (R ++ R') Q') := by
-  intro x hx
-  rcases mem_stepSpec.mp hx with hx | ⟨r, hr, hdr⟩
-  · exact mem_stepSpec.mpr (Or.inl (h _ hx))
-  · exact mem_stepSpec.mpr (Or.inr ⟨r, List.mem_append_left _ hr,
-      Join.derive_mono_denied h (fun l hl hn v hv => hd r hr l hl hn v hv) x hdr⟩)
-
-/-- More rules derive more, where no rule of either derives a fact type a rule denies. -/
-theorem iter_rules_mono (R R' : List Join.JRule) (hok : Join.DeniedFixed (R ++ R')) : ∀ (n : Nat) (P : List Fact),
-    Finiteness.Sub (iterSpec R n P) (iterSpec (R ++ R') n P)
-  | 0, _ => fun _ hx => hx
-  | n + 1, P => by
-    show Finiteness.Sub (stepSpec R (iterSpec R n P)) (stepSpec (R ++ R') (iterSpec (R ++ R') n P))
-    refine step_rules_mono R R' _ _ (iter_rules_mono R R' hok n P) ?_
-    intro r hr l hl hn v hv
-    exact sub_iterSpec R P n _ (iterSpec_underived (R ++ R') P
-      (fun r' hr' => hok r (List.mem_append_left _ hr) l hl hn r' hr') n v hv)
 
 /-- More rules close to more, where no rule of either derives a fact type a rule denies: what the extended rules close
 is a set above the population that a round of the fewer rules leaves as it is and that holds, of each fact type they

@@ -17,8 +17,11 @@ lemmas Lean generates are checked for holes but not counted, so the count is wha
                                `not held <name>: <why>`; exits 1 unless every one is held.
                                This is the check a Task's Proof of kind 'lean-theorem' is recorded by.
   lake exe proof-axioms --root <theorem>...  the theorems the named roots rest on, followed through every constant
-                               their statements and proofs use: per module of LambdaHost, how many of its written
-                               theorems a root uses and how many it does not, then each theorem no root uses. A
+                               their statements and proofs use, and through each theorem no term names that the
+                               source of a used declaration of its own module names: a mutual block's theorems call
+                               one another through the recursor, and `simp` applies a lemma proved by `rfl` by
+                               unfolding it, so neither use is in the term. Per module of LambdaHost, how many of its
+                               written theorems a root uses and how many it does not, then each theorem no root uses. A
                                theorem outside every root's closure proves nothing the roots claim; this is the list a
                                consolidation works down. Of those, each that no constant uses at all is listed again
                                as a `top`: the theorems the unused ones hang from, each one a root's statement can take
@@ -83,6 +86,106 @@ def moduleOf (env : Environment) (n : Name) : Name :=
   | some i => env.header.moduleNames[i.toNat]!
   | none => .anonymous
 
+/-- Whether a character is one an identifier is spelled with, its dots included. -/
+def idChar (c : Char) : Bool := c.isAlphanum || c == '_' || c == '\'' || c == '.' || c == '!' || c == '?'
+
+/-- The identifiers a source names, its comments and string literals left out. -/
+def idents (s : String) : Array String := Id.run do
+  let a := s.toList.toArray
+  let mut out : Array String := #[]
+  let mut cur : List Char := []
+  let mut depth := 0
+  let mut line := false
+  let mut str := false
+  let mut i := 0
+  while i < a.size do
+    let c := a[i]!
+    let d := a.getD (i + 1) ' '
+    let mut skip := 1
+    let mut keep := false
+    if line then
+      line := c != '\n'
+    else if depth > 0 then
+      if c == '/' && d == '-' then
+        depth := depth + 1
+        skip := 2
+      else if c == '-' && d == '/' then
+        depth := depth - 1
+        skip := 2
+    else if str then
+      if c == '\\' then
+        skip := 2
+      else if c == '"' then
+        str := false
+    else if c == '-' && d == '-' then
+      line := true
+      skip := 2
+    else if c == '/' && d == '-' then
+      depth := 1
+      skip := 2
+    else if c == '"' then
+      str := true
+    else
+      keep := idChar c
+    if keep then
+      cur := c :: cur
+    else if !cur.isEmpty then
+      out := out.push (String.ofList cur.reverse)
+      cur := []
+    i := i + skip
+  if !cur.isEmpty then out := out.push (String.ofList cur.reverse)
+  return out
+
+/-- A dotted identifier's prefixes at its dots, and the whole: `a.b.c` gives `a`, `a.b` and `a.b.c`. -/
+def dotPrefixes (t : String) : Array String := Id.run do
+  let mut out := #[]
+  let mut cur : List Char := []
+  for c in t.toList do
+    if c == '.' then out := out.push (String.ofList cur.reverse)
+    cur := c :: cur
+  return out.push t
+
+/-- The roots' closure, with each theorem no term names that the source of a used declaration of its own module
+names (read from the module's file under the directory the report runs in), and what that theorem uses in turn, to a
+fixed point: a mutual block's theorems call one another through the recursor, and `simp` applies a lemma proved by
+`rfl` by unfolding it, so neither use is in the term. A name counts by any dotted suffix of it, as `open` and
+`namespace` let a source spell it. -/
+def closureBySource (env : Environment) (roots : List Name) (host theorems : Array Name) : IO NameSet := do
+  let mut found := roots
+  let mut used := closure env found
+  let mut scanned : NameSet := {}
+  let mut files : Std.HashMap Name (Array String) := {}
+  repeat
+    let mut byTok : Std.HashMap String (Array Name) := {}
+    for c in theorems do
+      if !used.contains c then
+        let cs := c.components.map (·.toString)
+        for k in List.range cs.length do
+          let s := String.intercalate "." (cs.drop k)
+          byTok := byTok.insert s ((byTok.getD s #[]).push c)
+    let mut more : Array Name := #[]
+    for n in host do
+      if !used.contains n || scanned.contains n then continue
+      scanned := scanned.insert n
+      let some r := declRangeExt.find? env n | continue
+      let m := moduleOf env n
+      let ls ← match files[m]? with
+        | some ls => pure ls
+        | none => do
+          let p := modToFilePath "." m "lean"
+          let ls ← if (← p.pathExists) then IO.FS.lines p else pure #[]
+          files := files.insert m ls
+          pure ls
+      let text := String.intercalate "\n" (ls.extract (r.range.pos.line - 1) r.range.endPos.line).toList
+      for t in idents text do
+        for s in dotPrefixes t do
+          for c in byTok.getD s #[] do
+            if c != n && moduleOf env c == m && !more.contains c then more := more.push c
+    if more.isEmpty then break
+    found := found ++ more.toList
+    used := closure env found
+  return used
+
 /-- The modules the given modules import, followed through every import in turn, with themselves. -/
 def importClosure (env : Environment) (ms : List Name) : NameSet := Id.run do
   let mut seen : NameSet := {}
@@ -118,12 +221,12 @@ unsafe def main (args : List String) : IO UInt32 := do
     let roots := args.tail.map String.toName
     for r in roots do
       if (env.find? r).isNone then IO.println s!"no such constant {r}"; return 1
-    let used := closure env roots
     let host := env.constants.fold (init := #[]) fun acc n _ => if ofHost env n then acc.push n else acc
     let theorems := host.filter fun n =>
       match env.find? n with
       | some (.thmInfo _) => written env n
       | _ => false
+    let used ← closureBySource env roots host theorems
     let mods := (theorems.map (moduleOf env)).toList.eraseDups.toArray.qsort (·.toString < ·.toString)
     let inside := theorems.filter used.contains
     IO.println s!"roots {roots} use {inside.size} of {theorems.size} theorems"
