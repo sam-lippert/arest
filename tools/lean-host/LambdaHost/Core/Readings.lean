@@ -4873,6 +4873,13 @@ def declsIn (ds : List (BReading × String)) (objs : List Verbalization.Obj) : L
     | .readings r _ d => (ftKeyIn ds r).map (·, d)
     | _ => none
 
+/-- The places a store keeps, over the declared readings named and the declarations: each declared reading's fact
+type with the number of its roles, less a fact type declared derived only, whose facts are computed and never kept;
+each place listed once. -/
+def placesIn (ds : List (BReading × String)) (dk : List (String × Bool)) : List (String × Nat) :=
+  (ds.filterMap fun p => (ftKeyIn ds p.1).bind fun k =>
+    if derivedOnlyIn dk k then none else some (k, p.1.mids.length + 1)).eraseDups
+
 /-- derivedOnly over the declared readings, the alternates and the declarations, each listed once. -/
 def derivedOnlyD (ds : List (BReading × String)) (as : List (BReading × BReading)) (dk : List (String × Bool))
     (c : BReading) : Bool :=

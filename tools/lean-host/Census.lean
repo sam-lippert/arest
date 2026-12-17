@@ -1035,20 +1035,30 @@ def main (args : List String) : IO UInt32 := do
     let testDef (name verb : String) (arg want : Core.Obj) : String :=
       s!"DEF(\"{name}\",\n    S(A(\"COMP\"), A(\"eq\"), S(A(\"CONS\"), S(A(\"COMP\"), A(\"{verb}\"), " ++
         s!"K({arg.lambda})), K({want.lambda}))));\n"
-    -- the local create's test input: one fact of the first rule's first said leg, over an empty store
-    let leg? := (sch.rules.flatMap (·.legs)).find? (!·.neg)
+    -- the places the store keeps, each holding the positions the mandatory constraints read
+    let places := Core.placesIn nm dk
+    let P := Core.fitPlaces sch places
+    IO.println s!"places: {places.length}, of which {places.length - P.length} lack a position a mandatory reads"
+    IO.FS.writeFile (path ++ ".places") ("".intercalate (P.map fun p => s!"{p.1}\t{p.2}\n"))
+    -- the local create's test input: one fact of the first rule's first said leg that fits a place, over an empty
+    -- store; and one of a fact type with no place, refused over an empty store and over one that holds it
+    let leg? := (sch.rules.flatMap (·.legs)).find? fun l => !l.neg && P.contains (l.ft, l.args.length)
     let I : List Core.Fact := match leg? with
       | some l => [(l.ft, (List.range l.args.length).map fun i => s!"v{i}")]
       | none => []
     let F := I.map (·.1)
     -- the table the local create's test reads: the fact types the input's write loads, each empty
     let L : Core.Tbl := (Core.rdU sch F).eraseDups.map fun ft => (ft, [])
+    let U : List Core.Fact := [("no place", ["v0"])]
     IO.FS.writeFile path (s!"DEF(\"app:create\",\n    {Core.createWLambda sch});\n" ++
       testDef "test:app_create_empty" "app:create" x spec ++
-      s!"DEF(\"app:create_local\",\n    {Core.createTVLambda sch});\n" ++
+      s!"DEF(\"app:create_local\",\n    {Core.placedTVLambda P sch});\n" ++
       s!"DEF(\"app:close\",\n    {Core.vLambda (Core.closeStrataV (Core.strata sch.rules))});\n" ++
       s!"DEF(\"app:reads\",\n    {Core.readsLambda sch});\n" ++
-      testDef "test:app_create_local" "app:create_local" (Core.stT L I) (Core.createTSpec sch L I) ++
+      testDef "test:app_create_local" "app:create_local" (Core.stT L I) (Core.placedTSpec P sch L I) ++
+      testDef "test:app_create_unplaced" "app:create_local" (Core.stT [] U) (Core.placedTSpec P sch [] U) ++
+      testDef "test:app_create_held" "app:create_local" (Core.stT [("no place", [["v0"]])] U)
+        (Core.placedTSpec P sch [("no place", [["v0"]])] U) ++
       testDef "test:app_close" "app:close" (Core.popObj I) (Core.popObj (Core.stratSpec sch.rules I)) ++
       testDef "test:app_reads" "app:reads" (Core.popObj I) (Core.atoms (Core.rdU sch F)))
     IO.println (s!"wrote app:create, app:create_local, app:close and app:reads, " ++

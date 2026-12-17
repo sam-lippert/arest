@@ -2219,6 +2219,79 @@ add. -/
 def createTSpec (S : CSchema) (L : Tbl) (I : List Fact) : Obj :=
   commitDSpec S L (closeStrataT (strata S.rules) (tblFacts L) I) I
 
+/-! ### A write's facts fit the places the store keeps
+
+A store keeps a place for each fact type a reading declares asserted, with as many columns as the fact type has roles;
+a fact type declared derived only is computed, never kept. A fact fits a place where its fact type is the place's and
+it has a value for each role. The check runs before closing, so the closing and the constraints read only facts that
+fit, and a place that holds each position the mandatory constraints read (fitPlaces) gives each fact a value there. A
+fact that fits no place is refused even where the table holds it, as it holds what a view derives: no row of it is the
+store's to write. -/
+
+/-- A place: the name of a fact type the store keeps and the number of its roles, as an object. -/
+def placeObj (p : String × Nat) : Obj := .q [.a p.1, .n p.2]
+
+/-- Whether a fact fits one of places P: its fact type's name with as many values as the fact has. -/
+def fitsB (P : List (String × Nat)) (f : Fact) : Bool := decide ((f.1, f.2.length) ∈ P)
+
+/-- The places P each holding every position the schema's mandatory constraints read of its fact type. -/
+def fitPlaces (S : CSchema) (P : List (String × Nat)) : List (String × Nat) :=
+  P.filter fun q => S.mcPos.all fun m => m.1 != q.1 || decide (m.2 < q.2)
+
+/-- A fact to whether it fits none of places P: not∘member∘[[1, length∘tl], P̄]. -/
+def unfitTF (P : List (String × Nat)) : Form :=
+  .comp (.prim "not") (.comp (.prim "member")
+    (.pair (.pair (.sel 1) (.comp (.prim "length") (.prim "tl"))) (.const (.q (P.map placeObj)))))
+
+/-- ⟨table, input⟩ to the input's facts that fit none of places P. -/
+def unfitF (P : List (String × Nat)) : Form := .comp (.filter (unfitTF P)) (.sel 2)
+
+/-- The judged create behind a check of places P: an input whose every fact fits one of them is createTV's, and any
+other answers no facts, F and the facts that fit none, as one list. A fact of a fact type with no place, one declared
+derived only or one no reading declares, or a fact with too few or too many values, is refused before anything reads
+it. -/
+def placedTV (P : List (String × Nat)) (S : CSchema) : V :=
+  form "COND" [(Form.comp (.prim "null") (unfitF P)).toV, createTV S,
+    (listF [.const (.q []), .const F, listF [unfitF P]]).toV]
+
+def placedTVLambda (P : List (String × Nat)) (S : CSchema) : String := vLambda (placedTV P S)
+
+/-- What it answers over a table L and an input I: createTSpec where every fact of I fits one of places P, else no
+facts, F and those that fit none. -/
+def placedTSpec (P : List (String × Nat)) (S : CSchema) (L : Tbl) (I : List Fact) : Obj :=
+  if (I.filter (!fitsB P ·)).isEmpty then createTSpec S L I
+  else .q [popObj [], F, .q [popObj (I.filter (!fitsB P ·))]]
+
+theorem placeObj_beq (a b : String × Nat) : Obj.beq (placeObj a) (placeObj b) = decide (a = b) := by
+  obtain ⟨s, j⟩ := a
+  obtain ⟨t, k⟩ := b
+  by_cases h1 : s = t <;> by_cases h2 : j = k <;> simp [placeObj, Obj.beq, Obj.beq.beqList, h1, h2]
+
+theorem evF_unfitTF (P : List (String × Nat)) (f : Fact) : evF (unfitTF P) f.obj = some (tv (!fitsB P f)) := by
+  have hp : evF (.pair (.sel 1) (.comp (.prim "length") (.prim "tl"))) f.obj = some (placeObj (f.1, f.2.length)) := by
+    simp [evF_pair, evF_comp, evF_sel, evF_prim, Fact.obj, placeObj, prim]
+  rw [unfitTF, evF_comp, evF_comp, evF_pair, hp, evF_const]
+  simp only [Option.bind_some]
+  rw [evF_prim, prim_member, any_beq_emb placeObj placeObj_beq]
+  simp only [Option.bind_some, evF_prim, prim_not, fitsB]
+
+theorem evF_unfitF (P : List (String × Nat)) (L : Tbl) (I : List Fact) :
+    evF (unfitF P) (stT L I) = some (popObj (I.filter (!fitsB P ·))) := by
+  have h2 : evF (.sel 2) (stT L I) = some (popObj I) := by
+    rw [show stT L I = Obj.q [tblObj L, popObj I] from rfl, evF_sel]; rfl
+  rw [unfitF, evF_comp, h2, Option.bind_some, popObj,
+    evF_filter _ _ (fun y hy => by obtain ⟨f, _, rfl⟩ := List.mem_map.mp hy; rw [evF_unfitTF]; rfl),
+    List.filter_map, popObj]
+  congr 2
+  exact congrArg _ (List.filter_congr fun f _ => by simp only [Function.comp_apply, evF_unfitTF, holds_tv])
+
+/-- The places fitPlaces keeps hold each position the mandatory constraints read of their fact type. -/
+theorem fitPlaces_hold (S : CSchema) (P : List (String × Nat)) :
+    ∀ q ∈ fitPlaces S P, ∀ m ∈ S.mcPos, m.1 = q.1 → m.2 < q.2 := by
+  intro q hq m hm he
+  have h := (List.all_eq_true.mp (List.mem_filter.mp hq).2) m hm
+  simpa [he] using h
+
 section mu
 variable {defs : Defs} {reg : Reg} (hd : CoreDefs defs)
 include hd
@@ -2268,6 +2341,33 @@ theorem createT_mu (S : CSchema) (hS : WF S) (hsf : ∀ r ∈ S.rules, Join.said
   simp only [Option.bind_some, Option.pure_def, Option.map_some]
   have hq : V.q #[(stT L A).toV, (popObj I).toV] = (Obj.q [stT L A, popObj I]).toV := by simp [Obj.toV, Obj.toVL]
   rw [hq, bridge_pure hd (refuseDF S) (refuseDF_noDedup S) _ _ (refuseD_correct S L A I hPC)]
+
+/-- Over places P each holding every position the mandatory constraints read of its fact type, and a table holding a
+value at each of those positions and what each rule, its said legs first, derives over it, the mu answers the check
+of places, then the judged create from what the write adds, as placedTSpec says. Nothing is asked of the input: a fact
+that fits a place has a value at each position the mandatory constraints read, and one that fits none is refused. -/
+theorem placedT_mu (S : CSchema) (hS : WF S) (hsf : ∀ r ∈ S.rules, Join.saidFirst r.legs = r.legs) (L : Tbl)
+    (I : List Fact) (hB : ∀ r ∈ S.rules, Sub (Join.derive (tblFacts L) r) (tblFacts L)) (P : List (String × Nat))
+    (hP : ∀ q ∈ P, ∀ m ∈ S.mcPos, m.1 = q.1 → m.2 < q.2) (hL : PosOn S.mcPos (tblFacts L)) :
+    Den defs reg (placedTV P S) (stT L I).toV = some (placedTSpec P S L I).toV := by
+  have hb := hd.base
+  have hc : evF (.comp (.prim "null") (unfitF P)) (stT L I) = some (tv (I.filter (!fitsB P ·)).isEmpty) := by
+    rw [evF_comp, evF_unfitF, popObj, Option.bind_some, evF_prim, prim_null, List.isEmpty_map]
+  rw [placedTV, Den_cond defs reg hb.cond, bridge_pure hd _ rfl _ _ hc]
+  simp only [Option.bind_eq_bind, Option.bind_some, isT_toV, holds_tv, placedTSpec]
+  cases he : (I.filter (!fitsB P ·)).isEmpty
+  · simp only [Bool.false_eq_true, ↓reduceIte]
+    refine bridge_pure hd _ rfl _ _ ?_
+    simp [evF_listF, evF_const, evF_unfitF, popObj]
+  · simp only [↓reduceIte]
+    refine createT_mu hd S hS hsf L I hB (posOn_append hL fun f hf p hp => ?_)
+    have hfit : fitsB P f = true := by
+      cases hc' : fitsB P f
+      · have hm : f ∈ I.filter (!fitsB P ·) := List.mem_filter.mpr ⟨hf, by simp [hc']⟩
+        rw [List.isEmpty_iff.mp he] at hm
+        exact absurd hm List.not_mem_nil
+      · rfl
+    exact hP _ (of_decide_eq_true hfit) _ hp rfl
 
 end mu
 
@@ -2624,18 +2724,26 @@ mandatory constraints read, lambda's evaluator answers the judged create from wh
 input's guard picks has a violation over the table and them that it does not have over the table, else no facts, F and
 each such constraint's added violations, each listed from those facts and the table's rows they reach (newDSpec). The
 table and those facts hold the facts the judged create's closure holds over the table's facts and the input, each
-constraint's added violations have the members that create's do, and the two commit alike. -/
+constraint's added violations have the members that create's do, and the two commit alike. Behind a check of the
+places the store keeps, each holding the positions the mandatory constraints read (fitPlaces), the input need hold
+nothing: the evaluator answers placedTV as placedTSpec says, refusing a fact that fits no place before anything reads
+it, over any table holding a value at each of those positions. -/
 def DeltaWrite (reg : Reg) (S : CSchema) : Prop :=
-  ∀ (L : Tbl) (I : List Fact), (∀ r ∈ S.rules, Sub (Join.derive (tblFacts L) r) (tblFacts L)) →
+  (∀ (L : Tbl) (I : List Fact), (∀ r ∈ S.rules, Sub (Join.derive (tblFacts L) r) (tblFacts L)) →
     PosOn S.mcPos (tblFacts L ++ I) →
     Den dedupTable reg (createTV S) (stT L I).toV = some (createTSpec S L I).toV ∧
     Same (tblFacts L ++ closeStrataT (strata S.rules) (tblFacts L) I) (stratSpec S.rules (tblFacts L ++ I)) ∧
     SameLists (newDSpec S (guardOf S I) (tblFacts L) (closeStrataT (strata S.rules) (tblFacts L) I))
       (newLSpec S (guardOf S I) (stratSpec S.rules (tblFacts L ++ I)) (stratSpec S.rules (tblFacts L))) ∧
-    ((∃ A, createTSpec S L I = .q [popObj A, T]) ↔ ∃ C, createNSpec S (tblFacts L) I = .q [popObj C, T])
+    ((∃ A, createTSpec S L I = .q [popObj A, T]) ↔ ∃ C, createNSpec S (tblFacts L) I = .q [popObj C, T])) ∧
+  ∀ (P : List (String × Nat)) (L : Tbl) (I : List Fact),
+    (∀ r ∈ S.rules, Sub (Join.derive (tblFacts L) r) (tblFacts L)) → PosOn S.mcPos (tblFacts L) →
+    Den dedupTable reg (placedTV (fitPlaces S P) S) (stT L I).toV = some (placedTSpec (fitPlaces S P) S L I).toV
 
 theorem deltaWrite (reg : Reg) (S : CSchema) (hS : WF S) (hsf : ∀ r ∈ S.rules, Join.saidFirst r.legs = r.legs) :
     DeltaWrite reg S :=
-  fun L I hB h => ⟨createT_mu dedupTable_defs.toCoreDefs S hS hsf L I hB h, createT_agrees S hsf L I hB⟩
+  ⟨fun L I hB h => ⟨createT_mu dedupTable_defs.toCoreDefs S hS hsf L I hB h, createT_agrees S hsf L I hB⟩,
+    fun P L I hB hL => placedT_mu dedupTable_defs.toCoreDefs S hS hsf L I hB (fitPlaces S P)
+      (fitPlaces_hold S P) hL⟩
 
 end Core

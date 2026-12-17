@@ -136,8 +136,9 @@ theorem on generated controls (HATEOAS):
     is the local create's verdict where the store validates, and is judged over a store closed under the rules by
     closing only what the rules that read a fact type the write changes derive (JudgedWrite), and a write over a store
     held as a table is judged from what it adds, closing only from the facts it adds and listing each constraint's
-    violations from those facts and the rows they reach, which agrees with the judged create over the table's facts
-    (DeltaWrite); and a change to the facts or to the rules, of rules that deny nothing, is installed incrementally:
+    violations from those facts and the rows they reach, which agrees with the judged create over the table's facts,
+    and behind a check that each fact fits a place the store keeps asks nothing of the input (DeltaWrite); and a
+    change to the facts or to the rules, of rules that deny nothing, is installed incrementally:
     DRed over the closure before it gives exactly the closure after it, and examines only what the change reaches, and
     an insertion costs at most its writes and the ground clauses that read what it writes and adds, its writes alone
     where no rule reads them (IncrementalInstall); with denied legs, a change is installed stratum by stratum: the
@@ -2375,8 +2376,9 @@ population and over its fact type's relation, where one write's check costs the 
 reaches (LocalWrite), and a write is judged by the violations it adds to those its loaded facts have under the rules,
 refused naming them, which is the local create's verdict where the store validates, and is judged over a store closed
 under the rules by closing only what the rules that read a fact type the write changes derive (JudgedWrite), and a write
-over a store held as a table is judged from what it adds, which agrees with the judged create over the table's facts
-(DeltaWrite); and a change to the facts or to the rules, of rules that deny nothing, is installed incrementally: DRed
+over a store held as a table is judged from what it adds, which agrees with the judged create over the table's facts,
+and behind a check that each fact fits a place the store keeps asks nothing of the input (DeltaWrite); and a change
+to the facts or to the rules, of rules that deny nothing, is installed incrementally: DRed
 over the closure before it gives exactly the closure after it, and examines only what the change reaches, and an
 insertion costs at most its writes and the ground clauses that read what it writes and adds, its writes alone where no
 rule reads them (IncrementalInstall); with denied legs, a change is installed stratum by stratum: the strata closed in
