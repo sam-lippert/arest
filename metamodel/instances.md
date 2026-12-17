@@ -147,7 +147,7 @@ Event Type publishes to Stream.
   It is possible that more than one Event Type publishes to the same Stream.
 Event Type can be created by Predicate.
   It is possible that some Event Type can be created by more than one Predicate and that more than one Event Type can be created by the same Predicate.
-  For each combination of Event Type and Predicate, that Event Type can be created by that Predicate at most once.
+  Each Event Type, Predicate combination occurs at most once in the population of Event Type can be created by Predicate.
 
 ### Citing an Authority
 ### One fact type on the supertype: every element that cites an authority is a
@@ -161,7 +161,7 @@ Event Type can be created by Predicate.
 ### reference. A subject that names neither a declared fact type nor a declared
 ### object type is refused with its sentence.
 Function cites Citation.
-  For each combination of Function and Citation, that Function cites that Citation at most once.
+  Each Function, Citation combination occurs at most once in the population of Function cites Citation.
   It is possible that some Function cites more than one Citation.
   It is possible that more than one Function cites the same Citation.
 
@@ -426,7 +426,7 @@ Guard Run is for Guard.
   Each Guard Run is for exactly one Guard.
 Guard Run references Fact.
   It is possible that some Guard Run references more than one Fact and that some Fact is referenced by more than one Guard Run.
-  For each combination of Guard Run and Fact, that Guard Run references that Fact at most once.
+  Each Guard Run, Fact combination occurs at most once in the population of Guard Run references Fact.
 Guard Run has Result.
   Each Guard Run has at most one Result.
 

@@ -594,7 +594,7 @@ Object Type is declared open-world.
        derivation as a note is reasonable there; AREST is what has to
        execute it. -->
 Object Type is independent. +
-  * Object Type is independent if that Object Type objectifies some Fact Type and that Fact Type is implicitly objectified and that Fact Type has some Role and some Constraint spans that Role and that Constraint is of Constraint Type 'UC' and each Role of that Fact Type is spanned by that Constraint.
+  + Object Type is independent if that Object Type objectifies some Fact Type and that Fact Type is implicitly objectified and that Fact Type has some Role and some Constraint spans that Role and that Constraint is of Constraint Type 'UC' and each Role of that Fact Type is spanned by that Constraint.
 Object Type is of schema:Thing.
   Each Object Type is of at most one schema:Thing.
   It is possible that more than one Object Type is of the same schema:Thing.
@@ -1222,13 +1222,13 @@ If some API accepts some Object Type1 as parameter and some Object Type2 is subt
 
 ## Ring Constraints
 
-If Function1 is superseded by Function2, then Function2 is not superseded by Function1.
+If Function1 is superseded by Function2 then it is impossible that Function2 is superseded by Function1.
 <!-- Acyclic is the true property; asymmetry is its consequence at path length two, and implies that no
      Function is superseded by itself and no Object Type is subtype of itself, so neither is said again
      (Halpin and Morgan, section 7.3: omit irreflexive if asymmetric applies). The two roles being disjoint
      (every chain one hop) is the law supersession-resolves. -->
 
-If Object Type1 is subtype of Object Type2, then Object Type2 is not subtype of Object Type1.
+If Object Type1 is subtype of Object Type2 then it is impossible that Object Type2 is subtype of Object Type1.
 <!-- The population of `Object Type is subtype of Object Type` is the DIRECT
      links, one row per NORMA SubtypeFact, so the transitive
      ring that stood here -- "If Object Type1 is subtype of Object Type2 and

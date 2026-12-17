@@ -132,7 +132,7 @@ The two sentences say the same constraint, the first as Halpin and NORMA verbali
 If `xRy` then not `yRx`.
 
 ```forml2
-If Person1 is a parent of Person2 then Person2 is not a parent of Person1.
+If Person1 is a parent of Person2 then it is impossible that Person2 is a parent of Person1.
 ```
 
 ### Antisymmetric (AT)
@@ -150,7 +150,7 @@ Implies irreflexivity is acceptable only for trivially-equal pairs.
 `xRy → yRx`. Declare and let the derivation chain fill in reverse edges if needed.
 
 ```forml2
-Person1 is a sibling of Person2 implies Person2 is a sibling of Person1.
+If Person1 is a sibling of Person2 then Person2 is a sibling of Person1.
 ```
 
 ### Intransitive (IT)
@@ -158,7 +158,7 @@ Person1 is a sibling of Person2 implies Person2 is a sibling of Person1.
 No transitive closure. Used rarely, but exists.
 
 ```forml2
-If Person1 is a parent of Person2 and Person2 is a parent of Person3 then Person1 is not a parent of Person3.
+If Person1 is a parent of Person2 and Person2 is a parent of Person3 then it is impossible that Person1 is a parent of Person3.
 ```
 
 ### Transitive (TR)
@@ -173,10 +173,10 @@ When declared with `iff`, the derivation engine fills in the transitive edges.
 
 ### Acyclic (AC)
 
-No cycles in the relation, of any depth. Compiles to transitive-closure cycle detection via `Func::Platform("tc_cycles")`.
+No cycles in the relation, of any depth.
 
 ```forml2
-No App may cycle back to itself via one or more traversals through extends.
+No App may cycle back to itself via one or more traversals through App extends App.
 ```
 
 ### Value constraint

@@ -242,7 +242,7 @@ Status is reached again in State Machine Definition. *
      negations themselves. -->
 Guard references Fact Type.
   It is possible that some Guard references more than one Fact Type and that for some Fact Type, more than one Guard references that Fact Type.
-  For each combination of Guard and Fact Type, that Guard references that Fact Type at most once.
+  Each Guard, Fact Type combination occurs at most once in the population of Guard references Fact Type.
 Guard guards Transition.
   Each Guard guards at most one Transition.
   It is possible that more than one Guard guards the same Transition.
