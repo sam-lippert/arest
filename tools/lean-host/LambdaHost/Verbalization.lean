@@ -19,7 +19,8 @@ and the proof of that round trip for it:
     one, some) and frequency (at most n, at least n, at least n and at most m), the role's noun said after the adjective
     the role binds, bare, as NORMA verbalizes it ("Each Value Range has at most one lower Bound"), an adjective said
     with its hyphen read bare;
-  - uniqueness over a combination of roles ("Each A, B combination occurs at most once in the population of …");
+  - uniqueness over a combination of roles ("Each A, B combination occurs at most once in the population of …"), and
+    NORMA's wording of it ("In each population of …, each A, B combination occurs at most once"; parse_inEachForm);
   - Halpin and Curland's For-each wording of a uniqueness or mandatory, for roles other than a reading's first: the
     nouns of the roles it spans listed, "and" before the last, then the reading with "that" before each of those nouns
     and a quantifier, or "some", before the other's ("For each Reading, at most one Fact Type has that Reading";
@@ -27,7 +28,8 @@ and the proof of that round trip for it:
   - the eight ring constraints said after a reading ("Job blocks Job is irreflexive"), and an irreflexive or acyclic one
     said of its noun, as Halpin and NORMA verbalize them, another wording of the same constraint ("No Job blocks
     itself", "No Job may cycle back to itself via one or more traversals through Job blocks Job"; parse_itselfForm,
-    parse_cycleForm);
+    parse_cycleForm), and a symmetric, asymmetric, transitive or intransitive one said with subscripts, its
+    antecedents first ("If Job1 blocks Job2 then it is impossible that Job2 blocks Job1"; parse_ifRingForm);
   - a value constraint ("The possible values of Severity are 'error', 'warning', 'info'");
   - exclusion, exclusive-or and inclusive-or over clauses of one subject ("For each X, at most one of the following
     holds: that X …; that X …"), and over the roles one or two For-each nouns play in fact types of any arity, each
@@ -208,6 +210,8 @@ inductive Kw where
   | ifSome
   | someKw
   | thenThat
+  /-- "If" opening a sentence but "If some": a ring constraint's long form, its antecedents first -/
+  | ifOpen
   /-- "if", "and", "it is not true that": a rule's connective, its antecedents' joiner, a denied antecedent -/
   | ifKw
   | andKw
@@ -220,6 +224,10 @@ inductive Kw where
   | comma
   /-- "combination occurs at most once in the population of" -/
   | combination
+  /-- "In each population of", opening NORMA's wording of a uniqueness over a combination of roles, and "combination
+  occurs at most once", ending it -/
+  | inEachPopulationOf
+  | combinationOnce
   | lbrace
   | rbrace
   | mutuallyExclusiveSubtypesOf
@@ -1244,6 +1252,77 @@ def parsePossible (ts : List Tok) : Option Obj := do
   let cs ← p.2.mapM (thatClause S)
   pure (.possible (c0 :: cs))
 
+/-- The tokens before the first subscript, the subscript and what follows it. -/
+def breakSub : List Tok → Option (List Tok × Nat × List Tok)
+  | [] => none
+  | .sub n :: rest => some ([], n, rest)
+  | t :: rest => (breakSub rest).map fun p => (t :: p.1, p.2)
+
+/-- A ring constraint's fact said with subscripts, as its long form says each (`Function1 is superseded by
+Function2`): the noun, the predicate text before the noun is said again, and the two subscripts. -/
+def ringAtom (ts : List Tok) : Option (Words × Words × Nat × Nat) :=
+  match breakSub ts with
+  | some (x, i, rest) =>
+    match rest.getLast? with
+    | some (.sub j) => do
+      let a ← words? x
+      let w ← words? rest.dropLast
+      let pr ← stripPrefix a.reverse w.reverse
+      pure (a, pr.reverse, i, j)
+    | _ => none
+  | none => none
+
+/-- Each of a ring constraint's antecedents said with subscripts. -/
+def ringAtoms : List (List Tok) → Option (List (Words × Words × Nat × Nat))
+  | [] => some []
+  | t :: ts => do let x ← ringAtom t; let xs ← ringAtoms ts; pure (x :: xs)
+
+/-- A consequent said "it is impossible that", and what follows that phrase. -/
+def impOf : List Tok → Bool × List Tok
+  | .kw .impossible :: c => (true, c)
+  | c => (false, c)
+
+/-- The ring constraint a long form's subscripts say: `If A1 R A2 then A2 R A1` symmetric, `If A1 R A2 then it is
+impossible that A2 R A1` asymmetric, `If A1 R A2 and A2 R A3 then A1 R A3` transitive, and `If A1 R A2 and A2 R A3 then
+it is impossible that A1 R A3` intransitive, as Halpin and NORMA verbalize them. -/
+def ringOfPattern : List (Nat × Nat) → Bool → Nat × Nat → Option Ring
+  | [(1, 2)], false, (2, 1) => some .symmetric
+  | [(1, 2)], true, (2, 1) => some .asymmetric
+  | [(1, 2), (2, 3)], false, (1, 3) => some .transitive
+  | [(1, 2), (2, 3)], true, (1, 3) => some .intransitive
+  | _, _, _ => none
+
+/-- After a sentence's opening "If": a ring constraint's long form, its antecedents, "and" between each two, then
+"then" and its consequent, each a fact of one homogeneous binary reading said with subscripts (ringAtom), the ring the
+subscripts say (ringOfPattern). -/
+def parseIfRing (rest : List Tok) : Option Obj :=
+  match breakThen rest with
+  | some (ante, cons) =>
+    let (imp, c) := impOf cons
+    let (a0, as) := splitTok (.kw .andKw) ante
+    match ringAtoms (a0 :: as), ringAtom c with
+    | some xs, some (a, p, i, j) =>
+      if xs.all (fun x => x.1 == a && x.2.1 == p) then
+        (ringOfPattern (xs.map fun x => (x.2.2.1, x.2.2.2)) imp (i, j)).map fun k => .ring k ⟨a, [(p, [], a)], []⟩
+      else none
+    | _, _ => none
+  | none => none
+
+/-- After "In each population of": the reading, a comma, "each", the nouns of the roles a uniqueness spans, a comma
+between each two, and "combination occurs at most once", NORMA's wording of the uniqueness `Each A, B combination occurs
+at most once in the population of` the reading says. -/
+def parseInEach (rest : List Tok) : Option Obj :=
+  match breakAt .comma rest with
+  | some (pre, .word "each" :: post) =>
+    match breakAt .combinationOnce post with
+    | some (names, []) => do
+      let r ← (words? pre).bind (readingB S)
+      let (n0, ns) := splitTok (.kw .comma) names
+      let ns ← allWords (n0 :: ns)
+      pure (.combination ns r)
+    | _ => none
+  | _ => none
+
 /-- The family is chosen by the keywords a sentence opens with, else by its first keyword; after "Each" or "For each",
 an "or" says a disjunctive mandatory, and after "Each" a sentence the quantified family does not read is a mandatory
 said of one role (parseDisjEach). -/
@@ -1262,6 +1341,8 @@ def parseCore : List Tok → Option Obj
   | .kw .possible :: rest => parsePossible S rest
   | .kw .dataTypeOf :: rest => parseDataType rest
   | .kw .no :: rest => parseNo S rest
+  | .kw .ifOpen :: rest => parseIfRing rest
+  | .kw .inEachPopulationOf :: rest => parseInEach S rest
   | .kw .ifSome :: rest =>
     match parseSubset S rest with
     | some o => some o
@@ -1318,11 +1399,16 @@ def thatAt (x : Words) (a : Atom) : Option Nat := (a.r.nouns.zip a.ts).findIdx? 
 def disjRole (each : Bool) (x : Words) (a : Atom) : Option Nat := if each then some 0 else thatAt x a
 
 /-- A For-each sentence's atom: each role said "that" before its noun but one, said with a quantifier or "some", no
-role with a subscript or a value, and the nouns said "that" the sentence's nouns. -/
+role with a subscript or a value, and the nouns said "that" the sentence's nouns, or those and the noun said with the
+quantifier, which an external uniqueness's clause says "that" where its reading's first role is another's (`For each
+Status and Predicate, at most one Transition is from that Status and that Predicate is performed during that
+Transition`). -/
 def spans (ns : List Words) (a : Atom) : Bool :=
+  let free := ((a.r.nouns.zip a.ts).filter fun p => p.2.q != .that).map (·.1)
+  let thats := ((a.r.nouns.zip a.ts).filter fun p => p.2.q == .that).map (·.1)
   (a.ts.filter fun t => t.q != .that).length == 1 &&
     (a.ts.all fun t => t.sub.isNone && t.val.isNone && t.q != .bare) &&
-    (((a.r.nouns.zip a.ts).filter fun p => p.2.q == .that).map (·.1)).isPerm ns
+    (thats.isPerm ns || (thats.filter fun n => !free.contains n).isPerm ns)
 
 /-- A clause of a choice over roles: no role said with a subscript or a value, each said "that" or "some", and the nouns
 said "that" the For-each sentence's nouns. -/
@@ -1382,7 +1468,8 @@ def parse (ts : List Tok) : Option Obj :=
 /-- Whether a sentence opens with a keyword the dispatch reads: a modality, or a family's opening phrase. -/
 def opens : List Tok → Bool
   | .kw .each :: _ | .kw .lbrace :: _ | .kw .possibleValuesOf :: _ | .kw .forEach :: _ | .kw .ifSome :: _
-  | .kw (.deon _) :: _ | .kw .impossible :: _ | .kw .possible :: _ | .kw .dataTypeOf :: _ | .kw .no :: _ => true
+  | .kw (.deon _) :: _ | .kw .impossible :: _ | .kw .possible :: _ | .kw .dataTypeOf :: _ | .kw .no :: _
+  | .kw .ifOpen :: _ | .kw .inEachPopulationOf :: _ => true
   | _ => false
 
 theorem opens_ws (w : Words) (rest : List Tok) (h : opens rest = false) : opens (ws w ++ rest) = false := by
@@ -3056,6 +3143,138 @@ theorem cycleForm_equiv (r : BReading) (hw : wf S (.ring .acyclic r) = true) :
     Equiv (parse S) id (cycleForm r) (verbalize (.ring .acyclic r)) := by
   unfold Equiv
   rw [parse_cycleForm S r hw, parse_verbalize S _ hw]
+
+/-! ### A ring constraint's long form
+
+Halpin and NORMA verbalize a symmetric, asymmetric, transitive or intransitive ring with subscripts telling the two or
+three instances of its noun apart, its antecedents first: `If A1 R A2 then A2 R A1`, `If A1 R A2 then it is impossible
+that A2 R A1`, `If A1 R A2 and A2 R A3 then A1 R A3` and `If A1 R A2 and A2 R A3 then it is impossible that A1 R A3`.
+Said so, a ring whose reading says no "then" parses to the ring its primary wording says (parse_ifRingForm), and the
+two are one sentence (ifRingForm_equiv). -/
+
+/-- A fact of a homogeneous binary reading said with subscripts: the noun and its first subscript, the predicate text,
+the noun again and its second subscript. -/
+def ringToks (a p : Words) (i j : Nat) : List Tok := ws a ++ .sub i :: (ws (p ++ a) ++ [.sub j])
+
+/-- A ring constraint's long form: "If", its antecedents, "and" between each two, "then", "it is impossible that" for
+an asymmetric or intransitive ring, and its consequent. -/
+def ifRingForm (a p : Words) (ante : List (Nat × Nat)) (imp : Bool) (c : Nat × Nat) : List Tok :=
+  .kw .ifOpen :: (sepBy (.kw .andKw) (ante.map fun x => ringToks a p x.1 x.2) ++ .word "then" ::
+    ((if imp then [.kw .impossible] else []) ++ ringToks a p c.1 c.2))
+
+theorem breakSub_ws (a : Words) (i : Nat) (rest : List Tok) :
+    breakSub (ws a ++ .sub i :: rest) = some (ws a, i, rest) := by
+  induction a with
+  | nil => simp [breakSub, ws]
+  | cons x xs ih => simp_all [breakSub, ws]
+
+theorem ringAtom_ringToks (a p : Words) (i j : Nat) : ringAtom (ringToks a p i j) = some (a, p, i, j) := by
+  have hl : (ws (p ++ a) ++ [Tok.sub j]).getLast? = some (.sub j) := by simp
+  have hd : (ws (p ++ a) ++ [Tok.sub j]).dropLast = ws (p ++ a) := by simp
+  simp only [ringAtom, ringToks, breakSub_ws, hl, hd, words_ws]
+  simp [List.reverse_append, stripPrefix_append]
+
+theorem ringAtoms_map (a p : Words) (l : List (Nat × Nat)) :
+    ringAtoms (l.map fun x => ringToks a p x.1 x.2) = some (l.map fun x => (a, p, x.1, x.2)) := by
+  induction l with
+  | nil => rfl
+  | cons x l ih => simp [ringAtoms, ringAtom_ringToks, ih]
+
+theorem impOf_ringToks (a p : Words) (i j : Nat) : impOf (ringToks a p i j) = (false, ringToks a p i j) := by
+  cases a <;> rfl
+
+theorem ringToks_no_kw (a p : Words) (i j : Nat) (k : Kw) : .kw k ∉ ringToks a p i j := by
+  simp [ringToks, ws]
+
+theorem breakThen_word (x rest : List Tok) (hx : ∀ t ∈ x, t ≠ .kw .thenThat ∧ t ≠ .word "then") :
+    breakThen (x ++ .word "then" :: rest) = some (x, rest) := by
+  induction x with
+  | nil => simp [breakThen]
+  | cons t ts ih =>
+    obtain ⟨h1, h2⟩ := hx t List.mem_cons_self
+    simp [breakThen, h1, h2, ih (fun u hu => hx u (List.mem_cons_of_mem _ hu))]
+
+/-- No token of a ring's antecedents is "then", alone or in "then that", where its reading says no "then". -/
+theorem ringAnte_then (a p : Words) (l : List (Nat × Nat)) (ht : "then" ∉ a ++ p) :
+    ∀ t ∈ sepBy (.kw .andKw) (l.map fun x => ringToks a p x.1 x.2), t ≠ .kw .thenThat ∧ t ≠ .word "then" := by
+  intro t h
+  rcases sepBy_mem h with e | ⟨y, hy, hm⟩
+  · subst e; simp
+  · obtain ⟨x, _, rfl⟩ := List.mem_map.mp hy
+    refine ⟨?_, ?_⟩ <;> rintro rfl <;> simp_all [ringToks, ws]
+
+/-- A ring said in its long form parses to the ring its primary wording says. -/
+theorem parse_ifRingForm (a p : Words) (ante : List (Nat × Nat)) (imp : Bool) (c : Nat × Nat) (k : Ring)
+    (hk : ringOfPattern ante imp c = some k) (ht : "then" ∉ a ++ p) (hw : wf S (.ring k (bin a p a)) = true) :
+    parse S (ifRingForm a p ante imp c) = some (.ring k (bin a p a)) := by
+  obtain ⟨x, l, rfl⟩ : ∃ x l, ante = x :: l := by
+    cases ante with
+    | nil => simp [ringOfPattern] at hk
+    | cons x l => exact ⟨x, l, rfl⟩
+  have hb := breakThen_word (sepBy (.kw .andKw) ((x :: l).map fun x => ringToks a p x.1 x.2))
+    ((if imp then [.kw .impossible] else []) ++ ringToks a p c.1 c.2) (ringAnte_then a p (x :: l) ht)
+  have hs := splitTok_sepBy (.kw .andKw) (ringToks a p x.1 x.2) (l.map fun x => ringToks a p x.1 x.2)
+    (by
+      intro y hy
+      simp only [List.mem_cons, List.mem_map] at hy
+      rcases hy with rfl | ⟨z, _, rfl⟩ <;> exact ringToks_no_kw _ _ _ _ _)
+  have hi : impOf ((if imp then [.kw .impossible] else []) ++ ringToks a p c.1 c.2) =
+      (imp, ringToks a p c.1 c.2) := by
+    cases imp
+    · simpa using impOf_ringToks a p c.1 c.2
+    · simp [impOf]
+  have hxs := ringAtoms_map a p (x :: l)
+  simp only [List.map_cons] at hb hs hxs
+  have hraw : parseRaw S (ifRingForm a p (x :: l) imp c) = some (.ring k (bin a p a)) := by
+    simp only [ifRingForm, parseRaw, parseCore, parseIfRing, List.map_cons, hb, hi, hs, hxs, ringAtom_ringToks]
+    simp [hk, bin, Function.comp_def, Prod.eta]
+  simp [parse, hraw, hw]
+
+/-- A ring said in its long form and its primary wording are equivalent: one sentence. -/
+theorem ifRingForm_equiv (a p : Words) (ante : List (Nat × Nat)) (imp : Bool) (c : Nat × Nat) (k : Ring)
+    (hk : ringOfPattern ante imp c = some k) (ht : "then" ∉ a ++ p) (hw : wf S (.ring k (bin a p a)) = true) :
+    Equiv (parse S) id (ifRingForm a p ante imp c) (verbalize (.ring k (bin a p a))) := by
+  unfold Equiv
+  rw [parse_ifRingForm S a p ante imp c k hk ht hw, parse_verbalize S _ hw]
+
+/-! ### NORMA's wording of a uniqueness over a combination of roles
+
+NORMA verbalizes a uniqueness spanning a combination of a fact type's roles `In each population of` its reading,
+`each`, the nouns of those roles and `combination occurs at most once`. Said so, it parses to the uniqueness Halpin's
+wording says (parse_inEachForm), and the two are one sentence (inEachForm_equiv). -/
+
+/-- A uniqueness over a combination of roles said as NORMA verbalizes it. -/
+def inEachForm (ns : List Words) (r : BReading) : List Tok :=
+  .kw .inEachPopulationOf :: (ws r.words ++ .kw .comma :: .word "each" ::
+    (sepBy (.kw .comma) (ns.map ws) ++ [.kw .combinationOnce]))
+
+/-- A uniqueness over a combination of roles said as NORMA verbalizes it parses to the uniqueness Halpin's wording
+says. -/
+theorem parse_inEachForm (ns : List Words) (r : BReading) (hw : wf S (.combination ns r) = true) :
+    parse S (inEachForm ns r) = some (.combination ns r) := by
+  have hw' := hw
+  simp only [wf, Bool.and_eq_true, decide_eq_true_eq] at hw'
+  obtain ⟨⟨hlen, _⟩, hr⟩ := hw'
+  obtain ⟨n0, n1, rest, rfl⟩ := two_le hlen
+  have hb := breakAt_append .comma (ws r.words)
+    (.word "each" :: (sepBy (.kw .comma) ((n0 :: n1 :: rest).map ws) ++ [.kw .combinationOnce])) (ws_no_kw _ _)
+  have hc := breakAt_append .combinationOnce (sepBy (.kw .comma) ((n0 :: n1 :: rest).map ws)) []
+    (kw_not_mem_sepBy_ws .combinationOnce .comma (by decide) _)
+  have hs := splitTok_sepBy (.kw .comma) (ws n0) ((n1 :: rest).map ws)
+    (by simpa using no_kw_chunks .comma (n0 :: n1 :: rest))
+  have ha := allWords_map (n0 :: n1 :: rest)
+  simp only [List.map_cons] at hb hc hs ha
+  have hraw : parseRaw S (inEachForm (n0 :: n1 :: rest) r) = some (.combination (n0 :: n1 :: rest) r) := by
+    simp only [inEachForm, parseRaw, parseCore, parseInEach, List.map_cons, hb, hc, hs, ha, words_ws]
+    simp [readingB_words S r hr]
+  simp [parse, hraw, hw]
+
+/-- A uniqueness over a combination of roles said as NORMA verbalizes it and Halpin's wording are equivalent: one
+sentence. -/
+theorem inEachForm_equiv (ns : List Words) (r : BReading) (hw : wf S (.combination ns r) = true) :
+    Equiv (parse S) id (inEachForm ns r) (verbalize (.combination ns r)) := by
+  unfold Equiv
+  rw [parse_inEachForm S ns r hw, parse_verbalize S _ hw]
 
 /-! ### A bound rule said antecedents first
 

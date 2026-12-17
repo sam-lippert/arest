@@ -127,13 +127,13 @@ def litEnd (acc : List Char) : List Char → List Char × List Char
   | c :: rest => litEnd (c :: acc) rest
 
 /-- A word's rest after the character prev, and what follows it: it ends at a space, an opening parenthesis, a quote or
-a punctuation mark, save a colon between two letters, which stays in the word as lambda's names keep it
-(`schema:Thing`). -/
+a punctuation mark, save a colon or an apostrophe between two letters, which stays in the word, as lambda's names keep a
+colon (`schema:Thing`) and a possessive its apostrophe (`a Customer's Order`). -/
 def wordEnd (prev : Char) : List Char → List Char × List Char
   | [] => ([], [])
   | d :: rest =>
-    let inner := d == ':' && prev.isAlpha && match rest with | e :: _ => e.isAlpha | [] => false
-    if d.isWhitespace || d == '(' || d == '\'' || (punct.contains d && !inner) then ([], d :: rest)
+    let inner := (d == ':' || d == '\'') && prev.isAlpha && match rest with | e :: _ => e.isAlpha | [] => false
+    if d.isWhitespace || d == '(' || ((d == '\'' || punct.contains d) && !inner) then ([], d :: rest)
     else let (v, r) := wordEnd d rest; (d :: v, r)
 
 partial def rawLex : List Char → List Raw
@@ -204,6 +204,8 @@ def phrases : List (List String × Kw) :=
     (["exactly", "one", "of", "the", "following", "holds"], .holds .exactlyOne),
     (["at", "least", "one", "of", "the", "following", "holds"], .holds .atLeastOne),
     (["combination", "occurs", "at", "most", "once", "in", "the", "population", "of"], .combination),
+    (["combination", "occurs", "at", "most", "once"], .combinationOnce),
+    (["in", "each", "population", "of"], .inEachPopulationOf),
     (["are", "mutually", "exclusive", "subtypes", "of"], .mutuallyExclusiveSubtypesOf),
     (["the", "possible", "values", "of"], .possibleValuesOf),
     (["is", "an", "entity", "type"], .isAnEntityType),
@@ -323,6 +325,7 @@ where
         .kw .forSome :: toks st' (rest.drop 1)
       else if l == "that" then .kw .that :: toks { st' with opened := st.possible } rest
       else if l == "some" then (if st.each then .kw (.quant .some) else .kw .someKw) :: toks st' rest
+      else if st.start && l == "if" then .kw .ifOpen :: toks { st' with ruled := true, clause := true } rest
       else if l == "if" then .kw .ifKw :: toks { st' with ruled := true, clause := true } rest
       else if (l == "and" || l == "where") && st.ruled then .kw .andKw :: toks { st' with clause := true } rest
       else if l == "are" && st.values then .kw .are :: toks st' rest
@@ -520,6 +523,8 @@ def shape (ts : List Tok) (marked : Bool) : String :=
     | .kw .possible :: _ => "It is possible"
     | .kw .impossible :: _ => "It is impossible"
     | .kw .no :: _ => "No"
+    | .kw .ifOpen :: _ => "If"
+    | .kw .inEachPopulationOf :: _ => "In each population of"
     | _ => if marked then "marked rule" else "plain"
   let has (p : Tok → Bool) := ts.any p
   let lit := has fun | .lit _ => true | _ => false
@@ -639,7 +644,8 @@ must derive nothing, external uniqueness), named by its kind and the fact types 
 constraint each violation breaks. -/
 def cnames (S : Core.CSchema) : List String :=
   S.ucs.map (fun u => s!"uniqueness of {u.1} over roles {u.2}") ++
-    S.mcs.map (fun m => s!"each {m.2.1} plays some role of {m.1.map (·.1)}") ++
+    S.mcs.map (fun m => s!"mandatory: each object at role {m.2.2} of {m.2.1} plays one of " ++
+      ", ".intercalate (m.1.map fun kj => s!"role {kj.2} of {kj.1}")) ++
       S.tests.map (fun q => s!"{q.head} over {q.legs.map (·.ft)}") ++
         S.xucs.map fun x => s!"external uniqueness {x.head} over {x.legs.map (·.ft)}"
 

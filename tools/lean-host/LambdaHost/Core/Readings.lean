@@ -45,10 +45,11 @@ contribute nothing to the app here:
     `For each B and C, at most one A r that B and s that C`, Halpin and Curland's wording for an external uniqueness
     (`For each Domain and Local Name, at most one Function belongs to that Domain and has that Local Name`), with any of
     those quantifiers, where its reading names no fact type and each predicate after the first opens with "and", is
-    split there into a binary reading of A for each predicate (splitAnd), each naming a fact type, in the reading it is
-    declared in or an alternate whose roles are placed (xucLegs); it joins those fact types on A's role, each row A's
-    object and the value it holds through each (xucJoin), and holds exactly where no two rows that agree on every value
-    differ in their object (xuc_holds);
+    split there into a binary reading of A for each predicate, or of C for a clause `and that C s that A` (`For each
+    Status and Predicate, at most one Transition is from that Status and that Predicate is performed during that
+    Transition`) (splitAnd), each naming a fact type, in the reading it is declared in or an alternate whose roles are
+    placed (xucLegs); it joins those fact types on A's role, each row A's object and the value it holds through each
+    (xucJoin), and holds exactly where no two rows that agree on every value differ in their object (xuc_holds);
   - mandatory: `Each A pred exactly one B`, `… at least one B`, `… some B`, B said as in a uniqueness, and a frequency
     whose least is one or more (`at least n` with n at least two, `at least n and at most m` with n at least one),
     oblige every A, an object that plays a role an asserted binary fact type gives A, declared in one reading or with
@@ -1180,33 +1181,45 @@ def mcOf (objs : List Verbalization.Obj) : Verbalization.Obj → List (List (Str
     | none => []
   | _ => []
 
+/-- An external uniqueness's clauses after its first, from the roles after the first of a reading of the head noun h:
+a role whose text opens with "and" a clause of h, its "and" taken off (`and has that Local Name`), and a role whose
+text is "and" alone, its noun bound to no adjective, before a role of h a clause whose reading's first role is that
+role's noun and its second h (`and that Predicate is performed during that Transition`), each with whether h is its
+reading's first role. -/
+def andClauses (h : Words) : List (Words × Words × Words) → Option (List (BReading × Bool))
+  | [] => some []
+  | (["and"], [], b) :: (s, adj, a) :: ms =>
+    if a == h && s.head? != some "and" then
+      (andClauses h ms).map (((⟨b, [(s, adj, h)], []⟩ : BReading), false) :: ·)
+    else none
+  | ("and" :: v, adj, b) :: ms => (andClauses h ms).map (((⟨h, [(v, adj, b)], []⟩ : BReading), true) :: ·)
+  | _ => none
+
 /-- An external uniqueness's reading split at its "and"s: a reading of a head noun and two predicates or more, the
-first not opening with "and" and each after it opening with "and", as a binary reading of the head noun for each
-predicate, its "and" taken off (Halpin and Curland's `For each B and C, at most one A r that B and s that C`). -/
-def splitAnd (r : BReading) : Option (List BReading) :=
+first not opening with "and", as a binary reading for each clause (andClauses), each with whether the head noun is its
+first role (Halpin and Curland's `For each B and C, at most one A r that B and s that C`). -/
+def splitAnd (r : BReading) : Option (List (BReading × Bool)) :=
   match r.mids, r.tail with
   | m :: ms@(_ :: _), [] =>
     if m.1.head? = some "and" then none
-    else (ms.mapM fun (m' : Words × Words × Words) => match m'.1 with
-      | "and" :: v => some (⟨r.head, [(v, m'.2.1, m'.2.2)], []⟩ : BReading)
-      | _ => none).map (⟨r.head, [m], []⟩ :: ·)
+    else (andClauses r.head ms).map (((⟨r.head, [m], []⟩ : BReading), true) :: ·)
   | _, _ => none
 
 /-- The leg an external uniqueness joins for one of its binary readings, at the i-th variable: the fact type the reading
 names, with the first variable, the head noun's, at the role the reading's first role is, and the i-th at the role its
-second is. -/
-def xucLegOf (o : Option (String × Option (List Nat × List Nat))) (i : Nat) : Option Join.Leg :=
+second is, where the head noun is the reading's first role (lead), and the other way about where it is its second. -/
+def xucLegOf (o : Option (String × Option (List Nat × List Nat))) (lead : Bool) (i : Nat) : Option Join.Leg :=
   match roleAt o 0, roleAt o 1 with
-  | some (k, 0), some (_, 1) => some { ft := k, args := [.var 0, .var i] }
-  | some (k, 1), some (_, 0) => some { ft := k, args := [.var i, .var 0] }
+  | some (k, 0), some (_, 1) => some { ft := k, args := if lead then [.var 0, .var i] else [.var i, .var 0] }
+  | some (k, 1), some (_, 0) => some { ft := k, args := if lead then [.var i, .var 0] else [.var 0, .var i] }
   | _, _ => none
 
 /-- The legs of an external uniqueness's binary readings, from the i-th variable on, where each names a fact type
 (res, the reading's resolution). -/
 def xucLegs (res : BReading → Option (String × Option (List Nat × List Nat))) :
-    List BReading → Nat → Option (List Join.Leg)
+    List (BReading × Bool) → Nat → Option (List Join.Leg)
   | [], _ => some []
-  | b :: bs, i => (xucLegOf (res b) i).bind fun l => (xucLegs res bs (i + 1)).map (l :: ·)
+  | b :: bs, i => (xucLegOf (res b.1) b.2 i).bind fun l => (xucLegs res bs (i + 1)).map (l :: ·)
 
 /-- An external uniqueness's join: each row the head noun's object and the value it holds through each leg, in the
 legs' order, named by the sentence's reading. -/
@@ -3899,15 +3912,15 @@ theorem schemaOf_lv_strat (objs : List Verbalization.Obj) : stratB (schemaOf obj
   keepAggs_strat _ (rulesOf_strat _ _ _ _)
 
 /-- A leg of an external uniqueness is said, and holds the head noun's variable and its own. -/
-theorem xucLegOf_some {o : Option (String × Option (List Nat × List Nat))} {i : Nat} {l : Join.Leg}
-    (h : xucLegOf o i = some l) : l.neg = false ∧ 0 ∈ Join.vars l.args ∧ i ∈ Join.vars l.args := by
+theorem xucLegOf_some {o : Option (String × Option (List Nat × List Nat))} {lead : Bool} {i : Nat} {l : Join.Leg}
+    (h : xucLegOf o lead i = some l) : l.neg = false ∧ 0 ∈ Join.vars l.args ∧ i ∈ Join.vars l.args := by
   unfold xucLegOf at h
-  split at h <;> (try cases h) <;> simp [Join.vars]
+  split at h <;> (try cases h) <;> cases lead <;> simp [Join.vars]
 
 /-- An external uniqueness has a leg for each of its binary readings, each said and holding the head noun's variable,
 and each of its variables from the i-th on is held by a leg. -/
 theorem xucLegs_some {res : BReading → Option (String × Option (List Nat × List Nat))} :
-    ∀ {bs : List BReading} {i : Nat} {ls : List Join.Leg}, xucLegs res bs i = some ls →
+    ∀ {bs : List (BReading × Bool)} {i : Nat} {ls : List Join.Leg}, xucLegs res bs i = some ls →
       ls.length = bs.length ∧ (∀ l ∈ ls, l.neg = false ∧ 0 ∈ Join.vars l.args) ∧
         ∀ k, i ≤ k → k < i + bs.length → ∃ l ∈ ls, k ∈ Join.vars l.args
   | [], i, ls, h => by
@@ -3931,7 +3944,7 @@ theorem xucLegs_some {res : BReading → Option (String × Option (List Nat × L
         exact ⟨l', List.mem_cons_of_mem _ hl', hk'⟩
 
 /-- A reading split at its "and"s gives one binary reading or more. -/
-theorem splitAnd_ne {r : BReading} {bs : List BReading} (h : splitAnd r = some bs) : bs ≠ [] := by
+theorem splitAnd_ne {r : BReading} {bs : List (BReading × Bool)} (h : splitAnd r = some bs) : bs ≠ [] := by
   unfold splitAnd at h
   split at h
   · split at h

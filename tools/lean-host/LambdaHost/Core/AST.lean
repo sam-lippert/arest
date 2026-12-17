@@ -946,7 +946,10 @@ theorem Runs.dedupDefs {S : CSchema} {fts : List FactType} {l : List V} (hl : Ru
      simp only [coreTable, Std.HashMap.getElem?_insert, Std.HashMap.getElem?_empty]; rfl)
 
 theorem Runs.cellDefs {S : CSchema} {fts : List FactType} {l : List V} (hl : Runs S fts l) : CellDefs (defsOf l) :=
-  ⟨hl.dedupDefs.toCoreDefs, hl.dedupDefs.atom, by rw [defsOf_get, hl.named], by rw [defsOf_get, hl.fetchc],
+  ⟨⟨hl.dedupDefs.toBaseDefs, fun x v h => Den_ext hl.ext (dedupTable_core.keyedD x v h),
+    fun x v h => Den_ext hl.ext (dedupTable_core.atKeyD x v h),
+    fun x v h => Den_ext hl.ext (dedupTable_core.hasKeyD x v h)⟩,
+    hl.dedupDefs.atom, by rw [defsOf_get, hl.named], by rw [defsOf_get, hl.fetchc],
     by rw [defsOf_get, hl.popc], by rw [defsOf_get, hl.storec], by rw [defsOf_get, hl.typedFact],
     by rw [defsOf_get, hl.typedAll]⟩
 

@@ -9,7 +9,8 @@ Writes lambda tests holding each host to evF on the core's compiled forms, over 
 types p and q drawn from a small candidate set: each compiled uniqueness constraint, its verdict over the population and
 over its fact type's relation, the check of one write (a fact new to the relation, and one already in it, each over a
 relation that satisfies the constraint, as incUC_correct asks), each mandatory constraint, each join rule (two said
-legs; three legs, the last denied; a leg that selects a value; a leg and two comparisons), the create command of a
+legs; three legs, the last denied; a leg that selects a value; a leg and two comparisons; and the first three over
+populations past keyedMin facts, whose legs look their facts up by key, core_keyed), the create command of a
 schema with all three (two rounds, an iteration the host runs as a counted WHILE), the order of two values and each
 comparison operator over every pair from a list of numerals and texts (core_cmp), and create closing by WHILE
 (Core.Close.createWV) over that schema, over one whose rules close p transitively, so the loop runs as many rounds as
@@ -476,6 +477,16 @@ def emitReads (name : String) (S : CSchema) (I : List Fact) : String :=
 /-- Whether a relation satisfies a uniqueness constraint: its keys number as many as its facts, without repeats. -/
 def ucHolds (ks : List Nat) (R : List (List String)) : Bool := (ddS ((ddS R).map (key ks))).length == (ddS R).length
 
+/-- A population of p and q past keyedMin facts each, so a join's legs look their facts up by key (JoinForm.byKeyF):
+a chain of p from 0 to n, each value's fact of p with b, a loop of p at each fifth value, and q the chain reversed. -/
+def keyedPop (n : Nat) : List Fact :=
+  (List.range n).flatMap (fun i => [("p", [toString i, toString (i + 1)]), ("p", [toString i, "b"]),
+    ("q", [toString (i + 1), toString i])]) ++
+  ((List.range n).filter (· % 5 == 0)).map fun i => ("p", [toString i, toString i])
+
+/-- The keyed cases' populations: past keyedMin facts of each fact type, and past twice as many. -/
+def keyedPops : List (List Fact) := [keyedPop (JoinForm.keyedMin + 4), keyedPop (2 * JoinForm.keyedMin + 3)]
+
 def kinds : List (String × (List Fact → Option (Form × Obj))) := [
   ("uc0", fun P => some (compileUC "p" [0], popObj P)),
   ("uc01", fun P => some (compileUC "q" [0, 1], popObj P)),
@@ -588,6 +599,19 @@ def render : IO Unit := do
     let _ := body
     out := out ++ s!"DEF(\"{all}\",\n    S(A(\"COMP\"), A(\"fp:and_all\"), {seqBody}));\n"
     kindTests := kindTests ++ [all]
+  let mut knames : List String := []
+  for (nm, f) in [("join", JoinForm.compileJR (Join.chainJ "p" "q" "r")), ("joinneg", JoinForm.compileJR joinNeg),
+      ("joinval", JoinForm.compileJR joinVal)] do
+    let mut j := 0
+    for P in keyedPops do
+      let name := s!"test:core_keyed_{nm}_{j}"
+      match emitTest name f (popObj P) with
+      | some t => out := out ++ t ++ "\n"; knames := knames ++ [name]; total := total + 1
+      | none => throw (IO.userError s!"{name}: evF answers nothing")
+      j := j + 1
+  out := out ++ "DEF(\"test:core_keyed\",\n    S(A(\"COMP\"), A(\"fp:and_all\"), S(A(\"CONS\"), " ++
+    ", ".intercalate (knames.map fun n => s!"A(\"{n}\")") ++ ")));\n"
+  kindTests := kindTests ++ ["test:core_keyed"]
   let cmpCases : List (String × Form) := ("test:core_cmp_ord", .alpha Compare.ordF) ::
     [Join.Op.lt, .le, .gt, .ge].zipIdx.map fun (op, i) => (s!"test:core_cmp_{i}", .alpha (Compare.holdsF op))
   let mut cmpNames : List String := []
@@ -665,7 +689,7 @@ def render : IO Unit := do
   out := out ++ "DEF(\"test:core_all\",\n    S(A(\"COMP\"), A(\"fp:and_all\"), S(A(\"CONS\"), " ++
     ", ".intercalate (kindTests.map fun n => s!"A(\"{n}\")") ++ ")));\n"
   IO.FS.writeFile path out
-  let nk := kinds.length + wkinds.length + 3 + 2 * lkinds.length + 1
+  let nk := kinds.length + wkinds.length + 4 + 2 * lkinds.length + 1
   IO.println (s!"{total} cases over {pops.length} populations, {nk} kinds, written to {path}; " ++
     s!"{stale.length} stale cases hold a derived fact the input falsifies; in {strat.length} cases one closing " ++
     s!"keeps a fact the strata closed in order do not; in {aggd.length} a rule reads the count and a denial of " ++

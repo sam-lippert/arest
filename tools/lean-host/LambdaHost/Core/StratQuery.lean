@@ -611,7 +611,7 @@ theorem stratV_mu (reg : Reg) (S : CSchema) (Q : List Fact)
     Den dedupTable reg stratV (popObj Q).toV = some (tv (stratB S.lv)).toV := by
   have hrows : ∀ ft ∈ metaFTs, ∀ n, (∀ x ∈ ofType (describeC S) ft, n ≤ x.length) →
       ∀ x ∈ ofType Q ft, n ≤ x.length := fun ft hft n h x hx => h x ((hp ft hft).subset hx)
-  rw [stratV_den dedupTable_defs.toCoreDefs Q
+  rw [stratV_den dedupTable_core Q
     (hrows ruleDerives (by simp [metaFTs]) 2 (ruleDerives_rows S))
     (hrows ruleLeg (by simp [metaFTs]) 3 (ruleLeg_rows S))
     (hrows aggOver (by simp [metaFTs]) 2 (aggOver_rows S))

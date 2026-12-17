@@ -982,20 +982,18 @@ theorem compileFrom_correct {rd1 rd : String → Form} {X : Obj} {Q D : List Fac
 
 theorem legNegF_noDedupR (ft : String) (n : Nat) (cs : List Chk) (rd : String → Form)
     (hrd : ∀ ft, (rd ft).usesDedup = false) : (legNegF ft n cs rd).usesDedup = false := by
-  simp [legNegF, rowKeyF, factKeyF, factOkF, Form.usesDedup, jtestF_noDedup, hrd,
-    selsF_noDedup _ (fun p => p.2), selsF_noDedup _ (fun p => p.1)]
+  simp [legNegF, legOnF, factOkF, Form.usesDedup, keepF_noDedup, jtestF_noDedup, hrd]
 
 theorem legSemiF_noDedupR (ft : String) (n : Nat) (cs : List Chk) (rd : String → Form)
     (hrd : ∀ ft, (rd ft).usesDedup = false) : (legSemiF ft n cs rd).usesDedup = false := by
-  simp [legSemiF, rowKeyF, factKeyF, factOkF, Form.usesDedup, jtestF_noDedup, hrd,
-    selsF_noDedup _ (fun p => p.2), selsF_noDedup _ (fun p => p.1)]
+  simp [legSemiF, legOnF, factOkF, Form.usesDedup, keepF_noDedup, jtestF_noDedup, hrd]
 
 theorem legForm_noDedupR (B : List Nat) (l : Leg) (rd : String → Form) (hrd : ∀ ft, (rd ft).usesDedup = false) :
     (legForm B l rd).usesDedup = false := by
   unfold legForm
   split
   · simp [legNegF_noDedupR _ _ _ rd hrd, Form.usesDedup]
-  · split <;> simp [legSemiF_noDedupR _ _ _ rd hrd, legPosF, keyedF_usesDedup, pairs2F, factOkF, Form.usesDedup,
+  · split <;> simp [legSemiF_noDedupR _ _ _ rd hrd, legPosF, legPairsF_noDedup, legOnF, factOkF, Form.usesDedup,
       jtestF_noDedup, projF_noDedup, hrd]
 
 theorem legsF_noDedupR (rd : String → Form) (hrd : ∀ ft, (rd ft).usesDedup = false) :
@@ -1486,10 +1484,10 @@ theorem roundTV_den (R : List Join.JRule) (L : Tbl) (A : List Fact) :
   have hb := hd.base
   rw [roundTV, Den_comp defs reg hb.comp, compL, compL, compL]
   simp only [Option.bind_eq_bind, Option.bind_some]
-  rw [Den_cons2 hd, bridge_pure hd (.sel 1) rfl _ (tblObj L) (by rw [evF_sel]; rfl), Option.bind_some,
+  rw [Den_cons2 hd.toBaseDefs, bridge_pure hd (.sel 1) rfl _ (tblObj L) (by rw [evF_sel]; rfl), Option.bind_some,
     Den_comp defs reg hb.comp, compL, compL, compL]
   simp only [Option.bind_eq_bind, Option.bind_some]
-  rw [Den_cons2 hd, bridge_pure hd (.sel 2) rfl _ (popObj A) (by rw [evF_sel]; rfl), Option.bind_some,
+  rw [Den_cons2 hd.toBaseDefs, bridge_pure hd (.sel 2) rfl _ (popObj A) (by rw [evF_sel]; rfl), Option.bind_some,
     bridge_pure hd (.sel 3) rfl _ (popObj (freshT R (tblFacts L) A)) (by rw [evF_sel]; rfl)]
   simp only [Option.map_some, Option.bind_some]
   have hq : V.q #[(popObj A).toV, (popObj (freshT R (tblFacts L) A)).toV] =
@@ -2431,7 +2429,7 @@ theorem closeStrataTV_den (L : Tbl) : ∀ (Rs : List (List Join.JRule)),
     (∀ Rk ∈ Rs, ∀ r ∈ Rk, Join.saidFirst r.legs = r.legs) →
     (∀ Rk ∈ Rs, ∀ r ∈ Rk, Sub (Join.derive (tblFacts L) r) (tblFacts L)) → ∀ A,
       Den defs reg (closeStrataTV Rs) (stT L A).toV = some (stT L (closeStrataT Rs (tblFacts L) A)).toV
-  | [], _, _, A => Den_id' hd (stT L A)
+  | [], _, _, A => Den_id' hd.toBaseDefs (stT L A)
   | [Rk], hsf, hB, A =>
     closeTV_den hd Rk L _ A (newT_isEmpty_closed (hsf Rk List.mem_cons_self) (hB Rk List.mem_cons_self) A)
   | Rk :: Rj :: rest, hsf, hB, A => by
@@ -2875,8 +2873,8 @@ def DeltaWrite (reg : Reg) (S : CSchema) : Prop :=
 
 theorem deltaWrite (reg : Reg) (S : CSchema) (hS : WF S) (hsf : ∀ r ∈ S.rules, Join.saidFirst r.legs = r.legs) :
     DeltaWrite reg S :=
-  ⟨fun L I hB h => ⟨createT_mu dedupTable_defs.toCoreDefs S hS hsf L I hB h, createT_agrees S hsf L I hB⟩,
-    fun P L I hB hL => placedT_mu dedupTable_defs.toCoreDefs S hS hsf L I hB (fitPlaces S P)
+  ⟨fun L I hB h => ⟨createT_mu dedupTable_core S hS hsf L I hB h, createT_agrees S hsf L I hB⟩,
+    fun P L I hB hL => placedT_mu dedupTable_core S hS hsf L I hB (fitPlaces S P)
       (fitPlaces_hold S P) hL⟩
 
 end Core

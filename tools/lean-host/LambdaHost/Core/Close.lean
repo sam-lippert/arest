@@ -649,7 +649,7 @@ theorem roundV_den (R : List Join.JRule) (s : List Fact) :
   have hb := hd.base
   rw [roundV, Den_comp defs reg hb.comp, compL, compL, compL]
   simp only [Option.bind_eq_bind, Option.bind_some]
-  rw [Den_cons2 hd, addV_den hd, Option.bind_some,
+  rw [Den_cons2 hd.toBaseDefs, addV_den hd, Option.bind_some,
     bridge_pure hd (.sel 2) rfl (.q [popObj s, popObj (freshSpec R s)]) (popObj (freshSpec R s))
       (by rw [evF_sel]; rfl)]
   simp only [Option.map_some]
@@ -2096,7 +2096,7 @@ formed and its fold answers on each group of what its stratum reads. -/
 theorem closeStrataAV_den : ∀ (ps : List (List Join.JRule × List Agg.ARule)) (s : List Fact),
     (∀ p ∈ ps, ∀ a ∈ p.2, a.WF) → answersA ps s = true →
     Den defs reg (closeStrataAV ps) (popObj s).toV = some (popObj (closeStrataA ps s)).toV
-  | [], s, _, _ => Den_id' hd (popObj s)
+  | [], s, _, _ => Den_id' hd.toBaseDefs (popObj s)
   | [(Rk, Ak)], s, hw, ha => by
     simp only [answersA, Bool.and_eq_true] at ha
     exact stratAV_den hd (Rk, Ak) s (hw _ List.mem_cons_self) ha.1
@@ -2111,7 +2111,7 @@ theorem closeStrataAV_den : ∀ (ps : List (List Join.JRule × List Agg.ARule)) 
 /-- The mu closes the strata in order as closeStrata does. -/
 theorem closeStrataV_den : ∀ (Rs : List (List Join.JRule)) (s : List Fact),
     Den defs reg (closeStrataV Rs) (popObj s).toV = some (popObj (closeStrata Rs s)).toV
-  | [], s => Den_id' hd (popObj s)
+  | [], s => Den_id' hd.toBaseDefs (popObj s)
   | [Rk], s => closeV_den hd Rk _ s (close_closed Rk s)
   | Rk :: Rj :: rest, s => by
     have hb := hd.base

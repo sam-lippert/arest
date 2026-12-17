@@ -780,8 +780,8 @@ def DeltaExact (reg : Reg) (S : CSchema) : Prop :=
 
 theorem deltaExact (reg : Reg) (S : CSchema) (hS : WF S) (hsf : ∀ r ∈ S.rules, Join.saidFirst r.legs = r.legs)
     (hs : Stratified S.lv) : DeltaExact reg S :=
-  ⟨fun P L I hB hL => placedJ_mu dedupTable_defs.toCoreDefs S hS hsf L I hB (fitPlaces S P) (fitPlaces_hold S P) hL,
-    fun P hA => model_mu dedupTable_defs.toCoreDefs S hS P hA,
+  ⟨fun P L I hB hL => placedJ_mu dedupTable_core S hS hsf L I hB (fitPlaces S P) (fitPlaces_hold S P) hL,
+    fun P hA => model_mu dedupTable_core S hS P hA,
     fun hcnt _ E I hLE => ⟨closed_of_model hs hLE, fun hk ha =>
       ⟨delta_exact S hs hsf hcnt E I _ hLE hk ha, delta_exact_judged S hs hsf hcnt _ E I _ hLE hk ha⟩⟩⟩
 

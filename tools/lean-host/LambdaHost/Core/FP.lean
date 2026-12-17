@@ -1,4 +1,5 @@
 import LambdaHost.Core.Tables
+import LambdaHost.Core.Order
 /-
 BACKUS'S FORMS OVER THE CORE'S OBJECTS, AND A CONSTRAINT COMPILED INTO THEM. A form is a primitive, a selector, a
 constant, a composition, a construction of two, apply-to-all, a filter, a condition, an iteration, or insert (Backus
@@ -52,6 +53,81 @@ def dedupL : List Obj → List Obj
   | [] => []
   | x :: xs => if xs.any (Obj.beq x) then dedupL xs else x :: dedupL xs
 
+/-! ## Keyed lookup
+
+lambda/base keys rows once and finds a key's rows by halving. theta:keyed pairs each row with its first's text
+(rmap:vtext), sorts the pairs by text (rmap:msort) and adds the powers of two up to their count (theta:pows).
+theta:at_key steps down those powers to the count of pairs whose text is before the key's (theta:below), and takes the
+rows of the run of pairs from there whose text is the key's (theta:at_text); theta:has_key asks whether that run has a
+pair. keyedP, atKeyP and hasKeyP are those loops as they run, on the shapes theta:keyed answers and within the bounds
+that keep the loops' sums under the mu's largest number. Core.Keyed proves what they find: the rows whose first is the
+key, in their order; Core.KeyedRuns proves that lambda's definitions answer them. -/
+
+/-- The powers of two up to n, largest first, as theta:pows counts them: none for 0. -/
+def powsL (n : Nat) : List Nat := if n = 0 then [] else (List.range (n.log2 + 1)).reverse.map (2 ^ ·)
+
+/-- An object's first member's text: the text keyed pairs are sorted by. -/
+def keyK : Obj → String
+  | .q (.a s :: _) => s
+  | _ => ""
+
+/-- The order of keyed pairs by their texts, as le answers on two texts. -/
+def leK (a b : Obj) : Bool := compare (keyK a) (keyK b) != .gt
+
+/-- A row with its first's text, as theta:keyed pairs them; ⊥ for a row with no first. -/
+def keyEntry : Obj → Option Obj
+  | .q (k :: r) => some (.q [.a (DS.vt k), .q (k :: r)])
+  | _ => none
+
+/-- theta:keyed on [1, rows]: the powers of two up to the count of rows, and each row with its first's text, sorted by
+text; ⊥ for a row with no first, and for 2^62 rows or more. -/
+def keyedP : Obj → Option Obj
+  | .q [.n 1, .q rows] =>
+    if rows.length < 2 ^ 62 then
+      (rows.mapM keyEntry).map fun es => .q [.q ((powsL rows.length).map .n), .q (DS.isort leK es)]
+    else none
+  | _ => none
+
+/-- A keyed pair's text and row. -/
+def pairOf : Obj → Option (String × Obj)
+  | .q [.a s, r] => some (s, r)
+  | _ => none
+
+/-- A power, as a number. -/
+def natOf : Obj → Option Nat
+  | .n p => some p
+  | _ => none
+
+/-- theta:below's loop from pos: each power p added where pos + p counts, from 1, to a pair whose text is before t. -/
+def belowL (t : String) (es : List (String × Obj)) : List Nat → Nat → Nat
+  | [], pos => pos
+  | p :: ps, pos =>
+    belowL t es ps (if pos + p ≤ es.length ∧ (compare (es.getD (pos + p - 1) ("", .n 0)).1 t == .lt) = true
+      then pos + p else pos)
+
+/-- theta:at_text's loop: the rows of the pairs from the first while their text is t. -/
+def runL (t : String) : List (String × Obj) → List Obj
+  | [] => []
+  | e :: es => if e.1 = t then e.2 :: runL t es else []
+
+/-- [k, [powers, pairs]] as k's text, the pairs and the powers, where it has theta:keyed's shape and the bounds that
+keep the loops' sums under the mu's largest number. -/
+def keyedIn : Obj → Option (String × List (String × Obj) × List Nat)
+  | .q [k, .q [.q ps, .q es]] =>
+    match ps.mapM natOf, es.mapM pairOf with
+    | some ns, some ents =>
+      if ents.length < 2 ^ 62 ∧ (ns.all fun p => 0 < p && p < 2 ^ 62) = true then some (DS.vt k, ents, ns) else none
+    | _, _ => none
+  | _ => none
+
+/-- theta:at_key: the rows of the run of pairs whose text is k's, from the count of pairs before it. -/
+def atKeyP (x : Obj) : Option Obj :=
+  (keyedIn x).map fun (t, es, ns) => .q (runL t (es.drop (belowL t es ns 0)))
+
+/-- theta:has_key: whether that run has a pair. -/
+def hasKeyP (x : Obj) : Option Obj :=
+  (keyedIn x).map fun (t, es, ns) => tv (((es.drop (belowL t es ns 0)).head?.map (·.1 == t)).getD false)
+
 /-- The primitives. -/
 def prim : String → Obj → Option Obj
   | "tl", .q (_ :: xs) => some (.q xs)
@@ -77,6 +153,9 @@ def prim : String → Obj → Option Obj
   | "+", .q [.n j, .n k] => if j + k < 2 ^ 63 then some (.n (j + k)) else none
   | "*", .q [.n j, .n k] => if j * k < 2 ^ 63 then some (.n (j * k)) else none
   | "chars", .a t => some (.q (t.toList.map fun c => .a (String.singleton c)))
+  | "theta:keyed", x => keyedP x
+  | "theta:at_key", x => atKeyP x
+  | "theta:has_key", x => hasKeyP x
   | p, x => if givenNames.contains p then givenPrim p x else none
 
 /-- The forms. -/

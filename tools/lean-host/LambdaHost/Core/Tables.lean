@@ -2,8 +2,8 @@ import LambdaHost.Core.Seed
 import LambdaHost.AlgebraLambda
 /-
 THE LAMBDA DEFINITIONS THE CORE READS, AND THE ONES IT LEAVES TO THE MU. The core's forms name lambda/base's definitions
-where lambda writes them (theta:flatten, theta:member, theta:dedup and what they call), and the core proves each against
-its own meaning (Core.Bridge, Core.Dedup, Core.DedupRuns). The core also names three definitions it proves nothing of:
+where lambda writes them (theta:flatten, theta:member, theta:dedup, theta:keyed, theta:at_key, theta:has_key and what
+they call), and the core proves each against its own meaning (Core.Bridge, Core.Dedup, Core.DedupRuns, Core.KeyedRuns). The core also names three definitions it proves nothing of:
 ntoa, a number as its numeral; value:add, lambda's arithmetic by the type each value carries, decimals exact to
 fourteen significant digits; and value:text, a value as the text a table cell holds. The core names value:text_add
 for their composition value:text ∘ value:add, a sum's step from two texts to the text of their sum, so that the
@@ -24,6 +24,9 @@ DEFS_OF("../../../../lambda/base", "lt", "theta:iota", "theta:last", "theta:push
   "theta:drop", "rmap:merge", "rmap:mg_more", "rmap:mg_step", "rmap:mg_end", "rmap:msort", "rmap:mpass", "rmap:mp_more",
   "rmap:mp_step", "rmap:mp_end", "rmap:runs", "rmap:rv_flags", "rmap:rv_starts", "rmap:rv_cut", "rmap:rv_run",
   "rmap:vtext", "system:isnum", "theta:dedup", "theta:dedup_fold", "theta:dedup_sorted");
+
+DEFS_OF("../../../../lambda/base", "theta:pows", "theta:keyed", "theta:below", "theta:at_text", "theta:at_key",
+  "theta:has_text", "theta:has_key");
 
 DEFS_OF("../../../../lambda/base", "ntoa", "system:numtext", "dec:add", "dec:of14", "dec:of", "value:as_dec",
   "value:lexof", "value:dec_lex", "dec:parse", "dec:ms_of", "read:rule_idx", "read:pos1", "read:dropn", "read:firstn",
@@ -72,7 +75,7 @@ theorem Obj.toV_ofV? {w : V} {v : Obj} (h : Obj.ofV? w = some v) : v.toV = w := 
   | _ => simp [Obj.ofV?] at h
 
 /-- Every lambda definition the core names, as lambda writes it: lambda/base's that the core's forms apply and that
-theta:dedup calls, and the definitions the core leaves to the mu with those they call. -/
+theta:dedup and the keyed lookup call, and the definitions the core leaves to the mu with those they call. -/
 def coreTable : Defs :=
   ({} : Defs) |>.insert "CONS" L.CONS |>.insert "CONST" L.CONST |>.insert "theta:append_phi" L.«theta:append_phi»
     |>.insert "theta:keep_eq" L.«theta:keep_eq»
@@ -114,6 +117,9 @@ def coreTable : Defs :=
     |>.insert "dec:min" L.«dec:min» |>.insert "dec:at" L.«dec:at» |>.insert "value:text" L.«value:text»
     |>.insert "dec:text" L.«dec:text» |>.insert "dec:utext" L.«dec:utext» |>.insert "dec:pad" L.«dec:pad»
     |>.insert "dec:utext_frac" L.«dec:utext_frac»
+    |>.insert "theta:pows" L.«theta:pows» |>.insert "theta:keyed" L.«theta:keyed» |>.insert "theta:below" L.«theta:below»
+    |>.insert "theta:at_text" L.«theta:at_text» |>.insert "theta:at_key" L.«theta:at_key»
+    |>.insert "theta:has_text" L.«theta:has_text» |>.insert "theta:has_key" L.«theta:has_key»
 
 /-- The definitions the core leaves to the mu. -/
 def givenNames : List String := ["ntoa", "value:text", "value:text_add"]

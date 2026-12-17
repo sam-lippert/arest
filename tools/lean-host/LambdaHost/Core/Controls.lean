@@ -1,5 +1,5 @@
 import LambdaHost.Core.Grant
-import LambdaHost.Core.DedupRuns
+import LambdaHost.Core.KeyedRuns
 import LambdaHost.Admissibility
 /-
 THE CONTROLS AN APP GENERATES ARE READ OFF THE FACTS IT COMMITS. Theorem 2 (LambdaHost.Admissibility) is stated over an

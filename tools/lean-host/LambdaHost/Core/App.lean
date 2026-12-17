@@ -199,7 +199,7 @@ lambda's definitions as written by LambdaHost.AlgebraLambda, with the runner giv
 the forms, Core.FP, Core.Compare, Core.Derive and Core.JoinForm, run under the mu by Core.Bridge and written as lambda
 by Core.Emit; create, Core.Create, Core.Close and Core.Fixpoint, with Lemma 1 in LambdaHost.Finiteness; validation,
 Core.UCv and Core.Dedup with Core.DedupSort and Core.DedupRuns, counted by Core.Cost, and create as the mu answers it,
-Core.DedupRuns (createW_lambda), and as the budgeted runner does, LambdaHost.Steps (runs_of_Den); the machine and its
+Core.KeyedRuns (createW_lambda), and as the budgeted runner does, LambdaHost.Steps (runs_of_Den); the machine and its
 move, Core.Controls, with the live machine and reconstruction, LambdaHost.Admissibility (live, machine, enter_live); the
 representation, a policy and a subscription, Core.Represent, with who may read, Core.Grant; stores, cells and tenants,
 LambdaHost.Tenancy and Core.Tenant. HATEOAS: the controls, LambdaHost.Admissibility and Core.Controls, and the
@@ -430,7 +430,11 @@ first antecedent said and opening with "some" and no reading saying the word "th
 wording, consequent first, where it is not the subset wording (ifThen_equiv), and so is a well-formed join subset, its
 consequent's atoms said after "then" with "and" between each two (ifThenJ_equiv). An irreflexive ring said of its noun,
 `No A p itself`, and an acyclic one, `No A may cycle back to itself via one or more traversals through` its reading, as
-Halpin and NORMA verbalize them, are each equivalent to the ring's primary wording (itselfForm_equiv, cycleForm_equiv).
+Halpin and NORMA verbalize them, are each equivalent to the ring's primary wording (itselfForm_equiv, cycleForm_equiv),
+and so is a symmetric, asymmetric, transitive or intransitive one said with subscripts, its antecedents first,
+`If A1 R A2 then it is impossible that A2 R A1` and the rest, where its reading says no "then" (ifRingForm_equiv); and
+NORMA's wording of a uniqueness over a combination of roles, `In each population of` its reading, `each`, the nouns and
+`combination occurs at most once`, is equivalent to Halpin's (inEachForm_equiv).
 A restricted constraint, Halpin's `Each A that P Q`, is the rule said antecedents first, `If some A P then that A Q`, a
 "some" the lexer reads as a quantifier read as the one that binds its noun (parseRestricted_ifThen). It never ends
 between a noun and its value or its subscript (parseRestricted_ofNoun), so
@@ -509,9 +513,10 @@ each one role of the reading (combOf), and for each For-each sentence with such 
 type, over a binary reading on the role of it whose noun the sentence says after "that" (roleAt), and over a reading of
 three roles or more on every role but the one it says with the quantifier (freeOf, butOne), an external uniqueness for
 each For-each sentence with such a quantifier on its reading's first role whose reading names no fact type and splits at
-each "and" into binary readings that each name one (splitAnd, xucLegs), the join of those fact types on that role, which
-holds exactly where no two of its rows that agree on every joined value differ in the object they join (mem_xucs,
-xucs_shape, xuc_holds), and a mandatory for each mandatory sentence, its quantifier exactly one, at least one, some or a
+each "and" into binary readings that each name one, that role the first of each, or the second of a clause
+`and that C s that A` (splitAnd, xucLegs), the join of those fact types on that role, which holds exactly where no two
+of its rows that agree on every joined value differ in the object they join (mem_xucs, xucs_shape, xuc_holds), and a
+mandatory for each mandatory sentence, its quantifier exactly one, at least one, some or a
 frequency whose least is one or more (mandQ_iff), whose reading names a fact type and whose noun or one of its subtypes
 plays a role of a fact type declared asserted, of any arity, on the role its reading's first role is, and for each
 For-each sentence with such a quantifier, or "some", over a binary reading that names a fact type, whose noun said after
@@ -625,6 +630,14 @@ def ReadingsCanonical (Sg : Segmenter) : Prop :=
   (∀ r : Verbalization.BReading, Verbalization.wf Sg (.ring .acyclic r) = true →
     Verbalization.Equiv (Verbalization.parse Sg) id (Verbalization.cycleForm r)
       (Verbalization.verbalize (.ring .acyclic r))) ∧
+  (∀ (a p : Verbalization.Words) (ante : List (Nat × Nat)) (imp : Bool) (c : Nat × Nat) (k : Verbalization.Ring),
+    Verbalization.ringOfPattern ante imp c = some k → "then" ∉ a ++ p →
+    Verbalization.wf Sg (.ring k (Verbalization.bin a p a)) = true →
+    Verbalization.Equiv (Verbalization.parse Sg) id (Verbalization.ifRingForm a p ante imp c)
+      (Verbalization.verbalize (.ring k (Verbalization.bin a p a)))) ∧
+  (∀ (ns : List Verbalization.Words) (r : Verbalization.BReading), Verbalization.wf Sg (.combination ns r) = true →
+    Verbalization.Equiv (Verbalization.parse Sg) id (Verbalization.inEachForm ns r)
+      (Verbalization.verbalize (.combination ns r))) ∧
   (∀ (a : Verbalization.Words) (p q : List Verbalization.Tok),
     (q.head?.map Verbalization.ofNoun).getD false = false →
     Verbalization.parseRestricted Sg p.length (.kw .each :: Verbalization.ws a ++ .kw .that :: p ++ q) =
@@ -1936,7 +1949,7 @@ def RelationChecks (reg : Reg) (S : CSchema) : Prop :=
 
 theorem relationChecks (reg : Reg) (S : CSchema) : RelationChecks reg S := fun u _ =>
   ⟨fun P h hR => compileUCr_lambda reg P u.1 u.2 h hR, fun R h => ⟨compileUCr_cost u.2 R h, keyIndex_eq u.2 R h⟩,
-    fun x R h hx => ⟨incUC_mu dedupTable_defs.toCoreDefs u.2 x R h hx, incUC_cost u.2 x R hx⟩⟩
+    fun x R h hx => ⟨incUC_mu dedupTable_core u.2 x R h hx, incUC_cost u.2 x R hx⟩⟩
 
 /-- **Definition 6 (Violation), its deontic reading.** Each sentence `It is obligatory that` and a constraint's sentence
 says gives the deontic schema the constraint the sentence said alone gives the schema, over the same declarations, and
@@ -2706,6 +2719,8 @@ theorem readingsCanonical (Sg : Segmenter) : ReadingsCanonical Sg :=
     fun c a cs as hq ht hs hw => Verbalization.ifThenJ_equiv Sg c a cs as hq ht hs hw,
     fun a p hap hw => Verbalization.itselfForm_equiv Sg a p hap hw,
     fun r hw => Verbalization.cycleForm_equiv Sg r hw,
+    fun a p ante imp c k hk ht hw => Verbalization.ifRingForm_equiv Sg a p ante imp c k hk ht hw,
+    fun ns r hw => Verbalization.inEachForm_equiv Sg ns r hw,
     fun a p q hq => Verbalization.parseRestricted_ifThen Sg a p q hq,
     fun a p q hq => Verbalization.parseRestricted_ofNoun Sg a p q hq,
     fun _ _ _ h => ⟨restrictedIn_spec h, fun _ _ h0 hk hr ha => restrictedIn_unique h h0 hk hr ha⟩,

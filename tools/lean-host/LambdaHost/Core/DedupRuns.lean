@@ -15,11 +15,8 @@ members or more (Den_dedup_over), where the core's dedup answers dedupL. not_ded
 meeting DedupDefs. The bound is exact: below it every count the pipeline makes stays at or under MAX.
 
 dedupTable is coreTable, which holds theta:dedup and the definitions of lambda/base it calls; it meets DedupDefs
-(dedupTable_defs), so dedup_lambda holds of lambda/base's definitions as written, and so do createW_lambda and
-compileUCr_lambda, which are Core.Close's createW_mu and Bridge's compileUCr_mu with dedupSpec: the app's create,
-closing, where each fact type a uniqueness constraint spans holds fewer than 2^63 - 1 facts of the stratified model and
-each external uniqueness's join fewer rows than that over it (VerdictsFit), and the verdict over a relation of fewer
-than 2^63 - 1 facts, each holding every key role.
+(dedupTable_defs), so dedup_lambda holds of lambda/base's definitions as written. Core.KeyedRuns proves the keyed lookup
+of the same table and states the app's create over it (createW_lambda, compileUCr_lambda).
 -/
 
 namespace Core
@@ -234,7 +231,7 @@ theorem Den_rv_starts (S : List V) (hne : S ≠ []) (hS : Small S.length)
   rw [Den_def defs reg hd.rv_starts, rv_starts_body]
   simp [eC hd.base, eS hd.base, compL, Den_rv_flags hd key S hne hk, Den_length_v hd, Den_iota hd S.length hS]
   rw [Den_trans2 hd _ _ hz]
-  simp only [Option.bind_some, eA hd.base, hm, Option.map_some, Den_flatten hd.toCoreDefs]
+  simp only [Option.bind_some, eA hd.base, hm, Option.map_some, Den_flatten hd.toBaseDefs]
   congr 3
   rw [flatten_ite]
 
@@ -700,10 +697,10 @@ theorem insL_fold : ∀ xs : List Obj,
       cases xs <;> exact ⟨_, _, rfl⟩
     rw [List.map_cons, List.cons_append, hz, insL, ← hz, ih, Option.bind_some]
     show Den defs reg _ (Obj.q [x, .q (dedupL xs)]).toV = _
-    rw [eIf hd.base, Den_member hd.toCoreDefs, Option.bind_some, any_beq_dedupL]
+    rw [eIf hd.base, Den_member hd.toBaseDefs, Option.bind_some, any_beq_dedupL]
     cases hb : xs.any (Obj.beq x)
     · simp only [toV_tv, isT_tv, Bool.false_eq_true, ite_false]
-      rw [Den_apndl hd.toCoreDefs]
+      rw [Den_apndl hd.toBaseDefs]
       simp [dedupL, hb]
     · simp only [toV_tv, isT_tv, ite_true]
       rw [eN]
@@ -712,7 +709,7 @@ theorem insL_fold : ∀ xs : List Obj,
 /-- theta:dedup_fold: each member once, at its last place, for any list. -/
 theorem Den_dedup_fold (xs : List Obj) :
     Den defs reg (.s "theta:dedup_fold") (Obj.q xs).toV = some (Obj.q (dedupL xs)).toV := by
-  rw [Den_def defs reg hd.dedup_fold, dedup_fold_body, Den_comp2 hd.base, toV_q, Den_append_phi hd.toCoreDefs,
+  rw [Den_def defs reg hd.dedup_fold, dedup_fold_body, Den_comp2 hd.base, toV_q, Den_append_phi hd.toBaseDefs,
     Option.bind_some]
   exact (Den_insert defs reg hd.insert _ _).trans (insL_fold hd xs)
 
@@ -832,20 +829,5 @@ of fewer than 2^63 - 1 members. -/
 theorem dedup_lambda (reg : Reg) (xs : List Obj) (hn : xs.length < 2 ^ 63 - 1) :
     Den dedupTable reg (.s "theta:dedup") (Obj.q xs).toV = some (Obj.q (dedupL xs)).toV :=
   Den_dedup dedupTable_defs xs hn
-
-/-- The app's create, closing: its meaning under lambda's own mu (Den, with no fuel bound) over dedupTable, where
-VerdictsFit holds of the model of the entered facts and each aggregate's fold answers on each of its groups (createW_mu
-with dedupSpec). -/
-theorem createW_lambda (reg : Reg) (S : CSchema) (hS : WF S) (P I : List Fact) (h : PosOn S.mcPos (P ++ I))
-    (hR : VerdictsFit S (modelSpec S (entered S.lv (P ++ I)))) (hA : answersSpec S (entered S.lv (P ++ I)) = true) :
-    Den dedupTable reg (createWV S) (Obj.q [popObj P, popObj I]).toV = some (createWSpec S P I).toV :=
-  createW_mu dedupTable_defs.toCoreDefs (dedupSpec dedupTable_defs) S hS P I h hR hA
-
-/-- The verdict over a relation, its meaning under lambda's own mu (Den, with no fuel bound) over dedupTable, for a
-relation of fewer than 2^63 - 1 facts whose facts hold every key role (compileUCr_mu with dedupSpec). -/
-theorem compileUCr_lambda (reg : Reg) (P : List Fact) (ft : String) (ks : List Nat)
-    (h : ∀ r ∈ ofType P ft, ∀ k ∈ ks, k < r.length) (hR : (ofType P ft).length < 2 ^ 63 - 1) :
-    Den dedupTable reg (compileUCr ks).toV (relObj (ofType P ft)).toV = some (tv (ucSpec P ft ks).isEmpty).toV :=
-  compileUCr_mu dedupTable_defs.toCoreDefs (dedupSpec dedupTable_defs) P ft ks h hR
 
 end Core

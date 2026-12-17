@@ -30,8 +30,8 @@ validation is the verdicts with the mandatory checks and the membership tests' j
 a uniqueness constraint spans holds fewer facts than that and each external uniqueness's join fewer rows (VerdictsFit,
 valid_fits). So create by closing holds under DedupSpec where VerdictsFit holds of the closed population (Core.Close:
 commit_fits, createW_mu); so does the verdict over a relation of fewer than 2^63 - 1 facts, each holding every key role
-(compileUCr_mu). DedupRuns's dedupTable meets DedupSpec, and createW_lambda and compileUCr_lambda are createW_mu and
-compileUCr_mu over it.
+(compileUCr_mu). DedupRuns's dedupTable meets DedupSpec, and KeyedRuns's createW_lambda and compileUCr_lambda are
+createW_mu and compileUCr_mu over it.
 -/
 
 namespace Core
@@ -106,7 +106,7 @@ where
 
 /-- A definition table that holds lambda/base's definitions the core's primitives name, and leaves the mu's own
 primitives and forms to the mu. -/
-structure CoreDefs (defs : Defs) : Prop where
+structure BaseDefs (defs : Defs) : Prop where
   base : Base defs
   insert : defs["INSERT"]? = none
   eq : defs["eq"]? = none
@@ -131,6 +131,14 @@ structure CoreDefs (defs : Defs) : Prop where
   /-- each definition the core leaves to the mu answers what its run over coreTable answers -/
   given : ∀ p, givenNames.contains p = true → ∀ x w,
     den coreTable (fun _ => none) givenFuel (givenV p) x = some w → Den defs (fun _ => none) (givenV p) x = some w
+
+/-- A table that holds the core's definitions (BaseDefs) and answers the keyed lookup the core's primitives name,
+theta:keyed, theta:at_key and theta:has_key, as their loops run (Core.FP: keyedP, atKeyP, hasKeyP). Core.KeyedRuns
+proves it of lambda/base's definitions as written (dedupTable_core). -/
+structure CoreDefs (defs : Defs) : Prop extends BaseDefs defs where
+  keyedD : ∀ x v, keyedP x = some v → Den defs (fun _ => none) (.s "theta:keyed") x.toV = some v.toV
+  atKeyD : ∀ x v, atKeyP x = some v → Den defs (fun _ => none) (.s "theta:at_key") x.toV = some v.toV
+  hasKeyD : ∀ x v, hasKeyP x = some v → Den defs (fun _ => none) (.s "theta:has_key") x.toV = some v.toV
 
 /-- theta:dedup answers the core's dedup, a member once where it last stands, on every list of fewer
 than 2^63 - 1 members, the lists whose length plus one, theta:iota's last count, the mu can hold. Unbounded it
@@ -174,7 +182,7 @@ theorem Den_native {name : String} (h : defs[name]? = none) (ha : name ≠ "appl
     (hp : Mu.prim name x = some (.ok r)) : Den defs reg (.s name) x = some r := by
   rw [Den_prim defs reg h ha, primOr, hp]; rfl
 
-variable (hd : CoreDefs defs)
+variable (hd : BaseDefs defs)
 include hd
 
 theorem Den_tl (y : Obj) (ys : List Obj) : Den defs reg (.s "tl") (Obj.q (y :: ys)).toV = some (Obj.q ys).toV := by
@@ -399,66 +407,6 @@ theorem den_given (p : String) (hg : givenNames.contains p = true) (x v : Obj) (
     rw [Obj.toV_ofV? h]
     exact Den_reg defs reg (hd.given p hg _ w hw)
 
-/-- Each primitive the core names answers under the mu, through lambda/base where it is lambda's, as the core's
-primitive does. -/
-theorem bridge_prim (p : String) (hdd : p = "dedup" → DedupSpec defs reg) (x v : Obj) (hfit : Fits (.prim p) x)
-    (h : prim p x = some v) :
-    Den defs reg (primV p) x.toV = some v.toV := by
-  by_cases hq : p = "value:text_add"
-  · subst hq
-    have hp : prim "value:text_add" x = givenPrim "value:text_add" x := by
-      cases x <;> simp [prim, givenNames]
-    exact den_given hd "value:text_add" (by decide) x v (hp ▸ h)
-  rw [primV_of hq]
-  unfold prim at h
-  split at h
-  · injection h with h; subst h; exact Den_tl hd _ _
-  · injection h with h; subst h; exact Den_eq hd _ _
-  · injection h with h; subst h; exact Den_not hd true
-  · injection h with h; subst h; exact Den_not hd false
-  · injection h with h; subst h; exact Den_and hd true true
-  · injection h with h; subst h; exact Den_and hd true false
-  · injection h with h; subst h; exact Den_and hd false true
-  · injection h with h; subst h; exact Den_and hd false false
-  · injection h with h; subst h; exact Den_distl hd _ _
-  · injection h with h; subst h; exact Den_distr hd _ _
-  · rename_i xs
-    cases hm : xs.mapM Obj.seq? with
-    | none => rw [hm] at h; cases h
-    | some ls =>
-      rw [hm, Option.map_some] at h
-      injection h with h; subst h
-      rw [mapM_seq xs ls hm]
-      exact Den_concat hd ls
-  · injection h with h; subst h; exact Den_member hd _ _
-  · injection h with h; subst h; exact Den_apndl hd _ _
-  · injection h with h; subst h; exact Den_id' hd _
-  · injection h with h; subst h; exact Den_null hd []
-  · injection h with h; subst h; exact Den_null hd (_ :: _)
-  · injection h with h; subst h; exact hdd rfl _ (hfit rfl _ rfl)
-  · injection h with h; subst h; exact Den_length hd _
-  · injection h with h; subst h; exact Den_gt_a hd _ _
-  · injection h with h; subst h; exact Den_gt_n hd _ _
-  · split at h
-    · injection h with h; subst h; exact Den_plus_n hd _ _ (by assumption)
-    · cases h
-  · split at h
-    · injection h with h; subst h; exact Den_times_n hd _ _ (by assumption)
-    · cases h
-  · injection h with h; subst h; exact Den_chars_obj hd _
-  · split at h
-    · rename_i hg
-      have hp : primName p = p := by
-        unfold primName
-        split <;> first | rfl | simp [givenNames] at hg
-      have hv : givenV p = .s p := by
-        unfold givenV; split
-        · exact absurd rfl hq
-        · rfl
-      rw [hp, ← hv]
-      exact den_given hd p hg x v h
-    · cases h
-
 omit hd in
 theorem mapM_length {α β : Type} (g : α → Option β) : ∀ (xs : List α) (bs : List β), xs.mapM g = some bs →
     xs.length = bs.length
@@ -605,6 +553,75 @@ theorem insO_den (g : Obj → Option Obj) (fv : V) (hg : ∀ y w, g y = some w �
       have := hg _ _ h
       simpa [Obj.toV, Obj.toVL] using this
 
+end prims
+
+section bridge
+variable {defs : Defs} {reg : Reg} (hd : CoreDefs defs)
+include hd
+
+/-- Each primitive the core names answers under the mu, through lambda/base where it is lambda's, as the core's
+primitive does. -/
+theorem bridge_prim (p : String) (hdd : p = "dedup" → DedupSpec defs reg) (x v : Obj) (hfit : Fits (.prim p) x)
+    (h : prim p x = some v) :
+    Den defs reg (primV p) x.toV = some v.toV := by
+  by_cases hq : p = "value:text_add"
+  · subst hq
+    have hp : prim "value:text_add" x = givenPrim "value:text_add" x := by
+      cases x <;> simp [prim, givenNames]
+    exact den_given hd.toBaseDefs "value:text_add" (by decide) x v (hp ▸ h)
+  rw [primV_of hq]
+  unfold prim at h
+  split at h
+  · injection h with h; subst h; exact Den_tl hd.toBaseDefs _ _
+  · injection h with h; subst h; exact Den_eq hd.toBaseDefs _ _
+  · injection h with h; subst h; exact Den_not hd.toBaseDefs true
+  · injection h with h; subst h; exact Den_not hd.toBaseDefs false
+  · injection h with h; subst h; exact Den_and hd.toBaseDefs true true
+  · injection h with h; subst h; exact Den_and hd.toBaseDefs true false
+  · injection h with h; subst h; exact Den_and hd.toBaseDefs false true
+  · injection h with h; subst h; exact Den_and hd.toBaseDefs false false
+  · injection h with h; subst h; exact Den_distl hd.toBaseDefs _ _
+  · injection h with h; subst h; exact Den_distr hd.toBaseDefs _ _
+  · rename_i xs
+    cases hm : xs.mapM Obj.seq? with
+    | none => rw [hm] at h; cases h
+    | some ls =>
+      rw [hm, Option.map_some] at h
+      injection h with h; subst h
+      rw [mapM_seq xs ls hm]
+      exact Den_concat hd.toBaseDefs ls
+  · injection h with h; subst h; exact Den_member hd.toBaseDefs _ _
+  · injection h with h; subst h; exact Den_apndl hd.toBaseDefs _ _
+  · injection h with h; subst h; exact Den_id' hd.toBaseDefs _
+  · injection h with h; subst h; exact Den_null hd.toBaseDefs []
+  · injection h with h; subst h; exact Den_null hd.toBaseDefs (_ :: _)
+  · injection h with h; subst h; exact hdd rfl _ (hfit rfl _ rfl)
+  · injection h with h; subst h; exact Den_length hd.toBaseDefs _
+  · injection h with h; subst h; exact Den_gt_a hd.toBaseDefs _ _
+  · injection h with h; subst h; exact Den_gt_n hd.toBaseDefs _ _
+  · split at h
+    · injection h with h; subst h; exact Den_plus_n hd.toBaseDefs _ _ (by assumption)
+    · cases h
+  · split at h
+    · injection h with h; subst h; exact Den_times_n hd.toBaseDefs _ _ (by assumption)
+    · cases h
+  · injection h with h; subst h; exact Den_chars_obj hd.toBaseDefs _
+  · exact Den_reg defs reg (hd.keyedD x v h)
+  · exact Den_reg defs reg (hd.atKeyD x v h)
+  · exact Den_reg defs reg (hd.hasKeyD x v h)
+  · split at h
+    · rename_i hg
+      have hp : primName p = p := by
+        unfold primName
+        split <;> first | rfl | simp [givenNames] at hg
+      have hv : givenV p = .s p := by
+        unfold givenV; split
+        · exact absurd rfl hq
+        · rfl
+      rw [hp, ← hv]
+      exact den_given hd.toBaseDefs p hg x v h
+    · cases h
+
 /-- The mu answers every form the core compiles as evF does: the core's theorems are theorems about lambda. A form
 that applies dedup needs DedupSpec and a run that applies it only to lists of fewer than 2^63 - 1 members (Fits); bridge_pure is the
 case of a form that applies none. -/
@@ -737,7 +754,8 @@ theorem bridge : ∀ (f : Form), (f.usesDedup → DedupSpec defs reg) → ∀ (x
         rw [Den_comp2 hd.base, show V.q #[V.s "ALPHA", body] = form "ALPHA" [body] from rfl,
           Den_alpha defs reg hd.base.alpha, List.toList_toArray, hmap xs bs (hfit xs rfl) hm, Option.map_some,
           Option.bind_some]
-        have hf := Den_flatten (reg := reg) hd ((xs.zip bs).map fun yb => if holds (some yb.2) then [yb.1.toV] else [])
+        have hf := Den_flatten (reg := reg) hd.toBaseDefs
+          ((xs.zip bs).map fun yb => if holds (some yb.2) then [yb.1.toV] else [])
         simp only [List.map_map, Function.comp_def] at hf
         rw [hf, flatten_filter xs bs hl]
     | a _ => cases h
@@ -775,9 +793,9 @@ theorem bridge : ∀ (f : Form), (f.usesDedup → DedupSpec defs reg) → ∀ (x
     by_cases hn : n < 2 ^ 63
     · intro x v hfit h
       simp only [Form.toV, hn, ite_true, Form.toV.iterLoop]
-      rw [Den_comp2 hd.base, Den_comp2 hd.base, Den_cons2 hd, Den_K hd, Den_id reg hd.base]
+      rw [Den_comp2 hd.base, Den_comp2 hd.base, Den_cons2 hd.toBaseDefs, Den_K hd.toBaseDefs, Den_id reg hd.base]
       simp only [Option.bind_some, Option.map_some]
-      have hw := Den_iterLoop hd f.toV f n hn (fun y u hy hu => ih hf' y u hy hu) n 0 x v (by omega) hfit h
+      have hw := Den_iterLoop hd.toBaseDefs f.toV f n hn (fun y u hy hu => ih hf' y u hy hu) n 0 x v (by omega) hfit h
       rw [show V.q #[V.n 0, x.toV] = (Obj.q [.n 0, x]).toV from rfl, hw, Option.bind_some,
         show (Obj.q [.n n, v]).toV = V.q #[(Obj.n n).toV, v.toV] from rfl, Den_sel2]
     simp only [Form.toV, hn, ite_false]
@@ -853,7 +871,7 @@ theorem bridge_pure (f : Form) (hu : f.usesDedup = false) (x v : Obj) (h : evF f
     Den defs reg f.toV x.toV = some v.toV :=
   bridge hd f (fun u => by rw [hu] at u; cases u) x v (fits_pure f hu x) h
 
-end prims
+end bridge
 
 /-! ## The core's compiled forms under the mu -/
 
@@ -914,24 +932,40 @@ theorem selsF_noDedup (L : List (Nat × Nat)) (sel : Nat × Nat → Nat) :
     (listF (L.map fun p => Form.sel (sel p + 1))).usesDedup = false :=
   listF_noDedup _ (by intro f hf; obtain ⟨p, _, rfl⟩ := List.mem_map.mp hf; rfl)
 
-theorem legNegF_noDedup (ft : String) (n : Nat) (cs : List Chk) : (legNegF ft n cs).usesDedup = false := by
-  simp [legNegF, rowKeyF, factKeyF, factOkF, Form.usesDedup, jtestF_noDedup, rowsF_noDedup,
-    selsF_noDedup _ (fun p => p.2), selsF_noDedup _ (fun p => p.1)]
-
-theorem legSemiF_noDedup (ft : String) (n : Nat) (cs : List Chk) : (legSemiF ft n cs).usesDedup = false := by
-  simp [legSemiF, rowKeyF, factKeyF, factOkF, Form.usesDedup, jtestF_noDedup, rowsF_noDedup,
-    selsF_noDedup _ (fun p => p.2), selsF_noDedup _ (fun p => p.1)]
-
 /-- The semi-join before a said leg adds no dedup to the facts it filters. -/
 theorem keyedF_usesDedup (cs : List Chk) (facts : Form) : (keyedF cs facts).usesDedup = facts.usesDedup := by
   unfold keyedF
   split <;> simp [Form.usesDedup, rowKeyF, factKeyF, selsF_noDedup _ (fun p => p.2), selsF_noDedup _ (fun p => p.1)]
 
+/-- Keeping the rows whose key is, or is not, some fact's applies no dedup, by key or by membership. -/
+theorem keepF_noDedup (said : Bool) (cs : List Chk) : (keepF said cs).usesDedup = false := by
+  have hm : (keepMemberF said cs).usesDedup = false := by
+    cases said <;> simp [keepMemberF, keepTest, rowKeyF, factKeyF, Form.usesDedup,
+      selsF_noDedup _ (fun p => p.2), selsF_noDedup _ (fun p => p.1)]
+  have hk : (keepKeyedF said cs).usesDedup = false := by
+    cases said <;> simp [keepKeyedF, keepTest, factIndexF, rowKeyF, factKeyF, Form.usesDedup,
+      selsF_noDedup _ (fun p => p.2), selsF_noDedup _ (fun p => p.1)]
+  unfold keepF
+  split <;> simp [Form.usesDedup, hm, hk, byKeyF, Compare.andF, Compare.gtF]
+
+/-- A said leg's pairs apply no dedup, by key or by membership. -/
+theorem legPairsF_noDedup (cs : List Chk) : (legPairsF cs).usesDedup = false := by
+  unfold legPairsF
+  split <;> simp [Form.usesDedup, pairs2F, byKeyF, Compare.andF, Compare.gtF, pairsKeyedF, factIndexF,
+    keyedF_usesDedup, rowKeyF,
+    factKeyF, selsF_noDedup _ (fun p => p.2), selsF_noDedup _ (fun p => p.1)]
+
+theorem legNegF_noDedup (ft : String) (n : Nat) (cs : List Chk) : (legNegF ft n cs).usesDedup = false := by
+  simp [legNegF, legOnF, factOkF, Form.usesDedup, keepF_noDedup, jtestF_noDedup, rowsF_noDedup]
+
+theorem legSemiF_noDedup (ft : String) (n : Nat) (cs : List Chk) : (legSemiF ft n cs).usesDedup = false := by
+  simp [legSemiF, legOnF, factOkF, Form.usesDedup, keepF_noDedup, jtestF_noDedup, rowsF_noDedup]
+
 theorem legForm_noDedup (B : List Nat) (l : Join.Leg) : (legForm B l).usesDedup = false := by
   unfold legForm
   split
   · simp [legNegF_noDedup, Form.usesDedup]
-  · split <;> simp [legSemiF_noDedup, legPosF, keyedF_usesDedup, pairs2F, factOkF, Form.usesDedup, jtestF_noDedup,
+  · split <;> simp [legSemiF_noDedup, legPosF, legPairsF_noDedup, legOnF, factOkF, Form.usesDedup, jtestF_noDedup,
       projF_noDedup, rowsF_noDedup]
 
 theorem legsF_noDedup : ∀ (B : List Nat) (legs : List Join.Leg), (legsF B legs).usesDedup = false

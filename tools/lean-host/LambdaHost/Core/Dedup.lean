@@ -19,7 +19,7 @@ open Mu Algebra
 
 /-- The definitions theta:dedup reads, besides the core's: lambda/base's as written, and the mu's own primitives
 unshadowed. -/
-structure DedupDefs (defs : Defs) : Prop extends CoreDefs defs where
+structure DedupDefs (defs : Defs) : Prop extends BaseDefs defs where
   atom : defs["atom"]? = none
   implode : defs["implode"]? = none
   le : defs["le"]? = none
@@ -170,7 +170,7 @@ theorem Den_apndl_v (x : V) (l : List V) :
   simp [primOr, Mu.prim, Mu.pair, Mu.seq]
 
 theorem Den_cat_v (a b : List V) : Den defs reg (.s "cat") (.q #[.q a.toArray, .q b.toArray]) = some (.q (a ++ b).toArray) :=
-  Den_cat hd.toCoreDefs a b
+  Den_cat hd.toBaseDefs a b
 
 end prims
 
@@ -351,7 +351,7 @@ theorem Den_pushed {st : V} {l : List V} (h : Built st l) :
   rw [Den_def defs reg hd.pushed, pushed_body]
   simp [eC hd.base, compL]
   rw [Den_apndr' hd]
-  have := Den_flatten (reg := reg) (defs := defs) hd.toCoreDefs (cs ++ [o])
+  have := Den_flatten (reg := reg) (defs := defs) hd.toBaseDefs (cs ++ [o])
   simp only [List.map_append, List.map_cons, List.map_nil, List.flatten_append, List.flatten_cons,
     List.flatten_nil, List.append_nil] at this
   simp [this, hl]

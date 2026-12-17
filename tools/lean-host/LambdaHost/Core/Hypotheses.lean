@@ -1,5 +1,5 @@
 import LambdaHost.Core.Root
-import LambdaHost.Core.DedupRuns
+import LambdaHost.Core.KeyedRuns
 /-
 LEMMA 1'S HYPOTHESES, OF THE CORE'S RULES (the paper's Corollary 1). Lemma 1 asks that the rules' negation be
 stratified, that every base operation they use be total, and that no value-introducing rule lie on a cycle. The second
@@ -198,7 +198,7 @@ schema's rules deny no fact type a rule derives. -/
 theorem deniedFixedF_mu (reg : Reg) (S : CSchema) (Q : List Fact)
     (hp : ∀ ft ∈ metaFTs, (ofType Q ft).Perm (ofType (describeC S) ft)) :
     Den dedupTable reg deniedFixedF.toV (popObj Q).toV = some (tv (Join.deniedFixedB S.rules)).toV :=
-  bridge_pure dedupTable_defs.toCoreDefs deniedFixedF deniedFixedF_noDedup _ _ (deniedFixedF_describes S Q hp)
+  bridge_pure dedupTable_core deniedFixedF deniedFixedF_noDedup _ _ (deniedFixedF_describes S Q hp)
 
 /-- A stratified rule set of two strata: B(x, y) if A(x, y), and C(x, y) if A(x, y) and it is not true that B(x, y).
 C's rule denies the fact type B's derives, a stratum below it. -/

@@ -1,4 +1,4 @@
-import LambdaHost.Core.DedupRuns
+import LambdaHost.Core.KeyedRuns
 /-
 A WRITE IS CHECKED WHERE IT LANDS. create over a committed population P and an input I closes the entered facts of
 P ++ I stratum by stratum and validates their stratified model; where no rule derives a fact type a rule denies, the
@@ -1187,8 +1187,8 @@ def LocalWrite (reg : Reg) (S : CSchema) : Prop :=
 
 theorem localWrite (reg : Reg) (S : CSchema) (hS : WF S) : LocalWrite reg S :=
   fun hs P P' I hc hP hL h hR =>
-    ⟨reads_mu dedupTable_defs.toCoreDefs S I,
-      createL_mu dedupTable_defs.toCoreDefs (dedupSpec dedupTable_defs) S hS P' I h hR, fun hf => by
+    ⟨reads_mu dedupTable_core S I,
+      createL_mu dedupTable_core (dedupSpec dedupTable_defs) S hS P' I h hR, fun hf => by
         simp only [stratSpec_fixed hf]
         have hl := createL_store hf hs hc hP hL
         exact ⟨hl.1, hl.2, fun hE hIh hId ha => by

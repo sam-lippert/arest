@@ -1,5 +1,5 @@
 import LambdaHost.Core.Grant
-import LambdaHost.Core.DedupRuns
+import LambdaHost.Core.KeyedRuns
 /-
 AN ENTITY'S REPRESENTATION IS DERIVED FROM THE FACTS THE APP COMMITS (the paper's Proposition 3, and Corollaries 4, 5
 and 6, over the core). Each component of what an app shows of an entity e to a caller c is the answer lambda's own mu
@@ -300,7 +300,7 @@ theorem reprF_noDedup (S : CSchema) (n : Nat) (e c : String) :
 representation of e for the caller c is what the mu answers for one form applied to the population. -/
 theorem represent_mu (reg : Reg) (S : CSchema) (n : Nat) (e c : String) (M : List Fact) (h : ReprOn S M) :
     Den dedupTable reg (reprF S n e c).toV (popObj M).toV = some (reprSpec S n e c M).toV :=
-  bridge_pure dedupTable_defs.toCoreDefs _ (reprF_noDedup ..) _ _ (represent_correct S n e c M h)
+  bridge_pure dedupTable_core _ (reprF_noDedup ..) _ _ (represent_correct S n e c M h)
 
 /-- The form is fixed by the schema, the number of rounds, the entity and the caller: one form answers every population
 whose designation fact type holds pairs and whose facts hold a value at each position the schema's mandatory constraints
@@ -320,7 +320,7 @@ theorem authorize_mu (reg : Reg) (S : CSchema) (r : Join.JRule) (hr : r ∈ S.ru
           (∀ c ∈ r.cmps, Join.holds c.op (Join.ev σ c.a) (Join.ev σ c.b) = true) ∧
           f = (r.head, r.out.map (Join.ev σ))) ∧
       Finiteness.Sub (Join.derive P r) (stepSpec S.rules P) :=
-  ⟨bridge_pure dedupTable_defs.toCoreDefs _ (JoinForm.compileJR_noDedup r) _ _
+  ⟨bridge_pure dedupTable_core _ (JoinForm.compileJR_noDedup r) _ _
       (JoinForm.compileJR_correct P r),
     fun hp hs f => Join.mem_derive hp hs f,
     fun _ hf => mem_stepSpec.mpr (Or.inr ⟨r, hr, hf⟩)⟩
@@ -340,7 +340,7 @@ theorem validate_mu (reg : Reg) (S : CSchema) (P : List Fact) (h : PosOn S.mcPos
     (hR : VerdictsFit S P) :
     Den dedupTable reg (validF S).toV (popObj P).toV = some (tv (validSpec S P)).toV ∧
       (validSpec S P = true ↔ ucViol S P = [] ∧ mcViol S P = [] ∧ testViol S P = []) :=
-  ⟨bridge dedupTable_defs.toCoreDefs _ (fun _ => dedupSpec dedupTable_defs) _ _ (valid_fits S P hR)
+  ⟨bridge dedupTable_core _ (fun _ => dedupSpec dedupTable_defs) _ _ (valid_fits S P hR)
       (valid_correct S P h),
     valid_iff S P⟩
 
@@ -390,7 +390,7 @@ commits. -/
 theorem warn_mu (reg : Reg) (D : CSchema) (P : List Fact) (h : PosOn D.mcPos P) :
     Den dedupTable reg (warnF D).toV (popObj P).toV = some (warnSpec D P).toV ∧
       (warnSpec D P = .q [.q [], .q [], .q []] ↔ validSpec D P = true) :=
-  ⟨bridge_pure dedupTable_defs.toCoreDefs _ (warnF_noDedup D) _ _ (warn_correct D P h), warn_none_iff D P⟩
+  ⟨bridge_pure dedupTable_core _ (warnF_noDedup D) _ _ (warn_correct D P h), warn_none_iff D P⟩
 
 /-- The caller's requests (binary facts ⟨caller, instant⟩ of the request fact type) at an instant of the window. -/
 def byCallerIn (P : List Fact) (req c : String) (W : List String) : List (List String) :=
@@ -465,7 +465,7 @@ theorem rateF_noDedup (req c : String) (W : List String) (k : Nat) : (rateF req 
 theorem rate_mu (reg : Reg) (P : List Fact) (req c : String) (W : List String) (k : Nat) (h : Binary P req) :
     Den dedupTable reg (rateF req c W k).toV (popObj P).toV =
       some (tv (decide (k < (byCallerIn P req c W).length))).toV :=
-  bridge_pure dedupTable_defs.toCoreDefs _ (rateF_noDedup ..) _ _
+  bridge_pure dedupTable_core _ (rateF_noDedup ..) _ _
     (rate_correct P req c W k h)
 
 /-- A transformation of the representation is its composition with the representation's form, by any form whose run
@@ -475,7 +475,7 @@ theorem transform_mu (reg : Reg) (S : CSchema) (n : Nat) (e c : String) (M : Lis
     (h : ReprOn S M) (t : Form) (ht : Fits t (reprSpec S n e c M)) (w : Obj)
     (hw : evF t (reprSpec S n e c M) = some w) :
     Den dedupTable reg (Form.comp t (reprF S n e c)).toV (popObj M).toV = some w.toV :=
-  bridge dedupTable_defs.toCoreDefs _ (fun _ => dedupSpec dedupTable_defs) _ _
+  bridge dedupTable_core _ (fun _ => dedupSpec dedupTable_defs) _ _
     ⟨fits_pure _ (reprF_noDedup ..) _, fun u hu => by
       rw [represent_correct S n e c M h] at hu
       cases hu

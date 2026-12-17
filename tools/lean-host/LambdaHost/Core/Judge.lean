@@ -783,10 +783,10 @@ theorem closed_of_same {R : List Join.JRule} {A B : List Fact} (h : Same A B)
 
 theorem judgedWrite (reg : Reg) (S : CSchema) (hS : WF S) : JudgedWrite reg S :=
   fun P' I h hR =>
-    ⟨createN_mu dedupTable_defs.toCoreDefs (dedupSpec dedupTable_defs) S hS P' I h hR,
+    ⟨createN_mu dedupTable_core (dedupSpec dedupTable_defs) S hS P' I h hR,
       fun hv => by simp [createNSpec, commitNSpec, newLSpec_of_validOn _ hv],
       createN_valid, fun hf hs _ hc hP hL => judged_store hf hs hc hP hL,
-      fun hs P hc hL => createD_mu dedupTable_defs.toCoreDefs (dedupSpec dedupTable_defs) S hS P' I h hR
+      fun hs P hc hL => createD_mu dedupTable_core (dedupSpec dedupTable_defs) S hS P' I h hR
         (closed_of_same hL (restrict_closed _ hs hc))⟩
 
 end Core

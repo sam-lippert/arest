@@ -1,4 +1,4 @@
-import LambdaHost.Core.DedupRuns
+import LambdaHost.Core.KeyedRuns
 import LambdaHost.Tenancy
 /-
 A TENANT'S STEP WRITES ITS OWN FILE CELL AND NO OTHER. Proposition 4 (LambdaHost.Tenancy) is stated of stores: a store
