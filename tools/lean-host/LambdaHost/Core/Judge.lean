@@ -171,15 +171,16 @@ def newLSpec (S : CSchema) (g : List String → Bool) (C P' : List Fact) : List 
           ((ucSpec (Join.derive P' x) x.head (xucKs x)).map pairObj)
 
 /-- The added violations as one form over ⟨closure, loaded facts, input⟩, each constraint's guarded as validLF guards
-its verdict, and a uniqueness constraint's asked first by its verdict over the closure (ucVF), linear where listing its
-violations is quadratic in its fact type's facts. The table is computed once. -/
+its verdict, and a uniqueness constraint's or an external uniqueness's asked first by its verdict over the closure
+(ucVF, xucVF), linear where listing its violations is quadratic in its fact type's facts or its join's rows. The table
+is computed once. -/
 def newLF (S : CSchema) : Form :=
   let tbl := chTable S
   listF ((S.ucs.map fun u => guardedAddF (touchIn tbl [u.1]) (newViolVF (ucVF u.1 u.2) (ucViolF u.1 u.2))) ++
     (S.mcs.map fun m => guardedAddF (touchIn tbl (mcReads m)) (newViolF (compileMC m.1 m.2.1 m.2.2))) ++
       (S.tests.map fun q => guardedAddF (touchIn tbl (joinReads q))
         (newViolF (overLits S q (JoinForm.compileJR q)))) ++
-        S.xucs.map fun x => guardedAddF (touchIn tbl (joinReads x)) (newViolF (xucViolF x)))
+        S.xucs.map fun x => guardedAddF (touchIn tbl (joinReads x)) (newViolVF (xucVF x) (xucViolF x)))
 
 theorem newLF_correct (S : CSchema) (C P' I : List Fact) (hC : PosOn S.mcPos C)
     (hP : PosOn S.mcPos P') :
@@ -203,7 +204,7 @@ theorem newLF_correct (S : CSchema) (C P' I : List Fact) (hC : PosOn S.mcPos C)
             (newViolF (overLits S q (JoinForm.compileJR q))),
           Obj.q (newOf (guardOf S I (joinReads q)) ((Join.derive (withLits S.lits C) q).map Fact.obj)
             ((Join.derive (withLits S.lits P') q).map Fact.obj)))) ++
-          (S.xucs.map fun x => (guardedAddF (touchSet S (joinReads x)) (newViolF (xucViolF x)),
+          (S.xucs.map fun x => (guardedAddF (touchSet S (joinReads x)) (newViolVF (xucVF x) (xucViolF x)),
             Obj.q (newOf (guardOf S I (joinReads x)) ((ucSpec (Join.derive C x) x.head (xucKs x)).map pairObj)
               ((ucSpec (Join.derive P' x) x.head (xucKs x)).map pairObj)))))
     (by
@@ -219,8 +220,8 @@ theorem newLF_correct (S : CSchema) (C P' I : List Fact) (hC : PosOn S.mcPos C)
         · obtain ⟨q, _, rfl⟩ := List.mem_map.mp ht
           exact guardedAddF_correct _ _ C P' I _ (newViolF_correct _ _ _ _ _ (htest C q) (htest P' q))
       · obtain ⟨x, -, rfl⟩ := List.mem_map.mp hx
-        exact guardedAddF_correct _ _ C P' I _ (newViolF_correct _ _ _ _ _ (xucViolF_correct C x)
-          (xucViolF_correct P' x)))
+        exact guardedAddF_correct _ _ C P' I _ (newViolVF_correct _ _ _ _ _ _
+          (by rw [xucVF_correct, List.isEmpty_map]) (xucViolF_correct C x) (xucViolF_correct P' x)))
   simp only [List.map_append, List.map_map, Function.comp_def] at ha
   simp only [newLF]
   rw [show touchIn (chTable S) = touchSet S from rfl, ha]
@@ -356,20 +357,20 @@ theorem fits_listF (x : Obj) : ∀ fs : List Form, (∀ f ∈ fs, Fits f x) → 
   | [], _ => trivial
   | f :: fs, h => ⟨⟨h f (by simp), fits_listF x fs fun g hg => h g (by simp [hg])⟩, fun _ _ e => absurd e (by decide)⟩
 
-/-- The added violations apply dedup only in the uniqueness verdicts over the closure, each to no more than its fact
-type's facts there. -/
+/-- The added violations apply dedup only in the uniqueness and external uniqueness verdicts over the closure, each to
+no more than its fact type's facts or its join's rows there. -/
 theorem newLF_fits (S : CSchema) (C P' I : List Fact) (hR : VerdictsFit S C) :
     Fits (newLF S) (.q [popObj C, popObj P', popObj I]) := by
   apply fits_listF
   intro f hf
   simp only [List.mem_append, List.mem_map] at hf
-  rcases hf with ((⟨u, hu, rfl⟩ | ⟨m, _, rfl⟩) | ⟨q, _, rfl⟩) | ⟨x, _, rfl⟩
+  rcases hf with ((⟨u, hu, rfl⟩ | ⟨m, _, rfl⟩) | ⟨q, _, rfl⟩) | ⟨x, hx, rfl⟩
   · exact guardedAddF_fits _ _ C P' I
-      (newViolVF_fits _ _ _ _ (ucVF_fits C u.1 u.2 (hR u hu)) (ucViolF_noDedup _ _))
+      (newViolVF_fits _ _ _ _ (ucVF_fits C u.1 u.2 (hR.1 u hu)) (ucViolF_noDedup _ _))
   · exact guardedAddF_fits _ _ C P' I (fits_pure _ (newViolF_noDedup _ (compileMC_noDedup _ _ _)) _)
   · exact guardedAddF_fits _ _ C P' I
       (fits_pure _ (newViolF_noDedup _ (overLits_noDedup S q (JoinForm.compileJR_noDedup q))) _)
-  · exact guardedAddF_fits _ _ C P' I (fits_pure _ (newViolF_noDedup _ (xucViolF_noDedup x)) _)
+  · exact guardedAddF_fits _ _ C P' I (newViolVF_fits _ _ _ _ (xucVF_fits C x (hR.2 x hx)) (xucViolF_noDedup x))
 
 /-- The judged refusal applies dedup only where the added violations do. -/
 theorem refuseN_fits (S : CSchema) (C B I : List Fact) (hR : VerdictsFit S C) :

@@ -54,12 +54,13 @@ was entered of it is not kept. Where the rules are one stratum and no aggregate 
 is the closure of its entered facts, as create commits it, and the input holds no fact of a fact type a rule derives or
 denies, closing the entered facts holds the facts closing the population and the input does (close_entered). Its
 validation asks each uniqueness constraint's verdict, which applies dedup to the facts of the fact type the constraint
-spans and to their keys (commit_fits), so under the mu it answers createWSpec wherever theta:dedup answers as the core's
-dedup does, each such fact type holds fewer than 2^63 - 1 facts of the model (VerdictsFit) and each aggregate's fold
-answers on each of its groups (answersSpec; createW_mu). With no aggregate every fold answers, and each such fact type
-holds fewer than 2^63 - 1 facts wherever the population and the input, with one fact for each of Lemma 1's candidates
-over them, number fewer than 2^63 - 1 (verdictsFit_strat). A host runs it with no round count to choose. It is the app's
-create (Core.App).
+spans and to their keys, and each external uniqueness's, which applies it to its join's rows and their keys
+(commit_fits), so under the mu it answers createWSpec wherever theta:dedup answers as the core's dedup does, each such
+fact type holds fewer than 2^63 - 1 facts of the model and each such join fewer rows than that over it (VerdictsFit),
+and each aggregate's fold answers on each of its groups (answersSpec; createW_mu). With no aggregate every fold answers,
+and each such fact type holds fewer than 2^63 - 1 facts wherever the population and the input, with one fact for each of
+Lemma 1's candidates over them, number fewer than 2^63 - 1 (verdictsFit_strat). A host runs it with no round count to
+choose. It is the app's create (Core.App).
 -/
 namespace Core
 open Finiteness Mu Algebra
@@ -826,10 +827,12 @@ theorem closeSpec_length_rounds (R : List Join.JRule) (P : List Fact) :
   Nat.le_trans (closeSpec_length R P) (Nat.add_le_add_left (List.length_filter_le _ _) _)
 
 /-- The closed population fits every verdict where the population's facts and Lemma 1's candidates over it number
-fewer than 2^63 - 1 together. -/
+fewer than 2^63 - 1 together and each external uniqueness's join answers fewer rows than that over it. -/
 theorem verdictsFit_close (S : CSchema) (P : List Fact)
-    (h : P.length + rounds S.rules P < 2 ^ 63 - 1) : VerdictsFit S (closeSpec S.rules P) :=
-  verdictsFit_of_length S _ (Nat.lt_of_le_of_lt (closeSpec_length_rounds S.rules P) h)
+    (h : P.length + rounds S.rules P < 2 ^ 63 - 1)
+    (hx : ∀ x ∈ S.xucs, (Join.derive (closeSpec S.rules P) x).length < 2 ^ 63 - 1) :
+    VerdictsFit S (closeSpec S.rules P) :=
+  verdictsFit_of_length S _ (Nat.lt_of_le_of_lt (closeSpec_length_rounds S.rules P) h) hx
 
 /-! ### The least model -/
 
@@ -1274,10 +1277,12 @@ theorem stratSpec_length_rounds (R : List Join.JRule) (P : List Fact) :
   Nat.le_trans (stratSpec_length R P) (Nat.add_le_add_left (List.length_filter_le _ _) _)
 
 /-- The stratified model fits every verdict where the population's facts and Lemma 1's candidates over it number fewer
-than 2^63 - 1 together. -/
+than 2^63 - 1 together and each external uniqueness's join answers fewer rows than that over it. -/
 theorem verdictsFit_strat (S : CSchema) (P : List Fact)
-    (h : P.length + rounds S.rules P < 2 ^ 63 - 1) : VerdictsFit S (stratSpec S.rules P) :=
-  verdictsFit_of_length S _ (Nat.lt_of_le_of_lt (stratSpec_length_rounds S.rules P) h)
+    (h : P.length + rounds S.rules P < 2 ^ 63 - 1)
+    (hx : ∀ x ∈ S.xucs, (Join.derive (stratSpec S.rules P) x).length < 2 ^ 63 - 1) :
+    VerdictsFit S (stratSpec S.rules P) :=
+  verdictsFit_of_length S _ (Nat.lt_of_le_of_lt (stratSpec_length_rounds S.rules P) h) hx
 
 theorem sub_stratSpec (R : List Join.JRule) (P : List Fact) : Sub P (stratSpec R P) := sub_closeStrata _ P
 
@@ -2054,8 +2059,9 @@ theorem closeStrataV_den : ∀ (Rs : List (List Join.JRule)) (s : List Fact),
 /-- Theorem 1, closing, under the mu: lambda's evaluator, running create with WHILE in place of a fixed number of
 rounds in each stratum, commits the stratified model where it validates and leaves the population as it was
 otherwise, wherever theta:dedup answers as the core's dedup does, each fact type a uniqueness constraint spans holds
-fewer than 2^63 - 1 facts of the model (VerdictsFit; verdictsFit_strat), and each aggregate's fold answers on each of
-its groups (answersSpec), as a fold with no aggregate always does (answersSpec_nil). -/
+fewer than 2^63 - 1 facts of the model and each external uniqueness's join fewer rows than that over it (VerdictsFit;
+verdictsFit_strat), and each aggregate's fold answers on each of its groups (answersSpec), as a fold with no aggregate
+always does (answersSpec_nil). -/
 theorem createW_mu (hdd : DedupSpec defs reg) (S : CSchema) (hS : WF S) (P I : List Fact)
     (h : PosOn S.mcPos (P ++ I)) (hR : VerdictsFit S (modelSpec S (entered S.lv (P ++ I))))
     (hA : answersSpec S (entered S.lv (P ++ I)) = true) :

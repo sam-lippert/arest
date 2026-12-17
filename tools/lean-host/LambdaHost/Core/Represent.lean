@@ -56,22 +56,21 @@ schema is well formed (and so the extension is), its rules and tests list their 
 legs bind what it reads (JoinsWF), the extended rules are stratified (Core.Strata: stratB), each schema's tests read, of
 the literal facts the other states, only those it states itself (LitsApart), the facts of the designation fact type and
 of each fact type the extended schema's mandatory constraints read are pairs in the population and the input, the
-schema's constraints and the extension's both hold on the population the extended rules close, and each fact type the
-extended schema's uniqueness constraints span holds fewer than 2^63 - 1 facts of that population, so that the mu answers
-the extended app's create there. Where each schema's tests read, of the literal facts the other states, only those it
-states itself, its violations are the schema's and the extension's, the uniqueness violations each as often, an external
-uniqueness's after the others, the mandatory violations in order and the tests' bindings as a set; an admitted extension
-commits that population, which holds the population and the input, is left as it is by a round, and lies below every set
-above them that a round leaves as it is and that holds, of each fact type an extended rule denies, no fact it lacks; it
-has no violation and the extended schema's representation form answers on it with no further round. Beyond that size
-check, admission asks what the engine's does and no more, so it admits an extension with a rule deriving the designation
-fact type, which could close an open app; where neither the schema nor the extension has such a rule and no rule of
-either derives a fact type a rule denies, the extended app's designation is the schema app's, its grants only grow,
-derived ones included, and every link a caller has over the population the schema's own rules close, it has over the
-extended one (extend_keeps_links). Where no rule of either derives the designation fact type or a fact type the
-population and the input designate (Core.GrantsAsserted), its designation, grants and readers are those of the
-population and the input. A schema names no grant fact type, so an extension cannot name one either, and nothing is
-asked of an extension's grant fact type.
+schema's constraints and the extension's both hold on the population the extended rules close, and VerdictsFit holds of
+the extended schema over that population, so that the mu answers the extended app's create there. Where each schema's
+tests read, of the literal facts the other states, only those it states itself, its violations are the schema's and the
+extension's, the uniqueness violations each as often, an external uniqueness's after the others, the mandatory
+violations in order and the tests' bindings as a set; an admitted extension commits that population, which holds the
+population and the input, is left as it is by a round, and lies below every set above them that a round leaves as it is
+and that holds, of each fact type an extended rule denies, no fact it lacks; it has no violation and the extended
+schema's representation form answers on it with no further round. Beyond that size check, admission asks what the
+engine's does and no more, so it admits an extension with a rule deriving the designation fact type, which could close
+an open app; where neither the schema nor the extension has such a rule and no rule of either derives a fact type a rule
+denies, the extended app's designation is the schema app's, its grants only grow, derived ones included, and every link
+a caller has over the population the schema's own rules close, it has over the extended one (extend_keeps_links). Where
+no rule of either derives the designation fact type or a fact type the population and the input designate
+(Core.GrantsAsserted), its designation, grants and readers are those of the population and the input. A schema names no
+grant fact type, so an extension cannot name one either, and nothing is asked of an extension's grant fact type.
 
 Core.App states these as the paper's Proposition 3 and Corollaries 4, 5 and 6, of the app an accepted schema population
 compiles to.
@@ -323,9 +322,9 @@ theorem valid_iff (S : CSchema) (P : List Fact) :
     List.append_eq_nil_iff, List.flatMap_eq_nil_iff, List.map_eq_nil_iff]
   exact ⟨fun ⟨⟨⟨hu, hm⟩, ht⟩, hx⟩ => ⟨⟨hu, hx⟩, hm, ht⟩, fun ⟨⟨hu, hx⟩, hm, ht⟩ => ⟨⟨⟨hu, hm⟩, ht⟩, hx⟩⟩
 
-/-- Validation is the commit's check: the mu answers whether a population is valid where each fact type a uniqueness
-constraint spans holds fewer than 2^63 - 1 of its facts (its verdict applies dedup to them), and a population is valid
-exactly where the representation's violation components are empty. -/
+/-- Validation is the commit's check: the mu answers whether a population is valid where VerdictsFit holds of it (each
+uniqueness verdict applies dedup to the facts of its fact type or its join's rows), and a population is valid exactly
+where the representation's violation components are empty. -/
 theorem validate_mu (reg : Reg) (S : CSchema) (P : List Fact) (h : PosOn S.mcPos P)
     (hR : VerdictsFit S P) :
     Den dedupTable reg (validF S).toV (popObj P).toV = some (tv (validSpec S P)).toV ∧
@@ -486,9 +485,9 @@ theorem transform_mu (reg : Reg) (S : CSchema) (n : Nat) (e c : String) (M : Lis
 
 /-- Facts entered are the input of the next create, which closes the entered facts of the population and them stratum
 by stratum, and which the mu answers, where every rule and aggregate that derives facts of the designation fact type
-derives pairs, where each fact type a uniqueness constraint spans holds fewer than 2^63 - 1 facts of that model and
-each aggregate's fold answers on each of its groups. Where it validates, create commits it and the representation is
-the same form applied to it with no further round; otherwise the population stays as it was. -/
+derives pairs, where VerdictsFit holds of that model and each aggregate's fold answers on each of its groups. Where it
+validates, create commits it and the representation is the same form applied to it with no further round; otherwise the
+population stays as it was. -/
 theorem subscription (reg : Reg) (S : CSchema) (hS : WF S) (hd : RulesOn [designFT] S.rules)
     (hda : AggsOn [designFT] S.aggs) (M xs : List Fact) (hM : ReprOn S M) (hxs : ReprOn S xs) :
     let C := modelSpec S (entered S.lv (M ++ xs))
@@ -607,9 +606,9 @@ that derives the designation fact type derives pairs, its joins list their said 
 bind what it reads (JoinsWF), the extended rules and aggregates are stratified, each schema's tests read, of the literal
 facts the other states, only those it states itself (LitsApart), the facts of the designation fact type are pairs in the
 population and the input, which hold a value at each position the extended schema's mandatory constraints read, the
-schema's constraints and the extension's hold on the population the extended schema closes, each fact type the extended
-schema's uniqueness constraints span holds fewer than 2^63 - 1 facts of it, and each extended aggregate's fold answers
-on each of its groups, so the mu answers the extended app's create there. -/
+schema's constraints and the extension's hold on the population the extended schema closes, VerdictsFit holds of the
+extended schema over it, and each extended aggregate's fold answers on each of its groups, so the mu answers the
+extended app's create there. -/
 def admitB (S Δ : CSchema) (P I : List Fact) : Bool :=
   wfB (extend S Δ) && rulesOnB [designFT] (extend S Δ).rules && aggsOnB [designFT] (extend S Δ).aggs &&
     joinsWFB (extend S Δ) && stratB (extend S Δ).lv && litsApartB S Δ &&

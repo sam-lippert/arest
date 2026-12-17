@@ -911,14 +911,14 @@ theorem validLF_fits (S : CSchema) (C I : List Fact) (hR : VerdictsFit S C) :
   · rcases List.mem_append.mp humt with hum | ht
     · rcases List.mem_append.mp hum with hu | hm
       · obtain ⟨u, hmem, rfl⟩ := List.mem_map.mp hu
-        exact guardedF_fits _ _ C I (ucVF_fits C u.1 u.2 (hR u hmem))
+        exact guardedF_fits _ _ C I (ucVF_fits C u.1 u.2 (hR.1 u hmem))
       · obtain ⟨m, _, rfl⟩ := List.mem_map.mp hm
         exact guardedF_fits _ _ C I (fits_pure _ (by simp [Form.usesDedup, compileMC_noDedup]) _)
     · obtain ⟨q, _, rfl⟩ := List.mem_map.mp ht
       exact guardedF_fits _ _ C I
         (fits_pure _ (by simp [Form.usesDedup, overLits_noDedup S q (JoinForm.compileJR_noDedup q)]) _)
-  · obtain ⟨x, _, rfl⟩ := List.mem_map.mp hx
-    exact guardedF_fits _ _ C I (fits_pure _ (xucVF_noDedup x) _)
+  · obtain ⟨x, hmem, rfl⟩ := List.mem_map.mp hx
+    exact guardedF_fits _ _ C I (xucVF_fits C x (hR.2 x hmem))
 
 theorem commitL_fits (S : CSchema) (C P' I : List Fact) (hR : VerdictsFit S C) :
     Fits (commitLF S) (.q [popObj C, popObj P', popObj I]) := by
@@ -1038,7 +1038,7 @@ theorem reads_mu (S : CSchema) (I : List Fact) :
 
 /-- The local create under the mu: lambda's evaluator, running createLV, answers the local stratified model and T where
 the guarded constraints hold and the loaded facts and F otherwise, wherever theta:dedup answers as the core's dedup does
-and each fact type a uniqueness constraint spans holds fewer than 2^63 - 1 facts of that model. -/
+and VerdictsFit holds of that model. -/
 theorem createL_mu (hdd : DedupSpec defs reg) (S : CSchema) (hS : WF S) (P' I : List Fact)
     (h : PosOn S.mcPos (P' ++ I)) (hR : VerdictsFit S (stratSpec S.rules (P' ++ I))) :
     Den defs reg (createLV S) (Obj.q [popObj P', popObj I]).toV = some (createLGSpec S P' I).toV := by

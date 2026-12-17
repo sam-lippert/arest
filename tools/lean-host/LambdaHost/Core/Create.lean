@@ -12,10 +12,9 @@ membership test by whether its join answers no binding over the population besid
 facts the schema states itself (a value constraint's possible values), which a round neither derives nor stores and a
 test reads in place of the population's facts of their fact types, so a population or an input holding such facts does
 not add to a relation (withLits), and each external uniqueness by whether no two rows of its join that agree on every
-value differ (xucVF_correct), the pairs asked of the join's rows without dedup, quadratic in those rows. Where every
-check passes it commits ⟨P'', T⟩, and otherwise answers ⟨P, F⟩, the state
-as it was.
-Each stage is a form, and the whole command is one form (createF). The app runs create with closing in place of n rounds
+value it spans differ, a uniqueness constraint's verdict over the join's rows, each a fact of the join's head
+(xucVF_correct). Where every check passes it commits ⟨P'', T⟩, and otherwise answers ⟨P, F⟩, the state as it was. Each
+stage is a form, and the whole command is one form (createF). The app runs create with closing in place of n rounds
 (Core.Close: createWV), which adds each derived fact once, in the round that first derives it, where n rounds hold a
 derived fact once for each way each round derives it.
 
@@ -185,15 +184,17 @@ theorem xucViolF_correct (P : List Fact) (x : Join.JRule) :
   have hj : evF (JoinForm.compileJR x) (popObj P) = some (popObj (Join.derive P x)) := JoinForm.compileJR_correct P x
   rw [xucViolF, evF_comp, hj, Option.bind_some, ucViolF_correct]
 
-/-- An external uniqueness's verdict: whether its violations are none. -/
-def xucVF (x : Join.JRule) : Form := .comp (.prim "null") (xucViolF x)
+/-- An external uniqueness's verdict: a uniqueness constraint's verdict over its join's rows, each a fact of the join's
+head, so that the rows that hold every position it spans, without repeats, hold as many keys as rows (ucVF), in
+applications linear in those rows where Core.Cost counts a dedup as one. -/
+def xucVF (x : Join.JRule) : Form := .comp (ucVF x.head (xucKs x)) (JoinForm.compileJR x)
 
 /-- An external uniqueness's verdict is whether its join's rows offend no uniqueness over their values, over any
 population. -/
 theorem xucVF_correct (P : List Fact) (x : Join.JRule) :
     evF (xucVF x) (popObj P) = some (tv (ucSpec (Join.derive P x) x.head (xucKs x)).isEmpty) := by
-  rw [xucVF, evF_comp, xucViolF_correct, Option.bind_some, evF_prim, prim_null]
-  simp
+  have hj : evF (JoinForm.compileJR x) (popObj P) = some (popObj (Join.derive P x)) := JoinForm.compileJR_correct P x
+  rw [xucVF, evF_comp, hj, Option.bind_some, ucVF_correct]
 
 /-- Validation: each uniqueness constraint's verdict at any arity, each mandatory constraint answering no violation,
 each membership test answering no binding over the population beside the literal relations (withLits), and each external

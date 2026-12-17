@@ -9,16 +9,15 @@ dedupTable, under the host's registered functions); where it answers the closed 
 population is stored in the tenant's FILE cell, D[FILE ↦ P'']; where it answers F, or answers nothing, the store is as
 it was, D. That is Definition 5's create wherever the mu answers create, as Theorem 1 has it (tenant_commits): where
 FILE holds a population whose facts and the input's, of each fact type the schema's mandatory constraints read, are
-pairs, and each fact type a uniqueness constraint spans holds fewer than 2^63 - 1 facts of the closed population.
-Elsewhere the mu may answer nothing, and the step then leaves the store as it was where Definition 5 might commit.
+pairs, and VerdictsFit holds of the closed population. Elsewhere the mu may answer nothing, and the step then leaves the
+store as it was where Definition 5 might commit.
 
 Proved: every cell on a path that diverges from the tenant's FILE cell is as it was after the step, at any depth: a
 sibling tenant, its sub-tenants and the parent's other cells, and every cell of the tenant's own store but FILE, its
 sub-tenants among them (tenant_isolated); what the tenant's store holds after the step depends on that store alone
 (tenant_own); and where FILE holds a population whose facts and the input's, of each fact type the schema's mandatory
-constraints read, are pairs, and each fact type a uniqueness constraint spans holds fewer than 2^63 - 1 facts of the
-closed population, the step stores the closed population in FILE where it validates and leaves the store as it was where
-it does not (tenant_commits).
+constraints read, are pairs, and VerdictsFit holds of the closed population, the step stores the closed population in
+FILE where it validates and leaves the store as it was where it does not (tenant_commits).
 
 A population is laid out in FILE as the object create reads: the sequence of its facts, each the sequence of its fact
 type and its values (popVal, read back by valPop?). Neither resolve's advance of an allocator nor the creation of a cell
@@ -167,9 +166,9 @@ theorem tenant_own (reg : Reg) (S : CSchema) (root root' : Tenancy.Val) (t : Lis
   | some P' => rw [Tenancy.fetch_update_prefix, Tenancy.fetch_update_prefix, h]
 
 /-- Where the tenant's FILE cell holds a population whose facts and the input's hold a value at each position the
-schema's mandatory constraints read, each fact type a uniqueness constraint spans holds fewer than 2^63 - 1 facts of
-the model of their entered facts, and each aggregate's fold answers on each of its groups, the step stores that model
-in FILE where it validates and leaves the store as it was where it does not. -/
+schema's mandatory constraints read, VerdictsFit holds of the model of their entered facts, and each aggregate's fold
+answers on each of its groups, the step stores that model in FILE where it validates and leaves the store as it was
+where it does not. -/
 theorem tenant_commits (reg : Reg) (S : CSchema) (hS : WF S) (root : Tenancy.Val) (t : List String) (I P : List Fact)
     (hP : Tenancy.fetch root (t ++ [fileCell]) = some (popVal P)) (h : PosOn S.mcPos (P ++ I))
     (hR : VerdictsFit S (modelSpec S (entered S.lv (P ++ I))))

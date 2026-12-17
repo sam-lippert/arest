@@ -194,18 +194,19 @@ transformation (Corollary 4), and the one-stratum condition over a schema's desc
 Core.Emit writes reads back as the forms' objects, and that the other hosts evaluate as the mu does, is held by
 generated tests (Core.Emit), not proved. Validation asks each uniqueness constraint's verdict, in applications linear in
 the population in Core.Cost's count, which counts a dedup as one application (Core.UCv), and each external uniqueness's,
-the pairs of its join's rows, quadratic in those rows and applying no dedup; a uniqueness constraint's verdict applies
-lambda/base's theta:dedup, which answers as the core's dedup does on every list of fewer than 2^63 - 1 members and
-answers nothing on a list of 2^63 - 1 members or more (Core.DedupRuns): so what the mu answers of create and validation
-is stated where each fact type a uniqueness constraint spans holds fewer than 2^63 - 1 facts of the population validated
-(VerdictsFit), and that of create where each aggregate's fold answers on each of its groups (answersSpec). A closing
-round adds each derived fact the population lacks once, however many ways the rules derive it, so with no aggregate the
-model holds the population's facts and at most one more for each of Lemma 1's candidates it lacks (Core.Close:
-stratSpec_length), where n rounds hold a derived fact once for each way each round derives it, a count that multiplies
-through the joins. The rest is stated of the specifications those answers are proved equal to: Lemma 1 of the rounds,
-each stratum's closure and the strata closed in order (iterSpec, closeSpec, stratSpec, modelSpec), and Corollary 4's
-authorization and who may read of what a rule derives and of the grants (Join.derive, mayRead, linksSpec). Theorem 2's
-labels are LambdaHost.Admissibility's, read off the population the app commits.
+that verdict over its join's rows, linear in those rows in the same count; each verdict applies lambda/base's
+theta:dedup, which answers as the core's dedup does on every list of fewer than 2^63 - 1 members and answers nothing on
+a list of 2^63 - 1 members or more (Core.DedupRuns): so what the mu answers of create and validation is stated where
+each fact type a uniqueness constraint spans holds fewer than 2^63 - 1 facts of the population validated and each
+external uniqueness's join fewer rows than that over it (VerdictsFit), and that of create where each aggregate's fold
+answers on each of its groups (answersSpec). A closing round adds each derived fact the population lacks once, however
+many ways the rules derive it, so with no aggregate the model holds the population's facts and at most one more for each
+of Lemma 1's candidates it lacks (Core.Close: stratSpec_length), where n rounds hold a derived fact once for each way
+each round derives it, a count that multiplies through the joins. The rest is stated of the specifications those answers
+are proved equal to: Lemma 1 of the rounds, each stratum's closure and the strata closed in order (iterSpec, closeSpec,
+stratSpec, modelSpec), and Corollary 4's authorization and who may read of what a rule derives and of the grants
+(Join.derive, mayRead, linksSpec). Theorem 2's labels are LambdaHost.Admissibility's, read off the population the app
+commits.
 
 The schemas the core compiles are those of fact types of any arity, uniqueness constraints over fact types of any arity,
 external uniqueness constraints over binary fact types joined on one role, mandatory constraints, each on a role and
@@ -1553,20 +1554,21 @@ rule or aggregate derives and those a machine's step writes (stepHeads), stratum
 by Backus's insert over a fold the mu's primitives answer and its rules by lambda's WHILE (createWV): a derived fact
 type's facts are its rules' rows and its aggregates' groups, and storing them decides only when they are derived
 (Halpin), so a fact a denial or a retraction falsifies is not kept. Run by lambda's own mu, create answers wherever each
-fact type a uniqueness constraint spans holds fewer than 2^63 - 1 facts of the model (VerdictsFit) and each aggregate's
-fold answers on each of its groups
-(answersSpec): that model with T where it validates, and P as it was with F otherwise. The model is Lemma 1's
-(DerivationFinite). With no aggregate every fold answers, the model is the rules' stratified least model, and it holds
-the entered facts and at most one more for each of Lemma 1's candidates they lack, so the bound holds wherever those
-facts and the candidates number fewer than 2^63 - 1 together (verdictsFit_strat). Where no rule derives a fact type a
-rule denies either, the rules are one stratum and the model is their closure, which holds exactly the facts n rounds of
-the rules do from Lemma 1's bound on, so it validates exactly where they do; and where P is the closure of its entered
-facts, as create commits it, and I holds no fact of a fact type a rule derives or denies, closing the entered facts is
-closing P and I (close_entered): such a write only adds. An aggregate reads every fact of the fact types it folds, so a
-write under one may change what it derived. The core's create answers no representation: Proposition 3's form over the
-population it commits is Corollary 5's (SubscriptionRepresented). Validation is the mu's answer too, wherever each fact
-type a uniqueness constraint spans holds fewer than 2^63 - 1 facts of the population, and a population is valid exactly
-where no uniqueness or mandatory constraint has a violation and no membership test's join answers a binding. -/
+fact type a uniqueness constraint spans holds fewer than 2^63 - 1 facts of the model and each external uniqueness's join
+fewer rows than that over it (VerdictsFit), and each aggregate's fold answers on each of its groups (answersSpec): that
+model with T where it validates, and P as it was with F otherwise. The model is Lemma 1's (DerivationFinite). With no
+aggregate every fold answers, the model is the rules' stratified least model, and it holds the entered facts and at most
+one more for each of Lemma 1's candidates they lack, so the bound on each fact type holds wherever those facts and the
+candidates number fewer than 2^63 - 1 together, and VerdictsFit where each external uniqueness's join answers fewer rows
+than that over the model as well (verdictsFit_strat). Where no rule derives a fact type a rule denies either, the rules
+are one stratum and the model is their closure, which holds exactly the facts n rounds of the rules do from Lemma 1's
+bound on, so it validates exactly where they do; and where P is the closure of its entered facts, as create commits it,
+and I holds no fact of a fact type a rule derives or denies, closing the entered facts is closing P and I
+(close_entered): such a write only adds. An aggregate reads every fact of the fact types it folds, so a write under one
+may change what it derived. The core's create answers no representation: Proposition 3's form over the population it
+commits is Corollary 5's (SubscriptionRepresented). Validation is the mu's answer too, wherever VerdictsFit holds of the
+population, and a population is valid exactly where no uniqueness or mandatory constraint has a violation and no
+membership test's join answers a binding. -/
 def StateTransfer (reg : Reg) (S : CSchema) : Prop :=
   (∀ (P I : List Fact), PosOn S.mcPos (P ++ I) →
     let E := entered S.lv (P ++ I)
@@ -1576,7 +1578,9 @@ def StateTransfer (reg : Reg) (S : CSchema) : Prop :=
         Obj.q [popObj (modelSpec S E), T] else Obj.q [popObj P, F]) ∧
       (S.aggs = [] → answersSpec S E = true ∧ modelSpec S E = stratSpec S.rules E ∧ E = entered S.rules (P ++ I) ∧
         (stratSpec S.rules E).length ≤ E.length + ((cand S.rules E).filter fun f => f ∉ E).length ∧
-        (E.length + rounds S.rules E < 2 ^ 63 - 1 → VerdictsFit S (stratSpec S.rules E)) ∧
+        (E.length + rounds S.rules E < 2 ^ 63 - 1 →
+          (∀ x ∈ S.xucs, (Join.derive (stratSpec S.rules E) x).length < 2 ^ 63 - 1) →
+          VerdictsFit S (stratSpec S.rules E)) ∧
         (Join.DeniedFixed S.rules → stratSpec S.rules E = closeSpec S.rules E ∧
           (∀ n, rounds S.rules E ≤ n → validSpec S (stratSpec S.rules E) = validSpec S (iterSpec S.rules n E)) ∧
           (Finiteness.Sub P (stratSpec S.rules (entered S.rules P)) →
@@ -1732,10 +1736,9 @@ containment recurses, so the step at a sub-tenant leaves every cell of a sibling
 was; and what any expression reads relative to a tenant's store, at any path below it, depends on that store alone, so
 no read relative to it sees a sibling's cell (Tenancy.tenant_read). Those hold by where the step writes, whatever the
 schema and the registered functions. And the step is Definition 5's create, Theorem 1 at the tenant: where FILE holds a
-population whose facts and the input's hold a value at each position the schema's mandatory constraints read, each fact
-type a uniqueness constraint spans holds fewer than 2^63 - 1 facts of the model of their entered facts and each
-aggregate's fold answers, the step stores that model in FILE where it validates and leaves the store as it was where it
-does not, D[FILE ↦ P''] and D. -/
+population whose facts and the input's hold a value at each position the schema's mandatory constraints read,
+VerdictsFit holds of the model of their entered facts and each aggregate's fold answers, the step stores that model in
+FILE where it validates and leaves the store as it was where it does not, D[FILE ↦ P''] and D. -/
 def TenantIsolated (reg : Reg) (S : CSchema) : Prop :=
   ∀ (root : Tenancy.Val) (t : List String) (I : List Fact),
     (∀ q, Tenancy.Diverge t q → Tenancy.fetch (tenantCreate reg S root t I) q = Tenancy.fetch root q) ∧
@@ -1761,19 +1764,19 @@ mu answers without registered functions it answers under every table of them, wh
 create and validation answer without registered functions what their specifications say (createWSpec, validSpec), over a
 population and an input whose facts hold a value at each position the schema's mandatory constraints read (the
 population alone, for validation), wherever each fact type a uniqueness constraint spans holds fewer than 2^63 - 1 facts
-of the population validated, the closed one for create (VerdictsFit), where for create each aggregate's fold answers on
-each of its groups (answersSpec): those two conjuncts are Theorem 1's (StateTransfer) at the empty table, and with the
-first they give it at every table, so no registered function bears on what the mu answers of them. Definition 10 has a
-compiled definition total where the base operations it depends on are total, and the mu's integers stop at 2^63 - 1, as
-each host's do: so the base operation dedup, lambda/base's theta:dedup, answers nothing on a list of 2^63 - 1 members or
-more under any registered functions (Den_dedup_over), while on every shorter list it answers the core's dedup
-(dedup_lambda); and no table that defines theta:dedup as lambda/base does answers the core's dedup at every length
-(not_dedup_unbounded), so the bound is the mu's on every host. Create and validation apply it, so they are stated where
-VerdictsFit holds, and so is this corollary of them; that they answer nothing past the bound, as their forms apply dedup
-strictly, is not stated, only that theta:dedup does. Definition 10's origin field is not modeled: in the mu a
-registration lies outside DEFS, so the restriction of DEFS to its registered definitions (eq:boundary) is not stated;
-and a host that runs its own code in place of a definition, the shadowing the paper allows a certified registration, is
-outside this statement. -/
+of the population validated, the closed one for create, and each external uniqueness's join fewer rows than that over it
+(VerdictsFit), where for create each aggregate's fold answers on each of its groups (answersSpec): those two conjuncts
+are Theorem 1's (StateTransfer) at the empty table, and with the first they give it at every table, so no registered
+function bears on what the mu answers of them. Definition 10 has a compiled definition total where the base operations
+it depends on are total, and the mu's integers stop at 2^63 - 1, as each host's do: so the base operation dedup,
+lambda/base's theta:dedup, answers nothing on a list of 2^63 - 1 members or more under any registered functions
+(Den_dedup_over), while on every shorter list it answers the core's dedup (dedup_lambda); and no table that defines
+theta:dedup as lambda/base does answers the core's dedup at every length (not_dedup_unbounded), so the bound is the mu's
+on every host. Create and validation apply it, so they are stated where VerdictsFit holds, and so is this corollary of
+them; that they answer nothing past the bound, as their forms apply dedup strictly, is not stated, only that theta:dedup
+does. Definition 10's origin field is not modeled: in the mu a registration lies outside DEFS, so the restriction of
+DEFS to its registered definitions (eq:boundary) is not stated; and a host that runs its own code in place of a
+definition, the shadowing the paper allows a certified registration, is outside this statement. -/
 def HostBoundary (S : CSchema) : Prop :=
   (∀ (defs : Defs) (reg : Reg) (f x v : V), Den defs (fun _ => none) f x = some v → Den defs reg f x = some v) ∧
   (∀ P I : List Fact, PosOn S.mcPos (P ++ I) → VerdictsFit S (modelSpec S (entered S.lv (P ++ I))) →
@@ -1796,12 +1799,13 @@ answers another value. Steps.evB is the mu with a budget of steps and a depth, t
 with AREST_STEPS, over a count in place of its IO.Ref and with registrations taken as effect-free. The counting mu takes
 create the same number of steps, to the same answer, at every fuel at which it answers (Steps.steps_unique). Where the
 schema has no aggregate and no rule derives a fact type a rule denies, VerdictsFit holds of the model of every
-population whose facts and Lemma 1's candidates over it number fewer than 2^63 - 1 together (verdictsFit_close), so that
-hypothesis asks only that the population be within the mu's integers; create's answer is computed by any number of
-rounds after which a round adds nothing, so a host may stop at the first such round (createWSpec_eq); and with no
-aggregate, create as lambda is the rules' strata closed in order over the entered facts of the population and the input,
-paired with the population, then committed (createWV_nil). No budget is given here as a function of the population; that
-the other hosts' runners answer as this one does is held by the generated tests, not proved. -/
+population whose facts and Lemma 1's candidates over it number fewer than 2^63 - 1 together and over whose model each
+external uniqueness's join answers fewer rows than that (verdictsFit_close), so that hypothesis asks only that the
+population and those joins' rows be within the mu's integers; create's answer is computed by any number of rounds after
+which a round adds nothing, so a host may stop at the first such round (createWSpec_eq); and with no aggregate, create
+as lambda is the rules' strata closed in order over the entered facts of the population and the input, paired with the
+population, then committed (createWV_nil). No budget is given here as a function of the population; that the other
+hosts' runners answer as this one does is held by the generated tests, not proved. -/
 def CreateRuns (reg : Reg) (S : CSchema) : Prop :=
   (∀ (P I : List Fact), PosOn S.mcPos (P ++ I) → VerdictsFit S (modelSpec S (entered S.lv (P ++ I))) →
     answersSpec S (entered S.lv (P ++ I)) = true →
@@ -1810,7 +1814,7 @@ def CreateRuns (reg : Reg) (S : CSchema) : Prop :=
       Steps.run dedupTable reg n (createWV S) (Obj.q [popObj P, popObj I]).toV = .ok (v, k) →
       Steps.run dedupTable reg n' (createWV S) (Obj.q [popObj P, popObj I]).toV = .ok (v', k') → v = v' ∧ k = k') ∧
   (S.aggs = [] → Join.DeniedFixed S.rules → ∀ P : List Fact, P.length + rounds S.rules P < 2 ^ 63 - 1 →
-    VerdictsFit S (modelSpec S P)) ∧
+    (∀ x ∈ S.xucs, (Join.derive (modelSpec S P) x).length < 2 ^ 63 - 1) → VerdictsFit S (modelSpec S P)) ∧
   (S.aggs = [] → Join.DeniedFixed S.rules → ∀ (P I : List Fact) (k : Nat),
     (newSpec S.rules (closeN S.rules k (entered S.rules (P ++ I)))).isEmpty = true →
     createWSpec S P I = let C := closeN S.rules k (entered S.rules (P ++ I))
@@ -2788,7 +2792,8 @@ theorem hostBoundary_of_facts (Q : List Fact) (S : CSchema) (hQ : readC? Q = som
 theorem createRuns_of_facts (reg : Reg) (Q : List Fact) (S : CSchema) (hQ : readC? Q = some S) : CreateRuns reg S :=
   ⟨fun P I h hR hA => ⟨Steps.runs_of_Den (createW_lambda reg S (readC?_sound hQ).2.2 P I h hR hA),
     fun _ _ _ _ _ _ h1 h2 => Steps.steps_unique _ _ h1 h2⟩,
-    fun ha hf P h => by rw [modelSpec_nil ha, stratSpec_fixed hf]; exact verdictsFit_close S P h,
+    fun ha hf P h hx => by
+      rw [modelSpec_nil ha, stratSpec_fixed hf] at hx ⊢; exact verdictsFit_close S P h hx,
     fun ha hf P I k hk => createWSpec_eq S ha hf P I k hk, fun ha => createWV_nil ha⟩
 
 /-- What a uniqueness constraint's forms cost holds of every schema: it asks nothing of the population's arities. -/

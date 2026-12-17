@@ -17,8 +17,9 @@ meeting DedupDefs. The bound is exact: below it every count the pipeline makes s
 dedupTable is coreTable, which holds theta:dedup and the definitions of lambda/base it calls; it meets DedupDefs
 (dedupTable_defs), so dedup_lambda holds of lambda/base's definitions as written, and so do createW_lambda and
 compileUCr_lambda, which are Core.Close's createW_mu and Bridge's compileUCr_mu with dedupSpec: the app's create,
-closing, where each fact type a uniqueness constraint spans holds fewer than 2^63 - 1 facts of the stratified model
-(VerdictsFit), and the verdict over a relation of fewer than 2^63 - 1 facts, each holding every key role.
+closing, where each fact type a uniqueness constraint spans holds fewer than 2^63 - 1 facts of the stratified model and
+each external uniqueness's join fewer rows than that over it (VerdictsFit), and the verdict over a relation of fewer
+than 2^63 - 1 facts, each holding every key role.
 -/
 
 namespace Core
@@ -835,8 +836,8 @@ theorem dedup_lambda (reg : Reg) (xs : List Obj) (hn : xs.length < 2 ^ 63 - 1) :
   Den_dedup dedupTable_defs xs hn
 
 /-- The app's create, closing: its meaning under lambda's own mu (Den, with no fuel bound) over dedupTable, where
-each fact type a uniqueness constraint spans holds fewer than 2^63 - 1 facts of the model of the entered facts and each
-aggregate's fold answers on each of its groups (createW_mu with dedupSpec). -/
+VerdictsFit holds of the model of the entered facts and each aggregate's fold answers on each of its groups (createW_mu
+with dedupSpec). -/
 theorem createW_lambda (reg : Reg) (S : CSchema) (hS : WF S) (P I : List Fact) (h : PosOn S.mcPos (P ++ I))
     (hR : VerdictsFit S (modelSpec S (entered S.lv (P ++ I)))) (hA : answersSpec S (entered S.lv (P ++ I)) = true) :
     Den dedupTable reg (createWV S) (Obj.q [popObj P, popObj I]).toV = some (createWSpec S P I).toV :=
