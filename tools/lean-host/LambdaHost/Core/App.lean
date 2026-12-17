@@ -17,7 +17,7 @@ import LambdaHost.Core.Storage
 import LambdaHost.Core.Ground
 import LambdaHost.Steps
 import LambdaHost.AlgebraLambda
-import LambdaHost.Core.Delta
+import LambdaHost.Core.Exact
 import LambdaHost.Boundary
 import LambdaHost.Deployed
 import LambdaHost.Instances
@@ -137,7 +137,10 @@ theorem on generated controls (HATEOAS):
     closing only what the rules that read a fact type the write changes derive (JudgedWrite), and a write over a store
     held as a table is judged from what it adds, closing only from the facts it adds and listing each constraint's
     violations from those facts and the rows they reach, which agrees with the judged create over the table's facts,
-    and behind a check that each fact fits a place the store keeps asks nothing of the input (DeltaWrite); and a
+    and behind a check that each fact fits a place the store keeps asks nothing of the input (DeltaWrite), and over a
+    store kept as the model of its entered facts is judged as closing the model anew would judge it wherever no fact
+    it adds stops a rule deriving a fact the store holds and none is one a count reads that the store lacks, two
+    checks the judged write runs with it (DeltaExact); and a
     change to the facts or to the rules, of rules that deny nothing, is installed incrementally:
     DRed over the closure before it gives exactly the closure after it, and examines only what the change reaches, and
     an insertion costs at most its writes and the ground clauses that read what it writes and adds, its writes alone
@@ -2377,8 +2380,11 @@ reaches (LocalWrite), and a write is judged by the violations it adds to those i
 refused naming them, which is the local create's verdict where the store validates, and is judged over a store closed
 under the rules by closing only what the rules that read a fact type the write changes derive (JudgedWrite), and a write
 over a store held as a table is judged from what it adds, which agrees with the judged create over the table's facts,
-and behind a check that each fact fits a place the store keeps asks nothing of the input (DeltaWrite); and a change
-to the facts or to the rules, of rules that deny nothing, is installed incrementally: DRed
+and behind a check that each fact fits a place the store keeps asks nothing of the input (DeltaWrite), and over a store
+kept as the model of its entered facts is judged as closing the model anew would judge it wherever no fact it adds
+stops a rule deriving a fact the store holds and none is one a count reads that the store lacks, two checks the judged
+write runs with it (DeltaExact); and a change to the facts or to the rules, of rules that deny nothing, is installed
+incrementally: DRed
 over the closure before it gives exactly the closure after it, and examines only what the change reaches, and an
 insertion costs at most its writes and the ground clauses that read what it writes and adds, its writes alone where no
 rule reads them (IncrementalInstall); with denied legs, a change is installed stratum by stratum: the strata closed in
@@ -2408,8 +2414,8 @@ def RunByAST (reg : Reg) : Prop :=
   (∀ (Q : List Fact) (S : CSchema), readC? Q = some S →
     DerivationFinite S ∧ StateTransfer reg S ∧ RepresentationDerived reg S ∧ PolicyRepresentable reg S ∧
       SubscriptionRepresented reg S ∧ TenantIsolated reg S ∧ HostBoundary S ∧ CreateRuns reg S ∧ VerdictCost S ∧
-        RelationChecks reg S ∧ LocalWrite reg S ∧ JudgedWrite reg S ∧ DeltaWrite reg S ∧ IncrementalInstall S ∧
-          StratifiedInstall S ∧ ASTSystem reg S) ∧
+        RelationChecks reg S ∧ LocalWrite reg S ∧ JudgedWrite reg S ∧ DeltaWrite reg S ∧ DeltaExact reg S ∧
+          IncrementalInstall S ∧ StratifiedInstall S ∧ ASTSystem reg S) ∧
   SingleTransition ∧ DeonticWarns reg ∧ SystemRules reg ∧ ProgramsAlgebra reg ∧ OpenWorldRead ∧ QueriesKnown ∧
     CompiledAsProved ∧ DeployedNeedsNoMetamodel ∧ InstancesPlayed
 
@@ -3025,6 +3031,7 @@ theorem runByAST (reg : Reg) : RunByAST reg :=
       tenantIsolated_of_facts reg Q S hQ, hostBoundary_of_facts Q S hQ, createRuns_of_facts reg Q S hQ,
       verdictCost_of_schema S, relationChecks reg S, localWrite reg S (readC?_sound hQ).2.2,
       judgedWrite reg S (readC?_sound hQ).2.2, deltaWrite reg S (readC?_sound hQ).2.2 (readC?_joins hQ).1,
+      deltaExact reg S (readC?_sound hQ).2.2 (readC?_joins hQ).1 ((stratB_iff _).mp (readC?_strat hQ)),
       incrementalInstall S, stratifiedInstall (derivationFinite_of_facts Q S hQ).1,
       astSystem reg (readC?_sound hQ).2.2⟩,
     singleTransition, deonticWarns reg, systemRules reg, programsAlgebra reg, openWorldRead, queriesKnown,
