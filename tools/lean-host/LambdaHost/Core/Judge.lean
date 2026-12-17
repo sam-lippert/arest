@@ -509,15 +509,270 @@ theorem judged_store {S : CSchema} {P P' I : List Fact} (hf : Join.DeniedFixed S
     rw [hL (ft, v), mem_restrict]
     simp [hrd]
 
+/-! ### The judged create over loaded facts closed under the rules
+
+Loaded facts closed under the rules, as a closed store's are (restrict_closed), hold every fact a rule derives over
+them, so closing them grown by a write adds a fact only through a rule that says a fact type the write changes: a rule
+that says none of them reads, of each fact type it says, only the loaded facts' own, and derives only what they hold
+(derive_grown). So each stratum's first round asks only the rules that read a changed fact type (freshQ_grown), as its
+later rounds ask only those that read a fact the round before added, and closing the loaded facts alone, to judge a
+refused write, asks none. The changed fact types are the input's and their entries in chTable (chTypes), each given as a
+fact of no values, which a rule's touch test reads by its fact type alone (typeFacts). The judged create closing so
+(createDV) answers what createNV answers wherever the loaded facts are closed under the rules (createD_mu).
+-/
+
+/-- Each fact type as a fact of no values: a rule's touch test reads only a fact's fact type. -/
+def typeFacts (ts : List String) : List Fact := ts.map fun t => (t, [])
+
+/-- The fact types a write of facts of the fact types F changes, as chTable lists them: F, and the entry of each. -/
+def chTypes (S : CSchema) (F : List String) : List String := F ++ F.flatMap (look (chTable S))
+
+/-- A fact type's entry in chTable is its entry in chOf, for a fact type the schema mentions. -/
+theorem mem_look_ch {S : CSchema} {g x : String} : x ∈ look (chTable S) g ↔ g ∈ S.allFTs ∧ x ∈ chOf S g := by
+  simp only [look, chTable, List.mem_flatMap, List.mem_filter, List.mem_map, decide_eq_true_eq]
+  constructor
+  · rintro ⟨_, ⟨⟨f, hf, rfl⟩, rfl⟩, hx⟩
+    exact ⟨hf, hx⟩
+  · rintro ⟨hg, hx⟩
+    exact ⟨_, ⟨⟨g, hg, rfl⟩, rfl⟩, hx⟩
+
+/-- A rule that says a changed fact type derives a changed fact type. -/
+theorem chTypes_closed {S : CSchema} (F : List String) :
+    ∀ r ∈ S.rules, SaysIn (chTypes S F) r → r.head ∈ chTypes S F := by
+  intro r hr h
+  obtain ⟨l, hl, hn, hx⟩ := h
+  have hin : ∀ g ∈ F, g ∈ S.allFTs → l.ft ∈ chOf S g → r.head ∈ chTypes S F := fun g hg hm hxg =>
+    List.mem_append_right _ (List.mem_flatMap.mpr ⟨g, hg, mem_look_ch.mpr ⟨hm, (chOf_ok S g).2 r hr ⟨l, hl, hn, hxg⟩⟩⟩)
+  rcases List.mem_append.mp hx with hx | hx
+  · exact hin _ hx (leg_allFTs hr hl) (chOf_ok S _).1
+  · obtain ⟨g, hg, hxg⟩ := List.mem_flatMap.mp hx
+    exact hin g hg (mem_look_ch.mp hxg).1 (mem_look_ch.mp hxg).2
+
+/-- s holds P and, beside P's facts, only facts of the fact types D. -/
+def Grown (P : List Fact) (D : List String) (s : List Fact) : Prop := Sub P s ∧ ∀ x ∈ s, x ∈ P ∨ x.1 ∈ D
+
+/-- Over a population grown from P by facts of the fact types D, a rule that says no leg of D derives only facts of P,
+where P holds what each rule derives over it. -/
+theorem derive_grown {R : List Join.JRule} {P s : List Fact} {D : List String} {r : Join.JRule} (hr : r ∈ R)
+    (hc : ∀ r ∈ R, Sub (Join.derive P r) P) (hg : Grown P D s) (hn : ¬ SaysIn D r) : Sub (Join.derive s r) P := by
+  intro x hx
+  refine hc r hr x (Join.derive_mono_on (fun l hl hneg v hv => ?_) (fun _ _ _ v hv => hg.1 _ hv) x hx)
+  rcases hg.2 _ hv with h | h
+  · exact h
+  · exact absurd ⟨l, hl, hneg, h⟩ hn
+
+/-- A rule that reads no fact type of D derives, over a population grown from P by facts of D, only facts the
+population holds. -/
+theorem quiet_grown {R : List Join.JRule} {P s : List Fact} {D : List String} {r : Join.JRule} (hr : r ∈ R)
+    (hc : ∀ r ∈ R, Sub (Join.derive P r) P) (hg : Grown P D s) (ht : touches r (typeFacts D) = false) :
+    Sub (Join.derive s r) s := by
+  refine fun x hx => hg.1 x (derive_grown hr hc hg (fun hs => ?_) x hx)
+  obtain ⟨l, hl, _, hlD⟩ := hs
+  have : touches r (typeFacts D) = true := by
+    simp only [touches, typeFacts, List.any_map, List.any_eq_true, Function.comp_def]
+    exact ⟨l.ft, hlD, by simp [legTypes]; exact ⟨l, hl, rfl⟩⟩
+  rw [ht] at this
+  exact Bool.false_ne_true this
+
+/-- Asking only the rules that read a fact type of D finds, over a population grown from P by facts of D, exactly the
+derived facts it lacks. -/
+theorem freshQ_grown {R Rk : List Join.JRule} {P s : List Fact} {D : List String}
+    (hc : ∀ r ∈ R, Sub (Join.derive P r) P) (hR : ∀ r ∈ Rk, r ∈ R) (hg : Grown P D s) :
+    freshQSpec Rk s (typeFacts D) = freshSpec Rk s := by
+  rw [freshQSpec, List.filter_flatMap, freshSpec, derivedSpec, List.filter_flatMap]
+  apply flatMap_congr_mem
+  intro r hr
+  cases ht : touches r (typeFacts D)
+  · simp only [Bool.false_eq_true, ↓reduceIte, List.filter_nil]
+    symm
+    rw [List.filter_eq_nil_iff]
+    intro f hf
+    simpa using quiet_grown (hR r hr) hc hg ht f hf
+  · rfl
+
+/-- A closing round grows a population grown from P by facts of D only by facts of D, where a rule that says a leg of D
+derives a fact type of D. -/
+theorem grown_grow {R Rk : List Join.JRule} {P s : List Fact} {D : List String}
+    (hc : ∀ r ∈ R, Sub (Join.derive P r) P) (hD : ∀ r ∈ R, SaysIn D r → r.head ∈ D) (hR : ∀ r ∈ Rk, r ∈ R)
+    (hg : Grown P D s) : Grown P D (growSpec Rk s) := by
+  refine ⟨fun x hx => sub_growSpec Rk s x (hg.1 x hx), fun x hx => ?_⟩
+  rcases List.mem_append.mp (show x ∈ s ++ newSpec Rk s from hx) with hx | hx
+  · exact hg.2 x hx
+  · obtain ⟨r, hr, hxr⟩ := List.mem_flatMap.mp (show x ∈ Rk.flatMap (Join.derive s) from (mem_newSpec.mp hx).1)
+    by_cases hs : SaysIn D r
+    · exact Or.inr (by rw [(derive_shape hxr).1]; exact hD r (hR r hr) hs)
+    · exact Or.inl (derive_grown (hR r hr) hc hg hs x hxr)
+
+/-- Closing's rounds keep a population grown from P by facts of D so grown. -/
+theorem grown_closeN {R Rk : List Join.JRule} {P : List Fact} {D : List String}
+    (hc : ∀ r ∈ R, Sub (Join.derive P r) P) (hD : ∀ r ∈ R, SaysIn D r → r.head ∈ D) (hR : ∀ r ∈ Rk, r ∈ R) :
+    ∀ k s, Grown P D s → Grown P D (closeN Rk k s)
+  | 0, _, hg => hg
+  | k + 1, s, hg => by
+    unfold closeN
+    split
+    · exact hg
+    · exact grown_closeN hc hD hR k _ (grown_grow hc hD hR hg)
+
+/-- Over each fact type, a fact of no values. -/
+def typeFactsF : Form := .alpha (listF [.prim "id"])
+
+theorem typeFactsF_correct (ts : List String) : evF typeFactsF (atoms ts) = some (popObj (typeFacts ts)) := by
+  rw [typeFactsF, atoms, evF_alpha, mapM_map_some _ _ (fun t : String => Fact.obj (t, []))]
+  · simp [popObj, typeFacts, List.map_map, Function.comp_def]
+  · intro t _
+    rw [evF_listF]
+    simp [evF_prim, prim_id, Fact.obj]
+
+/-- Over the input: the fact types it changes, each as a fact of no values. -/
+def chFactsF (S : CSchema) : Form := .comp typeFactsF (tblReadsF (chTable S))
+
+theorem chFactsF_correct (S : CSchema) (I : List Fact) :
+    evF (chFactsF S) (popObj I) = some (popObj (typeFacts (chTypes S (I.map (·.1))))) := by
+  rw [chFactsF, evF_comp, tblReadsF_correct, Option.bind_some, typeFactsF_correct]
+  rfl
+
+/-- Closing a population a write grew, over ⟨population, the changed fact types as facts⟩: the population paired with
+what the rules that read a changed fact type derive over it and it lacks, closing's rounds, then the population. -/
+def closeDV (R : List Join.JRule) : V :=
+  form "COMP" [(Form.sel 1).toV, roundsV R, (Form.pair (.sel 1) (freshQF R)).toV]
+
+/-- The strata's closings composed in order, each over what the strata below it left and the changed fact types. -/
+def closeStrataDV : List (List Join.JRule) → V
+  | [] => (Form.sel 1).toV
+  | [Rk] => closeDV Rk
+  | Rk :: Rj :: rest => form "COMP" [closeStrataDV (Rj :: rest), form "CONS" [closeDV Rk, (Form.sel 2).toV]]
+
+/-- The judged create over ⟨loaded facts, input⟩ closed under the rules: createNV, each stratum's first round asking
+only the rules that read a fact type the input changes, and the loaded facts, closed to judge a refused write, asking
+none. -/
+def createDV (S : CSchema) : V :=
+  form "COMP" [
+    form "COND" [(testNF S).toV, (Form.pair (.sel 1) (.const T)).toV,
+      form "COMP" [(refuseNF S).toV,
+        form "CONS" [(Form.sel 1).toV,
+          form "COMP" [closeStrataDV (strata S.rules), (Form.pair (.sel 2) (.const (.q []))).toV],
+          (Form.sel 3).toV]]],
+    form "CONS" [form "COMP" [closeStrataDV (strata S.rules), (Form.pair joinF (.comp (chFactsF S) (.sel 2))).toV],
+      (Form.sel 1).toV, (Form.sel 2).toV]]
+
+def createDVLambda (S : CSchema) : String := vLambda (createDV S)
+
+section mu
+variable {defs : Defs} {reg : Reg} (hd : CoreDefs defs)
+include hd
+
+/-- Where asking only the rules that read a fact of ds finds what asking every rule finds, the mu closes s as closeN
+does. -/
+theorem closeDV_den (R : List Join.JRule) (k : Nat) (s ds : List Fact) (hq : freshQSpec R s ds = freshSpec R s)
+    (h : (newSpec R (closeN R k s)).isEmpty = true) :
+    Den defs reg (closeDV R) (Obj.q [popObj s, popObj ds]).toV = some (popObj (closeN R k s)).toV := by
+  have hb := hd.base
+  rw [closeDV, Den_comp defs reg hb.comp, compL, compL, compL, compL]
+  simp only [Option.bind_eq_bind, Option.bind_some]
+  rw [bridge_pure hd _ (freshQF_noDedup R) _ (.q [popObj s, popObj (freshSpec R s)]) (by
+      rw [evF_pair, show evF (.sel 1) (.q [popObj s, popObj ds]) = some (popObj s) from rfl, freshQF_correct, hq]
+      rfl), Option.bind_some,
+    roundsV_den hd R k s h, Option.bind_some,
+    bridge_pure hd (.sel 1) rfl _ (popObj (closeN R k s)) (by rw [evF_sel]; rfl)]
+
+/-- Where P holds what each rule derives over it, and a rule that says a leg of D derives a fact type of D, the mu
+closes a population grown from P by facts of D stratum by stratum as closeStrata does, given D as facts. -/
+theorem closeStrataDV_den {R : List Join.JRule} {P : List Fact} {D : List String}
+    (hc : ∀ r ∈ R, Sub (Join.derive P r) P) (hD : ∀ r ∈ R, SaysIn D r → r.head ∈ D) :
+    ∀ (Rs : List (List Join.JRule)) (s : List Fact), (∀ Rk ∈ Rs, ∀ r ∈ Rk, r ∈ R) → Grown P D s →
+      Den defs reg (closeStrataDV Rs) (Obj.q [popObj s, popObj (typeFacts D)]).toV =
+        some (popObj (closeStrata Rs s)).toV
+  | [], s, _, _ => bridge_pure hd (.sel 1) rfl _ (popObj s) (by rw [evF_sel]; rfl)
+  | [Rk], s, hR, hg =>
+    closeDV_den hd Rk _ s _ (freshQ_grown hc (hR Rk List.mem_cons_self) hg) (close_closed Rk s)
+  | Rk :: Rj :: rest, s, hR, hg => by
+    have hb := hd.base
+    rw [closeStrataDV, Den_comp defs reg hb.comp, compL, compL, compL]
+    simp only [Option.bind_eq_bind, Option.bind_some]
+    rw [Den_cons reg hb]
+    simp only [List.mapM_cons, List.mapM_nil, Option.bind_eq_bind]
+    rw [closeDV_den hd Rk _ s _ (freshQ_grown hc (hR Rk List.mem_cons_self) hg) (close_closed Rk s),
+      Option.bind_some, bridge_pure hd (.sel 2) rfl _ (popObj (typeFacts D)) (by rw [evF_sel]; rfl)]
+    simp only [Option.pure_def, Option.bind_some, Option.map_some]
+    have hq : V.q #[(popObj (closeN Rk (rounds Rk s) s)).toV, (popObj (typeFacts D)).toV] =
+        (Obj.q [popObj (closeSpec Rk s), popObj (typeFacts D)]).toV := by simp [Obj.toV, Obj.toVL, closeSpec]
+    rw [hq]
+    exact closeStrataDV_den hc hD (Rj :: rest) (closeSpec Rk s) (fun Rk' h => hR Rk' (List.mem_cons_of_mem _ h))
+      (grown_closeN hc hD (hR Rk List.mem_cons_self) _ s hg)
+
+/-- The judged create over loaded facts closed under the rules, under the mu: lambda's evaluator, running createDV,
+answers createNSpec wherever the loaded facts are closed under the rules, besides what createN_mu supposes. -/
+theorem createD_mu (hdd : DedupSpec defs reg) (S : CSchema) (hS : WF S) (P' I : List Fact)
+    (h : PosOn S.mcPos (P' ++ I)) (hR : VerdictsFit S (stratSpec S.rules (P' ++ I)))
+    (hc : ∀ r ∈ S.rules, Sub (Join.derive P' r) P') :
+    Den defs reg (createDV S) (Obj.q [popObj P', popObj I]).toV = some (createNSpec S P' I).toV := by
+  have hb := hd.base
+  have hPC : PosOn S.mcPos (stratSpec S.rules (P' ++ I)) := stratSpec_posOn S.rules hS.1 _ h
+  have hPB : PosOn S.mcPos (stratSpec S.rules P') :=
+    stratSpec_posOn S.rules hS.1 _ (fun f hf hp => h f (List.mem_append_left _ hf) hp)
+  have hRs : ∀ Rk ∈ strata S.rules, ∀ r ∈ Rk, r ∈ S.rules := fun Rk hk r hr => mem_strata.mpr ⟨Rk, hk, hr⟩
+  have hC := closeStrataDV_den (reg := reg) hd hc (chTypes_closed (I.map (·.1))) (strata S.rules) (P' ++ I) hRs
+    ⟨fun x hx => List.mem_append_left _ hx, fun x hx => (List.mem_append.mp hx).imp id fun hx =>
+      List.mem_append_left _ (List.mem_map_of_mem (f := (·.1)) hx)⟩
+  have hB := closeStrataDV_den (reg := reg) hd hc (D := []) (fun _ _ hs => absurd hs fun ⟨_, _, _, h⟩ => by cases h)
+    (strata S.rules) P' hRs ⟨fun _ hx => hx, fun _ hx => Or.inl hx⟩
+  rw [createDV, Den_comp defs reg hb.comp, compL, compL, compL]
+  simp only [Option.bind_eq_bind, Option.bind_some]
+  rw [Den_cons reg hb]
+  simp only [List.mapM_cons, List.mapM_nil, Option.bind_eq_bind]
+  rw [Den_comp defs reg hb.comp, compL, compL, compL]
+  simp only [Option.bind_eq_bind, Option.bind_some]
+  rw [bridge_pure hd _ (by simp [Form.usesDedup, joinF, chFactsF, typeFactsF, listF, tblReadsF_noDedup]) _
+    (.q [popObj (P' ++ I), popObj (typeFacts (chTypes S (I.map (·.1))))]) (by
+      rw [evF_pair, joinF_correct, evF_comp, show evF (.sel 2) (.q [popObj P', popObj I]) = some (popObj I) from rfl]
+      simp only [Option.bind_some, chFactsF_correct])]
+  simp only [Option.pure_def, Option.bind_some]
+  rw [hC, bridge_pure hd (.sel 1) rfl _ (popObj P') (by rw [evF_sel]; rfl),
+    bridge_pure hd (.sel 2) rfl _ (popObj I) (by rw [evF_sel]; rfl)]
+  simp only [Option.bind_some, Option.map_some]
+  have hq : V.q #[(popObj (stratSpec S.rules (P' ++ I))).toV, (popObj P').toV, (popObj I).toV] =
+      (Obj.q [popObj (stratSpec S.rules (P' ++ I)), popObj P', popObj I]).toV := by simp [Obj.toV, Obj.toVL]
+  rw [show closeStrata (strata S.rules) (P' ++ I) = stratSpec S.rules (P' ++ I) from rfl, hq,
+    Den_cond defs reg hb.cond,
+    bridge hd (testNF S) (fun _ => hdd) _ _ (testN_fits S _ I _ hR) (testN_correct S _ I _ hPC)]
+  simp only [toV_tv, Option.bind_eq_bind, Option.bind_some]
+  cases hv : validOn S (guardOf S I) (stratSpec S.rules (P' ++ I))
+  · simp only [Algebra.isT_tv, Bool.false_eq_true, ite_false]
+    rw [Den_comp defs reg hb.comp, compL, compL, compL]
+    simp only [Option.bind_eq_bind, Option.bind_some]
+    rw [Den_cons reg hb]
+    simp only [List.mapM_cons, List.mapM_nil, Option.bind_eq_bind]
+    rw [bridge_pure hd (.sel 1) rfl _ (popObj (stratSpec S.rules (P' ++ I))) (by rw [evF_sel]; rfl),
+      Den_comp defs reg hb.comp, compL, compL, compL]
+    simp only [Option.bind_eq_bind, Option.bind_some]
+    rw [bridge_pure hd (.pair (.sel 2) (.const (.q []))) rfl _ (.q [popObj P', popObj (typeFacts [])])
+      (by simp [evF_pair, evF_sel, evF_const, typeFacts, popObj])]
+    simp only [Option.bind_some]
+    rw [hB, bridge_pure hd (.sel 3) rfl _ (popObj I) (by rw [evF_sel]; rfl)]
+    simp only [Option.pure_def, Option.bind_some, Option.map_some]
+    have hq' : V.q #[(popObj (stratSpec S.rules (P' ++ I))).toV, (popObj (closeStrata (strata S.rules) P')).toV,
+        (popObj I).toV] = (Obj.q [popObj (stratSpec S.rules (P' ++ I)), popObj (stratSpec S.rules P'),
+          popObj I]).toV := by simp [Obj.toV, Obj.toVL]; rfl
+    rw [hq', bridge hd (refuseNF S) (fun _ => hdd) _ _ (refuseN_fits S _ _ I hR) (refuseN_correct S _ _ I hPC hPB)]
+    rfl
+  · simp only [Algebra.isT_tv, ite_true]
+    rw [bridge_pure hd (.pair (.sel 1) (.const T)) rfl _ (.q [popObj (stratSpec S.rules (P' ++ I)), T])
+      (by simp [evF_pair, evF_sel, evF_const])]
+    simp [createNSpec, commitNSpec, newLSpec_of_validOn _ hv]
+
+end mu
+
 /-- Beside the paper's results: a write is judged by the violations it adds. Over any loaded facts P' and input I that
 hold a value at each position the mandatory constraints read, and whose local stratified model VerdictsFit holds of:
 lambda's evaluator answers the judged create (createNV over ⟨P', I⟩) as createNSpec says, the local stratified model and
 T where no constraint the input's guard picks has a violation over it that the stratified model of P' does not have,
 else that model, F and each such constraint's added violations; it commits wherever the local create commits; where the
 stratified model of P' validates the guarded constraints it answers the local create's verdict and closure, its refusal
-naming each guarded constraint's violations; and that model validates them wherever P' is the facts of a store that
+naming each guarded constraint's violations; that model validates them wherever P' is the facts of a store that
 validates and is closed under rules that each say a leg and derive no fact type a rule denies, of the fact types readsF
-names. -/
+names; and wherever P' is those facts of a store closed under rules that each say a leg, createDV, whose closing asks
+only the rules that read a fact type the input changes, answers as createNV does. -/
 def JudgedWrite (reg : Reg) (S : CSchema) : Prop :=
   ∀ (P' I : List Fact), PosOn S.mcPos (P' ++ I) → VerdictsFit S (stratSpec S.rules (P' ++ I)) →
     Den dedupTable reg (createNV S) (Obj.q [popObj P', popObj I]).toV = some (createNSpec S P' I).toV ∧
@@ -530,12 +785,22 @@ def JudgedWrite (reg : Reg) (S : CSchema) : Prop :=
           .q ((violLSpec S (guardOf S I) (stratSpec S.rules (P' ++ I))).map .q)]) ∧
     (Join.DeniedFixed S.rules → (∀ r ∈ S.rules, ∃ l ∈ r.legs, l.neg = false) →
       ∀ P, Sub (stepSpec S.rules P) P → validSpec S P = true → Same P' (restrict (rdU S (I.map (·.1))) P) →
-        validOn S (guardOf S I) (stratSpec S.rules P') = true)
+        validOn S (guardOf S I) (stratSpec S.rules P') = true) ∧
+    ((∀ r ∈ S.rules, ∃ l ∈ r.legs, l.neg = false) →
+      ∀ P, Sub (stepSpec S.rules P) P → Same P' (restrict (rdU S (I.map (·.1))) P) →
+        Den dedupTable reg (createDV S) (Obj.q [popObj P', popObj I]).toV = some (createNSpec S P' I).toV)
+
+/-- Facts the same as facts closed under the rules are closed under them. -/
+theorem closed_of_same {R : List Join.JRule} {A B : List Fact} (h : Same A B)
+    (hB : ∀ r ∈ R, Sub (Join.derive B r) B) : ∀ r ∈ R, Sub (Join.derive A r) A := fun r hr x hx =>
+  (h x).mpr (hB r hr x ((Join.derive_on fun _ _ v => h (_, v)).1 x hx))
 
 theorem judgedWrite (reg : Reg) (S : CSchema) (hS : WF S) : JudgedWrite reg S :=
   fun P' I h hR =>
     ⟨createN_mu dedupTable_defs.toCoreDefs (dedupSpec dedupTable_defs) S hS P' I h hR,
       fun hv => by simp [createNSpec, commitNSpec, newLSpec_of_validOn _ hv],
-      createN_valid, fun hf hs _ hc hP hL => judged_store hf hs hc hP hL⟩
+      createN_valid, fun hf hs _ hc hP hL => judged_store hf hs hc hP hL,
+      fun hs P hc hL => createD_mu dedupTable_defs.toCoreDefs (dedupSpec dedupTable_defs) S hS P' I h hR
+        (closed_of_same hL (restrict_closed _ hs hc))⟩
 
 end Core

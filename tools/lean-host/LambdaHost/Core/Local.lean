@@ -626,6 +626,33 @@ theorem saysIn_chU {S : CSchema} {F : List String} {r : Join.JRule} (hr : r ∈ 
   obtain ⟨g, hg, hm, hxg⟩ := mem_chU hx (leg_allFTs hr hl)
   exact ⟨g, hg, hm, l, hl, hn, hxg⟩
 
+/-- A rule that says a leg of the fact types a write loads has its head and its denied legs loaded. -/
+theorem rdU_closed {S : CSchema} {F : List String} {r : Join.JRule} (hr : r ∈ S.rules) (h : SaysIn (rdU S F) r) :
+    r.head ∈ rdU S F ∧ ∀ l ∈ r.legs, l.neg = true → l.ft ∈ rdU S F := by
+  obtain ⟨l, hl, hn, hx⟩ := h
+  obtain ⟨g, hg, hm, hxg⟩ := mem_rdU hx (leg_allFTs hr hl)
+  have h4 := (rdOf_ok S (chOf S g)).2.2.2 r hr ⟨l, hl, hn, hxg⟩
+  exact ⟨rdOf_sub_rdU hg hm _ h4.1, fun l' hl' hn' => rdOf_sub_rdU hg hm _ (h4.2 l' hl' hn')⟩
+
+/-- Where each rule says a leg and P is closed under the rules, so are P's facts of the fact types a write loads: a rule
+that says a loaded fact type reads its denied legs' facts as P holds them and derives a loaded fact type, and one that
+says none finds no fact of a leg it says. -/
+theorem restrict_closed {S : CSchema} {P : List Fact} (F : List String)
+    (hs : ∀ r ∈ S.rules, ∃ l ∈ r.legs, l.neg = false) (hc : Sub (stepSpec S.rules P) P) :
+    ∀ r ∈ S.rules, Sub (Join.derive (restrict (rdU S F) P) r) (restrict (rdU S F) P) := by
+  intro r hr
+  by_cases hsy : SaysIn (rdU S F) r
+  · obtain ⟨hhd, hdn⟩ := rdU_closed hr hsy
+    intro x hx
+    have hxP : x ∈ Join.derive P r :=
+      Join.derive_mono_on (fun _ _ _ v hv => (mem_restrict.mp hv).1)
+        (fun l hl hn v hv => mem_restrict.mpr ⟨hv, hdn l hl hn⟩) x hx
+    exact mem_restrict.mpr ⟨sub_step_iff.mp hc r hr x hxP, by rw [(derive_shape hx).1]; exact hhd⟩
+  · obtain ⟨l0, hl0, hn0⟩ := hs r hr
+    have he : ∀ v, (l0.ft, v) ∉ restrict (rdU S F) P := fun v hv => hsy ⟨l0, hl0, hn0, (mem_restrict.mp hv).2⟩
+    rw [derive_nil_of_said hl0 hn0 he]
+    intro _ h; cases h
+
 /-- Where the schema's rules derive no fact type a rule denies and each say a leg, and P is closed under them, the fact
 types of an input and their entries are what LocalHyp asks. -/
 theorem localHyp_of {S : CSchema} {P I : List Fact} (hf : Join.DeniedFixed S.rules)
@@ -648,11 +675,7 @@ theorem localHyp_of {S : CSchema} {P I : List Fact} (hf : Join.DeniedFixed S.rul
     obtain ⟨x, hxfs, hxc⟩ := touch_iff.mp ht
     obtain ⟨g, hg, hm, hxg⟩ := mem_chU hxc (read_allFTs hfs hxfs)
     exact rdOf_sub_rdU hg hm _ ((rdOf_ok S _).2.2.1 fs hfs (touch_iff.mpr ⟨x, hxfs, hxg⟩) f hf)
-  · intro r hr h
-    obtain ⟨l, hl, hn, hx⟩ := h
-    obtain ⟨g, hg, hm, hxg⟩ := mem_rdU hx (leg_allFTs hr hl)
-    have h4 := (rdOf_ok S (chOf S g)).2.2.2 r hr ⟨l, hl, hn, hxg⟩
-    exact ⟨rdOf_sub_rdU hg hm _ h4.1, fun l' hl' hn' => rdOf_sub_rdU hg hm _ (h4.2 l' hl' hn')⟩
+  · exact fun r hr h => rdU_closed hr h
 
 /-- The keys of a table whose entry a constraint reading fs reads one of. -/
 def touchIn (tbl : List (String × List String)) (fs : List String) : List String :=
@@ -956,35 +979,42 @@ theorem lookF_correct (tbl : List (String × List String)) (x : Fact) :
     evF_prim, prim_concat_map (fun p : String × List String => p.2.map Obj.a)]
   simp [atoms, look, List.map_flatMap]
 
-/-- Over the input: the fact types to load, its own and the entry of each. -/
-def readsF (S : CSchema) : Form :=
-  let tbl := rdTable S
+/-- Over the input: its fact types, then the entry of each in a table. -/
+def tblReadsF (tbl : List (String × List String)) : Form :=
   .comp (.prim "concat") (.pair (.alpha (.sel 1)) (.comp (.prim "concat") (.alpha (lookF tbl))))
 
-def readsLambda (S : CSchema) : String := vLambda (readsF S).toV
-
-theorem readsF_correct (S : CSchema) (I : List Fact) :
-    evF (readsF S) (popObj I) = some (atoms (rdU S (I.map (·.1)))) := by
+theorem tblReadsF_correct (tbl : List (String × List String)) (I : List Fact) :
+    evF (tblReadsF tbl) (popObj I) = some (atoms (I.map (·.1) ++ (I.map (·.1)).flatMap (look tbl))) := by
   have h1 : evF (.alpha (.sel 1)) (popObj I) = some (atoms (I.map (·.1))) := by
     rw [popObj, evF_alpha, mapM_map_some _ _ (fun x : Fact => Obj.a x.1)]
     · simp [atoms, List.map_map, Function.comp_def]
     · intro x _
       rw [Fact.obj, evF_sel]
       rfl
-  have h2 : evF (.comp (.prim "concat") (.alpha (lookF (rdTable S)))) (popObj I) =
-      some (atoms ((I.map (·.1)).flatMap (look (rdTable S)))) := by
-    rw [evF_comp, popObj, evF_alpha, mapM_map_some _ _ (fun x : Fact => atoms (look (rdTable S) x.1)) I
+  have h2 : evF (.comp (.prim "concat") (.alpha (lookF tbl))) (popObj I) =
+      some (atoms ((I.map (·.1)).flatMap (look tbl))) := by
+    rw [evF_comp, popObj, evF_alpha, mapM_map_some _ _ (fun x : Fact => atoms (look tbl x.1)) I
       (fun x _ => lookF_correct _ x)]
     simp only [Option.map_some, Option.bind_some, atoms]
-    rw [evF_prim, prim_concat_map (fun x : Fact => (look (rdTable S) x.1).map Obj.a)]
+    rw [evF_prim, prim_concat_map (fun x : Fact => (look tbl x.1).map Obj.a)]
     simp [List.map_flatMap, List.flatMap_map]
-  simp only [readsF]
-  rw [evF_comp, evF_pair, h1, Option.bind_some, h2, Option.bind_some, Option.bind_some, evF_prim, atoms, atoms,
-    prim_concat2]
-  simp [atoms, rdU]
+  rw [tblReadsF, evF_comp, evF_pair, h1, Option.bind_some, h2, Option.bind_some, Option.bind_some, evF_prim, atoms,
+    atoms, prim_concat2]
+  simp [atoms]
 
-theorem readsF_noDedup (S : CSchema) : (readsF S).usesDedup = false := by
-  simp [readsF, lookF, Form.usesDedup]
+theorem tblReadsF_noDedup (tbl : List (String × List String)) : (tblReadsF tbl).usesDedup = false := by
+  simp [tblReadsF, lookF, Form.usesDedup]
+
+/-- Over the input: the fact types to load, its own and the entry of each. -/
+def readsF (S : CSchema) : Form := tblReadsF (rdTable S)
+
+def readsLambda (S : CSchema) : String := vLambda (readsF S).toV
+
+theorem readsF_correct (S : CSchema) (I : List Fact) :
+    evF (readsF S) (popObj I) = some (atoms (rdU S (I.map (·.1)))) :=
+  tblReadsF_correct (rdTable S) I
+
+theorem readsF_noDedup (S : CSchema) : (readsF S).usesDedup = false := tblReadsF_noDedup _
 
 /-- Two populations with the same facts close to populations with the same facts. -/
 theorem close_same_of_same (R : List Join.JRule) {A B : List Fact} (h : Same A B) :

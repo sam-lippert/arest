@@ -127,18 +127,19 @@ theorem on generated controls (HATEOAS):
     lists (VerdictCost), and over its fact type's relation, where one write's check costs the same whatever the
     relation's size (RelationChecks); a write over a store that validates is answered by loading the facts of the fact
     types it reaches (LocalWrite), and a write is judged by the violations it adds to those its loaded facts have under
-    the rules, refused naming them, which is the local create's verdict where the store validates (JudgedWrite); and a
-    change to the facts or to the rules, of rules that deny nothing, is installed incrementally: DRed over the closure
-    before it gives exactly the closure after it, and examines only what the change reaches, and an insertion costs at
-    most its writes and the ground clauses that read what it writes and adds, its writes alone where no rule reads them
-    (IncrementalInstall); with denied legs, a change is installed stratum by stratum: the strata closed in order are
-    Incremental's stratified install of their rules read as ground rules, each stratum reading its denied facts as the
-    final store holds them, and DRed from the install before a change gives exactly the strata after it
-    (StratifiedInstall). A query, a recipe over the app's fact types, is answered by its meaning over the stored
-    population, which over a closed world is Definition 3's three-valued answer, every row decided; over what is known,
-    the three-valued answer brackets the meaning in every completion of it, gains only as more is read, decides a row
-    whose facts are covered, and answers derived fact types defined in terms of themselves by Fitting's fixpoint
-    (QueriesKnown).
+    the rules, refused naming them, which is the local create's verdict where the store validates, and is judged over a
+    store closed under the rules by closing only what the rules that read a fact type the write changes derive
+    (JudgedWrite); and a change to the facts or to the rules, of rules that deny nothing, is installed incrementally:
+    DRed over the closure before it gives exactly the closure after it, and examines only what the change reaches, and
+    an insertion costs at most its writes and the ground clauses that read what it writes and adds, its writes alone
+    where no rule reads them (IncrementalInstall); with denied legs, a change is installed stratum by stratum: the
+    strata closed in order are Incremental's stratified install of their rules read as ground rules, each stratum
+    reading its denied facts as the final store holds them, and DRed from the install before a change gives exactly the
+    strata after it (StratifiedInstall). A query, a recipe over the app's fact types, is answered by its meaning over
+    the stored population, which over a closed world is Definition 3's three-valued answer, every row decided; over what
+    is known, the three-valued answer brackets the meaning in every completion of it, gains only as more is read,
+    decides a row whose facts are covered, and answers derived fact types defined in terms of themselves by Fitting's
+    fixpoint (QueriesKnown).
   HATEOAS (ServedByHATEOAS): the controls read off what the app commits are exactly Definition 8's admissible controls,
     as LambdaHost.Admissibility models them. For every machine whose stored status, transition event and transition
     target the schema declares unique, as the metamodel does, and every population and input whose model validates, the
@@ -2266,28 +2267,29 @@ uniqueness constraint's forms cost in applications, over the population and over
 write's check costs the same whatever the relation's size (RelationChecks), and that a write over a store that validates
 is answered by loading the facts of the fact types it reaches (LocalWrite), and a write is judged by the violations it
 adds to those its loaded facts have under the rules, refused naming them, which is the local create's verdict where the
-store validates (JudgedWrite); and a change to the facts or to the rules, of rules that deny nothing, is installed
-incrementally: DRed over the closure before it gives exactly the closure after it, and examines only what the change
-reaches, and an insertion costs at most its writes and the ground clauses that read what it writes and adds, its writes
-alone where no rule reads them (IncrementalInstall); with denied legs, a change is installed stratum by stratum: the
-strata closed in order are Incremental's stratified install of their rules read as ground rules, each stratum reading
-its denied facts as the final store holds them, and DRed from the install before a change gives exactly the strata after
-it (StratifiedInstall). A query, a recipe over the app's fact types, is answered by its meaning over the stored
-population, which over a closed world is Definition 3's three-valued answer, every row decided; over what is known, the
-three-valued answer brackets the meaning in every completion of it, gains only as more is read, decides a row whose
-facts are covered, and answers derived fact types defined in terms of themselves by Fitting's fixpoint (QueriesKnown).
-An obligation's constraint warns and commits: its violations over a population are what the mu answers for one form, and
-create reads the app's schema alone (DeonticWarns). Definition 3 reads the app's facts three-valued, true where stored,
-false where explicitly negated or absent from a fact type read under the closed world, unknown otherwise: a denied leg's
-minus is its "not" over a closed-world fact type, and a reported deontic violation is genuine under every full truth
-consistent with what is known, while over an open world none reported guarantees nothing (OpenWorldRead). The app is
-Backus's AST itself (Definition 1, Core.AST): RESETs start a state whose SYSTEM cell holds the app's program, each typed
-input steps it to create's verdict and the state with FILE holding what create commits, a tenant with definitions of its
-own steps alone, and an extension changes the SYSTEM and FACTTYPES cells alone (Corollary 6), each step as Backus's
-transition rule says (SystemRules, ASTSystem). The fact types are FFP objects of the state, and an input not typed on
-them is refused (Core.FactTypes). Backus's algebra of programs holds of the definitions every app's state holds, so its
-programs may be transformed by his identities, and lambda's own definitions are transformed and costed by them as they
-are written (ProgramsAlgebra). -/
+store validates, and is judged over a store closed under the rules by closing only what the rules that read a fact type
+the write changes derive (JudgedWrite); and a change to the facts or to the rules, of rules that deny nothing, is
+installed incrementally: DRed over the closure before it gives exactly the closure after it, and examines only what the
+change reaches, and an insertion costs at most its writes and the ground clauses that read what it writes and adds, its
+writes alone where no rule reads them (IncrementalInstall); with denied legs, a change is installed stratum by stratum:
+the strata closed in order are Incremental's stratified install of their rules read as ground rules, each stratum
+reading its denied facts as the final store holds them, and DRed from the install before a change gives exactly the
+strata after it (StratifiedInstall). A query, a recipe over the app's fact types, is answered by its meaning over the
+stored population, which over a closed world is Definition 3's three-valued answer, every row decided; over what is
+known, the three-valued answer brackets the meaning in every completion of it, gains only as more is read, decides a row
+whose facts are covered, and answers derived fact types defined in terms of themselves by Fitting's fixpoint
+(QueriesKnown). An obligation's constraint warns and commits: its violations over a population are what the mu answers
+for one form, and create reads the app's schema alone (DeonticWarns). Definition 3 reads the app's facts three-valued,
+true where stored, false where explicitly negated or absent from a fact type read under the closed world, unknown
+otherwise: a denied leg's minus is its "not" over a closed-world fact type, and a reported deontic violation is genuine
+under every full truth consistent with what is known, while over an open world none reported guarantees nothing
+(OpenWorldRead). The app is Backus's AST itself (Definition 1, Core.AST): RESETs start a state whose SYSTEM cell holds
+the app's program, each typed input steps it to create's verdict and the state with FILE holding what create commits, a
+tenant with definitions of its own steps alone, and an extension changes the SYSTEM and FACTTYPES cells alone (Corollary
+6), each step as Backus's transition rule says (SystemRules, ASTSystem). The fact types are FFP objects of the state,
+and an input not typed on them is refused (Core.FactTypes). Backus's algebra of programs holds of the definitions every
+app's state holds, so its programs may be transformed by his identities, and lambda's own definitions are transformed
+and costed by them as they are written (ProgramsAlgebra). -/
 def RunByAST (reg : Reg) : Prop :=
   (∀ (Q : List Fact) (S : CSchema), readC? Q = some S →
     DerivationFinite S ∧ StateTransfer reg S ∧ RepresentationDerived reg S ∧ PolicyRepresentable reg S ∧

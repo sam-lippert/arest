@@ -64,12 +64,15 @@ keyword where a noun follows it (Q.no), and before another word predicate text.
                                   line
   CENSUS_EMIT=<file> ...          also writes the schema's create, closing (Core.createWV), as the DEF app:create, and
                                   the DEF test:app_create_empty, which holds a host to Core.createWSpec over the empty
-                                  population and input; the judged create (Core.createNV), which commits a write
-                                  that adds no violation and names those a refused one adds, as app:create_local and
-                                  the fact types a write loads (Core.readsF) as app:reads, with test:app_create_local
-                                  and test:app_reads holding a host to Core.createNSpec and Core.rdU over an input of
-                                  one fact of the first rule's first said leg; and prints how many fact types each fact
-                                  type's write loads, and how many rules say no leg (LocalWrite asks for none)
+                                  population and input; the judged create over a closed store's loaded facts
+                                  (Core.createDV), which commits a write that adds no violation and names those a
+                                  refused one adds, as app:create_local, the closing of loaded facts no write has
+                                  closed (Core.closeStrataV) as app:close, and the fact types a write loads
+                                  (Core.readsF) as app:reads, with test:app_create_local, test:app_close and
+                                  test:app_reads holding a host to Core.createNSpec, Core.stratSpec and Core.rdU over
+                                  an input of one fact of the first rule's first said leg; and prints how many fact
+                                  types each fact type's write loads, and how many rules say no leg (LocalWrite asks
+                                  for none)
   CENSUS_TIME=1 ...               also prints, to stderr, the time taken to parse and to compile the schema
 
 The schema is computed by Core.schemaOfFast, proved the same as Core.schemaOf. The relational map is Halpin's default
@@ -1040,12 +1043,15 @@ def main (args : List String) : IO UInt32 := do
     let loaded := Core.restrict (Core.rdU sch F) []
     IO.FS.writeFile path (s!"DEF(\"app:create\",\n    {Core.createWLambda sch});\n" ++
       testDef "test:app_create_empty" "app:create" x spec ++
-      s!"DEF(\"app:create_local\",\n    {Core.createNVLambda sch});\n" ++
+      s!"DEF(\"app:create_local\",\n    {Core.createDVLambda sch});\n" ++
+      s!"DEF(\"app:close\",\n    {Core.vLambda (Core.closeStrataV (Core.strata sch.rules))});\n" ++
       s!"DEF(\"app:reads\",\n    {Core.readsLambda sch});\n" ++
       testDef "test:app_create_local" "app:create_local" (.q [Core.popObj loaded, Core.popObj I])
         (Core.createNSpec sch loaded I) ++
+      testDef "test:app_close" "app:close" (Core.popObj I) (Core.popObj (Core.stratSpec sch.rules I)) ++
       testDef "test:app_reads" "app:reads" (Core.popObj I) (Core.atoms (Core.rdU sch F)))
-    IO.println s!"wrote app:create, app:create_local and app:reads, {(← IO.FS.readFile path).length} bytes, to {path}"
+    IO.println (s!"wrote app:create, app:create_local, app:close and app:reads, " ++
+      s!"{(← IO.FS.readFile path).length} bytes, to {path}")
     let sizes := ((Core.rdTable sch).map fun p => (p.2.eraseDups).length).toArray.qsort (· < ·)
     let pct (q : Nat) : Nat := sizes[(sizes.size * q / 100).min (sizes.size - 1)]?.getD 0
     IO.println (s!"fact types a write of one fact type loads, over {sizes.size}: median {pct 50}, p90 {pct 90}, " ++

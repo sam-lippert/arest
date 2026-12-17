@@ -1,6 +1,7 @@
 import LambdaHost.Core.Emit
 import LambdaHost.Core.UCInc
 import LambdaHost.Core.Local
+import LambdaHost.Core.Judge
 import LambdaHost.Core.Readings
 import LambdaHost.Core.Represent
 /-
@@ -41,8 +42,10 @@ cases expect createWSpec, the specification itself. The warnings of a deontic sc
 external uniqueness and a ring constraint's test (core_warn) expect what evF answers, which the emitter checks is
 warnSpec over each population (warn_correct). The local create (Core.createLV) over the facts of the fact types readsF
 names and the input, for the first two of those schemas and the external uniqueness one (core_localw, core_localclose,
-core_localxuc), expects createLGSpec, and readsF over each input of the closure schema (core_reads) expects rdU. Run
-with the output path as AREST_CORE_TESTS:
+core_localxuc), expects createLGSpec; the judged create over a closed store's loaded facts (Core.createDV), over those
+facts of the population closed under the rules and the input, for the same three schemas (core_judgedw,
+core_judgedclose, core_judgedxuc), expects createNSpec; and readsF over each input of the closure schema (core_reads)
+expects rdU. Run with the output path as AREST_CORE_TESTS:
 
   AREST_CORE_TESTS=<file> lake env lean LambdaHost/Core/EmitTests.lean
 
@@ -369,6 +372,13 @@ def emitCreateL (name : String) (S : CSchema) (P I : List Fact) : String :=
   s!"DEF(\"{name}\",\n    S(A(\"COMP\"), A(\"eq\"), S(A(\"CONS\"), S(A(\"COMP\"), {createLVLambda S}, " ++
     s!"K({(Obj.q [popObj P', popObj I]).lambda})), K({(createLGSpec S P' I).lambda}))));"
 
+/-- A lambda test that the host answers createDV over the facts of P closed under the rules, of the fact types readsF
+names, and I as createNSpec says. -/
+def emitCreateD (name : String) (S : CSchema) (P I : List Fact) : String :=
+  let P' := restrict (rdU S (I.map (·.1))) (stratSpec S.rules P)
+  s!"DEF(\"{name}\",\n    S(A(\"COMP\"), A(\"eq\"), S(A(\"CONS\"), S(A(\"COMP\"), {createDVLambda S}, " ++
+    s!"K({(Obj.q [popObj P', popObj I]).lambda})), K({(createNSpec S P' I).lambda}))));"
+
 /-- A lambda test that the host answers readsF over I as rdU says. -/
 def emitReads (name : String) (S : CSchema) (I : List Fact) : String :=
   s!"DEF(\"{name}\",\n    S(A(\"COMP\"), A(\"eq\"), S(A(\"CONS\"), S(A(\"COMP\"), {readsLambda S}, " ++
@@ -463,7 +473,8 @@ def render : IO Unit := do
     "pair of values, and each closing case (core_createw, core_closew, core_createv, core_createxuc, core_disj, " ++
     "core_mand3, core_createstale, core_createstrat, core_aggcount, core_aggclose, " ++
     "core_ring*, core_choice*, core_closex, core_aggsum) to " ++
-    "createWSpec, each local case (core_local*) to createLGSpec and each core_reads case to rdU.\");\n"
+    "createWSpec, each local case (core_local*) to createLGSpec, each judged case (core_judged*) to createNSpec " ++
+    "and each core_reads case to rdU.\");\n"
   let mut kindTests : List String := []
   let mut total := 0
   for (kind, mk) in kinds do
@@ -536,6 +547,19 @@ def render : IO Unit := do
     let seqBody := "S(A(\"CONS\"), " ++ ", ".intercalate (names.map fun n => s!"A(\"{n}\")") ++ ")"
     out := out ++ s!"DEF(\"{all}\",\n    S(A(\"COMP\"), A(\"fp:and_all\"), {seqBody}));\n"
     kindTests := kindTests ++ [all]
+  let jkinds := lkinds.map fun (kind, S, split) => (kind.replace "local" "judged", S, split)
+  for (kind, S, split) in jkinds do
+    let mut names : List String := []
+    let mut i := 0
+    for P in pops do
+      let (Pp, I) := split P
+      let name := s!"test:core_{kind}_{i}"
+      out := out ++ emitCreateD name S Pp I ++ "\n"; names := names ++ [name]; total := total + 1
+      i := i + 1
+    let all := s!"test:core_{kind}"
+    let seqBody := "S(A(\"CONS\"), " ++ ", ".intercalate (names.map fun n => s!"A(\"{n}\")") ++ ")"
+    out := out ++ s!"DEF(\"{all}\",\n    S(A(\"COMP\"), A(\"fp:and_all\"), {seqBody}));\n"
+    kindTests := kindTests ++ [all]
   let mut rnames : List String := []
   let mut ri := 0
   for P in pops do
@@ -549,7 +573,7 @@ def render : IO Unit := do
   out := out ++ "DEF(\"test:core_all\",\n    S(A(\"COMP\"), A(\"fp:and_all\"), S(A(\"CONS\"), " ++
     ", ".intercalate (kindTests.map fun n => s!"A(\"{n}\")") ++ ")));\n"
   IO.FS.writeFile path out
-  let nk := kinds.length + wkinds.length + 3 + lkinds.length + 1
+  let nk := kinds.length + wkinds.length + 3 + 2 * lkinds.length + 1
   IO.println (s!"{total} cases over {pops.length} populations, {nk} kinds, written to {path}; " ++
     s!"{stale.length} stale cases hold a derived fact the input falsifies; in {strat.length} cases one closing " ++
     s!"keeps a fact the strata closed in order do not; in {aggd.length} a rule reads the count and a denial of " ++
