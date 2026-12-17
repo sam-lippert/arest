@@ -48,16 +48,21 @@ def mcReads (m : List (String × Nat) × String × Nat) : List String := m.2.1 :
 /-- The fact types a join reads, said or denied. -/
 def joinReads (q : Join.JRule) : List String := q.legs.map (·.ft)
 
+/-- The fact types a join subset reads: those its two joins read. -/
+def subReads (s : Join.JRule × Join.JRule) : List String := joinReads s.1 ++ joinReads s.2
+
 /-- The fact types each constraint reads, constraint by constraint. -/
 def CSchema.readLists (S : CSchema) : List (List String) :=
-  S.ucs.map (fun u => [u.1]) ++ S.mcs.map mcReads ++ S.tests.map joinReads ++ S.xucs.map joinReads
+  S.ucs.map (fun u => [u.1]) ++ S.mcs.map mcReads ++ S.tests.map joinReads ++ S.xucs.map joinReads ++
+    S.subs.map subReads
 
 /-- Validation of the constraints whose read fact types g picks: the others hold whatever the population. -/
 def validOn (S : CSchema) (g : List String → Bool) (P : List Fact) : Bool :=
   S.ucs.all (fun u => !g [u.1] || (ucSpec P u.1 u.2).isEmpty) &&
     S.mcs.all (fun m => !g (mcReads m) || (mcSpec P m.1 m.2.1 m.2.2).isEmpty) &&
       (S.tests.all fun q => !g (joinReads q) || (Join.derive (withLits S.lits P) q).isEmpty) &&
-        S.xucs.all fun x => !g (joinReads x) || (ucSpec (Join.derive P x) x.head (xucKs x)).isEmpty
+        (S.xucs.all fun x => !g (joinReads x) || (ucSpec (Join.derive P x) x.head (xucKs x)).isEmpty) &&
+          S.subs.all fun s => !g (subReads s) || (subViol P s).isEmpty
 
 theorem all_split {α : Type} (L : List α) (p f : α → Bool) :
     L.all f = ((L.all fun c => !p c || f c) && L.all fun c => !!p c || f c) := by
@@ -72,7 +77,8 @@ theorem validSpec_split (S : CSchema) (g : List String → Bool) (P : List Fact)
     validSpec S P = (validOn S g P && validOn S (fun fs => !g fs) P) := by
   simp only [validSpec, validOn]
   rw [all_split S.ucs (fun u => g [u.1]), all_split S.mcs (fun m => g (mcReads m)),
-    all_split S.tests (fun q => g (joinReads q)), all_split S.xucs (fun x => g (joinReads x))]
+    all_split S.tests (fun q => g (joinReads q)), all_split S.xucs (fun x => g (joinReads x)),
+    all_split S.subs (fun s => g (subReads s))]
   generalize (S.ucs.all fun c => !g [c.1] || (ucSpec P c.1 c.2).isEmpty) = a1
   generalize (S.ucs.all fun c => !!g [c.1] || (ucSpec P c.1 c.2).isEmpty) = a2
   generalize (S.mcs.all fun c => !g (mcReads c) || (mcSpec P c.1 c.2.1 c.2.2).isEmpty) = b1
@@ -81,7 +87,10 @@ theorem validSpec_split (S : CSchema) (g : List String → Bool) (P : List Fact)
   generalize (S.tests.all fun c => !!g (joinReads c) || (Join.derive (withLits S.lits P) c).isEmpty) = c2
   generalize (S.xucs.all fun c => !g (joinReads c) || (ucSpec (Join.derive P c) c.head (xucKs c)).isEmpty) = d1
   generalize (S.xucs.all fun c => !!g (joinReads c) || (ucSpec (Join.derive P c) c.head (xucKs c)).isEmpty) = d2
-  cases a1 <;> cases a2 <;> cases b1 <;> cases b2 <;> cases c1 <;> cases c2 <;> cases d1 <;> cases d2 <;> rfl
+  generalize (S.subs.all fun c => !g (subReads c) || (subViol P c).isEmpty) = e1
+  generalize (S.subs.all fun c => !!g (subReads c) || (subViol P c).isEmpty) = e2
+  cases a1 <;> cases a2 <;> cases b1 <;> cases b2 <;> cases c1 <;> cases c2 <;> cases d1 <;> cases d2 <;> cases e1 <;>
+    cases e2 <;> rfl
 
 theorem uc_sameOn {A B : List Fact} {ft : String} (ks : List Nat) (h : SameOn [ft] A B) :
     (ucSpec A ft ks).isEmpty = (ucSpec B ft ks).isEmpty := by
@@ -132,6 +141,14 @@ theorem xuc_sameOn {A B : List Fact} (x : Join.JRule) (h : SameOn (joinReads x) 
     subst hft
     exact derive_sameOn x h (x.head, v)
 
+theorem sub_sameOn {A B : List Fact} (s : Join.JRule × Join.JRule) (h : SameOn (subReads s) A B) :
+    (subViol A s).isEmpty = (subViol B s).isEmpty := by
+  have h1 := derive_sameOn s.1 fun ft hft => h ft (List.mem_append_left _ hft)
+  have h2 := derive_sameOn s.2 fun ft hft => h ft (List.mem_append_right _ hft)
+  apply isEmpty_same
+  intro f
+  rw [mem_subViol, mem_subViol, h1 f, h2 f]
+
 theorem all_congr' {α : Type} {L : List α} {f g : α → Bool} (h : ∀ x ∈ L, f x = g x) : L.all f = L.all g := by
   induction L with
   | nil => rfl
@@ -143,13 +160,19 @@ constraint reads. -/
 theorem validOn_congr (S : CSchema) (g : List String → Bool) {A B : List Fact}
     (h : ∀ fs ∈ S.readLists, g fs = true → SameOn fs A B) : validOn S g A = validOn S g B := by
   have hu : ∀ u ∈ S.ucs, g [u.1] = true → SameOn [u.1] A B := fun u hu =>
-    h _ (by simp only [CSchema.readLists, List.mem_append, List.mem_map]; exact Or.inl (Or.inl (Or.inl ⟨u, hu, rfl⟩)))
+    h _ (by
+      simp only [CSchema.readLists, List.mem_append, List.mem_map]
+      exact Or.inl (Or.inl (Or.inl (Or.inl ⟨u, hu, rfl⟩))))
   have hm : ∀ m ∈ S.mcs, g (mcReads m) = true → SameOn (mcReads m) A B := fun m hm =>
-    h _ (by simp only [CSchema.readLists, List.mem_append, List.mem_map]; exact Or.inl (Or.inl (Or.inr ⟨m, hm, rfl⟩)))
+    h _ (by
+      simp only [CSchema.readLists, List.mem_append, List.mem_map]
+      exact Or.inl (Or.inl (Or.inl (Or.inr ⟨m, hm, rfl⟩))))
   have ht : ∀ q ∈ S.tests, g (joinReads q) = true → SameOn (joinReads q) A B := fun q hq =>
-    h _ (by simp only [CSchema.readLists, List.mem_append, List.mem_map]; exact Or.inl (Or.inr ⟨q, hq, rfl⟩))
+    h _ (by simp only [CSchema.readLists, List.mem_append, List.mem_map]; exact Or.inl (Or.inl (Or.inr ⟨q, hq, rfl⟩)))
   have hx : ∀ x ∈ S.xucs, g (joinReads x) = true → SameOn (joinReads x) A B := fun x hx =>
-    h _ (by simp only [CSchema.readLists, List.mem_append, List.mem_map]; exact Or.inr ⟨x, hx, rfl⟩)
+    h _ (by simp only [CSchema.readLists, List.mem_append, List.mem_map]; exact Or.inl (Or.inr ⟨x, hx, rfl⟩))
+  have hs : ∀ s ∈ S.subs, g (subReads s) = true → SameOn (subReads s) A B := fun s hs =>
+    h _ (by simp only [CSchema.readLists, List.mem_append, List.mem_map]; exact Or.inr ⟨s, hs, rfl⟩)
   have e1 : (S.ucs.all fun u => !g [u.1] || (ucSpec A u.1 u.2).isEmpty) =
       S.ucs.all fun u => !g [u.1] || (ucSpec B u.1 u.2).isEmpty := by
     apply all_congr'
@@ -178,7 +201,14 @@ theorem validOn_congr (S : CSchema) (g : List String → Bool) {A B : List Fact}
     cases hg : g (joinReads x)
     · rfl
     · simp only [Bool.not_true, Bool.false_or, xuc_sameOn x (hx x hx' hg)]
-  simp only [validOn, e1, e2, e3, e4]
+  have e5 : (S.subs.all fun s => !g (subReads s) || (subViol A s).isEmpty) =
+      S.subs.all fun s => !g (subReads s) || (subViol B s).isEmpty := by
+    apply all_congr'
+    intro s hs'
+    cases hg : g (subReads s)
+    · rfl
+    · simp only [Bool.not_true, Bool.false_or, sub_sameOn s (hs s hs' hg)]
+  simp only [validOn, e1, e2, e3, e4, e5]
 
 /-! ### What a write reaches -/
 
@@ -738,13 +768,19 @@ theorem touch_chU (S : CSchema) (F : List String) {fs : List String} (hfs : fs �
 theorem validOn_ext (S : CSchema) {g g' : List String → Bool} (h : ∀ fs ∈ S.readLists, g fs = g' fs)
     (X : List Fact) : validOn S g X = validOn S g' X := by
   have hu : ∀ u ∈ S.ucs, g [u.1] = g' [u.1] := fun u hu =>
-    h _ (by simp only [CSchema.readLists, List.mem_append, List.mem_map]; exact Or.inl (Or.inl (Or.inl ⟨u, hu, rfl⟩)))
+    h _ (by
+      simp only [CSchema.readLists, List.mem_append, List.mem_map]
+      exact Or.inl (Or.inl (Or.inl (Or.inl ⟨u, hu, rfl⟩))))
   have hm : ∀ m ∈ S.mcs, g (mcReads m) = g' (mcReads m) := fun m hm =>
-    h _ (by simp only [CSchema.readLists, List.mem_append, List.mem_map]; exact Or.inl (Or.inl (Or.inr ⟨m, hm, rfl⟩)))
+    h _ (by
+      simp only [CSchema.readLists, List.mem_append, List.mem_map]
+      exact Or.inl (Or.inl (Or.inl (Or.inr ⟨m, hm, rfl⟩))))
   have ht : ∀ q ∈ S.tests, g (joinReads q) = g' (joinReads q) := fun q hq =>
-    h _ (by simp only [CSchema.readLists, List.mem_append, List.mem_map]; exact Or.inl (Or.inr ⟨q, hq, rfl⟩))
+    h _ (by simp only [CSchema.readLists, List.mem_append, List.mem_map]; exact Or.inl (Or.inl (Or.inr ⟨q, hq, rfl⟩)))
   have hx : ∀ x ∈ S.xucs, g (joinReads x) = g' (joinReads x) := fun x hx =>
-    h _ (by simp only [CSchema.readLists, List.mem_append, List.mem_map]; exact Or.inr ⟨x, hx, rfl⟩)
+    h _ (by simp only [CSchema.readLists, List.mem_append, List.mem_map]; exact Or.inl (Or.inr ⟨x, hx, rfl⟩))
+  have hs : ∀ s ∈ S.subs, g (subReads s) = g' (subReads s) := fun s hs =>
+    h _ (by simp only [CSchema.readLists, List.mem_append, List.mem_map]; exact Or.inr ⟨s, hs, rfl⟩)
   have e1 : (S.ucs.all fun u => !g [u.1] || (ucSpec X u.1 u.2).isEmpty) =
       S.ucs.all fun u => !g' [u.1] || (ucSpec X u.1 u.2).isEmpty := all_congr' fun u hu' => by rw [hu u hu']
   have e2 : (S.mcs.all fun m => !g (mcReads m) || (mcSpec X m.1 m.2.1 m.2.2).isEmpty) =
@@ -756,7 +792,10 @@ theorem validOn_ext (S : CSchema) {g g' : List String → Bool} (h : ∀ fs ∈ 
   have e4 : (S.xucs.all fun x => !g (joinReads x) || (ucSpec (Join.derive X x) x.head (xucKs x)).isEmpty) =
       S.xucs.all fun x => !g' (joinReads x) || (ucSpec (Join.derive X x) x.head (xucKs x)).isEmpty :=
     all_congr' fun x hx' => by rw [hx x hx']
-  simp only [validOn, e1, e2, e3, e4]
+  have e5 : (S.subs.all fun s => !g (subReads s) || (subViol X s).isEmpty) =
+      S.subs.all fun s => !g' (subReads s) || (subViol X s).isEmpty :=
+    all_congr' fun s hs' => by rw [hs s hs']
+  simp only [validOn, e1, e2, e3, e4, e5]
 
 /-- The local create's verdict, guarded by the input: each constraint whose touch set meets the input's fact types. -/
 def guardOf (S : CSchema) (I : List Fact) (fs : List String) : Bool := I.any fun x => (touchSet S fs).contains x.1
@@ -850,7 +889,8 @@ def validLF (S : CSchema) : Form :=
     (S.mcs.map fun m => guardedF (touchIn tbl (mcReads m)) (Form.comp (.prim "null") (compileMC m.1 m.2.1 m.2.2))) ++
       (S.tests.map fun q => guardedF (touchIn tbl (joinReads q))
         (Form.comp (.prim "null") (overLits S q (JoinForm.compileJR q)))) ++
-        S.xucs.map fun x => guardedF (touchIn tbl (joinReads x)) (xucVF x))
+        (S.xucs.map fun x => guardedF (touchIn tbl (joinReads x)) (xucVF x)) ++
+          S.subs.map fun s => guardedF (touchIn tbl (subReads s)) (subVF s))
 
 theorem validLF_correct (S : CSchema) (C I : List Fact) (h : PosOn S.mcPos C) :
     evF (validLF S) (.q [popObj C, popObj I]) = some (tv (validOn S (guardOf S I) C)) := by
@@ -863,10 +903,16 @@ theorem validLF_correct (S : CSchema) (C I : List Fact) (h : PosOn S.mcPos C) :
           (Form.comp (.prim "null") (overLits S q (JoinForm.compileJR q))),
           !guardOf S I (joinReads q) || (Join.derive (withLits S.lits C) q).isEmpty)) ++
           (S.xucs.map fun x => (guardedF (touchSet S (joinReads x)) (xucVF x),
-            !guardOf S I (joinReads x) || (ucSpec (Join.derive C x) x.head (xucKs x)).isEmpty)))
+            !guardOf S I (joinReads x) || (ucSpec (Join.derive C x) x.head (xucKs x)).isEmpty)) ++
+            (S.subs.map fun s => (guardedF (touchSet S (subReads s)) (subVF s),
+              !guardOf S I (subReads s) || (subViol C s).isEmpty)))
     (by
       intro fb hfb
-      rcases List.mem_append.mp hfb with humt | hx
+      rcases List.mem_append.mp hfb with hmx | hs
+      rotate_left
+      · obtain ⟨s, -, rfl⟩ := List.mem_map.mp hs
+        exact guardedF_correct _ _ C I _ (subVF_correct C s)
+      rcases List.mem_append.mp hmx with humt | hx
       · rcases List.mem_append.mp humt with hum | ht
         · rcases List.mem_append.mp hum with hu | hm
           · obtain ⟨u, -, rfl⟩ := List.mem_map.mp hu
@@ -935,7 +981,11 @@ theorem validLF_fits (S : CSchema) (C I : List Fact) (hR : VerdictsFit S C) :
     Fits (validLF S) (.q [popObj C, popObj I]) := by
   apply fits_andAll
   intro f hf
-  rcases List.mem_append.mp hf with humt | hx
+  rcases List.mem_append.mp hf with hmx | hs
+  rotate_left
+  · obtain ⟨s, _, rfl⟩ := List.mem_map.mp hs
+    exact guardedF_fits _ _ C I (fits_pure _ (by simp [subVF, Form.usesDedup, subViolF_noDedup]) _)
+  rcases List.mem_append.mp hmx with humt | hx
   · rcases List.mem_append.mp humt with hum | ht
     · rcases List.mem_append.mp hum with hu | hm
       · obtain ⟨u, hmem, rfl⟩ := List.mem_map.mp hu

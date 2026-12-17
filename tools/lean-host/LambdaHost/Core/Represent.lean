@@ -115,15 +115,17 @@ theorem linksSpec_mem (c : String) (M : List Fact) (e t : String) :
 def violUCF (S : CSchema) : Form := catF ((S.ucs.map fun u => ucViolF u.1 u.2) ++ S.xucs.map xucViolF)
 /-- The players every mandatory constraint misses. -/
 def violMCF (S : CSchema) : Form := catF (S.mcs.map fun m => compileMC m.1 m.2.1 m.2.2)
-/-- The bindings every membership test's join answers, over the population beside the literal facts it reads. -/
-def violTestF (S : CSchema) : Form := catF (S.tests.map fun q => overLits S q (JoinForm.compileJR q))
+/-- The bindings every membership test's join answers, over the population beside the literal facts it reads, then
+the bindings of every join subset's antecedent its consequent misses. -/
+def violTestF (S : CSchema) : Form :=
+  catF ((S.tests.map fun q => overLits S q (JoinForm.compileJR q)) ++ S.subs.map fun s => subViolF s)
 
 def ucViol (S : CSchema) (P : List Fact) : List Obj :=
   (S.ucs.flatMap fun u => (ucSpec P u.1 u.2).map pairObj) ++
     S.xucs.flatMap fun x => (ucSpec (Join.derive P x) x.head (xucKs x)).map pairObj
 def mcViol (S : CSchema) (P : List Fact) : List String := S.mcs.flatMap fun m => mcSpec P m.1 m.2.1 m.2.2
 def testViol (S : CSchema) (P : List Fact) : List Fact :=
-  S.tests.flatMap fun q => Join.derive (withLits S.lits P) q
+  (S.tests.flatMap fun q => Join.derive (withLits S.lits P) q) ++ S.subs.flatMap fun s => subViol P s
 
 /-- The representation of e for the caller c, as one form over the population, with n rounds of the rules. -/
 def reprF (S : CSchema) (n : Nat) (e c : String) : Form :=
@@ -187,16 +189,21 @@ theorem violUC_correct (S : CSchema) (P : List Fact) : evF (violUCF S) (popObj P
 
 theorem violTest_correct (S : CSchema) (P : List Fact) :
     evF (violTestF S) (popObj P) = some (popObj (testViol S P)) := by
-  have hc := cat_obj (popObj P) (S.tests.map fun q => (overLits S q (JoinForm.compileJR q),
-      (Join.derive (withLits S.lits P) q).map Fact.obj))
+  have hc := cat_obj (popObj P) ((S.tests.map fun q => (overLits S q (JoinForm.compileJR q),
+      (Join.derive (withLits S.lits P) q).map Fact.obj)) ++
+      S.subs.map fun s => (subViolF s, (subViol P s).map Fact.obj))
     (by
       intro fv hfv
-      obtain ⟨q, _, rfl⟩ := List.mem_map.mp hfv
-      rw [overLits_correct, ← derive_litsFor]
-      exact JoinForm.compileJR_correct (withLits (litsFor S q) P) q)
-  rw [List.map_map, List.flatMap_map] at hc
+      rcases List.mem_append.mp hfv with hq | hs
+      · obtain ⟨q, _, rfl⟩ := List.mem_map.mp hq
+        rw [overLits_correct, ← derive_litsFor]
+        exact JoinForm.compileJR_correct (withLits (litsFor S q) P) q
+      · obtain ⟨s, _, rfl⟩ := List.mem_map.mp hs
+        exact subViolF_correct P s)
+  simp only [List.map_append, List.map_map, List.flatMap_append, List.flatMap_map] at hc
   rw [show popObj (testViol S P) =
-      .q (S.tests.flatMap fun q => (Join.derive (withLits S.lits P) q).map Fact.obj) by
+      .q ((S.tests.flatMap fun q => (Join.derive (withLits S.lits P) q).map Fact.obj) ++
+        S.subs.flatMap fun s => (subViol P s).map Fact.obj) by
     simp [popObj, testViol, List.map_flatMap]]
   exact hc
 
@@ -263,11 +270,14 @@ theorem violMCF_noDedup (S : CSchema) : (violMCF S).usesDedup = false :=
     (by intro f hf; obtain ⟨m, _, rfl⟩ := List.mem_map.mp hf; exact compileMC_noDedup _ _ _)
 
 theorem violTestF_noDedup (S : CSchema) : (violTestF S).usesDedup = false :=
-  catF_noDedup (S.tests.map fun q => overLits S q (JoinForm.compileJR q))
+  catF_noDedup ((S.tests.map fun q => overLits S q (JoinForm.compileJR q)) ++ S.subs.map fun s => subViolF s)
     (by
       intro f hf
-      obtain ⟨q, _, rfl⟩ := List.mem_map.mp hf
-      exact overLits_noDedup S q (JoinForm.compileJR_noDedup q))
+      rcases List.mem_append.mp hf with hq | hs
+      · obtain ⟨q, _, rfl⟩ := List.mem_map.mp hq
+        exact overLits_noDedup S q (JoinForm.compileJR_noDedup q)
+      · obtain ⟨s, _, rfl⟩ := List.mem_map.mp hs
+        exact subViolF_noDedup s)
 
 theorem linksF_noDedup (c e : String) : (linksF c e).usesDedup = false := by
   unfold linksF allowF
@@ -320,7 +330,8 @@ theorem valid_iff (S : CSchema) (P : List Fact) :
     validSpec S P = true ↔ ucViol S P = [] ∧ mcViol S P = [] ∧ testViol S P = [] := by
   simp only [validSpec, ucViol, mcViol, testViol, Bool.and_eq_true, List.all_eq_true, List.isEmpty_iff,
     List.append_eq_nil_iff, List.flatMap_eq_nil_iff, List.map_eq_nil_iff]
-  exact ⟨fun ⟨⟨⟨hu, hm⟩, ht⟩, hx⟩ => ⟨⟨hu, hx⟩, hm, ht⟩, fun ⟨⟨hu, hx⟩, hm, ht⟩ => ⟨⟨⟨hu, hm⟩, ht⟩, hx⟩⟩
+  exact ⟨fun ⟨⟨⟨⟨hu, hm⟩, ht⟩, hx⟩, hs⟩ => ⟨⟨hu, hx⟩, hm, ht, hs⟩,
+    fun ⟨⟨hu, hx⟩, hm, ht, hs⟩ => ⟨⟨⟨⟨hu, hm⟩, ht⟩, hx⟩, hs⟩⟩
 
 /-- Validation is the commit's check: the mu answers whether a population is valid where VerdictsFit holds of it (each
 uniqueness verdict applies dedup to the facts of its fact type or its join's rows), and a population is valid exactly
@@ -504,7 +515,7 @@ theorem subscription (reg : Reg) (S : CSchema) (hS : WF S) (hd : RulesOn [design
 relations together. -/
 def extend (S Δ : CSchema) : CSchema :=
   { ucs := S.ucs ++ Δ.ucs, mcs := S.mcs ++ Δ.mcs, rules := S.rules ++ Δ.rules, tests := S.tests ++ Δ.tests,
-    lits := S.lits ++ Δ.lits, xucs := S.xucs ++ Δ.xucs, aggs := S.aggs ++ Δ.aggs }
+    lits := S.lits ++ Δ.lits, xucs := S.xucs ++ Δ.xucs, aggs := S.aggs ++ Δ.aggs, subs := S.subs ++ Δ.subs }
 
 /-- Each schema's membership tests read, of the literal facts the other states, only those it states itself, so that
 joining their literal relations changes what no test of either reads. An extension stating facts of a literal relation
@@ -562,12 +573,16 @@ theorem extend_viol (S Δ : CSchema) (hL : LitsApart S Δ) (P : List Fact) :
     exact List.Perm.append_left _ (List.perm_append_comm_assoc _ _ _)
   simp only [testViol, extend, List.flatMap_append, List.mem_append, List.mem_flatMap]
   constructor
-  · rintro (⟨q, hq, hf⟩ | ⟨q, hq, hf⟩)
-    · exact Or.inl ⟨q, hq, ((derive_lits_same P S.lits Δ.lits q (hL.1 q hq)).1 f).mp hf⟩
-    · exact Or.inr ⟨q, hq, ((derive_lits_same P Δ.lits S.lits q (hL.2 q hq)).2 f).mp hf⟩
-  · rintro (⟨q, hq, hf⟩ | ⟨q, hq, hf⟩)
-    · exact Or.inl ⟨q, hq, ((derive_lits_same P S.lits Δ.lits q (hL.1 q hq)).1 f).mpr hf⟩
-    · exact Or.inr ⟨q, hq, ((derive_lits_same P Δ.lits S.lits q (hL.2 q hq)).2 f).mpr hf⟩
+  · rintro ((⟨q, hq, hf⟩ | ⟨q, hq, hf⟩) | (⟨s, hs, hf⟩ | ⟨s, hs, hf⟩))
+    · exact Or.inl (Or.inl ⟨q, hq, ((derive_lits_same P S.lits Δ.lits q (hL.1 q hq)).1 f).mp hf⟩)
+    · exact Or.inr (Or.inl ⟨q, hq, ((derive_lits_same P Δ.lits S.lits q (hL.2 q hq)).2 f).mp hf⟩)
+    · exact Or.inl (Or.inr ⟨s, hs, hf⟩)
+    · exact Or.inr (Or.inr ⟨s, hs, hf⟩)
+  · rintro ((⟨q, hq, hf⟩ | ⟨s, hs, hf⟩) | (⟨q, hq, hf⟩ | ⟨s, hs, hf⟩))
+    · exact Or.inl (Or.inl ⟨q, hq, ((derive_lits_same P S.lits Δ.lits q (hL.1 q hq)).1 f).mpr hf⟩)
+    · exact Or.inr (Or.inl ⟨s, hs, hf⟩)
+    · exact Or.inl (Or.inr ⟨q, hq, ((derive_lits_same P Δ.lits S.lits q (hL.2 q hq)).2 f).mpr hf⟩)
+    · exact Or.inr (Or.inr ⟨s, hs, hf⟩)
 
 theorem extend_valid (S Δ : CSchema) (hL : LitsApart S Δ) (P : List Fact) :
     validSpec (extend S Δ) P = (validSpec S P && validSpec Δ P) := by

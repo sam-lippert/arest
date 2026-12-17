@@ -1046,17 +1046,6 @@ theorem beq_pairs_eq (p q : List String × List String) : Obj.beq (pairObj p) (p
     · exact (decide_eq_false h).symm
     · exact absurd (pairObj_inj ((DS.beq_iff _ _).mp hb)) h
 
-/-- Where the hosts' equality on an embedding is equality, what one embedded list holds that another does not is the
-embedding of what the first list holds that the second does not. -/
-theorem except_emb {α : Type} [DecidableEq α] (emb : α → Obj)
-    (he : ∀ a b, Obj.beq (emb a) (emb b) = decide (a = b)) (P Q : List α) :
-    except (P.map emb) (Q.map emb) = (P.filter fun p => !decide (p ∈ Q)).map emb := by
-  rw [except, List.filter_map]
-  congr 1
-  apply List.filter_congr
-  intro p _
-  simp only [Function.comp_apply, any_beq_emb emb he p Q]
-
 /-- Whether a pair of facts offends a uniqueness constraint over the positions ks: two facts that differ and agree,
 each holding a value, at every position ks names (ucSpec's test). -/
 def offends (ks : List Nat) (p : List String × List String) : Bool :=
@@ -2083,13 +2072,31 @@ theorem xucDF_correct (L : Tbl) (A : List Fact) (x : Join.JRule) :
 /-- A list that holds only where b does. -/
 def onlyIf (b : Bool) (xs : List Obj) : List Obj := if b then xs else []
 
+/-- A join subset's added violations from the facts A a write adds to B: its violations over B and A less those over
+B. -/
+def subDSpec (B A : List Fact) (s : Join.JRule × Join.JRule) : List Obj :=
+  except ((subViol (B ++ A) s).map Fact.obj) ((subViol B s).map Fact.obj)
+
+/-- Over ⟨table, added facts⟩: subDSpec's violations, the join subset's violations read over the table with the added
+facts less those read over the table alone. -/
+def subDF (s : Join.JRule × Join.JRule) : Form :=
+  .comp exceptF (.pair (subViolF s rdS) (subViolF s rdT))
+
+theorem subDF_correct (L : Tbl) (A : List Fact) (s : Join.JRule × Join.JRule) :
+    evF (subDF s) (stT L A) = some (.q (subDSpec (tblFacts L) A s)) := by
+  rw [subDF, evF_comp, evF_pair, subViolF_correctR (rdS_reads L A) s, subViolF_correctR (rdT_reads L A) s]
+  simp only [Option.bind_some]
+  rw [exceptF_correct]
+  rfl
+
 /-- Each constraint's violations a write adds, from the facts A it adds to B, in the order newLSpec lists them, and none
 of a constraint the guard g does not pick. -/
 def newDSpec (S : CSchema) (g : List String → Bool) (B A : List Fact) : List (List Obj) :=
   (S.ucs.map fun u => onlyIf (g [u.1]) (ucDSpec B A u.1 u.2)) ++
     (S.mcs.map fun m => onlyIf (g (mcReads m)) (mcDSpec B A m.1 m.2.1 m.2.2)) ++
       (S.tests.map fun q => onlyIf (g (joinReads q)) (testDSpec S B A q)) ++
-        S.xucs.map fun x => onlyIf (g (joinReads x)) (xucDSpec B A x)
+        (S.xucs.map fun x => onlyIf (g (joinReads x)) (xucDSpec B A x)) ++
+          S.subs.map fun s => onlyIf (g (subReads s)) (subDSpec B A s)
 
 /-- A constraint's added violations w over ⟨table, added facts⟩, asked where the input holds a fact of a fact type
 among ts, and none otherwise; over ⟨⟨table, added facts⟩, input⟩. -/
@@ -2111,13 +2118,14 @@ theorem guardedOnF_correct (ts : List String) (w : Form) (X : Obj) (I : List Fac
     rfl
 
 /-- The added violations as one form over ⟨⟨table, added facts⟩, input⟩, each constraint's guarded as newLF guards it
-and asked from the facts a write adds (ucDF, mcDF, testDF, xucDF). The table is computed once. -/
+and asked from the facts a write adds (ucDF, mcDF, testDF, xucDF, subDF). The table is computed once. -/
 def newDF (S : CSchema) : Form :=
   let tbl := chTable S
   listF ((S.ucs.map fun u => guardedOnF (touchIn tbl [u.1]) (ucDF u.1 u.2)) ++
     (S.mcs.map fun m => guardedOnF (touchIn tbl (mcReads m)) (mcDF m.1 m.2.1 m.2.2)) ++
       (S.tests.map fun q => guardedOnF (touchIn tbl (joinReads q)) (testDF S q)) ++
-        S.xucs.map fun x => guardedOnF (touchIn tbl (joinReads x)) (xucDF x))
+        (S.xucs.map fun x => guardedOnF (touchIn tbl (joinReads x)) (xucDF x)) ++
+          S.subs.map fun s => guardedOnF (touchIn tbl (subReads s)) (subDF s))
 
 theorem newDF_correct (S : CSchema) (L : Tbl) (A I : List Fact) (hP : PosOn S.mcPos (tblFacts L ++ A)) :
     evF (newDF S) (.q [stT L A, popObj I]) = some (.q ((newDSpec S (guardOf S I) (tblFacts L) A).map .q)) := by
@@ -2129,10 +2137,16 @@ theorem newDF_correct (S : CSchema) (L : Tbl) (A I : List Fact) (hP : PosOn S.mc
         (S.tests.map fun q => (guardedOnF (touchSet S (joinReads q)) (testDF S q),
           Obj.q (onlyIf (guardOf S I (joinReads q)) (testDSpec S (tblFacts L) A q)))) ++
           (S.xucs.map fun x => (guardedOnF (touchSet S (joinReads x)) (xucDF x),
-            Obj.q (onlyIf (guardOf S I (joinReads x)) (xucDSpec (tblFacts L) A x)))))
+            Obj.q (onlyIf (guardOf S I (joinReads x)) (xucDSpec (tblFacts L) A x)))) ++
+            (S.subs.map fun s => (guardedOnF (touchSet S (subReads s)) (subDF s),
+              Obj.q (onlyIf (guardOf S I (subReads s)) (subDSpec (tblFacts L) A s)))))
     (by
       intro fv hfv
-      rcases List.mem_append.mp hfv with humt | hx
+      rcases List.mem_append.mp hfv with hmx | hs
+      rotate_left
+      · obtain ⟨s, -, rfl⟩ := List.mem_map.mp hs
+        exact guardedOnF_correct _ _ _ I _ (subDF_correct L A s)
+      rcases List.mem_append.mp hmx with humt | hx
       · rcases List.mem_append.mp humt with hum | ht
         · rcases List.mem_append.mp hum with hu | hm
           · obtain ⟨u, -, rfl⟩ := List.mem_map.mp hu
@@ -2210,8 +2224,6 @@ theorem fromLF_noDedup (Ls : List Fact) (r : Join.JRule) : (fromLF Ls r).usesDed
   · simp [Form.usesDedup, anyOfF, JoinForm.compileFrom_noDedup r (noLitRd Ls rdA) (litRd Ls rdS)
       (noLitRd_noDedup Ls rdA_noDedup) (litRd_noDedup Ls rdS_noDedup)]
 
-theorem exceptF_noDedup : exceptF.usesDedup = false := by simp [exceptF, Form.usesDedup]
-
 theorem dPairsF_noDedup (ks : List Nat) : (dPairsF ks).usesDedup = false := by
   have hc : (crossF ks).usesDedup = false := by simp [crossF, Form.usesDedup, testF_noDedup]
   exact catF_noDedup _ (by simp [Form.usesDedup, hc, exceptF_noDedup])
@@ -2263,17 +2275,23 @@ theorem xucDF_noDedup (x : Join.JRule) : (xucDF x).usesDedup = false := by
   · simp [Form.usesDedup, ucNewF_noDedup _ _ rowsF_noDedup, JoinForm.compileJR_noDedupR x _ rdS_noDedup,
       JoinForm.compileJR_noDedupR x _ rdT_noDedup]
 
+theorem subDF_noDedup (s : Join.JRule × Join.JRule) : (subDF s).usesDedup = false := by
+  simp [subDF, subViolF, Form.usesDedup, exceptF_noDedup, JoinForm.compileJR_noDedupR s.1 _ rdS_noDedup,
+    JoinForm.compileJR_noDedupR s.2 _ rdS_noDedup, JoinForm.compileJR_noDedupR s.1 _ rdT_noDedup,
+    JoinForm.compileJR_noDedupR s.2 _ rdT_noDedup]
+
 /-- The added violations apply no dedup: each constraint's are listed without one. -/
 theorem newDF_noDedup (S : CSchema) : (newDF S).usesDedup = false := by
   simp only [newDF]
   apply listF_noDedup
   intro f hf
   simp only [List.mem_append, List.mem_map] at hf
-  rcases hf with ((⟨u, _, rfl⟩ | ⟨m, _, rfl⟩) | ⟨q, _, rfl⟩) | ⟨x, _, rfl⟩
+  rcases hf with (((⟨u, _, rfl⟩ | ⟨m, _, rfl⟩) | ⟨q, _, rfl⟩) | ⟨x, _, rfl⟩) | ⟨s, _, rfl⟩
   · simp [guardedOnF, anyOfF, Form.usesDedup, ucDF_noDedup]
   · simp [guardedOnF, anyOfF, Form.usesDedup, mcDF_noDedup]
   · simp [guardedOnF, anyOfF, Form.usesDedup, testDF_noDedup]
   · simp [guardedOnF, anyOfF, Form.usesDedup, xucDF_noDedup]
+  · simp [guardedOnF, anyOfF, Form.usesDedup, subDF_noDedup]
 
 /-! ### The judged create from what a write adds -/
 
@@ -2570,7 +2588,7 @@ theorem newOf_same (b : Bool) {xs xs' ys ys' : List Obj} (hx : ∀ o, o ∈ xs �
 theorem newLSpec_same (S : CSchema) (g : List String → Bool) {C C' B B' : List Fact} (hC : Same C C')
     (hB : Same B B') : SameLists (newLSpec S g C B) (newLSpec S g C' B') := by
   simp only [newLSpec]
-  refine sameLists_append (sameLists_append (sameLists_append ?_ ?_) ?_) ?_
+  refine sameLists_append (sameLists_append (sameLists_append (sameLists_append ?_ ?_) ?_) ?_) ?_
   · exact sameLists_map _ _ S.ucs fun u _ => newOf_same _ (map_same pairObj (ucSpec_same hC u.1 u.2))
       (map_same pairObj (ucSpec_same hB u.1 u.2))
   · exact sameLists_map _ _ S.mcs fun m _ => newOf_same _ (map_same Obj.a (mcSpec_same hC m.1 m.2.1 m.2.2))
@@ -2581,6 +2599,9 @@ theorem newLSpec_same (S : CSchema) (g : List String → Bool) {C C' B B' : List
   · exact sameLists_map _ _ S.xucs fun x _ => newOf_same _
       (map_same pairObj (ucSpec_same (derive_same hC x) x.head (xucKs x)))
       (map_same pairObj (ucSpec_same (derive_same hB x) x.head (xucKs x)))
+  · exact sameLists_map _ _ S.subs fun s _ => newOf_same _
+      (map_same Fact.obj fun f => by rw [mem_subViol, mem_subViol, derive_same hC s.1 f, derive_same hC s.2 f])
+      (map_same Fact.obj fun f => by rw [mem_subViol, mem_subViol, derive_same hB s.1 f, derive_same hB s.2 f])
 
 theorem sameLists_trans {G H K : List (List Obj)} (h1 : SameLists G H) (h2 : SameLists H K) : SameLists G K := by
   induction h1 generalizing K with
@@ -2786,11 +2807,12 @@ over B and A against B. -/
 theorem newDSpec_same (S : CSchema) (g : List String → Bool) (B A : List Fact) :
     SameLists (newDSpec S g B A) (newLSpec S g (B ++ A) B) := by
   simp only [newDSpec, newLSpec]
-  refine sameLists_append (sameLists_append (sameLists_append ?_ ?_) ?_) ?_
+  refine sameLists_append (sameLists_append (sameLists_append (sameLists_append ?_ ?_) ?_) ?_) ?_
   · exact sameLists_map _ _ S.ucs fun u _ => onlyIf_same _ (ucDSpec_same B A u.1 u.2)
   · exact sameLists_map _ _ S.mcs fun m _ => onlyIf_same _ (mcDSpec_same B A m.1 m.2.1 m.2.2)
   · exact sameLists_map _ _ S.tests fun q _ => onlyIf_same _ (testDSpec_same S B A q)
   · exact sameLists_map _ _ S.xucs fun x _ => onlyIf_same _ (xucDSpec_same B A x)
+  · exact sameLists_map _ _ S.subs fun s _ => onlyIf_same _ fun _ => Iff.rfl
 
 /-- The judged create from what a write adds agrees with the judged create over the table's facts, over a table that
 holds what each rule, its said legs first, derives over it: the table and the facts it commits hold the facts that

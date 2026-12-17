@@ -517,14 +517,16 @@ theorem mem_denialViol {P lits : List Fact} {q : Join.JRule} {said denied : List
   mem_derive_saidFirst hq f
 
 /-- The app's validation is the two families': no key offends its uniqueness and mandatory constraints' counts, its
-membership tests' joins answer no binding over the population beside the schema's literal relations, and no key of an
-external uniqueness offends its count over the rows of its join. -/
+membership tests' joins answer no binding over the population beside the schema's literal relations, no key of an
+external uniqueness offends its count over the rows of its join, and no binding of a join subset's antecedent misses
+its consequent. -/
 theorem validSpec_families (S : CSchema) (P : List Fact) :
     validSpec S P = (((S.ucs.map ucCount ++ S.mcs.map mcCount).all fun c => (countViol P c).isEmpty) &&
       (S.tests.all fun q => (denialViol P S.lits q).isEmpty) &&
-        S.xucs.all fun x => (countViol (Join.derive P x) (ucCount (x.head, xucKs x))).isEmpty) := by
+        (S.xucs.all fun x => (countViol (Join.derive P x) (ucCount (x.head, xucKs x))).isEmpty) &&
+          S.subs.all fun s => (subViol P s).isEmpty) := by
   simp only [validSpec, List.all_append, List.all_map, Function.comp_def, ucs_count, mcs_count, denialViol]
-  congr 1
+  congr 2
   apply List.all_congr rfl
   exact fun x => ucs_count _ (x.head, xucKs x)
 

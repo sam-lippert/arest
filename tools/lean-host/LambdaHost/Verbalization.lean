@@ -53,6 +53,11 @@ and the proof of that round trip for it:
     A q that B" is another wording of the rule "A q B if A p B", parsing to that rule, and a rule bound to its variables
     said antecedents first, as Halpin verbalizes a subset ("If some A p some B and that A r some C then that A q that
     C"), is another wording of the rule said consequent first, parsing to it (parse_ifThen);
+  - join subsets and equalities: two atoms or more, "and" between each two, then "if", or "if and only if", and
+    antecedents as a rule's, Halpin's subset and equality constraints between two join paths ("Person works for some
+    Company and that Company is located in that City if Person lives in some City"); said antecedents first ("If some
+    Person lives in some City then that Person works for some Company and that Company is located in that City"), a
+    join subset parses to itself said consequent first (parse_ifThenJ);
   - a deontic modality over any constraint ("It is obligatory that", "It is forbidden that").
 A sentence is a list of tokens: a keyword phrase is one token, and a quoted literal and a reference mode each one, as
 the reader's lexer makes them; the lexical condition of Definition 4 (a declared name holds no formal item) is what lets
@@ -396,6 +401,12 @@ inductive Obj where
   /-- A rule whose roles are bound: its consequent if (or iff) its antecedents, each said or denied, each role said
   bare, "some" or "that" before its noun, with a subscript or a value after it -/
   | drule (iff : Bool) (cons : Atom) (antes : List (Bool × Atom))
+  /-- A join subset: its consequent's atoms, "and" between each two, if its antecedents, each said or denied, or, if
+  and only if them, a join equality. Each role is said bare, "some" or "that" before its noun, with a subscript or a
+  value after it, so a noun the consequent and an antecedent both say joins them: Halpin's subset and equality
+  constraints between the projections of two join paths, and, where an atom of its consequent compares two values,
+  NORMA's value comparison over the path its other atoms join -/
+  | jrule (iff : Bool) (cons : List Atom) (antes : List (Bool × Atom))
   /-- An aggregate: its consequent if (or iff) V is the count, or the sum, of X where its antecedents, each said or
   denied, V naming a role of the consequent and X a role of an antecedent, each by the words its noun is said in and its
   subscript -/
@@ -522,6 +533,8 @@ def verbalize : Obj → List Tok
   | .rule i c as => ws c.words ++ .kw (if i then .iff else .ifKw) :: sepBy (.kw .andKw) (as.map ante)
   | .deontic d o => .kw (.deon d) :: verbalize o
   | .drule i c as => atomToks c ++ .kw (if i then .iff else .ifKw) :: sepBy (.kw .andKw) (as.map danteToks)
+  | .jrule i cs as =>
+    sepBy (.kw .andKw) (cs.map atomToks) ++ .kw (if i then .iff else .ifKw) :: sepBy (.kw .andKw) (as.map danteToks)
   | .agg i c v f x as =>
     atomToks c ++ .kw (if i then .iff else .ifKw) :: sepBy (.kw .andKw) (aggToks v f x :: as.map danteToks)
   | .impossible d as => .kw (if d then .deon .forbidden else .impossible) :: sepBy (.word "and") (as.map atomToks)
@@ -878,9 +891,17 @@ def antes : List (List Tok) → Option (List (Bool × BReading))
     let r ← antes cs
     pure (a :: r)
 
-/-- A rule: its consequent before the connective, its antecedents after it, joined by "and". -/
+/-- Tokens with each "and" read as a word, as a reading that says "and" as its text reads it. -/
+def wordAnd (ts : List Tok) : List Tok := ts.map fun t => if t = .kw .andKw then .word "and" else t
+
+theorem wordAnd_ws (w : Words) : wordAnd (ws w) = ws w := by
+  simp [wordAnd, ws]
+
+/-- A rule: its consequent before the connective, its antecedents after it, joined by "and". A rule that binds no
+role has one consequent, so an "and" before its connective is a word of that reading (wordAnd): `Order is packed and
+shipped if Order is sent`. -/
 def parseRule (i : Bool) (pre post : List Tok) : Option Obj := do
-  let c ← (words? pre).bind (readingB S)
+  let c ← (words? (wordAnd pre)).bind (readingB S)
   let (a0, as) := splitTok (.kw .andKw) post
   let as ← antes S (a0 :: as)
   pure (.rule i c as)
@@ -1002,18 +1023,38 @@ def breakAgg (ts : List Tok) : Option ((Words × Option Nat) × Fold × (Words �
     pure (v, f, x)
   | _ => none
 
-/-- A bound rule, or an aggregate where the first chunk after the connective says a fold. -/
+/-- The atoms a rule's consequent says before its connective: the one its tokens say; else the atoms "and" puts apart,
+a join subset's, where each is one; else the one the tokens say with each "and" read as a word of its reading, as
+`Order is paid and shipped` says one where `shipped` alone is no atom. -/
+def consAtoms (pre : List Tok) : Option (List Atom) :=
+  match parseAtom S pre with
+  | some c => some [c]
+  | none =>
+    let p := splitTok (.kw .andKw) pre
+    match (p.1 :: p.2).mapM (parseAtom S) with
+    | some cs => some cs
+    | none => (parseAtom S (wordAnd pre)).map ([·])
+
+/-- A bound rule, or an aggregate where the first chunk after the connective says a fold, where what precedes the
+connective is one atom; else a join subset, what precedes it its consequent's atoms, "and" between each two
+(consAtoms). In a rule "and" is the conjunction on either side of the connective, so a consequent that says it is
+several atoms, and one only where a part "and" puts apart is no atom. -/
 def parseDRule (ts : List Tok) : Option Obj := do
   let (i, pre, post) ← breakConn ts
-  let c ← parseAtom S pre
   let (a0, as) := splitTok (.kw .andKw) post
-  match breakAgg a0 with
-  | some (v, f, x) => do
-    let as ← as.mapM (danteOf S)
-    pure (.agg i c v f x as)
-  | none => do
+  match consAtoms S pre with
+  | some [c] =>
+    match breakAgg a0 with
+    | some (v, f, x) => do
+      let as ← as.mapM (danteOf S)
+      pure (.agg i c v f x as)
+    | none => do
+      let as ← (a0 :: as).mapM (danteOf S)
+      pure (.drule i c as)
+  | some cs => do
     let as ← (a0 :: as).mapM (danteOf S)
-    pure (.drule i c as)
+    pure (.jrule i cs as)
+  | none => none
 
 /-- The tokens of a rule said antecedents first, before its "then", and its consequent's: after "then that" the
 consequent's first role is said "that", and after "then" alone the consequent is as it is said. -/
@@ -1025,13 +1066,18 @@ def breakThen : List Tok → Option (List Tok × List Tok)
     else (breakThen rest).map fun p => (t :: p.1, p.2)
 
 /-- A rule said antecedents first, as Halpin verbalizes a subset constraint: "If some" and its antecedents, "and"
-between each two, then its consequent. The first antecedent's first role is the one "If some" says "some". -/
+between each two, then its consequent, one atom, or a join subset's atoms, "and" between each two. The first
+antecedent's first role is the one "If some" says "some". -/
 def parseIfThen (rest : List Tok) : Option Obj := do
   let (ante, cons) ← breakThen rest
   let (a0, as) := splitTok (.kw .andKw) ante
   let as ← ((.kw .someKw :: a0) :: as).mapM (danteOf S)
-  let c ← parseAtom S cons
-  pure (.drule false c as)
+  match parseAtom S cons with
+  | some c => pure (.drule false c as)
+  | none => do
+    let (c0, cs) := splitTok (.kw .andKw) cons
+    let cs ← (c0 :: cs).mapM (parseAtom S)
+    pure (.jrule false cs as)
 
 /-- A noun list's last chunk at its "and": the noun before it and the noun after. -/
 def breakAnd : Words → Option (Words × Words)
@@ -1093,7 +1139,8 @@ def parseAlts (pre post : List Tok) : Option Obj :=
   | some r, some as => some (.readings r as bd.2)
   | _, _ => none
 
-/-- A declaration or a reading: chosen by the first keyword, or by there being none. -/
+/-- A declaration or a reading: chosen by the first keyword, or by there being none. A sentence whose first keyword
+is "and" is a rule whose consequent says "and" as its text, read at its connective (breakConn, parseRule). -/
 def parseDecl (ts : List Tok) : Option Obj :=
   match breakKw ts with
   | (pre, some (.isASubtypeOf, post)) => do
@@ -1114,6 +1161,10 @@ def parseDecl (ts : List Tok) : Option Obj :=
   | (pre, some (.slash, post)) => parseAlts S pre post
   | (pre, some (.iff, post)) => parseRule S true pre post
   | (pre, some (.ifKw, post)) => parseRule S false pre post
+  | (_, some (.andKw, _)) =>
+    match breakConn ts with
+    | some (i, pre, post) => parseRule S i pre post
+    | none => none
   | (pre, none) =>
     match words? pre with
     | some w => (readingB S w).map (.factType · false)
@@ -1230,7 +1281,7 @@ def parseRaw : List Tok → Option Obj
 /-- The constraints, which a modality may govern. -/
 def isConstraint : Obj → Bool
   | .exclusiveSubtypes .. | .values .. | .quantified .. | .combination .. | .ring .. | .choice .. | .forEach ..
-  | .disj .. | .rule .. | .drule .. | .choiceOf .. => true
+  | .disj .. | .rule .. | .drule .. | .jrule .. | .choiceOf .. => true
   | _ => false
 
 /-- A well-formed atom: its reading well formed, a term for each role, and its nouns and role texts said. -/
@@ -1305,6 +1356,9 @@ def wf : Obj → Bool
   | .drule _ c as => atomOK S c && !as.isEmpty && as.all (fun a => atomOK S a.2) &&
     ((atomToks c).any bindTok || as.any fun a => (atomToks a.2).any bindTok) &&
     unquantified c && as.all anteOK
+  | .jrule _ cs as => decide (2 ≤ cs.length) && cs.all (atomOK S) && !as.isEmpty && as.all (fun a => atomOK S a.2) &&
+    ((cs.any fun c => (atomToks c).any bindTok) || as.any fun a => (atomToks a.2).any bindTok) &&
+    cs.all unquantified && as.all anteOK
   | .agg _ c v _ x as => atomOK S c && !as.isEmpty && as.all (fun a => atomOK S a.2) && !v.1.isEmpty &&
     !x.1.isEmpty && unquantified c && as.all anteOK
   | .impossible _ as => !as.isEmpty && as.all (atomOK S) && as.all uncounted &&
@@ -1514,6 +1568,16 @@ theorem words?_lit (w : Words) (v : String) (rest : List Tok) : words? (ws w ++ 
   induction w with
   | nil => rfl
   | cons x xs ih => simp [ws, words?] at ih ⊢; simp [ih]
+
+theorem mem_sepBy_of {sep t : Tok} {c : List Tok} {l : List (List Tok)} (hc : c ∈ l) (ht : t ∈ c) :
+    t ∈ sepBy sep l := by
+  cases l with
+  | nil => simp at hc
+  | cons x xs =>
+    simp only [sepBy, List.mem_append, List.mem_flatMap, List.mem_cons]
+    rcases List.mem_cons.mp hc with rfl | hc
+    · exact Or.inl ht
+    · exact Or.inr ⟨c, hc, Or.inr ht⟩
 
 theorem opens_factToks (r : BReading) (vs : List String) : opens (factToks r vs) = false :=
   opens_ws _ _ rfl
@@ -2070,6 +2134,13 @@ theorem atoms_mapM (as : List Atom) (ha : ∀ a ∈ as, atomOK S a = true) :
   | cons a as ih =>
     simp [parseAtom_atomToks S a (ha a List.mem_cons_self), ih (fun b hb => ha b (List.mem_cons_of_mem _ hb))]
 
+theorem atoms_comp (as : List Atom) (h : ∀ a ∈ as, atomOK S a = true) :
+    as.mapM (parseAtom S ∘ atomToks) = some as := by
+  induction as with
+  | nil => rfl
+  | cons a as ih =>
+    simp [parseAtom_atomToks S a (h a (by simp)), ih (fun b hb => h b (by simp [hb]))]
+
 /-- A mandatory's clauses said after its noun, "or" between each two, each saying its noun's role first and each other
 role "some", parse back to it. -/
 theorem parseDisjEach_sepBy (x : Words) (a0 : Atom) (rest : List Atom) (ha : ∀ a ∈ a0 :: rest, atomOK S a = true)
@@ -2258,6 +2329,15 @@ theorem parseAtom_toks {ts : List Tok} {a : Atom} (h : parseAtom S ts = some a) 
       obtain ⟨he, rfl⟩ := h
       exact he.symm
 
+/-- Tokens that hold a keyword no atom says are no atom. -/
+theorem parseAtom_none_of_kw {ts : List Tok} {k : Kw} (hk : atomTok (.kw k) = false) (h : .kw k ∈ ts) :
+    parseAtom S ts = none := by
+  cases e : parseAtom S ts with
+  | none => rfl
+  | some a =>
+    rw [parseAtom_toks S e] at h
+    exact absurd rfl (atomTok_ne (atomToks_all a _ h) k hk)
+
 theorem splitTok_mem (sep : Tok) : ∀ (ts : List Tok) (t : Tok), t ∈ ts →
     t = sep ∨ t ∈ (splitTok sep ts).1 ∨ ∃ c ∈ (splitTok sep ts).2, t ∈ c
   | [], _, h => by simp at h
@@ -2324,6 +2404,7 @@ theorem verbalize_nonAtom (o : Obj) (hc : isConstraint o = true) : ∃ t ∈ ver
     · exact ⟨.kw .each, by simp [verbalize], rfl⟩
   | rule i => exact ⟨.kw (if i then .iff else .ifKw), by simp [verbalize], by cases i <;> rfl⟩
   | drule i => exact ⟨.kw (if i then .iff else .ifKw), by simp [verbalize], by cases i <;> rfl⟩
+  | jrule i => exact ⟨.kw (if i then .iff else .ifKw), by simp [verbalize], by cases i <;> rfl⟩
   | _ => simp [isConstraint] at hc
 
 /-- A constraint said after "It is forbidden that" is not read as facts said together. -/
@@ -2615,7 +2696,7 @@ theorem parseCore_verbalize (o : Obj) (hc : ∀ d o', o ≠ .deontic d o')
       cases i <;> simp [verbalize, List.any_append, any_sepBy bindTok (.kw .andKw) rfl, ws, bindTok, ha]
     simp only [verbalize, List.map_cons] at hd ⊢
     rw [parseCore_decl S (opens_ws _ _ (by cases i <;> rfl)) hd, parseDecl, breakKw_ws]
-    cases i <;> simp [parseRule, words_ws, readingB_words S c hc', hs, ha]
+    cases i <;> simp [parseRule, wordAnd_ws, words_ws, readingB_words S c hc', hs, ha]
   | deontic d o' => exact absurd rfl (hc d o')
   | impossible d as =>
     cases d with
@@ -2674,7 +2755,7 @@ theorem parseCore_verbalize (o : Obj) (hc : ∀ d o', o ≠ .deontic d o')
     have hr := dantes_comp S rest (fun a h => hall a (List.mem_cons_of_mem _ h))
       (fun a h => hant a (List.mem_cons_of_mem _ h))
     have hna : breakAgg (danteToks a0) = none := breakAgg_none (danteToks_no_agg a0)
-    simp [parseAtom_atomToks S c hc', hs, h0, hr, hna]
+    simp [consAtoms, parseAtom_atomToks S c hc', hs, h0, hr, hna]
   | agg i c v f x as =>
     simp only [wf, Bool.and_eq_true, List.all_eq_true, Bool.not_eq_true', List.isEmpty_eq_false_iff] at h
     obtain ⟨⟨⟨⟨⟨⟨hc', -⟩, hall⟩, -⟩, -⟩, hcq⟩, hant⟩ := h
@@ -2709,7 +2790,85 @@ theorem parseCore_verbalize (o : Obj) (hc : ∀ d o', o ≠ .deontic d o')
         · exact no_and_aggToks v f x
         · exact no_and_dantes as y hy)
     have hr := dantes_comp S as hall hant
-    simp [parseAtom_atomToks S c hc', hs, breakAgg_aggToks, hr]
+    simp [consAtoms, parseAtom_atomToks S c hc', hs, breakAgg_aggToks, hr]
+  | jrule i cs as =>
+    simp only [wf, Bool.and_eq_true, List.all_eq_true, Bool.or_eq_true, Bool.not_eq_true',
+      List.isEmpty_eq_false_iff, decide_eq_true_eq, Option.isNone_iff_eq_none] at h
+    obtain ⟨⟨⟨⟨⟨⟨h2, hcs⟩, hne⟩, hall⟩, hb⟩, hcq⟩, hant⟩ := h
+    obtain ⟨c, crest, rfl⟩ : ∃ c crest, cs = c :: crest := by
+      cases cs with
+      | nil => simp at h2
+      | cons c crest => exact ⟨c, crest, rfl⟩
+    obtain ⟨a0, rest, rfl⟩ : ∃ a0 rest, as = a0 :: rest := by
+      cases as with
+      | nil => exact absurd rfl hne
+      | cons a0 rest => exact ⟨a0, rest, rfl⟩
+    have hc0 := hcs c List.mem_cons_self
+    have hhd : c.r.head ≠ [] := by
+      simp only [atomOK, Bool.and_eq_true, Bool.not_eq_true', List.isEmpty_eq_false_iff] at hc0
+      exact hc0.1.2
+    have ev : verbalize (.jrule i (c :: crest) (a0 :: rest)) = sepBy (.kw .andKw) ((c :: crest).map atomToks) ++
+        .kw (if i then .iff else .ifKw) :: sepBy (.kw .andKw) ((a0 :: rest).map danteToks) := rfl
+    have hop : opens (verbalize (.jrule i (c :: crest) (a0 :: rest))) = false := by
+      obtain ⟨h0, hs, hh⟩ : ∃ h0 hs, c.r.head = h0 :: hs := by
+        cases e : c.r.head with
+        | nil => exact absurd e hhd
+        | cons h0 hs => exact ⟨h0, hs, rfl⟩
+      have hq := headQ_of_unquantified (hcq c List.mem_cons_self)
+      rw [ev]
+      simp only [List.map_cons, sepBy, atomToks]
+      rw [hh]
+      generalize (c.ts.headD {}).q = q at hq
+      cases q <;> first | rfl | exact absurd rfl hq
+    have hbind : (verbalize (.jrule i (c :: crest) (a0 :: rest))).any bindTok = true := by
+      rw [ev, List.any_eq_true]
+      rcases hb with hb | hb
+      · obtain ⟨x, hx, hx'⟩ := List.any_eq_true.mp hb
+        obtain ⟨t, ht, htb⟩ := List.any_eq_true.mp hx'
+        exact ⟨t, List.mem_append_left _ (mem_sepBy_of (List.mem_map_of_mem hx) ht), htb⟩
+      · obtain ⟨x, hx, hx'⟩ := List.any_eq_true.mp hb
+        obtain ⟨t, ht, htb⟩ := List.any_eq_true.mp hx'
+        have hd : t ∈ danteToks x := by simp only [danteToks]; exact List.mem_append_right _ ht
+        exact ⟨t, List.mem_append_right _ (List.mem_cons_of_mem _ (mem_sepBy_of (List.mem_map_of_mem hx) hd)), htb⟩
+    have hconn : (verbalize (.jrule i (c :: crest) (a0 :: rest))).any connTok = true := by
+      rw [ev, List.any_eq_true]
+      exact ⟨_, List.mem_append_right _ List.mem_cons_self, by cases i <;> rfl⟩
+    have hdr : isDRule (verbalize (.jrule i (c :: crest) (a0 :: rest))) = true := by simp [isDRule, hbind, hconn]
+    have hx : ∀ t ∈ sepBy (.kw .andKw) ((c :: crest).map atomToks), connTok t = false := by
+      intro t ht
+      rcases sepBy_mem ht with rfl | ⟨y, hy, hm⟩
+      · rfl
+      · obtain ⟨d, -, rfl⟩ := List.mem_map.mp hy
+        exact atomTok_conn (atomToks_all d t hm)
+    rw [parseCore_drule S hop hdr, ev]
+    simp only [parseDRule]
+    rw [breakConn_append _ _ i hx]
+    have hs := splitTok_sepBy (.kw .andKw) (danteToks a0) (rest.map danteToks)
+      (by simpa using no_and_dantes (a0 :: rest))
+    have hsc := splitTok_sepBy (.kw .andKw) (atomToks c) (crest.map atomToks) (by
+      intro y hy hm
+      rcases List.mem_cons.mp hy with rfl | hy
+      · exact atomTok_ne (atomToks_all c _ hm) .andKw (by decide) rfl
+      · obtain ⟨d, -, rfl⟩ := List.mem_map.mp hy
+        exact atomTok_ne (atomToks_all d _ hm) .andKw (by decide) rfl)
+    have hpre' : parseAtom S (sepBy (.kw .andKw) (atomToks c :: crest.map atomToks)) = none := by
+      obtain ⟨d, ds, rfl⟩ : ∃ d ds, crest = d :: ds := by
+        cases crest with
+        | nil => simp at h2
+        | cons d ds => exact ⟨d, ds, rfl⟩
+      exact parseAtom_none_of_kw S (k := .andKw) (by decide) (by simp [sepBy])
+    have h0 := danteOf_danteToks S a0 (hall a0 List.mem_cons_self) (hant a0 List.mem_cons_self)
+    have hr := dantes_comp S rest (fun a h => hall a (List.mem_cons_of_mem _ h))
+      (fun a h => hant a (List.mem_cons_of_mem _ h))
+    have hm := atoms_comp S crest (fun d h => hcs d (List.mem_cons_of_mem _ h))
+    have hcons : consAtoms S (sepBy (.kw .andKw) (atomToks c :: crest.map atomToks)) = some (c :: crest) := by
+      simp [consAtoms, hsc, hpre', parseAtom_atomToks S c hc0, hm]
+    obtain ⟨d, ds, rfl⟩ : ∃ d ds, crest = d :: ds := by
+      cases crest with
+      | nil => simp at h2
+      | cons d ds => exact ⟨d, ds, rfl⟩
+    simp only [List.map_cons] at hcons
+    simp [hs, hcons, h0, hr]
 
 theorem ws_ne_deon (w : Words) (r : List Tok) (hr : ∀ d' r', r ≠ .kw (.deon d') :: r') :
     ∀ d rest, ws w ++ r ≠ .kw (.deon d) :: rest := by
@@ -2769,6 +2928,19 @@ theorem verbalize_not_deon (o : Obj) (hc : ∀ d o', o ≠ .deontic d o') (hi : 
       simp only [List.cons_append, List.cons.injEq] at e
       have hx : x ∈ atomToks c := by rw [ha]; exact List.mem_cons_self
       exact atomTok_ne (atomToks_all c x hx) (.deon d) rfl e.1
+  | jrule i cs as =>
+    intro d rest e
+    simp only [verbalize] at e
+    cases hs : sepBy (.kw .andKw) (cs.map atomToks) with
+    | nil => rw [hs] at e; cases i <;> simp at e
+    | cons x xs =>
+      rw [hs] at e
+      simp only [List.cons_append, List.cons.injEq] at e
+      have hx : x ∈ sepBy (.kw .andKw) (cs.map atomToks) := by rw [hs]; exact List.mem_cons_self
+      rcases sepBy_mem hx with hx | ⟨y, hy, hm⟩
+      · subst hx; simp at e
+      · obtain ⟨c, -, rfl⟩ := List.mem_map.mp hy
+        exact atomTok_ne (atomToks_all c x hm) (.deon d) rfl e.1
   | disj b x as => intro d rest e; cases b <;> simp [verbalize] at e
   | _ => intro d rest e; simp [verbalize] at e
 
@@ -2991,6 +3163,101 @@ theorem ifThen_equiv (c a : Atom) (as : List (Bool × Atom)) (hq : (a.ts.headD {
   unfold Equiv
   rw [parse_ifThen S c a as hq hthen hs hw, parse_verbalize S _ hw]
 
+/-- What follows "If some" in a join subset said antecedents first: its antecedents as a rule's, then its consequent's
+first atom after "then", and each further atom after "and". -/
+def ifThenRestJ (c : Atom) (cs : List Atom) (as : List (Bool × Atom)) : List Tok :=
+  (sepBy (.kw .andKw) (as.map danteToks)).drop 1 ++ (thenToks c ++ (cs.map atomToks).flatMap (.kw .andKw :: ·))
+
+/-- A join subset said antecedents first. -/
+def ifThenToksJ (c : Atom) (cs : List Atom) (as : List (Bool × Atom)) : List Tok := .kw .ifSome :: ifThenRestJ c cs as
+
+theorem breakThen_append_tail (c : Atom) (x y : List Tok) (hx : ∀ t ∈ x, t ≠ .kw .thenThat ∧ t ≠ .word "then") :
+    breakThen (x ++ (thenToks c ++ y)) = some (x, atomToks c ++ y) := by
+  induction x with
+  | nil =>
+    simp only [List.nil_append, thenToks]
+    split
+    · rename_i rest h; simp [breakThen, h]
+    · simp [breakThen]
+  | cons t ts ih =>
+    obtain ⟨h1, h2⟩ := hx t List.mem_cons_self
+    simp [breakThen, h1, h2, ih (fun u hu => hx u (List.mem_cons_of_mem _ hu))]
+
+/-- A join subset said antecedents first, its first antecedent said and opening with "some", parses to it. -/
+theorem parseIfThen_ifThenJ (c a : Atom) (cs : List Atom) (as : List (Bool × Atom)) (hq : (a.ts.headD {}).q = .some)
+    (hne : cs ≠ []) (hc : ∀ x ∈ c :: cs, atomOK S x = true) (hok : ∀ b ∈ (false, a) :: as, atomOK S b.2 = true)
+    (hant : ∀ b ∈ (false, a) :: as, anteOK b = true) (hthen : ∀ b ∈ (false, a) :: as, .word "then" ∉ atomToks b.2) :
+    parseIfThen S (ifThenRestJ c cs ((false, a) :: as)) = some (.jrule false (c :: cs) ((false, a) :: as)) := by
+  have hd : danteToks (false, a) = .kw .someKw :: (atomToks a).tail := by
+    have e : atomToks a = .kw .someKw :: (atomToks a).tail := by
+      unfold atomToks; rw [hq]; rfl
+    simp only [danteToks, Bool.false_and, Bool.false_eq_true, ite_false, List.nil_append]
+    exact e
+  have hL : sepBy (.kw .andKw) (((false, a) :: as).map danteToks) =
+      .kw .someKw :: ((atomToks a).tail ++ (as.map danteToks).flatMap (.kw .andKw :: ·)) := by
+    simp only [List.map_cons, sepBy, hd, List.cons_append]
+  have hx : ∀ t ∈ (atomToks a).tail ++ (as.map danteToks).flatMap (.kw .andKw :: ·),
+      t ≠ .kw .thenThat ∧ t ≠ .word "then" :=
+    fun t ht => dantes_then _ hthen t (by rw [hL]; exact List.mem_cons_of_mem _ ht)
+  have hs : splitTok (.kw .andKw) ((atomToks a).tail ++ (as.map danteToks).flatMap (.kw .andKw :: ·)) =
+      ((atomToks a).tail, as.map danteToks) := by
+    have h := splitTok_sepBy (.kw .andKw) (danteToks (false, a)) (as.map danteToks)
+      (by simpa using no_and_dantes ((false, a) :: as))
+    have e : sepBy (.kw .andKw) (danteToks (false, a) :: as.map danteToks) =
+        .kw .someKw :: ((atomToks a).tail ++ (as.map danteToks).flatMap (.kw .andKw :: ·)) := by
+      simpa using hL
+    rw [e, hd] at h
+    have hk : (Tok.kw .someKw = Tok.kw .andKw) = False := eq_false (by decide)
+    simp only [splitTok, hk, ↓reduceIte, Prod.mk.injEq, List.cons.injEq, true_and] at h
+    exact Prod.ext h.1 h.2
+  have hnone : parseAtom S (sepBy (.kw .andKw) (atomToks c :: cs.map atomToks)) = none := by
+    obtain ⟨d, ds, rfl⟩ := List.exists_cons_of_ne_nil hne
+    exact parseAtom_none_of_kw S (k := .andKw) (by decide) (by simp [sepBy])
+  have hsc : splitTok (.kw .andKw) (sepBy (.kw .andKw) (atomToks c :: cs.map atomToks)) =
+      (atomToks c, cs.map atomToks) := by
+    apply splitTok_sepBy
+    intro y hy hm
+    rcases List.mem_cons.mp hy with rfl | hy
+    · exact atomTok_ne (atomToks_all c _ hm) .andKw (by decide) rfl
+    · obtain ⟨z, -, rfl⟩ := List.mem_map.mp hy
+      exact atomTok_ne (atomToks_all z _ hm) .andKw (by decide) rfl
+  have e : atomToks c ++ (cs.map atomToks).flatMap (.kw .andKw :: ·) =
+      sepBy (.kw .andKw) (atomToks c :: cs.map atomToks) := rfl
+  unfold parseIfThen ifThenRestJ
+  rw [hL, List.drop_one, List.tail_cons, breakThen_append_tail c _ _ hx, e]
+  simp only [Option.bind_eq_bind, Option.bind_some, hs]
+  rw [← hd, ← List.map_cons, dantes_map S _ hok hant]
+  simp [hnone, hsc, parseAtom_atomToks S c (hc c List.mem_cons_self),
+    atoms_comp S cs (fun x hx => hc x (List.mem_cons_of_mem _ hx))]
+
+/-- A join subset said antecedents first, its first antecedent said and opening with "some", parses to it, where the
+sentence is not the subset form. -/
+theorem parse_ifThenJ (c a : Atom) (cs : List Atom) (as : List (Bool × Atom)) (hq : (a.ts.headD {}).q = .some)
+    (hthen : ∀ b ∈ (false, a) :: as, .word "then" ∉ atomToks b.2)
+    (hs : parseSubset S (ifThenRestJ c cs ((false, a) :: as)) = none)
+    (hw : wf S (.jrule false (c :: cs) ((false, a) :: as)) = true) :
+    parse S (ifThenToksJ c cs ((false, a) :: as)) = some (.jrule false (c :: cs) ((false, a) :: as)) := by
+  have hw' := hw
+  simp only [wf, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq, Bool.not_eq_true',
+    List.isEmpty_eq_false_iff] at hw'
+  obtain ⟨⟨⟨⟨⟨⟨h2, hcs⟩, -⟩, hall⟩, -⟩, -⟩, hant⟩ := hw'
+  have hne : cs ≠ [] := by rintro rfl; simp at h2
+  have hraw : parseRaw S (ifThenToksJ c cs ((false, a) :: as)) =
+      some (.jrule false (c :: cs) ((false, a) :: as)) := by
+    simp only [ifThenToksJ, parseRaw, parseCore, hs]
+    exact parseIfThen_ifThenJ S c a cs as hq hne hcs hall hant hthen
+  simp [parse, hraw, hw]
+
+/-- A join subset said antecedents first and its primary wording are equivalent: one sentence. -/
+theorem ifThenJ_equiv (c a : Atom) (cs : List Atom) (as : List (Bool × Atom)) (hq : (a.ts.headD {}).q = .some)
+    (hthen : ∀ b ∈ (false, a) :: as, .word "then" ∉ atomToks b.2)
+    (hs : parseSubset S (ifThenRestJ c cs ((false, a) :: as)) = none)
+    (hw : wf S (.jrule false (c :: cs) ((false, a) :: as)) = true) :
+    Equiv (parse S) id (ifThenToksJ c cs ((false, a) :: as)) (verbalize (.jrule false (c :: cs) ((false, a) :: as))) :=
+  by
+  unfold Equiv
+  rw [parse_ifThenJ S c a cs as hq hthen hs hw, parse_verbalize S _ hw]
+
 /-! ### A restricted constraint
 
 Halpin reads a restricted constraint, `Each Person who smokes is cancer-prone`, as the subset constraint said
@@ -3121,24 +3388,39 @@ def danteRel (c : List Tok) : Option (List (Bool × Atom)) :=
   | .kw .no :: _ => (parseAtom S c).map fun a => [(true, a)]
   | c => (relAtoms S c).map (·.map ((false, ·)))
 
-/-- A bound rule said consequent first whose antecedents say relative clauses. -/
+/-- A consequent's atoms, "and" or "where" between each two, each relative clause in them an atom of its own:
+`that Fact is of some Fact Type that has that Role` says `that Fact is of some Fact Type` and
+`that Fact Type has that Role`. -/
+def relCons (ts : List Tok) : Option (List Atom) :=
+  let p := splitTok (.kw .andKw) ts
+  ((p.1 :: p.2).mapM (relAtoms S)).map List.flatten
+
+/-- A rule over its consequent's atoms: one atom is a bound rule's consequent, more a join subset's. -/
+def ruleOver (i : Bool) (as : List (Bool × Atom)) : List Atom → Option Obj
+  | [] => none
+  | [c] => some (.drule i c as)
+  | cs => some (.jrule i cs as)
+
+/-- A bound rule, or a join subset, said consequent first whose antecedents say relative clauses. Its consequent is
+one reading or the atoms "and" puts apart (consAtoms), and a "that" in it is not read as a relative clause's: the
+reading a rule derives may say "that" as its text. -/
 def relDRule (ts : List Tok) : Option Obj := do
   let (i, pre, post) ← breakConn ts
-  let c ← parseAtom S pre
+  let cs ← consAtoms S pre
   let (a0, as) := splitTok (.kw .andKw) post
   match breakAgg a0 with
   | some _ => none
   | none => do
     let as ← (a0 :: as).mapM (danteRel S)
-    pure (.drule i c as.flatten)
+    ruleOver i as.flatten cs
 
-/-- A bound rule said antecedents first, "If some" opening it, whose antecedents say relative clauses. -/
+/-- A bound rule, or a join subset, said antecedents first, "If some" opening it, whose atoms say relative clauses. -/
 def relIfThen (rest : List Tok) : Option Obj := do
   let (ante, cons) ← breakThen rest
   let (a0, as) := splitTok (.kw .andKw) ante
   let as ← ((.kw .someKw :: a0) :: as).mapM (danteRel S)
-  let c ← parseAtom S cons
-  pure (.drule false c as.flatten)
+  let cs ← relCons S cons
+  ruleOver false as.flatten cs
 
 /-- A bound rule whose antecedents say relative clauses, said consequent first or antecedents first. -/
 def relRule : List Tok → Option Obj

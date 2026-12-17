@@ -35,12 +35,15 @@ open Finiteness Mu Algebra
 /-- Each constraint's violations over a population, in the order CSchema.readLists lists the constraints: of a
 uniqueness, the pairs of its fact type's facts that agree on every role it spans; of a mandatory, the players that miss
 its role; of a membership test, the bindings its join answers beside the literal facts it reads; of an external
-uniqueness, the pairs of its join's rows that agree on every value. A constraint the guard g does not pick has none. -/
+uniqueness, the pairs of its join's rows that agree on every value; of a join subset, the bindings of its antecedent
+its consequent misses. A constraint the guard g does not pick has none. -/
 def violLSpec (S : CSchema) (g : List String → Bool) (P : List Fact) : List (List Obj) :=
   (S.ucs.map fun u => if g [u.1] then (ucSpec P u.1 u.2).map pairObj else []) ++
     (S.mcs.map fun m => if g (mcReads m) then (mcSpec P m.1 m.2.1 m.2.2).map .a else []) ++
       (S.tests.map fun q => if g (joinReads q) then (Join.derive (withLits S.lits P) q).map Fact.obj else []) ++
-        S.xucs.map fun x => if g (joinReads x) then (ucSpec (Join.derive P x) x.head (xucKs x)).map pairObj else []
+        (S.xucs.map fun x => if g (joinReads x) then (ucSpec (Join.derive P x) x.head (xucKs x)).map pairObj
+          else []) ++
+          S.subs.map fun s => if g (subReads s) then (subViol P s).map Fact.obj else []
 
 theorem guard_nil_iff {α : Type} (b : Bool) (xs : List α) (φ : α → Obj) :
     (!b || xs.isEmpty) = true ↔ (if b = true then xs.map φ else []) = [] := by
@@ -64,39 +67,10 @@ theorem validOn_iff_noViol (S : CSchema) (g : List String → Bool) (P : List Fa
   have ht := all_guard_nil S.tests (fun q => g (joinReads q)) (fun q => Join.derive (withLits S.lits P) q) Fact.obj
   have hx := all_guard_nil S.xucs (fun x => g (joinReads x))
     (fun x => ucSpec (Join.derive P x) x.head (xucKs x)) pairObj
-  simp only [validOn, Bool.and_eq_true, hu, hm, ht, hx, violLSpec, List.forall_mem_append, and_assoc]
+  have hs := all_guard_nil S.subs (fun s => g (subReads s)) (fun s => subViol P s) Fact.obj
+  simp only [validOn, Bool.and_eq_true, hu, hm, ht, hx, hs, violLSpec, List.forall_mem_append, and_assoc]
 
 /-! ### The violations a write adds -/
-
-/-- The members of a list that another does not hold. -/
-def except (xs ys : List Obj) : List Obj := xs.filter fun x => !ys.any (Obj.beq x)
-
-theorem except_nil (xs : List Obj) : except xs [] = xs := by simp [except]
-
-/-- The members of the first list that the second does not hold, over ⟨xs, ys⟩. -/
-def exceptF : Form :=
-  .comp (.alpha (.sel 1)) (.comp (.filter (.comp (.prim "not") (.prim "member"))) (.prim "distr"))
-
-theorem exceptF_correct (xs ys : List Obj) : evF exceptF (.q [.q xs, .q ys]) = some (.q (except xs ys)) := by
-  have hp : ∀ x : Obj, evF (.comp (.prim "not") (.prim "member")) (.q [x, .q ys]) =
-      some (tv !(ys.any (Obj.beq x))) := by
-    intro x
-    simp only [evF_comp, evF_prim, prim_member, Option.bind_some, prim_not]
-  rw [exceptF, evF_comp, evF_comp, evF_prim, prim_distr, Option.bind_some,
-    evF_filter _ _ (by
-      intro y hy
-      obtain ⟨x, _, rfl⟩ := List.mem_map.mp hy
-      rw [hp]
-      rfl), Option.bind_some, evF_alpha]
-  rw [List.filter_map, List.mapM_map]
-  rw [mapM_some (evF (.sel 1) ∘ fun x => Obj.q [x, .q ys]) id]
-  · simp only [List.map_id, except, Option.map_some]
-    congr 2
-    apply List.filter_congr
-    intro x _
-    simp only [Function.comp, hp, holds_tv]
-  · intro x _
-    simp [evF_sel]
 
 /-- What a violation form answers over the first population that it does not over the second, over ⟨C, P'⟩: the
 second is read only where the first answers a violation. -/
@@ -167,8 +141,9 @@ def newLSpec (S : CSchema) (g : List String → Bool) (C P' : List Fact) : List 
       newOf (g (mcReads m)) ((mcSpec C m.1 m.2.1 m.2.2).map .a) ((mcSpec P' m.1 m.2.1 m.2.2).map .a)) ++
       (S.tests.map fun q => newOf (g (joinReads q)) ((Join.derive (withLits S.lits C) q).map Fact.obj)
         ((Join.derive (withLits S.lits P') q).map Fact.obj)) ++
-        S.xucs.map fun x => newOf (g (joinReads x)) ((ucSpec (Join.derive C x) x.head (xucKs x)).map pairObj)
-          ((ucSpec (Join.derive P' x) x.head (xucKs x)).map pairObj)
+        (S.xucs.map fun x => newOf (g (joinReads x)) ((ucSpec (Join.derive C x) x.head (xucKs x)).map pairObj)
+          ((ucSpec (Join.derive P' x) x.head (xucKs x)).map pairObj)) ++
+          S.subs.map fun s => newOf (g (subReads s)) ((subViol C s).map Fact.obj) ((subViol P' s).map Fact.obj)
 
 /-- The added violations as one form over ⟨closure, loaded facts, input⟩, each constraint's guarded as validLF guards
 its verdict, and a uniqueness constraint's or an external uniqueness's asked first by its verdict over the closure
@@ -180,7 +155,8 @@ def newLF (S : CSchema) : Form :=
     (S.mcs.map fun m => guardedAddF (touchIn tbl (mcReads m)) (newViolF (compileMC m.1 m.2.1 m.2.2))) ++
       (S.tests.map fun q => guardedAddF (touchIn tbl (joinReads q))
         (newViolF (overLits S q (JoinForm.compileJR q)))) ++
-        S.xucs.map fun x => guardedAddF (touchIn tbl (joinReads x)) (newViolVF (xucVF x) (xucViolF x)))
+        (S.xucs.map fun x => guardedAddF (touchIn tbl (joinReads x)) (newViolVF (xucVF x) (xucViolF x))) ++
+          S.subs.map fun s => guardedAddF (touchIn tbl (subReads s)) (newViolF (subViolF s)))
 
 theorem newLF_correct (S : CSchema) (C P' I : List Fact) (hC : PosOn S.mcPos C)
     (hP : PosOn S.mcPos P') :
@@ -206,10 +182,17 @@ theorem newLF_correct (S : CSchema) (C P' I : List Fact) (hC : PosOn S.mcPos C)
             ((Join.derive (withLits S.lits P') q).map Fact.obj)))) ++
           (S.xucs.map fun x => (guardedAddF (touchSet S (joinReads x)) (newViolVF (xucVF x) (xucViolF x)),
             Obj.q (newOf (guardOf S I (joinReads x)) ((ucSpec (Join.derive C x) x.head (xucKs x)).map pairObj)
-              ((ucSpec (Join.derive P' x) x.head (xucKs x)).map pairObj)))))
+              ((ucSpec (Join.derive P' x) x.head (xucKs x)).map pairObj)))) ++
+            (S.subs.map fun s => (guardedAddF (touchSet S (subReads s)) (newViolF (subViolF s)),
+              Obj.q (newOf (guardOf S I (subReads s)) ((subViol C s).map Fact.obj) ((subViol P' s).map Fact.obj)))))
     (by
       intro fv hfv
-      rcases List.mem_append.mp hfv with humt | hx
+      rcases List.mem_append.mp hfv with hmx | hs
+      rotate_left
+      · obtain ⟨s, -, rfl⟩ := List.mem_map.mp hs
+        exact guardedAddF_correct _ _ C P' I _ (newViolF_correct _ _ _ _ _ (subViolF_correct C s)
+          (subViolF_correct P' s))
+      rcases List.mem_append.mp hmx with humt | hx
       · rcases List.mem_append.mp humt with hum | ht
         · rcases List.mem_append.mp hum with hu | hm
           · obtain ⟨u, -, rfl⟩ := List.mem_map.mp hu
@@ -248,29 +231,32 @@ theorem newLSpec_of_validOn {S : CSchema} {g : List String → Bool} {C : List F
     (h : validOn S g C = true) : (newLSpec S g C P').all (·.isEmpty) = true := by
   have hv := (validOn_iff_noViol S g C).mp h
   simp only [violLSpec, List.forall_mem_append, List.forall_mem_map] at hv
-  obtain ⟨⟨⟨hu, hm⟩, ht⟩, hx⟩ := hv
+  obtain ⟨⟨⟨⟨hu, hm⟩, ht⟩, hx⟩, hs⟩ := hv
   simp only [newLSpec, List.all_append, List.all_map, Bool.and_eq_true, List.all_eq_true, Function.comp_def,
     List.isEmpty_iff]
-  refine ⟨⟨⟨fun u hu' => ?_, fun m hm' => ?_⟩, fun q hq' => ?_⟩, fun x hx' => ?_⟩
+  refine ⟨⟨⟨⟨fun u hu' => ?_, fun m hm' => ?_⟩, fun q hq' => ?_⟩, fun x hx' => ?_⟩, fun s hs' => ?_⟩
   · exact newOf_nil _ (by simpa using hu u hu')
   · exact newOf_nil _ (by simpa using hm m hm')
   · exact newOf_nil _ (by simpa using ht q hq')
   · exact newOf_nil _ (by simpa using hx x hx')
+  · exact newOf_nil _ (by simpa using hs s hs')
 
 /-- Where the loaded facts validate the guarded constraints, the violations a write adds are all of the closure's. -/
 theorem newLSpec_valid {S : CSchema} {g : List String → Bool} {P' : List Fact} (C : List Fact)
     (h : validOn S g P' = true) : newLSpec S g C P' = violLSpec S g C := by
   have hv := (validOn_iff_noViol S g P').mp h
   simp only [violLSpec, List.forall_mem_append, List.forall_mem_map] at hv
-  obtain ⟨⟨⟨hu, hm⟩, ht⟩, hx⟩ := hv
+  obtain ⟨⟨⟨⟨hu, hm⟩, ht⟩, hx⟩, hs⟩ := hv
   simp only [newLSpec, violLSpec]
   congr 1
   · congr 1
     · congr 1
-      · exact List.map_congr_left fun u hu' => newOf_valid _ _ (by simpa using hu u hu')
-      · exact List.map_congr_left fun m hm' => newOf_valid _ _ (by simpa using hm m hm')
-    · exact List.map_congr_left fun q hq' => newOf_valid _ _ (by simpa using ht q hq')
-  · exact List.map_congr_left fun x hx' => newOf_valid _ _ (by simpa using hx x hx')
+      · congr 1
+        · exact List.map_congr_left fun u hu' => newOf_valid _ _ (by simpa using hu u hu')
+        · exact List.map_congr_left fun m hm' => newOf_valid _ _ (by simpa using hm m hm')
+      · exact List.map_congr_left fun q hq' => newOf_valid _ _ (by simpa using ht q hq')
+    · exact List.map_congr_left fun x hx' => newOf_valid _ _ (by simpa using hx x hx')
+  · exact List.map_congr_left fun s hs' => newOf_valid _ _ (by simpa using hs s hs')
 
 /-! ### The judged commit -/
 
@@ -364,13 +350,14 @@ theorem newLF_fits (S : CSchema) (C P' I : List Fact) (hR : VerdictsFit S C) :
   apply fits_listF
   intro f hf
   simp only [List.mem_append, List.mem_map] at hf
-  rcases hf with ((⟨u, hu, rfl⟩ | ⟨m, _, rfl⟩) | ⟨q, _, rfl⟩) | ⟨x, hx, rfl⟩
+  rcases hf with (((⟨u, hu, rfl⟩ | ⟨m, _, rfl⟩) | ⟨q, _, rfl⟩) | ⟨x, hx, rfl⟩) | ⟨s, _, rfl⟩
   · exact guardedAddF_fits _ _ C P' I
       (newViolVF_fits _ _ _ _ (ucVF_fits C u.1 u.2 (hR.1 u hu)) (ucViolF_noDedup _ _))
   · exact guardedAddF_fits _ _ C P' I (fits_pure _ (newViolF_noDedup _ (compileMC_noDedup _ _ _)) _)
   · exact guardedAddF_fits _ _ C P' I
       (fits_pure _ (newViolF_noDedup _ (overLits_noDedup S q (JoinForm.compileJR_noDedup q))) _)
   · exact guardedAddF_fits _ _ C P' I (newViolVF_fits _ _ _ _ (xucVF_fits C x (hR.2 x hx)) (xucViolF_noDedup x))
+  · exact guardedAddF_fits _ _ C P' I (fits_pure _ (newViolF_noDedup _ (subViolF_noDedup s)) _)
 
 /-- The judged refusal applies dedup only where the added violations do. -/
 theorem refuseN_fits (S : CSchema) (C B I : List Fact) (hR : VerdictsFit S C) :

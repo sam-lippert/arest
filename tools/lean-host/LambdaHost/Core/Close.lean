@@ -362,18 +362,6 @@ it grew by (freshQF). -/
 def roundV (R : List Join.JRule) : V :=
   form "COMP" [(Form.pair (.sel 1) (freshQF R)).toV, form "CONS" [addV, (Form.sel 2).toV]]
 
-theorem obj_beq_eq (a b : Fact) : Obj.beq a.obj b.obj = decide (a = b) := by
-  by_cases h : a = b
-  · subst h; simp [(DS.beq_iff _ _).mpr rfl]
-  · have : Obj.beq a.obj b.obj ≠ true := by
-      intro hb
-      apply h
-      have := (DS.beq_iff _ _).mp hb
-      simp only [Fact.obj, Obj.q.injEq, List.cons.injEq, Obj.a.injEq] at this
-      obtain ⟨h1, h2⟩ := this
-      exact Prod.ext h1 ((List.map_inj_right (fun x y hxy => by injection hxy)).mp h2)
-    simp [h, this]
-
 theorem typeF_correct (P : List Fact) (ft : String) : evF (typeF ft) (popObj P) = some (popObj (sliceOf P ft)) := by
   have hv : ∀ f : Fact, evF (.comp (.prim "eq") (.pair (.sel 1) (.const (.a ft)))) f.obj = some (tv (f.1 == ft)) := by
     intro f
@@ -1155,7 +1143,17 @@ theorem validSpec_same (S : CSchema) {A B : List Fact} (h : Same A B) : validSpe
       S.xucs.all fun x => (ucSpec (Join.derive B x) x.head (xucKs x)).isEmpty :=
     Bool.eq_iff_iff.mpr (by simp only [List.all_eq_true]; exact ⟨fun h' x hx' => (hx x hx') ▸ h' x hx',
       fun h' x hx' => (hx x hx').symm ▸ h' x hx'⟩)
-  simp only [validSpec, e1, e2, e3, e4]
+  have hs : ∀ s ∈ S.subs, (subViol A s).isEmpty = (subViol B s).isEmpty := by
+    intro s _
+    have h1 := derive_same (P := A) (Q := B) h s.1
+    have h2 := derive_same (P := A) (Q := B) h s.2
+    apply Bool.eq_iff_iff.mpr
+    rw [subViol_nil, subViol_nil]
+    exact ⟨fun hA f hf => (h2 f).mp (hA f ((h1 f).mpr hf)), fun hB f hf => (h2 f).mpr (hB f ((h1 f).mp hf))⟩
+  have e5 : (S.subs.all fun s => (subViol A s).isEmpty) = S.subs.all fun s => (subViol B s).isEmpty :=
+    Bool.eq_iff_iff.mpr (by simp only [List.all_eq_true]; exact ⟨fun h' s hs' => (hs s hs') ▸ h' s hs',
+      fun h' s hs' => (hs s hs').symm ▸ h' s hs'⟩)
+  simp only [validSpec, e1, e2, e3, e4, e5]
 
 /-- Closing stops at its first closed population: any two numbers of rounds that close s give the same population. -/
 theorem closeN_closed_eq (R : List Join.JRule) : ∀ k m s, (newSpec R (closeN R k s)).isEmpty = true →

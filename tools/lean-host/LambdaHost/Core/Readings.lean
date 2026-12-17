@@ -2285,6 +2285,7 @@ theorem resolve_eq (objs : List Verbalization.Obj) (r : BReading) :
 def atomsOf : Verbalization.Obj → List Verbalization.Atom
   | .deontic _ o => atomsOf o
   | .drule _ c as => c :: as.map (·.2)
+  | .jrule _ cs as => cs ++ as.map (·.2)
   | _ => []
 
 /-- The readings of a restricted constraint (Verbalization.restricted), over each place after its "that" its
@@ -3852,6 +3853,11 @@ theorem mem_keepAggs {R : List Join.JRule} {A : List Agg.ARule} {a : Agg.ARule} 
   · exact h
   · exact (mem_keepEach h).resolve_left List.not_mem_nil
 
+/-- The pairs of joins a join subset sentence compiles to (Join.jsubOfIn), over the subtype pairs the sentences declare
+and their resolver; any other sentence gives none. -/
+def subOf (objs : List Verbalization.Obj) (o : Verbalization.Obj) : List (Join.JRule × Join.JRule) :=
+  Join.jsubOfIn (Join.subPairs objs) (Join.resolve objs) o
+
 /-- The schema the objects parsed say. -/
 def schemaOf (objs : List Verbalization.Obj) : CSchema where
   ucs := objs.flatMap (ucOf objs)
@@ -3862,6 +3868,7 @@ def schemaOf (objs : List Verbalization.Obj) : CSchema where
     (objs.flatMap (ringOf objs)).eraseDups ++ objs.flatMap (choiceOf objs) ++ objs.flatMap (conjTestsOf objs false)
   lits := litsOfV (valsOf objs)
   xucs := objs.flatMap (xucOf objs)
+  subs := objs.flatMap (subOf objs)
   aggs := keepAggs (rulesOf (mcPosOf (objs.flatMap (mcOf objs))) (unfixedIn (declsOf objs)) (failedOf objs)
     (objs.flatMap (ruleOf objs)))
     (aggCandsIn (Join.jruleOf objs) (Join.subPairs objs) (derivedOnly objs) (mcPosOf (objs.flatMap (mcOf objs))) objs)
@@ -4060,6 +4067,28 @@ theorem xucs_shape {objs : List Verbalization.Obj} {x : Join.JRule} (h : x ∈ (
   simp only [schemaOf, List.mem_flatMap, xucOf] at h
   obtain ⟨_, _, hx⟩ := h
   exact xucOfIn_shape hx
+
+/-- The schema's join subsets are exactly those its join subset sentences give. -/
+theorem mem_schemaSubs {objs : List Verbalization.Obj} {s : Join.JRule × Join.JRule} :
+    s ∈ (schemaOf objs).subs ↔
+      ∃ i cs as, Verbalization.Obj.jrule i cs as ∈ objs ∧ s ∈ subOf objs (.jrule i cs as) := by
+  simp only [schemaOf, List.mem_flatMap]
+  constructor
+  · rintro ⟨o, ho, hs⟩
+    cases o with
+    | jrule i cs as => exact ⟨i, cs, as, ho, hs⟩
+    | _ => simp [subOf, Join.jsubOfIn] at hs
+  · rintro ⟨i, cs, as, ho, hs⟩
+    exact ⟨_, ho, hs⟩
+
+/-- Each join subset of the schema is a pair of joins of one name reporting the same values, the second's legs and
+comparisons holding the first's, each listing its said legs first. -/
+theorem subs_shape {objs : List Verbalization.Obj} {s : Join.JRule × Join.JRule} (h : s ∈ (schemaOf objs).subs) :
+    s.1.head = s.2.head ∧ s.1.out = s.2.out ∧ (∀ l ∈ s.1.legs, l ∈ s.2.legs) ∧ (∀ x ∈ s.1.cmps, x ∈ s.2.cmps) ∧
+      Join.saidFirst s.1.legs = s.1.legs ∧ Join.saidFirst s.2.legs = s.2.legs := by
+  simp only [schemaOf, List.mem_flatMap, subOf] at h
+  obtain ⟨_, _, hs⟩ := h
+  exact Join.jsubOfIn_shape hs
 
 theorem two_le_cons {α : Type} : ∀ {l : List α}, 2 ≤ l.length → ∃ a b t, l = a :: b :: t
   | a :: b :: t, _ => ⟨a, b, t, rfl⟩
@@ -4663,7 +4692,7 @@ def deonticOf (objs : List Verbalization.Obj) : CSchema :=
   { ucs := os.flatMap (ucOf objs), mcs := os.flatMap (mcOf objs), rules := [],
     tests := os.flatMap (obligedTestsOf objs) ++ (os.flatMap (ringOf objs)).eraseDups ++ os.flatMap (choiceOf objs) ++
       objs.flatMap (conjTestsOf objs true),
-    xucs := os.flatMap (xucOf objs) }
+    xucs := os.flatMap (xucOf objs), subs := os.flatMap (subOf objs) }
 
 /-- The deontic schema's uniqueness constraints are those its obliged sentences give said alone. -/
 theorem mem_deonticUcs {objs : List Verbalization.Obj} {u : String × List Nat} :
@@ -4678,6 +4707,11 @@ theorem mem_deonticMcs {objs : List Verbalization.Obj} {m : List (String × Nat)
 /-- The deontic schema's external uniqueness constraints are those its obliged sentences give said alone. -/
 theorem mem_deonticXucs {objs : List Verbalization.Obj} {x : Join.JRule} :
     x ∈ (deonticOf objs).xucs ↔ ∃ o, Verbalization.Obj.deontic .obligatory o ∈ objs ∧ x ∈ xucOf objs o :=
+  mem_flatMap_obliged
+
+/-- The deontic schema's join subsets are those its obliged sentences give said alone. -/
+theorem mem_deonticSubs {objs : List Verbalization.Obj} {s : Join.JRule × Join.JRule} :
+    s ∈ (deonticOf objs).subs ↔ ∃ o, Verbalization.Obj.deontic .obligatory o ∈ objs ∧ s ∈ subOf objs o :=
   mem_flatMap_obliged
 
 /-- The deontic schema's membership tests are those its obliged sentences give, a rule's, whatever its consequent's
@@ -5033,6 +5067,7 @@ def schemaOfFast (objs : List Verbalization.Obj) : CSchema :=
       (objs.flatMap (ringOfD ds as)).eraseDups ++ objs.flatMap (choiceOfIn (resolveIn ds as) dk (playedIn rt)) ++
       objs.flatMap (conjTestsIn jr false),
     lits := litsOfV (valsOf objs), xucs := objs.flatMap (xucOfIn (resolveIn ds as)),
+    subs := objs.flatMap (Join.jsubOfIn ps (resolveIn ds as)),
     aggs := keepAggs rs (aggCandsIn jr ps (derivedOnlyD ds as dk) (mcPosOf ms) objs) }
 
 theorem ucOfD_eq (objs : List Verbalization.Obj) : ucOfD (namedOf objs) (altsOf objs) = ucOf objs := by
@@ -5083,6 +5118,13 @@ theorem declsIn_eq (objs : List Verbalization.Obj) : declsIn (namedOf objs) objs
 
 theorem jruleOfIn_eq (objs : List Verbalization.Obj) :
     Join.jruleOfIn (Join.subPairs objs) (resolveIn (namedOf objs) (altsOf objs)) = Join.jruleOf objs := by
+  have hres : resolveIn (namedOf objs) (altsOf objs) = Join.resolve objs :=
+    funext fun r => (resolve_eq objs r).symm
+  rw [hres]
+  rfl
+
+theorem jsubOfIn_eq (objs : List Verbalization.Obj) :
+    Join.jsubOfIn (Join.subPairs objs) (resolveIn (namedOf objs) (altsOf objs)) = subOf objs := by
   have hres : resolveIn (namedOf objs) (altsOf objs) = Join.resolve objs :=
     funext fun r => (resolve_eq objs r).symm
   rw [hres]
@@ -5142,9 +5184,9 @@ theorem derivedOnlyD_eq (objs : List Verbalization.Obj) :
   simp only [derivedOnlyD, derivedOnly, ← resolve_eq]
 
 theorem schemaOfFast_eq (objs : List Verbalization.Obj) : schemaOfFast objs = schemaOf objs := by
-  simp only [schemaOfFast, schemaOf, declsIn_eq, jruleOfIn_eq, playedIn_eq, playedAllIn_eq, playedArIn_eq, ← ftKey_eq,
-    ucOfD_eq, mcOfD_eq, ruleOfD_eq, failedIn_eq, testsOfD_eq, xucOfIn_eq, choiceOfIn_eq, ringOfD_eq, derivedOnlyD_eq,
-    conjTestsOf]
+  simp only [schemaOfFast, schemaOf, declsIn_eq, jruleOfIn_eq, jsubOfIn_eq, playedIn_eq, playedAllIn_eq, playedArIn_eq,
+    ← ftKey_eq, ucOfD_eq, mcOfD_eq, ruleOfD_eq, failedIn_eq, testsOfD_eq, xucOfIn_eq, choiceOfIn_eq, ringOfD_eq,
+    derivedOnlyD_eq, conjTestsOf]
 
 /-- The deontic schema over the declared readings, alternates, declarations, roles played and rule compiler computed
 once: the census computes them for the schema, and reads the deontic schema off the same. -/
@@ -5155,7 +5197,8 @@ def deonticOfIn (ds : List (BReading × String)) (as : List (BReading × BReadin
   { ucs := os.flatMap (ucOfD ds as), mcs := os.flatMap (mcOfD ds as pa ik), rules := [],
     tests := os.flatMap (obligedTestsIn jr) ++ (os.flatMap (ringOfD ds as)).eraseDups ++
       os.flatMap (choiceOfIn (resolveIn ds as) dk pl) ++ objs.flatMap (conjTestsIn jr true),
-    xucs := os.flatMap (xucOfIn (resolveIn ds as)) }
+    xucs := os.flatMap (xucOfIn (resolveIn ds as)),
+    subs := os.flatMap (Join.jsubOfIn (Join.subPairs objs) (resolveIn ds as)) }
 
 /-- The deontic schema computed once over the corpus. -/
 def deonticOfFast (objs : List Verbalization.Obj) : CSchema :=
@@ -5165,7 +5208,7 @@ def deonticOfFast (objs : List Verbalization.Obj) : CSchema :=
     (Join.jruleOfIn (Join.subPairs objs) (resolveIn ds (altsOf objs))) objs
 
 theorem deonticOfFast_eq (objs : List Verbalization.Obj) : deonticOfFast objs = deonticOf objs := by
-  simp only [deonticOfFast, deonticOfIn, deonticOf, declsIn_eq, jruleOfIn_eq, playedIn_eq, playedAllIn_eq,
+  simp only [deonticOfFast, deonticOfIn, deonticOf, declsIn_eq, jruleOfIn_eq, jsubOfIn_eq, playedIn_eq, playedAllIn_eq,
     ← ftKey_eq, ucOfD_eq, mcOfD_eq, obligedTestsOf, xucOfIn_eq, choiceOfIn_eq, ringOfD_eq, conjTestsOf]
 
 /-- The schema is well formed: each rule and each aggregate derives a value at each position a mandatory constraint
@@ -5186,7 +5229,8 @@ rule's legs are said, a bound rule's joins list theirs said first (bindPop_saidF
 its said and its denied legs (testOfJ_saidFirst, converse_saidFirst, valTest_saidFirst, roleChoiceTests_testWF,
 conjTest_saidFirst). -/
 theorem schemaOf_joins (objs : List Verbalization.Obj) : JoinsWF (schemaOf objs) := by
-  refine ⟨fun r hr => ?_, fun q hq => ?_, fun x hx => Join.saidFirst_said (xucs_shape hx).1, fun a ha => ?_⟩
+  refine ⟨fun r hr => ?_, fun q hq => ?_, fun x hx => Join.saidFirst_said (xucs_shape hx).1,
+    fun s hs => ⟨(subs_shape hs).2.2.2.2.1, (subs_shape hs).2.2.2.2.2⟩, fun a ha => ?_⟩
   · rcases mem_ruleOf.mp (mem_keepStrat (mem_posRules.mp hr).1) with ⟨_, _, _, _, _, hc⟩ |
       ⟨_, _, _, _, _, _, _, _, _, hb⟩
     · exact Join.saidFirst_said (chainRule_said hc)
@@ -5216,7 +5260,8 @@ theorem deonticOf_WF (objs : List Verbalization.Obj) : WF (deonticOf objs) :=
 /-- The deontic schema's tests and external uniqueness constraints read as the alethic sentences' do: said legs first,
 and each test's said legs binding what it reads. -/
 theorem deonticOf_joins (objs : List Verbalization.Obj) : JoinsWF (deonticOf objs) := by
-  refine ⟨fun r hr => by simp [deonticOf] at hr, fun q hq => ?_, fun x hx => ?_, fun a ha => by simp [deonticOf] at ha⟩
+  refine ⟨fun r hr => by simp [deonticOf] at hr, fun q hq => ?_, fun x hx => ?_, fun s hs => ?_,
+    fun a ha => by simp [deonticOf] at ha⟩
   · simp only [deonticOf, List.mem_append, List.mem_eraseDups] at hq
     rcases hq with ((hq | hq) | hq) | hq
     · rcases mem_obligedTestsOf.mp hq with ⟨_, _, _, _, r, _, hj, _, ⟨ht, rfl⟩ | ⟨_, hm⟩⟩
@@ -5229,6 +5274,9 @@ theorem deonticOf_joins (objs : List Verbalization.Obj) : JoinsWF (deonticOf obj
     · exact conjTests_testWF hq
   · obtain ⟨o, -, hx⟩ := mem_deonticXucs.mp hx
     exact Join.saidFirst_said (xucOfIn_shape hx).1
+  · obtain ⟨o, -, hs⟩ := mem_deonticSubs.mp hs
+    have h := Join.jsubOfIn_shape (show s ∈ Join.jsubOfIn (Join.subPairs objs) (Join.resolve objs) o from hs)
+    exact ⟨h.2.2.2.2.1, h.2.2.2.2.2⟩
 
 /-- The objects' schema population is accepted, and read back as their schema. -/
 theorem readC?_schemaOf (objs : List Verbalization.Obj) :

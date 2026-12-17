@@ -55,6 +55,12 @@ def aggOver := "AggregateIsOverJoin"
 def aggLeg := "AggregateHasLeg"
 def aggCmp := "AggregateComparesValues"
 def aggFolds := "AggregateFolds"
+def subOver := "SubsetArgumentIsOverJoin"
+def subLeg := "SubsetArgumentHasLeg"
+def subCmp := "SubsetArgumentComparesValues"
+def supOver := "SupersetArgumentIsOverJoin"
+def supLeg := "SupersetArgumentHasLeg"
+def supCmp := "SupersetArgumentComparesValues"
 
 /-- A numeral read back as a number. -/
 def numeral (s : String) : Nat := s.toNat?.getD 0
@@ -138,13 +144,22 @@ def aggRow (a : Agg.ARule) : List String := [Nat.repr a.nkey, Nat.repr a.pos, ag
 /-- An aggregate's fold as a fact: its name, then aggRow. -/
 def aggFoldFacts (i : Nat) (a : Agg.ARule) : List Fact := [(aggFolds, Nat.repr i :: aggRow a)]
 
+/-- A join subset's first join, its subset argument, as facts: the name of its bindings and their arguments, its legs
+and its comparisons. -/
+def subFacts (i : Nat) (x : Join.JRule) : List Fact := joinFacts subOver subLeg subCmp i x
+
+/-- A join subset's second join, its superset argument, as facts. -/
+def supFacts (i : Nat) (x : Join.JRule) : List Fact := joinFacts supOver supLeg supCmp i x
+
 /-- A schema as facts. -/
 def describeC (S : CSchema) : List Fact :=
   (S.ucs.zipIdx.flatMap fun (u, i) => ucFacts i u) ++ (S.mcs.zipIdx.flatMap fun (m, i) => mcFacts i m) ++
     (S.rules.zipIdx.flatMap fun (ru, i) => ruleFacts i ru) ++ (S.tests.zipIdx.flatMap fun (q, i) => testFacts i q) ++
       S.lits.flatMap litFacts ++ (S.xucs.zipIdx.flatMap fun (x, i) => xucFacts i x) ++
         ((S.aggs.map (·.jr)).zipIdx.flatMap fun (x, i) => aggJoinFacts i x) ++
-          S.aggs.zipIdx.flatMap fun (a, i) => aggFoldFacts i a
+          (S.aggs.zipIdx.flatMap fun (a, i) => aggFoldFacts i a) ++
+            ((S.subs.map (·.1)).zipIdx.flatMap fun (x, i) => subFacts i x) ++
+              (S.subs.map (·.2)).zipIdx.flatMap fun (x, i) => supFacts i x
 
 /-- The facts of a fact type that lead with one name. -/
 def about (P : List Fact) (ft : String) (id : String) : List (List String) := (ofType P ft).filter (·.head? == some id)
@@ -177,6 +192,7 @@ def readC (P : List Fact) : CSchema where
   lits := (ofType P litStated).map fun row => (row.headD "", row.tail)
   xucs := readJoins xucOver xucLeg xucCmp P
   aggs := List.zipWith aggOfRow (readJoins aggOver aggLeg aggCmp P) ((ofType P aggFolds).map (·.drop 1))
+  subs := (readJoins subOver subLeg subCmp P).zip (readJoins supOver supLeg supCmp P)
 
 /-! ## Reading back what was described -/
 
@@ -233,8 +249,8 @@ private theorem filter_true' {α : Type} (l : List α) : l.filter (fun _ => true
 
 section names
 attribute [local simp] ucOverFT ucSpansPos mcOverRole mcCoversRole ruleDerives ruleLeg ruleCmp testOverFT testLeg
-  testCmp litStated xucOver xucLeg xucCmp aggOver aggLeg aggCmp aggFolds ucFacts mcFacts joinFacts ruleFacts testFacts
-  litFacts xucFacts aggJoinFacts aggFoldFacts
+  testCmp litStated xucOver xucLeg xucCmp aggOver aggLeg aggCmp aggFolds subOver subLeg subCmp supOver supLeg supCmp
+  ucFacts mcFacts joinFacts ruleFacts testFacts litFacts xucFacts aggJoinFacts aggFoldFacts subFacts supFacts
   List.filter_map Function.comp_def List.filter_cons filter_false' filter_true' flatMap_nil'
 
 /-- The description's facts of one fact type, element by element. -/
@@ -246,7 +262,9 @@ theorem ofType_describeC (S : CSchema) (ft : String) : ofType (describeC S) ft =
             (S.lits.flatMap fun f => ofType (litFacts f) ft) ++
               (S.xucs.zipIdx.flatMap fun (x, i) => ofType (xucFacts i x) ft) ++
                 ((S.aggs.map (·.jr)).zipIdx.flatMap fun (x, i) => ofType (aggJoinFacts i x) ft) ++
-                  S.aggs.zipIdx.flatMap fun (a, i) => ofType (aggFoldFacts i a) ft := by
+                  (S.aggs.zipIdx.flatMap fun (a, i) => ofType (aggFoldFacts i a) ft) ++
+                    ((S.subs.map (·.1)).zipIdx.flatMap fun (x, i) => ofType (subFacts i x) ft) ++
+                      (S.subs.map (·.2)).zipIdx.flatMap fun (x, i) => ofType (supFacts i x) ft := by
   simp only [describeC, ofType_append, ofType_flatMap]
 
 theorem ofType_ucOverFT (S : CSchema) :
@@ -315,6 +333,40 @@ theorem ofType_xucLeg (S : CSchema) :
 theorem ofType_xucCmp (S : CSchema) :
     ofType (describeC S) xucCmp =
       S.xucs.zipIdx.flatMap fun (x, i) =>
+        x.cmps.map fun c => Nat.repr i :: opTag c.op :: (argCells c.a ++ argCells c.b) := by
+  rw [ofType_describeC]; simp [ofType]
+
+theorem ofType_subOver (S : CSchema) :
+    ofType (describeC S) subOver =
+      (S.subs.map (·.1)).zipIdx.flatMap fun (x, i) => [Nat.repr i :: x.head :: x.out.flatMap argCells] := by
+  rw [ofType_describeC]; simp [ofType]
+
+theorem ofType_subLeg (S : CSchema) :
+    ofType (describeC S) subLeg =
+      (S.subs.map (·.1)).zipIdx.flatMap fun (x, i) =>
+        x.legs.map fun l => Nat.repr i :: l.ft :: negTag l.neg :: l.args.flatMap argCells := by
+  rw [ofType_describeC]; simp [ofType]
+
+theorem ofType_subCmp (S : CSchema) :
+    ofType (describeC S) subCmp =
+      (S.subs.map (·.1)).zipIdx.flatMap fun (x, i) =>
+        x.cmps.map fun c => Nat.repr i :: opTag c.op :: (argCells c.a ++ argCells c.b) := by
+  rw [ofType_describeC]; simp [ofType]
+
+theorem ofType_supOver (S : CSchema) :
+    ofType (describeC S) supOver =
+      (S.subs.map (·.2)).zipIdx.flatMap fun (x, i) => [Nat.repr i :: x.head :: x.out.flatMap argCells] := by
+  rw [ofType_describeC]; simp [ofType]
+
+theorem ofType_supLeg (S : CSchema) :
+    ofType (describeC S) supLeg =
+      (S.subs.map (·.2)).zipIdx.flatMap fun (x, i) =>
+        x.legs.map fun l => Nat.repr i :: l.ft :: negTag l.neg :: l.args.flatMap argCells := by
+  rw [ofType_describeC]; simp [ofType]
+
+theorem ofType_supCmp (S : CSchema) :
+    ofType (describeC S) supCmp =
+      (S.subs.map (·.2)).zipIdx.flatMap fun (x, i) =>
         x.cmps.map fun c => Nat.repr i :: opTag c.op :: (argCells c.a ++ argCells c.b) := by
   rw [ofType_describeC]; simp [ofType]
 
@@ -409,19 +461,26 @@ theorem readC_describeC (S : CSchema) (hJ : JoinsWF S) : readC (describeC S) = S
   have hA : List.zipWith aggOfRow (readJoins aggOver aggLeg aggCmp (describeC S))
       ((ofType (describeC S) aggFolds).map (·.drop 1)) = S.aggs := by
     rw [readJoins_of _ _ _ _ (S.aggs.map (·.jr)) (ofType_aggOver _) (ofType_aggLeg _) (ofType_aggCmp _)
-      (fun x hx => by obtain ⟨a, ha, rfl⟩ := List.mem_map.mp hx; exact (hJ.2.2.2 a ha).1), ofType_aggFolds,
+      (fun x hx => by obtain ⟨a, ha, rfl⟩ := List.mem_map.mp hx; exact (hJ.2.2.2.2 a ha).1), ofType_aggFolds,
       flatMap_single, List.map_map]
     simp only [Function.comp_def, List.drop_succ_cons, List.drop_zero]
     rw [map_zipIdx_fst aggRow S.aggs 0]
-    exact zipWith_aggOfRow S.aggs fun a ha => (hJ.2.2.2 a ha).2
-  obtain ⟨ucs, mcs, rules, tests, lits, xucs, aggs⟩ := S
-  have hu := ofType_ucOverFT ⟨ucs, mcs, rules, tests, lits, xucs, aggs⟩
-  have hs := ofType_ucSpansPos ⟨ucs, mcs, rules, tests, lits, xucs, aggs⟩
-  have hm := ofType_mcOverRole ⟨ucs, mcs, rules, tests, lits, xucs, aggs⟩
-  have hc := ofType_mcCoversRole ⟨ucs, mcs, rules, tests, lits, xucs, aggs⟩
-  have hl := ofType_litStated ⟨ucs, mcs, rules, tests, lits, xucs, aggs⟩
-  simp only at hu hs hm hc hl hA
-  simp only [readC, about, hu, hs, hm, hc, hl, hA, flatMap_single, List.map_map, CSchema.mk.injEq, and_true]
+    exact zipWith_aggOfRow S.aggs fun a ha => (hJ.2.2.2.2 a ha).2
+  have hB : (readJoins subOver subLeg subCmp (describeC S)).zip (readJoins supOver supLeg supCmp (describeC S)) =
+      S.subs := by
+    rw [readJoins_of _ _ _ _ (S.subs.map (·.1)) (ofType_subOver _) (ofType_subLeg _) (ofType_subCmp _)
+        (fun x hx => by obtain ⟨s, hs, rfl⟩ := List.mem_map.mp hx; exact (hJ.2.2.2.1 s hs).1),
+      readJoins_of _ _ _ _ (S.subs.map (·.2)) (ofType_supOver _) (ofType_supLeg _) (ofType_supCmp _)
+        (fun x hx => by obtain ⟨s, hs, rfl⟩ := List.mem_map.mp hx; exact (hJ.2.2.2.1 s hs).2),
+      ← List.unzip_fst, ← List.unzip_snd, List.zip_unzip]
+  obtain ⟨ucs, mcs, rules, tests, lits, xucs, aggs, subs⟩ := S
+  have hu := ofType_ucOverFT ⟨ucs, mcs, rules, tests, lits, xucs, aggs, subs⟩
+  have hs := ofType_ucSpansPos ⟨ucs, mcs, rules, tests, lits, xucs, aggs, subs⟩
+  have hm := ofType_mcOverRole ⟨ucs, mcs, rules, tests, lits, xucs, aggs, subs⟩
+  have hc := ofType_mcCoversRole ⟨ucs, mcs, rules, tests, lits, xucs, aggs, subs⟩
+  have hl := ofType_litStated ⟨ucs, mcs, rules, tests, lits, xucs, aggs, subs⟩
+  simp only at hu hs hm hc hl hA hB
+  simp only [readC, about, hu, hs, hm, hc, hl, hA, hB, flatMap_single, List.map_map, CSchema.mk.injEq, and_true]
   refine ⟨?_, ?_, readJoins_of _ _ _ _ rules (ofType_ruleDerives _) (ofType_ruleLeg _) (ofType_ruleCmp _) hJ.1,
     readJoins_of _ _ _ _ tests (ofType_testOverFT _) (ofType_testLeg _) (ofType_testCmp _)
       fun q hq => (hJ.2.1 q hq).1, ?_,
@@ -512,13 +571,14 @@ def wfB (S : CSchema) : Bool := rulesPosB S.mcPos S.rules && aggsPosB S.mcPos S.
 theorem wfB_iff (S : CSchema) : wfB S = true ↔ WF S := by
   simp [wfB, WF, rulesPosB_iff, aggsPosB_iff]
 
-/-- Whether every rule, membership test and external uniqueness lists its said legs first and every test's said legs
-bind what it reads. -/
+/-- Whether every rule, membership test, external uniqueness, join subset's join and aggregate lists its said legs
+first, every test's said legs bind what it reads, and each aggregate's join is named by its head. -/
 def joinsWFB (S : CSchema) : Bool :=
   S.rules.all (fun r => Join.saidFirst r.legs == r.legs) &&
     (S.tests.all fun q => Join.saidFirst q.legs == q.legs && Join.safeB { q with legs := q.legs.filter (!·.neg) }) &&
       (S.xucs.all fun x => Join.saidFirst x.legs == x.legs) &&
-        S.aggs.all fun a => Join.saidFirst a.jr.legs == a.jr.legs && a.jr.head == a.head
+        (S.subs.all fun s => Join.saidFirst s.1.legs == s.1.legs && Join.saidFirst s.2.legs == s.2.legs) &&
+          S.aggs.all fun a => Join.saidFirst a.jr.legs == a.jr.legs && a.jr.head == a.head
 
 theorem joinsWFB_iff (S : CSchema) : joinsWFB S = true ↔ JoinsWF S := by
   simp [joinsWFB, JoinsWF, Join.safeB_iff, and_assoc]
@@ -526,7 +586,8 @@ theorem joinsWFB_iff (S : CSchema) : joinsWFB S = true ↔ JoinsWF S := by
 /-- The metaschema's fact types for a schema. -/
 def metaFTs : List String :=
   [ucOverFT, ucSpansPos, mcOverRole, mcCoversRole, ruleDerives, ruleLeg, ruleCmp, testOverFT, testLeg, testCmp,
-    litStated, xucOver, xucLeg, xucCmp, aggOver, aggLeg, aggCmp, aggFolds]
+    litStated, xucOver, xucLeg, xucCmp, aggOver, aggLeg, aggCmp, aggFolds, subOver, subLeg, subCmp, supOver, supLeg,
+    supCmp]
 
 /-- Whether a population holds a schema's description: facts of the metaschema's fact types only, each fact type
 holding what the description holds, in any order. -/
@@ -575,11 +636,13 @@ theorem readC?_joins {Q : List Fact} {S : CSchema} (h : readC? Q = some S) : Joi
 theorem describeC_metaFTs (S : CSchema) : ∀ f ∈ describeC S, f.1 ∈ metaFTs := by
   intro f hf
   simp only [describeC, List.mem_append, List.mem_flatMap, ucFacts, mcFacts, ruleFacts, testFacts, joinFacts, litFacts,
-    xucFacts, aggJoinFacts, aggFoldFacts, List.mem_cons, List.mem_map, List.not_mem_nil, or_false] at hf
+    xucFacts, aggJoinFacts, aggFoldFacts, subFacts, supFacts, List.mem_cons, List.mem_map, List.not_mem_nil,
+    or_false] at hf
   simp only [metaFTs, List.mem_cons, List.not_mem_nil, or_false]
-  rcases hf with ((((((⟨_, _, rfl | ⟨_, _, rfl⟩⟩ | ⟨_, _, rfl | ⟨_, _, rfl⟩⟩) |
+  rcases hf with ((((((((⟨_, _, rfl | ⟨_, _, rfl⟩⟩ | ⟨_, _, rfl | ⟨_, _, rfl⟩⟩) |
       ⟨_, _, rfl | (⟨_, _, rfl⟩ | ⟨_, _, rfl⟩)⟩) | ⟨_, _, rfl | (⟨_, _, rfl⟩ | ⟨_, _, rfl⟩)⟩) | ⟨_, _, rfl⟩) |
-      ⟨_, _, rfl | (⟨_, _, rfl⟩ | ⟨_, _, rfl⟩)⟩) | ⟨_, _, rfl | (⟨_, _, rfl⟩ | ⟨_, _, rfl⟩)⟩) | ⟨_, _, rfl⟩ <;>
+      ⟨_, _, rfl | (⟨_, _, rfl⟩ | ⟨_, _, rfl⟩)⟩) | ⟨_, _, rfl | (⟨_, _, rfl⟩ | ⟨_, _, rfl⟩)⟩) | ⟨_, _, rfl⟩) |
+      ⟨_, _, rfl | (⟨_, _, rfl⟩ | ⟨_, _, rfl⟩)⟩) | ⟨_, _, rfl | (⟨_, _, rfl⟩ | ⟨_, _, rfl⟩)⟩ <;>
     simp_all
 
 /-- Every well-formed schema whose joins list their said legs first, whose tests' said legs bind what they read, and

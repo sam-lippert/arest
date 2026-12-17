@@ -223,8 +223,9 @@ def phrases : List (List String × Kw) :=
 structure St where
   start : Bool := true
   each : Bool := false
-  /-- After a rule's "if" or "iff", or a sentence's opening "If some", "and" joins the rule's antecedents, and so does
-  "where", which opens a join path's conjunction in NORMA's verbalization ("where" and then "and"). -/
+  /-- In a rule, a sentence that says "if" or "iff" or opens with "If some", "and" joins the rule's atoms, and so does
+  "where", which opens a join path's conjunction in NORMA's verbalization ("where" and then "and"): its antecedents
+  after the connective, and a join subset's consequent before it or after "then" (saysIf). -/
   ruled : Bool := false
   values : Bool := false
   /-- Within "It is possible that", where a clause opens: after it, and after a further clause's "that", "for some"
@@ -236,6 +237,12 @@ structure St where
   /-- Where a rule's antecedent opens: right after its "if", its "iff" or its "and", where "no" before a noun opens a
   denied antecedent (Q.no). -/
   clause : Bool := false
+
+/-- Whether a sentence says a rule's connective, "if" or "iff": its "and" and "where" are then the conjunction wherever
+they stand (St.ruled). -/
+def saysIf (rs : List Raw) : Bool := rs.any fun
+  | .w s => s.toLower == "if" || s.toLower == "iff"
+  | _ => false
 
 /-- Whether the next raw item is a word a double quote opens. -/
 def opensQuote : List Raw → Bool
@@ -488,6 +495,8 @@ def kind : Obj → String
   | .drule true .. => "bound rule (iff)"
   | .readings .. => "fact type (readings)"
   | .drule false .. => "bound rule (if)"
+  | .jrule true .. => "join equality (iff)"
+  | .jrule false .. => "join subset (if)"
   | .agg true _ _ .count .. => "aggregate count (iff)"
   | .agg false _ _ .count .. => "aggregate count (if)"
   | .agg true _ _ .sum .. => "aggregate sum (iff)"
@@ -648,11 +657,12 @@ def bindBare (ds : List Verbalization.BReading) (r : Verbalization.BReading) : V
 def bindAtom (ds : List Verbalization.BReading) (a : Verbalization.Atom) : Verbalization.Atom :=
   { a with r := bindBare ds a.r }
 
-/-- Each clause of a rule, an aggregate, a prohibition, a For-each sentence, a disjunctive mandatory or a choice over
-the roles of fact types, its reading read by bindBare. -/
+/-- Each clause of a rule, a join subset, an aggregate, a prohibition, a For-each sentence, a disjunctive mandatory or
+a choice over the roles of fact types, its reading read by bindBare. -/
 def bindClauses (ds : List Verbalization.BReading) : Verbalization.Obj → Verbalization.Obj
   | .rule i c as => .rule i (bindBare ds c) (as.map fun p => (p.1, bindBare ds p.2))
   | .drule i c as => .drule i (bindAtom ds c) (as.map fun p => (p.1, bindAtom ds p.2))
+  | .jrule i cs as => .jrule i (cs.map (bindAtom ds)) (as.map fun p => (p.1, bindAtom ds p.2))
   | .agg i c v f x as => .agg i (bindAtom ds c) v f x (as.map fun p => (p.1, bindAtom ds p.2))
   | .impossible d as => .impossible d (as.map (bindAtom ds))
   | .forEach xs x a => .forEach xs x (bindAtom ds a)
@@ -671,7 +681,7 @@ def main (args : List String) : IO UInt32 := do
   for f in files do
     for s in sentences (← IO.FS.readFile f) do
       let (m, raw) := body (semiBase s)
-      sents := sents.push (s, m, modalFirst (toks {} raw))
+      sents := sents.push (s, m, modalFirst (toks { ruled := saysIf raw } raw))
   let vocab : List Words :=
     (sents.toList.flatMap fun (_, m, ts) => nouns ts ++ definedNouns m ts).filter (!·.isEmpty) |>.eraseDups
   let S := Verbalization.vocabulary vocab
@@ -808,11 +818,13 @@ def main (args : List String) : IO UInt32 := do
   for (k, n, e) in bad.toList.toArray.qsort (fun a b => a.2.1 > b.2.1) do
     IO.println s!"  {n}\t{k}\n\t\t{e.take 160}"
   IO.println (s!"\ncompiled by the core: {sch.ucs.length} uniqueness, {sch.xucs.length} external uniqueness, " ++
-    s!"{sch.mcs.length} mandatory, " ++
+    s!"{sch.mcs.length} mandatory, {sch.subs.length} join subsets, " ++
     s!"{sch.rules.length} join rules, {sch.tests.length} membership tests, {sch.lits.length} literal facts")
   let ar := (Core.declared objs.toList).eraseDups.map fun r => r.mids.length + 1
   IO.println s!"declared fact types by arity: {(List.range 6).map fun k => (k, (ar.filter (· == k)).length)}, more {(ar.filter (· > 5)).length}"
   if timed then IO.eprintln s!"schema {(← IO.monoMsNow) - t0} ms"
+  let nJ := objs.toList.filter fun o => match o with | .jrule .. => true | _ => false
+  IO.println s!"join subset sentences: {nJ.length}, compiled to {sch.subs.length} pairs of joins"
   let drs := objs.toList.filter fun o => match o with | .drule .. => true | _ => false
   let ds := Core.declared objs.toList
   let nm := Core.namedOf objs.toList
@@ -1217,6 +1229,11 @@ def main (args : List String) : IO UInt32 := do
           let miss := (c :: as.map (·.2)).filter fun a =>
             (Core.Join.subAtomIn sp a).isNone && (res a.r).isNone
           IO.println s!"JOIN\t{s}\t[{" | ".intercalate (miss.map fun a => " ".intercalate a.r.words)}]"
+      | .jrule _ cs as =>
+        if (Core.Join.jsubOfIn sp res o).isEmpty then
+          let miss := (cs ++ as.map (·.2)).filter fun a =>
+            (Core.Join.subAtomIn sp a).isNone && (res a.r).isNone && (Core.Join.cmpAtomIn sp res a).isNone
+          IO.println s!"JSUB\t{s}\t[{" | ".intercalate (miss.map fun a => " ".intercalate a.r.words)}]"
       | _ => pure ()
   IO.println s!"bound rules as joins: {js.length} of {drs.length} (the rest name a reading no fact type declares); {jok.length} said and safe, {neg.length} with a denied leg, {(js.filter (·.1)).length} iff"
   let text := js.map fun p => (Core.JoinForm.compileJR p.2).lambda

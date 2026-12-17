@@ -1063,6 +1063,11 @@ the join's rows. -/
 theorem xucViolF_noDedup (x : Join.JRule) : (xucViolF x).usesDedup = false := by
   simp [xucViolF, Form.usesDedup, ucViolF_noDedup, JoinForm.compileJR_noDedup x]
 
+theorem exceptF_noDedup : exceptF.usesDedup = false := by simp [exceptF, Form.usesDedup]
+
+theorem subViolF_noDedup (s : Join.JRule × Join.JRule) : (subViolF s).usesDedup = false := by
+  simp [subViolF, Form.usesDedup, exceptF_noDedup, JoinForm.compileJR_noDedup s.1, JoinForm.compileJR_noDedup s.2]
+
 /-- A uniqueness constraint's verdict at any arity applies dedup where compileUCv does over the facts of its type that
 hold every position it spans, and those are no more than the fact type has. -/
 theorem ucVF_fits (P : List Fact) (ft : String) (ks : List Nat) (hR : (ofType P ft).length < 2 ^ 63 - 1) :
@@ -1120,7 +1125,11 @@ only to lists shorter than 2^63 - 1 where each such fact type holds fewer facts 
 theorem valid_fits (S : CSchema) (P : List Fact) (hR : VerdictsFit S P) : Fits (validF S) (popObj P) := by
   apply fits_andAll
   intro f hf
-  rcases List.mem_append.mp hf with humt | hx
+  rcases List.mem_append.mp hf with hmx | hs
+  rotate_left
+  · obtain ⟨s, _, rfl⟩ := List.mem_map.mp hs
+    exact fits_pure _ (by simp [subVF, Form.usesDedup, subViolF_noDedup]) _
+  rcases List.mem_append.mp hmx with humt | hx
   · rcases List.mem_append.mp humt with hum | ht
     · rcases List.mem_append.mp hum with hu | hm
       · obtain ⟨u, hmem, rfl⟩ := List.mem_map.mp hu

@@ -1,6 +1,7 @@
 import LambdaHost.Core.JoinForm
 import LambdaHost.Core.UCv
 import LambdaHost.Core.Aggregate
+import LambdaHost.Core.UCInc
 /-
 THE COMMAND, COMPILED: THEOREM 1 OF THE PAPER OVER THE CORE'S FORMS. create takes ⟨P, I⟩, the population and the input
 facts, resolves P' = P ++ I, derives n rounds of the schema's rules over it (each round the population followed by every
@@ -13,8 +14,9 @@ facts the schema states itself (a value constraint's possible values), which a r
 test reads in place of the population's facts of their fact types, so a population or an input holding such facts does
 not add to a relation (withLits), and each external uniqueness by whether no two rows of its join that agree on every
 value it spans differ, a uniqueness constraint's verdict over the join's rows, each a fact of the join's head
-(xucVF_correct). Where every check passes it commits ⟨P'', T⟩, and otherwise answers ⟨P, F⟩, the state as it was. Each
-stage is a form, and the whole command is one form (createF). The app runs create with closing in place of n rounds
+(xucVF_correct), and each join subset by whether every binding of its antecedent's join extends to its consequent
+(subVF_correctR). Where every check passes it commits ⟨P'', T⟩, and otherwise answers ⟨P, F⟩, the state as it was.
+Each stage is a form, and the whole command is one form (createF). The app runs create with closing in place of n rounds
 (Core.Close: createWV), which adds each derived fact once, in the round that first derives it, where n rounds hold a
 derived fact once for each way each round derives it.
 
@@ -48,7 +50,10 @@ its literal relations, the facts it states itself, which its tests read beside t
 literal relations, as a value constraint's possible values do; and its external uniqueness constraints, each a join
 whose rows are an entity and the values it is joined to, of which no two rows of different entities hold the same values
 (Halpin's external uniqueness over the roles of fact types joined on the role none of them spans); and its aggregates,
-each deriving a fact for each group of a join's rows, a count or a sum of the group's values (Core.Aggregate). -/
+each deriving a fact for each group of a join's rows, a count or a sum of the group's values (Core.Aggregate); and its
+join subsets, each a pair of joins answering bindings of the same variables, every binding the first answers one the
+second answers too: Halpin's subset constraint whose arguments are join paths, the first the antecedent's join and the
+second the antecedent's with the consequent's legs, and an equality between join paths the two subsets, one each way. -/
 structure CSchema where
   ucs : List (String × List Nat)
   mcs : List (List (String × Nat) × String × Nat)
@@ -57,6 +62,7 @@ structure CSchema where
   lits : List Fact := []
   xucs : List Join.JRule := []
   aggs : List Agg.ARule := []
+  subs : List (Join.JRule × Join.JRule) := []
 
 /-- The schema's rules as its levels see them: its join rules, and each aggregate as a rule whose legs are all denied
 (Agg.ARule.stand), so that an aggregate's head stands above every fact type it reads. -/
@@ -97,15 +103,17 @@ def AggsPos (B : List (String × Nat)) (A : List Agg.ARule) : Prop :=
 position the constraint reads there (RulesPos, AggsPos). -/
 def WF (S : CSchema) : Prop := RulesPos S.mcPos S.rules ∧ AggsPos S.mcPos S.aggs
 
-/-- Every rule, membership test, external uniqueness and aggregate lists its said legs first (Join.saidFirst), the
-order a schema population's joins are read in, every test's said legs bind each variable its consequent or a comparison
-reads, so the bindings it answers are Definition 6's violations (Core.Families: mem_denialViol), and each aggregate's
-join is named by the fact type the aggregate derives, which is what its description names it by. -/
+/-- Every rule, membership test, external uniqueness, join subset's join and aggregate lists its said legs first
+(Join.saidFirst), the order a schema population's joins are read in, every test's said legs bind each variable its
+consequent or a comparison reads, so the bindings it answers are Definition 6's violations (Core.Families:
+mem_denialViol), and each aggregate's join is named by the fact type the aggregate derives, which is what its
+description names it by. -/
 def JoinsWF (S : CSchema) : Prop :=
   (∀ r ∈ S.rules, Join.saidFirst r.legs = r.legs) ∧
     (∀ q ∈ S.tests, Join.saidFirst q.legs = q.legs ∧ Join.Safe { q with legs := q.legs.filter (!·.neg) }) ∧
       (∀ x ∈ S.xucs, Join.saidFirst x.legs = x.legs) ∧
-        ∀ a ∈ S.aggs, Join.saidFirst a.jr.legs = a.jr.legs ∧ a.jr.head = a.head
+        (∀ s ∈ S.subs, Join.saidFirst s.1.legs = s.1.legs ∧ Join.saidFirst s.2.legs = s.2.legs) ∧
+          ∀ a ∈ S.aggs, Join.saidFirst a.jr.legs = a.jr.legs ∧ a.jr.head = a.head
 
 /-! ## The specification -/
 
@@ -126,13 +134,27 @@ theorem withLits_nil (P : List Fact) : withLits [] P = P := by simp [withLits]
 /-- The positions an external uniqueness spans over its join's rows: every one but the first, the entity's. -/
 def xucKs (x : Join.JRule) : List Nat := (List.range x.out.length).tail
 
+/-- A join subset's violations: the bindings its first join answers that its second does not, each a binding of the
+antecedent that no binding of the consequent extends. -/
+def subViol (P : List Fact) (s : Join.JRule × Join.JRule) : List Fact :=
+  (Join.derive P s.1).filter fun f => !decide (f ∈ Join.derive P s.2)
+
+theorem mem_subViol {P : List Fact} {s : Join.JRule × Join.JRule} {f : Fact} :
+    f ∈ subViol P s ↔ f ∈ Join.derive P s.1 ∧ f ∉ Join.derive P s.2 := by
+  simp [subViol]
+
+theorem subViol_nil (P : List Fact) (s : Join.JRule × Join.JRule) :
+    (subViol P s).isEmpty = true ↔ ∀ f ∈ Join.derive P s.1, f ∈ Join.derive P s.2 := by
+  simp only [List.isEmpty_iff, List.eq_nil_iff_forall_not_mem, mem_subViol, not_and, Classical.not_not]
+
 /-- Valid: no uniqueness or mandatory constraint has a violation, no membership test's join answers a binding over the
-population beside the schema's literal relations (withLits), and no external uniqueness's join answers two rows that
-differ and agree on every value. -/
+population beside the schema's literal relations (withLits), no external uniqueness's join answers two rows that
+differ and agree on every value, and no join subset's first join answers a binding its second does not. -/
 def validSpec (S : CSchema) (P : List Fact) : Bool :=
   S.ucs.all (fun u => (ucSpec P u.1 u.2).isEmpty) && S.mcs.all (fun m => (mcSpec P m.1 m.2.1 m.2.2).isEmpty) &&
     (S.tests.all fun q => (Join.derive (withLits S.lits P) q).isEmpty) &&
-      S.xucs.all fun x => (ucSpec (Join.derive P x) x.head (xucKs x)).isEmpty
+      (S.xucs.all fun x => (ucSpec (Join.derive P x) x.head (xucKs x)).isEmpty) &&
+        S.subs.all fun s => (subViol P s).isEmpty
 
 /-! ## The forms -/
 
@@ -185,13 +207,98 @@ theorem xucVF_correct (P : List Fact) (x : Join.JRule) :
   have hj : evF (JoinForm.compileJR x) (popObj P) = some (popObj (Join.derive P x)) := JoinForm.compileJR_correct P x
   rw [xucVF, evF_comp, hj, Option.bind_some, ucVF_correct]
 
+/-! ### Join subsets -/
+
+/-- The members of a list that another does not hold. -/
+def except (xs ys : List Obj) : List Obj := xs.filter fun x => !ys.any (Obj.beq x)
+
+theorem except_nil (xs : List Obj) : except xs [] = xs := by simp [except]
+
+/-- The members of the first list that the second does not hold, over ⟨xs, ys⟩. -/
+def exceptF : Form :=
+  .comp (.alpha (.sel 1)) (.comp (.filter (.comp (.prim "not") (.prim "member"))) (.prim "distr"))
+
+theorem exceptF_correct (xs ys : List Obj) : evF exceptF (.q [.q xs, .q ys]) = some (.q (except xs ys)) := by
+  have hp : ∀ x : Obj, evF (.comp (.prim "not") (.prim "member")) (.q [x, .q ys]) =
+      some (tv !(ys.any (Obj.beq x))) := by
+    intro x
+    simp only [evF_comp, evF_prim, prim_member, Option.bind_some, prim_not]
+  rw [exceptF, evF_comp, evF_comp, evF_prim, prim_distr, Option.bind_some,
+    evF_filter _ _ (by
+      intro y hy
+      obtain ⟨x, _, rfl⟩ := List.mem_map.mp hy
+      rw [hp]
+      rfl), Option.bind_some, evF_alpha]
+  rw [List.filter_map, List.mapM_map]
+  rw [mapM_some (evF (.sel 1) ∘ fun x => Obj.q [x, .q ys]) id]
+  · simp only [List.map_id, except, Option.map_some]
+    congr 2
+    apply List.filter_congr
+    intro x _
+    simp only [Function.comp, hp, holds_tv]
+  · intro x _
+    simp [evF_sel]
+
+/-- Where the hosts' equality on an embedding is equality, what one embedded list holds that another does not is the
+embedding of what the first list holds that the second does not. -/
+theorem except_emb {α : Type} [DecidableEq α] (emb : α → Obj)
+    (he : ∀ a b, Obj.beq (emb a) (emb b) = decide (a = b)) (P Q : List α) :
+    except (P.map emb) (Q.map emb) = (P.filter fun p => !decide (p ∈ Q)).map emb := by
+  rw [except, List.filter_map]
+  congr 1
+  apply List.filter_congr
+  intro p _
+  simp only [Function.comp_apply, any_beq_emb emb he p Q]
+
+/-- The hosts' equality on facts is equality. -/
+theorem obj_beq_eq (a b : Fact) : Obj.beq a.obj b.obj = decide (a = b) := by
+  rw [show a.obj = row (a.1 :: a.2) from rfl, show b.obj = row (b.1 :: b.2) from rfl, beq_rows_eq]
+  apply decide_eq_decide.mpr
+  obtain ⟨a1, a2⟩ := a
+  obtain ⟨b1, b2⟩ := b
+  simp
+
+/-- A join subset's violations as a form: the rows its first join answers less the rows its second answers, each join
+read through rd (JoinForm.compileJR), applying no dedup. -/
+def subViolF (s : Join.JRule × Join.JRule) (rd : String → Form := rowsF) : Form :=
+  .comp exceptF (.pair (JoinForm.compileJR s.1 rd) (JoinForm.compileJR s.2 rd))
+
+/-- A join subset's violations as a form are its violations, over whatever a reader reads a population from. -/
+theorem subViolF_correctR {rd : String → Form} {X : Obj} {P : List Fact} (hX : Reads rd X P)
+    (s : Join.JRule × Join.JRule) : evF (subViolF s rd) X = some (.q ((subViol P s).map Fact.obj)) := by
+  rw [subViolF, evF_comp, evF_pair, JoinForm.compileJR_correctR hX s.1, JoinForm.compileJR_correctR hX s.2]
+  simp only [Option.bind_some]
+  rw [exceptF_correct, except_emb Fact.obj obj_beq_eq]
+  simp only [Option.some.injEq, Obj.q.injEq, subViol]
+  congr 1
+  apply List.filter_congr
+  intro y _
+  by_cases hy : y ∈ Join.derive P s.2 <;> simp [hy]
+
+theorem subViolF_correct (P : List Fact) (s : Join.JRule × Join.JRule) :
+    evF (subViolF s) (popObj P) = some (.q ((subViol P s).map Fact.obj)) :=
+  subViolF_correctR (rows_reads P) s
+
+/-- A join subset's verdict: whether its first join answers no binding its second does not. -/
+def subVF (s : Join.JRule × Join.JRule) (rd : String → Form := rowsF) : Form :=
+  .comp (.prim "null") (subViolF s rd)
+
+theorem subVF_correctR {rd : String → Form} {X : Obj} {P : List Fact} (hX : Reads rd X P)
+    (s : Join.JRule × Join.JRule) : evF (subVF s rd) X = some (tv (subViol P s).isEmpty) := by
+  rw [subVF, evF_comp, subViolF_correctR hX s, Option.bind_some, evF_prim, prim_null, List.isEmpty_map]
+
+theorem subVF_correct (P : List Fact) (s : Join.JRule × Join.JRule) :
+    evF (subVF s) (popObj P) = some (tv (subViol P s).isEmpty) :=
+  subVF_correctR (rows_reads P) s
+
 /-- Validation: each uniqueness constraint's verdict at any arity, each mandatory constraint answering no violation,
-each membership test answering no binding over the population beside the literal relations (withLits), and each external
-uniqueness's verdict. -/
+each membership test answering no binding over the population beside the literal relations (withLits), each external
+uniqueness's verdict, and each join subset answering no violation. -/
 def validF (S : CSchema) : Form :=
   andAllF ((S.ucs.map fun u => ucVF u.1 u.2) ++
     (S.mcs.map fun m => Form.comp (.prim "null") (compileMC m.1 m.2.1 m.2.2)) ++
-      (S.tests.map fun q => Form.comp (.prim "null") (overLits S q (JoinForm.compileJR q))) ++ S.xucs.map xucVF)
+      (S.tests.map fun q => Form.comp (.prim "null") (overLits S q (JoinForm.compileJR q))) ++ S.xucs.map xucVF ++
+        S.subs.map subVF)
 
 def createF (S : CSchema) (n : Nat) : Form :=
   .comp (.cond (.comp (validF S) (.sel 1)) (.pair (.sel 1) (.const T)) (.pair (.sel 2) (.const F)))
@@ -455,10 +562,15 @@ theorem valid_correct (S : CSchema) (P : List Fact) (h : PosOn S.mcPos P) :
       (S.mcs.map fun m => (Form.comp (.prim "null") (compileMC m.1 m.2.1 m.2.2), (mcSpec P m.1 m.2.1 m.2.2).isEmpty)) ++
         (S.tests.map fun q => (Form.comp (.prim "null") (overLits S q (JoinForm.compileJR q)),
           (Join.derive (withLits S.lits P) q).isEmpty)) ++
-          (S.xucs.map fun x => (xucVF x, (ucSpec (Join.derive P x) x.head (xucKs x)).isEmpty)))
+          (S.xucs.map fun x => (xucVF x, (ucSpec (Join.derive P x) x.head (xucKs x)).isEmpty)) ++
+            (S.subs.map fun s => (subVF s, (subViol P s).isEmpty)))
     (by
       intro fb hfb
-      rcases List.mem_append.mp hfb with humt | hx
+      rcases List.mem_append.mp hfb with hmx | hs
+      rotate_left
+      · obtain ⟨s, -, rfl⟩ := List.mem_map.mp hs
+        exact subVF_correct P s
+      rcases List.mem_append.mp hmx with humt | hx
       · rcases List.mem_append.mp humt with hum | ht
         · rcases List.mem_append.mp hum with hu | hm
           · obtain ⟨u, -, rfl⟩ := List.mem_map.mp hu
@@ -486,7 +598,8 @@ theorem valid_correct (S : CSchema) (P : List Fact) (h : PosOn S.mcPos P) :
       fun q => Form.comp (.prim "null") (overLits S q (JoinForm.compileJR q)) := rfl
   have e4 : (Prod.fst ∘ fun x : Join.JRule => (xucVF x, (ucSpec (Join.derive P x) x.head (xucKs x)).isEmpty)) =
       xucVF := rfl
-  rw [e1, e2, e3, e4] at ha
+  have e5 : (Prod.fst ∘ fun s : Join.JRule × Join.JRule => (subVF s, (subViol P s).isEmpty)) = subVF := rfl
+  rw [e1, e2, e3, e4, e5] at ha
   rw [ha, validSpec]
   simp [List.all_append, List.all_map, Function.comp_def, Bool.and_assoc]
 

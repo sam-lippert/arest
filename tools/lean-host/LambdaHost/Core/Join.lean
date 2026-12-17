@@ -906,4 +906,110 @@ theorem jruleOf_spec {objs : List Verbalization.Obj} {i : Bool} {c : Verbalizati
     rintro _ hh ⟨legss, hl, -⟩ -
     exact hn _ _ hh hl
 
+open Verbalization in
+/-- The legs and comparisons of a join subset's atoms, each said or denied, over the subtype pairs sp and the resolver
+res, its variables the keys ks through the links al: an atom that compares two values is a comparison between its two
+terms' arguments, a denied one its complement (cmpAtomIn), and every other atom is its legs (atomLegsIn). -/
+def joinPartsIn (sp : List (Words × Words)) (res : BReading → Option (String × Option (List Nat × List Nat)))
+    (al : List ((Words × Option Nat) × (Words × Option Nat))) (ks : List (Words × Option Nat))
+    (as : List (Bool × Atom)) : Option (List Leg × List Comp) :=
+  let cmps := as.filterMap fun na => (cmpAtomIn sp res na.2).map fun op =>
+    let args := argsOf al ks na.2
+    ({ op := if na.1 then op.not else op, a := args.headD (.var 0), b := (args.drop 1).headD (.var 0) } : Comp)
+  ((as.filter fun na => (cmpAtomIn sp res na.2).isNone).mapM (atomLegsIn sp res al ks)).map fun legss =>
+    (legss.flatten, cmps)
+
+/-- The variables a join's said legs bind, each once, in the order they are first said. -/
+def saidOut (legs : List Leg) : List Arg := (vars ((legs.filter (!·.neg)).flatMap (·.args))).eraseDups.map .var
+
+/-- A join subset's two joins, each named nm and reporting the variables its antecedent's said legs bind: the
+antecedent's, and the antecedent's joined with the consequent's, so every row of the first is a row of the second
+exactly where each binding of the antecedent extends to one of the consequent. -/
+def subPair (nm : String) (a c : List Leg × List Comp) : JRule × JRule :=
+  let out := saidOut a.1
+  ({ head := nm, out := out, legs := saidFirst a.1, cmps := a.2 },
+    { head := nm, out := out, legs := saidFirst (a.1 ++ c.1), cmps := a.2 ++ c.2 })
+
+/-- A join subset's name: the fact type of its consequent's first leg. -/
+def subName (c : Option (List Leg × List Comp)) : String := ((c.bind (·.1.head?)).map (·.ft)).getD ""
+
+/-- A join subset's pairs of joins, where its antecedent's and its consequent's parts each compile: the subset, and for
+an equality its converse too, each row of the consequent's join extended to one of the antecedent's. A consequent that
+compares two values says a value comparison, as NORMA builds one from the sentence: its other atoms join the
+antecedent's as the comparison's path, and the pair is that path's join and the same join under the comparisons, so
+each row of the path compares as the consequent says and a value the path lacks breaks nothing; an equality that
+compares gives none. -/
+def subsOf (nm : String) (iff : Bool) (oa oc : Option (List Leg × List Comp)) : List (JRule × JRule) :=
+  match oa, oc with
+  | some a, some c =>
+    if c.2.isEmpty then subPair nm a c :: if iff then [subPair nm c a] else []
+    else if iff then [] else [subPair nm (a.1 ++ c.1, a.2) ([], c.2)]
+  | _, _ => []
+
+open Verbalization in
+/-- A parsed join subset as its pairs of joins over the subtype pairs sp and the resolver res: its consequent's atoms
+and its antecedents compile as a bound rule's antecedents do (joinPartsIn), over one set of variables, the keys of all
+of its atoms (keysOf) through their subtype links (linksIn). Any other sentence gives none. -/
+def jsubOfIn (sp : List (Words × Words)) (res : BReading → Option (String × Option (List Nat × List Nat))) :
+    Verbalization.Obj → List (JRule × JRule)
+  | .jrule iff cs as =>
+    let atoms := cs ++ as.map (·.2)
+    let al := linksIn sp atoms
+    let ks := keysOf al atoms
+    let pc := joinPartsIn sp res al ks (cs.map (false, ·))
+    subsOf (subName pc) iff (joinPartsIn sp res al ks as) pc
+  | _ => []
+
+/-- A leg is among a join's legs said first exactly where it is among its legs. -/
+theorem mem_saidFirst {l : Leg} {legs : List Leg} : l ∈ saidFirst legs ↔ l ∈ legs := by
+  simp only [saidFirst, List.mem_append, List.mem_filter]
+  by_cases hn : l.neg = true <;> simp [hn]
+
+theorem mem_subsOf {nm : String} {iff : Bool} {oa oc : Option (List Leg × List Comp)} {s : JRule × JRule}
+    (h : s ∈ subsOf nm iff oa oc) : ∃ a c, s = subPair nm a c := by
+  cases oa with
+  | none => simp [subsOf] at h
+  | some a =>
+    cases oc with
+    | none => simp [subsOf] at h
+    | some c =>
+      simp only [subsOf] at h
+      split at h
+      · rcases List.mem_cons.mp h with rfl | h
+        · exact ⟨a, c, rfl⟩
+        · cases iff
+          · simp at h
+          · exact ⟨c, a, by simpa using h⟩
+      · cases iff
+        · exact ⟨(a.1 ++ c.1, a.2), ([], c.2), by simpa using h⟩
+        · simp at h
+
+/-- A join subset's two joins share their name and what they report, the second's legs and comparisons hold the
+first's, and each lists its said legs first. -/
+theorem subPair_shape (nm : String) (a c : List Leg × List Comp) :
+    (subPair nm a c).1.head = (subPair nm a c).2.head ∧ (subPair nm a c).1.out = (subPair nm a c).2.out ∧
+      (∀ l ∈ (subPair nm a c).1.legs, l ∈ (subPair nm a c).2.legs) ∧
+      (∀ x ∈ (subPair nm a c).1.cmps, x ∈ (subPair nm a c).2.cmps) ∧
+      saidFirst (subPair nm a c).1.legs = (subPair nm a c).1.legs ∧
+      saidFirst (subPair nm a c).2.legs = (subPair nm a c).2.legs := by
+  refine ⟨rfl, rfl, fun l hl => ?_, fun x hx => ?_, saidFirst_saidFirst a.1, saidFirst_saidFirst (a.1 ++ c.1)⟩
+  · simp only [subPair, mem_saidFirst, List.mem_append] at hl ⊢
+    exact Or.inl hl
+  · simp only [subPair, List.mem_append] at hx ⊢
+    exact Or.inl hx
+
+open Verbalization in
+/-- Each pair of joins a sentence compiles to as a join subset shares its name and what it reports, the second join's
+legs and comparisons hold the first's, and each lists its said legs first. -/
+theorem jsubOfIn_shape {sp : List (Words × Words)} {res : BReading → Option (String × Option (List Nat × List Nat))}
+    {o : Verbalization.Obj} {s : JRule × JRule} (h : s ∈ jsubOfIn sp res o) :
+    s.1.head = s.2.head ∧ s.1.out = s.2.out ∧ (∀ l ∈ s.1.legs, l ∈ s.2.legs) ∧ (∀ x ∈ s.1.cmps, x ∈ s.2.cmps) ∧
+      saidFirst s.1.legs = s.1.legs ∧ saidFirst s.2.legs = s.2.legs := by
+  cases o with
+  | jrule iff cs as =>
+    simp only [jsubOfIn] at h
+    obtain ⟨a, c, rfl⟩ := mem_subsOf h
+    exact subPair_shape _ a c
+  | _ => simp [jsubOfIn] at h
+
 end Core.Join

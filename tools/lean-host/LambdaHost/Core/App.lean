@@ -427,7 +427,8 @@ role but the first names its roles' players in its order (render_nouns). A well-
 said in the subset wording, is equivalent to its primary wording, where the segmentation splits a p and a q back
 (pairOK), nf sending it to that wording; and a well-formed rule bound to its variables, said antecedents first with its
 first antecedent said and opening with "some" and no reading saying the word "then", is equivalent to its primary
-wording, consequent first, where it is not the subset wording (ifThen_equiv). An irreflexive ring said of its noun,
+wording, consequent first, where it is not the subset wording (ifThen_equiv), and so is a well-formed join subset, its
+consequent's atoms said after "then" with "and" between each two (ifThenJ_equiv). An irreflexive ring said of its noun,
 `No A p itself`, and an acyclic one, `No A may cycle back to itself via one or more traversals through` its reading, as
 Halpin and NORMA verbalize them, are each equivalent to the ring's primary wording (itselfForm_equiv, cycleForm_equiv).
 A restricted constraint, Halpin's `Each A that P Q`, is the rule said antecedents first, `If some A P then that A Q`, a
@@ -568,7 +569,13 @@ each object that plays such a role playing one of them (roleChoiceHolds, roleCho
 said together under "It is impossible that", each role said bare, "some" or "that", whose facts compile as a bound
 rule's join with the first fact its consequent (conjRule), every leg of which is said (conjRule_said), and which reads
 no object type's population and binds each value a comparison reads, the test of that join (conjTest, mem_tests), which
-answers each binding under which the facts all hold and the comparisons do, as the first fact (mem_conjTest); and it
+answers each binding under which the facts all hold and the comparisons do, as the first fact (mem_conjTest); of each
+join subset, Halpin's subset between two join paths, its atoms compiled as a bound rule's antecedents are, a pair of
+joins, its antecedents' join and their join with its consequent's atoms, each reporting the values its said
+antecedents bind, every row of the first a row of the second exactly where the population holds the subset, and of a
+join equality the converse pair besides, and of one whose consequent compares two values, NORMA's value comparison,
+the join of the path its other atoms and its antecedents say and that join under the comparison (mem_schemaSubs,
+subs_shape, Core.subViol_nil); and it
 holds nothing else. It is written as a schema population accepted as that schema, and is the schema computed once over
 the corpus (schemaOfFast), the one the census writes app:create from, so the results below hold of the app it compiles
 to. -/
@@ -605,6 +612,12 @@ def ReadingsCanonical (Sg : Segmenter) : Prop :=
     Verbalization.wf Sg (.drule false c ((false, a) :: as)) = true →
     Verbalization.Equiv (Verbalization.parse Sg) id (Verbalization.ifThenToks c ((false, a) :: as))
       (Verbalization.verbalize (.drule false c ((false, a) :: as)))) ∧
+  (∀ (c a : Verbalization.Atom) (cs : List Verbalization.Atom) (as : List (Bool × Verbalization.Atom)),
+    (a.ts.headD {}).q = .some → (∀ b ∈ (false, a) :: as, .word "then" ∉ Verbalization.atomToks b.2) →
+    Verbalization.parseSubset Sg (Verbalization.ifThenRestJ c cs ((false, a) :: as)) = none →
+    Verbalization.wf Sg (.jrule false (c :: cs) ((false, a) :: as)) = true →
+    Verbalization.Equiv (Verbalization.parse Sg) id (Verbalization.ifThenToksJ c cs ((false, a) :: as))
+      (Verbalization.verbalize (.jrule false (c :: cs) ((false, a) :: as)))) ∧
   (∀ a p : Verbalization.Words, Sg.pairOK a p = true →
     Verbalization.wf Sg (.ring .irreflexive (Verbalization.bin a p a)) = true →
     Verbalization.Equiv (Verbalization.parse Sg) id (Verbalization.itselfForm a p)
@@ -918,6 +931,12 @@ def ReadingsCanonical (Sg : Segmenter) : Prop :=
       ∀ σ τ : Nat → String, (∀ l ∈ x.legs, (l.ft, l.args.map (Join.ev σ)) ∈ P) →
         (∀ l ∈ x.legs, (l.ft, l.args.map (Join.ev τ)) ∈ P) → (∀ i, 1 ≤ i → i ≤ x.legs.length → σ i = τ i) →
           σ 0 = τ 0) ∧
+    (∀ s, s ∈ (schemaOf objs).subs ↔
+      ∃ i cs as, Verbalization.Obj.jrule i cs as ∈ objs ∧ s ∈ subOf objs (.jrule i cs as)) ∧
+    (∀ s ∈ (schemaOf objs).subs, s.1.head = s.2.head ∧ s.1.out = s.2.out ∧ (∀ l ∈ s.1.legs, l ∈ s.2.legs) ∧
+      (∀ x ∈ s.1.cmps, x ∈ s.2.cmps) ∧ Join.saidFirst s.1.legs = s.1.legs ∧ Join.saidFirst s.2.legs = s.2.legs) ∧
+    (∀ s ∈ (schemaOf objs).subs, ∀ P : List Fact,
+      (subViol P s).isEmpty = true ↔ ∀ f ∈ Join.derive P s.1, f ∈ Join.derive P s.2) ∧
     (∀ m, m ∈ (schemaOf objs).mcs ↔ (∃ q a p adj b t kj, Verbalization.Obj.quantified q a p adj b t ∈ objs ∧
       mandQ q = true ∧ (playedAll objs a).isEmpty = false ∧
         firstRole (Join.resolve objs (qReading a p adj b t)) = some kj ∧
@@ -1106,9 +1125,10 @@ are facts, no assignment agreeing on their variables makes a denied leg a fact, 
 (Core.mem_denialViol). The test of a target and the test of the opposite polarity together leave exactly the source's
 bindings (Core.polarity_split), as a subset and an exclusion do. An external uniqueness is the count of at most one over
 the rows of its join, each the object it joins and the values it joins it to, keyed by those values. The app's
-validation is the two families': no count is offended, an external uniqueness's over its join's rows, and no membership
-test's join answers a binding over the population beside the schema's literal relations (Core.validSpec_families,
-Core.withLits). Every test of a schema whose joins are as a reader reads them (JoinsWF), so of every schema a population
+validation is the two families': no count is offended, an external uniqueness's over its join's rows, no membership
+test's join answers a binding over the population beside the schema's literal relations, and no join subset's first
+join answers a row its second does not (Core.validSpec_families, Core.withLits, Core.subViol_nil). Every test of a
+schema whose joins are as a reader reads them (JoinsWF), so of every schema a population
 is accepted as or admission admits, lists its said legs first and binds in them every variable it reads
 (Core.joinsWF_saidFirst), and a said-first test answers the same bindings whatever the order of its said legs and of its
 denied legs (Core.derive_perm). -/
@@ -1135,7 +1155,8 @@ def ConstraintFamilies : Prop :=
   (∀ (S : CSchema) (P : List Fact),
     validSpec S P = (((S.ucs.map ucCount ++ S.mcs.map mcCount).all fun c => (countViol P c).isEmpty) &&
       (S.tests.all fun q => (denialViol P S.lits q).isEmpty) &&
-        S.xucs.all fun x => (countViol (Join.derive P x) (ucCount (x.head, xucKs x))).isEmpty)) ∧
+        (S.xucs.all fun x => (countViol (Join.derive P x) (ucCount (x.head, xucKs x))).isEmpty) &&
+          S.subs.all fun s => (subViol P s).isEmpty)) ∧
   (∀ (P lits : List Fact) (q : Join.JRule) (said denied : List Join.Leg), SaidFirst q said denied → ∀ f,
     f ∈ denialViol P lits q ↔ ∃ σ : Nat → String, (∀ l ∈ said, (l.ft, l.args.map (Join.ev σ)) ∈ withLits lits P) ∧
       (∀ l ∈ denied, ∀ τ : Nat → String, (∀ l' ∈ said, ∀ i ∈ Join.vars l'.args, τ i = σ i) →
@@ -1919,19 +1940,21 @@ theorem relationChecks (reg : Reg) (S : CSchema) : RelationChecks reg S := fun u
 
 /-- **Definition 6 (Violation), its deontic reading.** Each sentence `It is obligatory that` and a constraint's sentence
 says gives the deontic schema the constraint the sentence said alone gives the schema, over the same declarations, and
-nothing else: its uniqueness, external uniqueness and mandatory constraints and its membership tests are those of the
-obliged sentences, an obliged rule, which fills nothing, giving its test whether its consequent is declared asserted or
-derived, and it holds no rule and no literal fact; and each prohibition, facts said together under "It is forbidden
-that", gives it the test the same facts said under "It is impossible that" give the schema (conjTest). It is well formed
-as the schema is, and the census's form of it is it. Over any population whose facts hold a value at each position its
-mandatory constraints read, the mu answers its violations, the warnings, for one form applied to the population, with no
-dedup, and they are none exactly where the population holds the deontic constraints read as alethic. Create's verdict
-reads the app's schema alone (createWSpec), so a deontic constraint's violation warns and the write commits. -/
+nothing else: its uniqueness, external uniqueness and mandatory constraints, its join subsets and its membership tests
+are those of the obliged sentences, an obliged rule, which fills nothing, giving its test whether its consequent is
+declared asserted or derived, and it holds no rule and no literal fact; and each prohibition, facts said together under
+"It is forbidden that", gives it the test the same facts said under "It is impossible that" give the schema (conjTest).
+It is well formed as the schema is, and the census's form of it is it. Over any population whose facts hold a value at
+each position its mandatory constraints read, the mu answers its violations, the warnings, for one form applied to the
+population, with no dedup, and they are none exactly where the population holds the deontic constraints read as alethic.
+Create's verdict reads the app's schema alone (createWSpec), so a deontic constraint's violation warns and the write
+commits. -/
 def DeonticWarns (reg : Reg) : Prop :=
   ∀ objs : List Verbalization.Obj,
     (∀ u, u ∈ (deonticOf objs).ucs ↔ ∃ o, Verbalization.Obj.deontic .obligatory o ∈ objs ∧ u ∈ ucOf objs o) ∧
     (∀ m, m ∈ (deonticOf objs).mcs ↔ ∃ o, Verbalization.Obj.deontic .obligatory o ∈ objs ∧ m ∈ mcOf objs o) ∧
     (∀ x, x ∈ (deonticOf objs).xucs ↔ ∃ o, Verbalization.Obj.deontic .obligatory o ∈ objs ∧ x ∈ xucOf objs o) ∧
+    (∀ s, s ∈ (deonticOf objs).subs ↔ ∃ o, Verbalization.Obj.deontic .obligatory o ∈ objs ∧ s ∈ subOf objs o) ∧
     (∀ t, t ∈ (deonticOf objs).tests ↔ (∃ o, Verbalization.Obj.deontic .obligatory o ∈ objs ∧
       (t ∈ obligedTestsOf objs o ∨ t ∈ ringOf objs o ∨ t ∈ choiceOf objs o)) ∨
       ∃ a as b r, Verbalization.Obj.impossible true (a :: as) ∈ objs ∧
@@ -1944,9 +1967,9 @@ def DeonticWarns (reg : Reg) : Prop :=
         (warnSpec (deonticOf objs) P = .q [.q [], .q [], .q []] ↔ validSpec (deonticOf objs) P = true)
 
 theorem deonticWarns (reg : Reg) : DeonticWarns reg := fun objs =>
-  ⟨fun _ => mem_deonticUcs, fun _ => mem_deonticMcs, fun _ => mem_deonticXucs, fun _ => mem_deonticTests,
-    (deonticOf_rules_lits objs).1, (deonticOf_rules_lits objs).2, deonticOf_WF objs, deonticOf_joins objs,
-    deonticOfFast_eq objs, fun P h => warn_mu reg (deonticOf objs) P h⟩
+  ⟨fun _ => mem_deonticUcs, fun _ => mem_deonticMcs, fun _ => mem_deonticXucs, fun _ => mem_deonticSubs,
+    fun _ => mem_deonticTests, (deonticOf_rules_lits objs).1, (deonticOf_rules_lits objs).2, deonticOf_WF objs,
+    deonticOf_joins objs, deonticOfFast_eq objs, fun P h => warn_mu reg (deonticOf objs) P h⟩
 
 /-- Backus's system, section 14 (Core.AST), whatever the definitions a state holds. A step takes an input other than a
 RESET as 14.3.1 says, where the mu's meaning of SYSTEM:x under D is a pair <o, d>, the output o and the next state d,
@@ -2620,7 +2643,7 @@ def orderMachine : Machine :=
 entity's stored status, of a transition's event and of its target. -/
 def orderSchema : CSchema :=
   ⟨[("OrderIsPlacedByCustomer", [0]), ("StateMachineIsCurrentlyInStatus", [0]),
-    ("TransitionIsTriggeredByEventType", [0]), ("TransitionIsToStatus", [0])], [], [], [], [], [], []⟩
+    ("TransitionIsTriggeredByEventType", [0]), ("TransitionIsToStatus", [0])], [], [], [], [], [], [], []⟩
 
 /-- Table 1's create(o): o1 is an Order. -/
 def createOrder : List Fact := [("ObjectTypeInstanceIsInstanceOfObjectType", ["o1", "Order"])]
@@ -2680,6 +2703,7 @@ theorem readingsCanonical (Sg : Segmenter) : ReadingsCanonical Sg :=
     fun a p b q hap haq hw =>
       ⟨Verbalization.nf_subsetForm Sg a p b q hap haq hw, Verbalization.subsetForm_equiv Sg a p b q hap haq hw⟩,
     fun c a as hq ht hs hw => Verbalization.ifThen_equiv Sg c a as hq ht hs hw,
+    fun c a cs as hq ht hs hw => Verbalization.ifThenJ_equiv Sg c a cs as hq ht hs hw,
     fun a p hap hw => Verbalization.itselfForm_equiv Sg a p hap hw,
     fun r hw => Verbalization.cycleForm_equiv Sg r hw,
     fun a p q hq => Verbalization.parseRestricted_ifThen Sg a p q hq,
@@ -2728,7 +2752,8 @@ theorem readingsCanonical (Sg : Segmenter) : ReadingsCanonical Sg :=
     fun objs => ⟨readC?_schemaOf objs, schemaOfFast_eq objs, fun _ => mem_tests, fun _ => mem_lits,
       fun _ _ => agreed_iff,
       fun _ _ _ _ _ h => jruleOf_saidFirst h, fun _ => mem_ucs, fun _ => mem_xucs,
-      fun _ hx P => let ⟨hp, hs, hc, ho⟩ := xucs_shape hx; xuc_holds hp hs hc ho P, fun _ => mem_mcs,
+      fun _ hx P => let ⟨hp, hs, hc, ho⟩ := xucs_shape hx; xuc_holds hp hs hc ho P, fun _ => mem_schemaSubs,
+      fun _ hs => subs_shape hs, fun s _ P => subViol_nil P s, fun _ => mem_mcs,
       fun _ _ _ => mem_played, fun _ _ _ => mem_playedAll, fun _ _ _ _ => mem_playedAr, fun _ _ h => playedAr_lt h,
       fun _ => mem_rules, schemaOf_strat objs, fun _ ha => mem_aggs ha, schemaOf_lv_strat objs, fun _ => mem_ruleOf,
       fun _ _ hpr _ _ h => bindPop_bound hpr h, fun _ _ => mem_freeVars,
@@ -3124,7 +3149,8 @@ theorem tableRow_of (reg : Reg) (P I : List Fact) (st : String) (ls : List Strin
 theorem symbolicExecution (reg : Reg) : SymbolicExecution reg :=
   ⟨readC?_describeC orderSchema orderSchema_wf
     ⟨fun _ hr => by simp [orderSchema] at hr, fun _ hq => by simp [orderSchema] at hq,
-      fun _ hx => by simp [orderSchema] at hx, fun _ ha => by simp [orderSchema] at ha⟩
+      fun _ hx => by simp [orderSchema] at hx, fun _ hs => by simp [orderSchema] at hs,
+      fun _ ha => by simp [orderSchema] at ha⟩
     (by decide),
     tableRow_of reg _ _ _ _ (by decide) (by decide) (by decide) (by decide) (by decide) (by decide),
     tableRow_of reg _ _ _ _ (by decide) (by decide) (by decide) (by decide) (by decide) (by decide),

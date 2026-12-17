@@ -25,7 +25,10 @@ of q as itself or a unary fact (disjOf), so a denied leg reads a variable of its
 of a mandatory on the middle role of a ternary fact type, said as one clause, its input each fact of q as a ternary fact
 (mandOf) (core_mand3), over one whose rule says the subtype Dog where the declared reading says Animal, the population
 each fact of q as an instance's type and the input each fact of p as an Animal's Name, so the rule derives a Name only
-where its Animal is a Dog (core_narrow), over one whose rule denies a fact of q, the population the closure of its facts
+where its Animal is a Dog (core_narrow), over one with a join subset, each Person who lives in a City working for a
+Company located in that City, and over one with the join equality, its converse too, the population each fact of q as
+a fact of both of the consequent's fact types and the input each fact of p as the antecedent's (core_jsub, core_jeq),
+over one whose rule denies a fact of q, the population the closure of its facts
 of p, as create commits it, holding the facts the rule derived, and the input its facts of q, which falsify some of
 them, so create closes the entered facts and keeps no derived fact the input falsifies (core_createstale), over one
 whose rules are two strata, a rule deriving s from q and one deriving r from p where s does not hold the converse, so
@@ -323,6 +326,92 @@ def narrowSplit (P : List Fact) : List Fact × List Fact :=
       ("ObjectTypeInstanceIsInstanceOfObjectType", [f.2.getD 0 "", if f.2.getD 1 "" == "b" then "Dog" else "Animal"]),
     (P.filter (·.1 == "p")).map fun f => ("AnimalHasName", f.2))
 
+/-- `Person lives in City`, `Person works for Company` and `Company is located in City`, all asserted, and the join
+subset `Person works for some Company and that Company is located in that City if Person lives in some City`, as the
+parser reads these sentences, or the join equality, said with "if and only if". -/
+def jsubSents (iff : Bool) : List Verbalization.Obj :=
+  let pe := ["Person"]; let co := ["Company"]; let ci := ["City"]
+  let lives : Verbalization.BReading := ⟨pe, [(["lives", "in"], [], ci)], []⟩
+  let works : Verbalization.BReading := ⟨pe, [(["works", "for"], [], co)], []⟩
+  let located : Verbalization.BReading := ⟨co, [(["is", "located", "in"], [], ci)], []⟩
+  [.entityType pe "", .entityType co "", .entityType ci "", .factType lives false, .factType works false,
+    .factType located false,
+    .jrule iff [⟨works, [{}, { q := .some }]⟩, ⟨located, [{ q := .that }, { q := .that }]⟩]
+      [(false, ⟨lives, [{}, { q := .some }]⟩)]]
+
+/-- The joins the join subset compiles to: each Person and the City the Person lives in, and those joined with the
+Company the Person works for, located in that City, both reporting the Person and the City. -/
+def jsubJ : Join.JRule × Join.JRule :=
+  ({ head := "PersonWorksForCompany", out := [.var 0, .var 2],
+      legs := [⟨"PersonLivesInCity", [.var 0, .var 2], false⟩] },
+    { head := "PersonWorksForCompany", out := [.var 0, .var 2],
+      legs := [⟨"PersonLivesInCity", [.var 0, .var 2], false⟩, ⟨"PersonWorksForCompany", [.var 0, .var 1], false⟩,
+        ⟨"CompanyIsLocatedInCity", [.var 1, .var 2], false⟩] })
+
+/-- The join equality's converse: each Person, the Company the Person works for and the City it is located in, and
+those joined with the City the Person lives in, both reporting all three. -/
+def jeqJ : Join.JRule × Join.JRule :=
+  ({ head := "PersonWorksForCompany", out := [.var 0, .var 1, .var 2],
+      legs := [⟨"PersonWorksForCompany", [.var 0, .var 1], false⟩,
+        ⟨"CompanyIsLocatedInCity", [.var 1, .var 2], false⟩] },
+    { head := "PersonWorksForCompany", out := [.var 0, .var 1, .var 2],
+      legs := [⟨"PersonWorksForCompany", [.var 0, .var 1], false⟩, ⟨"CompanyIsLocatedInCity", [.var 1, .var 2], false⟩,
+        ⟨"PersonLivesInCity", [.var 0, .var 2], false⟩] })
+
+/-! The reader gives the join subset its pair of joins, one variable for each noun the sentence says, and the join
+equality that pair and its converse. -/
+#guard (schemaOf (jsubSents false)).subs == [jsubJ]
+#guard (schemaOf (jsubSents true)).subs == [jsubJ, jeqJ]
+
+/-- `Failure occurred right after Violation`, `Violation occurred at Timestamp` and `Failure occurred at Timestamp`,
+and the value comparison `If some Failure occurred right after some Violation then that Violation occurred at some
+Timestamp1 and that Failure occurred at some Timestamp2 where that Timestamp1 is before that Timestamp2`, as the
+parser reads these sentences. -/
+def vcSents : List Verbalization.Obj :=
+  let fa := ["Failure"]; let vi := ["Violation"]; let ts := ["Timestamp"]
+  let after : Verbalization.BReading := ⟨fa, [(["occurred", "right", "after"], [], vi)], []⟩
+  let vAt : Verbalization.BReading := ⟨vi, [(["occurred", "at"], [], ts)], []⟩
+  let fAt : Verbalization.BReading := ⟨fa, [(["occurred", "at"], [], ts)], []⟩
+  let before : Verbalization.BReading := ⟨ts, [(["is", "before"], [], ts)], []⟩
+  [.entityType fa "", .entityType vi "", .valueType ts, .factType after false, .factType vAt false,
+    .factType fAt false,
+    .jrule false [⟨vAt, [{ q := .that }, { q := .some, sub := some 1 }]⟩,
+        ⟨fAt, [{ q := .that }, { q := .some, sub := some 2 }]⟩,
+        ⟨before, [{ q := .that, sub := some 1 }, { q := .that, sub := some 2 }]⟩]
+      [(false, ⟨after, [{ q := .some }, { q := .some }]⟩)]]
+
+/-- The pair the value comparison compiles to: each Failure right after a Violation, with the Timestamps each occurred
+at, and those under the comparison, both reporting the Failure, the Violation and the two Timestamps. -/
+def vcJ : Join.JRule × Join.JRule :=
+  let legs : List Join.Leg := [⟨"FailureOccurredRightAfterViolation", [.var 2, .var 0], false⟩,
+    ⟨"ViolationOccurredAtTimestamp", [.var 0, .var 1], false⟩, ⟨"FailureOccurredAtTimestamp", [.var 2, .var 3], false⟩]
+  ({ head := "ViolationOccurredAtTimestamp", out := [.var 2, .var 0, .var 1, .var 3], legs := legs },
+    { head := "ViolationOccurredAtTimestamp", out := [.var 2, .var 0, .var 1, .var 3], legs := legs,
+      cmps := [{ op := .lt, a := .var 1, b := .var 3 }] })
+
+/-! The reader gives the value comparison the path's join and that join under the comparison: a Timestamp the path
+lacks breaks nothing. -/
+#guard (schemaOf vcSents).subs == [vcJ]
+
+/-- The value comparison's sentence as the lexer gives it: "then that" one keyword, and "and" and "where" the
+conjunction, as everywhere in a rule. -/
+def vcToks : List Verbalization.Tok :=
+  let w := Verbalization.Tok.word
+  [.kw .ifSome, w "Failure", w "occurred", w "right", w "after", .kw .someKw, w "Violation", .kw .thenThat,
+    w "Violation", w "occurred", w "at", .kw .someKw, w "Timestamp", .sub 1, .kw .andKw, .kw .that, w "Failure",
+    w "occurred", w "at", .kw .someKw, w "Timestamp", .sub 2, .kw .andKw, .kw .that, w "Timestamp", .sub 1, w "is",
+    w "before", .kw .that, w "Timestamp", .sub 2]
+
+/-! The parser reads the sentence, over the nouns it says, as the value comparison. -/
+#guard Verbalization.parse (Verbalization.vocabulary [["Failure"], ["Violation"], ["Timestamp"]]) vcToks ==
+  vcSents.getLast?
+
+/-- The join subset's split: the population each fact of q as a fact of both of the consequent's fact types, a Person
+working for a Company and a Company located in a City, and the input each fact of p as a Person living in a City. -/
+def jsubSplit (P : List Fact) : List Fact × List Fact :=
+  ((P.filter (·.1 == "q")).flatMap fun f => [("PersonWorksForCompany", f.2), ("CompanyIsLocatedInCity", f.2)],
+    (P.filter (·.1 == "p")).map fun f => ("PersonLivesInCity", f.2))
+
 /-- The stale case's split: the closure of the population's facts of p, as create commits it, and its facts of q. -/
 def staleSplit (P : List Fact) : List Fact × List Fact :=
   (closeSpec denied.rules (P.filter (·.1 == "p")), P.filter (·.1 == "q"))
@@ -430,7 +519,9 @@ def wkinds : List (String × CSchema × (List Fact → List Fact × List Fact)) 
   ("createstrat", stratified, fun P => (P.filter (·.1 == "p"), P.filter (·.1 == "q"))),
   ("aggcount", counted, fun P => (P.filter (·.1 == "p"), P.filter (·.1 == "q"))),
   ("aggclose", closureCount, fun P => (P.filter (·.1 == "q"), P.filter (·.1 == "p"))),
-  ("narrow", schemaOf narrowSents, narrowSplit)] ++ ringKinds ++ choiceKinds
+  ("narrow", schemaOf narrowSents, narrowSplit),
+  ("jsub", schemaOf (jsubSents false), jsubSplit),
+  ("jeq", schemaOf (jsubSents true), jsubSplit)] ++ ringKinds ++ choiceKinds
 
 def render : IO Unit := do
   let path ← IO.getEnv "AREST_CORE_TESTS"
@@ -471,7 +562,8 @@ def render : IO Unit := do
   let mut out := "DOC(\"Generated by tools/lean-host/LambdaHost/Core/EmitTests.lean: each case holds the host " ++
     "to what the core's evF answers for a compiled form over one population, or for a comparison over one " ++
     "pair of values, and each closing case (core_createw, core_closew, core_createv, core_createxuc, core_disj, " ++
-    "core_mand3, core_createstale, core_createstrat, core_aggcount, core_aggclose, " ++
+    "core_mand3, core_narrow, core_jsub, core_jeq, core_createstale, core_createstrat, core_aggcount, " ++
+    "core_aggclose, " ++
     "core_ring*, core_choice*, core_closex, core_aggsum) to " ++
     "createWSpec, each local case (core_local*) to createLGSpec, each judged case (core_judged*) to createNSpec " ++
     "and each core_reads case to rdU.\");\n"
