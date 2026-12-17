@@ -184,27 +184,16 @@ Object Type Instance is instance of Object Type.
      CORRECT transitive membership, and 'Object Type Instance is inherited instance
      of Noun' is a non-canonical crutch (retire separately). -->
 
-Object Type Instance is properly of Object Type. **
-  Each Object Type Instance, Object Type combination occurs at most once in the population of Object Type Instance is properly of Object Type.
-Object Type Instance is most specifically of Object Type. **
-  Each Object Type Instance, Object Type combination occurs at most once in the population of Object Type Instance is most specifically of Object Type.
-  <!-- AN INSTANCE'S DOMAIN IS ITS MOST SPECIFIC TYPE'S. The
-       membership above is transitive, and rightly so: a Customer is an
-       instance of Customer and of User, where an app declares
-       Customer a subtype of User. A bridge relating an instance to
-       EVERY type it is an instance of would, with Customer in database-routing
-       and User in instances, derive two domains per customer, against `Each
-       Object Type Instance belongs to at most one Domain`. The compiled store
-       would carry one and every runtime closure re-derive two, so after the
-       first write every write would be refused. An instance is
-       PROPERLY of a type when it is an instance of some subtype of it, and
-       MOST SPECIFICALLY of the types it is an instance of and not properly of.
-       Direct subtype links are enough, because the membership already holds
-       every ancestor. The bridge reads the most specific types, which is
-       how reflect:fbd already files an instance's own Function. A spelling
-       typed by several unrelated value types -- '1' as a Pane Weight and as a
-       Priority -- is several values that share a key, since the store keys an
-       instance by its text; it is not one value whose readings conflict. -->
+<!-- AN INSTANCE'S MOST SPECIFIC TYPES. The membership above is
+     transitive, so an instance is an instance of every supertype of each
+     type it is an instance of. Where one type of an instance is read, as
+     orient files a required instance in the Domain of its type, its types
+     are read less each that another of its types is a subtype of
+     (orient:req_all_recipe); direct subtype links are enough, because the
+     membership holds every ancestor. A spelling typed by several unrelated
+     value types -- '1' as a Pane Weight and as a Priority -- is several
+     values that share a key, since the store keys an instance by its text;
+     it is not one value whose readings conflict. -->
 
 Object Type Instance has Value.
   Each Object Type Instance has at most one Value.
@@ -490,9 +479,6 @@ Guard Run has Result.
      so "some Object Type that is that Function" binds by identity.
      Evaluator-phase gate obligation: prove convergence on
      subtype-identity joins before claiming these cells. -->
-** Object Type Instance is properly of Object Type1 iff that Object Type Instance is instance of some Object Type2 and that Object Type2 is subtype of that Object Type1.
-
-** Object Type Instance is most specifically of Object Type iff that Object Type Instance is instance of that Object Type and it is not true that that Object Type Instance is properly of that Object Type.
 
 <!-- `Fact is of Fact Type` is a BASE fact type, populated by population
      reflection (the evaluator reflects each populated fact-type cell)

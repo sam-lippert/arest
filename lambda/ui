@@ -114,8 +114,12 @@ DEF("orient:wr_kinds",
 DOC("<scope, cells> to <instance, Domain> for each required instance and each Domain its most specific type belongs to.");
 DEF("orient:req_all",
     S(A("COMP"), A("query:answer"), S(A("CONS"), A("id"), A("query:places")), S(A("CONS"), A("orient:req_all_recipe"), N(2))));
+DOC("The recipe: the types of each required instance (Object Type Instance is instance of Object Type), less each that another of its types is a subtype of (Object Type is subtype of Object Type), so its most specific types, each with the Domain it belongs to (Function belongs to Domain). It reads the classification of the required instances alone.");
 DEF("orient:req_all_recipe",
-    K(S(A("joinon"), S(A("joinon"), A("ObjectTypeInstanceIsMostSpecificallyOfObjectType"), A("FunctionBelongsToDomain"), S(S(N(2), N(1))), S(N(1), N(4))), A("ObjectTypeInstanceIsRequiredOrientation"), S(S(N(1), N(1))), S(N(1), N(2)))));
+    K(S(A("joinon"),
+       S(A("minus"), S(A("joinon"), A("ObjectTypeInstanceIsRequiredOrientation"), A("ObjectTypeInstanceIsInstanceOfObjectType"), S(S(N(1), N(1))), S(N(1), N(3))),
+          S(A("joinon"), S(A("joinon"), A("ObjectTypeInstanceIsRequiredOrientation"), A("ObjectTypeInstanceIsInstanceOfObjectType"), S(S(N(1), N(1))), S(N(1), N(3))), A("ObjectTypeIsSubtypeOfObjectType"), S(S(N(2), N(1))), S(N(1), N(4)))),
+       A("FunctionBelongsToDomain"), S(S(N(2), N(1))), S(N(1), N(4)))));
 DOC("<scope, <instance, Domain> rows> to the instances of each Domain of the scope, Domain by Domain.");
 DEF("orient:req_by_dom",
     S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(1), S(A("COMP"), N(2), N(2)))), S(A("CONS"), S(A("COMP"), N(1), N(2))), K(PHI()))), A("distl"))), A("distr")));
