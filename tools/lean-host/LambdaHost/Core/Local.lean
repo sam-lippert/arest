@@ -578,6 +578,34 @@ def chTable (S : CSchema) : List (String × List String) := S.allFTs.map fun f =
 /-- Each fact type the schema mentions, with the fact types a write of it loads. -/
 def rdTable (S : CSchema) : List (String × List String) := (chTable S).map fun p => (p.1, rdOf S p.2)
 
+/-! The compiler computes the table with the schema's fact types and the lists of the fact types each constraint reads
+formed once for every entry, where each entry's rdOf forms both again (`@[csimp]`, rdTable_eq_rdTableFast). -/
+
+/-- rdBase over the read lists rl. -/
+def rdBaseW (S : CSchema) (rl : List (List String)) (c : List String) : List String :=
+  (c ++ (S.rules.filter (saysInB c)).flatMap joinReads ++ (rl.filter (touch c)).flatten).eraseDups
+
+/-- rdOKB over the read lists rl. -/
+def rdOKBW (S : CSchema) (rl : List (List String)) (c d : List String) : Bool :=
+  (c.all fun f => d.contains f) && (S.rules.all fun r => !saysInB c r || (joinReads r).all fun f => d.contains f) &&
+    (rl.all fun fs => !touch c fs || fs.all fun f => d.contains f) &&
+      S.rules.all fun r => !saysInB d r || (d.contains r.head && r.legs.all fun l => !l.neg || d.contains l.ft)
+
+/-- rdOf over the fact types fs and the read lists rl. -/
+def rdOfW (S : CSchema) (fs : List String) (rl : List (List String)) (c : List String) : List String :=
+  let d := rdIter S fs.length (rdBaseW S rl c)
+  if rdOKBW S rl c d then d else c ++ fs
+
+/-- rdTable with the schema's fact types and read lists formed once. -/
+def rdTableFast (S : CSchema) : List (String × List String) :=
+  let fs := S.allFTs
+  let rl := S.readLists
+  (fs.map fun f => (f, chOf S f)).map fun p => (p.1, rdOfW S fs rl p.2)
+
+@[csimp] theorem rdTable_eq_rdTableFast : @rdTable = @rdTableFast := by
+  funext S
+  rfl
+
 /-- The entry of f in a table: the fact types of each row keyed f. -/
 def look (tbl : List (String × List String)) (f : String) : List String :=
   (tbl.filter fun p => decide (f = p.1)).flatMap (·.2)

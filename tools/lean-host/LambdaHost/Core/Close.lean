@@ -782,6 +782,63 @@ theorem close_closed (R : List Join.JRule) (P : List Fact) :
     (newSpec R (closeSpec R P)).isEmpty = true :=
   close_fuel R P _ P (sub_cand R P) (List.countP_le_length)
 
+/-! The compiler closes over a bound on the rounds counted without listing the candidates (`@[csimp]`
+closeSpec_eq_closeSpecFast): the population's facts and, for each rule, as many lists of values as its consequent may
+hold, where rounds lists each candidate, as many as the values a candidate may hold to the power of each consequent's
+arguments; closing for more rounds than closing takes changes nothing (closeN_more). -/
+
+/-- A bound on rounds R P, counted: the population's facts and, for each rule, the lists of values its consequent may
+hold. -/
+def roundsUB (R : List Join.JRule) (P : List Fact) : Nat :=
+  let c := (cvals R P).length
+  P.length + (R.map fun r => c ^ r.out.length).sum
+
+theorem length_tuples (vs : List String) : ∀ n, (tuples vs n).length = vs.length ^ n
+  | 0 => rfl
+  | n + 1 => by
+    rw [tuples, List.length_flatMap]
+    simp only [List.length_map, length_tuples vs n]
+    rw [sum_map_const, Nat.pow_succ, Nat.mul_comm]
+
+theorem length_eraseDups_le {α : Type} [BEq α] : ∀ (n : Nat) (l : List α), l.length ≤ n →
+    l.eraseDups.length ≤ l.length
+  | _, [], _ => by simp
+  | 0, _ :: _, h => by simp at h
+  | n + 1, a :: as, h => by
+    have hf := List.length_filter_le (fun b => !b == a) as
+    have ih := length_eraseDups_le n (as.filter fun b => !b == a) (by simp at h; omega)
+    rw [List.eraseDups_cons, List.length_cons, List.length_cons]
+    omega
+
+theorem rounds_le_roundsUB (R : List Join.JRule) (P : List Fact) : rounds R P ≤ roundsUB R P := by
+  refine Nat.le_trans (length_eraseDups_le _ _ (Nat.le_refl _)) ?_
+  simp [List.length_flatMap, length_tuples, roundsUB]
+
+/-- Closing for more rounds than closing takes changes nothing. -/
+theorem closeN_more (R : List Join.JRule) : ∀ (k j : Nat) (s : List Fact),
+    (newSpec R (closeN R k s)).isEmpty = true → closeN R (k + j) s = closeN R k s
+  | 0, j, s, h => by
+    rw [Nat.zero_add]
+    cases j with
+    | zero => rfl
+    | succ j => simp only [closeN] at h ⊢; simp [h]
+  | k + 1, j, s, h => by
+    rw [Nat.add_right_comm]
+    simp only [closeN] at h ⊢
+    by_cases he : (newSpec R s).isEmpty = true
+    · simp only [he, ↓reduceIte]
+    · simp only [he, Bool.false_eq_true, ↓reduceIte] at h ⊢
+      exact closeN_more R k j _ h
+
+/-- closeSpec, closing for roundsUB rounds. -/
+def closeSpecFast (R : List Join.JRule) (P : List Fact) : List Fact := closeN R (roundsUB R P) P
+
+@[csimp] theorem closeSpec_eq_closeSpecFast : @closeSpec = @closeSpecFast := by
+  funext R P
+  obtain ⟨j, hj⟩ := Nat.exists_eq_add_of_le (rounds_le_roundsUB R P)
+  simp only [closeSpecFast, hj]
+  exact (closeN_more R _ j P (close_closed R P)).symm
+
 /-- Closing adds to P only candidates P lacks, each once: what it adds holds no fact twice and no fact P holds, and is
 among the candidates. -/
 theorem closeN_adds (R : List Join.JRule) (P : List Fact) : ∀ (k : Nat) (A : List Fact),
@@ -1411,6 +1468,18 @@ def strataA (S : CSchema) : List (List Join.JRule × List Agg.ARule) :=
   let m := levels S.lv
   (List.range (maxL ((ruleHeads S.lv).map (lvOf m)) + 1)).map fun k =>
     (S.rules.filter fun r => lvOf m r.head == k, S.aggs.filter fun a => lvOf m a.head == k)
+
+/-- strataA, with each rule's and each aggregate's level read once. -/
+def strataAFast (S : CSchema) : List (List Join.JRule × List Agg.ARule) :=
+  let m := levels S.lv
+  let rl := S.rules.map fun r => (r, lvOf m r.head)
+  let al := S.aggs.map fun a => (a, lvOf m a.head)
+  (List.range (maxL ((ruleHeads S.lv).map (lvOf m)) + 1)).map fun k =>
+    ((rl.filter fun p => p.2 == k).map (·.1), (al.filter fun p => p.2 == k).map (·.1))
+
+@[csimp] theorem strataA_eq_strataAFast : @strataA = @strataAFast := by
+  funext S
+  simp only [strataA, strataAFast, List.filter_map, List.map_map, Function.comp_def, List.map_id']
 
 /-- A population with the facts its aggregates derive over it. -/
 def aggStep (A : List Agg.ARule) (P : List Fact) : List Fact := P ++ A.flatMap (·.derive P)

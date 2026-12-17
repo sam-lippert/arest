@@ -175,6 +175,114 @@ theorem lvOf_lvStep (R : List Join.JRule) (m : List (String × Nat)) (g : String
 theorem lvOf_lvZero (R : List Join.JRule) (g : String) : lvOf (lvZero R) g = 0 := by
   rw [lvZero, lvOf_map]; split <;> rfl
 
+/-! ### The levels over places
+
+The compiler runs the levels over places (`@[csimp]` levels_eq_levelsFast): each derived fact type stands at its place
+in the order of the rules, the first where several rules derive it (List.idxOf); each leg is read once, as the place of
+the fact type it reads (their number where no rule derives it) with one where it is denied (legIx); and a round reads
+each leg's level from an array at that place (stepIx). So a round costs a read for each leg of the rules deriving each
+fact type, where lvStep looks each leg's fact type up among the rules' heads and in the map of levels. A map that pairs
+the derived fact types in order with levels gives each the level at its place (lvOf_zip). -/
+
+/-- A leg as a round over places reads it: the place of its fact type among the derived fact types hs, and one where
+it is denied. -/
+def legIx (hs : List String) (l : Join.Leg) : Nat × Nat := (hs.idxOf l.ft, if l.neg then 1 else 0)
+
+/-- For each derived fact type in the order of the rules, the legs of the rules deriving it as legIx reads them, each
+rule's legs read once. -/
+def needIx (R : List Join.JRule) : List (List (Nat × Nat)) :=
+  let hs := ruleHeads R
+  let rl := R.map fun r => (r.head, r.legs.map (legIx hs))
+  hs.map fun h => (rl.filter fun p => p.1 == h).flatMap (·.2)
+
+/-- A round over places: for each derived fact type, the most any of its legs asks, a leg's level read from a at the
+place the leg names where that is one of the n derived fact types' places. -/
+def stepIx (n : Nat) (G : List (List (Nat × Nat))) (a : Array Nat) : List Nat :=
+  G.map fun g => maxL (g.map fun p => if p.1 < n then a.getD p.1 0 + p.2 else 0)
+
+/-- lvRounds over places. -/
+def roundsIx (n : Nat) (G : List (List (Nat × Nat))) : Nat → List Nat → List Nat
+  | 0, vs => vs
+  | k + 1, vs => let ws := stepIx n G vs.toArray; if ws = vs then vs else roundsIx n G k ws
+
+/-- The levels over places. -/
+def levelsFast (R : List Join.JRule) : List (String × Nat) :=
+  let hs := ruleHeads R
+  hs.zip (roundsIx hs.length (needIx R) (hs.length * hs.length + 1) (List.replicate hs.length 0))
+
+theorem lvOf_zip : ∀ (hs : List String) (vs : List Nat), vs.length = hs.length → ∀ g : String,
+    lvOf (hs.zip vs) g = vs.getD (hs.idxOf g) 0
+  | [], [], _, _ => rfl
+  | [], _ :: _, hl, _ => by simp at hl
+  | _ :: _, [], hl, _ => by simp at hl
+  | h :: hs, v :: vs, hl, g => by
+    by_cases hg : g = h
+    · subst hg; simp [lvOf]
+    · have hb : (g == h) = false := by simpa using hg
+      have hb' : (h == g) = false := by simpa using Ne.symm hg
+      have ih := lvOf_zip hs vs (by simpa using hl) g
+      simp only [lvOf, List.zip_cons_cons, List.lookup, hb, List.idxOf_cons, hb', Bool.false_eq_true, ↓reduceIte,
+        List.getD_cons_succ] at ih ⊢
+      exact ih
+
+theorem zip_map_self (hs : List String) (f : String → Nat) : hs.zip (hs.map f) = hs.map fun h => (h, f h) := by
+  induction hs with
+  | nil => rfl
+  | cons h t ih => simp only [List.map_cons, List.zip_cons_cons, ih]
+
+theorem lvZero_zip (R : List Join.JRule) : lvZero R = (ruleHeads R).zip (List.replicate (ruleHeads R).length 0) := by
+  rw [lvZero]
+  induction ruleHeads R with
+  | nil => rfl
+  | cons h t ih => simp only [List.map_cons, List.length_cons, List.replicate_succ, List.zip_cons_cons, ih]
+
+theorem zip_inj : ∀ (hs : List String) (vs ws : List Nat), vs.length = hs.length → ws.length = hs.length →
+    (hs.zip vs = hs.zip ws ↔ vs = ws)
+  | [], [], [], _, _ => by simp
+  | [], _ :: _, _, hv, _ => by simp at hv
+  | [], [], _ :: _, _, hw => by simp at hw
+  | _ :: _, [], _, hv, _ => by simp at hv
+  | _ :: _, _ :: _, [], _, hw => by simp at hw
+  | _ :: hs, _ :: vs, _ :: ws, hv, hw => by
+    simp [zip_inj hs vs ws (by simpa using hv) (by simpa using hw)]
+
+theorem length_stepIx (R : List Join.JRule) (a : Array Nat) :
+    (stepIx (ruleHeads R).length (needIx R) a).length = (ruleHeads R).length := by
+  simp [stepIx, needIx]
+
+theorem legLv_zip {R : List Join.JRule} {vs : List Nat} (hv : vs.length = (ruleHeads R).length) (l : Join.Leg) :
+    legLv R ((ruleHeads R).zip vs) l = (fun p : Nat × Nat =>
+      if p.1 < (ruleHeads R).length then vs.toArray.getD p.1 0 + p.2 else 0) (legIx (ruleHeads R) l) := by
+  by_cases hm : l.ft ∈ ruleHeads R
+  · have hi := List.idxOf_lt_length_iff.mpr hm
+    simp [legLv, legIx, hm, hi, lvOf_zip _ _ hv, List.getD_eq_getElem?_getD]
+  · have hi : ¬ (ruleHeads R).idxOf l.ft < (ruleHeads R).length := fun h => hm (List.idxOf_lt_length_iff.mp h)
+    simp [legLv, legIx, hm, hi]
+
+theorem lvStep_zip {R : List Join.JRule} {vs : List Nat} (hv : vs.length = (ruleHeads R).length) :
+    lvStep R ((ruleHeads R).zip vs) = (ruleHeads R).zip (stepIx (ruleHeads R).length (needIx R) vs.toArray) := by
+  have hE := funext (legLv_zip hv)
+  simp only [lvStep, needLv, stepIx, needIx, List.map_map, zip_map_self, hE]
+  refine List.map_congr_left fun h _ => ?_
+  simp only [Function.comp_def, List.filter_map, List.flatMap_map, List.map_flatMap, List.map_map]
+
+theorem lvRounds_zip {R : List Join.JRule} : ∀ (k : Nat) (vs : List Nat), vs.length = (ruleHeads R).length →
+    lvRounds R k ((ruleHeads R).zip vs) = (ruleHeads R).zip (roundsIx (ruleHeads R).length (needIx R) k vs)
+  | 0, _, _ => rfl
+  | k + 1, vs, hv => by
+    have hw := length_stepIx R vs.toArray
+    simp only [lvRounds, roundsIx]
+    rw [lvStep_zip hv]
+    by_cases h : stepIx (ruleHeads R).length (needIx R) vs.toArray = vs
+    · simp only [h, ↓reduceIte]
+    · simp only [zip_inj _ _ _ hw hv, h, ↓reduceIte]
+      exact lvRounds_zip k _ hw
+
+@[csimp] theorem levels_eq_levelsFast : @levels = @levelsFast := by
+  funext R
+  simp only [levels, levelsFast]
+  rw [lvZero_zip, lvRounds_zip _ _ (by simp)]
+
 theorem legLv_of_mem {R : List Join.JRule} {m : List (String × Nat)} {l : Join.Leg} (h : l.ft ∈ ruleHeads R) :
     legLv R m l = lvOf m l.ft + (if l.neg then 1 else 0) := by
   simp only [legLv, h, ↓reduceIte]
@@ -633,16 +741,59 @@ theorem lvRoundsB_ne_none {R : List Join.JRule} (hst : NoDeniedCycle R) :
         omega
       · exact lvRoundsB_ne_none hst (lvStep_le_reachD hst hb)
 
+/-- lvRoundsB over places. -/
+def roundsIxB (n : Nat) (G : List (List (Nat × Nat))) (b : Nat) : Nat → List Nat → Option (List Nat)
+  | 0, vs => some vs
+  | k + 1, vs =>
+    let ws := stepIx n G vs.toArray
+    if ws = vs then some vs else if ws.any (fun v => b < v) then none else roundsIxB n G b k ws
+
+/-- The rounds stratBFast reads: lvRoundsB from every derived fact type at level 0. -/
+def lvRoundsB0 (R : List Join.JRule) (b k : Nat) : Option (List (String × Nat)) := lvRoundsB R b k (lvZero R)
+
+/-- lvRoundsB0 over places. -/
+def lvRoundsB0Fast (R : List Join.JRule) (b k : Nat) : Option (List (String × Nat)) :=
+  let hs := ruleHeads R
+  (roundsIxB hs.length (needIx R) b k (List.replicate hs.length 0)).map hs.zip
+
+theorem any_zip (b : Nat) : ∀ (hs : List String) (ws : List Nat), ws.length = hs.length →
+    (hs.zip ws).any (fun p => b < p.2) = ws.any (fun v => b < v)
+  | [], [], _ => rfl
+  | [], _ :: _, hw => by simp at hw
+  | _ :: _, [], hw => by simp at hw
+  | _ :: hs, _ :: ws, hw => by
+    simp only [List.zip_cons_cons, List.any_cons, any_zip b hs ws (by simpa using hw)]
+
+theorem lvRoundsB_zip {R : List Join.JRule} {b : Nat} : ∀ (k : Nat) (vs : List Nat),
+    vs.length = (ruleHeads R).length → lvRoundsB R b k ((ruleHeads R).zip vs) =
+      (roundsIxB (ruleHeads R).length (needIx R) b k vs).map (ruleHeads R).zip
+  | 0, _, _ => rfl
+  | k + 1, vs, hv => by
+    have hw := length_stepIx R vs.toArray
+    simp only [lvRoundsB, roundsIxB]
+    rw [lvStep_zip hv, any_zip b _ _ hw]
+    by_cases h : stepIx (ruleHeads R).length (needIx R) vs.toArray = vs
+    · simp [h]
+    · simp only [zip_inj _ _ _ hw hv, h, ↓reduceIte]
+      split
+      · simp
+      · exact lvRoundsB_zip k _ hw
+
+@[csimp] theorem lvRoundsB0_eq_lvRoundsB0Fast : @lvRoundsB0 = @lvRoundsB0Fast := by
+  funext R b k
+  simp only [lvRoundsB0, lvRoundsB0Fast]
+  rw [lvZero_zip, lvRoundsB_zip _ _ (by simp)]
+
 /-- stratB, with each round computed once and the rounds stopped at a level no stratified rule set's reaches, more than
 there are derived fact types the rules deny. -/
 def stratBFast (R : List Join.JRule) : Bool :=
-  match lvRoundsB R (deniedHeads R).length ((ruleHeads R).length * (ruleHeads R).length + 1) (lvZero R) with
+  match lvRoundsB0 R (deniedHeads R).length ((ruleHeads R).length * (ruleHeads R).length + 1) with
   | none => false
   | some m => R.all fun r => r.legs.all fun l => decide (legLv R m l ≤ lvOf m r.head)
 
 @[csimp] theorem stratB_eq_stratBFast : @stratB = @stratBFast := by
   funext R
-  unfold stratBFast
+  unfold stratBFast lvRoundsB0
   split
   · rename_i hn
     cases h : stratB R
@@ -656,13 +807,15 @@ def stratBFast (R : List Join.JRule) : Bool :=
     unfold stratB
     rw [hl]
 
-/-- strata, with the levels computed once. -/
+/-- strata, with the levels computed once and each rule's level read once. -/
 def strataFast (R : List Join.JRule) : List (List Join.JRule) :=
   let m := levels R
-  (List.range (maxL ((ruleHeads R).map (lvOf m)) + 1)).map fun k => R.filter fun r => lvOf m r.head == k
+  let rl := R.map fun r => (r, lvOf m r.head)
+  (List.range (maxL (rl.map (·.2)) + 1)).map fun k => (rl.filter fun p => p.2 == k).map (·.1)
 
 @[csimp] theorem strata_eq_strataFast : @strata = @strataFast := by
   funext R
-  rfl
+  unfold strata topLv stratum strataFast ruleHeads
+  simp only [List.map_map, List.filter_map, Function.comp_def, List.map_id']
 
 end Core

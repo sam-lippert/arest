@@ -80,6 +80,23 @@ def instanceOf (objs : List Verbalization.Obj) : Verbalization.Obj → Option Fa
     else none
   | _ => none
 
+/-- instanceOf over the declared readings named and the alternates (resolveIn), each computed once for every fact read
+rather than again for each. -/
+def instanceOfIn (ds : List (BReading × String)) (as : List (BReading × BReading)) :
+    Verbalization.Obj → Option Fact
+  | .fact r vs =>
+    if vs.length = (Join.nounsOf r).length then
+      (resolveIn ds as r).map fun kp => (kp.1, match kp.2 with
+        | none => vs
+        | some pq => Join.toPrim pq.2 vs)
+    else none
+  | _ => none
+
+theorem instanceOfIn_eq (objs : List Verbalization.Obj) :
+    instanceOfIn (namedOf objs) (altsOf objs) = instanceOf objs := by
+  funext o
+  cases o <;> simp only [instanceOfIn, instanceOf, resolve_eq]
+
 /-- The facts the readings say, read. -/
 def factsOf (objs : List Verbalization.Obj) : List Fact := objs.filterMap (instanceOf objs)
 

@@ -504,6 +504,103 @@ theorem closeTN_same {R : List Join.JRule} {B : List Fact} (hsf : ∀ r ∈ R, J
 /-- The facts closing adds over B from A: closeTN for as many rounds as closing B and A takes. -/
 def closeTSpec (R : List Join.JRule) (B A : List Fact) : List Fact := closeTN R B (rounds R (B ++ A)) A
 
+/-! The compiler closes over a table for roundsUB rounds (`@[csimp]` closeTSpec_eq_closeTSpecFast): each round adds a
+candidate that B and the facts closed so far do not hold (freshT_cand), so as many rounds as there are candidates close
+it (closeT_closed), and more rounds change nothing (closeTN_more). -/
+
+/-- A fact a rule with another's consequent derives over candidates is a candidate. -/
+theorem derive_cand {R : List Join.JRule} {P s : List Fact} (h : Sub s (cand R P)) {r r' : Join.JRule} (hr : r ∈ R)
+    (hh : r'.head = r.head) (ho : r'.out = r.out) {x : Fact} (hd : x ∈ Join.derive s r') : x ∈ cand R P := by
+  have hv : ∀ y ∈ x.2, y ∈ cvals R P := by
+    intro y hy
+    rcases Join.derive_vals hd y hy with ⟨g, hg, hyg⟩ | hy
+    · exact vals_cand R P (mem_vals.mpr ⟨g, h g hg, hyg⟩)
+    · rw [ho] at hy
+      simp only [cvals, List.mem_eraseDups, List.mem_append, List.mem_flatMap]
+      exact Or.inr ⟨r, hr, by simp only [outVals, List.mem_filterMap]; exact ⟨_, hy, rfl⟩⟩
+  obtain ⟨h1, h2⟩ := derive_shape hd
+  rw [hh] at h1
+  rw [ho] at h2
+  obtain ⟨ft, vs⟩ := x
+  simp only at h1 h2 hv
+  subst h1
+  exact List.mem_eraseDups.mpr (List.mem_append_right _
+    (List.mem_flatMap.mpr ⟨r, hr, List.mem_map.mpr ⟨vs, mem_tuples.mpr ⟨h2, hv⟩, rfl⟩⟩))
+
+/-- A fact a round adds over candidates B and A is a candidate. -/
+theorem freshT_cand {R : List Join.JRule} {P B A : List Fact} (h : Sub (B ++ A) (cand R P)) {x : Fact}
+    (hx : x ∈ freshT R B A) : x ∈ cand R P := by
+  simp only [freshT, List.mem_filter, List.mem_flatMap] at hx
+  obtain ⟨⟨r, hr, r', hr', hd⟩, _⟩ := hx
+  unfold fromLegs at hr'
+  split at hr'
+  · obtain ⟨l, hl, rfl⟩ := List.mem_map.mp hr'
+    have hs := deriveFrom_sub (Q := B ++ A) (D := A) (r := fromLeg r l) (l := l) rfl (saidOf_said l hl)
+      (fun _ hv => List.mem_append_right _ hv)
+    exact derive_cand (r' := fromLeg r l) h hr rfl rfl (hs x hd)
+  · cases hr'
+
+/-- The candidates B and A do not hold. -/
+def unheldT (R : List Join.JRule) (P B A : List Fact) : Nat := (cand R P).countP fun f => !decide (f ∈ B ++ A)
+
+/-- As many rounds over B as B and A leave candidates unheld close A. -/
+theorem closeT_fuel (R : List Join.JRule) (P B : List Fact) :
+    ∀ k A, Sub (B ++ A) (cand R P) → unheldT R P B A ≤ k → (newT R B (closeTN R B k A)).isEmpty = true
+  | k, A, hs, hk => by
+    by_cases he : (newT R B A).isEmpty = true
+    · cases k <;> simp [closeTN, he]
+    · obtain ⟨x, hx⟩ := List.exists_mem_of_ne_nil _ (by simpa [List.isEmpty_iff] using he)
+      have hxf : x ∈ freshT R B A := by simpa [newT, mem_nubSpec] using hx
+      have hxc := freshT_cand hs hxf
+      have hxn : x ∉ B ++ A := by
+        unfold freshT at hxf
+        simpa using (List.mem_filter.mp hxf).2
+      have hg : Sub (B ++ (A ++ newT R B A)) (cand R P) := by
+        intro y hy
+        rcases List.mem_append.mp hy with hy | hy
+        · exact hs y (List.mem_append_left _ hy)
+        · rcases List.mem_append.mp hy with hy | hy
+          · exact hs y (List.mem_append_right _ hy)
+          · exact freshT_cand hs (by simpa [newT, mem_nubSpec] using hy)
+      have hlt : unheldT R P B (A ++ newT R B A) < unheldT R P B A :=
+        countP_lt _ _ _ (fun z _ hz => by
+          simp only [Bool.not_eq_true', decide_eq_false_iff_not, List.mem_append] at hz ⊢
+          exact fun h => hz (h.elim Or.inl fun h => Or.inr (Or.inl h))) x hxc
+          (by simpa using hxn) (by simp [hx])
+      match k with
+      | 0 => omega
+      | k + 1 =>
+        simp only [closeTN, he, ↓reduceIte, Bool.false_eq_true]
+        exact closeT_fuel R P B k (A ++ newT R B A) hg (by omega)
+
+theorem closeT_closed (R : List Join.JRule) (B A : List Fact) : (newT R B (closeTSpec R B A)).isEmpty = true :=
+  closeT_fuel R (B ++ A) B _ A (sub_cand R (B ++ A)) List.countP_le_length
+
+/-- Closing over B for more rounds than closing takes changes nothing. -/
+theorem closeTN_more (R : List Join.JRule) (B : List Fact) : ∀ (k j : Nat) (A : List Fact),
+    (newT R B (closeTN R B k A)).isEmpty = true → closeTN R B (k + j) A = closeTN R B k A
+  | 0, j, A, h => by
+    rw [Nat.zero_add]
+    cases j with
+    | zero => rfl
+    | succ j => simp only [closeTN] at h ⊢; simp [h]
+  | k + 1, j, A, h => by
+    rw [Nat.add_right_comm]
+    simp only [closeTN] at h ⊢
+    by_cases he : (newT R B A).isEmpty = true
+    · simp only [he, ↓reduceIte]
+    · simp only [he, Bool.false_eq_true, ↓reduceIte] at h ⊢
+      exact closeTN_more R B k j _ h
+
+/-- closeTSpec, closing for roundsUB rounds. -/
+def closeTSpecFast (R : List Join.JRule) (B A : List Fact) : List Fact := closeTN R B (roundsUB R (B ++ A)) A
+
+@[csimp] theorem closeTSpec_eq_closeTSpecFast : @closeTSpec = @closeTSpecFast := by
+  funext R B A
+  obtain ⟨j, hj⟩ := Nat.exists_eq_add_of_le (rounds_le_roundsUB R (B ++ A))
+  simp only [closeTSpecFast, hj]
+  exact (closeTN_more R B _ j A (closeT_closed R B A)).symm
+
 /-- The strata's closings from A over B, in order. -/
 def closeStrataT : List (List Join.JRule) → List Fact → List Fact → List Fact
   | [], _, A => A
@@ -2192,6 +2289,17 @@ add no violation from A (newDSpec), else no facts, F and the violations each add
 def commitDSpec (S : CSchema) (L : Tbl) (A I : List Fact) : Obj :=
   if (newDSpec S (guardOf S I) (tblFacts L) A).all (·.isEmpty) then .q [popObj A, T]
   else .q [popObj [], F, .q ((newDSpec S (guardOf S I) (tblFacts L) A).map .q)]
+
+/-- commitDSpec as the compiler runs it (`@[csimp]`): the table of the fact types each written fact type's change
+reaches formed once for the guard of every constraint, and the added violations asked once. -/
+def commitDSpecFast (S : CSchema) (L : Tbl) (A I : List Fact) : Obj :=
+  let tbl := chTable S
+  let vs := newDSpec S (fun fs => I.any fun x => (touchIn tbl fs).contains x.1) (tblFacts L) A
+  if vs.all (·.isEmpty) then .q [popObj A, T] else .q [popObj [], F, .q (vs.map .q)]
+
+@[csimp] theorem commitDSpec_eq_commitDSpecFast : @commitDSpec = @commitDSpecFast := by
+  funext S L A I
+  rfl
 
 theorem refuseD_correct (S : CSchema) (L : Tbl) (A I : List Fact) (hC : PosOn S.mcPos (tblFacts L ++ A)) :
     evF (refuseDF S) (.q [stT L A, popObj I]) = some (commitDSpec S L A I) := by

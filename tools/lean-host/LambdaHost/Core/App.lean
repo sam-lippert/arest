@@ -1201,7 +1201,8 @@ def ProcessForecast (N : Forecast.Machine String) : Prop :=
 
 /-- CSDP's checks (Core.Csdp), decided over the readings and the facts they say. Step 1: each fact the readings say is
 read, in the fact type its reading names and the order of the reading the fact type is declared in, or listed unread,
-and the facts read are typed on the readings' fact types. Step 4: the arity check decides Halpin's n-1 rule: a
+the facts read are typed on the readings' fact types, and a fact is read the same over the declared readings named once
+for every fact (instanceOfIn), as the census reads them. Step 4: the arity check decides Halpin's n-1 rule: a
 uniqueness spanning fewer than n-1 of a fact type's n roles splits every population of it on which it holds into the
 join of its projections on two smaller role sets, and where the check fails over a schema, every typed population that
 validates splits a fact type of it. The checks the app's step needs of the signature are decided: that it declares a
@@ -1222,6 +1223,7 @@ def CSDPChecks (reg : Reg) : Prop :=
   (∀ objs : List Verbalization.Obj, TypedOn (signatureOf objs) (factsOf objs) ∧
     ∀ r vs, Verbalization.Obj.fact r vs ∈ objs →
       (∃ f, instanceOf objs (.fact r vs) = some f ∧ f ∈ factsOf objs) ∨ Verbalization.Obj.fact r vs ∈ unreadOf objs) ∧
+  (∀ objs : List Verbalization.Obj, instanceOfIn (namedOf objs) (altsOf objs) = instanceOf objs) ∧
   (∀ (n : Nat) (K : List Nat), (∀ i ∈ K, i < n) → shortKey n K = true →
     ∃ A B : List Nat, (∃ j < n, j ∉ A) ∧ (∃ i < n, i ∉ B) ∧
       ∀ R : List (List String), (∀ x ∈ R, x.length = n) → UniqueOn K R → SplitsOn n R A B) ∧
@@ -2302,14 +2304,19 @@ Fitting's fixpoint, the least, sound for every model of their rules; and the imp
 the bracket, an aggregate's excepted (Query.Answers, Query.Forms, Query.Coverage, Query.Recursion, Query.Shapes). -/
 def QueriesKnown : Prop := Query.Answers ∧ Query.Forms ∧ Query.Coverage ∧ Query.Recursion ∧ Query.Shapes
 
-/-- The app is built and run by the code proved. Lean's compiler runs, in place of a schema's strata, the decision
-whether its rules are stratified and the rounds of levels both are read from, which the census runs to emit an app's
-lambda, and in place of lambda's value equality, which the runners' evaluator runs, implementations each proved to
-answer as the definition does (`@[csimp]`: strata_eq_strataFast, stratB_eq_stratBFast, lvRounds_eq_lvRoundsL,
-veq_csimp); and the proofs' objects are lambda's values: an atom is an atom, a number a number, and T and F are
-lambda's truth values. -/
+/-- The app is built and run by the code proved. Lean's compiler runs, in place of a schema's strata, the strata of its
+rules and aggregates the emitted forms close in, the decision whether its rules are stratified, the levels and the
+rounds of levels these are read from, and the table of the fact types each fact type's write loads, which the census
+runs to emit an app's lambda, in place of the closings and the commit the census's tests are answered by, and in place
+of lambda's value equality, which the runners' evaluator runs, implementations each proved to answer as the definition
+does (`@[csimp]`: strata_eq_strataFast, strataA_eq_strataAFast, stratB_eq_stratBFast, levels_eq_levelsFast,
+lvRoundsB0_eq_lvRoundsB0Fast, lvRounds_eq_lvRoundsL, rdTable_eq_rdTableFast, closeSpec_eq_closeSpecFast,
+closeTSpec_eq_closeTSpecFast, commitDSpec_eq_commitDSpecFast, veq_csimp); and the proofs' objects are lambda's values:
+an atom is an atom, a number a number, and T and F are lambda's truth values. -/
 def CompiledAsProved : Prop :=
-  @strata = @strataFast ∧ @stratB = @stratBFast ∧ @lvRounds = @lvRoundsL ∧ @Mu.veq = @Mu.veqFast ∧
+  @strata = @strataFast ∧ @strataA = @strataAFast ∧ @stratB = @stratBFast ∧ @levels = @levelsFast ∧
+    @lvRoundsB0 = @lvRoundsB0Fast ∧ @lvRounds = @lvRoundsL ∧ @rdTable = @rdTableFast ∧ @closeSpec = @closeSpecFast ∧
+    @closeTSpec = @closeTSpecFast ∧ @commitDSpec = @commitDSpecFast ∧ @Mu.veq = @Mu.veqFast ∧
     (∀ s, (Obj.a s).toV = .s s) ∧ (∀ k, (Obj.n k).toV = .n k) ∧ Core.T.toV = Mu.T ∧ Core.F.toV = Mu.F
 
 /-- A deployed app needs no metamodel (LambdaHost.Deployed). An app served with no domain evolution never writes the
@@ -2756,7 +2763,7 @@ theorem processForecast {N : Forecast.Machine String} (hc : Forecast.Closed N) (
 
 /-- An app's design is facts: read from its readings, admitted by queries, and changed only as admission admits. -/
 theorem csdpChecks (reg : Reg) : CSDPChecks reg :=
-  ⟨fun objs => ⟨factsOf_typed objs, fun _ _ h => read_or_unread h⟩, fun _ _ hK h => n_minus_one hK h,
+  ⟨fun objs => ⟨factsOf_typed objs, fun _ _ h => read_or_unread h⟩, instanceOfIn_eq, fun _ _ hK h => n_minus_one hK h,
     fun _ _ hk ha => split_of_arity hk ha, coversB_iff, rulesTypedB_iff, fun _ _ hc => kept_iff_follows hc,
     fun _ _ _ hf hd => follows_entered hf hd, fun _ _ _ _ hk hs h => objectify_split hk hs h,
     fun _ _ _ _ hs h => objectify_spanning hs h,
@@ -2987,7 +2994,9 @@ theorem openWorldRead : OpenWorldRead :=
 theorem queriesKnown : QueriesKnown := ⟨Query.answers, Query.forms, Query.coverage, Query.recursion, Query.shapes⟩
 
 theorem compiledAsProved : CompiledAsProved :=
-  ⟨strata_eq_strataFast, stratB_eq_stratBFast, lvRounds_eq_lvRoundsL, Mu.veq_csimp, toV_a, toV_n, toV_T, toV_F⟩
+  ⟨strata_eq_strataFast, strataA_eq_strataAFast, stratB_eq_stratBFast, levels_eq_levelsFast,
+    lvRoundsB0_eq_lvRoundsB0Fast, lvRounds_eq_lvRoundsL, rdTable_eq_rdTableFast, closeSpec_eq_closeSpecFast,
+    closeTSpec_eq_closeTSpecFast, commitDSpec_eq_commitDSpecFast, Mu.veq_csimp, toV_a, toV_n, toV_T, toV_F⟩
 
 theorem deployedNeedsNoMetamodel : DeployedNeedsNoMetamodel := fun _ Meta x =>
   ⟨fun s e => Deployed.spec_eval Meta s x e, fun s e => Deployed.spec_reads Meta s e,

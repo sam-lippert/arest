@@ -81,7 +81,9 @@ adjectives bare, a reading no fact type declares, reads that declared reading, i
                                   first said leg, app:create_local's and app:judge's over a table of the fact types its
                                   write loads, each empty; and prints how many fact types each fact type's write loads,
                                   and how many rules say no leg (LocalWrite asks for none)
-  CENSUS_TIME=1 ...               also prints, to stderr, the time taken to parse and to compile the schema
+  CENSUS_TIME=1 ...               also prints, to stderr, the time taken to parse and to compile the schema, the
+                                  time at which each part of the report is printed, and with CENSUS_EMIT the time at
+                                  which each DEF's text is written
 
 The schema is computed by Core.schemaOfFast, proved the same as Core.schemaOf. The relational map is Halpin's default
 grouping, Core.halpinIn over the schema's uniqueness and mandatory constraints, with each fact type listed once and the
@@ -671,6 +673,8 @@ def main (args : List String) : IO UInt32 := do
   let S := Verbalization.vocabulary vocab
   let t0 ← IO.monoMsNow
   let timed := (← IO.getEnv "CENSUS_TIME").isSome
+  let mark (what : String) : IO Unit := do
+    if timed then IO.eprintln s!"{what} at {(← IO.monoMsNow) - t0} ms"
   let mut ok : Std.HashMap String (Nat × String) := {}
   let mut bad : Std.HashMap String (Nat × String) := {}
   let mut objs : Array Obj := #[]
@@ -774,16 +778,20 @@ def main (args : List String) : IO UInt32 := do
   IO.println (s!"compound reference schemes: {nSchemes}, abbreviating {objs.size - nSaid} sentences the corpus " ++
     "does not say")
   -- CSDP step 1: each fact a sentence says is read into the fact type its reading names (Core.instanceOf, which
-  -- resolves the reading against the declarations alone), or listed unread (Core.unreadOf)
+  -- resolves the reading against the declarations alone, read as Core.instanceOfIn over them named once), or listed
+  -- unread (Core.unreadOf)
   let decls := objs.toList.filter fun o => match o with | .factType _ _ => true | .readings _ _ _ => true | _ => false
   let saidFacts := objs.toList.filter fun o => match o with | .fact _ _ => true | _ => false
-  let unread := saidFacts.filter fun o => (Core.instanceOf decls o).isNone
+  let nmD := Core.namedOf decls
+  let asD := Core.altsOf decls
+  let unread := saidFacts.filter fun o => (Core.instanceOfIn nmD asD o).isNone
   let arityOff := unread.filter fun o => match o with
     | .fact r vs => vs.length != (Core.Join.nounsOf r).length
     | _ => false
   IO.println (s!"facts said: {saidFacts.length}; read into their declared fact types: " ++
     s!"{saidFacts.length - unread.length}; unread: {unread.length} ({arityOff.length} with a number of values their " ++
     s!"reading does not have, {unread.length - arityOff.length} in a reading that names no fact type)")
+  mark "the facts said read"
   if dump == some "unread" then
     for o in unread do
       match o with
@@ -817,6 +825,7 @@ def main (args : List String) : IO UInt32 := do
     | _ => false
   let rj := js.filter fun p => Core.roundJoin p.2
   IO.println s!"joins over a consequent declared derived: {dHead.length}; no object type leg: {rj.length}"
+  mark "joins read"
   let sr := sch.rules
   let srNeg := sr.filter fun r => !Core.Join.positiveB r
   let srHeads := Core.ruleHeads sr
@@ -824,6 +833,7 @@ def main (args : List String) : IO UInt32 := do
   IO.println (s!"the core's join rules: {sr.length - srNeg.length} with every leg said, " ++
     s!"{srNeg.length - srLower.length} with each denied leg over a fact type no rule derives, " ++
     s!"{srLower.length} denying one a lower stratum derives")
+  mark "the core's join rules"
   let fw := (objs.toList.map Core.boundOf).filter fun o => match o, jr o with
     | .drule _ c _, some (_, r) => Core.assertedOnlyD nm as dk c.r && Core.factLegs r && Core.testable r
     | _, _ => false
@@ -849,6 +859,7 @@ def main (args : List String) : IO UInt32 := do
     s!"{ct.length} of a choice, {dt.length} of a disjunctive mandatory or a mandatory on one role, " ++
     s!"{rct.length} of the {roleChoices.length} choices over roles, {it.length} of facts said together as " ++
     "impossible, a ring test two sentences give counted once")
+  mark "the core's membership tests"
   IO.println (s!"disjunctive mandatories read, each clause naming a role of its noun: " ++
     s!"{(disjs.filter (!one ·)).length}, and {(deonDisjs.filter (!one ·)).length} under a modality; " ++
     s!"mandatories on one role read as one such clause: {(disjs.filter one).length}, and " ++
@@ -871,6 +882,7 @@ def main (args : List String) : IO UInt32 := do
   IO.println (s!"the deontic schema, of {obliged.length} obliged sentences, {gives.length} giving a constraint: " ++
     s!"{dsch.ucs.length} uniqueness, {dsch.xucs.length} external uniqueness, {dsch.mcs.length} mandatory, " ++
     s!"{dsch.tests.length} membership tests, {pt.length} of them of the {prohibited.length} prohibitions")
+  mark "the deontic schema"
   if dump == some "impossible" then
     for (s, o) in said do
       match o with
@@ -894,6 +906,7 @@ def main (args : List String) : IO UInt32 := do
   IO.println (s!"choices whose every clause names a unary fact type of their noun: " ++
     s!"{byHolds (choices.filter clausesNamed)} of {choices.length}; the rest, a clause a subtype's or no declared " ++
     s!"unary reading: {byHolds (choices.filter (!clausesNamed ·))}")
+  mark "choices"
   let ringKind : Verbalization.Ring → String := fun
     | .irreflexive => "irreflexive" | .asymmetric => "asymmetric" | .antisymmetric => "antisymmetric"
     | .symmetric => "symmetric" | .intransitive => "intransitive" | .transitive => "transitive"
@@ -907,12 +920,14 @@ def main (args : List String) : IO UInt32 := do
   IO.println (s!"ring constraints testing a fact type: {tested.length} of {rings.length}; " ++
     s!"of a kind no join tests: {byKind (untested.filter (!kindTested ·))}; " ++
     s!"in a reading not binary of one noun or naming no fact type: {byKind (untested.filter kindTested)}")
+  mark "ring constraints"
   let quants := objs.toList.filter fun o => match o with | .quantified .. => true | _ => false
   let unnamed : Verbalization.Obj → Bool := fun
     | .quantified _ a p adj b t => (res (Core.qReading a p adj b t)).isNone
     | _ => false
   IO.println (s!"quantified sentences naming a fact type: {(quants.filter (!unnamed ·)).length} of {quants.length} " ++
     s!"(the rest name a reading no fact type declares)")
+  mark "quantified sentences"
   if dump == some "quantified" then
     for (s, o) in said do
       if unnamed o then IO.println s!"QUANT\t{s}"
@@ -928,6 +943,7 @@ def main (args : List String) : IO UInt32 := do
   IO.println (s!"For-each sentences naming a fact type: {feNamed.length} of {fes.length}, " ++
     s!"{feBin.length} binary and {feNamed.length - feBin.length} of more roles; " ++
     s!"{feExt.length} more an external uniqueness over binary fact types each names")
+  mark "for-each sentences"
   if dump == some "foreach" then
     for (s, a) in fes do
       if (res a.r).isNone && !external a then IO.println s!"FOREACH\t{s}"
@@ -980,6 +996,7 @@ def main (args : List String) : IO UInt32 := do
     s!"{tabs.size} object types' tables ({(objTabs.filter (·.2 == 1)).length} unary, " ++
     s!"{(objTabs.filter (·.2 == 2)).length} binary); {own.length} separate tables, {keyed.length} keyed by a " ++
     s!"uniqueness and {own.length - keyed.length} by all their roles")
+  mark "Rmap"
   IO.println (s!"1:1 binaries: {oneOne.length}; on the side of the only one with another functional role " ++
     s!"{(cases.filter (· == 0)).length}, of the only mandatory role {(cases.filter (· == 1)).length}, the first " ++
     s!"role {(cases.filter (· == 3)).length}, a separate table {(cases.filter (· == 2)).length}")
@@ -993,6 +1010,7 @@ def main (args : List String) : IO UInt32 := do
   let short := nary.filter fun p => p.1.2.length + 1 < p.2.length
   IO.println (s!"uniqueness over fact types of three roles or more: {nary.length} over " ++
     s!"{(nary.map (·.1.1)).eraseDups.length} fact types, {short.length} spanning fewer than all their roles but one")
+  mark "n-ary uniqueness"
   if dump == some "keys" then
     for (u, ns) in nary do
       IO.println s!"KEY\t{u.1}\t{u.2}\t{ns.map (" ".intercalate ·)}"
@@ -1009,6 +1027,7 @@ def main (args : List String) : IO UInt32 := do
       | _ => pure ()
   let dis := ((vals.filter fun p => !Core.agreed vals p.1 p.2).map (·.1)).eraseDups
   IO.println s!"nouns whose value sentences list different values, their value constraints left out: {dis.length}"
+  mark "value sentences"
   let vn := ((Core.valsAgreed vals).map (·.1)).eraseDups
   IO.println (s!"value constraints stating a relation and testing no role, their noun playing none: " ++
     s!"{(vn.filter fun n => (pl n).isEmpty).length}")
@@ -1027,9 +1046,11 @@ def main (args : List String) : IO UInt32 := do
   let keptD := (sch.rules.filter fun r => r.legs.any fun l => l.neg && unf.contains l.ft).length
   IO.println (s!"join rules denying a fact type a sentence declares derived: {keptD} kept, {left.length} left " ++
     s!"out for denying one the rules derive short of what the sentences say")
+  mark "join rules denying"
   if !strat then
     IO.println "those rules would not be stratified: each denying a fact type a sentence declares derived is left out"
   IO.println s!"strata the rules are closed in: {(Core.strata sch.rules).length}"
+  mark "strata"
   let aggSents := objs.toList.filter fun o => match o with | .agg .. => true | _ => false
   let aggHeads := sch.aggs.map (·.head)
   let denyAgg := sch.rules.filter fun r => r.legs.any fun l => l.neg && aggHeads.contains l.ft
@@ -1037,6 +1058,7 @@ def main (args : List String) : IO UInt32 := do
     s!"{(sch.aggs.filter (·.op == .count)).length} counts and {(sch.aggs.filter (·.op == .sum)).length} sums, " ++
     s!"{(sch.aggs.filter (·.nkey == 1)).length} grouped by one value; the rules and aggregates closed in " ++
     s!"{(Core.strata sch.lv).length} strata; {denyAgg.length} rules deny an aggregate's fact type")
+  mark "aggregates"
   if dump == some "aggs" then
     let mB := Core.mcPosOf sch.mcs
     for (t, o) in said do
@@ -1062,6 +1084,7 @@ def main (args : List String) : IO UInt32 := do
   let kept := if strat then K else Core.keepFixed unf pre
   IO.println (s!"join rules left out for deriving no value at a position a mandatory constraint reads: " ++
     s!"{kept.length - sch.rules.length}")
+  mark "join rules left out"
   if dump == some "unfixed" then
     for r in left do
       let denied := r.legs.filter shortDenial
@@ -1073,6 +1096,9 @@ def main (args : List String) : IO UInt32 := do
           s!"{(q.legs.filter (!·.neg)).length}+{(q.legs.filter (·.neg)).length}")
       IO.println (s!"UNFIXED\t{r.head}\t" ++ " | ".intercalate (denied.map fun l => s!"{l.ft} {shapeOf l.ft}"))
   if let some path ← IO.getEnv "CENSUS_EMIT" then
+    let stamp (what : String) (n : Nat) : IO Unit := do
+      if timed then IO.eprintln s!"{what}: {n} at {(← IO.monoMsNow) - t0} ms"
+    stamp "the report" 0
     -- createWSpec computed with as many rounds as close each stratum in turn (Core.closeSpec_eq), not the candidates'
     -- count
     let mut C : List Core.Fact := []
@@ -1080,6 +1106,7 @@ def main (args : List String) : IO UInt32 := do
       C := Core.closeN Rk 100000 C
       if !(Core.newSpec Rk C).isEmpty then throw (IO.userError "a stratum did not close in 100000 rounds")
     let spec : Core.Obj := if Core.validSpec sch C then .q [Core.popObj C, Core.T] else .q [Core.popObj [], Core.F]
+    stamp "facts closed over none" C.length
     let x : Core.Obj := .q [Core.popObj [], Core.popObj []]
     let testDef (name verb : String) (arg want : Core.Obj) : String :=
       s!"DEF(\"{name}\",\n    S(A(\"COMP\"), A(\"eq\"), S(A(\"CONS\"), S(A(\"COMP\"), A(\"{verb}\"), " ++
@@ -1088,6 +1115,7 @@ def main (args : List String) : IO UInt32 := do
     let places := Core.placesIn nm dk
     let P := Core.fitPlaces sch places
     IO.println s!"places: {places.length}, of which {places.length - P.length} lack a position a mandatory reads"
+    stamp "places" P.length
     IO.FS.writeFile (path ++ ".places") ("".intercalate (P.map fun p => s!"{p.1}\t{p.2}\n"))
     -- the local create's test input: one fact of the first rule's first said leg that fits a place, over an empty
     -- store; and one of a fact type with no place, refused over an empty store and over one that holds it
@@ -1097,30 +1125,54 @@ def main (args : List String) : IO UInt32 := do
       | none => []
     let F := I.map (·.1)
     -- the table the local create's test reads: the fact types the input's write loads, each empty
-    let L : Core.Tbl := (Core.rdU sch F).eraseDups.map fun ft => (ft, [])
+    -- the fact types each fact type's write loads, computed once: rdU and readsF are its lookups and its form
+    let rdT := Core.rdTable sch
+    stamp "the reads of each fact type" rdT.length
+    let rdF := F ++ F.flatMap (Core.look rdT)
+    let L : Core.Tbl := rdF.eraseDups.map fun ft => (ft, [])
     let U : List Core.Fact := [("no place", ["v0"])]
-    IO.FS.writeFile path (s!"DEF(\"app:create\",\n    {Core.createWLambda sch});\n" ++
-      testDef "test:app_create_empty" "app:create" x spec ++
-      s!"DEF(\"app:create_local\",\n    {Core.placedTVLambda P sch});\n" ++
-      s!"DEF(\"app:close\",\n    {Core.vLambda (Core.closeStrataV (Core.strata sch.rules))});\n" ++
-      s!"DEF(\"app:reads\",\n    {Core.readsLambda sch});\n" ++
-      s!"DEF(\"app:judge\",\n    {Core.placedJVLambda P sch});\n" ++
-      s!"DEF(\"app:model\",\n    {Core.vLambda (Core.closeStrataAV (Core.strataA sch))});\n" ++
-      s!"DEF(\"app:cnames\",\n    K({(Core.atoms (cnames sch)).lambda}));\n" ++
-      testDef "test:app_create_local" "app:create_local" (Core.stT L I) (Core.placedTSpec P sch L I) ++
-      testDef "test:app_create_unplaced" "app:create_local" (Core.stT [] U) (Core.placedTSpec P sch [] U) ++
-      testDef "test:app_create_held" "app:create_local" (Core.stT [("no place", [["v0"]])] U)
-        (Core.placedTSpec P sch [("no place", [["v0"]])] U) ++
-      testDef "test:app_close" "app:close" (Core.popObj I) (Core.popObj (Core.stratSpec sch.rules I)) ++
-      testDef "test:app_reads" "app:reads" (Core.popObj I) (Core.atoms (Core.rdU sch F)) ++
-      testDef "test:app_judge" "app:judge" (Core.stT L I) (Core.placedJSpec P sch L I) ++
-      testDef "test:app_judge_unplaced" "app:judge" (Core.stT [] U) (Core.placedJSpec P sch [] U) ++
-      testDef "test:app_model" "app:model" (Core.popObj I) (Core.popObj (Core.modelSpec sch I)))
+    -- each DEF's text in turn, the time at which it is written printed where CENSUS_TIME asks
+    stamp "the reads of the test's input" L.length
+    -- each text written as soon as it is made, so no more than one is held at a time
+    let h ← IO.FS.Handle.mk path .write
+    let mut bytes := 0
+    for (what, text) in [
+        ("app:create", fun (_ : Unit) => s!"DEF(\"app:create\",\n    {Core.createWLambda sch});\n"),
+        ("test:app_create_empty", fun _ => testDef "test:app_create_empty" "app:create" x spec),
+        ("app:create_local", fun _ => s!"DEF(\"app:create_local\",\n    {Core.placedTVLambda P sch});\n"),
+        ("app:close", fun _ =>
+          s!"DEF(\"app:close\",\n    {Core.vLambda (Core.closeStrataV (Core.strata sch.rules))});\n"),
+        ("app:reads", fun _ => s!"DEF(\"app:reads\",\n    {Core.vLambda (Core.tblReadsF rdT).toV});\n"),
+        ("app:judge", fun _ => s!"DEF(\"app:judge\",\n    {Core.placedJVLambda P sch});\n"),
+        ("app:model", fun _ =>
+          s!"DEF(\"app:model\",\n    {Core.vLambda (Core.closeStrataAV (Core.strataA sch))});\n"),
+        ("app:cnames", fun _ => s!"DEF(\"app:cnames\",\n    K({(Core.atoms (cnames sch)).lambda}));\n"),
+        ("test:app_create_local", fun _ =>
+          testDef "test:app_create_local" "app:create_local" (Core.stT L I) (Core.placedTSpec P sch L I)),
+        ("test:app_create_unplaced", fun _ =>
+          testDef "test:app_create_unplaced" "app:create_local" (Core.stT [] U) (Core.placedTSpec P sch [] U)),
+        ("test:app_create_held", fun _ => testDef "test:app_create_held" "app:create_local"
+          (Core.stT [("no place", [["v0"]])] U) (Core.placedTSpec P sch [("no place", [["v0"]])] U)),
+        ("test:app_close", fun _ =>
+          testDef "test:app_close" "app:close" (Core.popObj I) (Core.popObj (Core.stratSpec sch.rules I))),
+        ("test:app_reads", fun _ =>
+          testDef "test:app_reads" "app:reads" (Core.popObj I) (Core.atoms rdF)),
+        ("test:app_judge", fun _ =>
+          testDef "test:app_judge" "app:judge" (Core.stT L I) (Core.placedJSpec P sch L I)),
+        ("test:app_judge_unplaced", fun _ =>
+          testDef "test:app_judge_unplaced" "app:judge" (Core.stT [] U) (Core.placedJSpec P sch [] U)),
+        ("test:app_model", fun _ =>
+          testDef "test:app_model" "app:model" (Core.popObj I) (Core.popObj (Core.modelSpec sch I)))] do
+      let t := text ()
+      bytes := bytes + t.length
+      stamp what t.length
+      h.putStr t
+    h.flush
     IO.println (s!"wrote app:create, app:create_local, app:close, app:reads, app:judge " ++
       s!"({(Core.killPairs (Core.rulesA sch)).length} denied legs checked, " ++
       s!"{(Core.aggReads sch).eraseDups.length} fact types counts read) and app:model, " ++
-      s!"{(← IO.FS.readFile path).length} bytes, to {path}")
-    let sizes := ((Core.rdTable sch).map fun p => (p.2.eraseDups).length).toArray.qsort (· < ·)
+      s!"{bytes} bytes, to {path}")
+    let sizes := (rdT.map fun p => (p.2.eraseDups).length).toArray.qsort (· < ·)
     let pct (q : Nat) : Nat := sizes[(sizes.size * q / 100).min (sizes.size - 1)]?.getD 0
     IO.println (s!"fact types a write of one fact type loads, over {sizes.size}: median {pct 50}, p90 {pct 90}, " ++
       s!"max {sizes.back?.getD 0}")
