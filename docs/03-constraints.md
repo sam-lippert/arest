@@ -179,7 +179,7 @@ No cycles in the relation, of any depth. Compiles to transitive-closure cycle de
 No App may cycle back to itself via one or more traversals through extends.
 ```
 
-### Value Comparison (VC)
+### Value constraint
 
 Constrain a value to a fixed set.
 
@@ -188,6 +188,20 @@ The possible values of Severity are 'error', 'warning', 'info'.
 ```
 
 Declared implicitly when you give a value type its possible values.
+
+### Value comparison (VC)
+
+Compare two values that a join path reaches, as NORMA's value comparison constraint does. The path is the
+antecedent and the consequent's atoms that bind the compared values; the comparison follows `where`, each value
+named with its subscript.
+
+```forml2
+If some Failure occurred right after some Violation then that Violation occurred at some Timestamp1 and that Failure occurred at some Timestamp2 where that Timestamp1 is before that Timestamp2.
+```
+
+Each row of the path whose two values are known must compare as the sentence says; a row that lacks one of them
+breaks nothing. The comparison verbs are `is before`, `is after`, `is less than`, `is greater than`, `is at most`
+and `is at least`, among others.
 
 ## Textual / deontic keyword constraints
 

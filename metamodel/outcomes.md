@@ -91,8 +91,8 @@ Violation occurred right before Transition.
 
 ## Value Comparisons
 
-If some Failure occurred right after some Violation then that Violation occurred at some Timestamp and that Failure occurred at some Timestamp where that Violation Timestamp is before that Failure Timestamp.
-If some Violation occurred right before some Transition then that Violation occurred at some Timestamp and that Transition occurred at some Timestamp where that Violation Timestamp is before that Transition Timestamp.
+If some Failure occurred right after some Violation then that Violation occurred at some Timestamp1 and that Failure occurred at some Timestamp2 where that Timestamp1 is before that Timestamp2.
+If some Violation occurred right before some Transition then that Violation occurred at some Timestamp1 and that Transition occurred at some Timestamp2 where that Timestamp1 is before that Timestamp2.
 
 ## Derivation Rules
 
