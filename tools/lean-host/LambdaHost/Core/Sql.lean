@@ -117,6 +117,15 @@ def ddlIn (top : Words → Words) (own : String → String) (g : Grouping) (U : 
   (es.map (·.1)).eraseDups.map (fun n => createObj n ((es.filter (·.1 == n)).map (·.2))) ++
     (ownFts g fts).map fun x => createOwn (own x.1) x.2 ((ownKey U x.1 x.2.length).getD (List.range x.2.length))
 
+/-- The map's tables as ddlIn creates them, each with its name, its columns and its key's columns. -/
+def tablesIn (top : Words → Words) (own : String → String) (g : Grouping) (U : List (String × List Nat))
+    (fts : List (String × List Words)) : List (String × List String × List String) :=
+  let es := objEnts top g fts
+  (es.map (·.1)).eraseDups.map (fun n => (n, n :: ((es.filter (·.1 == n)).map (·.2)).eraseDups, [n])) ++
+    (ownFts g fts).map fun x =>
+      let cs := (List.range x.2.length).map (ownCol x.2)
+      (own x.1, cs, ((ownKey U x.1 x.2.length).getD (List.range x.2.length)).map fun i => cs.getD i "")
+
 /-- The statements creating the map's tables, over the fact types the readings declare. -/
 def ddlOf (objs : List Verbalization.Obj) (g : Grouping) : List String :=
   ddlIn (topOf objs) id g (schemaOf objs).ucs (factTypesOf objs)

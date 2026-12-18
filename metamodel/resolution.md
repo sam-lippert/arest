@@ -126,6 +126,9 @@ Function 'schema' has Description 'Answers the relational schema with its rows: 
 Function 'cells' accepts Type Expression 'store'.
 Function 'cells' yields Type Expression 'cell-list'.
 Function 'cells' has Description 'Answers the store as one cell per table, each with its rows. Takes no arguments, and the answer is the whole store.'.
+Function 'facts' accepts Type Expression 'store'.
+Function 'facts' yields Type Expression 'fact-list'.
+Function 'facts' has Description 'Answers the facts written to the store since it was built, those its readings do not say, each a fact type and one value for each of its roles as assert takes them: what a compile carries into the store it builds. Takes no arguments.'.
 Function 'rmap' accepts Type Expression 'store'.
 Function 'rmap' yields Type Expression 'cell-list'.
 <!-- AND actions TAKES THE ENTITY AND THE CELLS. Neither
@@ -175,7 +178,7 @@ Function 'derive' accepts Type Expression 'rules-and-asserted-populations'.
 Function 'derive' yields Type Expression 'populations'.
 Function 'validate' accepts Type Expression 'cells'.
 Function 'validate' yields Type Expression 'violation-list'.
-Function 'validate' has Description 'Answers every alethic violation the store holds at rest, each as the write gate reports it: a fact type, its kind (uniqueness, mandatory or subset) and the instance: the role, or the roles of a span, whose values repeat, the instance that plays no required role, or the row of the subset that is not in its superset. Each constraint the SQL checks say is its query over the database of the store, and the rest are asked of the in-memory judge. Takes no arguments.'.
+Function 'validate' has Description 'Answers every violation of a constraint that the store holds at rest, as a write the constraint refuses lists them: each constraint violated beside its name, a uniqueness, a mandatory, a membership test, an external uniqueness or a join subset over its fact types and roles, with each of its violations. Takes no arguments.'.
 Function 'verify' accepts Type Expression 'cells'.
 Function 'verify' yields Type Expression 'boolean'.
 Function 'verify' has Description 'Runs every law over the store and answers T when all of them hold. Takes no arguments; on a large store it takes minutes.'.

@@ -1403,8 +1403,11 @@ def main (args : List String) : IO UInt32 := do
       tops := nouns.flatMap fun n => [(String.join n, String.join (top n)), (" ".intercalate n, String.join (top n))]
       roles := fts.flatMap fun x => x.2.mapIdx fun i n => (String.join (top n), x.1, i + 1) }
     let A : Core.Serve.App :=
-      { S := sch, P := P, ns := Core.Serve.vnames sch, names := held, pl := pl, ik := ik.getD "", fl := fl, cur := cur,
-        ms := ms }
+      { S := sch, P := P, ns := Core.Serve.vnames sch (fun ft k =>
+          (((fts.find? (·.1 == ft)).bind (·.2[k]?)).map (" ".intercalate ·)).getD "object"), names := held,
+        pl := pl, ik := ik.getD "", fl := fl, cur := cur,
+        ms := ms, tabs := Core.Sql.tablesIn top own g sch.ucs fts,
+        fts := fts.map fun x => (x.1, x.2.map fun n => " ".intercalate n) }
     let served := Core.Serve.verbs A
     IO.println (s!"store: {ddl.length} tables, {planRows.length} fact types with statements, names apart: " ++
       s!"{Core.Sql.apartIn top own g fts}")

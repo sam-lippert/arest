@@ -25,11 +25,11 @@ def dbF : Form := .sel 1
 def argF (k : Nat) : Form := .comp (.sel k) (.sel 3)
 
 /-- Each constraint's name, in the order a judged write lists their violations (newDSpec): the uniqueness constraints,
-the mandatory ones, the membership tests, the external uniqueness constraints and the join subsets. -/
-def vnames (S : CSchema) : List String :=
-  S.ucs.map (fun u => s!"uniqueness of {u.1} over roles {u.2}") ++
-    S.mcs.map (fun m => s!"mandatory: each object at role {m.2.2} of {m.2.1} plays one of " ++
-      ", ".intercalate (m.1.map fun kj => s!"role {kj.2} of {kj.1}")) ++
+the mandatory ones, each by the player of its role (player, by fact type and role), the membership tests, the external
+uniqueness constraints and the join subsets. Roles count from 1. -/
+def vnames (S : CSchema) (player : String → Nat → String := fun _ _ => "object") : List String :=
+  S.ucs.map (fun u => s!"uniqueness of {u.1} over roles {u.2.map (· + 1)}") ++
+    S.mcs.map (fun m => s!"mandatory: each {player m.2.1 m.2.2} plays role {m.2.2 + 1} of {m.2.1}") ++
       S.tests.map (fun q => s!"{q.head} over {q.legs.map (·.ft)}") ++
         S.xucs.map (fun x => s!"external uniqueness {x.head} over {x.legs.map (·.ft)}") ++
           S.subs.map fun s => s!"subset of {joinReads s.2} over {joinReads s.1}"
@@ -204,7 +204,8 @@ def walkF (ik cur : String) (ms : List Machine) : Form :=
 
 /-- What the served verbs are built over: the schema, the places, each constraint's name in the order a judged write
 lists their violations, the fact types the store holds, where an entity plays its roles, the instance-of fact type's
-name, the filing table, the name of the fact type of the Status an instance stands in, and the machines walked. -/
+name, the filing table, the name of the fact type of the Status an instance stands in, the machines walked, the map's
+tables (each with its columns and its key's), and each fact type with the names of its players. -/
 structure App where
   S : CSchema
   P : List (String × Nat)
@@ -215,6 +216,8 @@ structure App where
   fl : Filing
   cur : String
   ms : List Machine
+  tabs : List (String × List String × List String) := []
+  fts : List (String × List String) := []
 
 /-- Facts with their filings, and with the Status each instance of a machine's object type stands in over them. -/
 def fileWalkF (A : App) : Form :=
@@ -559,11 +562,103 @@ def factsVerbF (A : App) : Form :=
   .comp diffF (.pair (.comp (enteredF A) (.comp (factsF A.names) dbF))
     (.comp (.prim "app:model") (.prim "app:said")))
 
+/-- ask [tests]: each population of the store, a fact type with its rows, that passes every test ⟨i, value⟩, its name
+(i 1) or its rows (i 2) equal to the value. Where a test names populations by name, those are the ones read. -/
+def askF (names : List String) : Form :=
+  let tests := argF 1
+  let byName : Form := .comp (.prim "eq") (.pair (.sel 1) (.const (.a "1")))
+  let named : Form := .comp (.filter (.comp (.prim "member") (.pair (.prim "id") (.const (.q (names.map .a))))))
+    (.comp (.alpha (.sel 2)) (.comp (.filter byName) tests))
+  let pops : Form := .comp (.prim "app:load") (.pair dbF
+    (.cond (.comp (.prim "null") named) (.const (.q (names.map .a))) named))
+  -- over ⟨population, test⟩: whether the part of the population the test names equals its value
+  let pass : Form := .cond (.comp byName (.sel 2))
+    (.comp (.prim "eq") (.pair (.comp (.sel 1) (.sel 1)) (.comp (.sel 2) (.sel 2))))
+    (.comp (.prim "eq") (.pair (.comp (.sel 2) (.sel 1)) (.comp (.sel 2) (.sel 2))))
+  .comp (.alpha (.sel 1)) (.comp (.filter (.comp (.prim "null")
+      (.comp (.filter (.comp (.prim "not") pass)) (.prim "distl"))))
+    (.comp (.prim "distr") (.pair pops tests)))
+
+/-- validate: each violation of a constraint the store holds at rest, beside the constraint's name, as a write it
+refuses lists them: the violations over the store's facts that hold over none (newLF), every fact type touched, each
+violation once. -/
+def validateF (A : App) : Form :=
+  .comp (.alpha (.pair (.sel 1) (.comp (.prim "dedup") (.sel 2)))) (.comp (namedF A.ns) (.comp (newLF A.S)
+    (.comp (listF [.prim "id", .const (.q []), .prim "id"]) (.comp (factsF A.names) dbF))))
+
+/-- verify: T where the store holds no violation (validateF) and is the model of its entered facts (modelF), no fact
+of either missing from the other. -/
+def verifyF (A : App) : Form :=
+  -- over the call: ⟨the store's facts, the model of its entered facts⟩
+  let both : Form := .comp (.pair (.prim "id") (.comp (modelF A) (enteredF A))) (.comp (factsF A.names) dbF)
+  .comp (.prim "and") (.pair (.comp (.prim "null") (validateF A))
+    (.comp (.prim "and") (.pair (.comp (.prim "null") (.comp diffF both))
+      (.comp (.prim "null") (.comp diffF (.comp (.pair (.sel 2) (.sel 1)) both))))))
+
+/-- rmap: each table of the store's map with its columns and its key's columns: an object type's table with a column
+for each fact type it absorbs, and each fact type's own table with a column for each role. -/
+def rmapF (A : App) : Form :=
+  .const (.q (A.tabs.map fun (n, cs, ks) => .q [.a n, .q (cs.map .a), .q (ks.map .a)]))
+
+/-- nav: the navigation map the store's map generates, each pattern with its table and what it answers: an object
+type's table its collection and each of its items, and each fact type's own table one pattern for each prefix of its
+roles, each fixed in turn (AREST.tex thm:hateoas). -/
+def navF (A : App) : Form :=
+  let row (p t k : String) : Obj := .q [.a p, .a t, .a k]
+  .const (.q (A.tabs.flatMap fun (n, cs, ks) =>
+    if cs.head? == some n && ks == [n] then [row s!"/{n}" n "collection", row s!"/{n}/\{{n}}" n "item"]
+    else (List.range (cs.length + 1)).map fun i =>
+      row ("/" ++ n ++ String.join ((cs.take i).map fun c => s!"/\{{c}}")) n
+        (if i == 0 then "collection" else if i == cs.length then "fact" else "prefix")))
+
+/-- derive: the facts the store's model derives over its entered facts: the filings of each instance, the Status each
+stands in and what the rules derive (modelF), each a fact type with one value for each of its roles. -/
+def deriveF (A : App) : Form :=
+  .comp (.comp diffF (.pair (modelF A) (.prim "id"))) (.comp (enteredF A) (.comp (factsF A.names) dbF))
+
+/-- schema: each table of the store's map with its columns, its key's columns and its rows. -/
+def schemaF (A : App) : Form :=
+  listF (A.tabs.map fun (n, cs, ks) => listF [.const (.a n), .const (.q (cs.map .a)), .const (.q (ks.map .a)),
+    .comp (.prim "sqlite:query") (listF [dbF, .const (.a s!"SELECT * FROM {Sql.quote n}"), .const (.q [])])])
+
+/-- propose: each fact type's descriptor, by name in order: its name, its players, the roles of each uniqueness
+constraint over it, the roles each object of a player must play there, each role counted from 1, and its rows: the
+store's cells keyed by name (theta:keyed), each fact type's found by its key. -/
+def proposeF (A : App) : Form :=
+  let num (i : Nat) : Obj := .a (toString (i + 1))
+  let rows (k : String) : Form :=
+    if A.names.contains k then
+      .comp (.cond (.comp (.prim "null") (.prim "id")) (.const (.q [])) (.comp (.sel 2) (.sel 1)))
+        (.comp (.prim "theta:at_key") (.pair (.const (.a k)) (.prim "id")))
+    else .const (.q [])
+  .comp (listF ((A.fts.toArray.qsort (fun a b => decide (a.1 < b.1))).toList.map fun (k, ps) =>
+    let ucs := (A.S.ucs.filter (·.1 == k)).map fun u => Obj.q (u.2.map num)
+    let mand := ((A.S.mcs.filter (·.2.1 == k)).map (·.2.2)).eraseDups
+    listF [.const (.a k), .const (.q (ps.map .a)), .const (.q ucs), .const (.q (mand.map num)), rows k]))
+    (.comp (.prim "theta:keyed") (.pair (.const (.n 1)) (cellsF A.names)))
+
+/-- tutor [name]: the verbalization pattern of that name, each fact type of its family, form, example and note with
+its row; a name that is no pattern's answers each pattern's name. -/
+def tutorF (A : App) : Form :=
+  let ks := ["VerbalizationPatternIsInPatternFamily", "VerbalizationPatternHasPatternForm",
+    "VerbalizationPatternHasPatternExample", "VerbalizationPatternHasPatternNote"].filter A.names.contains
+  -- over ⟨⟨fact type, rows⟩, name⟩: the fact type with its rows whose first column is the name
+  let mine : Form := .pair (.comp (.sel 1) (.sel 1)) (.comp (.alpha (.sel 1))
+    (.comp (.filter (.comp (.prim "eq") (.pair (.comp (.sel 1) (.sel 1)) (.sel 2))))
+      (.comp (.prim "distr") (.pair (.comp (.sel 2) (.sel 1)) (.sel 2)))))
+  let found : Form := .comp (.filter (.comp (.prim "not") (.comp (.prim "null") (.sel 2))))
+    (.comp (.alpha mine) (.comp (.prim "distr") (.pair (cellsF ks) (argF 1))))
+  let all : Form := .comp (.prim "dedup") (.comp (.alpha (.sel 1)) (.comp (.prim "concat") (.comp (.alpha (.sel 2))
+    (cellsF (ks.filter (· == "VerbalizationPatternHasPatternForm"))))))
+  .comp (.cond (.comp (.prim "null") (.sel 1)) (.sel 2) (.sel 1)) (.pair found all)
+
 /-- The verbs the core serves, each with its form over ⟨database, caller, arguments⟩. -/
 def verbs (A : App) : List (String × Form) :=
   [("query", queryF), ("assert", assertF A), ("create", createF A), ("cells", cellsF A.names),
     ("get", getF A.names), ("retract", retractF A), ("replace", replaceF A), ("orient", orientF A {}),
-    ("actions", actionsF A {}), ("facts", factsVerbF A)]
+    ("actions", actionsF A {}), ("facts", factsVerbF A), ("ask", askF A.names), ("validate", validateF A),
+    ("verify", verifyF A), ("schema", schemaF A), ("rmap", rmapF A), ("nav", navF A), ("derive", deriveF A),
+    ("propose", proposeF A), ("tutor", tutorF A)]
 
 /-- A database to the tools a host lists: the rows of Function has Description whose Function is one of the verbs
 served. -/
