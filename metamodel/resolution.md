@@ -708,7 +708,8 @@ Function 'sqlite:scratch' yields Type Expression 'rows'.
      parameters, guard>, the last two optional, the parameters bound and
      never spliced and # bound as NULL -- in order between one begin and one
      commit, in the store at the path or in a database with no file
-     (:memory:): exec answers the rows it changed, rows the rows it reads,
+     (:memory:): exec answers the rows it changed, put runs as exec does
+     with each parameter bound as its text, # among them, rows the rows it reads,
      fix runs again until it changes nothing, and a refuse step that answers
      a row rolls the whole program back and answers <refused, its step, its
      rows>. A deny step answers its rows and the program runs on; a row any

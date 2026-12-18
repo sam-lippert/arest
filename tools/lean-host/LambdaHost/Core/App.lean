@@ -22,6 +22,7 @@ import LambdaHost.Core.BuildCost
 import LambdaHost.AlgebraLambda
 import LambdaHost.Core.Exact
 import LambdaHost.Core.Share
+import LambdaHost.Core.Sql
 import LambdaHost.Boundary
 import LambdaHost.Deployed
 import LambdaHost.Instances
@@ -1517,6 +1518,26 @@ def RmapExtension : Prop :=
     ∀ (y x : Nat) (cCreate : Nat → Nat) (cPlace cRow kE kF : Nat),
       RmapCost.runtime y x cCreate cPlace cRow kE kF = y * x + 3 * cCreate 2 + 2 * cPlace + (2 * kE + 5 * kF) * cRow)
 
+/-- The store as SQLite holds it (Core.Sql). Under a grouping that groups only unaries and binaries, as Halpin's
+default does, each fact of a declared fact type puts a value in a cell of an object type's table, at the row its key
+names and its fact type's column, or a row of its fact type's own table, and each fact type's statements read, put and
+drop facts as those cells and rows. Read back from the puts of a population, a fact type's rows are the population's;
+putting a write's facts, each in turn, over the store of a population whose puts and theirs are apart, as they are where
+the population and those facts validate under a grouping that keeps the rules, leaves the store of both; and dropping
+facts leaves the store of the population's other facts. -/
+def RmapStore : Prop :=
+  (∀ (objs : List Verbalization.Obj) k ns j, halpinGrouping objs k ns = some j → ns.length ≤ 2) ∧
+  (∀ (objs : List Verbalization.Obj) (g : Grouping), (∀ k ns j, g k ns = some j → ns.length ≤ 2) →
+    ∀ M : List Fact, (∀ f ∈ M, (Sql.putOf objs g f).isSome) →
+      ∀ k row, row ∈ Sql.readOf objs g k (Sql.storeOf objs g M) ↔ (k, row) ∈ M) ∧
+  (∀ (objs : List Verbalization.Obj) (g : Grouping) (M A : List Fact), Sql.Apart (Sql.storeOf objs g (M ++ A)) →
+    ∀ x, x ∈ (Sql.storeOf objs g A).foldl Sql.apply (Sql.storeOf objs g M) ↔ x ∈ Sql.storeOf objs g (M ++ A)) ∧
+  (∀ (objs : List Verbalization.Obj) (g : Grouping), (∀ k ns j, g k ns = some j → ns.length ≤ 2) →
+    ∀ (M R : List Fact) x, x ∈ (Sql.storeOf objs g R).foldl Sql.dropP (Sql.storeOf objs g M) ↔
+      x ∈ Sql.storeOf objs g (M.filter fun f => !decide (f ∈ R))) ∧
+  ∀ (objs : List Verbalization.Obj) (g : Grouping), Admissible objs g → ∀ M : List Fact,
+    validSpec (schemaOf objs) M = true → Sql.Apart (Sql.storeOf objs g M)
+
 /-- RMAP: each entity its own cell, the row of facts depending on its key, and the app's functional fact types, the
 map's foreign keys, rank its entity types. Halpin's relational mapping procedure, which the metamodel runs as the
 machine Rmap, absorbs each subtype identified through its supertype into its top supertype, maps each fact type whose
@@ -1528,8 +1549,9 @@ a separate table has one column outside its key at most (RmapKeys). Each fact ty
 entity to at most one value over every population the app commits, and the references the map's columns make rank the
 entity types the readings declare (Corollary 3). A schema change is installed in storage by creating the tables the old
 map lacks and adding the columns its tables lack, which installs exactly an extension whose map keeps each of the old
-map's tables with its columns (RmapExtension). -/
-def MappedByRMAP : Prop := RmapCells ∧ ViewHierarchy ∧ RmapKeys ∧ RmapExtension
+map's tables with its columns (RmapExtension). The store's statements put, read and drop each fact as its cell or row,
+and a population is read back whole from what they put (RmapStore). -/
+def MappedByRMAP : Prop := RmapCells ∧ ViewHierarchy ∧ RmapKeys ∧ RmapExtension ∧ RmapStore
 
 /-! ### AST: the app runs as an applicative state transition system -/
 
@@ -2904,7 +2926,12 @@ theorem rmapExtension : RmapExtension :=
     fun _ _ _ h hc => RmapCost.relOps_held h hc, fun cC cP old new => RmapCost.ops_cost cC cP old new,
     RmapCost.scenario_ops, RmapCost.b_independent.1, RmapCost.b_independent.2, RmapCost.runtime_eq⟩
 
-theorem mappedByRMAP : MappedByRMAP := ⟨rmapCells, viewHierarchy, rmapKeys, rmapExtension⟩
+theorem rmapStore : RmapStore :=
+  ⟨fun objs k ns j h => Sql.halpin_le_two objs k ns j h, fun _ _ hg _ hM k row => Sql.read_store hg hM k row,
+    fun _ _ M A h x => Sql.put_store M A h x, fun _ _ hg M R x => Sql.drop_store hg M R x,
+    fun _ _ hg _ hv => Sql.apart_of_valid hg hv⟩
+
+theorem mappedByRMAP : MappedByRMAP := ⟨rmapCells, viewHierarchy, rmapKeys, rmapExtension, rmapStore⟩
 
 /-! ### AST: the app runs as an applicative state transition system -/
 

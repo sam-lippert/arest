@@ -409,9 +409,11 @@ public final class Registrations {
             long began = Arest.PROFILE ? System.nanoTime() : 0;
             try {
                 if (!guard.isEmpty() && query(c, guard, new Object[0], true).length == 0) { answers.add(new Object[0]); continue; }
-                if ("exec".equals(kind)) {
+                if ("exec".equals(kind) || "put".equals(kind)) {
                     long was = changes(c);
-                    if (ps.length > 0) { try (PreparedStatement st = c.prepareStatement(statement)) { bind(st, ps, true); st.executeUpdate(); } }
+                    if (ps.length > 0) {
+                        try (PreparedStatement st = c.prepareStatement(statement)) { bind(st, ps, "exec".equals(kind)); st.executeUpdate(); }
+                    }
                     else { try (Statement st = c.createStatement()) { st.executeUpdate(statement); } }
                     answers.add(Long.valueOf(changes(c) - was));
                 } else if ("rows".equals(kind)) {

@@ -100,6 +100,7 @@ import LambdaHost.Core.Judge
 import LambdaHost.Core.Csdp
 import LambdaHost.Core.Exact
 import LambdaHost.Core.Share
+import LambdaHost.Core.Sql
 open Verbalization
 
 instance : Hashable Verbalization.BReading := ⟨fun r => hash (r.head, r.mids, r.tail)⟩
@@ -1140,6 +1141,53 @@ def main (args : List String) : IO UInt32 := do
     IO.println s!"places: {places.length}, of which {places.length - P.length} lack a position a mandatory reads"
     stamp "places" P.length
     IO.FS.writeFile (path ++ ".places") ("".intercalate (P.map fun p => s!"{p.1}\t{p.2}\n"))
+    -- the store's statements (Core.Sql): the create statement of each of the map's tables, one a line, and each fact
+    -- type's read, put and drop statements in a table keyed by its name, which the store's forms look it up in
+    -- an own table is named by its fact type, or by its reading where an objectification names its fact type as the
+    -- object type's table is named
+    let objNames : Std.HashSet String := (Core.Sql.objEnts top g fts).foldl (fun h e => h.insert e.1) {}
+    let pascal : Std.HashMap String String := Id.run do
+      let mut m : Std.HashMap String String := {}
+      let mut seen : Std.HashSet Verbalization.BReading := {}
+      let mut i := 0
+      for r in ds do
+        if !seen.contains r then
+          seen := seen.insert r
+          m := m.insert (Core.nameIn nm r i) (Core.pascalOf r)
+        i := i + 1
+      return m
+    let own : String → String := fun k => if objNames.contains k then pascal.getD k k else k
+    let ddl := Core.Sql.ddlIn top own g sch.ucs fts
+    -- the facts the readings say, each read into the fact type its reading names
+    -- named as the schema names them: over every declaration, an objectified fact type by its objectifying noun
+    let asAll := Core.altsOf objs.toList
+    let saidRead := saidFacts.filterMap (Core.instanceOfIn nm asAll)
+    IO.println s!"facts said, read: {saidRead.length}"
+    let ftNames : Std.HashSet String := fts.foldl (fun h x => h.insert x.1) {}
+    let unplanned := (saidRead.map (·.1)).eraseDups.filter fun k => !ftNames.contains k
+    if !unplanned.isEmpty then
+      IO.println s!"facts said of fact types with no statements: {unplanned.length}, of them {unplanned.take 8}"
+    IO.FS.writeFile (path ++ ".ddl") ("".intercalate (ddl.map (· ++ ";\n")))
+    let planRows := Core.Sql.planRowsIn top own g fts
+    let ix := (Core.keyedP (.q [.n 1, .q planRows])).getD (.q [])
+    IO.println (s!"store: {ddl.length} tables, {planRows.length} fact types with statements, names apart: " ++
+      s!"{Core.Sql.apartIn top own g fts}")
+    stamp "the store's statements" planRows.length
+    if !Core.Sql.apartIn top own g fts then
+      let es := Core.Sql.objEnts top g fts
+      let owns := Core.Sql.ownFts g fts
+      let ons := owns.map fun x => own x.1
+      for n in ons.eraseDups do
+        if (ons.filter (· == n)).length > 1 then IO.println s!"APART\town table named twice\t{n}"
+      let names := fts.map (·.1)
+      for n in names.eraseDups do
+        if (names.filter (· == n)).length > 1 then IO.println s!"APART\tfact type named twice\t{n}"
+      for x in owns do
+        if (es.map (·.1)).contains (own x.1) then IO.println s!"APART\town table named as an object type's\t{x.1}"
+        let cs := (List.range x.2.length).map (Core.Sql.ownCol x.2)
+        if cs.eraseDups.length != cs.length then IO.println s!"APART\tcolumns named twice\t{x.1}\t{cs}"
+      for e in es do
+        if e.1 == e.2 then IO.println s!"APART\tcolumn named as its table's key\t{e.1}"
     -- the local create's test input: one fact of the first rule's first said leg that fits a place, over an empty
     -- store; and one of a fact type with no place, refused over an empty store and over one that holds it
     let leg? := (sch.rules.flatMap (·.legs)).find? fun l => !l.neg && P.contains (l.ft, l.args.length)
@@ -1165,7 +1213,16 @@ def main (args : List String) : IO UInt32 := do
         ("app:close", fun _ => Core.closeStrataV (Core.strata sch.rules)),
         ("app:reads", fun _ => (Core.tblReadsF rdT).toV),
         ("app:judge", fun _ => Core.placedJV P sch),
-        ("app:model", fun _ => Core.closeStrataAV (Core.strataA sch))]
+        ("app:model", fun _ => Core.closeStrataAV (Core.strataA sch)),
+        ("app:read_sql", fun _ => (Core.Sql.readSqlF ix).toV),
+        ("app:put_steps", fun _ => (Core.Sql.putStepsF ix).toV),
+        ("app:drop_steps", fun _ => (Core.Sql.dropStepsF ix).toV),
+        ("app:read", fun _ => (Core.Sql.readF ix).toV),
+        ("app:load", fun _ => (Core.Sql.loadF ix).toV),
+        ("app:create_db", fun _ => (Core.Sql.createF ix).toV),
+        ("app:init_db", fun _ => (Core.Sql.initF ddl).toV),
+        ("app:init", fun _ => (Core.Form.comp (.prim "app:init_db")
+          (.pair (.prim "id") (.comp (.prim "app:model") (.const (Core.popObj saidRead))))).toV)]
     -- each form built in turn, its values counted where CENSUS_TIME asks
     let mut apps : List (String × V) := []
     for (name, f) in mk do
