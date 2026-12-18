@@ -17,6 +17,7 @@ import LambdaHost.Core.Storage
 import LambdaHost.Core.Ground
 import LambdaHost.Steps
 import LambdaHost.Core.MuCost
+import LambdaHost.Core.PrimCost
 import LambdaHost.Core.BuildCost
 import LambdaHost.AlgebraLambda
 import LambdaHost.Core.Exact
@@ -1928,22 +1929,24 @@ def VerdictCost (S : CSchema) : Prop :=
         (3 + 12 * u.2.length) * (ofType (keep u.1 u.2 P) u.1).length ^ 2)
 
 /-- Beside the paper's results: what building the app's model from its facts takes in steps of the mu. Over a table
-that holds lambda/base's definitions the core's primitives name (BaseDefs), where the mu takes at most ps steps for each
-primitive the core names but dedup (PrimSteps), the mu builds the model of every population whose aggregates answer on
-it (answersSpec), stratum by stratum, in at most strataCost steps (Core.BuildCost: closeStrataAV_steps): for each
+that holds lambda/base's definitions the core's primitives name (BaseDefs), the mu takes one step for each primitive it
+runs itself, theta:member 25 and 6 for each member it scans, and theta:flatten 20 and one for each sequence; where it
+takes at most pk steps for the keyed lookups and the definitions the core leaves to it (KeyedSteps), it builds the model
+of every population whose aggregates answer on it (answersSpec), stratum by stratum, in at most strataCost steps with
+those (Core.PrimCost: primSteps_core; Core.BuildCost: closeStrataAV_steps): for each
 stratum its aggregates' count, and for each of the rounds its closing takes, which the candidates bound
 (DerivationFinite), the round's test and the counts under the mu's charges (muK) of the forms the round applies, at the
 population it applies them to, with the steps keeping its derived facts once takes. Each count bounds the mu's steps for
 its form (ProgramsAlgebra: bridge_steps), so the build's time on a host is its time per step times this sum, with each
 primitive's own time. -/
 def BuildCost (reg : Reg) (S : CSchema) : Prop :=
-  ∀ (defs : Defs) (ps : String → Obj → Nat), BaseDefs defs → PrimSteps defs reg ps →
+  ∀ (defs : Defs) (pk : String → Obj → Nat), BaseDefs defs → KeyedSteps defs reg pk →
     ∀ P : List Fact, answersSpec S P = true →
       ∃ K, Steps.Steps defs reg (closeStrataAV (strataA S)) (popObj P).toV (popObj (modelSpec S P)).toV K ∧
-        K ≤ strataCost ps (strataA S) P
+        K ≤ strataCost (psCore pk) (strataA S) P
 
 theorem buildCost (reg : Reg) {S : CSchema} (hS : WF S) : BuildCost reg S :=
-  fun _ _ hd hps P hA => closeStrataAV_steps hd hps (strataA S) P
+  fun _ _ hd hk P hA => closeStrataAV_steps hd (primSteps_core hd hk) (strataA S) P
     (fun _ hp a ha => (hS.2 a ((mem_strataA hp).2 a ha)).1) hA
 
 /-- Beside the paper's results: a uniqueness constraint over its fact type's relation, as the store holds each fact

@@ -1,5 +1,5 @@
 import LambdaHost.Core.Close
-import LambdaHost.Core.MuCost
+import LambdaHost.Core.PrimCost
 /-
 WHAT BUILDING AN APP'S MODEL TAKES IN STEPS OF THE MU. The model is the population closed stratum by stratum, each
 stratum's aggregates and then its rules by lambda's WHILE (Core.Close: closeStrataAV). Its forms are counted by the
@@ -9,7 +9,8 @@ at most keepCost steps (keepV_steps), grows a population by them in at most addC
 in at most roundCost (roundV_steps) and the rounds k closing takes in at most roundsCost (roundsV_steps), so closes a
 population in at most closeCost (closeV_steps), and builds the model of every population whose aggregates answer in at
 most strataCost (closeStrataAV_steps): the count of each form the build applies, at the population it applies it to,
-summed over the strata and their rounds, with the loops' own steps.
+summed over the strata and their rounds, with the loops' own steps. Core.PrimCost states ps for lambda/base's
+definitions.
 -/
 namespace Core
 open Mu Algebra
@@ -80,20 +81,6 @@ variable {defs : Defs} {reg : Reg} {ps : String → Obj → Nat}
 theorem steps_form (hd : BaseDefs defs) (hps : PrimSteps defs reg ps) {f : Form} (hu : f.usesDedup = false)
     {x v : Obj} (h : evF f x = some v) : ∃ k, Steps.Steps defs reg f.toV x.toV v.toV k ∧ k ≤ kc ps f x :=
   bridge_steps hd hps f hu x v _ (evK_kc ps h)
-
-/-- COMP of three: their steps, last first, and one. -/
-theorem steps_comp3 (hc : defs["COMP"]? = none) {f g h x y w z : V} {a b c : Nat}
-    (hh : Steps.Steps defs reg h x y a) (hg : Steps.Steps defs reg g y w b) (hf : Steps.Steps defs reg f w z c) :
-    Steps.Steps defs reg (form "COMP" [f, g, h]) x z (1 + a + b + c) := by
-  obtain ⟨n₁, h₁⟩ := hh.mono
-  obtain ⟨n₂, h₂⟩ := hg.mono
-  obtain ⟨n₃, h₃⟩ := hf.mono
-  refine ⟨max n₁ (max n₂ n₃) + 1, ?_⟩
-  rw [Steps.run_comp defs reg hc]
-  simp only [Steps.compR, Option.bind_some, h₁ (max n₁ (max n₂ n₃)) (by omega),
-    h₂ (max n₁ (max n₂ n₃)) (by omega), h₃ (max n₁ (max n₂ n₃)) (by omega), Option.map_some]
-  congr 2
-  omega
 
 variable (hd : BaseDefs defs) (hps : PrimSteps defs reg ps)
 include hd hps

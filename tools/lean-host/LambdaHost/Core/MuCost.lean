@@ -340,18 +340,35 @@ theorem steps_insert_mk (hi : defs["INSERT"]? = none) {f : V} {l : List V} {acc 
   obtain ⟨n, hn⟩ := h.runs
   exact ⟨n + 1, by rw [run_insert_concat hi, hn n (Nat.le_refl _)]; rfl⟩
 
-/-- A primitive of the mu's own takes one step wherever it answers. -/
-theorem steps_native {name : String} (h : defs[name]? = none) (ha : name ≠ "apply") {x v : V}
-    (hs : (Mu.prim name x).isSome = true) (hD : Den defs reg (.s name) x = some v) :
-    Steps.Steps defs reg (.s name) x v 1 := by
-  obtain ⟨r, hr⟩ := Option.isSome_iff_exists.mp hs
-  rw [Den_prim defs reg h ha, primOr, hr] at hD
-  cases r with
-  | error e => exact nomatch hD
-  | ok w =>
-    change some w = some v at hD
-    cases hD
-    exact Steps.steps_prim h ha hr
+/-- An atom no definition names runs in one step to what Mu.prim or its registration answers. -/
+theorem run_atom {n : Nat} {name : String} (h : defs[name]? = none) (ha : name ≠ "apply") (x : V) :
+    Steps.runO defs reg (n + 1) (.s name) x = (primOr reg name x).toOption.map (·, 1) := by
+  cases hp : Mu.prim name x with
+  | some r => simp only [Steps.run_prim defs reg h ha hp, primOr, hp]
+  | none =>
+    simp only [Steps.runO, Steps.run, Steps.evC]
+    rw [ev.eq_3]
+    split
+    · rename_i hb
+      rw [h] at hb
+      exact nomatch hb
+    · have hne : (name == "apply") = false := by simpa using ha
+      show ((if (name == "apply") = true then _ else _ : Steps.CM V) 1).toOption = _
+      rw [hne]
+      show ((match Mu.prim name x with | some r => (MonadExcept.ofExcept r : Steps.CM V) | none => _) 1).toOption = _
+      rw [primOr, hp]
+      cases hr : reg name with
+      | none => simp only [Steps.regC, hr, Option.map_none]; rfl
+      | some g =>
+        simp only [Steps.regC, hr, Option.map_some]
+        show ((MonadExcept.ofExcept (g x) : Steps.CM V) 1).toOption = _
+        rw [Steps.ofExcept_CM]
+        cases g x <;> rfl
+
+/-- An atom no definition names takes one step wherever it answers, Mu.prim's and a registration's alike. -/
+theorem steps_atom {name : String} (h : defs[name]? = none) (ha : name ≠ "apply") {x v : V}
+    (hD : Den defs reg (.s name) x = some v) : Steps.Steps defs reg (.s name) x v 1 :=
+  ⟨0 + 1, by rw [run_atom h ha, ← Den_prim defs reg h ha, hD]; rfl⟩
 
 theorem steps_sel1 (a b : V) : Steps.Steps defs reg (.n 1) (.q #[a, b]) a 1 :=
   Steps.steps_sel 1 0 rfl [a, b] (by simp)
@@ -402,7 +419,7 @@ theorem steps_append_phi (xs : List V) :
 theorem stepsF_cat : ∀ ls : List (List V),
     StepsF defs reg (.s "cat") (ls.map fun l => V.q l.toArray) (.q #[]) (.q ls.flatten.toArray) ls.length
   | [] => StepsF.nil
-  | l :: ls => StepsF.cons (stepsF_cat ls) (steps_native hd.cat (by decide) rfl (Den_cat hd l ls.flatten))
+  | l :: ls => StepsF.cons (stepsF_cat ls) (steps_atom hd.cat (by decide) (Den_cat hd l ls.flatten))
 
 /-- theta:flatten over n sequences takes 20 + n steps: its definition, COMP, theta:append_phi's 17, and INSERT cat's
 1 + n. -/
@@ -453,7 +470,7 @@ theorem steps_iterTest (n i : Nat) (xv : V) :
   have hc : Steps.Steps defs reg (form "CONS" [form "CONST" [.n n], .n 1]) (.q #[.n i, xv]) (.q #[.n n, .n i]) 14 :=
     steps_cons2 hd.base (Steps.steps_const hd.base _ _) (steps_sel1 _ _)
   have hg : Steps.Steps defs reg (.s "gt") (.q #[.n n, .n i]) (tv (decide (i < n))).toV 1 :=
-    steps_native hd.gt (by decide) rfl (Den_gt_n hd n i)
+    steps_atom hd.gt (by decide) (Den_gt_n hd n i)
   exact (Steps.steps_comp2 hd.base.comp).mpr ⟨_, _, _, hc, hg, rfl⟩
 
 /-- The counted loop's body at ⟨i, x⟩ takes 26 steps and the form's: CONS of the next count and the form applied. -/
@@ -463,7 +480,7 @@ theorem steps_iterStep (fv : V) (i : Nat) (hi : i + 1 < 2 ^ 63) (x u : Obj) {kf 
   have hc1 : Steps.Steps defs reg (form "CONS" [.n 1, form "CONST" [.n 1]]) (.q #[.n i, x.toV]) (.q #[.n i, .n 1]) 14 :=
     steps_cons2 hd.base (steps_sel1 _ _) (Steps.steps_const hd.base _ _)
   have hp : Steps.Steps defs reg (.s "+") (.q #[.n i, .n 1]) (Obj.n (i + 1)).toV 1 :=
-    steps_native hd.plus (by decide) rfl (Den_plus_n hd i 1 hi)
+    steps_atom hd.plus (by decide) (Den_plus_n hd i 1 hi)
   have h1 : Steps.Steps defs reg (form "COMP" [.s "+", form "CONS" [.n 1, form "CONST" [.n 1]]]) (.q #[.n i, x.toV])
       (Obj.n (i + 1)).toV 16 := (Steps.steps_comp2 hd.base.comp).mpr ⟨_, _, _, hc1, hp, rfl⟩
   have h2 : Steps.Steps defs reg (form "COMP" [fv, .n 2]) (.q #[.n i, x.toV]) u.toV (2 + kf) :=
