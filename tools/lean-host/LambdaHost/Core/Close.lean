@@ -298,15 +298,32 @@ theorem derive_slices (P : List Fact) (r : Join.JRule) :
 /-- Over the population: the facts of one fact type. -/
 def typeF (ft : String) : Form := .filter (.comp (.prim "eq") (.pair (.sel 1) (.const (.a ft))))
 
-/-- Over the population: the facts of each of the fact types, in order. -/
-def slicesF (Ts : List String) : Form := listF (Ts.map typeF)
+/-- Over a fact: its fact type and itself, what theta:keyed keys the population by. -/
+def ftEntF : Form := .pair (.sel 1) (.prim "id")
+
+/-- Over the population: whether it holds fewer facts than theta:keyed numbers. -/
+def fitsPopF : Form := Compare.gtF (.const (.n (2 ^ 62))) (.prim "length")
+
+/-- Over the population keyed by fact type: the facts of one fact type, found by halving (theta:at_key), in their
+order. -/
+def typeKF (ft : String) : Form :=
+  .comp (.alpha (.sel 2)) (.comp (.prim "theta:at_key") (.pair (.const (.a ft)) (.prim "id")))
+
+/-- Over the population: the facts of each of the fact types, in order. The population is keyed once by fact type
+(theta:keyed), and each type's facts are found in it by halving (typeKF), rather than the population scanned once for
+each type; past what theta:keyed numbers, each type's facts are filtered from it (typeF). -/
+def slicesF (Ts : List String) : Form :=
+  .cond fitsPopF
+    (.comp (listF (Ts.map typeKF)) (.comp (.prim "theta:keyed") (.pair (.const (.n 1)) (.alpha ftEntF))))
+    (listF (Ts.map typeF))
 
 /-- Over the facts of each of the fact types Ts: those of the fact types a rule reads, each type's once. -/
 def subPopF (Ts : List String) (r : Join.JRule) : Form :=
   .comp (.prim "concat") (listF ((uniqS (legTypes r)).map fun t => .sel (Ts.idxOf t + 1)))
 
 /-- What the rules derive over a population: every rule's join, each over the facts of the fact types it reads
-(subPopF), which the population is scanned for once for all the rules (slicesF), not once for each leg. -/
+(subPopF), which the population is keyed for once by fact type for all the rules (slicesF), not scanned once for
+each leg. -/
 def derivedF (R : List Join.JRule) : Form :=
   .comp (catF (R.map fun r => .comp (JoinForm.compileJR r) (subPopF (allTypes R) r))) (slicesF (allTypes R))
 
@@ -346,9 +363,12 @@ def touchF (r : Join.JRule) : Form :=
   .comp (.prim "not") (.comp (.prim "null") (.comp (.filter (legReadF r)) (.sel 2)))
 
 /-- What the rules derive over the grown population, each rule asked only where the round added a fact of a fact type
-it reads. -/
+it reads, and each over the facts of the fact types it reads (subPopF), which the grown population is keyed for once by
+fact type (slicesF) for all the rules the round asks, not scanned once for each leg. -/
 def derivedQF (R : List Join.JRule) : Form :=
-  catF (R.map fun r => .cond (touchF r) (.comp (JoinForm.compileJR r) (.sel 1)) (.const (.q [])))
+  .comp (catF (R.map fun r => .cond (touchF r)
+      (.comp (JoinForm.compileJR r) (.comp (subPopF (allTypes R) r) (.sel 1))) (.const (.q []))))
+    (.pair (.comp (slicesF (allTypes R)) (.sel 1)) (.sel 2))
 
 /-- The derived facts the grown population lacks, as the rules asked derive them: each paired with the grown
 population, kept where it is no member of it, and taken back out of the pair. -/
@@ -377,12 +397,52 @@ theorem typeF_correct (P : List Fact) (ft : String) : evF (typeF ft) (popObj P) 
       fun f : Fact => f.1 == ft := by funext f; rw [Function.comp_apply, hv, holds_tv]
   rw [hc]; rfl
 
+/-- A fact as its fact type and itself, as theta:keyed is given it. -/
+def ftEnt (f : Fact) : Obj := .q [.a f.1, f.obj]
+
+theorem evF_ftEntF (f : Fact) : evF ftEntF f.obj = some (ftEnt f) := by
+  simp only [ftEntF, ftEnt, evF_pair, evF_prim, prim_id, Fact.obj, evF_sel, Nat.sub_self, List.getElem?_cons_zero,
+    Option.bind_some]
+
+/-- The keyed facts a fact type finds are its facts, in their order. -/
+theorem ftEnt_filter (P : List Fact) (t : String) :
+    (P.map ftEnt).filter (fun e => Obj.beq (Keyed.headO e) (.a t)) = (sliceOf P t).map ftEnt := by
+  rw [List.filter_map, sliceOf]
+  congr 1
+
+/-- Over the population keyed by fact type, where theta:at_key finds the facts whose fact type it is given, the facts
+of one fact type. -/
+theorem evF_typeKF (P : List Fact) (ix : Obj)
+    (hk : ∀ k, atKeyP (.q [k, ix]) = some (.q ((P.map ftEnt).filter fun e => Obj.beq (Keyed.headO e) k)))
+    (t : String) : evF (typeKF t) ix = some (popObj (sliceOf P t)) := by
+  simp only [typeKF, evF_comp, evF_pair, evF_const, evF_prim, prim_id, Option.bind_some, JoinForm.prim_atKey, hk,
+    ftEnt_filter, evF_alpha]
+  rw [JoinForm.mapM_map', mapM_some (evF (.sel 2) ∘ ftEnt) Fact.obj _ (fun f _ => rfl)]
+  rfl
+
 theorem slicesF_correct (P : List Fact) (Ts : List String) :
     evF (slicesF Ts) (popObj P) = some (.q (Ts.map fun t => popObj (sliceOf P t))) := by
-  rw [slicesF, evF_listF, List.mapM_map]
-  rw [show (fun f => evF f (popObj P)) ∘ typeF = fun t => evF (typeF t) (popObj P) from rfl,
-    mapM_some _ (fun t => popObj (sliceOf P t)) Ts (fun t ht => typeF_correct P t)]
-  rfl
+  have hlen : ∀ xs : List Obj, prim "length" (.q xs) = some (.n xs.length) := fun _ => rfl
+  have hfit : evF fitsPopF (popObj P) = some (tv (decide (P.length < 2 ^ 62))) := by
+    simp [fitsPopF, Compare.gtF, evF_comp, evF_pair, evF_const, evF_prim, popObj, hlen, prim_gt_n]
+  rw [slicesF, Compare.evF_cond_tv hfit]
+  by_cases hn : P.length < 2 ^ 62
+  · simp only [decide_eq_true hn, ↓reduceIte]
+    obtain ⟨ix, hix, hk⟩ := Keyed.keyed_find (P.map ftEnt)
+      (fun e he => by obtain ⟨f, _, rfl⟩ := List.mem_map.mp he; exact ⟨_, _, rfl⟩) (by simpa using hn)
+    have hent : evF (.alpha ftEntF) (popObj P) = some (.q (P.map ftEnt)) := by
+      rw [popObj, evF_alpha, JoinForm.mapM_map', mapM_some (evF ftEntF ∘ Fact.obj) ftEnt P (fun f _ => evF_ftEntF f)]
+      rfl
+    simp only [evF_comp, evF_pair, evF_const, Option.bind_some, hent, evF_prim, Agg.prim_keyedP, hix]
+    rw [evF_listF, List.mapM_map,
+      show (fun f => evF f ix) ∘ typeKF = fun t => evF (typeKF t) ix from rfl,
+      mapM_some _ (fun t => popObj (sliceOf P t)) Ts (fun t _ => evF_typeKF P ix (fun k => (hk k).1) t)]
+    rfl
+  · simp only [decide_eq_false hn, Bool.false_eq_true, ↓reduceIte]
+    rw [evF_listF, List.mapM_map,
+      show (fun f => evF f (popObj P)) ∘ typeF = fun t => evF (typeF t) (popObj P) from rfl,
+      mapM_some _ (fun t => popObj (sliceOf P t)) Ts (fun t ht => typeF_correct P t)]
+    rfl
 
 theorem sel_idxOf {α : Type} (Ts : List String) (g : String → α) {t : String} (ht : t ∈ Ts) :
     (Ts.map g)[Ts.idxOf t]? = some (g t) := by
@@ -457,9 +517,9 @@ theorem legReadF_correct (r : Join.JRule) (d : Fact) :
   rw [evF_prim, prim_member, any_beq_emb Obj.a (fun a b => beq_atoms_eq a b) d.1 (legTypes r)]
   simp [List.contains_iff_mem]
 
-theorem touchF_correct (r : Join.JRule) (s ds : List Fact) :
-    evF (touchF r) (.q [popObj s, popObj ds]) = some (tv (touches r ds)) := by
-  rw [touchF, evF_comp, evF_comp, evF_comp, show evF (.sel 2) (.q [popObj s, popObj ds]) = some (popObj ds) from rfl,
+theorem touchF_correct (r : Join.JRule) (X : Obj) (ds : List Fact) :
+    evF (touchF r) (.q [X, popObj ds]) = some (tv (touches r ds)) := by
+  rw [touchF, evF_comp, evF_comp, evF_comp, show evF (.sel 2) (.q [X, popObj ds]) = some (popObj ds) from rfl,
     Option.bind_some, show popObj ds = Obj.q (ds.map Fact.obj) from rfl,
     evF_filter _ _ (by intro y hy; obtain ⟨d, _, rfl⟩ := List.mem_map.mp hy; simp [legReadF_correct])]
   simp only [Option.bind_some]
@@ -472,24 +532,34 @@ theorem touchF_correct (r : Join.JRule) (s ds : List Fact) :
 theorem derivedQF_correct (R : List Join.JRule) (s ds : List Fact) :
     evF (derivedQF R) (.q [popObj s, popObj ds]) =
       some (popObj (R.flatMap fun r => if touches r ds then Join.derive s r else [])) := by
-  have hc := cat_obj (.q [popObj s, popObj ds])
-    (R.map fun r => (Form.cond (touchF r) (.comp (JoinForm.compileJR r) (.sel 1)) (.const (.q [])),
-      (if touches r ds then Join.derive s r else []).map Fact.obj))
+  have hT : ∀ r ∈ R, ∀ t ∈ legTypes r, t ∈ allTypes R := fun r hr t ht =>
+    mem_uniqS.mpr (List.mem_flatMap.mpr ⟨r, hr, ht⟩)
+  have hp : evF (.pair (.comp (slicesF (allTypes R)) (.sel 1)) (.sel 2)) (.q [popObj s, popObj ds]) =
+      some (.q [.q ((allTypes R).map fun t => popObj (sliceOf s t)), popObj ds]) := by
+    rw [evF_pair, evF_comp, show evF (.sel 1) (.q [popObj s, popObj ds]) = some (popObj s) from rfl, Option.bind_some,
+      slicesF_correct]
+    rfl
+  have hc := cat_obj (.q [.q ((allTypes R).map fun t => popObj (sliceOf s t)), popObj ds])
+    (R.map fun r => (Form.cond (touchF r) (.comp (JoinForm.compileJR r) (.comp (subPopF (allTypes R) r) (.sel 1)))
+      (.const (.q [])), (if touches r ds then Join.derive s r else []).map Fact.obj))
     (by
       intro fv hfv
-      obtain ⟨r, _, rfl⟩ := List.mem_map.mp hfv
+      obtain ⟨r, hr, rfl⟩ := List.mem_map.mp hfv
       cases ht : touches r ds
       · rw [evF_cond_F _ _ _ _ (by rw [touchF_correct, ht]; rfl), evF_const]
         simp
-      · rw [evF_cond_T _ _ _ _ (by rw [touchF_correct, ht]; rfl), evF_comp,
-          show evF (.sel 1) (.q [popObj s, popObj ds]) = some (popObj s) from rfl, Option.bind_some,
-          JoinForm.compileJR_correct s r]
+      · rw [evF_cond_T _ _ _ _ (by rw [touchF_correct, ht]; rfl), evF_comp, evF_comp,
+          show evF (.sel 1) (.q [.q ((allTypes R).map fun t => popObj (sliceOf s t)), popObj ds]) =
+            some (.q ((allTypes R).map fun t => popObj (sliceOf s t))) from rfl, Option.bind_some,
+          subPopF_correct s (allTypes R) r (hT r hr), Option.bind_some, JoinForm.compileJR_correct, derive_slices]
         simp)
   rw [List.map_map] at hc
-  rw [derivedQF]
-  have hfst : (Prod.fst ∘ fun r : Join.JRule => (Form.cond (touchF r) (.comp (JoinForm.compileJR r) (.sel 1))
-      (.const (.q [])), (if touches r ds then Join.derive s r else []).map Fact.obj)) =
-      fun r => Form.cond (touchF r) (.comp (JoinForm.compileJR r) (.sel 1)) (.const (.q [])) := rfl
+  rw [derivedQF, evF_comp, hp, Option.bind_some]
+  have hfst : (Prod.fst ∘ fun r : Join.JRule => (Form.cond (touchF r)
+      (.comp (JoinForm.compileJR r) (.comp (subPopF (allTypes R) r) (.sel 1))) (.const (.q [])),
+      (if touches r ds then Join.derive s r else []).map Fact.obj)) =
+      fun r => Form.cond (touchF r) (.comp (JoinForm.compileJR r) (.comp (subPopF (allTypes R) r) (.sel 1)))
+        (.const (.q [])) := rfl
   rw [hfst] at hc
   rw [hc]
   simp [popObj, List.flatMap_map, List.map_flatMap]
@@ -556,10 +626,16 @@ theorem withFreshF_correct (R : List Join.JRule) (s : List Fact) :
   rfl
 
 theorem derivedF_noDedup (R : List Join.JRule) : (derivedF R).usesDedup = false := by
-  have hs : (slicesF (allTypes R)).usesDedup = false := JoinForm.listF_noDedup _ (by
+  have hk : (listF ((allTypes R).map typeKF)).usesDedup = false := JoinForm.listF_noDedup _ (by
     intro f hf
     obtain ⟨t, _, rfl⟩ := List.mem_map.mp hf
     rfl)
+  have hl : (listF ((allTypes R).map typeF)).usesDedup = false := JoinForm.listF_noDedup _ (by
+    intro f hf
+    obtain ⟨t, _, rfl⟩ := List.mem_map.mp hf
+    rfl)
+  have hs : (slicesF (allTypes R)).usesDedup = false := by
+    simp [slicesF, fitsPopF, ftEntF, Compare.gtF, Form.usesDedup, hk, hl]
   have hc : (catF (R.map fun r => Form.comp (JoinForm.compileJR r) (subPopF (allTypes R) r))).usesDedup = false :=
     catF_noDedup _ (by
       intro f hf
@@ -585,10 +661,30 @@ theorem touchF_noDedup (r : Join.JRule) : (touchF r).usesDedup = false := by
   simp [touchF, legReadF, Form.usesDedup]
 
 theorem freshQF_noDedup (R : List Join.JRule) : (Form.pair (.sel 1) (freshQF R)).usesDedup = false := by
-  have : (derivedQF R).usesDedup = false := catF_noDedup _ (by
+  have hk : (listF ((allTypes R).map typeKF)).usesDedup = false := JoinForm.listF_noDedup _ (by
     intro f hf
-    obtain ⟨r, _, rfl⟩ := List.mem_map.mp hf
-    simp [Form.usesDedup, touchF_noDedup, JoinForm.compileJR_noDedup])
+    obtain ⟨t, _, rfl⟩ := List.mem_map.mp hf
+    rfl)
+  have hl : (listF ((allTypes R).map typeF)).usesDedup = false := JoinForm.listF_noDedup _ (by
+    intro f hf
+    obtain ⟨t, _, rfl⟩ := List.mem_map.mp hf
+    rfl)
+  have hs : (slicesF (allTypes R)).usesDedup = false := by
+    simp [slicesF, fitsPopF, ftEntF, Compare.gtF, Form.usesDedup, hk, hl]
+  have hc : (catF (R.map fun r => Form.cond (touchF r)
+      (.comp (JoinForm.compileJR r) (.comp (subPopF (allTypes R) r) (.sel 1))) (.const (.q [])))).usesDedup = false :=
+    catF_noDedup _ (by
+      intro f hf
+      obtain ⟨r, _, rfl⟩ := List.mem_map.mp hf
+      have hp : (subPopF (allTypes R) r).usesDedup = false := by
+        rw [subPopF, Form.usesDedup, JoinForm.listF_noDedup _ (by
+          intro g hg
+          obtain ⟨t, _, rfl⟩ := List.mem_map.mp hg
+          rfl)]
+        rfl
+      simp [Form.usesDedup, touchF_noDedup, JoinForm.compileJR_noDedup, hp])
+  have : (derivedQF R).usesDedup = false := by
+    simp [derivedQF, Form.usesDedup, hc, hs]
   simp [freshQF, Form.usesDedup, this]
 
 /-- Closing's rounds: lambda's WHILE over whether a derived fact is pending (pendingF) and the round (roundV). -/
@@ -2036,8 +2132,9 @@ theorem fold_noDedup (a : Agg.ARule) : a.fold.usesDedup = false := by
 
 /-- An aggregate applies no dedup: its rows are kept once by member, and its folds are the mu's own. -/
 theorem aggF_noDedup (a : Agg.ARule) : (Agg.aggF a).usesDedup = false := by
-  simp [Agg.aggF, Agg.factF, Agg.aRowsF, Agg.distF, Agg.keepF, Agg.valsF, Form.usesDedup, JoinForm.compileJR_noDedup,
-    aggKeyF_noDedup, placeF_noDedup, fold_noDedup]
+  simp [Agg.aggF, Agg.factF, Agg.factKF, Agg.aRowsF, Agg.distF, Agg.keepF, Agg.valsF, Agg.valsKF, Agg.keyedRowsF,
+    Agg.keyRowF, Agg.fitsF, Compare.gtF, Form.usesDedup, JoinForm.compileJR_noDedup, aggKeyF_noDedup, placeF_noDedup,
+    fold_noDedup]
 
 theorem aggStepF_noDedup (A : List Agg.ARule) : (aggStepF A).usesDedup = false := by
   simp only [aggStepF, Form.usesDedup, Bool.or_eq_false_iff]

@@ -15,9 +15,11 @@ text derives no fact (ARule.fact?).
 
 The aggregate's form (aggF) computes the groups with Backus's forms over the rule's own form (compileJR): the rows
 each once, by an insert that keeps a row an accumulated list lacks (distF, which is what theta:dedup answers, dedupL,
-without its size bound); the keys each once, likewise; each key paired with every row (distr), each group's rows
-those whose key it is (distl, a filter), its values the value column, folded. aggF_correct: where the fold answers a
-text on every group (ARule.answers), the form answers exactly the facts the aggregate derives.
+without its size bound); the keys each once, likewise; the rows keyed once by their key (theta:keyed), and each
+key's group the rows it finds among them by halving (theta:at_key), in their order; its values the value column,
+folded. Past the rows theta:keyed numbers (2^62), each key is paired with every row instead (distr) and its group is
+the rows whose key it is (distl, a filter). aggF_correct: where the fold answers a text on every group
+(ARule.answers), the form answers exactly the facts the aggregate derives, either way.
 -/
 
 namespace Core.Agg
@@ -116,10 +118,32 @@ def placeF (a : ARule) : Form :=
 def factF (a : ARule) : Form :=
   .comp (.comp (.prim "apndl") (.pair (.const (.a a.head)) (placeF a))) (.pair (.sel 1) (.comp a.fold (valsF a.nkey)))
 
-/-- The aggregate as one form over a population: its rows, its keys each paired with them, each group's fact. -/
+/-- A row as its key and itself: what theta:keyed keys the rows by. -/
+def keyRowF (n : Nat) : Form := .pair (keyF n) (.prim "id")
+
+/-- From <keys, rows>, each key with the rows keyed by their key: each row as its key and itself, sorted once by the
+key's text (theta:keyed). -/
+def keyedRowsF (n : Nat) : Form :=
+  .comp (.prim "distr")
+    (.pair (.sel 1) (.comp (.prim "theta:keyed") (.pair (.const (.n 1)) (.comp (.alpha (keyRowF n)) (.sel 2)))))
+
+/-- From <key, the keyed rows>, the group's values: the value column of each row its key finds by halving
+(theta:at_key), the rows in their order. -/
+def valsKF (n : Nat) : Form := .comp (.alpha (.comp (.sel (n + 1)) (.sel 2))) (.prim "theta:at_key")
+
+/-- From <key, the keyed rows>, the group's fact. -/
+def factKF (a : ARule) : Form :=
+  .comp (.comp (.prim "apndl") (.pair (.const (.a a.head)) (placeF a))) (.pair (.sel 1) (.comp a.fold (valsKF a.nkey)))
+
+/-- On <keys, rows>, whether the rows are fewer than theta:keyed numbers. -/
+def fitsF : Form := Compare.gtF (.const (.n (2 ^ 62))) (.comp (.prim "length") (.sel 2))
+
+/-- The aggregate as one form over a population: its rows each once, and their keys each once; then each group's
+fact, its values found by its key among the rows keyed once by their key, a lookup by halving for each group
+(keyedRowsF, valsKF), or, for 2^62 rows or more, among every row (factF), each group asking each row. -/
 def aggF (a : ARule) : Form :=
-  .comp (.alpha (factF a))
-    (.comp (.prim "distr") (.comp (.pair (.comp distF (.alpha (keyF a.nkey))) (.prim "id")) (aRowsF a)))
+  .comp (.cond fitsF (.comp (.alpha (factKF a)) (keyedRowsF a.nkey)) (.comp (.alpha (factF a)) (.prim "distr")))
+    (.comp (.pair (.comp distF (.alpha (keyF a.nkey))) (.prim "id")) (aRowsF a))
 
 /-! ### The forms answer what the aggregate derives -/
 
@@ -323,6 +347,103 @@ theorem alpha_facts (a : ARule) (P : List Fact) (hw : a.WF) (ha : a.answers P = 
       simp [List.mapM_cons, evF_factF a P hw k hk f hf, ih (fun k' hk' => hK k' (by simp [hk'])), hf]
   exact key _ (fun _ h => h)
 
+/-- A row as its key and itself, as theta:keyed is given it. -/
+def keyRow (n : Nat) (r : List String) : Obj := .q [row (r.take n), row r]
+
+theorem evF_keyRowF (n : Nat) (r : List String) (h : n ≤ r.length) :
+    evF (keyRowF n) (row r) = some (keyRow n r) := by
+  rw [keyRowF, evF_pair, evF_keyF n r h, Option.bind_some, evF_prim, prim_id]
+  rfl
+
+/-- The keyed rows a key finds are the rows whose key it is, in their order. -/
+theorem keyRow_filter (n : Nat) (L : List (List String)) (k : List String) :
+    (L.map (keyRow n)).filter (fun e => Obj.beq (Keyed.headO e) (row k)) =
+      (L.filter fun r => decide (k = r.take n)).map (keyRow n) := by
+  rw [List.filter_map]
+  congr 1
+  apply List.filter_congr
+  intro r _
+  simp only [Function.comp_apply, keyRow, Keyed.headO, beq_row]
+  exact decide_eq_decide.mpr eq_comm
+
+/-- From <key, the keyed rows>, where theta:at_key finds the rows whose key it is, the group's values, as valsF
+answers them from every row. -/
+theorem evF_valsKF (a : ARule) (P : List Fact) (hw : a.WF) (k : List String) (ix : Obj)
+    (hix : atKeyP (.q [row k, ix]) =
+      some (.q (((a.rows P).map (keyRow a.nkey)).filter fun e => Obj.beq (Keyed.headO e) (row k)))) :
+    evF (valsKF a.nkey) (.q [row k, ix]) = some (.q ((a.vals P k).map .a)) := by
+  have hl : ∀ r ∈ a.rows P, a.nkey < r.length := fun r hr => by rw [rows_len hr]; exact hw
+  rw [valsKF, evF_comp, evF_prim, prim_atKey, hix, keyRow_filter, Option.bind_some, evF_alpha, mapM_map',
+    mapM_some _ (fun r => Obj.a (r.getD a.nkey "")) _ (by
+      intro r hr
+      have hr' := (List.mem_filter.mp hr).1
+      simp only [Function.comp_apply, keyRow, evF_comp, evF_sel, Nat.add_one_sub_one, List.getElem?_cons_succ,
+        List.getElem?_cons_zero, Option.bind_some]
+      exact sel_some r a.nkey (hl r hr'))]
+  simp only [Option.map_some, ARule.vals]
+  rw [filterMap_get a.nkey _ (fun r hr => hl r (List.mem_filter.mp hr).1), List.map_map]
+  rfl
+
+theorem evF_factKF (a : ARule) (P : List Fact) (hw : a.WF) (k : List String) (hk : k ∈ a.keys P) (ix : Obj)
+    (hix : atKeyP (.q [row k, ix]) =
+      some (.q (((a.rows P).map (keyRow a.nkey)).filter fun e => Obj.beq (Keyed.headO e) (row k))))
+    (f : Fact) (hf : a.fact? P k = some f) : evF (factKF a) (.q [row k, ix]) = some f.obj := by
+  unfold ARule.fact? at hf
+  split at hf
+  · rename_i s hs
+    simp only [Option.some.injEq] at hf
+    subst hf
+    rw [factKF, evF_comp, evF_pair, evF_sel]
+    simp only [Nat.add_one_sub_one, List.getElem?_cons_zero, Option.bind_some]
+    rw [evF_comp, evF_valsKF a P hw k ix hix, Option.bind_some, hs, Option.bind_some, Option.bind_some, evF_comp,
+      evF_pair, evF_const, Option.bind_some, evF_placeF a k (keys_len hw hk) s, Option.bind_some, Option.bind_some,
+      evF_prim]
+    simp [row, prim, Fact.obj]
+  · cases hf
+
+theorem prim_keyedP (x : Obj) : prim "theta:keyed" x = keyedP x := by cases x <;> simp [prim]
+
+/-- From <keys, rows>, fewer than theta:keyed numbers: the rows keyed once, and each key's fact from the rows it finds
+among them. -/
+theorem keyed_facts (a : ARule) (P : List Fact) (hw : a.WF) (ha : a.answers P = true)
+    (hn : (a.rows P).length < 2 ^ 62) :
+    evF (.comp (.alpha (factKF a)) (keyedRowsF a.nkey)) (.q [.q ((a.keys P).map row), .q ((a.rows P).map row)]) =
+      some (.q ((a.derive P).map Fact.obj)) := by
+  have hl : ∀ r ∈ a.rows P, a.nkey ≤ r.length := fun r hr => by
+    rw [rows_len hr]; exact Nat.le_of_lt hw
+  obtain ⟨ix, hix, hk⟩ := Keyed.keyed_find ((a.rows P).map (keyRow a.nkey))
+    (fun e he => by obtain ⟨r, _, rfl⟩ := List.mem_map.mp he; exact ⟨_, _, rfl⟩) (by simpa using hn)
+  have hent : evF (.alpha (keyRowF a.nkey)) (.q ((a.rows P).map row)) =
+      some (.q ((a.rows P).map (keyRow a.nkey))) := by
+    rw [evF_alpha, mapM_map', mapM_some _ (keyRow a.nkey) _ (fun r hr => by
+      simp only [Function.comp_apply]; exact evF_keyRowF a.nkey r (hl r hr))]
+    rfl
+  have hrows : evF (keyedRowsF a.nkey) (.q [.q ((a.keys P).map row), .q ((a.rows P).map row)]) =
+      some (.q ((a.keys P).map fun k => .q [row k, ix])) := by
+    rw [keyedRowsF, evF_comp, evF_pair, evF_sel]
+    simp only [Nat.add_one_sub_one, List.getElem?_cons_zero, Option.bind_some]
+    rw [evF_comp, evF_pair, evF_const, Option.bind_some, evF_comp, evF_sel]
+    simp only [Nat.add_one_sub_one, List.getElem?_cons_succ, List.getElem?_cons_zero, Option.bind_some]
+    rw [hent, Option.bind_some, Option.bind_some, evF_prim, prim_keyedP, hix]
+    simp only [Option.bind_some]
+    rw [evF_prim, prim_distr, List.map_map]
+    rfl
+  unfold ARule.answers at ha
+  rw [List.all_eq_true] at ha
+  have key : ∀ K : List (List String), (∀ k ∈ K, k ∈ a.keys P) →
+      (K.map fun k => Obj.q [row k, ix]).mapM (evF (factKF a)) = some ((K.filterMap (a.fact? P)).map Fact.obj) := by
+    intro K
+    induction K with
+    | nil => intro _; rfl
+    | cons k K ih =>
+      intro hK
+      have hk' := hK k (by simp)
+      obtain ⟨f, hf⟩ := Option.isSome_iff_exists.mp (ha k hk')
+      simp [List.mapM_cons, evF_factKF a P hw k hk' ix (hk (row k)).1 f hf,
+        ih (fun k' hk'' => hK k' (by simp [hk''])), hf]
+  rw [evF_comp, hrows, Option.bind_some, evF_alpha, key _ (fun _ h => h)]
+  rfl
+
 /-- The aggregate's form answers what it derives, wherever its fold answers a text on every group. -/
 theorem aggF_correct (a : ARule) (P : List Fact) (hw : a.WF) (ha : a.answers P = true) :
     evF (aggF a) (popObj P) = some (.q ((a.derive P).map Fact.obj)) := by
@@ -333,15 +454,26 @@ theorem aggF_correct (a : ARule) (P : List Fact) (hw : a.WF) (ha : a.answers P =
     rw [evF_alpha, List.mapM_map, mapM_some _ (fun r => row (r.take a.nkey)) _ (fun r hr => by
       simp only [Function.comp_apply]; exact evF_keyF a.nkey r (hl r hr))]
     simp [List.map_map, Function.comp_def]
-  rw [aggF, evF_comp, evF_comp, evF_comp, evF_aRowsF, Option.bind_some, evF_pair, evF_comp, hkeys, Option.bind_some,
-    evF_distF, Option.bind_some, evF_prim, prim_id, Option.bind_some, Option.bind_some, evF_prim, prim_distr,
-    Option.bind_some, evF_alpha]
-  have h := alpha_facts a P hw ha
-  unfold ARule.keys at h
-  rw [List.map_map]
-  simp only [Function.comp_def]
-  rw [h]
-  rfl
+  have hpair : evF (.comp (.pair (.comp distF (.alpha (keyF a.nkey))) (.prim "id")) (aRowsF a)) (popObj P) =
+      some (.q [.q ((a.keys P).map row), .q ((a.rows P).map row)]) := by
+    rw [evF_comp, evF_aRowsF, Option.bind_some, evF_pair, evF_comp, hkeys, Option.bind_some, evF_distF,
+      Option.bind_some, evF_prim, prim_id, Option.bind_some]
+    rfl
+  have hlen : ∀ xs : List Obj, prim "length" (.q xs) = some (.n xs.length) := fun _ => rfl
+  have hfit : evF fitsF (.q [.q ((a.keys P).map row), .q ((a.rows P).map row)]) =
+      some (tv (decide ((a.rows P).length < 2 ^ 62))) := by
+    simp [fitsF, Compare.gtF, evF_comp, evF_pair, evF_const, evF_prim, evF_sel, hlen, prim_gt_n]
+  rw [aggF, evF_comp, hpair, Option.bind_some, Compare.evF_cond_tv hfit]
+  by_cases hn : (a.rows P).length < 2 ^ 62
+  · simp only [decide_eq_true hn, ↓reduceIte]
+    exact keyed_facts a P hw ha hn
+  · simp only [decide_eq_false hn, Bool.false_eq_true, ↓reduceIte]
+    rw [evF_comp, evF_prim, prim_distr, Option.bind_some, evF_alpha]
+    have h := alpha_facts a P hw ha
+    rw [List.map_map]
+    simp only [Function.comp_def]
+    rw [h]
+    rfl
 
 /-- An aggregate derives by its join's rows alone. -/
 theorem derive_congr {a : ARule} {P Q : List Fact} (h : Join.derive P a.jr = Join.derive Q a.jr) :
