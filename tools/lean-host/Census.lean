@@ -101,6 +101,7 @@ import LambdaHost.Core.Csdp
 import LambdaHost.Core.Exact
 import LambdaHost.Core.Share
 import LambdaHost.Core.Sql
+import LambdaHost.Core.Ask
 open Verbalization
 
 instance : Hashable Verbalization.BReading := ⟨fun r => hash (r.head, r.mids, r.tail)⟩
@@ -1220,6 +1221,7 @@ def main (args : List String) : IO UInt32 := do
         ("app:read", fun _ => (Core.Sql.readF ix).toV),
         ("app:load", fun _ => (Core.Sql.loadF ix).toV),
         ("app:create_db", fun _ => (Core.Sql.createF ix).toV),
+        ("app:query", fun _ => (Core.Ask.queryF ix).toV),
         ("app:init_db", fun _ => (Core.Sql.initF ddl).toV),
         ("app:init", fun _ => (Core.Form.comp (.prim "app:init_db")
           (.pair (.prim "id") (.comp (.prim "app:model") (.const (Core.popObj saidRead))))).toV)]
