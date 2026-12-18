@@ -323,9 +323,12 @@ def subPopF (Ts : List String) (r : Join.JRule) : Form :=
 
 /-- What the rules derive over a population: every rule's join, each over the facts of the fact types it reads
 (subPopF), which the population is keyed for once by fact type for all the rules (slicesF), not scanned once for
-each leg. -/
-def derivedF (R : List Join.JRule) : Form :=
-  .comp (catF (R.map fun r => .comp (JoinForm.compileJR r) (subPopF (allTypes R) r))) (slicesF (allTypes R))
+each leg; Ts are the fact types the rules read, found once for all the rules. -/
+def derivedTF (Ts : List String) (R : List Join.JRule) : Form :=
+  .comp (catF (R.map fun r => .comp (JoinForm.compileJR r) (subPopF Ts r))) (slicesF Ts)
+
+/-- What the rules derive over a population (derivedTF), over the fact types they read (allTypes). -/
+def derivedF (R : List Join.JRule) : Form := derivedTF (allTypes R) R
 
 /-- Over ⟨xs, ys⟩: the members of xs that ys lacks, in their order, each paired with ys and kept where it is no
 member of it: a scan of ys for each. -/
@@ -367,10 +370,14 @@ def touchF (r : Join.JRule) : Form :=
 /-- What the rules derive over the grown population, each rule asked only where the round added a fact of a fact type
 it reads, and each over the facts of the fact types it reads (subPopF), which the grown population is keyed for once by
 fact type (slicesF) for all the rules the round asks, not scanned once for each leg. -/
-def derivedQF (R : List Join.JRule) : Form :=
+def derivedQTF (Ts : List String) (R : List Join.JRule) : Form :=
   .comp (catF (R.map fun r => .cond (touchF r)
-      (.comp (JoinForm.compileJR r) (.comp (subPopF (allTypes R) r) (.sel 1))) (.const (.q []))))
-    (.pair (.comp (slicesF (allTypes R)) (.sel 1)) (.sel 2))
+      (.comp (JoinForm.compileJR r) (.comp (subPopF Ts r) (.sel 1))) (.const (.q []))))
+    (.pair (.comp (slicesF Ts) (.sel 1)) (.sel 2))
+
+/-- What the rules asked derive over the grown population (derivedQTF), over the fact types they read (allTypes),
+found once for all the rules. -/
+def derivedQF (R : List Join.JRule) : Form := derivedQTF (allTypes R) R
 
 /-- The derived facts the grown population lacks, as the rules asked derive them (lacksF). -/
 def freshQF (R : List Join.JRule) : Form := .comp lacksF (.pair (derivedQF R) (.sel 1))
@@ -479,7 +486,7 @@ theorem derivedF_correct (R : List Join.JRule) (s : List Fact) :
   have hfst : (Prod.fst ∘ fun r : Join.JRule => (Form.comp (JoinForm.compileJR r) (subPopF (allTypes R) r),
       (Join.derive s r).map Fact.obj)) = fun r => Form.comp (JoinForm.compileJR r) (subPopF (allTypes R) r) := rfl
   rw [hfst] at hc
-  rw [derivedF, evF_comp, slicesF_correct, Option.bind_some, hc]
+  rw [derivedF, derivedTF, evF_comp, slicesF_correct, Option.bind_some, hc]
   simp [popObj, derivedSpec, List.map_flatMap, List.flatMap_map]
 
 section lacks
@@ -573,7 +580,7 @@ theorem derivedQF_correct (R : List Join.JRule) (s ds : List Fact) :
           subPopF_correct s (allTypes R) r (hT r hr), Option.bind_some, JoinForm.compileJR_correct, derive_slices]
         simp)
   rw [List.map_map] at hc
-  rw [derivedQF, evF_comp, hp, Option.bind_some]
+  rw [derivedQF, derivedQTF, evF_comp, hp, Option.bind_some]
   have hfst : (Prod.fst ∘ fun r : Join.JRule => (Form.cond (touchF r)
       (.comp (JoinForm.compileJR r) (.comp (subPopF (allTypes R) r) (.sel 1))) (.const (.q [])),
       (if touches r ds then Join.derive s r else []).map Fact.obj)) =
@@ -649,7 +656,7 @@ theorem derivedF_noDedup (R : List Join.JRule) : (derivedF R).usesDedup = false 
           rfl)]
         rfl
       simp [Form.usesDedup, JoinForm.compileJR_noDedup, hp])
-  simp [derivedF, Form.usesDedup, hs, hc]
+  simp [derivedF, derivedTF, Form.usesDedup, hs, hc]
 
 theorem lacksF_noDedup : lacksF.usesDedup = false := rfl
 
@@ -688,7 +695,7 @@ theorem freshQF_noDedup (R : List Join.JRule) : (Form.pair (.sel 1) (freshQF R))
         rfl
       simp [Form.usesDedup, touchF_noDedup, JoinForm.compileJR_noDedup, hp])
   have : (derivedQF R).usesDedup = false := by
-    simp [derivedQF, Form.usesDedup, hc, hs]
+    simp [derivedQF, derivedQTF, Form.usesDedup, hc, hs]
   simp [freshQF, Form.usesDedup, this, lacksF_noDedup]
 
 /-- Closing's rounds: lambda's WHILE over whether a derived fact is pending (pendingF) and the round (roundV). -/

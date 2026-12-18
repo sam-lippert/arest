@@ -787,6 +787,7 @@ def main (args : List String) : IO UInt32 := do
   objs := objs.map (bindClauses dsB)
   if timed then IO.eprintln s!"parse {(← IO.monoMsNow) - t0} ms"
   let sch := Core.schemaOfFast objs.toList
+  if timed then IO.eprintln s!"the schema read: {sch.rules.length} rules at {(← IO.monoMsNow) - t0} ms"
   let nOk := ok.fold (fun n _ v => n + v.1) 0
   let nBad := bad.fold (fun n _ v => n + v.1) 0
   IO.println s!"files {files.size}, sentences {sents.size}, nouns {vocab.length}"
@@ -1158,13 +1159,19 @@ def main (args : List String) : IO UInt32 := do
     -- the app's DEFs, each form they repeat of at least CENSUS_SHARE values (48 where it is unset) written once as a
     -- DEF of its own and called by name where it recurs (Core.Share): the forms counted over all of them, then each DEF
     -- written with its forms named; CENSUS_SHARE=0 writes each DEF whole
-    let apps : List (String × V) := [
-        ("app:create", Core.createWV sch),
-        ("app:create_local", Core.placedTV P sch),
-        ("app:close", Core.closeStrataV (Core.strata sch.rules)),
-        ("app:reads", (Core.tblReadsF rdT).toV),
-        ("app:judge", Core.placedJV P sch),
-        ("app:model", Core.closeStrataAV (Core.strataA sch))]
+    let mk : List (String × (Unit → V)) := [
+        ("app:create", fun _ => Core.createWV sch),
+        ("app:create_local", fun _ => Core.placedTV P sch),
+        ("app:close", fun _ => Core.closeStrataV (Core.strata sch.rules)),
+        ("app:reads", fun _ => (Core.tblReadsF rdT).toV),
+        ("app:judge", fun _ => Core.placedJV P sch),
+        ("app:model", fun _ => Core.closeStrataAV (Core.strataA sch))]
+    -- each form built in turn, its values counted where CENSUS_TIME asks
+    let mut apps : List (String × V) := []
+    for (name, f) in mk do
+      let v := f ()
+      if timed then stamp s!"{name} built" (Core.hashV v).2
+      apps := apps ++ [(name, v)]
     let th := match (← IO.getEnv "CENSUS_SHARE").bind String.toNat? with
       | some 0 => 1000000000000
       | some n => n
