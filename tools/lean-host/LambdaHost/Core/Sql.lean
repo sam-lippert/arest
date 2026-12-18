@@ -168,10 +168,12 @@ steps run in one transaction. The forms below apply them by name; what they answ
 they ask are this module's. -/
 
 /-- ⟨database, fact type names⟩ to the table the database holds of them: each name with the rows its read statement
-answers. -/
+answers, and a name with no statement, as a value constraint's values the judge holds itself, with none. -/
 def loadF (ix : Obj) : Form :=
-  .comp (.alpha (.pair (.sel 2) (.comp (.prim "sqlite:query")
-    (listF [.sel 1, .comp (.sel 2) (.comp (planF ix) (.sel 2)), .const (.q [])])))) (.prim "distl")
+  .comp (.alpha (.cond (.comp (.prim "theta:has_key") (.pair (.sel 2) (.const ix)))
+    (.pair (.sel 2) (.comp (.prim "sqlite:query")
+      (listF [.sel 1, .comp (.sel 2) (.comp (planF ix) (.sel 2)), .const (.q [])])))
+    (.pair (.sel 2) (.const (.q []))))) (.prim "distl")
 
 /-- ⟨database, fact type name⟩ to the rows the database holds of that fact type. -/
 def readF (ix : Obj) : Form :=

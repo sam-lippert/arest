@@ -119,9 +119,13 @@ deriving Inhabited
 def punct : List Char := [',', ';', ':', '{', '}']
 
 /-- A quoted literal's text and what follows it: it closes at a quote that ends a word (followed by a space, a
-punctuation mark, a period or nothing), so an apostrophe inside it stays. -/
+punctuation mark, a period or nothing), so an apostrophe inside it stays; two quotes inside it are one apostrophe
+(`'Maslow''s hierarchy'`). -/
 def litEnd (acc : List Char) : List Char → List Char × List Char
   | [] => (acc.reverse, [])
+  | '\'' :: '\'' :: d :: rest =>
+    if d.isWhitespace || punct.contains d || d == '.' || d == ')' then (('\'' :: acc).reverse, d :: rest)
+    else litEnd ('\'' :: acc) (d :: rest)
   | '\'' :: rest =>
     match rest with
     | [] => (acc.reverse, [])
@@ -666,8 +670,8 @@ def bindBare (ds : List Verbalization.BReading) (r : Verbalization.BReading) : V
 def bindAtom (ds : List Verbalization.BReading) (a : Verbalization.Atom) : Verbalization.Atom :=
   { a with r := bindBare ds a.r }
 
-/-- Each clause of a rule, a join subset, an aggregate, a prohibition, a For-each sentence, a disjunctive mandatory or
-a choice over the roles of fact types, its reading read by bindBare. -/
+/-- Each clause of a rule, a join subset, an aggregate, a prohibition, a For-each sentence, a disjunctive mandatory, a
+choice over the roles of fact types or facts said, its reading read by bindBare. -/
 def bindClauses (ds : List Verbalization.BReading) : Verbalization.Obj → Verbalization.Obj
   | .rule i c as => .rule i (bindBare ds c) (as.map fun p => (p.1, bindBare ds p.2))
   | .drule i c as => .drule i (bindAtom ds c) (as.map fun p => (p.1, bindAtom ds p.2))
@@ -678,7 +682,22 @@ def bindClauses (ds : List Verbalization.BReading) : Verbalization.Obj → Verba
   | .disj e x as => .disj e x (as.map (bindAtom ds))
   | .choiceOf h xs x as => .choiceOf h xs x (as.map (bindAtom ds))
   | .deontic d o => .deontic d (bindClauses ds o)
+  | .fact r vs => .fact (bindBare ds r) vs
   | o => o
+
+/-- Each choice of one member from each list, in order. -/
+def prodL {α : Type} : List (List α) → List (List α)
+  | [] => [[]]
+  | xs :: rest => xs.flatMap fun x => (prodL rest).map (x :: ·)
+
+/-- The Domain a sentence names where it says `Domain 'X' has Description '…'` or `Domain 'X' has Access '…'`. -/
+def domainOf (s : String) : Option String :=
+  if s.startsWith "Domain '" then
+    let rest := (s.drop 8).toString
+    let name := (rest.takeWhile (· != '\'')).toString
+    let after := (rest.drop (name.length + 1)).toString
+    if after.startsWith " has Description '" || after.startsWith " has Access '" then some name else none
+  else none
 
 end Census
 
@@ -687,10 +706,17 @@ def main (args : List String) : IO UInt32 := do
   let mut files : Array System.FilePath := #[]
   for a in args do files := files ++ (← mdFiles a)
   let mut sents : Array (String × String × List Tok) := #[]
+  -- each sentence's Domain: that of the first file it is said in, the Domain its first `Domain 'X' has Description` or
+  -- `has Access` sentence names
+  let mut fileDom : Std.HashMap String String := {}
   for f in files do
-    for s in sentences (← IO.FS.readFile f) do
+    let ss := sentences (← IO.FS.readFile f)
+    let d? := ss.findSome? domainOf
+    for s in ss do
       let (m, raw) := body (semiBase s)
       sents := sents.push (s, m, modalFirst (toks { ruled := saysIf raw } raw))
+      if let some d := d? then
+        if !fileDom.contains s then fileDom := fileDom.insert s d
   let vocab : List Words :=
     (sents.toList.flatMap fun (_, m, ts) => nouns ts ++ definedNouns m ts).filter (!·.isEmpty) |>.eraseDups
   let S := Verbalization.vocabulary vocab
@@ -1122,6 +1148,9 @@ def main (args : List String) : IO UInt32 := do
           s!"{(q.legs.filter (!·.neg)).length}+{(q.legs.filter (·.neg)).length}")
       IO.println (s!"UNFIXED\t{r.head}\t" ++ " | ".intercalate (denied.map fun l => s!"{l.ft} {shapeOf l.ft}"))
   if let some path ← IO.getEnv "CENSUS_EMIT" then
+    -- the Status an instance stands in is the walk's (Core.Serve.walk), not the rules the metamodel says it by
+    let cur := (Core.ftKeyIn nm ⟨Core.Join.instanceNoun, [(["is", "currently", "in"], [], ["Status"])], []⟩).getD ""
+    let sch := { sch with rules := sch.rules.filter (·.head != cur) }
     let stamp (what : String) (n : Nat) : IO Unit := do
       if timed then IO.eprintln s!"{what}: {n} at {(← IO.monoMsNow) - t0} ms"
     stamp "the report" 0
@@ -1163,8 +1192,107 @@ def main (args : List String) : IO UInt32 := do
     -- the facts the readings say, each read into the fact type its reading names
     -- named as the schema names them: over every declaration, an objectified fact type by its objectifying noun
     let asAll := Core.altsOf objs.toList
-    let saidRead := saidFacts.filterMap (Core.instanceOfIn nm asAll)
-    IO.println s!"facts said, read: {saidRead.length}"
+    -- the schema's own facts: each declared object type's Domain, the first its declarations are said in, and each
+    -- declared subtype pair
+    let declDom : List (Words × String) := Id.run do
+      let mut seen : Std.HashSet Words := {}
+      let mut out : Array (Words × String) := #[]
+      for (s, o) in said do
+        let ns : List Words := match o with
+          | .entityType n _ => [n]
+          | .valueType n => [n]
+          | .subtype a _ => [a]
+          | .exclusiveSubtypes subs _ => subs
+          | _ => []
+        for n in ns do
+          if !seen.contains n then
+            if let some d := fileDom.get? s then
+              seen := seen.insert n
+              out := out.push (n, d)
+      return out.toList
+    let belongsR : Verbalization.BReading := ⟨["Function"], [(["belongs", "to"], [], ["Domain"])], []⟩
+    let subR : Verbalization.BReading := ⟨["Object", "Type"], [(["is", "subtype", "of"], [], ["Object", "Type"])], []⟩
+    let reflect : List Verbalization.Obj :=
+      declDom.map (fun (n, d) => .fact belongsR [" ".intercalate n, d]) ++
+        (Core.subtypePairs objs.toList).eraseDups.map fun (a, b) => .fact subR [" ".intercalate a, " ".intercalate b]
+    let reflRead := reflect.filterMap (Core.instanceOfIn nm asAll)
+    IO.println s!"the schema's own facts: {reflect.length}, read: {reflRead.length}"
+    -- each role an entity type plays filed under that type and each of its supertypes (Core.Serve.Filing), where the
+    -- store holds the instance-of fact type
+    let valueTypes : List Words := objs.toList.filterMap fun o => match o with | .valueType n => some n | _ => none
+    let sps := Core.subtypePairs objs.toList
+    let ancestors : Words → List Words := fun n => Id.run do
+      let mut out : List Words := [n]
+      let mut frontier : List Words := [n]
+      for _ in [0:sps.length + 1] do
+        let next := (frontier.flatMap fun x => sps.filterMap fun p => if p.1 == x then some p.2 else none).eraseDups
+          |>.filter (!out.contains ·)
+        if next.isEmpty then break
+        out := out ++ next
+        frontier := next
+      return out
+    let fl : Core.Serve.Filing := match ik with
+      | some ikk =>
+        if P.contains (ikk, 2) then
+          fts.filterMap fun x =>
+            if x.1 == ikk || !P.any (·.1 == x.1) then none
+            else
+              let rs := (x.2.mapIdx fun i n => (i, n)).filterMap fun (i, n) =>
+                if valueTypes.contains n then none else some (i + 1, (ancestors n).map (" ".intercalate ·))
+              if rs.isEmpty then none else some (x.1, rs)
+        else []
+      | none => []
+    -- a fact said of a subtype in a reading a supertype's fact type declares is read into that fact type: a subtype's
+    -- instance plays its supertype's roles, being an instance of the supertype
+    let upRead : Verbalization.Obj → Option Core.Fact := fun o =>
+      (Core.instanceOfIn nm asAll o).orElse fun _ => match o with
+        | .fact r vs =>
+          (Census.prodL ((r.head :: r.mids.map (·.2.2)).map ancestors)).findSome? fun ns => match ns with
+            | h :: ms => Core.instanceOfIn nm asAll
+                (.fact { r with head := h, mids := (r.mids.zip ms).map fun (m, n) => (m.1, m.2.1, n) } vs)
+            | [] => none
+        | _ => none
+    let said0 := saidFacts.filterMap upRead ++ reflRead
+    -- each machine the facts said declare, as the walk takes it (Core.Serve.Machine): a Transition's trigger read as
+    -- the fact type whose reading its Event Type names, at the role the machine's object type or a supertype plays
+    let pairsOf (k : String) : List (String × String) := said0.filterMap fun f =>
+      if f.1 == k then match f.2 with | [a, b] => some (a, b) | _ => none else none
+    let firstOf (ps : List (String × String)) (a : String) : Option String := (ps.find? (·.1 == a)).map (·.2)
+    let trIn := pairsOf "TransitionIsDefinedInStateMachineDefinition"
+    let trFrom := pairsOf "TransitionIsFromStatus"
+    let trTo := pairsOf "TransitionIsToStatus"
+    let trTrig := pairsOf "TransitionIsTriggeredByEventType"
+    let initialIn := pairsOf "StatusIsInitialInStateMachineDefinition"
+    let trigOf (ty e : String) : Option (String × Nat) := do
+      let ws := (e.splitOn " ").filter (· != "")
+      let (_, k) ← nm.find? fun x => x.1.words == ws
+      let ns ← fts.lookup k
+      let tys := (ancestors ((ty.splitOn " ").filter (· != ""))).map (" ".intercalate ·)
+      let i ← ns.findIdx? fun n => tys.contains (" ".intercalate n)
+      return (k, i + 1)
+    let mut unread : Nat := 0
+    let mut ms : List Core.Serve.Machine := []
+    if cur != "" && ik.isSome then
+      for (smd, ty) in pairsOf "StateMachineDefinitionIsForObjectType" do
+        if let some start := (initialIn.find? (·.2 == smd)).map (·.1) then
+          let mut steps : List Core.Serve.Step := []
+          for (tr, _) in trIn.filter (·.2 == smd) do
+            match firstOf trFrom tr, firstOf trTo tr, (firstOf trTrig tr).bind (trigOf ty) with
+            | some src, some dst, some (k, pos) => steps := steps ++ [{ tr, src, dst, k, pos }]
+            | _, _, _ => unread := unread + 1
+          ms := ms ++ [{ ty, start, steps := Core.Serve.order steps }]
+    IO.println (s!"machines walked: {ms.length}, with {(ms.map (·.steps.length)).foldl (· + ·) 0} Transitions; " ++
+      s!"Transitions whose source, target or trigger is not read: {unread}")
+    let filed0 := said0 ++ Core.Serve.filed (ik.getD "") fl said0
+    let saidRead := Id.run do
+      let mut seen : Std.HashSet Core.Fact := {}
+      let mut out : Array Core.Fact := #[]
+      for f in filed0 ++ Core.Serve.walk (ik.getD "") cur ms filed0 do
+        if !seen.contains f then
+          seen := seen.insert f
+          out := out.push f
+      return out.toList
+    IO.println s!"facts said, read: {said0.length}; with their filings: {saidRead.length}; filed roles: {fl.length}"
     let ftNames : Std.HashSet String := fts.foldl (fun h x => h.insert x.1) {}
     let unplanned := (saidRead.map (·.1)).eraseDups.filter fun k => !ftNames.contains k
     if !unplanned.isEmpty then
@@ -1179,7 +1307,10 @@ def main (args : List String) : IO UInt32 := do
     let pl : Core.Serve.Plays := {
       tops := nouns.flatMap fun n => [(String.join n, String.join (top n)), (" ".intercalate n, String.join (top n))]
       roles := fts.flatMap fun x => x.2.mapIdx fun i n => (String.join (top n), x.1, i + 1) }
-    let served := Core.Serve.verbs sch P pl (Core.Serve.vnames sch) held
+    let A : Core.Serve.App :=
+      { S := sch, P := P, ns := Core.Serve.vnames sch, names := held, pl := pl, ik := ik.getD "", fl := fl, cur := cur,
+        ms := ms }
+    let served := Core.Serve.verbs A
     IO.println (s!"store: {ddl.length} tables, {planRows.length} fact types with statements, names apart: " ++
       s!"{Core.Sql.apartIn top own g fts}")
     stamp "the store's statements" planRows.length
@@ -1235,7 +1366,8 @@ def main (args : List String) : IO UInt32 := do
         ("app:tools", fun _ => (Core.Serve.toolsF (served.map (·.1))).toV),
         ("app:init_db", fun _ => (Core.Sql.initF ddl).toV),
         ("app:init", fun _ => (Core.Form.comp (.prim "app:init_db")
-          (.pair (.prim "id") (.comp (.prim "app:model") (.const (Core.popObj saidRead))))).toV)]
+          (.pair (.prim "id") (.comp (Core.Serve.fileF A.ik A.fl) (.comp (.prim "app:model")
+            (.const (Core.popObj saidRead)))))).toV)]
     let mk := mk0 ++ verbDefs
     -- each form built in turn, its values counted where CENSUS_TIME asks
     let mut apps : List (String × V) := []
