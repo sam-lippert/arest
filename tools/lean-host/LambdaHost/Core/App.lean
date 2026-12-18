@@ -17,6 +17,7 @@ import LambdaHost.Core.Storage
 import LambdaHost.Core.Ground
 import LambdaHost.Steps
 import LambdaHost.Core.MuCost
+import LambdaHost.Core.BuildCost
 import LambdaHost.AlgebraLambda
 import LambdaHost.Core.Exact
 import LambdaHost.Core.Share
@@ -1926,6 +1927,25 @@ def VerdictCost (S : CSchema) : Prop :=
       2 * (if u.2 = [] then 1 else 6) * (ofType P u.1).length + (ofType (keep u.1 u.2 P) u.1).length +
         (3 + 12 * u.2.length) * (ofType (keep u.1 u.2 P) u.1).length ^ 2)
 
+/-- Beside the paper's results: what building the app's model from its facts takes in steps of the mu. Over a table
+that holds lambda/base's definitions the core's primitives name (BaseDefs), where the mu takes at most ps steps for each
+primitive the core names but dedup (PrimSteps), the mu builds the model of every population whose aggregates answer on
+it (answersSpec), stratum by stratum, in at most strataCost steps (Core.BuildCost: closeStrataAV_steps): for each
+stratum its aggregates' count, and for each of the rounds its closing takes, which the candidates bound
+(DerivationFinite), the round's test and the counts under the mu's charges (muK) of the forms the round applies, at the
+population it applies them to, with the steps keeping its derived facts once takes. Each count bounds the mu's steps for
+its form (ProgramsAlgebra: bridge_steps), so the build's time on a host is its time per step times this sum, with each
+primitive's own time. -/
+def BuildCost (reg : Reg) (S : CSchema) : Prop :=
+  ∀ (defs : Defs) (ps : String → Obj → Nat), BaseDefs defs → PrimSteps defs reg ps →
+    ∀ P : List Fact, answersSpec S P = true →
+      ∃ K, Steps.Steps defs reg (closeStrataAV (strataA S)) (popObj P).toV (popObj (modelSpec S P)).toV K ∧
+        K ≤ strataCost ps (strataA S) P
+
+theorem buildCost (reg : Reg) {S : CSchema} (hS : WF S) : BuildCost reg S :=
+  fun _ _ hd hps P hA => closeStrataAV_steps hd hps (strataA S) P
+    (fun _ hp a ha => (hS.2 a ((mem_strataA hp).2 a ha)).1) hA
+
 /-- Beside the paper's results: a uniqueness constraint over its fact type's relation, as the store holds each fact
 type, Codd's relation and RMAP's table. Over the relation of a population's facts of its fact type, each holding every
 position it spans and fewer than 2^63 - 1 of them, lambda's mu answers whether the constraint holds of them
@@ -2480,8 +2500,8 @@ def RunByAST (reg : Reg) : Prop :=
   (∀ (Q : List Fact) (S : CSchema), readC? Q = some S →
     DerivationFinite S ∧ StateTransfer reg S ∧ RepresentationDerived reg S ∧ PolicyRepresentable reg S ∧
       SubscriptionRepresented reg S ∧ TenantIsolated reg S ∧ HostBoundary S ∧ CreateRuns reg S ∧ VerdictCost S ∧
-        RelationChecks reg S ∧ LocalWrite reg S ∧ JudgedWrite reg S ∧ DeltaWrite reg S ∧ DeltaExact reg S ∧
-          IncrementalInstall S ∧ StratifiedInstall S ∧ ASTSystem reg S) ∧
+        BuildCost reg S ∧ RelationChecks reg S ∧ LocalWrite reg S ∧ JudgedWrite reg S ∧ DeltaWrite reg S ∧
+          DeltaExact reg S ∧ IncrementalInstall S ∧ StratifiedInstall S ∧ ASTSystem reg S) ∧
   SingleTransition ∧ DeonticWarns reg ∧ SystemRules reg ∧ ProgramsAlgebra reg ∧ OpenWorldRead ∧ QueriesKnown ∧
     CompiledAsProved ∧ DeployedNeedsNoMetamodel ∧ InstancesPlayed
 
@@ -3103,7 +3123,8 @@ theorem runByAST (reg : Reg) : RunByAST reg :=
     ⟨derivationFinite_of_facts Q S hQ, stateTransfer_of_facts reg Q S hQ, representationDerived reg S,
       policyRepresentable reg S, subscriptionRepresented_of_facts reg Q S hQ,
       tenantIsolated_of_facts reg Q S hQ, hostBoundary_of_facts Q S hQ, createRuns_of_facts reg Q S hQ,
-      verdictCost_of_schema S, relationChecks reg S, localWrite reg S (readC?_sound hQ).2.2,
+      verdictCost_of_schema S, buildCost reg (readC?_sound hQ).2.2, relationChecks reg S,
+      localWrite reg S (readC?_sound hQ).2.2,
       judgedWrite reg S (readC?_sound hQ).2.2, deltaWrite reg S (readC?_sound hQ).2.2 (readC?_joins hQ).1,
       deltaExact reg S (readC?_sound hQ).2.2 (readC?_joins hQ).1 ((stratB_iff _).mp (readC?_strat hQ)),
       incrementalInstall S, stratifiedInstall (derivationFinite_of_facts Q S hQ).1,
