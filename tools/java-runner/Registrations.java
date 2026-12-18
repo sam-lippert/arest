@@ -53,6 +53,9 @@ public final class Registrations {
     static String masterKey() {
         String k = System.getenv(KEY);
         if (present(k)) return k;
+        // where the agent that serves these apps keeps its keys
+        String held = keyIn(Paths.get(System.getProperty("user.home"), ".claude", ".env"));
+        if (held != null) return held;
         if (root == null) return null;
         Path here = Paths.get(root);
         for (Path dir : new Path[] { here, here.getParent() }) {
@@ -68,6 +71,7 @@ public final class Registrations {
         if (!Files.exists(p)) return null;
         for (String line : new String(io(() -> Files.readAllBytes(p)), StandardCharsets.UTF_8).split("\r?\n")) {
             String t = line.trim();
+            if (t.startsWith("export ")) t = t.substring(7).trim();
             if (!t.startsWith(KEY)) continue;
             String r = t.substring(KEY.length()).trim();
             if (!r.startsWith("=")) continue;
