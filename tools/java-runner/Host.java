@@ -1,0 +1,130 @@
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Paths;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+// ONE APP SERVED BY THE CORE. JSON-RPC on stdio, one message to a line, and every answer is a DEF the census wrote for
+// the app (tools/lean-host, Core.Serve): app:tools for the tools listed, verb:<name> for a call, over <database,
+// caller, arguments>. The store directory holds those DEFs (app.lam) and the database (store.db), which app:init
+// creates where there is none. The core reads lambda/base and the app's DEFs, and no other lambda.
+//
+// This file reads JSON into the core's objects and writes them back, and nothing else: an array or an object's members
+// in order are a sequence, an object's member being <key, value>; a string is an atom; a number is its numeral as
+// text, as the store holds every value; true and false are T and F; null is the empty sequence. An answer is written
+// as JSON, a sequence as an array and an atom as a string, and a call the verb does not answer is answered as an error.
+//
+//   java Host <store directory>                        serve MCP on stdio
+//   java Host <store directory> --call <tool> <json>   one call, answered on stdout
+//
+// AREST_BASE names lambda/base. The caller is this process's login (Router.login), except on the stdio of a server its
+// router started (--from-router), whose router names each caller.
+public class Host {
+    static String db;
+    static boolean fromRouter;
+
+    public static void main(String[] args) throws Exception {
+        System.setOut(System.err);
+        long t0 = System.nanoTime();
+        String dir = args[0].replace('\\', '/');
+        fromRouter = args.length > 1 && "--from-router".equals(args[1]);
+        Router.loginRaw = Reader.path("AREST_LOGIN", "");
+        Router.loginUrl = Reader.path("AREST_LOGIN_URL", "");
+        String base = Reader.path("AREST_BASE", "../../lambda/base");
+        Reader.load(base);
+        Reader.load(dir + "/app.lam");
+        Registrations.register(base);
+        db = dir + "/store.db";
+        if (!Files.exists(Paths.get(db))) {
+            Arest.Ev("app:init", db);
+            System.err.println("host: " + db + " created from the app's facts");
+        }
+        System.err.println("host: " + dir + " loaded in " + (System.nanoTime() - t0) / 1000000 + " ms");
+        if (args.length > 2 && "--call".equals(args[1])) {
+            Object given = args.length > 3 ? Gui.Json.parse(args[3]) : new Object[0];
+            long t1 = System.nanoTime();
+            Object[] out = call(args[2], given, Router.login());
+            System.err.println("host: " + args[2] + " answered in " + (System.nanoTime() - t1) / 1000000 + " ms");
+            Serve.OUT.println(out[0]);
+            return;
+        }
+        BufferedReader in = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8));
+        for (String line; (line = in.readLine()) != null; ) {
+            if (line.trim().isEmpty()) continue;
+            Object reply;
+            try { reply = handle((Map<?, ?>) Gui.Json.parse(line)); }
+            catch (Throwable e) { reply = fail(null, String.valueOf(e.getMessage())); }
+            if (reply != null) Serve.OUT.println(Gui.Json.write(reply));
+        }
+    }
+
+    // a JSON value as the core's object
+    static Object core(Object j) {
+        if (j == null) return new Object[0];
+        if (j instanceof Map) {
+            List<Object> out = new ArrayList<Object>();
+            for (Map.Entry<?, ?> e : ((Map<?, ?>) j).entrySet()) out.add(new Object[] { String.valueOf(e.getKey()), core(e.getValue()) });
+            return out.toArray();
+        }
+        if (j instanceof List) return core(((List<?>) j).toArray());
+        if (j instanceof Object[]) {
+            Object[] a = (Object[]) j, out = new Object[a.length];
+            for (int i = 0; i < a.length; i++) out[i] = core(a[i]);
+            return out;
+        }
+        if (j instanceof Boolean) return ((Boolean) j) ? "T" : "F";
+        if (j instanceof Double) return new BigDecimal(String.valueOf(j)).stripTrailingZeros().toPlainString();
+        return String.valueOf(j);
+    }
+
+    // a call of a verb: <the JSON text of its answer, or what went wrong; whether it went wrong>
+    static Object[] call(String name, Object given, String caller) {
+        Object argv = core(given instanceof Map ? ((Map<?, ?>) given).get("args") : given);
+        if (!(argv instanceof Object[])) argv = new Object[] { argv };
+        Object out;
+        try { out = Arest.Ev("verb:" + name, new Object[] { db, caller, argv }); }
+        catch (Throwable e) { return new Object[] { "the verb " + name + " does not answer these arguments: " + e.getMessage(), Boolean.TRUE }; }
+        return new Object[] { Gui.Json.write(out), Boolean.FALSE };
+    }
+
+    static Map<String, Object> obj(Object... kv) {
+        Map<String, Object> m = new LinkedHashMap<String, Object>();
+        for (int i = 0; i + 1 < kv.length; i += 2) m.put(String.valueOf(kv[i]), kv[i + 1]);
+        return m;
+    }
+    static Map<String, Object> reply(Object id, Object result) { return obj("jsonrpc", "2.0", "id", id, "result", result); }
+    static Map<String, Object> fail(Object id, String message) {
+        return obj("jsonrpc", "2.0", "id", id, "error", obj("code", -32603L, "message", message));
+    }
+
+    static Object handle(Map<?, ?> msg) {
+        Object id = msg.get("id");
+        String method = String.valueOf(msg.get("method"));
+        Map<?, ?> p = msg.get("params") instanceof Map ? (Map<?, ?>) msg.get("params") : new LinkedHashMap<String, Object>();
+        if ("initialize".equals(method))
+            return reply(id, obj("protocolVersion", "2024-11-05", "capabilities", obj("tools", obj()),
+                "serverInfo", obj("name", "arest", "version", "1.0.0")));
+        if ("tools/list".equals(method)) {
+            List<Object> tools = new ArrayList<Object>();
+            for (Object row : (Object[]) Arest.Ev("app:tools", db)) {
+                Object[] r = (Object[]) row;
+                tools.add(obj("name", String.valueOf(r[0]), "description", String.valueOf(r[1]),
+                    "inputSchema", obj("type", "object", "properties", obj("args", obj("type", "array")))));
+            }
+            return reply(id, obj("tools", tools));
+        }
+        if ("tools/call".equals(method)) {
+            Map<?, ?> a = p.get("arguments") instanceof Map ? (Map<?, ?>) p.get("arguments") : new LinkedHashMap<String, Object>();
+            String caller = fromRouter && a.get("caller") != null ? String.valueOf(a.get("caller")) : Router.login();
+            Object[] out = call(String.valueOf(p.get("name")), a, caller);
+            return reply(id, obj("content", new Object[] { obj("type", "text", "text", out[0]) }, "isError", out[1]));
+        }
+        if (id == null) return null;
+        return fail(id, "unknown method: " + method);
+    }
+}

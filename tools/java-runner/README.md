@@ -72,6 +72,18 @@ app's heap (2g). The driver must be sqlite-jdbc 3.46 or later: 3.45's parser
 stack overflows on the deepest views the map writes (a view over a ring of
 one type on itself, such as `TrigramIsTheComplementOfTrigram`).
 
+## Host — one app served by the core
+
+`Host <store directory>` serves one app over MCP on stdio from the DEFs the
+census writes for it (`tools/lean-host`, `Core.Serve`), read beside
+`lambda/base` and no other lambda: the directory holds them as `app.lam` and
+the database as `store.db`, which `app:init` creates from the app's facts where
+there is none. The tools listed are `app:tools`, the served verbs the store
+describes, and a call of a verb is `verb:<name>` over <database, caller,
+arguments>. The host reads JSON into the core's objects and writes the answer
+back, and nothing else: a number is handed over as its numeral's text, as the
+store holds every value. `--call <tool> <json>` answers one call and exits.
+
 ## Gui — the Swing platform
 
 A platform is a shim that registers its paired controls, hands each event

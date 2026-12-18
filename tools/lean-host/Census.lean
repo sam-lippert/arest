@@ -102,6 +102,7 @@ import LambdaHost.Core.Exact
 import LambdaHost.Core.Share
 import LambdaHost.Core.Sql
 import LambdaHost.Core.Ask
+import LambdaHost.Core.Serve
 open Verbalization
 
 instance : Hashable Verbalization.BReading := ⟨fun r => hash (r.head, r.mids, r.tail)⟩
@@ -1171,6 +1172,14 @@ def main (args : List String) : IO UInt32 := do
     IO.FS.writeFile (path ++ ".ddl") ("".intercalate (ddl.map (· ++ ";\n")))
     let planRows := Core.Sql.planRowsIn top own g fts
     let ix := (Core.keyedP (.q [.n 1, .q planRows])).getD (.q [])
+    -- the verbs served (Core.Serve), over the fact types the store holds, each named in its plan row
+    let held := planRows.filterMap fun r => match r with | .q (.a n :: _) => some n | _ => none
+    -- where an entity plays its roles: each noun's names to its top type's, and each top type's roles
+    let nouns := (fts.flatMap (·.2)).eraseDups
+    let pl : Core.Serve.Plays := {
+      tops := nouns.flatMap fun n => [(String.join n, String.join (top n)), (" ".intercalate n, String.join (top n))]
+      roles := fts.flatMap fun x => x.2.mapIdx fun i n => (String.join (top n), x.1, i + 1) }
+    let served := Core.Serve.verbs sch P pl (Core.Serve.vnames sch) held
     IO.println (s!"store: {ddl.length} tables, {planRows.length} fact types with statements, names apart: " ++
       s!"{Core.Sql.apartIn top own g fts}")
     stamp "the store's statements" planRows.length
@@ -1208,7 +1217,8 @@ def main (args : List String) : IO UInt32 := do
     -- the app's DEFs, each form they repeat of at least CENSUS_SHARE values (48 where it is unset) written once as a
     -- DEF of its own and called by name where it recurs (Core.Share): the forms counted over all of them, then each DEF
     -- written with its forms named; CENSUS_SHARE=0 writes each DEF whole
-    let mk : List (String × (Unit → V)) := [
+    let verbDefs : List (String × (Unit → V)) := served.map fun v => ("verb:" ++ v.1, fun _ => v.2.toV)
+    let mk0 : List (String × (Unit → V)) := [
         ("app:create", fun _ => Core.createWV sch),
         ("app:create_local", fun _ => Core.placedTV P sch),
         ("app:close", fun _ => Core.closeStrataV (Core.strata sch.rules)),
@@ -1222,9 +1232,11 @@ def main (args : List String) : IO UInt32 := do
         ("app:load", fun _ => (Core.Sql.loadF ix).toV),
         ("app:create_db", fun _ => (Core.Sql.createF ix).toV),
         ("app:query", fun _ => (Core.Ask.queryF ix).toV),
+        ("app:tools", fun _ => (Core.Serve.toolsF (served.map (·.1))).toV),
         ("app:init_db", fun _ => (Core.Sql.initF ddl).toV),
         ("app:init", fun _ => (Core.Form.comp (.prim "app:init_db")
           (.pair (.prim "id") (.comp (.prim "app:model") (.const (Core.popObj saidRead))))).toV)]
+    let mk := mk0 ++ verbDefs
     -- each form built in turn, its values counted where CENSUS_TIME asks
     let mut apps : List (String × V) := []
     for (name, f) in mk do

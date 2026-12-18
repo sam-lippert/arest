@@ -72,8 +72,8 @@ def dropF : Form :=
   .cond (.comp (.prim "gt") (.pair (.const (.n 16)) (.sel 1))) (dropBitsF 4)
     (.cond (.comp (.prim "gt") (.pair (.const (.n 256)) (.sel 1))) (dropBitsF 8) (dropBitsF 20))
 
-/-- ⟨cv, cp⟩, two lists: whether cp is a prefix of cv, which is whether cp is no longer than cv and cv is cp followed
-by cv after as many members as cp has. -/
+/-- ⟨cv, cp⟩, two lists: whether cp is a prefix of cv, which is whether cp is at most as long as cv and cv is cp
+followed by cv after as many members as cp has. -/
 def prefixF : Form :=
   .cond (.comp (.prim "gt") (.pair (.comp (.prim "length") (.sel 2)) (.comp (.prim "length") (.sel 1)))) (.const F)
     (.comp (.prim "eq") (.pair (.sel 1) (.comp (.prim "concat") (.pair (.sel 2)
