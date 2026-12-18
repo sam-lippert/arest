@@ -335,19 +335,6 @@ theorem new_from {B Q D : List Fact} {r : Join.JRule} (hsf : Join.saidFirst r.le
     (fun l' hl' => hsd l' ((hm l').mp (List.mem_cons_of_mem _ hl')))
     (fun l' hl' τ hτ => hdn l' hl' τ (fun l'' hl'' => hτ l'' ((hm l'').mpr hl''))) hcs
 
-/-- What a join derives is of its fact type and as long as its consequent. -/
-theorem derive_fst {P : List Fact} {r : Join.JRule} {f : Fact} (h : f ∈ Join.derive P r) :
-    f.1 = r.head ∧ f.2.length = r.out.length := by
-  simp only [Join.derive, List.mem_filterMap] at h
-  obtain ⟨e, _, he⟩ := h
-  split at he
-  · simp only [Option.map_eq_some_iff] at he
-    obtain ⟨vs, hvs, rfl⟩ := he
-    refine ⟨rfl, ?_⟩
-    show vs.length = r.out.length
-    rw [← Join.map_ev_total hvs, List.length_map]
-  · cases he
-
 /-- A join with the leg s first, its said legs after it in join order, then its denied legs. -/
 def seedR (r : Join.JRule) (s : Join.Leg) : Join.JRule :=
   { r with legs := s :: joinOrder (saidOf r).length (Join.vars s.args) (saidOf r) ++ negLegs r }
