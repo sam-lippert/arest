@@ -53,9 +53,6 @@ public final class Registrations {
     static String masterKey() {
         String k = System.getenv(KEY);
         if (present(k)) return k;
-        // where the agent that serves these apps keeps its keys
-        String held = keyIn(Paths.get(System.getProperty("user.home"), ".claude", ".env"));
-        if (held != null) return held;
         if (root == null) return null;
         Path here = Paths.get(root);
         for (Path dir : new Path[] { here, here.getParent() }) {
