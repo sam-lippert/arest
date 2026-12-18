@@ -1307,9 +1307,29 @@ def main (args : List String) : IO UInt32 := do
       return out.toList
     let belongsR : Verbalization.BReading := ⟨["Function"], [(["belongs", "to"], [], ["Domain"])], []⟩
     let subR : Verbalization.BReading := ⟨["Object", "Type"], [(["is", "subtype", "of"], [], ["Object", "Type"])], []⟩
+    -- and each declared object type's Object Kind: 'value' where it or a supertype is declared a value type, else
+    -- 'entity'
+    let vts : Std.HashSet Words := objs.toList.foldl (fun h o => match o with | .valueType n => h.insert n | _ => h) {}
+    let sups := Core.subtypePairs objs.toList
+    let isValue : Words → Bool := fun n => Id.run do
+      let mut seen : List Words := [n]
+      let mut frontier : List Words := [n]
+      for _ in [0:sups.length + 1] do
+        if frontier.any vts.contains then return true
+        let next := (frontier.flatMap fun x => sups.filterMap fun p => if p.1 == x then some p.2 else none).eraseDups
+          |>.filter (!seen.contains ·)
+        if next.isEmpty then break
+        seen := seen ++ next
+        frontier := next
+      return false
+    let declared : List Words := (objs.toList.flatMap fun o => match o with
+      | .entityType n _ => [n] | .valueType n => [n] | .subtype a _ => [a]
+      | .exclusiveSubtypes subs _ => subs | _ => []).eraseDups
+    let kindR : Verbalization.BReading := ⟨["Object", "Type"], [(["is", "of"], [], ["Object", "Kind"])], []⟩
     let reflect : List Verbalization.Obj :=
       declDom.map (fun (n, d) => .fact belongsR [" ".intercalate n, d]) ++
-        (Core.subtypePairs objs.toList).eraseDups.map fun (a, b) => .fact subR [" ".intercalate a, " ".intercalate b]
+        (Core.subtypePairs objs.toList).eraseDups.map (fun (a, b) => .fact subR [" ".intercalate a, " ".intercalate b])
+        ++ declared.map fun n => .fact kindR [" ".intercalate n, if isValue n then "value" else "entity"]
     let reflRead := reflect.filterMap (Core.instanceOfIn nm asAll)
     IO.println s!"the schema's own facts: {reflect.length}, read: {reflRead.length}"
     -- each role an entity type plays filed under that type and each of its supertypes (Core.Serve.Filing), where the
@@ -1402,12 +1422,53 @@ def main (args : List String) : IO UInt32 := do
     let pl : Core.Serve.Plays := {
       tops := nouns.flatMap fun n => [(String.join n, String.join (top n)), (" ".intercalate n, String.join (top n))]
       roles := fts.flatMap fun x => x.2.mapIdx fun i n => (String.join (top n), x.1, i + 1) }
+    -- how synthesize speaks and checks an entity: each fact type's reading as it is said, the deontic schema, and
+    -- each obligation no constraint states, by the nouns it names
+    let playerOf : String → Nat → String := fun ft k =>
+      (((fts.find? (·.1 == ft)).bind (·.2[k]?)).map (" ".intercalate ·)).getD "object"
+    let rd := Id.run do
+      let mut seen : Std.HashSet Verbalization.BReading := {}
+      let mut out : Array (String × String × List String × String × List String) := #[]
+      let mut i := 0
+      for r in ds do
+        if !seen.contains r then
+          seen := seen.insert r
+          let u := r.unbind
+          out := out.push (Core.nameIn nm r i, " ".intercalate u.head,
+            u.mids.map (fun m => " ".intercalate (m.1 ++ m.2)), " ".intercalate u.tail,
+            (Core.Join.nounsOf r).map (" ".intercalate ·))
+        i := i + 1
+      return out.toList
+    let judged := said.toList.filterMap fun (s, o) =>
+      let inn := Core.obliged o
+      if !inn.isEmpty && inn.all (fun x => let d := oneOb x
+          d.ucs.isEmpty && d.mcs.isEmpty && d.tests.isEmpty && d.xucs.isEmpty) then some s else none
+    -- the nouns a sentence names, each the longest declared noun its words say at that place
+    let nounSet : Std.HashSet (List String) := nouns.foldl (·.insert ·) {}
+    let longest := nouns.foldl (fun m n => max m n.length) 0
+    let named (s : String) : List String := Id.run do
+      let ws := ((String.map (fun c => if ".,;:'\"()".contains c then ' ' else c) s).splitOn " ").filter (· ≠ "")
+      let arr := ws.toArray
+      let mut out : List String := []
+      let mut skip := 0
+      for i in [0:arr.size] do
+        if skip > 0 then skip := skip - 1
+        else
+          match (List.range longest).reverse.findSome? (fun l =>
+              let n := (arr.extract i (i + l + 1)).toList
+              if n.length == l + 1 && nounSet.contains n then some n else none) with
+          | some n => out := " ".intercalate n :: out; skip := n.length - 1
+          | none => pure ()
+      return out.reverse.eraseDups
+    let ob := judged.flatMap fun s => (named s).map (·, s)
+    let says : Core.Serve.Says :=
+      { rd := rd, D := dsch, dns := (Core.Serve.vnames dsch playerOf).map ("deontic " ++ ·), ob := ob }
+    IO.println s!"synthesize: {rd.length} readings, {judged.length} obligations only a judgment settles"
     let A : Core.Serve.App :=
-      { S := sch, P := P, ns := Core.Serve.vnames sch (fun ft k =>
-          (((fts.find? (·.1 == ft)).bind (·.2[k]?)).map (" ".intercalate ·)).getD "object"), names := held,
+      { S := sch, P := P, ns := Core.Serve.vnames sch playerOf, names := held,
         pl := pl, ik := ik.getD "", fl := fl, cur := cur,
         ms := ms, tabs := Core.Sql.tablesIn top own g sch.ucs fts,
-        fts := fts.map fun x => (x.1, x.2.map fun n => " ".intercalate n) }
+        fts := fts.map fun x => (x.1, x.2.map fun n => " ".intercalate n), says := says }
     let served := Core.Serve.verbs A
     IO.println (s!"store: {ddl.length} tables, {planRows.length} fact types with statements, names apart: " ++
       s!"{Core.Sql.apartIn top own g fts}")
@@ -1464,6 +1525,8 @@ def main (args : List String) : IO UInt32 := do
         ("app:tools", fun _ => (Core.Serve.toolsF (served.map (·.1))).toV),
         ("app:init_db", fun _ => (Core.Sql.initF ddl).toV),
         ("app:said", fun _ => (Core.Form.const (Core.popObj saidRead)).toV),
+        ("app:prompts", fun _ => (Core.Form.const (Core.Serve.promptsOf saidRead)).toV),
+        ("app:skills", fun _ => (Core.Form.const (Core.Serve.skillsOf saidRead)).toV),
         ("app:init", fun _ => (Core.Form.comp (.prim "app:init_db")
           (.pair (.prim "id") (.comp (Core.Serve.fileF A.ik A.fl) (.comp (.prim "app:model")
             (.prim "app:said"))))).toV)]

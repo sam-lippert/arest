@@ -14,10 +14,16 @@ each host runs them as it runs lambda's own).
 -/
 namespace Core
 
-/-- A text as lambda writes a quoted string. -/
+/-- A text as lambda writes a quoted string: a quote, a backslash, a line break, a carriage return and a tab escaped, as
+every host's reader takes them. -/
 def quote (s : String) : String :=
-  "\"" ++ (s.toList.map fun c => if c == '"' then "\\\"" else if c == '\\' then "\\\\" else c.toString).foldl (· ++ ·) ""
-    ++ "\""
+  "\"" ++ String.join (s.toList.map fun c => match c with
+    | '"' => "\\\""
+    | '\\' => "\\\\"
+    | '\n' => "\\n"
+    | '\r' => "\\r"
+    | '\t' => "\\t"
+    | c => c.toString) ++ "\""
 
 /-- An object as lambda data. -/
 partial def Obj.lambda : Obj → String

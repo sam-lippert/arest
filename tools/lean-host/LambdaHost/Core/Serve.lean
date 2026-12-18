@@ -202,6 +202,16 @@ def walkF (ik cur : String) (ms : List Machine) : Form :=
       (m.steps.foldl (fun acc st => .comp (step st) acc) (.pair (.prim "id") xs)))
   .comp (.prim "concat") (.comp (listF (ms.map one)) (.comp (.prim "theta:keyed") (.pair (.const (.n 1)) (.prim "id"))))
 
+/-- What synthesize speaks and checks an entity by: each fact type's reading as it is said, ⟨fact type, the words
+before its first role, the words between each role and the next, the words after its last role, the player of each
+role⟩; the deontic schema and each of its constraints' names; and each noun with each obligation no constraint states
+that names it, the sentence the readings say it in. -/
+structure Says where
+  rd : List (String × String × List String × String × List String) := []
+  D : CSchema := { ucs := [], mcs := [], rules := [] }
+  dns : List String := []
+  ob : List (String × String) := []
+
 /-- What the served verbs are built over: the schema, the places, each constraint's name in the order a judged write
 lists their violations, the fact types the store holds, where an entity plays its roles, the instance-of fact type's
 name, the filing table, the name of the fact type of the Status an instance stands in, the machines walked, the map's
@@ -218,6 +228,7 @@ structure App where
   ms : List Machine
   tabs : List (String × List String × List String) := []
   fts : List (String × List String) := []
+  says : Says := {}
 
 /-- Facts with their filings, and with the Status each instance of a machine's object type stands in over them. -/
 def fileWalkF (A : App) : Form :=
@@ -637,20 +648,155 @@ def proposeF (A : App) : Form :=
     listF [.const (.a k), .const (.q (ps.map .a)), .const (.q ucs), .const (.q (mand.map num)), rows k]))
     (.comp (.prim "theta:keyed") (.pair (.const (.n 1)) (cellsF A.names)))
 
+/-- Over ⟨the store's cells of some fact types, a name⟩, each of those fact types with its rows whose first value is
+the name, those with none left out. -/
+def firstIsF : Form :=
+  let mine : Form := .pair (.comp (.sel 1) (.sel 1)) (.comp (.alpha (.sel 1))
+    (.comp (.filter (.comp (.prim "eq") (.pair (.comp (.sel 1) (.sel 1)) (.sel 2))))
+      (.comp (.prim "distr") (.pair (.comp (.sel 2) (.sel 1)) (.sel 2)))))
+  .comp (.filter (.comp (.prim "not") (.comp (.prim "null") (.sel 2)))) (.comp (.alpha mine) (.prim "distr"))
+
 /-- tutor [name]: the verbalization pattern of that name, each fact type of its family, form, example and note with
 its row; a name that is no pattern's answers each pattern's name. -/
 def tutorF (A : App) : Form :=
   let ks := ["VerbalizationPatternIsInPatternFamily", "VerbalizationPatternHasPatternForm",
     "VerbalizationPatternHasPatternExample", "VerbalizationPatternHasPatternNote"].filter A.names.contains
-  -- over ⟨⟨fact type, rows⟩, name⟩: the fact type with its rows whose first column is the name
-  let mine : Form := .pair (.comp (.sel 1) (.sel 1)) (.comp (.alpha (.sel 1))
-    (.comp (.filter (.comp (.prim "eq") (.pair (.comp (.sel 1) (.sel 1)) (.sel 2))))
-      (.comp (.prim "distr") (.pair (.comp (.sel 2) (.sel 1)) (.sel 2)))))
-  let found : Form := .comp (.filter (.comp (.prim "not") (.comp (.prim "null") (.sel 2))))
-    (.comp (.alpha mine) (.comp (.prim "distr") (.pair (cellsF ks) (argF 1))))
+  let found : Form := .comp firstIsF (.pair (cellsF ks) (argF 1))
   let all : Form := .comp (.prim "dedup") (.comp (.alpha (.sel 1)) (.comp (.prim "concat") (.comp (.alpha (.sel 2))
     (cellsF (ks.filter (· == "VerbalizationPatternHasPatternForm"))))))
   .comp (.cond (.comp (.prim "null") (.sel 1)) (.sel 2) (.sel 1)) (.pair found all)
+
+/-! ### The verbalization patterns as prompts and a skill
+
+The FORML 2 patterns a reading is written in are facts of the metamodel (verbalization.md), so their texts are composed
+once, when the readings are read, and served as constants: each pattern a prompt, and all of them one skill, readings,
+a resource whose description says to load it before a reading is written, changed or reviewed. -/
+
+/-- The verbalization patterns the facts state, each with its family, form, example and note, in the order their forms
+are stated. -/
+def patternsOf (P : List Fact) : List (String × String × String × String × String) :=
+  let col (k n : String) : String := ((P.find? fun f => f.1 == k && f.2.head? == some n).bind (·.2[1]?)).getD ""
+  let names := ((P.filter (·.1 == "VerbalizationPatternHasPatternForm")).filterMap (·.2.head?)).eraseDups
+  names.map fun n => (n, col "VerbalizationPatternIsInPatternFamily" n, col "VerbalizationPatternHasPatternForm" n,
+    col "VerbalizationPatternHasPatternExample" n, col "VerbalizationPatternHasPatternNote" n)
+
+/-- A pattern as tutor teaches it in one sentence: its name and family, its form, an example and a note. -/
+def patternText : String × String × String × String × String → String
+  | (n, f, fm, ex, nt) => s!"PATTERN {n} [{f}]: {fm}" ++ (if ex.isEmpty then "" else s!" | EXAMPLE: {ex}") ++
+    (if nt.isEmpty then "" else s!" | NOTE: {nt}")
+
+/-- Each pattern as a prompt: its name, its description (its family and form) and its text. -/
+def promptsOf (P : List Fact) : Obj :=
+  .q ((patternsOf P).map fun p => .q [.a p.1, .a s!"{p.2.1}: {p.2.2.1}", .a (patternText p)])
+
+/-- The readings skill: its uri, name, description and MIME type, and its text, a YAML header naming it and giving its
+description, then a section for each family, its patterns one to a line. None where the facts state no pattern. -/
+def skillsOf (P : List Fact) : Obj :=
+  let ps := patternsOf P
+  let fams := (ps.map (·.2.1)).eraseDups.toArray.qsort (· < ·) |>.toList
+  let desc := "MUST load BEFORE writing, changing or reviewing any AREST reading, a FORML 2 sentence in a readings " ++
+    "file or one sent through a verb. The FORML 2 verbalization patterns after Halpin and Curland, each with its " ++
+    s!"form, an example and a note, in the families {", ".intercalate fams}."
+  let text := s!"---\nname: readings\ndescription: {desc}\n---\n\n# AREST readings\n\n" ++
+    "Say each reading in one of these forms, its object types and predicates those the readings declare, and a " ++
+    "constraint in a reading of the fact type it constrains. A sentence in no form is not read. Each line is one " ++
+    "pattern as the tutor verb and this server's prompts teach it: its name and family, its form, an example and a " ++
+    "note. A, B and C stand for object types, R and S for predicates, N for a name.\n\n" ++
+    "\n".intercalate (fams.map fun f => s!"## {f}\n\n" ++
+      String.join ((ps.filter (·.2.1 == f)).map fun p => s!"- {patternText p}\n"))
+  if ps.isEmpty then .q [] else .q [.q [.a "skill://readings/SKILL.md", .a "readings", .a desc, .a "text/markdown",
+    .a text]]
+
+/-! ### An entity spoken and checked -/
+
+/-- Over ⟨a constraint's violations, an id⟩, those that name the id, by the shape its violations have: an object (0, a
+mandatory's), a fact (1, a membership test's or a join subset's) or a pair of value lists (2, a uniqueness's). -/
+def namingF (shape : Nat) : Form :=
+  let names : Form := match shape with
+    | 0 => .comp (.prim "eq") (.pair (.sel 1) (.sel 2))
+    | 1 => .comp (.prim "member") (.pair (.sel 2) (.sel 1))
+    | _ => .comp (.prim "member") (.pair (.sel 2) (.comp (.prim "concat") (.sel 1)))
+  .comp (.alpha (.sel 1)) (.comp (.filter names) (.prim "distr"))
+
+/-- Over ⟨each constraint's violations in the order newLF lists them, an id⟩, each constraint's that name the id. -/
+def namingAllF (S : CSchema) : Form :=
+  let shapes := S.ucs.map (fun _ => 2) ++ S.mcs.map (fun _ => 0) ++ S.tests.map (fun _ => 1) ++
+    S.xucs.map (fun _ => 2) ++ S.subs.map fun _ => 1
+  listF (shapes.mapIdx fun i k => .comp (namingF k) (.pair (.comp (.sel (i + 1)) (.sel 1)) (.sel 2)))
+
+/-- Over ⟨a row, its fact type's reading as Says keeps it, …⟩, the row spoken in the reading: the words before its
+first role, each value with the words after it, and the words after the last, those that are empty left out; a row of
+more than n values answers none. -/
+def sayRowF (n : Nat) : Form :=
+  let tm (k : Nat) : Form := .comp (.sel k) (.sel 2)
+  let one (m : Nat) : Form := listF ([tm 2] ++ (List.range m).flatMap (fun j => [.comp (.sel (j + 1)) (.sel 1)] ++
+      (if j + 1 < m then [.comp (.sel (j + 1)) (tm 3)] else [])) ++ [tm 4])
+  let pick := (List.range n).foldr (fun m rest => .cond (.comp (.prim "eq") (.pair (.comp (.prim "length") (.sel 1))
+      (.const (.n (m + 1))))) (one (m + 1)) rest) (.const (.q []))
+  .comp (.filter (.comp (.prim "not") (.comp (.prim "eq") (.pair (.prim "id") (.const (.a "")))))) pick
+
+/-- Over ⟨a row, its fact type's reading as Says keeps it, an id⟩, the player of each of the first n roles the id
+fills. -/
+def fillsF (n : Nat) : Form :=
+  .comp (.prim "concat") (listF ((List.range n).map fun j =>
+    .cond (.comp (.prim "gt") (.pair (.comp (.prim "length") (.sel 1)) (.const (.n j))))
+      (.cond (.comp (.prim "eq") (.pair (.comp (.sel (j + 1)) (.sel 1)) (.sel 3)))
+        (listF [.comp (.sel (j + 1)) (.comp (.sel 5) (.sel 2))]) (.const (.q [])))
+      (.const (.q []))))
+
+/-- synthesize [id]: the entity spoken and checked, ⟨its facts each spoken in its fact type's reading, each constraint
+of the schema and of the deontic schema that its facts touch with the violations that name it, each obligation no
+constraint states that names the player of a role it fills, T where no constraint is violated and F where one is⟩.
+Only the constraints the entity's facts touch are asked (newLF's guard). -/
+def synthesizeF (A : App) : Form :=
+  let n := (A.says.rd.map (·.2.2.2.2.length)).foldl max 0
+  let keyed (rows : List Obj) : Form := .comp (.prim "theta:keyed") (.pair (.const (.n 1)) (.const (.q rows)))
+  let rds := keyed (A.says.rd.map fun (k, h, ms, t, ps) => .q [.a k, .a h, .q (ms.map .a), .a t, .q (ps.map .a)])
+  -- over ⟨row, reading, id⟩: ⟨the row spoken, the players of the roles the id fills, the fact⟩
+  let unit : Form := listF [sayRowF n, fillsF n, .comp (.prim "apndl") (.pair (.comp (.sel 1) (.sel 2)) (.sel 1))]
+  let triple : Form := listF [.sel 1, .comp (.sel 1) (.sel 2), .comp (.sel 2) (.sel 2)]
+  -- over ⟨⟨fact type, rows⟩, readings, id⟩: each row's unit
+  let pop : Form :=
+    let rdOf : Form := .comp (.sel 1) (.comp (.prim "theta:at_key") (.pair (.comp (.sel 1) (.sel 1)) (.sel 2)))
+    .comp (.alpha (.comp unit triple)) (.comp (.prim "distr") (.pair (.comp (.sel 2) (.sel 1)) (.pair rdOf (.sel 3))))
+  let has : Form := .comp (.prim "theta:has_key") (.pair (.comp (.sel 1) (.sel 1)) (.sel 2))
+  -- over the call: every unit of the populations that name the id, whose fact type has a reading
+  let units : Form := .comp (.prim "concat") (.comp (.alpha pop) (.comp (.filter has) (.comp (.alpha triple)
+    (.comp (.prim "distr") (.pair (getF A.names) (.pair rds (argF 1)))))))
+  -- over ⟨units, the store's facts, id⟩
+  let facts : Form := .comp (.alpha (.sel 3)) (.sel 1)
+  let checked (S : CSchema) (ns : List String) : Form := .comp (namedF ns) (.comp (namingAllF S)
+    (.pair (.comp (newLF S) (listF [.sel 2, .const (.q []), facts])) (.sel 3)))
+  let obs : Form := .comp (.prim "dedup") (.comp (.prim "concat") (.comp (.alpha (.comp (.alpha (.sel 2))
+      (.comp (.prim "theta:at_key") (.pair (.sel 2) (.sel 1)))))
+    (.comp (.prim "distl") (.pair (keyed (A.says.ob.map fun (x, t) => .q [.a x, .a t]))
+      (.comp (.prim "dedup") (.comp (.prim "concat") (.comp (.alpha (.sel 2)) (.sel 1))))))))
+  .comp (listF [.sel 1, .sel 2, .sel 3, .cond (.comp (.prim "null") (.sel 2)) (.const (.a "T")) (.const (.a "F"))])
+    (.comp (listF [.comp (.alpha (.sel 1)) (.sel 1),
+        .comp (.prim "concat") (.pair (checked A.S A.ns) (checked A.says.D A.says.dns)), obs])
+      (listF [units, .comp (factsF A.names) dbF, argF 1]))
+
+/-- drive [{operation, subject}]: the question the store asks about the subject for the operation, ⟨the operation,
+its facts (its description and the type expressions it accepts and yields), the subject as synthesize speaks and
+checks it⟩, writing nothing; drive [{operation, subject, facts, completion, input, output, at}]: the answer's facts,
+each a fact type with its values as assert takes them, asserted with the Completion that produced them (its input,
+its output and when it occurred, where the store declares them), committed or refused as any write. The argument is
+an object, the sequence of its ⟨name, value⟩ pairs. -/
+def driveF (A : App) : Form :=
+  let found (k : String) : Form := .comp (.filter (.comp (.prim "eq") (.pair (.sel 1) (.const (.a k))))) (argF 1)
+  let val (k : String) : Form := .comp (.sel 2) (.comp (.sel 1) (found k))
+  let ofOp := ["FunctionHasDescription", "FunctionAcceptsTypeExpression", "FunctionYieldsTypeExpression"].filter
+    A.names.contains
+  let asked (f : Form) (x : Form) : Form := .comp f (listF [dbF, .sel 2, listF [x]])
+  let question : Form := listF [val "operation", .comp firstIsF (.pair (cellsF ofOp) (val "operation")),
+    asked (synthesizeF A) (val "subject")]
+  let byCompletion := [("CompletionHasInputText", "input"), ("CompletionHasOutputText", "output"),
+    ("CompletionOccurredAtTimestamp", "at")].filter (A.names.contains ·.1)
+  let completion : Form := .cond (.comp (.prim "null") (found "completion")) (.const (.q []))
+    (.comp (.prim "concat") (listF (byCompletion.map fun (ft, k) => .cond (.comp (.prim "null") (found k))
+      (.const (.q [])) (listF [listF [.const (.a ft), val "completion", val k]]))))
+  .cond (.comp (.prim "null") (found "facts")) question
+    (asked (assertF A) (.comp (.prim "concat") (.pair (val "facts") completion)))
 
 /-- The verbs the core serves, each with its form over ⟨database, caller, arguments⟩. -/
 def verbs (A : App) : List (String × Form) :=
@@ -658,7 +804,8 @@ def verbs (A : App) : List (String × Form) :=
     ("get", getF A.names), ("retract", retractF A), ("replace", replaceF A), ("orient", orientF A {}),
     ("actions", actionsF A {}), ("facts", factsVerbF A), ("ask", askF A.names), ("validate", validateF A),
     ("verify", verifyF A), ("schema", schemaF A), ("rmap", rmapF A), ("nav", navF A), ("derive", deriveF A),
-    ("propose", proposeF A), ("tutor", tutorF A)]
+    ("propose", proposeF A), ("tutor", tutorF A), ("synthesize", synthesizeF A),
+    ("drive", driveF A)]
 
 /-- A database to the tools a host lists: the rows of Function has Description whose Function is one of the verbs
 served. -/
@@ -703,7 +850,9 @@ def routeDefs : List (String × Form) :=
   let stands : Form := .cond (.comp (.prim "not") (is 2 "")) (listF [w "failed", .sel 2])
     (.cond (is 3 "T") (w "serving") (.cond (is 4 "T") (w "idle") (listF [w "no compiled app at", .sel 5])))
   [("route:instructions", listF [w "AREST serves each app the registry names, each over its own store; every verb",
-      w "takes app, one of", .sel 1, w "and apps answers each app with how it stands and where its store is"]),
+      w "takes app, one of", .sel 1, w "and apps answers each app with how it stands and where its store is",
+      w "load the skill readings (resource skill://readings/SKILL.md) before a reading is written, changed or reviewed",
+      w "the FORML 2 patterns a reading is written in, each with an example and a note"]),
     ("route:app_param", w "the resident app this call is for"),
     ("route:args_param", w "the verb's arguments, in order; a verb that takes the store takes none"),
     ("route:fact_param", w "the fact: its fact type, then a value for each of its roles"),
@@ -740,6 +889,8 @@ def routeDefs : List (String × Form) :=
     ("route:added", listF [w "the person added it", .sel 1]),
     ("route:unanswered", listF [w "the verb", .sel 1, w "does not answer these arguments", .sel 2]),
     ("route:unknown_method", listF [w "unknown method", .sel 1]),
+    ("route:no_prompt", listF [w "no prompt is named", .sel 1]),
+    ("route:no_resource", listF [w "no resource is at", .sel 1]),
     ("route:census_failed", listF [w "the census did not read the package", listF [w "exit", .sel 1], .sel 2]),
     ("route:not_carried", listF [w "the store at", .sel 1, w "is not one the core reads; it is kept as", .sel 2,
       w "and none of its facts are carried"]),

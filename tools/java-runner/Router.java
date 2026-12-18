@@ -293,9 +293,36 @@ public class Router {
             Object caps = p.get("capabilities");
             canElicit = version.compareTo("2025-06-18") >= 0 && caps instanceof Map && ((Map<?, ?>) caps).containsKey("elicitation");
             return Serve.reply(id, Serve.obj("protocolVersion", version,
-                "capabilities", Serve.obj("tools", Serve.obj("listChanged", true)),
+                "capabilities", Serve.obj("tools", Serve.obj("listChanged", true), "prompts", Serve.obj(), "resources", Serve.obj()),
                 "serverInfo", Serve.obj("name", "arest", "version", "1.0.0"),
                 "instructions", say("route:instructions", (Object) names())));
+        }
+        // the verbalization patterns, each a prompt <name, description, text>, and the skill they make, each resource
+        // <uri, name, description, MIME type, text>: constants the census composed from the registry's readings
+        if ("prompts/list".equals(method) || "prompts/get".equals(method)) {
+            String want = String.valueOf(p.get("name"));
+            List<Object> out = new ArrayList<Object>();
+            for (Object row : rows("app:prompts")) {
+                Object[] r = (Object[]) row;
+                if ("prompts/list".equals(method)) out.add(Serve.obj("name", text(r[0]), "description", text(r[1])));
+                else if (want.equals(text(r[0]))) return Serve.reply(id, Serve.obj("description", text(r[1]),
+                    "messages", new Object[] { Serve.obj("role", "user", "content", Serve.obj("type", "text", "text", text(r[2]))) }));
+            }
+            if ("prompts/get".equals(method)) return Serve.fail(id, say("route:no_prompt", want));
+            return Serve.reply(id, Serve.obj("prompts", out.toArray()));
+        }
+        if ("resources/list".equals(method) || "resources/read".equals(method)) {
+            String want = String.valueOf(p.get("uri"));
+            List<Object> out = new ArrayList<Object>();
+            for (Object row : rows("app:skills")) {
+                Object[] r = (Object[]) row;
+                if ("resources/list".equals(method))
+                    out.add(Serve.obj("uri", text(r[0]), "name", text(r[1]), "description", text(r[2]), "mimeType", text(r[3])));
+                else if (want.equals(text(r[0]))) return Serve.reply(id, Serve.obj("contents", new Object[] {
+                    Serve.obj("uri", want, "mimeType", text(r[3]), "text", text(r[4])) }));
+            }
+            if ("resources/read".equals(method)) return Serve.fail(id, say("route:no_resource", want));
+            return Serve.reply(id, Serve.obj("resources", out.toArray()));
         }
         if ("tools/list".equals(method)) {
             Object[] apps = names(), own, verbs;
@@ -406,6 +433,16 @@ public class Router {
     static String text(Object o) { return o instanceof String ? (String) o : Gui.Json.write(o); }
     static String say(String def, Object... parts) { return text(word(def, parts)); }
     static Object[] names() { return APPS.keySet().toArray(); }
+    /** The rows a constant DEF of the registry's app.lam answers: none where it answers no sequence, or where the
+     *  registry was compiled by a census that did not emit it. */
+    static Object[] rows(String def) {
+        Object v;
+        synchronized (CORE) {
+            try { v = Arest.Ev(def, registryDb); }
+            catch (RuntimeException e) { v = null; }
+        }
+        return v instanceof Object[] ? (Object[]) v : new Object[0];
+    }
 
     // ONE APP'S SERVER: a Host process over the app's store directory, spoken to in JSON-RPC lines
     static final class App {
