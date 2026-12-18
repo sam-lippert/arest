@@ -482,12 +482,6 @@ theorem derivedF_correct (R : List Join.JRule) (s : List Fact) :
   rw [derivedF, evF_comp, slicesF_correct, Option.bind_some, hc]
   simp [popObj, derivedSpec, List.map_flatMap, List.flatMap_map]
 
-theorem notMember_fact (s : List Fact) (f : Fact) :
-    evF (.comp (.prim "not") (.prim "member")) (.q [f.obj, popObj s]) = some (tv !(decide (f ∈ s))) := by
-  rw [evF_comp, evF_prim, show popObj s = Obj.q (s.map Fact.obj) from rfl, prim_member,
-    any_beq_emb Fact.obj obj_beq_eq f s, Option.bind_some, evF_prim, prim_not]
-  congr
-
 section lacks
 variable {α : Type} [DecidableEq α] (emb : α → Obj) (he : ∀ a b, Obj.beq (emb a) (emb b) = decide (a = b))
 include he

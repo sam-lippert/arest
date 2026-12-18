@@ -16,6 +16,7 @@ import LambdaHost.Core.Query
 import LambdaHost.Core.Storage
 import LambdaHost.Core.Ground
 import LambdaHost.Steps
+import LambdaHost.Core.MuCost
 import LambdaHost.AlgebraLambda
 import LambdaHost.Core.Exact
 import LambdaHost.Core.Share
@@ -2048,7 +2049,11 @@ singletons down (compile_path_steps). The mu's steps compose over the combining 
 taking at most M, takes at most 1 + n·M (Steps.alpha_steps_le); a condition at most 1 + p's + M, where M bounds both
 branches (Steps.cond_steps_le); insert over n members at most 1 + (n - 1)·M (Steps.insert_steps_le); and a while loop
 whose body lowers a measure μ answers in at most 1 + (μ x + 1)·P + μ x·G, its tests taking at most P and its bodies G
-(Steps.while_steps_le). -/
+(Steps.while_steps_le). Core.Cost's count of applications is a count by charges with each application charged one
+(evC_eq_unitK), and charged what the mu takes for each combining form's lambda object over its parts' steps (muK), the
+count bounds the mu: where the mu takes at most ps steps for each primitive the core names but dedup (PrimSteps), every
+form the core compiles that applies no dedup runs under the mu from its operand to evF's answer in at most its count
+(Core.MuCost: bridge_steps), and every run of it answers that in at most its count (steps_le_evK). -/
 def ProgramsAlgebra (reg : Reg) : Prop :=
   (∀ (S : CSchema) (fts : List FactType) (l : List V), AST.Runs S fts l → AlgebraHolds (AST.defsOf l) reg) ∧
   (∀ (defs : Defs) (h : String) (args : List V) (x : V), defs.contains h = true →
@@ -2088,10 +2093,15 @@ def ProgramsAlgebra (reg : Reg) : Prop :=
   (∀ defs : Defs, defs["INSERT"]? = none → ∀ (f x z : V) (l : List V) (k M : Nat),
     Steps.Steps defs reg (form "INSERT" [f]) (.q (x :: l).toArray) z k →
     (∀ (y w : V) (c : Nat), Steps.Steps defs reg f y w c → c ≤ M) → k ≤ 1 + l.length * M) ∧
-  ∀ (defs : Defs) (p g : V) (μ : V → Nat) (P G : Nat), defs["WHILE"]? = none →
+  (∀ (defs : Defs) (p g : V) (μ : V → Nat) (P G : Nat), defs["WHILE"]? = none →
     (∀ v : V, ∃ b a, Steps.Steps defs reg p v b a ∧ a ≤ P ∧
       (isT b = true → ∃ w c, Steps.Steps defs reg g v w c ∧ c ≤ G ∧ μ w < μ v)) →
-    ∀ x : V, ∃ z k, Steps.Steps defs reg (form "WHILE" [p, g]) x z k ∧ k ≤ 1 + (μ x + 1) * P + μ x * G
+    ∀ x : V, ∃ z k, Steps.Steps defs reg (form "WHILE" [p, g]) x z k ∧ k ≤ 1 + (μ x + 1) * P + μ x * G) ∧
+  (∀ (f : Form) (x : Obj), evC f x = evK unitK f x) ∧
+  ∀ (defs : Defs) (ps : String → Obj → Nat), BaseDefs defs → PrimSteps defs reg ps →
+    ∀ f : Form, f.usesDedup = false → ∀ (x v : Obj) (c : Nat), evK (muK ps) f x = some (v, c) →
+      (∃ k, Steps.Steps defs reg f.toV x.toV v.toV k ∧ k ≤ c) ∧
+        ∀ (w : V) (k : Nat), Steps.Steps defs reg f.toV x.toV w k → w = v.toV ∧ k ≤ c
 
 theorem programsAlgebra (reg : Reg) : ProgramsAlgebra reg :=
   ⟨fun _ _ _ hl => algebraHolds reg hl.dedupDefs.base hl.dedupDefs.insert hl.dedupDefs.and hl.dedupDefs.not,
@@ -2110,7 +2120,8 @@ theorem programsAlgebra (reg : Reg) : ProgramsAlgebra reg :=
     fun _ hd _ _ _ _ _ h hM => Steps.alpha_steps_le hd h hM,
     fun _ hd _ _ _ _ _ _ _ h hf hg => Steps.cond_steps_le hd h hf hg,
     fun _ hi _ _ _ _ _ _ h hM => Steps.insert_steps_le hi h hM,
-    fun _ _ _ _ _ _ hw hstep x => Steps.while_steps_le hw hstep x⟩
+    fun _ _ _ _ _ _ hw hstep x => Steps.while_steps_le hw hstep x, evC_eq_unitK,
+    fun _ _ hd hps f hu x v c h => ⟨bridge_steps hd hps f hu x v c h, fun _ _ hk => steps_le_evK hd hps hu h hk⟩⟩
 
 /-- Definition 1, the app as an AST system (Core.AST), over any fact types fts (Core.FactTypes). The pairs hypotheses
 the paper's results take are typing: a population, rules and aggregates whose facts of the fact types of B are pairs are

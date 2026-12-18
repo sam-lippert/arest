@@ -5,8 +5,13 @@ count is one plus the counts of the applications it makes, as Backus's μ counts
 replaces by its meaning (13.3.1). A host's runtime for a form is its time per application times this count, plus each
 registered operation's own cost; the count is the part that holds on every host.
 
+evK counts the same run by a charge for each combining form and each primitive (Charges), a filter and an iteration
+also by a charge for each member or application; evC is its count with each application charged one (evC_eq_unitK),
+and LambdaHost.Core.MuCost charges each what the mu takes for it.
+
 Proved.
-  evC_val: counting changes no answer: the value evC gives is the value evF gives.
+  evK_val: counting by any charges changes no answer: the value evK gives is the value evF gives, and so evC's
+  (evC_val).
 
 -/
 namespace Core
@@ -105,71 +110,118 @@ theorem sumC_fst {α : Type} (g : α → Option (Obj × Nat)) :
       rw [← sumC_fst g xs]
       cases sumC g xs <;> rfl
 
-/-- The value evC gives is the value evF gives: the count is beside the answer and changes nothing about it. -/
-theorem evC_val : ∀ (f : Form) (x : Obj), (evC f x).map Prod.fst = evF f x
-  | .prim p, x => by simp only [evC, evF]; cases prim p x <;> rfl
+/-! ## Counting by charges: the family evC is one of -/
+
+/-- A charge for each combining form and each primitive application; a filter's and an iteration's are their own and
+one for each member or application. -/
+structure Charges where
+  prim : String → Obj → Nat
+  sel : Nat
+  const : Nat
+  comp : Nat
+  pair : Nat
+  alpha : Nat
+  filter : Nat
+  filterEach : Nat
+  cond : Nat
+  iter : Nat
+  iterEach : Nat
+  insert : Nat
+
+/-- Evaluation, counting each application by its charge. -/
+def evK (κ : Charges) : Form → Obj → Option (Obj × Nat)
+  | .prim p, x => (prim p x).map (·, κ.prim p x)
+  | .sel k, .q xs => if k = 0 then none else xs[k - 1]?.map (·, κ.sel)
+  | .sel _, _ => none
+  | .const c, _ => some (c, κ.const)
+  | .comp f g, x => (evK κ g x).bind fun (u, c) => (evK κ f u).map fun (v, d) => (v, κ.comp + c + d)
+  | .pair f g, x => (evK κ f x).bind fun (u, c) => (evK κ g x).map fun (v, d) => (.q [u, v], κ.pair + c + d)
+  | .alpha f, .q xs => (sumC (evK κ f) xs).map fun (vs, c) => (.q vs, κ.alpha + c)
+  | .alpha _, _ => none
+  | .filter p, .q xs => (sumC (evK κ p) xs).map fun (vs, c) =>
+      (.q ((xs.zip vs).filter (fun yv => holds (some yv.2)) |>.map (·.1)), κ.filter + κ.filterEach * xs.length + c)
+  | .filter _, _ => none
+  | .cond p f g, x => (evK κ p x).bind fun (t, c) => match t with
+    | .a "T" => (evK κ f x).map fun (v, d) => (v, κ.cond + c + d)
+    | .a "F" => (evK κ g x).map fun (v, d) => (v, κ.cond + c + d)
+    | _ => none
+  | .iter n f, x => n.repeat (fun o => o.bind fun (v, c) => (evK κ f v).map fun (w, d) => (w, c + κ.iterEach + d))
+      (some (x, κ.iter))
+  | .insert f, .q xs => (insC (evK κ f) xs).map fun (v, c) => (v, κ.insert + c)
+  | .insert _, _ => none
+
+/-- An iteration's step under charges: the form applied to the value so far, its count and the charge added. -/
+def stepK (κ : Charges) (f : Form) : Option (Obj × Nat) → Option (Obj × Nat) :=
+  fun o => o.bind fun (v, c) => (evK κ f v).map fun (w, d) => (w, c + κ.iterEach + d)
+
+theorem evK_iter (κ : Charges) (n : Nat) (f : Form) (x : Obj) :
+    evK κ (.iter n f) x = n.repeat (stepK κ f) (some (x, κ.iter)) := rfl
+
+/-- The value evK gives is the value evF gives, whatever the charges. -/
+theorem evK_val (κ : Charges) : ∀ (f : Form) (x : Obj), (evK κ f x).map Prod.fst = evF f x
+  | .prim p, x => by simp only [evK, evF]; cases prim p x <;> rfl
   | .sel k, x => by
     cases x with
     | q xs =>
-      simp only [evC, evF]
+      simp only [evK, evF]
       split
       · rfl
       · cases xs[k - 1]? <;> rfl
     | _ => rfl
   | .const _, _ => rfl
   | .comp f g, x => by
-    have ihg := evC_val g x
-    simp only [evC, evF]
-    cases hg : evC g x with
+    have ihg := evK_val κ g x
+    simp only [evK, evF]
+    cases hg : evK κ g x with
     | none => rw [hg] at ihg; rw [← ihg]; rfl
     | some uc =>
       rw [hg] at ihg
       obtain ⟨u, c⟩ := uc
       simp only [Option.map_some] at ihg
-      rw [← ihg, Option.bind_some, Option.bind_some, ← evC_val f u]
-      cases evC f u <;> rfl
+      rw [← ihg, Option.bind_some, Option.bind_some, ← evK_val κ f u]
+      cases evK κ f u <;> rfl
   | .pair f g, x => by
-    have ihf := evC_val f x
-    have ihg := evC_val g x
-    simp only [evC, evF]
-    cases hf : evC f x with
+    have ihf := evK_val κ f x
+    have ihg := evK_val κ g x
+    simp only [evK, evF]
+    cases hf : evK κ f x with
     | none => rw [hf] at ihf; rw [← ihf]; rfl
     | some uc =>
       rw [hf] at ihf
       obtain ⟨u, c⟩ := uc
       simp only [Option.map_some] at ihf
       rw [← ihf, ← ihg]
-      cases evC g x <;> rfl
+      cases evK κ g x <;> rfl
   | .alpha f, x => by
     cases x with
     | q xs =>
-      have hf : (fun y => (evC f y).map Prod.fst) = evF f := funext (evC_val f)
-      simp only [evC, evF]
+      have hf : (fun y => (evK κ f y).map Prod.fst) = evF f := funext (evK_val κ f)
+      simp only [evK, evF]
       rw [← hf, ← sumC_fst]
-      cases sumC (evC f) xs <;> rfl
+      cases sumC (evK κ f) xs <;> rfl
     | _ => rfl
   | .filter p, x => by
     cases x with
     | q xs =>
-      have hp : (fun y => (evC p y).map Prod.fst) = evF p := funext (evC_val p)
+      have hp : (fun y => (evK κ p y).map Prod.fst) = evF p := funext (evK_val κ p)
       rw [evF_filter_def, ← hp, ← sumC_fst]
-      simp only [evC]
-      cases sumC (evC p) xs <;> rfl
+      simp only [evK]
+      cases sumC (evK κ p) xs <;> rfl
     | _ => rfl
   | .cond p f g, x => by
-    have ihp := evC_val p x
-    simp only [evC, evF]
-    cases hp : evC p x with
+    have ihp := evK_val κ p x
+    simp only [evK, evF]
+    cases hp : evK κ p x with
     | none => rw [hp] at ihp; rw [← ihp]; rfl
     | some tc =>
       rw [hp] at ihp
       obtain ⟨t, c⟩ := tc
       simp only [Option.map_some] at ihp
       rw [← ihp, Option.bind_some]
-      rw [← evC_val f x, ← evC_val g x]
+      rw [← evK_val κ f x, ← evK_val κ g x]
       split
-      · rename_i h; simp only at h; subst h; cases evC f x <;> rfl
-      · rename_i h; simp only at h; subst h; cases evC g x <;> rfl
+      · rename_i h; simp only at h; subst h; cases evK κ f x <;> rfl
+      · rename_i h; simp only at h; subst h; cases evK κ g x <;> rfl
       · rename_i h1 h2
         simp only at h1 h2
         rcases t with s | n | l
@@ -179,25 +231,75 @@ theorem evC_val : ∀ (f : Form) (x : Obj), (evC f x).map Prod.fst = evF f x
         · rfl
         · rfl
   | .iter n f, x => by
-    simp only [evC, evF]
+    simp only [evK, evF]
     induction n with
     | zero => rfl
     | succ n ih =>
       rw [Nat.repeat, Nat.repeat, ← ih]
-      cases Nat.repeat (fun o => o.bind fun (v, c) => (evC f v).map fun (w, d) => (w, c + d)) n (some (x, 1)) with
+      cases Nat.repeat (fun o => o.bind fun (v, c) => (evK κ f v).map fun (w, d) => (w, c + κ.iterEach + d)) n
+          (some (x, κ.iter)) with
       | none => rfl
       | some vc =>
         obtain ⟨v, c⟩ := vc
         simp only [Option.bind_some, Option.map_some]
-        rw [← evC_val f v]
-        cases evC f v <;> rfl
+        rw [← evK_val κ f v]
+        cases evK κ f v <;> rfl
   | .insert f, x => by
     cases x with
     | q xs =>
-      simp only [evC, evF]
-      rw [← insC_fst (evC f) (evF f) (evC_val f) xs]
-      cases insC (evC f) xs <;> rfl
+      simp only [evK, evF]
+      rw [← insC_fst (evK κ f) (evF f) (evK_val κ f) xs]
+      cases insC (evK κ f) xs <;> rfl
     | _ => rfl
+
+/-- Each application charged one. -/
+def unitK : Charges where
+  prim := fun _ _ => 1
+  sel := 1
+  const := 1
+  comp := 1
+  pair := 1
+  alpha := 1
+  filter := 1
+  filterEach := 0
+  cond := 1
+  iter := 1
+  iterEach := 0
+  insert := 1
+
+/-- evC's count of applications is evK's with each application charged one. -/
+theorem evC_eq_unitK : ∀ (f : Form) (x : Obj), evC f x = evK unitK f x
+  | .prim _, _ => rfl
+  | .sel _, x => by cases x <;> rfl
+  | .const _, _ => rfl
+  | .comp f g, x => by
+    simp only [evC, evK, evC_eq_unitK f, evC_eq_unitK g]; rfl
+  | .pair f g, x => by
+    simp only [evC, evK, evC_eq_unitK f, evC_eq_unitK g]; rfl
+  | .alpha f, x => by
+    cases x with
+    | q xs => simp only [evC, evK, show evC f = evK unitK f from funext (evC_eq_unitK f)]; rfl
+    | _ => rfl
+  | .filter p, x => by
+    cases x with
+    | q xs =>
+      simp only [evC, evK, show evC p = evK unitK p from funext (evC_eq_unitK p)]
+      simp [unitK]
+    | _ => rfl
+  | .cond p f g, x => by
+    simp only [evC, evK, evC_eq_unitK p, evC_eq_unitK f, evC_eq_unitK g]; rfl
+  | .iter n f, x => by
+    simp only [evC, evK, show evC f = evK unitK f from funext (evC_eq_unitK f)]
+    simp [unitK]
+  | .insert f, x => by
+    cases x with
+    | q xs => simp only [evC, evK, show evC f = evK unitK f from funext (evC_eq_unitK f)]; rfl
+    | _ => rfl
+
+/-- The value evC gives is the value evF gives: the count is beside the answer and changes nothing about it. -/
+theorem evC_val (f : Form) (x : Obj) : (evC f x).map Prod.fst = evF f x := by
+  rw [evC_eq_unitK]
+  exact evK_val unitK f x
 
 /-! ## The uniqueness constraint's count -/
 
