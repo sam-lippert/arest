@@ -39,50 +39,66 @@ xerial's sqlite-jdbc in `../lib`). Each is written from its row there, and
 every entry point (Program, CasesTest, Gui's local transport) registers the
 same set. A number is a 64-bit integer, and arithmetic past 64 bits is bottom.
 
-## Serve and Router — the MCP transport
+## Router, Host and Compile — the MCP transport
 
-`Serve <app>/.check` serves one app's store over MCP on stdio, one JSON-RPC
-message to a line. It loads lambda, names the database in `state:store_db`, and boots through lambda's
-`store:boot`; every answer is lambda's (`mcp:instructions`, `mcp:verbs`,
-`main:as`, `mcp:call`, `mcp:prompts`, and `mcp:skills` and `mcp:skill_read`
-for the skill that teaches the patterns, which a client shows the model as it
-does not show prompts). A read is answered over the database
-(`store:for_read`). A write is committed by lambda or refused: a verb lambda
-says writes (`main:verb_writes`), or a fact call other than GET, goes to lambda
-as any request does, and SYSTEM commits it in one program (`k:system`,
-`k:do_change`); a request SYSTEM does not answer is committed by `main:api` and
-`main:as` (`main:commit`, `main:as_commit`). A committed write then performs what
-its transitions declare (`Perform`). Only a write lambda hands back uncommitted,
-over a store held in memory alone, is answered `not_committed` (`mcp:not_committed`,
-501) and changes nothing, since a host has no commit of its own.
-`--call <tool> <json>` answers one call and exits.
-
-`Router` is the connection a client starts. Its own store is the registry
-(`tools/js-runner/registry`), whose App table lambda reads; every verb takes
-`app`, and each app is a `Serve` process started at its first call and
-stopped after ten minutes without one. `apps` lists them.
+`Router` is the connection a client starts, one MCP connection for every app the
+registry names.
 
     java -Xss512m -cp ".;../lib/sqlite-jdbc.jar;../lib/slf4j-api.jar" Router
 
-AREST_LAMBDA names the lambda file, AREST_REGISTRY the registry package,
-AREST_LOGIN the caller of every MCP call, whatever a call names (a credential where
-AREST_LOGIN_URL names the identity provider's endpoint that answers whose it is: the caller is
-then that user, asked again every ten minutes), AREST_APP_HEAP each
-app's heap (2g). The driver must be sqlite-jdbc 3.46 or later: 3.45's parser
-stack overflows on the deepest views the map writes (a view over a ring of
-one type on itself, such as `TrigramIsTheComplementOfTrigram`).
+Its own store is the registry's: the registry package (AREST_REGISTRY, by
+default `~/.arest/residents`, a package that depends on
+`tools/js-runner/registry` and states the App facts) compiled into its store
+directory (AREST_REGISTRY_STORE, by default `~/.arest/stores/registry`) as an
+app's package is, where it has not been. The core says from it which apps are
+served and where (`route:apps`): each App with a Package Directory and a Store
+Directory, less those suspended. Every verb takes `app`, and each app is a
+`Host` process over its Store Directory, started at its first call and stopped
+after ten minutes without one. The tools listed are the router's own four,
+described in the registry's readings (`route:tools`): `apps` lists the apps and
+how each stands, `apps_check` runs the census over an app's package and writes
+nothing, `apps_compile` compiles it (`Compile`) with the app's server stopped,
+and `request_fact` asks the person at the client for a fact by MCP elicitation
+and asserts it as the user AREST_APPROVER names only if they accept. Then come
+the verbs the registry's store describes (`app:tools`). Every sentence the
+router answers is the core's (`route:*`): an atom is written as its text, and
+any other answer as its JSON. A change to the registry's readings is compiled as
+any package is, `Compile ~/.arest/residents ~/.arest/stores/registry`, and a
+running router reads the registry again once its DEFs or store have changed.
 
-## Host — one app served by the core
+AREST_BASE names `lambda/base` and AREST_CENSUS the census (`readings-census`,
+built in `tools/lean-host`), each by default where it stands beside these
+classes; AREST_LOGIN names the caller of every MCP call, whatever a call names
+(a credential where AREST_LOGIN_URL names the identity provider's endpoint that
+answers whose it is: the caller is then that user, asked again every ten
+minutes); AREST_APP_HEAP is each app's heap (4g). The driver must be sqlite-jdbc
+3.46 or later: 3.45's parser stack overflows on the deepest views the map writes
+(a view over a ring of one type on itself, such as
+`TrigramIsTheComplementOfTrigram`).
 
 `Host <store directory>` serves one app over MCP on stdio from the DEFs the
 census writes for it (`tools/lean-host`, `Core.Serve`), read beside
-`lambda/base` and no other lambda: the directory holds them as `app.lam` and
-the database as `store.db`, which `app:init` creates from the app's facts where
+`lambda/base` and no other lambda: the directory holds them as `app.lam` and the
+database as `store.db`, which `app:init` creates from the app's facts where
 there is none. The tools listed are `app:tools`, the served verbs the store
 describes, and a call of a verb is `verb:<name>` over <database, caller,
 arguments>. The host reads JSON into the core's objects and writes the answer
 back, and nothing else: a number is handed over as its numeral's text, as the
-store holds every value. `--call <tool> <json>` answers one call and exits.
+store holds every value. `--call <tool> <json>` answers one call and exits, with
+status 1 where the verb does not answer it.
+
+`Compile <package directory> <store directory>` compiles an app. The census
+writes the app's DEFs (`app.lam`) from the package's readings, those of each
+package its package.json's dependencies reach, and the metamodel; the store is
+built from them (`app:init`), and the facts written to the store it replaces
+(the verb `facts`, answered over the DEFs that store was built from) are
+asserted into it as one write the readings judge. A census that fails or a write
+the readings refuse replaces nothing. What was served is kept as `app.lam.prev`
+and `store.db.prev`; a store with no DEFs beside it was not built by the core,
+and is kept as `store.db.lambda` with none of its facts carried.
+
+`Serve <directory>` serves a store the old lambda built; the router keeps only
+its transport (JSON-RPC lines and HTTP).
 
 ## Gui — the Swing platform
 

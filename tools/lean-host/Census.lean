@@ -576,6 +576,94 @@ def definedNouns (m : String) (ts : List Tok) : List Words :=
     | none => []
   else []
 
+/-- A path with its `.` and `..` segments resolved and its separators forward slashes. -/
+def normPath (p : String) : String :=
+  "/".intercalate (((p.replace "\\" "/").splitOn "/").foldl (fun acc s =>
+    if s == "." || (s == "" && !acc.isEmpty) then acc
+    else if s == ".." && !acc.isEmpty && acc.getLast! != ".." then acc.dropLast
+    else acc ++ [s]) [])
+
+/-- The reading files of a directory: the names holding ".md" but README.md and CLAUDE.md, core.md first and the rest
+in order of name. -/
+def readingsIn (d : String) : IO (List String) := do
+  if !(← System.FilePath.isDir d) then return []
+  let mut ns : List String := []
+  for e in ← System.FilePath.readDir d do
+    if (e.fileName.splitOn ".md").length > 1 && e.fileName != "README.md" && e.fileName != "CLAUDE.md" &&
+        !(← e.path.isDir) then
+      ns := ns ++ [e.fileName]
+  let rest := ((ns.filter (· != "core.md")).toArray.qsort (· < ·)).toList
+  return ((if ns.contains "core.md" then ["core.md"] else []) ++ rest).map (d ++ "/" ++ ·)
+
+/-- The string literals of a JSON text that starts inside an object, in order, to that object's close. -/
+def jsonStrings (cs : List Char) : List String := Id.run do
+  let mut out : List String := []
+  let mut cur : Option String := none
+  let mut esc := false
+  let mut depth : Nat := 0
+  for c in cs do
+    match cur with
+    | some s =>
+      if esc then
+        cur := some (s.push c)
+        esc := false
+      else if c == '\\' then esc := true
+      else if c == '"' then
+        out := out ++ [s]
+        cur := none
+      else cur := some (s.push c)
+    | none =>
+      if c == '"' then cur := some ""
+      else if c == '{' then depth := depth + 1
+      else if c == '}' then
+        if depth == 0 then break
+        depth := depth - 1
+  return out
+
+/-- A package's dependencies on packages on disk: each value of its package.json's dependencies that starts with
+"file:", resolved against the package, in the order the file lists them. -/
+def fileDeps (p : String) : IO (List String) := do
+  let f : System.FilePath := p ++ "/package.json"
+  if !(← f.pathExists) then return []
+  let parts := (← IO.FS.readFile f).splitOn "\"dependencies\""
+  match parts.drop 1 |>.find? (fun t => (t.toList.dropWhile Char.isWhitespace).head? == some ':') with
+  | some rest =>
+    let ss := jsonStrings ((rest.toList.dropWhile (· != '{')).drop 1)
+    return ((List.range (ss.length / 2)).filterMap fun i => match ss[2 * i + 1]? with
+      | some v => if v.startsWith "file:" then some (normPath (p ++ "/" ++ v.drop 5)) else none
+      | none => none)
+  | none => return []
+
+/-- A package's reading files as an app's check composes them: the closure of the package over its dependencies on
+packages on disk, each package's own directory and then its readings directory, and the metamodel's last. -/
+def packageFiles (pkg mm : String) : IO (List String) := do
+  let mut seen : List String := []
+  let mut queue : List String := [normPath pkg]
+  let mut files : List String := []
+  for _ in [0:1000] do
+    match queue with
+    | [] => break
+    | p :: q =>
+      queue := q
+      if !seen.contains p then
+        seen := seen ++ [p]
+        files := files ++ (← readingsIn p) ++ (← readingsIn (p ++ "/readings"))
+        queue := queue ++ (← fileDeps p)
+  let m := normPath mm
+  return ((files.filter fun f => !f.startsWith m) ++ (← readingsIn m)).eraseDups
+
+/-- The metamodel's directory: CENSUS_METAMODEL where it is set, else the metamodel directory of the first directory
+above the census's own executable that holds one. -/
+def metamodelDir : IO String := do
+  if let some m ← IO.getEnv "CENSUS_METAMODEL" then return normPath m
+  let mut d : System.FilePath := (← IO.appPath).parent.getD "."
+  for _ in [0:12] do
+    if ← (d / "metamodel").isDir then return normPath (d / "metamodel").toString
+    match d.parent with
+    | some q => d := q
+    | none => break
+  return ""
+
 partial def mdFiles (p : System.FilePath) : IO (Array System.FilePath) := do
   if ← p.isDir then
     let mut out := #[]
@@ -704,7 +792,14 @@ end Census
 open Census in
 def main (args : List String) : IO UInt32 := do
   let mut files : Array System.FilePath := #[]
-  for a in args do files := files ++ (← mdFiles a)
+  -- a directory holding a package.json is a package, read as an app's check composes it (packageFiles)
+  for a in args do
+    if !(← System.FilePath.pathExists a) then
+      IO.eprintln s!"no such file or directory: {a}"
+      return 1
+    if ← (System.FilePath.mk a / "package.json").pathExists then
+      files := files ++ ((← packageFiles a (← metamodelDir)).map System.FilePath.mk).toArray
+    else files := files ++ (← mdFiles a)
   let mut sents : Array (String × String × List Tok) := #[]
   -- each sentence's Domain: that of the first file it is said in, the Domain its first `Domain 'X' has Description` or
   -- `has Access` sentence names
@@ -1365,10 +1460,11 @@ def main (args : List String) : IO UInt32 := do
         ("app:query", fun _ => (Core.Ask.queryF ix).toV),
         ("app:tools", fun _ => (Core.Serve.toolsF (served.map (·.1))).toV),
         ("app:init_db", fun _ => (Core.Sql.initF ddl).toV),
+        ("app:said", fun _ => (Core.Form.const (Core.popObj saidRead)).toV),
         ("app:init", fun _ => (Core.Form.comp (.prim "app:init_db")
           (.pair (.prim "id") (.comp (Core.Serve.fileF A.ik A.fl) (.comp (.prim "app:model")
-            (.const (Core.popObj saidRead)))))).toV)]
-    let mk := mk0 ++ verbDefs
+            (.prim "app:said"))))).toV)]
+    let mk := mk0 ++ verbDefs ++ Core.Serve.routeDefs.map fun (n, f) => (n, fun _ => f.toV)
     -- each form built in turn, its values counted where CENSUS_TIME asks
     let mut apps : List (String × V) := []
     for (name, f) in mk do

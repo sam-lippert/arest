@@ -119,3 +119,17 @@ Library has Package Directory.
      With none stated the router serves no app and answers `apps` with nothing. -->
 
 Domain 'registry' has Description 'The MCP router''s residents and the libraries they compose: which apps it serves, where each app''s or library''s package is, and whether to start an app; what each composes is its package.json''s dependencies.'.
+
+<!-- THE ROUTER'S OWN VERBS ARE DESCRIBED HERE, AS EVERY VERB IS. A tool a client
+     lists is a Function with its Description, and the verbs an app serves are
+     described in the metamodel; these four the router answers itself, over the
+     registry and the processes it starts, so they are described by the store the
+     router reads. -->
+
+Function 'apps' has Description 'Answers each app the registry names: its name, whether it is serving, idle, checking or compiling, and its Store Directory. Takes no arguments.'.
+
+Function 'apps_check' has Description 'Reads the app''s package as its compile would, its own readings and those of each package its package.json''s dependencies reach, with the metamodel, and answers what the census says of them. Writes nothing, and the app goes on serving while it runs.'.
+
+Function 'apps_compile' has Description 'Compiles the app''s package into its Store Directory: the census of its readings, then a store built from their facts, with the facts the store it had entered again, judged as one write. Where they do not fit, the compile is refused whole and the store it had is kept. The app''s server is stopped while it runs and started over what it built; its progress is said while it runs.'.
+
+Function 'request_fact' has Description 'Asks the person at this client for a fact only a person may add: the router shows them the fact and why it is asked, and asserts it as the user it is set to ask for (AREST_APPROVER, a credential its identity provider vouches for) only if they accept; answers what they chose and, where they accepted, what the assert answered.'.

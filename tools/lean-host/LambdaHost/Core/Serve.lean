@@ -254,16 +254,19 @@ def factsF (names : List String) : Form :=
   .comp (.prim "concat") (.comp (.alpha (.comp (.alpha (.prim "apndl")) (.prim "distl")))
     (.comp (.prim "app:load") (.pair (.prim "id") (.const (.q (names.map .a))))))
 
+/-- The store's facts to its entered facts: those with a place, less the filings they answer. -/
+def enteredF (A : App) : Form :=
+  .comp diffF (.pair (.filter (.comp (.prim "not") (unfitTF A.P))) (filedF A.ik A.fl))
+
 /-- ⟨database, the store's facts, facts to add, facts to drop⟩ to the change's answer: facts to add or drop that fit no
 place refused beside the words saying so; else ⟨committed, the facts it puts, the facts it drops, what the database
-answered⟩, or ⟨refused, each violated constraint's name with its added violations⟩. The entered facts are the store's
-facts with a place, less the filings they answer, which the model of the facts the change leaves answers again
-(modelF). -/
+answered⟩, or ⟨refused, each violated constraint's name with its added violations⟩. The facts the change leaves are
+the store's entered facts (enteredF) less those it drops, with those it adds; the model of those (modelF) answers the
+filings again. -/
 def changeF (A : App) : Form :=
   -- ⟨database, the store's facts, the model of the entered facts the change leaves⟩
   let model := listF [.sel 1, .sel 2, .comp (modelF A) (.comp (.prim "concat")
-    (.pair (.comp diffF (.pair (.comp diffF (.pair (.comp (.filter (.comp (.prim "not") (unfitTF A.P))) (.sel 2))
-      (.sel 4))) (.comp (filedF A.ik A.fl) (.sel 2)))) (.sel 3)))]
+    (.pair (.comp diffF (.pair (.comp (enteredF A) (.sel 2)) (.sel 4))) (.sel 3)))]
   -- ⟨database, the facts to put, the facts to drop, the store's facts, the model⟩
   let delta := listF [.sel 1, .comp diffF (.pair (.sel 3) (.sel 2)), .comp diffF (.pair (.sel 2) (.sel 3)), .sel 2,
     .sel 3]
@@ -549,11 +552,18 @@ def actionsF (A : App) (k : OrientKeys) : Form :=
   .comp (.comp (.prim "concat") (.alpha button)) (.comp (.alpha (.sel 2)) (.comp (whereF A.names k.may 1)
     (.pair (.comp (.pair Ask.keyedF (.prim "id")) (cellsF A.names)) (argF 1))))
 
+/-- facts: the facts written to the store since it was built, its entered facts (enteredF) less the model of those
+its readings say (app:said), each a fact type and one value for each of its roles, as assert takes them; what a
+compile carries from a store into the store it builds. -/
+def factsVerbF (A : App) : Form :=
+  .comp diffF (.pair (.comp (enteredF A) (.comp (factsF A.names) dbF))
+    (.comp (.prim "app:model") (.prim "app:said")))
+
 /-- The verbs the core serves, each with its form over ⟨database, caller, arguments⟩. -/
 def verbs (A : App) : List (String × Form) :=
   [("query", queryF), ("assert", assertF A), ("create", createF A), ("cells", cellsF A.names),
     ("get", getF A.names), ("retract", retractF A), ("replace", replaceF A), ("orient", orientF A {}),
-    ("actions", actionsF A {})]
+    ("actions", actionsF A {}), ("facts", factsVerbF A)]
 
 /-- A database to the tools a host lists: the rows of Function has Description whose Function is one of the verbs
 served. -/
@@ -561,5 +571,85 @@ def toolsF (served : List String) : Form :=
   .comp (.filter (.comp (.prim "member") (.pair (.sel 1) (.const (.q (served.map .a))))))
     (.comp (.sel 2) (.comp (.sel 1)
       (.comp (.prim "app:load") (.pair (.prim "id") (.const (.q [.a "FunctionHasDescription"]))))))
+
+/-! ## The router's words
+
+A router serves each App the registry names over one connection, each in its own process over its own store, and
+answers four verbs itself, over the registry and the processes it starts. What it says, and what a host says of a call
+it cannot answer, is what these forms answer over the parts it passes them as one sequence; the host writes an atom
+answered as its text and any other answer as its JSON. -/
+
+/-- The verbs a router answers itself: the apps it serves, and the check, compile and asked fact of one of them. -/
+def routeVerbs : List String := ["apps", "apps_check", "apps_compile", "request_fact"]
+
+/-- ⟨database⟩ to the apps a router serves: each App with a Package Directory and a Store Directory whose Serving
+Status is not suspended, as ⟨name, package directory, store directory⟩. -/
+def appsF : Form :=
+  let load (k : String) : Form :=
+    .comp (.sel 2) (.comp (.sel 1) (.comp (.prim "app:load") (.pair (.sel 1) (.const (.q [.a k])))))
+  let keyed (f : Form) : Form := .comp (.prim "theta:keyed") (.pair (.const (.n 1)) f)
+  let suspended : Form := .comp (.filter (.comp (.prim "eq") (.pair (.sel 2) (.const (.a "suspended")))))
+    (load "AppHasServingStatus")
+  -- over each ⟨⟨app, package directory⟩, ⟨store directories keyed, suspended apps keyed⟩⟩
+  let app : Form := .comp (.sel 1) (.sel 1)
+  let stores : Form := .comp (.sel 1) (.sel 2)
+  let keep : Form := .comp (.prim "and") (.pair (.comp (.prim "theta:has_key") (.pair app stores))
+    (.comp (.prim "not") (.comp (.prim "theta:has_key") (.pair app (.comp (.sel 2) (.sel 2))))))
+  .comp (.alpha (listF [app, .comp (.sel 2) (.sel 1),
+      .comp (.sel 2) (.comp (.sel 1) (.comp (.prim "theta:at_key") (.pair app stores)))]))
+    (.comp (.filter keep) (.comp (.prim "distr") (.pair (load "AppHasPackageDirectory")
+      (.pair (keyed (load "AppHasStoreDirectory")) (keyed suspended)))))
+
+/-- The router's words, each a DEF's name with its form. -/
+def routeDefs : List (String × Form) :=
+  let w (t : String) : Form := .const (.a t)
+  let is (i : Nat) (t : String) : Form := .comp (.prim "eq") (.pair (.sel i) (w t))
+  -- ⟨busy, error, alive, stored, directory, note⟩: what an app is doing, else how it stands with its note
+  let stands : Form := .cond (.comp (.prim "not") (is 2 "")) (listF [w "failed", .sel 2])
+    (.cond (is 3 "T") (w "serving") (.cond (is 4 "T") (w "idle") (listF [w "no compiled app at", .sel 5])))
+  [("route:instructions", listF [w "AREST serves each app the registry names, each over its own store; every verb",
+      w "takes app, one of", .sel 1, w "and apps answers each app with how it stands and where its store is"]),
+    ("route:app_param", w "the resident app this call is for"),
+    ("route:args_param", w "the verb's arguments, in order; a verb that takes the store takes none"),
+    ("route:fact_param", w "the fact: its fact type, then a value for each of its roles"),
+    ("route:why_param", w "why the fact is asked, in one short line the person reads"),
+    ("route:committed", .comp (.prim "eq") (.pair (.comp (.sel 1) (.sel 1)) (w "committed"))),
+    ("route:tools", .comp (toolsF routeVerbs) (.sel 1)),
+    ("route:apps", appsF),
+    ("route:status", .cond (is 1 "apps_check") (w "checking") (.cond (is 1 "apps_compile") (w "compiling")
+      (.cond (is 6 "") stands (listF [stands, .sel 6])))),
+    ("route:no_app", listF [w "no app is named", .sel 1, w "the apps are", .sel 2]),
+    ("route:too_large", listF [w "the answer is longer than a call carries", listF [w "verb", .sel 1],
+      listF [w "app", .sel 2], listF [w "characters", .sel 3], listF [w "most", .sel 4]]),
+    ("route:busy", listF [.sel 1, w "is running", .sel 2, w "and takes no other check or compile until that ends"]),
+    ("route:progress", listF [.sel 1, listF [w "seconds", .sel 2], listF [w "megabytes built", .sel 3]]),
+    ("route:running", listF [.sel 1, w "is still running", .sel 4, w "over", .sel 2, w "into", .sel 3]),
+    ("route:check_note", listF [.sel 3, listF [w "exit", .sel 1], .sel 2]),
+    ("route:compiled", listF [.sel 1, w "is compiled and served from", .sel 2]),
+    ("route:start_busy", listF [.sel 1, w "is running", .sel 2, w "and is not started until that ends"]),
+    ("route:no_store", listF [.sel 1, w "has no compiled app at", .sel 2, w "until apps_compile builds one"]),
+    ("route:exited", listF [w "its process ended", listF [w "exit", .sel 1], w "its log is in", .sel 2]),
+    ("route:exited_call", listF [.sel 1, w "ended before it answered; its log is in", .sel 2]),
+    ("route:not_found", w "404"),
+    ("route:no_approver", w ("no person is set to be asked here (AREST_APPROVER, vouched for at " ++
+      "AREST_LOGIN_URL), so nothing was asked or written")),
+    ("route:cannot_ask", w ("this client cannot ask a person a question (MCP elicitation), so nothing was asked " ++
+      "or written")),
+    ("route:fact_shape", w "the fact is its fact type and a value for each of its roles"),
+    ("route:ask", listF [w "add one fact to", .sel 1, w "as yourself", .sel 2, .sel 3]),
+    ("route:approve_title", w "Add it"),
+    ("route:approve_note", w "add only this fact, as you"),
+    ("route:no_answer", listF [w "no answer came within", .sel 1, w "minutes; nothing was written"]),
+    ("route:ask_ended", listF [w "the question ended without an answer", .sel 1, w "nothing was written"]),
+    ("route:not_added", listF [w "the person did not add it", .sel 1, w "nothing was written"]),
+    ("route:added", listF [w "the person added it", .sel 1]),
+    ("route:unanswered", listF [w "the verb", .sel 1, w "does not answer these arguments", .sel 2]),
+    ("route:unknown_method", listF [w "unknown method", .sel 1]),
+    ("route:census_failed", listF [w "the census did not read the package", listF [w "exit", .sel 1], .sel 2]),
+    ("route:not_carried", listF [w "the store at", .sel 1, w "is not one the core reads; it is kept as", .sel 2,
+      w "and none of its facts are carried"]),
+    ("route:carried", listF [listF [w "facts carried", .sel 1], .sel 2]),
+    ("route:carry_refused", listF [w "the readings refuse the facts the store holds, so the store is kept as it was",
+      .sel 1])]
 
 end Core.Serve

@@ -1,0 +1,132 @@
+import java.io.File;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Paths;
+import java.nio.file.StandardCopyOption;
+
+// AN APP COMPILED FROM ITS PACKAGE. The census (tools/lean-host, readings-census) reads the package's readings, those of
+// each package its package.json's dependencies reach, and the metamodel, and writes the core's DEFs for the app
+// (app.lam). The store is built from those DEFs (app:init), and the facts written to the store it replaces since that
+// one was built (the verb facts, which a host answers over the DEFs that store was built from) are asserted into it as
+// one write the readings judge. Where the census fails or the readings refuse those facts, nothing is replaced: the
+// app's DEFs and store stay as they were. What was served is kept beside what replaces it (app.lam.prev,
+// store.db.prev); a store with no DEFs beside it was not built by the core, and is kept as store.db.lambda with none of
+// its facts carried.
+//
+//   java Compile <package directory> <store directory>
+//
+// AREST_BASE names lambda/base and AREST_CENSUS the census, each by default where it stands beside these classes. The
+// census says what it read, and Compile what it carried, on stdout: the router keeps both as the compile's log.
+public class Compile {
+    public static void main(String[] args) throws Exception {
+        System.setOut(System.err);
+        String pkg = full(args[0]), dir = full(args[1]);
+        new File(dir).mkdirs();
+        String lam = dir + "/app.lam", db = dir + "/store.db", blam = lam + ".build", bdb = db + ".build";
+        for (String f : new String[] { blam, blam + ".places", blam + ".ddl", bdb, bdb + "-journal", bdb + "-wal", bdb + "-shm" })
+            Files.deleteIfExists(Paths.get(f));
+        Router.loginRaw = Reader.path("AREST_LOGIN", "");
+        Router.loginUrl = Reader.path("AREST_LOGIN_URL", "");
+        // the census writes the DEFs beside those served
+        int code = census(pkg, blam, null).waitFor();
+        if (code != 0 || !new File(blam).isFile()) System.exit(code == 0 ? 1 : code);
+        String base = basePath();
+        Reader.load(base);
+        Reader.load(blam);
+        Registrations.register(base);
+        // the facts written to the store served since it was built, answered over the DEFs it was built from
+        boolean served = new File(db).isFile(), ours = served && new File(lam).isFile();
+        Object carried = new Object[0];
+        if (ours) {
+            ProcessBuilder pb = host(dir, "--call", "facts", "{}");
+            pb.redirectError(ProcessBuilder.Redirect.INHERIT);
+            Process h = pb.start();
+            String out = new String(h.getInputStream().readAllBytes(), StandardCharsets.UTF_8).trim();
+            if (h.waitFor() != 0) { Serve.OUT.println(out); System.exit(1); }
+            carried = Host.core(Gui.Json.parse(out));
+        }
+        // the store the DEFs build, the facts carried judged into it as one write
+        Arest.Ev("app:init", bdb);
+        int n = ((Object[]) carried).length;
+        Object answer = "";
+        if (n > 0) {
+            answer = Arest.Ev("verb:assert", new Object[] { bdb, Router.login(), new Object[] { carried } });
+            if (!"T".equals(Arest.Ev("route:committed", new Object[] { answer }))) {
+                Registrations.unwatch(bdb);
+                Serve.OUT.println(Router.say("route:carry_refused", answer));
+                System.exit(1);
+            }
+            answer = ((Object[]) answer)[0];
+        }
+        Registrations.unwatch(bdb);
+        // what was served is kept beside what replaces it
+        if (served && !ours) {
+            String kept = db + ".lambda";
+            for (int i = 1; new File(kept).exists(); i++) kept = db + ".lambda." + i;
+            moveAll(db, kept);
+            Serve.OUT.println(Router.say("route:not_carried", db, kept));
+        } else if (ours) {
+            moveAll(db, db + ".prev");
+            for (String x : new String[] { "", ".places", ".ddl" }) move(lam + x, lam + ".prev" + x);
+        }
+        for (String x : new String[] { ".places", ".ddl", "" }) move(blam + x, lam + x);
+        moveAll(bdb, db);
+        Serve.OUT.println(Router.say("route:carried", String.valueOf(n), answer));
+    }
+
+    // a database with the journal files beside it
+    static void moveAll(String from, String to) throws Exception {
+        for (String x : new String[] { "-journal", "-wal", "-shm", "" }) move(from + x, to + x);
+    }
+    static void move(String from, String to) throws Exception {
+        if (new File(from).exists()) Files.move(Paths.get(from), Paths.get(to), StandardCopyOption.REPLACE_EXISTING);
+    }
+
+    // the census over a package: with emit, it writes the DEFs there; without, it reads and writes nothing. What it says
+    // goes to the log, or with none to this process's own output.
+    static Process census(String pkg, String emit, File log) throws Exception {
+        ProcessBuilder pb = new ProcessBuilder(censusPath(), pkg);
+        if (emit != null) pb.environment().put("CENSUS_EMIT", emit);
+        pb.redirectErrorStream(true);
+        pb.redirectOutput(log == null ? ProcessBuilder.Redirect.INHERIT : ProcessBuilder.Redirect.to(log));
+        return pb.start();
+    }
+
+    // a compile in a process of its own, what it says kept in the log
+    static Process child(String pkg, String dir, File log) throws Exception {
+        ProcessBuilder pb = new ProcessBuilder(jvm(), "-Xmx" + heap(), "-Xss512m", "-cp", System.getProperty("java.class.path"),
+            "Compile", pkg, dir);
+        pb.environment().put("AREST_BASE", basePath());
+        pb.redirectErrorStream(true);
+        pb.redirectOutput(ProcessBuilder.Redirect.to(log));
+        return pb.start();
+    }
+
+    // a host over a store directory, in a process of its own
+    static ProcessBuilder host(String dir, String... rest) {
+        java.util.List<String> cmd = new java.util.ArrayList<String>(java.util.Arrays.asList(jvm(), "-Xmx" + heap(), "-Xss512m",
+            "-cp", System.getProperty("java.class.path"), "Host", dir));
+        cmd.addAll(java.util.Arrays.asList(rest));
+        ProcessBuilder pb = new ProcessBuilder(cmd);
+        pb.environment().put("AREST_BASE", basePath());
+        return pb;
+    }
+
+    static String jvm() { return System.getProperty("java.home") + File.separator + "bin" + File.separator + "java"; }
+    static String heap() { return Reader.path("AREST_APP_HEAP", "4g"); }
+
+    // where these classes are, and lambda/base and the census beside them
+    static String here() {
+        try { return new File(Compile.class.getProtectionDomain().getCodeSource().getLocation().toURI()).getPath(); }
+        catch (Exception e) { return new File("").getAbsolutePath(); }
+    }
+    static String basePath() { return full(Reader.path("AREST_BASE", here() + "/../../lambda/base")); }
+    static String censusPath() {
+        String built = here() + "/../lean-host/.lake/build/bin/readings-census";
+        if (new File(built + ".exe").isFile()) built += ".exe";
+        return full(Reader.path("AREST_CENSUS", built));
+    }
+    static String full(String p) {
+        try { return new File(p).getCanonicalPath().replace('\\', '/'); } catch (Exception e) { return p.replace('\\', '/'); }
+    }
+}

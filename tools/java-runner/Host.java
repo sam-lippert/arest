@@ -22,8 +22,9 @@ import java.util.Map;
 //   java Host <store directory>                        serve MCP on stdio
 //   java Host <store directory> --call <tool> <json>   one call, answered on stdout
 //
-// AREST_BASE names lambda/base. The caller is this process's login (Router.login), except on the stdio of a server its
-// router started (--from-router), whose router names each caller.
+// AREST_BASE names lambda/base, by default where it stands beside these classes. The caller is this process's login
+// (Router.login), except on the stdio of a server its router started (--from-router), whose router names each caller.
+// What it says of a call it cannot answer is the core's (route:*). A call (--call) the verb does not answer exits 1.
 public class Host {
     static String db;
     static boolean fromRouter;
@@ -35,7 +36,7 @@ public class Host {
         fromRouter = args.length > 1 && "--from-router".equals(args[1]);
         Router.loginRaw = Reader.path("AREST_LOGIN", "");
         Router.loginUrl = Reader.path("AREST_LOGIN_URL", "");
-        String base = Reader.path("AREST_BASE", "../../lambda/base");
+        String base = Compile.basePath();
         Reader.load(base);
         Reader.load(dir + "/app.lam");
         Registrations.register(base);
@@ -51,6 +52,7 @@ public class Host {
             Object[] out = call(args[2], given, Router.login());
             System.err.println("host: " + args[2] + " answered in " + (System.nanoTime() - t1) / 1000000 + " ms");
             Serve.OUT.println(out[0]);
+            if ((Boolean) out[1]) System.exit(1);
             return;
         }
         BufferedReader in = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8));
@@ -88,7 +90,7 @@ public class Host {
         if (!(argv instanceof Object[])) argv = new Object[] { argv };
         Object out;
         try { out = Arest.Ev("verb:" + name, new Object[] { db, caller, argv }); }
-        catch (Throwable e) { return new Object[] { "the verb " + name + " does not answer these arguments: " + e.getMessage(), Boolean.TRUE }; }
+        catch (Throwable e) { return new Object[] { Router.say("route:unanswered", name, String.valueOf(e.getMessage())), Boolean.TRUE }; }
         return new Object[] { Gui.Json.write(out), Boolean.FALSE };
     }
 
@@ -125,6 +127,6 @@ public class Host {
             return reply(id, obj("content", new Object[] { obj("type", "text", "text", out[0]) }, "isError", out[1]));
         }
         if (id == null) return null;
-        return fail(id, "unknown method: " + method);
+        return fail(id, Router.say("route:unknown_method", method));
     }
 }

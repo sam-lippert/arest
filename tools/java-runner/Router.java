@@ -16,34 +16,37 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 
-// EVERY APP OVER ONE MCP CONNECTION. The app is a per-call argument; each app is its own process
-// over its own store (Serve), started at its first call and stopped after ten minutes without one,
-// so two apps answer at once and one app answers in its order.
+// EVERY APP OVER ONE MCP CONNECTION. The app is a per-call argument; each app is its own process over its own store
+// (Host: the core's DEFs the census wrote for the app, over its database), started at its first call and stopped after
+// ten minutes without one, so two apps answer at once and one app answers in its order.
 //
-// The router's own store is the registry's (the package tools/js-runner/registry): its App table says
-// which apps there are, where each package is and where each store is, and lambda reads it, as it reads
-// any served store. No store is inside a package; each is the App's Store Directory. The verbs
-// are lambda's, read off the registry's store, and every one takes `app`; `apps` lists the apps. Every
-// sentence it answers is lambda's too (router:*); this file starts, stops and speaks to the app servers.
+// The router's own store is the registry's: the registry package (AREST_REGISTRY, by default ~/.arest/residents)
+// compiled into its store directory (AREST_REGISTRY_STORE, by default ~/.arest/stores/registry) as an app's package is
+// (Compile), where it has not been. Its App facts say which apps there are, where each package is and where each store
+// is, and the core reads them (route:apps), as it reads any store. The tools listed are the router's own four
+// (route:tools) and the registry's verbs (app:tools), every one but apps taking `app`. Every sentence the router
+// answers is the core's (route:*), written as its text where it is an atom and as its JSON otherwise; this file
+// starts, stops and speaks to the app servers, and runs the census and the compiles.
 //
 //   java -cp <classes;sqlite-jdbc;slf4j-api> Router
 //
-// AREST_LAMBDA names the lambda file, AREST_REGISTRY the registry package, AREST_REGISTRY_STORE its store
-// directory (by default ~/.arest/registry), AREST_LOGIN the caller of every MCP call, whatever a call names (a
+// AREST_BASE names lambda/base and AREST_CENSUS the census (readings-census, built in tools/lean-host), each by default
+// where it stands beside these classes. AREST_LOGIN names the caller of every MCP call, whatever a call names (a
 // credential where AREST_LOGIN_URL names who vouches for it: login, loginOf). AREST_HTTP_PORT, when set, serves HTTP on
-// 127.0.0.1 too: /<app>/<resource> is passed to that app's server as it came (Serve's HTTP), and the caller is the
-// request's x-arest-caller header, trusted from this machine only until the generated interface signs a person in.
+// 127.0.0.1 too: /<app>/<resource> is passed to that app's server as it came, and the caller is the request's
+// x-arest-caller header, trusted from this machine only until the generated interface signs a person in.
 public class Router {
     static final PrintStream OUT = Serve.OUT;
     static final long IDLE_MS = 600000L;
     static final long STOP_WAIT_S = 180L;
     static final int MAX_ANSWER = 2000000;
-    static Object[] store;
     // the apps served, as the registry last read says: swapped whole when the registry changes, never edited in place
     static volatile LinkedHashMap<String, App> APPS = new LinkedHashMap<String, App>();
     static final ExecutorService POOL = Executors.newCachedThreadPool();
-    static String lambda, kernel, registryDb;
+    static String base, registryPkg, registryDir, registryDb;
     static volatile boolean closing;
+    // the core's evaluator is one, its memo shared, so it evaluates one form at a time
+    static final Object CORE = new Object();
 
     // A LOGIN MAY BE A CREDENTIAL. AREST_LOGIN names the caller; where AREST_LOGIN_URL names an identity provider's
     // endpoint that answers who holds a credential, AREST_LOGIN is that credential, sent as the Authorization header,
@@ -101,8 +104,7 @@ public class Router {
     // provider at AREST_LOGIN_URL vouches for, as a login is) only when they accept. The credential is the router's: the
     // session that asks never holds it, and an answer is the client's, which a person gives. A client that cannot ask,
     // or a router with no one to ask for, writes nothing and says so.
-    static final java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.CompletableFuture<Map<?, ?>>> ASKED =
-        new java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.CompletableFuture<Map<?, ?>>>();
+    static final ConcurrentHashMap<String, CompletableFuture<Map<?, ?>>> ASKED = new ConcurrentHashMap<String, CompletableFuture<Map<?, ?>>>();
     static final AtomicLong ASK_SEQ = new AtomicLong();
     static volatile boolean canElicit;
     static volatile String approverId = "";
@@ -123,77 +125,77 @@ public class Router {
     }
     static Object[] askFact(App x, Map<String, Object> a) throws Exception {
         String who = approver();
-        if (who.isEmpty()) return new Object[] { "no person is set to be asked here (AREST_APPROVER, vouched for at AREST_LOGIN_URL), so nothing was asked or written", true };
-        if (!canElicit) return new Object[] { "this client cannot ask a person a question (MCP elicitation), so nothing was asked or written", true };
+        if (who.isEmpty()) return new Object[] { say("route:no_approver"), true };
+        if (!canElicit) return new Object[] { say("route:cannot_ask"), true };
         Object fact = a.get("fact");
-        if (!(fact instanceof Object[]) || ((Object[]) fact).length < 2) return new Object[] { "the fact is its fact type and a value for each of its roles", true };
+        if (!(fact instanceof Object[]) || ((Object[]) fact).length < 2) return new Object[] { say("route:fact_shape"), true };
         // the app the fact is written to starts while the person reads the question, so a yes is written at once rather
-        // than after the app's boot (tens of seconds on a large store)
+        // than after the app's load
         POOL.submit(() -> { try { x.last = System.currentTimeMillis(); x.start(); } catch (Exception e) { } });
         // why it is asked, one short line of it: a long message is cut by the client where it matters
         String why0 = a.get("why") == null ? "" : String.valueOf(a.get("why")).replace('\n', ' ').trim();
         String why = why0.length() > 200 ? why0.substring(0, 199) + "…" : why0;
         String rid = "arest-ask-" + ASK_SEQ.incrementAndGet();
-        java.util.concurrent.CompletableFuture<Map<?, ?>> f = new java.util.concurrent.CompletableFuture<Map<?, ?>>();
+        CompletableFuture<Map<?, ?>> f = new CompletableFuture<Map<?, ?>>();
         ASKED.put(rid, f);
-        // the question is a line naming the fact and a line of why, and the one field is the yes: a form with further
-        // fields was not shown by the client at all and came back cancelled, and the caller shows what the fact rests on
+        // the question is the fact and why, and the one field is the yes: a form with further fields was not shown by
+        // the client at all and came back cancelled, and the caller shows what the fact rests on
         Object ask = Serve.obj("jsonrpc", "2.0", "id", rid, "method", "elicitation/create", "params", Serve.obj(
-            "message", "Add one fact to " + x.name + " as yourself: " + Gui.Json.write(fact) + (why.isEmpty() ? "" : "\n" + why),
+            "message", say("route:ask", x.name, Host.core(fact), why),
             "requestedSchema", Serve.obj("type", "object",
-                "properties", Serve.obj("approve", Serve.obj("type", "boolean", "title", "Add it", "description", "add only this fact, as you")),
+                "properties", Serve.obj("approve", Serve.obj("type", "boolean", "title", say("route:approve_title"),
+                    "description", say("route:approve_note"))),
                 "required", new Object[] { "approve" })));
         synchronized (OUT) { OUT.println(Gui.Json.write(ask)); }
         Map<?, ?> answer;
         try { answer = f.get(30, TimeUnit.MINUTES); }
-        catch (java.util.concurrent.TimeoutException e) { return new Object[] { "no answer came within 30 minutes; nothing was written", true }; }
-        catch (Exception e) { return new Object[] { "the question ended without an answer (" + e.getClass().getSimpleName() + "); nothing was written", true }; }
+        catch (java.util.concurrent.TimeoutException e) { return new Object[] { say("route:no_answer", "30"), true }; }
+        catch (Exception e) { return new Object[] { say("route:ask_ended", e.getClass().getSimpleName()), true }; }
         finally { ASKED.remove(rid); }
         Map<?, ?> res = answer.get("result") instanceof Map ? (Map<?, ?>) answer.get("result") : null;
         String action = res == null ? "error" : String.valueOf(res.get("action"));
         Object content = res == null ? null : res.get("content");
         boolean yes = "accept".equals(action) && content instanceof Map && "true".equals(String.valueOf(((Map<?, ?>) content).get("approve")));
-        if (!yes) return new Object[] { "the person did not add it (" + action + "); nothing was written", false };
+        if (!yes) return new Object[] { say("route:not_added", action), false };
         Map<String, Object> args = new LinkedHashMap<String, Object>();
         args.put("args", new Object[] { new Object[] { fact } });
         args.put("caller", who);
         Map<?, ?> r = x.request("tools/call", Serve.obj("name", "assert", "arguments", args));
         if (r.get("error") != null) return new Object[] { String.valueOf(((Map<?, ?>) r.get("error")).get("message")), true };
         Map<?, ?> result = (Map<?, ?>) r.get("result");
-        StringBuilder said = new StringBuilder("the person added it; ");
+        StringBuilder said = new StringBuilder();
         if (result.get("content") instanceof Object[]) for (Object c : (Object[]) result.get("content")) said.append(String.valueOf(((Map<?, ?>) c).get("text")));
-        return new Object[] { said.toString(), Boolean.TRUE.equals(result.get("isError")) };
+        Object answered;
+        try { answered = Host.core(Gui.Json.parse(said.toString())); } catch (Exception e) { answered = said.toString(); }
+        return new Object[] { say("route:added", answered), Boolean.TRUE.equals(result.get("isError")) };
     }
 
     public static void main(String[] args) throws Exception {
         System.setOut(System.err);
-        String here = "";
-        lambda = new File(Reader.path("AREST_LAMBDA", "../../arest")).getCanonicalPath().replace('\\', '/');
-        String registry = Reader.path("AREST_REGISTRY", new File(lambda).getParent() + "/tools/js-runner/registry").replace('\\', '/');
+        String home = System.getProperty("user.home").replace('\\', '/');
+        base = Compile.basePath();
+        registryPkg = Compile.full(Reader.path("AREST_REGISTRY", home + "/.arest/residents"));
+        registryDir = Compile.full(Reader.path("AREST_REGISTRY_STORE", home + "/.arest/stores/registry"));
+        registryDb = registryDir + "/store.db";
         loginRaw = Reader.path("AREST_LOGIN", "");
         loginUrl = Reader.path("AREST_LOGIN_URL", "");
         login();
         // the person request_fact asks for is vouched for now, beside the boot, and not while they wait on a question
         POOL.submit(Router::approver);
-        // The registry's own store, outside the package like every App's.
-        String dir = Reader.path("AREST_REGISTRY_STORE", System.getProperty("user.home").replace('\\', '/') + "/.arest/registry").replace('\\', '/');
-        Reader.load(lambda);
-        // SYSTEM's own cells, beside lambda: a request goes through them (k:serve_boot, k:api, k:mcp_call, k:as)
-        kernel = new File(Reader.path("AREST_KERNEL", new File(lambda).getParent() + "/kernel")).getCanonicalPath().replace('\\', '/');
-        Reader.load(kernel);
-        Registrations.register(lambda);
-        Arest.CELLS.add(new Object[] { "CELL", "state:store_db", dir + "/store.db" });
-        Arest.memoClear();
-        store = (Object[]) Arest.Ev("k:serve_boot", Arest.CELLS.toArray());
-        Serve.store = store;
-        registryDb = dir + "/store.db";
+        // the registry is compiled as an app's package is, where it has not been
+        if (!new File(registryDir, "app.lam").isFile()) {
+            new File(registryDir).mkdirs();
+            File log = new File(registryDir, "install.log");
+            int code = Compile.child(registryPkg, registryDir, log).waitFor();
+            if (code != 0) {
+                System.err.println("router: the registry package " + registryPkg + " did not compile (exit " + code + "); see " + log);
+                System.exit(1);
+            }
+        }
+        Reader.load(base);
+        Registrations.register(base);
         refresh(false);
-        System.err.println("router: " + APPS.size() + " apps from " + dir + ": " + String.join(", ", APPS.keySet()));
-        // The registry is read above, and again whenever its store has changed (refresh) and by a message that lists
-        // the tools or the prompts (handle). Its connections are closed here and after each such message, because on
-        // Windows an open connection keeps its file from being replaced, and a check of the registry replaces its
-        // store while routers run.
-        Registrations.unwatch(registryDb);
+        System.err.println("router: " + APPS.size() + " apps from " + registryDir + ": " + String.join(", ", APPS.keySet()));
         Thread idle = new Thread(() -> {
             while (true) {
                 try { Thread.sleep(60000); } catch (InterruptedException e) { return; }
@@ -215,22 +217,22 @@ public class Router {
                     Map<?, ?> m0 = (Map<?, ?>) Gui.Json.parse(l);
                     if (m0.get("method") == null && m0.get("id") != null) {
                         // a response answers nothing back: it completes the question it answers, or comes too late and is dropped
-                        java.util.concurrent.CompletableFuture<Map<?, ?>> f = ASKED.remove(String.valueOf(m0.get("id")));
+                        CompletableFuture<Map<?, ?>> f = ASKED.remove(String.valueOf(m0.get("id")));
                         if (f != null) f.complete(m0);
                         return;
                     }
                 } catch (Throwable e) { }
-                // a call that throws (an app busy with its check, a store missing) is answered under its own id, or the
-                // client, which matches an answer to its call by id, waits on it until its own timeout
+                // a call that throws (an app busy with its compile, an app not compiled) is answered under its own id, or
+                // the client, which matches an answer to its call by id, waits on it until its own timeout
                 try { Map<?, ?> m = (Map<?, ?>) Gui.Json.parse(l); id = m.get("id"); reply = handle(m); }
                 catch (Throwable e) { reply = id == null ? null : Serve.fail(id, String.valueOf(e.getMessage())); }
                 if (reply != null) synchronized (OUT) { OUT.println(Gui.Json.write(reply)); }
             });
         }
         // the client has gone: no one is left to answer a question, so each open one ends with nothing written
-        for (java.util.concurrent.CompletableFuture<Map<?, ?>> f : ASKED.values()) f.completeExceptionally(new java.io.EOFException("the client has gone"));
+        for (CompletableFuture<Map<?, ?>> f : ASKED.values()) f.completeExceptionally(new java.io.EOFException("the client has gone"));
         ASKED.clear();
-        // the calls it already made are answered, then every app stops; a check runs on
+        // the calls it has made are answered, then every app stops; a compile runs on
         closing = true;
         POOL.shutdown();
         POOL.awaitTermination(10, TimeUnit.MINUTES);
@@ -238,36 +240,34 @@ public class Router {
         System.exit(0);
     }
 
-    // THE APP LIST IS THE REGISTRY'S AS IT STANDS (c-2026-11-26-the-app-list-is-live). The router read the App table
-    // once, when it started, and routed from that copy, so an app registered after it started was served only once
-    // the client reconnected: a store read once is not a live store. Now, whenever the registry's file has changed
-    // since it was last read, its App table is read again: an app it adds is served, one it drops or suspends is
-    // stopped, one whose directories moved is started over them, and the client is told the tools changed, so the
-    // apps each tool offers are the registry's own.
-    static long registryStamp = Long.MIN_VALUE;
+    // THE APP LIST IS THE REGISTRY'S AS IT STANDS. Whenever the registry's DEFs or store have changed since they were
+    // last read (a compile of the registry writes both), the DEFs are read again and the apps the core says it serves
+    // (route:apps) are taken: an app it adds is served, one it drops or suspends is stopped, one whose directories moved
+    // is started over them, and the client is told the tools changed. The store's connections are closed after each
+    // read, because on Windows an open connection keeps its file from being replaced, and a compile replaces it.
+    static long lamStamp = Long.MIN_VALUE, dbStamp = Long.MIN_VALUE;
     static void refresh(boolean tell) {
-        long stamp = new File(registryDb).lastModified();
-        if (stamp == registryStamp) return;
+        File lam = new File(registryDir, "app.lam");
+        long l = lam.lastModified(), d = new File(registryDb).lastModified();
+        if (l == lamStamp && d == dbStamp) return;
         List<App> gone = new ArrayList<App>();
-        boolean changed = false;
+        boolean changed;
         synchronized (Router.class) {
-            if (stamp == registryStamp) return;
-            registryStamp = stamp;
-            Object read = Arest.Ev("store:for_read", store);
-            Map<String, String> status = new LinkedHashMap<String, String>();
-            for (Object r : rows("AppHasServingStatus", read)) status.put(String.valueOf(((Object[]) r)[0]), String.valueOf(((Object[]) r)[1]));
-            Map<String, String> stores = new LinkedHashMap<String, String>();
-            for (Object r : rows("AppHasStoreDirectory", read)) stores.put(String.valueOf(((Object[]) r)[0]), String.valueOf(((Object[]) r)[1]).replace('\\', '/'));
+            if (l == lamStamp && d == dbStamp) return;
+            Object[] rows;
+            synchronized (CORE) {
+                if (l != lamStamp) { Reader.load(registryDir + "/app.lam"); Arest.memoClear(); }
+                lamStamp = l;
+                dbStamp = d;
+                try { rows = (Object[]) Arest.Ev("route:apps", new Object[] { registryDb }); }
+                finally { Registrations.unwatch(registryDb); }
+            }
             LinkedHashMap<String, App> next = new LinkedHashMap<String, App>();
-            for (Object r : rows("AppHasPackageDirectory", read)) {
+            for (Object r : rows) {
                 Object[] row = (Object[]) r;
-                String name = String.valueOf(row[0]);
-                if ("suspended".equals(status.get(name))) continue;
-                String at = stores.get(name);
-                if (at == null) { System.err.println("router: " + name + " has no Store Directory in the registry, so it is not served"); continue; }
-                String pkg = String.valueOf(row[1]).replace('\\', '/');
+                String name = String.valueOf(row[0]), pkg = String.valueOf(row[1]).replace('\\', '/'), at = String.valueOf(row[2]).replace('\\', '/');
                 App had = APPS.get(name);
-                next.put(name, had != null && had.pkg.equals(pkg) && had.dir.equals(at) ? had : new App(name, pkg, at, ""));
+                next.put(name, had != null && had.pkg.equals(pkg) && had.dir.equals(at) ? had : new App(name, pkg, at));
             }
             for (Map.Entry<String, App> e : APPS.entrySet()) if (next.get(e.getKey()) != e.getValue()) gone.add(e.getValue());
             changed = !gone.isEmpty() || !next.keySet().equals(APPS.keySet());
@@ -280,22 +280,7 @@ public class Router {
         }
     }
 
-    static Object[] rows(String factType, Object read) {
-        Object r = Arest.Ev("system:pop_rows", new Object[] { factType, read });
-        return r instanceof Object[] ? (Object[]) r : new Object[0];
-    }
-
-    // A message that lists the tools or the prompts reads the registry's store, which opens its connections again.
-    // They are closed when the last message in hand is answered: closing only after boot left the store held from
-    // the first tool listing on, and a check of the registry was refused its store (2026-11-13).
-    static int reading = 0;
     static Object handle(Map<?, ?> msg) throws Exception {
-        synchronized (Router.class) { reading++; }
-        try { return handle1(msg); }
-        finally { synchronized (Router.class) { if (--reading == 0 && registryDb != null) Registrations.unwatch(registryDb); } }
-    }
-
-    static Object handle1(Map<?, ?> msg) throws Exception {
         refresh(true);
         Object id = msg.get("id");
         String method = String.valueOf(msg.get("method"));
@@ -307,18 +292,23 @@ public class Router {
             String version = java.util.Arrays.asList("2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25").contains(asked) ? asked : "2024-11-05";
             Object caps = p.get("capabilities");
             canElicit = version.compareTo("2025-06-18") >= 0 && caps instanceof Map && ((Map<?, ?>) caps).containsKey("elicitation");
-            List<Object> lines = new ArrayList<Object>();
-            for (App a : APPS.values()) if (a.instructions != null) lines.add(new Object[] { a.name, a.instructions });
             return Serve.reply(id, Serve.obj("protocolVersion", version,
-                "capabilities", Serve.obj("tools", Serve.obj("listChanged", true), "prompts", Serve.obj(), "resources", Serve.obj()),
+                "capabilities", Serve.obj("tools", Serve.obj("listChanged", true)),
                 "serverInfo", Serve.obj("name", "arest", "version", "1.0.0"),
-                "instructions", say("router:instructions", names(), lines.toArray())));
+                "instructions", say("route:instructions", (Object) names())));
         }
-        if ("tools/list".equals(method))
-            return Serve.reply(id, Serve.obj("tools", Gui.Json.parse(say("router:tools_json", names(), Serve.read()))));
-        if ("prompts/list".equals(method) || "prompts/get".equals(method) || "resources/list".equals(method) || "resources/read".equals(method)) {
-            Object r = Serve.handle(msg);
-            return r;
+        if ("tools/list".equals(method)) {
+            Object[] apps = names(), own, verbs;
+            synchronized (CORE) {
+                try {
+                    own = (Object[]) Arest.Ev("route:tools", new Object[] { registryDb });
+                    verbs = (Object[]) Arest.Ev("app:tools", registryDb);
+                } finally { Registrations.unwatch(registryDb); }
+            }
+            List<Object> tools = new ArrayList<Object>();
+            for (Object row : own) tools.add(tool((Object[]) row, apps, true));
+            for (Object row : verbs) tools.add(tool((Object[]) row, apps, false));
+            return Serve.reply(id, Serve.obj("tools", tools.toArray()));
         }
         if ("tools/call".equals(method)) {
             String name = String.valueOf(p.get("name"));
@@ -331,7 +321,7 @@ public class Router {
             }
             String app = a.get("app") == null ? "" : String.valueOf(a.remove("app"));
             App x = APPS.get(app);
-            if (x == null) return text(id, say("router:no_app", app, names()), true);
+            if (x == null) return text(id, say("route:no_app", app, names()), true);
             if ("request_fact".equals(name)) {
                 Object[] r = askFact(x, a);
                 return text(id, (String) r[0], (Boolean) r[1]);
@@ -339,7 +329,7 @@ public class Router {
             if ("apps_check".equals(name) || "apps_compile".equals(name)) {
                 Object meta = p.get("_meta");
                 Object token = meta instanceof Map ? ((Map<?, ?>) meta).get("progressToken") : null;
-                Object[] r = "apps_check".equals(name) ? x.check(token) : x.compile(token);
+                Object[] r = x.run(token, name);
                 return text(id, (String) r[0], (Boolean) r[1]);
             }
             // the caller is this router's login and no client's word: a call that names another caller is asked as this one
@@ -349,15 +339,33 @@ public class Router {
             Map<?, ?> result = (Map<?, ?>) r.get("result");
             int size = 0;
             if (result.get("content") instanceof Object[]) for (Object c : (Object[]) result.get("content")) size += String.valueOf(((Map<?, ?>) c).get("text")).length();
-            if (size > MAX_ANSWER)
-                return text(id, say("router:too_large", name, app, (long) size, (long) MAX_ANSWER), true);
+            if (size > MAX_ANSWER) return text(id, say("route:too_large", name, app, String.valueOf(size), String.valueOf(MAX_ANSWER)), true);
             return Serve.reply(id, result);
         }
         if (id == null) return null;
-        return Serve.fail(id, "unknown method: " + method);
+        return Serve.fail(id, say("route:unknown_method", method));
     }
 
-    // /<app>/<resource> to that app's server; an app the registry does not name is lambda's unknown resource
+    // a tool as a client lists it: its name and Description, and the arguments it takes, `app` first where it takes one
+    static Map<String, Object> tool(Object[] row, Object[] apps, boolean own) {
+        String name = String.valueOf(row[0]);
+        Map<String, Object> props = new LinkedHashMap<String, Object>();
+        List<Object> required = new ArrayList<Object>();
+        if (!(own && "apps".equals(name))) {
+            props.put("app", Serve.obj("type", "string", "enum", apps, "description", say("route:app_param")));
+            required.add("app");
+        }
+        if (!own) props.put("args", Serve.obj("type", "array", "description", say("route:args_param")));
+        if (own && "request_fact".equals(name)) {
+            props.put("fact", Serve.obj("type", "array", "description", say("route:fact_param")));
+            props.put("why", Serve.obj("type", "string", "description", say("route:why_param")));
+            required.add("fact");
+        }
+        return Serve.obj("name", name, "description", String.valueOf(row[1]),
+            "inputSchema", Serve.obj("type", "object", "properties", props, "required", required.toArray()));
+    }
+
+    // /<app>/<resource> to that app's server; an app the registry does not name is answered as the core says
     static void http(int port) throws Exception {
         com.sun.net.httpserver.HttpServer s = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", port), 0);
         s.setExecutor(POOL);
@@ -366,10 +374,10 @@ public class Router {
             String rest = path.startsWith("/") ? path.substring(1) : path;
             int i = rest.indexOf('/');
             String name = i < 0 ? rest : rest.substring(0, i);
-            try { refresh(true); } finally { synchronized (Router.class) { if (reading == 0) Registrations.unwatch(registryDb); } }
+            refresh(true);
             App x = APPS.get(name);
             if (x == null) {
-                Serve.respond(ex, Serve.status(Arest.Ev("http:status_of", "unknown_resource")), say("router:no_app", name, names()));
+                Serve.respond(ex, Serve.status(word("route:not_found")), say("route:no_app", name, names()));
                 return;
             }
             Object[] out;
@@ -392,154 +400,114 @@ public class Router {
         return Serve.reply(id, Serve.obj("content", new Object[] { Serve.obj("type", "text", "text", s) }, "isError", err));
     }
 
-    // a sentence lambda says over the parts this host knows; one part is passed as itself
-    static String say(String def, Object... parts) { return String.valueOf(Arest.Ev(def, parts.length == 1 ? parts[0] : parts)); }
+    // what a word of the core answers over the parts this host knows, passed as one sequence
+    static Object word(String def, Object... parts) { synchronized (CORE) { return Arest.Ev(def, parts); } }
+    // an answer as text: an atom is itself, and any other answer its JSON
+    static String text(Object o) { return o instanceof String ? (String) o : Gui.Json.write(o); }
+    static String say(String def, Object... parts) { return text(word(def, parts)); }
     static Object[] names() { return APPS.keySet().toArray(); }
 
-    // ONE APP'S SERVER: a Serve process over the app's store directory, spoken to in JSON-RPC lines
+    // ONE APP'S SERVER: a Host process over the app's store directory, spoken to in JSON-RPC lines
     static final class App {
-        final String name, pkg, dir, classes;
+        final String name, pkg, dir;
         Process proc;
         // set once the reader of the current process has read its output to the end, every answer in it delivered
         java.util.concurrent.CountDownLatch drained = new java.util.concurrent.CountDownLatch(1);
         Writer to;
-        String instructions, error, busy, note = "";
-        volatile boolean failed;
+        String error, busy;
+        Object note = "";
         volatile long last = System.currentTimeMillis();
         final AtomicLong seq = new AtomicLong();
         final ConcurrentHashMap<Long, CompletableFuture<Map<?, ?>>> pending = new ConcurrentHashMap<Long, CompletableFuture<Map<?, ?>>>();
+        long code;
 
-        App(String name, String pkg, String dir, String classes) { this.name = name; this.pkg = pkg; this.dir = dir; this.classes = classes; }
+        App(String name, String pkg, String dir) { this.name = name; this.pkg = pkg; this.dir = dir; }
 
-        // apps_check: the command line runs lambda's `apps_check <package directory> <store directory>` in the package,
-        // which reads the readings and writes nothing, so the app's server goes on serving. What it says is lambda's;
-        // this starts the process and answers how it ended. The call is held open until then, so the client shows it
-        // running, and what it has come to is sent for the token the call carries.
-        // Each answers <what it said, whether it failed>, its own, so a call that ends beside another does not take its verdict.
-        Object[] check(Object token) throws Exception { return run(token, "apps_check", false); }
-
-        // apps_compile: lambda's `apps_install`, which writes the store, so the app's server is stopped while it runs and
-        // started over the store it leaves; a refused install leaves the store as it was and the server stopped, and an
-        // install still running when the router closes is left to finish, the server not started under it.
-        Object[] compile(Object token) throws Exception {
-            Object[] said = run(token, "apps_install", true);
-            if ((Boolean) said[1] || said.length > 2) return new Object[] { said[0], said[1] };
-            synchronized (this) { start(); }
-            return new Object[] { said[0] + " | " + say("router:compiled", name, dir), false };
-        }
-
-        // <what it said, whether it failed>, and a third element where the process still runs as the router closes
-        Object[] run(Object token, String verb, boolean writes) throws Exception {
+        // apps_check runs the census over the app's package, which reads its readings and writes nothing, so the app goes
+        // on serving; apps_compile runs Compile, which writes the app's DEFs and store, so the app's server is stopped
+        // while it runs and started over what it leaves (a refused compile leaves them as they were). The call is held
+        // open until it ends, so the client shows it running, and how long it has run is sent for the token the call
+        // carries. Each answers <what it said, whether it failed>, its own, so a call that ends beside another does not
+        // take its verdict; one still running as the router closes is left to finish, and no server starts under it.
+        Object[] run(Object token, String verb) throws Exception {
+            boolean writes = "apps_compile".equals(verb);
             final Process p;
             final Thread w;
             synchronized (this) {
-                if (busy != null) { failed = true; return new Object[] { say("router:busy", name, busy), true }; }
-                Object[] started = startCheck(verb, writes);
-                p = (Process) started[0];
-                w = (Thread) started[1];
+                if (busy != null) return new Object[] { say("route:busy", name, busy), true };
+                if (writes) stop();
+                busy = verb;
+                note = "";
+                new File(dir).mkdirs();
+                File log = new File(dir, writes ? "install.log" : "check.log");
+                try { p = writes ? Compile.child(pkg, dir, log) : Compile.census(pkg, null, log); }
+                catch (Exception e) { busy = null; throw e; }
+                w = watch(p, log, verb, writes);
             }
-            long from = System.currentTimeMillis(), most = 0;
+            long from = System.currentTimeMillis();
             File built = new File(dir, "store.db.build");
             while (!closing && !p.waitFor(5, TimeUnit.SECONDS)) {
                 if (token == null) continue;
                 long s = (System.currentTimeMillis() - from) / 1000;
-                if (writes) most = Math.max(most, built.length() >> 20);  // the build is renamed to the store at the end
-                Object line = Serve.obj("jsonrpc", "2.0", "method", "notifications/progress", "params",
-                    Serve.obj("progressToken", token, "progress", s, "message", say("router:progress", name, s, most)));
+                Object line = Serve.obj("jsonrpc", "2.0", "method", "notifications/progress", "params", Serve.obj("progressToken", token,
+                    "progress", s, "message", say("route:progress", name, String.valueOf(s), String.valueOf(built.length() >> 20))));
                 synchronized (OUT) { OUT.println(Gui.Json.write(line)); }
             }
-            if (p.isAlive()) { failed = false; return new Object[] { say("router:checking", name, pkg, dir, verb), false, "running" }; }
+            if (p.isAlive()) return new Object[] { say("route:running", name, pkg, dir, verb), false };
             w.join();
             boolean bad = p.exitValue() != 0;
-            failed = bad;
-            synchronized (this) { return new Object[] { note, bad }; }
+            Object said;
+            synchronized (this) { said = note; }
+            if (writes && !bad) {
+                synchronized (this) { start(); }
+                said = new Object[] { said, word("route:compiled", name, dir) };
+            }
+            return new Object[] { text(said), bad };
         }
 
-        synchronized Object[] startCheck(String verb, boolean writes) throws Exception {
-            if (writes) stop();
-            busy = writes ? "installing" : "checking";
-            note = "";
-            new File(dir).mkdirs();
-            String root = new File(lambda).getParent().replace('\\', '/');
-            String jvm = System.getProperty("java.home") + File.separator + "bin" + File.separator + "java";
-            ProcessBuilder pb = new ProcessBuilder(jvm, "-Xmx" + Reader.path("AREST_APP_HEAP", "2g"), "-Xss512m",
-                "-cp", System.getProperty("java.class.path"), "Program", verb, pkg, dir);
-            pb.directory(new File(pkg));
-            pb.environment().put("AREST_LAMBDA", lambda);
-            pb.environment().put("AREST_TESTS", root + "/arest.tests");
-            pb.environment().put("AREST_SCENARIOS", root + "/engine/shared/scenarios.canon");
-            pb.environment().put("AREST_CARRIERS", root + "/tools/base");
-            pb.environment().put("AREST_KERNEL", kernel);
-            final File log = new File(dir, verb.equals("apps_check") ? "check.log" : "install.log");
-            pb.redirectErrorStream(true);
-            pb.redirectOutput(log);
-            final Process p = pb.start();
+        // what the process said once it ends, as the note the app's status carries: its lines less the logger's and the
+        // stack frames, so an exception's own line is in it, each cut to 600 characters, the last 40 of a check or of a
+        // compile that ends and the last 6 of a compile that fails
+        Thread watch(Process p, File log, String verb, boolean writes) {
             Thread w = new Thread(() -> {
                 int code;
                 try { code = p.waitFor(); } catch (InterruptedException e) { code = -1; }
-                String tail = "";
+                List<Object> kept = new ArrayList<Object>();
                 try {
-                    List<String> lines = java.nio.file.Files.readAllLines(log.toPath(), StandardCharsets.UTF_8);
-                    // the note is what the verb said, less the logger's lines and stack frames, so an exception's own line,
-                    // which a trace puts above its frames, is in it: every line of a check, whose answer is its lines and
-                    // which fails by what it says, and of an install that ends; the last six of an install that fails;
-                    // each cut to 600 characters
-                    lines = lines.stream().filter(l -> !l.startsWith("SLF4J") && !l.matches("\\s+at .*") && !l.matches("\\s*\\.\\.\\. \\d+ more"))
-                        .map(l -> l.length() > 600 ? l.substring(0, 600) : l).collect(java.util.stream.Collectors.toList());
-                    tail = String.join(" | ", lines.subList(Math.max(0, lines.size() - (code == 0 || !writes ? 40 : 6)), lines.size()));
+                    String all = new String(java.nio.file.Files.readAllBytes(log.toPath()), StandardCharsets.UTF_8);
+                    for (String l : all.split("\\r?\\n"))
+                        if (!l.isEmpty() && !l.startsWith("SLF4J") && !l.matches("\\s+at .*") && !l.matches("\\s*\\.\\.\\. \\d+ more"))
+                            kept.add(l.length() > 600 ? l.substring(0, 600) : l);
                 } catch (Exception e) { }
-                synchronized (App.this) {
-                    busy = null;
-                    note = say("router:check_note", (long) code, tail, verb);
-                }
+                List<Object> tail = kept.subList(Math.max(0, kept.size() - (code == 0 || !writes ? 40 : 6)), kept.size());
+                Object said = word("route:check_note", String.valueOf(code), tail.toArray(), verb);
+                synchronized (App.this) { busy = null; note = said; }
             });
             w.setDaemon(true);
             w.start();
-            return new Object[] { p, w };
+            return w;
         }
 
-
-        synchronized String status() {
-            if (busy != null) return busy;
-            String s = statusOf();
-            return say("router:with_note", s, note);
+        synchronized Object status() {
+            return word("route:status", busy == null ? "" : busy, error == null ? "" : error, proc != null && proc.isAlive() ? "T" : "F",
+                new File(dir, "app.lam").isFile() ? "T" : "F", dir, note);
         }
 
-        synchronized String statusOf() {
-            if (error != null) return say("router:failed", error);
-            if (proc != null && proc.isAlive()) return "serving";
-            return new File(dir, "store.db").isFile() ? "idle" : say("router:no_store_at", dir);
-        }
-
-        // THE CODE AN APP SERVES IS THE CODE AS IT STANDS, as its list is the registry's: a server reads lambda and the kernel
-        // once, when it starts, so after either changes it is started over them before its next call, once no call is
-        // waiting on it. It served what it started with until it rested or the client reconnected.
-        // lambda is its file and the parts it reads where it stands (PART(path), relative to it): an edit of a part is a
-        // change of lambda, which the file's own time never showed, so a server served its parts as they stood at start.
-        long code;
-        static long codeStamp() {
-            long s = Math.max(new File(lambda).lastModified(), new File(kernel).lastModified());
-            try {
-                File dir = new File(lambda).getParentFile();
-                java.util.regex.Matcher m = java.util.regex.Pattern.compile("PART\\(\"([^\"]+)\"\\)")
-                    .matcher(new String(java.nio.file.Files.readAllBytes(new File(lambda).toPath()), java.nio.charset.StandardCharsets.UTF_8));
-                while (m.find()) s = Math.max(s, new File(dir, m.group(1)).lastModified());
-            } catch (java.io.IOException e) { }
-            return s;
-        }
+        // THE CODE AN APP SERVES IS THE CODE AS IT STANDS: a server reads lambda/base and the app's DEFs once, when it
+        // starts, so after either changes (a compile writes the DEFs) it is started over them before its next call, once
+        // no call is waiting on it.
+        long codeStamp() { return Math.max(new File(base).lastModified(), new File(dir, "app.lam").lastModified()); }
 
         synchronized void start() throws Exception {
             if (proc != null && proc.isAlive() && (code == codeStamp() || !pending.isEmpty())) return;
-            // only an install holds the store; a check reads the readings and the app goes on being served beside it
-            if ("installing".equals(busy)) throw new RuntimeException(say("router:start_busy", name, busy));
-            if (proc != null && proc.isAlive()) { System.err.println("router: lambda changed; " + name + " starts over it"); stop(); }
+            // only a compile holds the store; a check reads the readings and the app goes on being served beside it
+            if ("apps_compile".equals(busy)) throw new RuntimeException(say("route:start_busy", name, busy));
+            if (proc != null && proc.isAlive()) { System.err.println("router: " + name + "'s code changed; it starts over it"); stop(); }
             error = null;
-            if (!new File(dir, "store.db").isFile()) throw new RuntimeException(say("router:no_store", name, dir));
-            String java = System.getProperty("java.home") + File.separator + "bin" + File.separator + "java";
-            ProcessBuilder pb = new ProcessBuilder(java, "-Xmx" + Reader.path("AREST_APP_HEAP", "2g"), "-Xss512m",
-                "-cp", System.getProperty("java.class.path"), "Serve", dir, "--from-router");
-            pb.environment().put("AREST_LAMBDA", lambda);
-            pb.environment().put("AREST_KERNEL", kernel);
+            if (!new File(dir, "app.lam").isFile()) throw new RuntimeException(say("route:no_store", name, dir));
+            ProcessBuilder pb = new ProcessBuilder(Compile.jvm(), "-Xmx" + Compile.heap(), "-Xss512m",
+                "-cp", System.getProperty("java.class.path"), "Host", dir, "--from-router");
+            pb.environment().put("AREST_BASE", base);
             // appended, so an app started over another keeps the log of what the one before it did
             pb.redirectError(ProcessBuilder.Redirect.appendTo(new File(dir, "serve.log")));
             code = codeStamp();
@@ -562,20 +530,18 @@ public class Router {
                 // the calls this process leaves unanswered fail with it; once another process has started in its place, the
                 // calls waiting are that one's, and are left to it
                 synchronized (App.this) {
-                    if (proc == me) error = say("router:exited", exitOf(me), dir);
+                    if (proc == me) error = say("route:exited", exitOf(me), dir + "/serve.log");
                     if (proc != me && proc != null) return;
                 }
-                for (CompletableFuture<Map<?, ?>> f : pending.values()) f.complete(Serve.fail(null, say("router:exited_call", name, dir)));
+                for (CompletableFuture<Map<?, ?>> f : pending.values()) f.complete(Serve.fail(null, say("route:exited_call", name, dir + "/serve.log")));
                 pending.clear();
             });
             rd.setDaemon(true);
             rd.start();
-            Map<?, ?> init = send("initialize", Serve.obj());
-            Object r = init.get("result");
-            if (r instanceof Map && ((Map<?, ?>) r).get("instructions") != null) instructions = String.valueOf(((Map<?, ?>) r).get("instructions"));
+            send("initialize", Serve.obj());
         }
 
-        static Object exitOf(Process p) { try { return Long.valueOf(p.exitValue()); } catch (Exception e) { return "running"; } }
+        static String exitOf(Process p) { try { return String.valueOf(p.exitValue()); } catch (Exception e) { return "running"; } }
 
         Map<?, ?> request(String method, Object params) throws Exception {
             last = System.currentTimeMillis();
@@ -586,9 +552,9 @@ public class Router {
         }
 
         // A CALL TO AN APP THAT HAS EXITED FAILS: the reader fails the calls waiting when the app's output closes, but a call
-        // made after that, or one the app died before answering while its output stayed open, was waited on forever, the
-        // App's lock held, and every later call queued behind it. The wait asks the process it was sent to whether it is
-        // still running; it puts no limit on how long a running app may take.
+        // made after that, or one the app died before answering while its output stayed open, would be waited on forever,
+        // the App's lock held, and every later call queued behind it. The wait asks the process it was sent to whether it
+        // is still running; it puts no limit on how long a running app may take.
         Map<?, ?> send(String method, Object params) throws Exception {
             long id = seq.incrementAndGet();
             CompletableFuture<Map<?, ?>> f = new CompletableFuture<Map<?, ?>>();
@@ -601,19 +567,19 @@ public class Router {
                 try {
                     to.write(Gui.Json.write(Serve.obj("jsonrpc", "2.0", "id", id, "method", method, "params", params)) + "\n");
                     to.flush();
-                } catch (java.io.IOException e) { pending.remove(id); return Serve.fail(null, say("router:exited_call", name, dir)); }
+                } catch (java.io.IOException e) { pending.remove(id); return Serve.fail(null, say("route:exited_call", name, dir + "/serve.log")); }
             }
             while (true) {
-                try { return f.get(1, java.util.concurrent.TimeUnit.SECONDS); }
+                try { return f.get(1, TimeUnit.SECONDS); }
                 catch (java.util.concurrent.TimeoutException e) {
                     if (me == null || !me.isAlive()) {
                         // an answer the app wrote before it exited is still delivered: the reader is let reach the end of
                         // its output first, which it does before it takes the App's lock
-                        read.await(5, java.util.concurrent.TimeUnit.SECONDS);
+                        read.await(5, TimeUnit.SECONDS);
                         if (f.isDone()) { pending.remove(id); return f.get(); }
                         pending.remove(id);
-                        synchronized (this) { if (proc == me) error = say("router:exited", exitOf(me), dir); }
-                        return f.isDone() ? f.get() : Serve.fail(null, say("router:exited_call", name, dir));
+                        synchronized (this) { if (proc == me) error = say("route:exited", exitOf(me), dir + "/serve.log"); }
+                        return f.isDone() ? f.get() : Serve.fail(null, say("route:exited_call", name, dir + "/serve.log"));
                     }
                 }
             }
@@ -623,13 +589,12 @@ public class Router {
             if (proc != null && proc.isAlive() && pending.isEmpty() && System.currentTimeMillis() - last > IDLE_MS) stop();
         }
 
+        // a closed input ends the server's loop, and it exits once the call in hand is answered
         synchronized void stop() {
             if (proc == null) return;
             Process p = proc;
             proc = null;
             try { to.close(); } catch (Exception e) { }
-            // a closed input lets the app finish what its last write performs (Perform.drain runs after the answer, a send
-            // and what it writes back) and exit; five seconds cut a send off mid-call and left its reply in Sending
             try { if (!p.waitFor(STOP_WAIT_S, TimeUnit.SECONDS)) p.destroyForcibly(); } catch (InterruptedException e) { p.destroyForcibly(); }
         }
     }
