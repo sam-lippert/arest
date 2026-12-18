@@ -464,17 +464,6 @@ theorem delta_exact_judged (S : CSchema) (hs : Stratified S.lv) (hsf : ∀ r ∈
 
 /-! ### The checks as forms -/
 
-/-- ⟨row, rows⟩ to whether the rows lack the row: not∘member. -/
-def lacksF : Form := .comp (.prim "not") (.comp (.prim "member") (.pair (.sel 1) (.sel 2)))
-
-theorem evF_lacksF (v : List String) (rs : List (List String)) :
-    evF lacksF (.q [row v, .q (rs.map row)]) = some (tv !(decide (v ∈ rs))) := by
-  rw [lacksF, evF_comp, evF_comp, evF_pair, show evF (.sel 1) (.q [row v, .q (rs.map row)]) = some (row v) from rfl,
-    show evF (.sel 2) (.q [row v, .q (rs.map row)]) = some (.q (rs.map row)) from rfl]
-  simp only [Option.bind_some]
-  rw [evF_prim, prim_member, any_beq_emb row beq_rows_eq, Option.bind_some, evF_prim, prim_not]
-  congr
-
 /-- ⟨fact, rows⟩ to whether the rows hold the fact's row: member∘[tl∘1, 2]. -/
 def holdsRowF : Form := .comp (.prim "member") (.pair (.comp (.prim "tl") (.sel 1)) (.sel 2))
 
@@ -490,9 +479,8 @@ theorem evF_holdsRowF (f : Fact) (rs : List (List String)) :
   rw [evF_prim, prim_member, any_beq_emb row beq_rows_eq]
   congr
 
-/-- Over ⟨table, added facts⟩: the rows of a fact type's added facts that the table lacks. -/
-def rdN (ft : String) : Form :=
-  .comp (.alpha (.sel 1)) (.comp (.filter lacksF) (.comp (.prim "distr") (.pair (rdA ft) (rdT ft))))
+/-- Over ⟨table, added facts⟩: the rows of a fact type's added facts that the table lacks (lacksF). -/
+def rdN (ft : String) : Form := .comp lacksF (.pair (rdA ft) (rdT ft))
 
 theorem ofType_filter (P : List Fact) (p : Fact → Bool) (ft : String) :
     ofType (P.filter p) ft = (ofType P ft).filter fun v => p (ft, v) := by
@@ -514,22 +502,9 @@ theorem rdN_reads (L : Tbl) (A : List Fact) :
       some (.q [.q ((ofType A ft).map row), .q ((ofType (tblFacts L) ft).map row)]) := by
     rw [evF_pair, rdA_reads L A ft, rdT_reads L A ft]
     rfl
-  rw [rdN, evF_comp, evF_comp, evF_comp, hp, Option.bind_some, evF_prim, prim_distr, Option.bind_some, List.map_map,
-    evF_filter _ _ (by
-      intro y hy
-      obtain ⟨v, _, rfl⟩ := List.mem_map.mp hy
-      simp only [Function.comp_apply]
-      rw [evF_lacksF]
-      rfl)]
-  simp only [Option.bind_some]
-  rw [List.filter_map, evF_alpha, List.mapM_map,
-    mapM_some (evF (.sel 1) ∘ (fun y => Obj.q [y, .q ((ofType (tblFacts L) ft).map row)]) ∘ row) row _
-      (fun v _ => rfl), ofType_filter]
-  simp only [Option.map_some]
-  congr 3
-  apply List.filter_congr
-  intro v _
-  simp only [Function.comp_apply, evF_lacksF, holds_tv, mem_ofType]
+  rw [rdN, evF_comp, hp, Option.bind_some, ofType_filter,
+    lacksF_emb_of row beq_rows_eq (ofType A ft) (ofType (tblFacts L) ft) (fun v => !decide ((ft, v) ∈ tblFacts L))
+      (fun _ => congrArg (!·) (decide_eq_decide.mpr mem_ofType.symm))]
 
 /-- Over ⟨table, added facts⟩: what the rule r derives, its denied leg l said and reading the added facts the table
 lacks and its said legs reading the table and the added facts, of the facts the table holds; nothing where no added

@@ -327,11 +327,13 @@ each leg. -/
 def derivedF (R : List Join.JRule) : Form :=
   .comp (catF (R.map fun r => .comp (JoinForm.compileJR r) (subPopF (allTypes R) r))) (slicesF (allTypes R))
 
-/-- The derived facts the population lacks, as the rules derive them: each derived fact paired with the population,
-kept where it is no member of it, and taken back out of the pair. -/
-def freshF (R : List Join.JRule) : Form :=
-  .comp (.alpha (.sel 1)) (.comp (.filter (.comp (.prim "not") (.prim "member")))
-    (.comp (.prim "distr") (.pair (derivedF R) (.prim "id"))))
+/-- Over ⟨xs, ys⟩: the members of xs that ys lacks, in their order, each paired with ys and kept where it is no
+member of it: a scan of ys for each. -/
+def lacksF : Form :=
+  .comp (.comp (.alpha (.sel 1)) (.filter (.comp (.prim "not") (.prim "member")))) (.prim "distr")
+
+/-- The derived facts the population lacks, as the rules derive them (lacksF). -/
+def freshF (R : List Join.JRule) : Form := .comp lacksF (.pair (derivedF R) (.prim "id"))
 
 /-- Over a pair, whether its second holds a member: a fact pending to be kept, in keepV, and a derived fact the
 population lacks, in closing. -/
@@ -370,11 +372,8 @@ def derivedQF (R : List Join.JRule) : Form :=
       (.comp (JoinForm.compileJR r) (.comp (subPopF (allTypes R) r) (.sel 1))) (.const (.q []))))
     (.pair (.comp (slicesF (allTypes R)) (.sel 1)) (.sel 2))
 
-/-- The derived facts the grown population lacks, as the rules asked derive them: each paired with the grown
-population, kept where it is no member of it, and taken back out of the pair. -/
-def freshQF (R : List Join.JRule) : Form :=
-  .comp (.alpha (.sel 1)) (.comp (.filter (.comp (.prim "not") (.prim "member")))
-    (.comp (.prim "distr") (.pair (derivedQF R) (.sel 1))))
+/-- The derived facts the grown population lacks, as the rules asked derive them (lacksF). -/
+def freshQF (R : List Join.JRule) : Form := .comp lacksF (.pair (derivedQF R) (.sel 1))
 
 /-- A closing round, over s paired with the derived facts s lacks: s grown by those facts, each once, paired with the
 derived facts the grown population lacks, which the round finds asking only the rules that read a fact type of a fact
@@ -489,26 +488,52 @@ theorem notMember_fact (s : List Fact) (f : Fact) :
     any_beq_emb Fact.obj obj_beq_eq f s, Option.bind_some, evF_prim, prim_not]
   congr
 
+section lacks
+variable {α : Type} [DecidableEq α] (emb : α → Obj) (he : ∀ a b, Obj.beq (emb a) (emb b) = decide (a = b))
+include he
+
+omit he in
+/-- Over members each paired with what a test asks of it, where the test answers whether S lacks the member: the
+members S lacks, in their order. -/
+theorem lacks_pairs (D S : List α) (y : Obj) (q : Form)
+    (hq : ∀ d : α, evF q (.q [emb d, y]) = some (tv !(decide (d ∈ S)))) :
+    evF (.comp (.alpha (.sel 1)) (.filter q)) (.q (D.map fun d => .q [emb d, y])) =
+      some (.q ((D.filter fun a => !decide (a ∈ S)).map emb)) := by
+  rw [evF_comp, evF_filter _ _ (by
+    intro z hz
+    obtain ⟨d, _, rfl⟩ := List.mem_map.mp hz
+    rw [hq]; rfl)]
+  simp only [Option.bind_some]
+  rw [List.filter_map, evF_alpha, List.mapM_map, mapM_some _ emb _ (fun f _ => by simp [evF_sel])]
+  have hfl : D.filter ((fun z => holds (evF q z)) ∘ fun d => Obj.q [emb d, y]) = D.filter fun a => !decide (a ∈ S) := by
+    congr 1; funext f; simp [hq, holds_tv]
+  rw [hfl]; rfl
+
+/-- lacksF answers the members of D that S lacks, in their order, over any embedding whose equality is equality. -/
+theorem lacksF_emb (D S : List α) :
+    evF lacksF (.q [.q (D.map emb), .q (S.map emb)]) = some (.q ((D.filter fun a => !decide (a ∈ S)).map emb)) := by
+  rw [lacksF, evF_comp, evF_prim, prim_distr, Option.bind_some, List.map_map]
+  exact lacks_pairs emb D S (.q (S.map emb)) _ (fun d => by
+    rw [evF_comp, evF_prim, prim_member, any_beq_emb emb he d S, Option.bind_some, evF_prim, prim_not])
+
+/-- lacksF, over a test of the caller's own that answers whether S lacks a member. -/
+theorem lacksF_emb_of (D S : List α) (p : α → Bool) (hp : ∀ a, p a = !decide (a ∈ S)) :
+    evF lacksF (.q [.q (D.map emb), .q (S.map emb)]) = some (.q ((D.filter p).map emb)) := by
+  rw [List.filter_congr fun a _ => hp a, lacksF_emb emb he D S]
+
+end lacks
+
+theorem lacksF_correct (D s : List Fact) :
+    evF lacksF (.q [popObj D, popObj s]) = some (popObj (D.filter fun f => !decide (f ∈ s))) := by
+  simp only [popObj]
+  exact lacksF_emb_of Fact.obj obj_beq_eq D s (fun f => !decide (f ∈ s))
+    (fun _ => congrArg (!·) (decide_eq_decide.mpr Iff.rfl))
+
 theorem freshF_correct (R : List Join.JRule) (s : List Fact) :
     evF (freshF R) (popObj s) = some (popObj (freshSpec R s)) := by
-  rw [freshF, evF_comp, evF_comp, evF_comp, evF_pair, derivedF_correct R s, evF_prim, prim_id]
+  rw [freshF, evF_comp, evF_pair, derivedF_correct R s, evF_prim, prim_id]
   simp only [Option.bind_some]
-  rw [show popObj (derivedSpec R s) = Obj.q ((derivedSpec R s).map Fact.obj) from rfl, evF_prim, prim_distr,
-    Option.bind_some, List.map_map, evF_filter _ _ (by
-      intro y hy
-      obtain ⟨f, _, rfl⟩ := List.mem_map.mp hy
-      simp [notMember_fact])]
-  simp only [Option.bind_some]
-  rw [List.filter_map, evF_alpha, List.mapM_map]
-  have : ∀ f ∈ (derivedSpec R s).filter ((fun y => holds (evF (.comp (.prim "not") (.prim "member")) y)) ∘
-      (fun y => Obj.q [y, popObj s]) ∘ Fact.obj), (evF (.sel 1) ∘ ((fun y => Obj.q [y, popObj s]) ∘ Fact.obj)) f =
-      some f.obj := by
-    intro f _; simp [evF_sel]
-  rw [mapM_some _ _ _ this]
-  have hfl : (derivedSpec R s).filter ((fun y => holds (evF (.comp (.prim "not") (.prim "member")) y)) ∘
-      (fun y => Obj.q [y, popObj s]) ∘ Fact.obj) = freshSpec R s := by
-    rw [freshSpec]; congr 1; funext f; simp [Function.comp_def, notMember_fact, holds_tv]
-  rw [hfl]; rfl
+  exact lacksF_correct _ _
 
 theorem legReadF_correct (r : Join.JRule) (d : Fact) :
     evF (legReadF r) d.obj = some (tv ((legTypes r).contains d.1)) := by
@@ -566,27 +591,10 @@ theorem derivedQF_correct (R : List Join.JRule) (s ds : List Fact) :
 
 theorem freshQF_correct (R : List Join.JRule) (s ds : List Fact) :
     evF (freshQF R) (.q [popObj s, popObj ds]) = some (popObj (freshQSpec R s ds)) := by
-  rw [freshQF, evF_comp, evF_comp, evF_comp, evF_pair, derivedQF_correct R s ds,
+  rw [freshQF, evF_comp, evF_pair, derivedQF_correct R s ds,
     show evF (.sel 1) (.q [popObj s, popObj ds]) = some (popObj s) from rfl]
   simp only [Option.bind_some]
-  rw [show popObj (R.flatMap fun r => if touches r ds then Join.derive s r else []) =
-      Obj.q ((R.flatMap fun r => if touches r ds then Join.derive s r else []).map Fact.obj) from rfl,
-    evF_prim, prim_distr, Option.bind_some, List.map_map, evF_filter _ _ (by
-      intro y hy
-      obtain ⟨f, _, rfl⟩ := List.mem_map.mp hy
-      simp [notMember_fact])]
-  simp only [Option.bind_some]
-  rw [List.filter_map, evF_alpha, List.mapM_map]
-  have : ∀ f ∈ (R.flatMap fun r => if touches r ds then Join.derive s r else []).filter
-      ((fun y => holds (evF (.comp (.prim "not") (.prim "member")) y)) ∘ (fun y => Obj.q [y, popObj s]) ∘ Fact.obj),
-      (evF (.sel 1) ∘ ((fun y => Obj.q [y, popObj s]) ∘ Fact.obj)) f = some f.obj := by
-    intro f _; simp [evF_sel]
-  rw [mapM_some _ _ _ this]
-  have hfl : (R.flatMap fun r => if touches r ds then Join.derive s r else []).filter
-      ((fun y => holds (evF (.comp (.prim "not") (.prim "member")) y)) ∘ (fun y => Obj.q [y, popObj s]) ∘ Fact.obj) =
-      freshQSpec R s ds := by
-    rw [freshQSpec]; congr 1; funext f; simp [Function.comp_def, notMember_fact, holds_tv]
-  rw [hfl]; rfl
+  exact lacksF_correct _ _
 
 theorem pendingF_correct (acc ds : List Fact) :
     evF pendingF (.q [popObj acc, popObj ds]) = some (tv !ds.isEmpty) := by
@@ -649,8 +657,10 @@ theorem derivedF_noDedup (R : List Join.JRule) : (derivedF R).usesDedup = false 
       simp [Form.usesDedup, JoinForm.compileJR_noDedup, hp])
   simp [derivedF, Form.usesDedup, hs, hc]
 
+theorem lacksF_noDedup : lacksF.usesDedup = false := rfl
+
 theorem freshF_noDedup (R : List Join.JRule) : (freshF R).usesDedup = false := by
-  simp [freshF, Form.usesDedup, derivedF_noDedup]
+  simp [freshF, Form.usesDedup, derivedF_noDedup, lacksF_noDedup]
 
 theorem withFreshF_noDedup (R : List Join.JRule) : (withFreshF R).usesDedup = false := by
   simp [withFreshF, Form.usesDedup, freshF_noDedup]
@@ -685,7 +695,7 @@ theorem freshQF_noDedup (R : List Join.JRule) : (Form.pair (.sel 1) (freshQF R))
       simp [Form.usesDedup, touchF_noDedup, JoinForm.compileJR_noDedup, hp])
   have : (derivedQF R).usesDedup = false := by
     simp [derivedQF, Form.usesDedup, hc, hs]
-  simp [freshQF, Form.usesDedup, this]
+  simp [freshQF, Form.usesDedup, this, lacksF_noDedup]
 
 /-- Closing's rounds: lambda's WHILE over whether a derived fact is pending (pendingF) and the round (roundV). -/
 def roundsV (R : List Join.JRule) : V := form "WHILE" [pendingF.toV, roundV R]
@@ -1116,7 +1126,8 @@ theorem grow_step (R : List Join.JRule) (s : List Fact) : Same (growSpec R s) (s
   simp only [growSpec, stepSpec, List.mem_append, mem_newSpec, derivedSpec]
   by_cases hx : x ∈ s <;> simp [hx]
 
-theorem iterSpec_same (R : List Join.JRule) {P Q : List Fact} (h : Same P Q) : ∀ k, Same (iterSpec R k P) (iterSpec R k Q)
+theorem iterSpec_same (R : List Join.JRule) {P Q : List Fact} (h : Same P Q) :
+    ∀ k, Same (iterSpec R k P) (iterSpec R k Q)
   | 0 => h
   | k + 1 => stepSpec_same R (iterSpec_same R h k)
 
@@ -1126,7 +1137,8 @@ theorem iterSpec_succ' (R : List Join.JRule) (s : List Fact) : ∀ k, iterSpec R
     show stepSpec R (iterSpec R (k + 1) s) = stepSpec R (iterSpec R k (stepSpec R s))
     rw [iterSpec_succ' R s k]
 
-theorem iterSpec_add (R : List Join.JRule) (s : List Fact) (m : Nat) : ∀ j, iterSpec R (m + j) s = iterSpec R j (iterSpec R m s)
+theorem iterSpec_add (R : List Join.JRule) (s : List Fact) (m : Nat) :
+    ∀ j, iterSpec R (m + j) s = iterSpec R j (iterSpec R m s)
   | 0 => rfl
   | j + 1 => by
     show stepSpec R (iterSpec R (m + j) s) = stepSpec R (iterSpec R j (iterSpec R m s))
