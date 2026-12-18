@@ -388,7 +388,7 @@ Function 'drive' has Description 'Drives a judgment seam. args: [{"operation": n
 Operation 'sync' is overridable.
 Function 'sync' accepts Type Expression 'response-and-cells'.
 Function 'sync' yields Type Expression 'outcome-and-store'.
-Function 'sync' has Description 'Reads a Source through its Connector and asserts what each page yields, one step per page, until no page follows. args: [source] or [[source, {key: value}]], the bindings filling the parameters the Connector declares. Answers each page: what it asserted, its violations and whether more follow; a connection that declares no live Send Mode answers the request it would send; a Source read only while a fact type holds answers committed and needed F, reading nothing, while none of it does (one the store does not declare counts as holding, and a request missing a binding is refused first).'.
+Function 'sync' has Description 'Reads a Source through its Connector and asserts what each page yields, one step per page, until no page follows or sixteen are read. args: [source] or [[source, {key: value}]], the bindings filling the parameters the Connector declares; a driver passes back the page it fetched as [source, {key: value}, [parameter, cursor], page]. Answers each page: the address it came from, what it asserted or its violations, whether more follow and the cursor they follow from; then, where more follow than one call reads, the cursor a call goes on from. A connection that declares no live Send Mode answers the request it would send, and a Fetcher that is not registered answers the request for its driver; a Source read only while a fact type holds answers committed and needed F, reading nothing, while none of it does (one the store does not declare counts as holding, and a request missing a binding is refused first).'.
 <!-- AND THE ONE THAT REPLAYS, BY HAND. Such Events are not replayed
      automatically, they are a manual fire. A write steps the trigger facts it
      gains, and an Event that fits no machine when it is recorded fires nothing, then or later.
@@ -646,6 +646,14 @@ Function 'crypt:digest' yields Type Expression 'digest'.
 Function 'text:base64' has Definition Origin 'registered'.
 Function 'text:base64' accepts Type Expression 'text'.
 Function 'text:base64' yields Type Expression 'text'.
+<!-- AND A VALUE OF A PACKAGE'S .env, SEALED. The census reads a package's .env with every
+     quoted value masked, and a value of an object type stored through a Function never reaches
+     it: app:said names the value's place, and env:seal reads it there and answers it sealed
+     under the host's key, as crypt:encrypt seals a value, with its iv drawn from the key and the
+     value, so the store holds no plaintext and a store built again holds what it held. -->
+Function 'env:seal' has Definition Origin 'registered'.
+Function 'env:seal' accepts Type Expression 'path-offset-and-length'.
+Function 'env:seal' yields Type Expression 'text'.
 Function 'storage:engine' has Definition Origin 'registered'.
 Function 'storage:engine' accepts Type Expression 'object'.
 Function 'storage:engine' yields Type Expression 'identifier'.

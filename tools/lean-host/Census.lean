@@ -103,6 +103,7 @@ import LambdaHost.Core.Share
 import LambdaHost.Core.Sql
 import LambdaHost.Core.Ask
 import LambdaHost.Core.Serve
+import LambdaHost.Core.Fed
 open Verbalization
 
 instance : Hashable Verbalization.BReading := ⟨fun r => hash (r.head, r.mids, r.tail)⟩
@@ -634,6 +635,63 @@ def fileDeps (p : String) : IO (List String) := do
       | none => none)
   | none => return []
 
+/-- A package's .env as the census reads it: each line that is a sentence (it ends with a period and assigns nothing)
+with every quoted value in it masked as ⟦env:o:n⟧, the value's byte offset and length in the file, and each other line
+blank, so that no value of it is parsed or printed; with how many lines that are not sentences were left unread. A
+quote is a value's as `sentences` reads it: one after a letter or a digit is an apostrophe. -/
+def maskEnv (text : String) : String × Nat := Id.run do
+  let mut out : Array String := #[]
+  let mut skipped := 0
+  let mut base := 0
+  for line in text.splitOn "\n" do
+    let mut masked := ""
+    let mut quoted := false
+    let mut assigns := false
+    let mut prev := ' '
+    let mut pos := base
+    let mut start := 0
+    for c in line.toList do
+      if c == '\'' && (quoted || !prev.isAlphanum) then
+        if quoted then masked := masked ++ s!"⟦env:{start}:{pos - start}⟧'"
+        else
+          masked := masked.push c
+          start := pos + 1
+        quoted := !quoted
+      else if !quoted then
+        if c == '=' then assigns := true
+        masked := masked.push c
+      pos := pos + c.utf8Size
+      prev := c
+    let t := trimS line
+    if t.isEmpty || t.startsWith "#" then out := out.push ""
+    else if assigns || quoted || !(trimS masked).endsWith "." then
+      out := out.push ""
+      skipped := skipped + 1
+    else out := out.push masked
+    base := base + line.utf8ByteSize + 1
+  return ("\n".intercalate out.toList, skipped)
+
+/-- The place a value that is one mask ⟦env:o:n⟧ stands for: its byte offset and length in the .env. -/
+def envRef (v : String) : Option (Nat × Nat) :=
+  if v.startsWith "⟦env:" && v.endsWith "⟧" then
+    match (String.ofList (v.toList.drop 5).dropLast).splitOn ":" with
+    | [o, n] => match o.toNat?, n.toNat? with
+      | some o, some n => some (o, n)
+      | _, _ => none
+    | _ => none
+  else none
+
+/-- A value with each mask ⟦env:o:n⟧ in it replaced by the text of the .env (its bytes) the mask stands for. -/
+def unmaskEnv (env : ByteArray) (v : String) : String :=
+  match v.splitOn "⟦env:" with
+  | first :: rest@(_ :: _) => first ++ String.join (rest.map fun part =>
+      match part.splitOn "⟧" with
+      | spec :: after@(_ :: _) => match envRef ("⟦env:" ++ spec ++ "⟧") with
+        | some (o, n) => (String.fromUTF8? (env.extract o (o + n))).getD "" ++ "⟧".intercalate after
+        | none => "⟦env:" ++ part
+      | _ => "⟦env:" ++ part)
+  | _ => v
+
 /-- A package's reading files as an app's check composes them: the closure of the package over its dependencies on
 packages on disk, each package's own directory and then its readings directory, and the metamodel's last. -/
 def packageFiles (pkg mm : String) : IO (List String) := do
@@ -792,6 +850,7 @@ end Census
 open Census in
 def main (args : List String) : IO UInt32 := do
   let mut files : Array System.FilePath := #[]
+  let mut envFile : Option String := none
   -- a directory holding a package.json is a package, read as an app's check composes it (packageFiles)
   for a in args do
     if !(← System.FilePath.pathExists a) then
@@ -799,6 +858,7 @@ def main (args : List String) : IO UInt32 := do
       return 1
     if ← (System.FilePath.mk a / "package.json").pathExists then
       files := files ++ ((← packageFiles a (← metamodelDir)).map System.FilePath.mk).toArray
+      if ← (System.FilePath.mk a / ".env").pathExists then envFile := some (normPath (a ++ "/.env"))
     else files := files ++ (← mdFiles a)
   let mut sents : Array (String × String × List Tok) := #[]
   -- each sentence's Domain: that of the first file it is said in, the Domain its first `Domain 'X' has Description` or
@@ -812,6 +872,19 @@ def main (args : List String) : IO UInt32 := do
       sents := sents.push (s, m, modalFirst (toks { ruled := saysIf raw } raw))
       if let some d := d? then
         if !fileDom.contains s then fileDom := fileDom.insert s d
+  -- the package's .env: its sentences read with every value masked (maskEnv), and its bytes kept to unmask each value
+  -- the store does not take sealed, once the facts it says are read
+  let mut envBytes : ByteArray := .empty
+  if let some e := envFile then
+    let text ← IO.FS.readFile e
+    let (masked, skipped) := maskEnv text
+    let ss := sentences masked
+    for s in ss do
+      let (m, raw) := body (semiBase s)
+      sents := sents.push (s, m, modalFirst (toks { ruled := saysIf raw } raw))
+    envBytes := text.toUTF8
+    IO.println (s!"env: {ss.length} sentences of the package's .env read with their values masked, {skipped} " ++
+      "lines that are not sentences left unread")
   let vocab : List Words :=
     (sents.toList.flatMap fun (_, m, ts) => nouns ts ++ definedNouns m ts).filter (!·.isEmpty) |>.eraseDups
   let S := Verbalization.vocabulary vocab
@@ -1367,7 +1440,23 @@ def main (args : List String) : IO UInt32 := do
                 (.fact { r with head := h, mids := (r.mids.zip ms).map fun (m, n) => (m.1, m.2.1, n) } vs)
             | [] => none
         | _ => none
-    let said0 := saidFacts.filterMap upRead ++ reflRead
+    -- the facts said, each value of the .env masked replaced by its text (unmaskEnv), but a value of an object type
+    -- stored through a Function: that one stays masked, and the store takes it sealed (env:seal)
+    let said00 := saidFacts.filterMap upRead ++ reflRead
+    let sealedNs : List String := said00.filterMap fun f =>
+      if f.1 == "ObjectTypeIsStoredThroughFunction" then f.2.head? else none
+    let envB := envBytes
+    let said0 := if envB.isEmpty then said00 else said00.map fun f =>
+      let sealedAt : List Nat := match fts.find? (·.1 == f.1) with
+        | some (_, ns) => (ns.mapIdx fun i n => (i, " ".intercalate n)).filterMap fun (i, n) =>
+            if sealedNs.contains n then some i else none
+        | none => []
+      (f.1, f.2.mapIdx fun i v => if sealedAt.contains i then v else unmaskEnv envB v)
+    -- the fact types the .env's facts are of, named and counted and never valued: a secret the .env states as a
+    -- value of an object type not stored through a Function is stored as it is said
+    if !envB.isEmpty then
+      let envFts := (said00.filter fun f => f.2.any fun v => (v.splitOn "⟦env:").length > 1).map (·.1)
+      IO.println s!"env: the facts it says are of {envFts.eraseDups.map fun k => s!"{k} ({envFts.count k})"}"
     -- each machine the facts said declare, as the walk takes it (Core.Serve.Machine): a Transition's trigger read as
     -- the fact type whose reading its Event Type names, at the role the machine's object type or a supertype plays
     let pairsOf (k : String) : List (String × String) := said0.filterMap fun f =>
@@ -1408,6 +1497,17 @@ def main (args : List String) : IO UInt32 := do
           out := out.push f
       return out.toList
     IO.println s!"facts said, read: {said0.length}; with their filings: {saidRead.length}; filed roles: {fl.length}"
+    -- the facts said as app:said answers them, a constant; but a value of the .env still masked is read and sealed by
+    -- the host as the store takes it (env:seal), and the census never holds it
+    let envAt (o n : Nat) : Core.Form :=
+      .comp (.prim "env:seal") (.const (.q [.a (envFile.getD ""), .a (toString o), .a (toString n)]))
+    let (sealedFs, plainFs) := saidRead.partition fun f => f.2.any fun v => (envRef v).isSome
+    let saidForm : Core.Form := if sealedFs.isEmpty then .const (Core.popObj saidRead) else
+      .comp (.prim "concat") (Core.listF [.const (Core.popObj plainFs), Core.listF (sealedFs.map fun f =>
+        Core.listF (.const (.a f.1) :: f.2.map fun v => match envRef v with
+          | some (o, n) => envAt o n
+          | none => .const (.a v)))])
+    if !sealedFs.isEmpty then IO.println s!"env: {sealedFs.length} facts said hold a value the store takes sealed"
     let ftNames : Std.HashSet String := fts.foldl (fun h x => h.insert x.1) {}
     let unplanned := (saidRead.map (·.1)).eraseDups.filter fun k => !ftNames.contains k
     if !unplanned.isEmpty then
@@ -1468,8 +1568,77 @@ def main (args : List String) : IO UInt32 := do
       { S := sch, P := P, ns := Core.Serve.vnames sch playerOf, names := held,
         pl := pl, ik := ik.getD "", fl := fl, cur := cur,
         ms := ms, tabs := Core.Sql.tablesIn top own g sch.ucs fts,
-        fts := fts.map fun x => (x.1, x.2.map fun n => " ".intercalate n), says := says }
-    let served := Core.Serve.verbs A
+        fts := fts.map fun x => (x.1, x.2.map fun n => " ".intercalate n), says := says, sealed := sealedNs }
+    -- the Sources the readings declare, each read through its Connector (Core.Fed): a fact type a Function yields
+    -- named by its role's id where that names one the store holds, else by its reading, each role by its position
+    let rowsOf (k : String) : List (List String) := said0.filterMap fun f => if f.1 == k then some f.2 else none
+    let valOf (k a : String) : Option String := firstOf (pairsOf k) a
+    let ftOf (reading role : String) : Option String :=
+      let pre := ".".intercalate (role.splitOn ".").dropLast
+      if held.contains pre then some pre else do
+        let ws := (reading.splitOn " ").filter (· != "")
+        let (_, k) ← nm.find? fun x => x.1.words == ws
+        if held.contains k then some k else none
+    -- the connection a Function is read through: the Domain connecting to its Federation, keyed as the store keys the
+    -- objectified connection (domain.federation), else a connection declared of that Federation; "" where none is
+    let conns := (pairsOf "DomainConnectsToFederation").map fun (d, f) => (d ++ "." ++ f, f)
+    let connIds := ((rowsOf "DomainConnectsToFederationHasSendMode") ++
+      (rowsOf "DomainConnectsToFederationCarriesSecretReference")).filterMap (·.head?)
+    let connOf (fed : String) : String :=
+      if fed.isEmpty then "" else match conns.find? (·.2 == fed) with
+        | some (c, _) => c
+        | none => (connIds.find? (·.endsWith ("." ++ fed))).getD ""
+    let mut unresolved : Nat := 0
+    let mut specs : Array Core.Fed.Spec := #[]
+    for (src, fn) in pairsOf "SourceUsesConnector" do
+      if let some fetcher := valOf "ConnectorFetchesWithFetcher" fn then
+        let fed := (valOf "FunctionIsBackedByFederation" fn).getD ""
+        let base := (valOf "FederationHasURL" fed).getD ""
+        let address := match valOf "FunctionHasCallbackURI" fn with
+          | some u => if u.startsWith "http" then u
+              else (if base.endsWith "/" && u.startsWith "/" then String.ofList base.toList.dropLast else base) ++ u
+          | none => (valOf "SourceHasURL" src).getD base
+        let ys := (rowsOf "FunctionYieldsFactTypeWithRoleFromJSONPath").filterMap fun r => match r with
+          | [f, ft, role, path] => if f == fn then some (ft, role, path) else none
+          | _ => none
+        let named := ys.filterMap fun (ft, role, path) => do
+          let n ← ftOf ft role
+          let pos ← (role.splitOn ".").getLast?.bind String.toNat?
+          some (n, pos, path)
+        unresolved := unresolved + (ys.length - named.length)
+        let yields := (named.map (·.1)).eraseDups.map fun n =>
+          let arity := ((fts.find? (·.1 == n)).map (·.2.length)).getD 0
+          (n, (List.range arity).map fun i => ((named.find? fun x => x.1 == n && x.2.1 == i + 1).map (·.2.2)).getD "")
+        specs := specs.push {
+          src, fn, fetcher, address, yields,
+          registered := valOf "FunctionHasDefinitionOrigin" fetcher == some "registered",
+          conn := connOf fed,
+          method := (valOf "FunctionIsCalledWithHTTPMethod" fn).getD "GET",
+          params := (rowsOf "FunctionHasQueryParameterWithParameterValue").filterMap fun r => match r with
+            | [f, n, v] => if f == fn then some (n, v) else none
+            | _ => none,
+          headers := (rowsOf "FederationHasHeaderWithHeaderValue").filterMap fun r => match r with
+            | [f, h, v] => if f == fed then some (h, v) else none
+            | _ => none,
+          body := valOf "FunctionSendsQueryText" fn,
+          rows := (valOf "FunctionReadsRowsAtJSONPath" fn).getD "$",
+          conds := (rowsOf "FunctionReadsRowsWhereJSONPathEqualsConditionValue").filterMap fun r => match r with
+            | [f, p, v] => if f == fn then some (p, v) else none
+            | _ => none,
+          more := valOf "FunctionPagesWhileJSONPath" fn,
+          pagesBy := valOf "FunctionPagesByQueryParameter" fn,
+          pagesFrom := valOf "FunctionPagesFromJSONPath" fn,
+          -- a fact type the store does not declare counts as holding, and the Source is read whatever holds
+          needs := let ns := ((pairsOf "SourceIsReadWhileFactTypeHolds").filter (·.1 == src)).map fun x => ftOf x.2 ""
+            if ns.any (·.isNone) then [] else ns.filterMap id,
+          cred := match valOf "FederationAuthenticatesWithHeader" fed with
+            | some h => [h, (valOf "FederationHasCredentialEncoding" fed).getD ""]
+            | none => [] }
+    let reads := specs.toList.map Core.Fed.compile
+    let notRead := reads.flatMap fun r => r.unread.map (r.spec.src ++ ": " ++ ·)
+    IO.println (s!"sync: {reads.length} Sources, {(reads.filter (·.spec.registered)).length} read through a " ++
+      s!"registered Fetcher; {unresolved} yields of a fact type the store does not hold; not read: {notRead}")
+    let served := Core.Serve.verbs A ++ if reads.isEmpty then [] else [("sync", Core.Fed.syncF reads held)]
     IO.println (s!"store: {ddl.length} tables, {planRows.length} fact types with statements, names apart: " ++
       s!"{Core.Sql.apartIn top own g fts}")
     stamp "the store's statements" planRows.length
@@ -1524,7 +1693,7 @@ def main (args : List String) : IO UInt32 := do
         ("app:query", fun _ => (Core.Ask.queryF ix).toV),
         ("app:tools", fun _ => (Core.Serve.toolsF (served.map (·.1))).toV),
         ("app:init_db", fun _ => (Core.Sql.initF ddl).toV),
-        ("app:said", fun _ => (Core.Form.const (Core.popObj saidRead)).toV),
+        ("app:said", fun _ => saidForm.toV),
         ("app:prompts", fun _ => (Core.Form.const (Core.Serve.promptsOf saidRead)).toV),
         ("app:skills", fun _ => (Core.Form.const (Core.Serve.skillsOf saidRead)).toV),
         ("app:init", fun _ => (Core.Form.comp (.prim "app:init_db")

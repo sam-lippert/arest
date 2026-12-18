@@ -229,6 +229,8 @@ structure App where
   tabs : List (String × List String × List String) := []
   fts : List (String × List String) := []
   says : Says := {}
+  /-- The object types stored through a Function: a value of one is sealed where the store takes it. -/
+  sealed : List String := []
 
 /-- Facts with their filings, and with the Status each instance of a machine's object type stands in over them. -/
 def fileWalkF (A : App) : Form :=
@@ -566,12 +568,36 @@ def actionsF (A : App) (k : OrientKeys) : Form :=
   .comp (.comp (.prim "concat") (.alpha button)) (.comp (.alpha (.sel 2)) (.comp (whereF A.names k.may 1)
     (.pair (.comp (.pair Ask.keyedF (.prim "id")) (cellsF A.names)) (argF 1))))
 
+/-- ⟨xs, ys⟩ to the xs whose key is no y's key: diffF with facts told apart by a key and not by themselves. -/
+def diffByF (key : Form) : Form :=
+  let keyed : Form := .alpha (.pair key (.prim "id"))
+  .comp (.alpha (.comp (.sel 2) (.sel 1))) (.comp (.filter (.comp (.prim "not")
+      (.comp (.prim "theta:has_key") (.pair (.comp (.sel 1) (.sel 1)) (.sel 2)))))
+    (.comp (.prim "distr") (.pair (.comp keyed (.sel 1))
+      (.comp (.prim "theta:keyed") (.pair (.const (.n 1)) (.comp keyed (.sel 2)))))))
+
+/-- A fact to its place: the fact with each value of a role whose player is stored through a Function replaced by one
+mark, where some role's is. Such a value is sealed, and its ciphertext differs with the key and the iv it was sealed
+under, so a fact is told apart from another by where the value stands and not by the value. -/
+def placeF (A : App) : Option Form :=
+  let places := A.fts.filterMap fun (k, ns) =>
+    let ps := (ns.mapIdx fun i n => (i, n)).filterMap fun (i, n) => if A.sealed.contains n then some i else none
+    if ps.isEmpty then none else some (k, ns.length, ps)
+  if places.isEmpty then none else some (places.foldr (fun (k, n, ps) rest =>
+    .cond (.comp (.prim "eq") (.pair (.sel 1) (.const (.a k))))
+      (listF (.sel 1 :: (List.range n).map fun i => if ps.contains i then .const (.a "⟦sealed⟧") else .sel (i + 2)))
+      rest) (.prim "id"))
+
 /-- facts: the facts written to the store since it was built, its entered facts (enteredF) less the model of those
 its readings say (app:said), each a fact type and one value for each of its roles, as assert takes them; what a
-compile carries from a store into the store it builds. -/
+compile carries from a store into the store it builds. A fact with a sealed value is one the readings say where they
+say one in its place (placeF), so a secret the .env changes, or a key the host changes, is not carried. -/
 def factsVerbF (A : App) : Form :=
-  .comp diffF (.pair (.comp (enteredF A) (.comp (factsF A.names) dbF))
-    (.comp (.prim "app:model") (.prim "app:said")))
+  let both : Form := .pair (.comp (enteredF A) (.comp (factsF A.names) dbF))
+    (.comp (.prim "app:model") (.prim "app:said"))
+  match placeF A with
+  | some p => .comp (diffByF p) both
+  | none => .comp diffF both
 
 /-- ask [tests]: each population of the store, a fact type with its rows, that passes every test ⟨i, value⟩, its name
 (i 1) or its rows (i 2) equal to the value. Where a test names populations by name, those are the ones read. -/

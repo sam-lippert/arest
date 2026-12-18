@@ -1,0 +1,404 @@
+import LambdaHost.Core.Serve
+import LambdaHost.Core.Compare
+/-
+A SOURCE IS READ BY THE STATEMENTS ITS READINGS COMPILE TO (federation.md). A Source uses a Connector, a Function
+backed by a Federation, and the census compiles what the readings say of it into statements SQLite answers: the
+request (its method; its address, the Federation's URL and the callback URI; its query parameters, the Federation's
+headers and the Query Text it sends), the facts each row of a page yields, and whether more follow and from which
+cursor. A path is JSONPath as the readings spell it, a filter after a bar; a template's braces name a binding in a
+request and a key of the row in a yield, where {@name} names a binding. verb:sync decides the rest: a request missing
+a binding is refused naming it; a Source read only while a fact type holds is not read while none of it does; a
+Fetcher the readings do not register is a driver's, and the request is answered for it to perform; a connection whose
+Send Mode is not live answers the request it would send; and a live one is read through the registered Fetcher, the
+connection's Secret Reference handed to it sealed, the Response recorded, and each page's facts written in one judged
+step, page after page while the answer says more and the cursor moves.
+-/
+namespace Core.Fed
+open Core
+
+/-- A text less its first character. -/
+def tail1 (t : String) : String := String.ofList (t.toList.drop 1)
+
+/-- A text as an SQL literal. -/
+def lit (s : String) : String := "'" ++ s.replace "'" "''" ++ "'"
+
+/-- A path as SQLite reads one: $. before a path with no $, and an index from the end, [-1], as [#-1]. -/
+def jpath (p : String) : String :=
+  (if p.startsWith "$" then p else "$." ++ p).replace "[-" "[#-"
+
+/-- The value at path p of the JSON document d, as text: true and false as those words, null or nothing as NULL. -/
+def atP (d p : String) : String :=
+  s!"(CASE json_type({d}, {lit p}) WHEN 'true' THEN 'true' WHEN 'false' THEN 'false' WHEN 'null' THEN NULL " ++
+  s!"ELSE CAST(json_extract({d}, {lit p}) AS TEXT) END)"
+
+/-- What stands between the first < of v and the > after it, or v where the two are not both there, trimmed. -/
+def msgid (v : String) : String :=
+  let o := s!"instr({v}, '<')"
+  let r := s!"substr({v}, {o} + 1)"
+  s!"(CASE WHEN {o} > 0 AND instr({r}, '>') > 0 THEN trim(substr({r}, 1, instr({r}, '>') - 1)) ELSE trim({v}) END)"
+
+/-- What follows a URL's scheme and host, from its slash; / where it has no path; a text with no scheme as it is. -/
+def urlPath (v : String) : String :=
+  let h := s!"substr({v}, instr({v}, '://') + 3)"
+  s!"(CASE WHEN instr({v}, '://') > 0 THEN (CASE WHEN instr({h}, '/') > 0 THEN substr({h}, instr({h}, '/')) " ++
+  s!"ELSE '/' END) ELSE {v} END)"
+
+/-- The filter f over the value v read at path p of d, or none where f is no filter a read knows: lower and upper;
+iso, a whole number of seconds since 1970 as the UTC time it is, anything else a hole; present, T where the path
+reaches a value and F where it reaches null or nothing; null, T where it reaches null; msgid and addr, what a mail
+service writes between angle brackets, addr in lower case; path, a URL's path; date and time, an ISO time's day and
+its hours and minutes. -/
+def filt (d p v : String) : String → Option String
+  | "lower" => some s!"lower({v})"
+  | "upper" => some s!"upper({v})"
+  | "iso" => some (s!"(CASE WHEN {v} GLOB '[0-9]*' AND NOT {v} GLOB '*[^0-9]*' THEN " ++
+      s!"strftime('%Y-%m-%dT%H:%M:%SZ', CAST({v} AS INTEGER), 'unixepoch') END)")
+  | "present" => some s!"(CASE WHEN coalesce(json_type({d}, {lit p}), 'null') = 'null' THEN 'F' ELSE 'T' END)"
+  | "null" => some s!"(CASE WHEN json_type({d}, {lit p}) = 'null' THEN 'T' ELSE 'F' END)"
+  | "msgid" => some (msgid v)
+  | "addr" => some s!"lower({msgid v})"
+  | "path" => some (urlPath v)
+  | "date" => some s!"substr({v}, 1, 10)"
+  | "time" => some s!"substr({v}, 12, 5)"
+  | _ => none
+
+/-- The value a path spells over the document d, its filter applied, or none where the filter is none a read knows. -/
+def valueAt (d spec : String) : Option String :=
+  match spec.splitOn "|" with
+  | [p] => some (atP d (jpath p))
+  | p :: f :: _ => filt d (jpath p) (atP d (jpath p)) f
+  | [] => none
+
+/-- A template's pieces in order, each a literal text or what a pair of braces holds, the second marked true. -/
+def pieces (s : String) : List (Bool × String) := Id.run do
+  let mut out : Array (Bool × String) := #[]
+  let mut cur := ""
+  let mut inB := false
+  for c in s.toList do
+    if !inB && c == '{' then
+      if cur != "" then out := out.push (false, cur)
+      cur := ""
+      inB := true
+    else if inB && c == '}' then
+      out := out.push (true, cur)
+      cur := ""
+      inB := false
+    else cur := cur.push c
+  if cur != "" then out := out.push (false, if inB then "{" ++ cur else cur)
+  return out.toList
+
+/-- The binding names a template reads: {@name} in a yield's; in a request's, every name its braces hold. -/
+def bindsOf (row : Bool) (ps : List (Bool × String)) : List String :=
+  ps.filterMap fun (isName, t) =>
+    if !isName || t.startsWith "/" then none
+    else if t.startsWith "@" then some (tail1 t)
+    else if row then none
+    else if t.startsWith "?" then some (tail1 t)
+    else some ((t.splitOn "|").headD t)
+
+/-- A template as an SQL expression, the texts joined: a literal as itself; {@name}, and in a request every name, the
+binding (bind); in a yield, over the row's document d, {name} or {name|filter} the row's value there and
+{?name}..{/name} what it holds where the row has a value at name, else a hole. none where a brace holds what no read
+fills, as a fact type's facts a send writes ({#..}). -/
+def tplExpr (bind : String → String) (row : Option String) (ps : List (Bool × String)) : Option String := do
+  let join (es : Array String) : String := if es.isEmpty then "''" else "(" ++ " || ".intercalate es.toList ++ ")"
+  let mut stack : List (String × Array String) := [("", #[])]
+  for (isName, t) in ps do
+    let push (e : String) : Option (List (String × Array String)) := match stack with
+      | (n, es) :: rest => some ((n, es.push e) :: rest)
+      | [] => none
+    if !isName then stack ← push (lit t)
+    else if t.startsWith "?" then stack := ((tail1 t), #[]) :: stack
+    else if t.startsWith "/" then
+      match stack with
+      | (n, es) :: (m, es2) :: rest =>
+        let held := match row with
+          | some d => s!"coalesce(json_type({d}, {lit (jpath n)}), 'null') <> 'null'"
+          | none => s!"{bind n} IS NOT NULL"
+        stack := (m, es2.push s!"(CASE WHEN {held} THEN {join es} END)") :: rest
+      | _ => none
+    else if t.startsWith "#" then none
+    else if t.startsWith "@" then stack ← push (bind (tail1 t))
+    else match row with
+      | some d => stack ← push (← valueAt d t)
+      | none => stack ← push (bind ((t.splitOn "|").headD t))
+  match stack with
+  | [(_, es)] => some (join es)
+  | _ => none
+
+/-- A value a reading writes: a template where it has braces, else the path it spells over the document d. -/
+def specAt (bind : String → String) (d spec : String) : Option String :=
+  if spec.contains '{' then tplExpr bind (some d) (pieces spec) else valueAt d spec
+
+/-- What the readings say of a Source and the Function it is read through: its Fetcher and whether the readings
+register it; the connection, the Function's Domain and its Federation, whose Send Mode and Secret Reference the store
+holds; the request's method, address, query parameters, headers and body; the path of a page's rows and the
+conditions a row is read under; the paths saying whether more follow and the cursor, and the parameter it fills;
+each fact type a row yields with each role's path in role order, "" where the readings give none; the fact types the
+Source is read only while one holds; and the credential's header and encoding where the Federation authenticates with
+a header. -/
+structure Spec where
+  src : String
+  fn : String
+  fetcher : String
+  registered : Bool
+  conn : String
+  method : String
+  address : String
+  params : List (String × String) := []
+  headers : List (String × String) := []
+  body : Option String := none
+  rows : String := "$"
+  conds : List (String × String) := []
+  more : Option String := none
+  pagesBy : Option String := none
+  pagesFrom : Option String := none
+  yields : List (String × List String) := []
+  needs : List String := []
+  cred : List String := []
+
+/-- A Source's read as its statements: the binding names they read, ?2 onward in this order; the request, over the
+cursor's value as ?1, answering the request and the bindings it misses, NULL where it misses none; each fact type a
+row yields, beside the statement answering its facts over the page as ?1; the paging statement over the page,
+answering whether more follow and the cursor's next value; and the fact types a row yields that are not read, a role
+having no path or a path whose filter no read knows. -/
+structure Read where
+  spec : Spec
+  slots : List String
+  request : String
+  yields : List (String × String)
+  paging : String
+  unread : List String
+
+/-- A one-row table naming the parameters ?1 to ?k, so that a statement given k values names each: SQLite binds no
+value to a parameter its statement does not name. -/
+def params (k : Nat) : String :=
+  "(SELECT " ++ ", ".intercalate ((List.range k).map fun i => s!"?{i + 1}") ++ ")"
+
+/-- The page a statement reads, ?1, as a JSON document: one that does not parse is read as null. -/
+def doc : String := "(CASE WHEN json_valid(?1) THEN ?1 ELSE 'null' END)"
+
+/-- A Source's statements. A query parameter's value is a template filled from the bindings, the one the cursor pages
+by taking the cursor's value where there is one, and one the readings do not declare added for it; the address keeps
+a brace no binding fills, and the service refuses it by its own words. A row is each member of the array at the rows'
+path, or the object there; it is read where every condition holds, and a role it gives no value leaves a hole, so the
+row yields no fact of that type. More follow where the path saying so reads T, true or 1, or, where none is declared,
+where the cursor has a value; and none follow where no parameter carries the cursor. -/
+def compile (s : Spec) : Read := Id.run do
+  let rowBinds := s.yields.flatMap fun y => y.2.flatMap fun p => bindsOf true (pieces p)
+  let reqBinds := (s.address :: s.params.map (·.2)).flatMap fun t => bindsOf false (pieces t)
+  let slots := (reqBinds ++ rowBinds ++ s.conds.flatMap fun c => bindsOf true (pieces c.1)).eraseDups
+  let ix (n : String) : String := match slots.idxOf? n with
+    | some i => s!"nullif(?{i + 2}, '#')"
+    | none => "NULL"
+  let cursor := "nullif(?1, '#')"
+  let addr := (tplExpr (fun n => s!"coalesce({ix n}, {lit ("{" ++ n ++ "}")})") none (pieces s.address)).getD
+    (lit s.address)
+  let valOf (v : String) : String :=
+    if v.contains '{' then (tplExpr ix none (pieces v)).getD "NULL" else lit v
+  let declared := s.params.map fun (n, v) =>
+    let val := if s.pagesBy == some n then s!"coalesce({cursor}, {valOf v})" else valOf v
+    s!"SELECT json_array({lit n}, {val}) AS p"
+  let extra := match s.pagesBy with
+    | some pb => if s.params.any (·.1 == pb) then [] else
+        [s!"SELECT json_array({lit pb}, {cursor}) AS p WHERE {cursor} IS NOT NULL"]
+    | none => []
+  let ps := declared ++ extra
+  let paramsJ := if ps.isEmpty then "'[]'" else
+    s!"(SELECT json_group_array(json(p)) FROM ({" UNION ALL ".intercalate ps}))"
+  let need := (s.params.flatMap fun (n, v) => if s.pagesBy == some n then [] else bindsOf false (pieces v)).eraseDups
+  let missing := if need.isEmpty then "NULL" else
+    let each := need.map fun n => s!"(CASE WHEN {ix n} IS NULL THEN {lit (n ++ " ")} ELSE '' END)"
+    s!"nullif(trim({" || ".intercalate each}), '')"
+  let headersJ := s!"json_array({", ".intercalate (s.headers.map fun (h, v) => s!"json_array({lit h}, {lit v})")})"
+  let body := match s.body with | some b => lit b | none => "NULL"
+  let request := s!"SELECT json_object('method', {lit s.method}, 'address', {addr}, 'params', json({paramsJ}), " ++
+    s!"'headers', json({headersJ}), 'body', {body}), {missing} FROM {params (slots.length + 1)}"
+  let rp := lit (jpath s.rows)
+  let rowsQ := s!"SELECT CASE WHEN type IN ('object', 'array') THEN value ELSE json_quote(value) END AS value " ++
+    s!"FROM json_each({doc}, {rp}) WHERE json_type({doc}, {rp}) = 'array' " ++
+    s!"UNION ALL SELECT json_extract({doc}, {rp}) WHERE json_type({doc}, {rp}) = 'object'"
+  let conds := s.conds.map fun (p, v) => match specAt ix "r.value" p with
+    | some e => s!"{e} = {lit v}"
+    | none => "0"
+  let whereC := if conds.isEmpty then "1" else " AND ".intercalate conds
+  let mut yields : Array (String × String) := #[]
+  let mut unread : Array String := #[]
+  for (ft, paths) in s.yields do
+    let cols := paths.map fun p => if p.isEmpty then none else specAt ix "r.value" p
+    if paths.isEmpty || cols.any (·.isNone) then unread := unread.push ft
+    else
+      let cs := cols.filterMap id
+      let sel := ", ".intercalate (cs.mapIdx fun i c => s!"{c} AS c{i + 1}")
+      let held := " AND ".intercalate (cs.mapIdx fun i _ => s!"c{i + 1} IS NOT NULL")
+      yields := yields.push (ft,
+        s!"SELECT DISTINCT y.* FROM (SELECT {sel} FROM ({rowsQ}) AS r WHERE {whereC}) AS y, " ++
+        s!"{params (slots.length + 1)} AS pz WHERE {held}")
+  let next := match s.pagesFrom with
+    | some p => (valueAt doc p).getD "NULL"
+    | none => "NULL"
+  let more := if s.pagesBy.isNone then "'F'" else match s.more with
+    | some p => match valueAt doc p with
+      | some e => s!"(CASE WHEN {e} IN ('T', 'true', '1') THEN 'T' ELSE 'F' END)"
+      | none => "'F'"
+    | none => "(CASE WHEN n IS NOT NULL THEN 'T' ELSE 'F' END)"
+  let paging := s!"SELECT {more}, n FROM (SELECT {next} AS n), {params 1}"
+  return { spec := s, slots, request, yields := yields.toList, paging, unread := unread.toList }
+
+open Core.Compare (eqF andF)
+
+/-! A read steps over a state ⟨database, the bindings the statements read, the cursor's value, the page, whether a
+page is in hand, each step's entry, whether the read goes on, the address the page came from⟩. -/
+
+/-- A form's negation. -/
+def notF (f : Form) : Form := .comp (.prim "not") f
+
+/-- ⟨name, value⟩ pairs to the value bound to the name n, # where none is. -/
+def boundF (n : String) : Form :=
+  .comp (.cond (.prim "null") (.const (.a "#")) (.comp (.sel 2) (.sel 1))) (.filter (eqF (.sel 1) (.const (.a n))))
+
+/-- ⟨state, ...⟩ to the state a read stops in, the entry e logged and the page dropped. -/
+def stopF (e : Form) : Form :=
+  listF [.comp (.sel 1) (.sel 1), .comp (.sel 2) (.sel 1), .comp (.sel 3) (.sel 1), .const (.a ""), .const F,
+    .comp (.prim "concat") (listF [.comp (.sel 6) (.sel 1), listF [e]]), .const F, .const (.a "")]
+
+/-- ⟨database, ...⟩ to the value the fact type k holds for the instance i: # where it holds none, or where the app
+declares no fact type so named. -/
+def heldF (declared : List String) (k i : String) : Form :=
+  if declared.contains k then
+    .comp (.cond (.prim "null") (.const (.a "#")) (.comp (.sel 2) (.sel 1)))
+      (.comp (.filter (eqF (.sel 1) (.const (.a i)))) (.comp (.sel 2) (.comp (.sel 1)
+        (.comp (.prim "app:load") (.pair (.sel 1) (.const (.q [.a k])))))))
+  else .const (.a "#")
+
+/-- ⟨database, ...⟩ to T where the Source is needed: it is read while no fact type holds, or one of those holds. -/
+def neededF (needs : List String) : Form :=
+  if needs.isEmpty then .const T
+  else notF (.comp (.prim "null") (.comp (.prim "concat") (.comp (.alpha (.sel 2))
+    (.comp (.prim "app:load") (.pair (.sel 1) (.const (.q (needs.map .a))))))))
+
+/-- ⟨state, ⟨status, text, address⟩⟩ to what writing the Response answers: response-<function>-<time> answers the
+Function, is from the address, has the status and occurred at the clock's time, each of those fact types the app
+declares. -/
+def responseF (fn : String) (declared : List String) : Form :=
+  -- ⟨⟨id, time⟩, state, answer⟩
+  let x := listF [.comp (.sel 1) (.comp (.prim "sqlite:query") (listF [.comp (.sel 1) (.sel 1),
+      .const (.a "SELECT 'response-' || ?1 || '-' || ?2, ?2"),
+      listF [.const (.a fn), .comp (.prim "clock") (.const (.q []))]])), .sel 1, .sel 2]
+  let kinds := [("ResponseAnswersFunction", .const (.a fn)), ("ResponseIsFromURL", .comp (.sel 3) (.sel 3)),
+    ("ResponseHasHTTPStatusCode", .comp (.sel 1) (.sel 3)), ("ResponseOccurredAtTimestamp", .comp (.sel 2) (.sel 1))]
+  let facts := (kinds.filter (declared.contains ·.1)).map fun (k, v) =>
+    listF [.const (.a k), .comp (.sel 1) (.sel 1), v]
+  if facts.isEmpty then .const (.q []) else
+  .comp (.comp (.prim "verb:assert") (listF [.comp (.sel 1) (.sel 2), .const (.a "sync"), listF [listF facts]])) x
+
+/-- A live read over ⟨state, ⟨request, missing⟩, Send Mode⟩: the registered Fetcher asked with the request and the
+credential ⟨header, encoding, the connection's Secret Reference as the store holds it, sealed⟩, which only the Fetcher
+opens; its answer ⟨status, text, address⟩ recorded as a Response; a status outside 2xx stops the read with
+the text's first characters, and a page in hand is the next step's. -/
+def fetchF (r : Read) (declared : List String) : Form :=
+  let s := r.spec
+  let cred := if s.cred.isEmpty then .const (.q []) else listF ((s.cred.map fun c => .const (.a c)) ++
+    [.comp (heldF declared "DomainConnectsToFederationCarriesSecretReference" s.conn) (.sel 1)])
+  -- ⟨state, ⟨status, text, address⟩⟩
+  let got := listF [.sel 1, .comp (.prim s.fetcher) (listF [.comp (.sel 1) (.sel 2), cred])]
+  let status := .comp (.sel 1) (.sel 2)
+  let text := .comp (.sel 2) (.sel 2)
+  let url := .comp (.sel 3) (.sel 2)
+  let ok := andF (.comp (.prim "gt") (.pair status (.const (.a "199"))))
+    (.comp (.prim "gt") (.pair (.const (.a "300")) status))
+  let cut := .comp (.sel 1) (.comp (.sel 1) (.comp (.prim "sqlite:query") (listF [.comp (.sel 1) (.sel 1),
+    .const (.a "SELECT substr(?1, 1, 300)"), listF [text]])))
+  let paged := listF [.comp (.sel 1) (.sel 1), .comp (.sel 2) (.sel 1), .comp (.sel 3) (.sel 1), text, .const T,
+    .comp (.sel 6) (.sel 1), .const T, url]
+  let recorded := .comp (.sel 1) (.pair (.prim "id") (responseF s.fn declared))
+  .comp (.cond ok paged (stopF (listF [.const (.a "failed"), status, url, cut]))) (.comp recorded got)
+
+/-- A step with no page in hand: the request, ⟨its JSON, the bindings it misses⟩, refused where it misses one; a
+Source not needed answers committed and needed F; a Fetcher the readings do not register answers the request for its
+driver to perform and pass back as the page; a connection whose Send Mode is not live answers the request it would
+send, beside the mode, # where it declares none; and a live one is read. -/
+def askF (r : Read) (declared : List String) : Form :=
+  let s := r.spec
+  -- ⟨state, ⟨request, missing⟩, Send Mode⟩
+  let q := listF [.prim "id", .comp (.sel 1) (.comp (.prim "sqlite:query") (listF [.sel 1, .const (.a r.request),
+      .comp (.prim "apndl") (.pair (.sel 3) (.sel 2))])),
+    heldF declared "DomainConnectsToFederationHasSendMode" s.conn]
+  let req := .comp (.sel 1) (.sel 2)
+  let missing := .comp (.sel 2) (.sel 2)
+  let go := if !s.registered then
+      stopF (listF [.const (.a "awaits a driver"), .const (.a s.fetcher), req, .comp (.sel 3) (.sel 1)])
+    else .cond (eqF (.sel 3) (.const (.a "live"))) (fetchF r declared)
+      (stopF (listF [.const (.a "not performed"), .sel 3, .const (.a s.method), req]))
+  .comp (.cond (notF (eqF missing (.const (.a "#"))))
+      (stopF (listF [.const (.a "refused"), .const (.a "a binding the request needs is missing"), missing]))
+      (.cond (.comp (neededF s.needs) (.sel 1)) go
+        (stopF (listF [.const (.a "committed"), listF [.const (.a "needed"), .const F]])))) q
+
+/-- A step with a page in hand: each fact type's facts its rows yield written in one judged step (verb:assert), and
+the paging statement's ⟨more, next⟩; the step logs ⟨page, the address, committed and how many facts it added or the
+refusal, more, next⟩, and the read goes on from next where the write committed, more follow, and the cursor has a
+value and moved. -/
+def pageF (r : Read) : Form :=
+  let facts := .comp (.prim "concat") (listF (r.yields.map fun (ft, sql) =>
+    .comp (.alpha (.comp (.prim "apndl") (.pair (.const (.a ft)) (.prim "id"))))
+      (.comp (.prim "sqlite:query")
+        (listF [.sel 1, .const (.a sql), .comp (.prim "apndl") (.pair (.sel 4) (.sel 2))]))))
+  -- ⟨state, the write's answer, ⟨more, next⟩⟩
+  let w := listF [.prim "id", .comp (.prim "verb:assert") (listF [.sel 1, .const (.a "sync"), listF [facts]]),
+    .comp (.sel 1) (.comp (.prim "sqlite:query") (listF [.sel 1, .const (.a r.paging), listF [.sel 4]]))]
+  let committed := eqF (.comp (.sel 1) (.sel 2)) (.const (.a "committed"))
+  let more := .comp (.sel 1) (.sel 3)
+  let next := .comp (.sel 2) (.sel 3)
+  let cursor := .comp (.sel 3) (.sel 1)
+  let goOn := andF committed (andF (eqF more (.const T))
+    (andF (notF (eqF next (.const (.a "#")))) (notF (eqF next cursor))))
+  let entry := listF [.const (.a "page"), .comp (.sel 8) (.sel 1),
+    .cond committed (listF [.const (.a "committed"), .comp (.prim "length") (.comp (.sel 2) (.sel 2))]) (.sel 2),
+    more, next]
+  .comp (listF [.comp (.sel 1) (.sel 1), .comp (.sel 2) (.sel 1), .cond goOn next cursor, .const (.a ""), .const F,
+    .comp (.prim "concat") (listF [.comp (.sel 6) (.sel 1), listF [entry]]), goOn, .const (.a "")]) w
+
+/-- One step of a read: none once it stops; a page in hand written, else the next request made. -/
+def stepF (r : Read) (declared : List String) : Form :=
+  .cond (eqF (.sel 7) (.const T)) (.cond (eqF (.sel 5) (.const T)) (pageF r) (askF r declared)) (.prim "id")
+
+/-- ⟨database, caller, arguments⟩ to the Source the first argument names: itself where it is one of the names, else
+the first of the list it is, [source, bindings]. -/
+def srcF (names : List String) : Form :=
+  let a1 := .comp (.sel 1) (.sel 3)
+  .cond (.comp (.prim "member") (.pair a1 (.const (.q (names.map .a))))) a1 (.comp (.sel 1) a1)
+
+/-- ⟨database, caller, arguments⟩ to a read's first state. The arguments are [source], [[source, bindings]] or
+[source, bindings, cursor, page]: the bindings a JSON object's ⟨name, value⟩ pairs; the cursor ⟨parameter, value⟩,
+none where it is empty; and a page a driver fetched, an empty one too. -/
+def initF (r : Read) (names : List String) : Form :=
+  let args := .sel 3
+  let a1 := .comp (.sel 1) args
+  let atLeast (k : Nat) : Form := .comp (.prim "gt") (.pair (.comp (.prim "length") args) (.const (.n (k - 1))))
+  let bare := .comp (.prim "member") (.pair a1 (.const (.q (names.map .a))))
+  let bindings := .cond bare (.cond (atLeast 2) (.comp (.sel 2) args) (.const (.q []))) (.comp (.sel 2) a1)
+  let cursor := .cond (atLeast 3) (.cond (.comp (.prim "null") (.comp (.sel 3) args)) (.const (.a "#"))
+    (.comp (.sel 2) (.comp (.sel 3) args))) (.const (.a "#"))
+  listF [.sel 1, listF (r.slots.map fun n => .comp (boundF n) bindings), cursor,
+    .cond (atLeast 4) (.comp (.sel 4) args) (.const (.a "")), atLeast 4, .const (.q []), .const T, .const (.a "")]
+
+/-- A read's last state to its answer: each step's entry and, where more follow than one call reads, the cursor a
+call goes on from, ⟨parameter, value⟩, else the empty sequence. -/
+def answerF (r : Read) : Form :=
+  listF [.sel 6, match r.spec.pagesBy with
+    | some pb => .cond (eqF (.sel 7) (.const T)) (listF [.const (.a pb), .sel 3]) (.const (.q []))
+    | none => .const (.q [])]
+
+/-- The pages one call reads at most, two steps each; a read with more answers the cursor to go on from. -/
+def pagesPerCall : Nat := 16
+
+/-- sync: the Source the first argument names, read from its first state step by step; one no Source is named so
+refused. -/
+def syncF (rs : List Read) (declared : List String) : Form :=
+  let names := rs.map (·.spec.src)
+  rs.foldr (fun r rest => .cond (eqF (srcF names) (.const (.a r.spec.src)))
+      (.comp (answerF r) (.comp (.iter (2 * pagesPerCall) (stepF r declared)) (initF r names))) rest)
+    (listF [.const (.a "refused"), .const (.a "no Source is named so")])
+
+end Core.Fed

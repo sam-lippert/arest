@@ -47,13 +47,24 @@ public final class Registrations {
     static String root;
 
     // The master key: the environment's, else the AREST_MASTER_KEY line of the .env beside the
-    // lambda, a dev key kept on disk in plaintext. Never printed. An agent that
-    // holds the key (as git asks a credential helper, or a key in pageant) goes before the file.
+    // lambda or in the directory above it (the repository's, beside lambda/), a dev key kept on disk in plaintext.
+    // Never printed. An agent that holds the key (as git asks a credential helper, or a key in pageant) goes before
+    // the file.
     static String masterKey() {
         String k = System.getenv(KEY);
         if (present(k)) return k;
         if (root == null) return null;
-        Path p = Paths.get(root, ".env");
+        Path here = Paths.get(root);
+        for (Path dir : new Path[] { here, here.getParent() }) {
+            if (dir == null) continue;
+            String v = keyIn(dir.resolve(".env"));
+            if (v != null) return v;
+        }
+        return null;
+    }
+
+    // the AREST_MASTER_KEY line of one .env, its value unquoted, or null where the file or the line is not there
+    static String keyIn(Path p) {
         if (!Files.exists(p)) return null;
         for (String line : new String(io(() -> Files.readAllBytes(p)), StandardCharsets.UTF_8).split("\r?\n")) {
             String t = line.trim();
@@ -118,11 +129,24 @@ public final class Registrations {
         // iv (12) || tag (16) || ciphertext
         Arest.register("crypt:encrypt", Registrations::encrypt);
         Arest.register("crypt:decrypt", Registrations::decrypt);
+        // <path, offset, length> -> ciphertext: the value a package's .env holds at that place, sealed under this host's
+        // key, as `Object Type 'Secret Reference' is stored through Function 'crypt:encrypt'` asks of a value the store
+        // takes. The census names the place and never the value, which is read here and goes no further than the cipher.
+        // Its iv is drawn from the key and the value, so one value seals to one ciphertext and a store built again holds
+        // what it held. Only a value between quotes in a file named .env is read.
+        Arest.register("env:seal", Registrations::envSeal);
         // env-path -> key-fingerprint: a new key appended to the file, never
         // answered; refused where a key is set or already in the file
         Arest.register("crypt:genkey", Registrations::genkey);
         // object -> boolean: whether the platform holds a key
         Arest.register("crypt:keyed", x -> present(masterKey()) ? "T" : "F");
+        // <request, credential> -> <status, text, address>: a request as lambda writes it, a JSON object of its method,
+        // address, query parameters and headers as [name, value] pairs, and body, sent with no redirect followed; the
+        // credential <header, encoding, the connection's Secret Reference as the store holds it>, or none. The reference
+        // is opened under this host's key here and nowhere else, written in its encoding (base64, or as it was issued),
+        // and carried after the value of the declared header of that name, its case aside, or in a header of its own.
+        // A request not sent answers status 0 and why; nothing answered quotes the credential.
+        Arest.register("fetch", Registrations::fetch);
         // type-and-value-and-store -> text: lambda's hook:write under the key
         Arest.register("hook:seal", x -> {
             String key = masterKey();
@@ -269,12 +293,17 @@ public final class Registrations {
     // ---- crypt --------------------------------------------------------------
 
     static Object encrypt(Object x) {
+        byte[] iv = new byte[12];
+        ENTROPY.nextBytes(iv);
+        return encryptWith(Arest.at(x, 0), text(Arest.at(x, 1)), iv);
+    }
+
+    // a text under the key with the iv given, as one text atom: base64 of iv (12) || tag (16) || ciphertext
+    static String encryptWith(Object key, String text, byte[] iv) {
         try {
-            byte[] iv = new byte[12];
-            ENTROPY.nextBytes(iv);
             Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
-            c.init(Cipher.ENCRYPT_MODE, aesKey(Arest.at(x, 0)), new GCMParameterSpec(128, iv));
-            byte[] sealed = c.doFinal(text(Arest.at(x, 1)).getBytes(StandardCharsets.UTF_8));
+            c.init(Cipher.ENCRYPT_MODE, aesKey(key), new GCMParameterSpec(128, iv));
+            byte[] sealed = c.doFinal(text.getBytes(StandardCharsets.UTF_8));
             // the platform answers ciphertext || tag; the atom carries iv || tag || ciphertext
             int body = sealed.length - 16;
             byte[] out = new byte[12 + sealed.length];
@@ -614,6 +643,104 @@ public final class Registrations {
             WRITERS.put(key, c);
         }
         return c;
+    }
+
+    // ---- env:seal -----------------------------------------------------------
+
+    static Object envSeal(Object x) {
+        Path p = Paths.get(text(Arest.at(x, 0)));
+        int off = Integer.parseInt(text(Arest.at(x, 1))), len = Integer.parseInt(text(Arest.at(x, 2)));
+        if (!".env".equals(String.valueOf(p.getFileName())))
+            throw new RuntimeException("env:seal reads a file named .env and no other: " + p);
+        byte[] all = io(() -> Files.readAllBytes(p));
+        if (off < 1 || len < 0 || off + len >= all.length || all[off - 1] != '\'' || all[off + len] != '\'')
+            throw new RuntimeException("env:seal: " + p + " is not as it was compiled from; compile the app again");
+        String key = masterKey();
+        if (!present(key))
+            throw new RuntimeException("env:seal: there is no " + KEY + " to store a value of " + p + " through crypt:encrypt");
+        String plain = new String(all, off, len, StandardCharsets.UTF_8);
+        try {
+            javax.crypto.Mac mac = javax.crypto.Mac.getInstance("HmacSHA256");
+            mac.init(new SecretKeySpec(sha256(("iv " + key).getBytes(StandardCharsets.UTF_8)), "HmacSHA256"));
+            byte[] iv = java.util.Arrays.copyOf(mac.doFinal(plain.getBytes(StandardCharsets.UTF_8)), 12);
+            return encryptWith(key, plain, iv);
+        } catch (java.security.GeneralSecurityException e) {
+            throw new RuntimeException("env:seal: " + e.getClass().getSimpleName());
+        }
+    }
+
+    // ---- fetch --------------------------------------------------------------
+
+    @SuppressWarnings("deprecation")
+    static Object fetch(Object x) {
+        String url = "";
+        try {
+            Object parsed = Gui.Json.parse(text(Arest.at(x, 0)));
+            if (!(parsed instanceof Map)) return new Object[] { "0", "not sent: the request is not a JSON object", url };
+            Map<?, ?> req = (Map<?, ?>) parsed;
+            String method = req.get("method") == null ? "GET" : String.valueOf(req.get("method"));
+            String address = String.valueOf(req.get("address"));
+            StringBuilder qs = new StringBuilder();
+            for (Object[] nv : rowsOf(req.get("params"))) {
+                if (nv.length < 2 || nv[1] == null) continue;
+                if (qs.length() > 0) qs.append('&');
+                qs.append(java.net.URLEncoder.encode(String.valueOf(nv[0]), StandardCharsets.UTF_8)).append('=')
+                  .append(java.net.URLEncoder.encode(String.valueOf(nv[1]), StandardCharsets.UTF_8));
+            }
+            url = address + (qs.length() == 0 ? "" : (address.indexOf('?') >= 0 ? "&" : "?") + qs);
+            List<String[]> headers = new ArrayList<String[]>();
+            for (Object[] hv : rowsOf(req.get("headers")))
+                headers.add(new String[] { String.valueOf(hv[0]), hv.length > 1 && hv[1] != null ? String.valueOf(hv[1]) : "" });
+            Object[] cred = Arest.seq(Arest.at(x, 1));
+            if (cred.length >= 3 && present(text(cred[2])) && !"#".equals(text(cred[2]))) {
+                String key = masterKey(), plain;
+                if (!present(key))
+                    return new Object[] { "0", "not sent: this host holds no " + KEY + " to open the connection's Secret Reference", url };
+                try { plain = String.valueOf(decrypt(new Object[] { key, text(cred[2]) })); }
+                catch (RuntimeException e) {
+                    return new Object[] { "0", "not sent: the connection's Secret Reference does not open under this host's " + KEY, url };
+                }
+                String encoding = text(cred[1]);
+                if ("base64".equals(encoding)) plain = Base64.getEncoder().encodeToString(plain.getBytes(StandardCharsets.UTF_8));
+                else if (present(encoding) && !"#".equals(encoding))
+                    return new Object[] { "0", "not sent: the credential encoding the connection declares, " + encoding + ", is not one written", url };
+                String name = text(cred[0]);
+                boolean put = false;
+                for (String[] h : headers)
+                    if (h[0].equalsIgnoreCase(name)) { h[1] = h[1].isEmpty() ? plain : h[1] + " " + plain; put = true; }
+                if (!put) headers.add(new String[] { name, plain });
+            }
+            java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
+            c.setInstanceFollowRedirects(false);
+            c.setConnectTimeout(15000);
+            c.setReadTimeout(120000);
+            c.setRequestMethod(method);
+            boolean typed = false;
+            for (String[] h : headers) {
+                c.setRequestProperty(h[0], h[1]);
+                if ("content-type".equalsIgnoreCase(h[0])) typed = true;
+            }
+            Object body = req.get("body");
+            if (body != null && !String.valueOf(body).isEmpty()) {
+                if (!typed) c.setRequestProperty("Content-Type", "text/plain;charset=UTF-8");
+                c.setDoOutput(true);
+                try (java.io.OutputStream o = c.getOutputStream()) { o.write(String.valueOf(body).getBytes(StandardCharsets.UTF_8)); }
+            }
+            int code = c.getResponseCode();
+            java.io.InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream();
+            String text = in == null ? "" : new String(in.readAllBytes(), StandardCharsets.UTF_8);
+            c.disconnect();
+            return new Object[] { String.valueOf(code), text, url };
+        } catch (Exception e) {
+            return new Object[] { "0", e.getClass().getSimpleName() + (e.getMessage() == null ? "" : ": " + e.getMessage()), url };
+        }
+    }
+
+    // a JSON array of arrays as its rows; anything else as none
+    static List<Object[]> rowsOf(Object v) {
+        List<Object[]> out = new ArrayList<Object[]>();
+        if (v instanceof Object[]) for (Object r : (Object[]) v) if (r instanceof Object[]) out.add((Object[]) r);
+        return out;
     }
 
     // ---- the atoms ----------------------------------------------------------
