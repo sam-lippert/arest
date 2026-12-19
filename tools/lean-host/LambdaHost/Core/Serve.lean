@@ -172,22 +172,24 @@ def order (steps : List Step) : List Step := Id.run do
 
 /-- The walk over facts P, ik the instance-of fact type's name and cur that of the Status an instance stands in: for
 each machine and each instance of its object type, the Status the machine's Transitions leave it in. -/
-def walk (ik cur : String) (ms : List Machine) (P : List Fact) : List Fact :=
+def walk (ik cur : String) (ms : List Machine) (P : List Fact) (passed : String := "") : List Fact :=
   ms.flatMap fun m =>
     let xs := (P.filterMap fun f => if f.1 == ik && f.2[1]? == some m.ty then f.2[0]? else none).eraseDups
     let trig : List (Step × List String) := m.steps.map fun st =>
       (st, P.filterMap fun f => if f.1 == st.k then f.2[st.pos - 1]? else none)
-    xs.map fun x =>
-      (cur, [x, trig.foldl (fun s (st, ps) => if s == st.src && ps.contains x then st.dst else s) m.start])
+    xs.flatMap fun x =>
+      let (s, ts) := trig.foldl (fun (s, ts) (st, ps) =>
+        if s == st.src && ps.contains x then (st.dst, st.tr :: ts) else (s, ts)) (m.start, [])
+      (cur, [x, s]) :: if passed.isEmpty then [] else ts.map fun t => (passed, [x, t])
 
 /-- The walk as a form: facts to the facts of cur the walk answers over them (walk), the facts keyed by fact type once
 and each Transition's triggered players keyed once. -/
-def walkF (ik cur : String) (ms : List Machine) : Form :=
+def walkF (ik cur : String) (ms : List Machine) (passed : String := "") : Form :=
   -- over the facts keyed by fact type: the facts of fact type k
   let of (k : String) : Form := .comp (.prim "theta:at_key") (.pair (.const (.a k)) (.prim "id"))
   let one (m : Machine) : Form :=
     -- over the keyed facts: each instance of the machine's object type beside its start
-    let xs : Form := .comp (.alpha (.pair (.prim "id") (.const (.a m.start)))) (.comp (.prim "dedup")
+    let xs : Form := .comp (.alpha (listF [.prim "id", .const (.a m.start), .const (.q [])])) (.comp (.prim "dedup")
       (.comp (.alpha (.sel 2)) (.comp (.filter (.comp (.prim "eq") (.pair (.sel 3) (.const (.a m.ty))))) (of ik))))
     -- over ⟨keyed facts, ⟨instance, Status⟩ each⟩: each instance moved where it stands at the source and is named
     let step (st : Step) : Form :=
@@ -196,9 +198,14 @@ def walkF (ik cur : String) (ms : List Machine) : Form :=
       .pair (.sel 1) (.comp (.alpha (.cond (.comp (.prim "and") (.pair
           (.comp (.prim "eq") (.pair (.comp (.sel 2) (.sel 2)) (.const (.a st.src))))
           (.comp (.prim "theta:has_key") (.pair (.comp (.sel 1) (.sel 2)) (.sel 1)))))
-        (.pair (.comp (.sel 1) (.sel 2)) (.const (.a st.dst))) (.sel 2)))
+        (listF [.comp (.sel 1) (.sel 2), .const (.a st.dst),
+          .comp (.prim "apndl") (.pair (.const (.a st.tr)) (.comp (.sel 3) (.sel 2)))]) (.sel 2)))
         (.comp (.prim "distl") (.pair (.comp players (.sel 1)) (.sel 2))))
-    .comp (.alpha (.comp (.prim "apndl") (.pair (.const (.a cur)) (.prim "id")))) (.comp (.sel 2)
+    -- each instance where it stands, and each Transition it passed
+    let stands : Form := .alpha (listF [.const (.a cur), .sel 1, .sel 2])
+    let steps : Form := .comp (.prim "concat") (.alpha (.comp (.alpha (listF [.const (.a passed), .sel 1, .sel 2]))
+      (.comp (.prim "distl") (.pair (.sel 1) (.sel 3)))))
+    .comp (if passed.isEmpty then stands else .comp (.prim "concat") (.pair stands steps)) (.comp (.sel 2)
       (m.steps.foldl (fun acc st => .comp (step st) acc) (.pair (.prim "id") xs)))
   .comp (.prim "concat") (.comp (listF (ms.map one)) (.comp (.prim "theta:keyed") (.pair (.const (.n 1)) (.prim "id"))))
 
@@ -231,10 +238,12 @@ structure App where
   says : Says := {}
   /-- The object types stored through a Function: a value of one is sealed where the store takes it. -/
   sealed : List String := []
+  /-- The fact type of the Transitions an instance has passed, where the readings declare it. -/
+  passed : String := ""
 
 /-- Facts with their filings, and with the Status each instance of a machine's object type stands in over them. -/
 def fileWalkF (A : App) : Form :=
-  .comp (.comp (.prim "dedup") (.comp (.prim "concat") (.pair (.prim "id") (walkF A.ik A.cur A.ms))))
+  .comp (.comp (.prim "dedup") (.comp (.prim "concat") (.pair (.prim "id") (walkF A.ik A.cur A.ms A.passed))))
     (fileF A.ik A.fl)
 
 /-- Entered facts to their model: the facts with their filings and the Status each instance stands in (fileWalkF), the
@@ -246,8 +255,10 @@ def modelF (A : App) : Form :=
 /-- The fact types whose facts may move where an instance stands: each Transition's trigger, and each fact type with a
 role whose player is filed under a machine's object type. -/
 def walkKeys (A : App) : List String :=
-  ((A.ms.flatMap fun m => m.steps.map (·.k)) ++ A.fl.filterMap fun (k, rs) =>
-    if rs.any (fun (_, ns) => A.ms.any fun m => ns.contains m.ty) then some k else none).eraseDups
+  ((A.ms.flatMap fun m => m.steps.map (·.k)) ++ (A.fl.filterMap fun (k, rs) =>
+    if rs.any (fun (_, ns) => A.ms.any fun m => ns.contains m.ty) then some k else none) ++
+    -- and each fact type a rule denies: a fact of one may stop what the rule derived
+    A.S.rules.flatMap fun r => (r.legs.filter (·.neg)).map (·.ft)).eraseDups
 
 /-! ### A change the closing does not judge: the store's model again
 

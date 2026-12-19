@@ -347,6 +347,17 @@ State Machine is for Object Type Instance.
      that Status."  -->
 Object Type Instance is currently in Status. *
   Each Object Type Instance is currently in at most one Status.
+Object Type Instance has passed Transition. *
+  It is possible that some Object Type Instance has passed more than one Transition.
+<!-- THE STEPS OF THE WALK. The walk that answers where an instance stands passes Transitions to get
+     there, each from its source on the fact that triggers it, and these are those Transitions: what a
+     machine did, where the Status is only where it ended. -->
+Predicate is performed for Object Type Instance.
+  It is possible that some Predicate is performed for more than one Object Type Instance.
+<!-- A CALL MADE IS A FACT. The host that makes the call a Transition owes asserts it once the call is
+     made, whatever it answered, so the call is owed no more. -->
+Predicate is owed for Object Type Instance. *
+* Predicate is owed for Object Type Instance iff that Object Type Instance has passed some Transition and that Predicate is performed during that Transition and it is not true that that Predicate is performed for that Object Type Instance.
 <!-- AND THIS ONE IS COMPUTED BESIDE THE MACHINE
      (reflect:otistatus). The rule below says what the population MEANS and
      stays; what it could not do is stay single-valued, for the seed-rule

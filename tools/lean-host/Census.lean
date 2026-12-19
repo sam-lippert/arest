@@ -1318,6 +1318,7 @@ def main (args : List String) : IO UInt32 := do
   if let some path ← IO.getEnv "CENSUS_EMIT" then
     -- the Status an instance stands in is the walk's (Core.Serve.walk), not the rules the metamodel says it by
     let cur := (Core.ftKeyIn nm ⟨Core.Join.instanceNoun, [(["is", "currently", "in"], [], ["Status"])], []⟩).getD ""
+    let passed := (Core.ftKeyIn nm ⟨Core.Join.instanceNoun, [(["has", "passed"], [], ["Transition"])], []⟩).getD ""
     let sch := { sch with rules := sch.rules.filter (·.head != cur) }
     let stamp (what : String) (n : Nat) : IO Unit := do
       if timed then IO.eprintln s!"{what}: {n} at {(← IO.monoMsNow) - t0} ms"
@@ -1491,7 +1492,7 @@ def main (args : List String) : IO UInt32 := do
     let saidRead := Id.run do
       let mut seen : Std.HashSet Core.Fact := {}
       let mut out : Array Core.Fact := #[]
-      for f in filed0 ++ Core.Serve.walk (ik.getD "") cur ms filed0 do
+      for f in filed0 ++ Core.Serve.walk (ik.getD "") cur ms filed0 passed do
         if !seen.contains f then
           seen := seen.insert f
           out := out.push f
@@ -1568,7 +1569,7 @@ def main (args : List String) : IO UInt32 := do
       { S := sch, P := P, ns := Core.Serve.vnames sch playerOf, names := held,
         pl := pl, ik := ik.getD "", fl := fl, cur := cur,
         ms := ms, tabs := Core.Sql.tablesIn top own g sch.ucs fts,
-        fts := fts.map fun x => (x.1, x.2.map fun n => " ".intercalate n), says := says, sealed := sealedNs }
+        fts := fts.map fun x => (x.1, x.2.map fun n => " ".intercalate n), says := says, sealed := sealedNs, passed := passed }
     -- the Sources the readings declare, each read through its Connector (Core.Fed): a fact type a Function yields
     -- named by its role's id where that names one the store holds, else by its reading, each role by its position
     let rowsOf (k : String) : List (List String) := said0.filterMap fun f => if f.1 == k then some f.2 else none
