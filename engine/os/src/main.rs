@@ -449,13 +449,13 @@ mod fb {
     }
 }
 
-// The wire: a smoltcp Device over the firmware's SNP handle, one TCP
-// socket listening on :80, and the SAME verb table every other host
-// serves. GET /{verb}?args=<urlencoded-json> (or POST body as args)
-// -> arest_call -> one JSON answer. No OS network layer exists on
-// bare firmware; smoltcp is the network layer, SNP is the PHY.
+#[cfg(all(feature = "server", not(feature = "mini")))]
+mod headers;
+
+// One addressed step per connection on port 80. smoltcp runs over SNP.
 #[cfg(all(feature = "server", not(feature = "mini")))]
 mod wire {
+    use super::headers::{Headers, HEADER_CAP};
     use smoltcp::iface::{Config, Interface, SocketSet};
     use smoltcp::phy::{Device, DeviceCapabilities, Medium, RxToken, TxToken};
     use smoltcp::socket::tcp;
@@ -607,52 +607,65 @@ mod wire {
         iface.routes_mut().add_default_ipv4_route(
             smoltcp::wire::Ipv4Address::new(10, 0, 2, 2)).unwrap();
 
-        let rx = tcp::SocketBuffer::new(vec![0; 16384]);
+        let rx = tcp::SocketBuffer::new(vec![0; HEADER_CAP]);
         let tx = tcp::SocketBuffer::new(vec![0; 65536]);
         let sock = tcp::Socket::new(rx, tx);
         let mut sockets = SocketSet::new(vec![]);
         let h = sockets.add(sock);
         println!("wire: listening on 10.0.2.15:80");
 
-        let mut inbuf: Vec<u8> = Vec::new();
+        let mut headers = Headers::new();
+        let mut pending: Option<(Vec<u8>, usize)> = None;
         loop {
             fake_ms += 1;
             let ts = Instant::from_millis(fake_ms);
             iface.poll(ts, &mut dev, &mut sockets);
             let s = sockets.get_mut::<tcp::Socket>(h);
             if !s.is_open() {
-                inbuf.clear();
+                headers.reset();
+                pending = None;
                 s.listen(80).ok();
             }
             if s.can_recv() {
                 s.recv(|data| {
-                    inbuf.extend_from_slice(data);
+                    headers.receive(data);
                     (data.len(), ())
                 }).ok();
             }
-            // one full HTTP request (headers end) = one dispatch
-            if let Some(end) = find_headers_end(&inbuf) {
-                let req = String::from_utf8_lossy(&inbuf[..end]).to_string();
-                let answer = dispatch(&req);
-                let http = format!(
-                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\
-                     Content-Length: {}\r\nConnection: close\r\n\r\n{}",
-                    answer.len(), answer);
+            if let Some(request) = headers.claim(s.can_send()) {
+                let http = match request {
+                    Ok(bytes) => {
+                        let answer = dispatch(&String::from_utf8_lossy(bytes));
+                        format!(
+                            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\
+                             Content-Length: {}\r\nConnection: close\r\n\r\n{}",
+                            answer.len(), answer)
+                    }
+                    Err(()) => String::from(
+                        "HTTP/1.1 431 Request Header Fields Too Large\r\n\
+                         Content-Length: 0\r\nConnection: close\r\n\r\n"),
+                };
+                pending = Some((http.into_bytes(), 0));
+            }
+            // can_send only guarantees room for one byte. Resume a short
+            // write at its offset without running the application again.
+            if let Some((http, offset)) = pending.as_mut() {
                 if s.can_send() {
-                    s.send_slice(http.as_bytes()).ok();
-                    s.close();
-                    inbuf.clear();
+                    match s.send_slice(&http[*offset..]) {
+                        Ok(n) => {
+                            *offset += n;
+                            if *offset == http.len() {
+                                pending = None;
+                                s.close();
+                            }
+                        }
+                        Err(_) => s.abort(),
+                    }
                 }
             }
         }
     }
 
-    fn find_headers_end(buf: &[u8]) -> Option<usize> {
-        buf.windows(4).position(|w| w == b"\r\n\r\n").map(|p| p + 4)
-    }
-
-    // GET /{verb}?args=<urlencoded-json>: the request line IS the verb
-    // dispatch; no router, no framework — the engine is the app
     // AN HTTP REQUEST IS AN ADDRESSED STEP, not a verb call, and that
     // difference is the whole security argument. Before, the path WAS the
     // verb: /get?args={...} named a function and handed it a blob, so the
