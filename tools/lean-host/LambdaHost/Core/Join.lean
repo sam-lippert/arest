@@ -85,7 +85,7 @@ def nameOf (os : List (BReading × Verbalization.Words)) (r : BReading) : String
 /-- Whether a declared reading is named by its name (nameOf) among the declared readings ds, over the objectifications
 os: the name holds no space, and no other reading of ds has it. -/
 def pascalOK (os : List (BReading × Verbalization.Words)) (ds : List BReading) (r : BReading) : Bool :=
-  !(nameOf os r).toList.contains ' ' && ds.all fun b => b == r || nameOf os b != nameOf os r
+  !(nameOf os r).toList.contains ' ' && ds.all fun b => nameOf os b != nameOf os r || b == r
 
 /-- The name of the fact type a reading at place i among the declared readings ds declares: its name where that names
 it alone (pascalOK), else its place after "FT ", which holds a space as no name nameOf gives does. -/

@@ -208,13 +208,13 @@ theorem observedAddF_exact (L : List Fact) (q : JRule) (w : Form) (C P I : List 
 A mandatory or a test can instead be checked by its own indexed form. -/
 def newCFWith (S : CSchema) (mandatory : (List (String × Nat) × String × Nat) → Form → Form)
     (test : JRule → Form → Form := fun _ check => check) : Form :=
-  let tbl := chTable S
-  listF ((S.ucs.map fun u => guardedAddF (touchIn tbl [u.1]) (newViolVF (ucVF u.1 u.2) (ucViolF u.1 u.2))) ++
+  let t := Touch.of (chTable S)
+  listF ((S.ucs.map fun u => guardedAddF (t.at [u.1]) (newViolVF (ucVF u.1 u.2) (ucViolF u.1 u.2))) ++
     (S.mcs.map fun m => mandatory m
-      (guardedAddF (touchIn tbl (mcReads m)) (newViolF (compileMC m.1 m.2.1 m.2.2)))) ++
+      (guardedAddF (t.at (mcReads m)) (newViolF (compileMC m.1 m.2.1 m.2.2)))) ++
       (S.tests.map fun q => test q (observedAddF q (newViolF (overLits S q (JoinForm.compileJR q))))) ++
-        (S.xucs.map fun x => guardedAddF (touchIn tbl (joinReads x)) (newViolVF (xucVF x) (xucViolF x))) ++
-          S.subs.map fun s => guardedAddF (touchIn tbl (subReads s)) (newViolF (subViolF s)))
+        (S.xucs.map fun x => guardedAddF (t.at (joinReads x)) (newViolVF (xucVF x) (xucViolF x))) ++
+          S.subs.map fun s => guardedAddF (t.at (subReads s)) (newViolF (subViolF s)))
 
 structure Correct : Prop where
   leg : ∀ l k xs, observes l (k, xs) = true ↔ k = l.ft ∧ JoinSlice.Matches l xs
@@ -237,6 +237,6 @@ theorem correct : Correct where
   leg := observes_iff
   seen := seenF_correct
   exact := observedAddF_exact
-  tests := fun _ _ _ => rfl
+  tests := fun _ _ _ => by simp only [newCFWith, Touch.at_of]
 
 end Core.Observe

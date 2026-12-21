@@ -257,9 +257,9 @@ def entryAt (ents : List (String × Obj)) (i : Nat) : String × Obj := ents.getD
 /-- theta:below's state: the place reached, the strides left, the text and the entries. -/
 def belowState (pos : Nat) (ns : List Nat) (t : String) (ents : List (String × Obj)) : V :=
   .q #[natV pos, .q (psV ns).toArray, .s t, .q (esV ents).toArray]
-/-- theta:at_text's state: the place, the rows read, the text and the entries. -/
-def atState (i : Nat) (acc : List V) (t : String) (ents : List (String × Obj)) : V :=
-  .q #[natV i, .q acc.toArray, .s t, .q (esV ents).toArray]
+/-- theta:at_text's state: the place, the place the key's rows start, the text and the entries. -/
+def atState (i j : Nat) (t : String) (ents : List (String × Obj)) : V :=
+  .q #[natV i, natV j, .s t, .q (esV ents).toArray]
 
 def belowP : V := lam% S(A("COMP"), A("not"), A("null"), N(2))
 def reachV : V := lam% S(A("COMP"), A("+"), S(A("CONS"), N(1), S(A("COMP"), N(1), N(2))))
@@ -274,11 +274,15 @@ theorem below_body : L.«theta:below» = .q #[.s "COMP", .n 1, .q #[.s "WHILE", 
 
 def atP : V := lam% S(A("COND"), S(A("COMP"), A("le"), S(A("CONS"), N(1), S(A("COMP"), A("length"), N(4)))),
   S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), A("apply"), S(A("CONS"), N(1), N(4))), N(3))), K(A("F")))
-def atG : V := lam% S(A("CONS"), S(A("COMP"), A("+"), S(A("CONS"), N(1), K(N(1)))), S(A("COMP"), A("apndr"),
-  S(A("CONS"), N(2), S(A("COMP"), N(2), A("apply"), S(A("CONS"), N(1), N(4))))), N(3), N(4))
+def atG : V := lam% S(A("CONS"), S(A("COMP"), A("+"), S(A("CONS"), N(1), K(N(1)))), N(2), N(3), N(4))
+/-- The rows from the place the key's rows start to the place reached, read by their places. -/
+def atF : V := lam% S(A("COMP"), S(A("ALPHA"), S(A("COMP"), N(2), A("apply"))), A("distr"), S(A("CONS"),
+  S(A("COMP"), S(A("ALPHA"), A("+")), A("distr"), S(A("CONS"), S(A("COMP"), A("theta:iota"), S(A("COMP"), A("-"),
+  S(A("CONS"), N(1), N(2)))), S(A("COMP"), A("-"), S(A("CONS"), N(2), K(N(1)))))), N(4)))
 
-theorem at_text_body : L.«theta:at_text» = .q #[.s "COMP", .n 2, .q #[.s "WHILE", atP, atG],
-    lam% S(A("CONS"), S(A("COMP"), A("+"), S(A("CONS"), A("theta:below"), K(N(1)))), K(PHI()), N(1),
+theorem at_text_body : L.«theta:at_text» = .q #[.s "COMP", atF, .q #[.s "WHILE", atP, atG],
+    lam% S(A("CONS"), N(1), N(1), N(2), N(3)),
+    lam% S(A("CONS"), S(A("COMP"), A("+"), S(A("CONS"), A("theta:below"), K(N(1)))), N(1),
       S(A("COMP"), N(2), N(2)))] := rfl
 
 def hasC : V := lam% S(A("COND"), S(A("COMP"), A("le"), S(A("CONS"), N(1), S(A("COMP"), A("length"), N(3)))),
@@ -312,16 +316,43 @@ theorem belowState_3 (pos : Nat) (ns : List Nat) (t : String) (ents : List (Stri
     Den defs reg (.n 3) (belowState pos ns t ents) = some (.s t) := eN3 _ _ _ _
 theorem belowState_4 (pos : Nat) (ns : List Nat) (t : String) (ents : List (String × Obj)) :
     Den defs reg (.n 4) (belowState pos ns t ents) = some (.q (esV ents).toArray) := eN4 _ _ _ _ _
-theorem atState_1 (i : Nat) (acc : List V) (t : String) (ents : List (String × Obj)) :
-    Den defs reg (.n 1) (atState i acc t ents) = some (natV i) := eN1 _ _
-theorem atState_2 (i : Nat) (acc : List V) (t : String) (ents : List (String × Obj)) :
-    Den defs reg (.n 2) (atState i acc t ents) = some (.q acc.toArray) := eN2 _ _ _
-theorem atState_3 (i : Nat) (acc : List V) (t : String) (ents : List (String × Obj)) :
-    Den defs reg (.n 3) (atState i acc t ents) = some (.s t) := eN3 _ _ _ _
-theorem atState_4 (i : Nat) (acc : List V) (t : String) (ents : List (String × Obj)) :
-    Den defs reg (.n 4) (atState i acc t ents) = some (.q (esV ents).toArray) := eN4 _ _ _ _ _
+theorem atState_1 (i j : Nat) (t : String) (ents : List (String × Obj)) :
+    Den defs reg (.n 1) (atState i j t ents) = some (natV i) := eN1 _ _
+theorem atState_2 (i j : Nat) (t : String) (ents : List (String × Obj)) :
+    Den defs reg (.n 2) (atState i j t ents) = some (natV j) := eN2 _ _ _
+theorem atState_3 (i j : Nat) (t : String) (ents : List (String × Obj)) :
+    Den defs reg (.n 3) (atState i j t ents) = some (.s t) := eN3 _ _ _ _
+theorem atState_4 (i j : Nat) (t : String) (ents : List (String × Obj)) :
+    Den defs reg (.n 4) (atState i j t ents) = some (.q (esV ents).toArray) := eN4 _ _ _ _ _
 
 end sel
+
+/-- A key's rows are no more than the entries they are read from. -/
+theorem runL_length_le (t : String) : ∀ l : List (String × Obj), (runL t l).length ≤ l.length
+  | [] => Nat.le_refl _
+  | e :: es => by
+    have := runL_length_le t es
+    simp only [runL]
+    split
+    · simp only [List.length_cons]; omega
+    · simp
+
+/-- A key's rows, read by their places among the entries they start. -/
+theorem runL_places (t : String) (l : List (String × Obj)) :
+    (List.range (runL t l).length).map (fun m => (l.getD m ("", .n 0)).2) = runL t l := by
+  induction l with
+  | nil => rfl
+  | cons e es ih =>
+    by_cases h : e.1 = t
+    · have hr : runL t (e :: es) = e.2 :: runL t es := by simp [runL, h]
+      rw [hr, List.length_cons, List.range_succ_eq_map, List.map_cons, List.map_map]
+      conv => rhs; rw [← ih]
+      first | rfl | simp [Function.comp_def]
+    · simp [runL, h]
+
+theorem entryAt_drop (ents : List (String × Obj)) (b m : Nat) :
+    (ents.drop b).getD m ("", .n 0) = entryAt ents (b + m) := by
+  simp [entryAt, List.getD_eq_getElem?_getD, List.getElem?_drop]
 
 section below
 variable {defs : Defs} {reg : Reg} (hd : KeyedDefs defs)
@@ -445,58 +476,92 @@ theorem belowL_le (t : String) (ents : List (String × Obj)) :
     · rename_i hc; exact hc.1
     · exact h
 
-theorem Den_atLe (i : Nat) (acc : List V) (t : String) (ents : List (String × Obj)) :
+theorem Den_atLe (i j : Nat) (t : String) (ents : List (String × Obj)) :
     Den defs reg (lam% S(A("COMP"), A("le"), S(A("CONS"), N(1), S(A("COMP"), A("length"), N(4)))))
-      (atState i acc t ents) = some (Mu.tv (decide (i ≤ ents.length))) := by
+      (atState i j t ents) = some (Mu.tv (decide (i ≤ ents.length))) := by
   simp [eC hd.base, eS hd.base, compL, atState_1, atState_4, Den_length_natV hd, esV_length, Den_le_natV hd]
 
-theorem at_test (t : String) (ents : List (String × Obj)) (j : Nat) (acc : List V) (hj : j < ents.length) :
-    Den defs reg atP (atState (j + 1) acc t ents) = some (Mu.tv ((entryAt ents j).1 == t)) := by
+theorem at_test (t : String) (ents : List (String × Obj)) (j s : Nat) (hj : j < ents.length) :
+    Den defs reg atP (atState (j + 1) s t ents) = some (Mu.tv ((entryAt ents j).1 == t)) := by
   have ha := Den_entry hd (reg := reg) ents (j + 1) (by omega) (by omega)
   simp only [Nat.add_sub_cancel] at ha
   rw [atP, eIf hd.base, Den_atLe hd, Option.bind_some, isT_tv,
     decide_eq_true (show j + 1 ≤ ents.length by omega)]
   simp [eC hd.base, eS hd.base, compL, atState_1, atState_3, atState_4, ha, eN1, Den_eq_v hd.toDedupDefs, veq]
 
-theorem at_test_end (t : String) (ents : List (String × Obj)) (j : Nat) (acc : List V) (hj : ents.length ≤ j) :
-    Den defs reg atP (atState (j + 1) acc t ents) = some (Mu.tv false) := by
+theorem at_test_end (t : String) (ents : List (String × Obj)) (j s : Nat) (hj : ents.length ≤ j) :
+    Den defs reg atP (atState (j + 1) s t ents) = some (Mu.tv false) := by
   rw [atP, eIf hd.base, Den_atLe hd, Option.bind_some, isT_tv,
     decide_eq_false (show ¬ j + 1 ≤ ents.length by omega)]
   simp [eK hd.base] <;> rfl
 
-theorem at_step (t : String) (ents : List (String × Obj)) (j : Nat) (acc : List V) (hj : j < ents.length)
+/-- A step moves the place on; the place the rows start stays. -/
+theorem at_step (t : String) (ents : List (String × Obj)) (j s : Nat) (hj : j < ents.length)
     (hE : ents.length < 2 ^ 62) :
-    Den defs reg atG (atState (j + 1) acc t ents) =
-      some (atState (j + 2) (acc ++ [(entryAt ents j).2.toV]) t ents) := by
-  have ha := Den_entry hd (reg := reg) ents (j + 1) (by omega) (by omega)
-  simp only [Nat.add_sub_cancel] at ha
+    Den defs reg atG (atState (j + 1) s t ents) = some (atState (j + 2) s t ents) := by
   have hs := Den_succ_natV hd (reg := reg) (j + 1) (by omega)
-  simp [atG, eC hd.base, eS hd.base, eK hd.base, compL, atState_1, atState_2, atState_3, atState_4, ha, eN2, hs,
-    Den_apndr' hd.toDedupDefs] <;> rfl
+  simp [atG, eC hd.base, eS hd.base, eK hd.base, compL, atState_1, atState_2, atState_3, atState_4, hs] <;> rfl
 
-theorem at_loop (t : String) (ents : List (String × Obj)) (hE : ents.length < 2 ^ 62) :
-    ∀ (m j : Nat) (acc : List V), j + m = ents.length →
-    ∃ i, Den defs reg (.q #[.s "WHILE", atP, atG]) (atState (j + 1) acc t ents) =
-      some (atState i (acc ++ (runL t (ents.drop j)).map Obj.toV) t ents)
-  | 0, j, acc, hm => by
+/-- The loop moves the place past the entries from j whose text is the text, and reads no row. -/
+theorem at_loop (t : String) (ents : List (String × Obj)) (hE : ents.length < 2 ^ 62) (s : Nat) :
+    ∀ (m j : Nat), j + m = ents.length →
+    Den defs reg (.q #[.s "WHILE", atP, atG]) (atState (j + 1) s t ents) =
+      some (atState (j + 1 + (runL t (ents.drop j)).length) s t ents)
+  | 0, j, hm => by
     have hj : ents.drop j = [] := List.drop_eq_nil_of_le (by omega)
-    refine ⟨j + 1, ?_⟩
-    rw [hj, W_stop hd.while_ (at_test_end hd t ents j acc (by omega)) rfl]
+    rw [hj, W_stop hd.while_ (at_test_end hd t ents j s (by omega)) rfl]
     simp [runL]
-  | m + 1, j, acc, hm => by
+  | m + 1, j, hm => by
     have hj : j < ents.length := by omega
     have hdrop : ents.drop j = entryAt ents j :: ents.drop (j + 1) := by
       rw [List.drop_eq_getElem_cons hj]
       simp [entryAt, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hj]
     by_cases he : (entryAt ents j).1 = t
-    · obtain ⟨i, hi⟩ := at_loop t ents hE m (j + 1) (acc ++ [(entryAt ents j).2.toV]) (by omega)
-      refine ⟨i, ?_⟩
-      rw [W_step hd.while_ (at_test hd t ents j acc hj) (by simp [isT_tv, he]) (at_step hd t ents j acc hj hE)]
-      rw [show j + 2 = j + 1 + 1 by omega, hi, hdrop]
+    · have hl : (runL t (entryAt ents j :: ents.drop (j + 1))).length = (runL t (ents.drop (j + 1))).length + 1 := by
+        simp [runL, he]
+      rw [W_step hd.while_ (at_test hd t ents j s hj) (by simp [isT_tv, he]) (at_step hd t ents j s hj hE),
+        show j + 2 = j + 1 + 1 by omega, at_loop t ents hE s m (j + 1) (by omega), hdrop, hl,
+        show j + 1 + 1 + (runL t (ents.drop (j + 1))).length = j + 1 + ((runL t (ents.drop (j + 1))).length + 1) by omega]
+    · rw [W_stop hd.while_ (at_test hd t ents j s hj) (by simp [isT_tv, he]), hdrop]
       simp [runL, he]
-    · refine ⟨j + 1, ?_⟩
-      rw [W_stop hd.while_ (at_test hd t ents j acc hj) (by simp [isT_tv, he]), hdrop]
-      simp [runL, he]
+
+/-- The rows of the places j to i - 1, counted from 1, read by their places. -/
+theorem at_slice (t : String) (ents : List (String × Obj)) (i j : Nat) (hj : 1 ≤ j) (hij : j ≤ i)
+    (hi : i ≤ ents.length + 1) (hE : ents.length < 2 ^ 62) :
+    Den defs reg atF (atState i j t ents) =
+      some (.q ((List.range (i - j)).map fun m => (entryAt ents (j - 1 + m)).2.toV).toArray) := by
+  have hsub : Den defs reg (.s "-") (.q #[natV i, natV j]) = some (natV (i - j)) := by
+    simp only [natV]
+    rw [Den_minus hd.toDedupDefs _ _ (by simp only [MIN]; omega) (by simp only [MAX]; omega)]
+    congr 2; omega
+  have hsub1 : Den defs reg (.s "-") (.q #[natV j, .n 1]) = some (natV (j - 1)) := by
+    simp only [natV]
+    rw [Den_minus hd.toDedupDefs _ _ (by simp only [MIN]; omega) (by simp only [MAX]; omega)]
+    congr 2; omega
+  have hio : Den defs reg (.s "theta:iota") (natV (i - j)) = some (.q (nums 1 (i - j)).toArray) :=
+    Den_iota hd.toDedupDefs (i - j) (by omega)
+  have hplus : ((nums 1 (i - j)).map fun y => V.q #[y, natV (j - 1)]).mapM (Den defs reg (.s "+")) =
+      some (nums j (i - j)) := by
+    rw [nums, List.map_map, mapM_map, nums, mapM_some _ (fun m : Nat => V.n ((j + m : Nat) : Int))]
+    intro m hm
+    simp at hm
+    simp only [Function.comp_apply, natV]
+    rw [Den_plus hd.toDedupDefs _ _ (by simp only [MIN]; omega) (by simp only [MAX]; omega)]
+    congr 2; omega
+  have happ : ((nums j (i - j)).map fun y => V.q #[y, .q (esV ents).toArray]).mapM
+      (Den defs reg (lam% S(A("COMP"), N(2), A("apply")))) =
+      some ((List.range (i - j)).map fun m => (entryAt ents (j - 1 + m)).2.toV) := by
+    rw [nums, List.map_map, mapM_map, mapM_some _ (fun m : Nat => (entryAt ents (j - 1 + m)).2.toV)]
+    intro m hm
+    simp only [List.mem_range] at hm
+    have ha := Den_entry hd (reg := reg) ents (j + m) (by omega) (by omega)
+    rw [show j + m - 1 = j - 1 + m by omega] at ha
+    show Den defs reg (lam% S(A("COMP"), N(2), A("apply"))) (V.q #[natV (j + m), V.q (esV ents).toArray]) =
+      some (entryAt ents (j - 1 + m)).2.toV
+    rw [eC hd.base]
+    simp only [compL, Option.bind_eq_bind, Option.bind_some, ha, eN2]
+  simp [atF, eC hd.base, eS hd.base, eA hd.base, eK hd.base, compL, atState_1, atState_2, atState_4, hsub, hsub1,
+    hio, Den_distr_v hd.toDedupDefs, hplus, happ]
 
 /-- theta:at_text: the rows of the entries whose text is the text, read from the place after those below it. -/
 theorem Den_at_text (t : String) (ns : List Nat) (ents : List (String × Obj)) (hE : ents.length < 2 ^ 62)
@@ -506,15 +571,30 @@ theorem Den_at_text (t : String) (ns : List Nat) (ents : List (String × Obj)) (
   have hb := Den_below hd (reg := reg) t ns ents hE hns
   have hbl := belowL_le t ents ns 0 (Nat.zero_le _)
   have hs := Den_succ_natV hd (reg := reg) (belowL t ents ns 0) (by omega)
-  have hi : Den defs reg (lam% S(A("CONS"), S(A("COMP"), A("+"), S(A("CONS"), A("theta:below"), K(N(1)))), K(PHI()),
-      N(1), S(A("COMP"), N(2), N(2)))) (.q #[.s t, .q #[.q (psV ns).toArray, .q (esV ents).toArray]]) =
-      some (atState (belowL t ents ns 0 + 1) [] t ents) := by
-    simp [eS hd.base, eC hd.base, eK hd.base, compL, eN1, eN2, hb, hs] <;> rfl
+  generalize belowL t ents ns 0 = b at hb hbl hs ⊢
+  have hi : Den defs reg (lam% S(A("CONS"), S(A("COMP"), A("+"), S(A("CONS"), A("theta:below"), K(N(1)))), N(1),
+      S(A("COMP"), N(2), N(2)))) (.q #[.s t, .q #[.q (psV ns).toArray, .q (esV ents).toArray]]) =
+      some (.q #[natV (b + 1), .s t, .q (esV ents).toArray]) := by
+    simp [eS hd.base, eC hd.base, eK hd.base, compL, eN1, eN2, hb, hs]
+  have hd2 : Den defs reg (lam% S(A("CONS"), N(1), N(1), N(2), N(3))) (.q #[natV (b + 1), .s t, .q (esV ents).toArray]) =
+      some (atState (b + 1) (b + 1) t ents) := by
+    simp [eS hd.base, eN1, eN2, eN3, atState]
+  have hlen := runL_length_le t (ents.drop b)
+  simp only [List.length_drop] at hlen
+  have hL : (List.range (b + 1 + (runL t (ents.drop b)).length - (b + 1))).map
+      (fun m => (entryAt ents (b + 1 - 1 + m)).2.toV) = (runL t (ents.drop b)).map Obj.toV := by
+    rw [show b + 1 + (runL t (ents.drop b)).length - (b + 1) = (runL t (ents.drop b)).length by omega,
+      show b + 1 - 1 = b by omega]
+    conv => rhs; rw [← runL_places t (ents.drop b)]
+    rw [List.map_map]
+    congr 1
+    funext m
+    simp only [Function.comp_apply, entryAt_drop]
   rw [Den_def defs reg hd.at_text, at_text_body, eC hd.base]
   simp only [compL, Option.bind_eq_bind, Option.bind_some]
-  obtain ⟨i, hl⟩ := at_loop hd (reg := reg) t ents hE (ents.length - belowL t ents ns 0) (belowL t ents ns 0) []
-    (by omega)
-  rw [hi, Option.bind_some, hl, Option.bind_some, atState_2, List.nil_append]
+  rw [hi, Option.bind_some, hd2, Option.bind_some,
+    at_loop hd (reg := reg) t ents hE (b + 1) (ents.length - b) b (by omega), Option.bind_some,
+    at_slice hd (reg := reg) t ents _ _ (by omega) (by omega) (by omega) hE, hL]
 
 /-- theta:has_text: whether the entry after those below the text has the text. -/
 theorem Den_has_text (t : String) (ns : List Nat) (ents : List (String × Obj)) (hE : ents.length < 2 ^ 62)

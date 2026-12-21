@@ -19,7 +19,10 @@ def repairPlan (S : CSchema) (roots : List String) : Repair := Id.run do
   let rules := S.lv
   let checks := S.readLists
   let sensitive := (rules.flatMap fun r => (r.legs.filter (·.neg)).map (·.ft)).eraseDups
-  let impact := roots.eraseDups.map fun k => (k, chOf graph k)
+  -- the graph's rules by position and their index formed once for every root (chOf forms them per call)
+  let rs := graph.rules.toArray
+  let ix := saidIndex rs
+  let impact := roots.eraseDups.map fun k => (k, chOfWith graph rs ix k)
   let reads := impact.map fun (k, hs) =>
     let support := impactReads S hs
     (k, (hs ++ support ++ (checks.filter (touch hs)).flatten).eraseDups)

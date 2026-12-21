@@ -2105,12 +2105,12 @@ theorem guardedOnF_correct (ts : List String) (w : Form) (X : Obj) (I : List Fac
 /-- The added violations as one form over ⟨⟨table, added facts⟩, input⟩, each constraint's guarded as newLF guards it
 and asked from the facts a write adds (ucDF, mcDF, testDF, xucDF, subDF). The table is computed once. -/
 def newDF (S : CSchema) : Form :=
-  let tbl := chTable S
-  listF ((S.ucs.map fun u => guardedOnF (touchIn tbl [u.1]) (ucDF u.1 u.2)) ++
-    (S.mcs.map fun m => guardedOnF (touchIn tbl (mcReads m)) (mcDF m.1 m.2.1 m.2.2)) ++
-      (S.tests.map fun q => guardedOnF (touchIn tbl (joinReads q)) (testDF S q)) ++
-        (S.xucs.map fun x => guardedOnF (touchIn tbl (joinReads x)) (xucDF x)) ++
-          S.subs.map fun s => guardedOnF (touchIn tbl (subReads s)) (subDF s))
+  let t := Touch.of (chTable S)
+  listF ((S.ucs.map fun u => guardedOnF (t.at [u.1]) (ucDF u.1 u.2)) ++
+    (S.mcs.map fun m => guardedOnF (t.at (mcReads m)) (mcDF m.1 m.2.1 m.2.2)) ++
+      (S.tests.map fun q => guardedOnF (t.at (joinReads q)) (testDF S q)) ++
+        (S.xucs.map fun x => guardedOnF (t.at (joinReads x)) (xucDF x)) ++
+          S.subs.map fun s => guardedOnF (t.at (subReads s)) (subDF s))
 
 theorem newDF_correct (S : CSchema) (L : Tbl) (A I : List Fact) (hP : PosOn S.mcPos (tblFacts L ++ A)) :
     evF (newDF S) (.q [stT L A, popObj I]) = some (.q ((newDSpec S (guardOf S I) (tblFacts L) A).map .q)) := by
@@ -2144,7 +2144,7 @@ theorem newDF_correct (S : CSchema) (L : Tbl) (A I : List Fact) (hP : PosOn S.mc
       · obtain ⟨x, -, rfl⟩ := List.mem_map.mp hx
         exact guardedOnF_correct _ _ _ I _ (xucDF_correct L A x))
   simp only [List.map_append, List.map_map, Function.comp_def] at ha
-  simp only [newDF]
+  simp only [newDF, Touch.at_of]
   rw [show touchIn (chTable S) = touchSet S from rfl, ha]
   simp [newDSpec, guardOf, Function.comp_def]
 
@@ -2296,12 +2296,16 @@ def commitDSpec (S : CSchema) (L : Tbl) (A I : List Fact) : Obj :=
 /-- commitDSpec as the compiler runs it (`@[csimp]`): the table of the fact types each written fact type's change
 reaches formed once for the guard of every constraint, and the added violations asked once. -/
 def commitDSpecFast (S : CSchema) (L : Tbl) (A I : List Fact) : Obj :=
-  let tbl := chTable S
-  let vs := newDSpec S (fun fs => I.any fun x => (touchIn tbl fs).contains x.1) (tblFacts L) A
+  let t := Touch.of (chTable S)
+  let vs := newDSpec S (fun fs => I.any fun x => (t.at fs).contains x.1) (tblFacts L) A
   if vs.all (·.isEmpty) then .q [popObj A, T] else .q [popObj [], F, .q (vs.map .q)]
 
 @[csimp] theorem commitDSpec_eq_commitDSpecFast : @commitDSpec = @commitDSpecFast := by
   funext S L A I
+  have hg : (fun fs => I.any fun x => ((Touch.of (chTable S)).at fs).contains x.1) = guardOf S I := by
+    funext fs
+    simp only [Touch.at_of, guardOf, touchSet]
+  simp only [commitDSpecFast, hg]
   rfl
 
 theorem refuseD_correct (S : CSchema) (L : Tbl) (A I : List Fact) (hC : PosOn S.mcPos (tblFacts L ++ A)) :

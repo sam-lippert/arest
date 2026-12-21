@@ -33,12 +33,14 @@ private def sentencesOf (objs : List Verbalization.Obj) (cs : CSchema) (modes : 
   let ds := namedOf objs
   let jr := Join.jruleOfIn (Join.subPairs objs) (resolveIn ds (altsOf objs))
   let current := ftKeyIn ds ⟨Join.instanceNoun, [(["is", "currently", "in"], [], ["Status"])], []⟩
+  -- the fact types modes derive, a set asked for each implication (Implication.fills scans modes for each)
+  let filled := Std.HashSet.ofList (modes.map (·.1))
   let mut out := #[]
   for o in objs do
     let some (eq, r) := jr (boundOf o) | continue
     if current == some r.head || !representable r then continue
     let a : Implication := ⟨r.head ++ ".comparison." ++ toString (out.size + 1), eq, r⟩
-    if a.fills modes then
+    if filled.contains a.rule.head then
       if !cs.rules.contains r then continue
     else
       if !a.tests.all cs.tests.contains || (eq && (converseTests r).isEmpty) then continue

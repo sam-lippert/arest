@@ -2496,19 +2496,21 @@ def QueriesKnown : Prop := Query.Answers ∧ Query.Forms ∧ Query.Coverage ∧ 
 
 /-- The app is built and run by the code proved. Lean's compiler runs, in place of a schema's strata, the strata of its
 rules and aggregates the emitted forms close in, the decision whether its rules are stratified, the levels and the
-rounds of levels these are read from, and the table of the fact types each fact type's write loads, which the census
-runs to emit an app's lambda, in place of the closings and the commit the census's tests are answered by, and in place
-of lambda's value equality, which the runners' evaluator runs, implementations each proved to answer as the definition
-does (`@[csimp]`: strata_eq_strataFast, strataA_eq_strataAFast, stratB_eq_stratBFast, levels_eq_levelsFast,
-lvRoundsB0_eq_lvRoundsB0Fast, lvRounds_eq_lvRoundsL, rdTable_eq_rdTableFast, closeSpec_eq_closeSpecFast,
-closeTSpec_eq_closeTSpecFast, commitDSpec_eq_commitDSpecFast, veq_csimp); the proofs' objects are lambda's values: an
+rounds of levels these are read from, the tables of the fact types each fact type's write loads and changes, and the
+schema's fact types listed once, which the census runs to emit an app's lambda, in place of the closings and the commit
+the census's tests are answered by, and in place of lambda's value equality, which the runners' evaluator runs,
+implementations each proved to answer as the definition does (`@[csimp]`: strata_eq_strataFast, strataA_eq_strataAFast,
+stratB_eq_stratBFast, levels_eq_levelsFast, lvRoundsB0_eq_lvRoundsB0Fast, lvRounds_eq_lvRoundsL, rdTable_eq_rdTableFast,
+chTable_eq_chTableFast, allFTs_eq_allFTsFast, closeSpec_eq_closeSpecFast, closeTSpec_eq_closeTSpecFast,
+commitDSpec_eq_commitDSpecFast, veq_csimp); the proofs' objects are lambda's values: an
 atom is an atom, a number a number, and T and F are lambda's truth values; and the census writes each form an app's DEFs
 repeat once, as a DEF of its own called by name where the form recurs (Core.Share), and a value whose names expand so to
 a value denotes what that value denotes, under any definition table holding each name's body that leaves lambda's
 forms to the mu (Den_unshare). -/
 def CompiledAsProved : Prop :=
   @strata = @strataFast ∧ @strataA = @strataAFast ∧ @stratB = @stratBFast ∧ @levels = @levelsFast ∧
-    @lvRoundsB0 = @lvRoundsB0Fast ∧ @lvRounds = @lvRoundsL ∧ @rdTable = @rdTableFast ∧ @closeSpec = @closeSpecFast ∧
+    @lvRoundsB0 = @lvRoundsB0Fast ∧ @lvRounds = @lvRoundsL ∧ @rdTable = @rdTableFast ∧ @chTable = @chTableFast ∧
+    @CSchema.allFTs = @CSchema.allFTsFast ∧ @closeSpec = @closeSpecFast ∧
     @closeTSpec = @closeTSpecFast ∧ @commitDSpec = @commitDSpecFast ∧ @Mu.veq = @Mu.veqFast ∧
     (∀ s, (Obj.a s).toV = .s s) ∧ (∀ k, (Obj.n k).toV = .n k) ∧ Core.T.toV = Mu.T ∧ Core.F.toV = Mu.F ∧
     ∀ (defs : Defs) (reg : Reg), Algebra.Base defs → defs["INSERT"]? = none → defs["WHILE"]? = none →
@@ -3237,7 +3239,8 @@ theorem queriesKnown : QueriesKnown := ⟨Query.answers, Query.forms, Query.cove
 
 theorem compiledAsProved : CompiledAsProved :=
   ⟨strata_eq_strataFast, strataA_eq_strataAFast, stratB_eq_stratBFast, levels_eq_levelsFast,
-    lvRoundsB0_eq_lvRoundsB0Fast, lvRounds_eq_lvRoundsL, rdTable_eq_rdTableFast, closeSpec_eq_closeSpecFast,
+    lvRoundsB0_eq_lvRoundsB0Fast, lvRounds_eq_lvRoundsL, rdTable_eq_rdTableFast, chTable_eq_chTableFast,
+    allFTs_eq_allFTsFast, closeSpec_eq_closeSpecFast,
     closeTSpec_eq_closeTSpecFast, commitDSpec_eq_commitDSpecFast, Mu.veq_csimp, toV_a, toV_n, toV_T, toV_F,
     fun defs reg hb hi hw T hT => Den_unshare defs reg hb hi hw T hT⟩
 

@@ -465,7 +465,7 @@ theorem createL_local {S : CSchema} {Ch Rd : List String} {P I : List Fact} (H :
 
 Ch and Rd are computed when the schema is compiled, once for each fact type the schema mentions (allFTs): chOf grows a
 fact type by the heads of the rules that say a leg of what it holds, for up to as many rounds as there are rules,
-stopping at the first round that adds nothing, and keeps the result where it is closed under the rules (chClosedB),
+stopping at the first round that adds nothing, and keeps the result where it is closed under the rules (chClosedIx),
 else every head; rdOf grows the loaded fact types likewise, for up to as many rounds as there are fact types, and keeps
 the result where it is what LocalHyp asks (rdOKB), else every fact type the schema mentions. Either way each is
 what LocalHyp asks of it (chOf_ok, rdOf_ok), so the check decides only how much a write reads, never whether what it
@@ -475,6 +475,49 @@ reads is enough. A write's Ch and Rd are its fact types and their entries (chU, 
 /-- The fact types a schema mentions: each rule's head and legs, and each fact type a constraint reads. -/
 def CSchema.allFTs (S : CSchema) : List String :=
   ((S.rules.flatMap fun r => r.head :: joinReads r) ++ S.readLists.flatten).eraseDups
+
+/-- The members of xs, each at its first place, in one pass asking a hash set of those kept (eraseDupsH_eq). -/
+def eraseDupsH {α : Type} [BEq α] [Hashable α] (xs : List α) : List α :=
+  (xs.foldl (fun (acc : Std.HashSet α × Array α) x =>
+    if acc.1.contains x then acc else (acc.1.insert x, acc.2.push x)) ({}, #[])).2.toList
+
+theorem eraseDupsH_loop {α : Type} [BEq α] [Hashable α] [LawfulBEq α] (xs : List α) (acc : Std.HashSet α × Array α)
+    (hacc : ∀ y, acc.1.contains y = true ↔ y ∈ acc.2.toList) :
+    (xs.foldl (fun (acc : Std.HashSet α × Array α) x =>
+      if acc.1.contains x then acc else (acc.1.insert x, acc.2.push x)) acc).2.toList =
+      List.eraseDupsBy.loop (· == ·) xs acc.2.toList.reverse := by
+  induction xs generalizing acc with
+  | nil => simp [List.eraseDupsBy.loop]
+  | cons x xs ih =>
+    have hany : (acc.2.toList.reverse.any fun b => x == b) = acc.1.contains x := by
+      apply Bool.eq_iff_iff.mpr
+      rw [hacc x, List.any_eq_true]
+      simp only [List.mem_reverse, beq_iff_eq]
+      exact ⟨fun ⟨b, hb, e⟩ => by subst e; exact hb, fun h => ⟨x, h, rfl⟩⟩
+    simp only [List.foldl_cons, List.eraseDupsBy.loop, hany]
+    cases hx : acc.1.contains x
+    · simp only [Bool.false_eq_true, ↓reduceIte]
+      rw [ih]
+      · simp [Array.toList_push, List.reverse_append]
+      · intro y
+        simp only [Std.HashSet.contains_insert, Bool.or_eq_true, beq_iff_eq, hacc y, Array.toList_push,
+          List.mem_append, List.mem_singleton]
+        exact ⟨fun h => h.elim (fun e => Or.inr e.symm) Or.inl, fun h => h.elim Or.inr (fun e => Or.inl e.symm)⟩
+    · simp only [↓reduceIte]
+      exact ih acc hacc
+
+theorem eraseDupsH_eq {α : Type} [BEq α] [Hashable α] [LawfulBEq α] (xs : List α) : eraseDupsH xs = xs.eraseDups := by
+  simp only [eraseDupsH, List.eraseDups, List.eraseDupsBy]
+  rw [eraseDupsH_loop xs ({}, #[]) (by simp)]
+  rfl
+
+/-- CSchema.allFTs as the compiler runs it (`@[csimp]`): its repeats erased in one pass (eraseDupsH_eq). -/
+def CSchema.allFTsFast (S : CSchema) : List String :=
+  eraseDupsH ((S.rules.flatMap fun r => r.head :: joinReads r) ++ S.readLists.flatten)
+
+@[csimp] theorem allFTs_eq_allFTsFast : @CSchema.allFTs = @CSchema.allFTsFast := by
+  funext S
+  simp only [CSchema.allFTs, CSchema.allFTsFast, eraseDupsH_eq]
 
 theorem head_allFTs {S : CSchema} {r : Join.JRule} (hr : r ∈ S.rules) : r.head ∈ S.allFTs := by
   simp only [CSchema.allFTs, List.mem_eraseDups, List.mem_append, List.mem_flatMap, List.mem_cons]
@@ -510,18 +553,82 @@ def RdOK (S : CSchema) (c d : List String) : Prop :=
 
 /-! The rules each fact type says, by position, are formed once for a table: a round of a closure reads only the rules
 the fact types it last added say, since a rule an older one says gave its fact types in an earlier round. The result is
-kept where the check of what LocalHyp asks of it holds, asked of hash sets of its lists (chClosedH, rdOKH), which answer
-as the list checks do (chClosedH_eq, rdOKH_eq). -/
+kept where the check of what LocalHyp asks of it holds: closure asked through the index (chClosedIx, sound by
+mem_posIndex), and what a write loads asked of hash sets of its lists (rdOKH), which answer as the list check does
+(rdOKH_eq). -/
 
-/-- For each fact type a rule says (a leg not denied), the positions of the rules that say it, ascending. -/
-def saidIndex (rs : Array Join.JRule) : Std.HashMap String (Array Nat) :=
-  rs.toList.zipIdx.foldl (fun m (r, i) =>
-    ((r.legs.filter fun l => !l.neg).map (·.ft)).eraseDups.foldl
-      (fun m f => m.insert f ((m.getD f #[]).push i)) m) {}
+/-- For each key keys gives an item of xs, the positions of the items it gives it for, ascending. -/
+def posIndex {α : Type} (keys : α → List String) (xs : List α) : Std.HashMap String (Array Nat) :=
+  xs.zipIdx.foldl (fun m p => (keys p.1).eraseDups.foldl (fun m f => m.insert f ((m.getD f #[]).push p.2)) m) {}
+
+theorem mem_posIndex_push (ks : List String) (i : Nat) (m : Std.HashMap String (Array Nat)) (f : String) (j : Nat) :
+    j ∈ ((ks.foldl (fun m g => m.insert g ((m.getD g #[]).push i)) m).getD f #[]).toList ↔
+      j ∈ (m.getD f #[]).toList ∨ (f ∈ ks ∧ j = i) := by
+  induction ks generalizing m with
+  | nil => simp
+  | cons g ks ih =>
+    rw [List.foldl_cons, ih, Std.HashMap.getD_insert]
+    by_cases hg : g = f
+    · subst hg
+      simp only [beq_self_eq_true, ↓reduceIte, Array.toList_push, List.mem_append, List.mem_cons, List.not_mem_nil,
+        or_false, true_or, true_and]
+      constructor
+      · rintro ((h | h) | ⟨-, h⟩)
+        · exact Or.inl h
+        · exact Or.inr h
+        · exact Or.inr h
+      · rintro (h | h)
+        · exact Or.inl (Or.inl h)
+        · exact Or.inl (Or.inr h)
+    · have hb : (g == f) = false := by simpa using hg
+      simp only [hb, Bool.false_eq_true, ↓reduceIte, List.mem_cons]
+      constructor
+      · rintro (h | ⟨h1, h2⟩)
+        · exact Or.inl h
+        · exact Or.inr ⟨Or.inr h1, h2⟩
+      · rintro (h | ⟨h1 | h1, h2⟩)
+        · exact Or.inl h
+        · exact absurd h1.symm hg
+        · exact Or.inr ⟨h1, h2⟩
+
+/-- The index lists a position under a key exactly where the item there gives that key. -/
+theorem mem_posIndex {α : Type} (keys : α → List String) (xs : List α) (f : String) (j : Nat) :
+    j ∈ ((posIndex keys xs).getD f #[]).toList ↔ ∃ x, xs[j]? = some x ∧ f ∈ keys x := by
+  have step : ∀ (L : List (α × Nat)) (m : Std.HashMap String (Array Nat)),
+      j ∈ ((L.foldl (fun m p => (keys p.1).eraseDups.foldl (fun m f => m.insert f ((m.getD f #[]).push p.2)) m)
+        m).getD f #[]).toList ↔ j ∈ (m.getD f #[]).toList ∨ ∃ p ∈ L, p.2 = j ∧ f ∈ keys p.1 := by
+    intro L
+    induction L with
+    | nil => intro m; simp
+    | cons p L ih =>
+      intro m
+      rw [List.foldl_cons, ih, mem_posIndex_push, List.mem_eraseDups]
+      constructor
+      · rintro ((h | ⟨hf, rfl⟩) | ⟨q, hq, hj, hf⟩)
+        · exact Or.inl h
+        · exact Or.inr ⟨p, List.mem_cons_self .., rfl, hf⟩
+        · exact Or.inr ⟨q, List.mem_cons_of_mem _ hq, hj, hf⟩
+      · rintro (h | ⟨q, hq, hj, hf⟩)
+        · exact Or.inl (Or.inl h)
+        · rcases List.mem_cons.mp hq with rfl | hq
+          · exact Or.inl (Or.inr ⟨hf, hj.symm⟩)
+          · exact Or.inr ⟨q, hq, hj, hf⟩
+  rw [posIndex, step]
+  simp only [Std.HashMap.getD_empty, Array.toList_empty, List.not_mem_nil, false_or]
+  constructor
+  · rintro ⟨p, hp, rfl, hf⟩
+    exact ⟨p.1, List.mem_zipIdx_iff_getElem?.mp hp, hf⟩
+  · rintro ⟨x, hx, hf⟩
+    exact ⟨(x, j), List.mem_zipIdx_iff_getElem?.mpr hx, rfl, hf⟩
+
+/-- The fact types a rule says: its legs not denied. -/
+def saidFTs (r : Join.JRule) : List String := (r.legs.filter fun l => !l.neg).map (·.ft)
+
+/-- For each fact type a rule says, the positions of the rules that say it, ascending. -/
+def saidIndex (rs : Array Join.JRule) : Std.HashMap String (Array Nat) := posIndex saidFTs rs.toList
 
 /-- For each fact type a read list reads, the positions of the read lists that read it, ascending. -/
-def readIndex (ra : Array (List String)) : Std.HashMap String (Array Nat) :=
-  ra.toList.zipIdx.foldl (fun m (fs, i) => fs.eraseDups.foldl (fun m f => m.insert f ((m.getD f #[]).push i)) m) {}
+def readIndex (ra : Array (List String)) : Std.HashMap String (Array Nat) := posIndex id ra.toList
 
 /-- A sorted list with each run kept once. -/
 def dedupSorted : List Nat → List Nat
@@ -553,21 +660,25 @@ def saysInH (h : Std.HashSet String) (r : Join.JRule) : Bool := r.legs.any fun l
 theorem saysInH_ofList (c : List String) (r : Join.JRule) : saysInH (Std.HashSet.ofList c) r = saysInB c r := by
   simp only [saysInH, saysInB, Std.HashSet.contains_ofList]
 
-def chClosedB (S : CSchema) (c : List String) : Bool := S.rules.all fun r => !saysInB c r || c.contains r.head
-
-theorem chClosedB_sound {S : CSchema} {c : List String} (h : chClosedB S c = true) : ChClosed S c := by
-  intro r hr hs
-  have h1 := (List.all_eq_true.mp h) r hr
-  rw [saysInB_iff.mpr hs] at h1
-  simpa using h1
-
-/-- chClosedB, asking the hash set of c. -/
-def chClosedH (S : CSchema) (c : List String) : Bool :=
+/-- Whether c is closed under the rules by position rs, asked through their index ix: each rule the index lists under a
+fact type of c has its head in c. -/
+def chClosedIx (rs : Array Join.JRule) (ix : Std.HashMap String (Array Nat)) (c : List String) : Bool :=
   let h := Std.HashSet.ofList c
-  S.rules.all fun r => !saysInH h r || h.contains r.head
+  c.all fun f => (ix.getD f #[]).toList.all fun i => (rs[i]?.map fun r => h.contains r.head).getD true
 
-theorem chClosedH_eq (S : CSchema) (c : List String) : chClosedH S c = chClosedB S c := by
-  simp only [chClosedH, chClosedB, saysInH_ofList, Std.HashSet.contains_ofList]
+/-- Over the schema's own rules and index, the check holds only of what is closed: a rule that says a leg of c is
+listed under that leg's fact type (mem_posIndex). -/
+theorem chClosedIx_sound {S : CSchema} {c : List String}
+    (h : chClosedIx S.rules.toArray (saidIndex S.rules.toArray) c = true) : ChClosed S c := by
+  intro r hr hs
+  obtain ⟨l, hl, hn, hc⟩ := hs
+  obtain ⟨i, hi⟩ := List.mem_iff_getElem?.mp hr
+  have hix : i ∈ ((saidIndex S.rules.toArray).getD l.ft #[]).toList := by
+    rw [saidIndex, mem_posIndex]
+    exact ⟨r, by simpa using hi, List.mem_map.mpr ⟨l, List.mem_filter.mpr ⟨hl, by simp [hn]⟩, rfl⟩⟩
+  simp only [chClosedIx, List.all_eq_true] at h
+  have hr' := h l.ft hc i hix
+  simpa [List.getElem?_toArray, hi, Std.HashSet.contains_ofList] using hr'
 
 /-- The fact types a write of f changes: f grown by the heads of the rules that say a leg of what it holds, for up to as
 many rounds as there are rules, where that holds f and is closed under the rules, else f beside every head. -/
@@ -577,21 +688,20 @@ def chCand (S : CSchema) (rs : Array Join.JRule) (ix : Std.HashMap String (Array
 def chOfWith (S : CSchema) (rs : Array Join.JRule) (ix : Std.HashMap String (Array Nat)) (f : String) :
     List String :=
   let c := chCand S rs ix f
-  if c.contains f && chClosedH S c then c else f :: S.rules.map (·.head)
-
-theorem chOfWith_ok (S : CSchema) (rs : Array Join.JRule) (ix : Std.HashMap String (Array Nat)) (f : String) :
-    f ∈ chOfWith S rs ix f ∧ ChClosed S (chOfWith S rs ix f) := by
-  by_cases h : ((chCand S rs ix f).contains f && chClosedH S (chCand S rs ix f)) = true
-  · simp only [chOfWith, h, ↓reduceIte]
-    simp only [Bool.and_eq_true, List.contains_iff_mem, chClosedH_eq] at h
-    exact ⟨h.1, chClosedB_sound h.2⟩
-  · simp only [chOfWith, h, Bool.false_eq_true, ↓reduceIte]
-    exact ⟨List.mem_cons_self .., fun r hr _ => List.mem_cons_of_mem _ (List.mem_map_of_mem hr)⟩
+  if c.contains f && chClosedIx rs ix c then c else f :: S.rules.map (·.head)
 
 /-- The fact types a write of f changes, over the schema's own index. -/
 def chOf (S : CSchema) (f : String) : List String := chOfWith S S.rules.toArray (saidIndex S.rules.toArray) f
 
-theorem chOf_ok (S : CSchema) (f : String) : f ∈ chOf S f ∧ ChClosed S (chOf S f) := chOfWith_ok S _ _ f
+theorem chOf_ok (S : CSchema) (f : String) : f ∈ chOf S f ∧ ChClosed S (chOf S f) := by
+  by_cases h : ((chCand S S.rules.toArray (saidIndex S.rules.toArray) f).contains f &&
+      chClosedIx S.rules.toArray (saidIndex S.rules.toArray) (chCand S S.rules.toArray (saidIndex S.rules.toArray) f))
+        = true
+  · simp only [chOf, chOfWith, h, ↓reduceIte]
+    simp only [Bool.and_eq_true, List.contains_iff_mem] at h
+    exact ⟨h.1, chClosedIx_sound h.2⟩
+  · simp only [chOf, chOfWith, h, Bool.false_eq_true, ↓reduceIte]
+    exact ⟨List.mem_cons_self .., fun r hr _ => List.mem_cons_of_mem _ (List.mem_map_of_mem hr)⟩
 
 def rdOKB (S : CSchema) (c d : List String) : Bool :=
   (c.all fun f => d.contains f) && (S.rules.all fun r => !saysInB c r || (joinReads r).all fun f => d.contains f) &&
@@ -804,6 +914,37 @@ theorem localHyp_of {S : CSchema} {P I : List Fact} (hf : Join.DeniedFixed S.rul
 def touchIn (tbl : List (String × List String)) (fs : List String) : List String :=
   (tbl.filter fun p => touch p.2 fs).map (·.1)
 
+/-- A table's entries by position, with the index of the fact types each entry's list holds (posIndex), formed once
+for every constraint whose guard the table gives (Touch.at). -/
+structure Touch where
+  tz : List ((String × List String) × Nat)
+  ix : Std.HashMap String (Array Nat)
+
+def Touch.of (tbl : List (String × List String)) : Touch := ⟨tbl.zipIdx, posIndex (·.2) tbl⟩
+
+/-- touchIn over the formed table: the keys of the entries the index lists under one of fs, in the table's order. -/
+def Touch.at (t : Touch) (fs : List String) : List String :=
+  let k := Std.HashSet.ofList (fs.flatMap fun f => (t.ix.getD f #[]).toList)
+  (t.tz.filter fun p => k.contains p.2).map (·.1.1)
+
+theorem Touch.at_of (tbl : List (String × List String)) (fs : List String) :
+    (Touch.of tbl).at fs = touchIn tbl fs := by
+  simp only [Touch.at, Touch.of, touchIn]
+  conv => rhs; rw [← List.zipIdx_map_fst 0 tbl]
+  rw [List.filter_map, List.map_map]
+  congr 1
+  apply List.filter_congr
+  intro p hp
+  have hget := List.mem_zipIdx_iff_getElem?.mp hp
+  apply Bool.eq_iff_iff.mpr
+  simp only [Function.comp, Std.HashSet.contains_ofList, List.contains_iff_mem, List.mem_flatMap, mem_posIndex, touch,
+    List.any_eq_true, hget, Option.some.injEq]
+  constructor
+  · rintro ⟨f, hf, x, rfl, hx⟩
+    exact ⟨f, hf, by simpa using hx⟩
+  · rintro ⟨f, hf, hx⟩
+    exact ⟨f, hf, p.1, rfl, by simpa using hx⟩
+
 /-- The written fact types whose entry a constraint reading fs reads a changed fact type of. -/
 def touchSet (S : CSchema) (fs : List String) : List String := touchIn (chTable S) fs
 
@@ -949,13 +1090,13 @@ theorem guardedF_correct (ts : List String) (v : Form) (C I : List Fact) (b : Bo
 /-- Validation, guarded: each constraint decided only where the input meets its touch set. The table is computed
 once. -/
 def validLF (S : CSchema) : Form :=
-  let tbl := chTable S
-  andAllF ((S.ucs.map fun u => guardedF (touchIn tbl [u.1]) (ucVF u.1 u.2)) ++
-    (S.mcs.map fun m => guardedF (touchIn tbl (mcReads m)) (Form.comp (.prim "null") (compileMC m.1 m.2.1 m.2.2))) ++
-      (S.tests.map fun q => guardedF (touchIn tbl (joinReads q))
+  let t := Touch.of (chTable S)
+  andAllF ((S.ucs.map fun u => guardedF (t.at [u.1]) (ucVF u.1 u.2)) ++
+    (S.mcs.map fun m => guardedF (t.at (mcReads m)) (Form.comp (.prim "null") (compileMC m.1 m.2.1 m.2.2))) ++
+      (S.tests.map fun q => guardedF (t.at (joinReads q))
         (Form.comp (.prim "null") (overLits S q (JoinForm.compileJR q)))) ++
-        (S.xucs.map fun x => guardedF (touchIn tbl (joinReads x)) (xucVF x)) ++
-          S.subs.map fun s => guardedF (touchIn tbl (subReads s)) (subVF s))
+        (S.xucs.map fun x => guardedF (t.at (joinReads x)) (xucVF x)) ++
+          S.subs.map fun s => guardedF (t.at (subReads s)) (subVF s))
 
 theorem validLF_correct (S : CSchema) (C I : List Fact) (h : PosOn S.mcPos C) :
     evF (validLF S) (.q [popObj C, popObj I]) = some (tv (validOn S (guardOf S I) C)) := by
@@ -996,7 +1137,7 @@ theorem validLF_correct (S : CSchema) (C I : List Fact) (h : PosOn S.mcPos C) :
       · obtain ⟨x, -, rfl⟩ := List.mem_map.mp hx
         exact guardedF_correct _ _ C I _ (xucVF_correct C x))
   simp only [List.map_append, List.map_map, Function.comp_def] at ha
-  simp only [validLF]
+  simp only [validLF, Touch.at_of]
   rw [show touchIn (chTable S) = touchSet S from rfl, ha]
   simp [validOn, List.all_append, Bool.and_assoc, Function.comp_def]
 

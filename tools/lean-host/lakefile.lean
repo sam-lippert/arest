@@ -52,9 +52,9 @@ lean_lib Kernel where
 lean_lib KernelTable where
   needs := #[kernelDefsFile, kernelFormsFile]
 
--- the lambda files LambdaHost.AlgebraLambda, LambdaHost.Core.Bridge and LambdaHost.Core.Dedup read DEFs from
--- (DEFS_OF) while they compile, so that a change to either rebuilds the proofs about them; declared after LambdaHost,
--- so that this library, not LambdaHost, owns those modules
+-- the lambda files LambdaHost.AlgebraLambda, LambdaHost.Core.Bridge, LambdaHost.Core.Dedup, LambdaHost.Core.Tables
+-- and LambdaHost.Core.FrameIndex read DEFs from (DEFS_OF) while they compile, so that a change to any of them rebuilds
+-- the proofs about them; declared after LambdaHost, so that this library, not LambdaHost, owns those modules
 input_file lambdaBaseFile where
   path := "../../lambda/base"
   text := true
@@ -63,9 +63,14 @@ input_file lambdaReadFile where
   path := "../../lambda/read"
   text := true
 
+input_file lambdaFactsFile where
+  path := "../../lambda/facts"
+  text := true
+
 lean_lib AlgebraLambda where
-  roots := #[`LambdaHost.AlgebraLambda, `LambdaHost.Core.Bridge, `LambdaHost.Core.Dedup]
-  needs := #[lambdaBaseFile, lambdaReadFile]
+  roots := #[`LambdaHost.AlgebraLambda, `LambdaHost.Core.Bridge, `LambdaHost.Core.Dedup, `LambdaHost.Core.Tables,
+    `LambdaHost.Core.FrameIndex]
+  needs := #[lambdaBaseFile, lambdaReadFile, lambdaFactsFile]
 
 input_file kernelMeasureFile where
   path := "../../kernel.measure"

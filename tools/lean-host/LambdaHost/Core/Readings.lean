@@ -625,8 +625,8 @@ theorem ftName_inj {os : List (BReading × Words)} {ds : List BReading} {r r' : 
   · have hb := h
     simp only [pascalOK, Bool.and_eq_true, List.all_eq_true, Bool.or_eq_true, beq_iff_eq, bne_iff_ne, ne_eq] at hb
     rcases hb.2 r' hm' with e | e
-    · exact e
     · exact absurd he e
+    · exact e
   · exact absurd he (sp r' i h')
   · exact absurd he.symm (sp r i' h)
   · have hii : i' = i := Nat.repr_injective ((String.append_right_inj "FT ").mp he)
@@ -2254,7 +2254,7 @@ def named (os : List (BReading × Words)) (ds : List BReading) : List (BReading 
 no other reading has it, else its place after "FT ". -/
 def nameIn (nm : List (BReading × String)) (r : BReading) (i : Nat) : String :=
   let p := ((nm[i]?).map (·.2)).getD ""
-  if !p.toList.contains ' ' && nm.all (fun q => q.1 == r || q.2 != p) then p else "FT " ++ Nat.repr i
+  if !p.toList.contains ' ' && nm.all (fun q => q.2 != p || q.1 == r) then p else "FT " ++ Nat.repr i
 
 /-- A reading's fact type name among the named declared readings. -/
 def ftKeyIn (nm : List (BReading × String)) (r : BReading) : Option String :=

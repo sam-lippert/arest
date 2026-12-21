@@ -77,7 +77,7 @@ private def item (A : App) (sh : Shared) (table : String) (grouped : List (Strin
       [Guard.attaches, Guard.references, Core.hasRole, Core.spans, Core.classified].map anyRow ++
       A.names.map (fun k => probe k 1)
     else []
-  (probe A.cur 1 :: own ++ links ++ blockers ++ decisions).eraseDups
+  eraseDupsH (probe A.cur 1 :: own ++ links ++ blockers ++ decisions)
 
 def dependencies (A : App) (sh : Shared) (route : Resource.Route) : List Probe :=
   let base := policy A.ik
