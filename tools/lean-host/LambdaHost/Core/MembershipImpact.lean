@@ -195,7 +195,8 @@ private def guarded (A : App) (plan : Repair) (p : Probes) (fallback : Form) : F
     if k != A.ik && touch protectedKeys hs then some k else none
   let skip := op "or" (.pair (anyOfF conflicting) (op "not" (op "null" (subjectsF A))))
   let localPlan := isolated A.ik p plan
-  let checks := checkReadsF A.ik (checkTable A.S A.ik)
+  -- A check with its own indexed form reads nothing through the loader.
+  let checks := checkReadsF A.ik (checkTable A.repairSchema A.ik)
   let evidence := catF ((p.mandatory.map Prod.fst).eraseDups.map fun k => .comp (typeF k) (.sel 5))
   -- dedup keeps the final occurrence. Preserve any already-loaded
   -- relation's original row order, including ordered aggregate inputs.
@@ -288,6 +289,66 @@ theorem indexedMandatory (ps : List (String × Nat)) (k : String) (j : Nat)
     exact ⟨(sameViolation (revised selected)).mpr now,
       fun h => old ((sameViolation (lookup selected)).mp h)⟩
 
+/-- The roles an instance's participation reads, each at the instance's position. -/
+def participationRolesAt (ik : String) (cs : List (String × Nat × Nat)) : List (String × Nat) :=
+  (ik, 0) :: cs.map fun c => (c.1, c.2.2)
+
+private theorem sameParticipation {P R : List Fact} {ik noun : String} {cs : List (String × Nat × Nat)}
+    {subs : List String} {x : String} (h : AtPlayer (participationRolesAt ik cs) x P R) :
+    Unparticipating P ik noun cs subs x ↔ Unparticipating R ik noun cs subs x := by
+  have filed (n : String) : (ik, [x, n]) ∈ P ↔ (ik, [x, n]) ∈ R :=
+    h (ik, 0) List.mem_cons_self [x, n] rfl
+  have role (c : String × Nat × Nat) (hc : c ∈ cs) (v : List String) (pos : v[c.2.2]? = some x) :
+      (c.1, v) ∈ P ↔ (c.1, v) ∈ R :=
+    h (c.1, c.2.2) (List.mem_cons_of_mem _ (List.mem_map_of_mem hc)) v pos
+  constructor
+  · rintro ⟨hn, hs, hc⟩
+    exact ⟨(filed noun).mp hn, fun s hs' he => hs s hs' ((filed s).mpr he),
+      fun c hc' v hv hl hp => hc c hc' v ((role c hc' v hp).mpr hv) hl hp⟩
+  · rintro ⟨hn, hs, hc⟩
+    exact ⟨(filed noun).mpr hn, fun s hs' he => hs s hs' ((filed s).mp he),
+      fun c hc' v hv hl hp => hc c hc' v ((role c hc' v hp).mp hv) hl hp⟩
+
+/-- Candidates of participationDeltaF: an instance newly filed under the
+type, or one that lost a filing under a subtype or a fact of a role. -/
+def participationCandidate (ik noun : String) (cs : List (String × Nat × Nat)) (subs : List String)
+    (added lost : List Fact) (x : String) : Prop :=
+  (ik, [x, noun]) ∈ added ∨ (∃ s ∈ subs, (ik, [x, s]) ∈ lost) ∨
+    ∃ c ∈ cs, ∃ v, (c.1, v) ∈ lost ∧ v[c.2.2]? = some x
+
+/-- Applying the same signed delta to the replies read by instance gives
+exactly the instances that newly fail to participate, including where the
+old store already failed or an instance has several witnesses. -/
+theorem indexedParticipation (ik noun : String) (cs : List (String × Nat × Nat)) (subs : List String)
+    (P Q added lost R T : List Fact) (x : String)
+    (delta : ∀ f, f ∈ Q ↔ (f ∈ P ∧ f ∉ lost) ∨ f ∈ added)
+    (overlay : ∀ f, f ∈ T ↔ (f ∈ R ∧ f ∉ lost) ∨ f ∈ added)
+    (lookup : participationCandidate ik noun cs subs added lost x →
+      AtPlayer (participationRolesAt ik cs) x P R) :
+    (Unparticipating Q ik noun cs subs x ∧ ¬ Unparticipating P ik noun cs subs x) ↔
+      participationCandidate ik noun cs subs added lost x ∧ Unparticipating T ik noun cs subs x ∧
+        ¬ Unparticipating R ik noun cs subs x := by
+  have revised (h : participationCandidate ik noun cs subs added lost x) :
+      AtPlayer (participationRolesAt ik cs) x Q T := by
+    intro p hp row pos
+    rw [delta, overlay, lookup h p hp row pos]
+  constructor
+  · rintro ⟨now, old⟩
+    have selected : participationCandidate ik noun cs subs added lost x := by
+      obtain ⟨filedQ, noSub, noRole⟩ := now
+      by_cases filedP : (ik, [x, noun]) ∈ P
+      · refine .inr (Classical.byContradiction fun kept => old ⟨filedP, ?_, ?_⟩)
+        · intro s hs he
+          exact noSub s hs ((delta _).mpr (.inl ⟨he, fun gone => kept (.inl ⟨s, hs, gone⟩)⟩))
+        · intro c hc v hv hl hp
+          exact noRole c hc v ((delta _).mpr (.inl ⟨hv, fun gone => kept (.inr ⟨c, hc, v, gone, hp⟩)⟩)) hl hp
+      · exact .inl (((delta _).mp filedQ).resolve_left fun h => filedP h.1)
+    exact ⟨selected, (sameParticipation (revised selected)).mp now,
+      fun h => old ((sameParticipation (lookup selected)).mpr h)⟩
+  · rintro ⟨selected, now, old⟩
+    exact ⟨(sameParticipation (revised selected)).mpr now,
+      fun h => old ((sameParticipation (lookup selected)).mp h)⟩
+
 structure Correct : Prop where
   mandatory : ∀ ps k j P Q added lost model R T x,
     (∀ f : Fact, f ∈ Q ↔ (f ∈ P ∧ f ∉ lost) ∨ f ∈ added) →
@@ -296,6 +357,18 @@ structure Correct : Prop where
     (candidate ps k j added lost model x → AtPlayer ((k, j) :: ps) x P R) →
     ((x ∈ mcSpec Q ps k j ∧ x ∉ mcSpec P ps k j) ↔
       candidate ps k j added lost model x ∧ x ∈ mcSpec T ps k j ∧ x ∉ mcSpec R ps k j)
+  participation : ∀ ik noun cs subs P Q added lost R T x,
+    (∀ f : Fact, f ∈ Q ↔ (f ∈ P ∧ f ∉ lost) ∨ f ∈ added) →
+    (∀ f : Fact, f ∈ T ↔ (f ∈ R ∧ f ∉ lost) ∨ f ∈ added) →
+    (participationCandidate ik noun cs subs added lost x → AtPlayer (participationRolesAt ik cs) x P R) →
+    ((Unparticipating Q ik noun cs subs x ∧ ¬ Unparticipating P ik noun cs subs x) ↔
+      participationCandidate ik noun cs subs added lost x ∧ Unparticipating T ik noun cs subs x ∧
+        ¬ Unparticipating R ik noun cs subs x)
+  reports : ∀ (P : List Fact) ik noun cs subs, (∀ c ∈ cs, c.2.2 < c.2.1) → ∀ x,
+    (noun ++ " participates", [x]) ∈ Join.derive P (participationTest ik noun cs subs) ↔
+      Unparticipating P ik noun cs subs x
+  decoded : ∀ ik q noun cs subs, participationOf? ik q = some (noun, cs, subs) →
+    q = participationTest ik noun cs subs ∧ ∀ c ∈ cs, c.2.2 < c.2.1
   slices : JoinSlice.Correct
   root : ∀ S ik, ik ∈ heads S ik
   preserved : ∀ S ik (r : Join.JRule) l (P Q : List Fact), r ∈ S.lv → l ∈ r.legs →
@@ -308,6 +381,9 @@ structure Correct : Prop where
 
 theorem correct : Correct where
   mandatory := indexedMandatory
+  participation := indexedParticipation
+  reports := fun _ ik noun cs subs hcs x => participationTest_reports ik noun cs subs hcs x
+  decoded := fun _ _ _ _ _ h => participationOf?_sound h
   slices := JoinSlice.correct
   root := fun S ik => (chOf_ok (graph S ik) ik).1
   preserved := fun _ _ _ _ _ _ => unchanged

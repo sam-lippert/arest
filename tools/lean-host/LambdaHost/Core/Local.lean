@@ -1,4 +1,6 @@
 import LambdaHost.Core.KeyedRuns
+import Std.Data.HashMap
+import Std.Data.HashSet
 /-
 A WRITE IS CHECKED WHERE IT LANDS. create over a committed population P and an input I closes the entered facts of
 P ++ I stratum by stratum and validates their stratified model; where no rule derives a fact type a rule denies, the
@@ -506,22 +508,50 @@ def RdOK (S : CSchema) (c d : List String) : Prop :=
     (∀ fs ∈ S.readLists, touch c fs = true → ∀ f ∈ fs, f ∈ d) ∧
       ∀ r ∈ S.rules, SaysIn d r → r.head ∈ d ∧ ∀ l ∈ r.legs, l.neg = true → l.ft ∈ d
 
-/-- A round of Ch: the heads of the rules that say a leg of c, beside c. -/
-def chGrow (S : CSchema) (c : List String) : List String :=
-  c ++ (((S.rules.filter (saysInB c)).map (·.head)).filter fun h => !c.contains h).eraseDups
+/-! The rules each fact type says, by position, are formed once for a table: a round of a closure reads only the rules
+the fact types it last added say, since a rule an older one says gave its fact types in an earlier round. The result is
+kept where the check of what LocalHyp asks of it holds, asked of hash sets of its lists (chClosedH, rdOKH), which answer
+as the list checks do (chClosedH_eq, rdOKH_eq). -/
 
-/-- Up to k rounds of Ch, stopping at the first that adds nothing. -/
-def chIter (S : CSchema) : Nat → List String → List String
-  | 0, c => c
-  | k + 1, c => if (chGrow S c).length = c.length then c else chIter S k (chGrow S c)
+/-- For each fact type a rule says (a leg not denied), the positions of the rules that say it, ascending. -/
+def saidIndex (rs : Array Join.JRule) : Std.HashMap String (Array Nat) :=
+  rs.toList.zipIdx.foldl (fun m (r, i) =>
+    ((r.legs.filter fun l => !l.neg).map (·.ft)).eraseDups.foldl
+      (fun m f => m.insert f ((m.getD f #[]).push i)) m) {}
 
-theorem sub_chIter (S : CSchema) : ∀ k c, Sub c (chIter S k c)
-  | 0, _ => Sub.refl _
-  | k + 1, c => by
-    simp only [chIter]
-    split
-    · exact Sub.refl _
-    · exact Sub.trans (fun _ h => List.mem_append_left _ h) (sub_chIter S k (chGrow S c))
+/-- For each fact type a read list reads, the positions of the read lists that read it, ascending. -/
+def readIndex (ra : Array (List String)) : Std.HashMap String (Array Nat) :=
+  ra.toList.zipIdx.foldl (fun m (fs, i) => fs.eraseDups.foldl (fun m f => m.insert f ((m.getD f #[]).push i)) m) {}
+
+/-- A sorted list with each run kept once. -/
+def dedupSorted : List Nat → List Nat
+  | a :: b :: t => if a == b then dedupSorted (b :: t) else a :: dedupSorted (b :: t)
+  | l => l
+
+/-- The positions an index keeps for any of xs, ascending. -/
+def indexed (ix : Std.HashMap String (Array Nat)) (xs : List String) : List Nat :=
+  dedupSorted ((xs.flatMap fun x => (ix.getD x #[]).toList).mergeSort fun a b => decide (a ≤ b))
+
+/-- The first of each of xs not seen, in order. -/
+def firstNew (seen : Std.HashSet String) : List String → List String
+  | [] => []
+  | x :: t => if seen.contains x then firstNew seen t else x :: firstNew (seen.insert x) t
+
+/-- Up to k rounds of a closure, stopping at the first that adds nothing: each round adds the fact types out gives for
+the rules the newest fact types say, in the order of the rules, that d does not hold. -/
+def closeRounds (rs : Array Join.JRule) (ix : Std.HashMap String (Array Nat)) (out : Join.JRule → List String) :
+    Nat → Std.HashSet String → Array String → List String → Array String
+  | 0, _, d, _ => d
+  | k + 1, seen, d, newest =>
+    match firstNew seen ((indexed ix newest).flatMap fun i => (rs[i]?.map out).getD []) with
+    | [] => d
+    | more => closeRounds rs ix out k (more.foldl (·.insert ·) seen) (d ++ more.toArray) more
+
+/-- saysInB, asking a hash set. -/
+def saysInH (h : Std.HashSet String) (r : Join.JRule) : Bool := r.legs.any fun l => !l.neg && h.contains l.ft
+
+theorem saysInH_ofList (c : List String) (r : Join.JRule) : saysInH (Std.HashSet.ofList c) r = saysInB c r := by
+  simp only [saysInH, saysInB, Std.HashSet.contains_ofList]
 
 def chClosedB (S : CSchema) (c : List String) : Bool := S.rules.all fun r => !saysInB c r || c.contains r.head
 
@@ -531,32 +561,37 @@ theorem chClosedB_sound {S : CSchema} {c : List String} (h : chClosedB S c = tru
   rw [saysInB_iff.mpr hs] at h1
   simpa using h1
 
-/-- The fact types a write of f changes: f grown by the rules, where that is closed, else f beside every head. -/
-def chOf (S : CSchema) (f : String) : List String :=
-  let c := chIter S S.rules.length [f]
-  if chClosedB S c then c else f :: S.rules.map (·.head)
+/-- chClosedB, asking the hash set of c. -/
+def chClosedH (S : CSchema) (c : List String) : Bool :=
+  let h := Std.HashSet.ofList c
+  S.rules.all fun r => !saysInH h r || h.contains r.head
 
-theorem chOf_ok (S : CSchema) (f : String) : f ∈ chOf S f ∧ ChClosed S (chOf S f) := by
-  by_cases h : chClosedB S (chIter S S.rules.length [f]) = true
-  · simp only [chOf, h, ↓reduceIte]
-    exact ⟨sub_chIter S _ [f] f (List.mem_singleton_self f), chClosedB_sound h⟩
-  · simp only [chOf, h, Bool.false_eq_true, ↓reduceIte]
+theorem chClosedH_eq (S : CSchema) (c : List String) : chClosedH S c = chClosedB S c := by
+  simp only [chClosedH, chClosedB, saysInH_ofList, Std.HashSet.contains_ofList]
+
+/-- The fact types a write of f changes: f grown by the heads of the rules that say a leg of what it holds, for up to as
+many rounds as there are rules, where that holds f and is closed under the rules, else f beside every head. -/
+def chCand (S : CSchema) (rs : Array Join.JRule) (ix : Std.HashMap String (Array Nat)) (f : String) : List String :=
+  (closeRounds rs ix (fun r => [r.head]) S.rules.length (Std.HashSet.ofList [f]) #[f] [f]).toList
+
+def chOfWith (S : CSchema) (rs : Array Join.JRule) (ix : Std.HashMap String (Array Nat)) (f : String) :
+    List String :=
+  let c := chCand S rs ix f
+  if c.contains f && chClosedH S c then c else f :: S.rules.map (·.head)
+
+theorem chOfWith_ok (S : CSchema) (rs : Array Join.JRule) (ix : Std.HashMap String (Array Nat)) (f : String) :
+    f ∈ chOfWith S rs ix f ∧ ChClosed S (chOfWith S rs ix f) := by
+  by_cases h : ((chCand S rs ix f).contains f && chClosedH S (chCand S rs ix f)) = true
+  · simp only [chOfWith, h, ↓reduceIte]
+    simp only [Bool.and_eq_true, List.contains_iff_mem, chClosedH_eq] at h
+    exact ⟨h.1, chClosedB_sound h.2⟩
+  · simp only [chOfWith, h, Bool.false_eq_true, ↓reduceIte]
     exact ⟨List.mem_cons_self .., fun r hr _ => List.mem_cons_of_mem _ (List.mem_map_of_mem hr)⟩
 
-/-- The loaded fact types before the rules grow them: c, each leg of a rule that says a leg of c, and each fact type a
-constraint reads where it reads one of c. -/
-def rdBase (S : CSchema) (c : List String) : List String :=
-  (c ++ (S.rules.filter (saysInB c)).flatMap joinReads ++ (S.readLists.filter (touch c)).flatten).eraseDups
+/-- The fact types a write of f changes, over the schema's own index. -/
+def chOf (S : CSchema) (f : String) : List String := chOfWith S S.rules.toArray (saidIndex S.rules.toArray) f
 
-/-- A round of Rd: the head and denied legs of each rule that says a leg of d, beside d. -/
-def rdGrow (S : CSchema) (d : List String) : List String :=
-  d ++ (((S.rules.filter (saysInB d)).flatMap fun r => r.head :: (r.legs.filter (·.neg)).map (·.ft)).filter
-    fun h => !d.contains h).eraseDups
-
-/-- Up to k rounds of Rd, stopping at the first that adds nothing. -/
-def rdIter (S : CSchema) : Nat → List String → List String
-  | 0, d => d
-  | k + 1, d => if (rdGrow S d).length = d.length then d else rdIter S k (rdGrow S d)
+theorem chOf_ok (S : CSchema) (f : String) : f ∈ chOf S f ∧ ChClosed S (chOf S f) := chOfWith_ok S _ _ f
 
 def rdOKB (S : CSchema) (c d : List String) : Bool :=
   (c.all fun f => d.contains f) && (S.rules.all fun r => !saysInB c r || (joinReads r).all fun f => d.contains f) &&
@@ -584,17 +619,47 @@ theorem rdOKB_sound {S : CSchema} {c d : List String} (h : rdOKB S c d = true) :
     · rw [hn] at h; cases h
     · exact h
 
-/-- The fact types a write that changes c loads: grown by the rules where that is what LocalHyp asks, else c beside
-every fact type the schema mentions. -/
+/-- rdOKB over the read lists rl, asking hash sets of c and d. -/
+def rdOKH (S : CSchema) (rl : List (List String)) (c d : List String) : Bool :=
+  let hc := Std.HashSet.ofList c
+  let hd := Std.HashSet.ofList d
+  (c.all fun f => hd.contains f) && (S.rules.all fun r => !saysInH hc r || (joinReads r).all fun f => hd.contains f) &&
+    (rl.all fun fs => !(fs.any fun f => hc.contains f) || fs.all fun f => hd.contains f) &&
+      S.rules.all fun r => !saysInH hd r || (hd.contains r.head && r.legs.all fun l => !l.neg || hd.contains l.ft)
+
+theorem rdOKH_eq (S : CSchema) (c d : List String) : rdOKH S S.readLists c d = rdOKB S c d := by
+  simp only [rdOKH, rdOKB, touch, saysInH_ofList, Std.HashSet.contains_ofList]
+
+/-- What a write that changes c loads before the check: c, each leg of a rule that says a leg of c and each fact type a
+read list reads where it reads one of c, grown by the head and denied legs of each rule that says a leg of what it
+holds, for up to as many rounds as fs has fact types (ra the read lists by position and rx their index). -/
+def rdCand (rs : Array Join.JRule) (ix : Std.HashMap String (Array Nat)) (fs : List String)
+    (ra : Array (List String)) (rx : Std.HashMap String (Array Nat)) (c : List String) : List String :=
+  let base := firstNew {} (c ++ (indexed ix c).flatMap (fun i => (rs[i]?.map joinReads).getD []) ++
+    (indexed rx c).flatMap fun i => ra[i]?.getD [])
+  (closeRounds rs ix (fun r => r.head :: (r.legs.filter (·.neg)).map (·.ft)) fs.length
+    (Std.HashSet.ofList base) base.toArray base).toList
+
+/-- The fact types a write that changes c loads: the candidate where it is what LocalHyp asks, else c beside every
+fact type the schema mentions (fs, with rl its read lists). -/
+def rdOfWith (S : CSchema) (rs : Array Join.JRule) (ix : Std.HashMap String (Array Nat)) (fs : List String)
+    (rl : List (List String)) (ra : Array (List String)) (rx : Std.HashMap String (Array Nat)) (c : List String) :
+    List String :=
+  let d := rdCand rs ix fs ra rx c
+  if rdOKH S rl c d then d else c ++ fs
+
+/-- The fact types a write that changes c loads, over the schema's own index and read lists. -/
 def rdOf (S : CSchema) (c : List String) : List String :=
-  let d := rdIter S S.allFTs.length (rdBase S c)
-  if rdOKB S c d then d else c ++ S.allFTs
+  rdOfWith S S.rules.toArray (saidIndex S.rules.toArray) S.allFTs S.readLists S.readLists.toArray
+    (readIndex S.readLists.toArray) c
 
 theorem rdOf_ok (S : CSchema) (c : List String) : RdOK S c (rdOf S c) := by
-  by_cases h : rdOKB S c (rdIter S S.allFTs.length (rdBase S c)) = true
-  · simp only [rdOf, h, ↓reduceIte]
+  by_cases h : rdOKH S S.readLists c (rdCand S.rules.toArray (saidIndex S.rules.toArray) S.allFTs
+    S.readLists.toArray (readIndex S.readLists.toArray) c) = true
+  · simp only [rdOf, rdOfWith, h, ↓reduceIte]
+    rw [rdOKH_eq] at h
     exact rdOKB_sound h
-  · simp only [rdOf, h, Bool.false_eq_true, ↓reduceIte]
+  · simp only [rdOf, rdOfWith, h, Bool.false_eq_true, ↓reduceIte]
     refine ⟨fun f hf => List.mem_append_left _ hf, fun r hr _ l hl => List.mem_append_right _ (leg_allFTs hr hl),
       fun fs hfs _ f hf => List.mem_append_right _ (read_allFTs hfs hf), fun r hr _ => ⟨List.mem_append_right _
         (head_allFTs hr), fun l hl _ => List.mem_append_right _ (leg_allFTs hr hl)⟩⟩
@@ -608,29 +673,29 @@ def chTable (S : CSchema) : List (String × List String) := S.allFTs.map fun f =
 /-- Each fact type the schema mentions, with the fact types a write of it loads. -/
 def rdTable (S : CSchema) : List (String × List String) := (chTable S).map fun p => (p.1, rdOf S p.2)
 
-/-! The compiler computes the table with the schema's fact types and the lists of the fact types each constraint reads
-formed once for every entry, where each entry's rdOf forms both again (`@[csimp]`, rdTable_eq_rdTableFast). -/
+/-! The compiler computes each table with the schema's rules by position, their index, its fact types and its read
+lists formed once for every entry, where each entry's chOf and rdOf form them again (`@[csimp]`,
+chTable_eq_chTableFast, rdTable_eq_rdTableFast). -/
 
-/-- rdBase over the read lists rl. -/
-def rdBaseW (S : CSchema) (rl : List (List String)) (c : List String) : List String :=
-  (c ++ (S.rules.filter (saysInB c)).flatMap joinReads ++ (rl.filter (touch c)).flatten).eraseDups
+/-- chTable with the rules by position and their index formed once. -/
+def chTableFast (S : CSchema) : List (String × List String) :=
+  let rs := S.rules.toArray
+  let ix := saidIndex rs
+  S.allFTs.map fun f => (f, chOfWith S rs ix f)
 
-/-- rdOKB over the read lists rl. -/
-def rdOKBW (S : CSchema) (rl : List (List String)) (c d : List String) : Bool :=
-  (c.all fun f => d.contains f) && (S.rules.all fun r => !saysInB c r || (joinReads r).all fun f => d.contains f) &&
-    (rl.all fun fs => !touch c fs || fs.all fun f => d.contains f) &&
-      S.rules.all fun r => !saysInB d r || (d.contains r.head && r.legs.all fun l => !l.neg || d.contains l.ft)
+@[csimp] theorem chTable_eq_chTableFast : @chTable = @chTableFast := by
+  funext S
+  rfl
 
-/-- rdOf over the fact types fs and the read lists rl. -/
-def rdOfW (S : CSchema) (fs : List String) (rl : List (List String)) (c : List String) : List String :=
-  let d := rdIter S fs.length (rdBaseW S rl c)
-  if rdOKBW S rl c d then d else c ++ fs
-
-/-- rdTable with the schema's fact types and read lists formed once. -/
+/-- rdTable with the rules by position, their index, the schema's fact types and its read lists formed once. -/
 def rdTableFast (S : CSchema) : List (String × List String) :=
+  let rs := S.rules.toArray
+  let ix := saidIndex rs
   let fs := S.allFTs
   let rl := S.readLists
-  (fs.map fun f => (f, chOf S f)).map fun p => (p.1, rdOfW S fs rl p.2)
+  let ra := rl.toArray
+  let rx := readIndex ra
+  (fs.map fun f => (f, chOfWith S rs ix f)).map fun p => (p.1, rdOfWith S rs ix fs rl ra rx p.2)
 
 @[csimp] theorem rdTable_eq_rdTableFast : @rdTable = @rdTableFast := by
   funext S

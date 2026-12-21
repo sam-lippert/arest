@@ -1,4 +1,5 @@
 import LambdaHost.Core.Storage
+import Std.Data.HashSet
 /-
 THE APP'S STORE, AS SQLITE HOLDS IT. Core.Storage draws the map's tables, each with its columns; here are the
 statements a store is asked in SQL over those tables, and what each leaves the store holding.
@@ -158,15 +159,21 @@ def tablesIn (top : Words → Words) (own : String → String) (g : Grouping) (U
 def ddlOf (objs : List Verbalization.Obj) (g : Grouping) : List String :=
   ddlIn (topOf objs) id g (schemaOf objs).ucs (factTypesOf objs)
 
+/-- Whether no name of the list is said twice, in one pass over the names seen. -/
+def distinctB (xs : List String) : Bool :=
+  (xs.foldl (fun (acc : Std.HashSet String × Bool) x =>
+    if acc.1.contains x then (acc.1, false) else (acc.1.insert x, acc.2)) ({}, true)).2
+
 /-- Whether the names keep the tables and columns apart, as the statements take them to be: each fact type is named
 once, no two own tables have one name and none has the name of an object type's table, no fact type grouped into an
 object type's table has the name of the table's key, and no own table has two columns of one name. -/
 def apartIn (top : Words → Words) (own : String → String) (g : Grouping) (fts : List (String × List Words)) : Bool :=
   let es := objEnts top g fts
-  decide (fts.map (·.1)).Nodup && decide (((ownFts g fts).map fun x => own x.1).Nodup) &&
-    ((ownFts g fts).all fun x => !(es.map (·.1)).contains (own x.1)) &&
-    (es.all fun e => e.1 != e.2) &&
-      (ownFts g fts).all fun x => decide (((List.range x.2.length).map (ownCol x.2)).Nodup)
+  let owns := ownFts g fts
+  let ownNames := owns.map fun x => own x.1
+  let entNames := (es.map (·.1)).foldl (·.insert ·) ({} : Std.HashSet String)
+  distinctB (fts.map (·.1)) && distinctB ownNames && (ownNames.all fun n => !entNames.contains n) &&
+    (es.all fun e => e.1 != e.2) && owns.all fun x => distinctB ((List.range x.2.length).map (ownCol x.2))
 
 /-! ### The forms the store is asked through -/
 

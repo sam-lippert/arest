@@ -11,10 +11,27 @@ namespace Resource
 
 private def literal (s : String) : String := "'" ++ s.replace "'" "''" ++ "'"
 
+/-- What the routes' SQL shares, computed once for the whole map: each
+separately stored fact type's conceptual name by its table, and the link
+from an item to each such fact type, by the table of its first role's type. -/
+structure Shared where
+  own : List (String × String)
+  links : List (String × String)
+
+def shared (m : Bootstrap.Mapping) (fts : List (String × List Words)) : Shared :=
+  let fs := Sql.ownFts m.group fts
+  { own := fs.map fun (k, _) => (m.own k, k)
+    links := fs.filterMap fun (k, ns) => do
+      let n ← ns.head?
+      let p ← Sql.projectionIn m.top m.own m.group k ns
+      let first ← p.columns.head?
+      return (String.join (m.top n), s!"SELECT '', '3', {literal (m.own k)}, ?1 WHERE EXISTS (" ++
+        p.selectCols ["1"] (some first) ++ ")") }
+
 /-- An item contains the facts grouped into its row. A separate tagged row
 witnesses the key even when an independent object has no optional fields.
 The grouped role need not be the first role of the reading. -/
-private def itemSql (m : Bootstrap.Mapping) (fts : List (String × List Words))
+private def itemSql (m : Bootstrap.Mapping) (fts : List (String × List Words)) (sh : Shared)
     (name : String) (fields : List String) : String :=
   let t := Sql.quote name
   let cells := fields.filterMap fun k => do
@@ -25,14 +42,7 @@ private def itemSql (m : Bootstrap.Mapping) (fts : List (String × List Words))
     return p.selectCols (literal k :: values) (some p.table)
   -- Follow a related table's first role when it is played by this
   -- type (or a subtype) and the current population witnesses the link.
-  let links := (Sql.ownFts m.group fts).filterMap fun (k, ns) => do
-    let n ← ns.head?
-    guard (String.join (m.top n) == name)
-    let other := m.own k
-    let p ← Sql.projectionIn m.top m.own m.group k ns
-    let first ← p.columns.head?
-    return s!"SELECT '', '3', {literal other}, ?1 WHERE EXISTS (" ++
-      p.selectCols ["1"] (some first) ++ ")"
+  let links := sh.links.filterMap fun (top, sql) => if top == name then some sql else none
   let key := s!"SELECT '', '0', {t}, '' FROM {t} WHERE {t} = ?1"
   let terms := cells ++ links
   -- Stay below SQLite's limit on the terms in a compound select.
@@ -70,18 +80,19 @@ def routeKey (name : String) (arity : Nat) : Obj := .q [.a name, .n arity]
 
 /-- Retain the conceptual name of a fact type whose table had to be
 renamed to avoid an object type. -/
-def rowFor (m : Bootstrap.Mapping) (fts : List (String × List Words)) : Route → Obj :=
-  let own := (Sql.ownFts m.group fts).map fun (k, _) => (m.own k, k)
+def rowFor (m : Bootstrap.Mapping) (fts : List (String × List Words)) (sh : Shared) : Route → Obj :=
   fun ⟨n, cs, fixed, kind, items⟩ =>
-    let sql := if kind == "item" then itemSql m fts n cs.tail
+    let sql := if kind == "item" then itemSql m fts sh n cs.tail
       else if items then
         let col := Sql.quote n
         s!"SELECT {col} FROM {col} ORDER BY {Sql.commas (itemOrder col)}"
       else linksSql n cs fixed
-    .q [routeKey n fixed.length, .a kind, .q (cs.map .a), .a sql, .a ((own.lookup n).getD n)]
+    .q [routeKey n fixed.length, .a kind, .q (cs.map .a), .a sql, .a ((sh.own.lookup n).getD n)]
 
+/-- The shared lists are an argument, so they are computed once for all
+routes and not once for each. -/
 def plans (m : Bootstrap.Mapping) (fts : List (String × List Words)) : Obj :=
-  let rows := (routes m.tables).map (rowFor m fts)
+  let rows := (routes m.tables).map (rowFor m fts (shared m fts))
   (keyedP (.q [.n 1, .q rows])).getD (.q [])
 
 /-- Resolve a nonempty path by collection and number of supplied values. -/

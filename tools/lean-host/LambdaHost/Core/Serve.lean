@@ -3,6 +3,7 @@ import LambdaHost.Core.Scope
 import LambdaHost.Core.Controls
 import LambdaHost.Core.Program
 import LambdaHost.Core.GuardPlan
+import LambdaHost.Core.Observe
 /-
 THE VERBS AN APP IS SERVED BY. A host serves an app by asking the DEFs its census writes, by name, and each verb the
 core serves is one of them, verb:<name>, over ⟨database, caller, arguments⟩: the arguments as the call gives them, each
@@ -276,22 +277,36 @@ abbrev Mandatory := List (String × Nat) × String × Nat
 its subtypes. Compile the reverse lookups once, from the resolved primary
 positions. Group by arity so every reply is an ordinary, tagged fact.
 If even one role has no projection, keep the ordinary dependency reads. -/
+def keyedQueries (mapping : Bootstrap.Mapping) (fts : List (String × List Verbalization.Words))
+    (roles : List (String × Nat)) : Option (List String) := do
+  let terms ← roles.eraseDups.mapM fun (k, j) => do
+    let ns ← fts.lookup k
+    let p ← Sql.projectionIn mapping.top mapping.own mapping.group k ns
+    let col ← p.columns[j]?
+    let tag := "'" ++ k.replace "'" "''" ++ "'"
+    return (ns.length, p.selectCols (tag :: p.columns) (some col))
+  return (terms.map Prod.fst).eraseDups.flatMap fun n =>
+    let group := (terms.filter (·.1 == n)).map Prod.snd
+    -- Keep each union below SQLite's compound-select limit.
+    (List.range ((group.length + 399) / 400)).map fun i =>
+      " UNION ALL ".intercalate ((group.drop (400 * i)).take 400)
+
 def mandatoryLookups (mapping : Bootstrap.Mapping) (fts : List (String × List Verbalization.Words))
     (S : CSchema) (ik : String) : List (Mandatory × List String) :=
   S.mcs.filterMap fun m => do
     guard (!ik.isEmpty && m.2 == (ik, 0))
-    let terms ← (m.2 :: m.1).eraseDups.mapM fun (k, j) => do
-      let ns ← fts.lookup k
-      let p ← Sql.projectionIn mapping.top mapping.own mapping.group k ns
-      let col ← p.columns[j]?
-      let tag := "'" ++ k.replace "'" "''" ++ "'"
-      return (ns.length, p.selectCols (tag :: p.columns) (some col))
-    let queries := (terms.map Prod.fst).eraseDups.flatMap fun n =>
-      let group := (terms.filter (·.1 == n)).map Prod.snd
-      -- Keep each union below SQLite's compound-select limit.
-      (List.range ((group.length + 399) / 400)).map fun i =>
-        " UNION ALL ".intercalate ((group.drop (400 * i)).take 400)
-    return (m, queries)
+    return (m, ← keyedQueries mapping fts (m.2 :: m.1))
+
+/-- A participation test reads only its instance's filings and the facts
+in which that instance plays one of the roles. Compile those lookups once,
+each by the instance's position. Where a role has no projection, the test
+keeps its ordinary reads. -/
+def participationLookups (mapping : Bootstrap.Mapping) (fts : List (String × List Verbalization.Words))
+    (S : CSchema) (ik : String) : List (Join.JRule × List String) :=
+  S.tests.filterMap fun q => do
+    guard !ik.isEmpty
+    let (_, cs, _) ← participationOf? ik q
+    return (q, ← keyedQueries mapping fts ((ik, 0) :: cs.map fun c => (c.1, c.2.2)))
 
 /-- What the served verbs are built over: the schema, the places, each constraint's name in the order a judged write
 lists their violations, the fact types the store holds, where an entity plays its roles, the instance-of fact type's
@@ -320,15 +335,23 @@ structure App where
   references : List String := []
   /-- Mandatory checks with a complete set of indexed witness queries. -/
   mandatoryQueries : List (Mandatory × List String) := []
+  /-- Participation tests with a complete set of queries by instance. -/
+  participationQueries : List (Join.JRule × List String) := []
 
 /-- Only the dependency loader uses this projection. The verdict retains
 the full schema, including each indexed check in its declared position. -/
 def App.repairSchema (A : App) : CSchema :=
-  { A.S with mcs := A.S.mcs.filter fun m => (A.mandatoryQueries.lookup m).isNone }
+  { A.S with
+    mcs := A.S.mcs.filter fun m => (A.mandatoryQueries.lookup m).isNone
+    tests := A.S.tests.filter fun q => (A.participationQueries.lookup q).isNone }
 
 def App.mandatoryRoles (A : App) : List (String × Nat) :=
   (A.mandatoryQueries.flatMap fun (m, _) =>
     (m.2 :: m.1).map fun (k, j) => (k, j + 1)).eraseDups
+
+/-- The relations read by the checks that the dependency loader leaves out. -/
+def App.indexedReads (A : App) : List String :=
+  (A.mandatoryRoles.map Prod.fst ++ A.participationQueries.flatMap fun (q, _) => joinReads q).eraseDups
 
 /-- Facts with their filings, and with the Status each instance of a machine's object type stands in over them. -/
 def fileWalkF (A : App) : Form :=
@@ -872,6 +895,35 @@ private def mandatoryDeltaF (m : Mandatory) (queries : List String) : Form :=
   .comp (.cond (.comp (.prim "null") (.sel 1)) (.const (.q [])) check)
     (listF [ids, .sel 4, .sel 5, .sel 6])
 
+/-- Over ⟨model, old, delta, db, additions, withdrawals⟩. A new
+participation violation names an instance newly filed under the type, or
+one that lost a filing under a subtype or a fact of one of the roles
+(MembershipImpact.indexedParticipation). Read each such instance's old
+filings and role facts by that instance alone, and compare the test over
+them before and after this edit. -/
+private def participationDeltaF (S : CSchema) (q : Join.JRule) (ik noun : String)
+    (cs : List (String × Nat × Nat)) (subs : List String) (queries : List String) : Form :=
+  let players (l : Join.Leg) (i : Nat) (facts : Form) : Form :=
+    .comp (.alpha (.sel (i + 2))) (.comp (.filter (Observe.observedF [l])) facts)
+  let candidates := catF (players (participationLeg ik noun) 0 (.sel 5) ::
+    (subs.map fun s => players (participationLeg ik s) 0 (.sel 6)) ++
+      cs.map fun c => players (roleDenied c) c.2.2 (.sel 6))
+  let ids := Form.comp (.prim "dedup") candidates
+  -- ⟨ids, db, additions, withdrawals⟩. All UNION branches use ?1.
+  let ask := catF (queries.map fun sql => .comp (.prim "sqlite:query")
+    (listF [.sel 1, .const (.a sql), listF [.sel 2]]))
+  let old := Form.comp (.prim "dedup") (.comp (.prim "concat")
+    (.comp (.alpha ask) (.comp (.prim "distl") (.pair (.sel 2) (.sel 1)))))
+  -- ⟨ids, old, additions, withdrawals⟩
+  let revised := Form.comp (.prim "dedup") (appendF (minusF (.sel 2) (.sel 4)) (.sel 3))
+  let violations := Form.comp (newViolF (overLits S q (JoinForm.compileJR q))) (.pair revised (.sel 2))
+  let named := Form.comp (.prim "member") (.pair (.comp (.sel 2) (.sel 1)) (.sel 2))
+  let exact := Form.comp (.alpha (.sel 1)) (.comp (.filter named)
+    (.comp (.prim "distr") (.pair violations (.sel 1))))
+  let check := Form.comp exact (listF [.sel 1, old, .sel 3, .sel 4])
+  .comp (.cond (.comp (.prim "null") (.sel 1)) (.const (.q [])) check)
+    (listF [ids, .sel 4, .sel 5, .sel 6])
+
 /-- ⟨database, additions, withdrawals⟩ to the shared guarded delta and
 its single database program. No program is run for a refused change. -/
 def changeF (A : App) (plan : Repair) (source : Option Form := none)
@@ -890,10 +942,15 @@ def changeF (A : App) (plan : Repair) (source : Option Form := none)
   -- ⟨database, the facts to put, the facts to drop, the store's facts, the model⟩
   let delta := listF [.sel 1, .comp diffF (.pair (.sel 3) (.sel 2)), .comp diffF (.pair (.sel 2) (.sel 3)), .sel 2,
     .sel 3]
-  -- ⟨that, each constraint's added violations over the model⟩
-  let verdict := newLFWith A.S fun m ordinary => match A.mandatoryQueries.lookup m with
-    | none => ordinary
-    | some queries => mandatoryDeltaF m queries
+  -- ⟨that, each constraint's added violations over the model⟩. The delta is closed, so a test
+  -- is rechecked only where one of its legs observes a changed fact (Observe.observedAddF_exact).
+  let verdict := Observe.newCFWith A.S
+    (fun m ordinary => match A.mandatoryQueries.lookup m with
+      | none => ordinary
+      | some queries => mandatoryDeltaF m queries)
+    (fun q ordinary => match A.participationQueries.lookup q, participationOf? A.ik q with
+      | some queries, some (noun, cs, subs) => participationDeltaF A.S q A.ik noun cs subs queries
+      | _, _ => ordinary)
   let judged := .pair (.prim "id") (.comp verdict (listF [.sel 5, .sel 4,
     .comp (.prim "concat") (.pair (.sel 2) (.sel 3)), .sel 1, .sel 2, .sel 3]))
   let unfit := .comp (.filter (unfitTF A.P)) (.comp (.prim "concat") (.pair (.sel 2) (.sel 3)))
@@ -913,7 +970,7 @@ def needsChangeF (A : App) (plan : Repair) : Form :=
   -- The additive loader uses complete relation reads. Route an insertion
   -- touching an indexed constraint or isolated input through the same
   -- scoped verdict as edits, even when no derivation can withdraw a row.
-  let indexed := A.mandatoryRoles.map Prod.fst
+  let indexed := A.indexedReads
   let checked := plan.impact.filterMap fun (k, hs) => if touch indexed hs then some k else none
   let inputs := (isolatedInputs A).map Prod.fst
   let signed := Form.comp (.prim "or") (.pair (anyOfF (plan.nonmonotone ++ checked ++ inputs)) (.comp (.prim "not")

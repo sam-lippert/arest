@@ -21,7 +21,7 @@ variable (m : Bootstrap.Mapping) (fts : List (String × List Words))
 
 /-- The keys in the compiled rows are independent even of the SQL derived from the readings. -/
 theorem plan_keys :
-    ((routes m.tables).map (rowFor m fts)).map headO =
+    ((routes m.tables).map (rowFor m fts (shared m fts))).map headO =
       (routes m.tables).map (fun r => routeKey r.table r.fixed.length) := by
   rw [List.map_map]
   rfl
@@ -40,7 +40,7 @@ theorem match_independent (db db' caller caller' : Obj) (name : String) (xs ys e
   rw [match_key, match_key, h]
 
 private theorem key_test (r : Route) (name : String) (arity : Nat) :
-    Obj.beq (headO (rowFor m fts r)) (routeKey name arity) =
+    Obj.beq (headO (rowFor m fts (shared m fts) r)) (routeKey name arity) =
       (r.table == name && r.fixed.length == arity) := by
   change (r.table == name && (r.fixed.length == arity && true)) = _
   rw [Bool.and_true]
@@ -51,9 +51,9 @@ theorem match_exact (hn : (navRows m.tables).length < 2 ^ 62)
     (db caller : Obj) (name : String) (xs extra : List Obj) :
     evF (matchF m fts) (.q [db, caller, .q (.q (.a name :: xs) :: extra)]) =
       some (.q (((routes m.tables).filter fun r => r.table == name && r.fixed.length == xs.length).map
-        (rowFor m fts))) := by
+        (rowFor m fts (shared m fts)))) := by
   rw [← routes_advertised, List.length_map] at hn
-  obtain ⟨ix, hi, look⟩ := keyed_find ((routes m.tables).map (rowFor m fts)) (by
+  obtain ⟨ix, hi, look⟩ := keyed_find ((routes m.tables).map (rowFor m fts (shared m fts))) (by
     intro x hx
     obtain ⟨r, _, rfl⟩ := List.mem_map.mp hx
     exact ⟨_, _, rfl⟩) (by simpa using hn)
@@ -186,7 +186,7 @@ end Subject
 def PathResolution : Prop :=
   ∀ (m : Bootstrap.Mapping) (fts : List (String × List Words)),
     (routes m.tables).map Route.advertised = navRows m.tables ∧
-    ((routes m.tables).map (rowFor m fts)).map headO =
+    ((routes m.tables).map (rowFor m fts (shared m fts))).map headO =
       (routes m.tables).map (fun r => routeKey r.table r.fixed.length) ∧
     (∀ db caller name xs extra,
       evF (matchF m fts) (.q [db, caller, .q (.q (.a name :: xs) :: extra)]) =
@@ -194,7 +194,7 @@ def PathResolution : Prop :=
     ((navRows m.tables).length < 2 ^ 62 → ∀ db caller name xs extra,
       evF (matchF m fts) (.q [db, caller, .q (.q (.a name :: xs) :: extra)]) =
         some (.q (((routes m.tables).filter fun r => r.table == name && r.fixed.length == xs.length).map
-          (rowFor m fts))))
+          (rowFor m fts (shared m fts)))))
 
 /-- The navigation map, its resolver and the subsequent subject probes. -/
 structure RouteResolution : Prop where

@@ -1206,6 +1206,7 @@ def auditMeanings (S : Segmenter) (objs : List Obj) (stored : List BReading) : I
 end Census
 
 open Census in
+set_option maxRecDepth 4096 in
 def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO UInt32 := do
   if args == ["--ui-laws"] then return ← viewLaws
   if args == ["--ui-proof"] then return ← viewProof none true
@@ -1810,6 +1811,7 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
         (Core.Sql.tablesIn top own g sch.ucs fts ++ Core.Bootstrap.referenceTables refs)
         (Core.Sql.ddlIn top own g sch.ucs fts ++ Core.Bootstrap.referenceDDL top own g fts independent refs)
         (Core.Sql.planRowsIn top own g fts) g own top
+    if timed then stamp "the map" mapping.plans.length
     -- the schema's own facts: each declared object type's Domain, the first its declarations are said in, and each
     -- declared subtype pair
     let declDom : List (Words × String) := Id.run do
@@ -1846,6 +1848,7 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
     let ancestors := Core.Serve.ancestors sublinks
     let fl := if let some b := boot then Core.Serve.inputFiling b.model P (ik.getD "")
       else Core.Serve.filing ik fts P sublinks valueTypes independent
+    if timed then stamp "the filing" fl.length
     -- the facts said, each value of the .env masked replaced by its text (unmaskEnv), but a value of an object type
     -- stored through a Function: that one stays masked, and the store takes it sealed (env:seal)
     -- A reference to a Fact Type may be said in any of its readings. Resolve
@@ -1880,6 +1883,7 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
             if sealedNs.contains n then some i else none
         | none => []
       (f.1, f.2.mapIdx fun i v => if sealedAt.contains i then v else unmaskEnv envB v)
+    if timed then stamp "the facts said" said0.length
     -- the fact types the .env's facts are of, named and counted and never valued: a secret the .env states as a
     -- value of an object type not stored through a Function is stored as it is said
     if !envB.isEmpty then
@@ -1941,6 +1945,7 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
     let pl : Core.Serve.Plays := {
       tops := nouns.flatMap fun n => [(String.join n, String.join (top n)), (" ".intercalate n, String.join (top n))]
       roles := fts.flatMap fun x => x.2.mapIdx fun i n => (String.join (top n), x.1, i + 1) }
+    if timed then stamp "plays" pl.roles.length
     -- how synthesize speaks and checks an entity: each fact type's reading as it is said, the deontic schema, and
     -- each obligation no constraint states, by the nouns it names
     let playerOf : String → Nat → String := fun ft k =>
@@ -1959,6 +1964,7 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
             (Core.Join.nounsOf r).map (" ".intercalate ·))
         i := i + 1
       return out.toList
+    if timed then stamp "speech" rd.length
     let judged := said.toList.filterMap fun (s, o) =>
       let inn := Core.obliged o
       if !inn.isEmpty && inn.all (fun x => let d := oneOb x
@@ -1984,6 +1990,7 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
     let says : Core.Serve.Says :=
       { rd := rd, D := dsch, dns := (Core.Serve.vnames dsch playerOf).map ("deontic " ++ ·), ob := ob }
     IO.println s!"synthesize: {rd.length} readings, {judged.length} obligations only a judgment settles"
+    if timed then stamp "obligations" says.ob.length
     let nestedFacts : List Core.Fact := (Core.objectified objs.toList).filterMap fun (r,n) => do
       let k ← Core.ftKeyIn nm r
       return (Core.Publication.objectifies, [" ".intercalate n, k])
@@ -1994,10 +2001,13 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
       { S := sch, P := P, ns := Core.Serve.vnames sch playerOf, names := held,
         pl := pl, ik := ik.getD "", fl := fl, cur := cur,
         mandatoryQueries := Core.Serve.mandatoryLookups mapping fts sch (ik.getD ""),
+        participationQueries := Core.Serve.participationLookups mapping fts sch (ik.getD ""),
         ms := ms, tabs := mapping.tables, independent := independent.map (" ".intercalate ·),
         references := refsOf.map (" ".intercalate ·),
         fts := fts.map fun x => (x.1, x.2.map fun n => " ".intercalate n), says := says, sealed := sealedNs, passed := passed }
+    if timed then stamp "the app" (A.mandatoryQueries.length + A.participationQueries.length)
     let ddl := storeDDL mapping fts A
+    if timed then stamp "ddl" ddl.length
     if service.isNone then IO.FS.writeFile (path ++ ".ddl") ("".intercalate (ddl.map (· ++ ";\n")))
     -- Sources, owed calls and federated documents all use the same primary role bindings.
     let callModel := Core.Calls.model A planRows (boot.map (·.model.schema)) aliases
@@ -2053,6 +2063,7 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
     let calls := Core.Calls.plans callModel rowsOf A
     let views := Core.Rest.compile rowsOf fts callModel connOf
     let reads := specs.toList.map Core.Fed.compile ++ Core.Rest.reads views held
+    if timed then stamp "effects" (calls.length + reads.length)
     IO.println s!"effects: {calls.length} connected Functions, {views.length} federated object types"
     let notRead := reads.flatMap fun r => r.unread.map (r.spec.src ++ ": " ++ ·)
     IO.println (s!"sync: {reads.length} Sources, {(reads.filter (·.spec.registered)).length} read through a " ++
@@ -2060,6 +2071,7 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
     -- A local command performs its calls and updates. A page may owe a call but cannot echo the
     -- documents just fetched as remote updates. Recording a response or receipt never re-enters either.
     let hooks := Core.Calls.effectsF callModel calls held (Core.Calls.request callModel)
+    if timed then stamp "hooks" (withPtrAddr hooks (fun _ => 0) (fun _ _ => rfl))
     -- The imported metamodel has a User. Only an app declaration or an
     -- actual role played by User brings it into this app's discourse.
     let appUsers := said.any fun (s, o) => appSentences.contains s && match o with
@@ -2112,11 +2124,15 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
       let hidden := fun k => (A.fts.lookup k).any (·.any sealedNs.contains)
       guard (sch.lv.contains rule && !hidden rule.head && !rule.legs.any (fun leg => hidden leg.ft))
       return (rule, sentence)
+    if timed then stamp "source rules" sourceRules.length
     let index := boot.toList.flatMap fun b => Core.Publication.explainable b.model A
+    if timed then stamp "explainable" index.length
     let wording := Core.Publication.wording index sourceRules
+    if timed then stamp "wording" wording.length
     let publication := (Core.Publication.project A (declaredBy appSentences) entities reserved appUsers
       (!armed && reads.isEmpty && !privateDesign) ++ nestedFacts ++ types ++ metadata ++ wording ++
       said0.filter (·.1 == Core.Publication.storedThrough)).eraseDups.mergeSort Core.Bootstrap.leRow
+    if timed then stamp "publication" publication.length
     if let some out := service then
       let some b := boot | throw (IO.userError "a service requires a bootstrapped application")
       if privateDesign then throw (IO.userError "a publication declaration depends on private environment values")
@@ -2126,6 +2142,7 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
       out.putStrLn (← programText b (design ++ publication))
       return 0
     let edits := Core.Publication.editPlan mapping fts A publication
+    if timed then stamp "edits" (withPtrAddr edits (fun _ => 0) (fun _ _ => rfl))
     let targets := boot.toList.flatMap fun b => Core.Serve.targetsOf b.model
     let serve := (Core.Serve.verbs A targets).map fun (k, v) =>
       if k == "actions" then (k, Core.Serve.Commands.actions mapping fts A)
@@ -2136,19 +2153,24 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
       else if armed && ["assert", "create", "replace", "retract"].contains k then
         (k, Core.Calls.afterF v (.prim "app:effects"))
       else (k, v)
+    if timed then stamp "serve" (withPtrAddr serve (fun _ => 0) (fun _ _ => rfl))
     let spoken := boot.toList.flatMap fun b =>
       [("say", Core.Serve.sayF b.model), ("consequences", Core.Serve.consequencesF b.model)]
     let rules ← if boot.isSome then IO.ofExcept (Core.Publication.notes index publication)
       else pure (sourceRules.map fun (r, s) => (r.head,s))
+    if timed then stamp "notes" rules.length
     let resource := Core.Serve.Commands.resource mapping fts ms boot.isSome true A.cur rules
+    if timed then stamp "resource" (withPtrAddr resource (fun _ => 0) (fun _ _ => rfl))
     let navigate := Core.Serve.navigateWith (Core.SurfacePlan.resolve said0)
+    if timed then stamp "navigate" (withPtrAddr navigate (fun _ => 0) (fun _ _ => rfl))
     let navigation := [("resource", resource), ("navigate", navigate), ("panes", Core.PaneProgram.verb),
       ("submit", Core.Serve.Commands.submit A.ik)]
     let served := serve ++ spoken ++ navigation ++ if reads.isEmpty then [] else [("sync", Core.Fed.syncF reads held)]
+    let apart := Core.Sql.apartIn top own g fts
     IO.println (s!"store: {mapping.tables.length} tables, {planRows.length} fact types with statements, names apart: " ++
-      s!"{Core.Sql.apartIn top own g fts}")
+      s!"{apart}")
     stamp "the store's statements" planRows.length
-    if !Core.Sql.apartIn top own g fts then
+    if !apart then
       let es := Core.Sql.objEnts top g fts
       let owns := Core.Sql.ownFts g fts
       let ons := owns.map fun x => own x.1
@@ -2212,6 +2234,7 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
     let mut apps : List (String × V) := []
     for (name, f) in mk do
       let v := f ()
+      if timed then stamp s!"{name} formed" (withPtrAddr v (fun _ => 0) (fun _ _ => rfl))
       if timed then stamp s!"{name} built" (Core.hashV v).2
       apps := apps ++ [(name, v)]
     let th := match (← IO.getEnv "CENSUS_SHARE").bind String.toNat? with

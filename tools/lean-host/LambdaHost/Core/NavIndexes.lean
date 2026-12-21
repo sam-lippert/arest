@@ -109,6 +109,7 @@ def replayApp (m : Bootstrap.Model) (s : CSchema) (ms : List Machine) : App :=
     references := refs.map (" ".intercalate ·)
     independent := m.independentTypes.map (" ".intercalate ·)
     mandatoryQueries := mandatoryLookups mapping fts s ik
+    participationQueries := participationLookups mapping fts s ik
     cur := key ⟨Join.instanceNoun, [(["is", "currently", "in"], [], ["Status"])], []⟩
     passed := key ⟨Join.instanceNoun, [(["has", "passed"], [], ["Transition"])], []⟩
     fts := fts.map fun (k, ns) => (k, ns.map (" ".intercalate ·)) }

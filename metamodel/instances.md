@@ -169,20 +169,19 @@ Function cites Citation.
 Object Type Instance is instance of Object Type.
   Each Object Type Instance, Object Type combination occurs at most once in the population of Object Type Instance is instance of Object Type.
   Each Object Type Instance is instance of some Object Type.
-<!-- 'exactly one Noun' is NON-CANONICAL (verified
-     against Halpin, "Subtyping Revisited", NORMA): in ORM subtyping is
-     population inclusion — "all instances of one type are also instances
-     of a more encompassing type" — so an entity is legitimately an
-     instance of its subtype AND every supertype (Patient 101 is in both
-     the MalePatient and Patient populations). Membership is transitive;
-     there is no single type per entity. The old uniqueness fired alethic
-     on every subtype/multi-typed id on recompile. Mandatory only now
-     (every Object Type Instance has some type). 'inherited' in ORM is PROPERTY reuse
-     (a subtype plays the supertype's roles because it IS a supertype
-     instance), not a separate membership relation — so the over-broad
-     mirror (instance of every role-noun, supertypes included) is the
-     CORRECT transitive membership, and 'Object Type Instance is inherited instance
-     of Noun' is a non-canonical crutch (retire separately). -->
+<!-- AN INSTANCE IS WHERE ITS FACTS ARE. An instance of an object type is a
+     row of the type's table or a player of one of the type's roles, and so an
+     instance of each supertype of that type: subtyping is population inclusion
+     (Halpin, "Subtyping Revisited"), and an entity is an instance of its
+     subtype and of every supertype. The store files each role's player under
+     the role's object type and each of its supertypes, and withdraws a filing
+     where no role is left that files it. A sentence of this fact type states a
+     row of a type's table where no role states it: an independent type's
+     identifier, or an instance of an asserted subtype. An instance of a type
+     that is not independent plays some role of that type other than the roles
+     that identify it (Halpin's implied mandatory, which the core states for
+     each such type), and a write checks that only for the instances it
+     touches. -->
 
 <!-- AN INSTANCE'S MOST SPECIFIC TYPES. The membership above is
      transitive, so an instance is an instance of every supertype of each
@@ -251,20 +250,6 @@ User is human.
 ### State Machine (runtime instance of State Machine Definition)
 State Machine is instance of State Machine Definition. **
   Each State Machine is instance of exactly one State Machine Definition.
-State Machine is instance of Object Type.
-  Each State Machine, Object Type combination occurs at most once in the population of State Machine is instance of Object Type.
-  Each State Machine is instance of some Object Type.
-<!-- 'exactly one Noun' is relaxed here too,
-     the SAME non-canonical case as Object Type Instance (see the Object Type Instance note). This
-     ft is a REFLECTION cell like
-     Object Type Instance_is_instance_of_Noun, populated by schema self-description,
-     so an SMD reflects as an instance of Noun AND State Machine
-     Definition via SMD < Status < Noun (deliberate — the Harel nesting,
-     state.md). Transitive membership is correct; the uniqueness was not.
-     The sibling 'exactly one State Machine Definition' (line above) is
-     NOT a reflection cell and stays exactly-one pending its own
-     disambiguation. -->
-
 <!-- junk-writer-3: the SM seed writes this
      triple at runtime (is instance of, is for Object Type Instance, is
      currently in Status). Undeclared, the fact type

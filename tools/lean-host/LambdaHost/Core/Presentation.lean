@@ -220,6 +220,7 @@ structure PresentedFromFacts (reg : Reg) : Prop where
   membership : MembershipImpact.Correct
   membershipScope : MembershipImpact.SliceCorrect
   machineReads : MachineReads.Correct
+  observed : Observe.Correct
   operations : CrudProof.Correct
   views : Surface.Correct
   english : Surface.English.Correct
@@ -242,7 +243,7 @@ theorem presentedFromFacts (reg : Reg) : PresentedFromFacts reg :=
   ⟨DesignReadings.correct, SchemaView.correct, ControlReadings.correct, Layout.correct, GridTracks.correct,
     GridArrangement.correct, AutoPlacement.correct, GridProtocol.correct, PaneInteraction.correct,
     PaneProgram.correct, GridSizing.correct, FieldDesign.correct, ScreenDelta.correct, WatchPlan.correct, SurfacePlan.correct,
-    MembershipImpact.correct, MembershipImpact.sliceCorrect, MachineReads.correct,
+    MembershipImpact.correct, MembershipImpact.sliceCorrect, MachineReads.correct, Observe.correct,
     CrudProof.correct, Surface.correct,
     Surface.English.correct, Surface.English.Visibility.correct, Surface.English.ViewCorrespondence.correct,
     Surface.readable, Surface.fromDesign reg, Surface.redraw reg, Deadline.Uefi.Screen.sound reg,
