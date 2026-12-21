@@ -97,8 +97,188 @@ the readings refuse replaces nothing. What was served is kept as `app.lam.prev`
 and `store.db.prev`; a store with no DEFs beside it was not built by the core,
 and is kept as `store.db.lambda` with none of its facts carried.
 
-`Serve <directory>` serves a store the old lambda built; the router keeps only
-its transport (JSON-RPC lines and HTTP).
+To discover a model through MCP, call `describe` with `[""]` and follow a
+returned `[verb, args]` link. Use `say` with a fact type and its row to see
+each of its readings. For a closed copy of a database, the `declarations`
+result can regenerate a read-only `app.lam` via
+`readings-census --from-facts --read-server`. The
+[reconstruction guide](../lean-host/tests/README.md) covers the inputs and
+the verbs available in that host.
+
+`Serve <directory>` serves a store the old lambda built. The generated app
+uses `Host` for MCP and for the HTTP interface below.
+
+## Browse and operate a generated app
+
+From `tools/lean-host`, run `lake build readings-census`. Then run these
+commands in `tools/java-runner` with a fresh directory for the demo store.
+
+    javac -encoding UTF-8 -nowarn -cp "../lib/sqlite-jdbc.jar;../lib/slf4j-api.jar" -sourcepath . Host.java Router.java Compile.java HttpTransport.java GuiSnapshot.java
+    java -Xss512m -Xmx4g -cp ".;../lib/sqlite-jdbc.jar;../lib/slf4j-api.jar" Compile ../lean-host/examples/desk ../lean-host/.lake/build/desk-demo
+    java -Xss512m -Xmx4g -cp ".;../lib/sqlite-jdbc.jar;../lib/slf4j-api.jar" Host ../lean-host/.lake/build/desk-demo --http 8787
+
+Use a colon between classpath entries on Unix. Keep `browser.html` and
+`resource-client.mjs` on the classpath beside `Host.class`. The viewer
+shares its client with the optional [React adapter](../react-runner/README.md).
+Open [the collection directory](http://127.0.0.1:8787/)
+or [the first case](http://127.0.0.1:8787/SupportCase/SC-1042). Stop the foreground
+host with Ctrl+C. Port 0 selects a free port and reports it on stderr.
+
+Try **Assign case** on SC-1042. The server returns the assignment fact,
+the current status and two choices. Choose **Resolve with a note** to
+provide the first role of “Case Resolution resolves Support Case”. The
+case fills the second role. Reloading shows the saved fact and the closed
+status. Use a fresh demo store to repeat the sequence.
+
+The HTTP listener is a **trusted local session**. It binds to 127.0.0.1.
+Every client shares the host's MCP login. A request header cannot select
+another user. The router's optional `AREST_HTTP_PORT` listener uses the
+same interface at `/<app>/` for each rebuilt app it serves. Keep this
+listener private. Any local process with access can act as that login.
+
+* GET with `Accept: application/json` returns the resource. A browser
+  requesting HTML gets a viewer that reads the same JSON. A link is a
+  pair of a label and an array of path segments. Encode each segment
+  individually and join with slashes after the app root. A listed identifier
+  with an empty target is a label only. The caller cannot open that item.
+* In MCP, call `resource` with `args: [[]]` for the root. Pass the path of
+  any returned link as the next call's sole argument. A prefix fixes one
+  more role of a fact. A leaf presents the stored tuple, its readings
+  and the transitions available at the instance's current status.
+* An executable action carries a `submit` link and ordered `fields`.
+  Follow the link's first member as the verb, take the remaining arguments
+  and append one array of `[role position, value]` pairs. Use `[]` for a
+  unary trigger. Send these arguments as `application/json` to `POST /submit`
+  or as the MCP tool's `args`. For example, the second command above uses
+  `["SupportCase","SC-1042","Resolve with a note",[["1","Address updated"]]]`.
+* Native platforms send their frame request to `POST /navigate`. An ordinary
+  address is the resource's path array. An explicit Submit button sends an
+  address containing the entire link followed by its field pairs. It returns
+  a fresh frame for one or two panes. The host passes the committed
+  projection to the renderer on a private operand so the item need not
+  be fetched again. A successful update can name each changed value in
+  the fresh offer. Passwords and fields without a unique witness or design
+  are omitted. Set `AREST_SERVE` to the app root without
+  a trailing slash to use Swing with a different port or router.
+
+### Shared pane histories
+
+The optional `panes` tool and `POST /panes` calculate a navigation decision
+over client-owned stacks. The HTTP body and the tool's positional arguments
+are the same vector.
+
+```json
+["a",[[["master","a"],[["home",[],"T"]]],[["detail",""],[]]],
+ "show","detail","",["case",["SupportCase","SC-1042"],"F"],"F",[]]
+```
+
+The elements are the current tab, registered stacks, operation (`show`,
+`back` or `tab`), requested pane, target tab, entry, clear flag and vetoes.
+Every stack has a key and a newest-first trail. Each entry carries its
+stack identity, address and protected-root flag. The key of a shared detail
+or popover has an empty tab. A veto pairs the affected key with its current
+entry. The result contains the outcome, resulting tab, stacks, departures and
+arrivals. A stored address carries no authority. Follow it through the
+ordinary resource interface. The single and split native explorers follow
+the canonical parent links supplied by `navigate` and use local prompts
+to protect edits. They do not maintain general tab and popover stacks.
+
+### Editing a generated resource
+
+Recompile the application's definitions with the current census to pick
+up the resource verbs and table lifetime rules. The server reconstructed in
+read-only mode continues to serve navigation and transition forecasts.
+The browser and [React adapter](../react-runner/README.md) use the same
+client for commands and resource subscriptions.
+
+Read and list follow the links above. The generated server supplies a
+`commands` array alongside the transition `actions`. Each command is an
+ordered list of property pairs. On collections look for `create`. On an
+item or fact look for `update` and `delete`. A prefix fixes roles for
+navigation. It offers no writes. A client must use the command it received.
+
+```js
+const edit = resource.commands.map(Object.fromEntries)
+  .find(command => command.operation === "update");
+if (edit) {
+  const [verb, ...bound] = edit.submit;
+  const fields = edit.fields.map(([key, label, initial, required]) =>
+    [key, draft.get(key) ?? initial]);
+  // For an agent, call the returned verb with these arguments.
+  const args = [...bound, fields];
+}
+```
+
+HTTP clients POST the same argument array as JSON to the returned verb
+under the app root. Treat the bound arguments as opaque. Submit every
+key once in order. Required fields carry `T`. An empty optional value
+withdraws that fact. A unary fact accepts `T` or blank. A delete has
+no fields and carries a confirmation prompt for the client. The returned
+path is authoritative, including when a tuple changes address or a
+deletion returns to its collection.
+
+The server resolves inputs from the application's declarations and
+relational map. It excludes the imported metamodel, rule heads, sealed
+roles, event triggers and declared effect outputs. A grouped form edits
+its authorized cells. A separate fact table binds all roles in primary
+order. A dependent reference blocks an entity delete. Independent
+identifiers can outlive their final optional fact.
+
+With access policy active, explicit list grants govern enumeration.
+In their absence read includes listing for compatibility. Listing alone
+does not grant read. A write also needs read and its operation grant.
+A specific predicate grant can restrict the fields available within
+that table. The server rebuilds the authorized command before binding
+the submitted values. An obsolete witness, lost grant or duplicate
+destination returns 409. A bad field list or failed population check
+returns 422. Only a commit runs the configured effects.
+
+Each command also carries `design`, a list of submit key and property-list
+pairs. The keys have the same order as `fields`. Property names include
+`Control`, `Items`, `KeyboardReturnType`, `NextField` and `ValueProperty`.
+Keep the four-slot field representation unchanged when submitting. The
+server obtains its own fresh command and design to check a submission.
+Related role addresses are in `references` as pairs of caption and path.
+They can refer to objects without a visible item row. An explanation
+pairs a one-based fact position with a source rule, when available.
+
+The browser and React adapter search, sort and page the links returned
+by the server. Selecting multiple entries for deletion starts a review.
+Each accepted deletion submits a separate server offer, with its own
+result. A failed or uncertain write is never retried automatically.
+
+### Transitions
+
+The generated command looks up the offer again before binding the trigger.
+A stale or unavailable offer returns 409. A rejected write returns 422 and
+the constraint names. A successful write runs the same post-commit effects
+as assertion, subject to the configured send modes, and returns 200. The
+browser and MCP receive the current resource with `outcome` and `details`.
+After a transport failure, reload before deciding whether to submit again.
+
+An application that uses users requires an authenticated login with read
+access to the collection and create access to the trigger or its entity.
+An explicit grant on a field takes precedence over inherited access.
+The resource interface reads the population's direct and derived grants.
+Raw MCP database tools remain privileged. An offered command must satisfy
+all guard references using its trigger type and the supplied subject.
+An empty guard hides the command. A direct assertion can supply other
+event players. It records a valid input even when a missing witness
+prevents passage. Adding or removing that witness revisits the affected
+subjects. Actor bindings, sealed roles and ambiguous triggers can also
+prevent a command from being offered.
+
+Both `resource` and `navigate` are also emitted by
+`readings-census --from-facts --read-server` for an existing database.
+That output has no submit verb. Its action list checks guards and carries
+no executable links. The structural forecast remains available through
+`ObjectTypeInstanceMayTakeTransition`.
+
+For local writes, use a trusted publication and the corresponding
+initialized store. [Reopening a local application](../lean-host/MICROKERNEL.md#reopening-a-local-application)
+describes both `--from-facts --write-server` and `--from-forml --write-server`.
+The writable host registers only five public verbs. The resource links
+lead callers to `submit` for all mutations.
 
 ## Gui — the Swing platform
 
@@ -184,3 +364,39 @@ hoists oversized balanced subexpressions into helpers. It never inspects
 a name and never evaluates anything; every lambda byte appears verbatim in
 the generated `Composed.g.java` (class `Composed extends Arest`, so the
 lambda's unqualified `DEF/A/N/K/PHI/S1..S9` resolve by inheritance).
+
+## Live updates for a generated resource
+
+Open an EventSource at `/events` for the directory or at
+`/events/<encoded-resource-path>` for a collection, prefix, item or fact.
+For example, the case at `/SupportCase/SC-1042` has an event stream at
+`/events/SupportCase/SC-1042`. With the router, prefix both URLs with
+`/<encoded-app>`. Encode each path segment separately. A non-browser
+subscriber sends GET with `Accept: text/event-stream`.
+
+On each `ready` event, including after a reconnect, fetch the resource
+again. Repeat on each `invalidate` event. Both events carry only `{}`.
+The ordinary GET applies current permissions and supplies the current
+commands. Clear the old view on 403 or 404. Close the subscription when
+leaving the resource.
+
+The listener uses the same login as ordinary requests and accepts up to
+32 streams. Each local commit wakes the subscribers whose generated
+`app:watchPlan` probes match a put or drop in that program, including
+derived changes. The census supplies the identities of those statements
+through `app:watchWrites`. A probe can bind any mapped role or a whole
+path prefix. Unknown writes and missing plans force a fresh projection.
+
+Every two seconds the listener also checks SQLite `data_version` for
+commits from another connection. It compares only the subscriber's
+authorized representation. Hidden or unrelated changes send no
+notifications. Deletion or loss of access sends a final invalidation
+and closes the stream. Several commits can coalesce into a single
+refresh. There is no retained event log.
+
+HTTP, native and MCP submissions reserve the SQLite writer before the
+generated server rechecks the offer. The judged write releases the
+reservation before post-commit effects run. Refusals and stale offers
+also release it. Run `python -B tools/lean-host/tests/streams.py` from
+the repository root after building the census and Java host to exercise
+both listeners and an independent writer on disposable stores.

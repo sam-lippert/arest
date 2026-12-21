@@ -26,6 +26,7 @@ import javax.swing.JComponent;
 import javax.swing.JFormattedTextField;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
+import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JPasswordField;
 import javax.swing.JScrollPane;
@@ -62,15 +63,10 @@ import javax.swing.text.JTextComponent;
 //   - THE STACKS, the platform's form factor, carried from one answer to the
 //     next request.
 //
-// THE PAIRING IS LAMBDA'S. Each request carries the names registered here and
-// lambda answers ui:unpaired over them; a frame naming any is a refusal to
-// draw, by name. A write is a request of the same interface (a submit or a
-// fire, main:api through navigate), so this container validates nothing and
-// persists nothing. The old one read lambda in-process and called ui:navpe,
-// ui:iteminner and the old ui:arrange, and could neither boot nor draw after the
-// iFactr interfaces replaced them; the local transport reads lambda in-process
-// too, but only to make the one call the serving host makes, main:api on
-// navigate, so a screen is the same bytes either way.
+// Each request carries the names registered here. The client declines to draw
+// a frame with unpaired controls. Submit buttons append the values of their
+// fields to the supplied link. The application judges the write and returns
+// the frame to display. Only paths returned by the server enter history.
 public class Gui {
 
     // ---- THE REGISTRATION -------------------------------------------------
@@ -187,6 +183,23 @@ public class Gui {
     }
 
     static boolean nonEmpty(Object v) { return v instanceof Object[] && ((Object[]) v).length > 0; }
+    static boolean flag(Object v) { return Boolean.TRUE.equals(v) || "T".equals(v) || "true".equals(v); }
+    static boolean enabled(Map<String, Object> p) { return !p.containsKey("IsEnabled") || flag(p.get("IsEnabled")); }
+
+    // Resource captions are text, even if a value starts with Swing's HTML marker.
+    static JLabel plainLabel(String text) {
+        JLabel l = new JLabel();
+        l.putClientProperty("html.disable", true);
+        l.setText(text);
+        return l;
+    }
+
+    static JButton plainButton(String text) {
+        JButton b = new JButton();
+        b.putClientProperty("html.disable", true);
+        b.setText(text);
+        return b;
+    }
 
     static Color color(Object v) {
         String s = text(v);
@@ -211,6 +224,7 @@ public class Gui {
             throw new IllegalStateException("no widget paired to render:" + kindOf(row)
                 + "; lambda placed a control this container does not have");
         JComponent c = w.draw(row, pane);
+        if (!enabled(props(row))) c.setEnabled(false);
         place(c, row);
         return c;
     }
@@ -227,34 +241,123 @@ public class Gui {
     static final class Pane {
         final String name;
         Color separator;
-        /** <SubmitKey, the control>, in the order the screen placed them. */
+        boolean flow;
+        /** <SubmitKey, control, SubmitGroup, Required, SendEmpty, Operation>, in placement order. */
         final List<Object[]> submits = new ArrayList<Object[]>();
+        final List<JButton> actions = new ArrayList<>();
         Pane(String name) { this.name = name; }
 
-        void submits(Object key, JComponent control) {
-            if (key instanceof String) submits.add(new Object[] { key, control });
+        void submits(Map<String, Object> p, JComponent control) {
+            if (p.get("Label") instanceof String) {
+                String label = (String) p.get("Label");
+                control.getAccessibleContext().setAccessibleName(label);
+                if (control.getToolTipText() == null) control.setToolTipText(label);
+            }
+            List<String> help = new ArrayList<>();
+            if (flag(p.get("Required"))) help.add("Required");
+            for (String hint : new String[] { "Placeholder", "Format", "Expression" })
+                if (!text(p.get(hint)).isEmpty()) help.add(text(p.get(hint)));
+            if (!help.isEmpty()) {
+                String hint = String.join(" · ", help);
+                control.getAccessibleContext().setAccessibleDescription(hint);
+                control.setToolTipText(hint);
+            }
+            if (!enabled(p)) control.setEnabled(false);
+            Object key = p.get("SubmitKey");
+            if (!(key instanceof String)) return;
+            Object group = p.get("SubmitGroup");
+            String operation = text(p.get("Operation"));
+            submits.add(new Object[] { key, control, group, flag(p.get("Required")), "F".equals(p.get("Required")), operation });
+            if (flow && enabled(p)) {
+                if (control instanceof JPasswordField) {
+                    // Track edits without retaining another copy of the secret.
+                    javax.swing.text.Document doc = ((JPasswordField) control).getDocument();
+                    boolean initiallyEmpty = doc.getLength() == 0;
+                    doc.addDocumentListener(new javax.swing.event.DocumentListener() {
+                        private void changed() { control.putClientProperty("edited", !initiallyEmpty || doc.getLength() > 0); }
+                        public void insertUpdate(javax.swing.event.DocumentEvent e) { changed(); }
+                        public void removeUpdate(javax.swing.event.DocumentEvent e) { changed(); }
+                        public void changedUpdate(javax.swing.event.DocumentEvent e) { changed(); }
+                    });
+                } else control.putClientProperty("baseline", p.getOrDefault("_DraftBaseline", fieldValue(control, operation)));
+            }
+            if (!(control instanceof JTextField)) return;
+            ((JTextField) control).addActionListener(event -> {
+                if ("next".equals(p.get("KeyboardReturnType"))) {
+                    for (Object[] field : submits) {
+                        JComponent target = (JComponent) field[1];
+                        if (java.util.Objects.equals(group, field[2]) && operation.equals(field[5]) &&
+                                field[0].equals(p.get("NextField")) && target.isEnabled()) {
+                            target.scrollRectToVisible(new java.awt.Rectangle(target.getSize()));
+                            target.requestFocusInWindow();
+                            return;
+                        }
+                    }
+                } else if ("go".equals(p.get("KeyboardReturnType"))) {
+                    for (JButton button : actions)
+                        if (java.util.Objects.equals(group, button.getClientProperty("SubmitGroup")) &&
+                                operation.equals(button.getClientProperty("Operation")) && button.isEnabled()) {
+                            button.doClick(0);
+                            return;
+                        }
+                }
+            });
+        }
+
+        static String fieldValue(JComponent c, String operation) {
+            if (c instanceof JCheckBox) return ((JCheckBox) c).isSelected() ? (operation.isEmpty() ? "true" : "T") : "";
+            if (c instanceof JComboBox) return text(((JComboBox<?>) c).getSelectedItem());
+            if (c instanceof JSlider) return c.getClientProperty("original") instanceof String ?
+                (String) c.getClientProperty("original") : String.valueOf(((JSlider) c).getValue());
+            if (c instanceof JPasswordField) return new String(((JPasswordField) c).getPassword());
+            if (c instanceof JTextComponent && ((JTextComponent) c).isEditable()) return ((JTextComponent) c).getText();
+            return null;
+        }
+
+        static boolean edited(Object[] field) {
+            JComponent c = (JComponent) field[1];
+            if (c instanceof JPasswordField) return Boolean.TRUE.equals(c.getClientProperty("edited"));
+            Object baseline = c.getClientProperty("baseline");
+            return baseline != null && !baseline.equals(fieldValue(c, (String) field[5]));
+        }
+
+        boolean hasEdits() { return submits.stream().anyMatch(Pane::edited); }
+
+        boolean wouldDiscard(Object address, String from) {
+            Object[] sent = address instanceof Object[] ? (Object[]) address : new Object[0];
+            for (Object[] s : submits) {
+                if (!edited(s)) continue;
+                // Only edits in the submitted command travel with a write.
+                if (name.equals(from) && sent.length > 0 && sent[0] instanceof Object[] &&
+                        actions.stream().anyMatch(b -> java.util.Objects.equals(s[2], b.getClientProperty("SubmitGroup")) &&
+                            s[5].equals(b.getClientProperty("Operation")) && java.util.Objects.deepEquals(
+                                b.getClientProperty("NavigationLink"), new Object[] { sent[0] })) &&
+                        java.util.Arrays.stream(sent).skip(1).anyMatch(pair -> pair instanceof Object[] &&
+                            ((Object[]) pair).length == 2 && s[0].equals(((Object[]) pair)[0]))) continue;
+                return true;
+            }
+            return false;
         }
 
         /**
          * IListView.GetSubmissionValues: each control carrying a SubmitKey as a
-         * <key, value> pair, the value as the control holds it. A read-only
-         * label and an empty value send nothing, and a switch sends true when
-         * it is on.
+         * <key, value> pair. Explicit optional inputs may clear an existing
+         * value. Read-only labels and disabled fields supply no parameter.
          */
-        List<Object> submissionValues() {
+        List<Object> submissionValues(Object group, String operation) {
             List<Object> pairs = new ArrayList<Object>();
             for (Object[] s : submits) {
-                Object c = s[1];
-                String v;
-                if (c instanceof JCheckBox) { if (!((JCheckBox) c).isSelected()) continue; v = "true"; }
-                else if (c instanceof JComboBox) v = String.valueOf(((JComboBox<?>) c).getSelectedItem());
-                else if (c instanceof JSlider) v = String.valueOf(((JSlider) c).getValue());
-                else if (c instanceof JPasswordField) v = new String(((JPasswordField) c).getPassword());
-                else if (c instanceof JTextComponent) {
-                    if (!((JTextComponent) c).isEditable()) continue;
-                    v = ((JTextComponent) c).getText();
-                } else continue;
-                if (v == null || v.isEmpty() || "null".equals(v)) continue;
+                if (!java.util.Objects.equals(group, s[2]) || !operation.equals(s[5])) continue;
+                JComponent c = (JComponent) s[1];
+                if (!c.isEnabled()) continue;
+                String v = fieldValue(c, operation);
+                if (v == null) continue;
+                if (Boolean.TRUE.equals(s[3]) && v.trim().isEmpty()) {
+                    c.scrollRectToVisible(new java.awt.Rectangle(c.getSize()));
+                    c.requestFocusInWindow();
+                    return null;
+                }
+                if (!Boolean.TRUE.equals(s[4]) && v.isEmpty()) continue;
                 pairs.add(new Object[] { s[0], v });
             }
             return pairs;
@@ -264,22 +367,239 @@ public class Gui {
     /** The event half of the shim: a container that hands its events to lambda sets this. */
     interface Navigator { void go(Object address, String from); }
     static Navigator NAVIGATOR = (address, from) -> {};
+    static java.util.function.BiPredicate<String, String> CONFIRM = (title, question) -> {
+        if (java.awt.GraphicsEnvironment.isHeadless()) return false;
+        Object[] buttons = { UIManager.getString("OptionPane.okButtonText"), UIManager.getString("OptionPane.cancelButtonText") };
+        return JOptionPane.showOptionDialog(null, plainLabel(question), title, JOptionPane.OK_CANCEL_OPTION,
+            JOptionPane.WARNING_MESSAGE, null, buttons, buttons[1]) == 0;
+    };
 
     static void follow(Object address, Pane pane) {
         if (nonEmpty(address)) NAVIGATOR.go(address, pane == null ? null : pane.name);
     }
 
+    static boolean canLeave(Component[] views, Object address, String from) {
+        for (Component view : views)
+            if (view instanceof ViewPanel && ((ViewPanel) view).source.wouldDiscard(address, from))
+                return CONFIRM.test("Unsaved changes", "Discard unsaved changes?");
+        return true;
+    }
+
     // ---- THE WIDGETS: one per iFactr interface ----------------------------
+
+    /**
+     * A Flow frame supplies minimum rectangles. Preserve each inset and gap,
+     * adding only the excess of the native measured height over the minimum
+     * to the following rows (Core.Layout.flow). Reflow never follows a link.
+     */
+    static final class FlowPanel extends JPanel implements javax.swing.Scrollable {
+        final int width, height;
+        FlowPanel(int width, int height) {
+            super(null);
+            this.width = width;
+            this.height = height;
+        }
+
+        int viewportWidth() {
+            return getParent() != null && getParent().getWidth() > 0 ? getParent().getWidth() : width;
+        }
+
+        int measure(int available, boolean arrange) {
+            int extra = 0, bottom = 0;
+            // Components are inserted at z-order zero, the last row on top.
+            for (int i = getComponentCount() - 1; i >= 0; i--) {
+                JComponent c = (JComponent) getComponent(i);
+                java.awt.Rectangle r = (java.awt.Rectangle) c.getClientProperty("frame");
+                int gap = r.y - bottom;
+                bottom = r.y + r.height;
+                if (!c.isVisible()) {
+                    extra -= r.height + gap;
+                    continue;
+                }
+                int w = Math.max(0, r.width + available - width);
+                int h = r.height;
+                if (c instanceof JTextArea) {
+                    JTextArea text = (JTextArea) c;
+                    java.awt.Insets insets = text.getInsets();
+                    javax.swing.text.View lines = text.getUI().getRootView(text);
+                    lines.setSize(Math.max(1, w - insets.left - insets.right), Integer.MAX_VALUE);
+                    int desired = (int) Math.ceil(lines.getPreferredSpan(javax.swing.text.View.Y_AXIS));
+                    h = Math.max(h, insets.top + desired + insets.bottom);
+                } else {
+                    h = Math.max(h, c.getPreferredSize().height);
+                }
+                if (arrange) c.setBounds(r.x, r.y + extra, w, h);
+                extra += h - r.height;
+            }
+            return height + extra;
+        }
+
+        @Override public Dimension getPreferredSize() {
+            int available = viewportWidth();
+            return new Dimension(available, measure(available, false));
+        }
+        @Override public void doLayout() { measure(getWidth(), true); }
+        public Dimension getPreferredScrollableViewportSize() { return getPreferredSize(); }
+        public int getScrollableUnitIncrement(java.awt.Rectangle r, int axis, int direction) { return 16; }
+        public int getScrollableBlockIncrement(java.awt.Rectangle r, int axis, int direction) { return Math.max(16, r.height - 16); }
+        public boolean getScrollableTracksViewportWidth() { return true; }
+        public boolean getScrollableTracksViewportHeight() { return false; }
+    }
 
     /** IListView: the view's chrome (BackLink, Title, Menu, SearchBox) around its content. */
     static final class ViewPanel extends JPanel {
-        final JPanel content = new JPanel(null);
-        ViewPanel() { super(new BorderLayout()); }
+        final JPanel content;
+        final JScrollPane scroll;
+        final String page;
+        final JPanel north = new JPanel();
+        LinkPages pages;
+        Pane source;
+        Object[] rows;
+        JButton current;
+        ViewPanel(JPanel content, String page) {
+            super(new BorderLayout());
+            this.content = content;
+            this.page = page;
+            scroll = new JScrollPane(content);
+        }
+
+        /** Report any edit the new offer cannot keep. Track the controls
+         * themselves so a removed field counts without copying its value. */
+        boolean restoreDrafts(ViewPanel prior) {
+            if (!page.equals(prior.page)) return prior.source.hasEdits();
+            java.util.Set<JComponent> pending = new java.util.HashSet<>();
+            for (Object[] field : prior.source.submits)
+                if (Pane.edited(field)) pending.add((JComponent) field[1]);
+            if (pages != null && prior.pages != null) {
+                pages.restore(prior.pages);
+                if (prior.pages.search.hasFocus()) pages.search.requestFocusInWindow();
+            }
+            for (JButton action : source.actions) {
+                if (!action.isEnabled() || prior.source.actions.stream().noneMatch(a -> a.isEnabled() &&
+                        java.util.Objects.equals(a.getClientProperty("SubmitGroup"), action.getClientProperty("SubmitGroup")) &&
+                        a.getClientProperty("Operation").equals(action.getClientProperty("Operation")) &&
+                        java.util.Objects.deepEquals(a.getClientProperty("NavigationLink"), action.getClientProperty("NavigationLink"))))
+                    continue;
+                for (Object[] field : source.submits) {
+                    JComponent next = (JComponent) field[1];
+                    if (!next.isEnabled() || !java.util.Objects.equals(field[2], action.getClientProperty("SubmitGroup")) ||
+                            !field[5].equals(action.getClientProperty("Operation"))) continue;
+                    for (Object[] prev : prior.source.submits) {
+                        JComponent old = (JComponent) prev[1];
+                        if (!old.isEnabled() || !prev[0].equals(field[0]) || !java.util.Objects.equals(prev[2], field[2]) ||
+                                !prev[5].equals(field[5]) || old.getClass() != next.getClass()) continue;
+                        if (old instanceof JPasswordField) continue;
+                        if (!pending.contains(old)) {
+                            if (old.hasFocus()) next.requestFocusInWindow();
+                            break;
+                        }
+                        if (old instanceof JTextComponent) {
+                            JTextComponent a = (JTextComponent) old, b = (JTextComponent) next;
+                            if (!b.isEditable()) continue;
+                            b.setText(a.getText());
+                            b.select(a.getSelectionStart(), a.getSelectionEnd());
+                        } else if (old instanceof JCheckBox) ((JCheckBox) next).setSelected(((JCheckBox) old).isSelected());
+                        else if (old instanceof JComboBox) ((JComboBox<?>) next).setSelectedItem(((JComboBox<?>) old).getSelectedItem());
+                        else if (old instanceof JSlider) {
+                            JSlider a = (JSlider) old, b = (JSlider) next;
+                            if (a.getMinimum() != b.getMinimum() || a.getMaximum() != b.getMaximum()) continue;
+                            b.setValue(a.getValue());
+                            b.putClientProperty("original", a.getClientProperty("original"));
+                        } else continue;
+                        String operation = (String) field[5];
+                        if (java.util.Objects.equals(Pane.fieldValue(old, operation), Pane.fieldValue(next, operation)))
+                            pending.remove(old);
+                        if (old.hasFocus()) next.requestFocusInWindow();
+                        break;
+                    }
+                }
+            }
+            return !pending.isEmpty();
+        }
+
+        /** The selected row is a frame property. Keep the header and BackLink in view. */
+        void revealCurrent() {
+            if (current == null || !current.isVisible()) return;
+            java.awt.Rectangle window = scroll.getViewport().getViewRect();
+            int top = current.getY(), height = current.getHeight();
+            if (top < window.y || top + height > window.y + window.height)
+                scroll.getVerticalScrollBar().setValue(top - Math.max(0, (window.height - height) / 2));
+        }
+    }
+
+    /** Restrict only the visible read links. Field controls keep their
+     * identity and the original button always owns the navigation address. */
+    static final class LinkPages {
+        static final int SIZE = 50;
+        final ViewPanel view;
+        final List<JButton> links;
+        final JTextField search = new JTextField();
+        final JButton previous = linkButton("Previous"), next = linkButton("Next");
+        final JLabel count = plainLabel("");
+        int start;
+        LinkPages(ViewPanel panel, List<JButton> links) {
+            this.view = panel;
+            this.links = links;
+            JPanel bar = new JPanel(new BorderLayout(6, 6));
+            bar.setBorder(BorderFactory.createEmptyBorder(6, 12, 6, 12));
+            JLabel caption = plainLabel("Find links");
+            caption.setLabelFor(search);
+            search.getAccessibleContext().setAccessibleName("Find links");
+            search.getDocument().addDocumentListener(new javax.swing.event.DocumentListener() {
+                public void insertUpdate(javax.swing.event.DocumentEvent e) { show(0, true); }
+                public void removeUpdate(javax.swing.event.DocumentEvent e) { show(0, true); }
+                public void changedUpdate(javax.swing.event.DocumentEvent e) { show(0, true); }
+            });
+            search.registerKeyboardAction(e -> search.setText(""), javax.swing.KeyStroke.getKeyStroke("ESCAPE"), JComponent.WHEN_FOCUSED);
+            previous.setFocusPainted(true);
+            next.setFocusPainted(true);
+            previous.addActionListener(e -> show(start - SIZE, true));
+            next.addActionListener(e -> show(start + SIZE, true));
+            count.setHorizontalAlignment(JLabel.CENTER);
+            JPanel actions = new JPanel(new BorderLayout());
+            actions.add(previous, BorderLayout.WEST);
+            actions.add(next, BorderLayout.EAST);
+            actions.add(count);
+            bar.add(caption, BorderLayout.WEST);
+            bar.add(search);
+            bar.add(actions, BorderLayout.SOUTH);
+            bar.setMaximumSize(new Dimension(Integer.MAX_VALUE, bar.getPreferredSize().height));
+            view.north.add(bar);
+            show(Math.max(0, links.indexOf(view.current)) / SIZE * SIZE, false);
+        }
+        void restore(LinkPages prior) {
+            search.setText(prior.search.getText());
+            show(prior.start, false);
+        }
+        void show(int offset, boolean scroll) {
+            String query = search.getText().trim().toLowerCase(java.util.Locale.ROOT);
+            List<JButton> matches = new ArrayList<>();
+            for (JButton b : links)
+                if (b.getText().toLowerCase(java.util.Locale.ROOT).contains(query)) matches.add(b);
+            start = Math.max(0, Math.min(offset, (matches.size() - 1) / SIZE * SIZE));
+            int end = Math.min(start + SIZE, matches.size());
+            java.util.Set<JButton> page = new java.util.HashSet<>(matches.subList(start, end));
+            for (JButton b : links) b.setVisible(page.contains(b));
+            previous.setEnabled(start > 0);
+            next.setEnabled(end < matches.size());
+            count.setText(matches.isEmpty() ? "No matches" : (start + 1) + "–" + end + " of " + matches.size());
+            view.content.revalidate();
+            view.content.repaint();
+            if (scroll && !page.isEmpty()) {
+                JButton first = matches.get(start);
+                SwingUtilities.invokeLater(() -> view.scroll.getVerticalScrollBar().setValue(first.getY()));
+            }
+        }
     }
 
     static JComponent listView(Object[] row, Pane pane) {
         Map<String, Object> p = props(row);
-        ViewPanel v = new ViewPanel();
+        int w = row.length >= 5 ? num(row[3]) : 0, h = row.length >= 5 ? num(row[4]) : 0;
+        boolean flow = "Flow".equals(p.get("Layout")) && row.length >= 5;
+        if (pane != null) pane.flow = flow;
+        Object identity = p.getOrDefault("Path", new Object[] { p.get("Title"), p.get("BackLink") });
+        ViewPanel v = new ViewPanel(flow ? new FlowPanel(w, h) : new JPanel(null),
+            Json.write(new Object[] { pane == null ? "" : pane.name, identity }));
         Color bg = color(p.get("BackgroundColor"));
         if (bg != null) v.setBackground(bg);
         Color sep = color(p.get("SeparatorColor"));
@@ -289,21 +609,34 @@ public class Gui {
         if (hc != null) header.setBackground(hc);
         header.setBorder(BorderFactory.createCompoundBorder(
             BorderFactory.createMatteBorder(0, 0, 1, 0, sep != null ? sep : header.getBackground()),
-            BorderFactory.createEmptyBorder(6, 14, 6, 14)));
+            BorderFactory.createEmptyBorder(6, 8, 6, 8)));
         Object back = p.get("BackLink");
         if (nonEmpty(back)) {
-            JButton b = linkButton("‹ back");
+            String parent = text(p.get("BackTitle"));
+            boolean named = !parent.trim().isEmpty();
+            String hint = named ? "Back to " + parent : "Back";
+            JButton b = linkButton("←  " + (named ? parent : "Back"));
+            b.setFont(b.getFont().deriveFont(Font.BOLD, 14f));
+            b.setFocusPainted(true);
+            b.setBorder(BorderFactory.createEmptyBorder(6, 6, 6, 6));
+            b.setToolTipText(hint);
+            b.getAccessibleContext().setAccessibleName(hint);
+            int width = row.length >= 5 ? num(row[3]) : 0;
+            int cap = width > 0 ? Math.min(240, width * 43 / 100) : 240;
+            Dimension size = b.getPreferredSize();
+            if (size.width > cap) b.setPreferredSize(new Dimension(cap, size.height));
             b.addActionListener(e -> follow(back, pane));
             header.add(b, BorderLayout.WEST);
         }
-        JLabel title = new JLabel(text(p.get("Title")));
+        JLabel title = plainLabel(text(p.get("Title")));
         title.setFont(title.getFont().deriveFont(Font.BOLD));
+        title.setToolTipText(title.getText());
         Color tc = color(p.get("TitleColor"));
         if (tc != null) title.setForeground(tc);
         header.add(title, BorderLayout.CENTER);
         Object menu = p.get("Menu");
         if (nonEmpty(menu)) header.add(draw((Object[]) menu, pane), BorderLayout.EAST);
-        JPanel north = new JPanel();
+        JPanel north = v.north;
         north.setLayout(new BoxLayout(north, BoxLayout.Y_AXIS));
         north.add(header);
         Object search = p.get("SearchBox");
@@ -317,14 +650,16 @@ public class Gui {
         north.setOpaque(false);
         v.add(north, BorderLayout.NORTH);
         v.content.setOpaque(false);
-        int w = row.length >= 5 ? num(row[3]) : 0, h = row.length >= 5 ? num(row[4]) : 0;
-        v.content.setPreferredSize(new Dimension(w, h));
-        v.add(v.content, BorderLayout.CENTER);
+        if (!flow) v.content.setPreferredSize(new Dimension(w, h));
+        v.scroll.setBorder(null);
+        v.scroll.getViewport().setBackground(v.getBackground());
+        v.scroll.getVerticalScrollBar().setUnitIncrement(16);
+        v.add(v.scroll, BorderLayout.CENTER);
         return v;
     }
 
     static JButton linkButton(String label) {
-        JButton b = new JButton(label);
+        JButton b = plainButton(label);
         b.setBorderPainted(false);
         b.setContentAreaFilled(false);
         b.setFocusPainted(false);
@@ -336,7 +671,7 @@ public class Gui {
     /** ISectionHeader. */
     static JComponent sectionHeader(Object[] row, Pane pane) {
         Map<String, Object> p = props(row);
-        JLabel l = new JLabel(text(p.get("Text")).toUpperCase());
+        JLabel l = plainLabel(text(p.get("Text")).toUpperCase());
         l.setFont(font(p.get("Font"), l.getFont()));
         Color fg = color(p.get("ForegroundColor")), bg = color(p.get("BackgroundColor"));
         if (fg != null) l.setForeground(fg);
@@ -380,7 +715,8 @@ public class Gui {
             if (fg != null) t.setForeground(fg);
             return t;
         }
-        JLabel l = new JLabel(text(p.get("Text")));
+        if (pane != null && pane.flow) return richContentCell(row, pane);
+        JLabel l = plainLabel(text(p.get("Text")));
         l.setFont(font(p.get("Font"), l.getFont()));
         if (fg != null) l.setForeground(fg);
         return l;
@@ -395,8 +731,16 @@ public class Gui {
         t.setWrapStyleWord(true);
         t.setFont(font(p.get("Font"), t.getFont()));
         Color fg = color(p.get("ForegroundColor")), bg = color(p.get("BackgroundColor"));
+        if (pane != null && pane.flow) {
+            if (!p.containsKey("Font")) t.setFont(t.getFont().deriveFont(15f));
+            t.setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
+            t.setOpaque(bg != null);
+            t.setFocusable(false);
+            if (fg == null) fg = new Color(0x1D3346);
+        }
         if (fg != null) t.setForeground(fg);
         if (bg != null) t.setBackground(bg);
+        if (pane != null && pane.flow) return t;
         JScrollPane s = new JScrollPane(t);
         s.setBorder(null);
         return s;
@@ -405,20 +749,54 @@ public class Gui {
     /** ITextBox; a KeyboardType of Symbolic or PIN is a number's, right-aligned as Swing aligns one. */
     static JComponent textBox(Object[] row, Pane pane) {
         Map<String, Object> p = props(row);
-        JTextField t = new JTextField(text(p.get("Text")));
+        String value = text(p.get("Text"));
+        switch (text(p.get("Control"))) {
+            case "passwordbox": return passwordBox(row, pane);
+            case "textarea": return textArea(row, pane);
+            case "selectlist": return selectList(row, pane);
+            case "switch": if (value.isEmpty() || "T".equals(value)) return switchBox(row, pane); break;
+            case "datepicker": return formatted(row, pane, "Date", "yyyy-MM-dd");
+            case "timepicker": return formatted(row, pane, "Time", "HH:mm");
+            case "slider":
+                // Keep the original spelling if a native integer slider
+                // cannot represent a declared range or its current value.
+                try {
+                    int lo = Integer.parseInt(text(p.get("MinValue"))), hi = Integer.parseInt(text(p.get("MaxValue")));
+                    if (lo < hi && (long) hi - lo <= Integer.MAX_VALUE &&
+                            (value.isEmpty() || lo <= Integer.parseInt(value) && Integer.parseInt(value) <= hi))
+                        return slider(row, pane);
+                } catch (NumberFormatException ex) { /* retain text */ }
+                break;
+        }
+        // JTextField silently replaces newlines with spaces. Preserve a
+        // prefilled multiline role even when a different field is edited.
+        if (value.contains("\n") || value.contains("\r")) return textArea(row, pane);
+        JTextField t = hintedField(value, text(p.get("Placeholder")));
         t.setFont(font(p.get("Font"), t.getFont()));
         Object k = p.get("KeyboardType");
-        if ("Symbolic".equals(k) || "PIN".equals(k)) t.setHorizontalAlignment(JTextField.RIGHT);
-        if (pane != null) pane.submits(p.get("SubmitKey"), t);
+        switch (text(p.get("TextAlignment"))) {
+            case "left": t.setHorizontalAlignment(JTextField.LEFT); break;
+            case "right": t.setHorizontalAlignment(JTextField.RIGHT); break;
+            case "center": t.setHorizontalAlignment(JTextField.CENTER); break;
+            default:
+                if ("Symbolic".equals(k) || "PIN".equals(k) || "number".equals(k) || "decimal".equals(k))
+                    t.setHorizontalAlignment(JTextField.RIGHT);
+        }
+        if (pane != null && pane.flow && !p.containsKey("Font")) t.setFont(t.getFont().deriveFont(15f));
+        if (pane != null) pane.submits(p, t);
         return t;
+    }
+
+    static String fieldValue(Map<String, Object> p, String member) {
+        return text(p.get(p.containsKey("Control") ? "Text" : member));
     }
 
     /** IPasswordBox: masked entry of its Password. */
     static JComponent passwordBox(Object[] row, Pane pane) {
         Map<String, Object> p = props(row);
-        JPasswordField t = new JPasswordField(text(p.get("Password")));
+        JPasswordField t = new JPasswordField(fieldValue(p, "Password"));
         t.setFont(font(p.get("Font"), t.getFont()));
-        if (pane != null) pane.submits(p.get("SubmitKey"), t);
+        if (pane != null) pane.submits(p, t);
         return t;
     }
 
@@ -429,7 +807,11 @@ public class Gui {
         t.setLineWrap(true);
         t.setWrapStyleWord(true);
         t.setFont(font(p.get("Font"), t.getFont()));
-        if (pane != null) pane.submits(p.get("SubmitKey"), t);
+        if (pane != null && pane.flow) {
+            if (!p.containsKey("Font")) t.setFont(t.getFont().deriveFont(15f));
+            t.setRows(Math.max(3, Math.min(8, t.getLineCount())));
+        }
+        if (pane != null) pane.submits(p, t);
         return new JScrollPane(t);
     }
 
@@ -437,10 +819,11 @@ public class Gui {
     static JComponent formatted(Object[] row, Pane pane, String member, String pattern) {
         Map<String, Object> p = props(row);
         JFormattedTextField t = new JFormattedTextField(new java.text.SimpleDateFormat(pattern));
-        t.setText(text(p.get(member)));
+        t.setFocusLostBehavior(JFormattedTextField.PERSIST);
+        t.setText(fieldValue(p, member));
         t.setFont(font(p.get("Font"), t.getFont()));
         t.setToolTipText(pattern);
-        if (pane != null) pane.submits(p.get("SubmitKey"), t);
+        if (pane != null) pane.submits(p, t);
         return t;
     }
 
@@ -451,9 +834,9 @@ public class Gui {
         c.addItem("");
         Object items = p.get("Items");
         if (items instanceof Object[]) for (Object i : (Object[]) items) c.addItem(text(i));
-        c.setSelectedItem(text(p.get("SelectedItem")));
+        c.getModel().setSelectedItem(fieldValue(p, "SelectedItem"));
         c.setFont(font(p.get("Font"), c.getFont()));
-        if (pane != null) pane.submits(p.get("SubmitKey"), c);
+        if (pane != null) pane.submits(p, c);
         return c;
     }
 
@@ -462,8 +845,8 @@ public class Gui {
         Map<String, Object> p = props(row);
         JCheckBox c = new JCheckBox();
         c.setOpaque(false);
-        c.setSelected("true".equals(text(p.get("Value"))) || Boolean.TRUE.equals(p.get("Value")));
-        if (pane != null) pane.submits(p.get("SubmitKey"), c);
+        c.setSelected(flag(p.get(p.containsKey("Control") ? "Text" : "Value")));
+        if (pane != null) pane.submits(p, c);
         return c;
     }
 
@@ -472,10 +855,18 @@ public class Gui {
         Map<String, Object> p = props(row);
         int min = num(p.get("MinValue")), max = num(p.get("MaxValue"));
         if (max < min) max = min;
-        int value = Math.max(min, Math.min(max, num(p.get("Value"))));
+        String original = fieldValue(p, "Value");
+        int value = Math.max(min, Math.min(max, num(original)));
         JSlider s = new JSlider(min, max, value);
+        if (p.containsKey("Control")) {
+            s.putClientProperty("original", original);
+            s.addChangeListener(e -> {
+                s.putClientProperty("original", null);
+                s.setToolTipText(String.valueOf(s.getValue()));
+            });
+        }
         s.setOpaque(false);
-        if (pane != null) pane.submits(p.get("SubmitKey"), s);
+        if (pane != null) pane.submits(p, s);
         return s;
     }
 
@@ -491,15 +882,61 @@ public class Gui {
         return l;
     }
 
+    /** Only an explicit Submit collects the fields belonging to its link. */
+    static void activate(Map<String, Object> p, Pane pane) {
+        Object link = p.get("NavigationLink");
+        if (!nonEmpty(link) || !enabled(p)) return;
+        if ("Submit".equals(p.get("Action"))) {
+            if (pane == null) return;
+            List<Object> values = pane.submissionValues(p.get("SubmitGroup"), text(p.get("Operation")));
+            if (values == null) return;
+            link = concat(link, values);
+        }
+        String question = text(p.get("ConfirmationText"));
+        if (!question.trim().isEmpty() && !CONFIRM.test(text(p.get("Title")), question)) return;
+        follow(link, pane);
+    }
+
     /** IButton: its Title, following its NavigationLink. */
     static JComponent button(Object[] row, Pane pane) {
         Map<String, Object> p = props(row);
-        JButton b = new JButton(text(p.get("Title")));
-        b.setFont(font(p.get("Font"), b.getFont()));
+        JButton b = plainButton(text(p.get("Title")));
+        boolean submit = "Submit".equals(p.get("Action"));
+        boolean selected = !submit && flag(p.get("Selected"));
+        boolean delete = submit && "delete".equals(p.get("Operation"));
+        b.setEnabled(enabled(p) && nonEmpty(p.get("NavigationLink")));
+        if (submit && pane != null) {
+            b.putClientProperty("SubmitGroup", p.get("SubmitGroup"));
+            b.putClientProperty("Operation", text(p.get("Operation")));
+            b.putClientProperty("NavigationLink", p.get("NavigationLink"));
+            pane.actions.add(b);
+        }
+        b.setToolTipText(b.getText());
+        Font base = b.getFont();
+        if (submit || nonEmpty(p.get("NavigationLink"))) {
+            base = base.deriveFont(submit || selected ? Font.BOLD : Font.PLAIN, 15f);
+            b.setSelected(selected);
+            b.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+            b.setHorizontalAlignment(submit ? JButton.CENTER : JButton.LEADING);
+            b.setContentAreaFilled(false);
+            b.setOpaque(true);
+            b.setForeground(new Color(delete ? 0x962D2A : submit ? 0xFFFFFF : selected ? 0x103D6D : 0x15548B));
+            b.setBackground(new Color(delete ? 0xFFF7F6 : submit ? 0x145B95 : selected ? 0xDFEEFC : 0xFFFFFF));
+            b.setBorder(BorderFactory.createCompoundBorder(
+                delete ? BorderFactory.createLineBorder(new Color(0xC86865)) :
+                BorderFactory.createMatteBorder(0, selected ? 4 : 0, submit ? 0 : 1, 0,
+                    new Color(selected ? 0x145B95 : 0xE1E7EC)),
+                BorderFactory.createEmptyBorder(0, selected ? 8 : 12, 0, 12)));
+            if (selected) b.getAccessibleContext().setAccessibleDescription("Current item");
+            if (submit) b.getAccessibleContext().setAccessibleDescription(
+                p.containsKey("ConfirmationText") ? text(p.get("ConfirmationText")) : "Submit");
+        }
+        b.setFont(font(p.get("Font"), base));
         Color fg = color(p.get("ForegroundColor"));
         if (fg != null) b.setForeground(fg);
-        Object link = p.get("NavigationLink");
-        b.addActionListener(e -> follow(link, pane));
+        Color bg = color(p.get(selected ? "SelectionColor" : "BackgroundColor"));
+        if (bg != null) b.setBackground(bg);
+        b.addActionListener(e -> activate(p, pane));
         return b;
     }
 
@@ -517,22 +954,15 @@ public class Gui {
     /** IMenuButton: one action; a Submit sends the view's values with its link, as IListView.Submit does. */
     static JComponent menuButton(Object[] row, Pane pane) {
         Map<String, Object> p = props(row);
-        JButton b = new JButton(text(p.get("Title")));
+        JButton b = plainButton(text(p.get("Title")));
+        b.setEnabled(enabled(p) && nonEmpty(p.get("NavigationLink")));
         b.setMargin(new java.awt.Insets(2, 8, 2, 8));
-        Object link = p.get("NavigationLink");
-        boolean submit = "Submit".equals(p.get("Action"));
-        b.addActionListener(e -> {
-            if (submit && pane != null && nonEmpty(link)) follow(concat(link, pane.submissionValues()), pane);
-            else follow(link, pane);
-        });
+        b.addActionListener(e -> activate(p, pane));
         return b;
     }
 
-    /** ISearchBox: its Placeholder and Text; a search follows its NavigationLink with the text appended. */
-    static JComponent searchBox(Object[] row, Pane pane) {
-        Map<String, Object> p = props(row);
-        final String placeholder = text(p.get("Placeholder"));
-        JTextField t = new JTextField(text(p.get("Text"))) {
+    static JTextField hintedField(String value, String placeholder) {
+        return new JTextField(value) {
             protected void paintComponent(Graphics g) {
                 super.paintComponent(g);
                 if (getText().isEmpty() && !placeholder.isEmpty()) {
@@ -541,6 +971,12 @@ public class Gui {
                 }
             }
         };
+    }
+
+    /** ISearchBox: its Placeholder and Text; a search follows its NavigationLink with the text appended. */
+    static JComponent searchBox(Object[] row, Pane pane) {
+        Map<String, Object> p = props(row);
+        JTextField t = hintedField(text(p.get("Text")), text(p.get("Placeholder")));
         Object link = p.get("NavigationLink");
         t.addActionListener(e -> {
             List<Object> words = new ArrayList<Object>();
@@ -553,32 +989,71 @@ public class Gui {
     /** IAlert: a Title and a Message over the screen. */
     static JComponent alert(Object[] row, Pane pane) {
         Map<String, Object> p = props(row);
-        JPanel a = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 8));
-        a.setBackground(new Color(0xFF, 0xF4, 0xE5));
-        JLabel title = new JLabel(text(p.get("Title")));
-        title.setFont(title.getFont().deriveFont(Font.BOLD));
-        a.add(title);
-        a.add(new JLabel(text(p.get("Message"))));
+        int bg, fg;
+        String mark;
+        switch (text(p.get("Outcome"))) {
+            case "committed":   bg = 0xE8F6EF; fg = 0x14583B; mark = "✓   "; break;
+            case "refused":     bg = 0xFDEDEC; fg = 0x8E2624; mark = "!   "; break;
+            case "unavailable": bg = 0xFFF3DF; fg = 0x78420B; mark = "!   "; break;
+            default:            bg = 0xFFF4E5; fg = 0x5E4220; mark = "";
+        }
+        JPanel a = new JPanel(new BorderLayout(12, 0));
+        a.setBackground(new Color(bg));
+        a.setBorder(BorderFactory.createCompoundBorder(
+            BorderFactory.createMatteBorder(0, 4, 0, 0, new Color(fg)),
+            BorderFactory.createEmptyBorder(12, 16, 12, 16)));
+        String heading = text(p.get("Title")), body = text(p.get("Message"));
+        if ("committed".equals(p.get("Outcome"))) {
+            List<String> segments = new ArrayList<>();
+            if (p.get("Target") instanceof Object[])
+                for (Object part : (Object[]) p.get("Target"))
+                    if (part instanceof String && !((String) part).trim().isEmpty()) segments.add((String) part);
+            String target = String.join(" / ", segments), state = text(p.get("State"));
+            if (!state.trim().isEmpty()) target += (target.isEmpty() ? "" : " → ") + state;
+            if (!target.isEmpty()) body += (body.isEmpty() ? "" : "   ·   ") + target;
+        }
+        JLabel title = plainLabel(mark + heading);
+        title.setForeground(new Color(fg));
+        title.setFont(title.getFont().deriveFont(Font.BOLD, 15f));
+        JLabel message = new JLabel();
+        message.putClientProperty("html.disable", true);
+        message.setText(body);
+        if (!body.isEmpty()) message.setToolTipText(heading + "   " + body);
+        message.setForeground(new Color(fg));
+        message.setFont(message.getFont().deriveFont(Font.PLAIN, 15f));
+        a.getAccessibleContext().setAccessibleName(heading + " " + body);
+        a.add(title, BorderLayout.WEST);
+        a.add(message, BorderLayout.CENTER);
         return a;
     }
 
     // ---- THE LAYOUT ENGINE: render:swing ----------------------------------
 
     /**
-     * A screen's placed rows to its Swing view. Lambda decided every position
-     * (ui:arrange) and every color and font (each row's members), so this takes
-     * the first row, the view, as the container and adds every other row's
-     * paired widget inside its content at the rectangle lambda gave it, a later
-     * row above an earlier one.
+     * A screen's placed rows to its Swing view. The frame supplies every
+     * position and can override the toolkit's colors and fonts. This takes
+     * the first row as the container. Flow supplies minimum rectangles for
+     * the native measurement pass. Other layouts retain absolute placement.
      */
     static JComponent screen(Object[] placed, Pane pane) {
         Object[] view = new Object[] { "listview", 0, 0, 0, 0, new Object[0] };
         for (Object r : placed) if (r instanceof Object[] && "listview".equals(kindOf((Object[]) r))) { view = (Object[]) r; break; }
         ViewPanel v = (ViewPanel) WIDGETS.get("render:listview").draw(view, pane);
+        v.source = pane;
+        v.rows = placed;
+        List<JButton> links = new ArrayList<>();
         for (Object r : placed) {
             if (r == view || !(r instanceof Object[])) continue;
-            v.content.add(draw((Object[]) r, pane), 0);
+            JComponent control = draw((Object[]) r, pane);
+            if (control instanceof JButton && ((JButton) control).isSelected()) v.current = (JButton) control;
+            if (v.content instanceof FlowPanel && control instanceof JButton) {
+                Map<String, Object> p = props((Object[]) r);
+                if (!"Submit".equals(p.get("Action")) && nonEmpty(p.get("NavigationLink"))) links.add((JButton) control);
+            }
+            if (v.content instanceof FlowPanel) control.putClientProperty("frame", control.getBounds());
+            v.content.add(control, 0);
         }
+        if (links.size() > LinkPages.SIZE) v.pages = new LinkPages(v, links);
         return v;
     }
 
@@ -615,6 +1090,50 @@ public class Gui {
         if (a.length > 3 && a[3] instanceof Object[]) for (Object u : (Object[]) a[3]) f.unpaired.add(text(u));
         f.alert = a.length > 4 && nonEmpty(a[4]) ? (Object[]) a[4] : null;
         return f;
+    }
+
+    /** Carry rejected text into this frame only. The same role key can occur
+     *  on different forms, so require the server to offer the same link. */
+    static void restoreFields(Frame frame, Object address) {
+        if (frame.status != 422 || !nonEmpty(address)) return;
+        Object outcome = frame.alert == null ? null : props(frame.alert).get("Outcome");
+        if ("unavailable".equals(outcome) || "committed".equals(outcome)) return;
+        Object[] sent = (Object[]) address;
+        if (!(sent[0] instanceof Object[])) return;
+        Map<Object, Object> values = new LinkedHashMap<>();
+        for (int i = 1; i < sent.length; i++) {
+            if (!(sent[i] instanceof Object[]) || ((Object[]) sent[i]).length != 2) return;
+            Object[] pair = (Object[]) sent[i];
+            values.put(pair[0], pair[1]);
+        }
+        for (Object[] rows : frame.panes.values()) {
+            Object group = null;
+            String operation = "";
+            for (Object item : rows) {
+                if (!(item instanceof Object[]) || !"button".equals(kindOf((Object[]) item))) continue;
+                Map<String, Object> p = props((Object[]) item);
+                if (enabled(p) && "Submit".equals(p.get("Action")) &&
+                    java.util.Objects.deepEquals(p.get("NavigationLink"), new Object[] { sent[0] })) {
+                    group = p.get("SubmitGroup");
+                    operation = text(p.get("Operation"));
+                    break;
+                }
+            }
+            if (!(group instanceof String)) continue;
+            for (Object item : rows) {
+                if (!(item instanceof Object[])) continue;
+                Object[] row = (Object[]) item;
+                if (row.length < 6 || !("textbox".equals(kindOf(row)) || "textarea".equals(kindOf(row)))) continue;
+                Map<String, Object> p = props(row);
+                Object value = values.get(p.get("SubmitKey"));
+                if (enabled(p) && !"passwordbox".equals(p.get("Control")) && group.equals(p.get("SubmitGroup")) &&
+                        operation.equals(text(p.get("Operation"))) && value instanceof String) {
+                    p.put("_DraftBaseline", text(p.get("Text")));
+                    p.put("Text", value);
+                    row[5] = p.entrySet().stream().map(e -> member(e.getKey(), e.getValue())).toArray();
+                }
+            }
+        }
     }
 
     /**
@@ -686,12 +1205,16 @@ public class Gui {
             java.net.HttpURLConnection c =
                 (java.net.HttpURLConnection) new java.net.URL(base + "/navigate").openConnection();
             c.setRequestMethod("POST");
+            // A frame request can carry a command. Never replay it on a redirect.
+            c.setInstanceFollowRedirects(false);
             c.setConnectTimeout(3000);
             c.setReadTimeout(120000);
             c.setDoOutput(true);
             c.setRequestProperty("content-type", "application/json");
             if (caller != null && !caller.isEmpty()) c.setRequestProperty("x-arest-caller", caller);
-            c.getOutputStream().write(body.getBytes("UTF-8"));
+            byte[] bytes = body.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            c.setFixedLengthStreamingMode(bytes.length);
+            try (java.io.OutputStream stream = c.getOutputStream()) { stream.write(bytes); }
             int status = c.getResponseCode();
             return new Answer(status, read(status < 400 ? c.getInputStream() : c.getErrorStream()));
         }
@@ -837,7 +1360,7 @@ public class Gui {
     /** One platform: what it registered and the last frame lambda answered, panes it left out kept. */
     static final class Platform {
         final String[] panes;
-        final int width;
+        int width;
         final List<String> registered;
         String app = appOf();
         String caller = callerOf();
@@ -845,6 +1368,7 @@ public class Gui {
         Object stacks;
         final LinkedHashMap<String, Object[]> placed = new LinkedHashMap<String, Object[]>();
         Object[] alert;
+        boolean editsCleared;
         List<String> unpaired = new ArrayList<String>();
         int status;
 
@@ -858,49 +1382,265 @@ public class Gui {
         Frame go(Object address, String from) throws java.io.IOException {
             if (transport == null) transport = transportOf();
             Frame f = navigate(transport, stacks, address, widths(panes, width), registered, from, app, caller);
+            if (f.unpaired.isEmpty()) restoreFields(f, address);
+            accept(f);
+            return f;
+        }
+
+        void accept(Frame f) {
             unpaired = f.unpaired;
             status = f.status;
-            if (!f.unpaired.isEmpty()) return f;     // a refusal to draw: nothing moves
+            if (!f.unpaired.isEmpty()) return;     // a refusal to draw: nothing moves
             stacks = f.stacks;
             placed.putAll(f.panes);                  // a pane the answer leaves out keeps what it showed
             alert = f.alert;
-            return f;
+        }
+
+        // A live Flow read supplies the complete authorized projection.
+        // A pane omitted from that answer must disappear with its commands.
+        void acceptLive(Frame f) {
+            if (f.alert == null) f.alert = alert;
+            placed.clear();
+            accept(f);
+        }
+    }
+
+    /** Subscribe once per visible Path. The only effect of a server event
+     * is to re-read the currently displayed resource, never the last command. */
+    static final class LiveFrames implements AutoCloseable {
+        final java.util.Set<java.net.HttpURLConnection> streams = java.util.concurrent.ConcurrentHashMap.newKeySet();
+        final java.util.function.Consumer<Frame> present;
+        final javax.swing.Timer timer;
+        volatile boolean closed;
+        boolean busy, pending;
+        String request;
+
+        LiveFrames(Platform p, java.util.function.Consumer<Frame> present) {
+            this.present = present;
+            this.timer = new javax.swing.Timer(40, e -> refresh(p));
+            timer.setRepeats(false);
+            if (!(p.transport instanceof RemoteTransport) || !p.unpaired.isEmpty()) return;
+            java.util.Set<String> urls = new java.util.LinkedHashSet<>();
+            for (Map.Entry<String, Object[]> pane : p.placed.entrySet()) {
+                if (pane.getValue().length == 0 || !(pane.getValue()[0] instanceof Object[])) return;
+                Object[] header = (Object[]) pane.getValue()[0];
+                Map<String, Object> h = props(header);
+                if (!"listview".equals(kindOf(header)) || !"Flow".equals(h.get("Layout")) || !(h.get("Path") instanceof Object[])) return;
+                Object[] path = (Object[]) h.get("Path");
+                StringBuilder url = new StringBuilder(((RemoteTransport) p.transport).base + "/events");
+                for (Object part : path) {
+                    if (!(part instanceof String) || "".equals(part) || ".".equals(part) || "..".equals(part)) return;
+                    url.append('/').append(java.net.URLEncoder.encode((String) part, java.nio.charset.StandardCharsets.UTF_8).replace("+", "%20"));
+                }
+                urls.add(url.toString());
+                // Last pane is current. Snapshot this request before the next navigation.
+                request = requestBody(p.stacks, path, widths(p.panes, p.width), p.registered, pane.getKey(), p.app);
+            }
+            for (String url : urls) background(() -> watch(url));
+        }
+
+        static void background(Runnable task) {
+            Thread thread = new Thread(task, "arest-live");
+            thread.setDaemon(true);
+            thread.start();
+        }
+
+        void watch(String url) {
+            while (!closed) {
+                java.net.HttpURLConnection c = null;
+                try {
+                    c = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
+                    streams.add(c);
+                    if (closed) return;
+                    c.setRequestProperty("Accept", "text/event-stream");
+                    c.setInstanceFollowRedirects(false);
+                    c.setConnectTimeout(3000);
+                    c.setReadTimeout(15000); // includes heartbeats
+                    int status = c.getResponseCode();
+                    if (status == 429 || status >= 500) throw new java.io.IOException("Event stream unavailable");
+                    if (status != 200 || !"text/event-stream".equalsIgnoreCase(String.valueOf(c.getContentType()).split(";")[0].trim()))
+                        return; // still works against hosts without event support
+                    try (java.io.BufferedReader in = new java.io.BufferedReader(new java.io.InputStreamReader(
+                            c.getInputStream(), java.nio.charset.StandardCharsets.UTF_8))) {
+                        String line;
+                        while (!closed && (line = in.readLine()) != null) {
+                            if ("event: ready".equals(line) || "event: invalidate".equals(line))
+                                SwingUtilities.invokeLater(() -> {
+                                    if (!closed && !timer.isRunning()) {
+                                        timer.setInitialDelay(40);
+                                        timer.start();
+                                    }
+                                });
+                        }
+                    }
+                } catch (java.io.IOException ex) { /* re-read on reconnect */ }
+                finally { if (c != null) { streams.remove(c); c.disconnect(); } }
+                try { Thread.sleep(2000); } catch (InterruptedException ex) { return; }
+            }
+        }
+
+        void refresh(Platform p) {
+            if (closed) return;
+            if (busy) { pending = true; return; }
+            busy = true;
+            pending = false;
+            background(() -> {
+                Frame fresh = null;
+                try { fresh = frameOf(p.transport.navigate(request, p.caller)); }
+                catch (java.io.IOException ex) { /* retry the read, never a write */ }
+                finally {
+                    Frame result = fresh;
+                    SwingUtilities.invokeLater(() -> {
+                        busy = false;
+                        if (closed) return; // a later navigation owns the screen
+                        if (result != null) present.accept(result);
+                        if (pending || result == null) {
+                            timer.setInitialDelay(pending ? 40 : 2000);
+                            timer.restart();
+                        }
+                    });
+                }
+            });
+        }
+
+        public void close() {
+            closed = true;
+            timer.stop();
+            // Disconnect can block waiting for the next heartbeat.
+            if (!streams.isEmpty()) background(() -> streams.forEach(java.net.HttpURLConnection::disconnect));
         }
     }
 
     // ---- THE WINDOW --------------------------------------------------------
 
+    // Editing must pause too. In Swing, disabling a panel alone leaves its
+    // children interactive. Only resume controls which were enabled to begin with.
+    static void hold(Component c, List<Component> held) {
+        if (c instanceof JButton || c instanceof JTextComponent || c instanceof JComboBox ||
+                c instanceof JSlider || c instanceof JCheckBox) {
+            if (c.isEnabled()) {
+                held.add(c);
+                c.setEnabled(false);
+            }
+        } else if (c instanceof Container) {
+            for (Component child : ((Container) c).getComponents()) hold(child, held);
+        }
+    }
+
     public static void main(String[] args) {
+        SwingUtilities.invokeLater(Gui::open);
+    }
+
+    // A submission starts with a nested server-supplied link. A plain
+    // resource path may itself begin with the word "submit".
+    static String pendingTitle(Object address) {
+        if (!(address instanceof Object[])) return null;
+        Object[] sent = (Object[]) address;
+        if (sent.length == 0 || !(sent[0] instanceof Object[])) return null;
+        Object[] link = (Object[]) sent[0];
+        if (link.length != 4 || !"submit".equals(link[0])) return null;
+        if (link[1] instanceof String) return "Applying transition…";
+        if ("create".equals(link[2])) return "Creating record…";
+        if ("delete".equals(link[2])) return "Deleting record…";
+        return "Saving changes…";
+    }
+
+    static void open() {
         try { UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName()); } catch (Exception e) { /* the cross-platform one */ }
         final Platform platform = new Platform(1100, registeredNames());
         final JFrame frame = new JFrame("AREST");
-        frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+        frame.setDefaultCloseOperation(JFrame.DO_NOTHING_ON_CLOSE);
         final JPanel alertHolder = new JPanel(new BorderLayout());
         final JPanel panes = new JPanel();
         panes.setLayout(new BoxLayout(panes, BoxLayout.X_AXIS));
         frame.getContentPane().add(alertHolder, BorderLayout.NORTH);
         frame.getContentPane().add(panes, BorderLayout.CENTER);
+        frame.setMinimumSize(new Dimension(670, 360));
         frame.setSize(platform.width, 760);
-        NAVIGATOR = (address, from) -> new Thread(() -> {
-            try {
-                platform.go(address, from);
-                SwingUtilities.invokeLater(() -> redraw(platform, alertHolder, panes, frame));
-            } catch (Exception e) {
-                SwingUtilities.invokeLater(() -> {
-                    alertHolder.removeAll();
-                    alertHolder.add(alert(new Object[] { "alert", new Object[] {
-                        new Object[] { "Title", "error" }, new Object[] { "Message", String.valueOf(e.getMessage()) } } }, null));
-                    frame.revalidate();
-                });
+        // Only one request may consume the displayed controls before the
+        // returned frame replaces them, even when a button is double clicked.
+        final java.util.concurrent.atomic.AtomicBoolean pending = new java.util.concurrent.atomic.AtomicBoolean();
+        final LiveFrames[] live = new LiveFrames[1];
+        frame.addWindowListener(new java.awt.event.WindowAdapter() {
+            @Override public void windowClosing(java.awt.event.WindowEvent e) {
+                if (!canLeave(panes.getComponents(), null, null)) return;
+                if (live[0] != null) live[0].close();
+                frame.dispose();
             }
-        }).start();
+        });
+        NAVIGATOR = (address, from) -> {
+            if (!pending.compareAndSet(false, true)) return;
+            if (!canLeave(panes.getComponents(), address, from)) { pending.set(false); return; }
+            if (live[0] != null) live[0].close();
+            frame.setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
+            List<Component> held = new ArrayList<>();
+            hold(panes, held);
+            String title = pendingTitle(address);
+            if (title != null) {
+                platform.alert = null;
+                alertHolder.removeAll();
+                alertHolder.add(alert(new Object[] { "alert", new Object[] { member("Title", title) } }, null));
+                alertHolder.revalidate();
+                alertHolder.repaint();
+            }
+            platform.width = frame.getContentPane().getWidth();
+            new Thread(() -> {
+                try {
+                    platform.go(address, from);
+                    SwingUtilities.invokeLater(() -> redraw(platform, alertHolder, panes, frame, false));
+                } catch (Exception e) {
+                    SwingUtilities.invokeLater(() -> {
+                        alertHolder.removeAll();
+                        alertHolder.add(alert(new Object[] { "alert", new Object[] {
+                            new Object[] { "Title", "error" }, new Object[] { "Message", String.valueOf(e.getMessage()) } } }, null));
+                        frame.revalidate();
+                    });
+                } finally {
+                    SwingUtilities.invokeLater(() -> {
+                        for (Component control : held) control.setEnabled(true);
+                        frame.setCursor(Cursor.getDefaultCursor());
+                        pending.set(false);
+                        if (!frame.isDisplayable()) return;
+                        live[0] = new LiveFrames(platform, fresh -> {
+                            platform.acceptLive(fresh);
+                            redraw(platform, alertHolder, panes, frame, true);
+                        });
+                    });
+                }
+            }).start();
+        };
         frame.setVisible(true);
         NAVIGATOR.go(new Object[0], null);           // MonoCross's NavigateOnLoad: the root
     }
 
-    static void redraw(Platform platform, JPanel alertHolder, JPanel panes, JFrame frame) {
+    static void redraw(Platform platform, JPanel alertHolder, JPanel panes, JFrame frame, boolean live) {
+        Map<String, Integer> offsets = new LinkedHashMap<>();
+        for (Component child : panes.getComponents()) {
+            ViewPanel v = (ViewPanel) child;
+            offsets.put(v.page, v.scroll.getVerticalScrollBar().getValue());
+        }
+        updateViews(platform, alertHolder, panes, live);
+        frame.validate();
+        for (Component child : panes.getComponents()) {
+            ViewPanel v = (ViewPanel) child;
+            v.scroll.getVerticalScrollBar().setValue(offsets.getOrDefault(v.page, 0));
+            if (!live) v.revealCurrent();
+        }
+        frame.repaint();
+    }
+
+    static void updateViews(Platform platform, JPanel alertHolder, JPanel panes, boolean live) {
+        Map<String, ViewPanel> priorViews = new LinkedHashMap<>();
+        if (live) {
+            for (Component child : panes.getComponents()) {
+                ViewPanel prior = (ViewPanel) child;
+                priorViews.put(prior.source.name, prior);
+            }
+        } else {
+            panes.removeAll();
+            platform.editsCleared = false;
+        }
         alertHolder.removeAll();
-        panes.removeAll();
         if (!platform.unpaired.isEmpty()) {
             // THE GATE IS LAMBDA'S: a frame naming an unpaired kind is a refusal to draw, by name
             JLabel refusal = new JLabel("refusing to draw: lambda declares control kinds this container does not pair: "
@@ -912,16 +1652,34 @@ public class Gui {
             if (platform.alert != null) alertHolder.add(draw(platform.alert, null));
             int i = 0;
             for (Map.Entry<String, Object[]> e : platform.placed.entrySet()) {
-                JScrollPane s = new JScrollPane(screen(e.getValue(), new Pane(e.getKey())));
-                s.getVerticalScrollBar().setUnitIncrement(16);
+                ViewPanel prior = priorViews.remove(e.getKey());
+                boolean unchanged = prior != null && java.util.Objects.deepEquals(prior.rows, e.getValue());
+                ViewPanel s = unchanged ? prior : (ViewPanel) screen(e.getValue(), new Pane(e.getKey()));
                 int w = paneWidth(platform.panes, platform.width, i++);
+                boolean fill = i == platform.placed.size();
+                s.setMinimumSize(new Dimension(fill ? 0 : w, 0));
                 s.setPreferredSize(new Dimension(w, 0));
-                s.setMaximumSize(new Dimension(w, Integer.MAX_VALUE));
-                panes.add(s);
+                s.setMaximumSize(new Dimension(fill ? Integer.MAX_VALUE : w, Integer.MAX_VALUE));
+                if (unchanged) {
+                    if (panes.getComponent(i - 1) != prior) panes.setComponentZOrder(prior, i - 1);
+                } else {
+                    panes.add(s, i - 1);
+                    if (prior != null) {
+                        platform.editsCleared |= s.restoreDrafts(prior);
+                        panes.remove(prior);
+                    }
+                }
             }
         }
-        frame.revalidate();
-        frame.repaint();
+        for (ViewPanel removed : priorViews.values()) {
+            platform.editsCleared |= removed.source.hasEdits();
+            panes.remove(removed);
+        }
+        if (platform.editsCleared)
+            alertHolder.add(alert(new Object[] { "alert", new Object[] {
+                member("Title", "Unsaved changes"),
+                member("Message", "The form changed. Some unsaved edits were cleared. Review the current values before submitting.")
+            } }, null), BorderLayout.SOUTH);
     }
 
     // ---- OFFSCREEN: a frame painted without a window -----------------------
@@ -961,6 +1719,7 @@ public class Gui {
             int w = paneWidth(platform.panes, platform.width, i);
             v.setSize(w, height);
             layout(v);
+            ((ViewPanel) v).revealCurrent();
             Graphics2D pg = (Graphics2D) g.create(x, alertH, w, height);
             v.printAll(pg);
             pg.dispose();

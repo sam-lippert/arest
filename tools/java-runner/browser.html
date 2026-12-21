@@ -1,0 +1,828 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="arest-base" content="/">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AREST</title>
+<style>
+:root {
+  --ink: #172c33; --muted: #586d75; --line: #dce5e6; --paper: #f5f8f8;
+  --accent: #006b64; --tint: #e2f3ef; --rail: clamp(260px, 22vw, 326px);
+  --gutter: clamp(20px, 4vw, 68px);
+  font: 15px/1.5 "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+  color: var(--ink); background: white; font-variant-numeric: tabular-nums;
+}
+* { box-sizing: border-box }
+body, h1, h2, p, dl, dd, pre { margin: 0 }
+body { display: grid; grid-template-columns: var(--rail) minmax(0, 1fr) }
+body, #rail { min-height: 100vh; min-height: 100dvh }
+a { color: inherit; text-decoration: none }
+button, input, select, textarea { color: inherit; font: inherit }
+button, .button { cursor: pointer; background: white; border: 1px solid var(--line); border-radius: 8px; padding: 7px 11px }
+button, .button, summary, .brand, .rail-link, .crumbs, .tools, .search, .endpoint, .card, .entry, .group, footer {
+  display: flex; align-items: center; gap: 9px;
+}
+button, .button, summary, .group { font-size: 14px; font-weight: 600 }
+button:hover, .button:hover, a.rail-link:hover, a.entry:hover, summary:hover { background: var(--paper); color: var(--accent) }
+button:disabled, input:disabled { cursor: default; opacity: .65 }
+button[aria-pressed="true"], .rail-link[aria-current] { background: var(--tint); color: var(--accent); border-color: transparent }
+:focus-visible { outline: 3px solid #0b9488; outline-offset: 2px }
+[hidden], #menu, #dismiss, .icons { display: none }
+.skip { position: fixed; top: -100px; left: 16px; background: white; padding: 10px 18px; z-index: 2 }
+.skip:focus { top: 10px }
+svg { display: block; height: 18px; width: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round }
+code, pre, kbd { font: 13px/1.55 ui-monospace, "Cascadia Mono", Consolas, monospace }
+#rail {
+  background: var(--paper); border-right: 1px solid var(--line); position: sticky; inset-block-start: 0;
+  display: flex; flex-direction: column; height: 100vh; height: 100dvh; padding: 0 16px;
+}
+.brand { gap: 12px; padding: 0 8px; height: 72px; flex: none; font-size: 19px; font-weight: 720; letter-spacing: .09em }
+.brand svg { width: 33px; height: 33px; stroke: none; fill: var(--accent) }
+.search { padding: 8px 11px; background: white; border: 1px solid #cfdbde; border-radius: 9px; color: var(--muted) }
+.search:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--tint) }
+.search input { background: transparent; border: none; padding: 0; min-width: 0; flex: 1; outline: none; font-size: 14px; color: var(--ink) }
+.search input::placeholder { color: #617780 }
+kbd { padding: 0 6px; border: 1px solid var(--line); border-radius: 4px; background: var(--paper) }
+.rail-link { border-radius: 7px; padding: 8px 11px; color: #385059; font-size: 14px; gap: 11px }
+.rail-link svg, .crumbs svg { color: #82969c }
+a.rail-link:hover { background: #e9efef }
+.rail-link[aria-current] { font-weight: 600 }
+.rail-link[aria-current] svg, .rail-link:hover svg { color: var(--accent) }
+.rail-link span, .crumbs a, .crumbs span { white-space: nowrap; text-overflow: ellipsis; overflow: hidden }
+.rail-link small, #total { margin-left: auto; color: var(--muted); font-size: 12px }
+#home { margin: 20px 0 15px; font-weight: 600 }
+.caption, .kind { color: var(--muted); font-size: 11px; font-weight: 650; letter-spacing: .12em; text-transform: uppercase }
+.caption { display: flex; margin: 0 11px 7px; align-items: center }
+#collections { overflow-y: auto; padding: 3px 5px; margin: 0 -5px; flex: 1; scrollbar-width: thin }
+#collections p { font-size: 14px; margin: 8px 11px }
+footer { padding: 18px 10px; border-top: 1px solid var(--line); font-size: 13px; color: var(--muted) }
+footer svg { width: 15px; height: 15px }
+#host { min-width: 0; overflow: hidden; text-overflow: ellipsis }
+#live { margin-left: auto; white-space: nowrap; display: flex; align-items: center; gap: 6px }
+#live::before { content: ""; width: 7px; height: 7px; background: #869499; border-radius: 100% }
+#live[data-state="live"]::before { background: #087b67 }
+header { display: flex; align-items: center; justify-content: space-between; gap: 15px; min-height: 72px; border-bottom: 1px solid var(--line); padding: 0 var(--gutter) }
+.crumbs { flex: 1; min-width: 0; font-size: 14px }
+.crumbs a { color: var(--muted); min-width: 28px; flex-shrink: 2 }
+.crumbs a:hover { text-decoration: underline; color: var(--accent) }
+.crumbs span { font-weight: 600 }
+.crumbs svg { width: 14px }
+.tools { gap: 8px }
+.tools button, #menu { height: 36px }
+#refresh, #menu { padding: 8px }
+[aria-busy="true"] #refresh svg { animation: spin 1.2s linear infinite }
+@keyframes spin { to { transform: rotate(360deg) } }
+@media (prefers-reduced-motion: reduce) { [aria-busy="true"] #refresh svg { animation: none } }
+main { max-width: 1460px; margin: auto; padding: clamp(26px, 4vw, 54px) var(--gutter) 72px; overflow-wrap: anywhere }
+main:focus { outline: none }
+.kind { color: var(--accent); margin-bottom: 6px }
+.item-title { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px }
+.state { font-size: 14px; font-weight: 600; color: var(--accent); background: var(--tint); padding: 5px 11px; border-radius: 7px }
+h1 { font-size: clamp(27px, 3vw, 38px); line-height: 1.2; font-weight: 620; letter-spacing: -.035em; text-wrap: pretty }
+.endpoint { margin-top: 12px; color: var(--muted); align-items: baseline }
+.endpoint b { color: var(--accent); font: 600 12px ui-monospace, Consolas, monospace }
+.endpoint code, .card code { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.group { margin: 33px 0 14px; gap: 10px; flex-wrap: wrap }
+h2 { font-size: 18px; font-weight: 620; letter-spacing: -.015em }
+.count { font-size: 13px; border-radius: 6px; padding: 1px 7px; background: #edf2f3; color: var(--muted) }
+.group .search { width: min(100%, 250px); margin-left: auto; font-weight: 400 }
+.directory { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 270px), 1fr)); gap: 12px }
+.card, .panel, pre, details { border: 1px solid var(--line); border-radius: 12px }
+.card { gap: 14px; padding: 18px 16px; min-height: 85px }
+a.card:hover { border-color: #91c6bf; background: #f8fcfb; box-shadow: 0 2px 6px #163a3810 }
+.card > div { min-width: 0 }
+.card strong { display: block; font-weight: 600; line-height: 1.35 }
+.card code { display: block; color: var(--muted); margin-top: 4px; font-size: 12px }
+.card > svg:first-child { width: 37px; height: 37px; padding: 9px; color: var(--accent); background: var(--tint); border-radius: 10px }
+.card > svg:last-child, .entry svg { margin-left: auto; color: #6e888e; width: 16px }
+.card:hover > svg, .entry:hover svg { color: var(--accent) }
+.entry { padding: 13px 18px; font-weight: 500 }
+.pick { display: flex; align-items: center; gap: 6px; padding: 0 14px }
+.pick + .pick { border-top: 1px solid var(--line) }
+.pick input { width: 18px; height: 18px; accent-color: var(--accent); cursor: pointer }
+.pick:has(:checked) { background: var(--tint) }
+.pick:has(:checked):first-child { border-radius: 11px 11px 0 0 }
+.pick:has(:checked):last-child { border-radius: 0 0 11px 11px }
+.pick .entry { flex: 1; padding-inline: 8px }
+.bulk { margin: 12px 0; padding: 13px 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--paper) }
+.bulk .tools { flex-wrap: wrap }
+.bulk .tools strong { margin-right: auto; font-size: 14px }
+.bulk .danger { background: #a0382c; color: white }
+.bulk p { color: var(--muted); margin: 8px 0; font-size: 14px }
+.bulk .record { padding: 7px 0; font-size: 14px }
+.entry + .entry, .record + .record, .statement + .statement, .transition + .transition { border-top: 1px solid var(--line) }
+.entry:first-child { border-radius: 11px 11px 0 0 }
+.entry:last-child { border-radius: 0 0 11px 11px }
+.pager { display: flex; align-items: center; justify-content: end; flex-wrap: wrap; gap: 10px; margin-top: 16px; color: var(--muted); font-size: 14px }
+.pager[hidden] { display: none }
+.pager select, .group select { padding: 8px; border: 1px solid var(--line); background: white; border-radius: 7px; font-size: 14px }
+.pager select { margin-right: auto }
+.record { display: grid; grid-template-columns: minmax(120px, 35%) minmax(0, 1fr); gap: 18px; padding: 15px 18px }
+dt { font-size: 14px; color: var(--muted); font-weight: 550 }
+.statement, .transition { padding: 15px 18px }
+.statement { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; line-height: 1.75 }
+.statement strong { color: var(--accent); font-weight: 600; white-space: pre-wrap }
+.statement select { padding: 5px 8px; border: 1px solid var(--line); background: var(--paper); border-radius: 7px; font-size: 13px; cursor: pointer }
+.transition { display: flex; gap: 16px; align-items: center; flex-wrap: wrap }
+.transition > div { flex: 2 1 220px; min-width: 0 }
+.transition strong { font-weight: 600 }
+.transition .to { padding: 2px 7px; border-radius: 6px; color: var(--accent); background: var(--tint); font-size: 14px }
+.trigger { margin-top: 5px; font-size: 13px; color: var(--muted) }
+.transition label { display: grid; flex: 1 1 165px; min-width: 0; gap: 4px; color: var(--muted); font-size: 13px; font-weight: 600 }
+.transition :is(input, select, textarea) { width: 100%; min-width: 0; border: 1px solid #a9babc; border-radius: 8px; padding: 8px 11px; color: var(--ink); font-size: 16px; font-weight: 400; background: white; accent-color: var(--accent) }
+.transition textarea { min-height: 90px; resize: vertical }
+.transition input[type=checkbox] { width: 22px; height: 22px; margin: 6px 0 }
+.transition label:has([role=switch]) { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; cursor: pointer }
+.transition :user-invalid { border-color: #9d3428 }
+.rule { margin: 0 18px 16px; border: none; background: var(--paper); color: var(--muted) }
+.rule p { padding: 0 17px 14px }
+.transition button { justify-content: center; max-width: 100%; padding: 10px 15px; color: white; background: var(--accent); border-color: transparent }
+.transition button:hover:enabled { background: #004e49 }
+.transition label ~ button { align-self: end }
+.transition .danger { color: #9d3428; background: white; border: 1px solid #d6b0ac }
+.transition .danger:hover:enabled { background: #fff1ee }
+.transition .review { flex: 1 1 100%; background: #fff3e6; color: #803d12; padding: 12px; border-radius: 8px }
+.review button { display: inline-flex; margin: 8px 8px 0 0; padding: 6px 12px }
+.review button:last-child { background: white; color: inherit; border-color: #e7caaf }
+.transition .initial { font-weight: 400; color: #803d12 }
+.commands { display: grid; gap: 10px; margin-top: 24px }
+.commands:has(details:not([open]) + form) { grid-template-columns: minmax(0, 1fr) auto }
+.commands details { margin: 0 }
+.commands summary { color: var(--accent) }
+.commands details[open] summary { border-bottom: 1px solid var(--line); border-radius: 10px 10px 0 0 }
+.commands .transition label { flex-basis: 250px }
+.commands .transition:has(button:only-child) { padding: 0; justify-content: end }
+.commands .transition .review button { font-size: 14px }
+.feedback { margin-top: 24px; padding: 14px 18px; background: var(--tint); color: #00524d; border-radius: 10px; scroll-margin-block: 90px }
+.feedback.problem { background: #fff3e6; color: #803d12 }
+.feedback p { font-weight: 600 }
+.feedback button { margin-top: 10px }
+details { margin-top: 26px }
+summary { padding: 13px 17px; cursor: pointer; border-radius: 11px; list-style: none }
+summary::-webkit-details-marker { display: none }
+summary svg { margin-left: auto }
+details[open] summary svg { transform: rotate(90deg) }
+ol { margin: 0 18px 16px; padding-left: 28px; columns: 260px; column-gap: 44px; font-size: 14px }
+li { break-inside: avoid; padding: 4px }
+li::marker { color: var(--muted) }
+pre { margin-top: 28px; background: var(--paper); padding: 20px; white-space: pre-wrap; color: #29464e }
+.notice { color: var(--muted); padding: 24px 0 }
+.notice + button { margin-top: 4px }
+@media (max-width: 800px) {
+  body { display: block }
+  #rail { display: none; position: fixed; inset: 0; z-index: 1; width: min(90vw, 330px); box-shadow: 0 0 0 100vw #142d384d }
+  body.open { overflow: hidden }
+  body.open #rail { display: flex }
+  #menu { display: flex }
+  #dismiss { display: flex; position: absolute; top: 18px; right: 16px; padding: 8px }
+  header { min-height: 62px; gap: 10px }
+  .crumbs { overflow-x: auto; scrollbar-width: thin }
+  .crumbs a, .crumbs span { flex: none; max-width: 50vw }
+  .crumbs span { flex: 1 0 40px }
+  .search input { font-size: 16px }
+  kbd { display: none }
+}
+@media (max-width: 520px) {
+  .group .search { width: 100%; margin-top: 4px }
+  .record { grid-template-columns: minmax(0, 1fr); gap: 4px }
+  .statement { flex-direction: column; gap: 7px }
+  .transition { gap: 12px }
+  form.transition > * { flex-basis: 100% }
+  .tools button { padding: 8px }
+  #json svg { display: none }
+}
+</style>
+</head>
+<body>
+<svg aria-hidden="true" class="icons" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></symbol>
+  <symbol id="table" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M3 9h18M3 14.5h18M10 9v11"/></symbol>
+  <symbol id="next" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+  <symbol id="find" viewBox="0 0 24 24"><circle cx="10" cy="10" r="6.8"/><path d="m15 15 6 6"/></symbol>
+  <symbol id="reload" viewBox="0 0 24 24"><path d="M20 10a8 8 0 1 0-1 6M20 4v6h-6"/></symbol>
+</svg>
+<a class="skip" href="#content">Skip to resource</a>
+<aside id="rail" aria-label="Collection browser">
+  <a class="brand" id="brand">
+    <svg viewBox="0 0 36 36" aria-hidden="true">
+      <path d="M2 31 15 5q3-5 6 0l3 6-4 8-2-5-8 17Z"/>
+      <path fill="#29a699" d="m15 31 4-8h9l-5-10 4-8 8 17q2 4-2 9Z"/>
+    </svg>AREST
+  </a>
+  <button id="dismiss" aria-label="Close collections">
+    <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></svg>
+  </button>
+  <label class="search">
+    <svg aria-hidden="true"><use href="#find"/></svg>
+    <input id="filter" type="search" autocomplete="off" placeholder="Search collections" aria-label="Search collections" aria-keyshortcuts="/">
+    <kbd>/</kbd>
+  </label>
+  <a class="rail-link" id="home"><svg aria-hidden="true"><use href="#grid"/></svg>All collections</a>
+  <div class="caption" role="status">Collections <span id="total"></span></div>
+  <nav id="collections" aria-label="Collections"></nav>
+  <footer><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M12 17v4M8 21h8"/></svg><span id="host"></span><span id="live" role="status"></span></footer>
+</aside>
+<div id="detail">
+  <header>
+    <button id="menu" aria-label="Show collections" aria-controls="rail" aria-expanded="false">
+      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
+    </button>
+    <nav class="crumbs" id="crumbs" aria-label="Breadcrumb"></nav>
+    <div class="tools">
+      <button id="refresh" title="Refresh" aria-label="Refresh resource"><svg aria-hidden="true"><use href="#reload"/></svg></button>
+      <button id="json" aria-pressed="false" title="Toggle JSON view">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 3H7Q5 3 5 6v3q0 3-3 3 3 0 3 3v3q0 3 2 3h2M15 3h2q2 0 2 3v3q0 3 3 3-3 0-3 3v3q0 3-2 3h-2"/></svg>JSON
+      </button>
+    </div>
+  </header>
+  <main id="content" tabindex="-1">
+    <p class="notice">Loading resources…</p>
+    <noscript>Enable JavaScript to browse these resources.</noscript>
+  </main>
+</div>
+<script type="module">
+/* AREST_RESOURCE_CLIENT */
+const byId = id => document.getElementById(id);
+const rail = byId("rail"), content = byId("content"), detail = byId("detail"), filter = byId("filter");
+const base = new URL(document.querySelector('meta[name="arest-base"]').content, location.origin);
+const mobile = matchMedia("(max-width: 800px)");
+const counts = new Map();
+const client = createResourceClient({ base: base.pathname });
+const { address } = client;
+let resource, root, feedback, directoryRequest, raw = false;
+let view = {};
+byId("host").textContent = base.host;
+
+function el(tag, cls, ...children) {
+  const node = document.createElement(tag);
+  if (cls) node.className = cls;
+  node.append(...children);
+  return node;
+}
+function icon(name) {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  const use = document.createElementNS(svg.namespaceURI, "use");
+  svg.setAttribute("aria-hidden", "true");
+  use.setAttribute("href", "#" + name);
+  svg.append(use);
+  return svg;
+}
+function link(path, cls, ...children) {
+  const url = address(path);
+  const node = el(url ? "a" : "span", cls, ...children);
+  if (url) node.href = url;
+  return node;
+}
+function search(rows, query) {
+  const term = query.trim().toLocaleLowerCase();
+  return rows.filter(([name]) => String(name).toLocaleLowerCase().includes(term));
+}
+// Give the browser word boundaries without changing an identifier or its copied text.
+function identifier(name) {
+  const text = document.createDocumentFragment();
+  const words = String(name).split(/(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])/);
+  words.forEach((word, i) => {
+    if (i) text.append(el("wbr"));
+    text.append(word);
+  });
+  return text;
+}
+function route(path) {
+  const code = el("code", "", path);
+  code.title = path;
+  return code;
+}
+const amount = n => el("span", "count", n.toLocaleString());
+const section = (title, n) => el("div", "group", el("h2", "", title), amount(n));
+const notice = message => el("p", "notice", message);
+const collections = () => search(root?.links || [], filter.value);
+
+function sidebar() {
+  const rows = collections();
+  const home = byId("home");
+  if (resource?.kind === "root") home.setAttribute("aria-current", "page");
+  else home.removeAttribute("aria-current");
+  byId("total").textContent = root ? rows.length.toLocaleString() : "";
+  const list = byId("collections");
+  list.replaceChildren(...rows.map(([name, path]) => {
+    const item = path.length ? link(path, "rail-link", icon("table"), el("span", "", name)) :
+      el("span", "rail-link", name);
+    item.title = name;
+    if (counts.has(path[0])) item.append(el("small", "", counts.get(path[0]).toLocaleString()));
+    if (path[0] === resource?.path[0]) item.setAttribute("aria-current", "location");
+    return item;
+  }));
+  if (!rows.length) list.append(notice(root ? "No matching collections." : "Loading collections…"));
+  if (!filter.value) list.querySelector("[aria-current]")?.scrollIntoView({block: "nearest"});
+}
+function breadcrumbs(path) {
+  const nav = byId("crumbs");
+  nav.replaceChildren();
+  ["Resources", ...path].forEach((name, i) => {
+    if (i) nav.append(icon("next"));
+    const crumb = i < path.length ? link(path.slice(0, i), "", name) : el("span", "", name);
+    if (i === path.length) crumb.setAttribute("aria-current", "page");
+    crumb.title = name;
+    nav.append(crumb);
+  });
+  nav.scrollLeft = nav.scrollWidth;
+}
+function directory() {
+  children(collections(), filter.value ? "Matching collections" : "Directory", "directory");
+}
+function selectionPanel() {
+  const { selected, deletion } = client.getSnapshot();
+  if (!selected.length && !deletion) return;
+  const { phase, rows, count } = deletion || {};
+  const caption = phase === "checking" ? "Checking available actions…" : phase === "deleting" ? "Deleting…" :
+    phase === "complete" ? "Deletion results" : selected.length + " selected";
+  const toolbar = el("div", "tools", el("strong", "", caption));
+  const box = el("section", "bulk", toolbar);
+  box.setAttribute("aria-label", "Selected entries");
+  box.setAttribute("aria-live", "polite");
+  const pending = phase === "checking" || phase === "deleting";
+  if (!pending && phase !== "complete") {
+    const review = el("button", "", "Review selection");
+    review.onclick = client.reviewDeletes;
+    review.dataset.focus = "review-selection";
+    toolbar.append(review);
+  }
+  if (!pending) {
+    const clear = el("button", "", phase === "complete" ? "Dismiss" : "Clear selection");
+    clear.onclick = client.clearSelection;
+    toolbar.append(clear);
+  }
+  if (phase === "expired") box.append(el("p", "", "The list changed. Review the selection again."));
+  if (rows?.length) {
+    const outcomes = rows.map(({ label, message }) =>
+      el("div", "record", el("dt", "", label), el("dd", "", message)));
+    box.append(el("dl", "", ...outcomes));
+  }
+  if (phase === "review" && count) {
+    const confirm = el("button", "danger", "Delete " + count + (count === 1 ? " entry" : " entries"));
+    confirm.onclick = () => client.deleteReviewed(message => window.confirm(message));
+    box.append(el("p", "", "Each deletion is separate. If one fails, earlier changes remain saved."), confirm);
+  }
+  content.append(box);
+}
+function children(rows, title, family = "links") {
+  const grid = family === "directory";
+  const multi = family === "links" && ["collection", "prefix"].includes(resource.kind);
+  const options = view.lists[family] ??= { query: "", page: 0, order: "", size: 25 };
+  const group = section(title, rows.length);
+  const input = el("input");
+  input.type = "search";
+  input.placeholder = "Filter values";
+  input.dataset.focus = family + "-filter";
+  input.value = options.query;
+  input.setAttribute("aria-label", "Filter " + title);
+  const order = el("select");
+  order.dataset.focus = family + "-order";
+  order.setAttribute("aria-label", "Sort " + title);
+  order.add(new Option("Server order", ""));
+  order.add(new Option("A to Z", "asc"));
+  order.add(new Option("Z to A", "desc"));
+  order.value = options.order;
+  if (!grid && rows.length) group.append(el("label", "search", icon("find"), input));
+  if (rows.length > 1) group.append(order);
+  const panel = el("div");
+  const previous = el("button", "", "Previous"), next = el("button", "", "Next");
+  const position = el("span");
+  position.setAttribute("role", "status");
+  const size = el("select");
+  size.setAttribute("aria-label", title + " per page");
+  for (const n of [25, 50, 100]) size.add(new Option(n + " per page", n));
+  size.value = String(options.size);
+  size.dataset.focus = family + "-size";
+  previous.dataset.focus = family + "-prev";
+  next.dataset.focus = family + "-next";
+  const pager = el("nav", "pager", size, previous, position, next);
+  pager.setAttribute("aria-label", title + " pages");
+  function update() {
+    const result = linkPage(rows, options);
+    options.page = result.page;
+    group.querySelector(".count").textContent = result.total.toLocaleString();
+    panel.replaceChildren();
+    panel.className = grid ? "directory" : result.total ? "panel" : "";
+    for (const [name, path] of result.rows) {
+      // A list grant can expose a value without offering a read address.
+      if (!path.length) panel.append(el("span", grid ? "card" : "entry", name));
+      else if (grid) {
+        const body = el("div", "", el("strong", "", identifier(name)), route(address(path) || path.join("/")));
+        panel.append(link(path, "card", icon("table"), body, icon("next")));
+      } else {
+        const row = link(path, "entry", el("span", "", name), icon("next"));
+        if (multi && address(path)) {
+          const check = el("input");
+          check.type = "checkbox";
+          check.disabled = client.getSnapshot().busy || !!feedback?.reload;
+          check.checked = client.getSnapshot().selected.includes(address(path));
+          check.dataset.focus = "select-" + address(path);
+          check.setAttribute("aria-label", "Select " + name);
+          check.onchange = () => client.selectEntry(path);
+          panel.append(el("div", "pick", check, row));
+        } else panel.append(row);
+      }
+    }
+    if (!result.total) panel.append(notice(grid ? "No matching collections." :
+      rows.length ? "No values match your search." : "No values here yet."));
+    pager.hidden = result.total <= 25;
+    previous.disabled = result.page === 0;
+    next.disabled = result.page + 1 === result.pages;
+    position.textContent = "Page " + (result.page + 1) + " of " + result.pages;
+  }
+  function move(step) {
+    options.page += step;
+    update();
+    group.scrollIntoView({ block: "start" });
+    panel.querySelector("a")?.focus({ preventScroll: true });
+  }
+  input.oninput = () => { options.query = input.value; options.page = 0; update(); };
+  order.onchange = () => { options.order = order.value; options.page = 0; update(); };
+  size.onchange = () => { options.size = Number(size.value); options.page = 0; update(); };
+  previous.onclick = () => move(-1);
+  next.onclick = () => move(1);
+  content.append(group);
+  if (multi) selectionPanel();
+  content.append(panel, pager);
+  update();
+}
+// The server places the values in each reading's own role order. Alternate
+// readings are another way to say this row and never add to the fact count.
+function statement(choices, row, index) {
+  const sentence = el("p");
+  const box = el("div", "statement", sentence);
+  function speak([, words]) {
+    sentence.replaceChildren();
+    words.forEach((word, i) => {
+      if (i) sentence.append(" ");
+      sentence.append(i % 2 ? el("strong", "", String(word)) : String(word));
+    });
+    if (!/[.!?]$/.test(sentence.textContent)) sentence.append(".");
+  }
+  if (!choices?.length) {
+    sentence.textContent = row.join(" · ");
+    return box;
+  }
+  speak(choices[0]);
+  if (choices.length > 1) {
+    sentence.setAttribute("aria-live", "polite");
+    const picker = el("select");
+    picker.setAttribute("aria-label", "Reading for fact " + index);
+    choices.forEach(([id], i) => picker.add(new Option(i ? "Alternate " + i : "Primary reading", id)));
+    const key = JSON.stringify([row, choices[0][0]]);
+    picker.dataset.focus = key;
+    const i = choices.findIndex(([id]) => id === view.readings.get(key));
+    if (i > 0) { picker.selectedIndex = i; speak(choices[i]); }
+    picker.onchange = () => {
+      const choice = choices[picker.selectedIndex];
+      view.readings.set(key, choice[0]);
+      speak(choice);
+    };
+    box.append(picker);
+  }
+  return box;
+}
+function showFacts(facts, readings, explanations) {
+  const panel = el("div", "panel");
+  let index = 0;
+  for (const [, rows] of facts) {
+    for (const row of rows) {
+      panel.append(statement(readings[index], row, index + 1));
+      index++;
+      const rules = explanations.filter(([n]) => Number(n) === index);
+      if (rules.length) {
+        const body = el("div", "", ...rules.map(([, rule]) => el("p", "", rule)));
+        const reason = expandable(JSON.stringify(["rule", row]), "Why this fact?", body);
+        reason.className = "rule";
+        panel.append(reason);
+      }
+    }
+  }
+  content.append(section("Facts", index), panel);
+}
+function busy(active) {
+  detail.setAttribute("aria-busy", String(active));
+  byId("refresh").disabled = active;
+  byId("json").disabled = active || !resource;
+  for (const control of content.querySelectorAll(".transition :is(input,textarea,select,button),.pick input,.bulk button"))
+    control.disabled = active || !!feedback?.reload || control.hasAttribute("data-pending-review");
+}
+function report() {
+  const { message, problem, details, reload } = feedback;
+  const box = el("div", problem ? "feedback problem" : "feedback", el("p", "", message));
+  box.tabIndex = -1;
+  box.setAttribute("role", problem ? "alert" : "status");
+  for (const issue of details) box.append(el("div", "", issue));
+  if (reload) {
+    const refresh = el("button", "", icon("reload"), "Refresh resource");
+    refresh.onclick = client.refresh;
+    box.append(refresh);
+  }
+  content.append(box);
+}
+function expandable(key, heading, body) {
+  const summary = el("summary", "", heading, icon("next"));
+  summary.dataset.focus = key;
+  const box = el("details", "", summary, body);
+  box.open = view.open.has(key);
+  const expanded = view.open;
+  box.ontoggle = () => box.open ? expanded.add(key) : expanded.delete(key);
+  return box;
+}
+function editor(offer, summary) {
+  const { title, key, fields, review } = offer;
+  const form = el("form", "transition");
+  form.setAttribute("aria-label", title);
+  if (summary) form.append(summary);
+  for (const binding of fields) {
+    const { role, label, required, value, initial, design } = binding;
+    const { tag, props, options } = fieldControl(binding);
+    const input = el(tag);
+    input.dataset.focus = JSON.stringify([key, role]);
+    for (const [v, text] of options || []) input.add(new Option(text, v));
+    for (const [name, setting] of Object.entries(props)) {
+      if (name === "style") Object.assign(input.style, setting);
+      else if (["checked", "required", "value"].includes(name)) input[name] = setting;
+      else input.setAttribute(name, String(setting));
+    }
+    const field = el("label", "", label + (required ? "" : " (optional)"), input);
+    if (review && value !== initial) field.append(el("span", "initial", design.Control === "passwordbox"
+      ? "The saved value changed." : "Current value · " + (initial || "Empty")));
+    form.append(field);
+    let slider;
+    if (design.Control === "slider") {
+      slider = el("input");
+      Object.assign(slider, { type: "range", min: props.min, max: props.max, step: "any", value });
+      slider.setAttribute("aria-label", label + " slider");
+      slider.oninput = () => { input.value = slider.value; input.oninput(); };
+      form.append(slider);
+    }
+    input.setCustomValidity(fieldIssue(binding));
+    input.onkeydown = event => fieldReturn(event, design);
+    input.oninput = () => {
+      const next = inputValue(input);
+      if (slider) slider.value = next;
+      input.setCustomValidity(fieldIssue(binding, next));
+      client.edit(key, role, next);
+    };
+  }
+  if (review) {
+    const warning = el("div", "review", el("p", "", "This resource changed while you were editing. Review your entries."));
+    warning.setAttribute("role", "alert");
+    for (const reset of [false, true]) {
+      const button = el("button", "", reset ? "Use current values" : "Keep my edits");
+      button.type = "button";
+      button.onclick = () => { client.review(key, reset); redraw(); };
+      warning.append(button);
+    }
+    form.append(warning);
+  }
+  const button = el("button", offer.source.operation === "delete" ? "danger" : "", el("span", "", title));
+  if (summary) button.append(icon("next"));
+  button.type = "submit";
+  button.dataset.focus = key + "-submit";
+  if (review) button.dataset.pendingReview = "";
+  form.append(button);
+  form.onsubmit = event => {
+    event.preventDefault();
+    if (button.disabled || !form.isConnected) return;
+    const request = client.submit(key, message => window.confirm(message));
+    if (!request) return;
+    button.textContent = "Submitting…";
+    request.then(() => {
+      const box = content.querySelector(".feedback");
+      box?.focus({preventScroll: true});
+      box?.scrollIntoView({block: "nearest"});
+    });
+  };
+  return form;
+}
+function commands(forms) {
+  const panel = el("div", "commands");
+  for (const offer of forms) {
+    const form = editor(offer);
+    panel.append(offer.fields.length ? expandable(offer.key, offer.heading, form) : form);
+  }
+  content.append(panel);
+}
+function transitions(actions, forms) {
+  const panel = el("div", "panel");
+  for (const row of actions) {
+    const action = Object.fromEntries(row);
+    const offer = forms.find(f => f.source.transition === action.transition);
+    const title = offer ? "Next status" : action.transition;
+    const dest = el("p", "", el("strong", "", title), " → ", el("span", "to", action.to));
+    const trigger = el("p", "trigger", "Trigger ", identifier(action["fact type"]), " · Role\u00a0", action.role);
+    const summary = el("div", "", dest, trigger);
+    if (offer) panel.append(editor(offer, summary));
+    else panel.append(el("div", "transition", summary, el("span", "count", "Read only")));
+  }
+  const title = !forms.length ? "Transition forecast" : forms.length === actions.length ? "Available transitions" : "Transitions";
+  content.append(section(title, actions.length), panel);
+}
+function render() {
+  content.replaceChildren();
+  if (!resource) {
+    breadcrumbs(client.getSnapshot().path);
+    if (feedback) report();
+    else content.append(notice("Loading resources…"));
+    return;
+  }
+  const {kind, path, links = [], columns = [], facts = [], readings = [], actions = [],
+    references = [], explanations = []} = resource;
+  const { forms } = client.getSnapshot();
+  const title = kind === "root" ? "Collections" : kind === "error" ? "Resource unavailable" : path.at(-1);
+  document.title = title + " · AREST";
+  breadcrumbs(path);
+  if (kind !== "root") content.append(el("p", "kind", kind));
+  const heading = el("div", "item-title", el("h1", "", identifier(title)));
+  if (resource.state) {
+    const state = el("span", "state", resource.state);
+    state.title = "Current status";
+    heading.append(state);
+  }
+  content.append(heading, el("div", "endpoint", el("b", "", "GET"), route(location.pathname)));
+  if (feedback) report();
+  if (raw) {
+    content.append(el("pre", "", JSON.stringify(resource, null, 2)));
+    return;
+  }
+  const edits = forms.filter(f => f.command);
+  if (kind === "error") {
+    const message = resource.status === 404 ? "This resource is no longer available." : "You don’t have access to this resource.";
+    content.append(notice(message), link([], "button", "All collections"));
+    return;
+  }
+  if (kind === "root") return directory();
+  if (kind === "prefix") {
+    const parts = path.slice(1).map((value, i) =>
+      el("div", "record", el("dt", "", identifier(columns[i] || "Role " + (i + 1))), el("dd", "", value)));
+    if (parts.length) content.append(section("Roles", parts.length), el("dl", "panel", ...parts));
+  }
+  if (edits.length) commands(edits);
+  if (kind === "collection" || kind === "prefix") {
+    children(links, columns[path.length - 1] || "Values");
+  }
+  if (facts.length) showFacts(facts, readings, explanations);
+  else if (kind === "item" && !links.length) content.append(notice("No facts for this item."));
+  if (actions.length) transitions(actions, forms.filter(f => !f.command));
+  else if (resource.state) content.append(notice("No transitions available."));
+  if (kind === "item" && links.length) children(links, "Related facts");
+  if (references.length) children(references, "Related entries", "references");
+  if (columns.length && (kind === "collection" || kind === "prefix")) {
+    content.append(expandable("columns", "Columns (" + columns.length + ")",
+      el("ol", "", ...columns.map(name => el("li", "", identifier(name))))));
+  }
+}
+function redraw() {
+  const { busy: active } = client.getSnapshot();
+  const focused = document.activeElement;
+  const key = focused?.dataset.focus;
+  const href = focused?.getAttribute("href");
+  const position = [focused?.selectionStart, focused?.selectionEnd];
+  render();
+  busy(active);
+  // Preserve the caret and scroll during a live refresh, including after
+  // an unrelated role has changed. Never move focus to a different form.
+  if (key || href) {
+    const item = [...content.querySelectorAll("[data-focus], a")].find(el =>
+      key ? el.dataset.focus === key : el.getAttribute("href") === href);
+    if (item && !focused.isConnected) {
+      item.focus({preventScroll: true});
+      if (position[0] != null && item.selectionStart != null) item.setSelectionRange(...position);
+    }
+  }
+}
+function newView(path) {
+  return { url: address(path), open: new Set(), readings: new Map(), lists: {} };
+}
+function loadDirectory() {
+  directoryRequest?.abort();
+  directoryRequest = new AbortController();
+  const { signal } = directoryRequest;
+  client.read([], signal).then(doc => {
+    if (!signal.aborted && doc.kind === "root") { root = doc; sidebar(); }
+  }).catch(() => {
+    if (!signal.aborted) byId("collections").replaceChildren(notice("Couldn’t load collections."));
+  });
+}
+const live = byId("live");
+const statuses = { live: "Live", connecting: "Connecting", reconnecting: "Reconnecting", off: "Manual refresh" };
+let previous = client.getSnapshot();
+client.subscribe(() => {
+  const next = client.getSnapshot();
+  const changed = resource !== next.resource;
+  if (live.dataset.state !== next.live) {
+    live.dataset.state = next.live;
+    live.textContent = statuses[next.live];
+  }
+  if (changed || feedback !== next.feedback || next.selected !== previous.selected || next.deletion !== previous.deletion) {
+    resource = next.resource;
+    feedback = next.feedback;
+    if (resource && view.url !== address(next.path)) {
+      // The server chooses the destination after a create, rename or delete.
+      view = newView(next.path);
+      history.replaceState(null, "", view.url);
+    }
+    if (resource?.kind === "root") {
+      directoryRequest?.abort();
+      root = resource;
+    }
+    if (resource?.kind === "error" || (!resource && feedback)) {
+      root = null;
+      counts.clear();
+    }
+    if (resource?.kind === "collection") counts.set(resource.path[0], resource.links.length);
+    else if (resource?.kind === "item") counts.delete(resource.path[0]);
+    if (resource && !root) loadDirectory();
+    if (changed && resource?.outcome === "committed") view.open.clear();
+    redraw();
+    if (changed) sidebar();
+  } else if (next.busy !== previous.busy) busy(next.busy);
+  previous = next;
+});
+async function load(focus = false) {
+  const suffix = location.pathname.slice(base.pathname.length);
+  let path;
+  try {
+    path = suffix ? suffix.split("/").map(decodeURIComponent) : [];
+    if (!address(path)) throw new Error("Invalid path.");
+  } catch {
+    client.close();
+    content.replaceChildren(notice("Invalid resource address."), link([], "button", "All collections"));
+    return;
+  }
+  view = newView(path);
+  const current = view;
+  await client.open(path);
+  if (focus && view === current) { content.focus({preventScroll: true}); window.scrollTo(0, 0); }
+}
+function drawer(open) {
+  document.body.classList.toggle("open", open);
+  byId("menu").setAttribute("aria-expanded", String(open));
+  detail.inert = open;
+  if (open) filter.focus();
+}
+byId("brand").href = byId("home").href = base.href;
+byId("menu").onclick = event => {
+  event.stopPropagation();
+  drawer(true);
+};
+byId("dismiss").onclick = () => { drawer(false); byId("menu").focus(); };
+mobile.onchange = () => drawer(false);
+filter.oninput = () => {
+  sidebar();
+  if (resource?.kind === "root") { delete view.lists.directory; render(); }
+};
+byId("refresh").onclick = client.refresh;
+byId("json").onclick = () => {
+  raw = !raw;
+  byId("json").setAttribute("aria-pressed", String(raw));
+  redraw();
+};
+document.addEventListener("keydown", event => {
+  if (event.ctrlKey || event.altKey || event.metaKey) return;
+  if (event.key === "Escape" && document.body.classList.contains("open")) {
+    drawer(false);
+    byId("menu").focus();
+  } else if (event.key === "/" && !event.target.matches("input,select,textarea")) {
+    event.preventDefault();
+    if (mobile.matches) drawer(true);
+    filter.focus();
+  }
+});
+document.addEventListener("click", event => {
+  if (document.body.classList.contains("open") && !rail.contains(event.target)) {
+    drawer(false);
+    return;
+  }
+  const a = event.target.closest("a[href]");
+  if (!a || a.classList.contains("skip") || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  if (a.origin !== location.origin || !a.pathname.startsWith(base.pathname)) return;
+  event.preventDefault();
+  if (a.href === location.href) { drawer(false); return; }
+  if (client.hasDraft() && !window.confirm("Discard unsaved changes and leave this resource?")) return;
+  drawer(false);
+  if (a.href === base.href) filter.value = "";
+  if (a.href !== location.href) history.pushState(null, "", a.href);
+  load(true);
+});
+window.addEventListener("popstate", () => {
+  if (client.hasDraft() && !window.confirm("Discard unsaved changes and leave this resource?")) {
+    history.pushState(null, "", view.url);
+    return;
+  }
+  drawer(false);
+  load(true);
+});
+window.addEventListener("beforeunload", event => {
+  if (client.hasDraft()) { event.preventDefault(); event.returnValue = true; }
+});
+window.addEventListener("pagehide", () => { client.close(); directoryRequest?.abort(); });
+window.addEventListener("pageshow", event => { if (event.persisted) load(); });
+load();
+</script>
+</body>
+</html>

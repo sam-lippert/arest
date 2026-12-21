@@ -21,6 +21,7 @@ import java.util.Map;
 //
 //   java Host <store directory>                        serve MCP on stdio
 //   java Host <store directory> --call <tool> <json>   one call, answered on stdout
+//   java Host <store directory> --http <port>          generated HTTP on loopback, 0 for a free port
 //
 // AREST_BASE names lambda/base, by default where it stands beside these classes. The caller is this process's login
 // (Router.login), except on the stdio of a server its router started (--from-router), whose router names each caller.
@@ -46,6 +47,11 @@ public class Host {
             System.err.println("host: " + db + " created from the app's facts");
         }
         System.err.println("host: " + dir + " loaded in " + (System.nanoTime() - t0) / 1000000 + " ms");
+        if (args.length > 1 && "--http".equals(args[1])) {
+            // HttpTransport.request also serializes background stream reads with the app's evaluator.
+            HttpTransport.listen("host", Integer.parseInt(args[2]), null, HttpTransport::request);
+            return;
+        }
         if (args.length > 2 && "--call".equals(args[1])) {
             Object given = args.length > 3 ? Gui.Json.parse(args[3]) : new Object[0];
             long t1 = System.nanoTime();
@@ -62,6 +68,7 @@ public class Host {
             try { reply = handle((Map<?, ?>) Gui.Json.parse(line)); }
             catch (Throwable e) { reply = fail(null, String.valueOf(e.getMessage())); }
             if (reply != null) Serve.OUT.println(Gui.Json.write(reply));
+            if (fromRouter) ChangeFeed.flush();
         }
     }
 
@@ -84,12 +91,23 @@ public class Host {
         return String.valueOf(j);
     }
 
+    // All three transports enter the same generated submit, with the
+    // store reserved before its permission, guard and witness checks.
+    static Object invoke(String verb, String caller, Object argv) {
+        Object[] arguments = { db, caller, argv };
+        if ("verb:submit".equals(verb) && Arest.DEFS.containsKey(verb))
+            return Registrations.submit(db, () -> Arest.Ev(verb, arguments));
+        return Arest.Ev(verb, arguments);
+    }
+
     // a call of a verb: <the JSON text of its answer, or what went wrong; whether it went wrong>
     static Object[] call(String name, Object given, String caller) {
         Object argv = core(given instanceof Map ? ((Map<?, ?>) given).get("args") : given);
         if (!(argv instanceof Object[])) argv = new Object[] { argv };
+        if ("submit".equals(name) && !HttpTransport.submission(argv))
+            return new Object[] { "Expected [collection, id, transition, fields] or [path, operation, witness, fields]", Boolean.TRUE };
         Object out;
-        try { out = Arest.Ev("verb:" + name, new Object[] { db, caller, argv }); }
+        try { out = invoke("verb:" + name, caller, argv); }
         catch (Throwable e) { return new Object[] { Router.say("route:unanswered", name, String.valueOf(e.getMessage())), Boolean.TRUE }; }
         return new Object[] { Gui.Json.write(out), Boolean.FALSE };
     }
@@ -111,6 +129,8 @@ public class Host {
         if ("initialize".equals(method))
             return reply(id, obj("protocolVersion", "2024-11-05", "capabilities", obj("tools", obj()),
                 "serverInfo", obj("name", "arest", "version", "1.0.0")));
+        if (fromRouter && "http/request".equals(method))
+            return reply(id, HttpTransport.request(p));
         if ("tools/list".equals(method)) {
             List<Object> tools = new ArrayList<Object>();
             for (Object row : (Object[]) Arest.Ev("app:tools", db)) {

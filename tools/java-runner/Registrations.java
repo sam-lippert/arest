@@ -178,10 +178,7 @@ public final class Registrations {
         Arest.register("sqlite:program", Registrations::program);
         Arest.register("sqlite:data_version", x -> sql(() -> {
             synchronized (Registrations.class) {
-                try (Statement st = watched(text(x)).createStatement(); ResultSet rs = st.executeQuery("pragma data_version")) {
-                    rs.next();
-                    return Long.valueOf(rs.getLong(1));
-                }
+                return dataVersion(watched(text(x)));
             }
         }));
         Arest.register("sqlite:fresh", x -> {
@@ -387,6 +384,45 @@ public final class Registrations {
         });
     }
 
+    // A generated submit examines its offer and judges the write before it
+    // calls sqlite:program. Reserve the store's writer before those reads so
+    // an independent host cannot change the facts in the meantime. An idle
+    // JDBC writer has an empty deferred transaction. Replace only this one
+    // transaction, leaving the driver's mode for subsequent writes unchanged.
+    private record Reservation(String path, Connection connection) {}
+    private static final ThreadLocal<Reservation> RESERVED = new ThreadLocal<>();
+
+    static <T> T submit(String path, Sql<T> evaluate) {
+        return sql(() -> {
+            Connection c;
+            synchronized (Registrations.class) {
+                c = kept(path) ? WRITERS.remove(key(path)) : null;
+            }
+            if (c == null || c.isClosed()) c = open(path, false);
+            boolean reusable = false;
+            try {
+                if (c.getAutoCommit()) c.setAutoCommit(false);
+                try (Statement st = c.createStatement()) {
+                    st.execute("ROLLBACK");
+                    st.execute("BEGIN IMMEDIATE");
+                }
+                RESERVED.set(new Reservation(path, c));
+                try { return evaluate.get(); }
+                finally {
+                    // A stale or refused offer may never invoke a program.
+                    boolean unused = RESERVED.get() != null;
+                    RESERVED.remove();
+                    if (unused) c.rollback();
+                    reusable = kept(path);
+                }
+            } finally {
+                synchronized (Registrations.class) {
+                    if (!reusable || WRITERS.putIfAbsent(key(path), c) != null) c.close();
+                }
+            }
+        });
+    }
+
     // path-and-steps -> program-answer: the steps in order between one begin and
     // one commit. A step is <kind, sql, parameters, guard>, the last two
     // optional, each parameter bound and # bound as NULL. exec answers the rows
@@ -403,6 +439,14 @@ public final class Registrations {
         Object[] steps = Arest.seq(Arest.at(x, 1));
         synchronized (Registrations.class) {
             return sql(() -> {
+                Reservation held = RESERVED.get();
+                if (held != null && held.path.equals(path)) {
+                    if (kept(path)) KEPT_WRITES++;
+                    // programOn commits or rolls back before any post-commit call.
+                    Object answer = programOn(held.connection, steps);
+                    RESERVED.remove();
+                    return answer;
+                }
                 if (kept(path)) { KEPT_WRITES++; return programOn(writer(path), steps); }
                 try (Connection c = open(path, false)) {
                     c.setAutoCommit(false);
@@ -413,14 +457,16 @@ public final class Registrations {
     }
 
     static Object[] programOn(Connection c, Object[] steps) throws SQLException {
+        Object[] out;
         try {
-            Object[] out = steps(c, steps);
+            out = steps(c, steps);
             if ("committed".equals(out[0])) c.commit(); else c.rollback();
-            return out;
         } catch (SQLException | RuntimeException e) {
             try { c.rollback(); } catch (SQLException ignored) { }
             throw e;
         }
+        if ("committed".equals(out[0])) published(c, steps, (Object[]) out[1]);
+        return out;
     }
 
     // how much of a slow statement the profiler's line shows (AREST_PROFILE_STEP_CHARS, 220 where unset)
@@ -528,14 +574,49 @@ public final class Registrations {
     }
 
     static <T> T writeOn(Connection c, Work<T> work) throws SQLException {
+        T out;
         try {
-            T out = work.on(c);
+            out = work.on(c);
             c.commit();
-            return out;
         } catch (SQLException | RuntimeException e) {
             try { c.rollback(); } catch (SQLException ignored) { }
             throw e;
         }
+        published(c, null, null);
+        return out;
+    }
+
+    // Optional transport observation. No change record is created without
+    // a listener. A failed observer cannot change a committed verdict.
+    interface CommitObserver { void committed(Connection c, Object[] steps, Object[] results); }
+    static volatile CommitObserver observer;
+
+    private static void published(Connection c, Object[] steps, Object[] results) {
+        CommitObserver sink = observer;
+        if (sink != null) sink.committed(c, steps, results);
+    }
+
+    static long dataVersion(Connection c) throws SQLException {
+        try (Statement st = c.createStatement(); ResultSet rs = st.executeQuery("pragma data_version")) {
+            rs.next();
+            return rs.getLong(1);
+        }
+    }
+
+    // The idle writer observes changes by *other* connections. Its own
+    // commits are observed above. End any read transaction immediately.
+    // An unretained or read-only host uses the ordinary shared watcher.
+    record Stamp(Connection connection, long version) {}
+    static synchronized Stamp sample(String path, boolean writing) {
+        return sql(() -> {
+            if (writing && kept(path) && Files.isRegularFile(Paths.get(path))) {
+                Connection c = writer(path);
+                try { return new Stamp(c, dataVersion(c)); }
+                finally { c.rollback(); }
+            }
+            Connection c = watched(path);
+            return new Stamp(c, dataVersion(c));
+        });
     }
 
     static Connection open(String path, boolean readOnly) throws SQLException {
@@ -672,7 +753,14 @@ public final class Registrations {
 
     // ---- fetch --------------------------------------------------------------
 
-    @SuppressWarnings("deprecation")
+    // The registered function takes the method verbatim, including PATCH.
+    private static final class Transport {
+        static final java.net.http.HttpClient HTTP = java.net.http.HttpClient.newBuilder()
+            .connectTimeout(java.time.Duration.ofSeconds(15))
+            .followRedirects(java.net.http.HttpClient.Redirect.NEVER)
+            .version(java.net.http.HttpClient.Version.HTTP_1_1).build();
+    }
+
     static Object fetch(Object x) {
         String url = "";
         try {
@@ -711,27 +799,28 @@ public final class Registrations {
                     if (h[0].equalsIgnoreCase(name)) { h[1] = h[1].isEmpty() ? plain : h[1] + " " + plain; put = true; }
                 if (!put) headers.add(new String[] { name, plain });
             }
-            java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
-            c.setInstanceFollowRedirects(false);
-            c.setConnectTimeout(15000);
-            c.setReadTimeout(120000);
-            c.setRequestMethod(method);
+            java.net.http.HttpRequest.Builder request = java.net.http.HttpRequest.newBuilder(java.net.URI.create(url))
+                .timeout(java.time.Duration.ofSeconds(120));
             boolean typed = false;
             for (String[] h : headers) {
-                c.setRequestProperty(h[0], h[1]);
+                request.setHeader(h[0], h[1]);
                 if ("content-type".equalsIgnoreCase(h[0])) typed = true;
             }
             Object body = req.get("body");
+            java.net.http.HttpRequest.BodyPublisher bytes = java.net.http.HttpRequest.BodyPublishers.noBody();
             if (body != null && !String.valueOf(body).isEmpty()) {
-                if (!typed) c.setRequestProperty("Content-Type", "text/plain;charset=UTF-8");
-                c.setDoOutput(true);
-                try (java.io.OutputStream o = c.getOutputStream()) { o.write(String.valueOf(body).getBytes(StandardCharsets.UTF_8)); }
+                if (!typed) request.setHeader("Content-Type", "text/plain;charset=UTF-8");
+                bytes = java.net.http.HttpRequest.BodyPublishers.ofString(String.valueOf(body), StandardCharsets.UTF_8);
             }
-            int code = c.getResponseCode();
-            java.io.InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream();
-            String text = in == null ? "" : new String(in.readAllBytes(), StandardCharsets.UTF_8);
-            c.disconnect();
-            return new Object[] { String.valueOf(code), text, url };
+            java.net.http.HttpResponse<String> reply = Transport.HTTP.send(request.method(method, bytes).build(),
+                java.net.http.HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            return new Object[] { String.valueOf(reply.statusCode()), reply.body(), url };
+        } catch (IllegalArgumentException e) {
+            // Header validation exceptions can contain a credential.
+            return new Object[] { "0", "invalid HTTP request", url };
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return new Object[] { "0", "interrupted", url };
         } catch (Exception e) {
             return new Object[] { "0", e.getClass().getSimpleName() + (e.getMessage() == null ? "" : ": " + e.getMessage()), url };
         }

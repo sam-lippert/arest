@@ -1,0 +1,455 @@
+// Shared by the HTTP viewer and React. All addresses are relative to the
+// selected app. A literal slash inside a role value is part of that value.
+export function resourceAddress(base, path) {
+  if (!Array.isArray(path) || path.some(part => typeof part !== "string" || !part ||
+      part === "." || part === ".." || /[\x00-\x1f\x7f]/.test(part))) return null;
+  return base + path.map(encodeURIComponent).join("/");
+}
+
+// The server has already selected and ordered these rows. Local search,
+// ordering and page boundaries never generate addresses or widen that set.
+export function linkPage(rows, { query = "", order = "", page = 0, size = 25 } = {}) {
+  const term = query.trim().toLocaleLowerCase();
+  const matches = term ? rows.filter(([label]) => String(label).toLocaleLowerCase().includes(term)) : rows;
+  let sorted = matches;
+  if (order === "asc" || order === "desc") {
+    const compare = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" }).compare;
+    sorted = matches.slice().sort(([a], [b]) => order === "asc" ? compare(a, b) : compare(b, a));
+  }
+  const total = matches.length;
+  const pages = Math.max(1, Math.ceil(total / size));
+  const current = Math.max(0, Math.min(page, pages - 1));
+  return { rows: sorted.slice(current * size, (current + 1) * size), total, page: current, pages };
+}
+
+export function fieldIssue(field, value = field.value) {
+  if (field.required && !value) return "Enter a value.";
+  if (value && field.design.Items?.length && !field.design.Items.includes(value))
+    return "Choose one of the offered values.";
+  return "";
+}
+
+// Map only known descriptor members to HTML controls. Numeric roles keep
+// their lexical values (including leading zeroes) under a keyboard hint.
+export function fieldControl(field) {
+  const { role, required, value, design: d } = field;
+  const props = { name: role, required };
+  if (d.Control === "switch") {
+    return { tag: "input", props: { ...props, type: "checkbox", role: "switch", checked: value === "T" } };
+  }
+  if (d.Control === "selectlist" && d.Items?.length) {
+    const options = [["", required ? "Choose a value" : "No value"], ...d.Items.map(v => [v, v])];
+    if (value && !d.Items.includes(value)) options.push([value, "Review this value"]);
+    return { tag: "select", props: { ...props, value }, options };
+  }
+  const tag = d.Control === "textarea" ? "textarea" : "input";
+  if (tag === "input") {
+    props.type = "text";
+    if (d.Control === "passwordbox") props.type = "password";
+    if (d.Control === "datepicker" && (!value || /^\d{4}-\d\d-\d\d$/.test(value))) props.type = "date";
+    if (d.Control === "timepicker" && (!value || /^\d\d:\d\d(:\d\d(\.\d+)?)?$/.test(value))) {
+      props.type = "time";
+      props.step = "any";
+    }
+    if (d.Control === "slider") Object.assign(props, {
+      type: "number", min: d.MinValue, max: d.MaxValue, step: "any"
+    });
+    if (d.Expression) props.pattern = d.Expression;
+  }
+  props.value = value;
+  if (d.Placeholder) props.placeholder = d.Placeholder;
+  const mode = { number: "numeric", decimal: "decimal", url: "url", email: "email", phone: "tel" }[d.KeyboardType];
+  if (mode) props.inputMode = mode;
+  if (["next", "go"].includes(d.KeyboardReturnType)) props.enterKeyHint = d.KeyboardReturnType;
+  const completion = props.type === "password" ? "none" : d.TextCompletion;
+  props.autoComplete = completion === "offer-suggestions" ? "on" : "off";
+  props.autoCorrect = completion === "auto-correct" ? "on" : "off";
+  props.spellCheck = completion === "auto-correct";
+  if (["left", "center", "right"].includes(d.TextAlignment)) props.style = { textAlign: d.TextAlignment };
+  return { tag, props };
+}
+
+export function inputValue(control) {
+  if (control.type === "checkbox") return control.checked ? "T" : "";
+  return control.value;
+}
+
+export function fieldReturn(event, design) {
+  if (event.key !== "Enter" || event.isComposing || event.nativeEvent?.isComposing ||
+      event.target.tagName !== "INPUT" || !design.KeyboardReturnType) return;
+  if (design.KeyboardReturnType === "next") {
+    event.preventDefault();
+    const next = Array.from(event.target.form.elements).find(input => input.name === design.NextField);
+    if (next && !next.disabled) next.focus();
+  } else if (design.KeyboardReturnType === "default" && design.HandlesReturn === "T") {
+    event.preventDefault();
+  }
+  // A "go" key uses normal HTML form validation and the offered submit.
+}
+
+// Only server offers with a submit link yield a form. A transition forecast
+// has no submit link. Column names, visible facts and labels grant no rights.
+function offeredForms(doc, previous = []) {
+  const result = [];
+  for (const family of ["commands", "actions"]) {
+    for (const pairs of doc[family] || []) {
+      const source = Object.fromEntries(pairs);
+      const { submit, fields, confirmation = "" } = source;
+      const command = family === "commands";
+      const title = command ? source.title : source.transition;
+      if (!title || !Array.isArray(submit) || submit.length !== 4 || !resourceAddress("/", [submit[0]]) ||
+          !Array.isArray(fields) || typeof confirmation !== "string") continue;
+      const key = JSON.stringify([doc.path, family, command ? source.operation : source.transition]);
+      const old = previous.find(f => f.key === key);
+      const designs = new Map(source.design || []);
+      const inputs = fields.map(([role, name, initial = "", required = "T"]) => {
+        const draft = old?.fields.find(input => input.role === role);
+        const value = draft && draft.value !== draft.initial ? draft.value : initial;
+        const repeated = fields.some(([k, label]) => k !== role && label === name);
+        const label = repeated ? name + " (role " + role + ")" : name;
+        const design = Object.fromEntries(designs.get(role) || []);
+        return { role, label, initial, value, required: required !== "F", design };
+      });
+      const signature = JSON.stringify([submit, fields, source.design]);
+      const review = !!old && inputs.some(f => f.value !== f.initial) && (old.review || old.signature !== signature);
+      const heading = command && source.operation === "update" ? "Edit fields" : title;
+      result.push({ key, title, heading, command, source, submit, confirmation, fields: inputs, signature, review });
+    }
+  }
+  return result;
+}
+
+function issue(message, details = [], reload = false) {
+  return { message, problem: true, reload,
+    details: details.map(row => Array.isArray(row) ? row[0] : row).filter(s => typeof s === "string") };
+}
+
+function receipt(form, before, after) {
+  const { operation } = form.source;
+  const path = operation === "delete" ? before : after.path;
+  const target = path.slice(1).join(" · ") || path[0];
+  const verb = operation === "create" ? "Created" : operation === "delete" ? "Deleted" :
+    operation === "update" ? "Saved changes to" : "Completed “" + form.title + "” for";
+  return verb + " “" + target + "”." + (after.state ? " Current status · " + after.state : "");
+}
+
+export function createResourceClient({
+  base = "/", fetch = globalThis.fetch, EventSource = globalThis.EventSource
+} = {}) {
+  if (!/^\/(?:[^/?#\\]+\/)*$/.test(base) || new URL(base, "http://localhost").pathname !== base)
+    throw new TypeError("Use an encoded same-origin app path ending in /.");
+  const address = path => resourceAddress(base, path);
+  const options = { mode: "same-origin", redirect: "error", cache: "no-store" };
+  const listeners = new Set();
+  const unselected = { selected: [], deletion: null };
+  let snapshot = { path: [], resource: null, forms: [], busy: false, feedback: null, live: "off", ...unselected };
+  let stream, reading, writing, outstanding, dirty = false;
+  let reviewed;
+  function publish(changes) {
+    snapshot = { ...snapshot, ...changes };
+    for (const listener of listeners) listener();
+  }
+  function subscribe(listener) {
+    listeners.add(listener);
+    return () => listeners.delete(listener);
+  }
+  async function read(path, signal) {
+    const url = address(path);
+    if (!url) throw new TypeError("Invalid resource path.");
+    const response = await fetch(url, { ...options, headers: { Accept: "application/json" }, signal });
+    if ([401, 403, 404].includes(response.status)) return { kind: "error", status: response.status, path };
+    const doc = await response.json();
+    if (!response.ok || !doc?.kind || address(doc.path) !== url) throw new Error("Invalid resource.");
+    return doc;
+  }
+  function post(form) {
+    const [verb, ...bound] = form.submit;
+    return fetch(address([verb]), { ...options, method: "POST",
+      headers: { Accept: "application/json", "Content-Type": "application/json" },
+      body: JSON.stringify([...bound, form.fields.map(f => [f.role, f.value])]) });
+  }
+
+  function listed(doc) {
+    const entries = new Map();
+    if (doc?.kind === "collection" || doc?.kind === "prefix")
+      for (const [label, path] of doc.links || [])
+        if (path.length && address(path)) entries.set(address(path), { label, path });
+    return entries;
+  }
+  function selectEntry(path) {
+    if (snapshot.busy || snapshot.feedback?.reload) return;
+    const url = address(path);
+    if (!listed(snapshot.resource).has(url)) return;
+    const selected = new Set(snapshot.selected);
+    if (!selected.delete(url)) selected.add(url);
+    reviewed = null;
+    publish({ selected: [...selected], deletion: null });
+  }
+  function clearSelection() {
+    if (snapshot.busy) return;
+    reviewed = null;
+    publish(unselected);
+  }
+
+  // A list link only identifies what to inspect. Each deletion needs one
+  // unambiguous zero-input offer, bound to this exact path. Keep witnesses
+  // private, and discard a review if the current list is invalidated.
+  async function inspect(entry) {
+    const doc = await read(entry.path);
+    if (doc.kind === "error") return { message: doc.status === 404 ? "No longer available" : "Access denied" };
+    const offers = offeredForms(doc).filter(f => f.command && f.source.operation === "delete");
+    const form = offers[0], submit = form?.submit;
+    if (offers.length !== 1 || form.fields.length ||
+        (form.source.design !== undefined && (!Array.isArray(form.source.design) || form.source.design.length)) ||
+        address(submit[1]) !== address(entry.path) || submit[2] !== "delete" || !Array.isArray(submit[3]) ||
+        !submit[3].every(pair => Array.isArray(pair) && pair.length === 2 && pair.every(v => typeof v === "string")))
+      return { message: "No eligible delete action" };
+    return { form, fingerprint: JSON.stringify([form.signature, form.title, form.confirmation]) };
+  }
+
+  async function deleteOne(form) {
+    const unconfirmed = "Result unknown. Check before trying again.";
+    try {
+      const response = await post(form);
+      if ([401, 403].includes(response.status)) return "Access denied";
+      if (response.status === 404) return "No longer available";
+      if (response.status === 409) return "Offer changed. Skipped.";
+      if (response.status === 422) return "Refused by the server";
+      const doc = await response.json();
+      if (response.ok && doc.outcome === "committed" && doc.kind && address(doc.path)) return "Deleted";
+    } catch { /* No automatic replay of an uncertain write. */ }
+    return unconfirmed;
+  }
+
+  function visitSelection(commit, confirm) {
+    const { selected, deletion, path } = snapshot;
+    if (snapshot.busy || !selected.length || snapshot.feedback?.reload) return;
+    const prior = reviewed;
+    if (commit && (!prior?.size || deletion?.phase !== "review" ||
+        confirm?.("Delete " + prior.size + (prior.size === 1 ? " reviewed entry?" : " reviewed entries?") +
+          " Each is a separate write. A failure will not undo earlier deletions.") !== true ||
+        reviewed !== prior)) return;
+    reviewed = null;
+    reading?.abort();
+    reading = null;
+    dirty = false;
+    const rows = [];
+    const operation = Promise.resolve().then(async () => {
+      const latest = new Map();
+      let entries;
+      for (const url of selected) {
+        if (writing !== operation) return;
+        let entry, result;
+        // The previous delete can invalidate the list during this item's GET.
+        // Recheck both links and offer once if the reviewed witness still
+        // matches. A second invalidation skips the item. Never retry a POST.
+        for (let attempt = 0; attempt < 2; attempt++) {
+          if (!entries || dirty) {
+            dirty = false;
+            const listing = await read(path);
+            if (writing !== operation) return;
+            if (listing.kind === "error") {
+              publish({ ...unselected, resource: listing, forms: [], feedback: null });
+              return;
+            }
+            entries = listed(listing);
+          }
+          entry = entries.get(url);
+          if (!entry || (commit && !prior.has(url))) break;
+          try { result = await inspect(entry); }
+          catch { result = { message: "Couldn’t verify the offer. Skipped." }; }
+          if (writing !== operation) return;
+          if (!commit || !dirty || !result.form || prior.get(url) !== result.fingerprint) break;
+        }
+        if (!entry) {
+          rows.push({ label: "Unlisted entry", message: "Skipped" });
+          continue;
+        }
+        const { label } = entry;
+        if (commit && !prior.has(url)) {
+          rows.push({ label, message: "Excluded from review" });
+          continue;
+        }
+        if (!result.form) rows.push({ label, message: result.message });
+        else if (commit) {
+          const message = prior.get(url) === result.fingerprint && !dirty
+            ? await deleteOne(result.form) : "Offer changed. Skipped.";
+          rows.push({ label, message });
+        } else {
+          latest.set(url, result.fingerprint);
+          rows.push({ label, message: result.form.confirmation || result.form.title, ready: true });
+        }
+      }
+      if (writing !== operation) return;
+      const phase = commit ? "complete" : dirty ? "expired" : "review";
+      reviewed = phase === "review" ? latest : null;
+      publish({ selected: commit ? [] : selected,
+        deletion: { phase, rows: phase === "expired" ? [] : rows, count: reviewed?.size || 0 } });
+    }).catch(() => {
+      if (writing === operation) publish({ selected: [], deletion: commit ? { phase: "complete", rows } : null,
+        feedback: issue("Couldn’t verify the list. Check for completed changes before retrying.", [], true) });
+    }).finally(() => {
+      outstanding = null;
+      if (writing === operation) {
+        writing = null;
+        publish({ busy: false });
+        if (commit) dirty = true;
+        return flush();
+      }
+    });
+    writing = outstanding = operation;
+    publish({ busy: true, deletion: { phase: commit ? "deleting" : "checking", rows: [] } });
+    return operation;
+  }
+
+  // Invalidation contains no rows. Re-read through normal grants and guards.
+  // Fold a burst during a read or a write into a single trailing read.
+  function flush() {
+    if (dirty && !reading && !writing) return refresh(true);
+  }
+  function watch(path) {
+    stream?.close();
+    stream = null;
+    dirty = false;
+    if (!EventSource) return;
+    let source;
+    try { source = new EventSource(address(["events", ...path])); }
+    catch { return; }
+    stream = source;
+    publish({ live: "connecting" });
+    function invalidate(event) {
+      if (source !== stream) return;
+      dirty = true;
+      if (event.type === "invalidate" && reviewed) {
+        reviewed = null;
+        publish({ deletion: { phase: "expired", rows: [] } });
+      }
+      if (snapshot.live !== "live") publish({ live: "live" });
+      flush();
+    }
+    // A fresh read on every ready also covers changes missed on reconnect.
+    source.addEventListener("ready", invalidate);
+    source.addEventListener("invalidate", invalidate);
+    source.onerror = () => {
+      if (source === stream) publish({ live: source.readyState === 2 ? "off" : "reconnecting" });
+    };
+  }
+  function close() {
+    reviewed = null;
+    stream?.close();
+    stream = null;
+    reading?.abort();
+    reading = null;
+    dirty = false;
+    // Never cancel an accepted write. Its answer belongs to the old screen.
+    writing = null;
+  }
+  function open(path) {
+    if (!address(path)) throw new TypeError("Invalid resource path.");
+    close();
+    publish({ path, resource: null, forms: [], feedback: null, busy: true, live: "off", ...unselected });
+    const request = refresh();
+    watch(path);
+    return request;
+  }
+  async function refresh(background = false) {
+    if (writing) return;
+    reading?.abort();
+    reading = new AbortController();
+    const { signal } = reading;
+    dirty = false;
+    if (!background) publish({ busy: true });
+    try {
+      if (outstanding) await outstanding;
+      if (signal.aborted) return;
+      const doc = await read(snapshot.path, signal);
+      if (signal.aborted) return;
+      const same = background && JSON.stringify(snapshot.resource) === JSON.stringify(doc);
+      const feedback = background && doc.kind !== "error" ? snapshot.feedback : null;
+      if (!same || feedback !== snapshot.feedback) {
+        const links = snapshot.selected.length ? listed(doc) : null;
+        reviewed = null;
+        publish({ resource: doc, forms: offeredForms(doc, snapshot.forms), feedback,
+          selected: snapshot.selected.filter(url => links.has(url)),
+          deletion: doc.kind !== "error" && snapshot.deletion?.phase === "complete" ? snapshot.deletion : null });
+      }
+    } catch {
+      if (!signal.aborted)
+        publish({ feedback: issue("Couldn’t refresh this resource. Check the connection and try again.", [], true) });
+    } finally {
+      if (!signal.aborted) {
+        reading = null;
+        if (!background) publish({ busy: false });
+        flush();
+      }
+    }
+  }
+  function edit(key, role, value) {
+    if (snapshot.busy) return;
+    publish({ forms: snapshot.forms.map(f => f.key !== key ? f : { ...f,
+      fields: f.fields.map(field => field.role === role ? { ...field, value } : field) }) });
+  }
+  function review(key, reset = false) {
+    if (snapshot.busy) return;
+    publish({ forms: snapshot.forms.map(f => f.key !== key ? f : { ...f, review: false,
+      fields: reset ? f.fields.map(field => ({ ...field, value: field.initial })) : f.fields }) });
+  }
+  function submit(key, confirm) {
+    const form = snapshot.forms.find(f => f.key === key);
+    if (!form || form.review || snapshot.busy || snapshot.feedback?.reload) return;
+    const invalid = form.fields.find(f => fieldIssue(f));
+    if (invalid) {
+      publish({ feedback: issue(fieldIssue(invalid), [invalid.label]) });
+      return;
+    }
+    if (form.confirmation && !confirm?.(form.confirmation)) return;
+    if (reading) {
+      reading.abort();
+      reading = null;
+      dirty = true;
+    }
+    reviewed = null;
+    publish({ busy: true, ...unselected });
+    const request = post(form).then(async response => {
+      if (writing !== request) return;
+      if (response.status === 403 || response.status === 401) {
+        publish({ resource: null, forms: [], feedback: issue("Access changed. Refresh to review this resource.", [], true) });
+        dirty = true;
+        return;
+      }
+      const next = await response.json();
+      if (writing !== request) return;
+      const updated = next?.kind && address(next.path);
+      if (response.ok && updated && next.outcome === "committed") {
+        const moved = updated !== address(snapshot.path);
+        const message = receipt(form, snapshot.path, next);
+        publish({ path: next.path, resource: next, forms: offeredForms(next, snapshot.forms.filter(f => f.key !== key)),
+          feedback: { message, problem: false, details: [] } });
+        if (moved) watch(next.path);
+      } else if (response.status === 422 || response.status === 409) {
+        const same = updated === address(snapshot.path);
+        const message = response.status === 422 ? "The server refused this change. Check the requirements." :
+          "This action is out of date. Review the resource before trying again.";
+        publish({ feedback: issue(message, next.details, !same),
+          ...(same && { resource: next, forms: offeredForms(next, snapshot.forms) }) });
+      } else throw new Error("Unconfirmed result.");
+    }).catch(() => {
+      if (writing === request)
+        publish({ feedback: issue("Couldn’t confirm the change. Refresh to check before trying again.", [], true) });
+    }).finally(() => {
+      outstanding = null;
+      if (writing === request) {
+        writing = null;
+        publish({ busy: false });
+        flush();
+      }
+    });
+    writing = outstanding = request;
+    return request;
+  }
+  const hasDraft = () => snapshot.forms.some(form => form.fields.some(f => f.value !== f.initial));
+  return { address, read, open, close, refresh: () => refresh(), edit, review, submit, subscribe, hasDraft,
+    selectEntry, clearSelection, reviewDeletes: () => visitSelection(false),
+    deleteReviewed: confirm => visitSelection(true, confirm),
+    getSnapshot: () => snapshot };
+}

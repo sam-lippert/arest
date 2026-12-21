@@ -1,0 +1,392 @@
+// node --test tools/js-runner-tests/resource-client.test.mjs
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { createResourceClient, fieldControl, fieldIssue, fieldReturn, linkPage } from "../java-runner/resource-client.mjs";
+
+const tick = () => new Promise(resolve => setImmediate(resolve));
+const reply = (doc, status = 200) => Response.json(doc, { status });
+const collection = ["Records"];
+const path = ["Records", "a+b/c"];
+const target = "/my%20app/Records/a%2Bb%2Fc";
+const command = (where, operation, fields = [], confirmation = "") => Object.entries({
+  title: operation, operation, confirmation, fields,
+  submit: ["submit", where, operation, fields.map(([key, , initial]) => [key, initial])]
+});
+const create = command(collection, "create", [["id", "Record", "", "T"], ["note", "Note", "", "F"]]);
+const remove = command(path, "delete", [], "Delete this entry?");
+const item = (name = "Old") => ({
+  kind: "item", path, commands: [command(path, "update", [
+    ["2", "Name", name, "T"], ["1", "Name", "", "F"]
+  ]), remove]
+});
+const list = { kind: "collection", path: collection, links: [["Record", path]], commands: [create] };
+
+function fixture(doc = item()) {
+  const streams = [], calls = [];
+  class Source extends EventTarget {
+    constructor(url) { super(); this.url = url; streams.push(this); }
+    close() { this.closed = true; }
+    emit(name) { this.dispatchEvent(new Event(name)); }
+  }
+  const apparent = { get: () => reply(doc), post: () => reply({ ...doc, outcome: "committed" }) };
+  const client = createResourceClient({
+    base: "/my%20app/", EventSource: Source, fetch: async (url, options) => {
+      assert.equal(options.mode, "same-origin");
+      assert.equal(options.redirect, "error");
+      assert.equal(options.cache, "no-store");
+      calls.push([url, options.body && JSON.parse(options.body)]);
+      return options.method === "POST" ? apparent.post() : apparent.get(url);
+    }
+  });
+  return { client, state: client.getSnapshot, apparent, calls, streams };
+}
+
+test("Follow the server's role order, submit address, confirmation and resulting resource for CRUDL", async () => {
+  const { client, state, apparent, calls, streams } = fixture(list);
+  await client.open(collection);
+  assert.equal(state().resource.links[0][1][1], "a+b/c");
+  const add = state().forms[0];
+  assert.equal(add.fields[1].required, false);
+  client.submit(add.key);
+  assert.equal(calls.length, 1);
+  client.edit(add.key, "id", path[1]);
+  apparent.post = () => reply({ ...item(), outcome: "committed" });
+  await client.submit(add.key);
+  assert.deepEqual(calls.at(-1), ["/my%20app/submit",
+    [collection, "create", [["id", ""], ["note", ""]], [["id", path[1]], ["note", ""]]]]);
+  assert.equal(streams[0].closed, true);
+  assert.equal(streams[1].url, "/my%20app/events/Records/a%2Bb%2Fc");
+  const [update, del] = state().forms;
+  assert.equal(update.fields[0].label, "Name (role 2)");
+  client.edit(update.key, "2", "New");
+  apparent.post = () => reply({ ...item("New"), outcome: "committed" });
+  await client.submit(update.key);
+  assert.deepEqual(calls.at(-1), ["/my%20app/submit",
+    [path, "update", [["2", "Old"], ["1", ""]], [["2", "New"], ["1", ""]]]]);
+  await client.submit(del.key, () => false);
+  assert.equal(calls.length, 3);
+  apparent.post = () => reply({ ...list, outcome: "committed" });
+  await client.submit(del.key, message => message === "Delete this entry?");
+  assert.deepEqual(calls.at(-1), ["/my%20app/submit", [path, "delete", [], []]]);
+  assert.deepEqual(state().path, collection);
+  assert.ok(state().feedback && !state().feedback.problem);
+  client.close();
+  assert.ok(streams.every(s => s.closed));
+});
+
+test("Refresh only the open resource on ready and invalidate, preserve drafts, detect changes, drop revoked offers", async () => {
+  const { client, state, apparent, calls, streams } = fixture();
+  await client.open(path);
+  const stream = streams[0];
+  const { key } = state().forms[0];
+  client.edit(key, "2", "Editing");
+  stream.emit("ready");
+  await tick();
+  assert.equal(state().live, "live");
+  assert.equal(state().forms[0].fields[0].value, "Editing");
+  assert.equal(state().forms[0].review, false);
+  stream.onerror();
+  assert.equal(state().live, "reconnecting");
+  apparent.get = () => reply(item("Other edit"));
+  stream.emit("ready");
+  await tick();
+  const [form] = state().forms;
+  assert.equal(form.review, true);
+  assert.equal(form.fields[0].value, "Editing");
+  assert.equal(form.fields[0].initial, "Other edit");
+  await client.submit(key);
+  assert.equal(calls.length, 3);
+  client.review(key, true);
+  assert.equal(state().forms[0].fields[0].value, "Other edit");
+  client.edit(key, "2", "New draft");
+  apparent.get = () => reply({ kind: "item", path });
+  stream.emit("invalidate");
+  await tick();
+  assert.deepEqual(state().forms, []);
+  await client.submit(key);
+  assert.equal(calls.length, 4);
+  apparent.get = () => reply(item());
+  stream.emit("invalidate");
+  await tick();
+  assert.equal(state().forms[0].fields[0].value, "Old");
+  apparent.get = () => reply({}, 403);
+  stream.emit("invalidate");
+  await tick();
+  assert.deepEqual(state().forms, []);
+  assert.equal(state().resource.kind, "error");
+  assert.ok(calls.every(([url]) => url === target));
+});
+
+test("Read-only forecasts never yield submits. Executable triggers bind only the advertised roles", async () => {
+  const actions = [Object.entries({ transition: "Forecast" }), Object.entries({
+    transition: "Advance", submit: ["submit", ...path, "Advance"], fields: [["3", "Remark"]]
+  })];
+  const { client, state, calls } = fixture({ kind: "item", path, actions });
+  await client.open(path);
+  assert.equal(state().forms.length, 1);
+  const form = state().forms[0];
+  client.edit(form.key, "3", "ok");
+  await client.submit(form.key);
+  assert.deepEqual(calls.at(-1), ["/my%20app/submit", [...path, "Advance", [["3", "ok"]]]]);
+});
+
+test("Invalidations during a write collapse into one read. Ignore events from a previous address", async () => {
+  const { client, state, calls, streams, apparent } = fixture();
+  await client.open(path);
+  const pending = Promise.withResolvers();
+  apparent.post = () => pending.promise;
+  const key = state().forms[0].key;
+  const saving = client.submit(key);
+  await client.submit(key);
+  streams[0].emit("invalidate");
+  streams[0].emit("invalidate");
+  assert.equal(calls.length, 2);
+  pending.resolve(reply({ ...item(), outcome: "committed" }));
+  await saving;
+  await tick();
+  assert.equal(calls.length, 3);
+  assert.ok(state().feedback && !state().feedback.problem);
+  apparent.get = () => reply(list);
+  await client.open(collection);
+  streams[0].emit("invalidate");
+  await tick();
+  assert.equal(calls.length, 4);
+  assert.deepEqual(state().path, collection);
+});
+
+test("Conflict preserves a draft for review. Validation is recoverable. Never retry an unconfirmed write", async () => {
+  const { client, state, apparent, calls } = fixture();
+  await client.open(path);
+  const { key } = state().forms[0];
+  client.edit(key, "2", "Mine");
+  apparent.post = () => reply({ ...item("Theirs"), outcome: "conflict" }, 409);
+  await client.submit(key);
+  assert.equal(state().forms[0].review, true);
+  client.review(key);
+  apparent.post = () => reply({ ...item("Theirs"), details: [["Unique"]] }, 422);
+  await client.submit(key);
+  assert.deepEqual(state().feedback.details, ["Unique"]);
+  assert.equal(state().forms[0].fields[0].value, "Mine");
+  assert.equal(calls.at(-1)[1][2][0][1], "Theirs");
+  apparent.post = () => { throw Error("Network failure"); };
+  await client.submit(key);
+  assert.equal(state().feedback.reload, true);
+  await client.submit(key);
+  assert.equal(calls.length, 4);
+});
+
+test("Changing addresses while saving waits for the answer without accepting a stale response", async () => {
+  const { client, state, apparent, calls } = fixture();
+  await client.open(path);
+  const pending = Promise.withResolvers();
+  apparent.post = () => pending.promise;
+  client.submit(state().forms[0].key);
+  apparent.get = () => reply({ kind: "root", path: [] });
+  client.open(collection);
+  const root = client.open([]);
+  await tick();
+  assert.equal(calls.length, 2);
+  pending.resolve(reply({ ...item(), outcome: "committed" }));
+  await root;
+  assert.equal(calls.length, 3);
+  assert.equal(state().resource.kind, "root");
+  assert.equal(state().feedback, null);
+});
+
+test("Reject path escapes and fall back to manual reads when streams are unavailable", async () => {
+  assert.throws(() => createResourceClient({ base: "//example.org/" }));
+  assert.throws(() => createResourceClient({ base: "/x/%2e%2e/" }));
+  const client = createResourceClient({ fetch: async () => reply(list), EventSource: null });
+  assert.equal(client.address(["x", ".."]), null);
+  assert.equal(client.address(["x", ""]), null);
+  await client.open(collection);
+  assert.equal(client.getSnapshot().live, "off");
+  assert.equal(client.getSnapshot().forms.length, 1);
+});
+
+test("Ordered labels are searched and paged locally without reconstructing a withheld path", () => {
+  const rows = [["Row 10", []], ["Row 2", ["Records", "two"]], ["Other", []], ["Row 3", []]];
+  const first = linkPage(rows, { query: "row", size: 2, order: "asc" });
+  assert.deepEqual(first.rows, [rows[1], rows[3]]);
+  assert.equal(first.pages, 2);
+  const last = linkPage(rows, { query: "Row", size: 2, order: "asc", page: 4 });
+  assert.equal(last.page, 1);
+  assert.deepEqual(last.rows, [["Row 10", []]]);
+  assert.equal(linkPage(rows).rows[0][0], "Row 10");
+  assert.deepEqual(linkPage(rows, { query: "unknown" }).rows, []);
+});
+
+test("Order-independent keyed descriptors validate choices and preserve signed or padded lexical values", async () => {
+  const update = command(path, "update", [["code", "Code", "007", "T"], ["choice", "Choice", "", "F"]]);
+  update.push(["design", [
+    ["choice", Object.entries({ Control: "selectlist", Items: ["Left", "Right"] })],
+    ["code", Object.entries({ Control: "textbox", KeyboardType: "number", TextCompletion: "none",
+      Placeholder: "Enter a code", KeyboardReturnType: "go" })]
+  ]]);
+  const { client, state, calls } = fixture({ kind: "item", path, commands: [update] });
+  await client.open(path);
+  const { fields, key } = state().forms[0];
+  const { props } = fieldControl(fields[0]);
+  assert.equal(props.value, "007");
+  assert.equal(props.inputMode, "numeric");
+  assert.equal(props.enterKeyHint, "go");
+  assert.equal(props.autoComplete, "off");
+  assert.equal(props.placeholder, "Enter a code");
+  assert.equal(fieldControl(fields[1]).tag, "select");
+  assert.equal(fieldIssue(fields[1]), "");
+  client.edit(key, "choice", "Unavailable");
+  assert.equal(client.hasDraft(), true);
+  await client.submit(key);
+  assert.equal(calls.length, 1);
+  client.edit(key, "choice", "Right");
+  await client.submit(key);
+  assert.deepEqual(calls[1][1].at(-1), [["code", "007"], ["choice", "Right"]]);
+  assert.equal(client.hasDraft(), false);
+});
+
+test("Keyboard navigation stays inside the current form. Newlines and composition remain editable", () => {
+  let focused = 0, prevented = 0;
+  const target = { tagName: "INPUT", form: { elements: [{ name: "other", focus: () => focused++ }] } };
+  const next = { KeyboardReturnType: "next", NextField: "other" };
+  const enter = { key: "Enter", target, preventDefault: () => prevented++ };
+  fieldReturn(enter, next);
+  fieldReturn({ ...enter, isComposing: true }, next);
+  fieldReturn({ ...enter, target: { tagName: "TEXTAREA" } }, next);
+  assert.equal(focused, 1);
+  assert.equal(prevented, 1);
+});
+
+const directory = {
+  kind: "collection", path: collection,
+  links: [["List only", []], ...["A", "B", "C", "D", "E", "F", "G", "H"].map(v => [v, [...collection, v]])]
+};
+
+function deleteOffer(id, witness = "one", design = []) {
+  const key = [...collection, id];
+  return { kind: "item", path: key, commands: [Object.entries({
+    operation: "delete", title: "Delete", confirmation: "Delete this entry?", fields: [], design,
+    submit: ["submit", key, "delete", [["Name", witness]]]
+  })] };
+}
+
+test("Selection has no implicit authority. Review rechecks witnesses and independent outcomes without retries", async () => {
+  const { client, state, apparent, calls } = fixture(directory);
+  await client.open(collection);
+  for (const [, key] of directory.links) client.selectEntry(key);
+  client.selectEntry([...collection, "Unlisted"]);
+  assert.equal(state().selected.length, 8);
+  let changed = false;
+  apparent.get = url => {
+    const id = url.split("/").at(-1);
+    if (id === "Records") return reply(directory);
+    if (id === "H") return reply({ kind: "item", path: [...collection, id] });
+    if (changed && id === "B") return reply(deleteOffer(id, "changed"));
+    if (changed && id === "C") return reply({}, 403);
+    if (changed && id === "G") return reply(deleteOffer(id, "one", [["unexpected", []]]));
+    return reply(deleteOffer(id));
+  };
+  await client.reviewDeletes();
+  assert.equal(state().deletion.count, 7);
+  assert.equal(calls.filter(([, body]) => body).length, 0);
+  await client.deleteReviewed(() => false);
+  assert.equal(calls.filter(([, body]) => body).length, 0);
+  let confirmations = 0;
+  changed = true;
+  apparent.post = () => {
+    const id = calls.at(-1)[1][0][1];
+    if (id === "D") return reply({}, 409);
+    if (id === "E") return reply({}, 422);
+    if (id === "F") throw Error("Lost response");
+    return reply({ ...directory, outcome: "committed" });
+  };
+  await client.deleteReviewed(prompt => {
+    confirmations++;
+    return prompt.includes("7 reviewed entries") && prompt.includes("separate write");
+  });
+  assert.equal(confirmations, 1);
+  const writes = calls.filter(([, body]) => body);
+  assert.deepEqual(writes.map(([, body]) => body[0][1]), ["A", "D", "E", "F"]);
+  assert.deepEqual(writes[0][1], [["Records", "A"], "delete", [["Name", "one"]], []]);
+  assert.deepEqual(state().deletion.rows.map(row => row.message), [
+    "Deleted", "Offer changed. Skipped.", "Access denied", "Offer changed. Skipped.",
+    "Refused by the server", "Result unknown. Check before trying again.", "No eligible delete action",
+    "Excluded from review"
+  ]);
+  assert.equal(state().selected.length, 0);
+  await client.deleteReviewed(() => true);
+  assert.equal(calls.filter(([, body]) => body).length, 4);
+});
+
+test("A late invalidation between deletes rechecks the listing and offer once before writing", async () => {
+  for (const scenario of ["stable", "invalidated again", "changed witness", "unlisted"]) {
+    const { client, state, apparent, calls, streams } = fixture(directory);
+    await client.open(collection);
+    for (const id of ["A", "B"]) client.selectEntry([...collection, id]);
+    let checks = 0;
+    const writes = [];
+    apparent.post = () => {
+      writes.push(calls.at(-1)[1][0][1]);
+      return reply({ ...directory, outcome: "committed" });
+    };
+    apparent.get = url => {
+      const id = url.split("/").at(-1);
+      if (id === "Records") return reply(scenario === "unlisted" && checks ? { ...directory, links: [] } : directory);
+      if (id === "B" && writes.length === 1) {
+        // A's commit notification arrives during B's pre-submit request.
+        checks++;
+        if (checks === 1 || scenario === "invalidated again") streams[0].emit("invalidate");
+        if (checks === 2 && scenario === "changed witness") return reply(deleteOffer(id, "new"));
+      }
+      return reply(deleteOffer(id));
+    };
+    await client.reviewDeletes();
+    await client.deleteReviewed(() => true);
+    assert.equal(checks, scenario === "unlisted" ? 1 : 2, scenario);
+    assert.deepEqual(writes, scenario === "stable" ? ["A", "B"] : ["A"], scenario);
+    const messages = state().deletion.rows.map(r => r.message);
+    const second = scenario === "stable" ? "Deleted" : scenario === "unlisted" ? "Skipped" : "Offer changed. Skipped.";
+    assert.deepEqual(messages, ["Deleted", second], scenario);
+  }
+});
+
+test("Invalidation and list revocation discard the review", async () => {
+  const { client, state, apparent, calls, streams } = fixture(directory);
+  await client.open(collection);
+  const key = ["Records", "A"];
+  client.selectEntry(key);
+  apparent.get = url => reply(url.endsWith("/A") ? deleteOffer("A") : directory);
+  await client.reviewDeletes();
+  assert.equal(state().deletion.count, 1);
+  streams[0].emit("invalidate");
+  await tick();
+  assert.equal(state().deletion.phase, "expired");
+  await client.deleteReviewed(() => true);
+  await client.reviewDeletes();
+  apparent.get = () => reply({}, 403);
+  await client.deleteReviewed(() => true);
+  assert.equal(state().resource.kind, "error");
+  assert.deepEqual(state().selected, []);
+  assert.equal(state().deletion, null);
+  assert.equal(calls.filter(([, body]) => body).length, 0);
+});
+
+test("A changed location stops the remaining requests and ignores the previous selection’s response", async () => {
+  const { client, state, apparent, calls } = fixture(directory);
+  await client.open(collection);
+  client.selectEntry(["Records", "A"]);
+  client.selectEntry(["Records", "B"]);
+  apparent.get = url => reply(url.endsWith("/Records") ? directory : deleteOffer(url.at(-1)));
+  await client.reviewDeletes();
+  const pending = Promise.withResolvers();
+  apparent.post = () => pending.promise;
+  const commit = client.deleteReviewed(() => true);
+  await tick();
+  apparent.get = () => reply({ kind: "root", path: [] });
+  const navigate = client.open([]);
+  pending.resolve(reply({ ...directory, outcome: "committed" }));
+  await Promise.all([commit, navigate]);
+  assert.equal(calls.filter(([, body]) => body).length, 1);
+  assert.equal(state().resource.kind, "root");
+  assert.deepEqual(state().selected, []);
+  assert.equal(state().deletion, null);
+});

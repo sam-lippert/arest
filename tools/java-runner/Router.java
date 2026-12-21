@@ -33,8 +33,7 @@ import java.util.concurrent.atomic.AtomicLong;
 // AREST_BASE names lambda/base and AREST_CENSUS the census (readings-census, built in tools/lean-host), each by default
 // where it stands beside these classes. AREST_LOGIN names the caller of every MCP call, whatever a call names (a
 // credential where AREST_LOGIN_URL names who vouches for it: login, loginOf). AREST_HTTP_PORT, when set, serves HTTP on
-// 127.0.0.1 too: /<app>/<resource> is passed to that app's server as it came, and the caller is the request's
-// x-arest-caller header, trusted from this machine only until the generated interface signs a person in.
+// 127.0.0.1 too: /<app>/<resource> is passed to that app's server with the same login as MCP.
 public class Router {
     static final PrintStream OUT = Serve.OUT;
     static final long IDLE_MS = 600000L;
@@ -392,35 +391,21 @@ public class Router {
             "inputSchema", Serve.obj("type", "object", "properties", props, "required", required.toArray()));
     }
 
-    // /<app>/<resource> to that app's server; an app the registry does not name is answered as the core says
+    // Opt-in only (AREST_HTTP_PORT above). Split off the app before decoding it so an encoded
+    // slash in a name or identifier stays within one segment. The app reads the resource path.
     static void http(int port) throws Exception {
-        com.sun.net.httpserver.HttpServer s = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", port), 0);
-        s.setExecutor(POOL);
-        s.createContext("/", ex -> {
-            String path = ex.getRequestURI().getPath();
-            String rest = path.startsWith("/") ? path.substring(1) : path;
+        HttpTransport.listen("router", port, POOL, params -> {
+            String rest = (String) params.get("resource");
             int i = rest.indexOf('/');
-            String name = i < 0 ? rest : rest.substring(0, i);
+            String name = rest.isEmpty() ? "" : HttpTransport.segment(i < 0 ? rest : rest.substring(0, i));
             refresh(true);
             App x = APPS.get(name);
-            if (x == null) {
-                Serve.respond(ex, Serve.status(word("route:not_found")), say("route:no_app", name, names()));
-                return;
-            }
-            Object[] out;
-            try {
-                Map<?, ?> r = x.request("http/request", Serve.obj("method", ex.getRequestMethod(), "resource", i < 0 ? "" : rest.substring(i + 1),
-                    "caller", Serve.caller(ex), "body", Serve.body(ex)));
-                if (r.get("error") != null) out = new Object[] { String.valueOf(((Map<?, ?>) r.get("error")).get("message")), 500L };
-                else {
-                    Map<?, ?> result = (Map<?, ?>) r.get("result");
-                    out = new Object[] { String.valueOf(result.get("body")), Serve.status(result.get("status")) };
-                }
-            } catch (Throwable e) { out = new Object[] { String.valueOf(e.getMessage()), 500L }; }
-            Serve.respond(ex, (Long) out[1], String.valueOf(out[0]));
+            if (x == null) return HttpTransport.json(Serve.status(word("route:not_found")), word("route:no_app", name, names()));
+            params.put("app", name);
+            params.put("resource", i < 0 ? "" : rest.substring(i + 1));
+            Map<?, ?> r = x.request("http/request", params);
+            return r.get("result") instanceof Map ? (Map<?, ?>) r.get("result") : HttpTransport.error(500);
         });
-        s.start();
-        System.err.println("router: HTTP on 127.0.0.1:" + port);
     }
 
     static Map<String, Object> text(Object id, String s, boolean err) {
@@ -559,6 +544,10 @@ public class Router {
                         Map<?, ?> m;
                         try { m = (Map<?, ?>) Gui.Json.parse(line); } catch (Throwable e) { continue; }
                         Object rid = m.get("id");
+                        if (rid == null && "http/changed".equals(m.get("method")) && m.get("params") instanceof Object[] ids) {
+                            for (Object token : ids) if (token instanceof String id) ChangeFeed.wake(id);
+                            continue;
+                        }
                         CompletableFuture<Map<?, ?>> f = rid instanceof Number ? pending.remove(((Number) rid).longValue()) : null;
                         if (f != null) f.complete(m);
                     }
