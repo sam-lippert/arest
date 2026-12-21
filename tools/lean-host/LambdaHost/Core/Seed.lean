@@ -14,6 +14,7 @@ describing a schema as a population (describe) are inverse on it.
 
 Proved.
   rho_meta: applying a sequence is applying its head to the sequence and the operand (eq. 1 of the paper).
+  bootstrap_perm, seed_boot: every enumeration of the same facts gives the same bootstrap verdict.
   seed_reflect: reading the metaschema off its population gives the metaschema, and the seed is a fixed point of
     describe ∘ reflect (seed_fixed).
   seed_valid: the seed's population satisfies the seed's own uniqueness constraints, evaluated by ρ over the
@@ -110,6 +111,8 @@ theorem rho_meta (d : D) (n : String) (rest : List Obj) (y : Obj) :
 structure FT where
   name : String
   roles : List (String × String)
+  primary : String
+  alts : List (String × List String)
 deriving DecidableEq, Repr
 
 /-- A uniqueness constraint: its name, the fact type, and the roles it spans. -/
@@ -124,58 +127,162 @@ structure Schema where
   ucs : List UC
 deriving DecidableEq, Repr
 
-/-- The metaschema's own fact type names. -/
+/-- The seed vocabulary uses the names RMAP gives the primary readings in metamodel/core.md.
+ConstraintSpan is the objectification of "Constraint spans Role". -/
 def hasRole := "FactTypeHasRole"
-def playedBy := "RoleIsPlayedByObjectType"
-def atPos := "RoleHasPosition"
-def spansFT := "UniquenessIsOverFactType"
-def spans := "UniquenessSpansRole"
+def playedBy := "ObjectTypePlaysRole"
+def atPos := "RoleHasPositionInReading"
+def hasReading := "FactTypeHasReading"
+def isPrimary := "ReadingIsPrimary"
+def spans := "ConstraintSpan"
+def classified := "ConstraintIsOfConstraintType"
+def modality := "ConstraintHasModalityOfModalityType"
 
-/-- Describe a schema as a population of the metaschema's fact types. -/
+/-- A seed reading's ordered role identities. Positions in a reading count from one. -/
+def placement (r : String) (rs : List String) : List Fact :=
+  rs.mapIdx fun i x => (atPos, [x, toString (i + 1), r])
+
+/-- The elementary facts of this projection. The two positions of a role in different
+readings can differ. A uniqueness always names the role itself. -/
 def describe (s : Schema) : List Fact :=
-  (s.fts.flatMap fun f => (f.roles.zipIdx).flatMap fun ((r, ot), i) =>
-    [(hasRole, [f.name, r]), (playedBy, [r, ot]), (atPos, [r, toString i])]) ++
-  (s.ucs.flatMap fun u => (spansFT, [u.name, u.ft]) :: u.roles.map fun r => (spans, [u.name, r]))
+  (s.fts.flatMap fun f =>
+    [(hasReading, [f.name, f.primary]), (isPrimary, [f.primary])] ++
+    (f.roles.flatMap fun (r, ot) => [(hasRole, [f.name, r]), (playedBy, [ot, r])]) ++
+    placement f.primary (f.roles.map Prod.fst) ++
+    f.alts.flatMap fun (r, rs) => (hasReading, [f.name, r]) :: placement r rs) ++
+  (s.ucs.flatMap fun u => [(classified, [u.name, "UC"]), (modality, [u.name, "Alethic"])] ++
+    u.roles.map fun r => (spans, [u.name, r]))
 
 /-- The facts of one fact type. -/
 def ofType (P : List Fact) (ft : String) : List (List String) := (P.filter (·.1 == ft)).map (·.2)
 
-/-- Read a schema off a population: each fact type with its roles in the order said, each uniqueness with its roles. -/
-def reflect (P : List Fact) : Schema :=
-  let roleRows := ofType P hasRole
-  let ftNames := (roleRows.filterMap List.head?).eraseDups
-  let player (r : String) := ((ofType P playedBy).find? (·.head? == some r)).bind (·[1]?) |>.getD ""
-  let fts := ftNames.map fun n =>
-    ⟨n, (roleRows.filter (·.head? == some n)).filterMap (·[1]?) |>.map fun r => (r, player r)⟩
-  let ucNames := ((ofType P spansFT).filterMap List.head?).eraseDups
-  let ucs := ucNames.map fun u =>
-    ⟨u, ((ofType P spansFT).find? (·.head? == some u)).bind (·[1]?) |>.getD "",
-      (ofType P spans).filter (·.head? == some u) |>.filterMap (·[1]?)⟩
+/-- Only a serialization of the seed's relations. This order never determines the
+position of an argument in a fact. -/
+private def beforeRow (a b : Fact) : Prop := a.1 :: a.2 ≤ b.1 :: b.2
+private instance (a b : Fact) : Decidable (beforeRow a b) := inferInstanceAs (Decidable (a.1 :: a.2 ≤ b.1 :: b.2))
+
+private def putRow (a : Fact) : List Fact → List Fact
+  | [] => [a]
+  | b :: l => if beforeRow a b then a :: b :: l else b :: putRow a l
+
+private theorem putRow_comm (a b : Fact) (l : List Fact) :
+    putRow a (putRow b l) = putRow b (putRow a l) := by
+  have tie (h : beforeRow a b) (g : beforeRow b a) : a = b :=
+    Prod.ext (List.cons.inj (List.le_antisymm h g)).1 (List.cons.inj (List.le_antisymm h g)).2
+  have total : beforeRow a b ∨ beforeRow b a := List.le_total _ _
+  induction l with
+  | nil =>
+    simp only [putRow]
+    split <;> split
+    · rename_i h g; rw [tie h g]
+    · rfl
+    · rfl
+    · rcases total with h|h <;> contradiction
+  | cons x xs ih =>
+    by_cases ax : beforeRow a x <;> by_cases bx : beforeRow b x
+    · simp only [putRow, ite_eq_left ax, ite_eq_left bx]
+      split <;> split
+      · rename_i h g; rw [tie h g]
+      · rfl
+      · rfl
+      · rcases total with h|h <;> contradiction
+    · have ba : ¬ beforeRow b a := fun h => bx (List.le_trans h ax)
+      simp only [putRow, ite_eq_left ax, ite_eq_right bx, ite_eq_right ba]
+    · have ab : ¬ beforeRow a b := fun h => ax (List.le_trans h bx)
+      simp only [putRow, ite_eq_left bx, ite_eq_right ax, ite_eq_right ab]
+    · simp only [putRow, ite_eq_right ax, ite_eq_right bx, ih]
+
+private theorem canonical_perm {P Q : List Fact} (h : P.Perm Q) :
+    P.foldr putRow [] = Q.foldr putRow [] := by
+  induction h with
+  | nil => rfl
+  | cons _ _ ih => simp only [List.foldr_cons, ih]
+  | swap a b l => exact putRow_comm b a _
+  | trans _ _ ih1 ih2 => exact ih1.trans ih2
+
+def canonical (P : List Fact) := P.foldr putRow []
+
+def seedPlayer (players : List (List String)) (r : String) : String :=
+  ((players.find? (·[1]? == some r)).bind List.head?).getD ""
+
+def seedOrder (pos : List (List String)) (ids : List String) (rd : String) : List String :=
+  (List.range ids.length).filterMap fun i =>
+    pos.findSome? fun row => match row with
+      | [r, p, d] => if d == rd && p == toString (i + 1) && ids.contains r then some r else none
+      | _ => none
+
+/-- Read role players and constraint spans by identity. Resolve the argument vector only
+through the positions in the primary reading. Validation of the projection is in bootstrap. -/
+def assembleSeed (members primary readings roleSpans classes modes : List (List String))
+    (player : String → String) (order : List String → String → List String) : Schema :=
+  let names := (members.filterMap List.head?).eraseDups
+  let targets (rows : List (List String)) (k : String) :=
+    rows.filterMap fun r => if r.head? == some k then r[1]? else none
+  let fts := names.map fun k =>
+    let ids := targets members k
+    let rs := targets readings k
+    let main := (rs.find? fun r => primary.contains [r]).getD ""
+    let alts := (rs.filter (· != main)).map fun r => (r, order ids r)
+    FT.mk k ((order ids main).map fun r => (r, player r)) main alts
+  let ucs := classes.filterMap fun row => do
+    let [u, "UC"] := row | none
+    guard (modes.contains [u, "Alethic"])
+    let ids := targets roleSpans u
+    let f ← fts.find? fun f => !ids.isEmpty && ids.all (fun id => f.roles.any (·.1 == id))
+    return UC.mk u f.name ((f.roles.map Prod.fst).filter ids.contains)
   ⟨fts, ucs⟩
 
-/-- The metaschema: what a fact type, a role, a player, a position and a uniqueness constraint are, with the
-uniqueness constraints that make each role belong to one fact type, have one player and one position, and each
-uniqueness constraint be over one fact type. -/
-def metaSchema : Schema where
-  fts := [
-    ⟨hasRole, [("FactTypeHasRole.ft", "Fact Type"), ("FactTypeHasRole.role", "Role")]⟩,
-    ⟨playedBy, [("RoleIsPlayedByObjectType.role", "Role"), ("RoleIsPlayedByObjectType.ot", "Object Type")]⟩,
-    ⟨atPos, [("RoleHasPosition.role", "Role"), ("RoleHasPosition.pos", "Position")]⟩,
-    ⟨spansFT, [("UniquenessIsOverFactType.uc", "Uniqueness"), ("UniquenessIsOverFactType.ft", "Fact Type")]⟩,
-    ⟨spans, [("UniquenessSpansRole.uc", "Uniqueness"), ("UniquenessSpansRole.role", "Role")]⟩]
-  ucs := [
-    ⟨"each-role-of-one-fact-type", hasRole, ["FactTypeHasRole.role"]⟩,
-    ⟨"each-role-one-player", playedBy, ["RoleIsPlayedByObjectType.role"]⟩,
-    ⟨"each-role-one-position", atPos, ["RoleHasPosition.role"]⟩,
-    ⟨"each-uniqueness-one-fact-type", spansFT, ["UniquenessIsOverFactType.uc"]⟩]
+def readSeedRows (members primary players pos readings roleSpans classes modes : List (List String)) :
+    Schema :=
+  assembleSeed members primary readings roleSpans classes modes (seedPlayer players) (seedOrder pos)
 
-/-- The seed: the metaschema's description of itself. -/
+def reflect (P : List Fact) : Schema :=
+  let rows := canonical P
+  readSeedRows (ofType rows hasRole) (ofType rows isPrimary) (ofType rows playedBy)
+    (ofType rows atPos) (ofType rows hasReading) (ofType rows spans)
+    (ofType rows classified) (ofType rows modality)
+
+theorem reflect_perm {P Q : List Fact} (h : P.Perm Q) : reflect P = reflect Q := by
+  unfold reflect canonical
+  rw [canonical_perm h]
+
+/-- The primary roles of a compiled declaration, its internal uniqueness keys and the roles of
+each alternate in its reading order. Indices in a compiled form count from zero. -/
+structure SeedDecl where
+  name : String
+  players : List String
+  keys : List (List Nat)
+  alts : List (List Nat) := []
+deriving Repr, DecidableEq
+
+/-- Give each argument an identity once. All readings and constraints share those identities. -/
+def seedProjection (ds : List SeedDecl) : Schema :=
+  let role (n : String) (i : Nat) := n ++ "." ++ toString (i + 1)
+  let fs := ds.map fun d =>
+    FT.mk d.name (d.players.mapIdx fun i ot => (role d.name i, ot)) (d.name ++ ".primary")
+      (d.alts.mapIdx fun i p => (d.name ++ ".alt." ++ toString (i+1), p.map (role d.name)))
+  let us := ds.flatMap fun d =>
+    d.keys.mapIdx fun i ks => UC.mk (d.name ++ ".uc." ++ toString (i+1)) d.name (ks.map (role d.name))
+  ⟨fs, us⟩
+
+/-- A checkable witness for the projection of core.md. The census independently projects
+the declarations it parses and checks agreement. No application is supplied to reflect. -/
+def metaSchema : Schema := seedProjection [
+  ⟨modality, ["Constraint", "Modality Type"], [[0]], []⟩,
+  ⟨classified, ["Constraint", "Constraint Type"], [[0]], []⟩,
+  ⟨spans, ["Constraint", "Role"], [[0,1]], [[1,0]]⟩,
+  ⟨hasReading, ["Fact Type", "Reading"], [[1]], []⟩,
+  ⟨hasRole, ["Fact Type", "Role"], [[1]], []⟩,
+  ⟨playedBy, ["Object Type", "Role"], [[1]], []⟩,
+  ⟨isPrimary, ["Reading"], [], []⟩,
+  ⟨atPos, ["Role", "Position", "Reading"], [[1,2],[0,2]], [[2,0,1]]⟩]
+
 def seed : List Fact := describe metaSchema
 
-/-- Reading the metaschema off the seed gives the metaschema. -/
-theorem seed_reflect : reflect seed = metaSchema := by decide
+set_option maxHeartbeats 8000000 in
+set_option maxRecDepth 32000 in
+theorem seed_reflect : reflect seed = metaSchema := by decide +kernel
 
-/-- The seed is a fixed point of describe ∘ reflect. -/
 theorem seed_fixed : describe (reflect seed) = seed := by rw [seed_reflect]; rfl
 
 /-! ## Uniqueness by ρ -/
@@ -220,6 +327,7 @@ theorem validate_rho (s : Schema) (P : List Fact) :
   intro u _
   simp [ucObj, rho, find, dSeed, ucKind, pop_obj]
 
+set_option maxHeartbeats 4000000 in
 /-- The seed has no violation of any of its own uniqueness constraints. -/
 theorem seed_no_violations :
     metaSchema.ucs.map (fun u => ucViolations seed u.ft (positions metaSchema u)) = metaSchema.ucs.map fun _ => [] := by
@@ -233,5 +341,44 @@ theorem seed_valid : validate metaSchema seed = metaSchema.ucs.map fun _ => some
   intro u hu
   rw [h u hu]
   rfl
+
+/-- The primary argument vector and each alternate enumerate the same roles exactly once.
+The round trip below separately checks all the membership, player, position and constraint rows. -/
+def completeSeed (s : Schema) : Bool :=
+  !s.fts.isEmpty && decide (s.fts.map FT.name).Nodup &&
+  decide (s.fts.flatMap (fun f => f.roles.map Prod.fst)).Nodup &&
+  decide (s.fts.flatMap (fun f => f.primary :: f.alts.map Prod.fst)).Nodup &&
+  decide (s.ucs.map UC.name).Nodup &&
+  s.fts.all fun f => !f.name.isEmpty && !f.primary.isEmpty && !f.roles.isEmpty &&
+    f.roles.all (fun (r, t) => !r.isEmpty && !t.isEmpty) &&
+    f.alts.all (fun (r, rs) => !r.isEmpty && rs.isPerm (f.roles.map Prod.fst))
+
+/-- Admit exactly a lossless, complete projection that satisfies its own uniqueness constraints.
+The input is a population alone. Check the canonical description, whose rows are those of the input. -/
+def bootstrap (P : List Fact) : Option Schema :=
+  let s := reflect P
+  if P.isPerm (describe s) && completeSeed s &&
+      (validate s (describe s)).all (fun | some (.q []) => true | _ => false)
+    then some s else none
+
+theorem bootstrap_perm {P Q : List Fact} (h : P.Perm Q) : bootstrap P = bootstrap Q := by
+  have hp (xs : List Fact) : P.isPerm xs = Q.isPerm xs := by
+    apply Bool.eq_iff_iff.mpr
+    rw [List.isPerm_iff, List.isPerm_iff]
+    exact ⟨h.symm.trans, h.trans⟩
+  unfold bootstrap
+  simp only [reflect_perm h, hp]
+
+set_option maxHeartbeats 2000000 in
+theorem seed_boot {P : List Fact} (h : P.Perm seed) : bootstrap P = some metaSchema := by
+  rw [bootstrap_perm h]
+  unfold bootstrap
+  simp only [seed_reflect]
+  have good : completeSeed metaSchema = true := by decide
+  have hp : seed.isPerm (describe metaSchema) = true := List.isPerm_iff.mpr (.refl _)
+  have ok := seed_valid
+  unfold seed at ok
+  rw [good, hp, ok]
+  simp
 
 end Core

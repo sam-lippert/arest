@@ -13,8 +13,8 @@ comparison and subtyping constraints; (7) add other constraints and perform fina
 and the examples it starts from are facts said in them (Obj.fact): the checks stated here are decided over both.
 
 Step 1. Each example is read as a fact of the fact type its reading names, its values in the order of the reading the
-  fact type is declared in where it is said in an alternate (instanceOf, factsOf). A fact said in a reading that names
-  no fact type, or with a number of values its reading does not have, is not read (unreadOf). The facts read are typed
+  fact type is declared in where it is said in an alternate (instanceOf, factsOf). A subtype can play an inherited
+  role. A fact without a unique applicable reading or with the wrong number of values is unread (unreadOf). The facts read are typed
   on the readings' fact types (factsOf_typed): each is an atomic fact of a declared fact type, with a value for each of
   its roles.
 Step 2. The population check: the facts the examples say, closed under the schema's rules and aggregates, satisfy its
@@ -64,38 +64,63 @@ make a fact type elementary. The checks are stated of any fact type, so of each 
 objectifies (Verbalization.Obj.objectifies), which the core names by the type that objectifies it (nameOf).
 -/
 namespace Core
-open Verbalization (BReading)
+open Verbalization (BReading Words)
 
 /-! ## Step 1: the examples as elementary facts -/
 
-/-- A fact the readings say, as the core reads it: in the fact type its reading names, its values in the order of the
-reading the fact type is declared in where it is said in an alternate (Join.toPrim), where it has a value for each of
-its reading's roles. -/
-def instanceOf (objs : List Verbalization.Obj) : Verbalization.Obj → Option Fact
+/-- Only the players can specialize a reading. Every predicate word and bound
+adjective stays in place, including words after the final role. -/
+def specializesReading (ps : List (Words × Words)) (r d : BReading) : Bool :=
+  r.tail == d.tail && r.mids.map (fun m => (m.1, m.2.1)) == d.mids.map (fun m => (m.1, m.2.1)) &&
+    ((Join.nounsOf r).zip (Join.nounsOf d)).all fun (n, player) => Join.isSubOf ps ps.length n player
+
+/-- Prefer an exact declaration. Otherwise require one reading at least as
+specific as every applicable reading. Incomparable parents cannot win by
+being enumerated first. Multiple roles can be specialized together. -/
+private def populationReading (ps : List (Words × Words)) (choices : List BReading) (r : BReading) :
+    Option BReading :=
+  if choices.contains r then some r else
+    let candidates := (choices.filter (specializesReading ps r)).eraseDups
+    match candidates.filter (fun d => candidates.all (specializesReading ps d)) with
+    | [d] => some d
+    | _ => none
+
+private def readInstance (ps : List (Words × Words)) (choices : List BReading)
+    (resolve : BReading → Option (String × Option (List Nat × List Nat))) :
+    Verbalization.Obj → Option (Fact × List Words)
   | .fact r vs =>
-    if vs.length = (Join.nounsOf r).length then
-      (Join.resolve objs r).map fun kp => (kp.1, match kp.2 with
-        | none => vs
-        | some pq => Join.toPrim pq.2 vs)
-    else none
+    (populationReading ps choices r).bind fun d =>
+      if vs.length = (Join.nounsOf r).length ∧ vs.length = (Join.nounsOf d).length then
+        (resolve d).map fun (k, pq) => match pq with
+          | none => ((k, vs), Join.nounsOf r)
+          | some (_, q) => ((k, Join.toPrim q vs), Join.toPrim q (Join.nounsOf r))
+      else none
   | _ => none
 
-/-- instanceOf over the declared readings named and the alternates (resolveIn), each computed once for every fact read
-rather than again for each. -/
-def instanceOfIn (ds : List (BReading × String)) (as : List (BReading × BReading)) :
-    Verbalization.Obj → Option Fact
-  | .fact r vs =>
-    if vs.length = (Join.nounsOf r).length then
-      (resolveIn ds as r).map fun kp => (kp.1, match kp.2 with
-        | none => vs
-        | some pq => Join.toPrim pq.2 vs)
-    else none
-  | _ => none
+/-- The fact in primary order and the players the speaker named, in that same
+order. An inherited role still supplies evidence of the more specific type. -/
+def instanceOfIn (ds : List (BReading × String)) (as : List (BReading × BReading)) (ps : List (Words × Words)) :=
+  readInstance ps (ds.map Prod.fst ++ as.map Prod.snd) (resolveIn ds as)
 
-theorem instanceOfIn_eq (objs : List Verbalization.Obj) :
-    instanceOfIn (namedOf objs) (altsOf objs) = instanceOf objs := by
-  funext o
-  cases o <;> simp only [instanceOfIn, instanceOf, resolve_eq]
+def instanceOf (objs : List Verbalization.Obj) (o : Verbalization.Obj) : Option Fact :=
+  (readInstance (subtypePairs objs) (declared objs ++ (altsOf objs).map Prod.snd) (Join.resolve objs) o).map Prod.fst
+
+/-- Exact declarations take precedence over a possible specialization.
+The public instance reader uses the resolved relation and its inverse
+placement for *all* tuples of the stated arity. -/
+theorem instanceOf_exact {objs : List Verbalization.Obj} {r : BReading} {k : String}
+    {pq : Option (List Nat × List Nat)} {vs : List String}
+    (hd : r ∈ declared objs ++ (altsOf objs).map Prod.snd)
+    (hr : Join.resolve objs r = some (k, pq)) (hv : vs.length = (Join.nounsOf r).length) :
+    instanceOf objs (.fact r vs) = some (k, placedV pq vs) := by
+  cases pq <;> simp [instanceOf, readInstance, populationReading, hd, hr, hv, placedV]
+
+theorem instanceOfIn_eq (objs : List Verbalization.Obj) (o : Verbalization.Obj) :
+    (instanceOfIn (namedOf objs) (altsOf objs) (subtypePairs objs) o).map Prod.fst = instanceOf objs o := by
+  have h : Join.resolve objs = resolveIn (namedOf objs) (altsOf objs) := funext (resolve_eq objs)
+  unfold instanceOfIn instanceOf
+  rw [h]
+  simp [namedOf, named, Function.comp_def]
 
 /-- The facts the readings say, read. -/
 def factsOf (objs : List Verbalization.Obj) : List Fact := objs.filterMap (instanceOf objs)
@@ -116,19 +141,32 @@ theorem read_or_unread {objs : List Verbalization.Obj} {r : BReading} {vs : List
   | none => exact .inr (List.mem_filter.mpr ⟨h, by simp [hi]⟩)
 
 theorem instanceOf_some {objs : List Verbalization.Obj} {o : Verbalization.Obj} {f : Fact}
-    (h : instanceOf objs o = some f) : ∃ r vs k pq, o = .fact r vs ∧ vs.length = (Join.nounsOf r).length ∧
-      Join.resolve objs r = some (k, pq) ∧ f = (k, match pq with
+    (h : instanceOf objs o = some f) : ∃ r vs d k pq, o = .fact r vs ∧ vs.length = (Join.nounsOf r).length ∧
+      (d = r ∨ specializesReading (subtypePairs objs) r d) ∧ vs.length = (Join.nounsOf d).length ∧
+      Join.resolve objs d = some (k, pq) ∧ f = (k, match pq with
         | none => vs
         | some pq => Join.toPrim pq.2 vs) := by
-  unfold instanceOf at h
-  split at h
-  · rename_i r vs
-    split at h
-    · rename_i hl
-      obtain ⟨⟨k, pq⟩, hr, rfl⟩ := Option.map_eq_some_iff.mp h
-      exact ⟨r, vs, k, pq, rfl, hl, hr, rfl⟩
-    · cases h
-  · cases h
+  cases o <;> simp only [instanceOf, readInstance, Option.map_none, reduceCtorEq] at h
+  rename_i r vs
+  obtain ⟨_, hx, rfl⟩ := Option.map_eq_some_iff.mp h
+  obtain ⟨d, hd, hr⟩ := Option.bind_eq_some_iff.mp hx
+  split at hr
+  · rename_i hl
+    obtain ⟨⟨k, pq⟩, hk, rfl⟩ := Option.map_eq_some_iff.mp hr
+    refine ⟨r, vs, d, k, pq, rfl, hl.1, ?_, hl.2, hk, ?_⟩
+    · unfold populationReading at hd
+      split at hd
+      · exact .inl (Option.some.inj hd).symm
+      · dsimp only at hd
+        split at hd
+        · rename_i candidate he
+          obtain rfl := Option.some.inj hd
+          have hm := List.mem_singleton_self candidate
+          rw [← he] at hm
+          exact .inr (List.mem_filter.mp (List.mem_eraseDups.mp (List.mem_filter.mp hm).1)).2
+        · cases hd
+    · cases pq <;> rfl
+  · cases hr
 
 theorem mem_declared_of_ftKey {objs : List Verbalization.Obj} {r : BReading} {k : String}
     (h : ftKey objs r = some k) : r ∈ declared objs := by
@@ -147,7 +185,7 @@ fact type its reading names. -/
 theorem factsOf_typed (objs : List Verbalization.Obj) : TypedOn (signatureOf objs) (factsOf objs) := by
   intro f hf ft hs
   obtain ⟨o, -, ho⟩ := List.mem_filterMap.mp hf
-  obtain ⟨r, vs, k, pq, rfl, hl, hr, rfl⟩ := instanceOf_some ho
+  obtain ⟨r, vs, d, k, pq, rfl, _, _, hl, hr, rfl⟩ := instanceOf_some ho
   cases pq with
   | none =>
     rw [sigOf_ftKey (resolve_decl hr)] at hs
@@ -546,14 +584,18 @@ theorem objectify_spanning {fts : List FactType} {S : CSchema} {k : String} {ft 
 
 /-! ## AREST's additions: process modeling -/
 
-/-- The state machine M describes, as the facts P define it through the fact types M names: a transition for each
-Transition defined in M's machine, from the Status it is from to the Status it is to, and the statuses those
-transitions join. The metamodel's estimates are not read, so each transition weighs nothing. -/
-def processOf (M : Machine) (P : List Fact) : Forecast.Machine String :=
+/-- Keep the Transition identity for obligations such as checking a distinct
+workload for each of two transitions with the same source and target. -/
+def namedTransitions (M : Machine) (P : List Fact) : List (String × Forecast.Trans String) :=
   let ts := (ofType P M.defined).filterMap fun x => if x.getD 1 "" = M.smd then some (x.getD 0 "") else none
-  let trans : List (Forecast.Trans String) := ts.flatMap fun t =>
+  ts.flatMap fun t =>
     ((ofType P M.«from»).filter (·.getD 0 "" == t)).flatMap fun a =>
-      ((ofType P M.to).filter (·.getD 0 "" == t)).map fun b => ⟨a.getD 1 "", b.getD 1 "", 0, 0⟩
+      ((ofType P M.to).filter (·.getD 0 "" == t)).map fun b => (t, ⟨a.getD 1 "", b.getD 1 "", 0, 0⟩)
+
+/-- The process graph projects away transition names. Its estimates are
+unused here. Timing proofs supply a separate weight from checked runs. -/
+def processOf (M : Machine) (P : List Fact) : Forecast.Machine String :=
+  let trans := (namedTransitions M P).map Prod.snd
   { statuses := (trans.flatMap fun t => [t.src, t.dst]).eraseDups, trans := trans }
 
 theorem processOf_closed (M : Machine) (P : List Fact) : Forecast.Closed (processOf M P) := by

@@ -149,14 +149,18 @@ def newLSpec (S : CSchema) (g : List String → Bool) (C P' : List Fact) : List 
 its verdict, and a uniqueness constraint's or an external uniqueness's asked first by its verdict over the closure
 (ucVF, xucVF), linear where listing its violations is quadratic in its fact type's facts or its join's rows. The table
 is computed once. -/
-def newLF (S : CSchema) : Form :=
+def newLFWith (S : CSchema) (mandatory : (List (String × Nat) × String × Nat) → Form → Form) : Form :=
   let tbl := chTable S
   listF ((S.ucs.map fun u => guardedAddF (touchIn tbl [u.1]) (newViolVF (ucVF u.1 u.2) (ucViolF u.1 u.2))) ++
-    (S.mcs.map fun m => guardedAddF (touchIn tbl (mcReads m)) (newViolF (compileMC m.1 m.2.1 m.2.2))) ++
+    (S.mcs.map fun m => mandatory m
+      (guardedAddF (touchIn tbl (mcReads m)) (newViolF (compileMC m.1 m.2.1 m.2.2)))) ++
       (S.tests.map fun q => guardedAddF (touchIn tbl (joinReads q))
         (newViolF (overLits S q (JoinForm.compileJR q)))) ++
         (S.xucs.map fun x => guardedAddF (touchIn tbl (joinReads x)) (newViolVF (xucVF x) (xucViolF x))) ++
           S.subs.map fun s => guardedAddF (touchIn tbl (subReads s)) (newViolF (subViolF s)))
+
+/-- With a complete constraint slice all mandatory checks use the loaded rows. -/
+def newLF (S : CSchema) : Form := newLFWith S fun _ check => check
 
 theorem newLF_correct (S : CSchema) (C P' I : List Fact) (hC : PosOn S.mcPos C)
     (hP : PosOn S.mcPos P') :
@@ -206,7 +210,7 @@ theorem newLF_correct (S : CSchema) (C P' I : List Fact) (hC : PosOn S.mcPos C)
         exact guardedAddF_correct _ _ C P' I _ (newViolVF_correct _ _ _ _ _ _
           (by rw [xucVF_correct, List.isEmpty_map]) (xucViolF_correct C x) (xucViolF_correct P' x)))
   simp only [List.map_append, List.map_map, Function.comp_def] at ha
-  simp only [newLF]
+  simp only [newLF, newLFWith]
   rw [show touchIn (chTable S) = touchSet S from rfl, ha]
   simp [newLSpec, guardOf, Function.comp_def]
 

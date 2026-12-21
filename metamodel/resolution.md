@@ -148,15 +148,40 @@ Function 'rmap' yields Type Expression 'cell-list'.
      name-and-cells it is the instance's transitions. -->
 Function 'actions' accepts Type Expression 'name-and-cells'.
 Function 'actions' yields Type Expression 'menu'.
-Function 'actions' has Description 'Answers what an entity affords now: one button per transition out of its current status, naming the fact type whose assertion fires it and the status it leads to. args: [id]. An entity no state machine governs affords none.'.
+Function 'actions' has Description 'Pass [id] or [id, collection] to see the available transitions. Only actions with a submit link accept input. Each field gives its required role position and label in primary reading order.'.
+Function 'submit' accepts Type Expression 'transition-request-and-store'.
+Function 'submit' yields Type Expression 'resource-view'.
+Function 'submit' has Description 'Follow a submit link from a resource. Pass its arguments after the verb followed by the ordered list of [position, value] pairs, using [] for no fields. The server checks the current offer, binds the subject and judges the trigger fact. Returns the updated resource with outcome committed, refused or stale and refusal details.'.
 Function 'nav' accepts Type Expression 'store'.
 Function 'nav' yields Type Expression 'pattern-list'.
+Function 'resource' accepts Type Expression 'path-and-store'.
+Function 'resource' yields Type Expression 'resource-view'.
+Function 'resource' has Description 'Browse the relational map. Pass [[]] for the root or one array of path segments. Follow a link by passing its second member as the path. The answer gives status, kind, path, links, columns, facts and available transitions. Reads only.'.
+Function 'panes' accepts Type Expression 'navigation-request-and-store'.
+Function 'panes' yields Type Expression 'frame'.
+Function 'panes' has Description 'Apply show, back or tab to registered pane stacks. Supply the active tab, stacks, operation, preferred pane, target tab, entry, clear flag and vetoes. Returns the outcome, tab, stacks and departing and arriving entries. Follow each path through resource to read it.'.
+
+Function 'navigate' accepts Type Expression 'navigation-request-and-store'.
+Function 'navigate' yields Type Expression 'frame'.
+Function 'navigate' has Description 'Draw the addressed resource in one or two panes for an AREST client. Pass stacks, path segments, pane widths, registered controls, platform defaults, source pane and app. Returns stacks, style, panes, unpaired controls and alert. Use submit for writes.'.
 Function 'propose' accepts Type Expression 'store'.
 Function 'propose' yields Type Expression 'descriptor-list'.
 Function 'propose' has Description 'Answers every fact type descriptor, sorted by name: the fact type, its players, its uniqueness and mandatory roles, and its rows. Takes no arguments, and the answer is the whole store.'.
 Function 'get' accepts Type Expression 'name-and-store'.
 Function 'get' yields Type Expression 'entity-view'.
-Function 'get' has Description 'Answers one entity by its id: its facts, each a fact type with its values, then its links, each a fact type it plays a role in with the fillers that restrict that fact type to it, the number of rows and the first 25 of them. args: [id].'.
+Function 'get' has Description 'Give [id] to find all stored rows that mention this value, grouped as [fact type, rows]. Follow a fact type with describe or use say with its name and a row to speak that fact.'.
+Function 'declarations' accepts Type Expression 'store'.
+Function 'declarations' yields Type Expression 'cell-list'.
+Function 'declarations' has Description 'Answers the declarations, constraint occurrences, role paths and value ranges as [relation, rows] pairs for readings-census --from-facts to rebuild the executable schema. Takes no arguments. Use describe for one fact type and its links.'.
+Function 'consequences' accepts Type Expression 'arguments-and-populations'.
+Function 'consequences' yields Type Expression 'rows'.
+Function 'consequences' has Description 'Give [factType, facts] with each example fact in [name, value, ...] form. Answers [constraint, action, missing facts] for each recovered implication targeting this fact type. A fill would supply those facts. A check would flag their absence. This previews one forward step over the example alone. It never changes the store. Use say to read each missing fact.'.
+Function 'say' accepts Type Expression 'arguments-and-populations'.
+Function 'say' yields Type Expression 'rows'.
+Function 'say' has Description 'Give [factType, row] with values in primary role order. Answers [reading id, sentence parts] for the primary and each alternate reading of that fact. A wrong arity or unknown fact type answers []. Calls assert nothing.'.
+Function 'describe' accepts Type Expression 'name-and-cells'.
+Function 'describe' yields Type Expression 'declaration-and-links'.
+Function 'describe' has Description 'Give [""] to list links to stored fact type declarations. Give [factType] for its roles and players, readings with their text and primary flags, role positions, numbered constraint spans, negated steps, value ranges, types, modalities and derivation mode. Follow consequences with example facts to preview a rule. Each pair holds a relation name and its rows. The links pair holds [verb, args] calls. Positions count from one within a reading. A span names the same role in every reading. An unknown name answers [].'.
 Function 'ask' accepts Type Expression 'arguments-and-populations'.
 Function 'ask' yields Type Expression 'filtered-population'.
 Function 'ask' has Description 'Answers the populations that pass every test, each a fact type with its rows. args: [[[1, factType]]] answers that fact type with its rows; a test [i, value] keeps a population whose part i (1 the name, 2 the rows) equals value.'.
@@ -803,10 +828,10 @@ Domain 'system' has Description 'The AST system layer as lambda: cell reflection
 Domain 'ast' has Description 'Cells, fetch, store, and DefineIn per Backus 13.3.4 and 13.3.5.'.
 Domain 'constraints' has Description 'The constraint family builders: uniqueness, mandatory, subset, equality, exclusion, value, frequency.'.
 Domain 'csdp' has Description 'The Conceptual Schema Design Procedure as lambda: seven steps composed, three registered seams.'.
-Domain 'rmap' has Description 'Relational mapping as lambda: the store form, absorption and separation.'.
+Domain 'rmap' has Description 'The relational map gives [table, columns, key columns] for each table, including absorbed roles and separate fact types. Takes no arguments. Use nav for the corresponding navigation patterns.'.
 Domain 'manifest' has Description 'Def 9 origins computed from the store: the enumerable boundary as set arithmetic.'.
 Domain 'test' has Description 'The tests of lambda, in arest.tests: carrier unfolding, set algebra, and the checks test:report names — gates are definitions the mu applies, never host code, and a law that executes needs no restatement.'.
-Domain 'nav' has Description 'The navigation map as emitted view: patterns generated from rmap per Thm 2 — an entity group answers collection and item patterns, a separated fact type one pattern per curry prefix, links(e) = nav(e) union transitions — one map serving browser, console, and server by varying registered render functions.'.
+Domain 'nav' has Description 'The navigation map gives [path pattern, table, kind] for each collection, item, role prefix and complete fact generated from the relational map. Takes no arguments. Use actions with [id] for an entity’s transitions.'.
 Domain 'derive' has Description 'The fixpoint as lambda, semi-naive and stratified from birth: seven recipe forms (proj, join, joinon, sel, cmp, minus, count), each round bounded to the deltas, layers ordered so settled-required reads and positive feeders precede their readers, rule scope fixed by the sources the recipe names — never the whole population.'.
 Domain 'induce' has Description 'Codd 2.3 as lambda: attempts to induce the redundancies, fallible by construction — candidate recipes generated under declared-signature filtering, gated by coverage and exactness, ranked by the standing judge; adoption stays a modeling judgment at the boundary.'.
 Domain 'rules' has Description 'The metamodel star rules as executable data, complete: the defined/terminal/rooted/effective-initial family, both Mealy edges, all three reaches closures, the dependency graph, the bridge casts and belongs-to family, arity by count, Domain Change blocking and validity, Transition occurred at Timestamp — held to ten known answers by law and to Cor 6 by stratification.'.

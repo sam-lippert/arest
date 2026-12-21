@@ -251,6 +251,11 @@ Verbalization Pattern 'entity-type' has Pattern Form 'A(.ref) is an entity type.
 Verbalization Pattern 'entity-type' has Pattern Example 'Order(.OrderId) is an entity type.'.
 Verbalization Pattern 'entity-type' has Pattern Note 'the reference mode in parentheses is how an instance is identified; .id makes the identifier auto-generated; a subtype identified as its supertype is says none, as Reading is an entity type, then Reading is a subtype of Function'.
 
+Verbalization Pattern 'independence' is in Pattern Family 'declaration'.
+Verbalization Pattern 'independence' has Pattern Form 'A is independent.'.
+Verbalization Pattern 'independence' has Pattern Example 'Enrollment is independent.'.
+Verbalization Pattern 'independence' has Pattern Note 'a primitive object type may have instances that play no roles beyond identification. An enrollment can be recorded before its result is known. The reference scheme still applies.'.
+
 Verbalization Pattern 'value-type' is in Pattern Family 'declaration'.
 Verbalization Pattern 'value-type' has Pattern Form 'A is a value type.'.
 Verbalization Pattern 'value-type' has Pattern Example 'Message Role is a value type.'.

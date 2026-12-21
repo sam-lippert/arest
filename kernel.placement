@@ -1,0 +1,101 @@
+DOC("GRID PLACEMENT. k:grid_indices <row count, column count, ordered children> returns the effective counts and the children in the same order. A child is <identity, row, column, row span, column span>. Both indices are zero-based, -1 requests automatic placement. Empty axes acquire one Auto track. Use the resolved counts to supply any additional Auto tracks before measurement. Visibility has no effect on index assignment.");
+
+DOC("Refuse malformed or repeated children, invalid dimensions and unrepresentable row endpoints with #. A span is always positive. An explicit index outside its axis clamps to the last track. The returned spans are the effective spans after clipping.");
+DEF("k:gi_min",
+    S(A("COND"), S(A("COMP"), A("lt"), S(A("CONS"), N(1), N(2))), N(1), N(2)));
+DEF("k:gi_max",
+    S(A("COND"), S(A("COMP"), A("gt"), S(A("CONS"), N(1), N(2))), N(1), N(2)));
+DEF("k:gi_natural",
+    S(A("COND"), A("k:grid_nat"), S(A("COMP"), A("le"), S(A("CONS"), A("id"), A("k:grid_max"))), K(A("F"))));
+DEF("k:gi_positive",
+    S(A("COND"), A("k:gi_natural"), S(A("COMP"), A("gt"), S(A("CONS"), A("id"), K(N(0)))), K(A("F"))));
+DEF("k:gi_index",
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(N(-1)))), K(A("T")), A("k:gi_natural")));
+DEF("k:gi_child",
+    S(A("COND"), A("atom"), K(A("F")), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("length"), A("id")), K(N(5)))), S(A("COMP"), A("k:all"), S(A("CONS"), S(A("COMP"), A("atom"), N(1)), S(A("COMP"), A("k:gi_index"), N(2)), S(A("COMP"), A("k:gi_index"), N(3)), S(A("COMP"), A("k:gi_positive"), N(4)), S(A("COMP"), A("k:gi_positive"), N(5)))), K(A("F")))));
+DEF("k:gi_input",
+    S(A("COND"), A("atom"), K(A("F")), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("length"), A("id")), K(N(3)))), S(A("COMP"), A("k:all"), S(A("CONS"), S(A("COMP"), A("k:gi_natural"), N(1)), S(A("COMP"), A("k:gi_natural"), N(2)), S(A("COND"), S(A("COMP"), A("atom"), N(3)), K(A("F")), S(A("COMP"), A("k:all"), S(A("ALPHA"), A("k:gi_child")), N(3))))), K(A("F")))));
+DEF("k:gi_unique",
+    S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("length"), N(3)), S(A("COMP"), A("length"), S(A("COMP"), A("k:msort"), S(A("ALPHA"), N(1)), N(3))))));
+DEF("k:gi_auto",
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(2), K(N(-1)))), K(A("T")), S(A("COMP"), A("eq"), S(A("CONS"), N(3), K(N(-1))))));
+DEF("k:gi_clamp",
+    S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COND"), S(A("COMP"), A("lt"), S(A("CONS"), S(A("COMP"), N(2), N(1)), S(A("COMP"), N(1), N(2)))), S(A("COMP"), N(2), N(1)), S(A("COMP"), N(1), N(2))), S(A("COND"), S(A("COMP"), A("lt"), S(A("CONS"), S(A("COMP"), N(3), N(1)), S(A("COMP"), N(2), N(2)))), S(A("COMP"), N(3), N(1)), S(A("COMP"), N(2), N(2))), S(A("COMP"), N(4), N(1)), S(A("COMP"), N(5), N(1))));
+DEF("k:gi_prepare",
+    S(A("CONS"), N(1), N(2), S(A("COMP"), S(A("ALPHA"), A("k:gi_clamp")), S(A("COMP"), A("distr"), S(A("CONS"), N(3), S(A("CONS"), S(A("COMP"), A("-"), S(A("CONS"), N(1), K(N(1)))), S(A("COMP"), A("-"), S(A("CONS"), N(2), K(N(1))))))))));
+DEF("k:gi_clip",
+    S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(2), N(1)), S(A("COMP"), N(3), N(1)), S(A("COND"), S(A("COMP"), A("lt"), S(A("CONS"), S(A("COMP"), N(4), N(1)), S(A("COMP"), A("-"), S(A("CONS"), S(A("COMP"), N(1), N(2)), S(A("COMP"), N(2), N(1)))))), S(A("COMP"), N(4), N(1)), S(A("COMP"), A("-"), S(A("CONS"), S(A("COMP"), N(1), N(2)), S(A("COMP"), N(2), N(1))))), S(A("COND"), S(A("COMP"), A("lt"), S(A("CONS"), S(A("COMP"), N(5), N(1)), S(A("COMP"), A("-"), S(A("CONS"), S(A("COMP"), N(2), N(2)), S(A("COMP"), N(3), N(1)))))), S(A("COMP"), N(5), N(1)), S(A("COMP"), A("-"), S(A("CONS"), S(A("COMP"), N(2), N(2)), S(A("COMP"), N(3), N(1)))))));
+DEF("k:gi_manual",
+    S(A("CONS"), N(1), N(2), S(A("COMP"), S(A("ALPHA"), A("k:gi_clip")), S(A("COMP"), A("distr"), S(A("CONS"), N(3), S(A("CONS"), N(1), N(2)))))));
+
+DOC("In a grid with automatic indices, rows may grow but columns may not. All manually positioned children, including later siblings, reserve their rectangles before the first search. Explicit overlaps are intentional. The exclusive far edges represent occupancy for both searching and sizing.");
+DEF("k:gi_end",
+    S(A("COND"), S(A("COMP"), A("ge"), S(A("CONS"), N(2), S(A("COMP"), A("-"), S(A("CONS"), N(3), N(1))))), N(3), S(A("COMP"), A("+"), S(A("CONS"), N(1), N(2)))));
+DEF("k:gi_rect",
+    S(A("CONS"), S(A("COMP"), N(2), N(1)), S(A("COMP"), N(3), N(1)), S(A("COMP"), A("k:grid_add"), S(A("CONS"), S(A("COMP"), N(2), N(1)), S(A("COMP"), N(4), N(1)))), S(A("COMP"), A("k:gi_end"), S(A("CONS"), S(A("COMP"), N(3), N(1)), S(A("COMP"), N(5), N(1)), N(2)))));
+DEF("k:gi_occupied",
+    S(A("COMP"), A("k:flat"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("not"), S(A("COMP"), A("k:gi_auto"), N(1))), S(A("CONS"), A("k:gi_rect")), K(PHI()))), S(A("COMP"), A("distr"), S(A("CONS"), N(3), N(2)))));
+DEF("k:gi_clear",
+    S(A("COMP"), A("not"), S(A("COMP"), A("k:has"), S(A("CONS"), K(A("#")), S(A("COMP"), S(A("ALPHA"), N(3)), N(4))))));
+
+DOC("Column heights are a step function. Each <column, next row> marks a change at a column boundary. Include the left and right edges of every known column interval. This avoids expanding the grid even if an index or span approaches the host integer limit.");
+DEF("k:gi_marks",
+    S(A("COMP"), S(A("ALPHA"), S(A("CONS"), A("id"), K(N(0)))), A("k:msort"), S(A("COMP"), A("apndr"), S(A("CONS"), S(A("COMP"), A("k:flat"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(3), N(1)), K(N(-1)))), K(PHI()), S(A("COMP"), S(A("COND"), S(A("COMP"), A("lt"), S(A("CONS"), N(2), N(3))), S(A("CONS"), N(1), N(2)), S(A("CONS"), N(1))), S(A("CONS"), S(A("COMP"), N(3), N(1)), S(A("COMP"), A("k:gi_end"), S(A("CONS"), S(A("COMP"), N(3), N(1)), S(A("COMP"), N(5), N(1)), N(2))), N(2))))), S(A("COMP"), A("distr"), S(A("CONS"), N(3), N(2)))), K(N(0))))));
+DEF("k:gi_initial",
+    S(A("CONS"), N(3), K(PHI()), N(1), N(2), A("k:gi_marks"), N(4)));
+
+DOC("The loop carries <remaining, placed, rows, columns, heights, occupied>. An automatic row over fixed columns starts at their maximum height. With both choices open it starts at the lowest column. For each candidate, jump past the whole blocking interval.");
+DEF("k:gi_fixed_start",
+    S(A("COMP"), S(A("INSERT"), A("k:gi_max")), S(A("COMP"), A("k:flat"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("and"), S(A("CONS"), S(A("COMP"), A("le"), S(A("CONS"), S(A("COMP"), N(1), N(2)), S(A("COMP"), N(1), N(1)))), S(A("COMP"), A("lt"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(2), N(2)))))), S(A("CONS"), S(A("COMP"), N(2), N(1))), K(PHI()))), S(A("COMP"), A("distr"), S(A("CONS"), S(A("COMP"), N(5), N(2)), S(A("CONS"), S(A("COMP"), N(3), N(1)), S(A("COMP"), A("k:gi_end"), S(A("CONS"), S(A("COMP"), N(3), N(1)), S(A("COMP"), N(5), N(1)), S(A("COMP"), N(4), N(2))))))))));
+DEF("k:gi_start",
+    S(A("CONS"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(2), N(1)), K(N(-1)))), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(3), N(1)), K(N(-1)))), S(A("COMP"), S(A("INSERT"), A("k:gi_min")), S(A("COMP"), S(A("ALPHA"), N(2)), S(A("COMP"), N(5), N(2)))), A("k:gi_fixed_start")), S(A("COMP"), N(2), N(1))), S(A("COND"), S(A("COMP"), A("gt"), S(A("CONS"), S(A("COMP"), N(3), N(1)), K(N(0)))), S(A("COMP"), N(3), N(1)), K(N(0))), S(A("COMP"), N(4), N(1)), S(A("COMP"), N(5), N(1)), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(3), N(1)), K(N(-1)))), S(A("COMP"), N(3), N(2)), S(A("COMP"), N(4), N(2)), S(A("COMP"), N(5), N(2)), S(A("COMP"), N(6), N(2))));
+
+DOC("An obstruction intersects both half-open intervals, including when it contains the entire candidate. Unresolved controls cannot obstruct a candidate. A failed checked sum ends the search.");
+DEF("k:gi_intersects",
+    S(A("COMP"), A("k:all"), S(A("CONS"), S(A("COMP"), A("lt"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(3), N(2)))), S(A("COMP"), A("lt"), S(A("CONS"), S(A("COMP"), N(1), N(2)), S(A("COMP"), N(3), N(1)))), S(A("COMP"), A("lt"), S(A("CONS"), S(A("COMP"), N(2), N(1)), S(A("COMP"), N(4), N(2)))), S(A("COMP"), A("lt"), S(A("CONS"), S(A("COMP"), N(2), N(2)), S(A("COMP"), N(4), N(1)))))));
+DEF("k:gi_inspect",
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(3), N(1)), K(A("#")))), S(A("CONS"), K(A("#")), K(PHI()), N(2)), S(A("CONS"), N(1), S(A("COMP"), A("k:flat"), S(A("ALPHA"), S(A("COND"), A("k:gi_intersects"), S(A("CONS"), N(1)), K(PHI()))), S(A("COMP"), A("distr"), S(A("CONS"), S(A("COMP"), N(9), N(2)), N(1)))), N(2))));
+DEF("k:gi_candidate",
+    S(A("COMP"), A("k:gi_inspect"), S(A("CONS"), S(A("CONS"), N(1), N(2), S(A("COMP"), A("k:grid_add"), S(A("CONS"), N(1), N(3))), S(A("COMP"), A("k:gi_end"), S(A("CONS"), N(2), N(4), N(7)))), A("id"))));
+
+DOC("A failed automatic column search starts again at the next higher column mark, otherwise at the end of the grid. A future explicit span can block even that row. In this case advance to the next occupied bottom, to ensure strict progress.");
+DEF("k:gi_next_row",
+    S(A("COMP"), S(A("COND"), S(A("COMP"), A("null"), N(1)), S(A("COND"), S(A("COMP"), A("gt"), S(A("CONS"), N(2), N(3))), N(2), S(A("COMP"), S(A("INSERT"), A("k:gi_min")), S(A("COMP"), A("k:flat"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("gt"), S(A("CONS"), S(A("COMP"), N(3), N(1)), N(2))), S(A("CONS"), S(A("COMP"), N(3), N(1))), K(PHI()))), S(A("COMP"), A("distr"), S(A("CONS"), N(4), N(3)))))), S(A("COMP"), S(A("INSERT"), A("k:gi_min")), N(1))), S(A("CONS"), S(A("COMP"), A("k:flat"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("gt"), S(A("CONS"), S(A("COMP"), N(2), N(1)), N(2))), S(A("CONS"), S(A("COMP"), N(2), N(1))), K(PHI()))), S(A("COMP"), A("distr"), S(A("CONS"), S(A("COMP"), N(8), N(3)), S(A("COMP"), N(1), N(3))))), S(A("COMP"), N(6), N(3)), S(A("COMP"), N(1), N(3)), S(A("COMP"), N(9), N(3)))));
+DEF("k:gi_next_index",
+    S(A("COND"), S(A("COMP"), N(5), N(3)), S(A("COND"), S(A("COMP"), A("lt"), S(A("CONS"), S(A("COMP"), S(A("INSERT"), A("k:gi_max")), S(A("COMP"), S(A("ALPHA"), N(4)), N(2))), S(A("COMP"), N(7), N(3)))), S(A("CONS"), S(A("COMP"), N(1), N(3)), S(A("COMP"), S(A("INSERT"), A("k:gi_max")), S(A("COMP"), S(A("ALPHA"), N(4)), N(2)))), S(A("CONS"), A("k:gi_next_row"), K(N(0)))), S(A("CONS"), S(A("COMP"), S(A("INSERT"), A("k:gi_max")), S(A("COMP"), S(A("ALPHA"), N(3)), N(2))), S(A("COMP"), N(2), N(3)))));
+DEF("k:gi_advance",
+    S(A("COMP"), A("k:gi_candidate"), S(A("COMP"), A("cat"), S(A("CONS"), A("k:gi_next_index"), S(A("COMP"), A("tl"), A("tl"), N(3))))));
+DEF("k:gi_seek",
+    S(A("COMP"), N(1), S(A("WHILE"), S(A("COMP"), A("not"), S(A("COMP"), A("null"), N(2))), A("k:gi_advance")), A("k:gi_candidate"), A("k:gi_start")));
+DEF("k:gi_choose",
+    S(A("COND"), S(A("COMP"), A("k:gi_auto"), N(1)), A("k:gi_seek"), S(A("COMP"), A("k:gi_rect"), S(A("CONS"), N(1), S(A("COMP"), N(4), N(2))))));
+
+DOC("Column searches start at zero or at an existing right edge. Split the step function at a newly introduced right edge only. The old height carries across the split.");
+DEF("k:gi_split",
+    S(A("COND"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(2), N(3))), K(A("T")), S(A("COMP"), A("k:has"), S(A("CONS"), N(2), S(A("COMP"), S(A("ALPHA"), N(1)), N(1))))), N(1), S(A("COMP"), A("k:msort"), S(A("COMP"), A("apndr"), S(A("CONS"), N(1), S(A("CONS"), N(2), S(A("COMP"), N(2), A("1r"), S(A("COMP"), A("k:flat"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("lt"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(2))), S(A("CONS"), N(1)), K(PHI()))), S(A("COMP"), A("distr"), S(A("CONS"), N(1), N(2)))))))))));
+
+DOC("Skip every rectangle covering a column at the prospective next row. Each jump increases the row to a known bottom. A manual placement changes the height only where it begins at the previous height, leaving holes above it available.");
+DEF("k:gi_covers",
+    S(A("COMP"), A("k:all"), S(A("CONS"), S(A("COMP"), A("le"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(1), N(2)))), S(A("COMP"), A("gt"), S(A("CONS"), S(A("COMP"), N(3), N(1)), S(A("COMP"), N(1), N(2)))), S(A("COMP"), A("le"), S(A("CONS"), S(A("COMP"), N(2), N(1)), S(A("COMP"), N(2), N(2)))), S(A("COMP"), A("gt"), S(A("CONS"), S(A("COMP"), N(4), N(1)), S(A("COMP"), N(2), N(2)))))));
+DEF("k:gi_jump",
+    S(A("CONS"), N(1), N(2), N(3), S(A("COMP"), A("k:flat"), S(A("ALPHA"), S(A("COND"), A("k:gi_covers"), S(A("CONS"), S(A("COMP"), N(3), N(1))), K(PHI()))), S(A("COMP"), A("distr"), S(A("CONS"), N(3), S(A("CONS"), N(1), N(2)))))));
+DEF("k:gi_rise",
+    S(A("COMP"), A("k:gi_jump"), S(A("CONS"), S(A("COMP"), S(A("INSERT"), A("k:gi_max")), N(4)), N(2), N(3))));
+DEF("k:gi_skip",
+    S(A("COMP"), N(1), S(A("WHILE"), S(A("COMP"), A("not"), S(A("COMP"), A("null"), N(4))), A("k:gi_rise")), A("k:gi_jump")));
+DEF("k:gi_lift",
+    S(A("COND"), S(A("COMP"), A("k:all"), S(A("CONS"), S(A("COMP"), A("le"), S(A("CONS"), S(A("COMP"), N(2), N(1), N(2)), S(A("COMP"), N(1), N(1)))), S(A("COMP"), A("lt"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(4), N(1), N(2)))), S(A("COND"), S(A("COMP"), N(2), N(2)), K(A("T")), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(1), N(2)), S(A("COMP"), N(2), N(1))))))), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), A("k:gi_skip"), S(A("CONS"), S(A("COMP"), N(3), N(1), N(2)), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(3), N(2))))), N(1)));
+
+DOC("Commit <child, rectangle, state, all resolved rectangles>. Return the same identity with the effective span. Never expand cells or advance one track at a time.");
+DEF("k:gi_update",
+    S(A("CONS"), S(A("COMP"), A("tl"), S(A("COMP"), N(1), N(3))), S(A("COMP"), A("apndr"), S(A("CONS"), S(A("COMP"), N(2), N(3)), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(1), N(2)), S(A("COMP"), N(2), N(2)), S(A("COMP"), A("-"), S(A("CONS"), S(A("COMP"), N(3), N(2)), S(A("COMP"), N(1), N(2)))), S(A("COMP"), A("-"), S(A("CONS"), S(A("COMP"), N(4), N(2)), S(A("COMP"), N(2), N(2))))))), S(A("COND"), S(A("COMP"), A("gt"), S(A("CONS"), S(A("COMP"), N(3), N(3)), S(A("COMP"), N(3), N(2)))), S(A("COMP"), N(3), N(3)), S(A("COMP"), N(3), N(2))), S(A("COMP"), N(4), N(3)), S(A("COMP"), S(A("ALPHA"), A("k:gi_lift")), S(A("COMP"), A("distr"), S(A("CONS"), S(A("COMP"), A("k:gi_split"), S(A("CONS"), S(A("COMP"), N(5), N(3)), S(A("COMP"), N(4), N(2)), S(A("COMP"), N(4), N(3)))), S(A("CONS"), N(2), S(A("COMP"), A("k:gi_auto"), N(1)), N(4))))), N(4)));
+DEF("k:gi_commit",
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(2), K(A("#")))), K(A("#")), S(A("COMP"), A("k:gi_update"), S(A("CONS"), N(1), N(2), N(3), S(A("COND"), S(A("COMP"), A("k:gi_auto"), N(1)), S(A("COMP"), A("apndr"), S(A("CONS"), S(A("COMP"), N(6), N(3)), N(2))), S(A("COMP"), N(6), N(3)))))));
+DEF("k:gi_step",
+    S(A("COMP"), A("k:gi_commit"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), A("k:gi_choose"), S(A("CONS"), S(A("COMP"), N(1), N(1)), A("id"))), A("id"))));
+DEF("k:gi_place",
+    S(A("COMP"), S(A("COND"), A("atom"), K(A("#")), S(A("CONS"), N(3), N(4), N(2))), S(A("WHILE"), S(A("COND"), A("atom"), K(A("F")), S(A("COMP"), A("not"), S(A("COMP"), A("null"), N(1)))), A("k:gi_step")), A("k:gi_initial")));
+DEF("k:gi_dispatch",
+    S(A("COND"), S(A("COMP"), A("k:has"), S(A("CONS"), K(A("T")), S(A("COMP"), S(A("ALPHA"), A("k:gi_auto")), N(3)))), S(A("COMP"), S(A("COND"), A("k:gi_clear"), A("k:gi_place"), K(A("#"))), S(A("CONS"), N(1), N(2), N(3), A("k:gi_occupied"))), A("k:gi_manual")));
+DEF("k:grid_indices",
+    S(A("COND"), A("k:gi_input"), S(A("COND"), A("k:gi_unique"), S(A("COMP"), A("k:gi_dispatch"), A("k:gi_prepare"), S(A("CONS"), S(A("COND"), S(A("COMP"), A("gt"), S(A("CONS"), N(1), K(N(1)))), N(1), K(N(1))), S(A("COND"), S(A("COMP"), A("gt"), S(A("CONS"), N(2), K(N(1)))), N(2), K(N(1))), N(3))), K(A("#"))), K(A("#"))));

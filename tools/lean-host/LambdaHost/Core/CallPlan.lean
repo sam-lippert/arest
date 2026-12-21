@@ -1,0 +1,164 @@
+import LambdaHost.Core.CallSpec
+
+namespace Core.Calls
+
+abbrev Rows := String → List (List String)
+
+/-- The forms of a written reading, including the spaces between its words. -/
+def wordsOf (rd : String × List String × String) : String :=
+  " ".intercalate ((rd.1 :: rd.2.1 ++ [rd.2.2]).filter (· != ""))
+
+/-- A physical read and its arity come from the same plan as app:load. Every reading
+of a fact type names the same plan. Ambiguous text cannot choose between plans. -/
+def model (A : Serve.App) (plans : List Obj) (schema : Option Schema := none)
+    (aliases : List (String × String) := []) : Model :=
+  let wording (k : String) := (A.says.rd.find? (·.1 == k)).map fun (_, h, ms, t, _) => (h, ms, t)
+  let readings := (A.says.rd.map fun (k, h, ms, t, _) => (wordsOf (h, ms, t), k)) ++ aliases
+  let name (s : String) : Option String := do
+    if A.names.contains s then return s
+    let [k] := ((readings.filter (·.1 == s)).map Prod.snd).eraseDups | none
+    guard (A.names.contains k)
+    return k
+  let read (k : String) := do
+    let (_, ns) ← A.fts.find? (·.1 == k)
+    let sql ← plans.findSome? fun r => match r with
+      | .q (.a n :: .a stmt :: _) => if k == n then some stmt else none
+      | _ => none
+    return (sql, ns.length)
+  let roles := schema.map fun s => s.fts.flatMap fun f =>
+    f.roles.mapIdx fun i p => (p.1, f.name, i)
+  { name, read, wording, roles }
+
+/-- Resolve the identity against the reconstructed primary reading, even if the call
+names an alternate. Only standalone packages use the one-based suffix convention. -/
+def roleOf (m : Model) (r : String) : Option (String × Nat) := do
+  if let some roles := m.roles then
+    let [(_, k, i)] := roles.filter (·.1 == r) | none
+    let (_, n) ← m.read k
+    guard (i < n)
+    return (k, i)
+  let parts := r.splitOn "."
+  let k ← m.name (".".intercalate parts.dropLast)
+  let (_, n) ← m.read k
+  let p ← parts.getLast?.bind String.toNat?
+  if 0 < p && p ≤ n then some (k, p - 1) else none
+
+/-- A mapping with both a fact type and a role must name the role's owner. -/
+def boundRole (m : Model) (ft role : String) : Option (String × Nat) := do
+  let (k, i) ← roleOf m role
+  guard (m.name ft == some k)
+  return (k, i)
+
+/-- The declarations of one Function. Missing bindings stay refusals, so an incomplete declaration
+cannot silently become a different request. -/
+def plan (m : Model) (rows : Rows) (U : List (String × List Nat))
+    (fn fed conn : String) : Spec := Id.run do
+  let about (k a : String) := (rows k).filterMap fun r => if r.head? == some a then some r.tail else none
+  let fields (k : String) := about k fn
+  let one (k a : String) := (about k a).head?.bind List.head?
+  let pairs (k a : String) := (about k a).filterMap fun r => match r with
+    | [v, w] => some (v, w)
+    | _ => none
+  let url := (one "FederationHasURL" fed).getD ""
+  let uri := (one "FunctionHasCallbackURI" fn).getD ""
+  let address := if uri.startsWith "https://" || uri.startsWith "http://" then uri else
+    (if url.endsWith "/" && uri.startsWith "/" then String.ofList url.toList.dropLast else url) ++ uri
+  let method := (one "FunctionIsCalledWithHTTPMethod" fn).getD ""
+  let mut missing : Array String := #[]
+  if method.isEmpty then missing := missing.push "HTTP Method"
+  if !(address.startsWith "http://" || address.startsWith "https://") then missing := missing.push "URL"
+  let mut via := none
+  if let some r := one "FunctionReachesItsSubjectThroughFactType" fn then
+    via := do
+      let k ← m.name r
+      let (_, 2) ← m.read k | none
+      if U.contains (k, [0]) then some (k, 0)
+      else if U.contains (k, [1]) then some (k, 1) else none
+    if via.isNone then missing := missing.push r
+  let mut sends := #[]
+  let mut ys := #[]
+  for (declaration, toBody) in [("FunctionSendsFactTypeWithRoleToJSONPath", true),
+      ("FunctionYieldsFactTypeWithRoleFromJSONPath", false)] do
+    for r in fields declaration do
+      if let [ft, role, path] := r then
+        match boundRole m ft role with
+        | some (k, j) =>
+          if path.isEmpty then missing := missing.push role
+          else if toBody then sends := sends.push (k, j, path)
+          else ys := ys.push (k, j, path)
+        | none => missing := missing.push role
+  let mut yields := #[]
+  for k in (ys.toList.map (·.1)).eraseDups do
+    if let some (_, n) := m.read k then
+      let paths := (List.range n).map fun j =>
+        ((ys.find? fun a => a.1 == k && a.2.1 == j).map (·.2.2)).getD ""
+      if (paths.filter String.isEmpty).length > 1 then missing := missing.push k
+      yields := yields.push (k, paths)
+  let mut queryRoles := #[]
+  let mut headerRoles := #[]
+  for (declaration, isQuery) in [("FunctionSendsRoleToQueryParameter", true), ("FunctionSendsRoleToHeader", false)] do
+    for (role, path) in pairs declaration fn do
+      match roleOf m role with
+      | some (k, j) =>
+        if isQuery then queryRoles := queryRoles.push (k, j, path)
+        else headerRoles := headerRoles.push (k, j, path)
+      | none => missing := missing.push role
+  let mut lists := #[]
+  let mut orders := #[]
+  for (ft, path) in pairs "FunctionListsFactTypeAtJSONPath" fn do
+    match m.name ft with
+    | some k => lists := lists.push (k, path)
+    | none => missing := missing.push ft
+  for (path, ft) in pairs "FunctionOrdersJSONPathByFactType" fn do
+    match m.name ft with
+    | some k => orders := orders.push (path, k)
+    | none => missing := missing.push ft
+  let mut success := #[]
+  for r in fields "FunctionAssertsFactTypeOnSuccess" do
+    if let [ft] := r then
+      match m.name ft with
+      | some k =>
+        if let some (_, n) := m.read k then
+          if n == 1 || n == 2 then success := success.push (k, n)
+          else missing := missing.push ft
+      | none => missing := missing.push ft
+  let base : Fed.Spec := {
+    src := fn, fn, fetcher := "fetch", conn, address, method,
+    registered := one "FunctionHasDefinitionOrigin" "fetch" == some "registered",
+    params := pairs "FunctionHasQueryParameterWithParameterValue" fn,
+    headers := pairs "FederationHasHeaderWithHeaderValue" fed,
+    body := one "FunctionSendsQueryText" fn, yields := yields.toList,
+    cred := match one "FederationAuthenticatesWithHeader" fed with
+      | some h => [h, (one "FederationHasCredentialEncoding" fed).getD ""]
+      | none => [] }
+  return {
+    base, federation := fed, via, sends := sends.toList, queryRoles := queryRoles.toList,
+    headerRoles := headerRoles.toList, lists := lists.toList, orders := orders.toList,
+    fills := pairs "FunctionFillsJSONPathWithBodyTemplate" fn,
+    success := success.toList, missing := missing.toList }
+
+def owed := "PredicateIsOwedForObjectTypeInstance"
+def performed := "PredicateIsPerformedForObjectTypeInstance"
+
+/-- The connection belongs to the Function's domain. An unqualified Function can use the
+only connection to a Federation. Never choose one of several by enumeration order. -/
+def connection (rows : Rows) (fn fed : String) : Option String := do
+  let ds := (rows "FunctionBelongsToDomain").filterMap fun r =>
+    if r.head? == some fn then r[1]? else none
+  let cs : List String := (rows "DomainConnectsToFederation").filterMap fun r => match r with
+    | [d, f] => if f == fed then some (d ++ "." ++ f) else none
+    | _ => none
+  let ids := (rows "DomainConnectsToFederationHasSendMode" ++
+    rows "DomainConnectsToFederationCarriesSecretReference").filterMap (·.head?)
+  let candidates := if !cs.isEmpty then cs else ids.filter (·.endsWith ("." ++ fed))
+  let [c] := candidates.eraseDups.filter (fun c => ds.isEmpty || ds.any (fun d => c == d ++ "." ++ fed)) | none
+  return c
+
+def plans (m : Model) (rows : Rows) (A : Serve.App) : List Spec :=
+  if !A.names.contains owed || !A.names.contains performed then [] else
+  (rows "FunctionIsBackedByFederation").eraseDups.filterMap fun r => do
+    let [fn, fed] := r | none
+    let c ← connection rows fn fed
+    return plan m rows A.S.ucs fn fed c
+
+end Core.Calls

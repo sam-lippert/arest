@@ -90,6 +90,32 @@ def split : List Verbalization.Obj :=
 #guard aggsArityB (signatureOf split) (schemaOf split).aggs
 #guard popCheck split
 #guard !popCheck (split ++ [.fact seeks ["Adams", "BA"]])
+
+/-- A narrower alternate supplies its two players in the opposite order.
+The subject inherits through two links, including an exclusive subtype. -/
+def specialized : BReading := plainReading ["Doctorate"] [(["is", "sought", "by"], ["Student"])] []
+def graduate : Verbalization.Obj := .fact specialized ["PhD", "Lee"]
+def education : List Verbalization.Obj :=
+  [.readings seeks [soughtBy] false, .subtype ["Student"] ["Person"],
+   .exclusiveSubtypes [["Doctorate"], ["Master"]] ["Higher", "Degree"],
+   .subtype ["Higher", "Degree"] ["Degree"], graduate]
+
+#guard instanceOfIn (namedOf education) (altsOf education) (subtypePairs education) graduate ==
+  some (("PersonSeeksDegree", ["Lee", "PhD"]), [["Student"], ["Doctorate"]])
+#guard factsOf education == factsOf education.reverse && (unreadOf education).isEmpty
+#guard typedB (signatureOf education) (factsOf education)
+#guard instanceOf education (.fact specialized ["PhD"]) == none
+#guard instanceOf education (.fact {specialized with tail := ["abroad"]} ["PhD", "Lee"]) == none
+#guard instanceOf (education ++ [.factType specialized false]) graduate ==
+  some ("DoctorateIsSoughtByStudent", ["PhD", "Lee"])
+
+def graduateRole := plainReading ["Doctorate"] [(["is", "sought", "by"], ["Person"])] []
+def studentRole := plainReading ["Degree"] [(["is", "sought", "by"], ["Student"])] []
+def competing := education ++ [.factType graduateRole false, .factType studentRole false]
+#guard instanceOf (education ++ [.factType graduateRole false]) graduate ==
+  some ("DoctorateIsSoughtByPerson", ["PhD", "Lee"])
+#guard unreadOf competing == [graduate] && unreadOf competing.reverse == [graduate]
+
 #guard (cellsOf split (halpinGrouping split) (factsOf split)).map (·.1) ==
   [(.object ["Person"], ["Adams"]), (.object ["Person"], ["Brown"]),
    (.own "PersonForSubjectScoredRating", ["Adams", "CS112"]), (.own "PersonForSubjectScoredRating", ["Adams", "PD102"]),
@@ -135,6 +161,28 @@ def births : List Verbalization.Obj :=
 #guard !spanningB (signatureOf births) (schemaOf births) "PersonWasBornInCountry"
 #guard spanningB (signatureOf births) (schemaOf births) "PersonVisitedCountry"
 #guard shortKey 3 [0] && !shortKey 3 [0, 1]
+
+/-- The repeated Status in metamodel/state.md. The combination spans all three roles, even if it names
+the State Machine Definition first. One Status alone cannot distinguish the source from the destination. -/
+def leads : BReading :=
+  plainReading ["Status"] [(["leads", "to"], ["Status"]), (["in"], ["State", "Machine", "Definition"])] []
+
+def statusCombination (ns : List Verbalization.Words) : List Verbalization.Obj :=
+  [.factType leads true, .combination ns leads]
+
+def fullSpan := statusCombination [["Status"], ["Status"], ["State", "Machine", "Definition"]]
+def reordered := statusCombination [["State", "Machine", "Definition"], ["Status"], ["Status"]]
+def ambiguous := statusCombination [["Status"], ["State", "Machine", "Definition"]]
+def wrongCounts :=
+  statusCombination [["Status"], ["State", "Machine", "Definition"], ["State", "Machine", "Definition"]]
+
+#guard [fullSpan, reordered, ambiguous, wrongCounts].all fun os =>
+  (os.map verbalize).mapM (parse nouns) == some os && (schemaOfFast os).ucs == (schemaOf os).ucs
+#guard (schemaOf fullSpan).ucs == [("StatusLeadsToStatusInStateMachineDefinition", [0, 1, 2])]
+#guard (schemaOf reordered).ucs == (schemaOf fullSpan).ucs
+#guard keysInB (signatureOf fullSpan) (schemaOf fullSpan)
+#guard spanningB (signatureOf fullSpan) (schemaOf fullSpan) "StatusLeadsToStatusInStateMachineDefinition"
+#guard (schemaOf ambiguous).ucs.isEmpty && (schemaOf wrongCounts).ucs.isEmpty
 
 /-- Transition is defined in State Machine Definition. -/
 def definedIn : BReading :=

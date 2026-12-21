@@ -1,0 +1,134 @@
+import LambdaHost.Core.CallPlan
+
+/- The step after a commit reads the obligations that commit left. A receipt is an ordinary
+judged write. Internal filings use app:assert so recording the answer cannot send the call again. -/
+namespace Core.Calls
+open Core.Compare (eqF andF)
+open Core.Fed (lit)
+
+private def str (v : String) : Form := .const (.a v)
+private def empty : Form := .const (.q [])
+private def cat (xs : List Form) : Form := .comp (.prim "concat") (listF xs)
+private def col (i j : Nat) : Form := .comp (.sel j) (.sel i)
+private def query (sql : String) (args : List Form) : Form :=
+  .comp (.prim "sqlite:query") (listF [.sel 1, str sql, listF args])
+
+/-- A missing grant authorizes nothing. Look up the predicate and fact type together in the
+committed population. An answer's projection does not confer permission to assert it. -/
+private def permitted (m : Model) (fn k : String) : String :=
+  match m.read "EventTypeCanBeCreatedByPredicate" with
+  | none => "0"
+  | some (sql, _) =>
+    let names := k :: ((m.wording k).map wordsOf).toList
+    s!"EXISTS (WITH grants(event, predicate) AS ({sql}) SELECT 1 FROM grants " ++
+      s!"WHERE predicate = {lit fn} AND event IN ({", ".intercalate (names.map lit)}))"
+
+/-- One statement per returned fact type. ?1 is the resolved subject, ?2 the answer.
+A role the projection leaves open is bound to the subject. A shared * iterates one array,
+so values from different members can never be paired. -/
+private def projection (m : Model) (fn ft : String) (paths : List String) : Option String := do
+  let arrays := (paths.filterMap fun p => match p.splitOn ".*" with
+    | [a, _] => some a
+    | _ => none).eraseDups
+  if arrays.length > 1 then none else
+    let source := match arrays.head? with
+      | some a => s!"json_each({Fed.doc.replace "?1" "?2"}, {lit (Fed.jpath a)}) AS item"
+      | none => "(SELECT 1)"
+    let exprs ← paths.mapM fun p => do
+      if p.isEmpty then return "?1"
+      match p.splitOn ".*" with
+      | [_, rest] =>
+        let path := if rest.startsWith "." then Fed.tail1 rest else "$" ++ rest
+        Fed.valueAt "(CASE WHEN item.type IN ('object','array') THEN item.value ELSE json_quote(item.value) END)" path
+      | [_] => Fed.specAt (fun _ => "NULL") (Fed.doc.replace "?1" "?2") p
+      | _ => none
+    let cs := exprs.mapIdx fun i e => s!"{e} AS v{i}"
+    let filled := exprs.mapIdx fun i _ => s!"v{i} IS NOT NULL"
+    return s!"SELECT DISTINCT {lit ft}, p.* FROM (SELECT {", ".intercalate cs} FROM {source}) AS p " ++
+      s!"WHERE {permitted m fn ft} AND {" AND ".intercalate filled} AND ?2 IS NOT NULL"
+
+/-- ⟨db, entity, request row, answer⟩ to the facts accepted under the may-create ceiling.
+A preview can name the success facts but has no answer to project. -/
+private def resultsF (m : Model) (s : Spec) (preview : Bool) : Form :=
+  let subject := col 3 3
+  let declared := s.success.map fun (ft, n) =>
+    let other := if n == 2 then ", " ++ lit s.federation else ""
+    query s!"SELECT {lit ft}, ?1{other} WHERE {permitted m s.base.fn ft}" [subject]
+  let yields := if preview then [] else s.base.yields.filterMap fun (ft, paths) =>
+    (projection m s.base.fn ft paths).map fun stmt => query stmt [subject, col 4 2]
+  cat (declared ++ yields)
+
+private def putF (facts : Form) : Form :=
+  .comp (.prim "app:assert") (listF [.sel 1, str "perform", listF [facts]])
+
+/-- A successful response adds its permitted facts with the performed marker. A refused
+projection cannot undo a call. Record the marker alone in that case and report the refusal. -/
+private def receiptF (s : Spec) (facts : Form) : Form :=
+  let marker := listF [listF [str performed, str s.base.fn, .sel 2]]
+  let write := putF (cat [marker, facts])
+  .comp (.cond (eqF (col 2 1) (str "committed")) (col 2 1)
+    (listF [.sel 2, .comp (putF marker) (.sel 1)])) (.pair (.prim "id") write)
+
+/-- ⟨db, entity, request row⟩ to a live call's entry. Only the registered fetch function
+receives the sealed credential. Keep response bodies out of the log. -/
+private def liveF (m : Model) (s : Spec) (declared : List String) : Form :=
+  let secret := Fed.heldF declared "DomainConnectsToFederationCarriesSecretReference" s.base.conn
+  let cred := if s.base.cred.isEmpty then empty else listF (s.base.cred.map str ++ [secret])
+  let ask := .comp (.prim s.base.fetcher) (.pair (col 3 1) cred)
+  let status := col 4 1
+  let ok := andF (.comp (.prim "gt") (.pair status (str "199")))
+    (.comp (.prim "gt") (.pair (str "300") status))
+  let record := .comp (Fed.responseF s.base.fn declared) (.pair (.prim "id") (.sel 4))
+  let done := listF [str s.base.fn, .sel 2, .cond ok (str "sent") (str "failed"), status,
+    receiptF s (.cond ok (resultsF m s false) empty), record]
+  let send := .comp done (listF [.sel 1, .sel 2, .sel 3, ask])
+  let refuse (why : String) := listF [str s.base.fn, .sel 2, str "refused", str why]
+  if !s.base.registered then refuse "fetch is not registered"
+  else if s.base.cred.isEmpty then send
+  else .cond (.comp (.prim "member") (.pair secret (.const (.q [.a "#", .a ""]))))
+    (refuse "missing Secret Reference") send
+
+/-- ⟨db, entity, mode⟩ to one entry. A hole refuses before fetch and leaves the obligation open. -/
+private def callF (m : Model) (s : Spec) (declared : List String) (sql : String) : Form :=
+  let fn := str s.base.fn
+  let dry := listF [fn, .sel 2, str "dry", col 3 1, resultsF m s true, receiptF s empty]
+  let invalid := s.base.yields.filterMap fun (ft, paths) =>
+    if (projection m s.base.fn ft paths).isNone then some ft else none
+  let issue := s.missing ++ invalid
+  if !issue.isEmpty then listF [fn, .sel 2, str "refused", str (", ".intercalate issue)]
+  else
+    let prepared := listF [.sel 1, .sel 2, .comp (.sel 1) (query sql [.sel 2]), .sel 3]
+    .comp (.cond (eqF (col 3 2) (str "#"))
+      (.cond (eqF (.sel 4) (str "live")) (liveF m s declared) dry)
+      (listF [fn, .sel 2, str "refused", col 3 2])) prepared
+
+/-- Snapshot every planned predicate's outstanding work before the first
+receipt. A write to another entity can supply a missing call argument.
+Dispatch in specification order and retain the role reader's order for
+each predicate. Only a predicate with jobs needs its connection mode. -/
+def effectsF (m : Model) (specs : List Spec) (declared : List String) (request : Spec → String) : Form :=
+  if specs.isEmpty then empty else
+  let probes := (specs.map (·.base.fn)).eraseDups.map fun fn => Obj.q [.q [.a owed, .n 1], .a fn]
+  let pending := .comp (.prim "app:roles") (.pair (.sel 1) (.const (.q probes)))
+  let one (s : Spec) : Form :=
+    let mode := Fed.heldF declared "DomainConnectsToFederationHasSendMode" s.base.conn
+    let enabled := .comp (.prim "member") (.pair (.sel 3) (.const (.q [.a "dry", .a "live"])))
+    let rows := .comp (.filter (eqF (.sel 2) (str s.base.fn))) (.sel 2)
+    let jobs := .comp (.alpha (listF [col 1 1, col 2 3, col 1 3]))
+      (.comp (.prim "distl") (.pair (.prim "id") (.sel 2)))
+    let run := .comp (.cond enabled (.comp (.alpha (callF m s declared (request s))) jobs) empty)
+      (listF [.sel 1, .sel 2, mode])
+    .comp (.cond (.comp (.prim "null") (.sel 2)) empty run) (.pair (.sel 1) rows)
+  .comp (cat (specs.map one)) (.pair (.sel 1) pending)
+
+/-- Attach effects only after the write returns committed. Exact inserts have no drops.
+Unchanged answers retain their wire shape. -/
+def afterF (write effects : Form) : Form :=
+  let drops := .cond (.comp (.prim "gt") (.pair (.comp (.prim "length") (.sel 2)) (.const (.n 2))))
+    (col 2 3) empty
+  let run := .comp effects (listF [.sel 1, col 2 2, drops])
+  let report := .comp (.cond (.comp (.prim "null") (.sel 2)) (.sel 1)
+    (cat [.sel 1, listF [listF [str "effects", .sel 2]]])) (.pair (.sel 2) run)
+  .comp (.cond (eqF (col 2 1) (str "committed")) report (.sel 2)) (.pair (.sel 1) write)
+
+end Core.Calls

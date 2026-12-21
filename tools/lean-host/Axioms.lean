@@ -31,6 +31,11 @@ lemmas Lean generates are checked for holes but not counted, so the count is wha
                                where its module is one the roots' modules import: no term names it, and it is no
                                root's to state. One outside those modules serves only theorems no root uses, and is
                                listed as unused alone.
+  lake exe proof-axioms --inspect-readings Core.app_from_facts
+                               JSON Lines inventory of the written statements in the same closure as --root.
+                               The elaborated types retain the arguments of named constants. This is a syntax
+                               inventory. Whether an expression matches a verbalization pattern depends on the
+                               structure of the expression and its roles, not a count of constant names.
 -/
 import Lean
 open Lean
@@ -209,6 +214,59 @@ def tool (n : Name) : CoreM Bool := do
   if !(← Meta.isRflTheorem n) then return false
   return (← Meta.getSimpTheorems).isLemma (.decl n)
 
+namespace ReadingInspection
+
+/-- Recognize logical structure only. Even membership and arithmetic have implicit parameters
+and instances that a faithful interpretation must account for. -/
+def logical (n : Name) : Bool :=
+  [``And, ``Or, ``Iff, ``Not, ``Exists, ``Eq, ``HEq, ``Ne, ``True, ``False].contains n
+
+/-- The head after the outer binders. The full type below retains all the premises. -/
+partial def conclusion (e : Expr) : String :=
+  match e.consumeMData.getAppFn with
+  | .forallE _ _ b _ | .letE _ _ _ b _ => conclusion b
+  | .const n _ => n.toString
+  | .bvar i => s!"bound[{i}]"
+  | .proj n i _ => s!"{n}.{i}"
+  | _ => "expression"
+
+/-- Compact prefix trees. Bound indices count outwards from zero. An application contains
+its head followed by its argument array in order, including type arguments and instances.
+A projection and an application through a variable or lambda need interpretations too.
+Only elaborator metadata is discarded. Definitions in a statement stay named. -/
+partial def tree : Expr → Json
+  | .mdata _ e => tree e
+  | .forallE n d b bi => .arr #["forall", toJson n, toJson (reprStr bi), tree d, tree b]
+  | .lam n d b bi => .arr #["lambda", toJson n, toJson (reprStr bi), tree d, tree b]
+  | .letE n d v b _ => .arr #["let", toJson n, tree d, tree v, tree b]
+  | .sort u => .arr #["sort", toJson (toString u)]
+  | .lit (.natVal n) => .arr #["nat", toJson n]
+  | .lit (.strVal s) => .arr #["string", toJson s]
+  | .bvar i => .arr #["bound", toJson i]
+  | .fvar v => .arr #["free", toJson v.name]
+  | .mvar v => .arr #["meta", toJson v.name]
+  | .const n us => .arr #[if logical n then "logic" else "constant", toJson n, toJson (us.map toString)]
+  | .proj n i e => .arr #["projection", toJson n, toJson i, tree e]
+  | e@(.app ..) =>
+    let f := e.getAppFn.consumeMData
+    .arr #[if f.isConst then "apply" else "higherOrder", tree f, .arr (e.getAppArgs.map tree)]
+
+def report (env : Environment) (roots : List Name) (inside : Array Name) : IO Unit := do
+  let mut frequency : Std.HashMap Name Nat := {}
+  for n in inside.qsort (·.toString < ·.toString) do
+    let some (.thmInfo t) := env.find? n | throw <| IO.userError s!"missing theorem {n}"
+    let heads := (t.type.getUsedConstants.filter fun s => !logical s).qsort (·.toString < ·.toString)
+    for s in heads do frequency := frequency.insert s (frequency.getD s 0 + 1)
+    let line := (declRangeExt.find? env n).map (·.range.pos.line)
+    IO.println (Json.mkObj [("kind", "claim"), ("name", toJson n), ("module", toJson (moduleOf env n)),
+      ("line", toJson line), ("head", toJson (conclusion t.type)), ("constants", toJson heads),
+      ("type", tree t.type)]).compress
+  let counts := frequency.toList.map fun (n, count) => (n.toString, toJson count)
+  IO.println (Json.mkObj [("kind", "summary"), ("roots", toJson roots), ("claims", toJson inside.size),
+    ("claimsPerConstant", Json.mkObj counts)]).compress
+
+end ReadingInspection
+
 unsafe def main (args : List String) : IO UInt32 := do
   initSearchPath (← findSysroot)
   -- the extensions' imported state, which says which theorems are simp and csimp lemmas; LambdaHost's initializers
@@ -217,8 +275,12 @@ unsafe def main (args : List String) : IO UInt32 := do
   let env ← importModules #[{ module := `LambdaHost }] {} (trustLevel := 1024) (loadExts := true)
   let ctx : Core.Context := { fileName := "<proof-axioms>", fileMap := default }
   let st : Core.State := { env }
-  if args.head? == some "--root" then
+  let inspect := args.head? == some "--inspect-readings"
+  if inspect || args.head? == some "--root" then
     let roots := args.tail.map String.toName
+    if inspect && roots.isEmpty then
+      IO.eprintln "usage: proof-axioms --inspect-readings <theorem>..."
+      return 1
     for r in roots do
       if (env.find? r).isNone then IO.println s!"no such constant {r}"; return 1
     let host := env.constants.fold (init := #[]) fun acc n _ => if ofHost env n then acc.push n else acc
@@ -227,8 +289,11 @@ unsafe def main (args : List String) : IO UInt32 := do
       | some (.thmInfo _) => written env n
       | _ => false
     let used ← closureBySource env roots host theorems
-    let mods := (theorems.map (moduleOf env)).toList.eraseDups.toArray.qsort (·.toString < ·.toString)
     let inside := theorems.filter used.contains
+    if inspect then
+      ReadingInspection.report env roots inside
+      return 0
+    let mods := (theorems.map (moduleOf env)).toList.eraseDups.toArray.qsort (·.toString < ·.toString)
     IO.println s!"roots {roots} use {inside.size} of {theorems.size} theorems"
     for m in mods do
       let ts := theorems.filter (moduleOf env · == m)

@@ -1,4 +1,5 @@
 import LambdaHost.Core.Readings
+import LambdaHost.Core.Bootstrap
 import LambdaHost.Core.Represent
 import LambdaHost.Core.Controls
 import LambdaHost.Core.Tenant
@@ -7,6 +8,8 @@ import LambdaHost.Core.Hypotheses
 import LambdaHost.Core.StratQuery
 import LambdaHost.Core.Hierarchy
 import LambdaHost.Core.Rmap
+import LambdaHost.VerbalizationIndependence
+import LambdaHost.Core.Participation
 import LambdaHost.Core.Csdp
 import LambdaHost.Core.Families
 import LambdaHost.Core.Local
@@ -19,6 +22,14 @@ import LambdaHost.Steps
 import LambdaHost.Core.MuCost
 import LambdaHost.Core.PrimCost
 import LambdaHost.Core.BuildCost
+import LambdaHost.Core.WriteBounds
+import LambdaHost.Core.NavMap
+import LambdaHost.Core.NavGrant
+import LambdaHost.Core.Presentation
+import LambdaHost.Core.TheoremReadings
+import LambdaHost.Core.KernelReadings
+import LambdaHost.Core.DomainMeaning
+import LambdaHost.Core.Microkernel
 import LambdaHost.AlgebraLambda
 import LambdaHost.Core.Exact
 import LambdaHost.Core.Share
@@ -108,7 +119,8 @@ theorem on generated controls (HATEOAS):
     tables lack, which leaves each table of the new map holding its columns and those it held and every other table as
     it was, so an extension whose map keeps the old map's tables is installed exactly; what a table asks depends only on
     the old map's entry of it, and the change costs a host its cost for each table created and each column added
-    (RmapExtension).
+    (RmapExtension). An independent object type can have instances playing none of its fact roles. Where it needs
+    a separate reference table, the type's identifier alone supplies each row (RmapIndependence).
   AST (RunByAST): the app runs as an applicative state transition system, each create one application of the mu to the
     population and the input. Create closes their entered facts, those of a fact type no rule or aggregate derives and
     those a machine's step writes (stepHeads), stratum by stratum, each stratum adding its aggregates' facts by Backus's
@@ -162,7 +174,8 @@ theorem on generated controls (HATEOAS):
     cell of the schema's, so a store of the business cells alone answers it, and its runs of writes, as the full store
     does (DeployedNeedsNoMetamodel). An instance is an object that plays a role of its type: the core judges a mandatory
     over those instances, which a filing of instances can miss, and a write that only adds facts leaves no violation but
-    one before it or one on an object it names (InstancesPlayed).
+    one before it or one on an object it names (InstancesPlayed). WriteBounds connects the impact plan to
+    role reads and signed repair, and checks UEFI dispatch costs under explicit workload and board bounds.
   HATEOAS (ServedByHATEOAS): the controls read off what the app commits are exactly Definition 8's admissible controls,
     as LambdaHost.Admissibility models them. For every machine whose stored status, transition event and transition
     target the schema declares unique, as the metamodel does, and every population and input whose model validates, the
@@ -292,7 +305,7 @@ What is stated here of a result is not always all of it:
     falsity, which is Definition 3's "not" over a fact type read under the closed world and the misreading
     LambdaHost.OpenWorld exhibits over an open one (OpenWorldRead). The schema the readings give holds as tests the
     subset and equality constraints of the shapes Core.Readings lists whose consequent's fact type is declared asserted
-    only, and the value constraints' tests of the roles of asserted binary fact types, of nouns whose value sentences
+    only, and the value constraints' tests of asserted roles at any arity, including subtypes, where the value sentences
     list a value and agree, the tests of the irreflexive, asymmetric, symmetric, intransitive, transitive and reflexive
     ring constraints said in a binary reading of one noun that names a fact type, which answer no fact exactly where the
     constraint holds as Halpin states it (mem_ringTests, ringHolds_iff, ringViol_inverse), the tests of the exclusions
@@ -322,12 +335,12 @@ What is stated here of a result is not always all of it:
     constraints read, and the population it closes validates within VerdictsFit, each aggregate's fold answering
     (admitB); the extended schema's test violations are stated as a set, the schema's and the extension's together, and
     that a step of it changes only DEFS and the schema facts describing it is not stated.
-  RMAP is stated of Halpin's steps 0 to 2 over the readings parsed here, where a subtype with a reference scheme of its
-    own is separated and every other is absorbed. That a row is in third normal form past each column depending on the
-    key is not stated, nor whether a referenced type has a table of its own. Steps 3 and 4 are not stated, as the parser
-    reads no sentence declaring an object type independent or its reference scheme composite; nor step 5, which the core
-    holds as the schema's constraints, rules and tests over facts; nor which derived fact types are stored, the other
-    absorption overrides, an objectified fact type's table, or the names, data types and nullability of tables and
+  RMAP covers Halpin's steps 0 through 3 over the readings parsed here. A subtype with a reference scheme of its own
+    is separated and every other is absorbed. Step 3 covers reference tables with a free name and their identifiers
+    from the typed population. The proofs leave open third normal form past each column depending on the key, whether
+    every referenced type has a table of its own, step 4's unpacking of composite identifiers, and step 5, which the core
+    holds as the schema's constraints, rules and tests over facts. Other gaps include the choice of derived fact types
+    to store, absorption overrides, an objectified fact type's table, and the names, data types and nullability of tables and
     columns. The core holds a population as facts: the store as cells is the map of that population (cellsOf), which no
     form of the app computes. A change that moves a column, regrouping a fact type or absorbing a type into another,
     leaves the column where it was: removing it is a migration, which is not stated, as Corollary 6 claims no removal.
@@ -356,9 +369,8 @@ What is stated here of a result is not always all of it:
   Proposition 2 is stated of the machine the app reads off a population, which reads an entity's status as a fact, and
     of the move the engine's write stores beside what create commits (store:step_put, Core.moveSpec), as
     SingleTransition says. Neither of its sentences is stated as written: no form of the app computes a move or
-    reconstruction, so the live step is not stated as the mu's transition, and the events are given as a list with their
-    times, not read off the population as facts, so reconstruction is not stated as a ρ-application over the event
-    facts.
+    reconstruction, so the live step is not stated as the mu's transition. The write selects events by typed role
+    from its inputs, with times supplied separately. Reconstruction over stored occurrence facts remains open.
   Proposition 3's links are the representation's: where the caller may read, the fact types of the facts that mention
     the entity (Core.linksSpec), not the paper's links_c(e), which are Theorem 2's controls.
   Corollary 4's authentication assertion is not stated: the forms take the caller as given.
@@ -480,7 +492,8 @@ consequent's (chain_iff), and derives the join of the two fact types it chains, 
 placed in its fact type's (chainRule_derive), which over the readings the fact types are declared in is the join of
 their facts (chainA_primary, Join.chain_derive); and a rule bound to its variables compiles, where each of its atoms
 says a fact type, is a subtype atom or, an antecedent, compares two values, to the join its atoms say
-(Join.jruleOf_spec): its head the consequent's leg; its legs the antecedents' that compare no values, each said or
+(Join.jruleOf_spec): its head the consequent's leg; its legs the antecedents' apart from comparisons and identities
+already witnessed by a said role of the more specific noun (Join.witnessedIdentityIn), each said or
 denied as the antecedent is and a narrowed one's two legs said, the said ones first; and its comparisons the
 antecedents' that compare values, each between its two terms' arguments, a denied one its complement, which holds
 exactly where the comparison does not (Join.holds_not). A leg is a subtype atom's instance in the more specific noun's
@@ -525,8 +538,8 @@ frequency whose least is one or more (mandQ_iff), whose reading names a fact typ
 plays a role of a fact type declared asserted, of any arity, on the role its reading's first role is, and for each
 For-each sentence with such a quantifier, or "some", over a binary reading that names a fact type, whose noun said after
 "that" or one of its subtypes plays one, on that noun's role, each obliging each object that plays a role such fact
-types give its noun or one of its subtypes, and none on the role an instance plays in instance-of, which that fact
-type's own rule gives every instance (mem_ucs, mem_mcs, mem_playedAll, instRole); of the rules the sentences compile to,
+types give its noun or one of its subtypes, including single clauses with multiple existential binders and
+the role an instance plays in instance-of (mem_ucs, mem_mcs, mem_playedAll); of the rules the sentences compile to,
 a chained rule for each rule over bare nouns of two antecedents as above and the joins of each bound rule, and of each
 other rule over bare nouns read as the rule bound to its variables it says, that compiles, whose consequent's fact type
 is declared derived, in full or in part, a sentence declaring it declaring it derived (derived_iff,
@@ -552,8 +565,8 @@ legs share a variable the consequent does not hold and every variable of its com
 consequent said with each leg in the opposite polarity and with each comparison's complement (mem_converseTests,
 mem_tests); of each value constraint that lists a value and whose noun's value sentences all list the same values
 (agreed_iff) it holds a literal relation named by the noun, one fact of it for each value (valKey, mem_lits), and a test
-of each role an asserted binary fact type gives the noun, which answers each fact of two values of the fact type whose
-value at the role is no fact of the relation (mem_valTest, mem_played); of each irreflexive, asymmetric, symmetric,
+of each role an asserted fact type gives the noun or a subtype. It returns every row of that fact type whose
+value at the role is no fact of the relation (mem_valTest, mem_playedAr); of each irreflexive, asymmetric, symmetric,
 intransitive, transitive or reflexive ring sentence said in a binary reading that has one noun at both roles and names a
 fact type, it holds the tests of its kind over that fact type (mem_tests), which answer the facts at issue the kind
 says, each a fact it forbids, which holds, or one it requires, which does not (ringViol, mem_ringTests), none exactly
@@ -730,7 +743,9 @@ def ReadingsCanonical (Sg : Segmenter) : Prop :=
     let ks := Join.keysOf al atoms
     (Join.jruleOf objs (.drule i c as) = some (b, r) ↔
       b = i ∧ Join.atomLeg objs al ks c = some (r.head, r.out) ∧
-      (∃ legss, (as.filter fun na => (Join.cmpAtom objs na.2).isNone).mapM (Join.atomLegs objs al ks) = some legss ∧
+      (∃ legss, (as.filter fun na => (Join.cmpAtom objs na.2).isNone &&
+          !Join.witnessedIdentityIn (Join.subPairs objs) (Join.resolve objs) al ks as na).mapM
+          (Join.atomLegs objs al ks) = some legss ∧
         r.legs = legss.flatten.filter (!·.neg) ++ legss.flatten.filter (·.neg)) ∧
       r.cmps = as.filterMap fun na => (Join.cmpAtom objs na.2).map fun op =>
         let args := Join.argsOf al ks na.2
@@ -855,9 +870,10 @@ def ReadingsCanonical (Sg : Segmenter) : Prop :=
       ∃ c ∈ r.cmps, t =
         { head := r.head, out := (Join.vars r.out).eraseDups.map .var, legs := [consLeg r false],
           cmps := [{ c with op := c.op.not }] })) ∧
-  (∀ (P lits : List Fact) (key k : String) (j : Nat), j < 2 → ∀ f : Fact,
-    f ∈ denialViol P lits (valTest key k j) ↔
-      ∃ x y, (k, [x, y]) ∈ withLits lits P ∧ (key, [[x, y].getD j ""]) ∉ withLits lits P ∧ f = (k, [x, y])) ∧
+  (∀ (P lits : List Fact) (key k : String) (j ar : Nat), j < ar → ∀ f : Fact,
+    f ∈ denialViol P lits (valTest key k j ar) ↔
+      ∃ (row : List String) (v : String), row.length = ar ∧ row[j]? = some v ∧ (k, row) ∈ withLits lits P ∧
+        (key, [v]) ∉ withLits lits P ∧ f = (k, row)) ∧
   (∀ (P lits : List Fact) (k : String) (rk : Verbalization.Ring), ringTested rk = true → ∀ f : Fact,
     (∃ q ∈ ringTests k rk, f ∈ denialViol P lits q) ↔ ringViol (withLits lits P) k rk f) ∧
   (∀ (k : String) (rk : Verbalization.Ring), ringTested rk = false → ringTests k rk = []) ∧
@@ -896,10 +912,10 @@ def ReadingsCanonical (Sg : Segmenter) : Prop :=
       ∃ rs, (refParts m).mapM (partReading (declared objs) n) = some rs ∧
         o ∈ ((refParts m).filter (!namedNoun objs ·)).map .valueType ++
           ((refParts m).filter fun c => (partCands (declared objs) n c).isEmpty).map
-            (fun c => .factType (hasReading n c) false) ++
+            (fun c => .factType (hasPartReading n c) false) ++
           ((refParts m).zip rs).flatMap (fun p => partSents n p.1 p.2) ++ schemeXuc n (refParts m) rs) ∧
   (∀ (ds : List Verbalization.BReading) (n c : Verbalization.Words),
-    partCands ds n c = [] → partReading ds n c = some (true, hasReading n c)) ∧
+    partCands ds n c = [] → partReading ds n c = some (true, hasPartReading n c)) ∧
   (∀ (ds : List Verbalization.BReading) (n c : Verbalization.Words) (rc : Bool × Verbalization.BReading),
     partCands ds n c = [rc] → partReading ds n c = some rc) ∧
   (∀ n c p a b : Verbalization.Words,
@@ -911,13 +927,13 @@ def ReadingsCanonical (Sg : Segmenter) : Prop :=
       (∃ i c as b r, Verbalization.Obj.drule i c as ∈ objs.map boundOf ∧
         Join.jruleOf objs (.drule i c as) = some (b, r) ∧ assertedOnly objs c.r = true ∧ factLegs r = true ∧
           ((testable r = true ∧ t = testOfJ r) ∨ (i = true ∧ t ∈ converseTests r))) ∨
-      (∃ n vs k j, Verbalization.Obj.values n vs ∈ objs ∧ vs ≠ [] ∧ agreed (valsOf objs) n vs = true ∧
-        (k, j) ∈ played objs n ∧ t = valTest (valKey n) k j) ∨
+      (∃ n vs k j ar, Verbalization.Obj.values n vs ∈ objs ∧ vs ≠ [] ∧ agreed (valsOf objs) n vs = true ∧
+        (k, j, ar) ∈ playedAr objs n ∧ t = valTest (valKey n) k j ar) ∨
       (∃ rk r m k pq, Verbalization.Obj.ring rk r ∈ objs ∧ r.mids = [m] ∧ m.2.2 = r.head ∧
         Join.resolve objs r = some (k, pq) ∧ t ∈ ringTests k rk) ∨
       (∃ h x cs ks, Verbalization.Obj.choice h x cs ∈ objs ∧ clauseFTs (Join.resolve objs) x cs = some ks ∧
         t ∈ choiceTests h ks (orRoles (declsOf objs) ks (played objs x))) ∨
-      (∃ e x as cs, Verbalization.Obj.disj e x as ∈ objs ∧ disjRoles (Join.resolve objs) e x as = some cs ∧
+      (∃ e x as cs, Verbalization.Obj.disj e x as ∈ objs ∧ jointRoles (Join.resolve objs) e x as = some cs ∧
         t ∈ (orRoles (declsOf objs) (cs.map (·.1)) (played objs x)).map (disjTest cs)) ∨
       (∃ h x as cs, Verbalization.Obj.choiceOf h [] x as ∈ objs ∧
         disjRoles (Join.resolve objs) false x as = some cs ∧
@@ -957,10 +973,13 @@ def ReadingsCanonical (Sg : Segmenter) : Prop :=
     (∀ m, m ∈ (schemaOf objs).mcs ↔ (∃ q a p adj b t kj, Verbalization.Obj.quantified q a p adj b t ∈ objs ∧
       mandQ q = true ∧ (playedAll objs a).isEmpty = false ∧
         firstRole (Join.resolve objs (qReading a p adj b t)) = some kj ∧
-          instRole (ftKey objs instReading) kj = false ∧ m = (playedAll objs a, kj.1, kj.2)) ∨
-      ∃ xs x a i b kj, Verbalization.Obj.forEach xs x a ∈ objs ∧ spanOf a = some (i, b) ∧ mandB b = true ∧
+          m = (playedAll objs a, kj.1, kj.2)) ∨
+      (∃ xs x a i b kj, Verbalization.Obj.forEach xs x a ∈ objs ∧ spanOf a = some (i, b) ∧ mandB b = true ∧
         (playedAll objs (nounAt a.r i)).isEmpty = false ∧ roleAt (Join.resolve objs a.r) i = some kj ∧
-          instRole (ftKey objs instReading) kj = false ∧ m = (playedAll objs (nounAt a.r i), kj.1, kj.2)) ∧
+          m = (playedAll objs (nounAt a.r i), kj.1, kj.2)) ∨
+      (∃ e x as k n j, Verbalization.Obj.disj e x as ∈ objs ∧
+        disjRoles (Join.resolve objs) e x as = some [(k, n, j)] ∧ (playedAll objs x).isEmpty = false ∧
+          m = (playedAll objs x, k, j))) ∧
     (∀ (a : Verbalization.Words) (k : String) (j : Nat), (k, j) ∈ played objs a ↔
       ∃ r m, (Verbalization.Obj.factType r false ∈ objs ∨ ∃ as, Verbalization.Obj.readings r as false ∈ objs) ∧
         r.mids = [m] ∧ ftKey objs r = some k ∧ (j = 0 ∧ r.head = a ∨ j = 1 ∧ m.2.2 = a)) ∧
@@ -1034,7 +1053,12 @@ schema, so no app of such a schema is out of reach of facts. The metaschema is f
 (Core.Seed, over the seed's metaschema of fact types, roles, players, positions and uniqueness constraints): describing
 the schema read off its description gives the description (seed_fixed), and the description satisfies the metaschema's
 own uniqueness constraints, each applied by ρ, which applies a sequence by the paper's eq. (1), Backus's metacomposition
-(seed_valid, rho_meta).
+(seed_valid, rho_meta). The reconstruction verdict is invariant under any permutation of its input,
+and every permutation of the seed reconstructs the same metaschema (bootstrap_perm, seed_boot).
+This also holds for the structural model and its verbalization templates, from the stored
+declarations, readings, role positions, spans and identification paths (Bootstrap.rebuild_perm).
+Every published metamodel package reopens from those facts and its numbered paths
+as exactly the schema of the source readings (Bootstrap.fromReadings_replay).
 -/
 def SchemaIsFacts : Prop :=
   (∀ (Q : List Fact) (S : CSchema), readC? Q = some S →
@@ -1043,6 +1067,18 @@ def SchemaIsFacts : Prop :=
   (∀ S : CSchema, WF S → JoinsWF S → stratB S.lv = true → readC? (describeC S) = some S) ∧
   Core.describe (Core.reflect Core.seed) = Core.seed ∧
   Core.validate Core.metaSchema Core.seed = Core.metaSchema.ucs.map (fun _ => some (.q [])) ∧
+  (∀ P Q : List Fact, P.Perm Q → Core.bootstrap P = Core.bootstrap Q) ∧
+  (∀ P : List Fact, P.Perm Core.seed → Core.bootstrap P = some Core.metaSchema) ∧
+  (∀ P Q : List Fact, P.Perm Q → Bootstrap.rebuild P = Bootstrap.rebuild Q) ∧
+  (∀ P Q : List Fact, P.Perm Q → Bootstrap.replay P = Bootstrap.replay Q) ∧
+  (∀ (objs : List Verbalization.Obj) (stored : List Verbalization.BReading) (b : Bootstrap.Result),
+    Bootstrap.fromReadings objs (schemaOfFast objs) stored = .ok (some b) →
+    ∀ p : List Fact, p.Perm (Bootstrap.declarations b.facts) →
+      Bootstrap.replay p = .ok (b.model, Bootstrap.withParticipation objs (schemaOf objs)) ∧
+      b.program = Bootstrap.withParticipation objs (schemaOf objs) ∧
+      readC? (describeC b.program) = some (Bootstrap.withParticipation objs (schemaOf objs))) ∧
+  (∀ r : Join.JRule, Bootstrap.representable r = true → ∀ p : List Fact,
+    evF (Bootstrap.missingF r) (popObj p) = some (popObj []) ↔ Join.derive p (testOfJ r) = []) ∧
   ∀ (d : Core.D) (n : String) (rest : List Obj) (y : Obj),
     Core.rho d (.q (.a n :: rest)) y = Core.rho d (.a n) (.q [.q (.a n :: rest), y])
 
@@ -1139,7 +1175,10 @@ that each Person was born in some Country is offended at p1 (Core.mandatory_over
 violations, over the population beside the literal relations the schema states, are the bindings of its join, its said
 legs first and every variable of its consequent and comparisons occurring in a said one: those under which its said legs
 are facts, no assignment agreeing on their variables makes a denied leg a fact, and its comparisons hold
-(Core.mem_denialViol). The test of a target and the test of the opposite polarity together leave exactly the source's
+(Core.mem_denialViol). Projecting an implication's test onto its consequent yields exactly the facts a round
+with the rule adds (Core.mem_newSpec_testOfJ). Where the said legs come first and bind every output variable,
+the check passes exactly when the rule would add nothing (Core.testOfJ_nil_iff_newSpec_nil).
+The test of a target and the test of the opposite polarity together leave exactly the source's
 bindings (Core.polarity_split), as a subset and an exclusion do. An external uniqueness is the count of at most one over
 the rows of its join, each the object it joins and the values it joins it to, keyed by those values. The app's
 validation is the two families': no count is offended, an external uniqueness's over its join's rows, no membership
@@ -1184,6 +1223,11 @@ def ConstraintFamilies : Prop :=
   (∀ (P : List Fact) (q q' : Join.JRule) (s d s' d' : List Join.Leg), SaidFirst q s d → SaidFirst q' s' d' →
     s.Perm s' → d.Perm d' → q.head = q'.head → q.out = q'.out → q.cmps = q'.cmps → ∀ f,
       f ∈ Join.derive P q ↔ f ∈ Join.derive P q') ∧
+  (∀ (P : List Fact) (r : Join.JRule) (f : Fact),
+    f ∈ newSpec [r] P ↔ f ∈ Join.derive P { testOfJ r with out := r.out }) ∧
+  (∀ (P : List Fact) (r : Join.JRule), Join.saidFirst r.legs = r.legs → testable r = true →
+    (∀ i ∈ Join.vars r.out, i ∈ saidVars r) →
+    (Join.derive P (testOfJ r) = [] ↔ newSpec [r] P = [])) ∧
   ∀ (P : List Fact) (q : Join.JRule) (said : List Join.Leg) (t : Join.Leg), (∀ l ∈ said, l.neg = false) →
     Join.Safe { q with legs := said } → ∀ f,
       (f ∈ Join.derive P { q with legs := said ++ [{ t with neg := true }] } ∨
@@ -1262,7 +1306,8 @@ def CSDPChecks (reg : Reg) : Prop :=
   (∀ objs : List Verbalization.Obj, TypedOn (signatureOf objs) (factsOf objs) ∧
     ∀ r vs, Verbalization.Obj.fact r vs ∈ objs →
       (∃ f, instanceOf objs (.fact r vs) = some f ∧ f ∈ factsOf objs) ∨ Verbalization.Obj.fact r vs ∈ unreadOf objs) ∧
-  (∀ objs : List Verbalization.Obj, instanceOfIn (namedOf objs) (altsOf objs) = instanceOf objs) ∧
+  (∀ (objs : List Verbalization.Obj) o,
+    (instanceOfIn (namedOf objs) (altsOf objs) (subtypePairs objs) o).map Prod.fst = instanceOf objs o) ∧
   (∀ (n : Nat) (K : List Nat), (∀ i ∈ K, i < n) → shortKey n K = true →
     ∃ A B : List Nat, (∃ j < n, j ∉ A) ∧ (∃ i < n, i ∉ B) ∧
       ∀ R : List (List String), (∀ x ∈ R, x.length = n) → UniqueOn K R → SplitsOn n R A B) ∧
@@ -1348,8 +1393,8 @@ reads them. Each alethic uniqueness, mandatory and combination sentence and each
 over bare nouns whose two said antecedents chain, said in readings that name fact types, a bound rule's antecedents
 comparing values besides, and constraining a binary one or deriving one, gives the schema the constraint or rule it says
 on the roles its nouns name, or of a frequency the uniqueness or mandatory Core.Readings says it implies. The exceptions
-are a mandatory whose noun and its subtypes play no role of a fact type declared asserted, or that is on the role an
-instance plays in instance-of, a combination whose nouns are not its reading's, and a rule whose consequent is not
+are a mandatory whose noun and its subtypes play no role of a fact type declared asserted,
+a combination whose nouns are not its reading's, and a rule whose consequent is not
 declared derived only, whose join the core's round does not run, that denies a fact type a sentence declares derived, or
 that derives no value at a position a mandatory constraint reads of its fact type. A bound rule whose consequent's fact
 type is declared asserted only gives the schema its test instead, and an equality its converse's tests besides, where
@@ -1538,6 +1583,47 @@ def RmapStore : Prop :=
   ∀ (objs : List Verbalization.Obj) (g : Grouping), Admissible objs g → ∀ M : List Fact,
     validSpec (schemaOf objs) M = true → Sql.Apart (Sql.storeOf objs g M)
 
+open Verbalization (independence independentFact independentOf primitiveNouns withoutIndependence) in
+/-- Step 3 distinguishes a declaration of collective optionality from a requirement to play some role.
+Both spellings of independence select the same object type, regardless of the order of declarations.
+Resolve these declarations before grouping, so a declaration cannot supply a functional role of its own.
+Each additional reference table contains one row per typed identifier, including identifiers with no other facts.
+Where a disjunctive mandatory applies, its test passes exactly when every typed instance is filed under a selected
+direct subtype or plays a selected fact role. -/
+def RmapIndependence : Prop :=
+  (∀ controls primaries asserted mandatory,
+    let ps := Bootstrap.participation controls primaries asserted mandatory
+    let candidates := Bootstrap.participationCandidates controls primaries asserted mandatory
+    ps.explicit = candidates.explicit ∧
+    ∀ n rs subs, (n, rs, subs) ∈ ps.implied ↔
+      (n, rs, subs) ∈ candidates.implied ∧ (Bootstrap.independent, [n]) ∉ controls) ∧
+  (∀ S n, Verbalization.wf S (independence n) = true →
+    Verbalization.parse S (Verbalization.ws (n ++ ["is", "independent"])) = some (independence n)) ∧
+  (∀ source : List Verbalization.Obj,
+    let types := independentOf source
+    let objs := withoutIndependence source
+    (∀ n, n ∈ types ↔ n ∈ primitiveNouns source ∧
+      ((n ≠ ["Object", "Type"] ∧ independence n ∈ source) ∨ independentFact n ∈ source)) ∧
+    (∀ other, source.Perm other → ∀ n, n ∈ types ↔ n ∈ independentOf other) ∧
+    withoutIndependence objs = objs ∧
+    ∀ g, Admissible objs g →
+      let top := topOf objs
+      let fts := factTypesOf objs
+      let refs := independentIn top g fts types
+      refs.Nodup ∧
+      (∀ t, t ∈ refs ↔ t ∈ types.map top ∧ String.join t ∉ groupedNamesIn top g fts ∧
+        String.join t ∉ fts.map Prod.fst) ∧
+      (∀ t ∈ types, String.join (top t) ∉ fts.map Prod.fst →
+        (∀ k ns, (k, ns) ∈ fts → ∀ j n, ns[j]? = some n → functional (schemaOf objs).ucs k ns j = true →
+          String.join (top n) ≠ String.join (top t)) → top t ∈ refs) ∧
+      (∀ t ∈ refs, ∀ f ks, cellOf objs g f ≠ some (.object t, ks)) ∧
+      ∀ ik P, (referenceRowsIn ik refs P).Nodup ∧
+        ∀ t x, (t, x) ∈ referenceRowsIn ik refs P ↔ t ∈ refs ∧ (ik, [x, " ".intercalate t]) ∈ P) ∧
+  ∀ ik noun cs subs,
+    let q := participationTest ik noun cs subs
+    (Join.saidFirst q.legs = q.legs ∧ Join.Safe { q with legs := q.legs.filter (!·.neg) }) ∧
+    ∀ P, (∀ c ∈ cs, c.2.2 < c.2.1) → ((∀ f, f ∉ Join.derive P q) ↔ participationHolds P ik noun cs subs)
+
 /-- RMAP: each entity its own cell, the row of facts depending on its key, and the app's functional fact types, the
 map's foreign keys, rank its entity types. Halpin's relational mapping procedure, which the metamodel runs as the
 machine Rmap, absorbs each subtype identified through its supertype into its top supertype, maps each fact type whose
@@ -1550,8 +1636,9 @@ entity to at most one value over every population the app commits, and the refer
 entity types the readings declare (Corollary 3). A schema change is installed in storage by creating the tables the old
 map lacks and adding the columns its tables lack, which installs exactly an extension whose map keeps each of the old
 map's tables with its columns (RmapExtension). The store's statements put, read and drop each fact as its cell or row,
-and a population is read back whole from what they put (RmapStore). -/
-def MappedByRMAP : Prop := RmapCells ∧ ViewHierarchy ∧ RmapKeys ∧ RmapExtension ∧ RmapStore
+and a population is read back whole from what they put (RmapStore). An independent type's reference table
+retains its typed identifiers even when they play no fact roles (RmapIndependence). -/
+def MappedByRMAP : Prop := RmapCells ∧ ViewHierarchy ∧ RmapKeys ∧ RmapExtension ∧ RmapStore ∧ RmapIndependence
 
 /-! ### AST: the app runs as an applicative state transition system -/
 
@@ -1693,15 +1780,17 @@ the proof's step reads D, frozen throughout: the entity's status after it is its
 Admissibility's model that Theorem 2's links are stated against, wherever that command commits (move_command, through
 Admissibility.create_step), and a command whose caller is not authorized for the event's label does not commit and
 leaves the entities the population holds as they were (Admissibility.unauthorized_is_refused, Theorem 1's commit rule
-for the command); every other entity's status is as it was, and so are the transitions. For an entity the population
+for the command); every other entity's status is as it was, and so are the transitions. A write moves over the
+subsequence of input facts that bind the entity in the machine's trigger role (writeMoves_eq_movesSpec).
+At fixed starting population an unrelated input anywhere in the sequence leaves that fold unchanged, even if
+it names the entity in another role (writeMoves_ignore). For an entity the population
 holds, events moved in the order they arrive, each move reading what the moves before it leave, take it from its status
 to the live machine's state over them (moves_live), the status the commands entered one per event give it where the
 caller is authorized for each event's label (Admissibility.enter_live); and wherever they arrived in time order, they
 take it to reconstruction's (Admissibility.machine, the same transition folded over the events in the order of their
 times). Reconstruction is the live machine's state over the events sorted by time, and where no two events share a time
-it does not depend on the order they arrived in. The events are given as a list, each with a label and a time, not read
-off the population as facts, so the proposition's second sentence, that reconstruction is a ρ-application over the event
-facts and not a transition, is not stated; and no form of the app computes a move or reconstruction. -/
+it does not depend on the order they arrived in. Occurrence times are supplied separately. Reconstruction as a
+ρ-application over stored event facts remains open, and no form of the app computes a move or reconstruction. -/
 def SingleTransition : Prop :=
   (∀ (S : CSchema) (N : Machine) (P I : List Fact) (e s : String),
     (N.current ∈ stepHeads ∨ ∀ r ∈ S.lv, r.head ≠ N.current) →
@@ -1711,6 +1800,11 @@ def SingleTransition : Prop :=
     (∀ r ∈ S.lv, r.head ∉ machFTs N) → (∀ f ∈ I, f.1 ∉ machFTs N) →
     admSchema N du (modelSpec S (entered S.lv (P ++ I))) = admSchema N du P ∧
       ∀ e, (admPop N (modelSpec S (entered S.lv (P ++ I)))).status e = (admPop N P).status e) ∧
+  (∀ (N : Machine) (R : TriggerRoles) (D I : List Fact) (e : String) (stamp : Fact → Nat),
+    writeMoves N R D I e = movesSpec N D e (triggerEvents N R D I e stamp)) ∧
+  (∀ (N : Machine) (R : TriggerRoles) (D pre post : List Fact) (e : String) (f : Fact),
+    triggerPlayer? N R D f ≠ some e →
+      writeMoves N R D (pre ++ f :: post) e = writeMoves N R D (pre ++ post) e) ∧
   ∀ (N : Machine) (du : Bool) (D : List Fact), N.current ∉ readFTs N →
     (∀ l e c : String, (Admissibility.create (admSchema N du D) (admPop N D) ⟨l, e, c⟩).commits = true →
       (admPop N (moveSpec N D l e)).status e =
@@ -2520,15 +2614,20 @@ are written (ProgramsAlgebra). The app is built and run by the code proved (Comp
 schema once, a program reads no cell of the schema's, so a store of the business cells alone answers it, and its runs of
 writes, as the full store does (DeployedNeedsNoMetamodel). The core judges a mandatory over the objects that play a role
 of its type, which a filing of instances can miss, and a write that only adds facts leaves no violation but one before
-it or one on an object it names (InstancesPlayed). -/
+it or one on an object it names (InstancesPlayed). WriteBounds bounds the probes and evaluator work of the
+signed repair and checks timed runs on named process paths. Its guard agreement covers the generated event
+filter, the offer under faithful indexed reads, and recorded passages for fixed machines. The board costs, workload coverage and any bound
+on the number of dispatches through a loop are deployment obligations. -/
 def RunByAST (reg : Reg) : Prop :=
   (∀ (Q : List Fact) (S : CSchema), readC? Q = some S →
     DerivationFinite S ∧ StateTransfer reg S ∧ RepresentationDerived reg S ∧ PolicyRepresentable reg S ∧
       SubscriptionRepresented reg S ∧ TenantIsolated reg S ∧ HostBoundary S ∧ CreateRuns reg S ∧ VerdictCost S ∧
         BuildCost reg S ∧ RelationChecks reg S ∧ LocalWrite reg S ∧ JudgedWrite reg S ∧ DeltaWrite reg S ∧
           DeltaExact reg S ∧ IncrementalInstall S ∧ StratifiedInstall S ∧ ASTSystem reg S) ∧
+  (∀ (p : List Fact) (m : Bootstrap.Model) (s : CSchema), Bootstrap.replay p = .ok (m, s) →
+    DerivationFinite s ∧ StateTransfer reg s ∧ CreateRuns reg s ∧ ASTSystem reg s) ∧
   SingleTransition ∧ DeonticWarns reg ∧ SystemRules reg ∧ ProgramsAlgebra reg ∧ OpenWorldRead ∧ QueriesKnown ∧
-    CompiledAsProved ∧ DeployedNeedsNoMetamodel ∧ InstancesPlayed
+    CompiledAsProved ∧ DeployedNeedsNoMetamodel ∧ InstancesPlayed ∧ WriteBounds reg
 
 /-! ### HATEOAS: the controls read off what the app commits are the admissible ones -/
 
@@ -2671,11 +2770,14 @@ the labels whose transitions the caller may take on the entity, authorization as
 readings declare gives at the roles the entity's types play (Theorem 2, for the relational controls); and a control map
 written apart from the model that offers exactly the admissible controls repeats them (Corollary 2). A caller an
 operation's grant names is offered its transitions though the caller may not read, and a screen offers that caller
-nothing (GrantedLinks). No form of the app computes these controls, so the representation its forms emit does not carry
-them; the engine's links offer the transition controls, as Core.Controls models them. -/
+nothing (GrantedLinks). The compiled resource resolver matches the advertised navigation map independently of
+the population. The subsequent subject probes bind one identifier. Given the corresponding role replies, facts for
+other identifiers cannot affect their membership (RouteResolution). For each requested target, looking up grants by
+its spellings preserves the permission decision including fallback (GrantProjection). Matching SQL replies are a
+host obligation. This does not identify every guard or command in the generated menu with an abstract transition. -/
 def ServedByHATEOAS (reg : Reg) : Prop :=
   (∀ (Q : List Fact) (S : CSchema), readC? Q = some S → TransitionControls reg S) ∧ RelationalControls ∧
-    ControlMapNonredundant ∧ GrantedLinks
+    ControlMapNonredundant ∧ GrantedLinks ∧ Serve.Resource.RouteResolution ∧ Serve.NavPolicy.GrantProjection
 
 /-! ### Table 1: the paper's declaration, run as an app -/
 
@@ -2723,20 +2825,28 @@ def placeOrder : List Fact := [("OrderIsPlacedByCustomer", ["o1", "c1"])]
 /-- Table 1's ship(c, o): c1 ships o1. -/
 def shipOrder : List Fact := [("CustomerShipsOrder", ["c1", "o1"])]
 
+/-- The role players of the declaration's two trigger readings. Order plays role 1 of place
+and role 2 of ship. The identifier of a Customer alone cannot move an Order. -/
+def orderRoles : TriggerRoles :=
+  ⟨"Order", [], fun
+    | "OrderIsPlacedByCustomer" => some ["Order", "Customer"]
+    | "CustomerShipsOrder" => some ["Customer", "Order"]
+    | _ => none⟩
+
 /-- A row of Table 1, the command I written over P: the mu's create commits I as it is, and the write stores the moves
 of I's facts for o1 (writeMoves, which no form of the app computes); o1 then stands at st, and the transition controls
 offered for it to every caller are ls. -/
 def TableRow (reg : Reg) (P I : List Fact) (st : String) (ls : List String) : Prop :=
   Den dedupTable reg (createWV orderSchema) (Obj.q [popObj P, popObj I]).toV = some (Obj.q [popObj (P ++ I), T]).toV ∧
-    (admPop orderMachine (writeMoves orderMachine (P ++ I) I "o1")).status "o1" = some st ∧
-    ∀ c, Admissibility.links (admSchema orderMachine false (writeMoves orderMachine (P ++ I) I "o1"))
-      (admPop orderMachine (writeMoves orderMachine (P ++ I) I "o1")) c "o1" = ls
+    (admPop orderMachine (writeMoves orderMachine orderRoles (P ++ I) I "o1")).status "o1" = some st ∧
+    ∀ c, Admissibility.links (admSchema orderMachine false (writeMoves orderMachine orderRoles (P ++ I) I "o1"))
+      (admPop orderMachine (writeMoves orderMachine orderRoles (P ++ I) I "o1")) c "o1" = ls
 
 /-- The state Table 1's create(o) writes. -/
-def orderInCart : List Fact := writeMoves orderMachine (orderDecl ++ createOrder) createOrder "o1"
+def orderInCart : List Fact := writeMoves orderMachine orderRoles (orderDecl ++ createOrder) createOrder "o1"
 
 /-- The state Table 1's place(c, o) writes. -/
-def orderPlaced : List Fact := writeMoves orderMachine (orderInCart ++ placeOrder) placeOrder "o1"
+def orderPlaced : List Fact := writeMoves orderMachine orderRoles (orderInCart ++ placeOrder) placeOrder "o1"
 
 /-- Table 1 (Symbolic execution of the declaration), of the app whose schema is written for the paper's declaration
 (orderSchema), read back off its description as facts. Each of the table's commands is written in turn over the
@@ -2748,13 +2858,16 @@ each, o1's status and the transition controls offered for it, as the machine rea
 leaves (admPop and Admissibility.links, Theorem 2's links: TransitionControls), are the table's: In Cart and place,
 Placed and ship, Shipped and none. A control is labeled by its event (Core.Controls), so place is offered as the fact
 type that triggers it, `Order is placed by Customer`, and ship as `Customer ships Order`; the declaration declares no
-user, so every caller is offered them. The representation the app emits lists its links by fact type (Core.linksSpec),
-not these controls. -/
+user, so every caller is offered them. The representation the app emits lists its links by fact type (Core.linksSpec).
+Even if a Customer shares an Order's identifier, shipping a different Order leaves the former's fold unchanged. -/
 def SymbolicExecution (reg : Reg) : Prop :=
   readC? (describeC orderSchema) = some orderSchema ∧
     TableRow reg orderDecl createOrder "In Cart" ["OrderIsPlacedByCustomer"] ∧
     TableRow reg orderInCart placeOrder "Placed" ["CustomerShipsOrder"] ∧
-    TableRow reg orderPlaced shipOrder "Shipped" []
+    TableRow reg orderPlaced shipOrder "Shipped" [] ∧
+    ∀ (D pre post : List Fact) (e other : String), other ≠ e →
+      writeMoves orderMachine orderRoles D (pre ++ ("CustomerShipsOrder", [e, other]) :: post) e =
+        writeMoves orderMachine orderRoles D (pre ++ post) e
 
 /-! ## Each holds of an app generated from facts -/
 
@@ -2811,7 +2924,7 @@ theorem readingsCanonical (Sg : Segmenter) : ReadingsCanonical Sg :=
     fun ts objs hp => mapM_primary Sg ts objs hp,
     fun _ => uniqQ_iff, fun _ => mandQ_iff, fun _ _ _ => chain_iff, fun _ => roundJoin_iff,
     fun _ _ => mem_saidVars, fun _ _ => rfl, fun _ => rfl, fun _ => factLegs_iff, fun _ => testable_iff,
-    fun _ _ hs ht f => mem_testOfJ hs ht f, fun _ _ => mem_converseTests, fun _ _ _ _ _ hj f => mem_valTest hj f,
+    fun _ _ hs ht f => mem_testOfJ hs ht f, fun _ _ => mem_converseTests, fun _ _ _ _ _ _ hj f => mem_valTest hj f,
     fun _ _ _ _ ht f => mem_ringTests ht f, fun _ _ h => ringTests_untested h,
     fun _ _ _ => ringHolds_iff, fun _ _ _ f => ringViol_inverse f, fun _ _ _ _ _ hn h k x y => inverseOf_alt hn h k x y,
     fun _ _ _ _ _ f => mem_choiceTests f, fun _ _ _ _ => choiceHolds_iff,
@@ -2834,13 +2947,17 @@ theorem readingsCanonical (Sg : Segmenter) : ReadingsCanonical Sg :=
 
 theorem schemaIsFacts : SchemaIsFacts :=
   ⟨fun _ _ hQ => ⟨(readC?_sound hQ).1, (readC?_sound hQ).2.1, (readC?_sound hQ).2.2, readC?_joins hQ⟩,
-    readC?_describeC, seed_fixed, seed_valid, rho_meta⟩
+    readC?_describeC, seed_fixed, seed_valid, fun _ _ h => bootstrap_perm h, fun _ h => seed_boot h,
+    fun _ _ h => Bootstrap.rebuild_perm h, fun _ _ h => Bootstrap.replay_perm h,
+    fun _ _ _ h _ hp => Bootstrap.fromReadings_replay h hp, fun _ hr => Bootstrap.missingF_empty hr, rho_meta⟩
 
 theorem constraintFamilies : ConstraintFamilies :=
   ⟨fun _ _ => rfl, countOf_spec, fun _ _ _ => mem_keysCounted, fun _ _ _ => mem_countViol, fun _ => rfl, fun _ => rfl,
    ucs_viol, mcs_viol, mandatory_over_players, validSpec_families, fun _ _ _ _ _ hq f => mem_denialViol hq f,
    fun _ h _ hq => joinsWF_saidFirst h hq,
    fun _ _ _ _ _ _ _ hq hq' hs hd hh ho hc f => derive_perm hq hq' hs hd hh ho hc f,
+   fun _ _ f => mem_newSpec_testOfJ f,
+   fun _ _ hs ht hb => testOfJ_nil_iff_newSpec_nil hs ht hb,
    fun _ _ _ _ hp hs f => polarity_split hp hs f⟩
 
 theorem hypothesesQueried (reg : Reg) : HypothesesQueried reg :=
@@ -2931,7 +3048,19 @@ theorem rmapStore : RmapStore :=
     fun _ _ M A h x => Sql.put_store M A h x, fun _ _ hg M R x => Sql.drop_store hg M R x,
     fun _ _ hg _ hv => Sql.apart_of_valid hg hv⟩
 
-theorem mappedByRMAP : MappedByRMAP := ⟨rmapCells, viewHierarchy, rmapKeys, rmapExtension, rmapStore⟩
+theorem rmapIndependence : RmapIndependence :=
+  ⟨Bootstrap.participation_iff, Verbalization.parse_independence, fun source =>
+    ⟨fun _ => Verbalization.mem_independentOf, fun _ h _ => Verbalization.mem_independentOf_perm h,
+     Verbalization.withoutIndependence_idem source, fun g hg =>
+      ⟨independentIn_nodup _ g _ _, fun _ => mem_independentIn,
+       fun _ ht hn hf => independentIn_of_no_functional hg ht hn hf,
+       fun _ ht => independentIn_no_cell ht,
+       fun ik P => ⟨referenceRowsIn_nodup ik _ P, fun _ _ => mem_referenceRowsIn⟩⟩⟩,
+   fun ik noun cs subs =>
+     ⟨participationTest_testWF ik noun cs subs, fun _ h => participationHolds_iff ik noun cs subs h⟩⟩
+
+theorem mappedByRMAP : MappedByRMAP :=
+  ⟨rmapCells, viewHierarchy, rmapKeys, rmapExtension, rmapStore, rmapIndependence⟩
 
 /-! ### AST: the app runs as an applicative state transition system -/
 
@@ -2986,6 +3115,7 @@ theorem stateTransfer_of_facts (reg : Reg) (Q : List Fact) (S : CSchema) (hQ : r
 theorem singleTransition : SingleTransition :=
   ⟨fun S N P I _ _ hr hu hb h => stored_status_kept S N P I hr hu hb h,
     fun S N du P I hr hI => commit_keeps_machine S N du P I hr hI,
+    writeMoves_eq_movesSpec, writeMoves_ignore,
     fun N du D hc => ⟨fun l e c hk => move_command N du D l e c hk,
       fun l e c h => Admissibility.unauthorized_is_refused _ _ ⟨l, e, c⟩ h,
       fun l e e' h => move_frame N D l e e' hc h,
@@ -3148,6 +3278,15 @@ theorem instancesPlayed : InstancesPlayed :=
   ⟨Instances.judged_over_played_exact, Instances.filed_misses, Instances.write_violations_local,
     fun P plays sch T ft k hp x => mcSpec_instances P plays sch T ft k hp x⟩
 
+/-- Execute directly from the metamodel declarations. The caller needs
+neither the author's readings nor a separately supplied schema. -/
+theorem run_reopened (reg : Reg) {p : List Fact} {m : Bootstrap.Model} {s : CSchema}
+    (h : Bootstrap.replay p = .ok (m, s)) :
+    DerivationFinite s ∧ StateTransfer reg s ∧ CreateRuns reg s ∧ ASTSystem reg s :=
+  have ha := Bootstrap.replay_admitted h
+  ⟨derivationFinite_of_facts _ s ha, stateTransfer_of_facts reg _ s ha,
+    createRuns_of_facts reg _ s ha, astSystem reg (readC?_sound ha).2.2⟩
+
 theorem runByAST (reg : Reg) : RunByAST reg :=
   ⟨fun Q S hQ =>
     ⟨derivationFinite_of_facts Q S hQ, stateTransfer_of_facts reg Q S hQ, representationDerived reg S,
@@ -3159,8 +3298,9 @@ theorem runByAST (reg : Reg) : RunByAST reg :=
       deltaExact reg S (readC?_sound hQ).2.2 (readC?_joins hQ).1 ((stratB_iff _).mp (readC?_strat hQ)),
       incrementalInstall S, stratifiedInstall (derivationFinite_of_facts Q S hQ).1,
       astSystem reg (readC?_sound hQ).2.2⟩,
+    fun _ _ _ h => run_reopened reg h,
     singleTransition, deonticWarns reg, systemRules reg, programsAlgebra reg, openWorldRead, queriesKnown,
-    compiledAsProved, deployedNeedsNoMetamodel, instancesPlayed⟩
+    compiledAsProved, deployedNeedsNoMetamodel, instancesPlayed, writeBounds reg⟩
 
 /-! ### HATEOAS: the controls read off what the app commits are the admissible ones -/
 
@@ -3185,7 +3325,8 @@ theorem controlMapNonredundant : ControlMapNonredundant :=
 /-- The controls read off what an app commits are exactly Definition 8's admissible controls, as Admissibility models
 them. -/
 theorem servedByHATEOAS (reg : Reg) : ServedByHATEOAS reg :=
-  ⟨transitionControls_of_facts reg, relationalControls, controlMapNonredundant, gate_ops_store⟩
+  ⟨transitionControls_of_facts reg, relationalControls, controlMapNonredundant, gate_ops_store,
+    Serve.Resource.routeResolution, Serve.NavPolicy.grantProjection⟩
 
 /-! ### Table 1: the paper's declaration, run as an app -/
 
@@ -3211,9 +3352,9 @@ theorem tableRow_of (reg : Reg) (P I : List Fact) (st : String) (ls : List Strin
     (hR : verdictsFitB orderSchema (stratSpec orderSchema.rules (entered orderSchema.rules (P ++ I))) = true)
     (hc : stratSpec orderSchema.rules (entered orderSchema.rules (P ++ I)) = P ++ I)
     (hv : validSpec orderSchema (P ++ I) = true)
-    (hs : (admPop orderMachine (writeMoves orderMachine (P ++ I) I "o1")).status "o1" = some st)
-    (hl : Admissibility.links (admSchema orderMachine false (writeMoves orderMachine (P ++ I) I "o1"))
-      (admPop orderMachine (writeMoves orderMachine (P ++ I) I "o1")) "c1" "o1" = ls) :
+    (hs : (admPop orderMachine (writeMoves orderMachine orderRoles (P ++ I) I "o1")).status "o1" = some st)
+    (hl : Admissibility.links (admSchema orderMachine false (writeMoves orderMachine orderRoles (P ++ I) I "o1"))
+      (admPop orderMachine (writeMoves orderMachine orderRoles (P ++ I) I "o1")) "c1" "o1" = ls) :
     TableRow reg P I st ls :=
   have hm : modelSpec orderSchema (entered orderSchema.lv (P ++ I)) =
       stratSpec orderSchema.rules (entered orderSchema.rules (P ++ I)) := by
@@ -3221,7 +3362,7 @@ theorem tableRow_of (reg : Reg) (P I : List Fact) (st : String) (ls : List Strin
   ⟨by rw [createW_lambda reg orderSchema orderSchema_wf P I ((posOnB_iff _ _).mp hb)
         (hm ▸ (verdictsFitB_iff _ _).mp hR) (answersSpec_nil rfl _),
       createWSpec_of orderSchema P I (hm.trans hc) hv],
-    hs, fun c => (links_open orderMachine (writeMoves orderMachine (P ++ I) I "o1") c "c1" "o1").trans hl⟩
+    hs, fun c => (links_open orderMachine (writeMoves orderMachine orderRoles (P ++ I) I "o1") c "c1" "o1").trans hl⟩
 
 theorem symbolicExecution (reg : Reg) : SymbolicExecution reg :=
   ⟨readC?_describeC orderSchema orderSchema_wf
@@ -3231,7 +3372,11 @@ theorem symbolicExecution (reg : Reg) : SymbolicExecution reg :=
     (by decide),
     tableRow_of reg _ _ _ _ (by decide) (by decide) (by decide) (by decide) (by decide) (by decide),
     tableRow_of reg _ _ _ _ (by decide) (by decide) (by decide) (by decide) (by decide) (by decide),
-    tableRow_of reg _ _ _ _ (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)⟩
+    tableRow_of reg _ _ _ _ (by decide) (by decide) (by decide) (by decide) (by decide) (by decide),
+    fun D pre post e other h => by
+      apply writeMoves_ignore
+      have hr : triggerRole? "Order" [] ["Customer", "Order"] = some 2 := rfl
+      simp [triggerPlayer?, orderRoles, hr, Option.bind_eq_some_iff, h]⟩
 
 /-! ## The central theorem -/
 
@@ -3239,16 +3384,24 @@ theorem symbolicExecution (reg : Reg) : SymbolicExecution reg :=
 design is facts (DesignedByCSDP); each entity has its own cell, and its functional fact types rank its entity types
 (MappedByRMAP); it runs as an applicative state transition system, a tenant's step writing its own FILE cell alone
 (RunByAST); and the controls read off what it commits are exactly Definition 8's admissible controls, as
-LambdaHost.Admissibility models them (ServedByHATEOAS). Each part holds of every app whose schema is read off facts,
+LambdaHost.Admissibility models them (ServedByHATEOAS). The same design supplies the schema diagram and an abstract
+view after either outcome of create, with the uniform list's placement proved of the emitted program
+(PresentedFromFacts). Registration, measurement and native event handling remain host obligations. This does not
+identify every SQL resource with the abstract control map or verbalize arbitrary Lean terms.
+Each part holds of every app whose schema is read off facts,
 Corollary 3 and the relational controls of every app whose schema readings give, and the paper's declaration, run as an
 app, is Table 1 (SymbolicExecution). The header of this file lists what each part states short of the paper; the largest
-gaps are that CSDP's machine is not stated, only the checks closing its steps, nor RMAP past its steps 0 to 2 and the
+gaps are that CSDP's machine is not stated, only the checks closing its steps, nor RMAP past its steps 0 to 3 and the
 keys of its tables; that no form of the app computes the store those steps make, a move, a reconstruction or the
 controls; that the command semantics the controls are stated against is Admissibility's, whose create is not the app's;
 and that the engine's write and links, which compute the moves and the transition controls, are modeled (Core.Controls),
 not proved of its definitions. -/
 theorem app_from_facts (reg : Reg) :
-    DesignedByCSDP reg ∧ MappedByRMAP ∧ RunByAST reg ∧ ServedByHATEOAS reg ∧ SymbolicExecution reg :=
-  ⟨designedByCSDP reg, mappedByRMAP, runByAST reg, servedByHATEOAS reg, symbolicExecution reg⟩
+    DesignedByCSDP reg ∧ MappedByRMAP ∧ RunByAST reg ∧ ServedByHATEOAS reg ∧
+      PresentedFromFacts reg ∧ TheoremReadings.Correct ∧ KernelReadings.Correct ∧
+      DomainMeaning.Correct ∧ Microkernel.Correct ∧ SymbolicExecution reg :=
+  ⟨designedByCSDP reg, mappedByRMAP, runByAST reg, servedByHATEOAS reg, presentedFromFacts reg,
+    TheoremReadings.correct, KernelReadings.correct, DomainMeaning.correct, Microkernel.correct,
+    symbolicExecution reg⟩
 
 end Core

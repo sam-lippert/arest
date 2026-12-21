@@ -1,0 +1,236 @@
+"""Compare the two boots from authored text. Run after lake build readings-census.
+
+    python -B tests/role_parity.py
+
+Neither reader receives facts or role identifiers from the other.
+"""
+from collections import defaultdict
+import json
+import os
+from pathlib import Path
+import subprocess
+import unittest
+from uuid import uuid4
+
+
+HOST = Path(__file__).resolve().parents[1]
+BUILD = HOST / ".lake" / "build"
+CENSUS = BUILD / "bin" / ("readings-census.exe" if os.name == "nt" else "readings-census")
+METAMODEL = HOST.parents[1] / "metamodel"
+
+# Exercise both independence readings, a subtype, a mandatory, a fully
+# derived head and a compound reference. Courier has one alternative.
+APP = """Campus(.id) is an entity type.
+Campus is independent.
+Visitor(.id) is an entity type.
+Visitor is invited.
+Visitor visits Campus.
+Guest is a subtype of Visitor.
+Guest is registered.
+Badge is an entity type.
+Badge has Visitor.
+  Each Badge has exactly one Visitor.
+Ward is an entity type.
+Object Type 'Ward' is independent.
+Ward hosts Visitor.
+Courier is an entity type.
+Courier is scheduled.
+Courier is working. *
+* Courier is working if that Courier is scheduled.
+Student is a value type.
+Subject is a value type.
+Enrollment(.Student, .Subject) is an entity type.
+Enrollment is current.
+"""
+
+# One admission per model. Use the same public query path as cold.js.
+QUERY = """
+const { reader, sources } = require('../js-runner/cold.js');
+const run = reader();
+const model = run('k:cold_model', sources(process.argv.slice(2)));
+if (model === '#') throw new Error('admission refused');
+const db = run('k:boot_model', model);
+if (db === '#') throw new Error('cold boot refused');
+// Inspect the published structural rows separately from the two
+// derived populations. The bootstrap must supply both sides of each span.
+const out = Object.fromEntries(model[0].map(([key, , , , rows]) => [key, rows]));
+for (const name of [
+  'FactTypeHasRole', 'ObjectTypePlaysRole', 'RoleHasPositionInReading',
+  'FactTypeHasReading', 'ReadingIsPrimary', 'ObjectTypeIsSubtypeOfObjectType',
+  'ConstraintSpan', 'ConstraintIsOfConstraintType', 'ConstraintHasModalityOfModalityType',
+  'ConstraintSpanHasPosition', 'ConstraintSpanHasSequenceNumber',
+  'ObjectTypeIsIndependent', 'ObjectTypeImpliesMandatoryConstraint',
+  'RoleIsMandatory', 'RoleIsFunctional'
+]) {
+  const rows = run('k:rho', [[name], ['rows', db]]);
+  if (!Array.isArray(rows)) throw new Error('cannot query ' + name);
+  out[name] = rows;
+}
+console.log(JSON.stringify(out, (_, x) => typeof x === 'bigint' ? Number(x) : x));
+"""
+
+
+def read_both(app=None):
+    # Keep the build directory's inherited permissions for both child processes.
+    base = BUILD / f"role-parity-{uuid4().hex}"
+    source, population = base.with_suffix(".md"), base.with_suffix(".json")
+    try:
+        paths = [METAMODEL]
+        if app:
+            source.write_text(app, encoding="utf-8")
+            paths.append(source)
+        env = {k: v for k, v in os.environ.items() if not k.startswith("CENSUS_")}
+        subprocess.run([CENSUS, "--meanings", *paths], cwd=HOST, check=True,
+                       env=dict(env, CENSUS_POPULATION=str(population)))
+        lean = defaultdict(list)
+        for name, row in json.loads(population.read_text(encoding="utf-8")):
+            lean[name].append(tuple(row))
+        result = subprocess.run(["node", "-", *paths], cwd=HOST, check=True, input=QUERY,
+                                stdout=subprocess.PIPE, encoding="utf-8")
+        kernel = {k: list(map(tuple, rows)) for k, rows in json.loads(result.stdout).items()}
+        return lean, kernel
+    finally:
+        source.unlink(missing_ok=True)
+        population.unlink(missing_ok=True)
+
+
+def spans(db, kind):
+    # Retain every constraint identity. A role may belong to several keys
+    # and to a mandatory, even if it moves in an alternate reading.
+    ids = {c for c, t in db["ConstraintIsOfConstraintType"] if t == kind}
+    ids &= {c for c, m in db["ConstraintHasModalityOfModalityType"] if m == "Alethic"}
+    return [(c, r) for c, r in db["ConstraintSpan"] if c in ids]
+
+
+def simple_roles(db, kind):
+    implied = {c for _, c in db["ObjectTypeImpliesMandatoryConstraint"]}
+    grouped = defaultdict(list)
+    for c, role in spans(db, kind):
+        if c not in implied:
+            grouped[c].append(role)
+    return {tuple(roles) for roles in grouped.values() if len(roles) == 1}
+
+
+class RoleParity(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.lean, cls.kernel = read_both()
+
+    def test_mandatory(self):
+        expected = simple_roles(self.lean, "MC")
+        self.assertCountEqual(expected, self.kernel["RoleIsMandatory"])
+        self.assertEqual(len(expected), 89)
+        for role in ("RoleHasPositionInReading.1", "ObjectTypeInstanceIsInstanceOfObjectType.1"):
+            self.assertIn((role,), expected)
+        self.assertCountEqual(spans(self.lean, "MC"), spans(self.kernel, "MC"))
+
+    def test_source_metadata(self):
+        for name in ("FactTypeHasDeclarationOrder", "FactTypeIsAssertedAtDeclarationOrder",
+                     "ReadingHasText", "EntityTypeHasReferenceMode", "SubtypeFactProvidesPreferredIdentifier",
+                     "ObjectTypeIsOfObjectKind", "ConstraintHasDeclarationOrder"):
+            with self.subTest(name=name):
+                self.assertCountEqual(self.lean[name], self.kernel[name])
+        occurs = "ConstraintOccursAtDeclarationOrder"
+        self.assertCountEqual(self.lean[occurs], self.kernel[occurs])
+        for name in ("ConstraintSpanHasPosition", "ConstraintSpanHasSequenceNumber"):
+            # A declared deontic instance can also have a span. Its id is
+            # outside the structural UCs and MCs emitted by the census.
+            self.assertCountEqual(self.lean[name], [r for r in self.kernel[name]
+                                  if isinstance(r[0], str) and any(t in r[0] for t in
+                                  (".uc.", ".mc.", ".implied.", ".comparison."))])
+
+    def check_program(self, lean, kernel):
+        # Every scheduled action has exactly one ordinal. Include the path
+        # projection, repeated steps, negative tests and argument positions.
+        for name in lean:
+            if name.startswith(("PathStep", "RolePath", "ValueRange", "BoundHas")) or name in (
+                    "ConstraintOccursAtDeclarationOrder", "ObjectTypeHasValueRange",
+                    "FactTypeIsAssertedAtDeclarationOrder", "FactTypeHasDeclarationOrder"):
+                with self.subTest(relation=name):
+                    self.assertCountEqual(lean[name], kernel[name])
+        schedule = [int(i) for name in ("RolePathHasDeclarationOrder", "ValueRangeHasDeclarationOrder",
+                                        "ConstraintOccursAtDeclarationOrder") for _, i in kernel[name]]
+        self.assertEqual(sorted(schedule), list(range(1, len(schedule) + 1)))
+
+    def test_program(self):
+        self.check_program(self.lean, self.kernel)
+        self.assertEqual(len(self.kernel["RolePathHasDeclarationOrder"]), 150)
+        self.assertEqual(len(self.kernel["ValueRangeHasDeclarationOrder"]), 171)
+        self.assertEqual(len(self.kernel["PathStepTestsValuesOfObjectType"]), 39)
+
+    def test_comparisons(self):
+        # A position may name a shared variable, a local witness or a
+        # singleton literal. Compare all rows, including visit order,
+        # ranges, negation and provenance, without collapsing duplicates.
+        def facts(db):
+            for name, rows in db.items():
+                if name == "ConstraintOccursAtDeclarationOrder":
+                    continue  # belongs to the complete role-path program
+                for row in rows:
+                    if any(isinstance(x, str) and ".comparison." in x and not x.startswith("path.")
+                           for x in row):
+                        yield (name, *row)
+        expected = list(facts(self.lean))
+        self.assertEqual(len(expected), 2061)
+        self.assertCountEqual(expected, facts(self.kernel))
+        self.assertEqual([len(spans(self.kernel, k)) for k in ("SS", "EQ")],
+                         [len(spans(self.lean, k)) for k in ("SS", "EQ")])
+        self.assertIn(("FactTypeHasRole.comparison.4", "SS"), self.kernel["ConstraintIsOfConstraintType"])
+        self.assertNotIn(("FactTypeHasRole.comparison.4.rule", "FactTypeHasRole.comparison.4"),
+                         self.kernel["DerivationRuleIsProvidedByConstraint"])
+
+    def test_keys(self):
+        self.assertCountEqual(spans(self.lean, "UC"), spans(self.kernel, "UC"))
+        self.assertEqual(len({c for c, _ in spans(self.lean, "UC")}), 345)
+        self.assertCountEqual(simple_roles(self.lean, "UC"), self.kernel["RoleIsFunctional"])
+        self.assertCountEqual([c for c, r in spans(self.lean, "UC")
+                               if r == "RoleHasPositionInReading.3"],
+                              ["RoleHasPositionInReading.uc.1", "RoleHasPositionInReading.uc.2"])
+
+    def test_placement(self):
+        for name in ("FactTypeHasRole", "FactTypeHasReading", "ReadingIsPrimary",
+                     "RoleHasPositionInReading"):
+            with self.subTest(name=name):
+                self.assertCountEqual(self.lean[name], self.kernel[name])
+        self.assertIn(("RoleHasPositionInReading.3", "1", "RoleHasPositionInReading.alt.1"),
+                      self.lean["RoleHasPositionInReading"])
+
+    def test_players(self):
+        for name in ("ObjectTypePlaysRole", "ObjectTypeIsSubtypeOfObjectType"):
+            with self.subTest(name=name):
+                self.assertCountEqual(self.lean[name], self.kernel[name])
+        self.assertIn(("Constraint Span", "ConstraintSpanHasPosition.1"),
+                      self.kernel["ObjectTypePlaysRole"])
+
+    def check_participation(self, lean, kernel):
+        for name in ("ObjectTypeIsIndependent", "ObjectTypeImpliesMandatoryConstraint"):
+            self.assertCountEqual(lean[name], kernel[name])
+        implied = {c for _, c in lean["ObjectTypeImpliesMandatoryConstraint"]}
+        witnesses = [(c, r) for c, r in spans(lean, "MC") if c in implied]
+        self.assertCountEqual(witnesses, [(c, r) for c, r in spans(kernel, "MC") if c in implied])
+        ids = {f"{c}.{role}" for c, role in witnesses}
+        for name in ("ConstraintSpanHasSequenceNumber", "ConstraintSpanHasPosition"):
+            self.assertCountEqual([row for row in lean[name] if row[0] in ids],
+                                  [row for row in kernel[name] if row[0] in ids])
+
+    def test_implied(self):
+        self.check_participation(self.lean, self.kernel)
+        self.assertIn(("Function", "Function.implied"), self.kernel["ObjectTypeImpliesMandatoryConstraint"])
+
+    def test_app(self):
+        lean, kernel = read_both(APP)
+        self.check_participation(lean, kernel)
+        self.check_program(lean, kernel)
+        self.assertCountEqual(spans(lean, "MC"), spans(kernel, "MC"))
+        self.assertCountEqual(simple_roles(lean, "MC"), kernel["RoleIsMandatory"])
+        self.assertNotIn(("CourierIsScheduled.1",), kernel["RoleIsMandatory"])
+        self.assertIn(("Courier.implied", "CourierIsScheduled.1"), spans(kernel, "MC"))
+        self.assertIn(("Visitor.implied", "GuestIsASubtypeOfVisitor.2"), spans(kernel, "MC"))
+        self.assertIn(("Enrollment.implied", "EnrollmentIsCurrent.1"), spans(kernel, "MC"))
+        self.assertIn(("EnrollmentHasSubject.1",), kernel["RoleIsMandatory"])
+        self.assertIn(("BadgeHasVisitor.1",), kernel["RoleIsMandatory"])
+        self.assertNotIn("CampusIsIndependent", {k for k, _ in kernel["FactTypeHasRole"]})
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

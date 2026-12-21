@@ -1,0 +1,325 @@
+import LambdaHost.Core.Commands
+import LambdaHost.Core.FieldDesign
+
+/-! The resource is the only source of editable roles. Table and column
+names, the direction of a functional fact and membership in the application
+all come from the compiler. The host never accepts a SQL or fact recipe. -/
+namespace Core.Serve.Crud
+
+private def text (s : String) := Form.const (.a s)
+private def num (n : Nat) := Form.const (.n n)
+private def empty := Form.const (.q [])
+private def atF (n : Nat) (f : Form) := Form.comp (.sel n) f
+private def val (n : Nat) (f : Form) := atF 2 (atF n f)
+private def unary (op : String) (x : Form) := Form.comp (.prim op) x
+private def bin (op : String) (x y : Form) := unary op (.pair x y)
+private def eqF := bin "eq"
+private def has := bin "member"
+private def cat := bin "cat"
+private def prop (s : String) (x : Form) := Form.pair (text s) x
+private def nullF := unary "null"
+private def neg := unary "not"
+private def both := bin "and"
+private def either (x y : Form) := neg (both (neg x) (neg y))
+private def keep (pred rows : Form) := Form.comp (.filter pred) rows
+private def project (f rows : Form) := Form.comp (.alpha f) rows
+private def flatten (rows : List Form) := unary "concat" (listF rows)
+private def prepend := bin "apndl"
+private def tail := unary "tl"
+private def zip := bin "theta:zip"
+private def lookup (key ix : Form) := bin "theta:at_key" key ix
+
+/-- Only the key of this grouped row may be withdrawn. Do not cascade to
+an unrelated application fact, a machine event or a hidden stored field.
+An indexed existence probe suffices even for a frequently used reference. -/
+private def blockers (m : Bootstrap.Mapping) (fts : NavPolicy.Types) (A : App)
+    (table : String) (editable : List String) : String :=
+  let checks := A.pl.roles.filterMap fun (t,k,i) => do
+    guard (t == table && A.P.any (·.1 == k))
+    let ns ← fts.lookup k
+    let p ← Sql.projectionIn m.top m.own m.group k ns
+    guard (!(editable.contains k && p.group.any (·.1 + 1 == i)))
+    let col ← p.columns[i-1]?
+    return "EXISTS (" ++ p.selectCols ["1"] (some col) ++ ")"
+  if checks.isEmpty then "" else "SELECT 1 WHERE " ++ " OR ".intercalate checks
+
+/-- Static eligibility for an ordinary input. The publication and the
+edit planner share this check. A derived consequence or a machine event
+can appear on a screen without being an editable predicate. -/
+def eligible (A : App) : String → Bool :=
+  let protectedNames := ruleHeads A.S.lv ++ (triggers A).map Prod.fst ++
+    [A.ik, A.cur, A.passed, NavPolicy.auth, NavPolicy.grants, NavPolicy.publicGrant]
+  fun k => !protectedNames.contains k &&
+    (A.fts.lookup k).any fun ns => A.P.contains (k, ns.length) && !ns.any A.sealed.contains
+
+/-- A field is identified by the predicate in a grouped row or by its
+one-based primary position in a tuple. Slots never depend on a label.
+The policy vocabulary, derived heads and event predicates are excluded. -/
+def plan (m : Bootstrap.Mapping) (fts : NavPolicy.Types) (A : App)
+    (declared entities reserved : List String) (design : List Fact := []) : Form :=
+  let metadata := A.S.lits ++ design
+  let allowed := eligible A
+  let writable := fun (k : String) => declared.contains k && !reserved.contains k && allowed k
+  let own := (Sql.ownFts m.group fts).map fun (k,_) => (m.own k, k)
+  let rows := m.tables.filterMap fun (table,cs,ks) => do
+    let entity := cs.head? == some table && ks == [table]
+    let ft := (own.lookup table).getD ""
+    let ref := (A.independent.find? (fun n => n.replace " " "" == table)).getD ""
+    let noun := (entities.find? (fun n => n.replace " " "" == table)).getD table
+    let editable := cs.tail.filter writable
+    guard (if entity then !editable.isEmpty || (ref != "" && entities.contains ref) else writable ft)
+    let fields := if entity then editable.filterMap fun k => do
+        let ns ← fts.lookup k
+        let j ← m.group k ns
+        let required := A.S.mcs.any (·.2 == (k,j))
+        let mode := if ns.length == 1 then "flag" else if j == 0 then "forward" else "reverse"
+        let reading := match A.says.rd.lookup k with
+          | some (h, mids, t, _) =>
+            -- render already supplies the noun at each role.
+            " ".intercalate ((h :: mids ++ [t]).filter (!·.isEmpty))
+          | none => k
+        let label := reading
+        let other := " ".intercalate ((ns[1-j]?).getD [])
+        return Obj.q [.a k, .a label, .a mode, tv required, FieldDesign.descriptor metadata other (mode == "flag") k]
+      else ((A.fts.lookup ft).getD []).mapIdx fun i n =>
+        Obj.q [.a (toString (i+1)), .a n, .a "role", T, FieldDesign.descriptor metadata n]
+    let tests := (if entity then [table] else cs).mapIdx fun i c => Sql.quote c ++ " = " ++ Sql.param i
+    let duplicate := "SELECT 1 FROM " ++ Sql.quote table ++ " WHERE " ++ " AND ".intercalate tests
+    let blocked := if entity then blockers m fts A table editable else ""
+    let targets := [table, if entity then noun else ft].eraseDups
+    return Obj.q [.a table, .q [.a ft, .q fields, .a ref, .q (targets.map .a), .a blocked, .a duplicate,
+      .a noun, FieldDesign.descriptor metadata noun]]
+  let ix := (keyedP (.q [.n 1, .q rows])).getD (.q [])
+  .comp (.cond (.prim "null") empty (atF 2 (.sel 1))) (lookup (.prim "id") (.const ix))
+
+private def intersects (xs ys : Form) : Form :=
+  neg (nullF (keep (has (.sel 1) (.sel 2)) (bin "distr" xs ys)))
+
+private def granted (scope targets : Form) (slot : Nat) :=
+  either (atF 1 scope) (intersects targets (atF slot scope))
+
+/-- Over ⟨scope, field⟩. Explicit restrictions on a predicate take
+precedence over the table grant, including on a form's initial value. -/
+def fieldGate (unrestricted readGrant readReserved writeGrant writeReserved : Form) : Form :=
+  either unrestricted (both (either (neg readReserved) readGrant) (either (neg writeReserved) writeGrant))
+
+def fieldAllowed (allow specific : Nat) : Form :=
+  let key := atF 1 (.sel 2)
+  let permission := fun i => has key (atF i (.sel 1))
+  fieldGate (atF 1 (.sel 1)) (permission 2) (permission 4) (permission allow) (permission specific)
+
+private def fieldsFor (scope planF : Form) (allow specific : Nat) : Form :=
+  let fields := atF 2 planF
+  .cond (eqF (atF 1 planF) (text ""))
+    (project (.sel 2) (keep (fieldAllowed allow specific) (bin "distl" scope fields))) fields
+
+-- ⟨field, indexed facts⟩ → value of the other role, or the unary truth marker.
+private def initial : Form :=
+  let row := atF 1 (atF 2 (atF 1 (.sel 2)))
+  let mode := atF 3 (.sel 1)
+  let present := Form.cond (eqF mode (text "flag")) (text "T")
+    (.cond (eqF mode (text "forward")) (atF 2 row) (atF 1 row))
+  .comp (.cond (nullF (.sel 2)) (text "") present)
+    (.pair (.sel 1) (lookup (atF 1 (.sel 1)) (.sel 2)))
+
+def wireField : Form :=
+  listF [atF 1 (.sel 1), atF 2 (.sel 1), .sel 2, atF 4 (.sel 1)]
+
+/-- Field identities and their pre-edit values travel back as the
+witness. They convey no authority. Deletes submit no editable fields. -/
+def assemble (op title confirmation : String) : Form :=
+  let address := listF [text "submit", atF 1 (.sel 1), text op, .sel 2]
+  listF [prop "operation" (text op), prop "title" (text title), prop "submit" address,
+    prop "fields" (if op == "delete" then empty else atF 2 (.sel 1)), prop "confirmation" (text confirmation)]
+
+def command (op title confirmation : String) : Form :=
+  -- ⟨path, populated fields⟩
+  .comp (assemble op title confirmation) (.pair (.prim "id")
+    (.comp (.alpha (.pair (.sel 1) (.sel 3))) (.sel 2)))
+
+/-- Lazy branches keep a denied delete from issuing its blocker query. -/
+def gate (readable writable usable yes no : Form) : Form :=
+  .cond (both readable writable) (.cond usable yes no) no
+
+/-- Attach the design only after projection. The witness is unchanged. -/
+def decorate : Form := bin "concat" (.sel 1) (listF [prop "design" (.sel 2)])
+
+-- ⟨db, access, resource, plan⟩
+private def offer (op title confirmation : String) (allow specific : Nat) : Form :=
+  let scope := Form.sel 2
+  let path := val 3 (.sel 3)
+  let p := Form.sel 4
+  let entity := eqF (atF 1 p) (text "")
+  let fields := fieldsFor scope p allow specific
+  let independent := neg (eqF (atF 3 p) (text ""))
+  let creating := op == "create"
+  let deleting := op == "delete"
+  let writable := granted scope (atF 4 p) allow
+  let readable := granted scope (atF 4 p) 2
+  let blocked := atF 5 p
+  let safe := Form.cond (eqF blocked (text "")) (.const T)
+    (nullF (unary "sqlite:query" (listF [.sel 1, blocked, tail path])))
+  let usable := if deleting then Form.cond (eqF fields (atF 2 p)) safe (.const F)
+    else if creating then either independent (neg (nullF fields))
+    else neg (nullF fields)
+  let ix := bin "theta:keyed" (num 1) (val 6 (.sel 3))
+  let values := if creating then project (text "") fields else
+    Form.cond entity (project initial (bin "distr" fields ix)) (tail path)
+  let populated := project wireField (zip fields values)
+  let key := listF [text "id", atF 7 p, text "", .const T]
+  let shown := if creating then Form.cond entity (prepend key populated) populated else populated
+  let rows := project (.pair (.sel 1) (.sel 5)) fields
+  let descriptors := if deleting then empty else if creating then
+      Form.cond entity (prepend (.pair (text "id") (atF 8 p)) rows) rows
+    else rows
+  let described := Form.comp decorate (.pair (.comp (command op title confirmation) (.pair path shown))
+    (.comp FieldDesign.withReturns descriptors))
+  gate readable writable usable (listF [described]) empty
+
+/-- The same projection is used on a GET and inside submit. -/
+def menu : Form :=
+  let path := val 3 (.sel 3)
+  let kind := val 2 (.sel 3)
+  let p := Form.comp (.prim "app:editPlan") (atF 1 path)
+  let add := offer "create" "Create" "" 3 5
+  let save := offer "update" "Save changes" "" 6 7
+  let remove := offer "delete" "Delete" "Delete this entry?" 8 9
+  let choices := Form.cond (eqF kind (text "collection")) add (cat save remove)
+  let eligible := has kind (.const (.q [.a "collection", .a "item", .a "fact"]))
+  .cond eligible (.comp (.cond (nullF (.sel 4)) empty choices)
+    (bin "apndr" (.prim "id") p)) empty
+
+-- ⟨⟨key, value⟩, ⟨id, indexed descriptors⟩⟩
+private def mode : Form :=
+  atF 3 (atF 1 (lookup (atF 1 (.sel 1)) (atF 2 (.sel 2))))
+
+/-- Restore conceptual role order before submitting a grouped fact. -/
+def tuple : Form :=
+  -- ⟨predicate, id, value, mode⟩
+  .cond (eqF (.sel 4) (text "flag")) (.pair (.sel 1) (.sel 2))
+    (.cond (eqF (.sel 4) (text "reverse")) (listF [.sel 1, .sel 3, .sel 2])
+      (listF [.sel 1, .sel 2, .sel 3]))
+
+private def grouped (bindings : Form) : Form :=
+  let filled := keep (neg (eqF (atF 2 (.sel 1)) (text ""))) bindings
+  project (.comp tuple (listF [atF 1 (.sel 1), atF 1 (.sel 2), atF 2 (.sel 1), mode])) filled
+
+private def refused (message : String) := listF [text "refused", listF [listF [text message]]]
+private def stale := Form.pair (text "stale") empty
+
+-- ⟨request, plan⟩ after exact offer and field validation
+private def perform (ik : String) : Form :=
+  let arg := fun i => Form.comp (argF i) (.sel 1)
+  let p := fun i => atF i (.sel 2)
+  let db := atF 1 (.sel 1)
+  let path := arg 1
+  let op := arg 2
+  let creating := eqF op (text "create")
+  let deleting := eqF op (text "delete")
+  let entity := eqF (p 1) (text "")
+  let ref := neg (eqF (p 3) (text ""))
+  let key := Form.cond creating (atF 2 (atF 1 (arg 4))) (atF 2 path)
+  let descriptors := Form.pair key (bin "theta:keyed" (num 1) (p 2))
+  let bindings := fun pairs => bin "distr" pairs descriptors
+  let changed := bindings (.cond creating (tail (arg 4)) (arg 4))
+  let invalid := both (eqF mode (text "flag"))
+    (neg (has (atF 2 (.sel 1)) (.const (.q [.a "", T]))))
+  let id := Form.cond ref (listF [listF [text ik, key, p 3]]) empty
+  let values := project (.sel 2) (arg 4)
+  let before := Form.cond entity (cat (grouped (bindings (arg 3))) (.cond deleting id empty))
+    (listF [prepend (p 1) (tail path)])
+  let after := Form.cond entity (cat (grouped changed) (.cond creating id empty))
+    (listF [prepend (p 1) values])
+  let adds := Form.cond deleting empty after
+  let drops := Form.cond creating empty before
+  let dest := Form.cond deleting (listF [atF 1 path])
+    (prepend (atF 1 path) (.cond entity (listF [key]) values))
+  let conflict := unary "sqlite:query" (listF [db, p 6, .cond entity (listF [key]) values])
+  let checkNew := Form.cond deleting (.const F) (.cond creating (.const T)
+    (.cond entity (.const F) (neg (eqF (tail path) values))))
+  let ok := Form.cond entity (.cond deleting (.const T)
+      (both (nullF (keep invalid changed)) (either ref (neg (nullF adds))))) (.const T)
+  let write := unary "app:edit" (listF [db, adds, drops])
+  let verdict := Form.cond ok (.cond checkNew (.cond (nullF conflict) write stale) write)
+    (refused "Supply at least one fact. Use T or blank for a unary fact.")
+  .pair verdict dest
+
+/-- Keep unchanged fields out of the dependency search. An insert uses
+the same additive path as assert, including its signed fallback. -/
+def edit (A : App) : Form :=
+  let diff := listF [.sel 1, .comp diffF (.pair (.sel 2) (.sel 3)), .comp diffF (.pair (.sel 3) (.sel 2))]
+  let unchanged := listF [text "committed", empty, empty]
+  let insert := Form.cond (nullF (.sel 2)) unchanged (.comp (writeF A) (.pair (.sel 1) (.sel 2)))
+  .comp (.cond (nullF (.sel 3)) insert (.prim "app:change")) diff
+
+/-- Address equality includes the complete current witness. Match exactly
+one fresh command before interpreting a field or invoking the writer. -/
+def sameAddress := eqF (.sel 1) (val 3 (.sel 2))
+
+def matching : Form :=
+  project (.sel 2) (keep sameAddress (.prim "distl"))
+
+def sameKeys := eqF (project (.sel 1) (.sel 2)) (project (.sel 1) (.sel 1))
+
+-- ⟨advertised fields, supplied pairs⟩
+def validFields : Form :=
+  let missing := both (atF 4 (.sel 1)) (eqF (atF 2 (.sel 2)) (text ""))
+  .cond sameKeys (nullF (keep missing (.prim "theta:zip"))) (.const F)
+
+-- Both lists follow the same authorized order. Never read a descriptor
+-- supplied by the client. A missing or swapped design fails closed.
+def validDesign : Form :=
+  let valid := Form.comp FieldDesign.validValue (.pair (atF 2 (.sel 1)) (atF 2 (.sel 2)))
+  .cond sameKeys (nullF (keep (neg valid) (.prim "theta:zip"))) (.const F)
+
+def uniqueOffer (yes no : Form) : Form :=
+  .cond (eqF (unary "length" (.sel 2)) (num 1)) yes no
+
+private def read (db caller path : Form) :=
+  unary "verb:resource" (listF [db, caller, listF [path]])
+
+def submit (ik : String) : Form :=
+  let address := listF [text "submit", argF 1, argF 2, argF 3]
+  -- Only the pre-write menu omits collection links. The resulting resource
+  -- (including a collection after deletion or refusal) is always complete.
+  let choices := unary "app:offers" (listF [dbF, .sel 2, listF [argF 1]])
+  let offers := Form.comp matching (.pair address choices)
+  -- ⟨request, matches⟩
+  let path := Form.comp (argF 1) (.sel 1)
+  let fields := Form.comp (argF 4) (.sel 1)
+  let planF := unary "app:editPlan" (atF 1 path)
+  let matchesFields := Form.comp validFields (.pair (val 4 (atF 1 (.sel 2))) fields)
+  let conforms := Form.comp validDesign (.pair (val 6 (atF 1 (.sel 2))) fields)
+  let checked := Form.cond matchesFields conforms (.const F)
+  let attempt := uniqueOffer
+    (.cond checked (.comp (perform ik) (.pair (.sel 1) planF))
+      (.pair (refused "Supply the displayed fields in order, including every required value. Use an offered choice where specified.") path))
+    (.pair stale path)
+  -- ⟨request, ⟨verdict, destination⟩⟩
+  let verdict := atF 1 (.sel 2)
+  let outcome := atF 1 verdict
+  let committed := eqF outcome (text "committed")
+  let failed := eqF outcome (text "refused")
+  let status := Form.cond committed (text "200") (.cond failed (text "422") (text "409"))
+  let refresh := fun target => read (atF 1 (.sel 1)) (atF 2 (.sel 1)) target
+  let updated := refresh (.cond committed (atF 2 (.sel 2)) path)
+  -- A delete may have a readable item but no permission to list its parent.
+  let result := Form.comp (.cond (both (.comp committed (.sel 1)) (eqF (val 2 (.sel 2)) (text "error")))
+    (.comp (refresh empty) (.sel 1)) (.sel 2)) (.pair (.prim "id") updated)
+  let reasons := project (listF [.sel 1]) (atF 2 verdict)
+  let answer := flatten [listF [prop "status" status], tail result,
+    listF [prop "outcome" outcome, prop "details" (.cond failed reasons empty)]]
+  .comp answer (.comp (.pair (.sel 1) attempt) (.pair (.prim "id") offers))
+
+end Core.Serve.Crud
+
+namespace Core.Serve.Commands
+
+/-- Select the judged assertion at compilation time. A server that exposes
+only submit can keep the underlying transition write private. -/
+def submitWith (ik assertName : String) : Form :=
+  .cond (.comp (.prim "atom") (argF 1)) (transitionSubmitWith assertName) (Crud.submit ik)
+
+def submit (ik : String) : Form := submitWith ik "verb:assert"
+
+end Core.Serve.Commands

@@ -240,6 +240,12 @@ Status is reached again in State Machine Definition. *
      violation, the same failure validation.md documents for Subtype
      Constraint Declaration. See core.md's Negation section for the two
      negations themselves. -->
+<!-- For one positive event, every attached guard must name a condition.
+     Each fact type it references must be the event type itself or hold a
+     fact whose first role is filled by a player of that event. All the
+     references must hold for the same event. The condition can itself be
+     derived, including by a rule with a denied leg. The machine's subject
+     occupies the role its object type plays in the event reading. -->
 Guard references Fact Type.
   It is possible that some Guard references more than one Fact Type and that for some Fact Type, more than one Guard references that Fact Type.
   Each Guard, Fact Type combination occurs at most once in the population of Guard references Fact Type.

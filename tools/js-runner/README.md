@@ -1,5 +1,41 @@
 # js-runner: the thin JS host
 
+## Boot from FORML source
+
+From the repository root, run the following with Node or substitute Bun.
+
+```powershell
+node tools/js-runner/cold.js metamodel/core.md -- seed
+node tools/js-runner/cold.js metamodel -- inventory
+node tools/js-runner/cold.js metamodel -- member FactTypeHasArity RoleHasPositionInReading 3
+node tools/js-runner/cold.js metamodel tools/js-runner-tests/fixtures/cold-turnstile.md -- rows ObjectTypeInstanceIsCurrentlyInStatus
+node tools/js-runner/cold.js metamodel tools/js-runner-tests/fixtures/cold-turnstile.md -- rows ObjectTypeInstanceHasPassedTransition
+node --test tools/js-runner-tests/cold-boot.test.js
+```
+
+The host reads files and runs the lambda evaluator without registrations.
+Each call builds a fresh in-memory snapshot. No package installation, Lean
+export or database is required. Pass source paths in declaration order.
+A directory contributes its top-level Markdown files in filename order.
+
+`seed` returns the self-description. Use the full metamodel for the
+remaining commands. `inventory` lists the derivation modes, `rows` reads
+a relation and `member` tests a tuple. `program` emits the complete
+admitted descriptors and rules, including entered data, for reuse with
+[kernel-query.js](kernel-query.js). Treat it like the original population.
+See [the bootstrap notes](../lean-host/MICROKERNEL.md) for the checks
+and the differences from the independent Lean census.
+
+## Measured grids
+
+The [layout adapter](layout.js) prepares an instruction from a source
+snapshot and asks the target for the sizes of its children. The shared
+lambda determines the constraints, both measurement passes and the
+resulting frames. See the [field example](../monoview/README.md) for
+the callback and the checks an agent can use without a display.
+
+## Registered hosts
+
 A peer of `tools/java-runner`, written from the same rows. A host brings Backus's primitives, the registrations
 `metamodel/resolution.md` declares, and a way in; everything else is lambda. There is no memo and no twin here: a
 strategy a host keeps is one every other host must keep too, so speed belongs in lambda.

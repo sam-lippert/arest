@@ -1,0 +1,76 @@
+DOC("BOUNDED GRID AXIS. k:grid_tracks <inner extent, tracks> returns one size per track in declaration order. Each track is <Absolute, size>, <Auto, measured demand> or <Star, positive weight>. Sizes use a shared nonnegative integer logical unit. Weights are unitless. The caller resolves padding, defaults for absent axes and the measurement of children. Empty tracks yield an empty list.");
+DOC("Refuse invalid shapes, negative sizes, zero weights, overcommitted fixed space or checked integer overflow with #. A conditional protects each partial operation under the strict evaluator.");
+DEF("k:grid_nat",
+    S(A("COND"), A("atom"), S(A("COND"), A("k:isnum"), S(A("COMP"), A("ge"), S(A("CONS"), A("id"), K(N(0)))), K(A("F"))), K(A("F"))));
+DEF("k:grid_pair",
+    S(A("COND"), A("atom"), K(A("F")), S(A("COMP"), A("eq"), S(A("CONS"), A("length"), K(N(2))))));
+DEF("k:grid_track_ok",
+    S(A("COND"), A("k:grid_pair"), S(A("COND"), S(A("COMP"), A("k:grid_nat"), N(2)), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(1), K(A("Star")))), S(A("COMP"), A("gt"), S(A("CONS"), N(2), K(N(0)))), S(A("COMP"), A("k:has"), S(A("CONS"), N(1), K(S(A("Absolute"), A("Auto")))))), K(A("F"))), K(A("F"))));
+DEF("k:grid_input_ok",
+    S(A("COND"), A("k:grid_pair"), S(A("COND"), S(A("COMP"), A("atom"), N(2)), K(A("F")), S(A("COMP"), A("k:all"), S(A("CONS"), S(A("COMP"), A("k:grid_nat"), N(1)), S(A("COMP"), A("k:all"), S(A("COMP"), S(A("ALPHA"), A("k:grid_track_ok")), N(2)))))), K(A("F"))));
+
+DOC("Checked addition of extents and weights. Build the signed 64-bit maximum from two exact 32-bit literals.");
+DEF("k:grid_max",
+    S(A("COMP"), A("+"), S(A("CONS"), S(A("COMP"), A("*"), S(A("CONS"), K(N(2147483647)), K(N(4294967296)))), K(N(4294967295)))));
+DEF("k:grid_add",
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(2), K(A("#")))), K(A("#")), S(A("COND"), S(A("COMP"), A("le"), S(A("CONS"), N(1), S(A("COMP"), A("-"), S(A("CONS"), A("k:grid_max"), N(2))))), S(A("COMP"), A("+"), S(A("CONS"), N(1), N(2))), K(A("#")))));
+DEF("k:grid_sum",
+    S(A("COMP"), S(A("INSERT"), A("k:grid_add")), S(A("COMP"), A("apndr"), S(A("CONS"), A("id"), K(N(0))))));
+
+DOC("Reserve all Absolute tracks first. Subtract each Auto request with saturation to find the Star pool. Ordered allocation of the same Auto budget follows in the forward pass.");
+DEF("k:grid_spend",
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(1)), K(A("Auto")))), S(A("COND"), S(A("COMP"), A("lt"), S(A("CONS"), S(A("COMP"), N(2), N(1)), N(2))), S(A("COMP"), A("-"), S(A("CONS"), N(2), S(A("COMP"), N(2), N(1)))), K(N(0))), N(2)));
+DEF("k:grid_budget",
+    S(A("CONS"), N(1), N(2), S(A("COMP"), A("k:grid_sum"), S(A("COMP"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(1), K(A("Absolute")))), N(2), K(N(0)))), N(2))), S(A("COMP"), A("k:grid_sum"), S(A("COMP"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(1), K(A("Star")))), N(2), K(N(0)))), N(2)))));
+DEF("k:grid_reserve",
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(3), K(A("#")))), K(A("#")), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(4), K(A("#")))), K(A("#")), S(A("COND"), S(A("COMP"), A("le"), S(A("CONS"), N(3), N(1))), S(A("CONS"), N(2), S(A("COMP"), A("-"), S(A("CONS"), N(1), N(3))), N(4), S(A("COMP"), S(A("INSERT"), A("k:grid_spend")), S(A("COMP"), A("apndr"), S(A("CONS"), N(2), S(A("COMP"), A("-"), S(A("CONS"), N(1), N(3))))))), K(A("#"))))));
+
+DOC("Fold state <unspent Auto budget, total weight, Star pool, used weight, last Star edge, sizes>. A Star receives the difference of consecutive cumulative edges. Multiplication precedes division so even a one-unit remainder goes to a track. Without Stars, spare space remains unassigned.");
+DEF("k:grid_fixed",
+    S(A("CONS"), S(A("COMP"), N(1), N(2)), S(A("COMP"), N(2), N(2)), S(A("COMP"), N(3), N(2)), S(A("COMP"), N(4), N(2)), S(A("COMP"), N(5), N(2)), S(A("COMP"), A("apndr"), S(A("CONS"), S(A("COMP"), N(6), N(2)), S(A("COMP"), N(2), N(1))))));
+DEF("k:grid_auto",
+    S(A("COMP"), S(A("CONS"), S(A("COMP"), A("-"), S(A("CONS"), S(A("COMP"), N(1), N(2)), N(1))), S(A("COMP"), N(2), N(2)), S(A("COMP"), N(3), N(2)), S(A("COMP"), N(4), N(2)), S(A("COMP"), N(5), N(2)), S(A("COMP"), A("apndr"), S(A("CONS"), S(A("COMP"), N(6), N(2)), N(1)))), S(A("CONS"), S(A("COND"), S(A("COMP"), A("lt"), S(A("CONS"), S(A("COMP"), N(2), N(1)), S(A("COMP"), N(1), N(2)))), S(A("COMP"), N(2), N(1)), S(A("COMP"), N(1), N(2))), N(2))));
+DEF("k:grid_star",
+    S(A("COMP"), S(A("CONS"), S(A("COMP"), N(1), N(2)), S(A("COMP"), N(2), N(2)), S(A("COMP"), N(3), N(2)), N(1), N(3), S(A("COMP"), A("apndr"), S(A("CONS"), S(A("COMP"), N(6), N(2)), S(A("COMP"), A("-"), S(A("CONS"), N(3), S(A("COMP"), N(5), N(2))))))), S(A("CONS"), N(1), N(2), S(A("COMP"), A("/"), S(A("CONS"), S(A("COMP"), A("*"), S(A("CONS"), S(A("COMP"), N(3), N(2)), N(1))), S(A("COMP"), N(2), N(2))))), S(A("CONS"), S(A("COMP"), A("+"), S(A("CONS"), S(A("COMP"), N(4), N(2)), S(A("COMP"), N(2), N(1)))), N(2))));
+DEF("k:grid_step",
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(1)), K(A("Star")))), A("k:grid_star"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(1)), K(A("Auto")))), A("k:grid_auto"), A("k:grid_fixed"))));
+DEF("k:grid_distribute",
+    S(A("COND"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(3), K(N(0)))), K(A("T")), S(A("COMP"), A("le"), S(A("CONS"), N(4), S(A("COMP"), A("/"), S(A("CONS"), A("k:grid_max"), N(3)))))), S(A("COMP"), N(6), S(A("INSERT"), A("k:grid_step")), S(A("COMP"), A("apndr"), S(A("CONS"), S(A("COMP"), A("reverse"), N(1)), S(A("CONS"), N(2), N(3), N(4), K(N(0)), K(N(0)), K(PHI()))))), K(A("#"))));
+DEF("k:grid_tracks",
+    S(A("COND"), A("k:grid_input_ok"), S(A("COMP"), S(A("COND"), A("atom"), K(A("#")), A("k:grid_distribute")), A("k:grid_reserve"), A("k:grid_budget")), K(A("#"))));
+
+DOC("k:grid_span <sizes, first, stop> returns <offset, extent> in the same unit. Indices are zero-based, the interval is nonempty and stop is exclusive. A span of zero-sized tracks is valid. Invalid bounds, sizes or an overflowing endpoint yield #.");
+DEF("k:grid_bounds",
+    S(A("COND"), S(A("COND"), A("atom"), K(A("F")), S(A("COMP"), A("eq"), S(A("CONS"), A("length"), K(N(3))))), S(A("COND"), S(A("COMP"), A("atom"), N(1)), K(A("F")), S(A("COND"), S(A("COMP"), A("k:all"), S(A("CONS"), S(A("COMP"), A("k:grid_nat"), N(2)), S(A("COMP"), A("k:grid_nat"), N(3)), S(A("COMP"), A("k:all"), S(A("COMP"), S(A("ALPHA"), A("k:grid_nat")), N(1))))), S(A("COMP"), A("and"), S(A("CONS"), S(A("COMP"), A("lt"), S(A("CONS"), N(2), N(3))), S(A("COMP"), A("le"), S(A("CONS"), N(3), S(A("COMP"), A("length"), N(1)))))), K(A("F")))), K(A("F"))));
+DEF("k:grid_edge",
+    S(A("COMP"), A("k:grid_sum"), S(A("COMP"), A("k:take_h"), S(A("CONS"), N(1), S(A("COMP"), A("+"), S(A("CONS"), N(2), K(N(1))))))));
+DEF("k:grid_span",
+    S(A("COND"), A("k:grid_bounds"), S(A("COMP"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(2), K(A("#")))), K(A("#")), S(A("CONS"), N(1), S(A("COMP"), A("-"), S(A("CONS"), N(2), N(1))))), S(A("CONS"), S(A("COMP"), A("k:grid_edge"), S(A("CONS"), N(1), N(2))), S(A("COMP"), A("k:grid_edge"), S(A("CONS"), N(1), N(3))))), K(A("#"))));
+
+DOC("MEASURED AXIS. k:grid_axis <axis, inner extent, <track, demand> pairs, D> reads only the layout relations. D supplies explicit one-based track positions and child spans. The request supplies nonnegative integer Auto measurements keyed by track. The response is <sizes, <child, offset, extent, paint> rows>. Hidden children reserve their spans. Collapsed children have empty geometry. A scope without tracks or with ambiguous positions is refused.");
+DEF("k:ax_one",
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("length"), A("id")), K(N(1)))), N(1), K(A("#"))));
+DOC("Quantities in the readings are decimal text. Validate before converting, including the signed host ceiling.");
+DEF("k:ax_amount",
+    S(A("COND"), A("k:isint"), S(A("COND"), S(A("COMP"), A("k:all"), S(A("CONS"), S(A("COMP"), A("not"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), A("chars")), K(A("-"))))), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("length"), A("chars")), K(N(19)))), S(A("COMP"), A("le"), S(A("CONS"), A("id"), K(A("9223372036854775807")))), S(A("COMP"), A("lt"), S(A("CONS"), S(A("COMP"), A("length"), A("chars")), K(N(19))))))), A("k:atoi"), K(A("#"))), K(A("#"))));
+DEF("k:ax_pos",
+    S(A("COMP"), S(A("COND"), A("k:grid_nat"), A("id"), K(N(0))), A("k:ax_amount")));
+DEF("k:ax_load",
+    S(A("CONS"), N(2), S(A("COMP"), A("k:msort"), S(A("COMP"), A("k:flat"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(2))), S(A("CONS"), S(A("COMP"), S(A("CONS"), S(A("COMP"), A("k:ax_pos"), N(3)), N(2)), N(1))), K(PHI()))), A("distr"), S(A("CONS"), S(A("COMP"), A("k:pop"), S(A("CONS"), K(A("LayoutAxisContainsLayoutTrackAtPosition")), N(4))), N(1)))), S(A("CONS"), S(A("COMP"), A("k:by_key"), S(A("COMP"), A("k:pop"), S(A("CONS"), K(A("LayoutTrackHasTrackKind")), N(4)))), S(A("COMP"), A("k:by_key"), S(A("COMP"), A("k:pop"), S(A("CONS"), K(A("LayoutTrackHasTrackQuantity")), N(4)))), S(A("COMP"), A("k:by_key"), N(3))), S(A("COMP"), A("k:msort"), S(A("COMP"), A("k:flat"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(2))), S(A("CONS"), S(A("COMP"), S(A("CONS"), N(2), S(A("COMP"), A("k:ax_pos"), N(3)), S(A("COMP"), A("k:ax_pos"), N(4))), N(1))), K(PHI()))), A("distr"), S(A("CONS"), S(A("COMP"), A("k:pop"), S(A("CONS"), K(A("LayoutAxisPlacesLayoutChildFromPositionAcrossTrackCount")), N(4))), N(1)))), S(A("CONS"), S(A("COMP"), A("k:by_key"), S(A("COMP"), A("k:pop"), S(A("CONS"), K(A("LayoutChildTakesVisibilityFromContractOption")), N(4)))), S(A("COMP"), A("k:bs"), S(A("CONS"), K(A("iFactr.UI.Visibility")), S(A("COMP"), A("k:by_key"), S(A("COMP"), A("k:pop"), S(A("CONS"), K(A("SurfaceContractPermitsContractOption")), N(4)))))), S(A("COMP"), S(A("ALPHA"), N(1)), S(A("COMP"), A("k:pop"), S(A("CONS"), K(A("ContractOptionReservesSpace")), N(4)))), S(A("COMP"), S(A("ALPHA"), N(1)), S(A("COMP"), A("k:pop"), S(A("CONS"), K(A("ContractOptionDisplaysContent")), N(4)))))));
+DOC("The kind is derived from the selected unit option. Only fixed sizes and weights are authored. An Auto track requires a measurement even if its measured demand is zero.");
+DEF("k:ax_track",
+    S(A("COMP"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(1), K(A("Auto")))), S(A("COND"), S(A("COMP"), A("null"), N(2)), S(A("CONS"), N(1), S(A("COMP"), A("k:ax_one"), N(3))), K(A("#"))), S(A("CONS"), N(1), S(A("COMP"), A("k:ax_amount"), S(A("COMP"), A("k:ax_one"), N(2))))), S(A("CONS"), S(A("COMP"), A("k:ax_one"), S(A("COMP"), A("k:bs"), S(A("CONS"), S(A("COMP"), N(2), N(1)), S(A("COMP"), N(1), N(2))))), S(A("COMP"), A("k:bs"), S(A("CONS"), S(A("COMP"), N(2), N(1)), S(A("COMP"), N(2), N(2)))), S(A("COMP"), A("k:bs"), S(A("CONS"), S(A("COMP"), N(2), N(1)), S(A("COMP"), N(3), N(2)))))));
+DEF("k:ax_ordered",
+    S(A("COMP"), A("k:all"), S(A("CONS"), S(A("COMP"), A("not"), S(A("COMP"), A("null"), N(2))), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), S(A("ALPHA"), N(1)), N(2)), S(A("COMP"), A("k:iota"), A("length"), N(2)))), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("length"), N(2)), S(A("COMP"), A("length"), S(A("COMP"), A("k:msort"), S(A("ALPHA"), N(2)), N(2))))), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("length"), N(4)), S(A("COMP"), A("length"), S(A("COMP"), A("k:msort"), S(A("ALPHA"), N(1)), N(4))))))));
+DOC("For each child validate both ends against the axis before adding to the offset. The child keeps its identity when an instructor changes its column or its visibility.");
+DEF("k:ax_row",
+    S(A("COMP"), S(A("COND"), S(A("COMP"), A("k:all"), S(A("CONS"), S(A("COMP"), A("gt"), S(A("CONS"), N(2), K(N(0)))), S(A("COMP"), A("gt"), S(A("CONS"), N(3), K(N(0)))), S(A("COMP"), A("le"), S(A("CONS"), N(2), S(A("COMP"), A("length"), N(4)))), S(A("COMP"), A("k:has"), S(A("CONS"), N(5), S(A("COMP"), N(2), N(6)))))), S(A("COND"), S(A("COMP"), A("le"), S(A("CONS"), N(3), S(A("COMP"), A("+"), S(A("CONS"), S(A("COMP"), A("-"), S(A("CONS"), S(A("COMP"), A("length"), N(4)), N(2))), K(N(1)))))), S(A("COMP"), A("k:ax_child"), S(A("CONS"), N(1), S(A("COMP"), A("k:grid_span"), S(A("CONS"), N(4), S(A("COMP"), A("-"), S(A("CONS"), N(2), K(N(1)))), S(A("COMP"), A("+"), S(A("CONS"), S(A("COMP"), A("-"), S(A("CONS"), N(2), K(N(1)))), N(3))))), S(A("COMP"), A("k:has"), S(A("CONS"), N(5), S(A("COMP"), N(3), N(6)))), S(A("COMP"), A("k:has"), S(A("CONS"), N(5), S(A("COMP"), N(4), N(6)))))), K(A("#"))), K(A("#"))), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(2), N(1)), S(A("COMP"), N(3), N(1)), S(A("COMP"), N(1), N(2)), S(A("COMP"), A("k:ax_one"), S(A("COMP"), A("k:bs"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(1), N(2), N(2))))), S(A("COMP"), N(2), N(2)))));
+DEF("k:ax_child",
+    S(A("COND"), S(A("COMP"), A("atom"), N(2)), K(A("#")), S(A("COND"), N(3), S(A("CONS"), N(1), S(A("COMP"), N(1), N(2)), S(A("COMP"), N(2), N(2)), N(4)), S(A("CONS"), N(1), K(N(0)), K(N(0)), K(A("F"))))));
+DEF("k:ax_size",
+    S(A("COND"), A("k:ax_ordered"), S(A("CONS"), S(A("COMP"), A("k:grid_tracks"), S(A("CONS"), N(1), S(A("COMP"), S(A("ALPHA"), A("k:ax_track")), A("distr"), S(A("CONS"), N(2), N(3))))), N(4), N(5)), K(A("#"))));
+DEF("k:ax_place",
+    S(A("COND"), A("atom"), K(A("#")), S(A("COND"), S(A("COMP"), A("atom"), N(1)), K(A("#")), S(A("COMP"), S(A("COND"), S(A("COMP"), A("k:has"), S(A("CONS"), K(A("#")), N(2))), K(A("#")), A("id")), S(A("CONS"), N(1), S(A("COMP"), S(A("ALPHA"), A("k:ax_row")), A("distr"), S(A("CONS"), N(2), S(A("CONS"), N(1), N(3)))))))));
+DEF("k:grid_axis",
+    S(A("COMP"), A("k:ax_place"), A("k:ax_size"), A("k:ax_load")));
+

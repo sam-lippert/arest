@@ -49,36 +49,64 @@ structure Plan where
   drop : String
 deriving Repr, DecidableEq
 
-/-- A fact type's statements, by its name and the nouns of its reading, under a grouping and the tops of the object
-types. Grouped on a role j, its column of the table of the top of that role's noun: a unary's row is keyed by its
-value, with T in the column, and a binary's by its value at role j, with its value at the other role in the column.
-Grouped on none, a row of its own table, named by own. None for a fact type of no role. -/
-def planIn (top : Words → Words) (own : String → String) (g : Grouping) (k : String) (ns : List Words) :
-    Option Plan :=
+/-- Quoted physical identifiers for reading one fact type. Columns are in
+role order. For a grouped fact the key role (zero based) and the column
+witnessing its presence are also used by the put and drop statements. -/
+structure Projection where
+  table : String
+  columns : List String
+  group : Option (Nat × String) := none
+
+def projectionIn (top : Words → Words) (own : String → String) (g : Grouping) (k : String) (ns : List Words) :
+    Option Projection :=
   match g k ns with
   | some j =>
     ns[j]?.map fun n =>
       let t := quote (tabName (.object (top n)))
       let c := quote k
-      let up := s!" ON CONFLICT ({t}) DO UPDATE SET {c} = excluded.{c}"
-      if ns.length = 1 then
-        { read := s!"SELECT {t} FROM {t} WHERE {c} IS NOT NULL"
+      let cs := if ns.length = 1 then [t] else if j = 0 then [t, c] else [c, t]
+      { table := t, columns := cs, group := some (j, c) }
+  | none =>
+    if ns.isEmpty then none else
+      some { table := quote (own k), columns := (List.range ns.length).map fun i => quote (ownCol ns i) }
+
+/-- Select expressions for the fact's rows, optionally binding one mapped
+column to the first parameter. An empty grouped cell never states a fact. -/
+def Projection.selectCols (p : Projection) (terms : List String) (fixed : Option String := none) : String :=
+  let tests := (fixed.toList.map fun col => s!"{col} = ?1") ++
+    (p.group.toList.map fun (_, col) => s!"{col} IS NOT NULL")
+  s!"SELECT {commas terms} FROM {p.table}" ++
+    if tests.isEmpty then "" else " WHERE " ++ " AND ".intercalate tests
+
+/-- A fact type's statements, by its name and the nouns of its reading, under a grouping and the tops of the object
+types. Grouped on a role j, its column of the table of the top of that role's noun: a unary's row is keyed by its
+value, with T in the column, and a binary's by its value at role j, with its value at the other role in the column.
+Grouped on none, a row of its own table, named by own. None for a fact type of no role. -/
+def planIn (top : Words → Words) (own : String → String) (g : Grouping) (k : String) (ns : List Words) :
+    Option Plan := do
+  let p ← projectionIn top own g k ns
+  let t := p.table
+  let read := p.selectCols p.columns
+  match p.group with
+  | some (j, c) =>
+    let up := s!" ON CONFLICT ({t}) DO UPDATE SET {c} = excluded.{c}"
+    if ns.length = 1 then
+      some
+        { read := read
           put := s!"INSERT INTO {t} ({t}, {c}) VALUES (?1, 'T')" ++ up
           drop := s!"UPDATE {t} SET {c} = NULL WHERE {t} = ?1" }
-      else
-        { read := s!"SELECT {if j = 0 then commas [t, c] else commas [c, t]} FROM {t} WHERE {c} IS NOT NULL"
+    else
+      some
+        { read := read
           put := s!"INSERT INTO {t} ({t}, {c}) VALUES ({param j}, {param (1 - j)})" ++ up
           drop := s!"UPDATE {t} SET {c} = NULL WHERE {t} = {param j} AND {c} = {param (1 - j)}" }
   | none =>
-    if ns.isEmpty then none
-    else
-      let t := quote (own k)
-      let is := List.range ns.length
-      let cs := is.map fun i => quote (ownCol ns i)
-      some
-        { read := s!"SELECT {commas cs} FROM {t}"
-          put := s!"INSERT OR IGNORE INTO {t} ({commas cs}) VALUES ({commas (is.map param)})"
-          drop := s!"DELETE FROM {t} WHERE " ++ " AND ".intercalate (is.map fun i => s!"{cs.getD i ""} = {param i}") }
+    let values := p.columns.mapIdx fun i _ => param i
+    let tests := p.columns.mapIdx fun i c => s!"{c} = {param i}"
+    some
+      { read := read
+        put := s!"INSERT OR IGNORE INTO {t} ({commas p.columns}) VALUES ({commas values})"
+        drop := s!"DELETE FROM {t} WHERE " ++ " AND ".intercalate tests }
 
 /-- A fact type's statements under the map's tops (topOf). -/
 def planOf (objs : List Verbalization.Obj) (g : Grouping) (k : String) (ns : List Words) : Option Plan :=
@@ -148,6 +176,17 @@ def planRowsIn (top : Words → Words) (own : String → String) (g : Grouping) 
     List Obj :=
   fts.filterMap fun x => (planIn top own g x.1 x.2).map fun p => .q [.a x.1, .a p.read, .a p.put, .a p.drop]
 
+/-- Index a fact type and one-based role position to its read statement
+with the player bound to ?1. Results retain the whole fact in role order. -/
+def roleReads (top : Words → Words) (own : String → String) (g : Grouping) (fts : List (String × List Words)) :
+    Obj :=
+  let rows := fts.flatMap fun (k, ns) =>
+    match projectionIn top own g k ns with
+    | none => []
+    | some p => p.columns.mapIdx fun i col =>
+      Obj.q [.q [.a k, .n (i + 1)], .a (p.selectCols p.columns (some col))]
+  (keyedP (.q [.n 1, .q rows])).getD (.q [])
+
 /-- A fact type's name to its plan row, by the plan table keyed (theta:keyed): the first row of that name. -/
 def planF (ix : Obj) : Form := .comp (.sel 1) (.comp (.prim "theta:at_key") (.pair (.prim "id") (.const ix)))
 
@@ -188,12 +227,14 @@ def loadF (ix : Obj) : Form :=
 def readF (ix : Obj) : Form :=
   .comp (.prim "sqlite:query") (listF [.sel 1, .comp (.sel 2) (.comp (planF ix) (.sel 2)), .const (.q [])])
 
-/-- Over a judged write ⟨commit, checks⟩: whether it commits with both checks empty, so that the facts it adds are
-the whole of its change (Core.DeltaExact). -/
+/-- The additive verdict is usable only when both checks are empty, even on refusal. -/
+def checksEmptyF : Form :=
+  .comp (.prim "and") (.pair (.comp (.prim "null") (.comp (.sel 1) (.sel 2)))
+    (.comp (.prim "null") (.comp (.sel 2) (.sel 2))))
+
+/-- A commit whose additions are the whole change (Core.DeltaExact). -/
 def exactF : Form :=
-  .comp (.prim "and") (.pair (.comp (.prim "eq") (.pair (.comp (.sel 2) (.sel 1)) (.const T)))
-    (.comp (.prim "and") (.pair (.comp (.prim "null") (.comp (.sel 1) (.sel 2)))
-      (.comp (.prim "null") (.comp (.sel 2) (.sel 2))))))
+  .comp (.prim "and") (.pair (.comp (.prim "eq") (.pair (.comp (.sel 2) (.sel 1)) (.const T))) checksEmptyF)
 
 /-- ⟨database, input⟩ to ⟨the judged write, what the database answers⟩: the input judged by app:judge over the table
 the database holds of the fact types its write reads (app:reads, loadF); where the write commits exactly (exactF), the

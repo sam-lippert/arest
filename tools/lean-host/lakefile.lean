@@ -49,6 +49,9 @@ input_file kernelFormsFile where
 lean_lib Kernel where
   needs := #[kernelDefsFile, kernelTestsFile, kernelFormsFile]
 
+lean_lib KernelTable where
+  needs := #[kernelDefsFile, kernelFormsFile]
+
 -- the lambda files LambdaHost.AlgebraLambda, LambdaHost.Core.Bridge and LambdaHost.Core.Dedup read DEFs from
 -- (DEFS_OF) while they compile, so that a change to either rebuilds the proofs about them; declared after LambdaHost,
 -- so that this library, not LambdaHost, owns those modules
@@ -63,6 +66,14 @@ input_file lambdaReadFile where
 lean_lib AlgebraLambda where
   roots := #[`LambdaHost.AlgebraLambda, `LambdaHost.Core.Bridge, `LambdaHost.Core.Dedup]
   needs := #[lambdaBaseFile, lambdaReadFile]
+
+input_file kernelMeasureFile where
+  path := "../../kernel.measure"
+  text := true
+
+lean_lib GridSizing where
+  roots := #[`LambdaHost.Core.GridSizing]
+  needs := #[kernelMeasureFile]
 
 /-- The directory holding sqlite3.c and sqlite3.h: AREST_SQLITE_DIR, else the Rust host's libsqlite3-sys in Cargo's
 registry. -/
@@ -108,6 +119,29 @@ lean_exe «lambda-tests» where
 lean_exe «proof-axioms» where
   root := `Axioms
   supportInterpreter := true
+
+lean_lib ProofNames where
+lean_lib StatementReading where
+
+lean_exe «proof-readings» where
+  root := `ProofFacts
+  moreLinkArgs := #["-Wl,--stack,1073741824"]
+
+lean_exe «proof-sources» where
+  root := `ProofSources
+  moreLinkArgs := #["-Wl,--stack,1073741824"]
+
+lean_exe «kernel-boot» where
+  root := `tests.KernelBoot
+  moreLinkArgs := #["-Wl,--stack,1073741824"]
+
+lean_exe «kernel-derivations» where
+  root := `tests.KernelDerivations
+  moreLinkArgs := #["-Wl,--stack,1073741824"]
+
+lean_exe «kernel-query» where
+  root := `KernelQuery
+  moreLinkArgs := #["-Wl,--stack,1073741824"]
 
 -- whether Lean's parser takes lambda's files as written, nothing evaluated
 lean_exe «lambda-parse» where

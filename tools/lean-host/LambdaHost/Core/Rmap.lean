@@ -38,6 +38,12 @@ followed through each subtype's first declared supertype, a subtype sentence's o
 the chain ends, as it does unless the subtype sentences form a cycle, an absorbed subtype is in its supertype's table
 (topOf_sub).
 
+Step 3 gives an independent type's top a reference table when the grouping supplies none and its name is free
+(independentIn). An independent type can have instances identified without playing any other role. Its reference
+rows are the identifiers asserted through the instance-of relation (mem_referenceRowsIn). No fact type contributes
+a column to a table added by this step (independentIn_no_cell). In particular a type with no functional role,
+including any absorbed subtype's roles, qualifies whenever the name is free (independentIn_of_no_functional).
+
 A fact's cell (cellOf) is its table and the values keying it there: grouped on a role, the table of the top of that
 role's noun, keyed by the fact's value at the role, the entity; a separate table keyed by the values at the roles of the
 first uniqueness the schema holds on it, or by all its values where it holds none. A fact has a cell where its fact type
@@ -60,8 +66,7 @@ Not stated: that a row is in the paper's third normal form, which the map gives 
 past each column depending on the key, each uniqueness the schema holds being a key of its table, and a separate table
 under the arity check having one column outside its key at most (Core.Csdp: uc_key, ownKey_long), a dependency the
 schema does not declare not being seen; whether a referenced type has a table of its own; step 0.1's merging of
-exclusive unaries into one column, and its relative closure; step 0.2, as the parser reads reference modes only; steps 3
-and 4, as the parser reads no sentence declaring an object type independent or its reference scheme composite; step 5,
+exclusive unaries into one column, and its relative closure; step 0.2 and step 4's unpacking of compound keys; step 5,
 which the core holds as the schema's constraints, rules and tests over facts, not as table constraints, among them a
 subtype's qualified optional columns; which derived fact types are stored (step 0.4), the map storing every declared
 fact type, as the core's create commits the facts the rules derive, so a derived fact type's functional roles count
@@ -651,5 +656,95 @@ theorem key_child {objs : List Verbalization.Obj} {g : Grouping} (hg : Admissibl
   have hp := (ftKey_some hk).2 prim' hk'
   subst hp
   exact ⟨c, d, hn.symm.trans hn', List.any_eq_true.mpr ⟨_, hcd, by simp⟩⟩
+
+/-! ### Step 3. Reference tables for independent object types -/
+
+/-- Names of the object tables containing a column allocated by the grouping, in the spelling used by SQL. -/
+def groupedNamesIn (top : Words → Words) (g : Grouping) (fts : List (String × List Words)) : List String :=
+  fts.filterMap fun (k, ns) => (g k ns).bind fun j => ns[j]?.map fun n => String.join (top n)
+
+/-- Apply the identification paths before allocating tables. A role grouped under a subtype's inherited
+identifier already supplies its top's table. A fact type bearing the object's name, in particular a named
+objectification, retains its own identification scheme. The independent types come from declarations. -/
+def independentIn (top : Words → Words) (g : Grouping) (fts : List (String × List Words))
+    (types : List Words) : List Words :=
+  if types.isEmpty then [] else
+  let taken := groupedNamesIn top g fts ++ fts.map Prod.fst
+  ((types.map top).filter fun n => !taken.contains (String.join n)).eraseDups
+
+theorem mem_independentIn {top : Words → Words} {g : Grouping} {fts : List (String × List Words)}
+    {types : List Words} {t : Words} :
+    t ∈ independentIn top g fts types ↔
+      t ∈ types.map top ∧ String.join t ∉ groupedNamesIn top g fts ∧ String.join t ∉ fts.map Prod.fst := by
+  cases types <;> simp [independentIn, not_or]
+
+theorem independentIn_nodup (top : Words → Words) (g : Grouping) (fts : List (String × List Words))
+    (types : List Words) : (independentIn top g fts types).Nodup := by
+  unfold independentIn
+  split
+  · exact List.nodup_nil
+  · exact nodup_eraseDups _
+
+/-- Step 3 cannot duplicate a table that receives a grouped column. -/
+theorem independentIn_no_group {top : Words → Words} {g : Grouping} {fts : List (String × List Words)}
+    {types : List Words} {t : Words} (h : t ∈ independentIn top g fts types)
+    {k : String} {ns : List Words} (hk : (k, ns) ∈ fts) {j : Nat} {n : Words}
+    (hg : g k ns = some j) (hn : ns[j]? = some n) : String.join (top n) ≠ String.join t := by
+  intro he
+  exact (mem_independentIn.mp h).2.1
+    (List.mem_filterMap.mpr ⟨(k, ns), hk, by simp [hg, hn, he]⟩)
+
+/-- The reference table contains only identifiers. No ordinary fact cell belongs to it. -/
+theorem independentIn_no_cell {objs : List Verbalization.Obj} {g : Grouping} {types : List Words} {t : Words}
+    (h : t ∈ independentIn (topOf objs) g (factTypesOf objs) types) (f : Fact) (ks : List String) :
+    cellOf objs g f ≠ some (.object t, ks) := by
+  intro hc
+  obtain ⟨r, j, n, _, hr, hk, hg, hn, rfl, _⟩ := cellOf_object hc
+  have hf : (f.1, Join.nounsOf r) ∈ factTypesOf objs :=
+    List.mem_filterMap.mpr ⟨r, hr, by simp [hk]⟩
+  exact independentIn_no_group h hf hg hn rfl
+
+/-- Any admissible grouping gives a declared independent type a reference table if its top plays no
+functional role and the name is free. This includes roles inherited from absorbed subtypes. -/
+theorem independentIn_of_no_functional {objs : List Verbalization.Obj} {g : Grouping} (hg : Admissible objs g)
+    {types : List Words} {t : Words} (ht : t ∈ types)
+    (hname : String.join (topOf objs t) ∉ (factTypesOf objs).map Prod.fst)
+    (hn : ∀ k ns, (k, ns) ∈ factTypesOf objs → ∀ j n, ns[j]? = some n →
+      functional (schemaOf objs).ucs k ns j = true → String.join (topOf objs n) ≠ String.join (topOf objs t)) :
+    topOf objs t ∈ independentIn (topOf objs) g (factTypesOf objs) types := by
+  refine mem_independentIn.mpr ⟨List.mem_map.mpr ⟨t, ht, rfl⟩, ?_, hname⟩
+  intro h
+  obtain ⟨⟨k, ns⟩, hk, hj⟩ := List.mem_filterMap.mp h
+  obtain ⟨j, hj, hm⟩ := Option.bind_eq_some_iff.mp hj
+  obtain ⟨n, hn', he⟩ := Option.map_eq_some_iff.mp hm
+  exact hn k ns hk j n hn' (hg.onFunctional k ns j hj) he
+
+/-- Project the instance-of relation onto the identifiers of the types assigned a reference table.
+The type's name in the model keeps its spaces. Each instance contributes one row per such type. -/
+def referenceRowsIn (ik : String) (names : List Words) (P : List Fact) : List (Words × String) :=
+  let rows := ofType P ik
+  (names.flatMap fun n => rows.filterMap fun
+    | [x, t] => if t = " ".intercalate n then some (n, x) else none
+    | _ => none).eraseDups
+
+theorem mem_referenceRowsIn {ik : String} {names : List Words} {P : List Fact} {n : Words} {x : String} :
+    (n, x) ∈ referenceRowsIn ik names P ↔ n ∈ names ∧ (ik, [x, " ".intercalate n]) ∈ P := by
+  simp only [referenceRowsIn, List.mem_eraseDups, List.mem_flatMap, List.mem_filterMap, mem_ofType]
+  constructor
+  · rintro ⟨m, hm, row, hp, hr⟩
+    split at hr
+    · split at hr
+      · rename_i htype
+        rw [htype] at hp
+        simp only [Option.some.injEq, Prod.mk.injEq] at hr
+        obtain ⟨rfl, rfl⟩ := hr
+        exact ⟨hm, hp⟩
+      · contradiction
+    · contradiction
+  · rintro ⟨hn, hp⟩
+    exact ⟨n, hn, _, hp, by simp⟩
+
+theorem referenceRowsIn_nodup (ik : String) (names : List Words) (P : List Fact) :
+    (referenceRowsIn ik names P).Nodup := nodup_eraseDups _
 
 end Core

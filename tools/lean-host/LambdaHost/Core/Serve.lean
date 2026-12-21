@@ -1,5 +1,8 @@
 import LambdaHost.Core.Ask
-import LambdaHost.Core.Exact
+import LambdaHost.Core.Scope
+import LambdaHost.Core.Controls
+import LambdaHost.Core.Program
+import LambdaHost.Core.GuardPlan
 /-
 THE VERBS AN APP IS SERVED BY. A host serves an app by asking the DEFs its census writes, by name, and each verb the
 core serves is one of them, verb:<name>, over ⟨database, caller, arguments⟩: the arguments as the call gives them, each
@@ -8,12 +11,8 @@ a sequence as an array and an atom as a string; a verb that does not apply to it
 a host lists are the served verbs the store describes (app:tools): the rows of Function has Description whose Function
 is a served verb.
 
-A write is judged and committed by app:create_db (Core.Sql.createF), and its verb answers what it did: a fact that fits
-no place, being of a fact type no reading declares or one declared derived only, or having too few or too many values,
-is refused before anything reads it; a write the guarded constraints refuse is refused with each one's added
-violations beside its name; a write that commits exactly answers the facts it adds; and one the closing over the store
-does not judge exactly, since it derives a fact, stops a derivation or changes what an aggregate counts, is judged over
-the store's model again, as a retract or a replace is.
+An additive write goes through app:create_db. Changes that can withdraw facts, including
+machine steps, go through app:change. Both check new violations before committing.
 -/
 namespace Core.Serve
 open Core
@@ -137,9 +136,8 @@ An instance of a machine's object type stands in the Status the machine's Transi
 trigger them, leave it in (instances.md: the move is a fold over the trigger facts, not an assertion). From the
 machine's initial Status, each Transition in the machine's order, after every Transition into its source, is taken
 where the instance stands at its source and a fact of its trigger's fact type names the instance in the role the
-machine's object type plays. The core walks the facts a store is built from and those a change leaves, after their
-filings and before their model is taken, so the Status is a function of the entered facts, taken again with them; the
-rules the metamodel says it by are not run for it. -/
+machine's object type plays. The fold contributes the steps taken and the Status they leave.
+The ordinary readings supply leaf initials and the status of an explicitly bound machine. -/
 
 /-- A Transition as the walk takes it: its name, its source and target Status, its trigger's fact type and the
 position, counted from 1, of the role the machine's object type plays in that fact type. -/
@@ -159,6 +157,8 @@ structure Machine where
   steps : List Step
 deriving Repr
 
+def eventKeys (ms : List Machine) := (ms.flatMap fun m => m.steps.map (·.k)).eraseDups
+
 /-- Transitions in the machine's order: each after every Transition into its source, those on a cycle last. -/
 def order (steps : List Step) : List Step := Id.run do
   let mut out : List Step := []
@@ -170,17 +170,66 @@ def order (steps : List Step) : List Step := Id.run do
     left := left.filter fun s => !ready.contains s
   return out ++ left
 
-/-- The walk over facts P, ik the instance-of fact type's name and cur that of the Status an instance stands in: for
-each machine and each instance of its object type, the Status the machine's Transitions leave it in. -/
+/-- Read the machines from their declarations. Resolve event names against the same
+readings as the other bindings. A repeated player does not identify a trigger role. -/
+def machines (pairs : String → List (String × String)) (fts : List (String × List Verbalization.Words))
+    (resolve : String → Option String) : List Machine × Nat := Id.run do
+  let trIn := pairs "TransitionIsDefinedInStateMachineDefinition"
+  let src := pairs "TransitionIsFromStatus"
+  let dst := pairs "TransitionIsToStatus"
+  let events := pairs "TransitionIsTriggeredByEventType"
+  let initial := pairs "StatusIsInitialInStateMachineDefinition"
+  let parents := pairs Bootstrap.sub
+  let mut unread := 0
+  let mut ms := #[]
+  for (smd, ty) in pairs "StateMachineDefinitionIsForObjectType" do
+    let some (start, _) := initial.find? (·.2 == smd) | continue
+    let mut types := [ty]
+    for _ in [0:parents.length] do
+      let next := (parents.filterMap fun (x, y) =>
+        if types.contains x && !types.contains y then some y else none).eraseDups
+      if next.isEmpty then break
+      types := types ++ next
+    let trigger (event : String) : Option (String × Nat) := do
+      let k ← resolve event
+      let ns ← fts.lookup k
+      let pos ← triggerRole? ty types (ns.map (" ".intercalate ·))
+      return (k, pos)
+    let mut steps := #[]
+    for (tr, _) in trIn.filter (·.2 == smd) do
+      match src.lookup tr, dst.lookup tr, (events.lookup tr).bind trigger with
+      | some a, some b, some (k, pos) => steps := steps.push (Step.mk tr a b k pos)
+      | _, _, _ => unread := unread + 1
+    ms := ms.push (Machine.mk ty start (order steps.toList))
+  return (ms.toList, unread)
+
+/-- Project the machine role only after all guards hold for one event.
+The transition identifier addresses the live guard declarations. -/
+def walkPlayers (P : List Fact) (st : Step) : List String :=
+  P.filterMap fun f =>
+    if f.1 == st.k && Guard.permits P st.tr f then f.2[st.pos - 1]? else none
+
+/-- Separate current rows from passage rows as in walkF. Where the readings
+declare passages, a subject with no passage gets its initial Status from the
+ordinary rules. A loop back to the start still counts as a move. -/
+def walkRows (cur passed x : String) (r : String × List String) : List Fact × List Fact :=
+  let current := if passed.isEmpty || !r.2.isEmpty then [(cur, [x, r.1])] else []
+  let history := if passed.isEmpty then [] else r.2.map fun t => (passed, [x, t])
+  (current, history)
+
+/-- For each machine, emit its instances' current rows followed by their
+passages. Without a passage relation, emit every member's current Status. -/
 def walk (ik cur : String) (ms : List Machine) (P : List Fact) (passed : String := "") : List Fact :=
   ms.flatMap fun m =>
-    let xs := (P.filterMap fun f => if f.1 == ik && f.2[1]? == some m.ty then f.2[0]? else none).eraseDups
+    -- theta:dedup retains the last occurrence of a repeated membership.
+    let xs := (P.filterMap fun f => if f.1 == ik && f.2[1]? == some m.ty then f.2[0]? else none).reverse.eraseDups.reverse
     let trig : List (Step × List String) := m.steps.map fun st =>
-      (st, P.filterMap fun f => if f.1 == st.k then f.2[st.pos - 1]? else none)
-    xs.flatMap fun x =>
-      let (s, ts) := trig.foldl (fun (s, ts) (st, ps) =>
+      (st, walkPlayers P st)
+    let rows := xs.map fun x =>
+      let r := trig.foldl (fun (s, ts) (st, ps) =>
         if s == st.src && ps.contains x then (st.dst, st.tr :: ts) else (s, ts)) (m.start, [])
-      (cur, [x, s]) :: if passed.isEmpty then [] else ts.map fun t => (passed, [x, t])
+      walkRows cur passed x r
+    rows.flatMap Prod.fst ++ rows.flatMap Prod.snd
 
 /-- The walk as a form: facts to the facts of cur the walk answers over them (walk), the facts keyed by fact type once
 and each Transition's triggered players keyed once. -/
@@ -194,7 +243,7 @@ def walkF (ik cur : String) (ms : List Machine) (passed : String := "") : Form :
     -- over ⟨keyed facts, ⟨instance, Status⟩ each⟩: each instance moved where it stands at the source and is named
     let step (st : Step) : Form :=
       let players : Form := .comp (.prim "theta:keyed") (.pair (.const (.n 1))
-        (.comp (.alpha (.pair (.prim "id") (.prim "id"))) (.comp (.alpha (.sel (st.pos + 1))) (of st.k))))
+        (.comp (.alpha (.pair (.prim "id") (.prim "id"))) (.comp (.alpha (.sel (st.pos + 1))) (Guard.eventsF st.tr st.k))))
       .pair (.sel 1) (.comp (.alpha (.cond (.comp (.prim "and") (.pair
           (.comp (.prim "eq") (.pair (.comp (.sel 2) (.sel 2)) (.const (.a st.src))))
           (.comp (.prim "theta:has_key") (.pair (.comp (.sel 1) (.sel 2)) (.sel 1)))))
@@ -202,7 +251,9 @@ def walkF (ik cur : String) (ms : List Machine) (passed : String := "") : Form :
           .comp (.prim "apndl") (.pair (.const (.a st.tr)) (.comp (.sel 3) (.sel 2)))]) (.sel 2)))
         (.comp (.prim "distl") (.pair (.comp players (.sel 1)) (.sel 2))))
     -- each instance where it stands, and each Transition it passed
-    let stands : Form := .alpha (listF [.const (.a cur), .sel 1, .sel 2])
+    let states : Form := .alpha (listF [.const (.a cur), .sel 1, .sel 2])
+    let stands := if passed.isEmpty then states else
+      Form.comp states (.filter (.comp (.prim "not") (.comp (.prim "null") (.sel 3))))
     let steps : Form := .comp (.prim "concat") (.alpha (.comp (.alpha (listF [.const (.a passed), .sel 1, .sel 2]))
       (.comp (.prim "distl") (.pair (.sel 1) (.sel 3)))))
     .comp (if passed.isEmpty then stands else .comp (.prim "concat") (.pair stands steps)) (.comp (.sel 2)
@@ -218,6 +269,29 @@ structure Says where
   D : CSchema := { ucs := [], mcs := [], rules := [] }
   dns : List String := []
   ob : List (String × String) := []
+
+abbrev Mandatory := List (String × Nat) × String × Nat
+
+/-- A changed membership can affect every role of the instance type or
+its subtypes. Compile the reverse lookups once, from the resolved primary
+positions. Group by arity so every reply is an ordinary, tagged fact.
+If even one role has no projection, keep the ordinary dependency reads. -/
+def mandatoryLookups (mapping : Bootstrap.Mapping) (fts : List (String × List Verbalization.Words))
+    (S : CSchema) (ik : String) : List (Mandatory × List String) :=
+  S.mcs.filterMap fun m => do
+    guard (!ik.isEmpty && m.2 == (ik, 0))
+    let terms ← (m.2 :: m.1).eraseDups.mapM fun (k, j) => do
+      let ns ← fts.lookup k
+      let p ← Sql.projectionIn mapping.top mapping.own mapping.group k ns
+      let col ← p.columns[j]?
+      let tag := "'" ++ k.replace "'" "''" ++ "'"
+      return (ns.length, p.selectCols (tag :: p.columns) (some col))
+    let queries := (terms.map Prod.fst).eraseDups.flatMap fun n =>
+      let group := (terms.filter (·.1 == n)).map Prod.snd
+      -- Keep each union below SQLite's compound-select limit.
+      (List.range ((group.length + 399) / 400)).map fun i =>
+        " UNION ALL ".intercalate ((group.drop (400 * i)).take 400)
+    return (m, queries)
 
 /-- What the served verbs are built over: the schema, the places, each constraint's name in the order a judged write
 lists their violations, the fact types the store holds, where an entity plays its roles, the instance-of fact type's
@@ -240,35 +314,35 @@ structure App where
   sealed : List String := []
   /-- The fact type of the Transitions an instance has passed, where the readings declare it. -/
   passed : String := ""
+  /-- An independent type's reference population survives its last optional role. -/
+  independent : List String := []
+  /-- Primitive entity names whose identifiers are filed by a row with no fields. -/
+  references : List String := []
+  /-- Mandatory checks with a complete set of indexed witness queries. -/
+  mandatoryQueries : List (Mandatory × List String) := []
+
+/-- Only the dependency loader uses this projection. The verdict retains
+the full schema, including each indexed check in its declared position. -/
+def App.repairSchema (A : App) : CSchema :=
+  { A.S with mcs := A.S.mcs.filter fun m => (A.mandatoryQueries.lookup m).isNone }
+
+def App.mandatoryRoles (A : App) : List (String × Nat) :=
+  (A.mandatoryQueries.flatMap fun (m, _) =>
+    (m.2 :: m.1).map fun (k, j) => (k, j + 1)).eraseDups
 
 /-- Facts with their filings, and with the Status each instance of a machine's object type stands in over them. -/
 def fileWalkF (A : App) : Form :=
-  .comp (.comp (.prim "dedup") (.comp (.prim "concat") (.pair (.prim "id") (walkF A.ik A.cur A.ms A.passed))))
-    (fileF A.ik A.fl)
+  -- The first closure supplies derived witnesses. Only moves enter the
+  -- second closure, since a move can invalidate a forecast or a denial.
+  let closed := if A.ms.isEmpty then Form.prim "id" else .comp (fileF A.ik A.fl) (.prim "app:model")
+  let moves := Form.comp (walkF A.ik A.cur A.ms A.passed) closed
+  .comp (.comp (.prim "dedup") (.comp (.prim "concat") (.pair (.prim "id") moves))) (fileF A.ik A.fl)
 
 /-- Entered facts to their model: the facts with their filings and the Status each instance stands in (fileWalkF), the
 model of those (app:model), and the filings of what the model derives, so an instance is filed under the object type
 of each role it plays in a fact entered or derived. -/
 def modelF (A : App) : Form :=
   .comp (fileF A.ik A.fl) (.comp (.prim "app:model") (fileWalkF A))
-
-/-- The fact types whose facts may move where an instance stands: each Transition's trigger, and each fact type with a
-role whose player is filed under a machine's object type. -/
-def walkKeys (A : App) : List String :=
-  ((A.ms.flatMap fun m => m.steps.map (·.k)) ++ (A.fl.filterMap fun (k, rs) =>
-    if rs.any (fun (_, ns) => A.ms.any fun m => ns.contains m.ty) then some k else none) ++
-    -- and each fact type a rule denies: a fact of one may stop what the rule derived
-    A.S.rules.flatMap fun r => (r.legs.filter (·.neg)).map (·.ft)).eraseDups
-
-/-! ### A change the closing does not judge: the store's model again
-
-A retract, a replace, or a write that stops a derivation or changes what an aggregate counts, is judged over the
-store's model again. The facts the store holds of the fact types a fact may be written to are its entered facts (a
-fact type declared derived only has no place, and its facts are what the rules derive), the change is made to them, and
-the model of what it leaves (app:model) is the store the change leaves. Each guarded constraint's violations over that
-model that the store does not hold (Core.newLF, its guard the facts the change adds or drops) refuse it, beside their
-constraints' names; where there are none, the facts the store holds and the model lacks are dropped and those the
-model holds and the store lacks are put, in one program. -/
 
 /-- ⟨A, B⟩, two lists, to the members of A that are not members of B, each found among B's by key (theta:keyed). -/
 def diffF : Form :=
@@ -281,89 +355,647 @@ def factsF (names : List String) : Form :=
   .comp (.prim "concat") (.comp (.alpha (.comp (.alpha (.prim "apndl")) (.prim "distl")))
     (.comp (.prim "app:load") (.pair (.prim "id") (.const (.q (names.map .a))))))
 
-/-- The store's facts to its entered facts: those with a place, less the filings they answer. -/
-def enteredF (A : App) : Form :=
-  .comp diffF (.pair (.filter (.comp (.prim "not") (unfitTF A.P))) (filedF A.ik A.fl))
+/-- Only dependent memberships can disappear with the last role that files them. -/
+def inferredF (A : App) : Form :=
+  if A.independent.isEmpty then filedF A.ik A.fl else
+    .comp (.filter (.comp (.prim "not") (.comp (.prim "member")
+      (.pair (.sel 3) (.const (.q (A.independent.map .a))))))) (filedF A.ik A.fl)
 
-/-- ⟨database, the store's facts, facts to add, facts to drop⟩ to the change's answer: facts to add or drop that fit no
-place refused beside the words saying so; else ⟨committed, the facts it puts, the facts it drops, what the database
-answered⟩, or ⟨refused, each violated constraint's name with its added violations⟩. The facts the change leaves are
-the store's entered facts (enteredF) less those it drops, with those it adds; the model of those (modelF) answers the
-filings again. -/
-def changeF (A : App) : Form :=
-  -- ⟨database, the store's facts, the model of the entered facts the change leaves⟩
-  let model := listF [.sel 1, .sel 2, .comp (modelF A) (.comp (.prim "concat")
-    (.pair (.comp diffF (.pair (.comp (enteredF A) (.sel 2)) (.sel 4))) (.sel 3)))]
+/-- An independent object's identifier survives withdrawal of an optional
+role. A withdrawal of the reference itself still goes through changeF. -/
+def enteredF (A : App) : Form :=
+  .comp diffF (.pair (.filter (.comp (.prim "not") (unfitTF A.P))) (inferredF A))
+
+/-! ### Signed writes
+
+The change is calculated over the stored relations the affected heads and
+constraints read. Keep the other heads as inputs, including supports for
+derivations whose own legs did not change. Only the subjects named in
+changed memberships or in the trigger's resolved role need a new walk. -/
+
+/-- The trigger fact types and the roles that identify subjects. -/
+def triggers (A : App) : List (String × Nat) :=
+  (A.ms.flatMap fun m => m.steps.map fun s => (s.k, s.pos)).eraseDups
+
+private def appendF (x y : Form) : Form := .comp (.prim "concat") (.pair x y)
+private def minusF (x y : Form) : Form := .comp diffF (.pair x y)
+private def deltaF (x y : Form) : Form := appendF (minusF x y) (minusF y x)
+
+private def machineKeys (A : App) := [A.cur, A.passed].filter (· != "")
+
+/-- Filed facts to the subjects of the changed memberships and triggers.
+An identifier in another role does not make its namesake a subject. -/
+def subjectsF (A : App) : Form :=
+  let types := (A.ms.map (·.ty)).eraseDups
+  let members := Form.comp (.alpha (.sel 2)) (.comp (.filter (.comp (.prim "member")
+    (.pair (.sel 3) (.const (atoms types))))) (typeF A.ik))
+  .comp (.prim "dedup") (catF (members :: (triggers A).map fun (k, pos) =>
+    .comp (.alpha (.sel (pos + 1))) (typeF k)))
+
+/-- Over ⟨closed facts, changed subjects, events with guard evidence⟩
+renew only those subjects. Even if a membership is itself a witness,
+its presence cannot make another subject a target of this change. -/
+def renewF (A : App) : Form :=
+  let selected (facts : Form) : Form := .comp (.alpha (.sel 1))
+    (.comp (.filter (.comp (.prim "member") (.pair (.comp (.sel 2) (.sel 1)) (.sel 2))))
+      (.comp (.prim "distr") (.pair facts (.sel 2))))
+  let prior := selected (catF ((machineKeys A).map fun k => .comp (typeF k) (.sel 1)))
+  let members := selected (.comp (typeF A.ik) (.sel 1))
+  let walk := Form.comp (walkF A.ik A.cur A.ms A.passed) (appendF members (.sel 3))
+  appendF (minusF (.sel 1) prior) (selected walk)
+
+/-- ⟨database, actual withdrawals, outstanding memberships⟩ to their
+remaining witnesses. A value in another role can keep the reference
+alive, even on the reverse side of a grouped binary fact. -/
+def filingSupportF (A : App) : Form :=
+  let rows := A.fl.flatMap fun (k, rs) => rs.flatMap fun (i, ns) =>
+    (ns.filter (!A.independent.contains ·)).map fun n => Obj.q [.a n, .q [.a k, .n i]]
+  let ix := (keyedP (.q [.n 1, .q rows])).getD (.q [])
+  let roles := Form.comp (.alpha (.sel 2)) (.comp (.prim "theta:at_key") (.pair (.sel 3) (.const ix)))
+  let probes := Form.comp (.prim "dedup") (.comp (.prim "concat")
+    (.comp (.alpha (.comp (.prim "distr") (.pair roles (.sel 2)))) (.sel 3)))
+  minusF (.comp (.prim "app:roles") (.pair (.sel 1) probes)) (.sel 2)
+
+/-- ⟨database, actual withdrawals, additions with their filings⟩.
+Compare complete membership facts, including the type. An edit can
+restore one endpoint or a shared supertype without restoring the other.
+If every membership is restored there is no reverse lookup. -/
+def lostFilingsF (A : App) : Form :=
+  let pending := minusF (.comp (inferredF A) (.sel 2)) (.sel 3)
+  let unsupported := minusF (.sel 3) (.comp (inferredF A) (filingSupportF A))
+  .comp (.cond (.comp (.prim "null") (.sel 3)) (.sel 3) unsupported)
+    (listF [.sel 1, .sel 2, pending])
+
+/-- Rules, aggregates and checks that can require a different player
+from the one bound by a uniqueness span. The mandatory checks removed
+from repairSchema already query every affected witness independently. -/
+def nonKeyReads (A : App) : List String :=
+  allTypes A.S.lv ++ A.repairSchema.mcs.flatMap mcReads ++ A.S.tests.flatMap joinReads ++
+    A.S.subs.flatMap subReads ++ A.S.xucs.flatMap joinReads
+
+/-- An event used only by the walk and by uniqueness checks on its
+subject can be read by the declared trigger role. Other roles of a
+shared event, joins and checks on different keys may need more rows. -/
+def isolatedEvents (A : App) : List (String × Nat) :=
+  let events := triggers A
+  let shared := nonKeyReads A
+  events.filter fun (k, i) =>
+    !shared.contains k && !events.any (fun (f, j) => f == k && j != i) &&
+    A.S.ucs.all fun (f, span) => f != k || span.contains (i-1)
+
+/-- An ordinary entered relation with no other readers needs the
+changed tuples and every possible conflict on each unique span. A
+single primary role suffices only when all spans contain it. With no
+unique span, any role finds a duplicate of the complete tuple. -/
+def isolatedInputs (A : App) : List (String × Nat) :=
+  let shared := nonKeyReads A ++ eventKeys A.ms ++
+    [A.ik, A.cur, A.passed, Guard.attaches, Guard.references]
+  A.P.filterMap fun (k,n) =>
+    if A.names.contains k && (A.fts.lookup k).any (·.length == n) && !shared.contains k then
+      ((List.range n).find? fun i =>
+        A.S.ucs.all fun (f, span) => f != k || span.contains i).map fun i => (k, i+1)
+    else none
+
+/-- A participation check is local to the subject of its positive
+membership. An alternative can use that same index if all its uses in
+tests bind that player, it has no other readers, and every unique span
+includes the role. Resolve the variable in the actual leg, including a
+reverse reading. Events must agree with the same binding. -/
+def participationRoles (A : App) : List (String × Nat) :=
+  let shared := allTypes A.S.lv ++ A.repairSchema.mcs.flatMap mcReads ++ A.S.subs.flatMap subReads ++
+    A.S.xucs.flatMap joinReads ++ [A.ik, A.cur, A.passed]
+  let consumers := A.S.tests.flatMap fun q =>
+    let subject := match q.legs with
+      | l :: ls => if l.ft == A.ik && !l.neg && ls.all (·.neg) then l.args.head? else none
+      | [] => none
+    q.legs.map fun l =>
+      let role : Option Nat := do
+        let some (Join.Arg.var x) := subject | none
+        let i ← l.args.idxOf? (.var x)
+        pure (i+1)
+      (l.ft, role)
+  let candidates := consumers.filterMap fun (k,i) => i.map (k, ·)
+  candidates.eraseDups.filter fun (k, i) =>
+    (!shared.contains k && !consumers.any (fun (f,j) => f == k && j != some i) &&
+     !(triggers A).any (fun (f,j) => f == k && j != i)) &&
+    A.S.ucs.all fun (f, span) => f != k || span.contains (i-1)
+
+/-- Unary facts about a machine subject, including derived guard evidence.
+The ordinary scope planner must still validate the role against every
+producer, consumer, key and check. No event registration is required. -/
+def subjectRoles (A : App) : List (String × Nat) :=
+  let types := A.ms.map (·.ty)
+  A.fts.filterMap fun (k,ns) => do
+    let [n] := ns | none
+    guard (types.contains n)
+    return (k,1)
+
+/-- The same role positions used by resource links. The first role
+of membership identifies the generic instance. Derived fact types
+carrying that player may put it in a different position. -/
+def cellScope (A : App) : CellScope := Id.run do
+  let build := fun roles => CellScope.plan A.repairSchema (A.P.map Prod.fst) roles (triggers A)
+  let inputs := isolatedInputs A
+  let some player := (A.fts.lookup A.ik).bind List.head? | return (build inputs).getD {}
+  let heads := A.ik :: machineKeys A ++ ruleHeads A.S.lv
+  let keys := A.fts.filterMap fun (k, ns) => do
+    guard (heads.contains k)
+    let [(_, i)] := ns.zipIdx.filter (·.1 == player) | none
+    return (k, i + 1)
+  let events := (isolatedEvents A).filter fun (k, _) => (keys.lookup k).isNone
+  let base := keys ++ events ++ inputs
+  let isolated := (participationRoles A).filter fun (k,_) => (base.lookup k).isNone
+  let prior := base ++ isolated
+  let subjects := (subjectRoles A).filter fun (k,_) => (prior.lookup k).isNone
+  if !subjects.isEmpty then
+    if let some p := build (prior ++ subjects) then return p
+  return (((build prior).orElse fun _ => build base).orElse fun _ => build inputs).getD {}
+
+/-- ⟨database, ⟨⟨fact type, role⟩, player⟩ each⟩ to facts
+in primary role order. Values are always bound parameters. -/
+def readRolesF (ix : Obj) : Form :=
+  let role := Form.comp (.sel 1) (.sel 2)
+  let query := Form.comp (.sel 2) (.comp (.sel 1)
+    (.comp (.prim "theta:at_key") (.pair role (.const ix))))
+  let rows := Form.comp (.prim "sqlite:query")
+    (listF [.sel 1, query, listF [.comp (.sel 2) (.sel 2)]])
+  let facts := Form.comp (.alpha (.prim "apndl")) (.comp (.prim "distl") (.pair (.comp (.sel 1) role) rows))
+  .comp (.prim "dedup") (.comp (.prim "concat") (.comp (.alpha facts) (.prim "distl")))
+
+/-- ⟨database, fact type names⟩ to facts of those relations. -/
+def loadFactsF : Form :=
+  .comp (.prim "concat") (.comp (.alpha (.comp (.alpha (.prim "apndl")) (.prim "distl"))) (.prim "app:load"))
+
+def playersF (roles : List (String × Nat)) : Form :=
+  catF (roles.map fun (k, i) => .comp (.alpha (.sel (i+1))) (typeF k))
+
+/-- Over the requested names as type facts. Each fixed witness is
+queried once if any producer that needs it is in this read plan. -/
+def fixedProbesF (s : CellScope) (ls : List CellScope.Literal) : Form :=
+  catF (ls.map fun l =>
+    let (k, i, v) := l
+    .cond (anyOfF (s.owners l)) (.const (.q [.q [.q [.a k, .n i], .a v]])) (.const (.q [])))
+
+/-- Keep the factors of the logical role × identifier request separate.
+A set reader can bind the identifiers once per role without constructing
+the Cartesian product, even when a reverse dependency has many players. -/
+def boundRowsF (ids : Form) : Form :=
+  .comp (.prim "app:roleSets") (listF [.sel 1, .sel 2, ids])
+
+/-- ⟨database, needed relations, changed rows with their filings, withdrawals⟩.
+Bind both old and new endpoints. Reverse witnesses can require other
+entities. An unbound dependency widens the read to all needed rows. -/
+def loadCellsF (scope : CellScope) (plan : Repair) : Form :=
+  let allRows := Form.comp loadFactsF (.pair (.sel 1) (.sel 2))
+  if scope.bound.isEmpty then allRows else
+  let broad := plan.impact.filterMap fun (k, hs) => if touch scope.wider hs then some k else none
+  let rest := Form.comp loadFactsF (.pair (.sel 1)
+    (minusF (.sel 2) (.const (atoms (scope.bound.map Prod.fst)))))
+  let roles := scope.bound.map fun (k, j) => Obj.q [.a k, .n j]
+  let selected := Form.comp (.filter (.comp (.prim "member")
+    (.pair (.comp (.sel 1) (.sel 1)) (.sel 2))))
+    (.comp (.prim "distr") (.pair (.const (.q roles)) (.sel 2)))
+  -- ⟨database, roles, endpoints, other input facts, requested types⟩
+  let prepare := listF [.sel 1, .comp (.alpha (.sel 1)) selected, .comp (playersF scope.endpoints) (.sel 3),
+    rest, .comp typeFactsF (.sel 2)]
+  let fixed := Form.comp (fixedProbesF scope scope.literals) (.sel 5)
+  let fixedIds := Form.comp (playersF scope.bound)
+    (.comp (.prim "app:roles") (.pair (.sel 1) fixed))
+  let ids := Form.comp (.prim "dedup") (catF [.sel 3, .comp (playersF scope.supports) (.sel 4), fixedIds])
+  let boundRows := boundRowsF ids
+  .cond (.comp (anyOfF scope.onDrop) (.sel 4)) allRows
+    (.cond (.comp (anyOfF broad) (.sel 3)) allRows (.comp (appendF (.sel 4) boundRows) prepare))
+
+/-- The trigger roles paired with the affected subjects for replay.
+Reads needed separately for constraints still cover their key. -/
+def allHistoryProbesF (A : App) (filed : Form) : Form :=
+  let roles := (triggers A).map fun (k, i) => Obj.q [.a k, .n i]
+  .comp (.prim "concat") (.comp (.alpha (.prim "distl"))
+    (.comp (.prim "distr") (.pair (.const (.q roles)) (.comp (subjectsF A) filed))))
+
+/-- ⟨⟨trigger role, subject⟩, memberships⟩. The subject can be
+governed by several machines with different trigger positions. -/
+def historyMatchF (ik : String) : List Machine → Form
+  | [] => .const F
+  | m :: ms =>
+    let roles := m.steps.map fun st => Obj.q [.a st.k, .n st.pos]
+    let trigger := Form.comp (.prim "member") (.pair (.comp (.sel 1) (.sel 1)) (.const (.q roles)))
+    let fact := listF [.const (.a ik), .comp (.sel 2) (.sel 1), .const (.a m.ty)]
+    let member := Form.comp (.prim "member") (.pair fact (.sel 2))
+    .cond (.cond trigger member (.const F)) (.const T) (historyMatchF ik ms)
+
+/-- The complete old memberships of these subjects and the filings on
+both sides determine which machines can consume their histories. Without
+that evidence, or when closure can produce a membership, keep all roles. -/
+def historyProbesF (A : App) (filed : Form) (old : Option Form := none) : Form :=
+  let all := allHistoryProbesF A filed
+  match old with
+  | none => all
+  | some prior =>
+    if (ruleHeads A.S.lv).contains A.ik then all else
+    let evidence := Form.comp (typeF A.ik) (appendF prior filed)
+    .comp (.alpha (.sel 1)) (.comp (.filter (historyMatchF A.ik A.ms))
+      (.comp (.prim "distr") (.pair all evidence)))
+
+/-- ⟨database, membership fact⟩ to one subject lookup. Test the whole
+tuple in the reply since the same subject can have several types. -/
+def membershipProbeF (ik : String) : Form :=
+  listF [.pair (.const (.q [.a ik, .n 1])) (.comp (.sel 2) (.sel 2))]
+
+def missingMembershipF (rows : Form) : Form :=
+  .comp (.prim "not") (.comp (.prim "member") (.pair (.sel 2) rows))
+
+/-- ⟨database, candidate roots, filed facts, withdrawals, additions⟩.
+A retained membership is evidence for the walk. An update can remove
+support only when the additions do not restore the same complete filing.
+Always recheck membership in the database, including inherited types. -/
+def changeNamesF (A : App) (plan : Repair) (scope : CellScope)
+    (checks : Option Form := none) (ordinary retainedRead : Form → Form := id) : Form :=
+  let read := tblReadsF plan.reads
+  let allRoots := ordinary <| match checks with
+    | none => Form.comp read (.sel 2)
+    | some extra => appendF (.comp read (.sel 2)) (.comp extra (.sel 3))
+  if !(scope.bound.contains (A.ik, 1)) || !(A.P.any (·.1 == A.ik)) then allRoots else
+  let rows := Form.comp (.prim "app:roles") (.pair (.sel 1) (membershipProbeF A.ik))
+  let checks := Form.comp (.prim "distl") (.pair (.sel 1) (.comp (typeF A.ik) (.sel 3)))
+  let known := Form.comp (.prim "null") (.comp (.filter (missingMembershipF rows)) checks)
+  let others := Form.comp (.filter (.comp (.prim "not")
+    (.comp (.prim "eq") (.pair (.sel 1) (.const (.a A.ik)))))) (.sel 2)
+  let retained := retainedRead (appendF (.const (atoms [A.ik])) (.comp read others))
+  let memberships := fun f => Form.comp (typeF A.ik) f
+  let restored := memberships (.comp (fileF A.ik A.fl) (.sel 5))
+  -- editF withdraws only explicit references and unsupported dependent
+  -- filings. An independent reference survives loss of its last role.
+  let candidates := appendF (memberships (.sel 4)) (.comp (inferredF A) (.sel 4))
+  let lost := minusF candidates restored
+  let preserves := Form.cond (.comp (.prim "null") (.sel 4)) (.const T) (.comp (.prim "null") lost)
+  .cond (.comp (anyOfF [A.ik]) (.sel 3))
+    (.cond preserves (.cond known retained allRoots) allRoots) allRoots
+
+/-- ⟨database, additions, withdrawals⟩ to the stored slice. Expand
+dependencies after filing, so an identifier alone takes the same path. -/
+def loadChangeF (A : App) (plan : Repair) (checks : Option Form := none)
+    (focused : Option Form := none) : Form :=
+  let writes := appendF (.sel 2) (.sel 3)
+  let filed := Form.comp (fileF A.ik A.fl) writes
+  let machine := Form.cond (.comp (.prim "null") (subjectsF A)) (.const (.q []))
+    (.const (atoms (A.ik :: machineKeys A)))
+  let roots := Form.comp (appendF (.prim "id") (.comp typeFactsF machine)) filed
+  let scope := cellScope A
+  let loadWith := fun (retained : Bool) f ns =>
+    let rows := Form.comp f (listF [.sel 1, .comp (.prim "dedup") ns, .sel 3, .sel 4])
+    -- Share the loaded slice with the history filter. A retained read
+    -- requests instance-of for every endpoint, including event subjects.
+    let prior := if retained then some (Form.sel 2) else none
+    let history := Form.comp (.prim "app:roles") (.pair (.sel 1) (historyProbesF A (.sel 3) prior))
+    Form.comp (appendF (.sel 2) history) (listF [.sel 1, rows, .sel 3])
+  let cells := loadCellsF scope plan
+  let load := Form.comp (changeNamesF A plan scope checks (loadWith false cells) (loadWith true (focused.getD cells)))
+    (listF [.sel 1, roots, filed, .sel 3, .sel 2])
+  .comp (.prim "dedup") load
+
+/-- ⟨database, old slice, additions, withdrawals⟩ to the revised
+entered facts beside all retained materializations. Withdrawing a role
+can remove only its own filings and only after their last support. -/
+def editF (A : App) : Form :=
+  let retained := minusF (.sel 2) (.sel 4)
+  let removed := minusF (.sel 4) (minusF (.sel 4) (.sel 2))
+  let lost := Form.comp (lostFilingsF A) (listF [.sel 1, removed, .sel 3])
+  let kept := Form.cond (.comp (.prim "null") (.sel 4)) (.sel 2) (minusF retained lost)
+  .comp (.prim "dedup") (.comp (appendF kept (.sel 3))
+    (listF [.sel 1, .sel 2, .comp (fileF A.ik A.fl) (.sel 3), .sel 4]))
+
+/-- ⟨old slice, edited slice⟩ to the new slice. Compute impact from
+the actual difference, so a preexisting filing does not dirty its readers. -/
+def rederiveF (A : App) (plan : Repair) : Form :=
+  let affected := Form.comp (.prim "dedup") (.comp (tblReadsF plan.impact) (deltaF (.sel 1) (.sel 2)))
+  let derived := (ruleHeads A.S.lv).eraseDups.filter fun k => !A.P.any (·.1 == k)
+  let stale := Form.comp (.prim "and") (.pair
+    (.comp (.prim "member") (.pair (.comp (.sel 1) (.sel 1)) (.const (atoms derived))))
+    (.comp (.prim "member") (.pair (.comp (.sel 1) (.sel 1)) (.sel 2))))
+  let clean := Form.comp (.alpha (.sel 1)) (.comp (.filter (.comp (.prim "not") stale)) (.prim "distr"))
+  -- The rule for the initial status is guarded by absence of steps.
+  -- A status reached by a step is an input to the closure, even when
+  -- the same relation also has seed and projection rules.
+  let moved := Form.comp (.alpha (.sel 2)) (typeF A.passed)
+  let advanced := Form.comp (.alpha (.sel 1))
+    (.comp (.filter (.comp (.prim "member") (.pair (.comp (.sel 2) (.sel 1)) (.sel 2))))
+      (.comp (.prim "distr") (.pair (typeF A.cur) moved)))
+  let inputs := if A.passed.isEmpty then clean else
+    Form.comp (.prim "dedup") (appendF clean (.comp advanced (.sel 1)))
+  .comp (.prim "dedup") (.comp (.prim "app:repair_model")
+    (.comp (.pair inputs (.sel 2)) (.pair (.sel 2) affected)))
+
+/-! Guard dependencies of signed changes. Bind both sides of an edit.
+The first repair materializes guards. The second repairs only consequences
+of a changed machine result. Both slices share one verdict and commit. -/
+namespace GuardChange
+
+private def op (k : String) (f : Form) := Form.comp (.prim k) f
+private def bin (k : String) (x y : Form) := op k (.pair x y)
+private def key (k : String) := Form.const (.a k)
+private def uniq := op "dedup"
+private def nilF := Form.const (.q [])
+private def pick (p xs : Form) := Form.comp (.filter p) xs
+private def each (f xs : Form) := Form.comp (.alpha f) xs
+private def col (i : Nat) (xs : Form) := each (.sel i) xs
+private def byKey (i : Nat) (xs ks : Form) :=
+  col 1 (pick (bin "member" (.comp (.sel i) (.sel 1)) (.sel 2)) (bin "distr" xs ks))
+private def kinds := [Guard.attaches, Guard.references]
+private def rows (k : String) (p : Form) := Form.comp (typeF k) p
+
+/-- ⟨db, filed changes⟩. Follow impact through derived predicates,
+including both polarities, before deciding whether additive insertion
+alone could leave a stale machine. -/
+def depends (A : App) (plan : Repair) : Form :=
+  if A.ms.isEmpty then .const F else
+  let heads := uniq (.comp (tblReadsF plan.impact) (.sel 2))
+  let direct := (triggers A).map Prod.fst ++ kinds
+  let hit := bin "member" (.prim "id") (.const (atoms direct))
+  let attached := if !A.names.contains Guard.references then Form.const F else
+    let probes := bin "distl" (.const (.q [.a Guard.references, .n 2])) (.sel 2)
+    op "not" (op "null" (bin "app:roles" (.sel 1) probes))
+  .comp (.cond (op "null" (pick hit (.sel 2))) attached (.const T)) (.pair (.sel 1) heads)
+
+/-- ⟨db, guard declarations, relevant changed facts, changed transitions⟩.
+A declaration edit can change every event for *that* transition. A change
+to a witness reaches only events naming its first player, in any role. -/
+private def affected (A : App) : Form :=
+  let byStep (st : Step) : Form :=
+    let arity := ((A.fts.lookup st.k).getD []).length
+    let roles := (List.range arity).map fun i => Obj.q [.a st.k, .n (i+1)]
+    let refs := op "concat" (.comp Guard.groupsF (.pair (.sel 2) (key st.tr)))
+    let players := uniq (col 2 (byKey 1 (.sel 3) refs))
+    let probes := op "concat" (each (.prim "distl") (bin "distr" (.const (.q roles)) players))
+    let all := Form.comp loadFactsF (.pair (.sel 1) (.const (atoms [st.k])))
+    .cond (bin "member" (key st.tr) (.sel 4)) all (bin "app:roles" (.sel 1) probes)
+  uniq (catF ((A.ms.flatMap (·.steps)).map byStep))
+
+/-- ⟨db, delta of the first closure, live declarations⟩. A deleted
+attachment also names the transition whose condition disappeared. -/
+private def reverseEvents (A : App) : Form :=
+  let ids := col 2 (rows Guard.references (.sel 2))
+  let changed := uniq (col 3 (appendF (rows Guard.attaches (.sel 2))
+    (byKey 2 (rows Guard.attaches (.sel 3)) ids)))
+  let relevant := byKey 1 (.sel 2) (col 3 (rows Guard.references (.sel 3)))
+  let extra := Form.comp (affected A) (listF [.sel 1, .sel 3, .sel 4, .sel 5])
+  let none := bin "and" (op "null" (.sel 4)) (op "null" (.sel 5))
+  let derived := (triggers A).map Prod.fst |>.filter fun k => (ruleHeads A.S.lv).contains k
+  let events := catF (derived.eraseDups.map fun k => rows k (.sel 2))
+  .comp (appendF events (.cond none nilF extra))
+    (listF [.sel 1, .sel 2, .sel 3, relevant, changed])
+
+/-- Overlay uncommitted changes on a role lookup. A deleted fact
+cannot be recovered as evidence from the pre-write database. -/
+private def overlay (stored before after : Form) :=
+  uniq (appendF (minusF stored before) after)
+
+/-- ⟨db, old, edited⟩. When the declarations change, include previously
+unattached references and respect withdrawals in the same transaction. -/
+private def withEdits (A : App) (unchanged : Form) : Form :=
+  let decls (p : Form) := catF (kinds.map fun k => rows k p)
+  let all := Form.comp loadFactsF (.pair (.sel 1) (.const (atoms (kinds.filter A.names.contains))))
+  let before := decls (.sel 2)
+  let after := decls (.sel 3)
+  .cond (op "null" (deltaF before after)) unchanged (overlay all before after)
+
+/-- ⟨db, old, edited, direct subjects, delta⟩. Discover reverse events
+through the affected fact types, including derived heads. This slice is
+only for discovery. It is never used to decide whether a guard holds. -/
+private def discover (A : App) (plan : Repair) : Form :=
+  if !A.names.contains Guard.attaches || !A.names.contains Guard.references then withEdits A nilF else
+  let read (k : String) (i : Nat) (ids : Form) :=
+    bin "app:roles" (.sel 1) (bin "distl" (.const (.q [.a k, .n i])) ids)
+  let keys := uniq (.comp (tblReadsF plan.impact) (.sel 5))
+  let refs := read Guard.references 2 keys
+  let guards := read Guard.attaches 1 (uniq (col 2 (.sel 2)))
+  withEdits A (.comp (appendF guards (.sel 2)) (.pair (.sel 1) refs))
+
+/-- ⟨db, old, closed, discovery, subjects, repaired⟩. After extending the
+slice to newly discovered event subjects, read the *complete* guard groups
+for every transition of every applicable machine. A subject may be filed
+under several types and a missing reference still blocks its guard. -/
+private def live (A : App) : Form :=
+  let types := uniq (col 3 (byKey 2 (rows A.ik (.sel 3)) (.sel 5)))
+  let steps (m : Machine) : Form :=
+    .cond (bin "member" (key m.ty) (.sel 2)) (.const (atoms (m.steps.map (·.tr)))) nilF
+  let ts := uniq (catF (A.ms.map steps))
+  let load := Form.comp (Guard.declarationsF A.names) (.pair (.sel 1) ts)
+  withEdits A (.comp load (.pair (.sel 1) types))
+
+/-- ⟨db, old, closed, declarations, subjects⟩. The extra witnesses
+are inputs to the guard only. Never feed them to repair or persistence. -/
+private def evidence (A : App) : Form :=
+  let events := uniq (catF ((triggers A).map fun (k, pos) =>
+    byKey (pos + 1) (rows k (.sel 3)) (.sel 5)))
+  let keys := uniq (col 3 (rows Guard.references (.sel 4)))
+  -- ⟨db, old, closed, declarations, events, keys⟩
+  let players := op "concat" (each (.prim "tl") (.sel 5))
+  let probes := Form.comp (Guard.probesF A.names) (.pair (.sel 6) players)
+  let witnesses := overlay (bin "app:roles" (.sel 1) probes)
+    (byKey 1 (.sel 2) (.sel 6)) (byKey 1 (.sel 3) (.sel 6))
+  .comp (uniq (catF [.sel 4, .sel 5, witnesses])) (listF [.sel 1, .sel 2, .sel 3, .sel 4, events, keys])
+
+/-- ⟨db, old, edited, declarations, subjects, already repaired⟩.
+An ordinary step needs only one repair. When there was an earlier
+repair, the second calculation starts from its result. -/
+private def finish (A : App) (plan : Repair) : Form :=
+  let same := op "null" (.sel 5)
+  let support := Form.comp (evidence A) (listF [.sel 1, .sel 2, .sel 3, live A, .sel 5])
+  let renewed := Form.comp (renewF A) (listF [.sel 3, .sel 5, support])
+  let prior := Form.cond (.sel 6) (.sel 3) (.sel 2)
+  let next := Form.comp (rederiveF A plan) (.pair prior (.cond same (.sel 3) renewed))
+  listF [.sel 1, .sel 2, .cond (bin "and" same (.sel 6)) (.sel 3) next]
+
+/-- ⟨db, old, edited, declarations, direct subjects, reverse events, already repaired⟩.
+An event reached through another role can concern a subject absent
+from both endpoints of the original change. Read its history and cells
+with the same loader, and union only previously unseen rows. -/
+private def extend (A : App) (plan : Repair) (focused : Option Form) : Form :=
+  let other := minusF (.comp (subjectsF A) (.sel 6)) (.sel 5)
+  let read := Form.comp (loadChangeF A plan none focused) (listF [.sel 1, .sel 6, nilF])
+  let extra := Form.cond (op "null" other) nilF (minusF read (.sel 2))
+  .comp (listF [.sel 1, appendF (.sel 2) (.sel 6), appendF (.sel 3) (.sel 6), .sel 4, .sel 5, .sel 7])
+    (listF [.sel 1, .sel 2, .sel 3, .sel 4, appendF (.sel 5) other, extra, .sel 7])
+
+/-- ⟨db, old, additions, withdrawals⟩ to ⟨db, old, revised⟩. -/
+def model (A : App) (plan : Repair) (focused : Option Form := none) : Form :=
+  let direct := Form.comp (subjectsF A) (.comp (fileF A.ik A.fl) (appendF (.sel 3) (.sel 4)))
+  let edit := listF [.sel 1, .sel 2, editF A, direct]
+  let repair := Form.comp (rederiveF A plan) (.pair (.sel 2) (.sel 3))
+  if A.ms.isEmpty then .comp (listF [.sel 1, .sel 2, repair]) edit else
+  -- A pre-walk repair is needed only if an edit can change a derived
+  -- trigger or a derived witness used by a live guard.
+  let heads := ruleHeads A.S.lv
+  let events := (eventKeys A.ms).filter heads.contains
+  let refs := col 3 (rows Guard.references (.sel 4))
+  let needed := appendF (.const (atoms events)) (pick (bin "member" (.prim "id") (.const (atoms heads))) refs)
+  -- Keep the edit delta beside the direct subjects. Only a pre-walk
+  -- repair can change the delta that selects reverse events.
+  let delta := deltaF (.sel 2) (.sel 3)
+  let changed := Form.comp (listF [.sel 1, .sel 2, .sel 3, .sel 4, delta]) edit
+  let observed := Form.comp (listF [.sel 1, .sel 2, .sel 3, discover A plan, .sel 4, .sel 5]) changed
+  let impact := Form.comp (tblReadsF plan.impact) (.sel 6)
+  let hits := pick (.prim "member") (bin "distr" needed impact)
+  let early := op "not" (op "null" hits)
+  let classified := Form.comp (listF [.sel 1, .sel 2, .sel 3, .sel 4, .sel 5, .sel 6, early]) observed
+  let prepared := listF [.sel 1, .sel 2, .cond (.sel 7) repair (.sel 3), .sel 4, .sel 5, .sel 6, .sel 7]
+  let reverse := Form.comp (reverseEvents A) (listF [.sel 1, .cond (.sel 7) delta (.sel 6), .sel 4])
+  let expand := listF [.sel 1, .sel 2, .sel 3, .sel 4, .sel 5, reverse, .sel 7]
+  .comp (finish A plan) (.comp (extend A plan focused) (.comp expand (.comp prepared classified)))
+
+end GuardChange
+
+/-- Over ⟨model, old, delta, db, additions, withdrawals⟩. A new violation
+must name either an added player or a withdrawn witness (JoinSlice.changed).
+Any witness in the revised slice already discharges that player. For the
+remaining identifiers, compare the complete indexed populations before and
+after this edit. A returned fact can play several roles, so restrict the
+verdict to the identifiers whose evidence we requested. -/
+private def mandatoryDeltaF (m : Mandatory) (queries : List String) : Form :=
+  let (ps, k, j) := m
+  let witness := colF k j
+  let players := catF (ps.map fun (f, i) => colF f i)
+  let candidates := appendF (.comp players (.sel 5)) (.comp witness (.sel 6))
+  let ids := Form.comp (.prim "dedup") (minusF candidates (.comp witness (.sel 1)))
+  -- ⟨ids, db, additions, withdrawals⟩. All UNION branches use ?1.
+  let ask := catF (queries.map fun sql => .comp (.prim "sqlite:query")
+    (listF [.sel 1, .const (.a sql), listF [.sel 2]]))
+  let old := Form.comp (.prim "dedup") (.comp (.prim "concat")
+    (.comp (.alpha ask) (.comp (.prim "distl") (.pair (.sel 2) (.sel 1)))))
+  -- ⟨ids, old, additions, withdrawals⟩
+  let revised := Form.comp (.prim "dedup") (appendF (minusF (.sel 2) (.sel 4)) (.sel 3))
+  let violations := Form.comp (newViolF (compileMC ps k j)) (.pair revised (.sel 2))
+  let exact := Form.comp (.alpha (.sel 1)) (.comp (.filter (.prim "member"))
+    (.comp (.prim "distr") (.pair violations (.sel 1))))
+  let check := Form.comp exact (listF [.sel 1, old, .sel 3, .sel 4])
+  .comp (.cond (.comp (.prim "null") (.sel 1)) (.const (.q [])) check)
+    (listF [ids, .sel 4, .sel 5, .sel 6])
+
+/-- ⟨database, additions, withdrawals⟩ to the shared guarded delta and
+its single database program. No program is run for a refused change. -/
+def changeF (A : App) (plan : Repair) (source : Option Form := none)
+    (focused : Option Form := none) : Form :=
+  -- Clear the optional columns before removing the reference. A
+  -- compound scheme can declare its columns after instance-of.
+  let isRef := Form.comp (.prim "eq") (.pair (.sel 1) (.const (.a A.ik)))
+  let drops := if A.independent.isEmpty then Form.prim "app:drop_steps" else
+    Form.comp (.prim "app:drop_steps") (.comp (.prim "concat")
+      (.pair (.filter (.comp (.prim "not") isRef)) (.filter isRef)))
+  let read := match source with
+    | none => loadChangeF A plan none focused
+    | some f => f
+  let loaded := listF [.sel 1, read, .sel 2, .sel 3]
+  let model := Form.comp (GuardChange.model A plan focused) loaded
   -- ⟨database, the facts to put, the facts to drop, the store's facts, the model⟩
   let delta := listF [.sel 1, .comp diffF (.pair (.sel 3) (.sel 2)), .comp diffF (.pair (.sel 2) (.sel 3)), .sel 2,
     .sel 3]
   -- ⟨that, each constraint's added violations over the model⟩
-  let judged := .pair (.prim "id") (.comp (newLF A.S) (listF [.sel 5, .sel 4,
-    .comp (.prim "concat") (.pair (.sel 2) (.sel 3))]))
-  let unfit := .comp (.filter (unfitTF A.P)) (.comp (.prim "concat") (.pair (.sel 3) (.sel 4)))
+  let verdict := newLFWith A.S fun m ordinary => match A.mandatoryQueries.lookup m with
+    | none => ordinary
+    | some queries => mandatoryDeltaF m queries
+  let judged := .pair (.prim "id") (.comp verdict (listF [.sel 5, .sel 4,
+    .comp (.prim "concat") (.pair (.sel 2) (.sel 3)), .sel 1, .sel 2, .sel 3]))
+  let unfit := .comp (.filter (unfitTF A.P)) (.comp (.prim "concat") (.pair (.sel 2) (.sel 3)))
   .cond (.comp (.prim "null") unfit)
     (.comp (.cond (.comp allNullF (.sel 2))
         (listF [.const (.a "committed"), .comp (.sel 2) (.sel 1), .comp (.sel 3) (.sel 1),
           .comp (.prim "sqlite:program") (.pair (.comp (.sel 1) (.sel 1)) (.comp (.prim "concat")
-            (.pair (.comp (.prim "app:drop_steps") (.comp (.sel 3) (.sel 1)))
+            (.pair (.comp drops (.comp (.sel 3) (.sel 1)))
               (.comp (.prim "app:put_steps") (.comp (.sel 2) (.sel 1))))))])
         (listF [.const (.a "refused"), .comp (namedF A.ns) (.sel 2)]))
       (.comp judged (.comp delta model)))
     (listF [.const (.a "refused"), listF [listF [.const (.a "fits no fact type"), unfit]]])
 
-/-- ⟨database, facts⟩ to a write's answer: the facts that fit no place of P refused beside the words saying so; the
-facts with their filings (fileF) judged by app:create_db, answering ⟨committed, the facts it adds⟩ where it commits
-exactly and ⟨refused, each violated constraint's name with its added violations⟩ where the constraints refuse it; and a
-write it commits but not exactly, or one with a fact that may move where an instance stands (walkKeys), judged over
-the store's model again (changeF). -/
+/-- Route a possible withdrawal straight to the signed path. A denied
+leg may be reached indirectly, including through a newly filed type. -/
+def needsChangeF (A : App) (plan : Repair) : Form :=
+  -- The additive loader uses complete relation reads. Route an insertion
+  -- touching an indexed constraint or isolated input through the same
+  -- scoped verdict as edits, even when no derivation can withdraw a row.
+  let indexed := A.mandatoryRoles.map Prod.fst
+  let checked := plan.impact.filterMap fun (k, hs) => if touch indexed hs then some k else none
+  let inputs := (isolatedInputs A).map Prod.fst
+  let signed := Form.comp (.prim "or") (.pair (anyOfF (plan.nonmonotone ++ checked ++ inputs)) (.comp (.prim "not")
+    (.comp (.prim "null") (subjectsF A))))
+  .cond (.comp signed (.sel 2)) (.const T) (GuardChange.depends A plan)
+
+/-- Exact insertions use app:create_db. Only trust an additive refusal
+when the same exactness checks hold. Neither a speculative verdict nor a
+partial write escapes when support or an aggregate may have changed. -/
 def writeF (A : App) : Form :=
-  -- ⟨⟨database, facts⟩, ⟨judged write, what the database answered⟩⟩
-  let judged := .pair (.prim "id") (.comp (.prim "app:create_db") (.pair (.sel 1) (.comp (fileF A.ik A.fl) (.sel 2))))
-  let walks := .comp (.prim "not") (.comp (.prim "null") (.comp (.filter (.comp (.prim "member")
-    (.pair (.sel 1) (.const (.q ((walkKeys A).map .a)))))) (.sel 2)))
-  let again := .comp (changeF A) (listF [.sel 1, .comp (factsF A.names) (.sel 1), .sel 2, .const (.q [])])
-  .cond (.comp (.prim "null") (.comp (.filter (unfitTF A.P)) (.sel 2))) (.cond walks again
-    (.comp (.cond (.comp Sql.exactF (.comp (.sel 1) (.sel 2)))
-        (listF [.const (.a "committed"), .comp (.sel 1) (.comp (.sel 1) (.comp (.sel 1) (.sel 2)))])
-        (.cond (.comp (.prim "eq") (.pair (.comp (.sel 2) (.comp (.sel 1) (.comp (.sel 1) (.sel 2)))) (.const F)))
-          (listF [.const (.a "refused"),
-            .comp (namedF A.ns) (.comp (.sel 3) (.comp (.sel 1) (.comp (.sel 1) (.sel 2))))])
-          (.comp (changeF A) (listF [.comp (.sel 1) (.sel 1), .comp (factsF A.names) (.comp (.sel 1) (.sel 1)),
-            .comp (.sel 2) (.sel 1), .const (.q [])]))))
-      judged))
-    (listF [.const (.a "refused"),
-      listF [listF [.const (.a "fits no fact type"), .comp (.filter (unfitTF A.P)) (.sel 2)]]])
+  let filed := Form.comp (fileF A.ik A.fl) (.sel 2)
+  let judged := Form.pair (.prim "id") (.comp (.prim "app:create_db") (.pair (.sel 1) filed))
+  let signed := Form.comp (.prim "app:change") (listF [.sel 1, .sel 2, .const (.q [])])
+  let answer := Form.comp (.sel 1) (.sel 2)
+  let verdict := Form.comp (.sel 1) answer
+  let unfit := Form.comp (.filter (unfitTF A.P)) (.sel 2)
+  .cond (.comp (.prim "null") unfit) (.cond (.comp (.prim "app:needs_change") (.pair (.sel 1) filed)) signed
+    (.comp (.cond (.comp Sql.checksEmptyF answer)
+      (.cond (.comp (.prim "eq") (.pair (.comp (.sel 2) verdict) (.const T)))
+        (listF [.const (.a "committed"), .comp (.sel 1) verdict])
+        (listF [.const (.a "refused"), .comp (namedF A.ns) (.comp (.sel 3) verdict)]))
+      (.comp signed (.sel 1))) judged))
+    (listF [.const (.a "refused"), listF [listF [.const (.a "fits no fact type"), unfit]]])
 
 /-- assert [facts]: each fact a fact type's name and its values in role order, written in one judged step. -/
 def assertF (A : App) : Form := .comp (writeF A) (.pair dbF (argF 1))
 
-/-- create [row]: the row's facts (rowFactsF) written in one judged step. -/
-def createF (A : App) : Form := .comp (writeF A) (.pair dbF (.comp (rowFactsF A.P) (argF 1)))
+/-- A collection and identifier alone say that the instance exists. Use
+the same typed fact as filing a role. The checks on that fact determine
+whether an identifier alone suffices. -/
+def referenceF (A : App) : Form :=
+  let names := A.references.flatMap fun n =>
+    [n, n.replace " " ""].eraseDups.map fun alias => Obj.q [.a alias, .a n]
+  let ix := (keyedP (.q [.n 1, .q names])).getD (.q [])
+  .comp (.alpha (listF [.const (.a A.ik), .sel 1, .comp (.sel 2) (.sel 2)]))
+    (.comp (.prim "distl") (.pair (.sel 2)
+      (.comp (.prim "theta:at_key") (.pair (.sel 1) (.const ix)))))
+
+/-- create [row]: the row's facts written in one judged step. -/
+def createF (A : App) : Form :=
+  let row := argF 1
+  let ref := Form.comp (referenceF A) (.comp (.sel 1) row)
+  let name := Form.comp (.sel 1) (.comp (.sel 1) row)
+  .cond (.comp (.prim "null") (.comp (.prim "tl") row))
+    (.cond (.comp (.prim "null") ref)
+      (listF [.const (.a "refused"), listF [listF [.const (.a "no reference population"), name]]])
+      (.comp (writeF A) (.pair dbF ref)))
+    (.comp (writeF A) (.pair dbF (.comp (rowFactsF A.P) row)))
 
 /-- retract [row]: the row's facts dropped (rowFactsF), or, where the row is its collection and id alone, every fact
 of a fact type with a place in which the entity plays a role (playsF), in one step judged over the model the change
 leaves; a collection that names no object type refused. -/
 def retractF (A : App) : Form :=
-  let entity := .comp (changeF A) (listF [.sel 1, .sel 2, .const (.q []), .comp (.filter (.comp (.prim "not")
-    (unfitTF A.P))) (.comp (playsF A.pl) (.pair (.sel 2) (.comp (.sel 1) (.sel 3))))])
+  let key := Form.comp (.sel 1) (.sel 3)
+  let tops := (keyedP (.q [.n 1, .q (A.pl.tops.map fun (n, t) => .q [.a n, .a t])])).getD (.q [])
+  let rows := A.pl.roles.filterMap fun (t, k, i) =>
+    if A.P.any (·.1 == k) then some (Obj.q [.a t, .q [.a k, .n i]]) else none
+  let ix := (keyedP (.q [.n 1, .q rows])).getD (.q [])
+  let names := Form.comp (.prim "theta:at_key") (.pair (.comp (.sel 1) key) (.const tops))
+  let bindings := Form.comp (.prim "theta:at_key") (.pair (.sel 2) (.const ix))
+  let look := Form.comp (.alpha (.sel 2)) (.comp (.prim "concat") (.comp (.alpha bindings) names))
+  let roles := Form.comp (.prim "app:roles") (.pair (.sel 1)
+    (.comp (.prim "distr") (.pair look (.comp (.sel 2) key))))
+  let drop := if A.references.isEmpty then roles else
+    Form.comp (.prim "concat") (.pair roles (.comp (referenceF A) key))
+  let entity := .comp (.prim "app:change") (listF [.sel 1, .const (.q []),
+    .comp (.filter (.comp (.prim "not") (unfitTF A.P))) drop])
   let noun := .comp (.prim "member") (.pair (.comp (.sel 1) (.comp (.sel 1) (.sel 3)))
     (.const (.q (A.pl.tops.map fun t => .a t.1))))
   .comp (.cond (.comp (.prim "null") (.comp (.prim "tl") (.sel 3)))
       (.cond noun entity (listF [.const (.a "refused"),
         listF [listF [.const (.a "no object type"), .comp (.sel 1) (.comp (.sel 1) (.sel 3))]]]))
-      (.comp (changeF A) (listF [.sel 1, .sel 2, .const (.q []), .comp (rowFactsF A.P) (.sel 3)])))
-    (listF [dbF, .comp (factsF A.names) dbF, argF 1])
+      (.comp (.prim "app:change") (listF [.sel 1, .const (.q []), .comp (rowFactsF A.P) (.sel 3)])))
+    (listF [dbF, .const (.q []), argF 1])
 
 /-- replace [row]: each fact type the row names, its facts whose first value is the id dropped and the row's fact put
 in their place, in one step judged over the model the change leaves. -/
 def replaceF (A : App) : Form :=
-  -- ⟨database, the store's facts, the row's facts⟩
-  let read := listF [dbF, .comp (factsF A.names) dbF, .comp (rowFactsF A.P) (argF 1)]
-  .comp (changeF A) (.comp (listF [.sel 1, .sel 2, .sel 3,
-      .comp (.alpha (.sel 1)) (.comp (.filter (.comp (.prim "member")
-        (.pair (.pair (.comp (.sel 1) (.sel 1)) (.comp (.sel 2) (.sel 1))) (.sel 2))))
-        (.comp (.prim "distr") (.pair (.sel 2) (.comp (.alpha (.pair (.sel 1) (.sel 2))) (.sel 3)))))])
-    read)
+  let row := Form.comp (rowFactsF A.P) (argF 1)
+  let probes := Form.comp (.alpha (.pair (.pair (.sel 1) (.const (.n 1))) (.sel 2)))
+    (.comp (.filter (.comp (.prim "not") (unfitTF A.P))) row)
+  .comp (.prim "app:change") (listF [dbF, row, .comp (.prim "app:roles") (.pair dbF probes)])
 
 /-! ### orient: what an agent reads first
 
@@ -567,17 +1199,45 @@ def orientF (A : App) (k : OrientKeys) : Form :=
         (.pair (.sel 1) (scopeF A.names k)))))
     (.pair (.comp (.pair Ask.keyedF (.prim "id")) (cellsF A.names)) (argF 1))
 
+/-- Over ⟨database, subject⟩ ask the same bound role reader as a signed write.
+The selected relations all have the subject in the first conceptual role. -/
+def subjectProbesF (ks : List String) : Form :=
+  listF (ks.map fun k => .pair (.const (.q [.a k, .n 1])) (.sel 2))
+
+def subjectRowsF (ks : List String) : Form :=
+  .comp (.prim "app:roles") (.pair (.sel 1) (subjectProbesF ks))
+
+/-- Order just the offered controls by transition identifier. The menu is
+independent of the storage index used to fetch them. The walk keeps its
+machine order. -/
+def orderActionsF : Form :=
+  .comp (.alpha (.sel 2)) (.comp (.prim "rmap:msort")
+    (.alpha (.pair (.comp (.sel 2) (.sel 1)) (.prim "id"))))
+
 /-- actions [id]: each Transition the instance may take where it stands, with the fact type whose fact naming the
 instance fires it, the position of the role the instance plays there, and the Status it leads to. -/
-def actionsF (A : App) (k : OrientKeys) : Form :=
-  let tbl : Obj := (keyedP (.q [.n 1, .q (A.ms.flatMap fun m => m.steps.map fun st =>
+def actionsIn (names : List String) (ms : List Machine) (k : OrientKeys) : Form :=
+  let tbl : Obj := (keyedP (.q [.n 1, .q (ms.flatMap fun m => m.steps.map fun st =>
     .q [.a st.tr, .a st.k, .n st.pos, .a st.dst])])).getD (.q [])
-  -- over a Transition's name: its button, none where no machine walked has it
-  let button : Form := .comp (.alpha (listF [listF [.const (.a "transition"), .sel 1],
-      listF [.const (.a "fact type"), .sel 2], listF [.const (.a "role"), .sel 3], listF [.const (.a "to"), .sel 4]]))
-    (.comp (.prim "theta:at_key") (.pair (.prim "id") (.const tbl)))
-  .comp (.comp (.prim "concat") (.alpha button)) (.comp (.alpha (.sel 2)) (.comp (whereF A.names k.may 1)
-    (.pair (.comp (.pair Ask.keyedF (.prim "id")) (cellsF A.names)) (argF 1))))
+  let held := [k.may].filter names.contains
+  let possible := Form.comp (.alpha (.sel 3)) (.comp (subjectRowsF held) (.pair dbF (argF 1)))
+  -- Read-only recovery returns no submit addresses. Its candidates come
+  -- from the structural forecast and use the same guard as a live menu.
+  let routes := Form.comp (.prim "concat") (.comp (.alpha
+    (.comp (.prim "theta:at_key") (.pair (.prim "id") (.const tbl)))) (.sel 3))
+  let guardRows := Form.comp (Guard.declarationsF names) (.pair (.sel 1) (.sel 3))
+  -- ⟨⟨database, subject, declarations⟩, route⟩
+  let eligible := Form.comp (Guard.offeredF names) (listF [.comp (.sel 1) (.sel 1),
+    .comp (.sel 3) (.sel 1), .comp (.sel 1) (.sel 2),
+    .pair (.comp (.sel 2) (.sel 2)) (.comp (.sel 2) (.sel 1))])
+  let button := Form.comp (listF [listF [.const (.a "transition"), .sel 1],
+      listF [.const (.a "fact type"), .sel 2], listF [.const (.a "role"), .sel 3],
+      listF [.const (.a "to"), .sel 4]]) (.sel 2)
+  let candidates := Form.comp (.prim "distl") (.pair (listF [.sel 1, .sel 2, guardRows]) routes)
+  .comp orderActionsF (.comp (.alpha button) (.comp (.filter eligible)
+    (.comp candidates (listF [dbF, argF 1, possible]))))
+
+def actionsF (A : App) (k : OrientKeys) : Form := actionsIn A.names A.ms k
 
 /-- ⟨xs, ys⟩ to the xs whose key is no y's key: diffF with facts told apart by a key and not by themselves. -/
 def diffByF (key : Form) : Form :=
@@ -630,34 +1290,107 @@ def askF (names : List String) : Form :=
 /-- validate: each violation of a constraint the store holds at rest, beside the constraint's name, as a write it
 refuses lists them: the violations over the store's facts that hold over none (newLF), every fact type touched, each
 violation once. -/
-def validateF (A : App) : Form :=
-  .comp (.alpha (.pair (.sel 1) (.comp (.prim "dedup") (.sel 2)))) (.comp (namedF A.ns) (.comp (newLF A.S)
-    (.comp (listF [.prim "id", .const (.q []), .prim "id"]) (.comp (factsF A.names) dbF))))
+def validateIn (s : CSchema) (names ns : List String) : Form :=
+  .comp (.alpha (.pair (.sel 1) (.comp (.prim "dedup") (.sel 2)))) (.comp (namedF ns) (.comp (newLF s)
+    (.comp (listF [.prim "id", .const (.q []), .prim "id"]) (.comp (factsF names) dbF))))
+
+def validateF (A : App) : Form := validateIn A.S A.names A.ns
 
 /-- verify: T where the store holds no violation (validateF) and is the model of its entered facts (modelF), no fact
 of either missing from the other. -/
 def verifyF (A : App) : Form :=
   -- over the call: ⟨the store's facts, the model of its entered facts⟩
   let both : Form := .comp (.pair (.prim "id") (.comp (modelF A) (enteredF A))) (.comp (factsF A.names) dbF)
+  -- Reconstruct once for both directions of set equality.
   .comp (.prim "and") (.pair (.comp (.prim "null") (validateF A))
-    (.comp (.prim "and") (.pair (.comp (.prim "null") (.comp diffF both))
-      (.comp (.prim "null") (.comp diffF (.comp (.pair (.sel 2) (.sel 1)) both))))))
+    (.comp (.comp (.prim "null") (deltaF (.sel 1) (.sel 2))) both))
 
 /-- rmap: each table of the store's map with its columns and its key's columns: an object type's table with a column
 for each fact type it absorbs, and each fact type's own table with a column for each role. -/
-def rmapF (A : App) : Form :=
-  .const (.q (A.tabs.map fun (n, cs, ks) => .q [.a n, .q (cs.map .a), .q (ks.map .a)]))
+def rmapIn (tabs : Bootstrap.Tables) : Form :=
+  .const (.q (tabs.map fun (n, cs, ks) => .q [.a n, .q (cs.map .a), .q (ks.map .a)]))
 
-/-- nav: the navigation map the store's map generates, each pattern with its table and what it answers: an object
-type's table its collection and each of its items, and each fact type's own table one pattern for each prefix of its
-roles, each fixed in turn (AREST.tex thm:hateoas). -/
-def navF (A : App) : Form :=
-  let row (p t k : String) : Obj := .q [.a p, .a t, .a k]
-  .const (.q (A.tabs.flatMap fun (n, cs, ks) =>
-    if cs.head? == some n && ks == [n] then [row s!"/{n}" n "collection", row s!"/{n}/\{{n}}" n "item"]
-    else (List.range (cs.length + 1)).map fun i =>
-      row ("/" ++ n ++ String.join ((cs.take i).map fun c => s!"/\{{c}}")) n
-        (if i == 0 then "collection" else if i == cs.length then "fact" else "prefix")))
+def rmapF (A : App) : Form := rmapIn A.tabs
+
+/-- A collection and the successive roles its links fix. The same paths
+drive both the advertised patterns and the executable resources. -/
+def navPaths (n : String) (cs ks : List String) : List (List String × String) :=
+  if cs.head? == some n && ks == [n] then [([], "collection"), ([n], "item")]
+  else (List.range (cs.length + 1)).map fun i =>
+    (cs.take i, if i == 0 then "collection" else if i == cs.length then "fact" else "prefix")
+
+/-- nav: the navigation map the store's map generates, each pattern with its table and what it answers. -/
+def navRows (tabs : List (String × List String × List String)) : List (List String) :=
+  tabs.flatMap fun (n, cs, ks) =>
+    (navPaths n cs ks).map fun (fixed, kind) =>
+      ["/" ++ n ++ String.join (fixed.map fun c => s!"/\{{c}}"), n, kind]
+
+def navIn (tabs : Bootstrap.Tables) : Form :=
+  .const (.q ((navRows tabs).map fun row => .q (row.map .a)))
+
+def navF (A : App) : Form := navIn A.tabs
+
+/-- describe [name]: the stored declaration of one fact type, grouped by relation, with links
+⟨verb, arguments⟩. Follow role identity to the player and spans, and reading identity to the
+words and explicit positions. The empty name lists links to the declarations in the store. -/
+def describeIn (names : List String) (canCheck : Bool) (targets : List String := []) : Form :=
+  let text := Bootstrap.textOf
+  let held := [hasRole, playedBy, hasReading, text, isPrimary, atPos, spans, classified, modality,
+    Bootstrap.mode, Bootstrap.argLength, Bootstrap.sequenceNo, Bootstrap.spanPos, Bootstrap.negated,
+    Bootstrap.hasRange, Bootstrap.independent, Bootstrap.impliesMandatory].filter names.contains
+  let group (k : String) (rows : Form) : Form := .pair (.const (.a k)) rows
+  let ids (j : Nat) (rows : Form) : Form := .comp (.prim "dedup") (.comp (.alpha (.sel j)) rows)
+  let links (verb : String) (names : Form) : Form :=
+    .comp (.alpha (group verb (listF [.prim "id"]))) names
+  -- Over ⟨T, name⟩, load only the metamodel relations. Never enumerate the named fact type's population.
+  let index := listF [group "links" (.comp (.prim "apndl")
+    (.pair (.const (.q [.a "declarations", .q []])) (links "describe" (ids 1 (rowsF held hasRole)))))]
+  let members := listF [.sel 1, whereF held hasRole 1, whereF held hasReading 1, .sel 2]
+  -- Over ⟨T, roles, readings, name⟩, then ⟨T, roles, readings, spans, name⟩.
+  let matching (ft : String) (j : Nat) (vs : Form) : Form := .comp (amongF held ft j) (.pair (.sel 1) vs)
+  let roles := ids 2 (.sel 2)
+  let readings := ids 2 (.sel 3)
+  let constraints := ids 1 (.sel 4)
+  -- "Constraint spans Role" is objectified by the two identities together.
+  let spanIds := Form.comp (.alpha (.comp (.prim "implode") (.pair (.const (.a ".")) (.prim "id")))) (.sel 4)
+  let ranges := matching Bootstrap.hasRange 1 spanIds
+  let withSpans := listF [.sel 1, .sel 2, .sel 3, matching spans 2 roles, .sel 4]
+  let preview := Form.cond (.comp (.prim "member") (.pair (.sel 5) (.const (.q (targets.map .a)))))
+    (listF [group "consequences" (listF [.sel 5, .const (.q [])])]) (.const (.q []))
+  let detail := listF [
+    group hasRole (.sel 2), group playedBy (matching playedBy 2 roles),
+    group Bootstrap.independent (matching Bootstrap.independent 1 (ids 1 (matching playedBy 2 roles))),
+    group Bootstrap.impliesMandatory (matching Bootstrap.impliesMandatory 2 constraints),
+    group hasReading (.sel 3), group text (matching text 1 readings),
+    group isPrimary (matching isPrimary 1 readings), group atPos (matching atPos 3 readings),
+    group spans (.sel 4), group classified (matching classified 1 constraints),
+    group modality (matching modality 1 constraints),
+    group Bootstrap.mode (matching Bootstrap.mode 1 (listF [.sel 5])),
+    group Bootstrap.argLength (matching Bootstrap.argLength 1 constraints),
+    group Bootstrap.sequenceNo (matching Bootstrap.sequenceNo 1 spanIds),
+    group Bootstrap.spanPos (matching Bootstrap.spanPos 1 spanIds),
+    group Bootstrap.negated (matching Bootstrap.negated 1 spanIds),
+    group Bootstrap.hasRange ranges,
+    group "links" (.comp (.prim "concat") (listF [preview,
+      links (if canCheck then "synthesize" else "get") roles, links "get" readings,
+      links "get" (ids 2 ranges),
+      links (if canCheck then "synthesize" else "get") constraints]))]
+  let one := Form.comp (.cond (.comp (.prim "null") (.sel 2)) (.const (.q [])) (.comp detail withSpans)) members
+  .comp (.cond (.comp (.prim "eq") (.pair (.sel 2) (.const (.a "")))) index one)
+    (.pair (.comp (.pair Ask.keyedF (.prim "id")) (cellsF held)) (argF 1))
+
+def targetsOf (m : Bootstrap.Model) := (m.implications.map (·.rule.head)).eraseDups
+
+/-- A single forward step for the comparisons targeting this fact type.
+Use exactly the same missing facts in both cases. The caller supplies the
+entire example population, so the preview reads and writes no store rows. -/
+def consequencesF (m : Bootstrap.Model) : Form :=
+  let steps := m.implications.map fun a =>
+    let matchesHead := Form.comp (.prim "eq") (.pair (argF 1) (.const (.a a.rule.head)))
+    let missing := Form.comp (Bootstrap.missingF a.rule) (argF 2)
+    let action := if a.fills m.modes then "fill" else "check"
+    Form.cond matchesHead (listF [listF [.const (.a a.name), .const (.a action), missing]]) (.const (.q []))
+  .comp (.prim "concat") (listF steps)
 
 /-- derive: the facts the store's model derives over its entered facts: the filings of each instance, the Status each
 stands in and what the rules derive (modelF), each a fact type with one value for each of its roles. -/
@@ -833,15 +1566,36 @@ def driveF (A : App) : Form :=
     (.comp (.prim "concat") (listF (byCompletion.map fun (ft, k) => .cond (.comp (.prim "null") (found k))
       (.const (.q [])) (listF [listF [.const (.a ft), val "completion", val k]]))))
   .cond (.comp (.prim "null") (found "facts")) question
-    (asked (assertF A) (.comp (.prim "concat") (.pair (val "facts") completion)))
+    (asked (.prim "verb:assert") (.comp (.prim "concat") (.pair (val "facts") completion)))
+
+/-- say [fact type, row] visits the primary and alternate templates of the same
+declaration. The caller supplies a row in primary order. The values follow role
+identity into every reading, including readings with a repeated player. -/
+def sayF (m : Bootstrap.Model) : Form :=
+  let n := (m.speech.map (·.players.length)).foldl max 0
+  let rows := (m.schema.fts.zip m.speech).flatMap fun (f, ft) =>
+    ((f.primary :: f.alts.map Prod.fst).zip ft.readings).map fun (id, t) =>
+      let u := Verbalization.render ft t
+      let mids := u.mids.map fun (p, noun) => Obj.a (" ".intercalate (p ++ noun))
+      let template := Obj.q [.a f.name, .a (" ".intercalate u.head), .q mids, .a (" ".intercalate u.tail)]
+      Obj.q [.a f.name, .a id, .q (t.order.map fun i => .n (i+1)), template]
+  let tbl := (keyedP (.q [.n 1, .q rows])).getD (.q [])
+  -- Over ⟨template row, argument values⟩
+  let order : Form := .comp (.sel 3) (.sel 1)
+  let arity := Form.comp (.prim "eq") (.pair (.comp (.prim "length") order) (.comp (.prim "length") (.sel 2)))
+  let values := Form.comp (.alpha (Ask.colF n)) (.comp (.prim "distr") (.pair order (.sel 2)))
+  let words := Form.comp (sayRowF n) (.pair values (.comp (.sel 4) (.sel 1)))
+  .comp (.alpha (.pair (.comp (.sel 2) (.sel 1)) words)) (.comp (.filter arity)
+    (.comp (.prim "distr") (.pair (.comp (.prim "theta:at_key") (.pair (argF 1) (.const tbl))) (argF 2))))
 
 /-- The verbs the core serves, each with its form over ⟨database, caller, arguments⟩. -/
-def verbs (A : App) : List (String × Form) :=
+def verbs (A : App) (targets : List String := []) : List (String × Form) :=
   [("query", queryF), ("assert", assertF A), ("create", createF A), ("cells", cellsF A.names),
     ("get", getF A.names), ("retract", retractF A), ("replace", replaceF A), ("orient", orientF A {}),
     ("actions", actionsF A {}), ("facts", factsVerbF A), ("ask", askF A.names), ("validate", validateF A),
     ("verify", verifyF A), ("schema", schemaF A), ("rmap", rmapF A), ("nav", navF A), ("derive", deriveF A),
-    ("propose", proposeF A), ("tutor", tutorF A), ("synthesize", synthesizeF A),
+    ("propose", proposeF A), ("describe", describeIn A.names true targets), ("declarations", cellsF Bootstrap.exported),
+    ("tutor", tutorF A), ("synthesize", synthesizeF A),
     ("drive", driveF A)]
 
 /-- A database to the tools a host lists: the rows of Function has Description whose Function is one of the verbs
@@ -934,5 +1688,39 @@ def routeDefs : List (String × Form) :=
     ("route:carried", listF [listF [w "facts carried", .sel 1], .sel 2]),
     ("route:carry_refused", listF [w "the readings refuse the facts the store holds, so the store is kept as it was",
       .sel 1])]
+
+/-- A trigger named by an unambiguous reading or by its fact type id. -/
+def resolveEvent (names : List String) (aliases : List (String × String)) (event : String) :
+    Option String := do
+  if names.contains event then return event
+  let [k] := ((aliases.filter (·.1 == event)).map Prod.snd).eraseDups | none
+  return k
+
+/-- Forms that can run over a reopened database with the structural declarations
+alone. No program to initialize or change the database is produced. A transition
+is offered only where the committed forecast says it is available. -/
+def recoveredDefs (m : Bootstrap.Model) (mapping : Bootstrap.Mapping) (s : CSchema)
+    (extra : List (String × Form) := []) : List (String × Form) :=
+  let rows := mapping.plans.filterMap fun
+    | .q [.a k, read, _, _] => some (Obj.q [.a k, read])
+    | _ => none
+  let names := rows.filterMap fun
+    | .q (.a k :: _) => some k
+    | _ => none
+  let ix := (keyedP (.q [.n 1, .q rows])).getD (.q [])
+  let pairs := fun k => (ofType m.controls k).filterMap fun
+    | [a, b] => some (a, b)
+    | _ => none
+  let (ms, _) := machines pairs m.fts (resolveEvent names m.aliases)
+  let player := fun k j => " ".intercalate (((m.fts.lookup k).getD []).getD j [])
+  let served := [("query", queryF), ("get", getF names), ("rmap", rmapIn mapping.tables),
+    ("validate", validateIn s names (vnames s player)),
+    ("nav", navIn mapping.tables), ("actions", actionsIn names ms {}), ("say", sayF m),
+    ("declarations", cellsF Bootstrap.exported), ("describe", describeIn names false (targetsOf m)),
+    ("consequences", consequencesF m)] ++ extra
+  [("app:load", Sql.loadF ix), ("app:roles", readRolesF
+      (Sql.roleReads mapping.top mapping.own mapping.group m.fts)),
+    ("app:query", Ask.queryF ix), ("app:tools", toolsF (served.map Prod.fst))] ++
+    (served.map fun (n, f) => ("verb:" ++ n, f)) ++ routeDefs
 
 end Core.Serve

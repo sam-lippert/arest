@@ -289,12 +289,11 @@ Sequence Number is a value type.
 
        The number is family-neutral; what the pair MEANS is the Constraint
        Type's. Subset reads 1 as included in 2, so sequence 1 is the
-       antecedent and a materializing subset fills 2. Equality reads 1 as
-       equal to 2, which is symmetric — a materializing equality provides
-       in both directions. Exclusion reads them as disjoint and can only
-       refuse, so it never carries a Derivation Mode. Reading the ordinal
-       as "1 = subset" would re-specialize the mechanism to the one family
-       it started in. -->
+       antecedent and the consequent is sequence 2. Equality compares
+       the projections in both directions. A rule can supply the facts
+       of a derived consequent when the antecedent binds its arguments.
+       A converse involving an existential witness cannot in general
+       supply that witness. Exclusion requires disjoint projections. -->
 
 Min Occurrence is a value type.
   The data type of Min Occurrence is integer.
@@ -593,8 +592,11 @@ Object Type is declared open-world.
        the negated-unary case. NORMA is a modelling tool and rendering a
        derivation as a note is reasonable there; AREST is what has to
        execute it. -->
-Object Type is independent. +
-  + Object Type is independent if that Object Type objectifies some Fact Type and that Fact Type is implicitly objectified and that Fact Type has some Role and some Constraint spans that Role and that Constraint is of Constraint Type 'UC' and each Role of that Fact Type is spanned by that Constraint.
+Object Type is independent.
+  <!-- Halpin §6.3. An instance can be recorded with its identifier alone.
+       Its fact roles are collectively optional. Identification and any
+       expressly declared mandatory constraints still apply. The uniqueness
+       spanning an objectified fact concerns its identity. -->
 Object Type is of schema:Thing.
   Each Object Type is of at most one schema:Thing.
   It is possible that more than one Object Type is of the same schema:Thing.
@@ -653,11 +655,10 @@ Object Type objectifies Fact Type.
   Each Object Type objectifies at most one Fact Type.
   For each Fact Type, at most one Object Type objectifies that Fact Type.
 Fact Type is implicitly objectified.
-  <!-- NORMA's Objectification and its IsImplied: a fact type's nesting object
-       type, stated by an `objectifies` sentence or implied for a fact type
-       whose instances are themselves the objects of other facts (Halpin,
-       Objectification and Atomicity). The compile populates both from the
-       objectifications it reads. -->
+  <!-- NORMA can introduce an implicit nesting for relational mapping.
+       Naming the objectification in a model or giving it an ordinary
+       fact role makes it explicit. The mapping convention supplies no
+       assertion about whether its instances must play other roles. -->
 Subtype Fact provides preferred identifier.
 <!-- ORMCore SubtypeFact.ProvidesPreferredIdentifier, shown as
      IdentificationPath (ORMCore.dsl:731): the subtype link along which the
@@ -670,6 +671,8 @@ Subtype Fact provides preferred identifier.
 ### Role
 Constraint spans Role / Role is spanned by Constraint.
   Each Constraint, Role combination occurs at most once in the population of Constraint spans Role.
+  It is possible that more than one Constraint spans the same Role.
+  It is possible that some Constraint spans more than one Role.
   It is obligatory that each Constraint spans some Role.
   <!-- An obligation, not a mandatory: a constraint has
        multiple spans because of subsets, equality, other comparators, etc.
@@ -709,15 +712,12 @@ Constraint Span has Position.
        Sequence Number 1, Position 1. The families read the sequences
        differently (see Sequence Number); the span only numbers them.
 
-       This is what `Derivation Rule is provided by Constraint` was standing
-       in for. A materializing constraint's
-       derivation "compiles from the constraint's own role sequences", but
-       the sequences were not in the model, so the rule could not be
-       recomputed from its constraint and had to be reachable by a stored
-       link. With the ordinals declared, antecedent is the spans at Sequence
-       Number 1 and consequent the spans at 2, and the link becomes what it
-       looked like all along: one bit (does this constraint materialize)
-       that `Constraint has Derivation Mode` could carry instead.
+       A position shared by several roles in a sequence binds the same
+       value. The Argument Length counts positions shared between the
+       sequences. A larger position is local to its sequence. A literal
+       uses a singleton Value Range on its span. A constraint can supply
+       a derivation directly from these facts. The consequent Fact Type
+       carries its Derivation Mode.
 
        NORMA models this as a Role Sequence with Position. Numbering the span
        directly is Halpin's form: a Constraint spans a Role in a Position of a
@@ -772,16 +772,14 @@ Function has Description.
        Object Type, Predicate and JS Package are all
        subtypes of Function, and so is a served verb
        (an Operation), so this one `has Description` lets each say what it
-       does, and no subtype declares its own. Their instance sentences stand
-       as
-       written: the reader matches `Domain 'core' has Description '...'`
-       against the fact types of its subject's ancestors, so it lands here.
-       One id space makes a Domain and an Operation of the same name one
-       Function with one Description; resolution.md's rmap, nav and derive
-       are both. A subtype must not declare a `has Description` again: the
-       reader files a sentence under the first fact type it matches in
-       reading order, so one declared after this would hold nothing (the
-       theft recorded under `Function is called with HTTP Method`). -->
+       does. `Domain 'core' has Description '...'` supplies a Description
+       for the Function 'core' and identifies 'core' as a Domain. One id
+       space makes a Domain and an Operation of the same name one Function
+       with one Description. In resolution.md, rmap, nav and derive are both.
+       Keep this predicate on the root. A subtype declaration of its own
+       would take precedence and split the descriptions between fact types.
+       For an inherited reading the population reader requires a unique
+       most specific match across all roles. -->
 Function has callback- URI.
   Each Function has at most one callback URI.
 Function is called with HTTP Method.
@@ -1016,6 +1014,10 @@ Function is superseded by Function.
 
 ### Constraint
 Constraint has modality of Modality Type.
+Constraint has Declaration Order.
+  Each Constraint has at most one Declaration Order.
+  <!-- When several uniqueness constraints can key a table, RMAP chooses the first declared.
+       This order is independent of the positions of the roles in any reading or span. -->
 Constraint has Text.
   Each Constraint has at most one Text.
 Constraint is semantic. **
@@ -1148,6 +1150,75 @@ Cardinality Constraint has Max Occurrence.
      PROVIDING a derivation: see `Derivation Rule is provided by
      Constraint` under the Derivation Rule readings. Constraint Span is
      now a pure objectification. -->
+
+### Constraint occurrences and role paths
+
+<!-- A single constraint can be declared more than once. The order of its
+     occurrences determines the order of answers to a refused write.
+     A fact type can likewise be asserted in more than one declaration.
+     Its writable roles, including those of subtypes, give the population
+     over which a mandatory constraint quantifies. -->
+Fact Type is asserted at Declaration Order.
+  Each Fact Type, Declaration Order combination occurs at most once in the population of Fact Type is asserted at Declaration Order.
+Constraint occurs at Declaration Order.
+  Each Constraint, Declaration Order combination occurs at most once in the population of Constraint occurs at Declaration Order.
+
+<!-- Positions identify shared values. Variable numbers and the order of
+     visits preserve a join's evaluation order and the order of the
+     bindings that explain a violation. All three ordinals start at one. -->
+Variable Number is a value type.
+  The data type of Variable Number is integer.
+Constraint binds Position to Variable Number.
+  Each Constraint, Position combination occurs at most once in the population of Constraint binds Position to Variable Number.
+Constraint visits Fact Type at Declaration Order.
+  Each Constraint, Declaration Order combination occurs at most once in the population of Constraint visits Fact Type at Declaration Order.
+
+<!-- A role can occur twice in a path, as when one transition follows
+     another. The identity of the step distinguishes the two visits.
+     A path is itself a step whose arguments project the result. The
+     name of a result can also be the reading of an external uniqueness
+     or the label of a violated condition. -->
+Role Path is an entity type.
+Path Step is an entity type.
+Role Path is a subtype of Path Step.
+Path Kind is a value type.
+  The data type of Path Kind is text.
+  The possible values of Path Kind are 'implication', 'prohibition', 'external uniqueness', 'subset', 'superset', 'aggregate'.
+Role Path has Path Kind.
+  Each Role Path has exactly one Path Kind.
+Role Path has Name.
+  Each Role Path has exactly one Name.
+Role Path has Declaration Order.
+  Each Role Path has exactly one Declaration Order.
+Role Path visits Path Step at Position.
+  Each Role Path, Position combination occurs at most once in the population of Role Path visits Path Step at Position.
+Path Step has Arity.
+  Each Path Step has exactly one Arity.
+Path Step reads Fact Type.
+  Each Path Step reads at most one Fact Type.
+Path Step tests values of Object Type.
+  Each Path Step tests values of at most one Object Type.
+Path Step is negated.
+Path Step compares by Value Comparison Operator.
+  Each Path Step compares by at most one Value Comparison Operator.
+Path Step binds Variable Number at Position.
+  Each Path Step, Position combination occurs at most once in the population of Path Step binds Variable Number at Position.
+Path Step takes Lexical Value at Position.
+  Each Path Step, Position combination occurs at most once in the population of Path Step takes Lexical Value at Position.
+
+<!-- A fold projects the grouping key followed by the value folded and
+     any further bindings. The result occupies the indicated head role. -->
+Aggregate Operator is a value type.
+  The data type of Aggregate Operator is text.
+  The possible values of Aggregate Operator are 'count', 'sum'.
+Role Path applies Aggregate Operator.
+  Each Role Path applies at most one Aggregate Operator.
+Role Path groups by Argument Length.
+  Each Role Path groups by at most one Argument Length.
+Role Path folds into Position.
+  Each Role Path folds into at most one Position.
+Value Range has Declaration Order.
+  Each Value Range has at most one Declaration Order.
 
 ### Stream
 Stream has Name.
@@ -1576,10 +1647,11 @@ Derivation Rule is provided by Constraint.
        constraint's role sequences. Optional both ways: most rules are
        authored, most constraints only restrict.
 
-       The link stores one real bit, whether this constraint materializes,
-       and the rest is the constraint's own sequences: its spans carry their
-       Sequence Number, so the antecedent is the spans at sequence 1 and the
-       consequent the spans at 2 (Constraint Span). -->
+       The link identifies the constraint that supplies the rule. For an
+       alethic implication, a missing consequent is a violation when its
+       Fact Type is asserted only. When that Fact Type has a Derivation
+       Mode, the same constraint supplies the missing facts. Its numbered
+       spans determine their values in either case. -->
 Derivation Rule has antecedent Fact Type.
   Each Derivation Rule, Fact Type combination occurs at most once in the population of Derivation Rule has antecedent Fact Type.
 Derivation Rule produces Fact Type.
@@ -1704,33 +1776,6 @@ Fact is in consequent Fact Type. *
 
 * Fact is in consequent Fact Type1 iff some Derivation Rule is provided by some Constraint and that Derivation Rule produces Fact Type1 and that Derivation Rule has antecedent some Fact Type2 and that Fact is of some Function that is that Fact Type2.
 
-
-### Transitivity of binary Fact Types
-
-<!--
-For each pair of binary Fact Types `(A R B, B R C)` where the second
-Role of the first FT and the first Role of the second FT share a Noun,
-emit inferred `A R C` facts. Compile-time enumerates FT pairs; runtime
-derives one fact per join.
--->
-
-Fact joins Fact. *
-  Each Fact, Fact combination occurs at most once in the population of Fact joins Fact.
-No Fact joins itself.
-
-<!-- audit-B re-entry: the join sketch's positional prose,
-     finally in the fragment. A fact chain-composes with a distinct
-     fact when the resource it uses at a position-2 role is the
-     resource the other uses at a position-1 role — positions through
-     Reading has Role at Position, usage through RoleInstance uses
-     Object Type Instance. Recipes #38/#39 of rules:metamodel: the flat form
-     unfolds both nested attachments (their extensional first columns
-     open into components), two cmp mirrors hold the distinctness the
-     sketch's "some other Fact" asked for, so the ring is irreflexive
-     by construction. The anaphoric RoleInstance references bind
-     nearest-antecedent. -->
-
-* Fact1 joins Fact2 iff Fact1 fills some Role1 and that RoleInstance uses some Object Type Instance and some Reading1 has that Role1 at Position 2 and some other Fact2 fills some Role2 and that RoleInstance uses that Object Type Instance and some Reading2 has that Role2 at Position 1.
 
 ## Check-Readings Deontic Obligations
 

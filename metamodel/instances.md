@@ -545,7 +545,8 @@ Guard Run has Result.
 
 * Object Type Instance is currently in Status if some State Machine is for that Object Type Instance and that State Machine is currently in that Status.
 
-* Object Type Instance is currently in Status if that Object Type Instance is instance of some Object Type and some State Machine Definition is for that Object Type and that Status is leaf initial in that State Machine Definition and no State Machine is for that Object Type Instance.
+<!-- An implicit instance with a successful step keeps the status reached by the fold. Withdrawing the last step restores the seed. -->
+* Object Type Instance is currently in Status if that Object Type Instance is instance of some Object Type and some State Machine Definition is for that Object Type and that Status is leaf initial in that State Machine Definition and no State Machine is for that Object Type Instance and it is not true that that Object Type Instance has passed some Transition.
 
 ** State Machine is currently in Status iff that State Machine is instance of some State Machine Definition and that Status is leaf initial in that State Machine Definition and no Event caused some Transition in that State Machine.
 

@@ -169,6 +169,9 @@ structure Read where
   yields : List (String × String)
   paging : String
   unread : List String
+  /-- A view may reconcile the documents on a page with their earlier values. In addition to the
+  yielded facts it receives the page and the bindings, so even an empty document can be identified. -/
+  ingest : Option Form := none
 
 /-- A one-row table naming the parameters ?1 to ?k, so that a statement given k values names each: SQLite binds no
 value to a parameter its statement does not name. -/
@@ -262,13 +265,14 @@ def stopF (e : Form) : Form :=
   listF [.comp (.sel 1) (.sel 1), .comp (.sel 2) (.sel 1), .comp (.sel 3) (.sel 1), .const (.a ""), .const F,
     .comp (.prim "concat") (listF [.comp (.sel 6) (.sel 1), listF [e]]), .const F, .const (.a "")]
 
-/-- ⟨database, ...⟩ to the value the fact type k holds for the instance i: # where it holds none, or where the app
-declares no fact type so named. -/
+/-- ⟨database, ...⟩ to the value held for the connection in role one.
+The shared role reader returns tagged facts in primary order, so the
+value is field three. An absent value or undeclared relation yields #. -/
 def heldF (declared : List String) (k i : String) : Form :=
   if declared.contains k then
-    .comp (.cond (.prim "null") (.const (.a "#")) (.comp (.sel 2) (.sel 1)))
-      (.comp (.filter (eqF (.sel 1) (.const (.a i)))) (.comp (.sel 2) (.comp (.sel 1)
-        (.comp (.prim "app:load") (.pair (.sel 1) (.const (.q [.a k])))))))
+    let probe := Obj.q [.q [.a k, .n 1], .a i]
+    .comp (.cond (.prim "null") (.const (.a "#")) (.comp (.sel 3) (.sel 1)))
+      (.comp (.prim "app:roles") (.pair (.sel 1) (.const (.q [probe]))))
   else .const (.a "#")
 
 /-- ⟨database, ...⟩ to T where the Source is needed: it is read while no fact type holds, or one of those holds. -/
@@ -290,7 +294,7 @@ def responseF (fn : String) (declared : List String) : Form :=
   let facts := (kinds.filter (declared.contains ·.1)).map fun (k, v) =>
     listF [.const (.a k), .comp (.sel 1) (.sel 1), v]
   if facts.isEmpty then .const (.q []) else
-  .comp (.comp (.prim "verb:assert") (listF [.comp (.sel 1) (.sel 2), .const (.a "sync"), listF [listF facts]])) x
+  .comp (.comp (.prim "app:assert") (listF [.comp (.sel 1) (.sel 2), .const (.a "sync"), listF [listF facts]])) x
 
 /-- A live read over ⟨state, ⟨request, missing⟩, Send Mode⟩: the registered Fetcher asked with the request and the
 credential ⟨header, encoding, the connection's Secret Reference as the store holds it, sealed⟩, which only the Fetcher
@@ -312,7 +316,11 @@ def fetchF (r : Read) (declared : List String) : Form :=
   let paged := listF [.comp (.sel 1) (.sel 1), .comp (.sel 2) (.sel 1), .comp (.sel 3) (.sel 1), text, .const T,
     .comp (.sel 6) (.sel 1), .const T, url]
   let recorded := .comp (.sel 1) (.pair (.prim "id") (responseF s.fn declared))
-  .comp (.cond ok paged (stopF (listF [.const (.a "failed"), status, url, cut]))) (.comp recorded got)
+  let send := .comp (.cond ok paged (stopF (listF [.const (.a "failed"), status, url, cut]))) (.comp recorded got)
+  if s.cred.isEmpty then send else
+    let secret := .comp (heldF declared "DomainConnectsToFederationCarriesSecretReference" s.conn) (.sel 1)
+    .cond (.comp (.prim "member") (.pair secret (.const (.q [.a "#", .a ""]))))
+      (stopF (listF [.const (.a "refused"), .const (.a "missing Secret Reference")])) send
 
 /-- A step with no page in hand: the request, ⟨its JSON, the bindings it misses⟩, refused where it misses one; a
 Source not needed answers committed and needed F; a Fetcher the readings do not register answers the request for its
@@ -335,7 +343,7 @@ def askF (r : Read) (declared : List String) : Form :=
       (.cond (.comp (neededF s.needs) (.sel 1)) go
         (stopF (listF [.const (.a "committed"), listF [.const (.a "needed"), .const F]])))) q
 
-/-- A step with a page in hand: each fact type's facts its rows yield written in one judged step (verb:assert), and
+/-- A step with a page in hand: each fact type's facts its rows yield written in one judged step (app:ingest), and
 the paging statement's ⟨more, next⟩; the step logs ⟨page, the address, committed and how many facts it added or the
 refusal, more, next⟩, and the read goes on from next where the write committed, more follow, and the cursor has a
 value and moved. -/
@@ -345,7 +353,8 @@ def pageF (r : Read) : Form :=
       (.comp (.prim "sqlite:query")
         (listF [.sel 1, .const (.a sql), .comp (.prim "apndl") (.pair (.sel 4) (.sel 2))]))))
   -- ⟨state, the write's answer, ⟨more, next⟩⟩
-  let w := listF [.prim "id", .comp (.prim "verb:assert") (listF [.sel 1, .const (.a "sync"), listF [facts]]),
+  let args := if r.ingest.isSome then listF [facts, .sel 4, .sel 2] else listF [facts]
+  let w := listF [.prim "id", .comp (r.ingest.getD (.prim "app:ingest")) (listF [.sel 1, .const (.a "sync"), args]),
     .comp (.sel 1) (.comp (.prim "sqlite:query") (listF [.sel 1, .const (.a r.paging), listF [.sel 4]]))]
   let committed := eqF (.comp (.sel 1) (.sel 2)) (.const (.a "committed"))
   let more := .comp (.sel 1) (.sel 3)
@@ -353,9 +362,14 @@ def pageF (r : Read) : Form :=
   let cursor := .comp (.sel 3) (.sel 1)
   let goOn := andF committed (andF (eqF more (.const T))
     (andF (notF (eqF next (.const (.a "#")))) (notF (eqF next cursor))))
-  let entry := listF [.const (.a "page"), .comp (.sel 8) (.sel 1),
-    .cond committed (listF [.const (.a "committed"), .comp (.prim "length") (.comp (.sel 2) (.sel 2))]) (.sel 2),
-    more, next]
+  -- A committed insert has two fields and a change four. Preserve an appended effects
+  -- entry so a dry call triggered by a page reaches the caller before its marker retires it.
+  let count := .comp (.prim "length") (.comp (.sel 2) (.sel 2))
+  let n := .comp (.prim "length") (.sel 2)
+  let logged := .comp (.prim "member") (.pair n (.const (.q [.n 3, .n 5])))
+  let summary := .cond logged (listF [.const (.a "committed"), count, .comp (.prim "theta:last") (.sel 2)])
+    (listF [.const (.a "committed"), count])
+  let entry := listF [.const (.a "page"), .comp (.sel 8) (.sel 1), .cond committed summary (.sel 2), more, next]
   .comp (listF [.comp (.sel 1) (.sel 1), .comp (.sel 2) (.sel 1), .cond goOn next cursor, .const (.a ""), .const F,
     .comp (.prim "concat") (listF [.comp (.sel 6) (.sel 1), listF [entry]]), goOn, .const (.a "")]) w
 

@@ -11,7 +11,8 @@ one instance is another (`that Patient is some Person`) links its second term to
 leg over the more specific noun's population: an instance is an instance of its type and of every supertype, and every
 instance is an Object Type Instance, so where the two nouns are related by subtyping, or one is Object Type Instance,
 being both is being in the more specific one. An object type's population is the leg's fact type, a fact for each
-instance (typeKey). An antecedent in a reading no fact type declares, saying a comparison between two roles
+instance (typeKey). Where a said fact already binds that variable in a role of the more specific type, the
+identity needs only the link (witnessedIdentityIn). An antecedent in a reading no fact type declares, saying a comparison between two roles
 (`Timestamp1 < Timestamp2`, `is at most`, `exceeds`), is a comparison the assignment's values must satisfy, and a denied
 one is the complement; values compare as numbers where both are decimal numerals of at most eighteen digits, else as
 text. A said antecedent in a reading no fact type declares, naming a subtype at a role where a declared reading names
@@ -22,7 +23,7 @@ antecedent reads the terms the said ones bind, and a term only it names is any v
 (`it is not true that A has some B`), as is a term said "no", which opens a denied antecedent and is keyed apart from
 every other term (keyOf_eq), so the antecedent holds where no value of it makes its atom a fact
 (`no Status is initial in that State Machine Definition`). The rule compiled is the one its atoms say (jruleOf_spec):
-its head the consequent's leg; its legs the antecedents' that compare no values, each said or denied as the antecedent
+its head the consequent's leg; its legs the antecedents' apart from comparisons and witnessed identities, each said or denied as the antecedent
 is and a narrowed one's two legs said (atomLegs_spec), the said ones first; and its comparisons the antecedents' that
 compare values, each between its two terms' arguments, a denied one its complement (holds_not). A leg is a subtype
 atom's instance in the more specific noun's population, or else its reading's fact type with the arguments placed in
@@ -838,6 +839,25 @@ theorem atomLegs_said {objs : List Verbalization.Obj} {al : List ((Words × Opti
       exact extentLegIn_neg he
 
 open Verbalization in
+/-- A positive identity needs no separate population read when a said
+fact binds the very same variable in a role of the more specific noun.
+Use reading order for both nouns and arguments, even on an alternate.
+Links are computed before this test. A denied leg, the consequent or a
+role naming only the supertype cannot witness membership. -/
+def witnessedIdentityIn (sp : List (Words × Words))
+    (res : BReading → Option (String × Option (List Nat × List Nat)))
+    (al : List ((Words × Option Nat) × (Words × Option Nat))) (ks : List (Words × Option Nat))
+    (as : List (Bool × Atom)) (na : Bool × Atom) : Bool :=
+  match na.1, subAtomIn sp na.2 with
+  | false, some (_, n) =>
+    match argsOf al ks na.2 with
+    | [.var x, .var y] => x == y && as.any fun (neg, a) =>
+        !neg && (subAtomIn sp a).isNone && (res a.r).isSome &&
+          ((nounsOf a.r).zip (argsOf al ks a)).contains (n, .var x)
+    | _ => false
+  | _, _ => false
+
+open Verbalization in
 /-- A parsed rule as a join over the subtype pairs sp and the resolver res, with whether it is an iff: each atom's
 reading must be a fact type res names, a subtype's `is`, or, for an antecedent, a comparison (a denied one its
 complement) or, said, a reading res names once an ancestor is put for one of its nouns (atomLegsIn). A caller that
@@ -851,7 +871,7 @@ def jruleOfIn (sp : List (Words × Words)) (res : BReading → Option (String ×
     let cmps := as.filterMap fun na => (cmpAtomIn sp res na.2).map fun op =>
       let args := argsOf al ks na.2
       ({ op := if na.1 then op.not else op, a := args.headD (.var 0), b := (args.drop 1).headD (.var 0) } : Comp)
-    let rest := as.filter fun na => (cmpAtomIn sp res na.2).isNone
+    let rest := as.filter fun na => (cmpAtomIn sp res na.2).isNone && !witnessedIdentityIn sp res al ks as na
     match atomLegIn sp res al ks c, rest.mapM (atomLegsIn sp res al ks) with
     | some h, some legss =>
       some (iff, { head := h.1, out := h.2, legs := legss.flatten.filter (!·.neg) ++ legss.flatten.filter (·.neg),
@@ -866,7 +886,7 @@ def jruleOf (objs : List Verbalization.Obj) : Verbalization.Obj → Option (Bool
 /-- A rule bound to its variables compiles to the join its atoms say, where each of its atoms says a fact type, is a
 subtype atom or, an antecedent, compares two values or, said, names a subtype where a declared reading names one of its
 ancestors: whether it is an iff is the sentence's; its head is the consequent's leg (atomLeg); its legs are the
-antecedents' that compare no values (atomLegs), each said or denied as the antecedent is, the said ones first; and its
+antecedents' apart from comparisons and witnessed identities (atomLegs), each said or denied as the antecedent is, the said ones first; and its
 comparisons are the antecedents' that compare values, each between its two terms' arguments, a denied one its
 complement (holds_not). Its variables are its keys (keysOf), through its subtype links (links). -/
 theorem jruleOf_spec {objs : List Verbalization.Obj} {i : Bool} {c : Verbalization.Atom}
@@ -874,7 +894,10 @@ theorem jruleOf_spec {objs : List Verbalization.Obj} {i : Bool} {c : Verbalizati
     jruleOf objs (.drule i c as) = some (b, r) ↔
       b = i ∧ atomLeg objs (links objs (c :: as.map (·.2))) (keysOf (links objs (c :: as.map (·.2)))
         (c :: as.map (·.2))) c = some (r.head, r.out) ∧
-      (∃ legss, (as.filter fun na => (cmpAtom objs na.2).isNone).mapM (atomLegs objs (links objs (c :: as.map (·.2)))
+      (∃ legss, (as.filter fun na => (cmpAtom objs na.2).isNone &&
+          !witnessedIdentityIn (subPairs objs) (resolve objs) (links objs (c :: as.map (·.2)))
+            (keysOf (links objs (c :: as.map (·.2))) (c :: as.map (·.2))) as na).mapM
+          (atomLegs objs (links objs (c :: as.map (·.2)))
           (keysOf (links objs (c :: as.map (·.2))) (c :: as.map (·.2)))) = some legss ∧
         r.legs = legss.flatten.filter (!·.neg) ++ legss.flatten.filter (·.neg)) ∧
       r.cmps = as.filterMap fun na => (cmpAtom objs na.2).map fun op =>

@@ -37,30 +37,20 @@ composite initial status descends to (main:leaf_initial), and at a status rooted
 neither is modeled, and neither is the fold by which a store that is not served answers an instance with no stored row
 (main:status_folded).
 
-A status moves by a write (moveSpec, the live step of Proposition 2). For an event of a fact type and an entity of a
-type the machine is for, as the engine's write moves only the event's values that are instances of a type its machine is
-for (store:step_cands), where the machine has a transition of the event from the entity's status, the move replaces the
-entity's stored status by the transition's target, as the engine's write replaces the machine's row (store:step_status),
-and changes no fact of another fact type (ofType_move). The engine's write does more beside the move, none of it
-modeled: a machine's first move also writes that the machine is for its entity (store:step_put), the store is closed
-again over the moves (store:step_reclose), and where a clock stamps the events, each move's cause is recorded
-(store:step_cause). The engine moves an entity from where an earlier move of the write left it, else its stored row,
-else its machine's initial status (store:step_current), as each move here reads the population the moves before it
-leave; it takes the first transition in its machine's order that leaves the status and whose guards hold
-(store:step_pick), and the move here the first in the order M holds the transitions' sources, so the two agree wherever
-a status has at most one transition of each event and the engine's guards hold. writeMoves takes the facts of a write's
-input in the order the input lists them, each fact that names the entity an event for it. The engine's events are the
-facts of a trigger fact type the closed store holds and the store before it did not (store:step_events): those the write
-asserts, then those its closure derives (store:step_order), each group ordered by trigger fact type, as the store lists
-the facts of Transition is triggered by Event Type (store:step_trig_fts), and each fact type's facts in its population's
-order; a fact the store held before the write is an event only of a POST of that one fact (store:step_held). The two
-agree where the input holds no fact the store held, no rule derives a fact of a trigger fact type, and the input lists
-its trigger facts in the engine's order, as an input of one fact does. The engine validates the store its moves leave
-(main:ec_answer, after store:closed_from closes and steps it); the moves here are stated after create validates what it
-commits (Core.TableRow). A move of one entity leaves every other entity's status as it was (move_frame). No form of the
-app computes a move: the app's create closes and validates, and the moves are stated over the facts they store. The
-guards the engine reads (main:guards_hold), the predicates a transition performs, and the parent machine an ending
-sub-machine carries its event on to (store:step_chain) are not modeled.
+A status moves by a write (moveSpec, the single move of Proposition 2).
+This abstraction takes an admitted event and a functional destination.
+The other entities retain their status (move_frame). writeMoves selects
+each subject at the machine role and folds its input in order. It does
+not discharge the guard premise for an arbitrary incoming event.
+
+Core.Serve.Guard.Agreement carries the separate execution result for the
+served machine. Its event filter reads Guard guards Transition and Guard
+references Fact Type over a closed population, before projecting players.
+A passage requires one such qualified event at the source reached by
+the preceding steps. Permuting the rows preserves that judgment for a
+fixed machine. The generated offer asks the same question on the players
+bound by its route. This result concerns guard eligibility. Permissions,
+performed predicates and parent-machine event propagation are separate.
 
 A transition's label is its event, not the transition's id, since the event is the operation the engine asks of both
 the transition's link and the write that fires it (auth:op_of_link, auth:op_of_write): a link ⟨source, event, target⟩
@@ -274,12 +264,13 @@ theorem uc_of_valid {S : CSchema} {M : List Fact} {ft : String} (hv : validSpec 
     (ucSpec M ft [0]).isEmpty = true :=
   uc_of_valid_at hv h
 
-/-- Every transition read is defined in the machine, and its label is an event M holds for it. -/
-theorem transition_of (N : Machine) (du : Bool) (M : List Fact) (hb : Binary M N.event)
+/-- Retain the same transition identifier through the event and both endpoints. -/
+theorem transition_facts (N : Machine) (du : Bool) (M : List Fact) (hb : Binary M N.event)
     (tr : Admissibility.Transition) (ht : tr ∈ (admSchema N du M).transitions) :
-    ∃ x, [x, N.smd] ∈ ofType M N.defined ∧ [x, tr.label] ∈ ofType M N.event := by
+    ∃ x, [x, N.smd] ∈ ofType M N.defined ∧ [x, tr.label] ∈ ofType M N.event ∧
+      [x, tr.source] ∈ ofType M N.from ∧ second M N.to x = some tr.target := by
   simp only [admSchema, List.mem_filterMap] at ht
-  obtain ⟨r, _, hr⟩ := ht
+  obtain ⟨r, hs, hr⟩ := ht
   match r, hr with
   | [x, s], hr =>
     by_cases hd : (ofType M N.defined).contains [x, N.smd] = true
@@ -292,8 +283,15 @@ theorem transition_of (N : Machine) (du : Bool) (M : List Fact) (hb : Binary M N
         | some s' =>
           simp only [he, hto, Option.bind_some, Option.map_some, Option.some.injEq] at hr
           subst hr
-          exact ⟨x, List.contains_iff_mem.mp hd, mem_of_second hb he⟩
+          exact ⟨x, List.contains_iff_mem.mp hd, mem_of_second hb he, hs, hto⟩
     · simp only [hd, Bool.false_eq_true, ↓reduceIte, reduceCtorEq] at hr
+
+/-- Every transition read is defined in the machine, and its label is an event M holds for it. -/
+theorem transition_of (N : Machine) (du : Bool) (M : List Fact) (hb : Binary M N.event)
+    (tr : Admissibility.Transition) (ht : tr ∈ (admSchema N du M).transitions) :
+    ∃ x, [x, N.smd] ∈ ofType M N.defined ∧ [x, tr.label] ∈ ofType M N.event := by
+  obtain ⟨x, hd, he, _⟩ := transition_facts N du M hb tr ht
+  exact ⟨x, hd, he⟩
 
 /-- Every link is an event M holds for a transition of the machine; and where M holds no event named readOp, none is
 readOp, so a grant of reading authorizes no firing. -/
@@ -604,9 +602,62 @@ def movesSpec (N : Machine) (D : List Fact) (e : String) : List Admissibility.Ev
   | [] => D
   | ev :: E => movesSpec N (moveSpec N D ev.label e) e E
 
-/-- A write's moves for e: each fact of the input that names e, in turn, an event of its fact type for e. -/
-def writeMoves (N : Machine) (D I : List Fact) (e : String) : List Fact :=
-  I.foldl (fun D f => if e ∈ f.2 then moveSpec N D f.1 e else D) D
+/-- The one-based position of the machine's role in a trigger's primary reading. Prefer the exact
+object type, falling back to its supertypes only if absent. An ambiguous reading binds no role. -/
+def triggerRole? (ty : String) (types players : List String) : Option Nat := do
+  let direct := players.zipIdx.filter fun (p, _) => p == ty
+  let roles := if direct.isEmpty then players.zipIdx.filter fun (p, _) => types.contains p else direct
+  let [(_, i)] := roles | none
+  return i + 1
+
+/-- One machine's object type, its supertypes and the role players of the primary reading of each
+trigger fact type. These are schema inputs, independent of the values in a write. -/
+structure TriggerRoles where
+  ty : String
+  supertypes : List String
+  players : String → Option (List String)
+
+/-- Bind a trigger against the frozen declarations and the types held by the population. Only
+the value in the selected role can move, even when the same identifier plays another role. -/
+def triggerPlayer? (N : Machine) (R : TriggerRoles) (D : List Fact) (f : Fact) : Option String := do
+  let players ← R.players f.1
+  guard (players.length == f.2.length)
+  let pos ← triggerRole? R.ty R.supertypes players
+  let e ← f.2[pos - 1]?
+  guard ((ofType D N.forType).contains [N.smd, R.ty] && (ofType D N.instOf).contains [e, R.ty])
+  guard ((admSchema N false D).transitions.any (·.label == f.1))
+  return e
+
+/-- A write's moves for e in input order. Bind against D throughout, moving from each new status. -/
+def writeMoves (N : Machine) (R : TriggerRoles) (D I : List Fact) (e : String) : List Fact :=
+  I.foldl (fun M f => if triggerPlayer? N R D f = some e then moveSpec N M f.1 e else M) D
+
+/-- The subsequence of trigger facts for e, with occurrence times supplied by the caller. -/
+def triggerEvents (N : Machine) (R : TriggerRoles) (D I : List Fact) (e : String) (stamp : Fact → Nat) :
+    List Admissibility.Event :=
+  (I.filter fun f => triggerPlayer? N R D f == some e).map fun f => ⟨stamp f, f.1⟩
+
+/-- Folding the write is exactly moving over the chosen events. Their stamps do not affect live order. -/
+theorem writeMoves_eq_movesSpec (N : Machine) (R : TriggerRoles) (D I : List Fact) (e : String)
+    (stamp : Fact → Nat) :
+    writeMoves N R D I e = movesSpec N D e (triggerEvents N R D I e stamp) := by
+  suffices ∀ M : List Fact,
+      I.foldl (fun A f => if triggerPlayer? N R D f = some e then moveSpec N A f.1 e else A) M =
+        movesSpec N M e (triggerEvents N R D I e stamp) from this D
+  unfold triggerEvents
+  induction I with
+  | nil => intro M; rfl
+  | cons f I ih =>
+    intro M
+    by_cases h : triggerPlayer? N R D f = some e <;>
+      simp [beq_iff_eq, h, movesSpec, ih]
+
+/-- Inserting an unrelated fact anywhere leaves the whole fold unchanged, including when e occurs
+in a different role of the very same trigger. The declarations and initial state D are fixed. -/
+theorem writeMoves_ignore (N : Machine) (R : TriggerRoles) (D pre post : List Fact) (e : String) (f : Fact)
+    (h : triggerPlayer? N R D f ≠ some e) :
+    writeMoves N R D (pre ++ f :: post) e = writeMoves N R D (pre ++ post) e := by
+  simp [writeMoves, List.foldl_append, h]
 
 /-- A move changes no fact of a fact type other than the stored statuses. -/
 theorem ofType_move (N : Machine) (D : List Fact) (l e ft : String) (h : ft ≠ N.current) :
