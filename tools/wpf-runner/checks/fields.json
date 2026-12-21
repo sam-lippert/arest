@@ -1,0 +1,13 @@
+[[],[],[["detail",[
+  ["listview",0,0,420,600,[["Layout","Flow"],["Path",["Record"]],["Title","Record"]]],
+  ["textbox",8,4,404,52,[["SubmitGroup","new"],["Operation","create"],["SubmitKey","1"],["Control","switch"],["Text","T"],["Required","F"]]],
+  ["textbox",8,64,404,52,[["SubmitGroup","new"],["Operation","create"],["SubmitKey","2"],["Control","selectlist"],["Text","green"],["Required","F"],["Items",["red","green"]]]],
+  ["textbox",8,124,404,52,[["SubmitGroup","new"],["Operation","create"],["SubmitKey","3"],["Control","slider"],["Text",""],["Required","F"],["MinValue","1"],["MaxValue","10"]]],
+  ["textbox",8,184,404,52,[["SubmitGroup","new"],["Operation","create"],["SubmitKey","4"],["Control","datepicker"],["Text","2026-12-10"],["Required","F"]]],
+  ["textbox",8,244,404,52,[["SubmitGroup","new"],["Operation","create"],["SubmitKey","5"],["Control","timepicker"],["Text","14:26"],["Required","F"]]],
+  ["textbox",8,304,404,52,[["SubmitGroup","new"],["Operation","create"],["SubmitKey","6"],["Control","textarea"],["Text","a\nb"],["Required","F"]]],
+  ["textbox",8,364,404,52,[["SubmitGroup","new"],["Operation","create"],["SubmitKey","7"],["Control","passwordbox"],["Text",""],["Required","F"]]],
+  ["textbox",8,424,404,52,[["SubmitGroup","new"],["Operation","create"],["SubmitKey","8"],["Control","textbox"],["Text","one"],["Required","F"],["KeyboardReturnType","next"],["NextField","9"]]],
+  ["textbox",8,484,404,52,[["SubmitGroup","new"],["Operation","create"],["SubmitKey","9"],["Control","textbox"],["Text","two"],["Required","F"],["KeyboardReturnType","go"],["TextAlignment","right"]]],
+  ["button",8,544,404,52,[["SubmitGroup","new"],["Operation","create"],["Action","Submit"],["Title","Add"],["NavigationLink",[["submit",["Record"],"create",[]]]]]]
+]]],[],[]]

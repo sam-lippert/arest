@@ -12,7 +12,6 @@
     <ImplicitUsings>disable</ImplicitUsings>
     <RootNamespace>Arest.Wpf</RootNamespace>
     <AssemblyName>arest-wpf</AssemblyName>
-    <InvariantGlobalization>true</InvariantGlobalization>
   </PropertyGroup>
 
 </Project>

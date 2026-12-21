@@ -22,40 +22,106 @@ namespace Arest.Wpf
     //                                  it draws written to a PNG (the evidence)
     public static class Program
     {
+        internal static int PaneChrome => 1 + (int)Math.Ceiling(SystemParameters.VerticalScrollBarWidth);
+
         [STAThread]
         public static int Main(string[] args)
         {
-            if (args.Length >= 2 && args[0] == "snapshot") return Snapshot.Run(args[1]);
+            if (args.Length >= 2 && args[0] == "snapshot") return Snapshot.Run(args[1], args.Skip(2));
             var app = new Application();
             var platform = new Platform(1100, Registry.RegisteredNames());
-            var window = new Window { Title = "AREST", Width = platform.Width, Height = 760 };
-            var root = new DockPanel();
-            var alert = new ContentControl();
+            var window = new Window { Title = "AREST", Width = platform.Width, Height = 760, MinWidth = 670, MinHeight = 360 };
+            var root = new DockPanel { UseLayoutRounding = true, Background = Brushes.White };
+            var alert = new ScrollViewer { MaxHeight = 140, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Focusable = false };
             DockPanel.SetDock(alert, Dock.Top);
-            var panes = new StackPanel { Orientation = Orientation.Horizontal };
+            var panes = new Grid();
+            var offsets = new Dictionary<string, double>();
             root.Children.Add(alert);
             root.Children.Add(panes);
             window.Content = root;
-            Controls.Navigator = (address, from) => Task.Run(() =>
+            LiveFrames live = null;
+            window.Closing += (_, e) => e.Cancel = !Controls.CanLeave(panes.Children.OfType<Controls.View>(), null, null);
+            window.Closed += (_, _) => live?.Dispose();
+            void Refresh(Frame fresh)
             {
+                // A resource read does not consume a receipt from the last user action.
+                fresh.Alert ??= platform.Alert;
+                platform.Accept(fresh, complete: true);
+                Redraw(platform, alert, panes, offsets, true);
+            }
+            Controls.Navigator = async (address, from) =>
+            {
+                // Hold the displayed controls until their response arrives.
+                if (!panes.IsEnabled) return;
+                if (!Controls.CanLeave(panes.Children.OfType<Controls.View>(), address, from)) return;
+                live?.Dispose();
+                panes.IsEnabled = false;
+                alert.Content = Pending(address);
+                alert.ScrollToTop();
                 try
                 {
-                    platform.Go(address, from);
-                    app.Dispatcher.Invoke(() => Redraw(platform, alert, panes, window));
+                    platform.Width = (int)root.ActualWidth;
+                    int chrome = PaneChrome;
+                    await Task.Run(() => platform.Go(address, from, chrome));
+                    Redraw(platform, alert, panes, offsets);
                 }
                 catch (Exception e)
                 {
-                    app.Dispatcher.Invoke(() => alert.Content = Controls.Alert(new object[] { "alert", new object[] {
-                        new object[] { "Title", "error" }, new object[] { "Message", e.Message } } }, null));
+                    alert.Content = Controls.Alert(new object[] { "alert", new object[] {
+                        new object[] { "Title", "error" }, new object[] { "Message", e.Message } } }, null);
                 }
-            });
+                finally
+                {
+                    panes.IsEnabled = true;
+                    if (window.IsVisible) live = new LiveFrames(platform, Refresh);
+                }
+            };
             window.Loaded += (s, e) => Controls.Navigator(new object[0], null);   // MonoCross's NavigateOnLoad: the root
             return app.Run(window);
         }
 
-        static void Redraw(Platform platform, ContentControl alert, StackPanel panes, Window window)
+        // Pending describes local work only. A commit, its target and
+        // any resulting facts must come from the new server response.
+        public static FrameworkElement Pending(object address)
         {
-            panes.Children.Clear();
+            if (address is not object[] submission || submission is not [object[] command, ..] ||
+                command is not ["submit", ..]) return null;
+            var title = command switch
+            {
+                ["submit", object[], "create", ..] => "Creating record…",
+                ["submit", object[], "update", ..] => "Saving changes…",
+                ["submit", object[], "delete", ..] => "Deleting record…",
+                _ => "Applying transition…"
+            };
+            var area = new StackPanel { Background = new SolidColorBrush(Color.FromRgb(230, 241, 252)) };
+            area.Children.Add(new TextBlock { Text = title, Foreground = new SolidColorBrush(Color.FromRgb(20, 68, 110)),
+                Margin = new Thickness(16, 10, 16, 10), FontSize = 15, FontWeight = FontWeights.SemiBold });
+            area.Children.Add(new ProgressBar { IsIndeterminate = true, Height = 3 });
+            System.Windows.Automation.AutomationProperties.SetName(area, title);
+            System.Windows.Automation.AutomationProperties.SetLiveSetting(area, System.Windows.Automation.AutomationLiveSetting.Polite);
+            return area;
+        }
+
+        sealed class RefreshWarning : StackPanel
+        {
+            internal RefreshWarning(FrameworkElement receipt)
+            {
+                Children.Add(Controls.Alert(new object[] { "alert", new object[] {
+                    new object[] { "Title", "The form changed." },
+                    new object[] { "Message", "Some unsaved edits were cleared. Review the current values before submitting." },
+                    new object[] { "Outcome", "unavailable" } } }, null));
+                if (receipt != null) Children.Add(receipt);
+                System.Windows.Automation.AutomationProperties.SetLiveSetting(this, System.Windows.Automation.AutomationLiveSetting.Polite);
+            }
+        }
+
+        static void Redraw(Platform platform, ScrollViewer alert, Grid panes, Dictionary<string, double> offsets, bool live = false)
+        {
+            foreach (var view in panes.Children.OfType<Controls.View>())
+                offsets[view.Page] = view.Scroll.VerticalOffset;
+            if (!live || platform.Unpaired.Count > 0) panes.Children.Clear();
+            panes.ColumnDefinitions.Clear();
             if (platform.Unpaired.Count > 0)
             {
                 // THE GATE IS LAMBDA'S: a frame naming an unpaired kind is a refusal to draw, by name
@@ -65,19 +131,53 @@ namespace Arest.Wpf
                 alert.Content = new TextBlock { Text = refusal, Foreground = Brushes.Firebrick, Margin = new Thickness(16) };
                 return;
             }
-            alert.Content = platform.Alert != null ? Controls.Draw(platform.Alert, null) : null;
+            var receipt = platform.Alert != null ? Controls.Draw(platform.Alert, null) : null;
+            bool lost = DrawPanes(platform, panes);
+            alert.Content = live && (lost || alert.Content is RefreshWarning) ? new RefreshWarning(receipt) : receipt;
+            alert.ScrollToTop();
+            panes.UpdateLayout();
+            foreach (var view in panes.Children.OfType<Controls.View>())
+                if (live) view.Scroll.ScrollToVerticalOffset(offsets.GetValueOrDefault(view.Page));
+                else view.Restore(offsets.GetValueOrDefault(view.Page));
+        }
+
+        // The header is fixed inside each pane. Only its content canvas
+        // scrolls, in the space left after the measured alert and header.
+        internal static bool DrawPanes(Platform platform, Grid panes)
+        {
+            var previous = panes.Children.OfType<Controls.View>().ToList();
+            bool lost = false;
+            panes.Background = new SolidColorBrush(Color.FromRgb(0xD9, 0xE1, 0xE8));
             for (var i = 0; i < platform.Placed.Count; i++)
             {
                 var pane = platform.Placed[i];
-                panes.Children.Add(new ScrollViewer
+                panes.ColumnDefinitions.Add(new ColumnDefinition
                 {
-                    Content = Screen.Draw(pane.Value, new Pane(pane.Key)),
-                    Width = platform.PaneWidth(i),
-                    Height = Math.Max(100, window.ActualHeight - 60),
-                    VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-                    HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+                    Width = i == platform.Placed.Count - 1 ? new GridLength(1, GridUnitType.Star)
+                        : new GridLength(platform.PaneWidth(i))
                 });
+                var prior = previous.FirstOrDefault(p => p.Source.Name == pane.Key);
+                if (prior != null) previous.Remove(prior);
+                var view = prior;
+                if (prior == null || !System.Collections.StructuralComparisons.StructuralEqualityComparer.Equals(prior.Rows, pane.Value))
+                {
+                    view = Screen.Draw(pane.Value, new Pane(pane.Key));
+                    panes.Children.Add(view);
+                    if (prior != null)
+                    {
+                        lost |= view.RestoreDrafts(prior);
+                        panes.Children.Remove(prior);
+                    }
+                }
+                view.Margin = new Thickness(0, 0, i < platform.Placed.Count - 1 ? 1 : 0, 0);
+                Grid.SetColumn(view, i);
             }
+            foreach (var old in previous)
+            {
+                lost |= old.Source.PendingEdits().Count != 0;
+                panes.Children.Remove(old);
+            }
+            return lost;
         }
     }
 
@@ -89,13 +189,24 @@ namespace Arest.Wpf
     /// </summary>
     static class Snapshot
     {
-        public static int Run(string outDir)
+        public static int Run(string outDir, IEnumerable<string> paths)
         {
             Directory.CreateDirectory(outDir);
             var names = Registry.RegisteredNames();
             Console.WriteLine("registered " + names.Count + ": " + string.Join(", ", names));
             var p = new Platform(980, names);
             Step(p, outDir, "1-root", new object[0], null);
+            // Explicit resource paths are reads, even when a form is on screen.
+            // Keep the older base-store fixture separate from generated apps.
+            int index = 1;
+            foreach (var path in paths)
+            {
+                if (Json.Parse(path) is not object[] segments || segments.Any(s => s is not string))
+                    throw new ArgumentException("Expected a JSON array of path segments.");
+                Step(p, outDir, (++index) + "-resource", segments, "master");
+                if (p.Unpaired.Count > 0 || p.Alert != null) return 1;
+            }
+            if (index > 1) return 0;
             Step(p, outDir, "2-collection", new object[] { "Function" }, "master");
             Step(p, outDir, "3-entity", new object[] { "Function", "render:listview" }, "master");
             Step(p, outDir, "4-form", new object[] { "new", "Function" }, "master");
@@ -115,7 +226,7 @@ namespace Arest.Wpf
         static void Step(Platform p, string outDir, string name, object address, string from)
         {
             var t0 = DateTime.UtcNow;
-            var f = p.Go(address, from);
+            var f = p.Go(address, from, Program.PaneChrome);
             var ms = (int)(DateTime.UtcNow - t0).TotalMilliseconds;
             Console.WriteLine(name + ": status " + f.Status + ", " + ms + " ms, unpaired [" + string.Join(", ", f.Unpaired)
                 + "], stacks " + Json.Write(p.Stacks));
@@ -180,24 +291,15 @@ namespace Arest.Wpf
         {
             var grid = new Grid { Background = Brushes.White, Width = p.Width };
             grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            grid.RowDefinitions.Add(new RowDefinition());
             if (p.Alert != null)
             {
                 var a = Controls.Draw(p.Alert, null);
                 Grid.SetRow(a, 0);
                 grid.Children.Add(a);
             }
-            var panes = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Top };
-            for (var i = 0; i < p.Placed.Count; i++)
-                panes.Children.Add(new Border
-                {
-                    Child = Screen.Draw(p.Placed[i].Value, new Pane(p.Placed[i].Key)),
-                    Width = p.PaneWidth(i),
-                    BorderBrush = new SolidColorBrush(Color.FromRgb(0xDD, 0xDD, 0xDD)),
-                    BorderThickness = new Thickness(0, 0, 1, 0),
-                    VerticalAlignment = VerticalAlignment.Top,
-                    ClipToBounds = true,
-                });
+            var panes = new Grid();
+            Program.DrawPanes(p, panes);
             Grid.SetRow(panes, 1);
             grid.Children.Add(panes);
             grid.Measure(new Size(p.Width, double.PositiveInfinity));
@@ -205,6 +307,8 @@ namespace Arest.Wpf
             grid.Height = height;
             grid.Measure(new Size(p.Width, height));
             grid.Arrange(new Rect(0, 0, p.Width, height));
+            grid.UpdateLayout();
+            foreach (var view in panes.Children.OfType<Controls.View>()) view.Restore(0);
             grid.UpdateLayout();
             var bmp = new RenderTargetBitmap(p.Width, (int)Math.Ceiling(height), 96, 96, PixelFormats.Pbgra32);
             bmp.Render(grid);

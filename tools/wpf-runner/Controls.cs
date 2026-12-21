@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -17,38 +18,128 @@ namespace Arest.Wpf
     {
         public readonly string Name;
         public Brush Separator;
-        /// <summary>SubmitKey and its control, in the order the screen placed them.</summary>
-        public readonly List<KeyValuePair<string, FrameworkElement>> Submits = new List<KeyValuePair<string, FrameworkElement>>();
+        internal FrameworkElement Selected;
+        internal bool Flow;
+        internal readonly List<WpfButton> ReadLinks = new();
+        /// <summary>Operation separates edits from transitions with the same group text.</summary>
+        public readonly List<(string Key, FrameworkElement Value, object Group, bool Required, bool SendEmpty, string Operation)> Submits = new();
+        internal readonly List<(object Group, string Operation, WpfButton Button, object Link)> Actions = new();
+        readonly Dictionary<FrameworkElement, Func<bool>> edited = new();
         public Pane(string name) { Name = name; }
 
-        public void Submit(object key, FrameworkElement control)
+        public void Submit(Dictionary<string, object> properties, FrameworkElement control)
         {
-            if (key is string k) Submits.Add(new KeyValuePair<string, FrameworkElement>(k, control));
+            if (properties.GetValueOrDefault("Label") is string label)
+            {
+                AutomationProperties.SetName(control, label);
+                control.ToolTip ??= label;
+            }
+            if (properties.GetValueOrDefault("SubmitKey") is not string key) return;
+            var required = properties.GetValueOrDefault("Required");
+            AutomationProperties.SetIsRequiredForForm(control, Rows.True(required));
+            var group = properties.GetValueOrDefault("SubmitGroup");
+            var op = Rows.Text(properties.GetValueOrDefault("Operation"));
+            Submits.Add((key, control, group, Rows.True(required), required is "F", op));
+            if (Flow && Rows.Enabled(properties))
+            {
+                if (control is PasswordBox password)
+                {
+                    // Do not retain an extra copy of a secret for comparison.
+                    bool changed = false;
+                    using var original = password.SecurePassword;
+                    bool initiallyEmpty = original.Length == 0;
+                    password.PasswordChanged += (_, _) =>
+                    {
+                        using var current = password.SecurePassword;
+                        changed = !initiallyEmpty || current.Length > 0;
+                    };
+                    edited[password] = () => changed;
+                }
+                else
+                {
+                    string initial = properties.GetValueOrDefault("_DraftBaseline") as string ?? FieldValue(control, op);
+                    edited[control] = () => initial != FieldValue(control, op);
+                }
+            }
+            var hint = string.Join(" · ", new[] { "Placeholder", "Format", "Expression" }
+                .Select(k => Rows.Text(properties.GetValueOrDefault(k))).Where(s => s.Length > 0));
+            if (hint.Length > 0)
+            {
+                AutomationProperties.SetHelpText(control, hint);
+                control.ToolTip = hint;
+            }
+            if (control is not (TextBox { AcceptsReturn: false } or PasswordBox)) return;
+            var action = properties.GetValueOrDefault("KeyboardReturnType");
+            if (action is not ("next" or "go")) return;
+            control.KeyDown += (_, e) =>
+            {
+                if (e.Key != Key.Enter || e.IsRepeat || Keyboard.Modifiers != ModifierKeys.None) return;
+                e.Handled = true;
+                if (action is "next")
+                {
+                    var target = Submits.FirstOrDefault(s => Equals(group, s.Group) && op == s.Operation &&
+                        Equals(s.Key, properties.GetValueOrDefault("NextField")) && s.Value.IsEnabled).Value;
+                    target?.BringIntoView();
+                    target?.Focus();
+                    return;
+                }
+                var button = Actions.FirstOrDefault(a => Equals(a.Group, group) && a.Operation == op && a.Button.IsEnabled).Button;
+                button?.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            };
+        }
+
+        static string FieldValue(FrameworkElement field, string operation) => field switch
+        {
+            CheckBox c => c.IsChecked == true ? (operation.Length > 0 ? "T" : "true") : "",
+            ComboBox c => c.SelectedItem as string ?? c.Text,
+            Slider c => c.Tag is string original ? original : Math.Round(c.Value).ToString(CultureInfo.InvariantCulture),
+            PasswordBox c => c.Password,
+            DatePicker c => c.SelectedDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? "",
+            TextBox { IsReadOnly: false } c => c.Text,
+            _ => null
+        };
+
+        internal HashSet<FrameworkElement> PendingEdits() =>
+            edited.Where(pair => pair.Value()).Select(pair => pair.Key).ToHashSet();
+
+        // A submission carries its own edits. Any other modified field in a
+        // pane replaced by navigation still gets a chance to veto departure.
+        internal bool WouldDiscard(object address, string from)
+        {
+            foreach (var field in Submits)
+            {
+                if (!edited.TryGetValue(field.Value, out var dirty) || !dirty()) continue;
+                if (from == Name && address is object[] sent && sent is [object[] command, ..] &&
+                    Actions.Any(a => Equals(a.Group, field.Group) && a.Operation == field.Operation &&
+                        a.Link is object[] nav && nav is [object[] link] &&
+                        System.Collections.StructuralComparisons.StructuralEqualityComparer.Equals(link, command)) &&
+                    sent.Skip(1).OfType<object[]>().Any(pair => pair.Length == 2 && field.Key.Equals(pair[0]))) continue;
+                return true;
+            }
+            return false;
         }
 
         /// <summary>
         /// IListView.GetSubmissionValues: each control carrying a SubmitKey as a key and value pair,
-        /// the value as the control holds it. A read-only label and an empty value send nothing, and
-        /// a switch sends true when it is on.
+        /// the value as the control holds it. An optional field can clear a prefilled value.
+        /// A read-only label or disabled field never supplies a parameter.
         /// </summary>
-        public List<object> SubmissionValues()
+        public List<object> SubmissionValues(object group = null, string operation = "")
         {
             var pairs = new List<object>();
             foreach (var s in Submits)
             {
-                string v;
-                switch (s.Value)
+                if (!Equals(group, s.Group) || s.Operation != operation || !s.Value.IsEnabled) continue;
+                string v = FieldValue(s.Value, s.Operation);
+                if (v == null) continue;
+                if (s.Required && string.IsNullOrWhiteSpace(v))
                 {
-                    case CheckBox c: if (c.IsChecked != true) continue; v = "true"; break;
-                    case ComboBox c: v = c.SelectedItem as string; break;
-                    case Slider c: v = ((int)Math.Round(c.Value)).ToString(CultureInfo.InvariantCulture); break;
-                    case PasswordBox c: v = c.Password; break;
-                    case DatePicker c: v = c.SelectedDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture); break;
-                    case TextBox c: if (c.IsReadOnly) continue; v = c.Text; break;
-                    default: continue;
+                    s.Value.BringIntoView();
+                    s.Value.Focus();
+                    return null;
                 }
-                if (string.IsNullOrEmpty(v)) continue;
-                pairs.Add(new object[] { s.Key, v });
+                if (!s.SendEmpty && string.IsNullOrEmpty(v)) continue;
+                pairs.Add(new object[] { s.Key, v ?? "" });
             }
             return pairs;
         }
@@ -57,12 +148,25 @@ namespace Arest.Wpf
     // THE WIDGETS: one WPF element per iFactr interface lambda places. Each draws
     // the members its interface names -- ITextBox.Text, ISelectList.Items and
     // SelectedItem, IGridCell.NavigationLink and Children, the Font and colors of
-    // its row, set by lambda as iFactr's Converter sets them from the Style -- and
-    // nothing else decides a color, a size, a route or a control.
+    // its row, set by lambda as iFactr's Converter sets them from the Style.
+    // The platform supplies defaults for members the frame leaves unspecified.
     public static class Controls
     {
         /// <summary>The event half of the shim: a container that hands its events to lambda sets this.</summary>
         public static Action<object, string> Navigator = (address, from) => { };
+        public static Func<string, string, bool> Confirm = (title, question) =>
+            MessageBox.Show(question, title, MessageBoxButton.OKCancel, MessageBoxImage.Warning,
+                            MessageBoxResult.Cancel) == MessageBoxResult.OK;
+
+        public static bool CanLeave(IEnumerable<View> views, object address, string from) =>
+            !views.Any(v => v.Source?.WouldDiscard(address, from) == true) ||
+                Confirm("Unsaved changes", "Discard unsaved changes?");
+
+        internal static readonly ResourceDictionary PaneStyles = (ResourceDictionary)Application.LoadComponent(
+            new Uri("/arest-wpf;component/PaneStyles.xaml", UriKind.Relative));
+
+        static bool Selected(Dictionary<string, object> props) =>
+            Rows.True(props.GetValueOrDefault("Selected"));
 
         public static void Follow(object address, Pane pane)
         {
@@ -103,6 +207,7 @@ namespace Arest.Wpf
                 throw new InvalidOperationException("no widget paired to render:" + Rows.KindOf(row)
                     + "; lambda placed a control this container does not have");
             var e = w(row, pane);
+            if (!Rows.Enabled(Rows.Props(row))) e.IsEnabled = false;
             if (row.Length >= 5)
             {
                 Canvas.SetLeft(e, Rows.Num(row[1]));
@@ -113,25 +218,113 @@ namespace Arest.Wpf
             return e;
         }
 
-        /// <summary>IListView: the view's chrome (BackLink, Title, Menu, SearchBox) around its Canvas.</summary>
+        /// <summary>IListView: the view's chrome around either a placed canvas or a measured list.</summary>
         public sealed class View : DockPanel
         {
-            public readonly Canvas Content = new Canvas { ClipToBounds = true };
+            public readonly Panel Content;
+            internal readonly ScrollViewer Scroll = new()
+            {
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+                CanContentScroll = false
+            };
+            internal string Page;
+            internal FrameworkElement Selected;
+            internal readonly StackPanel Header = new();
+            internal LinkPages Pages;
+            internal Pane Source;
+            internal object[] Rows;
+
+            // Keep edits only on the same server-offered command, including
+            // its nested resource and witness. A replacement offer starts clean.
+            public bool RestoreDrafts(View prior)
+            {
+                var lost = prior.Source.PendingEdits();
+                if (Page != prior.Page || Source.Name != prior.Source.Name) return lost.Count != 0;
+                if (prior.Pages != null && Pages != null)
+                {
+                    Pages.Restore(prior.Pages);
+                    if (prior.Pages.Search.IsKeyboardFocusWithin) Pages.Search.Focus();
+                }
+                foreach (var action in Source.Actions.Where(a => a.Button.IsEnabled))
+                {
+                    if (!prior.Source.Actions.Any(a => a.Button.IsEnabled && Equals(a.Group, action.Group) &&
+                        a.Operation == action.Operation && System.Collections.StructuralComparisons.StructuralEqualityComparer.Equals(a.Link, action.Link))) continue;
+                    foreach (var field in Source.Submits.Where(s => Equals(s.Group, action.Group) && s.Operation == action.Operation && s.Value.IsEnabled))
+                    {
+                        var old = prior.Source.Submits.FirstOrDefault(s => Equals(s.Group, action.Group) &&
+                            s.Operation == action.Operation && s.Key == field.Key && s.Value.IsEnabled).Value;
+                        switch (old, field.Value)
+                        {
+                            case (TextBox a, TextBox b) when a.AcceptsReturn == b.AcceptsReturn && !b.IsReadOnly:
+                                b.Text = a.Text;
+                                b.Select(a.SelectionStart, a.SelectionLength);
+                                break;
+                            case (CheckBox a, CheckBox b): b.IsChecked = a.IsChecked; break;
+                            case (DatePicker a, DatePicker b): b.SelectedDate = a.SelectedDate; break;
+                            case (ComboBox a, ComboBox b) when b.Items.Contains(a.SelectedItem): b.SelectedItem = a.SelectedItem; break;
+                            case (Slider a, Slider b) when a.Minimum == b.Minimum && a.Maximum == b.Maximum:
+                                b.Value = a.Value;
+                                b.Tag = a.Tag;
+                                break;
+                            default: continue;
+                        }
+                        lost.Remove(old);
+                        if (old.IsKeyboardFocusWithin) field.Value.Focus();
+                    }
+                }
+                return lost.Count != 0;
+            }
+
+            internal View(bool flow)
+            {
+                Content = flow ? new StackPanel() : new Canvas { ClipToBounds = true };
+                if (flow) Scroll.HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled;
+            }
+
+            internal void Restore(double offset)
+            {
+                // Keep the current scroll position if the selected link is
+                // visible. A long list can open directly at a sibling.
+                var height = Scroll.ViewportHeight;
+                if (height <= 0) return;
+                offset = Math.Clamp(offset, 0, Scroll.ScrollableHeight);
+                if (Selected != null && Selected.Visibility == Visibility.Visible)
+                {
+                    var top = Selected.TranslatePoint(new Point(), Content).Y;
+                    if (top < offset || top + Selected.ActualHeight > offset + height)
+                        offset = top - Math.Max(0, (height - Selected.ActualHeight) / 2);
+                }
+                Scroll.ScrollToVerticalOffset(Math.Max(0, offset));
+            }
         }
 
         public static FrameworkElement ListView(object[] row, Pane pane)
         {
             var p = Rows.Props(row);
-            var v = new View { LastChildFill = true };
-            v.Background = BrushOf(p.GetValueOrDefault("BackgroundColor"));
-            var sep = BrushOf(p.GetValueOrDefault("SeparatorColor"));
+            bool flow = p.GetValueOrDefault("Layout") is "Flow" && row.Length >= 5;
+            if (pane != null) pane.Flow = flow;
+            var v = new View(flow) { LastChildFill = true };
+            System.Windows.Documents.TextElement.SetFontSize(v, 15);
+            v.Background = BrushOf(p.GetValueOrDefault("BackgroundColor")) ?? Brushes.White;
+            var sep = BrushOf(p.GetValueOrDefault("SeparatorColor")) ?? BrushOf("#D9E1E8");
             if (pane != null) pane.Separator = sep;
-            var header = new DockPanel { LastChildFill = true, Background = BrushOf(p.GetValueOrDefault("HeaderColor")) };
+            var header = new DockPanel { LastChildFill = true, MinHeight = 40 };
             var back = p.GetValueOrDefault("BackLink");
+            var tc = BrushOf(p.GetValueOrDefault("TitleColor"));
+            var caption = Rows.Text(p.GetValueOrDefault("Title"));
+            v.Page = Json.Write(new object[] { pane?.Name, p.GetValueOrDefault("Path") ?? new object[] { caption, back } });
             if (Rows.NonEmpty(back))
             {
-                var b = new WpfButton { Content = "‹ back", Background = Brushes.Transparent, BorderThickness = new Thickness(0),
-                                        Cursor = Cursors.Hand, Margin = new Thickness(0, 0, 8, 0) };
+                var parent = Rows.Text(p.GetValueOrDefault("BackTitle"));
+                var named = !string.IsNullOrWhiteSpace(parent);
+                var hint = named ? "Back to " + parent : "Back";
+                var width = row.Length >= 5 ? Rows.Num(row[3]) : 0;
+                var b = new WpfButton { Content = "←  " + (named ? parent : "Back"), Style = (Style)PaneStyles["Back"],
+                    MaxWidth = width > 0 ? Math.Min(240, width * 0.43) : 240,
+                    Margin = new Thickness(0, 0, 8, 0), ToolTip = hint };
+                if (tc != null) b.Foreground = tc;
+                AutomationProperties.SetName(b, hint);
                 b.Click += (s, e) => Follow(back, pane);
                 DockPanel.SetDock(b, Dock.Left);
                 header.Children.Add(b);
@@ -143,27 +336,28 @@ namespace Arest.Wpf
                 DockPanel.SetDock(m, Dock.Right);
                 header.Children.Add(m);
             }
-            var title = new TextBlock { Text = Rows.Text(p.GetValueOrDefault("Title")), FontWeight = FontWeights.SemiBold,
-                                        VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
-            var tc = BrushOf(p.GetValueOrDefault("TitleColor"));
-            if (tc != null) title.Foreground = tc;
+            var title = new TextBlock { Text = caption, ToolTip = caption, FontWeight = FontWeights.SemiBold,
+                FontSize = 16, Foreground = tc ?? BrushOf("#19324B"), TextAlignment = TextAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
             header.Children.Add(title);
-            var top = new StackPanel();
-            top.Children.Add(new Border { Child = header, Padding = new Thickness(14, 6, 14, 6), MinHeight = 32,
-                                          BorderBrush = sep, BorderThickness = new Thickness(0, 0, 0, 1) });
+            var top = v.Header;
+            top.Children.Add(new Border { Child = header, Padding = new Thickness(8, 4, 8, 4),
+                Background = BrushOf(p.GetValueOrDefault("HeaderColor")) ?? BrushOf("#F4F7FA"),
+                BorderBrush = sep, BorderThickness = new Thickness(0, 0, 0, 1) });
             var search = p.GetValueOrDefault("SearchBox");
             if (Rows.NonEmpty(search))
                 top.Children.Add(new Border { Child = Draw((object[])search, pane), Padding = new Thickness(14, 8, 14, 8) });
             DockPanel.SetDock(top, Dock.Top);
             v.Children.Add(top);
-            if (row.Length >= 5)
+            if (!flow && row.Length >= 5)
             {
                 v.Content.Width = Rows.Num(row[3]);
                 v.Content.Height = Rows.Num(row[4]);
+                v.Content.HorizontalAlignment = HorizontalAlignment.Left;
             }
-            v.Content.HorizontalAlignment = HorizontalAlignment.Left;
             v.Content.VerticalAlignment = VerticalAlignment.Top;
-            v.Children.Add(v.Content);
+            v.Scroll.Content = v.Content;
+            v.Children.Add(v.Scroll);
             return v;
         }
 
@@ -171,12 +365,15 @@ namespace Arest.Wpf
         public static FrameworkElement SectionHeader(object[] row, Pane pane)
         {
             var p = Rows.Props(row);
-            var t = new TextBlock { Text = Rows.Text(p.GetValueOrDefault("Text")).ToUpperInvariant(), VerticalAlignment = VerticalAlignment.Center,
-                                    TextTrimming = TextTrimming.CharacterEllipsis };
+            var t = new TextBlock { Text = Rows.Text(p.GetValueOrDefault("Text")).ToUpperInvariant(),
+                FontSize = 13, FontWeight = FontWeights.SemiBold, Foreground = BrushOf("#3E566B"),
+                VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
+            if (pane?.Flow is true) t.TextWrapping = TextWrapping.Wrap;
             Font(t, p.GetValueOrDefault("Font"));
             var fg = BrushOf(p.GetValueOrDefault("ForegroundColor"));
             if (fg != null) t.Foreground = fg;
-            return new Border { Child = t, Background = BrushOf(p.GetValueOrDefault("BackgroundColor")) };
+            return new Border { Child = t, Padding = new Thickness(10, 0, 10, 0),
+                Background = BrushOf(p.GetValueOrDefault("BackgroundColor")) ?? BrushOf("#F1F5F8") };
         }
 
         /// <summary>IGridCell: a Canvas holding its Children placed relative to it; with a NavigationLink, the cell is the link.</summary>
@@ -193,11 +390,17 @@ namespace Arest.Wpf
             var link = p.GetValueOrDefault("NavigationLink");
             if (Rows.NonEmpty(link))
             {
-                var sel = BrushOf(p.GetValueOrDefault("SelectionColor"));
+                var sel = BrushOf(p.GetValueOrDefault("SelectionColor")) ?? BrushOf("#DFEEFC");
+                var current = Selected(p);
+                if (current)
+                {
+                    cell.Background = sel;
+                    if (pane != null) pane.Selected = border;
+                }
                 border.Cursor = Cursors.Hand;
                 border.MouseLeftButtonUp += (s, e) => Follow(link, pane);
-                border.MouseEnter += (s, e) => { if (sel != null) cell.Background = sel; };
-                border.MouseLeave += (s, e) => { cell.Background = bg ?? Brushes.Transparent; };
+                border.MouseEnter += (s, e) => { cell.Background = sel; };
+                border.MouseLeave += (s, e) => { if (!current) cell.Background = bg ?? Brushes.Transparent; };
             }
             return border;
         }
@@ -215,6 +418,12 @@ namespace Arest.Wpf
                 return t;
             }
             var l = new TextBlock { Text = Rows.Text(p.GetValueOrDefault("Text")), TextTrimming = TextTrimming.CharacterEllipsis };
+            if (pane?.Flow is true)
+            {
+                l.TextWrapping = TextWrapping.Wrap;
+                l.Padding = new Thickness(8, 4, 8, 4);
+                l.VerticalAlignment = VerticalAlignment.Center;
+            }
             Font(l, p.GetValueOrDefault("Font"));
             if (fg != null) l.Foreground = fg;
             return l;
@@ -225,7 +434,13 @@ namespace Arest.Wpf
         {
             var p = Rows.Props(row);
             var t = new TextBox { Text = Rows.Text(p.GetValueOrDefault("Text")), IsReadOnly = true, TextWrapping = TextWrapping.Wrap,
-                                  VerticalScrollBarVisibility = ScrollBarVisibility.Auto, BorderThickness = new Thickness(0) };
+                Padding = new Thickness(8, 0, 8, 0), Foreground = BrushOf("#1D3346"), VerticalContentAlignment = VerticalAlignment.Center,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto, BorderThickness = new Thickness(0) };
+            if (pane?.Flow is true)
+            {
+                t.IsTabStop = false;
+                t.VerticalScrollBarVisibility = ScrollBarVisibility.Disabled;
+            }
             Font(t, p.GetValueOrDefault("Font"));
             var fg = BrushOf(p.GetValueOrDefault("ForegroundColor"));
             if (fg != null) t.Foreground = fg;
@@ -238,21 +453,65 @@ namespace Arest.Wpf
         public static FrameworkElement TextBox(object[] row, Pane pane)
         {
             var p = Rows.Props(row);
-            var t = new TextBox { Text = Rows.Text(p.GetValueOrDefault("Text")), VerticalContentAlignment = VerticalAlignment.Center };
+            var value = Rows.Text(p.GetValueOrDefault("Text"));
+            // The generated row carries one binding. Pair the field design
+            // with the registered input while preserving its submitted text.
+            if (p.GetValueOrDefault("Control") is string kind && kind != "textbox")
+            {
+                switch (kind)
+                {
+                    case "textarea": return TextArea(row, pane);
+                    case "passwordbox": return PasswordBox(row, pane);
+                    case "timepicker": return TimePicker(row, pane);
+                    case "datepicker" when value == "" || DateTime.TryParseExact(value, "yyyy-MM-dd",
+                        CultureInfo.InvariantCulture, DateTimeStyles.None, out _): return DatePicker(row, pane);
+                    case "selectlist": return SelectList(row, pane);
+                    case "switch" when value is "" or "T": return Switch(row, pane);
+                    case "slider" when Rows.SliderRange(p, value): return Slider(row, pane);
+                }
+            }
+            if (value.Contains('\n') || value.Contains('\r')) return TextArea(row, pane);
+            var t = new TextBox { Text = value, VerticalContentAlignment = VerticalAlignment.Center };
             Font(t, p.GetValueOrDefault("Font"));
             var k = p.GetValueOrDefault("KeyboardType");
-            if ("Symbolic".Equals(k) || "PIN".Equals(k)) t.TextAlignment = TextAlignment.Right;
-            pane?.Submit(p.GetValueOrDefault("SubmitKey"), t);
-            return t;
+            t.TextAlignment = p.GetValueOrDefault("TextAlignment") switch
+            {
+                "right" => TextAlignment.Right, "center" => TextAlignment.Center, "left" => TextAlignment.Left,
+                _ when k is "Symbolic" or "PIN" or "number" or "decimal" => TextAlignment.Right,
+                _ => TextAlignment.Left
+            };
+            var scope = k switch
+            {
+                "number" => InputScopeNameValue.Digits, "decimal" => InputScopeNameValue.Number,
+                "email" => InputScopeNameValue.EmailSmtpAddress, "phone" => InputScopeNameValue.TelephoneNumber,
+                "url" => InputScopeNameValue.Url, _ => InputScopeNameValue.Default
+            };
+            t.InputScope = new InputScope { Names = { new InputScopeName(scope) } };
+            t.SpellCheck.IsEnabled = p.GetValueOrDefault("TextCompletion") is "offer-suggestions" or "auto-correct";
+            pane?.Submit(p, t);
+            return WithPlaceholder(t, p);
+        }
+
+        static FrameworkElement WithPlaceholder(TextBox input, Dictionary<string, object> p)
+        {
+            var caption = Rows.Text(p.GetValueOrDefault("Placeholder"));
+            if (caption.Length == 0) return input;
+            var hint = new TextBlock { Text = caption, Foreground = Brushes.DimGray, IsHitTestVisible = false,
+                Margin = new Thickness(5, 3, 5, 3), VerticalAlignment = input.AcceptsReturn ? VerticalAlignment.Top : VerticalAlignment.Center,
+                TextTrimming = TextTrimming.CharacterEllipsis };
+            void Update() => hint.Visibility = input.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+            input.TextChanged += (_, _) => Update();
+            Update();
+            return new Grid { Children = { input, hint } };
         }
 
         /// <summary>IPasswordBox: masked entry of its Password.</summary>
         public static FrameworkElement PasswordBox(object[] row, Pane pane)
         {
             var p = Rows.Props(row);
-            var t = new PasswordBox { Password = Rows.Text(p.GetValueOrDefault("Password")), VerticalContentAlignment = VerticalAlignment.Center };
+            var t = new PasswordBox { Password = Rows.Value(p, "Password"), VerticalContentAlignment = VerticalAlignment.Center };
             Font(t, p.GetValueOrDefault("Font"));
-            pane?.Submit(p.GetValueOrDefault("SubmitKey"), t);
+            pane?.Submit(p, t);
             return t;
         }
 
@@ -262,9 +521,10 @@ namespace Arest.Wpf
             var p = Rows.Props(row);
             var t = new TextBox { Text = Rows.Text(p.GetValueOrDefault("Text")), AcceptsReturn = true, TextWrapping = TextWrapping.Wrap,
                                   VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+            if (pane?.Flow is true) { t.MinLines = 3; t.MaxLines = 8; }
             Font(t, p.GetValueOrDefault("Font"));
-            pane?.Submit(p.GetValueOrDefault("SubmitKey"), t);
-            return t;
+            pane?.Submit(p, t);
+            return WithPlaceholder(t, p);
         }
 
         /// <summary>IDatePicker: WPF's own, its Date when there is one.</summary>
@@ -272,11 +532,11 @@ namespace Arest.Wpf
         {
             var p = Rows.Props(row);
             var d = new DatePicker { SelectedDateFormat = DatePickerFormat.Short };
-            if (DateTime.TryParseExact(Rows.Text(p.GetValueOrDefault("Date")), "yyyy-MM-dd", CultureInfo.InvariantCulture,
+            if (DateTime.TryParseExact(Rows.Value(p, "Date"), "yyyy-MM-dd", CultureInfo.InvariantCulture,
                                        DateTimeStyles.None, out var when))
                 d.SelectedDate = when;
             Font(d, p.GetValueOrDefault("Font"));
-            pane?.Submit(p.GetValueOrDefault("SubmitKey"), d);
+            pane?.Submit(p, d);
             return d;
         }
 
@@ -284,9 +544,9 @@ namespace Arest.Wpf
         public static FrameworkElement TimePicker(object[] row, Pane pane)
         {
             var p = Rows.Props(row);
-            var t = new TextBox { Text = Rows.Text(p.GetValueOrDefault("Time")), ToolTip = "HH:mm", VerticalContentAlignment = VerticalAlignment.Center };
+            var t = new TextBox { Text = Rows.Value(p, "Time"), ToolTip = "HH:mm", VerticalContentAlignment = VerticalAlignment.Center };
             Font(t, p.GetValueOrDefault("Font"));
-            pane?.Submit(p.GetValueOrDefault("SubmitKey"), t);
+            pane?.Submit(p, t);
             return t;
         }
 
@@ -298,10 +558,11 @@ namespace Arest.Wpf
             c.Items.Add("");
             if (p.GetValueOrDefault("Items") is object[] items)
                 foreach (var i in items) c.Items.Add(Rows.Text(i));
-            var selected = Rows.Text(p.GetValueOrDefault("SelectedItem"));
-            c.SelectedItem = c.Items.Contains(selected) ? selected : "";
+            var selected = Rows.Value(p, "SelectedItem");
+            if (c.Items.Contains(selected)) c.SelectedItem = selected;
+            else { c.IsEditable = true; c.IsReadOnly = true; c.Text = selected; }
             Font(c, p.GetValueOrDefault("Font"));
-            pane?.Submit(p.GetValueOrDefault("SubmitKey"), c);
+            pane?.Submit(p, c);
             return c;
         }
 
@@ -309,9 +570,9 @@ namespace Arest.Wpf
         public static FrameworkElement Switch(object[] row, Pane pane)
         {
             var p = Rows.Props(row);
-            var c = new CheckBox { IsChecked = "true".Equals(Rows.Text(p.GetValueOrDefault("Value"))) || true.Equals(p.GetValueOrDefault("Value")),
+            var c = new CheckBox { IsChecked = Rows.True(p.GetValueOrDefault("Value") ?? p.GetValueOrDefault("Text")),
                                    VerticalAlignment = VerticalAlignment.Center };
-            pane?.Submit(p.GetValueOrDefault("SubmitKey"), c);
+            pane?.Submit(p, c);
             return c;
         }
 
@@ -320,9 +581,18 @@ namespace Arest.Wpf
         {
             var p = Rows.Props(row);
             double min = Rows.Num(p.GetValueOrDefault("MinValue")), max = Math.Max(min, Rows.Num(p.GetValueOrDefault("MaxValue")));
-            var s = new Slider { Minimum = min, Maximum = max, Value = Math.Max(min, Math.Min(max, Rows.Num(p.GetValueOrDefault("Value")))),
+            var value = Rows.Value(p, "Value");
+            var s = new Slider { Minimum = min, Maximum = max, Value = Math.Clamp(Rows.Num(value), min, max),
                                  VerticalAlignment = VerticalAlignment.Center };
-            pane?.Submit(p.GetValueOrDefault("SubmitKey"), s);
+            if (p.ContainsKey("Control"))
+            {
+                s.Tag = value;
+                s.AutoToolTipPlacement = System.Windows.Controls.Primitives.AutoToolTipPlacement.TopLeft;
+                s.IsSnapToTickEnabled = true;
+                s.TickFrequency = 1;
+                s.ValueChanged += (_, _) => s.Tag = null;
+            }
+            pane?.Submit(p, s);
             return s;
         }
 
@@ -337,16 +607,49 @@ namespace Arest.Wpf
             return i;
         }
 
+        /// <summary>Only an explicit Submit collects the fields belonging to its link.</summary>
+        static void Activate(Dictionary<string, object> p, Pane pane)
+        {
+            var link = p.GetValueOrDefault("NavigationLink");
+            if (!Rows.NonEmpty(link) || !Rows.Enabled(p)) return;
+            if ("Submit".Equals(p.GetValueOrDefault("Action")))
+            {
+                var values = pane?.SubmissionValues(p.GetValueOrDefault("SubmitGroup"), Rows.Text(p.GetValueOrDefault("Operation")));
+                if (values == null) return;
+                link = Rows.Concat(link, values);
+            }
+            var question = Rows.Text(p.GetValueOrDefault("ConfirmationText"));
+            if (!string.IsNullOrWhiteSpace(question) && !Confirm(Rows.Text(p.GetValueOrDefault("Title")), question)) return;
+            Follow(link, pane);
+        }
+
         /// <summary>IButton: its Title, following its NavigationLink.</summary>
         public static FrameworkElement Button(object[] row, Pane pane)
         {
             var p = Rows.Props(row);
-            var b = new WpfButton { Content = Rows.Text(p.GetValueOrDefault("Title")) };
+            bool submit = "Submit".Equals(p.GetValueOrDefault("Action"));
+            bool current = !submit && Selected(p);
+            var text = Rows.Text(p.GetValueOrDefault("Title"));
+            var b = new WpfButton { Content = text, ToolTip = text,
+                IsEnabled = Rows.Enabled(p) && Rows.NonEmpty(p.GetValueOrDefault("NavigationLink")),
+                Style = (Style)PaneStyles[submit ? p.GetValueOrDefault("Operation") is "delete" ? "Delete" : "Submit"
+                                                 : current ? "Current" : "Navigation"] };
+            AutomationProperties.SetName(b, text);
+            if (submit) pane?.Actions.Add((p.GetValueOrDefault("SubmitGroup"), Rows.Text(p.GetValueOrDefault("Operation")), b,
+                p.GetValueOrDefault("NavigationLink")));
+            else if (pane?.Flow is true && Rows.NonEmpty(p.GetValueOrDefault("NavigationLink"))) pane.ReadLinks.Add(b);
+            if (submit) AutomationProperties.SetHelpText(b, Rows.Text(p.GetValueOrDefault("ConfirmationText")));
+            if (current)
+            {
+                AutomationProperties.SetItemStatus(b, "Current");
+                if (pane != null) pane.Selected = b;
+            }
             Font(b, p.GetValueOrDefault("Font"));
             var fg = BrushOf(p.GetValueOrDefault("ForegroundColor"));
             if (fg != null) b.Foreground = fg;
-            var link = p.GetValueOrDefault("NavigationLink");
-            b.Click += (s, e) => Follow(link, pane);
+            var bg = BrushOf(current ? p.GetValueOrDefault("SelectionColor") : p.GetValueOrDefault("BackgroundColor"));
+            if (bg != null) b.Background = bg;
+            b.Click += (s, e) => Activate(p, pane);
             return b;
         }
 
@@ -365,13 +668,8 @@ namespace Arest.Wpf
         {
             var p = Rows.Props(row);
             var b = new WpfButton { Content = Rows.Text(p.GetValueOrDefault("Title")), Padding = new Thickness(8, 2, 8, 2), Margin = new Thickness(6, 0, 0, 0) };
-            var link = p.GetValueOrDefault("NavigationLink");
-            var submit = "Submit".Equals(p.GetValueOrDefault("Action"));
-            b.Click += (s, e) =>
-            {
-                if (submit && pane != null && Rows.NonEmpty(link)) Follow(Rows.Concat(link, pane.SubmissionValues()), pane);
-                else Follow(link, pane);
-            };
+            b.IsEnabled = Rows.Enabled(p) && Rows.NonEmpty(p.GetValueOrDefault("NavigationLink"));
+            b.Click += (s, e) => Activate(p, pane);
             return b;
         }
 
@@ -399,11 +697,30 @@ namespace Arest.Wpf
         public static FrameworkElement Alert(object[] row, Pane pane)
         {
             var p = Rows.Props(row);
-            var t = new TextBlock { TextWrapping = TextWrapping.Wrap };
-            t.Inlines.Add(new System.Windows.Documents.Run(Rows.Text(p.GetValueOrDefault("Title"))) { FontWeight = FontWeights.Bold });
-            t.Inlines.Add(new System.Windows.Documents.Run("  " + Rows.Text(p.GetValueOrDefault("Message"))));
-            return new Border { Child = t, Padding = new Thickness(16, 8, 16, 8),
-                                Background = new SolidColorBrush(Color.FromRgb(0xFF, 0xF4, 0xE5)) };
+            var (background, foreground, mark) = Rows.Text(p.GetValueOrDefault("Outcome")) switch
+            {
+                "committed" => ("#E8F6EF", "#14583B", "✓"),
+                "refused" => ("#FDEDEC", "#8E2624", "!"),
+                "unavailable" => ("#FFF3DF", "#78420B", "!"),
+                _ => ("#FFF4E5", "#5E4220", "")
+            };
+            var title = Rows.Text(p.GetValueOrDefault("Title"));
+            var message = Rows.Text(p.GetValueOrDefault("Message"));
+            if (p.GetValueOrDefault("Outcome") is "committed")
+            {
+                var target = p.GetValueOrDefault("Target") is object[] path
+                    ? string.Join(" / ", path.OfType<string>().Where(s => !string.IsNullOrWhiteSpace(s))) : "";
+                var state = Rows.Text(p.GetValueOrDefault("State"));
+                if (!string.IsNullOrWhiteSpace(state)) target += (target.Length == 0 ? "" : " → ") + state;
+                if (target.Length > 0) message += (message.Length == 0 ? "" : "   ·   ") + target;
+            }
+            var t = new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = BrushOf(foreground), FontSize = 15 };
+            t.Inlines.Add(new System.Windows.Documents.Run((mark == "" ? "" : mark + "   ") + title) { FontWeight = FontWeights.SemiBold });
+            if (message.Length > 0) t.Inlines.Add(new System.Windows.Documents.Run("   " + message));
+            AutomationProperties.SetName(t, title + " " + message);
+            AutomationProperties.SetLiveSetting(t, AutomationLiveSetting.Polite);
+            return new Border { Child = t, Padding = new Thickness(16, 12, 16, 12), Background = BrushOf(background),
+                BorderThickness = new Thickness(4, 0, 0, 0), BorderBrush = t.Foreground };
         }
     }
 
@@ -440,6 +757,15 @@ namespace Arest.Wpf
         };
 
         public static bool NonEmpty(object v) => v is object[] a && a.Length > 0;
+        public static string Value(Dictionary<string, object> p, string name) =>
+            Text(p.ContainsKey("Control") ? p.GetValueOrDefault("Text") : p.GetValueOrDefault(name));
+        public static bool SliderRange(Dictionary<string, object> p, string value) =>
+            int.TryParse(Text(p.GetValueOrDefault("MinValue")), out int lo) &&
+            int.TryParse(Text(p.GetValueOrDefault("MaxValue")), out int hi) && lo < hi &&
+            (value == "" || int.TryParse(value, out int n) && lo <= n && n <= hi);
+        public static bool True(object v) => v is "true" or "T" or true;
+        public static bool Enabled(Dictionary<string, object> props) =>
+            !props.TryGetValue("IsEnabled", out var value) || True(value);
 
         public static object[] Concat(object link, List<object> more)
         {
@@ -453,19 +779,40 @@ namespace Arest.Wpf
     /// <summary>
     /// THE LAYOUT ENGINE, render:wpf: a screen's placed rows to its WPF view. Lambda decided every
     /// position (ui:arrange) and every color and font (each row's members), so this takes the
-    /// first row, the view, as the container and puts every other row's element on its Canvas at
-    /// the rectangle lambda gave it, a later row above an earlier one -- the absolutely placed
-    /// rectangles iFactr's Canvas layout engine took.
+    /// first row, the view, as the container. A Flow frame gives the minimum rectangles of
+    /// Core.Layout.flow. Keep the insets and gaps while WPF measures at the current viewport
+    /// width. An absolute frame still permits overlapping elements on its canvas.
     /// </summary>
     public static class Screen
     {
-        public static FrameworkElement Draw(object[] placed, Pane pane)
+        public static Controls.View Draw(object[] placed, Pane pane)
         {
             var view = placed.OfType<object[]>().FirstOrDefault(r => Rows.KindOf(r) == "listview")
                        ?? new object[] { "listview", 0, 0, 0, 0, new object[0] };
             var v = (Controls.View)Registry.Widgets["render:listview"](view, pane);
+            v.Source = pane;
+            v.Rows = placed;
+            double bottom = 0;
             foreach (var r in placed.OfType<object[]>())
-                if (!ReferenceEquals(r, view)) v.Content.Children.Add(Controls.Draw(r, pane));
+            {
+                if (ReferenceEquals(r, view)) continue;
+                var control = Controls.Draw(r, pane);
+                if (v.Content is StackPanel && r.Length >= 5)
+                {
+                    var x = Rows.Num(r[1]);
+                    var y = Rows.Num(r[2]);
+                    var right = Rows.Num(view[3]) - x - Rows.Num(r[3]);
+                    control.Margin = new Thickness(x, y - bottom, right, 0);
+                    control.MinHeight = Math.Max(control.MinHeight, Rows.Num(r[4]));
+                    control.Width = control.Height = double.NaN;
+                    bottom = y + Rows.Num(r[4]);
+                }
+                v.Content.Children.Add(control);
+            }
+            if (v.Content is StackPanel) v.Content.Margin = new Thickness(0, 0, 0, Math.Max(0, Rows.Num(view[4]) - bottom));
+            v.Selected = pane?.Selected;
+            if (pane?.ReadLinks.Count > LinkPages.Size)
+                v.Pages = new LinkPages(v, pane.ReadLinks, (Style)Controls.PaneStyles["Back"]);
             return v;
         }
     }

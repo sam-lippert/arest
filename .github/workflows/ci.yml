@@ -16,9 +16,8 @@
 #
 # THE GUI STATIONS ARE PART OF IT: GUI runners must build. CasesTest alone
 # reaches Arest and Reader and not Gui or Program, so the java leg compiles
-# every source in the runner, and the wpf container has a step of its
-# own — conditional, because it links iFactr.Wpf, iFactr.UI and MonoCross from
-# the iFactr-WPF repo BESIDE this one, which a CI checkout does not have.
+# every source in the runner. The WPF client builds from this checkout
+# with the Windows .NET SDK.
 #
 # THE RUST STATION IS OWED, not quietly dropped. tools/rust-host carries
 # the tests
@@ -73,21 +72,6 @@ jobs:
         shell: bash
         working-directory: tools/cs-runner-tests
         run: dotnet test --nologo -v q
-      # the iFactr container. TWO of its inputs live OUTSIDE this repo: the
-      # references are DISTRIBUTION DLLs from the sibling iFactr-WPF repo, and
-      # ComposeCanon splices an app's checked carriers from ../apps/<app>/.check
-      # — and apps is a set of repos, one .git each. A CI checkout has neither,
-      # so this SKIPS and says so; a skip is never read as a pass.
-      #
-      # It reads no journal carrier: this container builds against a carrier
-      # dir with no journal in it. What the station still owes is durability -- Boot.cs
-      # folded a journal where the js host loads the tables, and neither GUI
-      # writes rows the way emitToDb does.
       - name: wpf container
         shell: bash
-        run: |
-          if [ -d ../iFactr-WPF ] && [ -d ../apps/tasks/.check ]; then
-            dotnet build tools/wpf-runner -v q --nologo
-          else
-            echo "SKIPPED: needs iFactr-WPF and apps/tasks/.check beside this repo"
-          fi
+        run: dotnet build tools/wpf-runner -v q --nologo

@@ -1,38 +1,113 @@
 # wpf-runner — the WPF platform
 
-A platform is a shim that registers its paired controls, hands each event to
-lambda and draws what lambda answers, and nothing else. There is a
-registration surface per platform -- Slint in Rust, WPF in C#, React for the
-web -- and any host language goes through the same surface. This
-is the C# one, the sibling of the web renderer and of
-`tools/java-runner/Gui.java`:
+The AREST client builds with the .NET 10 SDK on Windows and uses standard
+WPF controls. iFactr is a historical design reference. The build and runtime
+require no iFactr or MonoCross assemblies, source repositories or signing keys.
 
-- `Registry.cs`: the pairing table, iFactr-WPF's `WpfFactory.OnSetDefinitions`
-  over lambda's names -- `render:<kind>` for the nineteen iFactr interfaces
-  lambda places, and the layout engine `render:wpf` (Render Target 'wpf') --
-  and the platform's IPlatformDefaults, iFactr-WPF's own margins, cell height
-  and Segoe UI fonts.
-- `Controls.cs`: one WPF element per interface, each drawing the members its
-  interface names and the Font and colors of its row, and `Screen`, the layout
-  engine: the view's chrome around a Canvas holding every other row at the
-  rectangle lambda placed it.
-- `Navigate.cs`: the one call, `POST /navigate` on the serving host, the
-  request `<stacks, address, widths, registered, defaults, from>` and the
-  answer `<stacks, style, panes, unpaired, alert>`. A write is a request of
-  the same interface: a form's Submit sends its values with its link
-  (IListView.Submit) and main:api commits or refuses it, the refusal drawn
-  as the IAlert.
+The WPF client registers controls, sends navigation events and draws the
+frames returned by AREST. It shares its frame format with the Swing client
+in `tools/java-runner/Gui.java`.
 
-The pairing is lambda's: each request carries the names registered here and
-`ui:unpaired` answers over them, so a frame naming one is a refusal to draw.
-Nothing here reads lambda, boots a store, validates or persists.
+- `Registry.cs` pairs the nineteen `render:<kind>` names declared in the
+  AREST metamodel with WPF controls. It also supplies the `render:wpf`
+  layout engine, margins, cell height and fonts.
+- `Controls.cs` draws placed controls on a canvas. For a list with
+  `Layout` set to `Flow`, the frame supplies minimum rectangles. Both
+  native clients preserve the insets and gaps, measure wrapped text
+  at the current viewport width and move subsequent rows down by the
+  extra height. Resizing keeps the controls and issues no requests.
+- The `Control` property of a generated field selects text, multiline,
+  masked, choice, switch, date, time or integer slider input. The
+  server supplies the initial `Text`, choices, bounds and hints.
+  Unrepresentable slider ranges use text. Unary switches submit `T`
+  or an empty string. Single-line fields use `KeyboardReturnType` and
+  `NextField` to move or submit within the specified form.
+- `LinkPages.cs` and the Swing counterpart locally filter and page
+  Flow lists with more than 50 read links. The initial page contains
+  the current selection. Paging retains the original controls, including
+  unsent form values, and never sends a navigation request.
+- Only the application supplies actions. An explicit Submit button
+  collects enabled fields with its own `Operation` and `SubmitGroup`, in
+  placement order. Transition fields and buttons omit `Operation`.
+  Each `SubmitKey` identifies the field even when labels coincide.
+  `Required` set to `T` or `true` returns focus to a missing input.
+  An optional `F` field sends its empty string so clearing a value works.
+  Links for reading and listing never collect fields. A nonempty
+  `ConfirmationText` requests confirmation before following the button.
+- Before manual navigation or window close, both clients check for
+  outstanding edits in Flow panes. The discard dialog defaults to
+  Cancel. Saving carries its own fields, while edits on a different
+  form still require confirmation. Reverting to the initial value
+  removes the warning. A rejected draft retains its original baseline.
+  This is a local departure veto. The explorer follows `BackLink` and
+  the resource ancestry returned by `/navigate`. Its paths lack the
+  tab keys, per-entry stack identities and root flags needed for the
+  separate `/panes` history protocol.
+- `PaneStyles.xaml` distinguishes links from explicit Submit actions.
+  A navigation button with `Selected` set to `"true"` remains highlighted
+  after the pointer leaves. The parent pane restores its scroll position
+  and reveals that link if it would otherwise be outside the viewport.
+  The header and Back link stay fixed while the content scrolls.
+  `BackTitle` names the destination of that pane's `BackLink`.
+  Navigation labels use the resource text verbatim.
+  The window reserves space for the pane divider and vertical scroll bar
+  before asking AREST to place the rows.
+- `Navigate.cs` sends `POST /navigate` with
+  `<stacks, address, widths, registered, defaults, from>` and reads
+  `<stacks, style, panes, unpaired, alert>`. A submission carries the
+  server-supplied link followed by pairs of keys and values. For create,
+  update and delete, that link contains the resource path, operation and
+  witness supplied by the application. The application checks the request
+  and returns a fresh frame. On HTTP 422 the client restores submitted
+  text only when the full link still matches and the same form offers
+  the field. It discards stale drafts on HTTP 409. An alert can
+  distinguish `committed`, `refused` and `unavailable` via `Outcome`.
+  A commit carries the resource's `Target` path and resulting `State`.
+  For example, turning off a switch may produce the message
+  “Turnstile is powered — off”. The fresh authorized form supplies the
+  value. The next manual navigation clears the receipt.
+  The window measures the alert above the panes. Frames without these
+  optional properties still display.
+- `LiveFrames.cs` and the remote Swing client subscribe to each distinct
+  visible Flow `Path` under `/events`. A `ready` or `invalidate` event
+  triggers a read of the current resource through `/navigate`. They
+  coalesce overlapping requests, ignore late replies after navigation
+  and preserve unchanged panes. On a changed pane, an edit survives
+  only if its resource, operation, group, field key and full command
+  link including witness still match. Passwords are never copied into
+  replacement controls. If a live projection removes a pane, revokes a command or
+  changes its witness, both clients warn when any unsaved field could
+  not be carried forward. Each submission replaces the prior
+  receipt with a pending indicator until the server answers. Snapshots and Swing's local transport do not subscribe.
+
+Each request carries the registered control names. The client declines to
+draw a frame when the server reports an unpaired control. The application
+owns validation and persistence.
 
     dotnet build -c Release
     AREST_PORT=8787 bin/Release/net10.0-windows/arest-wpf.exe
-    AREST_PORT=8787 bin/Release/net10.0-windows/arest-wpf.exe snapshot <dir>
+    AREST_PORT=8787 bin/Release/net10.0-windows/arest-wpf.exe snapshot <dir> '["SupportCase","SC-1043"]'
 
-`snapshot` drives the same container with no window and writes each frame it
-draws to a PNG (RenderTargetBitmap), the form's Submit clicked through its own
-button.
+With one or more JSON paths, `snapshot` reads the root and those resources
+without submitting forms. It writes each frame to a PNG using the same WPF
+controls as the window. Omitting all paths runs the legacy base-store
+fixture, which includes writes.
 
-It starts from navigate: the platform keeps no UI logic of its own.
+## Offline control checks
+
+From this directory, run the following in PowerShell with the .NET 10
+SDK, PowerShell 7.6 or newer and a JDK. Both clients render the same
+fixture in memory, exercise the buttons and check the exact submissions.
+The checks do not start a server, open a window or access a store.
+
+    dotnet build -c Release
+    pwsh -NoProfile -STA -File checks/Check.ps1
+    javac -encoding UTF-8 -cp "../lib/sqlite-jdbc.jar;../lib/slf4j-api.jar" -sourcepath ../java-runner -d obj/native-check ../java-runner/Gui.java checks/GuiCheck.java
+    java "-Djava.awt.headless=true" -cp obj/native-check GuiCheck checks/frame.json
+
+The optional event test runs both suites in sequence and starts a
+disposable loopback service for each. It checks that a dirty field
+survives a matching offer and is replaced when the witness changes.
+Both events must cause resource reads. The service accepts no writes.
+
+    python -B checks/events.py

@@ -17,7 +17,7 @@ namespace Arest.Wpf
         public object[] Alert;
         public int Status;
 
-        public static Frame From(object answer, int status)
+        public static Frame From(object answer, int status, object address = null)
         {
             var a = answer as object[] ?? new object[0];
             var f = new Frame { Status = status };
@@ -28,28 +28,61 @@ namespace Arest.Wpf
                     f.Panes.Add(new KeyValuePair<string, object[]>(Rows.Text(e[0]), e[1] as object[] ?? new object[0]));
             if (a.Length > 3 && a[3] is object[] unpaired) f.Unpaired.AddRange(unpaired.Select(Rows.Text));
             f.Alert = a.Length > 4 && Rows.NonEmpty(a[4]) ? (object[])a[4] : null;
+            if (f.Unpaired.Count == 0) f.RestoreFields(address);
             return f;
+        }
+
+        /// <summary>Only carry rejected text into the same offered form. The link includes
+        /// its nested resource path and witness, so stale edits cannot cross records.</summary>
+        internal void RestoreFields(object address)
+        {
+            if (Status != 422 || address is not object[] sent || sent.Length == 0 || sent[0] is not object[] target) return;
+            if (Alert != null && Rows.Props(Alert).GetValueOrDefault("Outcome") is "unavailable" or "committed") return;
+            var values = new Dictionary<string, string>();
+            foreach (var pair in sent.Skip(1).OfType<object[]>())
+                if (pair.Length == 2 && pair[0] is string key && pair[1] is string value) values[key] = value;
+            foreach (var pane in Panes)
+            {
+                var rows = pane.Value.OfType<object[]>();
+                var button = rows.Where(r => Rows.KindOf(r) == "button").Select(Rows.Props).FirstOrDefault(p =>
+                    Rows.Enabled(p) && "Submit".Equals(p.GetValueOrDefault("Action")) &&
+                    p.GetValueOrDefault("NavigationLink") is object[] nav && nav is [object[] link] &&
+                    System.Collections.StructuralComparisons.StructuralEqualityComparer.Equals(link, target));
+                if (button?.GetValueOrDefault("SubmitGroup") is not string group) continue;
+                var operation = Rows.Text(button.GetValueOrDefault("Operation"));
+                foreach (var row in rows.Where(r => r.Length >= 6 && Rows.KindOf(r) is "textbox" or "textarea"))
+                {
+                    var p = Rows.Props(row);
+                    if (Rows.Enabled(p) && p.GetValueOrDefault("Control") is not "passwordbox" &&
+                        group.Equals(p.GetValueOrDefault("SubmitGroup")) &&
+                        operation == Rows.Text(p.GetValueOrDefault("Operation")) &&
+                        p.GetValueOrDefault("SubmitKey") is string k && values.TryGetValue(k, out var v))
+                    {
+                        p["_DraftBaseline"] = Rows.Text(p.GetValueOrDefault("Text"));
+                        p["Text"] = v;
+                        row[5] = p.Select(kv => new object[] { kv.Key, kv.Value }).ToArray();
+                    }
+                }
+            }
         }
     }
 
     /// <summary>
-    /// One platform: what it registered, its stacks (its form factor), its pane widths, and the
-    /// last frame lambda answered, a pane the answer leaves out keeping what it showed. A
-    /// UI is a platform registration, a shim that hands the platform's events to
-    /// canon and renders what canon answers. MonoCross names the event (MXContainer.Navigate) and
-    /// lambda serves it as navigate, so the serving host's POST /navigate is the whole protocol:
-    /// the request is stacks, address, widths, registered, defaults, from; the answer is stacks,
-    /// style, panes, unpaired, alert. A write is a request of the same interface (main:api through
-    /// navigate), so this validates nothing and persists nothing.
+    /// The platform sends its stacks, address, widths, registrations, defaults and source pane
+    /// to POST /navigate. A submitted address includes the link followed by the values of its
+    /// fields. The reply carries the resulting stacks, style, panes, unpaired controls and alert.
+    /// An omitted pane keeps what it displayed. Only paths returned by the server enter history.
     /// </summary>
     public sealed class Platform
     {
         public const int MasterWidth = 320;
         public const int SplitMinWidth = 900;
-        static readonly HttpClient Http = new HttpClient { Timeout = TimeSpan.FromMinutes(2) };
+        // A frame request can carry a command. Never replay it on a redirect.
+        internal static readonly HttpClient Http = new(new HttpClientHandler { AllowAutoRedirect = false })
+            { Timeout = TimeSpan.FromMinutes(2) };
 
         public readonly string[] PaneNames;
-        public readonly int Width;
+        public int Width { get; internal set; }
         public readonly List<string> Registered;
         public object Stacks;
         public readonly List<KeyValuePair<string, object[]>> Placed = new List<KeyValuePair<string, object[]>>();
@@ -85,31 +118,50 @@ namespace Arest.Wpf
         /// alert; any other non-2xx answer, or a transport failure, is an error, never an empty frame.
         /// A frame naming an unpaired kind moves nothing: it is a refusal to draw.
         /// </summary>
-        public Frame Go(object address, string from)
+        public Frame Go(object address, string from, int paneChrome = 0)
         {
-            var widths = PaneNames.Select((p, i) => (object)new object[] { p, PaneWidth(i) }).ToArray();
-            var body = new object[] { Stacks, address, widths, Registered.ToArray(), Registry.PlatformDefaults(),
-                                      from == null ? (object)new object[0] : from };
-            var request = new StringContent(Json.Write(body), Encoding.UTF8, "application/json");
-            using var response = Http.PostAsync(ServeBase() + "/navigate", request).GetAwaiter().GetResult();
+            var f = Fetch(Request(address, from, paneChrome));
+            Accept(f);
+            return f;
+        }
+
+        internal object[] Request(object address, string from, int paneChrome)
+        {
+            // Send usable canvas widths. Keep the supplied rectangles intact
+            // even when one pane needs a vertical scroll bar.
+            var widths = PaneNames.Select((p, i) => (object)new object[] { p, Math.Max(32, PaneWidth(i) - paneChrome) }).ToArray();
+            return new object[] { Stacks, address, widths, Registered.ToArray(), Registry.PlatformDefaults(),
+                                  from == null ? (object)new object[0] : from };
+        }
+
+        internal static Frame Fetch(object[] body, System.Threading.CancellationToken cancel = default)
+        {
+            using var request = new StringContent(Json.Write(body), Encoding.UTF8, "application/json");
+            using var response = Http.PostAsync(ServeBase() + "/navigate", request, cancel).GetAwaiter().GetResult();
             var status = (int)response.StatusCode;
             var text = response.Content.ReadAsStringAsync().GetAwaiter().GetResult();
             object answer;
             try { answer = Json.Parse(text); } catch (JsonException) { answer = null; }
-            if (status >= 400 && !(answer is object[] a5 && a5.Length == 5))
+            if (!response.IsSuccessStatusCode && !(answer is object[] a5 && a5.Length == 5))
                 throw new InvalidOperationException("navigate answered " + status + ": " + text.Substring(0, Math.Min(200, text.Length)));
-            var f = Frame.From(answer, status);
+            return Frame.From(answer, status, body[1]);
+        }
+
+        internal void Accept(Frame f, bool complete = false)
+        {
             Unpaired = f.Unpaired;
             Status = f.Status;
-            if (f.Unpaired.Count > 0) return f;
+            if (f.Unpaired.Count > 0) return;
             Stacks = f.Stacks;
+            // A live read is a complete projection. Legacy navigation can
+            // still send an incremental change to just one pane.
+            if (complete) Placed.Clear();
             foreach (var pane in f.Panes)
             {
                 var at = Placed.FindIndex(p => p.Key == pane.Key);
                 if (at >= 0) Placed[at] = pane; else Placed.Add(pane);
             }
             Alert = f.Alert;
-            return f;
         }
     }
 

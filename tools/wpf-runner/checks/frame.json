@@ -1,0 +1,19 @@
+[
+  [["detail",[["Record","42"]]]], [],
+  [["detail",[
+    ["listview",0,0,420,780,[["Layout","Flow"],["Path",["Record","42"]],["Title","Record 42"]]],
+    ["richcontentcell",8,4,404,52,[["Text","When this fact wraps to additional lines, its text must remain visible and the next field must move down without changing the draft or following a link."]]],
+    ["textbox",8,64,404,52,[["SubmitGroup","edit"],["Operation","update"],["SubmitKey","1"],["Text","first"],["Required","T"],["Label","Name"]]],
+    ["textbox",8,124,404,52,[["SubmitGroup","edit"],["Operation","update"],["SubmitKey","2"],["Text","old"],["Required","F"],["Label","Note"]]],
+    ["textbox",8,184,404,52,[["SubmitGroup","edit"],["Operation","update"],["SubmitKey","3"],["Text","locked"],["IsEnabled","F"],["Label","Owner"]]],
+    ["button",8,244,404,52,[["Title","Save"],["Action","Submit"],["Operation","update"],["SubmitGroup","edit"],["NavigationLink",[["submit",["Record","42"],"update",[["revision","a"]]]]]]],
+    ["textbox",8,304,404,52,[["SubmitGroup","new"],["Operation","create"],["SubmitKey","1"],["Text","second"],["Required","T"],["Label","New name"]]],
+    ["button",8,364,404,52,[["Title","Add"],["Action","Submit"],["Operation","create"],["SubmitGroup","new"],["NavigationLink",[["submit",["Record"],"create",[]]]]]],
+    ["button",8,424,404,52,[["Title","Remove"],["Action","Submit"],["Operation","delete"],["ConfirmationText","Remove record 42?"],["SubmitGroup","remove"],["NavigationLink",[["submit",["Record","42"],"delete",[["revision","a"]]]]]]],
+    ["button",8,484,404,52,[["Title","Unavailable"],["Action","Submit"],["IsEnabled","F"],["NavigationLink",[["submit",["Record"],"create",[]]]]]],
+    ["button",8,544,404,52,[["Title","Records"],["NavigationLink",["Record"]]]],
+    ["button",8,604,404,52,[["Title","Next"],["NavigationLink",["Record","43"]]]],
+    ["textbox",8,664,404,52,[["SubmitGroup","edit"],["SubmitKey","1"],["Text","event"],["Required","true"],["Label","Event input"]]],
+    ["button",8,724,404,52,[["Title","edit"],["Action","Submit"],["SubmitGroup","edit"],["NavigationLink",[["submit","Record","42","edit"]]]]]
+  ]]], [], []
+]
