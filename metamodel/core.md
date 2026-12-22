@@ -1884,6 +1884,25 @@ Fact Type has Assimilation Absorption Choice.
      its own and a type with no supertype does. Absorption is
      configurable, as in NORMA. -->
 
+<!-- THE SUBTYPES OF THIS METAMODEL THAT HAVE A TABLE OF THEIR OWN. Everything here is a Function, so absorbing
+     every subtype puts the roles of all of them in one table, where a row fills a few of some three hundred columns.
+     These carry the most roles of their own. Separated, no table of the metamodel has more than a hundred columns,
+     the most a Durable Object's database takes, and what is read of one instance is read from narrow rows. -->
+Fact Type 'ObjectTypeIsASubtypeOfFunction' has Assimilation Absorption Choice 'Separate'.
+Fact Type 'EventTypeIsASubtypeOfFunction' has Assimilation Absorption Choice 'Separate'.
+Fact Type 'ConstraintIsASubtypeOfFunction' has Assimilation Absorption Choice 'Separate'.
+Fact Type 'ObjectTypeInstanceIsASubtypeOfFunction' has Assimilation Absorption Choice 'Separate'.
+Fact Type 'PredicateIsASubtypeOfObjectTypeInstance' has Assimilation Absorption Choice 'Separate'.
+Fact Type 'SchemaDesignIsASubtypeOfObjectTypeInstance' has Assimilation Absorption Choice 'Separate'.
+Fact Type 'StateMachineIsASubtypeOfObjectTypeInstance' has Assimilation Absorption Choice 'Separate'.
+Fact Type 'StateMachineDefinitionIsASubtypeOfObjectTypeInstance' has Assimilation Absorption Choice 'Separate'.
+Fact Type 'StatusIsASubtypeOfObjectTypeInstance' has Assimilation Absorption Choice 'Separate'.
+Fact Type 'TransitionIsASubtypeOfObjectTypeInstance' has Assimilation Absorption Choice 'Separate'.
+Fact Type 'VerbalizationPatternIsASubtypeOfObjectTypeInstance' has Assimilation Absorption Choice 'Separate'.
+Fact Type 'ResponseIsASubtypeOfObjectTypeInstance' has Assimilation Absorption Choice 'Separate'.
+Fact Type 'ViolationIsASubtypeOfObjectTypeInstance' has Assimilation Absorption Choice 'Separate'.
+Fact Type 'FailureIsASubtypeOfObjectTypeInstance' has Assimilation Absorption Choice 'Separate'.
+
 ## Negation
 
 <!--

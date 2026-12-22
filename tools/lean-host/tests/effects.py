@@ -1305,7 +1305,7 @@ class Effects(unittest.TestCase):
         uri = (self.store / "store.db").as_uri() + "?mode=ro"
         probes = [
             ('SELECT * FROM "ObjectTypeInstanceMayTakeTransition" WHERE "ObjectTypeInstance"=?1', ("d1",)),
-            ('SELECT 1 FROM "Function" WHERE "GuardGuardsTransition"=?1 '
+            ('SELECT 1 FROM "ObjectTypeInstance" WHERE "GuardGuardsTransition"=?1 '
              'AND "GuardGuardsTransition" IS NOT NULL', ("archive parcel",)),
             ('SELECT * FROM "BadgeOpensTurnstile" WHERE "Turnstile"=?1', ("seed-open",)),
             ('SELECT * FROM "GuardReferencesFactType" WHERE "FactType"=?1', ("BadgeIsValid",)),
@@ -1336,7 +1336,7 @@ class Effects(unittest.TestCase):
         self.stop_host()
         traps = [
             ("ObjectTypeInstanceMayTakeTransition", "ObjectTypeInstance", parcel, "Transition"),
-            ("Function", "Function", parcel, "ObjectTypeInstanceIsCurrentlyInStatus"),
+            ("ObjectTypeInstance", "ObjectTypeInstance", parcel, "ObjectTypeInstanceIsCurrentlyInStatus"),
         ]
         if grants:
             traps.append(("UserIsAuthorizedForPermissionOnFunction", "User", "Outside", "Permission"))
@@ -1550,7 +1550,9 @@ class Effects(unittest.TestCase):
         self.stop_host()
         relation = "FactTypeHasAssimilationAbsorptionChoice"
         edge = "UserIsASubtypeOfObjectTypeInstance"
-        self.assertEqual(dict(cells)[relation], [])
+        # The metamodel separates its own subtypes, among them this edge's parent. Without its choices every edge absorbs.
+        self.assertIn(["ObjectTypeInstanceIsASubtypeOfFunction", "Separate"], dict(cells)[relation])
+        cells = [[k, [] if k == relation else rows] for k, rows in cells]
 
         def choices(*modes):
             return [[k, rows + [[edge, mode] for mode in modes] if k == relation else rows]
