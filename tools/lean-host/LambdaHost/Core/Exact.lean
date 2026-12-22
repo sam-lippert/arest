@@ -1,31 +1,19 @@
 import LambdaHost.Core.Delta
 /-
 A write judged from what it adds is judged exactly where nothing it adds can falsify what the closing derived. A served
-store is kept as the model of its entered facts (modelSpec), and a write's facts are closed over it by the strata of the
-schema's levels, its aggregates among them (rulesA, closeStrataT). The closing only adds facts, while the model is not
-monotone: a rule's denied leg stops a derivation once a fact of its fact type holds, and an aggregate's count changes
-with the facts it reads. Two checks over what the closing adds find each such case: the facts of the table a rule stops
-deriving once a denied leg reads a fact the write adds (killsSpec, each rule with that leg said and reading only what
-the write adds that the table lacks), and the facts the write adds that the table lacks of a fact type an aggregate
-reads (newOfSpec). Where both are empty, the table and what the closing adds are the model of the entered facts and the
-write's (delta_exact): stratum by stratum, what the model held still holds, since no fact the write adds stops its
-derivation (NoKill), every aggregate counts what it counted (NoAggChange, count_same), and each fact type a stratum
-derives is derived by no later one (HeadsApart), so the closing over the table reaches the model exactly
-(exact_strata). The verdict over what the closing adds is then the verdict over the model (delta_exact_judged). The
-checks and the judged write run as one form under the mu (judgeTV, placedJV), the model as closeStrataAV (model_mu),
-and DeltaExact states all of it for app_from_facts.
+store is kept as the model of its entered facts, and a write's facts are closed over it by the strata of the schema's
+levels, its aggregates among them (rulesA, closeStrataT). The closing only adds facts, while the model is not monotone:
+a rule's denied leg stops a derivation once a fact of its fact type holds, and an aggregate's answer changes with the
+facts it reads. Two checks over what the closing adds find each such case: the facts of the table a rule stops deriving
+once a denied leg reads a fact the write adds (killsSpec, each rule with that leg said and reading only what the write
+adds that the table lacks), and the facts the write adds that the table lacks of a fact type an aggregate reads
+(newOfSpec). Where both are empty, no fact the write adds stops a derivation the table holds (noKill_of_kills) and
+every aggregate reads what it read (noAggChange_of_new). The checks and the judged write run as one form under the mu
+(judgeTV, placedJV). What they decide of a store, whose fact types may have defaults, is write_exact (DefaultWrite),
+and DeltaExact states it for app_from_facts (DefaultExact).
 -/
 namespace Core
 open Finiteness Mu Algebra
-
-/-- A fact type no stratum derives, by a rule or an aggregate. -/
-def Free (ps : List (List Join.JRule × List Agg.ARule)) (g : String) : Prop :=
-  ∀ p ∈ ps, (∀ r ∈ p.1, r.head ≠ g) ∧ ∀ a ∈ p.2, a.head ≠ g
-
-/-- Each fact type a stratum derives no later stratum derives. -/
-def HeadsApart : List (List Join.JRule × List Agg.ARule) → Prop
-  | [] => True
-  | p :: rest => (∀ g, ((∃ r ∈ p.1, r.head = g) ∨ ∃ a ∈ p.2, a.head = g) → Free rest g) ∧ HeadsApart rest
 
 /-- No fact Q holds that L lacks kills a fact of L: where such a fact matches a rule's denied leg under an assignment
 whose said legs L holds and that passes the rule's comparisons, L lacks the rule's consequent under it. -/
@@ -52,14 +40,6 @@ theorem map_ev_eq {σ τ : Nat → String} : ∀ {as : List Join.Arg}, (∀ i �
     have hr := map_ev_eq (as := as) fun j hj => h j (by simpa [Join.vars] using hj)
     simp only [List.map_cons, Join.ev, hr]
 
-/-- An aggregates' step leaves the facts of a fact type none of them derives as they were. -/
-theorem ofType_aggStep (A : List Agg.ARule) (P : List Fact) {g : String} (hg : ∀ a ∈ A, a.head ≠ g) :
-    ofType (aggStep A P) g = ofType P g := by
-  have hn : ofType (A.flatMap (·.derive P)) g = [] := List.eq_nil_iff_forall_not_mem.mpr fun v hv => by
-    obtain ⟨a, ha, hf⟩ := List.mem_flatMap.mp (mem_ofType.mp hv)
-    exact hg a ha (Agg.derive_head hf).symm
-  rw [aggStep, ofType_append, hn, List.append_nil]
-
 /-- A count answers the number of a group's values, whatever their order. -/
 theorem evF_countF (xs : List Obj) : evF Agg.countF (.q xs) = prim "ntoa" (.n xs.length) := by
   rw [Agg.countF, evF_comp, evF_prim, prim_length, Option.bind_some, evF_prim]
@@ -82,258 +62,6 @@ theorem count_same {a : Agg.ARule} (hc : a.op = .count) {P Q : List Fact}
   simp only [Agg.ARule.derive, List.mem_filterMap]
   exact ⟨fun ⟨k, hk, hf⟩ => ⟨k, (hkeys k).mp hk, (hfact k) ▸ hf⟩,
     fun ⟨k, hk, hf⟩ => ⟨k, (hkeys k).mpr hk, (hfact k).symm ▸ hf⟩⟩
-
-/-- Closing leaves the facts of a fact type none of its rules derives as they were. -/
-theorem mem_closeSpec_of {R : List Join.JRule} {P : List Fact} {g : String} (hr : ∀ r ∈ R, r.head ≠ g)
-    (v : List String) : (g, v) ∈ closeSpec R P ↔ (g, v) ∈ P := by
-  rw [← mem_ofType, ← mem_ofType, ofType_closeSpec R P hr]
-
-/-- A stratum leaves the facts of a fact type its rules and aggregates do not derive as they were. -/
-theorem mem_closeSpec_aggStep {Rk : List Join.JRule} {Ak : List Agg.ARule} {P : List Fact} {g : String}
-    (hr : ∀ r ∈ Rk, r.head ≠ g) (ha : ∀ a ∈ Ak, a.head ≠ g) (v : List String) :
-    (g, v) ∈ closeSpec Rk (aggStep Ak P) ↔ (g, v) ∈ P := by
-  rw [← mem_ofType, ← mem_ofType, ofType_closeSpec Rk _ hr, ofType_aggStep Ak P ha]
-
-/-- Strata leave the facts of a fact type none of them derives as they were. -/
-theorem mem_closeStrataA_of {ps : List (List Join.JRule × List Agg.ARule)} {P : List Fact} {g : String}
-    (hg : Free ps g) (v : List String) : (g, v) ∈ closeStrataA ps P ↔ (g, v) ∈ P := by
-  rw [← mem_ofType, ← mem_ofType, ofType_closeStrataA ps P hg]
-
-/-- A fact type that is not left as it was by a stratum's rules and aggregates is derived by one of them. -/
-theorem derived_of_not {Rk : List Join.JRule} {Ak : List Agg.ARule} {g : String}
-    (h : ¬ ((∀ r ∈ Rk, r.head ≠ g) ∧ ∀ a ∈ Ak, a.head ≠ g)) : (∃ r ∈ Rk, r.head = g) ∨ ∃ a ∈ Ak, a.head = g := by
-  rcases Classical.em (∃ r ∈ Rk, r.head = g) with h1 | h1
-  · exact Or.inl h1
-  · exact Or.inr (Classical.byContradiction fun h2 => h ⟨fun r hr he => h1 ⟨r, hr, he⟩, fun a ha he => h2 ⟨a, ha, he⟩⟩)
-
-/-- The strata from here, run over three populations: s, toward the model before the write (L); s', toward the model
-after it; and q, toward the table and the input closed by the rules alone (Q). Where s' holds s, q holds s' and L, q
-holds of each fact type no stratum from here derives only facts s' holds, and q's other facts are L's or s''s, and
-where no fact Q holds that L lacks kills a fact of L and none is of a fact type an aggregate reads, the model after the
-write holds L, Q holds it, and it holds Q. -/
-theorem exact_strata : ∀ (ps : List (List Join.JRule × List Agg.ARule)) (s s' q : List Fact),
-    StrataAOK ps → HeadsApart ps → (∀ p ∈ ps, ∀ r ∈ p.1, Join.saidFirst r.legs = r.legs) →
-    (∀ p ∈ ps, ∀ a ∈ p.2, a.op = .count) →
-    NoKill ps (closeStrataA ps s) (closeStrata (ps.map Prod.fst) q) →
-    NoAggChange ps (closeStrataA ps s) (closeStrata (ps.map Prod.fst) q) →
-    Sub s s' → Sub s' q → Sub (closeStrataA ps s) q →
-    (∀ g, Free ps g → ∀ v, (g, v) ∈ q → (g, v) ∈ s') →
-    (∀ x ∈ q, ¬ Free ps x.1 → x ∈ closeStrataA ps s ∨ x ∈ s') →
-    Sub (closeStrataA ps s) (closeStrataA ps s') ∧ Sub (closeStrataA ps s') (closeStrata (ps.map Prod.fst) q) ∧
-      Sub (closeStrata (ps.map Prod.fst) q) (closeStrataA ps s')
-  | [], _, _, _, _, _, _, _, _, _, hss, hsq, _, hfree, _ =>
-    ⟨hss, hsq, fun x hx => hfree x.1 (fun _ hp => by cases hp) x.2 hx⟩
-  | (Rk, Ak) :: rest, s, s', q, ⟨hread, haread, hneg, hok⟩, ⟨hapk, hap⟩, hsf, hcnt, hkill, hagg, hss, hsq, hLq,
-      hfree, hnf => by
-    -- the populations after this stratum, and the old model and Q, which the strata from here reach
-    let s1 := closeSpec Rk (aggStep Ak s)
-    let s1' := closeSpec Rk (aggStep Ak s')
-    let q1 := closeSpec Rk q
-    let L := closeStrataA rest s1
-    let Q := closeStrata (rest.map Prod.fst) q1
-    have hsL : Sub s L := fun x hx => sub_closeStrataA rest s1 x ((close_least Rk _).1 x (List.mem_append_left _ hx))
-    have hqQ : Sub q Q := fun x hx => sub_closeStrata _ q1 x ((close_least Rk q).1 x hx)
-    have hs's1' : Sub s' s1' := fun x hx => (close_least Rk _).1 x (List.mem_append_left _ hx)
-    have hqq1 : Sub q q1 := (close_least Rk q).1
-    have hmodel := closeStrataA_model ((Rk, Ak) :: rest) s ⟨hread, haread, hneg, hok⟩
-    have hsf0 : ∀ r ∈ Rk, Join.saidFirst r.legs = r.legs := hsf _ List.mem_cons_self
-    -- a fact type this stratum's rules deny or its aggregates read is derived from here by none
-    have hfrN : ∀ r ∈ Rk, ∀ l ∈ r.legs, l.neg = true → Free ((Rk, Ak) :: rest) l.ft := fun r hr l hl hn p hp => by
-      rcases List.mem_cons.mp hp with rfl | hp
-      · exact hneg r hr l hl hn
-      · exact hread l (List.mem_append_left _ (List.mem_flatMap.mpr ⟨r, hr, hl⟩)) p hp
-    have hfrA : ∀ a ∈ Ak, ∀ l ∈ a.jr.legs, Free ((Rk, Ak) :: rest) l.ft := fun a ha l hl p hp => by
-      rcases List.mem_cons.mp hp with rfl | hp
-      · exact haread a ha l hl
-      · exact hread l (List.mem_append_right _ (List.mem_flatMap.mpr ⟨a, ha, hl⟩)) p hp
-    -- each aggregate derives the same facts over s, s' and L
-    have hagg3 : ∀ a ∈ Ak, Same (a.derive s) (a.derive s') ∧ Same (a.derive s) (a.derive L) := by
-      intro a ha
-      have hon : ∀ l ∈ a.jr.legs, ∀ v, ((l.ft, v) ∈ s ↔ (l.ft, v) ∈ s') ∧ ((l.ft, v) ∈ s ↔ (l.ft, v) ∈ L) := by
-        intro l hl v
-        have hLs := mem_closeStrataA_of (P := s) (hfrA a ha l hl) v
-        have hback : (l.ft, v) ∈ s' → (l.ft, v) ∈ s := fun h =>
-          hLs.mp (hagg _ List.mem_cons_self a ha l hl v (hqQ _ (hsq _ h)))
-        exact ⟨⟨fun h => hss _ h, hback⟩, ⟨hLs.mpr, hLs.mp⟩⟩
-      have hd1 := Join.derive_on (r := a.jr) fun l hl v => (hon l hl v).1
-      have hd2 := Join.derive_on (r := a.jr) fun l hl v => (hon l hl v).2
-      exact ⟨count_same (hcnt _ List.mem_cons_self a ha) fun x => ⟨fun h => hd1.1 x h, fun h => hd1.2 x h⟩,
-        count_same (hcnt _ List.mem_cons_self a ha) fun x => ⟨fun h => hd2.1 x h, fun h => hd2.2 x h⟩⟩
-    -- (a) the stratum toward L lies in the one toward the model after the write: over the facts L holds as well,
-    -- nothing a write adds kills a derivation
-    have ha' : Sub s1 s1' := by
-      let N := s1'.filter fun f => decide (f ∈ L)
-      have hN : ∀ x, x ∈ N ↔ x ∈ s1' ∧ x ∈ L := fun x => by simp [N]
-      suffices h : Sub s1 N from fun x hx => ((hN x).mp (h x hx)).1
-      refine (close_least Rk (aggStep Ak s)).2.2.1 N ?_ ?_ ?_
-      · intro x hx
-        rcases List.mem_append.mp hx with hx | hx
-        · exact (hN x).mpr ⟨hs's1' x (hss x hx), hsL x hx⟩
-        · obtain ⟨a, ha, hxa⟩ := List.mem_flatMap.mp hx
-          refine (hN x).mpr ⟨(close_least Rk _).1 x (List.mem_append_right _ (List.mem_flatMap.mpr
-            ⟨a, ha, ((hagg3 a ha).1 x).mp hxa⟩)), hmodel.2 _ List.mem_cons_self a ha x (((hagg3 a ha).2 x).mp hxa)⟩
-      · intro r hr l hl hn v hv
-        exact List.mem_append_left _ ((mem_closeStrataA_of (hfrN r hr l hl hn) v).mp ((hN _).mp hv).2)
-      · intro x hx
-        rcases mem_stepSpec.mp hx with hx | ⟨r, hr, hxr⟩
-        · exact hx
-        have hden : ∀ l ∈ r.legs, l.neg = true → ∀ v, (l.ft, v) ∈ L → (l.ft, v) ∈ N := fun l hl hn v hv =>
-          (hN _).mpr ⟨hs's1' _ (hss _ ((mem_closeStrataA_of (hfrN r hr l hl hn) v).mp hv)), hv⟩
-        have hxL : x ∈ L := hmodel.1 _ List.mem_cons_self r hr x
-          (Join.derive_mono_on (fun l _ _ v hv => ((hN _).mp hv).2) hden x hxr)
-        have hq : SaidFirst r (saidOf r) (negLegs r) := ⟨legs_split (hsf0 r hr), saidOf_said, negLegs_denied,
-          safe_of_derive (legs_split (hsf0 r hr)) saidOf_said negLegs_denied hxr⟩
-        obtain ⟨σ, hsd, hdn, hcs, rfl⟩ := (mem_derive_saidFirst hq x).mp hxr
-        refine (hN _).mpr ⟨(close_least Rk (aggStep Ak s')).2.1 _ (mem_stepSpec.mpr (Or.inr ⟨r, hr,
-          (mem_derive_saidFirst hq _).mpr ⟨σ, fun l hl => ((hN _).mp (hsd l hl)).1, ?_, hcs, rfl⟩⟩)), hxL⟩
-        intro l hl τ hτ hy
-        obtain ⟨hlr, hln⟩ := List.mem_filter.mp hl
-        have hfr := hfrN r hr l hlr hln
-        have hyQ := hqQ _ (hsq _ ((mem_closeSpec_aggStep (hfr _ List.mem_cons_self).1
-          (hfr _ List.mem_cons_self).2 _).mp hy))
-        have hyL : (l.ft, l.args.map (Join.ev τ)) ∉ L := fun h => hdn l hl τ hτ ((hN _).mpr ⟨hy, h⟩)
-        have hs := hq.2.2.2
-        have hsaid : ∀ l' ∈ r.legs, l'.neg = false → (l'.ft, l'.args.map (Join.ev τ)) ∈ L := fun l' hl' hn' => by
-          have hl's : l' ∈ saidOf r := List.mem_filter.mpr ⟨hl', by simp [hn']⟩
-          rw [map_ev_eq fun i hi => hτ l' hl's i hi]
-          exact ((hN _).mp (hsd l' hl's)).2
-        have hcmp : ∀ c ∈ r.cmps, Join.holds c.op (Join.ev τ c.a) (Join.ev τ c.b) = true := fun c hc => by
-          have he : [c.a, c.b].map (Join.ev τ) = [c.a, c.b].map (Join.ev σ) := map_ev_eq fun i hi => by
-            obtain ⟨l', hl', hil⟩ := hs.2 c hc i hi
-            exact hτ l' hl' i hil
-          simp only [List.map_cons, List.map_nil, List.cons.injEq] at he
-          rw [he.1, he.2.1]
-          exact hcs c hc
-        have hout : r.out.map (Join.ev τ) = r.out.map (Join.ev σ) := map_ev_eq fun i hi => by
-          obtain ⟨l', hl', hil⟩ := hs.1 i hi
-          exact hτ l' hl' i hil
-        exact hkill _ List.mem_cons_self r hr l hlr hln hs τ hyQ hyL hsaid hcmp (hout ▸ hxL)
-    -- (b) the stratum from s' lies in q's: of each fact type the stratum denies, q holds only what s' holds
-    have hb' : Sub s1' q1 := by
-      refine (close_least Rk (aggStep Ak s')).2.2.1 q1 ?_ ?_ (close_least Rk q).2.1
-      · intro x hx
-        rcases List.mem_append.mp hx with hx | hx
-        · exact hqq1 x (hsq x hx)
-        · obtain ⟨a, ha, hxa⟩ := List.mem_flatMap.mp hx
-          exact hqq1 x (hLq x (hmodel.2 _ List.mem_cons_self a ha x
-            (((hagg3 a ha).2 x).mp (((hagg3 a ha).1 x).mpr hxa))))
-      · intro r hr l hl hn v hv
-        have hfr := hfrN r hr l hl hn
-        exact List.mem_append_left _
-          (hfree l.ft hfr v ((mem_closeSpec_of (hfr _ List.mem_cons_self).1 v).mp hv))
-    -- (c) q's stratum holds, of each fact type it derives, only facts the stratum from s' holds
-    have hc' : ∀ g, Free rest g → ∀ v, (g, v) ∈ q1 → (g, v) ∈ s1' := by
-      intro g hg v hv
-      by_cases hd : (∀ r ∈ Rk, r.head ≠ g) ∧ ∀ a ∈ Ak, a.head ≠ g
-      · have hfr : Free ((Rk, Ak) :: rest) g := fun p hp => by
-          rcases List.mem_cons.mp hp with rfl | hp
-          · exact hd
-          · exact hg p hp
-        exact hs's1' _ (hfree g hfr v ((mem_closeSpec_of hd.1 v).mp hv))
-      let pf : Fact → Bool := fun f => !(Rk.any (·.head == f.1) || Ak.any (·.head == f.1))
-      have hpf : ∀ x, x ∈ q1.filter pf ↔ x ∈ q1 ∧ (∀ r ∈ Rk, r.head ≠ x.1) ∧ ∀ a ∈ Ak, a.head ≠ x.1 := fun x => by
-        simp [pf]
-      have hsub : Sub q1 (s1' ++ q1.filter pf) := by
-        refine (close_least Rk q).2.2.1 _ ?_ ?_ ?_
-        · intro x hx
-          by_cases hdx : (∀ r ∈ Rk, r.head ≠ x.1) ∧ ∀ a ∈ Ak, a.head ≠ x.1
-          · exact List.mem_append_right _ ((hpf x).mpr ⟨hqq1 x hx, hdx⟩)
-          rcases hnf x hx (fun h => hdx (h _ List.mem_cons_self)) with h | h
-          · exact List.mem_append_left _ (ha' x ((mem_closeStrataA_of (hapk x.1 (derived_of_not hdx)) x.2).mp h))
-          · exact List.mem_append_left _ (hs's1' x h)
-        · intro r hr l hl hn v hv
-          have hfr := hfrN r hr l hl hn
-          rcases List.mem_append.mp hv with hv | hv
-          · exact hsq _ ((mem_closeSpec_aggStep (hfr _ List.mem_cons_self).1 (hfr _ List.mem_cons_self).2 v).mp hv)
-          · exact (mem_closeSpec_of (hfr _ List.mem_cons_self).1 v).mp ((hpf _).mp hv).1
-        · intro x hx
-          rcases mem_stepSpec.mp hx with hx | ⟨r, hr, hxr⟩
-          · exact hx
-          refine List.mem_append_left _ ((close_least Rk (aggStep Ak s')).2.1 x
-            (mem_stepSpec.mpr (Or.inr ⟨r, hr, ?_⟩)))
-          refine Join.derive_mono_on (fun l hl _ v hv => ?_) (fun _ _ _ v hv => List.mem_append_left _ hv) x hxr
-          rcases List.mem_append.mp hv with hv | hv
-          · exact hv
-          obtain ⟨hv1, hd1, hd2⟩ := (hpf _).mp hv
-          have hfr : Free ((Rk, Ak) :: rest) l.ft := fun p hp => by
-            rcases List.mem_cons.mp hp with rfl | hp
-            · exact ⟨hd1, hd2⟩
-            · exact hread l (List.mem_append_left _ (List.mem_flatMap.mpr ⟨r, hr, hl⟩)) p hp
-          exact hs's1' _ (hfree l.ft hfr v ((mem_closeSpec_of hd1 v).mp hv1))
-      rcases List.mem_append.mp (hsub _ hv) with h | h
-      · exact h
-      · exact absurd ((hpf _).mp h).2 hd
-    -- (d), (e): q's stratum holds L, and its other facts are L's or those of the stratum from s'
-    have hd' : Sub L q1 := fun x hx => hqq1 x (hLq x hx)
-    have he' : ∀ x ∈ q1, ¬ Free rest x.1 → x ∈ L ∨ x ∈ s1' := by
-      intro x hx hnx
-      by_cases hdx : (∀ r ∈ Rk, r.head ≠ x.1) ∧ ∀ a ∈ Ak, a.head ≠ x.1
-      · rcases hnf x ((mem_closeSpec_of hdx.1 x.2).mp hx) (fun h => hnx fun p hp => h p (List.mem_cons_of_mem _ hp))
-          with h | h
-        · exact Or.inl h
-        · exact Or.inr (hs's1' x h)
-      · exact absurd (hapk x.1 (derived_of_not hdx)) hnx
-    exact exact_strata rest s1 s1' q1 hok hap (fun p hp => hsf p (List.mem_cons_of_mem _ hp))
-      (fun p hp => hcnt p (List.mem_cons_of_mem _ hp)) (fun p hp => hkill p (List.mem_cons_of_mem _ hp))
-      (fun p hp => hagg p (List.mem_cons_of_mem _ hp)) ha' hb' hd' hc' he'
-
-/-- Each fact type a stratum of strataA derives, no later stratum derives: a stratum holds one level's rules and
-aggregates. -/
-theorem headsApart_map (S : CSchema) : ∀ ks : List Nat, ks.Pairwise (· < ·) →
-    HeadsApart (ks.map fun k => (S.rules.filter fun r => lvOf (levels S.lv) r.head == k,
-      S.aggs.filter fun a => lvOf (levels S.lv) a.head == k))
-  | [], _ => trivial
-  | k :: ks, hp => by
-    obtain ⟨hlt, hp⟩ := List.pairwise_cons.mp hp
-    refine ⟨fun g hg p hp' => ?_, headsApart_map S ks hp⟩
-    have hgk : lvOf (levels S.lv) g = k := by
-      rcases hg with ⟨r, hr, rfl⟩ | ⟨a, ha, rfl⟩
-      · simpa using (List.mem_filter.mp hr).2
-      · simpa using (List.mem_filter.mp ha).2
-    obtain ⟨j, hj, rfl⟩ := List.mem_map.mp hp'
-    have hkj := hlt j hj
-    refine ⟨fun r hr he => ?_, fun a ha he => ?_⟩
-    · have h := (List.mem_filter.mp hr).2
-      simp only [beq_iff_eq, he, hgk] at h
-      omega
-    · have h := (List.mem_filter.mp ha).2
-      simp only [beq_iff_eq, he, hgk] at h
-      omega
-
-theorem headsApart_strataA (S : CSchema) : HeadsApart (strataA S) := headsApart_map S _ List.pairwise_lt_range
-
-/-- Over the model of the entered facts E, a write of facts I none of which kills a fact the model derived and none of
-which is a fact the model lacks of a fact type an aggregate reads: the rules' strata closed over the model and I hold
-the model of E and I, and it holds them. -/
-theorem exact_model (S : CSchema) (hs : Stratified S.lv) (hsf : ∀ r ∈ S.rules, Join.saidFirst r.legs = r.legs)
-    (hcnt : ∀ a ∈ S.aggs, a.op = .count) (E I : List Fact)
-    (hkill : NoKill (strataA S) (modelSpec S E) (closeStrata ((strataA S).map Prod.fst) (modelSpec S E ++ I)))
-    (hagg : NoAggChange (strataA S) (modelSpec S E) (closeStrata ((strataA S).map Prod.fst) (modelSpec S E ++ I))) :
-    Same (modelSpec S (E ++ I)) (closeStrata ((strataA S).map Prod.fst) (modelSpec S E ++ I)) := by
-  have hrS : ∀ p ∈ strataA S, ∀ r ∈ p.1, r ∈ S.rules := fun p hp r hr => by
-    obtain ⟨k, _, rfl⟩ := List.mem_map.mp hp
-    exact (List.mem_filter.mp hr).1
-  have haS : ∀ p ∈ strataA S, ∀ a ∈ p.2, a ∈ S.aggs := fun p hp a ha => by
-    obtain ⟨k, _, rfl⟩ := List.mem_map.mp hp
-    exact (List.mem_filter.mp ha).1
-  have hL := sub_closeStrataA (strataA S) E
-  obtain ⟨-, h2, h3⟩ := exact_strata (strataA S) E (E ++ I) (modelSpec S E ++ I) (strataA_ok hs)
-    (headsApart_strataA S) (fun p hp r hr => hsf r (hrS p hp r hr)) (fun p hp a ha => hcnt a (haS p hp a ha))
-    hkill hagg (fun x hx => List.mem_append_left _ hx)
-    (fun x hx => by
-      rcases List.mem_append.mp hx with hx | hx
-      · exact List.mem_append_left _ (hL x hx)
-      · exact List.mem_append_right _ hx)
-    (fun x hx => List.mem_append_left _ hx)
-    (fun g hg v hv => by
-      rcases List.mem_append.mp hv with hv | hv
-      · exact List.mem_append_left _ ((mem_closeStrataA_of hg v).mp hv)
-      · exact List.mem_append_right _ hv)
-    (fun x hx _ => by
-      rcases List.mem_append.mp hx with hx | hx
-      · exact Or.inl hx
-      · exact Or.inr (List.mem_append_right _ hx))
-  exact fun x => ⟨fun h => h2 x h, fun h => h3 x h⟩
 
 /-- A rule with its denied leg l said, before its said legs: what it derives from facts of l's fact type are the facts
 such a fact stops the rule deriving. -/
@@ -429,40 +157,6 @@ theorem rule_of_rulesA {S : CSchema} {Rk : List Join.JRule} {r : Join.JRule} (hk
   obtain ⟨p, hp, rfl⟩ := List.mem_map.mp hk
   obtain ⟨k, _, rfl⟩ := List.mem_map.mp hp
   exact (List.mem_filter.mp hr).1
-
-/-- A table B holding the facts of the model of the entered facts E holds what each rule of rulesA derives over it. -/
-theorem closed_of_model {S : CSchema} (hs : Stratified S.lv) {E B : List Fact} (hB : Same B (modelSpec S E)) :
-    ∀ Rk ∈ rulesA S, ∀ r ∈ Rk, Sub (Join.derive B r) B := fun Rk hk r hr x hx => by
-  obtain ⟨p, hp, rfl⟩ := List.mem_map.mp hk
-  exact (hB x).mpr ((closeStrataA_model (strataA S) E (strataA_ok hs)).1 p hp r hr x ((derive_same hB r x).mp hx))
-
-/-- The write's facts I closed by rulesA over a table B that holds the model of the entered facts E: where they kill no
-fact B holds and add no fact B lacks of a fact type an aggregate reads, B and what the closing adds are the model of E
-and I. -/
-theorem delta_exact (S : CSchema) (hs : Stratified S.lv) (hsf : ∀ r ∈ S.rules, Join.saidFirst r.legs = r.legs)
-    (hcnt : ∀ a ∈ S.aggs, a.op = .count) (E I B : List Fact) (hB : Same B (modelSpec S E))
-    (hk : killsSpec (rulesA S) B (closeStrataT (rulesA S) B I) = [])
-    (ha : newOfSpec (aggReads S) B (closeStrataT (rulesA S) B I) = []) :
-    Same (B ++ closeStrataT (rulesA S) B I) (modelSpec S (E ++ I)) := by
-  have hT := closeStrataT_same (rulesA S) (fun Rk hk r hr => hsf r (rule_of_rulesA hk hr)) (closed_of_model hs hB) I
-  have hBI : Same (B ++ I) (modelSpec S E ++ I) := fun x => by simp only [List.mem_append, hB x]
-  have hQ := same_trans hT (closeStrata_same _ hBI)
-  have hsub : Sub (closeStrata (rulesA S) (modelSpec S E ++ I)) (B ++ closeStrataT (rulesA S) B I) :=
-    fun x hx => (hQ x).mpr hx
-  have he := exact_model S hs hsf hcnt E I (noKill_of_kills hk (same_symm hB) hsub)
-    (noAggChange_of_new ha (same_symm hB) hsub)
-  exact same_trans hQ (same_symm he)
-
-/-- And the write is judged alike: each constraint's violations that the table and what the closing adds have and the
-table does not are, member for member, those the model of E and I has and the model of E does not. -/
-theorem delta_exact_judged (S : CSchema) (hs : Stratified S.lv) (hsf : ∀ r ∈ S.rules, Join.saidFirst r.legs = r.legs)
-    (hcnt : ∀ a ∈ S.aggs, a.op = .count) (g : List String → Bool) (E I B : List Fact) (hB : Same B (modelSpec S E))
-    (hk : killsSpec (rulesA S) B (closeStrataT (rulesA S) B I) = [])
-    (ha : newOfSpec (aggReads S) B (closeStrataT (rulesA S) B I) = []) :
-    SameLists (newDSpec S g B (closeStrataT (rulesA S) B I)) (newLSpec S g (modelSpec S (E ++ I)) (modelSpec S E)) :=
-  sameLists_trans (newDSpec_same S g B _) (newLSpec_same S g (delta_exact S hs hsf hcnt E I B hB hk ha) hB)
-
-/-! ### The checks as forms -/
 
 /-- ⟨fact, rows⟩ to whether the rows hold the fact's row: member∘[tl∘1, 2]. -/
 def holdsRowF : Form := .comp (.prim "member") (.pair (.comp (.prim "tl") (.sel 1)) (.sel 2))
@@ -657,22 +351,17 @@ section mu
 variable {defs : Defs} {reg : Reg} (hd : CoreDefs defs)
 include hd
 
-/-- The judged write with its checks, under the mu: lambda's evaluator, running judgeTV, answers judgeTSpec over a
-table holding what each rule of rulesA, its said legs first, derives over it, wherever the table and the input hold a
-value at each position the mandatory constraints read. -/
-theorem judgeT_mu (S : CSchema) (hS : WF S) (hsf : ∀ r ∈ S.rules, Join.saidFirst r.legs = r.legs) (L : Tbl)
-    (I : List Fact) (hB : ∀ Rk ∈ rulesA S, ∀ r ∈ Rk, Sub (Join.derive (tblFacts L) r) (tblFacts L))
-    (h : PosOn S.mcPos (tblFacts L ++ I)) :
+/-- The judged write with its checks, under the mu: lambda's evaluator, running judgeTV, answers judgeTSpec over any
+table, wherever the table and the input hold a value at each position the mandatory constraints read. -/
+theorem judgeT_mu (S : CSchema) (hS : WF S) (L : Tbl) (I : List Fact) (h : PosOn S.mcPos (tblFacts L ++ I)) :
     Den defs reg (judgeTV S) (stT L I).toV = some (judgeTSpec S L I).toV := by
   have hb := hd.base
-  have hsf' : ∀ Rk ∈ rulesA S, ∀ r ∈ Rk, Join.saidFirst r.legs = r.legs :=
-    fun Rk hk r hr => hsf r (rule_of_rulesA hk hr)
-  have hC := closeStrataTV_den (reg := reg) hd L (rulesA S) hsf' hB I
-  have hsame := closeStrataT_same (rulesA S) hsf' hB I
+  have hC := closeStrataTV_den (reg := reg) hd L (rulesA S) I
+  have hPA := closeStrataT_posOn (Rs := rulesA S) (fun _ hk r hr => hS.1 r (rule_of_rulesA hk hr)) (tblFacts L)
+    (A := I) fun f hf => h f (List.mem_append_right _ hf)
   rw [judgeTSpec]
-  generalize closeStrataT (rulesA S) (tblFacts L) I = A at hC hsame ⊢
-  have hPC : PosOn S.mcPos (tblFacts L ++ A) := fun f hf p hp =>
-    closeStrata_posOn (rulesA S) (fun Rk hk r hr => hS.1 r (rule_of_rulesA hk hr)) _ h f ((hsame f).mp hf) p hp
+  generalize closeStrataT (rulesA S) (tblFacts L) I = A at hC hPA ⊢
+  have hPC : PosOn S.mcPos (tblFacts L ++ A) := posOn_append (fun f hf => h f (List.mem_append_left _ hf)) hPA
   have hJ : evF (judgeF S) (Obj.q [stT L A, popObj I]) =
       some (Obj.q [commitDSpec S L A I, checkSpec S (tblFacts L) A]) := by
     rw [judgeF, evF_pair, refuseD_correct S L A I hPC, evF_comp,
@@ -691,12 +380,10 @@ theorem judgeT_mu (S : CSchema) (hS : WF S) (hsf : ∀ r ∈ S.rules, Join.saidF
   rw [hq, bridge_pure hd (judgeF S) (judgeF_noDedup S) _ _ hJ]
 
 /-- Over places P each holding every position the mandatory constraints read of its fact type, and a table holding a
-value at each of those positions and what each rule of rulesA, its said legs first, derives over it, the mu answers the
-check of places, then the judged write with its checks, as placedJSpec says. -/
-theorem placedJ_mu (S : CSchema) (hS : WF S) (hsf : ∀ r ∈ S.rules, Join.saidFirst r.legs = r.legs) (L : Tbl)
-    (I : List Fact) (hB : ∀ Rk ∈ rulesA S, ∀ r ∈ Rk, Sub (Join.derive (tblFacts L) r) (tblFacts L))
-    (P : List (String × Nat)) (hP : ∀ q ∈ P, ∀ m ∈ S.mcPos, m.1 = q.1 → m.2 < q.2)
-    (hL : PosOn S.mcPos (tblFacts L)) :
+value at each of those positions, the mu answers the check of places, then the judged write with its checks, as
+placedJSpec says. -/
+theorem placedJ_mu (S : CSchema) (hS : WF S) (L : Tbl) (I : List Fact) (P : List (String × Nat))
+    (hP : ∀ q ∈ P, ∀ m ∈ S.mcPos, m.1 = q.1 → m.2 < q.2) (hL : PosOn S.mcPos (tblFacts L)) :
     Den defs reg (placedJV P S) (stT L I).toV = some (placedJSpec P S L I).toV := by
   have hb := hd.base
   have hc : evF (.comp (.prim "null") (unfitF P)) (stT L I) = some (tv (I.filter (!fitsB P ·)).isEmpty) := by
@@ -708,7 +395,7 @@ theorem placedJ_mu (S : CSchema) (hS : WF S) (hsf : ∀ r ∈ S.rules, Join.said
     refine bridge_pure hd _ rfl _ _ ?_
     simp [evF_listF, evF_const, evF_unfitF, popObj]
   · simp only [↓reduceIte]
-    refine judgeT_mu hd S hS hsf L I hB (posOn_append hL fun f hf p hp => ?_)
+    refine judgeT_mu hd S hS L I (posOn_append hL fun f hf p hp => ?_)
     have hfit : fitsB P f = true := by
       cases hc' : fitsB P f
       · have hm : f ∈ I.filter (!fitsB P ·) := List.mem_filter.mpr ⟨hf, by simp [hc']⟩
@@ -717,47 +404,6 @@ theorem placedJ_mu (S : CSchema) (hS : WF S) (hsf : ∀ r ∈ S.rules, Join.said
       · rfl
     exact hP _ (of_decide_eq_true hfit) _ hp rfl
 
-/-- The model of a schema's rules and aggregates over a population, under the mu: lambda's evaluator, running
-closeStrataAV over strataA, answers modelSpec wherever each aggregate's fold answers on each group it reads. -/
-theorem model_mu (S : CSchema) (hS : WF S) (P : List Fact) (hA : answersSpec S P = true) :
-    Den defs reg (closeStrataAV (strataA S)) (popObj P).toV = some (popObj (modelSpec S P)).toV :=
-  closeStrataAV_den (reg := reg) hd (strataA S) P (fun _ hp a ha => (hS.2 a ((mem_strataA hp).2 a ha)).1) hA
-
 end mu
-
-/-! ### A write judged from what it adds is judged exactly -/
-
-/-- Beside the paper's results: a write over a store kept as the model of its entered facts is judged from what it adds,
-and exactly where two checks are empty. Lambda's evaluator answers placedJV over ⟨table, input⟩ as placedJSpec says: a
-fact that fits no place the store keeps is refused before anything reads it; otherwise the strata of the schema's
-levels, its aggregates among them (rulesA), are closed from the input over the table, the write is committed or
-refused by the violations the constraints add (commitDSpec), and two checks read what the closing adds: the facts of
-the table that a rule stops deriving where a denied leg reads what the write adds that the table lacks (killsSpec), and
-the facts the write adds that the table lacks of a fact type an aggregate reads (newOfSpec). The evaluator answers the
-model, closeStrataAV over strataA, as modelSpec says wherever each aggregate's fold answers. Over a table whose facts
-are the model of entered facts E, where every aggregate counts, both checks empty mean that the table and what the
-closing adds are the model of E and the input, and that each constraint's added violations are, member for member,
-those of that model over the model of E: the write is judged as closing the model anew would judge it. A check that is
-not empty names a fact the closing keeps that closing anew drops, or a fact a count reads that the write adds. -/
-def DeltaExact (reg : Reg) (S : CSchema) : Prop :=
-  (∀ (P : List (String × Nat)) (L : Tbl) (I : List Fact),
-    (∀ Rk ∈ rulesA S, ∀ r ∈ Rk, Sub (Join.derive (tblFacts L) r) (tblFacts L)) → PosOn S.mcPos (tblFacts L) →
-    Den dedupTable reg (placedJV (fitPlaces S P) S) (stT L I).toV = some (placedJSpec (fitPlaces S P) S L I).toV) ∧
-  (∀ P : List Fact, answersSpec S P = true →
-    Den dedupTable reg (closeStrataAV (strataA S)) (popObj P).toV = some (popObj (modelSpec S P)).toV) ∧
-  ((∀ a ∈ S.aggs, a.op = .count) → ∀ (L : Tbl) (E I : List Fact), Same (tblFacts L) (modelSpec S E) →
-    (∀ Rk ∈ rulesA S, ∀ r ∈ Rk, Sub (Join.derive (tblFacts L) r) (tblFacts L)) ∧
-    (killsSpec (rulesA S) (tblFacts L) (closeStrataT (rulesA S) (tblFacts L) I) = [] →
-      newOfSpec (aggReads S) (tblFacts L) (closeStrataT (rulesA S) (tblFacts L) I) = [] →
-      Same (tblFacts L ++ closeStrataT (rulesA S) (tblFacts L) I) (modelSpec S (E ++ I)) ∧
-      SameLists (newDSpec S (guardOf S I) (tblFacts L) (closeStrataT (rulesA S) (tblFacts L) I))
-        (newLSpec S (guardOf S I) (modelSpec S (E ++ I)) (modelSpec S E))))
-
-theorem deltaExact (reg : Reg) (S : CSchema) (hS : WF S) (hsf : ∀ r ∈ S.rules, Join.saidFirst r.legs = r.legs)
-    (hs : Stratified S.lv) : DeltaExact reg S :=
-  ⟨fun P L I hB hL => placedJ_mu dedupTable_core S hS hsf L I hB (fitPlaces S P) (fitPlaces_hold S P) hL,
-    fun P hA => model_mu dedupTable_core S hS P hA,
-    fun hcnt _ E I hLE => ⟨closed_of_model hs hLE, fun hk ha =>
-      ⟨delta_exact S hs hsf hcnt E I _ hLE hk ha, delta_exact_judged S hs hsf hcnt _ E I _ hLE hk ha⟩⟩⟩
 
 end Core

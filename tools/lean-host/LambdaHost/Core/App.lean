@@ -32,7 +32,7 @@ import LambdaHost.Core.KernelReadings
 import LambdaHost.Core.DomainMeaning
 import LambdaHost.Core.Microkernel
 import LambdaHost.AlgebraLambda
-import LambdaHost.Core.Exact
+import LambdaHost.Core.DefaultExact
 import LambdaHost.Core.Share
 import LambdaHost.Core.Sql
 import LambdaHost.Boundary
@@ -155,10 +155,12 @@ theorem on generated controls (HATEOAS):
     closing only what the rules that read a fact type the write changes derive (JudgedWrite), and a write over a store
     held as a table is judged from what it adds, closing only from the facts it adds and listing each constraint's
     violations from those facts and the rows they reach, which agrees with the judged create over the table's facts,
-    and behind a check that each fact fits a place the store keeps asks nothing of the input (DeltaWrite), and over a
-    store kept as the model of its entered facts is judged as closing the model anew would judge it wherever no fact
-    it adds stops a rule deriving a fact the store holds and none is one a count reads that the store lacks, two
-    checks the judged write runs with it (DeltaExact); and a store at rest is checked by finding each fact type's rows,
+    and behind a check that each fact fits a place the store keeps asks nothing of the input (DeltaWrite), and a store
+    holds the model of what was entered, an entered value in the place of the default a rule gives, and what was entered
+    is told again from the store and the rules, and a write over it is judged as closing the model anew would judge it
+    wherever no fact it adds stops a rule deriving a fact the store holds, none is one an aggregate reads that the store
+    lacks, and it breaks no key of a fact type with a default, all three of which the judged write answers with it
+    (DeltaExact); and a store at rest is checked by finding each fact type's rows,
     and what a constraint compares them with, by key, which lists each constraint's violations over the facts it holds
     (WholeCheck); and a change to the facts or to the rules, of rules that deny nothing, is installed incrementally:
     DRed over the closure before it gives exactly the closure after it, and examines only what the change reaches, and
@@ -297,9 +299,10 @@ What is stated here of a result is not always all of it:
     and a sentence outside the families the core compiles gives the schema nothing, as an obligation does, whose
     constraint the deontic schema holds (Core.Readings).
   A fact type declared asserted and derived, as a semi-derived one is, has its rules compiled, and create derives it
-    anew from the entered facts, so what was entered of it is not kept: keeping it needs a record of which of its stored
-    facts were entered, which a population does not carry. The local create keeps what it loads of it, closing the
-    loaded facts and the input (Local.create_local).
+    anew from the facts of the fact types no rule derives, so what was entered of it is not kept. The local create keeps
+    what it loads of it, closing the loaded facts and the input (Local.create_local). The verbs an app is served by keep
+    an entered value in the place of the default the rules give, and tell what was entered from the store and the rules
+    (DeltaExact).
   Definition 2's two families are stated of any population, with Definition 6's violations of each (ConstraintFamilies),
     and the uniqueness constraints, an external one over the rows of its join, and the mandatory constraints are shown
     to be counts; that every other constraint of Definition 2 is one of them, the paper's claim, is not stated. Some are
@@ -2049,26 +2052,28 @@ def VerdictCost (S : CSchema) : Prop :=
       2 * (if u.2 = [] then 1 else 6) * (ofType P u.1).length + (ofType (keep u.1 u.2 P) u.1).length +
         (3 + 12 * u.2.length) * (ofType (keep u.1 u.2 P) u.1).length ^ 2)
 
-/-- Beside the paper's results: what building the app's model from its facts takes in steps of the mu. Over a table
-that holds lambda/base's definitions the core's primitives name (BaseDefs), the mu takes one step for each primitive it
-runs itself, theta:member 25 and 6 for each member it scans, and theta:flatten 20 and one for each sequence; where it
-takes at most pk steps for the keyed lookups and the definitions the core leaves to it (KeyedSteps), it builds the model
-of every population whose aggregates answer on it (answersSpec), stratum by stratum, in at most strataCost steps with
-those (Core.PrimCost: primSteps_core; Core.BuildCost: closeStrataAV_steps): for each
-stratum its aggregates' count, and for each of the rounds its closing takes, which the candidates bound
-(DerivationFinite), the round's test and the counts under the mu's charges (muK) of the forms the round applies, at the
-population it applies them to, with the steps keeping its derived facts once takes. Each count bounds the mu's steps for
-its form (ProgramsAlgebra: bridge_steps), so the build's time on a host is its time per step times this sum, with each
+/-- Beside the paper's results: what building the app's model from its facts takes in steps of the mu, an entered value
+in the place of the default a rule gives (dfltsOf, defaultModel). Over a table that holds lambda/base's definitions the
+core's primitives name (BaseDefs), the mu takes one step for each primitive it runs itself, theta:member 25 and 6 for
+each member it scans, and theta:flatten 20 and one for each sequence; where it takes at most pk steps for the keyed
+lookups and the definitions the core leaves to it (KeyedSteps), it builds the model of every population whose
+aggregates answer on it (defaultAnswers) in at most modelCost steps with those (Core.PrimCost: primSteps_core;
+Core.DefaultForms: defaultModelV_steps): where a fact type has a default, the counts of marking what is entered and of
+dropping the marks, and stratum by stratum at most strataCost (Core.BuildCost: closeStrataAV_steps): for each stratum
+its aggregates' count, and for each of the rounds its closing takes, which the candidates bound (DerivationFinite), the
+round's test and the counts under the mu's charges (muK) of the forms the round applies, at the population it applies
+them to, with the steps keeping its derived facts once takes. Each count bounds the mu's steps for its form
+(ProgramsAlgebra: bridge_steps), so the build's time on a host is its time per step times this sum, with each
 primitive's own time. -/
 def BuildCost (reg : Reg) (S : CSchema) : Prop :=
   ∀ (defs : Defs) (pk : String → Obj → Nat), BaseDefs defs → KeyedSteps defs reg pk →
-    ∀ P : List Fact, answersSpec S P = true →
-      ∃ K, Steps.Steps defs reg (closeStrataAV (strataA S)) (popObj P).toV (popObj (modelSpec S P)).toV K ∧
-        K ≤ strataCost (psCore pk) (strataA S) P
+    ∀ (I : List (String × Nat)) (skip : List String) (P : List Fact), let D := dfltsOf S I skip
+      defaultAnswers S D P = true →
+        ∃ K, Steps.Steps defs reg (defaultModelV S D) (popObj P).toV (popObj (defaultModel S D P)).toV K ∧
+          K ≤ modelCost (psCore pk) S D P
 
-theorem buildCost (reg : Reg) {S : CSchema} (hS : WF S) : BuildCost reg S :=
-  fun _ _ hd hk P hA => closeStrataAV_steps hd (primSteps_core hd hk) (strataA S) P
-    (fun _ hp a ha => (hS.2 a ((mem_strataA hp).2 a ha)).1) hA
+theorem buildCost (reg : Reg) {S : CSchema} (hS : WF S) (hs : Stratified S.lv) : BuildCost reg S :=
+  fun _ _ hd hk I skip P hA => defaultModelV_steps hd (primSteps_core hd hk) hS (dfltsOf_ok hs I skip).size P hA
 
 /-- Beside the paper's results: a uniqueness constraint over its fact type's relation, as the store holds each fact
 type, Codd's relation and RMAP's table. Over the relation of a population's facts of its fact type, each holding every
@@ -2596,10 +2601,12 @@ reaches (LocalWrite), and a write is judged by the violations it adds to those i
 refused naming them, which is the local create's verdict where the store validates, and is judged over a store closed
 under the rules by closing only what the rules that read a fact type the write changes derive (JudgedWrite), and a write
 over a store held as a table is judged from what it adds, which agrees with the judged create over the table's facts,
-and behind a check that each fact fits a place the store keeps asks nothing of the input (DeltaWrite), and over a store
-kept as the model of its entered facts is judged as closing the model anew would judge it wherever no fact it adds
-stops a rule deriving a fact the store holds and none is one a count reads that the store lacks, two checks the judged
-write runs with it (DeltaExact); and a store at rest is checked by finding each fact type's rows, and what a constraint
+and behind a check that each fact fits a place the store keeps asks nothing of the input (DeltaWrite), and a store holds
+the model of what was entered, an entered value in the place of the default a rule gives, and what was entered is told
+again from the store and the rules, and a write over it is judged as closing the model anew would judge it wherever no
+fact it adds stops a rule deriving a fact the store holds, none is one an aggregate reads that the store lacks, and it
+breaks no key of a fact type with a default, all three of which the judged write answers with it
+(DeltaExact); and a store at rest is checked by finding each fact type's rows, and what a constraint
 compares them with, by key, which lists each constraint's violations over the facts it holds (WholeCheck); and a change
 to the facts or to the rules, of rules that deny nothing, is installed incrementally: DRed
 over the closure before it gives exactly the closure after it, and examines only what the change reaches, and an
@@ -3317,7 +3324,8 @@ theorem runByAST (reg : Reg) : RunByAST reg :=
     ⟨derivationFinite_of_facts Q S hQ, stateTransfer_of_facts reg Q S hQ, representationDerived reg S,
       policyRepresentable reg S, subscriptionRepresented_of_facts reg Q S hQ,
       tenantIsolated_of_facts reg Q S hQ, hostBoundary_of_facts Q S hQ, createRuns_of_facts reg Q S hQ,
-      verdictCost_of_schema S, buildCost reg (readC?_sound hQ).2.2, relationChecks reg S,
+      verdictCost_of_schema S, buildCost reg (readC?_sound hQ).2.2 ((stratB_iff _).mp (readC?_strat hQ)),
+      relationChecks reg S,
       localWrite reg S (readC?_sound hQ).2.2,
       judgedWrite reg S (readC?_sound hQ).2.2, deltaWrite reg S (readC?_sound hQ).2.2 (readC?_joins hQ).1,
       deltaExact reg S (readC?_sound hQ).2.2 (readC?_joins hQ).1 ((stratB_iff _).mp (readC?_strat hQ)),

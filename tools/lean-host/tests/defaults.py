@@ -1,0 +1,190 @@
+"""Check fields a rule fills while nothing is entered in them.
+
+Run python -B tools/lean-host/tests/defaults.py after building readings-census
+and the Java host. The fixture has no connectors or registered effects.
+"""
+
+import json
+import os
+import shutil
+import subprocess
+import unittest
+
+import effects
+
+
+EXE = effects.CENSUS.with_suffix(".exe") if os.name == "nt" else effects.CENSUS
+MODEL = """
+Domain 'parcels' has Description 'Fields a rule fills while nothing is entered in them.'.
+
+Parcel(.id) is an entity type.
+Depot(.Name) is an entity type.
+Carrier(.Name) is an entity type.
+Weekday is a value type.
+  The possible values of Weekday are 'Mon', 'Tue', 'Wed'.
+Parcel Label is a value type.
+
+Parcel is at Depot.
+  Each Parcel is at at most one Depot.
+Depot ships with Carrier.
+  Each Depot ships with at most one Carrier.
+Carrier collects on Weekday.
+  Each Carrier collects on at most one Weekday.
+Carrier is bonded.
+Depot marks Parcel Label.
+
+<!-- One value, and a second default that rests on the first. -->
+Parcel goes by Carrier. +
+  Each Parcel goes by at most one Carrier.
++ Parcel goes by Carrier if that Parcel is at some Depot and that Depot ships with that Carrier.
+Parcel leaves on Weekday. +
+  Each Parcel leaves on at most one Weekday.
++ Parcel leaves on Weekday if that Parcel goes by some Carrier and that Carrier collects on that Weekday.
+
+<!-- Several facts can stand here, the entered beside the derived. -->
+Parcel is insured. +
++ Parcel is insured if that Parcel goes by some Carrier and that Carrier is bonded.
+Parcel bears Parcel Label. +
++ Parcel bears Parcel Label if that Parcel is at some Depot and that Depot marks that Parcel Label.
+
+<!-- A default whose rule reads a fact type nobody can enter. -->
+Parcel is watched. *
+* Parcel is watched if that Parcel goes by some Carrier and that Carrier is bonded.
+Parcel is tracked. +
++ Parcel is tracked if that Parcel is watched.
+
+Depot 'north' ships with Carrier 'red'.
+Depot 'south' ships with Carrier 'blue'.
+Carrier 'red' collects on Weekday 'Mon'.
+Carrier 'blue' collects on Weekday 'Tue'.
+Carrier 'green' collects on Weekday 'Wed'.
+Carrier 'blue' is bonded.
+Depot 'north' marks Parcel Label 'N'.
+Depot 'south' marks Parcel Label 'S'.
+"""
+
+AT, BY, BEARS, INSURED = "ParcelIsAtDepot", "ParcelGoesByCarrier", "ParcelBearsParcelLabel", "ParcelIsInsured"
+
+
+class Defaults(unittest.TestCase):
+    # Reuse the public MCP transport without the federation fixture.
+    rpc = effects.Effects.rpc
+    call = effects.Effects.call
+    facts = effects.Effects.facts
+    stop_host = effects.Effects.stop_host
+
+    @classmethod
+    def setUpClass(cls):
+        cls.root = EXE.parent.parent.resolve() / ("defaults-" + os.urandom(12).hex())
+        cls.root.mkdir()
+        cls.addClassCleanup(shutil.rmtree, cls.root)
+        package = cls.root / "package"
+        package.mkdir()
+        (package / "package.json").write_text("{}", encoding="utf-8")
+        (package / "parcels.md").write_text(MODEL, encoding="utf-8")
+        keys = ("SYSTEMROOT", "PATH", "TMP", "TEMP", "WINDIR", "JAVA_HOME")
+        cls.env = {k: os.environ[k] for k in keys if k in os.environ}
+        cls.env.update(AREST_BASE=str(effects.ROOT / "lambda/base"), AREST_CENSUS=str(EXE),
+                       CENSUS_METAMODEL=str(effects.ROOT / "metamodel"), AREST_MASTER_KEY=os.urandom(32).hex())
+        cls.base = cls.root / "compiled"
+        cls.build(cls.base)
+
+    @classmethod
+    def build(cls, store):
+        """Compile the package into a store. Answer how many facts it carried."""
+        built = subprocess.run([*effects.JAVA, "Compile", cls.root / "package", store], cwd=cls.root, env=cls.env,
+                               timeout=240, capture_output=True, encoding="utf-8", errors="replace")
+        if built.returncode:
+            raise RuntimeError(built.stderr[-1800:] + built.stdout[-500:])
+        [[_, count], _] = json.loads(built.stdout.strip().splitlines()[-1])
+        return int(count)
+
+    def setUp(self):
+        self.store = self.root / self._testMethodName
+        shutil.copytree(self.base, self.store)
+        self.host = None
+        self.addCleanup(self.stop_host)
+
+    def write(self, verb, *rows, answer="committed"):
+        result = self.call(verb, list(rows))
+        self.assertEqual(result[0], answer, result)
+
+    def expect(self, parcel, carrier, weekday, insured, labels):
+        facts = self.facts(parcel)
+        held = {k: sorted(row[-1] for row in facts.get(k, [])) for k in
+                (BY, "ParcelLeavesOnWeekday", INSURED, BEARS)}
+        self.assertEqual(held, {BY: [carrier] if carrier else [], "ParcelLeavesOnWeekday": [weekday] if weekday else [],
+                                INSURED: [parcel] if insured else [], BEARS: labels})
+
+    def test_one_value(self):
+        parcel = ["Parcel", "p1"]
+        self.write("assert", [AT, "p1", "north"])
+        self.expect("p1", "red", "Mon", False, ["N"])
+        # The entered value takes the place of the default, and the default resting on it follows.
+        self.write("assert", [BY, "p1", "green"])
+        self.expect("p1", "green", "Wed", False, ["N"])
+        self.write("replace", parcel, [AT, "south"])
+        self.expect("p1", "green", "Wed", False, ["S"])
+        # Without the entered value the default is back, and follows its rule.
+        self.write("retract", parcel, [BY, "green"])
+        self.expect("p1", "blue", "Tue", True, ["S"])
+        self.write("replace", parcel, [AT, "north"])
+        self.expect("p1", "red", "Mon", False, ["N"])
+        # The value the rule gives stays the default when it is said again, and cannot be withdrawn.
+        self.write("assert", [BY, "p1", "red"])
+        self.write("retract", parcel, [BY, "red"])
+        self.expect("p1", "red", "Mon", False, ["N"])
+        self.write("replace", parcel, [AT, "south"])
+        self.expect("p1", "blue", "Tue", True, ["S"])
+        # Two entered values are still two.
+        self.write("assert", [BY, "p1", "green"])
+        self.write("assert", [BY, "p1", "red"], answer="refused")
+        self.expect("p1", "green", "Wed", False, ["S"])
+        self.write("replace", parcel, [BY, "red"])
+        self.expect("p1", "red", "Mon", False, ["S"])
+        self.assertEqual(self.call("verify"), "T")
+
+    def test_several_facts(self):
+        parcel = ["Parcel", "p1"]
+        self.write("assert", [AT, "p1", "north"], [BEARS, "p1", "X"], [INSURED, "p1"])
+        self.expect("p1", "red", "Mon", True, ["N", "X"])
+        self.write("replace", parcel, [AT, "south"])
+        self.expect("p1", "blue", "Tue", True, ["S", "X"])
+        self.write("retract", parcel, [BEARS, "X"])
+        self.write("retract", parcel, [BEARS, "S"])
+        self.expect("p1", "blue", "Tue", True, ["S"])
+        self.assertEqual(self.call("verify"), "T")
+
+    def test_last_entered_fact(self):
+        self.write("assert", [AT, "p1", "south"], [AT, "p2", "south"], [BY, "p2", "green"], [AT, "p3", "south"])
+        # A parcel that only its defaults speak of goes with them. One with an entered carrier stays.
+        self.write("retract", ["Parcel", "p1"], [AT, "south"])
+        self.assertEqual(self.facts("p1"), {})
+        self.write("retract", ["Parcel", "p2"], [AT, "south"])
+        self.expect("p2", "green", "Wed", False, [])
+        self.write("replace", ["Parcel", "p2"], [BY, "blue"])
+        self.assertIn("ParcelIsTracked", self.facts("p2"))
+        self.write("retract", ["Parcel", "p2"], [BY, "blue"])
+        self.assertEqual(self.facts("p2"), {})
+        self.write("retract", ["Parcel", "p3"])
+        self.assertEqual(self.facts("p3"), {})
+        self.assertEqual(self.call("validate"), [])
+        self.assertEqual(self.call("verify"), "T")
+
+    def test_compile_carries_what_was_entered(self):
+        entered = [[AT, "p1", "north"], [AT, "p2", "north"], [BY, "p2", "blue"], [BEARS, "p2", "X"]]
+        self.write("assert", *entered)
+        self.assertCountEqual([f for f in self.call("facts") if f[0].startswith("Parcel")], entered)
+        self.stop_host()
+        self.assertEqual(self.build(self.store), len(entered))
+        self.expect("p1", "red", "Mon", False, ["N"])
+        self.expect("p2", "blue", "Tue", True, ["N", "X"])
+        # What was a default before the compile is one after it.
+        self.write("replace", ["Parcel", "p1"], [AT, "south"])
+        self.write("replace", ["Parcel", "p2"], [AT, "south"])
+        self.expect("p1", "blue", "Tue", True, ["S"])
+        self.expect("p2", "blue", "Tue", True, ["S", "X"])
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

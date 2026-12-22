@@ -168,15 +168,17 @@ private def missingF (want found : Form) := Form.comp diffF (.pair want found)
 
 /-- Over ⟨db, add, drop, distinct type names, role replies⟩. A row of
 another type cannot answer a required role. A stored conclusion must
-match the entire tuple, never just its determinant. -/
-def acceptedF (p : Probes) : Form :=
+match the entire tuple, never just its determinant. One of a fact type
+with a default (follows) goes with what it rests on, so it is evidence
+only where the change drops nothing. -/
+def acceptedF (p : Probes) (follows : Bool := false) : Form :=
   let uncovered := p.mandatory.map fun (k,i) =>
     missingF (.sel 4) (.comp (.alpha (.sel (i+1))) (.comp (typeF k) (.sel 5)))
   let retained := p.present.map fun (k, suffix) =>
     let fact := listF ([.const (.a k), .prim "id"] ++ suffix.map fun s => .const (.a s))
     missingF (.comp (.alpha fact) (.sel 4)) (.sel 5)
   let blockers := p.absent.map fun (k,_) => Form.comp (typeF k) (.sel 5)
-  op "null" (catF (blockers ++ uncovered ++ retained))
+  op "null" (catF (blockers ++ uncovered ++ retained ++ if follows then [.sel 3] else []))
 
 /-- Issue one indexed query per distinct (relation, position, type).
 Neither a positive join nor mandatory coverage is inferred from a
@@ -202,7 +204,7 @@ private def guarded (A : App) (plan : Repair) (p : Probes) (fallback : Form) : F
   -- relation's original row order, including ordered aggregate inputs.
   let loaded := op "dedup" (catF [evidence, loadChangeF A localPlan (some checks)])
   let narrowed := changeF A localPlan (some loaded) (MachineReads.focused A localPlan)
-  let decide := Form.cond (acceptedF p) narrowed fallback
+  let decide := Form.cond (acceptedF p (p.present.any fun r => hasDefault A.dflts r.1)) narrowed fallback
   let ask := Form.comp decide (listF [.sel 1, .sel 2, .sel 3, .sel 4, probeF p])
   -- A value replacement often restores the exact same filings. The
   -- ordinary loader already verifies those against the live store.

@@ -901,6 +901,27 @@ def writeDefs (apps : List (String × V)) (th : Nat) (put : String → IO Unit)
   stamp "forms named" st.defs.size
   return (bytes, st.defs.size)
 
+/-- A shortest round of fact types from k back to k, each read by a rule for the one before it. -/
+private def roundOf (R : List Core.Join.JRule) (k : String) : List String := Id.run do
+  let mut via : Std.HashMap String String := {}
+  let mut todo := [k]
+  for _ in R do
+    let mut next := []
+    for h in todo do
+      for r in R do
+        if r.head == h then
+          for l in r.legs do
+            if l.ft == k then
+              let mut path := [h]
+              for _ in R do
+                if let some p := via[path.headD ""]? then path := p :: path
+              return path
+            if !via.contains l.ft then
+              via := via.insert l.ft h
+              next := l.ft :: next
+    todo := next
+  return []
+
 /-- The indexes follow the same plans as the parameterized role reads.
 This also covers a bound player in a non-leading or absorbed role. -/
 private def storeDDL (mapping : Core.Bootstrap.Mapping)
@@ -2003,8 +2024,13 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
         participationQueries := Core.Serve.participationLookups mapping fts sch (ik.getD ""),
         ms := ms, tabs := mapping.tables, independent := independent.map (" ".intercalate ·),
         references := refsOf.map (" ".intercalate ·),
-        fts := fts.map fun x => (x.1, x.2.map fun n => " ".intercalate n), says := says, sealed := sealedNs, passed := passed }
+        fts := fts.map fun x => (x.1, x.2.map fun n => " ".intercalate n), says := says, sealed := sealedNs,
+        passed := passed, dflts := Core.dfltsOf sch P [ik.getD "", cur, passed] }
     if timed then stamp "the app" (A.mandatoryQueries.length + A.participationQueries.length)
+    let itself := (Core.enterable sch A.P [A.ik, A.cur, A.passed]).filter fun x => !Core.hasDefault A.dflts x.1
+    IO.println (s!"defaults: {A.dflts.length} fact types a rule fills where nothing is entered; {itself.length} " ++
+      "more depend on themselves, and hold what the rules and the input give")
+    for (k, _) in itself do IO.println s!"  {k}, by {" < ".intercalate (roundOf sch.lv k)}"
     let ddl := storeDDL mapping fts A
     if timed then stamp "ddl" ddl.length
     if service.isNone then IO.FS.writeFile (path ++ ".ddl") ("".intercalate (ddl.map (· ++ ";\n")))
@@ -2262,7 +2288,7 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
         ("test:app_judge_unplaced", fun _ =>
           testDef "test:app_judge_unplaced" "app:judge" (Core.stT [] U) (Core.placedJSpec P sch [] U)),
         ("test:app_model", fun _ =>
-          testDef "test:app_model" "app:model" (Core.popObj I) (Core.popObj (Core.modelSpec sch I)))] do
+          testDef "test:app_model" "app:model" (Core.popObj I) (Core.popObj (Core.defaultModel sch A.dflts I)))] do
       let t := text ()
       bytes := bytes + t.length
       stamp what t.length

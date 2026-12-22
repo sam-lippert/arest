@@ -401,9 +401,12 @@ Derivation Mode is a value type.
        stored rows are its rules' rows, a cache, never a record that differs
        from them. Nothing evaluates eagerly here -- a derivation runs when
        its entity is read -- so every marking is read
-       through its rules. An entered fact of a semi-derived fact type
-       overrides no derived one; a default that an entered value overrides
-       is itself a fully derived fact type over the semi-derived one.
+       through its rules. What the rules of a semi-derived fact type give
+       is its default. In a field with one value an entered value takes the
+       default's place, and the default is back once that value is
+       withdrawn (Halpin 2001, sec. 9.7). Where several facts can stand, the
+       entered and the derived stand side by side, and every constraint
+       applies to both together (Halpin 1989, sec. 5.3).
        NORMA models the two choices as two enums, completeness crossed with
        storage, which this value type flattens into four values. -->
 
@@ -502,13 +505,13 @@ Object Type is described to AI by prompt Text.
 Object Type has World Assumption. +
   Each Object Type has exactly one World Assumption.
 Object Type is declared open-world.
-  <!-- HOW A MODEL OVERRIDES THE DEFAULT. The rules below derive the fact type in part (`+ ... if ...`, its
-       semiderived form), so a row a model asserts beside them is not an override but a second World Assumption, and
-       the uniqueness above refuses it: an asserted `Object Type 'Right' has World Assumption 'open'` beside a
-       derived 'closed' one is two. A model says instead that a type is declared open-world, which opens a type no
-       Federation backs, and the closed default for such a type holds only where it is not declared. A type a
-       Federation backs takes its assumption from the Federation whatever a model declares: open where it is not
-       compiled, closed where it is, since then its population is whole. -->
+  <!-- HOW A MODEL OVERRIDES THE DEFAULT. One rule below says only what is not true of an Object Type, so it is tried
+       on each role an Object Type plays, and this fact type gives it one. A fact type that depends on itself has no
+       default an entered value can replace: an asserted `Object Type 'Right' has World Assumption 'open'` beside a
+       derived 'closed' one is two, and the uniqueness above refuses it. A model says instead that a type is declared
+       open-world, which opens a type no Federation backs, and the closed default for such a type holds only where it
+       is not declared. A type a Federation backs takes its assumption from the Federation whatever a model declares:
+       open where it is not compiled, closed where it is, since then its population is whole. -->
   <!-- SEMI-DERIVED: the default world assumption is
        closed unless the type comes from an external
        system. The mandatory says every Object Type has exactly one;

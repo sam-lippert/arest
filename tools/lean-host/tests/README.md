@@ -28,6 +28,13 @@ and a conflicting edit from a second SQLite writer. Both suites compile
 disposable applications. The [renderer tests](../../react-runner/README.md#tests)
 also exercise concurrent edits in two browser tabs.
 
+[defaults.py](defaults.py) covers the fact types declared with `+`, whose
+rules give a value while nothing is entered. An entered value takes the
+place of the default, and the default is back when that value is withdrawn.
+In a fact type that holds several facts for one object, the entered and the
+derived stand side by side. The suite also compiles the package again over a
+written store and checks that a default is still a default there.
+
 `Effects.test_guarded_write_scope` files a turnstile under an identifier
 that also identifies a badge. It isolates one guarded submission with
 `AREST_PROFILE_READ_MS=0` and counts SQL reads and result rows, including
@@ -124,9 +131,14 @@ The one-step preview covers comparisons with one occurrence of each fact
 type, all consequent variables bound by positive legs and no comparison
 operators. The executable schema includes the remaining paths as well.
 A checked equality retains the compiler's supported converse tests.
-Filling a consequent never invents a converse witness. Keeping the
-semi-derived marks does not resolve the separate issue of distinguishing
-an entered row from an identical derived row on retraction.
+Filling a consequent never invents a converse witness.
+
+The store keeps no record of which rows of a semi-derived fact type were
+entered. A row its rules give is the default, whoever said it, and any other
+row was entered. `Core.readBack_exact` proves that closing the facts read
+back this way gives the same population, where the keys hold and no default
+depends on itself. The compiler's report names the fact types that do depend
+on themselves. In those an entered value cannot take a default's place.
 
 Lean proves that projecting a failed check onto the consequent gives exactly
 the facts a round would add, including when a premise is negated. The result

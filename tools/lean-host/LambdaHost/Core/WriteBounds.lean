@@ -142,11 +142,11 @@ theorem residual_filings (prior dropped added full focused : List Obj)
 
 /-- When every withdrawn filing is in the additions, evaluation
 finishes without a registration for the database or role reader. -/
-theorem no_filing_lookup (A : Serve.App) (db removed : Obj) (dropped added : List Obj)
+theorem no_filing_lookup (A : Serve.App) (db removed old : Obj) (dropped added : List Obj)
     (inferred : evF (Serve.inferredF A) removed = some (.q dropped))
     (restored : ∀ f ∈ dropped, f ∈ added) (size : added.length < 2^62) :
-    evF (Serve.lostFilingsF A) (.q [db, removed, .q added]) = some (.q []) := by
-  let x := Obj.q [db, removed, .q added]
+    evF (Serve.lostFilingsF A) (.q [db, removed, .q added, old]) = some (.q []) := by
+  let x := Obj.q [db, removed, .q added, old]
   let pending := Form.comp diffF (.pair (.comp (Serve.inferredF A) (.sel 2)) (.sel 3))
   have diff : except dropped added = [] := by
     apply List.eq_nil_iff_forall_not_mem.mpr
@@ -156,13 +156,14 @@ theorem no_filing_lookup (A : Serve.App) (db removed : Obj) (dropped added : Lis
   have one : evF (.sel 1) x = some db := rfl
   have two : evF (.sel 2) x = some removed := rfl
   have three : evF (.sel 3) x = some (.q added) := rfl
+  have four : evF (.sel 4) x = some old := rfl
   have empty : evF pending x = some (.q []) := by
     unfold pending
     rw [evF_comp, evF_pair, evF_comp, two, Option.bind_some, inferred, Option.bind_some, three,
         Option.bind_some, Option.bind_some, diffF_correct _ _ size, diff]
   rw [Serve.lostFilingsF, evF_comp]
-  change (evF (listF [.sel 1, .sel 2, pending]) x).bind _ = _
-  rw [evF_listF, List.mapM_cons, one, List.mapM_cons, two, List.mapM_cons, empty]
+  change (evF (listF [.sel 1, .sel 2, pending, .sel 4]) x).bind _ = _
+  rw [evF_listF, List.mapM_cons, one, List.mapM_cons, two, List.mapM_cons, empty, List.mapM_cons, four]
   rfl
 
 /-- An isolated input has one actual, addressable role shared by
@@ -356,10 +357,10 @@ structure WriteBounds (reg : Reg) : Prop where
     (∀ f ∈ except dropped added, f ∈ full ↔ f ∈ focused) →
     dedupL (except prior (except dropped full) ++ added) =
     dedupL (except prior (except (except dropped added) focused) ++ added)
-  noLookup : ∀ A db removed dropped added,
+  noLookup : ∀ A db removed old dropped added,
     evF (Serve.inferredF A) removed = some (.q dropped) →
     (∀ f ∈ dropped, f ∈ added) → added.length < 2^62 →
-    evF (Serve.lostFilingsF A) (.q [db, removed, .q added]) = some (.q [])
+    evF (Serve.lostFilingsF A) (.q [db, removed, .q added, old]) = some (.q [])
   reverse : ∀ s ns, evF (Serve.fixedProbesF s s.literals) (popObj (typeFacts ns)) = some (.q (fixed s ns))
   owners : ∀ (s : CellScope) ns l, l ∈ s.needed ns ↔ l ∈ s.literals ∧ ∃ k ∈ ns, k ∈ s.owners l
   conflict : ∀ A k i span x y, (k, i) ∈ Serve.isolatedEvents A →

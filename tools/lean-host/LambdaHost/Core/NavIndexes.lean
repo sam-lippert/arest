@@ -103,15 +103,16 @@ def replayApp (m : Bootstrap.Model) (s : CSchema) (ms : List Machine) : App :=
     | .q (.a k :: _) => some k
     | _ => none
   let player := fun k j => " ".intercalate (((fts.lookup k).getD []).getD j [])
-  { S := s, P := places, names, ms, ik, pl
+  let cur := key ⟨Join.instanceNoun, [(["is", "currently", "in"], [], ["Status"])], []⟩
+  let passed := key ⟨Join.instanceNoun, [(["has", "passed"], [], ["Transition"])], []⟩
+  { S := s, P := places, names, ms, ik, pl, cur, passed
     ns := vnames s player, tabs := mapping.tables
     fl := inputFiling m places ik
     references := refs.map (" ".intercalate ·)
     independent := m.independentTypes.map (" ".intercalate ·)
     mandatoryQueries := mandatoryLookups mapping fts s ik
     participationQueries := participationLookups mapping fts s ik
-    cur := key ⟨Join.instanceNoun, [(["is", "currently", "in"], [], ["Status"])], []⟩
-    passed := key ⟨Join.instanceNoun, [(["has", "passed"], [], ["Transition"])], []⟩
+    dflts := dfltsOf s places [ik, cur, passed]
     fts := fts.map fun (k, ns) => (k, ns.map (" ".intercalate ·)) }
 
 /-- The index projection also accepts older snapshots. Index selection

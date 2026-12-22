@@ -593,6 +593,49 @@ def closeStrataT : List (List Join.JRule) → List Fact → List Fact → List F
   | [], _, A => A
   | Rk :: rest, B, A => closeStrataT rest B (closeTSpec Rk B A)
 
+/-- What a round adds is of a rule's consequent, joined from a fact, among those it starts from, that a leg the rule
+says matches. -/
+theorem newT_derived {R : List Join.JRule} {B A : List Fact} {f : Fact} (hf : f ∈ newT R B A) :
+    ∃ r ∈ R, (f.1 = r.head ∧ f.2.length = r.out.length) ∧ ∃ l ∈ saidOf r, ∃ v, (l.ft, v) ∈ A := by
+  simp only [newT, mem_nubSpec, List.not_mem_nil, false_or, freshT, List.mem_filter, List.mem_flatMap] at hf
+  obtain ⟨⟨r, hr, r', hr', hd⟩, -⟩ := hf
+  obtain ⟨-, l, hl, rfl⟩ := mem_fromLegs.mp hr'
+  have hs := derive_shape (deriveFrom_sub (Q := B ++ A) (D := A) (r := fromLeg r l) (l := l) rfl (saidOf_said l hl)
+    (fun _ hv => List.mem_append_right _ hv) f hd)
+  refine ⟨r, hr, hs, l, hl, ?_⟩
+  obtain ⟨σ, hA, -⟩ := deriveFrom_sound (q := fromLeg r l) (l := l) (denied := negLegs r) rfl
+    (fun x hx => saidOf_said x ((fromLeg_perm hl).mem_iff.mp hx)) negLegs_denied hd
+  exact ⟨_, hA⟩
+
+/-- What holds of the facts a closing starts from, and of each consequent of a rule where it holds of a fact a leg the
+rule says matches, holds of the facts the closing ends with. -/
+theorem closeTN_all {R : List Join.JRule} {B : List Fact} {p : Fact → Prop}
+    (step : ∀ r ∈ R, ∀ l ∈ saidOf r, ∀ v, p (l.ft, v) → ∀ f : Fact, f.1 = r.head → f.2.length = r.out.length → p f) :
+    ∀ (k : Nat) (A : List Fact), (∀ f ∈ A, p f) → ∀ f ∈ closeTN R B k A, p f
+  | 0, _, h => h
+  | k + 1, A, h => by
+    simp only [closeTN]
+    split
+    · exact h
+    · refine closeTN_all step k _ fun f hf => (List.mem_append.mp hf).elim (h f) fun hf => ?_
+      obtain ⟨r, hr, hs, l, hl, v, hv⟩ := newT_derived hf
+      exact step r hr l hl v (h _ hv) f hs.1 hs.2
+
+/-- And of those the strata's closings, in order, end with. -/
+theorem closeStrataT_all {p : Fact → Prop} : ∀ (Rs : List (List Join.JRule)) (B A : List Fact),
+    (∀ Rk ∈ Rs, ∀ r ∈ Rk, ∀ l ∈ saidOf r, ∀ v, p (l.ft, v) → ∀ f : Fact, f.1 = r.head → f.2.length = r.out.length →
+      p f) → (∀ f ∈ A, p f) → ∀ f ∈ closeStrataT Rs B A, p f
+  | [], _, _, _, h => h
+  | Rk :: rest, B, A, hs, h => closeStrataT_all rest B _ (fun R hR => hs R (List.mem_cons_of_mem _ hR))
+      (closeTN_all (hs Rk List.mem_cons_self) _ A h)
+
+/-- The strata's closings from facts that hold a value at each position of M end with facts that do. -/
+theorem closeStrataT_posOn {M : List (String × Nat)} {Rs : List (List Join.JRule)} (hR : ∀ Rk ∈ Rs, RulesPos M Rk)
+    (B : List Fact) {A : List Fact} (h : PosOn M A) : PosOn M (closeStrataT Rs B A) :=
+  closeStrataT_all Rs B A (fun Rk hk r hr _ _ _ _ _ h1 h2 p hp => by
+    rw [h2]
+    exact hR Rk hk r hr p (h1 ▸ hp)) h
+
 theorem closeStrata_same : ∀ (Rs : List (List Join.JRule)) {s s' : List Fact}, Same s s' →
     Same (closeStrata Rs s) (closeStrata Rs s')
   | [], _, _, h => h
@@ -1527,12 +1570,6 @@ theorem closeTV_den (R : List Join.JRule) (L : Tbl) (k : Nat) (A : List Fact)
 
 end mu
 
-theorem newT_isEmpty_closed {R : List Join.JRule} {B : List Fact} (hsf : ∀ r ∈ R, Join.saidFirst r.legs = r.legs)
-    (hB : ∀ r ∈ R, Sub (Join.derive B r) B) (A : List Fact) :
-    (newT R B (closeTN R B (rounds R (B ++ A)) A)).isEmpty = true := by
-  rw [isEmpty_same (mem_newT hsf hB), isEmpty_same (newSpec_same R (closeTN_same hsf hB (rounds R (B ++ A)) A))]
-  exact close_closed R (B ++ A)
-
 /-! ### The violations a write adds, from what it adds
 
 A write adds a violation only with a fact the table lacks, so each constraint's added violations are found from the
@@ -2414,42 +2451,29 @@ section mu
 variable {defs : Defs} {reg : Reg} (hd : CoreDefs defs)
 include hd
 
-/-- Over a table holding what each rule, its said legs first, derives over it, the mu answers the strata's closings
-from the facts a write adds as closeStrataT says. -/
-theorem closeStrataTV_den (L : Tbl) : ∀ (Rs : List (List Join.JRule)),
-    (∀ Rk ∈ Rs, ∀ r ∈ Rk, Join.saidFirst r.legs = r.legs) →
-    (∀ Rk ∈ Rs, ∀ r ∈ Rk, Sub (Join.derive (tblFacts L) r) (tblFacts L)) → ∀ A,
-      Den defs reg (closeStrataTV Rs) (stT L A).toV = some (stT L (closeStrataT Rs (tblFacts L) A)).toV
-  | [], _, _, A => Den_id' hd.toBaseDefs (stT L A)
-  | [Rk], hsf, hB, A =>
-    closeTV_den hd Rk L _ A (newT_isEmpty_closed (hsf Rk List.mem_cons_self) (hB Rk List.mem_cons_self) A)
-  | Rk :: Rj :: rest, hsf, hB, A => by
+/-- Over any table, the mu answers the strata's closings from the facts a write adds as closeStrataT says. -/
+theorem closeStrataTV_den (L : Tbl) : ∀ (Rs : List (List Join.JRule)) (A : List Fact),
+    Den defs reg (closeStrataTV Rs) (stT L A).toV = some (stT L (closeStrataT Rs (tblFacts L) A)).toV
+  | [], A => Den_id' hd.toBaseDefs (stT L A)
+  | [Rk], A => closeTV_den hd Rk L _ A (closeT_closed Rk (tblFacts L) A)
+  | Rk :: Rj :: rest, A => by
     have hb := hd.base
     rw [closeStrataTV, Den_comp defs reg hb.comp, compL, compL, compL]
     simp only [Option.bind_eq_bind, Option.bind_some]
-    rw [closeTV_den hd Rk L _ A (newT_isEmpty_closed (hsf Rk List.mem_cons_self) (hB Rk List.mem_cons_self) A),
-      Option.bind_some]
-    exact closeStrataTV_den L (Rj :: rest) (fun R h => hsf R (List.mem_cons_of_mem _ h))
-      (fun R h => hB R (List.mem_cons_of_mem _ h)) _
+    rw [closeTV_den hd Rk L _ A (closeT_closed Rk (tblFacts L) A), Option.bind_some]
+    exact closeStrataTV_den L (Rj :: rest) _
 
 /-- The judged create from what a write adds, under the mu: lambda's evaluator, running createTV, answers createTSpec
-over a table holding what each rule, its said legs first, derives over it, wherever the table and the input hold a value
-at each position the mandatory constraints read. -/
-theorem createT_mu (S : CSchema) (hS : WF S) (hsf : ∀ r ∈ S.rules, Join.saidFirst r.legs = r.legs) (L : Tbl)
-    (I : List Fact) (hB : ∀ r ∈ S.rules, Sub (Join.derive (tblFacts L) r) (tblFacts L))
-    (h : PosOn S.mcPos (tblFacts L ++ I)) :
+over any table, wherever the table and the input hold a value at each position the mandatory constraints read. -/
+theorem createT_mu (S : CSchema) (hS : WF S) (L : Tbl) (I : List Fact) (h : PosOn S.mcPos (tblFacts L ++ I)) :
     Den defs reg (createTV S) (stT L I).toV = some (createTSpec S L I).toV := by
   have hb := hd.base
-  have hsf' : ∀ Rk ∈ strata S.rules, ∀ r ∈ Rk, Join.saidFirst r.legs = r.legs :=
-    fun _ hk r hr => hsf r (mem_strata.mpr ⟨_, hk, hr⟩)
-  have hB' : ∀ Rk ∈ strata S.rules, ∀ r ∈ Rk, Sub (Join.derive (tblFacts L) r) (tblFacts L) :=
-    fun _ hk r hr => hB r (mem_strata.mpr ⟨_, hk, hr⟩)
-  have hC := closeStrataTV_den (reg := reg) hd L (strata S.rules) hsf' hB' I
-  have hsame := closeStrataT_same (strata S.rules) hsf' hB' I
+  have hC := closeStrataTV_den (reg := reg) hd L (strata S.rules) I
+  have hPA := closeStrataT_posOn (Rs := strata S.rules) (fun _ hk r hr => hS.1 r (mem_strata.mpr ⟨_, hk, hr⟩))
+    (tblFacts L) (A := I) fun f hf => h f (List.mem_append_right _ hf)
   rw [createTSpec]
-  generalize closeStrataT (strata S.rules) (tblFacts L) I = A at hC hsame ⊢
-  have hPC : PosOn S.mcPos (tblFacts L ++ A) := fun f hf p hp =>
-    stratSpec_posOn S.rules hS.1 _ h f ((hsame f).mp hf) p hp
+  generalize closeStrataT (strata S.rules) (tblFacts L) I = A at hC hPA ⊢
+  have hPC : PosOn S.mcPos (tblFacts L ++ A) := posOn_append (fun f hf => h f (List.mem_append_left _ hf)) hPA
   rw [createTV, Den_comp defs reg hb.comp, compL, compL, compL]
   simp only [Option.bind_eq_bind, Option.bind_some]
   rw [Den_cons reg hb]
@@ -2461,11 +2485,10 @@ theorem createT_mu (S : CSchema) (hS : WF S) (hsf : ∀ r ∈ S.rules, Join.said
   rw [hq, bridge_pure hd (refuseDF S) (refuseDF_noDedup S) _ _ (refuseD_correct S L A I hPC)]
 
 /-- Over places P each holding every position the mandatory constraints read of its fact type, and a table holding a
-value at each of those positions and what each rule, its said legs first, derives over it, the mu answers the check
-of places, then the judged create from what the write adds, as placedTSpec says. Nothing is asked of the input: a fact
-that fits a place has a value at each position the mandatory constraints read, and one that fits none is refused. -/
-theorem placedT_mu (S : CSchema) (hS : WF S) (hsf : ∀ r ∈ S.rules, Join.saidFirst r.legs = r.legs) (L : Tbl)
-    (I : List Fact) (hB : ∀ r ∈ S.rules, Sub (Join.derive (tblFacts L) r) (tblFacts L)) (P : List (String × Nat))
+value at each of those positions, the mu answers the check of places, then the judged create from what the write adds,
+as placedTSpec says. Nothing is asked of the input: a fact that fits a place has a value at each position the mandatory
+constraints read, and one that fits none is refused. -/
+theorem placedT_mu (S : CSchema) (hS : WF S) (L : Tbl) (I : List Fact) (P : List (String × Nat))
     (hP : ∀ q ∈ P, ∀ m ∈ S.mcPos, m.1 = q.1 → m.2 < q.2) (hL : PosOn S.mcPos (tblFacts L)) :
     Den defs reg (placedTV P S) (stT L I).toV = some (placedTSpec P S L I).toV := by
   have hb := hd.base
@@ -2478,7 +2501,7 @@ theorem placedT_mu (S : CSchema) (hS : WF S) (hsf : ∀ r ∈ S.rules, Join.said
     refine bridge_pure hd _ rfl _ _ ?_
     simp [evF_listF, evF_const, evF_unfitF, popObj]
   · simp only [↓reduceIte]
-    refine createT_mu hd S hS hsf L I hB (posOn_append hL fun f hf p hp => ?_)
+    refine createT_mu hd S hS L I (posOn_append hL fun f hf p hp => ?_)
     have hfit : fitsB P f = true := by
       cases hc' : fitsB P f
       · have hm : f ∈ I.filter (!fitsB P ·) := List.mem_filter.mpr ⟨hf, by simp [hc']⟩
@@ -2858,14 +2881,12 @@ def DeltaWrite (reg : Reg) (S : CSchema) : Prop :=
     SameLists (newDSpec S (guardOf S I) (tblFacts L) (closeStrataT (strata S.rules) (tblFacts L) I))
       (newLSpec S (guardOf S I) (stratSpec S.rules (tblFacts L ++ I)) (stratSpec S.rules (tblFacts L))) ∧
     ((∃ A, createTSpec S L I = .q [popObj A, T]) ↔ ∃ C, createNSpec S (tblFacts L) I = .q [popObj C, T])) ∧
-  ∀ (P : List (String × Nat)) (L : Tbl) (I : List Fact),
-    (∀ r ∈ S.rules, Sub (Join.derive (tblFacts L) r) (tblFacts L)) → PosOn S.mcPos (tblFacts L) →
+  ∀ (P : List (String × Nat)) (L : Tbl) (I : List Fact), PosOn S.mcPos (tblFacts L) →
     Den dedupTable reg (placedTV (fitPlaces S P) S) (stT L I).toV = some (placedTSpec (fitPlaces S P) S L I).toV
 
 theorem deltaWrite (reg : Reg) (S : CSchema) (hS : WF S) (hsf : ∀ r ∈ S.rules, Join.saidFirst r.legs = r.legs) :
     DeltaWrite reg S :=
-  ⟨fun L I hB h => ⟨createT_mu dedupTable_core S hS hsf L I hB h, createT_agrees S hsf L I hB⟩,
-    fun P L I hB hL => placedT_mu dedupTable_core S hS hsf L I hB (fitPlaces S P)
-      (fitPlaces_hold S P) hL⟩
+  ⟨fun L I hB h => ⟨createT_mu dedupTable_core S hS L I h, createT_agrees S hsf L I hB⟩,
+    fun P L I hL => placedT_mu dedupTable_core S hS L I (fitPlaces S P) (fitPlaces_hold S P) hL⟩
 
 end Core

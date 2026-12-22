@@ -177,8 +177,8 @@ def operations (mapping : Bootstrap.Mapping) (fts : NavPolicy.Types) (A : App)
         ("app:close", fun _ => Core.closeStrataV (Core.strata sch.rules)),
         ("app:reads", fun _ => (Core.tblReadsF rdT).toV),
         ("app:judge", fun _ => Core.placedJV P sch),
-        ("app:model", fun _ => Core.closeStrataAV (Core.strataA sch)),
-        ("app:repair_model", fun _ => Core.repairModelV sch),
+        ("app:model", fun _ => Core.defaultModelV sch A.dflts),
+        ("app:repair_model", fun _ => Core.repairModelV (Core.marked sch A.dflts)),
         ("app:roleSets", fun _ => (readRoleSetsF (roleSetReads mapping fts)).toV),
         ("app:roles", fun _ => (Core.Serve.readRolesF
           (Core.Sql.roleReads mapping.top mapping.own mapping.group fts)).toV),
@@ -189,7 +189,8 @@ def operations (mapping : Bootstrap.Mapping) (fts : NavPolicy.Types) (A : App)
         ("app:load", fun _ => (Core.Sql.loadF ix).toV),
         ("app:create_db", fun _ => (Core.Sql.createF ix).toV),
         ("app:query", fun _ => (Core.Ask.queryF ix).toV),
-        ("app:tools", fun _ => (Core.Serve.toolsF (served.map (·.1))).toV)]
+        ("app:tools", fun _ => (Core.Serve.toolsF (served.map (·.1))).toV)] ++
+  if A.dflts.isEmpty then [] else [("app:asked", fun _ => Core.askedV sch A.dflts)]
 
 def controls (mapping : Bootstrap.Mapping) (fts : NavPolicy.Types) (A : App)
     (appUsers armed : Bool) (aliases : List (String × String)) (edits : Form) (repair : Repair) :
