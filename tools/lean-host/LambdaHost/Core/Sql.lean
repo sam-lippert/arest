@@ -42,6 +42,26 @@ def param (i : Nat) : String := "?" ++ toString (i + 1)
 /-- Names or values, separated by commas. -/
 def commas (xs : List String) : String := ", ".intercalate xs
 
+private def fives : List String → List (List String)
+  | a :: b :: c :: d :: e :: rest => [a, b, c, d, e] :: fives rest
+  | [] => []
+  | few => [few]
+
+/-- Selects joined by one operator, UNION ALL or UNION, nested so that no compound select has more than five terms.
+SQLite takes 500 to a compound by default and a Durable Object's database five. Each level adds at most a fourth of
+the terms below it, so the statement grows by a constant factor, and the nesting is logarithmic in the terms. -/
+def compound (op : String) (terms : List String) : String := go terms.length terms
+where
+  go : Nat → List String → String
+    | 0, ts => op.intercalate ts
+    | n + 1, ts =>
+      if ts.length ≤ 5 then op.intercalate ts else
+        go n ((fives ts).map fun
+          | [t] => t
+          | g => "SELECT * FROM (" ++ op.intercalate g ++ ")")
+
+def unionAll (terms : List String) : String := compound " UNION ALL " terms
+
 /-- What the store asks of a fact type, each statement taking a fact's values in role order as its parameters: the one
 reading its rows, each in role order; the one putting a fact; and the one dropping one. -/
 structure Plan where

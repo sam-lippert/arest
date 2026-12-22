@@ -296,9 +296,8 @@ def keyedQueries (mapping : Bootstrap.Mapping) (fts : List (String × List Verba
     return (ns.length, p.selectCols (tag :: p.columns) (some col))
   return (terms.map Prod.fst).eraseDups.flatMap fun n =>
     let group := (terms.filter (·.1 == n)).map Prod.snd
-    -- Keep each union below SQLite's compound-select limit.
-    (List.range ((group.length + 399) / 400)).map fun i =>
-      " UNION ALL ".intercalate ((group.drop (400 * i)).take 400)
+    -- Keep each statement to a size SQLite prepares.
+    (List.range ((group.length + 399) / 400)).map fun i => Sql.unionAll ((group.drop (400 * i)).take 400)
 
 def mandatoryLookups (mapping : Bootstrap.Mapping) (fts : List (String × List Verbalization.Words))
     (S : CSchema) (ik : String) : List (Mandatory × List String) :=

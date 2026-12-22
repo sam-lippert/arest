@@ -45,10 +45,7 @@ private def itemSql (m : Bootstrap.Mapping) (fts : List (String × List Words)) 
   let links := sh.links.filterMap fun (top, sql) => if top == name then some sql else none
   let key := s!"SELECT '', '0', {t}, '' FROM {t} WHERE {t} = ?1"
   let terms := cells ++ links
-  -- Stay below SQLite's limit on the terms in a compound select.
-  let blocks := (List.range ((terms.length + 399) / 400)).map fun i =>
-    "SELECT * FROM (" ++ " UNION ALL ".intercalate ((terms.drop (400*i)).take 400) ++ ")"
-  " UNION ALL ".intercalate (key :: blocks)
+  Sql.unionAll (key :: terms)
 
 /-- Each intermediate resource fixes a prefix of the roles. Its links
 are the distinct values at the next role under exactly that prefix. -/

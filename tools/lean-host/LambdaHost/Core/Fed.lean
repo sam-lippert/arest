@@ -208,7 +208,7 @@ def compile (s : Spec) : Read := Id.run do
     | none => []
   let ps := declared ++ extra
   let paramsJ := if ps.isEmpty then "'[]'" else
-    s!"(SELECT json_group_array(json(p)) FROM ({" UNION ALL ".intercalate ps}))"
+    s!"(SELECT json_group_array(json(p)) FROM ({Sql.unionAll ps}))"
   let need := (s.params.flatMap fun (n, v) => if s.pagesBy == some n then [] else bindsOf false (pieces v)).eraseDups
   let missing := if need.isEmpty then "NULL" else
     let each := need.map fun n => s!"(CASE WHEN {ix n} IS NULL THEN {lit (n ++ " ")} ELSE '' END)"

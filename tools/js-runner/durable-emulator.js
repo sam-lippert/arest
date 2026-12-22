@@ -8,14 +8,15 @@
 //
 // THE PLATFORM'S SQL LIMITS are kept too (developers.cloudflare.com/durable-objects/platform/limits): at most 100
 // columns in a table, 100 KB in a statement, 100 bound values in a statement, 32 arguments to a SQL function, and 50
-// bytes in a LIKE or GLOB pattern. A statement past one is refused, as the platform refuses it; with
+// bytes in a LIKE or GLOB pattern; and one they do not say, measured on workerd: 5 terms in a compound select.
+// A statement past one is refused, as the platform refuses it; with
 // AREST_DURABLE_LIMITS=report it is run and each limit passed is counted instead, by limit and by the statement's first
 // words, and the tally is written to stderr at exit, so one run says everything a suite would meet.
 "use strict";
 const { Database } = require("bun:sqlite");
 
 const REFUSED = /^\s*(begin|commit|end|rollback|savepoint|release|attach|detach|vacuum)\b/i;
-const LIMITS = { columns: 100, statement: 100 * 1024, bound: 100, functionArgs: 32, pattern: 50 };
+const LIMITS = { columns: 100, statement: 100 * 1024, bound: 100, functionArgs: 32, pattern: 50, compound: 5 };
 const REPORT = process.env.AREST_DURABLE_LIMITS === "report";
 const PASSED = new Map();
 if (REPORT) process.on("exit", () => {
@@ -56,7 +57,22 @@ function mostArgs(s) {
   return most;
 }
 
+// the most selects joined at one level of a statement, counted outside quotes
+function mostTerms(s) {
+  const level = [1];
+  let most = 1;
+  for (const [t] of s.matchAll(/'[^']*'|"[^"]*"|[();]|\b(?:union|intersect|except)\b/gi)) {
+    if (t === "(") level.push(1);
+    else if (t === ")") { if (level.length > 1) level.pop(); }
+    else if (t === ";") level.splice(0, level.length, 1);
+    else if (/^[a-z]/i.test(t)) most = Math.max(most, ++level[level.length - 1]);
+  }
+  return most;
+}
+
 function checkLimits(db, statement, bindings) {
+  const terms = mostTerms(statement);
+  if (terms > LIMITS.compound) passed("compound", statement, terms);
   if (statement.length > LIMITS.statement) passed("statement", statement, statement.length);
   if (bindings.length > LIMITS.bound) passed("bound", statement, bindings.length);
   const args = mostArgs(statement);
