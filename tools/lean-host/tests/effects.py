@@ -2,6 +2,8 @@
 
 Run python tools/lean-host/tests/effects.py after building readings-census and
 the Java host. The package uses only this process's loopback HTTP server.
+AREST_TEST_HOST names another host to serve the app with (js, cs, rust, wasm or
+durable), built as hosts.py says. The app is compiled with the Java host.
 """
 
 import json
@@ -26,6 +28,27 @@ CLASSPATH = os.pathsep.join(str(TOOLS / p) for p in (
     "java-runner", "lib/sqlite-jdbc.jar", "lib/slf4j-api.jar",
 ))
 JAVA = ["java", "-Xss512m", "-Xmx4g", "-cp", CLASSPATH]
+EXE = ".exe" if os.name == "nt" else ""
+# the program itself: one installed as a shim would outlive the shim a test stops
+BUN = subprocess.run(["bun", "-e", "console.log(process.execPath)"], capture_output=True, text=True).stdout.strip()
+HOSTS = {
+    "java": [*JAVA, "Host"],
+    "js": [BUN, str(TOOLS / "js-runner/host.js")],
+    "cs": ["dotnet", str(TOOLS / "cs-runner/host/bin/host/cs-host.dll")],
+    "rust": [str(TOOLS / ("rust-host/target/release/arest-serve" + EXE))],
+    "wasm": [BUN, str(TOOLS / "rust-host/host.js")],
+    # over a database that answers, and refuses, as a Durable Object's does (js-runner/durable-emulator.js)
+    "durable": [BUN, str(TOOLS / "js-runner/host.js")],
+}
+HOST = os.environ.get("AREST_TEST_HOST", "java")
+# how many times the Java host's time limits a case has on another
+PATIENCE = 1 if HOST == "java" else 6
+
+
+def durable(name, store):
+    """What the environment of a host over a Durable Object's database names it by."""
+    return {"AREST_DURABLE_DB": str(Path(store) / "store.db")} if name == "durable" else {}
+
 
 READINGS = r"""
 Domain 'trial' has Description 'A parcel dispatched to a local depot.'.
@@ -377,10 +400,11 @@ class Effects(unittest.TestCase):
     def rpc(self, method, params):
         # One stdio host per case. All probes go through the public MCP verbs.
         if self.host is None:
-            self.host = subprocess.Popen([*JAVA, "Host", self.store], cwd=self.root, env=self.env,
+            self.host = subprocess.Popen([*HOSTS[HOST], self.store], cwd=self.root,
+                                         env={**self.env, **durable(HOST, self.store)},
                                          stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                          stderr=subprocess.PIPE, encoding="utf-8", errors="replace")
-            self.timeout = threading.Timer(180, self.host.kill)
+            self.timeout = threading.Timer(180 * PATIENCE, self.host.kill)
             self.timeout.start()
         msg = {"jsonrpc": "2.0", "id": 1, "method": method, "params": params}
         self.host.stdin.write(json.dumps(msg) + "\n")
@@ -713,9 +737,10 @@ class Effects(unittest.TestCase):
         self.assertEqual(self.call("panes", "a", shown[2], "back", "master", "", [], "F", [])[2],
                          [[a, [home]]])
         self.stop_host()
-        web = subprocess.Popen([*JAVA, "Host", self.store, "--http", "0"], cwd=self.root, env=self.env,
+        web = subprocess.Popen([*HOSTS[HOST], self.store, "--http", "0"], cwd=self.root,
+                               env={**self.env, **durable(HOST, self.store)},
                                stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, encoding="utf-8", errors="replace")
-        timeout = threading.Timer(90, web.kill)
+        timeout = threading.Timer(90 * PATIENCE, web.kill)
         timeout.start()
         try:
             port = next((int(line.rsplit(":", 1)[1]) for line in web.stderr if "HTTP on 127.0.0.1:" in line), None)
@@ -723,7 +748,7 @@ class Effects(unittest.TestCase):
 
             def fetch(path, status=200, method="GET", data=None, **headers):
                 url = "/" + "/".join(quote(v, safe="") for v in path)
-                with closing(HTTPConnection("127.0.0.1", port, timeout=25)) as conn:
+                with closing(HTTPConnection("127.0.0.1", port, timeout=25 * PATIENCE)) as conn:
                     conn.request(method, url, json.dumps(data) if data is not None else None, headers)
                     response = conn.getresponse()
                     body = response.read().decode()
@@ -881,12 +906,13 @@ class Effects(unittest.TestCase):
 
     def profiled_call(self, verb, args):
         self.stop_host()
-        env = dict(self.env, AREST_PROFILE="1", AREST_PROFILE_READ_MS="0")
-        p = subprocess.run([*JAVA, "Host", self.store, "--call", verb, json.dumps(args)],
-                           cwd=self.root, env=env, capture_output=True, encoding="utf-8", timeout=120)
+        env = dict(self.env, AREST_PROFILE="1", AREST_PROFILE_READ_MS="0", **durable(HOST, self.store))
+        p = subprocess.run([*HOSTS[HOST], self.store, "--call", verb, json.dumps(args)],
+                           cwd=self.root, env=env, capture_output=True, encoding="utf-8", timeout=120 * PATIENCE)
         self.assertEqual(p.returncode, 0, p.stderr[-1800:])
         reads = [line for line in p.stderr.splitlines() if line.startswith("read ")]
-        self.assertTrue(reads, "The host did not report any SQL reads")
+        # only the Java host says what it read
+        self.assertEqual(bool(reads), HOST == "java")
         return json.loads(p.stdout), reads
 
     def test_crudl(self):
@@ -906,7 +932,8 @@ class Effects(unittest.TestCase):
         # to rebuild the offer. Returning a collection still lists its rows.
         added, reads = self.profiled_submit(create["submit"], [[k, data[k]] for k, *_ in create["fields"]])
         self.assertEqual(added["path"], path)
-        self.assertTrue(any('SELECT 1 FROM "Piece" WHERE' in s for s in reads))
+        if reads:
+            self.assertTrue(any('SELECT 1 FROM "Piece" WHERE' in s for s in reads))
         self.assertFalse(any('SELECT "Piece" FROM "Piece" ORDER BY' in s for s in reads))
         duplicate = self.submit_form(create, data)
         self.assertEqual(duplicate["status"], "409")
@@ -980,7 +1007,8 @@ class Effects(unittest.TestCase):
             self.assertEqual(doc["path"], [link, depot, campus])
             probes = [s for s in reads if f'FROM "{link}"' in s]
             sets = [s for s in probes if 'WHERE "Depot" IN (SELECT value FROM json_each(?1))' in s]
-            self.assertEqual([int(s.split()[3]) for s in sets], [expected], probes)
+            if reads:
+                self.assertEqual([int(s.split()[3]) for s in sets], [expected], probes)
             for line in probes:
                 self.assertIn("?1", line)
                 self.assertNotIn(destination, line)
@@ -989,7 +1017,8 @@ class Effects(unittest.TestCase):
             # Outstanding calls are eligible for retry across entities.
             # Probe their predicates before consulting a connection.
             owed = [s for s in reads if 'FROM "PredicateIsOwedForObjectTypeInstance"' in s]
-            self.assertTrue(owed, reads)
+            if reads:
+                self.assertTrue(owed, reads)
             self.assertTrue(all('WHERE "Predicate" = ?1' in s for s in owed), owed)
             self.assertFalse(any('"DomainConnectsToFederationHasSendMode"' in s for s in reads))
             return doc["path"]
@@ -1187,7 +1216,8 @@ class Effects(unittest.TestCase):
         self.assertEqual(change[0], "committed")
         # This declaration edit reaches thousands of reverse witnesses.
         # It must never issue a statement per (role, identifier) pair.
-        self.assertTrue(any(" IN (SELECT value FROM json_each(?1))" in s for s in reads))
+        if reads:
+            self.assertTrue(any(" IN (SELECT value FROM json_each(?1))" in s for s in reads))
         self.assertLessEqual(len(reads), 1024)
         facts = self.facts(key)
         self.assertIn([key, "Turnstile"], facts[membership])
@@ -1205,8 +1235,9 @@ class Effects(unittest.TestCase):
         # A retained Turnstile still replays its other event through
         # role two. Neither the Dispatch nor Docket machine governs
         # this subject, so their trigger histories stay unread.
-        self.assertTrue(any('FROM "BadgeOpensTurnstile" WHERE "Turnstile" = ?1' in s
-                            for s in reads), reads)
+        if reads:
+            self.assertTrue(any('FROM "BadgeOpensTurnstile" WHERE "Turnstile" = ?1' in s
+                                for s in reads), reads)
         for trigger in ("DispatchIsReleased", "DispatchIsArchived", "DeskCodeOpensDocket", "DocketIsFiled"):
             self.assertFalse(any(f'"{trigger}"' in s for s in reads), trigger)
 

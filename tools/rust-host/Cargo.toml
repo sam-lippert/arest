@@ -5,7 +5,7 @@ edition = "2021"
 
 # THE MU IS A LIBRARY with three callers: the CLI (src/main.rs, src/laws.rs), engine/os on bare UEFI,
 # and a wasm module (src/wasm.rs). Lambda is READ at run time, as the Java, JS and C# hosts read it: from
-# files on the CLI, from text embedded in the image on UEFI (feature "embedded"), from its loader on wasm.
+# files on the CLI, from the boot volume's files on UEFI, from its loader on wasm.
 # Compiling lambda as Rust source took minutes per edit and the golden never finished; reading it takes a
 # second.
 #
@@ -21,6 +21,12 @@ name = "arest-host"
 path = "src/main.rs"
 required-features = ["platform"]
 
+# one app served by the core, from its store directory
+[[bin]]
+name = "arest-serve"
+path = "src/serve.rs"
+required-features = ["platform"]
+
 [[bin]]
 name = "arest-laws"
 path = "src/laws.rs"
@@ -28,8 +34,7 @@ required-features = ["platform"]
 
 [features]
 default = ["platform"]
-platform = ["dep:rusqlite", "dep:sha2", "dep:aes-gcm", "dep:base64", "dep:getrandom", "dep:mimalloc"]
-embedded = []
+platform = ["dep:rusqlite", "dep:sha2", "dep:aes-gcm", "dep:base64", "dep:getrandom", "dep:hmac", "dep:mimalloc", "dep:ureq"]
 
 [dependencies]
 rusqlite = { version = "=0.32.1", features = ["bundled"], optional = true }
@@ -37,8 +42,17 @@ sha2 = { version = "0.10", optional = true }
 aes-gcm = { version = "0.10", optional = true }
 base64 = { version = "0.22", optional = true }
 getrandom = { version = "0.2", optional = true }
+hmac = { version = "0.12", optional = true }
+
 # the system allocator on Windows is slow for the many small values a mu makes; speed only
+[target.'cfg(not(target_os = "uefi"))'.dependencies]
 mimalloc = { version = "0.1", default-features = false, optional = true }
+# HTTP out, over TLS
+ureq = { version = "2.12", default-features = false, features = ["tls", "gzip"], optional = true }
+
+# firmware has no entropy of its own to ask for: the processor's
+[target.'cfg(target_os = "uefi")'.dependencies]
+getrandom = { version = "0.2", features = ["rdrand"], optional = true }
 
 [profile.release]
 opt-level = 3

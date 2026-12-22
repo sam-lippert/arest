@@ -77,8 +77,11 @@ class Streams(unittest.TestCase):
         for store in ("first", "second", "standalone", "full", "edits", "watch"):
             shutil.copytree(cls.root / "registry", cls.root / store)
 
+    def command(self, *args):
+        return [*JAVA, *args]
+
     def start(self, *args):
-        self.host = subprocess.Popen([*JAVA, *args], cwd=self.root, env=dict(self.env, AREST_HTTP_PORT="0"),
+        self.host = subprocess.Popen(self.command(*args), cwd=self.root, env=dict(self.env, AREST_HTTP_PORT="0"),
                                      stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                      encoding="utf-8", errors="replace")
         timeout = threading.Timer(180, self.host.kill)

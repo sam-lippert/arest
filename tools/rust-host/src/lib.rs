@@ -10,17 +10,23 @@
 //
 // THE MU IS A LIBRARY with three callers: the CLI (src/main.rs, src/laws.rs), engine/os on bare
 // UEFI, and a wasm module. Lambda is READ, not compiled in: a caller hands the texts of lambda, the
-// case table and the scenarios to `load`, from files (the CLI), from bytes embedded in the image
-// (UEFI, feature "embedded") or from its loader (wasm). The platform's registrations are the
+// case table and the scenarios to `load`, from files (the CLI, and UEFI, whose files are the boot volume's) or from
+// its loader (wasm). The platform's registrations are the
 // caller's too (src/platform.rs natively; the loader's on wasm).
 #![allow(clippy::new_without_default)]
 
-use std::cell::RefCell;
+use std::cell::{OnceCell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 
-#[cfg(all(feature = "platform", not(target_arch = "wasm32"), not(target_os = "uefi")))]
+#[cfg(all(feature = "platform", not(target_arch = "wasm32")))]
 pub mod platform;
+#[cfg(all(feature = "platform", not(target_arch = "wasm32")))]
+pub mod app;
+#[cfg(all(feature = "platform", not(target_arch = "wasm32")))]
+pub mod http;
+pub mod request;
+pub mod wire;
 
 #[cfg(target_arch = "wasm32")]
 mod wasm;
@@ -33,14 +39,52 @@ static ALLOC: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
 #[derive(Clone, Debug)]
 pub enum V {
-    S(Rc<str>),
+    S(Rc<Text>),
     N(i64),
     Q(Rc<Vec<V>>),
 }
 
+/// A text atom. Applied, it is a name, and what it names is found at its first application and kept with it, so a name
+/// in a DEF's body is looked up once however often it is applied. Every DEF and registration is made before any name is
+/// applied, so what a name was found to be stays what it is.
+pub struct Text { text: Box<str>, named: OnceCell<Named> }
+
+/// What a name is: a DEF's body, a registration, a primitive, or a primitive form.
+enum Named { Def(V), Host(Prim), Base(fn(&V) -> R), Form(Form) }
+
+#[derive(Clone, Copy)]
+enum Form { Comp, Cond, Alpha, Insert, While }
+
+impl std::ops::Deref for Text { type Target = str; fn deref(&self) -> &str { &self.text } }
+impl std::fmt::Debug for Text { fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result { write!(f, "{:?}", &self.text) } }
+impl std::fmt::Display for Text { fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result { f.write_str(&self.text) } }
+impl PartialEq for Text { fn eq(&self, o: &Text) -> bool { std::ptr::eq(self, o) || self.text == o.text } }
+impl Eq for Text {}
+impl PartialEq<str> for Text { fn eq(&self, o: &str) -> bool { &*self.text == o } }
+impl std::hash::Hash for Text { fn hash<H: std::hash::Hasher>(&self, h: &mut H) { self.text.hash(h) } }
+
+impl Text {
+    fn new(s: &str) -> Rc<Text> { Rc::new(Text { text: Box::from(s), named: OnceCell::new() }) }
+    fn named(&self) -> Option<&Named> {
+        if let Some(n) = self.named.get() { return Some(n); }
+        let n = DEFS.with(|d| d.borrow().get(&*self.text).cloned()).map(Named::Def)
+            .or_else(|| PRIMS.with(|p| p.borrow().get(&*self.text).cloned()).map(Named::Host))
+            .or_else(|| base(&self.text).map(Named::Base))
+            .or_else(|| form(&self.text).map(Named::Form))?;
+        Some(self.named.get_or_init(|| n))
+    }
+}
+
+fn form(name: &str) -> Option<Form> {
+    Some(match name {
+        "COMP" => Form::Comp, "COND" => Form::Cond, "ALPHA" => Form::Alpha, "INSERT" => Form::Insert, "WHILE" => Form::While,
+        _ => return None,
+    })
+}
+
 pub type R = Result<V, String>;
 
-pub fn a(s: &str) -> V { V::S(Rc::from(s)) }
+pub fn a(s: &str) -> V { V::S(Text::new(s)) }
 pub fn q(v: Vec<V>) -> V { V::Q(Rc::new(v)) }
 thread_local! {
     static TF: (V, V) = (a("T"), a("F"));
@@ -220,74 +264,101 @@ fn lex(x: &V) -> R {
     Ok(q(rows))
 }
 
-fn base_prim(name: &str, x: &V) -> Option<R> {
-    let r = match name {
-        "id" => Ok(x.clone()),
-        "tl" => seq(x).and_then(|s| if s.is_empty() { Err("tl of <>".into()) } else { Ok(q(s[1..].to_vec())) }),
-        "atom" => Ok(boolv(!matches!(x, V::Q(_)))),
-        "apndl" => (|| { let p = seq(x)?; let t = seq(p.get(1).ok_or("apndl of one")?)?; let mut v = Vec::with_capacity(t.len() + 1); v.push(p[0].clone()); v.extend(t.iter().cloned()); Ok(q(v)) })(),
-        "apndr" => (|| { let p = seq(x)?; let h = seq(&p[0])?; let mut v = h.to_vec(); v.push(p[1].clone()); Ok(q(v)) })(),
-        "distl" => (|| { let p = seq(x)?; Ok(q(seq(&p[1])?.iter().map(|e| q(vec![p[0].clone(), e.clone()])).collect())) })(),
-        "distr" => (|| { let p = seq(x)?; Ok(q(seq(&p[0])?.iter().map(|e| q(vec![e.clone(), p[1].clone()])).collect())) })(),
-        "cat" => (|| { let p = seq(x)?; let mut v = seq(&p[0])?.to_vec(); v.extend(seq(&p[1])?.iter().cloned()); Ok(q(v)) })(),
-        "null" => Ok(boolv(matches!(x, V::Q(v) if v.is_empty()))),
-        "eq" => (|| { let p = seq(x)?; Ok(boolv(deep_eq(&p[0], &p[1]))) })(),
-        "not" => Ok(boolv(!is_t(x))),
-        "and" => (|| { let p = seq(x)?; Ok(boolv(is_t(&p[0]) && is_t(&p[1]))) })(),
-        "length" => seq(x).map(|s| V::N(s.len() as i64)),
-        "lt" => (|| { let p = seq(x)?; Ok(boolv(cmp_atoms(&p[0], &p[1])?.is_lt())) })(),
-        "le" => (|| { let p = seq(x)?; Ok(boolv(cmp_atoms(&p[0], &p[1])?.is_le())) })(),
-        "ge" => (|| { let p = seq(x)?; Ok(boolv(cmp_atoms(&p[0], &p[1])?.is_ge())) })(),
-        "gt" => (|| { let p = seq(x)?; Ok(boolv(cmp_atoms(&p[0], &p[1])?.is_gt())) })(),
-        "reverse" => seq(x).map(|s| { let mut v = s.to_vec(); v.reverse(); q(v) }),
-        "trans" => (|| {
-            let rows = seq(x)?;
+fn items(x: &V) -> Result<&[V], String> {
+    match x { V::Q(v) => Ok(v), _ => Err(format!("expected sequence, got atom: {}", clip(show(x), 300))) }
+}
+
+fn pair(x: &V) -> Result<(&V, &V), String> {
+    match items(x)? { [p, q, ..] => Ok((p, q)), s => Err(format!("a pair expected, got {}", s.len())) }
+}
+
+// defined when both are numbers and the result is one, so a result past 64 bits is bottom
+fn arith(x: &V, name: &str, f: fn(i64, i64) -> Option<i64>) -> R {
+    let (p, r) = pair(x)?;
+    let (u, w) = (int(p)?, int(r)?);
+    f(u, w).map(V::N).ok_or_else(|| format!("a number past 64 bits: {} {} {}", u, name, w))
+}
+
+fn compared(x: &V, f: fn(std::cmp::Ordering) -> bool) -> R { let (p, r) = pair(x)?; Ok(boolv(f(cmp_atoms(p, r)?))) }
+
+fn base(name: &str) -> Option<fn(&V) -> R> {
+    let f: fn(&V) -> R = match name {
+        "id" => |x| Ok(x.clone()),
+        "tl" => |x| match items(x)? { [] => Err("tl of <>".into()), [_, t @ ..] => Ok(q(t.to_vec())) },
+        "atom" => |x| Ok(boolv(!matches!(x, V::Q(_)))),
+        "apndl" => |x| { let (h, t) = pair(x)?; let t = items(t)?; let mut v = Vec::with_capacity(t.len() + 1); v.push(h.clone()); v.extend_from_slice(t); Ok(q(v)) },
+        "apndr" => |x| { let (h, e) = pair(x)?; let h = items(h)?; let mut v = Vec::with_capacity(h.len() + 1); v.extend_from_slice(h); v.push(e.clone()); Ok(q(v)) },
+        "distl" => |x| { let (h, t) = pair(x)?; Ok(q(items(t)?.iter().map(|e| q(vec![h.clone(), e.clone()])).collect())) },
+        "distr" => |x| { let (h, t) = pair(x)?; Ok(q(items(h)?.iter().map(|e| q(vec![e.clone(), t.clone()])).collect())) },
+        "cat" => |x| {
+            let (p, r) = pair(x)?;
+            let (u, w) = (items(p)?, items(r)?);
+            // one of them empty, the other is the answer as it stands
+            if w.is_empty() { return Ok(p.clone()); }
+            if u.is_empty() { return Ok(r.clone()); }
+            let mut v = Vec::with_capacity(u.len() + w.len());
+            v.extend_from_slice(u);
+            v.extend_from_slice(w);
+            Ok(q(v))
+        },
+        "null" => |x| Ok(boolv(matches!(x, V::Q(v) if v.is_empty()))),
+        "eq" => |x| { let (p, r) = pair(x)?; Ok(boolv(deep_eq(p, r))) },
+        "not" => |x| Ok(boolv(!is_t(x))),
+        "and" => |x| { let (p, r) = pair(x)?; Ok(boolv(is_t(p) && is_t(r))) },
+        "length" => |x| items(x).map(|s| V::N(s.len() as i64)),
+        "lt" => |x| compared(x, |o| o.is_lt()),
+        "le" => |x| compared(x, |o| o.is_le()),
+        "ge" => |x| compared(x, |o| o.is_ge()),
+        "gt" => |x| compared(x, |o| o.is_gt()),
+        "reverse" => |x| items(x).map(|s| q(s.iter().rev().cloned().collect())),
+        "trans" => |x| {
+            let rows = items(x)?;
             if rows.is_empty() { return Ok(q(vec![])); }
-            let w = seq(&rows[0])?.len();
+            let w = items(&rows[0])?.len();
             let mut o = Vec::with_capacity(w);
             for c in 0..w { let mut col = Vec::with_capacity(rows.len()); for r in rows.iter() { col.push(at(r, c)?); } o.push(q(col)); }
             Ok(q(o))
-        })(),
-        // defined when both are numbers and the result is one, so a result past 64 bits is bottom
-        "+" | "-" | "*" | "/" => (|| {
-            let p = seq(x)?;
-            let (u, w) = (int(p.first().ok_or("arity")?)?, int(p.get(1).ok_or("arity")?)?);
-            let r = match name { "+" => u.checked_add(w), "-" => u.checked_sub(w), "*" => u.checked_mul(w), _ => u.checked_div(w) };
-            r.map(V::N).ok_or_else(|| format!("a number past 64 bits: {} {} {}", u, name, w))
-        })(),
-        "apply" => (|| { let p = seq(x)?; ev(&p[0], &p[1]) })(),
-        "lex" => lex(x),
+        },
+        "+" => |x| arith(x, "+", i64::checked_add),
+        "-" => |x| arith(x, "-", i64::checked_sub),
+        "*" => |x| arith(x, "*", i64::checked_mul),
+        "/" => |x| arith(x, "/", i64::checked_div),
+        "apply" => |x| { let (f, y) = pair(x)?; ev(f, y) },
+        "lex" => lex,
         // implode joins atoms, numbers stringified; a sequence among them is bottom
-        "implode" => (|| {
-            let p = seq(x)?;
-            let sep = text(&p[0])?;
-            let mut parts = Vec::new();
-            for e in seq(&p[1])?.iter() { if matches!(e, V::Q(_)) { return Err("implode on sequence".to_string()); } parts.push(show(e)); }
-            Ok(a(&parts.join(&sep)))
-        })(),
+        "implode" => |x| {
+            let (sep, xs) = pair(x)?;
+            let sep = text(sep)?;
+            let mut o = String::new();
+            for (i, e) in items(xs)?.iter().enumerate() {
+                if i > 0 { o.push_str(&sep); }
+                match e { V::S(s) => o.push_str(s), V::N(n) => o.push_str(&n.to_string()), V::Q(_) => return Err("implode on sequence".to_string()) }
+            }
+            Ok(a(&o))
+        },
         // the char-level boundary: one atom per UTF-16 unit
-        "chars" => match x {
+        "chars" => |x| match x {
             V::S(s) => Ok(q(s.encode_utf16().map(|u| a(&String::from_utf16_lossy(&[u]))).collect())),
             _ => Err("chars of a non-text".to_string()),
         },
-        "1r" => seq(x).and_then(|s| s.last().cloned().ok_or_else(|| "1r of <>".to_string())),
-        "tlr" => seq(x).and_then(|s| if s.is_empty() { Err("tlr of <>".into()) } else { Ok(q(s[..s.len() - 1].to_vec())) }),
+        "1r" => |x| items(x)?.last().cloned().ok_or_else(|| "1r of <>".to_string()),
+        "tlr" => |x| match items(x)? { [] => Err("tlr of <>".into()), [t @ .., _] => Ok(q(t.to_vec())) },
         _ => return None,
     };
-    Some(r)
+    Some(f)
 }
 
 // AREST_PROFILE: a measurement aid, never an answer: how many times each lambda name is applied.
 thread_local! {
     static PROFILING: std::cell::Cell<bool> = std::cell::Cell::new(std::env::var("AREST_PROFILE").is_ok());
-    static COUNTS: RefCell<HashMap<Rc<str>, u64, Fx>> = RefCell::new(HashMap::default());
+    static COUNTS: RefCell<HashMap<Rc<Text>, u64, Fx>> = RefCell::new(HashMap::default());
 }
 
 thread_local! {
     // the named DEFs being applied, innermost last, and per (scan, caller, caller's caller): the scan's
     // applications and the predicate tests made under it
-    static STACK: RefCell<Vec<Rc<str>>> = const { RefCell::new(Vec::new()) };
-    static BYCALLER: RefCell<HashMap<(Rc<str>, Rc<str>, Rc<str>), (u64, u64), Fx>> = RefCell::new(HashMap::default());
+    static STACK: RefCell<Vec<Rc<Text>>> = const { RefCell::new(Vec::new()) };
+    static BYCALLER: RefCell<HashMap<(Rc<Text>, Rc<Text>, Rc<Text>), (u64, u64), Fx>> = RefCell::new(HashMap::default());
 }
 struct Pop;
 impl Drop for Pop { fn drop(&mut self) { STACK.with(|t| { t.borrow_mut().pop(); }); } }
@@ -304,7 +375,7 @@ fn names_of(var: &str) -> Vec<String> {
 fn is_scan(n: &str) -> bool { SCANS.with(|v| v.iter().any(|s| s == n)) }
 fn is_test(n: &str) -> bool { TESTS.with(|v| v.iter().any(|s| s == n)) }
 
-fn attribute(name: &Rc<str>) {
+fn attribute(name: &Rc<Text>) {
     let scan = is_scan(name);
     let test = is_test(name);
     if !scan && !test { return; }
@@ -313,11 +384,11 @@ fn attribute(name: &Rc<str>) {
         // a scan is charged to itself (it is about to be pushed); a test to the nearest scan on the stack
         let at = if scan { Some(t.len()) } else { t.iter().rposition(|n| is_scan(n)) };
         let Some(i) = at else { return };
-        let me: Rc<str> = if scan { name.clone() } else { t[i].clone() };
-        let none: Rc<str> = Rc::from("-");
+        let me: Rc<Text> = if scan { name.clone() } else { t[i].clone() };
+        let none: Rc<Text> = Text::new("-");
         // a form lambda defines (CONS, CONST: an upper-case name) is on the stack but says nothing of who
         // called; the callers are the nearest named DEFs below the scan that are not forms
-        let form = |n: &Rc<str>| n.chars().all(|c| !c.is_ascii_lowercase());
+        let form = |n: &Rc<Text>| n.chars().all(|c| !c.is_ascii_lowercase());
         let mut up = t[..i].iter().rev().filter(|n| !form(n));
         let c1 = up.next().cloned().unwrap_or_else(|| none.clone());
         let c2 = up.next().cloned().unwrap_or(none);
@@ -332,7 +403,7 @@ fn attribute(name: &Rc<str>) {
 /// For each scan, its callers two levels up with the scan's applications and the tests made under it, the
 /// heaviest first, when AREST_PROFILE is set.
 pub fn profile_callers(top: usize) -> Vec<String> {
-    let mut v: Vec<((Rc<str>, Rc<str>, Rc<str>), (u64, u64))> = BYCALLER.with(|b| b.borrow().iter().map(|(k, n)| (k.clone(), *n)).collect());
+    let mut v: Vec<((Rc<Text>, Rc<Text>, Rc<Text>), (u64, u64))> = BYCALLER.with(|b| b.borrow().iter().map(|(k, n)| (k.clone(), *n)).collect());
     v.sort_by(|p, r| r.1 .1.cmp(&p.1 .1));
     let mut out = Vec::new();
     for scan in SCANS.with(|v| v.clone()) {
@@ -354,30 +425,30 @@ thread_local! {
     static APPS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
     // (name, argument key) -> (applications the first computation took, the argument kept alive so its address
     // is not reused)
-    static SEEN: RefCell<HashMap<(Rc<str>, String), (u64, V), Fx>> = RefCell::new(HashMap::default());
+    static SEEN: RefCell<HashMap<(Rc<Text>, String), (u64, V), Fx>> = RefCell::new(HashMap::default());
     // (name, caller asking again) -> (repeats, applications repeated)
-    static WASTE: RefCell<HashMap<(Rc<str>, Rc<str>), (u64, u64), Fx>> = RefCell::new(HashMap::default());
+    static WASTE: RefCell<HashMap<(Rc<Text>, Rc<Text>), (u64, u64), Fx>> = RefCell::new(HashMap::default());
 }
 
 fn arg_key(x: &V) -> String {
     match x { V::S(s) => format!("s{}", s), V::N(n) => format!("n{}", n), V::Q(v) => format!("p{:p}", Rc::as_ptr(v)) }
 }
 
-fn recomputed(name: &Rc<str>, k: &str) {
+fn recomputed(name: &Rc<Text>, k: &str) {
     let cost = SEEN.with(|m| m.borrow().get(&(name.clone(), k.to_string())).map(|e| e.0));
     let Some(cost) = cost else { return };
-    let caller: Rc<str> = STACK.with(|t| t.borrow().iter().rev().find(|n| n.chars().any(|c| c.is_ascii_lowercase())).cloned()).unwrap_or_else(|| Rc::from("-"));
+    let caller: Rc<Text> = STACK.with(|t| t.borrow().iter().rev().find(|n| n.chars().any(|c| c.is_ascii_lowercase())).cloned()).unwrap_or_else(|| Text::new("-"));
     WASTE.with(|w| { let mut w = w.borrow_mut(); let e = w.entry((name.clone(), caller)).or_insert((0, 0)); e.0 += 1; e.1 += cost; });
 }
 
-fn first_seen(name: &Rc<str>, k: String, x: &V, cost: u64) {
+fn first_seen(name: &Rc<Text>, k: String, x: &V, cost: u64) {
     if cost < RECOMPUTE_MIN { return; }
     SEEN.with(|m| { m.borrow_mut().entry((name.clone(), k)).or_insert((cost, x.clone())); });
 }
 
 /// The values computed again, heaviest first: (name, caller that asked again, repeats, applications repeated).
 pub fn profile_recomputed(top: usize) -> Vec<String> {
-    let mut v: Vec<((Rc<str>, Rc<str>), (u64, u64))> = WASTE.with(|w| w.borrow().iter().map(|(k, n)| (k.clone(), *n)).collect());
+    let mut v: Vec<((Rc<Text>, Rc<Text>), (u64, u64))> = WASTE.with(|w| w.borrow().iter().map(|(k, n)| (k.clone(), *n)).collect());
     v.sort_by(|p, r| r.1 .1.cmp(&p.1 .1));
     v.truncate(top);
     v.into_iter().map(|((n, c), (k, a))| format!("{} asked again by {}: {} repeats, {} applications", n, c, k, a)).collect()
@@ -414,6 +485,20 @@ fn traced(e: String, name: &str) -> String {
     }
 }
 
+/// A DEF's body over its argument, counted where a profile is taken.
+fn defined_as(s: &Rc<Text>, body: &V, x: &V) -> R {
+    if !PROFILING.with(|p| p.get()) { return ev(body, x).map_err(|e| traced(e, s)); }
+    COUNTS.with(|c| *c.borrow_mut().entry(s.clone()).or_insert(0) += 1);
+    attribute(s);
+    let before = APPS.with(|n| { let v = n.get(); n.set(v + 1); v });
+    let key = if RECOMPUTE.with(|r| r.get()) { Some(arg_key(x)) } else { None };
+    if let Some(k) = &key { recomputed(s, k); }
+    STACK.with(|t| t.borrow_mut().push(s.clone()));
+    let r = { let _pop = Pop; ev(body, x).map_err(|e| traced(e, s)) };
+    if let Some(k) = key { first_seen(s, k, x, APPS.with(|n| n.get()) - before); }
+    r
+}
+
 pub fn ev(f: &V, x: &V) -> R {
     match f {
         V::N(n) => {
@@ -421,47 +506,39 @@ pub fn ev(f: &V, x: &V) -> R {
             if *n < 1 || *n as usize > xs.len() { return Err(format!("selector {} out of range {}", n, xs.len())); }
             Ok(xs[*n as usize - 1].clone())
         }
-        V::S(s) => {
-            if let Some(body) = DEFS.with(|d| d.borrow().get(&**s).cloned()) {
-                if PROFILING.with(|p| p.get()) {
-                    COUNTS.with(|c| *c.borrow_mut().entry(s.clone()).or_insert(0) += 1);
-                    attribute(s);
-                    let before = APPS.with(|n| { let v = n.get(); n.set(v + 1); v });
-                    let key = if RECOMPUTE.with(|r| r.get()) { Some(arg_key(x)) } else { None };
-                    if let Some(k) = &key { recomputed(s, k); }
-                    STACK.with(|t| t.borrow_mut().push(s.clone()));
-                    let r = { let _pop = Pop; ev(&body, x).map_err(|e| traced(e, s)) };
-                    if let Some(k) = key { first_seen(s, k, x, APPS.with(|n| n.get()) - before); }
-                    return r;
-                }
-                return ev(&body, x).map_err(|e| traced(e, s));
-            }
-            if let Some(p) = PRIMS.with(|p| p.borrow().get(&**s).cloned()) { return p(x); }
-            if let Some(r) = base_prim(s, x) { return r; }
-            Err(format!("unresolved atom: {}", s))
-        }
+        V::S(s) => match s.named() {
+            Some(Named::Def(body)) => defined_as(s, body, x),
+            Some(Named::Host(p)) => p(x),
+            Some(Named::Base(p)) => p(x),
+            _ => Err(format!("unresolved atom: {}", s)),
+        },
         V::Q(form) => {
-            let head = match form.first() { Some(V::S(h)) => Some(h.clone()), _ => None };
             // tau clause (c), METACOMPOSITION (Backus 13.3.2): the head is FETCHED, so a form lambda
             // defines is lambda's; the forms below are the primitive arm
-            let defined = head.as_ref().map(|h| DEFS.with(|d| d.borrow().contains_key(&**h))).unwrap_or(false);
-            if head.is_none() || defined {
-                let h = form.first().cloned().ok_or("an empty form")?;
-                return ev(&h, &q(vec![f.clone(), x.clone()]));
-            }
-            match &**head.as_ref().unwrap() {
-                "COMP" => { let mut v = x.clone(); for g in form[1..].iter().rev() { v = ev(g, &v)?; } Ok(v) }
-                "COND" => if is_t(&ev(&form[1], x)?) { ev(&form[2], x) } else { ev(&form[3], x) },
-                "ALPHA" => { let xs = seq(x)?; let mut o = Vec::with_capacity(xs.len()); for e in xs.iter() { o.push(ev(&form[1], e)?); } Ok(q(o)) }
-                "INSERT" => {
-                    let xs = seq(x)?;
-                    if xs.is_empty() { return Err("INSERT on empty".to_string()); }
-                    let mut acc = xs[xs.len() - 1].clone();
-                    for i in (0..xs.len() - 1).rev() { acc = ev(&form[1], &q(vec![xs[i].clone(), acc]))?; }
+            let h = match form.first() {
+                None => return Err("an empty form".to_string()),
+                Some(V::S(h)) => h,
+                Some(h) => return ev(h, &q(vec![f.clone(), x.clone()])),
+            };
+            match h.named() {
+                Some(Named::Def(body)) => defined_as(h, body, &q(vec![f.clone(), x.clone()])),
+                Some(Named::Form(Form::Comp)) => {
+                    let mut fs = form[1..].iter().rev();
+                    let mut v = match fs.next() { None => return Ok(x.clone()), Some(g) => ev(g, x)? };
+                    for g in fs { v = ev(g, &v)?; }
+                    Ok(v)
+                }
+                Some(Named::Form(Form::Cond)) => if is_t(&ev(&form[1], x)?) { ev(&form[2], x) } else { ev(&form[3], x) },
+                Some(Named::Form(Form::Alpha)) => { let xs = items(x)?; let mut o = Vec::with_capacity(xs.len()); for e in xs { o.push(ev(&form[1], e)?); } Ok(q(o)) }
+                Some(Named::Form(Form::Insert)) => {
+                    let xs = items(x)?;
+                    let Some((last, rest)) = xs.split_last() else { return Err("INSERT on empty".to_string()) };
+                    let mut acc = last.clone();
+                    for e in rest.iter().rev() { acc = ev(&form[1], &q(vec![e.clone(), acc]))?; }
                     Ok(acc)
                 }
-                "WHILE" => { let mut v = x.clone(); while is_t(&ev(&form[1], &v)?) { v = ev(&form[2], &v)?; } Ok(v) }
-                h => Err(format!("unknown form: {}", h)),
+                Some(Named::Form(Form::While)) => { let mut v = x.clone(); while is_t(&ev(&form[1], &v)?) { v = ev(&form[2], &v)?; } Ok(v) }
+                _ => Err(format!("unknown form: {}", h)),
             }
         }
     }
@@ -669,6 +746,11 @@ thread_local! {
     static LOADED: RefCell<HashMap<String, Rc<str>>> = RefCell::new(HashMap::new());
 }
 
+/// Whether a DEF of that name was read.
+pub fn defined(name: &str) -> bool { DEFS.with(|d| d.borrow().contains_key(name)) }
+/// How many DEFs were read.
+pub fn def_count() -> usize { DEFS.with(|d| d.borrow().len()) }
+
 /// Read one lambda text and register its DEFs, in file order. A PART it names is an error here: a text with parts is
 /// read by load_with, which is given how to read them.
 pub fn load(src: &str, what: &str) -> Result<(), String> {
@@ -708,7 +790,7 @@ pub fn loaded(what: &str) -> Option<Rc<str>> { LOADED.with(|l| l.borrow().get(wh
 /// Register module:text: the lambda text loaded as `what`, for the life of the process.
 pub fn register_module_text(what: &str) -> Result<(), String> {
     let w = what.to_string();
-    register("module:text", Rc::new(move |_: &V| loaded(&w).map(|t| V::S(t)).ok_or_else(|| format!("module:text: no lambda was loaded from {}", w))))
+    register("module:text", Rc::new(move |_: &V| loaded(&w).map(|t| a(&t)).ok_or_else(|| format!("module:text: no lambda was loaded from {}", w))))
 }
 
 /// A carrier's text to the <CELL, name, body> list DEF would have made of it, registering nothing.
@@ -782,18 +864,6 @@ pub fn round(x: &V) -> R {
 }
 
 
-/// The registrations a target without a database or files can still make (engine/os): the clock, round, a
-/// carrier read as cells, and the storage engine's name.
-pub fn register_core() -> Result<(), String> {
-    register("clock", Rc::new(|_: &V| Ok(a(&clock()))))?;
-    register("round", Rc::new(round))?;
-    register("carrier:cells", Rc::new(|x: &V| carrier_cells(&text(x)?)))?;
-    register("storage:engine", Rc::new(|_: &V| Ok(a("sqlite"))))?;
-    #[cfg(feature = "embedded")]
-    register_module_text("arest")?;
-    Ok(())
-}
-
 // ---- the contract ----------------------------------------------------------------------------------
 
 /// What lambda's `main` answers over the cells and the command line: its text and its flag.
@@ -857,21 +927,3 @@ pub fn deep<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> T {
     std::thread::Builder::new().stack_size(1 << 30).spawn(work).expect("spawn").join().expect("join")
 }
 
-/// The texts embedded in the image, for a caller with no file system (engine/os).
-#[cfg(feature = "embedded")]
-pub mod embedded {
-    // LAMBDA (the entry file) and PARTS (each part it names, by name) are generated by build.rs from the entry's PART
-    // statements: AREST_EMBED_ENTRY names the entry, ../../arest where it is not set.
-    include!(concat!(env!("OUT_DIR"), "/embedded.rs"));
-    pub const TESTS: &str = include_str!("../../../arest.tests");
-    pub const SCENARIOS: &str = include_str!("../../../engine/shared/scenarios.canon");
-
-    /// Load the embedded texts once.
-    pub fn boot() -> Result<(), String> {
-        if super::cell_count() > 0 { return Ok(()); }
-        super::load_with(LAMBDA, "arest", &|p| PARTS.iter().find(|(n, _)| *n == p).map(|(_, t)| t.to_string())
-            .ok_or_else(|| format!("lambda reader: PART(\"{}\") was not embedded", p)))?;
-        super::load(TESTS, "arest.tests")?;
-        super::load(SCENARIOS, "scenarios.canon")
-    }
-}

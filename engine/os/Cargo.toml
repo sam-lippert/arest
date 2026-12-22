@@ -1,26 +1,18 @@
-# engine/os — the AREST 0.9.0 operating-system target: the 0.9.0 engine
-# hosted on bare UEFI firmware. The pre-0.9.0 kernel (crates/arest-kernel)
-# is the reference for target quirks — the soft-SIMD build pin, the OVMF
-# harness mechanics, the profile split — but no code is resurrected
-# wholesale; the engine core this crate
-# hosts is the 0.9.0 one.
+# engine/os: one app served by the core on bare UEFI firmware.
 #
 # Three targets, cumulative:
-#   server — no repl, no UI: the store + verb table served over the
-#            wire (the whitepaper's engine surface, headless)
-#   mini   — + text console (no Slint)
-#   full   — + Slint over the UEFI framebuffer realizing the SAME
-#            canon view trees the desktops render (uilayout is already
-#            in-language: engine/rust/src/uilayout.rs)
+#   server: headless, the generated HTTP
+#   mini:   and a text console (no Slint)
+#   full:   and Slint over the UEFI framebuffer
 #
-# Build:  cargo +nightly build --target x86_64-unknown-uefi
-# Smoke:  ..\..\scripts\boot-os-qemu.ps1 -Smoke
+# Build:  cargo +nightly build --release --target x86_64-unknown-uefi    (clang on PATH; .cargo/config.toml)
+# Boot:   python -B ../../tools/lean-host/tests/uefi.py
 
 [package]
 name = "arest-os"
 version = "0.1.0"
 edition = "2021"
-description = "AREST 0.9.0 on bare UEFI"
+description = "One app served by the core on bare UEFI"
 license = "AGPL-3.0-or-later"
 
 [features]
@@ -30,14 +22,10 @@ mini = ["server"]
 full = ["mini", "dep:slint"]
 
 [dependencies]
-# CANON, THROUGH THE SAME MU EVERY OTHER HOST USES: tools/rust-host,
-# not a second engine with a verb table of its own. That crate IS the
-# thin mu, canon and the carriers arrive as SOURCE through its chunker, and
-# rustc compiles the same bytes bun executes. There is no store
-# artifact to load and no verb table to serve - the OS asks canon
-# `main` an address, which is the whole of a fact-based system: an
-# operation reaches an entity, and the model decides whether it may.
-arest-host = { path = "../../tools/rust-host", default-features = false, features = ["embedded"] }
+# the Rust host: its evaluator, its platform and its HTTP
+arest-host = { path = "../../tools/rust-host" }
+# SQLite's C interface, for the file system src/sqlite.rs gives it; the version is the Rust host's
+rusqlite = { version = "=0.32.1", features = ["bundled"] }
 # firmware protocol access (SNP for the wire) ALONGSIDE std: no
 # panic_handler / global_allocator / logger features — std provides
 # those lang items on this target (their overlap was the E0152)
@@ -60,22 +48,10 @@ slint = { version = "1.8", optional = true, default-features = false, features =
 # font machinery at runtime
 slint-build = "1.8"
 
-# Canon is one enormous include!d expression and rustc's per-body cost is
-# quadratic in source length, so a full release build does not finish - the
-# measurement tools/rust-host records, and this crate carries the whole of it
-# through arest-host.
-#
-# opt-level 0 and no debuginfo, which is a DIFFERENT choice from
-# tools/rust-host's dev profile (opt-level 1) and made for a different reason.
-# That host is benchmarked against three JIT'd runtimes, so an unoptimized
-# build there is not a fair comparison. Nothing here is being timed against
-# anything: what matters is that the image links at all, and codegen over
-# ~1900 canon elements plus debuginfo is where the wall-clock goes. DEF calls
-# execute once, at load, so optimizing their bodies buys nothing either way.
 [profile.dev]
-opt-level = 0
+opt-level = 1
 debug = false
 
 [profile.release]
-lto = true
-opt-level = "z"
+opt-level = 3
+debug = false

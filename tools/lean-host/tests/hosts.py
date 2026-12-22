@@ -1,0 +1,211 @@
+"""Check that every host serves a store the core built alike.
+
+Run python -B tools/lean-host/tests/hosts.py after building readings-census, the Java host and
+  dotnet build tools/cs-runner/host -c Release -o tools/cs-runner/host/bin/host
+  cargo build --release --bin arest-serve --manifest-path tools/rust-host/Cargo.toml
+  cargo rustc --release --lib --target wasm32-unknown-unknown --crate-type cdylib --no-default-features (in rust-host)
+Java's answers are the ones the others are held to, reply by reply, and so is the database it leaves. The JavaScript
+host is also held to the HTTP and stream tests of streams.py, and the C# host's HTTP and the Rust host's, which the UEFI
+server shares, to Java's answers. The fixture has no connectors or registered effects.
+"""
+
+import contextlib
+import json
+import os
+import shutil
+import sqlite3
+import subprocess
+import threading
+import unittest
+from http.client import HTTPConnection
+
+import explain
+import streams
+from effects import CENSUS, HOSTS, durable
+
+CARD = 'änne "x" \\ 😀\n#1'
+# Reads, writes that commit, writes refused for what they are and for what they break, and calls no verb answers.
+CALLS = [
+    ("explain", [["RoomIsWet", "shed"]]),
+    ("assert", [["PersonTurnedValve", "bob", "v1"]]),
+    ("assert", [["PersonTurnedValve", "ann", "v1"], ["ValveJammedAtSetting", "v2", "high"]]),
+    ("get", "hall"),
+    ("ask", [["1", "RoomIsWet"]]),
+    ("explain", [["RoomIsWet", "attic"]], [["PersonTurnedValve", "bob", "v3"]]),
+    ("retract", [["Person", "ann"], ["PersonTurnedValve", "v1"]]),
+    ("get", "hall"),
+    ("assert", [["PersonWasInRoom", CARD, "attic"], ["PersonTurnedValve", CARD, "v3"]]),
+    ("get", CARD),
+    ("assert", [["ValveJammedAtSetting", "v3", "no such setting"]]),
+    ("assert", [["NoSuchFactType", "x", 1.50, 1e3, True, None]]),
+    ("resource", ["SupportCase", "SC-1042"]),
+    ("actions", "SC-1042"),
+    ("submit", "SupportCase", "SC-1042", "Assign case", []),
+    ("submit", "SupportCase", "SC-1042", "Assign case", []),
+    ("submit", "SupportCase"),
+    ("resource", ["SupportCase", "SC-1042"]),
+    ("describe", "RoomIsWet"),
+    ("say", "ValveIsInRoom", ["v1", "hall"]),
+    ("orient", "leaks"),
+    ("nav",),
+    ("nosuch",),
+]
+
+
+def said(reply):
+    """A reply, less what a host itself says of a call no verb answers, which follows the core's own words."""
+    result = reply.get("result", {})
+    if result.get("isError"):
+        [content] = result["content"]
+        return [*json.loads(content["text"])[:3], result["isError"], reply["id"]]
+    return reply
+
+
+class Hosts(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.root = CENSUS.parent.parent.resolve() / ("hosts-" + os.urandom(12).hex())
+        cls.root.mkdir()
+        cls.addClassCleanup(shutil.rmtree, cls.root)
+        cls.env = streams.compile_desk(cls.root, explain.MODEL)
+        cls.java = cls.run_host("java")
+
+    @classmethod
+    def run_host(cls, name):
+        """The replies to the calls, one host over its own copy of the store, and the database after them."""
+        store = cls.root / name
+        shutil.copytree(cls.root / "registry", store)
+        lines = [{"jsonrpc": "2.0", "id": "first", "method": "initialize", "params": {}},
+                 {"jsonrpc": "2.0", "method": "notifications/initialized"},
+                 {"jsonrpc": "2.0", "id": 0, "method": "tools/list"},
+                 {"jsonrpc": "2.0", "id": 0.5, "method": "nosuch"}]
+        lines += [{"jsonrpc": "2.0", "id": i, "method": "tools/call", "params": {"name": verb, "arguments": {"args": args}}}
+                  for i, (verb, *args) in enumerate(CALLS, 1)]
+        text = "".join(json.dumps(line, ensure_ascii=False) + "\n" for line in lines)
+        env = {**cls.env, **durable(name, store)}
+        done = subprocess.run([*HOSTS[name], store], cwd=cls.root, env=env, input=text, capture_output=True,
+                              encoding="utf-8", timeout=400)
+        if done.returncode:
+            raise RuntimeError(done.stderr[-1800:])
+        with contextlib.closing(sqlite3.connect(store / "store.db")) as db:
+            return [json.loads(line) for line in done.stdout.splitlines()], list(db.iterdump())
+
+    def alike(self, name):
+        replies, held = self.run_host(name)
+        self.assertEqual(len(replies), len(self.java[0]))
+        for mine, theirs, call in zip(replies, self.java[0], ["initialize", "tools/list", "nosuch", *CALLS]):
+            with self.subTest(call=call):
+                self.assertEqual(said(mine), said(theirs))
+        self.assertEqual(held, self.java[1])
+
+    def test_java(self):
+        replies = {CALLS[r["id"] - 1][0]: r["result"] for r in self.java[0] if isinstance(r["id"], int) and r["id"] > 0}
+        self.assertTrue(replies["nosuch"]["isError"])
+        self.assertFalse(replies["resource"]["isError"], replies["resource"])
+        said = [json.loads(r["result"]["content"][0]["text"])[0] for r in self.java[0]
+                if isinstance(r["id"], int) and r["id"] > 0 and CALLS[r["id"] - 1][0] in ("assert", "retract")]
+        self.assertEqual(said, ["refused", "committed", "committed", "committed", "refused", "refused"])
+
+    def test_js(self):
+        self.alike("js")
+
+    def test_cs(self):
+        self.alike("cs")
+
+    def test_rust(self):
+        self.alike("rust")
+
+    def test_wasm(self):
+        self.alike("wasm")
+
+    def test_durable(self):
+        self.alike("durable")
+
+
+class JavaScriptStreams(streams.Streams):
+    """The HTTP surface and its streams, on the JavaScript host. The router and WatchCheck are Java's."""
+    test_router = test_watch_plan = None
+
+    def command(self, _, *args):
+        return [*HOSTS["js"], *args]
+
+
+JSON = {"Content-Type": "application/json"}
+FRAME = [[], [], [["master", 400]], [], [], []]
+MEMO = "/MemoCard/A%2FB"
+# method, path, headers, and the body: a value, or the text itself, or what a resource now offers
+REQUESTS = [
+    ("GET", "/", {}, None),
+    ("GET", "/SupportCase", {}, None),
+    ("GET", "/SupportCase/SC-1042", {}, None),
+    ("GET", "/SupportCase/SC-1042?x=1", {}, None),
+    ("GET", "/SupportCase/SC-1042", {"Accept": "application/json, text/html;q=0"}, None),
+    ("GET", "/SupportCase/SC-1042", {"Accept": "text/html"}, None),
+    ("GET", "/SupportCase/none", {}, None),
+    ("GET", "/SupportCase//x", {}, None),
+    ("GET", "/SupportCase/%0A", {}, None),
+    ("GET", "/NoSuchType", {}, None),
+    ("GET", "/", {"Origin": "https://elsewhere.example"}, None),
+    ("GET", "/", {"Sec-Fetch-Site": "cross-site"}, None),
+    ("GET", "/", {"Referer": "https://elsewhere.example/a"}, None),
+    ("GET", "/", {"Host": "elsewhere.example"}, None),
+    ("PUT", "/SupportCase", JSON, []),
+    ("POST", "/SupportCase", JSON, []),
+    ("POST", "/submit", JSON, "not JSON"),
+    ("POST", "/submit", JSON, ["SupportCase"]),
+    ("POST", "/submit", {"Content-Type": "text/plain"}, ["SupportCase", "SC-1042", "Assign case", []]),
+    ("POST", "/submit", JSON, ["SupportCase", "SC-1042", "Close case", []]),
+    ("POST", "/submit", JSON, ["SupportCase", "SC-1042", "Assign case", []]),
+    ("POST", "/navigate", JSON, FRAME),
+    ("POST", "/navigate", JSON, [[], [["submit", "SupportCase", "SC-1042", "Close case"]], *FRAME[2:]]),
+    ("POST", "/navigate", JSON, FRAME[:3]),
+    ("POST", "/panes", JSON, []),
+    ("GET", "/SupportCase/SC-1042", {}, None),
+    ("POST", "/submit", JSON, ("/MemoCard", "create", {"id": "A/B"}, "first")),
+    ("GET", MEMO, {}, None),
+    ("POST", "/submit", JSON, (MEMO, "update", {}, "second")),
+    ("POST", "/submit", JSON, (MEMO, "delete", {}, "")),
+    ("GET", MEMO, {}, None),
+]
+
+
+class PeerHttp(streams.Streams):
+    """The generated HTTP, on the Rust and C# hosts: the status, the kind and the body Java gives each request."""
+    test_standalone = test_connection_limit = test_watch_plan = test_edits = test_router = None
+    program = HOSTS["java"]
+
+    def command(self, _, *args):
+        return [*self.program, *args]
+
+    def offered(self, body, headers):
+        """The submission of an offer: <address, operation, a value for some fields, the value of every other>."""
+        at, operation, given, other = body
+        offer = next(dict(c) for c in self.ask("GET", at, headers, None)[2]["commands"] if dict(c)["operation"] == operation)
+        return [*offer["submit"][1:], [[f[0], given.get(f[0], other)] for f in offer["fields"]]]
+
+    def ask(self, method, path, headers, body):
+        if isinstance(body, tuple):
+            body = self.offered(body, {})
+        text = body if body is None or isinstance(body, str) else json.dumps(body)
+        with contextlib.closing(HTTPConnection("127.0.0.1", self.port, timeout=45)) as conn:
+            conn.request(method, path, text, headers)
+            r = conn.getresponse()
+            kind, said = r.getheader("Content-Type"), r.read().decode()
+            return r.status, kind, json.loads(said) if "json" in kind else said
+
+    def test_requests(self):
+        answers = []
+        for name in ("java", "rust", "cs"):
+            self.program = HOSTS[name]
+            shutil.copytree(self.root / "registry", self.root / ("requests-" + name))
+            self.start("Host", "requests-" + name, "--http", "0")
+            answers.append([self.ask(*request) for request in REQUESTS])
+        for request, theirs, *mine in zip(REQUESTS, *answers):
+            for name, said in zip(("rust", "cs"), mine):
+                with self.subTest(host=name, request=request):
+                    self.assertEqual(said, theirs)
+        self.assertEqual({a[0] for a in answers[0]}, {200, 400, 403, 404, 405, 409, 415})
+
+
+if __name__ == "__main__":
+    unittest.main()

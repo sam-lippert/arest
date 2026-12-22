@@ -290,7 +290,7 @@ theorem loadRepairBound (reg : Reg) {S : CSchema} (wf : WF S) : LoadRepairBound 
 
 open Deadline.Uefi
 
-/-- Bound dispatch, header processing, and recycling for a bounded
+/-- Bound dispatch, the reading of a request, and recycling for a bounded
 list of transmits. Other network work is outside this interval. -/
 structure DispatchBounds (reg : Reg) : Prop where
   one : ∀ defs p l r t, check defs reg p l r = some t → Completes defs reg p l r t
@@ -305,11 +305,11 @@ structure DispatchBounds (reg : Reg) : Prop where
     List.length attempts ≤ cap →
     elapsed q a b + recycleNs perPoll attempts ≤ t + cap * (UefiWire.recycleCap * perPoll)
   tight : UefiWire.recycleCalls true (fun _ => .busy) = UefiWire.recycleCap
-  connection : ∀ events, UefiWire.Bounded (UefiWire.run events)
-  header : ∀ defs p q l r t v w a b events byteNs windowNs,
+  connection : ∀ length events, UefiWire.Bounded (UefiWire.run length events)
+  header : ∀ defs p q l r t v w a b length events byteNs windowNs,
     check defs reg p l r = some t → Deadline.Uefi.Covers p q → Dispatch defs reg q l r v w a b →
-    headerNs (UefiWire.run events) byteNs windowNs (elapsed q a b) ≤
-      UefiWire.headerCap * byteNs + (UefiWire.headerCap - 3) * windowNs + t
+    headerNs (UefiWire.run length events) byteNs windowNs (elapsed q a b) ≤
+      (UefiWire.headerCap + UefiWire.bodyCap) * byteNs + (UefiWire.headerCap - 3) * windowNs + t
 
 theorem dispatchBounds (reg : Reg) : DispatchBounds reg where
   one := fun _ _ _ _ _ h => check_sound h
@@ -320,7 +320,7 @@ theorem dispatchBounds (reg : Reg) : DispatchBounds reg where
       (Nat.le_trans (recycle_bound _ _) (Nat.mul_le_mul_right _ len))
   tight := UefiWire.recycle_tight
   connection := UefiWire.connection_bound
-  header := fun _ _ _ _ _ _ _ _ _ _ _ _ _ h hc exe => header_bound h hc exe _ _ _
+  header := fun _ _ _ _ _ _ _ _ _ _ _ _ _ _ h hc exe => header_bound h hc exe _ _ _ _
 
 /-- Reusing other players' rows is valid for fixed machine definitions.
 The round bound uses the population entering each stratum after its

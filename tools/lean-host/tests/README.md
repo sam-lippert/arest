@@ -35,6 +35,28 @@ In a fact type that holds several facts for one object, the entered and the
 derived stand side by side. The suite also compiles the package again over a
 written store and checks that a default is still a default there.
 
+[explain.py](explain.py) covers the search for events that explain what was
+observed. One case judges every single event the fixture's names allow and
+checks that working back through the rules finds exactly those that explain.
+
+[hosts.py](hosts.py) puts the same calls to the Java, JavaScript, C#, Rust and
+WebAssembly hosts, each over its own copy of one store, and compares every
+reply and the database afterwards. It also runs the HTTP and stream cases on
+the JavaScript host, and compares the Rust and C# hosts' HTTP with Java's. Its
+header says how to build the hosts.
+
+`AREST_TEST_HOST=js`, `cs`, `rust`, `wasm` or `durable` runs the cases of
+effects.py on that host, over an app the Java host compiled. `durable` is the
+JavaScript host over a database with the limits of a Durable Object's. The other
+hosts keep no memo and no native shortcut, so they take longer than Java.
+
+[worker.py](worker.py) runs the Worker with wrangler, puts the requests of
+hosts.py to it, and has the app make a call: the reply is held back while the
+store is read and a second submission waits.
+
+[uefi.py](uefi.py) boots the UEFI image under QEMU, puts the same HTTP requests
+to it, and reads a committed state again after the power is cut.
+
 `Effects.test_guarded_write_scope` files a turnstile under an identifier
 that also identifies a badge. It isolates one guarded submission with
 `AREST_PROFILE_READ_MS=0` and counts SQL reads and result rows, including

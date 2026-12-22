@@ -3,8 +3,11 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Net;
+using System.Net.Http;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using SQLitePCL;
 
@@ -96,8 +99,16 @@ public static class Registrations
         Arest.Register("text:base64", x => Convert.ToBase64String(Encoding.UTF8.GetBytes(Text(x))));
         Arest.Register("crypt:encrypt", Encrypt);
         Arest.Register("crypt:decrypt", Decrypt);
+        // <path, offset, length> -> ciphertext: the value a package's .env holds at that place, sealed under this
+        // host's key. Its iv is drawn from the key and the value, so one value seals to one ciphertext.
+        Arest.Register("env:seal", x => EnvSeal(x, MasterKey(root)));
         Arest.Register("crypt:genkey", GenKey);
         Arest.Register("crypt:keyed", x => Present(MasterKey(root)) ? "T" : "F");
+        // <request, credential> -> <status, text, address>: a request the core wrote, a JSON object, sent with no
+        // redirect followed; the credential <header, encoding, the connection's Secret Reference as the store holds
+        // it>, or none. The reference is opened here and nowhere else. A request not sent answers status 0 and why;
+        // nothing answered quotes it.
+        Arest.Register("fetch", x => Fetch(x, root));
         Arest.Register("hook:seal", x =>
         {
             var key = MasterKey(root);
@@ -214,11 +225,114 @@ public static class Registrations
 
     static object Encrypt(object x)
     {
-        var iv = RandomNumberGenerator.GetBytes(12);
-        var plain = Encoding.UTF8.GetBytes(Text(Arest.At(x, 1)));
+        return EncryptWith(Text(Arest.At(x, 0)), Encoding.UTF8.GetBytes(Text(Arest.At(x, 1))), RandomNumberGenerator.GetBytes(12));
+    }
+
+    static string EncryptWith(string key, byte[] plain, byte[] iv)
+    {
         var ct = new byte[plain.Length]; var tag = new byte[16];
-        using (var g = new AesGcm(Sha256(Encoding.UTF8.GetBytes(Text(Arest.At(x, 0)))), 16)) g.Encrypt(iv, plain, ct, tag);
+        using (var g = new AesGcm(Sha256(Encoding.UTF8.GetBytes(key)), 16)) g.Encrypt(iv, plain, ct, tag);
         return Convert.ToBase64String(iv.Concat(tag).Concat(ct).ToArray());
+    }
+
+    static object EnvSeal(object x, string key)
+    {
+        var p = Text(Arest.At(x, 0));
+        int off = int.Parse(Text(Arest.At(x, 1))), len = int.Parse(Text(Arest.At(x, 2)));
+        if (Path.GetFileName(p) != ".env") throw new Exception("env:seal reads a file named .env and no other: " + p);
+        var all = File.ReadAllBytes(p);
+        if (off < 1 || len < 0 || off + len >= all.Length || all[off - 1] != 39 || all[off + len] != 39)
+            throw new Exception("env:seal: " + p + " is not as it was compiled from; compile the app again");
+        if (!Present(key)) throw new Exception("env:seal: there is no " + KEY + " to store a value of " + p + " through crypt:encrypt");
+        var plain = all.AsSpan(off, len).ToArray();
+        using (var mac = new HMACSHA256(Sha256(Encoding.UTF8.GetBytes("iv " + key))))
+            return EncryptWith(key, plain, mac.ComputeHash(plain).Take(12).ToArray());
+    }
+
+    // ---- fetch ---------------------------------------------------------------------------------------------
+
+    static readonly HttpClient HTTP = new HttpClient(new SocketsHttpHandler
+    {
+        AllowAutoRedirect = false, UseCookies = false, ConnectTimeout = TimeSpan.FromSeconds(15),
+        AutomaticDecompression = DecompressionMethods.All,
+    }) { Timeout = TimeSpan.FromSeconds(120) };
+
+    // a value as a form writes it, as java.net.URLEncoder does
+    static string Formed(string v)
+    {
+        var sb = new StringBuilder();
+        foreach (var b in Encoding.UTF8.GetBytes(v))
+            if (b < 128 && (char.IsLetterOrDigit((char)b) || "*-._".IndexOf((char)b) >= 0)) sb.Append((char)b);
+            else if (b == 32) sb.Append('+');
+            else sb.Append('%').Append(b.ToString("X2"));
+        return sb.ToString();
+    }
+
+    static string Said(JsonElement v) { return v.ValueKind == JsonValueKind.String ? v.GetString() : v.GetRawText(); }
+
+    // a JSON array of arrays as its rows, each value its text or null; anything else as none
+    static List<string[]> Rows(JsonElement o, string name)
+    {
+        var got = new List<string[]>();
+        JsonElement v;
+        if (o.TryGetProperty(name, out v) && v.ValueKind == JsonValueKind.Array)
+            foreach (var r in v.EnumerateArray())
+                if (r.ValueKind == JsonValueKind.Array) got.Add(r.EnumerateArray().Select(e => e.ValueKind == JsonValueKind.Null ? null : Said(e)).ToArray());
+        return got;
+    }
+
+    static object Fetch(object x, string root)
+    {
+        var url = "";
+        Func<string, object> not = why => new object[] { "0", why, url };
+        try
+        {
+            using (var doc = JsonDocument.Parse(Text(Arest.At(x, 0))))
+            {
+                var req = doc.RootElement;
+                if (req.ValueKind != JsonValueKind.Object) return not("not sent: the request is not a JSON object");
+                Func<string, string> member = n => { JsonElement v; return req.TryGetProperty(n, out v) && v.ValueKind != JsonValueKind.Null ? Said(v) : null; };
+                var address = member("address") ?? "null";
+                var query = string.Join("&", Rows(req, "params").Where(p => p.Length > 1 && p[1] != null).Select(p => Formed(p[0]) + "=" + Formed(p[1])));
+                url = address + (query == "" ? "" : (address.Contains('?') ? "&" : "?") + query);
+                var headers = Rows(req, "headers").Select(h => new[] { h[0], h.Length > 1 && h[1] != null ? h[1] : "" }).ToList();
+                var cred = Arest.Seq(Arest.At(x, 1)).Select(Text).ToArray();
+                if (cred.Length >= 3 && Present(cred[2]) && cred[2] != "#")
+                {
+                    string key = MasterKey(root), plain;
+                    if (!Present(key)) return not("not sent: this host holds no " + KEY + " to open the connection's Secret Reference");
+                    try { plain = Text(Decrypt(new object[] { key, cred[2] })); }
+                    catch (Exception) { return not("not sent: the connection's Secret Reference does not open under this host's " + KEY); }
+                    if (cred[1] == "base64") plain = Convert.ToBase64String(Encoding.UTF8.GetBytes(plain));
+                    else if (Present(cred[1]) && cred[1] != "#") return not("not sent: the credential encoding the connection declares, " + cred[1] + ", is not one written");
+                    var named = headers.Where(h => h[0].Equals(cred[0], StringComparison.OrdinalIgnoreCase)).ToList();
+                    foreach (var h in named) h[1] = h[1] == "" ? plain : h[1] + " " + plain;
+                    if (named.Count == 0) headers.Add(new[] { cred[0], plain });
+                }
+                var body = member("body");
+                var typed = headers.Any(h => h[0].Equals("Content-Type", StringComparison.OrdinalIgnoreCase));
+                if (Present(body) && !typed) headers.Add(new[] { "Content-Type", "text/plain;charset=UTF-8" });
+                // what refuses a header may quote its value, which may be the credential
+                if (headers.Any(h => h[1].Any(c => c < 32 && c != 9 || c == 127))) return not("invalid HTTP request");
+                using (var message = new HttpRequestMessage(new HttpMethod(member("method") ?? "GET"), new Uri(url)))
+                {
+                    if (Present(body)) message.Content = new ByteArrayContent(Encoding.UTF8.GetBytes(body));
+                    // a header said twice keeps its last value; one that describes the body goes with the body
+                    foreach (var h in headers.GroupBy(h => h[0], StringComparer.OrdinalIgnoreCase).Select(g => g.Last()))
+                    {
+                        if (message.Headers.TryAddWithoutValidation(h[0], h[1])) continue;
+                        if (message.Content == null) message.Content = new ByteArrayContent(new byte[0]);
+                        if (!message.Content.Headers.TryAddWithoutValidation(h[0], h[1])) return not("invalid HTTP request");
+                    }
+                    using (var reply = HTTP.Send(message))
+                    using (var text = new StreamReader(reply.Content.ReadAsStream(), new UTF8Encoding(false)))
+                        return new object[] { ((int)reply.StatusCode).ToString(CultureInfo.InvariantCulture), text.ReadToEnd(), url };
+                }
+            }
+        }
+        catch (JsonException) { return not("not sent: the request is not JSON"); }
+        catch (Exception e) when (e is FormatException || e is ArgumentException || e is InvalidOperationException) { return not("invalid HTTP request"); }
+        catch (Exception e) { return not(e.GetType().Name + ": " + e.Message); }
     }
 
     static object Decrypt(object x)
@@ -448,15 +562,33 @@ public static class Registrations
 
     static long Changes(sqlite3 db) { return raw.sqlite3_total_changes(db); }
 
-    // path-and-steps -> program-answer: the steps in order between one begin and one commit: exec, rows, fix,
+    // ask with p's writer held from before it reads until its program ends, so no other process changes in between
+    // what it judges; released where it runs no program
+    static sqlite3 HELD;
+    static string HELD_PATH;
+    public static object Reserve(string p, Func<object> ask)
+    {
+        var db = Open(p, false);
+        try
+        {
+            Exec(db, "begin immediate");
+            HELD = db; HELD_PATH = p;
+            try { return ask(); }
+            finally { if (HELD != null) { HELD = null; Exec(db, "rollback"); } }
+        }
+        finally { raw.sqlite3_close_v2(db); }
+    }
+
+    // path-and-steps -> program-answer: the steps in order between one begin and one commit: exec, put, rows, fix,
     // refuse and deny, each optionally guarded by a select
     static object Program_(object x)
     {
         var p = Text(Arest.At(x, 0)); var steps = Arest.Seq(Arest.At(x, 1));
-        var db = Open(p, false);
+        var held = HELD != null && HELD_PATH == p;
+        var db = held ? HELD : Open(p, false);
         try
         {
-            Exec(db, "begin");
+            if (held) HELD = null; else Exec(db, "begin");
             try
             {
                 var o = RunSteps(db, steps);
@@ -465,7 +597,7 @@ public static class Registrations
             }
             catch { try { Exec(db, "rollback"); } catch { } throw; }
         }
-        finally { raw.sqlite3_close_v2(db); }
+        finally { if (!held) raw.sqlite3_close_v2(db); }
     }
 
     static object[] RunSteps(sqlite3 db, object[] steps)
@@ -482,10 +614,11 @@ public static class Registrations
             try
             {
                 if (guard != "" && Query(db, guard, new object[0], true).Length == 0) { answers.Add(new object[0]); continue; }
-                if (kind == "exec")
+                if (kind == "exec" || kind == "put")
                 {
                     var was = Changes(db);
-                    if (ps.Length > 0) Step(db, sql, ps, true); else Exec(db, sql);
+                    // a put stores its values as they are, # among them
+                    if (ps.Length > 0) Step(db, sql, ps, kind == "exec"); else Exec(db, sql);
                     answers.Add(Changes(db) - was);
                 }
                 else if (kind == "rows") answers.Add(Query(db, sql, ps, true));

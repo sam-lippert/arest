@@ -1,97 +1,113 @@
-// ONE APP'S STORE AS A CLOUDFLARE WORKER, a peer of tools/js-runner/serve.js's HTTP: the JS host's lambda, booted in a
-// Durable Object whose own SQLite database is the store's database, registered as the storage the sqlite:*
-// registrations answer through (tools/js-runner/storage.js, durableStorage). Every request goes to the one object,
-// which answers it as serve.js does (serve.handle, http/request through k:api), one at a time in the order they came.
+// ONE APP SERVED BY THE CORE AS A CLOUDFLARE WORKER, a peer of tools/java-runner/Host.java's HTTP: the JavaScript host
+// (tools/js-runner/host.js and http.js) in a Durable Object whose own SQLite database is the store's database, answered
+// through tools/js-runner/storage.js (durableStorage). Every request goes to the one object. A call outside is awaited
+// between two applications of the verb that makes it (settled in tools/js-runner/registrations.js).
 //
-// Lambda is imported as code (bundle.js writes lambda.gen.js), since a Worker makes no code from text. The object's
-// database starts empty: POST /_arest/import with the store's statements (tools/workers-host/dump.py writes them) fills
-// it, a part at a time, in one transaction per part, and the object boots over it on the next request. Both import calls
-// need the bearer token the IMPORT_TOKEN secret holds; there is no import without it.
+// The object's database starts empty: POST /_arest/import with the store's statements (tools/workers-host/dump.py
+// writes them) fills it, a part at a time, one transaction to a part. The core and the app's program come with them, a
+// row or more to a DEF (_arest_program), and a DEF is read when it is first applied: a Worker makes no code from text,
+// which the core never asks, and has 128 MB, which a large app's program would fill.
+//
+// Two secrets, each a bearer token. IMPORT_TOKEN lets a store be imported, and without it none is. CALLER_TOKEN lets a
+// service in front, which knows who is asking, name them in x-arest-caller. Any other request is nobody's, and may do
+// what the app lets anyone do.
 import { DurableObject } from "cloudflare:workers";
-import { TEXTS, COMPILED } from "./lambda.gen.js";
+import browser from "../java-runner/browser.html";
+import client from "../java-runner/resource-client.mjs";
 import A from "../js-runner/arest.js";
-import registrations from "../js-runner/registrations.js";
 import storage from "../js-runner/storage.js";
-import serve from "../js-runner/serve.js";
+import host from "../js-runner/host.js";
+import http from "../js-runner/http.js";
 
 const STORE_DB = "store.db";
+const PROGRAM = "_arest_program";
+const page = () => http.viewer(browser, client);
+
+const bears = (req, token) => {
+  const given = new TextEncoder().encode(req.headers.get("authorization") || ""), want = new TextEncoder().encode("Bearer " + token);
+  return Boolean(token) && given.length === want.length && crypto.subtle.timingSafeEqual(given, want);
+};
 
 export class AppStore extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
     this.booted = false;
-    this.last = Promise.resolve();
   }
 
-  // lambda and the kernel from the bundle, the registrations over this object's database, and k:serve_boot, as
-  // serve.js boots a store
   boot() {
     if (this.booted) return;
-    const t0 = Date.now();
-    if (A.DEFS.size === 0) {
-      for (const [name, fn] of Object.entries(COMPILED)) A.COMPILED.set(name, fn);
-      const read = (name) => {
-        if (!(name in TEXTS)) throw new Error("not in the bundle: " + name);
-        return TEXTS[name];
-      };
-      A.load("arest", read, (_, part) => part);
-      A.load("kernel", read, (_, part) => part);
-      const sql = this.ctx.storage.sql;
-      const transactionSync = (fn) => this.ctx.storage.transactionSync(fn);
-      registrations.register("arest", A.LOADED.get("arest"), storage.durableStorage(sql, transactionSync, STORE_DB, null));
-      A.CELLS.push(["CELL", "state:store_db", STORE_DB]);
+    const t0 = Date.now(), sql = this.ctx.storage.sql;
+    const names = Array.from(sql.exec("select distinct name from " + PROGRAM).raw());
+    for (const [name] of names)
+      A.later(name, () => Array.from(sql.exec("select text from " + PROGRAM + " where name = ? order by part", name).raw(), ([t]) => t).join(""));
+    if (!this.served) {
+      host.serve(STORE_DB, "lambda", storage.durableStorage(sql, (fn) => this.ctx.storage.transactionSync(fn), STORE_DB, null));
+      this.served = true;
     }
-    serve.setStore(A.Ev("k:serve_boot", A.CELLS.slice()));
     this.booted = true;
-    console.error("worker: booted in " + (Date.now() - t0) + " ms");
+    console.log("host: " + names.length + " definitions named in " + (Date.now() - t0) + " ms");
   }
 
   // a part is a JSON array of statements, each [sql, value, ...] with its values bound (dump.py), run in order in one
-  // transaction
+  // transaction; the first part takes away the store that was there
   importPart(partText, first) {
     const statements = JSON.parse(partText);
     const bound = (v) => (v !== null && typeof v === "object" && typeof v.blob === "string"
       ? new Uint8Array(v.blob.match(/../g) || []).map((_, i) => parseInt(v.blob.substr(i * 2, 2), 16)).buffer
       : v);
     const sql = this.ctx.storage.sql;
-    if (first) {
-      // the object's own tables (_cf_*) are the platform's; everything else is the store's and goes
-      const names = Array.from(sql.exec("select type, name from sqlite_master where name not like '_cf_%' and name not like 'sqlite_%'").raw());
-      this.ctx.storage.transactionSync(() => {
-        for (const [type, name] of names) if (type === "view") sql.exec('drop view if exists "' + name.replace(/"/g, '""') + '"');
-        for (const [type, name] of names) if (type === "table") sql.exec('drop table if exists "' + name.replace(/"/g, '""') + '"');
-      });
-    }
     this.ctx.storage.transactionSync(() => {
+      if (first) {
+        // the object's own tables (_cf_*) are the platform's; everything else is the store's and goes
+        const names = Array.from(sql.exec("select type, name from sqlite_master where name not like '\\_cf\\_%' escape '\\' and name not like 'sqlite\\_%' escape '\\'").raw());
+        for (const kind of ["view", "table"])
+          for (const [type, name] of names) if (type === kind) sql.exec("drop " + kind + ' if exists "' + name.replace(/"/g, '""') + '"');
+      }
       for (const [statement, ...values] of statements) sql.exec(statement, ...values.map(bound));
     });
     this.booted = false;
-    return Array.from(sql.exec("select count(*) from sqlite_master where type = 'table' and name not like '_cf_%'").raw())[0][0];
+    return Array.from(sql.exec("select count(*) from sqlite_master where type = 'table' and name not like '\\_cf\\_%' escape '\\'").raw())[0][0];
+  }
+
+  stream(path, caller) {
+    const enc = new TextEncoder();
+    let s, to;
+    const body = new ReadableStream({ start: (c) => { to = c; }, cancel: () => s.close() });
+    s = http.open(path, caller, (text) => to.enqueue(enc.encode(text)), () => { try { to.close(); } catch (e) { } });
+    if (s.status) return s;
+    s.start();
+    return new Response(body, { headers: { ...http.HEADERS, "Content-Type": http.EVENTS + "; charset=utf-8" } });
   }
 
   async fetch(req) {
-    const url = new URL(req.url);
-    const path = decodeURIComponent(url.pathname);
-    if (path === "/_arest/import") {
-      const token = this.env.IMPORT_TOKEN;
-      if (!token || req.headers.get("authorization") !== "Bearer " + token) return new Response("no import without the token\n", { status: 401 });
-      if (req.method !== "POST") return new Response("POST the store's SQL\n", { status: 405 });
+    const url = new URL(req.url), path = url.pathname.slice(1);
+    if (path === "_arest/import") {
+      if (!bears(req, this.env.IMPORT_TOKEN)) return new Response("no import without the token\n", { status: 401 });
+      if (req.method !== "POST") return new Response("POST a part of the store's statements\n", { status: 405 });
       try {
         const tables = this.importPart(await req.text(), url.searchParams.get("first") === "1");
         return Response.json({ tables, bytes: this.ctx.storage.sql.databaseSize });
       } catch (e) { return new Response("import: " + e.message + "\n", { status: 500 }); }
     }
-    const caller = req.headers.get("x-arest-caller") || "";
-    const body = await serve.body(req);
-    const next = this.last.then(async () => {
+    const caller = bears(req, this.env.CALLER_TOKEN) ? req.headers.get("x-arest-caller") || "" : "";
+    const origin = req.headers.get("origin"), site = req.headers.get("sec-fetch-site"), from = req.headers.get("referer");
+    const elsewhere = (origin !== null && origin !== url.origin) || (site !== null && site !== "same-origin" && site !== "none") ||
+      (from !== null && !from.startsWith(url.origin + "/"));
+    const text = req.body ? await req.text() : "";
+    const p = { method: req.method, path, accept: req.headers.get("accept") || "", type: req.headers.get("content-type") || "", body: text };
+    const ask = async () => {
+      if (elsewhere) return http.error(403);
+      if (text.length > http.MAX_BODY) return http.error(413);
       this.boot();
-      const msg = { id: 1, method: "http/request", params: { method: req.method, resource: path.startsWith("/") ? path.slice(1) : path, caller, body } };
-      const r = await serve.handle(msg);
-      return serve.respond(Number(r.result.status), String(r.result.body));
-    });
-    this.last = next.catch(() => {});
-    try { return await next; }
-    catch (e) { return new Response(String(e && e.message) + "\n", { status: 500 }); }
+      return p.method === "GET" && p.accept.toLowerCase() === http.EVENTS ? this.stream(path, caller) : http.respond(p, caller, page);
+    };
+    const next = ask();
+    // what a call has committed is finished though its reader leaves
+    this.ctx.waitUntil(next.then(() => http.settle(), () => { }));
+    try {
+      const r = await next;
+      return r instanceof Response ? r : new Response(r.body, { status: r.status, headers: { ...http.HEADERS, "Content-Type": r.type } });
+    } catch (e) { console.error(String(e && e.stack)); return new Response('{"status":"500"}', { status: 500, headers: http.HEADERS }); }
   }
 }
 

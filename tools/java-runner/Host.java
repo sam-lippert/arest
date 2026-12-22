@@ -104,8 +104,6 @@ public class Host {
     static Object[] call(String name, Object given, String caller) {
         Object argv = core(given instanceof Map ? ((Map<?, ?>) given).get("args") : given);
         if (!(argv instanceof Object[])) argv = new Object[] { argv };
-        if ("submit".equals(name) && !HttpTransport.submission(argv))
-            return new Object[] { "Expected [collection, id, transition, fields] or [path, operation, witness, fields]", Boolean.TRUE };
         Object out;
         try { out = invoke("verb:" + name, caller, argv); }
         catch (Throwable e) { return new Object[] { Router.say("route:unanswered", name, String.valueOf(e.getMessage())), Boolean.TRUE }; }

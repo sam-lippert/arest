@@ -37,29 +37,31 @@ function masterKey(root) {
   return undefined;
 }
 
-function register(lambdaPath, lambdaText, store) {
-  STORE = store || defaultStorage();
+function register(lambdaPath, lambdaText, store, kept) {
+  STORE = store || defaultStorage(kept);
   const root = nodePath.dirname(nodePath.resolve(lambdaPath)).replace(/\\/g, "/");
   ROOT = root;
   const reg = A.register;
+  // one that reads or changes what is outside a call: a call applied again is given the answer it had (settled)
+  const world = (name, f) => reg(name, (x) => (CALL ? answered(CALL, name, x, f) : f(x)));
 
   // sequence -> text: now, ISO 8601 in UTC
-  reg("clock", () => new Date().toISOString());
+  world("clock", () => new Date().toISOString());
   // number-pair -> number: <x, s> to x at scale s, half away from zero
   reg("round", round);
 
   // path -> name-list; path -> text; path-and-text -> path, written beside itself and moved in, so a reader
   // never meets half of it
-  reg("fs:dir", (x) => {
+  world("fs:dir", (x) => {
     const p = text(x);
     let names;
     try { names = fs.readdirSync(p); } catch (e) { throw new Error("fs:dir: not a directory: " + p); }
     return names;
   });
-  reg("fs:read", (x) => fs.readFileSync(text(x), "utf8"));
+  world("fs:read", (x) => fs.readFileSync(text(x), "utf8"));
   // path -> path: the directory and its parents, made where they are not (the copy compile:csdp_check1 checks a draft over)
-  reg("fs:mkdir", (x) => { const p = text(x); fs.mkdirSync(p, { recursive: true }); return p; });
-  reg("fs:write", (x) => {
+  world("fs:mkdir", (x) => { const p = text(x); fs.mkdirSync(p, { recursive: true }); return p; });
+  world("fs:write", (x) => {
     const p = text(A.at(x, 0));
     fs.writeFileSync(p + ".build", text(A.at(x, 1)), "utf8");
     fs.renameSync(p + ".build", p);
@@ -84,13 +86,20 @@ function register(lambdaPath, lambdaText, store) {
   // text -> text: the base64 of its UTF-8 bytes
   reg("text:base64", (x) => Buffer.from(text(x), "utf8").toString("base64"));
   // AES-256-GCM under the SHA-256 of the key's text, as one text atom: base64 of iv (12) || tag (16) || ciphertext
-  reg("crypt:encrypt", encrypt);
+  world("crypt:encrypt", encrypt);
   reg("crypt:decrypt", decrypt);
+  // <path, offset, length> -> ciphertext: the value a package's .env holds at that place, sealed under this host's key.
+  // Its iv is drawn from the key and the value, so one value seals to one ciphertext.
+  world("env:seal", envSeal);
   // env-path -> key-fingerprint: a new key appended to the file, never answered; refused where a key is set or
   // already in the file
-  reg("crypt:genkey", genkey);
+  world("crypt:genkey", genkey);
   // object -> boolean: whether the platform holds a key
   reg("crypt:keyed", () => (present(masterKey(root)) ? "T" : "F"));
+  // <request, credential> -> <status, text, address>: a request the core wrote, a JSON object, sent with no redirect
+  // followed; the credential <header, encoding, the connection's Secret Reference as the store holds it>, or none. The
+  // reference is opened here and nowhere else. A request not sent answers status 0 and why; nothing answered quotes it.
+  world("fetch", fetch);
   // type-and-value-and-store -> text: lambda's hook:write under the key
   reg("hook:seal", (x) => {
     const key = masterKey(root);
@@ -100,27 +109,65 @@ function register(lambdaPath, lambdaText, store) {
 
   // the database engine, through the storage the host passed (storage.js): files here, a Durable Object's own
   // database in a Worker
-  reg("sqlite:exec", (x) => {
+  world("sqlite:exec", (x) => {
     const p = text(A.at(x, 0));
     STORE.write(p, (c) => { c.exec(text(A.at(x, 1)), []); return null; });
+    if (OBSERVER) OBSERVER([[]], []);
     return p;
   });
-  reg("sqlite:run", run);
-  reg("sqlite:query", (x) => {
+  world("sqlite:run", (x) => { const n = run(x); if (OBSERVER) OBSERVER([[]], []); return n; });
+  world("sqlite:query", (x) => {
     // a failed read names its statement, as sqlite:program's error names its step's
     const q = text(A.at(x, 1));
     try { return STORE.read(text(A.at(x, 0))).rows(q, A.seq(A.at(x, 2)), false); }
     catch (e) { throw new Error("sqlite:query: " + e.message + " -- " + q.slice(0, 300).replace(/\n/g, " ")); }
   });
-  reg("sqlite:scratch", (x) => STORE.scratch(text(A.at(x, 0)), text(A.at(x, 1)), A.seq(A.at(x, 2))));
-  reg("sqlite:program", (x) => storage.program(STORE, text(A.at(x, 0)), A.seq(A.at(x, 1)), A, text));
-  reg("sqlite:data_version", (x) => STORE.dataVersion(text(x)));
-  reg("sqlite:commits", (x) => STORE.commits(text(x)));
-  reg("sqlite:scratch_if", (x) => STORE.scratchIf(text(A.at(x, 0)), text(A.at(x, 1)), text(A.at(x, 2)), text(A.at(x, 3)), text(A.at(x, 4)), A.seq(A.at(x, 5))));
-  reg("sqlite:fresh", (x) => STORE.fresh(text(x)));
-  reg("sqlite:install", (x) => STORE.install(text(A.at(x, 0)), text(A.at(x, 1))));
-  reg("sqlite:copy", (x) => STORE.copy(text(A.at(x, 0)), text(A.at(x, 1))));
-  reg("sqlite:replace", (x) => STORE.replace(text(A.at(x, 0)), text(A.at(x, 1))));
+  world("sqlite:scratch", (x) => STORE.scratch(text(A.at(x, 0)), text(A.at(x, 1)), A.seq(A.at(x, 2))));
+  world("sqlite:program", (x) => {
+    const steps = A.seq(A.at(x, 1)), out = storage.program(STORE, text(A.at(x, 0)), steps, A, text);
+    if (OBSERVER && out[0] === "committed") OBSERVER(steps, out[1]);
+    return out;
+  });
+  world("sqlite:data_version", (x) => STORE.dataVersion(text(x)));
+  world("sqlite:commits", (x) => STORE.commits(text(x)));
+  world("sqlite:scratch_if", (x) => STORE.scratchIf(text(A.at(x, 0)), text(A.at(x, 1)), text(A.at(x, 2)), text(A.at(x, 3)), text(A.at(x, 4)), A.seq(A.at(x, 5))));
+  world("sqlite:fresh", (x) => STORE.fresh(text(x)));
+  world("sqlite:install", (x) => STORE.install(text(A.at(x, 0)), text(A.at(x, 1))));
+  world("sqlite:copy", (x) => STORE.copy(text(A.at(x, 0)), text(A.at(x, 1))));
+  world("sqlite:replace", (x) => STORE.replace(text(A.at(x, 0)), text(A.at(x, 1))));
+}
+
+// ---- a call that waits for a reply -------------------------------------------------------------------------------
+//
+// Where a reply cannot be waited for inside a call (a Durable Object, whose every call is one synchronous turn), the
+// call stops at the request, and is applied again once the reply is there. Everything outside it that it read or
+// changed is in its log, and answers what it answered: no statement runs twice and nothing is written twice. The rest
+// of a call is lambda, which gives the same again. Each reply costs one more application of the call's lambda.
+
+let CALL = null;
+class Waiting extends Error { constructor() { super("a call waits for a reply"); } }
+const waiting = (e) => e instanceof Waiting;
+const equal = (a, b) => a === b || (Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((v, i) => equal(v, b[i])));
+
+function answered(call, name, x, f) {
+  if (call.asks) throw new Waiting();
+  if (call.at === call.log.length) { const out = f(x); call.log.push([name, x, out]); }
+  const [was, given, out] = call.log[call.at++];
+  if (was !== name || !equal(given, x)) throw new Error("a call applied again asked " + name + " where it had asked " + was);
+  return out;
+}
+
+// what work answers, each request it sends waited for
+async function settled(work) {
+  if (!STORE.waits) return work();
+  for (const log = []; ;) {
+    const call = CALL = { log, at: 0, asks: null };
+    let out;
+    try { out = work(); } catch (e) { if (!call.asks) throw e; } finally { CALL = null; }
+    if (!call.asks) return out;
+    const { x, request } = call.asks;
+    log.push(["fetch", x, [...await require("./reply.js").reply(request), request.url]]);
+  }
 }
 
 // ---- the number --------------------------------------------------------------------------------------------
@@ -141,11 +188,23 @@ function round(x) {
 
 // ---- crypt --------------------------------------------------------------------------------------------------
 
-function encrypt(x) {
-  const iv = crypto.randomBytes(12);
-  const c = crypto.createCipheriv("aes-256-gcm", sha256(Buffer.from(text(A.at(x, 0)), "utf8")), iv);
-  const body = Buffer.concat([c.update(Buffer.from(text(A.at(x, 1)), "utf8")), c.final()]);
+function encrypt(x) { return encryptWith(text(A.at(x, 0)), Buffer.from(text(A.at(x, 1)), "utf8"), crypto.randomBytes(12)); }
+
+function encryptWith(key, plain, iv) {
+  const c = crypto.createCipheriv("aes-256-gcm", sha256(Buffer.from(key, "utf8")), iv);
+  const body = Buffer.concat([c.update(plain), c.final()]);
   return Buffer.concat([iv, c.getAuthTag(), body]).toString("base64");
+}
+
+function envSeal(x) {
+  const p = text(A.at(x, 0)), off = Number(text(A.at(x, 1))), len = Number(text(A.at(x, 2)));
+  if (nodePath.basename(p) !== ".env") throw new Error("env:seal reads a file named .env and no other: " + p);
+  const all = fs.readFileSync(p);
+  if (off < 1 || len < 0 || off + len >= all.length || all[off - 1] !== 39 || all[off + len] !== 39)
+    throw new Error("env:seal: " + p + " is not as it was compiled from; compile the app again");
+  const key = masterKey(ROOT), plain = all.subarray(off, off + len);
+  if (!present(key)) throw new Error("env:seal: there is no " + KEY + " to store a value of " + p + " through crypt:encrypt");
+  return encryptWith(key, plain, crypto.createHmac("sha256", sha256(Buffer.from("iv " + key, "utf8"))).update(plain).digest().subarray(0, 12));
 }
 
 function decrypt(x) {
@@ -167,6 +226,47 @@ function genkey(x) {
   return sha256(Buffer.from(key, "utf8")).toString("hex").substring(0, 12);
 }
 
+// ---- fetch --------------------------------------------------------------------------------------------------
+
+// a value as a form writes it, as java.net.URLEncoder does
+const formed = (v) => encodeURIComponent(String(v)).replace(/[!'()~]/g, (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase()).replace(/%20/g, "+");
+const rows = (v) => (Array.isArray(v) ? v.filter(Array.isArray) : []);
+
+function fetch(x) {
+  let url = "";
+  const not = (why) => ["0", why, url];
+  let req;
+  try { req = JSON.parse(text(A.at(x, 0))); } catch (e) { return not("not sent: the request is not JSON"); }
+  if (req === null || typeof req !== "object" || Array.isArray(req)) return not("not sent: the request is not a JSON object");
+  const address = String(req.address);
+  const query = rows(req.params).filter((p) => p.length > 1 && p[1] !== null).map(([n, v]) => formed(n) + "=" + formed(v)).join("&");
+  url = address + (query === "" ? "" : (address.includes("?") ? "&" : "?") + query);
+  const headers = rows(req.headers).map(([n, v]) => [String(n), v === undefined || v === null ? "" : String(v)]);
+  const [name, encoding, sealed] = A.seq(A.at(x, 1)).map(text);
+  if (present(sealed) && sealed !== "#") {
+    const key = masterKey(ROOT);
+    if (!present(key)) return not("not sent: this host holds no " + KEY + " to open the connection's Secret Reference");
+    let plain;
+    try { plain = decrypt([key, sealed]); }
+    catch (e) { return not("not sent: the connection's Secret Reference does not open under this host's " + KEY); }
+    if (encoding === "base64") plain = Buffer.from(plain, "utf8").toString("base64");
+    else if (present(encoding) && encoding !== "#") return not("not sent: the credential encoding the connection declares, " + encoding + ", is not one written");
+    const named = headers.filter((h) => h[0].toLowerCase() === name.toLowerCase());
+    for (const h of named) h[1] = h[1] === "" ? plain : h[1] + " " + plain;
+    if (named.length === 0) headers.push([name, plain]);
+  }
+  const body = req.body === undefined || req.body === null || String(req.body) === "" ? undefined : String(req.body);
+  if (body !== undefined && !headers.some((h) => h[0].toLowerCase() === "content-type")) headers.push(["Content-Type", "text/plain;charset=UTF-8"]);
+  // what refuses a header may quote its value, which may be the credential
+  const sent = new Headers();
+  try { new URL(url); for (const [n, v] of headers) sent.set(n, v); } catch (e) { return not("invalid HTTP request"); }
+  const request = { method: req.method === undefined || req.method === null ? "GET" : String(req.method), url, headers: [...sent], body };
+  if (!STORE.waits) return [...require("./send.js").send(request), url];
+  if (!CALL) return not("not sent: this host cannot wait for a reply here");
+  CALL.asks = { x, request };
+  throw new Waiting();
+}
+
 // ---- sqlite -------------------------------------------------------------------------------------------------
 
 // the storage a host passes nothing for: files; or, with AREST_DURABLE_DB naming a database, that one answered as a
@@ -174,8 +274,8 @@ function genkey(x) {
 let STORE = null;
 // the lambda root register was given, where the dev key file is looked for
 let ROOT = ".";
-function defaultStorage() {
-  const files = storage.fileStorage();
+function defaultStorage(kept) {
+  const files = storage.fileStorage(kept);
   // 1 names the database AREST_STORE_DB names, so a suite run over a store's database can be run over it as a Durable
   // Object's
   const durable = process.env.AREST_DURABLE_DB === "1" ? process.env.AREST_STORE_DB : process.env.AREST_DURABLE_DB;
@@ -202,7 +302,12 @@ function run(x) {
   });
 }
 
+// what a host is told of each commit, where it listens (http.js): the program's steps and each step's answer; a write
+// that is no program is told as one step of no kind, which could have changed anything
+let OBSERVER = null;
+const observe = (f) => { OBSERVER = f; };
+
 const unwatch = (p) => { if (STORE) STORE.unwatch(p); };
 
 // masterKey: the key a host holds, for the host's own call that passes it to lambda (serve.js, perform:auth_headers)
-module.exports = { register, unwatch, masterKey: () => masterKey(ROOT) };
+module.exports = { register, settled, waiting, unwatch, observe, store: () => STORE, masterKey: () => masterKey(ROOT) };

@@ -6,13 +6,18 @@
 //   read(p)               a connection a read asks on, each statement its own read transaction
 //   write(p, work)        work(connection) between one begin and one commit; a throw rolls it back
 //   dataVersion(p)        a number that moves when another connection commits to p
+//   version(p)            the same as the store's writer sees it, so this backend's own commits do not move it
+//   reserve(p, ask)       ask() with p's writer held from before it reads until its write commits, so no other
+//                         process changes in between what it judges; released where it writes nothing
 //   scratch(schema, statement, ps)   rows of statement over an empty database schema was run on
 //   commits(p)            the store's identity, which every commit moves: its header's file change counter as text,
 //                         -1 where there is no file, a value that never repeats in WAL mode, where no commit moves it
 //   scratchIf(schema, p, identity, rest, statement, ps)   scratch, where schema ends by taking the lock (begin
 //                         immediate) and rest and statement run only while p's identity is the one given; else #moved
+//   waits                 whether a reply cannot be waited for inside a call (settled in registrations.js)
 //   fresh(p), install(build, p), copy(from, to), replace(build, p), unwatch(p)   whole databases, as files
-// A connection answers rows(statement, ps, hashIsNull), exec(statement, ps), prepare(statement) -> { run(ps), close() }
+// A connection answers rows(statement, ps, hashIsNull), exec(statement, ps, hashIsNull), prepare(statement) -> { run(ps),
+// close() }
 // and changes(). Every value a connection answers is the text SQLite gives it: an integer in decimal, a real as SQLite
 // prints one (%!.15g), a blob as UTF-8 and NULL as #, as every host hands lambda.
 "use strict";
@@ -72,7 +77,9 @@ function durableBind(ps, hashIsNull) {
 
 // ---- files --------------------------------------------------------------------------------------------------
 
-function fileStorage() {
+// kept names the store whose writer stays open between its writes, the one a host serves: opened for each write, it
+// would read the store's schema again every time. Any other database is opened for a write and closed after it.
+function fileStorage(kept) {
   const fs = require("fs");
   const { Database } = require("bun:sqlite");
   const open = (p, readOnly) => readOnly
@@ -80,7 +87,7 @@ function fileStorage() {
     : new Database(p, { readwrite: true, create: true, safeIntegers: true });
   const connection = (db) => ({
     rows: (statement, ps, hashIsNull) => db.query(statement).values(...bind(ps, hashIsNull)).map((r) => r.map(fileText)),
-    exec: (statement, ps) => { if (ps && ps.length > 0) db.query(statement).run(...bind(ps, true)); else db.exec(statement); },
+    exec: (statement, ps, hashIsNull = true) => { if (ps && ps.length > 0) db.query(statement).run(...bind(ps, hashIsNull)); else db.exec(statement); },
     // a connection with a statement still prepared stays open past its close, and holds its file
     prepare: (statement) => { const st = db.prepare(statement); return { run: (ps) => st.run(...bind(ps, true)), close: () => st.finalize() }; },
     changes: () => db.query("select total_changes()").values()[0][0],
@@ -98,6 +105,13 @@ function fileStorage() {
   const unwatch = (p) => {
     const db = WATCHED.get(p);
     if (db) { WATCHED.delete(p); try { db.close(); } catch (_) { } }
+  };
+  let writer = null, held = false;
+  const writing = () => (writer = writer || open(kept, false));
+  const within = (db, begin, work) => {
+    if (begin) db.exec("begin");
+    try { const out = work(connection(db)); db.exec("commit"); return out; }
+    catch (e) { try { db.exec("rollback"); } catch (_) { } throw e; }
   };
   const gone = (p) => { for (const f of [p, p + "-wal", p + "-shm", p + "-journal"]) fs.rmSync(f, { force: true }); };
   let unique = 0;
@@ -117,12 +131,17 @@ function fileStorage() {
   return {
     read: (p) => connection(watched(p)),
     write: (p, work) => {
+      if (p === kept) { const begin = !held; held = false; return within(writing(), begin, work); }
       const db = open(p, false);
-      try {
-        db.exec("begin");
-        try { const out = work(connection(db)); db.exec("commit"); return out; }
-        catch (e) { try { db.exec("rollback"); } catch (_) { } throw e; }
-      } finally { db.close(); }
+      try { return within(db, true, work); } finally { db.close(); }
+    },
+    version: (p) => BigInt((p === kept ? writing() : watched(p)).query("pragma data_version").values()[0][0]),
+    reserve: (p, ask) => {
+      if (p !== kept) return ask();
+      const db = writing();
+      db.exec("pragma busy_timeout = 30000; begin immediate");
+      held = true;
+      try { return ask(); } finally { if (held) { held = false; db.exec("rollback"); } }
     },
     dataVersion: (p) => BigInt(watched(p).query("pragma data_version").values()[0][0]),
     scratch: (schema, statement, ps) => {
@@ -187,15 +206,19 @@ function durableStorage(sql, transactionSync, storePath, others) {
   const all = (statement, ps) => Array.from(sql.exec(statement, ...ps).raw());
   const connection = {
     rows: (statement, ps, hashIsNull) => all(statement, durableBind(ps, hashIsNull)).map((r) => r.map(durableText)),
-    exec: (statement, ps) => { all(statement, durableBind(ps || [], true)); },
+    exec: (statement, ps, hashIsNull = true) => { all(statement, durableBind(ps || [], hashIsNull)); },
     prepare: (statement) => ({ run: (ps) => { all(statement, durableBind(ps, true)); }, close: () => { } }),
     changes: () => BigInt(all("select total_changes()", [])[0][0]),
   };
   return {
+    // a call here is one synchronous turn of the object, and a reply comes in a later one
+    waits: true,
     read: (p) => (same(p) ? connection : elsewhere("sqlite:query", p).read(p)),
     write: (p, work) => (same(p) ? transactionSync(() => work(connection)) : elsewhere("sqlite:exec", p).write(p, work)),
     // only this object writes its database, so no other connection ever commits to it
     dataVersion: (p) => (same(p) ? 0n : elsewhere("sqlite:data_version", p).dataVersion(p)),
+    version: (p) => (same(p) ? 0n : elsewhere("sqlite:data_version", p).version(p)),
+    reserve: (p, ask) => ask(),
     // a scratch database attaching this store would read it as a file, and a Durable Object's database is not one;
     // with no other database to make one in, the scratch is made in this one, in a transaction always rolled back, so
     // nothing it creates outlives the statement (a schema naming a table the store has is refused, not run over it)
@@ -237,8 +260,8 @@ const attaches = (schema, p) => {
 
 // ---- the steps of a program ----------------------------------------------------------------------------------
 
-// rows-and-answer: a program's steps in order on one connection, as Registrations.java's program: exec, rows, fix,
-// refuse and deny, each optionally guarded by a select
+// rows-and-answer: a program's steps in order on one connection, as Registrations.java's program: exec, put, rows, fix,
+// refuse and deny, each optionally guarded by a select. A put is an exec whose values are stored as they are, # among them
 function runSteps(c, steps, A, text) {
   const answers = [], denied = [];
   let n = 0;
@@ -250,9 +273,9 @@ function runSteps(c, steps, A, text) {
     const guard = s.length > 3 && kind !== "fix" ? text(s[3]) : "";
     try {
       if (guard !== "" && c.rows(guard, [], true).length === 0) { answers.push([]); continue; }
-      if (kind === "exec") {
+      if (kind === "exec" || kind === "put") {
         const was = c.changes();
-        c.exec(statement, ps);
+        c.exec(statement, ps, kind === "exec");
         answers.push(c.changes() - was);
       } else if (kind === "rows") {
         answers.push(c.rows(statement, ps, true));

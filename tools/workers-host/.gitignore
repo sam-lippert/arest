@@ -1,2 +1,2 @@
-# written by bundle.js from lambda files
-lambda.gen.js
+# what wrangler keeps for a local run
+.wrangler/

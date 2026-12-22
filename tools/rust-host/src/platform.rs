@@ -50,10 +50,13 @@ fn b64d(s: &str) -> Result<Vec<u8>, String> { use base64::Engine; base64::engine
 
 // AES-256-GCM under the SHA-256 of the key's text, one text atom: base64 of iv (12) || tag (16) || ciphertext
 fn encrypt(x: &V) -> R {
+    encrypt_with(&text(&at(x, 0)?)?, text(&at(x, 1)?)?.as_bytes(), random(12)?)
+}
+
+fn encrypt_with(key: &str, plain: &[u8], iv: Vec<u8>) -> R {
     use aes_gcm::{aead::Aead, Aes256Gcm, KeyInit, Nonce};
-    let c = Aes256Gcm::new_from_slice(&sha256(text(&at(x, 0)?)?.as_bytes())).map_err(err)?;
-    let iv = random(12)?;
-    let out = c.encrypt(Nonce::from_slice(&iv), text(&at(x, 1)?)?.as_bytes()).map_err(err)?;
+    let c = Aes256Gcm::new_from_slice(&sha256(key.as_bytes())).map_err(err)?;
+    let out = c.encrypt(Nonce::from_slice(&iv), plain).map_err(err)?;
     let (ct, tag) = out.split_at(out.len() - 16);
     let mut all = iv.clone();
     all.extend_from_slice(tag);
@@ -86,6 +89,113 @@ fn genkey(x: &V) -> R {
     use std::io::Write;
     std::fs::OpenOptions::new().create(true).append(true).open(&p).and_then(|mut f| f.write_all(add.as_bytes())).map_err(err)?;
     Ok(a(&hex(&sha256(key.as_bytes()))[..12]))
+}
+
+// <path, offset, length> -> ciphertext: the value a package's .env holds at that place, sealed under this host's key.
+// Its iv is drawn from the key and the value, so one value seals to one ciphertext.
+fn env_seal(x: &V, key: Option<String>) -> R {
+    use hmac::Mac;
+    let p = text(&at(x, 0)?)?;
+    let place = |i| text(&at(x, i)?)?.parse::<usize>().map_err(err);
+    let (off, len) = (place(1)?, place(2)?);
+    if std::path::Path::new(&p).file_name() != Some(".env".as_ref()) { return Err(format!("env:seal reads a file named .env and no other: {}", p)); }
+    let all = std::fs::read(&p).map_err(err)?;
+    if off < 1 || off.saturating_add(len) >= all.len() || all[off - 1] != b'\'' || all[off + len] != b'\'' {
+        return Err(format!("env:seal: {} is not as it was compiled from; compile the app again", p));
+    }
+    let key = key.ok_or_else(|| format!("env:seal: there is no {} to store a value of {} through crypt:encrypt", KEY, p))?;
+    let plain = &all[off..off + len];
+    let mut mac = hmac::Hmac::<sha2::Sha256>::new_from_slice(&sha256(format!("iv {}", key).as_bytes())).map_err(err)?;
+    mac.update(plain);
+    encrypt_with(&key, plain, mac.finalize().into_bytes()[..12].to_vec())
+}
+
+// ---- fetch -------------------------------------------------------------------------------------------
+
+// a value as a form writes it, as java.net.URLEncoder does
+fn formed(v: &str) -> String {
+    v.bytes().map(|b| match b {
+        b' ' => "+".into(),
+        b if b.is_ascii_alphanumeric() || b"*-._".contains(&b) => (b as char).to_string(),
+        b => format!("%{:02X}", b),
+    }).collect()
+}
+
+#[cfg_attr(target_os = "uefi", allow(dead_code))]
+struct Sent { method: String, url: String, headers: Vec<(String, String)>, body: String }
+
+// <request, credential> as what is sent, or why it is not. A null is read as the empty sequence, as wire.rs reads it.
+fn request(x: &V, key: Option<String>, url: &mut String) -> Result<Sent, String> {
+    use crate::wire;
+    let not = |why: String| Err(format!("not sent: {}", why));
+    let req = wire::parse(&text(&at(x, 0)?)?).map_err(|_| "not sent: the request is not JSON")?;
+    if !matches!(req, V::Q(_)) { return not("the request is not a JSON object".into()); }
+    let said = |v: Option<V>| v.filter(|v| !matches!(v, V::Q(_))).map(|v| show(&v));
+    let rows = |name: &str| -> Vec<(String, Option<String>)> {
+        let Some(V::Q(rows)) = wire::member(&req, name) else { return Vec::new() };
+        rows.iter().filter_map(|r| Some((show(&at(r, 0).ok()?), said(at(r, 1).ok())))).collect()
+    };
+    let address = said(wire::member(&req, "address")).unwrap_or_default();
+    let query: Vec<String> = rows("params").into_iter().filter_map(|(n, v)| Some(format!("{}={}", formed(&n), formed(&v?)))).collect();
+    *url = format!("{}{}{}", address, if query.is_empty() { "" } else if address.contains('?') { "&" } else { "?" }, query.join("&"));
+    let mut headers: Vec<(String, String)> = rows("headers").into_iter().map(|(n, v)| (n, v.unwrap_or_default())).collect();
+    let cred: Vec<String> = seq(&at(x, 1)?)?.iter().map(show).collect();
+    if let [name, encoding, sealed, ..] = cred.as_slice() {
+        if !sealed.is_empty() && sealed != "#" {
+            let Some(key) = key else { return not(format!("this host holds no {} to open the connection's Secret Reference", KEY)) };
+            let Ok(plain) = decrypt(&q(vec![a(&key), a(sealed)])) else {
+                return not(format!("the connection's Secret Reference does not open under this host's {}", KEY));
+            };
+            let plain = match encoding.as_str() {
+                "base64" => b64e(text(&plain)?.as_bytes()),
+                "" | "#" => text(&plain)?.to_string(),
+                other => return not(format!("the credential encoding the connection declares, {}, is not one written", other)),
+            };
+            let mut put = false;
+            for (n, v) in &mut headers {
+                if n.eq_ignore_ascii_case(name) { *v = if v.is_empty() { plain.clone() } else { format!("{} {}", v, plain) }; put = true; }
+            }
+            if !put { headers.push((name.clone(), plain)); }
+        }
+    }
+    let body = said(wire::member(&req, "body")).unwrap_or_default();
+    if !body.is_empty() && !headers.iter().any(|(n, _)| n.eq_ignore_ascii_case("content-type")) {
+        headers.push(("Content-Type".into(), "text/plain;charset=UTF-8".into()));
+    }
+    // what refuses a header may quote its value, which may be the credential
+    if headers.iter().any(|(_, v)| v.bytes().any(|b| b < 32 && b != 9 || b == 127)) { return Err("invalid HTTP request".into()); }
+    Ok(Sent { method: said(wire::member(&req, "method")).unwrap_or_else(|| "GET".into()), url: url.clone(), headers, body })
+}
+
+#[cfg(target_os = "uefi")]
+fn send(_: Sent) -> Result<(u16, String), String> { Err("not sent: this firmware host has no client for HTTP".into()) }
+
+#[cfg(not(target_os = "uefi"))]
+fn send(r: Sent) -> Result<(u16, String), String> {
+    use std::{io::Read, time::Duration};
+    thread_local!(static AGENT: ureq::Agent = ureq::AgentBuilder::new().redirects(0)
+        .timeout_connect(Duration::from_secs(15)).timeout(Duration::from_secs(120)).build());
+    let mut request = AGENT.with(|c| c.request(&r.method, &r.url));
+    for (n, v) in &r.headers { request = request.set(n, v); }
+    let reply = match if r.body.is_empty() { request.call() } else { request.send_bytes(r.body.as_bytes()) } {
+        Ok(reply) | Err(ureq::Error::Status(_, reply)) => reply,
+        Err(ureq::Error::Transport(e)) => return Err(match e.kind() {
+            ureq::ErrorKind::BadHeader | ureq::ErrorKind::InvalidUrl | ureq::ErrorKind::UnknownScheme => "invalid HTTP request".into(),
+            kind => format!("{}: {}", kind, e.message().unwrap_or("")),
+        }),
+    };
+    let (status, mut bytes) = (reply.status(), Vec::new());
+    reply.into_reader().read_to_end(&mut bytes).map_err(err)?;
+    Ok((status, String::from_utf8_lossy(&bytes).into_owned()))
+}
+
+// <request, credential> -> <status, text, address>: a request the core wrote, a JSON object, sent with no redirect
+// followed; the credential <header, encoding, the connection's Secret Reference as the store holds it>, or none. The
+// reference is opened here and nowhere else. A request not sent answers status 0 and why; nothing answered quotes it.
+fn fetch(x: &V, key: Option<String>) -> R {
+    let mut url = String::new();
+    let (status, said) = request(x, key, &mut url).and_then(send).unwrap_or_else(|why| (0, why));
+    Ok(q(vec![a(&status.to_string()), a(&said), a(&url)]))
 }
 
 // ---- sqlite ------------------------------------------------------------------------------------------
@@ -141,7 +251,7 @@ fn bind(st: &mut rusqlite::Statement, ps: &[V], hash_is_null: bool) -> Result<()
             V::Q(_) => return Err("a sequence where a value belongs".into()),
             V::S(s) if hash_is_null && &**s == "#" => st.raw_bind_parameter(i + 1, rusqlite::types::Null),
             V::N(n) => st.raw_bind_parameter(i + 1, *n),
-            V::S(s) => st.raw_bind_parameter(i + 1, &**s),
+            V::S(s) => st.raw_bind_parameter(i + 1, &***s),
         }.map_err(err)?;
     }
     Ok(())
@@ -252,11 +362,27 @@ fn run(x: &V) -> R {
     })
 }
 
+thread_local! { static HELD: RefCell<Option<(String, Rc<Connection>)>> = const { RefCell::new(None) }; }
+
+/// ask with p's writer held from before it reads until its program ends, so no other process changes in between what
+/// it judges; released where it runs no program
+pub fn reserve(p: &str, ask: impl FnOnce() -> R) -> R {
+    let db = Rc::new(open(p, false)?);
+    db.execute_batch("begin immediate").map_err(err)?;
+    HELD.with(|h| *h.borrow_mut() = Some((p.to_string(), db)));
+    let out = ask();
+    if let Some((_, db)) = HELD.with(|h| h.borrow_mut().take()) { db.execute_batch("rollback").map_err(err)?; }
+    out
+}
+
 fn program(x: &V) -> R {
     let p = text(&at(x, 0)?)?;
     let steps = seq(&at(x, 1)?)?;
-    let db = open(&p, false)?;
-    db.execute_batch("begin").map_err(err)?;
+    let held = HELD.with(|h| { let mut h = h.borrow_mut(); if h.as_ref().is_some_and(|(q, _)| *q == p) { h.take() } else { None } });
+    let db = match held {
+        Some((_, db)) => db,
+        None => { let db = Rc::new(open(&p, false)?); db.execute_batch("begin").map_err(err)?; db }
+    };
     match run_steps(&db, &steps) {
         Ok(o) => {
             let committed = matches!(seq(&o)?.first(), Some(V::S(s)) if &**s == "committed");
@@ -281,9 +407,10 @@ fn run_steps(db: &Connection, steps: &[V]) -> R {
         let res = (|| -> Result<Option<V>, String> {
             if !guard.is_empty() && seq(&query(db, &guard, &[], true)?)?.is_empty() { answers.push(q(vec![])); return Ok(None); }
             match kind.as_str() {
-                "exec" => {
+                // a put stores its values as they are, # among them
+                "exec" | "put" => {
                     let was = changes(db)?;
-                    if !ps.is_empty() { step(db, &sql, &ps, true)?; } else { db.execute_batch(&sql).map_err(err)?; }
+                    if !ps.is_empty() { step(db, &sql, &ps, kind == "exec")?; } else { db.execute_batch(&sql).map_err(err)?; }
                     answers.push(V::N(changes(db)? - was));
                 }
                 "rows" => answers.push(query(db, &sql, &ps, true)?),
@@ -356,6 +483,10 @@ pub fn register_all(lambda_path: &str) -> Result<(), String> {
     reg("text:base64", |x| Ok(a(&b64e(text(x)?.as_bytes()))))?;
     reg("crypt:encrypt", encrypt)?;
     reg("crypt:decrypt", decrypt)?;
+    let r5 = root.clone();
+    reg("env:seal", move |x| env_seal(x, master_key(&r5)))?;
+    let r6 = root.clone();
+    reg("fetch", move |x| fetch(x, master_key(&r6)))?;
     reg("crypt:genkey", genkey)?;
     let r3 = root.clone();
     reg("crypt:keyed", move |_| Ok(a(if master_key(&r3).is_some() { "T" } else { "F" })))?;

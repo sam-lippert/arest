@@ -2,7 +2,7 @@
   "$schema": "https://raw.githubusercontent.com/modelcontextprotocol/sdk/main/schemas/mcp.json",
   "mcpServers": {
     "arest": {
-      "description": "AREST, served by the Java host: Router routes every app the registry names over one connection, each app its own Serve process over its store, and apps_check compiles on Java. Every tool and every sentence is lambda's (mcp:tools_json, router:*). The JS host stays the clean room the laws are checked on.",
+      "description": "AREST, served by the Java host: the Router serves every app the registry names over one connection, each app its own Host process over its own store. Every tool, and every sentence it says, is the core's.",
       "command": "java",
       "args": [
         "-Xss512m",
@@ -12,8 +12,6 @@
         "Router"
       ],
       "env": {
-        "AREST_LAMBDA": "arest",
-        "AREST_KERNEL": "kernel",
         "AREST_APP_HEAP": "8g"
       }
     }

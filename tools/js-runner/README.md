@@ -34,6 +34,34 @@ lambda determines the constraints, both measurement passes and the
 resulting frames. See the [field example](../monoview/README.md) for
 the callback and the checks an agent can use without a display.
 
+## Serve one app
+
+`host.js` serves a store the core built (`java Compile`, see the
+[Java runner](../java-runner/README.md)), with the answers the Java `Host`
+gives. It needs Bun for its SQLite. From this directory:
+
+```sh
+bun host.js <store directory>                        # MCP on stdio
+bun host.js <store directory> --call <tool> <json>   # one call, answered on stdout
+bun host.js <store directory> --http 8787            # the generated HTTP and the browser's viewer, on loopback
+```
+
+- `host.js` loads `lambda/base` and the store's `app.lam` and applies their
+  definitions. It decides nothing about an answer.
+- `wire.js` reads JSON as the core's objects and writes them back. A number
+  keeps every digit it was sent with.
+- `http.js` is the generated HTTP surface and its event streams.
+- `storage.js` answers the `sqlite:*` registrations over a file, or over a
+  Durable Object's database for the [Worker](../workers-host/README.md).
+- `registrations.js` sends a call outside from another thread (`send.js`) and
+  waits for the reply. Where a host can't wait, `settled` applies the verb again
+  once the reply is in (`reply.js`).
+
+`AREST_LOGIN` names the caller. `AREST_BASE` names another `lambda/base`.
+[hosts.py](../lean-host/tests/hosts.py) holds this host, the
+[C# host](../cs-runner/README.md) and the [Rust hosts](../rust-host/README.md)
+to Java's answers and to the database it leaves.
+
 ## Registered hosts
 
 A peer of `tools/java-runner`, written from the same rows. A host brings Backus's primitives, the registrations

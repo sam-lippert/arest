@@ -1,4 +1,26 @@
-# cs-runner — the composed checker, C# station
+# cs-runner
+
+## Serve one app
+
+`host/` serves a store the core built (`java Compile`, see the
+[Java runner](../java-runner/README.md)) over MCP on stdio, with the answers
+the Java `Host` gives. From this directory:
+
+```sh
+dotnet build host -c Release -o host/bin/host
+dotnet host/bin/host/cs-host.dll <store directory>
+dotnet host/bin/host/cs-host.dll <store directory> --call <tool> <json>
+dotnet host/bin/host/cs-host.dll <store directory> --http <port>          # the generated HTTP on loopback
+```
+
+`Host.cs` loads `lambda/base` and the store's `app.lam` and applies their
+definitions. `Wire.cs` reads JSON as the core's objects and writes them back.
+`Http.cs` answers the generated HTTP, one request at a time and without event
+streams, which the Java and JavaScript hosts have.
+`AREST_LOGIN` names the caller and `AREST_BASE` another `lambda/base`.
+[hosts.py](../lean-host/tests/hosts.py) holds it to Java's answers.
+
+## The composed checker, C# station
 
 The laws are lambda DEFs (the `test:` family in `arest`), never host code.
 Two js runners died of accretion; this host is built to make accretion

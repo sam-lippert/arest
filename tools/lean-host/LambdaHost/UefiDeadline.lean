@@ -109,11 +109,11 @@ theorem dispatch_bound {defs : Defs} {reg : Reg} {p q : Board} {l : Limit} {r : 
   cases h₂
   exact bound
 
-/-- Work for one connection's header bytes, complete four-byte comparisons
+/-- Work for one connection's header and body bytes, complete four-byte comparisons
 and checked dispatch. Per-byte pricing covers appending and the length
 test. Socket polls, idle waits and transmitting the response are separate. -/
 def headerNs (s : UefiWire.State) (byteNs windowNs dispatchNs : Nat) :=
-  s.bytes.length * byteNs + s.windows * windowNs + s.dispatches * dispatchNs
+  (s.bytes.length + s.body) * byteNs + s.windows * windowNs + s.dispatches * dispatchNs
 
 /-- Budget a connection whose sole dispatched request, if any, is the
 checked case. Fragmentation and stalled output cannot multiply the charge
@@ -121,14 +121,15 @@ for that command. Relating the decoded fields to this request remains a
 caller obligation, as does bounding transport and the outer polling loop. -/
 theorem header_bound {defs : Defs} {reg : Reg} {p q : Board} {l : Limit} {r : Request} {t : Nat}
     {v w : V} {a b : Meter} (h : check defs reg p l r = some t) (hq : Covers p q)
-    (e : Dispatch defs reg q l r v w a b) (events : List UefiWire.Event) (byteNs windowNs : Nat) :
-    headerNs (UefiWire.run events) byteNs windowNs (elapsed q a b) ≤
-      UefiWire.headerCap * byteNs + (UefiWire.headerCap - 3) * windowNs + t := by
-  obtain ⟨hb,hw,hd,_⟩ := UefiWire.connection_bound events
+    (e : Dispatch defs reg q l r v w a b) (length : List UInt8 → Option Nat) (events : List UefiWire.Event)
+    (byteNs windowNs : Nat) :
+    headerNs (UefiWire.run length events) byteNs windowNs (elapsed q a b) ≤
+      (UefiWire.headerCap + UefiWire.bodyCap) * byteNs + (UefiWire.headerCap - 3) * windowNs + t := by
+  obtain ⟨hb,hw,hbody,_,_,hd,_⟩ := UefiWire.connection_bound length events
   unfold headerNs
   rw [hw]
   apply Nat.add_le_add
-  · exact Nat.add_le_add (Nat.mul_le_mul_right _ hb)
+  · exact Nat.add_le_add (Nat.mul_le_mul_right _ (Nat.add_le_add hb hbody))
       (Nat.mul_le_mul_right _ (Nat.sub_le_sub_right hb _))
   · simpa only [Nat.one_mul] using Nat.mul_le_mul hd (dispatch_bound h hq e)
 

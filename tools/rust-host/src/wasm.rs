@@ -138,6 +138,23 @@ pub unsafe extern "C" fn arest_bridge(np: *mut u8, nn: usize) -> *const u8 {
     answer(r.map(|_| String::new()))
 }
 
+/// Apply a named definition to a value written in the vocabulary: V and the answer written the same way, or E.
+#[no_mangle]
+pub unsafe extern "C" fn arest_ev(np: *mut u8, nn: usize, vp: *mut u8, vn: usize) -> *const u8 {
+    let name = take(np, nn);
+    let val = take(vp, vn);
+    match read_value(&val).and_then(|v| ev(&a(&name), &v)) {
+        Ok(v) => { let mut o = String::new(); write_value(&v, &mut o); give(b'V', &o) }
+        Err(e) => give(b'E', &e),
+    }
+}
+
+/// Whether a definition of that name was loaded.
+#[no_mangle]
+pub unsafe extern "C" fn arest_has(np: *mut u8, nn: usize) -> *const u8 {
+    give(b'T', if crate::defined(&take(np, nn)) { "T" } else { "F" })
+}
+
 /// The six-line contract: lambda's main over the cells and an argv of texts separated by US (0x1F).
 #[no_mangle]
 pub unsafe extern "C" fn arest_ask(p: *mut u8, n: usize) -> *const u8 {

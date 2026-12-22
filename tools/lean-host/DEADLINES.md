@@ -255,17 +255,19 @@ layout succeeds and that the supplied prices cover its actual work.
 
 The dispatch shape follows [the Rust host](../rust-host/src/lib.rs). The
 [wire model](LambdaHost/UefiWire.lean) follows the [UEFI driver](../../engine/os/src/main.rs)
-and its [header reader](../../engine/os/src/headers.rs). Each connection accepts at most
-16,384 header bytes, including the request line and final CRLF pair. Each appended byte
-after the first three adds one four-byte comparison. A terminator ending exactly at the
-limit is accepted. Reaching the limit without one selects HTTP 431 and skips dispatch.
+and the [request reader](../rust-host/src/request.rs) it shares with the Rust host. Each
+connection accepts at most 16,384 header bytes, including the request line and final CRLF
+pair. Each appended byte after the first three adds one four-byte comparison. A terminator
+ending exactly at the limit is accepted. Reaching the limit without one selects HTTP 431
+and skips dispatch. A body has the length its header says, at most 1,048,576 bytes. A longer
+one selects HTTP 413, a chunked one 411, and a length that is not one number 400.
 The driver waits for a writable socket, claims the request once and resumes short writes
 from the response offset. A second connection starts a fresh trace.
 
 `UefiWire.connection_bound` limits dispatch to one per connection over any finite
 sequence of fragments and stalls. For a matching checked command costing at most
 `t`, `Deadline.Uefi.header_bound` bounds accumulation, comparisons and dispatch by
-`16,384 × byteNs + 16,381 × windowNs + t`. The caller must relate the decoded
+`(16,384 + 1,048,576) × byteNs + 16,381 × windowNs + t`. The caller must relate the decoded
 request to the checked case and supply inclusive costs for these operations.
 Socket polling, connection setup, response framing and delivery need separate
 bounds. The transmit recycle loop can make exactly 100,001 calls per successful

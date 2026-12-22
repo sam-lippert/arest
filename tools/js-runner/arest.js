@@ -166,6 +166,10 @@ function traced(e, name) {
   return e;
 }
 
+// a DEF whose body is read when it is first applied, for a host that keeps a program where it cannot hold it whole
+class Later { constructor(read) { this.read = read; } }
+const later = (name, text) => { DEFS.set(name, new Later(() => readValue(text()))); };
+
 function Ev(f, x) {
   if (typeof f === "bigint") {
     if (!Array.isArray(x)) throw new Error("selector " + f + " on atom: " + show(x));
@@ -174,7 +178,8 @@ function Ev(f, x) {
     return x[n - 1];
   }
   if (typeof f === "string") {
-    const body = DEFS.get(f);
+    let body = DEFS.get(f);
+    if (body instanceof Later) { body = body.read(); DEFS.set(f, body); }
     if (body !== undefined) { try { return Ev(body, x); } catch (e) { throw traced(e, f); } }
     const prim = PRIMS.get(f);
     if (prim !== undefined) return prim(x);
@@ -240,21 +245,14 @@ function vocabulary(def, what, part) {
   return { v, done: () => { if (arity.length) throw new Error("lambda reader: " + what + ": " + arity.length + " K constructors not of one element:\n  " + arity.join("\n  ")); } };
 }
 
-// A HOST THAT MAKES NO CODE FROM TEXT (a Worker refuses it) is handed each file's statements compiled ahead, as the
-// function of the vocabulary new Function would make of them (tools/workers-host/bundle.js), under the name the file is
-// read by; a file with none is compiled here.
-const COMPILED = new Map();
-
 function each(text, what, def, part) {
   const { v, done } = vocabulary(def, what, part);
   // TWO FORMS: one parenthesized literal of elements (called as LAMBDA(...)), or one statement each, DEF("name",
   // body); and DOC("text"); which are JS as written. A file is the second where it does not open with a paren.
   const t = text.trim();
-  let fn = COMPILED.get(what);
-  if (fn === undefined) {
-    try { fn = new Function(...NAMES, t.startsWith("(") ? "return LAMBDA" + t + ";" : t); }
-    catch (e) { throw new Error("lambda reader: " + what + " is not the DEF grammar: " + e.message); }
-  }
+  let fn;
+  try { fn = new Function(...NAMES, t.startsWith("(") ? "return LAMBDA" + t + ";" : t); }
+  catch (e) { throw new Error("lambda reader: " + what + " is not the DEF grammar: " + e.message); }
   fn(...NAMES.map((n) => v[n]));
   done();
 }
@@ -284,6 +282,96 @@ function load(path, read = readFile, partPath = partOf) {
     each(t, pp, define, null);
   });
   LOADED.set(path, whole);
+}
+
+// THE CORE'S DEFS, READ AND NOT RUN. The census writes an app's DEFs in the statement form, each constructor over
+// literals alone, and a large app has hundreds of megabytes of them, which a JS engine is not given to compile. The
+// same statements are read here in one pass, a text that stands in many places held once.
+const ESCAPED = { n: "\n", r: "\r", t: "\t", b: "\b", f: "\f", 0: "\0" };
+const unescaped = (s) => s.replace(/\\(?:x([0-9a-fA-F]{2})|u([0-9a-fA-F]{4})|([^]))/g, (_, x, u, c) =>
+  (x || u ? String.fromCharCode(parseInt(x || u, 16)) : c in ESCAPED ? ESCAPED[c] : c));
+function reader(t, path) {
+  const texts = new Map();
+  let i = 0;
+  const bad = (what) => { throw new Error("lambda reader: " + path + " at " + i + ": " + what + " expected: " + t.slice(i, i + 40)); };
+  const space = () => {
+    for (;;) {
+      const c = t.charCodeAt(i);
+      if (c === 32 || c === 10 || c === 13 || c === 9) i++;
+      else if (c === 47 && t.charCodeAt(i + 1) === 47) { i = t.indexOf("\n", i); if (i < 0) i = t.length; }
+      else return;
+    }
+  };
+  const take = (c) => { space(); if (t[i] !== c) bad(c); i++; };
+  const text = () => {
+    space();
+    if (t[i] !== '"') bad("a text");
+    const from = i++;
+    let plain = true;
+    for (;; i++) {
+      const c = t.charCodeAt(i);
+      if (c === 92) { plain = false; i++; }
+      else if (c === 34) break;
+      else if (c !== c) bad("the end of a text");
+    }
+    i++;
+    const raw = plain ? t.slice(from + 1, i - 1) : unescaped(t.slice(from + 1, i - 1));
+    const held = texts.get(raw);
+    if (held !== undefined) return held;
+    // a slice keeps the whole file's text alive
+    const own = Buffer.from(raw, "utf16le").toString("utf16le");
+    texts.set(own, own);
+    return own;
+  };
+  const word = () => {
+    space();
+    const from = i;
+    for (let c = t.charCodeAt(i); (c >= 65 && c <= 90) || (c >= 48 && c <= 57); c = t.charCodeAt(++i));
+    return t.slice(from, i);
+  };
+  const object = () => {
+    const w = word();
+    take("(");
+    let out;
+    if (w === "S" || w === "PHI") {
+      out = [];
+      space();
+      if (t[i] !== ")") for (;;) { out.push(object()); space(); if (t[i] !== ",") break; i++; }
+      if (w === "PHI" && out.length > 0) bad("PHI of nothing");
+    } else if (w === "A") out = text();
+    else if (w === "N") {
+      space();
+      const from = i;
+      if (t[i] === "-") i++;
+      while (t.charCodeAt(i) >= 48 && t.charCodeAt(i) <= 57) i++;
+      out = num(BigInt(t.slice(from, i)));
+    } else if (w === "K") out = ["CONST", object()];
+    else bad("A, N, K, S or PHI");
+    take(")");
+    return out;
+  };
+  return { word, take, text, object, bad, more: () => { space(); return i < t.length; } };
+}
+
+// one value written in the vocabulary
+const readValue = (t) => reader(t, "a value").object();
+
+function loadDefs(path, read = readFile) {
+  let t;
+  try { t = read(path); }
+  catch (e) { throw new Error("lambda reader: cannot read " + path + ": " + e.message); }
+  const { word, take, text, object, bad, more } = reader(t, path);
+  while (more()) {
+    const w = word();
+    take("(");
+    const name = text();
+    if (w === "DEF") {
+      take(",");
+      if (DEFS.has(name)) throw new Error("duplicate DEF: " + name);
+      DEFS.set(name, object());
+    } else if (w !== "DOC") bad("DEF or DOC");
+    take(")"); take(";");
+  }
 }
 
 // A carrier's text to the <CELL, name, body> list DEF would have made of it, registering nothing.
@@ -317,4 +405,4 @@ function loadBase(dir, lambda = path("AREST_LAMBDA", __dirname + "/../../arest")
   process.stderr.write("no base at " + dir + ": nothing composed under the readings\n");
 }
 
-module.exports = { DEFS, CELLS, PRIMS, LOADED, COMPILED, register, Ev, seq, at, show, deepEq, load, cells, path, loadBase, num };
+module.exports = { loadDefs, readValue, later, has: (name) => DEFS.has(name), DEFS, CELLS, PRIMS, LOADED, register, Ev, seq, at, show, deepEq, load, cells, path, loadBase, num };

@@ -1,0 +1,11 @@
+# The firmware has no C library, and Rust's target for it passes no float in a register. SQLite is compiled the same
+# way, by clang, against the few headers in libc/; src/sqlite.rs gives it the functions they declare and a file system.
+# clang is looked for on PATH, or where CC_x86_64_unknown_uefi names it.
+[env]
+CC_x86_64_unknown_uefi = "clang"
+CFLAGS_x86_64_unknown_uefi = "--target=x86_64-unknown-uefi -ffreestanding -fno-builtin -mno-mmx -mno-sse -msoft-float -mno-x87 -Xclang -target-feature -Xclang +soft-float -mno-red-zone"
+C_INCLUDE_PATH = { value = "libc", relative = true }
+LIBSQLITE3_FLAGS = "-DSQLITE_OS_OTHER=1 -DSQLITE_OMIT_LOCALTIME -DSQLITE_OMIT_WAL -DSQLITE_TEMP_STORE=3 -USQLITE_ENABLE_LOAD_EXTENSION -DSQLITE_OMIT_LOAD_EXTENSION -USQLITE_ENABLE_FTS3 -USQLITE_ENABLE_FTS3_PARENTHESIS -USQLITE_ENABLE_FTS5 -USQLITE_ENABLE_RTREE -UHAVE_LOCALTIME_R"
+
+[target.x86_64-unknown-uefi]
+rustflags = ["--cfg", "aes_force_soft", "--cfg", "polyval_force_soft"]

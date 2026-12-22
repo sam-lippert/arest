@@ -1,11 +1,11 @@
 import Std
 
-/-! Bounds for the wire loops in engine/os/src/main.rs.
+/-! Bounds for the wire loops in engine/os/src/wire.rs.
 
 The model takes the results of firmware and socket calls as inputs. A call
 count presumes each call returns. Times per call, socket progress, available
 memory and the connection between this model and the Rust binary are separate
-obligations. The poll counter named fake_ms in the driver is not a clock.
+obligations.
 -/
 
 namespace UefiWire
@@ -66,13 +66,16 @@ theorem recycle_time_le (sent : Bool) (status : Nat → Poll) (perCall : Nat) :
     recycleCalls sent status * perCall ≤ recycleCap * perCall :=
   Nat.mul_le_mul_right perCall (recycle_bound sent status)
 
-/-! One connection in engine/os/src/headers.rs. Each event supplies the
+/-! One connection in tools/rust-host/src/request.rs. Each event supplies the
 bytes drained by recv (possibly none) and the socket's writability. A new
 listener starts a fresh trace. Bytes are stored newest first here so that
 the current four-byte suffix is a prefix. The completed or oversized
-header is frozen even if the socket cannot accept a response. -/
+header is frozen even if the socket cannot accept a response. What a header
+says of its body's length is read by length, once, when it is complete:
+none refuses the request, and so does a body longer than bodyCap. -/
 
 def headerCap : Nat := 16384
+def bodyCap : Nat := 1048576
 
 structure Event where
   received : List UInt8
@@ -82,48 +85,67 @@ structure State where
   bytes : List UInt8 := []
   windows : Nat := 0
   complete : Bool := false
+  want : Option Nat := none
+  body : Nat := 0
   claimed : Bool := false
   dispatches : Nat := 0
 
-def receive (s : State) : List UInt8 → State
-  | [] => s
-  | b :: rest =>
-    if s.complete || s.bytes.length ≥ headerCap then s else
+section
+variable (length : List UInt8 → Option Nat)
+
+def receiveByte (s : State) (b : UInt8) : State :=
+  if s.complete then
+    if s.want.any (s.body < ·) then {s with body := s.body + 1} else s
+  else if s.bytes.length ≥ headerCap then s else
     let bytes := b :: s.bytes
-    receive {s with
+    let complete := bytes.take 4 == [10, 13, 10, 13]
+    {s with
       bytes := bytes
       windows := s.windows + (if bytes.length ≥ 4 then 1 else 0)
-      complete := bytes.take 4 == [10, 13, 10, 13]} rest
+      complete := complete
+      want := if complete then (length bytes).filter (· ≤ bodyCap) else none}
+
+/-- Whether there is something to answer: the whole request, or a refusal. -/
+def State.ready (s : State) : Bool :=
+  if s.complete then s.want.all (s.body == ·) else s.bytes.length ≥ headerCap
 
 def claim (s : State) (writable : Bool) : State :=
-  if !writable || s.claimed || (!s.complete && s.bytes.length < headerCap) then s
-  else {s with claimed := true, dispatches := s.dispatches + (if s.complete then 1 else 0)}
+  if !writable || s.claimed || !s.ready then s
+  else {s with claimed := true, dispatches := s.dispatches + (if s.complete && s.want.isSome then 1 else 0)}
 
-def tick (s : State) (e : Event) : State := claim (receive s e.received) e.canSend
-def run (events : List Event) : State := events.foldl tick {}
+def tick (s : State) (e : Event) : State := claim (e.received.foldl (receiveByte length) s) e.canSend
+def run (events : List Event) : State := events.foldl (tick length) {}
 
 /-- The number of full suffix comparisons is independent of fragmentation.
 An oversized header can claim a 431 response without entering dispatch. -/
 def Bounded (s : State) : Prop :=
-  s.bytes.length ≤ headerCap ∧ s.windows = s.bytes.length - 3 ∧
+  s.bytes.length ≤ headerCap ∧ s.windows = s.bytes.length - 3 ∧ s.body ≤ bodyCap ∧
+  (∀ n ∈ s.want, n ≤ bodyCap) ∧ (s.complete = false → s.body = 0) ∧
   s.dispatches ≤ 1 ∧ (s.dispatches ≠ 0 → s.claimed = true ∧ s.complete = true)
 
-private theorem receive_bound {s : State} (h : Bounded s) (bs : List UInt8) :
-    Bounded (receive s bs) := by
-  induction bs generalizing s with
-  | nil => exact h
-  | cons b bs ih =>
-    rw [receive]
+private theorem receive_bound {s : State} (h : Bounded s) (b : UInt8) :
+    Bounded (receiveByte length s b) := by
+  obtain ⟨hl, hw, hb, hn, h0, hd, hc⟩ := h
+  unfold receiveByte
+  split
+  · rename_i done
     split
-    · exact h
-    · apply ih
-      rename_i hb
-      simp at hb
-      obtain ⟨_, hw, hd, hc⟩ := h
-      have hz : s.dispatches = 0 := Classical.byContradiction fun hn =>
-        Bool.noConfusion (hb.1.symm.trans (hc hn).2)
-      simp only [Bounded, List.length_cons, hz]
-      split <;> omega
+    · rename_i more
+      obtain ⟨n, mem, lt⟩ : ∃ n, s.want = some n ∧ s.body < n := by simpa [Option.any_eq_true] using more
+      exact ⟨hl, hw, Nat.le_trans lt (hn n mem), hn, fun f => absurd (done.symm.trans f) (by simp), hd, hc⟩
+    · exact ⟨hl, hw, hb, hn, h0, hd, hc⟩
+  · rename_i open_
+    split
+    · exact ⟨hl, hw, hb, hn, h0, hd, hc⟩
+    · have hz : s.dispatches = 0 := Classical.byContradiction fun hn => open_ (hc hn).2
+      have hb0 := h0 (by simpa using open_)
+      refine ⟨by simp only [List.length_cons]; omega, ?_, hb, ?_, fun _ => hb0, hd, fun hn => absurd hz hn⟩
+      · simp only [List.length_cons]; split <;> omega
+      · intro n mem
+        simp only at mem
+        split at mem
+        · simpa using (Option.mem_filter_iff.mp mem).2
+        · simp at mem
 
 private theorem claim_bound {s : State} (h : Bounded s) (writable : Bool) :
     Bounded (claim s writable) := by
@@ -131,23 +153,37 @@ private theorem claim_bound {s : State} (h : Bounded s) (writable : Bool) :
   split
   · exact h
   · rename_i hb
-    simp at hb
-    obtain ⟨hl, hw, _, hc⟩ := h
-    have hz : s.dispatches = 0 := Classical.byContradiction fun hn =>
-      Bool.noConfusion (hb.1.2.symm.trans (hc hn).1)
-    cases s.complete <;> simp [Bounded, hl, hw, hz]
+    simp only [Bool.or_eq_true, Bool.not_eq_true', not_or] at hb
+    obtain ⟨hl, hw, hbody, hn, h0, _, hc⟩ := h
+    have hz : s.dispatches = 0 := Classical.byContradiction fun hn => hb.1.2 (hc hn).1
+    refine ⟨hl, hw, hbody, hn, h0, ?_, fun hd => ⟨rfl, ?_⟩⟩
+    · simp only [hz]; split <;> omega
+    · cases done : s.complete
+      · simp [hz, done] at hd
+      · rfl
 
 /-- Per connection, over any finite prefix of polls, including stalls,
 fragmented requests and trailing bytes after the first request. -/
-theorem connection_bound (events : List Event) : Bounded (run events) := by
-  suffices ∀ s, Bounded s → Bounded (events.foldl tick s) from
+theorem connection_bound (events : List Event) : Bounded (run length events) := by
+  have bytes : ∀ (bs : List UInt8) s, Bounded s → Bounded (bs.foldl (receiveByte length) s) := by
+    intro bs
+    induction bs with
+    | nil => exact fun _ h => h
+    | cons b bs ih => exact fun _ h => ih _ (receive_bound length h b)
+  suffices ∀ s, Bounded s → Bounded (events.foldl (tick length) s) from
     this {} (by simp [Bounded])
   induction events with
   | nil => exact fun _ h => h
-  | cons e events ih => exact fun _ h => ih _ (claim_bound (receive_bound h _) _)
+  | cons e events ih => exact fun _ h => ih _ (claim_bound (bytes _ _ h) _)
 
-#guard (run [⟨[13, 10], true⟩, ⟨[13, 10], false⟩, ⟨[], false⟩]).dispatches == 0
-#guard (run [⟨[13, 10, 13], false⟩, ⟨[10, 65], false⟩, ⟨[], true⟩, ⟨[], true⟩]).dispatches == 1
-#guard (run [⟨[13, 10, 13], false⟩, ⟨[10, 65], false⟩, ⟨[], true⟩, ⟨[], true⟩]).windows == 1
+end
+
+#guard (run (fun _ => some 0) [⟨[13, 10], true⟩, ⟨[13, 10], false⟩, ⟨[], false⟩]).dispatches == 0
+#guard (run (fun _ => some 0) [⟨[13, 10, 13], false⟩, ⟨[10, 65], false⟩, ⟨[], true⟩, ⟨[], true⟩]).dispatches == 1
+#guard (run (fun _ => some 0) [⟨[13, 10, 13], false⟩, ⟨[10, 65], false⟩, ⟨[], true⟩, ⟨[], true⟩]).windows == 1
+#guard (run (fun _ => some 2) [⟨[13, 10, 13, 10, 65], true⟩, ⟨[], true⟩]).dispatches == 0
+#guard (run (fun _ => some 2) [⟨[13, 10, 13, 10, 65], true⟩, ⟨[66, 67], true⟩, ⟨[68], true⟩]).dispatches == 1
+#guard (run (fun _ => none) [⟨[13, 10, 13, 10], true⟩]).claimed
+#guard (run (fun _ => some (bodyCap + 1)) [⟨[13, 10, 13, 10], true⟩]).dispatches == 0
 
 end UefiWire
