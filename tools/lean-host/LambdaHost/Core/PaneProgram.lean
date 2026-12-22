@@ -126,7 +126,7 @@ def stepF : Form :=
   -- ⟨old state, outcome⟩ → ⟨outcome, old tops, next tops⟩
   let before := Form.comp activeF (.sel 1)
   let after := Form.comp activeF (atF 2 (.sel 2))
-  let diff := fun x y => Form.comp Serve.diffF (.pair x y)
+  let diff := fun x y => Form.comp diffF (.pair x y)
   .comp (listF [atF 1 (.sel 1),atF 1 (atF 2 (.sel 1)),atF 2 (atF 2 (.sel 1)),
     diff (.sel 2) (.sel 3),diff (.sel 3) (.sel 2)])
     (.comp (listF [.sel 2,before,after]) (.pair state result))

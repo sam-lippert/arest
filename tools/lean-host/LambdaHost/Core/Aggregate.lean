@@ -510,4 +510,43 @@ theorem derive_arity (a : ARule) (P : List Fact) (hw : a.WF) :
     omega
   · cases hf
 
+/-! ### A fold over any order
+
+A count answers the number of its group's values, whatever their order (sym_count). A sum folds them by lambda's
+addition, which keeps fourteen significant digits of each partial sum (lambda's dec:add), so where a partial sum has
+more, the order a group's values come in can change its answer; no theorem of the core says what value:add answers
+(Core.Tables), so that a sum answers the same over any order is the mu's word, as ARule.Sym states it. Where a fold
+answers the same over any order of its values, the aggregate derives the same facts, as a set, over populations its join
+finds the same rows in (derive_sym): what it derives is a function of the facts as a set, as Definition 3 reads a
+population. -/
+
+/-- A fold that answers the same over any order of a group's values. -/
+def ARule.Sym (a : ARule) : Prop :=
+  ∀ xs ys : List String, xs.Perm ys → evF a.fold (.q (xs.map .a)) = evF a.fold (.q (ys.map .a))
+
+/-- A count answers the same over any order of its group's values: their number. -/
+theorem sym_count {a : ARule} (h : a.op = .count) : a.Sym := by
+  intro xs ys hp
+  simp only [ARule.fold, h, AggOp.fold, countF, evF, prim_length, List.length_map, hp.length_eq]
+
+/-- Where its fold answers the same over any order, an aggregate derives the same facts, as a set, over populations its
+join finds the same rows in. -/
+theorem derive_sym {a : ARule} (hs : a.Sym) {P Q : List Fact}
+    (h : ∀ f, f ∈ Join.derive P a.jr ↔ f ∈ Join.derive Q a.jr) : ∀ f, f ∈ a.derive P ↔ f ∈ a.derive Q := by
+  have hr : (a.rows P).Perm (a.rows Q) := by
+    refine (List.perm_ext_iff_of_nodup (nodup_ddS _) (nodup_ddS _)).mpr fun r => ?_
+    simp only [mem_ddS, List.mem_map]
+    exact ⟨fun ⟨f, hf, he⟩ => ⟨f, (h f).mp hf, he⟩, fun ⟨f, hf, he⟩ => ⟨f, (h f).mpr hf, he⟩⟩
+  have hk : ∀ k, k ∈ a.keys P ↔ k ∈ a.keys Q := fun k => by
+    simp only [ARule.keys, mem_ddS, List.mem_map]
+    exact ⟨fun ⟨r, hr', he⟩ => ⟨r, hr.mem_iff.mp hr', he⟩, fun ⟨r, hr', he⟩ => ⟨r, hr.mem_iff.mpr hr', he⟩⟩
+  have hf : ∀ k, a.fact? P k = a.fact? Q k := fun k => by
+    have hv : (a.vals P k).Perm (a.vals Q k) := by
+      unfold ARule.vals
+      exact (hr.filter _).filterMap _
+    unfold ARule.fact?
+    rw [hs _ _ hv]
+  intro f
+  simp only [ARule.derive, List.mem_filterMap, hf, hk]
+
 end Core.Agg

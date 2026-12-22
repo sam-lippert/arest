@@ -41,16 +41,20 @@ after a write that only adds facts (insert_groundMin), and LambdaHost.DeltaCost'
 with a premise among the facts the round before made new, counts none for a fact of a fact type no rule reads
 (deg_groundMin_unread).
 
-With denied legs, a stratum's rules over candidates U are ground rules with denied premises (groundRules): for each
-sublist T of U and each candidate a rule derives from T, the rule that derives it from T wherever the stratum's input
-holds no candidate of a denied fact type that T lacks. Over its input L, the clauses of the ground rules L enables
-(Incremental.reduct) have the stratum's closure as their least model above L (groundRules_isModel). So over candidates
-holding the facts and, for each stratum, its candidates over every set of them (CandClosed), the strata closed in order
-are Incremental's stratified install of their ground rules (install_stratSpec); no stratum's ground rule denies a fact
-it or a later stratum derives (negBelow_ground), so each reads its denied facts as the final store holds them
-(readsFinal_ground); and a change of facts and of rules, installed stratum by stratum by DRed from the install before
-it, gives exactly the strata after it (incInstall_ground). An insertion below a denial can retract a fact above it
-(insert_retracts_above).
+With denied legs and aggregates, a stratum over candidates U is a list of ground rules with denied premises
+(groundStratum): for each sublist T of U and each candidate a rule derives from T, the rule that derives it from T
+wherever the stratum's input holds no candidate of a denied fact type that T lacks (groundRules); and for each sublist T
+of the candidates of the fact types its aggregates read, and each candidate an aggregate derives from T, the rule that
+derives it from T wherever the input holds no such candidate that T lacks (groundAggs), so an aggregate folds its whole
+group. Over its input L, the clauses of the ground rules L enables (Incremental.reduct) have as their least model above
+L the stratum's closure over L with its aggregates' facts (groundStratum_isModel), wherever each aggregate's fold
+answers the same over any order of its group's values (Agg.ARule.Sym). So over candidates holding the facts and, along
+the closing, each stratum's candidates (CandOK, candsA), the schema's model is Incremental's stratified install of its
+strata's ground rules (install_model); no ground rule of a stratum denies a fact the stratum or a later one derives
+(negBelow_ground), so each reads its denied facts, and the facts its aggregates fold, as the final store holds them
+(readsFinal_ground); and a change of facts and of the schema, installed stratum by stratum by DRed from the install
+before it, gives exactly the changed schema's model (incInstall_model). An insertion below a denial can retract a fact
+above it (insert_retracts_above).
 -/
 
 namespace Core.Ground
@@ -545,7 +549,7 @@ theorem explainsR_ground {S : CSchema} {C : List Join.JRule} (hp : ∀ r ∈ S.r
   obtain ⟨h1, h2⟩ := Explain.explainsR_sound h
   exact ⟨Sub.trans h1 hm.1, (validSpec_same S fun x => ⟨fun h => hm.2 x h, fun h => hm.1 x h⟩) ▸ h2⟩
 
-/-! ## Strata with denied legs: the strata closed in order are Incremental's stratified install -/
+/-! ## A stratum with denied legs as ground rules its input enables -/
 
 /-- The candidates of a fact type the rules deny. -/
 def deniedCands (U : List Fact) (R : List Join.JRule) : List Fact := U.filter fun f => deniedFT R f.1
@@ -556,10 +560,6 @@ denied fact type that T lacks. -/
 def groundRules (U : List Fact) (R : List Join.JRule) : List (Incremental.Rule Fact) :=
   (subs U).flatMap fun T => ((R.flatMap (Join.derive T)).filter fun x => decide (x ∈ U)).map fun x =>
     { head := x, pos := T, neg := (deniedCands U R).filter fun y => decide (y ∉ T) }
-
-/-- The rules' strata as ground rules over U, stratum by stratum: the program Incremental installs. -/
-def groundStrata (U : List Fact) (R : List Join.JRule) : List (List (Incremental.Rule Fact)) :=
-  (strata R).map (groundRules U)
 
 /-- A ground rule derives, from a sublist of the candidates, a candidate a rule derives from it, and denies the
 candidates of denied fact types the sublist lacks. -/
@@ -656,77 +656,6 @@ theorem install_same {U : List Fact} (prog : List (List (Incremental.Rule Fact))
   rw [Incremental.stratified_eq_lastOr, Incremental.stratified_eq_lastOr]
   exact Incremental.lastOr_same (Incremental.installStages_same prog hL h) h
 
-/-- Candidates that hold, for each stratum, its candidates over every set of them. -/
-def CandClosed (U : List Fact) (Rs : List (List Join.JRule)) : Prop :=
-  ∀ Rk ∈ Rs, ∀ Q, Sub Q U → Sub (cand Rk Q) U
-
-/-- A schema's candidates over facts are so closed for its strata. -/
-theorem candClosed_self (R : List Join.JRule) (P : List Fact) : CandClosed (cand R P) (strata R) :=
-  fun Rk hk _ hQ => cand_closed (fun _ hr => mem_strata.mpr ⟨Rk, hk, hr⟩) hQ
-
-/-- The candidates of two programs' rules over facts are so closed for each program's strata. -/
-theorem candClosed_cand (R R' : List Join.JRule) (P : List Fact) :
-    CandClosed (cand (R ++ R') P) (strata R) ∧ CandClosed (cand (R ++ R') P) (strata R') :=
-  ⟨fun Rk hk _ hQ => cand_closed (fun _ hr => List.mem_append_left _ (mem_strata.mpr ⟨Rk, hk, hr⟩)) hQ,
-    fun Rk hk _ hQ => cand_closed (fun _ hr => List.mem_append_right _ (mem_strata.mpr ⟨Rk, hk, hr⟩)) hQ⟩
-
-/-- Strata closed in order, where no rule of a stratum derives a fact type one of its rules denies, are Incremental's
-stratified install of their ground rules, over candidates holding the facts and so closed. -/
-theorem install_ground : ∀ (Rs : List (List Join.JRule)) {U P : List Fact}, (∀ Rk ∈ Rs, Join.DeniedFixed Rk) →
-    CandClosed U Rs → Sub P U → Incremental.Same (Incremental.install U (Rs.map (groundRules U)) P) (closeStrata Rs P)
-  | [], _, _, _, _, _ => Incremental.Same.refl _
-  | Rk :: rest, U, P, hf, hU, hP => by
-    have hk : Rk ∈ Rk :: rest := List.mem_cons.mpr (Or.inl rfl)
-    have hc : Sub (cand Rk P) U := hU Rk hk P hP
-    have hs := (Incremental.model_isModel (Incremental.reduct P (groundRules U Rk)) hP).same
-      (groundRules_isModel (hf Rk hk) hc)
-    rw [List.map_cons, install_cons]
-    exact (install_same (rest.map (groundRules U)) (Incremental.model_sub_U _ hP) hs).trans
-      (install_ground rest (fun R h => hf R (List.mem_cons_of_mem _ h)) (fun R h => hU R (List.mem_cons_of_mem _ h))
-        (Sub.trans (closeSpec_cand Rk P) hc))
-
-/-- So the rules' stratified model over P is Incremental's install of their strata's ground rules over P. -/
-theorem install_stratSpec {R : List Join.JRule} (hok : StrataOK (strata R)) {U P : List Fact}
-    (hU : CandClosed U (strata R)) (hP : Sub P U) :
-    Incremental.Same (Incremental.install U (groundStrata U R) P) (stratSpec R P) :=
-  install_ground (strata R) (fun Rk hk => strataOK_fixed hok Rk hk) hU hP
-
-/-- No stratum's ground rule denies a fact it or a later stratum derives. -/
-theorem negBelow_ground : ∀ (Rs : List (List Join.JRule)) (U : List Fact), StrataOK Rs →
-    Incremental.NegBelow (Rs.map (groundRules U))
-  | [], _, _ => trivial
-  | Rk :: rest, U, ⟨hup, hf, hrest⟩ => by
-    refine ⟨fun g hg y hy rs' hrs' hyh => ?_, negBelow_ground rest U hrest⟩
-    obtain ⟨_, _, _, hneg⟩ := of_mem_groundRules hg
-    rw [hneg] at hy
-    have hyd := (List.mem_filter.mp (List.mem_filter.mp hy).1).2
-    simp only [deniedFT, List.any_eq_true, Bool.and_eq_true, beq_iff_eq] at hyd
-    obtain ⟨r, hr, l, hl, hn, he⟩ := hyd
-    obtain ⟨g', hg', rfl⟩ := List.mem_map.mp hyh
-    have hRj : ∃ Rj ∈ Rk :: rest, rs' = groundRules U Rj := by
-      rcases List.mem_cons.mp hrs' with h | h
-      · exact ⟨Rk, List.mem_cons.mpr (Or.inl rfl), h⟩
-      · obtain ⟨Rj, hRj, rfl⟩ := List.mem_map.mp h
-        exact ⟨Rj, List.mem_cons_of_mem _ hRj, rfl⟩
-    obtain ⟨Rj, hRj, rfl⟩ := hRj
-    obtain ⟨_, _, ⟨r', hr', hd'⟩, _⟩ := of_mem_groundRules hg'
-    have hh : r'.head = l.ft := (derive_shape hd').1.symm.trans he.symm
-    rcases List.mem_cons.mp hRj with rfl | hRj
-    · exact hf r hr l hl hn r' hr' hh
-    · exact hup r hr l hl Rj hRj r' hr' hh
-
-/-- So each stratum reads its denied facts from its input as the final store holds them. -/
-theorem readsFinal_ground {R : List Join.JRule} (hok : StrataOK (strata R)) {U P : List Fact} (hP : Sub P U) :
-    Incremental.ReadsFinal U (groundStrata U R) P :=
-  Incremental.negBelow_reads_final _ (negBelow_ground (strata R) U hok) hP
-
-/-- A change of facts and of rules, to rules whose strata are in order, installed stratum by stratum by DRed from the
-install before it, gives exactly the strata after it closed in order. -/
-theorem incInstall_ground {R R' : List Join.JRule} (hok' : StrataOK (strata R')) {U P P' : List Fact}
-    (hP : Sub P U) (hP' : Sub P' U) (hU' : CandClosed U (strata R')) :
-    Incremental.Same (Incremental.incInstall U (groundStrata U R) (groundStrata U R') P P') (stratSpec R' P') :=
-  (Incremental.incInstall_correct _ _ hP hP').trans (install_stratSpec hok' hU' hP')
-
 /-- Rules that deny nothing deny no candidate. -/
 theorem deniedCands_positive {R : List Join.JRule} (hp : ∀ r ∈ R, Join.Positive r) (U : List Fact) :
     deniedCands U R = [] := by
@@ -737,17 +666,6 @@ theorem deniedCands_positive {R : List Join.JRule} (hp : ∀ r ∈ R, Join.Posit
   obtain ⟨r, hr, l, hl, hn, _⟩ := h
   rw [hp r hr l hl] at hn
   cases hn
-
-/-- Over rules that deny nothing, more facts derive no fewer: an insertion only adds. -/
-theorem stratSpec_mono {R : List Join.JRule} (hok : StrataOK (strata R)) (hp : ∀ r ∈ R, Join.Positive r)
-    {P P' : List Fact} (h : Sub P P') : Sub (stratSpec R P) (stratSpec R P') := by
-  have hU := candClosed_self R P'
-  have hP' := sub_cand R P'
-  refine Sub.trans (install_stratSpec hok hU (Sub.trans h hP')).2 (Sub.trans ?_ (install_stratSpec hok hU hP').1)
-  refine Incremental.install_insert_adds _ (fun rs hrs g hg => ?_) hP' h
-  obtain ⟨Rk, hk, rfl⟩ := List.mem_map.mp hrs
-  rw [(of_mem_groundRules hg).2.2.2, deniedCands_positive (fun r hr => hp r (mem_strata.mpr ⟨Rk, hk, hr⟩)) _,
-    List.filter_nil]
 
 /-- A rule with a denied leg: a person is unmatched where it is not true that the person is matched. -/
 def unmatchedRules : List Join.JRule :=
@@ -761,5 +679,255 @@ theorem insert_retracts_above : StrataOK (strata unmatchedRules) ∧
   refine ⟨strata_ok ((stratB_iff _).mp (by decide)), fun h => ?_⟩
   have h1 := h [("Person", ["a"])] [("Person is matched", ["a"])] ("Person is unmatched", ["a"]) (by decide)
   exact absurd h1 (by decide)
+
+/-! ## Strata with aggregates: an aggregate's facts as ground rules its stratum's input enables -/
+
+/-- Whether an aggregate of a stratum reads facts of a fact type. -/
+def readFT (A : List Agg.ARule) (t : String) : Bool := A.any fun a => a.jr.legs.any fun l => l.ft == t
+
+/-- The candidates of a fact type a stratum's aggregates read. -/
+def readCands (U : List Fact) (A : List Agg.ARule) : List Fact := U.filter fun f => readFT A f.1
+
+/-- A stratum's aggregates over the candidates U as ground rules with denied premises: for each sublist T of the
+candidates of the fact types they read, and each candidate an aggregate derives from T, the rule that derives it from T
+wherever the stratum's input holds no such candidate that T lacks. -/
+def groundAggs (U : List Fact) (A : List Agg.ARule) : List (Incremental.Rule Fact) :=
+  (subs (readCands U A)).flatMap fun T => ((A.flatMap (·.derive T)).filter fun x => decide (x ∈ U)).map fun x =>
+    { head := x, pos := T, neg := (readCands U A).filter fun y => decide (y ∉ T) }
+
+/-- A stratum's rules and aggregates as ground rules over U. -/
+def groundStratum (U : List Fact) (p : List Join.JRule × List Agg.ARule) : List (Incremental.Rule Fact) :=
+  groundRules U p.1 ++ groundAggs U p.2
+
+theorem readFT_of {A : List Agg.ARule} {a : Agg.ARule} (ha : a ∈ A) {l : Join.Leg} (hl : l ∈ a.jr.legs) :
+    readFT A l.ft = true := by
+  simp only [readFT, List.any_eq_true, beq_iff_eq]
+  exact ⟨a, ha, l, hl, rfl⟩
+
+theorem mem_aggStep {A : List Agg.ARule} {P : List Fact} {x : Fact} :
+    x ∈ aggStep A P ↔ x ∈ P ∨ ∃ a ∈ A, x ∈ a.derive P := by
+  simp only [aggStep, List.mem_append, List.mem_flatMap]
+
+/-- An aggregate's ground rule derives, from a sublist of the candidates of the fact types the aggregates read, a
+candidate an aggregate derives from it, and denies those candidates the sublist lacks. -/
+theorem mem_groundAggs {U : List Fact} {A : List Agg.ARule} {g : Incremental.Rule Fact} :
+    g ∈ groundAggs U A ↔ g.pos ∈ subs (readCands U A) ∧ g.head ∈ U ∧ (∃ a ∈ A, g.head ∈ a.derive g.pos) ∧
+      g.neg = (readCands U A).filter fun y => decide (y ∉ g.pos) := by
+  simp only [groundAggs, List.mem_flatMap, List.mem_map, List.mem_filter, decide_eq_true_eq]
+  constructor
+  · rintro ⟨T, hT, x, ⟨⟨a, ha, hd⟩, hU⟩, rfl⟩
+    exact ⟨hT, hU, ⟨a, ha, hd⟩, rfl⟩
+  · rintro ⟨hT, hU, ⟨a, ha, hd⟩, hn⟩
+    refine ⟨g.pos, hT, g.head, ⟨⟨a, ha, hd⟩, hU⟩, ?_⟩
+    rw [← hn]
+
+/-- The clauses a stratum's input enables are those of its rules' ground rules and of its aggregates'. -/
+theorem mem_reduct_groundStratum {U L : List Fact} {p : List Join.JRule × List Agg.ARule}
+    {c : Incremental.Clause Fact} :
+    c ∈ Incremental.reduct L (groundStratum U p) ↔
+      c ∈ Incremental.reduct L (groundRules U p.1) ∨ c ∈ Incremental.reduct L (groundAggs U p.2) := by
+  simp only [groundStratum, Incremental.reduct, List.filter_append, List.map_append, List.mem_append]
+
+/-- Over facts the same as L's of each fact type the aggregates read, each aggregate whose fold answers the same over
+any order derives what it derives over L. -/
+theorem aggDerive_same {A : List Agg.ARule} {a : Agg.ARule} (ha : a ∈ A) (hs : a.Sym) {T L : List Fact}
+    (h : ∀ f : Fact, readFT A f.1 = true → (f ∈ T ↔ f ∈ L)) (f : Fact) : f ∈ a.derive T ↔ f ∈ a.derive L := by
+  have h2 := Join.derive_on (r := a.jr) fun l hl v => h (l.ft, v) (readFT_of ha hl)
+  exact Agg.derive_sym hs (fun f => ⟨fun hf => h2.1 f hf, fun hf => h2.2 f hf⟩) f
+
+/-- Where no rule or aggregate of a stratum derives a fact type one of its aggregates reads, the facts of such a fact
+type in the stratum's closure over L with its aggregates' facts are L's. -/
+theorem read_of_closed {Rk : List Join.JRule} {Ak : List Agg.ARule}
+    (hra : ∀ a ∈ Ak, ∀ l ∈ a.jr.legs, (∀ r ∈ Rk, r.head ≠ l.ft) ∧ ∀ a' ∈ Ak, a'.head ≠ l.ft) {L : List Fact}
+    {f : Fact} (hf : f ∈ closeSpec Rk (aggStep Ak L)) (ht : readFT Ak f.1 = true) : f ∈ L := by
+  simp only [readFT, List.any_eq_true, beq_iff_eq] at ht
+  obtain ⟨a, ha, l, hl, he⟩ := ht
+  obtain ⟨B, hc, hB⟩ := closeSpec_appends Rk (aggStep Ak L)
+  rw [hc] at hf
+  rcases List.mem_append.mp hf with hf | hf
+  · rcases mem_aggStep.mp hf with hf | ⟨a', ha', hd⟩
+    · exact hf
+    · exact absurd ((Agg.derive_head hd).symm.trans he.symm) ((hra a ha l hl).2 a' ha')
+  · obtain ⟨_, r, hr, he'⟩ := hB f hf
+    exact absurd (he'.symm.trans he.symm) ((hra a ha l hl).1 r hr)
+
+/-- Over its input L, the clauses of a stratum's ground rules and its aggregates' that L enables have as their least
+model above L the stratum's closure over L with its aggregates' facts, over candidates holding the stratum's candidates
+over those, wherever the stratum is in order (StrataAOK) and each aggregate's fold answers the same over any order. -/
+theorem groundStratum_isModel {Rk : List Join.JRule} {Ak : List Agg.ARule}
+    (hra : ∀ a ∈ Ak, ∀ l ∈ a.jr.legs, (∀ r ∈ Rk, r.head ≠ l.ft) ∧ ∀ a' ∈ Ak, a'.head ≠ l.ft)
+    (hn : ∀ r ∈ Rk, ∀ l ∈ r.legs, l.neg = true → (∀ r' ∈ Rk, r'.head ≠ l.ft) ∧ ∀ a ∈ Ak, a.head ≠ l.ft)
+    (hs : ∀ a ∈ Ak, a.Sym) {U L : List Fact} (hU : Sub (cand Rk (aggStep Ak L)) U) :
+    Incremental.IsModel U (Incremental.reduct L (groundStratum U (Rk, Ak))) L (closeSpec Rk (aggStep Ak L)) := by
+  have hA : Sub (aggStep Ak L) U := Sub.trans (sub_cand Rk _) hU
+  have hL : Sub L U := fun x hx => hA x (mem_aggStep.mpr (Or.inl hx))
+  -- no rule of the stratum denies an aggregate's fact, so L enables the rules L with those facts enables
+  have hred : Incremental.reduct L (groundRules U Rk) = Incremental.reduct (aggStep Ak L) (groundRules U Rk) := by
+    refine Incremental.reduct_congr fun g hg y hy => ⟨fun h => mem_aggStep.mpr (Or.inl h), fun h => ?_⟩
+    rcases mem_aggStep.mp h with h | ⟨a, ha, hd⟩
+    · exact h
+    · rw [(of_mem_groundRules hg).2.2.2] at hy
+      have hyd := (List.mem_filter.mp (List.mem_filter.mp hy).1).2
+      simp only [deniedFT, List.any_eq_true, Bool.and_eq_true, beq_iff_eq] at hyd
+      obtain ⟨r, hr, l, hl, hl', he⟩ := hyd
+      exact absurd ((Agg.derive_head hd).symm.trans he.symm) ((hn r hr l hl hl').2 a ha)
+  have hM := groundRules_isModel (fun r hr l hl hl' => (hn r hr l hl hl').1) hU
+  rw [← hred] at hM
+  refine ⟨fun x hx => hM.base x (mem_aggStep.mpr (Or.inl hx)), fun c hc hcU hb => ?_, fun Q hLQ hQ => ?_⟩
+  · rcases mem_reduct_groundStratum.mp hc with hc | hc
+    · exact hM.closed c hc hcU hb
+    · obtain ⟨g, hg, hen, rfl⟩ := Incremental.mem_reduct.mp hc
+      obtain ⟨_, _, ⟨a, ha, hd⟩, hneg⟩ := mem_groundAggs.mp hg
+      have hsame : ∀ f : Fact, readFT Ak f.1 = true → (f ∈ g.pos ↔ f ∈ L) := fun f ht =>
+        ⟨fun hf => read_of_closed hra (hb f hf) ht, fun hfL => Decidable.byContradiction fun hf => hen f (by
+          rw [hneg]
+          exact List.mem_filter.mpr ⟨List.mem_filter.mpr ⟨hL f hfL, ht⟩, decide_eq_true hf⟩) hfL⟩
+      exact hM.base _ (mem_aggStep.mpr (Or.inr ⟨a, ha, (aggDerive_same ha (hs a ha) hsame _).mp hd⟩))
+  · refine hM.least Q (fun x hx => ?_) fun c hc => hQ c (mem_reduct_groundStratum.mpr (Or.inl hc))
+    rcases mem_aggStep.mp hx with hx' | ⟨a, ha, hd⟩
+    · exact hLQ x hx'
+    · -- the aggregates' rule over L's facts of the fact types they read is one L enables, its premises L's
+      obtain ⟨T, hT, hTs⟩ : ∃ T : List Fact, (∀ f, f ∈ T ↔ f ∈ readCands U Ak ∧ f ∈ L) ∧ T ∈ subs (readCands U Ak) :=
+        ⟨(readCands U Ak).filter fun f => decide (f ∈ L), fun f => by simp, filter_mem_subs _ _⟩
+      have hsame : ∀ f : Fact, readFT Ak f.1 = true → (f ∈ T ↔ f ∈ L) := fun f ht =>
+        ⟨fun hf => ((hT f).mp hf).2, fun hf => (hT f).mpr ⟨List.mem_filter.mpr ⟨hL f hf, ht⟩, hf⟩⟩
+      have hg : ({ head := x, pos := T, neg := (readCands U Ak).filter fun y => decide (y ∉ T) } :
+          Incremental.Rule Fact) ∈ groundAggs U Ak :=
+        mem_groundAggs.mpr ⟨hTs, hA x hx, ⟨a, ha, (aggDerive_same ha (hs a ha) hsame x).mpr hd⟩, rfl⟩
+      refine hQ _ (mem_reduct_groundStratum.mpr (Or.inr (Incremental.mem_reduct.mpr ⟨_, hg, fun y hy hyL => ?_, rfl⟩)))
+        (hA x hx) fun f hf => hLQ f ((hT f).mp hf).2
+      obtain ⟨hyR, hyT⟩ := List.mem_filter.mp hy
+      exact of_decide_eq_true hyT ((hT y).mpr ⟨hyR, hyL⟩)
+
+/-- What a stratum's ground rule derives is of the fact type of one of the stratum's rules or aggregates. -/
+theorem groundStratum_head {U : List Fact} {p : List Join.JRule × List Agg.ARule} {g : Incremental.Rule Fact}
+    (hg : g ∈ groundStratum U p) : (∃ r ∈ p.1, g.head.1 = r.head) ∨ ∃ a ∈ p.2, g.head.1 = a.head := by
+  rcases List.mem_append.mp hg with h | h
+  · obtain ⟨_, _, ⟨r, hr, hd⟩, _⟩ := of_mem_groundRules h
+    exact .inl ⟨r, hr, (derive_shape hd).1⟩
+  · obtain ⟨_, _, ⟨a, ha, hd⟩, _⟩ := mem_groundAggs.mp h
+    exact .inr ⟨a, ha, Agg.derive_head hd⟩
+
+/-- No ground rule of a stratum denies a fact the stratum or a later one derives: what a rule denies and what an
+aggregate reads, neither its stratum nor a later one derives. -/
+theorem negBelow_ground : ∀ (ps : List (List Join.JRule × List Agg.ARule)) (U : List Fact), StrataAOK ps →
+    Incremental.NegBelow (ps.map (groundStratum U))
+  | [], _, _ => trivial
+  | (Rk, Ak) :: rest, U, ⟨hup, hra, hn, hrest⟩ => by
+    refine ⟨fun g hg y hy rs' hrs' hyh => ?_, negBelow_ground rest U hrest⟩
+    have hleg : ((∀ r ∈ Rk, r.head ≠ y.1) ∧ ∀ a ∈ Ak, a.head ≠ y.1) ∧
+        ∀ p ∈ rest, (∀ r ∈ p.1, r.head ≠ y.1) ∧ ∀ a ∈ p.2, a.head ≠ y.1 := by
+      rcases List.mem_append.mp hg with h | h
+      · rw [(of_mem_groundRules h).2.2.2] at hy
+        have hyd := (List.mem_filter.mp (List.mem_filter.mp hy).1).2
+        simp only [deniedFT, List.any_eq_true, Bool.and_eq_true, beq_iff_eq] at hyd
+        obtain ⟨r, hr, l, hl, hl', he⟩ := hyd
+        rw [← he]
+        exact ⟨hn r hr l hl hl', hup l (List.mem_append_left _ (List.mem_flatMap.mpr ⟨r, hr, hl⟩))⟩
+      · rw [(mem_groundAggs.mp h).2.2.2] at hy
+        have hyd := (List.mem_filter.mp (List.mem_filter.mp hy).1).2
+        simp only [readFT, List.any_eq_true, beq_iff_eq] at hyd
+        obtain ⟨a, ha, l, hl, he⟩ := hyd
+        rw [← he]
+        exact ⟨hra a ha l hl, hup l (List.mem_append_right _ (List.mem_flatMap.mpr ⟨a, ha, hl⟩))⟩
+    obtain ⟨g', hg', rfl⟩ := List.mem_map.mp hyh
+    rcases List.mem_cons.mp hrs' with rfl | hrs'
+    · rcases groundStratum_head hg' with ⟨r, hr, he⟩ | ⟨a, ha, he⟩
+      · exact hleg.1.1 r hr he.symm
+      · exact hleg.1.2 a ha he.symm
+    · obtain ⟨p, hp, rfl⟩ := List.mem_map.mp hrs'
+      rcases groundStratum_head hg' with ⟨r, hr, he⟩ | ⟨a, ha, he⟩
+      · exact (hleg.2 p hp).1 r hr he.symm
+      · exact (hleg.2 p hp).2 a ha he.symm
+
+/-- Of strata in order, a stratum derives none of the facts its aggregates read and none its rules deny. -/
+theorem strataAOK_stratum : ∀ {ps : List (List Join.JRule × List Agg.ARule)}, StrataAOK ps → ∀ p ∈ ps,
+    (∀ a ∈ p.2, ∀ l ∈ a.jr.legs, (∀ r ∈ p.1, r.head ≠ l.ft) ∧ ∀ a' ∈ p.2, a'.head ≠ l.ft) ∧
+    ∀ r ∈ p.1, ∀ l ∈ r.legs, l.neg = true → (∀ r' ∈ p.1, r'.head ≠ l.ft) ∧ ∀ a ∈ p.2, a.head ≠ l.ft
+  | _ :: _, ⟨_, hra, hn, hok⟩, p, hp => by
+    rcases List.mem_cons.mp hp with rfl | hp
+    · exact ⟨hra, hn⟩
+    · exact strataAOK_stratum hok p hp
+
+/-- The strata as ground rules over U, stratum by stratum: the program Incremental installs. -/
+def groundStrata (U : List Fact) (S : CSchema) : List (List (Incremental.Rule Fact)) :=
+  (strataA S).map (groundStratum U)
+
+/-- So each stratum reads its denied facts, and the facts its aggregates fold, from its input as the final store holds
+them. -/
+theorem readsFinal_ground {S : CSchema} (hok : StrataAOK (strataA S)) {U P : List Fact} (hP : Sub P U) :
+    Incremental.ReadsFinal U (groundStrata U S) P :=
+  Incremental.negBelow_reads_final _ (negBelow_ground (strataA S) U hok) hP
+
+/-! ## Installing strata with aggregates -/
+
+/-- Candidates that hold, along the closing of the strata from P: each stratum's candidates over what it closes. -/
+def CandOK (U : List Fact) : List (List Join.JRule × List Agg.ARule) → List Fact → Prop
+  | [], _ => True
+  | (Rk, Ak) :: rest, P => Sub (cand Rk (aggStep Ak P)) U ∧ CandOK U rest (closeSpec Rk (aggStep Ak P))
+
+/-- The candidates of the strata's closing from P. -/
+def candsA : List (List Join.JRule × List Agg.ARule) → List Fact → List Fact
+  | [], P => P
+  | (Rk, Ak) :: rest, P => P ++ cand Rk (aggStep Ak P) ++ candsA rest (closeSpec Rk (aggStep Ak P))
+
+theorem candOK_mono : ∀ (ps : List (List Join.JRule × List Agg.ARule)) {U U' P : List Fact}, Sub U U' →
+    CandOK U ps P → CandOK U' ps P
+  | [], _, _, _, _, _ => trivial
+  | _ :: rest, _, _, _, h, ⟨hc, hr⟩ => ⟨Sub.trans hc h, candOK_mono rest h hr⟩
+
+theorem sub_candsA : ∀ (ps : List (List Join.JRule × List Agg.ARule)) (P : List Fact), Sub P (candsA ps P)
+  | [], _ => fun _ h => h
+  | (_, _) :: _, _ => fun _ h => List.mem_append_left _ (List.mem_append_left _ h)
+
+/-- A set of candidates exists for any strata and any facts: what each stratum closes, and its rules' heads over it. -/
+theorem candOK_candsA : ∀ (ps : List (List Join.JRule × List Agg.ARule)) (P : List Fact), CandOK (candsA ps P) ps P
+  | [], _ => trivial
+  | (_, _) :: rest, _ => ⟨fun _ h => List.mem_append_left _ (List.mem_append_right _ h),
+      candOK_mono rest (fun _ h => List.mem_append_right _ h) (candOK_candsA rest _)⟩
+
+/-- Installing the ground clauses of strata with aggregates, each stratum's reduct over what stands when it is reached,
+gives what closing the strata one after another gives. -/
+theorem install_groundA : ∀ (ps : List (List Join.JRule × List Agg.ARule)) {U P : List Fact}, StrataAOK ps →
+    (∀ p ∈ ps, ∀ a ∈ p.2, a.Sym) → CandOK U ps P → Sub P U →
+    Incremental.Same (Incremental.install U (ps.map (groundStratum U)) P) (closeStrataA ps P)
+  | [], _, _, _, _, _, _ => Incremental.Same.refl _
+  | (Rk, Ak) :: rest, U, P, ⟨_, hra, hn, hok⟩, hs, ⟨hc, hrest⟩, hP => by
+    have hm := groundStratum_isModel hra hn (hs (Rk, Ak) List.mem_cons_self) hc
+    have hsame := (Incremental.model_isModel (Incremental.reduct P (groundStratum U (Rk, Ak))) hP).same hm
+    rw [List.map_cons, install_cons]
+    exact (install_same (rest.map (groundStratum U)) (Incremental.model_sub_U _ hP) hsame).trans
+      (install_groundA rest hok (fun p h => hs p (List.mem_cons_of_mem _ h)) hrest (Sub.trans (closeSpec_cand Rk _) hc))
+
+/-- The schema's model over P is Incremental's install of its strata's ground rules over P. -/
+theorem install_model {S : CSchema} (hok : StrataAOK (strataA S)) (hs : ∀ a ∈ S.aggs, a.Sym) {U P : List Fact}
+    (hU : CandOK U (strataA S) P) (hP : Sub P U) :
+    Incremental.Same (Incremental.install U (groundStrata U S) P) (modelSpec S P) :=
+  install_groundA (strataA S) hok (fun _ hp a ha => hs a ((mem_strataA hp).2 a ha)) hU hP
+
+/-- A change of facts and of rules, to a schema whose strata are in order, installed stratum by stratum by DRed from the
+install before it, gives exactly the changed schema's model of the changed facts. -/
+theorem incInstall_model {S S' : CSchema} (hok' : StrataAOK (strataA S')) (hs' : ∀ a ∈ S'.aggs, a.Sym)
+    {U P P' : List Fact} (hP : Sub P U) (hP' : Sub P' U) (hU' : CandOK U (strataA S') P') :
+    Incremental.Same (Incremental.incInstall U (groundStrata U S) (groundStrata U S') P P') (modelSpec S' P') :=
+  (Incremental.incInstall_correct _ _ hP hP').trans (install_model hok' hs' hU' hP')
+
+/-- Over rules that deny nothing and no aggregate, more facts derive no fewer: an insertion only adds. -/
+theorem modelSpec_mono {S : CSchema} (hok : StrataAOK (strataA S)) (ha : S.aggs = [])
+    (hp : ∀ r ∈ S.rules, Join.Positive r) {P P' : List Fact} (h : Sub P P') :
+    Sub (modelSpec S P) (modelSpec S P') := by
+  have hs : ∀ a ∈ S.aggs, a.Sym := by simp [ha]
+  let U := candsA (strataA S) P ++ candsA (strataA S) P'
+  have hU : CandOK U (strataA S) P := candOK_mono _ (fun _ hx => List.mem_append_left _ hx) (candOK_candsA _ _)
+  have hU' : CandOK U (strataA S) P' := candOK_mono _ (fun _ hx => List.mem_append_right _ hx) (candOK_candsA _ _)
+  have hP' : Sub P' U := fun x hx => List.mem_append_right _ (sub_candsA _ _ x hx)
+  refine Sub.trans (install_model hok hs hU (Sub.trans h hP')).2 (Sub.trans ?_ (install_model hok hs hU' hP').1)
+  refine Incremental.install_insert_adds _ (fun rs hrs g hg => ?_) hP' h
+  obtain ⟨p, hk, rfl⟩ := List.mem_map.mp hrs
+  rcases List.mem_append.mp hg with hg | hg
+  · rw [(of_mem_groundRules hg).2.2.2, deniedCands_positive (fun r hr => hp r ((mem_strataA hk).1 r hr)) _,
+      List.filter_nil]
+  · obtain ⟨_, _, ⟨a, haA, _⟩, _⟩ := mem_groundAggs.mp hg
+    exact absurd ((mem_strataA hk).2 a haA) (by simp [ha])
 
 end Core

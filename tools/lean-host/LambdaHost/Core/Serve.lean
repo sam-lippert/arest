@@ -4,6 +4,7 @@ import LambdaHost.Core.Controls
 import LambdaHost.Core.Program
 import LambdaHost.Core.GuardPlan
 import LambdaHost.Core.Observe
+import LambdaHost.Core.Check
 /-
 THE VERBS AN APP IS SERVED BY. A host serves an app by asking the DEFs its census writes, by name, and each verb the
 core serves is one of them, verb:<name>, over ⟨database, caller, arguments⟩: the arguments as the call gives them, each
@@ -116,16 +117,23 @@ def filed (ik : String) (fl : Filing) (P : List Fact) : List Fact :=
     | some v => ns.map fun n => (ik, [v, n])
     | none => []
 
-/-- Facts to the instance-of facts filing them answers (filed), each fact's rows of the filing table found by key. -/
+/-- Facts to the instance-of facts filing them (filed, each fact type's together): each fact type among the facts once,
+its rows of the filing table found by key once for all its facts (Sql.byTypeF), and each of its facts filed under
+each row; a fact type with no row files none of its facts. -/
 def filedF (ik : String) (fl : Filing) : Form :=
   -- over ⟨fact, row⟩: ⟨the value at the row's position, the row's names⟩
   let one : Form := .pair (.comp (Ask.colF Ask.K) (.pair (.comp (.sel 2) (.sel 2)) (.comp (.prim "tl") (.sel 1))))
     (.comp (.sel 3) (.sel 2))
   -- over ⟨value, names⟩: an instance-of fact for each name
   let facts : Form := .comp (.alpha (.comp (.prim "apndl") (.pair (.const (.a ik)) (.prim "id")))) (.prim "distl")
-  .comp (.prim "concat") (.alpha (.comp (.prim "concat") (.comp (.alpha (.comp facts one))
-    (.comp (.prim "distl") (.pair (.prim "id")
-      (.comp (.prim "theta:at_key") (.pair (.sel 1) (.const (filingKeyed fl)))))))))
+  -- over ⟨fact, its fact type's rows⟩: the instance-of facts filing it under each row
+  let fileOne : Form := .comp (.prim "concat") (.comp (.alpha (.comp facts one)) (.prim "distl"))
+  -- over ⟨⟨fact type, the keyed facts⟩, its rows⟩: each of the type's facts filed under the rows
+  let fileType : Form := .comp (.prim "concat") (.comp (.alpha fileOne)
+    (.comp (.prim "distr") (.pair (.comp Sql.typeFactsF (.sel 1)) (.sel 2))))
+  .comp (.prim "concat") (.comp (.alpha (.comp (.cond (.comp (.prim "null") (.sel 2)) (.const (.q [])) fileType)
+    (.pair (.prim "id") (.comp (.prim "theta:at_key") (.pair (.sel 1) (.const (filingKeyed fl)))))))
+    Sql.byTypeF)
 
 /-- Facts with the instance-of facts filing them, each once. -/
 def fileF (ik : String) (fl : Filing) : Form :=
@@ -366,12 +374,6 @@ model of those (app:model), and the filings of what the model derives, so an ins
 of each role it plays in a fact entered or derived. -/
 def modelF (A : App) : Form :=
   .comp (fileF A.ik A.fl) (.comp (.prim "app:model") (fileWalkF A))
-
-/-- ⟨A, B⟩, two lists, to the members of A that are not members of B, each found among B's by key (theta:keyed). -/
-def diffF : Form :=
-  .comp (.alpha (.sel 1)) (.comp (.filter (.comp (.prim "not") (.prim "theta:has_key")))
-    (.comp (.prim "distr") (.pair (.sel 1) (.comp (.prim "theta:keyed")
-      (.pair (.const (.n 1)) (.comp (.alpha (.pair (.prim "id") (.prim "id"))) (.sel 2)))))))
 
 /-- A database to the facts it holds, each fact type's rows as facts of it. -/
 def factsF (names : List String) : Form :=
@@ -1345,13 +1347,13 @@ def askF (names : List String) : Form :=
     (.comp (.prim "distr") (.pair pops tests)))
 
 /-- validate: each violation of a constraint the store holds at rest, beside the constraint's name, as a write it
-refuses lists them: the violations over the store's facts that hold over none (newLF), every fact type touched, each
-violation once. -/
-def validateIn (s : CSchema) (names ns : List String) : Form :=
-  .comp (.alpha (.pair (.sel 1) (.comp (.prim "dedup") (.sel 2)))) (.comp (namedF ns) (.comp (newLF s)
-    (.comp (listF [.prim "id", .const (.q []), .prim "id"]) (.comp (factsF names) dbF))))
+refuses lists them: the violations over the store's facts that hold over none (checkAllF), each violation once. ik is
+the fact type the constraints read by the value of its second role. -/
+def validateIn (s : CSchema) (ik : String) (names ns : List String) : Form :=
+  .comp (.alpha (.pair (.sel 1) (.comp (.prim "dedup") (.sel 2)))) (.comp (namedF ns) (.comp (checkAllF s ik)
+    (.comp (heldF ik) (cellsF names))))
 
-def validateF (A : App) : Form := validateIn A.S A.names A.ns
+def validateF (A : App) : Form := validateIn A.S A.ik A.names A.ns
 
 /-- verify: T where the store holds no violation (validateF) and is the model of its entered facts (modelF), no fact
 of either missing from the other. -/
@@ -1545,7 +1547,7 @@ def namingF (shape : Nat) : Form :=
     | _ => .comp (.prim "member") (.pair (.sel 2) (.comp (.prim "concat") (.sel 1)))
   .comp (.alpha (.sel 1)) (.comp (.filter names) (.prim "distr"))
 
-/-- Over ⟨each constraint's violations in the order newLF lists them, an id⟩, each constraint's that name the id. -/
+/-- Over ⟨each constraint's violations in the order checkAllF lists them, an id⟩, each constraint's that name the id. -/
 def namingAllF (S : CSchema) : Form :=
   let shapes := S.ucs.map (fun _ => 2) ++ S.mcs.map (fun _ => 0) ++ S.tests.map (fun _ => 1) ++
     S.xucs.map (fun _ => 2) ++ S.subs.map fun _ => 1
@@ -1574,7 +1576,7 @@ def fillsF (n : Nat) : Form :=
 /-- synthesize [id]: the entity spoken and checked, ⟨its facts each spoken in its fact type's reading, each constraint
 of the schema and of the deontic schema that its facts touch with the violations that name it, each obligation no
 constraint states that names the player of a role it fills, T where no constraint is violated and F where one is⟩.
-Only the constraints the entity's facts touch are asked (newLF's guard). -/
+Only the constraints the entity's facts touch are asked (checkTouchedF). -/
 def synthesizeF (A : App) : Form :=
   let n := (A.says.rd.map (·.2.2.2.2.length)).foldl max 0
   let keyed (rows : List Obj) : Form := .comp (.prim "theta:keyed") (.pair (.const (.n 1)) (.const (.q rows)))
@@ -1587,13 +1589,13 @@ def synthesizeF (A : App) : Form :=
     let rdOf : Form := .comp (.sel 1) (.comp (.prim "theta:at_key") (.pair (.comp (.sel 1) (.sel 1)) (.sel 2)))
     .comp (.alpha (.comp unit triple)) (.comp (.prim "distr") (.pair (.comp (.sel 2) (.sel 1)) (.pair rdOf (.sel 3))))
   let has : Form := .comp (.prim "theta:has_key") (.pair (.comp (.sel 1) (.sel 1)) (.sel 2))
-  -- over the call: every unit of the populations that name the id, whose fact type has a reading
+  -- over ⟨the store's cells, id⟩: every unit of the populations that name the id, whose fact type has a reading
   let units : Form := .comp (.prim "concat") (.comp (.alpha pop) (.comp (.filter has) (.comp (.alpha triple)
-    (.comp (.prim "distr") (.pair (getF A.names) (.pair rds (argF 1)))))))
-  -- over ⟨units, the store's facts, id⟩
+    (.comp (.prim "distr") (.pair namesIdF (.pair rds (.sel 2)))))))
+  -- over ⟨units, the store's cells as heldF keys them, id⟩
   let facts : Form := .comp (.alpha (.sel 3)) (.sel 1)
   let checked (S : CSchema) (ns : List String) : Form := .comp (namedF ns) (.comp (namingAllF S)
-    (.pair (.comp (newLF S) (listF [.sel 2, .const (.q []), facts])) (.sel 3)))
+    (.pair (.comp (checkTouchedF S A.ik) (.pair (.sel 2) facts)) (.sel 3)))
   let obs : Form := .comp (.prim "dedup") (.comp (.prim "concat") (.comp (.alpha (.comp (.alpha (.sel 2))
       (.comp (.prim "theta:at_key") (.pair (.sel 2) (.sel 1)))))
     (.comp (.prim "distl") (.pair (keyed (A.says.ob.map fun (x, t) => .q [.a x, .a t]))
@@ -1601,7 +1603,7 @@ def synthesizeF (A : App) : Form :=
   .comp (listF [.sel 1, .sel 2, .sel 3, .cond (.comp (.prim "null") (.sel 2)) (.const (.a "T")) (.const (.a "F"))])
     (.comp (listF [.comp (.alpha (.sel 1)) (.sel 1),
         .comp (.prim "concat") (.pair (checked A.S A.ns) (checked A.says.D A.says.dns)), obs])
-      (listF [units, .comp (factsF A.names) dbF, argF 1]))
+      (.comp (listF [units, .comp (heldF A.ik) (.sel 1), .sel 2]) (.pair (cellsF A.names) (argF 1))))
 
 /-- drive [{operation, subject}]: the question the store asks about the subject for the operation, ⟨the operation,
 its facts (its description and the type expressions it accepts and yields), the subject as synthesize speaks and
@@ -1771,7 +1773,7 @@ def recoveredDefs (m : Bootstrap.Model) (mapping : Bootstrap.Mapping) (s : CSche
   let (ms, _) := machines pairs m.fts (resolveEvent names m.aliases)
   let player := fun k j => " ".intercalate (((m.fts.lookup k).getD []).getD j [])
   let served := [("query", queryF), ("get", getF names), ("rmap", rmapIn mapping.tables),
-    ("validate", validateIn s names (vnames s player)),
+    ("validate", validateIn s Bootstrap.instances names (vnames s player)),
     ("nav", navIn mapping.tables), ("actions", actionsIn names ms {}), ("say", sayF m),
     ("declarations", cellsF Bootstrap.exported), ("describe", describeIn names false (targetsOf m)),
     ("consequences", consequencesF m)] ++ extra

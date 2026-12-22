@@ -44,8 +44,9 @@ facts kept, those of a fact type no rule or aggregate derives (enteredF), closed
 (commitF) over what that gives and the population as it was. An aggregate stands in the strata as a rule that denies
 each leg of its join (CSchema.lv), so it lies above every fact type it folds and reads them only once the strata below
 it are closed (strataA, StrataAOK). Each stratum first adds its aggregates' facts over what the strata below it closed,
-the population and each aggregate's form (Agg.aggF, Backus's insert over a fold the mu's primitives answer) concatenated
-(aggStepF), then closes its rules by WHILE (stratAV; one stratum's closeV alone where the rules are one and no aggregate
+the population and each aggregate's form (Agg.aggF, Backus's insert over a fold the mu's primitives answer) over the
+facts of the fact types its join reads, the population sliced by fact type once for them all, concatenated (aggStepF),
+then closes its rules by WHILE (stratAV; one stratum's closeV alone where the rules are one and no aggregate
 is declared). What the strata closed in order hold (modelSpec) holds the entered facts, is left as it is by a round of
 the rules, and holds each aggregate's facts over it (modelSpec_model); with no aggregate it is the rules' stratified
 least model (modelSpec_nil). A fact type a rule or an aggregate derives is derived anew, but the one a machine's step
@@ -681,14 +682,15 @@ theorem slicesF_noDedup (Ts : List String) : (slicesF Ts).usesDedup = false := b
     rfl)
   simp [slicesF, fitsPopF, ftEntF, Compare.gtF, Form.usesDedup, hk, hl]
 
+theorem subPopF_noDedup (Ts : List String) (r : Join.JRule) : (subPopF Ts r).usesDedup = false := by
+  rw [subPopF, Form.usesDedup, JoinForm.listF_noDedup _ (by
+    intro g hg
+    obtain ⟨t, _, rfl⟩ := List.mem_map.mp hg
+    rfl)]
+  rfl
+
 theorem lacksRF_noDedup (Ts : List String) (r : Join.JRule) : (lacksRF Ts r).usesDedup = false := by
-  have hp : (subPopF Ts r).usesDedup = false := by
-    rw [subPopF, Form.usesDedup, JoinForm.listF_noDedup _ (by
-      intro g hg
-      obtain ⟨t, _, rfl⟩ := List.mem_map.mp hg
-      rfl)]
-    rfl
-  simp [lacksRF, Form.usesDedup, JoinForm.compileJR_noDedup, hp, lacksF_noDedup]
+  simp [lacksRF, Form.usesDedup, JoinForm.compileJR_noDedup, subPopF_noDedup, lacksF_noDedup]
 
 theorem freshF_noDedup (R : List Join.JRule) : (freshF R).usesDedup = false := by
   have hc : (catF (R.map (lacksRF (allTypes R)))).usesDedup = false :=
@@ -1625,8 +1627,15 @@ def modelSpec (S : CSchema) (P : List Fact) : List Fact := closeStrataA (strataA
 /-- Whether each of the schema's aggregates answers on each group of the population its stratum reads, from P. -/
 def answersSpec (S : CSchema) (P : List Fact) : Bool := answersA (strataA S) P
 
-/-- An aggregate stratum's step as a form: the population and each aggregate's facts over it, concatenated. -/
-def aggStepF (A : List Agg.ARule) : Form := .comp (.prim "concat") (listF (.prim "id" :: A.map Agg.aggF))
+/-- The fact types an aggregate stratum's aggregates read, each once. -/
+def aggTypes (A : List Agg.ARule) : List String := uniqS (A.flatMap fun a => legTypes a.jr)
+
+/-- An aggregate stratum's step as a form: the population and each aggregate's facts over it, concatenated. The
+population is sliced once by the fact types the aggregates read (slicesF), and each aggregate reads the facts of the
+fact types its join reads (subPopF), rather than each scanning the population once for each of its legs. -/
+def aggStepF (A : List Agg.ARule) : Form :=
+  .comp (.prim "concat") (.comp (listF (.sel 1 :: A.map fun a => .comp (Agg.aggF a)
+    (.comp (subPopF (aggTypes A) a.jr) (.sel 2)))) (.pair (.prim "id") (slicesF (aggTypes A))))
 
 /-- A stratum as lambda: its aggregates' step, where it has an aggregate, and then its rules closed by WHILE. -/
 def stratAV (p : List Join.JRule × List Agg.ARule) : V :=
@@ -2167,31 +2176,61 @@ theorem aggF_noDedup (a : Agg.ARule) : (Agg.aggF a).usesDedup = false := by
     fold_noDedup]
 
 theorem aggStepF_noDedup (A : List Agg.ARule) : (aggStepF A).usesDedup = false := by
-  simp only [aggStepF, Form.usesDedup, Bool.or_eq_false_iff]
-  refine ⟨rfl, JoinForm.listF_noDedup _ fun f hf => ?_⟩
-  rcases List.mem_cons.mp hf with rfl | hf
-  · rfl
-  · obtain ⟨a, _, rfl⟩ := List.mem_map.mp hf
-    exact aggF_noDedup a
+  have hl : (listF (.sel 1 :: A.map fun a => Form.comp (Agg.aggF a)
+      (.comp (subPopF (aggTypes A) a.jr) (.sel 2)))).usesDedup = false :=
+    JoinForm.listF_noDedup _ fun f hf => by
+      rcases List.mem_cons.mp hf with rfl | hf
+      · rfl
+      · obtain ⟨a, _, rfl⟩ := List.mem_map.mp hf
+        simp [Form.usesDedup, aggF_noDedup, subPopF_noDedup]
+  simp [aggStepF, Form.usesDedup, hl, slicesF_noDedup]
+
+/-- An aggregate reads a population only through what its join derives over it: over two populations its join
+derives the same facts over, it derives the same facts, and its fold answers alike. -/
+theorem agg_congr {a : Agg.ARule} {P Q : List Fact} (h : Join.derive Q a.jr = Join.derive P a.jr) :
+    a.derive Q = a.derive P ∧ a.answers Q = a.answers P := by
+  have hr : a.rows Q = a.rows P := by simp only [Agg.ARule.rows, h]
+  have hk : a.keys Q = a.keys P := by simp only [Agg.ARule.keys, hr]
+  have hf : a.fact? Q = a.fact? P := by
+    funext k
+    simp only [Agg.ARule.fact?, Agg.ARule.vals, hr]
+  exact ⟨by rw [Agg.ARule.derive, Agg.ARule.derive, hk, hf], by rw [Agg.ARule.answers, Agg.ARule.answers, hk, hf]⟩
 
 /-- An aggregate stratum's step answers the population with each aggregate's facts over it, where each is well formed
-and its fold answers on each of its groups. -/
+and its fold answers on each of its groups: each aggregate over the facts of the fact types its join reads derives
+what it derives over the population (derive_slices, agg_congr). -/
 theorem aggStepF_correct (A : List Agg.ARule) (P : List Fact) (hw : ∀ a ∈ A, a.WF) (ha : A.all (·.answers P) = true) :
     evF (aggStepF A) (popObj P) = some (popObj (aggStep A P)) := by
-  have hm : ∀ A : List Agg.ARule, (∀ a ∈ A, a.WF) → A.all (·.answers P) = true →
-      (A.map Agg.aggF).mapM (fun f => evF f (popObj P)) = some (A.map fun a => .q ((a.derive P).map Fact.obj)) := by
-    intro A hw ha
-    induction A with
+  have hx : evF (.pair (.prim "id") (slicesF (aggTypes A))) (popObj P) =
+      some (.q [popObj P, .q ((aggTypes A).map fun t => popObj (sliceOf P t))]) := by
+    rw [evF_pair, evF_prim, prim_id, Option.bind_some, slicesF_correct, Option.bind_some]
+  have hm : ∀ B : List Agg.ARule, (∀ a ∈ B, a ∈ A) → (∀ a ∈ B, a.WF) → B.all (·.answers P) = true →
+      (B.map fun a => Form.comp (Agg.aggF a) (.comp (subPopF (aggTypes A) a.jr) (.sel 2))).mapM
+        (fun f => evF f (.q [popObj P, .q ((aggTypes A).map fun t => popObj (sliceOf P t))])) =
+        some (B.map fun a => .q ((a.derive P).map Fact.obj)) := by
+    intro B hB hw ha
+    induction B with
     | nil => rfl
-    | cons a A ih =>
+    | cons a B ih =>
       simp only [List.all_cons, Bool.and_eq_true] at ha
-      simp only [List.map_cons, List.mapM_cons, Agg.aggF_correct a P (hw a List.mem_cons_self) ha.1,
-        ih (fun b hb => hw b (List.mem_cons_of_mem _ hb)) ha.2]
+      have hin : ∀ t ∈ legTypes a.jr, t ∈ aggTypes A := fun t ht =>
+        mem_uniqS.mpr (List.mem_flatMap.mpr ⟨a, hB a List.mem_cons_self, ht⟩)
+      obtain ⟨hd, hans⟩ := agg_congr (derive_slices P a.jr)
+      have hans' : a.answers ((uniqS (legTypes a.jr)).flatMap (sliceOf P)) = true := by rw [hans]; exact ha.1
+      have h2 : evF (.sel 2) (.q [popObj P, .q ((aggTypes A).map fun t => popObj (sliceOf P t))]) =
+          some (.q ((aggTypes A).map fun t => popObj (sliceOf P t))) := by rw [evF_sel]; rfl
+      have hone : evF (Form.comp (Agg.aggF a) (.comp (subPopF (aggTypes A) a.jr) (.sel 2)))
+          (.q [popObj P, .q ((aggTypes A).map fun t => popObj (sliceOf P t))]) =
+          some (.q ((a.derive P).map Fact.obj)) := by
+        rw [evF_comp, evF_comp, h2, Option.bind_some, subPopF_correct P (aggTypes A) a.jr hin, Option.bind_some,
+          Agg.aggF_correct a _ (hw a List.mem_cons_self) hans', hd]
+      simp only [List.map_cons, List.mapM_cons, hone, ih (fun b hb => hB b (List.mem_cons_of_mem _ hb))
+        (fun b hb => hw b (List.mem_cons_of_mem _ hb)) ha.2]
       rfl
   have hc := prim_concat ((P.map Fact.obj) :: A.map fun a => (a.derive P).map Fact.obj)
   simp only [List.map_cons, List.map_map, Function.comp_def] at hc
-  rw [aggStepF, evF_comp, evF_listF]
-  simp only [List.mapM_cons, hm A hw ha, evF_prim, prim_id]
+  rw [aggStepF, evF_comp, evF_comp, hx, Option.bind_some, evF_listF]
+  simp only [List.mapM_cons, hm A (fun _ h => h) hw ha, evF_sel, Nat.sub_self, List.getElem?_cons_zero]
   simp only [popObj, Option.bind_eq_bind, Option.bind_some, Option.pure_def, Option.map_some, aggStep,
     List.map_append, List.map_flatMap]
   rw [evF_prim, hc, List.flatten_cons, List.flatMap_def]

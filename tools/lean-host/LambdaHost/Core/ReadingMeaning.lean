@@ -115,8 +115,8 @@ theorem correspondence (e : Entry) (S : Segmenter) (hw : Verbalization.wfB S e.p
 /-- Agreement with the app's instance parser, including alternate order.
 A reflected subtype link has its own role pair and is not an additional
 population table. This check is for declared fact types only. -/
-def resolves (ds : List (BReading × String)) (alts : List (BReading × BReading)) (e : Entry) : Bool :=
-  (ds.map Prod.fst ++ alts.map Prod.snd).contains e.phrase &&
+def resolves (ds : Named) (alts : List (BReading × BReading)) (e : Entry) : Bool :=
+  (ds.list.map Prod.fst ++ alts.map Prod.snd).contains e.phrase &&
     resolveIn ds alts e.phrase == some (e.key,e.placement)
 
 theorem instance_agrees (e : Entry) (S : Segmenter) (objs : List Verbalization.Obj)

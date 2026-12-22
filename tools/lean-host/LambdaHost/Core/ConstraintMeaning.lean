@@ -124,7 +124,7 @@ private def combination (r : BReading) (ns : List Words) (ps : List Nat) : Optio
   return picked.mergeSort
 
 private structure Index where
-  names : List (BReading × String)
+  names : Named
   alternates : List (BReading × BReading)
   roles : List (List Words × String × Nat)
 

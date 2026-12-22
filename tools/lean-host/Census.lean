@@ -129,7 +129,6 @@ import LambdaHost.Core.KernelClosure
 import Lean.Data.Json
 open Verbalization
 
-instance : Hashable Verbalization.BReading := ⟨fun r => hash (r.head, r.mids, r.tail)⟩
 
 namespace Census
 
@@ -1028,7 +1027,7 @@ def roleReadings (S : Segmenter) (objs : List Verbalization.Obj) : IO Nat := do
   let alts := Core.altsOf objs
   let mut failed := 0
   let mut passed := 0
-  for (r,k) in (Core.namedOf objs).eraseDups do
+  for (r,k) in (Core.namedOf objs).list.eraseDups do
     let rs := r :: alts.filterMap (fun (p,a) => if p == r then some a else none)
     for j in [0:r.mids.length + 1] do
       for s in shapes (schema.ucs, schema.mcs) k j do
@@ -1157,8 +1156,7 @@ def auditMeanings (S : Segmenter) (objs : List Obj) (stored : List BReading) : I
   let failures := Core.ConstraintMeaning.inspect S objs
   for o in failures do IO.println s!"UNMATCHED\t{kind o}\t{repr o}"
   if !Core.DomainMeaning.guards objs then IO.println "UNBOUND\tguard relations"
-  let parsed := Core.schemaOfFast objs
-  let some b ← IO.ofExcept (Core.Bootstrap.fromReadings objs parsed stored)
+  let some b ← IO.ofExcept (Core.Bootstrap.fromReadings objs (Core.compileFast objs) stored)
     | throw (IO.userError "the metamodel did not declare its own structural relations")
   let _ ← programText b
   IO.println s!"{b.facts.length} elementary program facts recovered from English with identical executable schema"
@@ -1396,8 +1394,8 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
   if audit then
     if files.isEmpty then throw (IO.userError "expected Markdown readings to inspect")
     let refusedCount := bad.fold (fun n _ v => n + v.1) 0
-    let readFact := Core.instanceOfIn (Core.namedOf objs.toList) (Core.altsOf objs.toList)
-      (Core.subtypePairs objs.toList)
+    let readFact := Core.instanceOfIn (Core.Reader.of (Core.namedOf objs.toList) (Core.altsOf objs.toList)
+      (Core.subtypePairs objs.toList))
     let mut outside := 0
     let mut unread := 0
     for o in objs do
@@ -1411,7 +1409,7 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
           IO.println s!"UNRESOLVED\t{" ".intercalate r.words}\t{repr vs}"
     if document then
       unless refusedCount + outside + unread == 0 do throw (IO.userError "unresolved source readings")
-      let some b ← IO.ofExcept (Core.Bootstrap.fromReadings objs.toList (Core.schemaOfFast objs.toList) stored)
+      let some b ← IO.ofExcept (Core.Bootstrap.fromReadings objs.toList (Core.compileFast objs.toList) stored)
         | throw (IO.userError "expected a self-describing metamodel")
       IO.println (← programText b)
       return 0
@@ -1421,13 +1419,13 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
       return ← auditMeanings S objs.toList stored
     return if refusedCount + outside + unread + unspoken == 0 then 0 else 1
   if timed then IO.eprintln s!"parse {(← IO.monoMsNow) - t0} ms"
-  let parsed := Core.schemaOfFast objs.toList
-  let boot ← IO.ofExcept (Core.Bootstrap.fromReadings objs.toList parsed stored)
+  let (parsed, sh) := Core.compileFast objs.toList
+  let boot ← IO.ofExcept (Core.Bootstrap.fromReadings objs.toList (parsed, sh) stored)
   if let some b := boot then
     IO.println (s!"bootstrap: {b.model.schema.fts.length} fact types, {b.model.schema.ucs.length} keys, " ++
       s!"{b.model.mandatory.length} mandatory roles, {b.model.implications.length} comparisons, " ++
       s!"{b.facts.length} structural facts")
-  let sch := if let some b := boot then b.program else Core.Bootstrap.withParticipation objs.toList parsed
+  let sch := if let some b := boot then b.program else Core.Bootstrap.withParticipation objs.toList (parsed, sh)
   if timed then IO.eprintln s!"the schema read: {sch.rules.length} rules at {(← IO.monoMsNow) - t0} ms"
   let nOk := ok.fold (fun n _ v => n + v.1) 0
   let nBad := bad.fold (fun n _ v => n + v.1) 0
@@ -1444,7 +1442,7 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
   let nm := Core.namedOf objs.toList
   let as := Core.altsOf objs.toList
   let sublinks := Core.subtypePairs objs.toList
-  let readFact := Core.instanceOfIn nm as sublinks
+  let readFact := Core.instanceOfIn (Core.Reader.of nm as sublinks)
   let saidFacts := objs.toList.filter fun o => match o with | .fact _ _ => true | _ => false
   let readings := saidFacts.map fun o => (o, readFact o)
   let unread := readings.filterMap fun (o, f) => if f.isNone then some o else none
@@ -1507,13 +1505,13 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
   let rings := objs.toList.filter fun o => match o with | .ring .. => true | _ => false
   let rt := (rings.flatMap (Core.ringOfD nm as)).eraseDups
   let choices := objs.toList.filter fun o => match o with | .choice .. => true | _ => false
-  let ct := choices.flatMap (Core.choiceOfIn res dk pl)
+  let ct := choices.flatMap (Core.choiceOfIn res sh pl)
   let disjs := objs.toList.filter fun o => match o with | .disj .. => true | _ => false
-  let dt := disjs.flatMap (Core.choiceOfIn res dk pl)
+  let dt := disjs.flatMap (Core.choiceOfIn res sh pl)
   let deonDisjs := objs.toList.filter fun o => match o with | .deontic _ (.disj ..) => true | _ => false
   let it := objs.toList.flatMap (Core.conjTestsIn jr false)
   let roleChoices := objs.toList.filter fun o => match o with | .choiceOf .. => true | _ => false
-  let rct := roleChoices.flatMap (Core.choiceOfIn res dk pl)
+  let rct := roleChoices.flatMap (Core.choiceOfIn res sh pl)
   let one : Verbalization.Obj → Bool := fun o => match o with
     | .disj _ _ [_] | .deontic _ (.disj _ _ [_]) => true
     | _ => false
@@ -1536,9 +1534,9 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
       | _ => pure ()
   let pa := Core.playedAllIn (Core.roleTableAll sp nm objs.toList)
   let ik := Core.ftKeyIn nm Core.instReading
-  let dsch := Core.deonticOfIn nm as dk pl pa jr objs.toList
+  let dsch := Core.deonticOfIn nm as sh pl pa jr objs.toList
   let obliged := objs.toList.flatMap Core.obliged
-  let oneOb := fun (o : Verbalization.Obj) => Core.deonticOfIn nm as dk pl pa jr [.deontic .obligatory o]
+  let oneOb := fun (o : Verbalization.Obj) => Core.deonticOfIn nm as sh pl pa jr [.deontic .obligatory o]
   let gives := obliged.filter fun o => let d := oneOb o
     !(d.ucs.isEmpty && d.mcs.isEmpty && d.tests.isEmpty && d.xucs.isEmpty)
   let prohibited := objs.toList.filter fun o => match o with | .impossible true _ => true | _ => false
@@ -1626,7 +1624,7 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
     for r in ds do
       if !seen.contains r then
         seen := seen.insert r
-        out := out.push (Core.nameIn nm r i, Core.Join.nounsOf r)
+        out := out.push (Core.nameAt nm r i, Core.Join.nounsOf r)
       i := i + 1
     return out.toList
   let sps := if let some b := boot then b.model.storageParents else
@@ -1802,7 +1800,7 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
       for r in ds do
         if !seen.contains r then
           seen := seen.insert r
-          m := m.insert (Core.nameIn nm r i) (Core.pascalOf r)
+          m := m.insert (Core.nameAt nm r i) (Core.pascalOf r)
         i := i + 1
       return m
     let own : String → String := fun k => if objNames.contains k then pascal.getD k k else k
@@ -1853,7 +1851,8 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
     -- stored through a Function: that one stays masked, and the store takes it sealed (env:seal)
     -- A reference to a Fact Type may be said in any of its readings. Resolve
     -- only those typed roles, leaving literal text in all other roles intact.
-    let aliases := if let some b := boot then b.model.aliases else nm.map fun (r, k) => (" ".intercalate r.words, k)
+    let aliases := if let some b := boot then b.model.aliases
+      else nm.list.map fun (r, k) => (" ".intercalate r.words, k)
     let ftIds := fts.map Prod.fst
     let refer (f : Core.Fact) (ns : List Words) : Core.Fact :=
       (f.1, f.2.mapIdx fun i v =>
@@ -1959,7 +1958,7 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
         if !seen.contains r then
           seen := seen.insert r
           let u := r.unbind
-          out := out.push (Core.nameIn nm r i, " ".intercalate u.head,
+          out := out.push (Core.nameAt nm r i, " ".intercalate u.head,
             u.mids.map (fun m => " ".intercalate (m.1 ++ m.2)), " ".intercalate u.tail,
             (Core.Join.nounsOf r).map (" ".intercalate ·))
         i := i + 1

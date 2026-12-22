@@ -103,42 +103,6 @@ theorem surviving_filings (ik : String) (independent : List String)
   · have h := actual f inferred
     exact List.mem_append_right _ (List.mem_filter.mpr ⟨h.1, by simp [h.2]⟩)
 
-/-- The served difference indexes the whole fact. Two memberships with
-the same identifier but different types remain distinct. -/
-theorem serve_difference (xs ys : List Obj) (size : ys.length < 2^62) :
-    evF Serve.diffF (.q [.q xs, .q ys]) = some (.q (except xs ys)) := by
-  let entry := fun y => Obj.q [y, y]
-  obtain ⟨ix, keyed, look⟩ := Keyed.keyed_find (ys.map entry) (by
-    intro y hy
-    obtain ⟨k, _, rfl⟩ := List.mem_map.mp hy
-    exact ⟨_, _, rfl⟩) (by simpa)
-  let pred := Form.comp (.prim "not") (.prim "theta:has_key")
-  have hp (x : Obj) : evF pred (.q [x, ix]) = some (tv !(ys.any (Obj.beq x))) := by
-    have same : ((ys.map entry).any fun r => Obj.beq (Keyed.headO r) x) = ys.any (Obj.beq x) := by
-      apply Bool.eq_iff_iff.mpr
-      simp [List.any_map, List.any_eq_true, entry, Keyed.headO, DS.beq_iff]
-    unfold pred
-    rw [evF_comp, evF_prim, JoinForm.prim_hasKey, (look x).2,
-        same, Option.bind_some, evF_prim, prim_not]
-  have pairs : ys.mapM (evF (.pair (.prim "id") (.prim "id"))) = some (ys.map entry) :=
-    mapM_some _ _ _ (by intros; rfl)
-  have first : evF (.sel 1) (.q [.q xs, .q ys]) = some (.q xs) := rfl
-  have second : evF (.sel 2) (.q [.q xs, .q ys]) = some (.q ys) := rfl
-  unfold pred at hp
-  simp only [Serve.diffF, first, Option.bind_some, evF_comp, evF_pair, evF_const, second,
-    evF_alpha, pairs, Option.map_some, evF_prim, Agg.prim_keyedP, keyed, prim_distr]
-  rw [evF_filter _ _ (by
-      intro y hy
-      obtain ⟨x, _, rfl⟩ := List.mem_map.mp hy
-      rw [hp]
-      rfl), Option.bind_some, evF_alpha, List.filter_map, List.mapM_map]
-  rw [mapM_some (evF (.sel 1) ∘ fun x => Obj.q [x, ix]) id]
-  · simp only [List.map_id, except, Option.map_some]
-    congr 2
-    exact List.filter_congr fun x _ => by simp only [Function.comp, hp, holds_tv]
-  · intro x _
-    rfl
-
 private theorem dedup_restored (xs ys : List Obj) (p q : Obj → Bool)
     (agree : ∀ x, x ∉ ys → p x = q x) :
     dedupL (xs.filter p ++ ys) = dedupL (xs.filter q ++ ys) := by
@@ -183,7 +147,7 @@ theorem no_filing_lookup (A : Serve.App) (db removed : Obj) (dropped added : Lis
     (restored : ∀ f ∈ dropped, f ∈ added) (size : added.length < 2^62) :
     evF (Serve.lostFilingsF A) (.q [db, removed, .q added]) = some (.q []) := by
   let x := Obj.q [db, removed, .q added]
-  let pending := Form.comp Serve.diffF (.pair (.comp (Serve.inferredF A) (.sel 2)) (.sel 3))
+  let pending := Form.comp diffF (.pair (.comp (Serve.inferredF A) (.sel 2)) (.sel 3))
   have diff : except dropped added = [] := by
     apply List.eq_nil_iff_forall_not_mem.mpr
     intro y hy
@@ -195,7 +159,7 @@ theorem no_filing_lookup (A : Serve.App) (db removed : Obj) (dropped added : Lis
   have empty : evF pending x = some (.q []) := by
     unfold pending
     rw [evF_comp, evF_pair, evF_comp, two, Option.bind_some, inferred, Option.bind_some, three,
-        Option.bind_some, Option.bind_some, serve_difference _ _ size, diff]
+        Option.bind_some, Option.bind_some, diffF_correct _ _ size, diff]
   rw [Serve.lostFilingsF, evF_comp]
   change (evF (listF [.sel 1, .sel 2, pending]) x).bind _ = _
   rw [evF_listF, List.mapM_cons, one, List.mapM_cons, two, List.mapM_cons, empty]

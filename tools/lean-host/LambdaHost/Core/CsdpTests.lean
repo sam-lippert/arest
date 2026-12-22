@@ -100,7 +100,7 @@ def education : List Verbalization.Obj :=
    .exclusiveSubtypes [["Doctorate"], ["Master"]] ["Higher", "Degree"],
    .subtype ["Higher", "Degree"] ["Degree"], graduate]
 
-#guard instanceOfIn (namedOf education) (altsOf education) (subtypePairs education) graduate ==
+#guard instanceOfIn (Reader.of (namedOf education) (altsOf education) (subtypePairs education)) graduate ==
   some (("PersonSeeksDegree", ["Lee", "PhD"]), [["Student"], ["Doctorate"]])
 #guard factsOf education == factsOf education.reverse && (unreadOf education).isEmpty
 #guard typedB (signatureOf education) (factsOf education)

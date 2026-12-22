@@ -102,7 +102,7 @@ def ingestF (_declared fields : List String) (keys : String) : Form :=
   let onPage := .comp (.prim "theta:has_key") (.pair (.comp (.sel 2) (.sel 1)) (.sel 2))
   let current := .comp (.alpha (.sel 1)) (.comp (.filter onPage)
     (.comp (.prim "distr") (.pair (.comp (Serve.factsF fields) (.sel 1)) ids)))
-  let drops := .comp Serve.diffF (.pair current facts)
+  let drops := .comp diffF (.pair current facts)
   let insert := .comp (.prim "app:ingest") (listF [.sel 1, .const (.a "sync"), listF [.sel 2]])
   let change := Calls.afterF (.prim "app:change") (.prim "app:calls")
   .comp (.cond (.comp (.prim "null") (.sel 3)) insert change) (listF [.sel 1, facts, drops])

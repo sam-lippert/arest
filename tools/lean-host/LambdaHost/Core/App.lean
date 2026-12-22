@@ -14,6 +14,7 @@ import LambdaHost.Core.Csdp
 import LambdaHost.Core.Families
 import LambdaHost.Core.Local
 import LambdaHost.Core.Judge
+import LambdaHost.Core.Check
 import LambdaHost.Core.World
 import LambdaHost.Core.Query
 import LambdaHost.Core.Storage
@@ -157,25 +158,28 @@ theorem on generated controls (HATEOAS):
     and behind a check that each fact fits a place the store keeps asks nothing of the input (DeltaWrite), and over a
     store kept as the model of its entered facts is judged as closing the model anew would judge it wherever no fact
     it adds stops a rule deriving a fact the store holds and none is one a count reads that the store lacks, two
-    checks the judged write runs with it (DeltaExact); and a
-    change to the facts or to the rules, of rules that deny nothing, is installed incrementally:
+    checks the judged write runs with it (DeltaExact); and a store at rest is checked by finding each fact type's rows,
+    and what a constraint compares them with, by key, which lists each constraint's violations over the facts it holds
+    (WholeCheck); and a change to the facts or to the rules, of rules that deny nothing, is installed incrementally:
     DRed over the closure before it gives exactly the closure after it, and examines only what the change reaches, and
     an insertion costs at most its writes and the ground clauses that read what it writes and adds, its writes alone
-    where no rule reads them (IncrementalInstall); with denied legs, a change is installed stratum by stratum: the
-    strata closed in order are Incremental's stratified install of their rules read as ground rules, each stratum
-    reading its denied facts as the final store holds them, and DRed from the install before a change gives exactly the
-    strata after it (StratifiedInstall). A query, a recipe over the app's fact types, is answered by its meaning over
-    the stored population, which over a closed world is Definition 3's three-valued answer, every row decided; over what
-    is known, the three-valued answer brackets the meaning in every completion of it, gains only as more is read,
-    decides a row whose facts are covered, and answers derived fact types defined in terms of themselves by Fitting's
-    fixpoint (QueriesKnown). The app is built and run by the code proved: what Lean's compiler runs in place of the
-    stratification an app's lambda is emitted by, and of lambda's value equality, answers as the definition does, and
-    the proofs' objects are lambda's values (CompiledAsProved). Compiled against its schema once, a program reads no
-    cell of the schema's, so a store of the business cells alone answers it, and its runs of writes, as the full store
-    does (DeployedNeedsNoMetamodel). An instance is an object that plays a role of its type: the core judges a mandatory
-    over those instances, which a filing of instances can miss, and a write that only adds facts leaves no violation but
-    one before it or one on an object it names (InstancesPlayed). WriteBounds connects the impact plan to
-    role reads and signed repair, and checks UEFI dispatch costs under explicit workload and board bounds.
+    where no rule reads them (IncrementalInstall); with denied legs and aggregates, a change is installed stratum by
+    stratum: the schema's model is Incremental's stratified install of its strata read as ground rules, each stratum
+    reading the facts it denies and those it folds as the final store holds them, and DRed from the install before a
+    change gives exactly the changed schema's model, wherever each aggregate folds a group's values to one answer in any
+    order, as a count does (StratifiedInstall). A query, a recipe over the app's fact types, is answered by its
+    meaning over the stored population, which over a closed world is Definition 3's three-valued answer, every row
+    decided; over what is known, the three-valued answer brackets the meaning in every completion of it, gains only as
+    more is read, decides a row whose facts are covered, and answers derived fact types defined in terms of themselves
+    by Fitting's fixpoint (QueriesKnown). The app is built and run by the code proved: what Lean's compiler runs in
+    place of the stratification an app's lambda is emitted by, and of lambda's value equality, answers as the
+    definition does, and the proofs' objects are lambda's values (CompiledAsProved). Compiled against its schema once,
+    a program reads no cell of the schema's, so a store of the business cells alone answers it, and its runs of
+    writes, as the full store does (DeployedNeedsNoMetamodel). An instance is an object that plays a role of its type:
+    the core judges a mandatory over those instances, which a filing of instances can miss, and a write that only adds
+    facts leaves no violation but one before it or one on an object it names (InstancesPlayed). WriteBounds connects
+    the impact plan to role reads and signed repair, and checks UEFI dispatch costs under explicit workload and board
+    bounds.
   HATEOAS (ServedByHATEOAS): the controls read off what the app commits are exactly Definition 8's admissible controls,
     as LambdaHost.Admissibility models them. For every machine whose stored status, transition event and transition
     target the schema declares unique, as the metamodel does, and every population and input whose model validates, the
@@ -357,8 +361,9 @@ What is stated here of a result is not always all of it:
     consequent's arity, stratified (DerivationFinite). Of a schema with aggregates, the model is stated above the
     population, left as it is by a round of the rules and holding each aggregate's facts over it, not least among such
     sets, and Lemma 1's candidates do not bound it. The localized write is stated of rules in one stratum and no
-    aggregate (LocalWrite), the incremental install of the rules, aggregates aside (IncrementalInstall,
-    StratifiedInstall), and the explanations of rules that deny nothing, of a schema with no aggregate (Explanation).
+    aggregate (LocalWrite), the incremental install of aggregates that each fold a group's values to one answer in any
+    order (StratifiedInstall), its cost of rules that deny nothing (IncrementalInstall), and the explanations of rules
+    that deny nothing, of a schema with no aggregate (Explanation).
   Create: the paper's create also returns the representation; the core's create answers the population it commits and
     the verdict, and the representation is Proposition 3's form run over that population (Corollary 5). It has no
     allocator, an entity's identifier given by the input, and reads no deontic constraint, whose warnings a form of
@@ -576,11 +581,11 @@ or antisymmetric one, which no join tests, it holds no test (ringTests_untested)
 said after its noun, is a unary reading of the noun naming a fact type (clauseFTs), it holds the choice's tests over
 those fact types (mem_tests): of an exclusion, at most one or exactly one of the following holding, a test of each two
 of them, and of an inclusive-or, at least one or exactly one, a test of each role an asserted binary fact type gives the
-noun, where no sentence declares one of the fact types derived (orRoles), which answer the facts at issue (choiceViol,
+noun, where the rules derive none of the fact types short (orRoles), which answer the facts at issue (choiceViol,
 mem_choiceTests), none exactly where the choice holds as Halpin states it, no object playing two of the fact types and
 each object that plays such a role playing one of them (choiceHolds, choiceHolds_iff); of each disjunctive mandatory
 whose every clause names a role of its noun and says each other role with "some" (disjRoles), a test of each role an
-asserted binary fact type gives the noun, where no sentence declares one of the clauses' fact types derived, which
+asserted binary fact type gives the noun, where the rules derive none of the clauses' fact types short, which
 answer the facts at issue (disjViol, mem_disjTests), none exactly where each object that plays such a role plays one of
 the clauses' roles (disjHolds, disjHolds_iff); of each choice over the roles one noun plays whose every clause names a
 role of its noun, said "that", and says each other role "some" (disjRoles), its tests over those roles (mem_tests): of
@@ -932,12 +937,12 @@ def ReadingsCanonical (Sg : Segmenter) : Prop :=
       (∃ rk r m k pq, Verbalization.Obj.ring rk r ∈ objs ∧ r.mids = [m] ∧ m.2.2 = r.head ∧
         Join.resolve objs r = some (k, pq) ∧ t ∈ ringTests k rk) ∨
       (∃ h x cs ks, Verbalization.Obj.choice h x cs ∈ objs ∧ clauseFTs (Join.resolve objs) x cs = some ks ∧
-        t ∈ choiceTests h ks (orRoles (declsOf objs) ks (played objs x))) ∨
+        t ∈ choiceTests h ks (orRoles (shortHeads objs) ks (played objs x))) ∨
       (∃ e x as cs, Verbalization.Obj.disj e x as ∈ objs ∧ jointRoles (Join.resolve objs) e x as = some cs ∧
-        t ∈ (orRoles (declsOf objs) (cs.map (·.1)) (played objs x)).map (disjTest cs)) ∨
+        t ∈ (orRoles (shortHeads objs) (cs.map (·.1)) (played objs x)).map (disjTest cs)) ∨
       (∃ h x as cs, Verbalization.Obj.choiceOf h [] x as ∈ objs ∧
         disjRoles (Join.resolve objs) false x as = some cs ∧
-          t ∈ roleChoiceTests h cs (orRoles (declsOf objs) (cs.map (·.1)) (played objs x))) ∨
+          t ∈ roleChoiceTests h cs (orRoles (shortHeads objs) (cs.map (·.1)) (played objs x))) ∨
       ∃ a as b r, Verbalization.Obj.impossible false (a :: as) ∈ objs ∧
         (a :: as).all Verbalization.unquantified = true ∧ Join.jruleOf objs (conjRule a as) = some (b, r) ∧
           factLegs r = true ∧ Join.safeB (conjTest r) = true ∧ t = conjTest r) ∧
@@ -1072,11 +1077,11 @@ def SchemaIsFacts : Prop :=
   (∀ P Q : List Fact, P.Perm Q → Bootstrap.rebuild P = Bootstrap.rebuild Q) ∧
   (∀ P Q : List Fact, P.Perm Q → Bootstrap.replay P = Bootstrap.replay Q) ∧
   (∀ (objs : List Verbalization.Obj) (stored : List Verbalization.BReading) (b : Bootstrap.Result),
-    Bootstrap.fromReadings objs (schemaOfFast objs) stored = .ok (some b) →
+    Bootstrap.fromReadings objs (compileFast objs) stored = .ok (some b) →
     ∀ p : List Fact, p.Perm (Bootstrap.declarations b.facts) →
-      Bootstrap.replay p = .ok (b.model, Bootstrap.withParticipation objs (schemaOf objs)) ∧
-      b.program = Bootstrap.withParticipation objs (schemaOf objs) ∧
-      readC? (describeC b.program) = some (Bootstrap.withParticipation objs (schemaOf objs))) ∧
+      Bootstrap.replay p = .ok (b.model, Bootstrap.withParticipation objs (schemaOf objs, shortHeads objs)) ∧
+      b.program = Bootstrap.withParticipation objs (schemaOf objs, shortHeads objs) ∧
+      readC? (describeC b.program) = some (Bootstrap.withParticipation objs (schemaOf objs, shortHeads objs))) ∧
   (∀ r : Join.JRule, Bootstrap.representable r = true → ∀ p : List Fact,
     evF (Bootstrap.missingF r) (popObj p) = some (popObj []) ↔ Join.derive p (testOfJ r) = []) ∧
   ∀ (d : Core.D) (n : String) (rest : List Obj) (y : Obj),
@@ -1307,7 +1312,7 @@ def CSDPChecks (reg : Reg) : Prop :=
     ∀ r vs, Verbalization.Obj.fact r vs ∈ objs →
       (∃ f, instanceOf objs (.fact r vs) = some f ∧ f ∈ factsOf objs) ∨ Verbalization.Obj.fact r vs ∈ unreadOf objs) ∧
   (∀ (objs : List Verbalization.Obj) o,
-    (instanceOfIn (namedOf objs) (altsOf objs) (subtypePairs objs) o).map Prod.fst = instanceOf objs o) ∧
+    (instanceOfIn (Reader.of (namedOf objs) (altsOf objs) (subtypePairs objs)) o).map Prod.fst = instanceOf objs o) ∧
   (∀ (n : Nat) (K : List Nat), (∀ i ∈ K, i < n) → shortKey n K = true →
     ∃ A B : List Nat, (∃ j < n, j ∉ A) ∧ (∃ i < n, i ∉ B) ∧
       ∀ R : List (List String), (∀ x ∈ R, x.length = n) → UniqueOn K R → SplitsOn n R A B) ∧
@@ -2391,51 +2396,55 @@ def IncrementalInstall (S : CSchema) : Prop :=
       ∀ x, ¬ Incremental.Reach U (groundOn U S.rules) B (groundOn U R') B' x →
         (x ∈ closeSpec R' B' ↔ x ∈ closeSpec S.rules B)
 
-/-- Beside the paper's results: the incremental install of the rules stratum by stratum, denied legs and all
-(Incremental, after Gupta, Mumick and Subrahmanian's DRed). Each stratum's rules are read as ground rules with denied
-premises over candidates U (Core.Ground.groundRules: a rule derives a candidate from a sublist of the candidates
-wherever the stratum's input holds no candidate of a denied fact type the sublist lacks), and the strata's ground rules,
-stratum by stratum, are the program Incremental installs (groundStrata): each ground rule's premises are among the
-candidates, and its head is a candidate a rule of its stratum derives from them (of_mem_groundRules,
-Core.Ground.sub_of_mem_subs). Over its input L, the clauses of the ground rules L enables (Incremental.reduct) have the
-stratum's closure as their least model above L (groundRules_isModel); so over candidates holding the facts and, for each
-stratum, its candidates over every set of them (CandClosed: the schema's candidates over any facts are such,
-candClosed_self, as are two programs' candidates over any facts, for each program, candClosed_cand), the strata closed
-in order are Incremental's stratified install of their ground rules (install_stratSpec). No stratum's ground rule denies
-a fact it or a later stratum derives, as Incremental's check finds (negBelow_ground, by Incremental.negBelowB_iff), so
-each stratum reads its denied facts from its input as the final store holds them (Incremental.negBelow_reads_final). A
-fact inserted below a stratum disables ground rules of the stratum, and one retracted enables them
-(Incremental.reduct_antitone), so an insertion can retract facts above a denial, as inserting that a person is matched
-retracts that the person is unmatched (insert_retracts_above); a change of facts and of rules, to rules whose strata are
-in order, is installed stratum by stratum by DRed from the install before it, which gives exactly the strata after it
-closed in order, and in the candidates' order the same list (incInstall_ground, Incremental.incInstall_inOrder); and
-where the rules deny nothing, as Join.positiveB decides, an insertion only adds (stratSpec_mono, by
+/-- Beside the paper's results: the incremental install of a schema stratum by stratum, denied legs and aggregates and
+all (Incremental, after Gupta, Mumick and Subrahmanian's DRed). Each stratum is read as ground rules with denied
+premises over candidates U (Core.Ground.groundStratum): a rule derives a candidate from a sublist of the candidates
+wherever the stratum's input holds no candidate of a denied fact type the sublist lacks (groundRules), and an aggregate
+from a sublist of the candidates of the fact types it reads wherever the input holds none of those the sublist lacks
+(groundAggs), so it folds its whole group. The strata's ground rules, stratum by stratum, are the program Incremental
+installs (groundStrata): each ground rule's premises are among the candidates, and its head is a candidate a rule or an
+aggregate of its stratum derives from them (of_mem_groundRules, mem_groundAggs, Core.Ground.sub_of_mem_subs). An
+aggregate is so read where its fold answers the same over any order of its group's values (Agg.ARule.Sym), as a count's
+does (Agg.sym_count); of a sum that is the mu's word. Over its input L, the clauses of the ground rules L enables
+(Incremental.reduct) have as their least model above L the stratum's closure over L with its aggregates' facts
+(groundStratum_isModel); so over candidates holding the facts and, along the closing, each stratum's candidates (CandOK,
+which any two schemas over any facts have, candOK_candsA), the schema's model is Incremental's stratified install of its
+strata's ground rules (install_model). No ground rule of a stratum denies a fact the stratum or a later one derives, as
+Incremental's check finds (negBelow_ground, by Incremental.negBelowB_iff), so each stratum reads the facts it denies and
+those it folds from its input as the final store holds them (Incremental.negBelow_reads_final). A fact inserted below a
+stratum disables ground rules of the stratum, and one retracted enables them (Incremental.reduct_antitone), so an
+insertion can retract facts above a denial, as inserting that a person is matched retracts that the person is unmatched
+(insert_retracts_above); a change of facts and of the schema, to one whose strata are in order, is installed stratum by
+stratum by DRed from the install before it, which gives exactly the changed schema's model of the changed facts, and in
+the candidates' order the same list (incInstall_model, Incremental.incInstall_inOrder); and where the rules deny
+nothing, as Join.positiveB decides, and the schema has no aggregate, an insertion only adds (modelSpec_mono, by
 Incremental.install_insert_adds). -/
 def StratifiedInstall (S : CSchema) : Prop :=
-  (∀ P : List Fact, CandClosed (cand S.rules P) (strata S.rules)) ∧
-  (∀ (R' : List Join.JRule) (P : List Fact),
-    CandClosed (cand (S.rules ++ R') P) (strata S.rules) ∧ CandClosed (cand (S.rules ++ R') P) (strata R')) ∧
+  (∀ (S' : CSchema) (P P' : List Fact), ∃ U : List Fact, Finiteness.Sub P U ∧ Finiteness.Sub P' U ∧
+    CandOK U (strataA S) P ∧ CandOK U (strataA S') P') ∧
+  (∀ a ∈ S.aggs, a.op = .count → a.Sym) ∧
   (S.rules.all Join.positiveB = true ↔ ∀ r ∈ S.rules, Join.Positive r) ∧
-  ((∀ r ∈ S.rules, Join.Positive r) → ∀ P P' : List Fact, Finiteness.Sub P P' →
-    Finiteness.Sub (stratSpec S.rules P) (stratSpec S.rules P')) ∧
+  (S.aggs = [] → (∀ r ∈ S.rules, Join.Positive r) → ∀ P P' : List Fact, Finiteness.Sub P P' →
+    Finiteness.Sub (modelSpec S P) (modelSpec S P')) ∧
   (StrataOK (strata unmatchedRules) ∧
     ¬ ∀ P D : List Fact, Finiteness.Sub (stratSpec unmatchedRules P) (stratSpec unmatchedRules (P ++ D))) ∧
   ∀ U : List Fact,
-    (∀ Rk ∈ strata S.rules, ∀ g ∈ groundRules U Rk,
-      Finiteness.Sub g.pos U ∧ g.head ∈ U ∧ ∃ r ∈ Rk, g.head ∈ Join.derive g.pos r) ∧
-    Incremental.NegBelow (groundStrata U S.rules) ∧ Incremental.negBelowB (groundStrata U S.rules) = true ∧
-    (∀ Rk ∈ strata S.rules, ∀ L L' : List Fact, Finiteness.Sub L L' →
-      Finiteness.Sub (Incremental.reduct L' (groundRules U Rk)) (Incremental.reduct L (groundRules U Rk))) ∧
-    (∀ Rk ∈ strata S.rules, ∀ L : List Fact, Finiteness.Sub (cand Rk L) U →
-      Incremental.IsModel U (Incremental.reduct L (groundRules U Rk)) L (closeSpec Rk L)) ∧
-    (∀ P : List Fact, Finiteness.Sub P U → Incremental.ReadsFinal U (groundStrata U S.rules) P) ∧
-    (∀ P : List Fact, CandClosed U (strata S.rules) → Finiteness.Sub P U →
-      Incremental.Same (Incremental.install U (groundStrata U S.rules) P) (stratSpec S.rules P)) ∧
-    ∀ (R' : List Join.JRule) (P P' : List Fact), StrataOK (strata R') → CandClosed U (strata R') →
-      Finiteness.Sub P U → Finiteness.Sub P' U →
-      Incremental.Same (Incremental.incInstall U (groundStrata U S.rules) (groundStrata U R') P P') (stratSpec R' P') ∧
-      Incremental.inOrder U (Incremental.incInstall U (groundStrata U S.rules) (groundStrata U R') P P') =
-        Incremental.inOrder U (Incremental.install U (groundStrata U R') P')
+    (∀ p ∈ strataA S, ∀ g ∈ groundStratum U p,
+      Finiteness.Sub g.pos U ∧ g.head ∈ U ∧
+        ((∃ r ∈ p.1, g.head ∈ Join.derive g.pos r) ∨ ∃ a ∈ p.2, g.head ∈ a.derive g.pos)) ∧
+    Incremental.NegBelow (groundStrata U S) ∧ Incremental.negBelowB (groundStrata U S) = true ∧
+    (∀ p ∈ strataA S, ∀ L L' : List Fact, Finiteness.Sub L L' →
+      Finiteness.Sub (Incremental.reduct L' (groundStratum U p)) (Incremental.reduct L (groundStratum U p))) ∧
+    ((∀ a ∈ S.aggs, a.Sym) → ∀ p ∈ strataA S, ∀ L : List Fact, Finiteness.Sub (cand p.1 (aggStep p.2 L)) U →
+      Incremental.IsModel U (Incremental.reduct L (groundStratum U p)) L (closeSpec p.1 (aggStep p.2 L))) ∧
+    (∀ P : List Fact, Finiteness.Sub P U → Incremental.ReadsFinal U (groundStrata U S) P) ∧
+    ((∀ a ∈ S.aggs, a.Sym) → ∀ P : List Fact, CandOK U (strataA S) P → Finiteness.Sub P U →
+      Incremental.Same (Incremental.install U (groundStrata U S) P) (modelSpec S P)) ∧
+    ∀ (S' : CSchema) (P P' : List Fact), StrataAOK (strataA S') → (∀ a ∈ S'.aggs, a.Sym) →
+      CandOK U (strataA S') P' → Finiteness.Sub P U → Finiteness.Sub P' U →
+      Incremental.Same (Incremental.incInstall U (groundStrata U S) (groundStrata U S') P P') (modelSpec S' P') ∧
+      Incremental.inOrder U (Incremental.incInstall U (groundStrata U S) (groundStrata U S') P P') =
+        Incremental.inOrder U (Incremental.install U (groundStrata U S') P')
 
 /-- Definition 3 (Population), read three-valued over the app's facts (Core.World, LambdaHost.OpenWorld): each fact is
 read as the world of its type says, closed, open over the stored population, or open over an external system whose
@@ -2590,13 +2599,15 @@ over a store held as a table is judged from what it adds, which agrees with the 
 and behind a check that each fact fits a place the store keeps asks nothing of the input (DeltaWrite), and over a store
 kept as the model of its entered facts is judged as closing the model anew would judge it wherever no fact it adds
 stops a rule deriving a fact the store holds and none is one a count reads that the store lacks, two checks the judged
-write runs with it (DeltaExact); and a change to the facts or to the rules, of rules that deny nothing, is installed
-incrementally: DRed
+write runs with it (DeltaExact); and a store at rest is checked by finding each fact type's rows, and what a constraint
+compares them with, by key, which lists each constraint's violations over the facts it holds (WholeCheck); and a change
+to the facts or to the rules, of rules that deny nothing, is installed incrementally: DRed
 over the closure before it gives exactly the closure after it, and examines only what the change reaches, and an
 insertion costs at most its writes and the ground clauses that read what it writes and adds, its writes alone where no
-rule reads them (IncrementalInstall); with denied legs, a change is installed stratum by stratum: the strata closed in
-order are Incremental's stratified install of their rules read as ground rules, each stratum reading its denied facts as
-the final store holds them, and DRed from the install before a change gives exactly the strata after it
+rule reads them (IncrementalInstall); with denied legs and aggregates, a change is installed stratum by stratum: the
+schema's model is Incremental's stratified install of its strata read as ground rules, each stratum reading the facts it
+denies and those it folds as the final store holds them, and DRed from the install before a change gives exactly the
+changed schema's model, wherever each aggregate folds a group's values to one answer in any order, as a count does
 (StratifiedInstall). A query, a recipe over the app's fact types, is answered by its meaning over the stored population,
 which over a closed world is Definition 3's three-valued answer, every row decided; over what is known, the three-valued
 answer brackets the meaning in every completion of it, gains only as more is read, decides a row whose facts are
@@ -2625,7 +2636,7 @@ def RunByAST (reg : Reg) : Prop :=
     DerivationFinite S ∧ StateTransfer reg S ∧ RepresentationDerived reg S ∧ PolicyRepresentable reg S ∧
       SubscriptionRepresented reg S ∧ TenantIsolated reg S ∧ HostBoundary S ∧ CreateRuns reg S ∧ VerdictCost S ∧
         BuildCost reg S ∧ RelationChecks reg S ∧ LocalWrite reg S ∧ JudgedWrite reg S ∧ DeltaWrite reg S ∧
-          DeltaExact reg S ∧ IncrementalInstall S ∧ StratifiedInstall S ∧ ASTSystem reg S) ∧
+          DeltaExact reg S ∧ WholeCheck reg S ∧ IncrementalInstall S ∧ StratifiedInstall S ∧ ASTSystem reg S) ∧
   (∀ (p : List Fact) (m : Bootstrap.Model) (s : CSchema), Bootstrap.replay p = .ok (m, s) →
     DerivationFinite s ∧ StateTransfer reg s ∧ CreateRuns reg s ∧ ASTSystem reg s) ∧
   SingleTransition ∧ DeonticWarns reg ∧ SystemRules reg ∧ ProgramsAlgebra reg ∧ OpenWorldRead ∧ QueriesKnown ∧
@@ -3209,19 +3220,30 @@ theorem incrementalInstall (S : CSchema) : IncrementalInstall S := fun hp U => b
 
 /-- The incremental install stratum by stratum holds of every schema whose strata are in order, as those of every
 schema read from facts are (DerivationFinite). -/
-theorem stratifiedInstall {S : CSchema} (hok : StrataOK (strata S.rules)) : StratifiedInstall S :=
-  ⟨fun P => candClosed_self S.rules P, fun R' P => candClosed_cand S.rules R' P,
+theorem stratifiedInstall {S : CSchema} (hok : StrataAOK (strataA S)) : StratifiedInstall S :=
+  ⟨fun S' P P' => ⟨candsA (strataA S) P ++ candsA (strataA S') P',
+      fun x hx => List.mem_append_left _ (sub_candsA _ _ x hx),
+      fun x hx => List.mem_append_right _ (sub_candsA _ _ x hx),
+      candOK_mono _ (fun _ hx => List.mem_append_left _ hx) (candOK_candsA _ _),
+      candOK_mono _ (fun _ hx => List.mem_append_right _ hx) (candOK_candsA _ _)⟩,
+    fun _ _ h => Agg.sym_count h,
     ⟨fun h r hr => (Join.positiveB_iff r).mp (List.all_eq_true.mp h r hr),
       fun h => List.all_eq_true.mpr fun r hr => (Join.positiveB_iff r).mpr (h r hr)⟩,
-    fun hp _ _ h => stratSpec_mono hok hp h, insert_retracts_above,
-    fun U => ⟨fun _ _ _ hg => ⟨Ground.sub_of_mem_subs (of_mem_groundRules hg).1, (of_mem_groundRules hg).2.1,
-        (of_mem_groundRules hg).2.2.1⟩, negBelow_ground (strata S.rules) U hok,
-      (Incremental.negBelowB_iff _).mpr (negBelow_ground (strata S.rules) U hok),
+    fun ha hp _ _ h => modelSpec_mono hok ha hp h, insert_retracts_above,
+    fun U => ⟨fun p _ g hg => by
+        rcases List.mem_append.mp hg with h | h
+        · obtain ⟨hs, hU, hd, _⟩ := of_mem_groundRules h
+          exact ⟨Ground.sub_of_mem_subs hs, hU, .inl hd⟩
+        · obtain ⟨hs, hU, hd, _⟩ := mem_groundAggs.mp h
+          exact ⟨fun x hx => (List.mem_filter.mp (Ground.sub_of_mem_subs hs x hx)).1, hU, .inr hd⟩,
+      negBelow_ground (strataA S) U hok, (Incremental.negBelowB_iff _).mpr (negBelow_ground (strataA S) U hok),
       fun _ _ _ _ h => Incremental.reduct_antitone _ h,
-      fun Rk hk _ hL => groundRules_isModel (strataOK_fixed hok Rk hk) hL,
+      fun hs p hp _ hL => groundStratum_isModel (strataAOK_stratum hok p hp).1 (strataAOK_stratum hok p hp).2
+        (fun a ha => hs a ((mem_strataA hp).2 a ha)) hL,
       fun _ hP => readsFinal_ground hok hP,
-      fun _ hU hP => install_stratSpec hok hU hP,
-      fun _ _ _ hok' hU' hP hP' => ⟨incInstall_ground hok' hP hP' hU', Incremental.incInstall_inOrder _ _ hP hP'⟩⟩⟩
+      fun hs _ hU hP => install_model hok hs hU hP,
+      fun _ _ _ hok' hs' hU' hP hP' =>
+        ⟨incInstall_model hok' hs' hP hP' hU', Incremental.incInstall_inOrder _ _ hP hP'⟩⟩⟩
 
 /-- An app runs as an applicative state transition system: each create finite and committing where it
 validates, and a tenant's step writing its own FILE cell alone. -/
@@ -3299,7 +3321,8 @@ theorem runByAST (reg : Reg) : RunByAST reg :=
       localWrite reg S (readC?_sound hQ).2.2,
       judgedWrite reg S (readC?_sound hQ).2.2, deltaWrite reg S (readC?_sound hQ).2.2 (readC?_joins hQ).1,
       deltaExact reg S (readC?_sound hQ).2.2 (readC?_joins hQ).1 ((stratB_iff _).mp (readC?_strat hQ)),
-      incrementalInstall S, stratifiedInstall (derivationFinite_of_facts Q S hQ).1,
+      wholeCheck reg S,
+      incrementalInstall S, stratifiedInstall (derivationFinite_of_facts Q S hQ).2.2.1,
       astSystem reg (readC?_sound hQ).2.2⟩,
     fun _ _ _ h => run_reopened reg h,
     singleTransition, deonticWarns reg, systemRules reg, programsAlgebra reg, openWorldRead, queriesKnown,

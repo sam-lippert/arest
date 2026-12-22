@@ -85,11 +85,37 @@ private def populationReading (ps : List (Words × Words)) (choices : List BRead
     | [d] => some d
     | _ => none
 
-private def readInstance (ps : List (Words × Words)) (choices : List BReading)
+/-- The reader of the facts the readings say, formed once for all of them: the declared readings named, their
+alternatives, the subtype pairs, and the readings a fact may be said in (each declared reading and each alternative)
+with a set of them, so whether a fact's reading is one of them is asked of the set rather than of each in turn. -/
+structure Reader where
+  ds : Named
+  as : List (BReading × BReading)
+  ps : List (Words × Words)
+  choices : List BReading
+  set : Std.HashSet BReading
+  formed : ∀ r, set.contains r = choices.contains r
+
+/-- The reader over the declared readings named, their alternatives, and the subtype pairs. -/
+def Reader.of (ds : Named) (as : List (BReading × BReading)) (ps : List (Words × Words)) : Reader :=
+  let cs := ds.list.map Prod.fst ++ as.map Prod.snd
+  ⟨ds, as, ps, cs, Std.HashSet.ofList cs, fun _ => Std.HashSet.contains_ofList⟩
+
+/-- populationReading asked of a reader: a reading among its choices is found in its set. -/
+private def populationReadingR (R : Reader) (r : BReading) : Option BReading :=
+  if R.set.contains r then some r else populationReading R.ps R.choices r
+
+private theorem populationReadingR_eq (R : Reader) (r : BReading) :
+    populationReadingR R r = populationReading R.ps R.choices r := by
+  unfold populationReadingR populationReading
+  rw [R.formed r]
+  cases R.choices.contains r <;> rfl
+
+private def readInstance (pop : BReading → Option BReading)
     (resolve : BReading → Option (String × Option (List Nat × List Nat))) :
     Verbalization.Obj → Option (Fact × List Words)
   | .fact r vs =>
-    (populationReading ps choices r).bind fun d =>
+    (pop r).bind fun d =>
       if vs.length = (Join.nounsOf r).length ∧ vs.length = (Join.nounsOf d).length then
         (resolve d).map fun (k, pq) => match pq with
           | none => ((k, vs), Join.nounsOf r)
@@ -99,11 +125,12 @@ private def readInstance (ps : List (Words × Words)) (choices : List BReading)
 
 /-- The fact in primary order and the players the speaker named, in that same
 order. An inherited role still supplies evidence of the more specific type. -/
-def instanceOfIn (ds : List (BReading × String)) (as : List (BReading × BReading)) (ps : List (Words × Words)) :=
-  readInstance ps (ds.map Prod.fst ++ as.map Prod.snd) (resolveIn ds as)
+def instanceOfIn (R : Reader) : Verbalization.Obj → Option (Fact × List Words) :=
+  readInstance (populationReadingR R) (resolveIn R.ds R.as)
 
 def instanceOf (objs : List Verbalization.Obj) (o : Verbalization.Obj) : Option Fact :=
-  (readInstance (subtypePairs objs) (declared objs ++ (altsOf objs).map Prod.snd) (Join.resolve objs) o).map Prod.fst
+  (readInstance (populationReading (subtypePairs objs) (declared objs ++ (altsOf objs).map Prod.snd))
+    (Join.resolve objs) o).map Prod.fst
 
 /-- Exact declarations take precedence over a possible specialization.
 The public instance reader uses the resolved relation and its inverse
@@ -116,11 +143,17 @@ theorem instanceOf_exact {objs : List Verbalization.Obj} {r : BReading} {k : Str
   cases pq <;> simp [instanceOf, readInstance, populationReading, hd, hr, hv, placedV]
 
 theorem instanceOfIn_eq (objs : List Verbalization.Obj) (o : Verbalization.Obj) :
-    (instanceOfIn (namedOf objs) (altsOf objs) (subtypePairs objs) o).map Prod.fst = instanceOf objs o := by
-  have h : Join.resolve objs = resolveIn (namedOf objs) (altsOf objs) := funext (resolve_eq objs)
+    (instanceOfIn (Reader.of (namedOf objs) (altsOf objs) (subtypePairs objs)) o).map Prod.fst = instanceOf objs o := by
+  have h : resolveIn (Reader.of (namedOf objs) (altsOf objs) (subtypePairs objs)).ds
+      (Reader.of (namedOf objs) (altsOf objs) (subtypePairs objs)).as = Join.resolve objs :=
+    (funext (resolve_eq objs)).symm
+  have hp : populationReadingR (Reader.of (namedOf objs) (altsOf objs) (subtypePairs objs)) =
+      populationReading (subtypePairs objs) (declared objs ++ (altsOf objs).map Prod.snd) := by
+    funext r
+    rw [populationReadingR_eq]
+    simp [Reader.of, namedOf, named, Function.comp_def]
   unfold instanceOfIn instanceOf
-  rw [h]
-  simp [namedOf, named, Function.comp_def]
+  rw [hp, h]
 
 /-- The facts the readings say, read. -/
 def factsOf (objs : List Verbalization.Obj) : List Fact := objs.filterMap (instanceOf objs)

@@ -7,7 +7,6 @@ serialized into an auxiliary table. -/
 namespace Core.Bootstrap
 open Verbalization (BReading Words)
 
-local instance : Hashable BReading := ⟨fun r => hash (r.head, r.mids, r.tail)⟩
 
 structure Result where
   facts : List Fact
@@ -16,7 +15,7 @@ structure Result where
 
 /-- The parser declares a semi-derived reading twice. A doubled mark also
 asks for storage. Both distinctions belong to the fact type. -/
-private def modesOf (ds : List (BReading × String)) (dk : List (String × Bool))
+private def modesOf (ds : Named) (dk : List (String × Bool))
     (stored : List BReading) : Modes :=
   let keep := stored.filterMap (ftKeyIn ds)
   (dk.filterMap fun (k, d) =>
@@ -87,7 +86,7 @@ private def pathsOf (objs : List Verbalization.Obj) : List Fact :=
 /-- Absorption choices are authored binary facts. Resolve them like other
 populations, so an alternate reading cannot swap the target and the choice. -/
 def absorptionFacts (objs : List Verbalization.Obj) : List Fact :=
-  let reader := instanceOfIn (namedOf objs) (altsOf objs) (subtypePairs objs)
+  let reader := instanceOfIn (Reader.of (namedOf objs) (altsOf objs) (subtypePairs objs))
   (objs.filterMap fun o => do
     let .fact _ _ := o | none
     let some (f, _) := reader o | none
@@ -122,20 +121,20 @@ private def participationOf (objs : List Verbalization.Obj) (cs : CSchema) : Par
     | .factType r false | .readings r _ false =>
       (ftKeyIn ds r).map fun k => (k, Join.nounsOf r)
     | _ => none
-  let primaries := ds.mapIdx fun i (r, _) => (r, nameIn ds r i)
+  let primaries := ds.list.mapIdx fun i (r, _) => (r, nameAt ds r i)
   participation (typeFacts objs) primaries asserted (cs.mcs.map Prod.snd)
 
 /-- An explicitly declared disjunction also quantifies over the reference
-population. Independence leaves this constraint in force. -/
-private def withChoices (objs : List Verbalization.Obj) (cs : CSchema) : CSchema :=
+population. Independence leaves this constraint in force. The schema comes with
+the fact types its rules derive short, and a disjunction over one tests nothing. -/
+private def withChoices (objs : List Verbalization.Obj) (c : CSchema × List String) : CSchema :=
   let ds := namedOf objs
-  if (ftKeyIn ds instReading).isNone then cs else
+  if (ftKeyIn ds instReading).isNone then c.1 else
   let resolve := resolveIn ds (altsOf objs)
-  let dk := declsIn ds objs
   let roots := Verbalization.primitiveNouns objs
   let typed := fun (n : Words) (rs : Option RoleSet) => do
     let roles ← rs
-    guard (roots.contains n && !roles.isEmpty && !roles.any fun r => dk.contains (r.1, true))
+    guard (roots.contains n && !roles.isEmpty && !roles.any fun r => c.2.contains r.1)
     return participationTest instances (" ".intercalate n) roles
   let extra := objs.filterMap fun
     | .disj e x as => typed x (jointRoles resolve e x as)
@@ -143,25 +142,28 @@ private def withChoices (objs : List Verbalization.Obj) (cs : CSchema) : CSchema
     | .choice h x ks => if inclH h then typed x ((clauseFTs resolve x ks).map fun fs =>
         fs.map fun k => (k, 1, 0)) else none
     | _ => none
-  { cs with tests := cs.tests ++ extra }
+  { c.1 with tests := c.1.tests ++ extra }
 
-def withParticipation (objs : List Verbalization.Obj) (cs : CSchema) : CSchema :=
-  { cs with tests := (withChoices objs cs).tests ++ (participationOf objs cs).tests }
+/-- The schema with its tests over typed instances: those of its disjunctions and
+those of its mandatory roles. -/
+def withParticipation (objs : List Verbalization.Obj) (c : CSchema × List String) : CSchema :=
+  { c.1 with tests := (withChoices objs c).tests ++ (participationOf objs c.1).tests }
 
 /-- Each named primary is declared once, even when a semi-derived fact type has
 both asserted and derived declarations. Alternate readings share its predicate. -/
-private def author (objs : List Verbalization.Obj) (cs : CSchema) (stored : List BReading) :
+private def author (objs : List Verbalization.Obj) (c : CSchema × List String) (stored : List BReading) :
     Except String (Option (List Fact × List (List BReading))) := do
+  let cs := c.1
   let named := namedOf objs
-  if !named.any (·.2 == atPos) && !named.any (·.2 == hasRole) then return none
+  if !named.list.any (·.2 == atPos) && !named.list.any (·.2 == hasRole) then return none
   let alts := altsOf objs
   let mut seen : Std.HashSet BReading := {}
   let mut decls : Array SeedDecl := #[]
   let mut words : Array (List BReading) := #[]
-  for ((r, _), i) in named.zipIdx do
+  for ((r, _), i) in named.list.zipIdx do
     if seen.contains r then continue
     seen := seen.insert r
-    let k := nameIn named r i
+    let k := nameAt named r i
     let rs := (alts.filter (·.1 == r)).map Prod.snd |>.eraseDups
     let some ps := rs.mapM (fun a => (Join.permOf r a).map Prod.fst)
       | throw s!"ambiguous alternate of {k}"
@@ -192,7 +194,7 @@ private def author (objs : List Verbalization.Obj) (cs : CSchema) (stored : List
   let facts := describe s ++ texts ++ keys ++ typeFacts objs ++ absorptionFacts objs ++
     (participationOf objs cs).facts s ++
     modes.map (fun (k, m) => (mode, [k, m])) ++ comparisons.toList
-  return some (facts ++ assertionOrder objs ++ (← programFacts s (withChoices objs cs) modes sentences), words.toList)
+  return some (facts ++ assertionOrder objs ++ (← programFacts s (withChoices objs c) modes sentences), words.toList)
 
 /-- The relations exported by declarations. Other population facts such
 as a provided rule's provenance supply no input to the executable reader. -/
@@ -212,9 +214,9 @@ private def mismatch (a b : CSchema) : String :=
 /-- Translation validation at the publication boundary. The value installed
 is the reader's independent result. The source only supplies the comparison
 and diagnostic, never a replacement for a missing rule or test. -/
-def fromReadings (objs : List Verbalization.Obj) (cs : CSchema) (stored : List BReading := []) :
+def fromReadings (objs : List Verbalization.Obj) (c : CSchema × List String) (stored : List BReading := []) :
     Except String (Option Result) :=
-  match author objs cs stored with
+  match author objs c stored with
   | .error e => .error e
   | .ok none => .ok none
   | .ok (some (facts, words)) =>
@@ -223,19 +225,19 @@ def fromReadings (objs : List Verbalization.Obj) (cs : CSchema) (stored : List B
     | .ok (m, program) =>
       if !renders m words || !ReadingMeaning.aligned objs m then
         .error "stored readings disagree with the declared predicates, players or role placements"
-      else if program = withParticipation objs cs then .ok (some ⟨facts, m, program⟩)
-      else .error (mismatch (withParticipation objs cs) program)
+      else if program = withParticipation objs c then .ok (some ⟨facts, m, program⟩)
+      else .error (mismatch (withParticipation objs c) program)
 
 /-- Every successfully published metamodel package, in every enumeration of
 its declaration rows, gives exactly the schema of the readings. This includes
 multiplicity and ordering of violations and join bindings. The theorem also
 identifies the compiler's installed value and the internal proof description. -/
 theorem fromReadings_replay {objs : List Verbalization.Obj} {stored : List BReading} {b : Result}
-    (h : fromReadings objs (schemaOfFast objs) stored = .ok (some b)) {p : List Fact}
+    (h : fromReadings objs (compileFast objs) stored = .ok (some b)) {p : List Fact}
     (hp : p.Perm (declarations b.facts)) :
-    replay p = .ok (b.model, withParticipation objs (schemaOf objs)) ∧
-    b.program = withParticipation objs (schemaOf objs) ∧
-    readC? (describeC b.program) = some (withParticipation objs (schemaOf objs)) := by
+    replay p = .ok (b.model, withParticipation objs (schemaOf objs, shortHeads objs)) ∧
+    b.program = withParticipation objs (schemaOf objs, shortHeads objs) ∧
+    readC? (describeC b.program) = some (withParticipation objs (schemaOf objs, shortHeads objs)) := by
   rw [replay_perm hp]
   unfold fromReadings at h
   split at h
@@ -248,7 +250,7 @@ theorem fromReadings_replay {objs : List Verbalization.Obj} {stored : List BRead
   split at h <;> try contradiction
   rename_i heq
   cases h
-  rw [schemaOfFast_eq] at heq
+  rw [compileFast_eq] at heq
   subst program
   exact ⟨hread, rfl, replay_admitted hread⟩
 
@@ -256,7 +258,7 @@ theorem fromReadings_replay {objs : List Verbalization.Obj} {stored : List BRead
 For each admitted spelling the database query has its specified truth
 conditions, including all permutations of repeated players. -/
 theorem fromReadings_meaning {objs : List Verbalization.Obj} {stored : List BReading} {b : Result}
-    {cs : CSchema} (h : fromReadings objs cs stored = .ok (some b))
+    {c : CSchema × List String} (h : fromReadings objs c stored = .ok (some b))
     (S : Verbalization.Segmenter)
     (hw : ∀ e ∈ ReadingMeaning.stored b.model, Verbalization.wfB S e.phrase) :
     ReadingMeaning.Agreement S objs b.model := by

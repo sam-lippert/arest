@@ -139,7 +139,7 @@ structure Correct : Prop where
       DesignReadings.qualify ds q a p adj b t = .quantified q a (p ++ adj) [] b t
   constraints : ConstraintMeaning.Correct
   guards : Serve.Guard.Meaning.Correct
-  publication : ∀ {objs stored b cs}, Bootstrap.fromReadings objs cs stored = .ok (some b) →
+  publication : ∀ {objs stored b c}, Bootstrap.fromReadings objs c stored = .ok (some b) →
     ∀ S, (∀ e ∈ ReadingMeaning.stored b.model, Verbalization.wfB S e.phrase) →
       ReadingMeaning.Agreement S objs b.model
   metamodel : ∀ {S objs m}, audit S objs m → Covered S objs m

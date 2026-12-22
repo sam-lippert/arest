@@ -488,14 +488,21 @@ theorem agg_closed (a : Agg.ARule) : closed (Agg.aggF a) := by
   repeat' first | apply And.intro | decide
 
 private theorem aggregate_step (aggs : List Agg.ARule) : closed (aggStepF aggs) := by
-  change (true && accepts basis (listF (.prim "id" :: aggs.map Agg.aggF))) = true
-  rw [Bool.true_and]
-  apply list_ok
-  intro f hf
-  rcases List.mem_cons.mp hf with rfl | h
-  · rfl
-  · obtain ⟨a, _, rfl⟩ := List.mem_map.mp h
-    exact agg_closed a
+  have sub : ∀ r : Join.JRule, accepts basis (subPopF (aggTypes aggs) r) := fun r => by
+    change (true && accepts basis (listF ((uniqS (legTypes r)).map fun t => .sel ((aggTypes aggs).idxOf t + 1)))) = true
+    rw [Bool.true_and]
+    exact list_ok _ (by intro f hf; obtain ⟨_, _, rfl⟩ := List.mem_map.mp hf; rfl)
+  have each : accepts basis (listF (.sel 1 :: aggs.map fun a => Form.comp (Agg.aggF a)
+      (.comp (subPopF (aggTypes aggs) a.jr) (.sel 2)))) := by
+    apply list_ok
+    intro f hf
+    rcases List.mem_cons.mp hf with rfl | h
+    · rfl
+    · obtain ⟨a, _, rfl⟩ := List.mem_map.mp h
+      have ha : accepts basis (Agg.aggF a) = true := agg_closed a
+      simp [accepts, ha, sub a.jr]
+  simp [closed, aggStepF, accepts, each, slices_ok]
+  all_goals decide
 
 private theorem stratum_ok (p : List Join.JRule × List Agg.ARule) : PureCode (stratAV p) := by
   unfold stratAV

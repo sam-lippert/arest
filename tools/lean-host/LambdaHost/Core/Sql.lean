@@ -205,8 +205,23 @@ statement, the fact's values⟩, a put step binding each value as its text. -/
 def stepF (ix : Obj) (c : Nat) : Form :=
   listF [.const (.a "put"), .comp (.sel c) (.comp (planF ix) (.sel 1)), .prim "tl"]
 
-/-- Facts to the steps putting each. -/
-def putStepsF (ix : Obj) : Form := .alpha (stepF ix 3)
+/-- Over a list of facts: the list keyed by fact type (theta:keyed), an entry ⟨fact type, fact⟩ for each. -/
+def keyedFactsF : Form :=
+  .comp (.prim "theta:keyed") (.pair (.const (.n 1)) (.alpha (.pair (.sel 1) (.prim "id"))))
+
+/-- Over a list of facts: each fact type among them once (dedup), beside the list keyed by fact type (keyedFactsF), so
+what a fact type's facts share is found once for all of them. -/
+def byTypeF : Form := .comp (.prim "distr") (.pair (.comp (.prim "dedup") (.alpha (.sel 1))) keyedFactsF)
+
+/-- Over ⟨fact type, the facts keyed by fact type⟩: that type's facts, found by key (theta:at_key), in their order. -/
+def typeFactsF : Form := .comp (.alpha (.sel 2)) (.prim "theta:at_key")
+
+/-- Facts to the steps putting each, ⟨put, the statement, the fact's values⟩: each fact type's facts together, in their
+order, its put statement found once for all of them (byTypeF), so a fact type's plan row is looked up once rather than
+once for each of its facts, and the store's rows arrive table by table. -/
+def putStepsF (ix : Obj) : Form :=
+  .comp (.prim "concat") (.comp (.alpha (.comp (.alpha (listF [.const (.a "put"), .sel 2, .comp (.prim "tl") (.sel 1)]))
+    (.comp (.prim "distr") (.pair typeFactsF (.comp (.sel 3) (.comp (planF ix) (.sel 1))))))) byTypeF)
 
 /-- Facts to the steps dropping each. -/
 def dropStepsF (ix : Obj) : Form := .alpha (stepF ix 4)

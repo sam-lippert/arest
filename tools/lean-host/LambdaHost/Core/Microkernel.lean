@@ -70,7 +70,7 @@ def Displayed (ds : Surface.Design) (s : CSchema) (P I : List Fact) (q : Surface
 
 structure Published (ds : Surface.Design) (b : Bootstrap.Result) (p : List Fact) : Prop where
   read : Bootstrap.replay p = .ok (b.model, b.program)
-  exactProgram : b.program = Bootstrap.withParticipation ds (schemaOf ds)
+  exactProgram : b.program = Bootstrap.withParticipation ds (schemaOf ds, shortHeads ds)
   loaded : Ready p b.program
   design : ∀ sg, DomainMeaning.audit sg ds b.model → DomainMeaning.Covered sg ds b.model
   view : ∀ P I (q : Surface.Request), PosOn b.program.mcPos (P ++ I) →
@@ -80,7 +80,7 @@ structure Published (ds : Surface.Design) (b : Bootstrap.Result) (p : List Fact)
 
 theorem published {ds : Surface.Design} {stored : List Verbalization.BReading}
     {b : Bootstrap.Result} {p : List Fact}
-    (h : Bootstrap.fromReadings ds (schemaOfFast ds) stored = .ok (some b))
+    (h : Bootstrap.fromReadings ds (compileFast ds) stored = .ok (some b))
     (hp : p.Perm (Bootstrap.declarations b.facts)) : Published ds b p := by
   obtain ⟨read, eq, _⟩ := Bootstrap.fromReadings_replay h hp
   rw [← eq] at read
@@ -120,7 +120,7 @@ structure Correct : Prop where
   reopen : ∀ {p model s}, Bootstrap.replay p = .ok (model, s) → Ready p s
   step : ∀ ds P I, outcome (schemaOf ds) P I = Surface.step ds P I
   publication : ∀ {ds stored b p},
-    Bootstrap.fromReadings ds (schemaOfFast ds) stored = .ok (some b) →
+    Bootstrap.fromReadings ds (compileFast ds) stored = .ok (some b) →
     List.Perm p (Bootstrap.declarations b.facts) → Published ds b p
 
 theorem correct : Correct :=

@@ -77,10 +77,10 @@ theorem replay_seed {p : List Fact} {m : Bootstrap.Model} {s : CSchema}
 schema. Both results survive every enumeration of the declaration cells. -/
 theorem published {objs : List Verbalization.Obj} {stored : List Verbalization.BReading}
     {b : Bootstrap.Result} {p : List Fact}
-    (h : Bootstrap.fromReadings objs (schemaOfFast objs) stored = .ok (some b))
+    (h : Bootstrap.fromReadings objs (compileFast objs) stored = .ok (some b))
     (hp : p.Perm (Bootstrap.declarations b.facts)) :
     extract p = some metaSchema ∧ (slice p).Perm seed ∧
-    Bootstrap.replay p = .ok (b.model, Bootstrap.withParticipation objs (schemaOf objs)) := by
+    Bootstrap.replay p = .ok (b.model, Bootstrap.withParticipation objs (schemaOf objs, shortHeads objs)) := by
   have opened := (Bootstrap.fromReadings_replay h hp).1
   have good : extract p = some metaSchema := KernelCompiler.sound (replay_seed opened)
   exact ⟨good, (fixed good).original, opened⟩
@@ -95,10 +95,10 @@ structure Correct : Prop where
   fixedPoint : ∀ {p s}, extract p = some s → Fixed p s
   exactRows : ∀ p, agrees p = true ↔ (slice p).Perm seed
   publication : ∀ {objs stored b p},
-    Bootstrap.fromReadings objs (schemaOfFast objs) stored = .ok (some b) →
+    Bootstrap.fromReadings objs (compileFast objs) stored = .ok (some b) →
     List.Perm p (Bootstrap.declarations b.facts) →
     extract p = some metaSchema ∧ (slice p).Perm seed ∧
-    Bootstrap.replay p = .ok (b.model, Bootstrap.withParticipation objs (schemaOf objs))
+    Bootstrap.replay p = .ok (b.model, Bootstrap.withParticipation objs (schemaOf objs, shortHeads objs))
 
 theorem correct : Correct :=
   ⟨boots, extract_perm, slice_closed, retained, exported, fixed, agrees_iff, published⟩
