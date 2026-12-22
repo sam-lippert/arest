@@ -122,10 +122,10 @@ Operation 'ask' is overridable.
      has is its Domain's. -->
 Function 'schema' accepts Type Expression 'store'.
 Function 'schema' yields Type Expression 'table-list'.
-Function 'schema' has Description 'Answers the relational schema with its rows: every table, its columns, its key and its rows. Takes no arguments, and the answer is the whole store.'.
+Function 'schema' has Description 'Answers the relational schema: every table with its columns and its key. Takes no arguments. Use ask with a fact type for its rows.'.
 Function 'cells' accepts Type Expression 'store'.
 Function 'cells' yields Type Expression 'cell-list'.
-Function 'cells' has Description 'Answers the store as one cell per table, each with its rows. Takes no arguments, and the answer is the whole store.'.
+Function 'cells' has Description 'Answers every fact type the store holds, each with the link to its rows as [verb, args]. Takes no arguments.'.
 Function 'facts' accepts Type Expression 'store'.
 Function 'facts' yields Type Expression 'fact-list'.
 Function 'facts' has Description 'Answers the facts written to the store since it was built, those its readings do not say, each a fact type and one value for each of its roles as assert takes them: what a compile carries into the store it builds. Takes no arguments.'.
@@ -166,10 +166,10 @@ Function 'navigate' yields Type Expression 'frame'.
 Function 'navigate' has Description 'Draw the addressed resource in one or two panes for an AREST client. Pass stacks, path segments, pane widths, registered controls, platform defaults, source pane and app. Returns stacks, style, panes, unpaired controls and alert. Use submit for writes.'.
 Function 'propose' accepts Type Expression 'store'.
 Function 'propose' yields Type Expression 'descriptor-list'.
-Function 'propose' has Description 'Answers every fact type descriptor, sorted by name: the fact type, its players, its uniqueness and mandatory roles, and its rows. Takes no arguments, and the answer is the whole store.'.
+Function 'propose' has Description 'Answers every fact type descriptor, sorted by name: the fact type, its players and its uniqueness and mandatory roles. Takes no arguments. Use ask with a fact type for its rows.'.
 Function 'get' accepts Type Expression 'name-and-store'.
 Function 'get' yields Type Expression 'entity-view'.
-Function 'get' has Description 'Give [id] to find all stored rows that mention this value, grouped as [fact type, rows]. Follow a fact type with describe or use say with its name and a row to speak that fact.'.
+Function 'get' has Description 'Give [id] for the facts in which it plays a role, grouped as [fact type, rows]: at each role that its object types play, or at each role that a value plays when it is no entity. Follow a fact type with describe or use say with its name and a row to speak that fact.'.
 Function 'declarations' accepts Type Expression 'store'.
 Function 'declarations' yields Type Expression 'cell-list'.
 Function 'declarations' has Description 'Answers the declarations, constraint occurrences, role paths and value ranges as [relation, rows] pairs for readings-census --from-facts to rebuild the executable schema. Takes no arguments. Use describe for one fact type and its links.'.
@@ -187,7 +187,7 @@ Function 'describe' yields Type Expression 'declaration-and-links'.
 Function 'describe' has Description 'Give [""] to list links to stored fact type declarations. Give [factType] for its roles and players, readings with their text and primary flags, role positions, numbered constraint spans, negated steps, value ranges, types, modalities and derivation mode. Follow consequences with example facts to preview a rule. Each pair holds a relation name and its rows. The links pair holds [verb, args] calls. Positions count from one within a reading. A span names the same role in every reading. An unknown name answers [].'.
 Function 'ask' accepts Type Expression 'arguments-and-populations'.
 Function 'ask' yields Type Expression 'filtered-population'.
-Function 'ask' has Description 'Answers the populations that pass every test, each a fact type with its rows. args: [[[1, factType]]] answers that fact type with its rows; a test [i, value] keeps a population whose part i (1 the name, 2 the rows) equals value.'.
+Function 'ask' has Description 'Answers the populations that pass every test, each a fact type with its rows. args: [[[1, factType]]] answers that fact type with its rows; a test [i, value] keeps a population whose part i (1 the name, 2 the rows) equals value. Tests that name no fact type are answered what cells answers.'.
 <!-- AND THE POPULATIONS A RECIPE READS ARE HANDED AS THE STORE THEY
      ARE READ FROM. A store served from its database holds each population
      at its place there and answers the recipe as one SELECT over those
@@ -201,7 +201,7 @@ Function 'query' yields Type Expression 'rows'.
 Function 'query' has Description 'Answers the rows of one recipe over the fact type populations, as a set ordered by the JSON of the rows. args: [recipe]. A recipe is a list whose first element names its form; a src is a fact type name or a nested recipe, and columns count from 1. ["sel", src, col, value]: the rows whose column col equals value. ["starts", src, col, prefix]: the rows whose column col starts with prefix. ["contains", src, col, text]: the rows whose column col contains text. ["cmp", src, i, j]: the rows whose column i is less than column j. ["proj", src, [cols]]: those columns, in that order. ["join", G, H, [cols]]: the rows where column 2 of G equals column 1 of H, each the columns of G and then those of H after its first. ["joinon", L, R, [[i, j], ...], [cols]]: the rows where column i of L equals column j of R for every pair, each the columns of L and then those of R; an empty list of pairs is the cross product. ["minus", L, R]: the rows of L that are not rows of R. ["count", src, col]: one row per value of that column, with the number of rows holding it. ["sum", src, col, over]: one row per value of col, with the sum of column over across its rows. ["calc", src, op, i, j]: each row with op (+, -, * or /) of columns i and j appended. ["pairwith", src, value]: each row with value appended. ["flat", src]: each row with its first column, itself a tuple, spliced into its components.'.
 Function 'synthesize' accepts Type Expression 'name-and-cells'.
 Function 'synthesize' yields Type Expression 'sentences-and-checked-and-unchecked-and-verdict'.
-Function 'synthesize' has Description 'Speaks an entity as FORML 2 sentences and checks it: answers the sentences, the violations the deterministic rules decide, the obligations only a judgment can settle, and T when nothing decided is violated. args: [id].'.
+Function 'synthesize' has Description 'Speaks an entity as FORML 2 sentences and checks it: answers the sentences, the violations that name it, the obligations only a judgment can settle, and T when nothing decided is violated. args: [id].'.
 Function 'derive' accepts Type Expression 'rules-and-asserted-populations'.
 Function 'derive' yields Type Expression 'populations'.
 Function 'validate' accepts Type Expression 'cells'.

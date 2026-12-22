@@ -65,16 +65,22 @@ private theorem at_mem {out : List Arg} {key : Option Nat} {i : Nat}
       rw [List.mem_singleton] at h
       exact h ▸ List.mem_of_getElem? hj
 
-/-- A rule limited to the values its conclusion is asked for gives what the rule gives of them. -/
-theorem derive_demand {P : List Fact} {r : JRule} {said denied : List Leg} (hr : SaidFirst r said denied)
+/-- A rule limited to the values asked for at a role, under any name, gives what the rule gives of them. -/
+theorem derive_asked {P : List Fact} {r : JRule} {said denied : List Leg} (hr : SaidFirst r said denied) (h : String)
     (key : Option Nat) (f : Fact) :
-    f ∈ derive P (demand r.head key r.out r) ↔ f ∈ derive P r ∧ (asked r.head, [valueAt? f key]) ∈ P := by
+    f ∈ derive P (demand h key r.out r) ↔ f ∈ derive P r ∧ (asked h, [valueAt? f key]) ∈ P := by
   rw [demand, mem_derive_cons hr (fun i hi => hr.2.2.2.1 i (at_mem hi)), mem_derive_saidFirst hr]
   constructor
   · rintro ⟨σ, hk, hs, hd, hc, rfl⟩
     exact ⟨⟨σ, hs, hd, hc, rfl⟩, by rwa [ev_at] at hk⟩
   · rintro ⟨⟨σ, hs, hd, hc, rfl⟩, hk⟩
     exact ⟨σ, by rwa [ev_at], hs, hd, hc, rfl⟩
+
+/-- A rule limited to the values its conclusion is asked for gives what the rule gives of them. -/
+theorem derive_demand {P : List Fact} {r : JRule} {said denied : List Leg} (hr : SaidFirst r said denied)
+    (key : Option Nat) (f : Fact) :
+    f ∈ derive P (demand r.head key r.out r) ↔ f ∈ derive P r ∧ (asked r.head, [valueAt? f key]) ∈ P :=
+  derive_asked hr r.head key f
 
 /-- What the check asks of an aggregate: its key and its value are among what its join says, and it is not limited by
 what it folds to. -/
@@ -569,6 +575,12 @@ private theorem says_set (a : Agg.ARule) (σ : Nat → String) (v : String) :
   rw [says_grouped, same]
   simp [setting']
 
+/-- An aggregate's fact is what the aggregate says as a rule under an assignment that every said leg's row is held of. -/
+theorem aggregated {a : Agg.ARule} {P : List Fact} {f : Fact} (h : f ∈ a.derive P) :
+    ∃ σ : Nat → String, f = says (grouped a) σ ∧ Live σ (grouped a).legs (· ∈ P) := by
+  obtain ⟨σ, v, rfl, live⟩ := aggregate_live h
+  exact ⟨setting' a.jr σ v, (says_set a σ v).symm, live_set live⟩
+
 theorem spreads_grouped {a : Agg.ARule} {A C : Fact → Prop}
     (h : Spreads A C (grouped a).legs fun σ => C (says (grouped a) σ)) :
     Spreads A C a.jr.legs fun σ => ∀ v, C (a.head, a.place (groupOf a σ) v) := by
@@ -626,6 +638,18 @@ theorem wanted_read (ok : Checked p e rules) (stored : ∀ f, O f → e.tables.c
   simp only [keyed, Bool.and_eq_true, Bool.or_eq_true, Bool.not_eq_true', stored f ho, Bool.true_eq_false, false_or] at this
   obtain ⟨es, he⟩ := read_node.mp this.2
   exact ⟨ho, _, es, he, rfl, _, hT, fun j hj => by rw [← hj]⟩
+
+/-- A stored fact the change covers is read. -/
+theorem covered_read (ok : Checked p e rules) (stored : ∀ f, O f → e.tables.contains f.1 = true) {f : Fact}
+    (h : Covered p T f) (ho : O f) : Read p T O f := by
+  have := ok.own _ h.1
+  simp only [ownRows, stored f ho, Bool.not_true, Bool.false_or, List.any_eq_true, Bool.and_eq_true,
+    List.isEmpty_iff] at this
+  obtain ⟨x, hx, hc, hn⟩ := this
+  obtain ⟨es, he⟩ := read_node.mp hn
+  obtain ⟨vs, hvs, hx⟩ := mem_view.mp hx
+  exact ⟨ho, _, es, he, rfl, _, h.2 vs hvs x hx fun i c h => by simp [hc] at h, fun j hj => by
+    rw [show x.pos = some j from hj]⟩
 
 /-- A covered conclusion is asked for where it has a key. -/
 theorem covered_wanted (ok : Checked p e rules) {f : Fact} (h : Covered p T f) {key : Option Nat} {t : Tag}

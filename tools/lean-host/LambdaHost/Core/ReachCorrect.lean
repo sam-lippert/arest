@@ -383,6 +383,18 @@ theorem fact?_place {a : Agg.ARule} {P : List Fact} {k : List String} {f : Fact}
   · exact ⟨_, (Option.some.inj h).symm⟩
   · cases h
 
+/-- An aggregate's fact comes of an assignment under which every said leg's row is held, as its join's conclusion with
+what it folds to. -/
+theorem aggregate_live {a : Agg.ARule} {P : List Fact} {f : Fact} (h : f ∈ a.derive P) :
+    ∃ σ v, f = (a.head, a.place (groupOf a σ) v) ∧ Live σ a.jr.legs (· ∈ P) := by
+  obtain ⟨k, hk, he⟩ := mem_aggregate.mp h
+  obtain ⟨v, rfl⟩ := fact?_place he
+  simp only [Agg.ARule.keys, mem_ddS, List.mem_map] at hk
+  obtain ⟨row, hr, rfl⟩ := hk
+  obtain ⟨σ, hs, live, _⟩ := derived (mem_rows.mp hr)
+  refine ⟨σ, v, ?_, live⟩
+  rw [groupOf, ← show row = a.jr.out.map (ev σ) from congrArg Prod.snd hs]
+
 /-- An aggregate gives an uncovered fact over one population where it does over another that agrees with it on the
 uncovered facts it folds. -/
 theorem aggregate_uncovered {a : Agg.ARule} (ha : a.Sym) {A C : Fact → Prop}

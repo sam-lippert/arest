@@ -91,7 +91,8 @@ on writes when profiling a fresh deployment.
 * [Reach](LambdaHost/Core/Reach.lean) makes one plan of a schema when it is compiled. A tag holds
   values: those a changed fact has at a role, or those another tag's facts have there. The plan
   says which changes fill which tags, which facts are read by the values of a tag, which tags the
-  facts read fill in turn, and for which values each derived fact type is asked. The
+  facts read fill in turn, and for which values each derived fact type is asked. A fact type a rule
+  joins by no value known is read by a value the rule states, and whole only where it states none. The
   [check](LambdaHost/Core/ReachCheck.lean) decides over the plan and the schema that no rule,
   constraint or default needs a fact the plan leaves out. A schema whose plan fails is refused, so
   a store never has a second, wider way to load a change.
@@ -148,6 +149,24 @@ on writes when profiling a fresh deployment.
   inputs. `loadRepairNs` combines priced lookup requests and repair steps. Preparation,
   shared definition dispatch overhead, validation, persistence and effects need their own costs.
 
+## Bound a question about one subject
+
+* The verbs that say something of one subject (`get`, `synthesize`, `orient`, `describe`, `tutor`) read by the
+  roles it plays, as the navigation of a resource does. What files the subject says its types, and the types say
+  the roles. A role that a rule can fill with an object nothing files is asked of every subject. The compile
+  checks that these are all, and refuses a schema where they are not. An id filed nowhere is a value and is asked
+  at each role of a value type.
+* [SubjectReads](LambdaHost/Core/SubjectReads.lean) shows that this gives every fact of the subject and nothing
+  else, by one statement for its types and at most one for each role they play and each role asked of every
+  subject. The number of other facts in the store does not occur in the bound. The number of facts the subject
+  itself has does: an object type is a subject too, and its instances are among its facts.
+* `synthesize` also says which constraints the subject violates. Each constraint is asked, as a rule is asked for a
+  conclusion, for the rows that hold the subject at one of its roles. A plan of the kind made for changes says
+  what that reads, and passes the same check at compile. The rows found are those the constraint has over the store.
+* `schema`, `propose`, `cells` and an `ask` that names nothing are answered from the schema: collections, each with
+  the link to its rows. Following such a link reads one collection.
+* `validate`, `verify`, `facts` and `derive` are about the whole population and read all of it.
+
 ## Measure a generated application
 
 With the Java host and census built, run the following from `tools/lean-host`.
@@ -200,6 +219,18 @@ change saves. The answers and the facts stored were the same.
 | `replace` it | 27.4 s, 28,630 rows | 1.0 s, 6 rows |
 | `retract` it | 82.3 s, 40,006 rows | 4.4 s, 551 rows |
 | Compile | 6 min 40 s | 7 min 0 s |
+
+In the same store, questions about one subject and about none. Before, each loaded the store's 327,000 rows.
+
+| Call | Loading the store | Reading by the subject's roles |
+| --- | ---: | ---: |
+| `get` | 5.0 s | 0.6 s, 276 reads |
+| `orient` | 5.5 s | 0.7 s, 561 reads |
+| `synthesize` a record | 120 s | 2.6 s, 5,258 reads |
+| `synthesize` an object type | 303 s, with other work running | 2.7 s, 5,310 reads |
+| `schema` | 2.0 s | 0.01 s, no reads |
+
+`facts` asks which facts of the whole store its rules don't give, and took 452 s there.
 
 The fixture varies unrelated records. Additional applicable transitions, declarations, high fanout
 and genuinely global constraints can still increase the work. A split view can return a whole parent

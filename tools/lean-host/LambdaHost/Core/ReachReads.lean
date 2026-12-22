@@ -6,7 +6,7 @@ import LambdaHost.Core.Publication
 The loop reads through definitions the core also emits (app:roleSets, app:roles, app:load), which name the statements
 an index holds. What SQLite answers for those statements is all that is taken as given here. -/
 namespace Core.Reach
-open Mu Algebra Publication
+open Mu Algebra Publication Serve
 
 section
 variable {defs : Defs} {reg : Reg} (hd : CoreDefs defs)
@@ -87,25 +87,25 @@ theorem stated_statement {rows : List Obj} (fit : Phrased rows) {key : Obj}
     obtain ⟨k', sql', rest', rfl⟩ := fit.2 r' (List.mem_of_find?_eq_some hf)
     simp [statement, hf]
 
+theorem phrased_fits {rows : List Obj} (h : phrased rows = true) : Phrased rows := by
+  simp only [phrased, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true] at h
+  refine ⟨h.1, fun r hr => ?_⟩
+  have := h.2 r hr
+  split at this
+  · exact ⟨_, _, _, rfl⟩
+  · cases this
+
 /-- What the check at compile says. -/
 theorem readable_reads {p : Plan} {one many whole : List Obj} (h : readable p one many whole = true) :
     (Phrased one ∧ Phrased many ∧ Phrased whole) ∧ ∀ r ∈ p.reads,
       (∀ j, r.1.pos = some j → (statement one (.q [.a r.1.ft, .n (j + 1)])).isSome ∧
         (statement many (.q [.a r.1.ft, .n (j + 1)])).isSome) ∧
       (r.1.pos = none → (statement whole (.a r.1.ft)).isSome) := by
-  have fits : ∀ rows : List Obj, phrased rows = true → Phrased rows := by
-    intro rows h
-    simp only [phrased, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true] at h
-    refine ⟨h.1, fun r hr => ?_⟩
-    have := h.2 r hr
-    split at this
-    · exact ⟨_, _, _, rfl⟩
-    · cases this
   simp only [readable, Bool.and_eq_true, List.isEmpty_iff] at h
   obtain ⟨⟨⟨h1, h2⟩, h3⟩, h4⟩ := h
-  have h1 := fits one h1
-  have h2 := fits many h2
-  have h3 := fits whole h3
+  have h1 := phrased_fits h1
+  have h2 := phrased_fits h2
+  have h3 := phrased_fits h3
   refine ⟨⟨h1, h2, h3⟩, fun r hr => ?_⟩
   have := List.filter_eq_nil_iff.mp h4 r.1 (List.mem_map_of_mem hr)
   refine ⟨fun j hj => ?_, fun hj => ?_⟩

@@ -79,7 +79,7 @@ def shared (legs : Array Join.Leg) (i : Nat) : List (Nat × Nat) :=
 
 /-- The leg to read next and the role to read it at, over the variables known: a said leg before a denied one, and
 among those one whose value names one fact, then one that states a value, then the first. A said leg no known variable
-reaches is read whole. -/
+reaches is read by a value it states, and whole only where it states none. -/
 def pick (e : Schema) (legs : Array Join.Leg) (rest : List Nat) (known : List Nat) : Option (Nat × Option Nat) :=
   let score := fun (i : Nat) => do
     let l ← legs[i]?
@@ -89,12 +89,14 @@ def pick (e : Schema) (legs : Array Join.Leg) (rest : List Nat) (known : List Na
     return ((if l.neg then 10 else 0) + (if one.isSome then 0 else if (constsOf l).isEmpty then 2 else 1), i, j)
   let best := (rest.filterMap score).foldl (init := none) fun (b : Option (Nat × Nat × Nat)) x =>
     match b with | none => some x | some y => if x.1 < y.1 then some x else b
-  let said := rest.find? fun i => (legs[i]?).any (!·.neg)
-  match best, said with
-  | some (s, i, j), some w => if s < 10 then some (i, some j) else some (w, none)
+  let stated := fun (i : Nat) => (legs[i]?).bind fun l => (constsOf l).head?.map (·.1)
+  let said := fun (i : Nat) => (legs[i]?).any (!·.neg)
+  let first := (rest.find? fun i => said i && (stated i).isSome).orElse fun _ => rest.find? said
+  match best, first with
+  | some (s, i, j), some w => if s < 10 then some (i, some j) else some (w, stated w)
   | some (_, i, j), none => some (i, some j)
-  | none, some w => some (w, none)
-  | none, none => rest.head?.map (·, none)
+  | none, some w => some (w, stated w)
+  | none, none => rest.head?.map fun i => (i, stated i)
 
 /-- The variables a read leg makes known: those of a said leg at a role whose values can be said. -/
 def learns (e : Schema) (l : Join.Leg) : List (Nat × Nat) :=
@@ -127,6 +129,7 @@ structure Build where
   emits : Array (Array Emit) := #[]
   emitIx : Std.HashMap (Nat × Consts × Nat) Tag := {}
   made : Array (String × Array Src × Tag) := #[]
+  given : Std.HashMap (Tag × String) Tag := {}
 
 abbrev M := StateM Build
 
@@ -158,6 +161,14 @@ def read (n : Nat) (cs : Consts) (j : Nat) : M Tag := do
     emits := b.emits.modify n (·.push ⟨cs, some j, t⟩) }
   return t
 
+/-- The tag that holds a value a leg states, wherever `active` holds one. -/
+def standing (active : Tag) (c : String) : M Tag := do
+  let b ← get
+  if let some t := b.given[(active, c)]? then return t
+  let t := b.next
+  set { b with next := t + 1, given := b.given.insert (active, c) t }
+  return t
+
 /-- Read a join's legs in their order from the variables known, `active` holding a value where the join is asked. A
 variable has the values of the facts read and of the changed ones, which no table holds yet. -/
 def follow (e : Schema) (legs : Array Join.Leg) (rest : List Nat) (known : Std.HashMap Nat (List Tag))
@@ -166,11 +177,10 @@ def follow (e : Schema) (legs : Array Join.Leg) (rest : List Nat) (known : Std.H
   for (i, pos) in order e legs rest.length rest (known.toList.map (·.1)) do
     let some l := legs[i]? | continue
     let cs := constsOf l
-    let srcs := match pos with
-      | none => [active]
-      | some j => match l.args[j]? with
-        | some (.var v) => (known.getD v []).eraseDups
-        | _ => [active]
+    let srcs ← match pos.bind (l.args[·]?) with
+      | some (.var v) => pure (known.getD v []).eraseDups
+      | some (.val c) => pure [← standing active c]
+      | none => pure [active]
     let mut nodes := []
     if e.tables.contains l.ft then
       for s in srcs do nodes := (← node l.ft pos s) :: nodes
@@ -328,10 +338,11 @@ def setting (S : CSchema) (D : List Dflt) (tables entered : List String) (ik cur
   literal := .ofList (S.lits.map (·.1))
 
 /-- The plan of a schema. `arity` gives every fact type's roles, `tables` those the store holds, `entered` those a
-change can enter or withdraw, and `settled` the mandatory roles the store answers for by player. -/
+change can enter or withdraw, and `settled` the mandatory roles the store answers for by player. `checks` are the
+joins whose rows are compared, each with the roles they are compared by, the schema's constraints where none are given. -/
 def plan (S : CSchema) (D : List Dflt) (arity : List (String × Nat)) (tables entered : List String)
-    (ik cur passed : String) (ms : List Machine) (settled : List (List (String × Nat) × String × Nat) := []) :
-    Plan := Id.run do
+    (ik cur passed : String) (ms : List Machine) (settled : List (List (String × Nat) × String × Nat) := [])
+    (checks : List (String × List Nat × List Join.JRule) := checksOf (widths arity) S) : Plan := Id.run do
   let ar := widths arity
   let rules := conclusions S D
   let heads := (rules.map (·.head)).eraseDups
@@ -340,7 +351,7 @@ def plan (S : CSchema) (D : List Dflt) (arity : List (String × Nat)) (tables en
     rules.reverse.foldl (fun m r => m.insert r.head (r :: m.getD r.head [])) {}
   let act : M (List (String × Option Nat × Tag) × List (String × Option Nat × Tag)) := do
     let mut keys := []
-    let mut checks := []
+    let mut compared := []
     for h in heads do
       let rs := by'.getD h []
       let n := ar.getD h ((rs.head?.map (·.out.length)).getD 0)
@@ -349,10 +360,10 @@ def plan (S : CSchema) (D : List Dflt) (arity : List (String × Nat)) (tables en
       let key := keyRole e ((List.range n).filter fun p => kept.all (·.contains p)) h rs
       for r in rs do reaches e r
       keys := (h, key, ← supports e h key rs) :: keys
-    for (h, among, rs) in checksOf ar S do
+    for (h, among, rs) in checks do
       for r in rs do reaches e r
       let key := keyRole e among h rs
-      checks := (h, key, ← supports e h key rs) :: checks
+      compared := (h, key, ← supports e h key rs) :: compared
     for (m, i) in settled.zipIdx do witness e ("settled " ++ toString i) m
     -- the facts a change enters or withdraws, and those alike under a uniqueness constraint
     let spans : Std.HashMap String (List (List Nat)) :=
@@ -365,7 +376,7 @@ def plan (S : CSchema) (D : List Dflt) (arity : List (String × Nat)) (tables en
           let p := (span.find? fun p => open' p && e.single.contains (k, p)).orElse fun _ => span.find? open'
           discard (node k p (← changed k [] p))
     for m in ms do stands e ik cur passed m
-    return (keys, checks)
+    return (keys, compared)
   let ((keys, checks), b) := act.run {}
   let mut flows : Array (Tag × Tag) := #[]
   let mut gives : Array (Tag × Tag × String) := #[]
@@ -378,6 +389,7 @@ def plan (S : CSchema) (D : List Dflt) (arity : List (String × Nat)) (tables en
         | some (.val c) => gives := gives.push (active, v.tag, c)
         | some .silent => pure ()
         | none => gives := gives.push (active, v.tag, "")
+  for ((active, c), t) in b.given.toList do gives := gives.push (active, t, c)
   -- a value is passed on only where a read or a conclusion waits for it
   let mut live : Std.HashSet Tag := ((keys ++ checks).map (·.2.2)).foldl (·.insert ·) {}
   for n in b.nodes do live := live.insert n.src

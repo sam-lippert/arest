@@ -24,6 +24,7 @@ import LambdaHost.Core.MuCost
 import LambdaHost.Core.PrimCost
 import LambdaHost.Core.BuildCost
 import LambdaHost.Core.WriteBounds
+import LambdaHost.Core.SubjectReads
 import LambdaHost.Core.NavMap
 import LambdaHost.Core.NavGrant
 import LambdaHost.Core.Presentation
@@ -2809,11 +2810,15 @@ operation's grant names is offered its transitions though the caller may not rea
 nothing (GrantedLinks). The compiled resource resolver matches the advertised navigation map independently of
 the population. The subsequent subject probes bind one identifier. Given the corresponding role replies, facts for
 other identifiers cannot affect their membership (RouteResolution). For each requested target, looking up grants by
-its spellings preserves the permission decision including fallback (GrantProjection). Matching SQL replies are a
-host obligation. This does not identify every guard or command in the generated menu with an abstract transition. -/
+its spellings preserves the permission decision including fallback (GrantProjection). An entity's representation is read
+as Theorem 2 has nav(e): at each role its object types play, bound to it, by as many statements as those types and the
+schema say, whatever the store holds; every fact of the model in which it plays a role is read so and nothing that
+does not name it, and a constraint asked about the entity gives over what it reads from the entity's roles the rows
+that hold the entity over the store (Core.Subject.Correct). Matching SQL replies are a host obligation. This does not identify every guard or command in the generated menu with an abstract transition. -/
 def ServedByHATEOAS (reg : Reg) : Prop :=
   (∀ (Q : List Fact) (S : CSchema), readC? Q = some S → TransitionControls reg S) ∧ RelationalControls ∧
-    ControlMapNonredundant ∧ GrantedLinks ∧ Serve.Resource.RouteResolution ∧ Serve.NavPolicy.GrantProjection
+    ControlMapNonredundant ∧ GrantedLinks ∧ Serve.Resource.RouteResolution ∧ Serve.NavPolicy.GrantProjection ∧
+    Subject.Correct reg
 
 /-! ### Table 1: the paper's declaration, run as an app -/
 
@@ -3379,7 +3384,7 @@ theorem controlMapNonredundant : ControlMapNonredundant :=
 them. -/
 theorem servedByHATEOAS (reg : Reg) : ServedByHATEOAS reg :=
   ⟨transitionControls_of_facts reg, relationalControls, controlMapNonredundant, gate_ops_store,
-    Serve.Resource.routeResolution, Serve.NavPolicy.grantProjection⟩
+    Serve.Resource.routeResolution, Serve.NavPolicy.grantProjection, Subject.correct reg⟩
 
 /-! ### Table 1: the paper's declaration, run as an app -/
 

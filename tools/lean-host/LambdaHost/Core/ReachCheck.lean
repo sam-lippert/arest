@@ -89,12 +89,13 @@ structure Index where
   read : Std.HashSet Node
   flows : Std.HashSet (Tag × Tag)
   gives : Std.HashSet (Tag × Tag × String)
+  given : Std.HashMap (Tag × String) (List Tag)
   keys : Std.HashMap String (Option Nat × Tag)
   changes : Std.HashSet String
 
 def Plan.index (p : Plan) : Index :=
   { views := gather p.seeds, reads := gather p.reads, read := .ofList (p.reads.map (·.1)), flows := .ofList p.flows
-    gives := .ofList p.gives, keys := firsts (p.keys ++ p.checks), changes := .ofList p.changes }
+    gives := .ofList p.gives, given := gather (p.gives.map fun (a, t, c) => ((a, c), [t])), keys := firsts (p.keys ++ p.checks), changes := .ofList p.changes }
 
 abbrev Known := List (Nat × List Tag)
 
@@ -110,13 +111,16 @@ def learn (I : Index) (literal : String → Bool) (ft : String) (cs : Consts) (n
   let read ← nodes.mapM fun n => tagOf (I.reads.getD n []) cs j
   if I.changes.contains ft then return (← tagOf (I.views.getD ft []) cs j) :: read else return read
 
-/-- The tags a leg is read by: those of its variable at the role, or, for a leg read whole, one that holds a value
-wherever the join is asked. A fact type with no table is not read. -/
+/-- The tags a leg is read by: those of its variable at the role, one that holds the value it states there, or, for a leg
+read whole, one that holds a value wherever the join is asked. A fact type with no table is not read. -/
 def sources (I : Index) (e : Schema) (legs : Array Leg) (active : List Tag) (known : Known) (l : Leg)
     (i : Nat) (pos : Option Nat) : Option (List Tag) :=
   if !e.tables.contains l.ft then some [] else match pos with
     | none => (active.find? fun t => I.read.contains ⟨l.ft, none, t⟩).map ([·])
-    | some j => ((shared legs i).find? (·.2 == j)).bind fun v => known.lookup v.1
+    | some j => match l.args[j]? with
+      | some (.val c) => (active.findSome? fun a =>
+          (I.given.getD (a, c) []).find? fun t => I.read.contains ⟨l.ft, some j, t⟩).map ([·])
+      | _ => ((shared legs i).find? (·.2 == j)).bind fun v => known.lookup v.1
 
 /-- Follow a join's legs in an order. -/
 def walkLegs (I : Index) (e : Schema) (legs : Array Leg) (active : List Tag) :
@@ -327,6 +331,19 @@ private theorem walk_sound (closed : Closed p T O E) (within : Within p T e A O)
         obtain ⟨x, hx⟩ := on a (List.mem_of_find?_eq_some ha)
         exact ⟨a, List.mem_singleton_self _, seen.ft, x, hx, fun _ h => by cases h⟩
       | some j =>
+        dsimp only at hs
+        split at hs
+        · rename_i c hc
+          simp only [Option.map_eq_some_iff, List.findSome?_eq_some_iff] at hs
+          obtain ⟨s, ⟨_, a, _, rfl, hs, _⟩, rfl⟩ := hs
+          obtain ⟨ts, hg, hm⟩ := mem_gather.mp (List.mem_of_find?_eq_some hs)
+          simp only [List.mem_map, Prod.mk.injEq] at hg
+          obtain ⟨⟨a', t, c'⟩, hg, ⟨rfl, rfl⟩, rfl⟩ := hg
+          obtain rfl := List.mem_singleton.mp hm
+          obtain ⟨x, hx⟩ := on a' (by simp)
+          refine ⟨_, List.mem_singleton_self _, seen.ft, c', closed.gives a' _ c' hg x hx, fun k hk => ?_⟩
+          obtain rfl := Option.some.inj hk
+          exact valueAt_of (seen.val _ _ hc)
         simp only [Option.bind_eq_some_iff] at hs
         obtain ⟨⟨v, j'⟩, hf, hs⟩ := hs
         have hj := List.find?_some hf

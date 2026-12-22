@@ -123,6 +123,7 @@ import LambdaHost.Core.Bootstrap
 import LambdaHost.Core.DomainMeaning
 import LambdaHost.Core.ProgramReadings
 import LambdaHost.Core.Publication
+import LambdaHost.Core.SubjectReads
 import LambdaHost.Core.Abduction
 import LambdaHost.Core.KernelSeed
 import LambdaHost.Core.KernelClosure
@@ -966,7 +967,13 @@ def reportProgram (rows : List Core.Fact) (m : Core.Bootstrap.Model) (program : 
     let navigate := Core.Serve.navigateWith (Core.SurfacePlan.resolve rows)
     let navigation := [("resource", resource), ("navigate", navigate), ("panes", Core.PaneProgram.verb)]
     let access := Core.Serve.Commands.access mapping m.fts none names keys.inst false m.aliases
-    let defs := (("app:access", access) :: Core.Serve.recoveredDefs m mapping program navigation).map fun (k, f) =>
+    let app := Core.Serve.replayApp m program ms
+    let roles := app.roles
+    unless app.rolesOk &&
+        Core.Subject.readable roles (Core.Sql.roleRows mapping.top mapping.own mapping.group m.fts) do
+      IO.eprintln "where a subject plays a role is not certain"
+      return 1
+    let defs := (("app:access", access) :: Core.Serve.recoveredDefs m mapping program roles navigation).map fun (k, f) =>
       (k, (if k == "verb:declarations" then Core.Publication.declarations extensions rows else f).toV)
     let _ ← writeDefs defs 48 IO.print (fun _ _ => pure ())
     return 0
@@ -2023,13 +2030,23 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
         references := refsOf.map (" ".intercalate ·),
         fts := fts.map fun x => (x.1, x.2.map fun n => " ".intercalate n), says := says, sealed := sealedNs,
         passed := passed, dflts := Core.dfltsOf sch P [ik.getD "", cur, passed] }
-    let A := A.withReach
+    let A := A.withReach.withAbout
+    let A := if boot.isSome then A else
+      A.withRoles (Core.Serve.filing ik fts ((ik.getD "", 2) :: held.map (·, 0)) sublinks valueTypes independent)
     if timed then stamp "the app" (A.mandatoryQueries.length + A.participationQueries.length)
     let reads := A.reach.reads.map (·.1)
     IO.println (s!"reach: {reads.length} reads at {A.reach.roles.length} roles, {(reads.filter (·.pos.isNone)).length} whole, " ++
       s!"{A.reach.flows.length} values passed on, {A.reach.gives.length} given, {A.reach.keys.length} conclusions, " ++
       s!"{(A.reach.keys.filter (·.2.1.isNone)).length} limited by no role; checked: {A.reachOk}")
+    IO.println (s!"about a subject: {A.about.loads.length} joins asked at {A.about.marks.length} roles, by " ++
+      s!"{A.aboutPlan.reads.length} reads, {(A.aboutPlan.reads.filter (·.1.pos.isNone)).length} whole; checked: {A.aboutOk}")
+    IO.println (s!"subjects: {A.roles.played.length} roles by the type that plays them, {A.roles.values.length} of values, " ++
+      s!"{A.roles.opened.length} open; checked: {A.rolesOk}")
     if timed then stamp "what changes reach" reads.length
+    if !A.aboutOk then
+      let (e, rules, compared) := A.aboutCheck A.about
+      for f in A.aboutPlan.faults e rules [] compared do IO.println s!"ABOUT\t{f}"
+      throw (IO.userError "the plan of what the constraints read fails its check, so no store is made")
     if !A.reachOk then
       let e := Core.Reach.setting A.repairSchema A.dflts A.names (A.P.map Prod.fst) A.ik A.cur A.passed
       let S := A.repairSchema
@@ -2037,11 +2054,14 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
       for f in A.reach.faults e (Core.Reach.followed S A.dflts A.arity) S.ucs compared do IO.println s!"REACH\t{f}"
       throw (IO.userError "the plan of what a change reaches fails its check, so no store is made")
     let (one, many) := (Core.Sql.roleRows mapping.top mapping.own mapping.group fts,
-      Core.Publication.roleSetRows mapping fts)
-    unless Core.Publication.readable A.reach one many planRows do
-      for n in Core.Publication.unstated A.reach one many planRows do
-        IO.println s!"REACH\tno statement reads {n.ft} at {n.pos}"
-      throw (IO.userError "a fact that a change reaches has no statement to read it by, so no store is made")
+      Core.Serve.roleSetRows mapping fts)
+    for plan in [A.reach, A.aboutPlan] do
+      unless Core.Publication.readable plan one many planRows do
+        for n in Core.Publication.unstated plan one many planRows do
+          IO.println s!"REACH\tno statement reads {n.ft} at {n.pos}"
+        throw (IO.userError "a fact that a change reaches has no statement to read it by, so no store is made")
+    unless A.rolesOk && Core.Subject.readable A.roles one do
+      throw (IO.userError "where a subject plays a role is not certain, so no store is made")
     if dump == some "reach" then
       let mut filled : Std.HashMap Nat String := {}
       for (k, es) in A.reach.seeds do

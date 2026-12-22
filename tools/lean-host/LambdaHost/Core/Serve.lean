@@ -53,19 +53,8 @@ def rowFactsF (P : List (String × Nat)) : Form :=
 /-- query [recipe]: the rows the recipe answers over the store (Core.Ask, app:query). -/
 def queryF : Form := .comp (.prim "app:query") (.pair dbF (argF 1))
 
-/-- cells: each fact type the store holds with its rows. -/
+/-- Each of these fact types with its rows. -/
 def cellsF (names : List String) : Form := .comp (.prim "app:load") (.pair dbF (.const (.q (names.map .a))))
-
-/-- ⟨cells, id⟩ to each fact type of the cells with its rows that name the id, those with none left out. -/
-def namesIdF : Form :=
-  .comp (.filter (.comp (.prim "not") (.comp (.prim "null") (.sel 2))))
-    (.comp (.alpha (.pair (.comp (.sel 1) (.sel 1))
-        (.comp (.alpha (.sel 1)) (.comp (.filter (.comp (.prim "member") (.pair (.sel 2) (.sel 1))))
-          (.comp (.prim "distr") (.pair (.comp (.sel 2) (.sel 1)) (.sel 2)))))))
-      (.comp (.prim "distr") (.pair (.sel 1) (.sel 2))))
-
-/-- get [id]: each fact type with the rows of it that name the id, those with none left out. -/
-def getF (names : List String) : Form := .comp namesIdF (.pair (cellsF names) (argF 1))
 
 /-- Where an entity plays its roles: each name of an object type, its words run together or apart, with its top
 type's name (tops), and each top type with the roles its object types play, ⟨top, fact type, position⟩, the position
@@ -136,6 +125,108 @@ def filedF (ik : String) (fl : Filing) : Form :=
   .comp (.prim "concat") (.comp (.alpha (.comp (.cond (.comp (.prim "null") (.sel 2)) (.const (.q [])) fileType)
     (.pair (.prim "id") (.comp (.prim "theta:at_key") (.pair (.sel 1) (.const (filingKeyed fl)))))))
     Sql.byTypeF)
+
+/-! ### What a subject's facts are
+
+A subject is discussed by the facts in which it plays a role: each of them is read at the role and the subject's value,
+so a question about one thing asks the store for that thing and not for all it holds (AREST, Theorem 2: nav(e) examines
+each declared fact type in which e plays a role, and each projection is an equality restriction). What files a subject
+says its object types, and an object type the roles its instances play. A rule files nothing: what it concludes of a
+subject at a role of an object type is found so where a leg reads the subject at a role of that object type or of a
+subtype, or as an instance of it. A role that a rule can fill otherwise is open, and asked of every subject. -/
+
+/-- Each fact type's roles, found by hash. -/
+def Filing.index (fl : Filing) : Std.HashMap String (List (Nat × List String)) :=
+  fl.foldr (fun (k, rs) m => m.insert k rs) {}
+
+/-- Each object type that plays a role with itself and its supertypes. -/
+def Filing.supers (fl : Filing) : Std.HashMap String (List String) :=
+  fl.foldl (fun m (_, rs) => rs.foldl (fun m (_, ns) => match ns with | n :: _ => m.insert n ns | [] => m) m) {}
+
+/-- Whether a rule reads what it says at a head's role, one of these object types, as each of them. -/
+def Filing.says (ix : Std.HashMap String (List (Nat × List String))) (up : Std.HashMap String (List String)) (ik : String)
+    (opened : List (String × Nat)) (r : Join.JRule) (i : Nat) (ns : List String) : Bool :=
+  match r.out[i - 1]? with
+  | some (.var v) => r.legs.any fun l => !l.neg &&
+      ((ix.getD l.ft []).any (fun (p, ms) => l.args[p - 1]? == some (.var v) && ns.all ms.contains &&
+          !opened.contains (l.ft, p)) ||
+        l.ft == ik && l.args.head? == some (.var v) && match l.args with
+          | [_, .val t] => ns.all ((up.getD t []).contains)
+          | _ => false)
+  | _ => false
+
+/-- The roles a rule can fill with what no leg reads as an instance of the role's object type. -/
+def Filing.opens (ix : Std.HashMap String (List (Nat × List String))) (up : Std.HashMap String (List String)) (ik : String)
+    (opened : List (String × Nat)) (r : Join.JRule) : List (String × Nat) :=
+  (ix.getD r.head []).filterMap fun (i, ns) => if Filing.says ix up ik opened r i ns then none else some (r.head, i)
+
+/-- The roles that are open, from those a machine fills on: a role read through an open one is open too. -/
+def Filing.opened (fl : Filing) (ik : String) (rules : List Join.JRule) (first : List (String × Nat)) :
+    List (String × Nat) := Id.run do
+  let ix := fl.index
+  let up := fl.supers
+  let mut out := first
+  for _ in [0:rules.length + 1] do
+    let more := ((rules.flatMap (Filing.opens ix up ik out)).filter (!out.contains ·)).eraseDups
+    if more.isEmpty then break
+    out := out ++ more
+  return out
+
+/-- The rules of a schema with its defaults, over the fact types' own names. -/
+def plainRules (S : CSchema) (D : List Dflt) : List Join.JRule :=
+  ((marked S D).rules ++ S.aggs.map Reach.grouped).map fun r =>
+    { Reach.unmarked D r with head := Reach.unmark D r.head }
+
+/-- What says where a subject plays a role: the instance-of fact type; the roles an object type's instances play, each
+by the type's name; the roles a value plays; and the open ones. -/
+structure Roles where
+  ik : String := ""
+  played : List (String × String × Nat) := []
+  values : List (String × Nat) := []
+  opened : List (String × Nat) := []
+
+/-- Each role the store holds, by the object type that plays it: fl is what files each of these fact types, an entity
+type at each role it plays. -/
+def rolesIn (ik : String) (fts : List (String × List String)) (fl : Filing) (names : List String)
+    (opened : List (String × Nat)) : Roles where
+  ik
+  played := (fl.flatMap fun (k, rs) => rs.filterMap fun (i, ns) => ns.head?.map (·, k, i)) ++
+    ((fts.lookup ik).bind (·[1]?)).toList.map (·, ik, 2)
+  values :=
+    let ix := fl.index
+    let held := Std.HashSet.ofList names
+    (fts.filter fun x => held.contains x.1 && x.1 != ik).flatMap fun (k, ns) =>
+      ((List.range ns.length).map (· + 1)).filterMap fun i =>
+        if (ix.getD k []).any (·.1 == i) then none else some (k, i)
+  opened
+
+/-- Whether every role a rule can fill otherwise is among the open ones. -/
+def Filing.settled (fl : Filing) (ik : String) (rules : List Join.JRule) (opened : List (String × Nat)) : Bool :=
+  let ix := fl.index
+  let up := fl.supers
+  rules.all fun r => (Filing.opens ix up ik opened r).all opened.contains
+
+/-- ⟨database, id⟩ to the facts in which the id plays a role: those that file it, those at each role the types it is
+filed under play, and those at each open role. An id filed under no type is a value, asked for at each role a value
+plays. -/
+def subjectF (R : Roles) : Form :=
+  let ix := Sql.keyed (R.played.map fun (n, k, i) => .q [.a n, .q [.a k, .n i]])
+  let these (rs : List (String × Nat)) : Form := .const (.q (rs.map fun (k, i) => .q [.a k, .n i]))
+  let ask (roles : Form) : Form := .comp (.prim "app:roles") (.pair (.sel 1) (.comp (.prim "distr") (.pair roles (.sel 2))))
+  -- over ⟨database, id, the facts that file it⟩
+  let mine := Form.comp (.alpha (.sel 2)) (.comp (.prim "concat")
+    (.comp (.alpha (.comp (.prim "theta:at_key") (.pair (.sel 3) (.const ix)))) (.sel 3)))
+  .comp (.cond (.comp (.prim "null") (.sel 3)) (ask (these (R.values ++ R.opened)))
+      (.comp (.prim "dedup") (.comp (.prim "concat") (.pair (.sel 3)
+        (ask (.comp (.prim "concat") (.pair mine (these R.opened))))))))
+    (listF [.sel 1, .sel 2, ask (these [(R.ik, 1)])])
+
+/-- Facts to each fact type among them with its rows. -/
+def groupedF : Form :=
+  .comp (.alpha (.pair (.sel 1) (.comp (.alpha (.prim "tl")) Sql.typeFactsF))) Sql.byTypeF
+
+/-- get [id]: each fact type in which the id plays a role with those rows of it. -/
+def getF (R : Roles) : Form := .comp groupedF (.comp (subjectF R) (.pair dbF (argF 1)))
 
 /-- Facts with the instance-of facts filing them, each once. -/
 def fileF (ik : String) (fl : Filing) : Form :=
@@ -281,6 +372,89 @@ structure Says where
   dns : List String := []
   ob : List (String × String) := []
 
+/-! ### The constraints asked about a subject
+
+A violation is about a subject where its row holds the subject. So each constraint's join is asked for the rows that
+hold the subject at a role, as a rule is asked for a conclusion (Reach.demand): it is joined from a mark, a fact that
+says the subject stands at the role a leg reads that value at, and reads only what bears on those rows. -/
+
+/-- The name of the mark at a role, counted from 1. -/
+def markAt (k : String) (i : Nat) : String := s!"{k} at {i}"
+
+/-- The role a said leg reads a value of a join's row at, but for the relations of literals, which no subject has facts
+of. -/
+def readAt (lit : Std.HashSet String) (r : Join.JRule) (q : Nat) : Option String :=
+  match r.out[q]? with
+  | some (.var v) => r.legs.findSome? fun l => if l.neg || lit.contains l.ft then none else
+      (l.args.findIdx? (· == .var v)).map fun j => markAt l.ft (j + 1)
+  | _ => none
+
+/-- A join asked for its rows that hold a value at each role a leg reads: the role, the mark's name, the join. -/
+def askedAt (lit : Std.HashSet String) (r : Join.JRule) : List (Nat × String × Join.JRule) :=
+  (List.range r.out.length).filterMap fun q => (readAt lit r q).map fun h => (q, h, Reach.demand h (some q) r.out r)
+
+/-- A join's rows beside those alike at some roles: what tells whether two of its rows are alike there. -/
+def beside (r : Join.JRule) (among : List Nat) : Join.JRule :=
+  let base := nextVar r
+  let kept : List Nat := among.flatMap fun j => Join.vars (r.out[j]?).toList
+  let other : Join.Arg → Join.Arg := fun a => match a with
+    | .var v => .var (if kept.contains v then v else v + base)
+    | .val c => .val c
+  let twin : Join.Leg → Join.Leg := fun l => { l with args := l.args.map other }
+  { r with legs := Join.saidFirst (r.legs ++ r.legs.map twin) }
+
+/-- The constraints asked about a subject: the joins, a mandatory's first, and the join subsets, each with a mark's leg
+before its own; the uniqueness constraints, over the rows of the subject and those alike; each beside its name; the
+literal facts they read; and what is read for them, each join with the role its row holds the subject at. -/
+structure About where
+  mands : List (String × Join.JRule) := []
+  tests : List (String × Join.JRule) := []
+  subs : List (String × Join.JRule × Join.JRule) := []
+  ucs : List (String × String × List Nat) := []
+  xucs : List (String × Join.JRule) := []
+  lits : List Fact := []
+  loads : List (String × List Nat × List Join.JRule) := []
+
+def About.and (a b : About) : About :=
+  { mands := a.mands ++ b.mands, tests := a.tests ++ b.tests, subs := a.subs ++ b.subs, ucs := a.ucs ++ b.ucs
+    xucs := a.xucs ++ b.xucs, lits := (a.lits ++ b.lits).eraseDups
+    -- a join is read for under a name of its own, which changes none of its rows
+    loads := (a.loads ++ b.loads).mapIdx fun i (_, among, rs) =>
+      (s!"about {i}", among, rs.map ({ · with head := s!"about {i}" })) }
+
+/-- The marks the constraints are asked from, each once. -/
+def About.marks (a : About) : List String :=
+  (Std.HashSet.ofList (a.loads.flatMap fun (_, _, rs) => rs.filterMap fun r => r.legs.head?.map (·.ft))).toList
+
+/-- Whether each join lists its said legs first, which bind what it says and compares. -/
+def About.shapes (a : About) : Bool := a.loads.all fun (_, _, rs) => rs.all fun r =>
+  Join.saidFirst r.legs == r.legs && Join.safeB { r with legs := r.legs.filter (!·.neg) }
+
+/-- The constraints of a schema, with their names in vnames' order, asked about a subject. -/
+def aboutOf (ar : Std.HashMap String Nat) (S : CSchema) (ns : List String) : About :=
+  let n := fun k => ar.getD k 0
+  let named (skip : Nat) (α : Type) (xs : List α) : List (String × α) := (ns.drop skip).zip xs
+  let ucs := named 0 _ S.ucs
+  let u := S.ucs.length
+  let mcs := (named u _ S.mcs).flatMap fun (x, ps, k, j) => ps.map fun (f, p) =>
+    (x, Join.JRule.mk x [.var 0] [Reach.sharing f (n f) p 0 1, Reach.sharing k (n k) j 0 (n f + 1) true] [])
+  let m := u + S.mcs.length
+  let tests := named m _ S.tests
+  let x := m + S.tests.length
+  let xucs := named x _ S.xucs
+  let subs := named (x + S.xucs.length) _ S.subs
+  let lit := Std.HashSet.ofList (S.lits.map (·.1))
+  let ask := fun (qs : List (String × Join.JRule)) => qs.flatMap fun (x, r) => (askedAt lit r).map fun (q, _, r) => (x, q, r)
+  let (mands, tested) := (ask mcs, ask tests)
+  let both := subs.flatMap fun (x, a, b) => (askedAt lit a).map fun (q, h, a) => (x, q, a, Reach.demand h (some q) b.out b)
+  -- the rows alike a subject's under a uniqueness constraint, and under an external one
+  let alike := (ask (S.ucs.map fun (k, span) =>
+      let r : Join.JRule := { head := k, out := (List.range (n k)).map .var, legs := [{ ft := k, args := (List.range (n k)).map .var }] }
+      (k, beside r span))) ++ ask (S.xucs.map fun x => (x.head, beside x (xucKs x)))
+  { mands := mands.map fun (x, _, r) => (x, r), tests := tested.map fun (x, _, r) => (x, r)
+    subs := both.map fun (x, _, a, b) => (x, a, b), ucs, xucs, lits := S.lits
+    loads := ((mands ++ tested ++ alike).map fun (x, q, r) => (x, [q], [r])) ++ both.map fun (x, q, a, b) => (x, [q], [a, b]) }
+
 abbrev Mandatory := List (String × Nat) × String × Nat
 
 /-- A changed membership can affect every role of the instance type or
@@ -351,6 +525,13 @@ structure App where
   /-- What a change can reach, and whether that is checked to be all it can. -/
   reach : Reach.Plan := {}
   reachOk : Bool := false
+  /-- The constraints asked about a subject, what they read of it, and whether that is checked to be all they do. -/
+  about : About := {}
+  aboutPlan : Reach.Plan := {}
+  aboutOk : Bool := false
+  /-- Where a subject plays a role, and whether that is checked to say every role a rule can fill. -/
+  roles : Roles := {}
+  rolesOk : Bool := false
 
 /-- What a change is loaded for: a mandatory role or a participation the store is asked for by the instance needs no
 other facts. The verdict retains the full schema, each constraint in its declared position. -/
@@ -360,6 +541,38 @@ def App.repairSchema (A : App) : CSchema :=
     tests := A.S.tests.filter fun q => (A.participationQueries.lookup q).isNone }
 
 def App.arity (A : App) : List (String × Nat) := A.fts.map fun (k, ns) => (k, ns.length)
+
+/-- The app with where its subjects play a role, fl what files every fact type the store holds: a machine's facts say
+an instance's Status whatever its object type. -/
+def App.withRoles (A : App) (fl : Filing) : App :=
+  let rules := plainRules A.S A.dflts
+  let ix := fl.index
+  let first := [A.cur, A.passed].flatMap fun k => (ix.getD k []).map fun (i, _) => (k, i)
+  let opened := fl.opened A.ik rules first
+  { A with roles := rolesIn A.ik A.fts fl A.names opened, rolesOk := fl.settled A.ik rules opened }
+
+/-- What the plan of these constraints is made over: no rule, and the uniqueness constraints, which say the roles that
+name one fact and so which leg is read first. -/
+def App.aboutSchema (A : App) (about : About) : CSchema := { ucs := A.S.ucs, mcs := [], rules := [], lits := about.lits }
+
+/-- What its check is over: its setting, its joins, and the role each is compared by. -/
+def App.aboutCheck (A : App) (about : About) : Reach.Schema × List Join.JRule × List (String × List Nat) :=
+  (Reach.setting (A.aboutSchema about) [] A.names about.marks "" "" "",
+    about.loads.flatMap (·.2.2), about.loads.map fun (h, among, _) => (h, among))
+
+/-- The app with the constraints asked about a subject and the plan of what they read of it. -/
+def App.withAbout (A : App) : App :=
+  let about := (aboutOf (Reach.widths A.arity) A.S A.ns).and (aboutOf (Reach.widths A.arity) A.says.D A.says.dns)
+  let marks := about.marks
+  let arity := A.arity ++ marks.map (·, 1)
+  let p := Reach.plan (A.aboutSchema about) [] arity A.names marks "" "" "" [] [] about.loads
+  let (e, rules, compared) := A.aboutCheck about
+  let ok := p.ok e rules [] compared && p.runs arity
+  let names := Std.HashSet.ofList A.names
+  { A with about, aboutPlan := p, aboutOk := ok && about.shapes && marks.all fun k => !names.contains k }
+
+/-- What the plan of a subject's constraints counts of each fact type's roles: those of a mark are one. -/
+def App.aboutArity (A : App) : List (String × Nat) := A.arity ++ A.about.marks.map (·, 1)
 
 /-- The app with the plan of what its changes reach. -/
 def App.withReach (A : App) : App :=
@@ -491,6 +704,34 @@ def readRolesF (ix : Obj) : Form :=
     (listF [.sel 1, query, listF [.comp (.sel 2) (.sel 2)]])
   let facts := Form.comp (.alpha (.prim "apndl")) (.comp (.prim "distl") (.pair (.comp (.sel 1) role) rows))
   .comp (.prim "dedup") (.comp (.prim "concat") (.comp (.alpha facts) (.prim "distl")))
+
+/-- The same RMAP projection and presence condition as Sql.roleReads.
+The values are one bound JSON array. No identifier becomes SQL text.
+IN admits exactly the union of the scalar replies. -/
+def roleSetRows (mapping : Bootstrap.Mapping) (fts : List (String × List Verbalization.Words)) : List Obj :=
+  fts.flatMap fun (k, ns) =>
+    match Sql.projectionIn mapping.top mapping.own mapping.group k ns with
+    | none => []
+    | some p => p.columns.mapIdx fun i col =>
+      let andWhere := if p.group.isSome then " AND " else " WHERE "
+      let sql := p.selectCols p.columns ++ andWhere ++ col ++ " IN (SELECT value FROM json_each(?1))"
+      Obj.q [.q [.a k, .n (i + 1)], .a sql]
+
+/-- ⟨db, distinct roles, distinct identifiers⟩. Keep the indexed scalar
+path for a single player. For many, quote each value just once via the
+base library, then send one parameterized statement per requested role. -/
+def readRoleSetsF (ix : Obj) : Form :=
+  let empty := Form.const (.q [])
+  let nil := fun x => Form.comp (.prim "null") x
+  let singleton := Form.comp (.prim "app:roles") (.pair (.sel 1)
+    (.comp (.prim "distr") (.pair (.sel 2) (.comp (.sel 1) (.sel 3)))))
+  let join := fun sep xs => Form.comp (.prim "implode") (.pair (.const (.a sep)) xs)
+  let strings := Form.comp (.alpha (.prim "quote_str")) (.sel 3)
+  let array := join "" (listF [.const (.a "["), join "," strings, .const (.a "]")])
+  let packed := Form.comp (.prim "distr") (.pair (.sel 2) array)
+  let batch := Form.comp (readRolesF ix) (.pair (.sel 1) packed)
+  .cond (nil (.sel 2)) empty (.cond (nil (.sel 3)) empty
+    (.cond (nil (.comp (.prim "tl") (.sel 3))) singleton batch))
 
 /-- ⟨database, fact type names⟩ to facts of those relations. -/
 def loadFactsF : Form :=
@@ -925,7 +1166,7 @@ Domain's Description, as ⟨the Domain, the fact type, the text⟩. On the empty
 machine walked governs, each Status an instance stands in and each a Transition from one of those leads to, in the
 machine's order, with how many stand there, each with the events that trigger a Transition it may take; then the facts
 the model lacks for that answer, and how many there are.
-The forms read the store's cells once, as ⟨⟨the cells keyed by fact type, the cells⟩, x⟩. -/
+The forms run over ⟨T, x⟩, T the database, and ask it for the rows about x alone. -/
 
 /-- The fact types orient reads, by name. -/
 structure OrientKeys where
@@ -945,29 +1186,33 @@ structure OrientKeys where
   may : String := "ObjectTypeInstanceMayTakeTransition"
   trig : String := "TransitionIsTriggeredByEventType"
 
-/-- Over ⟨⟨keyed cells, cells⟩, x⟩: the rows the store holds of a fact type, none where it holds no such fact type. -/
+/-- Over ⟨T, x⟩: the rows the store holds of a fact type, none where it holds no such fact type. -/
 def rowsF (held : List String) (n : String) : Form :=
   if held.contains n then
-    .comp (.sel 2) (.comp (.sel 1) (.comp (.prim "theta:at_key") (.pair (.const (.a n)) (.comp (.sel 1) (.sel 1)))))
+    .comp (.sel 2) (.comp (.sel 1) (.comp (.prim "app:load") (.pair (.sel 1) (.const (.q [.a n])))))
   else .const (.q [])
 
 /-- Over ⟨T, v⟩: the rows of a fact type whose column j is v. -/
 def whereF (held : List String) (n : String) (j : Nat) : Form :=
-  .comp (.alpha (.sel 1)) (.comp (.filter (.comp (.prim "eq") (.pair (.comp (.sel j) (.sel 1)) (.sel 2))))
-    (.comp (.prim "distr") (.pair (rowsF held n) (.sel 2))))
+  if held.contains n then
+    .comp (.alpha (.prim "tl")) (.comp (.prim "app:roles") (.pair (.sel 1)
+      (listF [.pair (.const (.q [.a n, .n j])) (.sel 2)])))
+  else .const (.q [])
 
 /-- Over ⟨T, vs⟩: the rows of a fact type whose column j is one of vs. -/
 def amongF (held : List String) (n : String) (j : Nat) : Form :=
-  .comp (.alpha (.sel 1)) (.comp (.filter (.comp (.prim "member") (.pair (.comp (.sel j) (.sel 1)) (.sel 2))))
-    (.comp (.prim "distr") (.pair (rowsF held n) (.sel 2))))
+  if held.contains n then
+    .comp (.alpha (.prim "tl")) (.comp (.prim "app:roleSets") (listF [.sel 1, .const (.q [.q [.a n, .n j]]),
+      .comp (.prim "dedup") (.sel 2)]))
+  else .const (.q [])
 
 /-- Over ⟨T, xs⟩: g over ⟨T, x⟩ for each x. -/
 def eachF (g : Form) : Form := .comp (.alpha g) (.prim "distl")
 
 /-- Over ⟨T, name⟩: an App's navigable Domains, or the name alone where it names no App. -/
 def domainsF (held : List String) (k : OrientKeys) : Form :=
-  .cond (.comp (.prim "member") (.pair (.sel 2) (.comp (.alpha (.sel 1)) (rowsF held k.app))))
-    (.comp (.alpha (.sel 2)) (whereF held k.app 1)) (listF [.sel 2])
+  .comp (.cond (.comp (.prim "null") (.sel 1)) (listF [.sel 2]) (.sel 1))
+    (.pair (.comp (.alpha (.sel 2)) (whereF held k.app 1)) (.sel 2))
 
 /-- Over ⟨T, name⟩: the scope, each Domain of the name and each Domain one of them reaches, each once. -/
 def scopeF (held : List String) (k : OrientKeys) : Form :=
@@ -982,9 +1227,12 @@ def descF (held : List String) (k : OrientKeys) : Form :=
 /-- Over ⟨T, x⟩: the instances that are required orientation, less those currently in a Status terminal in a
 machine. -/
 def liveF (held : List String) (k : OrientKeys) : Form :=
-  .comp diffF (.pair (.comp (.alpha (.sel 1)) (rowsF held k.req))
-    (.comp (.alpha (.sel 1)) (.comp (amongF held k.cur 2)
-      (.pair (.sel 1) (.comp (.alpha (.sel 1)) (rowsF held k.term))))))
+  -- over ⟨T, instances, where each stands⟩, then ⟨instances, where each stands, the terminal ones of those Statuses⟩
+  let ends := Form.comp (.alpha (.sel 1)) (.comp (amongF held k.term 1) (.pair (.sel 1) (.comp (.alpha (.sel 2)) (.sel 3))))
+  let done := Form.comp (.alpha (.comp (.sel 1) (.sel 1))) (.comp (.filter (.comp (.prim "member")
+    (.pair (.comp (.sel 2) (.sel 1)) (.sel 2)))) (.comp (.prim "distr") (.pair (.sel 2) (.sel 3))))
+  .comp (.comp diffF (.pair (.sel 1) done)) (.comp (listF [.sel 2, .sel 3, ends])
+    (.comp (listF [.sel 1, .sel 2, amongF held k.cur 1]) (.pair (.sel 1) (.comp (.alpha (.sel 1)) (rowsF held k.req)))))
 
 /-- Over ⟨T, instance⟩: the instance's most specific types, its types less each that another of them is a subtype
 of. -/
@@ -997,19 +1245,19 @@ def mostF (held : List String) (k : OrientKeys) : Form :=
 
 /-- Over ⟨T, instance, scope⟩: a row for each Domain of the scope one of the instance's most specific types belongs
 to. -/
-def reqRowF (held : List String) (k : OrientKeys) : Form :=
+def reqRowF (held : List String) (k : OrientKeys) (R : Roles) : Form :=
   let doms := .comp (.alpha (.sel 2)) (.comp (amongF held k.dom 1)
     (.pair (.sel 1) (.comp (mostF held k) (.pair (.sel 1) (.sel 2)))))
   let inScope := .comp (.alpha (.sel 1)) (.comp (.filter (.comp (.prim "member") (.pair (.sel 1) (.sel 2))))
     (.comp (.prim "distr") (.pair doms (.sel 3))))
   let facts := .pair (.const (.a "facts")) (.comp (.filter (.comp (.prim "not") (.comp (.prim "eq")
-    (.pair (.sel 1) (.const (.a k.req)))))) (.comp namesIdF (.pair (.comp (.sel 2) (.sel 1)) (.sel 2))))
+    (.pair (.sel 1) (.const (.a k.req)))))) (.comp groupedF (.comp (subjectF R) (.pair (.sel 1) (.sel 2)))))
   .comp (.alpha (listF [.sel 1, .const (.a k.req), .comp (.sel 1) (.sel 2), .comp (.sel 2) (.sel 2)]))
     (.comp (.prim "distr") (.pair inScope (.pair (.sel 2) facts)))
 
 /-- Over ⟨T, scope⟩: the required orientation of the scope. -/
-def reqRowsF (held : List String) (k : OrientKeys) : Form :=
-  .comp (.prim "concat") (.comp (.alpha (.comp (reqRowF held k)
+def reqRowsF (held : List String) (k : OrientKeys) (R : Roles) : Form :=
+  .comp (.prim "concat") (.comp (.alpha (.comp (reqRowF held k R)
       (listF [.comp (.sel 1) (.sel 2), .sel 1, .comp (.sel 2) (.sel 2)])))
     (.comp (.prim "distr") (.pair (liveF held k) (.prim "id"))))
 
@@ -1044,8 +1292,7 @@ def governedF (held : List String) (k : OrientKeys) : Form :=
   let navs := .comp (.alpha (.sel 2)) (rowsF held k.app)
   let types := .comp (.alpha (.sel 1)) (.comp (amongF held k.dom 2) (.pair (.sel 1) navs))
   .cond (.comp (.prim "null") navs) (rowsF held k.gov)
-    (.comp (.alpha (.sel 1)) (.comp (.filter (.comp (.prim "member") (.pair (.comp (.sel 2) (.sel 1)) (.sel 2))))
-      (.comp (.prim "distr") (.pair (rowsF held k.gov) types))))
+    (.comp (amongF held k.gov 2) (.pair (.sel 1) types))
 
 /-- Over ⟨T, x⟩: the work, for each governed type a machine walked is for, a row for each Status an instance of it
 stands in and each Status a Transition from one of those leads to, in the machine's order (statusOrder): the type, the
@@ -1098,9 +1345,8 @@ def workF (A : App) (k : OrientKeys) : Form :=
   let noStart := .cond (.comp (.prim "null") (.comp (whereF held k.initial 2) mT))
     (listF [gap "Status is initial in State Machine Definition" (.comp (.sel 2) (.sel 2)) (.comp (.sel 1) (.sel 2))])
     (.const (.q []))
-  let unlabelled := .comp (.alpha (.sel 1)) (.comp (.filter (.comp (.prim "not") (.prim "member")))
-    (.comp (.prim "distr") (.pair (.comp (.alpha (.sel 1)) (.comp (whereF held k.trDef 2) mT))
-      (.comp (.alpha (.sel 1)) (rowsF held k.label)))))
+  let unlabelled := .comp (.comp diffF (.pair (.sel 2) (.comp (.alpha (.sel 1)) (amongF held k.label 1))))
+    (.pair (.sel 1) (.comp (.alpha (.sel 1)) (.comp (whereF held k.trDef 2) mT)))
   let unlabelledRows := .comp (.alpha (gap "Transition has Event Label" (.comp (.sel 2) (.comp (.sel 2) (.sel 2)))
     (.sel 1))) (.comp (.prim "distr") (.pair unlabelled (.prim "id")))
   let missing := .comp (.prim "dedup") (.comp (.prim "concat") (.comp (eachF (.comp (.prim "concat")
@@ -1113,9 +1359,9 @@ name. -/
 def orientF (A : App) (k : OrientKeys) : Form :=
   .comp (.cond (.comp (.prim "eq") (.pair (.sel 2) (.const (.a ""))))
       (workF A k)
-      (.comp (.prim "concat") (.comp (.pair (reqRowsF A.names k) (descF A.names k))
+      (.comp (.prim "concat") (.comp (.pair (reqRowsF A.names k A.roles) (descF A.names k))
         (.pair (.sel 1) (scopeF A.names k)))))
-    (.pair (.comp (.pair Ask.keyedF (.prim "id")) (cellsF A.names)) (argF 1))
+    (.pair dbF (argF 1))
 
 /-- Over ⟨database, subject⟩ ask the same bound role reader as a signed write.
 The selected relations all have the subject in the first conceptual role. -/
@@ -1188,22 +1434,28 @@ def factsVerbF (A : App) : Form :=
   | some p => .comp (diffByF p) both
   | none => .comp diffF both
 
-/-- ask [tests]: each population of the store, a fact type with its rows, that passes every test ⟨i, value⟩, its name
-(i 1) or its rows (i 2) equal to the value. Where a test names populations by name, those are the ones read. -/
+/-- cells: each fact type the store holds with the link to its rows, ⟨verb, arguments⟩. The store is its collections, and
+a collection's rows are asked for by its name (AREST, Corollary 3). -/
+def cellLinksF (names : List String) : Form :=
+  .const (.q (names.map fun n => .q [.a n, .q [.a "ask", .q [.q [.q [.a "1", .a n]]]]]))
+
+/-- ask [tests]: each population a test ⟨1, name⟩ names, a fact type with its rows, that passes every test ⟨i, value⟩,
+its name (i 1) or its rows (i 2) equal to the value. Tests that name none are answered the store's cells, each with the
+link to its rows. -/
 def askF (names : List String) : Form :=
   let tests := argF 1
   let byName : Form := .comp (.prim "eq") (.pair (.sel 1) (.const (.a "1")))
   let named : Form := .comp (.filter (.comp (.prim "member") (.pair (.prim "id") (.const (.q (names.map .a))))))
     (.comp (.alpha (.sel 2)) (.comp (.filter byName) tests))
-  let pops : Form := .comp (.prim "app:load") (.pair dbF
-    (.cond (.comp (.prim "null") named) (.const (.q (names.map .a))) named))
+  let pops : Form := .comp (.prim "app:load") (.pair dbF named)
   -- over ⟨population, test⟩: whether the part of the population the test names equals its value
   let pass : Form := .cond (.comp byName (.sel 2))
     (.comp (.prim "eq") (.pair (.comp (.sel 1) (.sel 1)) (.comp (.sel 2) (.sel 2))))
     (.comp (.prim "eq") (.pair (.comp (.sel 2) (.sel 1)) (.comp (.sel 2) (.sel 2))))
-  .comp (.alpha (.sel 1)) (.comp (.filter (.comp (.prim "null")
-      (.comp (.filter (.comp (.prim "not") pass)) (.prim "distl"))))
-    (.comp (.prim "distr") (.pair pops tests)))
+  .cond (.comp (.prim "null") (.comp (.filter byName) tests)) (cellLinksF names)
+    (.comp (.alpha (.sel 1)) (.comp (.filter (.comp (.prim "null")
+        (.comp (.filter (.comp (.prim "not") pass)) (.prim "distl"))))
+      (.comp (.prim "distr") (.pair pops tests))))
 
 /-- validate: each violation of a constraint the store holds at rest, beside the constraint's name, as a write it
 refuses lists them: the violations over the store's facts that hold over none (checkAllF), each violation once. ik is
@@ -1295,7 +1547,7 @@ def describeIn (names : List String) (canCheck : Bool) (targets : List String :=
       links (if canCheck then "synthesize" else "get") constraints]))]
   let one := Form.comp (.cond (.comp (.prim "null") (.sel 2)) (.const (.q [])) (.comp detail withSpans)) members
   .comp (.cond (.comp (.prim "eq") (.pair (.sel 2) (.const (.a "")))) index one)
-    (.pair (.comp (.pair Ask.keyedF (.prim "id")) (cellsF held)) (argF 1))
+    (.pair dbF (argF 1))
 
 def targetsOf (m : Bootstrap.Model) := (m.implications.map (·.rule.head)).eraseDups
 
@@ -1315,41 +1567,29 @@ stands in and what the rules derive (modelF), each a fact type with one value fo
 def deriveF (A : App) : Form :=
   .comp (.comp diffF (.pair (modelF A) (.prim "id"))) (.comp (enteredF A) (.comp (factsF A.names) dbF))
 
-/-- schema: each table of the store's map with its columns, its key's columns and its rows. -/
+/-- schema: each table of the store's map with its columns and its key's columns. -/
 def schemaF (A : App) : Form :=
-  listF (A.tabs.map fun (n, cs, ks) => listF [.const (.a n), .const (.q (cs.map .a)), .const (.q (ks.map .a)),
-    .comp (.prim "sqlite:query") (listF [dbF, .const (.a s!"SELECT * FROM {Sql.quote n}"), .const (.q [])])])
+  .const (.q (A.tabs.map fun (n, cs, ks) => .q [.a n, .q (cs.map .a), .q (ks.map .a)]))
 
 /-- propose: each fact type's descriptor, by name in order: its name, its players, the roles of each uniqueness
-constraint over it, the roles each object of a player must play there, each role counted from 1, and its rows: the
-store's cells keyed by name (theta:keyed), each fact type's found by its key. -/
+constraint over it and the roles each object of a player must play there, each role counted from 1. -/
 def proposeF (A : App) : Form :=
   let num (i : Nat) : Obj := .a (toString (i + 1))
-  let rows (k : String) : Form :=
-    if A.names.contains k then
-      .comp (.cond (.comp (.prim "null") (.prim "id")) (.const (.q [])) (.comp (.sel 2) (.sel 1)))
-        (.comp (.prim "theta:at_key") (.pair (.const (.a k)) (.prim "id")))
-    else .const (.q [])
-  .comp (listF ((A.fts.toArray.qsort (fun a b => decide (a.1 < b.1))).toList.map fun (k, ps) =>
+  .const (.q ((A.fts.toArray.qsort (fun a b => decide (a.1 < b.1))).toList.map fun (k, ps) =>
     let ucs := (A.S.ucs.filter (·.1 == k)).map fun u => Obj.q (u.2.map num)
     let mand := ((A.S.mcs.filter (·.2.1 == k)).map (·.2.2)).eraseDups
-    listF [.const (.a k), .const (.q (ps.map .a)), .const (.q ucs), .const (.q (mand.map num)), rows k]))
-    (.comp (.prim "theta:keyed") (.pair (.const (.n 1)) (cellsF A.names)))
+    .q [.a k, .q (ps.map .a), .q ucs, .q (mand.map num)]))
 
-/-- Over ⟨the store's cells of some fact types, a name⟩, each of those fact types with its rows whose first value is
-the name, those with none left out. -/
-def firstIsF : Form :=
-  let mine : Form := .pair (.comp (.sel 1) (.sel 1)) (.comp (.alpha (.sel 1))
-    (.comp (.filter (.comp (.prim "eq") (.pair (.comp (.sel 1) (.sel 1)) (.sel 2))))
-      (.comp (.prim "distr") (.pair (.comp (.sel 2) (.sel 1)) (.sel 2)))))
-  .comp (.filter (.comp (.prim "not") (.comp (.prim "null") (.sel 2)))) (.comp (.alpha mine) (.prim "distr"))
+/-- Over ⟨database, name⟩, each of these fact types with its rows whose first value is the name, those with none left
+out. -/
+def firstIsF (ks : List String) : Form := .comp groupedF (subjectRowsF ks)
 
 /-- tutor [name]: the verbalization pattern of that name, each fact type of its family, form, example and note with
 its row; a name that is no pattern's answers each pattern's name. -/
 def tutorF (A : App) : Form :=
   let ks := ["VerbalizationPatternIsInPatternFamily", "VerbalizationPatternHasPatternForm",
     "VerbalizationPatternHasPatternExample", "VerbalizationPatternHasPatternNote"].filter A.names.contains
-  let found : Form := .comp firstIsF (.pair (cellsF ks) (argF 1))
+  let found : Form := .comp (firstIsF ks) (.pair dbF (argF 1))
   let all : Form := .comp (.prim "dedup") (.comp (.alpha (.sel 1)) (.comp (.prim "concat") (.comp (.alpha (.sel 2))
     (cellsF (ks.filter (· == "VerbalizationPatternHasPatternForm"))))))
   .comp (.cond (.comp (.prim "null") (.sel 1)) (.sel 2) (.sel 1)) (.pair found all)
@@ -1397,20 +1637,40 @@ def skillsOf (P : List Fact) : Obj :=
 
 /-! ### An entity spoken and checked -/
 
-/-- Over ⟨a constraint's violations, an id⟩, those that name the id, by the shape its violations have: an object (0, a
-mandatory's), a fact (1, a membership test's or a join subset's) or a pair of value lists (2, a uniqueness's). -/
-def namingF (shape : Nat) : Form :=
-  let names : Form := match shape with
-    | 0 => .comp (.prim "eq") (.pair (.sel 1) (.sel 2))
-    | 1 => .comp (.prim "member") (.pair (.sel 2) (.sel 1))
-    | _ => .comp (.prim "member") (.pair (.sel 2) (.comp (.prim "concat") (.sel 1)))
-  .comp (.alpha (.sel 1)) (.comp (.filter names) (.prim "distr"))
+/-- Over ⟨id, fact⟩ to the marks of the roles the id stands at in the fact, of at most n roles. -/
+def marksF (n : Nat) : Form :=
+  .comp (.prim "concat") (listF ((List.range n).map fun j =>
+    .cond (.comp (.prim "gt") (.pair (.comp (.prim "length") (.sel 2)) (.const (.n (j + 1)))))
+      (.cond (.comp (.prim "eq") (.pair (.comp (.sel (j + 2)) (.sel 2)) (.sel 1)))
+        (listF [listF [.comp (.prim "implode") (.pair (.const (.a "")) (listF [.const (.a (Reach.asked "")),
+          .comp (.sel 1) (.sel 2), .const (.a s!" at {j + 1}")])), .sel 1]]) (.const (.q [])))
+      (.const (.q []))))
 
-/-- Over ⟨each constraint's violations in the order checkAllF lists them, an id⟩, each constraint's that name the id. -/
-def namingAllF (S : CSchema) : Form :=
-  let shapes := S.ucs.map (fun _ => 2) ++ S.mcs.map (fun _ => 0) ++ S.tests.map (fun _ => 1) ++
-    S.xucs.map (fun _ => 2) ++ S.subs.map fun _ => 1
-  listF (shapes.mapIdx fun i k => .comp (namingF k) (.pair (.comp (.sel (i + 1)) (.sel 1)) (.sel 2)))
+/-- Over ⟨two rows alike under a uniqueness constraint each, an id⟩, those of which one holds the id. -/
+def namingF : Form :=
+  .comp (.alpha (.sel 1)) (.comp (.filter (.comp (.prim "member") (.pair (.sel 2) (.comp (.prim "concat") (.sel 1)))))
+    (.prim "distr"))
+
+/-- Over ⟨what the constraints about an id read, as heldF keys it, its marks, its facts, the id⟩: each constraint's
+name with its violations about the id, those with none left out. -/
+def About.checkF (a : About) (ik : String) : Form :=
+  let joins : CSchema := {
+    ucs := [], mcs := [], rules := [], tests := (a.mands ++ a.tests).map (·.2), subs := a.subs.map (·.2), lits := a.lits }
+  let rows : CSchema := { ucs := a.ucs.map (·.2), mcs := [], rules := [], xucs := a.xucs.map (·.2), lits := a.lits }
+  let m := a.mands.length
+  -- a mandatory's violation is the object, the one value of its join's row
+  let plain (i : Nat) (f : Form) : Form := if i < m then .comp (.alpha (.sel 2)) f else f
+  let asked := .comp (listF ((List.range (m + a.tests.length + a.subs.length)).map fun i => plain i (.sel (i + 1))))
+    (.comp (checkTouchedF joins ik) (.pair (.sel 1) (.sel 2)))
+  let alike := .comp (listF ((List.range (a.ucs.length + a.xucs.length)).map fun i =>
+    .comp namingF (.pair (.comp (.sel (i + 1)) (.sel 1)) (.sel 2))))
+    (.pair (.comp (checkTouchedF rows ik) (.pair (.sel 1) (.sel 3))) (.sel 4))
+  -- a constraint asked at several roles is said once, with each of its violations once
+  let once := .comp (.alpha (.pair (.sel 1) (.comp (.alpha (.sel 2)) Sql.typeFactsF))) (.comp Sql.byTypeF
+    (.comp (.prim "dedup") (.comp (.prim "concat") (.alpha (.prim "distl")))))
+  .comp once (.comp (.prim "concat") (.pair
+    (.comp (namedF ((a.mands ++ a.tests).map (·.1) ++ a.subs.map (·.1))) asked)
+    (.comp (namedF (a.ucs.map (·.1) ++ a.xucs.map (·.1))) alike)))
 
 /-- Over ⟨a row, its fact type's reading as Says keeps it, …⟩, the row spoken in the reading: the words before its
 first role, each value with the words after it, and the words after the last, those that are empty left out; a row of
@@ -1435,7 +1695,7 @@ def fillsF (n : Nat) : Form :=
 /-- synthesize [id]: the entity spoken and checked, ⟨its facts each spoken in its fact type's reading, each constraint
 of the schema and of the deontic schema that its facts touch with the violations that name it, each obligation no
 constraint states that names the player of a role it fills, T where no constraint is violated and F where one is⟩.
-Only the constraints the entity's facts touch are asked (checkTouchedF). -/
+The constraints are asked for the rows that hold the entity, over what they read for those (About). -/
 def synthesizeF (A : App) : Form :=
   let n := (A.says.rd.map (·.2.2.2.2.length)).foldl max 0
   let keyed (rows : List Obj) : Form := .comp (.prim "theta:keyed") (.pair (.const (.n 1)) (.const (.q rows)))
@@ -1448,21 +1708,23 @@ def synthesizeF (A : App) : Form :=
     let rdOf : Form := .comp (.sel 1) (.comp (.prim "theta:at_key") (.pair (.comp (.sel 1) (.sel 1)) (.sel 2)))
     .comp (.alpha (.comp unit triple)) (.comp (.prim "distr") (.pair (.comp (.sel 2) (.sel 1)) (.pair rdOf (.sel 3))))
   let has : Form := .comp (.prim "theta:has_key") (.pair (.comp (.sel 1) (.sel 1)) (.sel 2))
-  -- over ⟨the store's cells, id⟩: every unit of the populations that name the id, whose fact type has a reading
+  -- over ⟨database, id, the id's facts⟩: each fact whose fact type has a reading, as a unit
   let units : Form := .comp (.prim "concat") (.comp (.alpha pop) (.comp (.filter has) (.comp (.alpha triple)
-    (.comp (.prim "distr") (.pair namesIdF (.pair rds (.sel 2)))))))
-  -- over ⟨units, the store's cells as heldF keys them, id⟩
-  let facts : Form := .comp (.alpha (.sel 3)) (.sel 1)
-  let checked (S : CSchema) (ns : List String) : Form := .comp (namedF ns) (.comp (namingAllF S)
-    (.pair (.comp (checkTouchedF S A.ik) (.pair (.sel 2) facts)) (.sel 3)))
+    (.comp (.prim "distr") (.pair (.comp groupedF (.sel 3)) (.pair rds (.sel 2)))))))
+  let marks : Form := .comp (.prim "dedup") (.comp (.prim "concat") (.comp (.alpha (marksF ((A.fts.map (·.2.length)).foldl max 0)))
+    (.comp (.prim "distl") (.pair (.sel 2) (.sel 3)))))
+  -- over ⟨database, id, the id's facts, its marks⟩: the facts, the marks and what the constraints read from them
+  let bearing : Form := .comp (heldF A.ik) (.comp groupedF (.comp (.prim "dedup") (.comp (.prim "concat")
+    (listF [.sel 3, .sel 4, .comp (.prim "app:reach_about") (.pair (.sel 1) (.sel 4))]))))
   let obs : Form := .comp (.prim "dedup") (.comp (.prim "concat") (.comp (.alpha (.comp (.alpha (.sel 2))
       (.comp (.prim "theta:at_key") (.pair (.sel 2) (.sel 1)))))
     (.comp (.prim "distl") (.pair (keyed (A.says.ob.map fun (x, t) => .q [.a x, .a t]))
       (.comp (.prim "dedup") (.comp (.prim "concat") (.comp (.alpha (.sel 2)) (.sel 1))))))))
   .comp (listF [.sel 1, .sel 2, .sel 3, .cond (.comp (.prim "null") (.sel 2)) (.const (.a "T")) (.const (.a "F"))])
-    (.comp (listF [.comp (.alpha (.sel 1)) (.sel 1),
-        .comp (.prim "concat") (.pair (checked A.S A.ns) (checked A.says.D A.says.dns)), obs])
-      (.comp (listF [units, .comp (heldF A.ik) (.sel 1), .sel 2]) (.pair (cellsF A.names) (argF 1))))
+    (.comp (listF [.comp (.alpha (.sel 1)) (.sel 1), .sel 2, obs])
+      (.comp (listF [units, .comp (A.about.checkF A.ik) (listF [bearing, .sel 4, .sel 3, .sel 2])])
+        (.comp (listF [.sel 1, .sel 2, .sel 3, marks]) (.comp (listF [.sel 1, .sel 2, subjectF A.roles])
+          (.pair dbF (argF 1))))))
 
 /-- drive [{operation, subject}]: the question the store asks about the subject for the operation, ⟨the operation,
 its facts (its description and the type expressions it accepts and yields), the subject as synthesize speaks and
@@ -1476,7 +1738,7 @@ def driveF (A : App) : Form :=
   let ofOp := ["FunctionHasDescription", "FunctionAcceptsTypeExpression", "FunctionYieldsTypeExpression"].filter
     A.names.contains
   let asked (f : Form) (x : Form) : Form := .comp f (listF [dbF, .sel 2, listF [x]])
-  let question : Form := listF [val "operation", .comp firstIsF (.pair (cellsF ofOp) (val "operation")),
+  let question : Form := listF [val "operation", .comp (firstIsF ofOp) (.pair dbF (val "operation")),
     asked (synthesizeF A) (val "subject")]
   let byCompletion := [("CompletionHasInputText", "input"), ("CompletionHasOutputText", "output"),
     ("CompletionOccurredAtTimestamp", "at")].filter (A.names.contains ·.1)
@@ -1508,8 +1770,8 @@ def sayF (m : Bootstrap.Model) : Form :=
 
 /-- The verbs the core serves, each with its form over ⟨database, caller, arguments⟩. -/
 def verbs (A : App) (targets : List String := []) : List (String × Form) :=
-  [("query", queryF), ("assert", assertF A), ("create", createF A), ("cells", cellsF A.names),
-    ("get", getF A.names), ("retract", retractF A), ("replace", replaceF A), ("orient", orientF A {}),
+  [("query", queryF), ("assert", assertF A), ("create", createF A), ("cells", cellLinksF A.names),
+    ("get", getF A.roles), ("retract", retractF A), ("replace", replaceF A), ("orient", orientF A {}),
     ("actions", actionsF A {}), ("facts", factsVerbF A), ("ask", askF A.names), ("validate", validateF A),
     ("verify", verifyF A), ("schema", schemaF A), ("rmap", rmapF A), ("nav", navF A), ("derive", deriveF A),
     ("propose", proposeF A), ("describe", describeIn A.names true targets), ("declarations", cellsF Bootstrap.exported),
@@ -1519,9 +1781,8 @@ def verbs (A : App) (targets : List String := []) : List (String × Form) :=
 /-- A database to the tools a host lists: the rows of Function has Description whose Function is one of the verbs
 served. -/
 def toolsF (served : List String) : Form :=
-  .comp (.filter (.comp (.prim "member") (.pair (.sel 1) (.const (.q (served.map .a))))))
-    (.comp (.sel 2) (.comp (.sel 1)
-      (.comp (.prim "app:load") (.pair (.prim "id") (.const (.q [.a "FunctionHasDescription"]))))))
+  .comp (.alpha (.prim "tl")) (.comp (.prim "app:roleSets")
+    (listF [.prim "id", .const (.q [.q [.a "FunctionHasDescription", .n 1]]), .const (.q (served.map .a))]))
 
 /-! ## The router's words
 
@@ -1617,7 +1878,7 @@ def resolveEvent (names : List String) (aliases : List (String × String)) (even
 /-- Forms that can run over a reopened database with the structural declarations
 alone. No program to initialize or change the database is produced. A transition
 is offered only where the committed forecast says it is available. -/
-def recoveredDefs (m : Bootstrap.Model) (mapping : Bootstrap.Mapping) (s : CSchema)
+def recoveredDefs (m : Bootstrap.Model) (mapping : Bootstrap.Mapping) (s : CSchema) (R : Roles)
     (extra : List (String × Form) := []) : List (String × Form) :=
   let rows := mapping.plans.filterMap fun
     | .q [.a k, read, _, _] => some (Obj.q [.a k, read])
@@ -1631,14 +1892,14 @@ def recoveredDefs (m : Bootstrap.Model) (mapping : Bootstrap.Mapping) (s : CSche
     | _ => none
   let (ms, _) := machines pairs m.fts (resolveEvent names m.aliases)
   let player := fun k j => " ".intercalate (((m.fts.lookup k).getD []).getD j [])
-  let served := [("query", queryF), ("get", getF names), ("rmap", rmapIn mapping.tables),
+  let served := [("query", queryF), ("get", getF R), ("rmap", rmapIn mapping.tables),
     ("validate", validateIn s Bootstrap.instances names (vnames s player)),
     ("nav", navIn mapping.tables), ("actions", actionsIn names ms {}), ("say", sayF m),
     ("declarations", cellsF Bootstrap.exported), ("describe", describeIn names false (targetsOf m)),
     ("consequences", consequencesF m)] ++ extra
   [("app:load", Sql.loadF ix), ("app:roles", readRolesF
       (Sql.roleReads mapping.top mapping.own mapping.group m.fts)),
-    ("app:query", Ask.queryF ix), ("app:tools", toolsF (served.map Prod.fst))] ++
+    ("app:roleSets", readRoleSetsF (Sql.keyed (roleSetRows mapping m.fts))), ("app:query", Ask.queryF ix), ("app:tools", toolsF (served.map Prod.fst))] ++
     (served.map fun (n, f) => ("verb:" ++ n, f)) ++ routeDefs
 
 end Core.Serve

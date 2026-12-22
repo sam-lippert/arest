@@ -105,7 +105,8 @@ def replayApp (m : Bootstrap.Model) (s : CSchema) (ms : List Machine) : App :=
   let player := fun k j => " ".intercalate (((fts.lookup k).getD []).getD j [])
   let cur := key ⟨Join.instanceNoun, [(["is", "currently", "in"], [], ["Status"])], []⟩
   let passed := key ⟨Join.instanceNoun, [(["has", "passed"], [], ["Transition"])], []⟩
-  { S := s, P := places, names, ms, ik, pl, cur, passed
+  let A : App := {
+    S := s, P := places, names, ms, ik, pl, cur, passed
     ns := vnames s player, tabs := mapping.tables
     fl := inputFiling m places ik
     references := refs.map (" ".intercalate ·)
@@ -114,6 +115,7 @@ def replayApp (m : Bootstrap.Model) (s : CSchema) (ms : List Machine) : App :=
     participationQueries := participationLookups mapping fts s ik
     dflts := dfltsOf s places [ik, cur, passed]
     fts := fts.map fun (k, ns) => (k, ns.map (" ".intercalate ·)) }
+  A.withRoles (inputFiling m ((ik, 2) :: names.map (·, 0)) ik)
 
 /-- The index projection also accepts older snapshots. Index selection
 uses roles and filings and does not require bare reference eligibility. -/

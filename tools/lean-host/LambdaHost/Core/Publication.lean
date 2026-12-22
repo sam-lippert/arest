@@ -135,34 +135,6 @@ def speech (m : Bootstrap.Model) :=
 
 abbrev Definitions := List (String × (Unit → V))
 
-/-- The same RMAP projection and presence condition as Sql.roleReads.
-The values are one bound JSON array. No identifier becomes SQL text.
-IN admits exactly the union of the scalar replies. -/
-def roleSetRows (mapping : Bootstrap.Mapping) (fts : NavPolicy.Types) : List Obj :=
-  fts.flatMap fun (k, ns) =>
-    match Sql.projectionIn mapping.top mapping.own mapping.group k ns with
-    | none => []
-    | some p => p.columns.mapIdx fun i col =>
-      let andWhere := if p.group.isSome then " AND " else " WHERE "
-      let sql := p.selectCols p.columns ++ andWhere ++ col ++ " IN (SELECT value FROM json_each(?1))"
-      Obj.q [.q [.a k, .n (i + 1)], .a sql]
-
-/-- ⟨db, distinct roles, distinct identifiers⟩. Keep the indexed scalar
-path for a single player. For many, quote each value just once via the
-base library, then send one parameterized statement per requested role. -/
-def readRoleSetsF (ix : Obj) : Form :=
-  let empty := Form.const (.q [])
-  let nil := fun x => Form.comp (.prim "null") x
-  let singleton := Form.comp (.prim "app:roles") (.pair (.sel 1)
-    (.comp (.prim "distr") (.pair (.sel 2) (.comp (.sel 1) (.sel 3)))))
-  let join := fun sep xs => Form.comp (.prim "implode") (.pair (.const (.a sep)) xs)
-  let strings := Form.comp (.alpha (.prim "quote_str")) (.sel 3)
-  let array := join "" (listF [.const (.a "["), join "," strings, .const (.a "]")])
-  let packed := Form.comp (.prim "distr") (.pair (.sel 2) array)
-  let batch := Form.comp (readRolesF ix) (.pair (.sel 1) packed)
-  .cond (nil (.sel 2)) empty (.cond (nil (.sel 3)) empty
-    (.cond (nil (.comp (.prim "tl") (.sel 3))) singleton batch))
-
 /-- The keys of rows that each hold a statement, as the texts an index finds them by. -/
 def stated (rows : List Obj) : Std.HashSet String :=
   .ofList (rows.filterMap fun
@@ -214,6 +186,7 @@ def operations (mapping : Bootstrap.Mapping) (fts : NavPolicy.Types) (A : App)
         ("app:load", fun _ => (Core.Sql.loadF ix).toV),
         ("app:query", fun _ => (Core.Ask.queryF ix).toV),
         ("app:tools", fun _ => (Core.Serve.toolsF (served.map (·.1))).toV)] ++
+  (if served.any (·.1 == "synthesize") then [("app:reach_about", fun _ => A.aboutPlan.reachV loadFactsF A.aboutArity)] else []) ++
   if A.dflts.isEmpty then [] else [("app:asked", fun _ => Core.askedV sch A.dflts),
     ("app:asked_reached", fun _ => Core.askedV (A.reach.limit sch) A.dflts)]
 

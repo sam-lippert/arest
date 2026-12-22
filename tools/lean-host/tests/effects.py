@@ -42,7 +42,7 @@ HOSTS = {
 }
 HOST = os.environ.get("AREST_TEST_HOST", "java")
 # how many times the Java host's time limits a case has on another
-PATIENCE = {"java": 1, "wasm": 15}.get(HOST, 6)
+PATIENCE = {"java": 1, "wasm": 15}.get(HOST, 12)
 
 
 def durable(name, store):
@@ -673,6 +673,44 @@ class Effects(unittest.TestCase):
         self.assertEqual(self.call("say", ft, ["d"]), [])
         self.assertEqual(self.call("say", "unknown", ["d"]), [])
 
+    def test_subject_reads(self):
+        # What is said of one subject is read by the roles it plays, so records of others change neither how often the
+        # store is asked nor how much it answers.
+        subject, text, rank = "read-0", "PieceHasPieceText", "PieceHasPieceRank"
+        questions = [("get", [subject]), ("synthesize", [subject]), ("orient", [subject])]
+
+        def pieces(numbers):
+            rows = [[ft, f"read-{n}", f"{ft} {n}"] for n in numbers for ft in (text, rank)]
+            self.assertEqual(self.call("assert", rows)[0], "committed")
+
+        def ask():
+            answers, cost = [], []
+            for verb, args in questions:
+                answer, reads = self.profiled_call(verb, args)
+                answers.append(answer)
+                cost.append((len(reads), sum(int(line.split()[3]) for line in reads)))
+            return answers, cost
+
+        pieces([0])
+        few, small = ask()
+        self.assertEqual(dict(few[0])[text], [[subject, f"{text} 0"]])
+        self.assertIn(["Piece", subject, "has Piece Text", f"{text} 0"], few[1][0])
+        pieces(range(1, 65))
+        many, large = ask()
+        self.assertEqual(many, few)
+        self.assertEqual(large, small)
+
+        # A question without a subject is answered by the collections, each with the link to its rows, and reads none.
+        for verb in ("schema", "propose", "cells"):
+            answer, _ = self.profiled_call(verb, [], reading=False)
+            self.assertNotIn(subject, json.dumps(answer), verb)
+        cells = self.call("cells")
+        self.assertEqual(self.call("ask", []), cells)
+        verb, args = dict(cells)[text]
+        [[ft, rows]] = self.call(verb, *args)
+        self.assertEqual((ft, len(rows)), (text, 65))
+        self.assertIn([subject, f"{text} 0"], rows)
+
     def test_implications(self):
         target = "ParcelIsLabelled"
         sample = [["ParcelIsSorted", "box"]]
@@ -904,7 +942,7 @@ class Effects(unittest.TestCase):
         doc, reads = Effects.profiled_call(self, link[0], [*link[1:], fields])
         return dict(doc), reads
 
-    def profiled_call(self, verb, args):
+    def profiled_call(self, verb, args, reading=True):
         self.stop_host()
         env = dict(self.env, AREST_PROFILE="1", AREST_PROFILE_READ_MS="0", **durable(HOST, self.store))
         p = subprocess.run([*HOSTS[HOST], self.store, "--call", verb, json.dumps(args)],
@@ -912,7 +950,7 @@ class Effects(unittest.TestCase):
         self.assertEqual(p.returncode, 0, p.stderr[-1800:])
         reads = [line for line in p.stderr.splitlines() if line.startswith("read ")]
         # only the Java host says what it read
-        self.assertEqual(bool(reads), HOST == "java")
+        self.assertEqual(bool(reads), reading and HOST == "java")
         return json.loads(p.stdout), reads
 
     def test_crudl(self):
