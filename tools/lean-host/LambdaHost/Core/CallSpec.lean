@@ -23,6 +23,8 @@ structure Spec where
   orders : List (String × String) := []
   fills : List (String × String) := []
   success : List (String × Nat) := []
+  /-- Whether the Function is read again until its answer yields. -/
+  reread : Bool := false
   federation : String := ""
   missing : List String := []
 

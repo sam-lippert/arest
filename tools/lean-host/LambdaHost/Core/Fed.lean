@@ -1,5 +1,6 @@
 import LambdaHost.Core.Serve
 import LambdaHost.Core.Compare
+import LambdaHost.Core.Retry
 /-
 A SOURCE IS READ BY THE STATEMENTS ITS READINGS COMPILE TO (federation.md). A Source uses a Connector, a Function
 backed by a Federation, and the census compiles what the readings say of it into statements SQLite answers: the
@@ -11,7 +12,8 @@ a binding is refused naming it; a Source read only while a fact type holds is no
 Fetcher the readings do not register is a driver's, and the request is answered for it to perform; a connection whose
 Send Mode is not live answers the request it would send; and a live one is read through the registered Fetcher, the
 connection's Secret Reference handed to it sealed, the Response recorded, and each page's facts written in one judged
-step, page after page while the answer says more and the cursor moves.
+step, page after page while the answer says more and the cursor moves. A request that fails is made again as Core.Retry
+decides: a read changes nothing at its Source, so it is always safe to repeat.
 -/
 namespace Core.Fed
 open Core
@@ -296,16 +298,32 @@ def responseF (fn : String) (declared : List String) : Form :=
   if facts.isEmpty then .const (.q []) else
   .comp (.comp (.prim "app:assert") (listF [.comp (.sel 1) (.sel 2), .const (.a "sync"), listF [listF facts]])) x
 
+/-- Over Retry's state ⟨context, answer, kind, ..⟩: the Response of an attempt that may have arrived. One that did not
+has none. -/
+def recordF (fn : String) (declared : List String) (db : Form) : Form :=
+  .cond (Retry.arrivedF 3) (.comp (responseF fn declared) (.pair (listF [.comp db (.sel 1)]) (.sel 2))) (.const (.q []))
+
+/-- A context to the state its last attempt leaves. fetch is handed the request, the credential and, before a further
+attempt, the pause. Each answer but the last is recorded on the way. -/
+def triedF (fetcher fn : String) (declared : List String) (db request cred safe : Form)
+    (more : List (Form × Nat) := []) : Form :=
+  let ask (wait : List Form) : Form := .comp (.prim fetcher) (listF ([request, cred] ++ wait))
+  Retry.triesF (Retry.kindF db) (recordF fn declared db) (ask []) (fun p => ask [.const (.n p)])
+    ((Retry.pauses.map fun p => (Retry.againF safe, p)) ++ more)
+
 /-- A live read over ⟨state, ⟨request, missing⟩, Send Mode⟩: the registered Fetcher asked with the request and the
 credential ⟨header, encoding, the connection's Secret Reference as the store holds it, sealed⟩, which only the Fetcher
-opens; its answer ⟨status, text, address⟩ recorded as a Response; a status outside 2xx stops the read with
+opens, and asked again as Core.Retry decides; its answer ⟨status, text, address⟩ recorded as a Response; a status
+outside 2xx stops the read with
 the text's first characters, and a page in hand is the next step's. -/
 def fetchF (r : Read) (declared : List String) : Form :=
   let s := r.spec
   let cred := if s.cred.isEmpty then .const (.q []) else listF ((s.cred.map fun c => .const (.a c)) ++
     [.comp (heldF declared "DomainConnectsToFederationCarriesSecretReference" s.conn) (.sel 1)])
   -- ⟨state, ⟨status, text, address⟩⟩
-  let got := listF [.sel 1, .comp (.prim s.fetcher) (listF [.comp (.sel 1) (.sel 2), cred])]
+  let db := .comp (.sel 1) (.sel 1)
+  let got := .comp (listF [.comp (.sel 1) (.sel 1), .sel 2]) (.comp (.sel 1) (.pair (.prim "id") (recordF s.fn declared db)))
+  let tried := triedF s.fetcher s.fn declared db (.comp (.sel 1) (.sel 2)) cred (.const T)
   let status := .comp (.sel 1) (.sel 2)
   let text := .comp (.sel 2) (.sel 2)
   let url := .comp (.sel 3) (.sel 2)
@@ -315,8 +333,7 @@ def fetchF (r : Read) (declared : List String) : Form :=
     .const (.a "SELECT substr(?1, 1, 300)"), listF [text]])))
   let paged := listF [.comp (.sel 1) (.sel 1), .comp (.sel 2) (.sel 1), .comp (.sel 3) (.sel 1), text, .const T,
     .comp (.sel 6) (.sel 1), .const T, url]
-  let recorded := .comp (.sel 1) (.pair (.prim "id") (responseF s.fn declared))
-  let send := .comp (.cond ok paged (stopF (listF [.const (.a "failed"), status, url, cut]))) (.comp recorded got)
+  let send := .comp (.cond ok paged (stopF (listF [.const (.a "failed"), status, url, cut]))) (.comp got tried)
   if s.cred.isEmpty then send else
     let secret := .comp (heldF declared "DomainConnectsToFederationCarriesSecretReference" s.conn) (.sel 1)
     .cond (.comp (.prim "member") (.pair secret (.const (.q [.a "#", .a ""]))))

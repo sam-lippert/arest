@@ -809,6 +809,14 @@ Function is called with HTTP Method.
        A mail-sending Function with a callback URI and a Federation at an
        HTTPS URL shows it: the method is the only piece of the line the model
        cannot otherwise supply. -->
+Function is idempotent. +
+  <!-- APPLIED TWICE, IT DOES WHAT IT DOES APPLIED ONCE. A call that fails can then be made again: where no answer came
+       back nobody can say whether it arrived, and it makes no difference. HTTP says it of its methods (RFC 9110,
+       9.2.2), and a call that sends an Idempotency-Key is one the service itself makes once. An app states it of a
+       Function whose call is idempotent for another reason. A call of no such Function is made again only while it is
+       certain that it never arrived. -->
++ Function is idempotent if that Function is called with some HTTP Method and that HTTP Method is idempotent.
++ Function is idempotent if that Function sends some Role to Header 'Idempotency-Key'.
 Function sends Header.
   Each Function, Header combination occurs at most once in the population of Function sends Header.
   <!-- `has`, HERE, STEALS FROM Federation. Under `Function has Header`,
@@ -2696,6 +2704,11 @@ HTTP Method 'PATCH' has Name 'PATCH'.
 HTTP Method 'DELETE' has Name 'DELETE'.
 HTTP Method 'HEAD' has Name 'HEAD'.
 HTTP Method 'OPTIONS' has Name 'OPTIONS'.
+HTTP Method 'GET' is idempotent.
+HTTP Method 'HEAD' is idempotent.
+HTTP Method 'OPTIONS' is idempotent.
+HTTP Method 'PUT' is idempotent.
+HTTP Method 'DELETE' is idempotent.
 
 ### Federations
 

@@ -216,19 +216,20 @@ def argsF (f : Field) : Form :=
   .cond (.comp (.prim "null") mine) (tag "skip") (.comp one matching)
 
 /-- ⟨db, id, mode, ⟨request, refusal⟩⟩ to the result of a live update. Only fetch opens the sealed
-credential. The Response is asserted through the same internal write as a read's response. -/
+credential. An update sets its fields to values, so making it twice does what making it once does, and it is made again
+as Core.Retry decides. The Response is asserted through the same internal write as a read's response. -/
 def sendF (s : Spec) (declared : List String) : Form :=
   let secret := Fed.heldF declared "DomainConnectsToFederationCarriesSecretReference" s.read.conn
   let cred := if s.read.cred.isEmpty then .const (.q []) else
     listF ((s.read.cred.map fun c => .const (.a c)) ++ [secret])
-  let got := .pair (.prim "id") (.comp (.prim "fetch") (.pair (.comp (.sel 1) (.sel 4)) cred))
+  let tried := Fed.triedF "fetch" s.read.fn declared (.sel 1) (.comp (.sel 1) (.sel 4)) cred (.const T)
   -- ⟨state, ⟨status, text, address⟩⟩
-  let recorded := .comp (.sel 1) (.pair (.prim "id") (Fed.responseF s.read.fn declared))
+  let got := .comp (listF [.sel 1, .sel 2]) (.comp (.sel 1) (.pair (.prim "id") (Fed.recordF s.read.fn declared (.sel 1))))
   let status := .comp (.sel 1) (.sel 2)
   let key := .comp (.sel 2) (.sel 1)
   let outcome := .comp (.sel 1) (.comp (.sel 1) (.comp (.prim "sqlite:query")
     (listF [.comp (.sel 1) (.sel 1), .const (.a (answerSql s)), listF [.comp (.sel 2) (.sel 2), key, status]])))
-  let result := .comp (listF [outcome, .const (.a s.read.src), key, status]) (.comp recorded got)
+  let result := .comp (listF [outcome, .const (.a s.read.src), key, status]) (.comp got tried)
   if s.read.cred.isEmpty then result else
     .cond (.comp (.prim "member") (.pair secret (.const (.q [.a "#", .a ""]))))
       (listF [.const (.a "refused"), .const (.a s.read.src), .sel 2, .const (.a "missing credential")]) result

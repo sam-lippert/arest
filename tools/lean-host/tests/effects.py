@@ -10,6 +10,7 @@ import json
 import os
 import random
 import shutil
+import socket
 import sqlite3
 import subprocess
 import threading
@@ -296,6 +297,50 @@ Transition 'stop turnstile' is from Status 'latched'.
 Transition 'stop turnstile' is to Status 'halted'.
 Transition 'stop turnstile' is triggered by Event Type 'Turnstile is stopped'.
 
+Crate(.id) is an entity type.
+Crate is independent.
+Crate Code is a value type.
+Trace Code is a value type.
+Crate has Crate Code.
+  Each Crate has at most one Crate Code.
+Crate has Trace Code.
+  Each Crate has at most one Trace Code.
+Crate is shipped.
+Crate is traced.
+Crate is returned.
+State Machine Definition 'crate work' is for Object Type 'Crate'.
+Status 'stored' is initial in State Machine Definition 'crate work'.
+Transition 'ship crate' is defined in State Machine Definition 'crate work'.
+Transition 'ship crate' is from Status 'stored'.
+Transition 'ship crate' is to Status 'shipped'.
+Transition 'ship crate' is triggered by Event Type 'Crate is shipped'.
+Predicate 'send crate' is performed during Transition 'ship crate'.
+Transition 'trace crate' is defined in State Machine Definition 'crate work'.
+Transition 'trace crate' is from Status 'stored'.
+Transition 'trace crate' is to Status 'traced'.
+Transition 'trace crate' is triggered by Event Type 'Crate is traced'.
+Predicate 'read trace' is performed during Transition 'trace crate'.
+Transition 'return crate' is defined in State Machine Definition 'crate work'.
+Transition 'return crate' is from Status 'stored'.
+Transition 'return crate' is to Status 'returned'.
+Transition 'return crate' is triggered by Event Type 'Crate is returned'.
+Predicate 'take back' is performed during Transition 'return crate'.
+Function 'send crate' is backed by Federation 'depot'.
+Function 'send crate' has callback URI '/crates'.
+Function 'send crate' is called with HTTP Method 'POST'.
+Function 'send crate' sends Role 'CrateHasCrateCode.2' to Header 'Idempotency-Key'.
+Function 'read trace' is backed by Federation 'depot'.
+Function 'read trace' has callback URI '/trace'.
+Function 'read trace' is called with HTTP Method 'GET'.
+Function 'read trace' yields Fact Type 'Crate has Trace Code' with Role 'CrateHasTraceCode.2' from JSON Path 'trace'.
+Function 'read trace' is read again until its answer yields.
+Event Type 'Crate has Trace Code' can be created by Predicate 'read trace'.
+Domain 'trial' connects to Federation 'yard'.
+Federation 'yard' has URL 'YARD'.
+Function 'take back' is backed by Federation 'yard'.
+Function 'take back' has callback URI '/returns'.
+Function 'take back' is called with HTTP Method 'POST'.
+
 Badge 'seed-issued' opens Turnstile 'seed-open'.
 Badge 'seed-unissued' opens Turnstile 'seed-shut'.
 Badge 'seed-issued' is endorsed.
@@ -313,18 +358,22 @@ class Depot(BaseHTTPRequestHandler):
     def answer(self, code, data):
         body = self.rfile.read(int(self.headers.get("Content-Length", 0)))
         self.server.calls.append((self.command, self.path, body.decode()))
+        self.server.keys.append(self.headers.get("Idempotency-Key"))
         self.send_response(code)
         self.send_header("Content-Type", "application/json")
         self.end_headers()
         self.wfile.write(json.dumps(data).encode())
 
     def do_POST(self):
-        self.answer(self.server.code, {"id": "ok-73", "extra": "unwanted"})
+        code = self.server.codes.pop(0) if self.server.codes else self.server.code
+        self.answer(code, {"id": "ok-73", "extra": "unwanted"})
 
     def do_GET(self):
         url = urlsplit(self.path)
         if url.path == "/releases":
             return self.answer(200, [{"id": "d1"}])
+        if url.path == "/trace":
+            return self.answer(200, {} if len(self.server.calls) == 0 else {"trace": "T-9"})
         if url.path == "/bays/b1":
             return self.answer(200, {"id": "b1", "available": True})
         if url.path != "/lockers":
@@ -356,10 +405,14 @@ class Effects(unittest.TestCase):
         thread.start()
         cls.addClassCleanup(cls.server.shutdown)
         cls.url = f"http://127.0.0.1:{cls.server.server_port}"
+        # An address nothing listens on until a case does.
+        with socket.create_server(("127.0.0.1", 0)) as free:
+            cls.yard = free.getsockname()
         package = cls.root / "package"
         package.mkdir()
         (package / "package.json").write_text('{}', encoding="utf-8")
-        (package / "trial.md").write_text(READINGS.replace("SERVER", cls.url), encoding="utf-8")
+        (package / "trial.md").write_text(
+            READINGS.replace("SERVER", cls.url).replace("YARD", f"http://127.0.0.1:{cls.yard[1]}"), encoding="utf-8")
         cls.base = cls.root / "compiled"
         keys = ("SYSTEMROOT", "PATH", "TMP", "TEMP", "WINDIR", "JAVA_HOME")
         cls.env = {k: os.environ[k] for k in keys if k in os.environ}
@@ -379,7 +432,7 @@ class Effects(unittest.TestCase):
         shutil.rmtree(cls.root)
 
     def setUp(self):
-        self.server.calls = []
+        self.server.calls, self.server.keys, self.server.codes = [], [], []
         self.server.code = 201
         self.server.first = {"id": "s1", "tier": "HIGH", "label": "Door A", "active": True}
         self.store = self.root / self._testMethodName
@@ -1968,6 +2021,61 @@ class Effects(unittest.TestCase):
         self.assertEqual(entry[3], "503")
         self.assertEqual(self.release()[0], "committed")
         self.assertEqual(len(self.server.calls), 1)
+
+    def ship(self, crate):
+        return self.effect(self.call("assert", [["CrateHasCrateCode", crate, "K-" + crate], ["CrateIsShipped", crate]]))
+
+    def responses(self, function):
+        codes = [self.facts(r)["ResponseHasHTTPStatusCode"][0][1]
+                 for r, _ in self.facts(function).get("ResponseAnswersFunction", [])]
+        return sorted(codes)
+
+    def test_idempotent_call_is_made_again(self):
+        self.assertIn("FunctionIsIdempotent", self.facts("send crate"))
+        self.assertIn("FunctionIsIdempotent", self.facts("read trace"))
+        self.assertNotIn("FunctionIsIdempotent", self.facts("tell depot"))
+        self.mode("live")
+        self.server.codes = [503, 429]
+        self.assertEqual(self.ship("c1")[:4], ["send crate", "c1", "sent", "201"])
+        self.assertEqual(self.server.keys, ["K-c1"] * 3)
+        self.assertEqual(self.responses("send crate"), ["201", "429", "503"])
+        # The attempts are bounded, and a call that arrived is owed no more.
+        self.server.code = 503
+        self.assertEqual(self.ship("c2")[:4], ["send crate", "c2", "failed", "503"])
+        self.assertEqual(self.server.keys, ["K-c1"] * 3 + ["K-c2"] * 3)
+        self.assertNotIn("PredicateIsOwedForObjectTypeInstance", self.facts("c2"))
+        # Neither is an answer that asks for no other attempt.
+        self.server.code = 422
+        self.assertEqual(self.ship("c3")[:4], ["send crate", "c3", "failed", "422"])
+        self.assertEqual(self.server.keys[6:], ["K-c3"])
+
+    def test_unreached_call_is_owed(self):
+        self.mode("live", "trial.yard")
+        entry = self.effect(self.call("assert", [["CrateIsReturned", "c1"]]))
+        self.assertEqual(entry[:3], ["take back", "c1", "refused"])
+        self.assertTrue(entry[3].startswith("not reached: "), entry)
+        facts = self.facts("c1")
+        self.assertEqual(facts["PredicateIsOwedForObjectTypeInstance"], [["take back", "c1"]])
+        self.assertNotIn("PredicateIsPerformedForObjectTypeInstance", facts)
+        self.assertNotIn("ResponseAnswersFunction", self.facts("take back"))
+        # The next write makes the call once something listens there, and makes it once.
+        yard = HTTPServer(self.yard, Depot)
+        yard.calls, yard.keys, yard.codes, yard.code = [], [], [], 201
+        self.addCleanup(yard.server_close)
+        threading.Thread(target=yard.serve_forever, daemon=True).start()
+        self.addCleanup(yard.shutdown)
+        entry = self.effect(self.call("assert", [["CrateHasCrateCode", "c1", "later"]]))
+        self.assertEqual(entry[:4], ["take back", "c1", "sent", "201"])
+        self.assertEqual(self.call("assert", [["CrateHasCrateCode", "c4", "last"]])[0], "committed")
+        self.assertEqual(len(yard.calls), 1)
+        self.assertNotIn("PredicateIsOwedForObjectTypeInstance", self.facts("c1"))
+
+    def test_read_again_until_it_yields(self):
+        self.mode("live")
+        self.assertEqual(self.effect(self.call("assert", [["CrateIsTraced", "c1"]]))[:4],
+                         ["read trace", "c1", "sent", "200"])
+        self.assertEqual([c[1] for c in self.server.calls], ["/trace", "/trace"])
+        self.assertEqual(self.facts("c1")["CrateHasTraceCode"], [["c1", "T-9"]])
 
     def test_missing_value(self):
         self.mode("live")

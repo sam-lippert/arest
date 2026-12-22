@@ -152,12 +152,13 @@ Function sends Query Text.
 Function sends Role to Query Parameter.
   Each Function, Query Parameter combination occurs at most once in the population of Function sends Role to Query Parameter.
 <!-- A CALL CAN CARRY A VALUE OF ITS SUBJECT IN A HEADER, as it carries one in its query: an Idempotency-Key the
-     service dedupes a retried call by, the subject`s own id, so a call attempted again is never made twice. -->
+     service dedupes a retried call by, the subject`s own id, so a call attempted again is never made twice. A
+     Function that sends one is idempotent (core.md). -->
 Function sends Role to Header.
   Each Function, Header combination occurs at most once in the population of Function sends Role to Header.
 <!-- A READ CAN BE MADE AGAIN UNTIL ITS ANSWER YIELDS, where the service fills a field a moment after it answers: a
      sent mail`s Message-ID, read the moment the mail is sent, is not there yet. Such a read whose answer fills none of
-     what it yields is read again after a pause, a few times, before it is taken; a call that sends is never made again. -->
+     what it yields is read again after a pause, a few times, before it is taken, as only an idempotent Function is. -->
 Function is read again until its answer yields.
 
 ### What came off the line

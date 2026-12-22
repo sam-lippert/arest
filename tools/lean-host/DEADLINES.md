@@ -167,6 +167,21 @@ on writes when profiling a fresh deployment.
   the link to its rows. Following such a link reads one collection.
 * `validate`, `verify`, `facts` and `derive` are about the whole population and read all of it.
 
+## Bound a request outside
+
+A request the core makes is tried at most three times, with pauses of one and three seconds between
+(`Core.Retry`, `trail_length`). It is tried again when no connection was made, and, where asking twice does what
+asking once does, when no useful answer came back. `Function is idempotent` says which calls those are; a read of
+a Source and an update of a federated document always are. A call that is not idempotent arrives at most once
+(`trail_once`).
+
+A host waits up to 15 seconds for a connection and 120 for an answer, so one request costs at most 364 seconds:
+three answers and the pauses. A service that refuses at once costs the 4 seconds of the pauses. A Function that is
+read again until its answer yields adds at most six readings, ten seconds apart.
+
+A call that never arrived is owed still, and each later write makes it again. So while a service can't be reached,
+a write takes at least 4 seconds longer for each call owed to it, and at most 49 where connecting times out.
+
 ## Measure a generated application
 
 With the Java host and census built, run the following from `tools/lean-host`.

@@ -24,6 +24,7 @@ import LambdaHost.Core.MuCost
 import LambdaHost.Core.PrimCost
 import LambdaHost.Core.BuildCost
 import LambdaHost.Core.WriteBounds
+import LambdaHost.Core.Retry
 import LambdaHost.Core.SubjectReads
 import LambdaHost.Core.NavMap
 import LambdaHost.Core.NavGrant
@@ -2654,7 +2655,9 @@ reaches followed once, over which the rules give the model after the change; Wri
 loop, given what SQLite answers for its statements, bounds the reads by the values reached, bounds the evaluator work
 of the signed repair and checks timed runs on named process paths. Its guard agreement covers the generated event
 filter, the offer under faithful indexed reads, and recorded passages for fixed machines. The board costs, workload
-coverage and any bound on the number of dispatches through a loop are deployment obligations. -/
+coverage and any bound on the number of dispatches through a loop are deployment obligations. A request the core makes is
+tried at most once more than there are pauses, a call that would do more when made twice arrives at most once, and it is
+owed still exactly where no attempt may have arrived (Retry), given what the registered fetch says of each attempt. -/
 def RunByAST (reg : Reg) : Prop :=
   (∀ (Q : List Fact) (S : CSchema), readC? Q = some S →
     DerivationFinite S ∧ StateTransfer reg S ∧ RepresentationDerived reg S ∧ PolicyRepresentable reg S ∧
@@ -2664,7 +2667,7 @@ def RunByAST (reg : Reg) : Prop :=
   (∀ (p : List Fact) (m : Bootstrap.Model) (s : CSchema), Bootstrap.replay p = .ok (m, s) →
     DerivationFinite s ∧ StateTransfer reg s ∧ CreateRuns reg s ∧ ASTSystem reg s) ∧
   SingleTransition ∧ DeonticWarns reg ∧ SystemRules reg ∧ ProgramsAlgebra reg ∧ OpenWorldRead ∧ QueriesKnown ∧
-    CompiledAsProved ∧ DeployedNeedsNoMetamodel ∧ InstancesPlayed ∧ WriteBounds reg
+    CompiledAsProved ∧ DeployedNeedsNoMetamodel ∧ InstancesPlayed ∧ WriteBounds reg ∧ Retry.Correct
 
 /-! ### HATEOAS: the controls read off what the app commits are the admissible ones -/
 
@@ -3358,7 +3361,7 @@ theorem runByAST (reg : Reg) : RunByAST reg :=
       astSystem reg (readC?_sound hQ).2.2⟩,
     fun _ _ _ h => run_reopened reg h,
     singleTransition, deonticWarns reg, systemRules reg, programsAlgebra reg, openWorldRead, queriesKnown,
-    compiledAsProved, deployedNeedsNoMetamodel, instancesPlayed, writeBounds reg⟩
+    compiledAsProved, deployedNeedsNoMetamodel, instancesPlayed, writeBounds reg, Retry.correct⟩
 
 /-! ### HATEOAS: the controls read off what the app commits are the admissible ones -/
 

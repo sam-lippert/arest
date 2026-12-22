@@ -313,8 +313,9 @@ Object Type Instance has passed Transition. *
      machine did, where the Status is only where it ended. -->
 Predicate is performed for Object Type Instance.
   It is possible that some Predicate is performed for more than one Object Type Instance.
-<!-- A CALL MADE IS A FACT. The host that makes the call a Transition owes asserts it once the call is
-     made, whatever it answered, so the call is owed no more. -->
+<!-- A CALL MADE IS A FACT. The call a Transition owes is recorded once it is made, whatever it answered, so it is owed
+     no more. A call that fails is made again a few times where its Function is idempotent (core.md), or while it is
+     certain that it never arrived; one that never arrived was not made, and is owed still. -->
 Predicate is owed for Object Type Instance. *
 * Predicate is owed for Object Type Instance iff that Object Type Instance has passed some Transition and that Predicate is performed during that Transition and it is not true that that Predicate is performed for that Object Type Instance.
 <!-- AND THIS ONE IS COMPUTED BESIDE THE MACHINE

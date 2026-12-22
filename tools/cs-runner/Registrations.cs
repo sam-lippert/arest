@@ -104,10 +104,11 @@ public static class Registrations
         Arest.Register("env:seal", x => EnvSeal(x, MasterKey(root)));
         Arest.Register("crypt:genkey", GenKey);
         Arest.Register("crypt:keyed", x => Present(MasterKey(root)) ? "T" : "F");
-        // <request, credential> -> <status, text, address>: a request the core wrote, a JSON object, sent with no
-        // redirect followed; the credential <header, encoding, the connection's Secret Reference as the store holds
-        // it>, or none. The reference is opened here and nowhere else. A request not sent answers status 0 and why;
-        // nothing answered quotes it.
+        // <request, credential, wait> -> <status, text, address>: a request the core wrote, a JSON object, sent once with no
+        // redirect followed, after so many milliseconds where a wait is given; the credential <header, encoding, the
+        // connection's Secret Reference as the store holds it>, or none. The reference is opened here and nowhere else. Where
+        // no answer came the status is 0 and the text says why: "not sent: " where this host cannot send the request, "not
+        // reached: " where no connection was made, else it may have arrived. Nothing answered quotes the credential.
         Arest.Register("fetch", x => Fetch(x, root));
         Arest.Register("hook:seal", x =>
         {
@@ -313,7 +314,7 @@ public static class Registrations
                 var typed = headers.Any(h => h[0].Equals("Content-Type", StringComparison.OrdinalIgnoreCase));
                 if (Present(body) && !typed) headers.Add(new[] { "Content-Type", "text/plain;charset=UTF-8" });
                 // what refuses a header may quote its value, which may be the credential
-                if (headers.Any(h => h[1].Any(c => c < 32 && c != 9 || c == 127))) return not("invalid HTTP request");
+                if (headers.Any(h => h[1].Any(c => c < 32 && c != 9 || c == 127))) return not("not sent: invalid HTTP request");
                 using (var message = new HttpRequestMessage(new HttpMethod(member("method") ?? "GET"), new Uri(url)))
                 {
                     if (Present(body)) message.Content = new ByteArrayContent(Encoding.UTF8.GetBytes(body));
@@ -322,8 +323,10 @@ public static class Registrations
                     {
                         if (message.Headers.TryAddWithoutValidation(h[0], h[1])) continue;
                         if (message.Content == null) message.Content = new ByteArrayContent(new byte[0]);
-                        if (!message.Content.Headers.TryAddWithoutValidation(h[0], h[1])) return not("invalid HTTP request");
+                        if (!message.Content.Headers.TryAddWithoutValidation(h[0], h[1])) return not("not sent: invalid HTTP request");
                     }
+                    var given = Arest.Seq(x);
+                    if (given.Length > 2) System.Threading.Thread.Sleep(int.Parse(Text(given[2]), CultureInfo.InvariantCulture));
                     using (var reply = HTTP.Send(message))
                     using (var text = new StreamReader(reply.Content.ReadAsStream(), new UTF8Encoding(false)))
                         return new object[] { ((int)reply.StatusCode).ToString(CultureInfo.InvariantCulture), text.ReadToEnd(), url };
@@ -331,7 +334,11 @@ public static class Registrations
             }
         }
         catch (JsonException) { return not("not sent: the request is not JSON"); }
-        catch (Exception e) when (e is FormatException || e is ArgumentException || e is InvalidOperationException) { return not("invalid HTTP request"); }
+        catch (Exception e) when (e is FormatException || e is ArgumentException || e is InvalidOperationException) { return not("not sent: invalid HTTP request"); }
+        catch (HttpRequestException e) when (e.HttpRequestError is HttpRequestError.NameResolutionError or HttpRequestError.ConnectionError or HttpRequestError.SecureConnectionError)
+        {
+            return not("not reached: " + e.Message);
+        }
         catch (Exception e) { return not(e.GetType().Name + ": " + e.Message); }
     }
 

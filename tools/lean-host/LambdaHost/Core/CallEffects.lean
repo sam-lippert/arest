@@ -1,7 +1,9 @@
 import LambdaHost.Core.CallPlan
 
 /- The step after a commit reads the obligations that commit left. A receipt is an ordinary
-judged write. Internal filings use app:assert so recording the answer cannot send the call again. -/
+judged write. Internal filings use app:assert so recording the answer cannot send the call again.
+A call that fails is made again as Core.Retry decides, where the store holds that its Function is
+idempotent. One of which no attempt arrived was not made, and is owed still. -/
 namespace Core.Calls
 open Core.Compare (eqF andF)
 open Core.Fed (lit)
@@ -47,6 +49,11 @@ private def projection (m : Model) (fn ft : String) (paths : List String) : Opti
     return s!"SELECT DISTINCT {lit ft}, p.* FROM (SELECT {", ".intercalate cs} FROM {source}) AS p " ++
       s!"WHERE {permitted m fn ft} AND {" AND ".intercalate filled} AND ?2 IS NOT NULL"
 
+/-- ⟨db, entity, request row, answer⟩ to the facts the answer yields. -/
+private def yieldsF (m : Model) (s : Spec) : Form :=
+  cat (s.base.yields.filterMap fun (ft, paths) =>
+    (projection m s.base.fn ft paths).map fun stmt => query stmt [col 3 3, col 4 2])
+
 /-- ⟨db, entity, request row, answer⟩ to the facts accepted under the may-create ceiling.
 A preview can name the success facts but has no answer to project. -/
 private def resultsF (m : Model) (s : Spec) (preview : Bool) : Form :=
@@ -54,9 +61,7 @@ private def resultsF (m : Model) (s : Spec) (preview : Bool) : Form :=
   let declared := s.success.map fun (ft, n) =>
     let other := if n == 2 then ", " ++ lit s.federation else ""
     query s!"SELECT {lit ft}, ?1{other} WHERE {permitted m s.base.fn ft}" [subject]
-  let yields := if preview then [] else s.base.yields.filterMap fun (ft, paths) =>
-    (projection m s.base.fn ft paths).map fun stmt => query stmt [subject, col 4 2]
-  cat (declared ++ yields)
+  cat (declared ++ if preview then [] else [yieldsF m s])
 
 private def putF (facts : Form) : Form :=
   .comp (.prim "app:assert") (listF [.sel 1, str "perform", listF [facts]])
@@ -69,19 +74,33 @@ private def receiptF (s : Spec) (facts : Form) : Form :=
   .comp (.cond (eqF (col 2 1) (str "committed")) (col 2 1)
     (listF [.sel 2, .comp (putF marker) (.sel 1)])) (.pair (.prim "id") write)
 
+/-- ⟨db, ..⟩: whether the store holds that the Function is idempotent. -/
+private def idempotentF (fn : String) (declared : List String) : Form :=
+  let ft := "FunctionIsIdempotent"
+  if !declared.contains ft then .const F else
+    Fed.notF (.comp (.prim "null") (.comp (.prim "app:roles")
+      (.pair (.sel 1) (.const (.q [.q [.q [.a ft, .n 1], .a fn]])))))
+
 /-- ⟨db, entity, request row⟩ to a live call's entry. Only the registered fetch function
-receives the sealed credential. Keep response bodies out of the log. -/
+receives the sealed credential. Keep response bodies out of the log. A call that did not
+arrive is refused with the reason, which leaves it owed. -/
 private def liveF (m : Model) (s : Spec) (declared : List String) : Form :=
   let secret := Fed.heldF declared "DomainConnectsToFederationCarriesSecretReference" s.base.conn
   let cred := if s.base.cred.isEmpty then empty else listF (s.base.cred.map str ++ [secret])
-  let ask := .comp (.prim s.base.fetcher) (.pair (col 3 1) cred)
   let status := col 4 1
   let ok := andF (.comp (.prim "gt") (.pair status (str "199")))
     (.comp (.prim "gt") (.pair (str "300") status))
-  let record := .comp (Fed.responseF s.base.fn declared) (.pair (.prim "id") (.sel 4))
+  let record := .cond (Retry.arrivedF 5) (.comp (Fed.responseF s.base.fn declared) (.pair (.prim "id") (.sel 4))) empty
   let done := listF [str s.base.fn, .sel 2, .cond ok (str "sent") (str "failed"), status,
     receiptF s (.cond ok (resultsF m s false) empty), record]
-  let send := .comp done (listF [.sel 1, .sel 2, .sel 3, ask])
+  -- Retry's state to ⟨db, entity, request row, answer, kind⟩
+  let flat := listF [col 1 1, col 1 2, col 1 3, .sel 2, .sel 3]
+  let safe := idempotentF s.base.fn declared
+  let unfilled := .comp (.cond ok (.comp (.prim "null") (yieldsF m s)) (.const F)) flat
+  let rereads := if s.reread then Retry.rereads.map fun p => (Retry.rereadF safe unfilled, p) else []
+  let unmade := listF [str s.base.fn, col 1 2, str "refused", col 2 2]
+  let send := .comp (.cond (.sel 4) (.comp done flat) unmade)
+    (Fed.triedF s.base.fetcher s.base.fn declared (.sel 1) (col 3 1) cred safe rereads)
   let refuse (why : String) := listF [str s.base.fn, .sel 2, str "refused", str why]
   if !s.base.registered then refuse "fetch is not registered"
   else if s.base.cred.isEmpty then send

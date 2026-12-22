@@ -17,7 +17,7 @@ function send(request) {
   if (!sender) { sender = new Worker(__filename); sender.unref(); }
   const { port1, port2 } = new MessageChannel(), done = new Int32Array(new SharedArrayBuffer(4));
   sender.postMessage({ request, port: port2, done }, [port2]);
-  const waited = Atomics.wait(done, 0, 0, LIMIT + 5000);
+  const waited = Atomics.wait(done, 0, 0, request.wait + LIMIT + 5000);
   const got = waited === "timed-out" ? undefined : receiveMessageOnPort(port1);
   port1.close();
   return got ? got.message : ["0", "no reply in " + LIMIT / 1000 + " seconds"];

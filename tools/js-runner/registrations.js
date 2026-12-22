@@ -96,9 +96,11 @@ function register(lambdaPath, lambdaText, store, kept) {
   world("crypt:genkey", genkey);
   // object -> boolean: whether the platform holds a key
   reg("crypt:keyed", () => (present(masterKey(root)) ? "T" : "F"));
-  // <request, credential> -> <status, text, address>: a request the core wrote, a JSON object, sent with no redirect
-  // followed; the credential <header, encoding, the connection's Secret Reference as the store holds it>, or none. The
-  // reference is opened here and nowhere else. A request not sent answers status 0 and why; nothing answered quotes it.
+  // <request, credential, wait> -> <status, text, address>: a request the core wrote, a JSON object, sent once with no
+  // redirect followed, after so many milliseconds where a wait is given; the credential <header, encoding, the
+  // connection's Secret Reference as the store holds it>, or none. The reference is opened here and nowhere else. Where
+  // no answer came the status is 0 and the text says why: "not sent: " where this host cannot send the request, "not
+  // reached: " where no connection was made, else it may have arrived. Nothing answered quotes the credential.
   world("fetch", fetch);
   // type-and-value-and-store -> text: lambda's hook:write under the key
   reg("hook:seal", (x) => {
@@ -259,8 +261,9 @@ function fetch(x) {
   if (body !== undefined && !headers.some((h) => h[0].toLowerCase() === "content-type")) headers.push(["Content-Type", "text/plain;charset=UTF-8"]);
   // what refuses a header may quote its value, which may be the credential
   const sent = new Headers();
-  try { new URL(url); for (const [n, v] of headers) sent.set(n, v); } catch (e) { return not("invalid HTTP request"); }
-  const request = { method: req.method === undefined || req.method === null ? "GET" : String(req.method), url, headers: [...sent], body };
+  try { new URL(url); for (const [n, v] of headers) sent.set(n, v); } catch (e) { return not("not sent: invalid HTTP request"); }
+  const request = { method: req.method === undefined || req.method === null ? "GET" : String(req.method), url, headers: [...sent], body,
+    wait: Number(A.seq(x)[2] ?? 0) };
   if (!STORE.waits) return [...require("./send.js").send(request), url];
   if (!CALL) return not("not sent: this host cannot wait for a reply here");
   CALL.asks = { x, request };

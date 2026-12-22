@@ -141,12 +141,15 @@ public final class Registrations {
         Arest.register("crypt:genkey", Registrations::genkey);
         // object -> boolean: whether the platform holds a key
         Arest.register("crypt:keyed", x -> present(masterKey()) ? "T" : "F");
-        // <request, credential> -> <status, text, address>: a request as lambda writes it, a JSON object of its method,
-        // address, query parameters and headers as [name, value] pairs, and body, sent with no redirect followed; the
+        // <request, credential, wait> -> <status, text, address>: a request as lambda writes it, a JSON object of its
+        // method, address, query parameters and headers as [name, value] pairs, and body, sent once with no redirect
+        // followed, after so many milliseconds where a wait is given; the
         // credential <header, encoding, the connection's Secret Reference as the store holds it>, or none. The reference
         // is opened under this host's key here and nowhere else, written in its encoding (base64, or as it was issued),
         // and carried after the value of the declared header of that name, its case aside, or in a header of its own.
-        // A request not sent answers status 0 and why; nothing answered quotes the credential.
+        // Where no answer came the status is 0 and the text says why: "not sent: " where this host cannot send the
+        // request, "not reached: " where no connection was made, else it may have arrived. Nothing answered quotes the
+        // credential.
         Arest.register("fetch", Registrations::fetch);
         // type-and-value-and-store -> text: lambda's hook:write under the key
         Arest.register("hook:seal", x -> {
@@ -812,15 +815,19 @@ public final class Registrations {
                 if (!typed) request.setHeader("Content-Type", "text/plain;charset=UTF-8");
                 bytes = java.net.http.HttpRequest.BodyPublishers.ofString(String.valueOf(body), StandardCharsets.UTF_8);
             }
+            Object[] given = Arest.seq(x);
+            if (given.length > 2) Thread.sleep(Long.parseLong(String.valueOf(given[2])));
             java.net.http.HttpResponse<String> reply = Transport.HTTP.send(request.method(method, bytes).build(),
                 java.net.http.HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
             return new Object[] { String.valueOf(reply.statusCode()), reply.body(), url };
         } catch (IllegalArgumentException e) {
             // Header validation exceptions can contain a credential.
-            return new Object[] { "0", "invalid HTTP request", url };
+            return new Object[] { "0", "not sent: invalid HTTP request", url };
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             return new Object[] { "0", "interrupted", url };
+        } catch (java.net.ConnectException | java.net.http.HttpConnectTimeoutException | javax.net.ssl.SSLHandshakeException e) {
+            return new Object[] { "0", "not reached: " + e.getClass().getSimpleName() + (e.getMessage() == null ? "" : ": " + e.getMessage()), url };
         } catch (Exception e) {
             return new Object[] { "0", e.getClass().getSimpleName() + (e.getMessage() == null ? "" : ": " + e.getMessage()), url };
         }

@@ -163,7 +163,7 @@ fn request(x: &V, key: Option<String>, url: &mut String) -> Result<Sent, String>
         headers.push(("Content-Type".into(), "text/plain;charset=UTF-8".into()));
     }
     // what refuses a header may quote its value, which may be the credential
-    if headers.iter().any(|(_, v)| v.bytes().any(|b| b < 32 && b != 9 || b == 127)) { return Err("invalid HTTP request".into()); }
+    if headers.iter().any(|(_, v)| v.bytes().any(|b| b < 32 && b != 9 || b == 127)) { return not("invalid HTTP request".into()); }
     Ok(Sent { method: said(wire::member(&req, "method")).unwrap_or_else(|| "GET".into()), url: url.clone(), headers, body })
 }
 
@@ -180,7 +180,8 @@ fn send(r: Sent) -> Result<(u16, String), String> {
     let reply = match if r.body.is_empty() { request.call() } else { request.send_bytes(r.body.as_bytes()) } {
         Ok(reply) | Err(ureq::Error::Status(_, reply)) => reply,
         Err(ureq::Error::Transport(e)) => return Err(match e.kind() {
-            ureq::ErrorKind::BadHeader | ureq::ErrorKind::InvalidUrl | ureq::ErrorKind::UnknownScheme => "invalid HTTP request".into(),
+            ureq::ErrorKind::BadHeader | ureq::ErrorKind::InvalidUrl | ureq::ErrorKind::UnknownScheme => "not sent: invalid HTTP request".into(),
+            kind @ (ureq::ErrorKind::Dns | ureq::ErrorKind::ConnectionFailed) => format!("not reached: {}: {}", kind, e.message().unwrap_or("")),
             kind => format!("{}: {}", kind, e.message().unwrap_or("")),
         }),
     };
@@ -189,12 +190,18 @@ fn send(r: Sent) -> Result<(u16, String), String> {
     Ok((status, String::from_utf8_lossy(&bytes).into_owned()))
 }
 
-// <request, credential> -> <status, text, address>: a request the core wrote, a JSON object, sent with no redirect
-// followed; the credential <header, encoding, the connection's Secret Reference as the store holds it>, or none. The
-// reference is opened here and nowhere else. A request not sent answers status 0 and why; nothing answered quotes it.
+// <request, credential, wait> -> <status, text, address>: a request the core wrote, a JSON object, sent once with no
+// redirect followed, after so many milliseconds where a wait is given; the credential <header, encoding, the
+// connection's Secret Reference as the store holds it>, or none. The reference is opened here and nowhere else. Where
+// no answer came the status is 0 and the text says why: "not sent: " where this host cannot send the request, "not
+// reached: " where no connection was made, else it may have arrived. Nothing answered quotes the credential.
 fn fetch(x: &V, key: Option<String>) -> R {
     let mut url = String::new();
-    let (status, said) = request(x, key, &mut url).and_then(send).unwrap_or_else(|why| (0, why));
+    let wait = seq(x)?.get(2).map(|v| show(v).parse().map_err(err)).transpose()?;
+    let (status, said) = request(x, key, &mut url).and_then(|r| {
+        if let Some(ms) = wait { std::thread::sleep(std::time::Duration::from_millis(ms)); }
+        send(r)
+    }).unwrap_or_else(|why| (0, why));
     Ok(q(vec![a(&status.to_string()), a(&said), a(&url)]))
 }
 

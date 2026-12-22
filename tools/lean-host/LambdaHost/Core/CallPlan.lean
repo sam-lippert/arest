@@ -135,7 +135,7 @@ def plan (m : Model) (rows : Rows) (U : List (String × List Nat))
     base, federation := fed, via, sends := sends.toList, queryRoles := queryRoles.toList,
     headerRoles := headerRoles.toList, lists := lists.toList, orders := orders.toList,
     fills := pairs "FunctionFillsJSONPathWithBodyTemplate" fn,
-    success := success.toList, missing := missing.toList }
+    success := success.toList, reread := !(fields "FunctionIsReadAgainUntilItsAnswerYields").isEmpty, missing := missing.toList }
 
 def owed := "PredicateIsOwedForObjectTypeInstance"
 def performed := "PredicateIsPerformedForObjectTypeInstance"
