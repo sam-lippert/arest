@@ -124,6 +124,7 @@ import LambdaHost.Core.Bootstrap
 import LambdaHost.Core.DomainMeaning
 import LambdaHost.Core.ProgramReadings
 import LambdaHost.Core.Publication
+import LambdaHost.Core.Abduction
 import LambdaHost.Core.KernelSeed
 import LambdaHost.Core.KernelClosure
 import Lean.Data.Json
@@ -2181,6 +2182,13 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
     if timed then stamp "serve" (withPtrAddr serve (fun _ => 0) (fun _ _ => rfl))
     let spoken := boot.toList.flatMap fun b =>
       [("say", Core.Serve.sayF b.model), ("consequences", Core.Serve.consequencesF b.model)]
+    let repair := Core.repairPlan A.repairSchema (A.ik :: A.cur :: A.passed :: A.P.map Prod.fst)
+    let backward : Core.Serve.Abduction.Over := { m := mapping, fts, A, impact := repair.impact }
+    let steps := backward.steps
+    IO.println (s!"explain: {steps.length} ways back from the {(steps.map (·.head)).eraseDups.length} fact types " ++
+      s!"that can follow from events, {(steps.map (·.sql.length)).sum} bytes of statements")
+    if timed then stamp "ways back" steps.length
+    let explain := Core.Serve.Abduction.explainF A steps
     let rules ← if boot.isSome then IO.ofExcept (Core.Publication.notes index publication)
       else pure (sourceRules.map fun (r, s) => (r.head,s))
     if timed then stamp "notes" rules.length
@@ -2190,7 +2198,7 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
     if timed then stamp "navigate" (withPtrAddr navigate (fun _ => 0) (fun _ _ => rfl))
     let navigation := [("resource", resource), ("navigate", navigate), ("panes", Core.PaneProgram.verb),
       ("submit", Core.Serve.Commands.submit A.ik)]
-    let served := serve ++ spoken ++ navigation ++ if reads.isEmpty then [] else [("sync", Core.Fed.syncF reads held)]
+    let served := serve ++ spoken ++ [("explain", explain)] ++ navigation ++ if reads.isEmpty then [] else [("sync", Core.Fed.syncF reads held)]
     let apart := Core.Sql.apartIn top own g fts
     IO.println (s!"store: {mapping.tables.length} tables, {planRows.length} fact types with statements, names apart: " ++
       s!"{apart}")
@@ -2220,7 +2228,6 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
     -- the table the local create's test reads: the fact types the input's write loads, each empty
     -- the fact types each fact type's write loads, computed once: rdU and readsF are its lookups and its form
     let rdT := Core.rdTable sch
-    let repair := Core.repairPlan A.repairSchema (A.ik :: A.cur :: A.passed :: A.P.map Prod.fst)
     let scope := Core.Serve.cellScope A
     if timed then
       IO.eprintln s!"machine support: {Core.MachineReads.roles A}"

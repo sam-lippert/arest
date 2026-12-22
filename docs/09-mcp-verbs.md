@@ -143,11 +143,21 @@ Read-only calls that describe the running system.
 
 ### `explain`
 
-Show the derivation chain for a fact. Returns which rules fired, which antecedents they consumed, and whether each antecedent was asserted or derived.
+What would explain this? Takes the facts observed and answers the events they follow from. An observation is what follows from events that are consistent, so `explain` works back through the rules that conclude each fact, supposes what the store lacks, and judges each set of events exactly as a write is judged, with the observed facts left out so that none follows from itself. Nothing is stored.
 
-```typescript
-explain({ fact_type: "User_accesses_Domain", bindings: { User: "alice", Domain: "core" } })
+```json
+{ "args": [[["PersonDiedUnexplained", "Julia Stoner"]]] }
 ```
+
+```json
+[["explains", [["SpeciesKilledPerson", "a swamp adder", "Julia Stoner"]],
+              [["PersonDiedUnexplained", "Julia Stoner"]],
+              [["PersonSpokePhraseWhileDying", "Julia Stoner", "the speckled band"]]]]
+```
+
+Each row is `"explains"`, the events, the observed facts that follow from them, and what else follows. Rows that explain every observed fact come first. Facts no event leads to are answered as `"nothing explains"`, and a fact that already follows from the store is answered with no events. A second argument, `[observed facts, events]`, judges those events alone, and answers `"is inconsistent"` with the violations where a constraint refuses them.
+
+See [14-induction](14-induction.md) for how a reading is written so that it can be explained.
 
 ### `actions`
 

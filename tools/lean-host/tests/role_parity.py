@@ -119,7 +119,7 @@ class RoleParity(unittest.TestCase):
     def test_mandatory(self):
         expected = simple_roles(self.lean, "MC")
         self.assertCountEqual(expected, self.kernel["RoleIsMandatory"])
-        self.assertEqual(len(expected), 88)
+        self.assertEqual(len(expected), 86)
         for role in ("RoleHasPositionInReading.1", "ObjectTypeInstanceIsInstanceOfObjectType.1"):
             self.assertIn((role,), expected)
         self.assertCountEqual(spans(self.lean, "MC"), spans(self.kernel, "MC"))
@@ -154,7 +154,7 @@ class RoleParity(unittest.TestCase):
 
     def test_program(self):
         self.check_program(self.lean, self.kernel)
-        self.assertEqual(len(self.kernel["RolePathHasDeclarationOrder"]), 149)
+        self.assertEqual(len(self.kernel["RolePathHasDeclarationOrder"]), 147)
         self.assertEqual(len(self.kernel["ValueRangeHasDeclarationOrder"]), 171)
         self.assertEqual(len(self.kernel["PathStepTestsValuesOfObjectType"]), 39)
 
@@ -181,7 +181,7 @@ class RoleParity(unittest.TestCase):
 
     def test_keys(self):
         self.assertCountEqual(spans(self.lean, "UC"), spans(self.kernel, "UC"))
-        self.assertEqual(len({c for c, _ in spans(self.lean, "UC")}), 344)
+        self.assertEqual(len({c for c, _ in spans(self.lean, "UC")}), 342)
         self.assertCountEqual(simple_roles(self.lean, "UC"), self.kernel["RoleIsFunctional"])
         self.assertCountEqual([c for c, r in spans(self.lean, "UC")
                                if r == "RoleHasPositionInReading.3"],

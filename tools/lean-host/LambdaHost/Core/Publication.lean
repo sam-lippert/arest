@@ -202,7 +202,8 @@ def controls (mapping : Bootstrap.Mapping) (fts : NavPolicy.Types) (A : App)
        ("app:edit", if armed then Core.Calls.afterF (Core.Serve.Crud.edit A) (.prim "app:effects")
           else Core.Serve.Crud.edit A)] ++
       [("app:needs_change", Core.Serve.needsChangeF A repair),
-       ("app:change", Core.MembershipImpact.change A repair)]
+       ("app:suppose", Core.MembershipImpact.change A repair),
+       ("app:change", Core.Serve.commitF A)]
 
 def editPlan (mapping : Bootstrap.Mapping) (fts : NavPolicy.Types) (A : App) (p : List Fact) :=
   Crud.plan mapping fts A (targets p factInput) (targets p entityInput) [] p

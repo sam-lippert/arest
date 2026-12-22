@@ -1245,32 +1245,6 @@ For each Status, some Transition is from that Status or some Transition is to th
 ## Subset Constraints
 
 If some Role has some Position in some Reading where some Fact Type has that Reading then that Fact Type has that Role.
-<!-- residue fix: both sentences below were phrased over `Fact
-     uses Object Type Instance for Role`, the ternary the one-table nesting
-     transformation retired (Fact fills Role + RoleInstance uses Object Type Instance)
-     — the dangling-reference class. Rewritten over the current readings. -->
-If some Fact fills some Role then that Fact is of some Fact Type that has that Role.
-<!-- Decided by a function.
-     The sentence "It is obligatory that each Object Type
-     Instance that some RoleInstance uses is instance of some Object Type that
-     plays the Role that RoleInstance fills" builds no constraint: it
-     correlates through the objectified pair, which only the implied link
-     fact types of the RoleInstance objectification reach, and no declared
-     reading says.
-     decide:role_typing in lambda answers each RoleInstance whose Object Type
-     Instance is an instance of no Object Type that plays its Role. `is
-     instance of` already carries the supertypes, so an instance of a subtype
-     of the player passes. -->
-Constraint 'role-instance-typed' has Text 'It is obligatory that each object type instance that some role instance uses is an instance of some object type that plays the role that role instance fills'.
-Constraint 'role-instance-typed' has modality of Modality Type 'Deontic'.
-Constraint 'role-instance-typed' is of Constraint Type 'DO_pop'.
-Constraint 'role-instance-typed' spans Role 'RoleInstanceUsesObjectTypeInstance.1'.
-Constraint Span 'role-instance-typed.RoleInstanceUsesObjectTypeInstance.1' has Sequence Number 1.
-Constraint Span 'role-instance-typed.RoleInstanceUsesObjectTypeInstance.1' has Position 1.
-Constraint 'role-instance-typed' is decided by Predicate 'decide:role_typing'.
-Predicate 'decide:role_typing' has Module Path 'arest'.
-Predicate 'decide:role_typing' has Symbol Name 'decide:role_typing'.
-
 If some Fact is referenced by some Predicate and that Fact is of some Fact Type then some Reading is used by that Predicate where that Fact Type has that Reading.
 If some Guard Run is for some Guard and that Guard Run references some Fact then that Guard references some Fact Type where that Fact is of that Fact Type.
 <!-- exec (canonical alignment): both sentences above were
@@ -1730,9 +1704,8 @@ push; until then the Rust synthesis continues to cover them.
 
 <!-- Prose, not readings (read as readings it parses into
      garbage fact types): Every fact that binds a subtype also binds the
-     supertype: if Noun1 is a subtype of Noun2 and a Fact uses an Object Type Instance
-     whose Noun is Noun1 for some Role, then that same Object Type Instance is also an
-     instance of Noun2. In ORM this IS `Object Type Instance is instance of Noun` —
+     supertype: if Noun1 is a subtype of Noun2, whatever plays a role of Noun1 is
+     also an instance of Noun2. In ORM this IS `Object Type Instance is instance of Noun` —
      subtyping is population inclusion (Halpin, "Subtyping Revisited"), so
      instance-of is transitive and the runtime mirror is deliberately
      over-broad to carry it. Inheritance proper is PROPERTY reuse, not a
@@ -1952,10 +1925,9 @@ with none. NORMA carries both, and the paper names both.
     no `Fact has Truth Value` is declared.
 
     Def 2's consistency condition ("excludes a ground fact and its pair from
-    occurring together") compares two facts tuple-wise: the same filler in
-    each corresponding role. `Fact fills Role` and `RoleInstance uses Object
-    Type Instance` supply the parts, but FORML 2 has no quantifier over
-    corresponding roles, so the condition is NOT written here as an
+    occurring together") compares two facts tuple-wise: the same value in
+    each corresponding role. FORML 2 has no quantifier over corresponding
+    roles, so the condition is NOT written here as an
     obligation against vocabulary that cannot carry it — the same
     adjudication validation.md made for Subtype Constraint Declaration. The
     evaluator enforces it; the schema owns the pairing below.

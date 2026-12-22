@@ -1466,29 +1466,32 @@ Verbalization Pattern 'derivation-semi' has Pattern Note 'a plus marks a semi-de
 
 <!-- arest's extension of FORML 2: "follows from" and "is consistent with" relate
      sets of facts, which no FORML 2 sentence relates, since its roles are played
-     by instances. An instance stands for facts through its fact type with Fact
-     (instances.md), as an Observation is of Fact and a Hypothesis posits Fact. A
-     fact type said in either reading is declared fully derived with no rule: the
-     core supplies its facts (LambdaHost.Core.Csdp, followsFrom and
-     consistentWith; LambdaHost.Explain over the least model). CSDP says its own
-     checks in the same words: the examples are consistent with the readings
-     (step 2), and each derived example follows from the examples (steps 3
-     and 5). -->
+     by instances. So no reading declares either, and none names a hypothesis or an
+     observation: they are said of the facts themselves, and explain (resolution.md)
+     answers them. An observation is what follows from events that are consistent.
+     A hypothesis is a point in the candidate fact space, the product of the values
+     each role of a fact type can take, supposed and not asserted. What a reading
+     says is the domain: the rules by which an event leaves what is observed, and
+     the constraints on what can happen. The core defines and proves both relations
+     (LambdaHost.Explain, LambdaHost.Core.Csdp) and works back from an observation
+     to its events (LambdaHost.Core.Abduction). CSDP says its own checks in the same
+     words: the examples are consistent with the readings (step 2), and each
+     derived example follows from the examples (steps 3 and 5). -->
 
 Verbalization Pattern 'inference-follows' is in Pattern Family 'inference'.
-Verbalization Pattern 'inference-follows' has Pattern Form 'A follows from B in C. *'.
-Verbalization Pattern 'inference-follows' has Pattern Example 'Observation follows from Hypothesis in Case. *'.
-Verbalization Pattern 'inference-follows' has Pattern Note 'deduction: an A follows from a B in a C when the facts the A stands for are in the least model of the C world with the facts the B stands for; the C world is the population less the facts of every A the C relates to, so that no A follows from itself; declared fully derived with no rule, its facts supplied by the core'.
+Verbalization Pattern 'inference-follows' has Pattern Form 'F follows from E.'.
+Verbalization Pattern 'inference-follows' has Pattern Example 'Domain a reaches Domain b follows from Domain b is contained in Domain a.'.
+Verbalization Pattern 'inference-follows' has Pattern Note 'deduction: the fact F is in the least model of the events E and the population, less every fact observed, so that no observation follows from itself; said of facts, so no reading declares it; explain answers it'.
 
 Verbalization Pattern 'inference-consistent' is in Pattern Family 'inference'.
-Verbalization Pattern 'inference-consistent' has Pattern Form 'B is consistent with C. *'.
-Verbalization Pattern 'inference-consistent' has Pattern Example 'Hypothesis is consistent with Case. *'.
-Verbalization Pattern 'inference-consistent' has Pattern Note 'a B is consistent with a C when the C world with the facts the B stands for, closed under the rules, breaks no alethic constraint; declared fully derived with no rule, its facts supplied by the core; CSDP step 2 is the same check, the examples being consistent with the readings'.
+Verbalization Pattern 'inference-consistent' has Pattern Form 'E is consistent with P.'.
+Verbalization Pattern 'inference-consistent' has Pattern Example 'Domain b is contained in Domain a is consistent with the population.'.
+Verbalization Pattern 'inference-consistent' has Pattern Note 'the events E and the population P, closed under the rules, break no alethic constraint, as a write of E is judged; said of facts, so no reading declares it; CSDP step 2 is the same check, the examples being consistent with the readings'.
 
 Verbalization Pattern 'inference-abduction' is in Pattern Family 'inference'.
-Verbalization Pattern 'inference-abduction' has Pattern Form '* B explains A iff that A follows from that B in some C and that B is consistent with that C.'.
-Verbalization Pattern 'inference-abduction' has Pattern Example '* Hypothesis explains Observation iff that Observation follows from that Hypothesis in some Case and that Hypothesis is consistent with that Case.'.
-Verbalization Pattern 'inference-abduction' has Pattern Note 'abduction: a B that posits facts explains an A that follows from it in a world it is consistent with; a derivation rule over the two inference fact types, as derivation-fully says one; induction posits a rule where abduction posits facts, and its candidates are the induce verb answers (induction.md)'.
+Verbalization Pattern 'inference-abduction' has Pattern Form 'E explains F iff F follows from E and E is consistent with P.'.
+Verbalization Pattern 'inference-abduction' has Pattern Example 'Domain b is contained in Domain a explains Domain a reaches Domain b.'.
+Verbalization Pattern 'inference-abduction' has Pattern Note 'abduction: an observation is what follows from events that are consistent; explain works back from the facts observed through the rules that conclude them, so a reading states the rules and lists no hypothesis; induction supposes a rule where abduction supposes events, and its candidates are the induce verb answers (induction.md)'.
 
 ## Deontic
 

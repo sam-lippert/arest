@@ -11,7 +11,8 @@ instances, and which arest's extension of FORML 2 says as "follows from" and "is
   is consistent with: the app's check passes over that least model (consistentWith; ok is Theorem 1's validity, the
     alethic constraints a commit is refused by).
 
-An explanation posits something and asks both of the world it makes. Abduction posits facts H: H explains the
+An observation is what follows from events that are consistent. An explanation posits something and asks both of the
+world it makes. Abduction posits facts H: H explains the
 observations O over the background B when O follows from B with H and B with H is consistent (explainsF). Induction
 posits a rule, as the clauses C its grounding gives: C explains O when O follows from B under the rules with C, and that
 world is consistent (explainsR). The background is the population without the observations' facts (background): over
@@ -30,6 +31,8 @@ Proved.
   explainsF_sound, explainsR_sound: an explanation makes every observation follow, over a consistent world.
   select_sound, select_minimal, select_none: the selected candidate explains, costs no more than any candidate that
     explains, and none is selected exactly when none explains.
+  follows_iff_backward: a fact follows from a background with facts supposed exactly where working back from it,
+    clause by clause, reaches some of those facts and no others, so working back finds every least set of them.
   exact_of_cost_zero: a candidate that explains at no cost derives of the target exactly what was observed.
   learned_follows: once the selected clauses are adopted, the observations follow from the background by deduction.
   The exhibits, by decide: induction preferring the rule with no hidden fact, a consistency check striking the
@@ -90,6 +93,61 @@ theorem background_excludes (P O : List α) : ∀ o ∈ O, o ∉ background P O 
 /-- Abduction: the posited facts H explain O over the background B under the rules R. -/
 def explainsF (U : List α) (ok : List α → Bool) (R : List (Clause α)) (B H O : List α) : Bool :=
   followsFrom U R (B ++ H) O && consistentWith U ok R (B ++ H)
+
+/-! ### Working back from an observation -/
+
+/-- Working back from a fact w to facts H it can follow from, over what is known, M: w is known, and nothing is
+supposed; w is supposed itself; or a clause concludes it, and H is what its body's facts suppose between them. -/
+inductive Backward (U : List α) (R : List (Clause α)) (M : List α) : α → List α → Prop
+  | known {w : α} : w ∈ M → Backward U R M w []
+  | supposed (w : α) : Backward U R M w [w]
+  | back {c : Clause α} (H : α → List α) : c ∈ R → c.head ∈ U → (∀ b ∈ c.body, Backward U R M b (H b)) →
+      Backward U R M c.head (c.body.flatMap H)
+
+/-- What working back supposes, the fact follows from. -/
+theorem backward_sound {U B H : List α} {R : List (Clause α)} {w : α} (hU : Finiteness.Sub (B ++ H) U)
+    (h : ∃ H', Finiteness.Sub H' H ∧ Backward U R (model U R B) w H') : w ∈ model U R (B ++ H) := by
+  obtain ⟨H', hs, hb⟩ := h
+  induction hb with
+  | known hw => exact model_mono_base hU (sub_append_left B H) _ hw
+  | supposed w => exact (model_isModel R hU).base _ (List.mem_append_right _ (hs w (List.mem_singleton.mpr rfl)))
+  | back H'' hc hh _ ih =>
+    exact (model_isModel R hU).closed _ hc hh fun b hb =>
+      ih b hb fun x hx => hs x (List.mem_flatMap.mpr ⟨b, hb, hx⟩)
+
+/-- Whatever a fact follows from with facts supposed, working back finds: some of those facts, reached from it through
+the clauses that conclude it. -/
+theorem backward_complete {U B H : List α} {R : List (Clause α)} {w : α} (hU : Finiteness.Sub (B ++ H) U)
+    (h : w ∈ model U R (B ++ H)) : ∃ H', Finiteness.Sub H' H ∧ Backward U R (model U R B) w H' := by
+  classical
+  let Q := U.filter fun x => decide (∃ H', Finiteness.Sub H' H ∧ Backward U R (model U R B) x H')
+  have hQ : ∀ {x}, x ∈ Q ↔ x ∈ U ∧ ∃ H', Finiteness.Sub H' H ∧ Backward U R (model U R B) x H' := by
+    intro x; simp [Q, List.mem_filter]
+  have hB : Finiteness.Sub B U := Finiteness.Sub.trans (sub_append_left B H) hU
+  refine (hQ.mp ((model_isModel R hU).least Q ?_ ?_ w h)).2
+  · intro x hx
+    refine hQ.mpr ⟨hU x hx, ?_⟩
+    rcases List.mem_append.mp hx with hx | hx
+    · exact ⟨[], (fun _ h => by cases h), Backward.known ((model_isModel R hB).base x hx)⟩
+    · exact ⟨[x], (fun y hy => by rw [List.mem_singleton.mp hy]; exact hx), Backward.supposed x⟩
+  · intro c hc hh hb
+    refine hQ.mpr ⟨hh, ?_⟩
+    have hf : ∀ b, ∃ H', b ∈ c.body → Finiteness.Sub H' H ∧ Backward U R (model U R B) b H' := fun b => by
+      by_cases hm : b ∈ c.body
+      · obtain ⟨H', h'⟩ := (hQ.mp (hb b hm)).2
+        exact ⟨H', fun _ => h'⟩
+      · exact ⟨[], fun h => absurd h hm⟩
+    have hK := fun b => (hf b).choose_spec
+    refine ⟨c.body.flatMap fun b => (hf b).choose, fun x hx => ?_, Backward.back _ hc hh fun b hm => (hK b hm).2⟩
+    obtain ⟨b, hm, hx⟩ := List.mem_flatMap.mp hx
+    exact (hK b hm).1 x hx
+
+/-- A fact follows from a background with facts supposed exactly where working back from it, over what follows from the
+background alone, reaches some of those facts and no others. So the least sets of facts a fact follows from are all
+among those working back finds. -/
+theorem follows_iff_backward {U B H : List α} {R : List (Clause α)} {w : α} (hU : Finiteness.Sub (B ++ H) U) :
+    w ∈ model U R (B ++ H) ↔ ∃ H', Finiteness.Sub H' H ∧ Backward U R (model U R B) w H' :=
+  ⟨backward_complete hU, backward_sound hU⟩
 
 /-- Induction: the posited clauses C explain O over the background B under the rules R. -/
 def explainsR (U : List α) (ok : List α → Bool) (R : List (Clause α)) (B : List α) (C : List (Clause α))

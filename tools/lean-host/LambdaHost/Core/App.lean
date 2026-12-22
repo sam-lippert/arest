@@ -1356,11 +1356,13 @@ Facts posited by abduction, and rules that deny nothing posited by induction, th
 background make every observation follow, in a closure the schema's validation passes (explainsF_ground,
 explainsR_ground); positing more facts, or adopting more rules, takes no conclusion away (follows_mono_posits,
 follows_mono_rules); the background, the population without the observations' facts, lies in the population and holds
-no observed fact (background_sub, background_excludes); and of candidate clauses, the one selected explains, costs no
-more than any candidate that explains, by the facts of the target it derives that were not observed, and once adopted
-makes the observations follow by deduction; none is selected exactly when none explains; and one that explains at no
-cost derives of the target exactly what was observed (select_sound, select_minimal, learned_follows, select_none,
-exact_of_cost_zero). -/
+no observed fact (background_sub, background_excludes); a fact follows from a background with facts supposed exactly
+where working back from it through the rules, over what the background alone derives, reaches some of those facts and no
+others, so every least set of facts it follows from is reached so (follows_iff_backward); and of candidate clauses, the
+one selected explains, costs no more than any candidate that explains, by the facts of the target it derives that were
+not observed, and once adopted makes the observations follow by deduction; none is selected exactly when none explains;
+and one that explains at no cost derives of the target exactly what was observed (select_sound, select_minimal,
+learned_follows, select_none, exact_of_cost_zero). -/
 def Explanation (S : CSchema) : Prop :=
   S.aggs = [] → (∀ r ∈ S.rules, Join.Positive r) → ∀ U : List Fact,
     (∀ B O, Finiteness.Sub (cand S.rules (entered S.rules B)) U →
@@ -1378,6 +1380,9 @@ def Explanation (S : CSchema) : Prop :=
     (∀ (C : List Join.JRule) B O, Finiteness.Sub B U → Explain.followsFrom U (groundOn U S.rules) B O = true →
       Explain.followsFrom U (groundOn U (S.rules ++ C)) B O = true) ∧
     (∀ P O : List Fact, Finiteness.Sub (Explain.background P O) P ∧ ∀ o ∈ O, o ∉ Explain.background P O) ∧
+    (∀ B H (w : Fact), Finiteness.Sub (cand S.rules (B ++ H)) U →
+      (w ∈ closeSpec S.rules (B ++ H) ↔ ∃ H', Finiteness.Sub H' H ∧
+        Explain.Backward U (groundOn U S.rules) (Incremental.model U (groundOn U S.rules) B) w H')) ∧
     ∀ B (target : Fact → Bool) O (cands : List (List (Incremental.Clause Fact))),
       (∀ C, Explain.select U (validSpec S) (groundOn U S.rules) B target O cands = some C →
         C ∈ cands ∧ Explain.explainsR U (validSpec S) (groundOn U S.rules) B C O = true ∧
@@ -3024,6 +3029,8 @@ theorem explanation (S : CSchema) : Explanation S := fun ha hp U =>
     fun C _ _ hB hf => Explain.follows_mono_rules hB
       (by rw [groundOn_append]; exact fun c hc => List.mem_append_left _ hc) hf,
     fun P O => ⟨Explain.background_sub P O, Explain.background_excludes P O⟩,
+    fun _ _ _ hU => Iff.trans ⟨fun h => (model_groundOn hp hU).2 _ h, fun h => (model_groundOn hp hU).1 _ h⟩
+      (Explain.follows_iff_backward (Finiteness.Sub.trans (sub_cand _ _) hU)),
     fun _ _ _ _ => ⟨fun _ h => ⟨(Explain.select_sound h).1, (Explain.select_sound h).2, Explain.select_minimal h,
       Explain.learned_follows h⟩, Explain.select_none, fun _ he h0 => Explain.exact_of_cost_zero he h0⟩⟩
 

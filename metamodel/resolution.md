@@ -176,6 +176,9 @@ Function 'declarations' has Description 'Answers the declarations, constraint oc
 Function 'consequences' accepts Type Expression 'arguments-and-populations'.
 Function 'consequences' yields Type Expression 'rows'.
 Function 'consequences' has Description 'Give [factType, facts] with each example fact in [name, value, ...] form. Answers [constraint, action, missing facts] for each recovered implication targeting this fact type. A fill would supply those facts. A check would flag their absence. This previews one forward step over the example alone. It never changes the store. Use say to read each missing fact.'.
+Function 'explain' accepts Type Expression 'arguments-and-populations'.
+Function 'explain' yields Type Expression 'rows'.
+Function 'explain' has Description 'What would explain this? Give [observed facts], each a fact type and one value for each of its roles, in role order: args: [[[factType, value, ...], ...]]. Works back through the rules to the events each can follow from, and judges each set of events as a write is judged, with the observed facts left out, so none follows from itself. Answers ["explains", events, observed facts that follow, what else follows] for each set that is consistent, those that explain everything first, then ["nothing explains", facts]. Give [observed facts, events] to judge those events alone, which answers ["is inconsistent", events, violations] where a constraint refuses them. Stores nothing.'.
 Function 'say' accepts Type Expression 'arguments-and-populations'.
 Function 'say' yields Type Expression 'rows'.
 Function 'say' has Description 'Give [factType, row] with values in primary role order. Answers [reading id, sentence parts] for the primary and each alternate reading of that fact. A wrong arity or unknown fact type answers []. Calls assert nothing.'.

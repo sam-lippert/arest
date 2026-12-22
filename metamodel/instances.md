@@ -204,32 +204,6 @@ Object Type Instance is required orientation.
        that holds this, beside each Domain's Description, so a memory, a working rule or
        a task can orient an agent and lambda never names an app's fact type. -->
 
-### Fact uses Object Type Instance for Role
-Fact fills Role.
-  Each Fact, Role combination occurs at most once in the population of Fact fills Role.
-  Each Fact fills some Role.
-RoleInstance objectifies "Fact fills Role".
-RoleInstance is a subtype of Function.
-RoleInstance uses Object Type Instance.
-  Each RoleInstance uses exactly one Object Type Instance.
-  <!-- Halpin's nesting transformation of
-       `Fact uses Object Type Instance for Role` (compound key Fact+Role): the
-       filled-role pair objectifies, its resource rides functionally
-       (exactly one — a filling IS a usage), and the compound-key ternary
-       leaves the schema. -->
-<!-- Halpin, "Objectification and Atomicity", 2020-04-28: no
-     `Object Type Instance Role` objectification. Its UC would span
-     {Fact, Role} — two of three roles — and the note restricts
-     objectification to fact types with a SPANNING uniqueness constraint
-     (the ORM 2 any-fact-type relaxation is retracted; flattened, a
-     non-spanning objectification violates the n-1 rule, so populated
-     facts against it are non-atomic conjunctions). An association
-     sentence claiming the full triple as the identification scheme would
-     also contradict the declared UC. Nothing plays a
-     role against such an objectification, which is exactly the note's prescription
-     case: the objectified type hosts no other roles, so prefer the
-     unnested schema. The ternary stays as the plain fact type above. -->
-
 ### User
 User has Email.
   Each User has at most one Email.
@@ -479,10 +453,8 @@ Guard Run has Result.
 <!-- `Fact is of Fact Type` is a BASE fact type, populated by population
      reflection (the evaluator reflects each populated fact-type cell)
      — every populated row of a fact-type
-     cell IS a Fact of that fact type, the instance-object mirror of
-     `Object Type Instance is instance of Noun`. It is VALIDATED, not derived, by the
-     subset constraint in core.md (`If some Fact uses some Object Type Instance for some
-     Role then that Fact is of some Fact Type that has that Role`). -->
+     cell IS a Fact of that fact type. The row holds the value of each role, and its fact type has
+     the roles, so no fact type says which roles a fact has or what plays them. -->
 * Fact is of Function iff that Fact is of some Fact Type that is that Function.
 
 <!-- A FACT IS OF THE EVENT TYPE ITS FACT TYPE IS. A Fact is an Event and a Fact Type is an Event Type

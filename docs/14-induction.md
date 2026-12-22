@@ -8,16 +8,26 @@ Inductive logic is a whole branch of logic apart from deductive logic. Induction
 
 Per the whitepaper Domain Change SM section, the CSDP loop closes when the system can self-modify in response to constraint violations, error patterns, or feature requests. `induce` is the missing primitive in that loop. The system that asserts a constraint violation can also propose the candidate populations whose addition would resolve it, and route that proposal through the standard Domain Change state machine (see [10-self-modification](10-self-modification.md)).
 
-This is also how an abduction app solves mysteries, and how AREST will go up against ARC-AGI-3: enumerate candidates over the finite domain, gate by constraints, rank by user-declared scoring rules. No black-box LLM in the inner loop.
+This is also how AREST will go up against ARC-AGI-3: enumerate candidates over the finite domain, gate by constraints, rank by user-declared scoring rules. No black-box LLM in the inner loop.
 
 ## Distinct from abduction
 
-The same engine search supports both shapes via different `to_explain` inputs:
+- **Induction (rule extraction)** supposes a rule: observed examples go in, and the candidates are general rules whose closure covers them.
+- **Abduction (observation → events)** supposes events: an observation goes in, and the answer is the events it follows from. This is the verb `explain` ([09-mcp-verbs](09-mcp-verbs.md)).
 
-- **Induction (rule extraction)**: `to_explain` carries observed positive examples; candidates are general rules whose closure covers the examples.
-- **Abduction (conclusion → candidate premises)**: `to_explain` carries the conclusion; candidates are missing premises whose addition derives it.
+A reading needs nothing extra for abduction. It names no hypothesis and lists no candidate. It says the domain: the event, a fact type that is only entered; what the event leaves behind, by rules whose consequents are semi-derived, so that a trace can be entered where it is observed; and the constraints on what can happen.
 
-Both are routed through `induce::run_search` in `crates/arest/src/induce.rs`. The shape distinction lives in the data the caller passes, not in separate engine paths.
+```forml2
+Species killed Person.
+  For each Person, at most one Species killed that Person.
+Person died unexplained. +
+
+If some Species killed some Person then that Species reaches some Room where that Person slept in that Room.
+
++ Person died unexplained if some Species killed that Person.
+```
+
+A hypothesis is a point in the candidate fact space, the product of the values each role can take. `explain` reaches the points worth judging by working back from the observation through the rules, so its cost is one indexed statement for each rule and set of missing facts on the way, and one judged write for each point, not one for each member of the product. It looks for one event, and for two where no one event explains the observation. Events it does not look for can still be judged by naming them.
 
 ## The input/output shape
 
@@ -80,35 +90,33 @@ Scoring Rule applies to Hypothesis Candidate.
 
 The engine's `forward_chain_defs_state` evaluates these on the post-search state; rules emit `Hypothesis Candidate has Confidence Score` facts. Callers sort the search result by Confidence Score before presentation. Adding a new heuristic is an `apply propose` against the schema, not a Rust patch.
 
-## A mystery walk-through (sketch)
+## A mystery, by abduction
 
-A mystery-solving app works by abduction over a Crime + Evidence schema. Its fixture is still pending, so this is sketched against the substrate's intent.
-
-Schema (readings over crime, evidence and reasoning):
+The readings say what an event leaves behind and what has to be so for it to happen. They name no suspect.
 
 ```forml2
-Suspect(.Name) is an entity type.
-Victim(.Name) is an entity type.
-Crime(.id) is an entity type.
-Suspect committed Crime.
-Suspect has Motive against Victim.
-Suspect has Opportunity at Location.
+Species killed Person.
+  For each Person, at most one Species killed that Person.
+Species is venomous.
+Species can cross Opening.
+Opening leads into Room.
+Person slept in Room.
+Species reaches Room. *
+* Species reaches Room iff that Species can cross some Opening and that Opening leads into that Room.
+
+If some Species killed some Person then that Species reaches some Room where that Person slept in that Room.
+
+Person died without a wound. +
++ Person died without a wound if some Species killed that Person and that Species is venomous.
 ```
 
-Observations seed the population: `<v1, found at l1>`, `<s1, has Motive against v1>`, `<s2, has Opportunity at l1>`. The detective wants to know who committed the crime.
-
-Call:
+What was observed is a fact like any other. `explain` is asked what it follows from:
 
 ```json
-{
-  "ft_id": "Suspect_committed_Crime",
-  "to_explain": [{ "Crime": "c1", "Victim": "v1" }]
-}
+{ "args": [[["PersonDiedWithoutAWound", "p1"]]] }
 ```
 
-`run_search` enumerates `{s1, s2} × {c1}` = 2 candidates. Each candidate is gated by alethic constraints (one Crime per Suspect). Each is then required to forward-chain to a `Crime explains Victim` fact via the existing derivation rules in `evidence.md` (Motive + Opportunity → committed). Only `s1` survives both gates. A user-written Scoring Rule (`Suspicion Score derives from prior Association count`) then ranks the surviving candidate.
-
-The same engine call works whether you are testing one suspect or fifty — the cartesian product enumeration is what makes induction first-class instead of bespoke per-domain code.
+The rule needs a killer who is venomous. The store holds which species are, so the killing is what is missing, and each venomous species is a point. The subset constraint leaves those that reach the room, and the judge refuses what any other constraint does not allow. What is left is the answer, however many species the store holds. A new fact, such as an opening found shut, changes the answer the next time it is asked.
 
 ## Whitepaper alignment
 

@@ -974,16 +974,11 @@ private def participationDeltaF (S : CSchema) (q : Join.JRule) (ik noun : String
   .comp (.cond (.comp (.prim "null") (.sel 1)) (.const (.q [])) check)
     (listF [ids, .sel 4, .sel 5, .sel 6])
 
-/-- ⟨database, additions, withdrawals⟩ to the shared guarded delta and
-its single database program. No program is run for a refused change. -/
+/-- ⟨database, additions, withdrawals⟩ to the verdict on the change and
+its guarded delta: ⟨"committed", the facts to put, the facts to drop⟩, or
+⟨"refused", the violations⟩. It is only supposed: nothing is stored. -/
 def changeF (A : App) (plan : Repair) (source : Option Form := none)
     (focused : Option Form := none) : Form :=
-  -- Clear the optional columns before removing the reference. A
-  -- compound scheme can declare its columns after instance-of.
-  let isRef := Form.comp (.prim "eq") (.pair (.sel 1) (.const (.a A.ik)))
-  let drops := if A.independent.isEmpty then Form.prim "app:drop_steps" else
-    Form.comp (.prim "app:drop_steps") (.comp (.prim "concat")
-      (.pair (.filter (.comp (.prim "not") isRef)) (.filter isRef)))
   let read := match source with
     | none => loadChangeF A plan none focused
     | some f => f
@@ -1006,13 +1001,28 @@ def changeF (A : App) (plan : Repair) (source : Option Form := none)
   let unfit := .comp (.filter (unfitTF A.P)) (.comp (.prim "concat") (.pair (.sel 2) (.sel 3)))
   .cond (.comp (.prim "null") unfit)
     (.comp (.cond (.comp allNullF (.sel 2))
-        (listF [.const (.a "committed"), .comp (.sel 2) (.sel 1), .comp (.sel 3) (.sel 1),
-          .comp (.prim "sqlite:program") (.pair (.comp (.sel 1) (.sel 1)) (.comp (.prim "concat")
-            (.pair (.comp drops (.comp (.sel 3) (.sel 1)))
-              (.comp (.prim "app:put_steps") (.comp (.sel 2) (.sel 1))))))])
+        (listF [.const (.a "committed"), .comp (.sel 2) (.sel 1), .comp (.sel 3) (.sel 1)])
         (listF [.const (.a "refused"), .comp (namedF A.ns) (.sel 2)]))
       (.comp judged (.comp delta model)))
     (listF [.const (.a "refused"), listF [listF [.const (.a "fits no fact type"), unfit]]])
+
+/-- ⟨database, additions, withdrawals⟩ to the change made: it is supposed
+(app:suppose), and where nothing refuses it its delta is one database
+program. No program is run for a refused change. -/
+def commitF (A : App) : Form :=
+  -- Clear the optional columns before removing the reference. A
+  -- compound scheme can declare its columns after instance-of.
+  let isRef := Form.comp (.prim "eq") (.pair (.sel 1) (.const (.a A.ik)))
+  let drops := if A.independent.isEmpty then Form.prim "app:drop_steps" else
+    Form.comp (.prim "app:drop_steps") (.comp (.prim "concat")
+      (.pair (.filter (.comp (.prim "not") isRef)) (.filter isRef)))
+  let puts := Form.comp (.sel 2) (.sel 2)
+  let gone := Form.comp (.sel 3) (.sel 2)
+  .comp (.cond (.comp (.prim "eq") (.pair (.comp (.sel 1) (.sel 2)) (.const (.a "committed"))))
+      (listF [.const (.a "committed"), puts, gone, .comp (.prim "sqlite:program") (.pair (.sel 1)
+        (.comp (.prim "concat") (.pair (.comp drops gone) (.comp (.prim "app:put_steps") puts))))])
+      (.sel 2))
+    (.pair (.sel 1) (.prim "app:suppose"))
 
 /-- Route a possible withdrawal straight to the signed path. A denied
 leg may be reached indirectly, including through a newly filed type. -/
