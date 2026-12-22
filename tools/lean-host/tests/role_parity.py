@@ -5,6 +5,7 @@
 Neither reader receives facts or role identifiers from the other.
 """
 from collections import defaultdict
+from itertools import groupby
 import json
 import os
 from pathlib import Path
@@ -111,6 +112,40 @@ def simple_roles(db, kind):
     return {tuple(roles) for roles in grouped.values() if len(roles) == 1}
 
 
+def program(db):
+    """Every scheduled action in its order, without the numbers its identifiers are made from: a rule with each of its
+    steps, a value range with its bounds, or the constraint checked."""
+    order = {i: int(n) for name in ("RolePathHasDeclarationOrder", "ValueRangeHasDeclarationOrder",
+                                    "ConstraintOccursAtDeclarationOrder") for i, n in db[name]}
+    said, visits = defaultdict(list), defaultdict(list)
+    for name, rows in db.items():
+        if name.startswith(("PathStep", "RolePath", "BoundHas")) and name != "RolePathHasDeclarationOrder":
+            for row in rows:
+                if name == "RolePathVisitsPathStepAtPosition":
+                    visits[row[0]].append((int(row[2]), row[1]))
+                else:
+                    said[row[0]].append((name, *map(str, row[1:])))
+    about = lambda i: tuple(sorted(said[i]))
+    ranges = {r: ("range", t) for t, r in db["ObjectTypeHasValueRange"]}
+    for name in ("ValueRangeHasLowerBound", "ValueRangeHasUpperBound"):
+        for r, bound in db[name]:
+            if r in ranges:
+                ranges[r] += (name, about(bound))
+    rules = {i: ("rule", about(i), *(about(step) for _, step in sorted(visits[i])))
+             for i, _ in db["RolePathHasDeclarationOrder"]}
+    return [rules.get(i) or ranges.get(i) or ("constraint", i) for i in sorted(order, key=order.get)]
+
+
+def positive(step):
+    names = {part[0] for part in step}
+    return "PathStepReadsFactType" in names and "PathStepIsNegated" not in names
+
+
+def less_population(rule):
+    """The rule less each one of its positive steps in turn."""
+    return [rule[:i] + rule[i + 1:] for i in range(2, len(rule)) if positive(rule[i])]
+
+
 class RoleParity(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -130,8 +165,6 @@ class RoleParity(unittest.TestCase):
                      "ObjectTypeIsOfObjectKind", "ConstraintHasDeclarationOrder"):
             with self.subTest(name=name):
                 self.assertCountEqual(self.lean[name], self.kernel[name])
-        occurs = "ConstraintOccursAtDeclarationOrder"
-        self.assertCountEqual(self.lean[occurs], self.kernel[occurs])
         for name in ("ConstraintSpanHasPosition", "ConstraintSpanHasSequenceNumber"):
             # A declared deontic instance can also have a span. Its id is
             # outside the structural UCs and MCs emitted by the census.
@@ -142,18 +175,35 @@ class RoleParity(unittest.TestCase):
     def check_program(self, lean, kernel):
         # Every scheduled action has exactly one ordinal. Include the path
         # projection, repeated steps, negative tests and argument positions.
-        for name in lean:
-            if name.startswith(("PathStep", "RolePath", "ValueRange", "BoundHas")) or name in (
-                    "ConstraintOccursAtDeclarationOrder", "ObjectTypeHasValueRange",
-                    "FactTypeIsAssertedAtDeclarationOrder", "FactTypeHasDeclarationOrder"):
-                with self.subTest(relation=name):
-                    self.assertCountEqual(lean[name], kernel[name])
-        schedule = [int(i) for name in ("RolePathHasDeclarationOrder", "ValueRangeHasDeclarationOrder",
-                                        "ConstraintOccursAtDeclarationOrder") for _, i in kernel[name]]
-        self.assertEqual(sorted(schedule), list(range(1, len(schedule) + 1)))
+        for name in ("FactTypeIsAssertedAtDeclarationOrder", "FactTypeHasDeclarationOrder"):
+            self.assertCountEqual(lean[name], kernel[name])
+        # The range of a comparison has the name of its constraint and no ordinal.
+        for name in ("ValueRangeHasLowerBound", "ValueRangeHasUpperBound", "BoundHasLexicalValue", "BoundHasClusivity"):
+            with self.subTest(relation=name):
+                self.assertCountEqual(*([row for row in db[name] if not row[0].startswith("value.range.")]
+                                        for db in (lean, kernel)))
+        for db in (lean, kernel):
+            schedule = [int(i) for name in ("RolePathHasDeclarationOrder", "ValueRangeHasDeclarationOrder",
+                                            "ConstraintOccursAtDeclarationOrder") for _, i in db[name]]
+            self.assertEqual(sorted(schedule), list(range(1, len(schedule) + 1)))
+        # A variable nothing in a rule binds ranges over the instances of its object type. The core says so in one
+        # step over instance-of, and lambda in a rule for each role that type plays. Less that step they are one rule.
+        core, lam = program(lean), program(kernel)
+        instances = ("PathStepReadsFactType", "ObjectTypeInstanceIsInstanceOfObjectType")
+        ranging = {r: [r[:i] + r[i + 1:] for i in range(2, len(r)) if positive(r[i]) and instances in r[i]]
+                   for r in set(core) - set(lam)}
+        self.assertEqual({r[0] for r in ranging}, {"rule"})
+        self.assertTrue(all(len(rest) == 1 for rest in ranging.values()), ranging)
+        rests = {rest for [rest] in ranging.values()}
+        per_role = {r: [rest for rest in less_population(r) if rest in rests] for r in set(lam) - set(core)}
+        self.assertTrue(all(len(set(rest)) == 1 for rest in per_role.values()), per_role)
+        one = lambda actions, less: [a for a, _ in groupby(less[a][0] if a in less else a for a in actions)]
+        self.assertEqual(one(core, ranging), one(lam, per_role))
+        return len(ranging), len([a for a in lam if a in per_role])
 
     def test_program(self):
-        self.check_program(self.lean, self.kernel)
+        self.assertEqual(self.check_program(self.lean, self.kernel), (1, 45))
+        self.assertEqual(len(self.lean["RolePathHasDeclarationOrder"]), 103)
         self.assertEqual(len(self.kernel["RolePathHasDeclarationOrder"]), 147)
         self.assertEqual(len(self.kernel["ValueRangeHasDeclarationOrder"]), 171)
         self.assertEqual(len(self.kernel["PathStepTestsValuesOfObjectType"]), 39)

@@ -1,11 +1,12 @@
 import LambdaHost.Core.Ask
-import LambdaHost.Core.Scope
+import LambdaHost.Core.Repair
 import LambdaHost.Core.Controls
 import LambdaHost.Core.Program
 import LambdaHost.Core.GuardPlan
 import LambdaHost.Core.Observe
 import LambdaHost.Core.Check
 import LambdaHost.Core.DefaultForms
+import LambdaHost.Core.ReachModel
 /-
 THE VERBS AN APP IS SERVED BY. A host serves an app by asking the DEFs its census writes, by name, and each verb the
 core serves is one of them, verb:<name>, over ⟨database, caller, arguments⟩: the arguments as the call gives them, each
@@ -14,8 +15,8 @@ a sequence as an array and an atom as a string; a verb that does not apply to it
 a host lists are the served verbs the store describes (app:tools): the rows of Function has Description whose Function
 is a served verb.
 
-An additive write goes through app:create_db. Changes that can withdraw facts, including
-machine steps, go through app:change. Both check new violations before committing.
+Every write goes through app:change: it loads what the change reaches (Core.Reach), repairs the model over that, checks
+new violations and commits.
 -/
 namespace Core.Serve
 open Core
@@ -302,7 +303,7 @@ def keyedQueries (mapping : Bootstrap.Mapping) (fts : List (String × List Verba
 def mandatoryLookups (mapping : Bootstrap.Mapping) (fts : List (String × List Verbalization.Words))
     (S : CSchema) (ik : String) : List (Mandatory × List String) :=
   S.mcs.filterMap fun m => do
-    guard (!ik.isEmpty && m.2 == (ik, 0))
+    guard (!ik.isEmpty)
     return (m, ← keyedQueries mapping fts (m.2 :: m.1))
 
 /-- A participation test reads only its instance's filings and the facts
@@ -347,21 +348,38 @@ structure App where
   participationQueries : List (Join.JRule × List String) := []
   /-- The fact types with a default: their rules fill one where nothing is entered in its place (dfltsOf). -/
   dflts : List Dflt := []
+  /-- What a change can reach, and whether that is checked to be all it can. -/
+  reach : Reach.Plan := {}
+  reachOk : Bool := false
 
-/-- Only the dependency loader uses this projection. The verdict retains
-the full schema, including each indexed check in its declared position. -/
+/-- What a change is loaded for: a mandatory role or a participation the store is asked for by the instance needs no
+other facts. The verdict retains the full schema, each constraint in its declared position. -/
 def App.repairSchema (A : App) : CSchema :=
   { A.S with
     mcs := A.S.mcs.filter fun m => (A.mandatoryQueries.lookup m).isNone
     tests := A.S.tests.filter fun q => (A.participationQueries.lookup q).isNone }
 
+def App.arity (A : App) : List (String × Nat) := A.fts.map fun (k, ns) => (k, ns.length)
+
+/-- The app with the plan of what its changes reach. -/
+def App.withReach (A : App) : App :=
+  let ms : List Reach.Machine := A.ms.map fun m =>
+    { ty := m.ty
+      statuses := (m.start :: m.steps.map fun s => s.dst).eraseDups
+      transitions := (m.steps.map fun s => s.tr).eraseDups
+      triggers := (m.steps.map fun s => (s.k, s.pos - 1)).eraseDups }
+  let entered : List String := A.P.map fun p => p.1
+  let S := A.repairSchema
+  let p := Reach.plan S A.dflts A.arity A.names entered A.ik A.cur A.passed ms (A.mandatoryQueries.map fun q => q.1)
+  let e := Reach.setting S A.dflts A.names entered A.ik A.cur A.passed
+  let compared := (Reach.checksOf (Reach.widths A.arity) S).map fun (h, among, _) => (h, among)
+  let ok := p.ok e (Reach.followed S A.dflts A.arity) S.ucs compared && p.shapes (marked S A.dflts) A.dflts &&
+    p.runs A.arity
+  { A with reach := p, reachOk := ok }
+
 def App.mandatoryRoles (A : App) : List (String × Nat) :=
   (A.mandatoryQueries.flatMap fun (m, _) =>
     (m.2 :: m.1).map fun (k, j) => (k, j + 1)).eraseDups
-
-/-- The relations read by the checks that the dependency loader leaves out. -/
-def App.indexedReads (A : App) : List String :=
-  (A.mandatoryRoles.map Prod.fst ++ A.participationQueries.flatMap fun (q, _) => joinReads q).eraseDups
 
 /-- Facts with their filings, and with the Status each instance of a machine's object type stands in over them. -/
 def fileWalkF (A : App) : Form :=
@@ -463,93 +481,6 @@ def lostFilingsF (A : App) : Form :=
   .comp (.cond (.comp (.prim "null") (.sel 3)) (.sel 3) unsupported)
     (listF [.sel 1, .sel 2, pending, .sel 4])
 
-/-- Rules, aggregates and checks that can require a different player
-from the one bound by a uniqueness span. The mandatory checks removed
-from repairSchema already query every affected witness independently. -/
-def nonKeyReads (A : App) : List String :=
-  allTypes A.S.lv ++ A.repairSchema.mcs.flatMap mcReads ++ A.S.tests.flatMap joinReads ++
-    A.S.subs.flatMap subReads ++ A.S.xucs.flatMap joinReads
-
-/-- An event used only by the walk and by uniqueness checks on its
-subject can be read by the declared trigger role. Other roles of a
-shared event, joins and checks on different keys may need more rows. -/
-def isolatedEvents (A : App) : List (String × Nat) :=
-  let events := triggers A
-  let shared := nonKeyReads A
-  events.filter fun (k, i) =>
-    !shared.contains k && !events.any (fun (f, j) => f == k && j != i) &&
-    A.S.ucs.all fun (f, span) => f != k || span.contains (i-1)
-
-/-- An ordinary entered relation with no other readers needs the
-changed tuples and every possible conflict on each unique span. A
-single primary role suffices only when all spans contain it. With no
-unique span, any role finds a duplicate of the complete tuple. -/
-def isolatedInputs (A : App) : List (String × Nat) :=
-  let shared := nonKeyReads A ++ eventKeys A.ms ++
-    [A.ik, A.cur, A.passed, Guard.attaches, Guard.references]
-  A.P.filterMap fun (k,n) =>
-    if A.names.contains k && (A.fts.lookup k).any (·.length == n) && !shared.contains k then
-      ((List.range n).find? fun i =>
-        A.S.ucs.all fun (f, span) => f != k || span.contains i).map fun i => (k, i+1)
-    else none
-
-/-- A participation check is local to the subject of its positive
-membership. An alternative can use that same index if all its uses in
-tests bind that player, it has no other readers, and every unique span
-includes the role. Resolve the variable in the actual leg, including a
-reverse reading. Events must agree with the same binding. -/
-def participationRoles (A : App) : List (String × Nat) :=
-  let shared := allTypes A.S.lv ++ A.repairSchema.mcs.flatMap mcReads ++ A.S.subs.flatMap subReads ++
-    A.S.xucs.flatMap joinReads ++ [A.ik, A.cur, A.passed]
-  let consumers := A.S.tests.flatMap fun q =>
-    let subject := match q.legs with
-      | l :: ls => if l.ft == A.ik && !l.neg && ls.all (·.neg) then l.args.head? else none
-      | [] => none
-    q.legs.map fun l =>
-      let role : Option Nat := do
-        let some (Join.Arg.var x) := subject | none
-        let i ← l.args.idxOf? (.var x)
-        pure (i+1)
-      (l.ft, role)
-  let candidates := consumers.filterMap fun (k,i) => i.map (k, ·)
-  candidates.eraseDups.filter fun (k, i) =>
-    (!shared.contains k && !consumers.any (fun (f,j) => f == k && j != some i) &&
-     !(triggers A).any (fun (f,j) => f == k && j != i)) &&
-    A.S.ucs.all fun (f, span) => f != k || span.contains (i-1)
-
-/-- Unary facts about a machine subject, including derived guard evidence.
-The ordinary scope planner must still validate the role against every
-producer, consumer, key and check. No event registration is required. -/
-def subjectRoles (A : App) : List (String × Nat) :=
-  let types := A.ms.map (·.ty)
-  A.fts.filterMap fun (k,ns) => do
-    let [n] := ns | none
-    guard (types.contains n)
-    return (k,1)
-
-/-- The same role positions used by resource links. The first role
-of membership identifies the generic instance. Derived fact types
-carrying that player may put it in a different position. -/
-def cellScope (A : App) : CellScope := Id.run do
-  -- A default follows its rules, so its rows are read as a derived fact type's are.
-  let places := (A.P.map Prod.fst).filter fun k => !hasDefault A.dflts k
-  let build := fun roles => CellScope.plan A.repairSchema places roles (triggers A)
-  let inputs := isolatedInputs A
-  let some player := (A.fts.lookup A.ik).bind List.head? | return (build inputs).getD {}
-  let heads := A.ik :: machineKeys A ++ ruleHeads A.S.lv
-  let keys := A.fts.filterMap fun (k, ns) => do
-    guard (heads.contains k)
-    let [(_, i)] := ns.zipIdx.filter (·.1 == player) | none
-    return (k, i + 1)
-  let events := (isolatedEvents A).filter fun (k, _) => (keys.lookup k).isNone
-  let base := keys ++ events ++ inputs
-  let isolated := (participationRoles A).filter fun (k,_) => (base.lookup k).isNone
-  let prior := base ++ isolated
-  let subjects := (subjectRoles A).filter fun (k,_) => (prior.lookup k).isNone
-  if !subjects.isEmpty then
-    if let some p := build (prior ++ subjects) then return p
-  return (((build prior).orElse fun _ => build base).orElse fun _ => build inputs).getD {}
-
 /-- ⟨database, ⟨⟨fact type, role⟩, player⟩ each⟩ to facts
 in primary role order. Values are always bound parameters. -/
 def readRolesF (ix : Obj) : Form :=
@@ -564,46 +495,6 @@ def readRolesF (ix : Obj) : Form :=
 /-- ⟨database, fact type names⟩ to facts of those relations. -/
 def loadFactsF : Form :=
   .comp (.prim "concat") (.comp (.alpha (.comp (.alpha (.prim "apndl")) (.prim "distl"))) (.prim "app:load"))
-
-def playersF (roles : List (String × Nat)) : Form :=
-  catF (roles.map fun (k, i) => .comp (.alpha (.sel (i+1))) (typeF k))
-
-/-- Over the requested names as type facts. Each fixed witness is
-queried once if any producer that needs it is in this read plan. -/
-def fixedProbesF (s : CellScope) (ls : List CellScope.Literal) : Form :=
-  catF (ls.map fun l =>
-    let (k, i, v) := l
-    .cond (anyOfF (s.owners l)) (.const (.q [.q [.q [.a k, .n i], .a v]])) (.const (.q [])))
-
-/-- Keep the factors of the logical role × identifier request separate.
-A set reader can bind the identifiers once per role without constructing
-the Cartesian product, even when a reverse dependency has many players. -/
-def boundRowsF (ids : Form) : Form :=
-  .comp (.prim "app:roleSets") (listF [.sel 1, .sel 2, ids])
-
-/-- ⟨database, needed relations, changed rows with their filings, withdrawals⟩.
-Bind both old and new endpoints. Reverse witnesses can require other
-entities. An unbound dependency widens the read to all needed rows. -/
-def loadCellsF (scope : CellScope) (plan : Repair) : Form :=
-  let allRows := Form.comp loadFactsF (.pair (.sel 1) (.sel 2))
-  if scope.bound.isEmpty then allRows else
-  let broad := plan.impact.filterMap fun (k, hs) => if touch scope.wider hs then some k else none
-  let rest := Form.comp loadFactsF (.pair (.sel 1)
-    (minusF (.sel 2) (.const (atoms (scope.bound.map Prod.fst)))))
-  let roles := scope.bound.map fun (k, j) => Obj.q [.a k, .n j]
-  let selected := Form.comp (.filter (.comp (.prim "member")
-    (.pair (.comp (.sel 1) (.sel 1)) (.sel 2))))
-    (.comp (.prim "distr") (.pair (.const (.q roles)) (.sel 2)))
-  -- ⟨database, roles, endpoints, other input facts, requested types⟩
-  let prepare := listF [.sel 1, .comp (.alpha (.sel 1)) selected, .comp (playersF scope.endpoints) (.sel 3),
-    rest, .comp typeFactsF (.sel 2)]
-  let fixed := Form.comp (fixedProbesF scope scope.literals) (.sel 5)
-  let fixedIds := Form.comp (playersF scope.bound)
-    (.comp (.prim "app:roles") (.pair (.sel 1) fixed))
-  let ids := Form.comp (.prim "dedup") (catF [.sel 3, .comp (playersF scope.supports) (.sel 4), fixedIds])
-  let boundRows := boundRowsF ids
-  .cond (.comp (anyOfF scope.onDrop) (.sel 4)) allRows
-    (.cond (.comp (anyOfF broad) (.sel 3)) allRows (.comp (appendF (.sel 4) boundRows) prepare))
 
 /-- The trigger roles paired with the affected subjects for replay.
 Reads needed separately for constraints still cover their key. -/
@@ -624,74 +515,29 @@ def historyMatchF (ik : String) : List Machine → Form
     .cond (.cond trigger member (.const F)) (.const T) (historyMatchF ik ms)
 
 /-- The complete old memberships of these subjects and the filings on
-both sides determine which machines can consume their histories. Without
-that evidence, or when closure can produce a membership, keep all roles. -/
-def historyProbesF (A : App) (filed : Form) (old : Option Form := none) : Form :=
+both sides determine which machines can consume their histories. When
+closure can produce a membership, keep all roles. -/
+def historyProbesF (A : App) (filed old : Form) : Form :=
   let all := allHistoryProbesF A filed
-  match old with
-  | none => all
-  | some prior =>
-    if (ruleHeads A.S.lv).contains A.ik then all else
-    let evidence := Form.comp (typeF A.ik) (appendF prior filed)
-    .comp (.alpha (.sel 1)) (.comp (.filter (historyMatchF A.ik A.ms))
-      (.comp (.prim "distr") (.pair all evidence)))
+  if (ruleHeads A.S.lv).contains A.ik then all else
+  let evidence := Form.comp (typeF A.ik) (appendF old filed)
+  .comp (.alpha (.sel 1)) (.comp (.filter (historyMatchF A.ik A.ms))
+    (.comp (.prim "distr") (.pair all evidence)))
 
-/-- ⟨database, membership fact⟩ to one subject lookup. Test the whole
-tuple in the reply since the same subject can have several types. -/
-def membershipProbeF (ik : String) : Form :=
-  listF [.pair (.const (.q [.a ik, .n 1])) (.comp (.sel 2) (.sel 2))]
-
-def missingMembershipF (rows : Form) : Form :=
-  .comp (.prim "not") (.comp (.prim "member") (.pair (.sel 2) rows))
-
-/-- ⟨database, candidate roots, filed facts, withdrawals, additions⟩.
-A retained membership is evidence for the walk. An update can remove
-support only when the additions do not restore the same complete filing.
-Always recheck membership in the database, including inherited types. -/
-def changeNamesF (A : App) (plan : Repair) (scope : CellScope)
-    (checks : Option Form := none) (ordinary retainedRead : Form → Form := id) : Form :=
-  let read := tblReadsF plan.reads
-  let allRoots := ordinary <| match checks with
-    | none => Form.comp read (.sel 2)
-    | some extra => appendF (.comp read (.sel 2)) (.comp extra (.sel 3))
-  if !(scope.bound.contains (A.ik, 1)) || !(A.P.any (·.1 == A.ik)) then allRoots else
-  let rows := Form.comp (.prim "app:roles") (.pair (.sel 1) (membershipProbeF A.ik))
-  let checks := Form.comp (.prim "distl") (.pair (.sel 1) (.comp (typeF A.ik) (.sel 3)))
-  let known := Form.comp (.prim "null") (.comp (.filter (missingMembershipF rows)) checks)
-  let others := Form.comp (.filter (.comp (.prim "not")
-    (.comp (.prim "eq") (.pair (.sel 1) (.const (.a A.ik)))))) (.sel 2)
-  let retained := retainedRead (appendF (.const (atoms [A.ik])) (.comp read others))
-  let memberships := fun f => Form.comp (typeF A.ik) f
-  let restored := memberships (.comp (fileF A.ik A.fl) (.sel 5))
-  -- editF withdraws only explicit references and unsupported dependent
-  -- filings. An independent reference survives loss of its last role.
-  let candidates := appendF (memberships (.sel 4)) (.comp (inferredF A) (.sel 4))
-  let lost := minusF candidates restored
-  let preserves := Form.cond (.comp (.prim "null") (.sel 4)) (.const T) (.comp (.prim "null") lost)
-  .cond (.comp (anyOfF [A.ik]) (.sel 3))
-    (.cond preserves (.cond known retained allRoots) allRoots) allRoots
-
-/-- ⟨database, additions, withdrawals⟩ to the stored slice. Expand
-dependencies after filing, so an identifier alone takes the same path. -/
-def loadChangeF (A : App) (plan : Repair) (checks : Option Form := none)
-    (focused : Option Form := none) : Form :=
-  let writes := appendF (.sel 2) (.sel 3)
-  let filed := Form.comp (fileF A.ik A.fl) writes
-  let machine := Form.cond (.comp (.prim "null") (subjectsF A)) (.const (.q []))
-    (.const (atoms (A.ik :: machineKeys A)))
-  let roots := Form.comp (appendF (.prim "id") (.comp typeFactsF machine)) filed
-  let scope := cellScope A
-  let loadWith := fun (retained : Bool) f ns =>
-    let rows := Form.comp f (listF [.sel 1, .comp (.prim "dedup") ns, .sel 3, .sel 4])
-    -- Share the loaded slice with the history filter. A retained read
-    -- requests instance-of for every endpoint, including event subjects.
-    let prior := if retained then some (Form.sel 2) else none
-    let history := Form.comp (.prim "app:roles") (.pair (.sel 1) (historyProbesF A (.sel 3) prior))
-    Form.comp (appendF (.sel 2) history) (listF [.sel 1, rows, .sel 3])
-  let cells := loadCellsF scope plan
-  let load := Form.comp (changeNamesF A plan scope checks (loadWith false cells) (loadWith true (focused.getD cells)))
-    (listF [.sel 1, roots, filed, .sel 3, .sel 2])
-  .comp (.prim "dedup") load
+/-- ⟨database, additions, withdrawals⟩ to the facts the change reaches (Reach), with the values each conclusion is asked
+for. A filing the store holds already, or one the additions restore, is no change. The history of each subject is read
+beside them. -/
+def loadReachedF (A : App) : Form :=
+  let ids := Form.comp (.prim "dedup") (.comp (.alpha (.sel 2)) (appendF (.sel 4) (.sel 5)))
+  let held := Form.comp (.prim "app:roleSets") (listF [.sel 1, .const (.q [.q [.a A.ik, .n 1]]), ids])
+  let changed := catF [.sel 2, .sel 3, minusF (.sel 4) (.sel 6), minusF (.sel 5) (.sel 4)]
+  let rows := appendF (.sel 6) (.comp (.prim "app:reach") (.pair (.sel 1) changed))
+  let filed := catF [.sel 2, .sel 3, .sel 4, .sel 5]
+  let history := Form.comp (.prim "app:roles") (.pair (.sel 1) (historyProbesF A (.sel 3) (.sel 2)))
+  let all := Form.comp (appendF (.sel 2) history) (listF [.sel 1, rows, filed])
+  let filings := fun f => Form.comp (.prim "dedup") (.comp (filedF A.ik A.fl) f)
+  .comp (.prim "dedup") (.comp all (.comp (listF [.sel 1, .sel 2, .sel 3, .sel 4, .sel 5, held])
+    (listF [.sel 1, .sel 2, .sel 3, filings (.sel 2), filings (.sel 3)])))
 
 /-- ⟨database, old slice, additions, withdrawals⟩ to the revised
 entered facts beside all retained materializations. Withdrawing a role
@@ -707,21 +553,17 @@ def editF (A : App) : Form :=
   let added := if A.dflts.isEmpty then filed else appendF filed (.comp (entersF A.dflts) (.sel 3))
   .comp (.prim "dedup") (.comp (appendF kept (.sel 3)) (listF [.sel 1, .sel 2, added, .sel 4]))
 
-/-- ⟨old slice, edited slice⟩ to the new slice. Compute impact from
-the actual difference, so a preexisting filing does not dirty its readers.
+/-- ⟨old slice, edited slice⟩ to the new slice. The conclusions the slice asks for are derived anew.
 A fact type with a default is derived anew as any derived one is, beside
 the marks of what was entered of it: each the edit adds, and each the old
 slice holds that is no default there (app:asked) and the edit keeps. The
 result carries the marks the edit added, for a second repair. -/
-def rederiveF (A : App) (plan : Repair) : Form :=
+def rederiveF (A : App) : Form :=
   let D := A.dflts
   let plain (f : Form) := if D.isEmpty then f else .comp (plainF D) f
-  let affected := Form.comp (.prim "dedup") (.comp (tblReadsF plan.impact) (deltaF (plain (.sel 1)) (plain (.sel 2))))
+  let affected := Form.comp A.reach.headsF (.sel 2)
   let derived := (ruleHeads A.S.lv).eraseDups.filter fun k => !A.P.any (·.1 == k) || hasDefault D k
-  let stale := Form.comp (.prim "and") (.pair
-    (.comp (.prim "member") (.pair (.comp (.sel 1) (.sel 1)) (.const (atoms derived))))
-    (.comp (.prim "member") (.pair (.comp (.sel 1) (.sel 1)) (.sel 2))))
-  let clean := Form.comp (.alpha (.sel 1)) (.comp (.filter (.comp (.prim "not") stale)) (.prim "distr"))
+  let clean := Form.comp (A.reach.askedF derived false) (.pair (.sel 1) (.sel 1))
   -- The rule for the initial status is guarded by absence of steps.
   -- A status reached by a step is an input to the closure, even when
   -- the same relation also has seed and projection rules.
@@ -737,8 +579,9 @@ def rederiveF (A : App) (plan : Repair) : Form :=
   else
   -- ⟨edited slice, affected types, old slice⟩
   let asks := Form.comp (.filter (.comp (.prim "member") (.pair (.prim "id") (.const (atoms (D.map (·.ft))))))) (.sel 2)
-  let kept := Form.comp (entersF D) (.comp (minusF (.sel 1) (minusF (.sel 1) (.sel 2)))
-    (.pair (.comp (.prim "app:asked") (.pair (.sel 3) (.sel 2))) (.sel 1)))
+  let both := Form.comp (minusF (.sel 1) (minusF (.sel 1) (.sel 2)))
+    (.pair (.comp (.prim "app:asked_reached") (.pair (.sel 3) (.sel 2))) (.sel 1))
+  let kept := Form.comp (entersF D) (.comp (A.reach.askedF (D.map (·.ft))) (.pair both (.sel 1)))
   let marks := Form.cond (.comp (.prim "null") asks) (.const (.q [])) kept
   let repaired := Form.comp (.prim "app:repair_model")
     (.pair (appendF (.comp inputs (.pair (.sel 1) (.sel 2))) marks) (.sel 2))
@@ -762,19 +605,6 @@ private def byKey (i : Nat) (xs ks : Form) :=
   col 1 (pick (bin "member" (.comp (.sel i) (.sel 1)) (.sel 2)) (bin "distr" xs ks))
 private def kinds := [Guard.attaches, Guard.references]
 private def rows (k : String) (p : Form) := Form.comp (typeF k) p
-
-/-- ⟨db, filed changes⟩. Follow impact through derived predicates,
-including both polarities, before deciding whether additive insertion
-alone could leave a stale machine. -/
-def depends (A : App) (plan : Repair) : Form :=
-  if A.ms.isEmpty then .const F else
-  let heads := uniq (.comp (tblReadsF plan.impact) (.sel 2))
-  let direct := (triggers A).map Prod.fst ++ kinds
-  let hit := bin "member" (.prim "id") (.const (atoms direct))
-  let attached := if !A.names.contains Guard.references then Form.const F else
-    let probes := bin "distl" (.const (.q [.a Guard.references, .n 2])) (.sel 2)
-    op "not" (op "null" (bin "app:roles" (.sel 1) probes))
-  .comp (.cond (op "null" (pick hit (.sel 2))) attached (.const T)) (.pair (.sel 1) heads)
 
 /-- ⟨db, guard declarations, relevant changed facts, changed transitions⟩.
 A declaration edit can change every event for *that* transition. A change
@@ -821,11 +651,11 @@ private def withEdits (A : App) (unchanged : Form) : Form :=
 /-- ⟨db, old, edited, direct subjects, delta⟩. Discover reverse events
 through the affected fact types, including derived heads. This slice is
 only for discovery. It is never used to decide whether a guard holds. -/
-private def discover (A : App) (plan : Repair) : Form :=
+private def discover (A : App) (impact : Impact) : Form :=
   if !A.names.contains Guard.attaches || !A.names.contains Guard.references then withEdits A nilF else
   let read (k : String) (i : Nat) (ids : Form) :=
     bin "app:roles" (.sel 1) (bin "distl" (.const (.q [.a k, .n i])) ids)
-  let keys := uniq (.comp (tblReadsF plan.impact) (.sel 5))
+  let keys := uniq (.comp (tblReadsF impact) (.sel 5))
   let refs := read Guard.references 2 keys
   let guards := read Guard.attaches 1 (uniq (col 2 (.sel 2)))
   withEdits A (.comp (appendF guards (.sel 2)) (.pair (.sel 1) refs))
@@ -858,21 +688,21 @@ private def evidence (A : App) : Form :=
 /-- ⟨db, old, edited, declarations, subjects, already repaired⟩.
 An ordinary step needs only one repair. When there was an earlier
 repair, the second calculation starts from its result. -/
-private def finish (A : App) (plan : Repair) : Form :=
+private def finish (A : App) : Form :=
   let same := op "null" (.sel 5)
   let support := Form.comp (evidence A) (listF [.sel 1, .sel 2, .sel 3, live A, .sel 5])
   let renewed := Form.comp (renewF A) (listF [.sel 3, .sel 5, support])
   let prior := Form.cond (.sel 6) (.sel 3) (.sel 2)
-  let next := Form.comp (rederiveF A plan) (.pair prior (.cond same (.sel 3) renewed))
+  let next := Form.comp (rederiveF A) (.pair prior (.cond same (.sel 3) renewed))
   listF [.sel 1, .sel 2, .cond (bin "and" same (.sel 6)) (.sel 3) next]
 
 /-- ⟨db, old, edited, declarations, direct subjects, reverse events, already repaired⟩.
 An event reached through another role can concern a subject absent
 from both endpoints of the original change. Read its history and cells
 with the same loader, and union only previously unseen rows. -/
-private def extend (A : App) (plan : Repair) (focused : Option Form) : Form :=
+private def extend (A : App) : Form :=
   let other := minusF (.comp (subjectsF A) (.sel 6)) (.sel 5)
-  let read := Form.comp (loadChangeF A plan none focused) (listF [.sel 1, .sel 6, nilF])
+  let read := Form.comp (loadReachedF A) (listF [.sel 1, .sel 6, nilF])
   let extra := Form.cond (op "null" other) nilF (minusF read (.sel 2))
   .comp (listF [.sel 1, appendF (.sel 2) (.sel 6), appendF (.sel 3) (.sel 6), .sel 4, .sel 5, .sel 7])
     (listF [.sel 1, .sel 2, .sel 3, .sel 4, appendF (.sel 5) other, extra, .sel 7])
@@ -881,21 +711,21 @@ private def extend (A : App) (plan : Repair) (focused : Option Form) : Form :=
 entered. A filing the edit took is put back where a fact of the repaired
 slice files it, a default that stands again or a derived fact resting on
 nothing that went, and what reads it is repaired. -/
-private def settle (A : App) (plan : Repair) : Form :=
+private def settle (A : App) : Form :=
   let filings := typeF A.ik
   let taken := minusF (.comp filings (.sel 2)) (.sel 3)
   let held := minusF (.sel 4) (minusF (.sel 4) (.comp filings (.comp (fileF A.ik A.fl) (.sel 3))))
-  let refiled := Form.comp (rederiveF A plan) (.pair (.sel 1) (appendF (.sel 1) (.sel 2)))
+  let refiled := Form.comp (rederiveF A) (.pair (.sel 1) (appendF (.sel 1) (.sel 2)))
   let revised := Form.comp (.cond (op "null" (.sel 2)) (.sel 1) refiled)
     (.pair (.sel 3) (.cond (op "null" (.sel 4)) (.sel 4) held))
   .comp (listF [.sel 1, .sel 2, .comp (plainF A.dflts) revised]) (listF [.sel 1, .sel 2, .sel 3, taken])
 
 /-- ⟨db, old, additions, withdrawals⟩ to ⟨db, old, revised⟩. -/
-def model (A : App) (plan : Repair) (focused : Option Form := none) : Form :=
-  let settled (f : Form) := Form.comp (settle A plan) f
+def model (A : App) (impact : Impact) : Form :=
+  let settled (f : Form) := Form.comp (settle A) f
   let direct := Form.comp (subjectsF A) (.comp (fileF A.ik A.fl) (appendF (.sel 3) (.sel 4)))
   let edit := listF [.sel 1, .sel 2, editF A, direct]
-  let repair := Form.comp (rederiveF A plan) (.pair (.sel 2) (.sel 3))
+  let repair := Form.comp (rederiveF A) (.pair (.sel 2) (.sel 3))
   if A.ms.isEmpty then settled (.comp (listF [.sel 1, .sel 2, repair]) edit) else
   -- A pre-walk repair is needed only if an edit can change a derived
   -- trigger or a derived witness used by a live guard.
@@ -907,15 +737,15 @@ def model (A : App) (plan : Repair) (focused : Option Form := none) : Form :=
   -- repair can change the delta that selects reverse events.
   let delta := deltaF (.sel 2) (if A.dflts.isEmpty then .sel 3 else .comp (plainF A.dflts) (.sel 3))
   let changed := Form.comp (listF [.sel 1, .sel 2, .sel 3, .sel 4, delta]) edit
-  let observed := Form.comp (listF [.sel 1, .sel 2, .sel 3, discover A plan, .sel 4, .sel 5]) changed
-  let impact := Form.comp (tblReadsF plan.impact) (.sel 6)
-  let hits := pick (.prim "member") (bin "distr" needed impact)
+  let observed := Form.comp (listF [.sel 1, .sel 2, .sel 3, discover A impact, .sel 4, .sel 5]) changed
+  let reached := Form.comp (tblReadsF impact) (.sel 6)
+  let hits := pick (.prim "member") (bin "distr" needed reached)
   let early := op "not" (op "null" hits)
   let classified := Form.comp (listF [.sel 1, .sel 2, .sel 3, .sel 4, .sel 5, .sel 6, early]) observed
   let prepared := listF [.sel 1, .sel 2, .cond (.sel 7) repair (.sel 3), .sel 4, .sel 5, .sel 6, .sel 7]
   let reverse := Form.comp (reverseEvents A) (listF [.sel 1, .cond (.sel 7) delta (.sel 6), .sel 4])
   let expand := listF [.sel 1, .sel 2, .sel 3, .sel 4, .sel 5, reverse, .sel 7]
-  settled (.comp (finish A plan) (.comp (extend A plan focused) (.comp expand (.comp prepared classified))))
+  settled (.comp (finish A) (.comp (extend A) (.comp expand (.comp prepared classified))))
 
 end GuardChange
 
@@ -948,7 +778,7 @@ private def mandatoryDeltaF (m : Mandatory) (queries : List String) : Form :=
 /-- Over ⟨model, old, delta, db, additions, withdrawals⟩. A new
 participation violation names an instance newly filed under the type, or
 one that lost a filing under a subtype or a fact of one of the roles
-(MembershipImpact.indexedParticipation). Read each such instance's old
+(IndexedChecks.indexedParticipation). Read each such instance's old
 filings and role facts by that instance alone, and compare the test over
 them before and after this edit. -/
 private def participationDeltaF (S : CSchema) (q : Join.JRule) (ik noun : String)
@@ -977,13 +807,9 @@ private def participationDeltaF (S : CSchema) (q : Join.JRule) (ik noun : String
 /-- ⟨database, additions, withdrawals⟩ to the verdict on the change and
 its guarded delta: ⟨"committed", the facts to put, the facts to drop⟩, or
 ⟨"refused", the violations⟩. It is only supposed: nothing is stored. -/
-def changeF (A : App) (plan : Repair) (source : Option Form := none)
-    (focused : Option Form := none) : Form :=
-  let read := match source with
-    | none => loadChangeF A plan none focused
-    | some f => f
-  let loaded := listF [.sel 1, read, .sel 2, .sel 3]
-  let model := Form.comp (GuardChange.model A plan focused) loaded
+def changeF (A : App) (impact : Impact) : Form :=
+  let loaded := listF [.sel 1, loadReachedF A, .sel 2, .sel 3]
+  let model := Form.comp (GuardChange.model A impact) loaded
   -- ⟨database, the facts to put, the facts to drop, the store's facts, the model⟩
   let delta := listF [.sel 1, .comp diffF (.pair (.sel 3) (.sel 2)), .comp diffF (.pair (.sel 2) (.sel 3)), .sel 2,
     .sel 3]
@@ -1024,46 +850,10 @@ def commitF (A : App) : Form :=
       (.sel 2))
     (.pair (.sel 1) (.prim "app:suppose"))
 
-/-- Route a possible withdrawal straight to the signed path. A denied
-leg may be reached indirectly, including through a newly filed type. -/
-def needsChangeF (A : App) (plan : Repair) : Form :=
-  -- The additive loader uses complete relation reads. Route an insertion
-  -- touching an indexed constraint or isolated input through the same
-  -- scoped verdict as edits, even when no derivation can withdraw a row.
-  let indexed := A.indexedReads
-  let checked := plan.impact.filterMap fun (k, hs) => if touch indexed hs then some k else none
-  let inputs := (isolatedInputs A).map Prod.fst
-  let signed := Form.comp (.prim "or") (.pair (anyOfF (plan.nonmonotone ++ checked ++ inputs)) (.comp (.prim "not")
-    (.comp (.prim "null") (subjectsF A))))
-  .cond (.comp signed (.sel 2)) (.const T) (GuardChange.depends A plan)
-
-/-- Over a judged write's added violations: whether two facts agree at a
-key of a fact type with a default. One of them may be the default, which
-yields to what is entered. -/
-def heldTwiceF (A : App) : Form :=
-  let keys := A.S.ucs.zipIdx.filterMap fun ((k, span), i) =>
-    if A.dflts.any (fun d => d.ft == k && d.keys.contains span) then some (Form.sel (i + 1)) else none
-  .comp (.prim "not") (.comp (.prim "null") (catF keys))
-
-/-- Exact insertions use app:create_db. Only trust an additive refusal
-when the same exactness checks hold. Neither a speculative verdict nor a
-partial write escapes when support or an aggregate may have changed. An
-insertion the uniqueness of a default refuses is judged as a change. -/
+/-- Facts to enter, written in one judged step (app:change) where each fits a fact type with a place. -/
 def writeF (A : App) : Form :=
-  let filed := Form.comp (fileF A.ik A.fl) (.sel 2)
-  let judged := Form.pair (.prim "id") (.comp (.prim "app:create_db") (.pair (.sel 1) filed))
-  let signed := Form.comp (.prim "app:change") (listF [.sel 1, .sel 2, .const (.q [])])
-  let answer := Form.comp (.sel 1) (.sel 2)
-  let verdict := Form.comp (.sel 1) answer
   let unfit := Form.comp (.filter (unfitTF A.P)) (.sel 2)
-  let refused := listF [.const (.a "refused"), .comp (namedF A.ns) (.comp (.sel 3) verdict)]
-  .cond (.comp (.prim "null") unfit) (.cond (.comp (.prim "app:needs_change") (.pair (.sel 1) filed)) signed
-    (.comp (.cond (.comp Sql.checksEmptyF answer)
-      (.cond (.comp (.prim "eq") (.pair (.comp (.sel 2) verdict) (.const T)))
-        (listF [.const (.a "committed"), .comp (.sel 1) verdict])
-        (if A.dflts.isEmpty then refused else
-          .cond (.comp (heldTwiceF A) (.comp (.sel 3) verdict)) (.comp signed (.sel 1)) refused))
-      (.comp signed (.sel 1))) judged))
+  .cond (.comp (.prim "null") unfit) (.comp (.prim "app:change") (listF [.sel 1, .sel 2, .const (.q [])]))
     (listF [.const (.a "refused"), listF [listF [.const (.a "fits no fact type"), unfit]]])
 
 /-- assert [facts]: each fact a fact type's name and its values in role order, written in one judged step. -/

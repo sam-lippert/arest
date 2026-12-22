@@ -113,7 +113,6 @@ import LambdaHost.Core.NavIndexes
 import LambdaHost.Core.Frames
 import LambdaHost.Core.PaneProgram
 import LambdaHost.Core.WatchPlan
-import LambdaHost.Core.MembershipImpact
 import LambdaHost.Core.VisibilityProof
 import LambdaHost.Core.RoleVerbalization
 import LambdaHost.Core.Fed
@@ -927,11 +926,7 @@ private def roundOf (R : List Core.Join.JRule) (k : String) : List String := Id.
 This also covers a bound player in a non-leading or absorbed role. -/
 private def storeDDL (mapping : Core.Bootstrap.Mapping)
     (fts : List (String × List Verbalization.Words)) (A : Core.Serve.App) : List String :=
-  let scope := Core.Serve.cellScope A
-  let fixed := scope.literals.map fun (k, pos, _) => (k, pos)
-  let probes := ((Core.MembershipImpact.probes A).map (·.roles)).getD []
-  let roles := (scope.bound ++ fixed ++ probes ++ A.mandatoryRoles ++
-    Core.Serve.reverseRoles A ++ Core.MachineReads.roles A).eraseDups
+  let roles := (A.reach.roles ++ A.mandatoryRoles ++ Core.Serve.reverseRoles A).eraseDups
   mapping.ddl ++ Core.Serve.navIndexes mapping fts (Core.Serve.eventKeys A.ms) roles
 
 /-- Input bindings are structural observations. A subject column locates
@@ -1722,9 +1717,10 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
     for n in dis do IO.println s!"VALUES\t{" ".intercalate n}"
   -- the rules as Core.rulesOf keeps them: keepStrat over the compiled rules, then posRules
   let unf := Core.unfixedIn dk
-  let pre := objs.toList.flatMap (Core.ruleOfD nm as dk sp pr jr)
+  let po := Core.popIn res (Core.valueNouns objs.toList).contains pr
+  let pre := objs.toList.flatMap (Core.ruleOfD nm as dk sp po jr)
   let B := Core.mcPosOf sch.mcs
-  let short := Core.shortOf unf (Core.failedIn nm as dk sp pr jr objs.toList ++ Core.dropHeads B pre) pre
+  let short := Core.shortOf unf (Core.failedIn nm as dk sp po jr objs.toList ++ Core.dropHeads B pre) pre
   let K := pre.filter fun r => r.legs.all fun l => !l.neg || !unf.contains l.ft || !short.contains l.ft
   let strat := Core.stratB K
   let shortDenial : Core.Join.Leg → Bool := fun l => l.neg && unf.contains l.ft && (!strat || short.contains l.ft)
@@ -1952,7 +1948,7 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
     if !unplanned.isEmpty then
       IO.println s!"facts said of fact types with no statements: {unplanned.length}, of them {unplanned.take 8}"
     let planRows := mapping.plans
-    let ix := (Core.keyedP (.q [.n 1, .q planRows])).getD (.q [])
+    let ix := Core.Sql.keyed planRows
     -- the verbs served (Core.Serve), over the fact types the store holds, each named in its plan row
     let held := planRows.filterMap fun r => match r with | .q (.a n :: _) => some n | _ => none
     -- where an entity plays its roles: each noun's names to its top type's, and each top type's roles
@@ -2027,7 +2023,37 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
         references := refsOf.map (" ".intercalate ·),
         fts := fts.map fun x => (x.1, x.2.map fun n => " ".intercalate n), says := says, sealed := sealedNs,
         passed := passed, dflts := Core.dfltsOf sch P [ik.getD "", cur, passed] }
+    let A := A.withReach
     if timed then stamp "the app" (A.mandatoryQueries.length + A.participationQueries.length)
+    let reads := A.reach.reads.map (·.1)
+    IO.println (s!"reach: {reads.length} reads at {A.reach.roles.length} roles, {(reads.filter (·.pos.isNone)).length} whole, " ++
+      s!"{A.reach.flows.length} values passed on, {A.reach.gives.length} given, {A.reach.keys.length} conclusions, " ++
+      s!"{(A.reach.keys.filter (·.2.1.isNone)).length} limited by no role; checked: {A.reachOk}")
+    if timed then stamp "what changes reach" reads.length
+    if !A.reachOk then
+      let e := Core.Reach.setting A.repairSchema A.dflts A.names (A.P.map Prod.fst) A.ik A.cur A.passed
+      let S := A.repairSchema
+      let compared := (Core.Reach.checksOf (Core.Reach.widths A.arity) S).map fun (h, among, _) => (h, among)
+      for f in A.reach.faults e (Core.Reach.followed S A.dflts A.arity) S.ucs compared do IO.println s!"REACH\t{f}"
+      throw (IO.userError "the plan of what a change reaches fails its check, so no store is made")
+    let (one, many) := (Core.Sql.roleRows mapping.top mapping.own mapping.group fts,
+      Core.Publication.roleSetRows mapping fts)
+    unless Core.Publication.readable A.reach one many planRows do
+      for n in Core.Publication.unstated A.reach one many planRows do
+        IO.println s!"REACH\tno statement reads {n.ft} at {n.pos}"
+      throw (IO.userError "a fact that a change reaches has no statement to read it by, so no store is made")
+    if dump == some "reach" then
+      let mut filled : Std.HashMap Nat String := {}
+      for (k, es) in A.reach.seeds do
+        for x in es do filled := filled.insert x.tag s!"changed {k} {x.consts} at {x.pos}"
+      for ((_, es), i) in A.reach.reads.zipIdx do
+        for x in es do filled := filled.insert x.tag s!"read {i} {x.consts} at {x.pos}"
+      for (n, i) in reads.zipIdx do IO.println s!"READ\t{i}\t{n.ft}\t{n.pos}\t{n.src}\t{filled.getD n.src ""}"
+      for (s, t) in A.reach.flows do IO.println s!"PASS\t{s}\t{filled.getD s ""}\t{t}\t{filled.getD t ""}"
+      for (h, k, t) in A.reach.keys do IO.println s!"KEY\t{h}\t{k}\t{t}"
+      for d in A.dflts do
+        let key := (A.reach.keys.lookup d.ft).bind (·.1)
+        IO.println s!"DEFAULT\t{d.ft}\t{d.n}\t{key}\t{d.keys}\t{d.keys.all fun K => key.any K.contains}"
     let itself := (Core.enterable sch A.P [A.ik, A.cur, A.passed]).filter fun x => !Core.hasDefault A.dflts x.1
     IO.println (s!"defaults: {A.dflts.length} fact types a rule fills where nothing is entered; {itself.length} " ++
       "more depend on themselves, and hold what the rules and the input give")
@@ -2182,8 +2208,8 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
     if timed then stamp "serve" (withPtrAddr serve (fun _ => 0) (fun _ _ => rfl))
     let spoken := boot.toList.flatMap fun b =>
       [("say", Core.Serve.sayF b.model), ("consequences", Core.Serve.consequencesF b.model)]
-    let repair := Core.repairPlan A.repairSchema (A.ik :: A.cur :: A.passed :: A.P.map Prod.fst)
-    let backward : Core.Serve.Abduction.Over := { m := mapping, fts, A, impact := repair.impact }
+    let impact := Core.impactOf A.repairSchema (A.ik :: A.cur :: A.passed :: A.P.map Prod.fst)
+    let backward : Core.Serve.Abduction.Over := { m := mapping, fts, A, impact }
     let steps := backward.steps
     IO.println (s!"explain: {steps.length} ways back from the {(steps.map (·.head)).eraseDups.length} fact types " ++
       s!"that can follow from events, {(steps.map (·.sql.length)).sum} bytes of statements")
@@ -2228,15 +2254,6 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
     -- the table the local create's test reads: the fact types the input's write loads, each empty
     -- the fact types each fact type's write loads, computed once: rdU and readsF are its lookups and its form
     let rdT := Core.rdTable sch
-    let scope := Core.Serve.cellScope A
-    if timed then
-      IO.eprintln s!"machine support: {Core.MachineReads.roles A}"
-      match Core.MembershipImpact.probes A with
-      | none => IO.eprintln "membership repair uses the general dependency graph"
-      | some p =>
-        let buckets := Core.MembershipImpact.checkTable sch A.ik
-        IO.eprintln s!"membership repair: {buckets.length} typed checks, {p.roles.length} role probes per type, {p.checks.length} unconditional relations"
-    IO.println s!"write map: {scope.bound.length} instance roles, {scope.endpoints.length} endpoint roles, {scope.supports.length} reverse bindings"
     stamp "the reads of each fact type" rdT.length
     let rdF := F ++ F.flatMap (Core.look rdT)
     let L : Core.Tbl := rdF.eraseDups.map fun ft => (ft, [])
@@ -2257,7 +2274,7 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
             (.prim "app:said"))))).toV)]
     let ingest := if calls.isEmpty then Core.Form.prim "app:assert"
       else Core.Calls.afterF (.prim "app:assert") (.prim "app:calls")
-    let internal := Core.Publication.controls mapping fts A appUsers armed aliases edits repair ++
+    let internal := Core.Publication.controls mapping fts A appUsers armed aliases edits impact ++
       (if !armed && reads.isEmpty then [] else [("app:assert", Core.Serve.assertF A)]) ++
       (if !armed then [] else [("app:calls", hooks), ("app:effects", effects)]) ++
       (if reads.isEmpty then [] else [("app:ingest", ingest)])

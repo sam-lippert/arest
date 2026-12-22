@@ -203,16 +203,21 @@ def planRowsIn (top : Words → Words) (own : String → String) (g : Grouping) 
     List Obj :=
   fts.filterMap fun x => (planIn top own g x.1 x.2).map fun p => .q [.a x.1, .a p.read, .a p.put, .a p.drop]
 
-/-- Index a fact type and one-based role position to its read statement
-with the player bound to ?1. Results retain the whole fact in role order. -/
-def roleReads (top : Words → Words) (own : String → String) (g : Grouping) (fts : List (String × List Words)) :
-    Obj :=
-  let rows := fts.flatMap fun (k, ns) =>
+/-- Each fact type and one-based role position with its read statement, the player bound to ?1. Results retain the
+whole fact in role order. -/
+def roleRows (top : Words → Words) (own : String → String) (g : Grouping) (fts : List (String × List Words)) :
+    List Obj :=
+  fts.flatMap fun (k, ns) =>
     match projectionIn top own g k ns with
     | none => []
     | some p => p.columns.mapIdx fun i col =>
       Obj.q [.q [.a k, .n (i + 1)], .a (p.selectCols p.columns (some col))]
-  (keyedP (.q [.n 1, .q rows])).getD (.q [])
+
+/-- Rows found by their first. -/
+def keyed (rows : List Obj) : Obj := (keyedP (.q [.n 1, .q rows])).getD (.q [])
+
+def roleReads (top : Words → Words) (own : String → String) (g : Grouping) (fts : List (String × List Words)) : Obj :=
+  keyed (roleRows top own g fts)
 
 /-- A fact type's name to its plan row, by the plan table keyed (theta:keyed): the first row of that name. -/
 def planF (ix : Obj) : Form := .comp (.sel 1) (.comp (.prim "theta:at_key") (.pair (.prim "id") (.const ix)))
@@ -268,26 +273,6 @@ def loadF (ix : Obj) : Form :=
 /-- ⟨database, fact type name⟩ to the rows the database holds of that fact type. -/
 def readF (ix : Obj) : Form :=
   .comp (.prim "sqlite:query") (listF [.sel 1, .comp (.sel 2) (.comp (planF ix) (.sel 2)), .const (.q [])])
-
-/-- The additive verdict is usable only when both checks are empty, even on refusal. -/
-def checksEmptyF : Form :=
-  .comp (.prim "and") (.pair (.comp (.prim "null") (.comp (.sel 1) (.sel 2)))
-    (.comp (.prim "null") (.comp (.sel 2) (.sel 2))))
-
-/-- A commit whose additions are the whole change (Core.DeltaExact). -/
-def exactF : Form :=
-  .comp (.prim "and") (.pair (.comp (.prim "eq") (.pair (.comp (.sel 2) (.sel 1)) (.const T))) checksEmptyF)
-
-/-- ⟨database, input⟩ to ⟨the judged write, what the database answers⟩: the input judged by app:judge over the table
-the database holds of the fact types its write reads (app:reads, loadF); where the write commits exactly (exactF), the
-program putting the facts it adds (app:put_steps) asked of the database, else the text "not written". -/
-def createF (ix : Obj) : Form :=
-  .comp (.cond (.comp exactF (.sel 1))
-      (.pair (.sel 1) (.comp (.prim "sqlite:program")
-        (.pair (.sel 2) (.comp (.prim "app:put_steps") (.comp (.sel 1) (.comp (.sel 1) (.sel 1)))))))
-      (.pair (.sel 1) (.const (.a "not written"))))
-    (.pair (.comp (.prim "app:judge") (.pair (.comp (loadF ix) (.pair (.sel 1)
-        (.comp (.prim "dedup") (.comp (.prim "app:reads") (.sel 2))))) (.sel 2))) (.sel 1))
 
 /-- ⟨database, population⟩ to what the database answers to the program creating the map's tables (the statements
 ddl) and putting the population's facts. -/

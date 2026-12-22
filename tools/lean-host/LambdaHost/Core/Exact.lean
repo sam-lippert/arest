@@ -40,29 +40,6 @@ theorem map_ev_eq {σ τ : Nat → String} : ∀ {as : List Join.Arg}, (∀ i �
     have hr := map_ev_eq (as := as) fun j hj => h j (by simpa [Join.vars] using hj)
     simp only [List.map_cons, Join.ev, hr]
 
-/-- A count answers the number of a group's values, whatever their order. -/
-theorem evF_countF (xs : List Obj) : evF Agg.countF (.q xs) = prim "ntoa" (.n xs.length) := by
-  rw [Agg.countF, evF_comp, evF_prim, prim_length, Option.bind_some, evF_prim]
-
-/-- A count reads only which rows its join derives: over two populations its join derives the same facts over, it
-derives the same facts. -/
-theorem count_same {a : Agg.ARule} (hc : a.op = .count) {P Q : List Fact}
-    (h : Same (Join.derive P a.jr) (Join.derive Q a.jr)) : Same (a.derive P) (a.derive Q) := by
-  have hrows : (a.rows P).Perm (a.rows Q) := by
-    refine (List.perm_ext_iff_of_nodup (nodup_ddS _) (nodup_ddS _)).mpr fun x => ?_
-    simp only [mem_ddS, List.mem_map]
-    exact ⟨fun ⟨f, hf, he⟩ => ⟨f, (h f).mp hf, he⟩, fun ⟨f, hf, he⟩ => ⟨f, (h f).mpr hf, he⟩⟩
-  have hkeys : ∀ k, k ∈ a.keys P ↔ k ∈ a.keys Q := fun k => by
-    simp only [Agg.ARule.keys, mem_ddS, List.mem_map]
-    exact ⟨fun ⟨r, hr, he⟩ => ⟨r, hrows.mem_iff.mp hr, he⟩, fun ⟨r, hr, he⟩ => ⟨r, hrows.mem_iff.mpr hr, he⟩⟩
-  have hfact : ∀ k, a.fact? P k = a.fact? Q k := fun k => by
-    have hl : (a.vals P k).length = (a.vals Q k).length := ((hrows.filter _).filterMap _).length_eq
-    simp only [Agg.ARule.fact?, Agg.ARule.fold, hc, Agg.AggOp.fold, evF_countF, List.length_map, hl]
-  intro f
-  simp only [Agg.ARule.derive, List.mem_filterMap]
-  exact ⟨fun ⟨k, hk, hf⟩ => ⟨k, (hkeys k).mp hk, (hfact k) ▸ hf⟩,
-    fun ⟨k, hk, hf⟩ => ⟨k, (hkeys k).mpr hk, (hfact k).symm ▸ hf⟩⟩
-
 /-- A rule with its denied leg l said, before its said legs: what it derives from facts of l's fact type are the facts
 such a fact stops the rule deriving. -/
 def killR (r : Join.JRule) (l : Join.Leg) : Join.JRule := { r with legs := { l with neg := false } :: saidOf r }

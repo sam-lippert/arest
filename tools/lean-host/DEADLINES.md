@@ -88,61 +88,35 @@ on writes when profiling a fresh deployment.
 
 ## Bound a signed change
 
-* [RepairSupport](LambdaHost/Core/RepairCorrect.lean) uses the generated read table for each
-  root. It covers alternative producers, denied legs and aggregate dependencies. Counts use
-  membership agreement. General aggregates require the same ordered inputs. Within a stratum,
-  selective reclosure agrees with full recomputation when unaffected inputs agree, the impact
-  set is closed and denied predicates are fixed. Aggregate outputs enter as inputs to this proof.
-* [WriteBounds](LambdaHost/Core/WriteBounds.lean) charges at most one membership probe
-  per filed fact. A replacement can withdraw a membership and file the same pair again.
-  The loader can omit membership as a change root when every filed pair already exists
-  for the subject and every withdrawn pair is restored, including supertypes. Other
-  roots still read membership as evidence. A participation witness can use a bound role
-  when every use and every possible uniqueness conflict agrees on that position.
-* [MembershipImpact](LambdaHost/Core/MembershipImpact.lean) handles actual changes to
-  membership. A rule asking whether something is a Role cannot see a change confined
-  to membership of Memo Card. The planner can exclude that dependency when every
-  changed type is disjoint from the literal type filters. A different leg may still
-  select the rule. Selected heads retain all their producer and constraint reads.
-  Derived membership or a possible literal match keeps the general plan.
-* [SignedScope](LambdaHost/Core/SignedScope.lean) separates naming a changed
-  type from reading all the constraints that mention membership. For each
-  literal membership in a test, including a denied subtype, the type's entry
-  supplies every leg of that test. A check elsewhere in the graph can still
-  request the same relations. The [join proof](LambdaHost/Core/JoinDelta.lean)
-  traces a new result to a changed positive leg when the denied matches agree.
-  A missing positive witness rules out that join at the affected type. A
-  semiderivation can reuse a retained result only on an exact tuple match.
-  A mandatory role of the type needs a live witness for each changed name.
-  Allow up to `distinct roles × distinct filed types` extra probes, even if
-  the evidence fails and the loader falls back to its ordinary plan.
-* [MachineReads](LambdaHost/Core/MachineReads.lean) follows the variables in
-  each process rule from an affected subject, its existing membership and
-  its prior or possible steps. It can reach a status graph via the definitions
-  for the subject's type. An absent link cannot bind a variable. If a needed
-  input has no such path, or a changed head or constraint crosses the local
-  scope, the general loader remains available. The [stage bound](LambdaHost/Core/MachineReadBounds.lean)
-  checks the generated request form. Add the number of probes in each stage
-  times its maximum source population to the cell budget. Charge each
-  additional replay for subjects reached through guard evidence as well.
-  These results assume complete role replies, coverage of the applicable
-  rules and the stated source bounds. They do not prove SQL execution time.
-* [CellBounds](LambdaHost/Core/CellBounds.lean) bounds requests to the loader, including its
-  fallback to whole relations. Each fixed reverse lookup belongs to the rule heads that
-  use it. The emitted form requests it once if any of those heads is needed. With no
-  such lookups and no reverse witnesses in the other relations, `endpoint_reads`
-  limits the final role probes to selected roles times distinct changed endpoints.
-  For an isolated trigger, every uniqueness span must include the subject position.
-  `event_conflict` proves that conflicting rows therefore have the same subject.
-  The static worst case still allows every fixed lookup and its full fanout.
-  The emitted `app:roleSets` request carries the selected roles and distinct
-  identifiers separately. No identifiers means no statements. A singleton
-  keeps the scalar query. For larger sets the emitter binds one JSON array
-  per role and uses SQLite membership against `json_each(?1)`. The logical
-  lookup pairs still have the product bound. The statement count for this
-  stage is at most the number of selected roles. Account separately for
-  quoting, parsing, index lookups and all returned rows. The bound assumes
-  faithful SQLite responses and does not guarantee a particular query plan.
+* [Reach](LambdaHost/Core/Reach.lean) makes one plan of a schema when it is compiled. A tag holds
+  values: those a changed fact has at a role, or those another tag's facts have there. The plan
+  says which changes fill which tags, which facts are read by the values of a tag, which tags the
+  facts read fill in turn, and for which values each derived fact type is asked. The
+  [check](LambdaHost/Core/ReachCheck.lean) decides over the plan and the schema that no rule,
+  constraint or default needs a fact the plan leaves out. A schema whose plan fails is refused, so
+  a store never has a second, wider way to load a change.
+* [ReachRun](LambdaHost/Core/ReachRun.lean) concerns the emitted program. Where the store's reads
+  answer, it answers the facts the plan reads for the values the change reaches and the values each
+  conclusion is asked for. Each value of each tag is followed once, so there are at most
+  `tags × values` of them, and the store is asked at most `reads` times for each. The number of
+  other facts in the store does not occur in the bound. How many facts one value has does: a read
+  by a value with many facts returns all of them, and each can bring further values.
+* [ReachModel](LambdaHost/Core/ReachModel.lean) shows that the rules, limited to the values asked for
+  and closed over what was loaded, give the model after the change wherever a conclusion is asked for.
+  A constraint's join has the same new rows over what was loaded as over the populations before and
+  after, and the facts a uniqueness constraint compares are loaded together. Defaults, denied legs and
+  aggregates are included.
+* [WriteBounds](LambdaHost/Core/WriteBounds.lean) adds these to one budget. A replacement can withdraw
+  a membership and file the same pair again. Such a filing is no change, and neither is one the store
+  holds already.
+* [IndexedChecks](LambdaHost/Core/IndexedChecks.lean) covers mandatory roles and participations. Each is
+  asked of the store for the instances the change names, by index, and gives exactly the new violations
+  the populations have. Allow one probe for each role of the constraint and each such instance.
+* The emitted `app:roleSets` request carries a role and its distinct identifiers together. No
+  identifiers means no statements. A singleton keeps the scalar query. For larger sets the emitter
+  binds one JSON array per role and uses SQLite membership against `json_each(?1)`, so the statement
+  count is at most the number of roles. Account separately for quoting, parsing, index lookups and all
+  returned rows. The bound assumes faithful SQLite responses and does not guarantee a query plan.
 * [HistoryBounds](LambdaHost/Core/HistoryBounds.lean) adds at most
   `t × (1 + t) × c` probes for `t` distinct trigger roles and `c` filed changes. The bounds
   use filed additions and withdrawals, including both endpoints of a replacement. Set explicit
@@ -152,11 +126,11 @@ on writes when profiling a fresh deployment.
   uses the role. Missing evidence or a derived membership keeps the full
   bound. One identifier can represent several classifications.
 * [Guard impact](LambdaHost/Core/GuardImpact.lean) covers changed events,
-  declarations and witness players. In addition to the base loader allow
+  declarations and witness players. In addition to loading the change allow
   for the live declaration reads, affected-type lookup, and reverse probes
   at every role of relevant triggers. An edit to the declarations can
   require all events of an affected transition. A reverse lookup can bring
-  additional subjects into scope. Charge the same loader and history bounds
+  additional subjects into scope. Charge loading and the history bound
   again for their event rows. The walk probes witnesses over the distinct
   references and event players in the slice. If a derived witness or event
   can change, budget a repair before the walk as well as one for its results.
@@ -185,60 +159,51 @@ python -B tests/operation_latency.py --sizes 32 256 --profile --trace
 python -B tests/operation_latency.py --profile-only 32 256
 ```
 
-These local medians in milliseconds compare the earlier membership plan with
-typed check lookups and staged machine reads. Each size counts memo cards and the same number of
-titled support cases. The Java host ran on OpenJDK 21.0.13.1 with `-Xss512m -Xmx4g`.
-Each cell uses three requests after one warmup over a persistent loopback HTTP/1.1
-connection. Times include client serialization and JSON decoding. They exclude
-setup, discovery of the guarded action and painting. The earlier sample ran
-alongside other builds. The last run had no concurrent build or test job.
+These are local medians in milliseconds, of three requests after one warmup over a persistent
+loopback HTTP/1.1 connection. Each size counts memo cards and the same number of titled support
+cases. The Java host ran on OpenJDK 21.0.13.1 with `-Xss512m -Xmx4g`. Times include client
+serialization and JSON decoding. They exclude setup, discovery of the guarded action and painting.
+With three requests a median can move by a third from one run to the next.
 
-| Operation | 32 before | 32 after | 256 before | 256 after |
-| --- | ---: | ---: | ---: | ---: |
-| List | 3.404 | 3.087 | 4.322 | 3.794 |
-| Read | 3.706 | 3.843 | 3.530 | 3.396 |
-| Navigate, single pane | 4.096 | 4.432 | 4.002 | 3.671 |
-| Navigate, split panes | 6.563 | 6.820 | 12.010 | 10.350 |
-| Create | 2342.264 | 33.328 | 2016.057 | 31.731 |
-| Update | 30.494 | 28.900 | 22.721 | 28.104 |
-| Delete | 2237.151 | 33.140 | 1504.808 | 32.518 |
-| Guarded transition | 113.365 | 72.355 | 97.061 | 70.685 |
+| Operation | 32 | 256 |
+| --- | ---: | ---: |
+| List | 3.2 | 5.2 |
+| Read | 4.2 | 4.1 |
+| Navigate, single pane | 3.7 | 4.2 |
+| Navigate, split panes | 6.2 | 11.3 |
+| Create | 44.7 | 63.1 |
+| Update | 23.6 | 30.2 |
+| Delete | 47.4 | 54.1 |
+| Guarded transition | 67.5 | 81.7 |
 
-The traces show what changed in the search. At size 32 the previous create
-and delete read 2,531 metadata rows each. The profile after restoring the mandatory
-instance classification made the following reads at **both** population sizes. Rows include the result of permission
-checks and exclude only the collection returned after a successful deletion.
+The profile made the following reads at **both** sizes. Rows include the result of permission checks
+and exclude only the collection returned after a deletion.
 
 | Operation | SQL reads | Non-list rows |
 | --- | ---: | ---: |
-| Create | 29 | 10 |
-| Update | 27 | 14 |
-| Delete | 32 | 14 |
-| Guarded transition | 89 | 51 |
+| Create | 41 | 8 |
+| Update | 8 | 8 |
+| Delete | 48 | 19 |
+| Guarded transition | 68 | 58 |
 
-The latency samples above omit the classification probes. The read
-profile counts reads only. Without those probes a delete takes 29 queries
-and returns 13 rows outside the list. The additional probes check
-whether a player still needs a classification after a witness is removed.
-[MembershipImpact.indexedMandatory](LambdaHost/Core/MembershipImpact.lean)
-assumes an exact indexed reply at the affected identifier and sound
-retained evidence. Its result compares newly violating players under
-the same additions and withdrawals. It does not bound the number of
-players affected by an arbitrary edit.
+SQLite 3.53.4, with automatic indexes disabled, reported no scans of stored relations in the keyed
+plans. The driver replays the captured SQL on the generated schema outside the timed Java process.
+Fresh and reconstructed stores get the generated indexes. Reopening a preexisting store does not
+install them.
 
-The create path revalidates the same command without listing siblings.
-Deletion returns another 32 or 256 identifiers for the destination. A
-guarded transition without the query that narrows the process support
-makes 88 reads for 117 rows. SQLite 3.53.4, with automatic indexes disabled,
-reported no scans of stored relations in the keyed plans. These checks replay
-the captured SQL on the generated schema outside the timed Java process.
-Fresh and reconstructed stores get the generated indexes. Reopening a
-preexisting store does not install them.
+A schema of 1,486 tables and 1,700 rules, over a store of 240,000 rows, shows what following a
+change saves. The answers and the facts stored were the same.
 
-The fixture varies unrelated records. Additional applicable transitions,
-declarations, reverse witnesses, high fanout and genuinely global constraints
-can still increase the work. A split view can return a whole parent list.
-These samples establish neither an asymptotic bound nor a worst-case time.
+| Call | Loading by the graph of rules | Loading what the change reaches |
+| --- | ---: | ---: |
+| `assert` one name | 58.5 s | 2.6 s, 304 reads |
+| `replace` it | 27.4 s, 28,630 rows | 1.0 s, 6 rows |
+| `retract` it | 82.3 s, 40,006 rows | 4.4 s, 551 rows |
+| Compile | 6 min 40 s | 7 min 0 s |
+
+The fixture varies unrelated records. Additional applicable transitions, declarations, high fanout
+and genuinely global constraints can still increase the work. A split view can return a whole parent
+list. These samples establish neither an asymptotic bound nor a worst-case time.
 
 ## Budget a dispatch and one screen
 

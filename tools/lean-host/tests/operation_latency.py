@@ -68,9 +68,12 @@ def command(doc, op, value=""):
 # Core.Sql.Projection.selectCols quotes identifiers and puts its role
 # binding first. Match every mapped source, including union branches.
 # A placeholder in a different branch does not bind this relation.
+# One value is bound as it is, and several as one JSON array (Core.Publication.roleSetRows).
 IDENTIFIER = r'"(?:[^"]|"")*"'
 SOURCE = re.compile(rf'\bFROM (?:main\.)?{IDENTIFIER}'
-                    rf'( WHERE {IDENTIFIER} = \?1(?: AND {IDENTIFIER} IS NOT NULL)?(?=$|\)| UNION ALL ))?')
+                    rf'( WHERE (?:{IDENTIFIER} IS NOT NULL AND )?{IDENTIFIER}'
+                    rf'(?: = \?1| IN \(SELECT value FROM json_each\(\?1\)\))'
+                    rf'(?: AND {IDENTIFIER} IS NOT NULL)?(?=$|\)| UNION ALL ))?')
 CARD_LIST = 'SELECT "MemoCard" FROM "MemoCard" ORDER BY '
 POLICY = "SELECT 'T' WHERE EXISTS (SELECT 1 FROM main."
 

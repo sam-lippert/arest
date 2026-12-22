@@ -1,21 +1,16 @@
 import LambdaHost.Core.Repair
 import LambdaHost.Core.BuildCost
+import LambdaHost.Core.Local
 
 /-! The signed repair model runs the full stratum's round program with a
-guarded initial frontier. Impact closure ensures that each later round has
-exactly the same frontier as closing only the selected producers. Charge
-the actual program, including the guards on all producers. -/
+guarded initial frontier. Where no other producer can add a fact, each later
+round has exactly the same frontier as closing only the selected producers.
+Charge the actual program, including the guards on all producers. -/
 namespace Core
 open Mu Algebra Finiteness
 
 def ImpactClosed (S : CSchema) (H : List String) : Prop :=
   ∀ r ∈ S.lv, ∀ t ∈ joinReads r, t ∈ H → r.head ∈ H
-
-theorem impactClosed_roots (S : CSchema) (roots : List String) :
-    ImpactClosed S (roots.flatMap (chOf (impactSchema S))) := by
-  intro r hr t ht hm
-  obtain ⟨k, hk, hm⟩ := List.mem_flatMap.mp hm
-  exact List.mem_flatMap.mpr ⟨k, hk, impact_closed hr ht hm⟩
 
 abbrev RepairStratum := List Join.JRule × List Agg.ARule
 
@@ -27,49 +22,6 @@ def repairAggs (H : List String) (A : List Agg.ARule) : List Agg.ARule :=
 
 def repairStrata (H : List String) (qs : List RepairStratum) : List RepairStratum :=
   qs.map fun p => (repairRules H p.1, repairAggs H p.2)
-
-/-- Each changed type must index the compiled plan. A deduplicated
-impact list calculated by the emitted reader is closed under every
-dependency, including denials and aggregate inputs. -/
-theorem impactClosed_plan (S : CSchema) (roots : List String) (changed : List Fact) (H : List String)
-    (covered : ∀ f ∈ changed, f.1 ∈ roots)
-    (read : evF (.comp (.prim "dedup") (tblReadsF (repairPlan S roots).impact))
-      (popObj changed) = some (atoms H)) : ImpactClosed S H := by
-  let input := changed.map Prod.fst
-  let graph := impactSchema S
-  have look_eq : ∀ k ∈ input, ∀ x, x ∈ look (repairPlan S roots).impact k ↔ x ∈ chOf graph k := by
-    intro k hk x
-    obtain ⟨f, hf, rfl⟩ := List.mem_map.mp hk
-    have hc := covered f hf
-    change x ∈ look (roots.eraseDups.map fun k => (k, chOf graph k)) f.1 ↔ _
-    simp only [look, List.mem_flatMap, List.mem_filter, List.mem_map, List.mem_eraseDups, decide_eq_true_eq]
-    constructor
-    · rintro ⟨_, ⟨⟨k, _, rfl⟩, he⟩, hm⟩
-      change f.1 = k at he
-      subst k
-      exact hm
-    · intro hx
-      exact ⟨_, ⟨⟨f.1, hc, rfl⟩, rfl⟩, hx⟩
-  let types := input ++ input.flatMap (look (repairPlan S roots).impact)
-  have hm : ∀ x, x ∈ H ↔ x ∈ input.flatMap (chOf graph) := by
-    intro x
-    rw [evF_comp, tblReadsF_correct, Option.bind_some, evF_prim, atoms, prim_dedup, atoms] at read
-    have eq : dedupL (types.map Obj.a) = H.map Obj.a := Obj.q.inj (Option.some.inj read)
-    have same := mem_dedupL (.a x) (types.map Obj.a)
-    rw [eq] at same
-    simp only [List.mem_map, Obj.a.injEq, exists_eq_right] at same
-    rw [same]
-    constructor
-    · intro hx
-      rcases List.mem_append.mp hx with hi | hl
-      · exact List.mem_flatMap.mpr ⟨x, hi, (chOf_ok graph x).1⟩
-      · obtain ⟨k, hk, hl⟩ := List.mem_flatMap.mp hl
-        exact List.mem_flatMap.mpr ⟨k, hk, (look_eq k hk x).mp hl⟩
-    · intro hx
-      obtain ⟨k, hk, hc⟩ := List.mem_flatMap.mp hx
-      exact List.mem_append_right _ (List.mem_flatMap.mpr ⟨k, hk, (look_eq k hk x).mpr hc⟩)
-  intro r hr t ht h
-  exact (hm _).mpr (impactClosed_roots S input r hr t ht ((hm _).mp h))
 
 /-- A row and arity budget for the population entering a stratum
 bounds the number of WHILE body iterations, without inspecting values.
@@ -115,39 +67,161 @@ namespace Signed
 def Closed (R : List Join.JRule) (H : List String) : Prop :=
   ∀ r ∈ R, ∀ t ∈ legTypes r, t ∈ H → r.head ∈ H
 
+/-- A said leg reads a fact type of which there is no fact and which no
+selected producer gives. -/
+def Bare (H : List String) (s : List Fact) (r : Join.JRule) : Prop :=
+  ∃ l ∈ r.legs, l.neg = false ∧ l.ft ∉ H ∧ ∀ v, (l.ft, v) ∉ s
+
+theorem Bare.grow {H : List String} {s s' : List Fact} {r : Join.JRule} (h : Bare H s r)
+    (hs : ∀ f ∈ s', f ∈ s ∨ f.1 ∈ H) : Bare H s' r :=
+  have ⟨l, hl, hn, hh, he⟩ := h
+  ⟨l, hl, hn, hh, fun v hv => (hs _ hv).elim (he v) hh⟩
+
+theorem Bare.nil {H : List String} {s : List Fact} {r : Join.JRule} (h : Bare H s r) : Join.derive s r = [] :=
+  have ⟨_, hl, hn, _, he⟩ := h
+  derive_nil_of_said hl hn he
+
+/-- No producer left out can add a fact: it reads no selected head, or it is
+bare. -/
+def Idle (R : List Join.JRule) (H : List String) (s : List Fact) : Prop :=
+  ∀ r ∈ R, r.head ∈ H ∨ (∀ t ∈ legTypes r, t ∉ H) ∨ Bare H s r
+
+theorem Closed.idle {R : List Join.JRule} {H : List String} (h : Closed R H) (s : List Fact) : Idle R H s :=
+  fun r hr => (Classical.em (r.head ∈ H)).imp_right fun hn => .inl fun t ht hm => hn (h r hr t ht hm)
+
+theorem Idle.grow {R : List Join.JRule} {H : List String} {s s' : List Fact} (h : Idle R H s)
+    (hs : ∀ f ∈ s', f ∈ s ∨ f.1 ∈ H) : Idle R H s' :=
+  fun r hr => (h r hr).imp_right fun h => h.imp_right fun h => h.grow hs
+
+theorem mem_repairRules {R : List Join.JRule} {H : List String} {r : Join.JRule} (h : r ∈ repairRules H R) :
+    r ∈ R ∧ r.head ∈ H := by simpa [repairRules] using h
+
+theorem grown {R : List Join.JRule} {H : List String} {s : List Fact} :
+    ∀ f ∈ growSpec (repairRules H R) s, f ∈ s ∨ f.1 ∈ H := fun _ hf =>
+  (List.mem_append.mp hf).imp_right fun hf => by
+    obtain ⟨r, hr, hf⟩ := List.mem_flatMap.mp (mem_newSpec.mp hf).1
+    exact (derive_fst hf).1 ▸ (mem_repairRules hr).2
+
+theorem closed {R : List Join.JRule} {H : List String} {s : List Fact} :
+    ∀ f ∈ closeSpec (repairRules H R) s, f ∈ s ∨ f.1 ∈ H := by
+  obtain ⟨B, hc, hB⟩ := closeSpec_appends (repairRules H R) s
+  rw [hc]
+  exact fun f hf => (List.mem_append.mp hf).imp_right fun hf => by
+    obtain ⟨_, r, hr, he⟩ := hB f hf
+    exact he ▸ (mem_repairRules hr).2
+
+theorem folded {A : List Agg.ARule} {H : List String} {s : List Fact} :
+    ∀ f ∈ aggStep (repairAggs H A) s, f ∈ s ∨ f.1 ∈ H := fun f hf =>
+  (List.mem_append.mp hf).imp_right fun hf => by
+    obtain ⟨a, ha, hf⟩ := List.mem_flatMap.mp hf
+    exact (Agg.derive_head hf) ▸ (by simpa [repairAggs] using ha : a ∈ A ∧ a.head ∈ H).2
+
 /-- A full round examines the same producers as a restricted round
 whenever the frontier came from the selected producers. -/
-theorem next (R : List Join.JRule) (H : List String) (h : Closed R H) (s : List Fact) :
+theorem next (R : List Join.JRule) (H : List String) (s : List Fact) (h : Idle R H s) :
     freshQSpec R (growSpec (repairRules H R) s) (freshSpec (repairRules H R) s) =
       freshSpec (repairRules H R) (growSpec (repairRules H R) s) := by
   rw [← freshQ_eq]
-  have hit : ∀ r ∈ R, touches r (freshSpec (repairRules H R) s) = true → H.contains r.head = true := by
-    intro r hr ht
-    obtain ⟨f, hf, ht⟩ := List.any_eq_true.mp ht
-    obtain ⟨p, hp, hfp⟩ := List.mem_flatMap.mp (List.mem_filter.mp hf).1
-    apply List.contains_iff_mem.mpr
-    apply h r hr f.1 (List.contains_iff_mem.mp ht)
-    rw [(derive_fst hfp).1]
-    exact List.contains_iff_mem.mp (List.mem_filter.mp hp).2
+  have rest : ∀ r ∈ R, r.head ∉ H → (if touches r (freshSpec (repairRules H R) s) then
+      Join.derive (growSpec (repairRules H R) s) r else []) = [] := by
+    intro r hr hn
+    split
+    · rename_i ht
+      rcases (h.grow grown r hr).resolve_left hn with quiet | bare
+      · obtain ⟨f, hf, ht⟩ := List.any_eq_true.mp ht
+        obtain ⟨p, hp, hfp⟩ := List.mem_flatMap.mp (List.mem_filter.mp hf).1
+        exact absurd ((derive_fst hfp).1 ▸ (mem_repairRules hp).2) (quiet f.1 (List.contains_iff_mem.mp ht))
+      · exact bare.nil
+    · rfl
   unfold freshQSpec
   congr 1
-  generalize freshSpec (repairRules H R) s = ds at hit ⊢
-  generalize growSpec (repairRules H R) s = P
+  generalize freshSpec (repairRules H R) s = ds at rest ⊢
+  generalize growSpec (repairRules H R) s = P at rest ⊢
   clear h
   induction R with
   | nil => rfl
   | cons r R ih =>
-    have ht := hit r List.mem_cons_self
-    have hi := ih (fun p hp => hit p (List.mem_cons_of_mem _ hp))
+    have hi := ih fun p hp => rest p (List.mem_cons_of_mem _ hp)
     unfold repairRules at *
     cases he : H.contains r.head with
     | true => simp only [List.filter_cons, he, ↓reduceIte, List.flatMap_cons, hi]
     | false =>
-      have hq : touches r ds = false := by
-        cases hx : touches r ds
-        · rfl
-        · exact Bool.noConfusion (he.symm.trans (ht hx))
-      simp only [List.filter_cons, he, Bool.false_eq_true, ↓reduceIte, List.flatMap_cons, hq, List.nil_append, hi]
+      have hr := rest r List.mem_cons_self (by simpa using he)
+      simp only [List.filter_cons, he, Bool.false_eq_true, ↓reduceIte, List.flatMap_cons, hr, List.nil_append, hi]
+
+private theorem derived_selected {H : List String} {s : List Fact} : ∀ R : List Join.JRule,
+    (∀ r ∈ R, r.head ∈ H ∨ Bare H s r) → derivedSpec (repairRules H R) s = derivedSpec R s
+  | [], _ => rfl
+  | r :: R, h => by
+    have hi := derived_selected R fun p hp => h p (List.mem_cons_of_mem _ hp)
+    unfold repairRules derivedSpec at *
+    cases he : H.contains r.head with
+    | true => simp only [List.filter_cons, he, ↓reduceIte, List.flatMap_cons, hi]
+    | false =>
+      have hr := ((h r List.mem_cons_self).resolve_left (by simpa using he)).nil
+      simp only [List.filter_cons, he, Bool.false_eq_true, ↓reduceIte, List.flatMap_cons, hr, List.nil_append, hi]
+
+/-- Where every producer left out is bare, closing the selected ones closes them all. -/
+theorem close_selected (R : List Join.JRule) (H : List String) (s : List Fact)
+    (h : ∀ r ∈ R, r.head ∈ H ∨ Bare H s r) : closeSpec (repairRules H R) s = closeSpec R s := by
+  have derived : ∀ s, (∀ r ∈ R, r.head ∈ H ∨ Bare H s r) → newSpec (repairRules H R) s = newSpec R s := by
+    intro s h
+    unfold newSpec freshSpec
+    rw [derived_selected R h]
+  have rounds' : ∀ k s, (∀ r ∈ R, r.head ∈ H ∨ Bare H s r) → closeN (repairRules H R) k s = closeN R k s ∧
+      ∀ r ∈ R, r.head ∈ H ∨ Bare H (closeN R k s) r := by
+    intro k
+    induction k with
+    | zero => exact fun s h => ⟨rfl, h⟩
+    | succ k ih =>
+      intro s h
+      simp only [closeN, growSpec, derived s h]
+      split
+      · exact ⟨rfl, h⟩
+      · refine ih _ fun r hr => (h r hr).imp_right fun h => h.grow ?_
+        rw [← derived s ‹_›]
+        exact grown
+  obtain ⟨same, bare⟩ := rounds' (rounds R s) s h
+  rw [closeSpec_eq _ s (rounds R s) (by rw [same, derived _ bare]; exact close_closed R s), same]
+  rfl
+
+theorem agg_nil {H : List String} {s : List Fact} {a : Agg.ARule} (h : Bare H s a.jr) : a.keys s = [] := by
+  rw [Agg.ARule.keys, Agg.ARule.rows, h.nil]; rfl
+
+private theorem aggs_selected {H : List String} {s : List Fact} : ∀ A : List Agg.ARule,
+    (∀ a ∈ A, a.head ∈ H ∨ Bare H s a.jr) →
+      (repairAggs H A).flatMap (·.derive s) = A.flatMap (·.derive s) ∧
+        (repairAggs H A).all (·.answers s) = A.all (·.answers s)
+  | [], _ => ⟨rfl, rfl⟩
+  | a :: A, h => by
+    obtain ⟨h1, h2⟩ := aggs_selected A fun p hp => h p (List.mem_cons_of_mem _ hp)
+    unfold repairAggs at *
+    cases he : H.contains a.head with
+    | true => simp only [List.filter_cons, he, ↓reduceIte, List.flatMap_cons, List.all_cons, h1, h2, and_self]
+    | false =>
+      have hk := agg_nil ((h a List.mem_cons_self).resolve_left (by simpa using he))
+      have hd : a.derive s = [] := by simp [Agg.ARule.derive, hk]
+      have hw : a.answers s = true := by simp [Agg.ARule.answers, hk]
+      simp only [List.filter_cons, he, Bool.false_eq_true, ↓reduceIte, List.flatMap_cons, List.all_cons, hd, hw,
+        List.nil_append, Bool.true_and, h1, h2, and_self]
+
+/-- The same of a schema's strata, and each aggregate answers where the selected ones do. -/
+theorem strata_selected (H : List String) : ∀ (qs : List RepairStratum) (s : List Fact),
+    (∀ p ∈ qs, (∀ r ∈ p.1, r.head ∈ H ∨ Bare H s r) ∧ ∀ a ∈ p.2, a.head ∈ H ∨ Bare H s a.jr) →
+      closeStrataA (repairStrata H qs) s = closeStrataA qs s ∧ answersA (repairStrata H qs) s = answersA qs s
+  | [], _, _ => ⟨rfl, rfl⟩
+  | (R, A) :: qs, s, h => by
+    obtain ⟨hr, ha⟩ := h _ List.mem_cons_self
+    have step : aggStep (repairAggs H A) s = aggStep A s ∧ (repairAggs H A).all (·.answers s) = A.all (·.answers s) :=
+      ⟨congrArg (s ++ ·) (aggs_selected A ha).1, (aggs_selected A ha).2⟩
+    have after : ∀ f ∈ aggStep A s, f ∈ s ∨ f.1 ∈ H := step.1 ▸ folded
+    have close := close_selected R H (aggStep A s) fun r h => (hr r h).imp_right fun h => h.grow after
+    have rest := strata_selected H qs (closeSpec R (aggStep A s)) fun p hp =>
+      have grow : ∀ f ∈ closeSpec R (aggStep A s), f ∈ s ∨ f.1 ∈ H := close ▸ fun f hf => (closed f hf).elim (after f) .inr
+      ⟨fun r h' => ((h p (List.mem_cons_of_mem _ hp)).1 r h').imp_right fun h => h.grow grow,
+        fun a h' => ((h p (List.mem_cons_of_mem _ hp)).2 a h').imp_right fun h => h.grow grow⟩
+    simp only [repairStrata, List.map_cons, closeStrataA, answersA, step.1, step.2, close] at rest ⊢
+    exact ⟨rest.1, by rw [rest.2]⟩
 
 def pick (k : String) (f : Form) : Form :=
   .cond (.comp (.prim "member") (.pair (.const (.a k)) (.sel 2))) (.comp f (.sel 1)) (.const (.q []))
@@ -301,7 +375,7 @@ variable (hd : BaseDefs defs) (hps : PrimSteps defs reg ps)
 include hd hps
 
 /-- The mu takes a closing round in at most roundCost steps. -/
-theorem roundV_steps (R : List Join.JRule) (H : List String) (hH : Closed R H) (s : List Fact) :
+theorem roundV_steps (R : List Join.JRule) (H : List String) (s : List Fact) (hH : Idle R H s) :
     ∃ k, Steps.Steps defs reg (roundV R)
     (Obj.q [popObj s, popObj (freshSpec (repairRules H R) s)]).toV
     (Obj.q [popObj (growSpec (repairRules H R) s),
@@ -321,26 +395,26 @@ theorem roundV_steps (R : List Join.JRule) (H : List String) (hH : Closed R H) (
       popObj (freshSpec (repairRules H R) (growSpec (repairRules H R) s))]) (by
       rw [evF_pair, show evF (.sel 1)
         (.q [popObj (growSpec (repairRules H R) s), popObj (freshSpec (repairRules H R) s)]) =
-        some (popObj (growSpec (repairRules H R) s)) from rfl, freshQF_correct, next R H hH]
+        some (popObj (growSpec (repairRules H R) s)) from rfl, freshQF_correct, next R H s hH]
       rfl)
   refine ⟨_, (Steps.steps_comp2 hb.comp).mpr ⟨_, _, _, hcons, hkp, rfl⟩, ?_⟩
   simp only [roundCost]
   omega
 
 /-- Where k closing rounds close s, the mu takes closing's rounds in at most roundsCost steps. -/
-theorem roundsV_steps (R : List Join.JRule) (H : List String) (hH : Closed R H) :
-    ∀ k s, (newSpec (repairRules H R) (closeN (repairRules H R) k s)).isEmpty = true →
+theorem roundsV_steps (R : List Join.JRule) (H : List String) :
+    ∀ k s, Idle R H s → (newSpec (repairRules H R) (closeN (repairRules H R) k s)).isEmpty = true →
     ∃ K, Steps.Steps defs reg (roundsV R) (Obj.q [popObj s, popObj (freshSpec (repairRules H R) s)]).toV
       (Obj.q [popObj (closeN (repairRules H R) k s),
         popObj (freshSpec (repairRules H R) (closeN (repairRules H R) k s))]).toV K ∧ K ≤ roundsCost ps R H k s
-  | 0, s, h => by
+  | 0, s, _, h => by
     obtain ⟨a, ha, hla⟩ := steps_form hd hps (f := pendingF) rfl (pendingF_correct s (freshSpec (repairRules H R) s))
     simp only [closeN] at h ⊢
     rw [newSpec_isEmpty] at h
     refine ⟨1 + a, steps_while_stop hd.while_ ha (by simp only [isT_tv, h, Bool.not_true]), ?_⟩
     simp only [roundsCost]
     omega
-  | k + 1, s, h => by
+  | k + 1, s, hH, h => by
     obtain ⟨a, ha, hla⟩ := steps_form hd hps (f := pendingF) rfl (pendingF_correct s (freshSpec (repairRules H R) s))
     by_cases he : (newSpec (repairRules H R) s).isEmpty = true
     · simp only [closeN, he, ↓reduceIte] at h ⊢
@@ -353,14 +427,14 @@ theorem roundsV_steps (R : List Join.JRule) (H : List String) (hH : Closed R H) 
       rw [hc] at h ⊢
       have hf : (freshSpec (repairRules H R) s).isEmpty = false := by
         rw [← newSpec_isEmpty]; simpa using he
-      obtain ⟨c, hc', hlc⟩ := roundV_steps hd hps R H hH s
-      obtain ⟨K, hK, hlK⟩ := roundsV_steps R H hH k (growSpec (repairRules H R) s) h
+      obtain ⟨c, hc', hlc⟩ := roundV_steps hd hps R H s hH
+      obtain ⟨K, hK, hlK⟩ := roundsV_steps R H k (growSpec (repairRules H R) s) (hH.grow grown) h
       refine ⟨a + c + K, steps_while_step hd.while_ ha (by simp only [isT_tv, hf, Bool.not_false]) hc' hK, ?_⟩
       simp only [Bool.not_eq_true] at he
       simp only [roundsCost, he, Bool.false_eq_true, ↓reduceIte]
       omega
 
-theorem pairProgram_steps (R : List Join.JRule) (H : List String) (h : Closed R H) (s : List Fact) :
+theorem pairProgram_steps (R : List Join.JRule) (H : List String) (s : List Fact) (h : Idle R H s) :
     ∃ k, Steps.Steps defs reg (pairProgram R) (input s H).toV
       (input (closeSpec (repairRules H R) s) H).toV k ∧ k ≤ pairCost ps R H s := by
   unfold pairProgram pairCost
@@ -379,7 +453,7 @@ theorem pairProgram_steps (R : List Join.JRule) (H : List String) (h : Closed R 
       change (newSpec D (closeSpecFast D s)).isEmpty = true
       rw [← closeSpec_eq_closeSpecFast]
       exact close_closed D s
-    obtain ⟨b, hb', hlb⟩ := roundsV_steps hd hps R H h _ _ closed
+    obtain ⟨b, hb', hlb⟩ := roundsV_steps hd hps R H _ _ h closed
     rw [show closeN D (roundsUB D s) s = closeSpec D s from
       (congrFun (congrFun closeSpec_eq_closeSpecFast D) s).symm] at hb'
     have h3 : Steps.Steps defs reg (Form.sel 1).toV
@@ -393,8 +467,8 @@ theorem pairProgram_steps (R : List Join.JRule) (H : List String) (h : Closed R 
     dsimp only [D] at hlb
     omega
 
-theorem stage_steps (R : List Join.JRule) (A : List Agg.ARule) (H : List String) (h : Closed R H)
-    (s : List Fact) (hw : ∀ a ∈ A, a.WF) (ha : (repairAggs H A).all (·.answers s) = true) :
+theorem stage_steps (R : List Join.JRule) (A : List Agg.ARule) (H : List String)
+    (s : List Fact) (h : Idle R H s) (hw : ∀ a ∈ A, a.WF) (ha : (repairAggs H A).all (·.answers s) = true) :
     ∃ k, Steps.Steps defs reg (repairStratumV R A) (input s H).toV
       (input (closeSpec (repairRules H R) (aggStep (repairAggs H A) s)) H).toV k ∧
         k ≤ stageCost ps R A H s := by
@@ -404,28 +478,32 @@ theorem stage_steps (R : List Join.JRule) (A : List Agg.ARule) (H : List String)
   split
   · rename_i he
     rw [List.isEmpty_iff.mp he, show repairAggs H [] = [] from rfl, aggStep_nil]
-    exact pairProgram_steps hd hps R H h s
+    exact pairProgram_steps hd hps R H s h
   · obtain ⟨a, ha', hla⟩ := steps_form hd hps (aggs_pure A) (aggs_eval A H s hw ha)
-    obtain ⟨b, hb, hlb⟩ := pairProgram_steps hd hps R H h (aggStep (repairAggs H A) s)
+    obtain ⟨b, hb, hlb⟩ := pairProgram_steps hd hps R H (aggStep (repairAggs H A) s) (h.grow folded)
     exact ⟨_, (Steps.steps_comp2 hd.base.comp).mpr ⟨_, _, _, ha', hb, rfl⟩, by omega⟩
 
-theorem program_steps (S : CSchema) (H : List String) (h : ImpactClosed S H) (hw : ∀ a ∈ S.aggs, a.WF) :
-    ∀ (qs : List RepairStratum) (s : List Fact), (∀ p ∈ qs, p ∈ strataA S) → answersA (repairStrata H qs) s = true →
+theorem program_steps (S : CSchema) (H : List String) (hw : ∀ a ∈ S.aggs, a.WF) :
+    ∀ (qs : List RepairStratum) (s : List Fact), Idle S.rules H s → (∀ p ∈ qs, p ∈ strataA S) → answersA (repairStrata H qs) s = true →
       ∃ k, Steps.Steps defs reg (program qs) (input s H).toV
         (popObj (closeStrataA (repairStrata H qs) s)).toV k ∧ k ≤ budget ps H qs s
-  | [], s, _, _ => by
+  | [], s, _, _, _ => by
     rw [input, toV_pair]
     exact ⟨1, steps_sel1 _ _, Nat.le_refl _⟩
-  | (R, A) :: qs, s, hm, ha => by
+  | (R, A) :: qs, s, h, hm, ha => by
     obtain ⟨hr, hg⟩ := mem_strataA (hm _ List.mem_cons_self)
-    have hR : Closed R H := fun r hr' => h r (rule_lv (hr r hr'))
+    have hR : Idle R H s := fun r hr' => h r (hr r hr')
     simp only [repairStrata, List.map_cons, answersA, Bool.and_eq_true] at ha
-    obtain ⟨a, ha', hla⟩ := stage_steps hd hps R A H hR s (fun a h' => hw a (hg a h')) ha.1
-    obtain ⟨b, hb, hlb⟩ := program_steps S H h hw qs _ (fun p hp => hm p (List.mem_cons_of_mem _ hp)) ha.2
+    obtain ⟨a, ha', hla⟩ := stage_steps hd hps R A H s hR (fun a h' => hw a (hg a h')) ha.1
+    obtain ⟨b, hb, hlb⟩ := program_steps S H hw qs _ (h.grow fun f hf => (closed f hf).elim (folded f) .inr) (fun p hp => hm p (List.mem_cons_of_mem _ hp)) ha.2
     exact ⟨_, (Steps.steps_comp2 hd.base.comp).mpr ⟨_, _, _, ha', hb, rfl⟩, by simp only [budget]; omega⟩
 
 end steps
 end Signed
+
+theorem ImpactClosed.idle {S : CSchema} {H : List String} (h : ImpactClosed S H) (s : List Fact) :
+    Signed.Idle S.rules H s :=
+  Signed.Closed.idle (fun r hr t ht hm => h r (rule_lv hr) t (by simpa [joinReads, legTypes] using ht) hm) s
 
 /-- The charge for the actual generated signed repair model. -/
 def repairCost (ps : String → Obj → Nat) (S : CSchema) (H : List String) (s : List Fact) : Nat :=
@@ -436,9 +514,9 @@ The population is the repair input after removing invalidated heads.
 Storage, effects, and external timing are outside this evaluator bound. -/
 theorem repairModelV_steps {defs : Defs} {reg : Reg} {ps : String → Obj → Nat}
     (hd : BaseDefs defs) (hps : PrimSteps defs reg ps) (S : CSchema) (H : List String) (s : List Fact)
-    (h : ImpactClosed S H) (hw : ∀ a ∈ S.aggs, a.WF) (ha : answersA (repairStrata H (strataA S)) s = true) :
+    (h : Signed.Idle S.rules H s) (hw : ∀ a ∈ S.aggs, a.WF) (ha : answersA (repairStrata H (strataA S)) s = true) :
     ∃ k, Steps.Steps defs reg (repairModelV S) (Obj.q [popObj s, atoms H]).toV
       (popObj (closeStrataA (repairStrata H (strataA S)) s)).toV k ∧ k ≤ repairCost ps S H s :=
-  Signed.program_steps hd hps S H h hw _ s (fun _ hp => hp) ha
+  Signed.program_steps hd hps S H hw _ s h (fun _ hp => hp) ha
 
 end Core

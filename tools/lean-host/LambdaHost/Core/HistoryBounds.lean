@@ -1,6 +1,6 @@
-import LambdaHost.Core.CellBounds
+import LambdaHost.Core.RoleReads
 
-/-! The history lookup is separate from the loader for impacted cells.
+/-! The history lookup is separate from the loader of what a change reaches.
 These bounds count role probes even when a subject is repeated in
 different roles. They do not impose a limit on a probe's fanout. -/
 namespace Core.Serve
@@ -55,7 +55,7 @@ private theorem member_column (k : String) (pred : Form) (C : List Fact) :
     exact List.length_filter_le _ _
   suffices ∃ ys, y = Obj.q ys by
     obtain ⟨ys, rfl⟩ := this
-    exact ⟨ys, rfl, Nat.le_trans (CellRead.filter_project_length 2 pred xs ys h) hl⟩
+    exact ⟨ys, rfl, Nat.le_trans (RoleRead.filter_project_length 2 pred xs ys h) hl⟩
   rw [evF_comp, evF_filter_def] at h
   cases hx : xs.mapM (evF pred) with
   | none => simp [hx] at h
@@ -91,7 +91,7 @@ theorem subjects_bound {A : App} {C : List Fact} {y : Obj}
     refine ⟨_, (Option.some.inj h).symm, Nat.le_trans (dedupL_length_le _) ?_⟩
     simpa only [fs, List.length_cons, List.length_map, Nat.add_comm 1] using hz
 
-open CellRead in
+open RoleRead in
 /-- The actual probe form pairs the trigger roles with the deduplicated
 subjects of the filed additions and withdrawals. -/
 theorem historyProbes_eq {A : App} {filed : Form} {x : Obj} {C : List Fact} {ids : List Obj}
@@ -118,10 +118,10 @@ theorem allHistoryProbes_bound {A : App} {filed : Form} {x : Obj} {C : List Fact
   | some y =>
     obtain ⟨ids, rfl, h⟩ := subjects_bound hs
     rw [historyProbes_eq hf hs] at hq
-    rw [← Obj.q.inj (Option.some.inj hq), CellRead.cross_length, List.length_map]
+    rw [← Obj.q.inj (Option.some.inj hq), RoleRead.cross_length, List.length_map]
     exact Nat.mul_le_mul_left _ h
 
-open CellRead
+open RoleRead
 
 /-- Whether one of this subject's machine memberships consumes this
 trigger role. A shared identifier does not collapse its type names. -/
@@ -163,33 +163,29 @@ theorem historyMatch_correct (ik : String) (ms : List Machine) (r : Role) (x : S
     cases b <;> rfl
 
 /-- Filtering full history probes can only decrease the number of
-database lookups. The full bound also covers absent evidence. -/
-theorem historyProbes_bound {A : App} {filed : Form} {old : Option Form}
-    {x : Obj} {C : List Fact} {qs : List Obj}
+database lookups. -/
+theorem historyProbes_bound {A : App} {filed old : Form} {x : Obj} {C : List Fact} {qs : List Obj}
     (hf : evF filed x = some (popObj C))
     (hq : evF (historyProbesF A filed old) x = some (.q qs)) :
     qs.length ≤ (triggers A).length * ((1 + (triggers A).length) * C.length) := by
-  cases old with
-  | none => exact allHistoryProbes_bound hf hq
-  | some prior =>
-    simp only [historyProbesF] at hq
-    split at hq
-    · exact allHistoryProbes_bound hf hq
-    cases hs : evF (subjectsF A) (popObj C) with
-    | none =>
-      simp only [evF_comp, evF_pair, allHistoryProbesF, evF_const, hf, hs, Option.bind_some, Option.bind_none] at hq
-      cases hq
-    | some y =>
-      obtain ⟨ids, rfl, h⟩ := subjects_bound hs
-      rw [evF_comp, evF_comp, evF_comp, evF_pair, historyProbes_eq hf hs, Option.bind_some] at hq
-      generalize evF _ x = answer at hq
-      cases answer with
-      | none => simp at hq
-      | some evidence =>
-        rw [Option.bind_some, Option.bind_some, evF_prim, prim_distr, Option.bind_some] at hq
-        have le := filter_project_length 1 (historyMatchF A.ik A.ms)
-          ((cross ((triggers A).map roleObj) ids).map fun p => Obj.q [p,evidence]) qs hq
-        rw [List.length_map, cross_length, List.length_map] at le
-        exact Nat.le_trans le (Nat.mul_le_mul_left _ h)
+  simp only [historyProbesF] at hq
+  split at hq
+  · exact allHistoryProbes_bound hf hq
+  cases hs : evF (subjectsF A) (popObj C) with
+  | none =>
+    simp only [evF_comp, evF_pair, allHistoryProbesF, evF_const, hf, hs, Option.bind_some, Option.bind_none] at hq
+    cases hq
+  | some y =>
+    obtain ⟨ids, rfl, h⟩ := subjects_bound hs
+    rw [evF_comp, evF_comp, evF_comp, evF_pair, historyProbes_eq hf hs, Option.bind_some] at hq
+    generalize evF _ x = answer at hq
+    cases answer with
+    | none => simp at hq
+    | some evidence =>
+      rw [Option.bind_some, Option.bind_some, evF_prim, prim_distr, Option.bind_some] at hq
+      have le := filter_project_length 1 (historyMatchF A.ik A.ms)
+        ((cross ((triggers A).map roleObj) ids).map fun p => Obj.q [p,evidence]) qs hq
+      rw [List.length_map, cross_length, List.length_map] at le
+      exact Nat.le_trans le (Nat.mul_le_mul_left _ h)
 
 end Core.Serve

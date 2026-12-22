@@ -1,11 +1,11 @@
 import LambdaHost.Core.HistoryBounds
-import LambdaHost.Core.RepairCorrect
+import LambdaHost.Core.ReachReads
 import LambdaHost.Core.GuardAgreement
 import LambdaHost.Core.ProcessDeadline
 
 namespace Core
 open Mu Algebra
-open Serve.CellRead
+open Serve.RoleRead
 
 /-- Bound a list of charges with a separate cap on its length and
 each element. Times may vary between otherwise identical operations. -/
@@ -19,58 +19,27 @@ theorem charges_le (xs : List Nat) {n cap : Nat} (hn : xs.length ≤ n) (hx : �
     rw [List.sum_cons, List.length_cons, Nat.succ_mul, Nat.add_comm]
     exact Nat.add_le_add (ih fun y hy => hx y (by simp [hy])) (hx x (by simp))
 
-/-- The signed repair program is generated from the schema and heads
-selected by the write. With an adequate stack it completes under its
-calculated step budget, including duplicate inputs and the empty case. -/
+/-- The signed repair program closes the conclusions a change asks for,
+where nothing else can follow from what it loads. With an adequate stack
+it completes under its calculated step budget. -/
 def RepairRuns (reg : Reg) (S : CSchema) : Prop :=
   ∀ (defs : Defs) (pk : String → Obj → Nat), BaseDefs defs → KeyedSteps defs reg pk →
-  ∀ (roots : List String) (edits : List Fact) (H : List String) (s : List Fact),
-    (∀ f ∈ edits, f.1 ∈ roots) →
-    evF (.comp (.prim "dedup") (tblReadsF (repairPlan S roots).impact)) (popObj edits) = some (atoms H) →
+  ∀ (H : List String) (s : List Fact), Signed.Idle S.rules H s →
     answersA (repairStrata H (strataA S)) s = true →
-    ImpactClosed S H ∧ ∃ k depth, k ≤ repairCost (psCore pk) S H s ∧
+    ∃ k depth, k ≤ repairCost (psCore pk) S H s ∧
       ∀ budget ≥ repairCost (psCore pk) S H s, ∀ d ≥ depth,
         Steps.evB defs reg budget d (repairModelV S) (Obj.q [popObj s, atoms H]).toV 0 =
           .ok ((popObj (closeStrataA (repairStrata H (strataA S)) s)).toV, k)
 
-/-- The computation uses the same impact table as the served change. -/
 theorem repairRuns (reg : Reg) {S : CSchema} (wf : WF S) : RepairRuns reg S := by
-  intro defs pk hd hk roots edits H s covered read answers
-  have closed := impactClosed_plan S roots edits H covered read
-  obtain ⟨k,run,le⟩ := repairModelV_steps hd (primSteps_core hd hk) S H s closed
+  intro defs pk hd hk H s idle answers
+  obtain ⟨k,run,le⟩ := repairModelV_steps hd (primSteps_core hd hk) S H s idle
     (fun a ha => (wf.2 a ha).1) answers
   obtain ⟨depth,enough⟩ := run.mono
-  refine ⟨closed,k,depth,le,fun B hB d hd' => Steps.budget_complete _ _ _ _ _ _ _ _ ?_ (Nat.le_trans le hB)⟩
+  refine ⟨k,depth,le,fun B hB d hd' => Steps.budget_complete _ _ _ _ _ _ _ _ ?_ (Nat.le_trans le hB)⟩
   have h := enough d hd'
   simp only [Steps.runO, Steps.run] at h
   exact toOption_eq_some.mp h
-
-/-- A filing check looks up the declared instance role, then compares
-the complete fact, including the object type, in that subject's reply. -/
-theorem filing_checked (ik x : String) (tail : List String) (db : Obj) (rows : List Fact) :
-    let f : Fact := (ik, x :: tail)
-    let input := Obj.q [db, f.obj]
-    evF (Serve.membershipProbeF ik) input = some (.q [.q [roleObj (ik, 1), .a x]]) ∧
-    evF (Serve.missingMembershipF (.const (popObj rows))) input = some (tv (decide (f ∉ rows))) := by
-  intro f input
-  refine ⟨rfl, ?_⟩
-  have hs : evF (.sel 2) input = some f.obj := rfl
-  rw [Serve.missingMembershipF, evF_comp, evF_comp, evF_pair, hs, Option.bind_some, evF_const,
-    Option.bind_some, Option.bind_some, evF_prim, popObj, prim_member, any_beq_emb _ obj_beq_eq,
-    Option.bind_some, evF_prim, prim_not]
-  by_cases h : f ∈ rows <;> simp [h]
-
-/-- Suppressing the membership root for an additive edit preserves
-the population and the inputs to every reconstruction. -/
-theorem retained_memberships (ik : String) (old filed : List Fact)
-    (known : ∀ f ∈ sliceOf filed ik, f ∈ old) :
-    Same (old ++ filed) (old ++ filed.filter (fun f => f.1 != ik)) := by
-  intro f
-  simp only [List.mem_append, List.mem_filter, bne_iff_ne]
-  by_cases h : f.1 = ik
-  · have hm : f ∈ filed → f ∈ old := fun hf => known f (by simp [sliceOf, hf, h])
-    exact ⟨fun hi => Or.inl (hi.elim id hm), fun hi => hi.imp_right And.left⟩
-  · simp [h]
 
 /-- A signed edit that restores every membership it can remove, and
 introduces none that were absent, preserves the whole membership slice.
@@ -166,127 +135,46 @@ theorem no_filing_lookup (A : Serve.App) (db removed old : Obj) (dropped added :
   rw [evF_listF, List.mapM_cons, one, List.mapM_cons, two, List.mapM_cons, empty, List.mapM_cons, four]
   rfl
 
-/-- An isolated input has one actual, addressable role shared by
-every uniqueness constraint. Any conflicting tuple must be visible
-through that role, including for updates changing the determinant. -/
-structure IsolatedInput (A : Serve.App) (k : String) (i : Nat) : Prop where
-  mapped : k ∈ A.names ∧ ∃ n, (k,n) ∈ A.P ∧ (A.fts.lookup k).any (·.length == n) ∧ 0 < i ∧ i ≤ n
-  ordinary : k ∉ Serve.eventKeys A.ms ∧ k ∉ [A.ik, A.cur, A.passed, Serve.Guard.attaches, Serve.Guard.references]
-  unused : k ∉ Serve.nonKeyReads A
-  conflict : ∀ span, (k,span) ∈ A.S.ucs → ∀ x y : List String, key span x = key span y →
-    x[i-1]?.getD "" = y[i-1]?.getD ""
-
-theorem isolated_input (A : Serve.App) (k : String) (i : Nat)
-    (chosen : (k,i) ∈ Serve.isolatedInputs A) : IsolatedInput A k i := by
-  obtain ⟨⟨ft,n⟩, place, selected⟩ := List.mem_filterMap.mp chosen
-  dsimp only at selected
-  split at selected
-  · rename_i guard
-    obtain ⟨j, found, equal⟩ := Option.map_eq_some_iff.mp selected
-    cases equal
-    have bound := List.mem_range.mp (List.mem_of_find?_eq_some found)
-    simp only [Bool.and_eq_true, Bool.not_eq_true'] at guard
-    have separate : k ∉ Serve.nonKeyReads A ++ Serve.eventKeys A.ms ++
-        [A.ik, A.cur, A.passed, Serve.Guard.attaches, Serve.Guard.references] := by simpa using guard.2
-    simp only [List.mem_append, not_or] at separate
-    refine ⟨⟨?_, n, place, guard.1.2, Nat.succ_pos j, bound⟩, ?_, ?_, ?_⟩
-    · simpa using guard.1.1
-    · exact ⟨separate.1.2, separate.2⟩
-    · exact separate.1.1
-    · intro span h x y eq
-      have spans := List.find?_some found
-      have contains := List.all_eq_true.mp spans (_, span) h
-      have pos : j ∈ span := by simpa using contains
-      exact List.map_inj_left.mp eq _ pos
-  · cases selected
-
-/-- Every possible uniqueness conflict for a subject-local event is
-visible at the trigger role. This also covers keys spanning many roles
-and several distinct keys on the same event. -/
-theorem event_conflict (A : Serve.App) (k : String) (i : Nat) (span : List Nat)
-    (x y : List String) (localEvent : (k, i) ∈ Serve.isolatedEvents A)
-    (uc : (k, span) ∈ A.S.ucs) (same : key span x = key span y) :
-    x[i-1]?.getD "" = y[i-1]?.getD "" := by
-  have all := (Bool.and_eq_true _ _).mp (List.mem_filter.mp localEvent).2
-  have contains := List.all_eq_true.mp all.2 (k, span) uc
-  have position : i - 1 ∈ span := by simpa using contains
-  exact List.map_inj_left.mp same _ position
-
-/-- Every possible uniqueness conflict on a participation witness has
-the same value at the very role used by the generated subject probe. -/
-theorem participationConflict (A : Serve.App) (k : String) (i : Nat) (span : List Nat)
-    (x y : List String) (localRole : (k, i) ∈ Serve.participationRoles A)
-    (uc : (k, span) ∈ A.S.ucs) (same : key span x = key span y) :
-    x[i-1]?.getD "" = y[i-1]?.getD "" := by
-  have all := (Bool.and_eq_true _ _).mp (List.mem_filter.mp localRole).2
-  have contains := List.all_eq_true.mp all.2 (k, span) uc
-  have position : i - 1 ∈ span := by simpa using contains
-  exact List.map_inj_left.mp same _ position
-
-/-- When no requested producer needs a fixed lookup and the other
-relations supply no reverse witnesses, only changed endpoints can be
-queried, independently of other subjects in the store. -/
-theorem endpoint_reads (s : CellScope) (p : Repair) (db : Obj) (ns : List String)
-    (C D P : List Fact) (other last : List Obj)
-    (r : Read s p db ns C D P [] other last) (hw : wide s p C D = false)
-    (hn : s.needed ns = []) (hs : Serve.CellRead.players s.supports P = []) :
-    fixed s ns = [] ∧ last = cross ((selected s ns).map roleObj) (dedupL (Serve.CellRead.players s.endpoints C)) := by
-  rw [r.bound_requests hw]
-  have hl : Serve.CellRead.players s.bound [] = [] := by simp [Serve.CellRead.players, sliceOf]
-  simp [fixed, hn, requests, ids, hl, hs]
-
-/-- At most one membership check per filed fact, plus the cell and
-history reads over the same changes. -/
-def changeQueryBound (A : Serve.App) (names changes tableRows roleRows : Nat) :=
+/-- The reads of a change: the filings held of what it files, each read of
+the plan for each value of a tag it reaches, and the history of each of its
+subjects. None depends on how much else the store holds. -/
+def changeQueryBound (A : Serve.App) (changes values : Nat) :=
   let n := (Serve.triggers A).length
-  changes + staticBound (Serve.cellScope A) names changes tableRows roleRows + n * ((1 + n) * changes)
+  1 + values * A.reach.reads.length + n * ((1 + n) * changes)
 
-/-- Lookup and signed closure costs. The first factor depends only
-on input capacities. The second is calculated on the repair input.
-Use a maximum over admitted inputs for a static budget. Other work
-(including preparation, validation, SQL commit and effects) must be
-charged separately. -/
-def loadRepairNs (A : Serve.App) (names changes tableRows roleRows readNs steps stepNs : Nat) :=
-  changeQueryBound A names changes tableRows roleRows * readNs + steps * stepNs
+/-- Lookup and signed closure costs. The first factor depends only on
+the change and the values it reaches. The second is calculated on the
+repair input. Use a maximum over admitted inputs for a static budget.
+Other work (including preparation, validation, SQL commit and effects)
+must be charged separately. -/
+def loadRepairNs (A : Serve.App) (changes values readNs steps stepNs : Nat) :=
+  changeQueryBound A changes values * readNs + steps * stepNs
 
 def LoadRepairBound (reg : Reg) (S : CSchema) : Prop :=
   ∀ (defs : Defs) (pk : String → Obj → Nat), BaseDefs defs → KeyedSteps defs reg pk →
-  ∀ (roots : List String) (edits : List Fact) (H : List String) (initial : List Fact),
-    (∀ f ∈ edits, f.1 ∈ roots) →
-    evF (.comp (.prim "dedup") (tblReadsF (repairPlan S roots).impact)) (popObj edits) = some (atoms H) →
-    answersA (repairStrata H (strataA S)) initial = true →
-  ∀ (A : Serve.App) db ns C D P L other last,
-    let scope := Serve.cellScope A
-    Read scope (repairPlan S roots) db ns C D P L other last →
-  ∀ filed old x history, evF filed x = some (popObj C) →
+  ∀ (H : List String) (s : List Fact), Signed.Idle S.rules H s → answersA (repairStrata H (strataA S)) s = true →
+  ∀ (A : Serve.App) load arity db O E vs asks, Reach.Reached defs reg A.reach load arity db O E vs asks →
+  ∀ filed old x (C : List Fact) history, evF filed x = some (popObj C) →
     evF (Serve.historyProbesF A filed old) x = some (.q history) →
-  ∀ (names changes tableRows roleRows readNs stepNs : Nat), ns.length ≤ names → C.length ≤ changes →
-    (wide scope (repairPlan S roots) C D = false → ∃ bs : List (List Obj),
-      bs.length = other.length ∧ (∀ xs ∈ bs, xs.length ≤ tableRows) ∧ bs.flatten = P.map Fact.obj) →
-    (wide scope (repairPlan S roots) C D = false → ∃ bs : List (List Obj),
-      bs.length = (fixed scope ns).length ∧ (∀ xs ∈ bs, xs.length ≤ roleRows) ∧
-        evF collectF (.q (bs.map Obj.q)) = some (popObj L)) →
+  ∀ (changes readNs stepNs : Nat), C.length ≤ changes →
   ∀ (lookup compute : List Nat) (v : V),
-    lookup.length ≤ (sliceOf C A.ik).length + count scope (repairPlan S roots) ns C D other last + history.length →
-    (∀ t ∈ lookup, t ≤ readNs) → (∀ t ∈ compute, t ≤ stepNs) →
-    Steps.Steps defs reg (repairModelV S) (Obj.q [popObj initial, atoms H]).toV v compute.length →
-    lookup.sum + compute.sum ≤
-      loadRepairNs A names changes tableRows roleRows readNs (repairCost (psCore pk) S H initial) stepNs
+    lookup.length ≤ 1 + asks + history.length → (∀ t ∈ lookup, t ≤ readNs) → (∀ t ∈ compute, t ≤ stepNs) →
+    Steps.Steps defs reg (repairModelV S) (Obj.q [popObj s, atoms H]).toV v compute.length →
+    ∃ values ≤ A.reach.tags.length * vs.length,
+      lookup.sum + compute.sum ≤ loadRepairNs A changes values readNs (repairCost (psCore pk) S H s) stepNs
 
 theorem loadRepairBound (reg : Reg) {S : CSchema} (wf : WF S) : LoadRepairBound reg S := by
-  intro defs pk hd hk roots edits H s covered read answers A db ns C D P L other last scope queries
-    filed old x history hf hh
-    names changes tableRows roleRows readNs stepNs hn hc hp hl lookup compute v hq ht hw exec
-  have prior := Serve.historyProbes_bound hf hh
-  have probes : lookup.length ≤ changeQueryBound A names changes tableRows roleRows :=
-    Nat.le_trans hq (Nat.add_le_add (Nat.add_le_add
-      (Nat.le_trans (List.length_filter_le _ _) hc) (queries.batch_bound hn hc hp hl))
-      (Nat.le_trans prior (Nat.mul_le_mul_left _ (Nat.mul_le_mul_left _ hc))))
-  obtain ⟨k,hk',cost⟩ := repairModelV_steps hd (primSteps_core hd hk) S H s
-    (impactClosed_plan S roots edits H covered read) (fun a ha => (wf.2 a ha).1) answers
+  intro defs pk hd hk H s idle answers A load arity db O E vs asks reached filed old x C history hf hh
+    changes readNs stepNs hc lookup compute v hq ht hw exec
+  obtain ⟨done, _, _, _, _, _, size, cost⟩ := reached.reached
+  refine ⟨done.length, size, ?_⟩
+  have probes : lookup.length ≤ changeQueryBound A changes done.length :=
+    Nat.le_trans hq (Nat.add_le_add (Nat.add_le_add_left cost 1)
+      (Nat.le_trans (Serve.historyProbes_bound hf hh) (Nat.mul_le_mul_left _ (Nat.mul_le_mul_left _ hc))))
+  obtain ⟨k,hk',le⟩ := repairModelV_steps hd (primSteps_core hd hk) S H s idle (fun a ha => (wf.2 a ha).1) answers
   have hlen := (exec.unique hk').2
   exact Nat.add_le_add (charges_le lookup probes ht)
-    (charges_le compute (show compute.length ≤ _ from hlen.symm ▸ cost) hw)
+    (charges_le compute (show compute.length ≤ _ from hlen.symm ▸ le) hw)
 
 open Deadline.Uefi
 
@@ -322,27 +210,14 @@ theorem dispatchBounds (reg : Reg) : DispatchBounds reg where
   connection := UefiWire.connection_bound
   header := fun _ _ _ _ _ _ _ _ _ _ _ _ _ _ h hc exe => header_bound h hc exe _ _ _ _
 
-/-- Reusing other players' rows is valid for fixed machine definitions.
-The round bound uses the population entering each stratum after its
-aggregate step, including all retained support rows. -/
+/-- What a write loads and what it costs. The round bound uses the
+population entering each stratum after its aggregate step. -/
 structure WriteBounds (reg : Reg) : Prop where
   histories : ∀ ik ms r x P,
     evF (Serve.historyMatchF ik ms) (.q [.q [roleObj r, .a x], popObj P]) =
       some (tv (Serve.historyMatch ik ms r x P))
-  isolated : ∀ A k i, (k,i) ∈ Serve.isolatedInputs A → IsolatedInput A k i
-  participant : ∀ A k i span x y, (k,i) ∈ Serve.participationRoles A → (k,span) ∈ A.S.ucs →
-    key span x = key span y → x[i-1]?.getD "" = y[i-1]?.getD ""
   guards : Serve.Guard.Agreement
-  support : ∀ S roots k, k ∈ roots → RepairSupport S roots k
-  loader : ∀ s p, Serve.loadCellsF s p = Serve.CellRead.loader s p
-  packedRead : Serve.CellRead.Packed
-  filing : ∀ ik x tail db rows,
-    let f : Fact := (ik, x :: tail)
-    let input := Obj.q [db, f.obj]
-    evF (Serve.membershipProbeF ik) input = some (.q [.q [roleObj (ik, 1), .a x]]) ∧
-    evF (Serve.missingMembershipF (.const (popObj rows))) input = some (tv (decide (f ∉ rows)))
-  retained : ∀ ik old filed, (∀ f ∈ sliceOf filed ik, f ∈ old) →
-    Same (old ++ filed) (old ++ filed.filter (fun f => f.1 != ik))
+  reach : Reach.Correct reg
   restored : ∀ ik old lost added, (∀ f ∈ sliceOf added ik, f ∈ old) →
     (∀ f ∈ sliceOf lost ik, f ∈ added) →
     Same (sliceOf ((old.filter fun f => !lost.contains f) ++ added) ik) (sliceOf old ik)
@@ -361,18 +236,7 @@ structure WriteBounds (reg : Reg) : Prop where
     evF (Serve.inferredF A) removed = some (.q dropped) →
     (∀ f ∈ dropped, f ∈ added) → added.length < 2^62 →
     evF (Serve.lostFilingsF A) (.q [db, removed, .q added, old]) = some (.q [])
-  reverse : ∀ s ns, evF (Serve.fixedProbesF s s.literals) (popObj (typeFacts ns)) = some (.q (fixed s ns))
-  owners : ∀ (s : CellScope) ns l, l ∈ s.needed ns ↔ l ∈ s.literals ∧ ∃ k ∈ ns, k ∈ s.owners l
-  conflict : ∀ A k i span x y, (k, i) ∈ Serve.isolatedEvents A →
-    (k, span) ∈ A.S.ucs → key span x = key span y → x[i-1]?.getD "" = y[i-1]?.getD ""
-  endpoints : ∀ s p db ns C D P other last, Read s p db ns C D P [] other last →
-    wide s p C D = false → s.needed ns = [] → Serve.CellRead.players s.supports P = [] →
-    fixed s ns = [] ∧ last = cross ((selected s ns).map roleObj) (dedupL (Serve.CellRead.players s.endpoints C))
-  roles : ∀ ix, Serve.readRolesF ix = roleReader ix
   reclose : ∀ Q S, readC? Q = some S → RepairRuns reg S ∧ LoadRepairBound reg S
-  stratum : ∀ R H, Signed.Closed R H → Join.DeniedFixed R → ∀ P Q,
-    Same (stableRows H P) (stableRows H Q) →
-    Same (closeSpec (repairRules H R) (Q ++ stableRows H (closeSpec R P))) (closeSpec R Q)
   rounds : ∀ R H (s : List Fact) rows arity, s.length ≤ rows → (∀ f ∈ s, f.2.length ≤ arity) →
     roundsUB (repairRules H R) s ≤ repairRoundCap R H rows arity
   subject : ∀ ik cur passed x ms P Q,
@@ -380,37 +244,19 @@ structure WriteBounds (reg : Reg) : Prop where
     (∀ m ∈ ms, ∀ st ∈ m.steps, x ∈ Serve.walkPlayers P st ↔ x ∈ Serve.walkPlayers Q st) →
     ∀ f : Fact, f.2.head? = some x →
       (f ∈ Serve.walk ik cur ms P passed ↔ f ∈ Serve.walk ik cur ms Q passed)
-  players : ∀ s ns C P L o, o ∈ requests s ns C P L ↔
-    ∃ r ∈ s.bound, ns.contains r.1 = true ∧
-      ∃ x, (x ∈ Serve.CellRead.players s.endpoints C ∨ x ∈ Serve.CellRead.players s.supports P ∨
-        x ∈ Serve.CellRead.players s.bound L) ∧
-        Obj.q [roleObj r, x] = o
   dispatch : DispatchBounds reg
 
 theorem writeBounds (reg : Reg) : WriteBounds reg where
   histories := Serve.historyMatch_correct
-  isolated := isolated_input
-  participant := participationConflict
   guards := Serve.Guard.agreement
-  support := repairSupport
-  loader := emitted
-  packedRead := Serve.CellRead.packed
-  filing := filing_checked
-  retained := retained_memberships
+  reach := Reach.correct reg
   restored := restored_memberships
   surviving := surviving_filings
   residual := residual_filings
   noLookup := no_filing_lookup
-  reverse := fixedProbes_correct
-  owners := mem_needed
-  conflict := event_conflict
-  endpoints := endpoint_reads
-  roles := readRoles_emitted
   reclose := fun _ _ h => ⟨repairRuns reg (readC?_sound h).2.2, loadRepairBound reg (readC?_sound h).2.2⟩
-  stratum := repairStratum_same
   rounds := fun _ _ _ _ _ => repairRounds_le _ _ _
   subject := fun _ _ _ _ _ _ _ => Serve.walk_subject
-  players := mem_requests
   dispatch := dispatchBounds reg
 
 end Core

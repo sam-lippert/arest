@@ -117,7 +117,8 @@ def replayApp (m : Bootstrap.Model) (s : CSchema) (ms : List Machine) : App :=
 
 /-- The index projection also accepts older snapshots. Index selection
 uses roles and filings and does not require bare reference eligibility. -/
-abbrev indexApp := replayApp
+def indexApp (m : Bootstrap.Model) (s : CSchema) (ms : List Machine) : App :=
+  (replayApp m s ms).withReach
 
 /-- Reverse lookups used by filing support, entity withdrawal and
 delete blockers. Only entered roles that file an identifier or name

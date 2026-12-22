@@ -4,29 +4,18 @@ namespace Core
 open Mu Algebra
 
 /-! Signed changes. A deletion, a denial or a changed aggregate can withdraw
-support. Recompute every affected head from all of its producers, keeping
-unaffected relations as inputs. The stored graph is already closed. -/
+support. Recompute the affected heads from all of their producers, keeping
+the others as inputs. The stored graph is already closed. -/
 
-/-- One entry per possible root. An affected head may also have a producer
-none of whose legs changed. Its support must be read too. -/
-structure Repair where
-  impact : List (String × List String)
-  reads : List (String × List String)
-  nonmonotone : List String
+/-- Each fact type with the heads a change to it can reach. -/
+abbrev Impact := List (String × List String)
 
-def repairPlan (S : CSchema) (roots : List String) : Repair := Id.run do
+def impactOf (S : CSchema) (roots : List String) : Impact :=
   let graph := impactSchema S
-  let rules := S.lv
-  let checks := S.readLists
-  let sensitive := (rules.flatMap fun r => (r.legs.filter (·.neg)).map (·.ft)).eraseDups
   -- the graph's rules by position and their index formed once for every root (chOf forms them per call)
   let rs := graph.rules.toArray
   let ix := saidIndex rs
-  let impact := roots.eraseDups.map fun k => (k, chOfWith graph rs ix k)
-  let reads := impact.map fun (k, hs) =>
-    let support := impactReads S hs
-    (k, (hs ++ support ++ (checks.filter (touch hs)).flatten).eraseDups)
-  return ⟨impact, reads, impact.filterMap fun (k, hs) => if touch hs sensitive then some k else none⟩
+  roots.eraseDups.map fun k => (k, chOfWith graph rs ix k)
 
 /-- Over ⟨population, affected types⟩, select the producers for the first
 round of the stratum. Later rounds already ask only rules reading a new

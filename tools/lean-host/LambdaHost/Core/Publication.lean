@@ -6,7 +6,6 @@ import LambdaHost.Core.NavIndexes
 import LambdaHost.Core.Frames
 import LambdaHost.Core.PaneProgram
 import LambdaHost.Core.WatchPlan
-import LambdaHost.Core.MembershipImpact
 
 /-! The package boundary is information that a schema alone cannot recover.
 The publisher states which inputs belong to submit. These statements are
@@ -139,15 +138,14 @@ abbrev Definitions := List (String × (Unit → V))
 /-- The same RMAP projection and presence condition as Sql.roleReads.
 The values are one bound JSON array. No identifier becomes SQL text.
 IN admits exactly the union of the scalar replies. -/
-def roleSetReads (mapping : Bootstrap.Mapping) (fts : NavPolicy.Types) : Obj :=
-  let rows := fts.flatMap fun (k, ns) =>
+def roleSetRows (mapping : Bootstrap.Mapping) (fts : NavPolicy.Types) : List Obj :=
+  fts.flatMap fun (k, ns) =>
     match Sql.projectionIn mapping.top mapping.own mapping.group k ns with
     | none => []
     | some p => p.columns.mapIdx fun i col =>
       let andWhere := if p.group.isSome then " AND " else " WHERE "
       let sql := p.selectCols p.columns ++ andWhere ++ col ++ " IN (SELECT value FROM json_each(?1))"
       Obj.q [.q [.a k, .n (i + 1)], .a sql]
-  (keyedP (.q [.n 1, .q rows])).getD (.q [])
 
 /-- ⟨db, distinct roles, distinct identifiers⟩. Keep the indexed scalar
 path for a single player. For many, quote each value just once via the
@@ -165,6 +163,32 @@ def readRoleSetsF (ix : Obj) : Form :=
   .cond (nil (.sel 2)) empty (.cond (nil (.sel 3)) empty
     (.cond (nil (.comp (.prim "tl") (.sel 3))) singleton batch))
 
+/-- The keys of rows that each hold a statement, as the texts an index finds them by. -/
+def stated (rows : List Obj) : Std.HashSet String :=
+  .ofList (rows.filterMap fun
+    | .q (k :: .a _ :: _) => some (DS.vt k)
+    | _ => none)
+
+/-- The reads of a plan with no statement to ask the store by: one for a role takes a statement for one value and one
+for several, and one of a whole fact type its own. -/
+def unstated (p : Reach.Plan) (one many whole : List Obj) : List Reach.Node :=
+  let (ones, manys, wholes) := (stated one, stated many, stated whole)
+  (p.reads.map (·.1)).filter fun n => match n.pos with
+    | some j =>
+      let role := DS.vt (.q [.a n.ft, .n (j + 1)])
+      !(ones.contains role && manys.contains role)
+    | none => !wholes.contains (DS.vt (.a n.ft))
+
+/-- Whether an index can be made of rows that each hold a statement. -/
+def phrased (rows : List Obj) : Bool :=
+  decide (rows.length < 2 ^ 62) && rows.all fun
+    | .q (_ :: .a _ :: _) => true
+    | _ => false
+
+/-- Whether each read of the plan has its statements in indexes made of these rows. -/
+def readable (p : Reach.Plan) (one many whole : List Obj) : Bool :=
+  phrased one && phrased many && phrased whole && (unstated p one many whole).isEmpty
+
 /-- Both publishers emit the very same parameterized operations. Initialization,
 external calls and raw maintenance verbs belong to the original host alone. -/
 def operations (mapping : Bootstrap.Mapping) (fts : NavPolicy.Types) (A : App)
@@ -178,8 +202,9 @@ def operations (mapping : Bootstrap.Mapping) (fts : NavPolicy.Types) (A : App)
         ("app:reads", fun _ => (Core.tblReadsF rdT).toV),
         ("app:judge", fun _ => Core.placedJV P sch),
         ("app:model", fun _ => Core.defaultModelV sch A.dflts),
-        ("app:repair_model", fun _ => Core.repairModelV (Core.marked sch A.dflts)),
-        ("app:roleSets", fun _ => (readRoleSetsF (roleSetReads mapping fts)).toV),
+        ("app:repair_model", fun _ => Core.repairModelV (A.reach.limit (Core.marked sch A.dflts))),
+        ("app:reach", fun _ => A.reach.reachV loadFactsF A.arity),
+        ("app:roleSets", fun _ => (readRoleSetsF (Sql.keyed (roleSetRows mapping fts))).toV),
         ("app:roles", fun _ => (Core.Serve.readRolesF
           (Core.Sql.roleReads mapping.top mapping.own mapping.group fts)).toV),
         ("app:read_sql", fun _ => (Core.Sql.readSqlF ix).toV),
@@ -187,13 +212,13 @@ def operations (mapping : Bootstrap.Mapping) (fts : NavPolicy.Types) (A : App)
         ("app:drop_steps", fun _ => (Core.Sql.dropStepsF ix).toV),
         ("app:read", fun _ => (Core.Sql.readF ix).toV),
         ("app:load", fun _ => (Core.Sql.loadF ix).toV),
-        ("app:create_db", fun _ => (Core.Sql.createF ix).toV),
         ("app:query", fun _ => (Core.Ask.queryF ix).toV),
         ("app:tools", fun _ => (Core.Serve.toolsF (served.map (·.1))).toV)] ++
-  if A.dflts.isEmpty then [] else [("app:asked", fun _ => Core.askedV sch A.dflts)]
+  if A.dflts.isEmpty then [] else [("app:asked", fun _ => Core.askedV sch A.dflts),
+    ("app:asked_reached", fun _ => Core.askedV (A.reach.limit sch) A.dflts)]
 
 def controls (mapping : Bootstrap.Mapping) (fts : NavPolicy.Types) (A : App)
-    (appUsers armed : Bool) (aliases : List (String × String)) (edits : Form) (repair : Repair) :
+    (appUsers armed : Bool) (aliases : List (String × String)) (edits : Form) (impact : Impact) :
     List (String × Form) :=
       [("app:access", Core.Serve.Commands.access mapping fts (some A) A.names A.ik appUsers aliases)] ++
       [("app:watchPlan", Core.WatchPlan.plan mapping fts A), ("app:watchWrites", Core.WatchPlan.writes mapping fts),
@@ -201,8 +226,7 @@ def controls (mapping : Bootstrap.Mapping) (fts : NavPolicy.Types) (A : App)
        ("app:offers", Core.Serve.Commands.offers mapping fts),
        ("app:edit", if armed then Core.Calls.afterF (Core.Serve.Crud.edit A) (.prim "app:effects")
           else Core.Serve.Crud.edit A)] ++
-      [("app:needs_change", Core.Serve.needsChangeF A repair),
-       ("app:suppose", Core.MembershipImpact.change A repair),
+      [("app:suppose", Core.Serve.changeF A impact),
        ("app:change", Core.Serve.commitF A)]
 
 def editPlan (mapping : Bootstrap.Mapping) (fts : NavPolicy.Types) (A : App) (p : List Fact) :=
@@ -219,11 +243,14 @@ def writer (rows : List Fact) (m : Bootstrap.Model) (s : CSchema) :
   let sealed := (ofType p storedThrough).filterMap List.head?
   let A := { replayApp { m with controls := m.controls ++ p } s ms with
     sealed, says := { rd := speech m } }
+  let A := A.withReach
   unless (targets p factInput).all (Crud.eligible A) do throw "publication includes a protected input"
   let mapping := m.mapping
   let fts := m.fts
-  let ix := (keyedP (.q [.n 1, .q mapping.plans])).getD (.q [])
-  let repair := repairPlan A.repairSchema (A.ik :: A.cur :: A.passed :: A.P.map Prod.fst)
+  let ix := Sql.keyed mapping.plans
+  unless A.reachOk && readable A.reach (Sql.roleRows mapping.top mapping.own mapping.group fts)
+      (roleSetRows mapping fts) mapping.plans do throw "what a change reaches is not certain"
+  let impact := impactOf A.repairSchema (A.ik :: A.cur :: A.passed :: A.P.map Prod.fst)
   let edits := editPlan mapping fts A p
   let users := !p.contains (anonymous, ["submit"])
   let rules ← notes (explainable m A) p
@@ -231,7 +258,7 @@ def writer (rows : List Fact) (m : Bootstrap.Model) (s : CSchema) :
     ("navigate", navigateWith (SurfacePlan.resolve ((rows.filter fun f => SurfacePlan.relations.contains f.1).mergeSort Bootstrap.leRow))),
     ("panes", PaneProgram.verb), ("actions", Commands.actions mapping fts A),
     ("submit", Commands.submitWith A.ik "app:submitAssert")]
-  let internal := controls mapping fts A users false m.aliases edits repair ++
+  let internal := controls mapping fts A users false m.aliases edits impact ++
     [("app:submitAssert", assertF A), ("app:say", sayF m)] ++ routeDefs
   let defs : List (String × Form) := (served.map fun (k,v) => ("verb:" ++ k,v)) ++ internal
   let forms : Definitions := defs.map fun (k,v) => (k, fun _ => v.toV)

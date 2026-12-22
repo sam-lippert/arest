@@ -84,9 +84,11 @@ contribute nothing to the app here:
     nouns as the rule bound to its variables it says, each noun one variable (`A q B if A p B`). A reading of a rule
     said in an alternate has its terms placed in the declared reading's order. A variable of a bound rule's consequent
     or comparisons that no said antecedent binds is read from its noun's population, the objects that play a role its
-    noun or one of its subtypes plays in a fact type declared asserted: the rule compiles to a join for each choice of
-    such a role for each such variable, a said leg over that role binding it (bindPop), and the joins derive together
-    what the rule says with each such variable ranging over that population (mem_bindPop_derive). Of those rules, the
+    noun or one of its subtypes plays in a fact type declared asserted: a said leg over instance-of at that noun binds
+    it where the readings declare instance-of, which holds those objects under the noun, and elsewhere, or for a value
+    type, the rule compiles to a join for each such role, a said leg over it binding the variable (popOf, bindPop). The
+    joins derive together what the rule says with each such variable ranging over that population (mem_bindPop_derive,
+    popOf_roles). Of those rules, the
     ones kept are those with no leg over an object type's population and whose denied antecedents each read a fact type
     no sentence declares derived, or one the kept rules derive in full: one with no rule sentence that compiles to no
     rule, whose every rule reads only such fact types (shortOf), where the kept rules are stratified (keepStrat); where
@@ -123,11 +125,10 @@ types declared asserted give it or one of its subtypes (mem_playedAll), includin
 fact types, its consequent's declared derived, and its nouns chain (chainRule_of, chain_iff); a bound rule compiles to
 the join its atoms say (Join.jruleOf_spec, Join.atomLeg_spec, Join.argsOf_var), kept where its consequent's fact type is
 declared derived, in full or in part (derived_iff), and the join has no leg over an object type's population
-(roundJoin_iff), each variable of its consequent and its comparisons that no said leg binds read by a said leg over a
-role its noun or one of its subtypes plays in a fact type declared asserted, a join for each choice of such roles
-(bindPop, mem_playedAr), so that its said legs bind every variable its consequent and its comparisons read
-(bindPop_bound, playedAr_lt), and the joins derive together its consequent under each assignment that makes its said
-legs facts, puts each such variable in its noun's population, some fact of such a role holding it there, passes its
+(roundJoin_iff), each variable of its consequent and its comparisons that no said leg binds read by a said leg over its
+noun's population (bindPop, popOf), so that its said legs bind every variable its consequent and its comparisons read
+(bindPop_bound, popOf_binds), and the joins derive together its consequent under each assignment that makes its said
+legs facts, puts each such variable in its noun's population, some fact matching such a leg with it there, passes its
 comparisons and makes no denied leg a fact (mem_bindPop_derive, mem_freeVars), and, a rule over bare nouns read as the
 bound rule it says (boundOf), to its test where its consequent's fact type is declared asserted only (assertedOnly_iff,
 assertedOnlyIn_iff), neither its consequent nor any leg reads an object type's population (factLegs_iff) and the test is
@@ -1834,22 +1835,28 @@ def supOf : List Nat → Nat
 def freshOf (r : Join.JRule) : Nat :=
   supOf (Join.vars r.out ++ r.legs.flatMap (fun l => Join.vars l.args) ++ r.cmps.flatMap fun c => Join.vars [c.a, c.b])
 
-/-- A said leg over the role j of the fact type k of n roles, kjn: the variable i at that role, and at each other role p
-the variable fr + p. -/
-def popLeg (fr i : Nat) (kjn : String × Nat × Nat) : Join.Leg :=
-  { ft := kjn.1, args := (List.range kjn.2.2).map fun p => if p = kjn.2.1 then .var i else .var (fr + p),
-    neg := false }
+/-- A pattern's argument for the variable i: its variable 0 is i, each other variable p + 1 is fr + p, and a value is
+itself. -/
+def popArg (fr i : Nat) : Join.Arg → Join.Arg
+  | .var 0 => .var i
+  | .var (p + 1) => .var (fr + p)
+  | .val v => .val v
 
-/-- Each choice of a leg binding each of the variables is in turn: for a variable i, a leg over each role its noun nf i
+/-- A said leg binding the variable i by a pattern l, a leg whose variable 0 is the one it binds: i there, and each
+other variable of l numbered from fr on. -/
+def popLeg (fr i : Nat) (l : Join.Leg) : Join.Leg := { ft := l.ft, args := l.args.map (popArg fr i), neg := false }
+
+/-- Each choice of a leg binding each of the variables is in turn: for a variable i, a leg by each pattern its noun nf i
 is read from (pr), its other variables numbered from fr on, the next variable's from after them. -/
-def popChoices (nf : Nat → Words) (pr : Words → List (String × Nat × Nat)) : List Nat → Nat → List (List Join.Leg)
+def popChoices (nf : Nat → Words) (pr : Words → List Join.Leg) : List Nat → Nat → List (List Join.Leg)
   | [], _ => [[]]
-  | i :: is, fr => (pr (nf i)).flatMap fun kjn => (popChoices nf pr is (fr + kjn.2.2)).map (popLeg fr i kjn :: ·)
+  | i :: is, fr => (pr (nf i)).flatMap fun l =>
+      (popChoices nf pr is (fr + supOf (Join.vars l.args))).map (popLeg fr i l :: ·)
 
 /-- A join with each variable of its consequent and its comparisons that no said leg binds read from its noun's
-population: a join for each choice of a leg over a role the noun is read from for each such variable (popChoices),
-those legs said after the join's said legs and before its denied ones, their other variables read by no other leg. -/
-def bindPop (nf : Nat → Words) (pr : Words → List (String × Nat × Nat)) (r : Join.JRule) : List Join.JRule :=
+population: a join for each choice of a pattern the noun is read from for each such variable (popChoices), those legs
+said after the join's said legs and before its denied ones, their other variables read by no other leg. -/
+def bindPop (nf : Nat → Words) (pr : Words → List Join.Leg) (r : Join.JRule) : List Join.JRule :=
   (popChoices nf pr (freeVars r) (freshOf r)).map fun ls =>
     { r with legs := r.legs.filter (!·.neg) ++ ls ++ r.legs.filter (·.neg) }
 
@@ -1858,7 +1865,7 @@ each of its terms is through the subtype links its atoms say. -/
 def varNounIn (sp : List (Words × Words)) (atoms : List Verbalization.Atom) (i : Nat) : Words :=
   ((Join.keysOf (Join.linksIn sp atoms) atoms).getD i ([], none)).1
 
-theorem popChoices_said {nf : Nat → Words} {pr : Words → List (String × Nat × Nat)} :
+theorem popChoices_said {nf : Nat → Words} {pr : Words → List Join.Leg} :
     ∀ {is : List Nat} {fr : Nat} {ls : List Join.Leg}, ls ∈ popChoices nf pr is fr → ∀ l ∈ ls, l.neg = false
   | [], fr, ls, h => by
     simp only [popChoices, List.mem_singleton] at h
@@ -1873,15 +1880,19 @@ theorem popChoices_said {nf : Nat → Words} {pr : Words → List (String × Nat
     · rfl
     · exact popChoices_said hls' l hl
 
-theorem popLeg_var {fr i : Nat} {kjn : String × Nat × Nat} (h : kjn.2.1 < kjn.2.2) :
-    i ∈ Join.vars (popLeg fr i kjn).args := by
-  simp only [popLeg, Join.vars, List.mem_filterMap, List.mem_map, List.mem_range]
-  exact ⟨.var i, ⟨kjn.2.1, h, by simp⟩, rfl⟩
+theorem popLeg_var {fr i : Nat} {l : Join.Leg} (h : 0 ∈ Join.vars l.args) : i ∈ Join.vars (popLeg fr i l).args := by
+  simp only [Join.vars, List.mem_filterMap] at h
+  obtain ⟨a, ha, he⟩ := h
+  simp only [popLeg, Join.vars, List.mem_filterMap, List.mem_map]
+  refine ⟨.var i, ⟨a, ha, ?_⟩, rfl⟩
+  cases a with
+  | var p => cases he; rfl
+  | val v => cases he
 
-/-- Each variable a choice of legs binds is an argument of one of them, where each role read is one of its fact
-type's. -/
-theorem popChoices_binds {nf : Nat → Words} {pr : Words → List (String × Nat × Nat)}
-    (hpr : ∀ a kjn, kjn ∈ pr a → kjn.2.1 < kjn.2.2) :
+/-- Each variable a choice of legs binds is an argument of one of them, where each pattern read holds the variable it
+binds. -/
+theorem popChoices_binds {nf : Nat → Words} {pr : Words → List Join.Leg}
+    (hpr : ∀ a p, p ∈ pr a → 0 ∈ Join.vars p.args) :
     ∀ {is : List Nat} {fr : Nat} {ls : List Join.Leg}, ls ∈ popChoices nf pr is fr →
       ∀ i ∈ is, ∃ l ∈ ls, i ∈ Join.vars l.args
   | [], _, _, _, i, hi => by simp at hi
@@ -1895,7 +1906,7 @@ theorem popChoices_binds {nf : Nat → Words} {pr : Words → List (String × Na
       exact ⟨l, List.mem_cons_of_mem _ hl, hv⟩
 
 /-- The legs of a join bindPop gives: the join's said legs, the legs that bind, the join's denied legs. -/
-theorem bindPop_legs {nf : Nat → Words} {pr : Words → List (String × Nat × Nat)} {r r' : Join.JRule}
+theorem bindPop_legs {nf : Nat → Words} {pr : Words → List Join.Leg} {r r' : Join.JRule}
     (h : r' ∈ bindPop nf pr r) : ∃ ls ∈ popChoices nf pr (freeVars r) (freshOf r),
       r' = { r with legs := r.legs.filter (!·.neg) ++ ls ++ r.legs.filter (·.neg) } := by
   simp only [bindPop, List.mem_map] at h
@@ -1903,7 +1914,7 @@ theorem bindPop_legs {nf : Nat → Words} {pr : Words → List (String × Nat ×
   exact ⟨ls, hls, rfl⟩
 
 /-- A join bindPop gives lists its said legs first. -/
-theorem bindPop_saidFirst {nf : Nat → Words} {pr : Words → List (String × Nat × Nat)} {r r' : Join.JRule}
+theorem bindPop_saidFirst {nf : Nat → Words} {pr : Words → List Join.Leg} {r r' : Join.JRule}
     (h : r' ∈ bindPop nf pr r) : Join.saidFirst r'.legs = r'.legs := by
   obtain ⟨ls, hls, rfl⟩ := bindPop_legs h
   have hs := popChoices_said hls
@@ -1915,8 +1926,8 @@ theorem bindPop_saidFirst {nf : Nat → Words} {pr : Words → List (String × N
 
 /-- The said legs of each join bindPop gives bind every variable its consequent and its comparisons read, where each
 role a noun is read from is one of its fact type's. -/
-theorem bindPop_bound {nf : Nat → Words} {pr : Words → List (String × Nat × Nat)}
-    (hpr : ∀ a kjn, kjn ∈ pr a → kjn.2.1 < kjn.2.2) {r r' : Join.JRule} (h : r' ∈ bindPop nf pr r) :
+theorem bindPop_bound {nf : Nat → Words} {pr : Words → List Join.Leg}
+    (hpr : ∀ a p, p ∈ pr a → 0 ∈ Join.vars p.args) {r r' : Join.JRule} (h : r' ∈ bindPop nf pr r) :
     freeVars r' = [] := by
   obtain ⟨ls, hls, rfl⟩ := bindPop_legs h
   have hs := popChoices_said hls
@@ -1971,29 +1982,34 @@ theorem map_ev_congr {σ τ : Nat → String} {as : List Join.Arg} (h : ∀ i �
   | var i => exact h i (by simp [Join.vars]; exact ⟨_, ha, rfl⟩)
   | val c => rfl
 
-/-- A binding leg's arguments under an assignment: the bound variable's value at its role, and at each other role p
-the value of fr + p. -/
-theorem popLeg_args {σ : Nat → String} {fr i : Nat} {kjn : String × Nat × Nat} :
-    (popLeg fr i kjn).args.map (Join.ev σ) =
-      (List.range kjn.2.2).map fun p => if p = kjn.2.1 then σ i else σ (fr + p) := by
+/-- A binding leg's arguments under an assignment: the pattern's under the one that gives its variable 0 the bound
+variable's value and each other variable p + 1 the value of fr + p. -/
+theorem popLeg_args {σ : Nat → String} {fr i : Nat} {l : Join.Leg} :
+    (popLeg fr i l).args.map (Join.ev σ) =
+      l.args.map (Join.ev fun | 0 => σ i | p + 1 => σ (fr + p)) := by
   simp only [popLeg, List.map_map]
   apply List.map_congr_left
-  intro p _
-  by_cases hp : p = kjn.2.1 <;> simp [hp, Join.ev]
+  intro a _
+  match a with
+  | .var 0 => rfl
+  | .var (p + 1) => rfl
+  | .val v => rfl
 
-/-- A binding leg's variables: the one it binds, and those numbered from fr below fr and its fact type's arity. -/
-theorem popLeg_vars {fr i x : Nat} {kjn : String × Nat × Nat} (h : x ∈ Join.vars (popLeg fr i kjn).args) :
-    x = i ∨ fr ≤ x ∧ x < fr + kjn.2.2 := by
-  simp only [popLeg, Join.vars, List.mem_filterMap, List.mem_map, List.mem_range] at h
-  obtain ⟨a, ⟨p, hp, rfl⟩, he⟩ := h
-  by_cases hpj : p = kjn.2.1
-  · simp [hpj] at he
-    exact Or.inl he.symm
-  · simp [hpj] at he
+/-- A binding leg's variables: the one it binds, and those numbered from fr, as many as its pattern holds. -/
+theorem popLeg_vars {fr i x : Nat} {l : Join.Leg} (h : x ∈ Join.vars (popLeg fr i l).args) :
+    x = i ∨ fr ≤ x ∧ x < fr + supOf (Join.vars l.args) := by
+  simp only [popLeg, Join.vars, List.mem_filterMap, List.mem_map] at h
+  obtain ⟨_, ⟨a, ha, rfl⟩, he⟩ := h
+  match a with
+  | .var 0 => cases he; exact Or.inl rfl
+  | .var (p + 1) =>
+    cases he
+    have := lt_supOf (xs := Join.vars l.args) (i := p + 1) (List.mem_filterMap.mpr ⟨_, ha, rfl⟩)
     exact Or.inr ⟨by omega, by omega⟩
+  | .val v => cases he
 
 /-- Each variable of a choice of legs is one of the variables it binds or one numbered from fr on. -/
-theorem popChoices_vars {nf : Nat → Words} {pr : Words → List (String × Nat × Nat)} :
+theorem popChoices_vars {nf : Nat → Words} {pr : Words → List Join.Leg} :
     ∀ {is : List Nat} {fr : Nat} {ls : List Join.Leg}, ls ∈ popChoices nf pr is fr →
       ∀ l ∈ ls, ∀ x ∈ Join.vars l.args, x ∈ is ∨ fr ≤ x
   | [], fr, ls, h, l, hl, x, hx => by
@@ -2012,89 +2028,78 @@ theorem popChoices_vars {nf : Nat → Words} {pr : Words → List (String × Nat
       · exact Or.inl (List.mem_cons_of_mem _ h)
       · exact Or.inr (by omega)
 
-/-- A choice of legs, each a fact under σ, puts each variable it binds in its noun's population: some fact of a role
-the noun is read from holds σ's value of it at that role. -/
-theorem popChoices_sound {nf : Nat → Words} {pr : Words → List (String × Nat × Nat)}
-    (hpr : ∀ a kjn, kjn ∈ pr a → kjn.2.1 < kjn.2.2) {P : List Fact} {σ : Nat → String} :
+/-- A choice of legs, each a fact under σ, puts each variable it binds in its noun's population: some fact matches a
+pattern the noun is read from, σ's value of it at the pattern's variable 0. -/
+theorem popChoices_sound {nf : Nat → Words} {pr : Words → List Join.Leg} {P : List Fact} {σ : Nat → String} :
     ∀ {is : List Nat} {fr : Nat} {ls : List Join.Leg}, ls ∈ popChoices nf pr is fr →
       (∀ l ∈ ls, (l.ft, l.args.map (Join.ev σ)) ∈ P) →
-      ∀ i ∈ is, ∃ kjn ∈ pr (nf i), ∃ vs, (kjn.1, vs) ∈ P ∧ vs.length = kjn.2.2 ∧ vs[kjn.2.1]? = some (σ i)
+      ∀ i ∈ is, ∃ p ∈ pr (nf i), ∃ τ : Nat → String, τ 0 = σ i ∧ (p.ft, p.args.map (Join.ev τ)) ∈ P
   | [], _, _, _, _, i, hi => by simp at hi
   | i' :: is, fr, ls, h, hP, i, hi => by
     simp only [popChoices, List.mem_flatMap, List.mem_map] at h
-    obtain ⟨kjn, hk, ls', hls', rfl⟩ := h
+    obtain ⟨p, hk, ls', hls', rfl⟩ := h
     simp only [List.mem_cons] at hi
     rcases hi with rfl | hi
-    · refine ⟨kjn, hk, _, hP _ List.mem_cons_self, by simp [popLeg], ?_⟩
-      have hj := hpr _ _ hk
-      simp [popLeg, hj, Join.ev]
-    · exact popChoices_sound hpr hls' (fun l hl => hP l (List.mem_cons_of_mem _ hl)) i hi
-
-/-- A list is its values read at each of its positions. -/
-theorem range_getD {vs : List String} {n : Nat} (h : vs.length = n) :
-    (List.range n).map (fun p => vs.getD p "") = vs := by
-  subst h
-  apply List.ext_getElem (by simp)
-  intro p h1 h2
-  simp [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem h2]
+    · have hf := hP _ List.mem_cons_self
+      rw [popLeg_args] at hf
+      exact ⟨p, hk, _, rfl, hf⟩
+    · exact popChoices_sound hls' (fun l hl => hP l (List.mem_cons_of_mem _ hl)) i hi
 
 /-- Where each variable of is, all below fr, is in its noun's population under σ, some choice of legs is facts under an
 assignment agreeing with σ below fr. -/
-theorem popChoices_complete {nf : Nat → Words} {pr : Words → List (String × Nat × Nat)} {P : List Fact} :
+theorem popChoices_complete {nf : Nat → Words} {pr : Words → List Join.Leg} {P : List Fact} :
     ∀ {is : List Nat} {fr : Nat} {σ : Nat → String}, (∀ i ∈ is, i < fr) →
-      (∀ i ∈ is, ∃ kjn ∈ pr (nf i), ∃ vs, (kjn.1, vs) ∈ P ∧ vs.length = kjn.2.2 ∧ vs[kjn.2.1]? = some (σ i)) →
+      (∀ i ∈ is, ∃ p ∈ pr (nf i), ∃ τ : Nat → String, τ 0 = σ i ∧ (p.ft, p.args.map (Join.ev τ)) ∈ P) →
       ∃ ls ∈ popChoices nf pr is fr, ∃ σ' : Nat → String, (∀ x < fr, σ' x = σ x) ∧
         ∀ l ∈ ls, (l.ft, l.args.map (Join.ev σ')) ∈ P
   | [], fr, σ, _, _ => ⟨[], by simp [popChoices], σ, fun _ _ => rfl, by simp⟩
   | i :: is, fr, σ, hlt, hw => by
-    obtain ⟨kjn, hk, vs, hvs, hlen, hj⟩ := hw i List.mem_cons_self
-    let σ1 : Nat → String := fun x => if fr ≤ x ∧ x < fr + kjn.2.2 then vs.getD (x - fr) "" else σ x
+    obtain ⟨p, hk, τ, hτ, hf⟩ := hw i List.mem_cons_self
+    let n := supOf (Join.vars p.args)
+    let σ1 : Nat → String := fun x => if fr ≤ x ∧ x < fr + n then τ (x - fr + 1) else σ x
     have hi : i < fr := hlt i List.mem_cons_self
     have h1 : ∀ x < fr, σ1 x = σ x := fun x hx => by simp [σ1]; intro h; omega
-    obtain ⟨ls, hls, σ', hσ', hP⟩ := popChoices_complete (is := is) (fr := fr + kjn.2.2) (σ := σ1)
+    obtain ⟨ls, hls, σ', hσ', hP⟩ := popChoices_complete (is := is) (fr := fr + n) (σ := σ1)
       (fun x hx => by have := hlt x (List.mem_cons_of_mem _ hx); omega)
       (fun x hx => by
         rw [h1 x (hlt x (List.mem_cons_of_mem _ hx))]
         exact hw x (List.mem_cons_of_mem _ hx))
-    refine ⟨popLeg fr i kjn :: ls, ?_, σ', fun x hx => by rw [hσ' x (by omega), h1 x hx], ?_⟩
+    refine ⟨popLeg fr i p :: ls, ?_, σ', fun x hx => by rw [hσ' x (by omega), h1 x hx], ?_⟩
     · simp only [popChoices, List.mem_flatMap, List.mem_map]
-      exact ⟨kjn, hk, ls, hls, rfl⟩
+      exact ⟨p, hk, ls, hls, rfl⟩
     · intro l hl
       simp only [List.mem_cons] at hl
       rcases hl with rfl | hl
-      · have he : (popLeg fr i kjn).args.map (Join.ev σ') = (popLeg fr i kjn).args.map (Join.ev σ1) := by
+      · rw [popLeg_args]
+        have he : p.args.map (Join.ev fun | 0 => σ' i | q + 1 => σ' (fr + q)) = p.args.map (Join.ev τ) := by
           apply map_ev_congr
           intro x hx
-          rcases popLeg_vars hx with rfl | ⟨_, h2⟩
-          · exact hσ' x (by omega)
-          · exact hσ' x h2
-        rw [he, popLeg_args]
-        have : ((List.range kjn.2.2).map fun p => if p = kjn.2.1 then σ1 i else σ1 (fr + p)) = vs := by
-          rw [← range_getD hlen]
-          apply List.map_congr_left
-          intro p hp
-          rw [List.mem_range] at hp
-          by_cases hpj : p = kjn.2.1
-          · subst hpj
-            rw [ite_eq_left rfl, h1 i hi]
-            simp [List.getD_eq_getElem?_getD, hj]
-          · rw [ite_eq_right hpj]
-            simp [σ1, hp]
-        rw [this]
-        exact hvs
+          have hn : x < n := lt_supOf hx
+          match x with
+          | 0 => show σ' i = τ 0; rw [hσ' i (by omega), h1 i hi, hτ]
+          | q + 1 =>
+            show σ' (fr + q) = τ (q + 1)
+            rw [hσ' _ (by omega)]
+            have hr : fr ≤ fr + q ∧ fr + q < fr + n := ⟨by omega, by omega⟩
+            simp only [σ1, hr, and_self, ite_true]
+            congr 1
+            omega
+        show (p.ft, _) ∈ P
+        rw [he]
+        exact hf
       · exact hP l hl
 
 /-- What the joins bindPop gives derive, together: the consequent under each assignment that makes the join's said
 legs facts, puts each variable of its consequent and its comparisons that no said leg binds in its noun's population
-(some fact of a role the noun is read from holds its value at that role), passes the comparisons, and makes no denied
-leg a fact under any assignment agreeing with it on the said legs' variables and those. -/
-theorem mem_bindPop_derive {nf : Nat → Words} {pr : Words → List (String × Nat × Nat)}
-    (hpr : ∀ a kjn, kjn ∈ pr a → kjn.2.1 < kjn.2.2) {P : List Fact} {r : Join.JRule} {said denied : List Join.Leg}
+(some fact matches a pattern the noun is read from, its value at the variable the pattern binds), passes the
+comparisons, and makes no denied leg a fact under any assignment agreeing with it on the said legs' variables and those.
+-/
+theorem mem_bindPop_derive {nf : Nat → Words} {pr : Words → List Join.Leg}
+    (hpr : ∀ a p, p ∈ pr a → 0 ∈ Join.vars p.args) {P : List Fact} {r : Join.JRule} {said denied : List Join.Leg}
     (hl : r.legs = said ++ denied) (hs : ∀ l ∈ said, l.neg = false) (hd : ∀ l ∈ denied, l.neg = true) (f : Fact) :
     (∃ r' ∈ bindPop nf pr r, f ∈ Join.derive P r') ↔
       ∃ σ : Nat → String, (∀ l ∈ said, (l.ft, l.args.map (Join.ev σ)) ∈ P) ∧
-        (∀ i ∈ freeVars r, ∃ kjn ∈ pr (nf i), ∃ vs, (kjn.1, vs) ∈ P ∧ vs.length = kjn.2.2 ∧
-          vs[kjn.2.1]? = some (σ i)) ∧
+        (∀ i ∈ freeVars r, ∃ p ∈ pr (nf i), ∃ τ : Nat → String, τ 0 = σ i ∧ (p.ft, p.args.map (Join.ev τ)) ∈ P) ∧
         (∀ l ∈ denied, ∀ τ : Nat → String, (∀ l' ∈ said, ∀ i ∈ Join.vars l'.args, τ i = σ i) →
           (∀ i ∈ freeVars r, τ i = σ i) → (l.ft, l.args.map (Join.ev τ)) ∉ P) ∧
         (∀ c ∈ r.cmps, Join.holds c.op (Join.ev σ c.a) (Join.ev σ c.b) = true) ∧
@@ -2148,7 +2153,7 @@ theorem mem_bindPop_derive {nf : Nat → Words} {pr : Words → List (String × 
     obtain ⟨ls, hls, rfl⟩ := (hmem r').mp hr'
     obtain ⟨σ, hP, hD, hC, rfl⟩ := (mem_derive_saidFirst (hSF ls hls) f).mp hf
     refine ⟨σ, fun l h => hP l (List.mem_append_left _ h),
-      popChoices_sound hpr hls (fun l h => hP l (List.mem_append_right _ h)), ?_, hC, rfl⟩
+      popChoices_sound hls (fun l h => hP l (List.mem_append_right _ h)), ?_, hC, rfl⟩
     intro l hl' τ hτs hτf
     let τ' : Nat → String := fun x => if x < freshOf r then τ x else σ x
     have hagree : ∀ l' ∈ said ++ ls, ∀ i ∈ Join.vars l'.args, τ' i = σ i := by
@@ -2201,6 +2206,112 @@ theorem mem_bindPop_derive {nf : Nat → Words} {pr : Words → List (String × 
         hσ' i (lt_freshOf (Or.inl hi))
       simp [he]
 
+/-- A list is its values read at each of its positions. -/
+theorem range_getD {vs : List String} {n : Nat} (h : vs.length = n) :
+    (List.range n).map (fun p => vs.getD p "") = vs := by
+  subst h
+  apply List.ext_getElem (by simp)
+  intro p h1 h2
+  simp [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem h2]
+
+/-- The pattern of the role j of the fact type k of n roles, kjn: its variable 0 at that role, and another at each other
+role. -/
+def rolePat (kjn : String × Nat × Nat) : Join.Leg :=
+  { ft := kjn.1, args := (List.range kjn.2.2).map fun p => if p = kjn.2.1 then .var 0 else .var (p + 1) }
+
+theorem rolePat_binds {kjn : String × Nat × Nat} (h : kjn.2.1 < kjn.2.2) : 0 ∈ Join.vars (rolePat kjn).args := by
+  simp only [rolePat, Join.vars, List.mem_filterMap, List.mem_map, List.mem_range]
+  exact ⟨.var 0, ⟨kjn.2.1, h, by simp⟩, rfl⟩
+
+/-- A fact matches a role's pattern with x at its variable 0 exactly where it is a fact of that fact type holding x at
+that role. -/
+theorem rolePat_match {P : List Fact} {kjn : String × Nat × Nat} (hj : kjn.2.1 < kjn.2.2) {x : String} :
+    (∃ τ : Nat → String, τ 0 = x ∧ ((rolePat kjn).ft, (rolePat kjn).args.map (Join.ev τ)) ∈ P) ↔
+      ∃ vs, (kjn.1, vs) ∈ P ∧ vs.length = kjn.2.2 ∧ vs[kjn.2.1]? = some x := by
+  constructor
+  · rintro ⟨τ, rfl, h⟩
+    exact ⟨_, h, by simp [rolePat], by simp [rolePat, hj, Join.ev]⟩
+  · rintro ⟨vs, h, hl, hx⟩
+    refine ⟨fun | 0 => x | p + 1 => vs.getD p "", rfl, ?_⟩
+    have he : (rolePat kjn).args.map (Join.ev fun | 0 => x | p + 1 => vs.getD p "") = vs := by
+      refine Eq.trans ?_ (range_getD hl)
+      simp only [rolePat, List.map_map]
+      apply List.map_congr_left
+      intro p _
+      by_cases hp : p = kjn.2.1
+      · subst hp
+        simp [Join.ev, List.getD_eq_getElem?_getD, hx]
+      · simp [hp, Join.ev, List.getD_eq_getElem?_getD]
+    rw [he]
+    exact h
+
+/-- The pattern of a noun's instances, over the resolver res: instance-of with the variable 0 at its instance and the
+noun's name at its object type, or, of the noun every instance is of, any object type. -/
+def extentPat (res : BReading → Option (String × Option (List Nat × List Nat))) (a : Words) : Option Join.Leg :=
+  if a == Join.instanceNoun then
+    (res Join.instOfReading).map fun kp => { ft := kp.1, args := Join.placed kp.2 [.var 0, .var 1] }
+  else Join.extentLegIn res a (.var 0)
+
+/-- The patterns a noun's population is read from. An object type's population is the values its roles and those of its
+subtypes hold (Halpin), and instance-of, where the readings declare it, holds each under its object type, so one pattern
+reads it whole; a value type vt, whose values are not filed, and any noun where instance-of is not declared, are read
+from each role pr gives them. -/
+def popIn (res : BReading → Option (String × Option (List Nat × List Nat))) (vt : Words → Bool)
+    (pr : Words → List (String × Nat × Nat)) (a : Words) : List Join.Leg :=
+  match if vt a then none else (extentPat res a).filter fun l => (Join.vars l.args).contains 0 with
+  | some l => [l]
+  | none => (pr a).map rolePat
+
+/-- The nouns the sentences declare value types. -/
+def valueNouns (objs : List Verbalization.Obj) : List Words :=
+  objs.filterMap fun o => match o with
+    | .valueType n => some n
+    | _ => none
+
+/-- The patterns a noun's population is read from, over the sentences. -/
+def popOf (objs : List Verbalization.Obj) : Words → List Join.Leg :=
+  popIn (Join.resolve objs) (valueNouns objs).contains (playedAr objs)
+
+theorem popIn_binds {res : BReading → Option (String × Option (List Nat × List Nat))} {vt : Words → Bool}
+    {pr : Words → List (String × Nat × Nat)} (hpr : ∀ a kjn, kjn ∈ pr a → kjn.2.1 < kjn.2.2) :
+    ∀ a p, p ∈ popIn res vt pr a → 0 ∈ Join.vars p.args := by
+  intro a p hp
+  unfold popIn at hp
+  split at hp
+  · rename_i l hl
+    rw [List.mem_singleton.mp hp]
+    split at hl
+    · cases hl
+    · simpa using (Option.filter_eq_some_iff.mp hl).2
+  · obtain ⟨kjn, hk, rfl⟩ := List.mem_map.mp hp
+    exact rolePat_binds (hpr a kjn hk)
+
+/-- Each pattern a noun's population is read from holds the variable it binds. -/
+theorem popOf_binds {objs : List Verbalization.Obj} : ∀ a p, p ∈ popOf objs a → 0 ∈ Join.vars p.args :=
+  popIn_binds fun _ _ h => playedAr_lt h
+
+/-- Reading a noun's population from its instances is reading it from its roles, over a population whose instance-of
+holds of the noun just the values some role of it or of its subtypes holds. -/
+theorem popOf_roles {objs : List Verbalization.Obj} {a : Words} {P : List Fact} {x : String}
+    (hf : ∀ l, extentPat (Join.resolve objs) a = some l →
+      ((∃ τ : Nat → String, τ 0 = x ∧ (l.ft, l.args.map (Join.ev τ)) ∈ P) ↔
+        ∃ kjn ∈ playedAr objs a, ∃ vs, (kjn.1, vs) ∈ P ∧ vs.length = kjn.2.2 ∧ vs[kjn.2.1]? = some x)) :
+    (∃ p ∈ popOf objs a, ∃ τ : Nat → String, τ 0 = x ∧ (p.ft, p.args.map (Join.ev τ)) ∈ P) ↔
+      ∃ kjn ∈ playedAr objs a, ∃ vs, (kjn.1, vs) ∈ P ∧ vs.length = kjn.2.2 ∧ vs[kjn.2.1]? = some x := by
+  unfold popOf popIn
+  split
+  · rename_i l hl
+    split at hl
+    · cases hl
+    · rw [← hf l (Option.filter_eq_some_iff.mp hl).1]
+      simp
+  · constructor
+    · rintro ⟨_, hp, h⟩
+      obtain ⟨kjn, hk, rfl⟩ := List.mem_map.mp hp
+      exact ⟨kjn, hk, (rolePat_match (playedAr_lt hk)).mp h⟩
+    · rintro ⟨kjn, hk, h⟩
+      exact ⟨_, List.mem_map_of_mem hk, (rolePat_match (playedAr_lt hk)).mpr h⟩
+
 /-- A reading's atom with each role's term a bare noun: no binder, subscript or value. -/
 def bareAtom (r : BReading) : Verbalization.Atom := ⟨r, List.replicate (r.mids.length + 1) {}⟩
 
@@ -2214,14 +2325,15 @@ def boundOf : Verbalization.Obj → Verbalization.Obj
 /-- The rules a rule bound to its variables compiles to: its join, where each of its atoms says a fact type, is a
 subtype atom or, an antecedent, compares two values (Join.jruleOf_spec), its consequent's fact type is declared
 derived, in full or in part, and the core's round runs the join (roundJoin), each variable of its consequent and its
-comparisons that no said leg binds read from its noun's population, the roles its noun or one of its subtypes plays in
-the fact types declared asserted (bindPop, playedAr). -/
+comparisons that no said leg binds read from its noun's population: its instances where the readings declare
+instance-of,
+and else each role it or one of its subtypes plays in a fact type declared asserted (bindPop, popOf). -/
 def druleOf (objs : List Verbalization.Obj) (i : Bool) (c : Verbalization.Atom)
     (as : List (Bool × Verbalization.Atom)) : List Join.JRule :=
   match Join.jruleOf objs (.drule i c as) with
   | some (_, r) =>
     if derived objs c.r && roundJoin r then
-      bindPop (varNounIn (Join.subPairs objs) (c :: as.map (·.2))) (playedAr objs) r
+      bindPop (varNounIn (Join.subPairs objs) (c :: as.map (·.2))) (popOf objs) r
     else []
   | none => []
 
@@ -4435,7 +4547,7 @@ declared derived and the core's round runs the join: each of the join's bindings
 theorem mem_druleOf {objs : List Verbalization.Obj} {i : Bool} {c : Verbalization.Atom}
     {as : List (Bool × Verbalization.Atom)} {r : Join.JRule} :
     r ∈ druleOf objs i c as ↔ ∃ b r0, Join.jruleOf objs (.drule i c as) = some (b, r0) ∧ derived objs c.r = true ∧
-      roundJoin r0 = true ∧ r ∈ bindPop (varNounIn (Join.subPairs objs) (c :: as.map (·.2))) (playedAr objs) r0 := by
+      roundJoin r0 = true ∧ r ∈ bindPop (varNounIn (Join.subPairs objs) (c :: as.map (·.2))) (popOf objs) r0 := by
   unfold druleOf
   split
   · rename_i b r0 hj
@@ -4475,7 +4587,7 @@ theorem mem_ruleOf {objs : List Verbalization.Obj} {r : Join.JRule} :
       (∃ i c as b r0, (Verbalization.Obj.drule i c as ∈ objs ∨ ∃ c' as', Verbalization.Obj.rule i c' as' ∈ objs ∧
           (∀ p q, as' ≠ [(false, p), (false, q)]) ∧ c = bareAtom c' ∧ as = as'.map fun a => (a.1, bareAtom a.2)) ∧
         Join.jruleOf objs (.drule i c as) = some (b, r0) ∧ derived objs c.r = true ∧ roundJoin r0 = true ∧
-        r ∈ bindPop (varNounIn (Join.subPairs objs) (c :: as.map (·.2))) (playedAr objs) r0) := by
+        r ∈ bindPop (varNounIn (Join.subPairs objs) (c :: as.map (·.2))) (popOf objs) r0) := by
   simp only [List.mem_flatMap]
   constructor
   · rintro ⟨o, ho, hr⟩
@@ -5192,9 +5304,9 @@ def chainRuleIn (ds : Named) (as : List (BReading × BReading)) (dk : List (Stri
   | _, _, _ => []
 
 /-- druleOf over the declared readings, the alternates, the declarations and the subtype pairs sp, each listed once,
-the roles a noun's population is read from given by pr, its join compiled by jr. -/
+the patterns a noun's population is read from given by pr, its join compiled by jr. -/
 def druleOfD (ds : Named) (as : List (BReading × BReading)) (dk : List (String × Bool))
-    (sp : List (Words × Words)) (pr : Words → List (String × Nat × Nat))
+    (sp : List (Words × Words)) (pr : Words → List Join.Leg)
     (jr : Verbalization.Obj → Option (Bool × Join.JRule)) (i : Bool) (c : Verbalization.Atom)
     (ants : List (Bool × Verbalization.Atom)) : List Join.JRule :=
   match jr (.drule i c ants) with
@@ -5203,9 +5315,9 @@ def druleOfD (ds : Named) (as : List (BReading × BReading)) (dk : List (String 
   | none => []
 
 /-- ruleOf over the declared readings, the alternates, the declarations and the subtype pairs sp, each listed once, the
-roles a noun's population is read from given by pr, its bound rules compiled by jr. -/
+patterns a noun's population is read from given by pr, its bound rules compiled by jr. -/
 def ruleOfD (ds : Named) (as : List (BReading × BReading)) (dk : List (String × Bool))
-    (sp : List (Words × Words)) (pr : Words → List (String × Nat × Nat))
+    (sp : List (Words × Words)) (pr : Words → List Join.Leg)
     (jr : Verbalization.Obj → Option (Bool × Join.JRule)) : Verbalization.Obj → List Join.JRule
   | .rule i c ants =>
     match ants with
@@ -5221,9 +5333,9 @@ def consKeyIn (ds : Named) (as : List (BReading × BReading)) : Verbalization.Ob
   | _ => none
 
 /-- failedOf over the declared readings, the alternates, the declarations and the subtype pairs sp, each listed once,
-the roles a noun's population is read from given by pr, its bound rules compiled by jr. -/
+the patterns a noun's population is read from given by pr, its bound rules compiled by jr. -/
 def failedIn (ds : Named) (as : List (BReading × BReading)) (dk : List (String × Bool))
-    (sp : List (Words × Words)) (pr : Words → List (String × Nat × Nat))
+    (sp : List (Words × Words)) (pr : Words → List Join.Leg)
     (jr : Verbalization.Obj → Option (Bool × Join.JRule)) (objs : List Verbalization.Obj) : List String :=
   objs.filterMap fun o => if (ruleOfD ds as dk sp pr jr o).isEmpty then consKeyIn ds as o else none
 
@@ -5272,10 +5384,11 @@ def compileFast (objs : List Verbalization.Obj) : CSchema × List String :=
   let ps := Join.subPairs objs
   let jr := Join.jruleOfIn ps (resolveIn ds as)
   let pr := playedArIn (roleTableAr ps ds objs)
+  let po := popIn (resolveIn ds as) (valueNouns objs).contains pr
   let ms := objs.flatMap (mcOfD ds as (playedAllIn (roleTableAll ps ds objs)))
   let U := unfixedIn dk
-  let F := failedIn ds as dk ps pr jr objs
-  let C := objs.flatMap (ruleOfD ds as dk ps pr jr)
+  let F := failedIn ds as dk ps po jr objs
+  let C := objs.flatMap (ruleOfD ds as dk ps po jr)
   let rs := rulesOf (mcPosOf ms) U F C
   let sh := shortKept U F C rs
   ({ ucs := objs.flatMap (ucOfD ds as), mcs := ms, rules := rs,
@@ -5352,9 +5465,9 @@ theorem jsubOfIn_eq (objs : List Verbalization.Obj) :
   rfl
 
 theorem ruleOfD_eq (objs : List Verbalization.Obj) :
-    ruleOfD (namedOf objs) (altsOf objs) (declsOf objs) (Join.subPairs objs) (playedAr objs)
+    ruleOfD (namedOf objs) (altsOf objs) (declsOf objs) (Join.subPairs objs) (popOf objs)
       (Join.jruleOf objs) = ruleOf objs := by
-  have hd : ∀ i c ants, druleOfD (namedOf objs) (altsOf objs) (declsOf objs) (Join.subPairs objs) (playedAr objs)
+  have hd : ∀ i c ants, druleOfD (namedOf objs) (altsOf objs) (declsOf objs) (Join.subPairs objs) (popOf objs)
       (Join.jruleOf objs) i c ants = druleOf objs i c ants := by
     intro i c ants
     simp only [druleOfD, druleOf, derivedD, ← resolve_eq]
@@ -5372,8 +5485,14 @@ theorem ruleOfD_eq (objs : List Verbalization.Obj) :
   case drule i c ants => exact hd i c ants
   all_goals rfl
 
+theorem popIn_eq (objs : List Verbalization.Obj) :
+    popIn (resolveIn (namedOf objs) (altsOf objs)) (valueNouns objs).contains (playedAr objs) = popOf objs := by
+  rw [show resolveIn (namedOf objs) (altsOf objs) = Join.resolve objs from
+    funext fun r => (resolve_eq objs r).symm]
+  rfl
+
 theorem failedIn_eq (objs : List Verbalization.Obj) :
-    failedIn (namedOf objs) (altsOf objs) (declsOf objs) (Join.subPairs objs) (playedAr objs)
+    failedIn (namedOf objs) (altsOf objs) (declsOf objs) (Join.subPairs objs) (popOf objs)
       (Join.jruleOf objs) objs = failedOf objs := by
   have hk : consKeyIn (namedOf objs) (altsOf objs) = consKey objs := by
     funext o
@@ -5408,8 +5527,8 @@ theorem compileFast_eq (objs : List Verbalization.Obj) : compileFast objs = (sch
   have hc := choiceOfIn_eq objs
   rw [shortHeads] at hc
   simp only [compileFast, schemaOf, shortHeads, declsIn_eq, jruleOfIn_eq, jsubOfIn_eq, playedIn_eq, playedAllIn_eq,
-    playedArIn_eq, ucOfD_eq, mcOfD_eq, ruleOfD_eq, failedIn_eq, testsOfD_eq, xucOfIn_eq, hc, ringOfD_eq,
-    derivedOnlyD_eq, conjTestsOf]
+    playedArIn_eq, popIn_eq, ucOfD_eq, mcOfD_eq, ruleOfD_eq, failedIn_eq, testsOfD_eq, xucOfIn_eq, hc,
+    ringOfD_eq, derivedOnlyD_eq, conjTestsOf]
 
 theorem schemaOfFast_eq (objs : List Verbalization.Obj) : schemaOfFast objs = schemaOf objs := by
   rw [schemaOfFast, compileFast_eq]

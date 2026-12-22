@@ -445,7 +445,7 @@ theorem askedV_den {defs : Defs} {reg : Reg} (hd : CoreDefs defs) (hf : Fresh S 
     obtain ⟨q, hq, rfl⟩ := List.mem_map.mp hp
     simp only [repairAggs, List.filter_eq_nil_iff]
     exact fun a ha' => absurd ((mem_strataA hq).2 a ha') List.not_mem_nil
-  obtain ⟨k, hk, -⟩ := repairModelV_steps hd.toBaseDefs hps (asks S D) (askNames D T) M (askNames_closed hf ha T)
+  obtain ⟨k, hk, -⟩ := repairModelV_steps hd.toBaseDefs hps (asks S D) (askNames D T) M ((askNames_closed hf ha T).idle M)
     (fun a ha' => absurd ha' List.not_mem_nil) hA
   rw [askedV, Den_comp defs reg hb.comp, compL, compL, compL, compL]
   simp only [Option.bind_eq_bind, Option.bind_some]

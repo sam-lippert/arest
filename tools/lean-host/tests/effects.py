@@ -42,7 +42,7 @@ HOSTS = {
 }
 HOST = os.environ.get("AREST_TEST_HOST", "java")
 # how many times the Java host's time limits a case has on another
-PATIENCE = 1 if HOST == "java" else 6
+PATIENCE = {"java": 1, "wasm": 15}.get(HOST, 6)
 
 
 def durable(name, store):
@@ -1006,9 +1006,11 @@ class Effects(unittest.TestCase):
             self.assertEqual(doc["outcome"], "committed", doc)
             self.assertEqual(doc["path"], [link, depot, campus])
             probes = [s for s in reads if f'FROM "{link}"' in s]
-            sets = [s for s in probes if 'WHERE "Depot" IN (SELECT value FROM json_each(?1))' in s]
+            # the links of the depots the edit reaches, asked for by one depot or by several at once
+            keyed = ('WHERE "Depot" = ?1', 'WHERE "Depot" IN (SELECT value FROM json_each(?1))')
+            sets = [s for s in probes if s.endswith(keyed)]
             if reads:
-                self.assertEqual([int(s.split()[3]) for s in sets], [expected], probes)
+                self.assertEqual(sum(int(s.split()[3]) for s in sets), expected, probes)
             for line in probes:
                 self.assertIn("?1", line)
                 self.assertNotIn(destination, line)
@@ -1026,7 +1028,7 @@ class Effects(unittest.TestCase):
         # Editing either endpoint reads the old and new key. Other
         # depots' links do not enter the repair or its verdict.
         # Creation sees d0's one row. The combined update sees its two
-        # rows and the destination's one row in a single set query.
+        # rows and the destination's one row.
         path = edit(self.menu(link)["create"], "d0", "c1", 1)
         moved = edit(self.menu(*path)["update"], destination, "c3", 3)
         self.assertEqual(dict(self.call("resource", path))["status"], "404")

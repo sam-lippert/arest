@@ -1,6 +1,6 @@
 import LambdaHost.Core.Resource
 import LambdaHost.Core.Keyed
-import LambdaHost.Core.CellBounds
+import LambdaHost.Core.RoleReads
 import LambdaHost.Core.DedupRuns
 
 /- The patterns listed by nav and the plans used by read come from the same
@@ -66,7 +66,7 @@ theorem match_exact (hn : (navRows m.tables).length < 2 ^ 62)
 
 namespace Subject
 
-def probe (id k : String) : Obj := .q [CellRead.roleObj (k, 1), .a id]
+def probe (id k : String) : Obj := .q [RoleRead.roleObj (k, 1), .a id]
 
 /-- Cut the emitted form at the registered app:roles call. No population enters
 the choice or number of probes. Repeated names issue repeated requests. -/
@@ -101,17 +101,17 @@ tags the returned rows and collects the batches. -/
 theorem reader (ix : Obj) :
     readRolesF ix = .comp (.prim "dedup") (.comp (.prim "concat")
       (.comp (.alpha (roleQueryF ix)) (.prim "distl"))) := by
-  rw [CellRead.readRoles_emitted]
+  rw [RoleRead.readRoles_emitted]
   rfl
 
 /-- With a statement at the first-role key, its only bound parameter is the subject. -/
 theorem sql_argument (ix db : Obj) (id k sql : String) (rest : List Obj)
-    (h : atKeyP (.q [CellRead.roleObj (k, 1), ix]) =
-      some (.q (.q [CellRead.roleObj (k, 1), .a sql] :: rest))) :
+    (h : atKeyP (.q [RoleRead.roleObj (k, 1), ix]) =
+      some (.q (.q [RoleRead.roleObj (k, 1), .a sql] :: rest))) :
     evF (sqlArgsF ix) (.q [db, probe id k]) = some (.q [db, .a sql, .q [.a id]]) := by
   let lookup := Form.comp (.prim "theta:at_key")
     (.pair (.comp (.sel 1) (.sel 2)) (.const ix))
-  have e : evF lookup (.q [db, probe id k]) = some (.q (.q [CellRead.roleObj (k, 1), .a sql] :: rest)) := h
+  have e : evF lookup (.q [db, probe id k]) = some (.q (.q [RoleRead.roleObj (k, 1), .a sql] :: rest)) := h
   change evF (listF [.sel 1, .comp (.sel 2) (.comp (.sel 1) lookup), listF [.comp (.sel 2) (.sel 2)]]) _ = _
   simp only [evF_listF, List.mapM_cons, List.mapM_nil, evF_comp, e, Option.bind_some]
   rfl
@@ -124,8 +124,8 @@ def Arguments (ix db : Obj) (id : String) (ks : List String) (sql : String → S
     some (.q args) ∧ args.length = ks.length
 
 theorem arguments (ix db : Obj) (id : String) (ks : List String) (sql : String → String)
-    (plans : ∀ k ∈ ks, ∃ rest, atKeyP (.q [CellRead.roleObj (k, 1), ix]) =
-      some (.q (.q [CellRead.roleObj (k, 1), .a (sql k)] :: rest))) :
+    (plans : ∀ k ∈ ks, ∃ rest, atKeyP (.q [RoleRead.roleObj (k, 1), ix]) =
+      some (.q (.q [RoleRead.roleObj (k, 1), .a (sql k)] :: rest))) :
     Arguments ix db id ks sql := by
   refine ⟨?_, List.length_map _⟩
   rw [evF_comp, evF_prim, prim_distl, Option.bind_some, evF_alpha, List.map_map, List.mapM_map,
@@ -154,10 +154,10 @@ theorem tag_batch (P : List Fact) (id k : String) :
   rfl
 
 theorem collect (P : List Fact) (id : String) (ks : List String) :
-    evF CellRead.collectF (.q (ks.map fun k => popObj (batch P id k))) = some (.q (replies P id ks)) := by
+    evF RoleRead.collectF (.q (ks.map fun k => popObj (batch P id k))) = some (.q (replies P id ks)) := by
   let bs := ks.map fun k => (batch P id k).map Fact.obj
   have e : (ks.map fun k => popObj (batch P id k)) = bs.map Obj.q := by rw [List.map_map]; rfl
-  rw [e, CellRead.collectF, evF_comp, evF_prim, prim_concat, Option.bind_some, evF_prim, prim_dedup]
+  rw [e, RoleRead.collectF, evF_comp, evF_prim, prim_concat, Option.bind_some, evF_prim, prim_dedup]
   simp only [replies, List.flatMap_def, List.map_flatten, List.map_map, Function.comp_def, bs]
 
 theorem reply_iff (P : List Fact) (id : String) (ks : List String) (o : Obj) :
@@ -210,11 +210,11 @@ structure RouteResolution : Prop where
   reader : ∀ ix, readRolesF ix = .comp (.prim "dedup") (.comp (.prim "concat")
     (.comp (.alpha (Subject.roleQueryF ix)) (.prim "distl")))
   sql : ∀ ix db id ks (sql : String → String), (∀ k ∈ ks, ∃ rest,
-    atKeyP (.q [CellRead.roleObj (k, 1), ix]) = some (.q (.q [CellRead.roleObj (k, 1), .a (sql k)] :: rest))) →
+    atKeyP (.q [RoleRead.roleObj (k, 1), ix]) = some (.q (.q [RoleRead.roleObj (k, 1), .a (sql k)] :: rest))) →
       Subject.Arguments ix db id ks sql
   tag : ∀ P id k, evF Subject.tagF (.q [.a k, .q ((Subject.batch P id k).map fun f => row f.2)]) =
     some (popObj (Subject.batch P id k))
-  collect : ∀ P id ks, evF CellRead.collectF (.q (ks.map fun k => popObj (Subject.batch P id k))) =
+  collect : ∀ P id ks, evF RoleRead.collectF (.q (ks.map fun k => popObj (Subject.batch P id k))) =
     some (.q (Subject.replies P id ks))
   locality : ∀ P Q id ks, (∀ f : Fact, f.1 ∈ ks → f.2.head? = some id → (f ∈ P ↔ f ∈ Q)) →
     ∀ o, o ∈ Subject.replies P id ks ↔ o ∈ Subject.replies Q id ks

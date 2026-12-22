@@ -179,9 +179,9 @@ theorem on generated controls (HATEOAS):
     a program reads no cell of the schema's, so a store of the business cells alone answers it, and its runs of
     writes, as the full store does (DeployedNeedsNoMetamodel). An instance is an object that plays a role of its type:
     the core judges a mandatory over those instances, which a filing of instances can miss, and a write that only adds
-    facts leaves no violation but one before it or one on an object it names (InstancesPlayed). WriteBounds connects
-    the impact plan to role reads and signed repair, and checks UEFI dispatch costs under explicit workload and board
-    bounds.
+    facts leaves no violation but one before it or one on an object it names (InstancesPlayed). WriteBounds bounds
+    what a write reads by the values its change reaches, and the signed repair over them, and checks UEFI dispatch
+    costs under explicit workload and board bounds.
   HATEOAS (ServedByHATEOAS): the controls read off what the app commits are exactly Definition 8's admissible controls,
     as LambdaHost.Admissibility models them. For every machine whose stored status, transition event and transition
     target the schema declares unique, as the metamodel does, and every population and input whose model validates, the
@@ -552,14 +552,16 @@ a chained rule for each rule over bare nouns of two antecedents as above and the
 other rule over bare nouns read as the rule bound to its variables it says, that compiles, whose consequent's fact type
 is declared derived, in full or in part, a sentence declaring it declaring it derived (derived_iff,
 derivedIn_iff), and whose join the core's round runs, no leg over an object type's population (roundJoin_iff,
-mem_ruleOf), a join for each choice, for each variable of its consequent and its comparisons that no said leg binds, of
-a role its noun or one of its subtypes plays in a fact type declared asserted, of any arity (mem_playedAr), a said leg
-over that role binding the variable (bindPop), so that its said legs bind every variable its consequent and its
-comparisons read (bindPop_bound, playedAr_lt), and the joins derive together its consequent under each assignment that
-makes its said legs facts, puts each such variable in its noun's population, some fact of such a role holding it at that
-role, passes its comparisons and makes no denied leg a fact under an assignment agreeing on its said legs' variables and
-those (mem_bindPop_derive, mem_freeVars), it holds those none of whose denied fact types a sentence declares derived or
-a compiled rule derives and each deriving a value at each position a mandatory constraint reads of its consequent's fact
+mem_ruleOf), each variable of its consequent and its comparisons that no said leg binds bound by a said leg over its
+noun's population (bindPop, popOf): instance-of at that noun, where the readings declare it, or a join for each role the
+noun or one of its subtypes plays in a fact type declared asserted, of any arity (mem_playedAr), the two alike where
+instance-of holds of the noun just the values those roles hold (popOf_roles), so that its said legs bind every variable
+its consequent and its comparisons read (bindPop_bound, popOf_binds), and the joins derive together its consequent under
+each assignment that makes its said legs facts, puts each such variable in its noun's population, some fact matching
+such a leg with it at the variable the leg binds, passes its comparisons and makes no denied leg a fact under an
+assignment agreeing on its said legs' variables and those (mem_bindPop_derive, mem_freeVars), it holds those none of
+whose denied fact types a sentence declares derived or a compiled rule derives and each deriving a value at each
+position a mandatory constraint reads of its consequent's fact
 type (mem_rules, mem_unfixed); of each bound rule that compiles, a rule over bare nouns read as the bound rule it says,
 each noun one variable (boundOf), whose consequent's fact type is declared asserted only, a sentence declaring it
 declaring it asserted and none derived (assertedOnly_iff, assertedOnlyIn_iff), and neither whose consequent nor any of
@@ -1001,6 +1003,13 @@ def ReadingsCanonical (Sg : Segmenter) : Prop :=
           Join.isSubOf (Join.subPairs objs) (Join.subPairs objs).length (nounAt r j) a = true ∧
             n = (Join.nounsOf r).length) ∧
     (∀ a kjn, kjn ∈ playedAr objs a → kjn.2.1 < kjn.2.2) ∧
+    (∀ a p, p ∈ popOf objs a → 0 ∈ Join.vars p.args) ∧
+    (∀ (a : Verbalization.Words) (P : List Fact) (x : String),
+      (∀ l, extentPat (Join.resolve objs) a = some l →
+        ((∃ τ : Nat → String, τ 0 = x ∧ (l.ft, l.args.map (Join.ev τ)) ∈ P) ↔
+          ∃ kjn ∈ playedAr objs a, ∃ vs, (kjn.1, vs) ∈ P ∧ vs.length = kjn.2.2 ∧ vs[kjn.2.1]? = some x)) →
+      ((∃ p ∈ popOf objs a, ∃ τ : Nat → String, τ 0 = x ∧ (p.ft, p.args.map (Join.ev τ)) ∈ P) ↔
+        ∃ kjn ∈ playedAr objs a, ∃ vs, (kjn.1, vs) ∈ P ∧ vs.length = kjn.2.2 ∧ vs[kjn.2.1]? = some x)) ∧
     (∀ r, (r ∈ (schemaOf objs).rules → r ∈ objs.flatMap (ruleOf objs) ∧
         ∀ p, (r.head, p) ∈ (schemaOf objs).mcPos → p < r.out.length) ∧
       (r ∈ objs.flatMap (ruleOf objs) → (∀ l ∈ r.legs, l.neg = true → l.ft ∉ unfixedIn (declsOf objs) ∧
@@ -1017,18 +1026,18 @@ def ReadingsCanonical (Sg : Segmenter) : Prop :=
       (∃ i c as b r0, (Verbalization.Obj.drule i c as ∈ objs ∨ ∃ c' as', Verbalization.Obj.rule i c' as' ∈ objs ∧
           (∀ p q, as' ≠ [(false, p), (false, q)]) ∧ c = bareAtom c' ∧ as = as'.map fun a => (a.1, bareAtom a.2)) ∧
         Join.jruleOf objs (.drule i c as) = some (b, r0) ∧ derived objs c.r = true ∧ roundJoin r0 = true ∧
-        r ∈ bindPop (varNounIn (Join.subPairs objs) (c :: as.map (·.2))) (playedAr objs) r0)) ∧
-    (∀ (nf : Nat → Verbalization.Words) (pr : Verbalization.Words → List (String × Nat × Nat)),
-      (∀ a kjn, kjn ∈ pr a → kjn.2.1 < kjn.2.2) → ∀ r r', r' ∈ bindPop nf pr r → freeVars r' = []) ∧
+        r ∈ bindPop (varNounIn (Join.subPairs objs) (c :: as.map (·.2))) (popOf objs) r0)) ∧
+    (∀ (nf : Nat → Verbalization.Words) (pr : Verbalization.Words → List Join.Leg),
+      (∀ a p, p ∈ pr a → 0 ∈ Join.vars p.args) → ∀ r r', r' ∈ bindPop nf pr r → freeVars r' = []) ∧
     (∀ (r : Join.JRule) (i : Nat), i ∈ freeVars r ↔
       (i ∈ Join.vars r.out ∨ ∃ c ∈ r.cmps, i ∈ Join.vars [c.a, c.b]) ∧ i ∉ saidVars r) ∧
-    (∀ (nf : Nat → Verbalization.Words) (pr : Verbalization.Words → List (String × Nat × Nat)),
-      (∀ a kjn, kjn ∈ pr a → kjn.2.1 < kjn.2.2) → ∀ (P : List Fact) (r : Join.JRule) (said denied : List Join.Leg),
+    (∀ (nf : Nat → Verbalization.Words) (pr : Verbalization.Words → List Join.Leg),
+      (∀ a p, p ∈ pr a → 0 ∈ Join.vars p.args) → ∀ (P : List Fact) (r : Join.JRule) (said denied : List Join.Leg),
         r.legs = said ++ denied → (∀ l ∈ said, l.neg = false) → (∀ l ∈ denied, l.neg = true) → ∀ f : Fact,
           ((∃ r' ∈ bindPop nf pr r, f ∈ Join.derive P r') ↔
             ∃ σ : Nat → String, (∀ l ∈ said, (l.ft, l.args.map (Join.ev σ)) ∈ P) ∧
-              (∀ i ∈ freeVars r, ∃ kjn ∈ pr (nf i), ∃ vs, (kjn.1, vs) ∈ P ∧ vs.length = kjn.2.2 ∧
-                vs[kjn.2.1]? = some (σ i)) ∧
+              (∀ i ∈ freeVars r, ∃ p ∈ pr (nf i), ∃ τ : Nat → String, τ 0 = σ i ∧
+                (p.ft, p.args.map (Join.ev τ)) ∈ P) ∧
               (∀ l ∈ denied, ∀ τ : Nat → String, (∀ l' ∈ said, ∀ i ∈ Join.vars l'.args, τ i = σ i) →
                 (∀ i ∈ freeVars r, τ i = σ i) → (l.ft, l.args.map (Join.ev τ)) ∉ P) ∧
               (∀ c ∈ r.cmps, Join.holds c.op (Join.ev σ c.a) (Join.ev σ c.b) = true) ∧
@@ -2639,10 +2648,12 @@ are written (ProgramsAlgebra). The app is built and run by the code proved (Comp
 schema once, a program reads no cell of the schema's, so a store of the business cells alone answers it, and its runs of
 writes, as the full store does (DeployedNeedsNoMetamodel). The core judges a mandatory over the objects that play a role
 of its type, which a filing of instances can miss, and a write that only adds facts leaves no violation but one before
-it or one on an object it names (InstancesPlayed). WriteBounds bounds the probes and evaluator work of the
-signed repair and checks timed runs on named process paths. Its guard agreement covers the generated event
-filter, the offer under faithful indexed reads, and recorded passages for fixed machines. The board costs, workload coverage and any bound
-on the number of dispatches through a loop are deployment obligations. -/
+it or one on an object it names (InstancesPlayed). A write loads what its change reaches and no more, each value it
+reaches followed once, over which the rules give the model after the change; WriteBounds states this of the emitted
+loop, given what SQLite answers for its statements, bounds the reads by the values reached, bounds the evaluator work
+of the signed repair and checks timed runs on named process paths. Its guard agreement covers the generated event
+filter, the offer under faithful indexed reads, and recorded passages for fixed machines. The board costs, workload
+coverage and any bound on the number of dispatches through a loop are deployment obligations. -/
 def RunByAST (reg : Reg) : Prop :=
   (∀ (Q : List Fact) (S : CSchema), readC? Q = some S →
     DerivationFinite S ∧ StateTransfer reg S ∧ RepresentationDerived reg S ∧ PolicyRepresentable reg S ∧
@@ -2964,7 +2975,8 @@ theorem readingsCanonical (Sg : Segmenter) : ReadingsCanonical Sg :=
       fun _ hx P => let ⟨hp, hs, hc, ho⟩ := xucs_shape hx; xuc_holds hp hs hc ho P, fun _ => mem_schemaSubs,
       fun _ hs => subs_shape hs, fun s _ P => subViol_nil P s, fun _ => mem_mcs,
       fun _ _ _ => mem_played, fun _ _ _ => mem_playedAll, fun _ _ _ _ => mem_playedAr, fun _ _ h => playedAr_lt h,
-      fun _ => mem_rules, schemaOf_strat objs, fun _ ha => mem_aggs ha, schemaOf_lv_strat objs, fun _ => mem_ruleOf,
+      popOf_binds, fun _ _ _ => popOf_roles, fun _ => mem_rules, schemaOf_strat objs, fun _ ha => mem_aggs ha,
+      schemaOf_lv_strat objs, fun _ => mem_ruleOf,
       fun _ _ hpr _ _ h => bindPop_bound hpr h, fun _ _ => mem_freeVars,
       fun _ _ hpr _ _ _ _ hl hs hd f => mem_bindPop_derive hpr hl hs hd f, fun _ => mem_unfixed,
       fun _ => derivedOnlyIn_iff, fun _ => derivedOnly_iff, fun _ => derivedIn_iff, fun _ => derived_iff,
