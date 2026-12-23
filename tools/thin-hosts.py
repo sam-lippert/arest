@@ -1,13 +1,12 @@
-# THE THIN-HOST CHECK. Thin hosts, with the logic in lambda and ORM, is mechanical to check: a host
-# that holds logic names lambda's definitions, because a twin is keyed by the DEF it stands in for and a memo's list
-# is a list of DEF names. So every quoted name in a host's source that lambda (or the kernel) DEFines is counted,
-# beyond the contract's own: the entry points a host applies (main, main:boot, main:api, system:show), the forms
-# lambda defines that a primitive arm also reads (CONS, CONST), and the two a host applies with its own key:
-# hook:write, which hook:seal applies by name, and perform:auth_headers, a request's headers with its credential. A
-# host that names any other DEF is reported with each name and where it stands, in two kinds: LOGIC, a name in the
-# evaluator's own source (a twin keyed by it, a memo list holding it: the DEF's work done or kept by the host), and
-# ENTRY, a name a host's protocol layer applies (serving, routing, performing: lambda's surface known to the host,
-# which one lambda entry per protocol would remove).
+# The thin-host check. Thin hosts, with the logic in lambda and ORM, is mechanical to check: a host that holds logic
+# names lambda's definitions, because a twin is keyed by the DEF it stands in for and a memo's list is a list of DEF
+# names. So every quoted name in a host's source that lambda/base or the kernel DEFines is counted, beyond the forms
+# lambda defines that a primitive arm also reads (CONS, CONST). A host that names any other DEF is reported with each
+# name and where it stands, in two kinds: LOGIC, a name in the evaluator's own source (a twin keyed by it, a memo list
+# holding it: the DEF's work done or kept by the host), and ENTRY, a name a host's protocol layer applies.
+#
+# What a protocol layer does apply is the program the census writes for an app: app:, route: and verb: names, which are
+# the core's entries, one for each thing a protocol asks. They are printed and not counted.
 #
 # THE BASELINE (tools/thin-hosts.baseline) is the names hosts held when the check began, one "<host> <name>" a line:
 # they are the retirement list. A name not in it fails the check (exit 1), so no new logic lands in a host; a name
@@ -28,25 +27,22 @@ HOSTS = {
     "js": ("tools/js-runner", (".js",)),
     "cs": ("tools/cs-runner", (".cs",)),
     "rust": ("tools/rust-host/src", (".rs",)),
-    "wasm": ("tools/rust-host", ("wasm.js",)),
+    "wasm": ("tools/rust-host", ("host.js",)),
+    "workers": ("tools/workers-host", (".js",)),
     "uefi": ("engine/os/src", (".rs",)),
 }
-CONTRACT = {"main", "main:boot", "main:api", "system:show", "hook:write", "perform:auth_headers", "CONS", "CONST"}
-SKIP = re.compile(r"(\.g\.js$|^composed|/registry/|/node_modules/|/target)")
+CONTRACT = {"CONS", "CONST"}
+CORE = ("app:", "route:", "verb:")
+SKIP = re.compile(r"(/registry/|/node_modules/|/target|/bin/|/obj/)")
 
 
 def defs():
-    """Lambda's names: every DEF in arest and the kernel files, and in each part their PART statements name (relative
-    to the file naming it). Inside a text a quote is written \\", so DEF(" and PART(" match only statements."""
+    """Lambda's names: every DEF in lambda/base and the kernel files. Inside a text a quote is written \\", so DEF("
+    matches only statements."""
     names = set()
-    for f in ("arest", "kernel", "kernel.forms"):
-        p = os.path.join(ROOT, f)
-        if not os.path.exists(p):
-            continue
-        text = open(p, encoding="utf-8").read()
-        for part in re.findall(r'PART\("([^"]+)"\)', text):
-            text += open(os.path.join(os.path.dirname(p), part), encoding="utf-8").read()
-        names |= set(re.findall(r'DEF\("([^"]+)"', text))
+    for f in ["lambda/base", *sorted(f for f in os.listdir(ROOT) if f.startswith("kernel"))]:
+        with open(os.path.join(ROOT, f), encoding="utf-8") as text:
+            names |= set(re.findall(r'DEF\("([^"]+)"', text.read()))
     return names
 
 
@@ -68,7 +64,7 @@ def main():
         base = os.path.join(ROOT, d)
         if not os.path.isdir(base):
             continue
-        found = {}
+        found, core = {}, set()
         for dp, _, fs in os.walk(base):
             for f in fs:
                 p = os.path.join(dp, f)
@@ -82,11 +78,14 @@ def main():
                     for n in quoted.findall(line):
                         if n in names and n not in CONTRACT:
                             found.setdefault(n, []).append("%s:%d" % (rel, i))
+                        elif n.startswith(CORE):
+                            core.add(n)
         held |= {(host, n) for n in found}
         logic = {n: w for n, w in found.items() if any(x.split(":")[0] in EVALUATORS for x in w)}
         entry = {n: w for n, w in found.items() if n not in logic}
         bad += len(found)
-        print("%-5s %s" % (host, "thin" if not found else "%d LOGIC, %d ENTRY lambda name(s) in host code" % (len(logic), len(entry))))
+        print("%-7s %s; %d of the core's entries" % (host, "thin" if not found else
+              "%d LOGIC, %d ENTRY lambda name(s) in host code" % (len(logic), len(entry)), len(core)))
         for kind, part in (("LOGIC", logic), ("ENTRY", entry)):
             for n in sorted(part):
                 print("   %s %-28s %s" % (kind, n, ", ".join(part[n][:3]) + (" ..." if len(part[n]) > 3 else "")))

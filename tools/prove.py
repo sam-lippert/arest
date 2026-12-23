@@ -5,36 +5,37 @@ checker for the two kinds of Proof there are:
   lean:<theorem>   a theorem written in the Lean proofs (tools/lean-host): Lean answers that it is a theorem of LambdaHost
                    resting on the standard axioms alone (lake exe proof-axioms <theorem>), so no sorry, admit or axiom of
                    its own, over the proofs built from this tree (lake build LambdaHost)
-  test:<name>      a lambda test (arest.tests): the Java runner, compiled from this tree, answers T over a base it builds
-                   from this tree's metamodel, as the suite runs it
+  test:<suite>.<Class>.<test>
+                   a test of the core (tools/lean-host/tests/<suite>.py): the census and the Java host, built from this
+                   tree, serve the package the suite writes and give the answers the test holds them to
 
     python -I tools/prove.py <proof>...
 
 Nothing is taken from an earlier build. It refuses while a file a proof rests on, tracked or not, differs from the
 commit it would record, and refuses again where the commit or the tree moved while the checks ran, since a check of
-another tree proves nothing about the commit; the runner's classes and the base are built fresh into a scratch
-directory, and the Lean proofs are rebuilt before they are asked. Each proof that holds is printed as the facts a store
+another tree proves nothing about the commit; the Lean proofs, the census and the Java host are rebuilt before they are
+asked. Each proof that holds is printed as the facts a store
 is told, as JSON rows for the assert verb (Proof is of Proof Kind; Proof is checked at Commit), and each that does not
 is named on stderr. Exit 0: every proof held; 1: some proof did not hold; 2: refused, or the checker itself failed, its
 output said. Nothing is written to any store here: the rows are the caller's to assert.
 """
 import json
 import os
-import shutil
+import re
 import subprocess
 import sys
-import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LEAN = os.path.join(ROOT, "tools", "lean-host")
 JR = os.path.join(ROOT, "tools", "java-runner")
 LIB = os.path.join(ROOT, "tools", "lib")
 JARS = [os.path.join(LIB, "sqlite-jdbc.jar"), os.path.join(LIB, "slf4j-api.jar")]
-# the files a proof rests on: lambda, the kernel, the tests and scenarios, the metamodel the base is built from, the
-# runner's sources and jars, and the Lean proofs (the base and the runner's classes are built fresh)
-RESTS_ON = ["arest", "kernel", "kernel.forms", "kernel.tests", "lambda", "arest.tests", "engine/shared", "metamodel",
-            "tools/java-runner", "tools/lean-host", "tools/lib"]
-JAVA = ["java", "-Xss512m", "-Xmx6g", "-Dfile.encoding=UTF-8", "-Dstdout.encoding=UTF-8"]
+SUITES = os.path.join(LEAN, "tests")
+TEST = re.compile(r"([a-z_]+)\.([A-Z]\w*\.test_\w+)")
+# the files a proof rests on: lambda's base, the kernel, the metamodel, the Java host's sources and jars, and the Lean
+# proofs with the core's tests
+RESTS_ON = ["lambda", "kernel", "kernel.forms", "kernel.measure", "kernel.tests", "metamodel", "tools/java-runner",
+            "tools/lean-host", "tools/lib"]
 
 
 class Failed(Exception):
@@ -70,33 +71,21 @@ def lean(names):
     return said
 
 
-def tests(names, scratch):
-    """{name: (held, line)} for the lambda tests named, run by the runner and over the base built from this tree."""
+def tests(names):
+    """{name: (held, line)} for the core's tests named, over the census and the Java host built from this tree."""
     if not names:
         return {}
-    classes, base = os.path.join(scratch, "classes"), os.path.join(scratch, "base")
-    os.makedirs(classes)
-    os.makedirs(base)
-    javas = sorted(f for f in os.listdir(JR) if f.endswith(".java") and not f.endswith("Test.java"))
-    run(["javac", "-nowarn", "-encoding", "UTF-8", "-d", classes, "-cp", os.pathsep.join(JARS), *javas], cwd=JR)
-    cp = os.pathsep.join([classes, *JARS])
-    env = dict(os.environ,
-               AREST_LAMBDA=os.path.join(ROOT, "arest"), AREST_KERNEL=os.path.join(ROOT, "kernel"),
-               AREST_TESTS=os.path.join(ROOT, "arest.tests"),
-               AREST_SCENARIOS=os.path.join(ROOT, "engine", "shared", "scenarios.canon"), AREST_CARRIERS=base)
-    built = run([*JAVA, "-cp", cp, "Program", "compile-store", base, os.path.join(ROOT, "metamodel")], env=env, cwd=scratch)
-    if "alethic_clean: T" not in built.stdout:
-        raise Failed("the base built from this tree's metamodel is not alethic clean:\n" + built.stdout[-4000:])
+    run(["lake", "build", "readings-census"], cwd=LEAN)
+    run(["javac", "-nowarn", "-encoding", "UTF-8", "-cp", os.pathsep.join(JARS), "-sourcepath", ".", "Host.java",
+         "Router.java", "Compile.java", "HttpTransport.java", "GuiSnapshot.java", "TransportCheck.java"], cwd=JR)
     said = {}
     for name in names:
-        out = run([*JAVA, "-cp", cp, "Program", "test", name], check=False, env=env, cwd=scratch)
-        lines = [l for l in out.stdout.splitlines() if l.strip()]
-        answer = lines[-1].strip() if lines else ""
-        if answer == "'T'":
-            said[name] = (True, "held " + name)
-        else:
-            why = answer or ((out.stderr.strip().splitlines() or ["nothing"])[-1])
-            said[name] = (False, "not held %s: answered %s" % (name, why[:300]))
+        suite, case = TEST.fullmatch(name).groups()
+        out = run([sys.executable, "-B", os.path.join(SUITES, suite + ".py"), case], check=False, cwd=ROOT)
+        # a test that was skipped or not found holds nothing
+        held = out.returncode == 0 and re.search(r"^Ran 1 test in .*\n+OK$", out.stderr.strip(), re.M) is not None
+        why = (out.stderr.strip().splitlines() or ["nothing"])[-1]
+        said[name] = (held, "held " + name if held else "not held %s: %s" % (name, why[:300]))
     return said
 
 
@@ -109,18 +98,17 @@ def state():
 
 def main():
     proofs = list(dict.fromkeys(p.strip() for p in sys.argv[1:]))
-    if not proofs or any(not p.startswith(("lean:", "test:")) or not p[5:] or any(c.isspace() for c in p)
-                         for p in proofs):
-        sys.stderr.write("usage: prove.py lean:<theorem>|test:<name> ...\n")
+    if not proofs or any(not (p.startswith("lean:") and p[5:] and not any(c.isspace() for c in p)
+                              or p.startswith("test:") and TEST.fullmatch(p[5:])) for p in proofs):
+        sys.stderr.write("usage: prove.py lean:<theorem>|test:<suite>.<Class>.<test> ...\n")
         return 2
-    scratch = tempfile.mkdtemp(prefix="prove-")
     try:
         commit, dirty = state()
         if dirty:
             sys.stderr.write("refused: the tree differs from the commit a proof would be recorded at:\n" + dirty + "\n")
             return 2
         held = {"lean:" + n: v for n, v in lean([p[5:] for p in proofs if p.startswith("lean:")]).items()}
-        held.update(tests([p for p in proofs if p.startswith("test:")], scratch))
+        held.update({"test:" + n: v for n, v in tests([p[5:] for p in proofs if p.startswith("test:")]).items()})
         # the tree checked is the commit only if neither moved while the checks ran
         if state() != (commit, ""):
             sys.stderr.write("refused: the commit or the tree changed while the proofs were checked\n")
@@ -128,8 +116,6 @@ def main():
     except Failed as e:
         sys.stderr.write("the checker failed: %s\n" % e)
         return 2
-    finally:
-        shutil.rmtree(scratch, ignore_errors=True)
     rows, ok = [], True
     for p in proofs:
         good, line = held[p]
