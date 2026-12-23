@@ -1,11 +1,11 @@
 import LambdaHost.Steps
 
 /-
-The algebra of programs over lambda's actual definitions. Five DEFs are read from lambda's own files, by the host's
-parser and DEF's own elaborator (DEFS_OF): CONS, CONST, BU and fp:swap from lambda/base, compile:path from lambda/read.
+The algebra of programs over lambda's actual definitions. Five DEFs are read from lambda/base, by the host's parser and
+DEF's own elaborator (DEFS_OF): CONS, CONST, BU, fp:swap and compile:path.
 What a law of LambdaHost.Algebra assumes of CONS, CONST and BU is what lambda/base defines (cons_is_lambdas,
 const_is_lambdas, bu_is_lambdas), so the identities are about lambda's forms as written, and the two properties below are
-about lambda's definitions as written: a change to either file that changes them fails this module's build.
+about lambda's definitions as written: a change to the file that changes them fails this module's build.
 
 fp:swap, the non-recursive one, DEF("fp:swap", S(A("CONS"), N(2), N(1))). Its square is [1, 2], proved as Backus
 proves his examples, by rewriting with the identities (swap_swap): fp:swap∘fp:swap ≡ [2,1]∘[2,1] by its definition,
@@ -26,8 +26,7 @@ whatever its argument's size (swap_steps_const); compile:path takes 21 + 7·n on
 (compile_path_steps), by the cost identities of COND, COMP, CONS and the constant, in the same induction as its expansion.
 -/
 
-DEFS_OF("../../../lambda/base", "CONS", "CONST", "BU", "fp:swap");
-DEFS_OF("../../../lambda/read", "compile:path");
+DEFS_OF("../../../lambda/base", "CONS", "CONST", "BU", "fp:swap", "compile:path");
 
 namespace AlgebraLambda
 open Algebra Mu Steps
@@ -114,7 +113,7 @@ section path
 variable {defs : Defs} {reg : Reg} (hb : Base defs) (hp : defs["compile:path"]? = some L.«compile:path»)
   (hatom : defs["atom"]? = none) (himp : defs["implode"]? = none)
 
-/-- compile:path's body, as lambda/read writes it, is f ≡ p → g; h∘f∘k with no h and k = 1. -/
+/-- compile:path's body, as lambda/base writes it, is f ≡ p → g; h∘f∘k with no h and k = 1. -/
 theorem path_body : L.«compile:path» = form "COND" [lam% S(A("COMP"), A("atom"), N(1)),
     lam% S(A("COMP"), A("implode"), S(A("CONS"), K(A("/")), A("id"))), form "COMP" ([] ++ .s "compile:path" :: [.n 1])] :=
   rfl

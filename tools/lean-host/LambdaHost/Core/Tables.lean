@@ -13,7 +13,7 @@ meaning of its primitives (12.2): its meaning in the core is the mu's own run of
 definition named here (givenPrim), read back as an object, and no theorem of the core says what it is. An aggregate's
 fold is built of them (Core.Aggregate).
 
-Each definition is read from the lambda file that writes it, by DEFS_OF, once, here: coreTable holds them all, and the
+Each definition is read from lambda/base, by DEFS_OF, once, here: coreTable holds them all, and the
 mu's own primitives and forms are left to the mu. Obj.toV is an object as the mu's value; Obj.ofV? reads an atom back.
 -/
 
@@ -35,8 +35,8 @@ DEFS_OF("../../../../lambda/base", "ntoa", "system:numtext", "dec:add", "dec:of1
   "read:kind_isint", "read:rule_isdigits", "charisdigit", "fp:and_all", "read:kind_fits", "read:kind_fits19",
   "value:is_mantlex", "read:kind_isdec", "read:kind_ndigits", "fp:or2", "value:is_declex", "dec:is", "value:isint",
   "dec:op14", "dec:r14", "dec:digits", "dec:abs", "dec:half", "dec:half2", "dec:mod", "dec:r14b", "dec:op14b",
-  "dec:align14", "dec:scale14", "dec:min", "dec:at", "dec:text", "dec:utext", "dec:pad", "dec:utext_frac");
-DEFS_OF("../../../../lambda/facts", "value:add", "value:text");
+  "dec:align14", "dec:scale14", "dec:min", "dec:at", "dec:text", "dec:utext", "dec:pad", "dec:utext_frac",
+  "value:add", "value:text");
 
 namespace Core
 open Mu Algebra

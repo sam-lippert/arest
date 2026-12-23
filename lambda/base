@@ -944,6 +944,12 @@ DEF("dec:align14",
 DOC("The sum of two decimals at fourteen significant digits (dec:r14): exact where the exact sum has that few.");
 DEF("dec:add",
     S(A("COMP"), A("dec:mk"), A("dec:r14"), S(A("CONS"), S(A("COMP"), A("+"), S(A("CONS"), N(1), N(2))), N(3)), A("dec:align14"), S(A("CONS"), S(A("COMP"), A("dec:of14"), N(1)), S(A("COMP"), A("dec:of14"), N(2)))));
+DOC("Arithmetic by the type each value carries: two integers on the primitive +, anything else as decimals.");
+DEF("value:add",
+    S(A("COND"), S(A("COMP"), A("and"), S(A("CONS"), S(A("COMP"), A("value:isint"), N(1)), S(A("COMP"), A("value:isint"), N(2)))), A("+"), A("dec:add")));
+DOC("A value as the text it prints as and a table cell holds: a decimal as its canonical lexeme, anything else as itself. The one serialization, at the boundary: the store, JSON, a template.");
+DEF("value:text",
+    S(A("COND"), A("dec:is"), A("dec:text"), A("id")));
 DOC("The difference of two decimals at fourteen significant digits (dec:r14).");
 DEF("dec:sub",
     S(A("COMP"), A("dec:mk"), A("dec:r14"), S(A("CONS"), S(A("COMP"), A("-"), S(A("CONS"), N(1), N(2))), N(3)), A("dec:align14"), S(A("CONS"), S(A("COMP"), A("dec:of14"), N(1)), S(A("COMP"), A("dec:of14"), N(2)))));
@@ -1158,6 +1164,10 @@ DEF("escape_uri",
     S(A("COMP"), A("implode"),
        S(A("CONS"), K(A("")), S(A("ALPHA"), A("escape_uri:esc"))),
        A("chars")));
+
+DOC("The texts of a nested sequence as one path: down its first members to the sequence whose first member is a text, its texts joined by a slash.");
+DEF("compile:path",
+    S(A("COND"), S(A("COMP"), A("atom"), N(1)), S(A("COMP"), A("implode"), S(A("CONS"), K(A("/")), A("id"))), S(A("COMP"), A("compile:path"), N(1))));
 
 DEF("quote_str:esc",
     S(A("COND"), S(A("COMP"), A("lt"), S(A("CONS"), K(A("\\")), A("id"))), A("id"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A("\\")))), K(A("\\\\")), S(A("COND"), S(A("COMP"), A("lt"), S(A("CONS"), K(A("\"")), A("id"))), A("id"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A("\"")))), K(A("\\\"")), S(A("COND"), S(A("COMP"), A("lt"), S(A("CONS"), A("id"), K(A(" ")))), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A("\n")))), K(A("\\n")), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A("\r")))), K(A("\\r")), A("quote_str:ctl"))), A("id")))))));

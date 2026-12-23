@@ -48,6 +48,7 @@ CALLS = [
     ("say", "ValveIsInRoom", ["v1", "hall"]),
     ("orient", "leaks"),
     ("nav",),
+    ("query", ["sum", "FactTypeHasArity", 2, 2]),
     ("nosuch",),
 ]
 
@@ -102,6 +103,10 @@ class Hosts(unittest.TestCase):
         replies = {CALLS[r["id"] - 1][0]: r["result"] for r in self.java[0] if isinstance(r["id"], int) and r["id"] > 0}
         self.assertTrue(replies["nosuch"]["isError"])
         self.assertFalse(replies["resource"]["isError"], replies["resource"])
+        # a sum folds the value addition of lambda/base: each total is a multiple of the arity it is for
+        totals = json.loads(replies["query"]["content"][0]["text"])
+        self.assertTrue(totals)
+        self.assertTrue(all(int(total) % int(arity) == 0 for arity, total in totals), totals)
         said = [json.loads(r["result"]["content"][0]["text"])[0] for r in self.java[0]
                 if isinstance(r["id"], int) and r["id"] > 0 and CALLS[r["id"] - 1][0] in ("assert", "retract")]
         self.assertEqual(said, ["refused", "committed", "committed", "committed", "refused", "refused"])

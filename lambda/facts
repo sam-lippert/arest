@@ -987,12 +987,6 @@ DEF("value:has_typed",
 DOC("<kind rows>: each value type of a kind held in its type, beside that kind.");
 DEF("value:typed_types",
     S(A("COMP"), A("apply"), S(A("CONS"), S(A("COMP"), A("apply"), S(A("CONS"), K(A("theta:Filter")), K(S(A("COMP"), A("value:has_typed"), S(A("CONS"), N(2)))))), S(A("COMP"), S(A("ALPHA"), S(A("CONS"), N(1), A("value:vkind"))), A("distr"), S(A("CONS"), S(A("COMP"), A("theta:dedup"), S(A("ALPHA"), N(1))), A("id"))))));
-DOC("A value as the text it prints as and a table cell holds: a decimal as its canonical lexeme, anything else as itself. The one serialization, at the boundary: the store, JSON, a template.");
-DEF("value:text",
-    S(A("COND"), A("dec:is"), A("dec:text"), A("id")));
-DOC("Arithmetic by the type each value carries: two integers on the primitive +, anything else as decimals.");
-DEF("value:add",
-    S(A("COND"), S(A("COMP"), A("and"), S(A("CONS"), S(A("COMP"), A("value:isint"), N(1)), S(A("COMP"), A("value:isint"), N(2)))), A("+"), A("dec:add")));
 DOC("Arithmetic by the type each value carries: two integers on the primitive -, anything else as decimals.");
 DEF("value:sub",
     S(A("COND"), S(A("COMP"), A("and"), S(A("CONS"), S(A("COMP"), A("value:isint"), N(1)), S(A("COMP"), A("value:isint"), N(2)))), A("-"), A("dec:sub")));
