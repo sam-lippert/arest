@@ -11,9 +11,10 @@ import java.nio.file.StandardCopyOption;
 // or the change is no extension of what was said, the store is built from the DEFs (app:init), and the facts written to
 // the store it replaces since that one was built (the verb facts, which a host answers over the DEFs that store was
 // built from) are asserted into it as one write the readings judge. Where the census fails or the readings refuse those
-// facts, nothing is replaced: the app's DEFs and store stay as they were. What was served is kept beside what replaces
-// it (app.lam.prev, store.db.prev); a store with no DEFs beside it was not built by the core, and is kept as
-// store.db.lambda with none of its facts carried.
+// facts, nothing is replaced: the app's DEFs and store stay as they were. Nor is it where another process holds the store
+// open, or has written to it since. What was served is kept beside what replaces it (app.lam.prev, store.db.prev), and
+// there is a store at every moment, so a compile cut short loses none; a store with no DEFs beside it was not built by the
+// core, and is kept as store.db.lambda with none of its facts carried.
 //
 //   java Compile <package directory> <store directory>
 //
@@ -25,6 +26,7 @@ public class Compile {
         String pkg = full(args[0]), dir = full(args[1]);
         new File(dir).mkdirs();
         String lam = dir + "/app.lam", db = dir + "/store.db", blam = lam + ".build", bdb = db + ".build";
+        replaceOwed(lam, db);
         for (String x : BESIDE) Files.deleteIfExists(Paths.get(blam + x));
         discard(bdb);
         boolean served = new File(db).isFile(), ours = served && new File(lam).isFile();
@@ -39,6 +41,8 @@ public class Compile {
         boolean installed = false, change = new File(blam + ".install").isFile();
         if (change) Reader.load(blam + ".install");
         Registrations.register(base);
+        java.sql.Connection since = ours ? Registrations.open(db, false) : null;
+        long version = ours ? Registrations.dataVersion(since) : 0;
         // the store served, changed as the census says
         if (change) {
             Object said;
@@ -80,16 +84,64 @@ public class Compile {
             moveAll(db, kept);
             Host.OUT.println(Router.say("route:not_carried", db, kept));
         } else if (ours) {
-            moveAll(db, db + ".prev");
-            for (String x : BESIDE) { Files.deleteIfExists(Paths.get(lam + ".prev" + x)); move(lam + x, lam + ".prev" + x); }
+            boolean written = Registrations.dataVersion(since) != version;
+            since.close();
+            if (written) refuse(db + " was written to during the compile, so nothing is replaced");
         }
-        for (String x : BESIDE) move(blam + x, lam + x);
-        moveAll(bdb, db);
+        replace(lam, db);
         if (!installed) Host.OUT.println(Router.say("route:carried", String.valueOf(n), answer));
     }
 
     // what the census writes: the DEFs, the places and statements of the store, what the readings say, and the change
     static final String[] BESIDE = { ".places", ".ddl", ".said", ".install", "" };
+
+    static void refuse(String why) { Host.OUT.println(why); System.exit(1); }
+
+    // each file a compile writes, the place it is served in and where the one before it is kept, the store first
+    static String[][] files(String lam, String db) {
+        String[][] all = new String[BESIDE.length + 1][];
+        all[0] = new String[] { db + ".build", db, db + ".prev" };
+        for (int i = 0; i < BESIDE.length; i++)
+            all[i + 1] = new String[] { lam + ".build" + BESIDE[i], lam + BESIDE[i], lam + ".prev" + BESIDE[i] };
+        return all;
+    }
+
+    // What was served is kept under a second name, and stays in its place until the file built replaces it in one step.
+    // store.db.owed names the files built, and stands from the first replaced to the last. The store goes first, so that
+    // a process which holds it open keeps every file as it was.
+    static void replace(String lam, String db) throws Exception {
+        discard(db + ".prev");
+        StringBuilder built = new StringBuilder();
+        for (String[] f : files(lam, db)) {
+            java.nio.file.Path served = Paths.get(f[1]), prev = Paths.get(f[2]);
+            Files.deleteIfExists(prev);
+            if (Files.exists(served))
+                try { Files.createLink(prev, served); }
+                catch (UnsupportedOperationException | java.nio.file.FileSystemException e) { Files.copy(served, prev); }
+            if (new File(f[0]).exists()) built.append(new File(f[0]).getName()).append('\n');
+        }
+        java.nio.file.Path owed = Paths.get(db + ".owed"), said = Paths.get(db + ".owed.build");
+        Files.writeString(said, built);
+        Files.move(said, owed, StandardCopyOption.ATOMIC_MOVE);
+        try { replaceOwed(lam, db); }
+        catch (java.nio.file.FileSystemException e) {
+            if (!new File(db + ".build").exists()) throw e;
+            Files.delete(owed);
+            refuse(db + " is held open by another process, so nothing is replaced");
+        }
+    }
+
+    // the rest of a replacement begun, where one is owed
+    static void replaceOwed(String lam, String db) throws Exception {
+        java.nio.file.Path owed = Paths.get(db + ".owed");
+        if (!Files.exists(owed)) return;
+        java.util.List<String> built = Files.readAllLines(owed);
+        for (String[] f : files(lam, db)) {
+            if (new File(f[0]).exists()) Files.move(Paths.get(f[0]), Paths.get(f[1]), StandardCopyOption.ATOMIC_MOVE);
+            else if (!built.contains(new File(f[0]).getName())) Files.deleteIfExists(Paths.get(f[1]));
+        }
+        Files.delete(owed);
+    }
 
     static void discard(String db) throws Exception {
         for (String x : new String[] { "", "-journal", "-wal", "-shm" }) Files.deleteIfExists(Paths.get(db + x));

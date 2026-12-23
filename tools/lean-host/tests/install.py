@@ -276,6 +276,40 @@ Courier rides for Depot.
         self.assertIn("built from the start: a supertype of an instance of Carrier, which is independent", said)
         self.assertIn(["c1", "Carrier"], self.facts("c1")["ObjectTypeInstanceIsInstanceOfObjectType"])
 
+    def test_a_compile_cut_short(self):
+        # The store is replaced and the rest is not: the next compile replaces the rest before it does anything else.
+        self.stop_host()
+        model = defaults.MODEL + "\nParcel is fragile.\n"
+        self.install(model)
+        names = [f"app.lam{x}" for x in ("", ".places", ".ddl", ".said", ".install")]
+        held, anew = tables(self.store), {n: (self.store / n).read_bytes() for n in names if (self.store / n).exists()}
+        for name in names:
+            build, served = self.store / name.replace("app.lam", "app.lam.build"), self.store / name
+            served.replace(build)
+            before = self.store / name.replace("app.lam", "app.lam.prev")
+            if before.exists():
+                shutil.copy(before, served)
+        (self.store / "store.db.owed").write_text("\n".join(["store.db.build", *(n.replace("app.lam", "app.lam.build") for n in anew)]))
+        said, compiled = self.compile(model)
+        self.assertTrue(compiled, said[-1500:])
+        self.assertNotIn("the store is built from the start", said)
+        self.assertEqual({n: (self.store / n).read_bytes() for n in anew if n != "app.lam.install"},
+                         {n: b for n, b in anew.items() if n != "app.lam.install"})
+        self.assertEqual(tables(self.store), held)
+        self.assertEqual([p.name for p in self.store.iterdir() if p.suffix in (".owed", ".build")], [])
+
+    @unittest.skipUnless(os.name == "nt", "a file held open is replaced elsewhere")
+    def test_a_store_held_open(self):
+        self.stop_host()
+        before = {f.name: f.read_bytes() for f in self.store.iterdir() if ".prev" not in f.name}
+        db = sqlite3.connect(self.store / "store.db")
+        self.addCleanup(db.close)
+        db.execute("SELECT count(*) FROM sqlite_master").fetchall()
+        said, compiled = self.compile(defaults.MODEL + "\nParcel is fragile.\n")
+        self.assertFalse(compiled)
+        self.assertIn("is held open by another process, so nothing is replaced", said)
+        self.assertEqual({n: (self.store / n).read_bytes() for n in before}, before)
+
     def test_a_constraint_the_facts_break(self):
         before = {f.name: f.read_bytes() for f in self.store.iterdir()}
         said, compiled = self.compile(defaults.MODEL + "\nEach Depot marks some Parcel Label.\n")
