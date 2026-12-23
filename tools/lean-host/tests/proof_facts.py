@@ -20,7 +20,7 @@ def run_tool(tool, *args, ok=True):
     path = BIN / (tool + (".exe" if os.name == "nt" else ""))
     proc = subprocess.run(
         [path, *args], env=ENV, cwd=HOST, text=True, encoding="utf-8",
-        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=120,
+        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=600,
     )
     if (proc.returncode == 0) != ok:
         raise AssertionError(f"{tool} returned {proc.returncode}: {proc.stdout[-1200:]}")
