@@ -35,6 +35,7 @@ import LambdaHost.Core.DomainMeaning
 import LambdaHost.Core.Microkernel
 import LambdaHost.AlgebraLambda
 import LambdaHost.Core.DefaultExact
+import LambdaHost.Core.Install
 import LambdaHost.Core.Share
 import LambdaHost.Core.Sql
 import LambdaHost.Boundary
@@ -1090,8 +1091,8 @@ def SchemaIsFacts : Prop :=
   (∀ P : List Fact, P.Perm Core.seed → Core.bootstrap P = some Core.metaSchema) ∧
   (∀ P Q : List Fact, P.Perm Q → Bootstrap.rebuild P = Bootstrap.rebuild Q) ∧
   (∀ P Q : List Fact, P.Perm Q → Bootstrap.replay P = Bootstrap.replay Q) ∧
-  (∀ (objs : List Verbalization.Obj) (stored : List Verbalization.BReading) (b : Bootstrap.Result),
-    Bootstrap.fromReadings objs (compileFast objs) stored = .ok (some b) →
+  (∀ (objs : List Verbalization.Obj) (stored : List Verbalization.BReading) (before : Option (List Fact))
+    (b : Bootstrap.Result), Bootstrap.fromReadings objs (compileFast objs) stored before = .ok (some b) →
     ∀ p : List Fact, p.Perm (Bootstrap.declarations b.facts) →
       Bootstrap.replay p = .ok (b.model, Bootstrap.withParticipation objs (schemaOf objs, shortHeads objs)) ∧
       b.program = Bootstrap.withParticipation objs (schemaOf objs, shortHeads objs) ∧
@@ -2657,7 +2658,10 @@ of the signed repair and checks timed runs on named process paths. Its guard agr
 filter, the offer under faithful indexed reads, and recorded passages for fixed machines. The board costs, workload
 coverage and any bound on the number of dispatches through a loop are deployment obligations. A request the core makes is
 tried at most once more than there are pauses, a call that would do more when made twice arrives at most once, and it is
-owed still exactly where no attempt may have arrived (Retry), given what the registered fetch says of each attempt. -/
+owed still exactly where no attempt may have arrived (Retry), given what the registered fetch says of each attempt.
+A compile over a store of the compile before is a change of facts: by the rules both have, either store stands with its
+facts of the fact types whose rules changed as entered, and what the next one holds of those is the model of their rules
+alone over what they read (Serve.Install.Exact), given that each change is made as the write path is proved to. -/
 def RunByAST (reg : Reg) : Prop :=
   (∀ (Q : List Fact) (S : CSchema), readC? Q = some S →
     DerivationFinite S ∧ StateTransfer reg S ∧ RepresentationDerived reg S ∧ PolicyRepresentable reg S ∧
@@ -2667,7 +2671,8 @@ def RunByAST (reg : Reg) : Prop :=
   (∀ (p : List Fact) (m : Bootstrap.Model) (s : CSchema), Bootstrap.replay p = .ok (m, s) →
     DerivationFinite s ∧ StateTransfer reg s ∧ CreateRuns reg s ∧ ASTSystem reg s) ∧
   SingleTransition ∧ DeonticWarns reg ∧ SystemRules reg ∧ ProgramsAlgebra reg ∧ OpenWorldRead ∧ QueriesKnown ∧
-    CompiledAsProved ∧ DeployedNeedsNoMetamodel ∧ InstancesPlayed ∧ WriteBounds reg ∧ Retry.Correct
+    CompiledAsProved ∧ DeployedNeedsNoMetamodel ∧ InstancesPlayed ∧ WriteBounds reg ∧ Retry.Correct ∧
+    Serve.Install.Exact reg
 
 /-! ### HATEOAS: the controls read off what the app commits are the admissible ones -/
 
@@ -2994,7 +2999,7 @@ theorem schemaIsFacts : SchemaIsFacts :=
   ⟨fun _ _ hQ => ⟨(readC?_sound hQ).1, (readC?_sound hQ).2.1, (readC?_sound hQ).2.2, readC?_joins hQ⟩,
     readC?_describeC, seed_fixed, seed_valid, fun _ _ h => bootstrap_perm h, fun _ h => seed_boot h,
     fun _ _ h => Bootstrap.rebuild_perm h, fun _ _ h => Bootstrap.replay_perm h,
-    fun _ _ _ h _ hp => Bootstrap.fromReadings_replay h hp, fun _ hr => Bootstrap.missingF_empty hr, rho_meta⟩
+    fun _ _ _ _ h _ hp => Bootstrap.fromReadings_replay h hp, fun _ hr => Bootstrap.missingF_empty hr, rho_meta⟩
 
 theorem constraintFamilies : ConstraintFamilies :=
   ⟨fun _ _ => rfl, countOf_spec, fun _ _ _ => mem_keysCounted, fun _ _ _ => mem_countViol, fun _ => rfl, fun _ => rfl,
@@ -3361,7 +3366,8 @@ theorem runByAST (reg : Reg) : RunByAST reg :=
       astSystem reg (readC?_sound hQ).2.2⟩,
     fun _ _ _ h => run_reopened reg h,
     singleTransition, deonticWarns reg, systemRules reg, programsAlgebra reg, openWorldRead, queriesKnown,
-    compiledAsProved, deployedNeedsNoMetamodel, instancesPlayed, writeBounds reg, Retry.correct⟩
+    compiledAsProved, deployedNeedsNoMetamodel, instancesPlayed, writeBounds reg, Retry.correct,
+    Serve.Install.exact reg⟩
 
 /-! ### HATEOAS: the controls read off what the app commits are the admissible ones -/
 

@@ -1047,8 +1047,9 @@ private def participationDeltaF (S : CSchema) (q : Join.JRule) (ik noun : String
 
 /-- ⟨database, additions, withdrawals⟩ to the verdict on the change and
 its guarded delta: ⟨"committed", the facts to put, the facts to drop⟩, or
-⟨"refused", the violations⟩. It is only supposed: nothing is stored. -/
-def changeF (A : App) (impact : Impact) : Form :=
+⟨"refused", the violations⟩. It is only weighed: nothing is stored. A
+change can be of any fact type the store holds, as where its rules changed. -/
+def weighF (A : App) (impact : Impact) : Form :=
   let loaded := listF [.sel 1, loadReachedF A, .sel 2, .sel 3]
   let model := Form.comp (GuardChange.model A impact) loaded
   -- ⟨database, the facts to put, the facts to drop, the store's facts, the model⟩
@@ -1065,18 +1066,21 @@ def changeF (A : App) (impact : Impact) : Form :=
       | _, _ => ordinary)
   let judged := .pair (.prim "id") (.comp verdict (listF [.sel 5, .sel 4,
     .comp (.prim "concat") (.pair (.sel 2) (.sel 3)), .sel 1, .sel 2, .sel 3]))
+  .comp (.cond (.comp allNullF (.sel 2))
+      (listF [.const (.a "committed"), .comp (.sel 2) (.sel 1), .comp (.sel 3) (.sel 1)])
+      (listF [.const (.a "refused"), .comp (namedF A.ns) (.sel 2)]))
+    (.comp judged (.comp delta model))
+
+/-- What a user, a call or a page supposes: a change of facts that can be entered, weighed (weighF). -/
+def changeF (A : App) : Form :=
   let unfit := .comp (.filter (unfitTF A.P)) (.comp (.prim "concat") (.pair (.sel 2) (.sel 3)))
-  .cond (.comp (.prim "null") unfit)
-    (.comp (.cond (.comp allNullF (.sel 2))
-        (listF [.const (.a "committed"), .comp (.sel 2) (.sel 1), .comp (.sel 3) (.sel 1)])
-        (listF [.const (.a "refused"), .comp (namedF A.ns) (.sel 2)]))
-      (.comp judged (.comp delta model)))
+  .cond (.comp (.prim "null") unfit) (.prim "app:weigh")
     (listF [.const (.a "refused"), listF [listF [.const (.a "fits no fact type"), unfit]]])
 
 /-- ⟨database, additions, withdrawals⟩ to the change made: it is supposed
 (app:suppose), and where nothing refuses it its delta is one database
 program. No program is run for a refused change. -/
-def commitF (A : App) : Form :=
+def commitF (A : App) (suppose : String := "app:suppose") : Form :=
   -- Clear the optional columns before removing the reference. A
   -- compound scheme can declare its columns after instance-of.
   let isRef := Form.comp (.prim "eq") (.pair (.sel 1) (.const (.a A.ik)))
@@ -1089,7 +1093,7 @@ def commitF (A : App) : Form :=
       (listF [.const (.a "committed"), puts, gone, .comp (.prim "sqlite:program") (.pair (.sel 1)
         (.comp (.prim "concat") (.pair (.comp drops gone) (.comp (.prim "app:put_steps") puts))))])
       (.sel 2))
-    (.pair (.sel 1) (.prim "app:suppose"))
+    (.pair (.sel 1) (.prim suppose))
 
 /-- Facts to enter, written in one judged step (app:change) where each fits a fact type with a place. -/
 def writeF (A : App) : Form :=
@@ -1870,6 +1874,8 @@ def routeDefs : List (String × Form) :=
     ("route:not_carried", listF [w "the store at", .sel 1, w "is not one the core reads; it is kept as", .sel 2,
       w "and none of its facts are carried"]),
     ("route:carried", listF [listF [w "facts carried", .sel 1], .sel 2]),
+    ("route:is_installed", .comp (.prim "eq") (.pair (.sel 1) (w "installed"))),
+    ("route:installed", .sel 1),
     ("route:carry_refused", listF [w "the readings refuse the facts the store holds, so the store is kept as it was",
       .sel 1])]
 

@@ -63,19 +63,21 @@ def targets (p : List Fact) (k : String) := (ofType p k).filterMap fun
   | _ => none
 
 /-- The identifier is the one in the comparison's provenance. A rule that
-needs a role path instead uses its occurrence in the declaration schedule
-(Bootstrap.programFacts). The order of the input populations is immaterial.
+needs a role path instead uses the name of that path (Bootstrap.programFacts).
+The order of the input populations is immaterial.
 A sealed conclusion or antecedent excludes the whole explanation. -/
 def explainable (m : Bootstrap.Model) (A : App) : List (String × Join.JRule) := Id.run do
   let mut remaining := m.implications
   let mut out := #[]
-  let first := A.S.ucs.length + A.S.mcs.length + 1
+  let mut seen : Bootstrap.Counts := {}
   let hidden := fun k => (A.fts.lookup k).any (·.any A.sealed.contains)
-  for (r,i) in A.S.rules.zipIdx do
-    let a := remaining.find? (fun a => a.fills m.modes && a.rule == r)
-    if let some x := a then remaining := remaining.erase x
+  for r in A.S.rules do
+    let mut source := ""
+    if let some x := remaining.find? (fun a => a.fills m.modes && a.rule == r) then
+      remaining := remaining.erase x
+      source := x.name
+    else (source, seen) := seen.next r.head ".path."
     if hidden r.head || r.legs.any (fun l => hidden l.ft) then continue
-    let source := (a.map (·.name)).getD ("path." ++ toString (first+i))
     out := out.push (source ++ ".rule", r)
   return out.toList
 
@@ -201,7 +203,7 @@ def controls (mapping : Bootstrap.Mapping) (fts : NavPolicy.Types) (A : App)
        ("app:offers", Core.Serve.Commands.offers mapping fts),
        ("app:edit", if armed then Core.Calls.afterF (Core.Serve.Crud.edit A) (.prim "app:effects")
           else Core.Serve.Crud.edit A)] ++
-      [("app:suppose", Core.Serve.changeF A impact),
+      [("app:weigh", Core.Serve.weighF A impact), ("app:suppose", Core.Serve.changeF A),
        ("app:change", Core.Serve.commitF A)]
 
 def editPlan (mapping : Bootstrap.Mapping) (fts : NavPolicy.Types) (A : App) (p : List Fact) :=

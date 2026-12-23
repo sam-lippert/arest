@@ -89,9 +89,23 @@ status 1 where the verb does not answer it.
 
 `Compile <package directory> <store directory>` compiles an app. The census
 writes the app's DEFs (`app.lam`) from the package's readings, those of each
-package its package.json's dependencies reach, and the metamodel; the store is
-built from them (`app:init`), and the facts written to the store it replaces
-(the verb `facts`, answered over the DEFs that store was built from) are
+package its package.json's dependencies reach, and the metamodel, and what they
+say (`app.lam.said`). Over a store that holds facts, a compile is a change of
+that store: the census compares what is said now with what the compile before
+said and writes the difference (`app.lam.install`), and a copy of the store is
+changed so. Its tables gain and lose columns, the facts said now and not before
+are entered and those said before and not now withdrawn, each fact type whose
+rules changed is derived anew from the facts its rules read, and each new
+constraint is asked of the whole population (`Core.Serve.Install`). A
+declaration keeps its Declaration Order, and a new one takes an ordinal between
+those of its neighbors, so a sentence in the middle of the readings changes no
+fact of the others.
+
+A fact type stored elsewhere, a changed object type or state machine, a new
+constraint the facts break and another compiler are no extension of what was
+said. The census or the install names which it is, and the store is built from
+the start: from the DEFs (`app:init`), with the facts written to the store it
+replaces (the verb `facts`, answered over the DEFs that store was built from)
 asserted into it as one write the readings judge. A census that fails or a write
 the readings refuse replaces nothing. What was served is kept as `app.lam.prev`
 and `store.db.prev`; a store with no DEFs beside it was not built by the core,

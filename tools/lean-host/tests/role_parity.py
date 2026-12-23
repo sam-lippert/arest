@@ -9,6 +9,7 @@ from itertools import groupby
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import unittest
 from uuid import uuid4
@@ -71,6 +72,19 @@ console.log(JSON.stringify(out, (_, x) => typeof x === 'bigint' ? Number(x) : x)
 """
 
 
+COMPARISON = re.compile(r"(?<![\w.])(\w+)\.comparison\.(\d+)")
+
+
+def within(text):
+    """The second reader numbers the comparisons of a model in one run. The core numbers them within the fact type each
+    one constrains, and so does this for the names in the text."""
+    numbers = defaultdict(set)
+    for head, n in COMPARISON.findall(text):
+        numbers[head].add(int(n))
+    place = {(head, n): i for head, ns in numbers.items() for i, n in enumerate(sorted(ns), 1)}
+    return COMPARISON.sub(lambda m: f"{m[1]}.comparison.{place[m[1], int(m[2])]}", text)
+
+
 def read_both(app=None):
     # Keep the build directory's inherited permissions for both child processes.
     base = BUILD / f"role-parity-{uuid4().hex}"
@@ -88,7 +102,7 @@ def read_both(app=None):
             lean[name].append(tuple(row))
         result = subprocess.run(["node", "-", *paths], cwd=HOST, check=True, input=QUERY,
                                 stdout=subprocess.PIPE, encoding="utf-8")
-        kernel = {k: list(map(tuple, rows)) for k, rows in json.loads(result.stdout).items()}
+        kernel = {k: list(map(tuple, rows)) for k, rows in json.loads(within(result.stdout)).items()}
         return lean, kernel
     finally:
         source.unlink(missing_ok=True)
@@ -180,7 +194,8 @@ class RoleParity(unittest.TestCase):
         # The range of a comparison has the name of its constraint and no ordinal.
         for name in ("ValueRangeHasLowerBound", "ValueRangeHasUpperBound", "BoundHasLexicalValue", "BoundHasClusivity"):
             with self.subTest(relation=name):
-                self.assertCountEqual(*([row for row in db[name] if not row[0].startswith("value.range.")]
+                self.assertCountEqual(*([row for row in db[name] if row[0].removesuffix(".bound") not in
+                                         {r for r, _ in db["ValueRangeHasDeclarationOrder"]}]
                                         for db in (lean, kernel)))
         for db in (lean, kernel):
             schedule = [int(i) for name in ("RolePathHasDeclarationOrder", "ValueRangeHasDeclarationOrder",
@@ -217,8 +232,7 @@ class RoleParity(unittest.TestCase):
                 if name == "ConstraintOccursAtDeclarationOrder":
                     continue  # belongs to the complete role-path program
                 for row in rows:
-                    if any(isinstance(x, str) and ".comparison." in x and not x.startswith("path.")
-                           for x in row):
+                    if any(isinstance(x, str) and COMPARISON.match(x) for x in row):
                         yield (name, *row)
         expected = list(facts(self.lean))
         self.assertEqual(len(expected), 2088)

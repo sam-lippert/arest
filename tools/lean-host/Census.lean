@@ -81,6 +81,11 @@ adjectives bare, a reading no fact type declares, reads that declared reading, i
                                   first said leg, app:create_local's and app:judge's over a table of the fact types its
                                   write loads, each empty; and prints how many fact types each fact type's write loads,
                                   and how many rules say no leg (LocalWrite asks for none)
+  CENSUS_BEFORE=<file> ...        with CENSUS_EMIT, names the DEFs of the compile before, beside which it left what it
+                                  said (<file>.said) and its statements (<file>.ddl); the declarations it said keep
+                                  their ordinals (Core.Bootstrap.placed); and writes the change from that
+                                  compile's store to this one's (Core.Serve.Install) as the DEF app:install, beside the
+                                  DEFs (<emitted>.install), or says why the store is built from the start
   CENSUS_SHARE=<n> ...            with CENSUS_EMIT, writes each form the DEFs repeat of at least n values once, as a
                                   DEF of its own called by name where it recurs (Core.Share), 48 where it is unset;
                                   0 writes each DEF whole
@@ -110,6 +115,7 @@ import LambdaHost.Core.Resource
 import LambdaHost.Core.Commands
 import LambdaHost.Core.Crud
 import LambdaHost.Core.NavIndexes
+import LambdaHost.Core.Install
 import LambdaHost.Core.Frames
 import LambdaHost.Core.PaneProgram
 import LambdaHost.Core.WatchPlan
@@ -1444,7 +1450,19 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
     return if refusedCount + outside + unread + unspoken == 0 then 0 else 1
   if timed then IO.eprintln s!"parse {(← IO.monoMsNow) - t0} ms"
   let (parsed, sh) := Core.compileFast objs.toList
-  let boot ← IO.ofExcept (Core.Bootstrap.fromReadings objs.toList (parsed, sh) stored)
+  -- what the compile before said, whose declarations keep their ordinals (Core.Bootstrap.placed)
+  let before : Option Lean.Json ← do
+    let some path ← IO.getEnv "CENSUS_BEFORE" | pure none
+    if ← System.FilePath.pathExists (path ++ ".said") then
+      some <$> IO.ofExcept (Lean.Json.parse (← IO.FS.readFile (path ++ ".said")))
+    else pure none
+  let factsBefore (k : String) : Except String (List Core.Fact) := do
+    let some j := before | return []
+    let rows : List (List String) ← j.getObjValAs? _ k
+    return rows.filterMap fun | k :: vs => some (k, vs) | [] => none
+  let installs := (← IO.getEnv "CENSUS_EMIT").isSome && service.isNone
+  let placed ← if installs then some <$> IO.ofExcept (factsBefore "schema") else pure none
+  let boot ← IO.ofExcept (Core.Bootstrap.fromReadings objs.toList (parsed, sh) stored placed)
   if let some b := boot then
     IO.println (s!"bootstrap: {b.model.schema.fts.length} fact types, {b.model.schema.ucs.length} keys, " ++
       s!"{b.model.mandatory.length} mandatory roles, {b.model.implications.length} comparisons, " ++
@@ -1901,12 +1919,13 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
     let sealedNs : List String := said00.filterMap fun f =>
       if f.1 == "ObjectTypeIsStoredThroughFunction" then f.2.head? else none
     let envB := envBytes
-    let said0 := if envB.isEmpty then said00 else said00.map fun f =>
+    let open_ (f : Core.Fact) : Core.Fact :=
       let sealedAt : List Nat := match fts.find? (·.1 == f.1) with
         | some (_, ns) => (ns.mapIdx fun i n => (i, " ".intercalate n)).filterMap fun (i, n) =>
             if sealedNs.contains n then some i else none
         | none => []
       (f.1, f.2.mapIdx fun i v => if sealedAt.contains i then v else unmaskEnv envB v)
+    let said0 := if envB.isEmpty then said00 else said00.map open_
     if timed then stamp "the facts said" said0.length
     -- the fact types the .env's facts are of, named and counted and never valued: a secret the .env states as a
     -- value of an object type not stored through a Function is stored as it is said
@@ -1943,12 +1962,15 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
     -- the host as the store takes it (env:seal), and the census never holds it
     let envAt (o n : Nat) : Core.Form :=
       .comp (.prim "env:seal") (.const (.q [.a (envFile.getD ""), .a (toString o), .a (toString n)]))
-    let (sealedFs, plainFs) := saidRead.partition fun f => f.2.any fun v => (envRef v).isSome
-    let saidForm : Core.Form := if sealedFs.isEmpty then .const (Core.popObj saidRead) else
+    let sealing := fun f : Core.Fact => f.2.any fun v => (envRef v).isSome
+    let say (facts : List Core.Fact) : Core.Form :=
+      let (sealedFs, plainFs) := facts.partition sealing
+      if sealedFs.isEmpty then .const (Core.popObj facts) else
       .comp (.prim "concat") (Core.listF [.const (Core.popObj plainFs), Core.listF (sealedFs.map fun f =>
         Core.listF (.const (.a f.1) :: f.2.map fun v => match envRef v with
           | some (o, n) => envAt o n
           | none => .const (.a v)))])
+    let sealedFs := saidRead.filter sealing
     if !sealedFs.isEmpty then IO.println s!"env: {sealedFs.length} facts said hold a value the store takes sealed"
     let ftNames : Std.HashSet String := fts.foldl (fun h x => h.insert x.1) {}
     let unplanned := (saidRead.map (·.1)).eraseDups.filter fun k => !ftNames.contains k
@@ -2286,7 +2308,7 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
     let verbDefs : List (String × (Unit → V)) := served.map fun v => ("verb:" ++ v.1, fun _ => v.2.toV)
     let initDefs : Core.Publication.Definitions := [
         ("app:init_db", fun _ => (Core.Sql.initF ddl).toV),
-        ("app:said", fun _ => (Core.Form.comp (Core.Serve.fileWalkF A) saidForm).toV),
+        ("app:said", fun _ => (Core.Form.comp (Core.Serve.fileWalkF A) (say saidRead)).toV),
         ("app:prompts", fun _ => (Core.Form.const (Core.Serve.promptsOf saidRead)).toV),
         ("app:skills", fun _ => (Core.Form.const (Core.Serve.skillsOf saidRead)).toV),
         ("app:init", fun _ => (Core.Form.comp (.prim "app:init_db")
@@ -2347,6 +2369,30 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
     IO.println (s!"fact types a write of one fact type loads, over {sizes.size}: median {pct 50}, p90 {pct 90}, " ++
       s!"max {sizes.back?.getD 0}")
     IO.println s!"rules that say no leg: {(sch.rules.filter fun r => !r.legs.any (!·.neg)).length}"
+    -- what this compile says, from which the next one reads it back, and the change from the one before (Core.Install)
+    if let some b := boot then
+      let compiler := toString (hash (← IO.FS.readBinFile (← IO.appPath)))
+      IO.FS.writeFile (path ++ ".said") (Lean.Json.mkObj [("compiler", Lean.toJson compiler),
+        ("schema", Lean.toJson (b.facts.map fun f => f.1 :: f.2)), ("said", Lean.toJson (said00.map fun f => f.1 :: f.2))]).compress
+      if let some served ← IO.getEnv "CENSUS_BEFORE" then
+        let read : Except String Core.Serve.Install.Side ← do
+          let some j := before | pure (.error "the compile before left no account of what it said")
+          if (j.getObjValAs? String "compiler").toOption != some compiler then pure (.error "the compiler changed") else
+          let ddl := ((← IO.FS.readFile (served ++ ".ddl")).splitOn ";\n").filter (· != "")
+          pure do
+            let (m, S) ← Core.Bootstrap.replay (Core.Bootstrap.declarations (← factsBefore "schema"))
+            return .of m S (← factsBefore "said") ddl
+        if timed then stamp "the compile before" (read.toOption.map (·.said.length)).get!
+        match read.bind fun o => Core.Serve.Install.plan o (.of b.model b.program said00 ddl) with
+        | .error why => IO.println s!"install: the store is built from the start: {why}"
+        | .ok p =>
+          if timed then stamp "the change" p.adds.length
+          IO.println (s!"install: {p.steps.length} statements change the tables; {p.adds.length} facts said, " ++
+            s!"{p.drops.length} withdrawn; {p.heads.length} fact types derived anew; new constraints asked: {p.asks}")
+          let h ← IO.FS.Handle.mk (path ++ ".install") .write
+          let defs := Core.Serve.Install.definitions A (say ∘ List.map open_) p
+          let _ ← writeDefs (defs.map fun (k, f) => (k, f ())) 1000000000000 h.putStr (fun _ _ => pure ())
+          h.flush
   if dump == some "heads" then
     for o in drs do
       match o with

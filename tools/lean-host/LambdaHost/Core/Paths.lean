@@ -40,11 +40,20 @@ private def argsOfStep (id : String) (args : List Join.Arg) : List Fact :=
     | .var j => (argument, [id, toString (j+1), toString (i+1)])
     | .val v => (constantValue, [id, v, toString (i+1)])
 
+/-- A generated object is named within what it belongs to, by its place among its fellows there. A declaration added
+elsewhere leaves the name as it was, so what the store says of the object stands. The counts are those of the names
+given so far. -/
+abbrev Counts := Std.HashMap String Nat
+
+def Counts.next (seen : Counts) (owner kind : String) : String × Counts :=
+  let base := owner ++ kind
+  let k := seen.getD base 0 + 1
+  (base ++ toString k, seen.insert base k)
+
 /-- The projection shares its path's identity. Steps have independent identities
 even when two visits read the same roles. A comparison has two arguments. -/
-def pathFacts (n : Nat) (kind : String) (r : Join.JRule) (agg : Option Agg.ARule := none) :
+def pathFacts (id : String) (n : Nat) (kind : String) (r : Join.JRule) (agg : Option Agg.ARule := none) :
     List Fact := Id.run do
-  let id := "path." ++ toString n
   let mut rows : Array Fact := #[(pathKind, [id, kind]), (pathName, [id, r.head]), (pathOrder, [id, toString n])]
   rows := rows ++ (argsOfStep id r.out).toArray
   for (l, i) in r.legs.zipIdx do
@@ -67,10 +76,9 @@ def pathFacts (n : Nat) (kind : String) (r : Join.JRule) (agg : Option Agg.ARule
 
 /-- The schema's value constraints enumerate singleton inclusive ranges.
 The declaration order preserves the literal facts' order in the program. -/
-def valueFacts (n : Nat) (f : Fact) : Except String (List Fact) := do
+def valueFacts (range : String) (n : Nat) (f : Fact) : Except String (List Fact) := do
   let [v] := f.2 | throw s!"invalid literal of {f.1}"
   if !f.1.startsWith "VC " then throw s!"unknown literal relation {f.1}"
-  let range := "value.range." ++ toString n
   let b := range ++ ".bound"
   return [(ranges, [(f.1.drop 3).toString, range]), (rangeOrder, [range, toString n]),
     (lower, [range, b]), (upper, [range, b]), (lexical, [b, v]), (clusivity, [b, "inclusive"])]
@@ -133,13 +141,17 @@ def readFold (ix : Index) (id : String) (jr : Join.JRule) : Except String Agg.AR
   return ⟨jr.head, jr, n, pos, if op == "count" then .count else .sum⟩
 
 /-- Spans, paths and literal ranges have one declaration order. Keep repeated
-occurrences of a constraint distinct. The identifiers themselves are opaque. -/
+occurrences of a constraint distinct. The identifiers themselves are opaque.
+An ordinal can be left out, as where a declaration was retired or one can
+still come between two others, and none can be of two occurrences. -/
 def schedule (p : List Fact) : Except String (List (String × String)) := do
   let mut entries := []
   for (k, vs) in p do
     if ![occurs, pathOrder, rangeOrder].contains k then continue
     let [id, pos] := vs | throw s!"invalid order in {k}"
     entries := (← ordinal pos, k, id) :: entries
-  orderedValues "constraint occurrences" entries
+  let sorted := entries.mergeSort fun a b => decide (a.1 ≤ b.1)
+  if (sorted.zip sorted.tail).any fun (a, b) => a.1 == b.1 then throw "two occurrences at one Declaration Order"
+  return sorted.map Prod.snd
 
 end Core.Bootstrap

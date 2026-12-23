@@ -13,6 +13,7 @@ def programFacts (s : Schema) (cs : CSchema) (modes : Modes) (sentences : List I
     Except String (List Fact) := do
   let mut rows := #[]
   let mut n := 1
+  let mut seen : Counts := {}
   for (k, ks) in cs.ucs do
     let some u := s.ucs.find? (fun u => u.ft == k && positions s u == ks)
       | throw s!"unknown uniqueness occurrence of {k}"
@@ -28,7 +29,10 @@ def programFacts (s : Schema) (cs : CSchema) (modes : Modes) (sentences : List I
     if let some a := todo.find? (fun a => a.fills modes && a.rule == r) then
       rows := rows.push (occurs, [a.name, toString n])
       todo := todo.erase a
-    else rows := rows ++ (pathFacts n "implication" r).toArray
+    else
+      let (id, s) := seen.next r.head ".path."
+      seen := s
+      rows := rows ++ (pathFacts id n "implication" r).toArray
     n := n + 1
   let mut tests := cs.tests
   for _ in cs.tests do
@@ -38,21 +42,32 @@ def programFacts (s : Schema) (cs : CSchema) (modes : Modes) (sentences : List I
       tests := tests.drop a.tests.length
       todo := todo.erase a
     else
-      rows := rows ++ (pathFacts n "prohibition" t).toArray
+      let (id, s) := seen.next t.head ".path."
+      seen := s
+      rows := rows ++ (pathFacts id n "prohibition" t).toArray
       tests := ts
     n := n + 1
   if let a :: _ := todo then throw s!"no occurrence of {a.name}"
   for f in cs.lits do
-    rows := rows ++ (← valueFacts n f).toArray
+    let (id, s) := seen.next (f.1.drop 3).toString ".range."
+    seen := s
+    rows := rows ++ (← valueFacts id n f).toArray
     n := n + 1
   for r in cs.xucs do
-    rows := rows ++ (pathFacts n "external uniqueness" r).toArray
+    let (id, s) := seen.next r.head ".path."
+    seen := s
+    rows := rows ++ (pathFacts id n "external uniqueness" r).toArray
     n := n + 1
   for (a, b) in cs.subs do
-    rows := rows ++ (pathFacts n "subset" a).toArray ++ (pathFacts (n+1) "superset" b).toArray
+    let (one, s) := seen.next a.head ".path."
+    let (two, s) := s.next b.head ".path."
+    seen := s
+    rows := rows ++ (pathFacts one n "subset" a).toArray ++ (pathFacts two (n+1) "superset" b).toArray
     n := n + 2
   for a in cs.aggs do
-    rows := rows ++ (pathFacts n "aggregate" a.jr (some a)).toArray
+    let (id, s) := seen.next a.jr.head ".path."
+    seen := s
+    rows := rows ++ (pathFacts id n "aggregate" a.jr (some a)).toArray
     n := n + 1
   return rows.toList
 
@@ -111,6 +126,7 @@ private def executable (m : Model) (p : List Fact) : Except String CSchema := do
   if pending.isSome then throw "missing superset"
   if let c :: _ := remaining then throw s!"missing occurrence of {c}"
   if paths.size != (ofType p pathKind).length then throw "missing path order"
+  if lits.size != values.length then throw "missing order of a value range"
   let primaries := m.speech.filterMap fun ft => do
     let t ← ft.readings.head?
     return (Verbalization.bind (Verbalization.render ft t), ft.name)

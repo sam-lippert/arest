@@ -462,7 +462,7 @@ public class Router {
                 note = "";
                 new File(dir).mkdirs();
                 File log = new File(dir, writes ? "install.log" : "check.log");
-                try { p = writes ? Compile.child(pkg, dir, log) : Compile.census(pkg, null, log); }
+                try { p = writes ? Compile.child(pkg, dir, log) : Compile.census(pkg, null, null, log); }
                 catch (Exception e) { busy = null; throw e; }
                 w = watch(p, log, verb, writes);
             }

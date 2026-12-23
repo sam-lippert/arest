@@ -10,6 +10,8 @@ import subprocess
 from uuid import uuid4
 import unittest
 
+from role_parity import within
+
 HOST = Path(__file__).resolve().parents[1]
 BUILD = HOST / ".lake" / "build"
 EXE = BUILD / "bin" / ("readings-census.exe" if os.name == "nt" else "readings-census")
@@ -18,7 +20,7 @@ ENV = {k: v for k, v in os.environ.items() if not k.startswith("CENSUS_")}
 
 # A sentence that states a rule, a value range or the place of a check carries a number that depends on every rule
 # before it. The two producers say one rule differently, which role_parity.py compares in full.
-NUMBERED = re.compile(r"'(?:path|value\.range)\.\d+|^Constraint '[^']*' occurs at Declaration Order ")
+NUMBERED = re.compile(r"'(?:[^']*\.)?(?:path|range)\.\d+|^Constraint '[^']*' occurs at Declaration Order ")
 
 
 def split(lines):
@@ -45,8 +47,9 @@ class ProgramReadings(unittest.TestCase):
         lam = subprocess.run(["node", HOST.parent / "js-runner" / "cold.js",
                               HOST.parents[1] / "metamodel", "--", "forml"],
                              cwd=BUILD, env=ENV, encoding="utf-8", capture_output=True, check=True)
-        self.assertCountEqual(split(lam.stdout.splitlines())[0], split(self.doc.splitlines())[0])
-        read, expected = (json.loads(run("--from-forml", source=text).stdout) for text in (lam.stdout, self.doc))
+        cold = within(lam.stdout)
+        self.assertCountEqual(split(cold.splitlines())[0], split(self.doc.splitlines())[0])
+        read, expected = (json.loads(run("--from-forml", source=text).stdout) for text in (cold, self.doc))
         self.assertEqual((read["program"].pop("rules"), expected["program"].pop("rules")), (125, 81))
         self.assertEqual(read, expected)
 
@@ -67,7 +70,7 @@ class ProgramReadings(unittest.TestCase):
         src = [folder / "gate.md", meta]
         lam = subprocess.run(["node", HOST.parent / "js-runner" / "cold.js", *src, "--", "forml"],
                              cwd=BUILD, env=env, encoding="utf-8", capture_output=True, check=True)
-        cold = lam.stdout.splitlines()
+        cold = within(lam.stdout).splitlines()
         expected = run("--program-readings", *src, env=env).stdout.splitlines()
         self.assertCountEqual(split(cold)[0], split(expected)[0])
         document = run("--service-readings", folder, env=env).stdout
@@ -102,9 +105,8 @@ class ProgramReadings(unittest.TestCase):
             pop.unlink(missing_ok=True)
 
     def test_changed_literal_reaches_the_generated_validator(self):
-        # Value-range ordinals move when other declarations are added.
-        [old] = [s for s in self.doc.splitlines() if s.startswith("Bound 'value.range.")
-                 and s.endswith(".bound' has Lexical Value 'Alethic'.")]
+        [old] = [s for s in self.doc.splitlines()
+                 if re.fullmatch(r"Bound '[^']*\.range\.\d+\.bound' has Lexical Value 'Alethic'\.", s)]
         edited = self.replace_once(old, old.replace("Alethic", "EditedModality"))
         definitions = run("--from-forml", "--read-server", source=edited).stdout
         self.assertIn("verb:validate", definitions)

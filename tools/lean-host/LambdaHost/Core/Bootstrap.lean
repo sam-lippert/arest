@@ -35,14 +35,17 @@ private def sentencesOf (objs : List Verbalization.Obj) (cs : CSchema) (modes : 
   -- the fact types modes derive, a set asked for each implication (Implication.fills scans modes for each)
   let filled := Std.HashSet.ofList (modes.map (·.1))
   let mut out := #[]
+  let mut seen : Counts := {}
   for o in objs do
     let some (eq, r) := jr (boundOf o) | continue
     if current == some r.head || !representable r then continue
-    let a : Implication := ⟨r.head ++ ".comparison." ++ toString (out.size + 1), eq, r⟩
+    let (id, counted) := seen.next r.head ".comparison."
+    let a : Implication := ⟨id, eq, r⟩
     if filled.contains a.rule.head then
       if !cs.rules.contains r then continue
     else
       if !a.tests.all cs.tests.contains || (eq && (converseTests r).isEmpty) then continue
+    seen := counted
     out := out.push a
   return out.toList
 
@@ -196,6 +199,93 @@ private def author (objs : List Verbalization.Obj) (c : CSchema × List String) 
     modes.map (fun (k, m) => (mode, [k, m])) ++ comparisons.toList
   return some (facts ++ assertionOrder objs ++ (← programFacts s (withChoices objs c) modes sentences), words.toList)
 
+/-! ### The ordinals a declaration keeps
+
+What a compile says is entered beside what the compile before said (Serve.Install), so a declaration that was there
+keeps its ordinal, and one that is new takes one between those of its neighbors. A declaration in the middle then
+changes no fact of the others. What is read back from the facts is the program of the readings whatever the ordinals
+are (fromReadings). -/
+
+/-- The sequence an ordinal is of. The occurrences in the program have one, whichever kind they are. -/
+private def sequenceOf (k : String) : Option String :=
+  if [occurs, pathOrder, rangeOrder].contains k then some occurs
+  else if [ftOrder, cOrder, assertedAt].contains k then some k else none
+
+/-- The places in a sequence of numbers that make a longest part of it that increases. -/
+def increasing (xs : Array Nat) : Std.HashSet Nat := Id.run do
+  -- the place of the least number each length of such a part can end in, and the place before each
+  let mut ends : Array Nat := #[]
+  let mut before : Array (Option Nat) := #[]
+  for (x, i) in xs.zipIdx do
+    let mut (lo, hi) := (0, ends.size)
+    for _ in [0:ends.size] do
+      if lo ≥ hi then break
+      let mid := (lo + hi) / 2
+      if xs.getD (ends.getD mid 0) 0 < x then lo := mid + 1 else hi := mid
+    before := before.push (if lo == 0 then none else ends[lo - 1]?)
+    ends := if lo < ends.size then ends.set! lo i else ends.push i
+  let mut out := {}
+  let mut at_ := ends.back?
+  for _ in [0:ends.size] do
+    let some i := at_ | break
+    out := out.insert i
+    at_ := (before[i]?).join
+  return out
+
+/-- What lies between two ordinals that are given afresh. -/
+def ordinalGap := 1024
+
+/-- Ordinals for things in their order, some of which had one. As many as can keep theirs do. Those between two of these
+share the space there, and where that is too little they take the next one's with it. -/
+def ordinals (had : Array (Option Nat)) : Array Nat := Id.run do
+  let old := had.zipIdx.filterMap fun (n, i) => n.map (·, i)
+  let part := increasing (old.map (·.1))
+  let keeps : Std.HashSet Nat := .ofList (old.zipIdx.toList.filterMap fun ((_, i), j) => if part.contains j then some i else none)
+  let mut out := #[]
+  let mut last := 0
+  -- the things since the last that kept its ordinal
+  let mut run := 0
+  for (n, i) in had.zipIdx do
+    run := run + 1
+    let some n := n | continue
+    if keeps.contains i && last < n && (run == 1 || 4 * run ≤ n - last) then
+      for j in [1:run] do out := out.push (last + (n - last) * j / run)
+      out := out.push n
+      last := n
+      run := 0
+  for j in [1:run + 1] do out := out.push (last + j * ordinalGap)
+  return out
+
+/-- The facts a compile says with the ordinals the compile before gave (ordinals), where they are for a store. -/
+def placed (before : Option (List Fact)) (facts : List Fact) : List Fact := Id.run do
+  let some before := before | return facts
+  let ident := fun (k id : String) => k ++ "\t" ++ id
+  let mut had : Std.HashMap String (List Nat) := {}
+  for (k, vs) in before do
+    if (sequenceOf k).isNone then continue
+    let [id, n] := vs | continue
+    let some n := n.toNat? | continue
+    had := had.insert (ident k id) ((n :: had.getD (ident k id) []).mergeSort)
+  let mut sequences : Std.HashMap String (Array (Nat × String)) := {}
+  for (k, vs) in facts do
+    let some s := sequenceOf k | continue
+    let [id, n] := vs | continue
+    let some n := n.toNat? | continue
+    sequences := sequences.insert s ((sequences.getD s #[]).push (n, ident k id))
+  let mut given : Std.HashMap (String × Nat) Nat := {}
+  for (s, xs) in sequences.toList do
+    let xs := xs.qsort fun a b => a.1 < b.1
+    let mut olds := #[]
+    for (_, id) in xs do
+      -- a constraint that occurs twice keeps its ordinals in their order
+      let ns := had.getD id []
+      olds := olds.push ns.head?
+      had := had.insert id ns.tail
+    for ((n, _), m) in xs.zip (ordinals olds) do given := given.insert (s, n) m
+  return facts.map fun f => match sequenceOf f.1, f.2 with
+    | some s, [id, n] => (f.1, [id, ((n.toNat?.bind fun n => given[(s, n)]?).map toString).getD n])
+    | _, _ => f
+
 /-- The relations exported by declarations. Other population facts such
 as a provided rule's provenance supply no input to the executable reader. -/
 def declarations (p : List Fact) : List Fact := p.filter fun f => exported.contains f.1
@@ -213,27 +303,28 @@ private def mismatch (a b : CSchema) : String :=
 
 /-- Translation validation at the publication boundary. The value installed
 is the reader's independent result. The source only supplies the comparison
-and diagnostic, never a replacement for a missing rule or test. -/
-def fromReadings (objs : List Verbalization.Obj) (c : CSchema × List String) (stored : List BReading := []) :
-    Except String (Option Result) :=
+and diagnostic, never a replacement for a missing rule or test. Over a store,
+the declarations keep the ordinals the compile before said (placed). -/
+def fromReadings (objs : List Verbalization.Obj) (c : CSchema × List String) (stored : List BReading := [])
+    (before : Option (List Fact) := none) : Except String (Option Result) :=
   match author objs c stored with
   | .error e => .error e
   | .ok none => .ok none
   | .ok (some (facts, words)) =>
-    match replay (declarations facts) with
+    match replay (declarations (placed before facts)) with
     | .error e => .error e
     | .ok (m, program) =>
       if !renders m words || !ReadingMeaning.aligned objs m then
         .error "stored readings disagree with the declared predicates, players or role placements"
-      else if program = withParticipation objs c then .ok (some ⟨facts, m, program⟩)
+      else if program = withParticipation objs c then .ok (some ⟨placed before facts, m, program⟩)
       else .error (mismatch (withParticipation objs c) program)
 
 /-- Every successfully published metamodel package, in every enumeration of
 its declaration rows, gives exactly the schema of the readings. This includes
 multiplicity and ordering of violations and join bindings. The theorem also
 identifies the compiler's installed value and the internal proof description. -/
-theorem fromReadings_replay {objs : List Verbalization.Obj} {stored : List BReading} {b : Result}
-    (h : fromReadings objs (compileFast objs) stored = .ok (some b)) {p : List Fact}
+theorem fromReadings_replay {objs : List Verbalization.Obj} {stored : List BReading} {before : Option (List Fact)}
+    {b : Result} (h : fromReadings objs (compileFast objs) stored before = .ok (some b)) {p : List Fact}
     (hp : p.Perm (declarations b.facts)) :
     replay p = .ok (b.model, withParticipation objs (schemaOf objs, shortHeads objs)) ∧
     b.program = withParticipation objs (schemaOf objs, shortHeads objs) ∧
@@ -257,8 +348,8 @@ theorem fromReadings_replay {objs : List Verbalization.Obj} {stored : List BRead
 /-- Successful publication checks the whole independent source inventory.
 For each admitted spelling the database query has its specified truth
 conditions, including all permutations of repeated players. -/
-theorem fromReadings_meaning {objs : List Verbalization.Obj} {stored : List BReading} {b : Result}
-    {c : CSchema × List String} (h : fromReadings objs c stored = .ok (some b))
+theorem fromReadings_meaning {objs : List Verbalization.Obj} {stored : List BReading} {before : Option (List Fact)}
+    {b : Result} {c : CSchema × List String} (h : fromReadings objs c stored before = .ok (some b))
     (S : Verbalization.Segmenter)
     (hw : ∀ e ∈ ReadingMeaning.stored b.model, Verbalization.wfB S e.phrase) :
     ReadingMeaning.Agreement S objs b.model := by
