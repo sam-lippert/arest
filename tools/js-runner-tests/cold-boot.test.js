@@ -153,17 +153,17 @@ test('the metamodel admits itself and supplies queries without a carrier', () =>
 
   const model = run('k:cold_admit', parsed);
   assert.notEqual(model, '#');
-  assert.equal(model[1].length, 54);
-  assert.equal(model[2].length, 52);
+  assert.equal(model[1].length, 55);
+  assert.equal(model[2].length, 53);
   assert.equal(model[3][5].length, 1);
   const db = run('k:boot_model', model);
   assert.notEqual(db, '#');
-  assert.equal(rows(db, 'FactTypeHasRole').length, 918);
-  assert.equal(rows(db, 'FactTypeHasArity').length, 470);
-  assert.equal(rows(db, 'RoleHasPositionInReading').length, 923);
-  assert.equal(rows(db, 'RoleIsFunctional').length, 251);
+  assert.equal(rows(db, 'FactTypeHasRole').length, 911);
+  assert.equal(rows(db, 'FactTypeHasArity').length, 467);
+  assert.equal(rows(db, 'RoleHasPositionInReading').length, 916);
+  assert.equal(rows(db, 'RoleIsFunctional').length, 250);
   const mandatory = rows(db, 'RoleIsMandatory').flat();
-  assert.equal(mandatory.length, 89);
+  assert.equal(mandatory.length, 86);
   assert.ok(mandatory.includes('RoleHasPositionInReading.1'));
   assert.ok(mandatory.includes('ObjectTypeInstanceIsInstanceOfObjectType.1'));
   assert.deepEqual(rows(db, 'RoleHasPositionInReading')
