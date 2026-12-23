@@ -55,6 +55,15 @@ Parcel is watched. *
 Parcel is tracked. +
 + Parcel is tracked if that Parcel is watched.
 
+<!-- Semi-derived, and no sentence says how: it holds what is entered, and a rule may deny it. -->
+Parcel is fragile. +
+Parcel is stackable. *
+* Parcel is stackable iff that Parcel is at some Depot and it is not true that that Parcel is fragile.
+<!-- Derived, and no sentence says how, so that no fact of it is known does not say that there is none. -->
+Parcel is lost. *
+Parcel is traceable. *
+* Parcel is traceable iff that Parcel is at some Depot and it is not true that that Parcel is lost.
+
 <!-- One comparison with a literal, in full and in short three times, and two others. -->
 Kilogram Count is a value type.
   The data type of Kilogram Count is decimal.
@@ -188,6 +197,18 @@ class Defaults(unittest.TestCase):
         least = {"ParcelIsHoisted", "ParcelIsLifted", "ParcelIsHeavy", "ParcelIsCraned"}
         self.assertEqual(held, {"p1": {"ParcelIsLight"}, "p2": {"ParcelIsLight"}, "p3": set(), "p4": least,
                                 "p5": least | {"ParcelIsStrapped"}})
+
+    def test_no_rule_said(self):
+        self.write("assert", [AT, "p1", "north"], [AT, "p2", "north"], ["ParcelIsFragile", "p2"])
+        self.assertIn("ParcelIsStackable", self.facts("p1"))
+        self.assertNotIn("ParcelIsStackable", self.facts("p2"))
+        # The denial follows what is entered.
+        self.write("assert", ["ParcelIsFragile", "p1"])
+        self.write("retract", ["Parcel", "p2"], ["ParcelIsFragile", "T"])
+        self.assertNotIn("ParcelIsStackable", self.facts("p1"))
+        self.assertIn("ParcelIsStackable", self.facts("p2"))
+        for parcel in ("p1", "p2"):
+            self.assertNotIn("ParcelIsTraceable", self.facts(parcel))
 
     def test_last_entered_fact(self):
         self.write("assert", [AT, "p1", "south"], [AT, "p2", "south"], [BY, "p2", "green"], [AT, "p3", "south"])

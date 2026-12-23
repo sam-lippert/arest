@@ -1767,7 +1767,7 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
   if dump == some "values" then
     for n in dis do IO.println s!"VALUES\t{" ".intercalate n}"
   -- the rules as Core.rulesOf keeps them: keepStrat over the compiled rules, then posRules
-  let unf := Core.unfixedIn dk
+  let unf := Core.unfixedIn dk (objs.toList.filterMap (Core.ruledKeyIn nm as))
   let po := Core.popIn res (Core.valueNouns objs.toList).contains pr
   let pre := objs.toList.flatMap (Core.ruleOfD nm as dk sp po jr)
   let B := Core.mcPosOf sch.mcs

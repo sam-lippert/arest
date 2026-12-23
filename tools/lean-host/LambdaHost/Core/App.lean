@@ -569,11 +569,12 @@ its consequent and its comparisons read (bindPop_bound, popOf_binds), and the jo
 each assignment that makes its said legs facts, puts each such variable in its noun's population, some fact matching
 such a leg with it at the variable the leg binds, passes its comparisons and makes no denied leg a fact under an
 assignment agreeing on its said legs' variables and those (mem_bindPop_derive, mem_freeVars), it holds those none of
-whose denied fact types a sentence declares derived or a compiled rule derives and each deriving a value at each
-position a mandatory constraint reads of its consequent's fact
-type (mem_rules, mem_unfixed); of each bound rule that compiles, a rule over bare nouns read as the bound rule it says,
-each noun one variable (boundOf), whose consequent's fact type is declared asserted only, a sentence declaring it
-declaring it asserted and none derived (assertedOnly_iff, assertedOnlyIn_iff), and neither whose consequent nor any of
+whose denied fact types a compiled rule derives or a sentence declares derived, save one declared semi-derived that no
+sentence says a rule for, whose facts are those entered, and each deriving a value at each position a mandatory
+constraint reads of its consequent's fact type (mem_rules, mem_unfixed); of each bound rule that compiles, a rule over
+bare nouns read as the bound rule it says, each noun one variable (boundOf), whose consequent's fact type is declared
+asserted only, a sentence declaring it declaring it asserted and none derived (assertedOnly_iff, assertedOnlyIn_iff),
+and neither whose consequent nor any of
 whose legs is over an object type's population (factLegs_iff), it holds the test where the core checks it, each variable
 of its comparisons one a said leg binds and no two of the legs the test denies, the rule's denied legs and its
 consequent (deniedLegs), sharing a variable no said leg binds (testable_iff, mem_saidVars); the test, of a join that
@@ -1045,7 +1046,8 @@ def ReadingsCanonical (Sg : Segmenter) : Prop :=
         ∃ kjn ∈ playedAr objs a, ∃ vs, (kjn.1, vs) ∈ P ∧ vs.length = kjn.2.2 ∧ vs[kjn.2.1]? = some x)) ∧
     (∀ r, (r ∈ (schemaOf objs).rules → r ∈ objs.flatMap (ruleOf objs) ∧
         ∀ p, (r.head, p) ∈ (schemaOf objs).mcPos → p < r.out.length) ∧
-      (r ∈ objs.flatMap (ruleOf objs) → (∀ l ∈ r.legs, l.neg = true → l.ft ∉ unfixedIn (declsOf objs) ∧
+      (r ∈ objs.flatMap (ruleOf objs) →
+        (∀ l ∈ r.legs, l.neg = true → l.ft ∉ unfixedIn (declsOf objs) (ruledOf objs) ∧
           ∀ r' ∈ objs.flatMap (ruleOf objs), r'.head ≠ l.ft) →
         (∀ p, (r.head, p) ∈ (schemaOf objs).mcPos → p < r.out.length) → r ∈ (schemaOf objs).rules)) ∧
     stratB (schemaOf objs).rules = true ∧
@@ -1075,8 +1077,12 @@ def ReadingsCanonical (Sg : Segmenter) : Prop :=
                 (∀ i ∈ freeVars r, τ i = σ i) → (l.ft, l.args.map (Join.ev τ)) ∉ P) ∧
               (∀ c ∈ r.cmps, Join.holds c.op (Join.ev σ c.a) (Join.ev σ c.b) = true) ∧
               f = (r.head, r.out.map (Join.ev σ)))) ∧
-    (∀ k, k ∈ unfixedIn (declsOf objs) ↔ ∃ r, ftKey objs r = some k ∧ (Verbalization.Obj.factType r true ∈ objs ∨
-      ∃ as, Verbalization.Obj.readings r as true ∈ objs)) ∧
+    (∀ k, k ∈ unfixedIn (declsOf objs) (ruledOf objs) ↔
+      (∃ r, ftKey objs r = some k ∧ (Verbalization.Obj.factType r true ∈ objs ∨
+        ∃ as, Verbalization.Obj.readings r as true ∈ objs)) ∧
+      ((∃ o ∈ objs, ruledKey objs o = some k) ∨
+        ¬ ∃ r, ftKey objs r = some k ∧ (Verbalization.Obj.factType r false ∈ objs ∨
+          ∃ as, Verbalization.Obj.readings r as false ∈ objs))) ∧
     (∀ k, derivedOnlyIn (declsOf objs) k = true ↔
       (∃ r, ftKey objs r = some k ∧ (Verbalization.Obj.factType r true ∈ objs ∨
         ∃ as, Verbalization.Obj.readings r as true ∈ objs)) ∧

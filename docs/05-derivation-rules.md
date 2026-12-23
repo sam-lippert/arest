@@ -14,7 +14,7 @@ Halpin ORM 2 uses three graphical markers on derived fact types. In FORML 2 text
 |---|---|---|
 | `*` | fully derived | The fact type is always computed from the rule. Asserting directly is a violation. |
 | `**` | derived and stored | Same as `*`, but materialized for performance (e.g., a SQL trigger produces the stored column). |
-| `+` | semi-derived | The fact type can be computed from the rule, AND may be asserted directly. Used where the rule is a sufficient condition but not the only path. Where a constraint allows one value, what the rule gives is the default: an asserted value takes its place, and the default is back when that value is retracted. |
+| `+` | semi-derived | The fact type can be computed from the rule, AND may be asserted directly. Used where the rule is a sufficient condition but not the only path. Where a constraint allows one value, what the rule gives is the default: an asserted value takes its place, and the default is back when that value is retracted. Where no rule is given, the fact type holds what is asserted, and another rule may deny it (`it is not true that`). |
 
 The parser translates the marker into a `Fact Type has Derivation Mode` instance fact against the metamodel (see `readings/core.md`). Downstream generators read the mode and decide whether to emit storage, a trigger, or a view.
 
