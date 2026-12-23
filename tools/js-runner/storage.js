@@ -1,5 +1,5 @@
 // The storage interface the sqlite:* registrations are answered through (registrations.js), and its two backends:
-// files, through bun:sqlite, and a Durable Object's own database, through ctx.storage.sql. The registrations decide
+// files, through sqlite.js, and a Durable Object's own database, through ctx.storage.sql. The registrations decide
 // nothing about where a database is; the host that registers them passes the backend it has.
 //
 // A backend answers:
@@ -38,7 +38,7 @@ function realText(v) {
 
 const utf8 = new TextDecoder("utf-8");
 
-// a value as bun:sqlite gives it with safeIntegers: an integer is a bigint, so a real is always a number
+// a value as sqlite.js gives it: an integer is a bigint, so a real is always a number
 function fileText(v) {
   if (v === null || v === undefined) return "#";
   if (typeof v === "bigint") return v.toString();
@@ -81,7 +81,7 @@ function durableBind(ps, hashIsNull) {
 // would read the store's schema again every time. Any other database is opened for a write and closed after it.
 function fileStorage(kept) {
   const fs = require("fs");
-  const { Database } = require("bun:sqlite");
+  const { Database } = require("./sqlite.js");
   const open = (p, readOnly) => readOnly
     ? new Database(p, { readonly: true, safeIntegers: true })
     : new Database(p, { readwrite: true, create: true, safeIntegers: true });

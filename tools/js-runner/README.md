@@ -38,10 +38,10 @@ the callback and the checks an agent can use without a display.
 
 `host.js` serves a store the core built (`java Compile`, see the
 [Java runner](../java-runner/README.md)), with the answers the Java `Host`
-gives. It needs Bun for its SQLite. From this directory:
+gives. Bun runs it, and so does Node from 22.16, each with its own SQLite. From this directory:
 
 ```sh
-bun host.js <store directory>                        # MCP on stdio
+bun host.js <store directory>                        # MCP on stdio, or node host.js, and so below
 bun host.js <store directory> --call <tool> <json>   # one call, answered on stdout
 bun host.js <store directory> --http 8787            # the generated HTTP and the browser's viewer, on loopback
 bun host.js <store directory> --mcp 8788             # MCP over HTTP, for a client elsewhere

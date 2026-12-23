@@ -4,9 +4,10 @@ main = "worker.js"
 compatibility_date = "2026-06-01"
 compatibility_flags = ["nodejs_compat"]
 
-# the JS host requires bun:sqlite for its file backend, which a Worker never uses: the stub answers it with an error
+# the JS host requires a SQLite for its file backend, which a Worker never uses: the stub answers it with an error
 [alias]
 "bun:sqlite" = "./bun-sqlite-stub.js"
+"node:sqlite" = "./bun-sqlite-stub.js"
 
 # the viewer's client is sent to the browser as it is written, and does not run here
 [[rules]]

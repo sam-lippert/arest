@@ -35,6 +35,7 @@ BUN = subprocess.run(["bun", "-e", "console.log(process.execPath)"], capture_out
 HOSTS = {
     "java": [*JAVA, "Host"],
     "js": [BUN, str(TOOLS / "js-runner/host.js")],
+    "node": ["node", "--no-warnings", str(TOOLS / "js-runner/host.js")],
     "cs": ["dotnet", str(TOOLS / "cs-runner/host/bin/host/cs-host.dll")],
     "rust": [str(TOOLS / ("rust-host/target/release/arest-serve" + EXE))],
     "wasm": [BUN, str(TOOLS / "rust-host/host.js")],
