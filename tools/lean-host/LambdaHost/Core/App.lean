@@ -11,6 +11,7 @@ import LambdaHost.Core.Rmap
 import LambdaHost.VerbalizationIndependence
 import LambdaHost.Core.Participation
 import LambdaHost.Core.Csdp
+import LambdaHost.Core.LiteralComparison
 import LambdaHost.Core.Families
 import LambdaHost.Core.Local
 import LambdaHost.Core.Judge
@@ -472,7 +473,12 @@ and not read where there is none or more than one (restrictedIn_spec, restricted
 formed (wf_of_restricted). A relative clause, FORML's `… some B that P` as NORMA verbalizes a join path through its back
 reference, is two clauses, the atom before the "that" and `that B P`, B the noun that atom ends with (relAtoms_that); a
 clause with no relative "that" is the one atom the parser reads (relAtoms_plain); a rule, or facts said together, whose
-clauses say one is read so where it is well formed (wf_of_relative). A subtype's definition, Halpin's
+clauses say one is read so where it is well formed (wf_of_relative). A comparison with a literal, FORML's
+`Item Count >= 5` or `Item Count is at least 5`, is the atom `Item Count >= Item Count 5` says, the literal a value of
+the noun compared, where the short clause is no atom as it is said (clauseInFull_short), and in a relative clause, as in
+`some Item Count that is at least 5`, of the noun before the "that" (clauseInFull_that). A rule with antecedents said so
+is read as the rule its primary wording is (withLiterals_rule); what a sentence with such clauses is read as is well
+formed (wf_of_withLiterals). A subtype's definition, Halpin's
 `Each A is a B that P` said derived, declares the subtype A of B (definedSubtype_eq), and is read as that declaration
 where it is well formed (definedSubtypeOf_eq). A compound reference scheme, Halpin's
 `Line(.Hexagram, .Position) is an entity type.`, is read as the sentences it abbreviates that the corpus does not say
@@ -693,6 +699,30 @@ def ReadingsCanonical (Sg : Segmenter) : Prop :=
     Verbalization.relAtoms Sg c = (Verbalization.parseAtom Sg c).map ([·])) ∧
   (∀ (ts : List Verbalization.Tok) (o : Verbalization.Obj), Verbalization.relative Sg ts = some o →
     Verbalization.wf Sg o = true) ∧
+  (∀ (t : Verbalization.Term) (h v : Verbalization.Words) (x : String) (c : List Verbalization.Tok),
+    SaidShort t h v x c → (Join.cmpVerb v).isSome = true → Verbalization.atomOK Sg (comparison t h v x) = true →
+    Verbalization.parseAtom Sg c = none →
+      clauseInFull Sg c = Verbalization.atomToks (comparison t h v x) ∧
+      Verbalization.parseAtom Sg (clauseInFull Sg c) = some (comparison t h v x)) ∧
+  (∀ (s0 s1 nt : List Verbalization.Tok) (a : Verbalization.Atom) (t : Verbalization.Term) (h v : Verbalization.Words)
+    (x : String), Verbalization.relSegs s0 = [s0] → Verbalization.parseAtom Sg s0 = some a →
+    Verbalization.lastNoun a = some nt → (s0.getLast?.map Verbalization.relAfter).getD false = true →
+    Verbalization.qToks t.q ++ (Verbalization.ws h ++ Verbalization.afterToks t) = .kw .that :: nt →
+    SaidEnd v x s1 → (Join.cmpVerb v).isSome = true → Verbalization.atomOK Sg (comparison t h v x) = true →
+    Verbalization.parseAtom Sg (s0 ++ .kw .that :: s1) = none →
+    Verbalization.parseAtom Sg (.kw .that :: nt ++ s1) = none →
+      clauseInFull Sg (s0 ++ .kw .that :: s1) =
+        s0 ++ .kw .that :: (Verbalization.ws v ++ (Verbalization.ws h ++ [.lit x])) ∧
+      Verbalization.relAtoms Sg (clauseInFull Sg (s0 ++ .kw .that :: s1)) = some [a, comparison t h v x]) ∧
+  (∀ (i : Bool) (c : Verbalization.Atom) (as : List (Bool × Verbalization.Atom)) (cs : List (List Verbalization.Tok)),
+    SaidAntes Sg as cs → Verbalization.wf Sg (.drule i c as) = true →
+    Verbalization.atomToks c ++ .kw (if i then .iff else .ifKw) :: Verbalization.sepBy (.kw .andKw) cs ≠
+      Verbalization.verbalize (.drule i c as) →
+    withLiterals Sg (Verbalization.atomToks c ++ .kw (if i then .iff else .ifKw) ::
+        Verbalization.sepBy (.kw .andKw) cs) = some (.drule i c as) ∧
+      Verbalization.parse Sg (Verbalization.verbalize (.drule i c as)) = some (.drule i c as)) ∧
+  (∀ (ts : List Verbalization.Tok) (o : Verbalization.Obj), withLiterals Sg ts = some o →
+    Verbalization.wf Sg o = true ∧ saysClauses o = true) ∧
   (∀ (a b : Verbalization.Words) (art : String) (p : List Verbalization.Tok), "is" ∉ a → (art = "a" ∨ art = "an") →
     a ≠ [] → b ≠ [] →
     Verbalization.definedSubtype (.kw .each :: Verbalization.ws (a ++ "is" :: art :: b) ++ .kw .that :: p) =
@@ -843,8 +873,8 @@ def ReadingsCanonical (Sg : Segmenter) : Prop :=
       (["<"], .lt), (["is", "less", "than"], .lt), (["is", "before"], .lt), (["is", "earlier", "than"], .lt),
       (["<="], .le), (["is", "at", "most"], .le), (["is", "less", "than", "or", "equal", "to"], .le),
       (["is", "no", "later", "than"], .le),
-      ([">"], .gt), (["is", "greater", "than"], .gt), (["exceeds"], .gt), (["is", "after"], .gt),
-      (["is", "later", "than"], .gt),
+      ([">"], .gt), (["is", "greater", "than"], .gt), (["is", "more", "than"], .gt), (["exceeds"], .gt),
+      (["is", "after"], .gt), (["is", "later", "than"], .gt),
       ([">="], .ge), (["is", "at", "least"], .ge), (["is", "greater", "than", "or", "equal", "to"], .ge),
       (["is", "no", "earlier", "than"], .ge)]) ∧
   (∀ (objs : List Verbalization.Obj) (a : Verbalization.Atom) (op : Join.Op),
@@ -2946,6 +2976,11 @@ theorem readingsCanonical (Sg : Segmenter) : ReadingsCanonical Sg :=
     fun _ _ _ _ h0 ha hn hl hs => Verbalization.relAtoms_that Sg h0 ha hn hl hs,
     fun _ h => Verbalization.relAtoms_plain Sg h,
     fun _ _ h => Verbalization.wf_of_relative Sg h,
+    fun _ _ _ _ _ hs hv hok hn => ⟨clauseInFull_short hs hv hok hn, by
+      rw [clauseInFull_short hs hv hok hn]; exact Verbalization.parseAtom_atomToks Sg _ hok⟩,
+    fun _ _ _ _ _ _ _ _ h0 ha hn hl hq hs hv hok hc hp => clauseInFull_that h0 ha hn hl hq hs hv hok hc hp,
+    fun _ _ _ _ hs hw hne => ⟨withLiterals_rule hs hw hne, Verbalization.parse_verbalize Sg _ hw⟩,
+    fun _ _ h => wf_of_withLiterals h,
     fun a b art p ha hart ha0 hb0 => Verbalization.definedSubtype_eq a b art p ha hart ha0 hb0,
     fun _ _ h => Verbalization.definedSubtypeOf_eq Sg h,
     fun _ _ _ _ hpq _ _ _ hv => Join.alt_fact (Join.permOf_permB hpq) hv,

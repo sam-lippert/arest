@@ -60,6 +60,8 @@ adjectives bare, a reading no fact type declares, reads that declared reading, i
                                   (Core.unreadOf), its reading's nouns and its values, as an UNREAD line
   CENSUS_DUMP=impossible ...      also prints each sentence of facts said together under "It is impossible that" or
                                   "It is forbidden that" that compiles to no test, with why, as an IMPOSSIBLE line
+  CENSUS_DUMP=literals ...        also prints each rule, or facts said together, read with a comparison with a literal
+                                  in full (Core.withLiterals), as a DUMP line
   CENSUS_DUMP=restricted ...      also prints each restricted constraint read, with the reading of each of its atoms, as
                                   a DUMP line
   CENSUS_DUMP=relative ...        also prints each rule, or facts said together, read with each relative clause a fact
@@ -124,6 +126,7 @@ import LambdaHost.Core.RoleVerbalization
 import LambdaHost.Core.Fed
 import LambdaHost.Core.CallBody
 import LambdaHost.Core.CallEffects
+import LambdaHost.Core.LiteralComparison
 import LambdaHost.Core.Rest
 import LambdaHost.Core.Bootstrap
 import LambdaHost.Core.DomainMeaning
@@ -1327,8 +1330,16 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
   let mut semi : Array Verbalization.BReading := #[]
   let mut refused : Array (String × String × List Tok) := #[]
   let mut nDefined := 0
+  let mut nLiterals := 0
   for (s, m, ts) in sents do
-    match (parseSentence S ts).filter (!oneRole ·) with
+    -- a sentence the parser refuses whose clauses compare a noun with a literal is read with each in full
+    -- (Core.withLiterals)
+    let asSaid := (parseSentence S ts).filter (!oneRole ·)
+    let inFull := if asSaid.isSome then none else Core.withLiterals S ts
+    if inFull.isSome then
+      nLiterals := nLiterals + 1
+      if dump == some "literals" then dumped := dumped.push s
+    match asSaid.orElse fun _ => inFull with
     | some o =>
       ok := bump ok (kind o) s; objs := objs.push o; said := said.push (s, o)
       if s.endsWith semiMark || s.endsWith " ++" then twins := twins ++ (derivedTwin o).toArray
@@ -1490,6 +1501,7 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
   IO.println s!"sentences a clause of which says a declared reading's bound adjective bare: {nBare}"
   IO.println s!"restricted constraints read where the declared readings end their restriction: {nRestricted}"
   IO.println s!"rules and facts said together read with each relative clause a fact of its own: {nRelative}"
+  IO.println s!"rules and facts said together read with each comparison with a literal in full: {nLiterals}"
   IO.println s!"subtype definitions read as the subtype they declare: {nDefined}"
   IO.println (s!"compound reference schemes: {nSchemes}, abbreviating {objs.size - nSaid} sentences the corpus " ++
     "does not say")

@@ -587,7 +587,8 @@ def cmpVerb : List String → Option Op
   | ["<"] | ["is", "less", "than"] | ["is", "before"] | ["is", "earlier", "than"] => some .lt
   | ["<="] | ["is", "at", "most"] | ["is", "less", "than", "or", "equal", "to"] | ["is", "no", "later", "than"] =>
     some .le
-  | [">"] | ["is", "greater", "than"] | ["exceeds"] | ["is", "after"] | ["is", "later", "than"] => some .gt
+  | [">"] | ["is", "greater", "than"] | ["is", "more", "than"] | ["exceeds"] | ["is", "after"]
+  | ["is", "later", "than"] => some .gt
   | [">="] | ["is", "at", "least"] | ["is", "greater", "than", "or", "equal", "to"] | ["is", "no", "earlier", "than"] =>
     some .ge
   | _ => none
@@ -598,8 +599,8 @@ theorem cmpVerb_some {v : List String} {op : Op} :
       (["<"], .lt), (["is", "less", "than"], .lt), (["is", "before"], .lt), (["is", "earlier", "than"], .lt),
       (["<="], .le), (["is", "at", "most"], .le), (["is", "less", "than", "or", "equal", "to"], .le),
       (["is", "no", "later", "than"], .le),
-      ([">"], .gt), (["is", "greater", "than"], .gt), (["exceeds"], .gt), (["is", "after"], .gt),
-      (["is", "later", "than"], .gt),
+      ([">"], .gt), (["is", "greater", "than"], .gt), (["is", "more", "than"], .gt), (["exceeds"], .gt),
+      (["is", "after"], .gt), (["is", "later", "than"], .gt),
       ([">="], .ge), (["is", "at", "least"], .ge), (["is", "greater", "than", "or", "equal", "to"], .ge),
       (["is", "no", "earlier", "than"], .ge)] := by
   constructor
@@ -610,7 +611,7 @@ theorem cmpVerb_some {v : List String} {op : Op} :
     simp only [List.mem_cons, Prod.mk.injEq, List.not_mem_nil, or_false] at h
     rcases h with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ |
       ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ |
-      ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> rfl
+      ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> rfl
 
 /-- The comparison that holds exactly where an operator's does not. -/
 def Op.not : Op → Op

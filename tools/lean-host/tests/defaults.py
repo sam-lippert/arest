@@ -55,6 +55,24 @@ Parcel is watched. *
 Parcel is tracked. +
 + Parcel is tracked if that Parcel is watched.
 
+<!-- One comparison with a literal, in full and in short three times, and two others. -->
+Kilogram Count is a value type.
+  The data type of Kilogram Count is decimal.
+Parcel weighs Kilogram Count.
+  Each Parcel weighs at most one Kilogram Count.
+Parcel is hoisted. *
+* Parcel is hoisted iff that Parcel weighs some Kilogram Count where that Kilogram Count >= Kilogram Count 20.
+Parcel is lifted. *
+* Parcel is lifted iff that Parcel weighs some Kilogram Count where Kilogram Count >= 20.
+Parcel is heavy. *
+* Parcel is heavy iff that Parcel weighs some Kilogram Count and that Kilogram Count is at least 20.
+Parcel is craned. *
+* Parcel is craned iff that Parcel weighs some Kilogram Count that is at least 20.
+Parcel is strapped. *
+* Parcel is strapped iff that Parcel weighs some Kilogram Count where that Kilogram Count is more than 20.
+Parcel is light. *
+* Parcel is light iff that Parcel weighs some Kilogram Count and that Kilogram Count is at most 5.5.
+
 Depot 'north' ships with Carrier 'red'.
 Depot 'south' ships with Carrier 'blue'.
 Carrier 'red' collects on Weekday 'Mon'.
@@ -67,6 +85,7 @@ Depot 'north' posts Notice 'Say ''N'', not ''S''. It''s ''N''.'.
 """
 
 AT, BY, BEARS, INSURED = "ParcelIsAtDepot", "ParcelGoesByCarrier", "ParcelBearsParcelLabel", "ParcelIsInsured"
+WEIGHS = "ParcelWeighsKilogramCount"
 
 
 class Defaults(unittest.TestCase):
@@ -161,6 +180,14 @@ class Defaults(unittest.TestCase):
     def test_quoted_words(self):
         # A doubled apostrophe is an apostrophe, whatever follows it, and the literal goes on.
         self.assertEqual(self.facts("north")["DepotPostsNotice"], [["north", "Say 'N', not 'S'. It's 'N'."]])
+
+    def test_compared_with_a_literal(self):
+        weights = {"p1": "5", "p2": "5.5", "p3": "19", "p4": "20", "p5": "100"}
+        self.write("assert", *([WEIGHS, p, w] for p, w in weights.items()))
+        held = {p: {k for k in self.facts(p) if k.startswith("ParcelIs")} for p in weights}
+        least = {"ParcelIsHoisted", "ParcelIsLifted", "ParcelIsHeavy", "ParcelIsCraned"}
+        self.assertEqual(held, {"p1": {"ParcelIsLight"}, "p2": {"ParcelIsLight"}, "p3": set(), "p4": least,
+                                "p5": least | {"ParcelIsStrapped"}})
 
     def test_last_entered_fact(self):
         self.write("assert", [AT, "p1", "south"], [AT, "p2", "south"], [BY, "p2", "green"], [AT, "p3", "south"])

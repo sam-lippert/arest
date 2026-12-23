@@ -85,7 +85,8 @@ tokens); a hyphen-bound adjective on a reading's first role, or on a role that a
 over a role whose bare adjective and noun read as a declared noun ("Status has Display- Name" where Display Name is
 declared), or whose adjective holds a second hyphen; clauses whose subject is not their first role ("some X meters as
 that X"); a For-each sentence's subscripts and values; a rule's numbered variables ("Commit1"); a rule said antecedents
-first one of whose readings says the word "then"; value comparison. A sentence whose compiled object drops a clause (a
+first one of whose readings says the word "then"; a comparison with a literal, which Core.LiteralComparison reads. A
+sentence whose compiled object drops a clause (a
 prohibition whose last clause compares two values, which compiles to a population restriction holding nothing of the
 comparison) is outside every family here: its round trip fails in the compile, not the verbalizer, and Part A says that
 is where it must be settled.

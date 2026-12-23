@@ -200,8 +200,17 @@ If some Failure occurred right after some Violation then that Violation occurred
 ```
 
 Each row of the path whose two values are known must compare as the sentence says; a row that lacks one of them
-breaks nothing. The comparison verbs are `is before`, `is after`, `is less than`, `is greater than`, `is at most`
-and `is at least`, among others.
+breaks nothing. The comparison verbs are `is before`, `is after`, `is less than`, `is greater than`, `is more than`,
+`is at most` and `is at least`, among others.
+
+A value is compared with a literal by saying the literal alone. It is a value of the noun compared, so these three rules
+are one:
+
+```forml2
+* Order is large iff that Order has some Item Count where that Item Count is at least 5.
+* Order is large iff that Order has some Item Count that is at least 5.
+* Order is large iff that Order has some Item Count where that Item Count is at least Item Count 5.
+```
 
 ## Textual / deontic keyword constraints
 
