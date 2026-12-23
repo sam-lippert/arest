@@ -83,6 +83,8 @@ Room 'shed' smells of smoke.
 """
 
 WET, SOUNDS, OPEN, TURNED = "RoomIsWet", "AlarmSounds", "DoorIsOpen", "PersonTurnedValve"
+# a fact type that is only derived
+FEEDS = "RoomFeedsRoom"
 EVENTS = {TURNED: ("Person", "Valve"), "PersonUnlockedDoor": ("Person", "Door"), "DoorWasPushed": ("Door",),
           "ValveJammedAtSetting": ("Valve", "Setting"), "ValveIsInRoom": ("Valve", "Room"),
           "AlarmWatchesRoom": ("Alarm", "Room"), "RoomDrainsIntoRoom": ("Room", "Room"),
@@ -112,10 +114,9 @@ class Explain(defaults.Defaults):
         with contextlib.closing(sqlite3.connect(self.store / "store.db")) as db:
             return hashlib.sha256("\n".join(db.iterdump()).encode()).hexdigest()
 
-    def test_every_point(self):
+    def every_point(self, *facts):
         """Working back finds exactly the events that judging every point of the product keeps."""
-        for fact in ([WET, "hall"], [WET, "attic"], [SOUNDS, "a1"], [OPEN, "gate"], [OPEN, "hatch"],
-                     ["ValveRattles", "v1"], ["ValveIsWorn", "v2"]):
+        for fact in facts:
             with self.subTest(fact=fact):
                 kept = set()
                 for k, types in EVENTS.items():
@@ -125,6 +126,19 @@ class Explain(defaults.Defaults):
                             kept.add((k, *values))
                 self.assertTrue(kept)
                 self.assertEqual({e for [e] in map(tuple, self.found(fact))}, kept)
+
+    # Each has the host, and the time a host is given, to itself.
+    def test_every_point_of_a_wet_room(self):
+        self.every_point([WET, "hall"], [WET, "attic"])
+
+    def test_every_point_of_an_alarm_and_a_door(self):
+        self.every_point([SOUNDS, "a1"], [OPEN, "gate"], [OPEN, "hatch"])
+
+    def test_every_point_of_a_valve(self):
+        self.every_point(["ValveRattles", "v1"], ["ValveIsWorn", "v2"])
+
+    def test_every_point_of_what_only_follows(self):
+        self.every_point([FEEDS, "shed", "hall"])
 
     def test_traces_and_constraints(self):
         # Each valve reaches the hall through the rooms that drain into it, and only who was there can have turned it.
@@ -169,6 +183,10 @@ class Explain(defaults.Defaults):
         smoke = ["RoomSmellsOfSmoke", "shed"]
         self.assertEqual(self.explain(smoke), [["nothing explains", [smoke]]])
         self.assertEqual(self.explain(["RoomIsHaunted", "shed"]), [["fits no fact type", [["RoomIsHaunted", "shed"]]]])
+        # What only follows is explained as a trace is, and is no event.
+        self.assertEqual(self.explain([FEEDS, "attic", "hall"]), [["explains", [], [[FEEDS, "attic", "hall"]], []]])
+        self.assertEqual(self.explain([WET, "shed"], events=[[FEEDS, "hall", "shed"]]),
+                         [["fits no fact type", [[FEEDS, "hall", "shed"]]]])
 
     def test_values_listed_but_not_held(self):
         # No valve has jammed, so only the value constraint says what a setting can be.
