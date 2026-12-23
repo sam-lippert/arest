@@ -173,9 +173,12 @@ Object Type Instance is instance of Object Type.
      row of the type's table or a player of one of the type's roles, and so an
      instance of each supertype of that type: subtyping is population inclusion
      (Halpin, "Subtyping Revisited"), and an entity is an instance of its
-     subtype and of every supertype. The store files each role's player under
-     the role's object type and each of its supertypes, and withdraws a filing
-     where no role is left that files it. A sentence of this fact type states a
+     subtype and of every supertype. The store keeps a row for each role's
+     player under the role's object type, and withdraws it where no role is left
+     that files it. That the player is an instance of each supertype follows
+     from the row and the subtype links (Object Type descends from Object Type),
+     so it is read with the rows and is never one: to withdraw it, withdraw what
+     it follows from. A sentence of this fact type states a
      row of a type's table where no role states it: an independent type's
      identifier, or an instance of an asserted subtype. An instance of a type
      that is not independent plays some role of that type other than the roles

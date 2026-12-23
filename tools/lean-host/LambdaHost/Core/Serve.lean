@@ -9,6 +9,7 @@ import LambdaHost.Core.DefaultForms
 import LambdaHost.Core.Split
 import LambdaHost.Core.Actor
 import LambdaHost.Core.ReachModel
+import LambdaHost.Core.Membership
 /-
 THE VERBS AN APP IS SERVED BY. A host serves an app by asking the DEFs its census writes, by name, and each verb the
 core serves is one of them, verb:<name>, over ⟨database, caller, arguments⟩: the arguments as the call gives them, each
@@ -88,14 +89,18 @@ def playsF (pl : Plays) : Form :=
 
 The metamodel's `Object Type Instance is instance of Object Type` holds of an instance and each object type whose role
 it plays in a fact, and each supertype of one: membership is population inclusion, so an entity is an instance of its
-subtype and of every supertype (instances.md). The core files each player of an entity type's role so, over the facts
-a store is built from and over those a change leaves, before their model is taken; a value type's player is not filed.
-The filings are facts the store's facts imply, so a change files again what it leaves, and a filing whose player plays
-no such role after it is gone with it. -/
+subtype and of every supertype (instances.md). The core keeps a row for each player of an entity type's role under that
+type, over the facts a store is built from and over those a change leaves, before their model is taken; a value type's
+player is not filed. What holds of the supertypes follows from those rows (Core.Membership). The rows are facts the
+store's facts imply, so a change files again what it leaves, and a row whose player plays no such role after it is gone
+with it. -/
 
 /-- Each fact type with, for each role an entity type plays, its position counted from 1 and the names of that object
 type and of each of its supertypes. -/
 abbrev Filing := List (String × List (Nat × List String))
+
+/-- Each filed role with the type that plays it alone. -/
+def Filing.heads (fl : Filing) : Filing := fl.map fun (k, rs) => (k, rs.map fun (i, ns) => (i, ns.take 1))
 
 /-- The filing table keyed by fact type: a row ⟨fact type, position, names⟩ for each filed role. -/
 def filingKeyed (fl : Filing) : Obj :=
@@ -229,10 +234,6 @@ def groupedF : Form :=
 
 /-- get [id]: each fact type in which the id plays a role with those rows of it. -/
 def getF (R : Roles) : Form := .comp groupedF (.comp (subjectF R) (.pair dbF (argF 1)))
-
-/-- Facts with the instance-of facts filing them, each once. -/
-def fileF (ik : String) (fl : Filing) : Form :=
-  .comp (.prim "dedup") (.comp (.prim "concat") (.pair (.prim "id") (filedF ik fl)))
 
 /-! ### Where an instance stands in its machine
 
@@ -505,6 +506,8 @@ structure App where
   pl : Plays
   ik : String
   fl : Filing
+  /-- Each type with the supertypes above it: what follows from a kept membership. -/
+  up : Membership.Links := []
   cur : String
   ms : List Machine
   tabs : List (String × List String × List String) := []
@@ -544,6 +547,20 @@ def App.repairSchema (A : App) : CSchema :=
     mcs := A.S.mcs.filter fun m => (A.mandatoryQueries.lookup m).isNone
     tests := A.S.tests.filter fun q => (A.participationQueries.lookup q).isNone }
 
+/-- The name of the memberships the store keeps, beside those that follow from them. -/
+def App.kept (A : App) : String := Membership.kept A.ik
+
+/-- Whether the supertypes of each filed role are those that follow from its type. -/
+def Filing.follows (fl : Filing) (up : Membership.Links) : Bool :=
+  fl.all fun (_, rs) => rs.all fun
+    | (_, t :: us) => us == Membership.above up t
+    | _ => false
+
+/-- Whether every membership follows from the ones kept: each type's list holds all its supertypes, and each role is
+filed under them. -/
+def App.follows (A : App) : Bool :=
+  A.up.whole && decide (A.up.map Prod.fst).Nodup && A.fl.follows A.up
+
 def App.arity (A : App) : List (String × Nat) := A.fts.map fun (k, ns) => (k, ns.length)
 
 /-- The app with where its subjects play a role, fl what files every fact type the store holds: a machine's facts say
@@ -553,7 +570,8 @@ def App.withRoles (A : App) (fl : Filing) : App :=
   let ix := fl.index
   let first := [A.cur, A.passed].flatMap fun k => (ix.getD k []).map fun (i, _) => (k, i)
   let opened := fl.opened A.ik rules first
-  { A with roles := rolesIn A.ik A.fts fl A.names opened, rolesOk := fl.settled A.ik rules opened }
+  { A with roles := rolesIn A.ik A.fts fl A.names opened
+           rolesOk := fl.settled A.ik rules opened && A.up.whole && fl.follows A.up }
 
 /-- What the plan of these constraints is made over: no rule, and the uniqueness constraints, which say the roles that
 name one fact and so which leg is read first. -/
@@ -598,44 +616,86 @@ def App.mandatoryRoles (A : App) : List (String × Nat) :=
   (A.mandatoryQueries.flatMap fun (m, _) =>
     (m.2 :: m.1).map fun (k, j) => (k, j + 1)).eraseDups
 
+private def appendF (x y : Form) : Form := .comp (.prim "concat") (.pair x y)
+private def minusF (x y : Form) : Form := .comp diffF (.pair x y)
+private def deltaF (x y : Form) : Form := appendF (minusF x y) (minusF y x)
+
+/-- Facts to the memberships the store keeps for them: each player under the type of its role, and each membership a
+sentence states. -/
+def keptF (A : App) : Form :=
+  .comp (.prim "dedup") (appendF (filedF A.kept A.fl.heads) (Membership.renamedF A.ik A.kept))
+
+/-- Facts to the memberships that follow from the kept ones among them. -/
+def followsF (A : App) : Form := Membership.followF A.ik A.kept A.up
+
+/-- Entered facts with the memberships kept for them and all that follow, each once. -/
+def fileF (A : App) : Form :=
+  .comp (.prim "dedup") (.comp (catF [.sel 1, .sel 2, .comp (followsF A) (.sel 2)]) (.pair (.prim "id") (keptF A)))
+
+/-- A model of filed facts with the memberships only its derived facts give. A player that is an instance of its role's
+type already needs no row. -/
+def fileModelF (A : App) : Form :=
+  let played := minusF (filedF A.ik A.fl.heads) (.prim "id")
+  let missing := if (ruleHeads A.S.lv).contains A.ik then
+    appendF played (minusF (typeF A.ik) (followsF A)) else played
+  let rows := Form.comp (.prim "dedup") (.comp (Membership.renamedF A.ik A.kept) missing)
+  .comp (.prim "dedup") (.comp (catF [.sel 1, .sel 2, .comp (followsF A) (.sel 2)]) (.pair (.prim "id") rows))
+
+/-- Whether a fact is one the store keeps to work memberships out from. -/
+def isKeptF (A : App) : Form := .comp (.prim "eq") (.pair (.sel 1) (.const (.a A.kept)))
+
+/-- Facts as they are answered: without the kept memberships, which all follow from themselves. -/
+def shownF (A : App) : Form := .filter (.comp (.prim "not") (isKeptF A))
+
+/-- Facts as they are stored: of the memberships the kept ones alone, by the fact type's name. -/
+def storedF (A : App) : Form :=
+  let isRef := Form.comp (.prim "eq") (.pair (.sel 1) (.const (.a A.ik)))
+  .comp (.alpha (.cond (isKeptF A) (.comp (.prim "apndl") (.pair (.const (.a A.ik)) (.prim "tl"))) (.prim "id")))
+    (.filter (.comp (.prim "not") isRef))
+
+/-- Filed facts to their model, the kept memberships beside it: no rule reads or concludes one, so the closure goes over
+the memberships that follow from them alone. -/
+def closeF (A : App) : Form := appendF (.comp (.prim "app:model") (shownF A)) (typeF A.kept)
+
 /-- Facts with their filings, and with the Status each instance of a machine's object type stands in over them. -/
 def fileWalkF (A : App) : Form :=
   -- The first closure supplies derived witnesses. Only moves enter the
   -- second closure, since a move can invalidate a forecast or a denial.
-  let closed := if A.ms.isEmpty then Form.prim "id" else .comp (fileF A.ik A.fl) (.prim "app:model")
+  let closed := if A.ms.isEmpty then Form.prim "id" else .comp (fileModelF A) (closeF A)
   let moves := Form.comp (walkF A.ik A.cur A.ms A.passed) closed
-  .comp (.comp (.prim "dedup") (.comp (.prim "concat") (.pair (.prim "id") moves))) (fileF A.ik A.fl)
+  .comp (.comp (.prim "dedup") (.comp (.prim "concat") (.pair (.prim "id") moves))) (fileF A)
 
 /-- Entered facts to their model: the facts with their filings and the Status each instance stands in (fileWalkF), the
 model of those (app:model), and the filings of what the model derives, so an instance is filed under the object type
 of each role it plays in a fact entered or derived. -/
 def modelF (A : App) : Form :=
-  .comp (fileF A.ik A.fl) (.comp (.prim "app:model") (fileWalkF A))
+  .comp (fileModelF A) (.comp (closeF A) (fileWalkF A))
 
 /-- A database to the facts it holds, each fact type's rows as facts of it. -/
 def factsF (names : List String) : Form :=
   .comp (.prim "concat") (.comp (.alpha (.comp (.alpha (.prim "apndl")) (.prim "distl")))
     (.comp (.prim "app:load") (.pair (.prim "id") (.const (.q (names.map .a))))))
 
-/-- Only dependent memberships can disappear with the last role that files them. -/
+/-- A database to the facts it holds, the memberships by the rows it keeps. -/
+def heldFactsF (A : App) : Form := factsF (A.names.map fun n => if n == A.ik then A.kept else n)
+
+/-- Facts to the memberships kept for their players. Only these can disappear with the last role that files them:
+an independent type's instance needs no role. -/
 def inferredF (A : App) : Form :=
-  if A.independent.isEmpty then filedF A.ik A.fl else
+  if A.independent.isEmpty then filedF A.kept A.fl.heads else
     .comp (.filter (.comp (.prim "not") (.comp (.prim "member")
-      (.pair (.sel 3) (.const (.q (A.independent.map .a))))))) (filedF A.ik A.fl)
+      (.pair (.sel 3) (.const (.q (A.independent.map .a))))))) (filedF A.kept A.fl.heads)
 
-private def appendF (x y : Form) : Form := .comp (.prim "concat") (.pair x y)
-private def minusF (x y : Form) : Form := .comp diffF (.pair x y)
-private def deltaF (x y : Form) : Form := appendF (minusF x y) (minusF y x)
-
-/-- A store's facts to the ones entered: each with a place, less the filings its roles imply, and less each that is its
-fact type's default (app:asked, over all the facts, since the rule for a default can read one that has no place). An
-independent object's identifier survives withdrawal of an optional role. A withdrawal of the reference itself still
-goes through changeF. -/
+/-- The facts a store holds (heldFactsF) to the ones entered: each with a place, less the filings its roles imply, and
+less each that is its fact type's default (app:asked, over all the facts, since the rule for a default can read one
+that has no place). An independent object's identifier survives withdrawal of an optional role. A withdrawal of the
+reference itself still goes through changeF. -/
 def enteredF (A : App) : Form :=
-  let own := Form.comp diffF (.pair (.filter (.comp (.prim "not") (unfitTF A.P))) (inferredF A))
+  let stated := Form.comp (Membership.renamedF A.kept A.ik) (minusF (typeF A.kept) (inferredF A))
+  let own := appendF (.filter (.comp (.prim "not") (unfitTF A.P))) stated
   if A.dflts.isEmpty then own else
     appendF (.comp (othersF A.dflts) own)
-      (.comp (.prim "app:asked") (.pair (.prim "id") (.const (atoms (A.dflts.map (·.ft))))))
+      (.comp (.prim "app:asked") (.pair (appendF (shownF A) (followsF A)) (.const (atoms (A.dflts.map (·.ft))))))
 
 /-! ### Signed writes
 
@@ -672,10 +732,10 @@ def renewF (A : App) : Form :=
   appendF (minusF (.sel 1) prior) (selected walk)
 
 /-- ⟨database, actual withdrawals, outstanding memberships⟩ to their
-remaining witnesses. A value in another role can keep the reference
-alive, even on the reverse side of a grouped binary fact. -/
+remaining witnesses. A value in another role of the same type can keep the
+row alive, even on the reverse side of a grouped binary fact. -/
 def filingSupportF (A : App) : Form :=
-  let rows := A.fl.flatMap fun (k, rs) => rs.flatMap fun (i, ns) =>
+  let rows := A.fl.heads.flatMap fun (k, rs) => rs.flatMap fun (i, ns) =>
     (ns.filter (!A.independent.contains ·)).map fun n => Obj.q [.a n, .q [.a k, .n i]]
   let ix := (keyedP (.q [.n 1, .q rows])).getD (.q [])
   let roles := Form.comp (.alpha (.sel 2)) (.comp (.prim "theta:at_key") (.pair (.sel 3) (.const ix)))
@@ -683,9 +743,9 @@ def filingSupportF (A : App) : Form :=
     (.comp (.alpha (.comp (.prim "distr") (.pair roles (.sel 2)))) (.sel 3)))
   minusF (.comp (.prim "app:roles") (.pair (.sel 1) probes)) (.sel 2)
 
-/-- ⟨database, actual withdrawals, additions with their filings, old slice⟩.
+/-- ⟨database, actual withdrawals, memberships kept for the additions, old slice⟩.
 Compare complete membership facts, including the type. An edit can
-restore one endpoint or a shared supertype without restoring the other.
+restore one endpoint without restoring the other.
 If every membership is restored there is no reverse lookup. A derived
 fact of the slice is no witness, since what it rests on can go with the
 same edit. The filings such a fact holds after all are put back once the
@@ -773,33 +833,54 @@ def historyProbesF (A : App) (filed old : Form) : Form :=
     (.comp (.prim "distr") (.pair all evidence)))
 
 /-- ⟨database, additions, withdrawals⟩ to the facts the change reaches (Reach), with the values each conclusion is asked
-for. A filing the store holds already, or one the additions restore, is no change. The history of each subject is read
-beside them. -/
+for. The memberships kept of each player are read once, and what follows from them is worked out. A filing the store
+holds already, or one the additions restore, is no change. The history of each subject is read beside them. -/
 def loadReachedF (A : App) : Form :=
   let ids := Form.comp (.prim "dedup") (.comp (.alpha (.sel 2)) (appendF (.sel 4) (.sel 5)))
-  let held := Form.comp (.prim "app:roleSets") (listF [.sel 1, .const (.q [.q [.a A.ik, .n 1]]), ids])
+  let held := Form.comp (.prim "app:roleSets") (listF [.sel 1, .const (.q [.q [.a A.kept, .n 1]]), ids])
+  let all_ := fun f => Form.comp (followsF A) f
   let changed := catF [.sel 2, .sel 3, minusF (.sel 4) (.sel 6), minusF (.sel 5) (.sel 4)]
-  let rows := appendF (.sel 6) (.comp (.prim "app:reach") (.pair (.sel 1) changed))
+  let rows := catF [.sel 7, .sel 6, .comp (.prim "app:reach") (.pair (.sel 1) changed)]
   let filed := catF [.sel 2, .sel 3, .sel 4, .sel 5]
   let history := Form.comp (.prim "app:roles") (.pair (.sel 1) (historyProbesF A (.sel 3) (.sel 2)))
   let all := Form.comp (appendF (.sel 2) history) (listF [.sel 1, rows, filed])
-  let filings := fun f => Form.comp (.prim "dedup") (.comp (filedF A.ik A.fl) f)
-  .comp (.prim "dedup") (.comp all (.comp (listF [.sel 1, .sel 2, .sel 3, .sel 4, .sel 5, held])
-    (listF [.sel 1, .sel 2, .sel 3, filings (.sel 2), filings (.sel 3)])))
+  let kept := fun f => Form.comp (keptF A) f
+  .comp (.prim "dedup") (.comp all
+    (.comp (listF [.sel 1, .sel 2, .sel 3, all_ (.sel 4), all_ (.sel 5), all_ (.sel 6), .sel 6])
+      (.comp (listF [.sel 1, .sel 2, .sel 3, .sel 4, .sel 5, held])
+        (listF [.sel 1, .sel 2, .sel 3, kept (.sel 2), kept (.sel 3)]))))
 
 /-- ⟨database, old slice, additions, withdrawals⟩ to the revised
 entered facts beside all retained materializations. Withdrawing a role
-can remove only its own filings and only after their last support. An
-addition of a fact type with a default stands beside its mark, so the
-repair keeps it in the place of what the rules give. -/
+can remove only the row kept for it and only after its last support. A
+membership that followed goes with the last row it follows from, but an
+independent type's instance outlives the role of a subtype, and has a row
+of its own from then on. An addition of a fact type with a default stands
+beside its mark, so the repair keeps it in the place of what the rules give. -/
 def editF (A : App) : Form :=
-  let retained := minusF (.sel 2) (.sel 4)
+  let all := followsF A
+  let isIk := Form.comp (.prim "eq") (.pair (.sel 1) (.const (.a A.ik)))
+  let entered := if A.dflts.isEmpty then Form.sel 3 else appendF (.sel 3) (.comp (entersF A.dflts) (.sel 3))
+  let plain := catF [.sel 2, entered, .sel 5, .comp all (.sel 5)]
   let removed := minusF (.sel 4) (minusF (.sel 4) (.sel 2))
-  let lost := Form.comp (lostFilingsF A) (listF [.sel 1, removed, .sel 3, .sel 2])
-  let kept := Form.cond (.comp (.prim "null") (.sel 4)) (.sel 2) (minusF retained lost)
-  let filed := Form.comp (fileF A.ik A.fl) (.sel 3)
-  let added := if A.dflts.isEmpty then filed else appendF filed (.comp (entersF A.dflts) (.sel 3))
-  .comp (.prim "dedup") (.comp (appendF kept (.sel 3)) (listF [.sel 1, .sel 2, added, .sel 4]))
+  -- ⟨database, old slice, additions, withdrawals, rows for the additions, withdrawn rows, rows that lost their roles⟩
+  let gone := listF [.sel 1, .sel 2, .sel 3, .sel 4, .sel 5, .comp (Membership.renamedF A.ik A.kept) removed,
+    .comp (lostFilingsF A) (listF [.sel 1, removed, .sel 5, .sel 2])]
+  -- the same and the rows left
+  let left := listF [.sel 1, .sel 2, .sel 3, .sel 4, .sel 5, appendF (.sel 6) (.sel 7), .sel 7,
+    appendF (minusF (.comp (typeF A.kept) (.sel 2)) (appendF (.sel 6) (.sel 7))) (.sel 5)]
+  let free := Form.comp (.filter (.comp (.prim "member") (.pair (.sel 3) (.const (atoms A.independent)))))
+    (minusF (minusF (.comp all (.sel 7)) (.comp all (.sel 8))) (.sel 4))
+  let lowest := Form.comp (Membership.renamedF A.ik A.kept)
+    (.comp (minusF (.prim "id") (.comp (Membership.aboveF A.ik A.kept A.up) (Membership.renamedF A.ik A.kept))) free)
+  let rows := if A.independent.isEmpty then .sel 8 else appendF (.sel 8) lowest
+  let ended := listF [.sel 1, .sel 2, .sel 3, .sel 4, .sel 5, .sel 6, rows, .comp all rows]
+  let dropped := catF [.comp (.filter (.comp (.prim "not") isIk)) (.sel 4), .sel 6,
+    minusF (.comp all (.sel 6)) (.sel 8)]
+  let edited := catF [minusF (.sel 2) dropped, entered, .sel 7, .sel 8]
+  .comp (.prim "dedup") (.comp
+    (.cond (.comp (.prim "null") (.sel 4)) plain (.comp edited (.comp ended (.comp left gone))))
+    (listF [.sel 1, .sel 2, .sel 3, .sel 4, .comp (keptF A) (.sel 3)]))
 
 /-- ⟨old slice, edited slice⟩ to the new slice. The conclusions the slice asks for are derived anew.
 A fact type with a default is derived anew as any derived one is, beside
@@ -956,13 +1037,14 @@ private def extend (A : App) : Form :=
     (listF [.sel 1, .sel 2, .sel 3, .sel 4, appendF (.sel 5) other, extra, .sel 7])
 
 /-- ⟨db, old, revised⟩ to the same without the marks of what the change
-entered. A filing the edit took is put back where a fact of the repaired
-slice files it, a default that stands again or a derived fact resting on
-nothing that went, and what reads it is repaired. -/
+entered. A membership the edit took is put back, with a row of its own and
+all that follows, where a fact of the repaired slice files it, a default
+that stands again or a derived fact resting on nothing that went, and what
+reads it is repaired. -/
 private def settle (A : App) : Form :=
-  let filings := typeF A.ik
-  let taken := minusF (.comp filings (.sel 2)) (.sel 3)
-  let held := minusF (.sel 4) (minusF (.sel 4) (.comp filings (.comp (fileF A.ik A.fl) (.sel 3))))
+  let taken := minusF (.comp (typeF A.ik) (.sel 2)) (.sel 3)
+  let held := Form.comp (appendF (.prim "id") (followsF A)) (.comp (Membership.renamedF A.ik A.kept)
+    (minusF (.sel 4) (minusF (.sel 4) (.comp (filedF A.ik A.fl.heads) (.sel 3)))))
   let refiled := Form.comp (rederiveF A) (.pair (.sel 1) (appendF (.sel 1) (.sel 2)))
   let revised := Form.comp (.cond (op "null" (.sel 2)) (.sel 1) refiled)
     (.pair (.sel 3) (.cond (op "null" (.sel 4)) (.sel 4) held))
@@ -971,7 +1053,7 @@ private def settle (A : App) : Form :=
 /-- ⟨db, old, additions, withdrawals⟩ to ⟨db, old, revised⟩. -/
 def model (A : App) (impact : Impact) : Form :=
   let settled (f : Form) := Form.comp (settle A) f
-  let direct := Form.comp (subjectsF A) (.comp (fileF A.ik A.fl) (appendF (.sel 3) (.sel 4)))
+  let direct := Form.comp (subjectsF A) (.comp (fileF A) (appendF (.sel 3) (.sel 4)))
   let edit := listF [.sel 1, .sel 2, editF A, direct]
   let repair := Form.comp (rederiveF A) (.pair (.sel 2) (.sel 3))
   if A.ms.isEmpty then settled (.comp (listF [.sel 1, .sel 2, repair]) edit) else
@@ -1052,16 +1134,47 @@ private def participationDeltaF (S : CSchema) (q : Join.JRule) (ik noun : String
   .comp (.cond (.comp (.prim "null") (.sel 1)) (.const (.q [])) check)
     (listF [ids, .sel 4, .sel 5, .sel 6])
 
+/-- Over ⟨⟨database, the facts to put, the facts to drop, the store's facts, the model⟩, ⟨database, additions,
+withdrawals⟩⟩: what stands in the way of each withdrawn membership that still follows from a row kept under a subtype.
+An instance of a type is an instance of its supertypes, so the row is what has to go. A row that the same change puts
+in, or that it withdraws and a role gives back, stands in the way of nothing. -/
+def stillFollowsF (A : App) : Form :=
+  let change := fun i => Form.comp (.sel i) (.sel 2)
+  let rows := Form.comp (typeF A.kept) (.comp (.sel 5) (.sel 1))
+  let own := Membership.renamedF A.ik A.kept
+  -- ⟨the memberships withdrawn that no row of their own keeps, the rows that others follow from⟩
+  let asked := .pair (minusF (.comp (typeF A.ik) (change 3)) (.comp (Membership.renamedF A.kept A.ik) rows))
+    (minusF (minusF rows (.comp (keptF A) (change 2))) (.comp own (change 3)))
+  let follow := Form.comp (Membership.aboveF A.ik A.kept A.up) (listF [.prim "id"])
+  -- each such row beside each of them: ⟨membership, row⟩
+  let pairs := Form.comp (.prim "concat") (.comp (.alpha (.comp (.prim "distr") (.pair follow (.prim "id")))) (.sel 2))
+  let hits := Form.comp (.alpha (.sel 1)) (.comp (.filter (.comp (.prim "member") (.pair (.comp (.sel 1) (.sel 1)) (.sel 2))))
+    (.comp (.prim "distr") (.pair pairs (.sel 1))))
+  let reason := listF [.comp (.prim "implode") (.pair (.const (.a "")) (listF [.const (.a "subtype: each "),
+    .comp (.sel 3) (.sel 2), .const (.a " is an instance of "), .comp (.sel 3) (.sel 1)])),
+    listF [.comp (.sel 2) (.sel 1)]]
+  .cond (.comp (.prim "null") (.comp (typeF A.ik) (change 3))) (.const (.q []))
+    (.comp (.alpha reason) (.comp hits asked))
+
 /-- ⟨database, additions, withdrawals⟩ to the verdict on the change and
-its guarded delta: ⟨"committed", the facts to put, the facts to drop⟩, or
-⟨"refused", the violations⟩. It is only weighed: nothing is stored. A
-change can be of any fact type the store holds, as where its rules changed. -/
+its guarded delta: ⟨"committed", the facts to put, the facts to drop, the
+same two as the store takes them, the withdrawn memberships that still
+follow⟩, or ⟨"refused", the violations⟩. It is only weighed: nothing is
+stored. A change can be of any fact type the store holds, as where its
+rules changed. -/
 def weighF (A : App) (impact : Impact) : Form :=
   let loaded := listF [.sel 1, loadReachedF A, .sel 2, .sel 3]
   let model := Form.comp (GuardChange.model A impact) loaded
   -- ⟨database, the facts to put, the facts to drop, the store's facts, the model⟩
   let delta := listF [.sel 1, .comp diffF (.pair (.sel 3) (.sel 2)), .comp diffF (.pair (.sel 2) (.sel 3)), .sel 2,
     .sel 3]
+  -- Where a rule concludes a membership, the store keeps a row for the one
+  -- that nothing else gives.
+  let concluded := (ruleHeads A.S.lv).contains A.ik
+  let puts := if concluded then appendF (.comp (storedF A) (.sel 2))
+    (minusF (.comp (typeF A.ik) (.sel 2)) (.comp (followsF A) (.sel 5))) else .comp (storedF A) (.sel 2)
+  let drops := if concluded then .comp (.prim "dedup") (appendF (.comp (storedF A) (.sel 3)) (.comp (typeF A.ik) (.sel 3)))
+    else .comp (storedF A) (.sel 3)
   -- ⟨that, each constraint's added violations over the model⟩. The delta is closed, so a test
   -- is rechecked only where one of its legs observes a changed fact (Observe.observedAddF_exact).
   let verdict := Observe.newCFWith A.S
@@ -1073,20 +1186,27 @@ def weighF (A : App) (impact : Impact) : Form :=
       | _, _ => ordinary)
   let judged := .pair (.prim "id") (.comp verdict (listF [.sel 5, .sel 4,
     .comp (.prim "concat") (.pair (.sel 2) (.sel 3)), .sel 1, .sel 2, .sel 3]))
-  .comp (.cond (.comp allNullF (.sel 2))
-      (listF [.const (.a "committed"), .comp (.sel 2) (.sel 1), .comp (.sel 3) (.sel 1)])
-      (listF [.const (.a "refused"), .comp (namedF A.ns) (.sel 2)]))
-    (.comp judged (.comp delta model))
+  -- ⟨⟨the delta, each constraint's added violations⟩, ⟨the delta, the change⟩⟩
+  let given := Form.comp (.sel 1) (.sel 1)
+  .comp (.cond (.comp allNullF (.comp (.sel 2) (.sel 1)))
+      (listF [.const (.a "committed"), .comp (shownF A) (.comp (.sel 2) given), .comp (shownF A) (.comp (.sel 3) given),
+        .comp (.pair puts drops) given, .comp (stillFollowsF A) (.sel 2)])
+      (listF [.const (.a "refused"), .comp (namedF A.ns) (.comp (.sel 2) (.sel 1))]))
+    (.comp (.pair (.comp judged (.sel 1)) (.prim "id")) (.pair (.comp delta model) (.prim "id")))
 
-/-- What a user, a call or a page supposes: a change of facts that can be entered, weighed (weighF). -/
+/-- What a user, a call or a page supposes: a change of facts that can be entered, weighed (weighF). It is refused
+where a membership it withdraws would still follow, each named with the subtype it follows from. -/
 def changeF (A : App) : Form :=
   let unfit := .comp (.filter (unfitTF A.P)) (.comp (.prim "concat") (.pair (.sel 2) (.sel 3)))
-  .cond (.comp (.prim "null") unfit) (.prim "app:weigh")
+  let stands := .cond (.comp (.prim "eq") (.pair (.sel 1) (.const (.a "committed"))))
+    (.comp (.prim "not") (.comp (.prim "null") (.sel 5))) (.const F)
+  .cond (.comp (.prim "null") unfit)
+    (.comp (.cond stands (listF [.const (.a "refused"), .sel 5]) (.prim "id")) (.prim "app:weigh"))
     (listF [.const (.a "refused"), listF [listF [.const (.a "fits no fact type"), unfit]]])
 
 /-- ⟨database, additions, withdrawals⟩ to the change made: it is supposed
 (app:suppose), and where nothing refuses it its delta is one database
-program. No program is run for a refused change. -/
+program, of the rows the store keeps. No program is run for a refused change. -/
 def commitF (A : App) (suppose : String := "app:suppose") : Form :=
   -- Clear the optional columns before removing the reference. A
   -- compound scheme can declare its columns after instance-of.
@@ -1096,9 +1216,10 @@ def commitF (A : App) (suppose : String := "app:suppose") : Form :=
       (.pair (.filter (.comp (.prim "not") isRef)) (.filter isRef)))
   let puts := Form.comp (.sel 2) (.sel 2)
   let gone := Form.comp (.sel 3) (.sel 2)
+  let rows := fun i => Form.comp (.sel i) (.comp (.sel 4) (.sel 2))
   .comp (.cond (.comp (.prim "eq") (.pair (.comp (.sel 1) (.sel 2)) (.const (.a "committed"))))
       (listF [.const (.a "committed"), puts, gone, .comp (.prim "sqlite:program") (.pair (.sel 1)
-        (.comp (.prim "concat") (.pair (.comp drops gone) (.comp (.prim "app:put_steps") puts))))])
+        (.comp (.prim "concat") (.pair (.comp drops (rows 2)) (.comp (.prim "app:put_steps") (rows 1)))))])
       (.sel 2))
     (.pair (.sel 1) (.prim suppose))
 
@@ -1453,12 +1574,12 @@ def App.untold (A : App) : List String :=
 /-- What gives those: their rules, with all they are derived from. -/
 def App.givers (A : App) : List String := (closeOver (upward A.S) A.untold).toList
 
-/-- The facts the readings say, with their filings, as app:told answers them, to what the rules give over them of the
+/-- The facts the readings say, as app:told answers them, to what the rules give over them and their memberships of the
 fact types whose entered facts are not told (App.untold). Those that no such fact type is derived from are not asked. -/
 def givenF (A : App) : Form :=
   let walked := A.givers.contains A.cur || A.givers.contains A.passed
   .comp (.filter (.comp (.prim "member") (.pair (.sel 1) (.const (atoms A.untold)))))
-    (if walked then .comp (.prim "app:told_model") (fileWalkF A) else .prim "app:told_model")
+    (.comp (.prim "app:told_model") (.comp (shownF A) (if walked then fileWalkF A else fileF A)))
 
 /-- facts: the facts written to the store since it was built, its entered facts (enteredF) less those its readings say
 (app:told) and what their rules give where a store does not tell (givenF), each a fact type and one value for each of
@@ -1467,9 +1588,10 @@ value is one the readings say where they say one in its place (placeF), so a sec
 changes, is not carried. So no value is needed there, and app:told leaves each closed: the .env may have changed since
 it was read. -/
 def factsVerbF (A : App) : Form :=
-  let told := if A.untold.isEmpty then Form.prim "app:told" else
-    .comp (.prim "concat") (.comp (.pair (.prim "id") (givenF A)) (.prim "app:told"))
-  let both : Form := .pair (.comp (enteredF A) (.comp (factsF A.names) dbF)) told
+  let said := Form.comp (storedF A) (fileF A)
+  let told := if A.untold.isEmpty then .comp said (.prim "app:told") else
+    .comp (.prim "concat") (.comp (.pair said (givenF A)) (.prim "app:told"))
+  let both : Form := .pair (.comp (enteredF A) (.comp (heldFactsF A) dbF)) told
   match placeF A with
   | some p => .comp (diffByF p) both
   | none => .comp diffF both
@@ -1507,10 +1629,11 @@ def validateIn (s : CSchema) (ik : String) (names ns : List String) : Form :=
 def validateF (A : App) : Form := validateIn A.S A.ik A.names A.ns
 
 /-- verify: T where the store holds no violation (validateF) and is the model of its entered facts (modelF), no fact
-of either missing from the other. -/
+of either missing from the other. The memberships compared are all that follow from the rows of each. -/
 def verifyF (A : App) : Form :=
   -- over the call: ⟨the store's facts, the model of its entered facts⟩
-  let both : Form := .comp (.pair (.prim "id") (.comp (modelF A) (enteredF A))) (.comp (factsF A.names) dbF)
+  let both : Form := .comp (.pair (.comp (shownF A) (appendF (.prim "id") (followsF A)))
+    (.comp (shownF A) (.comp (modelF A) (enteredF A)))) (.comp (heldFactsF A) dbF)
   -- Reconstruct once for both directions of set equality.
   .comp (.prim "and") (.pair (.comp (.prim "null") (validateF A))
     (.comp (.comp (.prim "null") (deltaF (.sel 1) (.sel 2))) both))
@@ -1605,7 +1728,8 @@ def consequencesF (m : Bootstrap.Model) : Form :=
 /-- derive: the facts the store's model derives over its entered facts: the filings of each instance, the Status each
 stands in and what the rules derive (modelF), each a fact type with one value for each of its roles. -/
 def deriveF (A : App) : Form :=
-  .comp (.comp diffF (.pair (modelF A) (.prim "id"))) (.comp (enteredF A) (.comp (factsF A.names) dbF))
+  .comp (.comp diffF (.pair (.comp (shownF A) (modelF A)) (.prim "id")))
+    (.comp (enteredF A) (.comp (heldFactsF A) dbF))
 
 /-- schema: each table of the store's map with its columns and its key's columns. -/
 def schemaF (A : App) : Form :=

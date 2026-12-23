@@ -27,7 +27,7 @@ private def needsPathIndex (n : String) (cs ks : List String) : Bool :=
 An empty list asks only whether the relation is populated. -/
 private def navProbes : List (String × List Nat) :=
   [("UserIsAuthorizedForPermissionOnFunction", [2, 1, 0]),
-   (Bootstrap.instances, [1]),
+   (Bootstrap.kept, [1]), (Bootstrap.descends, [1]),
    ("ObjectTypeInstanceMayTakeTransition", [0]),
    ("ObjectTypeInstanceIsCurrentlyInStatus", [0]),
    ("ObjectTypeInstanceHasPassedTransition", [0]),
@@ -109,6 +109,7 @@ def replayApp (m : Bootstrap.Model) (s : CSchema) (ms : List Machine) : App :=
     S := s, P := places, names, ms, ik, pl, cur, passed
     ns := vnames s player, tabs := mapping.tables
     fl := inputFiling m places ik
+    up := Membership.linksOf m.links
     references := refs.map (" ".intercalate ·)
     independent := m.independentTypes.map (" ".intercalate ·)
     mandatoryQueries := mandatoryLookups mapping fts s ik
@@ -136,9 +137,14 @@ def reverseRoles (A : App) : List (String × Nat) :=
 
 /-- Supplemental paths for fresh and reconstructed stores. The roles
 issued to app:roles are one-based in primary reading order. Resolve
-each through the same projection as Sql.roleReads. -/
+each through the same projection as Sql.roleReads. The memberships are
+read through the rows kept of them, so those carry the indexes. -/
 def navIndexes (mapping : Bootstrap.Mapping) (fts : List (String × List Words))
     (events : List String := []) (roles : List (String × Nat) := []) : List String :=
+  let mapping := { mapping with tables := mapping.tables ++ (Bootstrap.keptPlayers mapping.group fts).toList.map fun ns =>
+    let cs := (List.range ns.length).map (Sql.ownCol ns)
+    (mapping.own Bootstrap.kept, cs, cs) }
+  let fts := Bootstrap.storedTypes mapping.group fts
   let paths := mapping.tables.filterMap fun (n, cs, ks) =>
     if cs.head? == some n && ks == [n] then
       some (navIndexSql ("items." ++ n) (Sql.quote n) (itemOrder (Sql.quote n)) none)

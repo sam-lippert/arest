@@ -217,6 +217,9 @@ Fact Type 'Bay is available' is federated at JSON Path 'available'.
 Campus(.id) is an entity type.
 Campus is independent.
 Parcel visits Campus.
+Satellite Campus is an entity type.
+Satellite Campus is a subtype of Campus.
+Depot supplies Satellite Campus.
 
 Depot(.id) is an entity type.
 Depot is independent.
@@ -568,6 +571,43 @@ class Effects(unittest.TestCase):
         with closing(sqlite3.connect(uri, uri=True)) as db:
             self.assertEqual(db.execute('SELECT * FROM "Campus"').fetchall(), [])
 
+    def test_reference_of_a_subtype(self):
+        # What plays the role of a subtype is an instance of the independent type too, so it has a reference of its own.
+        # The store keeps the type it plays the role of, and the other follows from that.
+        instance, role, thing = "ObjectTypeInstanceIsInstanceOfObjectType", "DepotSuppliesSatelliteCampus", "campus-annex"
+        uri = (self.store / "store.db").as_uri() + "?mode=ro"
+
+        def held():
+            with closing(sqlite3.connect(uri, uri=True)) as db:
+                kept = db.execute(f'SELECT "ObjectType" FROM "{instance}.own" WHERE "ObjectTypeInstance" = ?', (thing,))
+                refs = db.execute('SELECT * FROM "Campus" WHERE "Campus" = ?', (thing,))
+                return [row[0] for row in kept], refs.fetchall()
+
+        supplied = [role, "depot-1", thing]
+        result = self.call("assert", [supplied])
+        self.assertEqual(result[0], "committed", result)
+        both = [[thing, "Campus"], [thing, "Satellite Campus"]]
+        self.assertCountEqual(self.facts(thing)[instance], both)
+        self.assertCountEqual([row[1:] for row in result[1] if row[:2] == [instance, thing]], both)
+        self.assertEqual(held(), (["Satellite Campus"], [(thing,)]))
+        # What follows is withdrawn with what it follows from, and not by itself.
+        refused = self.call("retract", [["Campus", thing], [instance, "Campus"]])
+        self.assertEqual(refused, ["refused", [["subtype: each Satellite Campus is an instance of Campus", [thing]]]])
+        self.assertCountEqual(self.facts(thing)[instance], both)
+        # An instance of the independent type outlives its last role, and then has a row for that type.
+        self.assertEqual(self.call("retract", [["Depot", "depot-1"], [role, thing]])[0], "committed")
+        self.assertEqual(self.facts(thing)[instance], [[thing, "Campus"]])
+        self.assertEqual(held(), (["Campus"], [(thing,)]))
+        # Stated as one type and in a role of the other, it has a row for each, and the reference goes with the last.
+        self.assertEqual(self.call("assert", [supplied])[0], "committed")
+        self.assertEqual((sorted(held()[0]), held()[1]), (["Campus", "Satellite Campus"], [(thing,)]))
+        self.assertEqual(self.call("verify"), "T")
+        self.assertEqual(self.call("retract", [["Depot", "depot-1"], [role, thing]])[0], "committed")
+        self.assertEqual(held(), (["Campus"], [(thing,)]))
+        self.assertEqual(self.call("retract", [["Campus", thing]])[0], "committed")
+        self.assertNotIn(instance, self.facts(thing))
+        self.assertEqual(held(), ([], []))
+
     def test_implied_mandatory(self):
         instance = "ObjectTypeInstanceIsInstanceOfObjectType"
         result = self.call("assert", [[instance, "visitor-alone", "Visitor"]])
@@ -595,6 +635,12 @@ class Effects(unittest.TestCase):
         before = self.facts(creator)
         types = ("User", "Object Type Instance", "Function")
         self.assertCountEqual(before[membership], [[creator, noun] for noun in types])
+        # That a user is an instance of the others follows, so neither can be withdrawn while they are a user.
+        refused = self.call("retract", [key, *[[membership, noun] for noun in types[1:]]])
+        self.assertEqual(refused[0], "refused", refused)
+        self.assertCountEqual(refused[1], [[f"subtype: each User is an instance of {noun}", [creator]]
+                                           for noun in types[1:]])
+        self.assertEqual(self.facts(creator), before)
         refused = self.call("retract", [key, *[[membership, noun] for noun in types]])
         self.assertEqual(refused[0], "refused", refused)
         name = "mandatory: each Object Type Instance plays role 1 of " + membership

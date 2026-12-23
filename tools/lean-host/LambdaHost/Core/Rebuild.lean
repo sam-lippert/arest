@@ -3,6 +3,7 @@ import LambdaHost.Core.Rmap
 import LambdaHost.Core.Sql
 import LambdaHost.Core.Implication
 import LambdaHost.Core.Participation
+import LambdaHost.Core.Membership
 import LambdaHost.VerbalizationIndependence
 import Std.Data.HashMap
 import Std.Data.HashSet
@@ -24,6 +25,9 @@ def refMode := "EntityTypeHasReferenceMode"
 def independent := "ObjectTypeIsIndependent"
 def objectKind := "ObjectTypeIsOfObjectKind"
 def instances := "ObjectTypeInstanceIsInstanceOfObjectType"
+def descends := "ObjectTypeDescendsFromObjectType"
+/-- The memberships the store keeps rows of. The others follow from them (Membership.follow). -/
+def kept := Membership.kept instances
 def impliesMandatory := "ObjectTypeImpliesMandatoryConstraint"
 
 /-- The facts consumed by the structural projection. Other constraints and their
@@ -122,11 +126,56 @@ structure Mapping where
   own : String → String
   top : Words → Words
 
+/-- The players of the instance-of fact type, where its facts have a table of their own. -/
+def keptPlayers (g : Grouping) (fts : List (String × List Words)) : Option (List Words) := do
+  let ns ← fts.lookup instances
+  guard ((g instances ns).isNone && ns.length == 2)
+  return ns
+
+/-- The fact types the tables are made for: the kept memberships have the table, and the others a view. -/
+def storedTypes (g : Grouping) (fts : List (String × List Words)) : List (String × List Words) :=
+  if (keptPlayers g fts).isNone then fts else fts.map fun x => if x.1 == instances then (kept, x.2) else x
+
+/-- The fact types with the kept memberships beside the ones that follow from them. -/
+def withKept (g : Grouping) (fts : List (String × List Words)) : List (String × List Words) :=
+  fts ++ (keptPlayers g fts).toList.map (kept, ·)
+
+/-- Every membership, as a view of the kept rows and the links: a kept row, or one for each type its type descends
+from (Membership.follow). It has the name and the columns of the fact type, so it is read as a table is. -/
+def membershipView (top : Words → Words) (own : String → String) (g : Grouping)
+    (fts : List (String × List Words)) : List String :=
+  (keptPlayers g fts).toList.map fun ns =>
+    let (x, t, rows) := (Sql.quote (Sql.ownCol ns 0), Sql.quote (Sql.ownCol ns 1), Sql.quote (own kept))
+    let above := match (fts.lookup descends).bind (Sql.projectionIn top own g descends) with
+      | some { table, columns := [lower, upper], group := none } =>
+        s!" UNION SELECT k.{x}, d.{upper} FROM {rows} k JOIN {table} d ON d.{lower} = k.{t}"
+      | _ => ""
+    s!"CREATE VIEW IF NOT EXISTS {Sql.quote (own instances)} AS SELECT {x}, {t} FROM {rows}" ++ above
+
+/-- Why the memberships cannot be read back from the kept rows, where they cannot. -/
+def membershipFault (g : Grouping) (fts : List (String × List Words)) (links : List (Words × Words)) :
+    Option String :=
+  if (fts.lookup instances).isNone then none
+  else if (keptPlayers g fts).isNone then some s!"{instances} has no table of its own"
+  else if !links.isEmpty && !((fts.lookup descends).any fun ns => ns.length == 2 && (g descends ns).isNone) then
+    some s!"no table of {descends} holds the subtype links"
+  else none
+
+/-- The statements of each fact type. A membership is read from the view and put in or dropped from the kept rows. -/
+def planRows (top : Words → Words) (own : String → String) (g : Grouping) (fts : List (String × List Words)) :
+    List Obj :=
+  fts.filterMap fun x => do
+    let p ← Sql.planIn top own g x.1 x.2
+    let w := if x.1 == instances && (keptPlayers g fts).isSome then (Sql.planIn top own g kept x.2).getD p else p
+    return .q [.a x.1, .a p.read, .a w.put, .a w.drop]
+
 /-- Step 3 also keeps an identifier in a grouped table while all its
 optional columns are empty. The membership relation owns the lifetime
-of each reference. Both changes share the writer's SQLite transaction. -/
+of each reference: a row for the independent type or for a subtype of it
+puts the reference, and the last such row to go takes it. Both changes
+share the writer's SQLite transaction. -/
 def referenceDDL (top : Words → Words) (own : String → String) (g : Grouping)
-    (fts : List (String × List Words)) (types extra : List Words) : List String :=
+    (fts : List (String × List Words)) (types extra : List Words) (links : List (Words × Words)) : List String :=
   let grouped := Sql.objEnts top g fts
   -- A withdrawn grouped fact clears its cell. Only independent types
   -- have a reference population with a lifetime beyond the last cell.
@@ -140,21 +189,25 @@ def referenceDDL (top : Words → Words) (own : String → String) (g : Grouping
     return "CREATE TRIGGER IF NOT EXISTS " ++ Sql.quote (name ++ ".vacant") ++
       s!" AFTER UPDATE ON {t} WHEN {vacant} BEGIN DELETE FROM {t} WHERE {t} = NEW.{t}; END"
   let tables := extra.map (fun n => Sql.createObj (String.join n) []) ++ cleanup
-  let ns := (fts.lookup instances).getD []
-  if (g instances ns).isSome || ns.length != 2 then tables else
-  let src := Sql.quote (own instances)
+  match keptPlayers g fts with
+  | none => tables
+  | some ns =>
+  let src := Sql.quote (own kept)
   let key := Sql.quote (Sql.ownCol ns 0)
   let ty := Sql.quote (Sql.ownCol ns 1)
-  tables ++ types.flatMap fun n =>
-    let name := String.join (top n)
+  let up := Membership.linksOf links
+  tables ++ retained.eraseDups.flatMap fun name =>
+    let here := types.filter fun n => String.join (top n) == name
     let cols := (grouped.filter (·.1 == name)).map Prod.snd
-    if cols.isEmpty && !extra.contains (top n) then [] else
+    if cols.isEmpty && !here.any (fun n => extra.contains (top n)) then [] else
     let t := Sql.quote name
-    let lit := "'" ++ (" ".intercalate n).replace "'" "''" ++ "'"
+    let family := (here.flatMap fun n => Membership.below up (" ".intercalate n)).eraseDups
+    let lits := family.map fun n => "'" ++ n.replace "'" "''" ++ "'"
+    let among := s!" IN ({Sql.commas lits})"
     let empty := String.join (cols.map fun c => " AND " ++ Sql.quote c ++ " IS NULL")
     let trigger := fun action => "CREATE TRIGGER IF NOT EXISTS " ++ Sql.quote (name ++ ".reference." ++ action)
-    [trigger "put" ++ s!" AFTER INSERT ON {src} WHEN NEW.{ty} = {lit} BEGIN INSERT OR IGNORE INTO {t} ({t}) VALUES (NEW.{key}); END",
-     trigger "drop" ++ s!" AFTER DELETE ON {src} WHEN OLD.{ty} = {lit} BEGIN DELETE FROM {t} WHERE {t} = OLD.{key}{empty}; END"]
+    [trigger "put" ++ s!" AFTER INSERT ON {src} WHEN NEW.{ty}{among} BEGIN INSERT OR IGNORE INTO {t} ({t}) VALUES (NEW.{key}); END",
+     trigger "drop" ++ s!" AFTER DELETE ON {src} WHEN OLD.{ty}{among} AND NOT EXISTS (SELECT 1 FROM {src} WHERE {key} = OLD.{key} AND {ty}{among}) BEGIN DELETE FROM {t} WHERE {t} = OLD.{key}{empty}; END"]
 
 def referenceTables (extra : List Words) : Tables :=
   extra.map fun n => let t := String.join n; (t, [t], [t])
@@ -174,6 +227,27 @@ theorem storageParent_iff {p : List Fact} {ids : List (Words × Words)} {a b : W
 
 def Model.storageParents (m : Model) := Bootstrap.storageParents m.controls m.parents
 
+/-- The declared subtype pairs, also those stored separately. -/
+def Model.links (m : Model) : List (Words × Words) :=
+  (ofType m.controls sub).filterMap fun
+    | [x, y] => some (x.splitOn " ", y.splitOn " ")
+    | _ => none
+
+/-- The map of a grouping: its tables, the statements that make them, and those that read, put and drop a fact. -/
+def mapOf (top : Words → Words) (own : String → String) (g : Grouping) (u : List (String × List Nat))
+    (fts : List (String × List Words)) (independents extra : List Words) (links : List (Words × Words)) : Mapping where
+  tables := Sql.tablesIn top own g u fts ++ referenceTables extra
+  ddl := Sql.ddlIn top own g u (storedTypes g fts) ++ membershipView top own g fts ++
+    referenceDDL top own g fts independents extra links
+  plans := planRows top own g fts
+  group := g
+  own := own
+  top := top
+
+/-- The statements of the map with those of the kept memberships, which the program reads by their own name. -/
+def Mapping.statements (m : Mapping) (fts : List (String × List Words)) : List Obj :=
+  m.plans ++ Sql.planRowsIn m.top m.own m.group ((keptPlayers m.group fts).toList.map (kept, ·))
+
 /-- Reconstruct RMAP and the DDL from the same inputs as the census. -/
 def Model.mapping (m : Model) : Mapping :=
   let u := m.keys
@@ -188,9 +262,7 @@ def Model.mapping (m : Model) : Mapping :=
   let names := m.pascal
   let own := fun k => if grouped.contains k then names.getD k k else k
   let extra := independentIn top g fts m.independentTypes
-  ⟨Sql.tablesIn top own g u fts ++ referenceTables extra,
-   Sql.ddlIn top own g u fts ++ referenceDDL top own g fts m.independentTypes extra,
-   Sql.planRowsIn top own g fts, g, own, top⟩
+  mapOf top own g u fts m.independentTypes extra m.links
 
 /-- The stored positions specify the order, including when two players are the
 same noun. The words delimit the intervening predicate text only. -/

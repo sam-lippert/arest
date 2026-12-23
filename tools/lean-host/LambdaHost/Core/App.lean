@@ -26,6 +26,7 @@ import LambdaHost.Core.MuCost
 import LambdaHost.Core.PrimCost
 import LambdaHost.Core.BuildCost
 import LambdaHost.Core.WriteBounds
+import LambdaHost.Core.Filing
 import LambdaHost.Core.Retry
 import LambdaHost.Core.SubjectReads
 import LambdaHost.Core.NavMap
@@ -1634,7 +1635,9 @@ names and its fact type's column, or a row of its fact type's own table, and eac
 drop facts as those cells and rows. Read back from the puts of a population, a fact type's rows are the population's;
 putting a write's facts, each in turn, over the store of a population whose puts and theirs are apart, as they are where
 the population and those facts validate under a grouping that keeps the rules, leaves the store of both; and dropping
-facts leaves the store of the population's other facts. -/
+facts leaves the store of the population's other facts. Of instance-of the population stored holds only the types that
+play a thing's roles and those a sentence states: what follows from these rows by the subtype links (Core.Membership) is
+read back as it is of the population, closed under the links, and nothing less is. -/
 def RmapStore : Prop :=
   (∀ (objs : List Verbalization.Obj) k ns j, halpinGrouping objs k ns = some j → ns.length ≤ 2) ∧
   (∀ (objs : List Verbalization.Obj) (g : Grouping), (∀ k ns j, g k ns = some j → ns.length ≤ 2) →
@@ -1645,6 +1648,15 @@ def RmapStore : Prop :=
   (∀ (objs : List Verbalization.Obj) (g : Grouping), (∀ k ns j, g k ns = some j → ns.length ≤ 2) →
     ∀ (M R : List Fact) x, x ∈ (Sql.storeOf objs g R).foldl Sql.dropP (Sql.storeOf objs g M) ↔
       x ∈ Sql.storeOf objs g (M.filter fun f => !decide (f ∈ R))) ∧
+  (∀ (objs : List Verbalization.Obj) (g : Grouping), (∀ k ns j, g k ns = some j → ns.length ≤ 2) →
+    ∀ M : List Fact, (∀ f ∈ M, (Sql.putOf objs g f).isSome) →
+      ∀ (ik : String) (up : Membership.Links), up.whole = true → (∀ f ∈ sliceOf M ik, f.2.length = 2) →
+        let answered := fun x u =>
+          (ik, [x, u]) ∈ Membership.follow ik ik up ((Sql.readOf objs g ik (Sql.storeOf objs g M)).map (ik, ·))
+        (∀ x u, answered x u ↔ ∃ t, (ik, [x, t]) ∈ M ∧ (u = t ∨ u ∈ Membership.above up t)) ∧
+        (∀ x u, answered x u → ∀ v ∈ Membership.above up u, answered x v) ∧
+        ∀ Q : String → String → Prop, (∀ x t, (ik, [x, t]) ∈ M → Q x t) →
+          (∀ x t, Q x t → ∀ u ∈ Membership.above up t, Q x u) → ∀ x u, answered x u → Q x u) ∧
   ∀ (objs : List Verbalization.Obj) (g : Grouping), Admissible objs g → ∀ M : List Fact,
     validSpec (schemaOf objs) M = true → Sql.Apart (Sql.storeOf objs g M)
 
@@ -1652,7 +1664,8 @@ open Verbalization (independence independentFact independentOf primitiveNouns wi
 /-- Step 3 distinguishes a declaration of collective optionality from a requirement to play some role.
 Both spellings of independence select the same object type, regardless of the order of declarations.
 Resolve these declarations before grouping, so a declaration cannot supply a functional role of its own.
-Each additional reference table contains one row per typed identifier, including identifiers with no other facts.
+Each additional reference table contains one row per instance of its type, including instances with no other facts, and
+those that are an instance of it because they are one of a subtype (Core.Membership.follow).
 Where a disjunctive mandatory applies, its test passes exactly when every typed instance is filed under a selected
 direct subtype or plays a selected fact role. -/
 def RmapIndependence : Prop :=
@@ -1682,8 +1695,9 @@ def RmapIndependence : Prop :=
         (∀ k ns, (k, ns) ∈ fts → ∀ j n, ns[j]? = some n → functional (schemaOf objs).ucs k ns j = true →
           String.join (top n) ≠ String.join (top t)) → top t ∈ refs) ∧
       (∀ t ∈ refs, ∀ f ks, cellOf objs g f ≠ some (.object t, ks)) ∧
-      ∀ ik P, (referenceRowsIn ik refs P).Nodup ∧
-        ∀ t x, (t, x) ∈ referenceRowsIn ik refs P ↔ t ∈ refs ∧ (ik, [x, " ".intercalate t]) ∈ P) ∧
+      ∀ ik own up P, (Membership.referenceRowsIn own up refs P).Nodup ∧
+        ((∀ f ∈ sliceOf P own, f.2.length = 2) → ∀ t x, (t, x) ∈ Membership.referenceRowsIn own up refs P ↔
+          t ∈ refs ∧ (ik, [x, " ".intercalate t]) ∈ Membership.follow ik own up P)) ∧
   ∀ ik noun cs subs,
     let q := participationTest ik noun cs subs
     (Join.saidFirst q.legs = q.legs ∧ Join.Safe { q with legs := q.legs.filter (!·.neg) }) ∧
@@ -1702,8 +1716,12 @@ entity types the readings declare (Corollary 3). A schema change is installed in
 map lacks and adding the columns its tables lack, which installs exactly an extension whose map keeps each of the old
 map's tables with its columns (RmapExtension). The store's statements put, read and drop each fact as its cell or row,
 and a population is read back whole from what they put (RmapStore). An independent type's reference table
-retains its typed identifiers even when they play no fact roles (RmapIndependence). -/
-def MappedByRMAP : Prop := RmapCells ∧ ViewHierarchy ∧ RmapKeys ∧ RmapExtension ∧ RmapStore ∧ RmapIndependence
+retains its typed identifiers even when they play no fact roles (RmapIndependence). An instance is kept under the type
+that plays its role, and its supertypes follow from the subtype links (Membership.Correct); a store with a row for each
+supertype holds the same facts, so questions, checks, rules and defaults answer the same over both (RowsCorrect). -/
+def MappedByRMAP : Prop :=
+  RmapCells ∧ ViewHierarchy ∧ RmapKeys ∧ RmapExtension ∧ RmapStore ∧ RmapIndependence ∧ Membership.Correct ∧
+    Serve.RowsCorrect
 
 /-! ### AST: the app runs as an applicative state transition system -/
 
@@ -3143,6 +3161,26 @@ theorem rmapExtension : RmapExtension :=
 theorem rmapStore : RmapStore :=
   ⟨fun objs k ns j h => Sql.halpin_le_two objs k ns j h, fun _ _ hg _ hM k row => Sql.read_store hg hM k row,
     fun _ _ M A h x => Sql.put_store M A h x, fun _ _ hg M R x => Sql.drop_store hg M R x,
+    fun objs g hg M hM ik up whole pairs => by
+      have mem : ∀ x u, (ik, [x, u]) ∈ Membership.follow ik ik up
+          ((Sql.readOf objs g ik (Sql.storeOf objs g M)).map (ik, ·)) ↔
+          ∃ t, (ik, [x, t]) ∈ M ∧ (u = t ∨ u ∈ Membership.above up t) := by
+        intro x u
+        rw [Membership.follow_same (Q := M) fun f => ?_, Membership.mem_follow pairs]
+        simp only [sliceOf, List.mem_filter, List.mem_map, beq_iff_eq]
+        constructor
+        · rintro ⟨⟨row, hrow, rfl⟩, _⟩
+          exact ⟨(Sql.read_store hg hM ik row).mp hrow, rfl⟩
+        · obtain ⟨k, row⟩ := f
+          rintro ⟨hf, rfl⟩
+          exact ⟨⟨row, (Sql.read_store hg hM k row).mpr hf, rfl⟩, rfl⟩
+      refine ⟨mem, fun x u h v hv => ?_, fun Q rows closed x u h => ?_⟩
+      · obtain ⟨t, ht, rfl | hu⟩ := (mem x u).mp h
+        · exact (mem x v).mpr ⟨u, ht, .inr hv⟩
+        · exact (mem x v).mpr ⟨t, ht, Membership.mem_above whole hu hv⟩
+      · obtain ⟨t, ht, rfl | hu⟩ := (mem x u).mp h
+        · exact rows x u ht
+        · exact closed x t (rows x t ht) u hu,
     fun _ _ hg _ hv => Sql.apart_of_valid hg hv⟩
 
 theorem rmapIndependence : RmapIndependence :=
@@ -3152,12 +3190,14 @@ theorem rmapIndependence : RmapIndependence :=
       ⟨independentIn_nodup _ g _ _, fun _ => mem_independentIn,
        fun _ ht hn hf => independentIn_of_no_functional hg ht hn hf,
        fun _ ht => independentIn_no_cell ht,
-       fun ik P => ⟨referenceRowsIn_nodup ik _ P, fun _ _ => mem_referenceRowsIn⟩⟩⟩,
+       fun _ own up P => ⟨Membership.referenceRowsIn_nodup own up _ P,
+        fun pairs _ _ => Membership.mem_referenceRowsIn pairs⟩⟩⟩,
    fun ik noun cs subs =>
      ⟨participationTest_testWF ik noun cs subs, fun _ h => participationHolds_iff ik noun cs subs h⟩⟩
 
 theorem mappedByRMAP : MappedByRMAP :=
-  ⟨rmapCells, viewHierarchy, rmapKeys, rmapExtension, rmapStore, rmapIndependence⟩
+  ⟨rmapCells, viewHierarchy, rmapKeys, rmapExtension, rmapStore, rmapIndependence, Membership.correct,
+    Serve.rowsCorrect⟩
 
 /-! ### AST: the app runs as an applicative state transition system -/
 

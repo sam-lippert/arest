@@ -1,3 +1,4 @@
+import LambdaHost.Core.Filing
 import LambdaHost.Core.HistoryBounds
 import LambdaHost.Core.ReachReads
 import LambdaHost.Core.GuardAgreement
@@ -42,28 +43,29 @@ theorem repairRuns (reg : Reg) {S : CSchema} (wf : WF S) : RepairRuns reg S := b
   exact toOption_eq_some.mp h
 
 /-- A signed edit that restores every membership it can remove, and
-introduces none that were absent, preserves the whole membership slice.
+introduces none that were absent, preserves all that follow from them.
 Lost support may include any subset of the old rows filed by the drops. -/
-theorem restored_memberships (ik : String) (old lost added : List Fact)
-    (known : ∀ f ∈ sliceOf added ik, f ∈ old)
-    (restored : ∀ f ∈ sliceOf lost ik, f ∈ added) :
-    Same (sliceOf ((old.filter fun f => !lost.contains f) ++ added) ik) (sliceOf old ik) := by
-  intro f
+theorem restored_memberships (ik own : String) (up : Membership.Links) (old lost added : List Fact)
+    (known : ∀ f ∈ sliceOf added own, f ∈ old)
+    (restored : ∀ f ∈ sliceOf lost own, f ∈ added) :
+    Same (Membership.follow ik own up ((old.filter fun f => !lost.contains f) ++ added))
+      (Membership.follow ik own up old) := by
+  refine Membership.follow_same fun f => ?_
   simp [sliceOf] at *
   grind
 
 /-- A withdrawal can remove a reference directly or by loss of its
 last dependent witness. The test is conservative over all requested
 withdrawals. An explicitly withdrawn independent reference still counts. -/
-theorem surviving_filings (ik : String) (independent : List String)
+theorem surviving_filings (ik own : String) (up : Membership.Links) (independent : List String)
     (old drops filings unsupported added : List Fact)
-    (known : ∀ f ∈ sliceOf added ik, f ∈ old)
+    (known : ∀ f ∈ sliceOf added own, f ∈ old)
     (actual : ∀ f ∈ unsupported, f ∈ filings ∧ f.2[1]? ∉ independent.map some)
-    (restored : ∀ f ∈ sliceOf drops ik ++ filings.filter
+    (restored : ∀ f ∈ sliceOf drops own ++ filings.filter
       (fun f => !((independent.map some).contains f.2[1]?)), f ∈ added) :
-    Same (sliceOf ((old.filter fun f => !(drops ++ unsupported).contains f) ++ added) ik)
-      (sliceOf old ik) := by
-  apply restored_memberships _ _ _ _ known
+    Same (Membership.follow ik own up ((old.filter fun f => !(drops ++ unsupported).contains f) ++ added))
+      (Membership.follow ik own up old) := by
+  apply restored_memberships _ _ _ _ _ _ known
   intro f hf
   obtain ⟨mem, key⟩ := List.mem_filter.mp hf
   apply restored f
@@ -218,16 +220,22 @@ structure WriteBounds (reg : Reg) : Prop where
       some (tv (Serve.historyMatch ik ms r x P))
   guards : Serve.Guard.Agreement
   reach : Reach.Correct reg
-  restored : ∀ ik old lost added, (∀ f ∈ sliceOf added ik, f ∈ old) →
-    (∀ f ∈ sliceOf lost ik, f ∈ added) →
-    Same (sliceOf ((old.filter fun f => !lost.contains f) ++ added) ik) (sliceOf old ik)
-  surviving : ∀ ik (independent : List String) (old drops filings unsupported added : List Fact),
-    (∀ f ∈ sliceOf added ik, f ∈ old) →
+  filed : ∀ ik own (fl : Serve.Filing) up, fl.follows up = true → ∀ P,
+    Same (Membership.follow ik own up (Serve.filed own fl.heads P)) (Serve.filed ik fl P)
+  left : ∀ ik own up (P gone : List Fact), (∀ f ∈ sliceOf P own, f.2.length = 2) → ∀ x t u, (own, [x, t]) ∈ P →
+    (own, [x, t]) ∉ gone → (u = t ∨ u ∈ Membership.above up t) →
+    (ik, [x, u]) ∈ Membership.follow ik own up (P.filter fun f => !gone.contains f)
+  restored : ∀ ik own up old lost added, (∀ f ∈ sliceOf added own, f ∈ old) →
+    (∀ f ∈ sliceOf lost own, f ∈ added) →
+    Same (Membership.follow ik own up ((old.filter fun f => !lost.contains f) ++ added))
+      (Membership.follow ik own up old)
+  surviving : ∀ ik own up (independent : List String) (old drops filings unsupported added : List Fact),
+    (∀ f ∈ sliceOf added own, f ∈ old) →
     (∀ f ∈ unsupported, f ∈ filings ∧ f.2[1]? ∉ independent.map some) →
-    (∀ f ∈ sliceOf drops ik ++ filings.filter
+    (∀ f ∈ sliceOf drops own ++ filings.filter
       (fun f => !((independent.map some).contains f.2[1]?)), f ∈ added) →
-    Same (sliceOf ((old.filter fun f => !(drops ++ unsupported).contains f) ++ added) ik)
-      (sliceOf old ik)
+    Same (Membership.follow ik own up ((old.filter fun f => !(drops ++ unsupported).contains f) ++ added))
+      (Membership.follow ik own up old)
   residual : ∀ prior dropped added full focused,
     (∀ f ∈ except dropped added, f ∈ full ↔ f ∈ focused) →
     dedupL (except prior (except dropped full) ++ added) =
@@ -250,6 +258,8 @@ theorem writeBounds (reg : Reg) : WriteBounds reg where
   histories := Serve.historyMatch_correct
   guards := Serve.Guard.agreement
   reach := Reach.correct reg
+  filed := fun _ _ _ _ h => Serve.follow_heads h
+  left := fun _ _ _ _ _ pairs _ _ _ row left hu => Membership.follow_left pairs row left hu
   restored := restored_memberships
   surviving := surviving_filings
   residual := residual_filings

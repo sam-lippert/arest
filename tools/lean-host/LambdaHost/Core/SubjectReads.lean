@@ -101,6 +101,46 @@ variable {fl : Filing} {ik : String} {opened : List (String × Nat)}
 def Holds (fl : Filing) (ik : String) (opened : List (String × Nat)) (O : Fact → Prop) (f : Fact) : Prop :=
   ∀ i ns, (i, ns) ∈ (fl.lookup f.1).getD [] → ∀ e, f.2[i - 1]? = some e → (∀ n ∈ ns, O (ik, [e, n])) ∨ (f.1, i) ∈ opened
 
+/-- The types a filing puts above another are supertypes of it. -/
+theorem supers_above {up : Membership.Links} (follows : fl.follows up = true) :
+    ∀ n, ∀ m ∈ fl.supers.getD n [], m = n ∨ m ∈ Membership.above up n := by
+  simp only [Filing.follows, List.all_eq_true] at follows
+  have roles : ∀ (rs : List (Nat × List String)), (∀ x ∈ rs, ∃ t, x.2 = t :: Membership.above up t) →
+      ∀ M : Std.HashMap String (List String), (∀ n, ∀ m ∈ M.getD n [], m = n ∨ m ∈ Membership.above up n) →
+      ∀ n, ∀ m ∈ (rs.foldl (fun M (_, ns) => match ns with | n :: _ => M.insert n ns | [] => M) M).getD n [],
+        m = n ∨ m ∈ Membership.above up n := by
+    intro rs
+    induction rs with
+    | nil => exact fun _ _ hM => hM
+    | cons x rs ih =>
+      intro hr M hM
+      obtain ⟨t, ht⟩ := hr x (List.mem_cons_self ..)
+      obtain ⟨i, ns⟩ := x
+      obtain rfl : ns = _ := ht
+      refine ih (fun y hy => hr y (List.mem_cons_of_mem _ hy)) _ fun n m hm => ?_
+      rw [Std.HashMap.getD_insert] at hm
+      split at hm
+      · rename_i h
+        obtain rfl : t = n := by simpa using h
+        exact List.mem_cons.mp hm
+      · exact hM n m hm
+  have all : ∀ (l : Filing), (∀ x ∈ l, x ∈ fl) → ∀ M : Std.HashMap String (List String),
+      (∀ n, ∀ m ∈ M.getD n [], m = n ∨ m ∈ Membership.above up n) →
+      ∀ n, ∀ m ∈ (l.foldl (fun m (_, rs) => rs.foldl (fun m (_, ns) =>
+        match ns with | n :: _ => m.insert n ns | [] => m) m) M).getD n [], m = n ∨ m ∈ Membership.above up n := by
+    intro l
+    induction l with
+    | nil => exact fun _ _ hM => hM
+    | cons x l ih =>
+      intro hl M hM
+      refine ih (fun y hy => hl y (List.mem_cons_of_mem _ hy)) _ (roles x.2 (fun y hy => ?_) M hM)
+      have := follows x (hl x (List.mem_cons_self ..)) y hy
+      obtain ⟨i, ns⟩ := y
+      cases ns with
+      | nil => simp at this
+      | cons t us => exact ⟨t, by simpa using this⟩
+  exact all fl (fun _ h => h) {} (by simp)
+
 /-- What a rule concludes over facts whose subjects are filed has its subjects filed. -/
 theorem holds_rule {O : Fact → Prop} (up : ∀ e n, O (ik, [e, n]) → ∀ m ∈ fl.supers.getD n [], O (ik, [e, m]))
     {r : JRule} (settled : ∀ x ∈ Filing.opens fl.index fl.supers ik opened r, x ∈ opened) {σ : Nat → String}
@@ -180,19 +220,30 @@ theorem model_holds {O : Fact → Prop} {p : Fact → Prop} {S : CSchema}
   exact ⟨fun r h => (List.mem_filter.mp h).1, fun a h => (List.mem_filter.mp h).1⟩
 
 /-- **Whatever a rule concludes of a subject is filed, or at an open role.** The store holds the model of what is
-entered, each fact under its own fact type's name; what is entered is filed, a filing under an object type stands with
-one under each supertype, and every role a rule can fill otherwise is open. -/
+entered, each fact under its own fact type's name; what is entered is filed; the memberships it answers are those that
+follow from the ones it keeps, by the links that give each role's supertypes; and every role a rule can fill otherwise is
+open. -/
 theorem model_filed {S : CSchema} {D : List Dflt} (settled : fl.settled ik (plainRules S D) opened = true)
     {O : Fact → Prop} {P : List Fact} (stored : ∀ f ∈ modelSpec (marked S D) P, O (plain D f))
-    (up : ∀ e n, O (ik, [e, n]) → ∀ m ∈ fl.supers.getD n [], O (ik, [e, m]))
+    {up : Membership.Links} (whole : up.whole = true) (follows : fl.follows up = true) {kept : String → String → Prop}
+    (answered : ∀ e n, O (ik, [e, n]) ↔ ∃ t, kept e t ∧ (n = t ∨ n ∈ Membership.above up t))
     (entered : ∀ f ∈ P, Holds fl ik opened O (plain D f)) :
     ∀ f ∈ modelSpec (marked S D) P, Holds fl ik opened O (plain D f) := by
+  have closed : ∀ e n, O (ik, [e, n]) → ∀ m ∈ fl.supers.getD n [], O (ik, [e, m]) := by
+    intro e n hn m hm
+    rcases supers_above follows n m hm with rfl | hm
+    · exact hn
+    · obtain ⟨t, ht, h⟩ := (answered e n).mp hn
+      refine (answered e m).mpr ⟨t, ht, ?_⟩
+      rcases h with rfl | h
+      · exact .inr hm
+      · exact Membership.mem_above whole h hm
   simp only [Filing.settled, List.all_eq_true] at settled
   have rule : ∀ r ∈ (marked S D).rules ++ S.aggs.map grouped, ∀ σ : Nat → String,
       Live σ r.legs (fun f => O (plain D f) ∧ Holds fl ik opened O (plain D f)) →
       Holds fl ik opened O (plain D (says r σ)) := by
     intro r hr σ live
-    refine holds_rule (r := { unmarked D r with head := unmark D r.head }) up
+    refine holds_rule (r := { unmarked D r with head := unmark D r.head }) closed
       (fun x hx => List.contains_iff_mem.mp (settled _ (List.mem_map_of_mem hr) x hx)) ?_
     intro l hl hn
     obtain ⟨m, hm, rfl⟩ := List.mem_map.mp hl

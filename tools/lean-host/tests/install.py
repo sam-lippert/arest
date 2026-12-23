@@ -96,7 +96,7 @@ class Install(unittest.TestCase):
         self.assertIn("the store is built from the start: the compiler reads its declarations another way", said)
         said, compiled = self.compile(model)
         self.assertTrue(compiled, said[-1500:])
-        self.assertNotIn("the store is built from the start", said)
+        self.assertEqual(re.findall("the store is built from the start.*", said), [])
         self.assertNotIn("rebuild", said, said[-1500:])
         (held, others), (anew, others_anew) = tables(self.store), tables(other)
         self.assertEqual(sorted(held), sorted(anew))
@@ -236,6 +236,45 @@ Constraint 'sign-off-by-clerk' has modality of Modality Type 'Alethic'.
         self.assertTrue(compiled, said[-1500:])
         self.assertIn("the store is built from the start: where ParcelIsAtDepot is stored", said)
         self.assertEqual(self.facts("p3")[BY], [["p3", "red"]])
+
+    def test_a_subtype_link(self):
+        # A link changes what follows from the memberships the store keeps, and none of the rows. What reads one in the
+        # type above it is derived anew, and asked again.
+        link, instance = "\nCourier is a subtype of Carrier.\n", "ObjectTypeInstanceIsInstanceOfObjectType"
+        model = defaults.MODEL + """
+Courier(.id) is an entity type.
+Courier rides for Depot.
+Courier is hired.
+Depot is staffed. *
+* Depot is staffed if some Courier rides for that Depot and that Courier is hired.
+"""
+        self.compile(model)
+        self.write("assert", ["CourierRidesForDepot", "c1", "north"], ["CourierIsHired", "c1"])
+        self.assertEqual(self.facts("c1")[instance], [["c1", "Courier"]])
+        self.stop_host()
+        self.install(model + link)
+        self.assertEqual(self.facts("c1")[instance], [["c1", "Carrier"], ["c1", "Courier"]])
+        self.assertEqual(self.call("verify"), "T")
+        self.write("assert", ["CourierRidesForDepot", "c2", "south"])
+        self.stop_host()
+        self.install(model)
+        self.assertEqual([self.facts(c)[instance] for c in ("c1", "c2")], [[["c1", "Courier"]], [["c2", "Courier"]]])
+        self.assertEqual(self.call("verify"), "T")
+
+    def test_a_subtype_link_below_an_independent_type(self):
+        # The reference of each instance of the independent type is a row of its own, so the store is built anew.
+        model = defaults.MODEL + """
+Carrier is independent.
+Courier(.id) is an entity type.
+Courier rides for Depot.
+"""
+        self.compile(model)
+        self.write("assert", ["CourierRidesForDepot", "c1", "north"])
+        self.stop_host()
+        said, compiled = self.compile(model + "\nCourier is a subtype of Carrier.\n")
+        self.assertTrue(compiled, said[-1500:])
+        self.assertIn("built from the start: a supertype of an instance of Carrier, which is independent", said)
+        self.assertIn(["c1", "Carrier"], self.facts("c1")["ObjectTypeInstanceIsInstanceOfObjectType"])
 
     def test_a_constraint_the_facts_break(self):
         before = {f.name: f.read_bytes() for f in self.store.iterdir()}

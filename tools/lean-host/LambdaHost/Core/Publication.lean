@@ -169,6 +169,7 @@ def operations (mapping : Bootstrap.Mapping) (fts : NavPolicy.Types) (A : App)
     (ix : Obj) (rdT : List (String × List String)) (served : List (String × Form)) : Definitions :=
   let sch := A.S
   let P := A.P
+  let asked := Bootstrap.withKept mapping.group fts
   [
         ("app:create", fun _ => Core.createWV sch),
         ("app:create_local", fun _ => Core.placedTV P sch),
@@ -178,9 +179,9 @@ def operations (mapping : Bootstrap.Mapping) (fts : NavPolicy.Types) (A : App)
         ("app:model", fun _ => Core.defaultModelV sch A.dflts),
         ("app:repair_model", fun _ => Core.repairModelV (A.reach.limit (Core.marked sch A.dflts))),
         ("app:reach", fun _ => A.reach.reachV loadFactsF A.arity),
-        ("app:roleSets", fun _ => (readRoleSetsF (Sql.keyed (roleSetRows mapping fts))).toV),
+        ("app:roleSets", fun _ => (readRoleSetsF (Sql.keyed (roleSetRows mapping asked))).toV),
         ("app:roles", fun _ => (Core.Serve.readRolesF
-          (Core.Sql.roleReads mapping.top mapping.own mapping.group fts)).toV),
+          (Core.Sql.roleReads mapping.top mapping.own mapping.group asked)).toV),
         ("app:read_sql", fun _ => (Core.Sql.readSqlF ix).toV),
         ("app:put_steps", fun _ => (Core.Sql.putStepsF ix).toV),
         ("app:drop_steps", fun _ => (Core.Sql.dropStepsF ix).toV),
@@ -225,7 +226,9 @@ def writer (rows : List Fact) (m : Bootstrap.Model) (s : CSchema) :
   unless (targets p factInput).all (Crud.eligible A) do throw "publication includes a protected input"
   let mapping := m.mapping
   let fts := m.fts
-  let ix := Sql.keyed mapping.plans
+  if let some why := Bootstrap.membershipFault mapping.group fts m.links then throw why
+  unless A.follows do throw "what follows from a membership is not certain"
+  let ix := Sql.keyed (mapping.statements fts)
   unless A.reachOk && readable A.reach (Sql.roleRows mapping.top mapping.own mapping.group fts)
       (roleSetRows mapping fts) mapping.plans do throw "what a change reaches is not certain"
   let impact := impactOf A.repairSchema (A.ik :: A.cur :: A.passed :: A.P.map Prod.fst)

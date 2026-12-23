@@ -25,13 +25,10 @@ theorem inputPlace_mode {m : Bootstrap.Model} {s : CSchema} {k : String} {n : Na
 /-- All declared supertypes participate in membership. Only the preferred
 identification path determines physical grouping in the relational map. -/
 def inputFiling (m : Bootstrap.Model) (places : List (String × Nat)) (ik : String) : Filing :=
-  let parents := (ofType m.controls Bootstrap.sub).filterMap fun
-    | [x,y] => some (x.splitOn " ", y.splitOn " ")
-    | _ => none
   let values := (ofType m.controls Bootstrap.objectKind).filterMap fun
     | [x,"value"] => some (x.splitOn " ")
     | _ => none
-  filing (some ik) m.fts places parents values m.independentTypes
+  filing (some ik) m.fts places m.links values m.independentTypes
 
 /-- Resolve alternate event names and the subject's primary position with
 the same machine reader as the authored application. Keep the unresolved

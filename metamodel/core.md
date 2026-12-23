@@ -1715,8 +1715,9 @@ push; until then the Rust synthesis continues to cover them.
      supertype: if Noun1 is a subtype of Noun2, whatever plays a role of Noun1 is
      also an instance of Noun2. In ORM this IS `Object Type Instance is instance of Noun` —
      subtyping is population inclusion (Halpin, "Subtyping Revisited"), so
-     instance-of is transitive and the runtime mirror is deliberately
-     over-broad to carry it. Inheritance proper is PROPERTY reuse, not a
+     instance-of is transitive: the store keeps the types whose roles an
+     instance plays, and that it is an instance of their supertypes follows from
+     the subtype links. Inheritance proper is PROPERTY reuse, not a
      distinct membership relation. -->
 
 <!-- NOT DECLARED (NORMA-verified): `Object Type Instance is

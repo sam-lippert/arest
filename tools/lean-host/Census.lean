@@ -1896,10 +1896,7 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
       return m
     let own : String → String := fun k => if objNames.contains k then pascal.getD k k else k
     let mapping := if let some b := boot then b.model.mapping else
-      Core.Bootstrap.Mapping.mk
-        (Core.Sql.tablesIn top own g sch.ucs fts ++ Core.Bootstrap.referenceTables refs)
-        (Core.Sql.ddlIn top own g sch.ucs fts ++ Core.Bootstrap.referenceDDL top own g fts independent refs)
-        (Core.Sql.planRowsIn top own g fts) g own top
+      Core.Bootstrap.mapOf top own g sch.ucs fts independent refs sublinks
     if timed then stamp "the map" mapping.plans.length
     -- the schema's own facts: each declared object type's Domain, the first its declarations are said in, and each
     -- declared subtype pair
@@ -1934,7 +1931,6 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
     -- each role an entity type plays filed under that type and each of its supertypes (Core.Serve.Filing), where the
     -- store holds the instance-of fact type
     let valueTypes : List Words := objs.toList.filterMap fun o => match o with | .valueType n => some n | _ => none
-    let ancestors := Core.Serve.ancestors sublinks
     let fl := if let some b := boot then Core.Serve.inputFiling b.model P (ik.getD "")
       else Core.Serve.filing ik fts P sublinks valueTypes independent
     if timed then stamp "the filing" fl.length
@@ -1953,15 +1949,16 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
     let resolved := (readings.filterMap Prod.snd).map fun (f, ns) => (refer f ns, ns)
     -- An inherited role alone only files its declared player. Preserve the
     -- speaker's more specific type too, with the same permutation as its value.
-    -- The ordinary filing table still governs which positions name entities.
+    -- Its supertypes follow from it. The ordinary filing table still governs
+    -- which positions name entities.
     let specific := resolved.flatMap fun (f, ns) =>
       if ns == ftm.getD f.1 [] then [] else
         ((fl.lookup f.1).getD []).flatMap fun (i, implied) =>
           match ns[i-1]?, f.2[i-1]? with
           | some n, some v =>
-            if valueTypes.contains n && !independent.contains n then [] else
-              ((ancestors n).map (" ".intercalate ·)).filterMap fun t =>
-                if implied.contains t then none else some (ik.getD "", [v, t])
+            let t := " ".intercalate n
+            if (valueTypes.contains n && !independent.contains n) || implied.contains t then [] else
+              [(ik.getD "", [v, t])]
           | _, _ => []
     let said00 := resolved.map Prod.fst ++ specific ++ reflRead
     let sealedNs : List String := said00.filterMap fun f =>
@@ -1994,18 +1991,18 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
       else ([], 0)
     IO.println (s!"machines walked: {ms.length}, with {(ms.map (·.steps.length)).foldl (· + ·) 0} Transitions; " ++
       s!"Transitions whose source, target or trigger is not read: {unread}")
-    let filed0 := said0 ++ Core.Serve.filed (ik.getD "") fl said0
     -- Compile the seed through the same closed, guarded walk as reconstruction.
-    -- Derivations can supply a witness even when no witness was asserted.
+    -- It files the players of what is said. Derivations can supply a witness
+    -- even when no witness was asserted.
     let saidRead := Id.run do
       let mut seen : Std.HashSet Core.Fact := {}
       let mut out : Array Core.Fact := #[]
-      for f in filed0 do
+      for f in said0 do
         if !seen.contains f then
           seen := seen.insert f
           out := out.push f
       return out.toList
-    IO.println s!"facts said, read: {said0.length}; with their filings: {saidRead.length}; filed roles: {fl.length}"
+    IO.println s!"facts said, read: {said0.length}; each once: {saidRead.length}; filed roles: {fl.length}"
     -- the facts said as app:said answers them, a constant; but a value of the .env still masked is read and sealed by
     -- the host as the store takes it (env:seal), and the census never holds it
     let envAt (o n : Nat) : Core.Form :=
@@ -2025,8 +2022,10 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
     let unplanned := (saidRead.map (·.1)).eraseDups.filter fun k => !ftNames.contains k
     if !unplanned.isEmpty then
       IO.println s!"facts said of fact types with no statements: {unplanned.length}, of them {unplanned.take 8}"
+    if let some why := Core.Bootstrap.membershipFault g fts sublinks then
+      throw (IO.userError s!"the memberships cannot be read back, so no store is made: {why}")
     let planRows := mapping.plans
-    let ix := Core.Sql.keyed planRows
+    let ix := Core.Sql.keyed (mapping.statements fts)
     -- the verbs served (Core.Serve), over the fact types the store holds, each named in its plan row
     let held := planRows.filterMap fun r => match r with | .q (.a n :: _) => some n | _ => none
     -- where an entity plays its roles: each noun's names to its top type's, and each top type's roles
@@ -2094,7 +2093,7 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
         says, sealed := sealedNs }
       else
       { S := sch, P := P, ns := Core.Serve.vnames sch playerOf, names := held,
-        pl := pl, ik := ik.getD "", fl := fl, cur := cur,
+        pl := pl, ik := ik.getD "", fl := fl, up := Core.Membership.linksOf sublinks, cur := cur,
         mandatoryQueries := Core.Serve.mandatoryLookups mapping fts sch (ik.getD ""),
         participationQueries := Core.Serve.participationLookups mapping fts sch (ik.getD ""),
         ms := ms, tabs := mapping.tables, independent := independent.map (" ".intercalate ·),
@@ -2133,6 +2132,8 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
         throw (IO.userError "a fact that a change reaches has no statement to read it by, so no store is made")
     unless A.rolesOk && Core.Subject.readable A.roles one do
       throw (IO.userError "where a subject plays a role is not certain, so no store is made")
+    unless A.follows do
+      throw (IO.userError "what follows from a membership is not certain, so no store is made")
     if dump == some "reach" then
       let mut filled : Std.HashMap Nat String := {}
       for (k, es) in A.reach.seeds do
@@ -2365,8 +2366,8 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
         ("app:prompts", fun _ => (Core.Form.const (Core.Serve.promptsOf saidRead)).toV),
         ("app:skills", fun _ => (Core.Form.const (Core.Serve.skillsOf saidRead)).toV),
         ("app:init", fun _ => (Core.Form.comp (.prim "app:init_db")
-          (.pair (.prim "id") (.comp (Core.Serve.fileF A.ik A.fl) (.comp (.prim "app:model")
-            (.prim "app:said"))))).toV)]
+          (.pair (.prim "id") (.comp (Core.Serve.storedF A) (.comp (Core.Serve.fileModelF A)
+            (.comp (Core.Serve.closeF A) (.prim "app:said")))))).toV)]
     let ingest := if calls.isEmpty then Core.Form.prim "app:assert"
       else Core.Calls.afterF (.prim "app:assert") (.prim "app:calls")
     let internal := Core.Publication.controls mapping fts A appUsers armed aliases edits impact ++

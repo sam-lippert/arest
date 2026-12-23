@@ -40,7 +40,7 @@ the chain ends, as it does unless the subtype sentences form a cycle, an absorbe
 
 Step 3 gives an independent type's top a reference table when the grouping supplies none and its name is free
 (independentIn). An independent type can have instances identified without playing any other role. Its reference
-rows are the identifiers asserted through the instance-of relation (mem_referenceRowsIn). No fact type contributes
+rows are the identifiers of the type's instances (Membership.mem_referenceRowsIn). No fact type contributes
 a column to a table added by this step (independentIn_no_cell). In particular a type with no functional role,
 including any absorbed subtype's roles, qualifies whenever the name is free (independentIn_of_no_functional).
 
@@ -718,33 +718,5 @@ theorem independentIn_of_no_functional {objs : List Verbalization.Obj} {g : Grou
   obtain ⟨j, hj, hm⟩ := Option.bind_eq_some_iff.mp hj
   obtain ⟨n, hn', he⟩ := Option.map_eq_some_iff.mp hm
   exact hn k ns hk j n hn' (hg.onFunctional k ns j hj) he
-
-/-- Project the instance-of relation onto the identifiers of the types assigned a reference table.
-The type's name in the model keeps its spaces. Each instance contributes one row per such type. -/
-def referenceRowsIn (ik : String) (names : List Words) (P : List Fact) : List (Words × String) :=
-  let rows := ofType P ik
-  (names.flatMap fun n => rows.filterMap fun
-    | [x, t] => if t = " ".intercalate n then some (n, x) else none
-    | _ => none).eraseDups
-
-theorem mem_referenceRowsIn {ik : String} {names : List Words} {P : List Fact} {n : Words} {x : String} :
-    (n, x) ∈ referenceRowsIn ik names P ↔ n ∈ names ∧ (ik, [x, " ".intercalate n]) ∈ P := by
-  simp only [referenceRowsIn, List.mem_eraseDups, List.mem_flatMap, List.mem_filterMap, mem_ofType]
-  constructor
-  · rintro ⟨m, hm, row, hp, hr⟩
-    split at hr
-    · split at hr
-      · rename_i htype
-        rw [htype] at hp
-        simp only [Option.some.injEq, Prod.mk.injEq] at hr
-        obtain ⟨rfl, rfl⟩ := hr
-        exact ⟨hm, hp⟩
-      · contradiction
-    · contradiction
-  · rintro ⟨hn, hp⟩
-    exact ⟨n, hn, _, hp, by simp⟩
-
-theorem referenceRowsIn_nodup (ik : String) (names : List Words) (P : List Fact) :
-    (referenceRowsIn ik names P).Nodup := nodup_eraseDups _
 
 end Core

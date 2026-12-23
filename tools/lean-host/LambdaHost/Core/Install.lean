@@ -15,6 +15,10 @@ So the store passes through two changes of facts, of what is said and of the fac
 both compiles have (changed_exact). A plan is held to what that asks of it: that the two compiles differ in the rules of
 no other fact type, and that what the changed rules read is derived from none of them (holdsB, plan_exact).
 
+A new subtype link, or one taken back, changes no row the store keeps of who is an instance of what: those follow from
+the rows and the links (Core.Membership). It changes what follows in the types above the link alone (follow_relinked),
+so what reads a membership in one of these is derived anew, or asked again.
+
 A declaration read another way is no extension, and the paper asks a migration of its own for it. There the plan says
 what changed, and the store is built from the start. So it is where a step is refused. -/
 
@@ -31,13 +35,14 @@ structure Side where
   /-- The fact types that can be entered. -/
   P : List (String × Nat)
   fl : Filing
+  /-- Each type with the supertypes above it. -/
+  up : Membership.Links
   ms : List Machine
   dflts : List Dflt
   /-- Instance-of, the Status an instance stands in, and the Transitions it passed. -/
   walked : List String
-  /-- Each object type with its kind, and each with a supertype. -/
+  /-- Each object type with its kind. -/
   types : List (String × String)
-  parents : List (String × String)
   /-- What else decides how an instance of an object type is kept: that it is independent, or stored through a Function. -/
   marks : List (String × String)
   /-- The facts the readings say, a value of the .env as its mask. -/
@@ -60,10 +65,10 @@ def Side.of (m : Bootstrap.Model) (S : CSchema) (said : List Fact) (ddl : List S
   { S, ddl, P, walked, said, mapping := m.mapping
     fts := fts.map fun (k, ns) => (k, ns.map (" ".intercalate ·))
     fl := inputFiling m P ik
+    up := Membership.linksOf m.links
     ms := (inputMachines { m with controls := said }).1
     dflts := dfltsOf S P walked
     types := pairsOf m.controls Bootstrap.objectKind
-    parents := pairsOf m.controls Bootstrap.sub
     marks := m.independentTypes.map (" ".intercalate ·, "independent") ++
       (ofType said "ObjectTypeIsStoredThroughFunction").filterMap fun r => r.head?.map (·, "stored through a Function") }
 
@@ -72,6 +77,10 @@ structure Plan where
   /-- Fact types no longer said that could be entered, each with the statement that reads it. None may hold a fact. One
   that was only derived holds nothing entered and files nobody, so nothing is asked of it. -/
   gone : List (String × String) := []
+  /-- Fact types with a statement that reads the facts of each that the links change, and none may hold one. A rule or a
+  constraint takes the type of a membership from some: where no fact names a type whose instances change, it reads no
+  membership that changed. A rule concludes others: where no player loses the role's type, none needs a row for it. -/
+  clear : List (String × String) := []
   /-- The statements that change the tables. -/
   steps : List String := []
   adds : List Fact := []
@@ -185,12 +194,38 @@ def holdsB (o n : Side) (p : Plan) : Bool := apartB n.S p.moved p.above && alike
 
 deriving instance Hashable for Join.Arg, Join.Leg, Join.Op, Join.Comp, Join.JRule, Agg.AggOp, Agg.ARule, CSchema, Dflt
 
+/-- How a join reads the memberships in some types: not at all, only beside a fact of another fact type that names one
+of them at a role counted from 0, or at large. -/
+inductive Reads where
+  | nothing
+  | beside (at_ : List (String × Nat))
+  | atLarge
+
+/-- How a join reads the memberships in these types. A leg names a type, or takes it from a fact of another fact type
+that is not derived. -/
+def readsIn (ik : String) (derived among : String → Bool) (r : Join.JRule) : Reads :=
+  (r.legs.filter (·.ft == ik)).foldl (init := .nothing) fun (so : Reads) (l : Join.Leg) =>
+    let here : Reads := match (l.args[1]? : Option Join.Arg) with
+      | some (.val t) => if among t then .atLarge else .nothing
+      | some (.var v) =>
+        match r.legs.findSome? fun m => if m.neg || m.ft == ik || derived m.ft then none else
+            (m.args.idxOf? (.var v)).map (m.ft, ·) with
+        | some at_ => .beside [at_]
+        | none => .atLarge
+      | none => .atLarge
+    match so, here with
+    | .atLarge, _ | _, .atLarge => .atLarge
+    | .nothing, x => x
+    | x, .nothing => x
+    | .beside a, .beside b => .beside (a ++ b)
+
+
 /-- What a compile reads of its declarations that a store depends on: its tables, its rules and its defaults, and how it
 files an instance. These have one model (stands_unique), so a store of one compiler is as well a store of another that
 reads the same. -/
 def Side.mark (s : Side) : String :=
   toString (hash (s.S, s.dflts, s.P, s.fl, s.fts) :: [hash (s.mapping.tables, s.mapping.ddl, s.mapping.plans.map Obj.lambda),
-    hash (toString (repr s.ms), s.walked, s.types, s.parents, s.marks)])
+    hash (toString (repr s.ms), s.walked, s.types, s.up, s.marks)])
 
 private def masked (f : Fact) : Bool := f.2.any fun v => (v.splitOn "⟦env:").length > 1
 
@@ -205,8 +240,6 @@ def drafted (o n : Side) : Except String Plan := do
   let now := Std.HashMap.ofList n.types
   for (t, k) in o.types do
     was s!"what {t} is" (now.getD t (if k == "value" then k else "") == k) ()
-  for x in fresh Prod.fst o.parents n.parents do was s!"a supertype of {x.1}" (!kinds.contains x.1) ()
-  for x in fresh Prod.fst n.parents o.parents do was s!"a supertype of {x.1}" (!now.contains x.1) ()
   for x in fresh Prod.fst o.marks n.marks do was s!"that {x.1} is {x.2}" (!kinds.contains x.1) ()
   for x in fresh Prod.fst n.marks o.marks do was s!"that {x.1} is {x.2}" (!now.contains x.1) ()
   -- the fact types, each kept where it was
@@ -214,7 +247,7 @@ def drafted (o n : Side) : Except String Plan := do
     | .q [.a k, .a read, .a put, .a drop] => some (k, [read, put, drop])
     | _ => none)
   let (fn, po, pn) := (Std.HashMap.ofList n.fts, plansOf o, plansOf n)
-  let (lo, ln) := (o.fl.index, n.fl.index)
+  let (lo, ln) := (o.fl.heads.index, n.fl.heads.index)
   let (eo, en) := (Std.HashMap.ofList o.P, Std.HashMap.ofList n.P)
   let mut lost := []
   for (k, ns) in o.fts do
@@ -264,27 +297,73 @@ def drafted (o n : Side) : Except String Plan := do
     s.S.aggs.reverse.foldl (fun m g => let (a, b) := m.getD g.head ([], []); m.insert g.head (a, g :: b)) m
   let (ro, rn) := (byHead o, byHead n)
   let dflt (s : Side) (k : String) := s.dflts.find? (·.ft == k)
+  -- what reads a membership in a type whose instances the links change
+  let linked := Membership.relinked (fun t => kinds.contains t && now.contains t) o.up n.up
+  let among := Std.HashSet.ofList linked
+  let ik := n.walked.headD ""
+  let concluded := Std.HashSet.ofList (ruleHeads n.S.lv)
+  for (t, how) in o.marks ++ n.marks do
+    was s!"a supertype of an instance of {t}, which is {how}" (how != "independent" || !among.contains t) ()
+  for m in n.ms do was s!"a supertype of an instance of {m.ty}, which has a state machine" (!among.contains m.ty) ()
+  was s!"a supertype of what a rule concludes of {ik}" (linked.isEmpty || !concluded.contains ik) ()
+  let reads : Join.JRule → Reads := fun r => if linked.isEmpty then .nothing else
+    match readsIn ik concluded.contains among.contains r with
+    | .beside at_ => if (o.said ++ n.said).any fun f => at_.any fun (k, i) => f.1 == k && (f.2[i]?).any among.contains
+        then .atLarge else .beside at_
+    | x => x
+  let moves : Join.JRule → Bool := fun r => match reads r with | .atLarge => true | _ => false
+  let joinsOf := fun (S : CSchema) =>
+    S.rules ++ S.aggs.map (·.jr) ++ S.tests ++ S.xucs ++ S.subs.flatMap fun s => [s.1, s.2]
+  let besides : List (String × Nat) := ((joinsOf o.S ++ joinsOf n.S).flatMap fun r => match reads r with
+    | .beside at_ => at_
+    | _ => []).eraseDups
+  -- the rows of a fact type of the compile before whose player at a role, counted from 0, is so
+  let words := fun (ns : List String) => ns.map (·.splitOn " ")
+  let oneOf := fun (ts : List String) => s!" IN ({Sql.commas (ts.map fun t => "'" ++ t.replace "'" "''" ++ "'")})"
+  let rowsOf := fun (k : String) (i : Nat) (so : String → String) => do
+    let some ns := o.fts.lookup k | pure []
+    let some p := Sql.projectionIn o.mapping.top o.mapping.own o.mapping.group k (words ns) | throw s!"how {k} is read"
+    let some col := p.columns[i]? | throw s!"how {k} is read"
+    pure [(k, p.selectCols p.columns ++ (if p.group.isSome then " AND " else " WHERE ") ++ so col)]
+  let mut clear := []
+  for (k, i) in besides do clear := clear ++ (← rowsOf k i (· ++ oneOf linked))
+  -- a player that only a rule gives the role has a row for the role's type where it is no instance of the type otherwise
+  for (k, rs) in n.fl.heads do
+    if !linked.isEmpty && concluded.contains k then
+      for (i, ns) in rs do
+        for t in ns do
+          let losing := (o.up.map Prod.fst).filter fun s =>
+            now.contains s && (Membership.above o.up s).contains t && !(Membership.above n.up s).contains t
+          if !losing.isEmpty then
+            let some ps := Bootstrap.keptPlayers o.mapping.group (o.fts.map fun x => (x.1, words x.2))
+              | throw s!"how {ik} is read"
+            let (x, y) := (Sql.quote (Sql.ownCol ps 0), Sql.quote (Sql.ownCol ps 1))
+            let of := fun ts => s!"(SELECT {x} FROM {Sql.quote (o.mapping.own Bootstrap.kept)} WHERE {y}{oneOf ts})"
+            clear := clear ++ (← rowsOf k (i - 1) fun c =>
+              s!"{c} IN {of losing} AND {c} NOT IN {of (Membership.below n.up t)}")
   let every := ((o.S.rules ++ n.S.rules).map (·.head) ++ (o.S.aggs ++ n.S.aggs).map (·.head)).eraseDups
-  let changed := every.filter fun k => !left.contains k && (ro.getD k ([], []) != rn.getD k ([], []) || dflt o k != dflt n k)
+  let changed := every.filter fun k => !left.contains k && (ro.getD k ([], []) != rn.getD k ([], []) ||
+    dflt o k != dflt n k || (let (rs, gs) := rn.getD k ([], []); rs.any moves || gs.any (moves ·.jr)))
   let heads := between n.S changed
   for k in n.walked do was s!"a rule for {k}" (k == "" || !heads.contains k) ()
-  let among := Std.HashSet.ofList heads
+  let anewly := Std.HashSet.ofList heads
   -- without a default, what was entered is told only where no rule gave any
   for k in heads do
     was s!"what was entered of {k}" (!eo.contains k || hasDefault o.dflts k || ro.getD k ([], []) == ([], [])) ()
   let moved := heads ++ lost.map (·.1)
   let rules := n.S.only moved.contains
-  let asked := o.dflts.filter (among.contains ·.ft)
+  let asked := o.dflts.filter (anewly.contains ·.ft)
   let before := o.S.only (asked.map (·.ft)).contains
   let kept := heads.filter fun k => eo.contains k && !hasDefault o.dflts k
   let old := Std.HashSet.ofList o.said
   let reached := closeOver (along (edges n.S)) (moved ++ (said ++ unsaid).map (·.1)).eraseDups
   let still := n.said.filter fun f => hasDefault o.dflts f.1 && reached.contains f.1 && old.contains f
   let read := Std.HashSet.ofList (readsOf before ++ asked.map (·.ft) ++ kept ++ still.map (·.1))
-  -- the constraints: those said now and not before, and those that read values stated otherwise
+  -- the constraints: those said now and not before, and those that read values stated otherwise or a membership that the
+  -- links change
   let lits := fresh Prod.fst o.S.lits n.S.lits ++ fresh Prod.fst n.S.lits o.S.lits
   let stated := Std.HashSet.ofList (lits.map (·.1))
-  let anew := fun (r : Join.JRule) => r.legs.any (stated.contains ·.ft)
+  let anew := fun (r : Join.JRule) => r.legs.any (stated.contains ·.ft) || moves r
   let sign := fun (r : Join.JRule) => r.head ++ "\t" ++ "\t".intercalate (r.legs.map (·.ft))
   let joins (before now : List Join.JRule) := fresh sign (before.filter (!anew ·)) now
   let checks : CSchema := {
@@ -297,6 +376,7 @@ def drafted (o n : Side) : Except String Plan := do
     subs := fresh (fun s => sign s.1) (o.S.subs.filter fun s => !anew s.1 && !anew s.2) n.S.subs }
   return {
     gone := lost.filter (eo.contains ·.1)
+    clear
     heads, moved, asked, checks
     above := (closeOver (upward n.S) (readBy rules moved)).toList
     steps := undone ++ steps ++ altered ++ done
@@ -428,15 +508,18 @@ def checkedF (ik : String) (player : String → Nat → String) (p : Plan) : For
 
 /-- A database of the compile before to ⟨"installed"⟩, where it is now one of this compile, or to ⟨"rebuild", why⟩. -/
 def installF (ik : String) (player : String → Nat → String) (say : List Fact → Form) (p : Plan) : Form :=
-  let rows := catF (p.gone.map fun (_, sql) => op "sqlite:query" (listF [.prim "id", .const (.a sql), nilF]))
+  let rows := fun (asked : List (String × String)) =>
+    catF (asked.map fun (_, sql) => op "sqlite:query" (listF [.prim "id", .const (.a sql), nilF]))
   let check := if !p.asks then installed else
     Form.comp (.cond (.prim "null") installed (rebuild (.prim "id"))) (checkedF ik player p)
   let derive := if p.heads.isEmpty then Form.comp check (.sel 1) else
     Form.comp (.cond (committed (.sel 2)) (.comp check (.sel 1)) (rebuild (.comp (.sel 2) (.sel 2))))
       (.pair (.sel 1) (derivedF say p))
   let go := Form.comp (.cond (committed (.sel 3)) derive (rebuild (.comp (.sel 2) (.sel 3)))) (saidF say p)
-  if p.gone.isEmpty then go else
-    .cond (op "null" rows) go (rebuild (listF [listF [.const (.a "facts of a fact type no longer declared"), rows]]))
+  let clearOf := fun (asked : List (String × String)) (why : String) (go : Form) => if asked.isEmpty then go else
+    .cond (op "null" (rows asked)) go (rebuild (listF [listF [.const (.a why), rows asked]]))
+  clearOf p.gone "facts of a fact type no longer declared"
+    (clearOf p.clear "facts that the subtype links change" go)
 
 /-- The definitions an install is run by, beside those of the program it installs. -/
 def definitions (A : App) (say : List Fact → Form) (p : Plan) : List (String × (Unit → V)) :=
