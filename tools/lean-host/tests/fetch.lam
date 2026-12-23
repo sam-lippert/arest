@@ -1,0 +1,9 @@
+DOC("What fetch answers where a service quotes the credential it was sent. evaluator.py asks verb:quoted with the request, the credential's encoding and the secret, and is answered the secret as sealed and what fetch answered.");
+DEF("route:unanswered",
+    S(A("COMP"), A("implode"), S(A("CONS"), K(A(": ")), A("id"))));
+DEF("test:sealed",
+    S(A("COMP"), A("crypt:encrypt"), S(A("CONS"), K(A("only a test's key")), S(A("COMP"), N(3), N(3)))));
+DEF("verb:quoted",
+    S(A("COMP"),
+      S(A("CONS"), N(1), S(A("COMP"), A("fetch"), S(A("CONS"), N(2), S(A("CONS"), K(A("Authorization")), N(3), N(1))))),
+      S(A("CONS"), A("test:sealed"), S(A("COMP"), N(1), N(3)), S(A("COMP"), N(2), N(3)))));

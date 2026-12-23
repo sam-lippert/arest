@@ -284,7 +284,9 @@ public static class Registrations
 
     static object Fetch(object x, string root)
     {
-        var url = "";
+        string url = "", held = "";
+        // nothing answered quotes the credential: where a reply does, it says the reference the store holds
+        var opened = new string[0];
         Func<string, object> not = why => new object[] { "0", why, url };
         try
         {
@@ -304,11 +306,14 @@ public static class Registrations
                     if (!Present(key)) return not("not sent: this host holds no " + KEY + " to open the connection's Secret Reference");
                     try { plain = Text(Decrypt(new object[] { key, cred[2] })); }
                     catch (Exception) { return not("not sent: the connection's Secret Reference does not open under this host's " + KEY); }
+                    var secret = plain;
                     if (cred[1] == "base64") plain = Convert.ToBase64String(Encoding.UTF8.GetBytes(plain));
                     else if (Present(cred[1]) && cred[1] != "#") return not("not sent: the credential encoding the connection declares, " + cred[1] + ", is not one written");
                     var named = headers.Where(h => h[0].Equals(cred[0], StringComparison.OrdinalIgnoreCase)).ToList();
                     foreach (var h in named) h[1] = h[1] == "" ? plain : h[1] + " " + plain;
                     if (named.Count == 0) headers.Add(new[] { cred[0], plain });
+                    held = cred[2];
+                    opened = new[] { plain, secret };
                 }
                 var body = member("body");
                 var typed = headers.Any(h => h[0].Equals("Content-Type", StringComparison.OrdinalIgnoreCase));
@@ -329,7 +334,8 @@ public static class Registrations
                     if (given.Length > 2) System.Threading.Thread.Sleep(int.Parse(Text(given[2]), CultureInfo.InvariantCulture));
                     using (var reply = HTTP.Send(message))
                     using (var text = new StreamReader(reply.Content.ReadAsStream(), new UTF8Encoding(false)))
-                        return new object[] { ((int)reply.StatusCode).ToString(CultureInfo.InvariantCulture), text.ReadToEnd(), url };
+                        return new object[] { ((int)reply.StatusCode).ToString(CultureInfo.InvariantCulture),
+                            opened.Where(Present).Aggregate(text.ReadToEnd(), (said, o) => said.Replace(o, held)), url };
                 }
             }
         }

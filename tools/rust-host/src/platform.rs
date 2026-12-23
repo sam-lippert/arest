@@ -122,7 +122,7 @@ fn formed(v: &str) -> String {
 }
 
 #[cfg_attr(target_os = "uefi", allow(dead_code))]
-struct Sent { method: String, url: String, headers: Vec<(String, String)>, body: String }
+struct Sent { method: String, url: String, headers: Vec<(String, String)>, body: String, opened: Vec<String>, held: String }
 
 // <request, credential> as what is sent, or why it is not. A null is read as the empty sequence, as wire.rs reads it.
 fn request(x: &V, key: Option<String>, url: &mut String) -> Result<Sent, String> {
@@ -140,12 +140,14 @@ fn request(x: &V, key: Option<String>, url: &mut String) -> Result<Sent, String>
     *url = format!("{}{}{}", address, if query.is_empty() { "" } else if address.contains('?') { "&" } else { "?" }, query.join("&"));
     let mut headers: Vec<(String, String)> = rows("headers").into_iter().map(|(n, v)| (n, v.unwrap_or_default())).collect();
     let cred: Vec<String> = seq(&at(x, 1)?)?.iter().map(show).collect();
+    let (mut opened, mut held) = (Vec::new(), String::new());
     if let [name, encoding, sealed, ..] = cred.as_slice() {
         if !sealed.is_empty() && sealed != "#" {
             let Some(key) = key else { return not(format!("this host holds no {} to open the connection's Secret Reference", KEY)) };
             let Ok(plain) = decrypt(&q(vec![a(&key), a(sealed)])) else {
                 return not(format!("the connection's Secret Reference does not open under this host's {}", KEY));
             };
+            let secret = text(&plain)?.to_string();
             let plain = match encoding.as_str() {
                 "base64" => b64e(text(&plain)?.as_bytes()),
                 "" | "#" => text(&plain)?.to_string(),
@@ -155,7 +157,9 @@ fn request(x: &V, key: Option<String>, url: &mut String) -> Result<Sent, String>
             for (n, v) in &mut headers {
                 if n.eq_ignore_ascii_case(name) { *v = if v.is_empty() { plain.clone() } else { format!("{} {}", v, plain) }; put = true; }
             }
-            if !put { headers.push((name.clone(), plain)); }
+            if !put { headers.push((name.clone(), plain.clone())); }
+            opened = [plain, secret].into_iter().filter(|o| !o.is_empty()).collect();
+            held = sealed.clone();
         }
     }
     let body = said(wire::member(&req, "body")).unwrap_or_default();
@@ -164,7 +168,7 @@ fn request(x: &V, key: Option<String>, url: &mut String) -> Result<Sent, String>
     }
     // what refuses a header may quote its value, which may be the credential
     if headers.iter().any(|(_, v)| v.bytes().any(|b| b < 32 && b != 9 || b == 127)) { return not("invalid HTTP request".into()); }
-    Ok(Sent { method: said(wire::member(&req, "method")).unwrap_or_else(|| "GET".into()), url: url.clone(), headers, body })
+    Ok(Sent { method: said(wire::member(&req, "method")).unwrap_or_else(|| "GET".into()), url: url.clone(), headers, body, opened, held })
 }
 
 #[cfg(target_os = "uefi")]
@@ -194,13 +198,16 @@ fn send(r: Sent) -> Result<(u16, String), String> {
 // redirect followed, after so many milliseconds where a wait is given; the credential <header, encoding, the
 // connection's Secret Reference as the store holds it>, or none. The reference is opened here and nowhere else. Where
 // no answer came the status is 0 and the text says why: "not sent: " where this host cannot send the request, "not
-// reached: " where no connection was made, else it may have arrived. Nothing answered quotes the credential.
+// reached: " where no connection was made, else it may have arrived. Nothing answered quotes the credential: where a
+// reply does, it says the reference the store holds.
 fn fetch(x: &V, key: Option<String>) -> R {
     let mut url = String::new();
     let wait = seq(x)?.get(2).map(|v| show(v).parse().map_err(err)).transpose()?;
     let (status, said) = request(x, key, &mut url).and_then(|r| {
         if let Some(ms) = wait { std::thread::sleep(std::time::Duration::from_millis(ms)); }
-        send(r)
+        let (opened, held) = (r.opened.clone(), r.held.clone());
+        let (status, said) = send(r)?;
+        Ok((status, opened.iter().fold(said, |said, o| said.replace(o, &held))))
     }).unwrap_or_else(|why| (0, why));
     Ok(q(vec![a(&status.to_string()), a(&said), a(&url)]))
 }

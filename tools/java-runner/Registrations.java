@@ -755,7 +755,8 @@ public final class Registrations {
 
     // ---- fetch --------------------------------------------------------------
 
-    // The registered function takes the method verbatim, including PATCH.
+    // The registered function takes the method verbatim, including PATCH. Nothing it answers quotes the credential: where
+    // a reply does, it says the reference the store holds.
     private static final class Transport {
         static final java.net.http.HttpClient HTTP = java.net.http.HttpClient.newBuilder()
             .connectTimeout(java.time.Duration.ofSeconds(15))
@@ -764,7 +765,8 @@ public final class Registrations {
     }
 
     static Object fetch(Object x) {
-        String url = "";
+        String url = "", held = "";
+        String[] opened = {};
         try {
             Object parsed = Gui.Json.parse(text(Arest.at(x, 0)));
             if (!(parsed instanceof Map)) return new Object[] { "0", "not sent: the request is not a JSON object", url };
@@ -791,7 +793,7 @@ public final class Registrations {
                 catch (RuntimeException e) {
                     return new Object[] { "0", "not sent: the connection's Secret Reference does not open under this host's " + KEY, url };
                 }
-                String encoding = text(cred[1]);
+                String encoding = text(cred[1]), secret = plain;
                 if ("base64".equals(encoding)) plain = Base64.getEncoder().encodeToString(plain.getBytes(StandardCharsets.UTF_8));
                 else if (present(encoding) && !"#".equals(encoding))
                     return new Object[] { "0", "not sent: the credential encoding the connection declares, " + encoding + ", is not one written", url };
@@ -800,6 +802,8 @@ public final class Registrations {
                 for (String[] h : headers)
                     if (h[0].equalsIgnoreCase(name)) { h[1] = h[1].isEmpty() ? plain : h[1] + " " + plain; put = true; }
                 if (!put) headers.add(new String[] { name, plain });
+                held = text(cred[2]);
+                opened = new String[] { plain, secret };
             }
             java.net.http.HttpRequest.Builder request = java.net.http.HttpRequest.newBuilder(java.net.URI.create(url))
                 .timeout(java.time.Duration.ofSeconds(120));
@@ -818,7 +822,9 @@ public final class Registrations {
             if (given.length > 2) Thread.sleep(Long.parseLong(String.valueOf(given[2])));
             java.net.http.HttpResponse<String> reply = Transport.HTTP.send(request.method(method, bytes).build(),
                 java.net.http.HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
-            return new Object[] { String.valueOf(reply.statusCode()), reply.body(), url };
+            String said = reply.body();
+            for (String o : opened) if (present(o)) said = said.replace(o, held);
+            return new Object[] { String.valueOf(reply.statusCode()), said, url };
         } catch (IllegalArgumentException e) {
             // Header validation exceptions can contain a credential.
             return new Object[] { "0", "not sent: invalid HTTP request", url };

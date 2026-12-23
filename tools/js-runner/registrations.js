@@ -245,17 +245,20 @@ function fetch(x) {
   url = address + (query === "" ? "" : (address.includes("?") ? "&" : "?") + query);
   const headers = rows(req.headers).map(([n, v]) => [String(n), v === undefined || v === null ? "" : String(v)]);
   const [name, encoding, sealed] = A.seq(A.at(x, 1)).map(text);
+  let opened = [];
   if (present(sealed) && sealed !== "#") {
     const key = masterKey(ROOT);
     if (!present(key)) return not("not sent: this host holds no " + KEY + " to open the connection's Secret Reference");
     let plain;
     try { plain = decrypt([key, sealed]); }
     catch (e) { return not("not sent: the connection's Secret Reference does not open under this host's " + KEY); }
+    opened = [plain];
     if (encoding === "base64") plain = Buffer.from(plain, "utf8").toString("base64");
     else if (present(encoding) && encoding !== "#") return not("not sent: the credential encoding the connection declares, " + encoding + ", is not one written");
     const named = headers.filter((h) => h[0].toLowerCase() === name.toLowerCase());
     for (const h of named) h[1] = h[1] === "" ? plain : h[1] + " " + plain;
     if (named.length === 0) headers.push([name, plain]);
+    opened = [plain, ...opened].filter(present);
   }
   const body = req.body === undefined || req.body === null || String(req.body) === "" ? undefined : String(req.body);
   if (body !== undefined && !headers.some((h) => h[0].toLowerCase() === "content-type")) headers.push(["Content-Type", "text/plain;charset=UTF-8"]);
@@ -263,7 +266,7 @@ function fetch(x) {
   const sent = new Headers();
   try { new URL(url); for (const [n, v] of headers) sent.set(n, v); } catch (e) { return not("not sent: invalid HTTP request"); }
   const request = { method: req.method === undefined || req.method === null ? "GET" : String(req.method), url, headers: [...sent], body,
-    wait: Number(A.seq(x)[2] ?? 0) };
+    wait: Number(A.seq(x)[2] ?? 0), opened, sealed };
   if (!STORE.waits) return [...require("./send.js").send(request), url];
   if (!CALL) return not("not sent: this host cannot wait for a reply here");
   CALL.asks = { x, request };
