@@ -5,12 +5,18 @@ deriving instance DecidableEq for CSchema
 
 namespace Bootstrap
 
+/-- What a test's path is counted under: the fact type its consequent is of, or, where a sentence names it, the one its
+first leg reads. -/
+def testOwner (t : Join.JRule) : String :=
+  if t.head.endsWith "." then ((t.legs.head?).map (·.ft)).getD t.head else t.head
+
 /-- Emit one occurrence per source constraint in diagnostic order. The
 spanned implications use the same positions whether checked or completed.
 A path records a join that needs distinct occurrences, a comparison,
-a projection, or a fold. Literal populations are ordinary value ranges. -/
-def programFacts (s : Schema) (cs : CSchema) (modes : Modes) (sentences : List Implication) :
-    Except String (List Fact) := do
+a projection, or a fold. Literal populations are ordinary value ranges.
+The path of a value comparison constraint is named after the constraint. -/
+def programFacts (s : Schema) (cs : CSchema) (modes : Modes) (sentences : List Implication)
+    (comparisons : List (ValueComparison × Join.JRule) := []) : Except String (List Fact) := do
   let mut rows := #[]
   let mut n := 1
   let mut seen : Counts := {}
@@ -42,7 +48,9 @@ def programFacts (s : Schema) (cs : CSchema) (modes : Modes) (sentences : List I
       tests := tests.drop a.tests.length
       todo := todo.erase a
     else
-      let (id, s) := seen.next t.head ".path."
+      let (id, s) := match comparisons.find? (·.2 == t) with
+        | some (v, _) => (v.path, seen)
+        | none => seen.next (testOwner t) ".path."
       seen := s
       rows := rows ++ (pathFacts id n "prohibition" t).toArray
       tests := ts
@@ -77,7 +85,8 @@ private def executable (m : Model) (p : List Fact) : Except String CSchema := do
   let ix := planIndex p
   let keys := (m.schema.ucs.map (·.name)).zip m.keys
   let mandatory ← coverage m p
-  let mut remaining := (keys.map Prod.fst) ++ mandatory.map Prod.fst ++ m.implications.map (·.name)
+  let mut remaining := (keys.map Prod.fst) ++ mandatory.map Prod.fst ++ m.implications.map (·.name) ++
+    m.comparisons.map (·.name)
   let mut ucs := #[]
   let mut mcs := #[]
   let mut rules := #[]
@@ -114,7 +123,11 @@ private def executable (m : Model) (p : List Fact) : Except String CSchema := do
         if (m.modes.lookup r.head).isSome then rules := rules.push r
         else if testable r then tests := tests.push (testOfJ r)
         else throw s!"uncheckable implication {id}"
-      | "prohibition" => tests := tests.push r
+      | "prohibition" =>
+        if let some v := m.comparisons.find? (·.path == id) then
+          unless (ValueComparison.of m.schema.fts v.name r).any v.agrees do throw s!"{id} is no path of {v.name}"
+          remaining := remaining.erase v.name
+        tests := tests.push r
       | "external uniqueness" => xucs := xucs.push r
       | "subset" => pending := some r
       | "superset" =>

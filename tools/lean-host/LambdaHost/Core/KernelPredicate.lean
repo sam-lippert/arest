@@ -16,18 +16,22 @@ private def operand (cols : List Arg) : Arg → Except String V
     else throw s!"unbound comparison variable {i}"
 
 /-- Use the kernel's strict and inclusive value ordering on text rows.
-Swapping operands handles both directions without copying the source. -/
+Swapping operands handles both directions without copying the source. Equal is
+at most in both directions, and not equal the rows equal leaves out. -/
 def restrict (q : V) (cols : List Arg) (cmps : List Comp) : Except String V := do
   let mut src := q
   for c in cmps do
     let a ← operand cols c.a
     let b ← operand cols c.b
     let byValue (x y : V) (tag : String) := V.q #[.s "cmp",src,x,y,.s tag]
+    let equal := V.q #[.s "cmp",byValue a b "value-le",b,a,.s "value-le"]
     src := match c.op with
       | .lt => byValue a b "value"
       | .gt => byValue b a "value"
       | .le => byValue a b "value-le"
       | .ge => byValue b a "value-le"
+      | .eq => equal
+      | .ne => .q #[.s "minus",src,equal]
   return src
 
 end Core.KernelPredicate

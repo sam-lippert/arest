@@ -47,7 +47,7 @@ deriving DecidableEq, Repr
 
 /-- A comparison's operator. -/
 inductive Op where
-  | lt | le | gt | ge
+  | lt | le | gt | ge | eq | ne
 deriving DecidableEq, Repr
 
 /-- A comparison between two arguments: "Timestamp1 < Timestamp2", "Span Size is at most 3". -/
@@ -147,7 +147,7 @@ def compareVal (x y : String) : Ordering :=
 /-- Whether two values stand in an operator's relation. -/
 def holds (op : Op) (x y : String) : Bool :=
   match op, compareVal x y with
-  | .lt, .lt | .le, .lt | .le, .eq | .gt, .gt | .ge, .gt | .ge, .eq => true
+  | .lt, .lt | .le, .lt | .le, .eq | .gt, .gt | .ge, .gt | .ge, .eq | .eq, .eq | .ne, .lt | .ne, .gt => true
   | _, _ => false
 
 /-- Whether an assignment satisfies the comparisons: each argument has a value and the values stand in the relation. -/

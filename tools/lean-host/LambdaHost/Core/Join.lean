@@ -591,6 +591,8 @@ def cmpVerb : List String → Option Op
   | ["is", "later", "than"] => some .gt
   | [">="] | ["is", "at", "least"] | ["is", "greater", "than", "or", "equal", "to"] | ["is", "no", "earlier", "than"] =>
     some .ge
+  | ["="] | ["is", "equal", "to"] => some .eq
+  | ["<>"] | ["is", "not", "equal", "to"] => some .ne
   | _ => none
 
 /-- The verbs that say a comparison, each with the comparison it says, and no others. -/
@@ -602,7 +604,8 @@ theorem cmpVerb_some {v : List String} {op : Op} :
       ([">"], .gt), (["is", "greater", "than"], .gt), (["is", "more", "than"], .gt), (["exceeds"], .gt),
       (["is", "after"], .gt), (["is", "later", "than"], .gt),
       ([">="], .ge), (["is", "at", "least"], .ge), (["is", "greater", "than", "or", "equal", "to"], .ge),
-      (["is", "no", "earlier", "than"], .ge)] := by
+      (["is", "no", "earlier", "than"], .ge),
+      (["="], .eq), (["is", "equal", "to"], .eq), (["<>"], .ne), (["is", "not", "equal", "to"], .ne)] := by
   constructor
   · intro h
     unfold cmpVerb at h
@@ -611,11 +614,11 @@ theorem cmpVerb_some {v : List String} {op : Op} :
     simp only [List.mem_cons, Prod.mk.injEq, List.not_mem_nil, or_false] at h
     rcases h with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ |
       ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ |
-      ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> rfl
+      ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> rfl
 
 /-- The comparison that holds exactly where an operator's does not. -/
 def Op.not : Op → Op
-  | .lt => .ge | .le => .gt | .gt => .le | .ge => .lt
+  | .lt => .ge | .le => .gt | .gt => .le | .ge => .lt | .eq => .ne | .ne => .eq
 
 open Verbalization in
 /-- An atom that compares two values, where its reading is no fact type the resolver res names and it is no subtype
@@ -959,15 +962,10 @@ def subName (c : Option (List Leg × List Comp)) : String := ((c.bind (·.1.head
 
 /-- A join subset's pairs of joins, where its antecedent's and its consequent's parts each compile: the subset, and for
 an equality its converse too, each row of the consequent's join extended to one of the antecedent's. A consequent that
-compares two values says a value comparison, as NORMA builds one from the sentence: its other atoms join the
-antecedent's as the comparison's path, and the pair is that path's join and the same join under the comparisons, so
-each row of the path compares as the consequent says and a value the path lacks breaks nothing; an equality that
-compares gives none. -/
+compares two values says a value comparison, a constraint of its own (Join.comparisonOf), and no subset. -/
 def subsOf (nm : String) (iff : Bool) (oa oc : Option (List Leg × List Comp)) : List (JRule × JRule) :=
   match oa, oc with
-  | some a, some c =>
-    if c.2.isEmpty then subPair nm a c :: if iff then [subPair nm c a] else []
-    else if iff then [] else [subPair nm (a.1 ++ c.1, a.2) ([], c.2)]
+  | some a, some c => if c.2.isEmpty then subPair nm a c :: if iff then [subPair nm c a] else [] else []
   | _, _ => []
 
 open Verbalization in
@@ -1004,9 +1002,7 @@ theorem mem_subsOf {nm : String} {iff : Bool} {oa oc : Option (List Leg × List 
         · cases iff
           · simp at h
           · exact ⟨c, a, by simpa using h⟩
-      · cases iff
-        · exact ⟨(a.1 ++ c.1, a.2), ([], c.2), by simpa using h⟩
-        · simp at h
+      · cases h
 
 /-- A join subset's two joins share their name and what they report, the second's legs and comparisons hold the
 first's, and each lists its said legs first. -/

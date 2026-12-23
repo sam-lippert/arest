@@ -22,10 +22,16 @@ private def argument : Arg → V
 
 private def arguments (args : List Arg) := V.q (args.toArray.map argument)
 
-private def comparison (c : Comp) : V :=
-  let op := match c.op with
-    | .lt => "lt" | .le => "le" | .gt => "gt" | .ge => "ge"
-  .q #[.s op,argument c.a,argument c.b]
+/-- The kernel orders values. Equal is at most and at least, and not equal is no one restriction of a recipe. -/
+private def comparisons (c : Comp) : Except String (List V) :=
+  let said := fun (op : String) => V.q #[.s op,argument c.a,argument c.b]
+  match c.op with
+  | .lt => .ok [said "lt"]
+  | .le => .ok [said "le"]
+  | .gt => .ok [said "gt"]
+  | .ge => .ok [said "ge"]
+  | .eq => .ok [said "le", said "ge"]
+  | .ne => .error "a recipe holds no comparison that says not equal"
 
 /-- Encode the recovered rule without choosing any joins, tests or output
 positions. The same compiler handles an ordinary head and a count. -/
@@ -36,7 +42,8 @@ def clause (r : JRule) (ground : Option String) (fold : V) :
       r.cmps.any (fun c => c.a == .val alias || c.b == .val alias) then
     throw "collision with the kernel's recursive head alias"
   let legs := r.legs.toArray.map fun l => V.q #[.s l.ft, arguments l.args, Mu.tv l.neg]
-  return .q #[.q legs, arguments r.out, .q (r.cmps.toArray.map comparison),
+  let cmps ← r.cmps.mapM comparisons
+  return .q #[.q legs, arguments r.out, .q cmps.flatten.toArray,
     (ground.map V.s).getD (.q #[]), fold]
 
 private def compile (defs : Mu.Defs) (r : JRule) (ground : Option String) (fold : V) :

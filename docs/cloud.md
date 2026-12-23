@@ -27,11 +27,11 @@ own machine. The server only runs the result, and needs neither Java nor Lean.
 ## 3. Serve it
 
 **On a server.** Copy the store directory, `lambda/base` and a host to it. The
-[JavaScript host](../tools/js-runner/README.md) needs Bun, and the
-[Rust host](../tools/rust-host/README.md) is one program. Run it as a user of its
+[JavaScript host](../tools/js-runner/README.md) needs Node from 22.16, or Bun,
+and the [Rust host](../tools/rust-host/README.md) is one program. Run it as a user of its
 own, and put a tunnel or a reverse proxy with TLS in front of its port. Allow for
-the memory the app takes: a small one, with a program of 23 MB, takes about 150 MB
-in Bun and 200 MB in Rust.
+the memory the app takes: a small one, with a program of 20 MB, takes about 130 MB
+in Node for a write and 200 MB in Rust.
 
 **In a Cloudflare Worker.** The [Worker](../tools/workers-host/README.md) keeps the
 store in a Durable Object. Its README has the steps and the limits: 128 MB of
@@ -42,7 +42,7 @@ write takes seconds, and the free plan's Workers have 10 milliseconds a request.
 
 An AI agent calls the app's tools over `POST /mcp`:
 
-- on a server, `bun host.js <store directory> --mcp <port>`, with the token in
+- on a server, `node host.js <store directory> --mcp <port>`, with the token in
   `AREST_MCP_TOKEN` and the client's User in `AREST_LOGIN`;
 - in a Worker, `https://<worker>/mcp`, with the secret `MCP_TOKEN` and the variable
   `MCP_LOGIN`.

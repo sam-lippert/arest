@@ -31,12 +31,12 @@ def dbF : Form := .sel 1
 def argF (k : Nat) : Form := .comp (.sel k) (.sel 3)
 
 /-- Each constraint's name, in the order a judged write lists their violations (newDSpec): the uniqueness constraints,
-the mandatory ones, each by the player of its role (player, by fact type and role), the membership tests, the external
-uniqueness constraints and the join subsets. Roles count from 1. -/
+the mandatory ones, each by the player of its role (player, by fact type and role), the membership tests (Join.testName),
+the external uniqueness constraints and the join subsets. Roles count from 1. -/
 def vnames (S : CSchema) (player : String → Nat → String := fun _ _ => "object") : List String :=
   S.ucs.map (fun u => s!"uniqueness of {u.1} over roles {u.2.map (· + 1)}") ++
     S.mcs.map (fun m => s!"mandatory: each {player m.2.1 m.2.2} plays role {m.2.2 + 1} of {m.2.1}") ++
-      S.tests.map (fun q => s!"{q.head} over {q.legs.map (·.ft)}") ++
+      S.tests.map Join.testName ++
         S.xucs.map (fun x => s!"external uniqueness {x.head} over {x.legs.map (·.ft)}") ++
           S.subs.map fun s => s!"subset of {joinReads s.2} over {joinReads s.1}"
 

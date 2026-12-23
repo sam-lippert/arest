@@ -68,6 +68,8 @@ def implicationKeys : List Entry :=
     "Constraint visits Fact Type at Declaration Order"),
    (Bootstrap.binds, ["Constraint", "Position", "Variable Number"],
     "Constraint binds Position to Variable Number"),
+   (Bootstrap.comparesBy, ["Constraint", "Value Comparison Operator"],
+    "Constraint compares by Value Comparison Operator"),
    ("DerivationRuleIsProvidedByConstraint", ["Derivation Rule", "Constraint"],
     "Derivation Rule is provided by Constraint"),
    ("DerivationRuleProducesFactType", ["Derivation Rule", "Fact Type"],
@@ -268,7 +270,7 @@ def required : List Signature := entries.map fun (k, ns, _) => (k, ns)
 def readings : List (String × String) := entries.map fun (k, _, r) => (k, r)
 def exampleKeys : List Signature := examples.map fun (k, ns, _) => (k, ns)
 
-#guard required.length == 141
+#guard required.length == 142
 #guard exampleKeys.length == 4
 #guard ((required ++ exampleKeys).map Prod.fst).eraseDups.length == required.length + exampleKeys.length
 

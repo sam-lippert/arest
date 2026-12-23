@@ -191,17 +191,49 @@ Declared implicitly when you give a value type its possible values.
 
 ### Value comparison (VC)
 
-Compare two values that a join path reaches, as NORMA's value comparison constraint does. The path is the
-antecedent and the consequent's atoms that bind the compared values; the comparison follows `where`, each value
-named with its subscript.
+Compare the values of two roles. Like a subset or an equality, a value comparison selects roles: the clauses before
+`then` join them, and the last clause says how the two values compare. This is NORMA's form.
 
 ```forml2
+For each Project, if that Project has some Start Date and that Project has some End Date then that Start Date is before that End Date.
+```
+
+These two say the same constraint, and it is read back in the form above. The second fits where the compared roles are
+of the same value type, each value named with its subscript.
+
+```forml2
+If some Project has some Start Date and that Project has some End Date then that Start Date is before that End Date.
 If some Failure occurred right after some Violation then that Violation occurred at some Timestamp1 and that Failure occurred at some Timestamp2 where that Timestamp1 is before that Timestamp2.
 ```
 
-Each row of the path whose two values are known must compare as the sentence says; a row that lacks one of them
-breaks nothing. The comparison verbs are `is before`, `is after`, `is less than`, `is greater than`, `is more than`,
-`is at most` and `is at least`, among others.
+Each row of the join must compare as the sentence says. A row that lacks one of the two values breaks nothing.
+
+The comparison is one of six, each with other words for it:
+
+| Operator | Words |
+| --- | --- |
+| less than | `is less than`, `is before`, `is earlier than`, `<` |
+| less than or equal | `is less than or equal to`, `is at most`, `is no later than`, `<=` |
+| greater than | `is greater than`, `is more than`, `exceeds`, `is after`, `is later than`, `>` |
+| greater than or equal | `is greater than or equal to`, `is at least`, `is no earlier than`, `>=` |
+| equal | `is equal to`, `=` |
+| not equal | `is not equal to`, `<>` |
+
+Two numerals compare by what they count, so `1.0` is equal to `1`. Any other two values compare as text, which puts ISO
+dates in their order.
+
+Say `It is obligatory that` before the sentence for a comparison that warns instead of refusing the write:
+
+```forml2
+It is obligatory that for each Project, if that Project has some Start Date and that Project has some End Date then that Start Date is before that End Date.
+```
+
+Only values are compared. How many there are of an entity is said with a count or a uniqueness, and a comparison between
+entities is refused with that advice, as is any sentence whose comparison would be neither checked nor used to derive a
+fact.
+
+A constraint costs a write the rows its two roles reach from the facts written. Where each clause is read by a role a
+uniqueness spans, as in the first example, that is one row for each date written.
 
 A value is compared with a literal by saying the literal alone. It is a value of the noun compared, so these three rules
 are one:

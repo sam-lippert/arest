@@ -49,6 +49,20 @@ private def sentencesOf (objs : List Verbalization.Obj) (cs : CSchema) (modes : 
     out := out.push a
   return out.toList
 
+/-- The value comparison constraints the source compiler checks, each with its test. A comparison with a constant spans
+no second role, and is a path alone (ValueComparison.of). -/
+private def comparedIn (objs : List Verbalization.Obj) (s : Schema) : List (ValueComparison × Join.JRule) := Id.run do
+  let res := resolveIn (namedOf objs) (altsOf objs)
+  let tests := (objs.flatMap (comparisonsIn (Join.subPairs objs) res (valueNouns objs).contains [])).eraseDups
+  let mut out := #[]
+  let mut seen : Counts := {}
+  for t in tests do
+    let (id, counted) := seen.next (testOwner t) ".value-comparison."
+    let some v := ValueComparison.of s.fts id t | continue
+    seen := counted
+    out := out.push (v, t)
+  return out.toList
+
 /-- RMAP considers the first declared uniqueness when choosing a physical key.
 Preserve that choice explicitly, independently of the id assigned to the constraint. -/
 private def constraintsOf (s : Schema) (cs : CSchema) : Except String (List Fact) := do
@@ -194,10 +208,15 @@ private def author (objs : List Verbalization.Obj) (c : CSchema × List String) 
   for (a, i) in sentences.zipIdx do
     comparisons := comparisons.push (cOrder, [a.name, toString (start+i+1)])
     comparisons := comparisons ++ (← a.describe s.fts).toArray ++ (a.provenance modes).toArray
+  let compared := comparedIn objs s
+  let after := start + sentences.length
+  for ((v, _), i) in compared.zipIdx do
+    comparisons := comparisons.push (cOrder, [v.name, toString (after+i+1)]) ++ v.describe.toArray
   let facts := describe s ++ texts ++ keys ++ typeFacts objs ++ absorptionFacts objs ++
     (participationOf objs cs).facts s ++
     modes.map (fun (k, m) => (mode, [k, m])) ++ comparisons.toList
-  return some (facts ++ assertionOrder objs ++ (← programFacts s (withChoices objs c) modes sentences), words.toList)
+  return some (facts ++ assertionOrder objs ++ (← programFacts s (withChoices objs c) modes sentences compared),
+    words.toList)
 
 /-! ### The ordinals a declaration keeps
 

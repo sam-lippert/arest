@@ -383,18 +383,18 @@ def vcSents : List Verbalization.Obj :=
         ⟨before, [{ q := .that, sub := some 1 }, { q := .that, sub := some 2 }]⟩]
       [(false, ⟨after, [{ q := .some }, { q := .some }]⟩)]]
 
-/-- The pair the value comparison compiles to: each Failure right after a Violation, with the Timestamps each occurred
-at, and those under the comparison, both reporting the Failure, the Violation and the two Timestamps. -/
-def vcJ : Join.JRule × Join.JRule :=
-  let legs : List Join.Leg := [⟨"FailureOccurredRightAfterViolation", [.var 2, .var 0], false⟩,
-    ⟨"ViolationOccurredAtTimestamp", [.var 0, .var 1], false⟩, ⟨"FailureOccurredAtTimestamp", [.var 2, .var 3], false⟩]
-  ({ head := "ViolationOccurredAtTimestamp", out := [.var 2, .var 0, .var 1, .var 3], legs := legs },
-    { head := "ViolationOccurredAtTimestamp", out := [.var 2, .var 0, .var 1, .var 3], legs := legs,
-      cmps := [{ op := .lt, a := .var 1, b := .var 3 }] })
+/-- The test the value comparison compiles to: each Failure right after a Violation, with the Timestamps each occurred
+at, whose Timestamps do not compare, named by the constraint in NORMA's wording. -/
+def vcJ : Join.JRule :=
+  { head := "For each Failure, if that Failure occurred right after some Violation and that Violation occurred at " ++
+      "some Timestamp1 and that Failure occurred at some Timestamp2 then that Timestamp1 is before that Timestamp2.",
+    out := [.var 2, .var 3, .var 0, .var 1],
+    legs := [⟨"FailureOccurredRightAfterViolation", [.var 2, .var 3], false⟩,
+      ⟨"ViolationOccurredAtTimestamp", [.var 3, .var 0], false⟩, ⟨"FailureOccurredAtTimestamp", [.var 2, .var 1], false⟩],
+    cmps := [{ op := .ge, a := .var 0, b := .var 1 }] }
 
-/-! The reader gives the value comparison the path's join and that join under the comparison: a Timestamp the path
-lacks breaks nothing. -/
-#guard (schemaOf vcSents).subs == [vcJ]
+/-! The reader gives the value comparison its one test and no subset: a Timestamp the path lacks breaks nothing. -/
+#guard (schemaOf vcSents).tests == [vcJ] && (schemaOf vcSents).subs.isEmpty
 
 /-- The value comparison's sentence as the lexer gives it: "then that" one keyword, and "and" and "where" the
 conjunction, as everywhere in a rule. -/
@@ -615,7 +615,7 @@ def render : IO Unit := do
     ", ".intercalate (knames.map fun n => s!"A(\"{n}\")") ++ ")));\n"
   kindTests := kindTests ++ ["test:core_keyed"]
   let cmpCases : List (String × Form) := ("test:core_cmp_ord", .alpha Compare.ordF) ::
-    [Join.Op.lt, .le, .gt, .ge].zipIdx.map fun (op, i) => (s!"test:core_cmp_{i}", .alpha (Compare.holdsF op))
+    [Join.Op.lt, .le, .gt, .ge, .eq, .ne].zipIdx.map fun (op, i) => (s!"test:core_cmp_{i}", .alpha (Compare.holdsF op))
   let mut cmpNames : List String := []
   for (name, f) in cmpCases do
     match emitTest name f cmpPairs with

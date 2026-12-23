@@ -168,11 +168,11 @@ Predicate 'decide:ring_complete' has Symbol Name 'decide:ring_complete'.
 <!-- Decided by a function, not by the sentence "It
      is obligatory that each Constraint of Constraint Type 'VC' spans Roles
      that are played by Object Types of the same Conceptual Data Type", which
-     builds no constraint. decide:vc_types in lambda answers each VC
-     constraint whose players do not share one Conceptual Data Type. No store
-     holds a VC constraint row yet: a value comparison reaches a store as the
-     comparison inside a derivation body. So this decides nothing until one is
-     materialized, and the note below still describes the open question. -->
+     builds no constraint: its spans also hold the roles its path joins on,
+     and those are of any type. A compile names each value comparison whose
+     two compared object types have data types of different Data Type Groups
+     (Core.mixedComparisons in the Lean core), as a number against a date.
+     Two of one group compare, as an integer with a decimal does. -->
 Constraint 'value-comparison-same-data-type' has Text 'It is obligatory that each value comparison constraint spans roles that are played by object types of the same conceptual data type'.
 Constraint 'value-comparison-same-data-type' has modality of Modality Type 'Deontic'.
 Constraint 'value-comparison-same-data-type' is of Constraint Type 'DO_pop'.
@@ -191,7 +191,9 @@ Predicate 'decide:vc_types' has Symbol Name 'decide:vc_types'.
          engine/python                             refuses, answers ⊥
          tools/java-runner (cmpAtoms)              throws
      Each is a defensible reading of an unstated rule, and each host filled
-     the silence on its own.
+     the silence on its own. The core now states it: two numerals compare by
+     what they count, and any other two values as texts (Join.compareVal), so
+     no host decides.
 
      The asymmetry that names the gap: RING constraints carry an explicit
      compatibility obligation ("both Roles are played by the same Object
@@ -201,19 +203,15 @@ Predicate 'decide:vc_types' has Symbol Name 'decide:vc_types'.
      compatible type — was assumed by every implementer and written down by
      none.
 
-     WHY DEONTIC RATHER THAN ALETHIC. The legs do not all exist yet: nothing
-     yet relates a VC Constraint's spanned Roles to the Conceptual Data Types
-     of their players, so an alethic reading would block a commit on a
-     structure the schema cannot yet express. Deontic records the obligation
-     without demanding its referents up front — a todo with teeth, surfacing
-     as a Violation through the Def 6 / Thm 1 path until satisfied, exactly
-     as the deontics-are-violable rule intends.
+     WHY DEONTIC RATHER THAN ALETHIC. An object type can be declared before
+     its data type is, and a comparison over it is a constraint all the same,
+     so an alethic reading would refuse readings that are only unfinished.
+     Deontic records the obligation without demanding its referents up
+     front.
 
      WHAT IT DOES NOT DECIDE. It says comparison is well formed only within a
-     Conceptual Data Type; it does not choose T, ⊥ or throw for the ill-formed
-     case. That answer follows once the obligation is enforceable, and it must
-     be one answer across all seven hosts. Until then the ⟦lt⟧(Int,Str) split
-     stands as a known outstanding item, not a silent divergence.
+     Data Type Group. A number against a text still has an answer, the one
+     the core states above, and it is the same on every host.
 
      Derived, and NOT covered by this: ⟦cmp⟧(Str, Str) is ORDINAL. system:max2's
      sole caller is system:mint_next, which composes "+" after the fold, and +

@@ -29,6 +29,7 @@ import LambdaHost.Core.WriteBounds
 import LambdaHost.Core.Filing
 import LambdaHost.Core.Retry
 import LambdaHost.Core.SubjectReads
+import LambdaHost.Core.ComparisonCost
 import LambdaHost.Core.NavMap
 import LambdaHost.Core.NavGrant
 import LambdaHost.Core.Presentation
@@ -43,6 +44,7 @@ import LambdaHost.Core.Share
 import LambdaHost.Core.Sql
 import LambdaHost.Boundary
 import LambdaHost.Deployed
+import LambdaHost.Core.Residual
 import LambdaHost.Instances
 /-
 AN APPLICATION IS GENERATED FROM FACTS. The central theorem, app_from_facts, and the statements of the paper's results
@@ -181,9 +183,12 @@ theorem on generated controls (HATEOAS):
     more is read, decides a row whose facts are covered, and answers derived fact types defined in terms of themselves
     by Fitting's fixpoint (QueriesKnown). The app is built and run by the code proved: what Lean's compiler runs in
     place of the stratification an app's lambda is emitted by, and of lambda's value equality, answers as the
-    definition does, and the proofs' objects are lambda's values (CompiledAsProved). Compiled against its schema once,
-    a program reads no cell of the schema's, so a store of the business cells alone answers it, and its runs of
-    writes, as the full store does (DeployedNeedsNoMetamodel). An instance is an object that plays a role of its type:
+    definition does, and the proofs' objects are lambda's values (CompiledAsProved). An app served with no evolution
+    of its domain can be compiled against its schema once: the program reads no cell of the schema's, so a store of the
+    business cells alone answers it, and its runs of writes, as the full store does (DeployedNeedsNoMetamodel). An app
+    whose domain evolves holds its definition, and between two extensions the rules and constraints it runs on a write
+    can have the definition worked into them, with the same model and the same verdict (Residual). An
+    instance is an object that plays a role of its type:
     the core judges a mandatory over those instances, which a filing of instances can miss, and a write that only adds
     facts leaves no violation but one before it or one on an object it names (InstancesPlayed). WriteBounds bounds
     what a write reads by the values its change reaches, and the signed repair over them, and checks UEFI dispatch
@@ -458,7 +463,8 @@ said in the subset wording, is equivalent to its primary wording, where the segm
 (pairOK), nf sending it to that wording; and a well-formed rule bound to its variables, said antecedents first with its
 first antecedent said and opening with "some" and no reading saying the word "then", is equivalent to its primary
 wording, consequent first, where it is not the subset wording (ifThen_equiv), and so is a well-formed join subset, its
-consequent's atoms said after "then" with "and" between each two (ifThenJ_equiv). An irreflexive ring said of its noun,
+consequent's atoms said after "then" with "and" between each two (ifThenJ_equiv), and so is a rule said as NORMA says a
+constraint over a path, `For each A, if that A` and the rest of it (forEachIf_equiv). An irreflexive ring said of its noun,
 `No A p itself`, and an acyclic one, `No A may cycle back to itself via one or more traversals through` its reading, as
 Halpin and NORMA verbalize them, are each equivalent to the ring's primary wording (itselfForm_equiv, cycleForm_equiv),
 and so is a symmetric, asymmetric, transitive or intransitive one said with subscripts, its antecedents first,
@@ -662,6 +668,11 @@ def ReadingsCanonical (Sg : Segmenter) : Prop :=
     Verbalization.wf Sg (.jrule false (c :: cs) ((false, a) :: as)) = true →
     Verbalization.Equiv (Verbalization.parse Sg) id (Verbalization.ifThenToksJ c cs ((false, a) :: as))
       (Verbalization.verbalize (.jrule false (c :: cs) ((false, a) :: as)))) ∧
+  (∀ (c a : Verbalization.Atom) (as : List (Bool × Verbalization.Atom)), (a.ts.headD {}).q = .some →
+    (∀ b ∈ (false, a) :: as, .word "then" ∉ Verbalization.atomToks b.2) →
+    Verbalization.wf Sg (.drule false c ((false, a) :: as)) = true →
+    Verbalization.Equiv (Verbalization.parse Sg) id (Verbalization.forEachIfToks c ((false, a) :: as))
+      (Verbalization.verbalize (.drule false c ((false, a) :: as)))) ∧
   (∀ a p : Verbalization.Words, Sg.pairOK a p = true →
     Verbalization.wf Sg (.ring .irreflexive (Verbalization.bin a p a)) = true →
     Verbalization.Equiv (Verbalization.parse Sg) id (Verbalization.itselfForm a p)
@@ -879,7 +890,8 @@ def ReadingsCanonical (Sg : Segmenter) : Prop :=
       ([">"], .gt), (["is", "greater", "than"], .gt), (["is", "more", "than"], .gt), (["exceeds"], .gt),
       (["is", "after"], .gt), (["is", "later", "than"], .gt),
       ([">="], .ge), (["is", "at", "least"], .ge), (["is", "greater", "than", "or", "equal", "to"], .ge),
-      (["is", "no", "earlier", "than"], .ge)]) ∧
+      (["is", "no", "earlier", "than"], .ge),
+      (["="], .eq), (["is", "equal", "to"], .eq), (["<>"], .ne), (["is", "not", "equal", "to"], .ne)]) ∧
   (∀ (objs : List Verbalization.Obj) (a : Verbalization.Atom) (op : Join.Op),
     Join.cmpAtom objs a = some op ↔ ∃ h v n, a.r = ⟨h, [(v, [], n)], []⟩ ∧ (Join.resolve objs a.r).isNone ∧
       (Join.subAtom objs a).isNone ∧ a.ts.length = 2 ∧ Join.cmpVerb v = some op) ∧
@@ -984,9 +996,10 @@ def ReadingsCanonical (Sg : Segmenter) : Prop :=
       (∃ h x as cs, Verbalization.Obj.choiceOf h [] x as ∈ objs ∧
         disjRoles (Join.resolve objs) false x as = some cs ∧
           t ∈ roleChoiceTests h cs (orRoles (shortHeads objs) (cs.map (·.1)) (played objs x))) ∨
-      ∃ a as b r, Verbalization.Obj.impossible false (a :: as) ∈ objs ∧
+      (∃ a as b r, Verbalization.Obj.impossible false (a :: as) ∈ objs ∧
         (a :: as).all Verbalization.unquantified = true ∧ Join.jruleOf objs (conjRule a as) = some (b, r) ∧
-          factLegs r = true ∧ Join.safeB (conjTest r) = true ∧ t = conjTest r) ∧
+          factLegs r = true ∧ Join.safeB (conjTest r) = true ∧ t = conjTest r) ∨
+      ∃ o ∈ objs, t ∈ comparisonsOf objs [] o) ∧
     (∀ f, f ∈ (schemaOf objs).lits ↔ ∃ n vs v, Verbalization.Obj.values n vs ∈ objs ∧
       agreed (valsOf objs) n vs = true ∧ v ∈ vs ∧ f = (valKey n, [v])) ∧
     (∀ n vs, agreed (valsOf objs) n vs = true ↔
@@ -1292,6 +1305,83 @@ def ConstraintFamilies : Prop :=
         f ∈ Join.derive P { q with legs := said ++ [{ t with neg := false }] }) ↔
         f ∈ Join.derive P { q with legs := said }
 
+/-- **The value comparison constraint.** NORMA's constraint between two roles, `For each Project, if that Project has
+some Start Date and that Project has some End Date then that Start Date is before that End Date`, is a sentence of the
+rule's family whose consequent compares (comparisonsOf): each comparison of its consequent gives a test over the path
+the rest of the sentence says, where both nouns are value types and a said clause binds each value it compares, however
+the sentence is worded, and the sentence is refused where one of them gives none (comparison_checked). A test is named by
+the constraint's sentence in the wording above, which the grammar reads as the same constraint: read again it compiles
+to the test, its name and all (comparison_named).
+
+What it says of a population: every row of the path, an assignment that makes each said clause a fact and no denied one,
+has its two values compare as the sentence says, and the test answers the rows whose values do not (Join.Row,
+mem_comparisonTest, comparisonTest_nil). A value nobody has stated makes no row, so it breaks nothing. Values compare
+as numbers where both are numerals and as text elsewhere, and "is equal to" and "is not equal to" as the other four do.
+It is what the program checks: a population the schema's checks pass has no such row, whose verdict create commits by
+(validSpec, RunByAST).
+
+What it costs a write: the test is joined from the facts the write adds, from each said clause in turn, its other
+clauses read by the values already bound. The rows compared are at most the added facts of that clause's fact type times
+the most rows each other clause adds to one, and one row for each added fact where every other clause is read by a role a
+uniqueness spans, whatever the store holds (Join.comparison_rows).
+
+It is stored as a constraint of the two roles it compares, whose operator is one of the metamodel's six names and reads
+back as the operator the sentence says (Bootstrap.opNamed_opText). -/
+def ValueComparisons : Prop :=
+  (∀ (objs : List Verbalization.Obj) (modal : List Verbalization.Tok) (o : Verbalization.Obj) (t : Join.JRule),
+    t ∈ comparisonsOf objs modal o ↔
+      ∃ c ∈ (saidIf (boundOf o)).1, (∀ n ∈ Join.nounsOf c.r, valueIn (Join.subPairs objs) (valueNouns objs).contains n =
+        true) ∧ Join.comparisonOf (Join.subPairs objs) (Join.resolve objs) modal
+          (Join.comparisonPath (Join.subPairs objs) (Join.resolve objs) (saidIf (boundOf o)).1 (saidIf (boundOf o)).2)
+          c = some t ∧ comparable t = true) ∧
+  (∀ (Sg : Segmenter) (objs : List Verbalization.Obj) (o : Verbalization.Obj) (t : Join.JRule),
+    t ∈ comparisonsOf objs [] o →
+    (∀ a ∈ (saidIf (boundOf o)).1, Verbalization.atomOK Sg a = true ∧ Verbalization.unquantified a = true ∧
+      ¬Join.Says "then" a.r) →
+    (∀ na ∈ (saidIf (boundOf o)).2, Verbalization.atomOK Sg na.2 = true ∧ Verbalization.anteOK na = true ∧
+      ¬Join.Says "then" na.2.r) → (saidIf (boundOf o)).2 ≠ [] →
+    ∃ ts o', t.head = Join.sentenceText ts ∧ Verbalization.parse Sg ts = some o' ∧ comparisonsOf objs [] o' = [t]) ∧
+  (∀ (objs : List Verbalization.Obj) (modal : List Verbalization.Tok) (o : Verbalization.Obj) (t : Join.JRule),
+    t ∈ comparisonsOf objs modal o → ∃ (p : List Join.Leg × List Join.Comp) (op : Join.Op) (a b : Join.Arg),
+      t = Join.comparisonTest t.head p op a b ∧ ∀ P : List Fact,
+        (Join.derive P t = [] ↔ ∀ σ : Nat → String, Join.Row P p σ →
+          Join.holds op (Join.ev σ a) (Join.ev σ b) = true) ∧
+        ∀ f : Fact, f ∈ Join.derive P t ↔ ∃ σ : Nat → String, Join.Row P p σ ∧
+          Join.holds op (Join.ev σ a) (Join.ev σ b) = false ∧ f = (t.head, (Join.saidOut p.1).map (Join.ev σ))) ∧
+  (∀ (objs : List Verbalization.Obj) (P : List Fact), validSpec (schemaOf objs) P = true →
+    ∀ o ∈ objs, ∀ t ∈ comparisonsOf objs [] o, Join.derive (withLits (schemaOf objs).lits P) t = []) ∧
+  (∀ (Q A : List Fact) (r : Join.JRule), Join.deriveFrom Q A r = (Join.joinedFrom Q A r).filterMap fun e =>
+    if Join.cmpsOk e r.cmps then (r.out.mapM (Join.inst e)).map (r.head, ·) else none) ∧
+  (∀ (Q A : List Fact) (name : String) (p : List Join.Leg × List Join.Comp) (op : Join.Op) (a b : Join.Arg)
+    (l : Join.Leg), l ∈ saidOf (Join.comparisonTest name p op a b) →
+      let r := fromLeg (Join.comparisonTest name p op a b) l
+      (∀ ns, Join.Fans Q (· ∈ Join.vars l.args) (r.legs.drop 1) ns →
+        (Join.joinedFrom Q A r).length ≤ (ofType A l.ft).length * Join.product ns) ∧
+      (Join.OnKeys Q (· ∈ Join.vars l.args) (r.legs.drop 1) →
+        (Join.joinedFrom Q A r).length ≤ (ofType A l.ft).length)) ∧
+  (∀ (sp : List (Verbalization.Words × Verbalization.Words))
+    (res : Verbalization.BReading → Option (String × Option (List Nat × List Nat)))
+    (vt : Verbalization.Words → Bool) (gives : Verbalization.Obj → Bool) (o c : Verbalization.Obj),
+    (o = c ∨ o = .deontic .obligatory c) → (∀ d c', c ≠ .deontic d c') → comparisonFaultIn sp res vt gives o = none →
+      concludedComparisons sp res c ≠ [] →
+        (comparisonsIn sp res vt [] c).length = (concludedComparisons sp res c).length) ∧
+  ∀ op : Join.Op, Bootstrap.opNamed (Bootstrap.opText op) = some op
+
+theorem valueComparisons : ValueComparisons :=
+  ⟨fun _ _ _ _ => mem_comparisonsOf, fun S _ _ _ h hc ha hn => comparison_named S h hc ha hn, fun objs modal o t h => by
+      obtain ⟨p, op, a, b, ht, hs⟩ := comparisonsOf_test h
+      refine ⟨p, op, a, b, ht, fun P => ?_⟩
+      rw [ht] at hs
+      constructor
+      · rw [ht]; exact Join.comparisonTest_nil hs
+      · intro f; rw [ht]; exact Join.mem_comparisonTest hs f,
+    fun objs P hv o ho t ht => by
+      have h := (validSpec_families (schemaOf objs) P).symm.trans hv
+      simp only [Bool.and_eq_true, List.all_eq_true, List.isEmpty_iff] at h
+      exact h.1.1.2 t (mem_tests.mpr (.inr (.inr (.inr (.inr (.inr (.inr (.inr ⟨o, ho, ht⟩)))))))),
+    Join.deriveFrom_joined, Join.comparison_rows, fun _ _ _ _ _ _ ho hc h hh => comparison_checked ho hc h hh,
+    Bootstrap.opNamed_opText⟩
+
 /-- AREST's addition of process modeling, its forecast (Forecast), over a process that does not loop: for any weight on
 its transitions, an estimate of cost or of latency such as the metamodel gives each Transition, a status's forecast is
 the largest, over the transitions leaving it, of the transition's weight plus its target's forecast. That rule
@@ -1467,7 +1557,8 @@ a join tests, said in a binary reading of one noun that names a fact type, its k
 schema holds only the constraints, rules, tests and literal relations the sentences give it, the sentences Core.Readings
 lists as not compiled giving it nothing. A schema is facts, and every well-formed one whose rules are stratified is
 accepted as itself. Definition 2's two families are stated with their violations, the schema's uniqueness and mandatory
-constraints among the counts. Of Lemma 1's hypotheses of the rules, stratification is decided as the paper's
+constraints among the counts, and the value comparison constraint with its meaning, its sentence and its cost
+(ValueComparisons). Of Lemma 1's hypotheses of the rules, stratification is decided as the paper's
 reachability query decides it, and the others hold by construction (Corollary 1). A change, the procedure run again over
 a running app, is an extension, which admission checks and, admitted, is an accepted schema again (Corollary 6). Of
 AREST's additions, "follows from" and "is consistent with" are Explain's relations over the schema's rules read as
@@ -1476,7 +1567,7 @@ the deontic schema holds is given by one of the sentences, and a compile names e
 nothing (Contribution). -/
 def DesignedByCSDP (reg : Reg) : Prop :=
   (∀ Sg, ReadingsCanonical Sg) ∧ (∀ V, ReadingsCanonical (Verbalization.vocabulary V)) ∧ SchemaIsFacts ∧
-    ConstraintFamilies ∧ HypothesesQueried reg ∧
+    ConstraintFamilies ∧ ValueComparisons ∧ HypothesesQueried reg ∧
     (∀ (Q : List Fact) (S : CSchema), readC? Q = some S → ExtensionClosed reg S ∧ Explanation S) ∧ CSDPChecks reg ∧
       Contribution.Given ∧ Contribution.Fast
 
@@ -2194,7 +2285,7 @@ def DeonticWarns (reg : Reg) : Prop :=
     (∀ x, x ∈ (deonticOf objs).xucs ↔ ∃ o, Verbalization.Obj.deontic .obligatory o ∈ objs ∧ x ∈ xucOf objs o) ∧
     (∀ s, s ∈ (deonticOf objs).subs ↔ ∃ o, Verbalization.Obj.deontic .obligatory o ∈ objs ∧ s ∈ subOf objs o) ∧
     (∀ t, t ∈ (deonticOf objs).tests ↔ (∃ o, Verbalization.Obj.deontic .obligatory o ∈ objs ∧
-      (t ∈ obligedTestsOf objs o ∨ t ∈ ringOf objs o ∨ t ∈ choiceOf objs o)) ∨
+      (t ∈ obligedTestsOf objs o ∨ t ∈ ringOf objs o ∨ t ∈ choiceOf objs o ∨ t ∈ comparisonsOf objs obligatory o)) ∨
       ∃ a as b r, Verbalization.Obj.impossible true (a :: as) ∈ objs ∧
         (a :: as).all Verbalization.unquantified = true ∧ Join.jruleOf objs (conjRule a as) = some (b, r) ∧
           factLegs r = true ∧ Join.safeB (conjTest r) = true ∧ t = conjTest r) ∧
@@ -2705,10 +2796,12 @@ own steps alone, and an extension changes the SYSTEM and FACTTYPES cells alone (
 transition rule says (SystemRules, ASTSystem). The fact types are FFP objects of the state, and an input not typed on
 them is refused (Core.FactTypes). Backus's algebra of programs holds of the definitions every app's state holds, so its
 programs may be transformed by his identities, and lambda's own definitions are transformed and costed by them as they
-are written (ProgramsAlgebra). The app is built and run by the code proved (CompiledAsProved). Compiled against its
-schema once, a program reads no cell of the schema's, so a store of the business cells alone answers it, and its runs of
-writes, as the full store does (DeployedNeedsNoMetamodel). The core judges a mandatory over the objects that play a role
-of its type, which a filing of instances can miss, and a write that only adds facts leaves no violation but one before
+are written (ProgramsAlgebra). The app is built and run by the code proved (CompiledAsProved). An app served with no
+evolution of its domain can be compiled against its schema once: the program reads no cell of the schema's, so a store
+of the business cells alone answers it, and its runs of writes, as the full store does (DeployedNeedsNoMetamodel). An
+app whose domain evolves holds its definition, and between two extensions the rules and constraints it runs on a write
+can have the definition worked into them, with the same model and the same verdict (Residual). The core
+judges a mandatory over the objects that play a role of its type, which a filing of instances can miss, and a write that only adds facts leaves no violation but one before
 it or one on an object it names (InstancesPlayed). A write loads what its change reaches and no more, each value it
 reaches followed once, over which the rules give the model after the change; WriteBounds states this of the emitted
 loop, given what SQLite answers for its statements, bounds the reads by the values reached, bounds the evaluator work
@@ -2729,8 +2822,8 @@ def RunByAST (reg : Reg) : Prop :=
   (∀ (p : List Fact) (m : Bootstrap.Model) (s : CSchema), Bootstrap.replay p = .ok (m, s) →
     DerivationFinite s ∧ StateTransfer reg s ∧ CreateRuns reg s ∧ ASTSystem reg s) ∧
   SingleTransition ∧ DeonticWarns reg ∧ SystemRules reg ∧ ProgramsAlgebra reg ∧ OpenWorldRead ∧ QueriesKnown ∧
-    CompiledAsProved ∧ DeployedNeedsNoMetamodel ∧ InstancesPlayed ∧ WriteBounds reg ∧ Retry.Correct ∧ Actor.Signed ∧
-    Serve.Install.Exact reg
+    CompiledAsProved ∧ DeployedNeedsNoMetamodel ∧ Residual.Correct ∧ InstancesPlayed ∧ WriteBounds reg ∧
+    Retry.Correct ∧ Actor.Signed ∧ Serve.Install.Exact reg
 
 /-! ### HATEOAS: the controls read off what the app commits are the admissible ones -/
 
@@ -2993,6 +3086,7 @@ theorem readingsCanonical (Sg : Segmenter) : ReadingsCanonical Sg :=
       ⟨Verbalization.nf_subsetForm Sg a p b q hap haq hw, Verbalization.subsetForm_equiv Sg a p b q hap haq hw⟩,
     fun c a as hq ht hs hw => Verbalization.ifThen_equiv Sg c a as hq ht hs hw,
     fun c a cs as hq ht hs hw => Verbalization.ifThenJ_equiv Sg c a cs as hq ht hs hw,
+    fun c a as hq ht hw => Verbalization.forEachIf_equiv Sg c a as hq ht hw,
     fun a p hap hw => Verbalization.itselfForm_equiv Sg a p hap hw,
     fun r hw => Verbalization.cycleForm_equiv Sg r hw,
     fun a p ante imp c k hk ht hw => Verbalization.ifRingForm_equiv Sg a p ante imp c k hk ht hw,
@@ -3124,7 +3218,7 @@ theorem explanation (S : CSchema) : Explanation S := fun ha hp U =>
 
 theorem designedByCSDP (reg : Reg) : DesignedByCSDP reg :=
   ⟨readingsCanonical, fun V => readingsCanonical (Verbalization.vocabulary V), schemaIsFacts, constraintFamilies,
-    hypothesesQueried reg,
+    valueComparisons, hypothesesQueried reg,
     fun _ S _ => ⟨extensionClosed reg S, explanation S⟩, csdpChecks reg, Contribution.covers, Contribution.givenFast_eq⟩
 
 /-! ### RMAP: each entity its own cell, and the app's functional fact types rank its entity types -/
@@ -3451,8 +3545,8 @@ theorem runByAST (reg : Reg) : RunByAST reg :=
       astSystem reg (readC?_sound hQ).2.2⟩,
     fun _ _ _ h => run_reopened reg h,
     singleTransition, deonticWarns reg, systemRules reg, programsAlgebra reg, openWorldRead, queriesKnown,
-    compiledAsProved, deployedNeedsNoMetamodel, instancesPlayed, writeBounds reg, Retry.correct, Actor.signed,
-    Serve.Install.exact reg⟩
+    compiledAsProved, deployedNeedsNoMetamodel, Residual.correct, instancesPlayed, writeBounds reg,
+    Retry.correct, Actor.signed, Serve.Install.exact reg⟩
 
 /-! ### HATEOAS: the controls read off what the app commits are the admissible ones -/
 

@@ -25,7 +25,8 @@ def cmpVerbs : List Words :=
   [["<"], ["is", "less", "than"], ["is", "before"], ["is", "earlier", "than"],
     ["<="], ["is", "at", "most"], ["is", "less", "than", "or", "equal", "to"], ["is", "no", "later", "than"],
     [">"], ["is", "greater", "than"], ["is", "more", "than"], ["exceeds"], ["is", "after"], ["is", "later", "than"],
-    [">="], ["is", "at", "least"], ["is", "greater", "than", "or", "equal", "to"], ["is", "no", "earlier", "than"]]
+    [">="], ["is", "at", "least"], ["is", "greater", "than", "or", "equal", "to"], ["is", "no", "earlier", "than"],
+    ["="], ["is", "equal", "to"], ["<>"], ["is", "not", "equal", "to"]]
 
 theorem mem_cmpVerbs {v : Words} (h : (Join.cmpVerb v).isSome = true) : v ∈ cmpVerbs := by
   obtain ⟨op, hop⟩ := Option.isSome_iff_exists.mp h

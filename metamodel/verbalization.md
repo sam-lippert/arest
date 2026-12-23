@@ -123,6 +123,10 @@ Verbalization Snippet in Modality Type and Verbalization Sign reads Snippet Text
        IndefiniteArticle   the name wrapped in its first child's snippet, or
                            in its second's when the name opens with a vowel
                            (the paper's "a" or "an");
+       ValueComparator     the snippet named by the constraint's Value
+                           Comparison Operator, its two fields the two roles
+                           the constraint compares, in their order, each
+                           wrapped in its child step;
        ConstraintText      the constraint's Text.
      A snippet step with no child steps wraps the name its parent gives it.
      A List Style separates its items with one snippet and the last item
@@ -140,7 +144,7 @@ Fact Count is a value type.
 Pattern Step is an entity type.
 Pattern Step is a subtype of Object Type Instance.
 Pattern Construct is a value type.
-  The possible values of Pattern Construct are 'Fact', 'ConverseFact', 'PredicateTail', 'ConditionalReading', 'PredicateReplacement', 'IterateRoles', 'IterateFactRoles', 'IterateFacts', 'RolePlayer', 'IndefiniteArticle', 'ConstraintText'.
+  The possible values of Pattern Construct are 'Fact', 'ConverseFact', 'PredicateTail', 'ConditionalReading', 'PredicateReplacement', 'IterateRoles', 'IterateFactRoles', 'IterateFacts', 'RolePlayer', 'IndefiniteArticle', 'ValueComparator', 'ConstraintText'.
   The data type of Pattern Construct is text.
 Role Match is a value type.
   The possible values of Role Match are 'primary', 'included', 'excluded'.
@@ -226,6 +230,12 @@ Verbalization Snippet 'ContextCombination' in Modality Type 'Alethic' and Verbal
 Verbalization Snippet 'GroupExclusion' in Modality Type 'Alethic' and Verbalization Sign 'positive' reads Snippet Text 'for each {0}, at most one of the following holds: {1}'.
 Verbalization Snippet 'GroupExclusiveOr' in Modality Type 'Alethic' and Verbalization Sign 'positive' reads Snippet Text 'for each {0}, exactly one of the following holds: {1}'.
 Verbalization Snippet 'SubtypeAssertion' in Modality Type 'Alethic' and Verbalization Sign 'positive' reads Snippet Text '{0} is {1}'.
+Verbalization Snippet 'LessThan' in Modality Type 'Alethic' and Verbalization Sign 'positive' reads Snippet Text '{0} is less than {1}'.
+Verbalization Snippet 'LessThanOrEqual' in Modality Type 'Alethic' and Verbalization Sign 'positive' reads Snippet Text '{0} is less than or equal to {1}'.
+Verbalization Snippet 'GreaterThan' in Modality Type 'Alethic' and Verbalization Sign 'positive' reads Snippet Text '{0} is greater than {1}'.
+Verbalization Snippet 'GreaterThanOrEqual' in Modality Type 'Alethic' and Verbalization Sign 'positive' reads Snippet Text '{0} is greater than or equal to {1}'.
+Verbalization Snippet 'Equal' in Modality Type 'Alethic' and Verbalization Sign 'positive' reads Snippet Text '{0} is equal to {1}'.
+Verbalization Snippet 'NotEqual' in Modality Type 'Alethic' and Verbalization Sign 'positive' reads Snippet Text '{0} is not equal to {1}'.
 Verbalization Snippet 'SimpleListSeparator' in Modality Type 'Alethic' and Verbalization Sign 'positive' reads Snippet Text ', '.
 Verbalization Snippet 'SimpleListFinalSeparator' in Modality Type 'Alethic' and Verbalization Sign 'positive' reads Snippet Text ' and '.
 Verbalization Snippet 'CompactListSeparator' in Modality Type 'Alethic' and Verbalization Sign 'positive' reads Snippet Text ', '.
@@ -1397,6 +1407,57 @@ Pattern Step 'partition-of-subtypes.1.1.2.1.2.1.2' uses Verbalization Snippet 'V
 Verbalization Pattern 'value-constraint' is in Pattern Family 'value'.
 Verbalization Pattern 'value-constraint' has Pattern Form 'The possible values of A are v1, v2.'.
 Verbalization Pattern 'value-constraint' has Pattern Note 'each value is written in single quotes, indented under the value type it constrains; the data type is declared beside it as The data type of A is text'.
+
+Verbalization Pattern 'value-comparison' is in Pattern Family 'value'.
+Verbalization Pattern 'value-comparison' has Pattern Form 'For each A, if that A R some B and that A S some C then that B is less than that C.'.
+Verbalization Pattern 'value-comparison' has Pattern Example 'For each Project, if that Project has some Start Date and that Project has some End Date then that Start Date is before that End Date.'.
+Verbalization Pattern 'value-comparison' has Pattern Note 'It is a constraint between two roles, as a subset is: the clauses before then join the two roles, and the last clause compares their values in every row of that join. A row in which either value is not stated violates nothing. The comparison is one of is less than, is less than or equal to, is greater than, is greater than or equal to, is equal to and is not equal to, or is before or is after for dates. Both object types compared are value types. How many of an entity there are is said with a count or a uniqueness. If some A R some B may open the sentence in place of For each A. After It is obligatory that, a violation warns and the write stands.'.
+Verbalization Pattern 'value-comparison' verbalizes Constraint Type 'VC'.
+Verbalization Pattern 'value-comparison' has Fact Arity '2'.
+Verbalization Pattern 'value-comparison' has Fact Count 'n'.
+Verbalization Pattern 'value-comparison' has Verbalization Sign 'positive'.
+Verbalization Pattern 'value-comparison' distinguishes repeated players.
+Verbalization Pattern 'value-comparison' starts with Pattern Step 'value-comparison.1'.
+Pattern Step 'value-comparison.1' uses Verbalization Snippet 'ImpliedModalNecessityOperator'.
+Pattern Step 'value-comparison.1.1' fills a field of Pattern Step 'value-comparison.1'.
+Pattern Step 'value-comparison.1.1' has Position 1.
+Pattern Step 'value-comparison.1.1' uses Verbalization Snippet 'ForEachCompactQuantifier'.
+Pattern Step 'value-comparison.1.1.1' fills a field of Pattern Step 'value-comparison.1.1'.
+Pattern Step 'value-comparison.1.1.1' has Position 1.
+Pattern Step 'value-comparison.1.1.1' is of Pattern Construct 'RolePlayer'.
+Pattern Step 'value-comparison.1.1.1' matches Role Match 'excluded'.
+Pattern Step 'value-comparison.1.1.1.1' fills a field of Pattern Step 'value-comparison.1.1.1'.
+Pattern Step 'value-comparison.1.1.1.1' has Position 1.
+Pattern Step 'value-comparison.1.1.1.1' uses Verbalization Snippet 'ObjectTypeName'.
+Pattern Step 'value-comparison.1.1.2' fills a field of Pattern Step 'value-comparison.1.1'.
+Pattern Step 'value-comparison.1.1.2' has Position 2.
+Pattern Step 'value-comparison.1.1.2' uses Verbalization Snippet 'Conditional'.
+Pattern Step 'value-comparison.1.1.2.1' fills a field of Pattern Step 'value-comparison.1.1.2'.
+Pattern Step 'value-comparison.1.1.2.1' has Position 1.
+Pattern Step 'value-comparison.1.1.2.1' is of Pattern Construct 'IterateFacts'.
+Pattern Step 'value-comparison.1.1.2.1' has List Style 'AndList'.
+Pattern Step 'value-comparison.1.1.2.1.1' fills a field of Pattern Step 'value-comparison.1.1.2.1'.
+Pattern Step 'value-comparison.1.1.2.1.1' has Position 1.
+Pattern Step 'value-comparison.1.1.2.1.1' is of Pattern Construct 'Fact'.
+Pattern Step 'value-comparison.1.1.2.1.1.1' fills a field of Pattern Step 'value-comparison.1.1.2.1.1'.
+Pattern Step 'value-comparison.1.1.2.1.1.1' has Position 1.
+Pattern Step 'value-comparison.1.1.2.1.1.1' is of Pattern Construct 'PredicateReplacement'.
+Pattern Step 'value-comparison.1.1.2.1.1.1' matches Role Match 'included'.
+Pattern Step 'value-comparison.1.1.2.1.1.1.1' fills a field of Pattern Step 'value-comparison.1.1.2.1.1.1'.
+Pattern Step 'value-comparison.1.1.2.1.1.1.1' has Position 1.
+Pattern Step 'value-comparison.1.1.2.1.1.1.1' uses Verbalization Snippet 'ExistentialQuantifier'.
+Pattern Step 'value-comparison.1.1.2.1.1.2' fills a field of Pattern Step 'value-comparison.1.1.2.1.1'.
+Pattern Step 'value-comparison.1.1.2.1.1.2' has Position 2.
+Pattern Step 'value-comparison.1.1.2.1.1.2' is of Pattern Construct 'PredicateReplacement'.
+Pattern Step 'value-comparison.1.1.2.1.1.2.1' fills a field of Pattern Step 'value-comparison.1.1.2.1.1.2'.
+Pattern Step 'value-comparison.1.1.2.1.1.2.1' has Position 1.
+Pattern Step 'value-comparison.1.1.2.1.1.2.1' uses Verbalization Snippet 'DefiniteArticle'.
+Pattern Step 'value-comparison.1.1.2.2' fills a field of Pattern Step 'value-comparison.1.1.2'.
+Pattern Step 'value-comparison.1.1.2.2' has Position 2.
+Pattern Step 'value-comparison.1.1.2.2' is of Pattern Construct 'ValueComparator'.
+Pattern Step 'value-comparison.1.1.2.2.1' fills a field of Pattern Step 'value-comparison.1.1.2.2'.
+Pattern Step 'value-comparison.1.1.2.2.1' has Position 1.
+Pattern Step 'value-comparison.1.1.2.2.1' uses Verbalization Snippet 'DefiniteArticle'.
 
 ## Subtyping and objectification
 

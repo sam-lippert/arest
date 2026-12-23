@@ -1124,6 +1124,8 @@ def allowed : Op → List Ordering
   | .le => [.lt, .eq]
   | .gt => [.gt]
   | .ge => [.gt, .eq]
+  | .eq => [.eq]
+  | .ne => [.lt, .gt]
 
 /-- A comparison as a form on [x, y]: whether the values stand in the operator's relation. -/
 def holdsF (op : Op) : Form := .comp (.prim "member") (.pair ordF (.const (.q ((allowed op).map ordObj))))

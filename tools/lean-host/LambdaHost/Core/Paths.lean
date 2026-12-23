@@ -28,12 +28,6 @@ def pathRelations := [assertedAt, occurs, pathKind, pathName, pathOrder, visit, 
 
 def exported := relations ++ pathRelations
 
-private def opText : Join.Op → String
-  | .lt => "LessThan"
-  | .le => "LessThanOrEqual"
-  | .gt => "GreaterThan"
-  | .ge => "GreaterThanOrEqual"
-
 private def argsOfStep (id : String) (args : List Join.Arg) : List Fact :=
   (width, [id, toString args.length]) :: args.zipIdx.map fun (arg, i) =>
     match arg with
@@ -126,7 +120,7 @@ def readPath (ix : Index) (id : String) : Except String Join.JRule := do
     if k == compares then
       let [a, b] := args | throw s!"expected two operands at {step}"
       if !neg.isEmpty then throw s!"unexpected negation at {step}"
-      let some op := [Join.Op.lt, .le, .gt, .ge].find? (opText · == v) | throw s!"invalid operator of {step}"
+      let some op := opNamed v | throw s!"invalid operator of {step}"
       cmps := cmps.push (Join.Comp.mk op a b)
     else
       if !cmps.isEmpty || (!neg.isEmpty && neg != [[]]) then throw s!"invalid visit at {step}"

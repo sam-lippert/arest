@@ -22,7 +22,7 @@ def visits := "ConstraintVisitsFactTypeAtDeclarationOrder"
 def binds := "ConstraintBindsPositionToVariableNumber"
 
 def comparisonRelations := [mode, sequenceNo, spanPos, argLength, negated, hasRange,
-  lower, upper, lexical, clusivity, visits, binds]
+  lower, upper, lexical, clusivity, visits, binds, "ConstraintComparesByValueComparisonOperator"]
 
 abbrev Modes := List (String × String)
 

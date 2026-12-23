@@ -1072,9 +1072,17 @@ Constraint has Constraint Match Keyword.
      ValueComparisonConstraint carries an Operator (ORMCore.dsl,
      ValueComparisonOperator: LessThan, LessThanOrEqual, GreaterThan,
      GreaterThanOrEqual, Equal, NotEqual) beside the two roles it spans;
-     a Constraint of Constraint Type VC says it here. The words that say
-     it follow the compared type: is before and is after for a temporal
-     one, is less than and is greater than for a number. -->
+     a Constraint of Constraint Type VC says it here. The two roles
+     compared are at Position 1 of its two sequences, one each. The roles
+     the path joins them on follow, each player of the path at a Position
+     of its own from 2: those of the compared role's own fact type in its
+     sequence, and those of the fact types between the two in the first.
+     A role both sequences read is spanned where it is read first. The
+     whole path is a Role Path of Path Kind prohibition named after the
+     constraint, its rows the ones whose two values do not compare. The
+     words that say the operator follow the compared type: is before and
+     is after for a temporal one, is less than and is greater than for a
+     number. -->
 Constraint compares by Value Comparison Operator.
   Each Constraint compares by at most one Value Comparison Operator.
 

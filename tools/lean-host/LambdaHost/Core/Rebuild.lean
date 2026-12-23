@@ -2,6 +2,7 @@ import LambdaHost.Core.KernelLoader
 import LambdaHost.Core.Rmap
 import LambdaHost.Core.Sql
 import LambdaHost.Core.Implication
+import LambdaHost.Core.ValueComparison
 import LambdaHost.Core.Participation
 import LambdaHost.Core.Membership
 import LambdaHost.VerbalizationIndependence
@@ -77,6 +78,7 @@ structure Model where
   controls : List Fact
   modes : Modes
   implications : List Implication
+  comparisons : List ValueComparison := []
 deriving Repr, DecidableEq
 
 /-- Grouping consults the roles. Scheduling retains each constraint's identity. -/
@@ -370,7 +372,7 @@ def recoverSpeech (rows : List Fact) : Except String (List Verbalization.FactTyp
   return (← declarations p (← ordered p ftOrder)).2
 
 private def constraints (p : List Fact) (fts : List FT) :
-    Except String (List UC × List (String × String × Nat) × List Implication) := do
+    Except String (List UC × List (String × String × Nat) × List Implication × List ValueComparison) := do
   let order ← ordered p cOrder
   let mut owners : Std.HashMap String (FT × Nat) := {}
   for f in fts do
@@ -383,12 +385,13 @@ private def constraints (p : List Fact) (fts : List FT) :
   let seqs ← pairs p sequenceNo
   let ix := comparisonIndex p
   let mut implications := #[]
+  let mut comparisons := #[]
   let mut ucs := #[]
   let mut mcs := #[]
   let implied := (← pairs p impliesMandatory).map Prod.snd
   for (c, k) in classes do
     if k == "MC" && implied.contains c && !order.contains c then continue
-    if ["UC", "MC", "SS", "EQ"].contains k && modes.contains (c, "Alethic") && !order.contains c then
+    if ["UC", "MC", "SS", "EQ", "VC"].contains k && modes.contains (c, "Alethic") && !order.contains c then
       throw s!"missing declaration order of {c}"
   for c in order do
     let [(_, kind)] := classes.filter (·.1 == c) | throw s!"missing or ambiguous type of {c}"
@@ -396,6 +399,9 @@ private def constraints (p : List Fact) (fts : List FT) :
     let rs := (spansBy.filter (·.1 == c)).map Prod.snd
     if kind == "SS" || kind == "EQ" then
       implications := implications.push (← readImplication ix owners c kind rs)
+      continue
+    if kind == "VC" then
+      comparisons := comparisons.push (← readValueComparison ix c rs)
       continue
     let some (ft, j) := rs.head?.bind (owners[·]?) | throw s!"missing role of {c}"
     if !rs.isPerm ((ft.roles.map Prod.fst).filter rs.contains) then throw s!"invalid internal span of {c}"
@@ -411,7 +417,7 @@ private def constraints (p : List Fact) (fts : List FT) :
     | "UC" => ucs := ucs.push ⟨c, ft.name, orderedRoles⟩
     | "MC" => if rs.length == 1 then mcs := mcs.push (c, ft.name, j) else throw s!"non-simple mandatory {c}"
     | _ => throw s!"unsupported structural constraint {c}"
-  return (ucs.toList, mcs.toList, implications.toList)
+  return (ucs.toList, mcs.toList, implications.toList, comparisons.toList)
 
 /-- Regroup the stored declarations and check the self-description of the eight
 relations through ρ. Only the projection is a seed. The remaining declarations
@@ -423,7 +429,7 @@ private def readModel (witness : Schema) (p : List Fact) : Except String Model :
     let k := subName a b
     let some f := fts.find? (·.name == k) | throw s!"missing subtype declaration {k}"
     if f.roles.map Prod.snd != [a, b] then throw s!"wrong subtype players of {k}"
-  let (ucs, mandatory, implications) ← constraints p fts
+  let (ucs, mandatory, implications, comparisons) ← constraints p fts
   let modes ← readModes (← pairs p mode) fts
   let core := Schema.mk (fts.filter fun f => vocabulary.contains f.name)
     (ucs.filter fun u => vocabulary.contains u.ft)
@@ -455,7 +461,7 @@ private def readModel (witness : Schema) (p : List Fact) : Except String Model :
     | "Partition" => throw s!"partitioned storage is not implemented for {k}"
     | _ => throw s!"invalid assimilation absorption choice for {k}"
   let controls := p.filter fun f => [sub, independent, refMode, objectKind, absorption].contains f.1 || machineRelations.contains f.1
-  return ⟨⟨fts, ucs⟩, mandatory, speech, ids, controls, modes, implications⟩
+  return ⟨⟨fts, ucs⟩, mandatory, speech, ids, controls, modes, implications, comparisons⟩
 
 /-- The raw cells must boot before any of the extended model is read.
 The reference schema is used only to check the result. -/

@@ -39,7 +39,7 @@ private def check (cmps : List Comp) : IO Unit := do
     throw (IO.userError s!"{repr cmps} expected {Mu.showV (.q expected.toArray)}, got {Mu.showV (.q actual)}")
 
 def run : IO Unit := do
-  for op in [Op.lt,.le,.gt,.ge] do check [⟨op,.var 5,.var 3⟩]
+  for op in [Op.lt,.le,.gt,.ge,.eq,.ne] do check [⟨op,.var 5,.var 3⟩]
   check [⟨.le,.val "-9.5",.var 5⟩,⟨.gt,.val "2.0",.var 5⟩]
   if let .ok _ := KernelPredicate.restrict (.s "Seen") [.var 1] [⟨.lt,.var 1,.var 2⟩] then
     throw (IO.userError "unbound variable passed comparison")

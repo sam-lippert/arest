@@ -68,7 +68,7 @@ Severity is a value type.
   The possible values of Severity are 'error', 'warning', 'info'.
 ```
 
-The compiler generates a VC (Value Comparison) constraint that rejects any other value.
+The compiler checks each role the value type plays and rejects any other value.
 
 ## Fact types
 

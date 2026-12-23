@@ -36,7 +36,8 @@ def givenBy (objs : List Sentence) (o : Sentence) : CSchema where
   mcs := (bodies o).flatMap (mcOf objs)
   rules := ruleOf objs o
   tests := testsOf objs o ++ valued objs o ++ (bodies o).flatMap (ringOf objs) ++ (bodies o).flatMap (choiceOf objs) ++
-    (obliged o).flatMap (obligedTestsOf objs) ++ conjTestsOf objs false o ++ conjTestsOf objs true o
+    (obliged o).flatMap (obligedTestsOf objs) ++ conjTestsOf objs false o ++ conjTestsOf objs true o ++
+    (comparisonsOf objs [] o ++ (obliged o).flatMap (comparisonsOf objs obligatory))
   lits := literals objs o
   xucs := (bodies o).flatMap (xucOf objs)
   subs := (bodies o).flatMap (subOf objs)
@@ -137,7 +138,7 @@ private theorem mem_tests_given {objs : List Sentence} {t : Join.JRule} :
   have values := mem_valued (objs := objs) (t := t)
   simp only [schemaOf, deonticOf, givenBy, List.mem_append, List.mem_eraseDups] at *
   constructor
-  · rintro (((((h | h) | h) | h) | h) | (((h | h) | h) | h))
+  · rintro ((((((h | h) | h) | h) | h) | h) | ((((h | h) | h) | h) | h))
     · obtain ⟨o, ho, h⟩ := List.mem_flatMap.mp h
       exact ⟨o, ho, by simp only [h, true_or]⟩
     · obtain ⟨o, ho, h⟩ := values.mp h
@@ -145,6 +146,8 @@ private theorem mem_tests_given {objs : List Sentence} {t : Join.JRule} :
     · obtain ⟨o, ho, h⟩ := rings.mp (.inl h)
       exact ⟨o, ho, by simp only [h, true_or, or_true]⟩
     · obtain ⟨o, ho, h⟩ := choices.mp (.inl h)
+      exact ⟨o, ho, by simp only [h, true_or, or_true]⟩
+    · obtain ⟨o, ho, h⟩ := List.mem_flatMap.mp h
       exact ⟨o, ho, by simp only [h, true_or, or_true]⟩
     · obtain ⟨o, ho, h⟩ := List.mem_flatMap.mp h
       exact ⟨o, ho, by simp only [h, true_or, or_true]⟩
@@ -157,8 +160,12 @@ private theorem mem_tests_given {objs : List Sentence} {t : Join.JRule} :
     · obtain ⟨o, ho, h⟩ := choices.mp (.inr h)
       exact ⟨o, ho, by simp only [h, true_or, or_true]⟩
     · obtain ⟨o, ho, h⟩ := List.mem_flatMap.mp h
+      exact ⟨o, ho, by simp only [h, true_or, or_true]⟩
+    · obtain ⟨c, hc, h⟩ := List.mem_flatMap.mp h
+      obtain ⟨o, ho, hc⟩ := List.mem_flatMap.mp hc
+      have h : t ∈ (obliged o).flatMap (comparisonsOf objs obligatory) := List.mem_flatMap.mpr ⟨c, hc, h⟩
       exact ⟨o, ho, by simp only [h, or_true]⟩
-  · rintro ⟨o, ho, (((((h | h) | h) | h) | h) | h) | h⟩
+  · rintro ⟨o, ho, ((((((h | h) | h) | h) | h) | h) | h) | (h | h)⟩
     · have h : t ∈ objs.flatMap (testsOf objs) := List.mem_flatMap.mpr ⟨o, ho, h⟩
       simp only [h, true_or]
     · simp only [values.mpr ⟨o, ho, h⟩, true_or, or_true]
@@ -171,6 +178,12 @@ private theorem mem_tests_given {objs : List Sentence} {t : Join.JRule} :
     · have h : t ∈ objs.flatMap (conjTestsOf objs false) := List.mem_flatMap.mpr ⟨o, ho, h⟩
       simp only [h, true_or, or_true]
     · have h : t ∈ objs.flatMap (conjTestsOf objs true) := List.mem_flatMap.mpr ⟨o, ho, h⟩
+      simp only [h, true_or, or_true]
+    · have h : t ∈ objs.flatMap (comparisonsOf objs []) := List.mem_flatMap.mpr ⟨o, ho, h⟩
+      simp only [h, true_or, or_true]
+    · obtain ⟨c, hc, h⟩ := List.mem_flatMap.mp h
+      have h : t ∈ (objs.flatMap obliged).flatMap (comparisonsOf objs obligatory) :=
+        List.mem_flatMap.mpr ⟨c, List.mem_flatMap.mpr ⟨o, ho, hc⟩, h⟩
       simp only [h, or_true]
 
 /-- Every constraint of the schema and of the deontic schema is given by one of its sentences, and whatever constraint a
@@ -199,9 +212,10 @@ theorem covers : Given := fun objs =>
 
 /-! ## The same, over the declared readings, the roles and the rules compiled once -/
 
-/-- givenBy of each sentence, what the declarations say worked out once for them all; sh the fact types that the rules
-derive short, as compileFast answers them. -/
-def givenFast (objs : List Sentence) (sh : List String) : Sentence → CSchema :=
+/-- givenBy of each of the sentences os, what the declarations say worked out once for them all; sh the fact types that
+the rules derive short, as compileFast answers them. It takes the sentences together: a function of one sentence would
+be compiled with the declarations' tables inside it, formed again at each. -/
+def givenFast (objs : List Sentence) (sh : List String) (os : List Sentence) : List CSchema :=
   let ds := namedOf objs
   let as := altsOf objs
   let dk := declsIn ds objs
@@ -214,7 +228,8 @@ def givenFast (objs : List Sentence) (sh : List String) : Sentence → CSchema :
   let po := popIn res (valueNouns objs).contains pr
   let B := mcPosOf (objs.flatMap (mcOfD ds as pa))
   let vals := valsOf objs
-  fun o =>
+  let cmp := comparisonsIn sp res (valueNouns objs).contains
+  os.map fun o =>
   { ucs := (bodies o).flatMap (ucOfD ds as)
     mcs := (bodies o).flatMap (mcOfD ds as pa)
     rules := ruleOfD ds as dk sp po jr o
@@ -222,7 +237,8 @@ def givenFast (objs : List Sentence) (sh : List String) : Sentence → CSchema :
         | .values n vs =>
           if !vs.isEmpty && agreed vals n vs then (pr n).map fun (k, j, ar) => valTest (valKey n) k j ar else []
         | _ => []) ++ (bodies o).flatMap (ringOfD ds as) ++ (bodies o).flatMap (choiceOfIn res sh pl) ++
-      (obliged o).flatMap (obligedTestsIn jr) ++ conjTestsIn jr false o ++ conjTestsIn jr true o
+      (obliged o).flatMap (obligedTestsIn jr) ++ conjTestsIn jr false o ++ conjTestsIn jr true o ++
+      (cmp [] o ++ (obliged o).flatMap (cmp obligatory))
     lits := match o with
       | .values n vs => if agreed vals n vs then vs.map fun v => (valKey n, [v]) else []
       | _ => []
@@ -231,14 +247,14 @@ def givenFast (objs : List Sentence) (sh : List String) : Sentence → CSchema :
     aggs := aggCandsIn jr sp (derivedOnlyD ds as dk) B [o] }
 
 /-- What the census asks of each sentence is what the sentence gives. -/
-def Fast : Prop := ∀ objs : List Sentence, givenFast objs (compileFast objs).2 = givenBy objs
+def Fast : Prop := ∀ objs os : List Sentence, givenFast objs (compileFast objs).2 os = os.map (givenBy objs)
 
 theorem givenFast_eq : Fast := by
-  intro objs
-  funext o
+  intro objs os
+  refine List.map_congr_left fun o _ => ?_
   simp only [givenFast, givenBy, compileFast_eq, jruleOfIn_eq, jsubOfIn_eq, playedIn_eq, playedAllIn_eq, playedArIn_eq,
     declsIn_eq, popIn_eq, ucOfD_eq, mcOfD_eq, ruleOfD_eq, testsOfD_eq, obligedTestsOf, xucOfIn_eq, choiceOfIn_eq,
-    ringOfD_eq, derivedOnlyD_eq, conjTestsOf]
+    ringOfD_eq, derivedOnlyD_eq, conjTestsOf, comparisonsIn_eq]
   cases o <;> rfl
 
 end Core.Contribution

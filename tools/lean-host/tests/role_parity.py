@@ -109,6 +109,29 @@ def read_both(app=None):
         population.unlink(missing_ok=True)
 
 
+def value_comparisons(db):
+    """The names of what a value comparison constraint gives a store. The core files each as one constraint, with the
+    path its violations are read from. The second reader has no such constraint. It files two paths, one with the
+    comparison and one without, and refuses the rows of the one that the other lacks, which are the same rows."""
+    found = {c for c, t in db["ConstraintIsOfConstraintType"] if t == "VC"}
+    kinds = dict(db["RolePathHasPathKind"])
+    order = sorted(db["RolePathHasDeclarationOrder"], key=lambda row: int(row[1]))
+    compare = {step for step, _ in db["PathStepComparesByValueComparisonOperator"]}
+    pairs = {path for path, step, _ in db["RolePathVisitsPathStepAtPosition"]
+             if kinds[path] == "superset" and step in compare}
+    for (before, _), (path, _) in zip(order, order[1:]):
+        if path in pairs:
+            found |= {before, path}
+    return found
+
+
+def less_comparisons(db):
+    """The rows of a store without those of its value comparisons."""
+    names = value_comparisons(db)
+    said = lambda x: isinstance(x, str) and any(x == name or x.startswith(name + ".") for name in names)
+    return defaultdict(list, {k: [row for row in rows if not any(map(said, row))] for k, rows in db.items()})
+
+
 def spans(db, kind):
     # Retain every constraint identity. A role may belong to several keys
     # and to a mandatory, even if it moves in an alternate reading.
@@ -174,15 +197,16 @@ class RoleParity(unittest.TestCase):
         self.assertCountEqual(spans(self.lean, "MC"), spans(self.kernel, "MC"))
 
     def test_source_metadata(self):
+        lean, second = less_comparisons(self.lean), less_comparisons(self.kernel)
         for name in ("FactTypeHasDeclarationOrder", "FactTypeIsAssertedAtDeclarationOrder",
                      "ReadingHasText", "EntityTypeHasReferenceMode", "SubtypeFactProvidesPreferredIdentifier",
                      "ObjectTypeIsOfObjectKind", "ConstraintHasDeclarationOrder"):
             with self.subTest(name=name):
-                self.assertCountEqual(self.lean[name], self.kernel[name])
+                self.assertCountEqual(lean[name], second[name])
         for name in ("ConstraintSpanHasPosition", "ConstraintSpanHasSequenceNumber"):
             # A declared deontic instance can also have a span. Its id is
             # outside the structural UCs and MCs emitted by the census.
-            self.assertCountEqual(self.lean[name], [r for r in self.kernel[name]
+            self.assertCountEqual(lean[name], [r for r in second[name]
                                   if isinstance(r[0], str) and any(t in r[0] for t in
                                   (".uc.", ".mc.", ".implied.", ".comparison."))])
 
@@ -203,7 +227,7 @@ class RoleParity(unittest.TestCase):
             self.assertEqual(sorted(schedule), list(range(1, len(schedule) + 1)))
         # A variable nothing in a rule binds ranges over the instances of its object type. The core says so in one
         # step over instance-of, and lambda in a rule for each role that type plays. Less that step they are one rule.
-        core, lam = program(lean), program(kernel)
+        core, lam = program(less_comparisons(lean)), program(less_comparisons(kernel))
         instances = ("PathStepReadsFactType", "ObjectTypeInstanceIsInstanceOfObjectType")
         ranging = {r: [r[:i] + r[i + 1:] for i in range(2, len(r)) if positive(r[i]) and instances in r[i]]
                    for r in set(core) - set(lam)}
@@ -218,10 +242,18 @@ class RoleParity(unittest.TestCase):
 
     def test_program(self):
         self.assertEqual(self.check_program(self.lean, self.kernel), (1, 45))
-        self.assertEqual(len(self.lean["RolePathHasDeclarationOrder"]), 104)
+        self.assertEqual(len(self.lean["RolePathHasDeclarationOrder"]), 102)
         self.assertEqual(len(self.kernel["RolePathHasDeclarationOrder"]), 148)
-        self.assertEqual(len(self.kernel["ValueRangeHasDeclarationOrder"]), 171)
+        self.assertEqual(len(self.kernel["ValueRangeHasDeclarationOrder"]), 172)
         self.assertEqual(len(self.kernel["PathStepTestsValuesOfObjectType"]), 39)
+
+    def test_value_comparisons(self):
+        self.assertEqual(value_comparisons(self.lean), {"FailureOccurredRightAfterViolation.value-comparison.1",
+                                                        "ViolationOccurredRightBeforeTransition.value-comparison.1"})
+        self.assertEqual(len(value_comparisons(self.kernel)), 4)
+        rows = lambda db: {tuple(row) for name in value_comparisons(db) for row in db["PathStepReadsFactType"]
+                           if row[0].startswith(name + ".")}
+        self.assertEqual({ft for _, ft in rows(self.lean)}, {ft for _, ft in rows(self.kernel)})
 
     def test_comparisons(self):
         # A position may name a shared variable, a local witness or a

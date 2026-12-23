@@ -86,6 +86,75 @@ Parcel is light. *
 It is obligatory that each Depot posts at most one Notice.
 It is obligatory that each Depot posts some Notice.
 
+<!-- Two values of a crate compared, one constraint for each operator, in each of its forms. -->
+Crate(.id) is an entity type.
+Crate follows Crate.
+  Each Crate follows at most one Crate.
+Packing Date is a value type.
+  The data type of Packing Date is date.
+Crate has Packing Date.
+  Each Crate has at most one Packing Date.
+Due Date is a value type.
+  The data type of Due Date is date.
+Crate has Due Date.
+  Each Crate has at most one Due Date.
+Item Count is a value type.
+  The data type of Item Count is integer.
+Crate has Item Count.
+  Each Crate has at most one Item Count.
+Slot Count is a value type.
+  The data type of Slot Count is integer.
+Crate has Slot Count.
+  Each Crate has at most one Slot Count.
+Outer Width is a value type.
+  The data type of Outer Width is decimal.
+Crate has Outer Width.
+  Each Crate has at most one Outer Width.
+Inner Width is a value type.
+  The data type of Inner Width is decimal.
+Crate has Inner Width.
+  Each Crate has at most one Inner Width.
+Price is a value type.
+  The data type of Price is decimal.
+Crate has Price.
+  Each Crate has at most one Price.
+Cost is a value type.
+  The data type of Cost is decimal.
+Crate has Cost.
+  Each Crate has at most one Cost.
+Packed Count is a value type.
+  The data type of Packed Count is decimal.
+Crate has Packed Count.
+  Each Crate has at most one Packed Count.
+Scanned Count is a value type.
+  The data type of Scanned Count is decimal.
+Crate has Scanned Count.
+  Each Crate has at most one Scanned Count.
+Sender Code is a value type.
+  The data type of Sender Code is text.
+Crate has Sender Code.
+  Each Crate has at most one Sender Code.
+Receiver Code is a value type.
+  The data type of Receiver Code is text.
+Crate has Receiver Code.
+  Each Crate has at most one Receiver Code.
+Gross Weight is a value type.
+  The data type of Gross Weight is decimal.
+Crate has Gross Weight.
+  Each Crate has at most one Gross Weight.
+Net Weight is a value type.
+  The data type of Net Weight is decimal.
+Crate has Net Weight.
+  Each Crate has at most one Net Weight.
+For each Crate, if that Crate has some Packing Date and that Crate has some Due Date then that Packing Date is before that Due Date.
+If some Crate has some Item Count and that Crate has some Slot Count then that Item Count is less than or equal to that Slot Count.
+If some Crate has some Outer Width then that Crate has some Inner Width where that Outer Width is greater than that Inner Width.
+For each Crate, if that Crate has some Price and that Crate has some Cost then that Price is at least that Cost.
+For each Crate, if that Crate has some Packed Count and that Crate has some Scanned Count then that Packed Count is equal to that Scanned Count.
+For each Crate, if that Crate has some Sender Code and that Crate has some Receiver Code then that Sender Code is not equal to that Receiver Code.
+It is obligatory that for each Crate, if that Crate has some Gross Weight and that Crate has some Net Weight then that Gross Weight exceeds that Net Weight.
+If some Crate1 follows some Crate2 and that Crate1 has some Packing Date1 and that Crate2 has some Packing Date2 then that Packing Date1 is after that Packing Date2.
+
 Depot 'north' ships with Carrier 'red'.
 Depot 'south' ships with Carrier 'blue'.
 Carrier 'red' collects on Weekday 'Mon'.
@@ -202,6 +271,62 @@ class Defaults(unittest.TestCase):
         self.assertEqual(held, {"p1": {"ParcelIsLight"}, "p2": {"ParcelIsLight"}, "p3": set(), "p4": least,
                                 "p5": least | {"ParcelIsStrapped"}})
 
+    def test_values_compared(self):
+        """One constraint for each operator. Equal numerals are one value, and a row without both values asks nothing."""
+        for left, right, holds, breaks in (
+                ("Packing Date", "Due Date", ("2026-05-02", "2026-05-03"), ("2026-05-03", "2026-05-03")),
+                ("Item Count", "Slot Count", ("9", "9.0"), ("10", "9")),
+                ("Outer Width", "Inner Width", ("10", "9.5"), ("9.5", "9.50")),
+                ("Price", "Cost", ("7", "7.00"), ("6.99", "7")),
+                ("Packed Count", "Scanned Count", ("1.0", "1"), ("1", "2")),
+                ("Sender Code", "Receiver Code", ("a", "b"), ("a", "a"))):
+            with self.subTest(left=left):
+                a, b = (f"CrateHas{n.replace(' ', '')}" for n in (left, right))
+                key = left.split()[0]
+                self.write("assert", [a, key, breaks[0]])
+                refused = self.call("assert", [[b, key, breaks[1]]])
+                self.assertEqual(refused[0], "refused", refused)
+                # The violation is named by the constraint, and each of its rows holds the crate and the two values.
+                [[name, [[said, *row]]]] = refused[1]
+                self.assertEqual(name, said)
+                self.assertTrue(name.startswith(f"For each Crate, if that Crate has some {left} and that Crate has some "
+                                                f"{right} then that {left} is "), name)
+                self.assertEqual(row, [key, *breaks])
+                self.write("replace", ["Crate", key], [a, holds[0]], [b, holds[1]])
+        # The first value is checked when it changes, as the second was.
+        self.assertEqual(self.call("replace", [["Crate", "Item"], ["CrateHasItemCount", "10"]])[0], "refused")
+        self.assertEqual(self.call("validate"), [])
+
+    def test_values_compared_along_a_path(self):
+        self.write("assert", ["CrateHasPackingDate", "c1", "2026-05-02"], ["CrateHasPackingDate", "c2", "2026-05-02"])
+        refused = self.call("assert", [["CrateFollowsCrate", "c2", "c1"]])
+        self.assertEqual(refused[0], "refused", refused)
+        self.write("replace", ["Crate", "c2"], ["CrateHasPackingDate", "2026-05-03"])
+        self.write("assert", ["CrateFollowsCrate", "c2", "c1"])
+
+    def test_values_that_should_compare(self):
+        """An obligation lets the write stand, and the write and the crate's own check name it."""
+        made = self.call("assert", [["CrateHasGrossWeight", "c1", "3"], ["CrateHasNetWeight", "c1", "4"]])
+        self.assertEqual((made[0], made[4][0], len(made[4][1])), ("committed", "warnings", 1), made)
+        self.assertIn("It is obligatory that for each Crate, if that Crate has some Gross Weight and that Crate has "
+                      "some Net Weight then that Gross Weight", json.dumps(self.call("synthesize", "c1")))
+
+    def test_comparisons_stored(self):
+        """A comparison is a constraint of its two roles, and its operator is one of NORMA's six."""
+        for first, second, operator in (("PackingDate", "DueDate", "LessThan"),
+                                        ("ItemCount", "SlotCount", "LessThanOrEqual"),
+                                        ("OuterWidth", "InnerWidth", "GreaterThan"),
+                                        ("Price", "Cost", "GreaterThanOrEqual"),
+                                        ("PackedCount", "ScannedCount", "Equal"),
+                                        ("SenderCode", "ReceiverCode", "NotEqual")):
+            with self.subTest(operator=operator):
+                name = f"CrateHas{first}.value-comparison.1"
+                facts = self.facts(name)
+                self.assertEqual(facts["ConstraintIsOfConstraintType"], [[name, "VC"]])
+                self.assertEqual(facts["ConstraintComparesByValueComparisonOperator"], [[name, operator]])
+                self.assertCountEqual([role for _, role in facts["ConstraintSpan"]],
+                                      [f"CrateHas{v}.{i}" for v in (first, second) for i in (1, 2)])
+
     def test_no_rule_said(self):
         self.write("assert", [AT, "p1", "north"], [AT, "p2", "north"], ["ParcelIsFragile", "p2"])
         self.assertIn("ParcelIsStackable", self.facts("p1"))
@@ -260,6 +385,33 @@ class Defaults(unittest.TestCase):
         self.write("replace", ["Parcel", "p2"], [AT, "south"])
         self.expect("p1", "blue", "Tue", True, ["S"])
         self.expect("p2", "blue", "Tue", True, ["S", "X"])
+
+
+class Refused(unittest.TestCase):
+    """A comparison that would be neither checked nor used to derive a fact is refused with its reason."""
+
+    def reason(self, *sentences):
+        """What the census says of the last sentence."""
+        source = EXE.parent.parent / f"defaults-{os.urandom(12).hex()}.md"
+        source.write_text("\n".join(sentences), encoding="utf-8")
+        self.addCleanup(source.unlink)
+        env = {k: v for k, v in os.environ.items() if not k.startswith("CENSUS_")}
+        done = subprocess.run([EXE, "--meanings", effects.ROOT / "metamodel", source], env=env, timeout=240,
+                              capture_output=True, encoding="utf-8", errors="replace")
+        self.assertNotEqual(done.returncode, 0, done.stdout[-600:])
+        self.assertIn("REFUSED\t" + sentences[-1].rstrip("."), done.stdout)
+        return done.stdout
+
+    def test_entities_compared(self):
+        said = self.reason("Crate(.id) is an entity type.", "Truck(.id) is an entity type.", "Crate is on Truck.",
+                           "Crate returns on Truck.", "If some Crate is on some Truck1 and that Crate returns on some "
+                           "Truck2 then that Truck1 is not equal to that Truck2.")
+        self.assertIn("a count or a uniqueness", said)
+
+    def test_comparison_of_nothing_said(self):
+        self.reason("Crate(.id) is an entity type.", "Packing Date is a value type.", "Due Date is a value type.",
+                    "Crate has Packing Date.", "Crate has Due Date.",
+                    "If some Crate has some Packing Date then that Packing Date is before that Due Date.")
 
 
 if __name__ == "__main__":

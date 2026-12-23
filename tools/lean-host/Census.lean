@@ -863,7 +863,7 @@ def cnames (S : Core.CSchema) : List String :=
   S.ucs.map (fun u => s!"uniqueness of {u.1} over roles {u.2}") ++
     S.mcs.map (fun m => s!"mandatory: each object at role {m.2.2} of {m.2.1} plays one of " ++
       ", ".intercalate (m.1.map fun kj => s!"role {kj.2} of {kj.1}")) ++
-      S.tests.map (fun q => s!"{q.head} over {q.legs.map (·.ft)}") ++
+      S.tests.map Core.Join.testName ++
         S.xucs.map fun x => s!"external uniqueness {x.head} over {x.legs.map (·.ft)}"
 
 /-- A reading with each role's bound adjective said bare, as part of the text before its noun. -/
@@ -1035,9 +1035,10 @@ def fromFacts (server : Bool) (writable : Bool := false) : IO UInt32 := do
   let cells : List (String × List (List String)) ← IO.ofExcept (Lean.fromJson? json)
   let extensions := Core.Publication.extra.filter fun k =>
     !Core.Bootstrap.exported.contains k && cells.any (·.1 == k)
-  -- Older snapshots predate the optional choice. Its absence is the structural default.
+  -- Older snapshots predate the optional choice, whose absence is the structural default, and the operator of a value
+  -- comparison constraint, which none of them holds.
   let expected := Core.Bootstrap.exported.filter fun k =>
-    k != Core.Bootstrap.absorption || cells.any (·.1 == k)
+    ![Core.Bootstrap.absorption, Core.Bootstrap.comparesBy].contains k || cells.any (·.1 == k)
   if !(cells.map Prod.fst).isPerm (expected ++ extensions) then
     IO.eprintln "expected one cell for each structural relation"
     return 1
@@ -1447,6 +1448,25 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
   let dsB := Core.declared objs.toList ++ (Core.altsOf objs.toList).map (·.2)
   let nBare := (objs.toList.filter fun o => bindClauses dsB o != o).length
   objs := objs.map (bindClauses dsB)
+  -- a sentence that compares two values and gives neither a constraint nor a rule is refused, with the reason, and
+  -- compiled no further (Core.comparisonFaults)
+  let faults := Core.comparisonFaults objs.toList
+  let mut idle : Array String := #[]
+  unless faults.isEmpty do
+    let mut kept := #[]
+    for (s, o) in said do
+      match faults.lookup (bindClauses dsB o) with
+      | none => kept := kept.push (s, o)
+      | some why =>
+        ok := match ok.get? (kind o) with
+          | some (n + 2, e) => ok.insert (kind o) (n + 1, e)
+          | _ => ok.erase (kind o)
+        bad := bump bad why s
+        idle := idle.push s
+        if audit then IO.println s!"REFUSED\t{s}\t{why}"
+        if dump == some "all" then dumped := dumped.push s
+    said := kept
+    objs := objs.filter fun o => (faults.lookup o).isNone
   unless Core.enumerationsOK objs.toList do
     throw (IO.userError "empty, malformed or conflicting value declarations")
   -- Inspect the exact normalized objects before the bootstrap. Keep all
@@ -1583,17 +1603,22 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
   let dt := disjs.flatMap (Core.choiceOfIn res sh pl)
   let deonDisjs := objs.toList.filter fun o => match o with | .deontic _ (.disj ..) => true | _ => false
   let it := objs.toList.flatMap (Core.conjTestsIn jr false)
+  let cts := (objs.toList.flatMap (Core.comparisonsIn sp res (Core.valueNouns objs.toList).contains [])).eraseDups
   let roleChoices := objs.toList.filter fun o => match o with | .choiceOf .. => true | _ => false
   let rct := roleChoices.flatMap (Core.choiceOfIn res sh pl)
   let one : Verbalization.Obj → Bool := fun o => match o with
     | .disj _ _ [_] | .deontic _ (.disj _ _ [_]) => true
     | _ => false
   IO.println (s!"the core's membership tests: {fw.length} of rules whose consequent is declared asserted only, " ++
-    s!"{parsed.tests.length - fw.length - vt.length - rt.length - ct.length - dt.length - rct.length - it.length} " ++
+    s!"{parsed.tests.length - fw.length - vt.length - rt.length - ct.length - dt.length - rct.length - it.length -
+      cts.length} " ++
     s!"of an equality's converse, {vt.length} of a value constraint, {rt.length} of a ring constraint, " ++
     s!"{ct.length} of a choice, {dt.length} of a disjunctive mandatory or a mandatory on one role, " ++
     s!"{rct.length} of the {roleChoices.length} choices over roles, {it.length} of facts said together as " ++
-    s!"impossible, {sch.tests.length - parsed.tests.length} over typed instances, a ring test two sentences give counted once")
+    s!"impossible, {cts.length} of a value comparison, {sch.tests.length - parsed.tests.length} over typed instances, a ring test two sentences give counted once")
+  for (o, why) in Core.mixedComparisons objs.toList do
+    if let some (s, _) := said.find? fun p => bindClauses dsB p.2 == o then
+      IO.println s!"a value comparison of two data types, {why}: {s}"
   mark "the core's membership tests"
   IO.println (s!"disjunctive mandatories read, each clause naming a role of its noun: " ++
     s!"{(disjs.filter (!one ·)).length}, and {(deonDisjs.filter (!one ·)).length} under a modality; " ++
@@ -1620,15 +1645,14 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
   mark "the deontic schema"
   -- a sentence that says a constraint or a rule and gives the schema nothing is named, as is one the parser refuses:
   -- each of the package's own, and where CENSUS_DUMP=nothing asks the metamodel's too (Core.Contribution)
-  let given := Core.Contribution.givenFast objs.toList sh
-  let mut unheld : Array (String × String) := unparsed.map ("is not read", ·)
-  for (s, o) in said do
+  let claimed := said.toList.filterMap fun (s, o) =>
     let o := bindClauses dsB o
-    if Core.Contribution.claims o then
-      let g := given o
-      if !Core.Contribution.gives g then unheld := unheld.push ("holds nothing", s)
-      else if Core.Contribution.leftOut parsed g then unheld := unheld.push ("derives nothing", s)
-      else if Core.Contribution.partly o then unheld := unheld.push ("holds in part", s)
+    if Core.Contribution.claims o then some (s, o) else none
+  let mut unheld : Array (String × String) := unparsed.map ("is not read", ·) ++ idle.map ("holds nothing", ·)
+  for ((s, o), g) in claimed.zip (Core.Contribution.givenFast objs.toList sh (claimed.map Prod.snd)) do
+    if !Core.Contribution.gives g then unheld := unheld.push ("holds nothing", s)
+    else if Core.Contribution.leftOut parsed g then unheld := unheld.push ("derives nothing", s)
+    else if Core.Contribution.partly o then unheld := unheld.push ("holds in part", s)
   let own := unheld.filter fun (_, s) => dump == some "nothing" || (appSentences.contains s && !coreSentences.contains s)
   IO.println (s!"sentences that hold less than they say: {unheld.size}, {own.size} listed: " ++
     s!"{["is not read", "holds nothing", "derives nothing", "holds in part"].map fun k =>

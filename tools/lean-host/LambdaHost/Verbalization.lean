@@ -54,7 +54,9 @@ and the proof of that round trip for it:
     is its consequent fact type's (derived or asserted), as LambdaHost.Finiteness proves. "If some A p some B then that
     A q that B" is another wording of the rule "A q B if A p B", parsing to that rule, and a rule bound to its variables
     said antecedents first, as Halpin verbalizes a subset ("If some A p some B and that A r some C then that A q that
-    C"), is another wording of the rule said consequent first, parsing to it (parse_ifThen);
+    C"), is another wording of the rule said consequent first, parsing to it (parse_ifThen), as is one said after "For
+    each" and its first noun, as NORMA verbalizes a constraint over a role path ("For each A, if that A p some B and
+    that A r some C then that B is less than that C"; parse_forEachIf);
   - join subsets and equalities: two atoms or more, "and" between each two, then "if", or "if and only if", and
     antecedents as a rule's, Halpin's subset and equality constraints between two join paths ("Person works for some
     Company and that Company is located in that City if Person lives in some City"); said antecedents first ("If some
@@ -1111,6 +1113,23 @@ def parseForEach (rest : List Tok) : Option Obj := do
   let a ← parseAtom S body
   pure (.forEach xs x a)
 
+/-- The noun and the subscript of the first role a rule says first among its antecedents. -/
+def firstRole : Obj → Option (Words × Option Nat)
+  | .drule _ _ ((_, a) :: _) | .jrule _ _ ((_, a) :: _) => some (a.r.head, (a.ts.headD {}).sub)
+  | _ => none
+
+/-- After "For each": a noun, a comma, then "if that" and that noun, and what "If some" says after its noun, as NORMA
+verbalizes a constraint over the path its first noun opens (`For each A, if that A R some B and that A S some C then
+that B is less than that C`). "For each A, if that A" and "If some A" say one thing, so it is the rule said antecedents
+first. -/
+def parseForEachIf (rest : List Tok) : Option Obj :=
+  match breakAt .comma rest with
+  | some (pre, .kw .ifKw :: .kw .that :: post) =>
+    match nameOf pre, parseIfThen S post with
+    | some n, some o => if firstRole o = some n then some o else none
+    | _, _ => none
+  | _ => none
+
 /-- Whether an atom says no value and each role but the one at i with "some", as each clause of Halpin and Curland's
 verbalization of a mandatory constraint does. -/
 def someRest (i : Nat) (a : Atom) : Bool :=
@@ -1337,7 +1356,8 @@ def parseCore : List Tok → Option Obj
   | .kw .possibleValuesOf :: rest => parseValues rest
   | .kw .forEach :: rest =>
     if choiceOpens rest then (parseChoice rest).orElse fun _ => parseChoiceOf S rest
-    else if Tok.kw .orKw ∈ rest then parseDisjFor S rest else parseForEach S rest
+    else if Tok.kw .orKw ∈ rest then parseDisjFor S rest
+    else if Tok.kw .ifKw ∈ rest then parseForEachIf S rest else parseForEach S rest
   | .kw .impossible :: rest => (parseConj S rest).map (.impossible false)
   | .kw .possible :: rest => parsePossible S rest
   | .kw .dataTypeOf :: rest => parseDataType rest
@@ -2734,9 +2754,17 @@ theorem parseCore_verbalize (o : Obj) (hc : ∀ d o', o ≠ .deontic d o')
         rcases hc with ⟨w, _, rfl⟩ | rfl
         · exact ws_no_kw w _ hm
         · exact orKw_not_atomToks a hm
+    have hif : Tok.kw .ifKw ∉ sepBy (.kw .comma) ((andWords xs x).map ws ++ [atomToks a]) := by
+      intro hm
+      rcases sepBy_mem hm with e' | ⟨c, hc, hm⟩
+      · cases e'
+      · simp only [List.mem_append, List.mem_map, List.mem_singleton] at hc
+        rcases hc with ⟨w, _, rfl⟩ | rfl
+        · exact ws_no_kw w _ hm
+        · exact atomTok_ne (atomToks_all a _ hm) .ifKw (by decide) rfl
     simp only [verbalize, parseCore]
     rw [e, choiceOpens_forEach w0 rest hr, ← e]
-    simp only [Bool.false_eq_true, hno, ↓reduceIte]
+    simp only [Bool.false_eq_true, hno, hif, ↓reduceIte]
     exact parseForEach_verbalize S xs x a hn' ha
   | disj b x as =>
     cases b with
@@ -3477,6 +3505,78 @@ theorem ifThenJ_equiv (c a : Atom) (cs : List Atom) (as : List (Bool × Atom)) (
   by
   unfold Equiv
   rw [parse_ifThenJ S c a cs as hq hthen hs hw, parse_verbalize S _ hw]
+
+/-! ### For each, if, then
+
+NORMA verbalizes a constraint over a role path with the noun the path opens on said first, `For each Project, if that
+Project has some Start Date and that Project has some End Date then that Start Date is before that End Date`. It is the
+rule said antecedents first, whose first antecedent's first role "If some" says "some". -/
+
+/-- A rule bound to its variables, said antecedents first after "For each" and the noun of its first role. -/
+def forEachIfToks (c : Atom) (as : List (Bool × Atom)) : List Tok :=
+  .kw .forEach :: (nameToks ((as.headD (false, ⟨⟨[], [], []⟩, []⟩)).2.r.head,
+      ((as.headD (false, ⟨⟨[], [], []⟩, []⟩)).2.ts.headD {}).sub) ++
+    .kw .comma :: .kw .ifKw :: .kw .that :: ifThenRest c as)
+
+/-- No token of a rule said antecedents first is an "or" between clauses. -/
+theorem orKw_not_ifThenRest (c : Atom) (as : List (Bool × Atom)) : .kw .orKw ∉ ifThenRest c as := by
+  intro h
+  rcases List.mem_append.mp h with h | h
+  · rcases sepBy_mem (List.mem_of_mem_drop h) with e | ⟨y, hy, hm⟩
+    · cases e
+    · obtain ⟨⟨neg, a⟩, -, rfl⟩ := List.mem_map.mp hy
+      simp only [danteToks, List.mem_append] at hm
+      rcases hm with hm | hm
+      · split at hm <;> simp at hm
+      · exact orKw_not_atomToks a hm
+  · unfold thenToks at h
+    split at h
+    · rename_i rest e
+      rcases List.mem_cons.mp h with h | h
+      · cases h
+      · exact orKw_not_atomToks c (by rw [e]; exact List.mem_cons_of_mem _ h)
+    · rcases List.mem_cons.mp h with h | h
+      · cases h
+      · exact orKw_not_atomToks c h
+
+/-- A rule bound to its variables, its first antecedent said and opening with "some", parses to the rule where it is
+said after "For each" and that antecedent's noun. -/
+theorem parse_forEachIf (c a : Atom) (as : List (Bool × Atom)) (hq : (a.ts.headD {}).q = .some)
+    (hthen : ∀ b ∈ (false, a) :: as, .word "then" ∉ atomToks b.2)
+    (hw : wf S (.drule false c ((false, a) :: as)) = true) :
+    parse S (forEachIfToks c ((false, a) :: as)) = some (.drule false c ((false, a) :: as)) := by
+  have hw' := hw
+  simp only [wf, Bool.and_eq_true, List.all_eq_true] at hw'
+  have hpar := parseIfThen_ifThen S c a as hq hw'.1.1.1.1.1 hw'.1.1.1.2 hw'.2 hthen
+  let n : Words × Option Nat := (a.r.head, (a.ts.headD {}).sub)
+  let post := ifThenRest c ((false, a) :: as)
+  let rest : List Tok := nameToks n ++ .kw .comma :: .kw .ifKw :: .kw .that :: post
+  have hopen : choiceOpens rest = false := by
+    simp only [choiceOpens, rest, breakKw_noKw _ _ _ (nameToks_noKw n)]
+  have hor : Tok.kw .orKw ∉ rest := by
+    intro h
+    rcases List.mem_append.mp h with h | h
+    · exact nameToks_noKw n _ h _ rfl
+    · simp only [List.mem_cons, Tok.kw.injEq, reduceCtorEq, false_or] at h
+      exact orKw_not_ifThenRest c _ h
+  have hif : Tok.kw .ifKw ∈ rest := by simp [rest]
+  have hcomma : Tok.kw .comma ∉ nameToks n := fun h => nameToks_noKw n _ h _ rfl
+  have hcore : parseForEachIf S rest = some (.drule false c ((false, a) :: as)) := by
+    simp only [parseForEachIf, rest, breakAt_append _ _ _ hcomma, nameOf_nameToks, post, hpar]
+    simp [firstRole, n]
+  have hraw : parseRaw S (forEachIfToks c ((false, a) :: as)) = some (.drule false c ((false, a) :: as)) := by
+    show parseRaw S (.kw .forEach :: rest) = _
+    simp only [parseRaw, parseCore, hopen, hor, hif, Bool.false_eq_true, ↓reduceIte]
+    exact hcore
+  simp [parse, hraw, hw]
+
+/-- A rule said after "For each" and its first noun and its primary wording are equivalent: one sentence. -/
+theorem forEachIf_equiv (c a : Atom) (as : List (Bool × Atom)) (hq : (a.ts.headD {}).q = .some)
+    (hthen : ∀ b ∈ (false, a) :: as, .word "then" ∉ atomToks b.2)
+    (hw : wf S (.drule false c ((false, a) :: as)) = true) :
+    Equiv (parse S) id (forEachIfToks c ((false, a) :: as)) (verbalize (.drule false c ((false, a) :: as))) := by
+  unfold Equiv
+  rw [parse_forEachIf S c a as hq hthen hw, parse_verbalize S _ hw]
 
 /-! ### A restricted constraint
 

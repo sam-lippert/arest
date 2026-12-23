@@ -1,6 +1,7 @@
 import LambdaHost.Core.Root
 import LambdaHost.Core.Join
 import LambdaHost.Core.Families
+import LambdaHost.Core.Comparison
 import Std.Data.HashMap
 import Std.Data.HashSet
 /-
@@ -146,15 +147,21 @@ type the rules derive short testing no role (orRoles); a choice over the roles o
 said in its own reading with the noun said "that" and each other role "some", compiles, where each clause names a role
 of its noun (disjRoles), to an exclusion's test of each two of those roles, which answers the objects that play both
 (mem_roleExclTest), and an inclusive-or's test of each role the disjunctive mandatory of its clauses tests
-(roleChoiceTests); facts said together under "It is impossible that", each role said bare, "some" or "that", compile to
-the test of their join, read as a bound rule's with the first fact its consequent (conjRule, mem_conjTestsOf), which
-answers each binding under which the facts all hold, as the first fact (mem_conjTest), where the join reads no object
-type's population and a fact binds each value a comparison reads; a fact type is declared derived where a sentence
-declaring it declares it derived (derivedIn_iff), and derived only where, too, none declares it asserted
-(derivedOnlyIn_iff); a compiled rule whose denied legs read no fact type a sentence declares derived, save semi-derived
-ones no sentence says a rule for (mem_unfixed), is kept, the kept rules are stratified (schemaOf_strat) and so are they
-and the kept aggregates (schemaOf_lv_strat), a kept rule derives a value at each position a mandatory constraint reads
-of its consequent's fact type (posRules, mem_rules), and a rule over a consequent declared asserted only adds no fact.
+(roleChoiceTests); a sentence of the rule's family whose consequent compares two values by an operator is a value
+comparison constraint and no rule: each such comparison compiles to its test, the join of the path the sentence says
+with the comparison denied, where both its nouns are value types and the path binds what it reads (comparisonsIn,
+mem_comparisonsOf), which answers each row of the path whose two values do not compare (comparisonsOf_test), and a
+sentence one of whose comparisons gives no test, and one that compares and gives no rule either, is named with the
+reason (comparisonFaults), as is a comparison of two data types of different groups (mixedComparisons); facts said
+together under "It is impossible that", each role said bare, "some" or "that", compile to the test of their join, read
+as a bound rule's with the first fact its consequent (conjRule, mem_conjTestsOf), which answers each binding under which
+the facts all hold, as the first fact (mem_conjTest), where the join reads no object type's population and a fact binds
+each value a comparison reads; a fact type is declared derived where a sentence declaring it declares it derived
+(derivedIn_iff), and derived only where, too, none declares it asserted (derivedOnlyIn_iff); a compiled rule whose
+denied legs read no fact type a sentence declares derived, save semi-derived ones no sentence says a rule for
+(mem_unfixed), is kept, the kept rules are stratified (schemaOf_strat) and so are they and the kept aggregates
+(schemaOf_lv_strat), a kept rule derives a value at each position a mandatory constraint reads of its consequent's fact
+type (posRules, mem_rules), and a rule over a consequent declared asserted only adds no fact.
 A sentence under the obligatory modality gives the
 schema nothing: its constraint is compiled as the sentence said alone is, over the same declarations, an obliged rule as
 its test whatever its consequent's declaration (obligedTestsOf), into the deontic schema, as is a prohibition, facts
@@ -3977,6 +3984,128 @@ theorem conjTests_testWF {objs os : List Verbalization.Obj} {d : Bool} {q : Join
   obtain ⟨a, as, b, r, -, -, hj, -, hs, rfl⟩ := mem_conjTestsOf.mp hq
   exact saidFirst_testWF (conjTest_saidFirst (conjRule_said hj) hs)
 
+/-! ### Value comparisons
+
+A sentence whose consequent compares two values says a value comparison constraint, not a rule: nothing is derived, and
+each row of its path compares as it says (LambdaHost.Core.Comparison). -/
+
+/-- The consequents and the antecedents of a sentence that says "if", its atoms bound. -/
+def saidIf : Verbalization.Obj → List Verbalization.Atom × List (Bool × Verbalization.Atom)
+  | .drule false c as => ([c], as)
+  | .jrule false cs as => (cs, as)
+  | _ => ([], [])
+
+/-- Whether a noun is a value type or a subtype of one, vt saying which the readings declare value types. -/
+def valueIn (sp : List (Words × Words)) (vt : Words → Bool) (n : Words) : Bool :=
+  vt n || (Join.ancestorsIn sp sp.length [n]).any vt
+
+/-- A comparison's test the core checks: no leg over an object type's population (factLegs), its said legs binding
+every variable of what it reports and compares, and no two denied legs sharing a variable no said leg binds, as for a
+rule's test (testable). -/
+def comparable (t : Join.JRule) : Bool :=
+  factLegs t && Join.safeB { t with legs := t.legs.filter (!·.neg) } &&
+    decide ((t.legs.filter (·.neg)).Pairwise fun l₁ l₂ =>
+      ∀ i ∈ Join.vars l₁.args, i ∈ Join.vars l₂.args → i ∈ saidVars t)
+
+/-- The tests the value comparisons a sentence says compile to, over the subtype pairs, the resolver and the value types
+of the readings, each named by the constraint's sentence after the modality it is said under: one for each comparison of
+its consequent, over the path the rest of the sentence says (Join.comparisonOf), where both nouns compared are value
+types and the core checks the test (comparable). -/
+def comparisonsIn (sp : List (Words × Words)) (res : BReading → Option (String × Option (List Nat × List Nat)))
+    (vt : Words → Bool) (modal : List Verbalization.Tok) (o : Verbalization.Obj) : List Join.JRule :=
+  let s := saidIf (boundOf o)
+  let path := Join.comparisonPath sp res s.1 s.2
+  (s.1.filter fun c => (Join.nounsOf c.r).all (valueIn sp vt)).filterMap fun c =>
+    (Join.comparisonOf sp res modal path c).filter comparable
+
+/-- comparisonsIn over the objects' subtype pairs, resolver and value types. -/
+def comparisonsOf (objs : List Verbalization.Obj) (modal : List Verbalization.Tok) :
+    Verbalization.Obj → List Join.JRule :=
+  comparisonsIn (Join.subPairs objs) (Join.resolve objs) (valueNouns objs).contains modal
+
+/-- What a deontic constraint's sentence says before the constraint. -/
+def obligatory : List Verbalization.Tok := [.kw (.deon .obligatory)]
+
+/-- The tests of a sentence's value comparisons: each is of an atom of the sentence's consequent that says an operator
+of two nouns both value types, over the path the rest of the sentence says, and is one the core checks. -/
+theorem mem_comparisonsOf {objs : List Verbalization.Obj} {modal : List Verbalization.Tok} {o : Verbalization.Obj}
+    {t : Join.JRule} : t ∈ comparisonsOf objs modal o ↔
+      ∃ c ∈ (saidIf (boundOf o)).1, (∀ n ∈ Join.nounsOf c.r, valueIn (Join.subPairs objs) (valueNouns objs).contains n =
+        true) ∧ Join.comparisonOf (Join.subPairs objs) (Join.resolve objs) modal
+          (Join.comparisonPath (Join.subPairs objs) (Join.resolve objs) (saidIf (boundOf o)).1 (saidIf (boundOf o)).2)
+          c = some t ∧ comparable t = true := by
+  simp only [comparisonsOf, comparisonsIn, List.mem_filterMap, List.mem_filter, List.all_eq_true,
+    Option.filter_eq_some_iff, and_assoc]
+
+/-- A value comparison's test is the join of a path with what an operator says of two arguments denied, its said legs
+binding what it reads. -/
+theorem comparisonsOf_test {objs : List Verbalization.Obj} {modal : List Verbalization.Tok} {o : Verbalization.Obj}
+    {t : Join.JRule} (h : t ∈ comparisonsOf objs modal o) : ∃ (p : List Join.Leg × List Join.Comp) (op : Join.Op)
+      (a b : Join.Arg), t = Join.comparisonTest t.head p op a b ∧
+        Join.safeB { t with legs := t.legs.filter (!·.neg) } = true := by
+  obtain ⟨c, -, -, hc, hk⟩ := mem_comparisonsOf.mp h
+  obtain ⟨-, -, p, op, a, b, ht⟩ := Join.comparisonOf_some hc
+  simp only [comparable, Bool.and_eq_true] at hk
+  exact ⟨p, op, a, b, ht, hk.1.2⟩
+
+/-- The sentence a value comparison's test is named by, read again, says that value comparison and no other: it parses,
+and what it parses to compiles to the test, its name and all. The conditions are the grammar's own of the sentence it is
+said in (Verbalization.wf), and that no reading of its path says "then". -/
+theorem comparison_named {objs : List Verbalization.Obj} {o : Verbalization.Obj} {t : Join.JRule} (S : Segmenter)
+    (h : t ∈ comparisonsOf objs [] o)
+    (hc : ∀ a ∈ (saidIf (boundOf o)).1, Verbalization.atomOK S a = true ∧ Verbalization.unquantified a = true ∧
+      ¬Join.Says "then" a.r)
+    (ha : ∀ na ∈ (saidIf (boundOf o)).2, Verbalization.atomOK S na.2 = true ∧ Verbalization.anteOK na = true ∧
+      ¬Join.Says "then" na.2.r) (hne : (saidIf (boundOf o)).2 ≠ []) :
+    ∃ ts o', t.head = Join.sentenceText ts ∧ Verbalization.parse S ts = some o' ∧ comparisonsOf objs [] o' = [t] := by
+  obtain ⟨c, hm, hv, ht, hk⟩ := mem_comparisonsOf.mp h
+  generalize hs : saidIf (boundOf o) = s at hm ht hc ha hne
+  let path := Join.comparisonPath (Join.subPairs objs) (Join.resolve objs) s.1 s.2
+  have hpath : ∀ na ∈ path, Verbalization.atomOK S na.2 = true ∧ Verbalization.anteOK na = true ∧
+      ¬Join.Says "then" na.2.r := by
+    intro na h
+    rcases List.mem_append.mp h with h | h
+    · exact ha na h
+    · obtain ⟨a, hf, rfl⟩ := List.mem_map.mp h
+      obtain ⟨h1, h2, h3⟩ := hc a (List.mem_filter.mp hf).1
+      refine ⟨h1, ?_, h3⟩
+      simp only [Verbalization.unquantified, List.all_eq_true] at h2
+      simp only [Verbalization.anteOK, Bool.and_eq_true, List.all_eq_true]
+      refine ⟨fun t ht => h2 t (List.mem_of_mem_drop ht), ?_⟩
+      cases hts : a.ts with
+      | nil => rfl
+      | cons u us =>
+        have := h2 u (by rw [hts]; exact List.mem_cons_self)
+        simp only [List.headD_cons]
+        split at this <;> simp_all
+  have hpne : path ≠ [] := fun e => hne (List.append_eq_nil_iff.mp e).1
+  refine ⟨Join.comparisonToks (Join.retoldAtom (Join.told path) c) (Join.retold [] path),
+    .drule false (Join.retoldAtom (Join.told path) c) (Join.retold [] path), ?_,
+    Join.parse_retold S (hc c hm).1 (hc c hm).2.1 hpne (fun na h => (hpath na h).1) (fun na h => (hpath na h).2.1)
+      fun na h => (hpath na h).2.2, ?_⟩
+  · exact (Join.comparisonOf_some ht).2.1
+  · have hop : (Join.cmpAtomIn (Join.subPairs objs) (Join.resolve objs) (Join.retoldAtom (Join.told path) c)).isNone =
+        false := by
+      rw [← Join.cmpAtomIn_bare, Join.bare_retold, Join.cmpAtomIn_bare]
+      obtain ⟨⟨_, h⟩, -⟩ := Join.comparisonOf_some ht
+      rw [h]
+      rfl
+    have hall : (Join.nounsOf (Join.retoldAtom (Join.told path) c).r).all
+        (valueIn (Join.subPairs objs) (valueNouns objs).contains) = true := List.all_eq_true.mpr hv
+    simp only [comparisonsOf, comparisonsIn, boundOf, saidIf, Join.comparisonPath, List.filter_cons, hop,
+      Bool.false_eq_true, ↓reduceIte, List.filter_nil, List.map_nil, List.append_nil, hall, List.filterMap_cons,
+      List.filterMap_nil, Join.comparisonOf_retold]
+    rw [show Join.comparisonOf (Join.subPairs objs) (Join.resolve objs) [] path c = some t from ht]
+    simp [Option.filter, hk]
+
+/-- A value comparison's test lists its said legs first, and they bind what it reads. -/
+theorem comparisonsOf_testWF {objs : List Verbalization.Obj} {modal : List Verbalization.Tok} {o : Verbalization.Obj}
+    {t : Join.JRule} (h : t ∈ comparisonsOf objs modal o) :
+    Join.saidFirst t.legs = t.legs ∧ Join.Safe { t with legs := t.legs.filter (!·.neg) } := by
+  obtain ⟨p, op, a, b, ht, hs⟩ := comparisonsOf_test h
+  rw [ht] at hs ⊢
+  exact saidFirst_testWF (Join.comparisonTest_saidFirst hs)
+
 /-! ### Aggregates: a count or a sum over a bound rule's join -/
 
 /-- The aggregate a fold is. -/
@@ -4155,7 +4284,8 @@ def schemaOf (objs : List Verbalization.Obj) : CSchema where
   rules := rulesOf (mcPosOf (objs.flatMap (mcOf objs))) (unfixedIn (declsOf objs) (ruledOf objs)) (failedOf objs)
     (objs.flatMap (ruleOf objs))
   tests := objs.flatMap (testsOf objs) ++ valTestsOfV (playedAr objs) (valsOf objs) ++
-    (objs.flatMap (ringOf objs)).eraseDups ++ objs.flatMap (choiceOf objs) ++ objs.flatMap (conjTestsOf objs false)
+    (objs.flatMap (ringOf objs)).eraseDups ++ objs.flatMap (choiceOf objs) ++ objs.flatMap (conjTestsOf objs false) ++
+    (objs.flatMap (comparisonsOf objs [])).eraseDups
   lits := litsOfV (valsOf objs)
   xucs := objs.flatMap (xucOf objs)
   subs := objs.flatMap (subOf objs)
@@ -4990,7 +5120,7 @@ theorem mem_valTestsOfV {pl : Words → List (String × Nat × Nat)} {objs : Lis
     exact ⟨n, ⟨n, vs, ⟨mem_valsOf.mpr ho, hne, ha⟩, rfl⟩, k, j, ar, hkj, rfl⟩
 
 /-- The schema's tests are the tests the sentences compile to: the rules', the value constraints', the ring
-constraints', the choices' and those of facts said together under "It is impossible that". -/
+constraints', the choices', those of facts said together under "It is impossible that" and the value comparisons'. -/
 theorem mem_tests {objs : List Verbalization.Obj} {t : Join.JRule} :
     t ∈ (schemaOf objs).tests ↔
       (∃ i c as b r, Verbalization.Obj.drule i c as ∈ objs.map boundOf ∧
@@ -5006,13 +5136,15 @@ theorem mem_tests {objs : List Verbalization.Obj} {t : Join.JRule} :
         t ∈ (orRoles (shortHeads objs) (cs.map (·.1)) (played objs x)).map (disjTest cs)) ∨
       (∃ h x as cs, Verbalization.Obj.choiceOf h [] x as ∈ objs ∧ disjRoles (Join.resolve objs) false x as = some cs ∧
         t ∈ roleChoiceTests h cs (orRoles (shortHeads objs) (cs.map (·.1)) (played objs x))) ∨
-      ∃ a as b r, Verbalization.Obj.impossible false (a :: as) ∈ objs ∧
+      (∃ a as b r, Verbalization.Obj.impossible false (a :: as) ∈ objs ∧
         (a :: as).all Verbalization.unquantified = true ∧ Join.jruleOf objs (conjRule a as) = some (b, r) ∧
-          factLegs r = true ∧ Join.safeB (conjTest r) = true ∧ t = conjTest r := by
+          factLegs r = true ∧ Join.safeB (conjTest r) = true ∧ t = conjTest r) ∨
+      ∃ o ∈ objs, t ∈ comparisonsOf objs [] o := by
   show t ∈ objs.flatMap (testsOf objs) ++ valTestsOfV (playedAr objs) (valsOf objs) ++
-    (objs.flatMap (ringOf objs)).eraseDups ++ objs.flatMap (choiceOf objs) ++ objs.flatMap (conjTestsOf objs false) ↔ _
-  rw [List.mem_append, List.mem_append, List.mem_append, List.mem_append, mem_testsOf, mem_valTestsOfV,
-    List.mem_eraseDups, mem_ringOf, mem_choiceOf, mem_conjTestsOf]
+    (objs.flatMap (ringOf objs)).eraseDups ++ objs.flatMap (choiceOf objs) ++ objs.flatMap (conjTestsOf objs false) ++
+    (objs.flatMap (comparisonsOf objs [])).eraseDups ↔ _
+  rw [List.mem_append, List.mem_append, List.mem_append, List.mem_append, List.mem_append, mem_testsOf, mem_valTestsOfV,
+    List.mem_eraseDups, mem_ringOf, mem_choiceOf, mem_conjTestsOf, List.mem_eraseDups, List.mem_flatMap]
   simp only [or_assoc]
 
 /-- The schema's literal facts are the value constraints': one fact of the relation of a compiled value sentence's noun
@@ -5059,7 +5191,8 @@ def deonticOf (objs : List Verbalization.Obj) : CSchema :=
   let os := objs.flatMap obliged
   { ucs := os.flatMap (ucOf objs), mcs := os.flatMap (mcOf objs), rules := [],
     tests := os.flatMap (obligedTestsOf objs) ++ (os.flatMap (ringOf objs)).eraseDups ++ os.flatMap (choiceOf objs) ++
-      objs.flatMap (conjTestsOf objs true),
+      objs.flatMap (conjTestsOf objs true) ++
+      (os.flatMap (comparisonsOf objs obligatory)).eraseDups,
     xucs := os.flatMap (xucOf objs), subs := os.flatMap (subOf objs) }
 
 /-- The deontic schema's uniqueness constraints are those its obliged sentences give said alone. -/
@@ -5087,22 +5220,25 @@ declaration, or an equality's, and a ring constraint's and a choice's, as said a
 facts said together under "It is forbidden that". -/
 theorem mem_deonticTests {objs : List Verbalization.Obj} {t : Join.JRule} :
     t ∈ (deonticOf objs).tests ↔ (∃ o, Verbalization.Obj.deontic .obligatory o ∈ objs ∧
-      (t ∈ obligedTestsOf objs o ∨ t ∈ ringOf objs o ∨ t ∈ choiceOf objs o)) ∨
+      (t ∈ obligedTestsOf objs o ∨ t ∈ ringOf objs o ∨ t ∈ choiceOf objs o ∨ t ∈ comparisonsOf objs obligatory o)) ∨
       ∃ a as b r, Verbalization.Obj.impossible true (a :: as) ∈ objs ∧
         (a :: as).all Verbalization.unquantified = true ∧ Join.jruleOf objs (conjRule a as) = some (b, r) ∧
           factLegs r = true ∧ Join.safeB (conjTest r) = true ∧ t = conjTest r := by
   show t ∈ (objs.flatMap obliged).flatMap (obligedTestsOf objs) ++
     ((objs.flatMap obliged).flatMap (ringOf objs)).eraseDups ++ (objs.flatMap obliged).flatMap (choiceOf objs) ++
-      objs.flatMap (conjTestsOf objs true) ↔ _
-  rw [List.mem_append, mem_conjTestsOf]
+      objs.flatMap (conjTestsOf objs true) ++
+      ((objs.flatMap obliged).flatMap (comparisonsOf objs obligatory)).eraseDups ↔ _
+  rw [List.mem_append, List.mem_append, mem_conjTestsOf, or_right_comm]
   simp only [List.mem_append, List.mem_eraseDups, mem_flatMap_obliged]
   refine or_congr ⟨?_, ?_⟩ Iff.rfl
-  · rintro ((⟨o, ho, h⟩ | ⟨o, ho, h⟩) | ⟨o, ho, h⟩)
+  · rintro (((⟨o, ho, h⟩ | ⟨o, ho, h⟩) | ⟨o, ho, h⟩) | ⟨o, ho, h⟩)
     · exact ⟨o, ho, .inl h⟩
     · exact ⟨o, ho, .inr (.inl h)⟩
-    · exact ⟨o, ho, .inr (.inr h)⟩
-  · rintro ⟨o, ho, h | h | h⟩
-    · exact .inl (.inl ⟨o, ho, h⟩)
+    · exact ⟨o, ho, .inr (.inr (.inl h))⟩
+    · exact ⟨o, ho, .inr (.inr (.inr h))⟩
+  · rintro ⟨o, ho, h | h | h | h⟩
+    · exact .inl (.inl (.inl ⟨o, ho, h⟩))
+    · exact .inl (.inl (.inr ⟨o, ho, h⟩))
     · exact .inl (.inr ⟨o, ho, h⟩)
     · exact .inr ⟨o, ho, h⟩
 
@@ -5430,7 +5566,8 @@ def compileFast (objs : List Verbalization.Obj) : CSchema × List String :=
   ({ ucs := objs.flatMap (ucOfD ds as), mcs := ms, rules := rs,
      tests := objs.flatMap (testsOfD ds as dk jr) ++ valTestsOfV pr (valsOf objs) ++
        (objs.flatMap (ringOfD ds as)).eraseDups ++ objs.flatMap (choiceOfIn (resolveIn ds as) sh (playedIn rt)) ++
-       objs.flatMap (conjTestsIn jr false),
+       objs.flatMap (conjTestsIn jr false) ++
+       (objs.flatMap (comparisonsIn ps (resolveIn ds as) (valueNouns objs).contains [])).eraseDups,
      lits := litsOfV (valsOf objs), xucs := objs.flatMap (xucOfIn (resolveIn ds as)),
      subs := objs.flatMap (Join.jsubOfIn ps (resolveIn ds as)),
      aggs := keepAggs rs (aggCandsIn jr ps (derivedOnlyD ds as dk) (mcPosOf ms) objs) }, sh)
@@ -5495,6 +5632,14 @@ theorem jruleOfIn_eq (objs : List Verbalization.Obj) :
 
 theorem jsubOfIn_eq (objs : List Verbalization.Obj) :
     Join.jsubOfIn (Join.subPairs objs) (resolveIn (namedOf objs) (altsOf objs)) = subOf objs := by
+  have hres : resolveIn (namedOf objs) (altsOf objs) = Join.resolve objs :=
+    funext fun r => (resolve_eq objs r).symm
+  rw [hres]
+  rfl
+
+theorem comparisonsIn_eq (objs : List Verbalization.Obj) (modal : List Verbalization.Tok) :
+    comparisonsIn (Join.subPairs objs) (resolveIn (namedOf objs) (altsOf objs)) (valueNouns objs).contains modal =
+      comparisonsOf objs modal := by
   have hres : resolveIn (namedOf objs) (altsOf objs) = Join.resolve objs :=
     funext fun r => (resolve_eq objs r).symm
   rw [hres]
@@ -5571,7 +5716,7 @@ theorem compileFast_eq (objs : List Verbalization.Obj) : compileFast objs = (sch
   rw [shortHeads] at hc
   simp only [compileFast, schemaOf, shortHeads, declsIn_eq, jruleOfIn_eq, jsubOfIn_eq, playedIn_eq, playedAllIn_eq,
     playedArIn_eq, popIn_eq, ucOfD_eq, mcOfD_eq, ruleOfD_eq, failedIn_eq, ruledIn_eq, testsOfD_eq, xucOfIn_eq, hc,
-    ringOfD_eq, derivedOnlyD_eq, conjTestsOf]
+    ringOfD_eq, derivedOnlyD_eq, conjTestsOf, comparisonsIn_eq]
 
 theorem schemaOfFast_eq (objs : List Verbalization.Obj) : schemaOfFast objs = schemaOf objs := by
   rw [schemaOfFast, compileFast_eq]
@@ -5607,7 +5752,9 @@ def deonticOfIn (ds : Named) (as : List (BReading × BReading)) (sh : List Strin
   let os := objs.flatMap obliged
   { ucs := os.flatMap (ucOfD ds as), mcs := os.flatMap (mcOfD ds as pa), rules := [],
     tests := os.flatMap (obligedTestsIn jr) ++ (os.flatMap (ringOfD ds as)).eraseDups ++
-      os.flatMap (choiceOfIn (resolveIn ds as) sh pl) ++ objs.flatMap (conjTestsIn jr true),
+      os.flatMap (choiceOfIn (resolveIn ds as) sh pl) ++ objs.flatMap (conjTestsIn jr true) ++
+      (os.flatMap (comparisonsIn (Join.subPairs objs) (resolveIn ds as) (valueNouns objs).contains
+        obligatory)).eraseDups,
     xucs := os.flatMap (xucOfIn (resolveIn ds as)),
     subs := os.flatMap (Join.jsubOfIn (Join.subPairs objs) (resolveIn ds as)) }
 
@@ -5618,10 +5765,160 @@ def deonticOfFast (objs : List Verbalization.Obj) : CSchema :=
     (playedAllIn (roleTableAll (Join.subPairs objs) ds objs))
     (Join.jruleOfIn (Join.subPairs objs) (resolveIn ds (altsOf objs))) objs
 
+/-! ### A comparison nothing says
+
+A comparison is said in a constraint's consequent, or in a clause of a rule, of an aggregate or of facts said together.
+Where the sentence it is in gives none of these, the comparison would be read and never asked, so the reader refuses the
+sentence and says why (comparisonFaultIn). -/
+
+/-- The atoms of a sentence, under any modality. -/
+def sentenceAtoms : Verbalization.Obj → List Verbalization.Atom
+  | .deontic _ o => sentenceAtoms o
+  | .impossible _ as | .choiceOf _ _ _ as | .disj _ _ as => as
+  | .forEach _ _ a => [a]
+  | .agg _ c _ _ _ as => c :: as.map (·.2)
+  | .possible cs => cs.map (·.2)
+  | .quantified _ a p adj b t => [bareAtom (qReading a p adj b t)]
+  | o => atomsOf (boundOf o)
+
+/-- The consequent's atoms of a sentence that says "if" or "if and only if". -/
+def concluded : Verbalization.Obj → List Verbalization.Atom
+  | .drule _ c _ => [c]
+  | .jrule _ cs _ => cs
+  | _ => []
+
+/-- The comparisons a constraint's sentence concludes. -/
+def concludedComparisons (sp : List (Words × Words))
+    (res : BReading → Option (String × Option (List Nat × List Nat))) (o : Verbalization.Obj) :
+    List Verbalization.Atom :=
+  (concluded (boundOf o)).filter fun a => (Join.cmpAtomIn sp res a).isSome
+
+/-- A sentence under its modality, where it has one, and the constraint it says of it. -/
+def underModal : Verbalization.Obj → Option Verbalization.Deon × Verbalization.Obj
+  | .deontic d c => (some d, c)
+  | c => (none, c)
+
+/-- The atoms of a sentence that compare two values, each with its operator. -/
+def saidComparisons (sp : List (Words × Words)) (res : BReading → Option (String × Option (List Nat × List Nat)))
+    (o : Verbalization.Obj) : List (Verbalization.Atom × Join.Op) :=
+  (sentenceAtoms o).filterMap fun a => (Join.cmpAtomIn sp res a).map (a, ·)
+
+/-- A noun a sentence may not compare, where it does: one that is no value type, in a comparison its constraint
+concludes or in one that asks whether two things are equal. -/
+def entityCompared (sp : List (Words × Words)) (vt : Words → Bool) (heads : List Verbalization.Atom)
+    (said : List (Verbalization.Atom × Join.Op)) : Option Words :=
+  said.findSome? fun (a, op) =>
+    if heads.contains a || op == .eq || op == .ne then (Join.nounsOf a.r).find? (!valueIn sp vt ·) else none
+
+/-- Why the comparisons of a sentence are asked of nothing, where they are: none of a constraint with a check for each
+of the comparisons it concludes, and none of any other sentence that gives a rule or a check. -/
+def uncheckedWhy (d : Option Verbalization.Deon) (concludes checks : Nat) (gives : Bool) : Option String :=
+  if concludes = 0 then if gives then none else
+    some ("it compares values but derives and checks nothing: each of its other clauses says a declared fact type, " ++
+      "and they bind the values it compares")
+  else if d = some .forbidden then
+    some ("it forbids a comparison said with \"if\": say what is obligatory, or the facts and the comparison " ++
+      "with \"and\"")
+  else if checks = concludes then none
+  else some ("its comparison is not checked: it is said with \"if\" over facts of declared fact types that bind " ++
+    "both of the values it compares")
+
+theorem uncheckedWhy_none {d : Option Verbalization.Deon} {concludes checks : Nat} {gives : Bool}
+    (h : uncheckedWhy d concludes checks gives = none) (hc : concludes ≠ 0) : checks = concludes := by
+  unfold uncheckedWhy at h
+  rw [ite_eq_right hc] at h
+  split at h
+  · cases h
+  · split at h
+    · assumption
+    · cases h
+
+/-- Why a sentence that compares is refused, where it is: none for a sentence that compares nothing, for a constraint
+each of whose comparisons is checked (comparisonsIn), and for any other sentence that gives a rule or a check (gives).
+Values are compared, so a constraint compares no entities, and neither does any sentence that asks whether two things
+are equal: numerals are equal by what they count, and two entities are one only by their identity. -/
+def comparisonFaultIn (sp : List (Words × Words)) (res : BReading → Option (String × Option (List Nat × List Nat)))
+    (vt : Words → Bool) (gives : Verbalization.Obj → Bool) (o : Verbalization.Obj) : Option String :=
+  if saidComparisons sp res o = [] then none else
+  match entityCompared sp vt (concludedComparisons sp res (underModal o).2) (saidComparisons sp res o) with
+  | some n => some (s!"it compares {" ".intercalate n}, which is no value type: a comparison is of two values, " ++
+      "and how many there are of an entity is said with a count or a uniqueness")
+  | none => uncheckedWhy (underModal o).1 (concludedComparisons sp res (underModal o).2).length
+      (comparisonsIn sp res vt [] (underModal o).2).length (gives o)
+
+/-- A constraint's sentence that is not refused has a check for each comparison it concludes. -/
+theorem comparison_checked {sp : List (Words × Words)}
+    {res : BReading → Option (String × Option (List Nat × List Nat))} {vt : Words → Bool}
+    {gives : Verbalization.Obj → Bool} {o c : Verbalization.Obj} (ho : o = c ∨ o = .deontic .obligatory c)
+    (hc : ∀ d c', c ≠ .deontic d c') (h : comparisonFaultIn sp res vt gives o = none)
+    (hh : concludedComparisons sp res c ≠ []) :
+    (comparisonsIn sp res vt [] c).length = (concludedComparisons sp res c).length := by
+  have hu : (underModal o).2 = c := by
+    rcases ho with rfl | rfl
+    · cases o <;> first | rfl | exact absurd rfl (hc _ _)
+    · rfl
+  have hs : saidComparisons sp res o ≠ [] := by
+    obtain ⟨a, ha⟩ := List.exists_mem_of_ne_nil _ hh
+    obtain ⟨ha, hv⟩ := List.mem_filter.mp ha
+    obtain ⟨op, hop⟩ := Option.isSome_iff_exists.mp hv
+    refine List.ne_nil_of_mem (a := (a, op)) (List.mem_filterMap.mpr ⟨a, ?_, by simp [hop]⟩)
+    have hm : a ∈ sentenceAtoms c := by
+      cases c <;> simp only [boundOf, concluded, List.mem_singleton, List.not_mem_nil] at ha <;>
+        simp [sentenceAtoms, atomsOf, boundOf, ha]
+    rcases ho with rfl | rfl
+    · exact hm
+    · simpa [sentenceAtoms] using hm
+  unfold comparisonFaultIn at h
+  rw [ite_eq_right hs, hu] at h
+  split at h
+  · cases h
+  · exact uncheckedWhy_none h fun e => hh (List.length_eq_zero_iff.mp e)
+
+/-- The sentences refused for a comparison, each with why, over the readings, the declarations and the rule compiler
+computed once. -/
+def comparisonFaults (objs : List Verbalization.Obj) : List (Verbalization.Obj × String) :=
+  let ds := namedOf objs
+  let as := altsOf objs
+  let dk := declsIn ds objs
+  let sp := Join.subPairs objs
+  let res := resolveIn ds as
+  let jr := Join.jruleOfIn sp res
+  let vt := (valueNouns objs).contains
+  let po := popIn res vt (playedArIn (roleTableAr sp ds objs))
+  let gives : Verbalization.Obj → Bool := fun o => match o with
+    | .deontic .obligatory o => !(obligedTestsIn jr o).isEmpty || !(Join.jsubOfIn sp res o).isEmpty
+    | .deontic .forbidden _ => false
+    | .impossible d _ => !(conjTestsIn jr d o).isEmpty
+    | o => !(ruleOfD ds as dk sp po jr o).isEmpty || !(testsOfD ds as dk jr o).isEmpty ||
+        !(Join.jsubOfIn sp res o).isEmpty || !(aggCandsIn jr sp (derivedOnlyD ds as dk) [] [o]).isEmpty
+  objs.filterMap fun o => (comparisonFaultIn sp res vt gives o).map (o, ·)
+
+/-- The value comparisons whose two value types have data types of two groups, each with the data types: a number and a
+date, say. A data type is the noun's own or its nearest supertype's, and its group is the one the facts put it in, itself
+where they say none. -/
+def mixedComparisons (objs : List Verbalization.Obj) : List (Verbalization.Obj × String) :=
+  let sp := Join.subPairs objs
+  let res := resolveIn (namedOf objs) (altsOf objs)
+  let types : List (Words × String) := objs.filterMap fun o => match o with
+    | .dataType n t => some (n, t)
+    | _ => none
+  let groups : List (String × String) := objs.filterMap fun o => match o with
+    | .fact ⟨["Conceptual", "Data", "Type"], [(["is", "in"], [], ["Data", "Type", "Group"])], []⟩ [t, g] => some (t, g)
+    | _ => none
+  let typeOf := fun (n : Words) => (n :: Join.ancestorsIn sp sp.length [n]).findSome? fun m => types.lookup m
+  let groupOf := fun (t : String) => (groups.lookup t).getD t
+  objs.flatMap fun o =>
+    (concludedComparisons sp res (underModal o).2).filterMap fun a =>
+      match (Join.nounsOf a.r).filterMap fun n => (typeOf n).map (n, ·) with
+      | [(m, s), (n, t)] =>
+        if groupOf s == groupOf t then none
+        else some (o, s!"{" ".intercalate m} is {s} and {" ".intercalate n} is {t}")
+      | _ => none
+
 theorem deonticOfFast_eq (objs : List Verbalization.Obj) : deonticOfFast objs = deonticOf objs := by
   simp only [deonticOfFast, deonticOfIn, deonticOf, compileFast_eq, jruleOfIn_eq, jsubOfIn_eq, playedIn_eq,
     playedAllIn_eq,
-    ucOfD_eq, mcOfD_eq, obligedTestsOf, xucOfIn_eq, choiceOfIn_eq, ringOfD_eq, conjTestsOf]
+    ucOfD_eq, mcOfD_eq, obligedTestsOf, xucOfIn_eq, choiceOfIn_eq, ringOfD_eq, conjTestsOf, comparisonsIn_eq]
 
 /-- The schema is well formed: each rule and each aggregate derives a value at each position a mandatory constraint
 reads of the fact type it derives, as posRules and aggKeep keep them. -/
@@ -5639,7 +5936,7 @@ theorem schemaOf_WF (objs : List Verbalization.Obj) : WF (schemaOf objs) := by
 /-- The schema's rules and tests list their said legs first, and each test's said legs bind what it reads: a chained
 rule's legs are said, a bound rule's joins list theirs said first (bindPop_saidFirst), and each test is said first with
 its said and its denied legs (testOfJ_saidFirst, converse_saidFirst, valTest_saidFirst, roleChoiceTests_testWF,
-conjTest_saidFirst). -/
+conjTest_saidFirst, comparisonsOf_testWF). -/
 theorem schemaOf_joins (objs : List Verbalization.Obj) : JoinsWF (schemaOf objs) := by
   refine ⟨fun r hr => ?_, fun q hq => ?_, fun x hx => Join.saidFirst_said (xucs_shape hx).1,
     fun s hs => ⟨(subs_shape hs).2.2.2.2.1, (subs_shape hs).2.2.2.2.2⟩, fun a ha => ?_⟩
@@ -5649,7 +5946,7 @@ theorem schemaOf_joins (objs : List Verbalization.Obj) : JoinsWF (schemaOf objs)
     · exact bindPop_saidFirst hb
   · rcases mem_tests.mp hq with ⟨_, _, _, _, r, _, hj, _, _, ⟨ht, rfl⟩ | ⟨_, hm⟩⟩ | ⟨_, _, k, j, ar, _, _, _, _, rfl⟩ |
       ⟨_, _, _, _, _, _, _, _, _, hm⟩ | ⟨_, _, _, _, _, _, hm⟩ | ⟨_, _, _, _, _, _, hm⟩ |
-      ⟨_, _, _, _, _, hd, hm⟩ | ⟨_, _, _, _, _, _, hj', _, hs, rfl⟩
+      ⟨_, _, _, _, _, hd, hm⟩ | ⟨_, _, _, _, _, _, hj', _, hs, rfl⟩ | ⟨_, _, hm⟩
     · exact saidFirst_testWF (testOfJ_saidFirst (jruleOf_saidFirst hj) ht)
     · obtain ⟨_, _, h⟩ := converse_saidFirst hm
       exact saidFirst_testWF h
@@ -5659,6 +5956,7 @@ theorem schemaOf_joins (objs : List Verbalization.Obj) : JoinsWF (schemaOf objs)
     · exact disjTests_testWF hm
     · exact roleChoiceTests_testWF (disjRoles_lt hd) hm
     · exact saidFirst_testWF (conjTest_saidFirst (conjRule_said hj') hs)
+    · exact comparisonsOf_testWF hm
   · obtain ⟨_, _, _, _, _, _, _, r, _, _, hr, ⟨_, _, _, _, hj⟩, _⟩ := mem_aggs ha
     obtain ⟨grp, xa, extra, pos, rfl⟩ := aggOfJ_some hj
     obtain ⟨-, hl, hh, -⟩ := aggRule_spec r grp xa extra pos _
@@ -5675,7 +5973,7 @@ theorem deonticOf_joins (objs : List Verbalization.Obj) : JoinsWF (deonticOf obj
   refine ⟨fun r hr => by simp [deonticOf] at hr, fun q hq => ?_, fun x hx => ?_, fun s hs => ?_,
     fun a ha => by simp [deonticOf] at ha⟩
   · simp only [deonticOf, List.mem_append, List.mem_eraseDups] at hq
-    rcases hq with ((hq | hq) | hq) | hq
+    rcases hq with (((hq | hq) | hq) | hq) | hq
     · rcases mem_obligedTestsOf.mp hq with ⟨_, _, _, _, r, _, hj, _, ⟨ht, rfl⟩ | ⟨_, hm⟩⟩
       · exact saidFirst_testWF (testOfJ_saidFirst (jruleOf_saidFirst hj) ht)
       · obtain ⟨_, _, h⟩ := converse_saidFirst hm
@@ -5684,6 +5982,8 @@ theorem deonticOf_joins (objs : List Verbalization.Obj) : JoinsWF (deonticOf obj
       exact ringTests_testWF hm
     · exact choiceOf_testWF hq
     · exact conjTests_testWF hq
+    · obtain ⟨_, -, hq⟩ := List.mem_flatMap.mp hq
+      exact comparisonsOf_testWF hq
   · obtain ⟨o, -, hx⟩ := mem_deonticXucs.mp hx
     exact Join.saidFirst_said (xucOfIn_shape hx).1
   · obtain ⟨o, -, hs⟩ := mem_deonticSubs.mp hs
