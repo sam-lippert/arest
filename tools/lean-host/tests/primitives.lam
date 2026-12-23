@@ -1,0 +1,246 @@
+DOC("What the primitives and the forms of lambda/base answer at their edges, the same on every host: a selector out of range, text where a number belongs, division by zero, a text that spells no number. A host serves this file as it serves an app, and evaluator.py asks for each verb. Those verb:cases names answer T, where the case gives the value written beside it. Those verb:refused names have no answer, and the host says why by route:unanswered.");
+DEF("route:unanswered",
+    S(A("COMP"), A("implode"), S(A("CONS"), K(A(": ")), A("id"))));
+DEF("verb:cases",
+    K(S(A("sel2"), A("tl"), A("atom-t"), A("atom-f"), A("null-t"), A("null-f"), A("eq-nateq"), A("eq-same"),
+      A("add-int"), A("lt-coerce"), A("ge-multi"), A("lt-words"), A("apndl"), A("apndr"), A("distl"), A("distr"),
+      A("cat"), A("reverse"), A("or-ft"), A("or-ff"), A("or-tt"), A("rotl"), A("rotr"), A("oner"), A("trans"),
+      A("div"), A("comp"), A("cons"), A("const"), A("cond"), A("alpha"), A("while-count"), A("bu"),
+      A("groupby1-rest"), A("groupby1"), A("aton"), A("aton-zeros"), A("aton-neg"), A("aton-float"), A("aton-mixed"),
+      A("aton-baresign"), A("aton-plus"), A("aton-bareplus"), A("aton-roundtrip"), A("firstseen"), A("dedup-last"),
+      A("union"), A("union-order"), A("union-dup-left"), A("union-empty-left"), A("union-empty-right"),
+      A("union-both-empty"), A("theta-tie"), A("theta-tie-none"), A("theta-tie-empty"), A("setminus"),
+      A("setminus-all"), A("setminus-order"), A("setminus-miss"), A("setminus-empty"), A("restrict-sym"),
+      A("restrict-asym"), A("strdown"), A("lex-words"), A("lex-quoted"), A("lex-hyphen"), A("implode-tpl"),
+      A("implode-us"), A("slug-reading"), A("slug-hyphen"), A("escape-html-entities"), A("and-tt"), A("and-tf"),
+      A("not-t"), A("not-f"), A("le-num"), A("le-str"), A("length"), A("length-phi"), A("chars"), A("charup"),
+      A("charup-noop"), A("chardown"), A("charisup"), A("charisup-f"), A("charislow"), A("charisdigit"),
+      A("charisdigit-f"), A("ntoa"), A("quote-str"), A("strip-prefix"), A("strip-prefix-miss"),
+      A("strip-prefix-equal"), A("charup-multi"), A("charisup-multi"), A("charup-empty"))));
+DEF("verb:refused",
+    K(S(A("sel-range"), A("tl-atom"), A("add-lex"), A("add-bad"), A("mul-lex"), A("lt-mixed"), A("or-nonbool"),
+      A("tlr-phi"), A("trans-ragged"), A("div-zero"), A("insert-empty"), A("const-bottom"), A("sel-str"),
+      A("implode-nested"), A("escape-html-int-refuses"))));
+
+DEF("verb:sel2",
+    S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("apply"), K(S(N(2), S(A("x"), A("y"), A("z"))))), K(A("y")))));
+DEF("verb:sel-range",
+    S(A("COMP"), A("apply"), K(S(N(5), S(A("x"), A("y"))))));
+DEF("verb:tl",
+    S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("apply"), K(S(A("tl"), S(A("x"), A("y"), A("z"))))), K(S(A("y"), A("z"))))));
+DEF("verb:tl-atom",
+    S(A("COMP"), A("apply"), K(S(A("tl"), A("atomic")))));
+DEF("verb:atom-t",
+    S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("apply"), K(S(A("atom"), A("x")))), K(A("T")))));
+DEF("verb:atom-f",
+    S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("apply"), K(S(A("atom"), S(A("x"), A("y"))))), K(A("F")))));
+DEF("verb:null-t",
+    S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("apply"), K(S(A("null"), PHI()))), K(A("T")))));
+DEF("verb:null-f",
+    S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("apply"), K(S(A("null"), S(A("x"))))), K(A("F")))));
+DEF("verb:eq-nateq",
+    S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("apply"), K(S(A("eq"), S(N(1), A("1"))))), K(A("F")))));
+DEF("verb:eq-same",
+    S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("apply"), K(S(A("eq"), S(A("a"), A("a"))))), K(A("T")))));
+DEF("verb:add-int",
+    S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("apply"), K(S(A("+"), S(N(2), N(3))))), K(N(5)))));
+DEF("verb:add-lex",
+    S(A("COMP"), A("apply"), K(S(A("+"), S(A("120"), A("30"))))));
+DEF("verb:add-bad",
+    S(A("COMP"), A("apply"), K(S(A("+"), S(A("a"), A("3"))))));
+DEF("verb:mul-lex",
+    S(A("COMP"), A("apply"), K(S(A("*"), S(A("4"), N(5))))));
+DEF("verb:lt-coerce",
+    S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("apply"), K(S(A("lt"), S(A("9"), A("10"))))), K(A("F")))));
+DEF("verb:lt-mixed",
+    S(A("COMP"), A("apply"), K(S(A("lt"), S(N(4997), A("11000"))))));
+DEF("verb:ge-multi",
+    S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("apply"), K(S(A("ge"), S(A("305"), A("1190"))))), K(A("T")))));
+DEF("verb:lt-words",
+    S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("apply"), K(S(A("lt"), S(A("apple"), A("pear"))))), K(A("T")))));
+DEF("verb:apndl",
+    S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("apply"), K(S(A("apndl"), S(A("h"), S(A("a"), A("b")))))), K(S(A("h"), A("a"), A("b"))))));
+DEF("verb:apndr",
+    S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("apply"), K(S(A("apndr"), S(S(A("a"), A("b")), A("t"))))), K(S(A("a"), A("b"), A("t"))))));
+DEF("verb:distl",
+    S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("apply"), K(S(A("distl"), S(A("k"), S(A("p"), A("q")))))), K(S(S(A("k"), A("p")), S(A("k"), A("q")))))));
+DEF("verb:distr",
+    S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("apply"), K(S(A("distr"), S(S(A("p"), A("q")), A("k"))))), K(S(S(A("p"), A("k")), S(A("q"), A("k")))))));
+DEF("verb:cat",
+    S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("apply"), K(S(A("cat"), S(S(A("a"), A("b")), S(A("c")))))), K(S(A("a"), A("b"), A("c"))))));
+DEF("verb:reverse",
+    S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("apply"), K(S(A("reverse"), S(N(1), N(2), N(3))))), K(S(N(3), N(2), N(1))))));
+DEF("verb:or-ft",
+    S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("apply"), K(S(A("or"), S(A("F"), A("T"))))), K(A("T")))));
+DEF("verb:or-ff",
+    S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("apply"), K(S(A("or"), S(A("F"), A("F"))))), K(A("F")))));
+DEF("verb:or-tt",
+    S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("apply"), K(S(A("or"), S(A("T"), A("T"))))), K(A("T")))));
+DEF("verb:or-nonbool",
+    S(A("COMP"), A("apply"), K(S(A("or"), S(A("x"), A("y"))))));
+DEF("verb:rotl",
+    S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("apply"), K(S(A("rotl"), S(N(1), N(2), N(3))))), K(S(N(2), N(3), N(1))))));
+DEF("verb:rotr",
+    S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("apply"), K(S(A("rotr"), S(N(1), N(2), N(3))))), K(S(N(3), N(1), N(2))))));
+DEF("verb:oner",
+    S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("apply"), K(S(A("1r"), S(N(1), N(2), N(3))))), K(N(3)))));
+DEF("verb:tlr-phi",
+    S(A("COMP"), A("apply"), K(S(A("tlr"), PHI()))));
+DEF("verb:trans",
+    S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("apply"), K(S(A("trans"), S(S(N(1), N(2)), S(N(3), N(4)), S(N(5), N(6)))))), K(S(S(N(1), N(3), N(5)), S(N(2), N(4), N(6)))))));
+DEF("verb:trans-ragged",
+    S(A("COMP"), A("apply"), K(S(A("trans"), S(S(N(1), N(2)), S(N(3)))))));
+DEF("verb:div",
+    S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("apply"), K(S(A("/"), S(N(4), N(2))))), K(N(2)))));
+DEF("verb:div-zero",
+    S(A("COMP"), A("apply"), K(S(A("/"), S(N(4), N(0))))));
+DEF("verb:comp",
+    S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("apply"), K(S(S(A("COMP"), A("tl"), A("tl")), S(A("a"), A("b"), A("c"))))), K(S(A("c"))))));
+DEF("verb:cons",
+    S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("apply"), K(S(S(A("CONS"), N(2), N(1)), S(A("p"), A("q"))))), K(S(A("q"), A("p"))))));
+DEF("verb:const",
+    S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("apply"), K(S(S(A("CONST"), A("k")), A("ignored")))), K(A("k")))));
+DEF("verb:cond",
+    S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("apply"), K(S(S(A("COND"), A("null"), S(A("CONST"), A("empty")), S(A("CONST"), A("full"))), PHI()))), K(A("empty")))));
+DEF("verb:alpha",
+    S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("apply"), K(S(S(A("ALPHA"), A("tl")), S(S(A("a"), A("b")), S(A("c"), A("d")))))), K(S(S(A("b")), S(A("d")))))));
+DEF("verb:insert-empty",
+    S(A("COMP"), A("apply"), K(S(S(A("INSERT"), A("+")), PHI()))));
+DEF("verb:while-count",
+    S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("apply"), K(S(S(A("WHILE"), S(A("COMP"), A("gt"), S(A("CONS"), A("id"), S(A("CONST"), N(0)))), S(A("COMP"), A("-"), S(A("CONS"), A("id"), S(A("CONST"), N(1))))), N(5)))), K(N(0)))));
+DEF("verb:bu",
+    S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("apply"), K(S(S(A("BU"), A("+"), N(10)), N(7)))), K(N(17)))));
+DEF("verb:const-bottom",
+    S(A("COMP"), A("apply"), K(S(S(A("COMP"), S(A("CONST"), A("k")), N(1)), PHI()))));
+DEF("verb:groupby1-rest",
+    S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("apply"), K(S(A("theta:groupby1_rest"), S(S(A("r1"), A("pos"), A("A")), S(A("r2"), A("neg"), A("B")), S(A("short")), S(A("r1"), A("pos"), A("C")))))), K(S(S(A("r1"), S(S(A("pos"), A("A")), S(A("pos"), A("C")))), S(A("r2"), S(S(A("neg"), A("B")))))))));
+DEF("verb:groupby1",
+    S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("apply"), K(S(A("theta:groupby1"), S(S(A("r1"), A("A")), S(A("r2"), A("B")), S(A("short")), S(A("r1"), A("C")))))), K(S(S(A("r1"), S(A("A"), A("C"))), S(A("r2"), S(A("B"))))))));
+DEF("verb:aton",
+    S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("apply"), K(S(A("theta:aton"), A("120")))), K(N(120)))));
+DEF("verb:aton-zeros",
+    S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("apply"), K(S(A("theta:aton"), A("007")))), K(N(7)))));
+DEF("verb:aton-neg",
+    S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("apply"), K(S(A("theta:aton"), A("-42")))), K(N(-42)))));
+DEF("verb:aton-float",
+    S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("apply"), K(S(A("theta:aton"), A("1.5")))), K(A("1.5")))));
+DEF("verb:aton-mixed",
+    S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("apply"), K(S(A("theta:aton"), A("12a")))), K(A("12a")))));
+DEF("verb:aton-baresign",
+    S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("apply"), K(S(A("theta:aton"), A("-")))), K(A("-")))));
+DEF("verb:aton-plus",
+    S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("apply"), K(S(A("theta:aton"), A("+5")))), K(N(5)))));
+DEF("verb:aton-bareplus",
+    S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("apply"), K(S(A("theta:aton"), A("+")))), K(A("+")))));
+DEF("verb:aton-roundtrip",
+    S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("apply"), K(S(S(A("COMP"), A("theta:aton"), A("ntoa")), N(9042)))), K(N(9042)))));
+DEF("verb:firstseen",
+    S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("apply"), K(S(A("theta:firstseen"), S(A("a"), A("b"), A("a"), A("c"), A("b"))))), K(S(A("a"), A("b"), A("c"))))));
+DEF("verb:dedup-last",
+    S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("apply"), K(S(A("theta:dedup"), S(A("a"), A("b"), A("a"), A("c"), A("b"))))), K(S(A("a"), A("c"), A("b"))))));
+DEF("verb:union",
+    S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("apply"), K(S(A("theta:union"), S(S(A("a"), A("b")), S(A("b"), A("c")))))), K(S(A("a"), A("b"), A("c"))))));
+DEF("verb:union-order",
+    S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("apply"), K(S(A("theta:union"), S(S(A("a"), A("b")), S(A("a"), A("c")))))), K(S(A("a"), A("b"), A("c"))))));
+DEF("verb:union-dup-left",
+    S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("apply"), K(S(A("theta:union"), S(S(A("a"), A("a"), A("b")), S(A("b"), A("c")))))), K(S(A("a"), A("b"), A("c"))))));
+DEF("verb:union-empty-left",
+    S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("apply"), K(S(A("theta:union"), S(PHI(), S(A("a"), A("b")))))), K(S(A("a"), A("b"))))));
+DEF("verb:union-empty-right",
+    S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("apply"), K(S(A("theta:union"), S(S(A("a"), A("b")), PHI())))), K(S(A("a"), A("b"))))));
+DEF("verb:union-both-empty",
+    S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("apply"), K(S(A("theta:union"), S(PHI(), PHI())))), K(PHI()))));
+DEF("verb:theta-tie",
+    S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("apply"), K(S(A("theta:Tie"), S(S(A("a"), A("x"), A("a")), S(A("b"), A("y"), A("c")), S(A("d"), A("z"), A("d")))))), K(S(S(A("a"), A("x")), S(A("d"), A("z")))))));
+DEF("verb:theta-tie-none",
+    S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("apply"), K(S(A("theta:Tie"), S(S(A("a"), A("x"), A("b")), S(A("c"), A("y"), A("d")))))), K(PHI()))));
+DEF("verb:theta-tie-empty",
+    S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("apply"), K(S(A("theta:Tie"), PHI()))), K(PHI()))));
+DEF("verb:setminus",
+    S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("apply"), K(S(A("theta:setminus"), S(S(S(A("a"), N(1)), S(A("b"), N(2)), S(A("c"), N(3))), S(S(A("b"), N(2))))))), K(S(S(A("a"), N(1)), S(A("c"), N(3)))))));
+DEF("verb:setminus-all",
+    S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("apply"), K(S(A("theta:setminus"), S(S(S(A("a"), N(1)), S(A("b"), N(2)), S(A("a"), N(1))), S(S(A("a"), N(1))))))), K(S(S(A("b"), N(2)))))));
+DEF("verb:setminus-order",
+    S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("apply"), K(S(A("theta:setminus"), S(S(A("c"), A("a"), A("b")), S(A("a")))))), K(S(A("c"), A("b"))))));
+DEF("verb:setminus-miss",
+    S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("apply"), K(S(A("theta:setminus"), S(S(A("a"), A("b")), S(A("z")))))), K(S(A("a"), A("b"))))));
+DEF("verb:setminus-empty",
+    S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("apply"), K(S(A("theta:setminus"), S(PHI(), S(A("a")))))), K(PHI()))));
+DEF("verb:restrict-sym",
+    S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("apply"), K(S(A("theta:Restrict"), S(S(N(1)), S(N(1)))))), K(S(A("COMP"), S(A("ALPHA"), N(1)), S(A("COMP"), S(A("INSERT"), S(A("COND"), S(A("COMP"), S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), S(A("CONS"), N(1)), N(1)), N(2))), N(1)), A("apndl"), N(2))), A("theta:append_phi")), A("distr"), S(A("CONS"), N(1), S(A("COMP"), S(A("COMP"), A("theta:dedup"), S(A("ALPHA"), S(A("CONS"), N(1)))), N(2))))))));
+DEF("verb:restrict-asym",
+    S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("apply"), K(S(A("theta:Restrict"), S(S(N(1)), S(N(2)))))), K(S(A("COMP"), S(A("ALPHA"), N(1)), S(A("COMP"), S(A("INSERT"), S(A("COND"), S(A("COMP"), S(A("COMP"), A("theta:member"), S(A("CONS"), S(A("COMP"), S(A("CONS"), N(1)), N(1)), N(2))), N(1)), A("apndl"), N(2))), A("theta:append_phi")), A("distr"), S(A("CONS"), N(1), S(A("COMP"), S(A("COMP"), A("theta:dedup"), S(A("ALPHA"), S(A("CONS"), N(2)))), N(2))))))));
+DEF("verb:strdown",
+    S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("apply"), K(S(A("strdown"), A("AbC")))), K(A("abc")))));
+DEF("verb:sel-str",
+    S(A("COMP"), A("apply"), K(S(A("2"), S(A("x"), A("y"), A("z"))))));
+DEF("verb:lex-words",
+    S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("apply"), K(S(A("lex"), A("Each Task1 occurs.")))), K(S(S(A("Each"), A("Each"), A("Each"), A(""), A("each"), A(""), A("T"), A("Each"), A("F"), N(0)), S(A("Task1"), A("Task1"), A("Task"), A("1"), A("task1"), A(""), A("T"), A("Task1"), A("F"), N(0)), S(A("occurs."), A("occurs"), A("occurs"), A(""), A("occurs."), A(""), A("F"), A("occurs."), A("F"), N(0)))))));
+DEF("verb:lex-quoted",
+    S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("apply"), K(S(A("lex"), A("Status 'In Cart' is to Status 'Placed'.")))), K(S(S(A("Status"), A("Status"), A("Status"), A(""), A("status"), A(""), A("T"), A("Status"), A("F"), N(0)), S(A("'In"), A("'In"), A("'In"), A(""), A("'in"), A("In"), A("F"), A("'In"), A("T"), N(1)), S(A("Cart'"), A("Cart'"), A("Cart'"), A(""), A("cart'"), A("Cart"), A("T"), A("Cart'"), A("T"), N(1)), S(A("is"), A("is"), A("is"), A(""), A("is"), A(""), A("F"), A("is"), A("F"), N(0)), S(A("to"), A("to"), A("to"), A(""), A("to"), A(""), A("F"), A("to"), A("F"), N(0)), S(A("Status"), A("Status"), A("Status"), A(""), A("status"), A(""), A("T"), A("Status"), A("F"), N(0)), S(A("'Placed'."), A("'Placed'"), A("'Placed'"), A(""), A("'placed'."), A("Placed"), A("F"), A("'Placed'."), A("T"), N(2)))))));
+DEF("verb:lex-hyphen",
+    S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("apply"), K(S(A("lex"), A("Gauge has upper- Level and Type -adj and FORE-- WORD and from-Status")))), K(S(S(A("Gauge"), A("Gauge"), A("Gauge"), A(""), A("gauge"), A(""), A("T"), A("Gauge"), A("F"), N(0)), S(A("has"), A("has"), A("has"), A(""), A("has"), A(""), A("F"), A("has"), A("F"), N(0)), S(A("upper-"), A("upper-"), A("upper-"), A(""), A("upper-"), A(""), A("F"), A("upper"), A("F"), N(0)), S(A("Level"), A("Level"), A("Level"), A(""), A("level"), A(""), A("T"), A("Level"), A("F"), N(0)), S(A("and"), A("and"), A("and"), A(""), A("and"), A(""), A("F"), A("and"), A("F"), N(0)), S(A("Type"), A("Type"), A("Type"), A(""), A("type"), A(""), A("T"), A("Type"), A("F"), N(0)), S(A("-adj"), A("-adj"), A("-adj"), A(""), A("-adj"), A(""), A("F"), A("adj"), A("F"), N(0)), S(A("and"), A("and"), A("and"), A(""), A("and"), A(""), A("F"), A("and"), A("F"), N(0)), S(A("FORE--"), A("FORE--"), A("FORE--"), A(""), A("fore--"), A(""), A("T"), A("FORE-"), A("F"), N(0)), S(A("WORD"), A("WORD"), A("WORD"), A(""), A("word"), A(""), A("T"), A("WORD"), A("F"), N(0)), S(A("and"), A("and"), A("and"), A(""), A("and"), A(""), A("F"), A("and"), A("F"), N(0)), S(A("from-Status"), A("from-Status"), A("from-Status"), A(""), A("from-status"), A(""), A("F"), A("from-Status"), A("F"), N(0)))))));
+DEF("verb:implode-tpl",
+    S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("apply"), K(S(A("implode"), S(A(" "), S(A("{0}"), A("was"), A("{1}")))))), K(A("{0} was {1}")))));
+DEF("verb:implode-us",
+    S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("apply"), K(S(A("implode"), S(A("_"), S(A("a"), A("b")))))), K(A("a_b")))));
+DEF("verb:implode-nested",
+    S(A("COMP"), A("apply"), K(S(A("implode"), S(A("_"), S(A("a"), S(A("b"), A("c"))))))));
+DEF("verb:slug-reading",
+    S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("apply"), K(S(A("slug"), A("Order was placed by Customer")))), K(A("Order_was_placed_by_Customer")))));
+DEF("verb:slug-hyphen",
+    S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("apply"), K(S(A("slug"), A("place-receipt")))), K(A("place_receipt")))));
+DEF("verb:escape-html-entities",
+    S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("apply"), K(S(A("escape_html"), A("a<b>&\"c")))), K(A("a&lt;b&gt;&amp;&quot;c")))));
+DEF("verb:escape-html-int-refuses",
+    S(A("COMP"), A("apply"), K(S(A("escape_html"), N(7)))));
+DEF("verb:and-tt",
+    S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("apply"), K(S(A("and"), S(A("T"), A("T"))))), K(A("T")))));
+DEF("verb:and-tf",
+    S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("apply"), K(S(A("and"), S(A("T"), A("F"))))), K(A("F")))));
+DEF("verb:not-t",
+    S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("apply"), K(S(A("not"), A("T")))), K(A("F")))));
+DEF("verb:not-f",
+    S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("apply"), K(S(A("not"), A("F")))), K(A("T")))));
+DEF("verb:le-num",
+    S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("apply"), K(S(A("le"), S(N(1), N(2))))), K(A("T")))));
+DEF("verb:le-str",
+    S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("apply"), K(S(A("le"), S(A("a"), A("b"))))), K(A("T")))));
+DEF("verb:length",
+    S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("apply"), K(S(A("length"), S(A("a"), A("b"), A("c"))))), K(N(3)))));
+DEF("verb:length-phi",
+    S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("apply"), K(S(A("length"), PHI()))), K(N(0)))));
+DEF("verb:chars",
+    S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("apply"), K(S(A("chars"), A("abc")))), K(S(A("a"), A("b"), A("c"))))));
+DEF("verb:charup",
+    S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("apply"), K(S(A("charup"), A("a")))), K(A("A")))));
+DEF("verb:charup-noop",
+    S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("apply"), K(S(A("charup"), A("A")))), K(A("A")))));
+DEF("verb:chardown",
+    S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("apply"), K(S(A("chardown"), A("Z")))), K(A("z")))));
+DEF("verb:charisup",
+    S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("apply"), K(S(A("charisup"), A("A")))), K(A("T")))));
+DEF("verb:charisup-f",
+    S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("apply"), K(S(A("charisup"), A("a")))), K(A("F")))));
+DEF("verb:charislow",
+    S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("apply"), K(S(A("charislow"), A("a")))), K(A("T")))));
+DEF("verb:charisdigit",
+    S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("apply"), K(S(A("charisdigit"), A("7")))), K(A("T")))));
+DEF("verb:charisdigit-f",
+    S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("apply"), K(S(A("charisdigit"), A("x")))), K(A("F")))));
+DEF("verb:ntoa",
+    S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("apply"), K(S(A("ntoa"), N(42)))), K(A("42")))));
+DEF("verb:quote-str",
+    S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("apply"), K(S(A("quote_str"), A("ab")))), K(A("\"ab\"")))));
+DEF("verb:strip-prefix",
+    S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("apply"), K(S(A("strip_prefix"), S(A("ab"), A("abc"))))), K(A("c")))));
+DEF("verb:strip-prefix-miss",
+    S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("apply"), K(S(A("strip_prefix"), S(A("zz"), A("abc"))))), K(A("abc")))));
+DEF("verb:strip-prefix-equal",
+    S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("apply"), K(S(A("strip_prefix"), S(A("abc"), A("abc"))))), K(A("")))));
+DEF("verb:charup-multi",
+    S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("apply"), K(S(A("charup"), A("zebra")))), K(A("Z")))));
+DEF("verb:charisup-multi",
+    S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("apply"), K(S(A("charisup"), A("Zebra")))), K(A("T")))));
+DEF("verb:charup-empty",
+    S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("apply"), K(S(A("charup"), A("")))), K(A("")))));
