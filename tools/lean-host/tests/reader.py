@@ -1,0 +1,452 @@
+"""Check what the census declares for one reading at a time.
+
+Run python -B tools/lean-host/tests/reader.py after lake build readings-census. Each case names a sentence by what it
+declares, never by a number the compiler gives out. The metamodel is read with every sample, since it declares the
+relations a sample's declarations are facts of.
+"""
+
+import json
+import os
+import subprocess
+import unittest
+from collections import defaultdict
+from pathlib import Path
+from uuid import uuid4
+
+HOST = Path(__file__).resolve().parents[1]
+BUILD = HOST / ".lake" / "build"
+CENSUS = BUILD / "bin" / ("readings-census.exe" if os.name == "nt" else "readings-census")
+METAMODEL = HOST.parents[1] / "metamodel"
+ENV = {k: v for k, v in os.environ.items() if not k.startswith("CENSUS_")}
+
+SAMPLE = """Person(.id) is an entity type.
+Email is a value type.
+Person has first- given Email.
+Person is open-world.
+Person is of schema:Thing.
+Person is machine-decidable. *
+* Person is machine-decidable if that Person is open-world.
+
+Parcel(.id) is an entity type.
+Dispatch(.id) is an entity type.
+Dispatch concerns Parcel / Parcel receives Dispatch.
+Person packs Parcel.
+Each Person packs at most one Parcel.
+Each Dispatch concerns exactly one Parcel.
+Each Dispatch concerns exactly one Parcel.
+Each Parcel receives at most one Dispatch.
+
+Document(.id) is an entity type.
+Document is filed.
+* Each Draft is a Document that is filed.
+Report is a subtype of Document.
+Report has Author / Author writes Report.
+Author(.id) is an entity type.
+
+Ticket(.id) is an entity type.
+Ticket is filed.
+Ticket is open. *
+Ticket is accepted. +
+Ticket is archived.
+* Ticket is open iff that Ticket is filed.
++ Ticket is accepted if that Ticket is filed.
++ Ticket is accepted if that Ticket is archived.
+Ticket is active. *
+Ticket is active.
+Ticket is queued. +
+Ticket is queued. *
+Ticket is queued. +
+Ticket is selected.
+* Ticket is selected iff that Ticket is active.
++ Ticket is queued if that Ticket is active.
+Ticket is counted.
+Ticket is checked.
+If some Ticket is counted then that Ticket is checked.
+Ticket is undelivered. *
+* Ticket is undelivered if it is not true that that Ticket is filed.
+
+Message(.id) is an entity type.
+Message responds to Message.
+Message relates Message to Message.
+Message is answered. *
+* Message1 is answered if some Message2 responds to that Message1.
+Message is circular. *
+* Message is circular iff that Message responds to that Message.
+Message introduces Message. *
+* Message1 introduces Message2 if Message1 relates that Message1 to some Message2.
+Message reaches Message. *
+* Message1 reaches Message2 if Message1 responds to Message2.
+* Message1 reaches Message3 if Message1 reaches Message2 and Message2 reaches Message3.
+Message precedes Message.
+If Message1 precedes Message2 and Message2 precedes Message3 then Message1 precedes Message3.
+
+Student is a value type.
+Subject is a value type.
+Final Enrollment(.Student, .Subject) is an entity type.
+Final Enrollment has alternate- Subject.
+Seating(.Student, .Subject) is an entity type.
+Seating has first- listed Subject.
+Subject identifies Seating.
+
+Mark(.id) is an entity type.
+Place is a value type.
+Sentence(.id) is an entity type.
+Mark has Place in Sentence / Sentence has Mark at Place.
+Each Sentence, Place combination occurs at most once in the population of Mark has Place in Sentence.
+Each Mark, Sentence combination occurs at most once in the population of Mark has Place in Sentence.
+Each Mark has some Place in some Sentence.
+Mark is part of Sentence.
+In each population of Mark is part of Sentence, each Mark, Sentence combination occurs at most once.
+Membership objectifies "Mark is part of Sentence".
+
+Blueprint(.id) is an entity type.
+Blueprint replaces Blueprint.
+Each Blueprint replaces at most one Blueprint.
+For each Blueprint, at most one Blueprint replaces that Blueprint.
+Blueprint amends Blueprint.
+Each Blueprint amends at most one Blueprint.
+For each Blueprint, exactly one Blueprint amends that Blueprint.
+Blueprint extends Blueprint.
+Each Blueprint extends at most one Blueprint.
+For each Blueprint, some Blueprint extends that Blueprint.
+
+Line(.id) is an entity type.
+Order(.id) is an entity type.
+Number is a value type.
+Warehouse(.id) is an entity type.
+Order includes Line / Line belongs to Order.
+Line has Number.
+Line ships from Warehouse.
+For each Order, Number and Warehouse, at most one Line belongs to that Order and has that Number and ships from that Warehouse.
+
+Company(.id) is an entity type.
+City(.id) is an entity type.
+Person lives in City.
+Person works for Company.
+Company is located in City.
+Person works for some Company and that Company is located in that City iff that Person lives in some City.
+
+Amount is a value type.
+Total is a value type.
+Company employs Person.
+Person earns Amount.
+Company has Total. *
+* Company1 has Total iff Total is the sum of Amount1 where Company1 employs Person1 and Person1 earns Amount1.
+
+Paint(.id) is an entity type.
+Pigment is a value type.
+Hue is a subtype of Pigment.
+Scarlet is a subtype of Hue.
+The possible values of Pigment are 'red', 'λ, blue', 'O''Brien', 'red', '#', ''.
+The possible values of Pigment are '#', 'red', 'λ, blue', 'O''Brien', ''.
+Grade is a value type.
+The possible values of Grade are 1, 2.
+Pigment is visible.
+Paint has Hue.
+Paint mixes Pigment with Scarlet.
+Paint changes Scarlet to Hue at Pigment.
+Paint has color- Pigment. *
+* Paint has color- Pigment if that Paint has that Hue and that Hue is that Pigment.
+
+Lamp(.id) is an entity type.
+Move(.id) is an entity type.
+Lamp is special.
+Lamp is ordinary.
+Move is from Lamp.
+Move is to Lamp.
+For each Lamp, some Move is from that Lamp or some Move is to that Lamp.
+For each Lamp, at most one of the following holds: that Lamp is ordinary; that Lamp is special.
+Lamp is broken.
+It is impossible that some Lamp is broken.
+"""
+
+
+def census(*args):
+    return subprocess.run([CENSUS, *args], cwd=BUILD, env=dict(ENV, CENSUS_METAMODEL=str(METAMODEL)),
+                          capture_output=True, encoding="utf-8")
+
+
+class Declared(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        base = BUILD / f"reader-{uuid4().hex}"
+        source, population = base.with_suffix(".md"), base.with_suffix(".json")
+        try:
+            source.write_text(SAMPLE, encoding="utf-8")
+            subprocess.run([CENSUS, "--meanings", METAMODEL, source], cwd=BUILD, check=True, capture_output=True,
+                           env=dict(ENV, CENSUS_POPULATION=str(population)))
+            cls.rows = defaultdict(list)
+            for name, row in json.loads(population.read_text(encoding="utf-8")):
+                cls.rows[name].append(tuple(row))
+        finally:
+            source.unlink(missing_ok=True)
+            population.unlink(missing_ok=True)
+
+    def ordered(self, relation, *prefixes):
+        """The first members of an ordering relation, those that start with a prefix, by their ordinals."""
+        rows = [(int(n), x) for x, n in self.rows[relation] if x.startswith(prefixes)]
+        return [x for _, x in sorted(rows)]
+
+    def spans(self, constraint):
+        return {role.rsplit(".", 1)[1] for c, role in self.rows["ConstraintSpan"] if c == constraint}
+
+    def keys(self, fact):
+        """The roles each uniqueness constraint of a fact type spans, and its mandatory roles."""
+        kinds = {c: k for c, k in self.rows["ConstraintIsOfConstraintType"] if c.startswith(fact + ".")}
+        return (sorted("".join(sorted(self.spans(c))) for c, k in kinds.items() if k == "UC"),
+                sorted("".join(self.spans(c)) for c, k in kinds.items() if k == "MC"))
+
+    def bound(self, step):
+        """The variables of a path or a step, by position."""
+        rows = [(int(p), int(v)) for s, v, p in self.rows["PathStepBindsVariableNumberAtPosition"] if s == step]
+        return [v for _, v in sorted(rows)]
+
+    def paths(self, name):
+        """The role paths of a name in the order they are declared: the kind, what it binds, and each step."""
+        reads = dict(self.rows["PathStepReadsFactType"])
+        tests = dict(self.rows["PathStepTestsValuesOfObjectType"])
+        denied = {s for s, in self.rows["PathStepIsNegated"]}
+        kinds, order = dict(self.rows["RolePathHasPathKind"]), dict(self.rows["RolePathHasDeclarationOrder"])
+        out = []
+        for path in sorted((p for p, n in self.rows["RolePathHasName"] if n == name), key=lambda p: int(order[p])):
+            steps = sorted((int(at), s) for p, s, at in self.rows["RolePathVisitsPathStepAtPosition"] if p == path)
+            out.append((kinds[path], self.bound(path),
+                        [(reads.get(s, tests.get(s)), self.bound(s), s in denied) for _, s in steps]))
+        return out
+
+    def comparisons(self, head):
+        """The set comparisons that conclude a fact type: the kind and, for each role spanned, its sequence and place."""
+        rule = dict(self.rows["DerivationRuleIsProvidedByConstraint"])
+        concludes = [rule[r] for r, f in self.rows["DerivationRuleProducesFactType"] if f == head and r in rule]
+        kinds = dict(self.rows["ConstraintIsOfConstraintType"])
+        sequence = dict(self.rows["ConstraintSpanHasSequenceNumber"])
+        place = dict(self.rows["ConstraintSpanHasPosition"])
+        return [(kinds[c], [(r, sequence[f"{c}.{r}"], place[f"{c}.{r}"])
+                            for d, r in self.rows["ConstraintSpan"] if d == c]) for c in concludes]
+
+    def test_words(self):
+        """A bound adjective stays apart from punctuation inside a word."""
+        said = dict(self.rows["ReadingHasText"])
+        for fact, text in [("PersonHasFirstGivenEmail", "Person has first - given Email"),
+                           ("PersonIsOpenWorld", "Person is open-world"),
+                           ("PersonIsOfSchema:Thing", "Person is of schema:Thing"),
+                           ("PersonIsMachineDecidable", "Person is machine-decidable")]:
+            self.assertEqual(said[fact + ".primary"], text)
+
+    def test_repeated_occurrences(self):
+        """A constraint stated twice is one constraint that occurs twice, whichever reading states it."""
+        pack, subject, other, required = ("PersonPacksParcel.uc.1", "DispatchConcernsParcel.uc.1",
+                                          "DispatchConcernsParcel.uc.2", "DispatchConcernsParcel.1.mc")
+        about = ("PersonPacksParcel.", "DispatchConcernsParcel.")
+        self.assertEqual(self.ordered("ConstraintHasDeclarationOrder", *about), [pack, subject, other, required])
+        self.assertEqual(self.ordered("ConstraintOccursAtDeclarationOrder", *about),
+                         [pack, subject, subject, other, required, required])
+
+    def test_primaries_and_subtypes(self):
+        """The authored fact types come first, then the subtype facts, a rule's subtype in the place it is defined."""
+        self.assertEqual(self.ordered("FactTypeHasDeclarationOrder", "Document", "Draft", "Report"),
+                         ["DocumentIsFiled", "ReportHasAuthor", "DraftIsASubtypeOfDocument", "ReportIsASubtypeOfDocument"])
+        self.assertEqual(self.ordered("FactTypeIsAssertedAtDeclarationOrder", "Document", "Draft", "Report"),
+                         ["DocumentIsFiled", "ReportHasAuthor"])
+        self.assertTrue({("Draft", "entity"), ("Report", "entity")} <= set(self.rows["ObjectTypeIsOfObjectKind"]))
+
+    def test_assertions(self):
+        """Each declaration and rule of a fact type that can be entered is an occurrence of it, under each mark."""
+        self.assertEqual(self.ordered("FactTypeIsAssertedAtDeclarationOrder", "TicketIsFiled", "TicketIsOpen",
+                                      "TicketIsAccepted", "TicketIsArchived"),
+                         ["TicketIsFiled", "TicketIsAccepted", "TicketIsArchived", "TicketIsAccepted", "TicketIsAccepted"])
+        self.assertEqual(self.ordered("FactTypeIsAssertedAtDeclarationOrder", "TicketIsActive", "TicketIsQueued",
+                                      "TicketIsSelected"),
+                         ["TicketIsActive", "TicketIsQueued", "TicketIsQueued", "TicketIsQueued"])
+        marks = {f: m for f, m in self.rows["FactTypeHasDerivationMode"] if f.startswith("Ticket")}
+        self.assertEqual((marks["TicketIsOpen"], marks["TicketIsAccepted"]), ("fully-derived", "semi-derived"))
+
+    def test_repeated_players(self):
+        """A second mention of a type is the first's object only where the sentence says so."""
+        [(kind, spans)] = self.comparisons("MessageIsCircular")
+        self.assertEqual((kind, spans), ("EQ", [("MessageRespondsToMessage.1", "1", "1"),
+                                                ("MessageRespondsToMessage.2", "1", "1"), ("MessageIsCircular.1", "2", "1")]))
+        [(kind, spans)] = self.comparisons("MessageIsAnswered")
+        self.assertEqual((kind, spans), ("SS", [("MessageRespondsToMessage.1", "1", "2"),
+                                                ("MessageRespondsToMessage.2", "1", "1"), ("MessageIsAnswered.1", "2", "1")]))
+        [(kind, spans)] = self.comparisons("MessageIntroducesMessage")
+        self.assertEqual([place for role, _, place in spans if role.startswith("MessageRelates")], ["1", "1", "2"])
+
+    def test_recursion(self):
+        """A marked recursive join derives, and an unmarked one constrains."""
+        self.assertEqual(self.paths("MessageReachesMessage"),
+                         [("implication", [1, 2], [("MessageReachesMessage", [1, 3], False),
+                                                   ("MessageReachesMessage", [3, 2], False)])])
+        self.assertIn("MessageReachesMessage", {f for _, f in self.rows["DerivationRuleProducesFactType"]})
+        self.assertNotIn("implication", {kind for kind, _, _ in self.paths("MessagePrecedesMessage")})
+        self.assertNotIn("MessagePrecedesMessage", {f for _, f in self.rows["DerivationRuleProducesFactType"]})
+
+    def test_check_and_fill(self):
+        """An implication without a mark is checked, and one with a mark supplies its facts."""
+        checked = [c for c, r in self.rows["ConstraintSpan"] if r == "TicketIsChecked.1"
+                   and ("SS" == dict(self.rows["ConstraintIsOfConstraintType"])[c])]
+        self.assertEqual(len(checked), 1)
+        self.assertNotIn(checked[0], {c for _, c in self.rows["DerivationRuleIsProvidedByConstraint"]})
+        self.assertEqual(self.comparisons("TicketIsOpen"),
+                         [("EQ", [("TicketIsFiled.1", "1", "1"), ("TicketIsOpen.1", "2", "1")])])
+
+    def test_denial(self):
+        """A rule with only a denied leg ranges over the instances of its type."""
+        [(_, _, steps)] = self.paths("TicketIsUndelivered")
+        self.assertIn(("TicketIsFiled", [1], True), steps)
+        self.assertTrue([s for s in steps if s[0] == "ObjectTypeInstanceIsInstanceOfObjectType" and not s[2]], steps)
+
+    def test_compound_reference(self):
+        """Each part of a compound reference scheme is its plain reading, on whichever side the entity stands."""
+        for fact, keys in [("FinalEnrollmentHasStudent", (["1"], ["1"])), ("FinalEnrollmentHasSubject", (["1"], ["1"])),
+                           ("FinalEnrollmentHasAlternateSubject", ([], [])), ("SeatingHasStudent", (["1"], ["1"])),
+                           ("SubjectIdentifiesSeating", (["2"], ["2"])), ("SeatingHasFirstListedSubject", ([], []))]:
+            self.assertEqual(self.keys(fact), keys, fact)
+        declared = self.ordered("FactTypeIsAssertedAtDeclarationOrder", "FinalEnrollment", "Ticket")
+        self.assertEqual(declared[-2:], ["FinalEnrollmentHasStudent", "FinalEnrollmentHasSubject"])
+        self.assertIn(("external uniqueness", [1, 2, 3], [("FinalEnrollmentHasStudent", [1, 2], False),
+                                                          ("FinalEnrollmentHasSubject", [1, 3], False)]),
+                      self.paths("Final Enrollment has Student and has Subject"))
+
+    def test_mandatory_order(self):
+        """The mandatory role of a ternary keeps its place before those of the compound references."""
+        self.assertEqual(self.ordered("ConstraintOccursAtDeclarationOrder", "MarkHasPlaceInSentence.1.mc",
+                                      "FinalEnrollmentHasStudent.1.mc", "FinalEnrollmentHasSubject.1.mc"),
+                         ["MarkHasPlaceInSentence.1.mc", "FinalEnrollmentHasStudent.1.mc", "FinalEnrollmentHasSubject.1.mc"])
+
+    def test_keys(self):
+        """A key spans the roles its sentence names, in either form, in an objectified fact type and on a ring."""
+        self.assertEqual(self.keys("MarkHasPlaceInSentence"), (["13", "23"], ["1"]))
+        self.assertEqual(self.keys("Membership"), (["12"], []))  # an objectified fact type is named by its entity
+        for verb, mandatory in [("Replaces", []), ("Amends", ["2"]), ("Extends", ["2"])]:
+            keys = ["1"] if verb == "Extends" else ["1", "2"]
+            self.assertEqual(self.keys(f"Blueprint{verb}Blueprint"), (keys, mandatory), verb)
+
+    def test_external_key(self):
+        """An external key keeps every part, and an inverse reading binds the primary roles."""
+        self.assertEqual(self.paths("Line belongs to Order and has Number and ships from Warehouse"),
+                         [("external uniqueness", [1, 2, 3, 4], [("OrderIncludesLine", [2, 1], False),
+                                                                 ("LineHasNumber", [1, 3], False),
+                                                                 ("LineShipsFromWarehouse", [1, 4], False)])])
+
+    def test_join_equality(self):
+        """A join equality checks both directions, each over the roles its antecedent projects."""
+        lives, works, located = (("PersonLivesInCity", [1, 3], False), ("PersonWorksForCompany", [1, 2], False),
+                                 ("CompanyIsLocatedInCity", [2, 3], False))
+        self.assertEqual(self.paths("PersonWorksForCompany"),
+                         [("subset", [1, 3], [lives]), ("superset", [1, 3], [lives, works, located]),
+                          ("subset", [1, 2, 3], [works, located]), ("superset", [1, 2, 3], [works, located, lives])])
+
+    def test_sum(self):
+        """A sum keeps the row an amount is read from, so equal amounts on two rows count twice."""
+        [path] = [p for p, n in self.rows["RolePathHasName"] if n == "CompanyHasTotal"]
+        self.assertIn((path, "sum"), self.rows["RolePathAppliesAggregateOperator"])
+        self.assertIn((path, "1"), self.rows["RolePathGroupsByArgumentLength"])
+        self.assertIn((path, "2"), self.rows["RolePathFoldsIntoPosition"])
+        self.assertEqual(self.bound(path), [1, 4, 3])
+
+    def test_value_ranges(self):
+        """Each literal is one inclusive range, in the order first said and with its quotes read once."""
+        order = {r: int(n) for r, n in self.rows["ValueRangeHasDeclarationOrder"]}
+        lower, upper = dict(self.rows["ValueRangeHasLowerBound"]), dict(self.rows["ValueRangeHasUpperBound"])
+        value, closed = dict(self.rows["BoundHasLexicalValue"]), dict(self.rows["BoundHasClusivity"])
+        for name, literals in [("Pigment", ["red", "λ, blue", "O'Brien", "#", ""]), ("Grade", ["1", "2"])]:
+            ranges = sorted((r for t, r in self.rows["ObjectTypeHasValueRange"] if t == name), key=order.get)
+            self.assertEqual([value[lower[r]] for r in ranges], literals)
+            self.assertEqual([value[upper[r]] for r in ranges], literals)
+            self.assertEqual({closed[b] for r in ranges for b in (lower[r], upper[r])}, {"inclusive"})
+
+    def test_value_checks(self):
+        """Every entered role of the type or of a subtype is tested, and no role of a derived fact type is."""
+        found = []
+        for fact in ("PigmentIsVisible", "PaintHasHue", "PaintMixesPigmentWithScarlet",
+                     "PaintChangesScarletToHueAtPigment", "PaintHasColorPigment"):
+            for kind, _, steps in self.paths(fact):
+                if steps[-1][0] == "Pigment":
+                    self.assertEqual((kind, steps[0][0], steps[-1][2]), ("prohibition", fact, True))
+                    found.append((fact, steps[-1][1]))
+        self.assertEqual(found, [("PigmentIsVisible", [1]), ("PaintHasHue", [2]), ("PaintMixesPigmentWithScarlet", [2]),
+                                 ("PaintMixesPigmentWithScarlet", [3]), ("PaintChangesScarletToHueAtPigment", [2]),
+                                 ("PaintChangesScarletToHueAtPigment", [3]), ("PaintChangesScarletToHueAtPigment", [4])])
+
+    def test_choices(self):
+        """An exclusion, a disjunctive mandatory and a prohibition keep their own scopes."""
+        self.assertIn(("prohibition", [1], [("LampIsOrdinary", [1], False), ("LampIsSpecial", [1], False)]),
+                      self.paths("LampIsOrdinary"))
+        neither = [("MoveIsFromLamp", [3, 1], True), ("MoveIsToLamp", [3, 1], True)]
+        for fact in ("MoveIsFromLamp", "MoveIsToLamp"):
+            self.assertIn(("prohibition", [1], [(fact, [2, 1], False), *neither]), self.paths(fact))
+        self.assertIn(("prohibition", [1], [("LampIsBroken", [1], False)]), self.paths("LampIsBroken"))
+
+
+class Refused(unittest.TestCase):
+    def read(self, *sentences):
+        """What the census says of a reading. A sentence it can't read is named and no declaration comes of it."""
+        source = BUILD / f"reader-{uuid4().hex}.md"
+        try:
+            source.write_text("\n".join(sentences), encoding="utf-8")
+            done = census("--meanings", METAMODEL, source)
+            return done.returncode, done.stdout + done.stderr
+        finally:
+            source.unlink(missing_ok=True)
+
+    def refused(self, *sentences):
+        """The last sentence is the one that can't be read."""
+        code, said = self.read(*sentences)
+        self.assertNotEqual(code, 0, said[-600:])
+        self.assertIn("REFUSED\t" + sentences[-1].rstrip("."), said)
+
+    def test_undeclared_player(self):
+        self.refused("Move(.id) is an entity type.", "Move is from Move.",
+                     "For each Lamp, some Move is from that Lamp or some Move is to that Lamp.")
+        self.refused("The possible values of Paint Shade are 'red'.")
+
+    def test_undeclared_consequent(self):
+        self.refused("Lamp(.id) is an entity type.", "Lamp is lit.", "If Lamp1 is lit then Lamp1 evicts Lamp1.")
+
+    def test_mismatched_choice(self):
+        self.refused("Lamp(.id) is an entity type.", "Move(.id) is an entity type.", "Move is from Lamp.",
+                     "Move is to Lamp.", "For each Lamp, some Move is from that Lamp or some Move is to that Move.")
+
+    def test_malformed_values(self):
+        for bad in ("'red'..'violet'", "'red',", "'red' 'violet'"):
+            with self.subTest(values=bad):
+                self.refused("Paint Shade is a value type.", f"The possible values of Paint Shade are {bad}.")
+
+    def test_contradictory_values(self):
+        code, said = self.read("Paint Shade is a value type.", "The possible values of Paint Shade are 'red', 'violet'.",
+                               "The possible values of Paint Shade are 'red', 'green'.")
+        self.assertNotEqual(code, 0)
+        self.assertIn("conflicting value declarations", said)
+
+    @unittest.expectedFailure
+    def test_ambiguous_reference(self):
+        """Two plain readings of one part leave a compound reference scheme without a mapping. The census says so only
+        under CENSUS_DUMP=compound, and compiles the package."""
+        code, _ = self.read("Student(.id) is an entity type.", "Subject(.id) is an entity type.",
+                            "Final Enrollment(.Student, .Subject) is an entity type.", "Final Enrollment has Student.",
+                            "Final Enrollment belongs to Subject.", "Subject identifies Final Enrollment.")
+        self.assertNotEqual(code, 0)
+
+    @unittest.expectedFailure
+    def test_denial_cycle(self):
+        """Rules that deny each other have no least fixed point. The census leaves out every rule that denies a derived
+        fact type instead, those of the metamodel too, and compiles the package."""
+        source = BUILD / f"reader-{uuid4().hex}"
+        (source / "readings").mkdir(parents=True)
+        reading = source / "readings" / "cycle.md"
+        try:
+            reading.write_text("\n".join(["Lamp(.id) is an entity type.", "Lamp is fitted.", "Lamp is lit. *",
+                                          "Lamp is dark. *", "* Lamp is lit if that Lamp is fitted and that Lamp is not dark.",
+                                          "* Lamp is dark if that Lamp is fitted and that Lamp is not lit."]),
+                               encoding="utf-8")
+            done = census(source)
+            self.assertNotEqual(done.returncode, 0, (done.stdout + done.stderr)[-600:])
+        finally:
+            reading.unlink(missing_ok=True)
+            (source / "readings").rmdir()
+            source.rmdir()
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

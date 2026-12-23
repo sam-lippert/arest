@@ -53,7 +53,9 @@ expects rdU. Run with the output path as AREST_CORE_TESTS:
 
   AREST_CORE_TESTS=<file> lake env lean LambdaHost/Core/EmitTests.lean
 
-then run test:core_all (and each test:core_<kind>) on a host with that file beside arest.tests.
+A host serves the file as it serves an app: under the name app.lam, beside a store.db that may be empty. The verb
+core_kinds answers the kinds, and core_<kind> and core_all answer "T" where every case holds. tests/evaluator.py asks
+each host for each of them.
 -/
 open Core
 
@@ -688,6 +690,10 @@ def render : IO Unit := do
   kindTests := kindTests ++ ["test:core_reads"]
   out := out ++ "DEF(\"test:core_all\",\n    S(A(\"COMP\"), A(\"fp:and_all\"), S(A(\"CONS\"), " ++
     ", ".intercalate (kindTests.map fun n => s!"A(\"{n}\")") ++ ")));\n"
+  for k in kindTests ++ ["test:core_all"] do
+    out := out ++ s!"DEF(\"{k.replace "test:" "verb:"}\",\n    S(A(\"COMP\"), A(\"{k}\"), A(\"id\")));\n"
+  out := out ++ "DEF(\"verb:core_kinds\",\n    S(A(\"CONST\"), S(" ++
+    ", ".intercalate (kindTests.map fun n => s!"A(\"{n.replace "test:" ""}\")") ++ ")));\n"
   IO.FS.writeFile path out
   let nk := kinds.length + wkinds.length + 4 + 2 * lkinds.length + 1
   IO.println (s!"{total} cases over {pops.length} populations, {nk} kinds, written to {path}; " ++
