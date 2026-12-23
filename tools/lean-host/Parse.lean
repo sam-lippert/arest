@@ -4,7 +4,7 @@ the grammar the host is compiled through (LambdaHost.Syntax), then each part its
 it; a part that names a part is refused. A spelling Lean's syntax does not take is named with its file, line and
 column, so a change to lambda shows here before any host runs it.
 
-  lake exe lambda-parse [entry...]     default: lambda, its unit tests, the scenarios and the kernel's three files
+  lake exe lambda-parse [entry...]     default: lambda, lambda/solidity and the kernel's files
 -/
 import LambdaHost.Carrier
 open Lean
@@ -27,8 +27,8 @@ def parseFile (env : Environment) (path : System.FilePath) : IO (Nat × Nat × A
 
 def main (args : List String) : IO UInt32 := do
   let entries := if args.isEmpty then
-      ["../../arest", "../../arest.tests", "../../engine/shared/scenarios.canon", "../../kernel", "../../kernel.tests",
-       "../../kernel.forms"]
+      ["../../arest", "../../lambda/solidity", "../../kernel", "../../kernel.tests", "../../kernel.forms",
+       "../../kernel.layout", "../../kernel.placement", "../../kernel.measure", "../../kernel.design"]
     else args
   let env ← Carrier.environment
   let mut bad := 0

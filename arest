@@ -23,29 +23,8 @@ PART("lambda/sql");
 DOC("The system function: the populations of a store and the access to them.");
 PART("lambda/system");
 
-DOC("The store as it is kept: what is stored with it and fetched from it, and a value stored through a function.");
-PART("lambda/store");
-
-DOC("Solving, induction and matching over a store.");
-PART("lambda/infer");
-
 DOC("The relational map and the schema`s rows.");
 PART("lambda/map");
 
-DOC("Reflection and verbalization.");
-PART("lambda/reflect");
-
-DOC("Federation, performed functions, transport and authorization.");
-PART("lambda/fed");
-
-DOC("Checks, deciders and judges, the violations they record, and what the kernel is given.");
-PART("lambda/check");
-
-DOC("The verbs and what serves them: main, the commands, the router, tenants, the viewer and the log.");
-PART("lambda/verbs");
-
 DOC("The compile, with its deltas and retraction, and the manifest.");
 PART("lambda/compile");
-
-DOC("Pages, navigation, orientation, artifacts and the tool surface.");
-PART("lambda/ui");

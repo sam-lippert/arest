@@ -304,11 +304,8 @@ Function 'assert' has Description 'Asserts a list of facts in one step, validate
      the row, replace's shape (the collection's id and exactly one fact type)
      carrying the value being removed rather than a new one, and the DELETE
      side of main:api0 needed no new plumbing: main:retract_step, main:retract
-     and main:retract_rows already answer http:method_kinds' `retraction` kind
-     (case:retract-removes, case:retract-absent,
-     case:a-retraction-refuses-where-a-replacement-commits in
-     engine/shared/scenarios.canon), unreachable from the MCP only because the
-     verb name was taken.
+     and main:retract_rows already answer http:method_kinds' `retraction`
+     kind, unreachable from the MCP only because the verb name was taken.
 
      THE TWO ROWS THAT SERVE IT ARE HELD, beside create's and replace's above;
      `Operation 'retract' is overridable` was already asserted (the catalog
@@ -370,8 +367,7 @@ Function 'assert' has Description 'Asserts a list of facts in one step, validate
 
      NOT A CASCADE, because the readings do not say one: instances.md says
      what an instance is and nothing ties a bound child's life to its
-     parent's. On the Ticket store (engine/shared/scenarios.canon
-     fixture:bind-store) retracting t1 by key removes `Ticket has Note` and
+     parent's. On the Ticket store retracting t1 by key removes `Ticket has Note` and
      answers 201; the Note keeps its Body and Stamp and retracts by its own
      content-spelled key. A child whose role toward the parent an app's
      readings make alethically mandatory is what makes Theorem 1 refuse the
@@ -833,7 +829,7 @@ Domain 'constraints' has Description 'The constraint family builders: uniqueness
 Domain 'csdp' has Description 'The Conceptual Schema Design Procedure as lambda: seven steps composed, three registered seams.'.
 Domain 'rmap' has Description 'The relational map gives [table, columns, key columns] for each table, including absorbed roles and separate fact types. Takes no arguments. Use nav for the corresponding navigation patterns.'.
 Domain 'manifest' has Description 'Def 9 origins computed from the store: the enumerable boundary as set arithmetic.'.
-Domain 'test' has Description 'The tests of lambda, in arest.tests: carrier unfolding, set algebra, and the checks test:report names — gates are definitions the mu applies, never host code, and a law that executes needs no restatement.'.
+Domain 'test' has Description 'The tests of the kernel, in kernel.tests: gates are definitions the mu applies, never host code, and a law that executes needs no restatement.'.
 Domain 'nav' has Description 'The navigation map gives [path pattern, table, kind] for each collection, item, role prefix and complete fact generated from the relational map. Takes no arguments. Use actions with [id] for an entity’s transitions.'.
 Domain 'derive' has Description 'The fixpoint as lambda, semi-naive and stratified from birth: seven recipe forms (proj, join, joinon, sel, cmp, minus, count), each round bounded to the deltas, layers ordered so settled-required reads and positive feeders precede their readers, rule scope fixed by the sources the recipe names — never the whole population.'.
 Domain 'induce' has Description 'Codd 2.3 as lambda: attempts to induce the redundancies, fallible by construction — candidate recipes generated under declared-signature filtering, gated by coverage and exactness, ranked by the standing judge; adoption stays a modeling judgment at the boundary.'.

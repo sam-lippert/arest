@@ -12,8 +12,6 @@ platform names are the other hosts' (LambdaHost.Platform), SQLite among them thr
   lake exe lambda-parse                           whether Lean's parser takes lambda's files as written, nothing evaluated
   lake exe proof-axioms                           each proof's axioms: a theorem resting on more than the standard three
                                                   (a sorry, an admit, an axiom of a module's own) is a hole, and fails
-  AREST_CARRIERS=<base dir> lake exe lambda-tests <test...>  lambda's unit tests over the booted base, lambda read at run time;
-                                                  a list file's line may give a test its own budget of steps
 
 Every evaluation of the host is bounded: the mu counts its steps, and past AREST_STEPS (default 10^11; `off` counts
 none) it answers "out of steps", each test's line saying the steps it took.
@@ -105,12 +103,6 @@ extern_lib leanhostc pkg := do
   let s ← fetch <| pkg.target ``sqlite3.o
   let h ← fetch <| pkg.target ``shim.o
   buildStaticLib (pkg.staticLibDir / nameToStaticLib "leanhostc") #[s, h]
-
--- lambda's unit tests over the booted base, lambda read while the host runs
-lean_exe «lambda-tests» where
-  root := `Tests
-  supportInterpreter := true
-  moreLinkArgs := #["-Wl,--stack,1073741824"]
 
 -- what each proof rests on, asked of Lean: a theorem whose proof uses an axiom beyond the three standard ones is a hole
 lean_exe «proof-axioms» where
