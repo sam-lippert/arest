@@ -46,7 +46,7 @@ It is not a fit under these conditions:
 6. [Compile pipeline](06-compile-pipeline.md): what happens between readings and runnable state.
 7. [Generators](07-generators.md): SQL, iLayer, XSD, Verilog, and Solidity, plus the opt-in mechanism.
 8. [Federation](08-federation.md): external systems, credentials, and populate functions.
-9. [MCP verbs](09-mcp-verbs.md): the full v1.0 tool surface for agents.
+9. [MCP verbs](09-mcp-verbs.md): the verbs that an app serves to agents.
 10. [Self-modification](10-self-modification.md): `compile`, `propose`, and the Domain Change workflow.
 
 ## Conventions

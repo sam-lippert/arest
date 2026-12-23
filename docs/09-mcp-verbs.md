@@ -1,149 +1,158 @@
 # 09 · MCP Verbs
 
-The MCP (Model Context Protocol) server is how agents interact with arest. The v1.0 verb set has six tiers: **primitive** (the algebra requires them), **entity sugar** (ergonomic shortcuts), **introspection** (read-only metadata), **persistence** (capture and restore tenant state), **evolution** (governed self-modification), and **LLM bridge** (natural-language to formal-fact translation via client sampling).
+An agent works with an app through MCP (the Model Context Protocol). The tools a server lists are the verbs of the compiled app, each with a description that the app's own store holds. The descriptions are written as facts in [metamodel/resolution.md](../metamodel/resolution.md), so `tools/list` always describes the app it comes from, and this chapter only gives the overview.
+
+The answers below come from the example app in [tools/lean-host/examples/desk](../tools/lean-host/examples/desk), a small support desk.
 
 ## Configuration
 
-### A desktop or CLI MCP client
+`Router` is one MCP connection for every app that the registry names. Build the census and the Java classes first, as [tools/java-runner/README.md](../tools/java-runner/README.md) says.
 
 ```json
 {
   "mcpServers": {
     "arest": {
-      "command": "npx",
-      "args": ["-y", "arest", "mcp"],
-      "env": {
-        "AREST_MODE": "local",
-        "AREST_READINGS_DIR": "/absolute/path/to/readings"
-      }
+      "command": "java",
+      "args": ["-Xss512m", "-cp", "<arest>/tools/java-runner;<arest>/tools/lib/sqlite-jdbc.jar;<arest>/tools/lib/slf4j-api.jar", "Router"]
     }
   }
 }
 ```
 
-### Remote mode (when the server is deployed)
+On Unix, separate the classpath with colons. Every verb then takes `app`, the name of the app to ask, beside its own `args`. To serve a single compiled app without the router, run `Host <store directory>` in its place, or one of the hosts in JavaScript, C# or Rust. A verb then takes only `args`.
+
+The caller is the login of the host, or the one `AREST_LOGIN` names. A call cannot name another.
+
+The router adds four tools of its own:
+
+| Tool | What it does |
+| --- | --- |
+| `apps` | Lists the apps and how each stands. |
+| `apps_check` | Reads an app's package and says what the census finds. It writes nothing. |
+| `apps_compile` | Compiles an app's package into its store directory, with the facts entered before carried over as one judged write. |
+| `request_fact` | Asks the person at the client for a fact that only a person may add. |
+
+## Calling a verb
+
+Arguments go in one list, `args`:
 
 ```json
-{
-  "mcpServers": {
-    "arest": {
-      "command": "npx",
-      "args": ["-y", "arest", "mcp"],
-      "env": {
-        "AREST_MODE": "remote",
-        "AREST_URL": "https://your-domain.com",
-        "AREST_API_KEY": "secret"
-      }
-    }
-  }
-}
+{ "name": "ask", "arguments": { "args": [[["1", "SupportCaseHasCaseTitle"]]] } }
 ```
 
-## Primitive verbs
-
-The algebra requires these four. Every entity-level action is expressible as a sequence of them.
-
-### `assert`
-
-Push a single fact into `P`. Triggers resolve, derive, validate, and SM fold as usual.
-
-```typescript
-assert({ fact_type: "Order_was_placed_by_Customer", bindings: { Order: "ord-1", Customer: "acme" } })
+```json
+[["SupportCaseHasCaseTitle", [["SC-1042", "Change the delivery address"], ["SC-1043", "Request a copy of an invoice"]]]]
 ```
 
-### `retract`
+A **fact** is the name of its fact type followed by one value for each role, in role order: `["SupportCaseHasCasePriority", "SC-1042", "High"]`. A **link** is `[verb, args]`: a call that is ready to be made. Roles, positions and columns count from 1, and every value is text.
 
-Remove a specific fact from `P`. This is distinct from deletion, which transitions the entity to a terminal status (see `delete`).
+You don't need to know the names beforehand. `cells` and `describe` answer links to every fact type, `resource` answers links to every collection and entity, and `actions` answers the links that would change something. Each reads only what the question is about.
 
-```typescript
-retract({ fact_type: "Order_was_placed_by_Customer", bindings: { Order: "ord-1", Customer: "acme" } })
+## Finding out what there is
+
+| Verb | `args` | Answer |
+| --- | --- | --- |
+| `cells` | none | Every fact type the store holds, each with the link to its rows. |
+| `schema` | none | The relational schema: every table with its columns and its key. |
+| `propose` | none | Every fact type with its players and its uniqueness and mandatory roles. |
+| `describe` | `[""]` or `[factType]` | Links to every declared fact type, or one fact type's roles, readings, constraints and links. |
+| `declarations` | none | All declarations as rows, from which the census can rebuild the program. |
+| `rmap`, `nav` | none | The relational map, and the address patterns generated from it. |
+| `tutor` | `[pattern]` | One FORML 2 pattern with an example. A name that is no pattern answers the list of patterns. |
+
+## Reading
+
+| Verb | `args` | Answer |
+| --- | --- | --- |
+| `get` | `[id]` | The facts in which it plays a role, grouped by fact type. |
+| `ask` | `[[[1, factType]]]` | A fact type with its rows. |
+| `query` | `[recipe]` | The rows of one recipe (see below). |
+| `resource` | `[[]]` or `[path]` | The root, a collection or an entity, with its links, facts and available transitions. |
+| `actions` | `[id]` | The transitions the entity may take now, each with its link. |
+| `say` | `[factType, row]` | The fact in each of its readings. |
+| `synthesize` | `[id]` | An entity as FORML 2 sentences, with the violations that name it. |
+| `orient` | `[name]` or `[""]` | The context of an App or a Domain, or the work standing in each status. |
+| `facts` | none | The facts written since the store was built. |
+
+`navigate` and `panes` serve clients that draw the resource in panes. See the [platform section](../tools/java-runner/README.md) of the host.
+
+### Recipes
+
+A recipe for `query` is a list whose first element names its form. A source is a fact type or another recipe.
+
+| Form | Rows |
+| --- | --- |
+| `["sel", src, col, value]` | those whose column equals the value |
+| `["starts", src, col, text]`, `["contains", src, col, text]` | those whose column starts with the text, or contains it |
+| `["cmp", src, i, j]` | those whose column i is less than column j |
+| `["proj", src, [cols]]` | those columns, in that order |
+| `["join", G, H, [cols]]` | G's column 2 matched with H's column 1 |
+| `["joinon", L, R, [[i, j], ...], [cols]]` | L and R matched on each pair of columns |
+| `["minus", L, R]` | those of L that are not in R |
+| `["count", src, col]` | each value of the column with its number of rows |
+| `["sum", src, col, over]` | each value of the column with the sum of another |
+| `["calc", src, op, i, j]` | each row with column i `+`, `-`, `*` or `/` column j appended |
+| `["pairwith", src, value]`, `["flat", src]` | each row with a value appended, or with its first column spliced in |
+
+```json
+{ "args": [["count", "SupportCaseConcernsCaseTopic", 2]] }
 ```
 
-### `project`
-
-Codd's θ₁ projection. Restrict `P` to a fact type and optional filter.
-
-```typescript
-project({ fact_type: "Order", filter: { status: "Placed" } })
+```json
+[["Delivery", "1"], ["Address change", "1"], ["Billing", "1"], ["Orders", "1"]]
 ```
 
-### `compile`
+## Writing
 
-Ingest new readings. This is immediate self-modification: the new definitions merge into `DEFS`, and every subsequent call evaluates them. See [self-modification](10-self-modification.md) for details.
+Every write is one step. The rules derive what follows from it, the constraints judge the result, and then it is committed or refused whole.
 
-```typescript
-compile({ readings: "Order(.Order Id) is an entity type.\n..." })
+| Verb | `args` | Effect |
+| --- | --- | --- |
+| `submit` | a link's arguments, then `[[position, value], ...]` | Takes a transition that `actions` or `resource` offered. |
+| `create` | `[{"Collection": id, "FactType": value, ...}]` | Adds one entity with its facts. |
+| `assert` | `[[fact, ...]]` | Adds a list of facts. |
+| `replace` | `[{"Collection": id, "FactType": value}]` | Gives one fact a new value. |
+| `retract` | `[{"Collection": id, "FactType": value}]` | Takes back one fact. |
+| `retract` | `[{"Collection": id}]` | Takes back an entity whole, with what cannot stand without it. |
+| `retract` | `[{"Collection": recipe}]` | Does so for every entity a recipe answers. |
+
+Prefer a transition over a bare write where one is offered. The link is already bound to its subject, and `fields` says what is still to be filled in:
+
+```json
+[["transition", "Resolve with a note"], ["fact type", "CaseResolutionResolvesSupportCase"], ["role", 2], ["to", "Closed"],
+ ["submit", ["submit", "SupportCase", "SC-1042", "Resolve with a note"]], ["fields", [["1", "Case Resolution"]]]]
 ```
 
-## Entity sugar
-
-Ergonomic shortcuts over the primitives. Most agents will use these.
-
-### `get`
-
-Get an entity by ID or list all entities of a noun type. Returns the entity with HATEOAS links and navigation.
-
-```typescript
-get({ id: "ord-1", noun: "Order" })
-// or
-get({ noun: "Order" })   // lists all
+```json
+{ "name": "submit", "arguments": { "args": ["SupportCase", "SC-1042", "Resolve with a note", [["1", "Address updated"]]] } }
 ```
 
-If the noun is federated, `get` reaches the external system transparently.
+`submit` answers the updated resource, with the status 409 where the link was no longer offered. The other verbs answer the outcome first:
 
-### `query`
+- `committed`, with the facts that were added and those taken back. These include what the rules derived.
+- `committed_with_violations`, where a deontic constraint is violated. The write stands and the violations are named.
+- `refused`, where an alethic constraint is violated. Nothing is stored, and each violation is named with the facts that make it:
 
-Query facts across the population, with filters.
-
-```typescript
-query({ fact_type: "Order_was_placed_by_Customer", filter: { Customer: "acme" } })
+```json
+["refused", [["uniqueness of SupportCaseHasCasePriority over roles [1]",
+              [[["SC-1042", "High"], ["SC-1042", "Low"]], [["SC-1042", "Low"], ["SC-1042", "High"]]]]]]
 ```
 
-### `apply`
+There is no verb that writes a fact type, a constraint or a rule. Those are readings: change the package, look at it with `apps_check`, and compile it with `apps_compile`.
 
-Apply the full SYSTEM function with an input. For advanced users.
+## Reasoning
 
-```typescript
-apply({ key: "create:Order", input: "<<Order Id, ord-1>, <Customer, acme>>" })
-```
-
-### `create`
-
-Create an entity with field facts.
-
-```typescript
-create({ noun: "Order", id: "ord-1", fields: { "Order Id": "ord-1", Customer: "acme" } })
-```
-
-Runs the full pipeline: resolve → derive → validate → emit. Returns the entity with HATEOAS links.
-
-### `read`
-
-Same as `get` but name-aligned with CRUD expectations. Returns the full RMAP row.
-
-### `update`
-
-Assert new field facts. Old facts are superseded by new assertions via derivation rules, so there is no implicit delete.
-
-### `transition`
-
-Advance a state machine. Takes the entity ID and the event name; the SM fold checks whether the transition is legal from the current status.
-
-```typescript
-transition({ noun: "Order", id: "ord-1", event: "place" })
-```
-
-### `delete`
-
-Transition the entity to a terminal status. No hard delete by default (see Corollary: Deletion). For fact-level removal, use `retract`.
-
-## Introspection
-
-Read-only calls that describe the running system.
+| Verb | `args` | Answer |
+| --- | --- | --- |
+| `consequences` | `[factType, facts]` | What the rules and checks of a fact type would do with example facts. Nothing is stored. |
+| `explain` | `[facts]` or `[facts, events]` | The events that the observed facts can follow from. |
+| `validate` | none | Every violation the store holds. |
+| `verify` | none | `T` when every law holds over the store. On a large store it takes minutes. |
+| `derive` | none | The facts the rules derive from the whole population. |
 
 ### `explain`
 
-What would explain this? Takes the facts observed and answers the events they follow from. An observation is what follows from events that are consistent, so `explain` works back through the rules that conclude each fact, supposes what the store lacks, and judges each set of events exactly as a write is judged, with the observed facts left out so that none follows from itself. Nothing is stored.
+An observation is what follows from events that are consistent, so `explain` works back through the rules that could have derived it, and judges each set of events as a write is judged. Nothing is stored.
 
 ```json
 { "args": [[["PersonDiedUnexplained", "Julia Stoner"]]] }
@@ -155,162 +164,21 @@ What would explain this? Takes the facts observed and answers the events they fo
               [["PersonSpokePhraseWhileDying", "Julia Stoner", "the speckled band"]]]]
 ```
 
-Each row is `"explains"`, the events, the observed facts that follow from them, and what else follows. Rows that explain every observed fact come first. Facts no event leads to are answered as `"nothing explains"`, and a fact that already follows from the store is answered with no events. A second argument, `[observed facts, events]`, judges those events alone, and answers `"is inconsistent"` with the violations where a constraint refuses them.
+Each row is `"explains"`, the events, the observed facts that follow from them, and what else follows. Rows that explain every observed fact come first. Facts no event leads to are answered as `"nothing explains"`. See [14-induction](14-induction.md) for how a reading is written so that it can be explained.
 
-See [14-induction](14-induction.md) for how a reading is written so that it can be explained.
+## Outside the store
 
-### `actions`
+| Verb | `args` | Effect |
+| --- | --- | --- |
+| `drive` | `[{"operation": name, "subject": id}]` | Answers the question that a model or a person is asked about the subject. The same with `facts` and the completion asserts the answer. |
+| `sync` | `[source]` or `[[source, {key: value}]]` | Reads a Source through its Connector and asserts what each page yields. Listed only where the app's readings declare a Source to read. |
 
-List the transitions available from the current status of an entity. Equivalent to `_links` in the HATEOAS response.
+What a commit owes to the outside, such as a message to send, is sent by the host after the commit, through the connector the readings name. See [08-federation](08-federation.md).
 
-```typescript
-actions({ noun: "Order", id: "ord-1" })
-```
+## The same surface over HTTP
 
-### `schema`
-
-Return the schema of a noun or fact type: roles, reference scheme, related fact types, constraints.
-
-```typescript
-schema({ noun: "Order" })
-schema({ fact_type: "Order_was_placed_by_Customer" })
-```
-
-### `verify`
-
-Run constraint evaluation against proposed facts without asserting. Useful for dry-run validation.
-
-```typescript
-verify({ fact_type: "Order_was_placed_by_Customer", bindings: { Order: "ord-1", Customer: "acme" } })
-```
-
-## Persistence
-
-Capture the current tenant state and restore it later. Useful before a risky migration, before applying a `propose` that turned out badly, or between tutorial exercises where you want a clean slate.
-
-Snapshots are per-tenant (the MCP handle): one client's captures are invisible to another. They live in memory alongside the cells map. Each snapshot is cheap because cell contents share `Arc` storage — capture is one map insert plus an Arc ref bump per cell, not a deep clone.
-
-### `snapshot`
-
-Capture the full D — every cell, including P and DEFS — under an ID you can pass back to `rollback`. Pass an empty input to let the engine auto-assign an ID (`snap-N`), or pass a label and the engine uses it verbatim. Re-using a label overwrites the prior capture, so `"before-migration"` is a stable anchor across retries.
-
-```typescript
-snapshot({ label: "" })                 // → "snap-0"
-snapshot({ label: "before-migration" }) // → "before-migration"
-```
-
-### `rollback`
-
-Restore a previously captured snapshot. The cells map is rebuilt from the snapshot contents; subsequent calls see the restored state. Rollback does not drain the snapshot — you can roll back to the same anchor many times. Passing an unknown ID returns `⊥` (bottom) and leaves state untouched.
-
-```typescript
-rollback({ id: "before-migration" }) // → "before-migration"
-rollback({ id: "never-captured" })   // → ⊥
-```
-
-### `snapshots`
-
-List every capture held by this tenant. Sorted alphabetically, returned as an FFP sequence so it parses with the same tooling as any other projection result.
-
-```typescript
-snapshots({}) // → <a, b, c>
-```
-
-## Evolution
-
-Governed self-modification.
-
-### `propose`
-
-Create a Domain Change entity with proposed readings, nouns, constraints, or verbs. Enters the review workflow at status `Proposed`.
-
-```typescript
-propose({
-  rationale: "Add loyalty tier tracking",
-  target_domain: "orders",
-  readings: ["Customer has Loyalty Tier.\n  Each Customer has exactly one Loyalty Tier."],
-  nouns: ["Loyalty Tier"]
-})
-```
-
-Returns the change ID and next actions: `transition` to `review`, `approve`, `apply`. See [self-modification](10-self-modification.md).
-
-### `compile` (revisited)
-
-Immediate self-modification path. Bypasses the review workflow. Use in trusted contexts (migrations, bootstrap) where proposal review is not needed.
-
-## LLM bridge
-
-Three verbs that use MCP client sampling (via `server.server.createMessage`) to translate between natural language and formal facts. The engine composes the prompt with schema context; the LLM does the translation; the engine executes the formal operation.
-
-### `ask`
-
-Natural-language question to executed projection.
-
-```typescript
-ask({ question: "Which orders did acme place in the last week?", noun: "Order" })
-```
-
-1. Engine provides the schema to the client LLM.
-2. LLM returns a projection spec.
-3. Engine executes the projection.
-4. Response includes both the query and the results.
-
-### `synthesize`
-
-Facts to prose. Runs the full pipeline (including derive-to-LFP) so derived facts are included, then asks the LLM to verbalize.
-
-```typescript
-synthesize({ noun: "Order", id: "ord-1" })
-```
-
-The engine guarantees content correctness; the LLM shapes the prose.
-
-### `validate`
-
-Text to constraint check. Useful for document review and content moderation.
-
-```typescript
-validate({ text: "Customer Bob placed 3 orders in 5 minutes.", constraint: "rate-limit-orders" })
-```
-
-1. Engine fetches the constraint and its fact types.
-2. LLM extracts fact instances from the text.
-3. Engine runs `verify` on each extracted fact.
-4. Response lists any violations.
-
-All three verbs degrade gracefully when the client does not support sampling. In that case they return a prompt that the caller can execute itself.
-
-## ChatGPT compatibility
-
-OpenAI's ChatGPT apps, deep research, and company knowledge modes require two specifically-named tools, `search` and `fetch`, with a fixed JSON-in-text-content shape documented at https://developers.openai.com/apps-sdk/build/mcp-server. The remote AREST worker registers both as thin adapters over the entity model. Self-host the worker with `wrangler deploy` and point ChatGPT custom connectors at `https://<your-worker>/mcp` or the `/sse` alias.
-
-### `search`
-
-Scans every noun's entity list, filters by substring match across all field values, and returns at most fifty matches.
-
-```typescript
-search({ query: "acme" })
-// → { results: [{ id: "Order:o-1", title: "Order o-1", url: "/api/entities/Order/o-1" }, ...] }
-```
-
-The id round-trips into `fetch` as `"Noun:entityId"`, so the server stays stateless between calls.
-
-### `fetch`
-
-Resolves a `"Noun:entityId"` id, reads the entity through `get:{Noun}`, and returns the OpenAI-compatible document shape including the entity's current SM status as metadata.
-
-```typescript
-fetch({ id: "Order:o-1" })
-// → { id, title, text: <entity JSON>, url, metadata: { noun, entityId, status } }
-```
-
-Both tools are registered alongside the rest of the AREST verbs. ChatGPT in deep-research mode ignores everything else; ChatGPT-as-app sees the whole surface.
-
-## What is not in the verb set
-
-Runtime function registration (adding new Platform names to the engine's dispatch table) is **not** an MCP verb. Runtime functions are registered server-side at build time. If you need a new named operation, register it as a Platform function in the engine and redeploy; do not expose arbitrary code execution to agents.
+`Host <store directory> --http 8787` serves the same resources on loopback. A GET answers a collection or an entity as JSON, or the viewer to a browser. A POST to `/submit` takes the arguments of a link. The [host's README](../tools/java-runner/README.md) has the details, including the event stream.
 
 ## What's next
 
-The final chapter, [Self-modification](10-self-modification.md), explains how the system can evolve itself without losing the theorems. It covers `compile` for immediate changes and `propose` for reviewed ones.
+The next chapter, [Self-modification](10-self-modification.md), explains how the system can evolve itself without losing the theorems.

@@ -134,14 +134,13 @@ In practice the compiler gates by noun: only rules whose antecedent or consequen
 
 ## Explaining a derived fact
 
-Every derived fact is traced. Call `explain` on a fact to see the chain of rules that produced it:
+Call `explain` on a fact to see what it can follow from:
 
-```bash
-# via MCP
-explain { fact_type: "User_accesses_Domain", bindings: { User: "alice", Domain: "core" } }
+```json
+{ "name": "explain", "arguments": { "args": [[["UserAccessesDomain", "alice", "core"]]] } }
 ```
 
-It returns the derivation chain: which rule fired, which antecedent facts the rule consumed, and for each antecedent whether the fact was asserted or itself derived. This is the audit trail, so no authorization decision is a black box.
+It works back through the rules and answers the entered facts that lead to this one, and what else follows from them. No authorization decision is a black box. [MCP verbs](09-mcp-verbs.md#explain) shows the answer's form, and `consequences` previews a rule in the forward direction.
 
 ## SQL triggers for derivations
 

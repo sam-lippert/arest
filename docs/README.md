@@ -12,13 +12,13 @@ Read them in order if you are new. If you are looking up a particular topic, jum
 6. [The Compile Pipeline](06-compile-pipeline.md): what happens between readings and runnable state.
 7. [Generators](07-generators.md): SQL, iLayer, XSD, Verilog, and Solidity, plus the opt-in mechanism.
 8. [Federation](08-federation.md): external systems, credentials, and populate functions.
-9. [MCP Verbs](09-mcp-verbs.md): the v1.0 tool surface.
+9. [MCP Verbs](09-mcp-verbs.md): the verbs that an app serves to agents.
 10. [Self-Modification](10-self-modification.md): `compile`, `propose`, and the Domain Change workflow.
 11. [Runtime Portability](11-portability.md): per-primitive target map across Cloudflare / CLI / kernel / WASM / FPGA.
 12. [Physical Mapping](12-physical-mapping.md): one Durable Object per cell, the canonical form of Definition 2.
 15. [The Resolution Registry](15-resolution-registry.md): the operation-level DI/IoC seam — per-platform fast overrides resolved by lambda interface name, certified equal behind one kill switch.
 25. [The Entity Navigation Graph](25-navigation-graph.md): `child`/`peer`/`collection` edges derived from uniqueness cardinality; the graph HATEOAS links project from.
 
-The definitions file `arest` and everything it defines are called **lambda**, and the compiled model of the readings is called the **schema**. Where a guide says canon it means lambda, and design state means the schema.
+The definitions every host reads (`lambda/base`, and those the compiler writes for an app) are called **lambda**, and the compiled model of the readings is called the **schema**. Where a guide says canon it means lambda, and design state means the schema.
 
 For a quick start, see the [top-level README](https://github.com/graphdl/arest#readme). For the formal foundations, the [whitepaper](https://github.com/graphdl/arest/blob/main/AREST.pdf) presents the five theorems and their proofs.

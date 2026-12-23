@@ -79,37 +79,25 @@ A domain opts in by asserting `App 'myapp' uses Generator 'sqlite'` as an instan
 
 ## MCP server
 
-The engine exposes a v1.0 verb set to agents via MCP.
+A compiled app serves its verbs to agents over MCP. `Router` is one connection for every app the registry names:
 
 ```json
 {
   "mcpServers": {
     "arest": {
-      "command": "npx",
-      "args": ["-y", "arest", "mcp"],
-      "env": { "AREST_MODE": "local", "AREST_READINGS_DIR": "./readings" }
+      "command": "java",
+      "args": ["-Xss512m", "-cp", "<arest>/tools/java-runner;<arest>/tools/lib/sqlite-jdbc.jar;<arest>/tools/lib/slf4j-api.jar", "Router"]
     }
   }
 }
 ```
 
-**Primitives required by the algebra:** `assert`, `retract`, `project`, `compile`.
+- **Find out what there is:** `cells`, `schema`, `propose`, `describe`, `resource`. Their answers are links to follow.
+- **Read:** `get`, `ask`, `query`, `actions`, `say`, `synthesize`, `orient`.
+- **Write, judged as one step:** `submit`, `create`, `assert`, `replace`, `retract`.
+- **Reason:** `consequences`, `explain`, `validate`, `verify`.
 
-**Entity sugar over those primitives:** `get`, `query`, `apply`, `create`, `read`, `update`, `transition`, `delete`.
-
-**Introspection:** `explain`, `actions`, `schema`, `verify`.
-
-**Evolution:** `propose` creates a Domain Change for governed review, and `compile` performs immediate self-modification per Corollary 5.
-
-**LLM bridge using client sampling via MCP `createMessage`:**
-
-- `ask` translates a natural-language question into a projection spec and executes the resulting query.
-- `synthesize` takes facts plus their forward-chained derivations and produces prose.
-- `validate` takes raw text, has the LLM extract facts, and runs a constraint check on them.
-
-**ChatGPT compatibility:** the remote worker also exposes `search` and `fetch` in the shape OpenAI's apps, deep research, and company knowledge modes require. Both are thin adapters over the entity model. See [docs/09](docs/09-mcp-verbs.md#chatgpt-compatibility) for the contract.
-
-Every framework primitive (Noun, Fact Type, Constraint, Derivation Rule, State Machine Definition, Status, Transition, Event Type, Instance Fact, Verb, Reading, Federation, Agent Definition, and Generator opt-in) is reachable via these verbs. Runtime Platform functions are registered on the server and are intentionally not exposed to the LLM.
+Each tool's description is a fact of the app's own store. [docs/09](docs/09-mcp-verbs.md) has the arguments and the answers.
 
 ## Federation
 

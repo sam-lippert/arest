@@ -89,7 +89,7 @@ Signal has Signal Source.
 Signal leads to Domain Change.
 ```
 
-Signal sources: `Constraint Violation`, `Human`, `Error Pattern`, `Feature Request`, `Support Request`. The LLM validate verb (see [MCP verbs](09-mcp-verbs.md)) naturally produces Constraint Violation signals; a customer support integration might produce Support Request signals.
+Signal sources: `Constraint Violation`, `Human`, `Error Pattern`, `Feature Request`, `Support Request`. The `validate` verb (see [MCP verbs](09-mcp-verbs.md)) naturally produces Constraint Violation signals; a customer support integration might produce Support Request signals.
 
 ## Preserving the theorems
 
