@@ -32,6 +32,8 @@ Carrier collects on Weekday.
   Each Carrier collects on at most one Weekday.
 Carrier is bonded.
 Depot marks Parcel Label.
+Notice is a value type.
+Depot posts Notice.
 
 <!-- One value, and a second default that rests on the first. -->
 Parcel goes by Carrier. +
@@ -61,6 +63,7 @@ Carrier 'green' collects on Weekday 'Wed'.
 Carrier 'blue' is bonded.
 Depot 'north' marks Parcel Label 'N'.
 Depot 'south' marks Parcel Label 'S'.
+Depot 'north' posts Notice 'Say ''N'', not ''S''. It''s ''N''.'.
 """
 
 AT, BY, BEARS, INSURED = "ParcelIsAtDepot", "ParcelGoesByCarrier", "ParcelBearsParcelLabel", "ParcelIsInsured"
@@ -154,6 +157,10 @@ class Defaults(unittest.TestCase):
         self.write("retract", parcel, [BEARS, "S"])
         self.expect("p1", "blue", "Tue", True, ["S"])
         self.assertEqual(self.call("verify"), "T")
+
+    def test_quoted_words(self):
+        # A doubled apostrophe is an apostrophe, whatever follows it, and the literal goes on.
+        self.assertEqual(self.facts("north")["DepotPostsNotice"], [["north", "Say 'N', not 'S'. It's 'N'."]])
 
     def test_last_entered_fact(self):
         self.write("assert", [AT, "p1", "south"], [AT, "p2", "south"], [BY, "p2", "green"], [AT, "p3", "south"])

@@ -152,13 +152,12 @@ def punct : List Char := [',', ';', ':', '{', '}']
 private def endsLiteralAfterQuote (d : Char) : Bool :=
   d.isWhitespace || punct.contains d || d == '.' || d == ')'
 
-/-- A literal closes at a quote that ends a word. An internal apostrophe stays
-and a doubled apostrophe counts as one, as in `'Maslow''s hierarchy'`. -/
+/-- A literal closes at a quote that ends a word. An internal apostrophe stays, and a doubled apostrophe is always an
+apostrophe, whatever follows it: `'Maslow''s hierarchy'`, `'where kind = ''x'' and n > 3'`. A literal that ends in an
+apostrophe says it doubled before the quote that closes it. -/
 def litEnd (acc : List Char) : List Char → List Char × List Char
   | [] => (acc.reverse, [])
-  | '\'' :: '\'' :: d :: rest =>
-    if endsLiteralAfterQuote d then (('\'' :: acc).reverse, d :: rest)
-    else litEnd ('\'' :: acc) (d :: rest)
+  | '\'' :: '\'' :: rest => litEnd ('\'' :: acc) rest
   | '\'' :: rest =>
     match rest with
     | [] => (acc.reverse, [])
@@ -498,6 +497,12 @@ def sentences (text0 : String) : List String := Id.run do
     let arr := cs.toArray
     while i < arr.size do
       let c := arr[i]!
+      -- a doubled apostrophe in a literal is an apostrophe, as litEnd reads it, and neither closes the literal
+      if c == '\'' && quoted && i + 1 < arr.size && arr[i + 1]! == '\'' then
+        s := '\'' :: '\'' :: s
+        prev := c
+        i := i + 2
+        continue
       if c == '\'' then
         if quoted then quoted := i + 1 < arr.size && !endsLiteralAfterQuote arr[i + 1]!
         else quoted := !prev.isAlphanum
@@ -518,6 +523,15 @@ def sentences (text0 : String) : List String := Id.run do
 #guard sentences "A 'x' has B 'Maslow''s hierarchy. More text.'. C 'y' holds." ==
   ["A 'x' has B 'Maslow''s hierarchy. More text.'", "C 'y' holds"]
 #guard litEnd [] "Maslow''s hierarchy'.".toList == ("Maslow's hierarchy".toList, ".".toList)
+#guard sentences "A 'x' has B 'where k = ''x'' and n > 3. More.'. C 'y' holds." ==
+  ["A 'x' has B 'where k = ''x'' and n > 3. More.'", "C 'y' holds"]
+#guard sentences "A 'x' has B 'f(''a'', ''b''). It''s ''c''.'. A 'x' has B ''. A 'x' has B 'the dealers'''. C holds." ==
+  ["A 'x' has B 'f(''a'', ''b''). It''s ''c''.'", "A 'x' has B ''", "A 'x' has B 'the dealers'''", "C holds"]
+#guard litEnd [] "k = ''x'' and n > 3'.".toList == ("k = 'x' and n > 3".toList, ".".toList)
+#guard litEnd [] "f(''a'', ''b'')', 'c'".toList == ("f('a', 'b')".toList, ", 'c'".toList)
+#guard litEnd [] "the dealers'''.".toList == ("the dealers'".toList, ".".toList)
+#guard litEnd [] "'.".toList == ([], ".".toList)
+#guard litEnd [] "the dealers' price'.".toList == ("the dealers".toList, " price'.".toList)
 
 /-- A sentence's derivation mark at its start ("*", "**", "+" or "++", or none, the empty string) and its raw
 items with its leading marks, those and a list item's, taken off. -/
