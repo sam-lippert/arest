@@ -1,19 +1,4 @@
 {
   "$schema": "https://raw.githubusercontent.com/modelcontextprotocol/sdk/main/schemas/mcp.json",
-  "mcpServers": {
-    "arest": {
-      "description": "AREST, served by the Java host: the Router serves every app the registry names over one connection, each app its own Host process over its own store. Every tool, and every sentence it says, is the core's.",
-      "command": "java",
-      "args": [
-        "-Xss512m",
-        "-Xmx4g",
-        "-cp",
-        "tools/java-runner;tools/lib/sqlite-jdbc.jar;tools/lib/slf4j-api.jar",
-        "Router"
-      ],
-      "env": {
-        "AREST_APP_HEAP": "8g"
-      }
-    }
-  }
+  "mcpServers": {}
 }
