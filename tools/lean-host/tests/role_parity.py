@@ -204,7 +204,7 @@ class RoleParity(unittest.TestCase):
     def test_program(self):
         self.assertEqual(self.check_program(self.lean, self.kernel), (1, 45))
         self.assertEqual(len(self.lean["RolePathHasDeclarationOrder"]), 104)
-        self.assertEqual(len(self.kernel["RolePathHasDeclarationOrder"]), 147)
+        self.assertEqual(len(self.kernel["RolePathHasDeclarationOrder"]), 148)
         self.assertEqual(len(self.kernel["ValueRangeHasDeclarationOrder"]), 171)
         self.assertEqual(len(self.kernel["PathStepTestsValuesOfObjectType"]), 39)
 
@@ -225,8 +225,8 @@ class RoleParity(unittest.TestCase):
         self.assertCountEqual(expected, facts(self.kernel))
         self.assertEqual([len(spans(self.kernel, k)) for k in ("SS", "EQ")],
                          [len(spans(self.lean, k)) for k in ("SS", "EQ")])
-        self.assertIn(("FactTypeHasRole.comparison.4", "SS"), self.kernel["ConstraintIsOfConstraintType"])
-        self.assertNotIn(("FactTypeHasRole.comparison.4.rule", "FactTypeHasRole.comparison.4"),
+        self.assertIn(("FactTypeHasRole.comparison.5", "SS"), self.kernel["ConstraintIsOfConstraintType"])
+        self.assertNotIn(("FactTypeHasRole.comparison.5.rule", "FactTypeHasRole.comparison.5"),
                          self.kernel["DerivationRuleIsProvidedByConstraint"])
 
     def test_keys(self):
