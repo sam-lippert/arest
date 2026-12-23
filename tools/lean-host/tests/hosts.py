@@ -130,6 +130,49 @@ class JavaScriptStreams(streams.Streams):
         return [*HOSTS["js"], *args]
 
 
+class JavaScriptMcp(streams.Streams):
+    """MCP over HTTP for a client elsewhere: one address and one token, for one caller, and the tools that judge a call by
+    its caller. tests/worker.py has the protocol and the grants."""
+    test_standalone = test_connection_limit = test_watch_plan = test_edits = test_router = None
+    TOKEN = "a token that only this test knows, and long enough"
+
+    def command(self, _, *args):
+        return [*HOSTS["js"], *args]
+
+    def ask(self, method="tools/list", params=None, path="/mcp", verb="POST", **headers):
+        headers = {"Content-Type": "application/json", "Authorization": "Bearer " + self.TOKEN, **headers}
+        message = {"jsonrpc": "2.0", "id": 1, "method": method, "params": params or {}}
+        with contextlib.closing(HTTPConnection("127.0.0.1", self.port, timeout=45)) as conn:
+            conn.request(verb, path, json.dumps(message) if verb == "POST" else None, headers)
+            r = conn.getresponse()
+            said = r.read().decode()
+            return r.status, json.loads(said) if r.status == 200 else said
+
+    def test_listener(self):
+        # it does not open without a token of some length and the name of the caller
+        for given in [{}, {"AREST_MCP_TOKEN": "short"}, {"AREST_MCP_TOKEN": self.TOKEN, "AREST_LOGIN": ""}]:
+            with self.subTest(given=given):
+                run = subprocess.run(self.command("Host", "registry", "--mcp", "0"), cwd=self.root, env={**self.env, **given},
+                                     stdin=subprocess.DEVNULL, capture_output=True, encoding="utf-8", timeout=170)
+                self.assertNotEqual(run.returncode, 0)
+                self.assertIn("AREST_MCP_TOKEN", run.stderr)
+        self.env = {**self.env, "AREST_MCP_TOKEN": self.TOKEN}
+        self.start("Host", "registry", "--mcp", "0")
+        self.assertEqual(self.ask(Authorization="")[0], 401)
+        self.assertEqual(self.ask(Authorization="Bearer " + self.TOKEN[:-1])[0], 401)
+        self.assertEqual(self.ask(Origin="https://elsewhere.example")[0], 403)
+        self.assertEqual(self.ask(verb="GET")[0], 405)
+        # the token opens nothing else
+        for path in ["/", "/SupportCase", "/submit"]:
+            self.assertEqual([self.ask(path=path, verb=verb)[0] for verb in ("GET", "POST")], [404, 404])
+        names = {t["name"] for t in self.ask()[1]["result"]["tools"]}
+        self.assertEqual(names, {"resource", "navigate", "panes", "actions", "submit"})
+        self.assertEqual(self.ask("tools/call", {"name": "facts", "arguments": {}})[1]["error"]["code"], -32602)
+        said = self.ask("tools/call", {"name": "resource", "arguments": {"args": [["SupportCase", "SC-1042"]]}})[1]["result"]
+        self.assertFalse(said["isError"], said)
+        self.assertEqual(dict(json.loads(said["content"][0]["text"]))["status"], "200")
+
+
 JSON = {"Content-Type": "application/json"}
 FRAME = [[], [], [["master", 400]], [], [], []]
 MEMO = "/MemoCard/A%2FB"

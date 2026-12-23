@@ -3,7 +3,8 @@
 One app served by the core as a Cloudflare Worker. The
 [JavaScript host](../js-runner/README.md) runs in a Durable Object, whose own
 SQLite database is the store's. It answers the generated HTTP, with the
-browser's viewer and the event streams. It has no MCP.
+browser's viewer, the event streams and, for a client that holds its token,
+MCP.
 
 ## Put a store in it
 
@@ -33,6 +34,23 @@ behind an access policy.
 
 `python -B tools/lean-host/tests/worker.py` runs a Worker on this machine and
 holds its answers to the Java host's.
+
+## MCP
+
+An MCP client connects to `https://<worker>/mcp` and sends
+`Authorization: Bearer <MCP_TOKEN>`. Give the Worker that secret with
+`wrangler secret put MCP_TOKEN`, and name the caller the client is in the
+variable `MCP_LOGIN`. Without both, `/mcp` answers 401.
+
+The tools are the verbs that judge a call by its caller's grants: `resource`,
+`navigate`, `panes`, `actions` and `submit`. The verbs that write or read the
+store directly are not listed, and a call of one is refused. So a client reads
+what its caller may read, and writes only by following an offer made to that
+caller. Give the client a User of its own, with the grants it needs in the
+app's readings. Don't name a person's, or the client may do whatever that person may.
+
+A message is one POST and its answer one JSON body. The endpoint keeps no
+session and serves the protocol's revisions from 2024-11-05 to 2026-07-28.
 
 ## Calls outside
 

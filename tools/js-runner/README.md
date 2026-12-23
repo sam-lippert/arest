@@ -44,6 +44,7 @@ gives. It needs Bun for its SQLite. From this directory:
 bun host.js <store directory>                        # MCP on stdio
 bun host.js <store directory> --call <tool> <json>   # one call, answered on stdout
 bun host.js <store directory> --http 8787            # the generated HTTP and the browser's viewer, on loopback
+bun host.js <store directory> --mcp 8788             # MCP over HTTP, for a client elsewhere
 ```
 
 - `host.js` loads `lambda/base` and the store's `app.lam` and applies their
@@ -51,6 +52,7 @@ bun host.js <store directory> --http 8787            # the generated HTTP and th
 - `wire.js` reads JSON as the core's objects and writes them back. A number
   keeps every digit it was sent with.
 - `http.js` is the generated HTTP surface and its event streams.
+- `mcp.js` is MCP over HTTP.
 - `storage.js` answers the `sqlite:*` registrations over a file, or over a
   Durable Object's database for the [Worker](../workers-host/README.md).
 - `registrations.js` sends a call outside from another thread (`send.js`) and
@@ -58,6 +60,15 @@ bun host.js <store directory> --http 8787            # the generated HTTP and th
   once the reply is in (`reply.js`).
 
 `AREST_LOGIN` names the caller. `AREST_BASE` names another `lambda/base`.
+
+`--mcp` is for a tunnel or a proxy that others can reach. It listens on
+loopback and answers only `POST /mcp`, for a client that sends
+`Authorization: Bearer <AREST_MCP_TOKEN>`, as the caller `AREST_LOGIN`. It
+doesn't start unless both are set and the token has at least 32 characters. The
+tools are the verbs that judge a call by its caller's grants, so the client can
+read and write what that User may and no more. The
+[Worker's README](../workers-host/README.md#mcp) says which those are.
+
 [hosts.py](../lean-host/tests/hosts.py) holds this host, the
 [C# host](../cs-runner/README.md) and the [Rust hosts](../rust-host/README.md)
 to Java's answers and to the database it leaves.

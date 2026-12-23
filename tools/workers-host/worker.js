@@ -8,9 +8,10 @@
 // row or more to a DEF (_arest_program), and a DEF is read when it is first applied: a Worker makes no code from text,
 // which the core never asks, and has 128 MB, which a large app's program would fill.
 //
-// Two secrets, each a bearer token. IMPORT_TOKEN lets a store be imported, and without it none is. CALLER_TOKEN lets a
-// service in front, which knows who is asking, name them in x-arest-caller. Any other request is nobody's, and may do
-// what the app lets anyone do.
+// Three secrets, each a bearer token. IMPORT_TOKEN lets a store be imported, and without it none is. CALLER_TOKEN lets a
+// service in front, which knows who is asking, name them in x-arest-caller. MCP_TOKEN lets an MCP client call the app's
+// tools (POST /mcp) as the one caller MCP_LOGIN names, and without either token there are no tools. Any other request is
+// nobody's, and may do what the app lets anyone do.
 import { DurableObject } from "cloudflare:workers";
 import browser from "../java-runner/browser.html";
 import client from "../java-runner/resource-client.mjs";
@@ -27,6 +28,12 @@ const bears = (req, token) => {
   const given = new TextEncoder().encode(req.headers.get("authorization") || ""), want = new TextEncoder().encode("Bearer " + token);
   return Boolean(token) && given.length === want.length && crypto.subtle.timingSafeEqual(given, want);
 };
+
+// A refusal reads what was sent and keeps none of it: a body left unread breaks the connection's next request.
+async function refused(req, said, status, headers = {}) {
+  if (req.body) for await (const part of req.body);
+  return new Response(said, { status, headers });
+}
 
 export class AppStore extends DurableObject {
   constructor(ctx, env) {
@@ -82,24 +89,28 @@ export class AppStore extends DurableObject {
   async fetch(req) {
     const url = new URL(req.url), path = url.pathname.slice(1);
     if (path === "_arest/import") {
-      if (!bears(req, this.env.IMPORT_TOKEN)) return new Response("no import without the token\n", { status: 401 });
-      if (req.method !== "POST") return new Response("POST a part of the store's statements\n", { status: 405 });
+      if (!bears(req, this.env.IMPORT_TOKEN)) return refused(req, "no import without the token\n", 401);
+      if (req.method !== "POST") return refused(req, "POST a part of the store's statements\n", 405);
       try {
         const tables = this.importPart(await req.text(), url.searchParams.get("first") === "1");
         return Response.json({ tables, bytes: this.ctx.storage.sql.databaseSize });
       } catch (e) { return new Response("import: " + e.message + "\n", { status: 500 }); }
     }
-    const caller = bears(req, this.env.CALLER_TOKEN) ? req.headers.get("x-arest-caller") || "" : "";
+    const front = bears(req, this.env.CALLER_TOKEN), client = path === "mcp" && Boolean(this.env.MCP_LOGIN) && bears(req, this.env.MCP_TOKEN);
+    if (path === "mcp" && !front && !client)
+      return refused(req, "no tools without the token\n", 401, { ...http.HEADERS, "WWW-Authenticate": "Bearer" });
+    const caller = client ? this.env.MCP_LOGIN : front ? req.headers.get("x-arest-caller") || "" : "";
     const origin = req.headers.get("origin"), site = req.headers.get("sec-fetch-site"), from = req.headers.get("referer");
     const elsewhere = (origin !== null && origin !== url.origin) || (site !== null && site !== "same-origin" && site !== "none") ||
       (from !== null && !from.startsWith(url.origin + "/"));
     const text = req.body ? await req.text() : "";
-    const p = { method: req.method, path, accept: req.headers.get("accept") || "", type: req.headers.get("content-type") || "", body: text };
+    const p = { method: req.method, path, accept: req.headers.get("accept") || "", type: req.headers.get("content-type") || "", body: text,
+      ...http.message((name) => req.headers.get(name)) };
     const ask = async () => {
       if (elsewhere) return http.error(403);
       if (text.length > http.MAX_BODY) return http.error(413);
       this.boot();
-      return p.method === "GET" && p.accept.toLowerCase() === http.EVENTS ? this.stream(path, caller) : http.respond(p, caller, page);
+      return p.method === "GET" && path !== "mcp" && p.accept.toLowerCase() === http.EVENTS ? this.stream(path, caller) : http.respond(p, caller, page);
     };
     const next = ask();
     // what a call has committed is finished though its reader leaves

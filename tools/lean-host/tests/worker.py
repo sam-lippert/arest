@@ -23,7 +23,7 @@ from effects import ROOT
 
 WORKER = ROOT / "tools/workers-host"
 WRANGLER = shutil.which(os.environ.get("AREST_WRANGLER", "wrangler"))
-TOKENS = {"IMPORT_TOKEN": "import", "CALLER_TOKEN": "front"}
+TOKENS = {"IMPORT_TOKEN": "import", "CALLER_TOKEN": "front", "MCP_TOKEN": "client", "MCP_LOGIN": "Ada"}
 FRONT = {"Authorization": "Bearer front"}
 
 
@@ -95,6 +95,66 @@ class Http(Served, hosts.PeerHttp):
                 self.assertEqual(self.ask(method, path, {**headers, **front}, body), expected, self.log())
 
 
+class Tools(Served, effects.Effects):
+    """MCP over HTTP: the tools are the verbs that judge a call by its caller, for the one caller the token names."""
+
+    META = {"io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientCapabilities": {}}
+
+    def send(self, method, params=None, token="client", headers=None, id=1):
+        message = {"jsonrpc": "2.0", "method": method, "params": params or {}, **({} if id is None else {"id": id})}
+        status, said = self.plain("POST", "/mcp", json.dumps(message),
+                                  {"Content-Type": "application/json", "Authorization": f"Bearer {token}", **(headers or {})})
+        return status, json.loads(said) if said.startswith("{") else said
+
+    def tool(self, name, *args):
+        status, said = self.send("tools/call", {"name": name, "arguments": {"args": args}})
+        self.assertEqual(status, 200, said)
+        return said
+
+    def answer(self, name, *args):
+        return json.loads(self.tool(name, *args)["result"]["content"][0]["text"])
+
+    def test_tools(self):
+        grant = "UserIsAuthorizedForPermissionOnFunction"
+        self.assertEqual(self.call("assert", [["UserIsAuthenticated", "Ada"], ["UserIsAuthenticated", "Bo"],
+            *[[grant, "Ada", op, "Piece"] for op in ["list", "read", "create"]], [grant, "Bo", "read", "Campus"],
+            ["PieceHasPieceText", "s1", "first"]])[0], "committed")
+        self.stop_host()
+        self.serve(self.store)
+        # no token, another token, and the token at another address name no caller
+        for token in ["", "front ", "import"]:
+            self.assertEqual(self.send("tools/list", token=token)[0], 401)
+        self.assertEqual(self.plain("GET", "/Piece/s1", None, {"Authorization": "Bearer client"})[0], 403)
+        self.assertEqual(self.plain("GET", "/mcp", None, {"Authorization": "Bearer client"})[0], 405)
+
+        opened = self.send("initialize", {"protocolVersion": "2025-06-18", "capabilities": {}})[1]["result"]
+        self.assertEqual(opened["protocolVersion"], "2025-06-18")
+        self.assertEqual(self.send("notifications/initialized", id=None), (202, ""))
+        names = [t["name"] for t in self.send("tools/list")[1]["result"]["tools"]]
+        self.assertIn("submit", names)
+        # a verb that takes its caller for the store's own is neither listed nor applied
+        for name in ["assert", "retract", "query", "facts", "drive"]:
+            self.assertNotIn(name, names)
+            self.assertEqual(self.tool(name, [["UserIsAuthenticated", "Eve"]])["error"]["code"], -32602)
+
+        self.assertEqual(dict(self.answer("resource", ["Piece", "s1"]))["status"], "200")
+        self.assertEqual(dict(self.answer("resource", ["Campus"]))["status"], "403")
+        create = next(dict(c) for c in dict(self.answer("resource", ["Piece"]))["commands"] if dict(c)["operation"] == "create")
+        fields = [[f[0], {"id": "s2", "PieceHasPieceText": "second"}.get(f[0], "")] for f in create["fields"]]
+        self.assertEqual(dict(self.answer("submit", *create["submit"][1:], fields))["outcome"], "committed", self.log())
+        self.assertEqual(dict(dict(self.answer("resource", ["Piece", "s2"]))["facts"])["PieceHasPieceText"], [["s2", "second"]])
+
+        # a client that opens no session says its revision with each request, and its headers repeat the request
+        said = {"MCP-Protocol-Version": "2026-07-28", "Mcp-Method": "server/discover"}
+        status, found = self.send("server/discover", {"_meta": self.META}, headers=said)
+        self.assertEqual((status, found["result"]["resultType"], found["result"]["supportedVersions"]), (200, "complete", ["2026-07-28"]))
+        call = {"name": "resource", "arguments": {"args": [[]]}, "_meta": self.META}
+        said["Mcp-Method"] = "tools/call"
+        self.assertEqual(self.send("tools/call", call, headers=said)[1]["error"]["code"], -32020)
+        self.assertEqual(self.send("tools/call", call, headers={**said, "Mcp-Name": "resource"})[1]["result"]["isError"], False)
+        self.assertEqual(self.send("tools/list", headers={"MCP-Protocol-Version": "1999-01-01"})[0], 400)
+
+
 class Calls(Served, effects.Effects):
     """A call the app makes: sent once, its answer written, and the store read while the reply is awaited."""
 
@@ -140,4 +200,4 @@ class Calls(Served, effects.Effects):
 
 
 if __name__ == "__main__":
-    unittest.main(argv=[sys.argv[0], *(sys.argv[1:] or ["Http.test_requests", "Calls.test_call"])])
+    unittest.main(argv=[sys.argv[0], *(sys.argv[1:] or ["Http.test_requests", "Tools.test_tools", "Calls.test_call"])])

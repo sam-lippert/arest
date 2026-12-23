@@ -1,6 +1,7 @@
 // The generated HTTP of one app, a peer of tools/java-runner/HttpTransport.java: a path is a resource (verb:resource),
-// POST submit, navigate and panes are their verbs, and events/<path> is a stream that says when a resource has
-// changed. The app owns the addresses, the offers and every write's verdict. Only the shape of a body is checked here.
+// POST submit, navigate and panes are their verbs, POST mcp is a message to the app's tools (mcp.js), and events/<path>
+// is a stream that says when a resource has changed. The app owns the addresses, the offers and every write's verdict.
+// Only the shape of a body is checked here.
 //
 // respond() is the whole surface over a request read as text, so a listener on loopback (listen) and a Durable Object
 // (tools/workers-host/worker.js) answer alike. A stream sends no fact: ready, and invalidate when what its caller may
@@ -10,6 +11,7 @@ const crypto = require("crypto");
 const registrations = require("./registrations.js");
 const wire = require("./wire.js");
 const host = require("./host.js");
+const mcp = require("./mcp.js");
 
 const JSON_TYPE = "application/json; charset=utf-8", HTML = "text/html; charset=utf-8", EVENTS = "text/event-stream";
 const MAX_BODY = 1024 * 1024, MAX_STREAMS = 32, HEARTBEAT = 2000;
@@ -109,10 +111,12 @@ function resource(path, caller) {
 const wantsHtml = (accept) => accept.split(",").map((t) => t.split(";").map((f) => f.trim()))
   .some(([type, ...fields]) => type.toLowerCase() === "text/html" && !fields.some((f) => /^q=0(\.0*)?$/i.test(f)));
 
-// A request is <method, path, accept, type, body>: the path as sent, without its first slash; the body as text. What
-// it answers is a status, a content type and a body's text. page is the browser's viewer.
+// A request is <method, path, accept, type, body>: the path as sent, without its first slash; the body as text. A
+// message to the tools carries its own headers too (message). What it answers is a status, a content type and a body's
+// text. page is the browser's viewer.
 function answer(p, caller, page) {
   try {
+    if (p.path === "mcp") return p.method === "POST" ? mcp.answer(p, caller) : error(405);
     if (p.method === "POST") {
       let body;
       try { body = wire.parse(p.body); } catch (e) { body = undefined; }
@@ -251,6 +255,10 @@ function open(raw, caller, send, end) {
 // After a request's answer is out: each stream its commits met is asked again.
 function settle() { for (const s of [...streams]) if (s.due) s.look(); }
 
+// the headers of a message to the tools, each undefined where it is not sent
+const message = (header) => Object.fromEntries([["version", "mcp-protocol-version"], ["asked", "mcp-method"], ["name", "mcp-name"]]
+  .map(([k, name]) => [k, header(name) || undefined]));
+
 // ---- a listener on loopback ------------------------------------------------------------------------------------
 
 // A loopback binding alone lets a browser send requests on behalf of an unrelated site.
@@ -282,7 +290,7 @@ function listen(port, said) {
   const server = require("http").createServer((req, res) => {
     const out = (r) => {
       const h = { ...HEADERS, "Content-Type": r.type, "Content-Length": Buffer.byteLength(r.body) };
-      if (r.status === 405) h.Allow = /\/(navigate|submit|panes)$/.test(req.url) ? "GET, POST" : "GET";
+      if (r.status === 405) h.Allow = /^\/mcp(\?|$)/.test(req.url) ? "POST" : /\/(navigate|submit|panes)$/.test(req.url) ? "GET, POST" : "GET";
       res.writeHead(r.status, h);
       res.end(req.method === "HEAD" ? undefined : r.body);
       setImmediate(settle);
@@ -290,9 +298,10 @@ function listen(port, said) {
     if (!local(req, server.address().port)) return out(error(403));
     const url = req.url.split("?")[0];
     if (!url.startsWith("/") || url.startsWith("//")) return out(error(400));
-    const p = { method: req.method, path: url.slice(1), accept: req.headers.accept, type: req.headers["content-type"], body: "" };
+    const p = { method: req.method, path: url.slice(1), accept: req.headers.accept, type: req.headers["content-type"], body: "",
+      ...message((name) => req.headers[name]) };
     const caller = host.login();
-    if (p.method === "GET" && String(p.accept).toLowerCase() === EVENTS) {
+    if (p.method === "GET" && p.path !== "mcp" && String(p.accept).toLowerCase() === EVENTS) {
       const s = open(p.path, caller, (text) => { if (res.destroyed) throw new Error("gone"); res.write(text); }, () => res.end());
       if (s.status) return out(s);
       res.on("close", s.close);
@@ -305,4 +314,4 @@ function listen(port, said) {
   server.listen(port, "127.0.0.1", () => said("HTTP on 127.0.0.1:" + server.address().port));
 }
 
-module.exports = { respond, error, open, settle, viewer, listen, HEADERS, EVENTS, MAX_BODY };
+module.exports = { respond, error, message, read, open, settle, viewer, listen, HEADERS, EVENTS, MAX_BODY };

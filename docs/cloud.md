@@ -1,132 +1,58 @@
-# AREST on Cloudflare — Getting Started
+# An app on the internet
 
-AREST runs as a Cloudflare Worker. The engine is a WASM module; per-tenant
-state lives in three Durable Object classes:
+Every host listens on loopback only. To let someone elsewhere use an app, put
+its store on a server or in a Worker. Either way the app's readings decide who
+may do what, so write those first.
 
-| DO class    | Granularity          | What it holds                              |
-|-------------|----------------------|--------------------------------------------|
-| `EntityDB`  | one per entity id    | a single cell — Definition 2 isolation     |
-| `RegistryDB`| one per scope        | population index, schema cache, secrets    |
-| `BroadcastDO` | one per scope      | SSE subscriber registry                    |
+## 1. Say who may do what
 
-The Worker exposes the full v1.0 verb set as REST endpoints, an OpenAPI 3.1
-manifest, an SSE event stream, and an MCP endpoint at `/mcp` (also `/sse`).
+An app that authorizes no one in particular lets anyone write. Name the Users
+and what each may do in the readings:
 
-## Prerequisites
-
-- Node 18+ and `yarn` (or npm)
-- A Cloudflare account (free tier is fine)
-- Rust nightly + `wasm-pack` for building the engine WASM
-
-```bash
-# Rust nightly (only needed once)
-curl https://sh.rustup.rs -sSf | sh -s -- --default-toolchain nightly -y
-cargo install wasm-pack
+```
+User 'reviewer' is authenticated.
+User 'reviewer' is authorized for Permission 'list' on Function 'Decision'.
+User 'reviewer' is authorized for Permission 'read' on Function 'Decision'.
 ```
 
-## 5-minute deploy
+The permissions are `list`, `read`, `create`, `update` and `delete`. Once a User
+is declared, whatever isn't granted is refused.
 
-```bash
-git clone https://github.com/graphdl/arest
-cd arest
-yarn install
-yarn build:wasm        # compiles crates/arest → pkg/ as a WASM bundle
-yarn dev               # local Worker on http://127.0.0.1:8787
-```
+## 2. Compile the app
 
-Deploy to Cloudflare:
+`java Compile <package directory> <store directory>` writes the store and its
+program (see the [Java runner](../tools/java-runner/README.md)). Do this on your
+own machine. The server only runs the result, and needs neither Java nor Lean.
 
-```bash
-wrangler login         # one-time browser auth
-yarn deploy            # build:wasm + wrangler deploy
-```
+## 3. Serve it
 
-The first `wrangler deploy` provisions all three DO classes + applies the v1
-and v2 migrations declared in `wrangler.jsonc`.
+**On a server.** Copy the store directory, `lambda/base` and a host to it. The
+[JavaScript host](../tools/js-runner/README.md) needs Bun, and the
+[Rust host](../tools/rust-host/README.md) is one program. Run it as a user of its
+own, and put a tunnel or a reverse proxy with TLS in front of its port. Allow for
+the memory the app takes: a small one, with a program of 23 MB, takes about 150 MB
+in Bun and 200 MB in Rust.
 
-## Adding readings
+**In a Cloudflare Worker.** The [Worker](../tools/workers-host/README.md) keeps the
+store in a Durable Object. Its README has the steps and the limits: 128 MB of
+memory and 100 columns a table. Check your plan's limit on CPU time as well. A
+write takes seconds, and the free plan's Workers have 10 milliseconds a request.
 
-Drop FORML 2 markdown files under `readings/` (or any scoped subfolder you
-configure) and re-deploy:
+## 4. Let an MCP client in
 
-```bash
-cp my-app.md readings/
-yarn deploy
-```
+An AI agent calls the app's tools over `POST /mcp`:
 
-A live tenant can also load readings at runtime via `POST /arest/:scope/load_reading`
-without redeploying — see `readings/core/evolution.md` for the governance gate.
+- on a server, `bun host.js <store directory> --mcp <port>`, with the token in
+  `AREST_MCP_TOKEN` and the client's User in `AREST_LOGIN`;
+- in a Worker, `https://<worker>/mcp`, with the secret `MCP_TOKEN` and the variable
+  `MCP_LOGIN`.
 
-## Using a deployed worker
+The client sends `Authorization: Bearer <token>`. Make the token long and random,
+for example with `openssl rand -hex 32`, and keep it out of the readings and the
+repository. Whoever holds it is that User, so give the client a User of its own
+with only the grants it needs.
 
-Replace `https://arest.example.workers.dev` with your worker URL. All
-endpoints are listed in `/api/openapi.json`.
-
-```bash
-# Schema introspection
-curl https://arest.example.workers.dev/api/openapi.json | jq
-
-# Create an entity (compile-derived endpoint, generated from your readings)
-curl -X POST https://arest.example.workers.dev/arest/default/Order \
-  -H "Content-Type: application/json" \
-  -d '{"id": "ord-1", "customer": "acme"}'
-
-# State-machine transition
-curl -X POST https://arest.example.workers.dev/arest/default/Order/ord-1/transition \
-  -H "Content-Type: application/json" \
-  -d '{"transition": "place"}'
-
-# Read with HATEOAS links
-curl https://arest.example.workers.dev/arest/default/Order/ord-1
-
-# List
-curl https://arest.example.workers.dev/arest/default/Order
-
-# Live event stream (SSE)
-curl -N https://arest.example.workers.dev/api/events
-```
-
-## Using the checker
-
-Constraint violations come back inline on every mutation. To check arbitrary
-text or a candidate fact set without writing it:
-
-```bash
-curl -X POST https://arest.example.workers.dev/api/verify \
-  -H "Content-Type: application/json" \
-  -d '{"text": "Alice placed Order ord-2 on 2026-04-26."}'
-```
-
-Returns the extracted facts plus any deontic / alethic violations they would
-trigger against the current population.
-
-## MCP from a deployed worker
-
-Point any MCP-aware agent at the worker:
-
-```json
-{
-  "mcpServers": {
-    "arest": {
-      "url": "https://arest.example.workers.dev/mcp"
-    }
-  }
-}
-```
-
-Or with bearer auth:
-
-```bash
-export AREST_API_KEY=...
-curl -H "Authorization: Bearer $AREST_API_KEY" \
-     https://arest.example.workers.dev/mcp/...
-```
-
-## Where next
-
-- `docs/02-writing-readings.md` — FORML 2 syntax
-- `docs/09-mcp-verbs.md` — verb set the worker exposes
-- `docs/12-physical-mapping.md` — why per-cell DO sharding (Theorem 5)
-- [`docs/cli.md`](cli.md) — same engine, no Cloudflare
-- [`docs/mcp.md`](mcp.md) — agent-facing surface
-- [`crates/arest-kernel/README.md`](../crates/arest-kernel/README.md) — same engine as a UEFI kernel
+The client gets `resource`, `navigate`, `panes`, `actions` and `submit`, which
+judge each call by the grants. The verbs that write or read the store directly,
+such as `assert` and `query`, take their caller for the store's own. They are for
+a client on the same machine, over stdio, and are not served here.

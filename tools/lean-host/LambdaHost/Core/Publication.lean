@@ -185,7 +185,9 @@ def operations (mapping : Bootstrap.Mapping) (fts : NavPolicy.Types) (A : App)
         ("app:read", fun _ => (Core.Sql.readF ix).toV),
         ("app:load", fun _ => (Core.Sql.loadF ix).toV),
         ("app:query", fun _ => (Core.Ask.queryF ix).toV),
-        ("app:tools", fun _ => (Core.Serve.toolsF (served.map (·.1))).toV)] ++
+        ("app:tools", fun _ => (Core.Serve.toolsF (served.map (·.1))).toV),
+        ("app:checked", fun _ =>
+          (Core.Serve.toolsF ((served.map (·.1)).filter Core.Serve.checkedVerbs.contains)).toV)] ++
   (if served.any (·.1 == "synthesize") then [("app:reach_about", fun _ => A.aboutPlan.reachV loadFactsF A.aboutArity)] else []) ++
   if A.dflts.isEmpty then [] else [("app:asked", fun _ => Core.askedV sch A.dflts),
     ("app:asked_reached", fun _ => Core.askedV (A.reach.limit sch) A.dflts)]

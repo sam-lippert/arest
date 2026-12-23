@@ -1784,6 +1784,11 @@ def toolsF (served : List String) : Form :=
   .comp (.alpha (.prim "tl")) (.comp (.prim "app:roleSets")
     (listF [.prim "id", .const (.q [.q [.a "FunctionHasDescription", .n 1]]), .const (.q (served.map .a))]))
 
+/-- The verbs that judge each call by its caller's grants: resource and actions answer what the caller may read and
+take, and submit commits an offer made to that caller. Every other verb takes its caller for the store's own, so a host
+that answers over a network lists and applies these alone (app:checked). -/
+def checkedVerbs : List String := ["resource", "navigate", "panes", "actions", "submit"]
+
 /-! ## The router's words
 
 A router serves each App the registry names over one connection, each in its own process over its own store, and

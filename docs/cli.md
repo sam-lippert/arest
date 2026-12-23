@@ -150,5 +150,5 @@ cargo t                                       # alias: dev-fast profile, no opts
 - `docs/03-constraints.md` — UC / MC / RC / XO / XC / OR / SS / EQ
 - `docs/04-state-machines.md` — transitions as derivations
 - `tutor/` — 17 lessons across three difficulty tracks
-- [`docs/cloud.md`](cloud.md) — same engine, deployed
+- [`docs/cloud.md`](cloud.md) — an app on the internet
 - [`docs/mcp.md`](mcp.md) — expose the local DB to an AI agent

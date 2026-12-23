@@ -9,6 +9,7 @@
 //   bun host.js <store directory>                        serve MCP on stdio
 //   bun host.js <store directory> --call <tool> <json>   one call, answered on stdout
 //   bun host.js <store directory> --http <port>          the generated HTTP on loopback (http.js), 0 for a free port
+//   bun host.js <store directory> --mcp <port>           MCP over HTTP on loopback, for the bearer of a token (mcp.js)
 //
 // AREST_BASE names lambda/base, by default where it stands in this repository. The caller is this process's login,
 // AREST_LOGIN; a login by credential (AREST_LOGIN_URL) is the Java host's, and this one does not start with one. A
@@ -65,6 +66,10 @@ function call(name, given, caller) {
   return [wire.write(out), false];
 }
 
+// the verbs the app serves, as MCP lists them; over a network, those that judge each call by its caller (app:checked)
+const tools = (which = "app:tools") => core.Ev(which, db).map((r) => ({ name: String(r[0]), description: String(r[1]),
+  inputSchema: { type: "object", properties: { args: { type: "array" } } } }));
+
 const reply = (id, result) => '{"jsonrpc":"2.0","id":' + id + ',"result":' + result + "}";
 const fail = (id, message) => '{"jsonrpc":"2.0","id":' + id + ',"error":{"code":-32603,"message":' + JSON.stringify(message) + "}}";
 
@@ -75,9 +80,7 @@ function handle(line) {
   const p = wire.member(msg, "params") || [];
   if (method === "initialize")
     return reply(id, '{"protocolVersion":"2024-11-05","capabilities":{"tools":{}},"serverInfo":{"name":"arest","version":"1.0.0"}}');
-  if (method === "tools/list")
-    return reply(id, JSON.stringify({ tools: core.Ev("app:tools", db).map((r) => ({ name: String(r[0]), description: String(r[1]),
-      inputSchema: { type: "object", properties: { args: { type: "array" } } } })) }));
+  if (method === "tools/list") return reply(id, JSON.stringify({ tools: tools() }));
   if (method === "tools/call") {
     const [text, wrong] = call(String(wire.member(p, "name")), wire.member(p, "arguments") || [], login());
     return reply(id, JSON.stringify({ content: [{ type: "text", text }], isError: wrong }));
@@ -101,8 +104,8 @@ async function main(argv, evaluator) {
     if (wrong) process.exit(1);
     return;
   }
-  if (argv[1] === "--http") {
-    require("./http.js").listen(Number(argv[2]), (at) => process.stderr.write("host: " + at + "\n"));
+  if (argv[1] === "--http" || argv[1] === "--mcp") {
+    require(argv[1] === "--mcp" ? "./mcp.js" : "./http.js").listen(Number(argv[2]), (at) => process.stderr.write("host: " + at + "\n"));
     return;
   }
   const lines = require("readline").createInterface({ input: process.stdin, crlfDelay: Infinity });
@@ -114,5 +117,5 @@ async function main(argv, evaluator) {
   }
 }
 
-module.exports = { serve, boot, call, handle, invoke, login, main, database: () => db, evaluator: () => core };
+module.exports = { serve, boot, call, tools, handle, invoke, login, main, database: () => db, evaluator: () => core };
 if (require.main === module) main(process.argv.slice(2));
