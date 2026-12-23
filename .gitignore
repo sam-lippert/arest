@@ -175,9 +175,7 @@ __pycache__/
 # host composes it from there (Reader.loadBase, arest.js loadBase). Never tracked.
 tools/base/
 
-# The JUnit console launcher: a test-only binary, fetched not vendored.
-# tools/java-runner/fetch-junit.sh gets it; every other build output
-# here (bin/, obj/, target/) is ignored for the same reason.
+# The jars the Java runner's README names are fetched and stay out, as every build output does.
 tools/lib/*.jar
 tools/js-runner/.router.log
 tools/.laws/

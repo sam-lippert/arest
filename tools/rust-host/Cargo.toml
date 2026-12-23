@@ -3,33 +3,21 @@ name = "arest-host"
 version = "0.1.0"
 edition = "2021"
 
-# THE MU IS A LIBRARY with three callers: the CLI (src/main.rs, src/laws.rs), engine/os on bare UEFI,
-# and a wasm module (src/wasm.rs). Lambda is READ at run time, as the Java, JS and C# hosts read it: from
-# files on the CLI, from the boot volume's files on UEFI, from its loader on wasm.
-# Compiling lambda as Rust source took minutes per edit and the golden never finished; reading it takes a
-# second.
+# The mu is a library with three callers: arest-serve (src/serve.rs), engine/os on bare UEFI, and a wasm
+# module (src/wasm.rs). Lambda is read at run time, as the Java, JavaScript and C# hosts read it: from
+# files, on UEFI the boot volume's, or from its loader on wasm.
 #
-# The mu itself needs no crate. The platform's registrations do (feature "platform", the CLI's): SQLite,
+# The mu itself needs no crate. The platform's registrations do (feature "platform"): SQLite,
 # SHA-256, AES-GCM, base64 and entropy, as the other hosts take them from their runtimes. SQLite is the one
 # rusqlite bundles, pinned near the Java host's sqlite-jdbc (3.47) so the hosts answer from the same engine.
 [lib]
 name = "arest_host"
 path = "src/lib.rs"
 
-[[bin]]
-name = "arest-host"
-path = "src/main.rs"
-required-features = ["platform"]
-
 # one app served by the core, from its store directory
 [[bin]]
 name = "arest-serve"
 path = "src/serve.rs"
-required-features = ["platform"]
-
-[[bin]]
-name = "arest-laws"
-path = "src/laws.rs"
 required-features = ["platform"]
 
 [features]

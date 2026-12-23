@@ -1,32 +1,17 @@
-# java-runner — the second thin μ, and the GUI container
+# java-runner: the Java host, the router and the Swing client
 
-Two containers. The console one runs over the certified strict μ
-(`Arest.java`, mirroring the js-runner's head point for point); the Swing
-one is a platform over the serving host's `navigate`. No law semantics, no
-mode names, no rendering decisions live here; if a guard or a name list ever
-appears in this directory, delete it — accretion is how the first fleet died.
+The host runs a compiled app over the certified strict mu (`Arest.java`). The
+Swing client is a platform over the host's `navigate`. No law semantics, no
+mode names and no rendering decisions live here.
 
-    javac -encoding UTF-8 Arest.java Reader.java Registrations.java Program.java Gui.java GuiSnapshot.java TransportCheck.java
-    java -Xss512m -cp ".;../lib/sqlite-jdbc.jar;../lib/slf4j-api.jar" Program [mode…]   # console container: THE HOST CONTRACT
+    javac -encoding UTF-8 -nowarn -cp "../lib/sqlite-jdbc.jar;../lib/slf4j-api.jar" -sourcepath . Host.java Router.java Compile.java HttpTransport.java GuiSnapshot.java TransportCheck.java
+    java -Xss512m -cp ".;../lib/sqlite-jdbc.jar;../lib/slf4j-api.jar" Host <store directory> --http 8787
     AREST_PORT=8787 java -cp . Gui # the Swing platform over a serving host
     AREST_PORT=8787 java -Djava.awt.headless=true -cp . GuiSnapshot <dir> [<pane>=<address>|<pane>@<button>]…
-    AREST_PORT=8787 java -cp . TransportCheck   # local and remote answer the same bytes
 
-There is no compose step. The console container READS the lambda and the base store at
-runtime through `Reader`, so a lambda edit needs no rebuild — and lambda stays
-STATE, which AREST.tex:59 requires of D: a station holding it as object code
-cannot be handed a different one. `compose.py` produced a 2.16 MB
-`Composed.g.java` that javac chewed on every edit, because the JVM caps a method
-at 64 KB and the lambda is one 1.1 MB tuple. A parser has no such cap.
-
-## Program — the console container
-
-The host contract, final: convert argv to atoms, evaluate lambda `main`,
-print the one text atom (plus `"\n"` — never `println`, whose platform
-separator would break byte parity), exit by the flag. Six lines, no
-branches, forever. Certified byte-identical to `bun composed.g.js` on the
-same carriers: base 53 laws, app 10, solve, explain, and the unknown-mode
-refusal with exit 1.
+`Reader` reads `lambda/base` and the app's DEFs at runtime, so an edit of
+either needs no rebuild. The lambda stays state, as AREST.tex requires of D.
+A generated Java source would also pass the JVM's 64 KB cap on a method.
 
 ## Registrations — the functions outside D
 
@@ -36,7 +21,7 @@ lambda applies: the clock, `round`, the files (`fs:dir`, `fs:read`,
 `fs:write`, `carrier:cells`), `module:root`, the crypt rows and `hook:seal`,
 and the SQLite engine (`storage:engine` and the `sqlite:` calls, over
 xerial's sqlite-jdbc in `../lib`). Each is written from its row there, and
-every entry point (Program, CasesTest, Gui's local transport) registers the
+every entry point (Host, Router, Compile, Gui's local transport) registers the
 same set. A number is a 64-bit integer, and arithmetic past 64 bits is bottom.
 
 ## Router, Host and Compile — the MCP transport
@@ -78,7 +63,7 @@ minutes); AREST_APP_HEAP is each app's heap (4g). The driver must be sqlite-jdbc
 
 `Host <store directory>` serves one app over MCP on stdio from the DEFs the
 census writes for it (`tools/lean-host`, `Core.Serve`), read beside
-`lambda/base` and no other lambda: the directory holds them as `app.lam` and the
+`lambda/base`: the directory holds them as `app.lam` and the
 database as `store.db`, which `app:init` creates from the app's facts where
 there is none. The tools listed are `app:tools`, the served verbs the store
 describes, and a call of a verb is `verb:<name>` over <database, caller,
@@ -119,8 +104,7 @@ result can regenerate a read-only `app.lam` via
 [reconstruction guide](../lean-host/tests/README.md) covers the inputs and
 the verbs available in that host.
 
-`Serve <directory>` serves a store the old lambda built. The generated app
-uses `Host` for MCP and for the HTTP interface below.
+The generated app uses `Host` for MCP and for the HTTP interface below.
 
 ## Browse and operate a generated app
 
@@ -311,20 +295,16 @@ one, the sibling of the web renderer:
   `<stacks, address, widths, registered, defaults, from, app>` and the answer
   `<stacks, style, panes, unpaired, alert>`. A write is a request of the
   same interface: a form's Submit sends its values with its link
-  (IListView.Submit) and main:api commits or refuses it, the refusal drawn
+  (IListView.Submit) and the core commits or refuses it, the refusal drawn
   as the IAlert. `AREST_APP` is the App the container opens at (lambda roots
-  every navigation there); `AREST_CALLER` is who is signed in, sent as the
-  serving host's `x-arest-caller`, so a transition fired here names them as
-  its actor.
+  every navigation there). A transition fired here names the host's login
+  (`AREST_LOGIN`) as its actor.
 - **Its transport**, a registration (`AREST_TRANSPORT`, remote unless set):
   `remote` is `POST /navigate` on a serving host (`AREST_SERVE`, or
-  `AREST_PORT` on this machine); `local` is lambda in this process, the
-  store read from the base directory (`AREST_LAMBDA`, `AREST_SCENARIOS`,
-  `AREST_CARRIERS`, as Program reads them), booted as the js host boots one
-  (FILE, then the closure) and asked the same `main:api` the serving host
-  asks. Both answer the same bytes (`TransportCheck`). Local is not usable
-  yet: this evaluator takes about 20 minutes to close even the base store,
-  where the js host takes about a second.
+  `AREST_PORT` on this machine). `local` is the host in this process, over the
+  store directory `AREST_STORE` names. It needs the sqlite-jdbc and slf4j jars
+  on the classpath, as `Host` does. Both answer the same bytes
+  (`TransportCheck`, run by `tools/lean-host/tests/streams.py`).
 - **The stacks**, its form factor (master and detail), carried from one
   answer to the next request.
 
@@ -336,48 +316,37 @@ written `<pane>@<title>` clicks the button of that title, as a person would.
 
 ## The admin path: the Swing UI against a serving host
 
-An admin fires an app's transitions in this container, against the JS host
-serving the app's store. Two commands, one per terminal:
+An admin fires an app's transitions in this container, against the host that
+serves the app's store. Two commands, one per terminal, both in this
+directory:
 
-    # 1. serve the store (the module is built from the current lambda)
-    cd apps/<app> && AREST_PORT=8946 bun run serve
+    # 1. serve the store, as the Admin who will use it
+    AREST_LOGIN=<admin> java -Xss512m -Xmx4g -cp ".;../lib/sqlite-jdbc.jar;../lib/slf4j-api.jar" Host <store directory> --http 8946
 
-    # 2. the Swing UI against it, opened at the App, signed in as its Admin
-    cd arest/tools/java-runner && javac -encoding UTF-8 Arest.java Reader.java Gui.java
-    AREST_PORT=8946 AREST_APP=<app> AREST_CALLER=<admin email> java -cp . Gui
+    # 2. the Swing UI against it, opened at the App
+    AREST_PORT=8946 AREST_APP=<app> java -cp . Gui
 
 **A live store that declares a send connection sends for real.** On it, a
 transition whose performer sends (an approval that sends a reply, say) sends
-through the connection the store declares. Try it on a copy first:
+through the connection the store declares. Try it on a copy first, in a
+directory of its own beside the DEFs the store was built from:
 
-    mkdir <copy> && sqlite3 apps/<app>/.check/store.db "VACUUM INTO '<copy>/store.db'"
-    cd arest/tools/js-runner && env -u AREST_MASTER_KEY AREST_CARRIERS=<copy> AREST_OUT_DIR=<copy> AREST_STORE_DB=<copy>/store.db AREST_PORT=8946 bun build.js serve --run
+    mkdir <copy> && cp <store directory>/app.lam <copy>/
+    sqlite3 <store directory>/store.db "VACUUM INTO '<copy>/store.db'"
 
-A copy of the live store keeps live's connections, so fence it before the
-first write: make every connection it declares dry, which resolves a send and
-records what it would carry without sending it, and serve it without
-`AREST_MASTER_KEY`, so no sealed credential can be unsealed:
+A copy keeps the live store's connections. Before the first write, make every
+connection it declares dry, which resolves a send and records what it would
+carry without sending it, and start its host without `AREST_MASTER_KEY`, so no
+sealed credential can be unsealed:
 
-    curl -s http://127.0.0.1:8946/DomainConnectsToFederationHasSendMode          # the connections
-    curl -s -X PUT -H 'content-type: application/json' -d '["<connection>","dry"]' http://127.0.0.1:8946/DomainConnectsToFederationHasSendMode
+    java … Host <copy> --call ask '{"args":[[["1","DomainConnectsToFederationHasSendMode"]]]}'
+    java … Host <copy> --call assert '{"args":[[["DomainConnectsToFederationHasSendMode","<connection>","dry"]]]}'
 
-On a copy that declares no Send Mode at all, such a transition answers 201
+On a copy that declares no Send Mode at all, such a transition is committed
 and records the approval, and the entity stays where it was, since the
-transition is guarded by the send succeeding. Without
-`AREST_CALLER` the same click is refused with the alert "... needs its Admin".
-Serve a store from one process at a time: the MCP router serves the same
-store when asked, and two processes each hold their own copy of it.
-
-## The linker (`compose.py`) — the one honest deviation
-
-C#, js, and python accept the lambda's one tuple literal whole; the JVM
-caps a method's bytecode at 64KB, so the lambda cannot compile as a single
-call. `compose.py` is a real program but SYNTAX ONLY: it counts parens
-and quotes, splits the tuple at top-level commas into slice methods, and
-hoists oversized balanced subexpressions into helpers. It never inspects
-a name and never evaluates anything; every lambda byte appears verbatim in
-the generated `Composed.g.java` (class `Composed extends Arest`, so the
-lambda's unqualified `DEF/A/N/K/PHI/S1..S9` resolve by inheritance).
+transition is guarded by the send succeeding. In an app that uses users, the
+same click without a login is refused. Serve a store from one process at a
+time.
 
 ## Live updates for a generated resource
 

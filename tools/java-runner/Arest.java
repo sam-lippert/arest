@@ -4,7 +4,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 
-// java-runner — the composed checker, Java PARITY station.
+// java-runner — the strict mu, for the Java host.
 //
 // The registration vocabulary and the STRICT mu, mirroring
 // tools/cs-runner/{Vocabulary,Mu}.cs point for point (and the js-runner's
@@ -15,11 +15,7 @@ import java.util.function.Function;
 // list ever appears in this file, delete it: accretion is how the first two
 // js runners died.
 //
-// The lambda and the carriers appear AS SOURCE in the generated
-// Composed.g.java (class Composed extends Arest, so the lambda's unqualified
-// DEF/A/N/K/PHI/S resolve by inheritance — Java's version of the "one
-// extra name" join), are COMPILED by javac, and the class files are then
-// just exec'd. Nothing is read, eval'd, or interpreted at runtime.
+// Reader reads the lambda and an app's DEFs at runtime and gives each DEF here.
 public class Arest {
     // Registration is INTO DEFS (the paper's platform binding: "a runtime
     // registers its own functions into DEFS"): a registered function joins
@@ -35,21 +31,10 @@ public class Arest {
     public static final Map<String, Object> DEFS = new HashMap<String, Object>();
     public static final List<Object> CELLS = new ArrayList<Object>();
 
-    // ---- pure-application memo, mirroring head.part.js point for point.
-    // Evaluation is pure and D is frozen during a step (Backus 14.6), so a
-    // named cell applied to the same input is the same value; remembering it
-    // is EVALUATOR QUALITY, not semantics — it cannot change an answer, only
-    // how long the answer takes, and the wall certifies that by holding this
-    // station's printed atoms byte-identical to the js station's.
-    //
-    // This is not the "name list" the header forbids. That prohibition is
-    // about MEANING living in the host — guards, mode names, fallback lists.
-    // MEMOCN decides only what is worth remembering; delete it and every law
-    // still answers the same, just slower. Measured on the base carriers:
-    // with the memo the js station prints all 53 laws in ~50s; with only
-    // `memoable` stubbed to false, the SAME bytes print ZERO laws in 120s.
-    // This station had no memo at all, which is why it ran past 20 minutes
-    // without printing a law.
+    // ---- pure-application memo.
+    // Evaluation is pure and D is frozen during a step (Backus 14.6), so a named cell applied to the same input is the
+    // same value. Remembering it can't change an answer, only how long the answer takes: hosts.py holds the hosts that
+    // keep no memo to the same bytes. memoable names what is worth remembering, the relational map's cells.
     //
     // Keys mirror JS Map semantics exactly: atoms by value, sequences by
     // REFERENCE. Java gives both for free — String/Long implement
@@ -59,21 +44,9 @@ public class Arest {
     static final Map<String, Map<Object, Object>> EVMEMO =
         new HashMap<String, Map<Object, Object>>();
     static int EVMEMON = 0;
-    static final java.util.Set<String> MEMOCN = new java.util.HashSet<String>(
-        java.util.Arrays.asList("ast:fetch", "cn:otparts", "cn:mandfor", "cn:vtfor",
-            "cn:sfx", "cn:pred", "cn:hyph", "cn:rmkind", "cn:gmpl", "lex:parts",
-            "cn:chrank", "lex:lw", "induce:sig_of",
-            // a store's own reads, the same for every entity it is asked of: derive:on_read's population
-            // of an on-read fact type, the store's database (query:db) and places (store:places), and a population's
-            // atoms (nav:pop_atoms; nav:atoms itself recurses into every cell and is not kept). test:thm2 links every
-            // entity of the base: over 1,500 s walking each, 38 s kept, the same T.
-            "derive:on_read", "query:db", "store:places", "nav:pop_atoms",
-            // and the declarations a store's federated Object Types imply (fed:ot_facts), which every declaration a read or
-            // a sync looks up is filtered from: over a large app's store each lookup recomputed them, 18 s a time.
-            "fed:ot_facts"));
     static boolean memoable(String f) {
         if (NO_MEMO) return false;
-        return MEMOCN.contains(f) || f.startsWith("rmap:") || f.startsWith("state:");
+        return f.startsWith("rmap:");
     }
     // Any harness that mutates CELLS between evaluations MUST call this at
     // the mutation point.
@@ -81,7 +54,6 @@ public class Arest {
     public static void memoClear() {
         memoEmpty();
         DESCIDX = new java.util.WeakHashMap<Object, Map<String, Object>>();
-        ENTIDX = new java.util.WeakHashMap<Object, Map<String, List<Object>>>();
         MEMBERIDX = new java.util.WeakHashMap<Object, Object>();
         MATCHIDX = new java.util.WeakHashMap<Object, Map<Object, Object>>();
     }
@@ -146,11 +118,6 @@ public class Arest {
     // right fold), `setminus` is a multiset filter of the first argument,
     // `iota` on a non-number throws, and flatten's per-element seq() keeps
     // cat's "a non-sequence element is an error".
-    //
-    // Measured necessity (js station, same lambda bytes): with the memo but
-    // FASTPRIMS stubbed out, the base report printed ZERO laws in 300s; with
-    // both, 53 laws in 49.7s. The memo alone is NOT sufficient.
-    // Python str.strip(chars) / str.rstrip(chars), which lex needs verbatim.
     static String pyStrip(String s, String cs) {
         int a = 0, b = s.length();
         while (a < b && cs.indexOf(s.charAt(a)) >= 0) a++;
@@ -198,8 +165,6 @@ public class Arest {
     // behaves as JS's WeakMap) and dropped when the list is.
     static java.util.WeakHashMap<Object, Map<String, Object>> DESCIDX =
         new java.util.WeakHashMap<Object, Map<String, Object>>();
-    static java.util.WeakHashMap<Object, Map<String, List<Object>>> ENTIDX =
-        new java.util.WeakHashMap<Object, Map<String, List<Object>>>();
     // theta:member's and csdp:matches_at's indexes, kept by list OBJECT as DESCIDX is. A list is walked the first time
     // it is asked and indexed the second, so a list asked once costs its walk alone; one shorter than INDEX_MIN is
     // always walked, its walk being cheaper than its index; one holding anything but texts, numbers and sequences of
@@ -248,18 +213,6 @@ public class Arest {
     // under the profiler, each twin's name to the times it was consulted
     static final Map<String, long[]> TWINUSE = new java.util.concurrent.ConcurrentHashMap<String, long[]>();
     static {
-        // cn:contains is <haystack, needle> to T when the needle's chars occur in the haystack's; chars splits by
-        // UTF-16 unit, so for two texts that is String.contains, with an empty needle in every haystack but the
-        // empty one. Anything else runs the DEF, which throws where chars does. compile:seal_left asks it of the
-        // whole design state once for each sealed value: 4.7 MB of chars, eight times, was 9% of a large app's compile.
-        FASTPRIMS.put("cn:contains", x -> {
-            Object[] a = seq(x);
-            if (a.length >= 2 && a[0] instanceof String && a[1] instanceof String) {
-                String h = (String) a[0], n = (String) a[1];
-                if (n.isEmpty()) return h.isEmpty() ? "F" : "T";
-                return h.contains(n) ? "T" : "F";
-            }
-            return Ev(DEFS.get("cn:contains"), x); });
         // quote_str is a text to its JSON string: DEF("quote_str") escapes each of its chars (UTF-16 units) with
         // quote_str:esc -- the backslash, the quote, newline and return by their letters, a unit below the space from
         // quote_str:ctls (backspace, tab and form feed by their letters, every other as backslash-u and four lowercase
@@ -479,27 +432,6 @@ public class Arest {
             Object[] out = new Object[parts.length];
             System.arraycopy(parts, 0, out, 0, parts.length);
             return out; });
-        FASTPRIMS.put("cn:entsat", x -> {
-            Object[] l = seq(at(x, 0));
-            Object k = at(x, 1);
-            Map<String, List<Object>> idx = ENTIDX.get(l);
-            if (idx == null) {
-                idx = new HashMap<String, List<Object>>();
-                for (Object e : l) {
-                    if (!(e instanceof Object[]) || ((Object[]) e).length < 2) continue;
-                    Object[] ea = (Object[]) e;
-                    String kk = key(ea[0]);
-                    List<Object> a = idx.get(kk);
-                    if (a == null) { a = new ArrayList<Object>(); idx.put(kk, a); }
-                    a.add(ea[1]);
-                }
-                ENTIDX.put(l, idx);
-            }
-            List<Object> hit = idx.get(key(k));
-            if (hit == null) return new Object[0];
-            List<Object> out = new ArrayList<Object>();
-            for (Object v : hit) for (Object e : seq(v)) out.add(e);
-            return out.toArray(); });
         FASTPRIMS.put("theta:find_desc", x -> {
             Object name = at(x, 0);
             Object[] descs = seq(at(x, 1));

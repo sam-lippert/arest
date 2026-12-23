@@ -5,17 +5,9 @@ import java.util.ArrayList;
 import java.util.List;
 
 // ============================ the lambda READER ================================
-// The lambda, the case table and the carriers READ AT RUNTIME, replacing
-// compose.py's generated Composed.g.java.
-//
-// That generator exists because the JVM caps a method at 64 KB and the lambda is
-// one 1.1 MB tuple literal, so it split the tuple at top-level commas into
-// slice methods and hoisted oversized subexpressions into helpers. It is
-// syntax-only and every lambda byte appears verbatim -- an honest program, and
-// 2.16 MB of generated source that javac had to compile on every lambda edit.
-//
-// A parser has no method-size problem. This is the same reader engine/rust and
-// rust-station now carry, in this platform's terms: A is a String, N an
+// lambda/base and an app's DEFs, read at runtime. A generated Java source would
+// meet the JVM's cap of 64 KB on a method, and a parser does not. The other
+// hosts carry the same reader. In this platform's terms, A is a String, N an
 // Long, PHI an empty Object[], K an Object[]{"CONST", x}, and SN an
 // Object[]. Same grammar, same four names, same order.
 //
@@ -162,7 +154,7 @@ public final class Reader {
     // nothing answers <refused> to every case, which reads as silence rather
     // than as an error.
     //
-    // An entry file may name its PARTS: `PART("lambda/read");` loads that file, relative to the entry's directory, at
+    // An entry file may name its PARTS: `PART("base");` loads that file, relative to the entry's directory, at
     // that point, then goes on. A part names no parts. What was read as the entry (module:text) is its text and then
     // each part's text in the order named, joined with nothing.
     public static void load(String path) {
@@ -275,26 +267,4 @@ public final class Reader {
         String v = System.getenv(var);
         return (v == null || v.isEmpty()) ? dflt : v;
     }
-
-    // THE BASE A MODULE COMPOSES IS NAMED, NOT READ. The base is the store a compile-store of
-    // the metamodel writes (tools/base, built, never tracked); where dir holds it, the cells name it in
-    // state:base_db and lambda reads it whole at boot (main:boot: store:base_boot), its schema from _defs
-    // and its facts from _readings. A directory with no store composes no base, which is how the base is
-    // built: compile-store of the metamodel into an empty tools/base composes nothing and writes it.
-    public static void loadBase(String dir, String lambda) {
-        // AREST_STORE_DB, set, names the database a read is answered over (state:store_db, as a served store's cells name it); unset, the store is the one held in memory, as the unit tests and the case table need it
-        String storeDb = path("AREST_STORE_DB", "");
-        if (!storeDb.isEmpty()) {
-            java.nio.file.Path s = Paths.get(storeDb);
-            if (!Files.isRegularFile(s)) throw new RuntimeException("AREST_STORE_DB names no database: " + storeDb);
-            Arest.CELLS.add(new Object[] { "CELL", "state:store_db", s.toAbsolutePath().toString().replace('\\', '/') });
-        }
-        java.nio.file.Path db = Paths.get(dir, "store.db");
-        if (Files.isRegularFile(db)) {
-            Arest.CELLS.add(new Object[] { "CELL", "state:base_db", db.toAbsolutePath().toString().replace('\\', '/') });
-            return;
-        }
-        System.err.println("no base at " + dir + ": nothing composed under the readings");
-    }
-
 }

@@ -144,7 +144,7 @@ final class ChangeFeed {
     // Outside the writer and evaluator locks, on the private router pipe.
     static void flush() {
         if (pending.isEmpty()) return;
-        Serve.OUT.println(Gui.Json.write(Host.obj("jsonrpc", "2.0", "method", "http/changed",
+        Host.OUT.println(Gui.Json.write(Host.obj("jsonrpc", "2.0", "method", "http/changed",
             "params", pending.toArray())));
         pending.clear();
     }

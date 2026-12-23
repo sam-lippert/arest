@@ -74,7 +74,7 @@ class Streams(unittest.TestCase):
         cls.root.mkdir()
         cls.addClassCleanup(shutil.rmtree, cls.root)
         cls.env = compile_desk(cls.root, REGISTRY)
-        for store in ("first", "second", "standalone", "full", "edits", "watch"):
+        for store in ("first", "second", "standalone", "full", "edits", "watch", "served", "local"):
             shutil.copytree(cls.root / "registry", cls.root / store)
 
     def command(self, *args):
@@ -153,6 +153,15 @@ class Streams(unittest.TestCase):
         self.fetch("/navigate", 200, frame)
         self.assertEqual(self.event(stream), "invalidate")
         self.assertEqual(self.fetch(ITEM)["state"], "Closed")
+
+    def test_local_transport(self):
+        """The Swing client draws the same screens from the host in its own process as from one that serves HTTP."""
+        self.start("Host", "served", "--http", "0")
+        env = dict(self.env, AREST_PORT=str(self.port), AREST_STORE=str(self.root / "local"))
+        checked = subprocess.run([*JAVA, "-Djava.awt.headless=true", "TransportCheck"], cwd=self.root, env=env,
+                                 capture_output=True, encoding="utf-8", timeout=170)
+        self.assertEqual(checked.returncode, 0, checked.stdout + checked.stderr[-1800:])
+        self.assertEqual(checked.stdout.count("same  "), 5, checked.stdout)
 
     def test_connection_limit(self):
         self.start("Host", "full", "--http", "0")

@@ -54,11 +54,10 @@ import javax.swing.text.JTextComponent;
 //     <stacks, address, widths, registered, defaults, from, app> and the answer
 //     <stacks, style, panes, unpaired, alert> (the note above DEF("navigate")),
 //     handed to the transport this container registered (AREST_TRANSPORT): remote,
-//     POST /navigate on a serving host, or local, lambda in this process.
+//     POST /navigate on a serving host, or local, the host in this process.
 //     The App is the one this container was opened at, by its id (AREST_APP):
-//     lambda roots every navigation there. Who is signed in (AREST_CALLER) rides
-//     beside the request as the serving host's x-arest-caller, so a transition
-//     this container fires names its user as the actor, an Admin approving a
+//     lambda roots every navigation there. A transition this container fires
+//     names the host's login (AREST_LOGIN) as the actor, an Admin approving a
 //     draft as that Admin.
 //   - THE STACKS, the platform's form factor, carried from one answer to the
 //     next request.
@@ -1174,20 +1173,19 @@ public class Gui {
     // platform supports both local and remote rendering, and an admin can boot
     // this container and approve drafts with it.
     //   - remote: POST /navigate on a serving host (AREST_SERVE, or AREST_PORT on
-    //     this machine), the caller as its x-arest-caller (run_serve).
-    //   - local: this runner's own host. Reader reads lambda, the case table and a
-    //     carriers directory (AREST_LAMBDA, AREST_SCENARIOS, AREST_CARRIERS, as
-    //     Program does); the store boots as the js host boots one from carriers
-    //     (ast:File over store:state, then store:close); and main:api answers
-    //     POST navigate with the caller, the store a write leaves adopted, as
-    //     run_serve adopts it. Nothing is written anywhere, which a serving host
-    //     booted from carriers does not do either.
+    //     this machine). Who asks is that host's own login. A Workers host reads
+    //     the x-arest-caller sent beside it, from a front it trusts.
+    //   - local: the same host in this process. Host.open reads the app from its
+    //     store directory (AREST_STORE), as `Host <store directory>` does, and
+    //     the request goes to HttpTransport.request, which the listener calls, as
+    //     this process's login (AREST_LOGIN). A write is committed to the
+    //     directory's store.db.
     // WHICH ONE A PLATFORM USES IS A REGISTRATION: each is registered under its
     // name, and the platform asks for the one AREST_TRANSPORT names, remote when
     // it names none. A registration is a factory, so a transport nobody asks for
-    // costs nothing; local reads lambda and boots its store when first asked.
+    // costs nothing; local reads the app when first asked.
 
-    /** What one navigation answers: the status main:api decided and the text render:json made. */
+    /** What one navigation answers: its status and its JSON text. */
     static final class Answer {
         final int status;
         final String text;
@@ -1220,65 +1218,15 @@ public class Gui {
         }
     }
 
-    /** local: lambda in this process, over the store booted from a carriers directory. */
+    /** local: the host in this process, over the app a store directory holds. */
     static final class LocalTransport implements Transport {
-        private Object[] store;
+        LocalTransport(String store) { Host.open(store.replace('\\', '/')); }
 
-        LocalTransport(String lambda, String scenarios, String carriers) {
-            Reader.load(lambda);
-            Reader.load(scenarios);
-            Reader.loadBase(carriers, lambda);
-            Registrations.register(lambda);
-            // a base directory that holds a store names it (Reader.loadBase), and lambda boots it as it boots any
-            // composed store (main:boot)
-            if (new java.io.File(carriers, "store.db").isFile()) {
-                adopt(Arest.Ev("main:boot", Arest.CELLS.toArray()));
-                return;
-            }
-            Object built = Arest.Ev("ast:File", Arest.Ev("store:state", Arest.CELLS.toArray()));
-            for (Object cell : (Object[]) built) Arest.CELLS.add(0, cell);
-            Arest.memoClear();
-            Object closed = Arest.Ev("store:close", new Object[] { Arest.CELLS.toArray(), new Object[0], new Object[0], new Object[0] });
-            adopt(((Object[]) closed)[0]);
+        public Answer navigate(String body, String caller) {
+            Map<String, Object> out = HttpTransport.request(Host.obj("method", "POST", "resource", "navigate",
+                "caller", Router.login(), "contentType", "application/json", "body", Json.parse(body)));
+            return new Answer(((Number) out.get("status")).intValue(), String.valueOf(out.get("body")));
         }
-
-        private void adopt(Object next) {
-            Arest.CELLS.clear();
-            for (Object cell : (Object[]) next) Arest.CELLS.add(cell);
-            Arest.memoClear();
-            store = Arest.CELLS.toArray();
-        }
-
-        public synchronized Answer navigate(String body, String caller) {
-            Object[] out = (Object[]) Arest.Ev("main:api",
-                new Object[] { store, "POST", "navigate", caller == null ? "" : caller, fromJson(Json.parse(body)) });
-            if (out.length > 2) adopt(out[2]);
-            return new Answer(((Number) out[1]).intValue(), String.valueOf(out[0]));
-        }
-    }
-
-    /** JSON as lambda reads it, as the js serving host reads it (serve.js fromJson): an object is its pairs, a whole
-     *  number a number, the rest atoms. A number with a fraction is its text, as a DECIMAL column reads back from the
-     *  store: Json.parse gives it as a Double, an atom kind no primitive orders or adds (cmpAtoms orders two Longs or
-     *  two Strings), and the kernel's set order threw on a batch holding 1740 and 13.5. A whole one past a Long is
-     *  its text too. */
-    static Object fromJson(Object x) {
-        if (x instanceof Object[]) {
-            Object[] a = (Object[]) x, out = new Object[a.length];
-            for (int i = 0; i < a.length; i++) out[i] = fromJson(a[i]);
-            return out;
-        }
-        if (x instanceof Map) {
-            List<Object> out = new ArrayList<Object>();
-            for (Map.Entry<?, ?> e : ((Map<?, ?>) x).entrySet()) out.add(new Object[] { String.valueOf(e.getKey()), fromJson(e.getValue()) });
-            return out.toArray();
-        }
-        if (x instanceof Long || x instanceof Integer) return Long.valueOf(((Number) x).longValue());
-        if (x instanceof Number) {
-            double d = ((Number) x).doubleValue();
-            if (d == Math.rint(d) && Math.abs(d) < 9.2e18) return Long.valueOf((long) d);
-        }
-        return String.valueOf(x);
     }
 
     interface TransportFactory { Transport make(); }
@@ -1288,9 +1236,7 @@ public class Gui {
 
     static {
         registerTransport("remote", () -> new RemoteTransport(serveBase()));
-        registerTransport("local", () -> new LocalTransport(Reader.path("AREST_LAMBDA", "../../arest"),
-            Reader.path("AREST_SCENARIOS", "../../engine/shared/scenarios.canon"),
-            Reader.path("AREST_CARRIERS", "../base")));
+        registerTransport("local", () -> new LocalTransport(Reader.path("AREST_STORE", ".")));
     }
 
     /** Register a transport under its name; the last registration of a name is the one asked for. */
@@ -1354,7 +1300,7 @@ public class Gui {
     /** The App this container was opened at (AREST_APP), by its id, or none. */
     static String appOf() { String a = System.getenv("AREST_APP"); return a == null || a.isEmpty() ? null : a; }
 
-    /** Who is signed in (AREST_CALLER), sent as the serving host's caller, or nobody. */
+    /** Who a front that a Workers host trusts asks for (AREST_CALLER), or nobody. */
     static String callerOf() { String c = System.getenv("AREST_CALLER"); return c == null || c.isEmpty() ? null : c; }
 
     /** One platform: what it registered and the last frame lambda answered, panes it left out kept. */

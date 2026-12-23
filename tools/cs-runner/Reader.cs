@@ -232,7 +232,7 @@ public static class Reader
             throw new Exception("lambda reader: " + what + ": " + p.Arity.Count + " K constructors not of one element:\n  " + string.Join("\n  ", p.Arity));
     }
 
-    // An entry file may name its PARTS: `PART("lambda/read");` loads that file, relative to the entry's directory, at
+    // An entry file may name its PARTS: `PART("base");` loads that file, relative to the entry's directory, at
     // that point, then goes on. A part names no parts. What was read as the entry (module:text) is its text and then
     // each part's text in the order named, joined with nothing.
     public static void Load(string path)
@@ -265,26 +265,6 @@ public static class Reader
         var o = new List<object>();
         Parse(Encoding.UTF8.GetBytes(text), "carrier text", (name, body) => o.Add(new object[] { "CELL", name, body }));
         return o.ToArray();
-    }
-
-    // THE BASE IS NAMED, NOT READ, as the Java and JS hosts name it: where dir holds store.db, the cells
-    // name it in state:base_db and lambda reads it whole at boot.
-    public static void LoadBase(string dir)
-    {
-        // AREST_STORE_DB, set, names the database a read is answered over (state:store_db, as a served store's cells name it); unset, the store is the one held in memory, as the unit tests and the case table need it
-        var storeDb = Path("AREST_STORE_DB", "");
-        if (storeDb != "")
-        {
-            if (!File.Exists(storeDb)) throw new Exception("AREST_STORE_DB names no database: " + storeDb);
-            Arest.CELLS.Add(new object[] { "CELL", "state:store_db", System.IO.Path.GetFullPath(storeDb).Replace('\\', '/') });
-        }
-        var db = System.IO.Path.Combine(dir, "store.db");
-        if (File.Exists(db))
-        {
-            Arest.CELLS.Add(new object[] { "CELL", "state:base_db", System.IO.Path.GetFullPath(db).Replace('\\', '/') });
-            return;
-        }
-        Console.Error.Write("no base at " + dir + ": nothing composed under the readings\n");
     }
 
     public static string Path(string var, string dflt)

@@ -1,5 +1,8 @@
 import java.io.BufferedReader;
+import java.io.FileDescriptor;
+import java.io.FileOutputStream;
 import java.io.InputStreamReader;
+import java.io.PrintStream;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -29,12 +32,12 @@ import java.util.Map;
 public class Host {
     static String db;
     static boolean fromRouter;
+    // the protocol's stream, kept before stdout is given to whatever a registration prints
+    static final PrintStream OUT = new PrintStream(new FileOutputStream(FileDescriptor.out), true, StandardCharsets.UTF_8);
 
-    public static void main(String[] args) throws Exception {
-        System.setOut(System.err);
-        long t0 = System.nanoTime();
-        String dir = args[0].replace('\\', '/');
-        fromRouter = args.length > 1 && "--from-router".equals(args[1]);
+    // the app a store directory holds, asked as this process's login: lambda/base, its DEFs, the registrations and
+    // its database
+    static void open(String dir) {
         Router.loginRaw = Reader.path("AREST_LOGIN", "");
         Router.loginUrl = Reader.path("AREST_LOGIN_URL", "");
         String base = Compile.basePath();
@@ -46,6 +49,14 @@ public class Host {
             Arest.Ev("app:init", db);
             System.err.println("host: " + db + " created from the app's facts");
         }
+    }
+
+    public static void main(String[] args) throws Exception {
+        System.setOut(System.err);
+        long t0 = System.nanoTime();
+        String dir = args[0].replace('\\', '/');
+        fromRouter = args.length > 1 && "--from-router".equals(args[1]);
+        open(dir);
         System.err.println("host: " + dir + " loaded in " + (System.nanoTime() - t0) / 1000000 + " ms");
         if (args.length > 1 && "--http".equals(args[1])) {
             // HttpTransport.request also serializes background stream reads with the app's evaluator.
@@ -57,7 +68,7 @@ public class Host {
             long t1 = System.nanoTime();
             Object[] out = call(args[2], given, Router.login());
             System.err.println("host: " + args[2] + " answered in " + (System.nanoTime() - t1) / 1000000 + " ms");
-            Serve.OUT.println(out[0]);
+            OUT.println(out[0]);
             if ((Boolean) out[1]) System.exit(1);
             return;
         }
@@ -67,7 +78,7 @@ public class Host {
             Object reply;
             try { reply = handle((Map<?, ?>) Gui.Json.parse(line)); }
             catch (Throwable e) { reply = fail(null, String.valueOf(e.getMessage())); }
-            if (reply != null) Serve.OUT.println(Gui.Json.write(reply));
+            if (reply != null) OUT.println(Gui.Json.write(reply));
             if (fromRouter) ChangeFeed.flush();
         }
     }

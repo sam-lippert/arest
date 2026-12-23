@@ -35,7 +35,7 @@ import java.util.concurrent.atomic.AtomicLong;
 // credential where AREST_LOGIN_URL names who vouches for it: login, loginOf). AREST_HTTP_PORT, when set, serves HTTP on
 // 127.0.0.1 too: /<app>/<resource> is passed to that app's server with the same login as MCP.
 public class Router {
-    static final PrintStream OUT = Serve.OUT;
+    static final PrintStream OUT = Host.OUT;
     static final long IDLE_MS = 600000L;
     static final long STOP_WAIT_S = 180L;
     static final int MAX_ANSWER = 2000000;
@@ -139,10 +139,10 @@ public class Router {
         ASKED.put(rid, f);
         // the question is the fact and why, and the one field is the yes: a form with further fields was not shown by
         // the client at all and came back cancelled, and the caller shows what the fact rests on
-        Object ask = Serve.obj("jsonrpc", "2.0", "id", rid, "method", "elicitation/create", "params", Serve.obj(
+        Object ask = Host.obj("jsonrpc", "2.0", "id", rid, "method", "elicitation/create", "params", Host.obj(
             "message", say("route:ask", x.name, Host.core(fact), why),
-            "requestedSchema", Serve.obj("type", "object",
-                "properties", Serve.obj("approve", Serve.obj("type", "boolean", "title", say("route:approve_title"),
+            "requestedSchema", Host.obj("type", "object",
+                "properties", Host.obj("approve", Host.obj("type", "boolean", "title", say("route:approve_title"),
                     "description", say("route:approve_note"))),
                 "required", new Object[] { "approve" })));
         synchronized (OUT) { OUT.println(Gui.Json.write(ask)); }
@@ -159,7 +159,7 @@ public class Router {
         Map<String, Object> args = new LinkedHashMap<String, Object>();
         args.put("args", new Object[] { new Object[] { fact } });
         args.put("caller", who);
-        Map<?, ?> r = x.request("tools/call", Serve.obj("name", "assert", "arguments", args));
+        Map<?, ?> r = x.request("tools/call", Host.obj("name", "assert", "arguments", args));
         if (r.get("error") != null) return new Object[] { String.valueOf(((Map<?, ?>) r.get("error")).get("message")), true };
         Map<?, ?> result = (Map<?, ?>) r.get("result");
         StringBuilder said = new StringBuilder();
@@ -224,7 +224,7 @@ public class Router {
                 // a call that throws (an app busy with its compile, an app not compiled) is answered under its own id, or
                 // the client, which matches an answer to its call by id, waits on it until its own timeout
                 try { Map<?, ?> m = (Map<?, ?>) Gui.Json.parse(l); id = m.get("id"); reply = handle(m); }
-                catch (Throwable e) { reply = id == null ? null : Serve.fail(id, String.valueOf(e.getMessage())); }
+                catch (Throwable e) { reply = id == null ? null : Host.fail(id, String.valueOf(e.getMessage())); }
                 if (reply != null) synchronized (OUT) { OUT.println(Gui.Json.write(reply)); }
             });
         }
@@ -275,7 +275,7 @@ public class Router {
         for (App a : gone) a.stop();
         if (changed && tell) {
             System.err.println("router: the registry changed; " + APPS.size() + " apps: " + String.join(", ", APPS.keySet()));
-            synchronized (OUT) { OUT.println(Gui.Json.write(Serve.obj("jsonrpc", "2.0", "method", "notifications/tools/list_changed"))); }
+            synchronized (OUT) { OUT.println(Gui.Json.write(Host.obj("jsonrpc", "2.0", "method", "notifications/tools/list_changed"))); }
         }
     }
 
@@ -291,9 +291,9 @@ public class Router {
             String version = java.util.Arrays.asList("2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25").contains(asked) ? asked : "2024-11-05";
             Object caps = p.get("capabilities");
             canElicit = version.compareTo("2025-06-18") >= 0 && caps instanceof Map && ((Map<?, ?>) caps).containsKey("elicitation");
-            return Serve.reply(id, Serve.obj("protocolVersion", version,
-                "capabilities", Serve.obj("tools", Serve.obj("listChanged", true), "prompts", Serve.obj(), "resources", Serve.obj()),
-                "serverInfo", Serve.obj("name", "arest", "version", "1.0.0"),
+            return Host.reply(id, Host.obj("protocolVersion", version,
+                "capabilities", Host.obj("tools", Host.obj("listChanged", true), "prompts", Host.obj(), "resources", Host.obj()),
+                "serverInfo", Host.obj("name", "arest", "version", "1.0.0"),
                 "instructions", say("route:instructions", (Object) names())));
         }
         // the verbalization patterns, each a prompt <name, description, text>, and the skill they make, each resource
@@ -303,12 +303,12 @@ public class Router {
             List<Object> out = new ArrayList<Object>();
             for (Object row : rows("app:prompts")) {
                 Object[] r = (Object[]) row;
-                if ("prompts/list".equals(method)) out.add(Serve.obj("name", text(r[0]), "description", text(r[1])));
-                else if (want.equals(text(r[0]))) return Serve.reply(id, Serve.obj("description", text(r[1]),
-                    "messages", new Object[] { Serve.obj("role", "user", "content", Serve.obj("type", "text", "text", text(r[2]))) }));
+                if ("prompts/list".equals(method)) out.add(Host.obj("name", text(r[0]), "description", text(r[1])));
+                else if (want.equals(text(r[0]))) return Host.reply(id, Host.obj("description", text(r[1]),
+                    "messages", new Object[] { Host.obj("role", "user", "content", Host.obj("type", "text", "text", text(r[2]))) }));
             }
-            if ("prompts/get".equals(method)) return Serve.fail(id, say("route:no_prompt", want));
-            return Serve.reply(id, Serve.obj("prompts", out.toArray()));
+            if ("prompts/get".equals(method)) return Host.fail(id, say("route:no_prompt", want));
+            return Host.reply(id, Host.obj("prompts", out.toArray()));
         }
         if ("resources/list".equals(method) || "resources/read".equals(method)) {
             String want = String.valueOf(p.get("uri"));
@@ -316,12 +316,12 @@ public class Router {
             for (Object row : rows("app:skills")) {
                 Object[] r = (Object[]) row;
                 if ("resources/list".equals(method))
-                    out.add(Serve.obj("uri", text(r[0]), "name", text(r[1]), "description", text(r[2]), "mimeType", text(r[3])));
-                else if (want.equals(text(r[0]))) return Serve.reply(id, Serve.obj("contents", new Object[] {
-                    Serve.obj("uri", want, "mimeType", text(r[3]), "text", text(r[4])) }));
+                    out.add(Host.obj("uri", text(r[0]), "name", text(r[1]), "description", text(r[2]), "mimeType", text(r[3])));
+                else if (want.equals(text(r[0]))) return Host.reply(id, Host.obj("contents", new Object[] {
+                    Host.obj("uri", want, "mimeType", text(r[3]), "text", text(r[4])) }));
             }
-            if ("resources/read".equals(method)) return Serve.fail(id, say("route:no_resource", want));
-            return Serve.reply(id, Serve.obj("resources", out.toArray()));
+            if ("resources/read".equals(method)) return Host.fail(id, say("route:no_resource", want));
+            return Host.reply(id, Host.obj("resources", out.toArray()));
         }
         if ("tools/list".equals(method)) {
             Object[] apps = names(), own, verbs;
@@ -334,7 +334,7 @@ public class Router {
             List<Object> tools = new ArrayList<Object>();
             for (Object row : own) tools.add(tool((Object[]) row, apps, true));
             for (Object row : verbs) tools.add(tool((Object[]) row, apps, false));
-            return Serve.reply(id, Serve.obj("tools", tools.toArray()));
+            return Host.reply(id, Host.obj("tools", tools.toArray()));
         }
         if ("tools/call".equals(method)) {
             String name = String.valueOf(p.get("name"));
@@ -360,16 +360,16 @@ public class Router {
             }
             // the caller is this router's login and no client's word: a call that names another caller is asked as this one
             a.put("caller", login());
-            Map<?, ?> r = x.request("tools/call", Serve.obj("name", name, "arguments", a));
+            Map<?, ?> r = x.request("tools/call", Host.obj("name", name, "arguments", a));
             if (r.get("error") != null) return text(id, String.valueOf(((Map<?, ?>) r.get("error")).get("message")), true);
             Map<?, ?> result = (Map<?, ?>) r.get("result");
             int size = 0;
             if (result.get("content") instanceof Object[]) for (Object c : (Object[]) result.get("content")) size += String.valueOf(((Map<?, ?>) c).get("text")).length();
             if (size > MAX_ANSWER) return text(id, say("route:too_large", name, app, String.valueOf(size), String.valueOf(MAX_ANSWER)), true);
-            return Serve.reply(id, result);
+            return Host.reply(id, result);
         }
         if (id == null) return null;
-        return Serve.fail(id, say("route:unknown_method", method));
+        return Host.fail(id, say("route:unknown_method", method));
     }
 
     // a tool as a client lists it: its name and Description, and the arguments it takes, `app` first where it takes one
@@ -378,17 +378,17 @@ public class Router {
         Map<String, Object> props = new LinkedHashMap<String, Object>();
         List<Object> required = new ArrayList<Object>();
         if (!(own && "apps".equals(name))) {
-            props.put("app", Serve.obj("type", "string", "enum", apps, "description", say("route:app_param")));
+            props.put("app", Host.obj("type", "string", "enum", apps, "description", say("route:app_param")));
             required.add("app");
         }
-        if (!own) props.put("args", Serve.obj("type", "array", "description", say("route:args_param")));
+        if (!own) props.put("args", Host.obj("type", "array", "description", say("route:args_param")));
         if (own && "request_fact".equals(name)) {
-            props.put("fact", Serve.obj("type", "array", "description", say("route:fact_param")));
-            props.put("why", Serve.obj("type", "string", "description", say("route:why_param")));
+            props.put("fact", Host.obj("type", "array", "description", say("route:fact_param")));
+            props.put("why", Host.obj("type", "string", "description", say("route:why_param")));
             required.add("fact");
         }
-        return Serve.obj("name", name, "description", String.valueOf(row[1]),
-            "inputSchema", Serve.obj("type", "object", "properties", props, "required", required.toArray()));
+        return Host.obj("name", name, "description", String.valueOf(row[1]),
+            "inputSchema", Host.obj("type", "object", "properties", props, "required", required.toArray()));
     }
 
     // Opt-in only (AREST_HTTP_PORT above). Split off the app before decoding it so an encoded
@@ -400,7 +400,7 @@ public class Router {
             String name = rest.isEmpty() ? "" : HttpTransport.segment(i < 0 ? rest : rest.substring(0, i));
             refresh(true);
             App x = APPS.get(name);
-            if (x == null) return HttpTransport.json(Serve.status(word("route:not_found")), word("route:no_app", name, names()));
+            if (x == null) return HttpTransport.json(HttpTransport.status(word("route:not_found")), word("route:no_app", name, names()));
             params.put("app", name);
             params.put("resource", i < 0 ? "" : rest.substring(i + 1));
             Map<?, ?> r = x.request("http/request", params);
@@ -409,7 +409,7 @@ public class Router {
     }
 
     static Map<String, Object> text(Object id, String s, boolean err) {
-        return Serve.reply(id, Serve.obj("content", new Object[] { Serve.obj("type", "text", "text", s) }, "isError", err));
+        return Host.reply(id, Host.obj("content", new Object[] { Host.obj("type", "text", "text", s) }, "isError", err));
     }
 
     // what a word of the core answers over the parts this host knows, passed as one sequence
@@ -471,7 +471,7 @@ public class Router {
             while (!closing && !p.waitFor(5, TimeUnit.SECONDS)) {
                 if (token == null) continue;
                 long s = (System.currentTimeMillis() - from) / 1000;
-                Object line = Serve.obj("jsonrpc", "2.0", "method", "notifications/progress", "params", Serve.obj("progressToken", token,
+                Object line = Host.obj("jsonrpc", "2.0", "method", "notifications/progress", "params", Host.obj("progressToken", token,
                     "progress", s, "message", say("route:progress", name, String.valueOf(s), String.valueOf(built.length() >> 20))));
                 synchronized (OUT) { OUT.println(Gui.Json.write(line)); }
             }
@@ -559,12 +559,12 @@ public class Router {
                     if (proc == me) error = say("route:exited", exitOf(me), dir + "/serve.log");
                     if (proc != me && proc != null) return;
                 }
-                for (CompletableFuture<Map<?, ?>> f : pending.values()) f.complete(Serve.fail(null, say("route:exited_call", name, dir + "/serve.log")));
+                for (CompletableFuture<Map<?, ?>> f : pending.values()) f.complete(Host.fail(null, say("route:exited_call", name, dir + "/serve.log")));
                 pending.clear();
             });
             rd.setDaemon(true);
             rd.start();
-            send("initialize", Serve.obj());
+            send("initialize", Host.obj());
         }
 
         static String exitOf(Process p) { try { return String.valueOf(p.exitValue()); } catch (Exception e) { return "running"; } }
@@ -591,9 +591,9 @@ public class Router {
                 me = proc;
                 read = drained;
                 try {
-                    to.write(Gui.Json.write(Serve.obj("jsonrpc", "2.0", "id", id, "method", method, "params", params)) + "\n");
+                    to.write(Gui.Json.write(Host.obj("jsonrpc", "2.0", "id", id, "method", method, "params", params)) + "\n");
                     to.flush();
-                } catch (java.io.IOException e) { pending.remove(id); return Serve.fail(null, say("route:exited_call", name, dir + "/serve.log")); }
+                } catch (java.io.IOException e) { pending.remove(id); return Host.fail(null, say("route:exited_call", name, dir + "/serve.log")); }
             }
             while (true) {
                 try { return f.get(1, TimeUnit.SECONDS); }
@@ -605,7 +605,7 @@ public class Router {
                         if (f.isDone()) { pending.remove(id); return f.get(); }
                         pending.remove(id);
                         synchronized (this) { if (proc == me) error = say("route:exited", exitOf(me), dir + "/serve.log"); }
-                        return f.isDone() ? f.get() : Serve.fail(null, say("route:exited_call", name, dir + "/serve.log"));
+                        return f.isDone() ? f.get() : Host.fail(null, say("route:exited_call", name, dir + "/serve.log"));
                     }
                 }
             }

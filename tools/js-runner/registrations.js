@@ -72,7 +72,7 @@ function register(lambdaPath, lambdaText, store, kept) {
   // object -> path: the directory the composition's lambda was read from
   reg("module:root", () => root);
   // object -> text: the lambda file's text as this host read it when it loaded its definitions (a loader that hands
-  // lambda to another evaluator, as wasm.js does, gives the text it handed)
+  // lambda to another evaluator, as host.js in tools/rust-host does, gives the text it handed)
   reg("module:text", () => {
     const t = lambdaText !== undefined ? lambdaText : A.LOADED.get(lambdaPath);
     if (t === undefined) throw new Error("module:text: no lambda was loaded from " + lambdaPath);
@@ -310,7 +310,4 @@ function run(x) {
 let OBSERVER = null;
 const observe = (f) => { OBSERVER = f; };
 
-const unwatch = (p) => { if (STORE) STORE.unwatch(p); };
-
-// masterKey: the key a host holds, for the host's own call that passes it to lambda (serve.js, perform:auth_headers)
-module.exports = { register, settled, waiting, unwatch, observe, store: () => STORE, masterKey: () => masterKey(ROOT) };
+module.exports = { register, settled, waiting, observe, store: () => STORE };

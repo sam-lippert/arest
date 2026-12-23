@@ -8,11 +8,10 @@
 // panic cannot be caught (wasm) or must not happen (UEFI). No meaning lives here and no speed: no
 // memo and no twin, since a strategy a host keeps is one every other host must keep too.
 //
-// THE MU IS A LIBRARY with three callers: the CLI (src/main.rs, src/laws.rs), engine/os on bare
-// UEFI, and a wasm module. Lambda is READ, not compiled in: a caller hands the texts of lambda, the
-// case table and the scenarios to `load`, from files (the CLI, and UEFI, whose files are the boot volume's) or from
-// its loader (wasm). The platform's registrations are the
-// caller's too (src/platform.rs natively; the loader's on wasm).
+// The mu is a library with three callers: arest-serve (src/serve.rs), engine/os on bare UEFI, and a wasm
+// module. Lambda is read, not compiled in: a caller hands the texts of lambda/base and an app's DEFs to
+// `load`, from files (on UEFI, the boot volume's) or from its loader (wasm). The platform's registrations
+// are the caller's too (src/platform.rs natively; the loader's on wasm).
 #![allow(clippy::new_without_default)]
 
 use std::cell::{OnceCell, RefCell};
@@ -774,16 +773,6 @@ pub fn load_with(src: &str, what: &str, resolve: &dyn Fn(&str) -> Result<String,
     Ok(())
 }
 
-/// The parts an entry text names, in order, registering nothing.
-pub fn part_names(src: &str) -> Result<Vec<String>, String> {
-    let mut names = Vec::new();
-    {
-        let mut on_part = |name: String| -> Result<(), String> { names.push(name); Ok(()) };
-        parse(src, "entry", &mut |_, _| Ok(()), Some(&mut on_part))?;
-    }
-    Ok(names)
-}
-
 /// The text loaded as `what`, as it was read.
 pub fn loaded(what: &str) -> Option<Rc<str>> { LOADED.with(|l| l.borrow().get(what).cloned()) }
 
@@ -863,62 +852,6 @@ pub fn round(x: &V) -> R {
     Ok(V::N(o as i64))
 }
 
-
-// ---- the contract ----------------------------------------------------------------------------------
-
-/// What lambda's `main` answers over the cells and the command line: its text and its flag.
-pub fn ask(argv: &[&str]) -> Result<(String, bool), String> {
-    let addr = q(argv.iter().map(|s| a(s)).collect());
-    let out = ev(&a("main"), &q(vec![cells(), addr]))?;
-    let o = seq(&out)?;
-    Ok((text(o.first().ok_or("main answered <>")?)?, is_t(o.get(1).ok_or("main answered one value")?)))
-}
-
-/// The resource interface: lambda's main:api over the cells, shown.
-pub fn api(method: &str, resource: &str, caller: &str, fact: &[&str]) -> Result<String, String> {
-    let f = q(fact.iter().map(|s| a(s)).collect());
-    let out = ev(&a("main:api"), &q(vec![cells(), a(method), a(resource), a(caller), f]))?;
-    text(&ev(&a("system:show"), &out)?)
-}
-
-/// The store lambda boots over the cells (main:boot), for laws applied one by one.
-pub fn boot_store() -> R { ev(&a("main:boot"), &cells()) }
-
-/// Read lambda, the case table and the scenarios from the files the environment names (defaults relative to
-/// tools/rust-host, as the other hosts' defaults are), and name the base: where AREST_CARRIERS holds store.db
-/// the cells name it in state:base_db and lambda reads it whole at boot. Answers lambda's path.
-#[cfg(not(any(target_arch = "wasm32", target_os = "uefi")))]
-pub fn load_from_env() -> Result<String, String> {
-    let path = |k: &str, d: &str| std::env::var(k).ok().filter(|v| !v.is_empty()).unwrap_or_else(|| d.to_string());
-    let read = |p: &str| std::fs::read_to_string(p).map_err(|e| format!("lambda reader: cannot read {}: {}", p, e));
-    // a file's parts are read relative to its own directory
-    let load_file = |p: &str| -> Result<(), String> {
-        let dir = std::path::Path::new(p).parent().map(|d| d.to_path_buf()).unwrap_or_default();
-        load_with(&read(p)?, p, &|part| read(&dir.join(part).to_string_lossy()))
-    };
-    let lambda = path("AREST_LAMBDA", "../../arest");
-    load_file(&lambda)?;
-    let t = path("AREST_TESTS", "../../arest.tests");
-    load_file(&t)?;
-    let s = path("AREST_SCENARIOS", "../../engine/shared/scenarios.canon");
-    load_file(&s)?;
-    // AREST_STORE_DB, set, names the database a read is answered over (state:store_db, as a served store's cells name it); unset, the store is the one held in memory, as the unit tests and the case table need it
-    let store_db = path("AREST_STORE_DB", "");
-    if !store_db.is_empty() {
-        let full = std::fs::canonicalize(&store_db).map_err(|_| format!("AREST_STORE_DB names no database: {}", store_db))?;
-        push_cell("state:store_db", a(&full.to_string_lossy().trim_start_matches(r"\\?\").replace('\\', "/")));
-    }
-    let base = path("AREST_CARRIERS", "../base");
-    let db = std::path::Path::new(&base).join("store.db");
-    if db.is_file() {
-        let full = std::fs::canonicalize(&db).map_err(|e| e.to_string())?.to_string_lossy().trim_start_matches(r"\\?\").replace('\\', "/");
-        push_cell("state:base_db", a(&full));
-    } else {
-        eprint!("no base at {}: nothing composed under the readings
-", base);
-    }
-    Ok(lambda)
-}
 
 /// Run work on a thread whose stack is as deep as the Java host's (-Xss512m): lambda recurses past a default
 /// thread's stack.

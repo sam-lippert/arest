@@ -1,13 +1,10 @@
 # the image holds what one served store reads, and nothing else
 *
-!arest
-!kernel
-!lambda
-!tools/js-runner/arest.js
-!tools/js-runner/registrations.js
-!tools/js-runner/serve.js
+!lambda/base
+!tools/js-runner/*.js
 !tools/js-runner/package.json
 !tools/java-runner/*.java
+!tools/java-runner/browser.html
+!tools/java-runner/resource-client.mjs
 !tools/lib/sqlite-jdbc.jar
 !tools/lib/slf4j-api.jar
-!tools/lib/junit-platform-console-standalone.jar

@@ -46,7 +46,7 @@ public class Compile {
             said = Arest.Ev("app:install", bdb);
             Registrations.unwatch(bdb);
             installed = "T".equals(Arest.Ev("route:is_installed", said));
-            Serve.OUT.println(Router.say("route:installed", said));
+            Host.OUT.println(Router.say("route:installed", said));
             if (!installed) discard(bdb);
         }
         // the facts written to the store served since it was built, answered over the DEFs it was built from
@@ -56,7 +56,7 @@ public class Compile {
             pb.redirectError(ProcessBuilder.Redirect.INHERIT);
             Process h = pb.start();
             String out = new String(h.getInputStream().readAllBytes(), StandardCharsets.UTF_8).trim();
-            if (h.waitFor() != 0) { Serve.OUT.println(out); System.exit(1); }
+            if (h.waitFor() != 0) { Host.OUT.println(out); System.exit(1); }
             carried = Host.core(Gui.Json.parse(out));
         }
         // the store the DEFs build, the facts carried judged into it as one write
@@ -67,7 +67,7 @@ public class Compile {
             answer = Arest.Ev("verb:assert", new Object[] { bdb, Router.login(), new Object[] { carried } });
             if (!"T".equals(Arest.Ev("route:committed", new Object[] { answer }))) {
                 Registrations.unwatch(bdb);
-                Serve.OUT.println(Router.say("route:carry_refused", answer));
+                Host.OUT.println(Router.say("route:carry_refused", answer));
                 System.exit(1);
             }
             answer = ((Object[]) answer)[0];
@@ -78,14 +78,14 @@ public class Compile {
             String kept = db + ".lambda";
             for (int i = 1; new File(kept).exists(); i++) kept = db + ".lambda." + i;
             moveAll(db, kept);
-            Serve.OUT.println(Router.say("route:not_carried", db, kept));
+            Host.OUT.println(Router.say("route:not_carried", db, kept));
         } else if (ours) {
             moveAll(db, db + ".prev");
             for (String x : BESIDE) { Files.deleteIfExists(Paths.get(lam + ".prev" + x)); move(lam + x, lam + ".prev" + x); }
         }
         for (String x : BESIDE) move(blam + x, lam + x);
         moveAll(bdb, db);
-        if (!installed) Serve.OUT.println(Router.say("route:carried", String.valueOf(n), answer));
+        if (!installed) Host.OUT.println(Router.say("route:carried", String.valueOf(n), answer));
     }
 
     // what the census writes: the DEFs, the places and statements of the store, what the readings say, and the change

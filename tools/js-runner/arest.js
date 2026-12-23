@@ -265,7 +265,7 @@ function load(path, read = readFile, partPath = partOf) {
   let text;
   try { text = read(path); }
   catch (e) { throw new Error("lambda reader: cannot read " + path + ": " + e.message); }
-  // An entry file may name its PARTS: PART("lambda/read"); loads that file, relative to the entry's directory, at
+  // An entry file may name its PARTS: PART("base"); loads that file, relative to the entry's directory, at
   // that point. What was read as the entry (module:text) is its text and then each part's text in the order named.
   const define = (name, body) => {
     if (DEFS.has(name)) throw new Error("duplicate DEF: " + name);
@@ -386,23 +386,4 @@ function path(name, dflt) {
   return v === undefined || v === "" ? dflt : v;
 }
 
-// THE BASE A MODULE COMPOSES IS NAMED, NOT READ, as the Java station names it (Reader.loadBase): where dir
-// holds store.db (the base a compile-store of the metamodel wrote, tools/base), the cells name it in state:base_db and
-// lambda reads it whole at boot (main:boot: store:base_boot), its schema from _defs and its facts from _readings; a
-// directory with no store composes no base, which is how the base is built: compile-store of the metamodel into an empty tools/base composes nothing and writes it.
-function loadBase(dir, lambda = path("AREST_LAMBDA", __dirname + "/../../arest")) {
-  // AREST_STORE_DB, set, names the database a read is answered over (state:store_db, as a served store's cells name it); unset, the store is the one held in memory, as the unit tests and the case table need it
-  const storeDb = path("AREST_STORE_DB", "");
-  if (storeDb !== "") {
-    if (!fs.existsSync(storeDb)) throw new Error("AREST_STORE_DB names no database: " + storeDb);
-    CELLS.push(["CELL", "state:store_db", require("path").resolve(storeDb).replace(/\\/g, "/")]);
-  }
-  const db = dir + "/store.db";
-  if (fs.existsSync(db) && fs.statSync(db).isFile()) {
-    CELLS.push(["CELL", "state:base_db", require("path").resolve(db).replace(/\\/g, "/")]);
-    return;
-  }
-  process.stderr.write("no base at " + dir + ": nothing composed under the readings\n");
-}
-
-module.exports = { loadDefs, readValue, later, has: (name) => DEFS.has(name), DEFS, CELLS, PRIMS, LOADED, register, Ev, seq, at, show, deepEq, load, cells, path, loadBase, num };
+module.exports = { loadDefs, readValue, later, has: (name) => DEFS.has(name), DEFS, CELLS, PRIMS, LOADED, register, Ev, seq, at, show, deepEq, load, cells, path, num };

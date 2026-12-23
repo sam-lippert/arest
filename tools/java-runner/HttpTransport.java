@@ -25,6 +25,12 @@ final class HttpTransport {
     static final int MAX_FRAME = 1024 * 1024;
     static final int MAX_STREAMS = 32;
 
+    // an answer's status as a number: the core's is a numeral's text
+    static long status(Object s) {
+        if (s instanceof Number) return ((Number) s).longValue();
+        try { return Long.parseLong(String.valueOf(s)); } catch (NumberFormatException e) { return 500L; }
+    }
+
     interface Endpoint {
         Map<?, ?> answer(Map<String, Object> params) throws Exception;
     }
@@ -48,7 +54,7 @@ final class HttpTransport {
                 catch (IllegalArgumentException e) { result = error(400); }
                 catch (Exception e) { result = error(500); }
                 if (result == null) { transferred = true; return; }
-                int status = (int) Serve.status(result.get("status"));
+                int status = (int) status(result.get("status"));
                 byte[] bytes = String.valueOf(result.get("body")).getBytes(StandardCharsets.UTF_8);
                 h.set("Content-Type", HTML.equals(result.get("contentType")) ? HTML : JSON);
                 if (status == 405) h.set("Allow", ex.getRequestURI().getRawPath().matches(".*/(navigate|submit|panes)") ? "GET, POST" : "GET");
@@ -107,7 +113,7 @@ final class HttpTransport {
             params.put("watch", id);
             // The router splits the app prefix in place. Retain the original path for every probe.
             Map<?, ?> first = endpoint.answer(new LinkedHashMap<>(params));
-            long status = Serve.status(first.get("status"));
+            long status = status(first.get("status"));
             if (status != 200) return error(status);
             if (!(first.get("watch") instanceof String) || !(first.get("projection") instanceof String))
                 return error(500);
@@ -146,7 +152,7 @@ final class HttpTransport {
             ChangeFeed.await((String) params.get("watch"), heartbeat - System.nanoTime());
             if (!Router.login().equals(params.get("caller"))) { event(ex, "invalidate"); return; }
             Map<?, ?> next = endpoint.answer(new LinkedHashMap<>(params));
-            long status = Serve.status(next.get("status"));
+            long status = status(next.get("status"));
             if (status != 304) {
                 if (status != 200) {
                     if (status == 403 || status == 404) event(ex, "invalidate");
@@ -295,7 +301,7 @@ final class HttpTransport {
         if (!"application/json".equalsIgnoreCase(String.valueOf(p.get("contentType")))) return error(415);
         if (!submission(args)) return error(400);
         Map<String, Object> result = resource("verb:submit", caller, (Object[]) args);
-        long status = Serve.status(result.get("status"));
+        long status = status(result.get("status"));
         if (status != 200 && status != 409 && status != 422) return error(500);
         if (nativeFrame == null) return json(status, result);
         // Supply the verdict on a separate operand. Only a completed server
@@ -408,7 +414,7 @@ final class HttpTransport {
             Registrations.Stamp stamp = watching ? ChangeFeed.sample() : null;
             if (watching && ChangeFeed.current(id, stamp)) return Host.obj("status", 304L);
             Map<String, Object> resource = resource("verb:resource", caller, new Object[] { path });
-            long status = Serve.status(resource.get("status"));
+            long status = status(resource.get("status"));
             if (status < 200 || status > 599) return error(500);
             if (watching) {
                 if (status != 200) return error(status);

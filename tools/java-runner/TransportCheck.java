@@ -1,26 +1,25 @@
 import java.util.List;
 
-// THE TWO TRANSPORTS ANSWER ALIKE (Gui.java, THE TRANSPORTS): a screen is the same bytes whether lambda
-// ran in this process or behind a serving host. This walks one fixed sequence of navigations through the
-// local and the remote transport in step -- each request built once, by Gui.requestBody, and handed to
-// both -- and prints, per screen, each side's status, its length and its time, and whether the texts are
-// the same bytes. The exit status is 0 only when every screen is.
+// The two transports answer alike (Gui.java, THE TRANSPORTS). A screen is the same bytes whether the host
+// ran in this process or behind its HTTP listener. This walks one fixed sequence of navigations through the
+// local and the remote transport in step. Each request is built once, by Gui.requestBody, and handed to
+// both. Per screen it prints each side's status, its length and its time, and whether the texts are the
+// same bytes. The exit status is 0 only when every screen is.
 //
 //   java TransportCheck [app] [caller]
 //
-// The serving host (AREST_SERVE, or AREST_PORT on this machine) must be booted over the carriers the local
-// transport reads (AREST_CARRIERS, tools/base unless set) with no AREST_STORE_DB, since the
-// sequence writes: its save answers 201 on both sides, and both must start from the same store. The
-// screens are the base store's, walked as a renderer's parity check walks them: the root, a list, an entity,
-// an entry form and its save, and an empty save, which the gate refuses with its alert.
+// The sequence writes, so the serving host (AREST_SERVE, or AREST_PORT on this machine) and the local
+// transport (AREST_STORE) are each given a copy of one store directory, built from
+// tools/lean-host/examples/desk. The screens are the root, a collection, an entity, a transition the server
+// offers, and the same link again, which it no longer offers. tools/lean-host/tests/streams.py runs it.
 public class TransportCheck {
+    static final Object[] ASSIGN = { "submit", "SupportCase", "SC-1042", "Assign case" };
     static final Object[][] SCREENS = {
-        { "root", new Object[0], null },
-        { "list", new Object[] { "Function" }, "master" },
-        { "entity", new Object[] { "Function", "render:listview" }, "master" },
-        { "entry form", new Object[] { "new", "Function" }, "master" },
-        { "save (201)", new Object[] { "submit", "Function", new Object[] { "Function", "f-parity" } }, "detail" },
-        { "empty save (400)", new Object[] { "submit", "Function" }, "detail" },
+        { "root", new Object[0], null, 200 },
+        { "collection", new Object[] { "SupportCase" }, "master", 200 },
+        { "entity", new Object[] { "SupportCase", "SC-1042" }, "master", 200 },
+        { "transition", new Object[] { ASSIGN }, "detail", 200 },
+        { "transition no longer offered", new Object[] { ASSIGN }, "detail", 409 },
     };
 
     public static void main(String[] args) throws Exception {
@@ -28,7 +27,7 @@ public class TransportCheck {
         String caller = args.length > 1 && !args[1].isEmpty() ? args[1] : null;
         long t0 = System.nanoTime();
         Gui.Transport local = Gui.transportNamed("local");
-        System.out.println(String.format("local: booted in %.1f s", (System.nanoTime() - t0) / 1e9));
+        System.out.println(String.format("local: loaded in %.1f s", (System.nanoTime() - t0) / 1e9));
         Gui.Transport remote = Gui.transportNamed("remote");
         String[] panes = { "master", "detail" };
         Object stacks = Gui.stacksFor(panes);
@@ -42,7 +41,7 @@ public class TransportCheck {
             long b = System.nanoTime();
             Gui.Answer right = remote.navigate(body, caller);
             long c = System.nanoTime();
-            boolean same = left.status == right.status && left.text.equals(right.text);
+            boolean same = left.status == (Integer) screen[3] && left.status == right.status && left.text.equals(right.text);
             all &= same;
             System.out.println(String.format("%s  %s: status %d / %d, %d / %d B, local %d ms, remote %d ms",
                 same ? "same" : "DIFFERENT", screen[0], left.status, right.status,
