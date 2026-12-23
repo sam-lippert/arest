@@ -1876,7 +1876,7 @@ class Effects(unittest.TestCase):
         visits.append(missing)
         occurrences = dict(cells)["ConstraintOccursAtDeclarationOrder"]
         occurrences.append(occurrences[0])
-        replay(cells, "missing or ambiguous position")
+        replay(cells, "two occurrences at one Declaration Order")
         occurrences.pop()
         # Span order disambiguates the physical key, independently of reading positions.
         order = dict(cells)["ConstraintSpanHasPosition"]

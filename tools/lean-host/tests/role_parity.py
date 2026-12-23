@@ -239,8 +239,8 @@ class RoleParity(unittest.TestCase):
         self.assertCountEqual(expected, facts(self.kernel))
         self.assertEqual([len(spans(self.kernel, k)) for k in ("SS", "EQ")],
                          [len(spans(self.lean, k)) for k in ("SS", "EQ")])
-        self.assertIn(("FactTypeHasRole.comparison.5", "SS"), self.kernel["ConstraintIsOfConstraintType"])
-        self.assertNotIn(("FactTypeHasRole.comparison.5.rule", "FactTypeHasRole.comparison.5"),
+        self.assertIn(("FactTypeHasRole.comparison.1", "SS"), self.kernel["ConstraintIsOfConstraintType"])
+        self.assertNotIn(("FactTypeHasRole.comparison.1.rule", "FactTypeHasRole.comparison.1"),
                          self.kernel["DerivationRuleIsProvidedByConstraint"])
 
     def test_keys(self):

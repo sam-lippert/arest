@@ -122,13 +122,13 @@ class Defaults(unittest.TestCase):
 
     @classmethod
     def build(cls, store):
-        """Compile the package into a store. Answer how many facts it carried."""
+        """Compile the package into a store. Answer how many facts it carried, or that it changed the store in place."""
         built = subprocess.run([*effects.JAVA, "Compile", cls.root / "package", store], cwd=cls.root, env=cls.env,
                                timeout=240, capture_output=True, encoding="utf-8", errors="replace")
         if built.returncode:
             raise RuntimeError(built.stderr[-1800:] + built.stdout[-500:])
-        [[_, count], _] = json.loads(built.stdout.strip().splitlines()[-1])
-        return int(count)
+        answer = json.loads(built.stdout.strip().splitlines()[-1])
+        return answer[0] if answer == ["installed"] else int(answer[0][1])
 
     def setUp(self):
         self.store = self.root / self._testMethodName
@@ -230,10 +230,13 @@ class Defaults(unittest.TestCase):
         entered = [[AT, "p1", "north"], [AT, "p2", "north"], [BY, "p2", "blue"], [BEARS, "p2", "X"]]
         self.write("assert", *entered)
         self.assertCountEqual([f for f in self.call("facts") if f[0].startswith("Parcel")], entered)
-        self.stop_host()
-        self.assertEqual(self.build(self.store), len(entered))
-        self.expect("p1", "red", "Mon", False, ["N"])
-        self.expect("p2", "blue", "Tue", True, ["N", "X"])
+        # The store is changed in place, or built from the start where the last compile left no account of what it said.
+        for answer in ("installed", len(entered)):
+            self.stop_host()
+            self.assertEqual(self.build(self.store), answer)
+            self.expect("p1", "red", "Mon", False, ["N"])
+            self.expect("p2", "blue", "Tue", True, ["N", "X"])
+            (self.store / "app.lam.said").unlink()
         # What was a default before the compile is one after it.
         self.write("replace", ["Parcel", "p1"], [AT, "south"])
         self.write("replace", ["Parcel", "p2"], [AT, "south"])
