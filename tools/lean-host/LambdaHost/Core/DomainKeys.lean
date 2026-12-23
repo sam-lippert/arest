@@ -180,6 +180,8 @@ def callKeys : List Entry :=
     "Event Type can be created by Predicate"),
    ("FunctionHasCallbackURI", ["Function", "URI"], "Function has callback - URI"),
    ("FunctionIsCalledWithHTTPMethod", ["Function", "HTTP Method"], "Function is called with HTTP Method"),
+   ("FunctionIsIdempotent", ["Function"], "Function is idempotent"),
+   ("FunctionIsReadAgainUntilItsAnswerYields", ["Function"], "Function is read again until its answer yields"),
    ("FunctionIsBackedByFederation", ["Function", "Federation"], "Function is backed by Federation"),
    ("FunctionHasDefinitionOrigin", ["Function", "Definition Origin"], "Function has Definition Origin"),
    ("FunctionReachesItsSubjectThroughFactType", ["Function", "Fact Type"],
@@ -266,7 +268,7 @@ def required : List Signature := entries.map fun (k, ns, _) => (k, ns)
 def readings : List (String × String) := entries.map fun (k, _, r) => (k, r)
 def exampleKeys : List Signature := examples.map fun (k, ns, _) => (k, ns)
 
-#guard required.length == 139
+#guard required.length == 141
 #guard exampleKeys.length == 4
 #guard ((required ++ exampleKeys).map Prod.fst).eraseDups.length == required.length + exampleKeys.length
 

@@ -47,7 +47,7 @@ class ProgramReadings(unittest.TestCase):
                              cwd=BUILD, env=ENV, encoding="utf-8", capture_output=True, check=True)
         self.assertCountEqual(split(lam.stdout.splitlines())[0], split(self.doc.splitlines())[0])
         read, expected = (json.loads(run("--from-forml", source=text).stdout) for text in (lam.stdout, self.doc))
-        self.assertEqual((read["program"].pop("rules"), expected["program"].pop("rules")), (123, 79))
+        self.assertEqual((read["program"].pop("rules"), expected["program"].pop("rules")), (125, 81))
         self.assertEqual(read, expected)
 
     def test_lambda_application(self):

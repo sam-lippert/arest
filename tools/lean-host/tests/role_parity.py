@@ -203,7 +203,7 @@ class RoleParity(unittest.TestCase):
 
     def test_program(self):
         self.assertEqual(self.check_program(self.lean, self.kernel), (1, 45))
-        self.assertEqual(len(self.lean["RolePathHasDeclarationOrder"]), 103)
+        self.assertEqual(len(self.lean["RolePathHasDeclarationOrder"]), 104)
         self.assertEqual(len(self.kernel["RolePathHasDeclarationOrder"]), 147)
         self.assertEqual(len(self.kernel["ValueRangeHasDeclarationOrder"]), 171)
         self.assertEqual(len(self.kernel["PathStepTestsValuesOfObjectType"]), 39)
@@ -221,7 +221,7 @@ class RoleParity(unittest.TestCase):
                            for x in row):
                         yield (name, *row)
         expected = list(facts(self.lean))
-        self.assertEqual(len(expected), 2061)
+        self.assertEqual(len(expected), 2088)
         self.assertCountEqual(expected, facts(self.kernel))
         self.assertEqual([len(spans(self.kernel, k)) for k in ("SS", "EQ")],
                          [len(spans(self.lean, k)) for k in ("SS", "EQ")])
