@@ -339,8 +339,13 @@ structure Correct (reg : Reg) : Prop where
   alike : type_of% @alike_read
   /-- and the rows a constraint compares are asked for together -/
   together : type_of% @wanted_alike
+  /-- what breaks a uniqueness constraint that only warns, a pair of facts, is found over what is loaded -/
+  pairs : type_of% @pairs_same
+  /-- a plan checked with the joins that only warn is checked without them -/
+  fewer : type_of% @ok_fewer
 
 theorem correct (reg : Reg) : Correct reg :=
-  ⟨fun defs => @change_loaded defs reg, limited_model, limit_selected, verdict, row_same, alike_read, wanted_alike⟩
+  ⟨fun defs => @change_loaded defs reg, limited_model, limit_selected, verdict, row_same, alike_read, wanted_alike,
+    pairs_same, ok_fewer⟩
 
 end Core.Reach

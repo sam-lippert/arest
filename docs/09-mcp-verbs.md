@@ -129,8 +129,9 @@ Prefer a transition over a bare write where one is offered. The link is already 
 
 `submit` answers the updated resource, with the status 409 where the link was no longer offered. The other verbs answer the outcome first:
 
-- `committed`, with the facts that were added and those taken back. These include what the rules derived.
-- `committed_with_violations`, where a deontic constraint is violated. The write stands and the violations are named.
+- `committed`, with the facts that were added and those taken back, which include what the rules derived. Where the write
+  breaks a deontic constraint it stands, and the answer ends with `["warnings", …]`: each such constraint, named with
+  the facts that violate it.
 - `refused`, where an alethic constraint is violated. Nothing is stored, and each violation is named with the facts that make it:
 
 ```json

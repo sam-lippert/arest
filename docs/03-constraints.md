@@ -12,7 +12,7 @@ An **alethic** constraint is a rule the data must satisfy. Violations reject the
 Each Order was placed by exactly one Customer.
 ```
 
-A **deontic** constraint is a rule the data *ought* to satisfy. Violations warn but do not reject. The command proceeds and the violation is recorded in the response and in the audit trail.
+A **deontic** constraint is a rule the data *ought* to satisfy. A violation warns and does not reject: the write stands, and its answer names each violation it adds.
 
 ```forml2
 It is obligatory that each Order ships within 48 hours of being Placed.

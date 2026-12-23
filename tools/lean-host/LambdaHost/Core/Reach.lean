@@ -279,6 +279,21 @@ def checksOf (arity : Std.HashMap String Nat) (S : CSchema) : List (String × Li
     (S.xucs.mapIdx fun i x => let h := "external " ++ toString i; (h, xucKs x, [named h x])) ++
     S.subs.mapIdx fun i s => let h := "subset " ++ toString i; (h, List.range s.1.out.length, [named h s.1, named h s.2])
 
+/-- The pairs of facts of a fact type alike at the roles span, the values of both in one row. -/
+def alikeRule (h k : String) (n : Nat) (span : List Nat) : Join.JRule :=
+  let second := (List.range n).map fun i => Join.Arg.var (if span.contains i then i else n + i)
+  { head := h, out := (List.range n).map .var ++ second
+    legs := [{ ft := k, args := (List.range n).map .var }, { ft := k, args := second }] }
+
+/-- The joins a deontic schema warns by: its constraints as the schema's own are read (checksOf), and for each of its
+uniqueness constraints the pairs of facts alike at the roles it spans. Such a constraint can be broken in the store, so
+its role names no one fact, and the facts alike there are asked for as any join's rows are. -/
+def dutiesOf (arity : Std.HashMap String Nat) (S : CSchema) : List (String × List Nat × List Join.JRule) :=
+  ((checksOf arity S).map fun (h, among, rs) => ("duty " ++ h, among, rs.map fun r => { r with head := "duty " ++ h })) ++
+    S.ucs.mapIdx fun i (k, span) =>
+      let h := "duty unique " ++ toString i
+      (h, span, [alikeRule h k (arity.getD k 0) span])
+
 /-- An aggregate as a rule: its join, concluding the group's key with no value at the place of what it folds to. -/
 def grouped (a : Agg.ARule) : Join.JRule :=
   let key := a.jr.out.take a.nkey

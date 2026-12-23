@@ -82,6 +82,10 @@ Parcel is strapped. *
 Parcel is light. *
 * Parcel is light iff that Parcel weighs some Kilogram Count and that Kilogram Count is at most 5.5.
 
+<!-- What ought to hold. A write that breaks it stands. -->
+It is obligatory that each Depot posts at most one Notice.
+It is obligatory that each Depot posts some Notice.
+
 Depot 'north' ships with Carrier 'red'.
 Depot 'south' ships with Carrier 'blue'.
 Carrier 'red' collects on Weekday 'Mon'.
@@ -209,6 +213,20 @@ class Defaults(unittest.TestCase):
         self.assertIn("ParcelIsStackable", self.facts("p2"))
         for parcel in ("p1", "p2"):
             self.assertNotIn("ParcelIsTraceable", self.facts(parcel))
+
+    def test_what_ought_to_hold_warns(self):
+        def warned(verb, *rows):
+            result = self.call(verb, list(rows))
+            self.assertEqual(result[0], "committed", result)
+            return [name for tag, broken in result[4:] if tag == "warnings" for name, _ in broken]
+        posts = "DepotPostsNotice"
+        # The south depot posts no notice already, so a write that adds nothing to that is not warned of it.
+        self.assertEqual(warned("assert", [AT, "p1", "south"]), [])
+        self.assertEqual(warned("assert", [posts, "north", "Closed"]), [f"deontic uniqueness of {posts} over roles [1]"])
+        self.assertEqual(len(self.facts("north")[posts]), 2)
+        self.assertEqual(warned("retract", ["Depot", "north"], [posts, "Closed"]), [])
+        self.assertEqual(warned("assert", [AT, "p2", "east"]), [f"deontic mandatory: each Depot plays role 1 of {posts}"])
+        self.assertEqual(warned("assert", [posts, "east", "Open"]), [])
 
     def test_last_entered_fact(self):
         self.write("assert", [AT, "p1", "south"], [AT, "p2", "south"], [BY, "p2", "green"], [AT, "p3", "south"])

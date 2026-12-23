@@ -1081,6 +1081,67 @@ theorem wanted_alike {h : String} {among : List Nat}
   | none => exact hT
   | some j => rw [same j (hw _ _ (hf ▸ hk) j rfl)]; exact hT
 
+/-- A plan checked over some rules is checked over fewer. -/
+theorem ok_fewer {rules more : List JRule} {ucs among : List (String × List Nat)}
+    (h : p.ok e (rules ++ more) ucs among = true) : p.ok e rules ucs among = true := by
+  simp only [Plan.ok, List.all_append, Bool.and_eq_true] at h ⊢
+  exact ⟨⟨⟨⟨h.1.1.1.1.1, h.1.1.1.2⟩, h.1.1.2⟩, h.1.2⟩, h.2⟩
+
+/-! ### A uniqueness constraint that only warns
+
+The store can hold facts that break it. So what breaks it is found as a pair of facts alike at its roles, a row of a
+join, and the verdict on that join is the verdict on the constraint. -/
+
+theorem alikeRule_safe (h k : String) (n : Nat) (span : List Nat) : Safe (alikeRule h k n span) := by
+  refine ⟨fun i hi => ?_, by simp [alikeRule]⟩
+  simp only [alikeRule, vars, List.filterMap_append, List.mem_append] at hi ⊢
+  rcases hi with hi | hi
+  · exact ⟨_, List.mem_cons_self, hi⟩
+  · exact ⟨_, List.mem_cons_of_mem _ List.mem_cons_self, hi⟩
+
+/-- Its rows are the pairs of facts alike at the roles. -/
+theorem mem_alikeRule {h k : String} {n : Nat} {span : List Nat} {P : List Fact} {x y : List String}
+    (hx : x.length = n) (hy : y.length = n) (same : ∀ i ∈ span, x[i]? = y[i]?) :
+    (h, x ++ y) ∈ derive P (alikeRule h k n span) ↔ (k, x) ∈ P ∧ (k, y) ∈ P := by
+  rw [mem_derive (by intro l hl; simp only [alikeRule, List.mem_cons, List.not_mem_nil, or_false] at hl; rcases hl with rfl | rfl <;> rfl)
+    (alikeRule_safe h k n span)]
+  simp only [alikeRule, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq, List.map_append,
+    List.map_map, false_implies, implies_true, true_and, Prod.mk.injEq]
+  constructor
+  · rintro ⟨σ, ⟨h1, h2⟩, e⟩
+    obtain ⟨e1, e2⟩ := List.append_inj e (by simp [hx])
+    exact ⟨e1 ▸ h1, e2 ▸ h2⟩
+  · rintro ⟨h1, h2⟩
+    let σ : Nat → String := fun i => if i < n then x.getD i "" else y.getD (i - n) ""
+    have e1 : (List.range n).map (ev σ ∘ Arg.var) = x := by
+      refine List.ext_getElem (by simp [hx]) fun i hi _ => ?_
+      have : i < n := by simpa using hi
+      simp [ev, σ, this, hx]
+    have e2 : (List.range n).map (ev σ ∘ fun i => Arg.var (if span.contains i then i else n + i)) = y := by
+      refine List.ext_getElem (by simp [hy]) fun i hi hi' => ?_
+      have hn : i < n := by simpa using hi
+      by_cases hs : i ∈ span
+      · have := same i hs
+        rw [List.getElem?_eq_getElem (hx ▸ hn), List.getElem?_eq_getElem hi', Option.some.injEq] at this
+        simp [ev, σ, hs, hn, hx, this]
+      · simp only [List.getElem_map, List.getElem_range, Function.comp_apply, List.contains_eq_mem, hs, decide_false,
+          Bool.false_eq_true, ↓reduceIte, ev, σ, Nat.not_lt.2 (Nat.le_add_right n i), Nat.add_sub_cancel_left]
+        simp [hi']
+    exact ⟨σ, ⟨e1.symm ▸ h1, e2.symm ▸ h2⟩, by rw [e1, e2]⟩
+
+/-- The pairs of facts alike at a constraint's roles that stand together after a change and did not before are the same
+over the slices as over the populations. -/
+theorem pairs_same (closed : Closed p T O E) (ok : Checked p e rules) {A : Fact → Prop} (within : Within p T e A O)
+    {h k : String} {n : Nat} {span : List Nat} (hr : alikeRule h k n span ∈ rules) {M N Y Z : List Fact}
+    (hM : ∀ f ∈ M, A f) (hN : ∀ f ∈ N, A f) (same : ∀ f, ¬Covered p T f → (f ∈ M ↔ f ∈ N))
+    (before : Part p T e O (alikeRule h k n span) M Y) (after : Part p T e O (alikeRule h k n span) N Z)
+    (alike : ∀ f, ¬Covered p T f → ∀ l ∈ (alikeRule h k n span).legs, f.1 = l.ft → (f ∈ Y ↔ f ∈ Z))
+    {x y : List String} (hx : x.length = n) (hy : y.length = n) (hs : ∀ i ∈ span, x[i]? = y[i]?) :
+    ((k, x) ∈ Z ∧ (k, y) ∈ Z) ∧ ¬((k, x) ∈ Y ∧ (k, y) ∈ Y) ↔
+      ((k, x) ∈ N ∧ (k, y) ∈ N) ∧ ¬((k, x) ∈ M ∧ (k, y) ∈ M) := by
+  have v := verdict closed ok within hr hM hN same before after alike (h, x ++ y)
+  simpa only [mem_alikeRule hx hy hs] using v
+
 end
 
 end Core.Reach

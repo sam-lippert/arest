@@ -361,8 +361,8 @@ def askF (r : Read) (declared : List String) : Form :=
         (stopF (listF [.const (.a "committed"), listF [.const (.a "needed"), .const F]])))) q
 
 /-- A step with a page in hand: each fact type's facts its rows yield written in one judged step (app:ingest), and
-the paging statement's ⟨more, next⟩; the step logs ⟨page, the address, committed and how many facts it added or the
-refusal, more, next⟩, and the read goes on from next where the write committed, more follow, and the cursor has a
+the paging statement's ⟨more, next⟩; the step logs ⟨page, the address, committed, how many facts it added and what the
+write says after its four parts, or the refusal, more, next⟩, and the read goes on from next where the write committed, more follow, and the cursor has a
 value and moved. -/
 def pageF (r : Read) : Form :=
   let facts := .comp (.prim "concat") (listF (r.yields.map fun (ft, sql) =>
@@ -379,13 +379,12 @@ def pageF (r : Read) : Form :=
   let cursor := .comp (.sel 3) (.sel 1)
   let goOn := andF committed (andF (eqF more (.const T))
     (andF (notF (eqF next (.const (.a "#")))) (notF (eqF next cursor))))
-  -- A committed insert has two fields and a change four. Preserve an appended effects
-  -- entry so a dry call triggered by a page reaches the caller before its marker retires it.
+  -- What follows a write's four parts, its warnings and its calls, reaches the caller, so a dry call
+  -- triggered by a page is seen before its marker retires it.
   let count := .comp (.prim "length") (.comp (.sel 2) (.sel 2))
-  let n := .comp (.prim "length") (.sel 2)
-  let logged := .comp (.prim "member") (.pair n (.const (.q [.n 3, .n 5])))
-  let summary := .cond logged (listF [.const (.a "committed"), count, .comp (.prim "theta:last") (.sel 2)])
-    (listF [.const (.a "committed"), count])
+  let tl := Form.prim "tl"
+  let summary := .comp (.prim "concat") (listF [listF [.const (.a "committed"), count],
+    .comp tl (.comp tl (.comp tl (.comp tl (.sel 2))))])
   let entry := listF [.const (.a "page"), .comp (.sel 8) (.sel 1), .cond committed summary (.sel 2), more, next]
   .comp (listF [.comp (.sel 1) (.sel 1), .comp (.sel 2) (.sel 1), .cond goOn next cursor, .const (.a ""), .const F,
     .comp (.prim "concat") (listF [.comp (.sel 6) (.sel 1), listF [entry]]), goOn, .const (.a "")]) w

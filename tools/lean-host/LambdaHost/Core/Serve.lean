@@ -596,7 +596,10 @@ def App.withAbout (A : App) : App :=
 /-- What the plan of a subject's constraints counts of each fact type's roles: those of a mark are one. -/
 def App.aboutArity (A : App) : List (String × Nat) := A.arity ++ A.about.marks.map (·, 1)
 
-/-- The app with the plan of what its changes reach. -/
+/-- The deontic schema, over the literal values the schema says. -/
+def App.duties (A : App) : CSchema := { A.says.D with lits := A.S.lits }
+
+/-- The app with the plan of what its changes reach, for the constraints that refuse a change and those that warn. -/
 def App.withReach (A : App) : App :=
   let ms : List Reach.Machine := A.ms.map fun m =>
     { ty := m.ty
@@ -605,10 +608,12 @@ def App.withReach (A : App) : App :=
       triggers := (m.steps.map fun s => (s.k, s.pos - 1)).eraseDups }
   let entered : List String := A.P.map fun p => p.1
   let S := A.repairSchema
+  let checks := Reach.checksOf (Reach.widths A.arity) S ++ Reach.dutiesOf (Reach.widths A.arity) A.duties
   let p := Reach.plan S A.dflts A.arity A.names entered A.ik A.cur A.passed ms (A.mandatoryQueries.map fun q => q.1)
+    checks
   let e := Reach.setting S A.dflts A.names entered A.ik A.cur A.passed
-  let compared := (Reach.checksOf (Reach.widths A.arity) S).map fun (h, among, _) => (h, among)
-  let ok := p.ok e (Reach.followed S A.dflts A.arity) S.ucs compared && p.shapes (marked S A.dflts) A.dflts &&
+  let compared := checks.map fun (h, among, _) => (h, among)
+  let ok := p.ok e (Reach.conclusions S A.dflts ++ checks.flatMap (·.2.2)) S.ucs compared && p.shapes (marked S A.dflts) A.dflts &&
     p.runs A.arity
   { A with reach := p, reachOk := ok }
 
@@ -1159,8 +1164,8 @@ def stillFollowsF (A : App) : Form :=
 /-- ⟨database, additions, withdrawals⟩ to the verdict on the change and
 its guarded delta: ⟨"committed", the facts to put, the facts to drop, the
 same two as the store takes them, the withdrawn memberships that still
-follow⟩, or ⟨"refused", the violations⟩. It is only weighed: nothing is
-stored. A change can be of any fact type the store holds, as where its
+follow, the violations of deontic constraints that the change adds⟩, or
+⟨"refused", the violations⟩. It is only weighed: nothing is stored. A change can be of any fact type the store holds, as where its
 rules changed. -/
 def weighF (A : App) (impact : Impact) : Form :=
   let loaded := listF [.sel 1, loadReachedF A, .sel 2, .sel 3]
@@ -1184,13 +1189,17 @@ def weighF (A : App) (impact : Impact) : Form :=
     (fun q ordinary => match A.participationQueries.lookup q, participationOf? A.ik q with
       | some queries, some (noun, cs, subs) => participationDeltaF A.S q A.ik noun cs subs queries
       | _, _ => ordinary)
-  let judged := .pair (.prim "id") (.comp verdict (listF [.sel 5, .sel 4,
-    .comp (.prim "concat") (.pair (.sel 2) (.sel 3)), .sel 1, .sel 2, .sel 3]))
+  let edit := listF [.sel 5, .sel 4, .comp (.prim "concat") (.pair (.sel 2) (.sel 3)), .sel 1, .sel 2, .sel 3]
+  let judged := .pair (.prim "id") (.comp verdict edit)
+  -- a deontic constraint warns and the change stands, so it is asked only where nothing refuses the change
+  let D := A.duties
+  let warned := if (D.ucs.length + D.mcs.length + D.tests.length + D.xucs.length + D.subs.length) == 0 then
+    Form.const (.q []) else .comp (namedF A.says.dns) (.comp (Observe.newCFWith D fun _ check => check) edit)
   -- ⟨⟨the delta, each constraint's added violations⟩, ⟨the delta, the change⟩⟩
   let given := Form.comp (.sel 1) (.sel 1)
   .comp (.cond (.comp allNullF (.comp (.sel 2) (.sel 1)))
       (listF [.const (.a "committed"), .comp (shownF A) (.comp (.sel 2) given), .comp (shownF A) (.comp (.sel 3) given),
-        .comp (.pair puts drops) given, .comp (stillFollowsF A) (.sel 2)])
+        .comp (.pair puts drops) given, .comp (stillFollowsF A) (.sel 2), .comp warned given])
       (listF [.const (.a "refused"), .comp (namedF A.ns) (.comp (.sel 2) (.sel 1))]))
     (.comp (.pair (.comp judged (.sel 1)) (.prim "id")) (.pair (.comp delta model) (.prim "id")))
 
@@ -1206,7 +1215,9 @@ def changeF (A : App) : Form :=
 
 /-- ⟨database, additions, withdrawals⟩ to the change made: it is supposed
 (app:suppose), and where nothing refuses it its delta is one database
-program, of the rows the store keeps. No program is run for a refused change. -/
+program, of the rows the store keeps. No program is run for a refused change. The answer to one made is ⟨"committed",
+the facts put, the facts dropped, what the store answered⟩, and ⟨"warnings", the violations of deontic constraints
+that the change adds⟩ after them where it adds any. -/
 def commitF (A : App) (suppose : String := "app:suppose") : Form :=
   -- Clear the optional columns before removing the reference. A
   -- compound scheme can declare its columns after instance-of.
@@ -1217,9 +1228,12 @@ def commitF (A : App) (suppose : String := "app:suppose") : Form :=
   let puts := Form.comp (.sel 2) (.sel 2)
   let gone := Form.comp (.sel 3) (.sel 2)
   let rows := fun i => Form.comp (.sel i) (.comp (.sel 4) (.sel 2))
+  let warned := Form.comp (.sel 6) (.sel 2)
+  let made := listF [.const (.a "committed"), puts, gone, .comp (.prim "sqlite:program") (.pair (.sel 1)
+    (.comp (.prim "concat") (.pair (.comp drops (rows 2)) (.comp (.prim "app:put_steps") (rows 1)))))]
   .comp (.cond (.comp (.prim "eq") (.pair (.comp (.sel 1) (.sel 2)) (.const (.a "committed"))))
-      (listF [.const (.a "committed"), puts, gone, .comp (.prim "sqlite:program") (.pair (.sel 1)
-        (.comp (.prim "concat") (.pair (.comp drops (rows 2)) (.comp (.prim "app:put_steps") (rows 1)))))])
+      (.cond (.comp (.prim "null") warned) made (.comp (.prim "concat")
+        (listF [made, listF [listF [.const (.a "warnings"), warned]]])))
       (.sel 2))
     (.pair (.sel 1) (.prim suppose))
 
