@@ -287,13 +287,21 @@ theorem first_pure (R : List Join.JRule) : (Form.pair (.sel 1) (first R)).usesDe
       simp [pick, Form.usesDedup, lacksRF_noDedup])
   simp [first, Form.usesDedup, hc, slicesF_noDedup]
 
-theorem aggs_pure (A : List Agg.ARule) : (aggs A).usesDedup = false := by
-  simp only [aggs, Form.usesDedup, Bool.or_eq_false_iff]
-  refine ⟨⟨rfl, JoinForm.listF_noDedup _ fun f hf => ?_⟩, trivial⟩
+theorem counted_aggs {defs : Defs} {reg : Reg} {ps : String → Obj → Nat} (hd : BaseDefs defs)
+    (hps : PrimSteps defs reg ps) (hds : DedupSteps defs reg ps) (A : List Agg.ARule) (H : List String)
+    (s : List Fact) : Counted defs reg ps (aggs A) (input s H) := by
+  refine counted_pair hd (counted_comp hd (counted_listF hd hps _ _ fun f hf => ?_) fun u _ =>
+    counted_pure hd hps rfl u) (counted_pure hd hps rfl _)
   rcases List.mem_cons.mp hf with rfl | hf
-  · rfl
+  · exact counted_pure hd hps rfl _
   · obtain ⟨a, _, rfl⟩ := List.mem_map.mp hf
-    simp [pick, Form.usesDedup, aggF_noDedup]
+    refine counted_cond hd (b := H.contains a.head) ?_ (counted_pure hd hps rfl _) ?_
+    · rw [input, evF_comp, evF_pair, evF_const, evF_sel]
+      simp only [List.getElem?_cons_succ, List.getElem?_cons_zero, Option.bind_some, Nat.reduceSub]
+      rw [evF_prim, atoms, member_atoms]
+    · split
+      · exact counted_comp hd (counted_pure hd hps rfl _) fun u _ => counted_aggF hd hps hds a u
+      · exact counted_pure hd hps rfl _
 
 theorem aggs_eval (A : List Agg.ARule) (H : List String) (s : List Fact) (hw : ∀ a ∈ A, a.WF)
     (ha : (repairAggs H A).all (·.answers s) = true) :
@@ -330,11 +338,10 @@ theorem aggs_eval (A : List Agg.ARule) (H : List String) (s : List Fact) (hw : �
   rw [aggStep, repairAggs, selected_flat, List.flatten_cons, List.map_append, List.map_flatMap, List.flatMap_def]
   simp [rows]
 
-/-- A closing round grows s by the derived facts it lacks, then finds those the grown population lacks. -/
+/-- What a closing round takes: growing s by the derived facts it lacks, and finding those the grown population
+lacks. -/
 def roundCost (ps : String → Obj → Nat) (R : List Join.JRule) (H : List String) (s : List Fact) : Nat :=
-  1 + (8 + addCost ps s (freshSpec (repairRules H R) s) + 1) +
-    kc ps (.pair (.sel 1) (freshQF R))
-      (.q [popObj (growSpec (repairRules H R) s), popObj (freshSpec (repairRules H R) s)])
+  kc ps (roundF R) (.q [popObj s, popObj (freshSpec (repairRules H R) s)])
 
 /-- Charge each WHILE round's test and body over at most k rounds from s, including the final test. -/
 def roundsCost (ps : String → Obj → Nat) (R : List Join.JRule) (H : List String) : Nat → List Fact → Nat
@@ -371,35 +378,21 @@ def program (qs : List RepairStratum) : V :=
 
 section steps
 variable {defs : Defs} {reg : Reg} {ps : String → Obj → Nat}
-variable (hd : BaseDefs defs) (hps : PrimSteps defs reg ps)
-include hd hps
+variable (hd : BaseDefs defs) (hps : PrimSteps defs reg ps) (hds : DedupSteps defs reg ps)
+include hd hps hds
 
 /-- The mu takes a closing round in at most roundCost steps. -/
 theorem roundV_steps (R : List Join.JRule) (H : List String) (s : List Fact) (hH : Idle R H s) :
     ∃ k, Steps.Steps defs reg (roundV R)
     (Obj.q [popObj s, popObj (freshSpec (repairRules H R) s)]).toV
     (Obj.q [popObj (growSpec (repairRules H R) s),
-      popObj (freshSpec (repairRules H R) (growSpec (repairRules H R) s))]).toV k ∧ k ≤ roundCost ps R H s := by
-  have hb := hd.base
-  obtain ⟨ka, hka, hla⟩ := addV_steps hd hps s (freshSpec (repairRules H R) s)
-  have hs2 : Steps.Steps defs reg (Form.sel 2).toV (Obj.q [popObj s, popObj (freshSpec (repairRules H R) s)]).toV
-      (popObj (freshSpec (repairRules H R) s)).toV 1 := by
-    rw [toV_pair]; exact steps_sel2 _ _
-  have hcons : Steps.Steps defs reg (form "CONS" [addV, (Form.sel 2).toV])
-      (Obj.q [popObj s, popObj (freshSpec (repairRules H R) s)]).toV
-      (Obj.q [popObj (growSpec (repairRules H R) s), popObj (freshSpec (repairRules H R) s)]).toV (8 + ka + 1) := by
-    rw [toV_pair (popObj (growSpec (repairRules H R) s))]; exact steps_cons2 hb hka hs2
-  obtain ⟨kp, hkp, hlp⟩ := steps_form hd hps (freshQF_noDedup R)
-    (x := .q [popObj (growSpec (repairRules H R) s), popObj (freshSpec (repairRules H R) s)])
-    (v := .q [popObj (growSpec (repairRules H R) s),
-      popObj (freshSpec (repairRules H R) (growSpec (repairRules H R) s))]) (by
-      rw [evF_pair, show evF (.sel 1)
-        (.q [popObj (growSpec (repairRules H R) s), popObj (freshSpec (repairRules H R) s)]) =
-        some (popObj (growSpec (repairRules H R) s)) from rfl, freshQF_correct, next R H s hH]
-      rfl)
-  refine ⟨_, (Steps.steps_comp2 hb.comp).mpr ⟨_, _, _, hcons, hkp, rfl⟩, ?_⟩
-  simp only [roundCost]
-  omega
+      popObj (freshSpec (repairRules H R) (growSpec (repairRules H R) s))]).toV k ∧ k ≤ roundCost ps R H s :=
+  counted_roundF hd hps hds R _ _ _ (by
+    rw [roundF, evF_comp, evF_pair, addF_correct, Option.bind_some]
+    show (evF (.pair (.sel 1) (freshQF R)) (.q [popObj (growSpec (repairRules H R) s),
+      popObj (freshSpec (repairRules H R) s)])) = _
+    rw [evF_pair, freshQF_correct, next R H s hH]
+    rfl)
 
 /-- Where k closing rounds close s, the mu takes closing's rounds in at most roundsCost steps. -/
 theorem roundsV_steps (R : List Join.JRule) (H : List String) :
@@ -427,7 +420,7 @@ theorem roundsV_steps (R : List Join.JRule) (H : List String) :
       rw [hc] at h ⊢
       have hf : (freshSpec (repairRules H R) s).isEmpty = false := by
         rw [← newSpec_isEmpty]; simpa using he
-      obtain ⟨c, hc', hlc⟩ := roundV_steps hd hps R H s hH
+      obtain ⟨c, hc', hlc⟩ := roundV_steps hd hps hds R H s hH
       obtain ⟨K, hK, hlK⟩ := roundsV_steps R H k (growSpec (repairRules H R) s) (hH.grow grown) h
       refine ⟨a + c + K, steps_while_step hd.while_ ha (by simp only [isT_tv, hf, Bool.not_false]) hc' hK, ?_⟩
       simp only [Bool.not_eq_true] at he
@@ -453,7 +446,7 @@ theorem pairProgram_steps (R : List Join.JRule) (H : List String) (s : List Fact
       change (newSpec D (closeSpecFast D s)).isEmpty = true
       rw [← closeSpec_eq_closeSpecFast]
       exact close_closed D s
-    obtain ⟨b, hb', hlb⟩ := roundsV_steps hd hps R H _ _ h closed
+    obtain ⟨b, hb', hlb⟩ := roundsV_steps hd hps hds R H _ _ h closed
     rw [show closeN D (roundsUB D s) s = closeSpec D s from
       (congrFun (congrFun closeSpec_eq_closeSpecFast D) s).symm] at hb'
     have h3 : Steps.Steps defs reg (Form.sel 1).toV
@@ -478,9 +471,9 @@ theorem stage_steps (R : List Join.JRule) (A : List Agg.ARule) (H : List String)
   split
   · rename_i he
     rw [List.isEmpty_iff.mp he, show repairAggs H [] = [] from rfl, aggStep_nil]
-    exact pairProgram_steps hd hps R H s h
-  · obtain ⟨a, ha', hla⟩ := steps_form hd hps (aggs_pure A) (aggs_eval A H s hw ha)
-    obtain ⟨b, hb, hlb⟩ := pairProgram_steps hd hps R H (aggStep (repairAggs H A) s) (h.grow folded)
+    exact pairProgram_steps hd hps hds R H s h
+  · obtain ⟨a, ha', hla⟩ := counted_aggs hd hps hds A H s _ (aggs_eval A H s hw ha)
+    obtain ⟨b, hb, hlb⟩ := pairProgram_steps hd hps hds R H (aggStep (repairAggs H A) s) (h.grow folded)
     exact ⟨_, (Steps.steps_comp2 hd.base.comp).mpr ⟨_, _, _, ha', hb, rfl⟩, by omega⟩
 
 theorem program_steps (S : CSchema) (H : List String) (hw : ∀ a ∈ S.aggs, a.WF) :
@@ -494,7 +487,7 @@ theorem program_steps (S : CSchema) (H : List String) (hw : ∀ a ∈ S.aggs, a.
     obtain ⟨hr, hg⟩ := mem_strataA (hm _ List.mem_cons_self)
     have hR : Idle R H s := fun r hr' => h r (hr r hr')
     simp only [repairStrata, List.map_cons, answersA, Bool.and_eq_true] at ha
-    obtain ⟨a, ha', hla⟩ := stage_steps hd hps R A H s hR (fun a h' => hw a (hg a h')) ha.1
+    obtain ⟨a, ha', hla⟩ := stage_steps hd hps hds R A H s hR (fun a h' => hw a (hg a h')) ha.1
     obtain ⟨b, hb, hlb⟩ := program_steps S H hw qs _ (h.grow fun f hf => (closed f hf).elim (folded f) .inr) (fun p hp => hm p (List.mem_cons_of_mem _ hp)) ha.2
     exact ⟨_, (Steps.steps_comp2 hd.base.comp).mpr ⟨_, _, _, ha', hb, rfl⟩, by simp only [budget]; omega⟩
 
@@ -513,10 +506,10 @@ def repairCost (ps : String → Obj → Nat) (S : CSchema) (H : List String) (s 
 The population is the repair input after removing invalidated heads.
 Storage, effects, and external timing are outside this evaluator bound. -/
 theorem repairModelV_steps {defs : Defs} {reg : Reg} {ps : String → Obj → Nat}
-    (hd : BaseDefs defs) (hps : PrimSteps defs reg ps) (S : CSchema) (H : List String) (s : List Fact)
+    (hd : BaseDefs defs) (hps : PrimSteps defs reg ps) (hds : DedupSteps defs reg ps) (S : CSchema) (H : List String) (s : List Fact)
     (h : Signed.Idle S.rules H s) (hw : ∀ a ∈ S.aggs, a.WF) (ha : answersA (repairStrata H (strataA S)) s = true) :
     ∃ k, Steps.Steps defs reg (repairModelV S) (Obj.q [popObj s, atoms H]).toV
       (popObj (closeStrataA (repairStrata H (strataA S)) s)).toV k ∧ k ≤ repairCost ps S H s :=
-  Signed.program_steps hd hps S H hw _ s h (fun _ hp => hp) ha
+  Signed.program_steps hd hps hds S H hw _ s h (fun _ hp => hp) ha
 
 end Core

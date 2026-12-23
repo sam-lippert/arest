@@ -422,7 +422,7 @@ def freshT (R : List Join.JRule) (B A : List Fact) : List Fact :=
   (R.flatMap fun r => (fromLegs r).flatMap (Join.deriveFrom (B ++ A) A)).filter fun f => !decide (f ∈ B ++ A)
 
 /-- Those facts, each once. -/
-def newT (R : List Join.JRule) (B A : List Fact) : List Fact := nubSpec [] (freshT R B A)
+def newT (R : List Join.JRule) (B A : List Fact) : List Fact := ddS (freshT R B A)
 
 /-- Closing rounds over B from the facts A, at most k of them: A, grown by the facts each round adds (newT). -/
 def closeTN (R : List Join.JRule) (B : List Fact) : Nat → List Fact → List Fact
@@ -435,7 +435,7 @@ theorem mem_newT {R : List Join.JRule} {B A : List Fact} (hsf : ∀ r ∈ R, Joi
     (hB : ∀ r ∈ R, Sub (Join.derive B r) B) : Same (newT R B A) (newSpec R (B ++ A)) := by
   intro x
   rw [mem_newSpec]
-  simp only [newT, mem_nubSpec, List.not_mem_nil, false_or, freshT, List.mem_filter, derivedSpec, List.mem_flatMap,
+  simp only [newT, mem_ddS, freshT, List.mem_filter, derivedSpec, List.mem_flatMap,
     Bool.not_eq_true', decide_eq_false_iff_not]
   constructor
   · rintro ⟨⟨r, hr, r', hr', hx⟩, hn⟩
@@ -537,7 +537,7 @@ theorem closeT_fuel (R : List Join.JRule) (P B : List Fact) :
     by_cases he : (newT R B A).isEmpty = true
     · cases k <;> simp [closeTN, he]
     · obtain ⟨x, hx⟩ := List.exists_mem_of_ne_nil _ (by simpa [List.isEmpty_iff] using he)
-      have hxf : x ∈ freshT R B A := by simpa [newT, mem_nubSpec] using hx
+      have hxf : x ∈ freshT R B A := by simpa [newT, mem_ddS] using hx
       have hxc := freshT_cand hs hxf
       have hxn : x ∉ B ++ A := by
         unfold freshT at hxf
@@ -548,7 +548,7 @@ theorem closeT_fuel (R : List Join.JRule) (P B : List Fact) :
         · exact hs y (List.mem_append_left _ hy)
         · rcases List.mem_append.mp hy with hy | hy
           · exact hs y (List.mem_append_right _ hy)
-          · exact freshT_cand hs (by simpa [newT, mem_nubSpec] using hy)
+          · exact freshT_cand hs (by simpa [newT, mem_ddS] using hy)
       have hlt : unheldT R P B (A ++ newT R B A) < unheldT R P B A :=
         countP_lt _ _ _ (fun z _ hz => by
           simp only [Bool.not_eq_true', decide_eq_false_iff_not, List.mem_append] at hz ⊢
@@ -597,7 +597,7 @@ def closeStrataT : List (List Join.JRule) → List Fact → List Fact → List F
 says matches. -/
 theorem newT_derived {R : List Join.JRule} {B A : List Fact} {f : Fact} (hf : f ∈ newT R B A) :
     ∃ r ∈ R, (f.1 = r.head ∧ f.2.length = r.out.length) ∧ ∃ l ∈ saidOf r, ∃ v, (l.ft, v) ∈ A := by
-  simp only [newT, mem_nubSpec, List.not_mem_nil, false_or, freshT, List.mem_filter, List.mem_flatMap] at hf
+  simp only [newT, mem_ddS, freshT, List.mem_filter, List.mem_flatMap] at hf
   obtain ⟨⟨r, hr, r', hr', hd⟩, -⟩ := hf
   obtain ⟨-, l, hl, rfl⟩ := mem_fromLegs.mp hr'
   have hs := derive_shape (deriveFrom_sub (Q := B ++ A) (D := A) (r := fromLeg r l) (l := l) rfl (saidOf_said l hl)
@@ -1478,10 +1478,10 @@ theorem withFreshTF_noDedup (R : List Join.JRule) : (withFreshTF R).usesDedup = 
   simp [withFreshTF, listF, Form.usesDedup, freshTF_noDedup]
 
 /-- A closing round over ⟨table, added facts, the derived facts they and the table lack⟩: the added facts grown by
-those facts, each once (addV), then the derived facts the grown ones and the table lack. -/
+those facts, each once (addF), then the derived facts the grown ones and the table lack. -/
 def roundTV (R : List Join.JRule) : V :=
   form "COMP" [(withFreshTF R).toV,
-    form "CONS" [(Form.sel 1).toV, form "COMP" [addV, form "CONS" [(Form.sel 2).toV, (Form.sel 3).toV]]]]
+    form "CONS" [(Form.sel 1).toV, form "COMP" [addF.toV, form "CONS" [(Form.sel 2).toV, (Form.sel 3).toV]]]]
 
 /-- Closing's rounds from what a write adds: lambda's WHILE over whether a derived fact is pending and the round. -/
 def roundsTV (R : List Join.JRule) : V := form "WHILE" [pendT.toV, roundTV R]
@@ -1499,11 +1499,11 @@ def closeStrataTV : List (List Join.JRule) → V
 
 theorem newT_isEmpty (R : List Join.JRule) (B A : List Fact) : (newT R B A).isEmpty = (freshT R B A).isEmpty := by
   apply Bool.eq_iff_iff.mpr
-  simp only [List.isEmpty_iff, List.eq_nil_iff_forall_not_mem, newT, mem_nubSpec, List.not_mem_nil, false_or]
+  simp only [List.isEmpty_iff, List.eq_nil_iff_forall_not_mem, newT, mem_ddS]
 
 section mu
-variable {defs : Defs} {reg : Reg} (hd : CoreDefs defs)
-include hd
+variable {defs : Defs} {reg : Reg} (hd : CoreDefs defs) (hdd : DedupSpec defs reg)
+include hd hdd
 
 /-- The mu answers a closing round over ⟨table, added facts, the derived facts they lack⟩: the grown facts and the
 derived facts they lack. -/
@@ -1522,9 +1522,9 @@ theorem roundTV_den (R : List Join.JRule) (L : Tbl) (A : List Fact) :
   simp only [Option.map_some, Option.bind_some]
   have hq : V.q #[(popObj A).toV, (popObj (freshT R (tblFacts L) A)).toV] =
       (Obj.q [popObj A, popObj (freshT R (tblFacts L) A)]).toV := by simp [Obj.toV, Obj.toVL]
-  rw [hq, addV_den hd]
+  rw [hq, addF_den hd hdd]
   simp only [Option.map_some, Option.bind_some]
-  have hq2 : V.q #[(tblObj L).toV, (popObj (A ++ nubSpec [] (freshT R (tblFacts L) A))).toV] =
+  have hq2 : V.q #[(tblObj L).toV, (popObj (A ++ ddS (freshT R (tblFacts L) A))).toV] =
       (stT L (A ++ newT R (tblFacts L) A)).toV := by simp [stT, newT]
   rw [hq2, bridge_pure hd _ (withFreshTF_noDedup R) _ _ (withFreshTF_correct L _ R)]
 
@@ -1553,7 +1553,7 @@ theorem roundsTV_den (R : List Join.JRule) (L : Tbl) :
       rw [newT_isEmpty] at he
       simp only [Bool.not_eq_true] at he
       simp only [he, Bool.not_false, ↓reduceIte]
-      rw [roundTV_den hd R L A, Option.bind_some]
+      rw [roundTV_den hd hdd R L A, Option.bind_some]
       exact roundsTV_den R L k _ h
 
 /-- Where k rounds close the added facts, the mu answers closing from them as the rounds do. -/
@@ -1564,7 +1564,7 @@ theorem closeTV_den (R : List Join.JRule) (L : Tbl) (k : Nat) (A : List Fact)
   rw [closeTV, Den_comp defs reg hb.comp, compL, compL, compL, compL]
   simp only [Option.bind_eq_bind, Option.bind_some]
   rw [bridge_pure hd _ (withFreshTF_noDedup R) _ _ (withFreshTF_correct L A R), Option.bind_some,
-    roundsTV_den hd R L k A h, Option.bind_some,
+    roundsTV_den hd hdd R L k A h, Option.bind_some,
     bridge_pure hd (.pair (.sel 1) (.sel 2)) rfl _ (stT L (closeTN R (tblFacts L) k A)) (by
       simp [evF_pair, evF_sel, stT])]
 
@@ -2448,19 +2448,19 @@ theorem fitPlaces_hold (S : CSchema) (P : List (String × Nat)) :
   simpa [he] using h
 
 section mu
-variable {defs : Defs} {reg : Reg} (hd : CoreDefs defs)
-include hd
+variable {defs : Defs} {reg : Reg} (hd : CoreDefs defs) (hdd : DedupSpec defs reg)
+include hd hdd
 
 /-- Over any table, the mu answers the strata's closings from the facts a write adds as closeStrataT says. -/
 theorem closeStrataTV_den (L : Tbl) : ∀ (Rs : List (List Join.JRule)) (A : List Fact),
     Den defs reg (closeStrataTV Rs) (stT L A).toV = some (stT L (closeStrataT Rs (tblFacts L) A)).toV
   | [], A => Den_id' hd.toBaseDefs (stT L A)
-  | [Rk], A => closeTV_den hd Rk L _ A (closeT_closed Rk (tblFacts L) A)
+  | [Rk], A => closeTV_den hd hdd Rk L _ A (closeT_closed Rk (tblFacts L) A)
   | Rk :: Rj :: rest, A => by
     have hb := hd.base
     rw [closeStrataTV, Den_comp defs reg hb.comp, compL, compL, compL]
     simp only [Option.bind_eq_bind, Option.bind_some]
-    rw [closeTV_den hd Rk L _ A (closeT_closed Rk (tblFacts L) A), Option.bind_some]
+    rw [closeTV_den hd hdd Rk L _ A (closeT_closed Rk (tblFacts L) A), Option.bind_some]
     exact closeStrataTV_den L (Rj :: rest) _
 
 /-- The judged create from what a write adds, under the mu: lambda's evaluator, running createTV, answers createTSpec
@@ -2468,7 +2468,7 @@ over any table, wherever the table and the input hold a value at each position t
 theorem createT_mu (S : CSchema) (hS : WF S) (L : Tbl) (I : List Fact) (h : PosOn S.mcPos (tblFacts L ++ I)) :
     Den defs reg (createTV S) (stT L I).toV = some (createTSpec S L I).toV := by
   have hb := hd.base
-  have hC := closeStrataTV_den (reg := reg) hd L (strata S.rules) I
+  have hC := closeStrataTV_den hd hdd L (strata S.rules) I
   have hPA := closeStrataT_posOn (Rs := strata S.rules) (fun _ hk r hr => hS.1 r (mem_strata.mpr ⟨_, hk, hr⟩))
     (tblFacts L) (A := I) fun f hf => h f (List.mem_append_right _ hf)
   rw [createTSpec]
@@ -2501,7 +2501,7 @@ theorem placedT_mu (S : CSchema) (hS : WF S) (L : Tbl) (I : List Fact) (P : List
     refine bridge_pure hd _ rfl _ _ ?_
     simp [evF_listF, evF_const, evF_unfitF, popObj]
   · simp only [↓reduceIte]
-    refine createT_mu hd S hS L I (posOn_append hL fun f hf p hp => ?_)
+    refine createT_mu hd hdd S hS L I (posOn_append hL fun f hf p hp => ?_)
     have hfit : fitsB P f = true := by
       cases hc' : fitsB P f
       · have hm : f ∈ I.filter (!fitsB P ·) := List.mem_filter.mpr ⟨hf, by simp [hc']⟩
@@ -2886,7 +2886,7 @@ def DeltaWrite (reg : Reg) (S : CSchema) : Prop :=
 
 theorem deltaWrite (reg : Reg) (S : CSchema) (hS : WF S) (hsf : ∀ r ∈ S.rules, Join.saidFirst r.legs = r.legs) :
     DeltaWrite reg S :=
-  ⟨fun L I hB h => ⟨createT_mu dedupTable_core S hS L I h, createT_agrees S hsf L I hB⟩,
-    fun P L I hL => placedT_mu dedupTable_core S hS L I (fitPlaces S P) (fitPlaces_hold S P) hL⟩
+  ⟨fun L I hB h => ⟨createT_mu dedupTable_core (dedupSpec dedupTable_defs) S hS L I h, createT_agrees S hsf L I hB⟩,
+    fun P L I hL => placedT_mu dedupTable_core (dedupSpec dedupTable_defs) S hS L I (fitPlaces S P) (fitPlaces_hold S P) hL⟩
 
 end Core

@@ -34,7 +34,7 @@ def RepairRuns (reg : Reg) (S : CSchema) : Prop :=
 
 theorem repairRuns (reg : Reg) {S : CSchema} (wf : WF S) : RepairRuns reg S := by
   intro defs pk hd hk H s idle answers
-  obtain ⟨k,run,le⟩ := repairModelV_steps hd (primSteps_core hd hk) S H s idle
+  obtain ⟨k,run,le⟩ := repairModelV_steps hd (primSteps_core hd hk) (dedupSteps_core hk) S H s idle
     (fun a ha => (wf.2 a ha).1) answers
   obtain ⟨depth,enough⟩ := run.mono
   refine ⟨k,depth,le,fun B hB d hd' => Steps.budget_complete _ _ _ _ _ _ _ _ ?_ (Nat.le_trans le hB)⟩
@@ -173,7 +173,7 @@ theorem loadRepairBound (reg : Reg) {S : CSchema} (wf : WF S) : LoadRepairBound 
   have probes : lookup.length ≤ changeQueryBound A changes done.length :=
     Nat.le_trans hq (Nat.add_le_add (Nat.add_le_add_left cost 1)
       (Nat.le_trans (Serve.historyProbes_bound hf hh) (Nat.mul_le_mul_left _ (Nat.mul_le_mul_left _ hc))))
-  obtain ⟨k,hk',le⟩ := repairModelV_steps hd (primSteps_core hd hk) S H s idle (fun a ha => (wf.2 a ha).1) answers
+  obtain ⟨k,hk',le⟩ := repairModelV_steps hd (primSteps_core hd hk) (dedupSteps_core hk) S H s idle (fun a ha => (wf.2 a ha).1) answers
   have hlen := (exec.unique hk').2
   exact Nat.add_le_add (charges_le lookup probes ht)
     (charges_le compute (show compute.length ≤ _ from hlen.symm ▸ le) hw)

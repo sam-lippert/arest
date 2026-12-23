@@ -69,7 +69,7 @@ theorem closeT_holds {R : List Join.JRule} {B A : List Fact} {r : Join.JRule} (h
   · refine Or.inr (Classical.byContradiction fun hn => ?_)
     have he := List.isEmpty_iff.mp (closeT_closed R B A)
     have : f ∈ newT R B (closeTSpec R B A) := by
-      simp only [newT, mem_nubSpec, List.not_mem_nil, false_or, freshT, List.mem_filter, List.mem_flatMap,
+      simp only [newT, mem_ddS, freshT, List.mem_filter, List.mem_flatMap,
         Bool.not_eq_true', decide_eq_false_iff_not]
       exact ⟨⟨r, hr, r', hr', h⟩, hn⟩
     rw [he] at this
@@ -130,7 +130,7 @@ theorem closeTN_founded {P N B : List Fact} {R : List Join.JRule} {k : Nat} (hρ
         rcases List.mem_append.mp hf with hf | hf
         · exact hs f (List.mem_append_right _ hf) hk
         · have hfN := hAN f (List.mem_append_right _ hf)
-          simp only [newT, mem_nubSpec, List.not_mem_nil, false_or, freshT, List.mem_filter, List.mem_flatMap] at hf
+          simp only [newT, mem_ddS, freshT, List.mem_filter, List.mem_flatMap] at hf
           obtain ⟨⟨r, hr, r', hr', hd⟩, -⟩ := hf
           have hd := from_sound (hsf r hr) hr' (fun y hy => List.mem_append_right _ hy) f hd
           by_cases hh : Holds D P f

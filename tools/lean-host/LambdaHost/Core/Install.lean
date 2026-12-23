@@ -586,7 +586,7 @@ theorem exact (reg : Reg) : Exact reg := by
   refine ⟨defaultModel_stands hD.fresh hE (stratified_marked hD.fresh hst), h1, h2, fun X hX => ⟨?_, fun hA => ?_⟩⟩
   · rw [hr, hdr]
     exact h3 X hX
-  · refine defaultModelV_den dedupTable_core ?_ ?_ _ hA
+  · refine defaultModelV_den dedupTable_core (dedupSpec dedupTable_defs) ?_ ?_ _ hA
     · rw [hr]
       exact ⟨fun r h => hw.1 r (mem_only_rules.mp h).1, fun a h => hw.2 a (mem_only_aggs.mp h).1⟩
     · rw [hdr]

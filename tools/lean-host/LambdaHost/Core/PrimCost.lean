@@ -124,24 +124,28 @@ end member
 def keyedNames : List String := ["theta:keyed", "theta:at_key", "theta:has_key"]
 
 /-- What the mu takes for a primitive of the core at an operand: theta:member's scan 25 and 6 for each member it
-scans, theta:flatten's 20 and 1 for each sequence, a keyed lookup and a definition the core leaves to the mu pk, and
-every other primitive, which the mu runs itself, one. -/
+scans, theta:flatten's 20 and 1 for each sequence, a keyed lookup, keeping a list once and a definition the core leaves
+to the mu pk, and every other primitive, which the mu runs itself, one. -/
 def psCore (pk : String → Obj → Nat) (p : String) (x : Obj) : Nat :=
   if p = "member" then (match x with | .q [_, .q ys] => 25 + 6 * ys.length | _ => 0)
   else if p = "concat" then (match x with | .q xs => 20 + xs.length | _ => 0)
+  else if p = "dedup" then pk p x
   else if (keyedNames.contains p || givenNames.contains p) = true then pk p x
   else 1
 
-/-- The keyed lookups and the definitions the core leaves to the mu take at most pk steps. -/
+/-- The keyed lookups, keeping a list once and the definitions the core leaves to the mu take at most pk steps. -/
 def KeyedSteps (defs : Defs) (reg : Reg) (pk : String → Obj → Nat) : Prop :=
-  ∀ p, (keyedNames.contains p || givenNames.contains p) = true → ∀ x v, Core.prim p x = some v →
-    ∃ k, Steps.Steps defs reg (primV p) x.toV v.toV k ∧ k ≤ pk p x
+  (∀ p, (keyedNames.contains p || givenNames.contains p) = true → ∀ x v, Core.prim p x = some v →
+    ∃ k, Steps.Steps defs reg (primV p) x.toV v.toV k ∧ k ≤ pk p x) ∧ DedupSteps defs reg pk
+
+theorem dedupSteps_core {defs : Defs} {reg : Reg} {pk : String → Obj → Nat} (hk : KeyedSteps defs reg pk) :
+    DedupSteps defs reg (psCore pk) := hk.2
 
 /-- A primitive the mu runs itself is charged one. -/
 theorem one_le_psCore {pk : String → Obj → Nat} {p : String} (x : Obj)
     (h3 : (keyedNames.contains p || givenNames.contains p) = false) (h1 : p ≠ "member" := by decide)
-    (h2 : p ≠ "concat" := by decide) : 1 ≤ psCore pk p x := by
-  have e : psCore pk p x = 1 := by simp only [psCore, if_neg h1, if_neg h2, h3, Bool.false_eq_true, if_false]
+    (h2 : p ≠ "concat" := by decide) (h4 : p ≠ "dedup" := by decide) : 1 ≤ psCore pk p x := by
+  have e : psCore pk p x = 1 := by simp only [psCore, if_neg h1, if_neg h2, if_neg h4, h3, Bool.false_eq_true, if_false]
   exact Nat.le_of_eq e.symm
 
 /-- A keyed lookup or a definition the core leaves to the mu is charged pk. -/
@@ -149,7 +153,8 @@ theorem psCore_keyed {pk : String → Obj → Nat} {p : String} (x : Obj)
     (h : (keyedNames.contains p || givenNames.contains p) = true) : psCore pk p x = pk p x := by
   have h1 : p ≠ "member" := by rintro rfl; exact absurd h (by decide)
   have h2 : p ≠ "concat" := by rintro rfl; exact absurd h (by decide)
-  simp only [psCore, if_neg h1, if_neg h2, if_pos h]
+  have h4 : p ≠ "dedup" := by rintro rfl; exact absurd h (by decide)
+  simp only [psCore, if_neg h1, if_neg h2, if_neg h4, if_pos h]
 
 /-- Over a table that holds lambda/base's definitions, the mu takes at most psCore pk steps for each primitive
 but dedup, where the keyed lookups and the definitions the core leaves to it take at most pk. -/
@@ -157,7 +162,7 @@ theorem primSteps_core {defs : Defs} {reg : Reg} {pk : String → Obj → Nat} (
     (hk : KeyedSteps defs reg pk) : PrimSteps defs reg (psCore pk) := by
   intro p hdd x v h
   cases hkg : (keyedNames.contains p || givenNames.contains p)
-  case true => rw [psCore_keyed x hkg]; exact hk p hkg x v h
+  case true => rw [psCore_keyed x hkg]; exact hk.1 p hkg x v h
   have hq : p ≠ "value:text_add" := by rintro rfl; exact absurd hkg (by decide)
   rw [primV_of hq]
   unfold Core.prim at h

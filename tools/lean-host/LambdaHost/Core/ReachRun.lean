@@ -87,13 +87,6 @@ theorem obj_inj {f g : Fact} : Obj.beq f.obj g.obj = decide (f = g) := by
     simpa [List.map_map, Function.comp_def] using this
   · rintro rfl; rfl
 
-theorem dedupL_emb {α : Type} [DecidableEq α] {enc : α → Obj} (h : ∀ x y, Obj.beq (enc x) (enc y) = decide (x = y)) :
-    ∀ xs : List α, dedupL (xs.map enc) = (ddS xs).map enc
-  | [] => rfl
-  | x :: xs => by
-    rw [List.map_cons, dedupL, any_beq_emb enc h, ddS, dedupL_emb h xs]
-    by_cases hx : x ∈ xs <;> simp [hx]
-
 theorem except_emb {α : Type} [DecidableEq α] {enc : α → Obj} (h : ∀ x y, Obj.beq (enc x) (enc y) = decide (x = y))
     (xs ys : List α) : except (xs.map enc) (ys.map enc) = (xs.filter fun x => !decide (x ∈ ys)).map enc := by
   rw [except, List.filter_map]

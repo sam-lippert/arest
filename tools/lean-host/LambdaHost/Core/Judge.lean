@@ -342,11 +342,6 @@ theorem newViolVF_fits (vf v : Form) (C P' : Obj) (hv : Fits vf C) (hn : v.usesD
   cases hu
   exact hv
 
-/-- A list's form applies dedup only where its members do. -/
-theorem fits_listF (x : Obj) : ∀ fs : List Form, (∀ f ∈ fs, Fits f x) → Fits (listF fs) x
-  | [], _ => trivial
-  | f :: fs, h => ⟨⟨h f (by simp), fits_listF x fs fun g hg => h g (by simp [hg])⟩, fun _ _ e => absurd e (by decide)⟩
-
 /-- The added violations apply dedup only in the uniqueness and external uniqueness verdicts over the closure, each to
 no more than its fact type's facts or its join's rows there. -/
 theorem newLF_fits (S : CSchema) (C P' I : List Fact) (hR : VerdictsFit S C) :
@@ -387,21 +382,21 @@ def createNSpec (S : CSchema) (P' I : List Fact) : Obj :=
   commitNSpec S (stratSpec S.rules (P' ++ I)) (stratSpec S.rules P') I
 
 section mu
-variable {defs : Defs} {reg : Reg} (hd : CoreDefs defs)
-include hd
+variable {defs : Defs} {reg : Reg} (hd : CoreDefs defs) (hdd : DedupSpec defs reg)
+include hd hdd
 
 /-- The judged create under the mu: lambda's evaluator, running createNV, answers createNSpec wherever the loaded facts
 and the input hold a value at each position the mandatory constraints read, and VerdictsFit holds of the local
 stratified model. -/
-theorem createN_mu (hdd : DedupSpec defs reg) (S : CSchema) (hS : WF S) (P' I : List Fact)
+theorem createN_mu (S : CSchema) (hS : WF S) (P' I : List Fact)
     (h : PosOn S.mcPos (P' ++ I)) (hR : VerdictsFit S (stratSpec S.rules (P' ++ I))) :
     Den defs reg (createNV S) (Obj.q [popObj P', popObj I]).toV = some (createNSpec S P' I).toV := by
   have hb := hd.base
   have hPC : PosOn S.mcPos (stratSpec S.rules (P' ++ I)) := stratSpec_posOn S.rules hS.1 _ h
   have hPB : PosOn S.mcPos (stratSpec S.rules P') :=
     stratSpec_posOn S.rules hS.1 _ (fun f hf hp => h f (List.mem_append_left _ hf) hp)
-  have hC := closeStrataV_den (reg := reg) hd (strata S.rules) (P' ++ I)
-  have hB := closeStrataV_den (reg := reg) hd (strata S.rules) P'
+  have hC := closeStrataV_den hd hdd (strata S.rules) (P' ++ I)
+  have hB := closeStrataV_den hd hdd (strata S.rules) P'
   rw [createNV, Den_comp defs reg hb.comp, compL, compL, compL]
   simp only [Option.bind_eq_bind, Option.bind_some]
   rw [Den_cons reg hb]
@@ -649,8 +644,8 @@ def createDV (S : CSchema) : V :=
 def createDVLambda (S : CSchema) : String := vLambda (createDV S)
 
 section mu
-variable {defs : Defs} {reg : Reg} (hd : CoreDefs defs)
-include hd
+variable {defs : Defs} {reg : Reg} (hd : CoreDefs defs) (hdd : DedupSpec defs reg)
+include hd hdd
 
 /-- Where asking only the rules that read a fact of ds finds what asking every rule finds, the mu closes s as closeN
 does. -/
@@ -663,7 +658,7 @@ theorem closeDV_den (R : List Join.JRule) (k : Nat) (s ds : List Fact) (hq : fre
   rw [bridge_pure hd _ (freshQF_noDedup R) _ (.q [popObj s, popObj (freshSpec R s)]) (by
       rw [evF_pair, show evF (.sel 1) (.q [popObj s, popObj ds]) = some (popObj s) from rfl, freshQF_correct, hq]
       rfl), Option.bind_some,
-    roundsV_den hd R k s h, Option.bind_some,
+    roundsV_den hd hdd R k s h, Option.bind_some,
     bridge_pure hd (.sel 1) rfl _ (popObj (closeN R k s)) (by rw [evF_sel]; rfl)]
 
 /-- Where P holds what each rule derives over it, and a rule that says a leg of D derives a fact type of D, the mu
@@ -675,14 +670,14 @@ theorem closeStrataDV_den {R : List Join.JRule} {P : List Fact} {D : List String
         some (popObj (closeStrata Rs s)).toV
   | [], s, _, _ => bridge_pure hd (.sel 1) rfl _ (popObj s) (by rw [evF_sel]; rfl)
   | [Rk], s, hR, hg =>
-    closeDV_den hd Rk _ s _ (freshQ_grown hc (hR Rk List.mem_cons_self) hg) (close_closed Rk s)
+    closeDV_den hd hdd Rk _ s _ (freshQ_grown hc (hR Rk List.mem_cons_self) hg) (close_closed Rk s)
   | Rk :: Rj :: rest, s, hR, hg => by
     have hb := hd.base
     rw [closeStrataDV, Den_comp defs reg hb.comp, compL, compL, compL]
     simp only [Option.bind_eq_bind, Option.bind_some]
     rw [Den_cons reg hb]
     simp only [List.mapM_cons, List.mapM_nil, Option.bind_eq_bind]
-    rw [closeDV_den hd Rk _ s _ (freshQ_grown hc (hR Rk List.mem_cons_self) hg) (close_closed Rk s),
+    rw [closeDV_den hd hdd Rk _ s _ (freshQ_grown hc (hR Rk List.mem_cons_self) hg) (close_closed Rk s),
       Option.bind_some, bridge_pure hd (.sel 2) rfl _ (popObj (typeFacts D)) (by rw [evF_sel]; rfl)]
     simp only [Option.pure_def, Option.bind_some, Option.map_some]
     have hq : V.q #[(popObj (closeN Rk (rounds Rk s) s)).toV, (popObj (typeFacts D)).toV] =
@@ -693,7 +688,7 @@ theorem closeStrataDV_den {R : List Join.JRule} {P : List Fact} {D : List String
 
 /-- The judged create over loaded facts closed under the rules, under the mu: lambda's evaluator, running createDV,
 answers createNSpec wherever the loaded facts are closed under the rules, besides what createN_mu supposes. -/
-theorem createD_mu (hdd : DedupSpec defs reg) (S : CSchema) (hS : WF S) (P' I : List Fact)
+theorem createD_mu (S : CSchema) (hS : WF S) (P' I : List Fact)
     (h : PosOn S.mcPos (P' ++ I)) (hR : VerdictsFit S (stratSpec S.rules (P' ++ I)))
     (hc : ∀ r ∈ S.rules, Sub (Join.derive P' r) P') :
     Den defs reg (createDV S) (Obj.q [popObj P', popObj I]).toV = some (createNSpec S P' I).toV := by
@@ -702,10 +697,10 @@ theorem createD_mu (hdd : DedupSpec defs reg) (S : CSchema) (hS : WF S) (P' I : 
   have hPB : PosOn S.mcPos (stratSpec S.rules P') :=
     stratSpec_posOn S.rules hS.1 _ (fun f hf hp => h f (List.mem_append_left _ hf) hp)
   have hRs : ∀ Rk ∈ strata S.rules, ∀ r ∈ Rk, r ∈ S.rules := fun Rk hk r hr => mem_strata.mpr ⟨Rk, hk, hr⟩
-  have hC := closeStrataDV_den (reg := reg) hd hc (chTypes_closed (I.map (·.1))) (strata S.rules) (P' ++ I) hRs
+  have hC := closeStrataDV_den hd hdd hc (chTypes_closed (I.map (·.1))) (strata S.rules) (P' ++ I) hRs
     ⟨fun x hx => List.mem_append_left _ hx, fun x hx => (List.mem_append.mp hx).imp id fun hx =>
       List.mem_append_left _ (List.mem_map_of_mem (f := (·.1)) hx)⟩
-  have hB := closeStrataDV_den (reg := reg) hd hc (D := []) (fun _ _ hs => absurd hs fun ⟨_, _, _, h⟩ => by cases h)
+  have hB := closeStrataDV_den hd hdd hc (D := []) (fun _ _ hs => absurd hs fun ⟨_, _, _, h⟩ => by cases h)
     (strata S.rules) P' hRs ⟨fun _ hx => hx, fun _ hx => Or.inl hx⟩
   rw [createDV, Den_comp defs reg hb.comp, compL, compL, compL]
   simp only [Option.bind_eq_bind, Option.bind_some]

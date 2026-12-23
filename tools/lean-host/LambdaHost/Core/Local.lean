@@ -1327,7 +1327,7 @@ theorem createL_mu (hdd : DedupSpec defs reg) (S : CSchema) (hS : WF S) (P' I : 
     (h : PosOn S.mcPos (P' ++ I)) (hR : VerdictsFit S (stratSpec S.rules (P' ++ I))) :
     Den defs reg (createLV S) (Obj.q [popObj P', popObj I]).toV = some (createLGSpec S P' I).toV := by
   have hb := hd.base
-  have hC := closeStrataV_den (reg := reg) hd (strata S.rules) (P' ++ I)
+  have hC := closeStrataV_den hd hdd (strata S.rules) (P' ++ I)
   rw [createLV, Den_comp defs reg hb.comp, compL, compL, compL]
   simp only [Option.bind_eq_bind, Option.bind_some]
   rw [Den_cons reg hb]

@@ -32,6 +32,13 @@ theorem any_beq_emb {α : Type} [DecidableEq α] (emb : α → Obj)
     simp only [List.map_cons, List.any_cons, he, any_beq_emb emb he a L, List.mem_cons]
     by_cases h : a = b <;> simp [h]
 
+theorem dedupL_emb {α : Type} [DecidableEq α] {enc : α → Obj} (h : ∀ x y, Obj.beq (enc x) (enc y) = decide (x = y)) :
+    ∀ xs : List α, dedupL (xs.map enc) = (ddS xs).map enc
+  | [] => rfl
+  | x :: xs => by
+    rw [List.map_cons, dedupL, any_beq_emb enc h, ddS, dedupL_emb h xs]
+    by_cases hx : x ∈ xs <;> simp [hx]
+
 theorem beq_rows_eq (x y : List String) : Obj.beq (row x) (row y) = decide (x = y) := by
   rw [beq_rows]; by_cases h : x = y <;> simp [h]
 

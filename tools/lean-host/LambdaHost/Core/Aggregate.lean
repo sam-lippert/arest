@@ -1,5 +1,5 @@
 import LambdaHost.Core.JoinForm
-import LambdaHost.Core.UCv
+import LambdaHost.Core.UCInc
 /-
 AN AGGREGATE, AS BACKUS'S INSERT. A sentence `V is the count of N where ...` or `V is the sum of N where ...` derives,
 for each group of what its head says beside V, one fact whose V is a fold of the group's values (Halpin's aggregate
@@ -14,8 +14,7 @@ and the core takes on its word (Core.Tables): no theorem here says what they ans
 text derives no fact (ARule.fact?).
 
 The aggregate's form (aggF) computes the groups with Backus's forms over the rule's own form (compileJR): the rows
-each once, by an insert that keeps a row an accumulated list lacks (distF, which is what theta:dedup answers, dedupL,
-without its size bound); the keys each once, likewise; the rows keyed once by their key (theta:keyed), and each
+each once, by theta:dedup, or past its size bound by an insert that keeps a row an accumulated list lacks (onceF); the keys each once, likewise; the rows keyed once by their key (theta:keyed), and each
 key's group the rows it finds among them by halving (theta:at_key), in their order; its values the value column,
 folded. Past the rows theta:keyed numbers (2^62), each key is paired with every row instead (distr) and its group is
 the rows whose key it is (distl, a filter). aggF_correct: where the fold answers a text on every group
@@ -98,11 +97,18 @@ def keepF : Form := .cond (.prim "member") (.sel 2) (.prim "apndl")
 /-- A list's members each once, at its last occurrence: the list with <> after it, folded by keepF. -/
 def distF : Form := .comp (.insert keepF) (.comp (.prim "concat") (.pair (.prim "id") (.const (.q [.q []]))))
 
+/-- Whether a list is short enough for theta:dedup to answer: a length the mu can hold. -/
+def shortF : Form := Compare.gtF (.const (.n (2 ^ 62))) (.prim "length")
+
+/-- A list's members each once, at its last occurrence: theta:dedup, which sorts, and distF, which looks for each member
+among those kept after it, for a list of 2^62 members or more alone. -/
+def onceF : Form := .cond shortF (.prim "dedup") distF
+
 /-- A row's first n values. -/
 def keyF (n : Nat) : Form := listF ((List.range n).map fun i => .sel (i + 1))
 
 /-- The rows of the aggregate's join, each once. -/
-def aRowsF (a : ARule) : Form := .comp distF (.comp (.alpha (.prim "tl")) (compileJR a.jr))
+def aRowsF (a : ARule) : Form := .comp onceF (.comp (.alpha (.prim "tl")) (compileJR a.jr))
 
 /-- From <key, rows>, the group's values: the value column of each row whose key it is. -/
 def valsF (n : Nat) : Form :=
@@ -143,7 +149,7 @@ fact, its values found by its key among the rows keyed once by their key, a look
 (keyedRowsF, valsKF), or, for 2^62 rows or more, among every row (factF), each group asking each row. -/
 def aggF (a : ARule) : Form :=
   .comp (.cond fitsF (.comp (.alpha (factKF a)) (keyedRowsF a.nkey)) (.comp (.alpha (factF a)) (.prim "distr")))
-    (.comp (.pair (.comp distF (.alpha (keyF a.nkey))) (.prim "id")) (aRowsF a))
+    (.comp (.pair (.comp onceF (.alpha (keyF a.nkey))) (.prim "id")) (aRowsF a))
 
 /-! ### The forms answer what the aggregate derives -/
 
@@ -167,26 +173,38 @@ theorem beq_row (k t : List String) : Obj.beq (row k) (row t) = decide (k = t) :
   have := any_beq_rows k [t]
   simpa using this
 
-theorem evF_keep_rows (x : List String) (L : List (List String)) :
-    evF keepF (.q [row x, .q (L.map row)]) = some (.q ((if x ∈ L then L else x :: L).map row)) := by
-  have hm : prim "member" (.q [row x, .q (L.map row)]) = some (tv (decide (x ∈ L))) := by
-    rw [← any_beq_rows]; simp [prim]
+theorem evF_keepF {α : Type} [DecidableEq α] {enc : α → Obj} (h : ∀ x y, Obj.beq (enc x) (enc y) = decide (x = y))
+    (x : α) (L : List α) :
+    evF keepF (.q [enc x, .q (L.map enc)]) = some (.q ((if x ∈ L then L else x :: L).map enc)) := by
+  have hm : prim "member" (.q [enc x, .q (L.map enc)]) = some (tv (decide (x ∈ L))) := by
+    rw [← any_beq_emb enc h]; simp [prim]
   rw [keepF, Compare.evF_cond_tv (b := decide (x ∈ L)) (by rw [evF_prim, hm])]
-  by_cases h : x ∈ L
-  · simp [h, evF_sel]
-  · simp [h, evF_prim, prim_apndl]
+  by_cases hx : x ∈ L
+  · simp [hx, evF_sel]
+  · simp [hx, evF_prim, prim_apndl]
 
-theorem ins_keep : ∀ L : List (List String), insO (evF keepF) (L.map row ++ [.q []]) = some (.q ((ddS L).map row))
+theorem ins_keep {α : Type} [DecidableEq α] {enc : α → Obj} (h : ∀ x y, Obj.beq (enc x) (enc y) = decide (x = y)) :
+    ∀ L : List α, insO (evF keepF) (L.map enc ++ [.q []]) = some (.q ((ddS L).map enc))
   | [] => rfl
   | x :: xs => by
-    rw [List.map_cons, List.cons_append, insO_cons _ _ (by simp), ins_keep xs, Option.bind_some, evF_keep_rows]
+    rw [List.map_cons, List.cons_append, insO_cons _ _ (by simp), ins_keep h xs, Option.bind_some, evF_keepF h]
     simp only [ddS, mem_ddS]
-    by_cases h : x ∈ xs <;> simp [h]
 
-theorem evF_distF (L : List (List String)) : evF distF (.q (L.map row)) = some (.q ((ddS L).map row)) := by
+theorem evF_distF {α : Type} [DecidableEq α] {enc : α → Obj} (h : ∀ x y, Obj.beq (enc x) (enc y) = decide (x = y))
+    (L : List α) : evF distF (.q (L.map enc)) = some (.q ((ddS L).map enc)) := by
   rw [distF, evF_comp, evF_comp, evF_pair, evF_prim, prim_id, Option.bind_some, evF_const, Option.bind_some,
     Option.bind_some, evF_prim, prim_concat2, Option.bind_some]
-  exact ins_keep L
+  exact ins_keep h L
+
+theorem evF_shortF (xs : List Obj) : evF shortF (.q xs) = some (tv (decide (xs.length < 2 ^ 62))) := by
+  have hlen : prim "length" (.q xs) = some (.n xs.length) := rfl
+  simp [shortF, Compare.gtF, evF_comp, evF_pair, evF_const, evF_prim, hlen, prim_gt_n]
+
+/-- Each member once, whichever way the length sends it. -/
+theorem evF_onceF {α : Type} [DecidableEq α] {enc : α → Obj} (h : ∀ x y, Obj.beq (enc x) (enc y) = decide (x = y))
+    (L : List α) : evF onceF (.q (L.map enc)) = some (.q ((ddS L).map enc)) := by
+  rw [onceF, Compare.evF_cond_tv (evF_shortF _), evF_prim, prim_dedup, dedupL_emb h, evF_distF h]
+  split <;> rfl
 
 theorem derive_len {P : List Fact} {jr : JRule} {f : Fact} (h : f ∈ Join.derive P jr) :
     f.2.length = jr.out.length := by
@@ -211,7 +229,7 @@ theorem evF_aRowsF (a : ARule) (P : List Fact) : evF (aRowsF a) (popObj P) = som
   rw [aRowsF, evF_comp, evF_comp, compileJR_correct, Option.bind_some, evF_alpha, List.mapM_map,
     mapM_some _ (fun f : Fact => row f.2) _ (fun f _ => by simp [Fact.obj, evF_prim, prim_tl, row])]
   simp only [Option.map_some, Option.bind_some]
-  have := evF_distF ((Join.derive P a.jr).map (·.2))
+  have := evF_onceF beq_row ((Join.derive P a.jr).map (·.2))
   simp only [List.map_map, Function.comp_def] at this
   rw [this]
   rfl
@@ -454,9 +472,9 @@ theorem aggF_correct (a : ARule) (P : List Fact) (hw : a.WF) (ha : a.answers P =
     rw [evF_alpha, List.mapM_map, mapM_some _ (fun r => row (r.take a.nkey)) _ (fun r hr => by
       simp only [Function.comp_apply]; exact evF_keyF a.nkey r (hl r hr))]
     simp [List.map_map, Function.comp_def]
-  have hpair : evF (.comp (.pair (.comp distF (.alpha (keyF a.nkey))) (.prim "id")) (aRowsF a)) (popObj P) =
+  have hpair : evF (.comp (.pair (.comp onceF (.alpha (keyF a.nkey))) (.prim "id")) (aRowsF a)) (popObj P) =
       some (.q [.q ((a.keys P).map row), .q ((a.rows P).map row)]) := by
-    rw [evF_comp, evF_aRowsF, Option.bind_some, evF_pair, evF_comp, hkeys, Option.bind_some, evF_distF,
+    rw [evF_comp, evF_aRowsF, Option.bind_some, evF_pair, evF_comp, hkeys, Option.bind_some, evF_onceF beq_row,
       Option.bind_some, evF_prim, prim_id, Option.bind_some]
     rfl
   have hlen : ∀ xs : List Obj, prim "length" (.q xs) = some (.n xs.length) := fun _ => rfl

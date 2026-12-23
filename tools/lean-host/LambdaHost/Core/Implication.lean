@@ -60,7 +60,7 @@ theorem missingF_empty {r : Join.JRule} (hr : representable r = true) (p : List 
   simp only [Option.some.injEq, Obj.q.injEq]
   rw [List.eq_nil_iff_forall_not_mem]
   simp only [mem_dedupL, ← List.eq_nil_iff_forall_not_mem, List.map_eq_nil_iff]
-  simp [List.eq_nil_iff_forall_not_mem, newSpec, mem_nubSpec]
+  simp [List.eq_nil_iff_forall_not_mem, newSpec, mem_ddS]
 
 /-- Preserve every variable, including a variable local to one denied leg.
 The shared ones receive the leading positions, in consequent role order. -/

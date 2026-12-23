@@ -2131,7 +2131,7 @@ def VerdictCost (S : CSchema) : Prop :=
 in the place of the default a rule gives (dfltsOf, defaultModel). Over a table that holds lambda/base's definitions the
 core's primitives name (BaseDefs), the mu takes one step for each primitive it runs itself, theta:member 25 and 6 for
 each member it scans, and theta:flatten 20 and one for each sequence; where it takes at most pk steps for the keyed
-lookups and the definitions the core leaves to it (KeyedSteps), it builds the model of every population whose
+lookups, for keeping a list's facts once (theta:dedup) and for the definitions the core leaves to it (KeyedSteps), it builds the model of every population whose
 aggregates answer on it (defaultAnswers) in at most modelCost steps with those (Core.PrimCost: primSteps_core;
 Core.DefaultForms: defaultModelV_steps): where a fact type has a default, the counts of marking what is entered and of
 dropping the marks, and stratum by stratum at most strataCost (Core.BuildCost: closeStrataAV_steps): for each stratum
@@ -2148,7 +2148,7 @@ def BuildCost (reg : Reg) (S : CSchema) : Prop :=
           K ≤ modelCost (psCore pk) S D P
 
 theorem buildCost (reg : Reg) {S : CSchema} (hS : WF S) (hs : Stratified S.lv) : BuildCost reg S :=
-  fun _ _ hd hk I skip P hA => defaultModelV_steps hd (primSteps_core hd hk) hS (dfltsOf_ok hs I skip).size P hA
+  fun _ _ hd hk I skip P hA => defaultModelV_steps hd (primSteps_core hd hk) (dedupSteps_core hk) hS (dfltsOf_ok hs I skip).size P hA
 
 /-- Beside the paper's results: a uniqueness constraint over its fact type's relation, as the store holds each fact
 type, Codd's relation and RMAP's table. Over the relation of a population's facts of its fact type, each holding every

@@ -192,7 +192,7 @@ def defaultAnswers (S : CSchema) (D : List Dflt) (P : List Fact) : Bool :=
   answersSpec (marked S D) (P.map (mark D))
 
 /-- **Lambda's evaluator answers the model with defaults**, wherever each aggregate's fold answers. -/
-theorem defaultModelV_den {defs : Defs} {reg : Reg} (hd : CoreDefs defs) {S : CSchema} (hS : WF S) {D : List Dflt}
+theorem defaultModelV_den {defs : Defs} {reg : Reg} (hd : CoreDefs defs) (hdd : DedupSpec defs reg) {S : CSchema} (hS : WF S) {D : List Dflt}
     (hn : D.length < 2 ^ 62) (P : List Fact) (hA : defaultAnswers S D P = true) :
     Den defs reg (defaultModelV S D) (popObj P).toV = some (popObj (defaultModel S D P)).toV := by
   have hw : ∀ p ∈ strataA (marked S D), ∀ a ∈ p.2, a.WF := fun p hp a ha => (hS.2 a ((mem_strataA hp).2 a ha)).1
@@ -202,12 +202,12 @@ theorem defaultModelV_den {defs : Defs} {reg : Reg} (hd : CoreDefs defs) {S : CS
     obtain rfl := List.isEmpty_iff.mp h
     rw [defaultAnswers, marked_nil, marks_nil] at hA
     rw [defaultModel_nil]
-    exact closeStrataAV_den hd (strataA S) P (marked_nil S ▸ hw) hA
+    exact closeStrataAV_den hd hdd (strataA S) P (marked_nil S ▸ hw) hA
   · have hb := hd.base
     rw [Den_comp defs reg hb.comp, compL, compL, compL, compL]
     simp only [Option.bind_eq_bind, Option.bind_some]
     rw [bridge_pure hd _ (markF_noDedup D) _ _ (markF_correct hn P), Option.bind_some,
-      closeStrataAV_den hd _ _ hw hA, Option.bind_some]
+      closeStrataAV_den hd hdd _ _ hw hA, Option.bind_some]
     exact bridge_pure hd _ (plainF_noDedup D) _ _ (plainF_correct hn _)
 
 /-- What building the model with defaults takes: what marking the entered facts and dropping the marks count, and the
@@ -219,7 +219,7 @@ def modelCost (ps : String → Obj → Nat) (S : CSchema) (D : List Dflt) (P : L
 
 /-- The mu builds the model with defaults, wherever each aggregate's fold answers, in at most modelCost steps. -/
 theorem defaultModelV_steps {defs : Defs} {reg : Reg} {ps : String → Obj → Nat} (hd : BaseDefs defs)
-    (hps : PrimSteps defs reg ps) {S : CSchema} (hS : WF S) {D : List Dflt} (hn : D.length < 2 ^ 62) (P : List Fact)
+    (hps : PrimSteps defs reg ps) (hds : DedupSteps defs reg ps) {S : CSchema} (hS : WF S) {D : List Dflt} (hn : D.length < 2 ^ 62) (P : List Fact)
     (hA : defaultAnswers S D P = true) :
     ∃ K, Steps.Steps defs reg (defaultModelV S D) (popObj P).toV (popObj (defaultModel S D P)).toV K ∧
       K ≤ modelCost ps S D P := by
@@ -230,9 +230,9 @@ theorem defaultModelV_steps {defs : Defs} {reg : Reg} {ps : String → Obj → N
     obtain rfl := List.isEmpty_iff.mp h
     rw [defaultAnswers, marked_nil, marks_nil] at hA
     rw [defaultModel_nil]
-    exact closeStrataAV_steps hd hps (strataA S) P (marked_nil S ▸ hw) hA
+    exact closeStrataAV_steps hd hps hds (strataA S) P (marked_nil S ▸ hw) hA
   · obtain ⟨a, ha, hla⟩ := steps_form hd hps (markF_noDedup D) (markF_correct hn P)
-    obtain ⟨b, hb, hlb⟩ := closeStrataAV_steps hd hps _ _ hw hA
+    obtain ⟨b, hb, hlb⟩ := closeStrataAV_steps hd hps hds _ _ hw hA
     obtain ⟨c, hc, hlc⟩ := steps_form hd hps (plainF_noDedup D) (plainF_correct hn _)
     exact ⟨_, steps_comp3 hd.base.comp ha hb hc, by simp only [modelSpec]; omega⟩
 
@@ -281,7 +281,8 @@ def askedSpec (S : CSchema) (D : List Dflt) (T : List String) (M : List Fact) : 
   ((closeStrataA (repairStrata (askNames D T) (strataA (asks S D))) M).filter fun f => isMark D f.1).map (stand D)
 
 /-- Where lambda/base's definitions answer the core's primitives, the evaluator takes some number of steps for each. -/
-theorem primSteps_some {defs : Defs} (reg : Reg) (hd : CoreDefs defs) : ∃ ps, PrimSteps defs reg ps := by
+theorem primSteps_some {defs : Defs} (reg : Reg) (hd : CoreDefs defs) (hdd : DedupSpec defs reg) :
+    ∃ ps, PrimSteps defs reg ps ∧ DedupSteps defs reg ps := by
   have h : ∀ p x, ∃ n, p ≠ "dedup" → ∀ v, prim p x = some v →
       ∃ k, Steps.Steps defs reg (primV p) x.toV v.toV k ∧ k ≤ n := fun p x => by
     by_cases hp : p = "dedup"
@@ -292,7 +293,18 @@ theorem primSteps_some {defs : Defs} (reg : Reg) (hd : CoreDefs defs) : ∃ ps, 
         obtain ⟨k, hk⟩ := Steps.Steps.den_iff.mpr
           (bridge_pure (reg := reg) hd (.prim p) (by simp [Form.usesDedup, hp]) x v hv)
         exact ⟨k, fun _ v' h => by cases h; exact ⟨k, hk, Nat.le_refl k⟩⟩
-  exact ⟨fun p x => (h p x).choose, fun p hp x v hv => (h p x).choose_spec hp v hv⟩
+  have hs : ∀ x, ∃ n, ∀ xs, x = Obj.q xs → xs.length < 2 ^ 62 →
+      ∃ k, Steps.Steps defs reg (.s "theta:dedup") (Obj.q xs).toV (Obj.q (dedupL xs)).toV k ∧ k ≤ n := fun x => by
+    by_cases hx : ∃ xs, x = Obj.q xs ∧ xs.length < 2 ^ 62
+    · obtain ⟨xs, rfl, hl⟩ := hx
+      obtain ⟨k, hk⟩ := Steps.Steps.den_iff.mpr (hdd xs (by omega))
+      exact ⟨k, fun ys e _ => by cases e; exact ⟨k, hk, Nat.le_refl k⟩⟩
+    · exact ⟨0, fun xs e hl => absurd ⟨xs, e, hl⟩ hx⟩
+  refine ⟨fun p x => if p = "dedup" then (hs x).choose else (h p x).choose, fun p hp x v hv => ?_, fun xs hl => ?_⟩
+  · simp only [hp, ↓reduceIte]
+    exact (h p x).choose_spec hp v hv
+  · simp only [↓reduceIte]
+    exact (hs (.q xs)).choose_spec xs rfl hl
 
 theorem mem_askNames {D : List Dflt} {T : List String} {x : String} :
     x ∈ askNames D T ↔ ∃ d ∈ askedOf D T, x = d.given ∨ x = d.alike ∨ x = d.mark := by
@@ -422,11 +434,11 @@ theorem askNames_closed (hf : Fresh S D) (ha : Askable S D) (T : List String) :
     · exact ⟨d', hd', Or.inr (Or.inr (by rw [← same d hd (Or.inr rfl)]; rfl))⟩
 
 /-- **Lambda's evaluator answers what was entered** over a population and fact types: askedSpec. -/
-theorem askedV_den {defs : Defs} {reg : Reg} (hd : CoreDefs defs) (hf : Fresh S D) (ha : Askable S D)
+theorem askedV_den {defs : Defs} {reg : Reg} (hd : CoreDefs defs) (hdd : DedupSpec defs reg) (hf : Fresh S D) (ha : Askable S D)
     (hn : D.length < 2 ^ 62) (T : List String) (M : List Fact) :
     Den defs reg (askedV S D) (Obj.q [popObj M, atoms T]).toV = some (popObj (askedSpec S D T M)).toV := by
   have hb := hd.base
-  obtain ⟨ps, hps⟩ := primSteps_some reg hd
+  obtain ⟨ps, hps, hds⟩ := primSteps_some reg hd hdd
   have hin : evF (.pair (.sel 1) (.comp (askNamesF D) (.sel 2))) (.q [popObj M, atoms T]) =
       some (.q [popObj M, atoms (askNames D T)]) := by
     simp only [evF_pair, evF_comp, evF_sel, Nat.sub_self, List.getElem?_cons_zero, Nat.add_one_sub_one,
@@ -445,7 +457,7 @@ theorem askedV_den {defs : Defs} {reg : Reg} (hd : CoreDefs defs) (hf : Fresh S 
     obtain ⟨q, hq, rfl⟩ := List.mem_map.mp hp
     simp only [repairAggs, List.filter_eq_nil_iff]
     exact fun a ha' => absurd ((mem_strataA hq).2 a ha') List.not_mem_nil
-  obtain ⟨k, hk, -⟩ := repairModelV_steps hd.toBaseDefs hps (asks S D) (askNames D T) M ((askNames_closed hf ha T).idle M)
+  obtain ⟨k, hk, -⟩ := repairModelV_steps hd.toBaseDefs hps hds (asks S D) (askNames D T) M ((askNames_closed hf ha T).idle M)
     (fun a ha' => absurd ha' List.not_mem_nil) hA
   rw [askedV, Den_comp defs reg hb.comp, compL, compL, compL, compL]
   simp only [Option.bind_eq_bind, Option.bind_some]

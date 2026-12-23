@@ -325,15 +325,15 @@ def placedJSpec (P : List (String × Nat)) (S : CSchema) (L : Tbl) (I : List Fac
   else .q [.q [popObj [], F, .q [popObj (I.filter (!fitsB P ·))]], .q [.q [], .q []]]
 
 section mu
-variable {defs : Defs} {reg : Reg} (hd : CoreDefs defs)
-include hd
+variable {defs : Defs} {reg : Reg} (hd : CoreDefs defs) (hdd : DedupSpec defs reg)
+include hd hdd
 
 /-- The judged write with its checks, under the mu: lambda's evaluator, running judgeTV, answers judgeTSpec over any
 table, wherever the table and the input hold a value at each position the mandatory constraints read. -/
 theorem judgeT_mu (S : CSchema) (hS : WF S) (L : Tbl) (I : List Fact) (h : PosOn S.mcPos (tblFacts L ++ I)) :
     Den defs reg (judgeTV S) (stT L I).toV = some (judgeTSpec S L I).toV := by
   have hb := hd.base
-  have hC := closeStrataTV_den (reg := reg) hd L (rulesA S) I
+  have hC := closeStrataTV_den hd hdd L (rulesA S) I
   have hPA := closeStrataT_posOn (Rs := rulesA S) (fun _ hk r hr => hS.1 r (rule_of_rulesA hk hr)) (tblFacts L)
     (A := I) fun f hf => h f (List.mem_append_right _ hf)
   rw [judgeTSpec]
@@ -372,7 +372,7 @@ theorem placedJ_mu (S : CSchema) (hS : WF S) (L : Tbl) (I : List Fact) (P : List
     refine bridge_pure hd _ rfl _ _ ?_
     simp [evF_listF, evF_const, evF_unfitF, popObj]
   · simp only [↓reduceIte]
-    refine judgeT_mu hd S hS L I (posOn_append hL fun f hf p hp => ?_)
+    refine judgeT_mu hd hdd S hS L I (posOn_append hL fun f hf p hp => ?_)
     have hfit : fitsB P f = true := by
       cases hc' : fitsB P f
       · have hm : f ∈ I.filter (!fitsB P ·) := List.mem_filter.mpr ⟨hf, by simp [hc']⟩

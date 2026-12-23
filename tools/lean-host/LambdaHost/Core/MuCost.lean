@@ -38,6 +38,11 @@ primitive answers. -/
 def PrimSteps (defs : Defs) (reg : Reg) (ps : String → Obj → Nat) : Prop :=
   ∀ p, p ≠ "dedup" → ∀ x v, Core.prim p x = some v → ∃ k, Steps.Steps defs reg (primV p) x.toV v.toV k ∧ k ≤ ps p x
 
+/-- The mu takes at most ps "dedup" steps to keep a list once, one short enough to be asked (Agg.onceF). -/
+def DedupSteps (defs : Defs) (reg : Reg) (ps : String → Obj → Nat) : Prop :=
+  ∀ xs : List Obj, xs.length < 2 ^ 62 →
+    ∃ k, Steps.Steps defs reg (.s "theta:dedup") (Obj.q xs).toV (Obj.q (dedupL xs)).toV k ∧ k ≤ ps "dedup" (.q xs)
+
 /-! ## What evK's count is made of, by form -/
 
 section inversions

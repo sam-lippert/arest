@@ -536,8 +536,8 @@ def stratV : V :=
 theorem edgesF_noDedup : edgesF.usesDedup = false := rfl
 
 section mu
-variable {defs : Defs} {reg : Reg} (hd : CoreDefs defs)
-include hd
+variable {defs : Defs} {reg : Reg} (hd : CoreDefs defs) (hdd : DedupSpec defs reg)
+include hd hdd
 
 /-- The mu answers the query as the closing does. -/
 theorem stratV_den (Q : List Fact) (hD : ∀ x ∈ ofType Q ruleDerives, 2 ≤ x.length)
@@ -549,7 +549,7 @@ theorem stratV_den (Q : List Fact) (hD : ∀ x ∈ ofType Q ruleDerives, 2 ≤ x
   rw [stratV, Den_comp defs reg hb.comp, compL, compL, compL, compL]
   simp only [Option.bind_eq_bind, Option.bind_some]
   rw [bridge_pure hd _ edgesF_noDedup _ _ (edgesF_correct Q hD hL hAO hAL), Option.bind_some,
-    closeV_den hd reachRules _ _ (close_closed reachRules (edgeSpec Q)), Option.bind_some]
+    closeV_den hd hdd reachRules _ _ (close_closed reachRules (edgeSpec Q)), Option.bind_some]
   refine bridge_pure hd _ rfl _ _ ?_
   rw [evF_comp, rows_correct, Option.bind_some, evF_prim, prim_null, List.isEmpty_map]
   rfl
@@ -611,7 +611,7 @@ theorem stratV_mu (reg : Reg) (S : CSchema) (Q : List Fact)
     Den dedupTable reg stratV (popObj Q).toV = some (tv (stratB S.lv)).toV := by
   have hrows : ∀ ft ∈ metaFTs, ∀ n, (∀ x ∈ ofType (describeC S) ft, n ≤ x.length) →
       ∀ x ∈ ofType Q ft, n ≤ x.length := fun ft hft n h x hx => h x ((hp ft hft).subset hx)
-  rw [stratV_den dedupTable_core Q
+  rw [stratV_den dedupTable_core (dedupSpec dedupTable_defs) Q
     (hrows ruleDerives (by simp [metaFTs]) 2 (ruleDerives_rows S))
     (hrows ruleLeg (by simp [metaFTs]) 3 (ruleLeg_rows S))
     (hrows aggOver (by simp [metaFTs]) 2 (aggOver_rows S))

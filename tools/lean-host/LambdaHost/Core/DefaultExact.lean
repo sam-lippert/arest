@@ -197,12 +197,12 @@ def DeltaExact (reg : Reg) (S : CSchema) : Prop :=
 
 theorem deltaExact (reg : Reg) (S : CSchema) (hS : WF S) (hsf : ∀ r ∈ S.rules, Join.saidFirst r.legs = r.legs)
     (hs : Stratified S.lv) : DeltaExact reg S := by
-  refine ⟨fun P L I hL => placedJ_mu dedupTable_core S hS L I (fitPlaces S P) (fitPlaces_hold S P) hL,
+  refine ⟨fun P L I hL => placedJ_mu dedupTable_core (dedupSpec dedupTable_defs) S hS L I (fitPlaces S P) (fitPlaces_hold S P) hL,
     fun P skip => ?_⟩
   have h := dfltsOf_ok hs P skip
   generalize dfltsOf S P skip = D at h
-  refine ⟨fun E hA => defaultModelV_den dedupTable_core hS h.size E hA,
-    fun T M => askedV_den dedupTable_core h.fresh h.askable h.size T M,
+  refine ⟨fun E hA => defaultModelV_den dedupTable_core (dedupSpec dedupTable_defs) hS h.size E hA,
+    fun T M => askedV_den dedupTable_core (dedupSpec dedupTable_defs) h.fresh h.askable h.size T M,
     fun I => ⟨bridge_pure dedupTable_core _ (entersF_noDedup D) _ _ (entersF_correct h.size I),
       bridge_pure dedupTable_core _ (othersF_noDedup D) _ _ (othersF_correct h.size I)⟩, fun E hE => ?_⟩
   obtain ⟨he, -⟩ := h.entries hE

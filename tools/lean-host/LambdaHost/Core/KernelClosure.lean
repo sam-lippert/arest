@@ -1,4 +1,5 @@
 import LambdaHost.Core.KeyedRuns
+import LambdaHost.Core.BuildCost
 
 /-!
 The syntactic dependencies of a Core.Form and the boundary to the pure μ.
@@ -461,12 +462,11 @@ private theorem fresh_delta_ok (rs : List Join.JRule) : closed (.pair (.sel 1) (
   simp [accepts, touch, lacks_ok]
 
 private theorem close_ok (rs : List Join.JRule) : PureCode (closeV rs) := by
-  have keep : PureCode keepV := .loop (.fp pendingF rfl) (.fp keepF rfl)
-  have add : PureCode addV := .comp (.fp (.prim "concat") rfl)
-    (.pair (.fp (.sel 1) rfl) (.comp3 (.fp (.sel 1) rfl) keep (.fp (.pair (.const (.q [])) (.sel 2)) rfl)))
-  have round : PureCode (roundV rs) :=
-    .comp (.fp _ (fresh_delta_ok rs)) (.pair add (.fp (.sel 2) rfl))
-  exact .comp3 (.fp (.sel 1) rfl) (.loop (.fp pendingF rfl) round) (.fp _ (fresh_ok rs))
+  have add : accepts basis addF = true := rfl
+  have round : closed (roundF rs) := by
+    simp only [closed, roundF, accepts, add, Bool.and_true, Bool.true_and]
+    exact fresh_delta_ok rs
+  exact .comp3 (.fp (.sel 1) rfl) (.loop (.fp pendingF rfl) (.fp _ round)) (.fp _ (fresh_ok rs))
 
 theorem agg_closed (a : Agg.ARule) : closed (Agg.aggF a) := by
   have key : accepts basis (Agg.keyF a.nkey) :=
@@ -480,7 +480,7 @@ theorem agg_closed (a : Agg.ARule) : closed (Agg.aggF a) := by
     · rfl
     · obtain ⟨_, _, rfl⟩ := List.mem_map.mp h; rfl
   have fold : accepts basis a.fold := by unfold Agg.ARule.fold; cases a.op <;> rfl
-  have distinct : accepts basis Agg.distF := rfl
+  have distinct : accepts basis Agg.onceF := rfl
   have fit : accepts basis Agg.fitsF := rfl
   have jr : accepts basis (JoinForm.compileJR a.jr) := jr_closed a.jr
   simp [closed, Agg.aggF, Agg.factKF, Agg.factF, Agg.keyedRowsF, Agg.keyRowF, Agg.valsF, Agg.valsKF,
