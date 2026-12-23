@@ -49,7 +49,7 @@ Every entity noun in your readings becomes a deployable contract. Every state ma
 ## Workflow
 
 ```bash
-make gen     # Rust engine compiles readings into Generated.sol + Deploy.s.sol
+make gen     # compiles the readings and writes Generated.sol + Deploy.s.sol
 make build   # forge build
 make test    # forge test (six tests for the Order domain)
 ```
@@ -138,7 +138,7 @@ To verify "the reading is the executable," compare the state machine section of 
 ## Known limitations
 
 - The current generator emits contracts for each entity noun separately. Cross-contract references (for example, `Order was placed by Customer`) are currently only events, and they are not yet foreign-key-style inter-contract calls.
-- Deontic constraints do not yet emit `require` statements; alethic UC and SM guards already do.
+- The core judges a deontic constraint but does not yet declare it as a fact, so `make gen` leaves out a fact type whose only uniqueness is deontic. `src/Generated.sol` still has `orderHasNote`, which emits `Violation`, from the generator before this one. Do not commit a regenerated file without it.
 - Value types (for example, `Amount`) do not get their own contract. They appear as event parameters and struct fields instead.
 
 These are improvements on the generator itself. The Foundry project consumes whatever the generator produces, so you will get them for free when the generator improves.

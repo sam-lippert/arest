@@ -1,16 +1,16 @@
 # Makefile for the Foundry contracts project.
 #
 # The source of truth is readings/*.md. Everything under src/ and
-# script/Deploy.s.sol is lambda's to generate, asked through any host's
-# program (the Rust host by default; HOST names another). `make gen` is
-# two steps: the readings are checked as a small library package over the
-# metamodel's base (apps_install, as an app is), which leaves its store, then
-# lambda is asked, over that store, for the
+# script/Deploy.s.sol is generated. `make gen` compiles the readings as an
+# app is compiled, which leaves a store, then asks that store for the
 # contracts (solidity <Object Type...>) and the Foundry script that makes
-# them (solidity-deploy <Object Type...>). With no object types named,
-# lambda answers every machine in the store, the metamodel's own included,
-# so OBJECTS names the fixture's. Edit readings, run `make gen`, commit
-# the regenerated Solidity.
+# them (solidity-deploy <Object Type...>). ../lambda/solidity defines both
+# verbs, and any host answers them. With no object types named, every
+# machine in the store is answered, the metamodel's own included, so OBJECTS
+# names the fixture's. Edit readings, run `make gen`, commit the regenerated
+# Solidity.
+#
+# Build the census and the Java host first (tools/java-runner/README.md).
 #
 # Readings directory defaults to ./readings. Override for your own domain:
 #
@@ -19,31 +19,38 @@
 #   make deploy-local
 
 READINGS ?= readings
-# any host's six-line program: java, js, cs, rust and wasm answer alike
 ROOT    := $(abspath $(CURDIR)/..)
-HOST    ?= $(ROOT)/tools/rust-host/target/release/arest-host
-BASE    ?= $(ROOT)/tools/base
+SEP     := $(if $(filter Windows_NT,$(OS)),;,:)
+JAVA    ?= java -Xss512m -Xmx4g -cp "$(ROOT)/tools/java-runner$(SEP)$(ROOT)/tools/lib/sqlite-jdbc.jar$(SEP)$(ROOT)/tools/lib/slf4j-api.jar"
+# any host serves the store: java, js, cs, rust and wasm answer alike
+HOST    ?= $(JAVA) Host
 STORE   ?= $(CURDIR)/.store
 OBJECTS ?= Order
-LAMBDA  := AREST_LAMBDA=$(ROOT)/arest AREST_TESTS=$(ROOT)/arest.tests AREST_SCENARIOS=$(ROOT)/engine/shared/scenarios.canon
+comma   := ,
+space   := $(subst ,, )
+ARGS    := {"args":[$(if $(strip $(OBJECTS)),"$(subst $(space),"$(comma)",$(strip $(OBJECTS)))")]}
+ASK     := AREST_BASE=$(ROOT)/lambda/solidity $(HOST) $(STORE)/db --call
+# a verb's answer is JSON, here one text
+TEXT    := python -c 'import json, sys; sys.stdout.reconfigure(newline="\n"); print(json.load(sys.stdin))'
 
 .PHONY: gen gen-store gen-contracts gen-deploy build test anvil deploy-local deploy-sepolia deploy clean help
 
 gen: gen-contracts gen-deploy ## Regenerate Solidity + deploy script from readings/
 	@echo "Regenerated src/Generated.sol and script/Deploy.s.sol from $(READINGS)"
 
-gen-store: ## Check readings/ as a library package over the metamodel's base, leaving its store
-	rm -rf $(STORE) && mkdir -p $(STORE)/pkg $(STORE)/db
-	cp $(CURDIR)/$(READINGS)/*.md $(STORE)/pkg/
-	printf '{ "name": "contracts-readings", "version": "0.0.0", "private": true, "kind": "library" }
-' > $(STORE)/pkg/package.json
-	$(LAMBDA) AREST_CARRIERS=$(BASE) $(HOST) apps_install $(STORE)/pkg $(STORE)/db
+gen-store: ## Compile readings/ into a store
+	rm -rf $(STORE) && mkdir -p $(STORE)/pkg/readings
+	cp $(CURDIR)/$(READINGS)/*.md $(STORE)/pkg/readings/
+	printf '{ "name": "contracts-readings", "version": "0.0.0", "private": true }\n' > $(STORE)/pkg/package.json
+	$(JAVA) Compile $(STORE)/pkg $(STORE)/db
 
 gen-contracts: gen-store ## Regenerate src/Generated.sol only
-	$(LAMBDA) AREST_CARRIERS=$(STORE)/db $(HOST) solidity $(OBJECTS) > $(CURDIR)/src/Generated.sol.build && mv $(CURDIR)/src/Generated.sol.build $(CURDIR)/src/Generated.sol
+	$(ASK) solidity '$(ARGS)' > $(STORE)/contracts.json
+	$(TEXT) < $(STORE)/contracts.json > $(CURDIR)/src/Generated.sol
 
 gen-deploy: gen-store ## Regenerate script/Deploy.s.sol only
-	$(LAMBDA) AREST_CARRIERS=$(STORE)/db $(HOST) solidity-deploy $(OBJECTS) > $(CURDIR)/script/Deploy.s.sol.build && mv $(CURDIR)/script/Deploy.s.sol.build $(CURDIR)/script/Deploy.s.sol
+	$(ASK) solidity-deploy '$(ARGS)' > $(STORE)/deploy.json
+	$(TEXT) < $(STORE)/deploy.json > $(CURDIR)/script/Deploy.s.sol
 
 build: ## forge build
 	forge build
