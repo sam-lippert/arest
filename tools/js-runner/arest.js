@@ -290,8 +290,7 @@ function load(path, read = readFile, partPath = partOf) {
 const ESCAPED = { n: "\n", r: "\r", t: "\t", b: "\b", f: "\f", 0: "\0" };
 const unescaped = (s) => s.replace(/\\(?:x([0-9a-fA-F]{2})|u([0-9a-fA-F]{4})|([^]))/g, (_, x, u, c) =>
   (x || u ? String.fromCharCode(parseInt(x || u, 16)) : c in ESCAPED ? ESCAPED[c] : c));
-function reader(t, path) {
-  const texts = new Map();
+function reader(t, path, texts = new Map()) {
   let i = 0;
   const bad = (what) => { throw new Error("lambda reader: " + path + " at " + i + ": " + what + " expected: " + t.slice(i, i + 40)); };
   const space = () => {
@@ -356,21 +355,50 @@ function reader(t, path) {
 // one value written in the vocabulary
 const readValue = (t) => reader(t, "a value").object();
 
-function loadDefs(path, read = readFile) {
-  let t;
-  try { t = read(path); }
-  catch (e) { throw new Error("lambda reader: cannot read " + path + ": " + e.message); }
-  const { word, take, text, object, bad, more } = reader(t, path);
+// the statements of a text, each DEF's name and body given to def
+function statements(t, path, def, texts) {
+  const { word, take, text, object, bad, more } = reader(t, path, texts);
   while (more()) {
     const w = word();
     take("(");
     const name = text();
     if (w === "DEF") {
       take(",");
-      if (DEFS.has(name)) throw new Error("duplicate DEF: " + name);
-      DEFS.set(name, object());
+      def(name, object());
     } else if (w !== "DOC") bad("DEF or DOC");
     take(")"); take(";");
+  }
+}
+
+// A program holds more than its calls apply, so a start reads where each DEF stands and a body is read when it is first
+// applied (Later). A DEF starts its line, and a text holds no line's end, so one is found without reading what is before
+// it. The bytes are held, since the file may be written anew while its program runs.
+const DEF_AT = "DEF(\"";
+function loadDefs(path, read = fs.readFileSync) {
+  let bytes;
+  try { bytes = read(path); }
+  catch (e) { throw new Error("lambda reader: cannot read " + path + ": " + e.message); }
+  const texts = new Map();
+  let from = 0;
+  if (bytes.toString("latin1", 0, DEF_AT.length) !== DEF_AT) {
+    const first = bytes.indexOf("\n" + DEF_AT);
+    from = first < 0 ? bytes.length : first + 1;
+    statements(bytes.toString("utf8", 0, from), path, () => {});
+  }
+  while (from < bytes.length) {
+    const start = from, quote = bytes.indexOf(34, start + DEF_AT.length);
+    const next = bytes.indexOf("\n" + DEF_AT, quote), end = next < 0 ? bytes.length : next + 1;
+    const name = bytes.toString("utf8", start + DEF_AT.length, quote);
+    if (DEFS.has(name)) throw new Error("duplicate DEF: " + name);
+    const body = () => {
+      let held, called;
+      statements(bytes.toString("utf8", start, end), path + ", DEF " + name, (n, b) => { called = n; held = b; }, texts);
+      if (called !== name) throw new Error("lambda reader: " + path + ": the name of DEF " + name + " is not plain text");
+      return held;
+    };
+    // a file cut short ends inside its last DEF, so that one is read now
+    DEFS.set(name, next < 0 ? body() : new Later(body));
+    from = end;
   }
 }
 
