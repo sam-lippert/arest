@@ -64,7 +64,7 @@ public class Compile {
         int n = ((Object[]) carried).length;
         Object answer = "";
         if (n > 0) {
-            answer = Arest.Ev("verb:assert", new Object[] { bdb, Router.login(), new Object[] { carried } });
+            answer = Arest.Ev("app:carry", new Object[] { bdb, Router.login(), new Object[] { carried } });
             if (!"T".equals(Arest.Ev("route:committed", new Object[] { answer }))) {
                 Registrations.unwatch(bdb);
                 Host.OUT.println(Router.say("route:carry_refused", answer));

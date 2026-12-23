@@ -90,10 +90,10 @@ class Install(unittest.TestCase):
             shutil.rmtree(other)
         shutil.copytree(self.store, other)
         account = json.loads((other / "app.lam.said").read_text(encoding="utf-8"))
-        (other / "app.lam.said").write_text(json.dumps({**account, "compiler": "another"}), encoding="utf-8")
+        (other / "app.lam.said").write_text(json.dumps({**account, "compiler": "another", "reads": "another"}), encoding="utf-8")
         said, compiled = self.compile(model, other)
         self.assertTrue(compiled, said[-1500:])
-        self.assertIn("the store is built from the start: the compiler changed", said)
+        self.assertIn("the store is built from the start: the compiler reads its declarations another way", said)
         said, compiled = self.compile(model)
         self.assertTrue(compiled, said[-1500:])
         self.assertNotIn("the store is built from the start", said)
@@ -125,6 +125,97 @@ class Install(unittest.TestCase):
         self.assertEqual(self.facts("p3")[BY], [["p3", "red"]])
         self.write("retract", ["Parcel", "p3"], [BY, "red"])
         self.assertEqual(self.facts("p3")[BY], [["p3", "blue"]])
+
+    def test_what_was_entered_is_told_from_what_was_derived(self):
+        said = """
+Parcel carries Notice.
+Parcel 'p9' is at Depot 'south'.
+Parcel 'p9' is insured.
+Parcel 'p8' is at Depot 'south'.
+"""
+        derived = """
+Parcel is noticed. *
+* Parcel is noticed iff that Parcel carries some Notice.
+"""
+        self.install(defaults.MODEL + said + derived)
+        self.write("assert", ["ParcelCarriesNotice", "p4", "N"])
+        self.assertIn("ParcelIsNoticed", self.facts("p4"))
+        self.stop_host()
+        # The rules that gave these are gone, with a fact type they read and with a fact they rested on.
+        less = defaults.MODEL
+        for gone in ("+ Parcel is tracked if that Parcel is watched.\n", "Parcel is watched. *\n",
+                     "* Parcel is watched if that Parcel goes by some Carrier and that Carrier is bonded.\n",
+                     "Carrier 'blue' is bonded.\n"):
+            self.assertIn(gone, less)
+            less = less.replace(gone, "")
+        self.install(less + said)
+        held = {p: self.facts(p) for p in ("p1", "p2", "p8", "p9")}
+        self.assertEqual({p: (INSURED in f, "ParcelIsTracked" in f) for p, f in held.items()},
+                         {"p1": (True, False), "p2": (False, False), "p8": (False, False), "p9": (True, False)})
+
+    def test_a_rule_over_what_it_derives(self):
+        ring = """
+Depot feeds Depot. +
+Depot 'north' feeds Depot 'south'.
+Depot 'south' feeds Depot 'west'.
+"""
+        said, compiled = self.compile(defaults.MODEL + ring + "+ Depot1 feeds Depot3 if that Depot1 feeds some Depot2 "
+                                      "and that Depot2 feeds that Depot3.\n")
+        self.assertTrue(compiled, said[-1500:])
+        self.assertIn(["north", "west"], self.facts("north")["DepotFeedsDepot"])
+        self.stop_host()
+        said, compiled = self.compile(defaults.MODEL + ring)
+        self.assertTrue(compiled, said[-1500:])
+        self.assertIn("the store is built from the start: what was entered of DepotFeedsDepot", said)
+        self.assertEqual(self.facts("north")["DepotFeedsDepot"], [["north", "south"]])
+
+    def test_a_fact_of_the_env(self):
+        env = self.root / "package" / ".env"
+        self.addCleanup(lambda: env.unlink(missing_ok=True))
+        env.write_text("Depot 'north' posts Notice 'One'.\nDepot 'north' posts Notice 'Other'.\n", encoding="utf-8")
+        said, compiled = self.compile(defaults.MODEL)
+        self.assertTrue(compiled, said[-1500:])
+        self.assertIn(["north", "Other"], self.facts("north")["DepotPostsNotice"])
+        self.stop_host()
+        env.write_text("Depot 'north' posts Notice 'One'.\n", encoding="utf-8")
+        said, compiled = self.compile(defaults.MODEL)
+        self.assertTrue(compiled, said[-1500:])
+        self.assertIn("the store is built from the start: the .env changed", said)
+        self.assertNotIn(["north", "Other"], self.facts("north")["DepotPostsNotice"])
+        self.assertIn(["north", "One"], self.facts("north")["DepotPostsNotice"])
+
+    def test_the_actor_is_the_writer(self):
+        signs = "ClerkSignsOffParcel"
+        said, compiled = self.compile(defaults.MODEL + """
+Clerk(.Name) is an entity type.
+Clerk signs off Parcel.
+Constraint 'sign-off-by-clerk' is of Constraint Type 'AW'.
+Constraint 'sign-off-by-clerk' spans Role 'ClerkSignsOffParcel.1'.
+Constraint 'sign-off-by-clerk' has modality of Modality Type 'Alethic'.
+""")
+        self.assertTrue(compiled, said[-1500:])
+        self.env = {**self.env, "AREST_LOGIN": "ann"}
+        self.write("assert", [signs, "ann", "p1"], [AT, "p4", "south"])
+        self.write("create", ["Clerk", "ann"], [signs, "p2"])
+        # No verb enters or withdraws what another says, and nothing that is asked for with it is written.
+        row = [["Clerk", "bob"], [signs, "p1"]]
+        for verb, rows in (("assert", [[AT, "p5", "south"], [signs, "bob", "p1"]]), ("create", row), ("replace", row),
+                           ("retract", row)):
+            with self.subTest(verb=verb):
+                self.assertEqual(self.call(verb, rows),
+                                 ["refused", [["the actor is not the writer", [[signs, "bob", "p1"]]]]])
+        self.assertNotIn(AT, self.facts("p5"))
+        self.assertEqual(sorted(self.facts("ann")[signs]), [["ann", "p1"], ["ann", "p2"]])
+        self.stop_host()
+        # Who compiles carries over what everyone entered.
+        account = json.loads((self.store / "app.lam.said").read_text(encoding="utf-8"))
+        (self.store / "app.lam.said").write_text(json.dumps({**account, "compiler": "another", "reads": "another"}), encoding="utf-8")
+        self.env["AREST_LOGIN"] = "bob"
+        said, compiled = self.compile((self.root / "package" / "parcels.md").read_text(encoding="utf-8"))
+        self.assertTrue(compiled, said[-1500:])
+        self.assertIn("the store is built from the start", said)
+        self.assertEqual(sorted(self.facts("ann")[signs]), [["ann", "p1"], ["ann", "p2"]])
+        self.write("retract", ["Clerk", "ann"], [signs, "p1"], answer="refused")
 
     def test_a_fact_type_that_holds_a_fact(self):
         said, compiled = self.compile(defaults.MODEL + "\nDepot is near Depot.\nDepot 'north' is near Depot 'south'.\n")

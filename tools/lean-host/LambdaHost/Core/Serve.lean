@@ -6,6 +6,8 @@ import LambdaHost.Core.GuardPlan
 import LambdaHost.Core.Observe
 import LambdaHost.Core.Check
 import LambdaHost.Core.DefaultForms
+import LambdaHost.Core.Split
+import LambdaHost.Core.Actor
 import LambdaHost.Core.ReachModel
 /-
 THE VERBS AN APP IS SERVED BY. A host serves an app by asking the DEFs its census writes, by name, and each verb the
@@ -510,6 +512,8 @@ structure App where
   says : Says := {}
   /-- The object types stored through a Function: a value of one is sealed where the store takes it. -/
   sealed : List String := []
+  /-- The roles that only the writer fills, ⟨fact type, position from 0⟩ (Actor.rolesOf). -/
+  signed : List (String × Nat) := []
   /-- The fact type of the Transitions an instance has passed, where the readings declare it. -/
   passed : String := ""
   /-- An independent type's reference population survives its last optional role. -/
@@ -736,6 +740,9 @@ def readRoleSetsF (ix : Obj) : Form :=
 /-- ⟨database, fact type names⟩ to facts of those relations. -/
 def loadFactsF : Form :=
   .comp (.prim "concat") (.comp (.alpha (.comp (.alpha (.prim "apndl")) (.prim "distl"))) (.prim "app:load"))
+
+/-- Fact types with their rows to facts of them. -/
+def factsOfF : Form := .comp (.prim "concat") (.alpha (.comp (.alpha (.prim "apndl")) (.prim "distl")))
 
 /-- The trigger roles paired with the affected subjects for replay.
 Reads needed separately for constraints still cover their key. -/
@@ -1101,8 +1108,17 @@ def writeF (A : App) : Form :=
   .cond (.comp (.prim "null") unfit) (.comp (.prim "app:change") (listF [.sel 1, .sel 2, .const (.q [])]))
     (listF [.const (.a "refused"), listF [listF [.const (.a "fits no fact type"), unfit]]])
 
-/-- assert [facts]: each fact a fact type's name and its values in role order, written in one judged step. -/
-def assertF (A : App) : Form := .comp (writeF A) (.pair dbF (argF 1))
+/-- Facts entered for the store and no caller, as what a call answers or a compile carries is. -/
+def enterF (A : App) : Form := .comp (writeF A) (.pair dbF (argF 1))
+
+/-- assert [facts]: each fact a fact type's name and its values in role order, written in one judged step. As create,
+replace and retract, it is refused where one of the facts it names holds another than the caller in a role that only
+the writer fills (Actor.signedF). -/
+def assertF (A : App) : Form := Actor.signedF A.signed (.sel 2) (argF 1) (enterF A)
+
+/-- A write asked for as a row, behind the check of the facts the row names. -/
+private def signedRowF (A : App) (write : Form) : Form :=
+  Actor.signedF A.signed (.sel 2) (.comp (rowFactsF A.P) (argF 1)) write
 
 /-- A collection and identifier alone say that the instance exists. Use
 the same typed fact as filing a role. The checks on that fact determine
@@ -1120,7 +1136,7 @@ def createF (A : App) : Form :=
   let row := argF 1
   let ref := Form.comp (referenceF A) (.comp (.sel 1) row)
   let name := Form.comp (.sel 1) (.comp (.sel 1) row)
-  .cond (.comp (.prim "null") (.comp (.prim "tl") row))
+  signedRowF A <| .cond (.comp (.prim "null") (.comp (.prim "tl") row))
     (.cond (.comp (.prim "null") ref)
       (listF [.const (.a "refused"), listF [listF [.const (.a "no reference population"), name]]])
       (.comp (writeF A) (.pair dbF ref)))
@@ -1128,7 +1144,8 @@ def createF (A : App) : Form :=
 
 /-- retract [row]: the row's facts dropped (rowFactsF), or, where the row is its collection and id alone, every fact
 of a fact type with a place in which the entity plays a role (playsF), in one step judged over the model the change
-leaves; a collection that names no object type refused. -/
+leaves; a collection that names no object type refused. An entity withdrawn takes with it what others say of it: the
+row names the entity, and none of them. -/
 def retractF (A : App) : Form :=
   let key := Form.comp (.sel 1) (.sel 3)
   let tops := (keyedP (.q [.n 1, .q (A.pl.tops.map fun (n, t) => .q [.a n, .a t])])).getD (.q [])
@@ -1146,7 +1163,7 @@ def retractF (A : App) : Form :=
     .comp (.filter (.comp (.prim "not") (unfitTF A.P))) drop])
   let noun := .comp (.prim "member") (.pair (.comp (.sel 1) (.comp (.sel 1) (.sel 3)))
     (.const (.q (A.pl.tops.map fun t => .a t.1))))
-  .comp (.cond (.comp (.prim "null") (.comp (.prim "tl") (.sel 3)))
+  signedRowF A <| .comp (.cond (.comp (.prim "null") (.comp (.prim "tl") (.sel 3)))
       (.cond noun entity (listF [.const (.a "refused"),
         listF [listF [.const (.a "no object type"), .comp (.sel 1) (.comp (.sel 1) (.sel 3))]]]))
       (.comp (.prim "app:change") (listF [.sel 1, .const (.q []), .comp (rowFactsF A.P) (.sel 3)])))
@@ -1158,7 +1175,7 @@ def replaceF (A : App) : Form :=
   let row := Form.comp (rowFactsF A.P) (argF 1)
   let probes := Form.comp (.alpha (.pair (.pair (.sel 1) (.const (.n 1))) (.sel 2)))
     (.comp (.filter (.comp (.prim "not") (unfitTF A.P))) row)
-  .comp (.prim "app:change") (listF [dbF, row, .comp (.prim "app:roles") (.pair dbF probes)])
+  signedRowF A <| .comp (.prim "app:change") (listF [dbF, row, .comp (.prim "app:roles") (.pair dbF probes)])
 
 /-! ### orient: what an agent reads first
 
@@ -1427,13 +1444,32 @@ def placeF (A : App) : Option Form :=
       (listF (.sel 1 :: (List.range n).map fun i => if ps.contains i then .const (.a "⟦sealed⟧") else .sel (i + 2)))
       rest) (.prim "id"))
 
-/-- facts: the facts written to the store since it was built, its entered facts (enteredF) less the model of those
-its readings say (app:said), each a fact type and one value for each of its roles, as assert takes them; what a
-compile carries from a store into the store it builds. A fact with a sealed value is one the readings say where they
-say one in its place (placeF), so a secret the .env changes, or a key the host changes, is not carried. -/
+/-- The fact types that can be entered, that rules or aggregates give too, and that have no default: a store does not
+tell what was entered of them, so all it holds of them counts as entered (enteredF). -/
+def App.untold (A : App) : List String :=
+  let given := Std.HashSet.ofList (A.S.rules.map (·.head) ++ A.S.aggs.map (·.head))
+  (A.P.map (·.1)).filter fun k => given.contains k && !hasDefault A.dflts k
+
+/-- What gives those: their rules, with all they are derived from. -/
+def App.givers (A : App) : List String := (closeOver (upward A.S) A.untold).toList
+
+/-- The facts the readings say, with their filings, as app:told answers them, to what the rules give over them of the
+fact types whose entered facts are not told (App.untold). Those that no such fact type is derived from are not asked. -/
+def givenF (A : App) : Form :=
+  let walked := A.givers.contains A.cur || A.givers.contains A.passed
+  .comp (.filter (.comp (.prim "member") (.pair (.sel 1) (.const (atoms A.untold)))))
+    (if walked then .comp (.prim "app:told_model") (fileWalkF A) else .prim "app:told_model")
+
+/-- facts: the facts written to the store since it was built, its entered facts (enteredF) less those its readings say
+(app:told) and what their rules give where a store does not tell (givenF), each a fact type and one value for each of
+its roles, as assert takes them; what a compile carries from a store into the store it builds. A fact with a sealed
+value is one the readings say where they say one in its place (placeF), so a secret the .env changes, or a key the host
+changes, is not carried. So no value is needed there, and app:told leaves each closed: the .env may have changed since
+it was read. -/
 def factsVerbF (A : App) : Form :=
-  let both : Form := .pair (.comp (enteredF A) (.comp (factsF A.names) dbF))
-    (.comp (.prim "app:model") (.prim "app:said"))
+  let told := if A.untold.isEmpty then Form.prim "app:told" else
+    .comp (.prim "concat") (.comp (.pair (.prim "id") (givenF A)) (.prim "app:told"))
+  let both : Form := .pair (.comp (enteredF A) (.comp (factsF A.names) dbF)) told
   match placeF A with
   | some p => .comp (diffByF p) both
   | none => .comp diffF both

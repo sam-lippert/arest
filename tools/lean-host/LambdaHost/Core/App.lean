@@ -13,6 +13,7 @@ import LambdaHost.Core.Participation
 import LambdaHost.Core.Csdp
 import LambdaHost.Core.LiteralComparison
 import LambdaHost.Core.Families
+import LambdaHost.Core.Contribution
 import LambdaHost.Core.Local
 import LambdaHost.Core.Judge
 import LambdaHost.Core.Check
@@ -1469,11 +1470,14 @@ constraints among the counts. Of Lemma 1's hypotheses of the rules, stratificati
 reachability query decides it, and the others hold by construction (Corollary 1). A change, the procedure run again over
 a running app, is an extension, which admission checks and, admitted, is an accepted schema again (Corollary 6). Of
 AREST's additions, "follows from" and "is consistent with" are Explain's relations over the schema's rules read as
-ground clauses, so its abduction and induction are of the app (Explanation). -/
+ground clauses, so its abduction and induction are of the app (Explanation). Every constraint, rule and aggregate the schema or
+the deontic schema holds is given by one of the sentences, and a compile names each constraint or rule that gives
+nothing (Contribution). -/
 def DesignedByCSDP (reg : Reg) : Prop :=
   (∀ Sg, ReadingsCanonical Sg) ∧ (∀ V, ReadingsCanonical (Verbalization.vocabulary V)) ∧ SchemaIsFacts ∧
     ConstraintFamilies ∧ HypothesesQueried reg ∧
-    (∀ (Q : List Fact) (S : CSchema), readC? Q = some S → ExtensionClosed reg S ∧ Explanation S) ∧ CSDPChecks reg
+    (∀ (Q : List Fact) (S : CSchema), readC? Q = some S → ExtensionClosed reg S ∧ Explanation S) ∧ CSDPChecks reg ∧
+      Contribution.Given ∧ Contribution.Fast
 
 /-! ### RMAP: each entity its own cell, and the app's functional fact types rank its entity types -/
 
@@ -2707,7 +2711,7 @@ def RunByAST (reg : Reg) : Prop :=
   (∀ (p : List Fact) (m : Bootstrap.Model) (s : CSchema), Bootstrap.replay p = .ok (m, s) →
     DerivationFinite s ∧ StateTransfer reg s ∧ CreateRuns reg s ∧ ASTSystem reg s) ∧
   SingleTransition ∧ DeonticWarns reg ∧ SystemRules reg ∧ ProgramsAlgebra reg ∧ OpenWorldRead ∧ QueriesKnown ∧
-    CompiledAsProved ∧ DeployedNeedsNoMetamodel ∧ InstancesPlayed ∧ WriteBounds reg ∧ Retry.Correct ∧
+    CompiledAsProved ∧ DeployedNeedsNoMetamodel ∧ InstancesPlayed ∧ WriteBounds reg ∧ Retry.Correct ∧ Actor.Signed ∧
     Serve.Install.Exact reg
 
 /-! ### HATEOAS: the controls read off what the app commits are the admissible ones -/
@@ -3103,7 +3107,7 @@ theorem explanation (S : CSchema) : Explanation S := fun ha hp U =>
 theorem designedByCSDP (reg : Reg) : DesignedByCSDP reg :=
   ⟨readingsCanonical, fun V => readingsCanonical (Verbalization.vocabulary V), schemaIsFacts, constraintFamilies,
     hypothesesQueried reg,
-    fun _ S _ => ⟨extensionClosed reg S, explanation S⟩, csdpChecks reg⟩
+    fun _ S _ => ⟨extensionClosed reg S, explanation S⟩, csdpChecks reg, Contribution.covers, Contribution.givenFast_eq⟩
 
 /-! ### RMAP: each entity its own cell, and the app's functional fact types rank its entity types -/
 
@@ -3407,7 +3411,7 @@ theorem runByAST (reg : Reg) : RunByAST reg :=
       astSystem reg (readC?_sound hQ).2.2⟩,
     fun _ _ _ h => run_reopened reg h,
     singleTransition, deonticWarns reg, systemRules reg, programsAlgebra reg, openWorldRead, queriesKnown,
-    compiledAsProved, deployedNeedsNoMetamodel, instancesPlayed, writeBounds reg, Retry.correct,
+    compiledAsProved, deployedNeedsNoMetamodel, instancesPlayed, writeBounds reg, Retry.correct, Actor.signed,
     Serve.Install.exact reg⟩
 
 /-! ### HATEOAS: the controls read off what the app commits are the admissible ones -/

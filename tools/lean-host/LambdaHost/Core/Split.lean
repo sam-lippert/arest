@@ -148,6 +148,21 @@ theorem Stands.congr {S S' : CSchema} {D D' : List Dflt} {P P' M : List Fact} (h
     exact .rule Q ((hr _).mpr h') (fun q hq => ihQ q hq (hQM q hq)) hQM hn hfd fun h => hno ((hh _).mp h)
   | agg h' hfd => exact .agg ((ha _).mpr h') hfd
 
+/-- A store stands as well over more of the facts it holds, where its facts keep the keys. -/
+theorem Stands.also {S : CSchema} {D : List Dflt} {P Q M : List Fact} (h : Stands S D P M) (hk : KeysHold D M)
+    (hQ : Sub Q M) : Stands S D (P ++ Q) M := by
+  have hPQ : Sub (P ++ Q) M := fun f hf => (List.mem_append.mp hf).elim (h.base f) (hQ f)
+  refine ⟨hPQ, fun r hr f hf => (h.rules r hr f hf).imp id fun ⟨d, hd, he, K, hK, g, hg, hgd, ha⟩ =>
+    ⟨d, hd, he, K, hK, g, List.mem_append_left _ hg, hgd, ha⟩, h.aggs, fun f hf => ?_⟩
+  induction h.least f hf with
+  | entered h => exact .entered (List.mem_append_left _ h)
+  | @rule r f Qs hr _ hQM hn hfd _ ih =>
+    by_cases hh : Holds D (P ++ Q) f
+    · obtain ⟨d, hd, he, K, hK, g, hg, hgd, ha⟩ := hh
+      exact .entered (hk d hd K hK g (hPQ g hg) f hf hgd he.symm ha ▸ hg)
+    · exact .rule Qs hr (fun q hq => ih q hq (hQM q hq)) hQM hn hfd hh
+  | agg ha hfd => exact .agg ha hfd
+
 /-! ## Some fact types' rules, computed on their own -/
 
 /-- H's rules read H and R, and U holds R with all it reads, and none of H. -/
@@ -232,6 +247,38 @@ theorem below_same {S : CSchema} {D : List Dflt} {P M X : List Fact} {H R U : St
         · exact ⟨h, hU⟩
         · rw [hUH _ hU] at hH; cases hH
   exact stands_unique (only_stratified hst U) (fun a ha => hs a (mem_only_aggs.mp ha).1) h2 h1
+
+/-! ## What a schema's rules read -/
+
+/-- The fact types a rule or an aggregate reads. -/
+def readsOf (S : CSchema) : List String :=
+  (S.rules.flatMap (·.legs.map (·.ft)) ++ S.aggs.flatMap (·.jr.legs.map (·.ft))).eraseDups
+
+/-- The fact types reached from some along the edges. -/
+def closeOver (edges : Std.HashMap String (List String)) (from_ : List String) : Std.HashSet String := Id.run do
+  let mut seen : Std.HashSet String := .ofList from_
+  let mut todo := from_
+  for _ in [0:edges.size + from_.length + 1] do
+    if todo.isEmpty then break
+    let mut next := []
+    for k in todo do
+      for h in edges.getD k [] do
+        if !seen.contains h then
+          seen := seen.insert h
+          next := h :: next
+    todo := next
+  return seen
+
+def along (es : List (String × String)) : Std.HashMap String (List String) :=
+  es.foldl (fun m (a, b) => m.insert a (b :: m.getD a [])) {}
+
+/-- Each fact type a schema's rules read, with those its rules derive from it. -/
+def edges (S : CSchema) : List (String × String) :=
+  S.rules.flatMap (fun r => r.legs.map fun l => (l.ft, r.head)) ++
+    S.aggs.flatMap fun a => a.jr.legs.map fun l => (l.ft, a.head)
+
+/-- Each fact type to those its rules read. -/
+def upward (S : CSchema) : Std.HashMap String (List String) := along ((edges S).map fun (a, b) => (b, a))
 
 /-! ## A compile as a change of facts -/
 

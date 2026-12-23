@@ -219,7 +219,8 @@ def writer (rows : List Fact) (m : Bootstrap.Model) (s : CSchema) :
   unless unread == 0 do throw "incomplete transition declaration"
   let sealed := (ofType p storedThrough).filterMap List.head?
   let A := { replayApp { m with controls := m.controls ++ p } s ms with
-    sealed, says := { rd := speech m } }
+    sealed, says := { rd := speech m }
+    signed := Actor.rolesOf ((rows.filter fun f : Fact => Actor.saidIn.contains f.1).mergeSort Bootstrap.leRow) }
   let A := A.withReach
   unless (targets p factInput).all (Crud.eligible A) do throw "publication includes a protected input"
   let mapping := m.mapping
@@ -251,6 +252,7 @@ theorem writer_perm {p q : List Fact} (h : p.Perm q) (m : Bootstrap.Model) (s : 
     writer p m s = writer q m s := by
   unfold writer
   rw [Bootstrap.sorted_perm (h.filter (fun f => fixed.contains f.1)),
+      Bootstrap.sorted_perm (h.filter (fun f => Actor.saidIn.contains f.1)),
       Bootstrap.sorted_perm (h.filter (fun f => SurfacePlan.relations.contains f.1))]
 
 theorem reopen_perm {p q : List Fact} (h : p.Perm q) : reopen p = reopen q := by
