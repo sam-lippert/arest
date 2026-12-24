@@ -112,6 +112,8 @@ Employee reports to Employee.
 
 The first role is `reports to`'s source (the reporter); the second is its target (the manager). Ring constraints below take these positions into account.
 
+A verb can also carry a function, as in `Value is Value times Value`. Its facts are calculated instead of stored, and a rule reads them as it reads any other fact type. [Derivation rules](05-derivation-rules.md#calculated-values) shows how.
+
 ## Instance facts
 
 Once you have fact types, you can declare instances. Put them under `## Instance Facts`:

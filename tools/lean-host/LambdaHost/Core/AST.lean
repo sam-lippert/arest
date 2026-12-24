@@ -912,6 +912,7 @@ structure Runs (S : CSchema) (fts : List FactType) (l : List V) : Prop where
   typedFact : fetch "typed:fact" l = some typedFactBody
   typedAll : fetch "typed:all" l = some typedAllBody
 
+set_option maxRecDepth 4000 in
 theorem coreTable_appNames : ∀ k ∈ appNames, coreTable[k]? = none := by
   simp only [appNames, List.mem_cons, List.mem_nil_iff, or_false]
   rintro k (rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl) <;>
@@ -936,12 +937,14 @@ theorem Runs.ext {S : CSchema} {fts : List FactType} {l : List V} (hl : Runs S f
   · exact .inr ⟨coreTable_appNames k hk, fresh_appNames k hk⟩
   · exact .inl (by rw [defsOf_runs hl, ite_eq_right hk])
 
+set_option maxRecDepth 4000 in
 /-- The definitions of such a state meet DedupDefs: the core's table's, and what the mu runs over the table it runs over
 them. -/
 theorem Runs.dedupDefs {S : CSchema} {fts : List FactType} {l : List V} (hl : Runs S fts l) : DedupDefs (defsOf l) := by
   refine ⟨⟨⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
     ?_, ?_, fun p _ x w h => Den_ext hl.ext (den_le_Den coreTable _ givenFuel (givenV p) x w h)⟩, ?_, ?_, ?_, ?_, ?_,
-    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
+    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
+    ?_⟩ <;>
     (rw [defsOf_runs hl, ite_eq_right (by decide)]
      simp only [coreTable, Std.HashMap.getElem?_insert, Std.HashMap.getElem?_empty]; rfl)
 
@@ -953,6 +956,7 @@ theorem Runs.cellDefs {S : CSchema} {fts : List FactType} {l : List V} (hl : Run
     by rw [defsOf_get, hl.popc], by rw [defsOf_get, hl.storec], by rw [defsOf_get, hl.typedFact],
     by rw [defsOf_get, hl.typedAll]⟩
 
+set_option maxRecDepth 4000 in
 theorem Runs.noDefs {S : CSchema} {fts : List FactType} {l : List V} (hl : Runs S fts l) : fetch "DEFS" l = none := by
   rw [hl.core _ (by decide)]
   simp only [coreTable, Std.HashMap.getElem?_insert, Std.HashMap.getElem?_empty]; rfl

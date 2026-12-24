@@ -8,11 +8,11 @@ runs of equal keys (Den_runs, by the positions where the key changes), rmap:vtex
 answers dedupL for every list of fewer than 2^63 - 1 members (Den_dedup), which is DedupSpec (dedupSpec).
 
 Without that bound the statement is false, not merely unproved. Over 64 members theta:dedup runs theta:dedup_sorted,
-which pairs the members with their positions by trans of the list and theta:iota of its length. theta:iota of n counts
-1, 2, ... until its counter passes n, so for any n of at least 2^63 - 1 it computes 2^63 - 1 + 1 with +, which Mu.num
-refuses as past MAX: theta:iota answers nothing (Den_iota_over), so theta:dedup answers nothing on any list of 2^63 - 1
-members or more (Den_dedup_over), where the core's dedup answers dedupL. not_dedup_unbounded states it for every table
-meeting DedupDefs. The bound is exact: below it every count the pipeline makes stays at or under MAX.
+which pairs the members with their positions by trans of the list and theta:iota of its length. theta:iota of n adds
+half of n to each number up to half of n, so for any n of at least 2^63 it computes a number past MAX, which Mu.num
+refuses: theta:iota answers nothing (Den_iota_over), so theta:dedup answers nothing on any list of 2^63 members or more
+(Den_dedup_over), where the core's dedup answers dedupL. not_dedup_unbounded states it for every table meeting
+DedupDefs. Below the bound every count the pipeline makes stays at or under MAX.
 
 dedupTable is coreTable, which holds theta:dedup and the definitions of lambda/base it calls; it meets DedupDefs
 (dedupTable_defs), so dedup_lambda holds of lambda/base's definitions as written. Core.KeyedRuns proves the keyed lookup
@@ -745,38 +745,55 @@ theorem Den_plus_over (a b : Int) (h : a + b > MAX) : Den defs reg (.s "+") (.q 
   rw [ite_eq_left_of_eq_true _ _ (eq_true (Or.inr h))]
   rfl
 
-/-- theta:iota's loop, counting toward any n of at least 2^63 - 1, fails at the count past 2^63 - 1. -/
-theorem iota_loop_over (n : Nat) (hn : 9223372036854775807 ≤ n) : ∀ (m c : Nat) (acc : List V),
-    c + m = 9223372036854775807 →
-    Den defs reg (.q #[.s "WHILE", iotaP, iotaG]) (.q #[.n n, .n c, .q acc.toArray]) = none
-  | 0, c, acc, hm => by
-    have hc : (c : Int) ≤ n := by omega
-    have hplus : Den defs reg (.s "+") (.q #[.n c, .n 1]) = none :=
-      Den_plus_over hd _ _ (by rw [MAX_eq]; omega)
-    rw [eW hd.while_]
-    simp [iotaP, iotaG, eC hd.base, eS hd.base, eK hd.base, compL, eN, select, Den_le_n hd, hc, isT_tv, hplus]
-  | m + 1, c, acc, hm => by
-    have hc : (c : Int) ≤ n := by omega
-    have hplus : Den defs reg (.s "+") (.q #[.n c, .n 1]) = some (.n ((c + 1 : Nat) : Int)) := by
-      rw [Den_plus hd _ _ (by simp only [MIN]; omega) (by rw [MAX_eq]; omega)]; simp
-    rw [W_step hd.while_ (b := Mu.tv true) (y := .q #[.n n, .n (c + 1 : Nat), .q (acc ++ [V.n c]).toArray])]
-    · exact iota_loop_over n hn m (c + 1) _ (by omega)
-    · simp [iotaP, eC hd.base, eS hd.base, compL, eN, select, Den_le_n hd, hc]
-    · rfl
-    · simp [iotaG, eC hd.base, eS hd.base, eK hd.base, compL, eN, select, hplus, Den_apndr' hd]
+omit hd in
+theorem mapM_none {α β : Type} {f : α → Option β} : ∀ {l : List α} {a : α}, a ∈ l → f a = none → l.mapM f = none
+  | b :: l, a, h, hf => by
+    rcases List.mem_cons.mp h with rfl | h
+    · simp [hf]
+    · rw [List.mapM_cons, mapM_none h hf]
+      cases f b <;> rfl
 
-/-- theta:iota has no answer at any n of at least 2^63 - 1: its count would pass the mu's largest number. -/
-theorem Den_iota_over (n : Nat) (hn : 9223372036854775807 ≤ n) : Den defs reg (.s "theta:iota") (.n n) = none := by
-  rw [Den_def defs reg hd.iota, iota_body]
-  have := iota_loop_over hd (reg := reg) n hn 9223372036854775806 1 [] rfl
-  simp [eC hd.base, eS hd.base, eK hd.base, eId hd.base, compL]
-  intro a ha
-  simp at this
-  rw [this] at ha
-  cases ha
+/-- theta:iota has no answer at any n of at least 2^63: the numbers up to half of n, that many added, pass the mu's
+largest number, where half of n does not itself. -/
+theorem Den_iota_over (n : Nat) (hn : 9223372036854775808 ≤ n) : Den defs reg (.s "theta:iota") (.n n) = none := by
+  rw [Den_def defs reg hd.iota, iota_body, eIf hd.base]
+  have hc : Den defs reg iotaC (.n n) = some (Mu.tv false) := by
+    have : n ≠ 0 := by omega
+    simp [iotaC, eC hd.base, eS hd.base, eK hd.base, eId hd.base, compL, Den_le_n hd, this]
+  rw [hc]
+  simp only [isT_tv, Option.bind_some, Bool.false_eq_true, ite_false]
+  by_cases hm : ((n / 2 : Nat) : Int) ≤ MAX
+  · have hdiv := Den_half hd (reg := reg) n hm
+    rw [MAX_eq] at hm
+    have hH : Den defs reg iotaH (.n n) = some (.q #[.n n, .q (nums 1 (n / 2)).toArray]) := by
+      have hi := Den_iota' hd (reg := reg) (n / 2) (by omega)
+      simp only [iotaH, eS hd.base, eId hd.base, eC hd.base, eK hd.base, compL, List.mapM_cons, List.mapM_nil,
+        Option.bind_eq_bind, Option.pure_def, Option.bind_some, Option.map_some, hdiv, hi]
+    have hplus : ((nums 1 (n / 2)).map fun y => V.q #[.n ((n / 2 : Nat) : Int), y]).mapM (Den defs reg (.s "+")) = none := by
+      refine mapM_none (a := .q #[.n ((n / 2 : Nat) : Int), .n ((1 + (n / 2 - 1) : Nat) : Int)]) ?_
+        (Den_plus_over hd _ _ (by rw [MAX_eq]; omega))
+      exact List.mem_map.mpr ⟨_, List.mem_map.mpr ⟨n / 2 - 1, List.mem_range.mpr (by omega), rfl⟩, rfl⟩
+    have hD : Den defs reg iotaD (.q #[.n n, .q (nums 1 (n / 2)).toArray]) = none := by
+      have hp := hplus
+      simp at hp
+      simp [iotaD, eC hd.base, eS hd.base, eA hd.base, compL, eN, select, Den_length_v hd, nums_length,
+        Den_distl_v hd, hp]
+    simp [eC hd.base, compL, hH, hD]
+  · have hdiv : Den defs reg (.s "/") (.q #[.n n, .n 2]) = none := by
+      rw [eP hd.div (by decide)]
+      have e : Int.tdiv (n : Int) 2 = (n : Int) / 2 := Int.tdiv_eq_ediv_of_nonneg (by omega)
+      have : (n : Int) / 2 < MIN ∨ MAX < (n : Int) / 2 := Or.inr (by omega)
+      simp only [primOr, Mu.prim, Mu.pair, Mu.seq, Mu.int, Mu.num, e]
+      simp
+      rw [ite_eq_left this]
+      rfl
+    have hH : Den defs reg iotaH (.n n) = none := by
+      simp only [iotaH, eS hd.base, eId hd.base, eC hd.base, eK hd.base, compL, List.mapM_cons, List.mapM_nil,
+        Option.bind_eq_bind, Option.pure_def, Option.bind_some, Option.bind_none, Option.map_some, Option.map_none, hdiv]
+    simp [eC hd.base, compL, hH]
 
-/-- theta:dedup has no answer on any list of 2^63 - 1 members or more. -/
-theorem Den_dedup_over (xs : List Obj) (h : 9223372036854775807 ≤ xs.length) :
+/-- theta:dedup has no answer on any list of 2^63 members or more. -/
+theorem Den_dedup_over (xs : List Obj) (h : 9223372036854775808 ≤ xs.length) :
     Den defs reg (.s "theta:dedup") (Obj.q xs).toV = none := by
   rw [Den_def defs reg hd.dedup, dedup_body, eIf hd.base]
   have h64 : ¬ ((xs.length : Int) ≤ 64) := by omega
@@ -791,12 +808,12 @@ theorem Den_dedup_over (xs : List Obj) (h : 9223372036854775807 ≤ xs.length) :
   simp [eC hd.base, eS hd.base, compL, eId hd.base, Den_length_v hd, hi]
 
 /-- DedupSpec without its bound is false for every table meeting DedupDefs: theta:dedup answers nothing on a list of
-2^63 - 1 members. -/
+2^63 members. -/
 theorem not_dedup_unbounded :
     ¬ ∀ xs : List Obj, Den defs reg (.s "theta:dedup") (Obj.q xs).toV = some (Obj.q (dedupL xs)).toV := by
   intro hs
-  obtain ⟨xs, hxs⟩ : ∃ xs : List Obj, xs.length = 9223372036854775807 :=
-    ⟨List.replicate 9223372036854775807 (.n 0), List.length_replicate⟩
+  obtain ⟨xs, hxs⟩ : ∃ xs : List Obj, xs.length = 9223372036854775808 :=
+    ⟨List.replicate 9223372036854775808 (.n 0), List.length_replicate⟩
   have := hs xs
   rw [Den_dedup_over hd xs (by omega)] at this
   cases this
@@ -813,14 +830,15 @@ theorem dedupSpec {defs : Defs} {reg : Reg} (hd : DedupDefs defs) : DedupSpec de
 
 /-- The runner's table: coreTable (Core.Tables), every lambda definition the core names as lambda writes it, theta:dedup
 and the 26 definitions of lambda/base it calls among them (lt, and theta:iota through theta:dedup_sorted). Every other
-name they call (le, ge, +, -, trans, tlr, atom, implode, chars, WHILE and the core's primitives) is the mu's own, which
+name they call (le, ge, +, -, /, trans, tlr, atom, implode, chars, WHILE and the core's primitives) is the mu's own, which
 lambda does not redefine. It meets DedupDefs (dedupTable_defs), so Den_dedup and DedupSpec (dedupSpec) hold of it. -/
 def dedupTable : Defs := coreTable
 
+set_option maxRecDepth 4000 in
 theorem dedupTable_defs : DedupDefs dedupTable := by
   refine ⟨⟨⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
     ?_, ?_, fun p _ x w h => den_le_Den coreTable _ givenFuel (givenV p) x w h⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
-    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
+    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
     (simp only [dedupTable, coreTable, Std.HashMap.getElem?_insert, Std.HashMap.getElem?_empty]; rfl)
 
 /-- theta:dedup's meaning under lambda's own mu (Den, the limit of the mu's approximations, with no fuel bound; not

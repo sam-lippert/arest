@@ -1229,13 +1229,17 @@ Path Step takes Lexical Value at Position.
      any further bindings. The result occupies the indicated head role. -->
 Aggregate Operator is a value type.
   The data type of Aggregate Operator is text.
-  The possible values of Aggregate Operator are 'count', 'sum'.
+  The possible values of Aggregate Operator are 'count', 'sum', 'max', 'min'.
 Role Path applies Aggregate Operator.
   Each Role Path applies at most one Aggregate Operator.
 Role Path groups by Argument Length.
   Each Role Path groups by at most one Argument Length.
 Role Path folds into Position.
   Each Role Path folds into at most one Position.
+<!-- A calculation applies a function to the values each row of the path binds after its key, and the answer occupies
+     the indicated head role. -->
+Role Path calculates by Implementation.
+  Each Role Path calculates by at most one Implementation.
 Value Range has Declaration Order.
   Each Value Range has at most one Declaration Order.
 

@@ -84,6 +84,7 @@ A recipe for `query` is a list whose first element names its form. A source is a
 | --- | --- |
 | `["sel", src, col, value]` | those whose column equals the value |
 | `["starts", src, col, text]`, `["contains", src, col, text]` | those whose column starts with the text, or contains it |
+| `["startscol", src, i, j]`, `["containscol", src, i, j]` | those whose column i starts with column j, or contains it |
 | `["cmp", src, i, j]` | those whose column i is less than column j |
 | `["proj", src, [cols]]` | those columns, in that order |
 | `["join", G, H, [cols]]` | G's column 2 matched with H's column 1 |
@@ -91,8 +92,11 @@ A recipe for `query` is a list whose first element names its form. A source is a
 | `["minus", L, R]` | those of L that are not in R |
 | `["count", src, col]` | each value of the column with its number of rows |
 | `["sum", src, col, over]` | each value of the column with the sum of another |
-| `["calc", src, op, i, j]` | each row with column i `+`, `-`, `*` or `/` column j appended |
+| `["min", src, col, over]`, `["max", src, col, over]` | each value of the column with the least, or the greatest, of another |
 | `["pairwith", src, value]`, `["flat", src]` | each row with a value appended, or with its first column spliced in |
+
+A query doesn't calculate a value from the columns of a row. A rule does, by a verb that has a function: see
+[derivation rules](05-derivation-rules.md).
 
 ```json
 { "args": [["count", "SupportCaseConcernsCaseTopic", 2]] }
@@ -130,12 +134,12 @@ Prefer a transition over a bare write where one is offered. The link is already 
 `submit` answers the updated resource, with the status 409 where the link was no longer offered. The other verbs answer the outcome first:
 
 - `committed`, with the facts that were added and those taken back, which include what the rules derived. Where the write
-  breaks a deontic constraint it stands, and the answer ends with `["warnings", …]`: each such constraint, named with
-  the facts that violate it.
-- `refused`, where an alethic constraint is violated. Nothing is stored, and each violation is named with the facts that make it:
+  breaks a deontic constraint it stands, and the answer ends with `["warnings", …]`: each such constraint's sentence,
+  with the facts that violate it.
+- `refused`, where an alethic constraint is violated. Nothing is stored. Each violation names its constraint by the sentence that says it, with the facts that make it:
 
 ```json
-["refused", [["uniqueness of SupportCaseHasCasePriority over roles [1]",
+["refused", [["Each Support Case has at most one Case Priority.",
               [[["SC-1042", "High"], ["SC-1042", "Low"]], [["SC-1042", "Low"], ["SC-1042", "High"]]]]]]
 ```
 

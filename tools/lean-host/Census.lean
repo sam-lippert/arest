@@ -40,11 +40,12 @@ adjectives bare, a reading no fact type declares, reads that declared reading, i
   CENSUS_DUMP=lambda ...          also prints each compiled rule's emitted form (Core.JoinForm.compileJR) as lambda
   CENSUS_DUMP=heads ...           also prints each bound rule's consequent reading, after whether it is declared derived only
   CENSUS_DUMP=unfixed ...         also prints each join rule left out for denying a fact type a sentence declares
-                                  derived that the rules derive short of what the sentences say (Core.shortOf), or,
-                                  where the rules kept would not be stratified, any fact type a sentence declares
-                                  derived: its consequent's fact type, then each such denied fact type with the rules
+                                  derived that what is kept derives short of what the sentences say (Core.shortWith), or,
+                                  where what denies only what is derived in full would not be stratified, any fact type
+                                  a sentence declares derived: its consequent's fact type, then each such denied fact type with the rules
                                   that derive it, each as its said and denied legs' count ("declared" where no rule
-                                  derives it), as an UNFIXED line
+                                  derives it), as an UNFIXED line; and each fact type derived short for a sentence of
+                                  its own, as a SHORT line
   CENSUS_DUMP=values ...          also prints each noun whose value sentences list different values, as a VALUES line
   CENSUS_DUMP=rings ...           also prints each ring sentence's kind, how many tests it compiles to, and its
                                   reading, as a RING line
@@ -69,6 +70,8 @@ adjectives bare, a reading no fact type declares, reads that declared reading, i
   CENSUS_DUMP=relative ...        also prints each rule, or facts said together, read with each relative clause a fact
                                   of its own (Verbalization.relative), with the reading of each of its atoms, as a DUMP
                                   line
+  CENSUS_DUMP=infull ...          also prints the readings of each sentence with a clause read in full
+                                  (Core.InFull.raise), as they are said and as they are read, as a DUMP line
   CENSUS_EMIT=<file> ...          also writes the schema's create, closing (Core.createWV), as the DEF app:create, and
                                   the DEF test:app_create_empty, which holds a host to Core.createWSpec over the empty
                                   population and input; the judged create from what a write adds over a closed store's
@@ -131,6 +134,7 @@ import LambdaHost.Core.CallEffects
 import LambdaHost.Core.LiteralComparison
 import LambdaHost.Core.Rest
 import LambdaHost.Core.Contribution
+import LambdaHost.Core.InFull
 import LambdaHost.Core.Bootstrap
 import LambdaHost.Core.DomainMeaning
 import LambdaHost.Core.ProgramReadings
@@ -225,6 +229,18 @@ def capNext : List Raw → Bool
   | .w s :: _ => (s.toList.head?.map Char.isUpper).getD false
   | _ => false
 
+/-- Whether a clause opens here: a noun, bare or after a quantifier or a hyphen-bound adjective, or a denial. A rule's
+"and" before any other word is a word of a predicate's (`determines purposes and means of`). -/
+def opensClause (rs : List Raw) : Bool :=
+  capNext rs || match rs with
+  | .w a :: r =>
+    ["that", "some", "each"].contains (low a) || (["no", "a", "an", "any"].contains (low a) && capNext r) ||
+      match r with
+      | .w b :: _ => [("it", "is"), ("at", "most"), ("at", "least"), ("exactly", "one"), ("more", "than"), ("the", "same"),
+          ("for", "each")].contains (low a, low b)
+      | _ => false
+  | _ => false
+
 /-- Whether a phrase is a keyword where it is said: a role's binder only before a noun. -/
 def phraseOK (k : Kw) (r : List Raw) : Bool :=
   match k with
@@ -263,6 +279,7 @@ def phrases : List (List String × Kw) :=
     (["for", "each"], .forEach),
     (["if", "and", "only", "if"], .iff), (["iff"], .iff),
     (["is", "the", "count", "of"], .aggOf .count), (["is", "the", "sum", "of"], .aggOf .sum),
+    (["is", "the", "max", "of"], .aggOf .max), (["is", "the", "min", "of"], .aggOf .min),
     (["then", "that"], .thenThat),
     (["at", "most", "one"], .quant .atMostOne), (["exactly", "one"], .quant .exactlyOne),
     (["at", "least", "one"], .quant .atLeastOne) ]
@@ -372,7 +389,8 @@ where
       else if l == "some" then (if st.each then .kw (.quant .some) else .kw .someKw) :: toks st' rest
       else if st.start && l == "if" then .kw .ifOpen :: toks { st' with ruled := true, clause := true } rest
       else if l == "if" then .kw .ifKw :: toks { st' with ruled := true, clause := true } rest
-      else if (l == "and" || l == "where") && st.ruled then .kw .andKw :: toks { st' with clause := true } rest
+      else if (s == "and" || s == "where") && st.ruled && opensClause rest then
+        .kw .andKw :: toks { st' with clause := true } rest
       else if l == "are" && st.values then .kw .are :: toks st' rest
       else if s == "*" then .kw .derived :: toks st' rest
       else if s == "/" then .kw .slash :: toks st' rest
@@ -576,6 +594,10 @@ def kind : Obj → String
   | .agg false _ _ .count .. => "aggregate count (if)"
   | .agg true _ _ .sum .. => "aggregate sum (iff)"
   | .agg false _ _ .sum .. => "aggregate sum (if)"
+  | .agg true _ _ .max .. => "aggregate max (iff)"
+  | .agg false _ _ .max .. => "aggregate max (if)"
+  | .agg true _ _ .min .. => "aggregate min (iff)"
+  | .agg false _ _ .min .. => "aggregate min (if)"
   | .impossible true _ => "prohibition of facts said together"
   | .impossible false _ => "facts said together, impossible"
   | .choiceOf .. => "choice over roles"
@@ -895,6 +917,50 @@ def bindClauses (ds : List Verbalization.BReading) : Verbalization.Obj → Verba
   | .deontic d o => .deontic d (bindClauses ds o)
   | .fact r vs => .fact (bindBare ds r) vs
   | o => o
+
+/-- What the subtype definitions say besides that each subtype is one. -/
+structure Definitions where
+  /-- Each definition's sentence with the rule it says. -/
+  rules : Array (String × Obj) := #[]
+  /-- Those rules, their fact types and what else fills them. -/
+  objs : Array Obj := #[]
+  refused : Array (String × String × List Tok) := #[]
+
+/-- Who the instances of each defined subtype are: the rule its definition says of its supertype's
+(Core.InFull.definedRule), whose fact type and what else fills it are declared with it (Core.InFull.memberObjs), over
+the sentences read and the objects they give. -/
+def definitionsOf (S : Segmenter) (sents : List (String × String × List Tok)) (objs : List Obj) : Definitions := Id.run do
+  let mut out : Definitions := {}
+  let mut members : Array Core.InFull.Said := #[]
+  for (s, m, ts) in sents do
+    unless markedDerived m && (Verbalization.definedSubtypeOf S ts).isSome && (parseSentence S ts).isNone do continue
+    if let some (a, b, _) := Verbalization.definedSubtype ts then members := members.push ⟨a, b, m.startsWith "+"⟩
+    if let some r := Core.InFull.definedRule ts then
+      match (parseSentence S r).orElse fun _ => Core.withLiterals S r with
+      | some o => out := { out with rules := out.rules.push (s, o), objs := out.objs.push o }
+      | none => out := { out with refused := out.refused.push (s, "", r) }
+  return { out with
+    objs := out.objs ++ (Core.InFull.memberObjs (Core.Join.subPairs (objs ++ out.objs.toList)) members.toList).toArray }
+
+/-- What reads a sentence's clauses in full (Core.InFull.raise): the declared readings that bind a clause's adjectives
+(bindClauses), the subtype pairs, the reference modes and the resolver, each made once. -/
+structure FullReading where
+  ds : List Verbalization.BReading
+  sp : List (Verbalization.Words × Verbalization.Words)
+  refs : List (Verbalization.Words × Verbalization.Words)
+  res : Verbalization.BReading → Option (String × Option (List Nat × List Nat))
+
+def FullReading.of (ds : List Verbalization.BReading) (objs : List Obj) : FullReading :=
+  { ds, sp := Core.Join.subPairs objs, refs := Core.InFull.refsOf objs
+    res := Core.resolveIn (Core.namedOf objs) (Core.altsOf objs) }
+
+def FullReading.read (f : FullReading) (o : Obj) : Obj := Core.InFull.raise f.sp f.refs f.res (bindClauses f.ds o)
+
+/-- The readings of each sentence with a clause read in full, as they are said and as they are read. -/
+def FullReading.changes (f : FullReading) (objs : List Obj) : List String := objs.filterMap fun o =>
+  let words := fun o => (Core.sentenceAtoms o).map fun a => " ".intercalate a.r.words
+  let o' := f.read o
+  if o' != o then some s!"{words o}\t{words o'}" else none
 
 /-- The Domain a sentence names where it says `Domain 'X' has Description '…'` or `Domain 'X' has Access '…'`. -/
 def domainOf (s : String) : Option String :=
@@ -1252,6 +1318,36 @@ def auditMeanings (S : Segmenter) (objs : List Obj) (stored : List BReading) : I
   IO.println s!"{actual.length} stored readings matched in both directions, including inverse roles and reversed storage order"
   return 0
 
+/-- The fact types no rule of the sentences may deny (Core.unfixedIn), over the declared readings nm, their alternates as
+and their markers dk. -/
+def unfixedSaid (nm : Core.Named) (as : List (BReading × BReading)) (dk : List (String × Bool)) (objs : List Obj) :
+    List String :=
+  Core.unfixedIn dk (objs.filterMap (Core.ruledKeyIn nm as))
+    (Core.yieldedIn (fun r => (Core.resolveIn nm as r).map (·.1)) (Core.declared objs ++ as.map (·.2)) objs)
+
+/-- Of an aggregate's sentence, whether the schema sch keeps it, or why not. -/
+def aggWhy (nm : Core.Named) (as : List (BReading × BReading)) (dk : List (String × Bool))
+    (sp : List (Words × Words)) (jr : Obj → Option (Bool × Core.Join.JRule)) (sch : Core.CSchema)
+    (unf short : List String) : Obj → Option String
+  | .agg i c v f x ants => some <|
+    if !Core.derivedOnlyD nm as dk c.r then "consequent not declared derived only" else
+      let n := Core.freshSub (c :: ants.map (·.2))
+      let c' := Core.foldAtom c v n
+      match jr (.drule i c' ants) with
+      | none => "no join"
+      | some (_, r) =>
+        let atoms := c' :: ants.map (·.2)
+        let al := Core.Join.linksIn sp atoms
+        match Core.aggOfJ al (Core.Join.keysOf al atoms) c' (v.1, some n) f x ants r with
+        | none =>
+          let xk := (ants.map (·.2)).findSome? (Core.namedKey al x)
+          s!"no aggregate over {r.head}: {if xk.isNone then "no antecedent role X names" else "unbound"}"
+        | some a => if !Core.aggKeep (Core.mcPosOf sch.mcs) a then s!"not kept: {a.head}"
+          else if sch.aggs.any (fun b => b.head == a.head && b.nkey == a.nkey && b.pos == a.pos) then "kept"
+          else if !Core.deniesFull unf short a.jr then "denies a fact type derived short"
+          else "left out for its strata"
+  | _ => none
+
 end Census
 
 open Census in
@@ -1355,6 +1451,12 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
       match if markedDerived m then Verbalization.definedSubtypeOf S ts else none with
       | some o => ok := bump ok (kind o) s; objs := objs.push o; said := said.push (s, o); nDefined := nDefined + 1
       | none => refused := refused.push (s, m, ts)
+  -- a definition says who the subtype's instances are too (definitionsOf)
+  let defs := definitionsOf S sents.toList objs.toList
+  ok := defs.rules.foldl (fun ok (s, o) => bump ok (kind o) s) ok
+  said := said ++ defs.rules
+  objs := objs ++ defs.objs
+  refused := refused ++ defs.refused
   -- a restricted constraint (`Each A that P Q`) is read where the readings the corpus declares end its restriction, a
   -- rule or facts said together whose clauses say a relative "that" with each relative clause a fact of its own
   -- (Verbalization.relative), and a mandatory on one role or a disjunctive mandatory where they name each clause's role
@@ -1448,6 +1550,13 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
   let dsB := Core.declared objs.toList ++ (Core.altsOf objs.toList).map (·.2)
   let nBare := (objs.toList.filter fun o => bindClauses dsB o != o).length
   objs := objs.map (bindClauses dsB)
+  -- a clause said of a subtype, of what identifies an instance or of a sibling type is read in full (Core.InFull.raise)
+  let full0 := FullReading.of dsB objs.toList
+  let inFull := full0.read
+  let raised := full0.changes objs.toList
+  let nFull := raised.length
+  if dump == some "infull" then dumped := dumped ++ raised
+  objs := objs.map inFull
   -- a sentence that compares two values and gives neither a constraint nor a rule is refused, with the reason, and
   -- compiled no further (Core.comparisonFaults)
   let faults := Core.comparisonFaults objs.toList
@@ -1455,7 +1564,7 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
   unless faults.isEmpty do
     let mut kept := #[]
     for (s, o) in said do
-      match faults.lookup (bindClauses dsB o) with
+      match faults.lookup (inFull o) with
       | none => kept := kept.push (s, o)
       | some why =>
         ok := match ok.get? (kind o) with
@@ -1468,7 +1577,10 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
     said := kept
     objs := objs.filter fun o => (faults.lookup o).isNone
   unless Core.enumerationsOK objs.toList do
-    throw (IO.userError "empty, malformed or conflicting value declarations")
+    let vals := Core.valsOf objs.toList
+    let clash := ((vals.filter fun p => !Core.enumerationsOK (vals.filterMap fun q =>
+      if q.1 == p.1 then some (.values q.1 q.2) else none)).map (" ".intercalate ·.1)).eraseDups
+    throw (IO.userError s!"empty, malformed or conflicting value declarations of {", ".intercalate clash}")
   -- Inspect the exact normalized objects before the bootstrap. Keep all
   -- rejections, including failed fact resolution after a successful parse.
   if audit then
@@ -1528,6 +1640,7 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
   IO.println s!"rules and facts said together read with each relative clause a fact of its own: {nRelative}"
   IO.println s!"rules and facts said together read with each comparison with a literal in full: {nLiterals}"
   IO.println s!"subtype definitions read as the subtype they declare: {nDefined}"
+  IO.println s!"sentences with a clause read in full: {nFull}"
   IO.println (s!"compound reference schemes: {nSchemes}, abbreviating {objs.size - nSaid} sentences the corpus " ++
     "does not say")
   -- CSDP step 1. Use one resolution for the report and the population.
@@ -1569,7 +1682,8 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
   let ds := Core.declared objs.toList
   let sp := Core.Join.subPairs objs.toList
   let res := Core.resolveIn nm as
-  let jr := Core.Join.jruleOfIn sp res
+  let vals' := (Core.valueNouns objs.toList).contains
+  let jr := Core.Join.jruleOfIn sp vals' res
   let js := drs.filterMap jr
   let jok := js.filter fun p => Core.Join.positiveB p.2 && Core.Join.safeB p.2
   let neg := js.filter fun p => !Core.Join.positiveB p.2
@@ -1603,7 +1717,7 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
   let dt := disjs.flatMap (Core.choiceOfIn res sh pl)
   let deonDisjs := objs.toList.filter fun o => match o with | .deontic _ (.disj ..) => true | _ => false
   let it := objs.toList.flatMap (Core.conjTestsIn jr false)
-  let cts := (objs.toList.flatMap (Core.comparisonsIn sp res (Core.valueNouns objs.toList).contains [])).eraseDups
+  let cts := (objs.toList.flatMap (Core.comparisonsIn sp res vals' [])).eraseDups
   let roleChoices := objs.toList.filter fun o => match o with | .choiceOf .. => true | _ => false
   let rct := roleChoices.flatMap (Core.choiceOfIn res sh pl)
   let one : Verbalization.Obj → Bool := fun o => match o with
@@ -1617,7 +1731,7 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
     s!"{rct.length} of the {roleChoices.length} choices over roles, {it.length} of facts said together as " ++
     s!"impossible, {cts.length} of a value comparison, {sch.tests.length - parsed.tests.length} over typed instances, a ring test two sentences give counted once")
   for (o, why) in Core.mixedComparisons objs.toList do
-    if let some (s, _) := said.find? fun p => bindClauses dsB p.2 == o then
+    if let some (s, _) := said.find? fun p => inFull p.2 == o then
       IO.println s!"a value comparison of two data types, {why}: {s}"
   mark "the core's membership tests"
   IO.println (s!"disjunctive mandatories read, each clause naming a role of its noun: " ++
@@ -1646,10 +1760,11 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
   -- a sentence that says a constraint or a rule and gives the schema nothing is named, as is one the parser refuses:
   -- each of the package's own, and where CENSUS_DUMP=nothing asks the metamodel's too (Core.Contribution)
   let claimed := said.toList.filterMap fun (s, o) =>
-    let o := bindClauses dsB o
+    let o := inFull o
     if Core.Contribution.claims o then some (s, o) else none
   let mut unheld : Array (String × String) := unparsed.map ("is not read", ·) ++ idle.map ("holds nothing", ·)
-  for ((s, o), g) in claimed.zip (Core.Contribution.givenFast objs.toList sh (claimed.map Prod.snd)) do
+  let given := Core.Contribution.givenFast objs.toList sh (claimed.map Prod.snd)
+  for ((s, o), g) in claimed.zip given do
     if !Core.Contribution.gives g then unheld := unheld.push ("holds nothing", s)
     else if Core.Contribution.leftOut parsed g then unheld := unheld.push ("derives nothing", s)
     else if Core.Contribution.partly o then unheld := unheld.push ("holds in part", s)
@@ -1706,7 +1821,7 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
   mark "quantified sentences"
   if dump == some "quantified" then
     for (s, o) in said do
-      if unnamed (bindClauses dsB o) then IO.println s!"QUANT\t{s}"
+      if unnamed (inFull o) then IO.println s!"QUANT\t{s}"
   -- the For-each sentences: Halpin and Curland's uniqueness or mandatory over the roles said "that"
   let fes := said.toList.filterMap fun so => match so.2 with
     | .forEach _ _ a => some (so.1, a)
@@ -1812,57 +1927,45 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
     s!"{(vn.filter fun n => (pl n).isEmpty).length}")
   if dump == some "values" then
     for n in dis do IO.println s!"VALUES\t{" ".intercalate n}"
-  -- the rules as Core.rulesOf keeps them: keepStrat over the compiled rules, then posRules
-  let unf := Core.unfixedIn dk (objs.toList.filterMap (Core.ruledKeyIn nm as))
-  let po := Core.popIn res (Core.valueNouns objs.toList).contains pr
-  let pre := objs.toList.flatMap (Core.ruleOfD nm as dk sp po jr)
+  -- the rules and the aggregates as Core.keptOf keeps them
+  let unf := unfixedSaid nm as dk objs.toList
+  let po := Core.popIn sp res vals' pr
+  let pre := objs.toList.flatMap (Core.ruleOfD nm as dk sp vals' po jr)
   let B := Core.mcPosOf sch.mcs
-  let short := Core.shortOf unf (Core.failedIn nm as dk sp po jr objs.toList ++ Core.dropHeads B pre) pre
-  let K := pre.filter fun r => r.legs.all fun l => !l.neg || !unf.contains l.ft || !short.contains l.ft
-  let strat := Core.stratB K
+  let cs := Core.calcSaidD nm sch.ucs objs.toList
+  let cr := Core.calcOfD nm as dk sp jr cs
+  let failed := Core.failedIn nm as dk sp vals' po jr cr B objs.toList
+  let cands := Core.aggCandsIn jr sp (Core.derivedOnlyD nm as dk) cr B objs.toList
+  let short := Core.shortWith unf failed pre cands (sch.rules, sch.aggs)
+  let whole := Core.fullOf B unf failed pre cands
+  let strat := Core.stratB (Core.withAggs whole.1 whole.2)
   let shortDenial : Core.Join.Leg → Bool := fun l => l.neg && unf.contains l.ft && (!strat || short.contains l.ft)
-  let left := pre.filter fun r => r.legs.any shortDenial
+  let left := pre.filter fun r => Core.posKeep B r && !sch.rules.contains r
   let keptD := (sch.rules.filter fun r => r.legs.any fun l => l.neg && unf.contains l.ft).length
   IO.println (s!"join rules denying a fact type a sentence declares derived: {keptD} kept, {left.length} left " ++
     s!"out for denying one the rules derive short of what the sentences say")
   mark "join rules denying"
   if !strat then
-    IO.println "those rules would not be stratified: each denying a fact type a sentence declares derived is left out"
+    IO.println ("the rules and aggregates denying what is derived in full would not be stratified: each rule denying " ++
+      "an aggregate's fact type is left out")
   IO.println s!"strata the rules are closed in: {(Core.strata sch.rules).length}"
   mark "strata"
   let aggSents := objs.toList.filter fun o => match o with | .agg .. => true | _ => false
   let aggHeads := sch.aggs.map (·.head)
   let denyAgg := sch.rules.filter fun r => r.legs.any fun l => l.neg && aggHeads.contains l.ft
-  IO.println (s!"aggregates: {sch.aggs.length} of {aggSents.length} aggregate sentences, " ++
+  let folds := sch.aggs.filter (!·.op.single)
+  IO.println s!"values a rule calculates by a function its predicate carries: {sch.aggs.length - folds.length}"
+  IO.println (s!"aggregates: {folds.length} of {aggSents.length} aggregate sentences, " ++
     s!"{(sch.aggs.filter (·.op == .count)).length} counts and {(sch.aggs.filter (·.op == .sum)).length} sums, " ++
-    s!"{(sch.aggs.filter (·.nkey == 1)).length} grouped by one value; the rules and aggregates closed in " ++
+    s!"{(sch.aggs.filter (·.op == .max)).length} greatest and {(sch.aggs.filter (·.op == .min)).length} least, " ++
+    s!"{(folds.filter (·.nkey == 1)).length} grouped by one value; the rules and aggregates closed in " ++
     s!"{(Core.strata sch.lv).length} strata; {denyAgg.length} rules deny an aggregate's fact type")
   mark "aggregates"
   if dump == some "aggs" then
-    let mB := Core.mcPosOf sch.mcs
     for (t, o) in said do
-      match o with
-      | .agg i c v f x ants =>
-        let why := if !Core.derivedOnlyD nm as dk c.r then "consequent not declared derived only" else
-          let n := Core.freshSub (c :: ants.map (·.2))
-          let c' := Core.foldAtom c v n
-          match jr (.drule i c' ants) with
-          | none => "no join"
-          | some (_, r) =>
-            let atoms := c' :: ants.map (·.2)
-            let al := Core.Join.linksIn sp atoms
-            match Core.aggOfJ al (Core.Join.keysOf al atoms) c' (v.1, some n) f x ants r with
-            | none =>
-              let xk := (ants.map (·.2)).findSome? (Core.namedKey al x)
-              s!"no aggregate over {r.head}: {if xk.isNone then "no antecedent role X names" else "unbound"}"
-            | some a => if !Core.aggKeep mB a then s!"not kept: {a.head}"
-              else if sch.aggs.any (fun b => b.head == a.head && b.nkey == a.nkey && b.pos == a.pos) then "kept"
-              else "left out for its strata"
-        IO.println s!"AGG\t{why}\t{t}"
-      | _ => pure ()
-  let kept := if strat then K else Core.keepFixed unf pre
+      if let some why := aggWhy nm as dk sp jr sch unf short o then IO.println s!"AGG\t{why}\t{t}"
   IO.println (s!"join rules left out for deriving no value at a position a mandatory constraint reads: " ++
-    s!"{kept.length - sch.rules.length}")
+    s!"{(pre.filter fun r => !Core.posKeep B r).length}")
   mark "join rules left out"
   if dump == some "unfixed" then
     for r in left do
@@ -1874,6 +1977,11 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
         | rs => ",".intercalate (rs.map fun q =>
           s!"{(q.legs.filter (!·.neg)).length}+{(q.legs.filter (·.neg)).length}")
       IO.println (s!"UNFIXED\t{r.head}\t" ++ " | ".intercalate (denied.map fun l => s!"{l.ft} {shapeOf l.ft}"))
+    -- what is short of itself, not for reading what is: a fact type with a sentence that compiles to no rule, or none
+    for k in short do
+      if failed.contains k then IO.println s!"SHORT\t{k}\ta sentence that says a rule for it gives none"
+      else if !pre.any (·.head == k) && !cands.any (·.head == k) then
+        IO.println s!"SHORT\t{k}\tno sentence says a rule for it"
   if let some path ← (if service.isSome then pure (some "") else IO.getEnv "CENSUS_EMIT") then
     -- The fold supplies advances. Keep the seed and projection rules in the shared model.
     let cur := (Core.ftKeyIn nm ⟨Core.Join.instanceNoun, [(["is", "currently", "in"], [], ["Status"])], []⟩).getD ""
@@ -2105,8 +2213,14 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
           | none => pure ()
       return out.reverse.eraseDups
     let ob := judged.flatMap fun s => (named s).map (·, s)
+    -- what each sentence gives of the constraints that refuse a write, and of those that warn, for a violation to be
+    -- answered with the sentence
+    let told := fun (s : String) => String.ofList (s.toList.dropWhile fun c => c == '*' || c == '+' || c == ' ') ++ "."
+    let refusing := given.zip (claimed.map fun (s, _) => told s)
+    let warning := (said.toList.flatMap fun (s, o) => (Core.obliged o).map fun x => (oneOb x, told s)) ++ refusing
+    let ns := Core.Serve.tnames sch playerOf refusing
     let says : Core.Serve.Says :=
-      { rd := rd, D := dsch, dns := (Core.Serve.vnames dsch playerOf).map ("deontic " ++ ·), ob := ob }
+      { rd := rd, D := dsch, dns := Core.Serve.tnames dsch playerOf warning "deontic ", ob := ob }
     IO.println s!"synthesize: {rd.length} readings, {judged.length} obligations only a judgment settles"
     if timed then stamp "obligations" says.ob.length
     let nestedFacts : List Core.Fact := (Core.objectified objs.toList).filterMap fun (r,n) => do
@@ -2114,9 +2228,9 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
       return (Core.Publication.objectifies, [" ".intercalate n, k])
     let A : Core.Serve.App := if let some b := boot then
       { Core.Serve.replayApp { b.model with controls := b.model.controls ++ nestedFacts } sch ms with
-        says, sealed := sealedNs }
+        ns, says, sealed := sealedNs }
       else
-      { S := sch, P := P, ns := Core.Serve.vnames sch playerOf, names := held,
+      { S := sch, P := P, ns := ns, names := held,
         pl := pl, ik := ik.getD "", fl := fl, up := Core.Membership.linksOf sublinks, cur := cur,
         mandatoryQueries := Core.Serve.mandatoryLookups mapping fts sch (ik.getD ""),
         participationQueries := Core.Serve.participationLookups mapping fts sch (ik.getD ""),
@@ -2494,7 +2608,7 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
             (Core.Join.subAtomIn sp a).isNone && (res a.r).isNone
           IO.println s!"JOIN\t{s}\t[{" | ".intercalate (miss.map fun a => " ".intercalate a.r.words)}]"
       | .jrule _ cs as =>
-        if (Core.Join.jsubOfIn sp res o).isEmpty then
+        if (Core.Join.jsubOfIn sp vals' res o).isEmpty then
           let miss := (cs ++ as.map (·.2)).filter fun a =>
             (Core.Join.subAtomIn sp a).isNone && (res a.r).isNone && (Core.Join.cmpAtomIn sp res a).isNone
           IO.println s!"JSUB\t{s}\t[{" | ".intercalate (miss.map fun a => " ".intercalate a.r.words)}]"

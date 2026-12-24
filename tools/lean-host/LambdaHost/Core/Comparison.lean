@@ -109,23 +109,26 @@ def pathKeys (sp : List (Words × Words)) (path : List (Bool × Atom)) (c : Atom
 
 /-- The legs and comparisons of a path with the operator and the two arguments of the comparison over it, the
 variables given. -/
-def partsOver (sp : List (Words × Words)) (res : BReading → Option (String × Option (List Nat × List Nat)))
+def partsOver (sp : List (Words × Words)) (vt : Words → Bool)
+    (res : BReading → Option (String × Option (List Nat × List Nat)))
     (al : List ((Words × Option Nat) × (Words × Option Nat))) (ks : List (Words × Option Nat))
     (path : List (Bool × Atom)) (c : Atom) : Option ((List Leg × List Comp) × Op × Arg × Arg) :=
-  (cmpAtomIn sp res c).bind fun op => (joinPartsIn sp res al ks path).map fun p =>
+  (cmpAtomIn sp res c).bind fun op => (joinPartsIn sp vt res al ks path).map fun p =>
     (p, op, (argsOf al ks c).headD (.var 0), ((argsOf al ks c).drop 1).headD (.var 0))
 
 /-- A comparison over a path as its test (comparisonTest), named by its sentence. -/
-def comparisonOf (sp : List (Words × Words)) (res : BReading → Option (String × Option (List Nat × List Nat)))
+def comparisonOf (sp : List (Words × Words)) (vt : Words → Bool)
+    (res : BReading → Option (String × Option (List Nat × List Nat)))
     (modal : List Tok) (path : List (Bool × Atom)) (c : Atom) : Option JRule :=
-  (partsOver sp res (pathLinks sp path c) (pathKeys sp path c) path c).map fun q =>
+  (partsOver sp vt res (pathLinks sp path c) (pathKeys sp path c) path c).map fun q =>
     comparisonTest (comparisonText modal path c) q.1 q.2.1 q.2.2.1 q.2.2.2
 
 /-- What a comparison over a path compiles to: the test of a join, named by the comparison's sentence, where the
 comparison's verb says an operator. -/
-theorem comparisonOf_some {sp : List (Words × Words)} {res : BReading → Option (String × Option (List Nat × List Nat))}
+theorem comparisonOf_some {sp : List (Words × Words)} {vt : Words → Bool}
+    {res : BReading → Option (String × Option (List Nat × List Nat))}
     {modal : List Tok} {path : List (Bool × Atom)} {c : Atom} {t : JRule}
-    (h : comparisonOf sp res modal path c = some t) :
+    (h : comparisonOf sp vt res modal path c = some t) :
     (∃ op, cmpAtomIn sp res c = some op) ∧ t.head = comparisonText modal path c ∧
       ∃ (p : List Leg × List Comp) (op : Op) (a b : Arg), t = comparisonTest t.head p op a b := by
   obtain ⟨q, hq, rfl⟩ := Option.map_eq_some_iff.mp h
@@ -317,20 +320,30 @@ theorem atomLegIn_bare (sp : List (Words × Words)) (res : BReading → Option (
   rw [argsOf_bare, show subAtomIn sp (bareAtomOf a) = subAtomIn sp a from rfl]
   rfl
 
-theorem atomLegsIn_bare (sp : List (Words × Words)) (res : BReading → Option (String × Option (List Nat × List Nat)))
+theorem isLegIn_bare (sp : List (Words × Words)) (vt : Words → Bool)
+    (res : BReading → Option (String × Option (List Nat × List Nat)))
     (al : List ((Words × Option Nat) × (Words × Option Nat))) (ks : List (Words × Option Nat)) (na : Bool × Atom) :
-    atomLegsIn sp res al ks (na.1, bareAtomOf na.2) = atomLegsIn sp res al ks na := by
-  unfold atomLegsIn
-  rw [atomLegIn_bare, argsOf_bare]
-  rfl
+    isLegIn sp vt res al ks (na.1, bareAtomOf na.2) = isLegIn sp vt res al ks na := by
+  unfold isLegIn
+  rw [argsOf_bare, show subAtomIn sp (bareAtomOf na.2) = subAtomIn sp na.2 from rfl,
+    show ((bareAtomOf na.2).ts.any (·.val.isSome)) = na.2.ts.any (·.val.isSome) from by
+      simp [bareAtomOf, List.any_map, Function.comp_def]]
 
-theorem joinPartsIn_bare (sp : List (Words × Words)) (res : BReading → Option (String × Option (List Nat × List Nat)))
+theorem anteLegIn_bare (sp : List (Words × Words)) (vt : Words → Bool)
+    (res : BReading → Option (String × Option (List Nat × List Nat)))
+    (al : List ((Words × Option Nat) × (Words × Option Nat))) (ks : List (Words × Option Nat)) (na : Bool × Atom) :
+    anteLegIn sp vt res al ks (na.1, bareAtomOf na.2) = anteLegIn sp vt res al ks na := by
+  unfold anteLegIn
+  rw [isLegIn_bare, atomLegIn_bare]
+
+theorem joinPartsIn_bare (sp : List (Words × Words)) (vt : Words → Bool)
+    (res : BReading → Option (String × Option (List Nat × List Nat)))
     (al : List ((Words × Option Nat) × (Words × Option Nat))) (ks : List (Words × Option Nat))
     (as : List (Bool × Atom)) :
-    joinPartsIn sp res al ks (as.map fun na => (na.1, bareAtomOf na.2)) = joinPartsIn sp res al ks as := by
+    joinPartsIn sp vt res al ks (as.map fun na => (na.1, bareAtomOf na.2)) = joinPartsIn sp vt res al ks as := by
   unfold joinPartsIn
   simp only [List.filterMap_map, List.filter_map, List.mapM_map, Function.comp_def, cmpAtomIn_bare, argsOf_bare,
-    atomLegsIn_bare]
+    anteLegIn_bare]
 
 theorem snds_bare (path : List (Bool × Atom)) (c : Atom) :
     bareAtomOf c :: (path.map fun na => (na.1, bareAtomOf na.2)).map (·.2) = (c :: path.map (·.2)).map bareAtomOf := by
@@ -346,21 +359,23 @@ theorem pathKeys_bare (sp : List (Words × Words)) (path : List (Bool × Atom)) 
   unfold pathKeys
   rw [pathLinks_bare, snds_bare, keysOf_bare]
 
-theorem partsOver_bare (sp : List (Words × Words)) (res : BReading → Option (String × Option (List Nat × List Nat)))
+theorem partsOver_bare (sp : List (Words × Words)) (vt : Words → Bool)
+    (res : BReading → Option (String × Option (List Nat × List Nat)))
     (al : List ((Words × Option Nat) × (Words × Option Nat))) (ks : List (Words × Option Nat))
     (path : List (Bool × Atom)) (c : Atom) :
-    partsOver sp res al ks (path.map fun na => (na.1, bareAtomOf na.2)) (bareAtomOf c) =
-      partsOver sp res al ks path c := by
+    partsOver sp vt res al ks (path.map fun na => (na.1, bareAtomOf na.2)) (bareAtomOf c) =
+      partsOver sp vt res al ks path c := by
   unfold partsOver
   rw [cmpAtomIn_bare, argsOf_bare, joinPartsIn_bare]
 
 /-- Two paths compile to one join where they say the same roles bare. -/
-theorem partsOver_same {sp : List (Words × Words)} {res : BReading → Option (String × Option (List Nat × List Nat))}
+theorem partsOver_same {sp : List (Words × Words)} {vt : Words → Bool}
+    {res : BReading → Option (String × Option (List Nat × List Nat))}
     {path path' : List (Bool × Atom)} {c c' : Atom}
     (hp : path'.map (fun na => (na.1, bareAtomOf na.2)) = path.map fun na => (na.1, bareAtomOf na.2))
     (hc : bareAtomOf c' = bareAtomOf c) :
-    partsOver sp res (pathLinks sp path' c') (pathKeys sp path' c') path' c' =
-      partsOver sp res (pathLinks sp path c) (pathKeys sp path c) path c := by
+    partsOver sp vt res (pathLinks sp path' c') (pathKeys sp path' c') path' c' =
+      partsOver sp vt res (pathLinks sp path c) (pathKeys sp path c) path c := by
   rw [← partsOver_bare, ← pathLinks_bare, ← pathKeys_bare, hp, hc, partsOver_bare, pathLinks_bare, pathKeys_bare]
 
 /-! ### Telling a path twice -/
@@ -399,10 +414,10 @@ theorem retold_retold : ∀ (as : List (Bool × Atom)) (seen : List (Words × Op
 
 /-- The sentence a test is named by compiles to that test, its name and all: told again the path and the comparison say
 the same variables in the same words. -/
-theorem comparisonOf_retold (sp : List (Words × Words))
+theorem comparisonOf_retold (sp : List (Words × Words)) (vt : Words → Bool)
     (res : BReading → Option (String × Option (List Nat × List Nat))) (modal : List Tok) (path : List (Bool × Atom))
     (c : Atom) :
-    comparisonOf sp res modal (retold [] path) (retoldAtom (told path) c) = comparisonOf sp res modal path c := by
+    comparisonOf sp vt res modal (retold [] path) (retoldAtom (told path) c) = comparisonOf sp vt res modal path c := by
   have hn : comparisonText modal (retold [] path) (retoldAtom (told path) c) = comparisonText modal path c := by
     simp only [comparisonText, told_retold, retold_retold, retoldAtom_retoldAtom]
   unfold comparisonOf

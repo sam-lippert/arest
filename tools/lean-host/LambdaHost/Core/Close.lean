@@ -2067,13 +2067,45 @@ theorem placeF_noDedup (a : Agg.ARule) : (Agg.placeF a).usesDedup = false :=
     simp only [List.mem_append, List.mem_cons, List.mem_map] at hf
     rcases hf with ⟨i, _, rfl⟩ | rfl | ⟨i, _, rfl⟩ <;> rfl
 
+/-- A function a predicate carries applies no dedup: its operations are Fn.allowed's. -/
+theorem Fn.within_noDedup (f : Form) : (Fn.within f).usesDedup = false := by
+  induction f with
+  | prim p =>
+    simp only [Fn.within]
+    split
+    · rename_i h
+      have : p ≠ "dedup" := by rintro rfl; exact absurd h (by decide)
+      simpa [Form.usesDedup] using this
+    · rfl
+  | sel | const => rfl
+  | _ => simp_all [Fn.within, Form.usesDedup]
+
+theorem Fn.formOf_noDedup (s : String) : (Fn.formOf s).usesDedup = false := by
+  unfold Fn.formOf
+  split
+  · exact Fn.within_noDedup _
+  · rfl
+
 theorem fold_noDedup (a : Agg.ARule) : a.fold.usesDedup = false := by
-  unfold Agg.ARule.fold
-  cases a.op <;> rfl
+  show a.op.fold.usesDedup = false
+  cases a.op <;> first | rfl | exact Fn.formOf_noDedup _
+
+theorem inputsF_noDedup (a : Agg.ARule) : (Agg.inputsF a).usesDedup = false :=
+  JoinForm.listF_noDedup _ fun f hf => by
+    obtain ⟨i, _, rfl⟩ := List.mem_map.mp hf
+    rfl
+
+/-- A calculated value's form applies no dedup to its rows. -/
+theorem rowF_noDedup (a : Agg.ARule) : (Agg.rowF a).usesDedup = false := by
+  simp [Agg.rowF, listF, Form.usesDedup, aggKeyF_noDedup, placeF_noDedup, fold_noDedup, inputsF_noDedup]
 
 /-- An aggregate applies dedup only behind a test of the length: to its rows and to their keys. -/
 theorem fits_aggF (a : Agg.ARule) (x : Obj) : Fits (Agg.aggF a) x := by
   have pure : ∀ f : Form, f.usesDedup = false → ∀ u, Fits f u := fits_pure
+  unfold Agg.aggF
+  split
+  · exact ⟨⟨⟨pure _ (by simp [Form.usesDedup, JoinForm.compileJR_noDedup]) x, fun u _ => fits_onceF u⟩,
+      fun u _ => pure _ (by simp [Form.usesDedup, rowF_noDedup]) u⟩, fun u _ => pure _ rfl u⟩
   refine ⟨⟨⟨pure _ (by simp [Form.usesDedup, JoinForm.compileJR_noDedup]) x, fun u _ => fits_onceF u⟩,
     fun u _ => ⟨⟨pure _ (by simp [Form.usesDedup, aggKeyF_noDedup]) u, fun w _ => fits_onceF w⟩, pure _ rfl u⟩⟩,
     fun u _ => pure _ ?_ u⟩
@@ -2102,7 +2134,8 @@ theorem agg_congr {a : Agg.ARule} {P Q : List Fact} (h : Join.derive Q a.jr = Jo
   have hf : a.fact? Q = a.fact? P := by
     funext k
     simp only [Agg.ARule.fact?, Agg.ARule.vals, hr]
-  exact ⟨by rw [Agg.ARule.derive, Agg.ARule.derive, hk, hf], by rw [Agg.ARule.answers, Agg.ARule.answers, hk, hf]⟩
+  exact ⟨by rw [Agg.ARule.derive, Agg.ARule.derive, hk, hf, hr],
+    by rw [Agg.ARule.answers, Agg.ARule.answers, hk, hf, hr]⟩
 
 /-- An aggregate stratum's step answers the population with each aggregate's facts over it, where each is well formed
 and its fold answers on each of its groups: each aggregate over the facts of the fact types its join reads derives

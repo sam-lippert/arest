@@ -165,6 +165,12 @@ theorem counted_onceF : ∀ x : Obj, Counted defs reg ps Agg.onceF x
 
 theorem counted_aggF (a : Agg.ARule) (x : Obj) : Counted defs reg ps (Agg.aggF a) x := by
   have pure : ∀ f : Form, f.usesDedup = false → ∀ u, Counted defs reg ps f u := fun _ hu u => counted_pure hd hps hu u
+  unfold Agg.aggF
+  split
+  · exact counted_comp hd (counted_comp hd
+      (counted_comp hd (pure _ (by simp [Form.usesDedup, JoinForm.compileJR_noDedup]) x)
+        fun u _ => counted_onceF hd hps hds u)
+      fun u _ => pure _ (by simp [Form.usesDedup, rowF_noDedup]) u) fun u _ => pure _ rfl u
   refine counted_comp hd (counted_comp hd
     (counted_comp hd (pure _ (by simp [Form.usesDedup, JoinForm.compileJR_noDedup]) x)
       fun u _ => counted_onceF hd hps hds u)

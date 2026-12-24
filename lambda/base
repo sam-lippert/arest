@@ -191,16 +191,16 @@ DEF("theta:AntiRestrict",
 DEF("theta:proj1",
     S(A("COMP"), A("theta:dedup"), S(A("ALPHA"), S(A("CONS"), N(1)))));
 
+DOC("n to <1, ..., n>: the numbers up to half of n, those again with that many added, and n itself where it is odd. A list grown by a number at each step copies what it has each time, n times n over 2 cells for n numbers, and a sort asks for the positions of its members at every pass. Halved, all the copies together come to four cells a number, in as many calls as n has binary digits.");
 DEF("theta:iota",
-    S(A("COMP"), N(3),
-       S(A("WHILE"),
-          S(A("COMP"), A("le"), S(A("CONS"), N(2), N(1))),
+    S(A("COND"), S(A("COMP"), A("le"), S(A("CONS"), A("id"), K(N(0)))), K(PHI()),
+       S(A("COMP"),
+          S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("length"), N(2)), N(1))), N(2),
+             S(A("COMP"), A("apndr"), S(A("CONS"), N(2), N(1)))),
           S(A("CONS"), N(1),
-             S(A("COMP"), A("+"),
-                S(A("CONS"), N(2), S(A("CONST"), N(1)))),
-             S(A("COMP"), A("apndr"),
-                S(A("CONS"), N(3), N(2))))),
-       S(A("CONS"), A("id"), K(N(1)), K(PHI()))));
+             S(A("COMP"), A("cat"),
+                S(A("CONS"), N(2), S(A("COMP"), S(A("ALPHA"), A("+")), A("distl"), S(A("CONS"), S(A("COMP"), A("length"), N(2)), N(2)))))),
+          S(A("CONS"), A("id"), S(A("COMP"), A("theta:iota"), A("/"), S(A("CONS"), A("id"), K(N(2))))))));
 
 DEF("theta:natjoin1",
     S(A("COMP"), A("apply"),
@@ -1331,3 +1331,36 @@ DEF("time:add_minutes",
 DOC("<instant, a count of seconds> to the instant that many seconds after.");
 DEF("time:add_seconds",
     S(A("COMP"), A("time:plus"), S(A("CONS"), N(1), N(2), K(N(1)))));
+DOC("FUNCTIONS A PREDICATE CARRIES (core.md: Function has Implementation). A fact type whose population is calculated names one of these as its Implementation, or writes Backus`s forms over them and the primitives. Each takes the texts its fact type`s other roles hold, in their order, and answers a text; where it has no value, as a quotient by zero has none, or where an operand is no text of its kind, it answers the empty sequence, and the rule that applies it derives nothing. The arithmetic is the decimals` own, exact to fourteen significant digits and rounded half away from zero.");
+DOC("Whether both operands spell numbers.");
+DEF("value:numbers",
+    S(A("COMP"), A("and"), S(A("ALPHA"), S(A("COMP"), A("value:is_declex"), A("value:lexof"))), S(A("CONS"), N(1), N(2))));
+DEF("value:plus",
+    S(A("COND"), A("value:numbers"), S(A("COMP"), A("value:text"), A("dec:add")), K(PHI())));
+DEF("value:minus",
+    S(A("COND"), A("value:numbers"), S(A("COMP"), A("value:text"), A("dec:sub")), K(PHI())));
+DEF("value:times",
+    S(A("COND"), A("value:numbers"), S(A("COMP"), A("value:text"), A("dec:mul")), K(PHI())));
+DOC("<x, y> to x over y, and to the empty sequence where y is zero.");
+DEF("value:over",
+    S(A("COND"), S(A("COND"), A("value:numbers"), S(A("COMP"), A("not"), A("eq"), S(A("CONS"), S(A("COMP"), N(2), A("dec:of"), N(2)), K(N(0)))), K(A("F"))), S(A("COMP"), A("value:text"), A("dec:div")), K(PHI())));
+DOC("<x, s> to x rounded to s decimals, half away from zero (dec:round).");
+DEF("value:rounded",
+    S(A("COND"), A("value:numbers"), S(A("COMP"), A("value:text"), A("dec:round"), S(A("CONS"), S(A("COMP"), A("dec:of"), N(1)), S(A("COMP"), N(2), A("dec:of"), N(2)))), K(PHI())));
+DOC("<s, t> to whether s starts with t.");
+DEF("text:starts",
+    S(A("COMP"), S(A("COND"), S(A("COMP"), A("lt"), S(A("CONS"), S(A("COMP"), A("length"), N(1)), S(A("COMP"), A("length"), N(2)))), K(A("F")), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("theta:take"), S(A("CONS"), N(1), S(A("COMP"), A("length"), N(2)))), N(2)))), S(A("ALPHA"), A("chars"))));
+DOC("<s, t> to the text s and then t.");
+DEF("text:join",
+    S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), A("id"))));
+DOC("Whether the characters at these places of a text are digits.");
+DEF("time:date_digits",
+    S(A("COMP"), A("fp:and_all"), S(A("ALPHA"), A("charisdigit")), S(A("CONS"), N(1), N(2), N(3), N(4), N(6), N(7), N(9), N(10))));
+DEF("time:clock_digits",
+    S(A("COMP"), A("fp:and_all"), S(A("ALPHA"), A("charisdigit")), S(A("CONS"), N(12), N(13), N(15), N(16), N(18), N(19))));
+DOC("Whether a text`s characters are a date`s, 2026-11-01, or an instant`s, 2026-11-01T00:00:00Z.");
+DEF("time:is",
+    S(A("COMP"), S(A("COND"), S(A("COMP"), A("lt"), S(A("CONS"), A("length"), K(N(10)))), K(A("F")), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("length"), K(N(10)))), A("time:date_digits"), S(A("COND"), S(A("COMP"), A("lt"), S(A("CONS"), A("length"), K(N(19)))), K(A("F")), S(A("COMP"), A("and"), S(A("CONS"), A("time:date_digits"), A("time:clock_digits")))))), A("chars")));
+DOC("<instant, count, the seconds of its unit> to the instant that many units after, before where the count is below zero.");
+DEF("time:shift",
+    S(A("COND"), S(A("COMP"), A("and"), S(A("CONS"), S(A("COMP"), A("time:is"), N(1)), S(A("COMP"), A("value:is_declex"), A("value:lexof"), N(2)))), A("time:plus"), K(PHI())));

@@ -3,6 +3,7 @@ import LambdaHost.Core.UCInc
 import LambdaHost.Core.Local
 import LambdaHost.Core.Judge
 import LambdaHost.Core.Readings
+import LambdaHost.Core.InFull
 import LambdaHost.Core.Represent
 /-
 Writes lambda tests holding each host to evF on the core's compiled forms, over every population of two binary fact
@@ -299,10 +300,14 @@ Day. -/
 #guard (schemaOf sumSents).aggs ==
   [{ head := "OrderHasTotalAmountForDay", jr := sumSentsJ, nkey := 2, pos := 1, op := .sum }]
 
+/-- Sentences with each clause read in full, as the reader reads them (InFull.raise). -/
+def inFull (os : List Verbalization.Obj) : List Verbalization.Obj :=
+  os.map (InFull.raise (Join.subPairs os) (InFull.refsOf os) (Join.resolve os))
+
 /-- `Dog is a subtype of Animal`, `Animal has Name`, instance-of and `Dog answers to Name` declared derived, and the
-rule `* Dog answers to Name iff Dog has Name`, as the parser reads these sentences: its antecedent says Dog where the
-declared reading says Animal. -/
-def narrowSents : List Verbalization.Obj :=
+rule `* Dog answers to Name iff Dog has Name`, as the parser reads these sentences, each clause then read in full
+(inFull): its antecedent says Dog where the declared reading says Animal. -/
+def narrowSents : List Verbalization.Obj := inFull <|
   let an := ["Animal"]; let dog := ["Dog"]; let nm := ["Name"]
   let oti := ["Object", "Type", "Instance"]; let ot := ["Object", "Type"]
   let has : Verbalization.BReading := ⟨an, [(["has"], [], nm)], []⟩
@@ -321,6 +326,74 @@ def narrowJ : Join.JRule :=
 
 /-! The reader gives narrowSents' rule as the supertype's fact type joined to instance-of at the subtype. -/
 #guard (schemaOf narrowSents).rules == [narrowJ]
+
+/-! ### Subtypes whose members the readings say
+
+`Message(.Message Id)`, `Request` and `Case` below it, `Mail` below it too, a `Thread(.Thread Id)` of its own and the
+declared identity `Message is Thread`. The definitions: `+ Each Case is a Message that is a first mail`. -/
+
+def caseTypes : List Verbalization.Obj :=
+  [.entityType ["Message"] ".Message Id", .valueType ["Message", "Id"], .entityType ["Request"] "",
+    .entityType ["Case"] "", .entityType ["Mail"] "", .entityType ["Thread"] ".Thread Id",
+    .entityType Join.instanceNoun "", .entityType ["Object", "Type"] "", .valueType ["Subject"], .valueType ["Text"],
+    .subtype ["Request"] ["Message"], .subtype ["Case"] ["Request"], .subtype ["Mail"] ["Message"],
+    .factType Join.instOfReading false, .factType ⟨["Message"], [], ["is", "a", "first", "mail"]⟩ false,
+    .factType ⟨["Request"], [(["has"], [], ["Subject"])], []⟩ true,
+    .factType ⟨["Message"], [(["quotes"], [], ["Text"])], []⟩ true,
+    .factType ⟨["Message"], [(["is"], [], ["Thread"])], []⟩ true]
+
+/-- The rules of caseTypes and what the definition of a Case by the rule `Message is Case if that Message is a first
+mail` adds, with the rule o, each clause read in full. -/
+def caseRules (o : Verbalization.Obj) : List Join.JRule :=
+  let first : Verbalization.BReading := ⟨["Message"], [], ["is", "a", "first", "mail"]⟩
+  (schemaOf (inFull (caseTypes ++ [.drule false ⟨Join.isReading ["Message"] ["Case"], [{}, {}]⟩
+      [(false, ⟨first, [{ q := .that }]⟩)]] ++
+    InFull.memberObjs (Join.subPairs caseTypes) [⟨["Case"], ["Message"], true⟩] ++ [o]))).rules
+
+/-- Instance-of's fact type. -/
+def instKey : String := "ObjectTypeInstanceIsInstanceOfObjectType"
+
+/-- What the definition gives, whatever else is said: a first mail is a Case, as is each instance filed as one; and so
+is each a Request, a type between the two. -/
+def caseGiven : List Join.JRule :=
+  [{ head := "MessageIsCase", out := [.var 0, .var 0], legs := [⟨"MessageIsAFirstMail", [.var 0], false⟩] },
+    { head := "MessageIsCase", out := [.var 0, .var 0],
+      legs := [⟨instKey, [.var 0, .val "Message"], false⟩, ⟨instKey, [.var 0, .val "Case"], false⟩] },
+    { head := "MessageIsRequest", out := [.var 0, .var 0],
+      legs := [⟨instKey, [.var 0, .val "Message"], false⟩, ⟨instKey, [.var 0, .val "Request"], false⟩] },
+    { head := "MessageIsRequest", out := [.var 0, .var 0], legs := [⟨"MessageIsCase", [.var 0, .var 0], false⟩] }]
+
+/-- What a further rule gives, each clause read in full, beside what the definition does. -/
+def caseGives (o : Verbalization.Obj) (r : Join.JRule) : Bool := caseRules o == caseGiven ++ [r]
+
+/-! `Case has Subject 'new' if some Message is that Case and that Message is a first mail`: a consequent said of a
+subtype derives the supertype's fact, of the instances the definition says are Cases. -/
+#guard caseGives (.drule false ⟨⟨["Case"], [(["has"], [], ["Subject"])], []⟩, [{}, { val := some "new" }]⟩
+    [(false, ⟨Join.isReading ["Message"] ["Case"], [{ q := .some }, { q := .that }]⟩),
+      (false, ⟨⟨["Message"], [], ["is", "a", "first", "mail"]⟩, [{ q := .that }]⟩)])
+  { head := "RequestHasSubject", out := [.var 0, .val "new"],
+    legs := [⟨"MessageIsCase", [.var 0, .var 0], false⟩, ⟨"MessageIsAFirstMail", [.var 0], false⟩] }
+
+/-! `Message is Thread if that Message is a first mail`: declared of two types neither above the other, it says the
+thread is the message, so the rule names the thread its message opens. -/
+#guard caseGives (.drule false ⟨⟨["Message"], [(["is"], [], ["Thread"])], []⟩, [{}, {}]⟩
+    [(false, ⟨⟨["Message"], [], ["is", "a", "first", "mail"]⟩, [{ q := .that }]⟩)])
+  { head := "MessageIsThread", out := [.var 0, .var 0], legs := [⟨"MessageIsAFirstMail", [.var 0], false⟩] }
+
+/-! `Message quotes Text if that Message has Message Id and that Text is equal to that Message Id`: a clause that says
+a reference mode says what identifies its instance. -/
+#guard caseGives (.drule false ⟨⟨["Message"], [(["quotes"], [], ["Text"])], []⟩, [{}, {}]⟩
+    [(false, ⟨⟨["Message"], [(["has"], [], ["Message", "Id"])], []⟩, [{ q := .that }, { q := .some }]⟩),
+      (false, ⟨⟨["Text"], [(["is", "equal", "to"], [], ["Message", "Id"])], []⟩, [{ q := .that }, { q := .that }]⟩)])
+  { head := "MessageQuotesText", out := [.var 0, .var 0], legs := [⟨instKey, [.var 0, .val "Message"], false⟩] }
+
+/-! `Message quotes Text 'both' if that Message is some Mail and that Mail is some Case`: of two types neither above
+the other, being one is being both. -/
+#guard caseGives (.drule false ⟨⟨["Message"], [(["quotes"], [], ["Text"])], []⟩, [{}, { val := some "both" }]⟩
+    [(false, ⟨Join.isReading ["Message"] ["Mail"], [{ q := .that }, { q := .some }]⟩),
+      (false, ⟨Join.isReading ["Mail"] ["Case"], [{ q := .that }, { q := .some }]⟩)])
+  { head := "MessageQuotesText", out := [.var 0, .val "both"],
+    legs := [⟨instKey, [.var 0, .val "Mail"], false⟩, ⟨"MessageIsCase", [.var 0, .var 0], false⟩] }
 
 /-- The narrowing case's split: the population each fact of q as an instance's type, Dog where its second value is b
 and else Animal, and the input each fact of p as an Animal's Name. -/

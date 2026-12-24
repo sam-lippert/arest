@@ -115,6 +115,77 @@ Fact Type has Arity. *
 
 Aggregate form with `count of ... where ...`. Fully derived: arity is never asserted, only computed.
 
+`is the sum of`, `is the max of` and `is the min of` fold a group the same way. A count, a greatest and a least take each value of the group once; a sum takes one for each way the clauses hold, so two order lines of the same amount both count. The greatest and the least go by the order a comparison uses: numbers by value, dates and other text as text, and a number before any other text.
+
+### Calculated values
+
+A rule calculates by reading a fact type that carries a function. `metamodel/functions.md` declares these:
+
+| Fact type | Answers |
+|---|---|
+| `Value is Value plus Value.`, and `minus`, `times`, `divided by` | arithmetic, exact to fourteen significant digits |
+| `Value is Value rounded to Scale decimals.` | the number rounded, a half away from zero |
+| `Value is Value followed by Value.` | two texts joined |
+| `Value starts with Value.` | a test of two texts |
+| `Value is Value days after Value.`, and `hours`, `minutes`, `seconds` | a date or an instant shifted |
+| `Value is Value days before Value.` | a date or an instant shifted back |
+
+In a rule, a value type of your own stands where the fact type says `Value`. A literal keeps the word, as in `Value '100'`.
+
+```forml2
+Order Line has Line Total. *
+  Each Order Line has at most one Line Total.
+* Order Line has Line Total iff that Order Line has some Unit Price and that Order Line has some Quantity and that Line Total is that Unit Price times that Quantity.
+```
+
+The other clauses of the rule bind the values the function reads. Several calculations can stand in one rule, and one can read what another answers. The rules are:
+
+- The consequent's fact type is marked `*`, so nobody enters what is calculated.
+- A calculation reads values. To sum or count over several facts, give the total a rule of its own, as in the arity example above.
+- Where the function has no value, as with a division by zero, the rule derives nothing.
+- `Object Type 'Line Total' has Scale '2'.` rounds what is calculated to two decimals.
+
+You can give a verb a function of your own. Name the function by its fact type's key, as here, or by its reading. The implementation is a form in Backus's algebra over the definitions of `lambda/base`, applied to the values of the other roles in their order. The uniqueness constraint says which role the function answers; without one, the function is a test.
+
+```forml2
+Value is Value with tax. *
+  For each Value, at most one Value is that Value with tax.
+Function 'ValueIsValueWithTax' has Implementation 'S(A("COMP"), A("value:times"), S(A("CONS"), N(1), K(A("1.19"))))'.
+```
+
+### Subtypes
+
+A rule can say who a subtype's instances are. Halpin ("Subtyping Revisited", section 3) has three kinds: a subtype is asserted, derived, or semi-derived.
+
+```forml2
+Large Order is a subtype of Order.
+* Each Large Order is an Order that has some Order Total that exceeds 1000.
+```
+
+`*` derives every instance: nobody enters an order as large. `+` derives some of them, and others may be entered:
+
+```forml2
++ Each Case is a Message that is a first mail.
+```
+
+A clause may say of a subtype what is declared of its supertype, among the conditions or as what the rule derives. The fact is the supertype's:
+
+```forml2
+Person accepts Terms Of Service. +
+Customer is a subtype of Person.
++ Customer accepts Terms Of Service if that Customer has some Subscription.
+```
+
+Two clauses that speak of one instance under two names are joined by saying so. `that Message is that Case` holds where both are the same message:
+
+```forml2
+* Message opens Case iff that Message is a first mail and that Message is that Case.
+```
+
+Two entity types that are no subtypes of each other need a fact type that says it, such as `Case is Thread. *`, with a rule for it.
+
+A definition costs one derived fact type, a fact for each instance of the subtype.
+
 ### Derivation chain
 
 Rules can reference facts that are themselves derived. The forward chainer runs every derivation once per iteration; any rule whose antecedent now includes a newly-derived fact fires in the next iteration.

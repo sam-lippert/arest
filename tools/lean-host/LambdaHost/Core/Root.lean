@@ -133,13 +133,23 @@ def xucFacts (i : Nat) (x : Join.JRule) : List Fact := joinFacts xucOver xucLeg 
 comparisons. -/
 def aggJoinFacts (i : Nat) (x : Join.JRule) : List Fact := joinFacts aggOver aggLeg aggCmp i x
 
+/-- An aggregate's fold as a cell: its name, or a calculated value's function after a mark no name holds. -/
 def aggTag : Agg.AggOp → String
   | .count => "count"
   | .sum => "sum"
+  | .max => "max"
+  | .min => "min"
+  | .calc f => String.ofList ('=' :: f.toList)
 
-def aggOpOf (s : String) : Agg.AggOp := if s = "sum" then .sum else .count
+def aggOpOf (s : String) : Agg.AggOp :=
+  match s.toList with
+  | '=' :: f => .calc (String.ofList f)
+  | _ => if s = "sum" then .sum else if s = "max" then .max else if s = "min" then .min else .count
 
-theorem aggOpOf_tag (o : Agg.AggOp) : aggOpOf (aggTag o) = o := by cases o <;> decide
+theorem aggOpOf_tag (o : Agg.AggOp) : aggOpOf (aggTag o) = o := by
+  cases o with
+  | «calc» f => simp [aggOpOf, aggTag]
+  | _ => decide
 
 /-- What an aggregate folds, as cells: its key's width, where the fold's answer stands, and the fold. -/
 def aggRow (a : Agg.ARule) : List String := [Nat.repr a.nkey, Nat.repr a.pos, aggTag a.op]

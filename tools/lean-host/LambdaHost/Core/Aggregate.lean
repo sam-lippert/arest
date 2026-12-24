@@ -1,14 +1,24 @@
-import LambdaHost.Core.JoinForm
+import LambdaHost.Core.Fn
+import LambdaHost.Core.Extreme
 import LambdaHost.Core.UCInc
 /-
-AN AGGREGATE, AS BACKUS'S INSERT. A sentence `V is the count of N where ...` or `V is the sum of N where ...` derives,
-for each group of what its head says beside V, one fact whose V is a fold of the group's values (Halpin's aggregate
-derivation). Its clauses are a join rule (Join.JRule) whose consequent lists the group's key, then the value folded,
+AN AGGREGATE, AS BACKUS'S INSERT. A sentence `V is the count of N where ...`, `V is the sum of N where ...`,
+`V is the max of N where ...` or `V is the min of N where ...` derives, for each group of what its head says beside V,
+one fact whose V is a fold of the group's values (Halpin's aggregate derivation). Its clauses are a join rule (Join.JRule) whose consequent lists the group's key, then the value folded,
 then every other value its legs bind, so the join's distinct rows are the distinct bindings of everything the clauses
-bind (ARule.rows). A count folds the group's distinct values and a sum every binding's value, as lambda's derive and
+bind (ARule.rows). A count, a greatest and a least fold the group's distinct values and a sum every binding's value, as lambda's derive and
 its SQL do: over the distinct values of everything the clauses bind, by what the head says beside the result.
 
-The fold is a form. A count is ntoa ∘ length; a sum is value:text ∘ /(value:text_add), Backus's insert (11.2.4) of
+A CALCULATED VALUE IS A FOLD OF ONE ROW. A rule may bind a role of its head to a value calculated from what its clauses
+bind (`Supplier owes Amount1 if ... and Amount1 is that Amount2 times that Share`): a path function whose scope is the
+row, where an aggregate's scope is the group (Curland, Halpin and Stirewalt 2009, 3.2). So it is an ARule whose fold is
+the function (AggOp.calc) and each of whose rows is a group of its own: the row's values past the key are what the
+function is applied to, and a row the function answers the empty sequence for, as a division by zero, derives nothing.
+Its head stands above what it reads, so no value-introducing rule lies on a cycle, as the paper's Lemma 1 asks.
+
+The fold is a form. A greatest is the insert of the greater of two values and a least that of the lesser, in an order
+of all values (Compare.rank), so each is one of the group's own values, whatever their order (sym_max, sym_min). A
+count is ntoa ∘ length; a sum is value:text ∘ /(value:text_add), Backus's insert (11.2.4) of
 lambda's arithmetic by the type each value carries. ntoa, value:text and value:add are operations the mu implements
 and the core takes on its word (Core.Tables): no theorem here says what they answer, and a group whose fold answers no
 text derives no fact (ARule.fact?).
@@ -24,11 +34,20 @@ the rows whose key it is (distl, a filter). aggF_correct: where the fold answers
 namespace Core.Agg
 open Join JoinForm
 
-/-- What an aggregate folds its group's values to: their number, or their sum. -/
+/-- What an aggregate folds its group's values to: their number, their sum, the greatest or the least of them; or what a
+function a predicate carries answers for the values of one row (Core.Fn), named by its text. -/
 inductive AggOp where
   | count
   | sum
+  | max
+  | min
+  | calc (f : String)
 deriving DecidableEq, Repr
+
+/-- Whether each row is a group of its own, as a calculated value's is. -/
+def AggOp.single : AggOp → Bool
+  | .calc _ => true
+  | _ => false
 
 /-- An aggregate: the fact type it derives, the join its clauses are (whose consequent lists the group's key, the
 value folded, and every other value the legs bind), the key's width, where the fold's answer stands among the head's
@@ -51,6 +70,9 @@ def sumF : Form := .comp (.prim "value:text") (.insert (.prim "value:text_add"))
 def AggOp.fold : AggOp → Form
   | .count => countF
   | .sum => sumF
+  | .max => Compare.maxF
+  | .min => Compare.minF
+  | .calc f => Fn.formOf f
 
 /-- The aggregate's fold. -/
 def ARule.fold (a : ARule) : Form := a.op.fold
@@ -77,11 +99,68 @@ def ARule.fact? (a : ARule) (P : List Fact) (k : List String) : Option Fact :=
   | some (.a s) => some (a.head, a.place k s)
   | _ => none
 
-/-- What the aggregate derives over P: each group's fact. -/
-def ARule.derive (a : ARule) (P : List Fact) : List Fact := (a.keys P).filterMap (a.fact? P)
+/-- A row's fact, where the function answers a text for the values past its key. -/
+def ARule.rowFact? (a : ARule) (r : List String) : Option Fact :=
+  match evF a.fold (row (r.drop a.nkey)) with
+  | some (.a s) => some (a.head, a.place (r.take a.nkey) s)
+  | _ => none
 
-/-- Whether the fold answers a text on every group. -/
-def ARule.answers (a : ARule) (P : List Fact) : Bool := (a.keys P).all fun k => (a.fact? P k).isSome
+/-- Whether the function answers for a row: a text, or the empty sequence where it has no value. -/
+def ARule.rowAnswers (a : ARule) (r : List String) : Bool :=
+  match evF a.fold (row (r.drop a.nkey)) with
+  | some (.a _) | some (.q []) => true
+  | _ => false
+
+/-- What the aggregate derives over P: each group's fact, or for a calculated value each row's. -/
+def ARule.derive (a : ARule) (P : List Fact) : List Fact :=
+  if a.op.single then (a.rows P).filterMap a.rowFact? else (a.keys P).filterMap (a.fact? P)
+
+/-- Whether the fold answers a text on every group, or the function answers for every row. -/
+def ARule.answers (a : ARule) (P : List Fact) : Bool :=
+  if a.op.single then (a.rows P).all a.rowAnswers else (a.keys P).all fun k => (a.fact? P k).isSome
+
+/-- The facts of a key: its group's, or those of the rows it leads. -/
+def ARule.facts (a : ARule) (P : List Fact) (k : List String) : List Fact :=
+  if a.op.single then ((a.rows P).filter fun r => decide (k = r.take a.nkey)).filterMap a.rowFact?
+  else (a.fact? P k).toList
+
+/-- What an aggregate derives is what its keys' facts are. -/
+theorem mem_derive {a : ARule} {P : List Fact} {f : Fact} :
+    f ∈ a.derive P ↔ ∃ k ∈ a.keys P, f ∈ a.facts P k := by
+  unfold ARule.derive ARule.facts
+  split
+  · simp only [ARule.keys, mem_ddS, List.mem_map, List.mem_filterMap, List.mem_filter, decide_eq_true_eq]
+    constructor
+    · rintro ⟨r, hr, hf⟩
+      exact ⟨_, ⟨r, hr, rfl⟩, r, ⟨hr, rfl⟩, hf⟩
+    · rintro ⟨_, _, r, ⟨hr, _⟩, hf⟩
+      exact ⟨r, hr, hf⟩
+  · simp only [List.mem_filterMap, Option.mem_toList]
+
+theorem rowFact?_place {a : ARule} {r : List String} {f : Fact} (h : a.rowFact? r = some f) :
+    ∃ s, f = (a.head, a.place (r.take a.nkey) s) := by
+  unfold ARule.rowFact? at h
+  split at h
+  · exact ⟨_, (Option.some.inj h).symm⟩
+  · cases h
+
+theorem fact?_place {a : ARule} {P : List Fact} {k : List String} {f : Fact} (h : a.fact? P k = some f) :
+    ∃ s, f = (a.head, a.place k s) := by
+  unfold ARule.fact? at h
+  split at h
+  · exact ⟨_, (Option.some.inj h).symm⟩
+  · cases h
+
+/-- Each of a key's facts is of the head and holds the key, with a value at its place. -/
+theorem facts_place {a : ARule} {P : List Fact} {k : List String} {f : Fact} (h : f ∈ a.facts P k) :
+    ∃ s, f = (a.head, a.place k s) := by
+  unfold ARule.facts at h
+  split at h
+  · obtain ⟨r, hr, hf⟩ := List.mem_filterMap.mp h
+    obtain ⟨-, hk⟩ := List.mem_filter.mp hr
+    rw [decide_eq_true_eq] at hk
+    exact hk ▸ rowFact?_place hf
+  · exact fact?_place (Option.mem_toList.mp h)
 
 /-- An aggregate as the levels see it: a rule deriving its head whose every leg is denied, so that its head stands
 above each fact type it reads, as a denial's head does (Core.Strata), and a rule that reads its head stands with it or
@@ -144,12 +223,27 @@ def factKF (a : ARule) : Form :=
 /-- On <keys, rows>, whether the rows are fewer than theta:keyed numbers. -/
 def fitsF : Form := Compare.gtF (.const (.n (2 ^ 62))) (.comp (.prim "length") (.sel 2))
 
+/-- A row's values past the key, which the function is applied to. -/
+def inputsF (a : ARule) : Form := listF ((List.range (a.jr.out.length - a.nkey)).map fun i => .sel (a.nkey + i + 1))
+
+/-- From a row, its fact in a list of its own, or an empty list where the function has no value for it. -/
+def rowF (a : ARule) : Form :=
+  .comp (.cond (.comp (.prim "eq") (.pair (.sel 2) (.const (.q [])))) (.const (.q []))
+      (listF [.comp (.prim "apndl") (.pair (.const (.a a.head)) (placeF a))]))
+    (.pair (keyF a.nkey) (.comp a.fold (inputsF a)))
+
+/-- A calculated value's rule as one form over a population: its rows each once, and each row's fact. -/
+def calcF (a : ARule) : Form := .comp (.prim "concat") (.comp (.alpha (rowF a)) (aRowsF a))
+
 /-- The aggregate as one form over a population: its rows each once, and their keys each once; then each group's
 fact, its values found by its key among the rows keyed once by their key, a lookup by halving for each group
 (keyedRowsF, valsKF), or, for 2^62 rows or more, among every row (factF), each group asking each row. -/
-def aggF (a : ARule) : Form :=
+def groupsF (a : ARule) : Form :=
   .comp (.cond fitsF (.comp (.alpha (factKF a)) (keyedRowsF a.nkey)) (.comp (.alpha (factF a)) (.prim "distr")))
     (.comp (.pair (.comp onceF (.alpha (keyF a.nkey))) (.prim "id")) (aRowsF a))
+
+/-- An aggregate's form: its groups' (groupsF), or for a calculated value its rows' (calcF). -/
+def aggF (a : ARule) : Form := if a.op.single then calcF a else groupsF a
 
 /-! ### The forms answer what the aggregate derives -/
 
@@ -346,11 +440,10 @@ theorem evF_factF (a : ARule) (P : List Fact) (hw : a.WF) (k : List String) (hk 
     simp [row, prim, Fact.obj]
   · cases hf
 
-theorem alpha_facts (a : ARule) (P : List Fact) (hw : a.WF) (ha : a.answers P = true) :
+theorem alpha_facts (a : ARule) (P : List Fact) (hw : a.WF)
+    (ha : ((a.keys P).all fun k => (a.fact? P k).isSome) = true) :
     ((a.keys P).map fun k => Obj.q [row k, .q ((a.rows P).map row)]).mapM (evF (factF a)) =
-      some ((a.derive P).map Fact.obj) := by
-  unfold ARule.derive
-  unfold ARule.answers at ha
+      some (((a.keys P).filterMap (a.fact? P)).map Fact.obj) := by
   rw [List.all_eq_true] at ha
   have key : ∀ (K : List (List String)), (∀ k ∈ K, k ∈ a.keys P) →
       (K.map fun k => Obj.q [row k, .q ((a.rows P).map row)]).mapM (evF (factF a)) =
@@ -423,10 +516,10 @@ theorem prim_keyedP (x : Obj) : prim "theta:keyed" x = keyedP x := by cases x <;
 
 /-- From <keys, rows>, fewer than theta:keyed numbers: the rows keyed once, and each key's fact from the rows it finds
 among them. -/
-theorem keyed_facts (a : ARule) (P : List Fact) (hw : a.WF) (ha : a.answers P = true)
-    (hn : (a.rows P).length < 2 ^ 62) :
+theorem keyed_facts (a : ARule) (P : List Fact) (hw : a.WF)
+    (ha : ((a.keys P).all fun k => (a.fact? P k).isSome) = true) (hn : (a.rows P).length < 2 ^ 62) :
     evF (.comp (.alpha (factKF a)) (keyedRowsF a.nkey)) (.q [.q ((a.keys P).map row), .q ((a.rows P).map row)]) =
-      some (.q ((a.derive P).map Fact.obj)) := by
+      some (.q (((a.keys P).filterMap (a.fact? P)).map Fact.obj)) := by
   have hl : ∀ r ∈ a.rows P, a.nkey ≤ r.length := fun r hr => by
     rw [rows_len hr]; exact Nat.le_of_lt hw
   obtain ⟨ix, hix, hk⟩ := Keyed.keyed_find ((a.rows P).map (keyRow a.nkey))
@@ -446,7 +539,6 @@ theorem keyed_facts (a : ARule) (P : List Fact) (hw : a.WF) (ha : a.answers P = 
     simp only [Option.bind_some]
     rw [evF_prim, prim_distr, List.map_map]
     rfl
-  unfold ARule.answers at ha
   rw [List.all_eq_true] at ha
   have key : ∀ K : List (List String), (∀ k ∈ K, k ∈ a.keys P) →
       (K.map fun k => Obj.q [row k, ix]).mapM (evF (factKF a)) = some ((K.filterMap (a.fact? P)).map Fact.obj) := by
@@ -462,9 +554,10 @@ theorem keyed_facts (a : ARule) (P : List Fact) (hw : a.WF) (ha : a.answers P = 
   rw [evF_comp, hrows, Option.bind_some, evF_alpha, key _ (fun _ h => h)]
   rfl
 
-/-- The aggregate's form answers what it derives, wherever its fold answers a text on every group. -/
-theorem aggF_correct (a : ARule) (P : List Fact) (hw : a.WF) (ha : a.answers P = true) :
-    evF (aggF a) (popObj P) = some (.q ((a.derive P).map Fact.obj)) := by
+/-- The groups' form answers each group's fact, wherever the fold answers a text on every group. -/
+theorem groupsF_correct (a : ARule) (P : List Fact) (hw : a.WF)
+    (ha : ((a.keys P).all fun k => (a.fact? P k).isSome) = true) :
+    evF (groupsF a) (popObj P) = some (.q (((a.keys P).filterMap (a.fact? P)).map Fact.obj)) := by
   have hl : ∀ r ∈ a.rows P, a.nkey ≤ r.length := fun r hr => by
     rw [rows_len hr]; exact Nat.le_of_lt hw
   have hkeys : evF (.alpha (keyF a.nkey)) (.q ((a.rows P).map row)) =
@@ -481,7 +574,7 @@ theorem aggF_correct (a : ARule) (P : List Fact) (hw : a.WF) (ha : a.answers P =
   have hfit : evF fitsF (.q [.q ((a.keys P).map row), .q ((a.rows P).map row)]) =
       some (tv (decide ((a.rows P).length < 2 ^ 62))) := by
     simp [fitsF, Compare.gtF, evF_comp, evF_pair, evF_const, evF_prim, evF_sel, hlen, prim_gt_n]
-  rw [aggF, evF_comp, hpair, Option.bind_some, Compare.evF_cond_tv hfit]
+  rw [groupsF, evF_comp, hpair, Option.bind_some, Compare.evF_cond_tv hfit]
   by_cases hn : (a.rows P).length < 2 ^ 62
   · simp only [decide_eq_true hn, ↓reduceIte]
     exact keyed_facts a P hw ha hn
@@ -492,6 +585,96 @@ theorem aggF_correct (a : ARule) (P : List Fact) (hw : a.WF) (ha : a.answers P =
     simp only [Function.comp_def]
     rw [h]
     rfl
+
+theorem evF_inputsF (a : ARule) (r : List String) (hr : r.length = a.jr.out.length) :
+    evF (inputsF a) (row r) = some (row (r.drop a.nkey)) := by
+  rw [inputsF, evF_listF, List.mapM_map, mapM_some _ (fun i => Obj.a (r.getD (a.nkey + i) "")) _ (fun i hi => by
+    simp only [Function.comp_apply]
+    exact sel_some r (a.nkey + i) (by simp at hi; omega))]
+  simp only [Option.map_some, row, ← range_drop r a.nkey, hr, List.map_map, Function.comp_def]
+
+/-- A row's form answers its fact, or no fact where the function has no value for it. -/
+theorem evF_rowF (a : ARule) (P : List Fact) (hw : a.WF) {r : List String} (hr : r ∈ a.rows P)
+    (ha : a.rowAnswers r = true) : evF (rowF a) (row r) = some (.q ((a.rowFact? r).toList.map Fact.obj)) := by
+  have hl := rows_len hr
+  have hw' : a.nkey < a.jr.out.length := hw
+  have hk : (r.take a.nkey).length = a.nkey := by simp only [List.length_take]; omega
+  unfold ARule.rowAnswers at ha
+  rw [rowF, evF_comp, evF_pair, evF_keyF a.nkey r (by omega), Option.bind_some, evF_comp, evF_inputsF a r hl,
+    Option.bind_some]
+  split at ha
+  · rename_i s hs
+    have hf : a.rowFact? r = some (a.head, a.place (r.take a.nkey) s) := by unfold ARule.rowFact?; rw [hs]
+    have hc : evF (.comp (.prim "eq") (.pair (.sel 2) (.const (.q [])))) (.q [row (r.take a.nkey), .a s]) =
+        some (tv false) := by
+      rw [evF_comp, evF_pair, evF_sel, evF_const]
+      simp only [Nat.add_one_sub_one, List.getElem?_cons_succ, List.getElem?_cons_zero, Option.bind_some, evF_prim,
+        prim_eq, Obj.beq]
+    rw [hs, Option.bind_some, Option.bind_some, Compare.evF_cond_tv hc]
+    simp only [Bool.false_eq_true, ↓reduceIte]
+    rw [evF_listF, List.mapM_cons, evF_comp, evF_pair, evF_const, Option.bind_some, evF_placeF a _ hk s,
+      Option.bind_some, Option.bind_some, evF_prim, hf]
+    simp [row, prim, Fact.obj]
+  · rename_i hs
+    have hf : a.rowFact? r = none := by unfold ARule.rowFact?; rw [hs]
+    have hc : evF (.comp (.prim "eq") (.pair (.sel 2) (.const (.q [])))) (.q [row (r.take a.nkey), .q []]) =
+        some (tv true) := by
+      rw [evF_comp, evF_pair, evF_sel, evF_const]
+      simp only [Nat.add_one_sub_one, List.getElem?_cons_succ, List.getElem?_cons_zero, Option.bind_some, evF_prim,
+        prim_eq, Obj.beq, Obj.beq.beqList]
+    rw [hs, Option.bind_some, Option.bind_some, Compare.evF_cond_tv hc, hf]
+    rfl
+  · cases ha
+
+/-- A calculated value's fact in a row: where its function is the form of the row's steps, it holds the row's key and
+the value the steps give, and the row has none where they give none. -/
+theorem calc_row {a : ARule} {f : String} {ss : List Fn.Step} {k : Fn.In} (ho : a.op = .calc f)
+    (hf : Fn.formOf f = Fn.calcF ss k) (hw : a.WF) {r : List String} (hr : r.length = a.jr.out.length)
+    {o : Option String} (h : Fn.answer ss k (r.drop a.nkey) = some o) :
+    a.rowFact? r = o.map fun s => (a.head, a.place (r.take a.nkey) s) := by
+  have hw' : a.nkey < a.jr.out.length := hw
+  have hn : r.drop a.nkey ≠ [] := by
+    intro he
+    have := congrArg List.length he
+    simp only [List.length_drop, List.length_nil] at this
+    omega
+  have he := Fn.evF_calcF hn h
+  have hfold : a.fold = Fn.calcF ss k := by unfold ARule.fold; rw [ho]; exact hf
+  unfold ARule.rowFact?
+  rw [hfold, he]
+  cases o <;> rfl
+
+/-- A calculated value's form answers each row's fact, wherever the function answers for every row. -/
+theorem calcF_correct (a : ARule) (P : List Fact) (hw : a.WF) (ha : (a.rows P).all a.rowAnswers = true) :
+    evF (calcF a) (popObj P) = some (.q (((a.rows P).filterMap a.rowFact?).map Fact.obj)) := by
+  rw [List.all_eq_true] at ha
+  rw [calcF, evF_comp, evF_comp, evF_aRowsF, Option.bind_some, evF_alpha, List.mapM_map,
+    mapM_some _ (fun r => Obj.q ((a.rowFact? r).toList.map Fact.obj)) _ (fun r hr => by
+      simp only [Function.comp_apply]; exact evF_rowF a P hw hr (ha r hr)),
+    Option.map_some, Option.bind_some, evF_prim,
+    show (a.rows P).map (fun r => Obj.q ((a.rowFact? r).toList.map Fact.obj)) =
+      ((a.rows P).map fun r => (a.rowFact? r).toList.map Fact.obj).map Obj.q by rw [List.map_map]; rfl,
+    prim_concat]
+  congr 2
+  induction a.rows P with
+  | nil => rfl
+  | cons r L ih =>
+    rw [List.map_cons, List.flatten_cons, ih, List.filterMap_cons]
+    cases a.rowFact? r <;> rfl
+
+/-- The aggregate's form answers what it derives, wherever its fold answers a text on every group, and a calculated
+value's function answers for every row. -/
+theorem aggF_correct (a : ARule) (P : List Fact) (hw : a.WF) (ha : a.answers P = true) :
+    evF (aggF a) (popObj P) = some (.q ((a.derive P).map Fact.obj)) := by
+  unfold aggF ARule.derive
+  unfold ARule.answers at ha
+  split
+  · rename_i h
+    rw [if_pos h] at ha
+    exact calcF_correct a P hw ha
+  · rename_i h
+    rw [if_neg h] at ha
+    exact groupsF_correct a P hw ha
 
 /-- An aggregate derives by its join's rows alone. -/
 theorem derive_congr {a : ARule} {P Q : List Fact} (h : Join.derive P a.jr = Join.derive Q a.jr) :
@@ -504,33 +687,25 @@ theorem derive_congr {a : ARule} {P Q : List Fact} (h : Join.derive P a.jr = Joi
 
 /-- Each fact an aggregate derives is of its head. -/
 theorem derive_head {a : ARule} {P : List Fact} {f : Fact} (hf : f ∈ a.derive P) : f.1 = a.head := by
-  simp only [ARule.derive, List.mem_filterMap] at hf
-  obtain ⟨k, _, hf⟩ := hf
-  unfold ARule.fact? at hf
-  split at hf
-  · cases hf
-    rfl
-  · cases hf
+  obtain ⟨_, _, h⟩ := mem_derive.mp hf
+  obtain ⟨_, rfl⟩ := facts_place h
+  rfl
 
 /-- Each fact an aggregate derives is of its head, and holds the key's values and the fold's answer. -/
 theorem derive_arity (a : ARule) (P : List Fact) (hw : a.WF) :
     ∀ f ∈ a.derive P, f.1 = a.head ∧ f.2.length = a.nkey + 1 := by
   intro f hf
-  simp only [ARule.derive, List.mem_filterMap] at hf
-  obtain ⟨k, hk, hf⟩ := hf
-  unfold ARule.fact? at hf
-  split at hf
-  · simp only [Option.some.injEq] at hf
-    subst hf
-    refine ⟨rfl, ?_⟩
-    have := keys_len hw hk
-    simp only [ARule.place, List.length_append, List.length_take, List.length_cons, List.length_drop]
-    omega
-  · cases hf
+  obtain ⟨k, hk, hf⟩ := mem_derive.mp hf
+  obtain ⟨s, rfl⟩ := facts_place hf
+  refine ⟨rfl, ?_⟩
+  have := keys_len hw hk
+  simp only [ARule.place, List.length_append, List.length_take, List.length_cons, List.length_drop]
+  omega
 
 /-! ### A fold over any order
 
-A count answers the number of its group's values, whatever their order (sym_count). A sum folds them by lambda's
+A count answers the number of its group's values, whatever their order (sym_count), and a greatest or a least the one of
+them that none is above or below (sym_max, sym_min). A sum folds them by lambda's
 addition, which keeps fourteen significant digits of each partial sum (lambda's dec:add), so where a partial sum has
 more, the order a group's values come in can change its answer; no theorem of the core says what value:add answers
 (Core.Tables), so that a sum answers the same over any order is the mu's word, as ARule.Sym states it. Where a fold
@@ -538,14 +713,58 @@ answers the same over any order of its values, the aggregate derives the same fa
 finds the same rows in (derive_sym): what it derives is a function of the facts as a set, as Definition 3 reads a
 population. -/
 
-/-- A fold that answers the same over any order of a group's values. -/
+/-- A fold that answers the same over any order of a group's values. A calculated value's function takes the values of
+one row, each at its own place, so no order of a group's enters it. -/
 def ARule.Sym (a : ARule) : Prop :=
-  ∀ xs ys : List String, xs.Perm ys → evF a.fold (.q (xs.map .a)) = evF a.fold (.q (ys.map .a))
+  a.op.single = false →
+    ∀ xs ys : List String, xs.Perm ys → evF a.fold (.q (xs.map .a)) = evF a.fold (.q (ys.map .a))
 
 /-- A count answers the same over any order of its group's values: their number. -/
 theorem sym_count {a : ARule} (h : a.op = .count) : a.Sym := by
-  intro xs ys hp
+  intro _ xs ys hp
   simp only [ARule.fold, h, AggOp.fold, countF, evF, prim_length, List.length_map, hp.length_eq]
+
+/-- A greatest answers the same over any order of its group's values: the one that none is above. -/
+theorem sym_max {a : ARule} (h : a.op = .max) : a.Sym := by
+  intro _ xs ys hp
+  simp only [ARule.fold, h, AggOp.fold, Compare.evF_maxF]
+  rw [Compare.extreme_perm (o := .gt) (by decide) hp]
+
+/-- A least answers the same over any order of its group's values: the one that none is below. -/
+theorem sym_min {a : ARule} (h : a.op = .min) : a.Sym := by
+  intro _ xs ys hp
+  simp only [ARule.fold, h, AggOp.fold, Compare.evF_minF]
+  rw [Compare.extreme_perm (o := .lt) (by decide) hp]
+
+/-- The fact a greatest or a least derives for a group holds the one of the group's values that none is above, or none
+below, in the order of all values (Compare.rank). -/
+theorem fact?_extreme {a : ARule} {o : Ordering} (h : (a.op = .max ∧ o = .gt) ∨ (a.op = .min ∧ o = .lt))
+    {P : List Fact} {k : List String} {f : Fact} :
+    a.fact? P k = some f ↔ ∃ m ∈ a.vals P k, (∀ y ∈ a.vals P k, Compare.rank y m ≠ o) ∧ f = (a.head, a.place k m) := by
+  have ho : o ≠ .eq := by rcases h with ⟨-, rfl⟩ | ⟨-, rfl⟩ <;> decide
+  have he : evF a.fold (.q ((a.vals P k).map .a)) = (Compare.extreme o (a.vals P k)).map .a := by
+    rcases h with ⟨h, rfl⟩ | ⟨h, rfl⟩
+    · simp only [ARule.fold, h, AggOp.fold, Compare.evF_maxF]
+    · simp only [ARule.fold, h, AggOp.fold, Compare.evF_minF]
+  unfold ARule.fact?
+  rw [he]
+  cases hx : Compare.extreme o (a.vals P k) with
+  | none =>
+    simp only [Option.map_none, reduceCtorEq, false_iff, not_exists, not_and]
+    intro m hm hle _
+    rw [(Compare.extreme_iff ho).mpr ⟨hm, hle⟩] at hx
+    cases hx
+  | some m =>
+    simp only [Option.map_some, Option.some.injEq]
+    constructor
+    · rintro rfl
+      exact ⟨m, ((Compare.extreme_iff ho).mp hx).1, ((Compare.extreme_iff ho).mp hx).2, rfl⟩
+    · rintro ⟨n, hn, hle, rfl⟩
+      rw [(Compare.extreme_iff ho).mpr ⟨hn, hle⟩] at hx
+      rw [Option.some.inj hx]
+
+/-- A calculated value answers the same over any order, whatever its function. -/
+theorem sym_calc {a : ARule} (h : a.op.single = true) : a.Sym := fun h' => absurd (h.symm.trans h') (by decide)
 
 /-- Where its fold answers the same over any order, an aggregate derives the same facts, as a set, over populations its
 join finds the same rows in. -/
@@ -555,16 +774,20 @@ theorem derive_sym {a : ARule} (hs : a.Sym) {P Q : List Fact}
     refine (List.perm_ext_iff_of_nodup (nodup_ddS _) (nodup_ddS _)).mpr fun r => ?_
     simp only [mem_ddS, List.mem_map]
     exact ⟨fun ⟨f, hf, he⟩ => ⟨f, (h f).mp hf, he⟩, fun ⟨f, hf, he⟩ => ⟨f, (h f).mpr hf, he⟩⟩
-  have hk : ∀ k, k ∈ a.keys P ↔ k ∈ a.keys Q := fun k => by
-    simp only [ARule.keys, mem_ddS, List.mem_map]
-    exact ⟨fun ⟨r, hr', he⟩ => ⟨r, hr.mem_iff.mp hr', he⟩, fun ⟨r, hr', he⟩ => ⟨r, hr.mem_iff.mpr hr', he⟩⟩
-  have hf : ∀ k, a.fact? P k = a.fact? Q k := fun k => by
-    have hv : (a.vals P k).Perm (a.vals Q k) := by
-      unfold ARule.vals
-      exact (hr.filter _).filterMap _
-    unfold ARule.fact?
-    rw [hs _ _ hv]
   intro f
-  simp only [ARule.derive, List.mem_filterMap, hf, hk]
+  unfold ARule.derive
+  split
+  · simp only [List.mem_filterMap, hr.mem_iff]
+  · rename_i hn
+    have hk : ∀ k, k ∈ a.keys P ↔ k ∈ a.keys Q := fun k => by
+      simp only [ARule.keys, mem_ddS, List.mem_map]
+      exact ⟨fun ⟨r, hr', he⟩ => ⟨r, hr.mem_iff.mp hr', he⟩, fun ⟨r, hr', he⟩ => ⟨r, hr.mem_iff.mpr hr', he⟩⟩
+    have hf : ∀ k, a.fact? P k = a.fact? Q k := fun k => by
+      have hv : (a.vals P k).Perm (a.vals Q k) := by
+        unfold ARule.vals
+        exact (hr.filter _).filterMap _
+      unfold ARule.fact?
+      rw [hs (by simpa using hn) _ _ hv]
+    simp only [List.mem_filterMap, hf, hk]
 
 end Core.Agg

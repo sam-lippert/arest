@@ -16,8 +16,8 @@ theta:flatten and member theta:member, read from lambda/base by DEFS_OF (with th
 them that changes their meaning fails this build. dedup is theta:dedup, which is not read here: a form that applies it
 is bridged under DedupSpec, the hypothesis that theta:dedup answers as the core's dedup does on every list of fewer than
 2^63 - 1 members. LambdaHost.Core.DedupRuns proves it of every table meeting DedupDefs (dedupSpec), and proves that
-without the bound it is false (not_dedup_unbounded): on any list of 2^63 - 1 members or more theta:iota's count passes
-the mu's largest number, and theta:dedup answers nothing.
+without a bound it is false (not_dedup_unbounded): on any list of 2^63 members or more a number of theta:iota passes the
+mu's largest, and theta:dedup answers nothing.
 
 bridge: evF f x = some v gives Den f.toV x.toV = some v.toV, for a form that applies no dedup (Form.usesDedup,
 bridge_pure) and, under DedupSpec, for any form whose run applies dedup only to lists of fewer than 2^63 - 1 members
@@ -141,7 +141,7 @@ structure CoreDefs (defs : Defs) : Prop extends BaseDefs defs where
   hasKeyD : ∀ x v, hasKeyP x = some v → Den defs (fun _ => none) (.s "theta:has_key") x.toV = some v.toV
 
 /-- theta:dedup answers the core's dedup, a member once where it last stands, on every list of fewer
-than 2^63 - 1 members, the lists whose length plus one, theta:iota's last count, the mu can hold. Unbounded it
+than 2^63 - 1 members, the lists whose length plus one, a sort's last count, the mu can hold. Unbounded it
 is false for every table meeting DedupDefs (not_dedup_unbounded, in DedupRuns). -/
 def DedupSpec (defs : Defs) (reg : Reg) : Prop :=
   ∀ xs : List Obj, xs.length < 2 ^ 63 - 1 →

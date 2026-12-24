@@ -644,7 +644,7 @@ class Effects(unittest.TestCase):
         self.assertEqual(self.facts(creator), before)
         refused = self.call("retract", [key, *[[membership, noun] for noun in types]])
         self.assertEqual(refused[0], "refused", refused)
-        name = "mandatory: each Object Type Instance plays role 1 of " + membership
+        name = "Each Object Type Instance is instance of some Object Type."
         self.assertEqual(dict(refused[1])[name], [creator])
         self.assertEqual(self.facts(creator), before)
         # Removing the actual fact too leaves no orphaned participant.
@@ -667,7 +667,7 @@ class Effects(unittest.TestCase):
         before = self.facts(key)
         missing = self.call("replace", manifest)
         self.assertEqual(missing[0], "refused", missing)
-        self.assertEqual(sum(name.startswith("mandatory:") and code in name for name, _ in missing[1]), 2)
+        self.assertEqual(sum(name == "Each Manifest has exactly one Parcel Code." for name, _ in missing[1]), 2, missing)
         self.assertTrue(any("Manifest participates" in name for name, _ in missing[1]))
         self.assertEqual(self.facts(key), before)
         self.assertEqual(self.call("replace", manifest + [[code, "one"]])[0], "committed")
@@ -1179,7 +1179,7 @@ class Effects(unittest.TestCase):
             with self.subTest(depot=depot, campus=campus):
                 refused = self.call("assert", [[paired, depot, campus]])
                 self.assertEqual(refused[0], "refused", refused)
-                self.assertIn("uniqueness", str(refused[1]))
+                self.assertIn("at most one", str(refused[1]))
         self.assertEqual(self.call("verify"), "T")
 
     def test_crudl_permissions(self):
@@ -1432,7 +1432,7 @@ class Effects(unittest.TestCase):
         link = check["submit"]
         refused = dict(self.call(*link, [["1", "used"]]))
         self.assertEqual((refused["status"], refused["outcome"]), ("422", "refused"))
-        self.assertIn("uniqueness", str(refused["details"]))
+        self.assertIn("Each Clerk Code identifies at most one Dispatch.", str(refused["details"]))
         self.assertNotIn("d2", str(refused["details"]))
         self.assertEqual(dict(self.call("resource", item["path"])), item)
         accepted = dict(self.call(*link, [["1", "fresh"]]))

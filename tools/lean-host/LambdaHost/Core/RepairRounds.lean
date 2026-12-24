@@ -185,8 +185,11 @@ theorem close_selected (R : List Join.JRule) (H : List String) (s : List Fact)
   rw [closeSpec_eq _ s (rounds R s) (by rw [same, derived _ bare]; exact close_closed R s), same]
   rfl
 
+theorem rows_nil {H : List String} {s : List Fact} {a : Agg.ARule} (h : Bare H s a.jr) : a.rows s = [] := by
+  rw [Agg.ARule.rows, h.nil]; rfl
+
 theorem agg_nil {H : List String} {s : List Fact} {a : Agg.ARule} (h : Bare H s a.jr) : a.keys s = [] := by
-  rw [Agg.ARule.keys, Agg.ARule.rows, h.nil]; rfl
+  rw [Agg.ARule.keys, rows_nil h]; rfl
 
 private theorem aggs_selected {H : List String} {s : List Fact} : ∀ A : List Agg.ARule,
     (∀ a ∈ A, a.head ∈ H ∨ Bare H s a.jr) →
@@ -199,9 +202,9 @@ private theorem aggs_selected {H : List String} {s : List Fact} : ∀ A : List A
     cases he : H.contains a.head with
     | true => simp only [List.filter_cons, he, ↓reduceIte, List.flatMap_cons, List.all_cons, h1, h2, and_self]
     | false =>
-      have hk := agg_nil ((h a List.mem_cons_self).resolve_left (by simpa using he))
-      have hd : a.derive s = [] := by simp [Agg.ARule.derive, hk]
-      have hw : a.answers s = true := by simp [Agg.ARule.answers, hk]
+      have hb := (h a List.mem_cons_self).resolve_left (by simpa using he)
+      have hd : a.derive s = [] := by simp [Agg.ARule.derive, agg_nil hb, rows_nil hb]
+      have hw : a.answers s = true := by simp [Agg.ARule.answers, agg_nil hb, rows_nil hb]
       simp only [List.filter_cons, he, Bool.false_eq_true, ↓reduceIte, List.flatMap_cons, List.all_cons, hd, hw,
         List.nil_append, Bool.true_and, h1, h2, and_self]
 

@@ -92,11 +92,11 @@ contribute nothing to the app here:
     popOf_roles). Of those rules, the
     ones kept are those with no leg over an object type's population and whose denied antecedents each read a fact type
     no sentence declares derived, one declared semi-derived that no sentence says a rule for, which holds what was
-    entered (unfixedIn), or one the kept rules derive in full: one with no rule sentence that compiles to no
-    rule, whose every rule reads only such fact types (shortOf), where the kept rules are stratified (keepStrat); where
-    they are not, those whose denied antecedents each read a fact type of the first two (keepFixed). So what
-    a rule denies is complete when its stratum runs, and the rules' stratified model is theirs. `if` and
-    `if and only if` derive alike;
+    entered, one some Function yields, which holds what its answers gave (unfixedIn, yieldedOf), or one the kept rules and aggregates derive in full: one with no rule sentence that is left
+    out, whose every rule and aggregate reads only such fact types (shortOf, Short), where what is kept is stratified
+    (keptOf); where it is not, those kept with each aggregate's fact type counted short (rulesOf). So what a rule
+    denies is complete when its stratum runs (schemaOf_denied, mem_shortHeads), and the rules' stratified model is
+    theirs. `if` and `if and only if` derive alike;
   - membership: an alethic rule bound to its variables whose consequent's fact type is declared asserted only, compiled
     to a join as a derived one's is, is a subset (`if`) or an equality (`if and only if`) constraint, which rejects
     rather than fills; a rule over bare nouns is read as the bound rule it says, each noun one variable (boundOf).
@@ -110,7 +110,7 @@ contribute nothing to the app here:
     antecedents share a variable the consequent does not hold and every variable of its comparisons is the consequent's
     (converseTests);
   - an aggregate: an alethic rule whose consequent's fact type is declared derived only and whose first antecedent says
-    its value V is the count or the sum of a noun X, as in this one:
+    its value V is the count, the sum, the max or the min of a noun X, as in this one:
     `* Team has Player Count iff Player Count is the count of Player where that Team fields that Player`
     Its other antecedents compile to a join as a bound rule's do, with V's role given a subscript of its own (foldAtom),
     so V names no variable they read whatever noun it shares with X; a row of the join is the consequent's other roles,
@@ -118,14 +118,16 @@ contribute nothing to the app here:
     said antecedents bind, so a value is summed once for each row that holds it (aggOfJ). V's value is the fold of each
     group's rows, kept where the key and X are bound by said antecedents, no antecedent reads V, the join reads no
     object type's population, the consequent has a value at each position a mandatory constraint reads of its fact
-    type (aggKeep), and the rules and the aggregates are stratified as the levels see them (keepAggs).
+    type (aggKeep), it denies none that is derived short, and the rules and the aggregates are stratified as the
+    levels see them (keptOf).
 The schema holds the constraints, rules, aggregates, tests and literal facts these give and no others (mem_ucs,
 mem_xucs, mem_mcs, mem_ruleOf, mem_rules, mem_aggs, mem_tests, mem_lits): the quantifiers that say a uniqueness and a
 mandatory are those above (uniqQ_iff, mandQ_iff); a uniqueness or mandatory said in the reading a fact type is declared
 in constrains its first role (resolve_declared); the roles a mandatory's noun plays are those of any arity the fact
-types declared asserted give it or one of its subtypes (mem_playedAll), including the role an instance plays in instance-of; a rule over bare nouns compiles to the chained rule where its readings name
-fact types, its consequent's declared derived, and its nouns chain (chainRule_of, chain_iff); a bound rule compiles to
-the join its atoms say (Join.jruleOf_spec, Join.atomLeg_spec, Join.argsOf_var), kept where its consequent's fact type is
+types declared asserted give it or one of its subtypes (mem_playedAll), including the role an instance plays in
+instance-of; a rule over bare nouns compiles to the chained rule where its readings name fact types, its consequent's
+declared derived, and its nouns chain (chainRule_of, chain_iff), and else as the bound rule it says, each noun one
+variable (mem_ruleOf); a bound rule compiles to the join its atoms say (Join.jruleOf_spec, Join.atomLeg_spec, Join.argsOf_var), kept where its consequent's fact type is
 declared derived, in full or in part (derived_iff), and the join has no leg over an object type's population
 (roundJoin_iff), each variable of its consequent and its comparisons that no said leg binds read by a said leg over its
 noun's population (bindPop, popOf), so that its said legs bind every variable its consequent and its comparisons read
@@ -2215,6 +2217,634 @@ theorem mem_bindPop_derive {nf : Nat → Words} {pr : Words → List Join.Leg}
         hσ' i (lt_freshOf (Or.inl hi))
       simp [he]
 
+/-! ### A variable a comparison gives its value -/
+
+/-- What says an argument's value: a value itself, a variable the said legs bind itself, and any other variable what G
+gives it. -/
+def giverOf (said : List Nat) (G : List (Nat × Join.Arg)) : Join.Arg → Option Join.Arg
+  | .val v => some (.val v)
+  | .var j => if said.contains j then some (.var j) else G.lookup j
+
+/-- A variable ok names that nothing says yet, with what says the argument y it is set equal to. -/
+def giveOne (ok : Nat → Bool) (said : List Nat) (G : List (Nat × Join.Arg)) (x y : Join.Arg) :
+    Option (Nat × Join.Arg) :=
+  match x with
+  | .var i => if ok i && (giverOf said G (.var i)).isNone then (giverOf said G y).map (i, ·) else none
+  | .val _ => none
+
+/-- The variable an equality gives its value, from either side of it. -/
+def giveBy (ok : Nat → Bool) (said : List Nat) (G : List (Nat × Join.Arg)) (c : Join.Comp) :
+    Option (Nat × Join.Arg) :=
+  if c.op = .eq then (giveOne ok said G c.a c.b).orElse fun _ => giveOne ok said G c.b c.a else none
+
+/-- The variables the comparisons cs give their values, one a round, for at most n rounds. -/
+def givenBy (ok : Nat → Bool) (said : List Nat) (cs : List Join.Comp) :
+    Nat → List (Nat × Join.Arg) → List (Nat × Join.Arg)
+  | 0, G => G
+  | n + 1, G => match cs.findSome? (giveBy ok said G) with
+    | some g => givenBy ok said cs n (g :: G)
+    | none => G
+
+/-- The variables ok names that a join's equalities give their values, each with the value or the said legs' variable
+it is: a rule may say its consequent's value equal to one its clauses bind. -/
+def givenOf (ok : Nat → Bool) (r : Join.JRule) : List (Nat × Join.Arg) :=
+  givenBy ok (saidVars r) r.cmps r.cmps.length []
+
+/-- An argument with each given variable what it is given. -/
+def setArg (G : List (Nat × Join.Arg)) : Join.Arg → Join.Arg
+  | .var i => (G.lookup i).getD (.var i)
+  | .val v => .val v
+
+/-- A comparison with each given variable what it is given, or none where that says one argument equal to itself. -/
+def setComp (G : List (Nat × Join.Arg)) (c : Join.Comp) : Option Join.Comp :=
+  let c' := { c with a := setArg G c.a, b := setArg G c.b }
+  if c.op = .eq ∧ c'.a = c'.b ∧ c' ≠ c then none else some c'
+
+/-- A leg with each given variable what it is given. -/
+def setLeg (G : List (Nat × Join.Arg)) (l : Join.Leg) : Join.Leg := { l with args := l.args.map (setArg G) }
+
+/-- A join with each given variable what it is given. -/
+def setGiven (G : List (Nat × Join.Arg)) (r : Join.JRule) : Join.JRule :=
+  { r with out := r.out.map (setArg G), legs := r.legs.map (setLeg G), cmps := r.cmps.filterMap (setComp G) }
+
+theorem lookup_cons_mem {G : List (Nat × Join.Arg)} {g : Nat × Join.Arg} {i : Nat} {a : Join.Arg}
+    (h : (g :: G).lookup i = some a) : (i = g.1 ∧ a = g.2) ∨ G.lookup i = some a := by
+  rw [List.lookup_cons] at h
+  split at h
+  · rename_i he
+    exact Or.inl ⟨by simpa using he, (Option.some.inj h).symm⟩
+  · exact Or.inr h
+
+theorem lookup_cons_some {G : List (Nat × Join.Arg)} {g : Nat × Join.Arg} {i : Nat}
+    (h : (G.lookup i).isSome = true) : ((g :: G).lookup i).isSome = true := by
+  rw [List.lookup_cons]
+  split
+  · rfl
+  · exact h
+
+theorem giverOf_cons {said : List Nat} {G : List (Nat × Join.Arg)} {g : Nat × Join.Arg} {x : Join.Arg}
+    (h : (giverOf said G x).isSome = true) : (giverOf said (g :: G) x).isSome = true := by
+  cases x with
+  | val v => rfl
+  | var j =>
+    simp only [giverOf] at h ⊢
+    split at h
+    · rename_i hs; rw [ite_eq_left hs]; rfl
+    · rename_i hs; rw [ite_eq_right hs]; exact lookup_cons_some h
+
+/-- What an equality gives: a variable ok names, unsaid and not given yet, on one side, and what says the other. -/
+theorem giveBy_some {ok : Nat → Bool} {said : List Nat} {G : List (Nat × Join.Arg)} {c : Join.Comp} {i : Nat}
+    {a : Join.Arg} (h : giveBy ok said G c = some (i, a)) :
+    c.op = .eq ∧ ok i = true ∧ giverOf said G (.var i) = none ∧
+      ((c.a = .var i ∧ giverOf said G c.b = some a) ∨ (c.b = .var i ∧ giverOf said G c.a = some a)) := by
+  have one : ∀ {x y : Join.Arg}, giveOne ok said G x y = some (i, a) →
+      ok i = true ∧ giverOf said G (.var i) = none ∧ x = .var i ∧ giverOf said G y = some a := by
+    intro x y h
+    unfold giveOne at h
+    split at h
+    · rename_i j
+      split at h
+      · rename_i hc
+        simp only [Bool.and_eq_true, Option.isNone_iff_eq_none] at hc
+        obtain ⟨b, hb, he⟩ := Option.map_eq_some_iff.mp h
+        cases he
+        exact ⟨hc.1, hc.2, rfl, hb⟩
+      · cases h
+    · cases h
+  unfold giveBy at h
+  split at h
+  · rename_i ho
+    cases h1 : giveOne ok said G c.a c.b with
+    | some g =>
+      rw [h1] at h
+      simp only [Option.orElse_some, Option.some.injEq] at h
+      subst h
+      obtain ⟨p, q, r, s⟩ := one h1
+      exact ⟨ho, p, q, Or.inl ⟨r, s⟩⟩
+    | none =>
+      rw [h1] at h
+      simp only [Option.orElse_none] at h
+      obtain ⟨p, q, r, s⟩ := one h
+      exact ⟨ho, p, q, Or.inr ⟨r, s⟩⟩
+  · cases h
+
+/-- An equality gives nothing only where neither side is a variable ok names, unsaid and not given, the other side's
+value said. -/
+theorem giveBy_none {ok : Nat → Bool} {said : List Nat} {G : List (Nat × Join.Arg)} {c : Join.Comp}
+    (h : giveBy ok said G c = none) (ho : c.op = .eq) {i : Nat} (hi : ok i = true) {y : Join.Arg}
+    (hc : (c.a = .var i ∧ c.b = y) ∨ (c.b = .var i ∧ c.a = y)) (hy : (giverOf said G y).isSome = true) :
+    (giverOf said G (.var i)).isSome = true := by
+  have one : ∀ {x y : Join.Arg}, giveOne ok said G x y = none → x = .var i → (giverOf said G y).isSome = true →
+      (giverOf said G (.var i)).isSome = true := by
+    intro x y h hx hy
+    subst hx
+    refine Classical.byContradiction fun hn => ?_
+    rw [Bool.not_eq_true, Option.isSome_eq_false_iff] at hn
+    simp only [giveOne, hi, hn, Bool.and_self, ite_true, Option.map_eq_none_iff] at h
+    rw [h] at hy
+    cases hy
+  unfold giveBy at h
+  rw [ite_eq_left ho] at h
+  cases h1 : giveOne ok said G c.a c.b with
+  | some g => rw [h1] at h; cases h
+  | none =>
+    rw [h1] at h
+    simp only [Option.orElse_none] at h
+    rcases hc with ⟨h2, rfl⟩ | ⟨h2, rfl⟩
+    · exact one h1 h2 hy
+    · exact one h h2 hy
+
+/-- Both of an equality's sides are said or given. -/
+def bothGiven (said : List Nat) (G : List (Nat × Join.Arg)) (c : Join.Comp) : Bool :=
+  (giverOf said G c.a).isSome && (giverOf said G c.b).isSome
+
+/-- The rounds end with no equality left that gives a variable. -/
+theorem givenBy_closed {ok : Nat → Bool} {said : List Nat} {cs : List Join.Comp} :
+    ∀ (n : Nat) (G : List (Nat × Join.Arg)), (cs.countP fun c => !bothGiven said G c) ≤ n →
+      ∀ c ∈ cs, giveBy ok said (givenBy ok said cs n G) c = none
+  | 0, G, h, c, hc => by
+    have hb : bothGiven said G c = true := by
+      have := List.countP_eq_zero.mp (Nat.le_zero.mp h) c hc
+      simpa using this
+    simp only [bothGiven, Bool.and_eq_true] at hb
+    cases hg : giveBy ok said G c with
+    | none => exact hg
+    | some g =>
+      obtain ⟨-, -, hn, ⟨he, -⟩ | ⟨he, -⟩⟩ := giveBy_some (i := g.1) (a := g.2) hg
+      · rw [← he] at hn; rw [hn] at hb; simp at hb
+      · rw [← he] at hn; rw [hn] at hb; simp at hb
+  | n + 1, G, h, c, hc => by
+    unfold givenBy
+    split
+    · rename_i g hg
+      refine givenBy_closed n _ ?_ c hc
+      obtain ⟨d, hd, hdg⟩ := List.exists_of_findSome?_eq_some hg
+      obtain ⟨-, -, hn, hs⟩ := giveBy_some (i := g.1) (a := g.2) hdg
+      have hself : (giverOf said (g :: G) (.var g.1)).isSome = true := by
+        simp only [giverOf]
+        split
+        · rfl
+        · simp [List.lookup_cons]
+      have hdone : bothGiven said (g :: G) d = true := by
+        simp only [bothGiven, Bool.and_eq_true]
+        rcases hs with ⟨he, ho⟩ | ⟨he, ho⟩
+        · exact ⟨by rw [he]; exact hself, giverOf_cons (by rw [ho]; rfl)⟩
+        · exact ⟨giverOf_cons (by rw [ho]; rfl), by rw [he]; exact hself⟩
+      have hnot : bothGiven said G d = false := by
+        rcases hs with ⟨he, -⟩ | ⟨he, -⟩ <;> simp [bothGiven, he, hn]
+      have hlt : (cs.countP fun c => !bothGiven said (g :: G) c) < cs.countP fun c => !bothGiven said G c := by
+        clear h hc hg
+        induction cs with
+        | nil => cases hd
+        | cons e cs ih =>
+          have hle : (cs.countP fun c => !bothGiven said (g :: G) c) ≤ cs.countP fun c => !bothGiven said G c := by
+            apply List.countP_mono_left
+            intro x _ hx
+            simp only [Bool.not_eq_true'] at hx ⊢
+            refine Classical.byContradiction fun hb => ?_
+            rw [Bool.not_eq_false] at hb
+            simp only [bothGiven, Bool.and_eq_true] at hb
+            have : bothGiven said (g :: G) x = true := by
+              simp only [bothGiven, Bool.and_eq_true]
+              exact ⟨giverOf_cons hb.1, giverOf_cons hb.2⟩
+            rw [this] at hx
+            cases hx
+          rcases List.mem_cons.mp hd with rfl | hd
+          · simp only [List.countP_cons, hdone, hnot]
+            simp only [Bool.not_true, Bool.not_false, ite_true]
+            simp only [Bool.false_eq_true, ite_false]
+            omega
+          · have := ih hd
+            have hm : ((if (!bothGiven said (g :: G) e) = true then 1 else 0) : Nat) ≤
+                if (!bothGiven said G e) = true then 1 else 0 := by
+              by_cases hb : bothGiven said G e = true
+              · have : bothGiven said (g :: G) e = true := by
+                  simp only [bothGiven, Bool.and_eq_true] at hb ⊢
+                  exact ⟨giverOf_cons hb.1, giverOf_cons hb.2⟩
+                simp [hb, this]
+              · rw [Bool.not_eq_true] at hb
+                simp only [hb, Bool.not_false, ite_true]
+                split <;> omega
+            simp only [List.countP_cons]
+            omega
+      omega
+    · rename_i hg
+      exact List.findSome?_eq_none_iff.mp hg c hc
+
+/-- What the rounds give: only a variable ok names, unsaid, that some comparison reads, and only a value or a variable
+the said legs bind. -/
+theorem givenBy_shape {ok : Nat → Bool} {said : List Nat} {cs : List Join.Comp} :
+    ∀ (n : Nat) (G : List (Nat × Join.Arg)),
+      (∀ i a, G.lookup i = some a → ok i = true ∧ i ∉ said ∧ (∃ c ∈ cs, i ∈ Join.vars [c.a, c.b]) ∧
+        ∀ j, a = .var j → j ∈ said) →
+      ∀ i a, (givenBy ok said cs n G).lookup i = some a → ok i = true ∧ i ∉ said ∧
+        (∃ c ∈ cs, i ∈ Join.vars [c.a, c.b]) ∧ ∀ j, a = .var j → j ∈ said
+  | 0, _, h => h
+  | n + 1, G, h => by
+    unfold givenBy
+    split
+    · rename_i g hg
+      refine givenBy_shape n _ fun i a hl => ?_
+      rcases lookup_cons_mem hl with ⟨rfl, rfl⟩ | hl
+      · obtain ⟨c, hc, hcg⟩ := List.exists_of_findSome?_eq_some hg
+        obtain ⟨-, hok, hn, hs⟩ := giveBy_some (i := g.1) (a := g.2) hcg
+        have hns : g.1 ∉ said := by
+          intro hs
+          simp [giverOf, hs] at hn
+        have hsaid : ∀ {y : Join.Arg}, giverOf said G y = some g.2 → ∀ j, g.2 = .var j → j ∈ said := by
+          intro y hy j hj
+          cases y with
+          | val v => simp only [giverOf, Option.some.injEq] at hy; rw [hj] at hy; cases hy
+          | var k =>
+            simp only [giverOf] at hy
+            split at hy
+            · rename_i hk
+              rw [hj] at hy
+              cases hy
+              simpa using hk
+            · exact (h k _ hy).2.2.2 j hj
+        rcases hs with ⟨he, ho⟩ | ⟨he, ho⟩
+        · exact ⟨hok, hns, ⟨c, hc, by simp [Join.vars, he]⟩, hsaid ho⟩
+        · refine ⟨hok, hns, ⟨c, hc, ?_⟩, hsaid ho⟩
+          rw [Join.vars, List.mem_filterMap]
+          exact ⟨.var g.1, by simp [he], rfl⟩
+      · exact h i a hl
+    · exact h
+
+/-- What a join's equalities give is a variable ok names that no said leg binds and a comparison reads, and what it is
+given is a value or a variable the said legs bind. -/
+theorem givenOf_shape {ok : Nat → Bool} {r : Join.JRule} {i : Nat} {a : Join.Arg}
+    (h : (givenOf ok r).lookup i = some a) :
+    ok i = true ∧ i ∈ freeVars r ∧ ∀ j, a = .var j → j ∈ saidVars r := by
+  obtain ⟨h1, h2, h3, h4⟩ := givenBy_shape (ok := ok) (said := saidVars r) (cs := r.cmps) r.cmps.length []
+    (fun i a h => by simp at h) i a h
+  exact ⟨h1, mem_freeVars.mpr ⟨Or.inr h3, h2⟩, h4⟩
+
+/-- A join's equalities give each variable ok names that one of them sets equal to a value, to a variable the said legs
+bind, or to one they give. -/
+theorem givenOf_all {ok : Nat → Bool} {r : Join.JRule} {c : Join.Comp} (hc : c ∈ r.cmps) (ho : c.op = .eq) {i : Nat}
+    (hi : ok i = true) (hs : i ∉ saidVars r) {y : Join.Arg}
+    (hy : (c.a = .var i ∧ c.b = y) ∨ (c.b = .var i ∧ c.a = y))
+    (hg : ∀ j, y = .var j → j ∈ saidVars r ∨ ((givenOf ok r).lookup j).isSome = true) :
+    ((givenOf ok r).lookup i).isSome = true := by
+  have hn := givenBy_closed (ok := ok) (said := saidVars r) (cs := r.cmps) r.cmps.length []
+    List.countP_le_length c hc
+  have := giveBy_none hn ho hi hy (by
+    cases y with
+    | val v => rfl
+    | var j =>
+      simp only [giverOf]
+      split
+      · rfl
+      · rename_i hj
+        rcases hg j rfl with h | h
+        · simp [h] at hj
+        · exact h)
+  simp only [giverOf, List.contains_eq_mem, decide_eq_true_eq, ite_eq_right hs] at this
+  exact this
+
+/-- A value stands equal to itself. -/
+theorem holds_eq_self (x : String) : Join.holds .eq x x = true := by
+  have : Join.compareVal x x = .eq := by
+    unfold Join.compareVal
+    split
+    · rename_i h1 h2
+      rw [h1] at h2
+      cases h2
+      exact Std.ReflCmp.compare_self
+    · exact Std.ReflCmp.compare_self
+  simp [Join.holds, this]
+
+section
+variable {G : List (Nat × Join.Arg)} {r : Join.JRule}
+
+theorem setArg_said (hG : ∀ i a, G.lookup i = some a → i ∉ saidVars r) {i : Nat} (hi : i ∈ saidVars r) :
+    setArg G (.var i) = .var i := by
+  cases h : G.lookup i with
+  | none => simp [setArg, h]
+  | some a => exact absurd hi (hG i a h)
+
+/-- A given join's said legs are the join's. -/
+theorem setGiven_said (hG : ∀ i a, G.lookup i = some a → i ∉ saidVars r) {l : Join.Leg} (hl : l ∈ r.legs)
+    (hn : l.neg = false) : setLeg G l = l := by
+  unfold setLeg
+  have : l.args.map (setArg G) = l.args := by
+    conv => rhs; rw [← List.map_id l.args]
+    apply List.map_congr_left
+    intro a ha
+    cases a with
+    | val v => rfl
+    | var i => exact setArg_said hG (mem_saidVars.mpr ⟨l, hl, hn, List.mem_filterMap.mpr ⟨_, ha, rfl⟩⟩)
+  rw [this]
+
+/-- A given join's said legs bind the variables the join's do. -/
+theorem saidVars_setGiven (hG : ∀ i a, G.lookup i = some a → i ∉ saidVars r) {i : Nat} :
+    i ∈ saidVars (setGiven G r) ↔ i ∈ saidVars r := by
+  constructor
+  · intro h
+    obtain ⟨l, hl, hn, hi⟩ := mem_saidVars.mp h
+    obtain ⟨m, hm, rfl⟩ := List.mem_map.mp hl
+    rw [setGiven_said hG hm hn] at hi
+    exact mem_saidVars.mpr ⟨m, hm, hn, hi⟩
+  · intro h
+    obtain ⟨l, hl, hn, hi⟩ := mem_saidVars.mp h
+    exact mem_saidVars.mpr ⟨_, List.mem_map_of_mem hl, hn, by rw [setGiven_said hG hl hn]; exact hi⟩
+
+theorem mem_vars_iff {as : List Join.Arg} {i : Nat} : i ∈ Join.vars as ↔ Join.Arg.var i ∈ as := by
+  unfold Join.vars
+  rw [List.mem_filterMap]
+  constructor
+  · rintro ⟨a, ha, he⟩
+    cases a with
+    | var j => cases he; exact ha
+    | val v => cases he
+  · intro h
+    exact ⟨_, h, rfl⟩
+
+/-- A given argument is a variable no said leg binds just where it was and is given nothing. -/
+theorem setArg_var (hG : ∀ i a, G.lookup i = some a → ∀ j, a = .var j → j ∈ saidVars r) {x : Join.Arg} {i : Nat}
+    (hi : i ∉ saidVars r) : setArg G x = .var i ↔ x = .var i ∧ G.lookup i = none := by
+  constructor
+  · intro h
+    cases x with
+    | val v => cases h
+    | var j =>
+      simp only [setArg] at h
+      cases hl : G.lookup j with
+      | none =>
+        rw [hl] at h
+        cases h
+        exact ⟨rfl, hl⟩
+      | some a =>
+        rw [hl] at h
+        exact absurd (hG j a hl i h) hi
+  · rintro ⟨rfl, h⟩
+    simp [setArg, h]
+
+/-- The variables a given join leaves unbound are those the join does that are given nothing. -/
+theorem freeVars_setGiven (hG : ∀ i a, G.lookup i = some a → i ∉ saidVars r ∧ ∀ j, a = .var j → j ∈ saidVars r)
+    {i : Nat} : i ∈ freeVars (setGiven G r) ↔ i ∈ freeVars r ∧ G.lookup i = none := by
+  have h1 : ∀ i a, G.lookup i = some a → i ∉ saidVars r := fun i a h => (hG i a h).1
+  have h2 : ∀ i a, G.lookup i = some a → ∀ j, a = .var j → j ∈ saidVars r := fun i a h => (hG i a h).2
+  rw [mem_freeVars, mem_freeVars, saidVars_setGiven h1]
+  constructor
+  · rintro ⟨ho | ⟨c, hc, hv⟩, hs⟩
+    · obtain ⟨x, hx, he⟩ := List.mem_map.mp (mem_vars_iff.mp ho)
+      obtain ⟨rfl, hn⟩ := (setArg_var h2 hs).mp he
+      exact ⟨⟨Or.inl (mem_vars_iff.mpr hx), hs⟩, hn⟩
+    · obtain ⟨d, hd, hdc⟩ := List.mem_filterMap.mp hc
+      unfold setComp at hdc
+      simp only at hdc
+      split at hdc
+      · cases hdc
+      · simp only [Option.some.injEq] at hdc
+        subst hdc
+        have := mem_vars_iff.mp hv
+        simp only [List.mem_cons, List.not_mem_nil, or_false] at this
+        rcases this with he | he
+        · obtain ⟨ha, hn⟩ := (setArg_var h2 hs).mp he.symm
+          exact ⟨⟨Or.inr ⟨d, hd, mem_vars_iff.mpr (by simp [ha])⟩, hs⟩, hn⟩
+        · obtain ⟨ha, hn⟩ := (setArg_var h2 hs).mp he.symm
+          exact ⟨⟨Or.inr ⟨d, hd, mem_vars_iff.mpr (by simp [ha])⟩, hs⟩, hn⟩
+  · rintro ⟨⟨ho | ⟨c, hc, hv⟩, hs⟩, hn⟩
+    · exact ⟨Or.inl (mem_vars_iff.mpr (List.mem_map.mpr ⟨_, mem_vars_iff.mp ho, (setArg_var h2 hs).mpr ⟨rfl, hn⟩⟩)), hs⟩
+    · refine ⟨Or.inr ⟨{ c with a := setArg G c.a, b := setArg G c.b }, List.mem_filterMap.mpr ⟨c, hc, ?_⟩, ?_⟩, hs⟩
+      · unfold setComp
+        simp only
+        rw [ite_eq_right]
+        rintro ⟨-, he, hne⟩
+        have := mem_vars_iff.mp hv
+        simp only [List.mem_cons, List.not_mem_nil, or_false] at this
+        have hself := (setArg_var h2 hs).mpr ⟨rfl, hn⟩
+        apply hne
+        rcases this with ha | hb
+        · rw [← ha, hself] at he
+          have hb := ((setArg_var h2 hs).mp he.symm).1
+          obtain ⟨op, a, b⟩ := c
+          simp only at ha hb
+          subst ha hb
+          simp only [hself]
+        · rw [← hb, hself] at he
+          have ha := ((setArg_var h2 hs).mp he).1
+          obtain ⟨op, a, b⟩ := c
+          simp only at ha hb
+          subst ha hb
+          simp only [hself]
+      · have := mem_vars_iff.mp hv
+        simp only [List.mem_cons, List.not_mem_nil, or_false] at this
+        have hself := (setArg_var h2 hs).mpr ⟨rfl, hn⟩
+        refine mem_vars_iff.mpr ?_
+        rcases this with ha | hb
+        · simp [← ha, hself]
+        · simp [← hb, hself]
+end
+
+/-- A join with each variable ok names that its equalities give a value what it is given. -/
+def withGiven (ok : Nat → Bool) (r : Join.JRule) : Join.JRule := setGiven (givenOf ok r) r
+
+/-- What a join's rules derive together, each variable ok names that an equality gives its value taken as given: the
+consequent under each assignment that makes the said legs facts, gives each variable no said leg binds what the
+equalities give it or, where they give it nothing, a value of its noun's population, passes the comparisons, and makes
+no denied leg a fact under any assignment agreeing with it on the said legs' variables and those. -/
+theorem mem_given_derive {nf : Nat → Words} {pr : Words → List Join.Leg}
+    (hpr : ∀ a p, p ∈ pr a → 0 ∈ Join.vars p.args) {ok : Nat → Bool} {P : List Fact} {r : Join.JRule}
+    {said denied : List Join.Leg} (hl : r.legs = said ++ denied) (hs : ∀ l ∈ said, l.neg = false)
+    (hd : ∀ l ∈ denied, l.neg = true) (f : Fact) :
+    (∃ r' ∈ bindPop nf pr (withGiven ok r), f ∈ Join.derive P r') ↔
+      ∃ σ : Nat → String, (∀ l ∈ said, (l.ft, l.args.map (Join.ev σ)) ∈ P) ∧
+        (∀ i ∈ freeVars r, match (givenOf ok r).lookup i with
+          | some a => σ i = Join.ev σ a
+          | none => ∃ p ∈ pr (nf i), ∃ τ : Nat → String, τ 0 = σ i ∧ (p.ft, p.args.map (Join.ev τ)) ∈ P) ∧
+        (∀ l ∈ denied, ∀ τ : Nat → String, (∀ l' ∈ said, ∀ i ∈ Join.vars l'.args, τ i = σ i) →
+          (∀ i ∈ freeVars r, τ i = σ i) → (l.ft, l.args.map (Join.ev τ)) ∉ P) ∧
+        (∀ c ∈ r.cmps, Join.holds c.op (Join.ev σ c.a) (Join.ev σ c.b) = true) ∧
+        f = (r.head, r.out.map (Join.ev σ)) := by
+  have hsh : ∀ i a, (givenOf ok r).lookup i = some a → i ∈ freeVars r ∧ ∀ j, a = .var j → j ∈ saidVars r :=
+    fun i a h => (givenOf_shape h).2
+  unfold withGiven
+  generalize givenOf ok r = G at hsh ⊢
+  have hG : ∀ i a, G.lookup i = some a → i ∉ saidVars r ∧ ∀ j, a = .var j → j ∈ saidVars r :=
+    fun i a h => ⟨(mem_freeVars.mp (hsh i a h).1).2, (hsh i a h).2⟩
+  have hG1 : ∀ i a, G.lookup i = some a → i ∉ saidVars r := fun i a h => (hG i a h).1
+  have hsv : ∀ {i : Nat}, i ∈ saidVars r ↔ ∃ l ∈ said, i ∈ Join.vars l.args := by
+    intro i
+    rw [mem_saidVars, hl]
+    constructor
+    · rintro ⟨l, hl', hn, hi⟩
+      rcases List.mem_append.mp hl' with h | h
+      · exact ⟨l, h, hi⟩
+      · rw [hd l h] at hn; cases hn
+    · rintro ⟨l, hl', hi⟩
+      exact ⟨l, List.mem_append_left _ hl', hs l hl', hi⟩
+  have hsaid : said.map (setLeg G) = said := by
+    conv => rhs; rw [← List.map_id said]
+    exact List.map_congr_left fun l h => setGiven_said hG1 (by rw [hl]; exact List.mem_append_left _ h) (hs l h)
+  have hl' : (setGiven G r).legs = said ++ denied.map (setLeg G) := by
+    show r.legs.map (setLeg G) = _
+    rw [hl, List.map_append, hsaid]
+  have hd' : ∀ l ∈ denied.map (setLeg G), l.neg = true := by
+    intro l h
+    obtain ⟨m, hm, rfl⟩ := List.mem_map.mp h
+    exact hd m hm
+  -- an argument as given reads under σ as it does under σ with each given variable what it is given
+  let up : (Nat → String) → Nat → String := fun σ i => Join.ev σ (setArg G (.var i))
+  have hup : ∀ (σ : Nat → String) (x : Join.Arg), Join.ev (up σ) x = Join.ev σ (setArg G x) := by
+    intro σ x
+    cases x <;> rfl
+  have hupA : ∀ (σ : Nat → String) (as : List Join.Arg),
+      as.map (Join.ev (up σ)) = (as.map (setArg G)).map (Join.ev σ) := by
+    intro σ as
+    rw [List.map_map]
+    exact List.map_congr_left fun x _ => hup σ x
+  have hupS : ∀ (σ : Nat → String) {i : Nat}, i ∈ saidVars r → up σ i = σ i := by
+    intro σ i hi
+    show Join.ev σ (setArg G (.var i)) = σ i
+    rw [setArg_said hG1 hi]
+    rfl
+  have hupN : ∀ (σ : Nat → String) {i : Nat}, G.lookup i = none → up σ i = σ i := by
+    intro σ i hi
+    show Join.ev σ (setArg G (.var i)) = σ i
+    simp only [setArg, hi, Option.getD_none, Join.ev]
+  have hupG : ∀ (σ : Nat → String) {i : Nat} {a : Join.Arg}, G.lookup i = some a → up σ i = Join.ev σ a := by
+    intro σ i a hi
+    show Join.ev σ (setArg G (.var i)) = _
+    simp only [setArg, hi, Option.getD_some]
+  have hbound : ∀ (σ τ : Nat → String) {i : Nat} {a : Join.Arg}, G.lookup i = some a →
+      (∀ j ∈ saidVars r, σ j = τ j) → Join.ev σ a = Join.ev τ a := by
+    intro σ τ i a hi h
+    cases a with
+    | val v => rfl
+    | var j => exact h j ((hG i _ hi).2 j rfl)
+  rw [mem_bindPop_derive hpr hl' hs hd' f]
+  constructor
+  · rintro ⟨σ, hP, hF, hD, hC, rfl⟩
+    refine ⟨up σ, ?_, ?_, ?_, ?_, ?_⟩
+    · intro l h
+      have : l.args.map (Join.ev (up σ)) = l.args.map (Join.ev σ) :=
+        map_ev_congr fun i hi => hupS σ (hsv.mpr ⟨l, h, hi⟩)
+      rw [this]
+      exact hP l h
+    · intro i hi
+      split
+      · rename_i a ha
+        rw [hupG σ ha]
+        exact hbound _ _ ha fun j hj => (hupS σ hj).symm
+      · rename_i hn
+        rw [hupN σ hn]
+        exact hF i ((freeVars_setGiven hG).mpr ⟨hi, hn⟩)
+    · intro l h τ hτs hτf
+      have := hD (setLeg G l) (List.mem_map_of_mem h) τ
+        (fun l' hl'' i hi => by rw [hτs l' hl'' i hi, hupS σ (hsv.mpr ⟨l', hl'', hi⟩)])
+        (fun i hi => by
+          obtain ⟨h1, h2⟩ := (freeVars_setGiven hG).mp hi
+          rw [hτf i h1, hupN σ h2])
+      have he : (l.args.map (setArg G)).map (Join.ev τ) = l.args.map (Join.ev τ) := by
+        rw [List.map_map]
+        apply List.map_congr_left
+        intro x _
+        cases x with
+        | val v => rfl
+        | var i =>
+          show Join.ev τ (setArg G (.var i)) = τ i
+          cases hi : G.lookup i with
+          | none => simp only [setArg, hi, Option.getD_none, Join.ev]
+          | some a =>
+            simp only [setArg, hi, Option.getD_some]
+            rw [hτf i (hsh i a hi).1, hupG σ hi]
+            refine hbound _ _ hi fun j hj => ?_
+            obtain ⟨l', hl'', hj'⟩ := hsv.mp hj
+            rw [hτs l' hl'' j hj', hupS σ hj]
+      rw [← he]
+      exact this
+    · intro c hc
+      rw [hup, hup]
+      cases hk : setComp G c with
+      | some d =>
+        have := hC d (List.mem_filterMap.mpr ⟨c, hc, hk⟩)
+        unfold setComp at hk
+        simp only at hk
+        split at hk
+        · cases hk
+        · cases hk
+          exact this
+      | none =>
+        unfold setComp at hk
+        simp only at hk
+        split at hk
+        · rename_i he
+          rw [he.1, he.2.1]
+          exact holds_eq_self _
+        · cases hk
+    · show (r.head, (r.out.map (setArg G)).map (Join.ev σ)) = _
+      rw [hupA]
+  · rintro ⟨σ, hP, hF, hD, hC, rfl⟩
+    have hev : ∀ x : Join.Arg, (∀ i, x = .var i → i ∈ saidVars r ∨ i ∈ freeVars r) →
+        Join.ev σ (setArg G x) = Join.ev σ x := by
+      intro x hx
+      cases x with
+      | val v => rfl
+      | var i =>
+        cases hi : G.lookup i with
+        | none => simp only [setArg, hi, Option.getD_none]
+        | some a =>
+          have := hF i (hsh i a hi).1
+          rw [hi] at this
+          simp only [setArg, hi, Option.getD_some]
+          exact this.symm
+    have hread : ∀ i, i ∈ saidVars r ∨ i ∉ saidVars r := fun i => Classical.em _
+    refine ⟨σ, hP, ?_, ?_, ?_, ?_⟩
+    · intro i hi
+      obtain ⟨h1, h2⟩ := (freeVars_setGiven hG).mp hi
+      have := hF i h1
+      rw [h2] at this
+      exact this
+    · intro l h τ hτs hτf
+      obtain ⟨m, hm, rfl⟩ := List.mem_map.mp h
+      show (m.ft, (m.args.map (setArg G)).map (Join.ev τ)) ∉ P
+      rw [← hupA]
+      apply hD m hm
+      · intro l' hl'' i hi
+        rw [hupS τ (hsv.mpr ⟨l', hl'', hi⟩)]
+        exact hτs l' hl'' i hi
+      · intro i hi
+        cases hg : G.lookup i with
+        | none =>
+          rw [hupN τ hg]
+          exact hτf i ((freeVars_setGiven hG).mpr ⟨hi, hg⟩)
+        | some a =>
+          have := hF i hi
+          rw [hg] at this
+          rw [hupG τ hg, this]
+          refine hbound _ _ hg fun j hj => ?_
+          obtain ⟨l', hl'', hj'⟩ := hsv.mp hj
+          exact hτs l' hl'' j hj'
+    · intro d hd
+      obtain ⟨c, hc, hk⟩ := List.mem_filterMap.mp hd
+      unfold setComp at hk
+      simp only at hk
+      split at hk
+      · cases hk
+      · cases hk
+        have hsf : ∀ {x : Join.Arg}, x ∈ [c.a, c.b] → ∀ i, x = .var i → i ∈ saidVars r ∨ i ∈ freeVars r := by
+          intro x hx i hi
+          subst hi
+          rcases hread i with h | h
+          · exact Or.inl h
+          · exact Or.inr (mem_freeVars.mpr ⟨Or.inr ⟨c, hc, mem_vars_iff.mpr hx⟩, h⟩)
+        show Join.holds c.op (Join.ev σ (setArg G c.a)) (Join.ev σ (setArg G c.b)) = true
+        rw [hev c.a (hsf (by simp)), hev c.b (hsf (by simp))]
+        exact hC c hc
+    · show (r.head, _) = (r.head, (r.out.map (setArg G)).map (Join.ev σ))
+      rw [List.map_map]
+      congr 1
+      apply List.map_congr_left
+      intro x hx
+      refine (hev x fun i hi => ?_).symm
+      subst hi
+      rcases hread i with h | h
+      · exact Or.inl h
+      · exact Or.inr (mem_freeVars.mpr ⟨Or.inl (mem_vars_iff.mpr hx), h⟩)
+
 /-- A list is its values read at each of its positions. -/
 theorem range_getD {vs : List String} {n : Nat} (h : vs.length = n) :
     (List.range n).map (fun p => vs.getD p "") = vs := by
@@ -2254,44 +2884,40 @@ theorem rolePat_match {P : List Fact} {kjn : String × Nat × Nat} (hj : kjn.2.1
     rw [he]
     exact h
 
-/-- The pattern of a noun's instances, over the resolver res: instance-of with the variable 0 at its instance and the
-noun's name at its object type, or, of the noun every instance is of, any object type. -/
-def extentPat (res : BReading → Option (String × Option (List Nat × List Nat))) (a : Words) : Option Join.Leg :=
-  if a == Join.instanceNoun then
-    (res Join.instOfReading).map fun kp => { ft := kp.1, args := Join.placed kp.2 [.var 0, .var 1] }
-  else Join.extentLegIn res a (.var 0)
+/-- The pattern of a noun's instances, over the subtype pairs sp, the resolver res and the value types vt: of a noun
+whose members the readings say, that fact type's, the variable 0 at both its roles (Join.memberFact); and else, of any
+but a value type, whose values are not filed, instance-of with the variable 0 at its instance and the noun's name at its
+object type, or, of the noun every instance is of, any object type. -/
+def extentPat (sp : List (Words × Words)) (res : BReading → Option (String × Option (List Nat × List Nat)))
+    (vt : Words → Bool) (a : Words) : Option Join.Leg :=
+  match Join.memberFact sp res a with
+  | some kp => some { ft := kp.1, args := Join.placed kp.2 [.var 0, .var 0] }
+  | none => if vt a then none else (res Join.instOfReading).map fun kp =>
+      { ft := kp.1, args := Join.placed kp.2 [.var 0, if a == Join.instanceNoun then .var 1 else .val (" ".intercalate a)] }
 
 /-- The patterns a noun's population is read from. An object type's population is the values its roles and those of its
 subtypes hold (Halpin), and instance-of, where the readings declare it, holds each under its object type, so one pattern
-reads it whole; a value type vt, whose values are not filed, and any noun where instance-of is not declared, are read
-from each role pr gives them. -/
-def popIn (res : BReading → Option (String × Option (List Nat × List Nat))) (vt : Words → Bool)
-    (pr : Words → List (String × Nat × Nat)) (a : Words) : List Join.Leg :=
-  match if vt a then none else (extentPat res a).filter fun l => (Join.vars l.args).contains 0 with
+reads it whole, as one does where the readings say its members (extentPat); a value type, and any noun where instance-of
+is not declared, are read from each role pr gives them. -/
+def popIn (sp : List (Words × Words)) (res : BReading → Option (String × Option (List Nat × List Nat)))
+    (vt : Words → Bool) (pr : Words → List (String × Nat × Nat)) (a : Words) : List Join.Leg :=
+  match (extentPat sp res vt a).filter fun l => (Join.vars l.args).contains 0 with
   | some l => [l]
   | none => (pr a).map rolePat
 
-/-- The nouns the sentences declare value types. -/
-def valueNouns (objs : List Verbalization.Obj) : List Words :=
-  objs.filterMap fun o => match o with
-    | .valueType n => some n
-    | _ => none
-
 /-- The patterns a noun's population is read from, over the sentences. -/
 def popOf (objs : List Verbalization.Obj) : Words → List Join.Leg :=
-  popIn (Join.resolve objs) (valueNouns objs).contains (playedAr objs)
+  popIn (Join.subPairs objs) (Join.resolve objs) (valueNouns objs).contains (playedAr objs)
 
-theorem popIn_binds {res : BReading → Option (String × Option (List Nat × List Nat))} {vt : Words → Bool}
-    {pr : Words → List (String × Nat × Nat)} (hpr : ∀ a kjn, kjn ∈ pr a → kjn.2.1 < kjn.2.2) :
-    ∀ a p, p ∈ popIn res vt pr a → 0 ∈ Join.vars p.args := by
+theorem popIn_binds {sp : List (Words × Words)} {res : BReading → Option (String × Option (List Nat × List Nat))}
+    {vt : Words → Bool} {pr : Words → List (String × Nat × Nat)} (hpr : ∀ a kjn, kjn ∈ pr a → kjn.2.1 < kjn.2.2) :
+    ∀ a p, p ∈ popIn sp res vt pr a → 0 ∈ Join.vars p.args := by
   intro a p hp
   unfold popIn at hp
   split at hp
   · rename_i l hl
     rw [List.mem_singleton.mp hp]
-    split at hl
-    · cases hl
-    · simpa using (Option.filter_eq_some_iff.mp hl).2
+    simpa using (Option.filter_eq_some_iff.mp hl).2
   · obtain ⟨kjn, hk, rfl⟩ := List.mem_map.mp hp
     exact rolePat_binds (hpr a kjn hk)
 
@@ -2302,7 +2928,7 @@ theorem popOf_binds {objs : List Verbalization.Obj} : ∀ a p, p ∈ popOf objs 
 /-- Reading a noun's population from its instances is reading it from its roles, over a population whose instance-of
 holds of the noun just the values some role of it or of its subtypes holds. -/
 theorem popOf_roles {objs : List Verbalization.Obj} {a : Words} {P : List Fact} {x : String}
-    (hf : ∀ l, extentPat (Join.resolve objs) a = some l →
+    (hf : ∀ l, extentPat (Join.subPairs objs) (Join.resolve objs) (valueNouns objs).contains a = some l →
       ((∃ τ : Nat → String, τ 0 = x ∧ (l.ft, l.args.map (Join.ev τ)) ∈ P) ↔
         ∃ kjn ∈ playedAr objs a, ∃ vs, (kjn.1, vs) ∈ P ∧ vs.length = kjn.2.2 ∧ vs[kjn.2.1]? = some x)) :
     (∃ p ∈ popOf objs a, ∃ τ : Nat → String, τ 0 = x ∧ (p.ft, p.args.map (Join.ev τ)) ∈ P) ↔
@@ -2310,10 +2936,8 @@ theorem popOf_roles {objs : List Verbalization.Obj} {a : Words} {P : List Fact} 
   unfold popOf popIn
   split
   · rename_i l hl
-    split at hl
-    · cases hl
-    · rw [← hf l (Option.filter_eq_some_iff.mp hl).1]
-      simp
+    rw [← hf l (Option.filter_eq_some_iff.mp hl).1]
+    simp
   · constructor
     · rintro ⟨_, hp, h⟩
       obtain ⟨kjn, hk, rfl⟩ := List.mem_map.mp hp
@@ -2331,29 +2955,37 @@ def boundOf : Verbalization.Obj → Verbalization.Obj
   | .rule i c as => .drule i (bareAtom c) (as.map fun a => (a.1, bareAtom a.2))
   | o => o
 
+/-- Whether a bound rule's variable i is a value type's, over the subtype pairs sp and the value types vt: an equality
+may give it its value (withGiven), since a value is its own identity, where an entity's is what identifies it. -/
+def valueVarIn (sp : List (Words × Words)) (vt : Words → Bool) (atoms : List Verbalization.Atom) (i : Nat) : Bool :=
+  Join.valueIn sp vt (varNounIn sp atoms i)
+
 /-- The rules a rule bound to its variables compiles to: its join, where each of its atoms says a fact type, is a
 subtype atom or, an antecedent, compares two values (Join.jruleOf_spec), its consequent's fact type is declared
 derived, in full or in part, and the core's round runs the join (roundJoin), each variable of its consequent and its
-comparisons that no said leg binds read from its noun's population: its instances where the readings declare
-instance-of,
-and else each role it or one of its subtypes plays in a fact type declared asserted (bindPop, popOf). -/
+comparisons that no said leg binds what an equality gives it, where it is a value type's (withGiven), and else read from
+its noun's population: its instances where the readings declare instance-of, and else each role it or one of its
+subtypes plays in a fact type declared asserted (bindPop, popOf). -/
 def druleOf (objs : List Verbalization.Obj) (i : Bool) (c : Verbalization.Atom)
     (as : List (Bool × Verbalization.Atom)) : List Join.JRule :=
   match Join.jruleOf objs (.drule i c as) with
   | some (_, r) =>
     if derived objs c.r && roundJoin r then
-      bindPop (varNounIn (Join.subPairs objs) (c :: as.map (·.2))) (popOf objs) r
+      bindPop (varNounIn (Join.subPairs objs) (c :: as.map (·.2))) (popOf objs)
+        (withGiven (valueVarIn (Join.subPairs objs) (valueNouns objs).contains (c :: as.map (·.2))) r)
     else []
   | none => []
 
 /-- The rules a sentence compiles to: for a rule over bare nouns of two said antecedents, the chained rule, where its
-three readings name fact types, its consequent's declared derived, and its nouns chain (chainRule_of); for any other
-rule over bare nouns, the rule bound to its variables it says (boundOf), and for a rule bound to its variables, its
-join (druleOf). -/
+three readings name fact types, its consequent's declared derived, and its nouns chain (chainRule_of); where they do
+not, and for any other rule over bare nouns, the rule bound to its variables it says (boundOf); and for a rule bound to
+its variables, its join (druleOf). -/
 def ruleOf (objs : List Verbalization.Obj) : Verbalization.Obj → List Join.JRule
   | .rule i c as =>
     match as with
-    | [(false, p), (false, q)] => chainRule objs c p q
+    | [(false, p), (false, q)] =>
+      if (chainRule objs c p q).isEmpty then druleOf objs i (bareAtom c) [(false, bareAtom p), (false, bareAtom q)]
+      else chainRule objs c p q
     | _ => druleOf objs i (bareAtom c) (as.map fun a => (a.1, bareAtom a.2))
   | .drule i c as => druleOf objs i c as
   | _ => []
@@ -2373,9 +3005,236 @@ def ruledKey (objs : List Verbalization.Obj) : Verbalization.Obj → Option Stri
 /-- The fact types the sentences say a rule for. -/
 def ruledOf (objs : List Verbalization.Obj) : List String := objs.filterMap (ruledKey objs)
 
-/-- The fact types of the consequents of the rule sentences that compile to no rule. -/
-def failedOf (objs : List Verbalization.Obj) : List String :=
-  objs.filterMap fun o => if (ruleOf objs o).isEmpty then consKey objs o else none
+/-! ### Calculated values: a function a predicate carries, applied within one row of a rule's join -/
+
+/-- The values a join's said legs bind. -/
+def saidArgs (r : Join.JRule) : List Join.Arg := (r.legs.filter (!·.neg)).flatMap (·.args)
+
+/-- The value type every value is of (instances.md: Value is a value type). -/
+def valueNoun : Words := ["Value"]
+
+/-- A fact type a function calculates (Function has Implementation, a Fact Type being a Function): its reading, the
+role the function answers, and the function, of the other roles in their order. One with no such role is a test, whose
+function answers whether the fact holds of its roles. -/
+structure FnType where
+  r : BReading
+  result : Option Nat
+  form : Form
+
+/-- The role of a fact type k of n roles that a uniqueness constraint over all its others says they determine. -/
+def resultIn (ucs : List (String × List Nat)) (k : String) (n : Nat) : Option Nat :=
+  (List.range n).find? fun i => ucs.any fun u =>
+    u.1 == k && !u.2.contains i && (List.range n).all fun j => j == i || u.2.contains j
+
+/-- That a function named so has the implementation text (Function has Implementation). -/
+def implFact (name text : String) : Verbalization.Obj :=
+  .fact ⟨["Function"], [(["has"], [], ["Implementation"])], []⟩ [name, text]
+
+/-- The fact types the sentences say a function for, among the declared readings rs, each fact type key names, over the
+uniqueness constraints ucs. A sentence names its fact type by its key, as the metamodel does, or by its reading. A text
+that writes no function says none. -/
+def fnTypesIn (key : BReading → Option String) (rs : List BReading) (ucs : List (String × List Nat))
+    (objs : List Verbalization.Obj) : List FnType :=
+  objs.filterMap fun o => match o with
+    | .fact ⟨["Function"], [(["has"], [], ["Implementation"])], []⟩ [name, text] =>
+      if Fn.writes text then
+        ((rs.find? fun r => key r == some name).orElse fun _ => rs.find? fun r => r.words == name.splitOn " ").bind
+          fun r => (key r).map fun k =>
+            { r := r, result := resultIn ucs k (r.mids.length + 1), form := Fn.formOf text }
+      else none
+    | _ => none
+
+/-- A function said for a declared fact type by its key is read, with the form its text writes. -/
+theorem fnTypesIn_named {key : BReading → Option String} {rs : List BReading} {ucs : List (String × List Nat)}
+    {objs : List Verbalization.Obj} {r : BReading} {name text : String} (hr : r ∈ rs) (hk : key r = some name)
+    (ho : implFact name text ∈ objs) (hw : Fn.writes text = true) :
+    ∃ f ∈ fnTypesIn key rs ucs objs, key f.r = some name ∧ f.form = Fn.formOf text := by
+  obtain ⟨r', hf⟩ := Option.isSome_iff_exists.mp
+    (List.find?_isSome.mpr ⟨r, hr, by simp [hk]⟩ : (rs.find? fun r => key r == some name).isSome)
+  have hk' : key r' = some name := by simpa using List.find?_some hf
+  exact ⟨_, List.mem_filterMap.mpr ⟨_, ho, by simp [implFact, hw, hf, hk']; rfl⟩, hk', rfl⟩
+
+/-- The number of decimals each noun is held to (Object Type has Scale). -/
+def scalesOf (objs : List Verbalization.Obj) : List (Words × String) :=
+  objs.filterMap fun o => match o with
+    | .fact ⟨["Object", "Type"], [(["has"], [], ["Scale"])], []⟩ [n, s] => some (n.splitOn " ", s)
+    | _ => none
+
+/-- Whether a reading says a function's fact type: its words, each noun the function's, a subtype of it, or, where the
+function takes any value, a value type. -/
+def saysFn (plays : Words → Words → Bool) (r0 r : BReading) : Bool :=
+  r0.tail == r.tail && r0.mids.length == r.mids.length && plays r0.head r.head &&
+    (r0.mids.zip r.mids).all fun p => p.1.1 == p.2.1 && p.1.2.1 == p.2.2.1 && plays p.1.2.2 p.2.2.2
+
+/-- What a rule's calculation has still to take: a function over an atom's arguments, with the argument it answers where
+it is no test, or a comparison of two values. -/
+inductive Todo where
+  | fn (f : Form) (xs : List Join.Arg) (out : Option Join.Arg)
+  | cmp (q : Join.Comp)
+
+/-- The arguments a step takes or answers. -/
+def Todo.args : Todo → List Join.Arg
+  | .fn _ xs o => xs ++ o.toList
+  | .cmp q => [q.a, q.b]
+
+/-- An antecedent as a function applied: said, its fact type's function, answering its role; a test, said or denied. A
+fact type of the same words that the readings declare for themselves is that one, and no function's. -/
+def callIn (sp : List (Words × Words)) (res : BReading → Option (String × Option (List Nat × List Nat)))
+    (vt : Words → Bool) (fs : List FnType) (na : Bool × Verbalization.Atom) : Option FnType :=
+  let plays := fun n0 n => n0 == n || Join.isSubOf sp sp.length n n0 || (n0 == valueNoun && Join.valueIn sp vt n)
+  match fs.find? fun f => f.r == na.2.r || (saysFn plays f.r na.2.r && (res na.2.r).isNone) with
+  | some f =>
+    if na.1 then if f.result.isNone then some { f with form := .comp (.prim "not") f.form } else none else some f
+  | none => none
+
+/-- A function applied to an atom's arguments. -/
+def todoOf (f : FnType) (args : List Join.Arg) : Todo :=
+  .fn f.form (match f.result with | some i => args.eraseIdx i | none => args) (f.result.bind (args[·]?))
+
+/-- Where a step finds an argument among the values known: a value is itself. -/
+def inOf (vs : List Join.Arg) : Join.Arg → Option Fn.In
+  | .val v => some (.val v)
+  | .var i => (vs.idxOf? (.var i)).map .at
+
+/-- A step taken where the values it reads are known: the values known then and the row's steps. A function that answers
+a value known already is a test that the two are equal. -/
+def Todo.take (vs : List Join.Arg) : Todo → Option (List Join.Arg × List Fn.Step)
+  | .fn f xs none => (xs.mapM (inOf vs)).map fun ys => (vs, [.ask f ys])
+  | .fn f xs (some o) => (xs.mapM (inOf vs)).map fun ys =>
+    match inOf vs o with
+    | none => (o :: vs, [.put f ys])
+    | some _ => (.val "" :: vs, [.put f ys, .ask (Compare.holdsF .eq) [.at 0, (inOf (.val "" :: vs) o).getD (.at 0)]])
+  | .cmp q => (inOf vs q.a).bind fun a => (inOf vs q.b).map fun b => (vs, [.ask (Compare.holdsF q.op) [a, b]])
+
+/-- The first of the steps left that can be taken, and those left after it. -/
+def takeFirst (vs : List Join.Arg) : List Todo → Option (List Join.Arg × List Fn.Step × List Todo)
+  | [] => none
+  | t :: ts => match t.take vs with
+    | some (vs', ss) => some (vs', ss, ts)
+    | none => (takeFirst vs ts).map fun p => (p.1, p.2.1, t :: p.2.2)
+
+/-- Every step taken, each once the values it reads are known, with the values known in the end; none where some never
+are. -/
+def takeAll : Nat → List Join.Arg → List Todo → Option (List Join.Arg × List Fn.Step)
+  | _, vs, [] => some (vs, [])
+  | 0, _, _ :: _ => none
+  | n + 1, vs, ts => (takeFirst vs ts).bind fun p => (takeAll n p.1 p.2.2).map fun q => (q.1, p.2.1 ++ q.2)
+
+/-- A calculated value's rule over a join r: its consequent's arguments regrouped as the key grp and, for the function,
+the values ins, the comparisons cs left to the join, the function's answer standing at pos among the head's values. -/
+def calcRule (r : Join.JRule) (grp ins : List Join.Arg) (cs : List Join.Comp) (pos : Nat) (f : String) : Agg.ARule :=
+  { head := r.head, jr := { r with out := grp ++ ins, cmps := cs }, nkey := grp.length, pos := pos, op := .calc f }
+
+/-- A row's calculation, its answer rounded to the number of decimals its value type is held to, where it is. -/
+def scaled (ss : List Fn.Step) (k : Fn.In) : Option String → Form
+  | some s => Fn.calcF (ss ++ [.put (.prim "value:rounded") [k, .val s]]) (.at 0)
+  | none => Fn.calcF ss k
+
+theorem scaled_steps (ss : List Fn.Step) (k : Fn.In) : ∀ o, ∃ ss' k', scaled ss k o = Fn.calcF ss' k'
+  | some _ => ⟨_, _, rfl⟩
+  | none => ⟨_, _, rfl⟩
+
+/-- The rule of a calculation that its text reads back as, and none where the text says another. -/
+def writtenAs (f : Form) (g : String → Agg.ARule) : Option Agg.ARule :=
+  if Fn.formOf (Fn.textOf f) = f then some (g (Fn.textOf f)) else none
+
+theorem writtenAs_some {f : Form} {g : String → Agg.ARule} {a : Agg.ARule} (h : writtenAs f g = some a) :
+    Fn.formOf (Fn.textOf f) = f ∧ a = g (Fn.textOf f) := by
+  unfold writtenAs at h
+  split at h
+  · exact ⟨by assumption, (Option.some.inj h).symm⟩
+  · cases h
+
+/-- A rule sentence's calculated value, from the join r its consequent and its other antecedents compile to as a bound
+rule's, and the functions ts its antecedents apply. The value is the one argument of the consequent that no said leg
+binds, or, where each is bound and the functions only test, its last. A row is the consequent's other arguments and the
+values the functions read; a comparison that reads a calculated value is a step too. A value whose noun is held to a
+number of decimals is rounded to it (scale). None where the consequent has two such arguments or says one twice, or
+where a function reads a value nothing gives. -/
+def calcOfJ (r : Join.JRule) (ts : List Todo) (scale : Join.Arg → Option String) : Option Agg.ARule :=
+  let bound := ((saidArgs r).filter fun a => a matches .var _).eraseDups
+  let free := fun a => (a matches .var _) && !bound.contains a
+  let todo := ts ++ (r.cmps.filter fun q => free q.a || free q.b).map .cmp
+  let pos := (r.out.findIdx? free).getD (r.out.length - 1)
+  match r.out[pos]? with
+  | none => none
+  | some xa =>
+    let grp := r.out.eraseIdx pos
+    let ins := bound.filter fun a => a == xa || todo.any fun t => t.args.contains a
+    if ins.isEmpty || grp.any free then none
+    else
+      (takeAll todo.length ins todo).bind fun p => (inOf p.1 xa).bind fun k =>
+        writtenAs (scaled p.2 k (if free xa then scale xa else none))
+          (calcRule r grp ins (r.cmps.filter fun q => !(free q.a || free q.b)) pos)
+
+/-- A rule sentence's calculated value: where some of its antecedents apply functions (callIn), over the join its
+consequent, declared derived only (don), and its other antecedents compile to as a bound rule's, through jr. -/
+def calcOfIn (jr : Verbalization.Obj → Option (Bool × Join.JRule)) (sp : List (Words × Words))
+    (res : BReading → Option (String × Option (List Nat × List Nat))) (vt : Words → Bool) (fs : List FnType)
+    (scales : List (Words × String)) (don : BReading → Bool) (o : Verbalization.Obj) : Option Agg.ARule :=
+  match boundOf o with
+  | .drule i c as =>
+    let calls := as.filterMap fun na => (callIn sp res vt fs na).map (·, na.2)
+    if calls.isEmpty || !don c.r then none
+    else
+      let rest := as.filter fun na => (callIn sp res vt fs na).isNone
+      (jr (.drule i c rest)).bind fun br =>
+        let al := Join.linksIn sp (c :: rest.map (·.2))
+        let ks := Join.keysOf al (c :: rest.map (·.2) ++ calls.map (·.2))
+        calcOfJ br.2 (calls.map fun fa => todoOf fa.1 (Join.argsOf al ks fa.2)) fun a => match a with
+          | .var j => (ks[j]?).bind fun k => scales.lookup k.1
+          | .val _ => none
+  | _ => none
+
+/-- The fact types the sentences say a function for. -/
+def fnTypes (objs : List Verbalization.Obj) : List FnType :=
+  fnTypesIn (ftKey objs) (declared objs) (objs.flatMap (ucOf objs)) objs
+
+/-- A rule sentence's calculated value, over what the sentences declare. -/
+def calcOf (objs : List Verbalization.Obj) : Verbalization.Obj → Option Agg.ARule :=
+  calcOfIn (Join.jruleOf objs) (Join.subPairs objs) (Join.resolve objs) (valueNouns objs).contains (fnTypes objs)
+    (scalesOf objs) (derivedOnly objs)
+
+/-- A calculated value's rule is well formed: a row holds a value past its key. Its join is the rule's with the
+consequent regrouped and the comparisons of calculated values left to the function, which is the row's calculation the
+steps say. -/
+theorem calcOfJ_some {r : Join.JRule} {ts : List Todo} {scale : Join.Arg → Option String} {a : Agg.ARule}
+    (h : calcOfJ r ts scale = some a) :
+    ∃ grp ins cs pos f ss k, a = calcRule r grp ins cs pos f ∧ ins ≠ [] ∧ Fn.formOf f = Fn.calcF ss k ∧
+      ∃ xa, r.out[pos]? = some xa ∧ grp = r.out.eraseIdx pos := by
+  unfold calcOfJ at h
+  simp only at h
+  split at h
+  · cases h
+  · rename_i xa hx
+    split at h
+    · cases h
+    · rename_i hi
+      simp only [Bool.or_eq_true, List.isEmpty_iff, not_or] at hi
+      obtain ⟨p, -, h⟩ := Option.bind_eq_some_iff.mp h
+      obtain ⟨k, -, h⟩ := Option.bind_eq_some_iff.mp h
+      obtain ⟨hf, ha⟩ := writtenAs_some h
+      obtain ⟨ss, k', hs⟩ := scaled_steps p.2 k _
+      exact ⟨_, _, _, _, _, ss, k', ha, hi.1, hf.trans hs, xa, hx, rfl⟩
+
+theorem calcOfIn_some {jr : Verbalization.Obj → Option (Bool × Join.JRule)} {sp : List (Words × Words)}
+    {res : BReading → Option (String × Option (List Nat × List Nat))} {vt : Words → Bool} {fs : List FnType}
+    {scales : List (Words × String)} {don : BReading → Bool} {o : Verbalization.Obj} {a : Agg.ARule}
+    (h : calcOfIn jr sp res vt fs scales don o = some a) :
+    ∃ i c as b r ts scale, boundOf o = .drule i c as ∧ don c.r = true ∧
+      jr (.drule i c (as.filter fun na => (callIn sp res vt fs na).isNone)) = some (b, r) ∧
+      calcOfJ r ts scale = some a := by
+  unfold calcOfIn at h
+  split at h
+  · rename_i i c as ho
+    simp only at h
+    split at h
+    · cases h
+    · rename_i hd
+      simp only [Bool.or_eq_true, Bool.not_eq_eq_eq_not, Bool.not_true, not_or, Bool.not_eq_false] at hd
+      obtain ⟨⟨b, r⟩, hj, h⟩ := Option.bind_eq_some_iff.mp h
+      exact ⟨i, c, as, b, r, _, _, ho, hd.2, hj, h⟩
+  · cases h
 
 /-- The declared readings, each with its name over the objectifications os (nameOf), computed once for every lookup
 ftKeyIn makes of them. -/
@@ -2591,26 +3450,53 @@ theorem restrictedIn_unique {S : Segmenter} {res : BReading → Option (String �
   rw [restrictedIn_eq h] at hm
   simpa using hm
 
+/-- The reading that says what a Function's answer gives: `Function 'f' yields Fact Type 'R' with Role 'r' from JSON Path
+'p'`. -/
+def yieldsReading : BReading :=
+  ⟨["Function"], [(["yields"], [], ["Fact", "Type"]), (["with"], [], ["Role"]), (["from"], [], ["JSON", "Path"])], []⟩
+
+/-- A reading as a fact quotes it, the hyphen of a bound adjective at its word. -/
+def quoted (r : BReading) : String := (" ".intercalate r.words).replace " - " "- "
+
+/-- The reading of the fact type a fact says some Function yields. -/
+def yielded? : Verbalization.Obj → Option String
+  | .fact r (_ :: t :: _) => if r == yieldsReading then some t else none
+  | _ => none
+
+/-- The fact types the sentences say some Function yields, each named by one of the readings rs, key giving the fact type
+a reading names. -/
+def yieldedIn (key : BReading → Option String) (rs : List BReading) (objs : List Verbalization.Obj) : List String :=
+  let ts := (objs.filterMap yielded?).eraseDups
+  if ts.isEmpty then [] else
+    let named := rs.map fun r => (quoted r, r)
+    ts.filterMap fun t => (named.find? (·.1 == t)).bind fun p => key p.2
+
+/-- The fact types the sentences say some Function yields, named by a declared reading or an alternate of one. -/
+def yieldedOf (objs : List Verbalization.Obj) : List String :=
+  yieldedIn (fun r => (Join.resolve objs r).map (·.1)) (declared objs ++ (altsOf objs).map (·.2)) objs
+
 /-- The fact types the sentences declare derived (dk), each with a rule for it among the ruled (H) or declared derived
 only: those a rule may add to, whether or not the core compiles the rule. Some facts of a semi-derived fact type are
 entered and the others derived (Halpin), so one no sentence says a rule for holds what was entered, and a rule may deny
 it as it may an asserted one. One declared derived only that no sentence says a rule for is among them: the sentences
-say that it is derived, and not how. An alethic rule whose consequent's fact type is declared asserted only adds
+say that it is derived, and not how. One some Function yields (Y) they do say it of: it holds what the Function's answers
+gave, so without a rule beside it a rule may deny it too. An alethic rule whose consequent's fact type is declared asserted only adds
 nothing: it is a subset or an equality constraint, which rejects rather than fills, so a rule may deny that fact type,
 whose population is the population's while the rules run. A rule under a deontic modality (`It is obligatory that …`)
 warns, and neither fills nor rejects. -/
-def unfixedIn (dk : List (String × Bool)) (H : List String) : List String :=
-  dk.filterMap fun p => if p.2 && (H.contains p.1 || !dk.contains (p.1, false)) then some p.1 else none
+def unfixedIn (dk : List (String × Bool)) (H Y : List String) : List String :=
+  dk.filterMap fun p =>
+    if p.2 && (H.contains p.1 || (!dk.contains (p.1, false) && !Y.contains p.1)) then some p.1 else none
 
 /-- The fact types a denied leg may not read: those a sentence declaring them declares derived, less those another
-declares asserted, semi-derived ones, that no sentence says a rule for. -/
+declares asserted, semi-derived ones, and those some Function yields, that no sentence says a rule for. -/
 theorem mem_unfixed {objs : List Verbalization.Obj} {k : String} :
-    k ∈ unfixedIn (declsOf objs) (ruledOf objs) ↔
+    k ∈ unfixedIn (declsOf objs) (ruledOf objs) (yieldedOf objs) ↔
       (∃ r, ftKey objs r = some k ∧ (Verbalization.Obj.factType r true ∈ objs ∨
         ∃ as, Verbalization.Obj.readings r as true ∈ objs)) ∧
       ((∃ o ∈ objs, ruledKey objs o = some k) ∨
-        ¬ ∃ r, ftKey objs r = some k ∧ (Verbalization.Obj.factType r false ∈ objs ∨
-          ∃ as, Verbalization.Obj.readings r as false ∈ objs)) := by
+        (¬ ∃ r, ftKey objs r = some k ∧ (Verbalization.Obj.factType r false ∈ objs ∨
+          ∃ as, Verbalization.Obj.readings r as false ∈ objs)) ∧ k ∉ yieldedOf objs) := by
   rw [← mem_decls, ← mem_decls]
   unfold unfixedIn ruledOf
   rw [List.mem_filterMap]
@@ -2626,7 +3512,7 @@ theorem mem_unfixed {objs : List Verbalization.Obj} {k : String} :
     · cases he
   · rintro ⟨h, hc⟩
     refine ⟨(k, true), h, if_pos ?_⟩
-    simp only [Bool.true_and, Bool.or_eq_true, Bool.not_eq_true', List.contains_eq_mem, decide_eq_true_eq,
+    simp only [Bool.true_and, Bool.and_eq_true, Bool.or_eq_true, Bool.not_eq_true', List.contains_eq_mem, decide_eq_true_eq,
       decide_eq_false_iff_not, List.mem_filterMap]
     exact hc
 
@@ -2677,9 +3563,6 @@ theorem mem_posRules {B : List (String × Nat)} {C : List Join.JRule} {r : Join.
     r ∈ posRules B C ↔ r ∈ C ∧ ∀ p, (r.head, p) ∈ B → p < r.out.length := by
   simp only [posRules, List.mem_filter, posKeep_iff]
 
-theorem posRules_rulesPos (B : List (String × Nat)) (C : List Join.JRule) : RulesPos B (posRules B C) :=
-  fun r hr => (mem_posRules.mp hr).2
-
 /-- The fact types of the rules posRules leaves out: each rule's that derives no value at a position of B of the fact
 type it derives. -/
 def dropHeads (B : List (String × Nat)) (C : List Join.JRule) : List String :=
@@ -2705,11 +3588,137 @@ def shortOf (U F : List String) (C : List Join.JRule) : List String :=
   shortRounds C (C.length + 1)
     ((U.filter fun k => !foldHeads.contains k && !C.any (·.head == k)) ++ F.filter U.contains)
 
+/-- A fact type the rules C derive short of what the sentences say: declared derived (U) with no rule or fold for it,
+declared derived with a sentence that compiles to none (F), or derived by a rule that reads one that is short. -/
+inductive Short (U F : List String) (C : List Join.JRule) : String → Prop
+  | none {k : String} : k ∈ U → k ∉ foldHeads → (∀ r ∈ C, r.head ≠ k) → Short U F C k
+  | failed {k : String} : k ∈ F → k ∈ U → Short U F C k
+  | over {r : Join.JRule} {l : Join.Leg} : r ∈ C → l ∈ r.legs → Short U F C l.ft → Short U F C r.head
+
+theorem shortRounds_mono (C : List Join.JRule) :
+    ∀ (n : Nat) (S : List String) (k : String), k ∈ S → k ∈ shortRounds C n S
+  | 0, _, _, h => h
+  | n + 1, S, k, h => by
+    simp only [shortRounds]
+    split
+    · exact h
+    · exact shortRounds_mono C n _ k (List.mem_append_left _ h)
+
+theorem shortRounds_sound {C : List Join.JRule} {P : String → Prop}
+    (hP : ∀ r ∈ C, ∀ l ∈ r.legs, P l.ft → P r.head) :
+    ∀ (n : Nat) (S : List String), (∀ k ∈ S, P k) → ∀ k ∈ shortRounds C n S, P k
+  | 0, _, h, k, hk => h k hk
+  | n + 1, S, h, k, hk => by
+    simp only [shortRounds] at hk
+    split at hk
+    · exact h k hk
+    · refine shortRounds_sound hP n _ (fun k' hk' => ?_) k hk
+      rcases List.mem_append.mp hk' with hk' | hk'
+      · exact h k' hk'
+      · obtain ⟨r, hr, rfl⟩ := List.mem_map.mp hk'
+        obtain ⟨hr, hc⟩ := List.mem_filter.mp hr
+        simp only [Bool.and_eq_true, List.any_eq_true, List.contains_eq_mem, decide_eq_true_eq] at hc
+        obtain ⟨l, hl, hs⟩ := hc.2
+        exact hP r hr l hl (h _ hs)
+
+/-- The rounds end with no rule over a short fact type whose own is not short. -/
+theorem shortRounds_closed {C : List Join.JRule} : ∀ (n : Nat) (S : List String),
+    (C.filter fun r => !S.contains r.head).length < n →
+    ∀ r ∈ C, ∀ l ∈ r.legs, l.ft ∈ shortRounds C n S → r.head ∈ shortRounds C n S
+  | 0, _, h => absurd h (Nat.not_lt_zero _)
+  | n + 1, S, h => by
+    intro r hr l hl hs
+    simp only [shortRounds] at hs ⊢
+    split at hs
+    · rename_i he
+      rw [ite_eq_left he]
+      refine Classical.byContradiction fun hn => ?_
+      rw [List.isEmpty_iff, List.map_eq_nil_iff, List.filter_eq_nil_iff] at he
+      refine he r hr ?_
+      simp only [Bool.and_eq_true, Bool.not_eq_true', List.contains_eq_mem, decide_eq_false_iff_not, List.any_eq_true,
+        decide_eq_true_eq]
+      exact ⟨hn, l, hl, hs⟩
+    · rename_i he
+      rw [ite_eq_right he]
+      refine shortRounds_closed n _ (Nat.lt_of_lt_of_le ?_ (Nat.le_of_lt_succ h)) r hr l hl hs
+      obtain ⟨k, hk⟩ := List.exists_mem_of_ne_nil _ (fun e => he (List.isEmpty_iff.mpr e))
+      obtain ⟨q, hq, rfl⟩ := List.mem_map.mp hk
+      obtain ⟨hqC, hq'⟩ := List.mem_filter.mp hq
+      rw [Bool.and_eq_true] at hq'
+      have hsub : (C.filter fun r => !(S ++ (C.filter fun r => !S.contains r.head &&
+          r.legs.any fun l => S.contains l.ft).map (·.head)).contains r.head).Sublist
+          (C.filter fun r => !S.contains r.head) := by
+        have he : ∀ (p q : Join.JRule → Bool), (∀ x, p x = true → q x = true) → C.filter p = (C.filter q).filter p := by
+          intro p q hpq
+          rw [List.filter_filter]
+          refine List.filter_congr fun x _ => ?_
+          cases hp : p x
+          · rfl
+          · rw [hpq x hp]; rfl
+        refine he _ _ (fun x hx => ?_) ▸ List.filter_sublist
+        simp only [List.contains_eq_mem, Bool.not_eq_true', decide_eq_false_iff_not, List.mem_append, not_or] at hx ⊢
+        exact hx.1
+      refine Nat.lt_of_le_of_ne hsub.length_le fun e => ?_
+      have heq := hsub.eq_of_length e
+      have hin : q ∈ C.filter fun r => !S.contains r.head := List.mem_filter.mpr ⟨hqC, hq'.1⟩
+      rw [← heq] at hin
+      have := (List.mem_filter.mp hin).2
+      simp only [List.contains_eq_mem, Bool.not_eq_true', decide_eq_false_iff_not, List.mem_append, not_or] at this
+      exact this.2 (List.mem_map.mpr ⟨q, hq, rfl⟩)
+
+/-- shortOf lists the short fact types, and no others. -/
+theorem mem_shortOf {U F : List String} {C : List Join.JRule} {k : String} : k ∈ shortOf U F C ↔ Short U F C k := by
+  constructor
+  · refine shortRounds_sound (fun r hr l hl h => .over hr hl h) _ _ (fun k' hk' => ?_) k
+    rcases List.mem_append.mp hk' with hk' | hk'
+    · obtain ⟨hU, h⟩ := List.mem_filter.mp hk'
+      simp only [Bool.and_eq_true, Bool.not_eq_true', List.contains_eq_mem, decide_eq_false_iff_not,
+        List.any_eq_false, beq_iff_eq] at h
+      exact .none hU h.1 h.2
+    · obtain ⟨hF, hU⟩ := List.mem_filter.mp hk'
+      exact .failed hF (by simpa using hU)
+  · intro h
+    induction h with
+    | none hU hf hn =>
+      refine shortRounds_mono _ _ _ _ (List.mem_append_left _ (List.mem_filter.mpr ⟨hU, ?_⟩))
+      simp only [Bool.and_eq_true, Bool.not_eq_true', List.contains_eq_mem, decide_eq_false_iff_not,
+        List.any_eq_false, beq_iff_eq]
+      exact ⟨hf, hn⟩
+    | failed hF hU =>
+      exact shortRounds_mono _ _ _ _ (List.mem_append_right _ (List.mem_filter.mpr ⟨hF, by simpa using hU⟩))
+    | over hr hl _ ih =>
+      exact shortRounds_closed _ _ (Nat.lt_succ_of_le (List.length_filter_le _ _)) _ hr _ hl ih
+
+/-- Whether each fact type a rule's denied legs read is no one of U, or no one of S. -/
+def deniesFull (U S : List String) (r : Join.JRule) : Bool :=
+  r.legs.all fun l => !l.neg || !U.contains l.ft || !S.contains l.ft
+
+theorem deniesFull_iff {U S : List String} {r : Join.JRule} :
+    deniesFull U S r = true ↔ ∀ l ∈ r.legs, l.neg = true → l.ft ∈ U → l.ft ∉ S := by
+  simp only [deniesFull, List.all_eq_true, Bool.or_eq_true, Bool.not_eq_true', List.contains_eq_mem,
+    decide_eq_false_iff_not]
+  constructor
+  · intro h l hl hn hU
+    rcases h l hl with (h | h) | h
+    · rw [hn] at h; cases h
+    · exact absurd hU h
+    · exact h
+  · intro h l hl
+    by_cases hn : l.neg = true
+    · by_cases hU : l.ft ∈ U
+      · exact .inr (h l hl hn hU)
+      · exact .inl (.inr hU)
+    · exact .inl (.inl (by simpa using hn))
+
+theorem not_deniesFull {U S : List String} {r : Join.JRule} (h : ¬ deniesFull U S r = true) :
+    ∃ l ∈ r.legs, l.neg = true ∧ l.ft ∈ S := by
+  refine Classical.byContradiction fun hn => h (deniesFull_iff.mpr fun l hl hneg _ hs => hn ⟨l, hl, hneg, hs⟩)
+
 /-- The rules whose denied legs each read a fact type no sentence declares derived (U), or one the rules derive in full
 (shortOf), where those are stratified; keepFixed's where they are not. -/
 def keepStrat (U F : List String) (C : List Join.JRule) : List Join.JRule :=
   let S := shortOf U F C
-  let K := C.filter fun r => r.legs.all fun l => !l.neg || !U.contains l.ft || !S.contains l.ft
+  let K := C.filter (deniesFull U S)
   if stratB K then K else keepFixed U C
 
 theorem mem_keepStrat {U F : List String} {C : List Join.JRule} {r : Join.JRule} (h : r ∈ keepStrat U F C) : r ∈ C := by
@@ -2731,13 +3740,11 @@ theorem keepFixed_keepStrat {U F : List String} {C : List Join.JRule} {r : Join.
     r ∈ keepStrat U F C := by
   dsimp only [keepStrat]
   split
-  · refine List.mem_filter.mpr ⟨mem_keepFixed h, List.all_eq_true.mpr fun l hl => ?_⟩
+  · refine List.mem_filter.mpr ⟨mem_keepFixed h, deniesFull_iff.mpr fun l hl hn hU => ?_⟩
     have hf := List.all_eq_true.mp (List.mem_filter.mp h).2 l hl
-    cases hn : l.neg
-    · rfl
-    · simp only [hn, Bool.not_true, Bool.false_or, Bool.and_eq_true, Bool.not_eq_true', List.contains_eq_mem,
-        decide_eq_false_iff_not] at hf
-      simp [hf.1]
+    simp only [hn, Bool.not_true, Bool.false_or, Bool.and_eq_true, Bool.not_eq_true', List.contains_eq_mem,
+      decide_eq_false_iff_not] at hf
+    exact absurd hU hf.1
   · exact h
 
 /-- The rules of a corpus, from the rules its sentences compile to (C), the fact types its sentences declare derived
@@ -2755,6 +3762,444 @@ def shortKept (U F : List String) (C K : List Join.JRule) : List String :=
 theorem rulesOf_strat (B : List (String × Nat)) (U F : List String) (C : List Join.JRule) :
     stratB (rulesOf B U F C) = true :=
   stratB_sub (fun _ hr => (mem_posRules.mp hr).1) (keepStrat_strat _ _ _)
+
+/-! ### Aggregates: a fold over a bound rule's join -/
+
+/-- The aggregate a fold is. -/
+def foldOp : Verbalization.Fold → Agg.AggOp
+  | .count => .count
+  | .sum => .sum
+  | .max => .max
+  | .min => .min
+
+/-- The words a role of a reading is said in: its noun, after the adjective it binds. -/
+def roleWords (r : BReading) : Nat → Words
+  | 0 => r.head
+  | k + 1 => (r.mids[k]?.map fun m => Verbalization.hyph m.2.1 ++ m.2.2).getD []
+
+/-- The variable of the first role of an atom said in the words and with the subscript n names, and held to no value. -/
+def namedKey (al : List ((Words × Option Nat) × (Words × Option Nat))) (n : Words × Option Nat)
+    (a : Verbalization.Atom) : Option (Words × Option Nat) :=
+  (a.ts.zipIdx.find? fun tj => roleWords a.r tj.2 == n.1 && tj.1.sub == n.2 && tj.1.val.isNone).map
+    fun tj => Join.varKey al a tj.2 tj.1
+
+/-- A subscript no term of the atoms has. -/
+def freshSub (atoms : List Verbalization.Atom) : Nat :=
+  (atoms.flatMap fun a => a.ts.filterMap (·.sub)).foldl max 0 + 1
+
+/-- An aggregate sentence's consequent with the first role V names, held to no value, given the subscript n: the fold
+binds V's variable, and no antecedent reads it, whatever words the noun V names shares with another term's, as
+`total- Amount` shares its noun with the `Amount` it sums. -/
+def foldAtom (c : Verbalization.Atom) (v : Words × Option Nat) (n : Nat) : Verbalization.Atom :=
+  match c.ts.zipIdx.find? (fun tj => roleWords c.r tj.2 == v.1 && tj.1.sub == v.2 && tj.1.val.isNone) with
+  | some (_, j) => { c with ts := c.ts.zipIdx.map fun tj => if tj.2 == j then { tj.1 with sub := some n } else tj.1 }
+  | none => c
+
+/-- The aggregate over a join r: its consequent's arguments regrouped as the group's key grp, the value folded xa, and
+the other values extra, the fold's answer standing at pos among the head's values. -/
+def aggRule (r : Join.JRule) (grp : List Join.Arg) (xa : Join.Arg) (extra : List Join.Arg) (pos : Nat)
+    (f : Verbalization.Fold) : Agg.ARule :=
+  { head := r.head, jr := { r with out := grp ++ xa :: extra }, nkey := grp.length, pos := pos, op := foldOp f }
+
+/-- Whether an aggregate's join r cannot give it: a leg or a comparison reads the variable va the fold answers, or the
+value folded xa or a variable of the key grp is bound by no said leg. -/
+def aggBad (r : Join.JRule) (va xa : Join.Arg) (grp : List Join.Arg) : Bool :=
+  (r.legs.any fun l => l.args.contains va) || (r.cmps.any fun q => q.a == va || q.b == va) ||
+    !((xa :: grp).all fun a => !(a matches .var _) || (saidArgs r).contains a)
+
+/-- A row's values past the key grp and the value folded xa: for a sum every other variable the said legs bind, so a
+value is summed once for each row of the join that holds it, and none for another fold, whose answer a value that is
+folded twice does not change. -/
+def aggExtra (f : Verbalization.Fold) (r : Join.JRule) (xa : Join.Arg) (grp : List Join.Arg) : List Join.Arg :=
+  match f with
+  | .count | .max | .min => []
+  | .sum => ((saidArgs r).filter fun a => !(xa :: grp).contains a && a matches .var _).eraseDups
+
+/-- An aggregate sentence's aggregate, from the join r its consequent and antecedents compile to as a bound rule's
+(Join.jruleOfIn), its subtype links al and its variables ks: the fold's answer stands at the consequent's role V names,
+and the group's key is the consequent's other roles, in the order the fact type is declared in; a row is the key and
+the value of the role X names in an antecedent, and, for a sum, every other variable the said legs bind, so a value is
+summed once for each row of the join that holds it. None where V names no role of the consequent, an antecedent reads
+V's variable, or the key or X's variable is bound by no said leg. -/
+def aggOfJ (al : List ((Words × Option Nat) × (Words × Option Nat))) (ks : List (Words × Option Nat))
+    (c : Verbalization.Atom) (v : Words × Option Nat) (f : Verbalization.Fold) (x : Words × Option Nat)
+    (as : List (Bool × Verbalization.Atom)) (r : Join.JRule) : Option Agg.ARule :=
+  match namedKey al v c, (as.map (·.2)).findSome? (namedKey al x) with
+  | some vk, some xk =>
+    match r.out.idxOf? (.var (ks.idxOf vk)) with
+    | some pos =>
+      if aggBad r (.var (ks.idxOf vk)) (.var (ks.idxOf xk)) (r.out.eraseIdx pos) then none
+      else some (aggRule r (r.out.eraseIdx pos) (.var (ks.idxOf xk))
+        (aggExtra f r (.var (ks.idxOf xk)) (r.out.eraseIdx pos)) pos f)
+    | none => none
+  | _, _ => none
+
+theorem aggOfJ_some {al : List ((Words × Option Nat) × (Words × Option Nat))} {ks : List (Words × Option Nat)}
+    {c : Verbalization.Atom} {v : Words × Option Nat} {f : Verbalization.Fold} {x : Words × Option Nat}
+    {as : List (Bool × Verbalization.Atom)} {r : Join.JRule} {a : Agg.ARule} (h : aggOfJ al ks c v f x as r = some a) :
+    ∃ grp xa extra pos, a = aggRule r grp xa extra pos f := by
+  unfold aggOfJ at h
+  split at h
+  · split at h
+    · split at h
+      · cases h
+      · exact ⟨_, _, _, _, (Option.some.inj h).symm⟩
+    · cases h
+  · cases h
+
+/-- An aggregate is well formed, its join is the rule's with the consequent regrouped, and its head is the rule's. -/
+theorem aggRule_spec (r : Join.JRule) (grp : List Join.Arg) (xa : Join.Arg) (extra : List Join.Arg) (pos : Nat)
+    (f : Verbalization.Fold) :
+    (aggRule r grp xa extra pos f).WF ∧ (aggRule r grp xa extra pos f).jr.legs = r.legs ∧
+      (aggRule r grp xa extra pos f).jr.head = r.head ∧ (aggRule r grp xa extra pos f).head = r.head := by
+  refine ⟨?_, rfl, rfl, rfl⟩
+  simp only [Agg.ARule.WF, aggRule, List.length_append, List.length_cons]
+  omega
+
+/-- Whether an aggregate is kept: its join reads no object type's population and its head is a fact type, and it
+derives a value at each position of B of the fact type it derives. -/
+def aggKeep (B : List (String × Nat)) (a : Agg.ARule) : Bool :=
+  roundJoin a.jr && !a.head.startsWith "OT " && B.all fun bp => bp.1 != a.head || decide (bp.2 < a.nkey + 1)
+
+/-- The aggregates the sentences objs give, each compiled through jr, the bound rules' compiler over the subtype pairs
+sp, its consequent's role V names given a subscript of its own (foldAtom), where its consequent's fact type is declared
+derived only (don) and aggKeep keeps it; and the values its rules calculate, given by cr, that aggKeep keeps. -/
+def aggCandsIn (jr : Verbalization.Obj → Option (Bool × Join.JRule)) (sp : List (Words × Words))
+    (don : BReading → Bool) (cr : Verbalization.Obj → Option Agg.ARule) (B : List (String × Nat))
+    (objs : List Verbalization.Obj) : List Agg.ARule :=
+  objs.filterMap fun o => match o with
+    | .agg i c v f x as =>
+      if don c.r then
+        match jr (.drule i (foldAtom c v (freshSub (c :: as.map (·.2)))) as) with
+        | some (_, r) =>
+          let c' := foldAtom c v (freshSub (c :: as.map (·.2)))
+          let atoms := c' :: as.map (·.2)
+          let al := Join.linksIn sp atoms
+          (aggOfJ al (Join.keysOf al atoms) c' (v.1, some (freshSub (c :: as.map (·.2)))) f x as r).filter
+            (aggKeep B)
+        | none => none
+      else none
+    | o => (cr o).filter (aggKeep B)
+
+/-- The aggregates of A kept beside the rules R, each in turn where the rules and the aggregates kept with it are
+stratified as the levels see them (CSchema.lv), after those of acc. -/
+def keepEach (R : List Join.JRule) : List Agg.ARule → List Agg.ARule → List Agg.ARule
+  | acc, [] => acc
+  | acc, a :: as =>
+    keepEach R (if stratB (R ++ (acc ++ [a]).map Agg.ARule.stand) then acc ++ [a] else acc) as
+
+theorem keepEach_strat (R : List Join.JRule) :
+    ∀ (acc A : List Agg.ARule), stratB (R ++ acc.map Agg.ARule.stand) = true →
+      stratB (R ++ (keepEach R acc A).map Agg.ARule.stand) = true
+  | acc, [], h => h
+  | acc, a :: as, h => by
+    unfold keepEach
+    split
+    · exact keepEach_strat R _ as (by assumption)
+    · exact keepEach_strat R _ as h
+
+theorem mem_keepEach {R : List Join.JRule} :
+    ∀ {acc A : List Agg.ARule} {a : Agg.ARule}, a ∈ keepEach R acc A → a ∈ acc ∨ a ∈ A
+  | acc, [], a, h => .inl h
+  | acc, b :: bs, a, h => by
+    unfold keepEach at h
+    rcases mem_keepEach h with h | h
+    · split at h
+      · rcases List.mem_append.mp h with h | h
+        · exact .inl h
+        · exact .inr (List.mem_cons.mpr (.inl (List.mem_singleton.mp h)))
+      · exact .inl h
+    · exact .inr (List.mem_cons_of_mem _ h)
+
+/-- The aggregates of A kept beside the stratified rules R: all of them where the rules and they are stratified as the
+levels see them, and otherwise those keepEach keeps, one at a time. Checking them together costs one stratification
+where most corpora need no other. -/
+def keepAggs (R : List Join.JRule) (A : List Agg.ARule) : List Agg.ARule :=
+  if stratB (R ++ A.map Agg.ARule.stand) then A else keepEach R [] A
+
+theorem keepAggs_strat {R : List Join.JRule} (A : List Agg.ARule) (h : stratB R = true) :
+    stratB (R ++ (keepAggs R A).map Agg.ARule.stand) = true := by
+  unfold keepAggs
+  split
+  · assumption
+  · exact keepEach_strat R [] A (by rw [List.map_nil, List.append_nil]; exact h)
+
+theorem mem_keepAggs {R : List Join.JRule} {A : List Agg.ARule} {a : Agg.ARule} (h : a ∈ keepAggs R A) : a ∈ A := by
+  unfold keepAggs at h
+  split at h
+  · exact h
+  · exact (mem_keepEach h).resolve_left List.not_mem_nil
+
+/-! ### What is kept: rules and aggregates that deny only what is derived in full -/
+
+/-- The rules C and the aggregates A as the levels see them. -/
+def withAggs (C : List Join.JRule) (A : List Agg.ARule) : List Join.JRule := C ++ A.map Agg.ARule.stand
+
+/-- The rules and the aggregates that deny no fact type the two together derive short, the rules deriving a value at
+each position of B of the fact type they derive. -/
+def fullOf (B : List (String × Nat)) (U F : List String) (C : List Join.JRule) (A : List Agg.ARule) :
+    List Join.JRule × List Agg.ARule :=
+  let S := shortOf U (F ++ dropHeads B C) (withAggs C A)
+  (posRules B (C.filter (deniesFull U S)), A.filter fun a => deniesFull U S a.jr)
+
+/-- The rules and the aggregates of a corpus, from those its sentences compile to (C, A), the fact types its sentences
+declare derived (U), the consequents of its rule sentences that compile to none (F) and the positions its mandatory
+constraints read (B): fullOf's, where the two are stratified as the levels see them; and otherwise the rules that are
+kept with each aggregate's fact type counted short, and beside them the aggregates that deny no fact type then derived
+short, each in turn where they stay stratified. -/
+def keptOf (B : List (String × Nat)) (U F : List String) (C : List Join.JRule) (A : List Agg.ARule) :
+    List Join.JRule × List Agg.ARule :=
+  let p := fullOf B U F C A
+  if stratB (withAggs p.1 p.2) then p else
+    let F' := F ++ A.map (·.head)
+    let R := rulesOf B U F' C
+    let S := shortKept U F' C R
+    (R, keepAggs R (A.filter fun a => deniesFull U S a.jr))
+
+theorem keptOf_strat (B : List (String × Nat)) (U F : List String) (C : List Join.JRule) (A : List Agg.ARule) :
+    stratB (withAggs (keptOf B U F C A).1 (keptOf B U F C A).2) = true := by
+  unfold keptOf
+  dsimp only
+  split
+  · assumption
+  · exact keepAggs_strat _ (rulesOf_strat _ _ _ _)
+
+theorem mem_keptOf_rules {B : List (String × Nat)} {U F : List String} {C : List Join.JRule} {A : List Agg.ARule}
+    {r : Join.JRule} (h : r ∈ (keptOf B U F C A).1) : r ∈ C ∧ ∀ p, (r.head, p) ∈ B → p < r.out.length := by
+  unfold keptOf at h
+  dsimp only at h
+  split at h
+  · obtain ⟨h1, h2⟩ := mem_posRules.mp h
+    exact ⟨(List.mem_filter.mp h1).1, h2⟩
+  · obtain ⟨h1, h2⟩ := mem_posRules.mp h
+    exact ⟨mem_keepStrat h1, h2⟩
+
+theorem mem_keptOf_aggs {B : List (String × Nat)} {U F : List String} {C : List Join.JRule} {A : List Agg.ARule}
+    {a : Agg.ARule} (h : a ∈ (keptOf B U F C A).2) : a ∈ A := by
+  unfold keptOf at h
+  dsimp only at h
+  split at h
+  · exact (List.mem_filter.mp h).1
+  · exact (List.mem_filter.mp (mem_keepAggs h)).1
+
+/-- A rule that derives a value at each position of B, and whose denied legs each read a fact type neither U nor a rule
+derives, is kept. -/
+theorem keptOf_fixed {B : List (String × Nat)} {U F : List String} {C : List Join.JRule} {A : List Agg.ARule}
+    {r : Join.JRule} (h : r ∈ keepFixed U C) (hb : ∀ p, (r.head, p) ∈ B → p < r.out.length) :
+    r ∈ (keptOf B U F C A).1 := by
+  unfold keptOf
+  dsimp only
+  split
+  · refine mem_posRules.mpr ⟨List.mem_filter.mpr ⟨mem_keepFixed h, deniesFull_iff.mpr fun l hl hn hU => ?_⟩, hb⟩
+    have := List.all_eq_true.mp (List.mem_filter.mp h).2 l hl
+    simp only [hn, Bool.not_true, Bool.false_or, Bool.and_eq_true, Bool.not_eq_true', List.contains_eq_mem,
+      decide_eq_false_iff_not] at this
+    exact absurd hU this.1
+  · exact mem_posRules.mpr ⟨keepFixed_keepStrat h, hb⟩
+
+/-- The heads a selection leaves out add nothing that is short beside S, where S is closed under the rules and holds
+each head left out that a sentence declares derived. -/
+theorem Short.within {U F F' : List String} {C C' : List Join.JRule} {k : String} (h : Short U F' C' k)
+    (hn : ∀ k ∈ U, k ∉ foldHeads → (∀ r ∈ C', r.head ≠ k) → Short U F C k)
+    (hF : ∀ k ∈ F', k ∈ U → Short U F C k)
+    (hC : ∀ r ∈ C', ∀ l ∈ r.legs, Short U F C l.ft → Short U F C r.head) : Short U F C k := by
+  induction h with
+  | none hU hf hr => exact hn _ hU hf hr
+  | failed hk hU => exact hF _ hk hU
+  | over hr hl _ ih => exact hC _ hr _ hl ih
+
+/-- No rule rulesOf keeps denies a fact type declared derived that the rules it keeps derive short. -/
+theorem rulesOf_denied {B : List (String × Nat)} {U F : List String} {C : List Join.JRule} {r : Join.JRule}
+    (hr : r ∈ rulesOf B U F C) {l : Join.Leg} (hl : l ∈ r.legs) (hn : l.neg = true) (hU : l.ft ∈ U) :
+    l.ft ∉ shortKept U F C (rulesOf B U F C) := by
+  intro hs
+  have hs := mem_shortOf.mp hs
+  have hk := (mem_posRules.mp hr).1
+  unfold keepStrat at hk
+  dsimp only at hk
+  split at hk
+  · rename_i hst
+    refine (deniesFull_iff (r := r) (U := U) (S := shortOf U (F ++ dropHeads B C) C)).mp (List.mem_filter.mp hk).2 l hl
+      hn hU (mem_shortOf.mpr (hs.within (fun k hU hf h => .none hU hf h) (fun k hF hU => ?_) fun r hr l hl h =>
+        .over hr hl h))
+    rcases List.mem_append.mp hF with hF | hF
+    · exact .failed (List.mem_append_left _ hF) hU
+    · obtain ⟨q, hq, rfl⟩ := List.mem_map.mp hF
+      obtain ⟨hqC, hq⟩ := List.mem_filter.mp hq
+      by_cases hp : posKeep B q = true
+      · by_cases hd : deniesFull U (shortOf U (F ++ dropHeads B C) C) q = true
+        · have hin : q ∈ rulesOf B U F C := by
+            refine mem_posRules.mpr ⟨?_, posKeep_iff.mp hp⟩
+            unfold keepStrat
+            dsimp only
+            rw [ite_eq_left hst]
+            exact List.mem_filter.mpr ⟨hqC, hd⟩
+          have hout : q ∉ rulesOf B U F C := by simpa using hq
+          exact absurd hin hout
+        · obtain ⟨l', hl', _, h⟩ := not_deniesFull hd
+          exact .over hqC hl' (mem_shortOf.mp h)
+      · exact .failed (List.mem_append_right _ (List.mem_map.mpr
+          ⟨q, List.mem_filter.mpr ⟨hqC, by simpa using hp⟩, rfl⟩)) hU
+  · have := List.all_eq_true.mp (List.mem_filter.mp hk).2 l hl
+    simp only [hn, Bool.not_true, Bool.false_or, Bool.and_eq_true, Bool.not_eq_true', List.contains_eq_mem,
+      decide_eq_false_iff_not] at this
+    exact this.1 hU
+
+/-- The fact types a corpus's rules C and aggregates A derive short, those of them that are left out counted with the
+sentences that compile to none (F). -/
+def shortWith (U F : List String) (C : List Join.JRule) (A : List Agg.ARule) (p : List Join.JRule × List Agg.ARule) :
+    List String :=
+  shortKept U F (withAggs C A) (withAggs p.1 p.2)
+
+/-- No rule kept and no aggregate kept denies a fact type declared derived that the kept ones derive short: what a
+denied leg reads is all that the sentences derive. -/
+theorem keptOf_denied {B : List (String × Nat)} {U F : List String} {C : List Join.JRule} {A : List Agg.ARule}
+    (hA : ∀ a ∈ A, a.head ∈ U) {l : Join.Leg} (hn : l.neg = true) (hU : l.ft ∈ U)
+    (h : (∃ r ∈ (keptOf B U F C A).1, l ∈ r.legs) ∨ ∃ a ∈ (keptOf B U F C A).2, l ∈ a.jr.legs) :
+    l.ft ∉ shortWith U F C A (keptOf B U F C A) := by
+  intro hs
+  have hs := mem_shortOf.mp hs
+  by_cases hst : stratB (withAggs (fullOf B U F C A).1 (fullOf B U F C A).2) = true
+  · have he : keptOf B U F C A = fullOf B U F C A := by
+      unfold keptOf
+      dsimp only
+      rw [ite_eq_left hst]
+    rw [he] at hs h
+    have hin : Short U (F ++ dropHeads B C) (withAggs C A) l.ft := by
+      refine hs.within (fun k hU hf h => .none hU hf h) (fun k hF hU => ?_) fun r hr l hl h => .over hr hl h
+      rcases List.mem_append.mp hF with hF | hF
+      · exact .failed (List.mem_append_left _ hF) hU
+      · obtain ⟨q, hq, rfl⟩ := List.mem_map.mp hF
+        obtain ⟨hqC, hq⟩ := List.mem_filter.mp hq
+        have hq : q ∉ withAggs (fullOf B U F C A).1 (fullOf B U F C A).2 := by simpa using hq
+        rcases List.mem_append.mp hqC with hc | hc
+        · by_cases hp : posKeep B q = true
+          · by_cases hd : deniesFull U (shortOf U (F ++ dropHeads B C) (withAggs C A)) q = true
+            · exact absurd (List.mem_append_left _ (mem_posRules.mpr
+                ⟨List.mem_filter.mpr ⟨hc, hd⟩, posKeep_iff.mp hp⟩)) hq
+            · obtain ⟨l', hl', _, h⟩ := not_deniesFull hd
+              exact .over hqC hl' (mem_shortOf.mp h)
+          · exact .failed (List.mem_append_right _ (List.mem_map.mpr
+              ⟨q, List.mem_filter.mpr ⟨hc, by simpa using hp⟩, rfl⟩)) hU
+        · obtain ⟨a, ha, rfl⟩ := List.mem_map.mp hc
+          by_cases hd : deniesFull U (shortOf U (F ++ dropHeads B C) (withAggs C A)) a.jr = true
+          · exact absurd (List.mem_append_right _ (List.mem_map.mpr ⟨a, List.mem_filter.mpr ⟨ha, hd⟩, rfl⟩)) hq
+          · obtain ⟨l', hl', _, h⟩ := not_deniesFull hd
+            exact .over hqC (List.mem_map.mpr ⟨l', hl', rfl⟩) (mem_shortOf.mp h)
+    have hin := mem_shortOf.mpr hin
+    rcases h with ⟨r, hr, hl⟩ | ⟨a, ha, hl⟩
+    · exact deniesFull_iff.mp (List.mem_filter.mp (mem_posRules.mp hr).1).2 l hl hn hU hin
+    · exact deniesFull_iff.mp (List.mem_filter.mp ha).2 l hl hn hU hin
+  · generalize hF' : F ++ A.map (·.head) = F'
+    have he : keptOf B U F C A = (rulesOf B U F' C, keepAggs (rulesOf B U F' C)
+        (A.filter fun a => deniesFull U (shortKept U F' C (rulesOf B U F' C)) a.jr)) := by
+      unfold keptOf
+      dsimp only
+      rw [ite_eq_right hst, hF']
+    rw [he] at hs h
+    have hhead : ∀ a ∈ A, Short U (F' ++ (C.filter fun r => !(rulesOf B U F' C).contains r).map (·.head)) C a.head :=
+      fun a ha => .failed (List.mem_append_left _ (hF' ▸ List.mem_append_right _ (List.mem_map.mpr ⟨a, ha, rfl⟩)))
+        (hA a ha)
+    have hin : l.ft ∈ shortKept U F' C (rulesOf B U F' C) := by
+      refine mem_shortOf.mpr (hs.within (fun k hU hf h => .none hU hf fun r hr => h r (List.mem_append_left _ hr))
+        (fun k hF hU => ?_) fun r hr l hl h => ?_)
+      · rcases List.mem_append.mp hF with hF | hF
+        · exact .failed (List.mem_append_left _ (hF' ▸ List.mem_append_left _ hF)) hU
+        · obtain ⟨q, hq, rfl⟩ := List.mem_map.mp hF
+          obtain ⟨hqC, hq⟩ := List.mem_filter.mp hq
+          rcases List.mem_append.mp hqC with hc | hc
+          · refine .failed (List.mem_append_right _ (List.mem_map.mpr ⟨q, List.mem_filter.mpr ⟨hc, ?_⟩, rfl⟩)) hU
+            simp only [List.contains_eq_mem, Bool.not_eq_true', decide_eq_false_iff_not, withAggs, List.mem_append,
+              not_or] at hq ⊢
+            exact hq.1
+          · obtain ⟨a, ha, rfl⟩ := List.mem_map.mp hc
+            exact hhead a ha
+      · rcases List.mem_append.mp hr with hr | hr
+        · exact .over hr hl h
+        · obtain ⟨a, ha, rfl⟩ := List.mem_map.mp hr
+          exact hhead a ha
+    rcases h with ⟨r, hr, hl⟩ | ⟨a, ha, hl⟩
+    · exact rulesOf_denied hr hl hn hU hin
+    · exact deniesFull_iff.mp (List.mem_filter.mp (mem_keepAggs ha)).2 l hl hn hU hin
+
+/-- The fact types of the consequents of the rule sentences that compile to no rule, no aggregate and no calculated
+value. -/
+def failedOf (objs : List Verbalization.Obj) : List String :=
+  objs.filterMap fun o => if (ruleOf objs o).isEmpty && (aggCandsIn (Join.jruleOf objs) (Join.subPairs objs)
+    (derivedOnly objs) (calcOf objs) (mcPosOf (objs.flatMap (mcOf objs))) [o]).isEmpty then ruledKey objs o else none
+
+/-- The aggregates and the calculated values the sentences compile to. -/
+def aggsSaid (objs : List Verbalization.Obj) : List Agg.ARule :=
+  aggCandsIn (Join.jruleOf objs) (Join.subPairs objs) (derivedOnly objs) (calcOf objs)
+    (mcPosOf (objs.flatMap (mcOf objs))) objs
+
+/-- The rules, the aggregates and the calculated values the sentences keep (keptOf). -/
+def keptBy (objs : List Verbalization.Obj) : List Join.JRule × List Agg.ARule :=
+  keptOf (mcPosOf (objs.flatMap (mcOf objs))) (unfixedIn (declsOf objs) (ruledOf objs) (yieldedOf objs)) (failedOf objs)
+    (objs.flatMap (ruleOf objs)) (aggsSaid objs)
+
+/-- The fact types the sentences declare derived that what is kept of their rules and aggregates derives short of what
+they say. -/
+def shortHeads (objs : List Verbalization.Obj) : List String :=
+  shortWith (unfixedIn (declsOf objs) (ruledOf objs) (yieldedOf objs)) (failedOf objs) (objs.flatMap (ruleOf objs)) (aggsSaid objs)
+    (keptBy objs)
+
+/-- The fact type a rule derives whose consequent is declared derived only is one the sentences declare derived, where a
+sentence says a rule for it. -/
+theorem jruleOf_derives {objs : List Verbalization.Obj} {i : Bool} {c : Verbalization.Atom}
+    {as : List (Bool × Verbalization.Atom)} {b : Bool} {r : Join.JRule} {H : List String} (Y : List String)
+    (hH : ∀ k, (Join.resolve objs c.r).map (·.1) = some k → k ∈ H)
+    (h : Join.jruleOf objs (.drule i c as) = some (b, r)) (hd : derivedOnly objs c.r = true)
+    (ho : r.head.startsWith "OT " = false) : r.head ∈ unfixedIn (declsOf objs) H Y := by
+  rcases Join.atomLeg_spec.mp (Join.jruleOf_spec.mp h).2.1 with ⟨pq, hr, _⟩ | ⟨_, _, n, _, he, _⟩
+  · have hk := hH r.head (by rw [hr]; rfl)
+    unfold derivedOnly at hd
+    rw [hr] at hd
+    simp only [derivedOnlyIn, Bool.and_eq_true, List.contains_eq_mem, decide_eq_true_eq, Bool.not_eq_true',
+      decide_eq_false_iff_not] at hd
+    refine List.mem_filterMap.mpr ⟨(r.head, true), hd.1, ?_⟩
+    simp [List.contains_eq_mem, hk]
+  · rw [he] at ho
+    exact Bool.noConfusion ((startsWith_typeKey.mpr ⟨n, rfl⟩).symm.trans ho)
+
+/-- A rule sentence says a rule for the fact type its consequent names, bound to its variables or not. -/
+theorem ruledKey_of_bound {objs : List Verbalization.Obj} {o : Verbalization.Obj} {i : Bool} {c : Verbalization.Atom}
+    {as : List (Bool × Verbalization.Atom)} (h : boundOf o = .drule i c as) :
+    ruledKey objs o = (Join.resolve objs c.r).map (·.1) := by
+  cases o <;> simp only [boundOf, Verbalization.Obj.drule.injEq, reduceCtorEq] at h
+  · obtain ⟨-, rfl, -⟩ := h; rfl
+  · obtain ⟨-, rfl, -⟩ := h; rfl
+
+/-- The fact type an aggregate of the sentences derives is one they declare derived. -/
+theorem aggCands_derives {objs : List Verbalization.Obj} {B : List (String × Nat)} {a : Agg.ARule} (Y : List String)
+    (h : a ∈ aggCandsIn (Join.jruleOf objs) (Join.subPairs objs) (derivedOnly objs) (calcOf objs) B objs) :
+    a.head ∈ unfixedIn (declsOf objs) (ruledOf objs) Y := by
+  have ot : aggKeep B a = true → a.head.startsWith "OT " = false := by
+    intro hk
+    simp only [aggKeep, Bool.and_eq_true, Bool.not_eq_true'] at hk
+    exact hk.1.2
+  obtain ⟨o, ho, he⟩ := List.mem_filterMap.mp h
+  cases o with
+  | agg i c v f x as =>
+    simp only at he
+    split at he
+    · rename_i hd
+      split at he
+      · rename_i b r hj
+        obtain ⟨he, hk⟩ := Option.filter_eq_some_iff.mp he
+        obtain ⟨grp, xa, extra, pos, rfl⟩ := aggOfJ_some he
+        have hr : (foldAtom c v (freshSub (c :: as.map (·.2)))).r = c.r := by unfold foldAtom; split <;> rfl
+        exact jruleOf_derives Y (fun k he => List.mem_filterMap.mpr ⟨_, ho, by rw [hr] at he; exact he⟩) hj
+          (by rw [hr]; exact hd) (ot hk)
+      · cases he
+    · cases he
+  | _ =>
+    simp only at he
+    obtain ⟨he, hk⟩ := Option.filter_eq_some_iff.mp he
+    obtain ⟨_, _, _, _, r, _, _, hb, hd, hj, hc⟩ := calcOfIn_some he
+    obtain ⟨_, _, _, _, _, _, _, rfl, _⟩ := calcOfJ_some hc
+    exact jruleOf_derives Y (fun k hk' => List.mem_filterMap.mpr ⟨_, ho, by rw [ruledKey_of_bound hb]; exact hk'⟩) hj hd
+      (ot hk)
 
 /-! ### Membership tests: rules over fact types declared asserted only -/
 
@@ -3787,12 +5232,6 @@ def choiceOfIn (res : BReading → Option (String × Option (List Nat × List Na
     | none => []
   | _ => []
 
-/-- The fact types the sentences declare derived that the rules kept of theirs derive short of what they say. -/
-def shortHeads (objs : List Verbalization.Obj) : List String :=
-  shortKept (unfixedIn (declsOf objs) (ruledOf objs)) (failedOf objs) (objs.flatMap (ruleOf objs))
-    (rulesOf (mcPosOf (objs.flatMap (mcOf objs))) (unfixedIn (declsOf objs) (ruledOf objs)) (failedOf objs)
-      (objs.flatMap (ruleOf objs)))
-
 /-- The tests a choice sentence compiles to, over the objects. -/
 def choiceOf (objs : List Verbalization.Obj) : Verbalization.Obj → List Join.JRule :=
   choiceOfIn (Join.resolve objs) (shortHeads objs) (played objs)
@@ -3877,18 +5316,12 @@ def conjRule (a : Verbalization.Atom) (as : List Verbalization.Atom) : Verbaliza
 theorem conjRule_said {objs : List Verbalization.Obj} {a : Verbalization.Atom} {as : List Verbalization.Atom}
     {b : Bool} {r : Join.JRule} (h : Join.jruleOf objs (conjRule a as) = some (b, r)) :
     ∀ l ∈ r.legs, l.neg = false := by
-  obtain ⟨-, -, ⟨legss, hl, hr⟩, -⟩ := Join.jruleOf_spec.mp h
-  have hneg : ∀ ls ∈ legss, ∀ l ∈ ls, l.neg = false := mapM_all (fun na hna ls hls => by
+  obtain ⟨-, -, ⟨legs, hl, hr⟩, -⟩ := Join.jruleOf_spec.mp h
+  have hf : ∀ l ∈ legs, l.neg = false := mapM_all (fun na hna l hls => by
     obtain ⟨a', -, rfl⟩ := List.mem_map.mp (List.mem_filter.mp hna).1
-    exact Join.atomLegs_said hls) hl
-  have hf : ∀ l ∈ legss.flatten, l.neg = false := fun l hl' => by
-    obtain ⟨ls, hls, hl''⟩ := List.mem_flatten.mp hl'
-    exact hneg ls hls l hl''
+    exact Join.anteLeg_said hls) hl
   rw [hr]
-  intro l hl'
-  rcases List.mem_append.mp hl' with h' | h'
-  · exact hf l (List.mem_filter.mp h').1
-  · exact hf l (List.mem_filter.mp h').1
+  exact fun l hl' => hf l (List.mem_eraseDups.mp (Join.mem_saidFirst.mp hl'))
 
 /-- The test of facts said together, r the join they say as a bound rule (conjRule): each binding under which every
 fact holds, the first, the join's consequent, among them, and each comparison does, answered as the first fact. -/
@@ -3995,10 +5428,6 @@ def saidIf : Verbalization.Obj → List Verbalization.Atom × List (Bool × Verb
   | .jrule false cs as => (cs, as)
   | _ => ([], [])
 
-/-- Whether a noun is a value type or a subtype of one, vt saying which the readings declare value types. -/
-def valueIn (sp : List (Words × Words)) (vt : Words → Bool) (n : Words) : Bool :=
-  vt n || (Join.ancestorsIn sp sp.length [n]).any vt
-
 /-- A comparison's test the core checks: no leg over an object type's population (factLegs), its said legs binding
 every variable of what it reports and compares, and no two denied legs sharing a variable no said leg binds, as for a
 rule's test (testable). -/
@@ -4015,8 +5444,8 @@ def comparisonsIn (sp : List (Words × Words)) (res : BReading → Option (Strin
     (vt : Words → Bool) (modal : List Verbalization.Tok) (o : Verbalization.Obj) : List Join.JRule :=
   let s := saidIf (boundOf o)
   let path := Join.comparisonPath sp res s.1 s.2
-  (s.1.filter fun c => (Join.nounsOf c.r).all (valueIn sp vt)).filterMap fun c =>
-    (Join.comparisonOf sp res modal path c).filter comparable
+  (s.1.filter fun c => (Join.nounsOf c.r).all (Join.valueIn sp vt)).filterMap fun c =>
+    (Join.comparisonOf sp vt res modal path c).filter comparable
 
 /-- comparisonsIn over the objects' subtype pairs, resolver and value types. -/
 def comparisonsOf (objs : List Verbalization.Obj) (modal : List Verbalization.Tok) :
@@ -4030,8 +5459,8 @@ def obligatory : List Verbalization.Tok := [.kw (.deon .obligatory)]
 of two nouns both value types, over the path the rest of the sentence says, and is one the core checks. -/
 theorem mem_comparisonsOf {objs : List Verbalization.Obj} {modal : List Verbalization.Tok} {o : Verbalization.Obj}
     {t : Join.JRule} : t ∈ comparisonsOf objs modal o ↔
-      ∃ c ∈ (saidIf (boundOf o)).1, (∀ n ∈ Join.nounsOf c.r, valueIn (Join.subPairs objs) (valueNouns objs).contains n =
-        true) ∧ Join.comparisonOf (Join.subPairs objs) (Join.resolve objs) modal
+      ∃ c ∈ (saidIf (boundOf o)).1, (∀ n ∈ Join.nounsOf c.r, Join.valueIn (Join.subPairs objs) (valueNouns objs).contains n =
+        true) ∧ Join.comparisonOf (Join.subPairs objs) (valueNouns objs).contains (Join.resolve objs) modal
           (Join.comparisonPath (Join.subPairs objs) (Join.resolve objs) (saidIf (boundOf o)).1 (saidIf (boundOf o)).2)
           c = some t ∧ comparable t = true := by
   simp only [comparisonsOf, comparisonsIn, List.mem_filterMap, List.mem_filter, List.all_eq_true,
@@ -4091,11 +5520,11 @@ theorem comparison_named {objs : List Verbalization.Obj} {o : Verbalization.Obj}
       rw [h]
       rfl
     have hall : (Join.nounsOf (Join.retoldAtom (Join.told path) c).r).all
-        (valueIn (Join.subPairs objs) (valueNouns objs).contains) = true := List.all_eq_true.mpr hv
+        (Join.valueIn (Join.subPairs objs) (valueNouns objs).contains) = true := List.all_eq_true.mpr hv
     simp only [comparisonsOf, comparisonsIn, boundOf, saidIf, Join.comparisonPath, List.filter_cons, hop,
       Bool.false_eq_true, ↓reduceIte, List.filter_nil, List.map_nil, List.append_nil, hall, List.filterMap_cons,
       List.filterMap_nil, Join.comparisonOf_retold]
-    rw [show Join.comparisonOf (Join.subPairs objs) (Join.resolve objs) [] path c = some t from ht]
+    rw [show Join.comparisonOf (Join.subPairs objs) (valueNouns objs).contains (Join.resolve objs) [] path c = some t from ht]
     simp [Option.filter, hk]
 
 /-- A value comparison's test lists its said legs first, and they bind what it reads. -/
@@ -4106,201 +5535,33 @@ theorem comparisonsOf_testWF {objs : List Verbalization.Obj} {modal : List Verba
   rw [ht] at hs ⊢
   exact saidFirst_testWF (Join.comparisonTest_saidFirst hs)
 
-/-! ### Aggregates: a count or a sum over a bound rule's join -/
-
-/-- The aggregate a fold is. -/
-def foldOp : Verbalization.Fold → Agg.AggOp
-  | .count => .count
-  | .sum => .sum
-
-/-- The words a role of a reading is said in: its noun, after the adjective it binds. -/
-def roleWords (r : BReading) : Nat → Words
-  | 0 => r.head
-  | k + 1 => (r.mids[k]?.map fun m => Verbalization.hyph m.2.1 ++ m.2.2).getD []
-
-/-- The variable of the first role of an atom said in the words and with the subscript n names, and held to no value. -/
-def namedKey (al : List ((Words × Option Nat) × (Words × Option Nat))) (n : Words × Option Nat)
-    (a : Verbalization.Atom) : Option (Words × Option Nat) :=
-  (a.ts.zipIdx.find? fun tj => roleWords a.r tj.2 == n.1 && tj.1.sub == n.2 && tj.1.val.isNone).map
-    fun tj => Join.varKey al a tj.2 tj.1
-
-/-- A subscript no term of the atoms has. -/
-def freshSub (atoms : List Verbalization.Atom) : Nat :=
-  (atoms.flatMap fun a => a.ts.filterMap (·.sub)).foldl max 0 + 1
-
-/-- An aggregate sentence's consequent with the first role V names, held to no value, given the subscript n: the fold
-binds V's variable, and no antecedent reads it, whatever words the noun V names shares with another term's, as
-`total- Amount` shares its noun with the `Amount` it sums. -/
-def foldAtom (c : Verbalization.Atom) (v : Words × Option Nat) (n : Nat) : Verbalization.Atom :=
-  match c.ts.zipIdx.find? (fun tj => roleWords c.r tj.2 == v.1 && tj.1.sub == v.2 && tj.1.val.isNone) with
-  | some (_, j) => { c with ts := c.ts.zipIdx.map fun tj => if tj.2 == j then { tj.1 with sub := some n } else tj.1 }
-  | none => c
-
-/-- The aggregate over a join r: its consequent's arguments regrouped as the group's key grp, the value folded xa, and
-the other values extra, the fold's answer standing at pos among the head's values. -/
-def aggRule (r : Join.JRule) (grp : List Join.Arg) (xa : Join.Arg) (extra : List Join.Arg) (pos : Nat)
-    (f : Verbalization.Fold) : Agg.ARule :=
-  { head := r.head, jr := { r with out := grp ++ xa :: extra }, nkey := grp.length, pos := pos, op := foldOp f }
-
-/-- The values a join's said legs bind. -/
-def saidArgs (r : Join.JRule) : List Join.Arg := (r.legs.filter (!·.neg)).flatMap (·.args)
-
-/-- Whether an aggregate's join r cannot give it: a leg or a comparison reads the variable va the fold answers, or the
-value folded xa or a variable of the key grp is bound by no said leg. -/
-def aggBad (r : Join.JRule) (va xa : Join.Arg) (grp : List Join.Arg) : Bool :=
-  (r.legs.any fun l => l.args.contains va) || (r.cmps.any fun q => q.a == va || q.b == va) ||
-    !((xa :: grp).all fun a => !(a matches .var _) || (saidArgs r).contains a)
-
-/-- A row's values past the key grp and the value folded xa: none for a count, and for a sum every other variable the
-said legs bind, so a value is summed once for each row of the join that holds it. -/
-def aggExtra (f : Verbalization.Fold) (r : Join.JRule) (xa : Join.Arg) (grp : List Join.Arg) : List Join.Arg :=
-  match f with
-  | .count => []
-  | .sum => ((saidArgs r).filter fun a => !(xa :: grp).contains a && a matches .var _).eraseDups
-
-/-- An aggregate sentence's aggregate, from the join r its consequent and antecedents compile to as a bound rule's
-(Join.jruleOfIn), its subtype links al and its variables ks: the fold's answer stands at the consequent's role V names,
-and the group's key is the consequent's other roles, in the order the fact type is declared in; a row is the key and
-the value of the role X names in an antecedent, and, for a sum, every other variable the said legs bind, so a value is
-summed once for each row of the join that holds it. None where V names no role of the consequent, an antecedent reads
-V's variable, or the key or X's variable is bound by no said leg. -/
-def aggOfJ (al : List ((Words × Option Nat) × (Words × Option Nat))) (ks : List (Words × Option Nat))
-    (c : Verbalization.Atom) (v : Words × Option Nat) (f : Verbalization.Fold) (x : Words × Option Nat)
-    (as : List (Bool × Verbalization.Atom)) (r : Join.JRule) : Option Agg.ARule :=
-  match namedKey al v c, (as.map (·.2)).findSome? (namedKey al x) with
-  | some vk, some xk =>
-    match r.out.idxOf? (.var (ks.idxOf vk)) with
-    | some pos =>
-      if aggBad r (.var (ks.idxOf vk)) (.var (ks.idxOf xk)) (r.out.eraseIdx pos) then none
-      else some (aggRule r (r.out.eraseIdx pos) (.var (ks.idxOf xk))
-        (aggExtra f r (.var (ks.idxOf xk)) (r.out.eraseIdx pos)) pos f)
-    | none => none
-  | _, _ => none
-
-theorem aggOfJ_some {al : List ((Words × Option Nat) × (Words × Option Nat))} {ks : List (Words × Option Nat)}
-    {c : Verbalization.Atom} {v : Words × Option Nat} {f : Verbalization.Fold} {x : Words × Option Nat}
-    {as : List (Bool × Verbalization.Atom)} {r : Join.JRule} {a : Agg.ARule} (h : aggOfJ al ks c v f x as r = some a) :
-    ∃ grp xa extra pos, a = aggRule r grp xa extra pos f := by
-  unfold aggOfJ at h
-  split at h
-  · split at h
-    · split at h
-      · cases h
-      · exact ⟨_, _, _, _, (Option.some.inj h).symm⟩
-    · cases h
-  · cases h
-
-/-- An aggregate is well formed, its join is the rule's with the consequent regrouped, and its head is the rule's. -/
-theorem aggRule_spec (r : Join.JRule) (grp : List Join.Arg) (xa : Join.Arg) (extra : List Join.Arg) (pos : Nat)
-    (f : Verbalization.Fold) :
-    (aggRule r grp xa extra pos f).WF ∧ (aggRule r grp xa extra pos f).jr.legs = r.legs ∧
-      (aggRule r grp xa extra pos f).jr.head = r.head ∧ (aggRule r grp xa extra pos f).head = r.head := by
-  refine ⟨?_, rfl, rfl, rfl⟩
-  simp only [Agg.ARule.WF, aggRule, List.length_append, List.length_cons]
-  omega
-
-/-- Whether an aggregate is kept: its join reads no object type's population and its head is a fact type, and it
-derives a value at each position of B of the fact type it derives. -/
-def aggKeep (B : List (String × Nat)) (a : Agg.ARule) : Bool :=
-  roundJoin a.jr && !a.head.startsWith "OT " && B.all fun bp => bp.1 != a.head || decide (bp.2 < a.nkey + 1)
-
-/-- The aggregates the sentences objs give, each compiled through jr, the bound rules' compiler over the subtype pairs
-sp, its consequent's role V names given a subscript of its own (foldAtom), where its consequent's fact type is declared
-derived only (don) and aggKeep keeps it. -/
-def aggCandsIn (jr : Verbalization.Obj → Option (Bool × Join.JRule)) (sp : List (Words × Words))
-    (don : BReading → Bool) (B : List (String × Nat)) (objs : List Verbalization.Obj) : List Agg.ARule :=
-  objs.filterMap fun o => match o with
-    | .agg i c v f x as =>
-      if don c.r then
-        match jr (.drule i (foldAtom c v (freshSub (c :: as.map (·.2)))) as) with
-        | some (_, r) =>
-          let c' := foldAtom c v (freshSub (c :: as.map (·.2)))
-          let atoms := c' :: as.map (·.2)
-          let al := Join.linksIn sp atoms
-          (aggOfJ al (Join.keysOf al atoms) c' (v.1, some (freshSub (c :: as.map (·.2)))) f x as r).filter
-            (aggKeep B)
-        | none => none
-      else none
-    | _ => none
-
-/-- The aggregates of A kept beside the rules R, each in turn where the rules and the aggregates kept with it are
-stratified as the levels see them (CSchema.lv), after those of acc. -/
-def keepEach (R : List Join.JRule) : List Agg.ARule → List Agg.ARule → List Agg.ARule
-  | acc, [] => acc
-  | acc, a :: as =>
-    keepEach R (if stratB (R ++ (acc ++ [a]).map Agg.ARule.stand) then acc ++ [a] else acc) as
-
-theorem keepEach_strat (R : List Join.JRule) :
-    ∀ (acc A : List Agg.ARule), stratB (R ++ acc.map Agg.ARule.stand) = true →
-      stratB (R ++ (keepEach R acc A).map Agg.ARule.stand) = true
-  | acc, [], h => h
-  | acc, a :: as, h => by
-    unfold keepEach
-    split
-    · exact keepEach_strat R _ as (by assumption)
-    · exact keepEach_strat R _ as h
-
-theorem mem_keepEach {R : List Join.JRule} :
-    ∀ {acc A : List Agg.ARule} {a : Agg.ARule}, a ∈ keepEach R acc A → a ∈ acc ∨ a ∈ A
-  | acc, [], a, h => .inl h
-  | acc, b :: bs, a, h => by
-    unfold keepEach at h
-    rcases mem_keepEach h with h | h
-    · split at h
-      · rcases List.mem_append.mp h with h | h
-        · exact .inl h
-        · exact .inr (List.mem_cons.mpr (.inl (List.mem_singleton.mp h)))
-      · exact .inl h
-    · exact .inr (List.mem_cons_of_mem _ h)
-
-/-- The aggregates of A kept beside the stratified rules R: all of them where the rules and they are stratified as the
-levels see them, and otherwise those keepEach keeps, one at a time. Checking them together costs one stratification
-where most corpora need no other. -/
-def keepAggs (R : List Join.JRule) (A : List Agg.ARule) : List Agg.ARule :=
-  if stratB (R ++ A.map Agg.ARule.stand) then A else keepEach R [] A
-
-theorem keepAggs_strat {R : List Join.JRule} (A : List Agg.ARule) (h : stratB R = true) :
-    stratB (R ++ (keepAggs R A).map Agg.ARule.stand) = true := by
-  unfold keepAggs
-  split
-  · assumption
-  · exact keepEach_strat R [] A (by rw [List.map_nil, List.append_nil]; exact h)
-
-theorem mem_keepAggs {R : List Join.JRule} {A : List Agg.ARule} {a : Agg.ARule} (h : a ∈ keepAggs R A) : a ∈ A := by
-  unfold keepAggs at h
-  split at h
-  · exact h
-  · exact (mem_keepEach h).resolve_left List.not_mem_nil
-
 /-- The pairs of joins a join subset sentence compiles to (Join.jsubOfIn), over the subtype pairs the sentences declare
 and their resolver; any other sentence gives none. -/
 def subOf (objs : List Verbalization.Obj) (o : Verbalization.Obj) : List (Join.JRule × Join.JRule) :=
-  Join.jsubOfIn (Join.subPairs objs) (Join.resolve objs) o
+  Join.jsubOfIn (Join.subPairs objs) (valueNouns objs).contains (Join.resolve objs) o
 
 /-- The schema the objects parsed say. -/
 def schemaOf (objs : List Verbalization.Obj) : CSchema where
   ucs := objs.flatMap (ucOf objs)
   mcs := objs.flatMap (mcOf objs)
-  rules := rulesOf (mcPosOf (objs.flatMap (mcOf objs))) (unfixedIn (declsOf objs) (ruledOf objs)) (failedOf objs)
-    (objs.flatMap (ruleOf objs))
+  rules := (keptBy objs).1
   tests := objs.flatMap (testsOf objs) ++ valTestsOfV (playedAr objs) (valsOf objs) ++
     (objs.flatMap (ringOf objs)).eraseDups ++ objs.flatMap (choiceOf objs) ++ objs.flatMap (conjTestsOf objs false) ++
     (objs.flatMap (comparisonsOf objs [])).eraseDups
   lits := litsOfV (valsOf objs)
   xucs := objs.flatMap (xucOf objs)
   subs := objs.flatMap (subOf objs)
-  aggs := keepAggs (rulesOf (mcPosOf (objs.flatMap (mcOf objs))) (unfixedIn (declsOf objs) (ruledOf objs))
-    (failedOf objs) (objs.flatMap (ruleOf objs)))
-    (aggCandsIn (Join.jruleOf objs) (Join.subPairs objs) (derivedOnly objs) (mcPosOf (objs.flatMap (mcOf objs))) objs)
+  aggs := (keptBy objs).2
 
 /-- Each aggregate of the schema is an aggregate sentence's, its consequent's fact type declared derived only, compiled
-from the join its consequent and antecedents compile to as a bound rule's, and kept by aggKeep. -/
+from the join its consequent and antecedents compile to as a bound rule's, or the value a rule sentence calculates
+(calcOf), and is kept by aggKeep. -/
 theorem mem_aggs {objs : List Verbalization.Obj} {a : Agg.ARule} (h : a ∈ (schemaOf objs).aggs) :
-    ∃ i c v f x as b r, Verbalization.Obj.agg i c v f x as ∈ objs ∧ derivedOnly objs c.r = true ∧
-      Join.jruleOf objs (.drule i (foldAtom c v (freshSub (c :: as.map (·.2)))) as) = some (b, r) ∧
-      (∃ al ks c' vn, aggOfJ al ks c' vn f x as r = some a) ∧
+    ((∃ i c v f x as b r, Verbalization.Obj.agg i c v f x as ∈ objs ∧ derivedOnly objs c.r = true ∧
+        Join.jruleOf objs (.drule i (foldAtom c v (freshSub (c :: as.map (·.2)))) as) = some (b, r) ∧
+        ∃ al ks c' vn, aggOfJ al ks c' vn f x as r = some a) ∨ ∃ o ∈ objs, calcOf objs o = some a) ∧
       aggKeep (mcPosOf (objs.flatMap (mcOf objs))) a = true := by
-  obtain ⟨o, ho, he⟩ := List.mem_filterMap.mp (mem_keepAggs h)
+  obtain ⟨o, ho, he⟩ := List.mem_filterMap.mp (mem_keptOf_aggs h)
   cases o with
   | agg i c v f x as =>
     simp only at he
@@ -4309,14 +5570,62 @@ theorem mem_aggs {objs : List Verbalization.Obj} {a : Agg.ARule} (h : a ∈ (sch
       split at he
       · rename_i b r hj
         obtain ⟨he, hk⟩ := Option.filter_eq_some_iff.mp he
-        exact ⟨i, c, v, f, x, as, b, r, ho, hd, hj, ⟨_, _, _, _, he⟩, hk⟩
+        exact ⟨.inl ⟨i, c, v, f, x, as, b, r, ho, hd, hj, _, _, _, _, he⟩, hk⟩
       · cases he
     · cases he
-  | _ => simp at he
+  | _ =>
+    simp only at he
+    obtain ⟨he, hk⟩ := Option.filter_eq_some_iff.mp he
+    exact ⟨.inr ⟨_, ho, he⟩, hk⟩
+
+/-- Each aggregate of the schema folds a row that holds a value past its key, over a join whose legs are a bound rule's
+and whose head is its own. -/
+theorem aggs_shape {objs : List Verbalization.Obj} {a : Agg.ARule} (h : a ∈ (schemaOf objs).aggs) :
+    a.WF ∧ a.jr.head = a.head ∧ aggKeep (mcPosOf (objs.flatMap (mcOf objs))) a = true ∧
+      ∃ i c as b r, Join.jruleOf objs (.drule i c as) = some (b, r) ∧ a.jr.legs = r.legs := by
+  obtain ⟨⟨_, _, _, _, _, _, b, r, _, _, hr, _, _, _, _, hj⟩ | ⟨o, _, hc⟩, hk⟩ := mem_aggs h
+  · obtain ⟨grp, xa, extra, pos, rfl⟩ := aggOfJ_some hj
+    exact ⟨(aggRule_spec r grp xa extra pos _).1, rfl, hk, _, _, _, b, r, hr, rfl⟩
+  · obtain ⟨_, _, _, b, r, _, _, _, _, hr, hj⟩ := calcOfIn_some hc
+    obtain ⟨grp, ins, cs, pos, f, _, _, rfl, hi, _⟩ := calcOfJ_some hj
+    refine ⟨?_, rfl, hk, _, _, _, b, r, hr, rfl⟩
+    have := List.length_pos_iff.mpr hi
+    simp only [Agg.ARule.WF, calcRule, List.length_append]
+    omega
+
+/-- A calculated value of the schema is what its steps give in each row of its join (Fn.answer): the value goes with the
+row's key, and a row they give none has no fact. -/
+theorem aggs_calc {objs : List Verbalization.Obj} {a : Agg.ARule} (h : a ∈ (schemaOf objs).aggs)
+    (hs : a.op.single = true) : ∃ ss k, ∀ (r : List String) (o : Option String), r.length = a.jr.out.length →
+      Fn.answer ss k (r.drop a.nkey) = some o →
+        a.rowFact? r = o.map fun s => (a.head, a.place (r.take a.nkey) s) := by
+  obtain ⟨⟨_, _, _, f, _, _, _, r, _, _, _, _, _, _, _, hj⟩ | ⟨o, _, hc⟩, _⟩ := mem_aggs h
+  · obtain ⟨grp, xa, extra, pos, rfl⟩ := aggOfJ_some hj
+    cases f <;> cases hs
+  · obtain ⟨_, _, _, _, _, _, _, _, _, _, hj⟩ := calcOfIn_some hc
+    obtain ⟨_, _, _, _, _, ss, k, rfl, _, hf, _⟩ := calcOfJ_some hj
+    exact ⟨ss, k, fun r o hr ho => Agg.calc_row rfl hf (aggs_shape h).1 hr ho⟩
 
 /-- The schema's rules and aggregates are stratified as the levels see them. -/
 theorem schemaOf_lv_strat (objs : List Verbalization.Obj) : stratB (schemaOf objs).lv = true :=
-  keepAggs_strat _ (rulesOf_strat _ _ _ _)
+  keptOf_strat _ _ _ _ _
+
+/-- No rule and no aggregate of the schema denies a fact type declared derived that the schema derives short of what the
+sentences say: a denied leg reads all that they derive. -/
+theorem schemaOf_denied {objs : List Verbalization.Obj} {l : Join.Leg} (hn : l.neg = true)
+    (hU : l.ft ∈ unfixedIn (declsOf objs) (ruledOf objs) (yieldedOf objs))
+    (h : (∃ r ∈ (schemaOf objs).rules, l ∈ r.legs) ∨ ∃ a ∈ (schemaOf objs).aggs, l ∈ a.jr.legs) :
+    l.ft ∉ shortHeads objs :=
+  keptOf_denied (fun _ ha => aggCands_derives _ ha) hn hU h
+
+/-- The fact types derived short are those declared derived that no rule, aggregate or fold derives, those a sentence
+says a rule for that is not kept, and those a rule or an aggregate derives from one that is short. -/
+theorem mem_shortHeads {objs : List Verbalization.Obj} {k : String} :
+    k ∈ shortHeads objs ↔ Short (unfixedIn (declsOf objs) (ruledOf objs) (yieldedOf objs))
+      (failedOf objs ++ ((withAggs (objs.flatMap (ruleOf objs)) (aggsSaid objs)).filter
+        fun r => !(schemaOf objs).lv.contains r).map (·.head))
+      (withAggs (objs.flatMap (ruleOf objs)) (aggsSaid objs)) k :=
+  mem_shortOf
 
 /-- A leg of an external uniqueness is said, and holds the head noun's variable and its own. -/
 theorem xucLegOf_some {o : Option (String × Option (List Nat × List Nat))} {lead : Bool} {i : Nat} {l : Join.Leg}
@@ -4706,7 +6015,8 @@ declared derived and the core's round runs the join: each of the join's bindings
 theorem mem_druleOf {objs : List Verbalization.Obj} {i : Bool} {c : Verbalization.Atom}
     {as : List (Bool × Verbalization.Atom)} {r : Join.JRule} :
     r ∈ druleOf objs i c as ↔ ∃ b r0, Join.jruleOf objs (.drule i c as) = some (b, r0) ∧ derived objs c.r = true ∧
-      roundJoin r0 = true ∧ r ∈ bindPop (varNounIn (Join.subPairs objs) (c :: as.map (·.2))) (popOf objs) r0 := by
+      roundJoin r0 = true ∧ r ∈ bindPop (varNounIn (Join.subPairs objs) (c :: as.map (·.2))) (popOf objs)
+        (withGiven (valueVarIn (Join.subPairs objs) (valueNouns objs).contains (c :: as.map (·.2))) r0) := by
   unfold druleOf
   split
   · rename_i b r0 hj
@@ -4736,37 +6046,58 @@ theorem ruleOf_plain {objs : List Verbalization.Obj} {i : Bool} {c : BReading} {
   simp only [ruleOf]
 
 /-- The rules the sentences compile to: the chained rules of the rules over bare nouns of two said antecedents
-(chainRule_of says where there is one), and the joins of each bound rule, and of each other rule over bare nouns read
-as the rule bound to its variables it says, that compiles (Join.jruleOf_spec) whose consequent is declared derived and
-whose join the core's round runs, each variable of its consequent and its comparisons that no said leg binds read from
-its noun's population (bindPop). -/
+(chainRule_of says where there is one), and the joins of each bound rule, and of each rule over bare nouns that chains
+none read as the rule bound to its variables it says, that compiles (Join.jruleOf_spec) whose consequent is declared derived and
+whose join the core's round runs, each variable of its consequent and its comparisons that no said leg binds what an
+equality gives it, where it is a value type's (withGiven), and else read from its noun's population (bindPop). -/
 theorem mem_ruleOf {objs : List Verbalization.Obj} {r : Join.JRule} :
     r ∈ objs.flatMap (ruleOf objs) ↔
       (∃ i c p q, Verbalization.Obj.rule i c [(false, p), (false, q)] ∈ objs ∧ r ∈ chainRule objs c p q) ∨
       (∃ i c as b r0, (Verbalization.Obj.drule i c as ∈ objs ∨ ∃ c' as', Verbalization.Obj.rule i c' as' ∈ objs ∧
-          (∀ p q, as' ≠ [(false, p), (false, q)]) ∧ c = bareAtom c' ∧ as = as'.map fun a => (a.1, bareAtom a.2)) ∧
+          (∀ p q, as' = [(false, p), (false, q)] → chainRule objs c' p q = []) ∧ c = bareAtom c' ∧
+          as = as'.map fun a => (a.1, bareAtom a.2)) ∧
         Join.jruleOf objs (.drule i c as) = some (b, r0) ∧ derived objs c.r = true ∧ roundJoin r0 = true ∧
-        r ∈ bindPop (varNounIn (Join.subPairs objs) (c :: as.map (·.2))) (popOf objs) r0) := by
+        r ∈ bindPop (varNounIn (Join.subPairs objs) (c :: as.map (·.2))) (popOf objs)
+          (withGiven (valueVarIn (Join.subPairs objs) (valueNouns objs).contains (c :: as.map (·.2))) r0)) := by
   simp only [List.mem_flatMap]
   constructor
   · rintro ⟨o, ho, hr⟩
     unfold ruleOf at hr
     split at hr
     · split at hr
-      · exact Or.inl ⟨_, _, _, _, ho, hr⟩
+      · split at hr
+        · rename_i he
+          obtain ⟨b, r0, hj, hd, hround, hb⟩ := mem_druleOf.mp hr
+          refine Or.inr ⟨_, _, _, b, r0, Or.inr ⟨_, _, ho, fun p q h => ?_, rfl, rfl⟩, hj, hd, hround, hb⟩
+          simp only [List.cons.injEq, Prod.mk.injEq, true_and, and_true] at h
+          obtain ⟨rfl, rfl⟩ := h
+          exact List.isEmpty_iff.mp he
+        · exact Or.inl ⟨_, _, _, _, ho, hr⟩
       · rename_i hne
         obtain ⟨b, r0, hj, hd, hround, hb⟩ := mem_druleOf.mp hr
-        exact Or.inr ⟨_, _, _, b, r0, Or.inr ⟨_, _, ho, fun p q h => hne p q h, rfl, rfl⟩, hj, hd, hround, hb⟩
+        exact Or.inr ⟨_, _, _, b, r0, Or.inr ⟨_, _, ho, fun p q h => absurd h (hne p q), rfl, rfl⟩, hj, hd, hround, hb⟩
     · obtain ⟨b, r0, hj, hd, hround, hb⟩ := mem_druleOf.mp hr
       exact Or.inr ⟨_, _, _, b, r0, Or.inl ho, hj, hd, hround, hb⟩
     · cases hr
-  · rintro (⟨i, c, p, q, ho, hr⟩ | ⟨i, c, as, b, r0, ho | ⟨c', as', ho, hne, rfl, rfl⟩, hj, hd, hround, hb⟩)
-    · exact ⟨_, ho, by simpa [ruleOf] using hr⟩
+  · rintro (⟨i, c, p, q, ho, hr⟩ | ⟨i, c, as, b, r0, ho | ⟨c', as', ho, hch, rfl, rfl⟩, hj, hd, hround, hb⟩)
+    · refine ⟨_, ho, ?_⟩
+      simp only [ruleOf]
+      rw [ite_eq_right fun h => by rw [List.isEmpty_iff.mp h] at hr; cases hr]
+      exact hr
     · exact ⟨_, ho, by simp only [ruleOf]; exact mem_druleOf.mpr ⟨b, r0, hj, hd, hround, hb⟩⟩
-    · exact ⟨_, ho, by rw [ruleOf_plain hne]; exact mem_druleOf.mpr ⟨b, r0, hj, hd, hround, hb⟩⟩
+    · refine ⟨_, ho, ?_⟩
+      have hb := mem_druleOf.mpr ⟨b, r0, hj, hd, hround, hb⟩
+      by_cases h : ∃ p q, as' = [(false, p), (false, q)]
+      · obtain ⟨p, q, rfl⟩ := h
+        simp only [ruleOf]
+        rw [ite_eq_left (List.isEmpty_iff.mpr (hch p q rfl))]
+        exact hb
+      · rw [ruleOf_plain fun p q e => h ⟨p, q, e⟩]
+        exact hb
 
 /-- The schema's rules are stratified. -/
-theorem schemaOf_strat (objs : List Verbalization.Obj) : stratB (schemaOf objs).rules = true := rulesOf_strat _ _ _ _
+theorem schemaOf_strat (objs : List Verbalization.Obj) : stratB (schemaOf objs).rules = true :=
+  stratB_sub (fun _ hr => List.mem_append_left _ hr) (schemaOf_lv_strat objs)
 
 /-- The schema's rules are rules the sentences compile to, each deriving a value at each position a mandatory
 constraint reads of its consequent's fact type; they hold each such rule whose denied legs each read a fact type that
@@ -4776,13 +6107,12 @@ theorem mem_rules {objs : List Verbalization.Obj} {r : Join.JRule} :
     (r ∈ (schemaOf objs).rules → r ∈ objs.flatMap (ruleOf objs) ∧
       ∀ p, (r.head, p) ∈ (schemaOf objs).mcPos → p < r.out.length) ∧
     (r ∈ objs.flatMap (ruleOf objs) →
-      (∀ l ∈ r.legs, l.neg = true → l.ft ∉ unfixedIn (declsOf objs) (ruledOf objs) ∧
+      (∀ l ∈ r.legs, l.neg = true → l.ft ∉ unfixedIn (declsOf objs) (ruledOf objs) (yieldedOf objs) ∧
         ∀ r' ∈ objs.flatMap (ruleOf objs), r'.head ≠ l.ft) →
       (∀ p, (r.head, p) ∈ (schemaOf objs).mcPos → p < r.out.length) → r ∈ (schemaOf objs).rules) := by
   refine ⟨fun h => ?_, fun hr hd hb => ?_⟩
-  · obtain ⟨h1, h2⟩ := mem_posRules.mp h
-    exact ⟨mem_keepStrat h1, h2⟩
-  · refine mem_posRules.mpr ⟨keepFixed_keepStrat (List.mem_filter.mpr ⟨hr, List.all_eq_true.mpr fun l hl => ?_⟩), hb⟩
+  · exact mem_keptOf_rules h
+  · refine keptOf_fixed (List.mem_filter.mpr ⟨hr, List.all_eq_true.mpr fun l hl => ?_⟩) hb
     cases hn : l.neg
     · rfl
     · obtain ⟨h1, h2⟩ := hd l hl hn
@@ -4813,9 +6143,9 @@ theorem testable_iff {r : Join.JRule} :
 theorem jruleOf_saidFirst {objs : List Verbalization.Obj} {i : Bool} {c : Verbalization.Atom}
     {as : List (Bool × Verbalization.Atom)} {b : Bool} {r : Join.JRule}
     (h : Join.jruleOf objs (.drule i c as) = some (b, r)) : Join.saidFirst r.legs = r.legs := by
-  obtain ⟨-, -, ⟨legss, -, hl⟩, -⟩ := Join.jruleOf_spec.mp h
+  obtain ⟨-, -, ⟨legs, -, hl⟩, -⟩ := Join.jruleOf_spec.mp h
   rw [hl]
-  exact Join.saidFirst_saidFirst legss.flatten
+  exact Join.saidFirst_saidFirst legs.eraseDups
 
 /-- The tests of sentences os, over the declarations of objs, are their bound rules', a rule over bare nouns read as
 the bound rule it says (boundOf): each whose consequent's fact type is declared asserted only and whose join reads no
@@ -5471,26 +6801,30 @@ def chainRuleIn (ds : Named) (as : List (BReading × BReading)) (dk : List (Stri
   | _, _, _ => []
 
 /-- druleOf over the declared readings, the alternates, the declarations and the subtype pairs sp, each listed once,
-the patterns a noun's population is read from given by pr, its join compiled by jr. -/
+the value types vt, the patterns a noun's population is read from given by pr, its join compiled by jr. -/
 def druleOfD (ds : Named) (as : List (BReading × BReading)) (dk : List (String × Bool))
-    (sp : List (Words × Words)) (pr : Words → List Join.Leg)
+    (sp : List (Words × Words)) (vt : Words → Bool) (pr : Words → List Join.Leg)
     (jr : Verbalization.Obj → Option (Bool × Join.JRule)) (i : Bool) (c : Verbalization.Atom)
     (ants : List (Bool × Verbalization.Atom)) : List Join.JRule :=
   match jr (.drule i c ants) with
   | some (_, r) =>
-    if derivedD ds as dk c.r && roundJoin r then bindPop (varNounIn sp (c :: ants.map (·.2))) pr r else []
+    if derivedD ds as dk c.r && roundJoin r then
+      bindPop (varNounIn sp (c :: ants.map (·.2))) pr (withGiven (valueVarIn sp vt (c :: ants.map (·.2))) r)
+    else []
   | none => []
 
 /-- ruleOf over the declared readings, the alternates, the declarations and the subtype pairs sp, each listed once, the
 patterns a noun's population is read from given by pr, its bound rules compiled by jr. -/
 def ruleOfD (ds : Named) (as : List (BReading × BReading)) (dk : List (String × Bool))
-    (sp : List (Words × Words)) (pr : Words → List Join.Leg)
+    (sp : List (Words × Words)) (vt : Words → Bool) (pr : Words → List Join.Leg)
     (jr : Verbalization.Obj → Option (Bool × Join.JRule)) : Verbalization.Obj → List Join.JRule
   | .rule i c ants =>
     match ants with
-    | [(false, p), (false, q)] => chainRuleIn ds as dk c p q
-    | _ => druleOfD ds as dk sp pr jr i (bareAtom c) (ants.map fun a => (a.1, bareAtom a.2))
-  | .drule i c ants => druleOfD ds as dk sp pr jr i c ants
+    | [(false, p), (false, q)] =>
+      let ch := chainRuleIn ds as dk c p q
+      if ch.isEmpty then druleOfD ds as dk sp vt pr jr i (bareAtom c) [(false, bareAtom p), (false, bareAtom q)] else ch
+    | _ => druleOfD ds as dk sp vt pr jr i (bareAtom c) (ants.map fun a => (a.1, bareAtom a.2))
+  | .drule i c ants => druleOfD ds as dk sp vt pr jr i c ants
   | _ => []
 
 /-- consKey over the declared readings and the alternates, each listed once. -/
@@ -5505,11 +6839,16 @@ def ruledKeyIn (ds : Named) (as : List (BReading × BReading)) : Verbalization.O
   | o => consKeyIn ds as o
 
 /-- failedOf over the declared readings, the alternates, the declarations and the subtype pairs sp, each listed once,
-the patterns a noun's population is read from given by pr, its bound rules compiled by jr. -/
+the patterns a noun's population is read from given by pr, its bound rules compiled by jr, the values its rules
+calculate given by cr and the positions the mandatory constraints read by B. -/
 def failedIn (ds : Named) (as : List (BReading × BReading)) (dk : List (String × Bool))
-    (sp : List (Words × Words)) (pr : Words → List Join.Leg)
-    (jr : Verbalization.Obj → Option (Bool × Join.JRule)) (objs : List Verbalization.Obj) : List String :=
-  objs.filterMap fun o => if (ruleOfD ds as dk sp pr jr o).isEmpty then consKeyIn ds as o else none
+    (sp : List (Words × Words)) (vt : Words → Bool) (pr : Words → List Join.Leg)
+    (jr : Verbalization.Obj → Option (Bool × Join.JRule)) (cr : Verbalization.Obj → Option Agg.ARule)
+    (B : List (String × Nat)) (objs : List Verbalization.Obj) : List String :=
+  objs.filterMap fun o =>
+    if (ruleOfD ds as dk sp vt pr jr o).isEmpty && (aggCandsIn jr sp (derivedOnlyD ds as dk) cr B [o]).isEmpty then
+      ruledKeyIn ds as o
+    else none
 
 /-- assertedOnly over the declared readings, the alternates and the declarations, each listed once. -/
 def assertedOnlyD (ds : Named) (as : List (BReading × BReading)) (dk : List (String × Bool))
@@ -5531,6 +6870,24 @@ def testsOfD (ds : Named) (as : List (BReading × BReading)) (dk : List (String 
       else []
     | none => []
   | _ => []
+
+/-- What the sentences say of calculated values: their value types, the fact types a function calculates and the
+decimals their nouns are held to. -/
+structure CalcSaid where
+  vals : List Words
+  fns : List FnType
+  scales : List (Words × String)
+
+/-- Each list read off the sentences once, over the declared readings and the uniqueness constraints ucs. A compile
+makes it before it asks any sentence: made again for each of n sentences, it is n passes over the n of them. -/
+def calcSaidD (ds : Named) (ucs : List (String × List Nat)) (objs : List Verbalization.Obj) : CalcSaid :=
+  { vals := valueNouns objs, fns := fnTypesIn (ftKeyIn ds) (declared objs) ucs objs, scales := scalesOf objs }
+
+/-- calcOf over the declared readings, the alternates, the declarations, the subtype pairs sp and what the sentences say
+of calculated values, each listed once, its bound rules compiled by jr. -/
+def calcOfD (ds : Named) (as : List (BReading × BReading)) (dk : List (String × Bool)) (sp : List (Words × Words))
+    (jr : Verbalization.Obj → Option (Bool × Join.JRule)) (cs : CalcSaid) : Verbalization.Obj → Option Agg.ARule :=
+  calcOfIn jr sp (resolveIn ds as) cs.vals.contains cs.fns cs.scales (derivedOnlyD ds as dk)
 
 /-- ringOf over the declared readings and the alternates, each listed once. -/
 def ringOfD (ds : Named) (as : List (BReading × BReading)) : Verbalization.Obj → List Join.JRule
@@ -5554,23 +6911,30 @@ def compileFast (objs : List Verbalization.Obj) : CSchema × List String :=
   let dk := declsIn ds objs
   let rt := roleTable ds objs
   let ps := Join.subPairs objs
-  let jr := Join.jruleOfIn ps (resolveIn ds as)
+  let vt := (valueNouns objs).contains
+  let jr := Join.jruleOfIn ps vt (resolveIn ds as)
   let pr := playedArIn (roleTableAr ps ds objs)
-  let po := popIn (resolveIn ds as) (valueNouns objs).contains pr
+  let po := popIn ps (resolveIn ds as) vt pr
   let ms := objs.flatMap (mcOfD ds as (playedAllIn (roleTableAll ps ds objs)))
   let U := unfixedIn dk (objs.filterMap (ruledKeyIn ds as))
-  let F := failedIn ds as dk ps po jr objs
-  let C := objs.flatMap (ruleOfD ds as dk ps po jr)
-  let rs := rulesOf (mcPosOf ms) U F C
-  let sh := shortKept U F C rs
-  ({ ucs := objs.flatMap (ucOfD ds as), mcs := ms, rules := rs,
+    (yieldedIn (fun r => (resolveIn ds as r).map (·.1)) (declared objs ++ as.map (·.2)) objs)
+  let us := objs.flatMap (ucOfD ds as)
+  let cs := calcSaidD ds us objs
+  let cr := calcOfD ds as dk ps jr cs
+  let B := mcPosOf ms
+  let A := aggCandsIn jr ps (derivedOnlyD ds as dk) cr B objs
+  let F := failedIn ds as dk ps vt po jr cr B objs
+  let C := objs.flatMap (ruleOfD ds as dk ps vt po jr)
+  let kept := keptOf B U F C A
+  let sh := shortWith U F C A kept
+  ({ ucs := us, mcs := ms, rules := kept.1,
      tests := objs.flatMap (testsOfD ds as dk jr) ++ valTestsOfV pr (valsOf objs) ++
        (objs.flatMap (ringOfD ds as)).eraseDups ++ objs.flatMap (choiceOfIn (resolveIn ds as) sh (playedIn rt)) ++
        objs.flatMap (conjTestsIn jr false) ++
        (objs.flatMap (comparisonsIn ps (resolveIn ds as) (valueNouns objs).contains [])).eraseDups,
      lits := litsOfV (valsOf objs), xucs := objs.flatMap (xucOfIn (resolveIn ds as)),
-     subs := objs.flatMap (Join.jsubOfIn ps (resolveIn ds as)),
-     aggs := keepAggs rs (aggCandsIn jr ps (derivedOnlyD ds as dk) (mcPosOf ms) objs) }, sh)
+     subs := objs.flatMap (Join.jsubOfIn ps vt (resolveIn ds as)),
+     aggs := kept.2 }, sh)
 
 /-- The schema compileFast gives. -/
 def schemaOfFast (objs : List Verbalization.Obj) : CSchema := (compileFast objs).1
@@ -5624,14 +6988,14 @@ theorem declsIn_eq (objs : List Verbalization.Obj) : declsIn (namedOf objs) objs
   simp only [ftKey_eq]
 
 theorem jruleOfIn_eq (objs : List Verbalization.Obj) :
-    Join.jruleOfIn (Join.subPairs objs) (resolveIn (namedOf objs) (altsOf objs)) = Join.jruleOf objs := by
+    Join.jruleOfIn (Join.subPairs objs) (valueNouns objs).contains (resolveIn (namedOf objs) (altsOf objs)) = Join.jruleOf objs := by
   have hres : resolveIn (namedOf objs) (altsOf objs) = Join.resolve objs :=
     funext fun r => (resolve_eq objs r).symm
   rw [hres]
   rfl
 
 theorem jsubOfIn_eq (objs : List Verbalization.Obj) :
-    Join.jsubOfIn (Join.subPairs objs) (resolveIn (namedOf objs) (altsOf objs)) = subOf objs := by
+    Join.jsubOfIn (Join.subPairs objs) (valueNouns objs).contains (resolveIn (namedOf objs) (altsOf objs)) = subOf objs := by
   have hres : resolveIn (namedOf objs) (altsOf objs) = Join.resolve objs :=
     funext fun r => (resolve_eq objs r).symm
   rw [hres]
@@ -5646,9 +7010,11 @@ theorem comparisonsIn_eq (objs : List Verbalization.Obj) (modal : List Verbaliza
   rfl
 
 theorem ruleOfD_eq (objs : List Verbalization.Obj) :
-    ruleOfD (namedOf objs) (altsOf objs) (declsOf objs) (Join.subPairs objs) (popOf objs)
+    ruleOfD (namedOf objs) (altsOf objs) (declsOf objs) (Join.subPairs objs)
+      (valueNouns objs).contains (popOf objs)
       (Join.jruleOf objs) = ruleOf objs := by
-  have hd : ∀ i c ants, druleOfD (namedOf objs) (altsOf objs) (declsOf objs) (Join.subPairs objs) (popOf objs)
+  have hd : ∀ i c ants, druleOfD (namedOf objs) (altsOf objs) (declsOf objs) (Join.subPairs objs)
+      (valueNouns objs).contains (popOf objs)
       (Join.jruleOf objs) i c ants = druleOf objs i c ants := by
     intro i c ants
     simp only [druleOfD, druleOf, derivedD, ← resolve_eq]
@@ -5658,7 +7024,8 @@ theorem ruleOfD_eq (objs : List Verbalization.Obj) :
   case rule i c ants =>
     by_cases hch : ∃ p q, ants = [(false, p), (false, q)]
     · obtain ⟨p, q, rfl⟩ := hch
-      simp only [ruleOfD, ruleOf, chainRuleIn, ← resolve_eq]
+      simp only [ruleOfD, ruleOf, hd]
+      simp only [chainRuleIn, ← resolve_eq]
       rfl
     · have hne : ∀ p q, ants ≠ [(false, p), (false, q)] := fun p q h => hch ⟨p, q, h⟩
       rw [ruleOf_plain hne, ← hd]
@@ -5667,25 +7034,45 @@ theorem ruleOfD_eq (objs : List Verbalization.Obj) :
   all_goals rfl
 
 theorem popIn_eq (objs : List Verbalization.Obj) :
-    popIn (resolveIn (namedOf objs) (altsOf objs)) (valueNouns objs).contains (playedAr objs) = popOf objs := by
+    popIn (Join.subPairs objs) (resolveIn (namedOf objs) (altsOf objs)) (valueNouns objs).contains (playedAr objs) =
+      popOf objs := by
   rw [show resolveIn (namedOf objs) (altsOf objs) = Join.resolve objs from
     funext fun r => (resolve_eq objs r).symm]
   rfl
 
+theorem derivedOnlyD_eq (objs : List Verbalization.Obj) :
+    derivedOnlyD (namedOf objs) (altsOf objs) (declsOf objs) = derivedOnly objs := by
+  funext c
+  simp only [derivedOnlyD, derivedOnly, ← resolve_eq]
+
+theorem calcOfD_eq (objs : List Verbalization.Obj) :
+    calcOfD (namedOf objs) (altsOf objs) (declsOf objs) (Join.subPairs objs) (Join.jruleOf objs)
+      (calcSaidD (namedOf objs) (objs.flatMap (ucOf objs)) objs) = calcOf objs := by
+  have hres : resolveIn (namedOf objs) (altsOf objs) = Join.resolve objs :=
+    funext fun r => (resolve_eq objs r).symm
+  have hkey : ftKeyIn (namedOf objs) = ftKey objs := funext fun r => (ftKey_eq objs r).symm
+  rw [calcOfD, calcSaidD, hres, hkey, derivedOnlyD_eq]
+  rfl
+
+theorem ruledKeyIn_eq (objs : List Verbalization.Obj) :
+    ruledKeyIn (namedOf objs) (altsOf objs) = ruledKey objs := by
+  funext o
+  cases o <;> (try simp only [ruledKeyIn, ruledKey, consKeyIn, consKey, ← resolve_eq])
+
 theorem failedIn_eq (objs : List Verbalization.Obj) :
-    failedIn (namedOf objs) (altsOf objs) (declsOf objs) (Join.subPairs objs) (popOf objs)
-      (Join.jruleOf objs) objs = failedOf objs := by
-  have hk : consKeyIn (namedOf objs) (altsOf objs) = consKey objs := by
-    funext o
-    cases o <;> (try simp only [consKeyIn, consKey, ← resolve_eq])
-  simp only [failedIn, failedOf, ruleOfD_eq, hk]
+    failedIn (namedOf objs) (altsOf objs) (declsOf objs) (Join.subPairs objs)
+      (valueNouns objs).contains (popOf objs)
+      (Join.jruleOf objs) (calcOf objs) (mcPosOf (objs.flatMap (mcOf objs))) objs = failedOf objs := by
+  simp only [failedIn, failedOf, ruleOfD_eq, derivedOnlyD_eq, ruledKeyIn_eq]
 
 theorem ruledIn_eq (objs : List Verbalization.Obj) :
     objs.filterMap (ruledKeyIn (namedOf objs) (altsOf objs)) = ruledOf objs := by
-  have h : ruledKeyIn (namedOf objs) (altsOf objs) = ruledKey objs := by
-    funext o
-    cases o <;> (try simp only [ruledKeyIn, ruledKey, consKeyIn, consKey, ← resolve_eq])
-  rw [h, ruledOf]
+  rw [ruledKeyIn_eq, ruledOf]
+
+theorem yieldedIn_eq (objs : List Verbalization.Obj) :
+    yieldedIn (fun r => (resolveIn (namedOf objs) (altsOf objs) r).map (·.1))
+      (declared objs ++ (altsOf objs).map (·.2)) objs = yieldedOf objs := by
+  simp only [yieldedOf, ← resolve_eq]
 
 theorem testsOfD_eq (objs : List Verbalization.Obj) :
     testsOfD (namedOf objs) (altsOf objs) (declsOf objs) (Join.jruleOf objs) = testsOf objs := by
@@ -5706,17 +7093,12 @@ theorem choiceOfIn_eq (objs : List Verbalization.Obj) :
   funext r
   exact (resolve_eq objs r).symm
 
-theorem derivedOnlyD_eq (objs : List Verbalization.Obj) :
-    derivedOnlyD (namedOf objs) (altsOf objs) (declsOf objs) = derivedOnly objs := by
-  funext c
-  simp only [derivedOnlyD, derivedOnly, ← resolve_eq]
-
 theorem compileFast_eq (objs : List Verbalization.Obj) : compileFast objs = (schemaOf objs, shortHeads objs) := by
   have hc := choiceOfIn_eq objs
-  rw [shortHeads] at hc
-  simp only [compileFast, schemaOf, shortHeads, declsIn_eq, jruleOfIn_eq, jsubOfIn_eq, playedIn_eq, playedAllIn_eq,
-    playedArIn_eq, popIn_eq, ucOfD_eq, mcOfD_eq, ruleOfD_eq, failedIn_eq, ruledIn_eq, testsOfD_eq, xucOfIn_eq, hc,
-    ringOfD_eq, derivedOnlyD_eq, conjTestsOf, comparisonsIn_eq]
+  rw [shortHeads, keptBy, aggsSaid] at hc
+  simp only [compileFast, schemaOf, shortHeads, keptBy, aggsSaid, declsIn_eq, jruleOfIn_eq, jsubOfIn_eq, playedIn_eq, playedAllIn_eq,
+    playedArIn_eq, popIn_eq, ucOfD_eq, mcOfD_eq, ruleOfD_eq, calcOfD_eq, failedIn_eq, ruledIn_eq, yieldedIn_eq, testsOfD_eq,
+    xucOfIn_eq, hc, ringOfD_eq, derivedOnlyD_eq, conjTestsOf, comparisonsIn_eq]
 
 theorem schemaOfFast_eq (objs : List Verbalization.Obj) : schemaOfFast objs = schemaOf objs := by
   rw [schemaOfFast, compileFast_eq]
@@ -5756,14 +7138,14 @@ def deonticOfIn (ds : Named) (as : List (BReading × BReading)) (sh : List Strin
       (os.flatMap (comparisonsIn (Join.subPairs objs) (resolveIn ds as) (valueNouns objs).contains
         obligatory)).eraseDups,
     xucs := os.flatMap (xucOfIn (resolveIn ds as)),
-    subs := os.flatMap (Join.jsubOfIn (Join.subPairs objs) (resolveIn ds as)) }
+    subs := os.flatMap (Join.jsubOfIn (Join.subPairs objs) (valueNouns objs).contains (resolveIn ds as)) }
 
 /-- The deontic schema computed once over the corpus. -/
 def deonticOfFast (objs : List Verbalization.Obj) : CSchema :=
   let ds := namedOf objs
   deonticOfIn ds (altsOf objs) (compileFast objs).2 (playedIn (roleTable ds objs))
     (playedAllIn (roleTableAll (Join.subPairs objs) ds objs))
-    (Join.jruleOfIn (Join.subPairs objs) (resolveIn ds (altsOf objs))) objs
+    (Join.jruleOfIn (Join.subPairs objs) (valueNouns objs).contains (resolveIn ds (altsOf objs))) objs
 
 /-! ### A comparison nothing says
 
@@ -5808,7 +7190,7 @@ concludes or in one that asks whether two things are equal. -/
 def entityCompared (sp : List (Words × Words)) (vt : Words → Bool) (heads : List Verbalization.Atom)
     (said : List (Verbalization.Atom × Join.Op)) : Option Words :=
   said.findSome? fun (a, op) =>
-    if heads.contains a || op == .eq || op == .ne then (Join.nounsOf a.r).find? (!valueIn sp vt ·) else none
+    if heads.contains a || op == .eq || op == .ne then (Join.nounsOf a.r).find? (!Join.valueIn sp vt ·) else none
 
 /-- Why the comparisons of a sentence are asked of nothing, where they are: none of a constraint with a check for each
 of the comparisons it concludes, and none of any other sentence that gives a rule or a check. -/
@@ -5882,15 +7264,17 @@ def comparisonFaults (objs : List Verbalization.Obj) : List (Verbalization.Obj �
   let dk := declsIn ds objs
   let sp := Join.subPairs objs
   let res := resolveIn ds as
-  let jr := Join.jruleOfIn sp res
   let vt := (valueNouns objs).contains
-  let po := popIn res vt (playedArIn (roleTableAr sp ds objs))
+  let jr := Join.jruleOfIn sp vt res
+  let cs := calcSaidD ds (objs.flatMap (ucOfD ds as)) objs
+  let cr := calcOfD ds as dk sp jr cs
+  let po := popIn sp res vt (playedArIn (roleTableAr sp ds objs))
   let gives : Verbalization.Obj → Bool := fun o => match o with
-    | .deontic .obligatory o => !(obligedTestsIn jr o).isEmpty || !(Join.jsubOfIn sp res o).isEmpty
+    | .deontic .obligatory o => !(obligedTestsIn jr o).isEmpty || !(Join.jsubOfIn sp vt res o).isEmpty
     | .deontic .forbidden _ => false
     | .impossible d _ => !(conjTestsIn jr d o).isEmpty
-    | o => !(ruleOfD ds as dk sp po jr o).isEmpty || !(testsOfD ds as dk jr o).isEmpty ||
-        !(Join.jsubOfIn sp res o).isEmpty || !(aggCandsIn jr sp (derivedOnlyD ds as dk) [] [o]).isEmpty
+    | o => !(ruleOfD ds as dk sp vt po jr o).isEmpty || !(testsOfD ds as dk jr o).isEmpty ||
+        !(Join.jsubOfIn sp vt res o).isEmpty || !(aggCandsIn jr sp (derivedOnlyD ds as dk) cr [] [o]).isEmpty
   objs.filterMap fun o => (comparisonFaultIn sp res vt gives o).map (o, ·)
 
 /-- The value comparisons whose two value types have data types of two groups, each with the data types: a number and a
@@ -5921,12 +7305,11 @@ theorem deonticOfFast_eq (objs : List Verbalization.Obj) : deonticOfFast objs = 
     ucOfD_eq, mcOfD_eq, obligedTestsOf, xucOfIn_eq, choiceOfIn_eq, ringOfD_eq, conjTestsOf, comparisonsIn_eq]
 
 /-- The schema is well formed: each rule and each aggregate derives a value at each position a mandatory constraint
-reads of the fact type it derives, as posRules and aggKeep keep them. -/
+reads of the fact type it derives, as keptOf and aggKeep keep them. -/
 theorem schemaOf_WF (objs : List Verbalization.Obj) : WF (schemaOf objs) := by
-  refine ⟨posRules_rulesPos _ _, fun a ha => ?_⟩
-  obtain ⟨_, _, _, _, _, _, _, r, _, _, _, ⟨_, _, _, _, hj⟩, hk⟩ := mem_aggs ha
-  obtain ⟨grp, xa, extra, pos, rfl⟩ := aggOfJ_some hj
-  refine ⟨(aggRule_spec r grp xa extra pos _).1, fun p hb => ?_⟩
+  refine ⟨fun _ hr => (mem_keptOf_rules hr).2, fun a ha => ?_⟩
+  obtain ⟨hw, _, hk, _⟩ := aggs_shape ha
+  refine ⟨hw, fun p hb => ?_⟩
   simp only [aggKeep, Bool.and_eq_true, List.all_eq_true, Bool.or_eq_true, bne_iff_ne, ne_eq,
     decide_eq_true_eq] at hk
   rcases hk.2 _ hb with h | h
@@ -5940,7 +7323,7 @@ conjTest_saidFirst, comparisonsOf_testWF). -/
 theorem schemaOf_joins (objs : List Verbalization.Obj) : JoinsWF (schemaOf objs) := by
   refine ⟨fun r hr => ?_, fun q hq => ?_, fun x hx => Join.saidFirst_said (xucs_shape hx).1,
     fun s hs => ⟨(subs_shape hs).2.2.2.2.1, (subs_shape hs).2.2.2.2.2⟩, fun a ha => ?_⟩
-  · rcases mem_ruleOf.mp (mem_keepStrat (mem_posRules.mp hr).1) with ⟨_, _, _, _, _, hc⟩ |
+  · rcases mem_ruleOf.mp (mem_keptOf_rules hr).1 with ⟨_, _, _, _, _, hc⟩ |
       ⟨_, _, _, _, _, _, _, _, _, hb⟩
     · exact Join.saidFirst_said (chainRule_said hc)
     · exact bindPop_saidFirst hb
@@ -5957,11 +7340,9 @@ theorem schemaOf_joins (objs : List Verbalization.Obj) : JoinsWF (schemaOf objs)
     · exact roleChoiceTests_testWF (disjRoles_lt hd) hm
     · exact saidFirst_testWF (conjTest_saidFirst (conjRule_said hj') hs)
     · exact comparisonsOf_testWF hm
-  · obtain ⟨_, _, _, _, _, _, _, r, _, _, hr, ⟨_, _, _, _, hj⟩, _⟩ := mem_aggs ha
-    obtain ⟨grp, xa, extra, pos, rfl⟩ := aggOfJ_some hj
-    obtain ⟨-, hl, hh, -⟩ := aggRule_spec r grp xa extra pos _
-    rw [hl, hh]
-    exact ⟨jruleOf_saidFirst hr, rfl⟩
+  · obtain ⟨_, hh, _, _, _, _, _, r, hr, hl⟩ := aggs_shape ha
+    rw [hl]
+    exact ⟨jruleOf_saidFirst hr, hh⟩
 
 /-- The deontic schema is well formed: it holds no rule and no aggregate. -/
 theorem deonticOf_WF (objs : List Verbalization.Obj) : WF (deonticOf objs) :=
@@ -5987,7 +7368,7 @@ theorem deonticOf_joins (objs : List Verbalization.Obj) : JoinsWF (deonticOf obj
   · obtain ⟨o, -, hx⟩ := mem_deonticXucs.mp hx
     exact Join.saidFirst_said (xucOfIn_shape hx).1
   · obtain ⟨o, -, hs⟩ := mem_deonticSubs.mp hs
-    have h := Join.jsubOfIn_shape (show s ∈ Join.jsubOfIn (Join.subPairs objs) (Join.resolve objs) o from hs)
+    have h := Join.jsubOfIn_shape (show s ∈ Join.jsubOfIn (Join.subPairs objs) (valueNouns objs).contains (Join.resolve objs) o from hs)
     exact ⟨h.2.2.2.2.1, h.2.2.2.2.2⟩
 
 /-- The objects' schema population is accepted, and read back as their schema. -/

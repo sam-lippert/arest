@@ -155,6 +155,77 @@ For each Crate, if that Crate has some Sender Code and that Crate has some Recei
 It is obligatory that for each Crate, if that Crate has some Gross Weight and that Crate has some Net Weight then that Gross Weight exceeds that Net Weight.
 If some Crate1 follows some Crate2 and that Crate1 has some Packing Date1 and that Crate2 has some Packing Date2 then that Packing Date1 is after that Packing Date2.
 
+<!-- What a rule calculates, by the functions that predicates carry: the metamodel's, and one of this model's own. -->
+Fee is a value type.
+  The data type of Fee is decimal.
+Crate has Fee.
+  Each Crate has at most one Fee.
+Rebate is a value type.
+  The data type of Rebate is decimal.
+Crate has Rebate.
+  Each Crate has at most one Rebate.
+Net Fee is a value type.
+  The data type of Net Fee is decimal.
+Crate has Net Fee. *
+  Each Crate has at most one Net Fee.
+* Crate has Net Fee iff that Crate has some Fee and that Crate has some Rebate and that Net Fee is that Fee minus that Rebate.
+Rebate Share is a value type.
+  The data type of Rebate Share is decimal.
+Object Type 'Rebate Share' has Scale '3'.
+Crate has Rebate Share. *
+  Each Crate has at most one Rebate Share.
+* Crate has Rebate Share iff that Crate has some Fee and that Crate has some Rebate and that Rebate Share is that Rebate divided by that Fee.
+Value is Value with tax. *
+  For each Value, at most one Value is that Value with tax.
+Function 'ValueIsValueWithTax' has Implementation 'S(A("COMP"), A("value:times"), S(A("CONS"), N(1), K(A("1.19"))))'.
+Gross Fee is a value type.
+  The data type of Gross Fee is decimal.
+Crate has Gross Fee. *
+  Each Crate has at most one Gross Fee.
+* Crate has Gross Fee iff that Crate has some Net Fee and that Gross Fee is that Net Fee with tax.
+Fee Date is a value type.
+  The data type of Fee Date is date.
+Crate has Fee Date.
+  Each Crate has at most one Fee Date.
+Final Date is a value type.
+  The data type of Final Date is date.
+Crate has Final Date. *
+  Each Crate has at most one Final Date.
+* Crate has Final Date iff that Crate has some Fee Date and that Final Date is Value '30' days after that Fee Date.
+Fee Code is a value type.
+  The data type of Fee Code is text.
+Crate has Fee Code.
+  Each Crate has at most one Fee Code.
+Crate is express. *
+* Crate is express iff that Crate has some Fee Code and that Fee Code starts with Value 'EX-'.
+Crate is plain. *
+* Crate is plain iff that Crate has some Fee Code and it is not true that that Fee Code starts with Value 'EX-'.
+
+<!-- Subtypes whose instances a rule says, in full and in part; clauses that say of a subtype what is declared of its
+supertype; and the least and the greatest of a group. -->
+Shipment(.id) is an entity type.
+Freight is a subtype of Shipment.
+Return is a subtype of Shipment.
+Shipment weighs Kilogram Count.
+  Each Shipment weighs at most one Kilogram Count.
+Shipment is refused.
+Freight is inspected.
+Depot handles Shipment.
+* Each Freight is a Shipment that weighs some Kilogram Count that is at least 100.
++ Each Return is a Shipment that is refused.
+Shipment is released. +
++ Freight is released if that Freight is inspected.
+Depot takes back Return. *
+* Depot takes back Return iff that Depot handles that Return.
+Shipment opens Return. *
+* Shipment opens Return iff that Shipment is refused and that Shipment is that Return.
+Depot has least- Kilogram Count. *
+  Each Depot has at most one least- Kilogram Count.
+* Depot has least- Kilogram Count iff least- Kilogram Count is the min of Kilogram Count where that Depot handles some Shipment and that Shipment weighs that Kilogram Count.
+Depot has greatest- Kilogram Count. *
+  Each Depot has at most one greatest- Kilogram Count.
+* Depot has greatest- Kilogram Count iff greatest- Kilogram Count is the max of Kilogram Count where that Depot handles some Shipment and that Shipment weighs that Kilogram Count.
+
 Depot 'north' ships with Carrier 'red'.
 Depot 'south' ships with Carrier 'blue'.
 Carrier 'red' collects on Weekday 'Mon'.
@@ -243,6 +314,9 @@ class Defaults(unittest.TestCase):
         # Two entered values are still two.
         self.write("assert", [BY, "p1", "green"])
         self.write("assert", [BY, "p1", "red"], answer="refused")
+        # A violation is answered with the sentence of its constraint, and two carriers leave on two weekdays.
+        self.assertEqual([name for name, _ in self.call("assert", [[BY, "p1", "red"]])[1]],
+                         ["Each Parcel goes by at most one Carrier.", "Each Parcel leaves on at most one Weekday."])
         self.expect("p1", "green", "Wed", False, ["S"])
         self.write("replace", parcel, [BY, "red"])
         self.expect("p1", "red", "Mon", False, ["S"])
@@ -286,11 +360,13 @@ class Defaults(unittest.TestCase):
                 self.write("assert", [a, key, breaks[0]])
                 refused = self.call("assert", [[b, key, breaks[1]]])
                 self.assertEqual(refused[0], "refused", refused)
-                # The violation is named by the constraint, and each of its rows holds the crate and the two values.
+                # The violation is named by the constraint as the readings say it, and each of its rows holds the
+                # constraint in full, the crate and the two values.
                 [[name, [[said, *row]]]] = refused[1]
-                self.assertEqual(name, said)
-                self.assertTrue(name.startswith(f"For each Crate, if that Crate has some {left} and that Crate has some "
-                                                f"{right} then that {left} is "), name)
+                self.assertIn(name, MODEL.splitlines())
+                self.assertIn(f"some {left}", name)
+                self.assertTrue(said.startswith(f"For each Crate, if that Crate has some {left} and that Crate has some "
+                                                f"{right} then that {left} is "), said)
                 self.assertEqual(row, [key, *breaks])
                 self.write("replace", ["Crate", key], [a, holds[0]], [b, holds[1]])
         # The first value is checked when it changes, as the second was.
@@ -327,6 +403,71 @@ class Defaults(unittest.TestCase):
                 self.assertCountEqual([role for _, role in facts["ConstraintSpan"]],
                                       [f"CrateHas{v}.{i}" for v in (first, second) for i in (1, 2)])
 
+    def calculated(self, crate):
+        """What the rules calculate of a crate."""
+        names = {f"CrateHas{n}" for n in ("NetFee", "RebateShare", "GrossFee", "FinalDate")}
+        return {k[8:]: [row[-1] for row in v] for k, v in self.facts(crate).items() if k in names}
+
+    def test_values_calculated(self):
+        self.write("assert", ["CrateHasFee", "c1", "12.5"], ["CrateHasRebate", "c1", "2"])
+        self.assertEqual(self.calculated("c1"), {"NetFee": ["10.5"], "RebateShare": ["0.16"], "GrossFee": ["12.495"]})
+        # A value a rule reads changes what it calculates, and what is calculated from that.
+        self.write("replace", ["Crate", "c1"], ["CrateHasRebate", "3.5"])
+        self.assertEqual(self.calculated("c1"), {"NetFee": ["9"], "RebateShare": ["0.28"], "GrossFee": ["10.71"]})
+        # Three decimals, as the value type says, and nothing where the function has no value.
+        self.write("assert", ["CrateHasFee", "c2", "3"], ["CrateHasRebate", "c2", "2"])
+        self.assertEqual(self.calculated("c2")["RebateShare"], ["0.667"])
+        self.write("replace", ["Crate", "c2"], ["CrateHasFee", "0"])
+        self.assertEqual(self.calculated("c2"), {"NetFee": ["-2"], "GrossFee": ["-2.38"]})
+        self.write("retract", ["Crate", "c1"], ["CrateHasRebate", "3.5"])
+        self.assertEqual(self.calculated("c1"), {})
+        self.write("assert", ["CrateHasFeeDate", "c1", "2026-12-21"])
+        self.assertEqual(self.calculated("c1"), {"FinalDate": ["2027-01-20"]})
+        # A calculated fact is no one's to enter.
+        self.assertNotEqual(self.call("assert", [["CrateHasNetFee", "c1", "1"]])[0], "committed")
+
+    def test_values_a_function_tests(self):
+        self.write("assert", ["CrateHasFeeCode", "c1", "EX-7"], ["CrateHasFeeCode", "c2", "7-EX-"])
+        held = {c: {k for k in self.facts(c) if k.startswith("CrateIs")} for c in ("c1", "c2")}
+        self.assertEqual(held, {"c1": {"CrateIsExpress"}, "c2": {"CrateIsPlain"}})
+
+    def held(self, instance):
+        """The fact types that hold of a shipment, each with the other values it is with."""
+        return {k: sorted(v for row in rows for v in row if v != instance) for k, rows in self.facts(instance).items()
+                if k.startswith(("Shipment", "Freight", "Depot"))}
+
+    def test_subtypes_said(self):
+        weighs, handles = "ShipmentWeighsKilogramCount", "DepotHandlesShipment"
+        self.write("assert", [weighs, "s1", "120"], [weighs, "s2", "80"], [handles, "north", "s1"],
+                   [handles, "north", "s2"], ["ShipmentIsRefused", "s2"])
+        freight, back = self.held("s1"), self.held("s2")
+        self.assertIn("ShipmentIsFreight", freight)
+        self.assertNotIn("ShipmentIsReturn", freight)
+        self.assertNotIn("ShipmentIsFreight", back)
+        # A clause said of the subtype reads the supertype's facts, and the two names are one instance.
+        self.assertTrue({"ShipmentIsReturn", "ShipmentOpensReturn", "DepotTakesBackReturn"} <= set(back), back)
+        # What is derived of the subtype is a fact of its supertype.
+        self.write("assert", ["FreightIsInspected", "s1"])
+        self.assertIn("ShipmentIsReleased", self.held("s1"))
+        # An instance leaves the subtype when what makes it one no longer holds.
+        self.write("replace", ["Shipment", "s1"], [weighs, "50"])
+        self.assertNotIn("ShipmentIsFreight", self.held("s1"))
+
+    def test_least_and_greatest(self):
+        weighs, handles = "ShipmentWeighsKilogramCount", "DepotHandlesShipment"
+
+        def ends():
+            facts = self.facts("north")
+            return [[row[-1] for row in facts.get(f"DepotHas{end}KilogramCount", [])] for end in ("Least", "Greatest")]
+
+        self.assertEqual(ends(), [[], []])
+        self.write("assert", [handles, "north", "s1"], [handles, "north", "s2"], [handles, "north", "s3"],
+                   [weighs, "s1", "9"], [weighs, "s2", "10"], [weighs, "s3", "10"])
+        # As numbers: nine is less than ten.
+        self.assertEqual(ends(), [["9"], ["10"]])
+        self.write("retract", ["Shipment", "s1"], [weighs, "9"])
+        self.assertEqual(ends(), [["10"], ["10"]])
+
     def test_no_rule_said(self):
         self.write("assert", [AT, "p1", "north"], [AT, "p2", "north"], ["ParcelIsFragile", "p2"])
         self.assertIn("ParcelIsStackable", self.facts("p1"))
@@ -347,10 +488,10 @@ class Defaults(unittest.TestCase):
         posts = "DepotPostsNotice"
         # The south depot posts no notice already, so a write that adds nothing to that is not warned of it.
         self.assertEqual(warned("assert", [AT, "p1", "south"]), [])
-        self.assertEqual(warned("assert", [posts, "north", "Closed"]), [f"deontic uniqueness of {posts} over roles [1]"])
+        self.assertEqual(warned("assert", [posts, "north", "Closed"]), ["It is obligatory that each Depot posts at most one Notice."])
         self.assertEqual(len(self.facts("north")[posts]), 2)
         self.assertEqual(warned("retract", ["Depot", "north"], [posts, "Closed"]), [])
-        self.assertEqual(warned("assert", [AT, "p2", "east"]), [f"deontic mandatory: each Depot plays role 1 of {posts}"])
+        self.assertEqual(warned("assert", [AT, "p2", "east"]), ["It is obligatory that each Depot posts some Notice."])
         self.assertEqual(warned("assert", [posts, "east", "Open"]), [])
 
     def test_last_entered_fact(self):

@@ -40,6 +40,28 @@ def vnames (S : CSchema) (player : String → Nat → String := fun _ _ => "obje
         S.xucs.map (fun x => s!"external uniqueness {x.head} over {x.legs.map (·.ft)}") ++
           S.subs.map fun s => s!"subset of {joinReads s.2} over {joinReads s.1}"
 
+/-- Each constraint as a schema of its own, in vnames' order. -/
+def singles (S : CSchema) : List CSchema :=
+  let none : CSchema := { ucs := [], mcs := [], rules := [] }
+  S.ucs.map (fun u => { none with ucs := [u] }) ++ S.mcs.map (fun m => { none with mcs := [m] }) ++
+    S.tests.map (fun t => { none with tests := [t] }) ++ S.xucs.map (fun x => { none with xucs := [x] }) ++
+      S.subs.map fun s => { none with subs := [s] }
+
+/-- Whether a schema has each constraint of another. -/
+def givesAll (S s : CSchema) : Bool :=
+  s.ucs.all S.ucs.contains && s.mcs.all S.mcs.contains && s.tests.all S.tests.contains &&
+    s.xucs.all S.xucs.contains && s.subs.all S.subs.contains
+
+/-- Each constraint's name in vnames' order: the sentence that says it, since a violation is answered with the canonical
+reading of its constraint (Definition 5), given what each sentence gives; the first where several say it, and where none
+does its name by its roles (vnames) after a prefix. -/
+def tnames (S : CSchema) (player : String → Nat → String) (sayings : List (CSchema × String)) (untold : String := "") :
+    List String :=
+  let ix : Std.HashMap String (List (CSchema × String)) := sayings.foldr (fun g m =>
+    (vnames g.1 player).foldl (fun m n => m.insert n (g :: m.getD n [])) m) {}
+  (singles S).flatMap fun s => (vnames s player).map fun n =>
+    (((ix.getD n []).find? fun g => givesAll g.1 s).map (·.2)).getD (untold ++ n)
+
 /-- A list of each constraint's added violations, in the order of the names ns, to each list that holds one beside its
 constraint's name. -/
 def namedF (ns : List String) : Form :=
@@ -101,6 +123,10 @@ abbrev Filing := List (String × List (Nat × List String))
 
 /-- Each filed role with the type that plays it alone. -/
 def Filing.heads (fl : Filing) : Filing := fl.map fun (k, rs) => (k, rs.map fun (i, ns) => (i, ns.take 1))
+
+/-- The filed roles but those of the types out, each role under the type that plays it alone (heads). -/
+def Filing.without (fl : Filing) (out : List String) : Filing :=
+  fl.map fun (k, rs) => (k, rs.filter fun r => !r.2.all out.contains)
 
 /-- The filing table keyed by fact type: a row ⟨fact type, position, names⟩ for each filed role. -/
 def filingKeyed (fl : Filing) : Obj :=
@@ -685,11 +711,9 @@ def factsF (names : List String) : Form :=
 def heldFactsF (A : App) : Form := factsF (A.names.map fun n => if n == A.ik then A.kept else n)
 
 /-- Facts to the memberships kept for their players. Only these can disappear with the last role that files them:
-an independent type's instance needs no role. -/
-def inferredF (A : App) : Form :=
-  if A.independent.isEmpty then filedF A.kept A.fl.heads else
-    .comp (.filter (.comp (.prim "not") (.comp (.prim "member")
-      (.pair (.sel 3) (.const (.q (A.independent.map .a))))))) (filedF A.kept A.fl.heads)
+an independent type's instance needs no role. The table leaves those types out, so no row is compared with them
+(filed_without). -/
+def inferredF (A : App) : Form := filedF A.kept (A.fl.heads.without A.independent)
 
 /-- The facts a store holds (heldFactsF) to the ones entered: each with a place, less the filings its roles imply, and
 less each that is its fact type's default (app:asked, over all the facts, since the rule for a default can read one

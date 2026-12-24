@@ -10,8 +10,7 @@ LambdaHost.Core.DedupRuns proves the rest and theta:dedup itself.
 
 Every loop counts with the mu's numbers, which Mu.num holds to [MIN, MAX], MAX = 2^63 - 1: a + past MAX throws. So
 each theorem here bounds the length it counts to (Small n: n < 2^63 - 1), and the bound is no artifact of the proof:
-theta:iota of any n of at least 2^63 - 1 counts to 2^63, past MAX, and answers nothing (Den_iota_over, in
-DedupRuns).
+theta:iota of any n of at least 2^63 needs a number past MAX, and answers nothing (Den_iota_over, in DedupRuns).
 -/
 
 namespace Core
@@ -28,6 +27,7 @@ structure DedupDefs (defs : Defs) : Prop extends BaseDefs defs where
   minus : defs["-"]? = none
   trans : defs["trans"]? = none
   tlr : defs["tlr"]? = none
+  div : defs["/"]? = none
   iota : defs["theta:iota"]? = some L.«theta:iota»
   last : defs["theta:last"]? = some L.«theta:last»
   push : defs["theta:push"]? = some L.«theta:push»
@@ -218,48 +218,104 @@ theorem nums_cons (a m : Nat) : nums a (m + 1) = V.n (a : Int) :: nums (a + 1) m
 
 /-! ## theta:iota -/
 
-def iotaP : V := lam% S(A("COMP"), A("le"), S(A("CONS"), N(2), N(1)))
-def iotaG : V := lam% S(A("CONS"), N(1),
-             S(A("COMP"), A("+"),
-                S(A("CONS"), N(2), S(A("CONST"), N(1)))),
-             S(A("COMP"), A("apndr"),
-                S(A("CONS"), N(3), N(2))))
+def iotaC : V := lam% S(A("COMP"), A("le"), S(A("CONS"), A("id"), K(N(0))))
+def iotaE : V := lam% S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("length"), N(2)), N(1))), N(2),
+             S(A("COMP"), A("apndr"), S(A("CONS"), N(2), N(1))))
+def iotaD : V := lam% S(A("CONS"), N(1),
+             S(A("COMP"), A("cat"),
+                S(A("CONS"), N(2), S(A("COMP"), S(A("ALPHA"), A("+")), A("distl"), S(A("CONS"), S(A("COMP"), A("length"), N(2)), N(2))))))
+def iotaH : V := lam% S(A("CONS"), A("id"), S(A("COMP"), A("theta:iota"), A("/"), S(A("CONS"), A("id"), K(N(2)))))
 
 theorem iota_body : L.«theta:iota» =
-    .q #[.s "COMP", .n 3, .q #[.s "WHILE", iotaP, iotaG], lam% S(A("CONS"), A("id"), K(N(1)), K(PHI()))] := rfl
+    .q #[.s "COND", iotaC, lam% K(PHI()), .q #[.s "COMP", iotaE, iotaD, iotaH]] := rfl
+
+theorem nums_length (a k : Nat) : (nums a k).length = k := by simp [nums]
+
+theorem nums_append (a m n : Nat) : nums a m ++ nums (a + m) n = nums a (m + n) := by
+  simp only [nums, List.range_add, List.map_append, List.map_map, Function.comp_def, Nat.add_assoc]
 
 section iota
 variable {defs : Defs} {reg : Reg} (hd : DedupDefs defs)
 include hd
 
-theorem iota_loop (k : Nat) (hk : k < 2 ^ 63 - 1) : ∀ (m c : Nat) (acc : List V), c + m = k + 1 →
-    Den defs reg (.q #[.s "WHILE", iotaP, iotaG]) (.q #[.n k, .n c, .q acc.toArray]) =
-      some (.q #[.n k, .n (k + 1 : Nat), .q (acc ++ nums c m).toArray])
-  | 0, c, acc, hm => by
-    have hc : ¬ (c : Int) ≤ k := by omega
-    rw [W_stop hd.while_ (b := Mu.tv false)]
-    · simp [nums]; omega
-    · simp [iotaP, eC hd.base, eS hd.base, compL, eN, select, Den_le_n hd, hc]
-    · rfl
-  | m + 1, c, acc, hm => by
-    have hc : (c : Int) ≤ k := by omega
-    have hplus : Den defs reg (.s "+") (.q #[.n c, .n 1]) = some (.n ((c + 1 : Nat) : Int)) := by
-      rw [Den_plus hd _ _ (by simp only [MIN]; omega) (by simp only [MAX]; omega)]; simp
-    rw [W_step hd.while_ (b := Mu.tv true) (y := .q #[.n k, .n (c + 1 : Nat), .q (acc ++ [V.n c]).toArray])]
-    · rw [iota_loop k hk m (c + 1) _ (by omega), nums_cons]; simp
-    · simp [iotaP, eC hd.base, eS hd.base, compL, eN, select, Den_le_n hd, hc]
-    · rfl
-    · simp [iotaG, eC hd.base, eS hd.base, eK hd.base, compL, eN, select, hplus, Den_apndr' hd]
+theorem Den_distl_v (z : V) (l : List V) :
+    Den defs reg (.s "distl") (.q #[z, .q l.toArray]) = some (.q (l.map fun y => V.q #[z, y]).toArray) := by
+  rw [eP hd.distl (by decide)]
+  simp [primOr, Mu.prim, Mu.pair, Mu.seq]
+
+/-- Half of n, where the mu holds it. -/
+theorem Den_half (n : Nat) (h : ((n / 2 : Nat) : Int) ≤ MAX) :
+    Den defs reg (.s "/") (.q #[.n n, .n 2]) = some (.n ((n / 2 : Nat) : Int)) := by
+  rw [eP hd.div (by decide)]
+  have e : Int.tdiv (n : Int) 2 = (n : Int) / 2 := Int.tdiv_eq_ediv_of_nonneg (by omega)
+  have : ¬ ((n : Int) / 2 < MIN ∨ MAX < (n : Int) / 2) := by simp only [MIN]; omega
+  simp only [primOr, Mu.prim, Mu.pair, Mu.seq, Mu.int, Mu.num, e]
+  simp
+  rw [if_neg this]
+  rfl
+
+/-- The numbers up to h with those again, h added to each: the numbers up to 2h. -/
+theorem iota_twice (h : Nat) (hh : h + h < 2 ^ 63) (n : V) :
+    Den defs reg iotaD (.q #[n, .q (nums 1 h).toArray]) = some (.q #[n, .q (nums 1 (h + h)).toArray]) := by
+  have hplus : ((nums 1 h).map fun y => V.q #[.n (h : Int), y]).mapM (Den defs reg (.s "+")) = some (nums (1 + h) h) := by
+    rw [nums, List.map_map, mapM_map, nums, mapM_some _ (fun i : Nat => V.n ((1 + h + i : Nat) : Int))]
+    intro i hi
+    simp at hi
+    simp only [Function.comp_apply]
+    rw [Den_plus hd _ _ (by simp only [MIN]; omega) (by simp only [MAX]; omega)]
+    congr 2; omega
+  have hcat := Den_cat_v hd (reg := reg) (nums 1 h) (nums (1 + h) h)
+  rw [nums_append] at hcat
+  simp [iotaD, eC hd.base, eS hd.base, eA hd.base, compL, eN, select, Den_length_v hd, nums_length, Den_distl_v hd,
+    hplus, hcat]
+
+/-- theta:iota: n to <1, ..., n>, for every n the mu can hold. -/
+theorem Den_iota' (k : Nat) (hk : k < 2 ^ 63) :
+    Den defs reg (.s "theta:iota") (.n k) = some (.q (nums 1 k).toArray) := by
+  induction k using Nat.strongRecOn with
+  | ind k ih =>
+    rw [Den_def defs reg hd.iota, iota_body, eIf hd.base]
+    have hc : Den defs reg iotaC (.n k) = some (Mu.tv (decide ((k : Int) ≤ 0))) := by
+      simp [iotaC, eC hd.base, eS hd.base, eK hd.base, eId hd.base, compL, Den_le_n hd]
+    rw [hc]
+    by_cases h0 : k = 0
+    · subst h0
+      simp [isT_tv, eK hd.base, nums]
+    · have hle : ¬ (k : Int) ≤ 0 := by omega
+      simp only [hle, decide_false, isT_tv, Option.bind_some, Bool.false_eq_true, ite_false]
+      have hdiv := Den_half hd (reg := reg) k (by simp only [MAX]; omega)
+      have hH : Den defs reg iotaH (.n k) = some (.q #[.n k, .q (nums 1 (k / 2)).toArray]) := by
+        have hi := ih (k / 2) (by omega) (by omega)
+        simp only [iotaH, eS hd.base, eId hd.base, eC hd.base, eK hd.base, compL, List.mapM_cons, List.mapM_nil,
+          Option.bind_eq_bind, Option.pure_def, Option.bind_some, Option.map_some, hdiv, hi]
+      have hD := iota_twice hd (reg := reg) (k / 2) (by omega) (.n k)
+      have hE : Den defs reg iotaE (.q #[.n k, .q (nums 1 (k / 2 + k / 2)).toArray]) = some (.q (nums 1 k).toArray) := by
+        have hq : Den defs reg (lam% S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("length"), N(2)), N(1))))
+            (.q #[.n k, .q (nums 1 (k / 2 + k / 2)).toArray]) = some (Mu.tv (decide (k / 2 + k / 2 = k))) := by
+          have hv : veq (.n (((k / 2 + k / 2 : Nat)) : Int)) (.n k) = decide (k / 2 + k / 2 = k) := by
+            simp only [veq]
+            by_cases h : k / 2 + k / 2 = k
+            · simp [h]
+            · simp only [h, decide_false]; simp; omega
+          simp [eC hd.base, eS hd.base, compL, eN, select, Den_length_v hd, nums_length, Den_eq_v hd]
+          simpa using congrArg Mu.tv hv
+        rw [iotaE, eIf hd.base, hq, Option.bind_some, isT_tv]
+        by_cases h : k / 2 + k / 2 = k
+        · simp [h, eN, select]
+        · have hk' : k / 2 + k / 2 + 1 = k := by omega
+          have happ := Den_apndr' hd (reg := reg) (nums 1 (k / 2 + k / 2)) (.n k)
+          have hlast : nums 1 (k / 2 + k / 2) ++ [V.n k] = nums 1 k := by
+            have := nums_append 1 (k / 2 + k / 2) 1
+            rw [hk'] at this
+            rw [← this]
+            simp [nums]; omega
+          rw [hlast] at happ
+          simp [h, eC hd.base, eS hd.base, compL, eN, select, happ]
+      simp [eC hd.base, compL, hH, hD, hE]
 
 /-- theta:iota: n to <1, ..., n>, for n short of the mu's largest number. -/
 theorem Den_iota (k : Nat) (hk : k < 2 ^ 63 - 1) :
-    Den defs reg (.s "theta:iota") (.n k) = some (.q (nums 1 k).toArray) := by
-  rw [Den_def defs reg hd.iota, iota_body]
-  simp [eC hd.base, eS hd.base, eK hd.base, eId hd.base, compL]
-  have := iota_loop hd (reg := reg) k hk k 1 [] (by omega)
-  simp at this
-  rw [this]
-  simp [eN, select]
+    Den defs reg (.s "theta:iota") (.n k) = some (.q (nums 1 k).toArray) := Den_iota' hd k (by omega)
 
 end iota
 

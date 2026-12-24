@@ -1,4 +1,5 @@
 import LambdaHost.Core.Readings
+import LambdaHost.Core.InFull
 import LambdaHost.Core.Bootstrap
 import LambdaHost.Core.Represent
 import LambdaHost.Core.Controls
@@ -266,37 +267,39 @@ external uniqueness constraints over binary fact types joined on one role, manda
 counting the players of roles of any arity, derivation rules, each a join of said and denied legs and comparisons
 between values that derives facts of its consequent's arity, with a value at each position a mandatory constraint reads,
 membership tests, joins over fact types of any arity that derive nothing, read over the population beside the literal
-relations the schema states, and aggregates, each the count of the rows of a join that share their first positions or
-the sum of one position of them (Core.Aggregate). Core.Readings says which sentences give them; an aggregate is the
-count or the sum a sentence says its consequent's value is, folded over the join its antecedents compile to as a bound
-rule's (mem_aggs). In CSDP's terms, those are part of what its first six steps give: elementary fact types of two roles
-and derived ones of any arity, internal uniqueness constraints of any arity, external uniqueness constraints over binary
-fact types joined on their head noun's role and simple mandatory constraints, logical derivations of the shapes
-Core.Readings lists, and the subset and equality constraints of those shapes whose consequent's fact type is declared
-asserted only. Step 3's arithmetic derivations, short of an aggregate's count or sum, external uniqueness constraints of
-other shapes and disjunctive mandatory constraints are outside the fragment, as are object types, value types' data
+relations the schema states, and aggregates, each the count of the rows of a join that share their first positions, the
+sum of one position of them, or a value calculated within each row (Core.Aggregate). Core.Readings says which sentences
+give them; an aggregate is the count or the sum a sentence says its consequent's value is, folded over the join its
+antecedents compile to as a bound rule's, or the value a rule sentence calculates by the functions its antecedents'
+predicates carry (Function has Implementation: Core.Fn), over the join of its other antecedents (mem_aggs, calcOf). In
+CSDP's terms, those are part of what its first six steps give: elementary fact types of two roles and derived ones of
+any arity, internal uniqueness constraints of any arity, external uniqueness constraints over binary fact types joined
+on their head noun's role and simple mandatory constraints, logical derivations of the shapes Core.Readings lists, and
+the subset and equality constraints of those shapes whose consequent's fact type is declared asserted only. Step 3's
+arithmetic derivations, short of an aggregate's and of the functions predicates carry, external uniqueness constraints
+of other shapes and disjunctive mandatory constraints are outside the fragment, as are object types, value types' data
 types and reference schemes, fact types of other than two roles, short of what a test reads, a uniqueness constraint
-spans and a mandatory constraint counts, and an objectification, short of the name it gives the fact type it objectifies
-(nameOf), and state machines, which the app reads off the population, and so are step 6's exclusion and subtype
-constraints and a subtype's definition, short of the subtype it declares, its value constraints, short of the literal
-relation each states and the test of each role of an asserted binary fact type its noun plays, where a noun's value
-sentences list a value and all list the same values, and step 7, short of the uniqueness or mandatory Core.Readings says
-a frequency constraint implies. A deontic constraint of the shapes above is compiled as its sentence said alone is, an
-obliged rule, which fills nothing, as its test whatever its consequent's declaration, into a deontic schema of its own
-that create does not read (Core.Readings: deonticOf). Those schemas' rules meet the second and third of Lemma 1's
-hypotheses by construction: they compare values, a total operation, and introduce none, so closing stays among Lemma 1's
-candidates. An aggregate introduces the value its fold computes, so a schema with one is outside that bound, and its
-folds are given primitives of the mu, whose arithmetic the core takes as the mu answers it. The first hypothesis,
-stratification, is decided by each rule's level, the least the rules' dependency graph allows, which is exactly the
-paper's reachability query over that graph (Core.Strata: stratB_iff_stratified); an aggregate stands in that graph as a
-rule that denies each leg of its join (CSchema.lv). Create closes the strata, the rules and aggregates of each level, in
-order, so a denial and an aggregate read the closed population of the strata below them, while a membership test,
-checked on the model, may deny any derived fact type. The reader, readC?, refuses a schema population whose rules and
-aggregates are not stratified, admission refuses an extension whose extended ones are not, and schemaOf keeps only
-stratified rules, and aggregates where they and the rules are stratified (Corollary 1). So, with no aggregate, the
-strata closed in order are Lemma 1's stratified least model of the rules above the population. Where no rule derives a
-fact type a rule denies (Join.DeniedFixed), the rules are one stratum, a condition a restriction over the schema
-population's facts decides, which the mu answers.
+spans and a mandatory constraint counts, and an objectification, short of the name it gives the fact type it
+objectifies (nameOf), and state machines, which the app reads off the population, and so are step 6's exclusion and
+subtype constraints and a subtype's definition, short of the subtype it declares, its value constraints, short of the
+literal relation each states and the test of each role of an asserted binary fact type its noun plays, where a noun's
+value sentences list a value and all list the same values, and step 7, short of the uniqueness or mandatory
+Core.Readings says a frequency constraint implies. A deontic constraint of the shapes above is compiled as its
+sentence said alone is, an obliged rule, which fills nothing, as its test whatever its consequent's declaration, into
+a deontic schema of its own that create does not read (Core.Readings: deonticOf). Those schemas' rules meet the second
+and third of Lemma 1's hypotheses by construction: they compare values, a total operation, and introduce none, so
+closing stays among Lemma 1's candidates. An aggregate introduces the value its fold computes, so a schema with one is
+outside that bound, and its folds are given primitives of the mu, whose arithmetic the core takes as the mu answers
+it. The first hypothesis, stratification, is decided by each rule's level, the least the rules' dependency graph
+allows, which is exactly the paper's reachability query over that graph (Core.Strata: stratB_iff_stratified); an
+aggregate stands in that graph as a rule that denies each leg of its join (CSchema.lv). Create closes the strata, the
+rules and aggregates of each level, in order, so a denial and an aggregate read the closed population of the strata
+below them, while a membership test, checked on the model, may deny any derived fact type. The reader, readC?, refuses
+a schema population whose rules and aggregates are not stratified, admission refuses an extension whose extended ones
+are not, and schemaOf keeps only stratified rules, and aggregates where they and the rules are stratified (Corollary
+1). So, with no aggregate, the strata closed in order are Lemma 1's stratified least model of the rules above the
+population. Where no rule derives a fact type a rule denies (Join.DeniedFixed), the rules are one stratum, a condition
+a restriction over the schema population's facts decides, which the mu answers.
 
 What is stated here of a result is not always all of it:
   CSDP's machine, the metamodel's, is not stated past its process check, nor the judgments of its steps 3 and 5, whether
@@ -510,25 +513,37 @@ roles, the one with its first noun, the other role having its second (firstRole_
 ring's alternate, the declared reading's second (firstRole_ring); a rule's reading names a declared fact type of as many
 roles and places at each role the term it says with that role's noun (placed_nouns); a rule over bare nouns whose
 readings name fact types, its consequent's declared derived, compiles to the chained rule, its consequent of two
-arguments (chainRule_out), where its nouns chain, in either order of its antecedents, and to none where they do not
-(chainRule_of), nouns chaining where the three readings are binary, the consequent and the first antecedent have one
+arguments (chainRule_out), where its nouns chain, in either order of its antecedents, and where they do not,
+as the bound rule it says, each noun one variable (chainRule_of, mem_ruleOf), nouns chaining where the three readings are binary, the consequent and the first antecedent have one
 first noun, the first antecedent's second noun is the second's first, and the second antecedent's last noun is the
 consequent's (chain_iff), and derives the join of the two fact types it chains, each fact said in its reading's order
 placed in its fact type's (chainRule_derive), which over the readings the fact types are declared in is the join of
 their facts (chainA_primary, Join.chain_derive); and a rule bound to its variables compiles, where each of its atoms
 says a fact type, is a subtype atom or, an antecedent, compares two values, to the join its atoms say
 (Join.jruleOf_spec): its head the consequent's leg; its legs the antecedents' apart from comparisons and identities
-already witnessed by a said role of the more specific noun (Join.witnessedIdentityIn), each said or
-denied as the antecedent is and a narrowed one's two legs said, the said ones first; and its comparisons the
+already witnessed by a said role of the more specific noun (Join.witnessedIdentityIn), each once, said or
+denied as the antecedent is, the said ones first; and its comparisons the
 antecedents' that compare values, each between its two terms' arguments, a denied one its complement, which holds
-exactly where the comparison does not (Join.holds_not). A leg is a subtype atom's instance in the more specific noun's
-population, or else its reading's fact type with the arguments placed in that fact type's order (Join.atomLeg_spec); an
-antecedent's legs are its leg, said or denied as it is, or, where it has none and is said, the leg of the fact type its
-reading narrows to, with its term at the narrowed role an instance of the noun it names there (Join.atomLegs_spec): of
-the roles in order the first, and of its noun's ancestors through the declared subtype pairs, nearest first, the first,
-whose reading with that ancestor put for the noun a fact type is declared in (Join.narrow, Join.ancestorsIn,
-Join.mem_supersIn, Join.mem_ancestorsIn, Join.withNounAt), the membership a leg of
-`Object Type Instance is instance of Object Type` (Join.extentLeg, Join.instOfReading); an argument is its term's value
+exactly where the comparison does not (Join.holds_not). A leg is its reading's fact type with the arguments placed in
+that fact type's order, or else a subtype atom's instance in the more specific noun's population (Join.atomLeg_spec); an
+antecedent's leg is, where it is said and says one instance is another, its instance's membership in the more specific
+noun's population as the fact that says it (Join.isLeg_some), and else its leg, said or denied as it is
+(Join.anteLeg_spec). That fact is, of a noun whose members the readings say, one of the fact type that says them, the
+instance at both its roles: `Message is Case`, declared of the nearest of Case's supertypes it is declared of
+(Join.saidMembers, Join.isReading, Join.ancestorsIn, Join.mem_supersIn, Join.mem_ancestorsIn); and else one of
+`Object Type Instance is instance of Object Type` (Join.memberLeg_some, Join.instOfReading), which files the instances
+of each type but a value type (Join.valueIn), so that a clause over a value type's population has no such leg.
+Before it compiles, each clause is read in full: one in a declared reading is as it is said (InFull.raise_said); one
+said of a subtype where the readings declare it of a supertype is said of an instance of that supertype, which another
+clause says the subtype's instance is (InFull.raisedNouns_spec, InFull.raiseAtom_spec), a subtype playing every role of
+its supertypes; one that says an entity type's reference mode, `Customer has Email Address`, says what identifies the
+instance; and one that says an instance of one type is one of a sibling type says both are one instance of a type above
+the two. A subtype's definition says who its instances are, `* Each Case is a Message that is a first mail` by the rule
+`Message is Case if that Message is a first mail` (InFull.definedRule_eq): Halpin's derived subtype; and said with "+",
+his semi-derived one, those filed under it are its instances besides, and those of its own subtypes with members said,
+as they are of each other supertype it has (InFull.mem_memberObjs, InFull.memberObjs_declares). An
+argument is its term's value
+where the term has oneargument is its term's value
 where the term has one, and else the term's variable (Join.argsOf_getElem?); and two terms share a variable exactly
 where their keys are the same once taken through the rule's subtype links (Join.argsOf_var), and where no atom says one
 instance is another, a term's variable is its key (Join.varKey_links_nil). A term's key is its atom's noun at its role,
@@ -542,7 +557,8 @@ the order the atoms are said, the consequent first (Join.links_eq, Join.linkOf_s
 atom where h is n, or a subtype of n through at most as many pairs as the subtype sentences (`A is a subtype of B`)
 declare, in the order they are said, or n is the object type every instance is one of, Object Type Instance, its
 instance then in h's population, and else where n is such a subtype of h, or h is that object type, its instance then in
-n's, and no other atom is one (Join.subAtom_some, Join.subPairs_eq, Join.subPairOf_some, Join.isSubOf_zero,
+n's; and an atom read `h is identified by n` is one, its instance in h's population; and no other atom is one
+(Join.subAtom_some, Join.subPairs_eq, Join.subPairOf_some, Join.isSubOf_zero,
 Join.isSubOf_succ, Join.instanceNoun_eq); and an antecedent compares two values exactly where its reading, a noun, a
 verb and a noun, names no fact type, the atom is no subtype atom and says two terms, and its verb is one of those that
 say a comparison (Join.cmpAtom_some, Join.cmpVerb_some). The executable a sentence denotes is the app its schema
@@ -569,17 +585,24 @@ a chained rule for each rule over bare nouns of two antecedents as above and the
 other rule over bare nouns read as the rule bound to its variables it says, that compiles, whose consequent's fact type
 is declared derived, in full or in part, a sentence declaring it declaring it derived (derived_iff,
 derivedIn_iff), and whose join the core's round runs, no leg over an object type's population (roundJoin_iff,
-mem_ruleOf), each variable of its consequent and its comparisons that no said leg binds bound by a said leg over its
-noun's population (bindPop, popOf): instance-of at that noun, where the readings declare it, or a join for each role the
+mem_ruleOf), each variable of its consequent and its comparisons that no said leg binds given its value by an equality
+that says it equal to a value or to a variable the said legs or other equalities give, where its noun is a value type's
+(givenOf_shape, givenOf_all, mem_given_derive), a value being its own identity, and else bound by a said leg over its
+noun's population (bindPop, popOf): the fact type that says its members, where the readings declare one, instance-of at
+that noun, where they declare that, or a join for each role the
 noun or one of its subtypes plays in a fact type declared asserted, of any arity (mem_playedAr), the two alike where
 instance-of holds of the noun just the values those roles hold (popOf_roles), so that its said legs bind every variable
 its consequent and its comparisons read (bindPop_bound, popOf_binds), and the joins derive together its consequent under
 each assignment that makes its said legs facts, puts each such variable in its noun's population, some fact matching
 such a leg with it at the variable the leg binds, passes its comparisons and makes no denied leg a fact under an
 assignment agreeing on its said legs' variables and those (mem_bindPop_derive, mem_freeVars), it holds those none of
-whose denied fact types a compiled rule derives or a sentence declares derived, save one declared semi-derived that no
-sentence says a rule for, whose facts are those entered, and each deriving a value at each position a mandatory
-constraint reads of its consequent's fact type (mem_rules, mem_unfixed); of each bound rule that compiles, a rule over
+whose denied fact types a compiled rule derives or a sentence declares derived, save one that no sentence says a rule
+for and that is declared semi-derived, whose facts are those entered, or that some Function yields (yieldedOf), whose
+facts are those its answers gave, and each deriving a value at each position a mandatory
+constraint reads of its consequent's fact type (mem_rules, mem_unfixed); no rule and no aggregate it holds denies a fact
+type declared derived that it derives short of what the sentences say (schemaOf_denied), one that nothing derives, that
+a sentence left out says a rule for, or that is derived from one that is short (Short, mem_shortHeads); of each bound
+rule that compiles, a rule over
 bare nouns read as the bound rule it says, each noun one variable (boundOf), whose consequent's fact type is declared
 asserted only, a sentence declaring it declaring it asserted and none derived (assertedOnly_iff, assertedOnlyIn_iff),
 and neither whose consequent nor any of
@@ -800,10 +823,10 @@ def ReadingsCanonical (Sg : Segmenter) : Prop :=
     let ks := Join.keysOf al atoms
     (Join.jruleOf objs (.drule i c as) = some (b, r) ↔
       b = i ∧ Join.atomLeg objs al ks c = some (r.head, r.out) ∧
-      (∃ legss, (as.filter fun na => (Join.cmpAtom objs na.2).isNone &&
+      (∃ legs, (as.filter fun na => (Join.cmpAtom objs na.2).isNone &&
           !Join.witnessedIdentityIn (Join.subPairs objs) (Join.resolve objs) al ks as na).mapM
-          (Join.atomLegs objs al ks) = some legss ∧
-        r.legs = legss.flatten.filter (!·.neg) ++ legss.flatten.filter (·.neg)) ∧
+          (Join.anteLeg objs al ks) = some legs ∧
+        r.legs = Join.saidFirst legs.eraseDups) ∧
       r.cmps = as.filterMap fun na => (Join.cmpAtom objs na.2).map fun op =>
         let args := Join.argsOf al ks na.2
         ({ op := if na.1 then op.not else op, a := args.headD (.var 0), b := (args.drop 1).headD (.var 0) } :
@@ -812,21 +835,24 @@ def ReadingsCanonical (Sg : Segmenter) : Prop :=
       (al : List ((Verbalization.Words × Option Nat) × (Verbalization.Words × Option Nat)))
       (ks : List (Verbalization.Words × Option Nat)) (a : Verbalization.Atom) (ft : String) (args : List Join.Arg),
     Join.atomLeg objs al ks a = some (ft, args) ↔
-      (∃ h n, Join.subAtom objs a = some (h, n) ∧ ft = Join.typeKey n ∧ args = (Join.argsOf al ks a).take 1) ∨
-      (Join.subAtom objs a = none ∧ ∃ pq, Join.resolve objs a.r = some (ft, pq) ∧
-        args = Join.placed pq (Join.argsOf al ks a))) ∧
+      (∃ pq, Join.resolve objs a.r = some (ft, pq) ∧ args = Join.placed pq (Join.argsOf al ks a)) ∨
+      (Join.resolve objs a.r = none ∧ ∃ h n, Join.subAtom objs a = some (h, n) ∧ ft = Join.typeKey n ∧
+        args = (Join.argsOf al ks a).take 1)) ∧
   (∀ (objs : List Verbalization.Obj)
       (al : List ((Verbalization.Words × Option Nat) × (Verbalization.Words × Option Nat)))
-      (ks : List (Verbalization.Words × Option Nat)) (na : Bool × Verbalization.Atom) (ls : List Join.Leg),
-    Join.atomLegs objs al ks na = some ls ↔
-      (∃ ft args, Join.atomLeg objs al ks na.2 = some (ft, args) ∧ ls = [{ ft := ft, args := args, neg := na.1 }]) ∨
-      (Join.atomLeg objs al ks na.2 = none ∧ na.1 = false ∧ ∃ kp j e, Join.narrow objs na.2.r = some (kp, j) ∧
-        Join.extentLeg objs (Join.nounAt na.2.r j) ((Join.argsOf al ks na.2).getD j (.var 0)) = some e ∧
-        ls = [{ ft := kp.1, args := Join.placed kp.2 (Join.argsOf al ks na.2) }, e])) ∧
-  (∀ (objs : List Verbalization.Obj) (r : Verbalization.BReading),
-    Join.narrow objs r = (List.range (r.mids.length + 1)).findSome? fun j =>
-      (Join.ancestorsIn (Join.subPairs objs) (Join.subPairs objs).length [Join.nounAt r j]).findSome? fun a =>
-        (Join.resolve objs (Join.withNounAt r j a)).map (·, j)) ∧
+      (ks : List (Verbalization.Words × Option Nat)) (na : Bool × Verbalization.Atom) (l : Join.Leg),
+    Join.anteLeg objs al ks na = some l ↔ Join.isLeg objs al ks na = some l ∨ (Join.isLeg objs al ks na = none ∧
+      ∃ ft args, Join.atomLeg objs al ks na.2 = some (ft, args) ∧ l = { ft := ft, args := args, neg := na.1 })) ∧
+  (∀ (objs : List Verbalization.Obj)
+      (al : List ((Verbalization.Words × Option Nat) × (Verbalization.Words × Option Nat)))
+      (ks : List (Verbalization.Words × Option Nat)) (na : Bool × Verbalization.Atom) (e : Join.Leg),
+    Join.isLeg objs al ks na = some e ↔ na.1 = false ∧ (∀ t ∈ na.2.ts, t.val = none) ∧
+      ∃ h n, Join.subAtom objs na.2 = some (h, n) ∧
+        Join.memberLeg objs n ((Join.argsOf al ks na.2).headD (.var 0)) = some e) ∧
+  (∀ (objs : List Verbalization.Obj) (n : Verbalization.Words),
+    Join.saidMembers objs n = (Join.ancestorsIn (Join.subPairs objs) (Join.subPairs objs).length [n]).findSome?
+      fun b => Join.resolve objs (Join.isReading b n)) ∧
+  (∀ b s : Verbalization.Words, Join.isReading b s = ⟨b, [(["is"], [], s)], []⟩) ∧
   (∀ (sp : List (Verbalization.Words × Verbalization.Words)) (k : Nat) (ns : List Verbalization.Words),
     Join.ancestorsIn sp 0 ns = [] ∧
       Join.ancestorsIn sp (k + 1) ns =
@@ -835,13 +861,49 @@ def ReadingsCanonical (Sg : Segmenter) : Prop :=
     a ∈ Join.supersIn sp n ↔ (n, a) ∈ sp) ∧
   (∀ (sp : List (Verbalization.Words × Verbalization.Words)) (k : Nat) (ns : List Verbalization.Words)
       (a : Verbalization.Words), a ∈ Join.ancestorsIn sp k ns → ∃ n ∈ ns, Join.isSubOf sp k n a = true) ∧
-  (∀ (r : Verbalization.BReading) (k : Nat) (n : Verbalization.Words),
-    Join.withNounAt r 0 n = { r with head := n } ∧
-      Join.withNounAt r (k + 1) n = { r with mids := r.mids.mapIdx fun i m => if i = k then (m.1, m.2.1, n) else m }) ∧
-  (∀ (objs : List Verbalization.Obj) (n : Verbalization.Words) (x : Join.Arg),
-    Join.extentLeg objs n x = (Join.resolve objs Join.instOfReading).map fun kp =>
-      { ft := kp.1, args := Join.placed kp.2 [x, .val (" ".intercalate n)] }) ∧
+  (∀ (objs : List Verbalization.Obj) (n : Verbalization.Words) (x : Join.Arg) (e : Join.Leg),
+    Join.memberLeg objs n x = some e ↔
+      (∃ kp, Join.saidMembers objs n = some kp ∧ e = { ft := kp.1, args := Join.placed kp.2 [x, x] }) ∨
+      (Join.saidMembers objs n = none ∧ Join.valueIn (Join.subPairs objs) (valueNouns objs).contains n = false ∧
+        n ≠ Join.instanceNoun ∧ ∃ kp, Join.resolve objs Join.instOfReading = some kp ∧
+          e = { ft := kp.1, args := Join.placed kp.2 [x, .val (" ".intercalate n)] })) ∧
+  (∀ (sp : List (Verbalization.Words × Verbalization.Words)) (vt : Verbalization.Words → Bool)
+      (n : Verbalization.Words),
+    Join.valueIn sp vt n = (vt n || (Join.ancestorsIn sp sp.length [n]).any vt)) ∧
   Join.instOfReading = ⟨["Object", "Type", "Instance"], [(["is", "instance", "of"], [], ["Object", "Type"])], []⟩ ∧
+  (∀ (sp refs : List (Verbalization.Words × Verbalization.Words))
+      (res : Verbalization.BReading → Option (String × Option (List Nat × List Nat))) (i : Bool)
+      (c : Verbalization.Atom) (as : List (Bool × Verbalization.Atom)),
+    (res c.r).isSome = true → (∀ na ∈ as, (res na.2.r).isSome = true) →
+      (∀ a ∈ c :: as.map (·.2), InFull.saysSame sp a = none) →
+        InFull.raise sp refs res (.drule i c as) = .drule i c as) ∧
+  (∀ (sp : List (Verbalization.Words × Verbalization.Words))
+      (res : Verbalization.BReading → Option (String × Option (List Nat × List Nat))) (r : Verbalization.BReading)
+      (ns : List Verbalization.Words), InFull.raisedNouns sp res r = some ns →
+    res r = none ∧ (res (InFull.withNouns r ns)).isSome = true ∧ ns.length = (Join.nounsOf r).length ∧
+      ∀ (j : Nat) (n m : Verbalization.Words), (Join.nounsOf r)[j]? = some n → ns[j]? = some m →
+        Join.isSubOf sp sp.length n m = true) ∧
+  (∀ (sp refs : List (Verbalization.Words × Verbalization.Words))
+      (res : Verbalization.BReading → Option (String × Option (List Nat × List Nat))) (others : List Verbalization.Atom)
+      (k : Nat) (na : Bool × Verbalization.Atom),
+    InFull.raiseAtom sp refs res others k na = (na.2, []) ∨
+      (∃ a, InFull.identifiedBy sp refs na.2 = some a ∧ InFull.raiseAtom sp refs res others k na = (a, [])) ∨
+      (∃ a b, InFull.siblings sp k na.2 = some (a, b) ∧ InFull.raiseAtom sp refs res others k na = (a, [b])) ∨
+      ∃ ns, InFull.raisedNouns sp res na.2.r = some ns ∧
+        InFull.raiseAtom sp refs res others k na = InFull.raiseTo na.2 ns k ∧
+        (InFull.raiseTo na.2 ns k).1.r = InFull.withNouns na.2.r ns ∧
+        ∀ i ∈ (InFull.raiseTo na.2 ns k).2, ∃ n s m k', i = InFull.sameAs n s m k') ∧
+  (∀ (sp : List (Verbalization.Words × Verbalization.Words)) (ds : List InFull.Said) (o : Verbalization.Obj),
+    o ∈ InFull.memberObjs sp ds ↔ ∃ d ∈ InFull.saidOf sp ds, o = .factType (Join.isReading d.sup d.sub) true ∨
+      (d.some = true ∧ (o = InFull.filedRule d ∨ ∃ e ∈ InFull.saidOf sp ds, e.sub ≠ d.sub ∧
+        Join.isSubOf sp sp.length e.sub d.sub = true ∧ o = InFull.upRule d e.sub))) ∧
+  (∀ (sp : List (Verbalization.Words × Verbalization.Words)) (ds : List InFull.Said), ∀ d ∈ ds,
+    ∃ b, Verbalization.Obj.factType (Join.isReading b d.sub) true ∈ InFull.memberObjs sp ds) ∧
+  (∀ (a b : Verbalization.Words) (art : String) (p : List Verbalization.Tok), "is" ∉ a → (art = "a" ∨ art = "an") →
+    a ≠ [] → b ≠ [] →
+    InFull.definedRule (.kw .each :: Verbalization.ws (a ++ "is" :: art :: b) ++ .kw .that :: p) =
+      some (Verbalization.ws (b ++ "is" :: a) ++ .kw .ifKw :: .kw .that :: Verbalization.ws b ++
+        p.map Verbalization.someOf)) ∧
   (∀ (al : List ((Verbalization.Words × Option Nat) × (Verbalization.Words × Option Nat)))
       (ks : List (Verbalization.Words × Option Nat)) (a : Verbalization.Atom) (j : Nat),
     (Join.argsOf al ks a)[j]? = a.ts[j]?.map fun t =>
@@ -879,10 +941,11 @@ def ReadingsCanonical (Sg : Segmenter) : Prop :=
       ∀ n, Join.isSubOf ps (n + 1) a b = (a == b || ps.any fun p => p.1 == a && Join.isSubOf ps n p.2 b)) ∧
   (∀ (objs : List Verbalization.Obj) (a : Verbalization.Atom) (p : Verbalization.Words × Verbalization.Words),
     let ps := Join.subPairs objs
-    Join.subAtom objs a = some p ↔ ∃ h n, a.r = ⟨h, [(["is"], [], n)], []⟩ ∧
+    Join.subAtom objs a = some p ↔ (∃ h n, a.r = ⟨h, [(["is"], [], n)], []⟩ ∧
       (((Join.isSubOf ps ps.length h n = true ∨ n = Join.instanceNoun) ∧ p = (h, h)) ∨
        (¬(Join.isSubOf ps ps.length h n = true ∨ n = Join.instanceNoun) ∧
-        (Join.isSubOf ps ps.length n h = true ∨ h = Join.instanceNoun) ∧ p = (h, n)))) ∧
+        (Join.isSubOf ps ps.length n h = true ∨ h = Join.instanceNoun) ∧ p = (h, n)))) ∨
+      ∃ h n, a.r = ⟨h, [(["is", "identified", "by"], [], n)], []⟩ ∧ p = (h, h)) ∧
   (∀ (v : List String) (op : Join.Op), Join.cmpVerb v = some op ↔ (v, op) ∈ [
       (["<"], .lt), (["is", "less", "than"], .lt), (["is", "before"], .lt), (["is", "earlier", "than"], .lt),
       (["<="], .le), (["is", "at", "most"], .le), (["is", "less", "than", "or", "equal", "to"], .le),
@@ -1054,7 +1117,7 @@ def ReadingsCanonical (Sg : Segmenter) : Prop :=
     (∀ a kjn, kjn ∈ playedAr objs a → kjn.2.1 < kjn.2.2) ∧
     (∀ a p, p ∈ popOf objs a → 0 ∈ Join.vars p.args) ∧
     (∀ (a : Verbalization.Words) (P : List Fact) (x : String),
-      (∀ l, extentPat (Join.resolve objs) a = some l →
+      (∀ l, extentPat (Join.subPairs objs) (Join.resolve objs) (valueNouns objs).contains a = some l →
         ((∃ τ : Nat → String, τ 0 = x ∧ (l.ft, l.args.map (Join.ev τ)) ∈ P) ↔
           ∃ kjn ∈ playedAr objs a, ∃ vs, (kjn.1, vs) ∈ P ∧ vs.length = kjn.2.2 ∧ vs[kjn.2.1]? = some x)) →
       ((∃ p ∈ popOf objs a, ∃ τ : Nat → String, τ 0 = x ∧ (p.ft, p.args.map (Join.ev τ)) ∈ P) ↔
@@ -1062,21 +1125,58 @@ def ReadingsCanonical (Sg : Segmenter) : Prop :=
     (∀ r, (r ∈ (schemaOf objs).rules → r ∈ objs.flatMap (ruleOf objs) ∧
         ∀ p, (r.head, p) ∈ (schemaOf objs).mcPos → p < r.out.length) ∧
       (r ∈ objs.flatMap (ruleOf objs) →
-        (∀ l ∈ r.legs, l.neg = true → l.ft ∉ unfixedIn (declsOf objs) (ruledOf objs) ∧
+        (∀ l ∈ r.legs, l.neg = true → l.ft ∉ unfixedIn (declsOf objs) (ruledOf objs) (yieldedOf objs) ∧
           ∀ r' ∈ objs.flatMap (ruleOf objs), r'.head ≠ l.ft) →
         (∀ p, (r.head, p) ∈ (schemaOf objs).mcPos → p < r.out.length) → r ∈ (schemaOf objs).rules)) ∧
     stratB (schemaOf objs).rules = true ∧
-    (∀ a ∈ (schemaOf objs).aggs, ∃ i c v f x as b r, Verbalization.Obj.agg i c v f x as ∈ objs ∧
-      derivedOnly objs c.r = true ∧
-      Join.jruleOf objs (.drule i (foldAtom c v (freshSub (c :: as.map (·.2)))) as) = some (b, r) ∧
-      (∃ al ks c' vn, aggOfJ al ks c' vn f x as r = some a) ∧ aggKeep (mcPosOf (objs.flatMap (mcOf objs))) a = true) ∧
+    (∀ a ∈ (schemaOf objs).aggs,
+      ((∃ i c v f x as b r, Verbalization.Obj.agg i c v f x as ∈ objs ∧ derivedOnly objs c.r = true ∧
+          Join.jruleOf objs (.drule i (foldAtom c v (freshSub (c :: as.map (·.2)))) as) = some (b, r) ∧
+          ∃ al ks c' vn, aggOfJ al ks c' vn f x as r = some a) ∨ ∃ o ∈ objs, calcOf objs o = some a) ∧
+        aggKeep (mcPosOf (objs.flatMap (mcOf objs))) a = true) ∧
+    (∀ a ∈ (schemaOf objs).aggs, a.op.single = true → ∃ ss k, ∀ (r : List String) (o : Option String),
+      r.length = a.jr.out.length → Fn.answer ss k (r.drop a.nkey) = some o →
+        a.rowFact? r = o.map fun s => (a.head, a.place (r.take a.nkey) s)) ∧
+    (∀ r ∈ declared objs, ∀ name text, ftKey objs r = some name → implFact name text ∈ objs → Fn.writes text = true →
+      ∃ f ∈ fnTypes objs, ftKey objs f.r = some name ∧ f.form = Fn.formOf text) ∧
     stratB (schemaOf objs).lv = true ∧
+    (∀ l : Join.Leg, l.neg = true → l.ft ∈ unfixedIn (declsOf objs) (ruledOf objs) (yieldedOf objs) →
+      ((∃ r ∈ (schemaOf objs).rules, l ∈ r.legs) ∨ ∃ a ∈ (schemaOf objs).aggs, l ∈ a.jr.legs) →
+        l.ft ∉ shortHeads objs) ∧
+    (∀ k, k ∈ shortHeads objs ↔ Short (unfixedIn (declsOf objs) (ruledOf objs) (yieldedOf objs))
+      (failedOf objs ++ ((withAggs (objs.flatMap (ruleOf objs)) (aggsSaid objs)).filter
+        fun r => !(schemaOf objs).lv.contains r).map (·.head))
+      (withAggs (objs.flatMap (ruleOf objs)) (aggsSaid objs)) k) ∧
     (∀ r, r ∈ objs.flatMap (ruleOf objs) ↔
       (∃ i c p q, Verbalization.Obj.rule i c [(false, p), (false, q)] ∈ objs ∧ r ∈ chainRule objs c p q) ∨
       (∃ i c as b r0, (Verbalization.Obj.drule i c as ∈ objs ∨ ∃ c' as', Verbalization.Obj.rule i c' as' ∈ objs ∧
-          (∀ p q, as' ≠ [(false, p), (false, q)]) ∧ c = bareAtom c' ∧ as = as'.map fun a => (a.1, bareAtom a.2)) ∧
+          (∀ p q, as' = [(false, p), (false, q)] → chainRule objs c' p q = []) ∧ c = bareAtom c' ∧
+          as = as'.map fun a => (a.1, bareAtom a.2)) ∧
         Join.jruleOf objs (.drule i c as) = some (b, r0) ∧ derived objs c.r = true ∧ roundJoin r0 = true ∧
-        r ∈ bindPop (varNounIn (Join.subPairs objs) (c :: as.map (·.2))) (popOf objs) r0)) ∧
+        r ∈ bindPop (varNounIn (Join.subPairs objs) (c :: as.map (·.2))) (popOf objs)
+          (withGiven (valueVarIn (Join.subPairs objs) (valueNouns objs).contains (c :: as.map (·.2))) r0))) ∧
+    (∀ (sp : List (Verbalization.Words × Verbalization.Words)) (vt : Verbalization.Words → Bool)
+      (atoms : List Verbalization.Atom) (i : Nat),
+      valueVarIn sp vt atoms i = Join.valueIn sp vt (varNounIn sp atoms i)) ∧
+    (∀ (ok : Nat → Bool) (r : Join.JRule) (i : Nat) (a : Join.Arg), (givenOf ok r).lookup i = some a →
+      ok i = true ∧ i ∈ freeVars r ∧ ∀ j, a = .var j → j ∈ saidVars r) ∧
+    (∀ (ok : Nat → Bool) (r : Join.JRule) (c : Join.Comp) (i : Nat) (y : Join.Arg), c ∈ r.cmps → c.op = .eq →
+      ok i = true → i ∉ saidVars r → ((c.a = .var i ∧ c.b = y) ∨ (c.b = .var i ∧ c.a = y)) →
+        (∀ j, y = .var j → j ∈ saidVars r ∨ ((givenOf ok r).lookup j).isSome = true) →
+          ((givenOf ok r).lookup i).isSome = true) ∧
+    (∀ (nf : Nat → Verbalization.Words) (pr : Verbalization.Words → List Join.Leg),
+      (∀ a p, p ∈ pr a → 0 ∈ Join.vars p.args) → ∀ (ok : Nat → Bool) (P : List Fact) (r : Join.JRule)
+        (said denied : List Join.Leg), r.legs = said ++ denied → (∀ l ∈ said, l.neg = false) →
+          (∀ l ∈ denied, l.neg = true) → ∀ f : Fact,
+          ((∃ r' ∈ bindPop nf pr (withGiven ok r), f ∈ Join.derive P r') ↔
+            ∃ σ : Nat → String, (∀ l ∈ said, (l.ft, l.args.map (Join.ev σ)) ∈ P) ∧
+              (∀ i ∈ freeVars r, match (givenOf ok r).lookup i with
+                | some a => σ i = Join.ev σ a
+                | none => ∃ p ∈ pr (nf i), ∃ τ : Nat → String, τ 0 = σ i ∧ (p.ft, p.args.map (Join.ev τ)) ∈ P) ∧
+              (∀ l ∈ denied, ∀ τ : Nat → String, (∀ l' ∈ said, ∀ i ∈ Join.vars l'.args, τ i = σ i) →
+                (∀ i ∈ freeVars r, τ i = σ i) → (l.ft, l.args.map (Join.ev τ)) ∉ P) ∧
+              (∀ c ∈ r.cmps, Join.holds c.op (Join.ev σ c.a) (Join.ev σ c.b) = true) ∧
+              f = (r.head, r.out.map (Join.ev σ)))) ∧
     (∀ (nf : Nat → Verbalization.Words) (pr : Verbalization.Words → List Join.Leg),
       (∀ a p, p ∈ pr a → 0 ∈ Join.vars p.args) → ∀ r r', r' ∈ bindPop nf pr r → freeVars r' = []) ∧
     (∀ (r : Join.JRule) (i : Nat), i ∈ freeVars r ↔
@@ -1092,12 +1192,12 @@ def ReadingsCanonical (Sg : Segmenter) : Prop :=
                 (∀ i ∈ freeVars r, τ i = σ i) → (l.ft, l.args.map (Join.ev τ)) ∉ P) ∧
               (∀ c ∈ r.cmps, Join.holds c.op (Join.ev σ c.a) (Join.ev σ c.b) = true) ∧
               f = (r.head, r.out.map (Join.ev σ)))) ∧
-    (∀ k, k ∈ unfixedIn (declsOf objs) (ruledOf objs) ↔
+    (∀ k, k ∈ unfixedIn (declsOf objs) (ruledOf objs) (yieldedOf objs) ↔
       (∃ r, ftKey objs r = some k ∧ (Verbalization.Obj.factType r true ∈ objs ∨
         ∃ as, Verbalization.Obj.readings r as true ∈ objs)) ∧
       ((∃ o ∈ objs, ruledKey objs o = some k) ∨
-        ¬ ∃ r, ftKey objs r = some k ∧ (Verbalization.Obj.factType r false ∈ objs ∨
-          ∃ as, Verbalization.Obj.readings r as false ∈ objs))) ∧
+        (¬ ∃ r, ftKey objs r = some k ∧ (Verbalization.Obj.factType r false ∈ objs ∨
+          ∃ as, Verbalization.Obj.readings r as false ∈ objs)) ∧ k ∉ yieldedOf objs)) ∧
     (∀ k, derivedOnlyIn (declsOf objs) k = true ↔
       (∃ r, ftKey objs r = some k ∧ (Verbalization.Obj.factType r true ∈ objs ∨
         ∃ as, Verbalization.Obj.readings r as true ∈ objs)) ∧
@@ -1330,8 +1430,8 @@ back as the operator the sentence says (Bootstrap.opNamed_opText). -/
 def ValueComparisons : Prop :=
   (∀ (objs : List Verbalization.Obj) (modal : List Verbalization.Tok) (o : Verbalization.Obj) (t : Join.JRule),
     t ∈ comparisonsOf objs modal o ↔
-      ∃ c ∈ (saidIf (boundOf o)).1, (∀ n ∈ Join.nounsOf c.r, valueIn (Join.subPairs objs) (valueNouns objs).contains n =
-        true) ∧ Join.comparisonOf (Join.subPairs objs) (Join.resolve objs) modal
+      ∃ c ∈ (saidIf (boundOf o)).1, (∀ n ∈ Join.nounsOf c.r, Join.valueIn (Join.subPairs objs) (valueNouns objs).contains n =
+        true) ∧ Join.comparisonOf (Join.subPairs objs) (valueNouns objs).contains (Join.resolve objs) modal
           (Join.comparisonPath (Join.subPairs objs) (Join.resolve objs) (saidIf (boundOf o)).1 (saidIf (boundOf o)).2)
           c = some t ∧ comparable t = true) ∧
   (∀ (Sg : Segmenter) (objs : List Verbalization.Obj) (o : Verbalization.Obj) (t : Join.JRule),
@@ -2123,8 +2223,8 @@ of the population validated, the closed one for create, and each external unique
 are Theorem 1's (StateTransfer) at the empty table, and with the first they give it at every table, so no registered
 function bears on what the mu answers of them. Definition 10 has a compiled definition total where the base operations
 it depends on are total, and the mu's integers stop at 2^63 - 1, as each host's do: so the base operation dedup,
-lambda/base's theta:dedup, answers nothing on a list of 2^63 - 1 members or more under any registered functions
-(Den_dedup_over), while on every shorter list it answers the core's dedup (dedup_lambda); and no table that defines
+lambda/base's theta:dedup, answers nothing on a list of 2^63 members or more under any registered functions
+(Den_dedup_over), while on every list of fewer than 2^63 - 1 it answers the core's dedup (dedup_lambda); and no table that defines
 theta:dedup as lambda/base does answers the core's dedup at every length (not_dedup_unbounded), so the bound is the mu's
 on every host. Create and validation apply it, so they are stated where VerdictsFit holds, and so is this corollary of
 them; that they answer nothing past the bound, as their forms apply dedup strictly, is not stated, only that theta:dedup
@@ -2151,7 +2251,7 @@ def HostBoundary (S : CSchema) : Prop :=
     Den dedupTable reg (.s "theta:dedup") (Obj.q xs).toV = some (Obj.q (dedupL xs)).toV) ∧
   (∀ (defs : Defs) (reg : Reg), DedupDefs defs →
     ¬ ∀ xs : List Obj, Den defs reg (.s "theta:dedup") (Obj.q xs).toV = some (Obj.q (dedupL xs)).toV) ∧
-  (∀ (reg : Reg) (xs : List Obj), 2 ^ 63 - 1 ≤ xs.length →
+  (∀ (reg : Reg) (xs : List Obj), 2 ^ 63 ≤ xs.length →
     Den dedupTable reg (.s "theta:dedup") (Obj.q xs).toV = none) ∧
   (∀ (D : Boundary.Defs) (n n' : Nat), n ≤ n' → ∀ e x w, Boundary.eval D n e x = some w →
     Boundary.eval D n' e x = some w) ∧
@@ -2576,7 +2676,9 @@ from a sublist of the candidates of the fact types it reads wherever the input h
 installs (groundStrata): each ground rule's premises are among the candidates, and its head is a candidate a rule or an
 aggregate of its stratum derives from them (of_mem_groundRules, mem_groundAggs, Core.Ground.sub_of_mem_subs). An
 aggregate is so read where its fold answers the same over any order of its group's values (Agg.ARule.Sym), as a count's
-does (Agg.sym_count); of a sum that is the mu's word. Over its input L, the clauses of the ground rules L enables
+does (Agg.sym_count), a greatest's and a least's, each the one of the group's values that none of them is above or below
+in an order of all values (Agg.sym_max, Agg.sym_min, Agg.fact?_extreme), which is a comparison's where both are numerals
+or neither is (Compare.rank_compareVal), and a calculated value's, which reads one row (Agg.sym_calc); of a sum that is the mu's word. Over its input L, the clauses of the ground rules L enables
 (Incremental.reduct) have as their least model above L the stratum's closure over L with its aggregates' facts
 (groundStratum_isModel); so over candidates holding the facts and, along the closing, each stratum's candidates (CandOK,
 which any two schemas over any facts have, candOK_candsA), the schema's model is Incremental's stratified install of its
@@ -2593,7 +2695,12 @@ Incremental.install_insert_adds). -/
 def StratifiedInstall (S : CSchema) : Prop :=
   (∀ (S' : CSchema) (P P' : List Fact), ∃ U : List Fact, Finiteness.Sub P U ∧ Finiteness.Sub P' U ∧
     CandOK U (strataA S) P ∧ CandOK U (strataA S') P') ∧
-  (∀ a ∈ S.aggs, a.op = .count → a.Sym) ∧
+  (∀ a ∈ S.aggs, a.op = .count ∨ a.op = .max ∨ a.op = .min ∨ a.op.single = true → a.Sym) ∧
+  (∀ a ∈ S.aggs, ∀ o : Ordering, (a.op = .max ∧ o = .gt) ∨ (a.op = .min ∧ o = .lt) →
+    ∀ (P : List Fact) (k : List String) (f : Fact), a.fact? P k = some f ↔
+      ∃ m ∈ a.vals P k, (∀ y ∈ a.vals P k, Compare.rank y m ≠ o) ∧ f = (a.head, a.place k m)) ∧
+  (∀ x y : String, (Join.numParts x).isSome = (Join.numParts y).isSome → ∀ o : Ordering, o ≠ .eq →
+    Join.compareVal x y = o → Compare.rank x y = o) ∧
   (S.rules.all Join.positiveB = true ↔ ∀ r ∈ S.rules, Join.Positive r) ∧
   (S.aggs = [] → (∀ r ∈ S.rules, Join.Positive r) → ∀ P P' : List Fact, Finiteness.Sub P P' →
     Finiteness.Sub (modelSpec S P) (modelSpec S P')) ∧
@@ -3118,8 +3225,12 @@ theorem readingsCanonical (Sg : Segmenter) : ReadingsCanonical Sg :=
     fun objs c p q r hr => ⟨chainRule_out objs c p q r hr, chainRule_derive hr⟩,
     fun _ _ _ _ _ _ _ _ _ _ hc hp hq hd => chainRule_of hc hp hq hd,
     fun _ _ _ _ _ _ => Join.jruleOf_spec, fun _ _ _ _ _ _ => Join.atomLeg_spec,
-    fun _ _ _ _ _ => Join.atomLegs_spec, fun _ _ => rfl, fun _ _ _ => ⟨rfl, rfl⟩, fun _ _ _ => Join.mem_supersIn,
-    fun _ _ _ _ h => Join.mem_ancestorsIn h, fun _ _ _ => ⟨rfl, rfl⟩, fun _ _ _ => rfl, rfl, Join.argsOf_getElem?,
+    fun _ _ _ _ _ => Join.anteLeg_spec, fun _ _ _ _ _ => Join.isLeg_some, fun _ _ => rfl, fun _ _ => rfl,
+    fun _ _ _ => ⟨rfl, rfl⟩, fun _ _ _ => Join.mem_supersIn, fun _ _ _ _ h => Join.mem_ancestorsIn h,
+    fun _ _ _ _ => Join.memberLeg_some, fun _ _ _ => rfl, rfl, fun _ _ _ _ _ _ => InFull.raise_said,
+    fun _ _ _ _ => InFull.raisedNouns_spec, fun _ _ _ _ _ _ => InFull.raiseAtom_spec,
+    fun _ _ _ => InFull.mem_memberObjs, fun _ _ _ h => InFull.memberObjs_declares h,
+    fun a b art p ha hart ha0 hb0 => InFull.definedRule_eq a b art p ha hart ha0 hb0, Join.argsOf_getElem?,
     fun _ _ _ _ _ _ _ _ ha ha' ht ht' hv hv' => Join.argsOf_var ha ha' ht ht' hv hv',
     fun _ _ h => Join.varKey_links_nil h, Join.holds_not,
     fun r k => ⟨Join.nounAt_zero r, Join.nounAt_succ r k⟩, Join.keyOf_eq, Join.varKey_eq,
@@ -3146,7 +3257,11 @@ theorem readingsCanonical (Sg : Segmenter) : ReadingsCanonical Sg :=
       fun _ hs => subs_shape hs, fun s _ P => subViol_nil P s, fun _ => mem_mcs,
       fun _ _ _ => mem_played, fun _ _ _ => mem_playedAll, fun _ _ _ _ => mem_playedAr, fun _ _ h => playedAr_lt h,
       popOf_binds, fun _ _ _ => popOf_roles, fun _ => mem_rules, schemaOf_strat objs, fun _ ha => mem_aggs ha,
-      schemaOf_lv_strat objs, fun _ => mem_ruleOf,
+      fun _ ha h => aggs_calc ha h, fun _ hr _ _ hk ho hw => fnTypesIn_named hr hk ho hw,
+      schemaOf_lv_strat objs, fun _ hn hU h => schemaOf_denied hn hU h, fun _ => mem_shortHeads, fun _ => mem_ruleOf,
+      fun _ _ _ _ => rfl, fun _ _ _ _ h => givenOf_shape h,
+      fun _ _ _ _ _ hc ho hi hs hy hg => givenOf_all hc ho hi hs hy hg,
+      fun _ _ hpr _ _ _ _ _ hl hs hd f => mem_given_derive hpr hl hs hd f,
       fun _ _ hpr _ _ h => bindPop_bound hpr h, fun _ _ => mem_freeVars,
       fun _ _ hpr _ _ _ _ hl hs hd f => mem_bindPop_derive hpr hl hs hd f, fun _ => mem_unfixed,
       fun _ => derivedOnlyIn_iff, fun _ => derivedOnly_iff, fun _ => derivedIn_iff, fun _ => derived_iff,
@@ -3444,7 +3559,9 @@ theorem stratifiedInstall {S : CSchema} (hok : StrataAOK (strataA S)) : Stratifi
       fun x hx => List.mem_append_right _ (sub_candsA _ _ x hx),
       candOK_mono _ (fun _ hx => List.mem_append_left _ hx) (candOK_candsA _ _),
       candOK_mono _ (fun _ hx => List.mem_append_right _ hx) (candOK_candsA _ _)⟩,
-    fun _ _ h => Agg.sym_count h,
+    fun _ _ h => h.elim Agg.sym_count fun h => h.elim Agg.sym_max fun h => h.elim Agg.sym_min Agg.sym_calc,
+    fun _ _ _ h _ _ _ => Agg.fact?_extreme h,
+    fun _ _ h _ ho hc => Compare.rank_compareVal h ho hc,
     ⟨fun h r hr => (Join.positiveB_iff r).mp (List.all_eq_true.mp h r hr),
       fun h => List.all_eq_true.mpr fun r hr => (Join.positiveB_iff r).mpr (h r hr)⟩,
     fun ha hp _ _ h => modelSpec_mono hok ha hp h, insert_retracts_above,

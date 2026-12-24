@@ -20,11 +20,12 @@ def width := "PathStepHasArity"
 def foldOp := "RolePathAppliesAggregateOperator"
 def groupBy := "RolePathGroupsByArgumentLength"
 def foldAt := "RolePathFoldsIntoPosition"
+def calculates := "RolePathCalculatesByImplementation"
 def rangeOrder := "ValueRangeHasDeclarationOrder"
 def ranges := "ObjectTypeHasValueRange"
 
 def pathRelations := [assertedAt, occurs, pathKind, pathName, pathOrder, visit, readsFt, readsValues,
-  denies, compares, argument, constantValue, width, foldOp, groupBy, foldAt, rangeOrder, ranges]
+  denies, compares, argument, constantValue, width, foldOp, groupBy, foldAt, calculates, rangeOrder, ranges]
 
 def exported := relations ++ pathRelations
 
@@ -63,7 +64,12 @@ def pathFacts (id : String) (n : Nat) (kind : String) (r : Join.JRule) (agg : Op
     rows := rows.push (compares, [step, opText cmp.op])
     rows := rows ++ (argsOfStep step [cmp.a, cmp.b]).toArray
   if let some a := agg then
-    rows := rows.push (foldOp, [id, if a.op == .count then "count" else "sum"])
+    rows := rows.push (match a.op with
+      | .count => (foldOp, [id, "count"])
+      | .sum => (foldOp, [id, "sum"])
+      | .max => (foldOp, [id, "max"])
+      | .min => (foldOp, [id, "min"])
+      | .calc f => (calculates, [id, f]))
     rows := rows.push (groupBy, [id, toString a.nkey])
     rows := rows.push (foldAt, [id, toString (a.pos+1)])
   return rows.toList
@@ -128,11 +134,19 @@ def readPath (ix : Index) (id : String) : Except String Join.JRule := do
   return ⟨← one ix pathName id, ← readArgsOfStep ix id, legs.toList, cmps.toList⟩
 
 def readFold (ix : Index) (id : String) (jr : Join.JRule) : Except String Agg.ARule := do
-  let op ← one ix foldOp id
+  let op : Agg.AggOp ← if ix.contains (calculates, id) then
+      if ix.contains (foldOp, id) then throw s!"a fold and a calculation of {id}"
+      pure (.calc (← one ix calculates id))
+    else match ← one ix foldOp id with
+      | "count" => pure .count
+      | "sum" => pure .sum
+      | "max" => pure .max
+      | "min" => pure .min
+      | _ => throw s!"invalid fold of {id}"
   let some n := (← one ix groupBy id).toNat? | throw s!"invalid grouping of {id}"
   let pos ← ordinal (← one ix foldAt id)
-  if !["count", "sum"].contains op || n >= jr.out.length || pos > n then throw s!"invalid fold of {id}"
-  return ⟨jr.head, jr, n, pos, if op == "count" then .count else .sum⟩
+  if n >= jr.out.length || pos > n then throw s!"invalid fold of {id}"
+  return ⟨jr.head, jr, n, pos, op⟩
 
 /-- Spans, paths and literal ranges have one declaration order. Keep repeated
 occurrences of a constraint distinct. The identifiers themselves are opaque.

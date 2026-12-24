@@ -468,6 +468,19 @@ private theorem close_ok (rs : List Join.JRule) : PureCode (closeV rs) := by
     exact fresh_delta_ok rs
   exact .comp3 (.fp (.sel 1) rfl) (.loop (.fp pendingF rfl) (.fp _ round)) (.fp _ (fresh_ok rs))
 
+/-- Each operation a function may be built of is one of the basis. -/
+theorem fn_ok (f : Form) : accepts basis (Fn.within f) := by
+  induction f with
+  | prim p =>
+    simp only [Fn.within]
+    split
+    · rename_i h
+      have hs : ∀ q ∈ Fn.allowed, basis.contains q = true := by decide
+      simpa [accepts] using hs p (List.contains_iff_mem.mp h)
+    · rfl
+  | sel | const => rfl
+  | _ => simp_all [Fn.within, accepts]
+
 theorem agg_closed (a : Agg.ARule) : closed (Agg.aggF a) := by
   have key : accepts basis (Agg.keyF a.nkey) :=
     list_ok _ (by intro f hf; obtain ⟨_, _, rfl⟩ := List.mem_map.mp hf; rfl)
@@ -479,13 +492,31 @@ theorem agg_closed (a : Agg.ARule) : closed (Agg.aggF a) := by
     · obtain ⟨_, _, rfl⟩ := List.mem_map.mp h; rfl
     · rfl
     · obtain ⟨_, _, rfl⟩ := List.mem_map.mp h; rfl
-  have fold : accepts basis a.fold := by unfold Agg.ARule.fold; cases a.op <;> rfl
+  have fold : accepts basis a.fold := by
+    show accepts basis a.op.fold = true
+    cases a.op with
+    | count => rfl
+    | sum => rfl
+    | max => rfl
+    | min => rfl
+    | «calc» s =>
+      show accepts basis (Fn.formOf s) = true
+      unfold Fn.formOf
+      split
+      · exact fn_ok _
+      · rfl
+  have ins : accepts basis (Agg.inputsF a) :=
+    list_ok _ (by intro f hf; obtain ⟨_, _, rfl⟩ := List.mem_map.mp hf; rfl)
   have distinct : accepts basis Agg.onceF := rfl
   have fit : accepts basis Agg.fitsF := rfl
   have jr : accepts basis (JoinForm.compileJR a.jr) := jr_closed a.jr
-  simp [closed, Agg.aggF, Agg.factKF, Agg.factF, Agg.keyedRowsF, Agg.keyRowF, Agg.valsF, Agg.valsKF,
-    Agg.aRowsF, accepts, key, place, fold, distinct, fit, jr]
-  repeat' first | apply And.intro | decide
+  unfold Agg.aggF
+  split
+  · simp [closed, Agg.calcF, Agg.rowF, listF, Agg.aRowsF, accepts, key, place, fold, ins, distinct, jr]
+    repeat' first | apply And.intro | decide
+  · simp [closed, Agg.groupsF, Agg.factKF, Agg.factF, Agg.keyedRowsF, Agg.keyRowF, Agg.valsF, Agg.valsKF,
+      Agg.aRowsF, accepts, key, place, fold, distinct, fit, jr]
+    repeat' first | apply And.intro | decide
 
 private theorem aggregate_step (aggs : List Agg.ARule) : closed (aggStepF aggs) := by
   have sub : ∀ r : Join.JRule, accepts basis (subPopF (aggTypes aggs) r) := fun r => by
@@ -559,7 +590,7 @@ section
 private def unknown := Form.prim "effect:write"
 private def dead := Form.cond (.const T) (.prim "id") unknown
 
-#guard basis.length == 23 && basis.eraseDups.length == basis.length
+#guard basis.length == 31 && basis.eraseDups.length == basis.length
 #guard closed (.const (.q [.a "effect:write", .a "id"]))
 #guard missing dead == ["effect:write"]
 #guard missing (.iter 0 unknown) == ["effect:write"]

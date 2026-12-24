@@ -129,6 +129,53 @@ theorem follow_heads {ik own : String} {fl : Filing} {up : Membership.Links} (fo
   · obtain ⟨v, u, rfl⟩ := shape (.inl h); exact (same v u).mp h
   · obtain ⟨v, u, rfl⟩ := shape (.inr h); exact (same v u).mpr h
 
+/-- Leaving the types out of the filing table leaves out their rows, and no other. -/
+theorem filed_without (own : String) (fl : Filing) (out : List String) (P : List Fact) :
+    filed own (fl.heads.without out) P = (filed own fl.heads P).filter fun f => !f.2[1]?.any out.contains := by
+  have found : ∀ k, ((fl.heads.without out).lookup k).getD [] =
+      ((fl.heads.lookup k).getD []).filter fun r => !r.2.all out.contains := by
+    intro k
+    generalize fl.heads = hs
+    unfold Filing.without
+    induction hs with
+    | nil => rfl
+    | cons x hs ih =>
+      obtain ⟨k', rs⟩ := x
+      simp only [List.map_cons, List.lookup_cons]
+      split
+      · rfl
+      · exact ih
+  have one : ∀ k, ∀ r ∈ (fl.heads.lookup k).getD [], r.2.length ≤ 1 := by
+    intro k r hr
+    cases h : fl.heads.lookup k with
+    | none => simp [h] at hr
+    | some rs =>
+      obtain ⟨l₁, l₂, e, _⟩ := List.lookup_eq_some_iff.mp h
+      have hm : (k, rs) ∈ fl.heads := e ▸ List.mem_append_right _ (List.mem_cons_self ..)
+      obtain ⟨⟨k', rs'⟩, _, he⟩ := List.mem_map.mp hm
+      simp only [Prod.mk.injEq] at he
+      obtain ⟨rfl, rfl⟩ := he
+      rw [h, Option.getD_some] at hr
+      obtain ⟨r', _, rfl⟩ := List.mem_map.mp hr
+      exact List.length_take_le 1 _
+  unfold filed
+  rw [List.filter_flatMap]
+  refine flatMap_congr_mem _ _ _ fun f _ => ?_
+  rw [found, List.filter_flatMap]
+  generalize hg : (fl.heads.lookup f.1).getD [] = rs
+  have short := hg ▸ one f.1
+  clear hg
+  induction rs with
+  | nil => rfl
+  | cons r rs ih =>
+    have ih := ih fun r hr => short r (List.mem_cons_of_mem _ hr)
+    have hl := short r (List.mem_cons_self ..)
+    obtain ⟨i, ns⟩ := r
+    rw [List.filter_cons, List.flatMap_cons, ← ih]
+    match ns, hl with
+    | [], _ => cases hv : f.2[i - 1]? <;> simp [hv]
+    | [n], _ => cases hv : f.2[i - 1]? <;> by_cases hn : n ∈ out <;> simp [hn, hv]
+
 /-- The facts a store holds that has a row for each supertype of a role's type: the facts themselves, the filings of
 their players, and the memberships that sentences state. -/
 def everyRow (ik : String) (fl : Filing) (stated : List (String × String)) (P : List Fact) : List Fact :=
@@ -215,12 +262,14 @@ theorem sameAnswers {ik own : String} {up : Membership.Links} {fl : Filing} (fol
     entered := fun _ _ _ => readBack_same same }
 
 /-- What is proved of the answers over kept rows: what is read, for any filings under the types above each role's; the
-same answers where the supertypes of what sentences state are held; and the facts the rules are given. -/
+same answers where the supertypes of what sentences state are held; the facts the rules are given; and the rows that the
+roles of some types give, had by a table without those types. -/
 structure RowsCorrect : Prop where
   read : type_of% @mem_readRows
   same : type_of% @sameAnswers
   shown : type_of% @shownF_correct
+  without : type_of% @filed_without
 
-theorem rowsCorrect : RowsCorrect := ⟨@mem_readRows, @sameAnswers, @shownF_correct⟩
+theorem rowsCorrect : RowsCorrect := ⟨@mem_readRows, @sameAnswers, @shownF_correct, @filed_without⟩
 
 end Core.Serve

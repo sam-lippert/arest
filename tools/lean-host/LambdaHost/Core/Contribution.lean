@@ -41,7 +41,7 @@ def givenBy (objs : List Sentence) (o : Sentence) : CSchema where
   lits := literals objs o
   xucs := (bodies o).flatMap (xucOf objs)
   subs := (bodies o).flatMap (subOf objs)
-  aggs := aggCandsIn (Join.jruleOf objs) (Join.subPairs objs) (derivedOnly objs)
+  aggs := aggCandsIn (Join.jruleOf objs) (Join.subPairs objs) (derivedOnly objs) (calcOf objs)
     (mcPosOf (objs.flatMap (mcOf objs))) [o]
 
 def gives (S : CSchema) : Bool :=
@@ -204,9 +204,9 @@ def Given : Prop :=
 theorem covers : Given := fun objs =>
   ⟨fun u => both (ucOf objs) objs u, fun m => both (mcOf objs) objs m, fun x => both (xucOf objs) objs x,
     fun s => both (subOf objs) objs s, fun _ => mem_tests_given, fun _ => mem_literals,
-    fun r hr => List.mem_flatMap.mp (mem_keepStrat (mem_posRules.mp hr).1),
+    fun r hr => List.mem_flatMap.mp (mem_keptOf_rules hr).1,
     fun a ha => by
-      obtain ⟨o, ho, he⟩ := List.mem_filterMap.mp (mem_keepAggs ha)
+      obtain ⟨o, ho, he⟩ := List.mem_filterMap.mp (mem_keptOf_aggs ha)
       exact ⟨o, ho, List.mem_filterMap.mpr ⟨o, List.mem_singleton_self _, he⟩⟩,
     fun o => by simp [silent]⟩
 
@@ -221,18 +221,21 @@ def givenFast (objs : List Sentence) (sh : List String) (os : List Sentence) : L
   let dk := declsIn ds objs
   let sp := Join.subPairs objs
   let res := resolveIn ds as
-  let jr := Join.jruleOfIn sp res
+  let vt := (valueNouns objs).contains
+  let jr := Join.jruleOfIn sp vt res
   let pr := playedArIn (roleTableAr sp ds objs)
   let pa := playedAllIn (roleTableAll sp ds objs)
   let pl := playedIn (roleTable ds objs)
-  let po := popIn res (valueNouns objs).contains pr
+  let po := popIn sp res vt pr
   let B := mcPosOf (objs.flatMap (mcOfD ds as pa))
   let vals := valsOf objs
-  let cmp := comparisonsIn sp res (valueNouns objs).contains
+  let cmp := comparisonsIn sp res vt
+  let cs := calcSaidD ds (objs.flatMap (ucOfD ds as)) objs
+  let cr := calcOfD ds as dk sp jr cs
   os.map fun o =>
   { ucs := (bodies o).flatMap (ucOfD ds as)
     mcs := (bodies o).flatMap (mcOfD ds as pa)
-    rules := ruleOfD ds as dk sp po jr o
+    rules := ruleOfD ds as dk sp vt po jr o
     tests := testsOfD ds as dk jr o ++ (match o with
         | .values n vs =>
           if !vs.isEmpty && agreed vals n vs then (pr n).map fun (k, j, ar) => valTest (valKey n) k j ar else []
@@ -243,8 +246,8 @@ def givenFast (objs : List Sentence) (sh : List String) (os : List Sentence) : L
       | .values n vs => if agreed vals n vs then vs.map fun v => (valKey n, [v]) else []
       | _ => []
     xucs := (bodies o).flatMap (xucOfIn res)
-    subs := (bodies o).flatMap (Join.jsubOfIn sp res)
-    aggs := aggCandsIn jr sp (derivedOnlyD ds as dk) B [o] }
+    subs := (bodies o).flatMap (Join.jsubOfIn sp vt res)
+    aggs := aggCandsIn jr sp (derivedOnlyD ds as dk) cr B [o] }
 
 /-- What the census asks of each sentence is what the sentence gives. -/
 def Fast : Prop := ∀ objs os : List Sentence, givenFast objs (compileFast objs).2 os = os.map (givenBy objs)
@@ -254,7 +257,7 @@ theorem givenFast_eq : Fast := by
   refine List.map_congr_left fun o _ => ?_
   simp only [givenFast, givenBy, compileFast_eq, jruleOfIn_eq, jsubOfIn_eq, playedIn_eq, playedAllIn_eq, playedArIn_eq,
     declsIn_eq, popIn_eq, ucOfD_eq, mcOfD_eq, ruleOfD_eq, testsOfD_eq, obligedTestsOf, xucOfIn_eq, choiceOfIn_eq,
-    ringOfD_eq, derivedOnlyD_eq, conjTestsOf, comparisonsIn_eq]
+    ringOfD_eq, derivedOnlyD_eq, calcOfD_eq, conjTestsOf, comparisonsIn_eq]
   cases o <;> rfl
 
 end Core.Contribution

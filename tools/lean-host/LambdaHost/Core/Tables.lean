@@ -3,18 +3,22 @@ import LambdaHost.AlgebraLambda
 /-
 THE LAMBDA DEFINITIONS THE CORE READS, AND THE ONES IT LEAVES TO THE MU. The core's forms name lambda/base's definitions
 where lambda writes them (theta:flatten, theta:member, theta:dedup, theta:keyed, theta:at_key, theta:has_key and what
-they call), and the core proves each against its own meaning (Core.Bridge, Core.Dedup, Core.DedupRuns, Core.KeyedRuns). The core also names three definitions it proves nothing of:
+they call), and the core proves each against its own meaning (Core.Bridge, Core.Dedup, Core.DedupRuns, Core.KeyedRuns). The core also names definitions it proves nothing of:
 ntoa, a number as its numeral; value:add, lambda's arithmetic by the type each value carries, decimals exact to
 fourteen significant digits; and value:text, a value as the text a table cell holds. The core names value:text_add
 for their composition value:text ∘ value:add, a sum's step from two texts to the text of their sum, so that the
-decimal between them, whose mantissa may be negative, never has to be a core object. They are operations the mu
+decimal between them, whose mantissa may be negative, never has to be a core object. The others are the functions a
+predicate may carry (Core.Fn): arithmetic on the numbers two texts spell, a number rounded to a scale, whether a text
+starts with another, two texts joined, and an instant some units after another, each answering a text, or the empty
+sequence where it has no value. They are operations the mu
 implements, whose programs need not terminate, so the core takes each on the mu's word, as Backus's algebra takes the
 meaning of its primitives (12.2): its meaning in the core is the mu's own run of it over the table holding every
 definition named here (givenPrim), read back as an object, and no theorem of the core says what it is. An aggregate's
-fold is built of them (Core.Aggregate).
+fold, and a calculated value's function, is built of them (Core.Aggregate).
 
 Each definition is read from lambda/base, by DEFS_OF, once, here: coreTable holds them all, and the
-mu's own primitives and forms are left to the mu. Obj.toV is an object as the mu's value; Obj.ofV? reads an atom back.
+mu's own primitives and forms are left to the mu. Obj.toV is an object as the mu's value; Obj.ofV? reads an atom or the
+empty sequence back.
 -/
 
 DEFS_OF("../../../../lambda/base", "theta:append_phi", "theta:keep_eq", "theta:filter_eq", "theta:member",
@@ -38,6 +42,13 @@ DEFS_OF("../../../../lambda/base", "ntoa", "system:numtext", "dec:add", "dec:of1
   "dec:align14", "dec:scale14", "dec:min", "dec:at", "dec:text", "dec:utext", "dec:pad", "dec:utext_frac",
   "value:add", "value:text");
 
+DEFS_OF("../../../../lambda/base", "value:plus", "value:numbers", "value:minus", "dec:sub", "value:times", "dec:mul",
+  "dec:mul_sign", "dec:mul_top", "dec:mul_top2", "dec:mul_limbs", "dec:mul_halves", "dec:mul_parts", "value:over",
+  "dec:div", "dec:div_sign", "dec:div_round", "dec:div_loop", "dec:div_start", "dec:fdigits", "dec:align",
+  "value:rounded", "dec:round", "dec:round_q", "text:starts", "text:join", "time:shift", "time:is", "time:date_digits",
+  "time:clock_digits", "time:plus", "time:plus_at", "tpl:iso_fmt", "tpl:pad2", "tpl:civil", "tpl:cv5", "tpl:cv4",
+  "tpl:cv3", "tpl:cv2", "tpl:cv1", "tpl:imod", "time:secs", "time:days", "time:parts", "cn:atoi");
+
 namespace Core
 open Mu Algebra
 
@@ -53,11 +64,12 @@ def Obj.toVL : List Obj → List V
   | x :: xs => x.toV :: Obj.toVL xs
 end
 
-/-- An atom of the mu's as a core object: a text an atom, a number of at least 0 a number. -/
+/-- An atom of the mu's as a core object: a text an atom, a number of at least 0 a number, and the empty sequence, which
+is an atom too (Backus 11.2.1). -/
 def Obj.ofV? : V → Option Obj
   | .s s => some (.a s)
   | .n k => if 0 ≤ k then some (.n k.toNat) else none
-  | _ => none
+  | .q xs => if xs.isEmpty then some (.q []) else none
 
 theorem Obj.toV_ofV? {w : V} {v : Obj} (h : Obj.ofV? w = some v) : v.toV = w := by
   cases w with
@@ -72,7 +84,15 @@ theorem Obj.toV_ofV? {w : V} {v : Obj} (h : Obj.ofV? w = some v) : v.toV = w := 
       congr 1
       omega
     · cases h
-  | _ => simp [Obj.ofV?] at h
+  | q xs =>
+    simp only [Obj.ofV?] at h
+    split at h
+    · rename_i hx
+      simp only [Option.some.injEq] at h
+      subst h
+      rw [Array.isEmpty_iff.mp hx]
+      rfl
+    · cases h
 
 /-- Every lambda definition the core names, as lambda writes it: lambda/base's that the core's forms apply and that
 theta:dedup and the keyed lookup call, and the definitions the core leaves to the mu with those they call. -/
@@ -120,9 +140,29 @@ def coreTable : Defs :=
     |>.insert "theta:pows" L.«theta:pows» |>.insert "theta:keyed" L.«theta:keyed» |>.insert "theta:below" L.«theta:below»
     |>.insert "theta:at_text" L.«theta:at_text» |>.insert "theta:at_key" L.«theta:at_key»
     |>.insert "theta:has_text" L.«theta:has_text» |>.insert "theta:has_key" L.«theta:has_key»
+    |>.insert "value:plus" L.«value:plus» |>.insert "value:numbers" L.«value:numbers»
+    |>.insert "value:minus" L.«value:minus» |>.insert "dec:sub" L.«dec:sub» |>.insert "value:times" L.«value:times»
+    |>.insert "dec:mul" L.«dec:mul» |>.insert "dec:mul_sign" L.«dec:mul_sign» |>.insert "dec:mul_top" L.«dec:mul_top»
+    |>.insert "dec:mul_top2" L.«dec:mul_top2» |>.insert "dec:mul_limbs" L.«dec:mul_limbs»
+    |>.insert "dec:mul_halves" L.«dec:mul_halves» |>.insert "dec:mul_parts" L.«dec:mul_parts»
+    |>.insert "value:over" L.«value:over» |>.insert "dec:div" L.«dec:div» |>.insert "dec:div_sign" L.«dec:div_sign»
+    |>.insert "dec:div_round" L.«dec:div_round» |>.insert "dec:div_loop" L.«dec:div_loop»
+    |>.insert "dec:div_start" L.«dec:div_start» |>.insert "dec:fdigits" L.«dec:fdigits»
+    |>.insert "dec:align" L.«dec:align» |>.insert "value:rounded" L.«value:rounded» |>.insert "dec:round" L.«dec:round»
+    |>.insert "dec:round_q" L.«dec:round_q» |>.insert "text:starts" L.«text:starts» |>.insert "text:join" L.«text:join»
+    |>.insert "time:shift" L.«time:shift» |>.insert "time:is" L.«time:is»
+    |>.insert "time:date_digits" L.«time:date_digits» |>.insert "time:clock_digits" L.«time:clock_digits»
+    |>.insert "time:plus" L.«time:plus» |>.insert "time:plus_at" L.«time:plus_at»
+    |>.insert "tpl:iso_fmt" L.«tpl:iso_fmt» |>.insert "tpl:pad2" L.«tpl:pad2» |>.insert "tpl:civil" L.«tpl:civil»
+    |>.insert "tpl:cv5" L.«tpl:cv5» |>.insert "tpl:cv4" L.«tpl:cv4» |>.insert "tpl:cv3" L.«tpl:cv3»
+    |>.insert "tpl:cv2" L.«tpl:cv2» |>.insert "tpl:cv1" L.«tpl:cv1» |>.insert "tpl:imod" L.«tpl:imod»
+    |>.insert "time:secs" L.«time:secs» |>.insert "time:days" L.«time:days» |>.insert "time:parts" L.«time:parts»
+    |>.insert "cn:atoi" L.«cn:atoi»
 
 /-- The definitions the core leaves to the mu. -/
-def givenNames : List String := ["ntoa", "value:text", "value:text_add"]
+def givenNames : List String :=
+  ["ntoa", "value:text", "value:text_add", "value:plus", "value:minus", "value:times", "value:over", "value:rounded",
+    "text:starts", "text:join", "time:shift"]
 
 /-- A definition the core leaves to the mu, as the mu's value: the lambda name, or for value:text_add the composition
 it names. -/
@@ -134,7 +174,7 @@ def givenV : String → V
 def givenFuel : Nat := 2 ^ 20
 
 /-- A definition the core leaves to the mu, applied: the mu's run of it over coreTable, its answer read back as an
-atom, ⊥ where the run errs, passes givenFuel, or answers no atom. -/
+atom or the empty sequence, ⊥ where the run errs, passes givenFuel, or answers neither. -/
 def givenPrim (p : String) (x : Obj) : Option Obj :=
   (den coreTable (fun _ => none) givenFuel (givenV p) x.toV).bind Obj.ofV?
 

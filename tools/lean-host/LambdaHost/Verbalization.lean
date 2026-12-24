@@ -182,10 +182,12 @@ inductive Deon where
   | forbidden
 deriving DecidableEq, Repr
 
-/-- An aggregate's fold: the number of the values it folds, or their sum. -/
+/-- An aggregate's fold: the number of the values it folds, their sum, or the greatest or the least of them. -/
 inductive Fold where
   | count
   | sum
+  | max
+  | min
 deriving DecidableEq, Repr
 
 /-- The formal items: each keyword phrase is one token, as the reader's lexer makes it. -/
@@ -220,7 +222,7 @@ inductive Kw where
   | andKw
   | notTrue
   | iff
-  /-- "is the count of", "is the sum of": an aggregate's fold, after the name of the value it gives -/
+  /-- "is the count of", "is the sum of", "is the max of", "is the min of": an aggregate's fold, after the name of the value it gives -/
   | aggOf (f : Fold)
   /-- "or" between a disjunctive mandatory's clauses -/
   | orKw

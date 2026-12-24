@@ -315,8 +315,14 @@ private def hierarchy (p : List Fact) : Except String (List (Words × Words)) :=
       let [b] := chosen | throw s!"missing or ambiguous identification path for {a}"
       out := out.push (a.splitOn " ", b.splitOn " ")
   let ps := out.toList
-  if pref.length != ps.length || (modes.map Prod.fst).eraseDups.length != modes.length then
-    throw "unmatched identification path"
+  let named := modes.map Prod.fst
+  if named.eraseDups.length != named.length then
+    let twice := (named.filter fun a => 1 < named.count a).eraseDups
+    throw s!"more than one identification for {", ".intercalate twice}"
+  if pref.length != ps.length then
+    let used := ps.map fun (a, b) => [subName (" ".intercalate a) (" ".intercalate b)]
+    let stray := (pref.filter fun r => !used.contains r).map (" ".intercalate ·)
+    throw s!"unmatched identification path: {", ".intercalate stray}"
   for (a, _) in ps do
     if (ps.lookup (topIn ps ps.length a)).isSome then throw s!"cyclic identification path for {a}"
   return ps

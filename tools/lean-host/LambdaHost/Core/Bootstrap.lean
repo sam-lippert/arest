@@ -30,7 +30,7 @@ retain its stratification, and never turn a skipped definition into a test. -/
 private def sentencesOf (objs : List Verbalization.Obj) (cs : CSchema) (modes : Modes) :
     List Implication := Id.run do
   let ds := namedOf objs
-  let jr := Join.jruleOfIn (Join.subPairs objs) (resolveIn ds (altsOf objs))
+  let jr := Join.jruleOfIn (Join.subPairs objs) (valueNouns objs).contains (resolveIn ds (altsOf objs))
   let current := ftKeyIn ds ⟨Join.instanceNoun, [(["is", "currently", "in"], [], ["Status"])], []⟩
   -- the fact types modes derive, a set asked for each implication (Implication.fills scans modes for each)
   let filled := Std.HashSet.ofList (modes.map (·.1))

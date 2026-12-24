@@ -355,40 +355,40 @@ theorem mem_rows {a : Agg.ARule} {P : List Fact} {row : List String} :
     exact hf
   · exact fun h => ⟨_, h, rfl⟩
 
-/-- Two aggregates with one fold and one key give a group the same fact where their joins give it the same rows. -/
+/-- Two aggregates with one fold and one key give a group the same facts where their joins give it the same rows. -/
 theorem group_same {a b : Agg.ARule} (ha : a.Sym) (head : b.head = a.head) (nkey : b.nkey = a.nkey)
     (pos : b.pos = a.pos) (op : b.op = a.op) {P Q : List Fact} {k : List String}
     (rows : ∀ row : List String, row.take a.nkey = k → (row ∈ b.rows P ↔ row ∈ a.rows Q)) :
-    b.fact? P k = a.fact? Q k ∧ (k ∈ b.keys P ↔ k ∈ a.keys Q) := by
+    (∀ f, f ∈ b.facts P k ↔ f ∈ a.facts Q k) ∧ (k ∈ b.keys P ↔ k ∈ a.keys Q) := by
+  have hf : b.fold = a.fold := by simp only [Agg.ARule.fold, op]
   constructor
-  · have hp : (b.vals P k).Perm (a.vals Q k) := by
+  · intro f
+    unfold Agg.ARule.facts
+    rw [op]
+    split
+    · have hr : b.rowFact? = a.rowFact? := by
+        funext r
+        simp only [Agg.ARule.rowFact?, hf, head, Agg.ARule.place, pos, nkey]
+      simp only [List.mem_filterMap, List.mem_filter, decide_eq_true_eq, hr, nkey]
+      exact ⟨fun ⟨r, ⟨h, hk⟩, he⟩ => ⟨r, ⟨(rows r hk.symm).mp h, hk⟩, he⟩,
+        fun ⟨r, ⟨h, hk⟩, he⟩ => ⟨r, ⟨(rows r hk.symm).mpr h, hk⟩, he⟩⟩
+    rename_i hn
+    have hp : (b.vals P k).Perm (a.vals Q k) := by
       simp only [Agg.ARule.vals, nkey]
       refine List.Perm.filterMap _ ((List.perm_ext_iff_of_nodup ((nodup_ddS _).filter _) ((nodup_ddS _).filter _)).mpr
         fun row => ?_)
       simp only [List.mem_filter, decide_eq_true_eq]
       exact ⟨fun h => ⟨(rows row h.2.symm).mp h.1, h.2⟩, fun h => ⟨(rows row h.2.symm).mpr h.1, h.2⟩⟩
-    have hf : b.fold = a.fold := by simp only [Agg.ARule.fold, op]
-    simp only [Agg.ARule.fact?, hf, ha _ _ hp, head, Agg.ARule.place, pos]
+    simp only [Agg.ARule.fact?, hf, ha (by simpa using hn) _ _ hp, head, Agg.ARule.place, pos]
   · simp only [Agg.ARule.keys, mem_ddS, List.mem_map, nkey]
     exact ⟨fun ⟨row, hr, he⟩ => ⟨row, (rows row he).mp hr, he⟩, fun ⟨row, hr, he⟩ => ⟨row, (rows row he).mpr hr, he⟩⟩
-
-private theorem mem_aggregate {a : Agg.ARule} {P : List Fact} {f : Fact} :
-    f ∈ a.derive P ↔ ∃ k ∈ a.keys P, a.fact? P k = some f := by
-  simp [Agg.ARule.derive, List.mem_filterMap]
-
-theorem fact?_place {a : Agg.ARule} {P : List Fact} {k : List String} {f : Fact} (h : a.fact? P k = some f) :
-    ∃ v, f = (a.head, a.place k v) := by
-  simp only [Agg.ARule.fact?] at h
-  split at h
-  · exact ⟨_, (Option.some.inj h).symm⟩
-  · cases h
 
 /-- An aggregate's fact comes of an assignment under which every said leg's row is held, as its join's conclusion with
 what it folds to. -/
 theorem aggregate_live {a : Agg.ARule} {P : List Fact} {f : Fact} (h : f ∈ a.derive P) :
     ∃ σ v, f = (a.head, a.place (groupOf a σ) v) ∧ Live σ a.jr.legs (· ∈ P) := by
-  obtain ⟨k, hk, he⟩ := mem_aggregate.mp h
-  obtain ⟨v, rfl⟩ := fact?_place he
+  obtain ⟨k, hk, he⟩ := Agg.mem_derive.mp h
+  obtain ⟨v, rfl⟩ := Agg.facts_place he
   simp only [Agg.ARule.keys, mem_ddS, List.mem_map] at hk
   obtain ⟨row, hr, rfl⟩ := hk
   obtain ⟨σ, hs, live, _⟩ := derived (mem_rows.mp hr)
@@ -402,8 +402,8 @@ theorem aggregate_uncovered {a : Agg.ARule} (ha : a.Sym) {A C : Fact → Prop}
     {P Q : List Fact} (hP : ∀ f ∈ P, A f) (hQ : ∀ f ∈ Q, A f)
     (same : ∀ l ∈ a.jr.legs, ∀ f, f.1 = l.ft → ¬C f → (f ∈ P ↔ f ∈ Q))
     {f : Fact} (hf : f ∈ a.derive P) (hc : ¬C f) : f ∈ a.derive Q := by
-  obtain ⟨k, hk, he⟩ := mem_aggregate.mp hf
-  obtain ⟨v, rfl⟩ := fact?_place he
+  obtain ⟨k, hk, he⟩ := Agg.mem_derive.mp hf
+  obtain ⟨v, rfl⟩ := Agg.facts_place he
   have none' : ∀ row : List String, row.take a.nkey = k → ∀ σ, (a.jr.head, row) = says a.jr σ →
       ¬∀ v, C (a.head, a.place (groupOf a σ) v) := by
     intro row hr σ hs h
@@ -418,7 +418,7 @@ theorem aggregate_uncovered {a : Agg.ARule} (ha : a.Sym) {A C : Fact → Prop}
       fun h => derive_uncovered spread hQ hP (fun l hl _ g hg he hc => (same l hl g he hc).mpr hg)
         (fun l hl _ g hg he hc => (same l hl g he hc).mp hg) h (none' row hr)⟩
   obtain ⟨h1, h2⟩ := group_same ha rfl rfl rfl rfl rows
-  exact mem_aggregate.mpr ⟨k, h2.mp hk, h1 ▸ he⟩
+  exact Agg.mem_derive.mpr ⟨k, h2.mp hk, (h1 _).mp he⟩
 
 /-- An aggregate limited to the groups asked for. -/
 structure Narrow (Asks : List Fact → Prop) (U : Fact → Prop) (a b : Agg.ARule) : Prop where
@@ -464,8 +464,8 @@ theorem aggregate_asked {a b : Agg.ARule} (ha : a.Sym) {Asks : List Fact → Pro
       · exact (sound g hg).resolve_right fun h => h l (by simp [eq]) seen.ft.symm
   constructor
   · intro h
-    obtain ⟨k, hk, he⟩ := mem_aggregate.mp h
-    obtain ⟨v, hv⟩ := fact?_place he
+    obtain ⟨k, hk, he⟩ := Agg.mem_derive.mp h
+    obtain ⟨v, hv⟩ := Agg.facts_place he
     rw [narrow.head, Agg.ARule.place, narrow.pos] at hv
     change f = (a.head, a.place k v) at hv
     obtain ⟨row, hr, ht⟩ : ∃ row ∈ b.rows X, row.take a.nkey = k := by
@@ -475,12 +475,12 @@ theorem aggregate_asked {a b : Agg.ARule} (ha : a.Sym) {Asks : List Fact → Pro
     have hg : groupOf a σ = k := by rw [groupOf, ← show row = a.jr.out.map (ev σ) from congrArg Prod.snd hs, ht]
     have hu : U (a.head, a.place k v) := hg ▸ silent σ w v (hg ▸ ht ▸ hw)
     obtain ⟨h1, h2⟩ := group_same ha narrow.head narrow.nkey narrow.pos narrow.op (rows k v hu)
-    exact ⟨mem_aggregate.mpr ⟨k, h2.mp hk, h1 ▸ he⟩, hv ▸ hu⟩
+    exact ⟨Agg.mem_derive.mpr ⟨k, h2.mp hk, (h1 _).mp he⟩, hv ▸ hu⟩
   · rintro ⟨h, hu⟩
-    obtain ⟨k, hk, he⟩ := mem_aggregate.mp h
-    obtain ⟨v, rfl⟩ := fact?_place he
+    obtain ⟨k, hk, he⟩ := Agg.mem_derive.mp h
+    obtain ⟨v, rfl⟩ := Agg.facts_place he
     obtain ⟨h1, h2⟩ := group_same ha narrow.head narrow.nkey narrow.pos narrow.op (rows k v hu)
-    exact mem_aggregate.mpr ⟨k, h2.mpr hk, h1 ▸ he⟩
+    exact Agg.mem_derive.mpr ⟨k, h2.mpr hk, (h1 _).mpr he⟩
 
 /-! ## The whole model -/
 
@@ -675,8 +675,8 @@ theorem model_asked {Asks : List Fact → Prop} {A O C U L N : Fact → Prop} (c
       · have hh : Heads ((Rk, Ak) :: rest) f.1 :=
           ⟨_, List.mem_cons_self, .inr ⟨a, ha, Agg.derive_head hf⟩⟩
         by_cases hu : U f
-        · obtain ⟨k, _, he⟩ := mem_aggregate.mp hf
-          obtain ⟨v, rfl⟩ := fact?_place he
+        · obtain ⟨k, _, he⟩ := Agg.mem_derive.mp hf
+          obtain ⟨v, rfl⟩ := Agg.facts_place he
           obtain ⟨b, hb, nb⟩ := narrowed.complete a ha k v hu
           exact mem_aggStep.mpr (.inr ⟨b, hb, (aggs a ha b nb _).mpr ⟨hf, hu⟩⟩)
         · exact stays f (h.resolve_left (uncovered f hu hh)) hu (uncovered f hu hh)

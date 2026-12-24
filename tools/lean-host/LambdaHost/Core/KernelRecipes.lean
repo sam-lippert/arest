@@ -56,12 +56,18 @@ private def compile (defs : Mu.Defs) (r : JRule) (ground : Option String) (fold 
 def compileRecipe (defs : Mu.Defs) (r : JRule) (ground : Option String := none) : Except String V :=
   compile defs r ground (.q #[])
 
-def foldData (a : Agg.ARule) : V :=
-  let op := if a.op == .sum then "sum" else "count"
-  .q #[.s op, .n a.nkey, .n a.pos]
+/-- What an aggregate folds, as the recipe compiler reads it; it has no recipe for a greatest, a least or a calculated
+value. -/
+def foldData (a : Agg.ARule) : Except String V := do
+  let op ← match a.op with
+    | .sum => pure "sum"
+    | .count => pure "count"
+    | .max | .min => throw s!"{a.head} takes a group's greatest or least, and the recipe compiler folds counts and sums alone"
+    | .calc _ => throw s!"{a.head}'s value is calculated, and the recipe compiler folds counts and sums alone"
+  return .q #[.s op, .n a.nkey, .n a.pos]
 
-def compileAggregate (defs : Mu.Defs) (a : Agg.ARule) : Except String V :=
-  compile defs a.jr none (foldData a)
+def compileAggregate (defs : Mu.Defs) (a : Agg.ARule) : Except String V := do
+  compile defs a.jr none (← foldData a)
 
 structure Group where
   head : String

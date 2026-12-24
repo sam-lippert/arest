@@ -198,10 +198,6 @@ def foldF (fold : Form) : Form :=
   .comp (.alpha (listF [.comp (.sel 1) (.sel 2), .comp fold valsF]))
     (.comp (.prim "distl") (.pair (.comp (.sel 2) (.sel 1)) (.comp groupsF (.pair (.comp (.sel 1) (.sel 1)) (.sel 2)))))
 
-/-- The least of some values, and the greatest, as a rule compares two (Compare.holdsF). -/
-def minF : Form := .insert (.cond (Compare.holdsF .lt) (.sel 1) (.sel 2))
-def maxF : Form := .insert (.cond (Compare.holdsF .gt) (.sel 1) (.sel 2))
-
 /-- A node's form's name, and its member at a place. -/
 def formOf : Form := .comp (.sel 1) (.sel 1)
 def argF (k : Nat) : Form := .comp (.sel k) (.sel 1)
@@ -236,8 +232,8 @@ def opF : Form :=
   .cond (isF "minus") (.comp minusF (.pair src1 src2)) <|
   .cond (isF "count") (.comp countF oneArg) <|
   .cond (isF "sum") (.comp (foldF Agg.sumF) twoArgs) <|
-  .cond (isF "min") (.comp (foldF minF) twoArgs) <|
-  .cond (isF "max") (.comp (foldF maxF) twoArgs) (.sel 0)
+  .cond (isF "min") (.comp (foldF Compare.minF) twoArgs) <|
+  .cond (isF "max") (.comp (foldF Compare.maxF) twoArgs) (.sel 0)
 
 /-- Over a node: whether its form has two sources. -/
 def twoF : Form := .comp (.prim "member") (.pair (.sel 1) (.const (.q [.a "join", .a "joinon", .a "minus"])))

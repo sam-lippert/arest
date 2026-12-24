@@ -74,7 +74,7 @@ def recipe (r : JRule) (ground : Option String := none) : Except String V := do
 the numeral as text, as Agg.countF does. A constant group key for a global
 count preserves the absence of a group on empty input, also in SQL. -/
 def aggregate (a : Agg.ARule) : Except String V := do
-  if a.op == .sum then throw "a sum needs matching typed arithmetic"
+  if a.op != .count then throw "a sum or a calculation needs matching typed arithmetic"
   unless a.nkey < a.jr.out.length && a.pos ≤ a.nkey do throw "invalid aggregate output"
   let src ← recipe a.jr
   let keys := (List.range a.nkey).map fun i => V.n (i+1 : Nat)

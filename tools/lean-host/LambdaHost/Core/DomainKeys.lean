@@ -97,6 +97,7 @@ def pathKeys : List Entry :=
    (Bootstrap.foldOp, ["Role Path", "Aggregate Operator"], "Role Path applies Aggregate Operator"),
    (Bootstrap.groupBy, ["Role Path", "Argument Length"], "Role Path groups by Argument Length"),
    (Bootstrap.foldAt, ["Role Path", "Position"], "Role Path folds into Position"),
+   (Bootstrap.calculates, ["Role Path", "Implementation"], "Role Path calculates by Implementation"),
    (Bootstrap.rangeOrder, ["Value Range", "Declaration Order"], "Value Range has Declaration Order"),
    (Bootstrap.ranges, ["Object Type", "Value Range"], "Object Type has Value Range")]
 
@@ -270,7 +271,7 @@ def required : List Signature := entries.map fun (k, ns, _) => (k, ns)
 def readings : List (String × String) := entries.map fun (k, _, r) => (k, r)
 def exampleKeys : List Signature := examples.map fun (k, ns, _) => (k, ns)
 
-#guard required.length == 142
+#guard required.length == 143
 #guard exampleKeys.length == 4
 #guard ((required ++ exampleKeys).map Prod.fst).eraseDups.length == required.length + exampleKeys.length
 
