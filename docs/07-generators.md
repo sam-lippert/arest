@@ -54,6 +54,23 @@ arest-cli "sql:postgresql:order" "" --db app.db
 
 When a SQL generator is active, the validator only runs non-DDL constraints (Ring, Subset, Equality, Exclusion, deontic, Frequency). UC/MC/VC are enforced by the generated DDL (UNIQUE, NOT NULL, CHECK) and skipped in the engine to avoid double validation.
 
+### The schema alone
+
+To see the tables of some readings without making an app of them, ask the compiler for the schema:
+
+```
+CENSUS_METAMODEL=metamodel CENSUS_DIALECT=PostgreSql CENSUS_SCHEMA=schema.sql readings-census <dialects> <readings>
+```
+
+`<dialects>` is a package whose readings say each dialect's column types (`SQL Dialect maps SQL Value Type to SQL Type`)
+and what a table's definition may say in it (`SQL Dialect takes SQL Feature`: unique, unique with nulls, check, foreign
+key, forward reference). `<readings>` is a folder or a file, and only its fact types become tables. The answer starts
+with each sentence that was not read or has no effect. It ends with the constraints the tables do not hold and the rules
+whose facts they do not calculate, each in its own words.
+
+`tools/schema-server` serves the same answer to an agent, as an MCP server with one tool, `schema`. It takes readings and
+a dialect and stores nothing.
+
 ## iLayer
 
 iLayer is the UI layer format: one def per entity noun describing object type, facts, and transitions. Used by the AREST Next.js / iOS / Android frontends.

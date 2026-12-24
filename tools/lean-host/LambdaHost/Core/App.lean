@@ -44,6 +44,7 @@ import LambdaHost.Core.DefaultExact
 import LambdaHost.Core.Install
 import LambdaHost.Core.Share
 import LambdaHost.Core.Sql
+import LambdaHost.Core.TableView
 import LambdaHost.Boundary
 import LambdaHost.Deployed
 import LambdaHost.Core.Residual
@@ -1931,10 +1932,13 @@ map's tables with its columns (RmapExtension). The store's statements put, read 
 and a population is read back whole from what they put (RmapStore). An independent type's reference table
 retains its typed identifiers even when they play no fact roles (RmapIndependence). An instance is kept under the type
 that plays its role, and its supertypes follow from the subtype links (Membership.Correct); a store with a row for each
-supertype holds the same facts, so questions, checks, rules and defaults answer the same over both (RowsCorrect). -/
+supertype holds the same facts, so questions, checks, rules and defaults answer the same over both (RowsCorrect). The
+schema that is answered for a database to make has the tables of the map, with their columns and their keys. -/
 def MappedByRMAP : Prop :=
   RmapCells ∧ ViewHierarchy ∧ RmapKeys ∧ RmapExtension ∧ RmapStore ∧ RmapIndependence ∧ Membership.Correct ∧
-    Serve.RowsCorrect
+    Serve.RowsCorrect ∧ ∀ (T : TableView.Types) (M : TableView.Map),
+      (TableView.tables T M).map (fun t => (t.name, t.columns.map (·.name), t.key)) =
+        Sql.tablesIn M.top M.own M.group M.keys M.fts ++ Bootstrap.referenceTables M.extra
 
 /-! ### AST: the app runs as an applicative state transition system -/
 
@@ -3430,7 +3434,7 @@ theorem rmapIndependence : RmapIndependence :=
 
 theorem mappedByRMAP : MappedByRMAP :=
   ⟨rmapCells, viewHierarchy, rmapKeys, rmapExtension, rmapStore, rmapIndependence, Membership.correct,
-    Serve.rowsCorrect⟩
+    Serve.rowsCorrect, TableView.tables_eq⟩
 
 /-! ### AST: the app runs as an applicative state transition system -/
 

@@ -50,6 +50,9 @@ effects.py on that host, over an app the Java host compiled. `durable` is the
 JavaScript host over a database with the limits of a Durable Object's. The other
 hosts keep no memo and no native shortcut, so they take longer than Java.
 
+[schema.py](schema.py) covers the relational schema of a package's readings: it runs
+the statements in SQLite, checks what is said beside them, and asks the schema server.
+
 [worker.py](worker.py) runs the Worker with wrangler, puts the requests of
 hosts.py to it, and has the app make a call: the reply is held back while the
 store is read and a second submission waits.

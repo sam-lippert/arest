@@ -93,6 +93,9 @@ adjectives bare, a reading no fact type declares, reads that declared reading, i
                                   their ordinals (Core.Bootstrap.placed); and writes the change from that
                                   compile's store to this one's (Core.Serve.Install) as the DEF app:install, beside the
                                   DEFs (<emitted>.install), or says why the store is built from the start
+  CENSUS_SCHEMA=<file> ...        writes the relational schema of the last package or folder named, and not of the
+                                  packages beside it, as the statements of the SQL dialect CENSUS_DIALECT names
+                                  (Core.TableView), with what the tables do not hold, and ends
   CENSUS_SHARE=<n> ...            with CENSUS_EMIT, writes each form the DEFs repeat of at least n values once, as a
                                   DEF of its own called by name where it recurs (Core.Share), 48 where it is unset;
                                   0 writes each DEF whole
@@ -137,6 +140,7 @@ import LambdaHost.Core.Contribution
 import LambdaHost.Core.InFull
 import LambdaHost.Core.Cycles
 import LambdaHost.Core.Bootstrap
+import LambdaHost.Core.TableView
 import LambdaHost.Core.DomainMeaning
 import LambdaHost.Core.ProgramReadings
 import LambdaHost.Core.Publication
@@ -969,6 +973,87 @@ def compoundLines (objs : List Obj) : List String := objs.filterMap fun o => mat
         else s!"{imp.length} implied, {(imp.filter (!objs.contains ·)).length} unsaid"
       some s!"COMPOUND\t{" ".intercalate n}\t{cs.map (" ".intercalate ·)}\t{gives}"
   | _ => none
+
+/-- The relational schema of the readings asked about (CENSUS_SCHEMA): those of the last package or folder named. Their
+sentences without effect come first, then the statements in the dialect named, then what the tables do not hold. -/
+def schemaReport (path : String) (args : List String) (files : Array System.FilePath) (said : List (String × Obj))
+    (objs : List Obj) (facts : List Core.Fact) (nm : Core.Named) (M : Core.TableView.Map)
+    (unheld : List (String × String)) (claimed : List ((String × Obj) × Core.CSchema)) : IO UInt32 := do
+  let dialect := (← IO.getEnv "CENSUS_DIALECT").getD ""
+  let some T := Core.TableView.Types.of objs facts dialect
+    | IO.eprintln (s!"The readings say no types for the SQL dialect '{dialect}'. They say them for " ++
+        ", ".intercalate ((facts.filterMap fun f => match f with
+          | ("SQLDialectMapsSQLValueTypeToSQLType", d :: _) => some d
+          | _ => none).eraseDups) ++ ".")
+      return 1
+  let home := (args.getLast?.map normPath).getD ""
+  let mut asked : Std.HashSet String := {}
+  for f in files do
+    if (normPath f.toString).startsWith home then
+      for s in sentences (← IO.FS.readFile f) do asked := asked.insert s
+  let mine := (said.filter fun x => asked.contains x.1).map Prod.snd
+  let keyed := (Core.declared mine).filterMap fun r => (Core.ftKeyIn nm r).map (·, r)
+  let keys : Std.HashSet String := keyed.foldl (fun h x => h.insert x.1) {}
+  let nouns := mine.filterMap fun o => match o with | .entityType n _ => some (M.top n) | _ => none
+  let M := { M with fts := M.fts.filter fun x => keys.contains x.1, extra := M.extra.filter nouns.contains }
+  let names := M.objects
+  let own := fun k => if names.contains k then ((keyed.lookup k).map Core.pascalOf).getD k else k
+  let without := (unheld.filter fun x => asked.contains x.2).map fun (k, s) => s!"-- This sentence {k}: {s}"
+  let claims := (claimed.filter fun x => asked.contains x.1.1).map fun ((s, o), c) => (s, o, c)
+  IO.FS.writeFile path ("\n".intercalate (without ++ Core.TableView.text T { M with own } claims) ++ "\n")
+  return 0
+
+/-- What Rmap makes of the fact types (Halpin's default grouping), with the 1:1 binaries, the subtypes with a scheme of
+their own and the uniqueness constraints over fact types of three roles or more, which Halpin's rule holds to span all
+the roles of their fact type but at most one. -/
+def rmapReport (dump : Option String) (mark : String → IO Unit) (objs : List Obj) (M : Core.TableView.Map)
+    (F : List (Words × String)) (sps : List (Words × Words)) : IO Unit := do
+  let { top, group := g, keys := U, mandatory := Mn, fts, extra := refs, .. } := M
+  let tableOf : String × List Words → Core.Table := fun x =>
+    match (g x.1 x.2).bind (x.2[·]?) with
+    | some n => .object (top n)
+    | none => .own x.1
+  let objTabs := fts.filterMap fun x => match tableOf x with | .object t => some (t, x.2.length) | _ => none
+  let tabs : Std.HashSet Words := objTabs.foldl (fun h p => h.insert p.1) {}
+  let own := fts.filter fun x => match tableOf x with | .own _ => true | _ => false
+  let keyed := own.filter fun x => (Core.ownKey U x.1 x.2.length).isSome
+  let other : Words → String → Bool := fun n k => let t := top n; F.any fun p => p.1 == t && p.2 != k
+  let oneOne := fts.filterMap fun x => match x.2 with
+    | [a, b] => if U.contains (x.1, [0]) && U.contains (x.1, [1]) then some (x.1, a, b) else none
+    | _ => none
+  let cases := oneOne.map fun (k, a, b) =>
+    let o0 := other a k
+    let o1 := other b k
+    if o0 != o1 then 0 else if !o0 then 2 else if Mn.contains (k, 0) != Mn.contains (k, 1) then 1 else 3
+  let open_ := sps.map (·.1) |>.eraseDups |>.filter fun t => (sps.lookup (top t)).isSome
+  let ets := Core.schemedTypesOf objs
+  let seps := (Core.subtypePairs objs).map (·.1) |>.eraseDups |>.filter ets.contains
+  IO.println (s!"Rmap, Halpin's default grouping of {fts.length} fact types: {objTabs.length} grouped into " ++
+    s!"{tabs.size} object types' tables ({(objTabs.filter (·.2 == 1)).length} unary, " ++
+    s!"{(objTabs.filter (·.2 == 2)).length} binary); {own.length} separate tables, {keyed.length} keyed by a " ++
+    s!"uniqueness and {own.length - keyed.length} by all their roles; {refs.length} reference tables")
+  mark "Rmap"
+  IO.println (s!"1:1 binaries: {oneOne.length}; on the side of the only one with another functional role " ++
+    s!"{(cases.filter (· == 0)).length}, of the only mandatory role {(cases.filter (· == 1)).length}, the first " ++
+    s!"role {(cases.filter (· == 3)).length}, a separate table {(cases.filter (· == 2)).length}")
+  IO.println (s!"subtypes with a reference scheme of their own, each its own table: {seps.length}; " ++
+    s!"absorbed subtypes whose chain does not end, in no top supertype's table: {open_.length}")
+  let ftm : Std.HashMap String (List Words) := fts.foldl (fun m x => m.insert x.1 x.2) {}
+  let nary := U.eraseDups.filterMap fun u => (ftm.get? u.1).bind fun ns =>
+    if 3 ≤ ns.length then some (u, ns) else none
+  let short := nary.filter fun p => p.1.2.length + 1 < p.2.length
+  IO.println (s!"uniqueness over fact types of three roles or more: {nary.length} over " ++
+    s!"{(nary.map (·.1.1)).eraseDups.length} fact types, {short.length} spanning fewer than all their roles but one")
+  mark "n-ary uniqueness"
+  if dump == some "keys" then
+    for (u, ns) in nary do
+      IO.println s!"KEY\t{u.1}\t{u.2}\t{ns.map (" ".intercalate ·)}"
+  if dump == some "rmap" then
+    for x in fts do
+      let t := match tableOf x with
+        | .object n => s!"table of {" ".intercalate n}"
+        | .own k => s!"own table {k}"
+      IO.println s!"RMAP\t{x.1}\t{t}\t{x.2.map (" ".intercalate ·)}"
 
 /-- What reads a sentence's clauses in full (Core.InFull.raise): the declared readings that bind a clause's adjectives
 (bindClauses), the subtype pairs, the reference modes and the resolver, each made once. -/
@@ -1892,53 +1977,11 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
   let g := Core.halpinIn U Mn F top
   let independent := if let some b := boot then b.model.independentTypes else marked.mergeSort
   let refs := Core.independentIn top g fts independent
-  let tableOf : String × List Words → Core.Table := fun x =>
-    match (g x.1 x.2).bind (x.2[·]?) with
-    | some n => .object (top n)
-    | none => .own x.1
-  let objTabs := fts.filterMap fun x => match tableOf x with | .object t => some (t, x.2.length) | _ => none
-  let tabs : Std.HashSet Words := objTabs.foldl (fun h p => h.insert p.1) {}
-  let own := fts.filter fun x => match tableOf x with | .own _ => true | _ => false
-  let keyed := own.filter fun x => (Core.ownKey U x.1 x.2.length).isSome
-  let other : Words → String → Bool := fun n k => let t := top n; F.any fun p => p.1 == t && p.2 != k
-  let oneOne := fts.filterMap fun x => match x.2 with
-    | [a, b] => if U.contains (x.1, [0]) && U.contains (x.1, [1]) then some (x.1, a, b) else none
-    | _ => none
-  let cases := oneOne.map fun (k, a, b) =>
-    let o0 := other a k
-    let o1 := other b k
-    if o0 != o1 then 0 else if !o0 then 2 else if Mn.contains (k, 0) != Mn.contains (k, 1) then 1 else 3
-  let open_ := sps.map (·.1) |>.eraseDups |>.filter fun t => (sps.lookup (top t)).isSome
-  let ets := Core.schemedTypesOf objs.toList
-  let seps := (Core.subtypePairs objs.toList).map (·.1) |>.eraseDups |>.filter ets.contains
-  IO.println (s!"Rmap, Halpin's default grouping of {fts.length} fact types: {objTabs.length} grouped into " ++
-    s!"{tabs.size} object types' tables ({(objTabs.filter (·.2 == 1)).length} unary, " ++
-    s!"{(objTabs.filter (·.2 == 2)).length} binary); {own.length} separate tables, {keyed.length} keyed by a " ++
-    s!"uniqueness and {own.length - keyed.length} by all their roles; {refs.length} reference tables")
-  mark "Rmap"
-  IO.println (s!"1:1 binaries: {oneOne.length}; on the side of the only one with another functional role " ++
-    s!"{(cases.filter (· == 0)).length}, of the only mandatory role {(cases.filter (· == 1)).length}, the first " ++
-    s!"role {(cases.filter (· == 3)).length}, a separate table {(cases.filter (· == 2)).length}")
-  IO.println (s!"subtypes with a reference scheme of their own, each its own table: {seps.length}; " ++
-    s!"absorbed subtypes whose chain does not end, in no top supertype's table: {open_.length}")
-  -- the uniqueness constraints over fact types of three roles or more, against Halpin's rule that each spans all the
-  -- roles of its fact type but at most one
+  if let some path ← IO.getEnv "CENSUS_SCHEMA" then
+    return ← schemaReport path args files said.toList objs.toList (readings.filterMap fun x => x.2.map Prod.fst) nm
+      { top, group := g, keys := U, mandatory := Mn, fts, extra := refs, own := id } unheld.toList (claimed.zip given)
   let ftm : Std.HashMap String (List Words) := fts.foldl (fun m x => m.insert x.1 x.2) {}
-  let nary := U.eraseDups.filterMap fun u => (ftm.get? u.1).bind fun ns =>
-    if 3 ≤ ns.length then some (u, ns) else none
-  let short := nary.filter fun p => p.1.2.length + 1 < p.2.length
-  IO.println (s!"uniqueness over fact types of three roles or more: {nary.length} over " ++
-    s!"{(nary.map (·.1.1)).eraseDups.length} fact types, {short.length} spanning fewer than all their roles but one")
-  mark "n-ary uniqueness"
-  if dump == some "keys" then
-    for (u, ns) in nary do
-      IO.println s!"KEY\t{u.1}\t{u.2}\t{ns.map (" ".intercalate ·)}"
-  if dump == some "rmap" then
-    for x in fts do
-      let t := match tableOf x with
-        | .object n => s!"table of {" ".intercalate n}"
-        | .own k => s!"own table {k}"
-      IO.println s!"RMAP\t{x.1}\t{t}\t{x.2.map (" ".intercalate ·)}"
+  rmapReport dump mark objs.toList { top, group := g, keys := U, mandatory := Mn, fts, extra := refs, own := id } F sps
   if dump == some "rings" then
     for o in rings do
       match o with
