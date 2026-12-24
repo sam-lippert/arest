@@ -373,6 +373,37 @@ public class Arest {
                 }
             }
             return Ev(DEFS.get("rmap:msort"), x); });
+        // CONS and CONST are lambda's own definitions of construction and constant (Backus 13.3.2): alpha apply o tl o
+        // distr over <<CONS, f1..fn>, x>, and 2 o 1. Each construction so makes n + 2 sequences to throw away. The twins
+        // apply f1..fn to x in that order and take the constant.
+        FASTPRIMS.put("CONS", x -> {
+            Object[] f = seq(at(x, 0));
+            if (f.length == 0) return Ev(DEFS.get("CONS"), x);
+            Object y = at(x, 1);
+            Object[] out = new Object[f.length - 1];
+            for (int i = 0; i < out.length; i++) out[i] = Ev(f[i + 1], y);
+            return out; });
+        FASTPRIMS.put("CONST", x -> at(at(x, 0), 1));
+        // rmap:vtext is a value to its key text, a sequence's from its members' texts: one pass instead of an implode
+        // for each. A value that is neither a number, a text nor a sequence runs the DEF.
+        FASTPRIMS.put("rmap:vtext", x -> {
+            StringBuilder b = new StringBuilder();
+            return vtext(x, b) ? b.toString() : Ev(DEFS.get("rmap:vtext"), x); });
+        // theta:below is <key text, <strides, <key text, row>s in order>> to how many of the keys are less than the text,
+        // by the DEF's own halving, stride for stride. Where a key it meets is no text the DEF runs.
+        FASTPRIMS.put("theta:below", x -> {
+            Object key = at(x, 0);
+            Object[] strides = seq(at(at(x, 1), 0)), rows = seq(at(at(x, 1), 1));
+            if (!(key instanceof String)) return Ev(DEFS.get("theta:below"), x);
+            long below = 0;
+            for (Object stride : strides) {
+                long next = below + (Long) stride;
+                if (next > rows.length) continue;
+                Object k = at(rows[(int) next - 1], 0);
+                if (!(k instanceof String)) return Ev(DEFS.get("theta:below"), x);
+                if (((String) k).compareTo((String) key) < 0) below = next;
+            }
+            return Long.valueOf(below); });
         // THE KERNEL'S LIST HELPERS. The kernel writes membership, concatenation, lookup, its sets and its bisection in
         // the combining forms (k:has, k:flat, k:assoc, k:msort, k:msort_k, k:union, k:minus, k:inter, k:bs), and every
         // check a write plans and every table a boot binds goes through them an application at a time. Each twin
@@ -488,6 +519,17 @@ public class Arest {
         int n = Math.min(x.length, y.length);
         for (int i = 0; i < n; i++) if (!deepEq(x[i], y[i])) return cmp2(x[i], y[i]);
         return Integer.compare(x.length, y.length);
+    }
+
+    // a value's key text (rmap:vtext) after b, false where it holds something else than numbers, texts and sequences
+    static boolean vtext(Object x, StringBuilder b) {
+        if (x instanceof Long) b.append('n').append(((Long) x).longValue()).append(';');
+        else if (x instanceof String) b.append('s').append(((String) x).length()).append(':').append((String) x);
+        else if (x instanceof Object[]) {
+            b.append('q').append(((Object[]) x).length).append(':');
+            for (Object e : (Object[]) x) if (!vtext(e, b)) return false;
+        } else return false;
+        return true;
     }
 
     // a plain sequence in the kernel's sorted form: its numbers, then its texts, then its sequences, each in order,

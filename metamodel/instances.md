@@ -307,13 +307,15 @@ State Machine is for Object Type Instance.
      "Object Type Instance is currently in Status iff some State Machine is
      for that Object Type Instance and that State Machine is currently in
      that Status."  -->
-Object Type Instance is currently in Status. *
+Object Type Instance is currently in Status. **
   Each Object Type Instance is currently in at most one Status.
-Object Type Instance has passed Transition. *
+Object Type Instance has passed Transition. **
   It is possible that some Object Type Instance has passed more than one Transition.
-<!-- THE STEPS OF THE WALK. The walk that answers where an instance stands passes Transitions to get
-     there, each from its source on the fact that triggers it, and these are those Transitions: what a
-     machine did, where the Status is only where it ended. -->
+<!-- THE MOVE IS MADE WHEN ITS TRIGGER IS STATED (AREST, Proposition 2). A fact of the fact type that triggers a
+     Transition, where the instance it names stands at the Transition's source and every Guard is met, takes the
+     instance to the Transition's target. Both facts are derived then and stored: the Status it stands in and the
+     Transition it passed. A trigger that finds no Transition moves nothing, then or later, and can be stated again.
+     Withdrawing the trigger of the step taken last takes the step back. -->
 Predicate is performed for Object Type Instance.
   It is possible that some Predicate is performed for more than one Object Type Instance.
 <!-- A CALL MADE IS A FACT. The call a Transition owes is recorded once it is made, whatever it answered, so it is owed
@@ -321,13 +323,6 @@ Predicate is performed for Object Type Instance.
      certain that it never arrived; one that never arrived was not made, and is owed still. -->
 Predicate is owed for Object Type Instance. *
 * Predicate is owed for Object Type Instance iff that Object Type Instance has passed some Transition and that Predicate is performed during that Transition and it is not true that that Predicate is performed for that Object Type Instance.
-<!-- AND THIS ONE IS COMPUTED BESIDE THE MACHINE
-     (reflect:otistatus). The rule below says what the population MEANS and
-     stays; what it could not do is stay single-valued, for the seed-rule
-     reason recorded beside `State Machine is currently in Status`
-     below. It
-     is the same walk over the same main:status_pop, so an instance's status,
-     its machine's status and the menu `actions` offers are one answer. -->
 
 <!-- Key the
      SM-keyed status projection so it stays single-valued. A transition
@@ -341,20 +336,10 @@ Predicate is owed for Object Type Instance. *
      declaration order). -->
 State Machine is currently in Status. **
   Each State Machine is currently in exactly one Status.
-  <!-- DERIVED AND STORED: Status is derived from the event stream and the
-       transitions, and storing it means the whole stream need not be replayed. The seed rule below
-       gives the leaf initial to a machine no Event caused a Transition in; a machine an
-       Event moved stands where the step put it, and the step writes the Event and its
-       cause beside the move, so the closure and a read keep the stored row instead of
-       replaying the stream (derive:step_heads). -->
-  <!-- AND THE MOVE IS A FOLD, NOT AN ASSERTION.
-       A fire in this repo asserts the TRIGGER FACT and
-       nothing else (lambda ui:apply, "a fire is an event fact asserted"), and
-       the status is the fold over those facts — so the population is a
-       function of rows that are already durable, and a restart recomputes it
-       rather than reading back a copy. reflect:mstatus is that fold, the same
-       main:status_pop the machine above is walked from and `actions` answers
-       from. (The marker is `**`, above.)
+  <!-- DERIVED AND STORED: a Status follows from the Events and the Transitions, and storing it means that no stream of
+       them is read again. The seed rule below gives the leaf initial to a machine no Event caused a Transition in; a
+       machine an Event moved stands where the step put it, and the step writes the Event and its cause beside the
+       move.
 
        THE SEED RULE READS THE LEAF. Joining `Status is effective initial in
        State Machine Definition` directly would name a COMPOSITE status where
@@ -494,20 +479,17 @@ Guard Run has Result.
      (3) SM seed branch: a fresh / eventless SM instance sits at its
          Definition's effective-initial status. 1-antecedent + effective-initial
          join. This is the ONLY authorable half of the current-status producer;
-         the ADVANCE branch (last-applicable-transition fold over the
-         occurred-ordered trigger-event history) has NO authorable shape (no
-         ordered-foldl-into-the-same-cell antecedent in derivation.md 255-368)
-         AND requires derived-cell retraction, so the live advance fold
-         (compile_sm_reconstruction_fold) stays engine-synthesised. The keyed UC
-         on State_Machine_is_currently_in_Status (instances.md 184-193) collapses
-         the seed emit and the fold emits to last-write-wins. -->
+         the ADVANCE branch is the step a trigger makes when it is stated
+         (Core.Serve.Moves), and no rule. The keyed UC on
+         State_Machine_is_currently_in_Status collapses the seed emit and
+         the step's to last-write-wins. -->
 
 ** State Machine is instance of State Machine Definition iff that State Machine is for some Object Type Instance and that Object Type Instance is instance of some Object Type and that State Machine Definition is for that Object Type.
 
-* Object Type Instance is currently in Status if some State Machine is for that Object Type Instance and that State Machine is currently in that Status.
+** Object Type Instance is currently in Status if some State Machine is for that Object Type Instance and that State Machine is currently in that Status.
 
-<!-- An implicit instance with a successful step keeps the status reached by the fold. Withdrawing the last step restores the seed. -->
-* Object Type Instance is currently in Status if that Object Type Instance is instance of some Object Type and some State Machine Definition is for that Object Type and that Status is leaf initial in that State Machine Definition and no State Machine is for that Object Type Instance and it is not true that that Object Type Instance has passed some Transition.
+<!-- An implicit instance with a successful step keeps the status the step stored. Withdrawing its only step restores the seed. -->
+** Object Type Instance is currently in Status if that Object Type Instance is instance of some Object Type and some State Machine Definition is for that Object Type and that Status is leaf initial in that State Machine Definition and no State Machine is for that Object Type Instance and it is not true that that Object Type Instance has passed some Transition.
 
 ** State Machine is currently in Status iff that State Machine is instance of some State Machine Definition and that Status is leaf initial in that State Machine Definition and no Event caused some Transition in that State Machine.
 

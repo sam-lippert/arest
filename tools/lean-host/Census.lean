@@ -22,7 +22,7 @@ opens with it is said quoted; and "no" opening a rule's antecedent, after its "i
 keyword where a noun follows it (Q.no), and before another word predicate text. A clause of a rule, an aggregate or a
 prohibition, of a For-each sentence, a disjunctive mandatory or a choice, that says a declared reading's bound
 adjectives bare, a reading no fact type declares, reads that declared reading, its roles in the same order
-(bindClauses): `App has navigable Domain` reads `App has navigable- Domain`.
+(Binding): `App has navigable Domain` reads `App has navigable- Domain`.
 
   lake exe readings-census <dir or file>...
   CENSUS_DUMP=<shape> ...         also prints each refused sentence of that shape, as a DUMP line
@@ -40,9 +40,8 @@ adjectives bare, a reading no fact type declares, reads that declared reading, i
   CENSUS_DUMP=lambda ...          also prints each compiled rule's emitted form (Core.JoinForm.compileJR) as lambda
   CENSUS_DUMP=heads ...           also prints each bound rule's consequent reading, after whether it is declared derived only
   CENSUS_DUMP=unfixed ...         also prints each join rule left out for denying a fact type a sentence declares
-                                  derived that what is kept derives short of what the sentences say (Core.shortWith), or,
-                                  where what denies only what is derived in full would not be stratified, any fact type
-                                  a sentence declares derived: its consequent's fact type, then each such denied fact type with the rules
+                                  derived that what is kept derives short of what the sentences say (Core.shortWith):
+                                  its consequent's fact type, then each such denied fact type with the rules
                                   that derive it, each as its said and denied legs' count ("declared" where no rule
                                   derives it), as an UNFIXED line; and each fact type derived short for a sentence of
                                   its own, as a SHORT line
@@ -897,31 +896,47 @@ def cnames (S : Core.CSchema) : List String :=
 def bareOf (r : Verbalization.BReading) : Verbalization.BReading :=
   { r with mids := r.mids.map fun m => (m.1 ++ m.2.1, [], m.2.2) }
 
-/-- A clause's reading where no fact type declares it but it says a declared reading's bound adjectives bare: that
-declared reading, whose roles are the clause's in the same order, since Halpin's hyphen binds an adjective to a role's
-noun and moves no role ("App has navigable Domain" reads "App has navigable- Domain"). Any other reading is itself. -/
-def bindBare (ds : List Verbalization.BReading) (r : Verbalization.BReading) : Verbalization.BReading :=
-  if ds.contains r then r else (ds.find? fun d => d.mids.any (!·.2.1.isEmpty) && bareOf d == r).getD r
+/-- The declared readings that bind a clause's adjectives, and the subtype pairs. -/
+structure Binding where
+  ds : List Verbalization.BReading
+  sp : List (Words × Words)
 
-/-- An atom whose reading bindBare reads. -/
-def bindAtom (ds : List Verbalization.BReading) (a : Verbalization.Atom) : Verbalization.Atom :=
-  { a with r := bindBare ds a.r }
+/-- A clause's reading where no fact type declares it but it says a declared reading's bound adjectives bare: the
+declared reading, said of the clause's own players, each the declared one or a subtype of it. The roles are the clause's
+in the same order, since Halpin's hyphen binds an adjective to a role's noun and moves no role ("App has navigable
+Domain" reads "App has navigable- Domain"). Any other reading is itself. -/
+def Binding.bare (b : Binding) (r : Verbalization.BReading) : Verbalization.BReading :=
+  if b.ds.contains r then r else
+  let bound := b.ds.filter fun d => d.mids.any (!·.2.1.isEmpty)
+  let own := fun (d : Verbalization.BReading) =>
+    { r with mids := (r.mids.zip d.mids).map fun (m, n) => (n.1, n.2.1, m.2.2) }
+  ((bound.find? fun d => bareOf d == r).orElse fun _ =>
+    (bound.find? fun d => Core.specializesReading b.sp r (bareOf d)).map own).getD r
+
+/-- An atom whose reading Binding.bare reads. -/
+def Binding.atom (b : Binding) (a : Verbalization.Atom) : Verbalization.Atom := { a with r := b.bare a.r }
 
 /-- Each clause of a rule, a join subset, an aggregate, a prohibition, a For-each sentence, a disjunctive mandatory, a
-choice over the roles of fact types or facts said, its reading read by bindBare. -/
-def bindClauses (ds : List Verbalization.BReading) : Verbalization.Obj → Verbalization.Obj
-  | .quantified q a p adj b t => Core.DesignReadings.qualify ds q a p adj b t
-  | .rule i c as => .rule i (bindBare ds c) (as.map fun p => (p.1, bindBare ds p.2))
-  | .drule i c as => .drule i (bindAtom ds c) (as.map fun p => (p.1, bindAtom ds p.2))
-  | .jrule i cs as => .jrule i (cs.map (bindAtom ds)) (as.map fun p => (p.1, bindAtom ds p.2))
-  | .agg i c v f x as => .agg i (bindAtom ds c) v f x (as.map fun p => (p.1, bindAtom ds p.2))
-  | .impossible d as => .impossible d (as.map (bindAtom ds))
-  | .forEach xs x a => .forEach xs x (bindAtom ds a)
-  | .disj e x as => .disj e x (as.map (bindAtom ds))
-  | .choiceOf h xs x as => .choiceOf h xs x (as.map (bindAtom ds))
-  | .deontic d o => .deontic d (bindClauses ds o)
-  | .fact r vs => .fact (bindBare ds r) vs
+choice over the roles of fact types or facts said, its reading read by Binding.bare. -/
+def Binding.clauses (b : Binding) : Verbalization.Obj → Verbalization.Obj
+  | .quantified q a p adj n t => Core.DesignReadings.qualify b.ds q a p adj n t
+  | .rule i c as => .rule i (b.bare c) (as.map fun p => (p.1, b.bare p.2))
+  | .drule i c as => .drule i (b.atom c) (as.map fun p => (p.1, b.atom p.2))
+  | .jrule i cs as => .jrule i (cs.map b.atom) (as.map fun p => (p.1, b.atom p.2))
+  | .agg i c v f x as => .agg i (b.atom c) v f x (as.map fun p => (p.1, b.atom p.2))
+  | .impossible d as => .impossible d (as.map b.atom)
+  | .forEach xs x a => .forEach xs x (b.atom a)
+  | .disj e x as => .disj e x (as.map b.atom)
+  | .choiceOf h xs x as => .choiceOf h xs x (as.map b.atom)
+  | .deontic d o => .deontic d (b.clauses o)
+  | .fact r vs => .fact (b.bare r) vs
   | o => o
+
+/-- The sentences that say a fact no declared fact type takes. -/
+def unplaced (said : Array (String × Obj)) (unread : List Obj) : Array (String × String) :=
+  if unread.isEmpty then #[] else said.filterMap fun (s, o) => match o with
+    | .fact .. => if unread.contains o then some ("is not read", s) else none
+    | _ => none
 
 /-- What the subtype definitions say besides that each subtype is one. -/
 structure Definitions where
@@ -954,13 +969,13 @@ structure Restated where
   objs : Array Obj
   ds : List Verbalization.BReading
 
-def Restated.of (ds : List Verbalization.BReading) (said : Array (String × Obj)) (objs : Array Obj) : Restated :=
+def Restated.of (b : Binding) (said : Array (String × Obj)) (objs : Array Obj) : Restated :=
   let res := Core.resolveIn (Core.namedOf objs.toList) (Core.altsOf objs.toList)
   let cycles := Core.Cycles.traversals res objs.toList
   let restated := fun (o : Obj) => (Core.Cycles.restated res o).toArray
-  { said := said.flatMap fun (s, o) => (restated (bindClauses ds o)).map (s, ·)
+  { said := said.flatMap fun (s, o) => (restated (b.clauses o)).map (s, ·)
     objs := objs.flatMap restated ++ cycles.toArray
-    ds := ds ++ Core.declared cycles }
+    ds := b.ds ++ Core.declared cycles }
 
 /-- The compound reference schemes (CENSUS_DUMP=compound), each with its parts and the sentences it abbreviates. -/
 def compoundLines (objs : List Obj) : List String := objs.filterMap fun o => match o with
@@ -1056,7 +1071,7 @@ def rmapReport (dump : Option String) (mark : String → IO Unit) (objs : List O
       IO.println s!"RMAP\t{x.1}\t{t}\t{x.2.map (" ".intercalate ·)}"
 
 /-- What reads a sentence's clauses in full (Core.InFull.raise): the declared readings that bind a clause's adjectives
-(bindClauses), the subtype pairs, the reference modes and the resolver, each made once. -/
+(Binding.clauses), the subtype pairs, the reference modes and the resolver, each made once. -/
 structure FullReading where
   ds : List Verbalization.BReading
   sp : List (Verbalization.Words × Verbalization.Words)
@@ -1067,7 +1082,7 @@ def FullReading.of (ds : List Verbalization.BReading) (objs : List Obj) : FullRe
   { ds, sp := Core.Join.subPairs objs, refs := Core.InFull.refsOf objs
     res := Core.resolveIn (Core.namedOf objs) (Core.altsOf objs) }
 
-def FullReading.read (f : FullReading) (o : Obj) : Obj := Core.InFull.raise f.sp f.refs f.res (bindClauses f.ds o)
+def FullReading.read (f : FullReading) (o : Obj) : Obj := Core.InFull.raise f.sp f.refs f.res ((Binding.mk f.ds f.sp).clauses o)
 
 /-- The readings of each sentence with a clause read in full, as they are said and as they are read. -/
 def FullReading.changes (f : FullReading) (objs : List Obj) : List String := objs.filterMap fun o =>
@@ -1463,6 +1478,55 @@ def aggWhy (nm : Core.Named) (as : List (BReading × BReading)) (dk : List (Stri
           else "left out for its strata"
   | _ => none
 
+/-- What a fact type leads to over the steps, itself included. -/
+def ledTo (steps : Std.HashMap String (List String)) (k : String) : Std.HashSet String := Id.run do
+  let mut seen : Std.HashSet String := ({} : Std.HashSet String).insert k
+  let mut todo := [k]
+  while !todo.isEmpty do
+    let next := todo.flatMap fun k => steps.getD k []
+    todo := []
+    for k in next do
+      if !seen.contains k then
+        seen := seen.insert k
+        todo := k :: todo
+  return seen
+
+/-- Of rules, those on a circle that passes a denial: one after another they lead from a consequent to what the rule for
+it denies. No order closes them (Corollary 1, Core.Strata), so a schema that says such rules is refused. An aggregate
+stands as a rule that denies each fact type it folds (Core.withAggs). -/
+def circular (R : List Core.Join.JRule) : List Core.Join.JRule := Id.run do
+  let mut on : Std.HashMap String (List String) := {}
+  let mut back : Std.HashMap String (List String) := {}
+  for r in R do
+    for l in r.legs do
+      on := on.insert l.ft (r.head :: on.getD l.ft [])
+      back := back.insert r.head (l.ft :: back.getD r.head [])
+  let mut out := #[]
+  for r in R do
+    let denied := (r.legs.filter (·.neg)).map (·.ft)
+    if !denied.isEmpty then
+      let after := ledTo on r.head
+      for ft in denied.eraseDups do
+        if after.contains ft then
+          let before := ledTo back ft
+          let round := fun k => after.contains k && before.contains k
+          out := out ++ (R.filter fun q => round q.head && q.legs.any fun l => round l.ft).toArray
+  return out.toList.eraseDups
+
+/-- Refuse a schema with circular rules, by the sentences that say them. -/
+def refuseCircular (nm : Core.Named) (as : List (BReading × BReading)) (dk : List (String × Bool))
+    (sp : List (Words × Words)) (vt : Words → Bool) (pr : Words → List Core.Join.Leg)
+    (jr : Obj → Option (Bool × Core.Join.JRule)) (cr : Obj → Option Core.Agg.ARule) (B : List (String × Nat))
+    (said : Array (String × Obj)) (R : List Core.Join.JRule) : IO Unit := do
+  let round := circular R
+  if !round.isEmpty then
+    let sentences := said.toList.filterMap fun (t, o) =>
+      let own := Core.withAggs (Core.ruleOfD nm as dk sp vt pr jr o)
+        (Core.aggCandsIn jr sp (Core.derivedOnlyD nm as dk) cr B [o])
+      if own.any round.contains then some t else none
+    throw <| IO.userError <| "These rules lead in a circle to something one of them denies, so there is no order to apply them in:\n" ++
+      "\n".intercalate sentences.eraseDups
+
 end Census
 
 open Census in
@@ -1651,11 +1715,11 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
   if dump == some "compound" then dumped := dumped ++ compoundLines objs.toList
   objs := (Core.withCompounds objs.toList).toArray
   let nImplied := objs.size - nSaid
-  -- a clause that says a declared reading's bound adjectives bare reads that reading (bindClauses)
-  let ds1 := Core.declared objs.toList ++ (Core.altsOf objs.toList).map (·.2)
-  let nBare := (objs.toList.filter fun o => bindClauses ds1 o != o).length
-  objs := objs.map (bindClauses ds1)
-  let tested := Restated.of ds1 said objs
+  -- a clause that says a declared reading's bound adjectives bare reads that reading (Binding.clauses)
+  let binding : Binding := ⟨Core.declared objs.toList ++ (Core.altsOf objs.toList).map (·.2), Core.subtypePairs objs.toList⟩
+  let nBare := (objs.toList.filter fun o => binding.clauses o != o).length
+  objs := objs.map binding.clauses
+  let tested := Restated.of binding said objs
   said := tested.said
   objs := tested.objs
   let dsB := tested.ds
@@ -1872,7 +1936,8 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
   let claimed := said.toList.filterMap fun (s, o) =>
     let o := inFull o
     if Core.Contribution.claims o then some (s, o) else none
-  let mut unheld : Array (String × String) := unparsed.map ("is not read", ·) ++ idle.map ("holds nothing", ·)
+  let mut unheld : Array (String × String) := unparsed.map ("is not read", ·) ++ unplaced said unread ++
+    idle.map ("holds nothing", ·)
   let given := Core.Contribution.givenFast objs.toList sh (claimed.map Prod.snd)
   for ((s, o), g) in claimed.zip given do
     if !Core.Contribution.gives g then unheld := unheld.push ("holds nothing", s)
@@ -2007,15 +2072,13 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
   let short := Core.shortWith unf failed pre cands (sch.rules, sch.aggs)
   let whole := Core.fullOf B unf failed pre cands
   let strat := Core.stratB (Core.withAggs whole.1 whole.2)
-  let shortDenial : Core.Join.Leg → Bool := fun l => l.neg && unf.contains l.ft && (!strat || short.contains l.ft)
+  let shortDenial : Core.Join.Leg → Bool := fun l => l.neg && unf.contains l.ft && short.contains l.ft
   let left := pre.filter fun r => Core.posKeep B r && !sch.rules.contains r
   let keptD := (sch.rules.filter fun r => r.legs.any fun l => l.neg && unf.contains l.ft).length
   IO.println (s!"join rules denying a fact type a sentence declares derived: {keptD} kept, {left.length} left " ++
     s!"out for denying one the rules derive short of what the sentences say")
   mark "join rules denying"
-  if !strat then
-    IO.println ("the rules and aggregates denying what is derived in full would not be stratified: each rule denying " ++
-      "an aggregate's fact type is left out")
+  if !strat then refuseCircular nm as dk sp vals' po jr cr B said (Core.withAggs whole.1 whole.2)
   IO.println s!"strata the rules are closed in: {(Core.strata sch.rules).length}"
   mark "strata"
   let aggSents := objs.toList.filter fun o => match o with | .agg .. => true | _ => false
@@ -2139,7 +2202,7 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
     -- A reference to a Fact Type may be said in any of its readings. Resolve
     -- only those typed roles, leaving literal text in all other roles intact.
     let aliases := if let some b := boot then b.model.aliases
-      else nm.list.map fun (r, k) => (" ".intercalate r.words, k)
+      else nm.list.flatMap fun (r, k) => (Core.Bootstrap.referredBy r.words).map (·, k)
     let ftIds := fts.map Prod.fst
     let refer (f : Core.Fact) (ns : List Words) : Core.Fact :=
       (f.1, f.2.mapIdx fun i v =>
@@ -2177,12 +2240,12 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
     if !envB.isEmpty then
       let envFts := (said00.filter fun f => f.2.any fun v => (v.splitOn "⟦env:").length > 1).map (·.1)
       IO.println s!"env: the facts it says are of {envFts.eraseDups.map fun k => s!"{k} ({envFts.count k})"}"
-    -- each machine the facts said declare, as the walk takes it (Core.Serve.Machine): a Transition's trigger read as
+    -- each machine the facts said declare, as a write takes it (Core.Serve.Machine): a Transition's trigger read as
     -- the fact type whose reading its Event Type names, at the role the machine's object type or a supertype plays
     let pairsOf (k : String) : List (String × String) := said0.filterMap fun f =>
       if f.1 == k then match f.2 with | [a, b] => some (a, b) | _ => none else none
     let firstOf (ps : List (String × String)) (a : String) : Option String := (ps.find? (·.1 == a)).map (·.2)
-    let (ms, unread) := if cur != "" && ik.isSome then
+    let (ms, unread) := if cur != "" && passed != "" && ik.isSome then
         if let some b := boot then
           -- The machine declarations are application facts. They accompany
           -- the structural rows when the generated server is reopened.
@@ -2191,9 +2254,9 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
       else ([], 0)
     IO.println (s!"machines walked: {ms.length}, with {(ms.map (·.steps.length)).foldl (· + ·) 0} Transitions; " ++
       s!"Transitions whose source, target or trigger is not read: {unread}")
-    -- Compile the seed through the same closed, guarded walk as reconstruction.
-    -- It files the players of what is said. Derivations can supply a witness
-    -- even when no witness was asserted.
+    -- What is said is the store's first write (Core.Serve.saidF): its players
+    -- are filed and its triggers move the instances they name. Derivations can
+    -- supply a witness even when no witness was asserted.
     let saidRead := Id.run do
       let mut seen : Std.HashSet Core.Fact := {}
       let mut out : Array Core.Fact := #[]
@@ -2565,19 +2628,17 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
     let verbDefs : List (String × (Unit → V)) := served.map fun v => ("verb:" ++ v.1, fun _ => v.2.toV)
     let initDefs : Core.Publication.Definitions := [
         ("app:init_db", fun _ => (Core.Sql.initF ddl).toV),
-        ("app:said", fun _ => (Core.Form.comp (Core.Serve.fileWalkF A) (say saidRead)).toV),
+        ("app:said", fun _ => (Core.Form.comp (Core.Serve.saidF A) (say saidRead)).toV),
         ("app:told", fun _ => (sayBy (fun o n => .const (.a s!"⟦env:{o}:{n}⟧")) saidRead).toV),
         ("app:told_model", fun _ => let H := (Std.HashSet.ofList A.givers).contains
           Core.defaultModelV (sch.only H) (Core.dfltsFor H A.dflts)),
-        ("app:carry", fun _ => (Core.Serve.enterF A).toV),
+        ("app:carry", fun _ => (Core.Serve.carryF A).toV),
         ("app:prompts", fun _ => (Core.Form.const (Core.Serve.promptsOf saidRead)).toV),
         ("app:skills", fun _ => (Core.Form.const (Core.Serve.skillsOf saidRead)).toV),
-        ("app:init", fun _ => (Core.Form.comp (.prim "app:init_db")
-          (.pair (.prim "id") (.comp (Core.Serve.storedF A) (.comp (Core.Serve.fileModelF A)
-            (.comp (Core.Serve.closeF A) (.prim "app:said")))))).toV)]
+        ("app:init", fun _ => (Core.Serve.initF A (.prim "app:said")).toV)]
     let ingest := if calls.isEmpty then Core.Form.prim "app:assert"
       else Core.Calls.afterF (.prim "app:assert") (.prim "app:calls")
-    let internal := Core.Publication.controls mapping fts A appUsers armed aliases edits impact ++
+    let internal := Core.Publication.controls mapping fts A appUsers armed aliases edits ++
       (if !armed && reads.isEmpty then [] else [("app:assert", Core.Serve.enterF A)]) ++
       (if !armed then [] else [("app:calls", hooks), ("app:effects", effects)]) ++
       (if reads.isEmpty then [] else [("app:ingest", ingest)])

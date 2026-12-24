@@ -50,6 +50,10 @@ effects.py on that host, over an app the Java host compiled. `durable` is the
 JavaScript host over a database with the limits of a Durable Object's. The other
 hosts keep no memo and no native shortcut, so they take longer than Java.
 
+[moves.py](moves.py) covers the step a trigger takes: one for each trigger a
+write states, none when its guard is met later, the last taken back with its
+trigger, and the Status a compile carries.
+
 [schema.py](schema.py) covers the relational schema of a package's readings: it runs
 the statements in SQLite, checks what is said beside them, and asks the schema server.
 

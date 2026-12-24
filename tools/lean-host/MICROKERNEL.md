@@ -428,13 +428,14 @@ expire before this last phase. The original database stays unchanged.
 supplying constraints with positive and negative witnesses. It also tests
 the twelve recovered groups, including withdrawal of guard evidence and
 restoration of initial status. [WalkImpact](LambdaHost/Core/WalkImpact.lean)
-proves which current and passage rows the specified walk produces.
+proves which current and passage rows the walk of a snapshot produces,
+over facts that say no Status. A store applies each trigger once, when a
+write states it, and keeps the Status ([Moves](LambdaHost/Core/Moves.lean)).
 For fixed machines and step order, permuting population rows preserves
 membership of each subject's results. The theorem uses
 [`Guard.permits_perm`](LambdaHost/Core/GuardImpact.lean) to derive
 invariance of guard decisions. [WalkImpact tests](tests/WalkImpact.lean)
-compare the specification, the server's generated `Serve.walkF` and
-the shipped `k:walk`. Universal equivalence of the shipped programs to
+compare the specification and the shipped `k:walk`. Universal equivalence of the shipped programs to
 the Lean specifications remains open.
 
 For the independent audit and its export, Lean parses the readings,

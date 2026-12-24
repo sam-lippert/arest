@@ -52,9 +52,9 @@ relations. No row from a different event can supply an event player. -/
 private def rowsF : Form :=
   op "concat" (mapF (.prim "theta:at_key") (bin "distr" (uniq (.sel 2)) (.sel 1)))
 
-/-- On a population keyed by fact type, filter events *before* projecting
-the subject. Multiple events for one subject cannot pool their witnesses. -/
-def eventsF (tr k : String) : Form :=
+/-- On ⟨a population keyed by fact type, events⟩, the events that meet every guard of the transition. Filter events
+*before* projecting the subject. Multiple events for one subject cannot pool their witnesses. -/
+def permittedF (tr : String) : Form :=
   let rows (key : String) := bin "theta:at_key" (.const (.a key)) (.prim "id")
   let decls := bin "concat" (rows attaches) (rows references)
   let groups := Form.comp groupsF (.pair decls (.const (.a tr)))
@@ -63,6 +63,6 @@ def eventsF (tr k : String) : Form :=
   let ok := Form.comp holdsF (listF [atF 1 (.sel 1), .sel 2, atF 2 (.sel 1)])
   let valid := mapF (.sel 2) (.comp (.filter ok)
     (bin "distl" (.pair (.sel 2) witnesses) (.sel 3)))
-  .comp (.cond (op "null" (.sel 2)) (.sel 3) valid) (listF [.prim "id", groups, rows k])
+  .comp (.cond (op "null" (.sel 2)) (.sel 3) valid) (listF [.sel 1, .comp groups (.sel 1), .sel 2])
 
 end Core.Serve.Guard

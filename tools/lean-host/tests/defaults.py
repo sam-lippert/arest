@@ -34,6 +34,7 @@ Carrier is bonded.
 Depot marks Parcel Label.
 Notice is a value type.
 Depot posts Notice.
+Notice is about Fact Type.
 
 <!-- One value, and a second default that rests on the first. -->
 Parcel goes by Carrier. +
@@ -228,6 +229,8 @@ Depot has greatest- Kilogram Count. *
 
 <!-- A choice between two subtypes, a ring without a cycle, and two facts of the same objects that exclude each other. -->
 Truck(.id) is an entity type.
+Truck has gross- Kilogram Count.
+  Each Truck has at most one gross- Kilogram Count.
 Own Truck is a subtype of Truck.
 Hired Truck is a subtype of Truck.
 Truck carries Kilogram Count.
@@ -239,6 +242,8 @@ Depot buys Shipment.
 Depot sells Shipment.
 For each Depot and Shipment, at most one of the following holds: that Depot buys that Shipment; that Depot sells that Shipment.
 
+Notice 'Kilograms' is about Fact Type 'Depot has greatest- Kilogram Count'.
+Own Truck 't0' has gross Kilogram Count 7.
 Depot 'north' ships with Carrier 'red'.
 Depot 'south' ships with Carrier 'blue'.
 Carrier 'red' collects on Weekday 'Mon'.
@@ -514,6 +519,13 @@ class Defaults(unittest.TestCase):
         self.write("retract", ["Shipment", "s1"], [weighs, "9"])
         self.assertEqual(ends(), [["10"], ["10"]])
 
+    def test_a_reading_named_with_its_hyphen(self):
+        self.assertIn(["NoticeIsAboutFactType", "Kilograms", "DepotHasGreatestKilogramCount"],
+                      [[k, *row] for k, rows in self.call("get", "Kilograms") for row in rows])
+
+    def test_a_subtype_says_a_bound_adjective_bare(self):
+        self.assertEqual(self.facts("t0")["TruckHasGrossKilogramCount"], [["t0", "7"]])
+
     def test_no_rule_said(self):
         self.write("assert", [AT, "p1", "north"], [AT, "p2", "north"], ["ParcelIsFragile", "p2"])
         self.assertIn("ParcelIsStackable", self.facts("p1"))
@@ -556,6 +568,21 @@ class Defaults(unittest.TestCase):
         self.assertEqual(self.call("validate"), [])
         self.assertEqual(self.call("verify"), "T")
 
+    def test_compile_names_what_the_readings_violate(self):
+        source = self.root / "violating"
+        shutil.copytree(self.root / "package", source)
+        self.addCleanup(shutil.rmtree, source)
+        with open(source / "parcels.md", "a", encoding="utf-8") as f:
+            f.write("Parcel 'p1' is at Depot 'north'.\nParcel 'p1' is at Depot 'south'.\n")
+        built = subprocess.run([*effects.JAVA, "Compile", source, self.root / "violated"], cwd=self.root, env=self.env,
+                               timeout=240, capture_output=True, encoding="utf-8", errors="replace")
+        self.assertEqual(built.returncode, 0, built.stderr[-1800:])
+        said, violated = json.loads(built.stdout.strip().splitlines()[-1])[2]
+        # A row holds one depot. The facts are judged before they are stored, with what the defaults make of them.
+        self.assertEqual((said, [name for name, _ in violated]), ("the store violates", [
+            "Each Parcel is at at most one Depot.", "Each Parcel goes by at most one Carrier.",
+            "Each Parcel leaves on at most one Weekday."]), violated)
+
     def test_compile_carries_what_was_entered(self):
         entered = [[AT, "p1", "north"], [AT, "p2", "north"], [BY, "p2", "blue"], [BEARS, "p2", "X"]]
         self.write("assert", *entered)
@@ -594,6 +621,25 @@ class Refused(unittest.TestCase):
                            "Crate returns on Truck.", "If some Crate is on some Truck1 and that Crate returns on some "
                            "Truck2 then that Truck1 is not equal to that Truck2.")
         self.assertIn("a count or a uniqueness", said)
+
+    def test_rules_in_a_circle(self):
+        source = EXE.parent.parent / f"defaults-{os.urandom(12).hex()}"
+        source.mkdir()
+        self.addCleanup(shutil.rmtree, source)
+        rules = ["Crate is light if that Crate is sealed and it is not true that that Crate is heavy",
+                 "Crate is weighed if that Crate is light", "Crate is heavy if that Crate is weighed"]
+        (source / "crates.md").write_text("Crate(.id) is an entity type.\nCrate is sealed.\nCrate is packed.\n"
+                                          "Crate is light. *\nCrate is heavy. *\nCrate is weighed. *\nCrate is marked. *\n* " +
+                                          ".\n* ".join([*rules, "Crate is marked if that Crate is light"]) + ".\n",
+                                          encoding="utf-8")
+        env = {k: v for k, v in os.environ.items() if not k.startswith("CENSUS_")}
+        done = subprocess.run([EXE, source], env={**env, "CENSUS_METAMODEL": str(effects.ROOT / "metamodel")},
+                              timeout=240, capture_output=True, encoding="utf-8", errors="replace")
+        self.assertNotEqual(done.returncode, 0, done.stdout[-600:])
+        said = done.stderr[done.stderr.index("These rules lead in a circle to something one of them denies"):]
+        self.assertEqual(len(said.strip().splitlines()), 4, said)
+        for rule in rules:
+            self.assertIn(rule, said)
 
     def test_comparison_of_nothing_said(self):
         self.reason("Crate(.id) is an entity type.", "Packing Date is a value type.", "Due Date is a value type.",

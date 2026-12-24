@@ -71,6 +71,10 @@ Operation 'theta:append_phi' is overridable.
 Operation 'theta:flatten' is overridable.
 Operation 'theta:join_combine' is overridable.
 Operation 'theta:member' is overridable.
+Operation 'theta:below' is overridable.
+Operation 'rmap:vtext' is overridable.
+Operation 'CONS' is overridable.
+Operation 'CONST' is overridable.
 Operation 'theta:dedup' is overridable.
 Operation 'csdp' is overridable.
 Operation 'rmap' is overridable.

@@ -1,10 +1,10 @@
 import LambdaHost.Core.GuardPlan
 
-/- The event filter in the machine walk can fetch witnesses by the
+/- The event filter of a machine can fetch witnesses by the
 referenced fact types while testing each event separately. -/
 namespace Core.Serve.Guard
 
-/-- The index built by the walk, one row per tagged fact. -/
+/-- An index of a population by fact type, one row per tagged fact. -/
 def Indexed (ix : Obj) (P : List Fact) : Prop :=
   ∀ k, evF (.prim "theta:at_key") (.q [.a k, ix]) = some (popObj (sliceOf P k))
 
@@ -158,33 +158,36 @@ private theorem byTransition_correct {P : List Fact} {ix : Obj} (hi : Indexed ix
     evF_const, Option.bind_some, Option.bind_some, groupsF_correct, groups_slice]
 
 /-- Given the indexed population, the emitted form keeps exactly the
-permitted events of this type in their original order. -/
-theorem eventsF_correct {P : List Fact} {ix : Obj} (hi : Indexed ix P) (tr k : String) :
-    evF (eventsF tr k) ix = some (popObj ((sliceOf P k).filter (permits P tr))) := by
-  change evF (.comp readyF (listF [.prim "id", byTransition tr, byType k])) ix = _
-  have prep : evF (listF [.prim "id", byTransition tr, byType k]) ix =
-      some (.q [ix, .q ((groups P tr).map atoms), popObj (sliceOf P k)]) := by
-    have id' : evF (.prim "id") ix = some ix := prim_id ix
-    simp only [evF_listF, List.mapM_cons, id', byTransition_correct hi, byType_correct hi]
+permitted events in their original order. -/
+theorem permittedF_correct {P : List Fact} {ix : Obj} (hi : Indexed ix P) (tr : String) (events : List Fact) :
+    evF (permittedF tr) (.q [ix, popObj events]) = some (popObj (events.filter (permits P tr))) := by
+  change evF (.comp readyF (listF [.sel 1, .comp (byTransition tr) (.sel 1), .sel 2])) (.q [ix, popObj events]) = _
+  have prep : evF (listF [.sel 1, .comp (byTransition tr) (.sel 1), .sel 2]) (.q [ix, popObj events]) =
+      some (.q [ix, .q ((groups P tr).map atoms), popObj events]) := by
+    have first : evF (.sel 1) (.q [ix, popObj events]) = some ix := rfl
+    have second : evF (.sel 2) (.q [ix, popObj events]) = some (popObj events) := rfl
+    simp only [evF_listF, List.mapM_cons, evF_comp, first, second, Option.bind_some, byTransition_correct hi]
     rfl
   rw [evF_comp, prep, Option.bind_some]
-  exact readyF_correct hi (groups P tr) (sliceOf P k)
+  exact readyF_correct hi (groups P tr) events
 
-/-- The actual index construction in the walk meets the lookup contract
-up to the existing bound on the size of a keyed population. -/
-theorem keyed_events (P : List Fact) (hn : P.length < 2 ^ 62) (tr k : String) :
-    evF (.comp (eventsF tr k) (.comp (.prim "theta:keyed") (.pair (.const (.n 1)) (.prim "id"))))
-      (popObj P) = some (popObj ((sliceOf P k).filter (permits P tr))) := by
+/-- The index a move is judged over meets the lookup contract up to the
+existing bound on the size of a keyed population. -/
+theorem keyed_events (P events : List Fact) (hn : P.length < 2 ^ 62) (tr : String) :
+    evF (.comp (permittedF tr) (.pair (.comp (.comp (.prim "theta:keyed") (.pair (.const (.n 1)) (.prim "id"))) (.sel 1))
+      (.sel 2))) (.q [popObj P, popObj events]) = some (popObj (events.filter (permits P tr))) := by
   obtain ⟨ix, hi, hx⟩ := indexed P hn
-  rw [evF_comp, hi, Option.bind_some, eventsF_correct hx]
+  rw [evF_comp, evF_pair, evF_comp, show evF (.sel 1) (.q [popObj P, popObj events]) = some (popObj P) from rfl,
+    Option.bind_some, hi, Option.bind_some, show evF (.sel 2) (.q [popObj P, popObj events]) = some (popObj events) from rfl,
+    Option.bind_some, Option.bind_some, permittedF_correct hx]
 
 structure EventsCorrect : Prop where
-  lookup : ∀ {P ix}, Indexed ix P → ∀ tr k,
-    evF (eventsF tr k) ix = some (popObj ((sliceOf P k).filter (permits P tr)))
-  emitted : ∀ (P : List Fact), P.length < 2 ^ 62 → ∀ tr k,
-    evF (.comp (eventsF tr k) (.comp (.prim "theta:keyed") (.pair (.const (.n 1)) (.prim "id"))))
-      (popObj P) = some (popObj ((sliceOf P k).filter (permits P tr)))
+  lookup : ∀ {P ix}, Indexed ix P → ∀ tr events,
+    evF (permittedF tr) (.q [ix, popObj events]) = some (popObj (events.filter (permits P tr)))
+  emitted : ∀ (P events : List Fact), P.length < 2 ^ 62 → ∀ tr,
+    evF (.comp (permittedF tr) (.pair (.comp (.comp (.prim "theta:keyed") (.pair (.const (.n 1)) (.prim "id"))) (.sel 1))
+      (.sel 2))) (.q [popObj P, popObj events]) = some (popObj (events.filter (permits P tr)))
 
-theorem eventsCorrect : EventsCorrect := ⟨eventsF_correct, keyed_events⟩
+theorem eventsCorrect : EventsCorrect := ⟨permittedF_correct, keyed_events⟩
 
 end Core.Serve.Guard

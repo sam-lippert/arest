@@ -1,8 +1,38 @@
 import LambdaHost.Core.Serve
 import LambdaHost.Core.GuardImpact
 
-/- Locality of the served walk, for fixed machines and the filed populations on either side of a write. -/
+/- The walk of the kernel's snapshot (k:walk), which reads facts that say no Status: a fold of each machine over all the
+triggers of a population. A store applies each trigger once, when it arrives (Moves). The walk is local to a subject,
+for fixed machines and two filed populations. -/
 namespace Core.Serve
+
+/-- Project the machine role only after all guards hold for one event.
+The transition identifier addresses the live guard declarations. -/
+def walkPlayers (P : List Fact) (st : Step) : List String :=
+  P.filterMap fun f =>
+    if f.1 == st.k && Guard.permits P st.tr f then f.2[st.pos - 1]? else none
+
+/-- Separate current rows from passage rows. Where the readings
+declare passages, a subject with no passage gets its initial Status from the
+ordinary rules. A loop back to the start still counts as a move. -/
+def walkRows (cur passed x : String) (r : String × List String) : List Fact × List Fact :=
+  let current := if passed.isEmpty || !r.2.isEmpty then [(cur, [x, r.1])] else []
+  let history := if passed.isEmpty then [] else r.2.map fun t => (passed, [x, t])
+  (current, history)
+
+/-- For each machine, emit its instances' current rows followed by their
+passages. Without a passage relation, emit every member's current Status. -/
+def walk (ik cur : String) (ms : List Machine) (P : List Fact) (passed : String := "") : List Fact :=
+  ms.flatMap fun m =>
+    -- theta:dedup retains the last occurrence of a repeated membership.
+    let xs := (P.filterMap fun f => if f.1 == ik && f.2[1]? == some m.ty then f.2[0]? else none).reverse.eraseDups.reverse
+    let trig : List (Step × List String) := m.steps.map fun st =>
+      (st, walkPlayers P st)
+    let rows := xs.map fun x =>
+      let r := trig.foldl (fun (s, ts) (st, ps) =>
+        if s == st.src && ps.contains x then (st.dst, st.tr :: ts) else (s, ts)) (m.start, [])
+      walkRows cur passed x r
+    rows.flatMap Prod.fst ++ rows.flatMap Prod.snd
 
 def walkMembers (ik : String) (P : List Fact) (m : Machine) : List String :=
   P.filterMap fun f => if f.1 == ik && f.2[1]? == some m.ty then f.2[0]? else none

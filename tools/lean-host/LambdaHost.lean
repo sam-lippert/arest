@@ -43,6 +43,7 @@ import LambdaHost.Core.JoinForm
 import LambdaHost.Core.Grant
 import LambdaHost.Core.Controls
 import LambdaHost.Core.WalkImpact
+import LambdaHost.Core.Moves
 import LambdaHost.Core.Represent
 import LambdaHost.Core.Judge
 import LambdaHost.Core.App

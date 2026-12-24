@@ -64,7 +64,9 @@ public class Compile {
             carried = Host.core(Gui.Json.parse(out));
         }
         // the store the DEFs build, the facts carried judged into it as one write
-        if (!installed) Arest.Ev("app:init", bdb);
+        // the readings' facts are its first write, and the store is built though they violate a constraint, which is named
+        Object violated = new Object[0];
+        if (!installed) violated = ((Object[]) Arest.Ev("app:init", bdb))[1];
         int n = ((Object[]) carried).length;
         Object answer = "";
         if (n > 0) {
@@ -89,7 +91,7 @@ public class Compile {
             if (written) refuse(db + " was written to during the compile, so nothing is replaced");
         }
         replace(lam, db);
-        if (!installed) Host.OUT.println(Router.say("route:carried", String.valueOf(n), answer));
+        if (!installed) Host.OUT.println(Router.say("route:carried", String.valueOf(n), answer, violated));
     }
 
     // what the census writes: the DEFs, the places and statements of the store, what the readings say, and the change

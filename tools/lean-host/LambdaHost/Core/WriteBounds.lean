@@ -1,5 +1,6 @@
 import LambdaHost.Core.Filing
-import LambdaHost.Core.HistoryBounds
+import LambdaHost.Core.RoleReads
+import LambdaHost.Core.Moves
 import LambdaHost.Core.ReachReads
 import LambdaHost.Core.GuardAgreement
 import LambdaHost.Core.ProcessDeadline
@@ -137,42 +138,37 @@ theorem no_filing_lookup (A : Serve.App) (db removed old : Obj) (dropped added :
   rw [evF_listF, List.mapM_cons, one, List.mapM_cons, two, List.mapM_cons, empty, List.mapM_cons, four]
   rfl
 
-/-- The reads of a change: the filings held of what it files, each read of
-the plan for each value of a tag it reaches, and the history of each of its
-subjects. None depends on how much else the store holds. -/
-def changeQueryBound (A : Serve.App) (changes values : Nat) :=
-  let n := (Serve.triggers A).length
-  1 + values * A.reach.reads.length + n * ((1 + n) * changes)
+/-- The reads of a change: the filings held of what it files, and each read
+of the plan for each value of a tag it reaches. The Status an instance holds
+is one of these, and its history is none. Neither depends on how much else
+the store holds. Triggers add the reads of their guards (Serve.Guard). -/
+def changeQueryBound (A : Serve.App) (values : Nat) := 1 + values * A.reach.reads.length
 
 /-- Lookup and signed closure costs. The first factor depends only on
 the change and the values it reaches. The second is calculated on the
 repair input. Use a maximum over admitted inputs for a static budget.
 Other work (including preparation, validation, SQL commit and effects)
 must be charged separately. -/
-def loadRepairNs (A : Serve.App) (changes values readNs steps stepNs : Nat) :=
-  changeQueryBound A changes values * readNs + steps * stepNs
+def loadRepairNs (A : Serve.App) (values readNs steps stepNs : Nat) :=
+  changeQueryBound A values * readNs + steps * stepNs
 
 def LoadRepairBound (reg : Reg) (S : CSchema) : Prop :=
   ∀ (defs : Defs) (pk : String → Obj → Nat), BaseDefs defs → KeyedSteps defs reg pk →
   ∀ (H : List String) (s : List Fact), Signed.Idle S.rules H s → answersA (repairStrata H (strataA S)) s = true →
   ∀ (A : Serve.App) load arity db O E vs asks, Reach.Reached defs reg A.reach load arity db O E vs asks →
-  ∀ filed old x (C : List Fact) history, evF filed x = some (popObj C) →
-    evF (Serve.historyProbesF A filed old) x = some (.q history) →
-  ∀ (changes readNs stepNs : Nat), C.length ≤ changes →
+  ∀ (readNs stepNs : Nat),
   ∀ (lookup compute : List Nat) (v : V),
-    lookup.length ≤ 1 + asks + history.length → (∀ t ∈ lookup, t ≤ readNs) → (∀ t ∈ compute, t ≤ stepNs) →
+    lookup.length ≤ 1 + asks → (∀ t ∈ lookup, t ≤ readNs) → (∀ t ∈ compute, t ≤ stepNs) →
     Steps.Steps defs reg (repairModelV S) (Obj.q [popObj s, atoms H]).toV v compute.length →
     ∃ values ≤ A.reach.tags.length * vs.length,
-      lookup.sum + compute.sum ≤ loadRepairNs A changes values readNs (repairCost (psCore pk) S H s) stepNs
+      lookup.sum + compute.sum ≤ loadRepairNs A values readNs (repairCost (psCore pk) S H s) stepNs
 
 theorem loadRepairBound (reg : Reg) {S : CSchema} (wf : WF S) : LoadRepairBound reg S := by
-  intro defs pk hd hk H s idle answers A load arity db O E vs asks reached filed old x C history hf hh
-    changes readNs stepNs hc lookup compute v hq ht hw exec
+  intro defs pk hd hk H s idle answers A load arity db O E vs asks reached
+    readNs stepNs lookup compute v hq ht hw exec
   obtain ⟨done, _, _, _, _, _, size, cost⟩ := reached.reached
   refine ⟨done.length, size, ?_⟩
-  have probes : lookup.length ≤ changeQueryBound A changes done.length :=
-    Nat.le_trans hq (Nat.add_le_add (Nat.add_le_add_left cost 1)
-      (Nat.le_trans (Serve.historyProbes_bound hf hh) (Nat.mul_le_mul_left _ (Nat.mul_le_mul_left _ hc))))
+  have probes : lookup.length ≤ changeQueryBound A done.length := Nat.le_trans hq (Nat.add_le_add_left cost 1)
   obtain ⟨k,hk',le⟩ := repairModelV_steps hd (primSteps_core hd hk) (dedupSteps_core hk) S H s idle (fun a ha => (wf.2 a ha).1) answers
   have hlen := (exec.unique hk').2
   exact Nat.add_le_add (charges_le lookup probes ht)
@@ -215,9 +211,7 @@ theorem dispatchBounds (reg : Reg) : DispatchBounds reg where
 /-- What a write loads and what it costs. The round bound uses the
 population entering each stratum after its aggregate step. -/
 structure WriteBounds (reg : Reg) : Prop where
-  histories : ∀ ik ms r x P,
-    evF (Serve.historyMatchF ik ms) (.q [.q [roleObj r, .a x], popObj P]) =
-      some (tv (Serve.historyMatch ik ms r x P))
+  moves : Serve.Moves.Sound
   guards : Serve.Guard.Agreement
   reach : Reach.Correct reg
   filed : ∀ ik own (fl : Serve.Filing) up, fl.follows up = true → ∀ P,
@@ -247,15 +241,10 @@ structure WriteBounds (reg : Reg) : Prop where
   reclose : ∀ Q S, readC? Q = some S → RepairRuns reg S ∧ LoadRepairBound reg S
   rounds : ∀ R H (s : List Fact) rows arity, s.length ≤ rows → (∀ f ∈ s, f.2.length ≤ arity) →
     roundsUB (repairRules H R) s ≤ repairRoundCap R H rows arity
-  subject : ∀ ik cur passed x ms P Q,
-    (∀ m ∈ ms, x ∈ Serve.walkMembers ik P m ↔ x ∈ Serve.walkMembers ik Q m) →
-    (∀ m ∈ ms, ∀ st ∈ m.steps, x ∈ Serve.walkPlayers P st ↔ x ∈ Serve.walkPlayers Q st) →
-    ∀ f : Fact, f.2.head? = some x →
-      (f ∈ Serve.walk ik cur ms P passed ↔ f ∈ Serve.walk ik cur ms Q passed)
   dispatch : DispatchBounds reg
 
 theorem writeBounds (reg : Reg) : WriteBounds reg where
-  histories := Serve.historyMatch_correct
+  moves := Serve.Moves.sound
   guards := Serve.Guard.agreement
   reach := Reach.correct reg
   filed := fun _ _ _ _ h => Serve.follow_heads h
@@ -266,7 +255,6 @@ theorem writeBounds (reg : Reg) : WriteBounds reg where
   noLookup := no_filing_lookup
   reclose := fun _ _ h => ⟨repairRuns reg (readC?_sound h).2.2, loadRepairBound reg (readC?_sound h).2.2⟩
   rounds := fun _ _ _ _ _ => repairRounds_le _ _ _
-  subject := fun _ _ _ _ _ _ _ => Serve.walk_subject
   dispatch := dispatchBounds reg
 
 end Core

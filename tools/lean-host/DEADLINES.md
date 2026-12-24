@@ -118,30 +118,12 @@ on writes when profiling a fresh deployment.
   binds one JSON array per role and uses SQLite membership against `json_each(?1)`, so the statement
   count is at most the number of roles. Account separately for quoting, parsing, index lookups and all
   returned rows. The bound assumes faithful SQLite responses and does not guarantee a query plan.
-* [HistoryBounds](LambdaHost/Core/HistoryBounds.lean) adds at most
-  `t × (1 + t) × c` probes for `t` distinct trigger roles and `c` filed changes. The bounds
-  use filed additions and withdrawals, including both endpoints of a replacement. Set explicit
-  caps for returned table rows and role fanout. A request can return many rows.
-  Given complete old memberships and filings from both endpoints, the
-  retained path selects a trigger role only if a machine of that subject
-  uses the role. Missing evidence or a derived membership keeps the full
-  bound. One identifier can represent several classifications.
-* [Guard impact](LambdaHost/Core/GuardImpact.lean) covers changed events,
-  declarations and witness players. In addition to loading the change allow
-  for the live declaration reads, affected-type lookup, and reverse probes
-  at every role of relevant triggers. An edit to the declarations can
-  require all events of an affected transition. A reverse lookup can bring
-  additional subjects into scope. Charge loading and the history bound
-  again for their event rows. The walk probes witnesses over the distinct
-  references and event players in the slice. If a derived witness or event
-  can change, budget a repair before the walk as well as one for its results.
-  Without this early repair the two guard decisions share one computed difference.
-  For unchanged declarations, discovery follows each impacted head to
-  referring guards and their transitions. After discovering the subjects,
-  evaluation reads complete guard groups for all their applicable machines.
-  [GuardAgreement](LambdaHost/Core/GuardAgreement.lean) establishes the
-  coverage of those lookups under its reader hypotheses. An attachment with
-  no reference still denies the event.
+* [Moves](LambdaHost/Core/Moves.lean) states what a trigger reads: whether the instance it names is one of the
+  machine's, the Status it holds, and the facts that tell its guards. The first two are among the reads of the
+  change. For the guards allow two reads of their declarations for each transition the triggers can take, and one
+  probe for each fact type referenced and each player of a trigger. No history is read, so none has to be bounded.
+  Withdrawing a trigger adds one probe for the instance it names. A write that states no trigger reads nothing of a
+  machine.
 * [RepairRounds](LambdaHost/Core/RepairRounds.lean) bounds the rounds from the row and arity
   limits entering each stratum. `repairCost` bounds evaluator steps for the expanded repair
   program on its concrete input under the primitive cost contracts. It includes the selection

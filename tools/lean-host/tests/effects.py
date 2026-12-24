@@ -1230,22 +1230,24 @@ class Effects(unittest.TestCase):
             self.assert_docket(key, status, **expected)
             self.assert_docket(other, "unopened", take=["open docket"], reach=["opened", "filed"])
 
-        # The walk orders transitions by their sources, even when declarations
-        # and trigger facts both arrive in the opposite order.
+        # A trigger that finds no transition moves nothing, then or later.
         self.assertEqual(self.call("assert", [["DocketIsFiled", key]])[0], "committed")
         check("unopened", take=["open docket"], reach=["opened", "filed"])
         # The first role only spells another docket's id. The subject is role two.
         self.assertEqual(self.call("assert", [["DeskCodeOpensDocket", other, key]])[0], "committed")
+        check("opened", take=["file docket"], reach=["filed"], passed=["open docket"])
+        # Stated again, it is an event again.
+        self.assertEqual(self.call("assert", [["DocketIsFiled", key]])[0], "committed")
         check("filed", passed=["open docket", "file docket"], owed=["record filing"])
         self.assertEqual(self.call("retract", [["Docket", key], ["DocketIsFiled", "T"]])[0], "committed")
         check("opened", take=["file docket"], reach=["filed"], passed=["open docket"])
-        # Compare with the full closure once after all three incremental writes.
+        # Compare with the full closure once after all the incremental writes.
         self.assertEqual(self.call("verify"), "T")
         self.assertEqual(self.server.calls, [])
 
     def test_move_trigger_endpoint(self):
-        # A replacement at role one moves the role-two trigger between two
-        # resources. An indirect denial and a second support both matter.
+        # A replacement at role one takes the role-two trigger from one resource
+        # to another. An indirect denial and a second support both matter.
         a, b = "old-docket", "new-docket"
         trigger = "DeskCodeOpensDocket"
         self.assertEqual(self.call("assert", [
@@ -1254,14 +1256,19 @@ class Effects(unittest.TestCase):
         self.assertNotIn("DocketIsPending", self.facts(a))
         self.assertEqual(self.facts(b)["DocketIsPending"], [[b]])
         self.assertEqual(self.call("replace", [["DeskCode", "desk"], [trigger, b]])[0], "committed")
-        self.assert_docket(a, "unopened", take=["open docket"], reach=["opened", "filed"])
-        self.assert_docket(b, "filed", passed=["open docket", "file docket"], owed=["record filing"])
+        # Only the trigger of the last step takes a step back, and a was filed since.
+        self.assert_docket(a, "filed", passed=["open docket", "file docket"], owed=["record filing"])
+        self.assert_docket(b, "opened", take=["file docket"], reach=["filed"], passed=["open docket"])
         self.assertEqual(self.facts(a)["DocketIsPending"], [[a]])
         self.assertNotIn("DocketIsPending", self.facts(b))
         self.assertEqual(self.call("assert", [[trigger, "second", b]])[0], "committed")
         self.assertEqual(self.call("retract", [["DeskCode", "desk"], [trigger, b]])[0], "committed")
+        # A second fact still names b in the trigger's role.
         self.assertEqual(self.facts(b)["DocketIsOpened"], [[b]])
         self.assertNotIn("DocketIsPending", self.facts(b))
+        self.assert_docket(b, "opened", take=["file docket"], reach=["filed"], passed=["open docket"])
+        self.assertEqual(self.call("retract", [["DeskCode", "second"], [trigger, b]])[0], "committed")
+        self.assert_docket(b, "unopened", take=["open docket"], reach=["opened", "filed"])
         self.assertEqual(self.server.calls, [])
 
     def test_csdp_guards(self):
@@ -1309,7 +1316,7 @@ class Effects(unittest.TestCase):
             self.assertEqual(facts["ObjectTypeInstanceIsCurrentlyInStatus"], [[subject, status]])
             self.assertEqual(facts.get("ObjectTypeInstanceHasPassedTransition", []), passed)
 
-        # The seed walk and later writes use the same derived predicates.
+        # What the readings say and later writes use the same derived predicates.
         check("seed-open", True)
         check("seed-shut", False)
         # The subject is role two. Neither posted event has both badge witnesses.
@@ -1324,16 +1331,18 @@ class Effects(unittest.TestCase):
         self.assertEqual(self.facts(a)["BadgeIsValid"], [[a]])
         check(key, False)
         check("batch-gate", True)
-        # Editing only a guard dependency must reconsider the existing event.
+        # A guard is asked when the event is stated. Its witnesses move nothing.
         self.assertEqual(self.call("assert", [["BadgeIsEndorsed", a]])[0], "committed")
+        check(key, False)
+        self.assertEqual(self.call("assert", [["BadgeOpensTurnstile", b, key]])[0], "committed")
+        check(key, False)
+        self.assertEqual(self.call("assert", [["BadgeOpensTurnstile", a, key]])[0], "committed")
         check(key, True)
         self.assertEqual(self.call("retract", [["Badge", a], ["BadgeIsIssued", "T"]])[0], "committed")
         self.assertNotIn("BadgeIsValid", self.facts(a))
-        check(key, False)
-        self.assertEqual(self.call("assert", [["BadgeIsIssued", a]])[0], "committed")
         check(key, True)
         self.assertEqual(self.call("retract", [["Turnstile", key], ["TurnstileIsPowered", "T"]])[0], "committed")
-        check(key, False)
+        check(key, True)
         check("seed-open", True)
         check("batch-gate", True)
         self.stop_host()
@@ -1373,20 +1382,17 @@ class Effects(unittest.TestCase):
         # and effects, but exclude both per-role fanout and a bulk schema read.
         self.assertLessEqual(len(rows), 192)
         self.assertLessEqual(sum(rows), 512)
-        # A retained Turnstile still replays its other event through
-        # role two. Neither the Dispatch nor Docket machine governs
-        # this subject, so their trigger histories stay unread.
-        if reads:
-            self.assertTrue(any('FROM "BadgeOpensTurnstile" WHERE "Turnstile" = ?1' in s
-                                for s in reads), reads)
+        # The gate stands in a stored Status, so its other events are not read.
+        # Only whether there is one is asked, since an event names a gate.
+        self.assertFalse([s for s in reads if '"BadgeOpensTurnstile"' in s and "SELECT 1 WHERE EXISTS" not in s])
+        # Neither the Dispatch nor Docket machine governs this subject.
         for trigger in ("DispatchIsReleased", "DispatchIsArchived", "DeskCodeOpensDocket", "DocketIsFiled"):
             self.assertFalse(any(f'"{trigger}"' in s for s in reads), trigger)
 
-        # Retracting the badge witness must revisit the other gate through
-        # role two of its stored event. The halted gate stays put.
+        # Retracting the badge witness moves no gate.
         self.assertEqual(self.facts(other)[current], [[other, "unlatched"]])
         self.assertEqual(self.call("retract", [["Badge", key], ["BadgeIsIssued", "T"]])[0], "committed")
-        self.assertEqual(self.facts(other)[current], [[other, "latched"]])
+        self.assertEqual(self.facts(other)[current], [[other, "unlatched"]])
         self.assertEqual(self.facts(key)[current], [[key, "halted"]])
         self.assertEqual(self.call("verify"), "T")
         self.assertEqual(self.server.calls, [])
@@ -1411,15 +1417,19 @@ class Effects(unittest.TestCase):
         self.assertEqual(self.call("retract", [["Guard", guard], binding, reference])[0], "committed")
         self.assertEqual(offers()[transition], link)
         self.assertEqual(dict(self.call(*link, []))["state"], "halted")
-        # Changing a declaration itself revisits the recorded event.
+        # A guard declared later asks nothing of the steps taken before.
         self.assertEqual(self.call("assert", [[k, guard, v] for k, v in (binding, reference)])[0], "committed")
         current = "ObjectTypeInstanceIsCurrentlyInStatus"
-        self.assertEqual(self.facts(key)[current], [[key, "latched"]])
+        self.assertEqual(self.facts(key)[current], [[key, "halted"]])
+        # A guard without a reference blocks its transition.
         self.assertEqual(self.call("retract", [["Guard", guard], reference])[0], "committed")
-        self.assertEqual(self.facts(key)[current], [[key, "latched"]])
+        other = "entry-self"
+        self.assertEqual(self.call("assert", [["TurnstileIsStopped", other]])[0], "committed")
+        self.assertEqual(self.facts(other)[current], [[other, "latched"]])
         # A reference to the positive event requires no separate witness row.
         self.assertEqual(self.call("assert", [[reference[0], guard, "TurnstileIsStopped"]])[0], "committed")
-        self.assertEqual(self.facts(key)[current], [[key, "halted"]])
+        self.assertEqual(self.call("assert", [["TurnstileIsStopped", other]])[0], "committed")
+        self.assertEqual(self.facts(other)[current], [[other, "halted"]])
         self.assertEqual(self.server.calls, [])
 
     def test_submit(self):
@@ -1787,7 +1797,9 @@ class Effects(unittest.TestCase):
         self.assertIn(["Parcel receives Dispatch", ft], result["readings"])
         self.assertIn(["Dispatch concerns Parcel", ft], result["readings"])
         self.assertIn(["FactTypeHasRole", 1], result["mandatory"])
-        self.assertEqual(len(result["readings"]), len(dict(cells)["FactTypeHasReading"]))
+        # A reading goes by its words, and by the way it is written where a hyphen binds a word to the next.
+        names = {(name.replace(" - ", "- "), fact_type) for name, fact_type in result["readings"]}
+        self.assertEqual(len(names), len(dict(cells)["FactTypeHasReading"]))
         modes = dict(result["modes"])
         self.assertEqual(modes["ParcelIsWeighed"], "semi-derived")
         self.assertEqual(modes["ParcelIsInspected"], "semi-derived-and-stored")

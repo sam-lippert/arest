@@ -196,7 +196,7 @@ def operations (mapping : Bootstrap.Mapping) (fts : NavPolicy.Types) (A : App)
     ("app:asked_reached", fun _ => Core.askedV (A.reach.limit sch) A.dflts)]
 
 def controls (mapping : Bootstrap.Mapping) (fts : NavPolicy.Types) (A : App)
-    (appUsers armed : Bool) (aliases : List (String × String)) (edits : Form) (impact : Impact) :
+    (appUsers armed : Bool) (aliases : List (String × String)) (edits : Form) :
     List (String × Form) :=
       [("app:access", Core.Serve.Commands.access mapping fts (some A) A.names A.ik appUsers aliases)] ++
       [("app:watchPlan", Core.WatchPlan.plan mapping fts A), ("app:watchWrites", Core.WatchPlan.writes mapping fts),
@@ -204,7 +204,7 @@ def controls (mapping : Bootstrap.Mapping) (fts : NavPolicy.Types) (A : App)
        ("app:offers", Core.Serve.Commands.offers mapping fts),
        ("app:edit", if armed then Core.Calls.afterF (Core.Serve.Crud.edit A) (.prim "app:effects")
           else Core.Serve.Crud.edit A)] ++
-      [("app:weigh", Core.Serve.weighF A impact), ("app:suppose", Core.Serve.changeF A),
+      [("app:weigh", Core.Serve.weighF A), ("app:suppose", Core.Serve.changeF A),
        ("app:change", Core.Serve.commitF A)]
 
 def editPlan (mapping : Bootstrap.Mapping) (fts : NavPolicy.Types) (A : App) (p : List Fact) :=
@@ -232,7 +232,6 @@ def writer (rows : List Fact) (m : Bootstrap.Model) (s : CSchema) :
   let ix := Sql.keyed (mapping.statements fts)
   unless A.reachOk && readable A.reach (Sql.roleRows mapping.top mapping.own mapping.group fts)
       (roleSetRows mapping fts) mapping.plans do throw "what a change reaches is not certain"
-  let impact := impactOf A.repairSchema (A.ik :: A.cur :: A.passed :: A.P.map Prod.fst)
   let edits := editPlan mapping fts A p
   let users := !p.contains (anonymous, ["submit"])
   let rules ← notes (explainable m A) p
@@ -240,7 +239,7 @@ def writer (rows : List Fact) (m : Bootstrap.Model) (s : CSchema) :
     ("navigate", navigateWith (SurfacePlan.resolve ((rows.filter fun f => SurfacePlan.relations.contains f.1).mergeSort Bootstrap.leRow))),
     ("panes", PaneProgram.verb), ("actions", Commands.actions mapping fts A),
     ("submit", Commands.submitWith A.ik "app:submitAssert")]
-  let internal := controls mapping fts A users false m.aliases edits impact ++
+  let internal := controls mapping fts A users false m.aliases edits ++
     [("app:submitAssert", assertF A), ("app:say", sayF m)] ++ routeDefs
   let defs : List (String × Form) := (served.map fun (k,v) => ("verb:" ++ k,v)) ++ internal
   let forms : Definitions := defs.map fun (k,v) => (k, fun _ => v.toV)

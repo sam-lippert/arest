@@ -1,10 +1,11 @@
 import KernelTable
 import LambdaHost.Core.KernelMotion
+import LambdaHost.Core.WalkImpact
 import LambdaHost.Mu
 
 /- After lake build kernel-query, run lake env lean --run tests/WalkImpact.lean.
-   The specification and generated form agree on ordered rows. The shipped
-   kernel indexes subjects by key, so compare its rows with multiplicity. -/
+   The shipped kernel walks as the specification does. It indexes subjects by
+   key, so compare its rows with multiplicity. -/
 open Core Core.Serve
 
 private def machinesUnderTest : List Serve.Machine :=
@@ -16,17 +17,11 @@ private def checkWalk (label passed : String) (p expected : List Fact)
   let actual := walk "member" "current" ms p passed
   unless actual == expected do
     throw (IO.userError s!"{label} specification returned {repr actual}, expected {repr expected}")
-  let f := walkF "member" "current" ms passed
-  unless (evF f (popObj p)).any (Obj.beq (popObj expected)) do
-    throw (IO.userError s!"{label} generated form disagrees with walk")
-  let value ← IO.ofExcept (Mu.evPure coreTable 100000 f.toV (popObj p).toV)
-  unless Mu.veq value (popObj expected).toV do
-    throw (IO.userError s!"{label} pure μ returned {Mu.showV value}")
   let input := V.q #[.s "member", .s "current", .s passed, KernelMotion.encode ms, (popObj p).toV]
   let result ← IO.ofExcept (Mu.evPure KernelTable.defs 100000 (.s "k:walk") input)
   let .q rows := result | throw (IO.userError s!"{label} k:walk has no rows")
   unless rows.toList.isPerm (expected.map fun r => r.obj.toV) do
-    throw (IO.userError s!"{label} k:walk returned {Mu.showV result}, expected {Mu.showV value}")
+    throw (IO.userError s!"{label} k:walk returned {Mu.showV result}, expected {Mu.showV (popObj expected).toV}")
 
 def main : IO Unit := do
   let a : Fact := ("member", ["a", "Gate"])

@@ -110,8 +110,17 @@ def Model.keys (m : Model) := m.schema.ucs.map fun u =>
   let primary := ((m.schema.fts.find? (·.name == u.ft)).map (·.roles.map Prod.fst)).getD []
   (u.ft, u.roles.map primary.idxOf)
 
-def Model.aliases (m : Model) := (Verbalization.entries m.speech).map fun (r, k, _) =>
-  (" ".intercalate r.words, k)
+/-- What a reading of these words is referred to by: the words, a binding hyphen as one of them, and the reading as it is
+written, the hyphen at the end of the word it binds to the noun after it. -/
+def referredBy (words : List String) : List String :=
+  let text := " ".intercalate words
+  [text, text.replace " - " "- "].eraseDups
+
+#guard referredBy ["Form", "has", "minimum", "-", "Height"] == ["Form has minimum - Height", "Form has minimum- Height"]
+#guard referredBy ["Form", "has", "Height"] == ["Form has Height"]
+
+def Model.aliases (m : Model) := (Verbalization.entries m.speech).flatMap fun (r, k, _) =>
+  (referredBy r.words).map (·, k)
 
 /-- Everything the relational map needs, including the name of a separate table
 when an objectification would collide with the name of an entity table. -/
