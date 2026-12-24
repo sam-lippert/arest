@@ -1,118 +1,36 @@
-# 11 · Runtime Portability Contract
+# Hosts
 
-AREST runs on multiple targets without rewriting business logic. This document defines which
-primitives are available on each target, what Cargo features to enable, and what breaks when
-you leave the standard environment.
+A host is a program that serves a compiled app. It loads the definitions in `lambda/base` and the app's `app.lam`, and applies them to the store and to what the caller asks. It holds no rules of its own. So any host can serve any app, and they give the same answers.
 
-## Primitive target map
+## Which one
 
-| Primitive          | Cloudflare Workers | Local (CLI) | x86_64 Kernel | WASM (browser) | FPGA        |
-|--------------------|--------------------|-------------|---------------|----------------|-------------|
-| `apply`            | supported          | supported   | supported     | supported      | planned     |
-| `fetch`            | supported          | supported   | stub          | supported      | n/a         |
-| `store`            | supported          | supported   | stub          | stub           | n/a         |
-| `def`              | supported          | supported   | supported     | supported      | planned     |
-| `compile`          | supported          | supported   | stub          | stub           | n/a         |
-| `freeze` / `thaw`  | supported          | supported   | planned       | stub           | n/a         |
-| `validate`         | supported          | supported   | supported     | supported      | planned     |
-| `derive`           | supported          | supported   | supported     | supported      | planned     |
-| `query`            | supported          | supported   | stub          | stub           | n/a         |
-| `snapshot` / `rollback` | supported   | supported   | planned       | stub           | n/a         |
+| Host | MCP on stdio | MCP over HTTP | HTTP | Event streams | Notes |
+| --- | --- | --- | --- | --- | --- |
+| [Java](../tools/java-runner/README.md) | yes | no | yes | yes | Compiles apps. `Router` serves all of yours over one connection. |
+| [JavaScript](../tools/js-runner/README.md) | yes | yes | yes | yes | Bun, or Node from 22.16. |
+| [Rust](../tools/rust-host/README.md) | yes | no | yes | no | One program. Answers one HTTP request at a time. |
+| [C#](../tools/cs-runner/README.md) | yes | no | yes | no | Answers one HTTP request at a time. |
+| [Cloudflare Worker](../tools/workers-host/README.md) | no | yes | yes | yes | The JavaScript host over a Durable Object's database. |
+| [UEFI image](../engine/os/README.md) | no | no | yes | no | The Rust host without an operating system. Makes no calls outside. |
 
-**Key:** `supported` = fully implemented, `stub` = returns a deterministic no-op or error,
-`planned` = on the roadmap, `n/a` = architecturally excluded.
+The evaluator in Rust also builds to WebAssembly. The JavaScript host can [run it](../tools/rust-host/README.md#webassembly) in place of its own.
 
-> **Note on `compile`.** `compile` resolves through the chapter 15 seam: native override
-> by default, portable lambda reference beneath it, Python as an opt-in differential oracle
-> (`AREST_PYTHON_COMPILE`) — never required.
+Every HTTP listener is on loopback. [An app on the internet](cloud.md) says how to open one to others.
 
-## Feature flags
+Only the compile needs Lean and Java. The machine that serves an app needs neither, unless it runs the Java host.
 
-Declare features in `Cargo.toml`. The recommended combinations are:
+## Screens
 
-```toml
-[features]
-default  = ["wit", "debug-def", "std-deps"]
+The browser gets a viewer from the host. The [Swing](../tools/java-runner/README.md#gui--the-swing-platform) and [WPF](../tools/wpf-runner/README.md) clients and the [React adapter](../tools/react-runner/README.md) draw the same app with their own controls. Each registers the controls it has and draws the frame that the host answers.
 
-# Bare-metal targets (kernel module, FPGA soft-core)
-no_std   = []
+## What a host provides
 
-# Pull in the std-only dependency set
-std-deps = ["serde", "regex", "crypto"]
+- **An evaluator:** Backus's primitives and combining forms, strict, with whole numbers of 64 bits.
+- **The registered functions:** what no definition can compute, such as the clock, the database, the network, encryption and files. [metamodel/resolution.md](../metamodel/resolution.md) declares each, with what it takes and answers.
+- **A way in:** MCP, HTTP or a screen.
 
-# Target profiles
-cloudflare  = ["wit", "std-deps"]
-local       = ["wit", "std-deps", "debug-def"]
-wasm-lower  = ["wit"]
-parallel    = ["std-deps"]
-```
+Anything else belongs in the definitions. A rule or a shortcut in one host would have to be repeated in all of them.
 
-| Feature      | Enables                                      | Requires |
-|--------------|----------------------------------------------|----------|
-| `wit`        | WIT interface types and component model ABI  | std      |
-| `debug-def`  | Pretty-printed AST in error messages         | std      |
-| `std-deps`   | `serde`, `regex`, `crypto` crates            | std      |
-| `no_std`     | Disables the Rust standard library entirely  | —        |
-| `cloudflare` | Workers-specific I/O bindings                | std      |
-| `local`      | Filesystem and env-var I/O bindings          | std      |
-| `wasm-lower` | Browser-safe WASM ABI without threads        | —        |
-| `parallel`   | Rayon-backed parallel derivation passes      | std      |
+A new host is right when it passes [hosts.py](../tools/lean-host/tests/hosts.py). The test puts the same calls to every host, each over its own copy of one store, and compares the answers and the databases with Java's.
 
-Activate `no_std` by adding `#![no_std]` to the crate root **and** selecting the
-`no_std` feature. Do not combine `no_std` with `std-deps`, `cloudflare`, or `local`.
-
-## Target-specific constraints
-
-### `no_std` (kernel module, FPGA soft-core)
-
-- No `std::env` — configuration must be compiled in or passed through a platform register.
-- No `std::fs` — all storage goes through the `Platform` trait; the kernel or FPGA backend
-  implements it.
-- No `std::time` — timestamps are unavailable; fact ordering uses a monotonic counter
-  supplied by the platform.
-- No threads — derivation passes run sequentially on a single logical core.
-- No heap allocator by default — a future `no_alloc` sub-feature will target fixed-width
-  fact tables on FPGA hardware.
-
-### WASM (browser)
-
-- `std::time::Instant` is not available in the browser ABI; use the JS `performance.now()`
-  shim exposed through the `Platform` trait instead.
-- No POSIX threads; use the `wasm-lower` feature which disables `parallel`.
-- `crypto` requires the Web Crypto API injected through the `Platform` trait rather than
-  the OS keyring.
-
-### FPGA (future)
-
-- The `no_alloc` sub-feature (planned) replaces `Vec` and `HashMap` with statically-sized
-  arrays; all fact-type counts must be known at compile time.
-- Only fixed-width integer and Boolean fact values are supported in the initial synthesis
-  pass; floating-point and variable-length strings require a soft-core CPU.
-- The Verilog generator (see [07-generators.md](07-generators.md)) is the intended
-  compilation path; do not expect the AREST runtime binary to run directly on FPGA fabric.
-
-## The portability guarantee
-
-The paper states: *SYSTEM is one function — readings in, applications out.*
-
-Every target runs the same `ast::apply`:
-
-```
-ast::apply(env: &Env, expr: &Expr) -> Value
-```
-
-The `Env` captures all fact bindings; `Expr` is the compiled AST. Neither mentions I/O,
-time, or file systems. Variation is confined to two trait objects:
-
-- **`Platform`** — resolves named functions the readings delegate to (e.g. `send_email`,
-  `hash_password`). Each target provides its own `impl Platform`.
-- **`Native`** — handles persistence and network I/O for `fetch`, `store`, `query`, and
-  `snapshot`. Each target provides its own `impl Native`.
-
-As long as a target can provide those two implementations, `ast::apply` produces identical
-outputs for identical inputs. Business logic — constraints, derivations, state machines —
-is tested once and ported for free.
-
-## What's next
-
-[Back to self-modification](10-self-modification.md) · [Generators](07-generators.md)
+Next: [An app on the internet](cloud.md)

@@ -1,4 +1,4 @@
-# 09 · MCP Verbs
+# MCP verbs
 
 An agent works with an app through MCP (the Model Context Protocol). The tools a server lists are the verbs of the compiled app, each with a description that the app's own store holds. The descriptions are written as facts in [metamodel/resolution.md](../metamodel/resolution.md), so `tools/list` always describes the app it comes from, and this chapter only gives the overview.
 
@@ -95,8 +95,8 @@ A recipe for `query` is a list whose first element names its form. A source is a
 | `["min", src, col, over]`, `["max", src, col, over]` | each value of the column with the least, or the greatest, of another |
 | `["pairwith", src, value]`, `["flat", src]` | each row with a value appended, or with its first column spliced in |
 
-A query doesn't calculate a value from the columns of a row. A rule does, by a verb that has a function: see
-[derivation rules](05-derivation-rules.md).
+A query doesn't calculate a value from the columns of a row. A rule does, by a predicate that has a function: see
+[calculated values](05-derivation-rules.md#calculated-values).
 
 ```json
 { "args": [["count", "SupportCaseConcernsCaseTopic", 2]] }
@@ -143,7 +143,7 @@ Prefer a transition over a bare write where one is offered. The link is already 
               [[["SC-1042", "High"], ["SC-1042", "Low"]], [["SC-1042", "Low"], ["SC-1042", "High"]]]]]]
 ```
 
-There is no verb that writes a fact type, a constraint or a rule. Those are readings: change the package, look at it with `apps_check`, and compile it with `apps_compile`.
+There is no verb that writes a fact type, a constraint or a rule. Those are readings: change the package, look at it with `apps_check`, and compile it with `apps_compile`. See [Changing an app](10-self-modification.md).
 
 ## Reasoning
 
@@ -169,7 +169,7 @@ An observation is what follows from events that are consistent, so `explain` wor
               [["PersonSpokePhraseWhileDying", "Julia Stoner", "the speckled band"]]]]
 ```
 
-Each row is `"explains"`, the events, the observed facts that follow from them, and what else follows. Rows that explain every observed fact come first. Facts no event leads to are answered as `"nothing explains"`. See [14-induction](14-induction.md) for how a reading is written so that it can be explained.
+Each row is `"explains"`, the events, the observed facts that follow from them, and what else follows. Rows that explain every observed fact come first. Facts no event leads to are answered as `"nothing explains"`. See [Abduction](14-induction.md) for how readings are written so that they can explain.
 
 ## Outside the store
 
@@ -178,12 +178,10 @@ Each row is `"explains"`, the events, the observed facts that follow from them, 
 | `drive` | `[{"operation": name, "subject": id}]` | Answers the question that a model or a person is asked about the subject. The same with `facts` and the completion asserts the answer. |
 | `sync` | `[source]` or `[[source, {key: value}]]` | Reads a Source through its Connector and asserts what each page yields. Listed only where the app's readings declare a Source to read. |
 
-What a commit owes to the outside, such as a message to send, is sent by the host after the commit, through the connector the readings name. See [08-federation](08-federation.md).
+What a commit owes to the outside, such as a message to send, is sent by the host after the commit, through the connector the readings name. See [Federation](08-federation.md).
 
 ## The same surface over HTTP
 
 `Host <store directory> --http 8787` serves the same resources on loopback. A GET answers a collection or an entity as JSON, or the viewer to a browser. A POST to `/submit` takes the arguments of a link. The [host's README](../tools/java-runner/README.md) has the details, including the event stream.
 
-## What's next
-
-The next chapter, [Self-modification](10-self-modification.md), explains how the system can evolve itself without losing the theorems.
+Next: [Changing an app](10-self-modification.md)

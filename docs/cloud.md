@@ -18,6 +18,12 @@ User 'reviewer' is authorized for Permission 'read' on Function 'Decision'.
 The permissions are `list`, `read`, `create`, `update` and `delete`. Once a User
 is declared, whatever isn't granted is refused.
 
+A permission on an entity type covers all its columns. A column that has a grant of
+its own needs that one: with
+`User 'payroll' is authorized for Permission 'read' on Function 'EmployeeHasSalary'.`
+only that User reads salaries, whoever else may read employees. A fact type with a
+table of its own is granted by its name.
+
 ## 2. Compile the app
 
 `java Compile <package directory> <store directory>` writes the store and its

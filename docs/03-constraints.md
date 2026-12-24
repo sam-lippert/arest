@@ -1,221 +1,124 @@
-# 03 · Constraints
+# Constraints
 
-Constraints are the facts your data must satisfy. arest supports seventeen constraint kinds from ORM 2, every one of which compiles to the same shape: a restriction `Filter(p) : P` over the population. When the restriction produces a non-empty set, you have a violation, and the compiler returns the original reading as the error message.
+A constraint says what a population of facts may be. Every write is judged against the constraints on the facts it touches, and the answer names a violated constraint by its own sentence.
 
-## Alethic vs deontic
+## What must hold, and what ought to
 
-Every constraint carries a modality.
-
-An **alethic** constraint is a rule the data must satisfy. Violations reject the command outright. These are your business invariants, meaning the ones where the bad state should not exist even for a moment.
+An **alethic** constraint must hold. A write that breaks it is refused, and nothing of it is stored.
 
 ```forml2
 Each Order was placed by exactly one Customer.
 ```
 
-A **deontic** constraint is a rule the data *ought* to satisfy. A violation warns and does not reject: the write stands, and its answer names each violation it adds.
+A **deontic** constraint ought to hold. A write that breaks it is stored, and its answer carries a warning.
 
 ```forml2
-It is obligatory that each Order ships within 48 hours of being Placed.
+It is obligatory that each Order has some Amount.
+It is forbidden that some Order is returned.
 ```
 
-Prefer alethic when you can. Reach for deontic only when you know exceptions will happen and you need to log rather than block.
+Use the first for what can't be otherwise, and the second for rules that people sometimes break. Any constraint below can be said after `It is obligatory that`.
 
-## Cardinality family
-
-Six constraint kinds check whether a count falls within bounds `[k, m]`.
-
-### Uniqueness (UC)
-
-At most one value on the constrained side.
+## Uniqueness and mandatory roles
 
 ```forml2
-Each Order was placed by exactly one Customer.
-Each Order has at most one Amount.
+Order has Amount.
+  Each Order has at most one Amount.
+Order was placed by Customer.
+  Each Order was placed by some Customer.
 ```
 
-`exactly one` means UC + MC (one and only one). `at most one` means UC only (zero or one).
-
-Compound uniqueness applies when the combination of two roles is unique, though neither role alone is:
+`at most one` is a uniqueness constraint, `some` a mandatory role, and `exactly one` is both. From the other side:
 
 ```forml2
-Each Employee earns at most one Salary in each Year.
+Badge identifies Employee.
+  For each Employee, at most one Badge identifies that Employee.
 ```
 
-A role no uniqueness constrains may be said as a possibility, as Halpin and Curland verbalize it. The sentence
-constrains nothing: it states that the fact type is many-to-many there, and each clause says a role "more than one".
+With three roles or more, name the ones that determine the rest, or say that only the whole combination is unique:
 
 ```forml2
-It is possible that some Function yields more than one Fact Type and that more than one Function yields the same Fact Type.
-It is possible that for some Domain1, more than one Domain2 uses that Domain1.
+Employee earned Salary in Year.
+  For each Employee and Year, that Employee earned at most one Salary in that Year.
+Employee visited Customer in Year.
+  Each Employee, Customer, Year combination occurs at most once in the population of Employee visited Customer in Year.
 ```
 
-The second form is a ring fact type's, where "the same" would not say which role is meant.
-
-### Mandatory (MC)
-
-At least one value required.
+A uniqueness can span two fact types:
 
 ```forml2
-Each Order has some Amount.
-Each Order was placed by some Customer.
+For each Building and Room Number, at most one Room is in that Building and has that Room Number.
 ```
 
-### Frequency (FC)
-
-Bounded counts.
+You can also say that a role isn't unique. That constrains nothing, and tells a reader that it was considered:
 
 ```forml2
-Each Order has at least 2 and at most 5 Line Items.
+It is possible that some Employee visited more than one Customer and that more than one Employee visited the same Customer.
+It is possible that for some Region1, more than one Region2 borders that Region1.
 ```
 
-### Exclusive-or (XO)
-
-Exactly one of several unary fact types holds.
+One of several roles can be required:
 
 ```forml2
-User is active or User is banned, but not both.
+Each Person has some Email Address or has some Phone Number.
 ```
 
-### Inclusive-or / Disjunctive-mandatory (OR)
-
-At least one of several fact types holds.
+## Exclusion
 
 ```forml2
-For each Person, some Person has Email or some Person has Phone.
+For each Person, at most one of the following holds: that Person is active; that Person is suspended.
+For each Person, exactly one of the following holds: that Person is active; that Person is suspended.
+For each Person and Paper, at most one of the following holds: that Person reviews that Paper; that Person writes that Paper.
+It is impossible that some Order is shipped and that Order is returned.
 ```
 
-### Exclusion (XC)
+## Subset and equality
 
-No overlap between two or more sets.
+`If` says that one set of facts is part of another, and `if and only if` that they are the same:
 
 ```forml2
-No Employee is a Contractor.
+If some Person reviews some Paper then that Person knows some Topic where that Paper is about that Topic.
+Person is registered if and only if that Person has some Email Address.
 ```
 
-## Membership family
+`iff` is short for `if and only if`. Where the fact type in the consequence is entered, this is a check: a write that leaves the consequence out is refused. Where it is marked as [derived](05-derivation-rules.md), the same sentence supplies the facts.
 
-Nine constraint kinds check whether a tuple exists (or is absent) in a target set.
+## Ring constraints
 
-### Subset (SS)
+These are for a fact type that relates a type to itself. `Employee reports to Employee is irreflexive.` says the same as the first sentence here, and the other kinds can be named the same way.
 
-One fact type's extension is included in another's.
+| Kind | Sentence |
+| --- | --- |
+| irreflexive | `No Employee reports to itself.` |
+| asymmetric | `If Employee1 reports to Employee2 then it is impossible that Employee2 reports to Employee1.` |
+| symmetric | `If Region1 borders Region2 then Region2 borders Region1.` |
+| transitive | `If Region1 contains Region2 and Region2 contains Region3 then Region1 contains Region3.` |
+| intransitive | `If Employee1 reports to Employee2 and Employee2 reports to Employee3 then it is impossible that Employee1 reports to Employee3.` |
+| acyclic | `No Employee may cycle back to itself via one or more traversals through Employee reports to Employee.` |
 
-```forml2
-If some Event caused some Transition in some State Machine then that Event is of some Event Type where that Transition is triggered by that Event Type.
-```
+A cycle can have any length. So an acyclic constraint declares a derived fact type beside it, here `Employee reports to Employee via traversals`, with a row for each pair of which one leads to the other. A write that closes a cycle is refused, and the violation names who leads back to themselves.
 
-The compiler detects the conditional `if ... then ...` and generates a subset check that scans every antecedent tuple against the consequent set.
-
-### Equality (EQ)
-
-Two fact types have identical extensions.
-
-```forml2
-Person is registered iff Person has verified Email and Person accepted Terms.
-```
-
-`iff` compiles to a two-way subset: every LHS tuple must be in RHS and vice versa.
-
-### Irreflexive (IR)
-
-Irreflexive constraints forbid self-reference. They are a form of ring constraint, which applies when both roles are played by the same noun.
-
-```forml2
-No Person is a parent of itself.
-Person is a parent of Person is irreflexive.
-```
-
-The two sentences say the same constraint, the first as Halpin and NORMA verbalize it, the second by its kind.
-
-### Asymmetric (AS)
-
-If `xRy` then not `yRx`.
-
-```forml2
-If Person1 is a parent of Person2 then it is impossible that Person2 is a parent of Person1.
-```
-
-### Antisymmetric (AT)
-
-`xRy ∧ yRx → x = y`.
-
-```forml2
-If Person1 is older than Person2 and Person2 is older than Person1 then Person1 and Person2 are the same Person.
-```
-
-Implies irreflexivity is acceptable only for trivially-equal pairs.
-
-### Symmetric (SY)
-
-`xRy → yRx`. Declare and let the derivation chain fill in reverse edges if needed.
-
-```forml2
-If Person1 is a sibling of Person2 then Person2 is a sibling of Person1.
-```
-
-### Intransitive (IT)
-
-No transitive closure. Used rarely, but exists.
-
-```forml2
-If Person1 is a parent of Person2 and Person2 is a parent of Person3 then it is impossible that Person1 is a parent of Person3.
-```
-
-### Transitive (TR)
-
-`xRy ∧ yRz → xRz`.
-
-```forml2
-If Region1 contains Region2 and Region2 contains Region3 then Region1 contains Region3.
-```
-
-When declared with `iff`, the derivation engine fills in the transitive edges.
-
-### Acyclic (AC)
-
-No cycles in the relation, of any depth.
-
-```forml2
-No App may cycle back to itself via one or more traversals through App extends App.
-```
-
-`App extends App is acyclic.` says the same. A cycle can have any length, so the constraint is tested over a derived
-fact type that is declared with it, `App extends App via traversals`, which holds of two apps where one or more facts
-lead from the one to the other. It has one row for each such pair. A write that closes a cycle is refused, and the
-violation names the objects that lead back to themselves.
-
-### Value constraint
-
-Constrain a value to a fixed set.
+## Values
 
 ```forml2
 The possible values of Severity are 'error', 'warning', 'info'.
 ```
 
-Declared implicitly when you give a value type its possible values.
-
-### Value comparison (VC)
-
-Compare the values of two roles. Like a subset or an equality, a value comparison selects roles: the clauses before
-`then` join them, and the last clause says how the two values compare. This is NORMA's form.
+A comparison is a constraint between two roles. The clauses before `then` join them, and the last clause says how their values compare:
 
 ```forml2
 For each Project, if that Project has some Start Date and that Project has some End Date then that Start Date is before that End Date.
 ```
 
-These two say the same constraint, and it is read back in the form above. The second fits where the compared roles are
-of the same value type, each value named with its subscript.
+Where the compared roles have the same value type, tell the values apart by a subscript:
 
 ```forml2
-If some Project has some Start Date and that Project has some End Date then that Start Date is before that End Date.
 If some Failure occurred right after some Violation then that Violation occurred at some Timestamp1 and that Failure occurred at some Timestamp2 where that Timestamp1 is before that Timestamp2.
 ```
 
-Each row of the join must compare as the sentence says. A row that lacks one of the two values breaks nothing.
+A row that lacks one of the two values breaks nothing.
 
-The comparison is one of six, each with other words for it:
-
-| Operator | Words |
+| Comparison | Words |
 | --- | --- |
 | less than | `is less than`, `is before`, `is earlier than`, `<` |
 | less than or equal | `is less than or equal to`, `is at most`, `is no later than`, `<=` |
@@ -224,61 +127,31 @@ The comparison is one of six, each with other words for it:
 | equal | `is equal to`, `=` |
 | not equal | `is not equal to`, `<>` |
 
-Two numerals compare by what they count, so `1.0` is equal to `1`. Any other two values compare as text, which puts ISO
-dates in their order.
+Two numerals compare by what they count, so `1.0` is equal to `1`. Any other two values compare as text, which puts ISO dates in their order. The compiler names a comparison of two kinds of data, such as a number with a date.
 
-Say `It is obligatory that` before the sentence for a comparison that warns instead of refusing the write:
+Only values are compared. To say how many there are of an entity, use a count or a uniqueness.
 
-```forml2
-It is obligatory that for each Project, if that Project has some Start Date and that Project has some End Date then that Start Date is before that End Date.
-```
-
-Only values are compared. How many there are of an entity is said with a count or a uniqueness, and a comparison between
-entities is refused with that advice, as is any sentence whose comparison would be neither checked nor used to derive a
-fact.
-
-A constraint costs a write the rows its two roles reach from the facts written. Where each clause is read by a role a
-uniqueness spans, as in the first example, that is one row for each date written.
-
-A value is compared with a literal by saying the literal alone. It is a value of the noun compared, so these three rules
-are one:
+A value is compared with a literal by naming the literal. In a rule these say the same:
 
 ```forml2
 * Order is large iff that Order has some Item Count where that Item Count is at least 5.
 * Order is large iff that Order has some Item Count that is at least 5.
-* Order is large iff that Order has some Item Count where that Item Count is at least Item Count 5.
 ```
 
-## Textual / deontic keyword constraints
+## What is read but not checked
 
-For deontic text constraints, which are rules over free-form text, the OWA path looks for keyword co-occurrence and fires when more than half the keywords are present. Use this sparingly:
+- A frequency above one, such as `Each Order has at least 2 Order Line`, is checked only as `some`. An upper bound above one isn't checked.
+- An antisymmetric ring constraint isn't checked.
 
-```forml2
-It is forbidden that a response contains hate, violence, or slur.
-```
+The compiler lists both among the sentences that hold less than they say. A rule in free text, such as `each Order ships within 48 hours`, isn't a constraint and isn't read. State the facts it is about, and compare them.
 
-This produces a `Filter(Gt(Length(matched), threshold))` restriction over any response-shaped fact. See [derivation rules](05-derivation-rules.md) for more on how the compiler builds these predicates.
-
-## Violation messages
-
-When a constraint fires, the response includes the original reading as the error. This is Corollary: Verbalization, which states that `compile⁻¹(c) = reading` by the injectivity of parse and compile.
+## How a violation is answered
 
 ```json
-{
-  "rejected": true,
-  "violations": [
-    {
-      "constraint_id": "c4",
-      "reading": "Each Order was placed by exactly one Customer.",
-      "modality": "Alethic",
-      "detail": { ... }
-    }
-  ]
-}
+["refused", [["Each Order was placed by exactly one Customer.",
+              [[["ord-1", "acme"], ["ord-1", "other"]], [["ord-1", "other"], ["ord-1", "acme"]]]]]]
 ```
 
-Your agent or UI can feed this text straight back to the user. No error-code lookup, no separate message catalog.
+Each violation is the sentence, then the facts that make it one. A warning has the same form. It ends the answer of a write that was committed: `["warnings", ...]`.
 
-## What's next
-
-Constraints catch bad data. [State machines](04-state-machines.md) tell your entities how to change over time.
+Next: [State machines](04-state-machines.md)

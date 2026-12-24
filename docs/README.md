@@ -1,24 +1,28 @@
 # arest Developer Docs
 
-These pages form a self-contained reference for building on arest, and they do not require reading the [whitepaper](https://github.com/graphdl/arest/blob/main/AREST.pdf).
+These pages explain how to build an app with arest. You don't need the [paper](https://github.com/sam-lippert/arest/blob/main/AREST.pdf) to follow them. For a quick start, see the [README](https://github.com/sam-lippert/arest#readme).
 
-Read them in order if you are new. If you are looking up a particular topic, jump to the relevant chapter.
+Read the first five in order if you are new. The rest are for looking up.
 
-1. [Introduction](01-introduction.md): what AREST is, when you should reach for it, and when you should not.
-2. [Writing Readings](02-writing-readings.md): entity types, fact types, verbs, and instance facts.
-3. [Constraints](03-constraints.md): all 17 constraint kinds, the alethic-vs-deontic split, and violation messages.
-4. [State Machines](04-state-machines.md): statuses, transitions, events, and facts-as-events.
-5. [Derivation Rules](05-derivation-rules.md): forward chaining, join syntax, and the least fixed point.
-6. [The Compile Pipeline](06-compile-pipeline.md): what happens between readings and runnable state.
-7. [Generators](07-generators.md): SQL, iLayer, XSD, Verilog, and Solidity, plus the opt-in mechanism.
-8. [Federation](08-federation.md): external systems, credentials, and populate functions.
-9. [MCP Verbs](09-mcp-verbs.md): the verbs that an app serves to agents.
-10. [Self-Modification](10-self-modification.md): `compile`, `propose`, and the Domain Change workflow.
-11. [Runtime Portability](11-portability.md): per-primitive target map across Cloudflare / CLI / kernel / WASM / FPGA.
-12. [Physical Mapping](12-physical-mapping.md): one Durable Object per cell, the canonical form of Definition 2.
-15. [The Resolution Registry](15-resolution-registry.md): the operation-level DI/IoC seam — per-platform fast overrides resolved by lambda interface name, certified equal behind one kill switch.
-25. [The Entity Navigation Graph](25-navigation-graph.md): `child`/`peer`/`collection` edges derived from uniqueness cardinality; the graph HATEOAS links project from.
+**Write the readings**
 
-The definitions every host reads (`lambda/base`, and those the compiler writes for an app) are called **lambda**, and the compiled model of the readings is called the **schema**. Where a guide says canon it means lambda, and design state means the schema.
+- [Introduction](01-introduction.md): what arest is for, and what it isn't.
+- [Writing readings](02-writing-readings.md): object types, fact types, facts and subtypes.
+- [Constraints](03-constraints.md): what must hold, what ought to, and how a violation is answered.
+- [State machines](04-state-machines.md): statuses, and the events that move an instance.
+- [Derivation rules](05-derivation-rules.md): facts that follow from other facts, and calculated values.
+- [Abduction](14-induction.md): asking what would explain an observation.
+- [Federation](08-federation.md): reading from other systems and writing to them.
 
-For a quick start, see the [top-level README](https://github.com/graphdl/arest#readme). For the formal foundations, the [whitepaper](https://github.com/graphdl/arest/blob/main/AREST.pdf) presents the five theorems and their proofs.
+**Compile and serve them**
+
+- [The compile](06-compile-pipeline.md): what is checked, what is written, and what happens to the data you have.
+- [SQL and Solidity](07-generators.md): the schema alone for another database, and contracts from state machines.
+- [Changing an app](10-self-modification.md): how a running app gets new readings.
+- [Hosts](11-portability.md): the programs that serve an app, and what each offers.
+- [An app on the internet](cloud.md): who may do what, and how to serve it to others.
+
+**Use an app**
+
+- [MCP verbs](09-mcp-verbs.md): what an agent can ask an app and tell it.
+- [Navigation](25-navigation-graph.md): where an app's links and menus come from.

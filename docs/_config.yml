@@ -1,13 +1,13 @@
 title: AREST Developer Docs
 description: >-
-  Self-contained reference for building on arest. FORML 2 readings compile
-  to a database schema, constraint rules, state machines, and a REST API
-  with HATEOAS, all from one β-reducer over Backus's FFP algebra.
+  Reference for building on arest. Sentences in FORML 2 compile to a
+  relational schema, constraints, derivation rules, state machines, and
+  a REST interface that generates its own links.
 theme: jekyll-theme-minimal
-url: https://graphdl.github.io
+url: https://sam-lippert.github.io
 baseurl: /arest
 github:
-  repository_url: https://github.com/graphdl/arest
+  repository_url: https://github.com/sam-lippert/arest
 markdown: kramdown
 kramdown:
   syntax_highlighter: rouge

@@ -1,11 +1,11 @@
-# 02 · Writing Readings
+# Writing readings
 
-A reading is a single FORML 2 sentence. Readings are grouped into markdown files under `readings/` and compiled together. Each file may declare entity types, value types, fact types, constraints, state machines, derivation rules, and instance facts. The order within a file is flexible, since the parser accumulates declarations and resolves cross-references at compile time.
-
-## Minimal file structure
+A reading is one sentence of FORML 2. An app's sentences stand in markdown files in the `readings/` folder of its package. Their order doesn't matter, and neither do headings, indentation and `<!-- comments -->`, so arrange them for whoever reads them.
 
 ```markdown
 # Orders
+
+Domain 'orders' has Description 'Orders from placement to shipping.'.
 
 ## Entity Types
 
@@ -17,11 +17,13 @@ Customer(.Name) is an entity type.
 Order was placed by Customer.
 ```
 
-The level-1 heading is the domain name (optional, informational). The level-2 headings (`Entity Types`, `Fact Types`, `Constraints`, `State Machines`, `Derivation Rules`, `Instance Facts`) are informational groupings. The parser reads the whole file; it does not require the headings.
+An app can build on the readings of another package. Name that package in the app's `package.json` as a dependency on a folder, as in `"shipping": "file:../shipping"`.
+
+When you compile, the compiler names each sentence that it can't read or that has no effect. Read that list first when an app doesn't do what you wrote.
 
 ## Entity types
 
-An entity is a thing with an identity. Declare one with a reference scheme in parentheses, prefixed by a dot:
+An entity is a thing with an identity. The parentheses name what identifies it:
 
 ```forml2
 Order(.Order Id) is an entity type.
@@ -29,50 +31,39 @@ Customer(.Name) is an entity type.
 Product(.SKU) is an entity type.
 ```
 
-The ref scheme names the value that identifies instances. `.Order Id` means "Order is identified by its Order Id." If you omit the ref scheme, it defaults to `.id`:
+Leave the parentheses out where an instance simply has an identifier:
 
 ```forml2
-Session is an entity type.    -- identified by .id
+Session is an entity type.
 ```
 
-### Compound reference schemes
-
-Some entities are identified by more than one value. Declare several components separated by commas:
+Several values can identify an entity together. Each part becomes a fact type of its own, and no two instances may have the same combination:
 
 ```forml2
-Resource(.Domain, .Slug) is an entity type.
+Student is a value type.
+Subject is a value type.
+Enrollment(.Student, .Subject) is an entity type.
+
+Enrollment 'e-1' has Student 'Ann'.
+Enrollment 'e-1' has Subject 'Logic'.
 ```
-
-When you refer to instances, join the components with a hyphen:
-
-```forml2
-Resource 'myapp-orders' has Title 'Order management'.
-```
-
-The compiler will split `'myapp-orders'` into `Domain='myapp'` and `Slug='orders'` and push both as component facts so joins and constraints work on either part.
 
 ## Value types
 
-A value is an atom that participates in fact types but has no independent identity. Names, numbers, enums, timestamps:
+A value has no identity beyond itself. Say its data type where it has one, and its possible values where they are few:
 
 ```forml2
-Order Id is a value type.
-Name is a value type.
 Amount is a value type.
-```
-
-Value types with a fixed domain get a declaration:
-
-```forml2
+  The data type of Amount is decimal.
 Severity is a value type.
   The possible values of Severity are 'error', 'warning', 'info'.
 ```
 
-The compiler checks each role the value type plays and rejects any other value.
+A fact with any other severity is refused.
 
 ## Fact types
 
-A fact type is a named predicate over one or more object types. Binary fact types are the most common:
+A fact type is a sentence about object types. Most have two:
 
 ```forml2
 Order has Amount.
@@ -80,133 +71,79 @@ Order was placed by Customer.
 Employee reports to Employee.
 ```
 
-Unary fact types express properties:
+One states a property, and three or more are possible:
 
 ```forml2
 Order is completed.
-User is authenticated.
+Employee earned Salary in Year.
 ```
 
-Ternary or higher fact types are legal but rarer; they typically get their own table after RMAP:
+Keep a fact type elementary: if it can be split into smaller sentences without losing information, split it.
+
+Say how often a fact can hold as well, in a constraint beneath it. Without one, `Order has Amount` allows an order many amounts. [Constraints](03-constraints.md) shows how.
+
+A slash gives a fact type a second reading, from the other side. Facts and constraints can use either:
 
 ```forml2
-Employee earns Salary in Year.
+Customer purchases Product / Product is purchased by Customer.
 ```
 
-### Readings and verbs
+Two sentences without the slash are two fact types.
 
-Every fact type has one primary reading with one verb. You can add alternate readings for different directions:
+A predicate can also carry a function, as in `Value is Value times Value`. Its facts are calculated and not stored. See [calculated values](05-derivation-rules.md#calculated-values).
 
-```forml2
-Customer purchases Product.
-Product is bought by Customer.
-```
+## Facts
 
-Both readings refer to the same fact type (same roles, same tuple). The Verb entity (`purchase`, `buy`) determines the reading's orientation. A fact asserted via one reading is visible through the other; they are synonyms.
-
-For a ring fact type (both roles played by the same noun), give the reading a clear direction:
+Facts that belong to the app itself, such as a list of topics, stand in the readings. Each instance is quoted after its type:
 
 ```forml2
-Employee reports to Employee.
-```
-
-The first role is `reports to`'s source (the reporter); the second is its target (the manager). Ring constraints below take these positions into account.
-
-A verb can also carry a function, as in `Value is Value times Value`. Its facts are calculated instead of stored, and a rule reads them as it reads any other fact type. [Derivation rules](05-derivation-rules.md#calculated-values) shows how.
-
-## Instance facts
-
-Once you have fact types, you can declare instances. Put them under `## Instance Facts`:
-
-```forml2
-## Instance Facts
-
 Order 'ord-1' was placed by Customer 'acme'.
 Order 'ord-1' has Amount '42.00'.
-Customer 'acme' has Email 'billing@acme.com'.
 ```
 
-Quoted strings identify specific instances. If the noun uses a compound ref scheme, the component parts are inferred:
+They are the store's first write. Facts of daily work are entered while the app runs, over [MCP](09-mcp-verbs.md), HTTP or a screen.
 
-```forml2
-Resource 'myapp-orders' has Title 'Order management'.
--- → Resource.Domain = 'myapp', Resource.Slug = 'orders'
-```
+A fact is stored under a name made from its reading, each word capitalized: `OrderWasPlacedByCustomer`. That is the name the verbs use.
 
-Instance facts accumulate in the population `P`. At create time via the MCP API, they reach `P` by the same path; ultimately, `assert` pushes facts into the FILE cell.
-
-## Subtyping
-
-A subtype inherits all the fact types of its supertype:
+## Subtypes
 
 ```forml2
 Employee is a subtype of Person.
 Manager is a subtype of Employee.
 ```
 
-Every Employee is a Person; every Manager is both. Subtype hierarchies can be deep. Mutually-exclusive subtypes are declared with a set notation:
+Every manager is an employee and a person, and plays the roles of both. To say that subtypes exclude each other, or that they also cover the supertype:
 
 ```forml2
-{Individual, Organization} are mutually exclusive subtypes of Party.
+For each Party, at most one of the following holds: that Party is an Individual; that Party is an Organization.
+For each Party, exactly one of the following holds: that Party is an Individual; that Party is an Organization.
 ```
 
-Disjunctive completeness (every Party must be one of the subtypes):
+A rule can say who belongs to a subtype. See [derived subtypes](05-derivation-rules.md#subtypes).
+
+A subtype's columns stand in its supertype's table. To give it a table of its own:
 
 ```forml2
-Each Party is an Individual or an Organization.
+Fact Type 'ManagerIsASubtypeOfEmployee' has Assimilation Absorption Choice 'Separate'.
 ```
 
-RMAP chooses between partitioned tables (each subtype gets its own) and single-table inheritance depending on whether the subtype has fact types of its own.
+## Facts about facts
 
-## Noun names and reserved words
-
-FORML 2's grammar depends on a small set of reserved keywords — quantifiers, modalities, connectives. The parser uses longest-first matching over declared names, so a noun whose name contains a reserved keyword as a substring ends up classified as part-grammar / part-name, and the declaration is rejected.
-
-### Reserved keywords
-
-Single-word quantifiers, modalities, and connectives:
-
-- `each`, `no`, `some`
-- `at most`, `at least`, `exactly`
-- `iff`, `if`, `then`, `when`
-- `obligatory`, `forbidden`, `permitted`, `possible`, `impossible`
-
-Multi-clause keywords (listed in `crates/arest/src/parse_forml2_stage1.rs` as `CONSTRAINT_KEYWORDS`):
-
-- `if and only if`
-- `at most one of the following holds`
-- `exactly one of the following holds`
-- `at least one of the following holds`
-- `if some then that`
-
-Any substring match against the keyword list is a collision. `Each Way Bet` collides on `Each`; `No Show Fee` on `No`; `At Most One Hop` on `At Most One`.
-
-### Rejected examples
-
-These fail at compile time because the unquoted name contains a reserved substring:
+A fact type can become an object type and play roles itself:
 
 ```forml2
-Each Way Bet(.id) is an entity type.
-No Show Fee(.id) is an entity type.
-At Most One Hop(.id) is an entity type.
+Student is enrolled in Course.
+  Each Student, Course combination occurs at most once in the population of Student is enrolled in Course.
+Course Place objectifies "Student is enrolled in Course".
+Course Place has Grade.
 ```
 
-### Escape: quoted identifiers
+Do this only where no smaller part of the fact type is unique. Where a student has at most one course, the grade belongs to the student.
 
-Any noun, fact-type reference, or instance-fact identifier may be declared in single quotes. A quoted identifier is a single token regardless of content, so reserved substrings are fine inside quotes:
+## Names
 
-```forml2
-Noun 'Each Way Bet' is an entity type.
-Noun 'No Show Fee' is an entity type.
-Noun 'At Most One Hop' is an entity type.
-```
+Write the names of object types with capitals and the words between them without. A name may have several words, and the longest declared name wins: `State Machine Definition` is read before `State`.
 
-Instance facts already use this convention for compound reference schemes (e.g. `Resource 'myapp-orders' has Title 'Order management'.`) so the syntax extends naturally.
+A name can't begin with a word that opens a constraint, such as `Each` or `No`. `Each Way Bet` and `No Show Fee` aren't read. Inside a name such words do no harm.
 
-### Why the rule exists
-
-Theorem 1 (Grammar Unambiguity) requires that no declared name contain a formal grammar item as a substring. The quoted-identifier escape generalises the theorem: the hypothesis becomes "no *unquoted* name contains a formal grammar item." NORMA (Halpin/Curland) — the reference ORM 2 implementation — uses the same mechanism.
-
-## What's next
-
-You now have entity types, fact types, and the reading grammar. The next chapter, [Constraints](03-constraints.md), covers all 17 kinds and shows how to use them to keep your data honest.
+Next: [Constraints](03-constraints.md)

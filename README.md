@@ -2,80 +2,85 @@
 
 An implementation of [AREST](AREST.pdf), the system described in *Compiling Facts into Applications*.
 
-A single FORML 2 reading compiles to a database schema, a set of constraint rules, a state machine, and a REST API. The compile step is recognition rather than translation, so the reading IS the application in all four roles at once. The engine runs in WASM today and is designed to lower to FPGA gates eventually. The formal underpinning (a β-reducer over Backus's FFP algebra) is in the architecture section below for the curious.
+You write what is true of your business as sentences in FORML 2, the language of Object-Role Modeling. arest compiles the sentences into an application: a relational schema, the checks on every write, the rules that derive further facts, the state machines, and a REST interface whose links are the moves a caller may make. The sentences are the program. Nobody translates them into models and controllers.
 
-The design builds on [John Backus](https://en.wikipedia.org/wiki/John_Backus) (FFP/AST, 1978), [E.F. Codd](https://en.wikipedia.org/wiki/Edgar_F._Codd) (relational model, 1970), [Terry Halpin](https://en.wikipedia.org/wiki/Terry_Halpin) (ORM 2, 2008), and [Roy Fielding](https://en.wikipedia.org/wiki/Roy_Fielding) (REST, 2000).
+The design builds on [John Backus](https://en.wikipedia.org/wiki/John_Backus) (FFP and the state system, 1978), [E.F. Codd](https://en.wikipedia.org/wiki/Edgar_F._Codd) (the relational model, 1970), [Terry Halpin](https://en.wikipedia.org/wiki/Terry_Halpin) (ORM 2, 2008), and [Roy Fielding](https://en.wikipedia.org/wiki/Roy_Fielding) (REST, 2000).
 
 ## Hello, Order
 
-Write this as `readings/orders.md`:
+An app is a folder with a `package.json` and its sentences in `readings/`. Write `orders/package.json`:
 
-```markdown
-## Entity Types
+```json
+{ "name": "orders", "version": "1.0.0" }
+```
 
+and `orders/readings/orders.md`:
+
+```forml2
 Order(.Order Id) is an entity type.
 Customer(.Name) is an entity type.
 
-## Fact Types
-
 Order was placed by Customer.
   Each Order was placed by exactly one Customer.
+Order is confirmed.
+Order is shipped.
 
-## State Machines
-
-State Machine Definition 'Order' is for Noun 'Order'.
+State Machine Definition 'Order' is for Object Type 'Order'.
 Status 'In Cart' is initial in State Machine Definition 'Order'.
 Transition 'place' is defined in State Machine Definition 'Order'.
 Transition 'place' is from Status 'In Cart'.
 Transition 'place' is to Status 'Placed'.
+Transition 'place' is triggered by Event Type 'Order is confirmed'.
 Transition 'ship' is defined in State Machine Definition 'Order'.
 Transition 'ship' is from Status 'Placed'.
 Transition 'ship' is to Status 'Shipped'.
+Transition 'ship' is triggered by Event Type 'Order is shipped'.
 ```
 
-Compile it:
+You need [Lean](https://lean-lang.org) for the compiler and a JDK for the host (21 works). The SQLite driver isn't in the repository. Save [sqlite-jdbc](https://github.com/xerial/sqlite-jdbc) as `tools/lib/sqlite-jdbc.jar` and [slf4j-api](https://central.sonatype.com/artifact/org.slf4j/slf4j-api) as `tools/lib/slf4j-api.jar`. Then build both. On Windows, separate the classpath with semicolons.
 
-```bash
-arest-cli readings/ --db app.db
+```sh
+cd tools/lean-host && lake build readings-census
+cd ../java-runner
+export CLASSPATH=.:../lib/sqlite-jdbc.jar:../lib/slf4j-api.jar
+javac -encoding UTF-8 -nowarn -sourcepath . Host.java Router.java Compile.java HttpTransport.java GuiSnapshot.java
+java -Xss512m -Xmx4g Compile <path>/orders <path>/orders-store
 ```
 
-Create an order and follow the HATEOAS link:
+Create an order, ask what it may do next, and follow the link:
 
-```bash
-arest-cli "create:Order" "<<Order Id, ord-1>, <Customer, acme>>" --db app.db
-# { "id": "ord-1", "status": "In Cart",
-#   "_links": { "place": { "href": "/orders/ord-1/transition", "method": "POST" } } }
-
-arest-cli "transition:Order" "<ord-1, place>" --db app.db
-# { "id": "ord-1", "status": "Placed",
-#   "_links": { "ship": { ... } } }
+```sh
+java -Xss512m Host <path>/orders-store --call create '{"args":[{"Order":"ord-1","OrderWasPlacedByCustomer":"acme"}]}'
+java -Xss512m Host <path>/orders-store --call actions '{"args":["ord-1"]}'
 ```
 
-That is the full setup. The schema, the uniqueness constraint, the three-state machine, and the REST surface all come from the readings above. There is no translation step, no ORM boilerplate, and no handler registration.
+```json
+[[["transition", "place"], ["fact type", "OrderIsConfirmed"], ["role", 1], ["to", "Placed"],
+  ["submit", ["submit", "Order", "ord-1", "place"]], ["fields", []]]]
+```
+
+```sh
+java -Xss512m Host <path>/orders-store --call submit '{"args":["Order","ord-1","place",[]]}'
+```
+
+The order now stands in `Placed`, and the only action it offers is `ship`. An order with no customer is refused, and the answer is the sentence it breaks:
+
+```json
+["refused", [["Each Order was placed by exactly one Customer.", [["Order participates", "ord-2"]]]]]
+```
+
+Start the host with `--http 8787` in place of `--call` to browse and edit the same app at <http://127.0.0.1:8787/>, or with neither to serve it to an agent over MCP.
 
 ## What readings compile into
 
-| FORML 2 construct | Compiled artifact |
+| In the readings | In the app |
 | --- | --- |
-| Entity type | A relation plus its primary key (RMAP Ch. 10). |
-| Fact type | A column, foreign key, or junction table, absorbed via the UC. |
-| Constraint | A restriction `Filter(p) : P`, per the restrict equation. |
-| State machine | A fold `foldl transition s₀ E`, per the SM equation. |
-| Derivation rule | Forward-chained to the least fixed point on every create. |
-| Instance fact | A row in the appropriate RMAP table plus an event that can fire an SM transition. |
-
-Every compiled artifact becomes reachable via one named function stored in DEFS. The routing primitive is a single equation: `SYSTEM:x = (ρ(↑entity(x):D)):↑op(x)`.
-
-## Generators
-
-The same readings can drive multiple runtimes:
-
-- **SQL**: DDL and triggers for SQLite, PostgreSQL, MySQL, and similar engines.
-- **Solidity**: a smart contract with a typed struct, events per fact type, and a state machine modifier.
-- **Verilog**: entity modules with RMAP-derived ports for FPGA synthesis.
-- **iLayer / XSD / JSON Schema**: API and data-interchange surfaces.
-
-A domain opts in by asserting `App 'myapp' uses Generator 'sqlite'` as an instance fact. Generators that are not opted in produce nothing.
+| Entity type | A table keyed by its identifier, by Halpin's Rmap. |
+| Fact type | A column of that table where one role determines the other, or a table of its own. |
+| Constraint | A check on every write. An alethic one refuses the write, a deontic one warns. |
+| Derivation rule | Facts that are derived in the write that makes them true, and go when they no longer follow. |
+| State machine | A stored status, and the step a write takes when it states a transition's trigger. |
+| Instance fact | A row of the store's first write. |
 
 ## MCP server
 
@@ -99,99 +104,88 @@ A compiled app serves its verbs to agents over MCP. `Router` is one connection f
 
 Each tool's description is a fact of the app's own store. [docs/09](docs/09-mcp-verbs.md) has the arguments and the answers.
 
-## Federation
+## Other systems
 
-Declare an external system as a populating function:
+A type can be backed by a service elsewhere. The readings say where it is and which fact each field states:
 
-```markdown
-Federation 'stripe' has URL 'https://api.stripe.com/v1'.
-Federation 'stripe' has Header 'Authorization'.
-Federation 'stripe' has Prefix 'Bearer'.
-Noun 'Stripe Customer' is backed by Federation 'stripe'.
-Noun 'Stripe Customer' has URI '/customers'.
+```forml2
+Client(.id) is an entity type.
+Client has Email Address.
+  Each Client has at most one Email Address.
+
+Federation 'crm' has URL 'https://crm.example.com/api'.
+Federation 'crm' speaks REST Dialect 'path'.
+Object Type 'Client' is backed by Federation 'crm'.
+Object Type 'Client' has URI '/clients'.
+Object Type 'Client' is identified at JSON Path 'id'.
+Fact Type 'Client has Email Address' is federated at JSON Path 'email'.
 ```
 
-Federated nouns are resolved by ρ at evaluation time. Constraints and derivation rules evaluate over the unified population, and they do not distinguish local facts from federated facts. Credentials come from `AREST_SECRET_{SYSTEM}` environment variables. SSRF validation rejects internal and loopback URLs at compile time.
-
-## Scale
-
-At 102 entity types, 100 fact types, and 10,000 instance facts (414 KB of readings), a release build performs as follows.
-
-| Phase | Time |
-| --- | --- |
-| parse | 575 ms |
-| domain_to_state | 20 ms (O(n) confirmed) |
-| compile_to_defs_state | 53 ms (2,024 defs produced) |
-| defs_to_state | 39 ms |
-| 1,000 fetches on D | 337 µs (0.34 µs per fetch, since Map is O(1)) |
-
-The parser is the bulk-compile bottleneck. Per-command `create` parses single facts and is negligible.
+What is read becomes facts, judged like any other write. Credentials are sealed in the store. [docs/08](docs/08-federation.md) has the rest.
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-    R["readings<br/>(FORML 2 text)"] --> C["compile"]
-    C --> P["facts in P"]
-    C --> DF["defs in DEFS"]
-    I["input x"] --> S["SYSTEM:x"]
-    P --> S
-    DF --> S
-    S --> RHO["ρ-dispatch"]
-    RHO --> BR["β-reduce"]
-    BR --> D["D′"]
+    R["readings"] --> C["readings-census<br/>(Lean)"]
+    M["metamodel"] --> C
+    C --> L["app.lam<br/>the definitions"]
+    L --> H["host"]
+    B["lambda/base"] --> H
+    H <--> S["store.db<br/>the facts"]
+    H --> A["MCP, HTTP, screens"]
 ```
 
-| Paper | Implementation |
+The compiler and the program it writes are the subject of the proofs. A host only applies the definitions, with Backus's primitives and the functions registered in it, such as the clock, the database and the network. So every host gives the same answers.
+
+| Paper | Here |
 | --- | --- |
-| D (state) | A sequence or map of cells. `Object::Map(HashMap)` gives O(1) fetch. |
-| P (population) | The named set of elementary facts. One cell per RMAP table. |
-| S (schema) | The compiled objects in DEFS: fact types, constraints, derivation rules, and state machines. |
-| ρ | A β-reducer in Rust/WASM. It compiles readings, evaluates constraints, and forward-chains derivations. |
-| SYSTEM | One line of ρ-dispatch plus a state transition. There is no routing layer. |
-| Platform primitives | `Func::Platform("compile")`, `Func::Platform("create:Order")`, `Func::Platform("project")`, and so on. Each is a synthesizable gate. |
+| D, the state | The definitions in `lambda/base` and `app.lam`, and the facts in `store.db`. |
+| P, the population | The facts, in the tables of the relational map. |
+| S, the schema | What the readings compile to: fact types, constraints, rules and machines. |
+| ρ | The evaluator in each host. |
+| SYSTEM | The app's verbs, applied to the store, the caller and the arguments. |
+| Registered functions | Those `metamodel/resolution.md` declares, each with a body in the host. |
+
+| Host | What it serves |
+| --- | --- |
+| [Java](tools/java-runner/README.md) | MCP, HTTP with event streams, the router for several apps, the compile, and a Swing client. |
+| [JavaScript](tools/js-runner/README.md) | MCP and HTTP with event streams, in Bun or Node. |
+| [Rust](tools/rust-host/README.md) | MCP and HTTP in one program, and the evaluator as WebAssembly. |
+| [C#](tools/cs-runner/README.md) | MCP and HTTP. A [WPF client](tools/wpf-runner/README.md) draws an app's screens. |
+| [Cloudflare Worker](tools/workers-host/README.md) | HTTP and MCP over a store in a Durable Object. |
+| [UEFI](engine/os/README.md) | HTTP from an image that boots without an operating system. |
 
 ## Development
 
-```bash
-# Rust engine
-cd crates/arest
-cargo test                                   # 400 lib tests
-cargo build --release --features local       # CLI with SQLite
-cargo build --release --features parallel    # opt-in Rayon for α/Filter/Construction
-
-# WASM
-cargo build --target wasm32-unknown-unknown --no-default-features --features cloudflare
-cargo build --target wasm32-wasip2 --no-default-features --features wit
-
-# TypeScript
-yarn install
-yarn test                # vitest
-yarn typecheck
+```sh
+cd tools/lean-host
+lake build LambdaHost readings-census proof-axioms       # the proofs and the compiler
+lake env lean --run Axioms.lean --root Core.app_from_facts   # what the proofs assume
+python -B tests/hosts.py                                 # the hosts against each other
 ```
 
-## Theorems
+[tools/lean-host/tests](tools/lean-host/tests/README.md) describes the tests. The metamodel, in [metamodel](metamodel/), is written in FORML 2 itself and is part of every app.
 
-The [whitepaper](AREST.pdf) proves five properties:
+## What the paper shows
 
-1. **Grammar Unambiguity.** Each FORML 2 sentence has exactly one parse.
-2. **Specification Equivalence.** Surface readings may vary, but readings with the same compiled object are the same spec. The compiler computes a canonical reading for that object, and the object is the executable.
-3. **Completeness of State Transfer.** Every create reaches the least fixed point and collects every violation.
-4. **HATEOAS as Projection.** Every link in the representation is a θ₁ operation on P and S.
-5. **Derivability.** Every value in the representation is a ρ-application.
+The [paper](AREST.pdf) states what holds of every app and under which conditions. In short:
 
-Self-modification preserves all five properties (Corollary: Closure). Constraint consensus enables peer-to-peer validation without an external protocol (Corollary: Consensus).
+- **One reading, one meaning.** Each sentence of the admitted fragment has one parse, and sentences that say the same compile to the same object.
+- **Complete writes.** A write derives everything that follows, collects every violation, and is committed or refused as one step. A state machine takes one step for one event.
+- **Generated links.** The links of an entity are exactly the operations its caller may take on it, so a hand-written menu can add nothing.
+- **Derivability.** Every value in an answer is computed from the facts and the definitions.
+- **Closure.** Adding admitted readings keeps all of this. Removing some takes a migration.
+
+The Lean proofs in [tools/lean-host](tools/lean-host/LambdaHost) prove this of the program the compiler writes, under the conditions each theorem states. They all hang from `Core.app_from_facts`.
 
 ## Documentation
 
-- [Quick start](#hello-order): the Order example above.
-- [Developer docs](docs/): 10 numbered files, a self-contained reference covering the full feature surface.
-- [Smart contracts](contracts/): a Foundry project that compiles, tests, and deploys the generated Solidity.
-- [Whitepaper](AREST.pdf): the five theorems and their proofs.
+- [Developer docs](docs/README.md): writing readings, what they compile to, and how to serve an app.
+- [Smart contracts](contracts/README.md): Solidity generated from the state machines, with a Foundry project to test and deploy it.
+- [Paper](AREST.pdf).
 
-## Status
-
-1.0 surface complete. The core primitives, compile pipeline, state machines, generators, federation, and MCP bridge are implemented and exercised against live agents. The npm package ships as [`arest-hateoas`](https://www.npmjs.com/package/arest-hateoas). Self-hosting on Cloudflare takes one `wrangler deploy` and the Worker exposes both `/mcp` and `/sse` for any MCP client. The Solidity generator round-trips through Foundry to a live testnet, and the [tutor](tutor/) ships seventeen lessons across three difficulty tracks.
+The npm package `arest-hateoas` and the lessons in [tutor](tutor/) belong to an earlier engine that is no longer in this repository.
 
 ## License
 
