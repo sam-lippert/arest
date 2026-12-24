@@ -71,22 +71,8 @@ adjectives bare, a reading no fact type declares, reads that declared reading, i
                                   line
   CENSUS_DUMP=infull ...          also prints the readings of each sentence with a clause read in full
                                   (Core.InFull.raise), as they are said and as they are read, as a DUMP line
-  CENSUS_EMIT=<file> ...          also writes the schema's create, closing (Core.createWV), as the DEF app:create, and
-                                  the DEF test:app_create_empty, which holds a host to Core.createWSpec over the empty
-                                  population and input; the judged create from what a write adds over a closed store's
-                                  table (Core.createTV), which answers the facts a write adds where it adds no violation
-                                  and names those a refused one adds, as app:create_local, the closing of loaded facts
-                                  no write has closed (Core.closeStrataV) as app:close, and the fact types a write loads
-                                  (Core.readsF) as app:reads; the judged write from what it adds with the checks that
-                                  say it is exact (Core.placedJV), as app:judge, and the model of the schema's rules
-                                  and aggregates (Core.closeStrataAV over Core.strataA) as app:model, which a served
-                                  store's table is built by; each constraint's name in refusal order as app:cnames;
-                                  with test:app_create_local, test:app_close, test:app_reads, test:app_judge and
-                                  test:app_model holding a host to Core.createTSpec, Core.stratSpec, Core.rdU,
-                                  Core.placedJSpec and Core.modelSpec over an input of one fact of the first rule's
-                                  first said leg, app:create_local's and app:judge's over a table of the fact types its
-                                  write loads, each empty; and prints how many fact types each fact type's write loads,
-                                  and how many rules say no leg (LocalWrite asks for none)
+  CENSUS_EMIT=<file> ...          also writes the app's DEFs: its verbs, what a host asks beside them
+                                  (Core.Publication.operations, controls), and each form they repeat
   CENSUS_BEFORE=<file> ...        with CENSUS_EMIT, names the DEFs of the compile before, beside which it left what it
                                   said (<file>.said) and its statements (<file>.ddl); the declarations it said keep
                                   their ordinals (Core.Bootstrap.placed); and writes the change from that
@@ -2120,18 +2106,6 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
     let stamp (what : String) (n : Nat) : IO Unit := do
       if timed then IO.eprintln s!"{what}: {n} at {(← IO.monoMsNow) - t0} ms"
     stamp "the report" 0
-    -- createWSpec computed with as many rounds as close each stratum in turn (Core.closeSpec_eq), not the candidates'
-    -- count
-    let mut C : List Core.Fact := []
-    for Rk in Core.strata sch.rules do
-      C := Core.closeN Rk 100000 C
-      if !(Core.newSpec Rk C).isEmpty then throw (IO.userError "a stratum did not close in 100000 rounds")
-    let spec : Core.Obj := if Core.validSpec sch C then .q [Core.popObj C, Core.T] else .q [Core.popObj [], Core.F]
-    stamp "facts closed over none" C.length
-    let x : Core.Obj := .q [Core.popObj [], Core.popObj []]
-    let testDef (name verb : String) (arg want : Core.Obj) : String :=
-      s!"DEF(\"{name}\",\n    S(A(\"COMP\"), A(\"eq\"), S(A(\"CONS\"), S(A(\"COMP\"), A(\"{verb}\"), " ++
-        s!"K({arg.lambda})), K({want.lambda}))));\n"
     -- the places the store keeps, each holding the positions the mandatory constraints read
     let places := Core.placesIn nm dk
     -- Use the positions recovered from the declarations in both emitters.
@@ -2606,22 +2580,6 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
         if cs.eraseDups.length != cs.length then IO.println s!"APART\tcolumns named twice\t{x.1}\t{cs}"
       for e in es do
         if e.1 == e.2 then IO.println s!"APART\tcolumn named as its table's key\t{e.1}"
-    -- the local create's test input: one fact of the first rule's first said leg that fits a place, over an empty
-    -- store; and one of a fact type with no place, refused over an empty store and over one that holds it
-    let leg? := (sch.rules.flatMap (·.legs)).find? fun l => !l.neg && P.contains (l.ft, l.args.length)
-    let I : List Core.Fact := match leg? with
-      | some l => [(l.ft, (List.range l.args.length).map fun i => s!"v{i}")]
-      | none => []
-    let F := I.map (·.1)
-    -- the table the local create's test reads: the fact types the input's write loads, each empty
-    -- the fact types each fact type's write loads, computed once: rdU and readsF are its lookups and its form
-    let rdT := Core.rdTable sch
-    stamp "the reads of each fact type" rdT.length
-    let rdF := F ++ F.flatMap (Core.look rdT)
-    let L : Core.Tbl := rdF.eraseDups.map fun ft => (ft, [])
-    let U : List Core.Fact := [("no place", ["v0"])]
-    -- each DEF's text in turn, the time at which it is written printed where CENSUS_TIME asks
-    stamp "the reads of the test's input" L.length
     -- the app's DEFs, each form they repeat of at least CENSUS_SHARE values (48 where it is unset) written once as a
     -- DEF of its own and called by name where it recurs (Core.Share): the forms counted over all of them, then each DEF
     -- written with its forms named; CENSUS_SHARE=0 writes each DEF whole
@@ -2642,7 +2600,7 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
       (if !armed && reads.isEmpty then [] else [("app:assert", Core.Serve.enterF A)]) ++
       (if !armed then [] else [("app:calls", hooks), ("app:effects", effects)]) ++
       (if reads.isEmpty then [] else [("app:ingest", ingest)])
-    let mk : Core.Publication.Definitions := Core.Publication.operations mapping fts A ix rdT served ++ initDefs ++ verbDefs ++ (internal ++ Core.Serve.routeDefs).map fun (n, f) => (n, fun (_ : Unit) => f.toV)
+    let mk : Core.Publication.Definitions := Core.Publication.operations mapping fts A ix served ++ initDefs ++ verbDefs ++ (internal ++ Core.Serve.routeDefs).map fun (n, f) => (n, fun (_ : Unit) => f.toV)
     -- each form built in turn, its values counted where CENSUS_TIME asks
     let mut apps : List (String × V) := []
     for (name, f) in mk do
@@ -2656,40 +2614,8 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
       | none => 48
     let h ← IO.FS.Handle.mk path .write
     let (nbytes, shared) ← writeDefs apps th h.putStr stamp
-    let mut bytes := nbytes
-    -- each test's text written as soon as it is made, so no more than one is held at a time
-    for (what, text) in [
-        ("test:app_create_empty", fun (_ : Unit) => testDef "test:app_create_empty" "app:create" x spec),
-        ("app:cnames", fun _ => s!"DEF(\"app:cnames\",\n    K({(Core.atoms (cnames sch)).lambda}));\n"),
-        ("test:app_create_local", fun _ =>
-          testDef "test:app_create_local" "app:create_local" (Core.stT L I) (Core.placedTSpec P sch L I)),
-        ("test:app_create_unplaced", fun _ =>
-          testDef "test:app_create_unplaced" "app:create_local" (Core.stT [] U) (Core.placedTSpec P sch [] U)),
-        ("test:app_create_held", fun _ => testDef "test:app_create_held" "app:create_local"
-          (Core.stT [("no place", [["v0"]])] U) (Core.placedTSpec P sch [("no place", [["v0"]])] U)),
-        ("test:app_close", fun _ =>
-          testDef "test:app_close" "app:close" (Core.popObj I) (Core.popObj (Core.stratSpec sch.rules I))),
-        ("test:app_reads", fun _ =>
-          testDef "test:app_reads" "app:reads" (Core.popObj I) (Core.atoms rdF)),
-        ("test:app_judge", fun _ =>
-          testDef "test:app_judge" "app:judge" (Core.stT L I) (Core.placedJSpec P sch L I)),
-        ("test:app_judge_unplaced", fun _ =>
-          testDef "test:app_judge_unplaced" "app:judge" (Core.stT [] U) (Core.placedJSpec P sch [] U)),
-        ("test:app_model", fun _ =>
-          testDef "test:app_model" "app:model" (Core.popObj I) (Core.popObj (Core.defaultModel sch A.dflts I)))] do
-      let t := text ()
-      bytes := bytes + t.length
-      stamp what t.length
-      h.putStr t
     h.flush
-    IO.println (s!"wrote app:create, app:create_local, app:close, app:reads, app:judge " ++
-      s!"({(Core.killPairs (Core.rulesA sch)).length} denied legs checked, " ++
-      s!"{(Core.aggReads sch).eraseDups.length} fact types counts read) and app:model, " ++
-      s!"{shared} forms they repeat named, {bytes} bytes, to {path}")
-    let sizes := (rdT.map fun p => (p.2.eraseDups).length).toArray.qsort (· < ·)
-    let pct (q : Nat) : Nat := sizes[(sizes.size * q / 100).min (sizes.size - 1)]?.getD 0
-    IO.println (s!"fact types a write of one fact type loads, over {sizes.size}: median {pct 50}, p90 {pct 90}, " ++
-      s!"max {sizes.back?.getD 0}")
+    IO.println s!"wrote {apps.length} DEFs and {shared} forms they repeat, {nbytes} bytes, to {path}"
     IO.println s!"rules that say no leg: {(sch.rules.filter fun r => !r.legs.any (!·.neg)).length}"
     -- what this compile says, from which the next one reads it back, and the change from the one before (Core.Install)
     if let some b := boot then

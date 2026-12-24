@@ -281,7 +281,7 @@ The original Lean `ucKind` supplies a reference answer for the proof.
   composition forms surrounding those programs.
 * `Microkernel.ready` applies to any accepted declaration population.
   Subject to the existing position, arithmetic and aggregate hypotheses,
-  the emitted `createWV` produces the specified answer. For each such
+  the form `createWV` produces the specified answer. For each such
   write the same finite fuel suffices under every effect registry.
 * `Microkernel.published` connects any successful publication and any
   permutation of its declaration rows to the installed program, including

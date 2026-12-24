@@ -166,16 +166,10 @@ def readable (p : Reach.Plan) (one many whole : List Obj) : Bool :=
 /-- Both publishers emit the very same parameterized operations. Initialization,
 external calls and raw maintenance verbs belong to the original host alone. -/
 def operations (mapping : Bootstrap.Mapping) (fts : NavPolicy.Types) (A : App)
-    (ix : Obj) (rdT : List (String × List String)) (served : List (String × Form)) : Definitions :=
+    (ix : Obj) (served : List (String × Form)) : Definitions :=
   let sch := A.S
-  let P := A.P
   let asked := Bootstrap.withKept mapping.group fts
   [
-        ("app:create", fun _ => Core.createWV sch),
-        ("app:create_local", fun _ => Core.placedTV P sch),
-        ("app:close", fun _ => Core.closeStrataV (Core.strata sch.rules)),
-        ("app:reads", fun _ => (Core.tblReadsF rdT).toV),
-        ("app:judge", fun _ => Core.placedJV P sch),
         ("app:model", fun _ => Core.defaultModelV sch A.dflts),
         ("app:repair_model", fun _ => Core.repairModelV (A.reach.limit (Core.marked sch A.dflts))),
         ("app:reach", fun _ => A.reach.reachV loadFactsF A.arity),
@@ -243,7 +237,7 @@ def writer (rows : List Fact) (m : Bootstrap.Model) (s : CSchema) :
     [("app:submitAssert", assertF A), ("app:say", sayF m)] ++ routeDefs
   let defs : List (String × Form) := (served.map fun (k,v) => ("verb:" ++ k,v)) ++ internal
   let forms : Definitions := defs.map fun (k,v) => (k, fun _ => v.toV)
-  return operations mapping fts A ix (rdTable s) served ++ forms
+  return operations mapping fts A ix served ++ forms
 
 /-- Reconstructing the service is a pure operation. It neither reads nor
 initializes the store that will later supply grants and application data. -/
