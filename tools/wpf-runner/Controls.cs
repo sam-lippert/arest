@@ -449,7 +449,7 @@ namespace Arest.Wpf
             return t;
         }
 
-        /// <summary>ITextBox; a KeyboardType of Symbolic or PIN is a number's, right-aligned.</summary>
+        /// <summary>ITextBox; a KeyboardType of symbolic or pin is a number's, right-aligned.</summary>
         public static FrameworkElement TextBox(object[] row, Pane pane)
         {
             var p = Rows.Props(row);
@@ -477,17 +477,18 @@ namespace Arest.Wpf
             t.TextAlignment = p.GetValueOrDefault("TextAlignment") switch
             {
                 "right" => TextAlignment.Right, "center" => TextAlignment.Center, "left" => TextAlignment.Left,
-                _ when k is "Symbolic" or "PIN" or "number" or "decimal" => TextAlignment.Right,
+                "justified" => TextAlignment.Justify,
+                _ when k is "symbolic" or "pin" or "number" or "decimal" => TextAlignment.Right,
                 _ => TextAlignment.Left
             };
             var scope = k switch
             {
-                "number" => InputScopeNameValue.Digits, "decimal" => InputScopeNameValue.Number,
+                "pin" or "number" => InputScopeNameValue.Digits, "decimal" => InputScopeNameValue.Number,
                 "email" => InputScopeNameValue.EmailSmtpAddress, "phone" => InputScopeNameValue.TelephoneNumber,
                 "url" => InputScopeNameValue.Url, _ => InputScopeNameValue.Default
             };
             t.InputScope = new InputScope { Names = { new InputScopeName(scope) } };
-            t.SpellCheck.IsEnabled = p.GetValueOrDefault("TextCompletion") is "offer-suggestions" or "auto-correct";
+            t.SpellCheck.IsEnabled = Rows.Text(p.GetValueOrDefault("TextCompletion")).Contains("offer-suggestions");
             pane?.Submit(p, t);
             return WithPlaceholder(t, p);
         }

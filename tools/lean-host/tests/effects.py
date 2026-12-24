@@ -55,15 +55,11 @@ def durable(name, store):
 READINGS = r"""
 Domain 'trial' has Description 'A parcel dispatched to a local depot.'.
 
-MonoView(.Name) is an entity type.
-App Role(.Name) is an entity type.
-Pane Mode is a value type.
-MonoView is for App Role.
-  Each MonoView is for exactly one App Role.
-MonoView has default Pane Mode.
-  Each MonoView has exactly one default Pane Mode.
-MonoView 'reader' is for App Role 'hateoas-browser'.
-MonoView 'reader' has default Pane Mode 'master-detail'.
+App is an entity type.
+Form Factor is a value type.
+App has Form Factor.
+  Each App has at most one Form Factor.
+App 'reader' has Form Factor 'split-view'.
 
 Dispatch is an entity type.
 Parcel is an entity type.
@@ -920,8 +916,7 @@ class Effects(unittest.TestCase):
                                                 "label", "textbox", "alert"]]
             frame = [[], address, [["master", 320], ["detail", 640]], controls, [], [], []]
             panes = fetch(["navigate"], 200, "POST", frame)
-            self.assertEqual(dict(panes[1])["MonoView"], "reader")
-            self.assertEqual(dict(panes[1])["PaneMode"], "master-detail")
+            self.assertEqual(panes[1], [["FormFactor", "split-view"]])
             self.assertEqual(panes[3:], [[], []])
             detail = dict(panes[2])["detail"]
             master = dict(panes[2])["master"]
@@ -1592,7 +1587,7 @@ class Effects(unittest.TestCase):
         cells = self.call("declarations")
         self.assertIn(["power check", "admit badge"], dict(cells)["GuardGuardsTransition"])
         self.assertIn(["power check", "TurnstileIsActive"], dict(cells)["GuardReferencesFactType"])
-        self.assertIn(["reader", "master-detail"], dict(cells)["MonoViewHasDefaultPaneMode"])
+        self.assertIn(["reader", "split-view"], dict(cells)["AppHasFormFactor"])
         def entry_actions():
             return [dict(a)["transition"] for a in self.call("actions", "seed-shut")]
         self.assertEqual(entry_actions(), ["stop turnstile"])
@@ -1623,7 +1618,7 @@ class Effects(unittest.TestCase):
         without_writes = [[k, forecast if k == "actions" else v] for k, v in resource if k != "commands"]
         self.assertEqual(self.call("resource", ["Dispatch", "d1"]), without_writes)
         replay = self.call("navigate", [], ["Dispatch", "d1"], [["master", "480"]], [], [], [])
-        self.assertEqual(dict(replay[1])["MonoView"], "reader")
+        self.assertEqual(replay[1], [["FormFactor", "split-view"]])
         self.assertEqual(self.call("validate"), [])
         sample = [["ParcelIsSorted", "box"]]
         [[c, action, missing]] = self.call("consequences", "ParcelIsRouted", sample)

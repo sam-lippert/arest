@@ -11,9 +11,8 @@ namespace Arest.Wpf
     // MonoView and iFactr interfaces; there is a WPF registration in C# the way
     // there is a React one for the web. This is that registration, iFactr-WPF's
     // WpfFactory.OnSetDefinitions over lambda's names: render:<kind> for each
-    // interface lambda places (metamodel/resolution.md), bound to Toolkit 'wpf'
-    // at the class it names (readings/ui/components.md), and the layout engine
-    // render:wpf, the platform's Render Target (render-target-instances.md).
+    // interface lambda places (metamodel/resolution.md), and the layout engine
+    // render:wpf.
     //
     // THE PAIRING LAW IS NOT RESTATED HERE: each navigate request carries these
     // names and lambda answers ui:unpaired over them.

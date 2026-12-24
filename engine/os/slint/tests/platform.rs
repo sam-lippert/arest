@@ -112,7 +112,7 @@ fn the_platform_draws_every_interface_and_navigates() {
         row("richcontentcell", 14.0, 120.0, 300.0, 60.0, vec![m("Text", s("a block of text that wraps across the width of its cell")),
             m("Font", font()), m("ForegroundColor", s("#1C1C1E")), m("BackgroundColor", s("#FFFFFF"))]),
         row("textbox", 14.0, 190.0, 300.0, 30.0, vec![m("SubmitKey", s("ThingHasName")), m("Text", s("typed")), m("Font", font()),
-            m("KeyboardType", s("AlphaNumeric"))]),
+            m("KeyboardType", s("alphanumeric"))]),
         row("passwordbox", 14.0, 230.0, 300.0, 30.0, vec![m("SubmitKey", s("ThingHasSecret")), m("Password", s("hidden")), m("Font", font())]),
         row("textarea", 14.0, 270.0, 300.0, 60.0, vec![m("SubmitKey", s("ThingHasNote")), m("Text", s("a note")), m("Font", font())]),
         row("datepicker", 14.0, 340.0, 300.0, 30.0, vec![m("SubmitKey", s("ThingHasDate")), m("Date", s("2026-10-02")), m("Font", font())]),

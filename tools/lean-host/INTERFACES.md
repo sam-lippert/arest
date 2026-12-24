@@ -18,7 +18,8 @@ Source locations below use the sibling checkout `iFactr-UI` at
 `53fad221ce57b411cbcba2b39d0a6c3c887dfd82`. Paths starting with
 `MonoView/` are relative to its `iFactr.UI/` directory. The UI readings
 are in the separate [apps/ui/readings](../../../apps/ui/readings/)
-directory. They describe more than the current frame generator emits.
+directory. They say what an app can: which abstract control a field is
+entered through, what that control has, and whether there is a detail pane.
 
 ## Follow one field
 
@@ -66,11 +67,9 @@ The two original `IGrid` declarations have different namespaces.
 an element that can itself contain children. It shares `IGridBase` with
 grid views and grid cells. `MonoView/Cells and Tiles/Interfaces/IGrid.cs`
 defines `iFactr.UI.IGrid`, used by `IGridTile`. A tile has size bounds.
-A cell has height bounds. A list view owns sections. The broader
-`Element` category in the [UI readings](../../../apps/ui/readings/ui.md)
-lines 77–84 also includes views and menus. Membership in that category
-alone cannot imply support for the nested grid placement operations
-of `IElement`.
+A cell has height bounds. A list view owns sections. Views and menus are
+pairable too and are no elements, so being pairable does not imply the
+nested grid placement operations of `IElement`.
 
 Three shared designs show what a layout must be able to express.
 The files are in `MonoView/Cells and Tiles/`.
@@ -141,21 +140,19 @@ inputs as well as the semantic identity of a row.
 
 ## Coverage and remaining checks
 
-The [UI vocabulary](../../../apps/ui/readings/ui.md) lines 6–84 and
-163–321 already describes five view kinds, sections, controls, menus,
-toolbars and some placement facts. [MonoView](../../../apps/ui/readings/monoview.md)
-describes region and pane policy. [Components](../../../apps/ui/readings/components.md)
-lines 177–289 models toolkit bindings, properties, events and slots.
-These declarations, a registered widget and a verified layout each
-answer a different question.
+The [UI readings](../../../apps/ui/readings/ui.md) name the nineteen
+interfaces that AREST places and derive the pair of an abstract control and
+a native one. They give the text controls and the slider the members of
+their interfaces. A declared pair, a registered widget and a verified layout
+each answer a different question.
 
 | Contract | Existing evidence and scope still to check |
 | --- | --- |
 | View and history | `MonoView/Views/Interfaces/IHistoryEntry.cs` lines 18–64 gives stack identity, pane, popover style, veto and activation. `iFactr.UI/Stack/PaneManager.cs` lines 86–129 and 216–254 resolve placement and veto. [PaneInteraction](LambdaHost/Core/PaneInteraction.lean) checks replacement, per-tab history, cancellation and dismissal to root. [Frames](LambdaHost/Core/Frames.lean) emits the explorer's one- or two-pane trail and stack identities. |
 | Selection and accessory | `MonoView/Cells and Tiles/Interfaces/IGridCell.cs` lines 12–54 gives the cell and its accessory separate actions. [PaneInteraction](LambdaHost/Core/PaneInteraction.lean) checks that handling one suppresses its default link independently of the other. `MonoView/Enums/SelectionStyle.cs` distinguishes indicator, highlight, both and neither. A disclosure glyph belongs outside the caption. |
 | Editing | [CrudProof](LambdaHost/Core/CrudProof.lean) checks the field identity, initial value, required flag, button address and confirmation from [Crud](LambdaHost/Core/Crud.lean). The server rechecks the address under the current caller. The native renderers scope input by operation and submit group. Browser and React clients retain drafts for review on a changed witness. |
-| Fields and input | [FieldDesign](LambdaHost/Core/FieldDesign.lean) gives a field its control, submit key, keyboard and completion, and [Frames](LambdaHost/Core/Frames.lean) puts them in the served frame. The earlier UI vocabulary lines 122–127 lacks Justified alignment and the original PIN and Symbolic keyboards. MonoView's `TextCompletion` combines suggestions with auto-capitalization. Autocorrection has a different meaning. Check focus, return-key intent, picker activation and validation results on each target. |
-| Layout and metrics | Each native client gives the 22 names of `MonoView/IPlatformDefaults.cs` its own values, as [Gui.java](../java-runner/Gui.java) does. The earlier UI vocabulary lines 305–313 has indices, alignment and visibility. Resolving ownership, spans, signed margins, padding, track units, automatic placement and repeated measurement through the served frame still needs evidence. The uniform placement proof covers a narrower case. |
+| Fields and input | [FieldDesign](LambdaHost/Core/FieldDesign.lean) gives a field its control, submit key, keyboard and completion, and [Frames](LambdaHost/Core/Frames.lean) puts them in the served frame. The values are iFactr's: four keyboards, four alignments, and suggestions with or without auto-capitalization. Check focus, return-key intent, picker activation and validation results on each target. |
+| Layout and metrics | Each native client gives the 22 names of `MonoView/IPlatformDefaults.cs` its own values, as [Gui.java](../java-runner/Gui.java) does. Resolving ownership, spans, signed margins, padding, track units, automatic placement and repeated measurement through the served frame still needs evidence. The uniform placement proof covers a narrower case. |
 | Other view families | [resolution.md](../../metamodel/resolution.md) lines 909–1029 describes 19 paired kinds and the layout engines. [Frames](LambdaHost/Core/Frames.lean) composes list cells, buttons and view properties. Check grid scrolling, list recycling, section footers, tab badges, toolbar groups, browser history, canvas save options, search and modal dismissal at their own interfaces. A browser view does not require reviving the old WebKit target. |
 
 The surrounding iFactr contracts include application navigation, layer

@@ -2497,9 +2497,8 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
     let types : List Core.Fact := said.toList.filterMap fun (_,o) => do
       let .dataType n t := o | none
       return ("ObjectTypeHasConceptualDataType", [" ".intercalate n, t])
-    let metadata := said0.filter fun (k,row) =>
-      Core.SurfacePlan.fields.contains k ||
-        (k == A.ik && ["Password Box","Slider","Date Picker","Time Picker","Text Area"].any (row[1]? == some ·))
+    let metadata := said0.filter fun (k,_) =>
+      Core.SurfacePlan.fields.contains k
     let privateDesign := said00.any fun f =>
       (Core.Publication.extra.contains f.1 || Core.Bootstrap.machineRelations.contains f.1) &&
       f.2.any (·.contains "⟦env:")

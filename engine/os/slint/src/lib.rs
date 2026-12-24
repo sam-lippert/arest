@@ -6,9 +6,8 @@
 //! holds the same four things:
 //!
 //! - THE REGISTRATION: `render:<kind>` for each iFactr interface lambda places
-//!   (metamodel/resolution.md), each drawn by an element of `ui/ifactr.slint`
-//!   and bound to Toolkit 'slint' at its symbol (readings/ui/components.md),
-//!   and the layout engine `render:slint`, the platform's Render Target.
+//!   (metamodel/resolution.md), each drawn by an element of `ui/ifactr.slint`,
+//!   and the layout engine `render:slint`.
 //! - ITS IPlatformDefaults, so lambda places and measures for this platform.
 //! - THE ONE CALL: `navigate`, the request `<stacks, address, widths,
 //!   registered, defaults, from>` and the answer `<stacks, style, panes,
@@ -580,7 +579,7 @@ fn add_cell(row: &Value, dx: f32, dy: f32, cells: &mut Vec<Cell>, links: &mut Ve
         value: prop(&p, "Value").num() as f32,
         read_only: kind == "label" && matches!(key, Value::Str(_)),
         password: kind == "passwordbox",
-        numeric: keyboard == "Symbolic" || keyboard == "PIN",
+        numeric: ["symbolic", "pin", "number", "decimal"].contains(&keyboard.as_str()),
         picture: if !path.is_empty() && std::path::Path::new(&path).is_file() {
             slint::Image::load_from_path(std::path::Path::new(&path)).unwrap_or_default()
         } else { slint::Image::default() },

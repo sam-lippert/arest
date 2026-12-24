@@ -19,15 +19,11 @@ EXE = effects.CENSUS.with_suffix(".exe") if os.name == "nt" else effects.CENSUS
 MODEL = """
 Domain 'replay' has Description 'A local turnstile.'.
 
-MonoView(.Name) is an entity type.
-App Role(.Name) is an entity type.
-Pane Mode is a value type.
-MonoView is for App Role.
-  Each MonoView is for exactly one App Role.
-MonoView has default Pane Mode.
-  Each MonoView has exactly one default Pane Mode.
-MonoView 'reader' is for App Role 'hateoas-browser'.
-MonoView 'reader' has default Pane Mode 'master-detail'.
+App is an entity type.
+Form Factor is a value type.
+App has Form Factor.
+  Each App has at most one Form Factor.
+App 'reader' has Form Factor 'fullscreen'.
 
 Piece is an entity type.
 Piece Text is a value type.
@@ -223,7 +219,9 @@ class WriteReplay(unittest.TestCase):
         submit(link, [], "409")
         self.assertEqual(toggle(off, "T")["actions"], on["actions"])
         frame = self.call("navigate", [], gate["path"], [["master", "480"]], [], [], [])
-        self.assertEqual(dict(frame[1])["MonoView"], "reader")
+        self.assertEqual(frame[1], [["FormFactor", "fullscreen"]])
+        wide = self.call("navigate", [], gate["path"], [["master", "480"], ["detail", "640"]], [], [], [])
+        self.assertEqual([k for k, _ in wide[2]], ["master"])
 
         # Bo can enumerate Pieces and read a Turnstile. Ada's saved links
         # confer neither permission to read an item nor permission to write.

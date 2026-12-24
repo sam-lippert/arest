@@ -2,9 +2,9 @@ import LambdaHost.Core.FP
 
 /-!
 Field design for one offered command. Conceptual types and format refinements
-come from the metamodel. A UI control, if specified, is identified by its
-declared submit key. Neither a caption nor the spelling of a predicate decides
-which keyboard to request. Role order matters only after the server has
+come from the metamodel. An abstract control, if specified, is identified by its
+declared submit key, and the interface it implements names the widget. Neither a
+caption nor the spelling of a predicate decides which keyboard to request. Role order matters only after the server has
 filtered the fields for the caller.
 -/
 namespace Core.FieldDesign
@@ -31,6 +31,14 @@ def Widget.property : Widget → String
   | .toggle | .slider => "Value"
   | .text | .multiline => "Text"
 
+/-- The object type a control of this widget is an instance of, whose facts give it the members of its interface. -/
+def Widget.type : Widget → String
+  | .text => "TextBox"
+  | .multiline => "TextArea"
+  | .password => "PasswordBox"
+  | .slider => "Slider"
+  | _ => ""
+
 def Widget.acceptsFocus : Widget → Bool
   | .text | .multiline | .password => true
   | _ => false
@@ -42,8 +50,8 @@ def Widget.handlesReturn : Widget → Bool
 structure Design where
   widget : Widget
   items : List String := []
-  keyboard : String := "default"
-  completion : String := "none"
+  keyboard : String := "alphanumeric"
+  completion : String := "disabled"
   placeholder : String := ""
   expression : String := ""
   conceptual : String := ""
@@ -82,10 +90,21 @@ private def keyboardFor (jsonType jsonFormat : String) : String :=
   | _ => match jsonType with
     | "integer" => "number"
     | "number" => "decimal"
-    | _ => "default"
+    | _ => "alphanumeric"
+
+/-- What the readings say of the control, each once and in one order. -/
+private def every (facts : List Fact) (relation key : String) : List String :=
+  if key.isEmpty then [] else
+  ((facts.filterMap fun (k, row) => do
+    guard (relation == k)
+    let [x, y] := row | none
+    guard (x == key)
+    return y).eraseDups).mergeSort
 
 /-- The references of the submitted role and its control have distinct
-identities. A format refines the JSON format of its declared base. A unary
+identities. A control that implements an interface is drawn by it where the
+role can be entered so, and a role with no control has the widget its type
+asks for. A format refines the JSON format of its declared base. A unary
 fact is asserted with T and withdrawn with a blank. A value role with a
 Boolean representation can have a different literal vocabulary. -/
 def design (facts : List Fact) (noun : String) (flag := false) (submitKey := "") : Design :=
@@ -95,32 +114,32 @@ def design (facts : List Fact) (noun : String) (flag := false) (submitKey := "")
     (prop "ObjectTypeHasConceptualDataType" noun)
   let jt := prop "ConceptualDataTypeHasJSONType" base
   let jf := fallback (prop "FormatHasJSONFormat" fmt) (prop "ConceptualDataTypeHasJSONFormat" base)
-  let control := unique facts "ControlHasSubmitKey" submitKey true
-  let isA := fun kind => !control.isEmpty &&
-    facts.contains ("ObjectTypeInstanceIsInstanceOfObjectType", [control, kind])
+  let control := unique facts "AbstractControlHasSubmitKey" submitKey true
+  let interface := prop "AbstractControlImplementsInterface" control
   let items := if flag then ["T"] else choices facts noun
   let lo := prop "SliderHasMinValue" control
   let hi := prop "SliderHasMaxValue" control
   let widget : Widget :=
     if flag then .toggle
     else if !items.isEmpty then .choices
-    else if isA "Password Box" then .password
-    else if isA "Slider" && !lo.isEmpty && !hi.isEmpty then .slider
-    else if isA "Date Picker" || jf == "date" then .date
-    else if isA "Time Picker" || jf == "time" then .time
-    else if isA "Text Area" || base == "largeText" then .multiline
+    else if interface == "passwordbox" then .password
+    else if interface == "slider" && !lo.isEmpty && !hi.isEmpty then .slider
+    else if interface == "datepicker" || interface.isEmpty && jf == "date" then .date
+    else if interface == "timepicker" || interface.isEmpty && jf == "time" then .time
+    else if interface == "textarea" || interface.isEmpty && base == "largeText" then .multiline
     else .text
-  let requested := prop "TextBoxHasKeyboardType" control
-  let completion := prop "TextBoxHasTextCompletion" control
-  let alignment := prop "TextBoxHasTextAlignment" control
+  let own := fun member => prop (widget.type ++ "Has" ++ member) control
+  let requested := own "KeyboardType"
+  let completion := (every facts (widget.type ++ "HasTextCompletion") control).filter
+    ["offer-suggestions", "auto-capitalize"].contains
+  let alignment := own "TextAlignment"
   { widget, items, conceptual := base, jsonType := jt, jsonFormat := jf, format := fmt
-    keyboard := if ["default", "number", "decimal", "phone", "email", "url"].contains requested
+    keyboard := if ["alphanumeric", "pin", "symbolic", "email"].contains requested
       then requested else keyboardFor jt jf
-    completion := if widget != .password && ["offer-suggestions", "auto-correct"].contains completion
-      then completion else "none"
-    alignment := if ["left", "center", "right"].contains alignment then alignment else ""
-    placeholder := prop "TextBoxHasPlaceholder" control
-    expression := fallback (prop "TextBoxHasExpression" control) (prop "FormatHasPattern" fmt)
+    completion := fallback (" ".intercalate completion) "disabled"
+    alignment := if ["left", "center", "right", "justified"].contains alignment then alignment else ""
+    placeholder := own "Placeholder"
+    expression := fallback (own "Expression") (prop "FormatHasPattern" fmt)
     minimum := lo, maximum := hi }
 
 private def attr (k v : String) : Obj := .q [.a k, .a v]

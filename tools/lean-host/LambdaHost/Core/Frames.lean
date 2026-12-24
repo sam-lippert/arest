@@ -375,7 +375,7 @@ def frameWith (plan : SurfacePlan.Plan) : Form :=
     prop "Message" (join " " (listF [text "Status", .comp (value 1) (.sel 1)]))]))
     (.comp feedback (.pair (.sel 5) (.sel 1)))
   .comp (listF [.sel 4, .const plan.style, .sel 1, unpaired, .sel 3])
-    (listF [panes plan.profile, .sel 3, alert, stacks])
+    (listF [panes listProfile, .sel 3, alert, stacks])
 
 def frame := frameWith {}
 

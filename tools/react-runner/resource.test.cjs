@@ -107,7 +107,7 @@ test("React refreshes a subscribed form, requires review, submits the current wi
   const design = [
     ["active", [["Control", "switch"], ["Items", ["T"]]]],
     ["category", [["Control", "selectlist"], ["Items", ["Left", "Right"]]]],
-    ["note", [["Control", "textarea"], ["TextCompletion", "auto-correct"]]],
+    ["note", [["Control", "textarea"], ["TextCompletion", "auto-capitalize offer-suggestions"]]],
     ["price", [["Control", "textbox"], ["KeyboardType", "decimal"], ["KeyboardReturnType", "next"],
       ["NextField", "note"], ["Expression", "[0-9]+"]]],
     ["date", [["Control", "datepicker"]]],
@@ -123,6 +123,7 @@ test("React refreshes a subscribed form, requires review, submits the current wi
   assert.equal(find("[role=switch]").checked, true);
   assert.equal(find("form select").options.length, 3);
   assert.equal(find("form textarea").getAttribute("autocorrect"), "on");
+  assert.equal(find("form textarea").getAttribute("autocapitalize"), "sentences");
   assert.equal(find("input[name=price]").getAttribute("inputmode"), "decimal");
   assert.ok(find("input[type=date]"));
   assert.ok(find("input[type=time]"));

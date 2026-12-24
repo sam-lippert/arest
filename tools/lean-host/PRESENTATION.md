@@ -250,20 +250,19 @@ as reading again. SQL projection and the client drawing code are tested
 separately. The current event transport invalidates a resource, then the
 client reads it again. It does not transmit the mathematical edit list.
 
-[SurfacePlan](LambdaHost/Core/SurfacePlan.lean) reads the browser App Role
-when the optional MonoView facts exist. It resolves mode, density, minimum
-hit target, interaction, accessibility and visible region metadata.
-The compiler currently ranks platform policy ahead of user, derived and
-app defaults. This priority is a design choice. Ambiguity at the winning
-priority leaves the view default in force. A single pane or stack requests
-one pane. A split view also needs two available widths. Stored preferences
-are compiler inputs. The declarations export carries the optional surface
-relations to a fresh read server and accepts older structural exports.
-The selected plan is invariant under permutation of its rows.
+[SurfacePlan](LambdaHost/Core/SurfacePlan.lean) reads one fact of the
+optional UI library: the app's form factor, as iFactr's `iApp.FormFactor`
+says it. An app in full screen has no detail pane, and what would be in it
+is shown in the master pane. An app that says none is a split view, which
+shows both panes where two widths are available. The declarations export
+carries the fact to a fresh read server. The plan is invariant under
+permutation of the population.
 
 [FieldDesign](LambdaHost/Core/FieldDesign.lean) attaches properties only
 to the fields in the current authorized command. This includes a submit
 key, choice domain, keyboard hints, control kind and focus behavior.
+The control is the abstract control that has the submit key, and the
+interface it implements says how the field is drawn.
 The native frame keeps the portable textbox binding with a typed Control
 property. A forged choice is checked against the freshly projected domain.
 Keyboard instructions and input patterns are presentation hints. They
@@ -279,23 +278,19 @@ the scalar operations with the DEFs in `kernel.measure`. The generated Flow
 explorer uses profile-based list placement and native text remeasurement.
 See [conditional execution bounds](DEADLINES.md) for the timing assumptions.
 
-## Check which views lack a region
+## Check which controls lack a pair
 
-The separate [MonoView readings](../../../apps/ui/readings/monoview.md)
-first derive which views have a navigation region or a content slot.
-They then deny the result for a particular view. A navigation region
-owned by view A cannot excuse its absence on view B. A single-pane view
-may omit navigation and still needs content. The same rule applies to
-an application's default pane preference and to a [theme's required
-color roles](../../../apps/ui/readings/design.md). The latter projection
-keeps both the theme and the color role.
+The separate [UI readings](../../../apps/ui/readings/ui.md) derive the
+pair of an abstract control and a native one from the interface that both
+implement. They then forbid that a platform has no native control for an
+abstract one. The pair on platform A cannot excuse its absence on B.
 
 With the UI and Organizations checkouts present, run these checks from
-`tools/lean-host`. Organizations declares `Domain has Access` for the UI
-library. The first command after the build checks the combined inventory.
-The [population test](tests/UIScope.lean) reads the two design files,
-executes their derivations on mixed owners and checks the missing and
-restored witnesses with both forward and reversed rows.
+`tools/lean-host`. Organizations declares App and `Domain has Access`
+for the UI library. The first command after the build checks the combined
+inventory. The [population test](tests/UIScope.lean) executes the
+derivations on two platforms and checks the missing and the restored pair
+with both forward and reversed rows.
 
 ```text
 lake build readings-census

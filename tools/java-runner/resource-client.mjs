@@ -58,14 +58,18 @@ export function fieldControl(field) {
   }
   props.value = value;
   if (d.Placeholder) props.placeholder = d.Placeholder;
-  const mode = { number: "numeric", decimal: "decimal", url: "url", email: "email", phone: "tel" }[d.KeyboardType];
+  const mode = { pin: "numeric", number: "numeric", decimal: "decimal", url: "url", email: "email",
+    phone: "tel" }[d.KeyboardType];
   if (mode) props.inputMode = mode;
   if (["next", "go"].includes(d.KeyboardReturnType)) props.enterKeyHint = d.KeyboardReturnType;
-  const completion = props.type === "password" ? "none" : d.TextCompletion;
-  props.autoComplete = completion === "offer-suggestions" ? "on" : "off";
-  props.autoCorrect = completion === "auto-correct" ? "on" : "off";
-  props.spellCheck = completion === "auto-correct";
-  if (["left", "center", "right"].includes(d.TextAlignment)) props.style = { textAlign: d.TextAlignment };
+  const completion = props.type === "password" ? [] : String(d.TextCompletion ?? "").split(" ");
+  const suggests = completion.includes("offer-suggestions");
+  props.autoComplete = suggests ? "on" : "off";
+  props.autoCorrect = suggests ? "on" : "off";
+  props.spellCheck = suggests;
+  props.autoCapitalize = completion.includes("auto-capitalize") ? "sentences" : "off";
+  const align = { left: "left", center: "center", right: "right", justified: "justify" }[d.TextAlignment];
+  if (align) props.style = { textAlign: align };
   return { tag, props };
 }
 

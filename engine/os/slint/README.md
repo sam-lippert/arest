@@ -8,7 +8,7 @@ nothing else. This crate is the Rust one, the sibling of the web renderer,
 
 - **The registration** (`src/lib.rs`): `render:<kind>` for the nineteen iFactr
   interfaces lambda places, each drawn by an element of `ui/ifactr.slint`, and
-  the layout engine `render:slint` (Render Target 'slint'), `screen`: the
+  the layout engine `render:slint`, `screen`: the
   view's chrome above its content, every cell at the rectangle lambda placed
   it, a grid cell's children at its origin above it. A row naming a kind no
   element draws is refused by name.

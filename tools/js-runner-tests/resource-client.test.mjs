@@ -220,7 +220,7 @@ test("Order-independent keyed descriptors validate choices and preserve signed o
   const update = command(path, "update", [["code", "Code", "007", "T"], ["choice", "Choice", "", "F"]]);
   update.push(["design", [
     ["choice", Object.entries({ Control: "selectlist", Items: ["Left", "Right"] })],
-    ["code", Object.entries({ Control: "textbox", KeyboardType: "number", TextCompletion: "none",
+    ["code", Object.entries({ Control: "textbox", KeyboardType: "number", TextCompletion: "disabled",
       Placeholder: "Enter a code", KeyboardReturnType: "go" })]
   ]]);
   const { client, state, calls } = fixture({ kind: "item", path, commands: [update] });
@@ -231,6 +231,7 @@ test("Order-independent keyed descriptors validate choices and preserve signed o
   assert.equal(props.inputMode, "numeric");
   assert.equal(props.enterKeyHint, "go");
   assert.equal(props.autoComplete, "off");
+  assert.equal(props.autoCapitalize, "off");
   assert.equal(props.placeholder, "Enter a code");
   assert.equal(fieldControl(fields[1]).tag, "select");
   assert.equal(fieldIssue(fields[1]), "");

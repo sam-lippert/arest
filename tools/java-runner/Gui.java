@@ -45,9 +45,7 @@ import javax.swing.text.JTextComponent;
 //
 //   - THE REGISTRATION: one widget per iFactr interface lambda places,
 //     render:<kind>, and its own layout engine, render:swing
-//     (metamodel/resolution.md declares each; readings/ui/components.md binds
-//     each to Toolkit 'swing' at the symbol iFactr names it by; the Render
-//     Target is 'swing' in readings/ui/render-target-instances.md).
+//     (metamodel/resolution.md declares each, named as iFactr names it).
 //   - ITS IPlatformDefaults: the Swing look and feel's own fonts and the
 //     iFactr margins, so lambda places and measures this platform's screen.
 //   - THE ONE CALL: navigate, the request
@@ -745,7 +743,7 @@ public class Gui {
         return s;
     }
 
-    /** ITextBox; a KeyboardType of Symbolic or PIN is a number's, right-aligned as Swing aligns one. */
+    /** ITextBox; a KeyboardType of symbolic or pin is a number's, right-aligned as Swing aligns one. */
     static JComponent textBox(Object[] row, Pane pane) {
         Map<String, Object> p = props(row);
         String value = text(p.get("Text"));
@@ -778,7 +776,7 @@ public class Gui {
             case "right": t.setHorizontalAlignment(JTextField.RIGHT); break;
             case "center": t.setHorizontalAlignment(JTextField.CENTER); break;
             default:
-                if ("Symbolic".equals(k) || "PIN".equals(k) || "number".equals(k) || "decimal".equals(k))
+                if ("symbolic".equals(k) || "pin".equals(k) || "number".equals(k) || "decimal".equals(k))
                     t.setHorizontalAlignment(JTextField.RIGHT);
         }
         if (pane != null && pane.flow && !p.containsKey("Font")) t.setFont(t.getFont().deriveFont(15f));
