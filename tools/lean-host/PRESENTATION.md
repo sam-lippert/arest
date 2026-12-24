@@ -299,7 +299,7 @@ restored witnesses with both forward and reversed rows.
 
 ```text
 lake build readings-census
-lake exe readings-census --meanings ../../metamodel ../../../apps/organizations/readings/organizations.md ../../../apps/ui/readings
+lake exe readings-census --meanings ../../metamodel ../../../apps/arest-libraries/organizations/readings/organizations.md ../../../apps/ui/readings
 lake env lean tests/UIScope.lean
 ```
 

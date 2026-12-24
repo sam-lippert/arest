@@ -132,7 +132,9 @@ class Schema(unittest.TestCase):
 
     @unittest.skipUnless(shutil.which("node"), "needs Node")
     def test_server(self):
-        server = subprocess.Popen(["node", ROOT / "tools" / "schema-server" / "server.js"], stdout=subprocess.PIPE,
+        # What is on the path can be a launcher, and stopping that leaves the server it started running.
+        node = subprocess.check_output(["node", "-p", "process.execPath"], encoding="utf-8").strip()
+        server = subprocess.Popen([node, ROOT / "tools" / "schema-server" / "server.js"], stdout=subprocess.PIPE,
                                   encoding="utf-8", env={**ENV, "AREST_CENSUS": str(EXE), "AREST_SCHEMA_PORT": "0",
                                   "CENSUS_METAMODEL": str(ROOT / "metamodel"), "AREST_DIALECTS": str(self.dialects)})
         self.addCleanup(lambda: (server.kill(), server.wait(), server.stdout.close()))
