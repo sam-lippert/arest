@@ -1,3 +1,4 @@
+import LambdaHost.Core.Cycles
 import LambdaHost.Core.Emit
 import LambdaHost.Core.UCInc
 import LambdaHost.Core.Local
@@ -154,7 +155,7 @@ def choiced (h : Verbalization.Holds) : CSchema where
   ucs := []
   mcs := []
   rules := []
-  tests := choiceTests h ["u", "w"] [("p", 0)]
+  tests := choiceTests h [⟨"u", []⟩, ⟨"w", []⟩] [("p", 0)]
 
 /-- A fact of q as a unary fact of its first value: of u where its second value is a, else of w. -/
 def unaryOf (f : Fact) : Fact := (if f.2.getD 1 "" == "a" then "u" else "w", [f.2.getD 0 ""])
@@ -326,6 +327,23 @@ def narrowJ : Join.JRule :=
 
 /-! The reader gives narrowSents' rule as the supertype's fact type joined to instance-of at the subtype. -/
 #guard (schemaOf narrowSents).rules == [narrowJ]
+
+/-! ### A ring without cycles
+
+`Domain is contained in Domain is acyclic` gives the rules the theorem is of (Cycles.traversalRules), and the irreflexive
+constraint over what they derive. -/
+
+def contained : Verbalization.BReading := ⟨["Domain"], [(["is", "contained", "in"], [], ["Domain"])], []⟩
+
+def cycleSents : List Verbalization.Obj :=
+  [.entityType ["Domain"] ".Slug", .factType contained false, .ring .acyclic contained]
+
+def cycleSchema : CSchema :=
+  let res := resolveIn (namedOf cycleSents) (altsOf cycleSents)
+  schemaOf (cycleSents.flatMap (Cycles.restated res) ++ Cycles.traversals res cycleSents)
+
+#guard cycleSchema.rules == Cycles.traversalRules "DomainIsContainedInDomain" "DomainIsContainedInDomainViaTraversals"
+#guard cycleSchema.tests == ringTests "DomainIsContainedInDomainViaTraversals" .irreflexive
 
 /-! ### Subtypes whose members the readings say
 

@@ -4,6 +4,7 @@ import LambdaHost.Core.Controls
 import LambdaHost.Core.Program
 import LambdaHost.Core.GuardPlan
 import LambdaHost.Core.Observe
+import LambdaHost.Core.IndexedChecks
 import LambdaHost.Core.Check
 import LambdaHost.Core.DefaultForms
 import LambdaHost.Core.Split
@@ -509,16 +510,13 @@ def mandatoryLookups (mapping : Bootstrap.Mapping) (fts : List (String × List V
     guard (!ik.isEmpty)
     return (m, ← keyedQueries mapping fts (m.2 :: m.1))
 
-/-- A participation test reads only its instance's filings and the facts
-in which that instance plays one of the roles. Compile those lookups once,
-each by the instance's position. Where a role has no projection, the test
-keeps its ordinary reads. -/
-def participationLookups (mapping : Bootstrap.Mapping) (fts : List (String × List Verbalization.Words))
-    (S : CSchema) (ik : String) : List (Join.JRule × List String) :=
+/-- The lookups of a test of a witness (IndexedChecks.witnessedOf?): the facts that can be the witness of an object, and
+the facts of the leg that says the object. Where a role has no projection, the test keeps its ordinary reads. -/
+def witnessLookups (mapping : Bootstrap.Mapping) (fts : List (String × List Verbalization.Words))
+    (S : CSchema) : List (Join.JRule × List String × List String) :=
   S.tests.filterMap fun q => do
-    guard !ik.isEmpty
-    let (_, cs, _) ← participationOf? ik q
-    return (q, ← keyedQueries mapping fts ((ik, 0) :: cs.map fun c => (c.1, c.2.2)))
+    let w ← IndexedChecks.witnessedOf? q
+    return (q, ← keyedQueries mapping fts w.first, ← keyedQueries mapping fts [(w.said.ft, w.pos)])
 
 /-- What the served verbs are built over: the schema, the places, each constraint's name in the order a judged write
 lists their violations, the fact types the store holds, where an entity plays its roles, the instance-of fact type's
@@ -549,10 +547,11 @@ structure App where
   independent : List String := []
   /-- Primitive entity names whose identifiers are filed by a row with no fields. -/
   references : List String := []
-  /-- Mandatory checks with a complete set of indexed witness queries. -/
+  /-- Mandatory checks with a complete set of indexed witness queries, of the constraints that refuse a change and of
+  those that warn. -/
   mandatoryQueries : List (Mandatory × List String) := []
-  /-- Participation tests with a complete set of queries by instance. -/
-  participationQueries : List (Join.JRule × List String) := []
+  /-- Tests of a witness with a complete set of queries by object, of both: those that find a witness, and the rest. -/
+  witnessQueries : List (Join.JRule × List String × List String) := []
   /-- The fact types with a default: their rules fill one where nothing is entered in its place (dfltsOf). -/
   dflts : List Dflt := []
   /-- What a change can reach, and whether that is checked to be all it can. -/
@@ -566,12 +565,14 @@ structure App where
   roles : Roles := {}
   rolesOk : Bool := false
 
-/-- What a change is loaded for: a mandatory role or a participation the store is asked for by the instance needs no
-other facts. The verdict retains the full schema, each constraint in its declared position. -/
-def App.repairSchema (A : App) : CSchema :=
-  { A.S with
-    mcs := A.S.mcs.filter fun m => (A.mandatoryQueries.lookup m).isNone
-    tests := A.S.tests.filter fun q => (A.participationQueries.lookup q).isNone }
+/-- The constraints of a schema a change is loaded for: a mandatory role or a test of a witness the store is asked for
+by the object needs no other facts. The verdict retains the full schema, each constraint in its declared position. -/
+def App.loadedFor (A : App) (S : CSchema) : CSchema :=
+  { S with
+    mcs := S.mcs.filter fun m => (A.mandatoryQueries.lookup m).isNone
+    tests := S.tests.filter fun q => (A.witnessQueries.lookup q).isNone }
+
+def App.repairSchema (A : App) : CSchema := A.loadedFor A.S
 
 /-- The name of the memberships the store keeps, beside those that follow from them. -/
 def App.kept (A : App) : String := Membership.kept A.ik
@@ -634,7 +635,7 @@ def App.withReach (A : App) : App :=
       triggers := (m.steps.map fun s => (s.k, s.pos - 1)).eraseDups }
   let entered : List String := A.P.map fun p => p.1
   let S := A.repairSchema
-  let checks := Reach.checksOf (Reach.widths A.arity) S ++ Reach.dutiesOf (Reach.widths A.arity) A.duties
+  let checks := Reach.checksOf (Reach.widths A.arity) S ++ Reach.dutiesOf (Reach.widths A.arity) (A.loadedFor A.duties)
   let p := Reach.plan S A.dflts A.arity A.names entered A.ik A.cur A.passed ms (A.mandatoryQueries.map fun q => q.1)
     checks
   let e := Reach.setting S A.dflts A.names entered A.ik A.cur A.passed
@@ -643,9 +644,12 @@ def App.withReach (A : App) : App :=
     p.runs A.arity
   { A with reach := p, reachOk := ok }
 
+/-- The roles the constraints are asked at by the object, counted from 1. -/
 def App.mandatoryRoles (A : App) : List (String × Nat) :=
-  (A.mandatoryQueries.flatMap fun (m, _) =>
-    (m.2 :: m.1).map fun (k, j) => (k, j + 1)).eraseDups
+  let witnessed := A.witnessQueries.flatMap fun (q, _) => match IndexedChecks.witnessedOf? q with
+    | some w => (w.said.ft, w.pos) :: w.first
+    | none => []
+  ((A.mandatoryQueries.flatMap fun (m, _) => m.2 :: m.1) ++ witnessed).eraseDups.map fun (k, j) => (k, j + 1)
 
 private def appendF (x y : Form) : Form := .comp (.prim "concat") (.pair x y)
 private def minusF (x y : Form) : Form := .comp diffF (.pair x y)
@@ -1134,34 +1138,37 @@ private def mandatoryDeltaF (m : Mandatory) (queries : List String) : Form :=
   .comp (.cond (.comp (.prim "null") (.sel 1)) (.const (.q [])) check)
     (listF [ids, .sel 4, .sel 5, .sel 6])
 
-/-- Over ⟨model, old, delta, db, additions, withdrawals⟩. A new
-participation violation names an instance newly filed under the type, or
-one that lost a filing under a subtype or a fact of one of the roles
-(IndexedChecks.indexedParticipation). Read each such instance's old
-filings and role facts by that instance alone, and compare the test over
-them before and after this edit. -/
-private def participationDeltaF (S : CSchema) (q : Join.JRule) (ik noun : String)
-    (cs : List (String × Nat × Nat)) (subs : List String) (queries : List String) : Form :=
-  let players (l : Join.Leg) (i : Nat) (facts : Form) : Form :=
+/-- Over ⟨model, old, delta, db, additions, withdrawals⟩. A new violation of a test of a witness names an object that a
+new fact of the said leg says, or that lost a fact of a denied one (IndexedChecks.indexedWitnessed). The facts that can
+be its witness are read first, and those of the said leg for the objects left without one. -/
+private def witnessedDeltaF (S : CSchema) (q : Join.JRule) (w : IndexedChecks.Witnessed) (first rest : List String) :
+    Form :=
+  let objects (l : Join.Leg) (i : Nat) (facts : Form) : Form :=
     .comp (.alpha (.sel (i + 2))) (.comp (.filter (Observe.observedF [l])) facts)
-  let candidates := catF (players (participationLeg ik noun) 0 (.sel 5) ::
-    (subs.map fun s => players (participationLeg ik s) 0 (.sel 6)) ++
-      cs.map fun c => players (roleDenied c) c.2.2 (.sel 6))
-  let ids := Form.comp (.prim "dedup") candidates
-  -- ⟨ids, db, additions, withdrawals⟩. All UNION branches use ?1.
-  let ask := catF (queries.map fun sql => .comp (.prim "sqlite:query")
-    (listF [.sel 1, .const (.a sql), listF [.sel 2]]))
-  let old := Form.comp (.prim "dedup") (.comp (.prim "concat")
-    (.comp (.alpha ask) (.comp (.prim "distl") (.pair (.sel 2) (.sel 1)))))
-  -- ⟨ids, old, additions, withdrawals⟩
-  let revised := Form.comp (.prim "dedup") (appendF (minusF (.sel 2) (.sel 4)) (.sel 3))
-  let violations := Form.comp (newViolF (overLits S q (JoinForm.compileJR q))) (.pair revised (.sel 2))
+  let ids := Form.comp (.prim "dedup")
+    (catF (objects w.said w.pos (.sel 5) :: w.denied.map fun d => objects d.1 d.2 (.sel 6)))
+  -- over ⟨ids, db, additions, withdrawals⟩, the facts the statements answer for each. All UNION branches use ?1.
+  let ask (queries : List String) := Form.comp (.prim "concat") (.comp (.alpha (catF (queries.map fun sql =>
+    .comp (.prim "sqlite:query") (listF [.sel 1, .const (.a sql), listF [.sel 2]]))))
+      (.comp (.prim "distl") (.pair (.sel 2) (.sel 1))))
+  let changed (facts : Form) := Form.comp (.prim "dedup") (appendF (minusF facts (.sel 4)) (.sel 3))
+  -- the objects none of the changed facts is a witness of
+  let mark := "object asked"
+  let none' : Join.JRule := { q with legs := { ft := mark, args := [.var 0] } :: w.denied.map Prod.fst }
+  let marks := Form.comp (.alpha (listF [.const (.a mark), .prim "id"])) (.sel 1)
+  let left := Form.comp (.alpha (.sel 2)) (.comp (overLits S none' (JoinForm.compileJR none')) (appendF marks
+    (changed (.sel 5))))
+  -- ⟨ids, db, additions, withdrawals, the facts that can be a witness⟩, the ids those left
+  let asked := listF [.sel 1, .sel 2, .sel 3, .sel 4, ask first]
+  let unwitnessed := listF [left, .sel 2, .sel 3, .sel 4, .sel 5]
+  -- ⟨ids, the facts before the change, additions, withdrawals⟩
+  let whole := listF [.sel 1, .comp (.prim "dedup") (appendF (.sel 5) (ask rest)), .sel 3, .sel 4]
+  let violations := Form.comp (newViolF (overLits S q (JoinForm.compileJR q))) (.pair (changed (.sel 2)) (.sel 2))
   let named := Form.comp (.prim "member") (.pair (.comp (.sel 2) (.sel 1)) (.sel 2))
   let exact := Form.comp (.alpha (.sel 1)) (.comp (.filter named)
     (.comp (.prim "distr") (.pair violations (.sel 1))))
-  let check := Form.comp exact (listF [.sel 1, old, .sel 3, .sel 4])
-  .comp (.cond (.comp (.prim "null") (.sel 1)) (.const (.q [])) check)
-    (listF [ids, .sel 4, .sel 5, .sel 6])
+  let ifAny (f : Form) := Form.cond (.comp (.prim "null") (.sel 1)) (.const (.q [])) f
+  .comp (ifAny (.comp (ifAny (.comp exact whole)) (.comp unwitnessed asked))) (listF [ids, .sel 4, .sel 5, .sel 6])
 
 /-- Over ⟨⟨database, the facts to put, the facts to drop, the store's facts, the model⟩, ⟨database, additions,
 withdrawals⟩⟩: what stands in the way of each withdrawn membership that still follows from a row kept under a subtype.
@@ -1206,19 +1213,19 @@ def weighF (A : App) (impact : Impact) : Form :=
     else .comp (storedF A) (.sel 3)
   -- ⟨that, each constraint's added violations over the model⟩. The delta is closed, so a test
   -- is rechecked only where one of its legs observes a changed fact (Observe.observedAddF_exact).
-  let verdict := Observe.newCFWith A.S
+  let verdict := fun (S : CSchema) => Observe.newCFWith S
     (fun m ordinary => match A.mandatoryQueries.lookup m with
       | none => ordinary
       | some queries => mandatoryDeltaF m queries)
-    (fun q ordinary => match A.participationQueries.lookup q, participationOf? A.ik q with
-      | some queries, some (noun, cs, subs) => participationDeltaF A.S q A.ik noun cs subs queries
+    (fun q ordinary => match A.witnessQueries.lookup q, IndexedChecks.witnessedOf? q with
+      | some (first, rest), some w => witnessedDeltaF S q w first rest
       | _, _ => ordinary)
   let edit := listF [.sel 5, .sel 4, .comp (.prim "concat") (.pair (.sel 2) (.sel 3)), .sel 1, .sel 2, .sel 3]
-  let judged := .pair (.prim "id") (.comp verdict edit)
+  let judged := .pair (.prim "id") (.comp (verdict A.S) edit)
   -- a deontic constraint warns and the change stands, so it is asked only where nothing refuses the change
   let D := A.duties
   let warned := if (D.ucs.length + D.mcs.length + D.tests.length + D.xucs.length + D.subs.length) == 0 then
-    Form.const (.q []) else .comp (namedF A.says.dns) (.comp (Observe.newCFWith D fun _ check => check) edit)
+    Form.const (.q []) else .comp (namedF A.says.dns) (.comp (verdict D) edit)
   -- ⟨⟨the delta, each constraint's added violations⟩, ⟨the delta, the change⟩⟩
   let given := Form.comp (.sel 1) (.sel 1)
   .comp (.cond (.comp allNullF (.comp (.sel 2) (.sel 1)))

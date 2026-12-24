@@ -1292,20 +1292,17 @@ If some API accepts some Object Type1 as parameter and some Object Type2 is subt
 
 If Function1 is superseded by Function2 then it is impossible that Function2 is superseded by Function1.
 <!-- Acyclic is the true property; asymmetry is its consequence at path length two, and implies that no
-     Function is superseded by itself and no Object Type is subtype of itself, so neither is said again
+     Function is superseded by itself, so that is not said again
      (Halpin and Morgan, section 7.3: omit irreflexive if asymmetric applies). The two roles being disjoint
      (every chain one hop) is the law supersession-resolves. -->
 
-If Object Type1 is subtype of Object Type2 then it is impossible that Object Type2 is subtype of Object Type1.
-<!-- The population of `Object Type is subtype of Object Type` is the DIRECT
-     links, one row per NORMA SubtypeFact, so the transitive
-     ring that stood here -- "If Object Type1 is subtype of Object Type2 and
-     Object Type2 is subtype of Object Type3, then Object Type1 is subtype of
-     Object Type3" -- would have made every chain of two links a violation.
-     Subtypehood is transitive (Halpin 6.5: an indirect subtype), the stored
-     links are the graph's edges, and the graph is acyclic; the oracle reads
-     no acyclic ring form yet, so irreflexive and asymmetric are what is
-     declared. -->
+Object Type descends from Object Type is irreflexive.
+<!-- The subtype graph has no cycle. The population of `Object Type is
+     subtype of Object Type` is the DIRECT links, one row per NORMA
+     SubtypeFact, and `Object Type descends from Object Type` their closure
+     (Halpin 6.5: an indirect subtype), so that no type descends from itself
+     is the acyclic constraint over the links, and asks for no closure
+     beside that one. It implies that the links are asymmetric. -->
 
 <!-- No ring constraint here: irreflexive + intransitive, or
      irreflexive + asymmetric, would contradict Lem 1 and

@@ -82,8 +82,9 @@ private def referenceNouns (m : Bootstrap.Model) (ik : String) : List Words :=
 /-- Recover the writer's bindings from the same primary readings and
 storage choices as the map. Role lookup follows the physical table of
 the player. Filing still follows every declared supertype, including
-those stored separately. -/
-def replayApp (m : Bootstrap.Model) (s : CSchema) (ms : List Machine) : App :=
+those stored separately. What the app says of itself, where it is not
+given, is the obligations of the model, each named by its roles. -/
+def replayApp (m : Bootstrap.Model) (s : CSchema) (ms : List Machine) (says : Option Says := none) : App :=
   let fts := m.fts
   let mapping := m.mapping
   let places := inputPlaces m s
@@ -103,6 +104,7 @@ def replayApp (m : Bootstrap.Model) (s : CSchema) (ms : List Machine) : App :=
     | .q (.a k :: _) => some k
     | _ => none
   let player := fun k j => " ".intercalate (((fts.lookup k).getD []).getD j [])
+  let says := says.getD { D := m.duties, dns := tnames m.duties player [] "deontic " }
   let cur := key ⟨Join.instanceNoun, [(["is", "currently", "in"], [], ["Status"])], []⟩
   let passed := key ⟨Join.instanceNoun, [(["has", "passed"], [], ["Transition"])], []⟩
   let A : App := {
@@ -112,8 +114,9 @@ def replayApp (m : Bootstrap.Model) (s : CSchema) (ms : List Machine) : App :=
     up := Membership.linksOf m.links
     references := refs.map (" ".intercalate ·)
     independent := m.independentTypes.map (" ".intercalate ·)
-    mandatoryQueries := mandatoryLookups mapping fts s ik
-    participationQueries := participationLookups mapping fts s ik
+    mandatoryQueries := [s, says.D].flatMap (mandatoryLookups mapping fts · ik)
+    witnessQueries := [s, says.D].flatMap (witnessLookups mapping fts ·)
+    says
     dflts := dfltsOf s places [ik, cur, passed]
     fts := fts.map fun (k, ns) => (k, ns.map (" ".intercalate ·)) }
   A.withRoles (inputFiling m ((ik, 2) :: names.map (·, 0)) ik)

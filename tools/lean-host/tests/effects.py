@@ -662,13 +662,14 @@ class Effects(unittest.TestCase):
         self.assertEqual(self.call("replace", early[:2])[0], "refused")
         self.assertEqual(self.call("replace", early)[0], "committed")
         # Filing the subtype also requires the supertype's witness. Neither
-        # occurrence of the mandatory role supersedes its participation test.
+        # occurrence of the mandatory role supersedes its participation test,
+        # which is answered with the same sentence.
         manifest = [["Manifest", key], [signed, "T"]]
         before = self.facts(key)
         missing = self.call("replace", manifest)
         self.assertEqual(missing[0], "refused", missing)
-        self.assertEqual(sum(name == "Each Manifest has exactly one Parcel Code." for name, _ in missing[1]), 2, missing)
-        self.assertTrue(any("Manifest participates" in name for name, _ in missing[1]))
+        self.assertEqual([name for name, _ in missing[1]], ["Each Manifest has exactly one Parcel Code."] * 3, missing)
+        self.assertTrue(any(w[0] == "Manifest participates" for _, ws in missing[1] for w in ws if len(w) == 2), missing)
         self.assertEqual(self.facts(key), before)
         self.assertEqual(self.call("replace", manifest + [[code, "one"]])[0], "committed")
         witness = [manifest[0], [code, "two"]]

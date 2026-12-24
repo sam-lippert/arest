@@ -179,6 +179,11 @@ No cycles in the relation, of any depth.
 No App may cycle back to itself via one or more traversals through App extends App.
 ```
 
+`App extends App is acyclic.` says the same. A cycle can have any length, so the constraint is tested over a derived
+fact type that is declared with it, `App extends App via traversals`, which holds of two apps where one or more facts
+lead from the one to the other. It has one row for each such pair. A write that closes a cycle is refused, and the
+violation names the objects that lead back to themselves.
+
 ### Value constraint
 
 Constrain a value to a fixed set.

@@ -1,8 +1,6 @@
 import LambdaHost.Core.Paths
 
 namespace Core
-deriving instance DecidableEq for CSchema
-
 namespace Bootstrap
 
 /-- What a test's path is counted under: the fact type its consequent is of, or, where a sentence names it, the one its
@@ -79,8 +77,124 @@ def programFacts (s : Schema) (cs : CSchema) (modes : Modes) (sentences : List I
     n := n + 1
   return rows.toList
 
+/-! ### The obligations
+
+A deontic constraint warns of what an alethic one refuses, and is a Constraint as that one is, of Modality Type
+'Deontic' (metamodel/core.md). A uniqueness and a mandatory role are said by the roles they span. Any other is a path
+whose rows the population is not to hold, named after its constraint, and a subset the two paths of its sides. They
+occur after the alethic ones, in the order the deontic schema has them. A deontic constraint that a Predicate decides
+occurs nowhere and has no path, and gives the schema nothing. -/
+
+def dutyPath (c : String) := c ++ ".path"
+def dutySubset (c : String) := c ++ ".subset"
+def dutySuperset (c : String) := c ++ ".superset"
+
+/-- The facts that say the deontic schema D, its constraints occurring from the ordinal first on. -/
+def dutyFacts (s : Schema) (D : CSchema) (first : Nat) : Except String (List Fact) := do
+  let mut rows : Array Fact := #[]
+  let mut n := first
+  let mut seen : Counts := {}
+  let rolesOf := fun (k : String) => ((s.fts.find? (·.name == k)).map (·.roles.map Prod.fst)).getD []
+  let read := fun (rs : List Join.JRule) => (rs.flatMap fun r => r.legs.flatMap fun l => rolesOf l.ft).eraseDups
+  let say := fun (c kind : String) (roles : List String) =>
+    [(classified, [c, kind]), (modality, [c, "Deontic"])] ++ roles.map (fun r => (spans, [c, r])) ++ numbering c roles
+  for (k, ks) in D.ucs do
+    let some roles := ks.mapM fun j => (rolesOf k)[j]? | throw s!"unknown uniqueness obligation on {k}"
+    let (c, counted) := seen.next k ".duty."
+    seen := counted
+    rows := rows.push (occurs, [c, toString n]) ++ (say c "UC" roles).toArray
+    n := n + 1
+  for (_, k, j) in D.mcs do
+    let some role := (rolesOf k)[j]? | throw s!"unknown mandatory obligation of {k}"
+    let (c, counted) := seen.next k ".duty."
+    seen := counted
+    rows := rows.push (occurs, [c, toString n]) ++ (say c "MC" [role]).toArray
+    n := n + 1
+  for t in D.tests do
+    let (c, counted) := seen.next (testOwner t) ".duty."
+    seen := counted
+    rows := rows ++ (say c "DF_pop" (read [t])).toArray ++ (pathFacts (dutyPath c) n "prohibition" t).toArray
+    n := n + 1
+  for x in D.xucs do
+    let (c, counted) := seen.next x.head ".duty."
+    seen := counted
+    rows := rows ++ (say c "UC" (read [x])).toArray ++ (pathFacts (dutyPath c) n "external uniqueness" x).toArray
+    n := n + 1
+  for (a, b) in D.subs do
+    let (c, counted) := seen.next a.head ".duty."
+    seen := counted
+    rows := rows ++ (say c "SS" (read [a, b])).toArray ++ (pathFacts (dutySubset c) n "subset" a).toArray ++
+      (pathFacts (dutySuperset c) (n + 1) "superset" b).toArray
+    n := n + 2
+  return rows.toList
+
+/-- The deontic constraints among the facts, and the paths each can have. -/
+structure Duties where
+  names : Std.HashSet String
+  paths : Std.HashSet String
+
+def Duties.of (p : List Fact) : Duties :=
+  let names := (ofType p modality).filterMap fun
+    | [c, "Deontic"] => some c
+    | _ => none
+  ⟨.ofList names, .ofList (names.flatMap fun c => [dutyPath c, dutySubset c, dutySuperset c])⟩
+
+/-- Whether an occurrence is of a deontic constraint. -/
+def Duties.holds (d : Duties) (k id : String) : Bool :=
+  if k == occurs then d.names.contains id else k == pathOrder && d.paths.contains id
+
+/-- The deontic schema read back from the facts. -/
+private def obligations (m : Model) (p : List Fact) : Except String CSchema := do
+  let ix := planIndex p
+  let duties := Duties.of p
+  let mut kinds : Std.HashMap String String := {}
+  for row in ofType p classified do
+    if let [c, k] := row then kinds := kinds.insert c k
+  let mut spanned : Std.HashMap String (List String) := {}
+  for row in ofType p spans do
+    if let [c, r] := row then
+      if duties.names.contains c then spanned := spanned.insert c (r :: spanned.getD c [])
+  let mut owners : Std.HashMap String (String × Nat) := {}
+  for f in m.schema.fts do
+    for ((r, _), j) in f.roles.zipIdx do owners := owners.insert r (f.name, j)
+  let mut ucs := #[]
+  let mut mandatory := #[]
+  let mut tests := #[]
+  let mut xucs := #[]
+  let mut subs := #[]
+  let mut pending : Option Join.JRule := none
+  for (k, id) in ← schedule p do
+    unless duties.holds k id do continue
+    if k == occurs then
+      let mut roles := []
+      for r in spanned.getD id [] do
+        let some n := (← one ix spanPos (id ++ "." ++ r)).toNat? | throw s!"invalid span numbering of {id}"
+        let some place := owners[r]? | throw s!"unknown role of {id}"
+        roles := (n, place) :: roles
+      match kinds[id]?, (roles.mergeSort fun a b => decide (a.1 ≤ b.1)).map Prod.snd with
+      | some "UC", (ft, j) :: rest =>
+        unless rest.all (·.1 == ft) do throw s!"{id} spans two fact types"
+        ucs := ucs.push (ft, j :: rest.map Prod.snd)
+      | some "MC", [(ft, j)] => mandatory := mandatory.push (id, ft, j)
+      | _, _ => throw s!"unknown obligation {id}"
+    else
+      let r ← readPath ix id
+      match ← one ix pathKind id, pending with
+      | "prohibition", none => tests := tests.push r
+      | "external uniqueness", none => xucs := xucs.push r
+      | "subset", none => pending := some r
+      | "superset", some left =>
+        subs := subs.push (left, r)
+        pending := none
+      | _, _ => throw s!"unknown path of the obligation at {id}"
+  if pending.isSome then throw "missing superset of an obligation"
+  let mcs ← covered m p mandatory.toList
+  return { noDuties with
+    ucs := ucs.toList, mcs := mcs.map Prod.snd, tests := tests.toList, xucs := xucs.toList, subs := subs.toList }
+
 /-- Recover all eight parts of the executable schema. There is no argument
-for the original corpus or a previously compiled schema. -/
+for the original corpus or a previously compiled schema. The deontic
+constraints are read apart (obligations). -/
 private def executable (m : Model) (p : List Fact) : Except String CSchema := do
   let ix := planIndex p
   let keys := (m.schema.ucs.map (·.name)).zip m.keys
@@ -98,7 +212,9 @@ private def executable (m : Model) (p : List Fact) : Except String CSchema := do
   let mut pending : Option Join.JRule := none
   let mut paths : Std.HashSet String := {}
   let values := ofType p ranges
+  let duties := Duties.of p
   for (k, id) in ← schedule p do
+    if duties.holds k id then continue
     if k == occurs then
       remaining := remaining.erase id
       if let some key := keys.lookup id then ucs := ucs.push key
@@ -138,7 +254,8 @@ private def executable (m : Model) (p : List Fact) : Except String CSchema := do
       | _ => throw s!"unknown path kind at {id}"
   if pending.isSome then throw "missing superset"
   if let c :: _ := remaining then throw s!"missing occurrence of {c}"
-  if paths.size != (ofType p pathKind).length then throw "missing path order"
+  let ours := (ofType p pathKind).filter fun row => !duties.paths.contains (row.headD "")
+  if paths.size != ours.length then throw "missing path order"
   if lits.size != values.length then throw "missing order of a value range"
   let primaries := m.speech.filterMap fun ft => do
     let t ← ft.readings.head?
@@ -156,14 +273,19 @@ def replay (p : List Fact) : Except String (Model × CSchema) :=
     match executable m (p.mergeSort leRow) with
     | .error e => .error e
     | .ok s =>
-      if wfB s && joinsWFB s && stratB s.lv then .ok (m, s)
-      else .error "invalid or unstratified executable schema"
+      match obligations m (p.mergeSort leRow) with
+      | .error e => .error e
+      | .ok duties =>
+        if wfB s && joinsWFB s && stratB s.lv then .ok ({ m with duties }, s)
+        else .error "invalid or unstratified executable schema"
 
 /-- A successful read of any population, even one no corpus supplied,
 meets the admission conditions of the execution proofs. -/
 theorem replay_admitted {p : List Fact} {m : Model} {s : CSchema}
     (h : replay p = .ok (m, s)) : readC? (describeC s) = some s := by
   unfold replay at h
+  split at h
+  · cases h
   split at h
   · cases h
   split at h

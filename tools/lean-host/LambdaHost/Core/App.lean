@@ -1,5 +1,6 @@
 import LambdaHost.Core.Readings
 import LambdaHost.Core.InFull
+import LambdaHost.Core.Cycles
 import LambdaHost.Core.Bootstrap
 import LambdaHost.Core.Represent
 import LambdaHost.Core.Controls
@@ -322,7 +323,7 @@ What is stated here of a result is not always all of it:
     to be counts; that every other constraint of Definition 2 is one of them, the paper's claim, is not stated. Some are
     not one test of the shapes stated: an antisymmetric ring constraint needs values that differ, which no comparison
     says where two distinct values compare equal (`1` and `1.0`), a range of decimal values has no finite literal
-    relation, and an acyclic ring constraint reads a derived path population. A denied leg reads a fact's absence as its
+    relation, and an acyclic ring constraint is one of the derived pairs its facts lead between. A denied leg reads a fact's absence as its
     falsity, which is Definition 3's "not" over a fact type read under the closed world and the misreading
     LambdaHost.OpenWorld exhibits over an open one (OpenWorldRead). The schema the readings give holds as tests the
     subset and equality constraints of the shapes Core.Readings lists whose consequent's fact type is declared asserted
@@ -330,7 +331,7 @@ What is stated here of a result is not always all of it:
     list a value and agree, the tests of the irreflexive, asymmetric, symmetric, intransitive, transitive and reflexive
     ring constraints said in a binary reading of one noun that names a fact type, which answer no fact exactly where the
     constraint holds as Halpin states it (mem_ringTests, ringHolds_iff, ringViol_inverse), the tests of the exclusions
-    and inclusive-ors a choice says over unary fact types of its noun, which answer no fact exactly where the choice
+    and inclusive-ors a choice says over unary fact types and subtypes of its noun, which answer no fact exactly where the choice
     holds as Halpin states it (mem_choiceTests, choiceHolds_iff), the tests of a disjunctive mandatory over roles of its
     noun, a simple mandatory on a role of a reading of any arity being one of one clause, which answer no fact exactly
     where it holds as Halpin states it (mem_disjTests, disjHolds_iff), the tests of the exclusions and inclusive-ors a
@@ -541,10 +542,12 @@ instance; and one that says an instance of one type is one of a sibling type say
 the two. A subtype's definition says who its instances are, `* Each Case is a Message that is a first mail` by the rule
 `Message is Case if that Message is a first mail` (InFull.definedRule_eq): Halpin's derived subtype; and said with "+",
 his semi-derived one, those filed under it are its instances besides, and those of its own subtypes with members said,
-as they are of each other supertype it has (InFull.mem_memberObjs, InFull.memberObjs_declares). An
-argument is its term's value
-where the term has oneargument is its term's value
-where the term has one, and else the term's variable (Join.argsOf_getElem?); and two terms share a variable exactly
+as they are of each other supertype it has (InFull.mem_memberObjs, InFull.memberObjs_declares). An acyclic ring
+constraint is read as what it says, that no object leads back to itself: its fact type has a derived one beside it, of
+the pairs one or more of its facts lead between, given by two rules, and the constraint is the irreflexive one over that
+(Cycles.restated_acyclic, Cycles.mem_traversed, Cycles.acyclic_traversed); and that at most one of several facts of the
+same objects holds is that no two of them do (Cycles.atMostOne_pairs). An argument is its term's value where the term
+has one, and else the term's variable (Join.argsOf_getElem?); and two terms share a variable exactly
 where their keys are the same once taken through the rule's subtype links (Join.argsOf_var), and where no atom says one
 instance is another, a term's variable is its key (Join.varKey_links_nil). A term's key is its atom's noun at its role,
 the reading's head for the first and each middle's noun after, set apart where the term is said "no", so that a denied
@@ -623,13 +626,14 @@ fact type, it holds the tests of its kind over that fact type (mem_tests), which
 says, each a fact it forbids, which holds, or one it requires, which does not (ringViol, mem_ringTests), none exactly
 where the constraint holds as Halpin states it (ringHolds, ringHolds_iff), and the same constraint where it is said in
 the inverse reading, whose placement reads a fact's two values swapped (ringViol_inverse, inverseOf_alt); of an acyclic
-or antisymmetric one, which no join tests, it holds no test (ringTests_untested); of each choice whose every clause,
-said after its noun, is a unary reading of the noun naming a fact type (clauseFTs), it holds the choice's tests over
-those fact types (mem_tests): of an exclusion, at most one or exactly one of the following holding, a test of each two
-of them, and of an inclusive-or, at least one or exactly one, a test of each role an asserted binary fact type gives the
+or antisymmetric one, which no join over its fact type tests, it holds no test (ringTests_untested), an acyclic one
+having been read as an irreflexive one over its traversals; of each choice whose every clause,
+said after its noun, is a unary reading of the noun naming a fact type, or names a subtype of the noun, whose member the
+object then is as a rule's leg says it (clausesOf, clauseIn_some), it holds the choice's tests over those clauses
+(mem_tests): of an exclusion, at most one or exactly one of the following holding, a test of each two of them, and of an inclusive-or, at least one or exactly one, a test of each role an asserted binary fact type gives the
 noun, where the rules derive none of the fact types short (orRoles), which answer the facts at issue (choiceViol,
-mem_choiceTests), none exactly where the choice holds as Halpin states it, no object playing two of the fact types and
-each object that plays such a role playing one of them (choiceHolds, choiceHolds_iff); of each disjunctive mandatory
+mem_choiceTests), none exactly where the choice holds as Halpin states it, no two of the clauses holding of one object
+and one of them holding of each object that plays such a role (choiceHolds, choiceHolds_iff); of each disjunctive mandatory
 whose every clause names a role of its noun and says each other role with "some" (disjRoles), a test of each role an
 asserted binary fact type gives the noun, where the rules derive none of the clauses' fact types short, which
 answer the facts at issue (disjViol, mem_disjTests), none exactly where each object that plays such a role plays one of
@@ -899,6 +903,17 @@ def ReadingsCanonical (Sg : Segmenter) : Prop :=
         Join.isSubOf sp sp.length e.sub d.sub = true ∧ o = InFull.upRule d e.sub))) ∧
   (∀ (sp : List (Verbalization.Words × Verbalization.Words)) (ds : List InFull.Said), ∀ d ∈ ds,
     ∃ b, Verbalization.Obj.factType (Join.isReading b d.sub) true ∈ InFull.memberObjs sp ds) ∧
+  (∀ (res : Verbalization.BReading → Option (String × Option (List Nat × List Nat))) (r : Verbalization.BReading)
+      (m : Verbalization.Words × Verbalization.Words × Verbalization.Words),
+    r.mids = [m] → m.2.2 = r.head → (res r).isSome = true →
+      Cycles.restated res (.ring .acyclic r) = [.ring .irreflexive (Cycles.traversal r)]) ∧
+  (∀ (res : Verbalization.BReading → Option (String × Option (List Nat × List Nat))) (o : Verbalization.Obj),
+    Cycles.acyclicSaid res o = none → Cycles.traversed res o = o) ∧
+  (∀ (P : List Fact) (k c : String), (∀ vs, (c, vs) ∉ P) →
+    (∀ x y, (c, [x, y]) ∈ closeSpec (Cycles.traversalRules k c) P ↔ Relation.TransGen (ringRel P k) x y) ∧
+      ((∀ f, ¬ ringViol (closeSpec (Cycles.traversalRules k c) P) c .irreflexive f) ↔ ringHolds P k .acyclic)) ∧
+  (∀ (Q : Verbalization.Atom → Prop) (as : List Verbalization.Atom),
+    (∀ p ∈ pairsOf as, ¬ (Q p.1 ∧ Q p.2)) ↔ as.Pairwise fun a b => ¬ (Q a ∧ Q b)) ∧
   (∀ (a b : Verbalization.Words) (art : String) (p : List Verbalization.Tok), "is" ∉ a → (art = "a" ∨ art = "an") →
     a ≠ [] → b ≠ [] →
     InFull.definedRule (.kw .each :: Verbalization.ws (a ++ "is" :: art :: b) ++ .kw .that :: p) =
@@ -1003,9 +1018,15 @@ def ReadingsCanonical (Sg : Segmenter) : Prop :=
     ringViol (P.map (inverseOf k)) k rk f ↔ ringViol P k rk (inverseOf k f)) ∧
   (∀ (prim alt : Verbalization.BReading) (a : Verbalization.Words) (p q : List Nat), Join.nounsOf alt = [a, a] →
     Join.permOf prim alt = some (p, q) → ∀ k x y, inverseOf k (k, [x, y]) = (k, Join.toAlt p [x, y])) ∧
-  (∀ (P lits : List Fact) (h : Verbalization.Holds) (ks : List String) (pl : List (String × Nat)) (f : Fact),
+  (∀ (objs : List Verbalization.Obj) (x c : Verbalization.Words) (k : Clause),
+    clauseIn (Join.subPairs objs) (valueNouns objs).contains (Join.resolve objs) x c = some k ↔
+      (∃ pq, Join.resolve objs ⟨x, [], c⟩ = some (k.ft, pq) ∧ k.after = []) ∨
+      (Join.resolve objs ⟨x, [], c⟩ = none ∧ ∃ n, subtypeSaid (Join.subPairs objs) x c = some n ∧
+        Join.memberLegIn (Join.subPairs objs) (valueNouns objs).contains (Join.resolve objs) n (.var 0) =
+          some k.leg)) ∧
+  (∀ (P lits : List Fact) (h : Verbalization.Holds) (ks : List Clause) (pl : List (String × Nat)) (f : Fact),
     (∃ q ∈ choiceTests h ks pl, f ∈ denialViol P lits q) ↔ choiceViol (withLits lits P) h ks pl f) ∧
-  (∀ (P : List Fact) (h : Verbalization.Holds) (ks : List String) (pl : List (String × Nat)),
+  (∀ (P : List Fact) (h : Verbalization.Holds) (ks : List Clause) (pl : List (String × Nat)),
     (∀ f, ¬ choiceViol P h ks pl f) ↔ choiceHolds P h ks pl) ∧
   (∀ (P lits : List Fact) (cs : List (String × Nat × Nat)) (pl : List (String × Nat)), (∀ c ∈ cs, c.2.2 < c.2.1) →
     ∀ f : Fact, (∃ q ∈ pl.map (disjTest cs), f ∈ denialViol P lits q) ↔ disjViol (withLits lits P) cs pl f) ∧
@@ -1052,8 +1073,8 @@ def ReadingsCanonical (Sg : Segmenter) : Prop :=
         (k, j, ar) ∈ playedAr objs n ∧ t = valTest (valKey n) k j ar) ∨
       (∃ rk r m k pq, Verbalization.Obj.ring rk r ∈ objs ∧ r.mids = [m] ∧ m.2.2 = r.head ∧
         Join.resolve objs r = some (k, pq) ∧ t ∈ ringTests k rk) ∨
-      (∃ h x cs ks, Verbalization.Obj.choice h x cs ∈ objs ∧ clauseFTs (Join.resolve objs) x cs = some ks ∧
-        t ∈ choiceTests h ks (orRoles (shortHeads objs) ks (played objs x))) ∨
+      (∃ h x cs ks, Verbalization.Obj.choice h x cs ∈ objs ∧ clausesOf objs x cs = some ks ∧
+        t ∈ choiceTests h ks (orRoles (shortHeads objs) (ks.map (·.ft)) (played objs x))) ∨
       (∃ e x as cs, Verbalization.Obj.disj e x as ∈ objs ∧ jointRoles (Join.resolve objs) e x as = some cs ∧
         t ∈ (orRoles (shortHeads objs) (cs.map (·.1)) (played objs x)).map (disjTest cs)) ∨
       (∃ h x as cs, Verbalization.Obj.choiceOf h [] x as ∈ objs ∧
@@ -1247,7 +1268,8 @@ def SchemaIsFacts : Prop :=
     ∀ p : List Fact, p.Perm (Bootstrap.declarations b.facts) →
       Bootstrap.replay p = .ok (b.model, Bootstrap.withParticipation objs (schemaOf objs, shortHeads objs)) ∧
       b.program = Bootstrap.withParticipation objs (schemaOf objs, shortHeads objs) ∧
-      readC? (describeC b.program) = some (Bootstrap.withParticipation objs (schemaOf objs, shortHeads objs))) ∧
+      readC? (describeC b.program) = some (Bootstrap.withParticipation objs (schemaOf objs, shortHeads objs)) ∧
+      b.model.duties = deonticOf objs) ∧
   (∀ r : Join.JRule, Bootstrap.representable r = true → ∀ p : List Fact,
     evF (Bootstrap.missingF r) (popObj p) = some (popObj []) ↔ Join.derive p (testOfJ r) = []) ∧
   ∀ (d : Core.D) (n : String) (rest : List Obj) (y : Obj),
@@ -3230,6 +3252,8 @@ theorem readingsCanonical (Sg : Segmenter) : ReadingsCanonical Sg :=
     fun _ _ _ _ => Join.memberLeg_some, fun _ _ _ => rfl, rfl, fun _ _ _ _ _ _ => InFull.raise_said,
     fun _ _ _ _ => InFull.raisedNouns_spec, fun _ _ _ _ _ _ => InFull.raiseAtom_spec,
     fun _ _ _ => InFull.mem_memberObjs, fun _ _ _ h => InFull.memberObjs_declares h,
+    fun _ _ _ => Cycles.restated_acyclic, fun _ _ => Cycles.traversed_other,
+    fun _ _ _ h => ⟨Cycles.mem_traversed h, Cycles.acyclic_traversed h⟩, Cycles.atMostOne_pairs,
     fun a b art p ha hart ha0 hb0 => InFull.definedRule_eq a b art p ha hart ha0 hb0, Join.argsOf_getElem?,
     fun _ _ _ _ _ _ _ _ ha ha' ht ht' hv hv' => Join.argsOf_var ha ha' ht ht' hv hv',
     fun _ _ h => Join.varKey_links_nil h, Join.holds_not,
@@ -3244,7 +3268,7 @@ theorem readingsCanonical (Sg : Segmenter) : ReadingsCanonical Sg :=
     fun _ _ hs ht f => mem_testOfJ hs ht f, fun _ _ => mem_converseTests, fun _ _ _ _ _ _ hj f => mem_valTest hj f,
     fun _ _ _ _ ht f => mem_ringTests ht f, fun _ _ h => ringTests_untested h,
     fun _ _ _ => ringHolds_iff, fun _ _ _ f => ringViol_inverse f, fun _ _ _ _ _ hn h k x y => inverseOf_alt hn h k x y,
-    fun _ _ _ _ _ f => mem_choiceTests f, fun _ _ _ _ => choiceHolds_iff,
+    fun _ _ _ _ => clauseIn_some, fun _ _ _ _ _ f => mem_choiceTests f, fun _ _ _ _ => choiceHolds_iff,
     fun _ _ _ _ hcs f => mem_disjTests hcs f, fun _ _ _ => disjHolds_iff, fun _ _ _ _ _ h => disjRoles_lt h,
     fun _ _ _ _ _ hcs f => mem_roleChoiceTests hcs f, fun _ _ _ _ => roleChoiceHolds_iff,
     fun _ _ hp hs f => mem_conjTest hp hs f, fun _ _ _ _ _ h => conjRule_said h,

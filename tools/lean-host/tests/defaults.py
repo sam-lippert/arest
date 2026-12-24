@@ -226,6 +226,19 @@ Depot has greatest- Kilogram Count. *
   Each Depot has at most one greatest- Kilogram Count.
 * Depot has greatest- Kilogram Count iff greatest- Kilogram Count is the max of Kilogram Count where that Depot handles some Shipment and that Shipment weighs that Kilogram Count.
 
+<!-- A choice between two subtypes, a ring without a cycle, and two facts of the same objects that exclude each other. -->
+Truck(.id) is an entity type.
+Own Truck is a subtype of Truck.
+Hired Truck is a subtype of Truck.
+Truck carries Kilogram Count.
+  Each Truck carries at most one Kilogram Count.
+For each Truck, exactly one of the following holds: that Truck is an Own Truck; that Truck is a Hired Truck.
+Depot feeds Depot.
+Depot feeds Depot is acyclic.
+Depot buys Shipment.
+Depot sells Shipment.
+For each Depot and Shipment, at most one of the following holds: that Depot buys that Shipment; that Depot sells that Shipment.
+
 Depot 'north' ships with Carrier 'red'.
 Depot 'south' ships with Carrier 'blue'.
 Carrier 'red' collects on Weekday 'Mon'.
@@ -452,6 +465,39 @@ class Defaults(unittest.TestCase):
         # An instance leaves the subtype when what makes it one no longer holds.
         self.write("replace", ["Shipment", "s1"], [weighs, "50"])
         self.assertNotIn("ShipmentIsFreight", self.held("s1"))
+
+    def refused(self, *rows):
+        """The constraints an entry breaks."""
+        result = self.call("assert", list(rows))
+        self.assertEqual(result[0], "refused", result)
+        return [name for name, _ in result[1]]
+
+    def test_choice_between_subtypes(self):
+        filed, carries = "ObjectTypeInstanceIsInstanceOfObjectType", "TruckCarriesKilogramCount"
+        choice = ("For each Truck, exactly one of the following holds: that Truck is an Own Truck; "
+                  "that Truck is a Hired Truck.")
+        self.write("assert", [filed, "t1", "Own Truck"], [carries, "t1", "900"])
+        self.assertEqual(set(self.refused([filed, "t1", "Hired Truck"])), {choice})
+        self.assertEqual(set(self.refused([carries, "t2", "700"])), {choice})
+        self.write("assert", [filed, "t2", "Hired Truck"], [carries, "t2", "700"])
+        self.assertEqual(self.call("verify"), "T")
+
+    def test_no_cycle(self):
+        feeds = "DepotFeedsDepot"
+        self.write("assert", [feeds, "a", "b"], [feeds, "b", "c"], [feeds, "b", "d"])
+        self.assertEqual(len(self.refused([feeds, "c", "a"])), 1)
+        self.assertEqual(len(self.refused([feeds, "d", "d"])), 1)
+        self.write("assert", [feeds, "a", "c"], [feeds, "a", "d"])
+        # Without the fact that closed the path, the other direction holds.
+        self.write("retract", ["Depot", "b"], [feeds, "c"])
+        self.write("assert", [feeds, "c", "b"])
+        self.assertEqual(len(self.refused([feeds, "b", "c"])), 1)
+        self.assertEqual(self.call("verify"), "T")
+
+    def test_two_facts_exclude_each_other(self):
+        buys, sells = "DepotBuysShipment", "DepotSellsShipment"
+        self.write("assert", [buys, "north", "s1"], [sells, "south", "s1"], [sells, "north", "s2"])
+        self.assertEqual(len(self.refused([sells, "north", "s1"])), 1)
 
     def test_least_and_greatest(self):
         weighs, handles = "ShipmentWeighsKilogramCount", "DepotHandlesShipment"

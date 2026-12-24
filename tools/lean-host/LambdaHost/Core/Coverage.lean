@@ -128,7 +128,7 @@ def Participation.facts (ps : Participation) (s : Schema) : List Fact :=
 the target's player or one of its subtypes. All subtype links participate,
 including those outside the preferred identification path. Within each
 occurrence the primary reading orders the roles, as in roleTableAll. -/
-def coverage (m : Model) (p : List Fact) :
+def covered (m : Model) (p : List Fact) (mandatory : List (String × String × Nat)) :
     Except String (List (String × List (String × Nat) × String × Nat)) := do
   let fts := m.fts
   let asserted ← assertedRoles fts m.modes p
@@ -137,10 +137,13 @@ def coverage (m : Model) (p : List Fact) :
     | _ => none
   let roles := asserted.flatMap fun (k, players) =>
     players.zipIdx.map fun (noun, j) => (upsOf ps ps.length noun, k, j)
-  m.mandatoryById.mapM fun (c, k, j) => do
+  mandatory.mapM fun (c, k, j) => do
     let some noun := (fts.lookup k).bind (·[j]?) | throw s!"unknown mandatory role of {k}"
     let plays := playedAllIn roles noun
     if plays.isEmpty then throw s!"no asserted roles cover the mandatory role of {k}"
     return (c, plays, k, j)
+
+/-- The declared mandatory roles of a model, covered. -/
+def coverage (m : Model) (p : List Fact) := covered m p m.mandatoryById
 
 end Core.Bootstrap

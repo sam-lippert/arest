@@ -68,8 +68,13 @@ def numbering (name : String) (roles : List String) : List Fact :=
 
 def subName (a b : String) := String.join (((a ++ " is a subtype of " ++ b).splitOn " ").map capWord)
 
+deriving instance Repr, DecidableEq for CSchema
+
+/-- The deontic schema of no obligation. -/
+def noDuties : CSchema := { ucs := [], mcs := [], rules := [] }
+
 /-- A recovered model includes the templates used by the verbalization proofs.
-Each entry starts with its primary template. -/
+Each entry starts with its primary template. Its duties are the constraints that warn. -/
 structure Model where
   schema : Schema
   mandatoryById : List (String × String × Nat)
@@ -79,6 +84,7 @@ structure Model where
   modes : Modes
   implications : List Implication
   comparisons : List ValueComparison := []
+  duties : CSchema := noDuties
 deriving Repr, DecidableEq
 
 /-- Grouping consults the roles. Scheduling retains each constraint's identity. -/
@@ -467,7 +473,7 @@ private def readModel (witness : Schema) (p : List Fact) : Except String Model :
     | "Partition" => throw s!"partitioned storage is not implemented for {k}"
     | _ => throw s!"invalid assimilation absorption choice for {k}"
   let controls := p.filter fun f => [sub, independent, refMode, objectKind, absorption].contains f.1 || machineRelations.contains f.1
-  return ⟨⟨fts, ucs⟩, mandatory, speech, ids, controls, modes, implications, comparisons⟩
+  return ⟨⟨fts, ucs⟩, mandatory, speech, ids, controls, modes, implications, comparisons, noDuties⟩
 
 /-- The raw cells must boot before any of the extended model is read.
 The reference schema is used only to check the result. -/

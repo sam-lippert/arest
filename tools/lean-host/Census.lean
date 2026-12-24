@@ -135,6 +135,7 @@ import LambdaHost.Core.LiteralComparison
 import LambdaHost.Core.Rest
 import LambdaHost.Core.Contribution
 import LambdaHost.Core.InFull
+import LambdaHost.Core.Cycles
 import LambdaHost.Core.Bootstrap
 import LambdaHost.Core.DomainMeaning
 import LambdaHost.Core.ProgramReadings
@@ -936,11 +937,38 @@ def definitionsOf (S : Segmenter) (sents : List (String × String × List Tok)) 
     unless markedDerived m && (Verbalization.definedSubtypeOf S ts).isSome && (parseSentence S ts).isNone do continue
     if let some (a, b, _) := Verbalization.definedSubtype ts then members := members.push ⟨a, b, m.startsWith "+"⟩
     if let some r := Core.InFull.definedRule ts then
-      match (parseSentence S r).orElse fun _ => Core.withLiterals S r with
+      match (parseSentence S r).orElse fun _ => (Core.withLiterals S r).orElse fun _ => Verbalization.relative S r with
       | some o => out := { out with rules := out.rules.push (s, o), objs := out.objs.push o }
       | none => out := { out with refused := out.refused.push (s, "", r) }
   return { out with
     objs := out.objs ++ (Core.InFull.memberObjs (Core.Join.subPairs (objs ++ out.objs.toList)) members.toList).toArray }
+
+/-- The sentences as they are tested (Core.Cycles.restated): an acyclic ring constraint is one over the pairs its facts
+lead between, a derived fact type beside its own, and at most one of several facts is that no two of them hold. -/
+structure Restated where
+  said : Array (String × Obj)
+  objs : Array Obj
+  ds : List Verbalization.BReading
+
+def Restated.of (ds : List Verbalization.BReading) (said : Array (String × Obj)) (objs : Array Obj) : Restated :=
+  let res := Core.resolveIn (Core.namedOf objs.toList) (Core.altsOf objs.toList)
+  let cycles := Core.Cycles.traversals res objs.toList
+  let restated := fun (o : Obj) => (Core.Cycles.restated res o).toArray
+  { said := said.flatMap fun (s, o) => (restated (bindClauses ds o)).map (s, ·)
+    objs := objs.flatMap restated ++ cycles.toArray
+    ds := ds ++ Core.declared cycles }
+
+/-- The compound reference schemes (CENSUS_DUMP=compound), each with its parts and the sentences it abbreviates. -/
+def compoundLines (objs : List Obj) : List String := objs.filterMap fun o => match o with
+  | .entityType n m =>
+    let cs := Core.refParts m
+    if cs.isEmpty then none else
+      let imp := Core.compoundOf objs o
+      let ambiguous := (cs.mapM (Core.partReading (Core.declared objs) n)).isNone
+      let gives := if ambiguous then "ambiguous"
+        else s!"{imp.length} implied, {(imp.filter (!objs.contains ·)).length} unsaid"
+      some s!"COMPOUND\t{" ".intercalate n}\t{cs.map (" ".intercalate ·)}\t{gives}"
+  | _ => none
 
 /-- What reads a sentence's clauses in full (Core.InFull.raise): the declared readings that bind a clause's adjectives
 (bindClauses), the subtype pairs, the reference modes and the resolver, each made once. -/
@@ -1085,6 +1113,8 @@ def reportProgram (rows : List Core.Fact) (m : Core.Bootstrap.Model) (program : 
       ("rules", Lean.toJson program.rules.length), ("tests", Lean.toJson program.tests.length),
       ("literals", Lean.toJson program.lits.length), ("external", Lean.toJson program.xucs.length),
       ("subsets", Lean.toJson program.subs.length), ("aggregates", Lean.toJson program.aggs.length)]),
+    ("obligations", Lean.toJson (m.duties.ucs.length + m.duties.mcs.length + m.duties.tests.length +
+      m.duties.xucs.length + m.duties.subs.length)),
     ("modes", Lean.toJson m.modes),
     ("implications", Lean.toJson (m.implications.map fun a =>
       [a.name, if a.equality then "EQ" else "SS", a.rule.head, if a.fills m.modes then "fill" else "check"])),
@@ -1533,23 +1563,17 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
   let nSchemes := (objs.toList.filter fun o => match o with
     | .entityType _ m => !(Core.refParts m).isEmpty
     | _ => false).length
-  if dump == some "compound" then
-    for o in objs do
-      match o with
-      | .entityType n m =>
-        let cs := Core.refParts m
-        if !cs.isEmpty then
-          let imp := Core.compoundOf objs.toList o
-          let ambiguous := (cs.mapM (Core.partReading (Core.declared objs.toList) n)).isNone
-          let gives := if ambiguous then "ambiguous"
-            else s!"{imp.length} implied, {(imp.filter (!objs.contains ·)).length} unsaid"
-          dumped := dumped.push s!"COMPOUND\t{" ".intercalate n}\t{cs.map (" ".intercalate ·)}\t{gives}"
-      | _ => pure ()
+  if dump == some "compound" then dumped := dumped ++ compoundLines objs.toList
   objs := (Core.withCompounds objs.toList).toArray
+  let nImplied := objs.size - nSaid
   -- a clause that says a declared reading's bound adjectives bare reads that reading (bindClauses)
-  let dsB := Core.declared objs.toList ++ (Core.altsOf objs.toList).map (·.2)
-  let nBare := (objs.toList.filter fun o => bindClauses dsB o != o).length
-  objs := objs.map (bindClauses dsB)
+  let ds1 := Core.declared objs.toList ++ (Core.altsOf objs.toList).map (·.2)
+  let nBare := (objs.toList.filter fun o => bindClauses ds1 o != o).length
+  objs := objs.map (bindClauses ds1)
+  let tested := Restated.of ds1 said objs
+  said := tested.said
+  objs := tested.objs
+  let dsB := tested.ds
   -- a clause said of a subtype, of what identifies an instance or of a sibling type is read in full (Core.InFull.raise)
   let full0 := FullReading.of dsB objs.toList
   let inFull := full0.read
@@ -1612,6 +1636,16 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
     return if refusedCount + outside + unread + unspoken == 0 then 0 else 1
   if timed then IO.eprintln s!"parse {(← IO.monoMsNow) - t0} ms"
   let (parsed, sh) := Core.compileFast objs.toList
+  -- the constraints that warn, stored and read back beside those that refuse
+  let nm := Core.namedOf objs.toList
+  let as := Core.altsOf objs.toList
+  let sp := Core.Join.subPairs objs.toList
+  let res := Core.resolveIn nm as
+  let vals' := (Core.valueNouns objs.toList).contains
+  let jr := Core.Join.jruleOfIn sp vals' res
+  let pl := Core.playedIn (Core.roleTable nm objs.toList)
+  let pa := Core.playedAllIn (Core.roleTableAll sp nm objs.toList)
+  let dsch := Core.deonticOfIn nm as sh pl pa jr objs.toList
   -- what the compile before said, whose declarations keep their ordinals (Core.Bootstrap.placed)
   let before : Option Lean.Json ← do
     let some path ← IO.getEnv "CENSUS_BEFORE" | pure none
@@ -1624,7 +1658,7 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
     return rows.filterMap fun | k :: vs => some (k, vs) | [] => none
   let installs := (← IO.getEnv "CENSUS_EMIT").isSome && service.isNone
   let placed := if installs then some ((factsBefore "schema").toOption.getD []) else none
-  let boot ← IO.ofExcept (Core.Bootstrap.fromReadings objs.toList (parsed, sh) stored placed)
+  let boot ← IO.ofExcept (Core.Bootstrap.fromReadings objs.toList (parsed, sh) stored placed dsch)
   if let some b := boot then
     IO.println (s!"bootstrap: {b.model.schema.fts.length} fact types, {b.model.schema.ucs.length} keys, " ++
       s!"{b.model.mandatory.length} mandatory roles, {b.model.implications.length} comparisons, " ++
@@ -1641,12 +1675,10 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
   IO.println s!"rules and facts said together read with each comparison with a literal in full: {nLiterals}"
   IO.println s!"subtype definitions read as the subtype they declare: {nDefined}"
   IO.println s!"sentences with a clause read in full: {nFull}"
-  IO.println (s!"compound reference schemes: {nSchemes}, abbreviating {objs.size - nSaid} sentences the corpus " ++
+  IO.println (s!"compound reference schemes: {nSchemes}, abbreviating {nImplied} sentences the corpus " ++
     "does not say")
   -- CSDP step 1. Use one resolution for the report and the population.
   -- It includes objectifications, alternates and the whole subtype relation.
-  let nm := Core.namedOf objs.toList
-  let as := Core.altsOf objs.toList
   let sublinks := Core.subtypePairs objs.toList
   let readFact := Core.instanceOfIn (Core.Reader.of nm as sublinks)
   let saidFacts := objs.toList.filter fun o => match o with | .fact _ _ => true | _ => false
@@ -1680,10 +1712,6 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
   IO.println s!"join subset sentences: {nJ.length}, compiled to {sch.subs.length} pairs of joins"
   let drs := objs.toList.filter fun o => match o with | .drule .. => true | _ => false
   let ds := Core.declared objs.toList
-  let sp := Core.Join.subPairs objs.toList
-  let res := Core.resolveIn nm as
-  let vals' := (Core.valueNouns objs.toList).contains
-  let jr := Core.Join.jruleOfIn sp vals' res
   let js := drs.filterMap jr
   let jok := js.filter fun p => Core.Join.positiveB p.2 && Core.Join.safeB p.2
   let neg := js.filter fun p => !Core.Join.positiveB p.2
@@ -1706,20 +1734,19 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
     | .drule _ c _, some (_, r) => Core.assertedOnlyD nm as dk c.r && Core.factLegs r && Core.testable r
     | _, _ => false
   let vals := Core.valsOf objs.toList
-  let pl := Core.playedIn (Core.roleTable nm objs.toList)
   let pr := Core.playedArIn (Core.roleTableAr sp nm objs.toList)
   let vt := Core.valTestsOfV pr vals
   let rings := objs.toList.filter fun o => match o with | .ring .. => true | _ => false
   let rt := (rings.flatMap (Core.ringOfD nm as)).eraseDups
   let choices := objs.toList.filter fun o => match o with | .choice .. => true | _ => false
-  let ct := choices.flatMap (Core.choiceOfIn res sh pl)
+  let ct := choices.flatMap (Core.choiceOfIn sp vals' res sh pl)
   let disjs := objs.toList.filter fun o => match o with | .disj .. => true | _ => false
-  let dt := disjs.flatMap (Core.choiceOfIn res sh pl)
+  let dt := disjs.flatMap (Core.choiceOfIn sp vals' res sh pl)
   let deonDisjs := objs.toList.filter fun o => match o with | .deontic _ (.disj ..) => true | _ => false
   let it := objs.toList.flatMap (Core.conjTestsIn jr false)
   let cts := (objs.toList.flatMap (Core.comparisonsIn sp res vals' [])).eraseDups
   let roleChoices := objs.toList.filter fun o => match o with | .choiceOf .. => true | _ => false
-  let rct := roleChoices.flatMap (Core.choiceOfIn res sh pl)
+  let rct := roleChoices.flatMap (Core.choiceOfIn sp vals' res sh pl)
   let one : Verbalization.Obj → Bool := fun o => match o with
     | .disj _ _ [_] | .deontic _ (.disj _ _ [_]) => true
     | _ => false
@@ -1744,9 +1771,7 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
       | .disj e x as | .deontic _ (.disj e x as) =>
         IO.println s!"DISJ\t{s}\t{((Core.disjRoles res e x as).getD []).map (·.1)}"
       | _ => pure ()
-  let pa := Core.playedAllIn (Core.roleTableAll sp nm objs.toList)
   let ik := Core.ftKeyIn nm Core.instReading
-  let dsch := Core.deonticOfIn nm as sh pl pa jr objs.toList
   let obliged := objs.toList.flatMap Core.obliged
   let oneOb := fun (o : Verbalization.Obj) => Core.deonticOfIn nm as sh pl pa jr [.deontic .obligatory o]
   let gives := obliged.filter fun o => let d := oneOb o
@@ -1787,16 +1812,16 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
           IO.println s!"IMPOSSIBLE\t{if d then "forbidden" else "impossible"}\t{why}\t{s}"
       | _ => pure ()
   let clausesNamed : Verbalization.Obj → Bool := fun
-    | .choice _ x cs => (Core.clauseFTs res x cs).isSome
+    | .choice _ x cs => (Core.clausesIn sp vals' res x cs).isSome
     | _ => false
   let byHolds := fun (os : List Verbalization.Obj) =>
     let ks := os.map fun o => match o with
       | .choice .atMostOne .. => "at most one" | .choice .exactlyOne .. => "exactly one"
       | .choice .atLeastOne .. => "at least one" | _ => ""
     ks.eraseDups.map fun k => (k, (ks.filter (· == k)).length)
-  IO.println (s!"choices whose every clause names a unary fact type of their noun: " ++
-    s!"{byHolds (choices.filter clausesNamed)} of {choices.length}; the rest, a clause a subtype's or no declared " ++
-    s!"unary reading: {byHolds (choices.filter (!clausesNamed ·))}")
+  IO.println (s!"choices whose every clause names a unary fact type or a subtype of their noun: " ++
+    s!"{byHolds (choices.filter clausesNamed)} of {choices.length}; the rest, a clause no declared " ++
+    s!"unary reading or subtype: {byHolds (choices.filter (!clausesNamed ·))}")
   mark "choices"
   let ringKind : Verbalization.Ring → String := fun
     | .irreflexive => "irreflexive" | .asymmetric => "asymmetric" | .antisymmetric => "antisymmetric"
@@ -2216,7 +2241,8 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
     -- what each sentence gives of the constraints that refuse a write, and of those that warn, for a violation to be
     -- answered with the sentence
     let told := fun (s : String) => String.ofList (s.toList.dropWhile fun c => c == '*' || c == '+' || c == ' ') ++ "."
-    let refusing := given.zip (claimed.map fun (s, _) => told s)
+    let refusing := (Core.Bootstrap.withFiled objs.toList (parsed, sh) ((claimed.map Prod.snd).zip given)).zip
+      (claimed.map fun (s, _) => told s)
     let warning := (said.toList.flatMap fun (s, o) => (Core.obliged o).map fun x => (oneOb x, told s)) ++ refusing
     let ns := Core.Serve.tnames sch playerOf refusing
     let says : Core.Serve.Says :=
@@ -2227,13 +2253,13 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
       let k ← Core.ftKeyIn nm r
       return (Core.Publication.objectifies, [" ".intercalate n, k])
     let A : Core.Serve.App := if let some b := boot then
-      { Core.Serve.replayApp { b.model with controls := b.model.controls ++ nestedFacts } sch ms with
-        ns, says, sealed := sealedNs }
+      { Core.Serve.replayApp { b.model with controls := b.model.controls ++ nestedFacts } sch ms (some says) with
+        ns, sealed := sealedNs }
       else
       { S := sch, P := P, ns := ns, names := held,
         pl := pl, ik := ik.getD "", fl := fl, up := Core.Membership.linksOf sublinks, cur := cur,
-        mandatoryQueries := Core.Serve.mandatoryLookups mapping fts sch (ik.getD ""),
-        participationQueries := Core.Serve.participationLookups mapping fts sch (ik.getD ""),
+        mandatoryQueries := [sch, says.D].flatMap (Core.Serve.mandatoryLookups mapping fts · (ik.getD "")),
+        witnessQueries := [sch, says.D].flatMap (Core.Serve.witnessLookups mapping fts ·),
         ms := ms, tabs := mapping.tables, independent := independent.map (" ".intercalate ·),
         references := refsOf.map (" ".intercalate ·),
         fts := fts.map fun x => (x.1, x.2.map fun n => " ".intercalate n), says := says, sealed := sealedNs,
@@ -2241,7 +2267,7 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
     let A := { A.withReach.withAbout with signed := Core.Actor.rolesOf said0 }
     let A := if boot.isSome then A else
       A.withRoles (Core.Serve.filing ik fts ((ik.getD "", 2) :: held.map (·, 0)) sublinks valueTypes independent)
-    if timed then stamp "the app" (A.mandatoryQueries.length + A.participationQueries.length)
+    if timed then stamp "the app" (A.mandatoryQueries.length + A.witnessQueries.length)
     let reads := A.reach.reads.map (·.1)
     IO.println (s!"reach: {reads.length} reads at {A.reach.roles.length} roles, {(reads.filter (·.pos.isNone)).length} whole, " ++
       s!"{A.reach.flows.length} values passed on, {A.reach.gives.length} given, {A.reach.keys.length} conclusions, " ++

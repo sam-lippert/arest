@@ -239,7 +239,7 @@ def givenFast (objs : List Sentence) (sh : List String) (os : List Sentence) : L
     tests := testsOfD ds as dk jr o ++ (match o with
         | .values n vs =>
           if !vs.isEmpty && agreed vals n vs then (pr n).map fun (k, j, ar) => valTest (valKey n) k j ar else []
-        | _ => []) ++ (bodies o).flatMap (ringOfD ds as) ++ (bodies o).flatMap (choiceOfIn res sh pl) ++
+        | _ => []) ++ (bodies o).flatMap (ringOfD ds as) ++ (bodies o).flatMap (choiceOfIn sp vt res sh pl) ++
       (obliged o).flatMap (obligedTestsIn jr) ++ conjTestsIn jr false o ++ conjTestsIn jr true o ++
       (cmp [] o ++ (obliged o).flatMap (cmp obligatory))
     lits := match o with
