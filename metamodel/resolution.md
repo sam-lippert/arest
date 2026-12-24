@@ -580,6 +580,7 @@ Operation 'clock' is registrable.
 Operation 'crypt:encrypt' is registrable.
 Operation 'crypt:decrypt' is registrable.
 Operation 'crypt:genkey' is registrable.
+Operation 'crypt:verify' is registrable.
 Operation 'storage:engine' is registrable.
 
 Operation 'synthesize' is registered.
@@ -588,6 +589,7 @@ Operation 'clock' is registered.
 Operation 'crypt:encrypt' is registered.
 Operation 'crypt:decrypt' is registered.
 Operation 'crypt:genkey' is registered.
+Operation 'crypt:verify' is registered.
 Operation 'storage:engine' is registered.
 
 ## Def 9 boundary rows
@@ -1120,3 +1122,20 @@ Function 'crypt:decrypt' is inverted by Function 'crypt:encrypt'.
 Function 'crypt:genkey' has Definition Origin 'registered'.
 Function 'crypt:genkey' accepts Type Expression 'env-path'.
 Function 'crypt:genkey' yields Type Expression 'key-fingerprint'.
+
+<!-- AND WHETHER A SIGNATURE IS A TEXT'S, which a public key decides and no
+     secret does. It answers T or F, and is bottom for an algorithm the host
+     does not know. RS256 and ES256 are known, by the names RFC 7518 gives
+     them. The key is one JSON Web Key as its issuer serves it, and the
+     signature is in base64url, so both are taken as a signed token has them.
+     A malformed signature is not the text's, and neither is one under a key
+     that the algorithm does not take: an RSA key of 2048 to 8192 bits, or
+     one on P-256.
+
+     THE REST OF A TOKEN IS NOT THE HOST'S. Which part of it is signed, which
+     key its kid names, for whom it was issued, by whom and until when are
+     facts that rules decide on. The algorithm is the caller's to choose, not
+     the token's to say. -->
+Function 'crypt:verify' has Definition Origin 'registered'.
+Function 'crypt:verify' accepts Type Expression 'algorithm-key-text-and-signature'.
+Function 'crypt:verify' yields Type Expression 'boolean'.

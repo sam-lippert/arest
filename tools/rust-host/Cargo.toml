@@ -22,7 +22,7 @@ required-features = ["platform"]
 
 [features]
 default = ["platform"]
-platform = ["dep:rusqlite", "dep:sha2", "dep:aes-gcm", "dep:base64", "dep:getrandom", "dep:hmac", "dep:mimalloc", "dep:ureq"]
+platform = ["dep:rusqlite", "dep:sha2", "dep:aes-gcm", "dep:base64", "dep:getrandom", "dep:hmac", "dep:mimalloc", "dep:ureq", "dep:ring"]
 
 [dependencies]
 rusqlite = { version = "=0.32.1", features = ["bundled"], optional = true }
@@ -37,6 +37,8 @@ hmac = { version = "0.12", optional = true }
 mimalloc = { version = "0.1", default-features = false, optional = true }
 # HTTP out, over TLS
 ureq = { version = "2.12", default-features = false, features = ["tls", "gzip"], optional = true }
+# signatures checked, by the library that TLS stands on; it has no build for firmware
+ring = { version = "0.17", optional = true }
 
 # firmware has no entropy of its own to ask for: the processor's
 [target.'cfg(target_os = "uefi")'.dependencies]

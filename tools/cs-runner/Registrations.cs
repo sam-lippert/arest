@@ -103,6 +103,11 @@ public static class Registrations
         // host's key. Its iv is drawn from the key and the value, so one value seals to one ciphertext.
         Arest.Register("env:seal", x => EnvSeal(x, MasterKey(root)));
         Arest.Register("crypt:genkey", GenKey);
+        // <algorithm, key, text, signature> -> boolean: whether the signature is the text's under the public key, by
+        // RS256 or ES256. The key is a JSON Web Key's text and the signature is in base64url, as a signed token and its
+        // issuer write them (RFC 7515, 7517, 7518). A malformed signature is none, and so is any under a key the
+        // algorithm does not take.
+        Arest.Register("crypt:verify", Verify);
         Arest.Register("crypt:keyed", x => Present(MasterKey(root)) ? "T" : "F");
         // <request, credential, wait> -> <status, text, address>: a request the core wrote, a JSON object, sent once with no
         // redirect followed, after so many milliseconds where a wait is given; the credential <header, encoding, the
@@ -223,6 +228,52 @@ public static class Registrations
     }
 
     // ---- crypt ---------------------------------------------------------------------------------------------
+
+    // what base64url says without padding, and no other writing of it
+    static byte[] Octets(string s)
+    {
+        var padding = new string('=', (4 - s.Length % 4) % 4);
+        var b = Convert.FromBase64String(s.Replace('-', '+').Replace('_', '/') + padding);
+        if (Convert.ToBase64String(b).TrimEnd('=').Replace('+', '-').Replace('/', '_') != s)
+            throw new FormatException("not base64url");
+        return b;
+    }
+
+    // a number's bits, where its octets are as few as it takes
+    static long Bits(byte[] b) { return b[0] == 0 ? 0 : new System.Numerics.BigInteger(b, true, true).GetBitLength(); }
+
+    static object Verify(object x)
+    {
+        string algorithm = Text(Arest.At(x, 0)), key = Text(Arest.At(x, 1));
+        string signed = Text(Arest.At(x, 2)), signature = Text(Arest.At(x, 3));
+        var rsa = algorithm == "RS256";
+        if (!rsa && algorithm != "ES256")
+            throw new Exception("crypt:verify: this host knows no algorithm " + algorithm);
+        try
+        {
+            using (var doc = JsonDocument.Parse(key))
+            {
+                Func<string, string> member = n => doc.RootElement.GetProperty(n).GetString();
+                byte[] said = Encoding.UTF8.GetBytes(signed), given = Octets(signature);
+                if (rsa)
+                {
+                    byte[] n = Octets(member("n")), e = Octets(member("e"));
+                    if (member("kty") != "RSA" || Bits(n) < 2048 || Bits(n) > 8192 || Bits(e) == 0) return "F";
+                    using (var k = RSA.Create(new RSAParameters { Modulus = n, Exponent = e }))
+                    {
+                        var valid = k.VerifyData(said, given, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+                        return valid ? "T" : "F";
+                    }
+                }
+                byte[] px = Octets(member("x")), py = Octets(member("y"));
+                if (member("kty") != "EC" || member("crv") != "P-256" || px.Length != 32 || py.Length != 32) return "F";
+                var point = new ECPoint { X = px, Y = py };
+                using (var k = ECDsa.Create(new ECParameters { Curve = ECCurve.NamedCurves.nistP256, Q = point }))
+                    return k.VerifyData(said, given, HashAlgorithmName.SHA256) ? "T" : "F";
+            }
+        }
+        catch (Exception) { return "F"; }
+    }
 
     static object Encrypt(object x)
     {

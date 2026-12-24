@@ -16,8 +16,10 @@ import time
 import unittest
 from contextlib import closing
 from http.client import HTTPConnection
+from uuid import uuid4
 
 import effects
+import evaluator
 import hosts
 from effects import ROOT
 
@@ -199,5 +201,40 @@ class Calls(Served, effects.Effects):
         self.assertEqual(facts["ParcelIsAccepted"], [["p1"]])
 
 
+class Signatures(Served, unittest.TestCase):
+    """What crypt:verify answers on the Worker's own cryptography, of the cases evaluator.py puts to the other hosts."""
+
+    def test_signatures(self):
+        self.root = evaluator.LEAN / f".lake/build/worker-{uuid4().hex}"
+        store = self.root / "store"
+        store.mkdir(parents=True)
+        self.addCleanup(shutil.rmtree, self.root, ignore_errors=True)
+        shutil.copy(evaluator.LEAN / "tests/signatures.lam", store / "app.lam")
+        (store / "store.db").touch()
+        self.serve(store)
+
+        def verified(*operands):
+            call = {"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                    "params": {"name": "verified", "arguments": {"args": operands}}}
+            status, said = self.plain("POST", "/mcp", json.dumps(call),
+                                      {"Content-Type": "application/json", "Authorization": "Bearer client"})
+            self.assertEqual(status, 200, said + self.log())
+            result = json.loads(said)["result"]
+            return result["isError"], result["content"][0]["text"]
+
+        answered, refused = evaluator.signatures()
+        wrong, text = verified(*[operand for _, operand, _ in answered])
+        self.assertFalse(wrong, text)
+        for (case, _, expected), said in zip(answered, json.loads(text), strict=True):
+            with self.subTest(case=case):
+                self.assertEqual(said, expected)
+        for case, operand in refused:
+            with self.subTest(case=case):
+                wrong, text = verified(operand)
+                self.assertTrue(wrong, text)
+                self.assertNotIn("unresolved", text)
+
+
 if __name__ == "__main__":
-    unittest.main(argv=[sys.argv[0], *(sys.argv[1:] or ["Http.test_requests", "Tools.test_tools", "Calls.test_call"])])
+    unittest.main(argv=[sys.argv[0], *(sys.argv[1:] or ["Http.test_requests", "Tools.test_tools", "Calls.test_call",
+                                                        "Signatures.test_signatures"])])

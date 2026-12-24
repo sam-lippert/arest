@@ -1,0 +1,7 @@
+DOC("Whether each signature is its text's under its key. evaluator.py and worker.py ask verb:verified.");
+DEF("route:unanswered",
+    S(A("COMP"), A("implode"), S(A("CONS"), K(A(": ")), A("id"))));
+DEF("app:checked",
+    K(S(S(A("verified"), A("Whether each signature is its text's under its key.")))));
+DEF("verb:verified",
+    S(A("COMP"), S(A("ALPHA"), A("crypt:verify")), N(3)));

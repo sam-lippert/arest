@@ -48,6 +48,38 @@ fn random(n: usize) -> Result<Vec<u8>, String> { let mut b = vec![0u8; n]; getra
 fn b64e(b: &[u8]) -> String { use base64::Engine; base64::engine::general_purpose::STANDARD.encode(b) }
 fn b64d(s: &str) -> Result<Vec<u8>, String> { use base64::Engine; base64::engine::general_purpose::STANDARD.decode(s).map_err(err) }
 
+#[cfg(not(target_os = "uefi"))]
+fn verify(x: &V) -> R {
+    use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
+    use ring::signature::{RsaPublicKeyComponents, UnparsedPublicKey};
+    use ring::signature::{ECDSA_P256_SHA256_FIXED, RSA_PKCS1_2048_8192_SHA256};
+    let (algorithm, key) = (text(&at(x, 0)?)?, text(&at(x, 1)?)?);
+    let (signed, signature) = (text(&at(x, 2)?)?, text(&at(x, 3)?)?);
+    let rsa = &*algorithm == "RS256";
+    if !rsa && &*algorithm != "ES256" {
+        return Err(format!("crypt:verify: this host knows no algorithm {}", algorithm));
+    }
+    let valid = || -> Option<()> {
+        let key = crate::wire::parse(&key).ok()?;
+        let member = |name: &str| crate::wire::member(&key, name).and_then(|v| text(&v).ok());
+        let is = |name: &str, value: &str| member(name).filter(|v| &**v == value).map(|_| ());
+        let octets = |name: &str| URL_SAFE_NO_PAD.decode(member(name)?.as_bytes()).ok();
+        let signature = URL_SAFE_NO_PAD.decode(signature.as_bytes()).ok()?;
+        if rsa {
+            is("kty", "RSA")?;
+            let key = RsaPublicKeyComponents { n: octets("n")?, e: octets("e")? };
+            key.verify(&RSA_PKCS1_2048_8192_SHA256, signed.as_bytes(), &signature).ok()
+        } else {
+            is("kty", "EC")?;
+            is("crv", "P-256")?;
+            let coordinate = |name: &str| octets(name).filter(|b| b.len() == 32);
+            let point = [vec![4], coordinate("x")?, coordinate("y")?].concat();
+            UnparsedPublicKey::new(&ECDSA_P256_SHA256_FIXED, point).verify(signed.as_bytes(), &signature).ok()
+        }
+    };
+    Ok(a(if valid().is_some() { "T" } else { "F" }))
+}
+
 // AES-256-GCM under the SHA-256 of the key's text, one text atom: base64 of iv (12) || tag (16) || ciphertext
 fn encrypt(x: &V) -> R {
     encrypt_with(&text(&at(x, 0)?)?, text(&at(x, 1)?)?.as_bytes(), random(12)?)
@@ -502,6 +534,13 @@ pub fn register_all(lambda_path: &str) -> Result<(), String> {
     let r6 = root.clone();
     reg("fetch", move |x| fetch(x, master_key(&r6)))?;
     reg("crypt:genkey", genkey)?;
+    // <algorithm, key, text, signature> -> boolean: whether the signature is the text's under the public key, by RS256
+    // or ES256. The key is a JSON Web Key's text and the signature is in base64url, as a signed token and its issuer
+    // write them (RFC 7515, 7517, 7518). A malformed signature is none, and so is any under a key the algorithm does not
+    // take.
+    // ring has no build for firmware, where the name stays unresolved.
+    #[cfg(not(target_os = "uefi"))]
+    reg("crypt:verify", verify)?;
     let r3 = root.clone();
     reg("crypt:keyed", move |_| Ok(a(if master_key(&r3).is_some() { "T" } else { "F" })))?;
     let r4 = root.clone();

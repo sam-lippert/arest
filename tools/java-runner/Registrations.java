@@ -1,10 +1,21 @@
+import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
+import java.security.AlgorithmParameters;
+import java.security.GeneralSecurityException;
+import java.security.KeyFactory;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
+import java.security.Signature;
+import java.security.spec.ECGenParameterSpec;
+import java.security.spec.ECParameterSpec;
+import java.security.spec.ECPoint;
+import java.security.spec.ECPublicKeySpec;
+import java.security.spec.KeySpec;
+import java.security.spec.RSAPublicKeySpec;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.PreparedStatement;
@@ -138,6 +149,11 @@ public final class Registrations {
         // env-path -> key-fingerprint: a new key appended to the file, never
         // answered; refused where a key is set or already in the file
         Arest.register("crypt:genkey", Registrations::genkey);
+        // <algorithm, key, text, signature> -> boolean: whether the signature is the text's under the public key, by
+        // RS256 or ES256. The key is a JSON Web Key's text and the signature is in base64url, as a signed token and its
+        // issuer write them (RFC 7515, 7517, 7518). A malformed signature is none, and so is any under a key the
+        // algorithm does not take.
+        Arest.register("crypt:verify", Registrations::verify);
         // object -> boolean: whether the platform holds a key
         Arest.register("crypt:keyed", x -> present(masterKey()) ? "T" : "F");
         // <request, credential, wait> -> <status, text, address>: a request as lambda writes it, a JSON object of its
@@ -349,6 +365,50 @@ public final class Registrations {
 
     static SecretKeySpec aesKey(Object key) {
         return new SecretKeySpec(sha256(text(key).getBytes(StandardCharsets.UTF_8)), "AES");
+    }
+
+    // what base64url says without padding, and no other writing of it
+    static byte[] octets(Object s) {
+        byte[] b = Base64.getUrlDecoder().decode((String) s);
+        if (!Base64.getUrlEncoder().withoutPadding().encodeToString(b).equals(s))
+            throw new IllegalArgumentException("not base64url");
+        return b;
+    }
+
+    // a number, its octets as few as it takes
+    static BigInteger whole(Object s) {
+        byte[] b = octets(s);
+        if (b[0] == 0) throw new IllegalArgumentException("a number with a leading zero");
+        return new BigInteger(1, b);
+    }
+
+    static Object verify(Object x) {
+        String algorithm = text(Arest.at(x, 0)), key = text(Arest.at(x, 1));
+        String signed = text(Arest.at(x, 2)), signature = text(Arest.at(x, 3));
+        boolean rsa = "RS256".equals(algorithm);
+        if (!rsa && !"ES256".equals(algorithm))
+            throw new RuntimeException("crypt:verify: this host knows no algorithm " + algorithm);
+        try {
+            Map<?, ?> k = (Map<?, ?>) Gui.Json.parse(key);
+            KeySpec given;
+            if (rsa) {
+                BigInteger n = whole(k.get("n"));
+                if (!"RSA".equals(k.get("kty")) || n.bitLength() < 2048 || n.bitLength() > 8192) return "F";
+                given = new RSAPublicKeySpec(n, whole(k.get("e")));
+            } else {
+                byte[] px = octets(k.get("x")), py = octets(k.get("y"));
+                if (!"EC".equals(k.get("kty")) || !"P-256".equals(k.get("crv"))) return "F";
+                if (px.length != 32 || py.length != 32) return "F";
+                AlgorithmParameters curve = AlgorithmParameters.getInstance("EC");
+                curve.init(new ECGenParameterSpec("secp256r1"));
+                ECPoint point = new ECPoint(new BigInteger(1, px), new BigInteger(1, py));
+                given = new ECPublicKeySpec(point, curve.getParameterSpec(ECParameterSpec.class));
+            }
+            Signature check = Signature.getInstance(rsa ? "SHA256withRSA" : "SHA256withECDSAinP1363Format");
+            check.initVerify(KeyFactory.getInstance(rsa ? "RSA" : "EC").generatePublic(given));
+            check.update(signed.getBytes(StandardCharsets.UTF_8));
+            return check.verify(octets(signature)) ? "T" : "F";
+        } catch (GeneralSecurityException | RuntimeException e) { return "F"; }
     }
 
     static byte[] sha256(byte[] b) {

@@ -94,6 +94,10 @@ function register(lambdaPath, lambdaText, store, kept) {
   // env-path -> key-fingerprint: a new key appended to the file, never answered; refused where a key is set or
   // already in the file
   world("crypt:genkey", genkey);
+  // <algorithm, key, text, signature> -> boolean: whether the signature is the text's under the public key, by RS256 or
+  // ES256. The key is a JSON Web Key's text and the signature is in base64url, as a signed token and its issuer write
+  // them (RFC 7515, 7517, 7518). A malformed signature is none, and so is any under a key the algorithm does not take.
+  reg("crypt:verify", verify);
   // object -> boolean: whether the platform holds a key
   reg("crypt:keyed", () => (present(masterKey(root)) ? "T" : "F"));
   // <request, credential, wait> -> <status, text, address>: a request the core wrote, a JSON object, sent once with no
@@ -216,6 +220,29 @@ function decrypt(x) {
   d.setAuthTag(all.subarray(12, 28));
   try { return Buffer.concat([d.update(all.subarray(28)), d.final()]).toString("utf8"); }
   catch (e) { throw new Error("crypt:decrypt: " + e.message); }
+}
+
+// what base64url says without padding, and no other writing of it
+function octets(s) {
+  const b = Buffer.from(s, "base64url");
+  if (b.toString("base64url") !== s) throw new Error("not base64url");
+  return b;
+}
+// a number's bits, where its octets are as few as it takes
+const bits = (b) => (b[0] ? 8 * b.length - (Math.clz32(b[0]) - 24) : 0);
+
+function verify(operand) {
+  const [algorithm, key, signed, signature] = [0, 1, 2, 3].map((i) => text(A.at(operand, i)));
+  const rsa = algorithm === "RS256";
+  if (!rsa && algorithm !== "ES256") throw new Error("crypt:verify: this host knows no algorithm " + algorithm);
+  try {
+    const { kty, crv, n, e, x, y } = JSON.parse(key);
+    const size = rsa ? bits(octets(n)) : 0;
+    if (rsa ? kty !== "RSA" || size < 2048 || size > 8192 || bits(octets(e)) === 0
+      : kty !== "EC" || crv !== "P-256" || octets(x).length !== 32 || octets(y).length !== 32) return "F";
+    const given = { key: rsa ? { kty, n, e } : { kty, crv, x, y }, format: "jwk", dsaEncoding: "ieee-p1363" };
+    return crypto.verify("sha256", Buffer.from(signed, "utf8"), given, octets(signature)) ? "T" : "F";
+  } catch (e) { return "F"; }
 }
 
 function genkey(x) {

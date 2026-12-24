@@ -65,6 +65,7 @@ dependencies = [
  "getrandom 0.2.17",
  "hmac",
  "mimalloc",
+ "ring",
  "rusqlite",
  "sha2",
  "ureq",

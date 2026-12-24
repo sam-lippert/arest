@@ -3,8 +3,8 @@
 Run python -B tools/lean-host/tests/evaluator.py after building the hosts hosts.py names. AREST_TEST_HOSTS lists some of
 them, as in java,js. LambdaHost/Core/EmitTests.lean writes the cases: the forms of small schemas over every population
 of a few facts, each with the answer evF gives. AREST_CORE_TESTS_DIR names a folder that already holds them, as
-app.lam, for a machine without Lean. primitives.lam holds the edges of the primitives and fetch.lam a call
-to a service that quotes its credential, and neither needs Lean.
+app.lam, for a machine without Lean. primitives.lam holds the edges of the primitives, fetch.lam a call to a service
+that quotes its credential and signatures.lam the check of a signature, and none of them needs Lean.
 """
 
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -18,7 +18,7 @@ import unittest
 import unittest.mock
 from uuid import uuid4
 
-from effects import HOSTS, TOOLS, durable
+from effects import BUN, HOSTS, TOOLS, durable
 
 LEAN = TOOLS / "lean-host"
 NAMES = os.environ.get("AREST_TEST_HOSTS", "java,js,cs,rust,wasm").split(",")
@@ -116,6 +116,36 @@ class Fetch(unittest.TestCase):
                         self.assertFalse(refused, text)
                         sealed, (status, said, _) = json.loads(text)
                         self.assertEqual((status, json.loads(said)), ("200", ["Basic " + sealed, "Basic YTpi", sealed]))
+
+
+def signatures():
+    """The cases of signatures.js: those crypt:verify answers, and those it is bottom for."""
+    made = subprocess.run([BUN, LEAN / "tests/signatures.js"], check=True, capture_output=True, encoding="utf-8")
+    return json.loads(made.stdout).values()
+
+
+class Signatures(unittest.TestCase):
+    """What crypt:verify answers, the same on every host, of signatures under keys made for this run."""
+
+    def test_signatures(self):
+        store = LEAN / f".lake/build/signatures-{uuid4().hex}"
+        store.mkdir(parents=True)
+        self.addCleanup(shutil.rmtree, store, ignore_errors=True)
+        shutil.copy(LEAN / "tests/signatures.lam", store / "app.lam")
+        (store / "store.db").touch()
+        answered, refused = signatures()
+        for name in NAMES:
+            with self.subTest(host=name):
+                wrong, text = ask(store, name, ["verified"], *[operand for _, operand, _ in answered])["verified"]
+                self.assertFalse(wrong, text)
+                for (case, _, expected), said in zip(answered, json.loads(text), strict=True):
+                    with self.subTest(case=case):
+                        self.assertEqual(said, expected)
+            for case, operand in refused:
+                with self.subTest(host=name, case=case):
+                    wrong, text = ask(store, name, ["verified"], operand)["verified"]
+                    self.assertTrue(wrong, text)
+                    self.assertNotIn("unresolved", text)
 
 
 if __name__ == "__main__":

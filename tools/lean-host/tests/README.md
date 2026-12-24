@@ -57,9 +57,15 @@ trigger, and the Status a compile carries.
 [schema.py](schema.py) covers the relational schema of a package's readings: it runs
 the statements in SQLite, checks what is said beside them, and asks the schema server.
 
+[evaluator.py](evaluator.py) holds each host to what the proofs' evaluator
+answers, to the edges of the primitives, and to what `fetch` and `crypt:verify`
+answer. [signatures.js](signatures.js) makes the keys and the signatures of the
+last at each run. `python -B tools/lean-host/tests/evaluator.py Signatures`
+runs them alone, without Lean.
+
 [worker.py](worker.py) runs the Worker with wrangler, puts the requests of
-hosts.py to it, and has the app make a call: the reply is held back while the
-store is read and a second submission waits.
+hosts.py and the signatures to it, and has the app make a call: the reply is
+held back while the store is read and a second submission waits.
 
 [uefi.py](uefi.py) boots the UEFI image under QEMU, puts the same HTTP requests
 to it, and reads a committed state again after the power is cut.

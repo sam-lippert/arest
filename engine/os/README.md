@@ -40,4 +40,5 @@ answers to the Java host's, and cuts the power after a write.
 - One request is answered at a time. There are no event streams.
 - It makes no calls outside. One the app owes is recorded as failed, as any
   call is that gets no reply.
+- It checks no signature. `crypt:verify` is bottom there, an unresolved atom.
 - There is no write-ahead log. SQLite asks the firmware to flush each commit.
