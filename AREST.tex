@@ -42,7 +42,7 @@
 \maketitle
 
 \begin{abstract}
-A database schema, a family of state-machine workflows, and a REST API with hypermedia navigation are usually three artifacts kept in sync by hand. This paper treats them as projections of one executable object. Backus's Applicative State Transition system~\cite{backus78} carries a $\mathit{FILE}$ store it never structures; Codd's relations~\cite{codd70} supply the structure, Object-Role Modeling~\cite{halpin08} supplies the processes, and the representation function $\rho$ connects facts to the functions they denote. Within a syntactically restricted fragment with stratified negation, deterministic total base operations, and acyclic value introduction, running an \emph{application} is finite reduction over an explicit finite candidate fact space. The emitted HATEOAS surface is proved equal to the controls admitted by the operational command semantics induced by the current schema and population, so a separately authored sound and complete control map duplicates rather than adds model information. Host-registered functions form an enumerable boundary beyond which totality is not guaranteed. The object is self-similar: it extends its own schema and contains isolated copies of itself, so a tenant is a sub-store and a tenant's tenants are sub-sub-stores, each a full instance subject to the same fragment conditions. A reference implementation is available~\cite{arest}.
+A database schema, a family of state-machine workflows, and a REST API with hypermedia navigation are usually three artifacts kept in sync by hand. This paper treats them as projections of one executable object. Backus's Applicative State Transition system~\cite{backus78} carries a $\mathit{FILE}$ store it never structures; Codd's relations~\cite{codd70} supply the structure, Object-Role Modeling~\cite{halpin08} supplies the processes, and the representation function $\rho$ connects facts to the functions they denote. Each reading is at once a sentence of the domain and a statement of typed predicate logic about the population, and the object compiled from it is that statement in relational algebra, equal to it by Codd's reduction~\cite{codd72}. Within a syntactically restricted fragment with stratified negation, deterministic total base operations, and acyclic value introduction, running an \emph{application} is finite reduction over an explicit finite candidate fact space. The emitted HATEOAS surface is proved equal to the controls admitted by the operational command semantics induced by the current schema and population, so a separately authored sound and complete control map duplicates rather than adds model information. Host-registered functions form an enumerable boundary beyond which totality is not guaranteed. The object is self-similar: it extends its own schema and contains isolated copies of itself, so a tenant is a sub-store and a tenant's tenants are sub-sub-stores, each a full instance subject to the same fragment conditions. An implementation is an AREST system by the answers and successor states it gives, however its definitions are held. A reference implementation is available~\cite{arest}.
 \end{abstract}
 
 
@@ -55,6 +55,13 @@ At the bottom we identify a population with its characteristic function over the
 (\rho\langle x_1, \ldots, x_n\rangle)\!:\!y = (\rho\,x_1)\!:\!\langle\langle x_1, \ldots, x_n\rangle, y\rangle. \label{eq:metacomp}
 \end{align}
 This is metacomposition~\cite[Sec.\,13.3.2]{backus78}. It is the only mechanism in the paper, and every later view (a constraint, a transition, a link, an API response) is an instance of it. The combining forms it composes are also Backus's~\cite[Sec.\,11.2.4]{backus78}, composition $f\circ g$ and the constant $\bar{x}$, over his primitives~\cite[Sec.\,11.2.3]{backus78}, the selectors and the equality test $\mathit{eq}$, and the empty sequence $\varphi$~\cite[Sec.\,11.2.1]{backus78}.
+
+\smallskip\noindent\textbf{Readings are statements.} The same identification gives every reading a second spelling. Read an entity type as a type, a fact type as a predicate over the types of its roles, and $P$ as their characteristic function. A constraint is then a closed proposition about $P$, a derivation rule the definition of a predicate, and a transition a relation between two states; a quantifier over an entity type ranges over its instances in $P$. \emph{Each Order is placed by at most one Customer} is
+\begin{align}
+\forall o\,c\,c'.\;\; &P(\mathit{placedBy}\;o\;c)\to{} \notag\\[-0.3ex]
+&P(\mathit{placedBy}\;o\;c')\to c=c'. \tag{S}\label{eq:statement}
+\end{align}
+Halpin maps schemas and their FORML sentences into formulae of predicate logic~\cite[Sec.\,12.1]{halpin08}, and verbalization~\cite{halpin06} is the map back, so sentence and statement are two spellings of one thing. A proof assistant takes the statement as it stands: Lean~\cite{lean4} admits such a sentence as notation that elaborates to~(\ref{eq:statement}), so an AREST program is a Lean program written in English. The compiled object of Definition~\ref{def:arest} is the third spelling, the one that runs, and Lemma~\ref{lem:says} ties it to the other two.
 
 \smallskip\noindent Backus builds an AST system from three parts~\cite[Sec.\,14.3]{backus78}: an applicative subsystem (an FFP system), a state $D$ that is its set of definitions, and transition rules carrying inputs to outputs and $D$ to $D'$. The state is a sequence of cells with fetch $\uparrow\!n\!:\!D$ and store $\downarrow\!n\!:\!\langle x, D\rangle$~\cite[Secs.\,13.3.4,\,14.3]{backus78}. One cell is named $\mathit{FILE}$ and ``the system maintains'' its contents, but Backus declines to structure them: ``we have not said how the system's file, queries or updates are structured''~\cite[Sec.\,14.4.4]{backus78}. AREST fills exactly that hole.
 
@@ -75,7 +82,7 @@ R &\xrightarrow{\ \mathit{parse}\ } \text{syntax objects}
   \xrightarrow{\ \mathit{validate}_S\ } (P'',V)
   \xrightarrow{\ \mathit{emit}_S\ } (o,D').
 \end{align*}
-\vspace{-1.4ex}
+\par\vspace{-1.4ex}
 \small The compiled schema determines relational storage, derivation, constraints, state-machine routes, and hypermedia controls. Registered host functions cross the explicit $\mathit{DEFS}$ boundary; they may participate in resolution or consume the emitted representation, but they are not used by pure fixed-point derivation unless separately certified total.
 \end{minipage}}
 \caption{The AREST compilation and command pipeline. The schema, workflows, and controls remain projections of the same state object rather than independently maintained artifacts.}
@@ -86,7 +93,8 @@ A small declaration fixes the picture. In FORML\,2~\cite{norma}, each reading is
 \begin{lstlisting}
 Order(.OrderId) is an entity type.
 Customer(.Name) is an entity type.
-Order is placed by Customer.
+Order is placed by Customer /
+  Customer places Order.
 Each Order is placed by at most one
   Customer.
 Customer ships Order.
@@ -107,7 +115,7 @@ Transition 'ship' is to
 Transition 'ship' is triggered by
   Fact Type 'Customer ships Order'.
 \end{lstlisting}
-Each reading is atomic, and each maps to a column: the entity references to keys, the binary fact types to foreign keys, the uniqueness reading to a restriction, and the transition facts to the machine's rows. The decomposition into atomic facts \emph{is} the mapping to the relational schema, and together they compile to a table, a foreign key, a uniqueness restriction, and a transition that fires when its trigger fact enters $P$. A \texttt{POST /orders} request creates an Order and returns its status with the actions available from it; following the \texttt{place} action advances the machine to \texttt{Placed}, after which the representation offers \texttt{ship} and no longer \texttt{place}.
+Each reading is atomic, and each maps to a column: the entity references to keys, the binary fact types to foreign keys, the uniqueness reading to a restriction, and the transition facts to the machine's rows. The decomposition into atomic facts \emph{is} the mapping to the relational schema, and together they compile to a table, a foreign key, a uniqueness restriction, and a transition that fires when its trigger fact enters $P$. The first fact type has two readings, and its trigger names it by the second; a transition belongs to the machine whose statuses it joins, so the listing does not say so again. A \texttt{POST /orders} request creates an Order and returns its status with the actions available from it; following the \texttt{place} action advances the machine to \texttt{Placed}, after which the representation offers \texttt{ship} and no longer \texttt{place}.
 
 \begin{table}[t]
 \centering
@@ -146,6 +154,12 @@ where $F$ includes the paired explicit-negation type of each negatable fact type
 \end{definition}
 
 \noindent Entity and fact types populate $\mathit{FILE}$, while constraints and derivations are relational restrictions and compositions over $P$, and the retrieval operators are Codd's adequate $\theta_1$: projection, natural join, tie, and restriction~\cite[Sec.\,2.2]{codd70}. We write restriction as $\mathit{Filter}(p)\!:\!X$, the elements of a relation $X$ satisfying a predicate $p$; this is Codd's $\theta$-restriction~\cite[Sec.\,2.3.5]{codd72}, with constants entering as literal relations. The equality patterns used below, compositions of $\mathit{eq}$ with selectors and constants, reduce to the restriction of $\theta_1$, while value ranges take the inequality~$\theta$. Indeed every constraint of Definition~\ref{def:schema} compiles to a restriction whose predicate falls in one of two families, a cardinality count against declared bounds or a membership test against a target population (the comparison constraints taking the inequality~$\theta$), with polarity the only parameter separating symmetric from asymmetric and subset from exclusion. ORM elementary facts are in fifth normal form by construction~\cite{halpin08}, so the named relations are the cells themselves and navigation needs no separate query language. Each leg of the map is now discharged by the formalism it instantiates.
+
+\smallskip\noindent\textbf{The metamodel.} What a schema is made of is itself a population. Object types, fact types, roles, readings, each kind of constraint, derivation rules, statuses, and transitions are instances of the fact types of one schema, the \emph{metamodel}~\cite{norma}, which is a schema in the sense of Definition~\ref{def:schema} and describes itself. Compiling a reading therefore yields no code but an object that names its kind first and what it constrains after, as $\langle\mathit{uc},f,k\rangle$ for a uniqueness constraint over role $k$ of fact type $f$, and by~(\ref{eq:metacomp})
+\begin{align}
+(\rho\langle\mathit{uc},f,k\rangle)\!:\!P = (\rho\,\mathit{uc})\!:\!\langle\langle\mathit{uc},f,k\rangle,P\rangle. \tag{K}\label{eq:kind}
+\end{align}
+One definition for each kind does the work of every object of that kind in every application. Applied to the population, it gives a constraint's offenders, a rule's facts, a transition's next status, an entity's links, and each object's own sentence. An application is thus objects and relations and never code of its own, and a new kind is a row of the metamodel and one definition. A served application holds the metamodel's population only if its readings may be extended (Section~\ref{sec:boundary}).
 
 \begin{definition}[Admitted fragment]\label{def:fragment}
 Let $G$ be the keyword-delimited grammar implemented by the reference parser for the following FORML\,2 sentence families: object-type, reference-scheme and objectification declarations, elementary fact-type readings, the constraints listed in Definition~\ref{def:schema}, projective derivation readings (Definition~\ref{def:derive}), and state-machine readings whose trigger is an elementary fact type. $R=L(G)$ subject to the lexical condition that a declared name contains no formal item of $G$ as a substring. Pronoun-correlated clauses are outside $R$ and are rejected. The claims below concern this admitted implementation grammar, not completeness for every FORML\,2 construction.
@@ -205,6 +219,8 @@ The live state-machine step is the AST transition $\mu(\mathit{SYSTEM}\!:\!x)=\l
 A triggering event is the input $x$ and the current status a fact in $D$; advancing the live machine on that event is one AST step, with $D$ frozen throughout~\cite[Secs.\,14.3.1,\,14.6]{backus78}. The function $\mathit{machine}$ is an FFP expression over the event facts, its $\mathit{foldl}$ derived from Backus's $\mathit{while}$~\cite[Sec.\,11.2.4]{backus78}, evaluated within such a step, so it is a $\rho$-application (Proposition~\ref{prop:derive}) used for migration and audit; it alone orders by each event's occurrence timestamp $\tau$, while the live step takes events in arrival order. The two orders are Halpin's valid time and transaction time~\cite[Sec.\,10.3]{halpin08}: $\tau$ is a role of the event fact itself, ordinary data, so $\mathit{order}_\tau$ is derivable from $E$, whereas arrival order is the log's and is no fact of the domain.
 \end{proof}
 
+\noindent The current status is thus a fully derived fact that is stored ($**$, Definition~\ref{def:derive}): the live step maintains it and the reconstruction defines it. When an event fact leaves $P$, by retraction or because a derived trigger no longer holds, the status of its entity is again $\mathit{machine}(s_0,E)$ over the event facts that remain, so a status never records an event that $P$ does not hold.
+
 \begin{lemma}[Finiteness]\label{lem:finite}
 If $R_S$ is stratified, every base operation it uses is total on its declared domain, and no value-introducing rule lies on a cycle of its derivation dependency graph, then for every finite $P$ the stratified fixed point $\mathit{lfp}(F_S,P)$ exists, equals the stratified least model of $R_S$ above $P$, and is reached by iteration in finitely many steps.
 \end{lemma}
@@ -218,11 +234,18 @@ Evaluate strata in increasing order. Negative premises in a stratum refer only t
 The two graph hypotheses of Lemma~\ref{lem:finite} are decidable by restrictions over $D$. Positive reads, negative reads, and rules' derived fact types are schema facts describing $\mathit{DEFS}$; value introduction is syntactic, so strongly connected component and reachability queries decide both conditions. Totality is an admission premise: registered definitions are enumerated by~(\ref{eq:boundary}) and excluded from $R_S$ unless certified total. The checks run whenever $\mathit{DEFS}$ changes (Section~\ref{sec:boundary}) and reject a nonconforming schema like any alethic violation.
 \end{corollary}
 
+\begin{lemma}[Statement and object]\label{lem:says}
+Let $c$ be the object compiled from a constraint reading and $\varphi_c$ the statement that the reading spells (Section~\ref{sec:foundation}). For every population $P$, $(\rho\,c)\!:\!P=\varnothing$ iff $\varphi_c$ holds of $P$. Let $r$ be the object compiled from a derivation rule that defines a predicate $h$ by a role path. Then $(\rho\,r)\!:\!P$ is exactly the set of facts of $h$ that the definition admits from $P$ in one step, and $\mathit{lfp}(F_S,P)$ of Lemma~\ref{lem:finite} is the least model of all such definitions above $P$.
+\end{lemma}
+\begin{proof}
+A role path is a formula of Codd's relational calculus~\cite[Sec.\,3]{codd72}: its legs are atoms over the fact types, conjoined, each variable ranges over the instances of its role's type, and a negated leg speaks only of variables that the positive legs bind. The compiled object is the algebraic expression that Codd's reduction gives for that formula~\cite[Sec.\,4]{codd72}: a join for each leg, a restriction for each constant and each repeated variable, a difference for each negated leg, and a projection onto the roles kept. The reduction is valid~\cite[Sec.\,4.4]{codd72}, so the relation the object gives is the set of bindings under which every leg holds in $P$. A calculated role extends each binding by the one value of its total function, and an aggregate by the one scalar of its finite group (Definition~\ref{def:derive}); neither changes which bindings satisfy the legs. A constraint denies a path, its bindings being the offenders of Definition~\ref{def:violation}, so no offender is returned exactly when no binding satisfies the path, which is $\varphi_c$. For uniqueness the path is two facts of $f$ that agree on $k$ and differ elsewhere, and its denial is~(\ref{eq:statement}). A rule projects the bindings of its path onto the roles of $h$. By~(\ref{eq:kind}) a kind's definition is one for all its arguments, so the argument is made once for each kind and holds in every application.
+\end{proof}
+
 \begin{theorem}[State-transfer semantics]\label{thm:complete}
 Let $S$ satisfy the hypotheses of Lemma~\ref{lem:finite}. For input $I$ and state $D$ containing $P$, let $\langle P',D_r\rangle=\mathit{resolve}_S(I,D)$, $P''=\mathit{lfp}(F_S,P')$, $V=\bigcup_{c\in C_S}(\rho\,c)\!:\!P''$, and let $o$ be the representation of $(P'',V,\mathit{links})$. Then $\mathit{create}_S(I,D)=\langle o,D'\rangle$, where $D'=D_r[\mathit{FILE}\mapsto P'']$ if $V$ has no alethic violation and $D'=D$ otherwise.
 \end{theorem}
 \begin{proof}
-$P''$ exists and is finite by Lemma~\ref{lem:finite}. $\mathit{validate}_S$ applies each $c\in C_S$ as a restriction over $P''$ (Definition~\ref{def:violation}); $\mathit{emit}_S$ builds $o$ from $P''$, $V$, and the links (Theorem~\ref{thm:hateoas}). Equation~(\ref{eq:create}) gives the state component.
+$P''$ exists and is finite by Lemma~\ref{lem:finite}. $\mathit{validate}_S$ applies each $c\in C_S$ as a restriction over $P''$ (Definition~\ref{def:violation}), empty exactly where the statement of $c$ holds (Lemma~\ref{lem:says}); $\mathit{emit}_S$ builds $o$ from $P''$, $V$, and the links (Theorem~\ref{thm:hateoas}). Equation~(\ref{eq:create}) gives the state component.
 \end{proof}
 
 \begin{definition}[Operationally admissible control]\label{def:admissible}
@@ -287,13 +310,15 @@ Storing into a cell with $\downarrow$ changes $D$. Under a runtime binding that 
 (\rho\,\mathit{fact})\!:\!\mathit{httpFetch} &\to \mathit{response}, \\
 (\rho\,\mathit{fact})\!:\!\mathit{upsert} &\to D'.
 \end{align*}
-A browser registers rendering functions, a server registers $\mathit{httpFetch}$ and $\mathit{upsert}$, and one $\mathit{SYSTEM}$ serves browser, server, and storage by varying $\mathit{DEFS}$ rather than the logic. Binding a user interface is then registering a $\mathit{render}$ function, so a fact renders itself. Functions that touch external state run during $\mathit{resolve}_S$, and those that consume the representation run after $\mathit{emit}_S$, which keeps $\mathit{derive}_S$ pure over $P$.
+A browser registers rendering functions, a server registers $\mathit{httpFetch}$ and $\mathit{upsert}$, and one $\mathit{SYSTEM}$ serves browser, server, and storage by varying $\mathit{DEFS}$ rather than the logic. Binding a user interface is then registering a $\mathit{render}$ function, so a fact renders itself. An abstract control is paired with a native one the same way: its interface is fetched from $\mathit{DEFS}$, where the platform registered its own control under it~\cite{ifactr}, so a new platform adds its controls and nothing else. Functions that touch external state run during $\mathit{resolve}_S$, and those that consume the representation run after $\mathit{emit}_S$, which keeps $\mathit{derive}_S$ pure over $P$.
 
 \smallskip\noindent $\rho$ and the whole-state accessor $\rho\mathit{DEFS}$ are Backus's~\cite[Secs.\,13.3,\,14.3.3]{backus78}, and the latter grants a program access to all of $D$ ``for any purpose, including the essential one of computing the successor state.'' Backus represents $D$ as an object precisely because ``in AST systems we shall want to transform $D$ by applying functions to it''~\cite[Sec.\,13.3.5]{backus78}; this is the licence Section~\ref{sec:boundary} uses for self-modification.
 
 \smallskip\noindent Logical deletion needs no special storage operation when lifecycle status participates in view selection: declare a terminal status deleted and compile ordinary collection and query views with a restriction excluding entities in that status. Its transition controls are then empty, while navigation may remain available in audit or administrative representations. Physical reclamation is a compaction that preserves the results of those restricted views.
 
 \smallskip\noindent\textbf{Negation.} ORM's negation is open-world and explicit. NORMA admits it inside derivation role paths, where a step, a root, or a branch may be negated~\cite{norma}, under the three-valued reading of Definition~\ref{def:pop}, verbalized ``it is not true that,'' ``it is known to be false that,'' and ``it is not known to be false that.'' An epistemic falsity, verbalized ``it is known to be false that,'' enters $P$ as an explicit negation fact and is never inferred from absence. A negated role path is an inference from absence and evaluates as a finite anti-join against a completed lower stratum. Definition~\ref{def:derive} excludes cycles through negative dependencies, so the anti-join is fixed while higher strata are evaluated and Lemma~\ref{lem:finite} applies. State-transition effects satisfy a separate groundedness condition: an add or delete may not occur under negation or disjunction, and each disjunctive branch must carry a positive event~\cite{norma}; negation may guard a transition but never supplies its effect.
+
+\smallskip\noindent\textbf{Abduction.} Deduction asks what follows from the facts; abduction asks which events would explain what was observed. Two phrases extend FORML\,2 for it, \emph{follows from} and \emph{is consistent with}. Both are said of facts, so no reading declares them. For a finite set $E\subseteq\mathcal{G}_S(A)$ of candidate event facts~(\ref{eq:candidates}) and an observed fact $g$, let $P_g$ be $P$ without $g$, so that no observation follows from itself. Then $g$ \emph{follows from} $E$ when $g\in\mathit{lfp}(F_S,P_g\cup E)$, and $E$ \emph{is consistent with} $P$ when $\mathit{validate}_S$ reports no alethic violation there. $E$ \emph{explains} $g$ iff $g$ follows from $E$ and $E$ is consistent with $P$: an observation is what follows from consistent events. A hypothesis is a point in the product of the candidate facts. The rules, read backwards from $g$, name the points that conclude it, and the constraints strike out the rest, so a schema states rules and lists no hypothesis. The search is finite because $\mathcal{G}_S(A)$ is (Lemma~\ref{lem:finite}), each candidate is judged exactly as a write is judged (Theorem~\ref{thm:complete}), and nothing is stored.
 
 
 \section{Cells, Tenancy, and Self-Similarity}\label{sec:cells}
@@ -356,6 +381,8 @@ By Definition~\ref{def:reg}, an admitted compiled definition is total for finite
 
 \smallskip\noindent A registered definition that shadows a compiled definition of the same name contributes no additional semantic boundary only when its equivalence to the compiled object is established by a trusted rewrite or certificate. In that case the shadow may be dropped without changing any value; without such evidence it remains selected by Equation~(\ref{eq:boundary}). Backus's algebra of programs~\cite[Sec.\,12.2]{backus78} licenses the certified case: its laws are equations between the forms represented by compiled objects, so an object may be replaced, ahead of time or at registration, by an equivalently certified form.
 
+\smallskip\noindent\textbf{Conformance.} What holds of one definition holds of a whole system. An implementation \emph{conforms} to Definition~\ref{def:arest} for readings $R$ when, for every state and input, it returns the $\langle o,D'\rangle$ that the statements of $R$ and the step~(\ref{eq:sys}) determine; it need not hold FFP objects to do so. $\mathit{FILE}$ may be the tables of the mapping in a relational database, and $\mathit{DEFS}$ the views, triggers, and classes generated for them; the measure is the same answers and the same successor states. MonoCross's \texttt{NamedTypeMap}~\cite{ifactr} is such a $\mathit{DEFS}$. Its \texttt{Register} stores an implementation under an interface and a name ($\downarrow$), and its \texttt{Resolve} fetches one and applies it to its parameters ($\rho$), falling back from the name to the interface, which is the binding of Definition~\ref{def:reg}. Its view map takes a model's type and a perspective to a view, $(\rho\,\mathit{fact})\!:\!\mathit{render}$, and its navigation takes an address to a controller and applies it, which is~(\ref{eq:sys}).
+
 
 
 \section{Related Work}\label{sec:related}
@@ -368,7 +395,7 @@ The store-relative isolation result is related to protection by structured namin
 
 \section{Conclusion}
 
-The gap between domain knowledge and running software, where requirements drift and production breaks, is usually treated as inevitable. AREST narrows that gap by compiling the schema, executable readings, state transitions, and generated hypermedia controls from one fact model. Within the admitted fragment, each representation value is a $\rho$-application over $P$ (Proposition~\ref{prop:derive}), derivation terminates under the explicit conditions of Lemma~\ref{lem:finite}, and every operationally admissible control is generated from the current schema and population (Theorem~\ref{thm:hateoas}), making a separately maintained sound and complete control map redundant (Corollary~\ref{cor:controlmap}). This establishes the hypermedia side of REST; stateless request semantics, cache directives, layered deployment, and client-executed code remain separate protocol and deployment obligations~\cite{fielding00}. The operational surface still maps naturally into the object: versioning is represented by the event stream, migration is ingestion staged by Corollary~\ref{cor:closure}, and auditability is the derivation chain. The fixed trusted kernel remains an implementation assumption, while variable host computation is enumerable (Corollary~\ref{cor:boundary}). The result is not that all software becomes decidable, but that the decidable compiled fragment and the boundary beyond it are stated explicitly and can be inspected by the system itself.
+The gap between domain knowledge and running software, where requirements drift and production breaks, is usually treated as inevitable. AREST narrows that gap by compiling the schema, executable readings, state transitions, and generated hypermedia controls from one fact model. Within the admitted fragment, each reading is a statement about $P$ and its compiled object gives exactly what the statement says (Lemma~\ref{lem:says}), each representation value is a $\rho$-application over $P$ (Proposition~\ref{prop:derive}), derivation terminates under the explicit conditions of Lemma~\ref{lem:finite}, and every operationally admissible control is generated from the current schema and population (Theorem~\ref{thm:hateoas}), making a separately maintained sound and complete control map redundant (Corollary~\ref{cor:controlmap}). This establishes the hypermedia side of REST; stateless request semantics, cache directives, layered deployment, and client-executed code remain separate protocol and deployment obligations~\cite{fielding00}. The operational surface still maps naturally into the object: versioning is represented by the event stream, migration is ingestion staged by Corollary~\ref{cor:closure}, and auditability is the derivation chain. The fixed trusted kernel remains an implementation assumption, while variable host computation is enumerable (Corollary~\ref{cor:boundary}). The result is not that all software becomes decidable, but that the decidable compiled fragment and the boundary beyond it are stated explicitly and can be inspected by the system itself.
 
 \section*{Acknowledgments}
 
@@ -376,7 +403,7 @@ LLMs assisted with implementation and manuscript preparation. The architectural 
 
 
 \bibliographystyle{plain}
-\begin{thebibliography}{19}
+\begin{thebibliography}{21}
 \small
 \setlength{\itemsep}{0.15ex}
 \setlength{\parskip}{0pt}
@@ -438,6 +465,12 @@ J.B. Dennis and E.C. Van Horn, ``Programming Semantics for Multiprogrammed Compu
 
 \bibitem{norma}
 T.~Halpin and M.~Curland, NORMA (Natural Object-Role Modeling Architect), open-source reference implementation, \url{https://github.com/ormsolutions/NORMA}.
+
+\bibitem{lean4}
+L.~de Moura and S.~Ullrich, ``The Lean 4 Theorem Prover and Programming Language,'' in \emph{Automated Deduction -- CADE 28}, LNCS 12699, pp.~625--635, 2021.
+
+\bibitem{ifactr}
+iFactr and MonoCross, open-source cross-platform application framework, Zebra Technologies, \url{https://github.com/ZebraDevs/iFactr-UI}.
 
 \bibitem{arest}
 S.~Lippert, AREST, open-source reference implementation, \url{https://github.com/sam-lippert/arest}.
