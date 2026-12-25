@@ -1,0 +1,84 @@
+# Derivation with recursion, negation, counts and sums; obligations that warn. The answers are worked out by hand.
+app: family.md
+begin
+add: Person 'Ann' is a parent of Person 'Bea'.
+add: Person 'Bea' is a parent of Person 'Cor'.
+add: Person 'Cor' is a parent of Person 'Dan'.
+add: Person 'Ann' is retired.
+add: Person 'Dan' is retired.
+end
+= accepted
+what Person is an ancestor of Person 'Dan'?
+= Ann, Bea, Cor
+Person 'Ann' is an ancestor of what Person?
+= Bea, Cor, Dan
+Person 'Dan' is an ancestor of Person 'Ann'?
+= no
+# Dan is retired and has no children, and is the only one.
+what Person is childless?
+= Dan
+add: Person 'Dan' is a parent of Person 'Eve'.
+= accepted
+what Person is childless?
+= No Person
+# The circle would make each of the five their own ancestor.
+add: Person 'Eve' is a parent of Person 'Ann'.
+= rejected: No Person is an ancestor of itself. (Person 'Eve'; Person 'Dan'; Person 'Cor'; Person 'Bea'; Person 'Ann')
+Person 'Ann' has what Child Count?
+= 1
+begin
+add: Person 'Ann' is a parent of Person 'Fay'.
+add: Person 'Ann' is a parent of Person 'Gil'.
+end
+= accepted
+Person 'Ann' has what Child Count?
+= 3
+add: Person 'Ann' is a parent of Person 'Hal'.
+= rejected: Each Person is a parent of at most 3 Person2. (Person 'Ann')
+del: Person 'Ann' is a parent of Person 'Fay'.
+= accepted
+Person 'Ann' has what Child Count?
+= 2
+del: Person 'Bea' is a parent of Person 'Cor'.
+= accepted
+Person 'Bea' has what Child Count?
+= No Child Count
+what Person is an ancestor of Person 'Eve'?
+= Cor, Dan
+# A derived fact is not entered.
+add: Person 'Ann' is an ancestor of Person 'Eve'.
+= rejected: * Person1 is an ancestor of Person2 if Person1 is a parent of Person2. (Person 'Ann' is an ancestor of Person 'Eve' is derived)
+# An obligation warns, and the fact is kept.
+add: Task 'roof' needs Hours '30'.
+= accepted
+= warning: It is obligatory that each Task is done by some Person. (Task 'roof')
+add: Task 'roof' is done by Person 'Dan'.
+= accepted
+begin
+add: Task 'wall' needs Hours '10'.
+add: Task 'wall' is done by Person 'Dan'.
+end
+= accepted
+Person 'Dan' works what Hours?
+= 40
+what Person is busy?
+= No Person
+# 30 + 10 + 10: the hours of two tasks that need the same count twice.
+begin
+add: Task 'door' needs Hours '10'.
+add: Task 'door' is done by Person 'Dan'.
+end
+= accepted
+= warning: It is forbidden that some Person is retired and that Person is busy. (Person 'Dan')
+Person 'Dan' works what Hours?
+= 50
+what Person is busy?
+= Dan
+del: Person 'Dan' is retired.
+= accepted
+
+# A derivation that would not end is refused, with the rule that it is due to.
+app: endless.md
+= rejected: * Person is lucky iff that Person is a person and it is not true that that Person is unlucky. (Person is lucky follows from its own absence)
+= rejected: * Person is unlucky iff that Person is a person and it is not true that that Person is lucky. (Person is unlucky follows from its own absence)
+= rejected: * Task takes Hours3 if some Hours1 is given and that Task takes some Hours2 and Hours3 is Hours2 plus Hours1. (Task takes Hours follows from itself with a new value each time)

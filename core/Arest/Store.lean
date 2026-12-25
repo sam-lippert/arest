@@ -64,10 +64,13 @@ def compileTo (texts : Array (String × String)) (path : String) : IO Compiled :
     for (n, t) in texts do
       let _ ← dbQuery db "INSERT INTO DEFS (name, contents) VALUES (?,?)" #[n, t]
     let a := buildApp st.s
-    for sql in ddl a do
+    if (inadmissible a).isEmpty then for sql in ddl a do
       try dbExec db sql catch e => throw (IO.userError s!"{e}\n{sql}")
     dbExec db "COMMIT"
     liveOn st path
+  let never := inadmissible live.a
+  if !never.isEmpty then
+    return { live, st, outcome := { broken := (never.map fun (t, f, w) => { text := t, who := live.a.s.facts[f]!.text live.a.s ++ " " ++ w }).toArray } }
   let outcome ← step live st.s.said #[]
   return { live, outcome, st }
 

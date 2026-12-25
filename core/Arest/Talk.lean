@@ -27,7 +27,10 @@ def questionOf (l : Live) (text : String) : Except String (Path × List Nat) := 
 
 /-- The values that answer a question, a row for each. -/
 def ask1 (l : Live) (q : Path) (outs : List Nat) : IO (Array (List String)) :=
-  answer l.db (ask l.a q [] outs) #[]
+  let st := ask l.a q [] outs
+  let n := st.widths.foldl (· + ·) 0
+  let order := if n == 0 then "" else " ORDER BY " ++ ", ".intercalate ((List.range n).map fun i => toString (i+1))
+  answer l.db { st with sql := st.sql ++ order } #[]
 
 def listed (xs : List String) : String := ", ".intercalate xs
 

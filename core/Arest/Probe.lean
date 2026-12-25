@@ -209,7 +209,7 @@ def allProbes (a : App) (u : Uses) (f : Nat) (came : Bool) : Array Probe := Id.r
       if !seen.contains (i, j) then
         seen := seen.insert (i, j)
         let d := a.s.constraints[i]!.denials[j]!
-        let outs := (outerAll d.clauses).eraseDups.take 4
+        let outs := ((outerAll d.clauses).eraseDups.filter fun v => !(made d.clauses).contains v).take 4
         out := out ++ (probesOf a (.denial i d) d outs f came (some 1)).toArray
     for r in ((u.rules[g]?).getD []).reverse do
       let rule := a.s.rules[r]!

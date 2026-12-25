@@ -210,4 +210,37 @@ partial def buildApp (s : Schema) : App := Id.run do
     if m.rules[f]!.length > 6 then whole := whole.set! f true
   return { s, m, whole, stratum }
 
+/-! ### Admission
+
+A schema is admitted when its derivations end: a fact type may follow from itself, but not from its own absence or from
+an aggregate over itself, and not by way of a value that a function makes. -/
+
+mutual
+/-- The fact types applied under a denial or an aggregate. -/
+def Clause.guarded : Clause → List Nat
+  | .no _ cs => (legsAll cs).map (·.1)
+  | .agg _ _ _ cs _ => (legsAll cs).map (·.1)
+  | _ => []
+end
+
+/-- The variables that a function or an aggregate gives a value. -/
+def made (cs : List Clause) : List Nat := cs.flatMap fun
+  | .calc _ _ (some (.var v)) => [v]
+  | .agg _ _ _ _ (.var v) => [v]
+  | _ => []
+
+/-- The rules that may not end, each with the reason. -/
+def inadmissible (a : App) : List (String × Nat × String) := Id.run do
+  let mut out := []
+  for r in a.s.rules do
+    if !a.m.used[r.head]! then continue
+    let same := fun (g : Nat) => a.whole[g]! && a.stratum[g]! == a.stratum[r.head]! && a.stratum[g]! != 0
+    if !same r.head then continue
+    let cs := r.body.clauses
+    if (cs.flatMap Clause.guarded).any same then
+      out := out ++ [(r.text, r.head, "follows from its own absence")]
+    else if (legsAll cs).any (same ·.1) && r.args.any fun t => match t with | .var v => (made cs).contains v | _ => false then
+      out := out ++ [(r.text, r.head, "follows from itself with a new value each time")]
+  return out
+
 end Arest
