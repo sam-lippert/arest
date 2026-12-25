@@ -82,7 +82,7 @@ def unary : List String := ["id", "tl", "null", "atom", "chars", "text", "code",
 def registered : List String := ["file"]
 
 /-- The abilities: what every kind of object can be asked. A call of one is application, by metacomposition. -/
-def abilities : List Name := [``Ast.join, ``Ast.fits, ``Ast.ready, ``Ast.cost, ``Ast.speaks, ``Ast.reads, ``Ast.asks, ``Ast.gives, ``Ast.home, ``Ast.run]
+def abilities : List Name := [``Ast.join, ``Ast.fits, ``Ast.ready, ``Ast.cost, ``Ast.speaks, ``Ast.reads, ``Ast.asks, ``Ast.gives, ``Ast.home, ``Ast.tolds, ``Ast.tells, ``Ast.run]
 
 structure Known where
   decl : Decl .pure
@@ -848,14 +848,20 @@ unsafe def file (roots : List Name) : CoreM String := do
 
 end Emit
 
-/-- Writes the definitions that the roots rely on: `emit <file>`. -/
+/-- Writes the definitions that the roots rely on: `astemit <file>`. `astemit <file> check` compares them with the file instead. -/
 unsafe def main (args : List String) : IO UInt32 := do
   enableInitializersExecution
   initSearchPath (← findSysroot)
   let env ← importModules #[{ module := `Ast }, { module := `Ast.Native }] {} (loadExts := true)
   let t0 ← IO.monoMsNow
   let (text, _) ← (Emit.file ([``Ast.system] ++ Emit.natives.map (·.2.1))).toIO { fileName := "", fileMap := default, maxHeartbeats := 0 } { env }
-  let path := args.headD "../lambda/arest"
+  let path := args.headD "../lambda/ast"
+  if args.contains "check" then
+    let old := (← IO.FS.readFile path).splitOn "\n"
+    let new := text.splitOn "\n"
+    if old == new then IO.println s!"{path} is what the core gives, byte for byte"; return 0
+    for (a, b) in old.zip new do if a != b then IO.println s!"{path} has\n  {a.take 200}\nand the core gives\n  {b.take 200}"; return 1
+    IO.println s!"{path} has {old.length - 1} definitions, and the core gives {new.length - 1}"; return 1
   IO.FS.writeFile path text
   IO.println s!"{path}: {(text.splitOn "\n").length - 1} definitions, {text.utf8ByteSize} bytes, {(text.splitOn "? ").length - 1} not written, {(← IO.monoMsNow) - t0} ms"
   return 0

@@ -1,4 +1,4 @@
-import Ast.Compile
+import Ast.Say
 /-! What is said to an app, and what it answers. A line is an input x: the entity it speaks of, and what is asked of it. -/
 namespace Ast
 open Sq

@@ -8,3 +8,5 @@ kernel.measure -text
 kernel.design -text
 kernel.tests -text
 kernel.forms -text
+core/library/** text eol=lf
+examples/** text eol=lf

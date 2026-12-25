@@ -1,7 +1,8 @@
 import Ast.Talk
 import Ast.Source
 /-! The laws a host is held to: each function it has of its own gives what the definition gives that says what it is. They
-are asked where the file runs. Lean runs its own functions and no file, so there they are not asked, and nothing is said of them. -/
+are asked where the file runs. That is a test on samples, not a proof: a host's own code is outside what Lean sees. Lean runs its own
+functions and no file, so there they are not asked; of its `restrict`, `Ast.Says.Cells` proves what the definition says. -/
 namespace Ast
 open Sq
 

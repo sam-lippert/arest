@@ -65,6 +65,9 @@ def system (x : List String) : Act String := match x with
   | ["object", path] => do match ← Host.fileText path with
     | none => return path ++ ": there is no such file"
     | some text => return source (.ofStore (compile libraryText text).2.1)
-  | _ => return "test <dialogue>, laws or object <readings>"
+  | ["readings", path] => do match ← Host.fileText path with
+    | none => return path ++ ": there is no such file"
+    | some text => return Text.join "\n" (readings (world (compile libraryText text).2.1))
+  | _ => return "test <dialogue>, laws, object <readings> or readings <readings>"
 
 end Ast
