@@ -1,0 +1,82 @@
+import Arest.Store
+/-! The conceptual dialogue: a line says a fact, takes one back, or asks, and gets its answer. -/
+namespace Arest
+
+inductive Command where
+  | say (adds dels : Array Fact)
+  | question (q : Path) (outs : List Nat)
+  deriving Inhabited
+
+def ctxOf (l : Live) (toks : Array Tok) : Ctx := { s := l.a.s, v := l.v, xs := l.v.items toks }
+
+def factsOf (l : Live) (text : String) : Except String (Array Fact) := do
+  let ss := Scan.sentences "" (if text.trimAscii.toString.endsWith "." then text else text ++ ".")
+  let mut out := #[]
+  for sn in ss do out := out ++ (← factsSaid (ctxOf l sn.toks)).toArray
+  return out
+
+/-- “what Person lives in City 'Brisbane'” -/
+def questionOf (l : Live) (text : String) : Except String (Path × List Nat) := do
+  let some sn := (Scan.sentences "" (text ++ "."))[0]? | throw "nothing is asked"
+  let c := ctxOf l sn.toks
+  let (r, e) ← (conj c 0).run {}
+  if r.next < c.xs.size then throw s!"words are left over: “{itemsText c.s (c.xs.extract r.next c.xs.size)}”"
+  let whats := c.xs.toList.filterMap fun | .s y => if y.art == "what" then some y else none | _ => none
+  let outs := whats.filterMap fun y => (e.names.find? fun (t, sub, _, _) => t == y.ty && sub == y.sub).map fun (_, _, _, v) => v
+  return ({ vars := e.vars, clauses := r.cs }, outs)
+
+/-- The values that answer a question, a row for each. -/
+def ask1 (l : Live) (q : Path) (outs : List Nat) : IO (Array (List String)) :=
+  answer l.db (ask l.a q [] outs) #[]
+
+def listed (xs : List String) : String := ", ".intercalate xs
+
+def sayOutcome (o : Outcome) : String :=
+  let one := fun (b : Broken) => b.text ++ (if b.who == "" then "" else s!" ({b.who})")
+  let w := if o.warned.isEmpty then "" else "\nwarning: " ++ "\nwarning: ".intercalate (o.warned.toList.map one)
+  (if o.ok then "accepted" else "rejected: " ++ "\nrejected: ".intercalate (o.broken.toList.map one)) ++ w
+
+def answerQuestion (l : Live) (text : String) : IO String := do
+  match questionOf l text with
+  | .error e => return "rejected: " ++ e
+  | .ok (q, outs) =>
+    let rows ← ask1 l q outs
+    if outs.isEmpty then return if rows.isEmpty then "no" else "yes"
+    if rows.isEmpty then return "No " ++ listed (outs.map fun v => l.a.s.tname q.vars[v]!)
+    return listed (rows.toList.map fun r => " ".intercalate r)
+
+/-- The tables with their keys, and the views. -/
+def shown (l : Live) : List String :=
+  (l.a.m.tables.toList.map Table.notation) ++ ((views l.a).filter (!hidden l.a ·)).map fun f =>
+    s!"view {l.a.s.facts[f]!.key}({", ".intercalate (factCols l.a f).toList})"
+
+structure Talk where
+  adds : Array Fact := #[]
+  dels : Array Fact := #[]
+  /-- between begin and end -/
+  open' : Bool := false
+  bad : Option String := none
+
+/-- Answers one line. Between `begin` and `end` the answer waits. -/
+def talk (l : Live) (t : Talk) (line : String) : IO (Talk × Option String) := do
+  let line := line.trimAscii.toString
+  if line == "" then return (t, none)
+  if line == "tables" then return (t, some ("\n".intercalate (shown l)))
+  if line == "begin" then return ({ open' := true }, none)
+  if line == "end" then
+    if let some e := t.bad then return ({}, some ("rejected: " ++ e))
+    return ({}, some (sayOutcome (← step l t.adds t.dels)))
+  if line.endsWith "?" then return (t, some (← answerQuestion l (line.dropEnd 1).toString))
+  let (del, body) := if line.startsWith "del:" then (true, (line.drop 4).toString)
+    else if line.startsWith "add:" then (false, (line.drop 4).toString) else (false, line)
+  match factsOf l body with
+  | .error e =>
+    if t.open' then return ({ t with bad := some e }, none)
+    return (t, some ("rejected: " ++ e))
+  | .ok fs =>
+    let t' := if del then { t with dels := t.dels ++ fs } else { t with adds := t.adds ++ fs }
+    if t.open' then return (t', none)
+    let o ← if del then step l #[] fs else step l fs #[]
+    return (t, some (sayOutcome o))
+
+end Arest

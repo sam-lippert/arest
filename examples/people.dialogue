@@ -1,0 +1,82 @@
+# The dialogue of Halpin and Morgan, Information Modeling and Relational Databases, second edition, section 2.2.
+# The book answers with the number of the constraint; the app answers with its sentence.
+app: people.md
+tables
+= Person(*FirstName, lives in City, [born in Year])
+= PersonIsABrotherOfPerson(*Person, *Person 2)
+= PersonIsAParentOfPerson(*Person, *Person 2)
+= view PersonIsAnUncleOfPerson(Person, Person2)
+= view PersonHasChildCount(Person, Child Count)
+add: Person 'Terry' lives in City 'Seattle'.
+= accepted
+add: Person 'Norma' was born in Year '1950'.
+= rejected: Each Person lives in some City. (Person 'Norma')
+add: Person 'Norma' lives in City 'Brisbane'.
+= accepted
+add: Person 'Norma' was born in Year '1950'.
+= accepted
+add: Person 'Terry' is a brother of Person 'Paul'.
+= rejected: Each Person lives in some City. (Person 'Paul')
+add: Person 'Paul' lives in City 'Brisbane'.
+= accepted
+add: Person 'Terry' is a brother of Person 'Paul'.
+= accepted
+add: Person 'Paul' is a brother of Person 'Paul'.
+= rejected: No Person is a brother of itself. (Person 'Paul')
+add: Person 'Terry' plays Sport 'judo'.
+= rejected: no fact type reads “Person 'Terry' plays Sport 'judo'”
+add: Person 'Terry' lives in City 'Brisbane'.
+= rejected: Each Person lives in at most one City. (Person 'Terry': City 'Seattle', 'Brisbane')
+del: Person 'Terry' lives in City 'Seattle'.
+= rejected: Each Person lives in some City. (Person 'Terry')
+begin
+del: Person 'Terry' lives in City 'Seattle'.
+add: Person 'Terry' lives in City 'Brisbane'.
+end
+= accepted
+add: Person 'Linda' lives in City 'Brisbane'.
+= accepted
+add: Person 'Selena' lives in City 'Brisbane'.
+= accepted
+add: Person 'Terry' is a parent of Person 'Linda'.
+= accepted
+add: Person 'Terry' is a parent of Person 'Selena'.
+= accepted
+Person 'Terry' has what Child Count?
+= 2
+what Person is a brother of Person 'Paul'?
+= Terry
+# The book prints Norma, Linda, Selena, Terry. It had Paul move to Brisbane too, so they are in the answer.
+what Person lives in City 'Brisbane'?
+= Linda, Norma, Paul, Selena, Terry
+what Person is an uncle of Person 'Selena'?
+= No Person
+add: Person 'Paul' is a brother of Person 'Terry'.
+= accepted
+what Person is an uncle of Person 'Selena'?
+= Paul
+what Person is an aunt of Person 'Selena'?
+= rejected: no fact type reads “Person is an aunt of Person 'Selena'”
+
+# The section goes on with an empty database and one more constraint: each person has a year of birth.
+app: people-born.md
+add: Person 'Bernard' is a brother of Person 'John'.
+= rejected: Each Person lives in some City. (Person 'Bernard'; Person 'John')
+= rejected: Each Person was born in some Year. (Person 'Bernard'; Person 'John')
+add: Person 'Jim' lives in City 'Seattle'.
+= rejected: Each Person was born in some Year. (Person 'Jim')
+begin
+add: Person 'Jim' lives in City 'Seattle'.
+add: Person 'Jim' was born in Year '1960'.
+end
+= accepted
+add: Person 'Jim' was born in Year '1959'.
+= rejected: Each Person was born in at most one Year. (Person 'Jim': Year '1960', '1959')
+begin
+del: Person 'Jim' was born in Year '1960'.
+add: Person 'Jim' was born in Year '1959'.
+add: Person 'Bob' lives in City 'London'.
+add: Person 'Bob' was born in Year '1970'.
+add: Person 'Jim' is a brother of Person 'Bob'.
+end
+= accepted

@@ -1,0 +1,132 @@
+# Halpin, Object-Role Modeling: an overview, Figures 9 to 11. The people are those of its Figures 1 and 2. Each answer
+# is worked out by hand from the constraints and rules of Figure 9.
+app: university.md
+# The seven tables of Figure 11, a star at each key and brackets around what is optional, and its two views. In the
+# figure's own names and order: Teaching, Building, Academic, PhoneAccess, Award, CteeMember, Department; Provides, Employs.
+tables
+= Teaching(*Academic, *Subject, [gets Rating])
+= Building(*bldgNr, BldgName) unique (BldgName)
+= Academic(*empNr, EmpName, works for Dept, Building, RoomNr, uses Extension, Rank, [tenured], [contracted till Date], [audited by Teacher], [holds Chair]) unique (uses Extension) unique (holds Chair) unique (works for Dept, EmpName)
+= Rank(*code, ensures AccessLevel)
+= AcademicObtainedDegreeFromUniversity(*Academic, *Degree, University)
+= TeachingProfServesOnCommittee(*TeachingProf, *Committee)
+= Dept(*name, headed by Professor, head with home PhoneNr, teaching budget of MoneyAmt, research budget of MoneyAmt) unique (headed by Professor)
+= view ExtensionProvidesAccessLevel(Extension, AccessLevel)
+= view DeptEmploysAcademicsOfRankInQuantity(Dept, Rank, Quantity)
+begin
+add: Rank 'P' ensures AccessLevel 'INT'.
+add: Rank 'SL' ensures AccessLevel 'NAT'.
+add: Rank 'L' ensures AccessLevel 'LOC'.
+add: Building '69' has BldgName 'Computing'.
+add: Building '67' has BldgName 'Chemistry'.
+end
+= accepted
+# A department has a head, who works for it, so the two come together.
+begin
+add: Academic '430' has EmpName 'Codd EF'.
+add: Academic '430' works for Dept 'Computer Science'.
+add: Academic '430' occupies Room '69.507'.
+add: Academic '430' uses Extension '2911'.
+add: Academic '430' has Rank 'P'.
+add: Academic '430' is tenured.
+add: Academic '430' obtained Degree 'BSc' from University 'UQ'.
+add: Academic '430' obtained Degree 'PhD' from University 'UCLA'.
+add: Professor '430' holds Chair 'Databases'.
+add: Dept 'Computer Science' is headed by Professor '430'.
+add: Dept 'Computer Science' has head with home- PhoneNr '965432'.
+add: Dept 'Computer Science' has teaching budget of MoneyAmt '500000'.
+add: Dept 'Computer Science' has research budget of MoneyAmt '300000'.
+end
+= accepted
+begin
+add: Academic '715' has EmpName 'Adams A'.
+add: Academic '715' works for Dept 'Computer Science'.
+add: Academic '715' occupies Room '69.301'.
+add: Academic '715' uses Extension '2345'.
+add: Academic '715' has Rank 'L'.
+add: Academic '715' is contracted till Date '01/31/95'.
+add: Academic '715' obtained Degree 'MSc' from University 'OXON'.
+end
+= accepted
+# A lecturer is refused a chair.
+add: Professor '715' holds Chair 'Algorithms'.
+= rejected: * Each Professor is an Academic that has Rank 'P'. (Professor '715', Chair 'Algorithms')
+# A teacher without an auditor is refused, and the auditor is a teacher and someone else.
+add: Academic '715' teaches Subject 'CS100'.
+= rejected: Each Teacher is audited by exactly one Teacher. (Teacher '715')
+begin
+add: Academic '715' teaches Subject 'CS100'.
+add: Teacher '715' is audited by Teacher '430'.
+end
+= rejected: * Each Teacher is an Academic that teaches some Subject. (Teacher '715', Teacher '430')
+begin
+add: Academic '715' teaches Subject 'CS100'.
+add: Academic '430' teaches Subject 'CS226'.
+add: Teacher '715' is audited by Teacher '430'.
+add: Teacher '430' is audited by Teacher '715'.
+end
+= accepted
+begin
+del: Teacher '715' is audited by Teacher '430'.
+add: Teacher '715' is audited by Teacher '715'.
+end
+= rejected: No Teacher is audited by itself. (Teacher '715')
+# Each TeachingProf is both a Teacher and a Professor.
+what TeachingProf is a TeachingProf?
+= 430
+add: TeachingProf '715' serves on Committee 'Library'.
+= rejected: * Each TeachingProf is both a Teacher and a Professor. (TeachingProf '715', Committee 'Library')
+add: TeachingProf '430' serves on Committee 'Library'.
+= accepted
+# A teaching is an object, and is rated from 1 to 7.
+add: Teaching '715.CS100' gets Rating '5'.
+= accepted
+Teaching '715.CS100' gets what Rating?
+= 5
+add: Teaching '430.CS226' gets Rating '8'.
+= rejected: The possible values of Rating are '1', '2', '3', '4', '5', '6', '7'. (Rating '8')
+add: Academic '715' is tenured.
+= rejected: For each Academic, exactly one of the following holds: that Academic is tenured; that Academic is contracted till some Date. (Academic '715', Date '01/31/95')
+del: Academic '715' is contracted till Date '01/31/95'.
+= rejected: For each Academic, exactly one of the following holds: that Academic is tenured; that Academic is contracted till some Date. (Academic '715')
+# The two views.
+Extension '2345' provides what AccessLevel?
+= LOC
+what Extension provides AccessLevel 'INT'?
+= 2911
+Dept 'Computer Science' employs academics of Rank 'L' in what Quantity?
+= 1
+Dept 'Computer Science' employs academics of Rank 'SL' in what Quantity?
+= No Quantity
+# The keys of Figure 11: a name once in a department, an extension for one academic, a building by one name.
+begin
+del: Academic '715' has EmpName 'Adams A'.
+add: Academic '715' has EmpName 'Codd EF'.
+end
+= rejected: For each Dept and EmpName, at most one Academic works for that Dept and has that EmpName. (works for Dept 'Computer Science', EmpName 'Codd EF')
+begin
+del: Academic '715' uses Extension '2345'.
+add: Academic '715' uses Extension '2911'.
+end
+= rejected: For each Extension, at most one Academic uses that Extension. (uses Extension '2911')
+add: Building '70' has BldgName 'Computing'.
+= rejected: For each BldgName, at most one Building has that BldgName. (BldgName 'Computing')
+# Extensions change hands in one step.
+begin
+del: Academic '715' uses Extension '2345'.
+del: Academic '430' uses Extension '2911'.
+add: Academic '715' uses Extension '2911'.
+add: Academic '430' uses Extension '2345'.
+end
+= accepted
+what Extension provides AccessLevel 'INT'?
+= 2345
+# Who heads a department works for it.
+begin
+add: Dept 'Chemistry' is headed by Professor '430'.
+add: Dept 'Chemistry' has head with home- PhoneNr '1'.
+add: Dept 'Chemistry' has teaching budget of MoneyAmt '1'.
+add: Dept 'Chemistry' has research budget of MoneyAmt '1'.
+del: Dept 'Computer Science' is headed by Professor '430'.
+end
+= rejected: Each Dept is headed by exactly one Professor. (Dept 'Computer Science')

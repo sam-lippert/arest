@@ -1,0 +1,289 @@
+import Std.Data.HashMap
+import Arest.Schema
+/-! The words of the app: its object types, found by their longest name, and its readings, kept as one tree that is
+walked word by word. A noun with its quantifier is one step of the walk, so `Each Person lives in some City` and
+`Person 'Terry' lives in City 'Seattle'` take the way that `Person lives in City` laid. -/
+namespace Arest
+open Std (HashMap)
+
+/-- How a noun is introduced. -/
+inductive Quant where
+  | bare | each | some | that | no | article
+  | atMost (n : Nat) | atLeast (n : Nat) | exactly (n : Nat) | moreThan (n : Nat)
+  /-- the subject said before: an elided one, or `itself` -/
+  | ref (v : Nat)
+  | itself
+  deriving BEq, Repr, Inhabited
+
+/-- A noun in a sentence. -/
+structure Slot where
+  quant : Quant := .bare
+  ty : Nat := 0
+  sub : String := ""
+  adj : String := ""
+  lit : Option String := none
+  /-- the article it was written with -/
+  art : String := ""
+  deriving Repr, Inhabited, BEq
+
+inductive Item where
+  | w (s : String)
+  | q (s : String)
+  | s (x : Slot)
+  deriving Repr, Inhabited, BEq
+
+/-- What a way through the tree leads to. -/
+inductive Target where
+  | fact (f r : Nat)
+  | cmp (op : Cmp)
+  /-- the one is the other -/
+  | same
+  /-- a function; `out` says whether the first place is what it answers -/
+  | fn (name : String) (out : Bool)
+  deriving Repr, Inhabited, BEq
+
+structure Node where
+  next : HashMap String Nat := {}
+  /-- the hyphened words that lead to a noun -/
+  adjs : List String := []
+  targets : Array Target := #[]
+  deriving Inhabited
+
+abbrev Tree := Array Node
+
+def noun : String := "\x01"
+
+def Tree.add (t : Tree) (path : List String) (g : Target) : Tree := Id.run do
+  let mut t := if t.isEmpty then #[{}] else t
+  let mut at' := 0
+  for p in path do
+    match t[at']!.next[p]? with
+    | some n => at' := n
+    | none =>
+      let n := t.size
+      t := t.push {}
+      t := t.modify at' fun x => { x with next := x.next.insert p n, adjs := if p.endsWith "-" then p :: x.adjs else x.adjs }
+      at' := n
+  t := t.modify at' fun x => if x.targets.contains g then x else { x with targets := x.targets.push g }
+  return t
+
+structure Vocab where
+  names : HashMap String Nat := {}
+  /-- by its first word, each name as its words and its type, the longest first -/
+  first : HashMap String (List (List String × Nat)) := {}
+  tree : Tree := #[{}]
+  keys : HashMap String Nat := {}
+  /-- the words that a hyphen binds to a noun -/
+  adjs : HashMap String Unit := {}
+  deriving Inhabited
+
+def Vocab.addType (v : Vocab) (name : String) (t : Nat) : Vocab :=
+  let ws := words name
+  match ws with
+  | [] => v
+  | h :: _ =>
+    let l := (v.first[h]?).getD []
+    let l := (l.takeWhile fun x => x.1.length > ws.length) ++ [(ws, t)] ++ (l.dropWhile fun x => x.1.length > ws.length)
+    { v with names := v.names.insert name t, first := v.first.insert h l }
+
+def digitsOnly (s : String) : Bool := s != "" && s.all Char.isDigit
+
+/-- The type a name says from place `i`, its subscript, and the place after it. -/
+def Vocab.nounAt (v : Vocab) (ts : Array Tok) (i : Nat) : Option (Nat × String × Nat) := Id.run do
+  let some (.w h) := ts[i]? | return none
+  let base := (h.dropEndWhile Char.isDigit).toString
+  let try1 := fun (key : String) => Id.run do
+    let some l := v.first[key]? | return none
+    for (ws, t) in l do
+      let n := ws.length
+      if i + n > ts.size then continue
+      let mut j := i
+      let mut ok := true
+      let mut sub := ""
+      for w in ws do
+        match ts[j]! with
+        | .w x =>
+          if x == w then pure ()
+          else if j + 1 == i + n && x.startsWith w && digitsOnly (x.drop w.length).toString then sub := (x.drop w.length).toString
+          else ok := false
+        | _ => ok := false
+        if !ok then break
+        j := j + 1
+      if ok then return some (t, sub, j)
+    return none
+  match try1 h with
+  | some r => return some r
+  | none => return if base != h then try1 base else none
+
+def numberWord (s : String) : Option Nat :=
+  match s with
+  | "one" => some 1 | "two" => some 2 | "three" => some 3 | "four" => some 4 | "five" => some 5 | "six" => some 6
+  | "seven" => some 7 | "eight" => some 8 | "nine" => some 9 | "ten" => some 10
+  | _ => if digitsOnly s then s.toNat? else none
+
+/-- The words after which `that` opens a clause. -/
+def modalWords : List String :=
+  ["true", "false", "known", "impossible", "possible", "obligatory", "forbidden", "necessary", "permitted"]
+
+/-- The words of a sentence with each noun, its quantifier and what it is said of made one. -/
+partial def Vocab.items (v : Vocab) (ts : Array Tok) : Array Item := Id.run do
+  let mut out : Array Item := #[]
+  let mut i := 0
+  let word := fun (i : Nat) => match ts[i]? with | some (.w s) => if i == 0 then s.decapitalize else s | _ => ""
+  -- a noun, with a hyphened word before it
+  let nounOrAdj := fun (i : Nat) =>
+    match v.nounAt ts i with
+    | some (t, s, j) => some (t, s, "", j)
+    | none => match ts[i]? with
+      | some (.w a) =>
+        if a.length > 1 && a.endsWith "-" then (v.nounAt ts (i+1)).map fun (t, s, j) => (t, s, a, j)
+        else if v.adjs.contains (a ++ "-") then (v.nounAt ts (i+1)).map fun (t, s, j) => (t, s, a ++ "-", j)
+        else none
+      | _ => none
+  -- a number said before the words that lead to its noun: `at most one lower Bound`
+  let mut pending : Option Quant := none
+  while i < ts.size do
+    match ts[i]! with
+    | .q s => out := out.push (.q s); i := i + 1
+    | .w raw =>
+      let a := word i
+      if a == "that" && (match out.back? with | some (.w w) => modalWords.contains w | _ => false) then
+        out := out.push (.w a); i := i + 1; continue
+      let b := word (i+1)
+      let mut found : Option (Quant × Nat × String) := none
+      let one := fun (q : Quant) (k : Nat) (art : String) => if (nounOrAdj k).isSome then some (q, k, art) else none
+      if (nounOrAdj i).isNone || a == "each" || a == "some" || a == "no" then
+        found := match a with
+          | "each" | "every" => one .each (i+1) ""
+          | "some" => one .some (i+1) ""
+          | "that" => one .that (i+1) ""
+          | "no" => one .no (i+1) ""
+          | "any" => one .some (i+1) ""
+          | "what" | "which" => if i == 0 || a == "what" then one .some (i+1) "what" else none
+          | "a" | "an" => one .article (i+1) a
+          | "the" => if b == "same" then one .that (i+2) "the same" else one .article (i+1) a
+          | "at" =>
+            match numberWord (word (i+2)) with
+            | some n => if b == "most" then one (.atMost n) (i+3) "" else if b == "least" then one (.atLeast n) (i+3) "" else none
+            | none => none
+          | "exactly" => (numberWord b).bind fun n => one (.exactly n) (i+2) ""
+          | "more" => if b == "than" then (numberWord (word (i+2))).bind fun n => one (.moreThan n) (i+3) "" else none
+          | "one" => if b == "or" && word (i+2) == "more" then one .some (i+3) "" else none
+          | _ => none
+      if found.isNone && (nounOrAdj i).isSome then found := some (.bare, i, "")
+      match found with
+      | some (q, k, art) =>
+        let some (t, s, adj, j) := nounOrAdj k | i := i + 1
+        let mut j := j
+        let mut lit : Option String := none
+        let mut parts : Array String := #[]
+        while j < ts.size do
+          match ts[j]! with
+          | .q x => parts := parts.push x; j := j + 1
+          | .w x => if parts.isEmpty && isNumeral x then lit := some x; j := j + 1; break else break
+        if parts.size > 0 then lit := some (joinId parts)
+        let q := match pending with | some p => if q == .bare then p else q | none => q
+        pending := none
+        out := out.push (.s { quant := q, ty := t, sub := s, adj, lit, art })
+        i := j
+      | none =>
+        let ahead := fun (k : Nat) => (List.range 3).any fun d => (nounOrAdj (k + d + 1)).isSome
+        let num : Option (Quant × Nat) := match a with
+          | "at" => (numberWord (word (i+2))).bind fun n =>
+            if b == "most" then some (.atMost n, i+3) else if b == "least" then some (.atLeast n, i+3) else none
+          | "exactly" => (numberWord b).map fun n => (.exactly n, i+2)
+          | "some" => some (.some, i+1)
+          | _ => none
+        match num with
+        | some (q, k) => if ahead k then pending := some q; i := k else out := out.push (.w (if i == 0 then a else raw)); i := i + 1
+        | none => out := out.push (.w (if i == 0 then a else raw)); i := i + 1
+  return out
+
+/-- A sentence's items as they are read aloud. -/
+def itemsText (s : Schema) (xs : Array Item) : String :=
+  " ".intercalate <| xs.toList.map fun
+    | .w s => s
+    | .q s => "'" ++ s ++ "'"
+    | .s x => (if x.adj == "" then "" else x.adj ++ " ") ++ s.tname x.ty ++ x.sub
+        ++ (match x.lit with | some l => " '" ++ l ++ "'" | none => "")
+
+/-! ### Readings -/
+
+/-- A declared reading out of its items, and the way it takes through the tree. -/
+def readingOf (xs : Array Item) : Reading × List String × Array Slot := Id.run do
+  let mut ws : Array String := #[]
+  let mut cur : List String := []
+  let mut path : List String := []
+  let mut adjs := #[]
+  let mut slots := #[]
+  for x in xs do
+    match x with
+    | .w s => cur := s :: cur; path := s :: path
+    | .q s => cur := ("'" ++ s ++ "'") :: cur; path := s :: path
+    | .s y =>
+      let c := if y.art == "" then cur else y.art :: cur
+      ws := ws.push (" ".intercalate c.reverse); cur := []
+      adjs := adjs.push y.adj; slots := slots.push y
+      path := noun :: (if y.adj == "" then path else y.adj :: path)
+  ws := ws.push (" ".intercalate cur.reverse)
+  return ({ words := ws, adjs, order := (Array.range slots.size) }, path.reverse, slots)
+
+/-- A reading with something said at each place, in the order of its places. -/
+def Reading.fill (r : Reading) (at' : Nat → String) : String := Id.run do
+  let mut out : List String := []
+  for i in [0:r.words.size] do
+    let w := r.words[i]!
+    if w != "" then out := w :: out
+    if i < r.order.size then out := at' i :: out
+  return " ".intercalate out.reverse
+
+def FType.text (s : Schema) (f : FType) (r : Nat := 0) : String :=
+  match f.readings[r]? with
+  | some rd => rd.fill fun i => (if rd.adjs[i]! == "" then "" else rd.adjs[i]! ++ " ") ++ s.tname (f.players[rd.order[i]!]!)
+  | none => f.key
+
+/-- A fact as a sentence. -/
+def sayFact (s : Schema) (x : Fact) (r : Nat := 0) : String :=
+  match s.facts[x.f]? with
+  | none => "?"
+  | some f => match f.readings[r]? with
+    | none => f.key
+    | some rd => rd.fill fun i =>
+      (if rd.adjs[i]! == "" then "" else rd.adjs[i]! ++ " ") ++ s.tname (f.players[rd.order[i]!]!) ++ " '" ++
+        ((x.args[rd.order[i]!]?).getD "").replace "'" "''" ++ "'"
+
+/-! ### Walking the tree -/
+
+structure Match where
+  targets : Array Target
+  slots : Array Slot
+  next : Nat
+  deriving Inhabited
+
+/-- Every way from place `i`, the longest first. -/
+partial def Tree.walk (t : Tree) (xs : Array Item) (node i : Nat) (slots : Array Slot) (acc : List Match) : List Match :=
+  let n := t[node]!
+  let acc := if n.targets.isEmpty then acc else { targets := n.targets, slots, next := i } :: acc
+  let into := fun (from' : Nat) (y : Slot) (acc : List Match) =>
+    match t[from']!.next[noun]? with
+    | some m => t.walk xs m (i+1) (slots.push y) acc
+    | none => acc
+  match xs[i]? with
+  | none => acc
+  | some (.s y) =>
+    if y.adj != "" then
+      match n.next[y.adj]? with
+      | some m => into m y acc
+      | none => into node y acc
+    else if n.next.contains noun then into node y acc
+    else n.adjs.foldl (fun acc a => match n.next[a]? with | some m => into m y acc | none => acc) acc
+  | some (.q s) => into node { quant := .bare, lit := some s, ty := 1000000 } acc
+  | some (.w s) =>
+    let acc := match n.next[s]? with
+      | some m => t.walk xs m (i+1) slots acc
+      | none => acc
+    if isNumeral s then into node { quant := .bare, lit := some s, ty := 1000000 } acc
+    else if s == "itself" || s == "himself" || s == "herself" || s == "themselves" then into node { quant := .itself, ty := 1000000 } acc
+    else acc
+
+end Arest
