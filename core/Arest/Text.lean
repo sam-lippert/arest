@@ -7,11 +7,14 @@ namespace Arest
 inductive Tok where
   | w (s : String)
   | q (s : String)
+  /-- in double quotes -/
+  | qq (s : String)
   deriving BEq, Repr, Inhabited
 
 def Tok.text : Tok → String
   | .w s => s
   | .q s => "'" ++ s.swap "'" "''" ++ "'"
+  | .qq s => "\"" ++ s.swap "\"" "\"\"" ++ "\""
 
 /-- A sentence: its words, the derivation mark that opens it and the one that follows it, and where it stands. -/
 structure Sentence where
@@ -23,7 +26,7 @@ structure Sentence where
   deriving Inhabited
 
 /-- Whether a word stands against the one before it. -/
-def isCloser (s : String) : Bool := s == "," || s == ";" || s == ":" || s == ")"
+def isCloser (s : String) : Bool := s == "," || s == ";" || s == ":" || s == ")" || s == "."
 
 /-- The words as they are written. -/
 def sayToks (ts : Array Tok) : String := Id.run do
@@ -123,7 +126,7 @@ partial def sentences (file text : String) : Array Sentence := Id.run do
         toks := toks.push (.q s); i := j
       else if c == 34 then
         let (s, j) := quoted b (i + 1) 34
-        toks := toks.push (.q s); i := j
+        toks := toks.push (.qq s); i := j
       -- a curly quote opens as 8216 and closes as 8217
       else if c == 8216 then
         let mut j := i + 1

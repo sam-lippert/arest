@@ -3,7 +3,7 @@ import Arest.Read
 then all that is said of them. -/
 namespace Arest
 
-def typeWords (ts : Array Tok) : Option (Array String) := ts.mapM fun | .w s => some s | .q _ => none
+def typeWords (ts : Array Tok) : Option (Array String) := ts.mapM fun | .w s => some s | _ => none
 
 /-- The names that a list with commas and `and` says. -/
 def nameList (ws : List String) : List String :=
@@ -75,44 +75,71 @@ def isFactDecl (xs : Array Item) : Bool :=
   let slots := xs.filterMap fun | .s y => some y | _ => none
   let w0 := match xs[0]? with | some x => itemWord x | none => ""
   slots.size > 0 && slots.all (fun y => y.lit.isNone && (y.quant == .bare || y.quant == .article))
-    && !(xs.any fun | .q _ => true | .w s => ["if", "iff", "then"].contains s | _ => false)
-    && !["for", "it", "in", "if", "each", "no", "not", "some"].contains w0
+    && !(xs.any fun | .q _ => true | .w s => ["if", "iff", "then", ":", ";"].contains s | _ => false)
+    && !["for", "it", "in", "if", "each", "no", "not", "some", "all", "context"].contains w0
+    && (findSeq xs ["are", "mutually", "exclusive"]).isNone && (findSeq xs ["is", "partitioned", "into"]).isNone
     && xs.any fun | .w _ => true | _ => false
 
-/-- “The possible values of Rank are 'P', 'SL', 'L'.” and “The data type of Amount is decimal.” -/
+/-- Where in a sentence its values start, and what they are the values of: a type, or a role of a fact type. -/
+def valuesOf (v : Vocab) (s : Schema) (ts : Array Tok) (i : Nat) : Except String (Nat × (Nat ⊕ Nat × Nat)) := do
+  let is := fun (k : Nat) => ts[k]? == some (.w "are") || ts[k]? == some (.w "is")
+  let roleOfNoun := fun (f : Nat) (t : Nat) => match (List.range s.facts[f]!.players.size).filter fun r => s.facts[f]!.players[r]! == t with
+    | [r] => some r
+    | _ => none
+  if let some (t, _, j) := v.nounAt ts i then
+    if is j then return (j + 1, .inl t)
+    if ts[j]? == some (.w "in") then
+      let c : Ctx := { s, v, xs := #[] }
+      for k in (List.range ts.size).reverse do
+        if k > j + 1 && is k then
+          let xs := v.items (ts.extract (j+1) k)
+          if let some (f, _, _) := factSaid { c with xs } 0 xs.size then
+            let some r := roleOfNoun f t | throw "its noun plays not one role in the fact type"
+            return (k + 1, .inr (f, r))
+      throw "it names no declared fact type"
+  -- “Person.height(cm)” and “Temperature(Celsius)”
+  let some k := (List.range ts.size).find? fun k => k > i && is k | throw "it says no values"
+  let name := " ".between ((ts.extract i k).toList.map Tok.text)
+  let name := ((name.parts "(").headD name).strip
+  if let some t := v.names[name]? then return (k + 1, .inl t)
+  if let [a, b] := name.parts "." then
+    let some t := v.names[a]? | throw "it names no declared object type"
+    match attributes s t b with
+    | [(f, _, r)] => return (k + 1, .inr (f, r))
+    | [] => throw s!"{a} has no {b}"
+    | _ => throw s!"{a} has {b} in two ways"
+  throw "it names no declared object type"
+
+/-- Whether a sentence is of values, before what it names is known. -/
+def ofValues (sn : Sentence) : Bool :=
+  let says := fun (ws : List String) => (sn.toks.toList.take ws.length) == ws.map Tok.w
+  says ["The", "possible", "values", "of"] || says ["The", "possible", "value", "of"] || says ["The", "data", "type", "of"]
+
+/-- “The possible values of Rank are 'P', 'SL', 'L'.” and “The possible values of Person.height(cm) are [20..270].” -/
 def declareValues (sn : Sentence) : R Bool := do
   let ts := sn.toks
-  let st ← get
-  let says := fun (ws : List String) => (ts.toList.take ws.length) == ws.map Tok.w
-  if says ["The", "possible", "values", "of"] || says ["The", "possible", "value", "of"] then
-    match st.v.nounAt ts 4 with
-    | none => note sn "it names no declared object type"
-    | some (t, _, j) =>
-      let mut vs : Array (String × Option String) := #[]
-      let mut lo : Option String := none
-      for x in ts.toList.drop (j+1) do
-        match x with
-        | .w "," | .w "and" | .w "or" => pure ()
-        | .w "to" | .w ".." => match vs.back? with
-          | some (a, none) => vs := vs.pop; lo := some a
-          | _ => pure ()
-        | .q s => match lo with
-          | some a => vs := vs.push (a, some s); lo := none
-          | none => vs := vs.push (s, none)
-        | .w s => match lo with
-          | some a => vs := vs.push (a, some s); lo := none
-          | none => match s.parts ".." with
-            | [a, b] => vs := vs.push (a, some b)
-            | _ => vs := vs.push (s, none)
-      onType t fun o => { o with values := vs }
-      modify fun st => { st with s := { st.s with constraints := st.s.constraints.push { text := sayToks ts ++ ".", shape := .values t, isMeta := st.inMeta } } }
-    return true
-  if says ["The", "data", "type", "of"] then
-    match st.v.nounAt ts 4 with
+  let says := fun (i : Nat) (ws : List String) => ((ts.toList.drop i).take ws.length) == ws.map Tok.w
+  let deontic := says 0 ["It", "is", "obligatory", "that", "the"]
+  let i := if deontic || says 0 ["It", "is", "necessary", "that", "the"] then 5 else if says 0 ["The"] then 1 else 0
+  if i == 0 then return false
+  if says i ["data", "type", "of"] then
+    match (← get).v.nounAt ts (i + 3) with
     | none => note sn "it names no declared object type"
     | some (t, _, j) => onType t fun o => { o with dtype := " ".between ((ts.toList.drop (j+1)).map Tok.text) }
     return true
-  return false
+  let i := if says i ["possible"] then i + 1 else if i == 5 then i else 0
+  if i == 0 || !(says i ["values", "of"] || says i ["value", "of"]) then return false
+  let st ← get
+  let text := sayToks ts ++ "."
+  let push := fun (c : Constraint) => modify fun st => { st with s := { st.s with constraints := st.s.constraints.push { c with isMeta := st.inMeta } } }
+  match (do let (k, x) ← valuesOf st.v st.s ts (i + 2); return (x, ← ranges (lexValues (ts.toList.drop k)) []) : Except String _) with
+  | .error e => note sn e
+  | .ok (.inl t, rs) => push { text, deontic, shape := .values t rs }
+  | .ok (.inr (f, r), rs) =>
+    let ps := st.s.facts[f]!.players
+    let denial : Path := { vars := ps, clauses := .fact f ((List.range ps.size).map .var) :: rs.map fun x => .no [] (x.holds (.var r)) }
+    push { text, deontic, shape := .valuesOf f r rs, denials := [denial] }
+  return true
 
 /-- The closure of a fact type that is said to be acyclic: who is reached from whom. -/
 def closureOf (f : Nat) : R Nat := do
@@ -140,12 +167,13 @@ def addMeaning (sn : Sentence) (m : Meaning) : R Unit := do
   | .constraints cs =>
     for c in cs do
       let c ← match c.shape with
-        | .ring f "acyclic" => do
+        | .ring f kind => do
           let st ← get
-          if st.s.facts[f]!.players.size != 2 then note sn "its fact type has not two roles"; pure c
+          if !ringCloses kind then pure c
+          else if st.s.facts[f]!.players.size != 2 then note sn "its fact type has not two roles"; pure c
           else
             let t ← closureOf f
-            match (ringDenials f st.s.facts[f]!.players[0]! "acyclic" t).run {} with
+            match (ringDenials f st.s.facts[f]!.players[0]! kind t).run {} with
             | .ok (ds, _) => pure { c with denials := ds }
             | .error _ => pure c
         | _ => pure c
@@ -162,17 +190,29 @@ def addMeaning (sn : Sentence) (m : Meaning) : R Unit := do
       modify fun st => if st.s.facts[f.f]!.isMeta then { st with s := { st.s with saidMeta := st.s.saidMeta.push f } }
         else { st with s := { st.s with said := st.s.said.push f } }
 
+/-- The kind that “R is purely reflexive” ends with, and where R ends. -/
+def ringKind (xs : Array Item) : Option (String × Nat) :=
+  let n := xs.size
+  if n ≥ 4 && itemWord xs[n-2]! == "is" && ringKinds.contains (itemWord xs[n-1]!) then some (itemWord xs[n-1]!, n - 2) else
+  let kind := if n ≥ 5 then itemWord xs[n-2]! ++ " " ++ itemWord xs[n-1]! else ""
+  if n ≥ 5 && itemWord xs[n-3]! == "is" && ringKinds.contains kind then some (kind, n - 3) else none
+
+/-- A context and the sentence that speaks of it are one. -/
+def joinContexts (ss : Array Sentence) : Array Sentence :=
+  ss.foldl (fun out sn => match out.back? with
+    | some c => if c.toks[0]? == some (.w "Context") && c.toks[1]? == some (.w ":") && !c.toks.contains (.w ".")
+        then out.pop.push { c with toks := c.toks.push (.w ".") ++ sn.toks } else out.push sn
+    | none => out.push sn) #[]
+
 /-- “R is irreflexive.” -/
 def ringSentence (xs : Array Item) (text : String) : R (Option (List Constraint)) := do
   let st ← get
-  let n := xs.size
-  if n < 4 || itemWord xs[n-2]! != "is" || !ringKinds.contains (itemWord xs[n-1]!) then return none
-  let ys := xs.extract 0 (n-2)
+  let some (kind, n) := ringKind xs | return none
+  let ys := xs.extract 0 n
   let ms := st.v.tree.walk ys 0 0 #[] []
   let some f := ms.findSome? fun m => if m.next == ys.size then (bestFact st.s m).map (·.1) else none | return none
   if st.s.facts[f]!.players.size != 2 then return none
-  let kind := itemWord xs[n-1]!
-  if kind == "acyclic" then return some [{ text, shape := .ring f kind }]
+  if ringCloses kind then return some [{ text, shape := .ring f kind }]
   match (ringDenials f st.s.facts[f]!.players[0]! kind 0).run {} with
   | .ok (ds, _) => return some [{ text, shape := .ring f kind, denials := ds }]
   | .error _ => return none
@@ -180,7 +220,7 @@ def ringSentence (xs : Array Item) (text : String) : R (Option (List Constraint)
 /-- Reads sentences into the schema so far. -/
 def readSentences (ss : Array Sentence) : R Unit := do
   let mut rest : Array Sentence := #[]
-  for sn in ss do
+  for sn in joinContexts ss do
     if !(← declareType sn) then rest := rest.push sn
   -- a definition brings its subtype in: “* Each Teacher is an Academic that ...”
   for sn in rest do
@@ -198,11 +238,9 @@ def readSentences (ss : Array Sentence) : R Unit := do
   let mut left : Array (Sentence × Array Item) := #[]
   let mut later : Array (Sentence × Array Item) := #[]
   for sn in rest do
-    if ← declareValues sn then continue
     let xs := (← get).v.items sn.toks
-    if sn.lead == "" && isFactDecl xs then
-      let n := xs.size
-      if n > 3 && ringKinds.contains (itemWord xs[n-1]!) && itemWord xs[n-2]! == "is" then later := later.push (sn, xs)
+    if sn.lead == "" && !ofValues sn && isFactDecl xs then
+      if (ringKind xs).isSome then later := later.push (sn, xs)
       else match ← declareFact xs (Mark.ofString sn.trail) with
         | some _ => pure ()
         | none => note sn "it names no declared object type"
@@ -229,7 +267,7 @@ def readSentences (ss : Array Sentence) : R Unit := do
   let isObj := fun (xs : Array Item) => xs.size == 3 && itemWord xs[1]! == "objectifies"
   -- a trigger names the fact type of its event, declared or not
   for (sn, xs) in left do
-    if isObj xs then continue
+    if isObj xs || (← declareValues sn) then continue
     let st ← get
     let c : Ctx := { s := st.s, v := st.v, xs }
     if sn.lead == "" && xs.any (fun | .s y => y.lit.isSome | _ => false)

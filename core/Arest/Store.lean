@@ -45,7 +45,7 @@ def liveOf (st : St) (a : App) (db : Db) : Live := Id.run do
       match a.s.facts[f]!.kind with
       | .isA _ => pure ()
       | _ => factsIn := factsIn.modify p.table (· ++ [f])
-  return { a, v := st.v, uses := buildUses a, db, factsIn }
+  return { a, limits := limitsOf a, v := st.v, uses := buildUses a, db, factsIn }
 
 /-- The readings a store holds, in the order they were said. -/
 def readingsOf (db : Db) : Act (Array (String × String)) := do
@@ -66,23 +66,24 @@ def askAll (l : Live) (cs : List Constraint) : S Unit := do
   let s := l.a.s
   let v := l.a.byViews
   for c in cs do
-    match c.shape with
-    | .values t =>
+    if let .values t _ := c.shape then
       for f in [0:s.facts.size] do
         let some p := l.a.m.places[f]! | continue
-        for q in s.facts[f]!.players, i in [0:s.facts[f]!.players.size] do
-          if s.isSub q t && (s.facts[f]!.kind == .said) && p.roles[i]!.size == 1 then
+        if s.facts[f]!.kind != .said then continue
+        for (q, i) in s.facts[f]!.players.zipIdx do
+          if l.limits[q]!.any (·.ty == t) then
             let tb := l.a.m.tables[p.table]!
-            let col := sqlName tb.cols[p.roles[i]![0]!]!.name
-            for r in ← dbQuery l.db s!"SELECT DISTINCT {col} FROM {storeName tb.name} WHERE {col} IS NOT NULL" #[] do
-              checkValues l { f := s.isA[q]!, args := [r[0]!] }
-    | _ =>
-      if structural l.a c then continue
-      for d in c.denials do
-        let outs := ((outerAll d.clauses).unique.filter fun v => !(made d.clauses).contains v).take 4
-        for row in ← answer l.db (ask v d [] outs (some 3)) #[] do
-          let b : Broken := { text := c.text, who := sayWho s (outs.map (d.vars[·]!)) row }
-          if c.deontic then warns b else breaks b
+            let cols := p.roles[i]!.toList.map fun c => sqlName tb.cols[c]!.name
+            for r in ← dbQuery l.db s!"SELECT DISTINCT {", ".between cols} FROM {storeName tb.name} WHERE {cols.head!} IS NOT NULL" #[] do
+              checkValues l { f := s.isA[q]!, args := [joinId r] }
+    if structural l.a c then continue
+    for d in c.denials do
+      -- what may not change is asked when it changes
+      if d.clauses.any fun | .old .. => true | _ => false then continue
+      let outs := ((outerAll d.clauses).unique.filter fun v => !(made d.clauses).contains v).take 4
+      for row in ← answer l.db (ask v d [] outs (some 3)) #[] do
+        let b : Broken := { text := c.text, who := sayWho s (outs.map (d.vars[·]!)) row }
+        if c.deontic then warns b else breaks b
 
 /-- What the rules of a kept derived fact type state now. -/
 def stated (l : Live) (f : Nat) : Act (Array Fact) := do

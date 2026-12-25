@@ -97,10 +97,26 @@ def roleTypes : R Unit := do
     | _ => pure ()
   modify fun st => { st with s := { st.s with constraints := st.s.constraints ++ out } }
 
+/-- What a rule makes itself, a count or a sum, is a value of its role's type. -/
+def madeValues : R Unit := modify fun st =>
+  let s := st.s
+  let limited := s.constraints.toList.filterMap fun c => match c.shape with | .values t rs => some (t, rs) | _ => none
+  let denials := fun (t : Nat) (rs : List Range) => s.rules.toList.flatMap fun r =>
+    let own := r.body.clauses.flatMap fun
+      | .calc _ _ (some (.var v)) | .agg _ _ _ _ (.var v) => [v]
+      | _ => []
+    (r.args.zip s.facts[r.head]!.players.toList).filterMap fun (x, p) =>
+      if s.isSub p t && (match x with | .lit _ => true | .var v => own.contains v) then
+        some ({ r.body with clauses := r.body.clauses ++ rs.map fun q => .no [] (q.holds x) } : Path) else none
+  if limited.isEmpty then st else
+  { st with s := { s with constraints := s.constraints.map fun c => match c.shape with
+      | .values t rs => { c with denials := denials t rs }
+      | _ => c } }
+
 /-- A schema out of the metamodel's readings and the app's. -/
 def compileReadings (metamodel : Array Sentence) (app : Array Sentence) : St :=
   let (_, st) := (readSentences metamodel).run { emptySt with inMeta := true }
-  let (_, st) := (do readSentences app; readMachines; roleTypes : R Unit).run { st with inMeta := false }
+  let (_, st) := (do readSentences app; readMachines; roleTypes; madeValues : R Unit).run { st with inMeta := false }
   st
 
 end Arest

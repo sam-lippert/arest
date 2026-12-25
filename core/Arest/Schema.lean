@@ -27,8 +27,11 @@ inductive Clause where
   | cmp (op : Cmp) (a b : Term)
   /-- the function named answers `out` for the arguments; without `out` it is a test -/
   | calc (fn : String) (args : List Term) (out : Option Term)
-  /-- `out` is what the aggregate makes of `over`, over the solutions of the clauses that agree on `keys` -/
+  /-- `out` is what the aggregate makes of `over`, over the solutions of the clauses that agree on `keys`; over a value it
+  counts the solutions -/
   | agg (op : Agg) (over : Term) (keys : List Nat) (cs : List Clause) (out : Term)
+  /-- the fact went in the change that brought the others -/
+  | old (f : Nat) (args : List Term)
   deriving Repr, Inhabited, BEq
 
 /-- Clauses, and the object type of each variable in them. -/
@@ -36,6 +39,41 @@ structure Path where
   vars : Array Nat := #[]
   clauses : List Clause := []
   deriving Repr, Inhabited, BEq
+
+/-- The type of a number that is counted, which no app declares. -/
+def noType : Nat := 1000000
+
+/-- The least and the greatest value of a range, each with whether it is in it. A single value is both. -/
+structure Range where
+  low : Option (String × Bool) := none
+  high : Option (String × Bool) := none
+  deriving Repr, Inhabited, BEq
+
+/-- Whether a value stands before another: numbers by their value and before every text. -/
+def valueLess (a b : String) : Bool :=
+  match isNumeral a, isNumeral b with
+  | true, true => Id.run do
+    let parse := fun (s : String) =>
+      let neg := s.starts "-"
+      let s := if neg then s.rest 1 else s
+      let (i, d) := match s.parts "." with | [i, d] => (i, d) | _ => (s, "")
+      (neg, i.nat?.getD 0, d)
+    let (na, ia, da) := parse a
+    let (nb, ib, db) := parse b
+    let n := max da.length db.length
+    let pad := fun (d : String) => ((d ++ String.join (List.replicate (n - d.length) "0")).nat?).getD 0
+    let x := (ia, pad da); let y := (ib, pad db)
+    let zero := x == (0, 0) && y == (0, 0)
+    if na != nb then return na && !zero
+    let lt := fun (x y : Nat × Nat) => x.1 < y.1 || (x.1 == y.1 && x.2 < y.2)
+    return if na then lt y x else lt x y
+  | true, false => true
+  | false, true => false
+  | false, false => Text.less a b
+
+def Range.has (r : Range) (v : String) : Bool :=
+  (match r.low with | none => true | some (a, closed) => valueLess a v || (closed && !valueLess v a))
+    && (match r.high with | none => true | some (b, closed) => valueLess v b || (closed && !valueLess b v))
 
 /-- Object types: values stand for themselves, entities are identified by the parts of their reference scheme. -/
 structure OType where
@@ -46,8 +84,6 @@ structure OType where
   ref : Array String := #[]
   supers : Array Nat := #[]
   dtype : String := ""
-  /-- the possible values: a value, or the least and the greatest of a range -/
-  values : Array (String × Option String) := #[]
   /-- the fact type whose facts are its instances -/
   objectifies : Option Nat := none
   /-- declared by the metamodel, not by the app -/
@@ -103,16 +139,24 @@ structure FType where
 inductive Shape where
   | unique (f : Nat) (roles : List Nat)
   | mandatory (f : Nat) (role : Nat)
-  | values (t : Nat)
+  /-- the possible values of a type, and those of one role -/
+  | values (t : Nat) (rs : List Range)
+  | valuesOf (f role : Nat) (rs : List Range)
   | ring (f : Nat) (kind : String)
   | subset
   | exclusion
   /-- a key over several fact types: each with the role that is part of the key -/
   | external (parts : List (Nat × Nat))
-  | frequency
+  /-- how often what fills the roles occurs there -/
+  | frequency (f : Nat) (roles : List Nat) (least : Nat) (most : Option Nat)
+  /-- how many instances a population of one role has -/
+  | cardinality (f : Nat) (least : Nat) (most : Option Nat)
   | subtype (t : Nat)
   | other
   deriving Repr, Inhabited, BEq
+
+/-- The ring constraints that ask who is reached from whom. -/
+def ringCloses (kind : String) : Bool := kind == "acyclic" || kind == "strongly intransitive"
 
 /-- A constraint: its sentence, and the paths whose solutions offend it. -/
 structure Constraint where
@@ -206,7 +250,7 @@ def Term.vars : Term → List Nat
 mutual
 /-- Every variable of a clause. -/
 def Clause.vars : Clause → List Nat
-  | .fact _ args | .row _ args => args.flatMap Term.vars
+  | .fact _ args | .row _ args | .old _ args => args.flatMap Term.vars
   | .no locals cs => locals ++ varsAll cs
   | .cmp _ a b => a.vars ++ b.vars
   | .calc _ args out => args.flatMap Term.vars ++ (out.map Term.vars).getD []
@@ -221,7 +265,7 @@ mutual
 def Clause.outer : Clause → List Nat
   | .no locals cs => (outerAll cs).filter (!locals.contains ·)
   | .agg _ _ keys _ out => keys ++ out.vars
-  | .fact _ args | .row _ args => args.flatMap Term.vars
+  | .fact _ args | .row _ args | .old _ args => args.flatMap Term.vars
   | .cmp _ a b => a.vars ++ b.vars
   | .calc _ args out => args.flatMap Term.vars ++ (out.map Term.vars).getD []
 def outerAll : List Clause → List Nat
@@ -232,7 +276,7 @@ end
 mutual
 /-- Every application of a fact type in a clause, those under a denial and an aggregate too. -/
 def Clause.legs : Clause → List (Nat × List Term)
-  | .fact f args | .row f args => [(f, args)]
+  | .fact f args | .row f args | .old f args => [(f, args)]
   | .no _ cs => legsAll cs
   | .agg _ _ _ cs _ => legsAll cs
   | _ => []
@@ -250,6 +294,7 @@ mutual
 def Clause.ren (r : Nat → Nat) : Clause → Clause
   | .fact f args => .fact f (args.map (Term.ren r))
   | .row f args => .row f (args.map (Term.ren r))
+  | .old f args => .old f (args.map (Term.ren r))
   | .no locals cs => .no (locals.map r) (renAll r cs)
   | .cmp op a b => .cmp op (a.ren r) (b.ren r)
   | .calc fn args out => .calc fn (args.map (Term.ren r)) (out.map (Term.ren r))

@@ -11,6 +11,9 @@ structure Env where
   universals : List Nat := []
   /-- a fact is said, so a noun narrower than its role says what kind its instance is -/
   ground : Bool := false
+  /-- it is the clause that `each` ranges over, and the one whose numbers are what the sentence says -/
+  ranging : Bool := false
+  counting : Bool := false
   deriving Inhabited
 
 abbrev P := StateT Env (Except String)
@@ -61,17 +64,49 @@ def slotTerm (c : Ctx) (y : Slot) (player : Nat) (subject : Option Nat) : P (Ter
       return (.var v, [])
     | none => fresh
   | .each =>
+    if !(← get).ranging then throw "each stands where only some can"
     let r ← fresh
     if let (.var v, _) := r then modify fun e => { e with universals := e.universals ++ [v] }
     return r
   | .some | .no => fresh
   | q =>
     let r ← fresh
-    if let (.var v, _) := r then modify fun e => { e with cards := e.cards ++ [(v, q)] }
+    if let (.var v, _) := r then modify fun e => if e.counting then { e with cards := e.cards ++ [(v, q)] } else e
     return r
 
+/-- The sentence's own clause: its `each` ranges over it, and its numbers are kept apart. -/
+def ranged {α : Type} [Inhabited α] (p : P α) (counting : Bool := true) : P α := do
+  modify fun e => { e with ranging := true, counting }
+  let x ← p
+  modify fun e => { e with ranging := false, counting := false }
+  return x
+
+/-- What stands inside another clause: its numbers are conditions, and nothing ranges over it. -/
+def within {α : Type} [Inhabited α] (p : P α) : P α := do
+  let e ← get
+  set { e with ranging := false, counting := false }
+  let x ← p
+  modify fun e' => { e' with ranging := e.ranging, counting := e.counting }
+  return x
+
+/-- A number said in a condition: how many `v` solve the clauses, for each choice of the rest. -/
+def howMany (s : Schema) (v least : Nat) (most : Option Nat) (orNone : Bool) (fresh : Nat) (cs : List Clause) : P (List Clause) := do
+  let keys := (outerAll cs).unique.filter (· != v)
+  let k ← newVar noType
+  let e ← get
+  let count := Clause.agg .count (.var v) keys cs (.var k)
+  let is := fun (op : Cmp) (n : Nat) => Clause.cmp op (.var k) (.lit (toString n))
+  let who := (keys.filter (· ≥ fresh)).map fun u => Clause.fact s.isA[e.vars[u]!]! [.var u]
+  if orNone || least == 0 then
+    let over := match most with | some n => [Clause.no [k] [count, is .ge (n + 1)]] | none => []
+    let under := if least == 0 then [] else [Clause.no [k] [count, is .le (least - 1)]]
+    return who ++ over ++ under
+  if most == some least then return [count, is .eq least]
+  let most := match most with | some n => [is .le n] | none => []
+  return count :: (if least == 1 && !most.isEmpty then most else is .ge least :: most)
+
 def delimiters : List String :=
-  ["and", "or", "where", "then", "if", "iff", "that", "who", "which", ",", ";", ":"]
+  ["and", "or", "where", "then", "if", "iff", "that", "who", "which", ",", ";", ":", "."]
 
 /-- Whether a clause may end at place `i`. -/
 def mayEnd (xs : Array Item) (i : Nat) : Bool :=
@@ -102,10 +137,6 @@ def bestFact (s : Schema) (m : Match) : Option (Nat × Nat) := Id.run do
         if (match best with | some b => decide (cost < b.1) | none => true) then best := some (cost, f, r)
   return best.map fun (_, f, r) => (f, r)
 
-def Quant.isNew : Quant → Bool
-  | .some | .article | .atMost _ | .atLeast _ | .exactly _ | .moreThan _ => true
-  | _ => false
-
 /-- What reading one clause gives: its steps, the place after it, its first noun's variable and its last one's. -/
 structure Read where
   cs : List Clause
@@ -126,6 +157,7 @@ def alias' (c : Ctx) (y : Slot) (v : Nat) : P (List Clause) := do
 
 /-- One application of a fact type, a comparison or a function, from place `i`. -/
 def simple (c : Ctx) (i : Nat) (subject : Option Nat) (elided : Bool) : P Read := do
+  let start := (← get).vars.size
   let subj : Option Slot := if elided then subject.map fun v => { quant := .ref v, ty := 1000000 } else none
   let subj ← match subj with
     | some y => match y.quant with
@@ -169,7 +201,13 @@ def simple (c : Ctx) (i : Nat) (subject : Option Nat) (elided : Bool) : P Read :
     | some (_, .var v) =>
       -- a noun said with no denies that any has it
       return { (done [.no [v] (extra ++ [app])] ts) with last := none }
-    | _ => return done (extra ++ [app]) ts
+    | _ =>
+      if (← get).counting then return done (extra ++ [app]) ts
+      match (m.slots.zip ts).toList.filterMap fun (y, t) => match y.quant, t with | .count a b o, .var v => some (v, a, b, o) | _, _ => none with
+      | [] => return done (extra ++ [app]) ts
+      | [(v, least, most, orNone)] =>
+        return { (done (← howMany c.s v least most orNone start (extra ++ [app])) ts) with last := none }
+      | _ => throw "two numbers in one condition"
   | .cmp op =>
     let (ts, extra) ← read (m.slots.map (·.ty))
     return done (extra ++ [.cmp op ts[0]! ts[1]!]) ts
@@ -229,14 +267,14 @@ partial def clause (c : Ctx) (i : Nat) (subject : Option Nat) (elided : Bool) : 
     if saysAt c i ws then
       let before := (← get).vars.size
       let names := (← get).names
-      let mut r ← clause c (i + k) none false
+      let mut r ← within (clause c (i + k) none false)
       -- what follows belongs to the denial while it speaks of a noun the denial brought in
       let mut going := true
       while going do
         going := false
         if wordAt c r.next == "where" || wordAt c r.next == "and" then
           let e ← get
-          match (clause c (r.next + 1) r.first ((c.xs[r.next+1]?.map fun | .w s => s != "it" | _ => false).getD false)).run e with
+          match (within (clause c (r.next + 1) r.first ((c.xs[r.next+1]?.map fun | .w s => s != "it" | _ => false).getD false))).run e with
           | .ok (r2, e2) =>
             let inner := (outerAll r2.cs).any fun v => v ≥ before && v < e.vars.size
             if inner || wordAt c r.next == "where" then
@@ -256,7 +294,7 @@ partial def clause (c : Ctx) (i : Nat) (subject : Option Nat) (elided : Bool) : 
           let names := (← get).names
           let v ← newVar m.ty
           nameVar m v
-          let r ← if wordAt c (i+6) == "where" || wordAt c (i+6) == "that" then conj c (i+7) (some v) (wordAt c (i+6) == "that")
+          let r ← if wordAt c (i+6) == "where" || wordAt c (i+6) == "that" then within (conj c (i+7) (some v) (wordAt c (i+6) == "that"))
             else throw "an aggregate without a where"
           -- what speaks of the result stands beside the aggregate, not in it
           let o := termVar out

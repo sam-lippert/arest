@@ -37,8 +37,14 @@ structure Occ where
 /-- Where a path comes to apply `f`: a step that does, or one whose facts follow from it. `via` are the fact types that do. -/
 partial def occs (a : App) (via : HashSet Nat) (f : Nat) (cs : List Clause) (gain loss : Bool) : StateM (Array Nat) (List Occ) := do
   let mut out := []
+  let change := cs.any fun | .old .. => true | _ => false
   for (c, i) in cs.zipIdx do
     let rest := cs.eraseIdx i
+    match c with
+    -- a change is seen from what went
+    | .old g args => if g == f then out := out ++ [{ args, beside := rest, path := cs, gain := false, loss := true }]
+    | _ =>
+    if change then continue
     match c with
     | .row g args => if g == f then out := out ++ [{ args, beside := rest, path := cs, gain, loss }]
     | .fact g args =>
@@ -131,7 +137,7 @@ partial def buildUses (a : App) : Uses := Id.run do
       for (d, j) in c.denials.zipIdx do
         for f in ((legsAll d.clauses).map (·.1)).unique do
           -- a fact cannot close a cycle but by being on it
-          if (match c.shape with | .ring _ "acyclic" => a.whole[f]! | _ => false) then continue
+          if (match c.shape with | .ring _ kind => ringCloses kind && a.whole[f]! | _ => false) then continue
           u := { u with constraints := u.constraints.insert f ((i, j) :: (u.constraints[f]?).getD []) }
   let mut todo : List Nat := []
   for f in [0:a.s.facts.size] do
@@ -140,6 +146,9 @@ partial def buildUses (a : App) : Uses := Id.run do
         for g in ((legsAll a.s.rules[r]!.body.clauses).map (·.1)).unique do
           u := { u with rules := u.rules.insert g (r :: (u.rules[g]?).getD []) }
       if a.s.facts[f]!.mark.stored then todo := f :: todo
+  for c in a.s.constraints do
+    for d in c.denials do
+      for x in d.clauses do if let .old f _ := x then if a.s.facts[f]!.mark.derived then todo := f :: todo
   for m in a.s.machines do
     for t in m.transitions do if a.s.facts[t.trigger]!.mark.derived then todo := t.trigger :: todo
   -- what a constraint asks of a view

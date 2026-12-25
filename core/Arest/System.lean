@@ -15,17 +15,21 @@ structure Reply where
   next : String := ""
   deriving Inhabited
 
+/-- The sentences that are not read, each with the reason. -/
+def unreadOf (s : Schema) : Array String := s.unread.map fun (s, why) => s!"not read: {s.file}:{s.line}: {s.text}\n    {why}"
+
 /-- Compiles a package and says what came of it. -/
 def compile (pkg path : String) : Act Reply := do
   let t0 ← Host.clock
   let texts ← packageTexts pkg
   if ← isThere path then
     -- an app that is there keeps its facts under its new readings
-    let (_, o) ← (← openApp path).reread "" texts
-    return { text := sayOutcome o ++ s!"\n{path}: {((← Host.clock) - t0) / 1000} ms", code := if o.ok then 0 else 1 }
+    let (w, o) ← (← openApp path).reread "" texts
+    let unread := match w[""]? with | some l => unreadOf l.a.s | none => #[]
+    return { text := Text.join "\n" (unread ++ #[sayOutcome o, s!"{path}: {((← Host.clock) - t0) / 1000} ms"]), code := if o.ok then 0 else 1 }
   let c ← compileTo texts path
   let t1 ← Host.clock
-  let unread := c.st.s.unread.map fun (s, why) => s!"not read: {s.file}:{s.line}: {s.text}\n    {why}"
+  let unread := unreadOf c.st.s
   if !c.outcome.ok then return { text := Text.join "\n" (unread.push (sayOutcome c.outcome)), code := 1 }
   let warned := c.outcome.warned.map fun b => s!"warning: {b.text} ({b.who})"
   let a := c.live.a

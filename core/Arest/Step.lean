@@ -9,12 +9,40 @@ instance : Key Fact := ⟨fun x => .ofText (nameOf (numeral x.f :: x.args))⟩
 /-- The questions that a change of each fact type puts, as far as they were put before. -/
 abbrev Probes := HashMap (Nat × Bool) (Array Probe)
 
+/-- The ranges that a value, or a part of what identifies an instance, is in. -/
+structure Limit where
+  part : Option Nat := none
+  ty : Nat
+  text : String
+  deontic : Bool := false
+  ranges : List Range
+  deriving Inhabited
+
+/-- What holds of the values of each type: what is said of it, of its supertypes and of the parts that identify it. -/
+def limitsOf (a : App) : Array (List Limit) := Id.run do
+  let s := a.s
+  let mut own : Array (List Limit) := (Array.range s.types.size).map fun t =>
+    let d := s.types[t]!.dtype.lower
+    if ["decimal", "integer", "number", "money", "float", "real", "unsigned", "signed", "counter", "double"].any fun k => (d.parts k).length > 1 then
+      [{ ty := t, text := s!"The data type of {s.types[t]!.name} is {s.types[t]!.dtype}.", ranges := [{ high := some ("", false) }] }] else []
+  for c in s.constraints do
+    if let .values t ranges := c.shape then own := own.modify t (· ++ [{ ty := t, text := c.text, deontic := c.deontic, ranges }])
+  let whole := (Array.range s.types.size).map fun t => if s.types[t]!.supers.isEmpty then own[t]! else (s.up t).flatMap (own[·]!)
+  let mut parts := Array.replicate s.types.size []
+  for f in s.facts do
+    if let .part t i := f.kind then
+      if s.types[t]!.objectifies.isNone && width a t == s.types[t]!.ref.size then
+        parts := parts.modify t (· ++ (whole[f.players[1]!]!.map fun l => { l with part := some i }))
+  return (Array.range s.types.size).map fun t => whole[t]! ++ (if s.types[t]!.supers.isEmpty then parts[t]! else (s.up t).flatMap (parts[·]!))
+
 structure Live where
   a : App
   v : Vocab
   uses : Uses
   db : Db
   probes : Probes := {}
+  /-- what holds of the values of each type -/
+  limits : Array (List Limit) := #[]
   /-- the fact types kept in each table -/
   factsIn : Array (List Nat)
   deriving Inhabited
@@ -82,7 +110,8 @@ def addBroken (xs : Array Broken) (b : Broken) : Array Broken :=
   match xs.findIdx? (·.text == b.text) with
   | none => xs.push b
   | some i => xs.modify i fun x =>
-    if b.who == "" || x.who == b.who || x.who.ends "…" || (x.who.parts b.who).length > 1 then x
+    let sorted := fun (who : String) => (who.parts ", ").mergeSort fun a b => !(Text.less b a)
+    if b.who == "" || x.who.ends "…" || (x.who.parts "; ").any (sorted · == sorted b.who) then x
     else if (x.who.parts "; ").length ≥ 5 then { x with who := x.who ++ "; …" }
     else { x with who := x.who ++ "; " ++ b.who }
 
@@ -348,36 +377,12 @@ partial def applyFacts (l : Live) (adds dels : Array Fact) : S Unit := do
 
 /-- Whether the value of every role is one its type may have. -/
 def checkValues (l : Live) (x : Fact) : S Unit := do
-  let s := l.a.s
-  for t in s.facts[x.f]!.players, v in x.args do
-    for u in s.up t do
-      let o := s.types[u]!
-      if !o.values.isEmpty then
-        let inRange := fun (a : String) (b : Option String) => match b with
-          | none => a == v
-          | some hi => isNumeral v && isNumeral a && isNumeral hi && !(less v a) && !(less hi v) || (!isNumeral a && !Text.less v a && !Text.less hi v)
-        if !o.values.any fun (a, b) => inRange a b then
-          let text := (s.constraints.find? fun c => c.shape == .values u).map (·.text)
-          breaks { text := text.getD s!"{o.name} has possible values.", who := s!"{o.name} '{v}'" }
-      let d := o.dtype.lower
-      if ["decimal", "integer", "number", "money", "float", "real", "unsigned", "signed", "counter", "double"].any (fun k => (d.parts k).length > 1) && !isNumeral v then
-        breaks { text := s!"The data type of {o.name} is {o.dtype}.", who := s!"{o.name} '{v}'" }
-where
-  less (a b : String) : Bool := Id.run do
-    -- numerals by value: the sign, the whole part, then the decimals
-    let parse := fun (s : String) =>
-      let neg := s.starts "-"
-      let s := if neg then (s.rest 1) else s
-      let (i, d) := match s.parts "." with | [i, d] => (i, d) | _ => (s, "")
-      (neg, i.nat?.getD 0, d)
-    let (na, ia, da) := parse a
-    let (nb, ib, db) := parse b
-    if na != nb then return na
-    let n := max da.length db.length
-    let pad := fun (d : String) => ((d ++ String.join (List.replicate (n - d.length) "0")).nat?).getD 0
-    let x := (ia, pad da); let y := (ib, pad db)
-    let lt := x.1 < y.1 || (x.1 == y.1 && x.2 < y.2)
-    return if na then (y.1 < x.1 || (y.1 == x.1 && y.2 < x.2)) else lt
+  for (t, v) in l.a.s.facts[x.f]!.players.toList.zip x.args do
+    for m in l.limits[t]! do
+      let v := match m.part with | none => v | some i => ((splitId (width l.a t) v)[i]?).getD ""
+      if !m.ranges.any (·.has v) then
+        let b : Broken := { text := m.text, who := s!"{l.a.s.tname m.ty} '{v}'" }
+        if m.deontic then warns b else breaks b
 
 def probesFor (l : Live) (f : Nat) (came : Bool) : S (Array Probe) := do
   match (← get).probes[(f, came)]? with

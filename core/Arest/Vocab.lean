@@ -7,7 +7,8 @@ namespace Arest
 /-- How a noun is introduced. -/
 inductive Quant where
   | bare | each | some | that | no | article
-  | atMost (n : Nat) | atLeast (n : Nat) | exactly (n : Nat) | moreThan (n : Nat)
+  /-- at least so many and, where that is said, at most so many; or none at all -/
+  | count (least : Nat) (most : Option Nat) (orNone : Bool)
   /-- the subject said before: an elided one, or `itself` -/
   | ref (v : Nat)
   | itself
@@ -126,6 +127,26 @@ def numberWord (s : String) : Option Nat :=
   | "seven" => some 7 | "eight" => some 8 | "nine" => some 9 | "ten" => some 10
   | _ => if digitsOnly s then s.nat? else none
 
+/-- “at most 5”, “at least 2 and at most 5”, “exactly one”, “more than 2” from place `i`: the least, the greatest and the
+place after it. -/
+def countAt (word : Nat → String) (num : String → Option Nat) (i : Nat) : Option (Nat × Option Nat × Nat) :=
+  let two := fun (a b : String) => word i == a && word (i+1) == b
+  let n := num (word (i+2))
+  if two "at" "least" then n.bind fun n =>
+    if word (i+3) == "and" && word (i+4) == "at" && word (i+5) == "most" then (num (word (i+6))).map fun m => (n, some m, i+7)
+    else some (n, none, i+3)
+  else if two "at" "most" then n.map fun n => (0, some n, i+3)
+  else if two "more" "than" then n.map fun n => (n+1, none, i+3)
+  else if two "fewer" "than" || two "less" "than" then n.bind fun n => if n == 0 then none else some (0, some (n-1), i+3)
+  else if word i == "exactly" then (num (word (i+1))).map fun n => (n, some n, i+2)
+  else none
+
+/-- A number of a noun from place `i`, and the place of the noun: “at least 2”, “at most 5 instances of”. -/
+def countOf (word : Nat → String) (i : Nat) : Option (Quant × Nat) :=
+  let orNone := word i == "either" && word (i+1) == "0" && word (i+2) == "," && word (i+3) == "or"
+  (countAt word numberWord (if orNone then i + 4 else i)).map fun (least, most, k) =>
+    (.count least most orNone, if (word k == "instances" || word k == "instance") && word (k+1) == "of" then k + 2 else k)
+
 /-- The words after which `that` opens a clause. -/
 def modalWords : List String :=
   ["true", "false", "known", "impossible", "possible", "obligatory", "forbidden", "necessary", "permitted"]
@@ -149,7 +170,7 @@ partial def Vocab.items (v : Vocab) (ts : Array Tok) : Array Item := Id.run do
   let mut pending : Option Quant := none
   while i < ts.size do
     match ts[i]! with
-    | .q s => out := out.push (.q s); i := i + 1
+    | .q s | .qq s => out := out.push (.q s); i := i + 1
     | .w raw =>
       let a := word i
       if a == "that" && (match out.back? with | some (.w w) => modalWords.contains w | _ => false) then
@@ -167,14 +188,8 @@ partial def Vocab.items (v : Vocab) (ts : Array Tok) : Array Item := Id.run do
           | "what" | "which" => if i == 0 || a == "what" then one .some (i+1) "what" else none
           | "a" | "an" => one .article (i+1) a
           | "the" => if b == "same" then one .that (i+2) "the same" else one .article (i+1) a
-          | "at" =>
-            match numberWord (word (i+2)) with
-            | some n => if b == "most" then one (.atMost n) (i+3) "" else if b == "least" then one (.atLeast n) (i+3) "" else none
-            | none => none
-          | "exactly" => (numberWord b).bind fun n => one (.exactly n) (i+2) ""
-          | "more" => if b == "than" then (numberWord (word (i+2))).bind fun n => one (.moreThan n) (i+3) "" else none
           | "one" => if b == "or" && word (i+2) == "more" then one .some (i+3) "" else none
-          | _ => none
+          | _ => (countOf word i).bind fun (q, k) => one q k ""
       if found.isNone && (nounOrAdj i).isSome then found := some (.bare, i, "")
       match found with
       | some (q, k, art) =>
@@ -184,7 +199,7 @@ partial def Vocab.items (v : Vocab) (ts : Array Tok) : Array Item := Id.run do
         let mut parts : Array String := #[]
         while j < ts.size do
           match ts[j]! with
-          | .q x => parts := parts.push x; j := j + 1
+          | .q x | .qq x => parts := parts.push x; j := j + 1
           | .w x => if parts.isEmpty && isNumeral x then lit := some x; j := j + 1; break else break
         if parts.size > 0 then lit := some (joinId parts)
         let q := match pending with | some p => if q == .bare then p else q | none => q
@@ -193,12 +208,7 @@ partial def Vocab.items (v : Vocab) (ts : Array Tok) : Array Item := Id.run do
         i := j
       | none =>
         let ahead := fun (k : Nat) => (List.range 3).any fun d => (nounOrAdj (k + d + 1)).isSome
-        let num : Option (Quant × Nat) := match a with
-          | "at" => (numberWord (word (i+2))).bind fun n =>
-            if b == "most" then some (.atMost n, i+3) else if b == "least" then some (.atLeast n, i+3) else none
-          | "exactly" => (numberWord b).map fun n => (.exactly n, i+2)
-          | "some" => some (.some, i+1)
-          | _ => none
+        let num := if a == "some" then some (.some, i+1) else countOf word i
         match num with
         | some (q, k) => if ahead k then pending := some q; i := k else out := out.push (.w (if i == 0 then a else raw)); i := i + 1
         | none => out := out.push (.w (if i == 0 then a else raw)); i := i + 1

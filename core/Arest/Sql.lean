@@ -130,6 +130,7 @@ def readiness (a : App) (sel : Sel) (c : Clause) : Nat := Id.run do
   | .cmp .eq x y => if known x || known y then 100 else 0
   | .cmp _ x y => if known x && known y then 99 else 0
   | .calc _ args out => if args.all known then 98 else let _ := out; 0
+  | .old .. => 0
   | .no locals cs => if ((outerAll cs).filter (!locals.contains ·)).all fun v => sel.binds.contains v then 97 else 0
   | .agg _ _ keys _ _ => if keys.all sel.binds.contains then 40 else 2
   | .fact f args | .row f args =>
@@ -204,6 +205,8 @@ partial def take (a : App) (c : Clause) (sel : Sel) : G Sel := do
     return (args.zip ps).foldl (fun sel (x, p) => match x with
       | .var v => (match sel.binds[v]? with | some (xs, _) => { sel with plays := (xs, p) :: sel.plays } | none => sel)
       | .lit _ => sel) sel
+  -- it is told, and never asked
+  | .old .. => return sel.cond "0"
   | .no _ cs =>
     let ways ← steps a cs { binds := sel.binds, rows := sel.rows, plays := sel.plays }
     return ways.foldl (fun sel x => sel.cond s!"NOT EXISTS ({x.text "1"})") sel
@@ -248,7 +251,9 @@ partial def take (a : App) (c : Clause) (sel : Sel) : G Sel := do
     let colsOf := fun (x : Sel) (v : Nat) => match x.binds[v]? with | some (xs, _) => xs.toList | none => (List.range (width a vars[v]!)).map fun _ => "NULL"
     let groups := if bound then [] else keys
     let ks := (List.range ((groups.map fun v => width a vars[v]!).foldl (· + ·) 0)).map fun i => s!"k{i+1}"
-    let plain := op == .count || op == .max || op == .min
+    let solutions := op == .count && (match over with | .lit _ => true | _ => false)
+    let fn := if solutions then fun _ => "COUNT(*)" else fn
+    let plain := (op == .count && !solutions) || op == .max || op == .min
     let src ← match inner, plain with
       | [x], true => do
         let gs := groups.flatMap (colsOf x)
