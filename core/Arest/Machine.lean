@@ -36,9 +36,19 @@ def readMachines : R Unit := do
     let last := (saidOf s "StatusIsTerminalInStateMachineDefinition").filterMap fun
       | [x, y] => if y == d then some x else none | _ => none
     let mut ts : Array Transition := #[]
-    for x in saidOf s "TransitionIsDefinedInStateMachineDefinition" do
-      let [n, y] := x | continue
-      if y != d then continue
+    let defined := (saidOf s "TransitionIsDefinedInStateMachineDefinition").filterMap fun
+      | [x, y] => some (x, y) | _ => none
+    -- a transition that no machine is said to define belongs to the one whose statuses it leaves
+    let mut names := (defined.filter (·.2 == d)).map (·.1)
+    let loose := (saidOf s "TransitionIsFromStatus").filterMap fun
+      | [n, a] => if defined.any (·.1 == n) then none else some (n, a) | _ => none
+    let mut reached := first
+    for _ in loose do
+      for (n, a) in loose do
+        if reached.contains a && !names.contains n then
+          names := names ++ [n]
+          reached := reached ++ (saidOf s "TransitionIsToStatus").filterMap fun | [m, b] => if m == n then some b else none | _ => none
+    for n in names do
       let to' := (saidOf s "TransitionIsToStatus").filterMap fun | [a, b] => if a == n then some b else none | _ => none
       let from' := (saidOf s "TransitionIsFromStatus").filterMap fun | [a, b] => if a == n then some b else none | _ => none
       let mut guards := []

@@ -1,4 +1,4 @@
-import Arest.Store
+import Arest.Links
 /-! The conceptual dialogue: a line says a fact, takes one back, or asks, and gets its answer. -/
 namespace Arest
 
@@ -50,6 +50,35 @@ def shown (l : Live) : List String :=
   (l.a.m.tables.toList.map Table.notation) ++ ((views l.a).filter (!hidden l.a ·)).map fun f =>
     s!"view {l.a.s.facts[f]!.key}({", ".intercalate (factCols l.a f).toList})"
 
+/-- The instance that a noun with a value names. -/
+def entityOf (l : Live) (text : String) : Except String (Entity × List (Nat × String)) := do
+  let some sn := (Scan.sentences "" (text ++ "."))[0]? | throw "no instance is named"
+  let slots := (l.v.items sn.toks).toList.filterMap fun | .s y => y.lit.map fun v => (y.ty, v) | _ => none
+  match slots with
+  | (t, id) :: rest => return ({ type := t, id }, rest)
+  | [] => throw "no instance is named"
+
+/-- The next steps of an instance, each with the event that takes it. -/
+def nextOf (l : Live) (text : String) : IO String := do
+  match entityOf l text with
+  | .error e => return "rejected: " ++ e
+  | .ok (e, _) =>
+    let xs ← actions l e
+    if xs.isEmpty then return "none"
+    return "\n".intercalate (xs.toList.map fun a => s!"{a.move.name}: {l.a.s.facts[a.move.trigger]!.text l.a.s}. To {a.move.target}.")
+
+/-- “do ship Order 'ord-1' Customer 'acme'” takes a step, with what it asks for. -/
+def doStep (l : Live) (text : String) : IO String := do
+  let ws := text.trimAscii.toString
+  let name := (ws.takeWhile (· != ' ')).toString
+  match entityOf l (ws.drop name.length).toString with
+  | .error e => return "rejected: " ++ e
+  | .ok (e, told) =>
+    let some a := (← actions l e).find? (·.move.name == name) | return sayOutcome (← submit l e name [])
+    let ps := l.a.s.facts[a.move.trigger]!.players
+    let told := told.filterMap fun (t, v) => (a.asks.find? fun (r, _) => related l.a.s ps[r]! t).map fun (r, _) => (r, v)
+    return sayOutcome (← submit l e name told)
+
 structure Talk where
   adds : Array Fact := #[]
   dels : Array Fact := #[]
@@ -62,6 +91,8 @@ def talk (l : Live) (t : Talk) (line : String) : IO (Talk × Option String) := d
   let line := line.trimAscii.toString
   if line == "" then return (t, none)
   if line == "tables" then return (t, some ("\n".intercalate (shown l)))
+  if line.startsWith "next " then return (t, some (← nextOf l (line.drop 5).toString))
+  if line.startsWith "do " then return (t, some (← doStep l (line.drop 3).toString))
   if line == "begin" then return ({ open' := true }, none)
   if line == "end" then
     if let some e := t.bad then return ({}, some ("rejected: " ++ e))
