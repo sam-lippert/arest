@@ -1,3 +1,4 @@
+import Std.Data.HashMap
 /-! What the definitions are written over: the objects of Backus's FFP and the few functions of them that a host has as
 its own. A sequence, a store of cells and a text are the only structures there are. Each function here is given its
 meaning in Lean; the host's own function of the same name does what is said here, and does it fast. Every other function
@@ -10,7 +11,7 @@ namespace Arest
 inductive Atom where
   | num (n : Nat)
   | text (s : String)
-  deriving BEq, Inhabited, DecidableEq
+  deriving BEq, Hashable, Inhabited, DecidableEq
 
 /-- What can name a cell. -/
 class Key (α : Type) where
@@ -159,20 +160,25 @@ scoped macro_rules
 
 /-! ### Stores: sequences of cells, each found by its name (Backus 13.3.3) -/
 
+/-- The cells in the order they were first stored, and the place of each name. -/
 structure Store (β : Type) where
-  cells : List (Atom × β)
+  cells : _root_.Array (Atom × β) := .empty
+  places : Std.HashMap Atom Nat := {}
   deriving Inhabited
 
 namespace Store
-@[noinline] def empty {β : Type} : Store β := ⟨[]⟩
+@[noinline] def empty {β : Type} : Store β := {}
 /-- `↑k`, or what stands for none. -/
-@[noinline] def fetch {β : Type} (none : β) (s : Store β) (k : Atom) : β := ((s.cells.find? (·.1 == k)).map (·.2)).getD none
-@[noinline] def has {β : Type} (s : Store β) (k : Atom) : Bool := s.cells.any (·.1 == k)
+@[noinline] def fetch {β : Type} (none : β) (s : Store β) (k : Atom) : β :=
+  match (s.places[k]?).bind (s.cells[·]?) with | some c => c.2 | .none => none
+@[noinline] def has {β : Type} (s : Store β) (k : Atom) : Bool := s.places.contains k
 /-- `↓k`: the cell of the name replaced, or put behind the others. -/
 @[noinline] def store {β : Type} (s : Store β) (k : Atom) (x : β) : Store β :=
-  ⟨if s.cells.any (·.1 == k) then s.cells.map fun c => if c.1 == k then (k, x) else c else s.cells ++ [(k, x)]⟩
+  match s.places[k]? with
+  | some i => { s with cells := s.cells.setIfInBounds i (k, x) }
+  | none => { cells := s.cells.push (k, x), places := s.places.insert k s.cells.size }
 /-- What the cells hold, in the order they were first stored. -/
-@[noinline] def values {β : Type} (s : Store β) : Array β := ⟨(s.cells.map (·.2)).toArray⟩
+@[noinline] def values {β : Type} (s : Store β) : Array β := ⟨s.cells.map (·.2)⟩
 end Store
 
 /-- A finite function: a store whose cells keep their key. -/

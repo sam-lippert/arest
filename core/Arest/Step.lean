@@ -176,7 +176,9 @@ partial def applyFacts (l : Live) (adds dels : Array Fact) : S Unit := do
   let mut looked : Array (Nat × Array String) := #[]
   let put := fun (rows : Rows) (order : Array (Nat × String)) (r : Row) =>
     let k := (r.table, joinId r.key)
-    (rows.insert k r, if rows.contains k then order else order.push k)
+    -- asked before the row is put, so that nothing of the old rows is copied
+    let order := if rows.contains k then order else order.push k
+    (rows.insert k r, order)
   -- what goes, first
   for x in dels do
     let ft := s.facts[x.f]!
@@ -231,10 +233,11 @@ partial def applyFacts (l : Live) (adds dels : Array Fact) : S Unit := do
       looked := looked.push (p.table, parts[r0]!)
   -- then what comes; whoever plays a role is there
   let mut todo := adds.toList
+  let mut after : Array Fact := #[]
   let mut toldNew : HashSet Fact := {}
-  while !todo.isEmpty do
+  while !(todo.isEmpty && after.isEmpty) do
     match todo with
-    | [] => pure ()
+    | [] => todo := after.toList; after := #[]
     | x :: rest =>
       todo := rest
       if toldNew.contains x then continue
@@ -247,7 +250,7 @@ partial def applyFacts (l : Live) (adds dels : Array Fact) : S Unit := do
       match ft.kind with
       | .said | .status _ | .part .. =>
         for t in ft.players, v in x.args do
-          for u in s.up t do if (m.places[s.isA[u]!]!).isSome then todo := todo ++ [{ f := s.isA[u]!, args := [v] }]
+          for u in s.up t do if (m.places[s.isA[u]!]!).isSome then after := after.push { f := s.isA[u]!, args := [v] }
       | .isA t => for u in s.up t do if u != t && (m.places[s.isA[u]!]!).isSome then todo := { f := s.isA[u]!, args := x.args } :: todo
       let some p := m.places[x.f]! | continue
       let tb := m.tables[p.table]!
