@@ -1,4 +1,5 @@
 import Arest.Links
+import Arest.Say
 /-! The conceptual dialogue: a line says a fact, takes one back, or asks, and gets its answer. -/
 namespace Arest
 
@@ -82,6 +83,17 @@ def doStep (l : Live) (text : String) : IO String := do
     let told := told.filterMap fun (t, v) => (a.asks.find? fun (r, _) => related l.a.s ps[r]! t).map fun (r, _) => (r, v)
     return sayOutcome (← submit l e name told)
 
+/-- Says every constraint and rule and reads it again. -/
+def backAndForth (l : Live) : List String :=
+  let n := (l.a.s.constraints.toList.countP fun c => !c.isMeta) + l.a.s.rules.toList.countP fun r => !r.isMeta && r.text != ""
+  let bad := readBack { s := l.a.s, v := l.v }
+  s!"{n - bad.length} of {n} sentences read back as they were" :: bad.map fun (a, b, _) => s!"{a} was said: {b}"
+
+/-- The constraints and rules, said from what they were read as. -/
+def saidBack (l : Live) : List String :=
+  (l.a.s.constraints.toList.filter fun c => !c.isMeta && !(match c.shape with | .subtype _ => true | _ => false)).flatMap (sayConstraint l.a.s)
+    ++ (l.a.s.rules.toList.filter fun r => !r.isMeta && r.text != "").map (sayRule l.a.s)
+
 structure Talk where
   adds : Array Fact := #[]
   dels : Array Fact := #[]
@@ -90,12 +102,19 @@ structure Talk where
   bad : Option String := none
 
 /-- Answers one line. Between `begin` and `end` the answer waits. -/
-def talk (l : Live) (t : Talk) (line : String) : IO (Talk × Option String) := do
+def talk (lv : IO.Ref Live) (t : Talk) (line : String) : IO (Talk × Option String) := do
+  let l ← lv.get
   let line := line.trimAscii.toString
+  if line.startsWith "read:" then
+    let (o, l') ← readMore l (line.drop 5).toString
+    lv.set l'
+    return (t, some (sayOutcome o))
   if line == "" then return (t, none)
   if line == "tables" then return (t, some ("\n".intercalate (shown l)))
   if line.startsWith "next " then return (t, some (← nextOf l (line.drop 5).toString))
   if line.startsWith "do " then return (t, some (← doStep l (line.drop 3).toString))
+  if line == "read back" then return (t, some ("\n".intercalate (backAndForth l)))
+  if line == "say" then return (t, some ("\n".intercalate (saidBack l)))
   if line == "begin" then return ({ open' := true }, none)
   if line == "end" then
     if let some e := t.bad then return ({}, some ("rejected: " ++ e))

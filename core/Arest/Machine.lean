@@ -74,7 +74,8 @@ def readMachines : R Unit := do
     let r : Reading := { words := #["", "is currently in", ""], adjs := #["", ""], order := #[0, 1] }
     let f ← factType #[(r, [noun, "is", "currently", "in", noun])] #[t, status] {} (.status t)
     modify fun st =>
-      let c : Constraint := { text := s!"Each {tn} is currently in at most one Status.", shape := .unique f [0] }
+      let two : Path := { vars := #[t, status, status], clauses := [.fact f [.var 0, .var 1], .fact f [.var 0, .var 2], .cmp .ne (.var 1) (.var 2)] }
+      let c : Constraint := { text := s!"Each {tn} is currently in at most one Status.", shape := .unique f [0], denials := [two] }
       { st with s := { st.s with constraints := st.s.constraints.push c
                                  machines := st.s.machines.push { type := t, initial, terminal := last, status := f, transitions := ts } } }
 

@@ -272,6 +272,11 @@ partial def Tree.walk (t : Tree) (xs : Array Item) (node i : Nat) (slots : Array
   | none => acc
   | some (.s y) =>
     if y.adj != "" then
+      -- bound to the noun, or a word of the reading as any other
+      let plain := (y.adj.dropEndWhile (· == '-')).toString
+      let acc := match n.next[plain]? with
+        | some m => into m { y with adj := "" } acc
+        | none => acc
       match n.next[y.adj]? with
       | some m => into m y acc
       | none => into node y acc

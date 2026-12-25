@@ -251,8 +251,8 @@ def modalImplication (c : Ctx) (text : String) (b : Read) (k : Nat) : P (Option 
     return some [{ text, deontic, shape := .exclusion, denials := [← pathOf (b.cs ++ h.cs)] }]
   return some [{ text, deontic, shape := .subset, denials := ← implied b.cs h.cs before }]
 
-def ringDenials (f : Nat) (kind : String) (closure : Nat) : P (List Path) := do
-  let x ← newVar 0; let y ← newVar 0; let z ← newVar 0
+def ringDenials (f : Nat) (ty : Nat) (kind : String) (closure : Nat) : P (List Path) := do
+  let x ← newVar ty; let y ← newVar ty; let z ← newVar ty
   let a := fun (p q : Nat) => Clause.fact f [.var p, .var q]
   let p ← match kind with
     | "irreflexive" => pure [[a x x]]
@@ -502,8 +502,13 @@ def implication (c : Ctx) (text : String) (marked : Bool) : P Meaning := do
   -- a noun of the head narrower than its role is a condition of the rule
   let isIsA := fun (x : Clause) => match x with | .fact f _ => (match c.s.facts[f]!.kind with | .isA _ => true | _ => false) | _ => false
   let facts := head.cs.filter fun x => !isIsA x
-  let facts := if facts.isEmpty then head.cs else facts
-  let conds := head.cs.filter fun x => !facts.contains x
+  -- “Academic is a Teacher” concludes the kind, the noun says what it is a kind of
+  let kinds := head.cs.filterMap fun | .fact f _ => (match c.s.facts[f]!.kind with | .isA t => some t | _ => none) | _ => none
+  let above := fun (x : Clause) => match x with
+    | .fact f _ => (match c.s.facts[f]!.kind with | .isA t => kinds.any fun u => u != t && c.s.isSub u t | _ => false)
+    | _ => false
+  let facts := if facts.isEmpty then head.cs.filter (!above ·) else facts
+  let conds := head.cs.filter fun x => !facts.contains x && !(above x && facts.length == 1)
   let bound := fun (b : List Clause) (args : List Term) => (args.filterMap termVar).all (outerAll (b ++ conds)).contains
   let isRule := match facts with
     | [.fact f args] => (marked || derived f) && alts.all fun b => bound b args
@@ -570,9 +575,13 @@ def factsSaid (c : Ctx) : Except String (List Fact) := do
   if c.xs.size == 1 then
     if let some a := slotAt c.xs 0 then
       if let some l := a.lit then return [{ f := c.s.isA[a.ty]!, args := [l] }]
-  let (r, _) ← (conj c 0).run {}
+  let (r, _) ← (conj c 0).run { ground := true }
   if r.next < c.xs.size then throw s!"words are left over: “{itemsText c.s (c.xs.extract r.next c.xs.size)}”"
-  r.cs.mapM fun x => match groundFact x with
+  -- who is of a kind that is defined is told by its definition
+  let cs := r.cs.filter fun x => r.cs.length == 1 || match x with
+    | .fact f _ => (match c.s.facts[f]!.kind with | .isA _ => !(c.s.facts[f]!.mark.derived && !c.s.facts[f]!.mark.entered) | _ => true)
+    | _ => true
+  cs.mapM fun x => match groundFact x with
     | some f => .ok f
     | none => match x with
       | .fact .. => .error "a noun of it has no value"

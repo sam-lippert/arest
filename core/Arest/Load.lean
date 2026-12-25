@@ -145,7 +145,7 @@ def addMeaning (sn : Sentence) (m : Meaning) : R Unit := do
           if st.s.facts[f]!.players.size != 2 then note sn "its fact type has not two roles"; pure c
           else
             let t ← closureOf f
-            match (ringDenials f "acyclic" t).run {} with
+            match (ringDenials f st.s.facts[f]!.players[0]! "acyclic" t).run {} with
             | .ok (ds, _) => pure { c with denials := ds }
             | .error _ => pure c
         | _ => pure c
@@ -173,7 +173,7 @@ def ringSentence (xs : Array Item) (text : String) : R (Option (List Constraint)
   if st.s.facts[f]!.players.size != 2 then return none
   let kind := itemWord xs[n-1]!
   if kind == "acyclic" then return some [{ text, shape := .ring f kind }]
-  match (ringDenials f kind 0).run {} with
+  match (ringDenials f st.s.facts[f]!.players[0]! kind 0).run {} with
   | .ok (ds, _) => return some [{ text, shape := .ring f kind, denials := ds }]
   | .error _ => return none
 

@@ -190,9 +190,10 @@ LEAN_EXPORT lean_obj_res arest_db_query(b_lean_obj_arg o, b_lean_obj_arg sql, b_
     }
     int want = q_bind_count(st), have = (int)lean_array_size(args);
     for (int i = 0; i < want && i < have; i++) bind(st, i + 1, lean_array_get_core(args, i));
-    int cols = q_columns(st), rc;
+    int rc;
     lean_obj_res rows = lean_mk_empty_array();
     while ((rc = q_step(st)) == 100) {
+        int cols = q_columns(st);   /* the first step may prepare the statement again, for a table that changed */
         lean_obj_res row = lean_alloc_array(cols, cols);
         for (int c = 0; c < cols; c++) {
             lean_obj_res v;

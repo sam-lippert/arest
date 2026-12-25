@@ -30,7 +30,7 @@ def test (path : String) : IO UInt32 := do
   let text ← IO.FS.readFile path
   let dir := ((System.FilePath.mk path).parent.map (·.toString)).getD "."
   let db := path ++ ".db"
-  let mut live : Option Live := none
+  let mut live : Option (IO.Ref Live) := none
   let mut t : Talk := {}
   let mut got : List String := []
   let mut bad := 0
@@ -41,7 +41,7 @@ def test (path : String) : IO UInt32 := do
     if line.startsWith "app:" then
       let c ← compileTo (← packageTexts (dir ++ "/" ++ (line.drop 4).trimAscii.toString)) db
       for (s, why) in c.st.s.unread do out s!"{path}: not read: {s.text} {why}"; bad := bad + 1
-      live := some c.live
+      live := some (← IO.mkRef c.live)
       got := (sayOutcome c.outcome).splitOn "\n"
       t := {}
     else if line.startsWith "=" then
@@ -70,12 +70,18 @@ def main (args : List String) : IO UInt32 := do
     match args with
     | ["compile", pkg, path] => compile pkg path
     | ["run", path] =>
-      let l ← openApp path
+      let l ← IO.mkRef (← openApp path)
       let t ← IO.mkRef ({} : Talk)
       lines (← IO.getStdin) fun line => do
         let (t', a) ← talk l (← t.get) line
         t.set t'
         if let some a := a then out a
+      return 0
+    | ["back", pkg] =>
+      let st := schemaOf (← packageTexts pkg)
+      let bad := readBack st
+      for (a, b, c) in bad do out s!"{a}\n    said: {b}\n    {c}"
+      out s!"{st.s.constraints.toList.countP (!·.isMeta)} constraints, {st.s.rules.toList.countP (!·.isMeta)} rules, {bad.length} not read back"
       return 0
     | ["tables", path] =>
       let l ← openApp path

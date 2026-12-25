@@ -9,6 +9,8 @@ structure Env where
   names : List (Nat × String × String × Nat) := []
   cards : List (Nat × Quant) := []
   universals : List Nat := []
+  /-- a fact is said, so a noun narrower than its role says what kind its instance is -/
+  ground : Bool := false
   deriving Inhabited
 
 abbrev P := StateT Env (Except String)
@@ -29,18 +31,20 @@ def findVar (s : Schema) (y : Slot) (e : Env) : Option Nat :=
   let ns := e.names
   let pick (p : Nat × String × String × Nat → Bool) : Option Nat := (ns.find? p).map fun (_, _, _, v) => v
   let exact := pick fun (t, sub, adj, _) => t == y.ty && sub == y.sub && adj == y.adj
-  exact <|> (if y.adj == "" then pick fun (t, sub, _, _) => t == y.ty && sub == y.sub else none)
+  exact <|> (if y.adj != "" && y.sub != "" then pick fun (t, sub, adj, _) => t == y.ty && sub == y.sub && adj == "" else none)
+    <|> (if y.adj == "" then pick fun (t, sub, _, _) => t == y.ty && sub == y.sub else none)
     <|> (if y.sub == "" then pick fun (t, _, adj, _) => t == y.ty && (y.adj == "" || adj == y.adj) else none)
-    <|> pick (fun (t, sub, _, _) => t != y.ty && related s t y.ty && sub == y.sub && !s.types[t]!.isValue)
+    <|> (if y.quant == .that then pick (fun (t, sub, _, _) => t != y.ty && related s t y.ty && sub == y.sub && !s.types[t]!.isValue) else none)
 
 /-- The term a noun says, and the subject it stands for where it is elided. -/
 def slotTerm (c : Ctx) (y : Slot) (player : Nat) (subject : Option Nat) : P (Term × List Clause) := do
-  if let some l := y.lit then return (.lit l, [])
+  -- a noun narrower than the role says who may play it here
+  let narrower := y.ty != player && !c.s.isSub player y.ty
+  if let some l := y.lit then return (.lit l, if narrower && (← get).ground then [.fact c.s.isA[y.ty]! [.lit l]] else [])
   let fresh := do
     let v ← newVar y.ty
     nameVar y v
-    -- a noun narrower than the role says who may play it here
-    let extra := if y.ty != player && !c.s.isSub player y.ty then [.fact c.s.isA[y.ty]! [.var v]] else []
+    let extra := if narrower then [.fact c.s.isA[y.ty]! [.var v]] else []
     return (Term.var v, extra)
   match y.quant with
   | .ref v => return (.var v, [])
@@ -254,9 +258,13 @@ partial def clause (c : Ctx) (i : Nat) (subject : Option Nat) (elided : Bool) : 
           nameVar m v
           let r ← if wordAt c (i+6) == "where" || wordAt c (i+6) == "that" then conj c (i+7) (some v) (wordAt c (i+6) == "that")
             else throw "an aggregate without a where"
-          let keys := ((outerAll r.cs).filter (· < before)).eraseDups
+          -- what speaks of the result stands beside the aggregate, not in it
+          let o := termVar out
+          let within := r.cs.takeWhile fun c => !(o.any fun v => c.outer.contains v)
+          let after := r.cs.drop within.length
+          let keys := ((outerAll within).filter (· < before)).eraseDups
           modify fun e => { e with names }
-          return { cs := [.agg op (.var v) keys r.cs out], next := r.next, first := termVar out }
+          return { cs := .agg op (.var v) keys within out :: after, next := r.next, first := o }
   let r ← simple c i subject elided
   let mut r := r
   if ["that", "who", "which"].contains (wordAt c r.next) then

@@ -54,10 +54,13 @@ def dropTypes (s : Schema) (cs : List Clause) (known : List (Nat × Nat) := []) 
       | .isA _ => acc
       | _ => acc ++ ((args.zip s.facts[f]!.players.toList).filterMap fun (t, p) => match t with | .var v => some (v, p) | _ => none)
     | _ => acc) known
+  let kinds := cs.filterMap fun
+    | .fact f [.var v] => (match s.facts[f]!.kind with | .isA t => some (v, t) | _ => none)
+    | _ => none
   let rec go : List Clause → List (Nat × Nat) → List Clause
     | [], _ => []
     | .fact f [.var v] :: r, ks => match s.facts[f]!.kind with
-      | .isA t => if ks.any fun (u, p) => u == v && s.isSub p t then go r ks else .fact f [.var v] :: go r ((v, t) :: ks)
+      | .isA t => if (ks.any fun (u, p) => u == v && s.isSub p t) || (kinds.any fun (u, p) => u == v && p != t && s.isSub p t) then go r ks else .fact f [.var v] :: go r ((v, t) :: ks)
       | _ => .fact f [.var v] :: go r ks
     | c :: r, ks => c :: go r ks
   go cs plays
