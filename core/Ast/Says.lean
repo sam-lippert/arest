@@ -12,6 +12,10 @@ compile accepts. -/
 -- the statement of each kind
 #print axioms Ast.uniqueness_says
 #print axioms Ast.mandatory_says
+#print axioms Ast.subset_says
+#print axioms Ast.exclusion_says
+#print axioms Ast.either_says
+#print axioms Ast.among_says
 #print axioms Ast.irreflexive_says
 #print axioms Ast.never_says
 #print axioms Ast.rule_says

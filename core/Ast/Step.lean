@@ -38,7 +38,7 @@ def dropFact (file : Store) (o : Ob) (vs : List Ob) : Store :=
     let r := (file.at' (o.part 2)).asStore
     let row := fillRow (c.part 3).items (each (fun c => (c, Ob.nil)) own)
     let left := keep (fun (i, x) => !x.isNil && !member (.ofNat i) keys) (numbered row.items)
-    file.store (o.part 2) (.ofStore (r.store (c.part 2) (if own.isEmpty || left.isEmpty then .nil else row)))) file (rowsWith file o vs)
+    file.store (o.part 2) (.ofStore (r.store (c.part 2) (if left.isEmpty then .nil else row)))) file (rowsWith file o vs)
 
 /-! ### Resolve, derive -/
 
@@ -57,11 +57,15 @@ def resolve (w : World) (changes : List Ob) : Course :=
     let vs := (x.part 3).items
     if (x.part 1).is "+" != add || holds c.file o vs == add then c
     else { c with file := (if add then addFact else dropFact) c.file o vs, todo := x :: c.todo }
-  let c := fold (one true) (fold (one false) { file := w.file, todo := [] } changes) changes
+  -- a row goes when nothing is left in it but its key, and comes with its key
+  let own := keep (fun (x : Ob) => !((home (w.look (x.part 2))).part 4).isNil) changes
+  let whole := keep (fun (x : Ob) => ((home (w.look (x.part 2))).part 4).isNil) changes
+  let c := fold (one true) (fold (one false) { file := w.file, todo := [] } (own ++ whole)) (whole ++ own)
   { c with todo := c.todo.reverse }
 
 /-- What a change concerns, each with the change's values where they are named: ⟨name, values⟩ of the facts it may change. -/
-def concerns (feeds x : Ob) : List Ob := each (fun a => .ofList [a.part 1, .ofList (values (a.part 2).items (x.part 3))]) feeds.items
+def concerns (feeds x : Ob) : List Ob :=
+  each (fun a => .ofList [a.part 1, if (a.part 2).is "id" then .ofList [x.part 3] else .ofList (values (a.part 2).items (x.part 3))]) feeds.items
 /-- What it puts to the constraints: ⟨constraint, which of its denials, values⟩. -/
 def puts (checks x : Ob) : List Ob := each (fun a => .ofList [a.part 1, a.part 2, .ofList (values (a.part 3).items (x.part 3))]) checks.items
 
@@ -78,6 +82,18 @@ def derive (now before : World) (feeds checks : Store) : Nat → Course → Cour
       let more := gather (fun (q, new, old) =>
         each (fun v => change "-" (q.part 1) v.items) (fewer new old) ++ each (fun v => change "+" (q.part 1) v.items) (fewer old new)) both
       derive now before feeds checks k { c with todo := more, done := c.done ++ todo, seen := c.seen ++ qs }
+
+/-- The things that are facts and are spoken of without being so, each with the sentence that says what they are: one that a change
+speaks of is a fact already or comes with the step, and a fact that is withdrawn has nothing left that speaks of it. -/
+def unfounded (w : World) (c : Course) (changes : List Ob) : List Ob :=
+  let comes := fun (f v : Ob) => member (.ofList ["+", f, v]) changes
+  let tell := fun (r v : Ob) => Ob.ofList [r.part 3, (r.part 1).shown ++ " " ++ quoted (written v)]
+  gather (fun x =>
+    if (x.part 1).is "+" then gather (fun (t, v) => gather (fun r =>
+        if comes (r.part 2) v || holds w.file (home (w.look (r.part 2))) v.items then [] else [tell r v]) (w.file.rows "Objectifies" [(1, t)]))
+      (zip (w.file.rolesOf (x.part 2)) (x.part 3).items)
+    else gather (fun r => if comes (x.part 2) (x.part 3) || !holds c.file (home (w.look (x.part 2))) (x.part 3).items then [] else [tell r (x.part 3)])
+      (w.file.rows "Objectifies" [(2, x.part 2)])) c.todo
 
 /-! ### Validate -/
 
@@ -110,6 +126,9 @@ def step (d file : Store) (changes : List Ob) : Outcome :=
   | x :: _ => { accepted := false, file, lines := [match (w.look (x.part 2)).part 2 with | s => s.shown] }
   | [] =>
     let c := resolve w changes
+    match unfounded w c changes with
+    | x :: _ => { accepted := false, file, lines := [(x.part 1).shown ++ " (" ++ (x.part 2).shown ++ ")"] }
+    | [] =>
     let before := w
     let w := { w with file := c.file }
     let checks := (d.at' "CHECKS").asStore
@@ -117,8 +136,8 @@ def step (d file : Store) (changes : List Ob) : Outcome :=
     let found := gather (offenders w) (distinct (gather (fun x => puts (checks.at' (x.part 2)) x) c.done))
     let said := each (fun s =>
       let who := distinct (each (·.part 2) (keep (fun x => x.part 1 == s) found))
-      let must := (file.rows "Constraint" [(1, s)]).all (fun r => !(r.part 2).is "obligatory")
-      (must, s.shown ++ (match keep (fun x => x.shown != "") who with | [] => "" | who => " (" ++ Text.join "; " (each Ob.shown who) ++ ")"))) (distinct (each (·.part 1) found))
+      let row := (file.rows "Constraint" [(1, s)]).headD .nil
+      (!(row.part 2).is "obligatory", (row.part 3).shown ++ (match keep (fun x => x.shown != "") who with | [] => "" | who => " (" ++ Text.join "; " (each Ob.shown who) ++ ")"))) (distinct (each (·.part 1) found))
     match keep (·.1) said with
     | [] => { accepted := true, file := c.file, lines := each (·.2) said }
     | broken => { accepted := false, file, lines := each (·.2) broken }

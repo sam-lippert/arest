@@ -33,6 +33,7 @@ lean_exe arest where
   moreLinkArgs := if Platform.isWindows then #["-lws2_32", "-lgdi32", "-luser32", "-Wl,--stack,268435456"] else #["-ldl"]
 
 lean_lib Ast where
+  needs := #[`@/library]
 
 lean_exe ast where
   root := `AstMain

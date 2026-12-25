@@ -235,7 +235,10 @@ def valueT (s : Sub) (ty : Expr) (v : LetValue .pure) : M T := do
       let types := (← get).types
       let world := fun (a : Option (Arg .pure)) => match a with | some (.fvar v) => ((types[v]?).map isDropped).getD false | _ => false
       while args.size > k && world args.back? do args := args.pop
-      let xs := (args.extract (args.size - k) args.size).map (argT s)
+      -- what a value of this type still waits for; the types among the arguments don't count
+      let waits := ((getParamTypes ty).filter fun p => !(isDropped p)).size
+      let n' := k - waits
+      let xs := (args.extract (args.size - n') args.size).map (argT s)
       if xs.size < k then
         -- a primitive that waits for arguments
         let vs := (Array.range k).map fun i => T.var (.num `x i)
@@ -857,6 +860,9 @@ unsafe def main (args : List String) : IO UInt32 := do
   let (text, _) ← (Emit.file ([``Ast.system] ++ Emit.natives.map (·.2.1))).toIO { fileName := "", fileMap := default, maxHeartbeats := 0 } { env }
   let path := args.headD "../lambda/ast"
   if args.contains "check" then
+    -- the readings that the build holds are those of the library, and not of an earlier one
+    unless Ast.libraryText.replace "\r" "" == (← IO.FS.readFile "library/core.md").replace "\r" "" do
+      IO.println "the build holds other readings than library/core.md"; return 1
     let old := (← IO.FS.readFile path).splitOn "\n"
     let new := text.splitOn "\n"
     if old == new then IO.println s!"{path} is what the core gives, byte for byte"; return 0

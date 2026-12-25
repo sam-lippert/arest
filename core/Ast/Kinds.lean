@@ -7,9 +7,9 @@ each kind, and that its denials give nothing just where the statement holds. -/
 namespace Ast
 open Sq
 
-def upTo (n : Nat) : List Ob := each (fun (i, _) => Ob.ofNat i) (numbered (fill n Ob.nil))
-/-- The type of each role of a fact type. -/
-def World.typesOf (w : World) (p : Ob) : List Ob := if p.atomic then w.file.rolesOf p else (p.part 5).items
+/-- The type of each role of a fact type. A type has one role, its own. -/
+def World.typesOf (w : World) (p : Ob) : List Ob :=
+  if p.atomic then match w.file.rolesOf p with | [] => [p] | ts => ts else (p.part 5).items
 
 def denial (n : Nat) (legs keys each' : List Ob) : Ob := .ofList [n, .ofList legs, .ofList keys, .ofList each']
 def typed (ts vs : List Ob) : List Ob := each (fun v => .ofList [(drop (v.number - 1) ts).headD .nil, v]) vs
@@ -25,14 +25,44 @@ def uniquenessAsks (o : Ob) (w : World) : List Ob :=
   [denial (2 * n) [.ofList (p :: vs), .ofList (p :: again), .ofList ["other", .ofList vs, .ofList again]]
     (typed ts keys) (typed ts (keep (fun v => !member v keys) vs))]
 
-/-- The leg that something, variable 1, fills a role: the other roles have variables of their own. An alternative is ⟨fact type, role⟩. -/
-def filling (w : World) (a : Ob) : Ob :=
-  .ofList (a.part 1 :: each (fun v => if v == a.part 2 then Ob.ofNat 1 else .ofNat (v.number + 1)) (upTo (w.typesOf (a.part 1)).length))
+/-- One or more roles of a fact type: ⟨fact type, role⟩ or ⟨fact type, ⟨role, …⟩⟩. -/
+def rolesIn (a : Ob) : List Ob := if (a.part 2).atomic then [a.part 2] else (a.part 2).items
+/-- What stands in role `v`: the one of `ks` in the place that it has among `js`, or a variable of its own behind the `n` that there are. -/
+def filler (n : Nat) (v : Ob) : List Ob → List Ob → Ob
+  | j :: js, k :: ks => if v == j then k else filler n v js ks
+  | _, _ => .ofNat (v.number + n)
+/-- The leg that these fill the roles of `a`. -/
+def filling (w : World) (n : Nat) (ks : List Ob) (a : Ob) : Ob :=
+  .ofList (a.part 1 :: each (fun v => filler n v (rolesIn a) ks) (upTo (w.typesOf (a.part 1)).length))
 
-/-- Everything of the type fills one of the roles. -/
+/-- What is in the roles `ks` of a fact of `p` is in the roles of one of the others too. -/
+def subsetOf (w : World) (p : Ob) (ts ks others : List Ob) : List Ob :=
+  let n := ts.length
+  let vs := upTo n
+  [denial n (.ofList (p :: vs) :: each (fun a => .ofList ["none", .ofList [filling w n ks a], .ofList ks]) others) (typed ts vs) []]
+/-- ⟨subset, ⟨fact type, ⟨role, …⟩⟩, ⟨fact type, ⟨role, …⟩⟩⟩ -/
+def subsetAsks (o : Ob) (w : World) : List Ob := subsetOf w ((o.part 2).part 1) (w.typesOf ((o.part 2).part 1)) (rolesIn (o.part 2)) (drop 2 o.items)
+/-- ⟨mandatory, type, ⟨fact type, role⟩, …⟩: everything of the type fills one of the roles. -/
 def mandatoryAsks (o : Ob) (w : World) : List Ob :=
   let t := o.part 2
-  [denial 1 (.ofList [t, 1] :: each (fun a => .ofList ["none", .ofList [filling w a], .ofList [1]]) (drop 2 o.items)) [.ofList [t, 1]] []]
+  subsetOf w t (w.typesOf t) [1] (drop 2 o.items)
+
+/-- No two of these have the same in their roles. -/
+def apart (w : World) : List Ob → List Ob
+  | [] => []
+  | a :: rest =>
+    let ts := w.typesOf (a.part 1)
+    each (fun b => denial (ts.length + (w.typesOf (b.part 1)).length) [.ofList (a.part 1 :: upTo ts.length), filling w ts.length (rolesIn a) b]
+      (typed ts (rolesIn a)) []) rest ++ apart w rest
+/-- ⟨exclusion, type, ⟨fact type, role⟩, …⟩: nothing fills two of the roles. -/
+def exclusionAsks (o : Ob) (w : World) : List Ob := apart w (drop 2 o.items)
+/-- ⟨either, type, ⟨fact type, role⟩, …⟩: everything of the type fills just one of the roles. -/
+def eitherAsks (o : Ob) (w : World) : List Ob := mandatoryAsks o w ++ exclusionAsks o w
+
+/-- ⟨among, type, value, …⟩: everything of the type is one of these -/
+def amongAsks (o : Ob) (w : World) : List Ob :=
+  let t := o.part 2
+  [denial 1 (.ofList [t, 1] :: each (fun v => .ofList ["other", .ofList [1], .ofList [.ofList ["CONST", v]]]) (drop 2 o.items)) (typed (w.typesOf t) [1]) []]
 
 def oneAsks (o : Ob) (w : World) : List Ob :=
   match (o.part 3).items with
@@ -51,11 +81,12 @@ def neverAsks (o : Ob) (w : World) : List Ob :=
 
 /-- What must not be, for each kind. -/
 ability asks (o : Ob) (w : World) : List Ob := [] where
-  "uniqueness" => uniquenessAsks, "mandatory" => mandatoryAsks, "one" => oneAsks, "irreflexive" => irreflexiveAsks, "never" => neverAsks
+  "uniqueness" => uniquenessAsks, "mandatory" => mandatoryAsks, "one" => oneAsks, "irreflexive" => irreflexiveAsks, "never" => neverAsks,
+  "subset" => subsetAsks, "exclusion" => exclusionAsks, "either" => eitherAsks, "among" => amongAsks
 
 /-! ### What the mapping has to know of a constraint, as rows of the metamodel: ⟨relation, row⟩ -/
 
-def uniquenessGives (o : Ob) : List Ob := if (o.part 2).atomic then [.ofList ["Unique", .ofList [o.part 2, o.part 3]]] else []
+def uniquenessGives (o : Ob) : List Ob := [.ofList ["Unique", .ofList [o.part 2, o.part 3]]]
 def mandatoryGives (o : Ob) : List Ob := match drop 2 o.items with
   | [a] => if (a.part 1).atomic then [.ofList ["Mandatory", a]] else []
   | _ => []

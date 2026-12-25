@@ -70,6 +70,7 @@ def RuleSays (M : Meaning) (o : Obj) (xs : List Obj) : Prop :=
 def AnySays (M : Meaning) (o : Obj) (xs : List Obj) : Prop := ∃ x ∈ o.items.tail, M.P x xs
 def TypeSays (M : Meaning) (o : Obj) (xs : List Obj) : Prop :=
   ∃ x, xs = [x] ∧ x ≠ .nil ∧ ∃ p ∈ o.items.tail, ∃ row, M.rows (p.part 1) row ∧ x = colOf row (p.part 2)
+    ∧ ((p.part 3).isAtom = true → row.part (p.part 3).number ≠ .nil)
 
 /-- The population of a state, as far as its rules can be worked out: a fact of a type is one that its rows say is stated, and one
 of a rule is one that its definition admits. -/

@@ -92,11 +92,13 @@ def ruleJoin (o : Ob) (ask : Ask) (leg : Ob) (_w : World) (e : Ob) : List Ob :=
 def anyJoin (o : Ob) (ask : Ask) (leg : Ob) (_w : World) (e : Ob) : List Ob :=
   distinct (Sq.gather (fun x => ask [.ofList (x :: leg.items.tail)] e) o.items.tail)
 
-/-- ⟨type, ⟨relation, column⟩, …⟩: whatever plays a role of the type, which is the union of the projections on those columns. -/
+/-- ⟨type, ⟨relation, column, own column⟩, …⟩: whatever plays a role of the type, which is the union of the projections on those columns, of
+the rows that are not empty in their own column. -/
+def ownIs (p row : Ob) : Bool := !(p.part 3).atomic || !(row.part (p.part 3).number).isNil
 def typeJoin (o : Ob) (_ask : Ask) (leg : Ob) (w : World) (e : Ob) : List Ob :=
   let t := leg.part 2
   let v := value t e
-  let found := Sq.gather (fun p => Sq.each (fun c => column (c.part 3) (p.part 2)) (rowsOf w.file (p.part 1) [p.part 2] [v])) o.items.tail
+  let found := Sq.gather (fun p => Sq.each (fun c => column (c.part 3) (p.part 2)) (Sq.keep (fun c => ownIs p (c.part 3)) (rowsOf w.file (p.part 1) [p.part 2] [v]))) o.items.tail
   if v.isNil then Sq.pick (fun x => bind (some e) t x) (distinct (Sq.keep (fun x => !x.isNil) found))
   else if member v found then [e] else []
 

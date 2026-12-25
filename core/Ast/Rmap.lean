@@ -7,7 +7,9 @@ relation, and any other is a relation of its own.
     Mandatory    fact type, role
     Rule         sentence, fact type
     Constraint   sentence, necessary or obligatory
-    Column       relation, place, name, whether it is of the key, whether it may be empty -/
+    Column       relation, place, name, whether it is of the key, whether it may be empty
+
+A type with a definition of its own has what the definition gives, and 'playing' with its name is whatever plays a role of it. -/
 namespace Ast
 open Sq
 
@@ -64,7 +66,9 @@ def numberedNames (ts : List Ob) : List Ob :=
 def mapFact (file : Store) (f : Ob) : Store × Ob :=
   let ts := file.rolesOf f
   let h := hostRole file f ts
-  if h == 0 then
+  match file.rows "Objectifies" [(2, f)] with
+  | r :: _ => (tableOf file (r.part 1), .ofList ["fact", r.part 1, .ofList (upTo ts.length), .nil])
+  | [] => if h == 0 then
     let key := match file.rows "Unique" [(1, f)] with | r :: _ => (r.part 2).items | [] => upTo ts.length
     let names := numberedNames ts
     let (file, cols) := fold (fun (file, out) (i, (t, name)) =>
@@ -72,10 +76,11 @@ def mapFact (file : Store) (f : Ob) : Store × Ob :=
       (file, out ++ [oneOr cs])) (file, []) (numbered (zip ts names))
     (file, .ofList ["fact", f, .ofList cols, .nil])
   else
-    let t := file.root ((drop (h - 1) ts).headD .nil)
+    let player := (drop (h - 1) ts).headD .nil
+    let t := file.root player
     let file := tableOf file t
     let keys := oneOr (upTo (match file.partsOf t with | [] => 1 | ps => ps.length))
-    let must := !(file.rows "Mandatory" [(1, f), (2, .ofNat h)]).isEmpty
+    let must := !(file.rows "Mandatory" [(1, f), (2, .ofNat h)]).isEmpty && player == t
     let name := columnName file f h ts
     match ts with
     | [_] =>
@@ -91,6 +96,20 @@ def mapFact (file : Store) (f : Ob) : Store × Ob :=
 /-- Something added to the sequence that a cell holds. -/
 def Cells.push (s : Store) (k x : Ob) : Store := s.store k (.ofList ((s.at' k).items ++ [x]))
 def isDerived (mark : Ob) : Bool := mark.is "*" || mark.is "**"
+
+/-- The name of what plays a role of a type that has a definition, and of the constraint that all of it is as defined. -/
+def playing (t : Ob) : Ob := .ofText ("playing " ++ t.shown)
+def asDefined (t : Ob) : Ob := .ofText ("playing " ++ t.shown ++ " as defined")
+
+/-- The types that something is said to be where it plays a role of `t`: `t` and those above it, up to one with a definition, which says itself
+what is above it. -/
+def Cells.claims (file : Store) (t : Ob) : List Ob :=
+  let defined := fun (t : Ob) => !(file.rows "Rule" [(2, t)]).isEmpty
+  let rec go : Nat → List Ob → List Ob → List Ob
+    | 0, _, seen => seen
+    | _, [], seen => seen
+    | k + 1, t :: ts, seen => if member t seen then go k ts seen else go k (if defined t then ts else ts ++ file.above t) (seen ++ [t])
+  go 100 [t] []
 
 /-- Where each variable stands in a leg, and the constant φ for one that does not. A change of a fact gives a way by it. -/
 def positions (vs ts : List Ob) : Ob :=
@@ -120,19 +139,29 @@ def layout (d file : Store) : Store × Store :=
   let types := fold (fun (s : Store) row =>
     let o := home (w.look (row.part 1))
     if o.isNil then s else
+      -- every row of a relation is of the type that it is made for, and of a subtype where it says something of it
       fold (fun s (t, c) => fold (fun s u =>
-        let x := Ob.ofList [o.part 2, c]
-        if member x (s.at' u).items then s else s.push u x) s (file.lineOf t)) s (zip (file.rolesOf (row.part 1)) (o.part 3).items)) .empty facts
-  let d := fold (fun d t => d.store t (.ofList ("type" :: (types.at' t).items))) d types.names
-  let w := { w with d }
+        let x := Ob.ofList (if o.part 2 == u || (o.part 4).isNil then [o.part 2, c] else [o.part 2, c, (o.part 4).part 1])
+        if member x (s.at' u).items then s else s.push u x) s (file.claims t)) s (zip (file.rolesOf (row.part 1)) (o.part 3).items)) .empty facts
+  let objects := file.rows "Objectifies" []
+  let types := fold (fun (s : Store) r => s.push (r.part 1) (.ofList [r.part 1, .ofList (upTo (file.partsOf (r.part 1)).length)])) types objects
+  let defined := fun (t : Ob) => !(rulesOf t).isEmpty
+  let d := fold (fun (d : Store) row =>
+    let t := row.part 1
+    let o := Ob.ofList ("type" :: (types.at' t).items)
+    if defined t then ((d.store t (.ofList ("any" :: rulesOf t))).store (playing t) o).store (asDefined t) (.ofList ["mandatory", playing t, .ofList [t, 1]])
+    else d.store t o) d (file.rows "Object Type" [])
+  let file := fold (fun file row => if defined (row.part 1) then file.addRow "Role" (.ofList [playing (row.part 1), 1, row.part 1]) else file) file (file.rows "Object Type" [])
+  let w := { w with d, file }
   let feeds := fold (fun s row => let r := w.look (row.part 1); feed s w (r.part 3).items (r.part 2).items [row.part 2]) .empty (file.rows "Rule" [])
   let checks := fold (fun s row => fold (fun s (j, dn) =>
     feed s w (dn.part 2).items (upTo (dn.part 1).number) [row.part 1, .ofNat j]) s (numbered (asks (w.look (row.part 1)) w))) .empty (file.rows "Constraint" [])
-  -- the types that something asks for change with the facts whose roles they play
+  -- the types that something asks for change with the facts whose roles they play, and one that is a fact with it
+  let read := fun (u : Ob) => let u := if defined u then playing u else u; if checks.has u || feeds.has u then [u] else []
   let feeds := fold (fun s row =>
     if (home (w.look (row.part 1))).isNil then s else
-      fold (fun s (i, t) => fold (fun s u =>
-        if checks.has u || feeds.has u then s.push (row.part 1) (.ofList [u, .ofList [.ofNat i]]) else s) s (file.lineOf t)) s (numbered (file.rolesOf (row.part 1)))) feeds facts
+      fold (fun s (i, t) => fold (fun s u => s.push (row.part 1) (.ofList [u, .ofList [.ofNat i]])) s (gather read (file.claims t))) s (numbered (file.rolesOf (row.part 1)))) feeds facts
+  let feeds := fold (fun s r => fold (fun s u => s.push (r.part 2) (.ofList [u, "id"])) s (read (r.part 1))) feeds objects
   ((d.store "FEEDS" (.ofStore feeds)).store "CHECKS" (.ofStore checks), file)
 
 end Ast

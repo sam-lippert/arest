@@ -50,15 +50,34 @@ def doAsk (x : Ob) (d : Store) : Answer :=
     | xs => ([Text.join ", " (each written (sorted (each (·.part 1) xs)))], d)
 
 def camel (s : String) : String := Text.join "" (each (fun w => Text.upper (Text.upto w 1) ++ Text.rest w 1) (Text.split s " "))
-/-- The relations of the app with their columns, a star at each of the key and brackets around what may be empty. -/
+/-- Where the roles of a uniqueness constraint are, ⟨relation, ⟨column, …⟩⟩, if one relation has them: those of a fact type kept in it, or of
+a path whose facts are all of one thing. -/
+def keyIn (w : World) (u : Ob) : Ob :=
+  let p := u.part 1
+  let legs := if p.atomic then [Ob.ofList (p :: upTo (w.file.rolesOf p).length)] else (p.part 3).items
+  let vars := each (fun k => if p.atomic then k else (drop (k.number - 1) (p.part 2).items).headD .nil) (u.part 2).items
+  let homes := each (fun leg => home (w.look (leg.part 1))) legs
+  let at' := fun (v : Ob) => (pick (fun (leg, o) => match keep (fun (t, _) => t == v) (zip leg.items.tail (o.part 3).items) with
+    | (_, c) :: _ => some c | [] => none) (zip legs homes)).headD .nil
+  -- the variable that is the key of the relation, in each leg
+  let hosts := distinct (each (fun (leg, o) => (pick (fun (t, c) => if any (fun x => member x (o.part 4).items) (if c.atomic then [c] else c.items) then none else some t)
+    (zip leg.items.tail (o.part 3).items)).headD .nil) (zip legs homes))
+  let cols := gather (fun v => let c := at' v; if c.atomic then [c] else c.items) vars
+  if (distinct (each (·.part 2) homes)).length == 1 && (homes.length == 1 || hosts.length == 1) && !member .nil cols then .ofList [(homes.headD .nil).part 2, .ofList cols] else .nil
+
+/-- The relations of the app with their columns, a star at each of the key and brackets around what may be empty, and its other keys. -/
 def doTables (_x : Ob) (d : Store) : Answer :=
   let file := (d.at' "FILE").asStore
   let own := keep (fun r => (file.rows "Library" [(1, r.part 1)]).isEmpty) (file.rows "Fact Type" [])
   let w := world d
   let ts := distinct (gather (fun r => let o := home (w.look (r.part 1)); if o.isNil then [] else [o.part 2]) own)
+  let uniques := file.rows "Unique" []
+  let keys := distinct (each (keyIn w) (keep (fun u => (u.part 1).atomic) uniques ++ keep (fun u => !(u.part 1).atomic) uniques))
   let tables := each (fun t => camel t.shown ++ "(" ++ Text.join ", " (each (fun c =>
     let n := (c.part 3).shown
-    if (c.part 4).is "T" then "*" ++ n else if (c.part 5).is "T" then "[" ++ n ++ "]" else n) (file.rows "Column" [(1, t)])) ++ ")") ts
+    if (c.part 4).is "T" then "*" ++ n else if (c.part 5).is "T" then "[" ++ n ++ "]" else n) (file.rows "Column" [(1, t)])) ++ ")" ++ Text.join "" (pick (fun k =>
+      let cs := each (fun c => (file.rows "Column" [(1, t), (2, c)]).headD .nil) (k.part 2).items
+      if k.part 1 == t && !all (fun c => (c.part 4).is "T") cs then some (" unique (" ++ Text.join ", " (each (fun c => (c.part 3).shown) cs) ++ ")") else none) keys)) ts
   let views := pick (fun r => if (home (w.look (r.part 1))).isNil then
     some ("view " ++ camel (r.part 1).shown ++ "(" ++ Text.join ", " (each Ob.shown (numberedNames (file.rolesOf (r.part 1)))) ++ ")") else none) own
   (tables ++ views, d)

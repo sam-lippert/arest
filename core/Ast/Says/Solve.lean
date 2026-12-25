@@ -159,6 +159,11 @@ theorem fact_gives (keeps : Keeps w M) {ask : Ask} {able : Able} (pop : Populate
 
 /-! ### A type -/
 
+theorem own_den (p row : Ob) : ownIs p row = true ↔ ((p.den.part 3).isAtom = true → row.den.part (p.den.part 3).number ≠ .nil) := by
+  unfold ownIs
+  rw [← Ob.den_part, Ob.atomic_den, Ob.den_number, ← Ob.den_part, ne_eq, ← Ob.isNil_iff]
+  cases (p.part 3).atomic <;> cases (row.part (p.part 3).number).isNil <;> simp
+
 theorem type_gives (keeps : Keeps w M) {ask : Ask} {able : Able} (pop : Populated w M able) {leg e q : Ob}
     (k : (w.look (leg.part 1)).kind = "type") (f : typeFits (w.look (leg.part 1)) able leg q = true) (al : Alike e q) :
     Gives M (typeJoin (w.look (leg.part 1)) ask leg w e) e leg.den (mark (variables leg.items.tail) q) := by
@@ -183,18 +188,20 @@ theorem type_gives (keeps : Keeps w M) {ask : Ask} {able : Able} (pop : Populate
   have o_mem : ∀ p ∈ o.den.items.tail, ∃ p' ∈ o.items.tail, p'.den = p := by
     intro p hp; rw [Ob.den_items, ← List.map_tail] at hp; exact List.mem_map.1 hp
   -- what is found is of the type, and what is of the type and agrees is found
-  have sound : ∀ x ∈ o.items.tail.flatMap (fun p => (rowsOf w.file (p.part 1) [p.part 2] [value t e]).map fun c => column (c.part 3) (p.part 2)),
+  have sound : ∀ x ∈ o.items.tail.flatMap (fun p => ((rowsOf w.file (p.part 1) [p.part 2] [value t e]).filter fun c => ownIs p (c.part 3)).map fun c => column (c.part 3) (p.part 2)),
       x.den ≠ .nil → M.P (leg.part 1).den [x.den] := by
     intro x hx n
     obtain ⟨p, hp, hx⟩ := List.mem_flatMap.1 hx
     obtain ⟨c, hc, rfl⟩ := List.mem_map.1 hx
+    obtain ⟨hc, own⟩ := List.mem_filter.1 hc
     rw [hP]
-    exact ⟨_, rfl, n, p.den, mem_o p hp, (c.part 3).den, by rw [← Ob.den_part]; exact keeps.some _ _ _ c hc, by rw [column_den, ← Ob.den_part p 2]⟩
+    exact ⟨_, rfl, n, p.den, mem_o p hp, (c.part 3).den, by rw [← Ob.den_part]; exact keeps.some _ _ _ c hc, by rw [column_den, ← Ob.den_part p 2],
+      (own_den p (c.part 3)).1 own⟩
   have complete : ∀ x : Obj, M.P (leg.part 1).den [x] → ((value t e).den ≠ .nil → (value t e).den = x) →
-      ∃ y ∈ o.items.tail.flatMap (fun p => (rowsOf w.file (p.part 1) [p.part 2] [value t e]).map fun c => column (c.part 3) (p.part 2)),
+      ∃ y ∈ o.items.tail.flatMap (fun p => ((rowsOf w.file (p.part 1) [p.part 2] [value t e]).filter fun c => ownIs p (c.part 3)).map fun c => column (c.part 3) (p.part 2)),
         y.den = x ∧ x ≠ .nil := by
     intro x hx hv
-    obtain ⟨y, hy, n, p, hp, row, hr, hc⟩ := (hP _).1 hx
+    obtain ⟨y, hy, n, p, hp, row, hr, hc, own⟩ := (hP _).1 hx
     obtain rfl : x = y := by simpa using hy
     obtain ⟨p, hp', rfl⟩ := o_mem p hp
     rw [← Ob.den_part] at hr hc
@@ -203,9 +210,9 @@ theorem type_gives (keeps : Keeps w M) {ask : Ask} {able : Able} (pop : Populate
       simp only [List.zip_cons_cons, List.zip_nil_right, List.mem_singleton] at hz
       subst hz
       exact hc.symm.trans (hv n).symm)
-    exact ⟨_, List.mem_flatMap.2 ⟨p, hp', List.mem_map.2 ⟨c, hc', rfl⟩⟩, by rw [column_den, hc], n⟩
+    exact ⟨_, List.mem_flatMap.2 ⟨p, hp', List.mem_map.2 ⟨c, List.mem_filter.2 ⟨hc', (own_den p (c.part 3)).2 own⟩, rfl⟩⟩, by rw [column_den, hc], n⟩
   simp only [typeJoin, p2, each_eq, gather_eq, keep_eq, pick_eq]
-  generalize o.items.tail.flatMap (fun p => (rowsOf w.file (p.part 1) [p.part 2] [value t e]).map fun c => column (c.part 3) (p.part 2)) = found at sound complete ⊢
+  generalize o.items.tail.flatMap (fun p => ((rowsOf w.file (p.part 1) [p.part 2] [value t e]).filter fun c => ownIs p (c.part 3)).map fun c => column (c.part 3) (p.part 2)) = found at sound complete ⊢
   split
   · rename_i nv
     have nv := (Ob.isNil_iff _).1 nv

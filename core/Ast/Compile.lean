@@ -22,8 +22,20 @@ def declareType (file : Store) (s : Ob) : Option Store :=
   if Text.ends t " is an entity type" then some (addType file "entity" (Text.butLast t 18))
   else if Text.ends t " is a value type" then some (addType file "value" (Text.butLast t 16))
   else match Text.split t " is a subtype of " with
-    | [a, b] => some (file.addRow "Subtype" (.ofList [a, b]))
+    | [a, b] =>
+      let ws := each Ob.ofText (Text.split a " ")
+      let file := if file.isType a then file else file.addRow "Object Type" (.ofList [a, .nil, .ofList ws, ws.headD .nil, .nil])
+      some (file.addRow "Subtype" (.ofList [a, b]))
     | _ => none
+/-- 'Teaching objectifies 'Academic teaches Subject'': its instances are the facts of that fact type, identified by their roles. -/
+def declareObject (file : Store) (s : Ob) : Option Store := match splitAt "objectifies" [] (s.part 2).items with
+  | (ws, [q]) :: _ =>
+    if q.atomic || ws.isEmpty then none else
+    let name := Ob.ofText (say ws)
+    let f := q.part 2
+    let parts := each (·.part 2) (names (units 1000 .nil (mentions file 1000 (each Ob.ofText (Text.split f.shown " ")))))
+    some ((file.addRow "Object Type" (.ofList [name, "entity", .ofList ws, ws.headD .nil, .ofList parts])).addRow "Objectifies" (.ofList [name, f, sayAll s]))
+  | _ => none
 
 /-! ### Fact types -/
 
@@ -51,13 +63,14 @@ def declareReading (file : Store) (s : Ob) (us : List Ob) : Store :=
     let parts := (fold (fun (out : List (List Ob) × List Ob) u => if u.is "/" then (out.1 ++ [out.2], []) else (out.1, out.2 ++ [u])) ([], []) (us ++ [Ob.ofText "/"])).1
     let first := parts.headD []
     let ts := each (·.part 2) (names first)
-    let f := Ob.ofText (Text.join " " (each (fun u => if isMention u then (u.part 2).shown else u.shown) first))
+    let f := Ob.ofText (Text.join " " (each (fun u => if isMention u then (u.part 2).shown else unbound u) first))
     let file := if (file.rows "Fact Type" [(1, f)]).isEmpty then
         fold (fun file (i, t) => file.addRow "Role" (.ofList [f, .ofNat i, t])) (file.addRow "Fact Type" (.ofList [f, s.part 3])) (numbered ts)
       else file
     fold (fun file (i, us) =>
       let us' := each (·.part 2) (names us)
-      file.addRow "Reading" (.ofList [template us, f, .ofList (if i == 1 then upTo ts.length else orderOf ts us'), .ofList us'])) file (numbered parts)
+      file.addRow "Reading" (.ofList [template us, f, .ofList (if i == 1 then upTo ts.length else orderOf ts us'), .ofList us',
+        Text.join " " (each (fun u => if isMention u then "_" else u.shown) us)])) file (numbered parts)
 
 /-! ### Rules, constraints and facts -/
 
@@ -73,11 +86,13 @@ def declareRest (x : Said) (s us : Ob) : Said :=
   let text := Ob.ofText (sayAll s)
   let bad := { x with unread := text.shown :: x.unread }
   if !(s.part 1).isNil then match ruleOf x.file w us.items with
-    | some (f, o) => { x with d := x.d.store text o, file := x.file.addRow "Rule" (.ofList [text, f]) }
+    | some (f, o) =>
+      let file := x.file.addRow "Rule" (.ofList [text, f])
+      { x with d := x.d.store text o, file := if file.isType f then file.addRow "Constraint" (.ofList [asDefined f, "necessary", text]) else file }
     | none => bad
-  else match quantified x.file w us.items with
+  else match constraintOf x.file w us.items with
     | some o =>
-      let file := fold (fun (file : Store) (r : Ob) => file.addRow (r.part 1) (r.part 2)) (x.file.addRow "Constraint" (.ofList [text, "necessary"])) (gives o)
+      let file := fold (fun (file : Store) (r : Ob) => file.addRow (r.part 1) (r.part 2)) (x.file.addRow "Constraint" (.ofList [text, "necessary", text])) (gives o)
       { x with d := x.d.store text o, file }
     | none => match factOf x.file us.items with
       | some (f, vs) => { x with facts := change "+" f vs :: x.facts }
@@ -85,13 +100,16 @@ def declareRest (x : Said) (s us : Ob) : Said :=
 
 /-- What the sentences of a text say, added to the relations of the metamodel. -/
 def take' (x : Said) (text : String) : Said :=
-  let ss := sentences text
-  let (file, ss) := fold (fun (file, out) s => match declareType file s with
-    | some file => (file, out)
-    | none => (file, s :: out)) (x.file, []) ss
+  let taken := fun (f : Store → Ob → Option Store) (file : Store) (ss : List Ob) =>
+    let (file, out) := fold (fun (file, out) s => match f file s with
+      | some file => (file, out)
+      | none => (file, s :: out)) (file, []) ss
+    (file, out.reverse)
+  let (file, ss) := taken declareType x.file (sentences text)
+  let (file, ss) := taken declareObject file ss
   let (file, ss) := fold (fun (file, out) s =>
     let us := units 1000 .nil (mentions file 1000 (s.part 2).items)
-    if (s.part 1).isNil && isReading us then (declareReading file s us, out) else (file, (s, Ob.ofList us) :: out)) (file, []) ss.reverse
+    if (s.part 1).isNil && isReading us then (declareReading file s us, out) else (file, (s, Ob.ofList us) :: out)) (file, []) ss
   -- until the mapping gives it a place, a name is an object of its kind and no more
   let named := fun (kind : String) (d : Store) (row : Ob) => if d.has (row.part 1) then d else d.store (row.part 1) (.ofList [kind])
   let d := fold (named "fact") (fold (named "type") x.d (file.rows "Object Type" [])) (file.rows "Fact Type" [])
