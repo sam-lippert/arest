@@ -39,9 +39,9 @@ def functions : List (List String × String × Bool) := [
 def baseTree : Tree := Id.run do
   let mut t : Tree := #[{}]
   for (op, ws) in comparisons do
-    for w in ws do t := t.add (noun :: words w ++ [noun]) (.cmp op)
-  for (p, n, out) in functions do t := t.add p (.fn n out)
-  return t.add [noun, "is", noun] .same
+    for w in ws do t := t.addTarget (noun :: words w ++ [noun]) (.cmp op)
+  for (p, n, out) in functions do t := t.addTarget p (.fn n out)
+  return t.addTarget [noun, "is", noun] .same
 
 /-! ### Object types and fact types -/
 
@@ -69,9 +69,8 @@ def factType (readings : Array Reading) (players : Array Nat) (mark : Mark) (kin
   let some r0 := readings[0]? | return 0
   -- the reading is there already, over the same nouns
   let node := r0.path.foldl (fun n w => n.bind fun n => st.v.tree[n]!.next[w]?) (some 0)
-  let old := node.bind fun n => st.v.tree[n]!.targets.findSome? fun
-    | .fact f r => if st.s.facts[f]!.players == players && r == 0 then some f else none
-    | _ => none
+  let old := node.bind fun n => (st.v.tree[n]!.led[players[r0.order[0]!]!]?).bind fun l =>
+    (l.find? fun (f, r) => r == 0 && st.s.facts[f]!.players == players).map (·.1)
   match old with
   | some f =>
     modify fun st => { st with s := { st.s with facts := st.s.facts.modify f fun x =>
@@ -84,7 +83,7 @@ def factType (readings : Array Reading) (players : Array Nat) (mark : Mark) (kin
     while st.v.keys.contains key do key := camel (r0.fill fun i => st.s.tname players[r0.order[i]!]!) ++ toString n; n := n + 1
     set { st with
       s := { st.s with facts := st.s.facts.push { key, readings, players, mark, kind, isMeta := st.inMeta } }
-      v := st.v.addFact f key readings }
+      v := st.v.addFact f key players readings }
     return f
 
 /-- Splits items at a word. -/
@@ -125,7 +124,7 @@ def declareParts (t : Nat) : R Unit := do
   let o := st.s.types[t]!
   for i in [0:o.ref.size] do
     let n := o.ref[i]!
-    let known := st.v.names[n]? <|> (st.s.types.findIdx? fun u => u.name.lower == n.lower)
+    let known := st.v.names[n]? <|> st.v.low[n.lower]?
     if o.ref.size == 1 && known.isNone then continue
     let u ← match known with
       | some u => pure u

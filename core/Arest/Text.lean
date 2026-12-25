@@ -44,148 +44,128 @@ def Sentence.text (s : Sentence) : String :=
 
 namespace Scan
 
-@[inline] def at' (b : Array Nat) (i : Nat) : Nat := Array.at' 0 b i
-def sub (b : Array Nat) (i j : Nat) : String := Text.ofCodes (b.extract i j)
-@[inline] def space (c : Nat) : Bool := c == 32 || c == 10 || c == 13 || c == 9
-@[inline] def alnum (c : Nat) : Bool := (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c >= 128
+def alnum (c : Nat) : Bool := (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c >= 128
+/-- The number of a text's first character and of its last, 0 where it has none. -/
+def firstOf (s : String) : Nat := Array.at' 0 (Text.codes (s.upto 1)) 0
+def lastOf (s : String) : Nat := let n := Text.size s; if n == 0 then 0 else Array.at' 0 (Text.codes (Text.sub s (n - 1) n)) 0
 
-/-- Whether the characters `q` stand at `i`. -/
-def starts (b : Array Nat) (i : Nat) (q : Array Nat) : Bool := Id.run do
-  if at' b i != at' q 0 then return false
-  for k in [1:q.size] do
-    if at' b (i + k) != at' q k then return false
-  return true
-
-/-- The place behind the next `-->`. -/
-partial def skipNote (b : Array Nat) (i : Nat) : Nat :=
-  if i >= b.size then b.size else if starts b i #[45, 45, 62] then i + 3 else skipNote b (i + 1)
-
-partial def eol (b : Array Nat) (i : Nat) : Nat := if i >= b.size || at' b i == 10 then i else eol b (i + 1)
-
-/-- The quoted text from `i`, where a doubled quote is one, and the place after it. -/
-partial def quoted (b : Array Nat) (i : Nat) (close : Nat) : String × Nat := Id.run do
-  let mut out : Array Nat := #[]
-  let mut j := i
-  while j < b.size do
-    let c := at' b j
-    if c == close then
-      if at' b (j + 1) == close then out := out.push close; j := j + 2
-      -- an apostrophe within a word closes nothing
-      else if close == 39 && j > i && alnum (at' b (j-1)) && alnum (at' b (j+1)) then out := out.push c; j := j + 1
-      else return (Text.ofCodes out, j + 1)
-    else if c == 13 then j := j + 1
-    else out := out.push c; j := j + 1
-  return (Text.ofCodes out, j)
+/-- A text without its notes, `<!-- … -->`, whose lines stay. -/
+def noted (s : String) : String :=
+  match s.parts "<!--" with
+  | [] => ""
+  | p :: ps => String.join (p :: ps.map fun n =>
+    let (note, rest) := match n.parts "-->" with | [x] => (x, "") | x :: r => (x, "-->".between r) | [] => ("", "")
+    String.join ((List.replicate ((note.parts "\n").length - 1) "\n") ++ [rest]))
 
 /-- A word with its punctuation taken off as words of their own. -/
 def word (s : String) (out : Array Tok) : Array Tok := Id.run do
-  let b := Text.codes s
-  let mut i := 0
-  let mut j := b.size
-  let mut out := out
+  let open' := s.starts "(" && 1 < Text.size s
+  let mut s := if open' then s.rest 1 else s
+  let mut out := if open' then out.push (.w "(") else out
   let mut tail : List Tok := []
-  if at' b 0 == 40 && b.size > 1 then out := out.push (.w "("); i := 1
-  while j > i + 1 && (at' b (j-1) == 44 || at' b (j-1) == 59 || at' b (j-1) == 58 || at' b (j-1) == 41) do
-    tail := .w (sub b (j-1) j) :: tail
-    j := j - 1
+  for _ in [0:Text.size s] do
+    let c := lastOf s
+    if 1 < Text.size s && (c == 44 || c == 59 || c == 58 || c == 41) then
+      tail := .w (s.rest (Text.size s - 1)) :: tail
+      s := s.less 1
+    else break
   -- Order(.Order says the name and opens its reference scheme
-  let mut k := i
-  while k + 1 < j && !(at' b k == 40 && at' b (k+1) == 46) do k := k + 1
-  if k > i && k + 1 < j then
-    out := (out.push (.w (sub b i k))).push (.w "(") |>.push (.w (sub b (k+1) j))
-  else out := out.push (.w (sub b i j))
+  match s.parts "(." with
+  | a :: b :: r => if a == "" then out := out.push (.w s) else
+      out := ((out.push (.w a)).push (.w "(")).push (.w ("." ++ "(.".between (b :: r)))
+  | _ => out := out.push (.w s)
   return tail.foldl (·.push ·) out
 
-/-- The sentences of a text. -/
-partial def sentences (file text : String) : Array Sentence := Id.run do
-  let b := Text.codes text
-  let n := b.size
-  let mut out : Array Sentence := #[]
-  let mut toks : Array Tok := #[]
-  let mut i := 0
-  let mut line := 1
-  let mut start := 1
-  let mut fresh := true     -- at the start of a line
-  let mut counted := 0
-  let mut depth := 0
-  while i < n do
-    let c := at' b i
-    if c == 10 then fresh := true; i := i + 1
-    else if space c then i := i + 1
-    else if starts b i #[60, 33, 45, 45] then i := skipNote b i
-    else if fresh && (c == 35 || c == 124 || starts b i #[96, 96, 96] || starts b i #[45, 45, 45]) then i := eol b i
-    else
-      if toks.isEmpty then
-        for k in [counted:i] do if at' b k == 10 then line := line + 1
-        counted := i; start := line
-      if fresh && toks.isEmpty && starts b i #[45, 32] then i := i + 2; fresh := false
-      else
-      fresh := false
-      if c == 39 then
-        let (s, j) := quoted b (i + 1) 39
-        toks := toks.push (.q s); i := j
-      else if c == 34 then
-        let (s, j) := quoted b (i + 1) 34
-        toks := toks.push (.qq s); i := j
-      -- a curly quote opens as 8216 and closes as 8217
-      else if c == 8216 then
-        let mut j := i + 1
-        while j < n && at' b j != 8217 do j := j + 1
-        toks := toks.push (.q (sub b (i + 1) j)); i := j + 1
-      else if c == 46 && (i + 1 >= n || space (at' b (i+1)) || at' b (i+1) == 60) then
-        i := i + 1
-      else
-        let mut j := i + 1
-        while j < n && !space (at' b j) && at' b j != 39 && at' b j != 8216
-            && !(at' b j == 46 && (j + 1 >= n || space (at' b (j+1)) || at' b (j+1) == 60)) do j := j + 1
-        -- an apostrophe within a word is part of it
-        while at' b j == 39 && alnum (at' b (j-1)) && alnum (at' b (j+1)) do
-          j := j + 1
-          while j < n && !space (at' b j) && at' b j != 39
-              && !(at' b j == 46 && (j + 1 >= n || space (at' b (j+1)))) do j := j + 1
-        let before := toks.size
-        toks := word (sub b i j) toks
-        for t in toks.extract before toks.size do
-          if t == .w "(" then depth := depth + 1 else if t == .w ")" then depth := depth - 1
-        i := j
-        if at' b i != 46 || !(i + 1 >= n || space (at' b (i+1)) || at' b (i+1) == 60) then continue
-        i := i + 1
-      -- after a quote the full stop may follow at once
-      if (c == 39 || c == 34 || at' b (i - 1) == 8217 && c == 8216) then
-        if at' b i == 46 && (i + 1 >= n || space (at' b (i+1)) || at' b (i+1) == 60) then i := i + 1
-        else continue
-      -- the end of a sentence, and a mark behind it on its line
-      let mut j := i
-      while at' b j == 32 || at' b j == 9 do j := j + 1
-      let mut m := ""
-      let mut k := j
-      while at' b k == 42 || at' b k == 43 || at' b k == 32 do
-        if at' b k != 32 then m := m ++ (if at' b k == 42 then "*" else "+")
-        k := k + 1
-      let mut trail := ""
-      if m != "" && (k >= n || at' b k == 10 || at' b k == 13 || at' b k == 60) then trail := m; i := k
-      -- the mark that opens it
-      let mut lead := ""
-      let mut at0 := 0
-      while at0 < toks.size do
-        match toks[at0]! with
-        | .w s =>
-          let cs := Text.codes s
-          let mark := fun (c : Nat) => c == 42 || c == 43
-          if cs.all mark then lead := lead ++ s; at0 := at0 + 1
-          else if mark cs[0]! then
-            let n := (cs.findIdx? fun c => !mark c).getD cs.size
-            let r := s.rest n
-            lead := lead ++ s.upto n
-            toks := toks.set! at0 (.w r)
-            break
-          else break
-        | _ => break
-      let ts := toks.extract at0 toks.size
-      if ts.size > 0 then out := out.push { toks := ts, lead, trail, file, line := start }
-      toks := #[]; depth := 0
-  if toks.size > 0 then out := out.push { toks, file, line := start, trail := "?" }
-  return out
+structure Now where
+  out : Array Sentence := #[]
+  toks : Array Tok := #[]
+  /-- the line the sentence began on -/
+  start : Nat := 0
+  deriving Inhabited
+
+def isMark (c : Nat) : Bool := c == 42 || c == 43
+def allMarks (s : String) : Bool := s != "" && (Text.codes s).all isMark
+
+/-- Ends a sentence, with the mark that stands behind it on its line. -/
+def Now.ended (now : Now) (file trail : String) : Now := Id.run do
+  let mut toks := now.toks
+  -- the mark that opens it
+  let mut lead := ""
+  let mut at0 := 0
+  for t in now.toks do
+    match t with
+    | .w s =>
+      if !isMark (firstOf s) then break
+      let cs := Text.codes s
+      let n := (cs.findIdx? fun c => !isMark c).getD cs.size
+      lead := lead ++ s.upto n
+      if n == cs.size then at0 := at0 + 1 else
+        toks := toks.set! at0 (.w (s.rest n))
+        break
+    | _ => break
+  let ts := toks.extract at0 toks.size
+  return { out := if ts.size > 0 then now.out.push { toks := ts, lead, trail, file, line := now.start } else now.out }
+
+/-- The words of a run of text outside of quotes; `last` says that its line ends with it. -/
+def run (file : String) (line : Nat) (last : Bool) : List String → Now → Now
+  | [], now => now
+  | "" :: ws, now => run file line last ws now
+  | w :: ws, now =>
+    let now := if now.toks.isEmpty then { now with start := line } else now
+    if w.ends "." && (last || !ws.isEmpty) then
+      let now := if Text.size w == 1 then now else { now with toks := word (w.less 1) now.toks }
+      let rest := ws.filter (· != "")
+      if last && !rest.isEmpty && rest.all allMarks then now.ended file (String.join rest)
+      else run file line last ws (now.ended file "")
+    else run file line last ws { now with toks := word w now.toks }
+
+/-- What closes a quote. -/
+def closer (q : String) : String := if q == "‘" then "’" else q
+
+/-- The sentences of a text. In a line that has quotes the character 2 is put before each, and so the line comes in
+pieces that open or close one. A quoted text may go on over several lines. -/
+def sentences (file text : String) : Array Sentence := Id.run do
+  let mark := Text.ofCodes #[2]
+  let mut now : Now := {}
+  let mut quote := ""     -- what opened the quote that is open
+  let mut said := ""      -- what stands in it so far
+  let mut line := 0
+  for l in ((noted text).swap "\r" "").parts "\n" do
+    line := line + 1
+    if quote == "" then
+      let bare := l.strip
+      if bare == "" || bare.starts "#" || bare.starts "|" || bare.starts "```" || bare.starts "---" then continue
+    let l := if quote == "" && now.toks.isEmpty && l.strip.starts "- " then l.strip.rest 2 else l
+    let l := l.swap "\t" " "
+    let marked := ["'", "\"", "‘", "’"].foldl (fun l q => l.swap q (mark ++ q)) l
+    let mut pieces := marked.parts mark
+    let mut before := ""    -- the run of text outside of quotes, or what is in the quote on this line
+    let mut first := true
+    for _ in [0:pieces.length] do
+      let p :: rest := pieces | break
+      pieces := rest
+      if first then before := p; first := false; continue
+      let q := p.upto 1
+      let p := p.rest 1
+      -- an apostrophe within a word opens and closes nothing
+      if q == "'" && alnum (lastOf before) && alnum (firstOf p) then before := before ++ q ++ p
+      else if quote == "" then
+        if q == "’" then before := before ++ q ++ p else
+        now := run file line false (before.parts " ") now
+        if now.toks.isEmpty then now := { now with start := line }
+        quote := q; said := ""; before := p
+      else if q != closer quote then before := before ++ q ++ p
+      else match p, rest with
+        | "", r :: rest =>
+          -- a quote that is doubled is one of the text
+          if r.starts q && quote != "‘" then before := before ++ r; pieces := rest
+          else now := { now with toks := now.toks.push (if quote == "\"" then .qq (said ++ before) else .q (said ++ before)) }; quote := ""; before := ""
+        | _, _ =>
+          now := { now with toks := now.toks.push (if quote == "\"" then .qq (said ++ before) else .q (said ++ before)) }; quote := ""; before := p
+    if quote == "" then now := run file line true (before.parts " ") now
+    else said := said ++ before ++ "\n"
+  if quote != "" then now := { now with toks := now.toks.push (.q said) }
+  return if now.toks.isEmpty then now.out else now.out.push { toks := now.toks, file, line := now.start, trail := "?" }
 
 end Scan
 

@@ -14,29 +14,30 @@ class Arest {
         return s;
     }
     static void register() {
-        Fp.register("sql", 4, v -> { try { return side((String) v[0], v[1]).rows((String) v[2], Fp.items(v[3])); } catch (Throwable e) { throw new Bottom(e.getMessage()); } });
-        Fp.register("close", 2, v -> {
-            String file = (String) v[0];
+        Fp.one("sql", x -> { Object[] v = Fp.items(x); try { return side(Fp.str(v[0]), v[1]).rows(Fp.str(v[2]), Fp.items(v[3])); } catch (Throwable e) { throw new Bottom(e.getMessage()); } });
+        Fp.two("close", (path, gone) -> {
+            String file = Fp.str(path);
             try {
                 for (String old : new String[] { "F", "T" }) { Sqlite s = stores.remove(old + file); if (s != null) s.end(); }
-                if (Fp.is(v[1])) for (String p : new String[] { file, file + "-wal", file + "-shm" }) Files.deleteIfExists(Path.of(p));
+                if (gone.equals("T")) for (String p : new String[] { file, file + "-wal", file + "-shm" }) Files.deleteIfExists(Path.of(p));
             } catch (Throwable e) { throw new Bottom(e.getMessage()); }
             return Fp.NIL;
         });
-        Fp.register("fail", 1, v -> { throw new Bottom((String) v[0]); });
-        Fp.register("clock", 0, v -> { var t = java.time.Instant.now(); return t.getEpochSecond() * 1000000 + t.getNano() / 1000; });
-        Fp.register("file", 1, v -> { try { return new Object[] { Files.readString(Path.of((String) v[0])) }; } catch (IOException e) { return Fp.NIL; } });
-        Fp.register("folder", 1, v -> {
-            File[] fs = new File((String) v[0]).listFiles();
+        Fp.one("fail", why -> { throw new Bottom(Fp.str(why)); });
+        Fp.one("clock", x -> { var t = java.time.Instant.now(); return t.getEpochSecond() * 1000000 + t.getNano() / 1000; });
+        Fp.one("file", path -> { try { return new Object[] { Files.readString(Path.of(Fp.str(path))) }; } catch (IOException e) { return Fp.NIL; } });
+        Fp.one("folder", path -> {
+            File[] fs = new File(Fp.str(path)).listFiles();
             return fs == null ? Fp.NIL : new Object[] { Arrays.stream(fs).map(f -> (Object) new Object[] { f.getName(), Fp.truth(f.isDirectory()) }).toArray() };
         });
-        Fp.register("object", 1, v -> new Fp.Reader((String) v[0]).object());
-        Fp.register("setting", 1, v -> Objects.requireNonNullElse(System.getenv((String) v[0]), ""));
-        Fp.register("call", 4, v -> {
+        Fp.one("object", text -> new Fp.Reader(Fp.str(text)).object());
+        Fp.one("setting", name -> Objects.requireNonNullElse(System.getenv(Fp.str(name)), ""));
+        Fp.one("call", x -> {
+            Object[] v = Fp.items(x);
             try {
                 var b = java.net.http.HttpRequest.newBuilder(java.net.URI.create((String) v[1])).timeout(java.time.Duration.ofSeconds(30))
                     .method((String) v[0], java.net.http.HttpRequest.BodyPublishers.ofString((String) v[3]));
-                for (Object h : Fp.items(v[2])) b.header((String) Fp.sel(h, 0), (String) Fp.sel(h, 1));
+                for (Object h : Fp.items(v[2])) b.header((String) Fp.part(h, 0), Fp.str(Fp.part(h, 1)));
                 var r = java.net.http.HttpClient.newHttpClient().send(b.build(), java.net.http.HttpResponse.BodyHandlers.ofString());
                 return new Object[] { (long) r.statusCode(), r.body() };
             } catch (Exception e) { return new Object[] { 0L, String.valueOf(e.getMessage()) }; }
@@ -67,7 +68,7 @@ class Arest {
                 state = Fp.apply("start", Fp.NIL);
                 Object[] r = ask((Object[]) args);
                 if (!r[0].equals("")) out.print(r[0] + "\n");
-                code[0] = ((Long) r[1]).intValue();
+                code[0] = (int) Fp.num(r[1]);
                 if (r[2].equals("lines")) {
                     BufferedReader in = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8));
                     for (String l; (l = in.readLine()) != null; ) { Object[] a = ask("line", l); if (!a[0].equals("")) out.print(a[0] + "\n"); }

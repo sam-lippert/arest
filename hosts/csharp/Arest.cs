@@ -10,37 +10,38 @@ static class Arest
 
     static void Register()
     {
-        var r = Fp.Registered;
-        r["sql"] = (4, v => { try { return Side((string)v[0], v[1]).Rows((string)v[2], Fp.Items(v[3])); } catch (InvalidOperationException e) { throw new Bottom(e.Message); } });
-        r["close"] = (2, v =>
+        var r = Fp.Primitives;
+        r["sql"] = x => { var v = Fp.Items(x); try { return Side(Fp.Str(v[0]), v[1]).Rows(Fp.Str(v[2]), Fp.Items(v[3])); } catch (InvalidOperationException e) { throw new Bottom(e.Message); } };
+        r["close"] = Fp.Two((path, gone) =>
         {
-            var file = (string)v[0];
+            var file = Fp.Str(path);
             foreach (var old in new[] { "F", "T" }) if (stores.Remove((file, old), out var s)) s.End();
-            if (Fp.Is(v[1])) foreach (var p in new[] { file, file + "-wal", file + "-shm" }) File.Delete(p);
+            if (gone is "T") foreach (var p in new[] { file, file + "-wal", file + "-shm" }) File.Delete(p);
             return Fp.Nil;
         });
-        r["fail"] = (1, v => throw new Bottom((string)v[0]));
-        r["clock"] = (0, _ => (DateTime.UtcNow - DateTime.UnixEpoch).Ticks / 10);
-        r["file"] = (1, v => { try { return new object[] { new UTF8Encoding(false, true).GetString(File.ReadAllBytes((string)v[0])) }; } catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { return Fp.Nil; } });
-        r["folder"] = (1, v => !Directory.Exists((string)v[0]) ? Fp.Nil : new object[]
-            { new DirectoryInfo((string)v[0]).EnumerateFileSystemInfos().Select(f => (object)new[] { f.Name, Fp.Truth(f is DirectoryInfo) }).ToArray() });
-        r["object"] = (1, v => { var i = 0; return Fp.Read((string)v[0], ref i); });
-        r["setting"] = (1, v => Environment.GetEnvironmentVariable((string)v[0]) ?? "");
-        r["call"] = (4, v =>
+        r["fail"] = why => throw new Bottom(Fp.Str(why));
+        r["clock"] = _ => (DateTime.UtcNow - DateTime.UnixEpoch).Ticks / 10;
+        r["file"] = p => { try { return new object[] { new UTF8Encoding(false, true).GetString(File.ReadAllBytes(Fp.Str(p))) }; } catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { return Fp.Nil; } };
+        r["folder"] = p => !Directory.Exists(Fp.Str(p)) ? Fp.Nil : new object[]
+            { new DirectoryInfo(Fp.Str(p)).EnumerateFileSystemInfos().Select(f => (object)new[] { f.Name, Fp.Truth(f is DirectoryInfo) }).ToArray() };
+        r["object"] = t => { var i = 0; return Fp.Read(Fp.Str(t), ref i); };
+        r["setting"] = n => Environment.GetEnvironmentVariable(Fp.Str(n)) ?? "";
+        r["call"] = x =>
         {
+            var v = Fp.Items(x);
             try
             {
                 using var c = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
                 using var q = new HttpRequestMessage(new HttpMethod((string)v[0]), (string)v[1]);
                 if ((string)v[3] != "") q.Content = new ByteArrayContent(Encoding.UTF8.GetBytes((string)v[3]));
                 foreach (var h in Fp.Items(v[2]))
-                    if (!q.Headers.TryAddWithoutValidation((string)Fp.Sel(h, 0), (string)Fp.Sel(h, 1))) q.Content?.Headers.TryAddWithoutValidation((string)Fp.Sel(h, 0), (string)Fp.Sel(h, 1));
+                    if (!q.Headers.TryAddWithoutValidation(Fp.Str(Fp.Part(h, 0)), Fp.Str(Fp.Part(h, 1)))) q.Content?.Headers.TryAddWithoutValidation(Fp.Str(Fp.Part(h, 0)), Fp.Str(Fp.Part(h, 1)));
                 using var a = c.Send(q);
                 using var t = new StreamReader(a.Content.ReadAsStream(), new UTF8Encoding(false));
                 return new object[] { (long)a.StatusCode, t.ReadToEnd() };
             }
             catch (Exception e) when (e is HttpRequestException or TaskCanceledException or UriFormatException or InvalidOperationException) { return new object[] { 0L, e.Message }; }
-        });
+        };
     }
 
     static object state = Fp.Nil;
@@ -72,7 +73,7 @@ static class Arest
             state = Fp.Apply("start", Fp.Nil);
             var r = Ask([.. args]);
             if (r[0] is not "") o.WriteLine(r[0]);
-            code = (int)(long)r[1];
+            code = (int)Fp.Num(r[1]);
             if (r[2] is "lines")
             {
                 using var i = new StreamReader(Console.OpenStandardInput(), new UTF8Encoding(false));

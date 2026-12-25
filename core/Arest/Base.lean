@@ -171,7 +171,6 @@ namespace Store
 /-- `↓k`: the cell of the name replaced, or put behind the others. -/
 @[noinline] def store {β : Type} (s : Store β) (k : Atom) (x : β) : Store β :=
   ⟨if s.cells.any (·.1 == k) then s.cells.map fun c => if c.1 == k then (k, x) else c else s.cells ++ [(k, x)]⟩
-@[noinline] def remove {β : Type} (s : Store β) (k : Atom) : Store β := ⟨s.cells.filter (·.1 != k)⟩
 /-- What the cells hold, in the order they were first stored. -/
 @[noinline] def values {β : Type} (s : Store β) : Array β := ⟨(s.cells.map (·.2)).toArray⟩
 end Store
@@ -186,7 +185,6 @@ instance : Inhabited (HashMap α β) := ⟨{ s := .empty }⟩
 instance : EmptyCollection (HashMap α β) := ⟨{ s := .empty }⟩
 @[inline] def insert [Key α] (h : HashMap α β) (k : α) (x : β) : HashMap α β := ⟨h.s.store (Key.key k) (k, x)⟩
 @[inline] def contains [Key α] (h : HashMap α β) (k : α) : Bool := h.s.has (Key.key k)
-@[inline] def erase [Key α] (h : HashMap α β) (k : α) : HashMap α β := ⟨h.s.remove (Key.key k)⟩
 @[inline] def get? [Key α] [Inhabited α] [Inhabited β] (h : HashMap α β) (k : α) : Option β :=
   if h.s.has (Key.key k) then some (h.s.fetch default (Key.key k)).2 else none
 @[inline] def getD [Key α] [Inhabited α] (h : HashMap α β) (k : α) (x : β) : β := (h.s.fetch (default, x) (Key.key k)).2
@@ -227,12 +225,10 @@ namespace Text
 /-- In the order of their characters. -/
 @[noinline] def less (a b : String) : Bool := decide (a < b)
 @[noinline] def ofNat (n : Nat) : String := toString n
-/-- Its bytes in UTF-8, and the text of bytes, empty where they are none. -/
-@[noinline] def bytes (s : String) : Array Nat := ⟨(s.toUTF8.toList.map (·.toNat)).toArray⟩
-@[noinline] def ofBytes (bs : Array Nat) : String := (String.fromUTF8? ⟨bs.items.map (·.toUInt8)⟩).getD ""
 end Text
 
-/-! ### Objects: what the shared text writes. An atom is a text or a number, and any other object a sequence of them. -/
+/-! ### Objects: what the shared text writes. An atom is a text, which may be a numeral, and any other object a sequence of
+them. -/
 
 inductive Ob where
   | text (s : String)
@@ -249,13 +245,15 @@ namespace Ob
 @[noinline] def isNil : Ob → Bool | .list xs => xs.isEmpty | _ => false
 /-- The text of an atom. -/
 @[noinline] def shown : Ob → String | .text s => s | .num n => toString n | _ => ""
-@[noinline] def isText : Ob → String → Bool | .text s, t => s == t | _, _ => false
+partial def eq : Ob → Ob → Bool
+  | .list xs, .list ys => xs.length == ys.length && (xs.zip ys).all fun (x, y) => eq x y
+  | .list _, _ | _, .list _ => false
+  | x, y => shown x == shown y
+@[noinline] def same (x y : Ob) : Bool := eq x y
 @[noinline] def number : Ob → Nat | .num n => n | _ => 0
 @[noinline] def members : Ob → List Ob | .list xs => xs | _ => []
 def toText (x : Ob) : String := if x.atom && !x.isNil then x.shown else ""
-/-- Whether it is a number, which its text is not. -/
-def isNum (x : Ob) : Bool := x.atom && !x.isNil && !x.isText x.shown
-def toNat (x : Ob) : Nat := if x.isNum then x.number else 0
+def toNat (x : Ob) : Nat := if x.atom && !x.isNil then x.number else 0
 def items (x : Ob) : List Ob := if x.atom then [] else x.members
 end Ob
 

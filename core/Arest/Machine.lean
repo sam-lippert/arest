@@ -100,15 +100,14 @@ def roleTypes : R Unit := do
 /-- What a rule makes itself, a count or a sum, is a value of its role's type. -/
 def madeValues : R Unit := modify fun st =>
   let s := st.s
-  let limited := s.constraints.toList.filterMap fun c => match c.shape with | .values t rs => some (t, rs) | _ => none
-  let denials := fun (t : Nat) (rs : List Range) => s.rules.toList.flatMap fun r =>
+  let made := s.rules.toList.flatMap fun r =>
     let own := r.body.clauses.flatMap fun
       | .calc _ _ (some (.var v)) | .agg _ _ _ _ (.var v) => [v]
       | _ => []
-    (r.args.zip s.facts[r.head]!.players.toList).filterMap fun (x, p) =>
-      if s.isSub p t && (match x with | .lit _ => true | .var v => own.contains v) then
-        some ({ r.body with clauses := r.body.clauses ++ rs.map fun q => .no [] (q.holds x) } : Path) else none
-  if limited.isEmpty then st else
+    ((r.args.zip s.facts[r.head]!.players.toList).filter fun (x, _) => match x with | .lit _ => true | .var v => own.contains v).map fun (x, p) => (r.body, x, p)
+  let denials := fun (t : Nat) (rs : List Range) =>
+    (made.filter fun (_, _, p) => s.isSub p t).map fun (body, x, _) =>
+      ({ body with clauses := body.clauses ++ rs.map fun q => .no [] (q.holds x) } : Path)
   { st with s := { s with constraints := s.constraints.map fun c => match c.shape with
       | .values t rs => { c with denials := denials t rs }
       | _ => c } }

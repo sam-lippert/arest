@@ -1,4 +1,5 @@
 import Arest.Talk
+import Arest.Laws
 /-! The one transition: a request and the state give an answer and the next state (Backus 14.3.1). A host applies
 `system` to what it was asked, and shows or sends what comes back. -/
 namespace Arest
@@ -80,7 +81,8 @@ def test (path : String) : Act Reply := do
 def usage : String := "arest compile <package> <app.db>
 arest run <app.db>          say facts and ask, a line at a time
 arest tables <app.db>       the tables, their keys and the views
-arest test <dialogue> ..."
+arest test <dialogue> ...
+arest laws                  whether the host's own functions are what their definitions say"
 
 /-- The transition. -/
 def system (x : List String) (d : State) : Act (Reply × State) := do
@@ -105,6 +107,7 @@ def system (x : List String) (d : State) : Act (Reply × State) := do
       let r ← test p
       out := out ++ [r.text]; code := code + r.code
     return ({ text := "\n".between out, code }, d)
+  | ["laws"] => let (text, code) := Laws.check; return ({ text, code }, d)
   | _ => return ({ text := usage, code := 2 }, d)
 
 /-- The state before anything is asked. -/

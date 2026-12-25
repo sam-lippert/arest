@@ -67,6 +67,9 @@ Lean goes on with a value of the type, and looks at the reason when it is done. 
 /-- The object that a text of the shared language says: what its calls give. -/
 @[noinline] def object (text : String) : Act Ob := do
   match (Read.object text.toList).1 with | some x => return x | none => fail "no object"
+/-- `apply`: a function of the file, by its name, of an object. Lean's own run has no names for its functions, and gives
+nothing. What `laws` asks of a host, `Native` shows of Lean. -/
+@[noinline] def applied (f : String) (x : Ob) : Ob := if f.isEmpty then x else .list []
 /-- What stands in a folder, each with whether it is a folder; nothing where there is no folder. -/
 @[noinline] def folder (path : String) : Act (Option (Array (String × Bool))) := do
   match ← (System.FilePath.readDir path).toBaseIO with

@@ -1,26 +1,25 @@
 using System.Text;
 
 /// AREST's evaluator in C# (Backus 1978, sections 11, 13 and 14). The shared file is calls of the functions A, N, K, S, PHI
-/// and DEF below, so it runs here as it stands. An atom is a string or a long, truth is the atoms "T" and "F", a sequence is
-/// an object[], or a Seq where it grows or is taken apart, and a store of cells is a Cells. Code makes a definition a method
-/// of the machine.
-public static partial class Fp
+/// and DEF below, so it runs here as it stands. An atom is a string, or a long where it is a numeral; truth is the atoms "T"
+/// and "F"; a sequence is an object[], or a Seq where it grows or is taken apart; a store of cells is a Cells.
+static partial class Fp
 {
     /* ---- the shared file ---- */
 
-    public static readonly Dictionary<string, object> Defs = [];
+    static readonly Dictionary<string, object> defs = [];
     public static readonly object[] Nil = [];
     static object A(string s) => s;
     static object N(long n) => n;
     static object S(params object[] v) => v;
     static object PHI() => Nil;
     static object K(object x) => new object[] { "CONST", x };
-    static void DEF(string name, object x) => Defs[name] = x;
+    static void DEF(string name, object x) => defs[name] = x;
     static void Each(Action f) => f();
     static partial void Definitions();
     public static void Load() => Definitions();
 
-    /// The same calls, read from a text at i: what an app is compiled to is there only once the program runs.
+    /// The object that the same calls give in a text: what an app is compiled to is there only once the program runs.
     public static object Read(string t, ref int i)
     {
         var f = t[i++];
@@ -45,61 +44,60 @@ public static partial class Fp
     /* ---- sequences ---- */
 
     /// n members of b from o on, b being filled up to used[0]; or h before t.
-    public sealed class Seq
+    sealed class Seq
     {
         public object[]? b; public int o, n; public int[]? used; public object? h, t;
         public Seq(object[] b, int o, int n, int[] used) { this.b = b; this.o = o; this.n = n; this.used = used; }
         public Seq(object h, object t, int n) { this.h = h; this.t = t; this.n = n; }
-        public Seq Flat()
+    }
+    static Seq Flat(object x)
+    {
+        if (x is object[] a) return new Seq(a, 0, a.Length, [a.Length]);
+        if (x is Cells c) return Flat(c.Root().All.Select(e => (object)new object[] { "CELL", e.k, e.x }).ToArray());
+        var s = (Seq)x;
+        if (s.b == null)
         {
-            if (b == null)
-            {
-                var c = new object[n];
-                var i = 0;
-                object x = this;
-                while (x is Seq s && s.b == null) { c[i++] = s.h!; x = s.t!; }
-                for (int j = 0, m = Len(x); j < m; j++) c[i++] = Sel(x, j);
-                b = c; used = [n]; h = t = null;
-            }
-            return this;
+            var b = new object[s.n];
+            var i = 0;
+            for (; x is Seq q && q.b == null; x = q.t!) b[i++] = q.h!;
+            foreach (var y in Items(x)) b[i++] = y;
+            s.b = b; s.used = [s.n]; s.h = s.t = null;
         }
+        return s;
     }
     public static object[] Items(object x)
     {
         if (x is object[] a) return a;
-        var s = ((Seq)x).Flat();
+        var s = Flat(x);
         return s.o == 0 && s.n == s.b!.Length ? s.b : s.b![s.o..(s.o + s.n)];
     }
-    static bool IsSeq(object x) => x is object[] or Seq;
-    public static object Sel(object x, int i)
+    static bool IsSeq(object x) => x is object[] or Seq or Cells;
+    static int Len(object x) => x is object[] a ? a.Length : x is Seq s ? s.n : Root(x).places.Count;
+    static object At(object none, object x, long i)
     {
-        if (x is object[] a) return a[i];
-        var s = (Seq)x;
-        if (s.b == null) { if (i == 0) return s.h!; s.Flat(); }
-        return s.b![s.o + i];
+        if (x is object[] a) return i < a.Length ? a[i] : none;
+        if (i == 0 && x is Seq { b: null } l) return l.h!;
+        var s = Flat(x);
+        return i < s.n ? s.b![s.o + i] : none;
     }
-    static int Len(object x) => x is object[] a ? a.Length : ((Seq)x).n;
-    public static long Length(object x) => Len(x);
-    public static bool Empty(object x) => Len(x) == 0;
-    public static bool Atom(object x) => !IsSeq(x) || Len(x) == 0;
-    public static object At(object none, object x, long i) => i < Len(x) ? Sel(x, (int)i) : none;
-    public static object Tl(object x)
+    public static object Part(object x, int i) => At(Nil, x, i);
+    static object Tl(object x)
     {
-        if (x is object[] a) return a.Length <= 8 ? a[1..] : new Seq(a, 1, a.Length - 1, [a.Length]);
-        var s = (Seq)x;
-        return s.b == null ? s.t! : new Seq(s.b, s.o + 1, s.n - 1, s.used!);
+        if (x is object[] a && a.Length <= 8) return a[1..];
+        if (x is Seq { b: null } l) return l.t!;
+        var s = Flat(x);
+        return new Seq(s.b!, s.o + 1, s.n - 1, s.used!);
     }
-    public static object Apndl(object y, object x)
+    static object Apndl(object y, object x)
     {
         var n = Len(x);
         if (n > 8) return new Seq(y, x, n + 1);
         var r = new object[n + 1];
         r[0] = y;
-        for (var i = 0; i < n; i++) r[i + 1] = Sel(x, i);
+        for (var i = 0; i < n; i++) r[i + 1] = Part(x, i);
         return r;
     }
-    public static object Apndr(object x, object y) => Cat(x, new object[] { y });
-    public static object Cat(object x, object y)
+    static object Cat(object x, object y)
     {
         int n = Len(x), m = Len(y);
         if (m == 0) return x;
@@ -107,11 +105,11 @@ public static partial class Fp
         if (n + m <= 8)
         {
             var r = new object[n + m];
-            for (var i = 0; i < n; i++) r[i] = Sel(x, i);
-            for (var i = 0; i < m; i++) r[n + i] = Sel(y, i);
+            for (var i = 0; i < n; i++) r[i] = Part(x, i);
+            for (var i = 0; i < m; i++) r[n + i] = Part(y, i);
             return r;
         }
-        var s = x is Seq q ? q.Flat() : new Seq((object[])x, 0, n, [n]);
+        var s = Flat(x);
         var b = s.b!;
         var o = s.o;
         var used = s.used!;
@@ -121,50 +119,43 @@ public static partial class Fp
             Array.Copy(s.b!, o, b, 0, n);
             o = 0; used = [n];
         }
-        for (var i = 0; i < m; i++) b[o + n + i] = Sel(y, i);
+        for (var i = 0; i < m; i++) b[o + n + i] = Part(y, i);
         used[0] = o + n + m;
         return new Seq(b, o, n + m, used);
     }
-    public static object Extract(object x, long i, long j)
+    static object Extract(object x, long i, long j)
     {
-        int n = Len(x), k = (int)Math.Min(j, n);
+        var k = (int)Math.Min(j, Len(x));
         if (i >= k) return Nil;
-        if (i == 0 && k == n) return x;
         if (x is object[] a) return a[(int)i..k];
-        var s = ((Seq)x).Flat();
+        var s = Flat(x);
         return new Seq(s.b!, s.o + (int)i, k - (int)i, s.used!);
     }
-    public static object Set(object x, long i, object y)
+    static object Set(object x, long i, object y)
     {
         if (i >= Len(x)) return x;
-        var b = (object[])Items(x).Clone();
-        b[(int)i] = y;
+        object[] b = [.. Items(x)];
+        b[i] = y;
         return b;
     }
-    public static object Reverse(object x)
-    {
-        var b = (object[])Items(x).Clone();
-        Array.Reverse(b);
-        return b;
-    }
-    public static bool Eq(object x, object y)
+    static object Reverse(object x) { object[] b = [.. Items(x)]; Array.Reverse(b); return b; }
+    static bool Eq(object x, object y)
     {
         if (ReferenceEquals(x, y)) return true;
-        if (!IsSeq(x)) return x.Equals(y);
-        if (!IsSeq(y) || Len(x) != Len(y)) return false;
-        for (var i = 0; i < Len(x); i++) if (!Eq(Sel(x, i), Sel(y, i))) return false;
+        if (!IsSeq(x) || !IsSeq(y)) return !IsSeq(x) && !IsSeq(y) && (x.GetType() == y.GetType() ? x.Equals(y) : Str(x) == Str(y));
+        if (Len(x) != Len(y)) return false;
+        for (var i = 0; i < Len(x); i++) if (!Eq(Part(x, i), Part(y, i))) return false;
         return true;
     }
-    public static bool Is(object x) => "T".Equals(x);
-    public static object Truth(bool b) => b ? "T" : "F";
 
-    /* ---- stores of cells: the newest has the map, and each before it says how it differs ---- */
+    /* ---- stores of cells: the newest has the map, and each before it says how it differs, so a change costs the same
+       however many cells there are ---- */
 
     /// The cells in the order they came in. One that is taken away leaves its place empty.
-    public sealed class Map
+    sealed class Map
     {
         public readonly Dictionary<object, int> places = [];
-        public readonly List<(object k, object? x)> cells = [];
+        readonly List<(object k, object? x)> cells = [];
         public object? Get(object k) => places.TryGetValue(k, out var i) ? cells[i].x : null;
         public object? Put(object k, object? x)
         {
@@ -180,7 +171,7 @@ public static partial class Fp
         }
         public IEnumerable<(object k, object x)> All => cells.Where(c => c.x != null).Select(c => (c.k, c.x!));
     }
-    public sealed class Cells(Map m)
+    sealed class Cells(Map m)
     {
         public Map? m = m; public object? k, x; public Cells? next;
         public Map Root()
@@ -199,69 +190,48 @@ public static partial class Fp
             return m;
         }
     }
-    public static object None(object _) => new Cells(new Map());
-    public static object Fetch(object none, object s, object k) => ((Cells)s).Root().Get(k) ?? none;
-    public static bool Has(object s, object k) => ((Cells)s).Root().places.ContainsKey(k);
-    public static object Store(object o, object k, object x)
+    static Map Root(object s)
     {
-        var s = (Cells)o;
-        var m = s.Root();
-        if (m.places.Count == 0) { m = new Map(); m.Put(k, x); return new Cells(m); }
+        if (s is Cells c) return c.Root();
+        var m = new Map();
+        foreach (var x in Items(s)) if (!m.places.ContainsKey(Key(Part(x, 1)))) m.Put(Key(Part(x, 1)), Part(x, 2));
+        return m;
+    }
+    static object Key(object k) => k is string { Length: > 0 and < 16 } s && s[0] <= '9' && s.All(char.IsAsciiDigit) && (s[0] != '0' || s.Length == 1) ? long.Parse(s) : k;
+    static object Store(object o, object k, object x)
+    {
+        var m = Root(o);
+        k = Key(k);
         var r = new Cells(m);
-        s.k = k; s.x = m.Put(k, x); s.next = r; s.m = null;
+        var was = m.Put(k, x);
+        if (o is Cells s) { s.k = k; s.x = was; s.next = r; s.m = null; }
         return r;
     }
-    public static object Remove(object s, object k)
-    {
-        var m = new Map();
-        foreach (var (i, x) in ((Cells)s).Root().All) if (!i.Equals(k)) m.Put(i, x);
-        return new Cells(m);
-    }
-    public static object Values(object s) => ((Cells)s).Root().All.Select(c => c.x).ToArray();
 
-    /* ---- texts: their characters are those of Unicode ---- */
+    /* ---- atoms: the characters of a text are those of Unicode ---- */
 
+    public static long Num(object x) => x is long n ? n : long.Parse((string)x);
+    public static string Str(object x) => x as string ?? x.ToString()!;
+    public static string Truth(bool b) => b ? "T" : "F";
     static bool Wide(string s) { foreach (var c in s) if (char.IsSurrogate(c)) return true; return false; }
-    public static long Size(object x) { var s = (string)x; return Wide(s) ? s.EnumerateRunes().Count() : s.Length; }
-    public static object Codes(object x)
-    {
-        var s = (string)x;
-        if (Wide(s)) return s.EnumerateRunes().Select(r => (object)(long)r.Value).ToArray();
-        var v = new object[s.Length];
-        for (var i = 0; i < v.Length; i++) v[i] = (long)s[i];
-        return v;
-    }
-    public static object OfCodes(object x)
+    static object[] Codes(object x) => Array.ConvertAll([.. Str(x).EnumerateRunes()], r => (object)(long)r.Value);
+    static object Text(object sep, object x)
     {
         var b = new StringBuilder();
-        for (int i = 0, n = Len(x); i < n; i++) { var c = (long)Sel(x, i); if (c < 0x10000) b.Append((char)c); else b.Append(char.ConvertFromUtf32((int)c)); }
+        for (int i = 0, n = Len(x); i < n; i++) { if (i > 0) b.Append(sep); b.Append(Part(x, i)); }
         return b.ToString();
     }
-    public static object Sub(object x, long i, long j)
+    static object OfCodes(object x) { var b = new StringBuilder(); foreach (var c in Items(x)) b.Append(new Rune((int)Num(c)).ToString()); return b.ToString(); }
+    static object Sub(object x, long i, long j)
     {
-        var s = (string)x;
+        var s = Str(x);
         if (Wide(s)) return string.Concat(s.EnumerateRunes().Skip((int)i).Take((int)Math.Max(0, j - i)).Select(r => r.ToString()));
         j = Math.Min(j, s.Length);
         return i >= j ? "" : s[(int)i..(int)j];
     }
-    public static object Split(object x, object sep) => Array.ConvertAll(((string)x).Split((string)sep), s => (object)s);
-    public static object Implode(object sep, object x)
+    static bool Less(object x, object y)
     {
-        var b = new StringBuilder();
-        for (int i = 0, n = Len(x); i < n; i++) { if (i > 0) b.Append((string)sep); b.Append(Sel(x, i)); }
-        return b.ToString();
-    }
-    public static object Bytes(object x) => Array.ConvertAll(Encoding.UTF8.GetBytes((string)x), b => (object)(long)b);
-    static readonly UTF8Encoding strict = new(false, true);
-    public static object OfBytes(object x)
-    {
-        try { return strict.GetString(Array.ConvertAll(Items(x), b => (byte)(long)b)); } catch (DecoderFallbackException) { return ""; }
-    }
-    /// The order of numbers, and of texts by their characters.
-    public static bool Less(object x, object y)
-    {
-        if (x is long m) return m < (long)y;
-        string a = (string)x, b = (string)y;
+        string a = Str(x), b = Str(y);
         for (var i = 0; i < a.Length && i < b.Length; i++)
         {
             char c = a[i], d = b[i];
@@ -269,39 +239,90 @@ public static partial class Fp
         }
         return a.Length < b.Length;
     }
-    public static bool AtMost(object x, object y) => !Less(y, x);
 
-    /* ---- numbers ---- */
+    /* ---- the primitives: what is given, and the functions of its own that this host has for definitions of the file ---- */
 
-    public static long Num(object x) => (long)x;
-    static readonly object[] small = Array.ConvertAll(new object[1024], _ => _);
-    public static object Box(long n) => n is >= 0 and < 1024 ? small[n] ??= n : n;
-    public static long Add(long a, long b) => a + b;
-    public static long Times(long a, long b) => a * b;
-    public static long Monus(long a, long b) => a > b ? a - b : 0;
-    public static long Over(long a, long b) => b == 0 ? 0 : a / b;
-    public static long Mod(long a, long b) => b == 0 ? a : a % b;
-    public static bool Lt(long a, long b) => a < b;
-    public static bool Le(long a, long b) => a <= b;
-    public static bool Same(long a, long b) => a == b;
-    public static bool Not(bool a) => !a;
-
-    /* ---- application ---- */
-
-    /// What a host registers, or a definition: a function of a number of arguments.
-    public static readonly Dictionary<string, (int takes, Func<object[], object> f)> Registered = [];
-    public static object Call(string name, object[] v) => Registered[name].f(v);
-
-    /// f:x, for a function that is an object: a definition or a primitive by its name, a selector, or one that waits for the
-    /// rest of its arguments.
-    public static object Apply(object f, object x)
+    public delegate object F(object x);
+    public static readonly Dictionary<string, F> Primitives = new()
     {
-        if (f is string s) { var v = Items(x); return Code.Function(s, v.Length)(v); }
-        if (f is long n) return Sel(x, (int)n - 1);
-        var o = Items(f);
-        if (!"pap".Equals(o[0])) throw new InvalidOperationException("no function: " + Show(f));
-        object[] all = [.. o[2..], .. Items(x)];
-        return Code.Function((string)o[1], all.Length)(all);
+        ["id"] = x => x, ["tl"] = Tl, ["null"] = x => Truth(IsSeq(x) && Len(x) == 0), ["atom"] = x => Truth(!IsSeq(x) || Len(x) == 0),
+        ["apndl"] = Two(Apndl), ["eq"] = Two((x, y) => Truth(Eq(x, y))), ["apply"] = Two(Apply),
+        ["chars"] = x => Array.ConvertAll([.. Str(x).EnumerateRunes()], r => (object)r.ToString()), ["text"] = x => Text("", x),
+        ["code"] = c => (long)Str(c).EnumerateRunes().First().Value, ["char"] = n => new Rune((int)Num(n)).ToString(),
+
+        ["length"] = x => (long)Len(x), ["not"] = x => x is "T" ? "F" : "T", ["reverse"] = Reverse, ["apndr"] = Two((x, y) => Cat(x, new[] { y })), ["cat"] = Two(Cat),
+        ["at"] = Three((none, x, i) => At(none, x, Num(i))), ["extract"] = Three((x, i, j) => Extract(x, Num(i), Num(j))), ["set"] = Three((x, i, y) => Set(x, Num(i), y)),
+        ["+"] = Two((x, y) => Num(x) + Num(y)), ["*"] = Two((x, y) => Num(x) * Num(y)), ["monus"] = Two((x, y) => Math.Max(Num(x) - Num(y), 0)),
+        ["/"] = Two((x, y) => Num(y) == 0 ? 0L : Num(x) / Num(y)), ["mod"] = Two((x, y) => Num(y) == 0 ? Num(x) : Num(x) % Num(y)), ["lt"] = Two((x, y) => Truth(Num(x) < Num(y))),
+        ["size"] = x => { var s = Str(x); return Wide(s) ? s.EnumerateRunes().LongCount() : (long)s.Length; }, ["codes"] = Codes, ["ofcodes"] = OfCodes, ["implode"] = Two(Text),
+        ["sub"] = Three((x, i, j) => Sub(x, Num(i), Num(j))), ["split"] = Two((x, sep) => Array.ConvertAll(Str(x).Split(Str(sep)), s => (object)s)), ["less"] = Two((x, y) => Truth(Less(x, y))),
+        ["fetch"] = Three((none, s, k) => Root(s).Get(Key(k)) ?? none), ["has"] = Two((s, k) => Truth(Root(s).places.ContainsKey(Key(k)))), ["store"] = Three(Store),
+        ["values"] = x => Root(x).All.Select(c => c.x).ToArray(),
+    };
+    public static F Two(Func<object, object, object> f) => x => f(Part(x, 0), Part(x, 1));
+    static F Three(Func<object, object, object, object> f) => x => f(Part(x, 0), Part(x, 1), Part(x, 2));
+
+    /* ---- the forms, as functions of functions ---- */
+
+    // What a definition ends in is applied after it and not within it, so a loop of definitions needs no stack.
+    static readonly object last = new();
+    static F next = x => x;
+    static object operand = Nil;
+    static F Whole(F f) => x => { var r = f(x); while (ReferenceEquals(r, last)) r = next(operand); return r; };
+    static F[] All(object[] v) => Array.ConvertAll(v, f => Rho(f));
+    static readonly Dictionary<string, Func<object[], bool, F>> forms = new()
+    {
+        ["CONST"] = (o, _) => { var k = o[1]; return _ => k; },
+        ["COMP"] = (o, end) =>
+        {
+            var f = o.Length > 1 ? Rho(o[1], end) : x => x;
+            var gs = o.Length > 2 ? All(o[2..]) : [];
+            if (gs.Length == 1) { var g = gs[0]; return x => f(g(x)); }
+            return x => { for (var i = gs.Length; i-- > 0;) x = gs[i](x); return f(x); };
+        },
+        ["CONS"] = (o, _) =>
+        {
+            var fs = All(o[1..]);
+            if (fs.Length == 1) { var f = fs[0]; return x => new[] { f(x) }; }
+            if (fs.Length == 2) { F f = fs[0], g = fs[1]; return x => new[] { f(x), g(x) }; }
+            return x => { var r = new object[fs.Length]; for (var i = 0; i < r.Length; i++) r[i] = fs[i](x); return r; };
+        },
+        ["COND"] = (o, end) => { F p = Rho(o[1]), f = Rho(o[2], end), g = Rho(o[3], end); return x => p(x) is "T" ? f(x) : g(x); },
+        // these two are defined in the file, as `= let` and `= pap`
+        ["let"] = (o, end) => { F e = Rho(o[1]), f = Rho(o[2], end); return x => f(new Seq(e(x), x, Len(x) + 1)); },
+        ["pap"] = (o, _) => { var f = Rho(o[1]); var v = o[2..]; return x => f(Cat(v, x)); },
+    };
+    /// Each definition, made when it is first applied: as it is applied, and as what another ends in.
+    static readonly Dictionary<string, (F whole, F end)> functions = [];
+    /// The function that an object stands for (13.3.2), and with `end` one that may leave what it ends in to be applied.
+    static F Rho(object o, bool end = false)
+    {
+        if (o is long n)
+        {
+            var i = (int)n - 1;
+            return x =>
+            {
+                var j = i;
+                for (; x is Seq { b: null } s; x = s.t!) if (j-- == 0) return s.h!;
+                return Part(x, j);
+            };
+        }
+        if (o is string name)
+        {
+            if (Primitives.TryGetValue(name, out var p)) return p;
+            if (!functions.TryGetValue(name, out var d))
+            {
+                if (!defs.TryGetValue(name, out var b) && !defs.TryGetValue("= " + name, out b)) throw new InvalidOperationException("nothing is defined as " + name);
+                F? f = null;
+                F start = x => (f ??= Rho(b, true))(x);
+                functions[name] = d = (Whole(start), x => { next = start; operand = x; return last; });
+            }
+            return end ? d.end : d.whole;
+        }
+        var v = Items(o);
+        if (v[0] is string h && forms.TryGetValue(h, out var form)) return form(v, end);
+        var meta = Rho(v[0], end);
+        return x => meta(new[] { o, x });
     }
-    public static string Show(object x) => x is long ? $"N({x})" : IsSeq(x) ? $"S({string.Join(',', Items(x).Select(Show))})" : $"A(\"{x}\")";
+    public static object Apply(object f, object x) => Rho(f)(x);
 }

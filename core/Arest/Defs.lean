@@ -76,7 +76,7 @@ def all (base st : St) : Array (String × Ob) := Id.run do
   let s := st.s
   let mut out : Array (String × Ob) := #[]
   for (f, i) in s.facts.zipIdx do
-    if i < base.s.facts.size && f == base.s.facts[i]! && (match f.kind with | .isA k => s.types[k]! == base.s.types[k]! | _ => true) then continue
+    if i < base.s.facts.size && f == base.s.facts[i]! && (match f.kind with | .isA k => { s.types[k]! with subs := #[] } == { base.s.types[k]! with subs := #[] } | _ => true) then continue
     out := out.push (match f.kind with | .isA k => (s.tname k, type s s.types[k]! f.mark) | _ => (f.key, factType s f))
   for r in s.rules.extract base.s.rules.size s.rules.size do
     out := out.push (r.text, l [t "rule", factName s r.head, l (r.args.map term), path s r.body])
@@ -93,11 +93,16 @@ def all (base st : St) : Array (String × Ob) := Id.run do
 def escaped (s : String) : String :=
   ((((s.swap "\\" "\\\\").swap "\"" "\\\"").swap "\n" "\\n").swap "\r" "\\r").swap "\t" "\\t"
 
+/-- A numeral that every language has a number for, which `N` says. -/
+def isNumeral (s : String) : Bool :=
+  let cs := Text.codes s
+  0 < cs.size && cs.size < 10 && (cs.size == 1 || cs[0]! != 48) && cs.all fun c => 48 ≤ c && c ≤ 57
+
 mutual
 /-- An object in the words of the shared file, the last word first. -/
 partial def written (x : Ob) (out : List String) : List String :=
   if x.isNil then "PHI()" :: out
-  else if x.isNum then ")" :: x.toText :: "N(" :: out
+  else if x.atom && isNumeral x.toText then ")" :: x.toText :: "N(" :: out
   else if x.atom then "\")" :: escaped x.toText :: "A(\"" :: out
   else match x.items with
     | [c, y] => if c.atom && c.toText == "CONST" then ")" :: written y ("K(" :: out) else ")" :: members [c, y] ("S(" :: out)
@@ -209,10 +214,11 @@ def installed (base : St) (ds : Array (String × Ob)) : St := Id.run do
     | "type" =>
       let i := m.type (t name)
       let o : OType := {
-        name, isValue := textOf x 1 == "value", ref := textsOf (part x 2), supers := ((part x 3).items.map m.type).seq, dtype := textOf x 4
+        name, isValue := textOf x 1 == "value", ref := textsOf (part x 2), dtype := textOf x 4
         objectifies := if (part x 5).isNil then none else some (m.fact (part x 5)), declared := isT (part x 7), isMeta := isT (part x 8) }
-      s := { s with types := s.types.set! i o
+      s := { s with types := s.types.modify i fun was => { o with supers := was.supers, subs := was.subs }
                     facts := s.facts.modify s.isA[i]! fun f => { f with mark := .ofString (textOf x 6), isMeta := o.isMeta } }
+      s := (part x 3).items.foldl (fun s u => s.under i (m.type u)) s
     | "fact-type" =>
       let f := (facts[name]?).getD 0
       let k := part x 4
@@ -222,7 +228,7 @@ def installed (base : St) (ds : Array (String × Ob)) : St := Id.run do
         | _ => .said
       let readings := ((part x 2).items.map fun r => ({ words := textsOf (part r 0), adjs := textsOf (part r 1), order := (placesOf (part r 2)).seq } : Reading)).seq
       s := { s with facts := s.facts.set! f { key := name, readings, players := ((part x 1).items.map m.type).seq, mark := .ofString (textOf x 3), kind, isMeta := isT (part x 5) } }
-      if f ≥ base.s.facts.size then v := v.addFact f name readings
+      if f ≥ base.s.facts.size then v := v.addFact f name s.facts[f]!.players readings
     | "rule" => s := { s with rules := s.rules.push { text := name, head := m.fact (part x 1), args := (part x 2).items.map termOf, body := pathOf m (part x 3) } }
     | "constraint" =>
       s := { s with constraints := s.constraints.push { text := name, deontic := textOf x 1 == "obligatory", shape := shapeOf m (part x 2), denials := (x.items.drop 3).map (pathOf m) } }

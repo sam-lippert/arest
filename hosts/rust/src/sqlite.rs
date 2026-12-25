@@ -1,5 +1,5 @@
 //! The database: SQLite's own library, called as it is.
-use crate::object::{text, Obj};
+use crate::fp::{text, Obj};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::ffi::{c_char, c_int, c_void, CStr, CString};
@@ -110,7 +110,7 @@ impl Sqlite {
         unsafe {
             for (i, x) in args.iter().take(sqlite3_bind_parameter_count(st) as usize).enumerate() {
                 let (i, s) = (i as c_int + 1, x.str());
-                match value(s) {
+                match value(&s) {
                     _ if s == "\0" => sqlite3_bind_null(st, i),
                     Value::Whole(n) => sqlite3_bind_int64(st, i, n),
                     Value::Real(r) => sqlite3_bind_double(st, i, r),

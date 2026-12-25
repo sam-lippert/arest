@@ -1,15 +1,17 @@
 //! AREST in Rust: what a host registers beside the shared file, and the turning of requests into answers.
-mod code;
-mod object;
+mod alloc;
+mod fp;
 mod sqlite;
-use code::Machine;
-use object::{phi, seq, text, Obj};
+use fp::{object, phi, seq, text, Machine, Obj};
 use sqlite::Sqlite;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::io::{BufRead, Write};
 use std::panic::{catch_unwind, resume_unwind, AssertUnwindSafe};
 use std::rc::Rc;
+
+#[global_allocator]
+static SMALL: alloc::Small = alloc::Small;
 
 /// No answer: the state and every store stay as they were.
 struct Bottom(String);
@@ -29,15 +31,15 @@ fn side(stores: &Stores, path: &str, old: bool) -> Result<Rc<Sqlite>, String> {
 /// Calls another service. The system's own program does it.
 fn call(v: &[Obj]) -> Option<(i64, String)> {
     let mut c = std::process::Command::new("curl");
-    c.args(["-sS", "--max-time", "30", "-w", "\n%{http_code}", "-X", v[0].str()]);
+    c.args(["-sS", "--max-time", "30", "-w", "\n%{http_code}", "-X", &v[0].str()]);
     for h in v[2].items() {
-        c.args(["-H", &format!("{}: {}", h.seq().get(0).str(), h.seq().get(1).str())]);
+        c.args(["-H", &format!("{}: {}", h.part(0).str(), h.part(1).str())]);
     }
     if !v[3].str().is_empty() {
         c.args(["--data-binary", "@-"]);
     }
     let pipe = std::process::Stdio::piped;
-    let mut p = c.arg(v[1].str()).stdin(pipe()).stdout(pipe()).stderr(pipe()).spawn().ok()?;
+    let mut p = c.arg(&*v[1].str()).stdin(pipe()).stdout(pipe()).stderr(pipe()).spawn().ok()?;
     p.stdin.take()?.write_all(v[3].str().as_bytes()).ok()?;
     let r = p.wait_with_output().ok()?;
     if !r.status.success() {
@@ -48,44 +50,48 @@ fn call(v: &[Obj]) -> Option<(i64, String)> {
     Some((code.parse().ok()?, body.into()))
 }
 
-fn machine(stores: &Stores) -> Machine {
-    let mut m = Machine::default();
+fn machine(stores: &Stores) -> &'static Machine {
+    let m: &Machine = Box::leak(Box::default());
     let s = stores.clone();
-    m.register("sql", 4, Box::new(move |v| match side(&s, v[0].str(), v[1].is()).and_then(|d| d.rows(v[2].str(), &v[3].items())) {
-        Ok(rows) => seq(rows.into_iter().map(seq).collect()),
-        Err(e) => fail(e),
-    }));
-    let s = stores.clone();
-    m.register("close", 2, Box::new(move |v| {
-        for old in [false, true] {
-            s.borrow_mut().remove(&(v[0].str().into(), old));
+    m.register("sql", move |x| {
+        let v = x.items();
+        match side(&s, &v[0].str(), v[1] == Obj::Truth(true)).and_then(|d| d.rows(&v[2].str(), &v[3].items())) {
+            Ok(rows) => seq(rows.into_iter().map(seq).collect()),
+            Err(e) => fail(e),
         }
-        if v[1].is() {
+    });
+    let s = stores.clone();
+    m.register("close", move |x| {
+        let path = x.part(0).str().into_owned();
+        for old in [false, true] {
+            s.borrow_mut().remove(&(path.clone(), old));
+        }
+        if x.part(1) == Obj::Truth(true) {
             for end in ["", "-wal", "-shm"] {
-                let _ = std::fs::remove_file(format!("{}{end}", v[0].str()));
+                let _ = std::fs::remove_file(format!("{path}{end}"));
             }
         }
         phi()
-    }));
-    m.register("fail", 1, Box::new(|v| fail(v[0].str().into())));
-    m.register("clock", 0, Box::new(|_| Obj::Num(std::time::UNIX_EPOCH.elapsed().map_or(0, |d| d.as_micros() as i64))));
-    m.register("file", 1, Box::new(|v| seq(std::fs::read_to_string(v[0].str()).iter().map(|s| text(s)).collect())));
-    m.register("folder", 1, Box::new(|v| match std::fs::read_dir(v[0].str()) {
+    });
+    m.register("fail", |why| fail(why.str().into()));
+    m.register("clock", |_| Obj::Num(std::time::UNIX_EPOCH.elapsed().map_or(0, |d| d.as_micros() as i64)));
+    m.register("file", |p| seq(std::fs::read_to_string(&*p.str()).iter().map(|s| text(s)).collect()));
+    m.register("folder", |p| match std::fs::read_dir(&*p.str()) {
         Err(_) => phi(),
         Ok(es) => seq(vec![seq(es.flatten().map(|e| seq(vec![text(&e.file_name().to_string_lossy()), Obj::Truth(e.path().is_dir())])).collect())]),
-    }));
-    m.register("object", 1, Box::new(|v| Machine::object(v[0].str())));
-    m.register("setting", 1, Box::new(|v| text(&std::env::var(v[0].str()).unwrap_or_default())));
-    m.register("call", 4, Box::new(|v| {
-        let (code, body) = call(v).unwrap_or((0, "no answer".into()));
+    });
+    m.register("object", |t| object(&t.str()));
+    m.register("setting", |n| text(&std::env::var(&*n.str()).unwrap_or_default()));
+    m.register("call", |x| {
+        let (code, body) = call(&x.items()).unwrap_or((0, "no answer".into()));
         seq(vec![Obj::Num(code), text(&body)])
-    }));
+    });
     m.load(include_str!("../../../lambda/arest"));
     m
 }
 
 struct System {
-    m: Machine,
+    m: &'static Machine,
     stores: Stores,
     state: Obj,
 }
@@ -95,8 +101,8 @@ impl System {
         let r = catch_unwind(AssertUnwindSafe(|| self.m.apply(&text("system"), &seq(vec![seq(x), self.state.clone()]))));
         match r {
             Ok(r) => {
-                self.state = r.seq().get(1);
-                r.seq().get(0).items()
+                self.state = r.part(1);
+                r.part(0).items()
             }
             Err(e) => match e.downcast::<Bottom>() {
                 Ok(why) => {

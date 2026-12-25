@@ -22,8 +22,6 @@ def refOf (ws : List String) : String × Array String :=
     (" ".between n, (parts.map fun p => (if p.starts "." then p.rest 1 else p).strip).seq)
   | (n, []) => (" ".between n, #[])
 
-def endsWith (ws : List String) (e : List String) : Bool := ws.length > e.length && ws.drop (ws.length - e.length) == e
-
 /-- A sentence that declares an object type, or says a type of another. -/
 def declareType (sn : Sentence) : R Bool := do
   let some wsA := typeWords sn.toks | declareObjectified
@@ -38,15 +36,18 @@ def declareType (sn : Sentence) : R Bool := do
     if st.inMeta == false then
       modify fun st => { st with s := { st.s with facts := st.s.facts.modify st.s.isA[t]! fun f => { f with isMeta := false } } }
     return true
-  if endsWith ws ["is", "an", "entity", "type"] then return ← kind 4 false
-  if endsWith ws ["is", "a", "value", "type"] then return ← kind 4 true
-  if endsWith ws ["is", "abstract"] then
+  -- looked for in the text first, for few sentences have any of it
+  let text := " " ++ " ".between ws
+  if text.ends " is an entity type" then return ← kind 4 false
+  if text.ends " is a value type" then return ← kind 4 true
+  if text.ends " is abstract" then
     let _ ← typeNamed (" ".between (ws.take (n - 2))); return true
+  if !(text.has " subtype" || text.has " partitioned into ") then return false
   let find := fun (pat : List String) => (List.range n).find? fun i => (ws.drop i).take pat.length == pat
   let sub := fun (a b : String) => do
     let u ← typeNamed b
     let t ← typeNamed a
-    onType t fun o => { o with supers := if o.supers.contains u || t == u then o.supers else o.supers.push u }
+    modify fun st => { st with s := st.s.under t u }
   if ws.head? != some "If" && ws.head? != some "It" && ws.head? != some "Each" && ws.head? != some "No" then
     if let some i := find ["is", "a", "subtype", "of"] then
       if i > 0 && i + 4 < n && !(ws.drop (i+4)).contains "is" then
@@ -229,7 +230,8 @@ def readSentences (ss : Array Sentence) : R Unit := do
           if (st.v.nounAt sn.toks 1).isNone then
             if let (some ws, some (u, _, _)) := (typeWords (sn.toks.extract 1 i), st.v.nounAt sn.toks (i+2)) then
               let t ← typeNamed (" ".between ws.toList)
-              onType t fun o => { o with supers := #[u], declared := true }
+              onType t fun o => { o with declared := true }
+              modify fun st => { st with s := st.s.under t u }
   -- what identifies a type is a fact type too
   for t in [0:(← get).s.types.size] do
     if (← get).s.types[t]!.ref.size > 0 then declareParts t

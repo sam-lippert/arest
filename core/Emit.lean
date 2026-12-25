@@ -31,20 +31,22 @@ inductive T where
 count, and what it is made of. -/
 def basis : Std.HashMap Name (Nat × (Array T → T)) := .ofList <|
   let p (n : Name) (k : Nat) (f : String) : Name × Nat × (Array T → T) := (n, k, .prim f)
+  let le (a : Array T) : T := .prim "not" #[.prim "lt" #[a[1]!, a[0]!]]
+  let text (xs : Array T) : T := .prim "text" #[.seq xs]
   let same (n : Name) : Name × Nat × (Array T → T) := (n, 1, (·[0]!))
   [ p ``Nat.add 2 "+", p ``Nat.sub 2 "monus", p ``Nat.mul 2 "*", p ``Nat.div 2 "/", p ``Nat.mod 2 "mod",
     p ``Nat.decEq 2 "eq", p ``Nat.beq 2 "eq", p ``instDecidableEqNat 2 "eq", p ``Nat.decLt 2 "lt", p ``Nat.blt 2 "lt",
-    p ``Nat.decLe 2 "le", p ``Nat.ble 2 "le",
+    (``Nat.decLe, 2, le), (``Nat.ble, 2, le),
     (``Nat.succ, 1, fun a => .prim "+" #[a[0]!, .num 1]), (``Nat.pred, 1, fun a => .prim "monus" #[a[0]!, .num 1]),
-    (``Nat.repr, 1, fun a => .prim "implode" #[.text "", .seq #[a[0]!]]),
-    (``Arest.Text.ofNat, 1, fun a => .prim "implode" #[.text "", .seq #[a[0]!]]),
-    (``String.append, 2, fun a => .prim "implode" #[.text "", .seq a]),
-    (``Arest.Text.cat, 2, fun a => .prim "implode" #[.text "", .seq a]),
-    (``String.join, 1, fun a => .prim "implode" #[.text "", a[0]!]),
+    (``Nat.repr, 1, fun a => text a),
+    (``Arest.Text.ofNat, 1, fun a => text a),
+    (``String.append, 2, fun a => text a),
+    (``Arest.Text.cat, 2, fun a => text a),
+    (``String.join, 1, fun a => .prim "text" a),
     p ``String.intercalate 2 "implode", p ``Arest.Text.join 2 "implode",
-    p ``String.decEq 2 "eq", p ``instDecidableEqString 2 "eq", p ``Arest.Text.same 2 "eq", p ``Arest.Text.less 2 "lt",
+    p ``String.decEq 2 "eq", p ``instDecidableEqString 2 "eq", p ``Arest.Text.same 2 "eq", p ``Arest.Text.less 2 "less",
     p ``String.length 1 "size", p ``Arest.Text.size 1 "size", p ``Arest.Text.codes 1 "codes", p ``Arest.Text.ofCodes 1 "ofcodes",
-    p ``Arest.Text.sub 3 "sub", p ``Arest.Text.split 2 "split", p ``Arest.Text.bytes 1 "bytes", p ``Arest.Text.ofBytes 1 "ofbytes",
+    p ``Arest.Text.sub 3 "sub", p ``Arest.Text.split 2 "split",
     p ``Bool.not 1 "not", p ``not 1 "not",
     (``Arest.Array.empty, 0, fun _ => .seq #[]), p ``Arest.Array.size 1 "length", p ``Arest.Array.at' 3 "at",
     p ``Arest.Array.push 2 "apndr", p ``Arest.Array.append 2 "cat", p ``Arest.Array.extract 3 "extract", p ``Arest.Array.set! 3 "set",
@@ -59,17 +61,37 @@ def basis : Std.HashMap Name (Nat × (Array T → T)) := .ofList <|
     (``Array.uget, 3, fun a => .prim "at" #[.bot, a[0]!, a[1]!]), p ``USize.decEq 2 "eq", p ``USize.sub 2 "monus", p ``USize.add 2 "+",
     p ``USize.decLt 2 "lt", same ``USize.ofNat, (``USize.ofNatLT, 2, (·[0]!)), (``Array.usize, 1, .prim "length"),
     (``Nat.shiftRight, 2, fun a => match a[1]! with | .num k => .prim "/" #[a[0]!, .num (2 ^ k)] | _ => .prim "? shift" a),
-    (``Nat.reprFast, 1, fun a => .prim "implode" #[.text "", .seq #[a[0]!]]), (``panicCore, 2, (·[0]!)), (``mkPanicMessageWithDecl, 0, fun _ => .bot), (``mkPanicMessage, 0, fun _ => .bot),
-    (``String.push, 2, fun a => .prim "implode" #[.text "", .seq #[a[0]!, .prim "ofcodes" #[.seq #[a[1]!]]]]), p ``String.ofList 1 "ofcodes",
-    (``Arest.Store.empty, 0, fun _ => .prim "cells" #[.seq #[]]), p ``Arest.Store.fetch 3 "fetch", p ``Arest.Store.has 2 "has",
-    p ``Arest.Store.store 3 "store", p ``Arest.Store.remove 2 "remove", p ``Arest.Store.values 1 "values",
+    (``Nat.reprFast, 1, fun a => text a), (``panicCore, 2, (·[0]!)), (``mkPanicMessageWithDecl, 0, fun _ => .bot), (``mkPanicMessage, 0, fun _ => .bot),
+    (``String.push, 2, fun a => text #[a[0]!, .prim "char" #[a[1]!]]), p ``String.ofList 1 "ofcodes",
+    (``Arest.Store.empty, 0, fun _ => .seq #[]), p ``Arest.Store.fetch 3 "fetch", p ``Arest.Store.has 2 "has",
+    p ``Arest.Store.store 3 "store", p ``Arest.Store.values 1 "values",
     same ``Arest.Atom.ofNat, same ``Arest.Atom.ofText,
     same ``Arest.Ob.ofText, same ``Arest.Ob.ofNat, same ``Arest.Ob.ofList, same ``Arest.Ob.members, same ``Arest.Ob.number, p ``Arest.Ob.atom 1 "atom",
-    (``Arest.Ob.isNil, 1, fun a => .prim "eq" #[a[0]!, .seq #[]]), p ``Arest.Ob.isText 2 "eq",
-    (``Arest.Ob.shown, 1, fun a => .prim "implode" #[.text "", .seq #[a[0]!]]),
+    (``Arest.Ob.isNil, 1, fun a => .prim "eq" #[a[0]!, .seq #[]]),
+    (``Arest.Ob.shown, 1, fun a => text a),
+    p ``Arest.Ob.same 2 "eq", p ``Arest.Host.applied 2 "apply",
+    -- what is given of atoms, from which the functions of `Native` are made
+    p ``Arest.Native.chars 1 "chars", p ``Arest.Native.text 1 "text", p ``Arest.Native.code 1 "code", p ``Arest.Native.char 1 "char",
+    same ``Arest.Native.shown, same ``Arest.Native.value, p ``Arest.Native.same 2 "eq", p ``Arest.Native.sameDigit 2 "eq",
+    p ``Arest.Native.sameNat 2 "eq", p ``Arest.Native.sameName 2 "eq",
     p ``Arest.Host.object 1 "object",
     p ``Arest.Host.sql 4 "sql", p ``Arest.Host.close 2 "close", p ``Arest.Host.clock 0 "clock", p ``Arest.Host.fileText 1 "file",
     p ``Arest.Host.folder 1 "folder", p ``Arest.Host.call 4 "call", p ``Arest.Host.setting 1 "setting", p ``Arest.Host.fail 1 "fail" ]
+
+/-- The functions that a host may have of its own, each with its definition. The first are applied to their operand itself. -/
+def natives : List (String × Name × Bool) :=
+  [("length", ``Arest.Native.length, true), ("reverse", ``Arest.Native.reverse, true),
+   ("size", ``Arest.Native.size, true), ("codes", ``Arest.Native.codes, true), ("ofcodes", ``Arest.Native.ofCodes, true),
+   ("values", ``Arest.Native.values, true),
+   ("+", ``Arest.Native.add, false), ("*", ``Arest.Native.times, false), ("monus", ``Arest.Native.monus, false),
+   ("/", ``Arest.Native.over, false), ("mod", ``Arest.Native.rest, false), ("lt", ``Arest.Native.lt, false), ("less", ``Arest.Native.less, false),
+   ("apndr", ``Arest.Native.apndr, false), ("cat", ``Arest.Native.cat, false), ("at", ``Arest.Native.at', false),
+   ("extract", ``Arest.Native.extract, false), ("set", ``Arest.Native.set, false), ("implode", ``Arest.Native.join, false),
+   ("sub", ``Arest.Native.sub, false), ("split", ``Arest.Native.split, false), ("fetch", ``Arest.Native.fetch, false),
+   ("has", ``Arest.Native.has, false), ("store", ``Arest.Native.store, false)]
+
+/-- Those that take their operand itself. -/
+def unary : List String := ["id", "tl", "null", "atom", "chars", "text", "code", "char"] ++ ("not" :: (natives.filter (·.2.2)).map (·.1))
 
 /-- The functions that a host registers: what they answer depends on more than their arguments. -/
 def registered : List String := ["object", "sql", "close", "clock", "file", "folder", "call", "setting", "fail"]
@@ -181,6 +203,13 @@ def argT (s : Sub) (a : Arg .pure) : T := match a with
   | .fvar v => (s[v]?).getD (.var v.name)
   | _ => .bot
 
+/-- A function of primitives as the object that says it. -/
+partial def formOf : T → Option T
+  | .var (.num _ i) => some (.num (i + 1))
+  | .prim f #[x] => (formOf x).map fun x => .seq #[.atom "COMP", .atom f, x]
+  | .prim f xs => (xs.mapM formOf).map fun xs => .seq #[.atom "COMP", .atom f, .seq (#[.atom "CONS"] ++ xs)]
+  | _ => none
+
 def valueT (s : Sub) (ty : Expr) (v : LetValue .pure) : M T := do
   match v with
   | .lit (.nat n) => return .num n
@@ -217,8 +246,9 @@ def valueT (s : Sub) (ty : Expr) (v : LetValue .pure) : M T := do
         -- a primitive that waits for arguments
         let vs := (Array.range k).map fun i => T.var (.num `x i)
         match f vs with
-        | .prim p ys => if ys == vs then return .pap (.str `primitive p) xs
+        | .prim p ys => if ys == vs && !unary.contains p then return .pap (.str `primitive p) xs
         | _ => pure ()
+        if xs.isEmpty then if let some o := formOf (f vs) then return o
         throwError "{n} waits for arguments"
       return f xs
     let some x := (← get).known[n]? | return .prim s!"? {n}" (args.map (argT s))
@@ -237,6 +267,11 @@ def isAtomic : T → Bool
   | .var _ | .num _ | .atom _ | .bot => true
   | .seq xs => xs.isEmpty
   | .text _ => true
+  | _ => false
+
+partial def isConstant : T → Bool
+  | .num _ | .atom _ | .text _ | .bot => true
+  | .seq xs => xs.all isConstant
   | _ => false
 
 /-- The jumps to `j` with the arguments that count. -/
@@ -397,10 +432,10 @@ partial def T.pure (eff : Name → Bool) : T → Bool
   | _ => true
 
 /-- Texts that follow one another are one. -/
-def implode (xs : Array T) : T := match xs with
-  | #[.text "", .seq ys] =>
+def joined (x : T) : T := match x with
+  | .seq ys =>
     let ys : Array T := ys.foldl (fun (out : Array T) (y : T) => match y with
-      | .prim "implode" #[.text "", .seq zs] => out ++ zs
+      | .prim "text" #[.seq zs] => out ++ zs
       | y => out.push y) #[]
     let ys : Array T := ys.foldl (fun (out : Array T) (y : T) => match out.back?, y with
       | some (.text a), .text b => out.pop.push (.text (a ++ b))
@@ -409,8 +444,8 @@ def implode (xs : Array T) : T := match xs with
     match ys with
     | #[] => .text ""
     | #[.text a] => .text a
-    | ys => .prim "implode" #[.text "", .seq ys]
-  | xs => .prim "implode" xs
+    | ys => .prim "text" #[.seq ys]
+  | x => .prim "text" #[x]
 
 partial def simp (eff : Name → Bool) (lift : Array Name → T → M Name) (t : T) : M T := do
   match t with
@@ -420,7 +455,7 @@ partial def simp (eff : Name → Bool) (lift : Array Name → T → M Name) (t :
     | .seq xs => if (xs.all (T.pure eff)) && 0 < i && i ≤ xs.size then return xs[i-1]! else return .part i (.seq xs)
     | t => return .part i t
   | .call f xs => return .call f (← xs.mapM (simp eff lift))
-  | .prim "implode" xs => return implode (← xs.mapM (simp eff lift))
+  | .prim "text" #[x] => return joined (← simp eff lift x)
   | .prim "null" #[t] =>
     match ← simp eff lift t with
     | .seq xs => if xs.all (T.pure eff) then return .atom (if xs.isEmpty then "T" else "F") else return .prim "null" #[.seq xs]
@@ -469,7 +504,7 @@ partial def simp (eff : Name → Bool) (lift : Array Name → T → M Name) (t :
       return .cond c a b
   | .bind v e b =>
     let e ← simp eff lift e
-    if isAtomic e then return ← simp eff lift (b.subst (.ofList [(v, e)]))
+    if isAtomic e || isConstant e && e.weight ≤ 12 then return ← simp eff lift (b.subst (.ofList [(v, e)]))
     if let .bind u x y := e then return ← simp eff lift (.bind u x (.bind v y b))
     if e.pure eff then
       let n := b.uses v
@@ -513,7 +548,8 @@ def odd (s : String) : Bool := s.any fun c => c.toNat < 32 && c != '\n' && c != 
 
 /-- A constant, if the expression is one. -/
 partial def constant? : T → Option String
-  | .num n => some s!"N({n})"
+  -- a numeral is the same atom, and no language has a number that it cannot hold
+  | .num n => some (if n < 1000000000 then s!"N({n})" else s!"A(\"{n}\")")
   | .text s => if odd s then none else some s!"A({quoted s})"
   | .atom s => some s!"A({quoted s})"
   | .bot => some "PHI()"
@@ -533,7 +569,7 @@ partial def write (name : Name → String) (env : List Name) (t : T) : String :=
       if (p.head!).toNat < 32 then T.prim "ofcodes" #[.seq (p.map fun c => T.num c.toNat).toArray] else T.text (String.ofList p)
     match ps with
     | [p] => write name env p
-    | ps => write name env (.prim "implode" #[.text "", .seq ps.toArray])
+    | ps => write name env (.prim "text" #[.seq ps.toArray])
   | .seq xs => writeCons name env xs
   | .part i t => comp (s!"N({i})" :: writeSteps name env t)
   | .call f xs => if whole env xs then s!"A({quoted (name f)})" else comp [s!"A({quoted (name f)})", writeCons name env xs]
@@ -636,6 +672,16 @@ def named (names : Std.HashMap Name String) (al : Std.HashMap Name Name) (n : Na
   | .str `primitive p => p
   | n => (names[follow al n]?).getD s!"? {n}"
 
+/-- What is said of an object as such, and the two forms of the program beside Backus's: a form is applied to itself and the
+operand (13.3.2). -/
+def forms : Array (String × String) := #[
+  ("= not", "S(A(\"COND\"),A(\"id\"),K(A(\"F\")),K(A(\"T\")))"),
+  -- <let, e, f>:x = f:<e:x, ..x>
+  ("= let", "S(A(\"COMP\"),A(\"apply\"),S(A(\"CONS\"),S(A(\"COMP\"),N(3),N(1)),S(A(\"COMP\"),A(\"apndl\"),S(A(\"CONS\"),S(A(\"COMP\"),A(\"apply\")," ++
+    "S(A(\"CONS\"),S(A(\"COMP\"),N(2),N(1)),N(2))),N(2)))))"),
+  -- <pap, f, ..a>:x = f:<..a, ..x>
+  ("= pap", "S(A(\"COMP\"),A(\"apply\"),S(A(\"CONS\"),S(A(\"COMP\"),N(2),N(1)),S(A(\"COMP\"),A(\"cat\"),S(A(\"CONS\"),S(A(\"COMP\"),A(\"tl\"),A(\"tl\"),N(1)),N(2)))))")]
+
 def run (roots : List Name) : M (Array (String × String)) := do
   for r in roots do visit `file r
   let st ← get
@@ -705,6 +751,9 @@ def run (roots : List Name) : M (Array (String × String)) := do
     let al := alias
     let mut new := alias
     for (f, ps, b) in out do
+      -- a definition that only goes on to another is that one
+      if let .call g xs := b then if g != f && whole ps.toList xs && !al.contains g then
+        new := new.insert f g; again := true; continue
       let nm := fun (n : Name) => if n == f then "@" else named names al n
       let s := write nm ps.toList b
       match seen[s]? with
@@ -714,7 +763,9 @@ def run (roots : List Name) : M (Array (String × String)) := do
     out := kept
   let al := alias
   let nm := named names al
-  return out.map fun (f, ps, b) => (nm f, write nm ps.toList b)
+  let own := natives.toArray.map fun (n, f, one) =>
+    ("= " ++ n, if one then s!"S(A(\"COMP\"),A({quoted (nm f)}),S(A(\"CONS\"),A(\"id\")))" else s!"A({quoted (nm f)})")
+  return own ++ forms ++ out.map fun (f, ps, b) => (nm f, write nm ps.toList b)
 
 def file (roots : List Name) : CoreM String := do
   let (ds, _) ← (run roots).run {}
@@ -728,7 +779,7 @@ unsafe def main (args : List String) : IO UInt32 := do
   initSearchPath (← findSysroot)
   let env ← importModules #[{ module := `Arest }] {} (loadExts := true)
   let t0 ← IO.monoMsNow
-  let (text, _) ← (Emit.file [``Arest.start, ``Arest.system]).toIO { fileName := "", fileMap := default, maxHeartbeats := 0 } { env }
+  let (text, _) ← (Emit.file ([``Arest.start, ``Arest.system] ++ Emit.natives.map (·.2.1))).toIO { fileName := "", fileMap := default, maxHeartbeats := 0 } { env }
   let path := args.headD "../lambda/arest"
   IO.FS.writeFile path text
   IO.println s!"{path}: {(text.splitOn "\n").length - 1} definitions, {text.utf8ByteSize} bytes, {(text.splitOn "? ").length - 1} not written, {(← IO.monoMsNow) - t0} ms"

@@ -130,11 +130,13 @@ def fit (s : Schema) (f : FType) (r : Reading) (slots : Array Slot) : Option Nat
 
 /-- The fact type and the reading of a match, the one that fits best. -/
 def bestFact (s : Schema) (m : Match) : Option (Nat × Nat) := Id.run do
+  let first := (m.slots[0]?.map (·.ty)).getD noType
+  let some' := if m.node.facts.size ≤ 8 || first ≥ noType then m.node.facts else
+    (s.up first ++ (s.down first).drop 1).foldl (fun out p => out ++ (m.node.led[p]?).getD #[]) #[]
   let mut best : Option (Nat × Nat × Nat) := none
-  for g in m.targets do
-    if let .fact f r := g then
-      if let some cost := fit s s.facts[f]! s.facts[f]!.readings[r]! m.slots then
-        if (match best with | some b => decide (cost < b.1) | none => true) then best := some (cost, f, r)
+  for (f, r) in some' do
+    if let some cost := fit s s.facts[f]! s.facts[f]!.readings[r]! m.slots then
+      if (match best with | some (c, g, q) => before [cost, f, r] [c, g, q] | none => true) then best := some (cost, f, r)
   return best.map fun (_, f, r) => (f, r)
 
 /-- What reading one clause gives: its steps, the place after it, its first noun's variable and its last one's. -/
@@ -172,8 +174,8 @@ def simple (c : Ctx) (i : Nat) (subject : Option Nat) (elided : Bool) : P Read :
   let ms := (ms.filter fun m => m.next > i && mayEnd c.xs m.next)
   let some (m, g) := ms.findSome? fun m =>
       match bestFact c.s m with
-      | some (f, r) => some (m, Target.fact f r)
-      | none => (m.targets.find? fun | .fact _ _ => false | _ => true).map (m, ·)
+      | some x => some (m, Sum.inl x)
+      | none => m.node.targets[0]?.map fun g => (m, Sum.inr g)
     | throw s!"no fact type reads “{itemsText c.s ((c.xs.extract i c.xs.size).take 14)}”"
   -- reads the nouns in the order they are said
   let read := fun (players : Array Nat) => do
@@ -190,7 +192,7 @@ def simple (c : Ctx) (i : Nat) (subject : Option Nat) (elided : Bool) : P Read :
   let done := fun (cs : List Clause) (ts : Array Term) =>
     ({ cs, next := m.next, first := ts[0]?.bind termVar, last := ts.back?.bind termVar } : Read)
   match g with
-  | .fact f r =>
+  | .inl (f, r) =>
     let ft := c.s.facts[f]!
     let rd := ft.readings[r]!
     let (ts, extra) ← read (rd.order.map (ft.players[·]!))
@@ -208,14 +210,14 @@ def simple (c : Ctx) (i : Nat) (subject : Option Nat) (elided : Bool) : P Read :
       | [(v, least, most, orNone)] =>
         return { (done (← howMany c.s v least most orNone start (extra ++ [app])) ts) with last := none }
       | _ => throw "two numbers in one condition"
-  | .cmp op =>
+  | .inr (.cmp op) =>
     let (ts, extra) ← read (m.slots.map (·.ty))
     return done (extra ++ [.cmp op ts[0]! ts[1]!]) ts
-  | .fn name out =>
+  | .inr (.fn name out) =>
     let (ts, extra) ← read (m.slots.map (·.ty))
     if out then return done (extra ++ [.calc name (ts.toList.drop 1) (some ts[0]!)]) ts
     else return done (extra ++ [.calc name ts.toList none]) ts
-  | .same =>
+  | .inr .same =>
     let a := m.slots[0]!
     let b := m.slots[1]!
     let e ← get

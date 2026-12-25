@@ -83,6 +83,8 @@ structure OType where
   /-- the parts that identify it, each the name after the dot -/
   ref : Array String := #[]
   supers : Array Nat := #[]
+  /-- its direct subtypes -/
+  subs : Array Nat := #[]
   dtype : String := ""
   /-- the fact type whose facts are its instances -/
   objectifies : Option Nat := none
@@ -225,7 +227,7 @@ partial def up (s : Schema) (t : Nat) (seen : List Nat := []) : List Nat :=
   if seen.contains t then seen else
   (s.types[t]!.supers.toList).foldl (fun acc u => s.up u acc) (seen ++ [t])
 
-def isSub (s : Schema) (t u : Nat) : Bool := t == u || (s.up t).contains u
+def isSub (s : Schema) (t u : Nat) : Bool := t == u || (!s.types[t]!.supers.isEmpty && (s.up t).contains u)
 
 /-- The type that holds the identity of `t`: its topmost supertype that has no reference scheme of its own below. -/
 partial def root (s : Schema) (t : Nat) : Nat :=
@@ -235,9 +237,15 @@ partial def root (s : Schema) (t : Nat) : Nat :=
   | some u => if u == t then t else s.root u
   | none => t
 
-/-- The direct and indirect subtypes of a type, itself first. -/
-def down (s : Schema) (t : Nat) : List Nat :=
-  t :: ((List.range s.types.size).filter fun u => u != t && s.isSub u t)
+partial def downOnto (s : Schema) (t : Nat) (seen : List Nat) : List Nat :=
+  if seen.contains t then seen else s.types[t]!.subs.foldl (fun seen u => s.downOnto u seen) (t :: seen)
+/-- The direct and indirect subtypes of a type in their order, itself first. -/
+def down (s : Schema) (t : Nat) : List Nat := t :: ((s.downOnto t []).filter (· != t)).mergeSort
+
+/-- Says that a type is a subtype of another. -/
+def under (s : Schema) (t u : Nat) : Schema :=
+  if t == u || s.types[t]!.supers.contains u then s else
+  { s with types := (s.types.modify t fun o => { o with supers := o.supers.push u }).modify u fun o => { o with subs := o.subs.push t } }
 
 end Schema
 

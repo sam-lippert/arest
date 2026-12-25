@@ -8,6 +8,9 @@ import time
 
 import fp
 
+if not os.environ.get("AREST_PLAIN"):
+    import shortcut  # noqa: F401
+
 
 class Bottom(Exception):
     """No answer: the state and every store stay as they were."""

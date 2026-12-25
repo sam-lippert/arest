@@ -31,9 +31,8 @@ inductive Item where
   | s (x : Slot)
   deriving Repr, Inhabited, BEq
 
-/-- What a way through the tree leads to. -/
+/-- What a way through the tree leads to beside the fact types. -/
 inductive Target where
-  | fact (f r : Nat)
   | cmp (op : Cmp)
   /-- the one is the other -/
   | same
@@ -46,13 +45,17 @@ structure Node where
   /-- the hyphened words that lead to a noun -/
   adjs : List String := []
   targets : Array Target := #[]
+  /-- the fact types whose reading ends here, each with which of its readings that is -/
+  facts : Array (Nat × Nat) := #[]
+  /-- the same by the type at the first place, for a reading such as `has` belongs to very many -/
+  led : HashMap Nat (Array (Nat × Nat)) := {}
   deriving Inhabited
 
 abbrev Tree := Array Node
 
 def noun : String := Text.ofCodes #[1]
 
-def Tree.add (t : Tree) (path : List String) (g : Target) : Tree := Id.run do
+def Tree.add (t : Tree) (path : List String) (g : Node → Node) : Tree := Id.run do
   let mut t := if t.isEmpty then #[{}] else t
   let mut at' := 0
   for p in path do
@@ -63,11 +66,14 @@ def Tree.add (t : Tree) (path : List String) (g : Target) : Tree := Id.run do
       t := t.push {}
       t := t.modify at' fun x => { x with next := x.next.insert p n, adjs := if p.ends "-" then p :: x.adjs else x.adjs }
       at' := n
-  t := t.modify at' fun x => if x.targets.contains g then x else { x with targets := x.targets.push g }
-  return t
+  return t.modify at' g
+
+def Tree.addTarget (t : Tree) (path : List String) (g : Target) : Tree := t.add path fun x => { x with targets := x.targets.push g }
 
 structure Vocab where
   names : HashMap String Nat := {}
+  /-- the first of the types that a name says where its capitals do not count -/
+  low : HashMap String Nat := {}
   /-- by its first word, each name as its words and its type, the longest first -/
   first : HashMap String (List (List String × Nat)) := {}
   tree : Tree := #[{}]
@@ -83,7 +89,7 @@ def Vocab.addType (v : Vocab) (name : String) (t : Nat) : Vocab :=
   | h :: _ =>
     let l := (v.first[h]?).getD []
     let l := (l.takeWhile fun x => x.1.length > ws.length) ++ [(ws, t)] ++ (l.dropWhile fun x => x.1.length > ws.length)
-    { v with names := v.names.insert name t, first := v.first.insert h l }
+    { v with names := v.names.insert name t, low := v.low.insertIfNew name.lower t, first := v.first.insert h l }
 
 def digitsOnly (s : String) : Bool := s.isDigits
 
@@ -97,7 +103,6 @@ def withoutEnd (s : String) (p : Nat → Bool) : String := Id.run do
 /-- The type a name says from place `i`, its subscript, and the place after it. -/
 def Vocab.nounAt (v : Vocab) (ts : Array Tok) (i : Nat) : Option (Nat × String × Nat) := Id.run do
   let some (.w h) := ts[i]? | return none
-  let base := withoutEnd h isDigit
   let try1 := fun (key : String) => Id.run do
     let some l := v.first[key]? | return none
     for (ws, t) in l do
@@ -119,7 +124,7 @@ def Vocab.nounAt (v : Vocab) (ts : Array Tok) (i : Nat) : Option (Nat × String 
     return none
   match try1 h with
   | some r => return some r
-  | none => return if base != h then try1 base else none
+  | none => return if isDigit h.last then try1 (withoutEnd h isDigit) else none
 
 def numberWord (s : String) : Option Nat :=
   match s with
@@ -151,19 +156,25 @@ def countOf (word : Nat → String) (i : Nat) : Option (Quant × Nat) :=
 def modalWords : List String :=
   ["true", "false", "known", "impossible", "possible", "obligatory", "forbidden", "necessary", "permitted"]
 
+/-- The words that may say how a noun is meant. -/
+def leading : HashSet String :=
+  ["each", "every", "some", "that", "no", "any", "what", "which", "a", "an", "the", "one", "at", "more", "fewer", "less", "exactly", "either"].foldl (·.insert ·) {}
+
 /-- The words of a sentence with each noun, its quantifier and what it is said of made one. -/
 partial def Vocab.items (v : Vocab) (ts : Array Tok) : Array Item := Id.run do
   let mut out : Array Item := #[]
   let mut i := 0
   let word := fun (i : Nat) => match ts[i]? with | some (.w s) => if i == 0 then (s.upto 1).lower ++ s.rest 1 else s | _ => ""
+  let nouns := (Array.range ts.size).map fun i => v.nounAt ts i
+  let nounAt := fun (i : Nat) => nouns[i]?.bind id
   -- a noun, with a hyphened word before it
   let nounOrAdj := fun (i : Nat) =>
-    match v.nounAt ts i with
+    match nounAt i with
     | some (t, s, j) => some (t, s, "", j)
     | none => match ts[i]? with
       | some (.w a) =>
-        if a.length > 1 && a.ends "-" then (v.nounAt ts (i+1)).map fun (t, s, j) => (t, s, a, j)
-        else if v.adjs.contains (a ++ "-") then (v.nounAt ts (i+1)).map fun (t, s, j) => (t, s, a ++ "-", j)
+        if a.length > 1 && a.ends "-" then (nounAt (i+1)).map fun (t, s, j) => (t, s, a, j)
+        else if v.adjs.contains (a ++ "-") then (nounAt (i+1)).map fun (t, s, j) => (t, s, a ++ "-", j)
         else none
       | _ => none
   -- a number said before the words that lead to its noun: `at most one lower Bound`
@@ -178,7 +189,10 @@ partial def Vocab.items (v : Vocab) (ts : Array Tok) : Array Item := Id.run do
       let b := word (i+1)
       let mut found : Option (Quant × Nat × String) := none
       let one := fun (q : Quant) (k : Nat) (art : String) => if (nounOrAdj k).isSome then some (q, k, art) else none
-      if (nounOrAdj i).isNone || a == "each" || a == "some" || a == "no" then
+      let here := nounOrAdj i
+      if here.isNone && !leading.contains a then
+        out := out.push (.w (if i == 0 then a else raw)); i := i + 1; continue
+      if here.isNone || a == "each" || a == "some" || a == "no" then
         found := match a with
           | "each" | "every" => one .each (i+1) ""
           | "some" => one .some (i+1) ""
@@ -190,7 +204,7 @@ partial def Vocab.items (v : Vocab) (ts : Array Tok) : Array Item := Id.run do
           | "the" => if b == "same" then one .that (i+2) "the same" else one .article (i+1) a
           | "one" => if b == "or" && word (i+2) == "more" then one .some (i+3) "" else none
           | _ => (countOf word i).bind fun (q, k) => one q k ""
-      if found.isNone && (nounOrAdj i).isSome then found := some (.bare, i, "")
+      if found.isNone && here.isSome then found := some (.bare, i, "")
       match found with
       | some (q, k, art) =>
         let some (t, s, adj, j) := nounOrAdj k | i := i + 1
@@ -250,11 +264,12 @@ def Reading.path (r : Reading) : List String :=
     ws ++ (if r.adjs[i]! == "" then [noun] else [r.adjs[i]!, noun])
 
 /-- What is known of a fact type by its readings. -/
-def Vocab.addFact (v : Vocab) (f : Nat) (key : String) (rs : Array Reading) : Vocab := Id.run do
+def Vocab.addFact (v : Vocab) (f : Nat) (key : String) (players : Array Nat) (rs : Array Reading) : Vocab := Id.run do
   let mut tree := v.tree
   let mut adjs := v.adjs
   for i in [0:rs.size] do
-    tree := tree.add rs[i]!.path (.fact f i)
+    let p := (players[(rs[i]!.order[0]?).getD 0]?).getD 0
+    tree := tree.add rs[i]!.path fun x => { x with facts := x.facts.push (f, i), led := x.led.insert p (((x.led[p]?).getD #[]).push (f, i)) }
     adjs := rs[i]!.adjs.foldl (fun m a => if a == "" then m else m.insert a ()) adjs
   return { v with tree, adjs, keys := v.keys.insert key f }
 
@@ -285,7 +300,7 @@ def sayFact (s : Schema) (x : Fact) (r : Nat := 0) : String :=
 /-! ### Walking the tree -/
 
 structure Match where
-  targets : Array Target
+  node : Node
   slots : Array Slot
   next : Nat
   deriving Inhabited
@@ -293,7 +308,7 @@ structure Match where
 /-- Every way from place `i`, the longest first. -/
 partial def Tree.walk (t : Tree) (xs : Array Item) (node i : Nat) (slots : Array Slot) (acc : List Match) : List Match :=
   let n := t[node]!
-  let acc := if n.targets.isEmpty then acc else { targets := n.targets, slots, next := i } :: acc
+  let acc := if n.targets.isEmpty && n.facts.isEmpty then acc else { node := n, slots, next := i } :: acc
   let into := fun (from' : Nat) (y : Slot) (acc : List Match) =>
     match t[from']!.next[noun]? with
     | some m => t.walk xs m (i+1) (slots.push y) acc
