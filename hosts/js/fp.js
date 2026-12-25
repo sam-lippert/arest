@@ -82,6 +82,30 @@ const eq = (x, y) => {
 
 class Cells { constructor(m) { this.m = m; this.k = undefined; this.x = undefined; this.next = null; } }
 const key = k => typeof k === 'string' && /^(?:0|[1-9][0-9]{0,14})$/.test(k) ? Number(k) : k;
+/* A store of rows has an index for each set of columns that it was asked by: from the values there to the names of the rows,
+   which are numbers and stand in their order. A change of a row changes it along. */
+const joined = (cs, x) => { let k = ''; for (const c of cs) k += '\0' + word(isSeq(x) ? at([], x, num(c) - 1) : []); return k; };
+const word = x => !isSeq(x) ? String(x) : len(x) ? '(' + items(x).map(word).join('\0') + ')' : '\x01';
+const reindex = (m, k, was, now) => {
+  for (const i of m.index.values()) {
+    if (was !== undefined) i.of.get(joined(i.cs, was))?.delete(k);
+    if (now !== undefined) { const v = joined(i.cs, now), s = i.of.get(v); if (s) s.add(k); else i.of.set(v, new Set([k])); }
+  }
+};
+const places = (cs, vs, s) => {
+  cs = items(cs).slice(0, len(vs));
+  const m = root(s), want = items(vs).slice(0, cs.length).reduce((k, v) => k + '\0' + word(v), '');
+  let named = true, last = 0;
+  const i = m.index?.get(cs.join()) ?? (() => {
+    const of = new Map();
+    for (const [k, x] of m) { named &&= k > last; last = k; const v = joined(cs, x), s = of.get(v); if (s) s.add(k); else of.set(v, new Set([k])); }
+    const i = { cs, of };
+    if (named && s instanceof Cells) (m.index ??= new Map()).set(cs.join(), i);
+    return i;
+  })();
+  const ks = [...i.of.get(want) ?? []];
+  return named ? ks.sort((a, b) => a - b) : ks;
+};
 const root = s => {
   if (!(s instanceof Cells)) { const m = new Map(); for (const c of items(s)) { const k = key(at([], c, 1)); if (!m.has(k)) m.set(k, at([], c, 2)); } return m; }
   if (s.m) return s.m;
@@ -91,6 +115,7 @@ const root = s => {
   while (chain.length) {
     const p = chain.pop(), now = m.get(p.k);
     if (p.x === undefined) m.delete(p.k); else m.set(p.k, p.x);
+    if (m.index) reindex(m, p.k, now, p.x);
     s.k = p.k; s.x = now; s.next = p; s.m = null;
     p.m = m; p.next = null; s = p;
   }
@@ -99,6 +124,7 @@ const root = s => {
 const store = (s, k, x) => {
   const m = root(s), r = new Cells(m);
   k = key(k);
+  if (m.index) if (m.has(k) || k === m.size + 1) reindex(m, k, m.get(k), x); else m.index = undefined;
   if (s instanceof Cells) { s.k = k; s.x = m.get(k); s.next = r; s.m = null; }
   m.set(k, x);
   return r;
@@ -126,14 +152,14 @@ const ONE = {
   id: x => x, tl, null: x => bool(isSeq(x) && len(x) === 0), atom: x => bool(!isSeq(x) || len(x) === 0), chars, text: x => items(x).join(''),
   code, char: n => String.fromCodePoint(num(n)),
   length: len, not: x => x === 'T' ? 'F' : 'T', reverse: x => items(x).slice().reverse(), size: x => { const s = str(x); return wide.test(s) ? chars(s).length : s.length; },
-  codes: x => chars(x).map(code), ofcodes: x => String.fromCodePoint(...items(x).map(num)), values: x => Array.from(root(x).values()),
+  codes: x => chars(x).map(code), ofcodes: x => String.fromCodePoint(...items(x).map(num)), values: x => Array.from(root(x).values()), names: x => Array.from(root(x).keys()), atomic: x => bool(!isSeq(x)),
 };
 const MANY = {
   apndl, eq: (x, y) => bool(eq(x, y)), apply: (f, x) => apply(f, x),
   '+': (x, y) => num(x) + num(y), '*': (x, y) => x * y, monus: (x, y) => Math.max(x - y, 0), '/': (x, y) => num(y) === 0 ? 0 : Math.floor(x / y),
   mod: (x, y) => num(y) === 0 ? x : x % y, lt: (x, y) => bool(num(x) < num(y)), less: (x, y) => bool(less(x, y)),
   apndr, cat, at, extract, set, implode: (sep, x) => items(x).join(str(sep)), sub, split: (x, sep) => str(x).split(str(sep)),
-  fetch, has: (s, k) => bool(root(s).has(key(k))), store,
+  fetch, has: (s, k) => bool(root(s).has(key(k))), store, places, distl: (y, x) => items(x).map(z => [y, z]),
 };
 const registered = {}; // what a host registers: a function of its operand, or of the parts of it
 
@@ -159,6 +185,8 @@ const FORM = {
     return [() => [], x => [f(x)], x => [f(x), g(x)], x => [f(x), g(x), h(x)], x => [f(x), g(x), h(x), i(x)]][fs.length] ?? (x => fs.map(f => f(x)));
   },
   COND: ([, p, f, g], last) => { p = rho(p); f = rho(f, last); g = rho(g, last); return x => p(x) === 'T' ? f(x) : g(x); },
+  ALPHA: ([, f]) => { f = rho(f); return x => items(x).map(z => f(z)); },
+  INSERT: ([, f]) => { f = rho(f); return x => { const b = items(x); let y = b[b.length - 1]; for (let i = b.length - 2; i >= 0; i--) y = f([b[i], y]); return y; }; },
   // these two are defined in the file, as `= let` and `= pap`
   let: ([, e, f], last) => { e = rho(e); f = rho(f, last); return x => f(new Seq(null, 0, len(x) + 1, e(x), x)); },
   pap: ([, f, ...v]) => { f = rho(f); return x => f([...v, ...items(x)]); },

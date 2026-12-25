@@ -31,3 +31,15 @@ lean_exe arest where
   root := `Main
   moreLinkObjs := #[host.o]
   moreLinkArgs := if Platform.isWindows then #["-lws2_32", "-lgdi32", "-luser32", "-Wl,--stack,268435456"] else #["-ldl"]
+
+lean_lib Ast where
+
+lean_exe ast where
+  root := `AstMain
+  moreLinkArgs := if Platform.isWindows then #["-Wl,--stack,268435456"] else #[]
+
+lean_exe astemit where
+  root := `AstEmit
+  supportInterpreter := true
+  moreLinkObjs := #[host.o]
+  moreLinkArgs := if Platform.isWindows then #["-Wl,--stack,268435456"] else #["-ldl"]

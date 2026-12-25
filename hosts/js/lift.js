@@ -241,7 +241,8 @@ const run = () => {
   const all = declared.reduce(f => f(none), compiled(whole)), yes = x => y => x, no = x => y => y;
   const samples = items(FP.apply('Laws.samples', [])).flatMap(s => items(items(s)[1]).map(x => [items(s)[0], x]));
   const readings = "Person(.Name) is an entity type.\nCity(.Name) is an entity type.\nPerson lives in City.\nEach Person lives in at most one City.";
-  samples.push(['String.lower', ['Zürich, ABC']], ['camel', ['a Person lives-in City']], ['joinId', [['a.b', 'c']]], ['Scan.sentences', ['x', readings + "\nPerson 'Ann' lives in City 'York'."]]);
+  samples.push(...[['String.lower', ['Zürich, ABC']], ['joinId', [['a.b', 'c']]], ['Scan.sentences', ['x', readings + "\nPerson 'Ann' lives in City 'York'."]],
+    ['camel', ['a Person lives-in City']], ['sentences', [readings]], ['compile', ['', readings]]].filter(([g]) => defs.has(g)));
   let n = 0;
   for (const [g, x] of samples) {
     const want = shown(FP.apply(g, x)), got = shown(outOf(way(g).reduce((f, b) => f(b ? yes : no), all)(into(x))));

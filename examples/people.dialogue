@@ -5,7 +5,7 @@ tables
 = Person(*FirstName, lives in City, [born in Year])
 = PersonIsABrotherOfPerson(*Person, *Person 2)
 = PersonIsAParentOfPerson(*Person, *Person 2)
-= view PersonIsAnUncleOfPerson(Person, Person2)
+= view PersonIsAnUncleOfPerson(Person, Person 2)
 = view PersonHasChildCount(Person, Child Count)
 add: Person 'Terry' lives in City 'Seattle'.
 = accepted
