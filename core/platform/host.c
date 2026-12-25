@@ -78,15 +78,15 @@ static int sqlite_load(void) {
     return 1;
 }
 
-/* An open database and its prepared statements, each found by its text. */
-typedef struct { char *sql; size_t len; sqlite3_stmt *st; uint64_t used; } Slot;
+/* An open database and its prepared statements, each found by its cell and its text. */
+typedef struct { char *sql; size_t len; char *cell; sqlite3_stmt *st; uint64_t used; } Slot;
 enum { SLOTS = 1024 };
 typedef struct { sqlite3 *db; Slot slot[SLOTS]; uint64_t tick; } Db;
 
 static void db_free(void *p) {
     Db *d = p;
     if (!d) return;
-    for (int i = 0; i < SLOTS; i++) if (d->slot[i].st) { q_finalize(d->slot[i].st); free(d->slot[i].sql); }
+    for (int i = 0; i < SLOTS; i++) if (d->slot[i].st) { q_finalize(d->slot[i].st); free(d->slot[i].sql); free(d->slot[i].cell); }
     q_close(d->db);
     free(d);
 }
@@ -108,9 +108,25 @@ LEAN_EXPORT lean_obj_res arest_db_open(b_lean_obj_arg path, lean_obj_arg w) {
     return ok(lean_alloc_external(DB, d));
 }
 
-LEAN_EXPORT lean_obj_res arest_db_exec(b_lean_obj_arg o, b_lean_obj_arg sql, lean_obj_arg w) {
+/* A statement with its cell put before each name that is relative to it, which the byte 1 marks. */
+static char *placed(const char *cell, const char *sql, size_t n) {
+    size_t c = strlen(cell), marks = 0, k = 0;
+    for (size_t i = 0; i < n; i++) marks += sql[i] == 1;
+    char *b = malloc(n + marks * c + 1);
+    for (size_t i = 0; i < n; i++) {
+        if (sql[i] == 1) { memcpy(b + k, cell, c); k += c; }
+        else b[k++] = sql[i];
+    }
+    b[k] = 0;
+    return b;
+}
+
+LEAN_EXPORT lean_obj_res arest_db_exec(b_lean_obj_arg o, b_lean_obj_arg cell, b_lean_obj_arg sql, lean_obj_arg w) {
     Db *d = lean_get_external_data(o);
-    if (q_exec(d->db, lean_string_cstr(sql), 0, 0, 0)) return fail(q_errmsg(d->db));
+    char *b = placed(lean_string_cstr(cell), lean_string_cstr(sql), lean_string_size(sql) - 1);
+    int rc = q_exec(d->db, b, 0, 0, 0);
+    free(b);
+    if (rc) return fail(q_errmsg(d->db));
     return ok(lean_box(0));
 }
 
@@ -120,21 +136,25 @@ static uint64_t hash(const char *s, size_t n) {
     return h;
 }
 
-static int prepared(Db *d, const char *sql, size_t n, sqlite3_stmt **out) {
-    uint64_t h = hash(sql, n);
+static int prepared(Db *d, const char *cell, const char *sql, size_t n, sqlite3_stmt **out) {
+    uint64_t h = hash(sql, n) ^ hash(cell, strlen(cell));
     Slot *old = 0;
     for (int i = 0; i < 8; i++) {
         Slot *s = &d->slot[(h + i) % SLOTS];
         if (!s->st) { old = s; break; }
-        if (s->len == n && !memcmp(s->sql, sql, n)) { s->used = ++d->tick; *out = s->st; return 0; }
+        if (s->len == n && !memcmp(s->sql, sql, n) && !strcmp(s->cell, cell)) { s->used = ++d->tick; *out = s->st; return 0; }
         if (!old || s->used < old->used) old = s;
     }
     sqlite3_stmt *st = 0;
-    int rc = q_prepare(d->db, sql, (int)n, &st, 0);
+    char *b = placed(cell, sql, n);
+    int rc = q_prepare(d->db, b, -1, &st, 0);
+    free(b);
     if (rc) return rc;
-    if (old->st) { q_finalize(old->st); free(old->sql); }
+    if (old->st) { q_finalize(old->st); free(old->sql); free(old->cell); }
     old->sql = malloc(n + 1);
     memcpy(old->sql, sql, n + 1);
+    old->cell = malloc(strlen(cell) + 1);
+    memcpy(old->cell, cell, strlen(cell) + 1);
     old->len = n; old->st = st; old->used = ++d->tick;
     *out = st;
     return 0;
@@ -177,10 +197,10 @@ static void bind(sqlite3_stmt *st, int i, b_lean_obj_arg v) {
 }
 
 /* The rows a statement answers, every value a text; a NULL is the text of the one character 0. */
-LEAN_EXPORT lean_obj_res arest_db_query(b_lean_obj_arg o, b_lean_obj_arg sql, b_lean_obj_arg args, lean_obj_arg w) {
+LEAN_EXPORT lean_obj_res arest_db_query(b_lean_obj_arg o, b_lean_obj_arg cell, b_lean_obj_arg sql, b_lean_obj_arg args, lean_obj_arg w) {
     Db *d = lean_get_external_data(o);
     sqlite3_stmt *st;
-    if (prepared(d, lean_string_cstr(sql), lean_string_size(sql) - 1, &st)) {
+    if (prepared(d, lean_string_cstr(cell), lean_string_cstr(sql), lean_string_size(sql) - 1, &st)) {
         size_t n = strlen(q_errmsg(d->db)) + lean_string_size(sql) + 8;
         char *m = malloc(n);
         snprintf(m, n, "%s in %s", q_errmsg(d->db), lean_string_cstr(sql));

@@ -119,13 +119,18 @@ structure Talk where
   caller : Option String := none
 
 /-- Answers one line. Between `begin` and `end` the answer waits. -/
-def talk (lv : IO.Ref Live) (t : Talk) (line : String) : IO (Talk × Option String) := do
-  let l ← lv.get
+partial def talk (w : World) (t : Talk) (line : String) (place : String := "") : IO (Talk × Option String) := do
+  let some l ← w.find? place | return (t, some s!"rejected: There is no cell '{place.dropEnd 1}'.")
   let line := line.trimAscii.toString
-  if line.startsWith "read:" then
-    let (o, l') ← readMore l (line.drop 5).toString
-    lv.set l'
-    return (t, some (sayOutcome o))
+  if line.startsWith "in " then
+    -- a place is always one inside the store that is spoken to
+    let (c, rest) := match (line.drop 3).toString.splitOn ":" with | c :: r => (c.trimAscii.toString, ":".intercalate r) | [] => ("", "")
+    return ← talk w t rest (place ++ c ++ "/")
+  if line.startsWith "cell " then return (t, some (sayOutcome (← makeCell l (line.drop 5).trimAscii.toString)))
+  if line == "cells" then
+    let cs ← cellsOf l.db
+    return (t, some (if cs.isEmpty then "none" else listed cs.toList))
+  if line.startsWith "read:" then return (t, some (sayOutcome (← w.readMore place (line.drop 5).toString)))
   if line == "" then return (t, none)
   if line == "tables" then return (t, some ("\n".intercalate (shown l)))
   if line.startsWith "next " then return (t, some (← nextOf l t.caller (line.drop 5).toString))

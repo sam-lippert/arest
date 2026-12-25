@@ -325,13 +325,20 @@ partial def mapSchema (s : Schema) : Map := Id.run do
 
 def sqlName (s : String) : String := "\"" ++ s.replace "\"" "\"\"" ++ "\""
 
+/-- The name of a table or a view, relative to the cell of the store. -/
+def storeName (s : String) : String := "\"\x01" ++ s.replace "\"" "\"\"" ++ "\""
+
+/-- A value written into a view. -/
+def sqlText (x : String) : String :=
+  "'" ++ ((x.replace "'" "''").replace "\x01" "").replace "?" "'||char(63)||'" ++ "'"
+
 def Table.ddl (t : Table) : Array String := Id.run do
   let names := fun (cs : Array Nat) => ", ".intercalate (cs.toList.map fun c => sqlName t.cols[c]!.name)
   let cols := t.cols.toList.map fun c => sqlName c.name ++ (if c.notNull then " NOT NULL" else "")
   let alts := t.alts.toList.map fun (a, _) => s!"UNIQUE ({names a})"
-  let mut out := #[s!"CREATE TABLE {sqlName t.name} ({", ".intercalate (cols ++ [s!"PRIMARY KEY ({names t.key})"] ++ alts)}) WITHOUT ROWID"]
+  let mut out := #[s!"CREATE TABLE {storeName t.name} ({", ".intercalate (cols ++ [s!"PRIMARY KEY ({names t.key})"] ++ alts)}) WITHOUT ROWID"]
   for (cs, i) in t.index.zipIdx do
-    out := out.push s!"CREATE INDEX {sqlName (t.name ++ " by " ++ toString (i+1))} ON {sqlName t.name} ({names cs})"
+    out := out.push s!"CREATE INDEX {storeName (t.name ++ " by " ++ toString (i+1))} ON {storeName t.name} ({names cs})"
   return out
 
 /-- A table as the books write it: the key first, what is optional in brackets. -/

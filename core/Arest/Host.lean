@@ -4,14 +4,30 @@ namespace Arest
 /-- What a column holds where nothing is known. -/
 def nul : String := "\x00"
 
-opaque DbPointed : NonemptyType
-def Db : Type := DbPointed.type
-instance : Nonempty Db := DbPointed.property
+opaque RawPointed : NonemptyType
+/-- A connection to the file of a store. -/
+def Raw : Type := RawPointed.type
+instance : Nonempty Raw := RawPointed.property
 
-@[extern "arest_db_open"] opaque dbOpen (path : @& String) : IO Db
-@[extern "arest_db_exec"] opaque dbExec (db : @& Db) (sql : @& String) : IO Unit
-@[extern "arest_db_query"] opaque dbQuery (db : @& Db) (sql : @& String) (args : @& Array String) :
+@[extern "arest_db_open"] opaque rawOpen (path : @& String) : IO Raw
+@[extern "arest_db_exec"] opaque rawExec (db : @& Raw) (cell : @& String) (sql : @& String) : IO Unit
+@[extern "arest_db_query"] opaque rawQuery (db : @& Raw) (cell : @& String) (sql : @& String) (args : @& Array String) :
   IO (Array (Array String))
+
+/-- A store: a file, and the cell of it that holds the store. Every name a question uses is relative to the cell, and the
+cell is put before it when the question is asked. So no question to a store can name what is outside its cell. -/
+structure Db where
+  raw : Raw
+  cell : String := ""
+  deriving Nonempty
+
+def dbOpen (path : String) : IO Db := return { raw := ← rawOpen path }
+def dbExec (db : Db) (sql : String) : IO Unit := rawExec db.raw db.cell sql
+def dbQuery (db : Db) (sql : String) (args : Array String) : IO (Array (Array String)) := rawQuery db.raw db.cell sql args
+
+/-- The mark that opens a name in a store, where the cell goes. -/
+def cellMark : String := "\x01"
+
 /-- Microseconds since 1970. -/
 @[extern "arest_clock"] opaque clock : IO UInt64
 @[extern "arest_listen"] opaque listen (port : UInt16) : IO Unit

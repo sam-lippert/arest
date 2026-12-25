@@ -191,7 +191,7 @@ partial def take (a : App) (vars : Array Nat) (c : Clause) (sel : Sel) : G Sel :
         | some x => pure x
         | none => do
           let x ← freshAlias "t"
-          sel := { sel with from' := sel.from'.push s!"{sqlName tb.name} AS {x}" }
+          sel := { sel with from' := sel.from'.push s!"{storeName tb.name} AS {x}" }
           pure x
       for r in [0:args.length] do
         let cols := p.roles[r]!
@@ -342,7 +342,7 @@ partial def source (a : App) (f : Nat) (consts : List Nat) (args : List Term) (s
   if a.whole[f]! then
     match ← recursion a f consts args sel with
     | some sql => return s!"({sql})"
-    | none => return sqlName a.s.facts[f]!.key
+    | none => return storeName a.s.facts[f]!.key
   return s!"({← written a f})"
 
 /-- The facts of a derived fact type as its rules state them. -/
@@ -420,8 +420,8 @@ partial def recursion (a : App) (f : Nat) (bnd : List Nat) (args : List Term) (s
     let mut s : Sel := {}
     if let some p := a.m.places[f]! then
       let tb := a.m.tables[p.table]!
-      s := { from' := #[sqlName tb.name] }
-      let cols := (p.roles.map fun cs => cs.map fun c => sqlName tb.name ++ "." ++ sqlName tb.cols[c]!.name)
+      s := { from' := #[storeName tb.name] }
+      let cols := (p.roles.map fun cs => cs.map fun c => storeName tb.name ++ "." ++ sqlName tb.cols[c]!.name)
       if useMagic then
         s := { s with from' := s.from'.push mg }
         let ns := names bnd (mg ++ ".")
@@ -493,9 +493,9 @@ def viewSql (a : App) (f : Nat) : String := Id.run do
   let mut s := sql
   for i in (List.range st.args.size).reverse do
     s := s.replace s!"?{i+1}" (match st.args[i]! with
-      | .lit x => if canonical x then x else "'" ++ x.replace "'" "''" ++ "'"
+      | .lit x => if canonical x then x else sqlText x
       | .input _ => "NULL")
-  return s!"CREATE VIEW {sqlName a.s.facts[f]!.key} AS {s}"
+  return s!"CREATE VIEW {storeName a.s.facts[f]!.key} AS {s}"
 where
   canonical (x : String) : Bool :=
     let d := x.toList

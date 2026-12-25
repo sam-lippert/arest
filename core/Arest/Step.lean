@@ -102,7 +102,7 @@ def rowOf (l : Live) (rows : Rows) (t : Nat) (key : Array String) : IO Row := do
   | some r => return r
   | none =>
     let tb := l.a.m.tables[t]!
-    let got ← dbQuery l.db s!"SELECT * FROM {sqlName tb.name} WHERE {whereKey l t tb.key}" key
+    let got ← dbQuery l.db s!"SELECT * FROM {storeName tb.name} WHERE {whereKey l t tb.key}" key
     match got[0]? with
     | some r => return { table := t, key, before := some r, now := r }
     | none =>
@@ -120,7 +120,7 @@ def playsElsewhere (l : Live) (t : Nat) (key : Array String) : IO Bool := do
         let q := l.a.s.facts[f]!.players[i]!
         if l.a.s.root q == ty || l.a.s.isSub q ty then
           if p.table == t && p.roles[i]! == l.a.m.tables[t]!.key then continue
-          let sql := s!"SELECT 1 FROM {sqlName l.a.m.tables[p.table]!.name} WHERE {whereKey l p.table p.roles[i]!} LIMIT 1"
+          let sql := s!"SELECT 1 FROM {storeName l.a.m.tables[p.table]!.name} WHERE {whereKey l p.table p.roles[i]!} LIMIT 1"
           if !(← dbQuery l.db sql key).isEmpty then return true
     | _, _ => pure ()
   return false
@@ -289,7 +289,7 @@ partial def applyFacts (l : Live) (adds dels : Array Fact) : S Unit := do
     | some b => m.tables[r.table]!.alts.any fun (cs, _) => cs.any fun c => b[c]! != r.now[c]!
     | none => false
   let delete := fun (r : Row) => do
-    let _ ← dbQuery l.db s!"DELETE FROM {sqlName m.tables[r.table]!.name} WHERE {whereKey l r.table m.tables[r.table]!.key}" r.key
+    let _ ← dbQuery l.db s!"DELETE FROM {storeName m.tables[r.table]!.name} WHERE {whereKey l r.table m.tables[r.table]!.key}" r.key
   for r in writes do if r.before.isSome && (r.gone || altered r) then delete r
   let mut half : Array Row := #[]
   for r in writes do
@@ -300,7 +300,7 @@ partial def applyFacts (l : Live) (adds dels : Array Fact) : S Unit := do
     for (cs, texts) in tb.alts do
       if cs.any fun c => r.now[c]! == nul then continue
       if r.before.isSome && !altered r then continue
-      let got ← dbQuery l.db s!"SELECT 1 FROM {sqlName tb.name} WHERE {whereKey l r.table cs} LIMIT 1" (cs.map (r.now[·]!))
+      let got ← dbQuery l.db s!"SELECT 1 FROM {storeName tb.name} WHERE {whereKey l r.table cs} LIMIT 1" (cs.map (r.now[·]!))
       if !got.isEmpty then
         clash := true
         for t in texts do breaks { text := t, who := ", ".intercalate (cs.toList.map fun c => s!"{tb.cols[c]!.name} '{r.now[c]!}'") }
@@ -308,12 +308,12 @@ partial def applyFacts (l : Live) (adds dels : Array Fact) : S Unit := do
     match r.before with
     | some b =>
       if altered r then
-        let _ ← dbQuery l.db s!"INSERT INTO {sqlName tb.name} VALUES ({", ".intercalate (r.now.toList.map fun _ => "?")})" r.now
+        let _ ← dbQuery l.db s!"INSERT INTO {storeName tb.name} VALUES ({", ".intercalate (r.now.toList.map fun _ => "?")})" r.now
       else
         let cs := (Array.range tb.cols.size).filter fun c => b[c]! != r.now[c]!
         if !cs.isEmpty then
-          let _ ← dbQuery l.db s!"UPDATE {sqlName tb.name} SET {", ".intercalate (cs.toList.map fun c => sqlName tb.cols[c]!.name ++ "=?")} WHERE {whereKey l r.table tb.key}" (cs.map (r.now[·]!) ++ r.key)
-    | none => let _ ← dbQuery l.db s!"INSERT INTO {sqlName tb.name} VALUES ({", ".intercalate (r.now.toList.map fun _ => "?")})" r.now
+          let _ ← dbQuery l.db s!"UPDATE {storeName tb.name} SET {", ".intercalate (cs.toList.map fun c => sqlName tb.cols[c]!.name ++ "=?")} WHERE {whereKey l r.table tb.key}" (cs.map (r.now[·]!) ++ r.key)
+    | none => let _ ← dbQuery l.db s!"INSERT INTO {storeName tb.name} VALUES ({", ".intercalate (r.now.toList.map fun _ => "?")})" r.now
   -- of whom nothing more is said, nothing is left
   let tidy := looked.map fun (t, k) => (t, joinId k)
   for r in writes do

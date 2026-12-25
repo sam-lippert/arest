@@ -1,0 +1,50 @@
+# An app within an app: a cell holds a whole store, and a place is always one inside the store that is spoken to.
+app: orders.md
+= accepted
+cells
+= none
+cell north
+= accepted
+cell north
+= rejected: There is a cell 'north' already.
+cell south
+= accepted
+cells
+= north, south
+# The two have the readings of the app and nothing of each other's facts.
+in north: add: Order 'ord-1' was placed by Customer 'acme'.
+= accepted
+in north: next Order 'ord-1'
+= place: Order is confirmed. To Placed.
+in south: Order 'ord-1' was placed by what Customer?
+= No Customer
+Order 'ord-1' was placed by what Customer?
+= No Customer
+in south: in north: Order 'ord-1' was placed by what Customer?
+= rejected: There is no cell 'south/north'.
+# A cell that is given readings of its own builds an app of its own; the others stay as they are.
+in south: read: Order has Gift Note. Gift Note is a value type. Each Order has at most one Gift Note.
+= accepted
+in south: add: Order 'ord-1' has Gift Note 'hello'.
+= rejected: Each Order was placed by exactly one Customer. (Order 'ord-1')
+in south: add: Order 'ord-1' was placed by Customer 'bolt' and that Order has Gift Note 'hello'.
+= accepted
+in north: add: Order 'ord-1' has Gift Note 'hello'.
+= rejected: no fact type reads “Order 'ord-1' has Gift Note 'hello'”
+# What the app is given reaches the cells that have its readings, and they are judged with it.
+read: Region is a value type. Order ships to Region. Each Order ships to at most one Region.
+= accepted
+in north: add: Order 'ord-1' ships to Region 'EU'.
+= accepted
+in south: add: Order 'ord-1' ships to Region 'EU'.
+= rejected: no fact type reads “Order 'ord-1' ships to Region 'EU'”
+read: Each Order ships to some Region. It is forbidden that some Order ships to Region 'EU'.
+= accepted
+= warning: It is forbidden that some Order ships to Region 'EU'. (Order 'ord-1')
+# Cells have cells.
+in north: cell lyon
+= accepted
+in north/lyon: cells
+= none
+in north: cells
+= lyon

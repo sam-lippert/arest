@@ -33,7 +33,7 @@ def ownGrant (l : Live) (fn : String) : IO Bool := do
       if let some p := l.a.m.places[f]! then
         let tb := l.a.m.tables[p.table]!
         let col := tb.cols[p.roles[2]![0]!]!.name
-        if !(← dbQuery l.db s!"SELECT 1 FROM {sqlName tb.name} WHERE {sqlName col}=? LIMIT 1" #[fn]).isEmpty then return true
+        if !(← dbQuery l.db s!"SELECT 1 FROM {storeName tb.name} WHERE {sqlName col}=? LIMIT 1" #[fn]).isEmpty then return true
   return false
 
 /-- The role that a fact is about: the one it is a function of, else the first. -/

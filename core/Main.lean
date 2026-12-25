@@ -9,6 +9,11 @@ def ms (a b : UInt64) : String := s!"{(b - a).toNat / 1000} ms"
 def compile (pkg path : String) : IO UInt32 := do
   let t0 ← clock
   let texts ← packageTexts pkg
+  if ← System.FilePath.pathExists path then
+    -- an app that is there keeps its facts under its new readings
+    let o ← (← openApp path).reread "" texts
+    out (sayOutcome o ++ s!"\n{path}: {ms t0 (← clock)}")
+    return if o.ok then 0 else 1
   let c ← compileTo texts path
   let t1 ← clock
   for (s, why) in c.st.s.unread do out s!"not read: {s.file}:{s.line}: {s.text}\n    {why}"
@@ -30,7 +35,7 @@ def test (path : String) : IO UInt32 := do
   let text ← IO.FS.readFile path
   let dir := ((System.FilePath.mk path).parent.map (·.toString)).getD "."
   let db := path ++ ".db"
-  let mut live : Option (IO.Ref Live) := none
+  let mut live : Option World := none
   let mut t : Talk := {}
   let mut got : List String := []
   let mut bad := 0
@@ -41,7 +46,7 @@ def test (path : String) : IO UInt32 := do
     if line.startsWith "app:" then
       let c ← compileTo (← packageTexts (dir ++ "/" ++ (line.drop 4).trimAscii.toString)) db
       for (s, why) in c.st.s.unread do out s!"{path}: not read: {s.text} {why}"; bad := bad + 1
-      live := some (← IO.mkRef c.live)
+      live := some (← World.of c.live)
       got := (sayOutcome c.outcome).splitOn "\n"
       t := {}
     else if line.startsWith "=" then
@@ -70,7 +75,7 @@ def main (args : List String) : IO UInt32 := do
     match args with
     | ["compile", pkg, path] => compile pkg path
     | ["run", path] =>
-      let l ← IO.mkRef (← openApp path)
+      let l ← openApp path
       let t ← IO.mkRef ({} : Talk)
       lines (← IO.getStdin) fun line => do
         let (t', a) ← talk l (← t.get) line
@@ -84,7 +89,7 @@ def main (args : List String) : IO UInt32 := do
       out s!"{st.s.constraints.toList.countP (!·.isMeta)} constraints, {st.s.rules.toList.countP (!·.isMeta)} rules, {bad.length} not read back"
       return 0
     | ["tables", path] =>
-      let l ← openApp path
+      let l ← (← openApp path).top
       for x in shown l do out x
       return 0
     | "test" :: paths =>
