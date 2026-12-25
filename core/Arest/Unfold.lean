@@ -1,7 +1,6 @@
 import Arest.Map
-/-! A path over derived facts, unfolded into paths over the facts that are kept. A derived fact holds when the body of
-one of its rules does, so a path with one is as many paths as it has rules. Recursion stops at a fact type that is
-followed from itself: it stays one step, answered by a view. -/
+/-! What a derived fact follows from. It holds when the body of one of its rules does, so a step that applies its type is
+opened into as many ways as it has rules. A fact type that follows from itself stays one step, answered by a view. -/
 namespace Arest
 
 structure App where
@@ -11,39 +10,17 @@ structure App where
   whole : Array Bool := #[]
   /-- the order in which derived facts follow: a fact type after those its rules speak of -/
   stratum : Array Nat := #[]
+  /-- for each type, the entered fact types and the roles that its instances play, but for those that a kind of it with a
+  table of its own plays -/
+  plays : Array (List (Nat × Nat)) := #[]
   deriving Inhabited
 
 /-- Whether facts of the type are kept in a table. -/
 def App.kept (a : App) (f : Nat) : Bool := (a.m.places[f]!).isSome
 
-/-- The variables of the path under construction. -/
-abbrev U := StateM (Array Nat)
-
-def fresh (ty : Nat) : U Nat := modifyGet fun vs => (vs.size, vs.push ty)
-
-/-- A path's clauses over new variables. -/
-def instantiate (p : Path) : U (List Clause × (Nat → Nat)) := do
-  let base := (← get).size
-  modify fun vs => vs ++ p.vars
-  let r := fun i => base + i
-  return (renAll r p.clauses, r)
-
 /-- The kinds of `t` whose instances are the rows of a table of their own. -/
 def tabledKinds (a : App) (t : Nat) : List Nat :=
   (a.s.down t).filter fun u => u != t && a.s.root u == u && a.m.tableOf[u]!.isSome
-
-/-- The roles that the instances of a type without a table play, but for those its tabled kinds do. -/
-def rolesOf (a : App) (t : Nat) : List (Nat × Nat) := Id.run do
-  let kinds := tabledKinds a t
-  let mut out := []
-  for f in [0:a.s.facts.size] do
-    if a.m.used[f]! then
-      match a.s.facts[f]!.kind with
-      | .said => for i in [0:a.s.facts[f]!.players.size] do
-          let p := a.s.facts[f]!.players[i]!
-          if a.s.isSub p t && !kinds.any (a.s.isSub p) then out := out ++ [(f, i)]
-      | _ => pure ()
-  return out
 
 /-- Clauses as they are after what follows from a definition is said by it: the type of an instance by the role it
 plays. -/
@@ -64,111 +41,46 @@ def dropTypes (s : Schema) (cs : List Clause) (known : List (Nat × Nat) := []) 
     | c :: r, ks => c :: go r ks
   go cs plays
 
-mutual
-/-- The ways to hold of clauses that all hold. -/
-partial def unfold (a : App) (cs : List Clause) (depth : Nat := 12) : U (List (List Clause)) := do
-  let mut out : List (List Clause) := [[]]
-  for c in dropTypes a.s cs do
-    let alts ← unfoldClause a c depth
-    out := out.flatMap fun x => alts.map (x ++ ·)
-  return out.map (dropTypes a.s)
+/-- Whether a step that applies the fact type is opened: its facts follow, and are not kept. -/
+def App.opened (a : App) (f : Nat) : Bool :=
+  !a.whole[f]! && !(a.s.facts[f]!.mark.stored && a.kept f)
+    && (!a.m.rules[f]!.isEmpty || (match a.s.facts[f]!.kind with | .isA _ => !a.kept f | _ => false))
 
-partial def unfoldClause (a : App) (c : Clause) (depth : Nat) : U (List (List Clause)) := do
-  match c with
-  | .fact f args =>
-    match a.s.facts[f]!.kind, args with
-    | .part t i, [x, y] => return ← unfoldPart a f t i x y depth
-    | _, _ => pure ()
-    if a.whole[f]! || depth == 0 then return [[c]]
-    let mut out := if a.kept f then [[c]] else []
-    if a.s.facts[f]!.mark.stored && a.kept f then return out
-    for r in a.m.rules[f]! do
-      let rule := a.s.rules[r]!
-      let (body, ren) ← instantiate rule.body
-      let eqs := (rule.args.zip args).map fun (h, x) => Clause.cmp .eq (h.ren ren) x
-      let alts ← unfold a (eqs ++ body) (depth - 1)
-      -- where one value is told, the one that is entered stands before the one that follows
-      let entered ← match (if a.kept f then a.m.uniq[f]!.head? else none) with
-        | some (key, _) => do
-          let ps := a.s.facts[f]!.players
-          let vs ← (List.range ps.size).mapM fun j => if key.contains j then pure none else some <$> fresh ps[j]!
-          if vs.all Option.isNone then pure []
-          else
-            let inner := Clause.fact f ((List.range ps.size).map fun j => match vs[j]! with | some v => .var v | none => args[j]!)
-            pure [Clause.no (vs.filterMap id) [inner]]
-        | none => pure []
-      out := out ++ alts.map (· ++ entered)
-    if let .isA t := a.s.facts[f]!.kind then
-      if !a.kept f && a.m.rules[f]!.isEmpty then
-        -- a type without a table: whatever plays one of its roles
-        out := out ++ (tabledKinds a t).map fun u => [.fact a.s.isA[u]! args]
-        for (g, i) in rolesOf a t do
-          let ps := a.s.facts[g]!.players
-          let vs ← (List.range ps.size).mapM fun j => if j == i then pure none else some <$> fresh ps[j]!
-          let app := Clause.fact g (vs.map fun | some v => .var v | none => args[0]!)
-          out := out ++ (← if a.s.facts[g]!.mark.derived then pure [] else unfoldClause a app (depth - 1))
-    return out
-  | .no locals cs =>
-    -- none of the ways holds
-    let base := (← get).size
-    let alts ← unfold a cs depth
-    let size := (← get).size
-    let news := (List.range (size - base)).map (base + ·)
-    return [alts.map fun alt =>
-      let vs := varsAll alt
-      .no ((locals ++ news).filter vs.contains) alt]
-  | .agg op over keys cs out =>
-    match ← unfold a cs depth with
-    | [alt] => return [[.agg op over keys alt out]]
-    | _ => return [[c]]
-  | c => return [[c]]
-
-/-- A part of an identifier: an instance and what its identifier says. -/
-partial def unfoldPart (a : App) (f t i : Nat) (x y : Term) (depth : Nat) : U (List (List Clause)) := do
-  let _ := (t, i, depth)
-  return [[.fact f [x, y]]]
-end
-
-/-! ### One name for one value -/
-
-def eqVars : List Clause → Option (Nat × Nat)
-  | [] => none
-  | .cmp .eq (.var a) (.var b) :: _ => if a == b then eqVars [] else some (a, b)
-  | _ :: r => eqVars r
-
-mutual
-/-- Variables that a path says are the same made one, the one of the outside where there is one. -/
-partial def merge (keep : List Nat) (cs : List Clause) : List Clause :=
-  let cs := cs.filter fun | .cmp .eq a b => a != b | _ => true
-  match cs.findSome? fun | .cmp .eq (.var a) (.var b) => some (a, b) | _ => none with
-  | some (a, b) =>
-    if keep.contains a && keep.contains b then
-      -- two of the outside: the comparison stays, behind the rest
-      let (one, rest) := cs.partition fun c => c == .cmp .eq (.var a) (.var b)
-      merge keep rest ++ one.take 1
-    else
-      let (from', to') := if keep.contains a then (b, a) else (a, b)
-      merge keep (renAll (fun v => if v == from' then to' else v) cs)
-  | none => cs.map (mergeIn keep cs)
-
-partial def mergeIn (keep : List Nat) (cs : List Clause) (c : Clause) : Clause :=
-  let _ := cs
-  let _ := keep
-  match c with
-  | .no locals inner =>
-    let ks := (varsAll inner).filter (!locals.contains ·)
-    let inner := merge ks inner
-    .no (locals.filter (varsAll inner).contains) inner
-  | .agg op over keys inner out =>
-    let ks := keys ++ over.vars
-    .agg op over keys (merge ks inner) out
-  | c => c
-end
-
-/-- The ways a path holds over kept facts. -/
-def ways (a : App) (p : Path) (keep : List Nat) : List Path := Id.run do
-  let (alts, vars) := (unfold a p.clauses).run p.vars
-  return alts.map fun cs => { vars, clauses := dropTypes a.s (merge keep cs) }
+/-- The ways for a fact that follows to hold: it is entered, or a rule's body holds. An instance of a type without a table
+is what plays one of its roles. `vars` are the variables of the path, and come back with those that are new. -/
+def App.opens (a : App) (f : Nat) (args : List Term) (vars : Array Nat) : Array Nat × List (List Clause) := Id.run do
+  let ps := a.s.facts[f]!.players
+  let mut vars := vars
+  let mut out := if a.kept f then [[Clause.row f args]] else []
+  for r in a.m.rules[f]! do
+    let rule := a.s.rules[r]!
+    let base := vars.size
+    vars := vars ++ rule.body.vars
+    -- a variable of the head is the argument itself
+    let to := (rule.args.zip args).foldl (fun (to : List (Nat × Nat)) (h, x) => match h, x with
+      | .var v, .var w => if to.any (·.1 == v) then to else (v, w) :: to
+      | _, _ => to) []
+    let ren := fun v => ((to.find? (·.1 == v)).map (·.2)).getD (base + v)
+    let eqs := ((rule.args.zip args).map fun (h, x) => (h.ren ren, x)).filter fun (h, x) => h != x
+    let mut way := (eqs.map fun (h, x) => Clause.cmp .eq h x) ++ renAll ren rule.body.clauses
+    -- where one value is told, the one that is entered stands before the one that follows
+    if a.kept f then if let some (key, _) := a.m.uniq[f]!.head? then
+      let free := (List.range ps.size).filter (!key.contains ·)
+      if !free.isEmpty then
+        let n := vars.size
+        vars := vars ++ (free.map (ps[·]!)).seq
+        let inner := (args.zipIdx).map fun (x, j) => match free.findIdx? (· == j) with | some i => Term.var (n + i) | none => x
+        way := way ++ [.no ((List.range free.length).map (n + ·)) [.row f inner]]
+    out := out ++ [way]
+  if let .isA t := a.s.facts[f]!.kind then
+    if !a.kept f && a.m.rules[f]!.isEmpty then
+      out := out ++ (tabledKinds a t).map fun u => [.fact a.s.isA[u]! args]
+      for (g, i) in a.plays[t]! do
+        let ps := a.s.facts[g]!.players
+        let n := vars.size
+        vars := vars ++ ps
+        out := out ++ [[.fact g ((List.range ps.size).map fun j => if j == i then args[0]! else .var (n + j))]]
+  return (vars, out)
 
 /-! ### What follows from what -/
 
@@ -221,7 +133,15 @@ partial def buildApp (s : Schema) : App := Id.run do
           work := (f, gs) :: rest
   for f in [0:n] do
     if m.rules[f]!.length > 6 then whole := whole.set! f true
-  return { s, m, whole, stratum }
+  let mut plays : Array (List (Nat × Nat)) := Array.replicate s.types.size []
+  for f in [0:n] do
+    if m.used[f]! && !s.facts[f]!.mark.derived then if let .said := s.facts[f]!.kind then
+      for i in [0:s.facts[f]!.players.size] do
+        let ups := s.up s.facts[f]!.players[i]!
+        for t in ups do
+          if m.tableOf[t]!.isNone && !(ups.any fun u => u != t && m.tableOf[u]!.isSome && s.root u == u && s.isSub u t) then
+            plays := plays.modify t ((f, i) :: ·)
+  return { s, m, whole, stratum, plays }
 
 /-! ### Admission
 

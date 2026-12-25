@@ -28,9 +28,14 @@ def views (a : App) : List Nat := (List.range a.s.facts.size).filter fun f =>
 /-- The views that only the program asks. -/
 def hidden (a : App) (f : Nat) : Bool := ((a.s.facts[f]!.key.parts "ViaTraversals").length > 1) || a.s.facts[f]!.kind != .said
 
+/-- The app as a question to the whole store sees it: what has a view is read from it and not written out, so that a
+view is as long as its rules and no longer. -/
+def App.byViews (a : App) : App := { a with whole := (views a).foldl (fun w f => w.set! f true) a.whole }
+
 def ddl (a : App) : Array String :=
   let order := (views a).mergeSort fun f g => a.stratum[f]! ≤ a.stratum[g]!
-  (a.m.tables.map Table.ddl).flatten ++ (order.map (viewSql a)).seq
+  let v := a.byViews
+  (a.m.tables.map Table.ddl).flatten ++ (order.map (viewSql v)).seq
 
 /-- A store under a schema. -/
 def liveOf (st : St) (a : App) (db : Db) : Live := Id.run do
@@ -59,6 +64,7 @@ of the facts they held, every constraint that is new is asked of all there is, a
 /-- Asks constraints of the whole store. -/
 def askAll (l : Live) (cs : List Constraint) : S Unit := do
   let s := l.a.s
+  let v := l.a.byViews
   for c in cs do
     match c.shape with
     | .values t =>
@@ -74,14 +80,15 @@ def askAll (l : Live) (cs : List Constraint) : S Unit := do
       if structural l.a c then continue
       for d in c.denials do
         let outs := ((outerAll d.clauses).unique.filter fun v => !(made d.clauses).contains v).take 4
-        for row in ← answer l.db (ask l.a d [] outs (some 3)) #[] do
+        for row in ← answer l.db (ask v d [] outs (some 3)) #[] do
           let b : Broken := { text := c.text, who := sayWho s (outs.map (d.vars[·]!)) row }
           if c.deontic then warns b else breaks b
 
 /-- What the rules of a kept derived fact type state now. -/
 def stated (l : Live) (f : Nat) : Act (Array Fact) := do
-  let a := { l.a with s := { l.a.s with facts := l.a.s.facts.modify f fun x => { x with mark := { x.mark with stored := false } } }
-                      m := { l.a.m with places := l.a.m.places.set! f none } }
+  let v := l.a.byViews
+  let facts := l.a.s.facts.modify f fun x => { x with mark := { x.mark with stored := false } }
+  let a : App := { v with s := { l.a.s with facts }, m := { l.a.m with places := l.a.m.places.set! f none } }
   let ps := l.a.s.facts[f]!.players
   let vs := List.range ps.size
   return (← answer l.db (ask a { vars := ps, clauses := [.fact f (vs.map .var)] } [] vs) #[]).map fun args => { f, args }
@@ -106,6 +113,7 @@ def load (l : Live) (adds dels : Array Fact) (ask' : List Constraint) : S Unit :
   for x in adds do trigger l x
   let stored := ((List.range s.facts.size).filter fun f => s.facts[f]!.mark.stored && l.a.kept f && !(l.a.m.rules[f]!).isEmpty)
     |>.mergeSort fun f g => l.a.stratum[f]! ≤ l.a.stratum[g]!
+  let v := l.a.byViews
   let moving := (s.machines.toList.flatMap fun m => m.transitions.toList.map (·.trigger)).unique.filter fun f => s.facts[f]!.mark.derived
   let mut going := true
   let mut n := 0
@@ -124,7 +132,7 @@ def load (l : Live) (adds dels : Array Fact) (ask' : List Constraint) : S Unit :
       applyFacts l new gone
     for f in moving do
       let vs := List.range s.facts[f]!.players.size
-      for args in ← answer l.db (ask l.a { vars := s.facts[f]!.players, clauses := [.fact f (vs.map .var)] } [] vs) #[] do
+      for args in ← answer l.db (ask v { vars := s.facts[f]!.players, clauses := [.fact f (vs.map .var)] } [] vs) #[] do
         let x : Fact := { f, args }
         if !seen.contains x then
           seen := seen.insert x; going := true

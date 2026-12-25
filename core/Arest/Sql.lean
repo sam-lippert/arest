@@ -23,12 +23,17 @@ structure Sel where
   binds : HashMap Nat (Array String × Bool) := {}
   /-- the rows open so far: a table, the key they were found by, their name -/
   rows : List (Nat × List String × String) := []
+  /-- which types the values in columns are known to be of -/
+  plays : List (Array String × Nat) := []
   deriving Inhabited
 
 structure GSt where
+  /-- the types of the variables, those of the steps that were opened too -/
+  vars : Array Nat := #[]
   args : Array Arg := #[]
   next : Nat := 1
-  ctes : Array String := #[]
+  /-- how many steps were opened -/
+  opened : Nat := 0
 
 abbrev G := StateM GSt
 
@@ -119,7 +124,7 @@ def Sel.text (s : Sel) (what : String) : String :=
     ++ (if s.conds.isEmpty then "" else " WHERE " ++ " AND ".between s.conds.toList)
 
 /-- How soon a step can be taken: the more of it is bound, the sooner. -/
-def readiness (a : App) (sel : Sel) (c : Clause) : Nat :=
+def readiness (a : App) (sel : Sel) (c : Clause) : Nat := Id.run do
   let known := fun (t : Term) => match t with | .lit _ => true | .var v => sel.binds.contains v
   match c with
   | .cmp .eq x y => if known x || known y then 100 else 0
@@ -127,99 +132,81 @@ def readiness (a : App) (sel : Sel) (c : Clause) : Nat :=
   | .calc _ args out => if args.all known then 98 else let _ := out; 0
   | .no locals cs => if ((outerAll cs).filter (!locals.contains ·)).all fun v => sel.binds.contains v then 97 else 0
   | .agg _ _ keys _ _ => if keys.all sel.binds.contains then 40 else 2
-  | .fact f args =>
+  | .fact f args | .row f args =>
     let n := (args.filter known).length
-    if n == args.length then 95
-    else if n == 0 then (match a.s.facts[f]!.kind with | .part .. => 1 | _ => if a.whole[f]! then 3 else 5)
-    else
-      -- by its key a row is found at once
-      let keyed := match a.m.places[f]! with
-        | some p => (List.range args.length).any fun i => known args[i]! && p.roles[i]! == a.m.tables[p.table]!.key
-        | none => false
-      match a.s.facts[f]!.kind with
-      | .part .. => 94
-      | _ => if a.whole[f]! then 30 + n else if keyed then 90 else 50 + n
+    let opened := match c with | .fact .. => a.opened f | _ => false
+    if let .part .. := a.s.facts[f]!.kind then return if known args[0]! then 94 else 1
+    if n == args.length then return if opened then 93 else 95
+    if n == 0 then return if a.whole[f]! then 3 else if opened then 4 else 5
+    -- by its key a row is found at once
+    let keyed := match a.m.places[f]! with
+      | some p => (List.range args.length).any fun i => known args[i]! && p.roles[i]! == a.m.tables[p.table]!.key
+      | none => false
+    if a.whole[f]! then 30 + n else if opened then 40 + n else if keyed then 90 else 50 + n
+
+/-- Whether that a value is of a type follows from the roles it plays, in the steps taken or in those to come. -/
+def follows (a : App) (rest : List Clause) (sel : Sel) : Clause → Bool
+  | .fact f [.var v] => match a.s.facts[f]!.kind with
+    | .isA t => (match sel.binds[v]? with | some (xs, _) => sel.plays.any fun (ys, u) => ys == xs && a.s.isSub u t | none => false)
+        || rest.any fun
+          | .fact g args | .row g args => (match a.s.facts[g]!.kind with
+            | .isA u => u != t && args == [.var v] && a.s.isSub u t
+            | .part .. => false
+            | _ => (args.zip a.s.facts[g]!.players.toList).any fun (x, u) => x == .var v && a.s.isSub u t)
+          | _ => false
+    | _ => false
+  | _ => false
 
 mutual
-/-- Takes the steps of a path in the order in which they are ready. -/
-partial def steps (a : App) (vars : Array Nat) (cs : List Clause) (sel : Sel) : G Sel := do
-  match cs with
-  | [] => return sel
-  | _ =>
-    let mut best := 0
-    let mut k := 0
-    for (c, i) in cs.zipIdx do
-      let r := readiness a sel c + 1
-      if r > best then best := r; k := i
-    let sel ← take a vars cs[k]! sel
-    steps a vars (cs.eraseIdx k) sel
+/-- The ways to take the steps of a path, in the order in which they are ready. -/
+partial def steps (a : App) (cs : List Clause) (sel : Sel) : G (List Sel) := do
+  if cs.isEmpty then return [sel]
+  let mut best := 0
+  let mut k := 0
+  for (c, i) in cs.zipIdx do
+    let r := readiness a sel c + 1
+    if r > best then best := r; k := i
+  let rest := cs.eraseIdx k
+  if follows a rest sel cs[k]! then steps a rest sel else step1 a cs[k]! rest sel
 
-partial def take (a : App) (vars : Array Nat) (c : Clause) (sel : Sel) : G Sel := do
+/-- Takes a step, then the rest. One whose facts follow is a test where its values are known, and else each way it is
+opened into goes on by itself. -/
+partial def step1 (a : App) (c : Clause) (rest : List Clause) (sel : Sel) : G (List Sel) := do
+  let .fact f args := c | return ← steps a rest (← take a c sel)
+  if let .part t _ := a.s.facts[f]!.kind then
+    -- the parts of an instance that is not known: every instance, then its parts
+    if let some (Term.var x) := args[0]? then if !sel.binds.contains x && !(rest.contains c) then
+      return ← step1 a (.fact a.s.isA[t]! [.var x]) (c :: rest) sel
+  let st ← get
+  if !a.opened f || (st.opened > 40 && (a.s.facts[f]!.kind matches .said) && !a.kept f) then return ← steps a rest (← take a c sel)
+  let (vars, ways) := a.opens f args st.vars
+  set { st with vars, opened := st.opened + 1 }
+  if let [way] := ways then return ← steps a (way ++ rest) sel
+  if args.all fun | .var v => sel.binds.contains v | .lit _ => true then
+    let mut tests := []
+    for way in ways do
+      for x in ← steps a way { binds := sel.binds, rows := sel.rows, plays := sel.plays } do tests := tests ++ [s!"EXISTS ({x.text "1"})"]
+    return ← steps a rest (sel.cond (if tests.isEmpty then "0" else "(" ++ " OR ".between tests ++ ")"))
+  let mut out := []
+  for way in ways do out := out ++ (← steps a (way ++ rest) sel)
+  return out
+
+partial def take (a : App) (c : Clause) (sel : Sel) : G Sel := do
+  let vars := (← get).vars
   let wide := fun (t : Term) => match t with | .var v => width a vars[v]! | .lit _ => 0
   match c with
-  | .fact f args =>
-    match a.s.facts[f]!.kind with
-    | .part t i => return ← partStep a vars f t i args sel
-    | _ => pure ()
-    let whole := a.whole[f]!
-    match (if whole then none else a.m.places[f]!) with
-    | some p =>
-      -- the same row again, or a new one
-      let tb := a.m.tables[p.table]!
-      let col := fun (x : String) (i : Nat) => x ++ "." ++ sqlName tb.cols[i]!.name
-      let mut found : Option String := none
-      let mut keyExprs : List String := []
-      for r in [0:args.length] do
-        if p.roles[r]! == tb.key then
-          if let some xs ← termSql tb.key.size sel args[r]! then
-            keyExprs := xs.toList
-            found := (sel.rows.find? fun (t, k, _) => t == p.table && k == xs.toList).map (·.2.2)
-      if found.isNone && p.own then
-        let mut xs := #[]
-        for r in [0:args.length] do
-          for c in p.roles[r]! do
-            if tb.key.contains c then
-              match ← termSql p.roles[r]!.size sel args[r]! with
-              | some es => xs := xs.push es[(p.roles[r]!.findIdx? (· == c)).getD 0]!
-              | none => pure ()
-        if xs.size == tb.key.size then
-          keyExprs := xs.toList
-          found := (sel.rows.find? fun (t, k, _) => t == p.table && k == xs.toList).map (·.2.2)
-      let mut sel := sel
-      let x ← match found with
-        | some x => pure x
-        | none => do
-          let x ← freshAlias "t"
-          sel := { sel with from' := sel.from'.push s!"{storeName tb.name} AS {x}" }
-          pure x
-      for r in [0:args.length] do
-        let cols := p.roles[r]!
-        let nullable := cols.any fun i => !tb.cols[i]!.notNull
-        if found.isSome && cols == tb.key then continue
-        sel ← hold sel args[r]! (cols.map (col x)) false nullable
-      if let some fl := p.flag then sel := sel.cond s!"{col x fl}=1"
-      if found.isNone then
-        sel := { sel with rows := (p.table, tb.key.toList.map (col x), x) :: sel.rows }
-        if !keyExprs.isEmpty then sel := { sel with rows := (p.table, keyExprs, x) :: sel.rows }
-      return sel
-    | none =>
-      let x ← freshAlias "v"
-      let ws := a.s.facts[f]!.players.map (width a)
-      let mut cols : Array (Array String) := #[]
-      let mut n := 0
-      let ns := factCols a f
-      for w in ws do
-        cols := cols.push ((Array.range w).map fun i => s!"{x}.{sqlName ns[n+i]!}")
-        n := n + w
-      -- what is given with the question goes into the recursion
-      let consts := (List.range args.length).filter fun r => isConst sel args[r]!
-      let src ← source a f consts args sel
-      let mut sel := { sel with from' := sel.from'.push s!"{src} AS {x}" }
-      for r in [0:args.length] do sel ← hold sel args[r]! cols[r]! false false
-      return sel
+  | .fact f args | .row f args =>
+    if let .part t i := a.s.facts[f]!.kind then return ← partStep a f t i args sel
+    let whole := !a.kept f || (match c with | .fact .. => a.whole[f]! | _ => false)
+    let sel ← if whole then viewStep a f args sel else rowStep a f args sel
+    -- who plays a role is of its type
+    let ps := match a.s.facts[f]!.kind with | .isA t => [t] | _ => a.s.facts[f]!.players.toList
+    return (args.zip ps).foldl (fun sel (x, p) => match x with
+      | .var v => (match sel.binds[v]? with | some (xs, _) => { sel with plays := (xs, p) :: sel.plays } | none => sel)
+      | .lit _ => sel) sel
   | .no _ cs =>
-    let inner ← steps a vars cs { binds := sel.binds, rows := sel.rows }
-    return sel.cond s!"NOT EXISTS ({inner.text "1"})"
+    let ways ← steps a cs { binds := sel.binds, rows := sel.rows, plays := sel.plays }
+    return ways.foldl (fun sel x => sel.cond s!"NOT EXISTS ({x.text "1"})") sel
   | .cmp op x y =>
     let n := max (wide x) (wide y)
     let n := if n == 0 then 1 else n
@@ -251,71 +238,122 @@ partial def take (a : App) (vars : Array Nat) (c : Clause) (sel : Sel) : G Sel :
   | .agg op over keys cs out =>
     let fn := fun (e : String) => match op with
       | .count => s!"COUNT(DISTINCT {e})" | .sum => s!"SUM({numeric e})" | .max => s!"MAX({e})" | .min => s!"MIN({e})" | .avg => s!"AVG({numeric e})"
-    let locals := ((outerAll cs).unique).filter fun v => !keys.contains v
+    let joined := fun (xs : List String) => if xs.length == 1 then xs[0]! else "||'.'||".between xs
+    let bound := keys.all sel.binds.contains
+    -- the group that is asked for, or every group and what is given with the question first
+    let start : Sel := if bound then { binds := sel.binds, rows := sel.rows, plays := sel.plays }
+      else { binds := sel.binds.fold (fun (h : HashMap Nat (Array String × Bool)) v b => if b.2 then h.insert v b else h) {} }
+    let inner ← steps a cs start
+    let vars := (← get).vars
+    let colsOf := fun (x : Sel) (v : Nat) => match x.binds[v]? with | some (xs, _) => xs.toList | none => (List.range (width a vars[v]!)).map fun _ => "NULL"
+    let groups := if bound then [] else keys
+    let ks := (List.range ((groups.map fun v => width a vars[v]!).foldl (· + ·) 0)).map fun i => s!"k{i+1}"
     let plain := op == .count || op == .max || op == .min
-    let overSql := fun (inner : Sel) => match over with
-      | .var v => match inner.binds[v]? with
-        | some (xs, _) => if xs.size == 1 then xs[0]! else "||'.'||".between xs.toList
-        | none => "NULL"
-      | .lit _ => "1"
-    if keys.all sel.binds.contains then
-      -- the group that is asked for; without a solution there is none
-      let inner ← steps a vars cs { binds := sel.binds, rows := sel.rows }
-      let e ← if plain then pure s!"({inner.text (fn (overSql inner))} HAVING COUNT(*)>0)" else do
-        let vs := locals.filter inner.binds.contains
-        let x ← freshAlias "s"
-        let names := vs.flatMap fun v => (inner.binds[v]!.1).toList
-        let k := (match over with | .var v => (vs.takeWhile (· != v)).foldl (fun n u => n + inner.binds[u]!.1.size) 0 | _ => 0)
-        let cols := names.zipIdx.map fun (e, i) => s!"{e} AS k{i+1}"
-        pure s!"(SELECT {fn s!"{x}.k{k+1}"} FROM ({inner.text ("DISTINCT " ++ ", ".between cols)}) AS {x} HAVING COUNT(*)>0)"
+    let src ← match inner, plain with
+      | [x], true => do
+        let gs := groups.flatMap (colsOf x)
+        let e := fn (match over with | .var v => joined (colsOf x v) | .lit _ => "1")
+        let cols := (gs.zip ks).map fun (e, k) => s!"{e} AS {k}"
+        pure (x.text (", ".between (cols ++ [s!"{e} AS o"])) ++ (if gs.isEmpty then "" else " GROUP BY " ++ ", ".between gs))
+      | _, _ => do
+        -- each solution once, whichever way it is found
+        let locals := (outerAll cs).unique.filter fun v => !keys.contains v
+        let y ← freshAlias "s"
+        let one := fun (x : Sel) => x.text ("DISTINCT " ++ ", ".between
+          (((groups.flatMap (colsOf x)).zip ks |>.map fun (e, k) => s!"{e} AS {k}") ++ ((locals.flatMap (colsOf x)).zipIdx.map fun (e, i) => s!"{e} AS l{i+1}")))
+        let e := match over with
+          | .var v =>
+            let before := (locals.takeWhile (· != v)).foldl (fun n u => n + width a vars[u]!) 0
+            fn (joined ((List.range (width a vars[v]!)).map fun i => s!"{y}.l{before+i+1}"))
+          | .lit _ => fn "1"
+        let gs := ks.map fun k => s!"{y}.{k}"
+        let from' := if inner.isEmpty then "SELECT 1 WHERE 0" else " UNION ".between (inner.map one)
+        pure (s!"SELECT {", ".between (gs ++ [s!"{e} AS o"])} FROM ({from'}) AS {y}" ++ (if gs.isEmpty then "" else " GROUP BY " ++ ", ".between gs))
+    -- without a solution there is no value
+    let src := if ks.isEmpty then src ++ " HAVING COUNT(*)>0" else src
+    if bound then
       match ← termSql 1 sel out with
-      | some y => return sel.cond s!"{y[0]!}={e}"
+      | some y => return sel.cond s!"{y[0]!}=({src})"
       | none => do
-        let sel ← hold sel out #[e] false false
-        return sel.cond s!"{e} IS NOT NULL"
-    else
-      -- every group, and what is given with the question first
-      let consts := sel.binds.fold (fun (h : HashMap Nat (Array String × Bool)) v b => if b.2 then h.insert v b else h) {}
-      let inner ← steps a vars cs { binds := consts }
-      let x ← freshAlias "g"
-      let mut cols : List String := []
-      let mut groups : List String := []
-      let mut outs : List (Nat × Array String) := []
-      let mut n := 0
-      for v in keys do
-        let xs := ((inner.binds[v]?).map (·.1)).getD #["NULL"]
-        let mut mine := #[]
-        for e in xs do
-          n := n + 1
-          cols := cols ++ [s!"{e} AS k{n}"]; groups := groups ++ [e]; mine := mine.push s!"{x}.k{n}"
-        outs := outs ++ [(v, mine)]
-      let src ← if plain then
-          pure s!"({inner.text (", ".between (cols ++ [s!"{fn (overSql inner)} AS o"]))}{if groups.isEmpty then " HAVING COUNT(*)>0" else " GROUP BY " ++ ", ".between groups})"
-        else do
-          let y ← freshAlias "s"
-          let vs := locals.filter inner.binds.contains
-          let names := vs.flatMap fun v => (inner.binds[v]!.1).toList
-          let k := (match over with | .var v => (vs.takeWhile (· != v)).foldl (fun n u => n + inner.binds[u]!.1.size) 0 | _ => 0)
-          let more := names.zipIdx.map fun (e, i) => s!"{e} AS l{i+1}"
-          let ks := (List.range n).map fun i => s!"{y}.k{i+1}"
-          pure s!"(SELECT {", ".between (ks ++ [s!"{fn s!"{y}.l{k+1}"} AS o"])} FROM ({inner.text ("DISTINCT " ++ ", ".between (cols ++ more))}) AS {y}{if ks.isEmpty then " HAVING COUNT(*)>0" else " GROUP BY " ++ ", ".between ks})"
-      let mut sel := { sel with from' := sel.from'.push s!"{src} AS {x}" }
-      for (v, mine) in outs do sel ← hold sel (.var v) mine false false
-      hold sel out #[s!"{x}.o"] false false
+        let sel ← hold sel out #[s!"({src})"] false false
+        return sel.cond s!"({src}) IS NOT NULL"
+    let x ← freshAlias "g"
+    let mut sel := { sel with from' := sel.from'.push s!"({src}) AS {x}" }
+    let mut n := 0
+    for v in groups do
+      let w := width a vars[v]!
+      let from' := n
+      sel ← hold sel (.var v) ((Array.range w).map fun i => s!"{x}.k{from'+i+1}") false false
+      n := n + w
+    hold sel out #[s!"{x}.o"] false false
+
+/-- The row of a fact that is kept: the same one again, or a new one. -/
+partial def rowStep (a : App) (f : Nat) (args : List Term) (sel : Sel) : G Sel := do
+  let some p := a.m.places[f]! | return sel.cond "0"
+  let tb := a.m.tables[p.table]!
+  let col := fun (x : String) (i : Nat) => x ++ "." ++ sqlName tb.cols[i]!.name
+  let mut found : Option String := none
+  let mut keyExprs : List String := []
+  for r in [0:args.length] do
+    if p.roles[r]! == tb.key then
+      if let some xs ← termSql tb.key.size sel args[r]! then
+        keyExprs := xs.toList
+        found := (sel.rows.find? fun (t, k, _) => t == p.table && k == xs.toList).map (·.2.2)
+  if found.isNone && p.own then
+    let mut xs := #[]
+    for r in [0:args.length] do
+      for c in p.roles[r]! do
+        if tb.key.contains c then
+          match ← termSql p.roles[r]!.size sel args[r]! with
+          | some es => xs := xs.push es[(p.roles[r]!.findIdx? (· == c)).getD 0]!
+          | none => pure ()
+    if xs.size == tb.key.size then
+      keyExprs := xs.toList
+      found := (sel.rows.find? fun (t, k, _) => t == p.table && k == xs.toList).map (·.2.2)
+  let mut sel := sel
+  let x ← match found with
+    | some x => pure x
+    | none => do
+      let x ← freshAlias "t"
+      sel := { sel with from' := sel.from'.push s!"{storeName tb.name} AS {x}" }
+      pure x
+  for r in [0:args.length] do
+    let cols := p.roles[r]!
+    let nullable := cols.any fun i => !tb.cols[i]!.notNull
+    if found.isSome && cols == tb.key then continue
+    sel ← hold sel args[r]! (cols.map (col x)) false nullable
+  if let some fl := p.flag then sel := sel.cond s!"{col x fl}=1"
+  if found.isNone then
+    sel := { sel with rows := (p.table, tb.key.toList.map (col x), x) :: sel.rows }
+    if !keyExprs.isEmpty then sel := { sel with rows := (p.table, keyExprs, x) :: sel.rows }
+  return sel
+
+/-- A fact that is read from what answers its type: a recursion from what is given, or its view. -/
+partial def viewStep (a : App) (f : Nat) (args : List Term) (sel : Sel) : G Sel := do
+  if a.m.rules[f]!.isEmpty then return sel.cond "0"
+  let x ← freshAlias "v"
+  let consts := (List.range args.length).filter fun r => isConst sel args[r]!
+  let src ← match ← (if a.whole[f]! then recursion a f consts args sel else pure none) with
+    | some sql => pure s!"({sql})"
+    | none => pure (storeName a.s.facts[f]!.key)
+  let mut sel := { sel with from' := sel.from'.push s!"{src} AS {x}" }
+  let ns := factCols a f
+  let mut n := 0
+  for r in [0:args.length] do
+    let w := width a a.s.facts[f]!.players[r]!
+    let from' := n
+    sel ← hold sel args[r]! ((Array.range w).map fun i => s!"{x}.{sqlName ns[from'+i]!}") false false
+    n := n + w
+  return sel
 
 /-- An instance and a part of its identifier: the parts are columns already. -/
-partial def partStep (a : App) (vars : Array Nat) (f t i : Nat) (args : List Term) (sel : Sel) : G Sel := do
+partial def partStep (a : App) (f t i : Nat) (args : List Term) (sel : Sel) : G Sel := do
   let [x, y] := args | return sel
-  let _ := f
   let r := a.s.root t
   let o := a.s.types[r]!
   let n := width a t
   match ← termSql n sel x with
-  | none =>
-    -- every instance, then its parts
-    let sel ← steps a vars [.fact a.s.isA[t]! [x]] sel
-    if (← termSql n sel x).isNone then return sel.cond "0"
-    partStep a vars f t i args sel
+  | none => return sel.cond "0"
   | some xs =>
     -- which of the columns are the part's
     let types := if o.ref.isEmpty then match o.objectifies with
@@ -336,35 +374,17 @@ partial def partStep (a : App) (vars : Array Nat) (f t i : Nat) (args : List Ter
           (types.take k).foldl (fun n u => n + width a u) 0
       hold sel y (xs.extract before (before + w)) (isConst sel x) false
 
-/-- What a derived fact type is answered from: a recursion from what is given, its view, or its rules written out. -/
-partial def source (a : App) (f : Nat) (consts : List Nat) (args : List Term) (sel : Sel) : G String := do
-  if a.whole[f]! then
-    match ← recursion a f consts args sel with
-    | some sql => return s!"({sql})"
-    | none => return storeName a.s.facts[f]!.key
-  return s!"({← written a f})"
-
-/-- The facts of a derived fact type as its rules state them. -/
-partial def written (a : App) (f : Nat) : G String := do
-  let ft := a.s.facts[f]!
-  let vs := List.range ft.players.size
-  let ns := factCols a f
-  let mut out := []
-  for q in ways { a with whole := a.whole.set! f false } { vars := ft.players, clauses := [.fact f (vs.map .var)] } vs do
-    let sel ← steps a q.vars q.clauses {}
-    let cols := vs.flatMap fun v => match sel.binds[v]? with
-      | some (xs, _) => xs.toList
-      | none => (List.range (width a ft.players[v]!)).map fun _ => "NULL"
-    out := out ++ [sel.text ("DISTINCT " ++ ", ".between (cols.zipIdx.map fun (c, i) => s!"{c} AS {sqlName ns[i]!}"))]
-  return if out.isEmpty then "SELECT " ++ ", ".between (ns.toList.map fun n => s!"NULL AS {sqlName n}") ++ " WHERE 0" else " UNION ".between out
-
 /-- A recursion that starts from what is given. The roles that are given and that the recursive step passes on are
 followed first (what is asked about), and the facts are followed among those only. -/
 partial def recursion (a : App) (f : Nat) (bnd : List Nat) (args : List Term) (sel : Sel) : G (Option String) := do
-  -- the bodies over what is kept
-  let rules := a.m.rules[f]!.flatMap fun i =>
+  -- the rules, over variables of their own
+  let mut rules : List Rule := []
+  for i in a.m.rules[f]! do
     let r := a.s.rules[i]!
-    (ways a r.body (r.args.flatMap Term.vars)).map fun b => { r with body := b }
+    let st ← get
+    let n := st.vars.size
+    set { st with vars := st.vars ++ r.body.vars }
+    rules := rules ++ [{ r with args := r.args.map (Term.ren (n + ·)), body := { r.body with clauses := renAll (n + ·) r.body.clauses } }]
   let n := a.s.facts[f]!.players.size
   -- each rule speaks of the fact type once at most, and outside any denial
   let count := fun (r : Rule) => (legsAll r.body.clauses).countP (·.1 == f)
@@ -406,13 +426,13 @@ partial def recursion (a : App) (f : Nat) (bnd : List Nat) (args : List Term) (s
         for g in bnd do
           s ← hold s r.args[g]! ((ns.drop k).take widths[g]!).seq false false
           k := k + widths[g]!
-        s ← steps a r.body.vars rest s
-        let mut outs := []
-        for g in bnd do
-          match ← termSql widths[g]! s inner[g]! with
-          | some xs => outs := outs ++ xs.toList
-          | none => useMagic := false
-        magic := magic ++ [s.text (", ".between outs)]
+        for x in ← steps a rest s do
+          let mut outs := []
+          for g in bnd do
+            match ← termSql widths[g]! x inner[g]! with
+            | some xs => outs := outs ++ xs.toList
+            | none => useMagic := false
+          magic := magic ++ [x.text (", ".between outs)]
   let mut bodies := []
   let mut bases := []
   if a.kept f && !a.s.facts[f]!.mark.stored then
@@ -446,42 +466,53 @@ partial def recursion (a : App) (f : Nat) (bnd : List Nat) (args : List Term) (s
       for g in all do
         s ← hold s inner[g]! ((ns.drop k).take widths[g]!).seq false false
         k := k + widths[g]!
-    s ← steps a r.body.vars rest s
-    let mut outs := []
-    for g in all do
-      match ← termSql widths[g]! s r.args[g]! with
-      | some xs => outs := outs ++ xs.toList
-      | none => return none
-    if count r == 1 then bodies := bodies ++ [s.text (", ".between outs)] else bases := bases ++ [s.text (", ".between outs)]
+    for x in ← steps a rest s do
+      let mut outs := []
+      for g in all do
+        match ← termSql widths[g]! x r.args[g]! with
+        | some xs => outs := outs ++ xs.toList
+        | none => return none
+      if count r == 1 then bodies := bodies ++ [x.text (", ".between outs)] else bases := bases ++ [x.text (", ".between outs)]
   let cs := ", ".between (names all "")
   let m := if useMagic then s!"{mg}({", ".between (names bnd "")}) AS ({" UNION ".between magic}), " else ""
   let outs := ", ".between ((names all "").zipIdx.map fun (c, i) => s!"{c} AS {sqlName (factCols a f)[i]!}")
   return some s!"WITH RECURSIVE {m}{rc}({cs}) AS ({" UNION ".between (bases ++ bodies)}) SELECT {outs} FROM {rc}"
 end
 
-/-- The statement that answers which values of `outs` solve one of the ways, `told` being given with the question. -/
-def askWays (a : App) (qs : List Path) (vars : Array Nat) (told outs : List Nat) (limit : Option Nat := none) : Stmt := Id.run do
-  let one := fun (q : Path) => (do
+/-- The facts of a derived fact type as its rules state them. -/
+def written (a : App) (f : Nat) : G String := do
+  let ft := a.s.facts[f]!
+  let vs := List.range ft.players.size
+  let ns := factCols a f
+  let (vars, ways) := a.opens f (vs.map .var) ft.players
+  modify fun st => { st with vars }
+  let mut out := []
+  for way in ways do
+    for sel in ← steps a way {} do
+      let cols := vs.flatMap fun v => match sel.binds[v]? with
+        | some (xs, _) => xs.toList
+        | none => (List.range (width a ft.players[v]!)).map fun _ => "NULL"
+      out := out ++ [sel.text ("DISTINCT " ++ ", ".between (cols.zipIdx.map fun (c, i) => s!"{c} AS {sqlName ns[i]!}"))]
+  return if out.isEmpty then "SELECT " ++ ", ".between (ns.toList.map fun n => s!"NULL AS {sqlName n}") ++ " WHERE 0" else " UNION ".between out
+
+/-- The statement that answers which values of `outs` solve a path, `told` being given with the question. -/
+def ask (a : App) (p : Path) (told outs : List Nat) (limit : Option Nat := none) : Stmt := Id.run do
+  let (sqls, st) := (do
     let mut sel : Sel := {}
     let mut i := 0
     for v in told do
-      let w := width a vars[v]!
-      let xs ← (Array.range w).mapM fun k => argRef (.input (i + k))
+      let from' := i
+      let xs ← (Array.range (width a p.vars[v]!)).mapM fun k => argRef (.input (from' + k))
       sel := { sel with binds := sel.binds.insert v (xs, true) }
-      i := i + w
-    sel ← steps a q.vars q.clauses sel
-    let cols := outs.flatMap fun v => match sel.binds[v]? with
-      | some (xs, _) => xs.toList
-      | none => (List.range (width a vars[v]!)).map fun _ => "NULL"
-    return sel.text (if cols.isEmpty then "1" else "DISTINCT " ++ ", ".between cols) : G String)
-  let (sqls, st) := (qs.mapM one).run {}
-  let sql := if sqls.isEmpty then "SELECT 1 WHERE 0" else " UNION ".between sqls
+      i := i + xs.size
+    return (← steps a p.clauses sel).map fun sel =>
+      let cols := outs.flatMap fun v => match sel.binds[v]? with
+        | some (xs, _) => xs.toList
+        | none => (List.range (width a p.vars[v]!)).map fun _ => "NULL"
+      sel.text (if cols.isEmpty then "1" else "DISTINCT " ++ ", ".between cols) : G (List String)).run { vars := p.vars }
+  let sql := if sqls.isEmpty then "SELECT 1 WHERE 0" else " UNION ".between sqls.unique
   let sql := match limit with | some n => s!"{sql} LIMIT {n}" | none => sql
-  return { sql, args := st.args, widths := (outs.map fun v => width a vars[v]!).seq }
-
-/-- The statement that answers which values of `outs` solve a path. -/
-def ask (a : App) (p : Path) (told outs : List Nat) (limit : Option Nat := none) : Stmt :=
-  askWays a (ways a p (told ++ outs)) p.vars told outs limit
+  return { sql, args := st.args, widths := (outs.map fun v => width a p.vars[v]!).seq }
 
 /-- The view of a derived fact type: what its rules state, and what is entered besides. -/
 def viewSql (a : App) (f : Nat) : String := Id.run do

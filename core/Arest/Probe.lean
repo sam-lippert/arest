@@ -25,6 +25,8 @@ structure Occ where
   args : List Term
   /-- the steps beside it, inside the denial or the aggregate it stands in -/
   beside : List Clause
+  /-- the path, with the steps that lead to it opened -/
+  path : List Clause
   /-- for a step inside: the variables its denial or aggregate shares with the path -/
   outer : Option (List Nat) := none
   /-- whether a new fact here can solve the path, and whether a lost one can -/
@@ -32,59 +34,64 @@ structure Occ where
   loss : Bool := false
   deriving Inhabited
 
-partial def occs (f : Nat) (cs : List Clause) (gain loss : Bool) : List Occ :=
-  (cs.zipIdx).flatMap fun (c, i) =>
+/-- Where a path comes to apply `f`: a step that does, or one whose facts follow from it. `via` are the fact types that do. -/
+partial def occs (a : App) (via : HashSet Nat) (f : Nat) (cs : List Clause) (gain loss : Bool) : StateM (Array Nat) (List Occ) := do
+  let mut out := []
+  for (c, i) in cs.zipIdx do
     let rest := cs.eraseIdx i
     match c with
-    | .fact g args => if g == f then [{ args, beside := rest, gain, loss }] else []
-    | .no locals inner => (occs f inner loss gain).map fun o =>
+    | .row g args => if g == f then out := out ++ [{ args, beside := rest, path := cs, gain, loss }]
+    | .fact g args =>
+      if !via.contains g then continue
+      if !a.opened g then
+        if g == f then out := out ++ [{ args, beside := rest, path := cs, gain, loss }]
+        continue
+      let (vars, ways) := a.opens g args (← get)
+      set vars
+      for way in ways do
+        out := out ++ (← occs a via f way gain loss).map fun o =>
+          { o with beside := if o.outer.isNone then rest ++ o.beside else o.beside, path := rest ++ o.path }
+    | .no locals inner =>
+      out := out ++ (← occs a via f inner loss gain).map fun o =>
         { o with outer := some (o.outer.getD [] |>.append ((outerAll inner).filter (!locals.contains ·)) |>.unique)
-                 beside := if o.outer.isSome then rest ++ o.beside else o.beside }
-    | .agg _ _ keys inner _ => (occs f inner true true).map fun o =>
-        { o with outer := some keys, beside := if o.outer.isSome then rest ++ o.beside else o.beside }
-    | _ => []
+                 beside := if o.outer.isSome then rest ++ o.beside else o.beside, path := cs }
+    | .agg _ _ keys inner _ =>
+      out := out ++ (← occs a via f inner true true).map fun o =>
+        { o with outer := some keys, beside := if o.outer.isSome then rest ++ o.beside else o.beside, path := cs }
+    | _ => pure ()
+  return out
 
 /-- The questions a change of `f` puts to a path; `came` says whether the fact came or went. -/
-def probesOf (a : App) (goal : Goal) (p : Path) (outs : List Nat) (f : Nat) (came : Bool) (limit : Option Nat) : List Probe := Id.run do
+def probesOf (a : App) (via : HashSet Nat) (goal : Goal) (p : Path) (outs : List Nat) (f : Nat) (came : Bool) (limit : Option Nat) : List Probe := Id.run do
   let mut out := []
   let players := a.s.facts[f]!.players
-  for w in ways a p outs do
-    for o in occs f w.clauses true false do
-      -- what may be solved now, and for a rule also what may be solved no more
-      let sides := (if (if came then o.gain else o.loss) then [false] else [])
-        ++ (match goal with | .head _ => if (if came then o.loss else o.gain) then [true] else [] | _ => [])
-      for before in sides do
-        let base := w.vars.size
-        let vars := w.vars ++ players
-        let xs := (List.range players.size).map (base + ·)
-        let eqs := (xs.zip o.args).map fun (x, t) => Clause.cmp .eq (.var x) t
-        let clean := fun (vars : Array Nat) (cs : List Clause) (keep : List Nat) => ({ vars, clauses := dropTypes a.s (merge keep cs) } : Path)
-        match o.outer with
-        | none =>
-          let q := clean vars (o.beside ++ eqs) (xs ++ outs)
-          out := out ++ [{ goal, main := askWays a [q] vars xs outs limit, before, outs }]
-        | some shared =>
-          let direct := shared.all fun v => o.args.contains (.var v)
-          if direct then
-            let eqs := (xs.zip o.args).filterMap fun (x, t) => match t with
-              | .var v => if shared.contains v then some (Clause.cmp .eq (.var x) t) else none
-              | .lit _ => some (Clause.cmp .eq (.var x) t)
-            let q := clean vars (w.clauses ++ eqs) (xs ++ outs)
-            out := out ++ [{ goal, main := askWays a [q] vars xs outs limit, before, outs }]
-          else
-            -- who shares in it is asked where the fact holds
-            let locals := (varsAll (o.beside ++ eqs)).unique.filter fun v => v < base && !shared.contains v
-            let m : HashMap Nat Nat := locals.zipIdx.foldl (fun h (v, i) => h.insert v (vars.size + i)) {}
-            let vars' := vars ++ (locals.map fun v => vars[v]!).seq
-            let copy := renAll (fun v => (m[v]?).getD v) (o.beside ++ eqs)
-            if came != before then
-              let q := clean vars' (w.clauses ++ copy) (xs ++ outs)
-              out := out ++ [{ goal, main := askWays a [q] vars' xs outs limit, before, outs }]
-            else
-              let q := clean vars (o.beside ++ eqs) (xs ++ shared)
-              let seed := askWays a [q] vars xs shared
-              let r := clean w.vars w.clauses (shared ++ outs)
-              out := out ++ [{ goal, seed := some seed, main := askWays a [r] w.vars shared outs limit, before, outs }]
+  let (os, all) := (occs a via f p.clauses true false).run p.vars
+  let base := all.size
+  let vars := all ++ players
+  let xs := (List.range players.size).map (base + ·)
+  for o in os do
+    -- what may be solved now, and for a rule also what may be solved no more
+    let sides := (if (if came then o.gain else o.loss) then [false] else [])
+      ++ (match goal with | .head _ => if (if came then o.loss else o.gain) then [true] else [] | _ => [])
+    for before in sides do
+      let eqs := (xs.zip o.args).map fun (x, t) => Clause.cmp .eq (.var x) t
+      match o.outer with
+      | none => out := out ++ [{ goal, main := ask a { vars, clauses := eqs ++ o.beside } xs outs limit, before, outs }]
+      | some shared =>
+        if shared.all fun v => o.args.contains (.var v) then
+          let eqs := (xs.zip o.args).filterMap fun (x, t) => match t with
+            | .var v => if shared.contains v then some (Clause.cmp .eq (.var x) t) else none
+            | .lit _ => some (Clause.cmp .eq (.var x) t)
+          out := out ++ [{ goal, main := ask a { vars, clauses := eqs ++ o.path } xs outs limit, before, outs }]
+        else if came != before then
+          -- who shares in it is asked where the fact holds
+          let locals := (varsAll (o.beside ++ eqs)).unique.filter fun v => v < base && !shared.contains v
+          let m : HashMap Nat Nat := locals.zipIdx.foldl (fun h (v, i) => h.insert v (vars.size + i)) {}
+          let copy := renAll (fun v => (m[v]?).getD v) (eqs ++ o.beside)
+          out := out ++ [{ goal, main := ask a { vars := vars ++ (locals.map (vars[·]!)).seq, clauses := copy ++ o.path } xs outs limit, before, outs }]
+        else
+          let seed := ask a { vars, clauses := eqs ++ o.beside } xs shared
+          out := out ++ [{ goal, seed := some seed, main := ask a { vars, clauses := o.path } shared outs limit, before, outs }]
   return out
 
 /-- What speaks of each fact type. -/
@@ -200,6 +207,7 @@ partial def reaches (a : App) (u : Uses) (f : Nat) : List Nat := Id.run do
 /-- Every question that a fact of `f` that came or went puts. -/
 def allProbes (a : App) (u : Uses) (f : Nat) (came : Bool) : Array Probe := Id.run do
   let via := reaches a u f
+  let on : HashSet Nat := via.foldl (·.insert ·) {}
   let mut out := #[]
   let mut seen : HashSet (Nat × Nat) := {}
   let mut rs : HashSet Nat := {}
@@ -209,7 +217,7 @@ def allProbes (a : App) (u : Uses) (f : Nat) (came : Bool) : Array Probe := Id.r
         seen := seen.insert (i, j)
         let d := a.s.constraints[i]!.denials[j]!
         let outs := ((outerAll d.clauses).unique.filter fun v => !(made d.clauses).contains v).take 4
-        out := out ++ (probesOf a (.denial i d) d outs f came (some 1)).seq
+        out := out ++ (probesOf a on (.denial i d) d outs f came (some 1)).seq
     for r in ((u.rules[g]?).getD []).reverse do
       let rule := a.s.rules[r]!
       if u.awaited.contains rule.head && !rs.contains r then
@@ -220,7 +228,7 @@ def allProbes (a : App) (u : Uses) (f : Nat) (came : Bool) : Array Probe := Id.r
         let vars := rule.body.vars ++ a.s.facts[rule.head]!.players
         let hs := (List.range n).map (base + ·)
         let p : Path := { vars, clauses := rule.body.clauses ++ (hs.zip rule.args).map fun (h, t) => .cmp .eq (.var h) t }
-        out := out ++ (probesOf a (.head r) p hs f came none).seq
+        out := out ++ (probesOf a on (.head r) p hs f came none).seq
   return out
 
 end Arest

@@ -20,6 +20,8 @@ inductive Agg where | count | sum | max | min | avg
 inductive Clause where
   /-- the fact type applied to the arguments holds -/
   | fact (f : Nat) (args : List Term)
+  /-- the fact is one of those that are entered, whatever else its type follows from -/
+  | row (f : Nat) (args : List Term)
   /-- no values of the locals solve the clauses: "it is not true that" -/
   | no (locals : List Nat) (cs : List Clause)
   | cmp (op : Cmp) (a b : Term)
@@ -204,7 +206,7 @@ def Term.vars : Term → List Nat
 mutual
 /-- Every variable of a clause. -/
 def Clause.vars : Clause → List Nat
-  | .fact _ args => args.flatMap Term.vars
+  | .fact _ args | .row _ args => args.flatMap Term.vars
   | .no locals cs => locals ++ varsAll cs
   | .cmp _ a b => a.vars ++ b.vars
   | .calc _ args out => args.flatMap Term.vars ++ (out.map Term.vars).getD []
@@ -219,7 +221,7 @@ mutual
 def Clause.outer : Clause → List Nat
   | .no locals cs => (outerAll cs).filter (!locals.contains ·)
   | .agg _ _ keys _ out => keys ++ out.vars
-  | .fact _ args => args.flatMap Term.vars
+  | .fact _ args | .row _ args => args.flatMap Term.vars
   | .cmp _ a b => a.vars ++ b.vars
   | .calc _ args out => args.flatMap Term.vars ++ (out.map Term.vars).getD []
 def outerAll : List Clause → List Nat
@@ -230,7 +232,7 @@ end
 mutual
 /-- Every application of a fact type in a clause, those under a denial and an aggregate too. -/
 def Clause.legs : Clause → List (Nat × List Term)
-  | .fact f args => [(f, args)]
+  | .fact f args | .row f args => [(f, args)]
   | .no _ cs => legsAll cs
   | .agg _ _ _ cs _ => legsAll cs
   | _ => []
@@ -247,6 +249,7 @@ mutual
 /-- The clause over other variables. -/
 def Clause.ren (r : Nat → Nat) : Clause → Clause
   | .fact f args => .fact f (args.map (Term.ren r))
+  | .row f args => .row f (args.map (Term.ren r))
   | .no locals cs => .no (locals.map r) (renAll r cs)
   | .cmp op a b => .cmp op (a.ren r) (b.ren r)
   | .calc fn args out => .calc fn (args.map (Term.ren r)) (out.map (Term.ren r))

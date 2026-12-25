@@ -294,7 +294,7 @@ const constants = [];
 const ref = (name, arity, batch) => {
   const key = name + ' ' + arity;
   let id = ids.get(key);
-  if (!id) { ids.set(key, id = 'f' + ids.size); batch.todo.push([name, arity, key, id]); }
+  if (!id) { ids.set(key, id = name.replace(/[^A-Za-z0-9_]/g, '_') + '$' + ids.size); batch.todo.push([name, arity, key, id]); }
   else if (made.has(key)) batch.old.add(key);
   // what takes no arguments is a value, found once
   return arity ? id : `once(${id})`;

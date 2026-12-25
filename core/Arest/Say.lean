@@ -34,7 +34,7 @@ partial def sayTerm (s : Schema) (vars : Array Nat) (t : Term) (player : Nat) (a
 
 partial def sayClause (s : Schema) (vars : Array Nat) (c : Clause) (known : List Nat) : String × List Nat := Id.run do
   match c with
-  | .fact f args =>
+  | .fact f args | .row f args =>
     let ft := s.facts[f]!
     match ft.kind, args with
     | .isA t, [x] =>
