@@ -5,6 +5,8 @@ namespace Arest
 structure St where
   s : Schema := {}
   v : Vocab := {}
+  /-- the chapters of the library that the readings speak of -/
+  chapters : List String := []
   /-- the readings being read are the metamodel's -/
   inMeta : Bool := false
   deriving Inhabited
@@ -62,11 +64,11 @@ def onType (t : Nat) (g : OType → OType) : R Unit := modify fun st => { st wit
 def mergeMark (a b : Mark) : Mark := if b.derived then b else a
 
 /-- A fact type by its readings, new or the one that has them. -/
-def factType (readings : Array (Reading × List String)) (players : Array Nat) (mark : Mark) (kind : FactKind := .said) : R Nat := do
+def factType (readings : Array Reading) (players : Array Nat) (mark : Mark) (kind : FactKind := .said) : R Nat := do
   let st ← get
-  let some (r0, p0) := readings[0]? | return 0
+  let some r0 := readings[0]? | return 0
   -- the reading is there already, over the same nouns
-  let node := p0.foldl (fun n w => n.bind fun n => st.v.tree[n]!.next[w]?) (some 0)
+  let node := r0.path.foldl (fun n w => n.bind fun n => st.v.tree[n]!.next[w]?) (some 0)
   let old := node.bind fun n => st.v.tree[n]!.targets.findSome? fun
     | .fact f r => if st.s.facts[f]!.players == players && r == 0 then some f else none
     | _ => none
@@ -77,16 +79,12 @@ def factType (readings : Array (Reading × List String)) (players : Array Nat) (
     return f
   | none =>
     let f := st.s.facts.size
-    let key := camel (r0.fill fun i => (r0.adjs[i]!).swap "-" "" ++ " " ++ st.s.tname players[r0.order[i]!]!)
-    let mut key := key
+    let mut key := camel (r0.fill fun i => (r0.adjs[i]!).swap "-" "" ++ " " ++ st.s.tname players[r0.order[i]!]!)
     let mut n := 2
     while st.v.keys.contains key do key := camel (r0.fill fun i => st.s.tname players[r0.order[i]!]!) ++ toString n; n := n + 1
-    let mut tree := st.v.tree
-    for i in [0:readings.size] do tree := tree.add readings[i]!.2 (.fact f i)
     set { st with
-      s := { st.s with facts := st.s.facts.push { key, readings := readings.map (fun (x : Reading × List String) => x.1), players, mark, kind, isMeta := st.inMeta } }
-      v := { st.v with tree, keys := st.v.keys.insert key f
-                       adjs := readings.foldl (fun m (x : Reading × List String) => x.1.adjs.foldl (fun m a => if a == "" then m else m.insert a ()) m) st.v.adjs } }
+      s := { st.s with facts := st.s.facts.push { key, readings, players, mark, kind, isMeta := st.inMeta } }
+      v := st.v.addFact f key readings }
     return f
 
 /-- Splits items at a word. -/
@@ -100,15 +98,15 @@ def splitItems (xs : Array Item) (w : String) : Array (Array Item) := Id.run do
 /-- Declares a fact type by its readings, the other readings after a stroke. -/
 def declareFact (xs : Array Item) (mark : Mark) : R (Option Nat) := do
   let parts := splitItems xs "/"
-  let (r0, p0, slots) := readingOf parts[0]!
+  let (r0, slots) := readingOf parts[0]!
   if slots.isEmpty then return none
   let players := slots.map (·.ty)
-  let mut rs := #[(r0, p0)]
+  let mut rs := #[r0]
   for part in parts.extract 1 parts.size do
     -- “is a parent of/is a child of” leaves the nouns out where they turn about
     let part := if (part.any fun | .s _ => true | _ => false) then part
       else #[Item.s slots.back!] ++ part ++ (if slots.size > 1 then #[Item.s slots[0]!] else #[])
-    let (r, p, ss) := readingOf part
+    let (r, ss) := readingOf part
     if ss.size == slots.size then
       -- each place takes the role of its noun; nouns that are the same turn about
       let mut used : List Nat := []
@@ -118,7 +116,7 @@ def declareFact (xs : Array Item) (mark : Mark) : R (Option Nat) := do
         let cand := (List.range players.size).filter fun k => !used.contains k && players[k]! == ss[j]!.ty
         let k := if same then players.size - 1 - j else (cand.head?).getD j
         used := k :: used; order := order.push k
-      rs := rs.push ({ r with order }, p)
+      rs := rs.push { r with order }
   return some (← factType rs players mark)
 
 /-- The part of a reference scheme as a fact type of its own: `Room has RoomNr`. -/
@@ -136,7 +134,7 @@ def declareParts (t : Nat) : R Unit := do
         onType u fun x => { x with isValue := true, declared := true }
         pure u
     let r : Reading := { words := #["", "has", ""], adjs := #["", ""], order := #[0, 1] }
-    let _ ← factType #[(r, [noun, "has", noun])] #[t, u] {} (.part t i)
+    let _ ← factType #[r] #[t, u] {} (.part t i)
 
 def declareInvolves (t : Nat) (f : Nat) : R Unit := do
   let st ← get
@@ -145,7 +143,7 @@ def declareInvolves (t : Nat) (f : Nat) : R Unit := do
     let r : Reading := { words := #["", "involves", ""], adjs := #["", ""], order := #[0, 1] }
     let q : Reading := { words := #["", "is involved in", ""], adjs := #["", ""], order := #[1, 0] }
     if (ps.toList.take i).contains ps[i]! then continue
-    let _ ← factType #[(r, [noun, "involves", noun]), (q, [noun, "is", "involved", "in", noun])] #[t, ps[i]!] {} (.part t i)
+    let _ ← factType #[r, q] #[t, ps[i]!] {} (.part t i)
 
 /-! ### Constraints -/
 

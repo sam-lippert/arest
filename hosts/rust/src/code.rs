@@ -149,6 +149,7 @@ fn one(name: &str) -> Option<F1> {
     Some(match name {
         "length" => |x| Num(x.seq().len() as i64),
         "null" => |x| truth(x.seq().len() == 0),
+        "atom" => |x| truth(!matches!(x, Seq(s) if s.len() > 0)),
         "tl" => o::tl,
         "reverse" => o::reverse,
         "size" => |x| Num(size(x)),
@@ -418,6 +419,10 @@ enum Next {
 impl Machine {
     pub fn register(&mut self, name: &str, takes: usize, f: Host) {
         self.hosts.push((name.into(), takes, f));
+    }
+    /// The object that a text of the shared language says.
+    pub fn object(text: &str) -> Obj {
+        Reader(text.as_bytes(), 0).object()
     }
     pub fn load(&self, file: &str) {
         let mut r = Reader(file.as_bytes(), 0);

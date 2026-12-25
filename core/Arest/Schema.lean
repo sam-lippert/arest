@@ -88,7 +88,7 @@ structure OType where
   objectifies : Option Nat := none
   /-- declared by the metamodel, not by the app -/
   isMeta : Bool := false
-  deriving Repr, Inhabited
+  deriving Repr, Inhabited, BEq
 
 /-- A reading: the words before, between and after its roles, and the role each place is for. -/
 structure Reading where
@@ -133,7 +133,7 @@ structure FType where
   mark : Mark := {}
   kind : FactKind := .said
   isMeta : Bool := false
-  deriving Repr, Inhabited
+  deriving Repr, Inhabited, BEq
 
 /-- What a constraint says of a fact type's roles, where it is of a kind the mapping or a diagram uses. -/
 inductive Shape where

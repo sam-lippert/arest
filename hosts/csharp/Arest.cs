@@ -24,6 +24,7 @@ static class Arest
         r["file"] = (1, v => { try { return new object[] { new UTF8Encoding(false, true).GetString(File.ReadAllBytes((string)v[0])) }; } catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { return Fp.Nil; } });
         r["folder"] = (1, v => !Directory.Exists((string)v[0]) ? Fp.Nil : new object[]
             { new DirectoryInfo((string)v[0]).EnumerateFileSystemInfos().Select(f => (object)new[] { f.Name, Fp.Truth(f is DirectoryInfo) }).ToArray() });
+        r["object"] = (1, v => { var i = 0; return Fp.Read((string)v[0], ref i); });
         r["setting"] = (1, v => Environment.GetEnvironmentVariable((string)v[0]) ?? "");
         r["call"] = (4, v =>
         {

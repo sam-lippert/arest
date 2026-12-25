@@ -147,10 +147,8 @@ def closureOf (f : Nat) : R Nat := do
   let ft := st.s.facts[f]!
   let r0 := ft.readings[0]!
   let r : Reading := { r0 with words := r0.words.modify (r0.words.size - 1) fun w => if w == "" then "via traversals" else w ++ " via traversals" }
-  let path := (r0.words.toList.zipIdx.flatMap fun (w, i) => words w ++ (if i < r0.order.size then (if r0.adjs[i]! == "" then [noun] else [r0.adjs[i]!, noun]) else []))
-    ++ ["via", "traversals"]
   let have' := st.s.facts.size
-  let t ← factType #[(r, path)] ft.players { derived := true, entered := false }
+  let t ← factType #[r] ft.players { derived := true, entered := false }
   let st ← get
   if t ≥ have' then
     let ty := ft.players[0]!

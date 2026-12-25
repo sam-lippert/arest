@@ -72,7 +72,7 @@ def readMachines : R Unit := do
     let some initial := first | continue
     let status ← typeNamed "Status"
     let r : Reading := { words := #["", "is currently in", ""], adjs := #["", ""], order := #[0, 1] }
-    let f ← factType #[(r, [noun, "is", "currently", "in", noun])] #[t, status] {} (.status t)
+    let f ← factType #[r] #[t, status] {} (.status t)
     modify fun st =>
       let two : Path := { vars := #[t, status, status], clauses := [.fact f [.var 0, .var 1], .fact f [.var 0, .var 2], .cmp .ne (.var 1) (.var 2)] }
       let c : Constraint := { text := s!"Each {tn} is currently in at most one Status.", shape := .unique f [0], denials := [two] }
@@ -113,10 +113,7 @@ def madeValues : R Unit := modify fun st =>
       | .values t rs => { c with denials := denials t rs }
       | _ => c } }
 
-/-- A schema out of the metamodel's readings and the app's. -/
-def compileReadings (metamodel : Array Sentence) (app : Array Sentence) : St :=
-  let (_, st) := (readSentences metamodel).run { emptySt with inMeta := true }
-  let (_, st) := (do readSentences app; readMachines; roleTypes; madeValues : R Unit).run { st with inMeta := false }
-  st
+/-- What readings come to once all of them are read. -/
+def finished (st : St) : St := ((do readMachines; roleTypes; madeValues : R Unit).run st).2
 
 end Arest

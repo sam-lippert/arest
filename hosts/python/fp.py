@@ -100,6 +100,10 @@ def set_(x, i, y):
     return b
 
 
+def atom(x):
+    return type(x) in (str, int) or size_of(x) == 0
+
+
 def eq(x, y):
     if type(x) is Seq or type(y) is Seq or type(x) is list and type(y) is list:
         if type(x) not in (list, Seq) or type(y) not in (list, Seq) or size_of(x) != size_of(y):
@@ -312,6 +316,7 @@ ONE = {
     "id": lambda w, a: a,
     "length": lambda w, a: V(k=len(a.s)) if a.s is not None else w.hold(f"size_of({a.text()})", True),
     "null": lambda w, a: V(k="F" if a.s else "T") if a.s is not None else w.truth(f"size_of({a.text()})==0"),
+    "atom": lambda w, a: w.truth(f"atom({a.text()})"),
     "not": lambda w, a: V(b=f"(not {a.test()})"),
     "tl": lambda w, a: V(s=a.s[1:]) if a.s is not None else call("tl")(w, a),
     "reverse": lambda w, a: V(s=a.s[::-1]) if a.s is not None else w.hold(f"items({a.text()})[::-1]"),
@@ -536,6 +541,6 @@ def apply(f, x):
     raise TypeError("no function: " + repr(o)[:80])
 
 
-space.update(sel=sel, size_of=size_of, at=at, tl=tl, apndl=apndl, apndr=apndr, cat=cat, extract=extract, set_=set_, eq=eq, items=items,
+space.update(sel=sel, size_of=size_of, at=at, tl=tl, apndl=apndl, apndr=apndr, cat=cat, extract=extract, set_=set_, eq=eq, atom=atom, items=items,
              Cells=Cells, store=store, fetch=fetch, has=has, remove=remove, values=values, codes=codes, ofcodes=ofcodes, implode=implode,
              bytes_=bytes_, ofbytes=ofbytes, registered=registered, once=once, apply=apply)

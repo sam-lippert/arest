@@ -224,24 +224,39 @@ def itemsText (s : Schema) (xs : Array Item) : String :=
 
 /-! ### Readings -/
 
-/-- A declared reading out of its items, and the way it takes through the tree. -/
-def readingOf (xs : Array Item) : Reading × List String × Array Slot := Id.run do
+/-- A declared reading out of its items, and its nouns. -/
+def readingOf (xs : Array Item) : Reading × Array Slot := Id.run do
   let mut ws : Array String := #[]
   let mut cur : List String := []
-  let mut path : List String := []
-  let mut adjs := #[]
   let mut slots := #[]
   for x in xs do
     match x with
-    | .w s => cur := s :: cur; path := s :: path
-    | .q s => cur := ("'" ++ s ++ "'") :: cur; path := s :: path
+    | .w s => cur := s :: cur
+    | .q s => cur := ("'" ++ s ++ "'") :: cur
     | .s y =>
-      let c := if y.art == "" then cur else y.art :: cur
-      ws := ws.push (" ".between c.reverse); cur := []
-      adjs := adjs.push y.adj; slots := slots.push y
-      path := noun :: (if y.adj == "" then path else y.adj :: path)
+      ws := ws.push (" ".between (if y.art == "" then cur else y.art :: cur).reverse); cur := []
+      slots := slots.push y
   ws := ws.push (" ".between cur.reverse)
-  return ({ words := ws, adjs, order := (Array.range slots.size) }, path.reverse, slots)
+  return ({ words := ws, adjs := slots.map (·.adj), order := (Array.range slots.size) }, slots)
+
+/-- The way of a reading through the tree: its words and its nouns, without their articles. -/
+def Reading.path (r : Reading) : List String :=
+  (List.range r.words.size).flatMap fun i =>
+    let ws := Arest.words r.words[i]!
+    if i ≥ r.order.size then ws else
+    let ws := match ws.reverse with
+      | "same" :: "the" :: r | "a" :: r | "an" :: r | "the" :: r => r.reverse
+      | _ => ws
+    ws ++ (if r.adjs[i]! == "" then [noun] else [r.adjs[i]!, noun])
+
+/-- What is known of a fact type by its readings. -/
+def Vocab.addFact (v : Vocab) (f : Nat) (key : String) (rs : Array Reading) : Vocab := Id.run do
+  let mut tree := v.tree
+  let mut adjs := v.adjs
+  for i in [0:rs.size] do
+    tree := tree.add rs[i]!.path (.fact f i)
+    adjs := rs[i]!.adjs.foldl (fun m a => if a == "" then m else m.insert a ()) adjs
+  return { v with tree, adjs, keys := v.keys.insert key f }
 
 /-- A reading with something said at each place, in the order of its places. -/
 def Reading.fill (r : Reading) (at' : Nat → String) : String := Id.run do

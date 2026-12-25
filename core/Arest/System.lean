@@ -24,7 +24,7 @@ def compile (pkg path : String) : Act Reply := do
   let texts ← packageTexts pkg
   if ← isThere path then
     -- an app that is there keeps its facts under its new readings
-    let (w, o) ← (← openApp path).reread "" texts
+    let (w, o) ← (← openApp path).reread "" (readAll texts)
     let unread := match w[""]? with | some l => unreadOf l.a.s | none => #[]
     return { text := Text.join "\n" (unread ++ #[sayOutcome o, s!"{path}: {((← Host.clock) - t0) / 1000} ms"]), code := if o.ok then 0 else 1 }
   let c ← compileTo texts path
@@ -54,7 +54,9 @@ def tryLine (path dir : String) (r : Trial) (line : String) : Act Trial := do
   if line.starts "app:" then
     let c ← compileTo (← packageTexts (dir ++ "/" ++ (line.rest 4).strip)) (path ++ ".db")
     let r := c.st.s.unread.foldl (fun r (s, why) => bad r s!"not read: {s.text} {why}") r
-    return { r with world := some (({} : World).insert "" c.live), got := (sayOutcome c.outcome).parts "\n", talk := {} }
+    -- what is tried is the app as its store has it
+    let w ← if c.outcome.ok then openApp (path ++ ".db") else pure {}
+    return { r with world := some w, got := (sayOutcome c.outcome).parts "\n", talk := {} }
   if line.starts "=" then
     let due := (line.rest 1).strip
     let r := { r with n := r.n + 1 }
@@ -92,7 +94,7 @@ def system (x : List String) (d : State) : Act (Reply × State) := do
     let some l := (← openApp path)[""]? | Host.fail "there is no app"
     return ({ text := "\n".between (shown l) }, d)
   | ["back", pkg] =>
-    let st := schemaOf (← packageTexts pkg)
+    let st := finished (readAll (← packageTexts pkg))
     let bad := readBack st
     let each := bad.map fun (a, b, c) => s!"{a}\n    said: {b}\n    {c}"
     return ({ text := "\n".between (each ++ [s!"{st.s.constraints.toList.countP (!·.isMeta)} constraints, {st.s.rules.toList.countP (!·.isMeta)} rules, {bad.length} not read back"]) }, d)

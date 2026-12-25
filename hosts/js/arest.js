@@ -3,6 +3,7 @@
 process.removeAllListeners('warning');
 const fs = require('fs'), path = require('path'), { DatabaseSync } = require('node:sqlite');
 const FP = require('./fp.js'), { registered, items } = FP;
+const { A, N, K, S, PHI, DEF } = FP;
 const NUL = '\0', bool = b => b ? 'T' : 'F';
 // no answer: the state and every store stay as they were
 class Bottom extends Error {}
@@ -69,6 +70,11 @@ registered.fail = fail;
 registered.clock = () => Math.floor((performance.timeOrigin + performance.now()) * 1000);
 registered.file = p => { try { return [fs.readFileSync(p, 'utf8')]; } catch { return []; } };
 registered.folder = p => { try { return [fs.readdirSync(p, { withFileTypes: true }).map(e => [e.name, bool(e.isDirectory())])]; } catch { return []; } };
+// the text of an app's definitions is calls of the shared file's functions, and nothing else is run
+registered.object = t => {
+  if (!/^(?:[ANKS]\(|PHI\(\)|"(?:[^"\\]|\\.)*"|[0-9]+|[),])*$/s.test(t)) fail('no object');
+  return new Function('A', 'N', 'K', 'S', 'PHI', `return ${t}`)(A, N, K, S, PHI);
+};
 registered.setting = n => process.env[n] ?? '';
 registered.call = (method, url, headers, body) => {
   const args = ['-sS', '--max-time', '30', '-w', '\n%{http_code}', '-X', method, ...items(headers).flatMap(h => ['-H', items(h).join(': ')])];
@@ -79,7 +85,6 @@ registered.call = (method, url, headers, body) => {
   return [Number(r.stdout.slice(at + 1)), r.stdout.slice(0, at)];
 };
 
-const { A, N, K, S, PHI, DEF } = FP;
 new Function('A', 'N', 'K', 'S', 'PHI', 'DEF', fs.readFileSync(process.env.AREST_LAMBDA ?? path.join(__dirname, '../../lambda/arest'), 'utf8'))(A, N, K, S, PHI, DEF);
 
 let state = items(FP.apply('start', []));

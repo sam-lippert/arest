@@ -1,8 +1,8 @@
 import Arest.Step
 import Arest.Pack
+import Arest.Defs
 
-/-! An app is one file: its tables, and its readings in the cell `DEFS`. Nothing else is written, for all that it does is
-read from its readings. -/
+/-! An app is one file: its tables, and in the cell `DEFS` the definitions that its readings compile to. -/
 namespace Arest
 
 /-- The metamodel, which is in the program and not in the app. -/
@@ -13,11 +13,19 @@ def chapters : List (String × String) := [
   ("User", include_str "../library/users.md"),
   ("Organization", include_str "../library/organizations.md")]
 
-def schemaOf (texts : Array (String × String)) : St :=
-  let app := sentencesOf texts
-  let speaks := fun (w : String) => app.any fun sn => sn.toks.any (· == .w w)
-  let shared := (chapters.filter fun (w, _) => speaks w && speaks "User").foldl (fun acc (w, t) => acc ++ Scan.sentences w t) #[]
-  compileReadings metamodel (shared ++ app)
+/-- What the metamodel's readings compile to. -/
+def metaSt : St := { ((readSentences metamodel).run { emptySt with inMeta := true }).2 with inMeta := false }
+
+/-- Reads sentences beside those that were read, and once more those that were not. -/
+def readOn (st : St) (app : Array Sentence) : St :=
+  let speaks := fun (w : String) => (match st.v.names[w]? with | some t => !st.s.types[t]!.isMeta | none => false) || app.any fun sn => sn.toks.any (· == .w w)
+  let new := chapters.filter fun (w, _) => !st.chapters.contains w && speaks w && speaks "User"
+  let shared := new.foldl (fun acc (w, t) => acc ++ Scan.sentences w t) #[]
+  let again := st.s.unread.map (·.1)
+  ((readSentences (shared ++ again ++ app)).run { st with s := { st.s with unread := #[] }, chapters := st.chapters ++ new.map (·.1) }).2
+
+/-- What the readings of a package compile to. -/
+def readAll (texts : Array (String × String)) : St := readOn metaSt (sentencesOf texts)
 
 /-- The views the app shows: what follows and is not kept. A kind that is defined is a condition, not a view. -/
 def views (a : App) : List Nat := (List.range a.s.facts.size).filter fun f =>
@@ -47,14 +55,27 @@ def liveOf (st : St) (a : App) (db : Db) : Live := Id.run do
       | _ => factsIn := factsIn.modify p.table (· ++ [f])
   return { a, limits := limitsOf a, v := st.v, uses := buildUses a, db, factsIn }
 
-/-- The readings a store holds, in the order they were said. -/
-def readingsOf (db : Db) : Act (Array (String × String)) := do
-  return (← dbQuery db "SELECT name, contents FROM \"\x01DEFS\" ORDER BY place" #[]).map fun r => (r[0]!, r[1]!)
+/-- What the definitions of a store say, if it has any of its own. -/
+def definitionsIn (db : Db) : Act (Option St) := do
+  let rows ← dbQuery db "SELECT name, contents FROM \"\x01DEFS\" ORDER BY place" #[]
+  if rows.isEmpty then return none
+  -- some at a time, for a language may not take a call with any number of arguments
+  let mut ds : Array (String × Ob) := #[]
+  let mut i := 0
+  while i < rows.size do
+    let some' := rows.extract i (i + 500)
+    let xs ← Host.object ("S(" ++ ",".between (some'.toList.map (·[1]!)) ++ ")")
+    ds := ds ++ (some'.toList.zip xs.items).seq.map fun (r, x) => (r[0]!, x)
+    i := i + 500
+  return some (Def.installed metaSt ds)
 
-def keepReadings (db : Db) (texts : Array (String × String)) : Act Unit := do
+def keepDefinitions (db : Db) (st : St) : Act Unit := do
   dbExec db "DELETE FROM \"\x01DEFS\""
-  for (n, t) in texts do
-    let _ ← dbQuery db "INSERT INTO \"\x01DEFS\" (name, contents) VALUES (?,?)" #[n, t]
+  for (n, x) in Def.all metaSt st do
+    let _ ← dbQuery db "INSERT INTO \"\x01DEFS\" (name, contents) VALUES (?,?)" #[n, Def.toText x]
+
+/-- A store under what its readings compile to. -/
+def liveBy (st : St) (db : Db) : Live := let st := finished st; liveOf st (buildApp st.s) db
 
 /-! ### Readings
 
@@ -157,19 +178,19 @@ def lay (l : Live) (said : Array Fact) : S Unit := do
 
 /-- Compiles readings into a new store: its tables, its views, and the facts the readings say. -/
 def compileTo (texts : Array (String × String)) (path : String) : Act Compiled := do
-  let st := schemaOf texts
+  let read := readAll texts
   Host.close path true
   let db : Db := { path }
   dbExec db "PRAGMA page_size=1024"
   dbExec db "PRAGMA journal_mode=WAL"
   dbExec db "PRAGMA synchronous=NORMAL"
-  let a := buildApp st.s
-  let live := liveOf st a db
-  let bad := refusal a
+  let st := finished read
+  let live := liveOf st (buildApp st.s) db
+  let bad := refusal live.a
   if !bad.isEmpty then return { live, st, outcome := { broken := bad } }
   let (live, outcome, _) ← whole live do
     lay live st.s.said
-    keepReadings db texts
+    keepDefinitions db read
   return { live, outcome := { outcome with changes := #[] }, st }
 
 /-- Brings the tables and the facts of a store from one schema to another. -/
@@ -248,10 +269,9 @@ def World.find (w : World) (place : String) : Act (World × Option Live) := do
     | none =>
       if !(← cellsOf l.db).contains name then return (w, none)
       let k := inherit' l next
-      let texts ← readingsOf k.db
-      l := if texts.isEmpty then k else
-        let st := schemaOf texts
-        liveOf st (buildApp st.s) k.db
+      l := match ← definitionsIn k.db with
+        | none => k
+        | some st => liveBy st k.db
       w := w.insert next l
     at' := next
   return (w, some l)
@@ -277,8 +297,8 @@ def openApp (path : String) : Act World := do
   if !(← isThere path) then Host.fail s!"there is no app at {path}"
   let db : Db := { path }
   dbExec db "PRAGMA synchronous=NORMAL"
-  let st := schemaOf (← readingsOf db)
-  return ({} : World).insert "" (liveOf st (buildApp st.s) db)
+  let some st ← definitionsIn db | Host.fail s!"there are no definitions in {path}"
+  return ({} : World).insert "" (liveBy st db)
 
 /-- Brings a store, and every cell in it that has no readings of its own, to another schema. -/
 partial def moveAll (l l' : Live) (olds st : St) : S (List (String × Live)) := do
@@ -286,14 +306,14 @@ partial def moveAll (l l' : Live) (olds st : St) : S (List (String × Live)) := 
   let mut out := [(l.db.cell, l')]
   for c in ← cellsOf l.db do
     let k := inherit' l (l.db.cell ++ c ++ "/")
-    if (← readingsOf k.db).isEmpty then out := out ++ (← moveAll k (inherit' l' k.db.cell) olds st)
+    if (← dbQuery k.db "SELECT 1 FROM \"\x01DEFS\" LIMIT 1" #[]).isEmpty then out := out ++ (← moveAll k (inherit' l' k.db.cell) olds st)
   return out
 
 /-- Gives a store other readings, and with it every cell that has no readings of its own. -/
-def World.reread (w : World) (place : String) (texts : Array (String × String)) : Act (World × Outcome) := do
+def World.reread (w : World) (place : String) (read : St) : Act (World × Outcome) := do
   let (w, some l) ← w.find place | return (w, { broken := #[{ text := s!"There is no cell '{place}'." }] })
   let olds : St := { emptySt with s := l.a.s, v := l.v }
-  let st := schemaOf texts
+  let st := finished read
   let before := olds.s.unread.map fun (s, _) => s.text
   let bad := st.s.unread.filter fun (s, _) => !before.contains s.text
   if !bad.isEmpty then return (w, { broken := bad.map fun (s, why) => { text := s.text, who := why } })
@@ -303,7 +323,7 @@ def World.reread (w : World) (place : String) (texts : Array (String × String))
   let l' := liveOf st a l.db
   let (_, o, news) ← whole { l with probes := {} } do
     let news ← moveAll l l' olds st
-    keepReadings l.db texts
+    keepDefinitions l.db read
     return news
   return (if o.ok then news.foldl (fun w (c, x) => w.insert c x) w else w, { o with changes := #[] })
 
@@ -311,11 +331,12 @@ def World.reread (w : World) (place : String) (texts : Array (String × String))
 def World.readMore (w : World) (place : String) (text : String) : Act (World × Outcome) := do
   let (w, some l) ← w.find place | return (w, { broken := #[{ text := s!"There is no cell '{place}'." }] })
   let mut at' := stepsOf place
-  let mut texts ← readingsOf l.db
+  let mut st ← definitionsIn l.db
   for _ in stepsOf place do
-    if texts.isEmpty then
+    if st.isNone then
       at' := at'.dropLast
-      texts ← readingsOf { l.db with cell := placeOf at' }
-  w.reread place (texts.push (s!"said later {texts.size}", text))
+      st ← definitionsIn { l.db with cell := placeOf at' }
+  let some there := st | return (w, { broken := #[{ text := "There are no definitions." }] })
+  w.reread place (readOn there (Scan.sentences "said later" text))
 
 end Arest

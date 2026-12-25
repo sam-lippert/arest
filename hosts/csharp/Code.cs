@@ -22,7 +22,7 @@ public sealed class Code
     /// The primitives: the method each one is.
     static readonly Dictionary<string, MethodInfo> primitives = new Dictionary<string, string>
     {
-        ["length"] = "Length", ["null"] = "Empty", ["tl"] = "Tl", ["reverse"] = "Reverse", ["size"] = "Size", ["codes"] = "Codes", ["ofcodes"] = "OfCodes",
+        ["length"] = "Length", ["null"] = "Empty", ["atom"] = "Atom", ["tl"] = "Tl", ["reverse"] = "Reverse", ["size"] = "Size", ["codes"] = "Codes", ["ofcodes"] = "OfCodes",
         ["bytes"] = "Bytes", ["ofbytes"] = "OfBytes", ["cells"] = "None", ["values"] = "Values", ["+"] = "Add", ["*"] = "Times", ["monus"] = "Monus",
         ["/"] = "Over", ["mod"] = "Mod", ["eq"] = "Eq", ["lt"] = "Less", ["le"] = "AtMost", ["apndl"] = "Apndl", ["apndr"] = "Apndr", ["cat"] = "Cat",
         ["at"] = "At", ["extract"] = "Extract", ["set"] = "Set", ["implode"] = "Implode", ["sub"] = "Sub", ["split"] = "Split", ["fetch"] = "Fetch",

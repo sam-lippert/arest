@@ -19,6 +19,28 @@ namespace Raw
 initialize bottom : IO.Ref (Option String) ← IO.mkRef none
 end Raw
 
+/-! Lean's own reading of the shared text, where a host has its language read it. -/
+namespace Read
+partial def quoted (cs : List Char) (out : List Char) : List Char × List Char := match cs with
+  | '\\' :: c :: r => quoted r ((match c with | 'n' => '\n' | 'r' => '\r' | 't' => '\t' | c => c) :: out)
+  | '"' :: r => (out.reverse, r)
+  | c :: r => quoted r (c :: out)
+  | [] => (out.reverse, [])
+mutual
+partial def object (cs : List Char) : Option Ob × List Char := match cs with
+  | 'A' :: '(' :: '"' :: r => let (t, r) := quoted r []; (some (.text (.ofList t)), r.drop 1)
+  | 'N' :: '(' :: r => let (n, r) := r.span Char.isDigit; (some (.num ((String.ofList n).toNat?.getD 0)), r.drop 1)
+  | 'P' :: 'H' :: 'I' :: '(' :: ')' :: r => (some (.list []), r)
+  | 'K' :: '(' :: r => let (x, r) := object r; (x.map fun x => .list [.text "CONST", x], r.drop 1)
+  | 'S' :: '(' :: r => let (xs, r) := objects r []; (some (.list xs), r)
+  | _ => (none, [])
+partial def objects (cs : List Char) (out : List Ob) : List Ob × List Char := match object cs with
+  | (some x, ',' :: r) => objects r (x :: out)
+  | (some x, r) => ((x :: out).reverse, r.drop 1)
+  | (none, r) => (out.reverse, r)
+end
+end Read
+
 namespace Host
 
 /-- No answer, for a reason: bottom. The host then leaves the state and every store as they were, and says the reason.
@@ -42,6 +64,9 @@ Lean goes on with a value of the type, and looks at the reason when it is done. 
 /-- The text of a file, or nothing where there is none. -/
 @[noinline] def fileText (path : String) : Act (Option String) := do
   match ← (IO.FS.readFile path).toBaseIO with | .ok t => return some t | .error _ => return none
+/-- The object that a text of the shared language says: what its calls give. -/
+@[noinline] def object (text : String) : Act Ob := do
+  match (Read.object text.toList).1 with | some x => return x | none => fail "no object"
 /-- What stands in a folder, each with whether it is a folder; nothing where there is no folder. -/
 @[noinline] def folder (path : String) : Act (Option (Array (String × Bool))) := do
   match ← (System.FilePath.readDir path).toBaseIO with

@@ -24,7 +24,6 @@ public class Fp {
     static final class Reader {
         final String t; int i;
         Reader(String t) { this.t = t; }
-        void statements() { for (space(); i < t.length(); space()) { word(); i++; String n = (String) text(); comma(); Object x = object(); close(); i++; DEF(n, x); } }
         void space() { while (i < t.length() && t.charAt(i) <= ' ') i++; }
         String word() { space(); int a = i; while (t.charAt(i) != '(') i++; return t.substring(a, i); }
         void comma() { space(); if (t.charAt(i) == ',') i++; space(); }
@@ -57,7 +56,6 @@ public class Fp {
             return r;
         }
     }
-    static void read(String text) { new Reader(text).statements(); }
 
     /* ---- sequences ---- */
 
@@ -93,6 +91,7 @@ public class Fp {
     static int len(Object x) { return x instanceof Object[] a ? a.length : ((Seq) x).n; }
     public static long length(Object x) { return len(x); }
     public static boolean empty(Object x) { return len(x) == 0; }
+    public static boolean atom(Object x) { return !isSeq(x) || len(x) == 0; }
     public static Object at(Object none, Object x, long i) { return i < len(x) ? sel(x, (int) i) : none; }
     public static Object tl(Object x) {
         if (x instanceof Object[] a) return a.length <= 8 ? Arrays.copyOfRange(a, 1, a.length) : new Seq(a, 1, a.length - 1, new int[] { a.length });

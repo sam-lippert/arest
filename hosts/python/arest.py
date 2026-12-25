@@ -62,6 +62,16 @@ def fail(why):
     raise Bottom(why)
 
 
+CALLS = re.compile(r'(?:[ANKS]\(|PHI\(\)|"(?:[^"\\]|\\.)*"|[0-9]+|[),])*', re.S)
+
+
+def object_(text):
+    """The text of an app's definitions is calls of the shared file's functions, and nothing else is run."""
+    if not CALLS.fullmatch(text):
+        fail("no object")
+    return eval(text, {"A": fp.A, "N": fp.N, "K": fp.K, "S": fp.S, "PHI": fp.PHI})
+
+
 def file(path):
     try:
         with open(path, encoding="utf-8", newline="") as f:
@@ -91,7 +101,7 @@ def call(method, url, headers, body):
         return [0, str(e)]
 
 
-fp.registered.update(sql=(4, sql), close=(2, close), fail=(1, fail), clock=(0, lambda: time.time_ns() // 1000), file=(1, file), folder=(1, folder),
+fp.registered.update(object=(1, object_), sql=(4, sql), close=(2, close), fail=(1, fail), clock=(0, lambda: time.time_ns() // 1000), file=(1, file), folder=(1, folder),
                      setting=(1, lambda n: os.environ.get(n, "")), call=(4, call))
 
 

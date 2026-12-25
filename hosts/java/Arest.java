@@ -30,6 +30,7 @@ class Arest {
             File[] fs = new File((String) v[0]).listFiles();
             return fs == null ? Fp.NIL : new Object[] { Arrays.stream(fs).map(f -> (Object) new Object[] { f.getName(), Fp.truth(f.isDirectory()) }).toArray() };
         });
+        Fp.register("object", 1, v -> new Fp.Reader((String) v[0]).object());
         Fp.register("setting", 1, v -> Objects.requireNonNullElse(System.getenv((String) v[0]), ""));
         Fp.register("call", 4, v -> {
             try {

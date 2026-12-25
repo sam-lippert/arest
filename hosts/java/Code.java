@@ -22,7 +22,7 @@ public final class Code {
     /** The primitives: the method, what it takes and what it gives (o an object, n a number, b a truth). */
     static final Map<String, String[]> PRIM = new HashMap<>();
     static {
-        String[] all = { "length length o n", "null empty o b", "tl tl o o", "reverse reverse o o", "size size o n", "codes codes o o", "ofcodes ofcodes o o",
+        String[] all = { "length length o n", "null empty o b", "atom atom o b", "tl tl o o", "reverse reverse o o", "size size o n", "codes codes o o", "ofcodes ofcodes o o",
             "bytes bytes o o", "ofbytes ofbytes o o", "cells cells o o", "values values o o", "+ add nn n", "* times nn n", "monus monus nn n", "/ over nn n",
             "mod mod nn n", "eq eq oo b", "lt less oo b", "le atMost oo b", "apndl apndl oo o", "apndr apndr oo o", "cat cat oo o", "at at oon o",
             "extract extract onn o", "set set ono o", "implode implode oo o", "sub sub onn o", "split split oo o", "fetch fetch ooo o", "has has oo b",

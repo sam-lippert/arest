@@ -74,6 +74,7 @@ fn machine(stores: &Stores) -> Machine {
         Err(_) => phi(),
         Ok(es) => seq(vec![seq(es.flatten().map(|e| seq(vec![text(&e.file_name().to_string_lossy()), Obj::Truth(e.path().is_dir())])).collect())]),
     }));
+    m.register("object", 1, Box::new(|v| Machine::object(v[0].str())));
     m.register("setting", 1, Box::new(|v| text(&std::env::var(v[0].str()).unwrap_or_default())));
     m.register("call", 4, Box::new(|v| {
         let (code, body) = call(v).unwrap_or((0, "no answer".into()));

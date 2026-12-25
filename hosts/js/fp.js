@@ -25,6 +25,7 @@ const flat = s => {
 };
 const items = x => Array.isArray(x) ? x : (flat(x), x.o === 0 && x.n === x.b.length ? x.b : x.b.slice(x.o, x.o + x.n));
 const isSeq = x => Array.isArray(x) || x instanceof Seq;
+const atom = x => !isSeq(x) || len(x) === 0;
 const sel = (x, i) => Array.isArray(x) ? x[i] : i === 0 && x.b === null ? x.h : flat(x).b[x.o + i];
 const len = x => Array.isArray(x) ? x.length : x.n;
 const at = (none, x, i) => i < len(x) ? sel(x, i) : none;
@@ -170,6 +171,7 @@ const ONE = {
   id: (w, a) => a,
   length: (w, a) => a.s ? { k: a.s.length } : w.hold(`len(${text(a)})`, number),
   null: (w, a) => a.s ? { k: a.s.length ? 'F' : 'T' } : w.truth(`len(${text(a)})===0`),
+  atom: (w, a) => w.truth(`atom(${text(a)})`),
   not: (w, a) => ({ b: `!(${test(a)})` }),
   tl: (w, a) => a.s ? seqOf(a.s.slice(1)) : call1('tl')(w, a),
   reverse: (w, a) => a.s ? seqOf(a.s.slice().reverse()) : w.hold(`items(${text(a)}).slice().reverse()`),
@@ -301,7 +303,7 @@ const ref = (name, arity, batch) => {
 };
 const kept = new Map();
 const once = f => { let v = kept.get(f); if (v === undefined) kept.set(f, v = f()); return v; };
-const HERE = { sel, len, at, tl, apndl, apndr, cat, extract, set, eq, items, Cells, store, fetch, has, remove, values, size, codes, ofcodes, sub, split,
+const HERE = { atom, sel, len, at, tl, apndl, apndr, cat, extract, set, eq, items, Cells, store, fetch, has, remove, values, size, codes, ofcodes, sub, split,
   implode, bytes, ofbytes, less, registered, once, apply: (f, x) => apply(f, x), constants };
 
 const functionOf = (name, arity) => {

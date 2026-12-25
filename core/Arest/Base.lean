@@ -232,6 +232,33 @@ namespace Text
 @[noinline] def ofBytes (bs : Array Nat) : String := (String.fromUTF8? ⟨bs.items.map (·.toUInt8)⟩).getD ""
 end Text
 
+/-! ### Objects: what the shared text writes. An atom is a text or a number, and any other object a sequence of them. -/
+
+inductive Ob where
+  | text (s : String)
+  | num (n : Nat)
+  | list (xs : List Ob)
+  deriving Inhabited
+
+namespace Ob
+@[noinline] def ofText (s : String) : Ob := .text s
+@[noinline] def ofNat (n : Nat) : Ob := .num n
+@[noinline] def ofList (xs : List Ob) : Ob := .list xs
+/-- An atom, or nothing: the empty sequence is both. -/
+@[noinline] def atom : Ob → Bool | .list xs => xs.isEmpty | _ => true
+@[noinline] def isNil : Ob → Bool | .list xs => xs.isEmpty | _ => false
+/-- The text of an atom. -/
+@[noinline] def shown : Ob → String | .text s => s | .num n => toString n | _ => ""
+@[noinline] def isText : Ob → String → Bool | .text s, t => s == t | _, _ => false
+@[noinline] def number : Ob → Nat | .num n => n | _ => 0
+@[noinline] def members : Ob → List Ob | .list xs => xs | _ => []
+def toText (x : Ob) : String := if x.atom && !x.isNil then x.shown else ""
+/-- Whether it is a number, which its text is not. -/
+def isNum (x : Ob) : Bool := x.atom && !x.isNil && !x.isText x.shown
+def toNat (x : Ob) : Nat := if x.isNum then x.number else 0
+def items (x : Ob) : List Ob := if x.atom then [] else x.members
+end Ob
+
 /-! What is found by several names at once is found by all of them in one text, with the character 0 between them. -/
 def nameOf (xs : List String) : String := Text.join (Text.ofCodes #[0]) xs.seq
 @[noinline] def numeral (n : Nat) : String := Text.ofNat n

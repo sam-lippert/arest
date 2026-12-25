@@ -20,6 +20,28 @@ public static partial class Fp
     static partial void Definitions();
     public static void Load() => Definitions();
 
+    /// The same calls, read from a text at i: what an app is compiled to is there only once the program runs.
+    public static object Read(string t, ref int i)
+    {
+        var f = t[i++];
+        if (f == 'P') { i += 4; return PHI(); }
+        i++;
+        object r;
+        if (f == 'A')
+        {
+            var b = new StringBuilder();
+            for (i++; t[i] != '"'; i++) b.Append(t[i] != '\\' ? t[i] : t[++i] switch { 'n' => '\n', 'r' => '\r', 't' => '\t', var c => c });
+            i++;
+            r = A(b.ToString());
+        }
+        else if (f == 'N') { var a = i; while (char.IsAsciiDigit(t[i])) i++; r = N(long.Parse(t.AsSpan(a, i - a))); }
+        else if (f == 'K') r = K(Read(t, ref i));
+        else if (f == 'S') { var v = new List<object>(); while (t[i] != ')') { v.Add(Read(t, ref i)); if (t[i] == ',') i++; } r = S(v.ToArray()); }
+        else throw new FormatException("no object");
+        i++;
+        return r;
+    }
+
     /* ---- sequences ---- */
 
     /// n members of b from o on, b being filled up to used[0]; or h before t.
@@ -59,6 +81,7 @@ public static partial class Fp
     static int Len(object x) => x is object[] a ? a.Length : ((Seq)x).n;
     public static long Length(object x) => Len(x);
     public static bool Empty(object x) => Len(x) == 0;
+    public static bool Atom(object x) => !IsSeq(x) || Len(x) == 0;
     public static object At(object none, object x, long i) => i < Len(x) ? Sel(x, (int)i) : none;
     public static object Tl(object x)
     {
