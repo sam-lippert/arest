@@ -188,3 +188,6 @@ target-diag2/
 *.db-wal
 *.db-shm
 .lake/
+
+# what the hosts build
+hosts/*/out/

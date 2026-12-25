@@ -1,37 +1,77 @@
-/-! What a platform registers: the database, the clock and the sockets (`platform/host.c`). -/
+import Arest.Base
+/-! What a host registers beside the functions of `Base`: the database, the files, the clock and calls to other
+services. Each takes the state of the world and gives it back with its answer. The program calls nothing else that is not
+a definition of its own. -/
 namespace Arest
 
+/-- An answer or a refusal, out of the state of the world. -/
+abbrev Act := EIO String
+
 /-- What a column holds where nothing is known. -/
-def nul : String := "\x00"
+def nul : String := Text.ofCodes #[0]
 
-opaque RawPointed : NonemptyType
-/-- A connection to the file of a store. -/
-def Raw : Type := RawPointed.type
-instance : Nonempty Raw := RawPointed.property
+namespace Raw
+@[extern "arest_db_query"] opaque query (path : @& String) (old : Bool) (sql : @& String) (args : @& _root_.Array String) :
+  IO (_root_.Array (_root_.Array String))
+@[extern "arest_db_close"] opaque close (path : @& String) : IO Unit
+@[extern "arest_clock"] opaque clock : IO UInt64
+end Raw
 
-@[extern "arest_db_open"] opaque rawOpen (path : @& String) : IO Raw
-@[extern "arest_db_exec"] opaque rawExec (db : @& Raw) (cell : @& String) (sql : @& String) : IO Unit
-@[extern "arest_db_query"] opaque rawQuery (db : @& Raw) (cell : @& String) (sql : @& String) (args : @& Array String) :
-  IO (Array (Array String))
+namespace Host
+
+/-- Answers a statement in the file of a store, its rows as texts. `old` reads what was there before the step began. -/
+@[noinline] def sql (path : String) (old : Bool) (text : String) (args : Array String) : Act (Array (Array String)) := do
+  match ← (Raw.query path old text args.items).toBaseIO with
+  | .ok rows => return ⟨rows.map (⟨·⟩)⟩
+  | .error e => throw e.toString
+/-- Forgets the file of a store, and with `gone` takes it away. -/
+@[noinline] def close (path : String) (gone : Bool) : Act Unit := do
+  match ← (Raw.close path).toBaseIO with | _ => pure ()
+  if gone then for p in [path, path ++ "-wal", path ++ "-shm"] do
+    match ← (IO.FS.removeFile p).toBaseIO with | _ => pure ()
+/-- Microseconds since 1970. -/
+@[noinline] def clock : Act Nat := do match ← Raw.clock.toBaseIO with | .ok t => return t.toNat | .error _ => return 0
+/-- The text of a file, or nothing where there is none. -/
+@[noinline] def fileText (path : String) : Act (Option String) := do
+  match ← (IO.FS.readFile path).toBaseIO with | .ok t => return some t | .error _ => return none
+/-- What stands in a folder, each with whether it is a folder; nothing where there is no folder. -/
+@[noinline] def folder (path : String) : Act (Option (Array (String × Bool))) := do
+  match ← (System.FilePath.readDir path).toBaseIO with
+  | .error _ => return none
+  | .ok es => do
+    let mut out : _root_.Array (String × Bool) := .empty
+    for e in es do out := out.push (e.fileName, ← e.path.isDir)
+    return some ⟨out⟩
+/-- Calls another service: a method, an address, headers and what is sent; the status and what came back. -/
+@[noinline] def call (method url : String) (headers : Array (String × String)) (body : String) : Act (Nat × String) := do
+  let mut config := s!"url = \"{url}\"\nrequest = \"{method}\"\n"
+  for (k, v) in headers do config := config ++ s!"header = \"{k}: {v}\"\n"
+  if body != "" then config := config ++ "data-raw = \"" ++ ((body.replace "\\" "\\\\").replace "\"" "\\\"").replace "\n" "\\n" ++ "\"\n"
+  match ← (IO.Process.output { cmd := "curl", args := .mk ["-sS", "--max-time", "30", "-w", "\n%{http_code}", "--config", "-"] } (some config)).toBaseIO with
+  | .error e => throw e.toString
+  | .ok o =>
+    if o.exitCode != 0 then throw o.stderr
+    let parts := o.stdout.splitOn "\n"
+    return ((parts.getLast!.toNat?).getD 0, "\n".intercalate parts.dropLast)
+/-- What the one who runs the host has set under a name, as a key to a service. -/
+@[noinline] def setting (name : String) : Act String := do
+  match ← (IO.getEnv name : BaseIO (Option String)) with | some v => return v | none => return ""
+
+end Host
 
 /-- A store: a file, and the cell of it that holds the store. Every name a question uses is relative to the cell, and the
 cell is put before it when the question is asked. So no question to a store can name what is outside its cell. -/
 structure Db where
-  raw : Raw
+  path : String
   cell : String := ""
-  deriving Nonempty
+  /-- reads the state before the step -/
+  old : Bool := false
+  deriving Inhabited
 
-def dbOpen (path : String) : IO Db := return { raw := ← rawOpen path }
-def dbExec (db : Db) (sql : String) : IO Unit := rawExec db.raw db.cell sql
-def dbQuery (db : Db) (sql : String) (args : Array String) : IO (Array (Array String)) := rawQuery db.raw db.cell sql args
+/-- A statement with its cell put before each name that is relative to it, which the character 1 marks. -/
+def placed (cell sql : String) : String := sql.swap "\x01" cell
 
-/-- The mark that opens a name in a store, where the cell goes. -/
-def cellMark : String := "\x01"
-
-/-- Microseconds since 1970. -/
-@[extern "arest_clock"] opaque clock : IO UInt64
-@[extern "arest_listen"] opaque listen (port : UInt16) : IO Unit
-@[extern "arest_next"] opaque nextRequest (wait : UInt32) : IO (Nat × ByteArray)
-@[extern "arest_send"] opaque sendBytes (conn : UInt32) (bytes : @& ByteArray) (how : UInt8) : IO Bool
+def dbExec (db : Db) (sql : String) : Act Unit := do let _ ← Host.sql db.path db.old (placed db.cell sql) #[]
+def dbQuery (db : Db) (sql : String) (args : Array String) : Act (Array (Array String)) := Host.sql db.path db.old (placed db.cell sql) args
 
 end Arest

@@ -1,10 +1,7 @@
-import Std.Data.HashMap
-import Std.Data.HashSet
 import Arest.Schema
 /-! The relational mapping: a functional fact is a column in the table of the type it is a function of, every other
 fact type has a table of its own, and a fact type that is an object is the table of that object. -/
 namespace Arest
-open Std (HashMap HashSet)
 
 structure Col where
   name : String
@@ -56,11 +53,11 @@ def shortWords (s : String) : String :=
   match words s with
   | w :: r => if ["is", "was", "are", "has", "were", "a", "an"].contains w then
       match r with
-      | "a" :: r => " ".intercalate r | "an" :: r => " ".intercalate r | r => " ".intercalate r
-    else " ".intercalate (w :: r)
+      | "a" :: r => " ".between r | "an" :: r => " ".between r | r => " ".between r
+    else " ".between (w :: r)
   | [] => ""
 
-def joinWords (xs : List String) : String := " ".intercalate (xs.filter (· != ""))
+def joinWords (xs : List String) : String := " ".between (xs.filter (· != ""))
 
 /-- The label of the role `r` of a fact type, said of the instance that plays the other one. -/
 def roleLabel (s : Schema) (f : FType) (r : Nat) : String := Id.run do
@@ -73,13 +70,13 @@ def roleLabel (s : Schema) (f : FType) (r : Nat) : String := Id.run do
         let mut out := []
         for i in [0:rd.words.size] do
           out := out ++ [rd.words[i]!]
-          if i < rd.order.size && rd.order[i]! == r then out := out ++ [(rd.adjs[i]!).replace "-" "", noun]
+          if i < rd.order.size && rd.order[i]! == r then out := out ++ [(rd.adjs[i]!).swap "-" "", noun]
         let t := joinWords out
         return if t == noun ++ " has" then noun else t
       | none => return noun
   let n := rd.words.size
   let verb := shortWords (joinWords (rd.words.toList.take (n-1)))
-  return joinWords [verb, (rd.adjs.back?.getD "").replace "-" "", noun]
+  return joinWords [verb, (rd.adjs.back?.getD "").swap "-" "", noun]
 
 def unaryLabel (f : FType) : String := match f.readings[0]? with
   | some rd => shortWords (joinWords rd.words.toList)
@@ -95,19 +92,19 @@ abbrev M := StateM MapSt
 def freshName (taken : HashSet String) (n : String) : String := Id.run do
   let mut k := 2
   let mut x := n
-  while taken.contains x.toLower do x := n ++ " " ++ toString k; k := k + 1
+  while taken.contains x.lower do x := n ++ " " ++ toString k; k := k + 1
   return x
 
 def newTable (name : String) (type : Option Nat) : M Nat := do
   let st ← get
   let name := freshName st.names name
-  set { st with tables := st.tables.push { name, type }, names := st.names.insert name.toLower }
+  set { st with tables := st.tables.push { name, type }, names := st.names.insert name.lower }
   return st.tables.size
 
 def addCol (t : Nat) (c : Col) : M Nat := do
   let st ← get
   let tb := st.tables[t]!
-  let taken := tb.cols.foldl (fun (h : HashSet String) c => h.insert c.name.toLower) {}
+  let taken := tb.cols.foldl (fun (h : HashSet String) c => h.insert c.name.lower) {}
   let c := { c with name := freshName taken c.name }
   set { st with tables := st.tables.modify t fun tb => { tb with cols := tb.cols.push c } }
   return tb.cols.size
@@ -154,16 +151,16 @@ partial def mapSchema (s : Schema) : Map := Id.run do
     | some (rs, _) => rs
     | none => List.range s.facts[f]!.players.size
   -- the parts of an identifier
-  let byName : HashMap String Nat := s.types.zipIdx.foldl (fun h (o, i) => h.insert o.name.toLower i) {}
+  let byName : HashMap String Nat := s.types.zipIdx.foldl (fun h (o, i) => h.insert o.name.lower i) {}
   let rec comps (t : Nat) (depth : Nat) : Array (String × Nat) := Id.run do
     let r := roots[t]!
     let o := s.types[r]!
     if depth == 0 then return #[(o.name, r)]
     if o.ref.isEmpty then
       if let some f := o.objectifies then
-        return ((keyOf f).toArray.map fun i => comps s.facts[f]!.players[i]! (depth-1)).flatten
+        return ((keyOf f).seq.map fun i => comps s.facts[f]!.players[i]! (depth-1)).flatten
     if o.ref.size ≥ 2 then
-      return (o.ref.map fun n => match byName[n.toLower]? with
+      return (o.ref.map fun n => match byName[n.lower]? with
         | some u => if u == r then #[(n, r)] else
             let c := comps u (depth-1)
             if c.size == 1 then #[(n, c[0]!.2)] else c
@@ -237,16 +234,16 @@ partial def mapSchema (s : Schema) : Map := Id.run do
           let cs := compsOf[u]!
           let label := roleLabel s ft o
           let mut cols := #[]
-          let taken := st.tables[k]!.cols.map (·.name.toLower)
+          let taken := st.tables[k]!.cols.map (·.name.lower)
           for (n, ut) in cs do
-            let name := if cs.size == 1 then label else if taken.contains n.toLower then label ++ " " ++ n else n
+            let name := if cs.size == 1 then label else if taken.contains n.lower then label ++ " " ++ n else n
             let (c, st1) := (addCol k { name, type := ut, notNull := must' }).run st
             st := st1; cols := cols.push c
           let roles := if r == 0 then #[key, cols] else #[cols, key]
           places := places.set! f (some { table := k, roles })
           let alt := (uniq[f]!.filter fun (rs, _) => rs == [o]).map (·.2)
           if !alt.isEmpty then
-            st := { st with tables := st.tables.modify k fun tb => { tb with alts := tb.alts.push (cols, alt.toArray) } }
+            st := { st with tables := st.tables.modify k fun tb => { tb with alts := tb.alts.push (cols, alt.seq) } }
       | none =>
         -- a table of its own, or of the object that it is
         -- what is entered beside what follows; the two together are the view
@@ -267,7 +264,7 @@ partial def mapSchema (s : Schema) : Map := Id.run do
           let u := ft.players[i]!
           let cs := compsOf[u]!
           let adj := match ft.readings[0]? with
-            | some rd => match rd.order.findIdx? (· == i) with | some j => (rd.adjs[j]!).replace "-" "" | none => ""
+            | some rd => match rd.order.findIdx? (· == i) with | some j => (rd.adjs[j]!).swap "-" "" | none => ""
             | none => ""
           let mut cols := #[]
           for (n, ut) in cs do
@@ -275,13 +272,13 @@ partial def mapSchema (s : Schema) : Map := Id.run do
             let (c, st1) := (addCol k { name := nm, type := ut, notNull := true }).run st
             st := st1; cols := cols.push c
           roles := roles.push cols
-        let key := ((keyOf f).toArray.map (roles[·]!)).flatten
+        let key := ((keyOf f).seq.map (roles[·]!)).flatten
         if !withId then
           st := { st with tables := st.tables.modify k fun tb => { tb with key } }
           if let some t := obj then st := { st with tableOf := st.tableOf.set! roots[t]! (some k) }
         let us := if withId then uniq[f]! else uniq[f]!.drop 1
         for (rs, text) in us do
-          let cols := (rs.toArray.map (roles[·]!)).flatten
+          let cols := (rs.seq.map (roles[·]!)).flatten
           if rs.mergeSort != (keyOf f).mergeSort || withId then
             st := { st with tables := st.tables.modify k fun tb => { tb with alts := tb.alts.push (cols, #[text]) } }
         places := places.set! f (some { table := k, roles, own := true })
@@ -294,7 +291,7 @@ partial def mapSchema (s : Schema) : Map := Id.run do
           | none => none
         if let some ((k, _) :: _) := cols.mapM id then
           if cols.all fun | some (k', cs) => k' == k && cs != st.tables[k]!.key | none => false then
-            let key := (cols.filterMap fun x => x.map (·.2)).toArray.flatten
+            let key := (cols.filterMap fun x => x.map (·.2)).seq.flatten
             st := { st with tables := st.tables.modify k fun tb => { tb with alts := tb.alts.push (key, #[c.text]) } }
   -- an object type that is said to have an instance and plays no role that keeps one
   for x in s.said do
@@ -318,25 +315,26 @@ partial def mapSchema (s : Schema) : Map := Id.run do
         if !cols.isEmpty && !isPrefix tb.key && !(tb.alts.any fun (k, _) => isPrefix k) then
           if tableOf[s.facts[f]!.players[i]!]!.isSome || !s.types[s.facts[f]!.players[i]!]!.isValue then
             index := index.modify p.table fun h => h.insert cols
-  let tables := st.tables.zipIdx.map fun (tb, i) => { tb with index := (index[i]!.toArray.map (·.toArray)).qsort fun a b => a.toList < b.toList }
+  let tables := st.tables.zipIdx.map fun (tb, i) => { tb with index := ((index[i]!.s.values.toList.mergeSort fun a b => !(before b a)).map (·.seq)).seq }
   return { tables, places, tableOf, used, comps := compsOf.map (·.map (·.1)), uniq, must, rules }
 
 /-! ### Data definition -/
 
-def sqlName (s : String) : String := "\"" ++ s.replace "\"" "\"\"" ++ "\""
+
+def sqlName (s : String) : String := "\"" ++ s.swap "\"" "\"\"" ++ "\""
 
 /-- The name of a table or a view, relative to the cell of the store. -/
-def storeName (s : String) : String := "\"\x01" ++ s.replace "\"" "\"\"" ++ "\""
+def storeName (s : String) : String := "\"\x01" ++ s.swap "\"" "\"\"" ++ "\""
 
 /-- A value written into a view. -/
 def sqlText (x : String) : String :=
-  "'" ++ ((x.replace "'" "''").replace "\x01" "").replace "?" "'||char(63)||'" ++ "'"
+  "'" ++ ((x.swap "'" "''").swap "\x01" "").swap "?" "'||char(63)||'" ++ "'"
 
 def Table.ddl (t : Table) : Array String := Id.run do
-  let names := fun (cs : Array Nat) => ", ".intercalate (cs.toList.map fun c => sqlName t.cols[c]!.name)
+  let names := fun (cs : Array Nat) => ", ".between (cs.toList.map fun c => sqlName t.cols[c]!.name)
   let cols := t.cols.toList.map fun c => sqlName c.name ++ (if c.notNull then " NOT NULL" else "")
   let alts := t.alts.toList.map fun (a, _) => s!"UNIQUE ({names a})"
-  let mut out := #[s!"CREATE TABLE {storeName t.name} ({", ".intercalate (cols ++ [s!"PRIMARY KEY ({names t.key})"] ++ alts)}) WITHOUT ROWID"]
+  let mut out := #[s!"CREATE TABLE {storeName t.name} ({", ".between (cols ++ [s!"PRIMARY KEY ({names t.key})"] ++ alts)}) WITHOUT ROWID"]
   for (cs, i) in t.index.zipIdx do
     out := out.push s!"CREATE INDEX {storeName (t.name ++ " by " ++ toString (i+1))} ON {storeName t.name} ({names cs})"
   return out
@@ -347,7 +345,7 @@ def Table.notation (t : Table) : String :=
     let c := t.cols[i]!
     let n := if t.key.contains i then "*" ++ c.name else c.name
     if c.notNull then n else "[" ++ n ++ "]"
-  let alts := t.alts.toList.map fun (a, _) => " unique (" ++ ", ".intercalate (a.toList.map fun i => t.cols[i]!.name) ++ ")"
-  s!"{t.name}({", ".intercalate ((List.range t.cols.size).map col)}){String.join alts}"
+  let alts := t.alts.toList.map fun (a, _) => " unique (" ++ ", ".between (a.toList.map fun i => t.cols[i]!.name) ++ ")"
+  s!"{t.name}({", ".between ((List.range t.cols.size).map col)}){String.join alts}"
 
 end Arest

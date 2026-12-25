@@ -3,18 +3,24 @@ import Arest.Machine
 /-! One command is one step: its facts are resolved to rows, what follows is derived, every constraint that a change
 concerns is asked, and the step is kept whole or not at all. -/
 namespace Arest
-open Std (HashMap HashSet)
+
+instance : Key Fact := ⟨fun x => .ofText (nameOf (numeral x.f :: x.args))⟩
+
+/-- The questions that a change of each fact type puts, as far as they were put before. -/
+abbrev Probes := HashMap (Nat × Bool) (Array Probe)
 
 structure Live where
   a : App
   v : Vocab
   uses : Uses
   db : Db
-  /-- reads the state before the step -/
-  old : Db
-  probes : IO.Ref (HashMap (Nat × Bool) (Array Probe))
+  probes : Probes := {}
   /-- the fact types kept in each table -/
   factsIn : Array (List Nat)
+  deriving Inhabited
+
+/-- What reads the state before the step. -/
+def Live.old (l : Live) : Db := { l.db with old := true }
 
 /-- A sentence that a step breaks, and who breaks it. -/
 structure Broken where
@@ -44,14 +50,15 @@ structure StepSt where
   /-- changes whose consequences are not yet drawn -/
   queue : Array (Bool × Fact) := #[]
   changed : HashMap Fact Bool := {}
+  probes : Probes := {}
 
-abbrev S := StateT StepSt IO
+abbrev S := StateT StepSt Act
 
 def inputs (l : Live) (f : Nat) (args : List String) : Array String :=
-  ((args.zip l.a.s.facts[f]!.players.toList).toArray.map fun (x, t) => splitId (width l.a t) x).flatten
+  ((args.zip l.a.s.facts[f]!.players.toList).seq.map fun (x, t) => splitId (width l.a t) x).flatten
 
 /-- Asks a statement with the values told. -/
-def answer (db : Db) (st : Stmt) (told : Array String) : IO (Array (List String)) := do
+def answer (db : Db) (st : Stmt) (told : Array String) : Act (Array (List String)) := do
   let args := st.args.map fun | .input i => told[i]?.getD nul | .lit s => s
   let rows ← dbQuery db st.sql args
   if st.widths.isEmpty then return rows.map fun _ => []
@@ -64,7 +71,7 @@ def answer (db : Db) (st : Stmt) (told : Array String) : IO (Array (List String)
     return out
 
 /-- Whether a fact holds, entered or derived. -/
-def holds (l : Live) (db : Db) (x : Fact) : IO Bool := do
+def holds (l : Live) (db : Db) (x : Fact) : Act Bool := do
   let ps := l.a.s.facts[x.f]!.players
   let vs := List.range ps.size
   let st := ask l.a { vars := ps, clauses := [.fact x.f (vs.map .var)] } vs [] (some 1)
@@ -75,8 +82,8 @@ def addBroken (xs : Array Broken) (b : Broken) : Array Broken :=
   match xs.findIdx? (·.text == b.text) with
   | none => xs.push b
   | some i => xs.modify i fun x =>
-    if b.who == "" || x.who == b.who || x.who.endsWith "…" || (x.who.splitOn b.who).length > 1 then x
-    else if (x.who.splitOn "; ").length ≥ 5 then { x with who := x.who ++ "; …" }
+    if b.who == "" || x.who == b.who || x.who.ends "…" || (x.who.parts b.who).length > 1 then x
+    else if (x.who.parts "; ").length ≥ 5 then { x with who := x.who ++ "; …" }
     else { x with who := x.who ++ "; " ++ b.who }
 
 def breaks (b : Broken) : S Unit := modify fun st => { st with out := { st.out with broken := addBroken st.out.broken b } }
@@ -87,17 +94,17 @@ def tell (came : Bool) (x : Fact) : S Unit := modify fun st =>
   { st with queue := st.queue.push (came, x), changed := st.changed.insert x came, out := { st.out with changes := st.out.changes.push (came, x) } }
 
 def sayWho (s : Schema) (types : List Nat) (vals : List String) : String :=
-  ", ".intercalate <| (types.zip vals).filterMap fun (t, v) => if v == nul then none else some s!"{s.tname t} '{v}'"
+  ", ".between <| (types.zip vals).filterMap fun (t, v) => if v == nul then none else some s!"{s.tname t} '{v}'"
 
 def tableCols (l : Live) (t : Nat) (cols : Array Nat) : String :=
-  ", ".intercalate (cols.toList.map fun c => sqlName l.a.m.tables[t]!.cols[c]!.name)
+  ", ".between (cols.toList.map fun c => sqlName l.a.m.tables[t]!.cols[c]!.name)
 
 def whereKey (l : Live) (t : Nat) (cols : Array Nat) : String :=
-  " AND ".intercalate (cols.toList.map fun c => sqlName l.a.m.tables[t]!.cols[c]!.name ++ "=?")
+  " AND ".between (cols.toList.map fun c => sqlName l.a.m.tables[t]!.cols[c]!.name ++ "=?")
 
 abbrev Rows := HashMap (Nat × String) Row
 
-def rowOf (l : Live) (rows : Rows) (t : Nat) (key : Array String) : IO Row := do
+def rowOf (l : Live) (rows : Rows) (t : Nat) (key : Array String) : Act Row := do
   match rows[(t, joinId key)]? with
   | some r => return r
   | none =>
@@ -111,7 +118,7 @@ def rowOf (l : Live) (rows : Rows) (t : Nat) (key : Array String) : IO Row := do
       return { table := t, key, before := none, now, gone := true }
 
 /-- Whether an instance plays a role in a fact that is not in its own row. -/
-def playsElsewhere (l : Live) (t : Nat) (key : Array String) : IO Bool := do
+def playsElsewhere (l : Live) (t : Nat) (key : Array String) : Act Bool := do
   let some ty := l.a.m.tables[t]!.type | return false
   for f in [0:l.a.s.facts.size] do
     match l.a.m.places[f]!, l.a.s.facts[f]!.kind with
@@ -206,7 +213,7 @@ partial def applyFacts (l : Live) (adds dels : Array Fact) : S Unit := do
       let ft := s.facts[x.f]!
       let parts := (x.args.zip ft.players.toList).map fun (v, t) => splitId (width l.a t) v
       if let some j := (List.range parts.length).find? fun j => parts[j]!.size != width l.a ft.players[j]! then
-        breaks { text := s!"{s.tname ft.players[j]!} is identified by {" and ".intercalate (m.comps[ft.players[j]!]!).toList}.", who := x.args[j]! }
+        breaks { text := s!"{s.tname ft.players[j]!} is identified by {" and ".between (m.comps[ft.players[j]!]!).toList}.", who := x.args[j]! }
         continue
       match ft.kind with
       | .said | .status _ | .part .. =>
@@ -303,17 +310,17 @@ partial def applyFacts (l : Live) (adds dels : Array Fact) : S Unit := do
       let got ← dbQuery l.db s!"SELECT 1 FROM {storeName tb.name} WHERE {whereKey l r.table cs} LIMIT 1" (cs.map (r.now[·]!))
       if !got.isEmpty then
         clash := true
-        for t in texts do breaks { text := t, who := ", ".intercalate (cs.toList.map fun c => s!"{tb.cols[c]!.name} '{r.now[c]!}'") }
+        for t in texts do breaks { text := t, who := ", ".between (cs.toList.map fun c => s!"{tb.cols[c]!.name} '{r.now[c]!}'") }
     if clash then continue
     match r.before with
     | some b =>
       if altered r then
-        let _ ← dbQuery l.db s!"INSERT INTO {storeName tb.name} VALUES ({", ".intercalate (r.now.toList.map fun _ => "?")})" r.now
+        let _ ← dbQuery l.db s!"INSERT INTO {storeName tb.name} VALUES ({", ".between (r.now.toList.map fun _ => "?")})" r.now
       else
         let cs := (Array.range tb.cols.size).filter fun c => b[c]! != r.now[c]!
         if !cs.isEmpty then
-          let _ ← dbQuery l.db s!"UPDATE {storeName tb.name} SET {", ".intercalate (cs.toList.map fun c => sqlName tb.cols[c]!.name ++ "=?")} WHERE {whereKey l r.table tb.key}" (cs.map (r.now[·]!) ++ r.key)
-    | none => let _ ← dbQuery l.db s!"INSERT INTO {storeName tb.name} VALUES ({", ".intercalate (r.now.toList.map fun _ => "?")})" r.now
+          let _ ← dbQuery l.db s!"UPDATE {storeName tb.name} SET {", ".between (cs.toList.map fun c => sqlName tb.cols[c]!.name ++ "=?")} WHERE {whereKey l r.table tb.key}" (cs.map (r.now[·]!) ++ r.key)
+    | none => let _ ← dbQuery l.db s!"INSERT INTO {storeName tb.name} VALUES ({", ".between (r.now.toList.map fun _ => "?")})" r.now
   -- of whom nothing more is said, nothing is left
   let tidy := looked.map fun (t, k) => (t, joinId k)
   for r in writes do
@@ -348,41 +355,40 @@ def checkValues (l : Live) (x : Fact) : S Unit := do
       if !o.values.isEmpty then
         let inRange := fun (a : String) (b : Option String) => match b with
           | none => a == v
-          | some hi => isNumeral v && isNumeral a && isNumeral hi && !(less v a) && !(less hi v) || (!isNumeral a && a ≤ v && v ≤ hi)
+          | some hi => isNumeral v && isNumeral a && isNumeral hi && !(less v a) && !(less hi v) || (!isNumeral a && !Text.less v a && !Text.less hi v)
         if !o.values.any fun (a, b) => inRange a b then
           let text := (s.constraints.find? fun c => c.shape == .values u).map (·.text)
           breaks { text := text.getD s!"{o.name} has possible values.", who := s!"{o.name} '{v}'" }
-      let d := o.dtype.toLower
-      if ["decimal", "integer", "number", "money", "float", "real", "unsigned", "signed", "counter", "double"].any (fun k => (d.splitOn k).length > 1) && !isNumeral v then
+      let d := o.dtype.lower
+      if ["decimal", "integer", "number", "money", "float", "real", "unsigned", "signed", "counter", "double"].any (fun k => (d.parts k).length > 1) && !isNumeral v then
         breaks { text := s!"The data type of {o.name} is {o.dtype}.", who := s!"{o.name} '{v}'" }
 where
   less (a b : String) : Bool := Id.run do
     -- numerals by value: the sign, the whole part, then the decimals
     let parse := fun (s : String) =>
-      let neg := s.startsWith "-"
-      let s := if neg then (s.drop 1).toString else s
-      let (i, d) := match s.splitOn "." with | [i, d] => (i, d) | _ => (s, "")
-      (neg, i.toNat?.getD 0, d)
+      let neg := s.starts "-"
+      let s := if neg then (s.rest 1) else s
+      let (i, d) := match s.parts "." with | [i, d] => (i, d) | _ => (s, "")
+      (neg, i.nat?.getD 0, d)
     let (na, ia, da) := parse a
     let (nb, ib, db) := parse b
     if na != nb then return na
     let n := max da.length db.length
-    let pad := fun (d : String) => ((d ++ String.ofList (List.replicate (n - d.length) '0')).toNat?).getD 0
+    let pad := fun (d : String) => ((d ++ String.join (List.replicate (n - d.length) "0")).nat?).getD 0
     let x := (ia, pad da); let y := (ib, pad db)
     let lt := x.1 < y.1 || (x.1 == y.1 && x.2 < y.2)
     return if na then (y.1 < x.1 || (y.1 == x.1 && y.2 < x.2)) else lt
 
-def probesFor (l : Live) (f : Nat) (came : Bool) : IO (Array Probe) := do
-  let m ← l.probes.get
-  match m[(f, came)]? with
+def probesFor (l : Live) (f : Nat) (came : Bool) : S (Array Probe) := do
+  match (← get).probes[(f, came)]? with
   | some ps => return ps
   | none =>
     let ps := allProbes l.a l.uses f came
-    l.probes.modify (·.insert (f, came) ps)
+    modify fun st => { st with probes := st.probes.insert (f, came) ps }
     return ps
 
 /-- The answers of a probe to a change. -/
-def runProbe (l : Live) (p : Probe) (told : Array String) : IO (Array (List String)) := do
+def runProbe (l : Live) (p : Probe) (told : Array String) : Act (Array (List String)) := do
   let db := if p.before then l.old else l.db
   match p.seed with
   | none => answer db p.main told
@@ -465,10 +471,20 @@ where
     holds { l with a } l.db y
   s := l.a.s
 
-/-- One command: facts to say and facts to take back. -/
-def step (l : Live) (adds dels : Array Fact) : IO Outcome := do
+/-- Runs a step of a store, which is kept whole or not at all. The store remembers the questions it had to make. -/
+def whole {α : Type} [Inhabited α] (l : Live) (run : S α) : Act (Live × Outcome × α) := do
   dbExec l.db "BEGIN IMMEDIATE"
-  let run : S Unit := do
+  try
+    let (x, st) ← run.run { probes := l.probes }
+    dbExec l.db (if st.out.ok then "COMMIT" else "ROLLBACK")
+    return ({ l with probes := st.probes }, st.out, x)
+  catch e =>
+    try dbExec l.db "ROLLBACK" catch _ => pure ()
+    throw e
+
+/-- One command: facts to say and facts to take back. -/
+def step (l : Live) (adds dels : Array Fact) : Act (Live × Outcome) := do
+  let (l, o, _) ← whole l do
     let adds' := adds.filter (!dels.contains ·)
     let dels' := dels.filter (!adds.contains ·)
     for x in adds' do
@@ -479,12 +495,6 @@ def step (l : Live) (adds dels : Array Fact) : IO Outcome := do
       else checkValues l x
     if (← get).out.broken.isEmpty then applyFacts l adds' dels'
     if (← get).out.broken.isEmpty then settle l adds'
-  try
-    let (_, st) ← run.run {}
-    if st.out.ok then dbExec l.db "COMMIT" else dbExec l.db "ROLLBACK"
-    return st.out
-  catch e =>
-    try dbExec l.db "ROLLBACK" catch _ => pure ()
-    throw e
+  return (l, o)
 
 end Arest

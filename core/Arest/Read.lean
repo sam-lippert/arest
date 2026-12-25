@@ -77,7 +77,7 @@ def factType (readings : Array (Reading × List String)) (players : Array Nat) (
     return f
   | none =>
     let f := st.s.facts.size
-    let key := camel (r0.fill fun i => (r0.adjs[i]!).replace "-" "" ++ " " ++ st.s.tname players[r0.order[i]!]!)
+    let key := camel (r0.fill fun i => (r0.adjs[i]!).swap "-" "" ++ " " ++ st.s.tname players[r0.order[i]!]!)
     let mut key := key
     let mut n := 2
     while st.v.keys.contains key do key := camel (r0.fill fun i => st.s.tname players[r0.order[i]!]!) ++ toString n; n := n + 1
@@ -127,12 +127,12 @@ def declareParts (t : Nat) : R Unit := do
   let o := st.s.types[t]!
   for i in [0:o.ref.size] do
     let n := o.ref[i]!
-    let known := st.v.names[n]? <|> (st.s.types.findIdx? fun u => u.name.toLower == n.toLower)
+    let known := st.v.names[n]? <|> (st.s.types.findIdx? fun u => u.name.lower == n.lower)
     if o.ref.size == 1 && known.isNone then continue
     let u ← match known with
       | some u => pure u
       | none => do
-        let u ← typeNamed (" ".intercalate ((words n).map cap))
+        let u ← typeNamed (" ".between ((words n).map cap))
         onType u fun x => { x with isValue := true, declared := true }
         pure u
     let r : Reading := { words := #["", "has", ""], adjs := #["", ""], order := #[0, 1] }
@@ -169,13 +169,13 @@ def instances (s : Schema) (vs : List Nat) : P (List Clause) := do
 def numbered (s : Schema) (text : String) (deontic : Bool) (univ : List Nat) (cs : List Clause) : P (List Constraint) := do
   let e ← get
   let mk := fun shape (ds : List Path) => ({ text, deontic, shape, denials := ds } : Constraint)
-  let locals := (outerAll cs).eraseDups.filter (!univ.contains ·)
+  let locals := (outerAll cs).unique.filter (!univ.contains ·)
   let roleOf := fun (args : List Term) (v : Nat) => args.findIdx? (· == .var v)
   -- the one application a mapping can read a key or a mandatory role from
   let single := match cs with
     | [.fact f args] =>
       let vs := args.filterMap termVar
-      if vs.length == args.length && vs.eraseDups.length == vs.length then some (f, args) else none
+      if vs.length == args.length && vs.unique.length == vs.length then some (f, args) else none
     | _ => none
   let some' : P Constraint := do
     let denial ← pathOf ((← instances s univ) ++ [.no locals cs])
@@ -228,7 +228,7 @@ def isCmp : Clause → Bool
 /-- What offends “if these then those”. -/
 def implied (body head : List Clause) (before : Nat) : P (List Path) := do
   let e ← get
-  let locals := ((outerAll head).filter fun v => v ≥ before && v < e.vars.size).eraseDups
+  let locals := ((outerAll head).filter fun v => v ≥ before && v < e.vars.size).unique
   if locals.isEmpty && head.length > 1 then
     head.mapM fun h => match h with
       | .cmp op a b => pathOf (body ++ [.cmp (negateCmp op) a b])
@@ -343,7 +343,7 @@ partial def choices (c : Ctx) (i : Nat) : P (List (List Clause × List Nat)) := 
   let names := (← get).names
   let before := (← get).vars.size
   let r ← conj c i
-  let locals := (outerAll r.cs).eraseDups.filter (· ≥ before)
+  let locals := (outerAll r.cs).unique.filter (· ≥ before)
   modify fun e => { e with names }
   let k := if wordAt c r.next == ";" || wordAt c r.next == "or" then r.next + 1 else r.next
   let k := if k > r.next && (wordAt c k == "or" || wordAt c k == "and") then k + 1 else k
@@ -379,7 +379,7 @@ partial def constraint (c : Ctx) (text : String) (deontic : Bool) (i : Nat) : P 
     match hs with
     | [h] => return [{ text, deontic, shape := .subset, denials := ← implied b.cs h before }]
     | _ =>
-      let nos := hs.map fun h => Clause.no ((outerAll h).eraseDups.filter (· ≥ before)) h
+      let nos := hs.map fun h => Clause.no ((outerAll h).unique.filter (· ≥ before)) h
       return [{ text, deontic, shape := .subset, denials := [← pathOf (b.cs ++ nos)] }]
   if w == "for" then
     let j := if saysAt c (i+1) ["each", "pair", "of"] then i + 4 else i + 1
@@ -407,7 +407,7 @@ partial def constraint (c : Ctx) (text : String) (deontic : Bool) (i : Nat) : P 
     let (alts, n) ← alternatives c k
     if n < c.xs.size then throw s!"words are left over: “{itemsText c.s (c.xs.extract n c.xs.size)}”"
     if let [cs] := alts then return ← numbered c.s text deontic us cs
-    return ← chosen c.s text deontic false true us (alts.map fun a => (a, (outerAll a).eraseDups.filter (!us.contains ·)))
+    return ← chosen c.s text deontic false true us (alts.map fun a => (a, (outerAll a).unique.filter (!us.contains ·)))
   if saysAt c i ["in", "each", "population", "of"] then
     let some k := findSeq c.xs [","] i | throw "no comma after the population"
     let some y := slotAt c.xs (k+1) | throw "no noun"
@@ -416,7 +416,7 @@ partial def constraint (c : Ctx) (text : String) (deontic : Bool) (i : Nat) : P 
     return ← spanning { c with xs := c.xs.extract 0 k } text deontic nouns (i+4)
   let (nouns, k) := nounList c.xs i
   if nouns.size > 0 && (nouns[0]!.quant == .each) then
-    if (wordAt c k).startsWith "combination" then
+    if (wordAt c k).starts "combination" then
       let some p := findSeq c.xs ["population", "of"] k | throw "no population"
       return ← spanning c text deontic nouns (p+2)
   match slotAt c.xs i with
@@ -441,7 +441,7 @@ partial def constraint (c : Ctx) (text : String) (deontic : Bool) (i : Nat) : P 
       let c' := { c with xs := c.xs.set! i (.s { y with quant := .ref u }) }
       let (alts, n) ← alternatives c' i
       if n < c.xs.size then throw "words are left over"
-      return ← chosen c.s text deontic false true [u] (alts.map fun a => (a, (outerAll a).eraseDups.filter (· != u)))
+      return ← chosen c.s text deontic false true [u] (alts.map fun a => (a, (outerAll a).unique.filter (· != u)))
     let r ← whole (← conj c i)
     let e ← get
     if e.universals.isEmpty && e.cards.isEmpty then throw "it says neither each nor how many"
@@ -524,14 +524,14 @@ def implication (c : Ctx) (text : String) (marked : Bool) : P Meaning := do
     | _ => throw "its conclusion is not one fact"
   let [b] := alts | throw "a constraint with an or in its condition"
   -- “H if B” reads the head first, so what only it names stands before the body's nouns
-  let headOnly := (outerAll head.cs).eraseDups.filter (!(outerAll b).contains ·)
+  let headOnly := (outerAll head.cs).unique.filter (!(outerAll b).contains ·)
   let _ := mid
   let one : P (List Path) := do
     if headOnly.isEmpty then implied b head.cs e.vars.size
     else return [← pathOf (b ++ [.no headOnly head.cs])]
   let mut cs : List Constraint := [{ text, shape := .subset, denials := ← one }]
   if only then
-    let bodyOnly := (outerAll b).eraseDups.filter (!(outerAll head.cs).contains ·)
+    let bodyOnly := (outerAll b).unique.filter (!(outerAll head.cs).contains ·)
     cs := cs ++ [{ text, shape := .subset, denials := [← pathOf (head.cs ++ [.no bodyOnly b])] }]
   return .constraints cs
 
@@ -620,7 +620,7 @@ def meaning (c : Ctx) (sn : Sentence) : Except String Meaning := do
       let mark := Mark.ofString sn.lead
       if marked && mark.derived then return .rules [r]
       -- said without a mark, it constrains who is asserted to be one
-      let locals := (outerAll r.body.clauses).eraseDups.filter fun v => !r.args.contains (Term.var v)
+      let locals := (outerAll r.body.clauses).unique.filter fun v => !r.args.contains (Term.var v)
       let denial : Path := { vars := r.body.vars, clauses := [.fact r.head r.args, .no locals r.body.clauses] }
       return .constraints [{ text, shape := .subtype 0, denials := [denial] }]
   if (findSeq c.xs ["if"]).isSome || (findSeq c.xs ["iff"]).isSome then

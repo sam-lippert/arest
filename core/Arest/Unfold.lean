@@ -3,7 +3,6 @@ import Arest.Map
 one of its rules does, so a path with one is as many paths as it has rules. Recursion stops at a fact type that is
 followed from itself: it stays one step, answered by a view. -/
 namespace Arest
-open Std (HashMap)
 
 structure App where
   s : Schema
@@ -175,7 +174,7 @@ def ways (a : App) (p : Path) (keep : List Nat) : List Path := Id.run do
 
 /-- The fact types a rule or a type speaks of. -/
 def supports (s : Schema) (m : Map) (f : Nat) : List Nat :=
-  (m.rules[f]!.flatMap fun r => (legsAll s.rules[r]!.body.clauses).map (·.1)).eraseDups
+  (m.rules[f]!.flatMap fun r => (legsAll s.rules[r]!.body.clauses).map (·.1)).unique
 
 /-- The app of a schema: its mapping, and which derived facts follow from themselves. -/
 partial def buildApp (s : Schema) : App := Id.run do

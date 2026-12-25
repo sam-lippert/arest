@@ -82,7 +82,7 @@ def readMachines : R Unit := do
 /-- Who plays a role is of the role's type: where the type is defined, its definition must hold. -/
 def roleTypes : R Unit := do
   let s := (← get).s
-  let mut rules : Std.HashMap Nat String := {}
+  let mut rules : HashMap Nat String := {}
   for r in s.rules do rules := rules.insertIfNew r.head r.text
   let mut out := #[]
   for (f, i) in s.facts.zipIdx do

@@ -1,10 +1,8 @@
-import Std.Data.HashMap
 import Arest.Schema
 /-! The words of the app: its object types, found by their longest name, and its readings, kept as one tree that is
 walked word by word. A noun with its quantifier is one step of the walk, so `Each Person lives in some City` and
 `Person 'Terry' lives in City 'Seattle'` take the way that `Person lives in City` laid. -/
 namespace Arest
-open Std (HashMap)
 
 /-- How a noun is introduced. -/
 inductive Quant where
@@ -51,7 +49,7 @@ structure Node where
 
 abbrev Tree := Array Node
 
-def noun : String := "\x01"
+def noun : String := Text.ofCodes #[1]
 
 def Tree.add (t : Tree) (path : List String) (g : Target) : Tree := Id.run do
   let mut t := if t.isEmpty then #[{}] else t
@@ -62,7 +60,7 @@ def Tree.add (t : Tree) (path : List String) (g : Target) : Tree := Id.run do
     | none =>
       let n := t.size
       t := t.push {}
-      t := t.modify at' fun x => { x with next := x.next.insert p n, adjs := if p.endsWith "-" then p :: x.adjs else x.adjs }
+      t := t.modify at' fun x => { x with next := x.next.insert p n, adjs := if p.ends "-" then p :: x.adjs else x.adjs }
       at' := n
   t := t.modify at' fun x => if x.targets.contains g then x else { x with targets := x.targets.push g }
   return t
@@ -86,12 +84,19 @@ def Vocab.addType (v : Vocab) (name : String) (t : Nat) : Vocab :=
     let l := (l.takeWhile fun x => x.1.length > ws.length) ++ [(ws, t)] ++ (l.dropWhile fun x => x.1.length > ws.length)
     { v with names := v.names.insert name t, first := v.first.insert h l }
 
-def digitsOnly (s : String) : Bool := s != "" && s.all Char.isDigit
+def digitsOnly (s : String) : Bool := s.isDigits
+
+/-- A word without the characters at its end that are of a kind. -/
+def withoutEnd (s : String) (p : Nat → Bool) : String := Id.run do
+  let cs := Text.codes s
+  let mut n := cs.size
+  for _ in [0:cs.size] do if 0 < n && p cs[n-1]! then n := n - 1
+  return s.upto n
 
 /-- The type a name says from place `i`, its subscript, and the place after it. -/
 def Vocab.nounAt (v : Vocab) (ts : Array Tok) (i : Nat) : Option (Nat × String × Nat) := Id.run do
   let some (.w h) := ts[i]? | return none
-  let base := (h.dropEndWhile Char.isDigit).toString
+  let base := withoutEnd h isDigit
   let try1 := fun (key : String) => Id.run do
     let some l := v.first[key]? | return none
     for (ws, t) in l do
@@ -104,7 +109,7 @@ def Vocab.nounAt (v : Vocab) (ts : Array Tok) (i : Nat) : Option (Nat × String 
         match ts[j]! with
         | .w x =>
           if x == w then pure ()
-          else if j + 1 == i + n && x.startsWith w && digitsOnly (x.drop w.length).toString then sub := (x.drop w.length).toString
+          else if j + 1 == i + n && x.starts w && digitsOnly (x.rest w.length) then sub := (x.rest w.length)
           else ok := false
         | _ => ok := false
         if !ok then break
@@ -119,7 +124,7 @@ def numberWord (s : String) : Option Nat :=
   match s with
   | "one" => some 1 | "two" => some 2 | "three" => some 3 | "four" => some 4 | "five" => some 5 | "six" => some 6
   | "seven" => some 7 | "eight" => some 8 | "nine" => some 9 | "ten" => some 10
-  | _ => if digitsOnly s then s.toNat? else none
+  | _ => if digitsOnly s then s.nat? else none
 
 /-- The words after which `that` opens a clause. -/
 def modalWords : List String :=
@@ -129,14 +134,14 @@ def modalWords : List String :=
 partial def Vocab.items (v : Vocab) (ts : Array Tok) : Array Item := Id.run do
   let mut out : Array Item := #[]
   let mut i := 0
-  let word := fun (i : Nat) => match ts[i]? with | some (.w s) => if i == 0 then s.decapitalize else s | _ => ""
+  let word := fun (i : Nat) => match ts[i]? with | some (.w s) => if i == 0 then (s.upto 1).lower ++ s.rest 1 else s | _ => ""
   -- a noun, with a hyphened word before it
   let nounOrAdj := fun (i : Nat) =>
     match v.nounAt ts i with
     | some (t, s, j) => some (t, s, "", j)
     | none => match ts[i]? with
       | some (.w a) =>
-        if a.length > 1 && a.endsWith "-" then (v.nounAt ts (i+1)).map fun (t, s, j) => (t, s, a, j)
+        if a.length > 1 && a.ends "-" then (v.nounAt ts (i+1)).map fun (t, s, j) => (t, s, a, j)
         else if v.adjs.contains (a ++ "-") then (v.nounAt ts (i+1)).map fun (t, s, j) => (t, s, a ++ "-", j)
         else none
       | _ => none
@@ -201,7 +206,7 @@ partial def Vocab.items (v : Vocab) (ts : Array Tok) : Array Item := Id.run do
 
 /-- A sentence's items as they are read aloud. -/
 def itemsText (s : Schema) (xs : Array Item) : String :=
-  " ".intercalate <| xs.toList.map fun
+  " ".between <| xs.toList.map fun
     | .w s => s
     | .q s => "'" ++ s ++ "'"
     | .s x => (if x.adj == "" then "" else x.adj ++ " ") ++ s.tname x.ty ++ x.sub
@@ -222,10 +227,10 @@ def readingOf (xs : Array Item) : Reading × List String × Array Slot := Id.run
     | .q s => cur := ("'" ++ s ++ "'") :: cur; path := s :: path
     | .s y =>
       let c := if y.art == "" then cur else y.art :: cur
-      ws := ws.push (" ".intercalate c.reverse); cur := []
+      ws := ws.push (" ".between c.reverse); cur := []
       adjs := adjs.push y.adj; slots := slots.push y
       path := noun :: (if y.adj == "" then path else y.adj :: path)
-  ws := ws.push (" ".intercalate cur.reverse)
+  ws := ws.push (" ".between cur.reverse)
   return ({ words := ws, adjs, order := (Array.range slots.size) }, path.reverse, slots)
 
 /-- A reading with something said at each place, in the order of its places. -/
@@ -235,7 +240,7 @@ def Reading.fill (r : Reading) (at' : Nat → String) : String := Id.run do
     let w := r.words[i]!
     if w != "" then out := w :: out
     if i < r.order.size then out := at' i :: out
-  return " ".intercalate out.reverse
+  return " ".between out.reverse
 
 def FType.text (s : Schema) (f : FType) (r : Nat := 0) : String :=
   match f.readings[r]? with
@@ -250,7 +255,7 @@ def sayFact (s : Schema) (x : Fact) (r : Nat := 0) : String :=
     | none => f.key
     | some rd => rd.fill fun i =>
       (if rd.adjs[i]! == "" then "" else rd.adjs[i]! ++ " ") ++ s.tname (f.players[rd.order[i]!]!) ++ " '" ++
-        ((x.args[rd.order[i]!]?).getD "").replace "'" "''" ++ "'"
+        ((x.args[rd.order[i]!]?).getD "").swap "'" "''" ++ "'"
 
 /-! ### Walking the tree -/
 
@@ -273,7 +278,7 @@ partial def Tree.walk (t : Tree) (xs : Array Item) (node i : Nat) (slots : Array
   | some (.s y) =>
     if y.adj != "" then
       -- bound to the noun, or a word of the reading as any other
-      let plain := (y.adj.dropEndWhile (· == '-')).toString
+      let plain := withoutEnd y.adj (· == 45)
       let acc := match n.next[plain]? with
         | some m => into m { y with adj := "" } acc
         | none => acc

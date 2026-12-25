@@ -11,9 +11,9 @@ inductive Command where
 def ctxOf (l : Live) (toks : Array Tok) : Ctx := { s := l.a.s, v := l.v, xs := l.v.items toks }
 
 def factsOf (l : Live) (text : String) : Except String (Array Fact) := do
-  let ss := Scan.sentences "" (if text.trimAscii.toString.endsWith "." then text else text ++ ".")
+  let ss := Scan.sentences "" (if text.strip.ends "." then text else text ++ ".")
   let mut out := #[]
-  for sn in ss do out := out ++ (← factsSaid (ctxOf l sn.toks)).toArray
+  for sn in ss do out := out ++ (← factsSaid (ctxOf l sn.toks)).seq
   return out
 
 /-- “what Person lives in City 'Brisbane'” -/
@@ -27,32 +27,32 @@ def questionOf (l : Live) (text : String) : Except String (Path × List Nat) := 
   return ({ vars := e.vars, clauses := r.cs }, outs)
 
 /-- The values that answer a question, a row for each. -/
-def ask1 (l : Live) (q : Path) (outs : List Nat) : IO (Array (List String)) :=
+def ask1 (l : Live) (q : Path) (outs : List Nat) : Act (Array (List String)) :=
   let st := ask l.a q [] outs
   let n := st.widths.foldl (· + ·) 0
-  let order := if n == 0 then "" else " ORDER BY " ++ ", ".intercalate ((List.range n).map fun i => toString (i+1))
+  let order := if n == 0 then "" else " ORDER BY " ++ ", ".between ((List.range n).map fun i => toString (i+1))
   answer l.db { st with sql := st.sql ++ order } #[]
 
-def listed (xs : List String) : String := ", ".intercalate xs
+def listed (xs : List String) : String := ", ".between xs
 
 def sayOutcome (o : Outcome) : String :=
   let one := fun (b : Broken) => b.text ++ (if b.who == "" then "" else s!" ({b.who})")
-  let w := if o.warned.isEmpty then "" else "\nwarning: " ++ "\nwarning: ".intercalate (o.warned.toList.map one)
-  (if o.ok then "accepted" else "rejected: " ++ "\nrejected: ".intercalate (o.broken.toList.map one)) ++ w
+  let w := if o.warned.isEmpty then "" else "\nwarning: " ++ "\nwarning: ".between (o.warned.toList.map one)
+  (if o.ok then "accepted" else "rejected: " ++ "\nrejected: ".between (o.broken.toList.map one)) ++ w
 
-def answerQuestion (l : Live) (text : String) : IO String := do
+def answerQuestion (l : Live) (text : String) : Act String := do
   match questionOf l text with
   | .error e => return "rejected: " ++ e
   | .ok (q, outs) =>
     let rows ← ask1 l q outs
     if outs.isEmpty then return if rows.isEmpty then "no" else "yes"
     if rows.isEmpty then return "No " ++ listed (outs.map fun v => l.a.s.tname q.vars[v]!)
-    return listed (rows.toList.map fun r => " ".intercalate r)
+    return listed (rows.toList.map fun r => " ".between r)
 
 /-- The tables with their keys, and the views. -/
 def shown (l : Live) : List String :=
   (l.a.m.tables.toList.map Table.notation) ++ ((views l.a).filter (!hidden l.a ·)).map fun f =>
-    s!"view {l.a.s.facts[f]!.key}({", ".intercalate (factCols l.a f).toList})"
+    s!"view {l.a.s.facts[f]!.key}({", ".between (factCols l.a f).toList})"
 
 /-- The instance that a noun with a value names. -/
 def entityOf (l : Live) (text : String) : Except String (Entity × List (Nat × String)) := do
@@ -63,40 +63,43 @@ def entityOf (l : Live) (text : String) : Except String (Entity × List (Nat × 
   | [] => throw "no instance is named"
 
 /-- The next steps of an instance, each with the event that takes it. -/
-def nextOf (l : Live) (caller : Option String) (text : String) : IO String := do
+def nextOf (l : Live) (caller : Option String) (text : String) : Act String := do
   match entityOf l text with
   | .error e => return "rejected: " ++ e
   | .ok (e, _) =>
     let xs := (← show' l caller e).actions
     if xs.isEmpty then return "none"
-    return "\n".intercalate (xs.toList.map fun a => s!"{a.move.name}: {l.a.s.facts[a.move.trigger]!.text l.a.s}. To {a.move.target}.")
+    return "\n".between (xs.toList.map fun a => s!"{a.move.name}: {l.a.s.facts[a.move.trigger]!.text l.a.s}. To {a.move.target}.")
 
 /-- Takes a step of an instance for a caller. -/
-def submit (l : Live) (caller : Option String) (e : Entity) (name : String) (told : List (Nat × String)) : IO Outcome := do
+def submit (l : Live) (caller : Option String) (e : Entity) (name : String) (told : List (Nat × String)) : Act (Live × Outcome) := do
   match ← eventOf l e name told with
-  | .error why => return { broken := #[{ text := why }] }
+  | .error why => return (l, { broken := #[{ text := why }] })
   | .ok x => stepAs l caller #[x] #[]
 
 /-- “do ship Order 'ord-1' Customer 'acme'” takes a step, with what it asks for. -/
-def doStep (l : Live) (caller : Option String) (text : String) : IO String := do
-  let ws := text.trimAscii.toString
-  let name := (ws.takeWhile (· != ' ')).toString
-  match entityOf l (ws.drop name.length).toString with
-  | .error e => return "rejected: " ++ e
+def doStep (l : Live) (caller : Option String) (text : String) : Act (Live × String) := do
+  let ws := text.strip
+  let name := (ws.parts " ").headD ""
+  match entityOf l (ws.rest name.length) with
+  | .error e => return (l, "rejected: " ++ e)
   | .ok (e, told) =>
-    let some a := (← actions l e).find? (·.move.name == name) | return sayOutcome (← submit l caller e name [])
+    let some a := (← actions l e).find? (·.move.name == name) | do
+      let (l, o) ← submit l caller e name []
+      return (l, sayOutcome o)
     let ps := l.a.s.facts[a.move.trigger]!.players
     let told := told.filterMap fun (t, v) => (a.asks.find? fun (r, _) => related l.a.s ps[r]! t).map fun (r, _) => (r, v)
-    return sayOutcome (← submit l caller e name told)
+    let (l, o) ← submit l caller e name told
+    return (l, sayOutcome o)
 
 /-- The controls that an instance offers a caller. -/
-def linksText (l : Live) (caller : Option String) (text : String) : IO String := do
+def linksText (l : Live) (caller : Option String) (text : String) : Act String := do
   match entityOf l text with
   | .error e => return "rejected: " ++ e
   | .ok (e, _) =>
     let xs ← linksOf l caller (← show' l caller e)
     if xs.isEmpty then return "none"
-    return "\n".intercalate (xs.toList.map fun x => s!"{x.rel}: {x.method} /{"/".intercalate x.path}")
+    return "\n".between (xs.toList.map fun x => s!"{x.rel}: {x.method} /{"/".between x.path}")
 
 /-- Says every constraint and rule and reads it again. -/
 def backAndForth (l : Live) : List String :=
@@ -119,44 +122,50 @@ structure Talk where
   caller : Option String := none
 
 /-- Answers one line. Between `begin` and `end` the answer waits. -/
-partial def talk (w : World) (t : Talk) (line : String) (place : String := "") : IO (Talk × Option String) := do
-  let some l ← w.find? place | return (t, some s!"rejected: There is no cell '{place.dropEnd 1}'.")
-  let line := line.trimAscii.toString
-  if line.startsWith "in " then
+partial def talk (w : World) (t : Talk) (line : String) (place : String := "") : Act (World × Talk × Option String) := do
+  let (w, some l) ← w.find place | return (w, t, some s!"rejected: There is no cell '{place.less 1}'.")
+  let line := line.strip
+  let say := fun (x : String) => (w, t, some x)
+  -- a step leaves the store with what it learned
+  let done := fun (x : Live × String) => (w.insert l.db.cell x.1, t, some x.2)
+  if line == "" then return (w, t, none)
+  if line.starts "in " then
     -- a place is always one inside the store that is spoken to
-    let (c, rest) := match (line.drop 3).toString.splitOn ":" with | c :: r => (c.trimAscii.toString, ":".intercalate r) | [] => ("", "")
+    let (c, rest) := match (line.rest 3).parts ":" with | c :: r => (c.strip, ":".between r) | [] => ("", "")
     return ← talk w t rest (place ++ c ++ "/")
-  if line.startsWith "cell " then return (t, some (sayOutcome (← makeCell l (line.drop 5).trimAscii.toString)))
+  if line.starts "cell " then return say (sayOutcome (← makeCell l (line.rest 5).strip))
   if line == "cells" then
     let cs ← cellsOf l.db
-    return (t, some (if cs.isEmpty then "none" else listed cs.toList))
-  if line.startsWith "read:" then return (t, some (sayOutcome (← w.readMore place (line.drop 5).toString)))
-  if line == "" then return (t, none)
-  if line == "tables" then return (t, some ("\n".intercalate (shown l)))
-  if line.startsWith "next " then return (t, some (← nextOf l t.caller (line.drop 5).toString))
-  if line.startsWith "do " then return (t, some (← doStep l t.caller (line.drop 3).toString))
-  if line == "read back" then return (t, some ("\n".intercalate (backAndForth l)))
-  if line == "say" then return (t, some ("\n".intercalate (saidBack l)))
-  if line.startsWith "links " then return (t, some (← linksText l t.caller (line.drop 6).toString))
-  if line.startsWith "as " then
-    match entityOf l (line.drop 3).toString with
-    | .ok (e, _) => return ({ t with caller := some e.id }, none)
-    | .error _ => return ({ t with caller := none }, none)
-  if line == "begin" then return ({ open' := true, caller := t.caller }, none)
+    return say (if cs.isEmpty then "none" else listed cs.toList)
+  if line.starts "read:" then
+    let (w, o) ← w.readMore place (line.rest 5)
+    return (w, t, some (sayOutcome o))
+  if line == "tables" then return say ("\n".between (shown l))
+  if line.starts "next " then return say (← nextOf l t.caller (line.rest 5))
+  if line.starts "do " then return done (← doStep l t.caller (line.rest 3))
+  if line == "read back" then return say ("\n".between (backAndForth l))
+  if line == "say" then return say ("\n".between (saidBack l))
+  if line.starts "links " then return say (← linksText l t.caller (line.rest 6))
+  if line.starts "as " then
+    match entityOf l (line.rest 3) with
+    | .ok (e, _) => return (w, { t with caller := some e.id }, none)
+    | .error _ => return (w, { t with caller := none }, none)
+  if line == "begin" then return (w, { open' := true, caller := t.caller }, none)
   if line == "end" then
-    if let some e := t.bad then return ({ caller := t.caller }, some ("rejected: " ++ e))
-    return ({ caller := t.caller }, some (sayOutcome (← stepAs l t.caller t.adds t.dels)))
-  if line.endsWith "?" then return (t, some (← answerQuestion l (line.dropEnd 1).toString))
-  let (del, body) := if line.startsWith "del:" then (true, (line.drop 4).toString)
-    else if line.startsWith "add:" then (false, (line.drop 4).toString) else (false, line)
+    if let some e := t.bad then return (w, { caller := t.caller }, some ("rejected: " ++ e))
+    let (l, o) ← stepAs l t.caller t.adds t.dels
+    return (w.insert l.db.cell l, { caller := t.caller }, some (sayOutcome o))
+  if line.ends "?" then return say (← answerQuestion l (line.less 1))
+  let (del, body) := if line.starts "del:" then (true, line.rest 4)
+    else if line.starts "add:" then (false, line.rest 4) else (false, line)
   match factsOf l body with
   | .error e =>
-    if t.open' then return ({ t with bad := some e }, none)
-    return (t, some ("rejected: " ++ e))
+    if t.open' then return (w, { t with bad := some e }, none)
+    return say ("rejected: " ++ e)
   | .ok fs =>
     let t' := if del then { t with dels := t.dels ++ fs } else { t with adds := t.adds ++ fs }
-    if t.open' then return (t', none)
-    let o ← if del then stepAs l t.caller #[] fs else stepAs l t.caller fs #[]
-    return (t, some (sayOutcome o))
+    if t.open' then return (w, t', none)
+    let (l, o) ← if del then stepAs l t.caller #[] fs else stepAs l t.caller fs #[]
+    return done (l, sayOutcome o)
 
 end Arest

@@ -27,7 +27,10 @@ in south: read: Order has Gift Note. Gift Note is a value type. Each Order has a
 = accepted
 in south: add: Order 'ord-1' has Gift Note 'hello'.
 = rejected: Each Order was placed by exactly one Customer. (Order 'ord-1')
-in south: add: Order 'ord-1' was placed by Customer 'bolt' and that Order has Gift Note 'hello'.
+begin
+in south: add: Order 'ord-1' was placed by Customer 'bolt'.
+in south: add: Order 'ord-1' has Gift Note 'hello'.
+in south: end
 = accepted
 in north: add: Order 'ord-1' has Gift Note 'hello'.
 = rejected: no fact type reads “Order 'ord-1' has Gift Note 'hello'”

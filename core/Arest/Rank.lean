@@ -76,7 +76,7 @@ def diagram (l : Live) (width : Nat := 1100) : Drawing := Id.run do
         if determines l f r && (ft.players[r]! == t) then
           let must := l.a.m.must[f]!.any (·.1 == r)
           some (otherLabel l f r ++ (if must then "" else " ?") ++ (if ft.mark.derived && !ft.mark.entered then " *" else ""))
-        else none).toArray
+        else none).seq
       let longest := lines.foldl (fun n x => max n x.length) (s.tname t).length
       let w := max 120 (longest * 8 + 24)
       let h := 34 + lines.size * 18 + (if lines.isEmpty then 0 else 8)

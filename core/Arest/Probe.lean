@@ -3,7 +3,6 @@ import Arest.Sql
 one that went. So a change of a fact is asked only of the steps that apply its fact type, with its arguments told, and
 no question reads more than the facts it concerns. -/
 namespace Arest
-open Std (HashMap HashSet)
 
 /-- What a path is asked for: whether it offends a constraint, or what a rule states. -/
 inductive Goal where
@@ -39,7 +38,7 @@ partial def occs (f : Nat) (cs : List Clause) (gain loss : Bool) : List Occ :=
     match c with
     | .fact g args => if g == f then [{ args, beside := rest, gain, loss }] else []
     | .no locals inner => (occs f inner loss gain).map fun o =>
-        { o with outer := some (o.outer.getD [] |>.append ((outerAll inner).filter (!locals.contains ·)) |>.eraseDups)
+        { o with outer := some (o.outer.getD [] |>.append ((outerAll inner).filter (!locals.contains ·)) |>.unique)
                  beside := if o.outer.isSome then rest ++ o.beside else o.beside }
     | .agg _ _ keys inner _ => (occs f inner true true).map fun o =>
         { o with outer := some keys, beside := if o.outer.isSome then rest ++ o.beside else o.beside }
@@ -74,9 +73,9 @@ def probesOf (a : App) (goal : Goal) (p : Path) (outs : List Nat) (f : Nat) (cam
             out := out ++ [{ goal, main := askWays a [q] vars xs outs limit, before, outs }]
           else
             -- who shares in it is asked where the fact holds
-            let locals := (varsAll (o.beside ++ eqs)).eraseDups.filter fun v => v < base && !shared.contains v
+            let locals := (varsAll (o.beside ++ eqs)).unique.filter fun v => v < base && !shared.contains v
             let m : HashMap Nat Nat := locals.zipIdx.foldl (fun h (v, i) => h.insert v (vars.size + i)) {}
-            let vars' := vars ++ (locals.map fun v => vars[v]!)
+            let vars' := vars ++ (locals.map fun v => vars[v]!).seq
             let copy := renAll (fun v => (m[v]?).getD v) (o.beside ++ eqs)
             if came != before then
               let q := clean vars' (w.clauses ++ copy) (xs ++ outs)
@@ -103,7 +102,7 @@ def structural (a : App) (c : Constraint) : Bool :=
       | some p =>
         let tb := a.m.tables[p.table]!
         !(a.s.facts[f]!.mark.derived) &&
-          (rs.isEmpty == false) && (let cols := (rs.toArray.map (p.roles[·]!)).flatten
+          (rs.isEmpty == false) && (let cols := (rs.seq.map (p.roles[·]!)).flatten
             cols.toList.mergeSort == tb.key.toList.mergeSort || tb.alts.any fun (k, _) => k.toList.mergeSort == cols.toList.mergeSort)
       | none => false
     | .external parts => a.m.tables.any fun tb => tb.alts.any fun (_, ts) => ts == #[c.text] && !parts.isEmpty
@@ -123,7 +122,7 @@ partial def buildUses (a : App) : Uses := Id.run do
   for (c, i) in a.s.constraints.zipIdx do
     if mine c && !structural a c then
       for (d, j) in c.denials.zipIdx do
-        for f in ((legsAll d.clauses).map (·.1)).eraseDups do
+        for f in ((legsAll d.clauses).map (·.1)).unique do
           -- a fact cannot close a cycle but by being on it
           if (match c.shape with | .ring _ "acyclic" => a.whole[f]! | _ => false) then continue
           u := { u with constraints := u.constraints.insert f ((i, j) :: (u.constraints[f]?).getD []) }
@@ -131,7 +130,7 @@ partial def buildUses (a : App) : Uses := Id.run do
   for f in [0:a.s.facts.size] do
     if a.m.used[f]! then
       for r in a.m.rules[f]! do
-        for g in ((legsAll a.s.rules[r]!.body.clauses).map (·.1)).eraseDups do
+        for g in ((legsAll a.s.rules[r]!.body.clauses).map (·.1)).unique do
           u := { u with rules := u.rules.insert g (r :: (u.rules[g]?).getD []) }
       if a.s.facts[f]!.mark.stored then todo := f :: todo
   for m in a.s.machines do
@@ -209,8 +208,8 @@ def allProbes (a : App) (u : Uses) (f : Nat) (came : Bool) : Array Probe := Id.r
       if !seen.contains (i, j) then
         seen := seen.insert (i, j)
         let d := a.s.constraints[i]!.denials[j]!
-        let outs := ((outerAll d.clauses).eraseDups.filter fun v => !(made d.clauses).contains v).take 4
-        out := out ++ (probesOf a (.denial i d) d outs f came (some 1)).toArray
+        let outs := ((outerAll d.clauses).unique.filter fun v => !(made d.clauses).contains v).take 4
+        out := out ++ (probesOf a (.denial i d) d outs f came (some 1)).seq
     for r in ((u.rules[g]?).getD []).reverse do
       let rule := a.s.rules[r]!
       if u.awaited.contains rule.head && !rs.contains r then
@@ -221,7 +220,7 @@ def allProbes (a : App) (u : Uses) (f : Nat) (came : Bool) : Array Probe := Id.r
         let vars := rule.body.vars ++ a.s.facts[rule.head]!.players
         let hs := (List.range n).map (base + ·)
         let p : Path := { vars, clauses := rule.body.clauses ++ (hs.zip rule.args).map fun (h, t) => .cmp .eq (.var h) t }
-        out := out ++ (probesOf a (.head r) p hs f came none).toArray
+        out := out ++ (probesOf a (.head r) p hs f came none).seq
   return out
 
 end Arest

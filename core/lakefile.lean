@@ -19,6 +19,13 @@ input_dir library where
 lean_lib Arest where
   needs := #[`@/library]
 
+/-- Writes the lambda file: `lake exe emit ../lambda/arest`. -/
+lean_exe emit where
+  root := `Emit
+  supportInterpreter := true
+  moreLinkObjs := #[host.o]
+  moreLinkArgs := if Platform.isWindows then #["-Wl,--stack,268435456"] else #["-ldl"]
+
 @[default_target]
 lean_exe arest where
   root := `Main

@@ -1,7 +1,6 @@
 import Arest.Unfold
 /-! A path as one question to the store. Each step reads the rows it concerns by what is bound already. -/
 namespace Arest
-open Std (HashMap)
 
 /-- What stands for a value in a statement: one given with the question, or one the path says itself. -/
 inductive Arg where
@@ -82,13 +81,13 @@ def factCols (a : App) (f : Nat) : Array String := Id.run do
     let t := ft.players[i]!
     let cs := (a.m.comps[t]?).getD #[]
     let adj := match ft.readings[0]? with
-      | some rd => match rd.order.findIdx? (· == i) with | some j => (rd.adjs[j]!).replace "-" "" | none => ""
+      | some rd => match rd.order.findIdx? (· == i) with | some j => (rd.adjs[j]!).swap "-" "" | none => ""
       | none => ""
     for n in cs do
       let base := if cs.size == 1 then joinWords [adj, a.s.tname t] else n
       let mut x := base
       let mut k := 2
-      while out.any fun y => y.toLower == x.toLower do x := base ++ toString k; k := k + 1
+      while out.any fun y => y.lower == x.lower do x := base ++ toString k; k := k + 1
       out := out.push x
   return out
 
@@ -116,8 +115,8 @@ def hold (sel : Sel) (t : Term) (cols : Array String) (const nullable : Bool) : 
     return if nullable then sel.cond s!"{cols[0]!} IS NOT NULL" else sel
 
 def Sel.text (s : Sel) (what : String) : String :=
-  "SELECT " ++ what ++ (if s.from'.isEmpty then "" else " FROM " ++ ", ".intercalate s.from'.toList)
-    ++ (if s.conds.isEmpty then "" else " WHERE " ++ " AND ".intercalate s.conds.toList)
+  "SELECT " ++ what ++ (if s.from'.isEmpty then "" else " FROM " ++ ", ".between s.from'.toList)
+    ++ (if s.conds.isEmpty then "" else " WHERE " ++ " AND ".between s.conds.toList)
 
 /-- How soon a step can be taken: the more of it is bound, the sooner. -/
 def readiness (a : App) (sel : Sel) (c : Clause) : Nat :=
@@ -228,7 +227,7 @@ partial def take (a : App) (vars : Array Nat) (c : Clause) (sel : Sel) : G Sel :
     | some xs, some ys =>
       match op with
       | .eq => return (xs.zip ys).foldl (fun s (p, q) => s.cond s!"{p}={q}") sel
-      | .ne => return sel.cond ("(" ++ " OR ".intercalate ((xs.zip ys).toList.map fun (p, q) => s!"{p}<>{q}") ++ ")")
+      | .ne => return sel.cond ("(" ++ " OR ".between ((xs.zip ys).toList.map fun (p, q) => s!"{p}<>{q}") ++ ")")
       | _ => return sel.cond s!"{numeric xs[0]!}{cmpSql op}{numeric ys[0]!}"
     | some xs, none => if op == .eq then hold sel y xs (isConst sel x) false else return sel.cond "0"
     | none, some ys => if op == .eq then hold sel x ys (isConst sel y) false else return sel.cond "0"
@@ -252,11 +251,11 @@ partial def take (a : App) (vars : Array Nat) (c : Clause) (sel : Sel) : G Sel :
   | .agg op over keys cs out =>
     let fn := fun (e : String) => match op with
       | .count => s!"COUNT(DISTINCT {e})" | .sum => s!"SUM({numeric e})" | .max => s!"MAX({e})" | .min => s!"MIN({e})" | .avg => s!"AVG({numeric e})"
-    let locals := ((outerAll cs).eraseDups).filter fun v => !keys.contains v
+    let locals := ((outerAll cs).unique).filter fun v => !keys.contains v
     let plain := op == .count || op == .max || op == .min
     let overSql := fun (inner : Sel) => match over with
       | .var v => match inner.binds[v]? with
-        | some (xs, _) => if xs.size == 1 then xs[0]! else "||'.'||".intercalate xs.toList
+        | some (xs, _) => if xs.size == 1 then xs[0]! else "||'.'||".between xs.toList
         | none => "NULL"
       | .lit _ => "1"
     if keys.all sel.binds.contains then
@@ -268,7 +267,7 @@ partial def take (a : App) (vars : Array Nat) (c : Clause) (sel : Sel) : G Sel :
         let names := vs.flatMap fun v => (inner.binds[v]!.1).toList
         let k := (match over with | .var v => (vs.takeWhile (· != v)).foldl (fun n u => n + inner.binds[u]!.1.size) 0 | _ => 0)
         let cols := names.zipIdx.map fun (e, i) => s!"{e} AS k{i+1}"
-        pure s!"(SELECT {fn s!"{x}.k{k+1}"} FROM ({inner.text ("DISTINCT " ++ ", ".intercalate cols)}) AS {x} HAVING COUNT(*)>0)"
+        pure s!"(SELECT {fn s!"{x}.k{k+1}"} FROM ({inner.text ("DISTINCT " ++ ", ".between cols)}) AS {x} HAVING COUNT(*)>0)"
       match ← termSql 1 sel out with
       | some y => return sel.cond s!"{y[0]!}={e}"
       | none => do
@@ -291,7 +290,7 @@ partial def take (a : App) (vars : Array Nat) (c : Clause) (sel : Sel) : G Sel :
           cols := cols ++ [s!"{e} AS k{n}"]; groups := groups ++ [e]; mine := mine.push s!"{x}.k{n}"
         outs := outs ++ [(v, mine)]
       let src ← if plain then
-          pure s!"({inner.text (", ".intercalate (cols ++ [s!"{fn (overSql inner)} AS o"]))}{if groups.isEmpty then " HAVING COUNT(*)>0" else " GROUP BY " ++ ", ".intercalate groups})"
+          pure s!"({inner.text (", ".between (cols ++ [s!"{fn (overSql inner)} AS o"]))}{if groups.isEmpty then " HAVING COUNT(*)>0" else " GROUP BY " ++ ", ".between groups})"
         else do
           let y ← freshAlias "s"
           let vs := locals.filter inner.binds.contains
@@ -299,7 +298,7 @@ partial def take (a : App) (vars : Array Nat) (c : Clause) (sel : Sel) : G Sel :
           let k := (match over with | .var v => (vs.takeWhile (· != v)).foldl (fun n u => n + inner.binds[u]!.1.size) 0 | _ => 0)
           let more := names.zipIdx.map fun (e, i) => s!"{e} AS l{i+1}"
           let ks := (List.range n).map fun i => s!"{y}.k{i+1}"
-          pure s!"(SELECT {", ".intercalate (ks ++ [s!"{fn s!"{y}.l{k+1}"} AS o"])} FROM ({inner.text ("DISTINCT " ++ ", ".intercalate (cols ++ more))}) AS {y}{if ks.isEmpty then " HAVING COUNT(*)>0" else " GROUP BY " ++ ", ".intercalate ks})"
+          pure s!"(SELECT {", ".between (ks ++ [s!"{fn s!"{y}.l{k+1}"} AS o"])} FROM ({inner.text ("DISTINCT " ++ ", ".between (cols ++ more))}) AS {y}{if ks.isEmpty then " HAVING COUNT(*)>0" else " GROUP BY " ++ ", ".between ks})"
       let mut sel := { sel with from' := sel.from'.push s!"{src} AS {x}" }
       for (v, mine) in outs do sel ← hold sel (.var v) mine false false
       hold sel out #[s!"{x}.o"] false false
@@ -328,7 +327,7 @@ partial def partStep (a : App) (vars : Array Nat) (f t i : Nat) (args : List Ter
       let p := a.s.facts[f]!.players[1]!
       let w := width a p
       let before := if types.isEmpty then
-          (o.ref.toList.take i).foldl (fun n name => n + (match a.s.types.findIdx? fun u => u.name.toLower == name.toLower with
+          (o.ref.toList.take i).foldl (fun n name => n + (match a.s.types.findIdx? fun u => u.name.lower == name.lower with
             | some u => if u == r then 1 else width a u
             | none => 1)) 0
         else
@@ -356,8 +355,8 @@ partial def written (a : App) (f : Nat) : G String := do
     let cols := vs.flatMap fun v => match sel.binds[v]? with
       | some (xs, _) => xs.toList
       | none => (List.range (width a ft.players[v]!)).map fun _ => "NULL"
-    out := out ++ [sel.text ("DISTINCT " ++ ", ".intercalate (cols.zipIdx.map fun (c, i) => s!"{c} AS {sqlName ns[i]!}"))]
-  return if out.isEmpty then "SELECT " ++ ", ".intercalate (ns.toList.map fun n => s!"NULL AS {sqlName n}") ++ " WHERE 0" else " UNION ".intercalate out
+    out := out ++ [sel.text ("DISTINCT " ++ ", ".between (cols.zipIdx.map fun (c, i) => s!"{c} AS {sqlName ns[i]!}"))]
+  return if out.isEmpty then "SELECT " ++ ", ".between (ns.toList.map fun n => s!"NULL AS {sqlName n}") ++ " WHERE 0" else " UNION ".between out
 
 /-- A recursion that starts from what is given. The roles that are given and that the recursive step passes on are
 followed first (what is asked about), and the facts are followed among those only. -/
@@ -395,7 +394,7 @@ partial def recursion (a : App) (f : Nat) (bnd : List Nat) (args : List Term) (s
       match ← termSql widths[r]! sel args[r]! with
       | some xs => seed := seed ++ xs.toList
       | none => useMagic := false
-    magic := ["SELECT " ++ ", ".intercalate seed]
+    magic := ["SELECT " ++ ", ".between seed]
     for r in rules do
       if count r == 1 then
         let some (Clause.fact _ inner) := (r.body.clauses.find? (fun | .fact g _ => g == f | _ => false)) | continue
@@ -405,7 +404,7 @@ partial def recursion (a : App) (f : Nat) (bnd : List Nat) (args : List Term) (s
         let ns := names bnd (mg ++ ".")
         let mut k := 0
         for g in bnd do
-          s ← hold s r.args[g]! ((ns.drop k).take widths[g]!).toArray false false
+          s ← hold s r.args[g]! ((ns.drop k).take widths[g]!).seq false false
           k := k + widths[g]!
         s ← steps a r.body.vars rest s
         let mut outs := []
@@ -413,7 +412,7 @@ partial def recursion (a : App) (f : Nat) (bnd : List Nat) (args : List Term) (s
           match ← termSql widths[g]! s inner[g]! with
           | some xs => outs := outs ++ xs.toList
           | none => useMagic := false
-        magic := magic ++ [s.text (", ".intercalate outs)]
+        magic := magic ++ [s.text (", ".between outs)]
   let mut bodies := []
   let mut bases := []
   if a.kept f && !a.s.facts[f]!.mark.stored then
@@ -428,7 +427,7 @@ partial def recursion (a : App) (f : Nat) (bnd : List Nat) (args : List Term) (s
         let mut k := 0
         for g in bnd do
           for c in cols[g]! do s := s.cond s!"{c}={ns[k]!}"; k := k + 1
-      bases := [s.text (", ".intercalate cols.flatten.toList)]
+      bases := [s.text (", ".between cols.flatten.toList)]
   for r in rules do
     let mut s : Sel := {}
     if useMagic then
@@ -436,7 +435,7 @@ partial def recursion (a : App) (f : Nat) (bnd : List Nat) (args : List Term) (s
       let ns := names bnd (mg ++ ".")
       let mut k := 0
       for g in bnd do
-        s ← hold s r.args[g]! ((ns.drop k).take widths[g]!).toArray false false
+        s ← hold s r.args[g]! ((ns.drop k).take widths[g]!).seq false false
         k := k + widths[g]!
     let rest := r.body.clauses.filter fun | .fact g _ => g != f | _ => true
     if count r == 1 then
@@ -445,7 +444,7 @@ partial def recursion (a : App) (f : Nat) (bnd : List Nat) (args : List Term) (s
       let ns := names all (rc ++ ".")
       let mut k := 0
       for g in all do
-        s ← hold s inner[g]! ((ns.drop k).take widths[g]!).toArray false false
+        s ← hold s inner[g]! ((ns.drop k).take widths[g]!).seq false false
         k := k + widths[g]!
     s ← steps a r.body.vars rest s
     let mut outs := []
@@ -453,11 +452,11 @@ partial def recursion (a : App) (f : Nat) (bnd : List Nat) (args : List Term) (s
       match ← termSql widths[g]! s r.args[g]! with
       | some xs => outs := outs ++ xs.toList
       | none => return none
-    if count r == 1 then bodies := bodies ++ [s.text (", ".intercalate outs)] else bases := bases ++ [s.text (", ".intercalate outs)]
-  let cs := ", ".intercalate (names all "")
-  let m := if useMagic then s!"{mg}({", ".intercalate (names bnd "")}) AS ({" UNION ".intercalate magic}), " else ""
-  let outs := ", ".intercalate ((names all "").zipIdx.map fun (c, i) => s!"{c} AS {sqlName (factCols a f)[i]!}")
-  return some s!"WITH RECURSIVE {m}{rc}({cs}) AS ({" UNION ".intercalate (bases ++ bodies)}) SELECT {outs} FROM {rc}"
+    if count r == 1 then bodies := bodies ++ [s.text (", ".between outs)] else bases := bases ++ [s.text (", ".between outs)]
+  let cs := ", ".between (names all "")
+  let m := if useMagic then s!"{mg}({", ".between (names bnd "")}) AS ({" UNION ".between magic}), " else ""
+  let outs := ", ".between ((names all "").zipIdx.map fun (c, i) => s!"{c} AS {sqlName (factCols a f)[i]!}")
+  return some s!"WITH RECURSIVE {m}{rc}({cs}) AS ({" UNION ".between (bases ++ bodies)}) SELECT {outs} FROM {rc}"
 end
 
 /-- The statement that answers which values of `outs` solve one of the ways, `told` being given with the question. -/
@@ -474,11 +473,11 @@ def askWays (a : App) (qs : List Path) (vars : Array Nat) (told outs : List Nat)
     let cols := outs.flatMap fun v => match sel.binds[v]? with
       | some (xs, _) => xs.toList
       | none => (List.range (width a vars[v]!)).map fun _ => "NULL"
-    return sel.text (if cols.isEmpty then "1" else "DISTINCT " ++ ", ".intercalate cols) : G String)
+    return sel.text (if cols.isEmpty then "1" else "DISTINCT " ++ ", ".between cols) : G String)
   let (sqls, st) := (qs.mapM one).run {}
-  let sql := if sqls.isEmpty then "SELECT 1 WHERE 0" else " UNION ".intercalate sqls
+  let sql := if sqls.isEmpty then "SELECT 1 WHERE 0" else " UNION ".between sqls
   let sql := match limit with | some n => s!"{sql} LIMIT {n}" | none => sql
-  return { sql, args := st.args, widths := (outs.map fun v => width a vars[v]!).toArray }
+  return { sql, args := st.args, widths := (outs.map fun v => width a vars[v]!).seq }
 
 /-- The statement that answers which values of `outs` solve a path. -/
 def ask (a : App) (p : Path) (told outs : List Nat) (limit : Option Nat := none) : Stmt :=
@@ -492,13 +491,13 @@ def viewSql (a : App) (f : Nat) : String := Id.run do
   -- what the rules say themselves is written into the view
   let mut s := sql
   for i in (List.range st.args.size).reverse do
-    s := s.replace s!"?{i+1}" (match st.args[i]! with
+    s := s.swap s!"?{i+1}" (match st.args[i]! with
       | .lit x => if canonical x then x else sqlText x
       | .input _ => "NULL")
   return s!"CREATE VIEW {storeName a.s.facts[f]!.key} AS {s}"
 where
   canonical (x : String) : Bool :=
-    let d := x.toList
-    x.length ≤ 15 && (d == ['0'] || (match d with | c :: _ => c != '0' | [] => false) && d.all Char.isDigit)
+    let cs := Text.codes x
+    cs.size ≤ 15 && (x == "0" || (cs[0]! != 48 && x.isDigits))
 
 end Arest

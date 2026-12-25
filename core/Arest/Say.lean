@@ -22,7 +22,7 @@ def cmpText : Cmp → String
   | .lt => "is less than" | .le => "is at most" | .gt => "is greater than" | .ge => "is at least"
   | .eq => "is equal to" | .ne => "is not equal to"
 
-def quoted (v : String) : String := "'" ++ v.replace "'" "''" ++ "'"
+def quoted (v : String) : String := "'" ++ v.swap "'" "''" ++ "'"
 
 mutual
 /-- A noun with its quantifier; the first time a variable comes up it is `some`. -/
@@ -52,7 +52,7 @@ partial def sayClause (s : Schema) (vars : Array Nat) (c : Clause) (known : List
           let r := rd.order[i]!
           let (a, k) := sayTerm s vars args[r]! ft.players[r]! rd.adjs[i]! known
           known := k; out := out ++ [a]
-      return (" ".intercalate out, known)
+      return (" ".between out, known)
   | .no _ cs =>
     let (x, _) := sayAll s vars cs known " where "
     return ("it is not true that " ++ x, known)
@@ -74,7 +74,7 @@ partial def sayClause (s : Schema) (vars : Array Nat) (c : Clause) (known : List
           words := words ++ [a]; known := k; ts := r
         | [] => pure ()
       else words := words ++ [w]
-    return (" ".intercalate words, known)
+    return (" ".between words, known)
   | .agg op over _ cs out =>
     let (o, k) := sayTerm s vars out (match out with | .var v => vars[v]! | _ => 0) "" known
     let o := match out with | .var v => if known.contains v then o else varNoun s vars v | _ => o
@@ -95,7 +95,7 @@ partial def sayAll (s : Schema) (vars : Array Nat) (cs : List Clause) (known : L
   for c in ordered do
     let (x, k) := sayClause s vars c known
     out := out ++ [x]; known := k
-  return (sep.intercalate out, known)
+  return (sep.between out, known)
 end
 
 def sentence (x : String) : String := cap x ++ "."
@@ -109,19 +109,19 @@ def sayConstraint (s : Schema) (c : Constraint) : List String :=
       let r := rd.order[i]!
       q r ++ (if rd.adjs[i]! == "" then "" else rd.adjs[i]! ++ " ") ++ s.tname s.facts[f]!.players[r]!
   match c.shape with
-  | .values t => [s!"The possible values of {s.tname t} are {", ".intercalate (s.types[t]!.values.toList.map fun (a, b) => match b with | some b => s!"{quoted a} to {quoted b}" | none => quoted a)}."]
+  | .values t => [s!"The possible values of {s.tname t} are {", ".between (s.types[t]!.values.toList.map fun (a, b) => match b with | some b => s!"{quoted a} to {quoted b}" | none => quoted a)}."]
   | .unique f rs =>
     let ps := s.facts[f]!.players
-    if ps.toList.eraseDups.length == ps.size then
+    if ps.toList.unique.length == ps.size then
       let names := rs.map fun r => s.tname ps[r]!
       let r0 := s.facts[f]!.readings[0]!.order[0]!
       if rs == [r0] && ps.size == 2 then [wrap (reading f fun r => if r == r0 then "each " else "at most one ")]
       else if rs.length == 1 && ps.size == 2 then [wrap s!"for each {names.head!}, {reading f fun r => if rs.contains r then "that " else "at most one "}"]
-      else [wrap s!"each {", ".intercalate names} combination occurs at most once in the population of {s.facts[f]!.text s}"]
+      else [wrap s!"each {", ".between names} combination occurs at most once in the population of {s.facts[f]!.text s}"]
     else generic
   | .mandatory f r =>
     let ps := s.facts[f]!.players
-    if ps.toList.eraseDups.length == ps.size then
+    if ps.toList.unique.length == ps.size then
       let r0 := s.facts[f]!.readings[0]!.order[0]!
       if r == r0 then [wrap (reading f fun x => if x == r then "each " else "some ")]
       else [wrap s!"for each {s.tname ps[r]!}, {reading f fun x => if x == r then "that " else "some "}"]
@@ -141,7 +141,7 @@ def sayRule (s : Schema) (r : Rule) : String := Id.run do
       | .fact f [.var u] => if u == v then (match s.facts[f]!.kind with | .isA t => some t | _ => none) else none
       | _ => none
     if kinds.length ≥ 2 && kinds.length == r.body.clauses.length then
-      return s!"{mark} Each {s.tname t} is both {" and ".intercalate (kinds.map fun k => "a " ++ s.tname k)}."
+      return s!"{mark} Each {s.tname t} is both {" and ".between (kinds.map fun k => "a " ++ s.tname k)}."
     let u := r.body.vars[v]!
     let rest := r.body.clauses.filter (· != .fact s.isA[u]! [.var v])
     let (b, _) := sayAll s r.body.vars rest [v] " and "
@@ -214,7 +214,7 @@ def readBack (st : St) : List (String × String × String) := Id.run do
       | .error e => why := e
     let ok := why == "" && got.length == c.denials.length &&
       (c.denials.zip got).all fun (a, b) => (sameClauses [] (dropTypes s a.clauses) (dropTypes s b.clauses)).isSome
-    if !ok then out := out ++ [(c.text, "\n".intercalate (sayConstraint s c), why)]
+    if !ok then out := out ++ [(c.text, "\n".between (sayConstraint s c), why)]
   for r in s.rules do
     if r.isMeta || r.text == "" then continue
     let x := sayRule s r

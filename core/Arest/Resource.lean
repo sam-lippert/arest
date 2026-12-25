@@ -11,7 +11,7 @@ def factKey (l : Live) (key : String) : Option Nat := l.v.keys[key]?
 def restricts (l : Live) : Bool := (factKey l "UserIsAuthorizedForPermissionOnFunction").isSome
 
 /-- Whether a permission on a function is granted to the caller, to a role or an organization of theirs, or to any user. -/
-def permits (l : Live) (caller : Option String) (perm fn : String) : IO Bool := do
+def permits (l : Live) (caller : Option String) (perm fn : String) : Act Bool := do
   if !restricts l then return true
   let some c := caller | return true
   let ask' := fun (key : String) (args : List String) => match factKey l key with
@@ -21,13 +21,13 @@ def permits (l : Live) (caller : Option String) (perm fn : String) : IO Bool := 
   ask' "ObjectTypeHasPermission" [fn, perm]
 
 /-- A permission on a type is one on its kinds. -/
-def permitsType (l : Live) (caller : Option String) (perm : String) (t : Nat) : IO Bool := do
+def permitsType (l : Live) (caller : Option String) (perm : String) (t : Nat) : Act Bool := do
   if !restricts l || caller.isNone then return true
   for u in l.a.s.up t do if ← permits l caller perm (l.a.s.tname u) then return true
   return false
 
 /-- Whether a function has a grant of its own, which then stands for the one on its type. -/
-def ownGrant (l : Live) (fn : String) : IO Bool := do
+def ownGrant (l : Live) (fn : String) : Act Bool := do
   for key in ["AccessRoleIsAuthorizedForPermissionOnFunction", "OrganizationIsAuthorizedForPermissionOnFunction", "UserIsAuthorizedForPermissionOnFunction"] do
     if let some f := factKey l key then
       if let some p := l.a.m.places[f]! then
@@ -43,7 +43,7 @@ def subject (l : Live) (f : Nat) : Nat :=
   | none => 0
 
 /-- Whether the caller may say a fact, or take it back. -/
-def mayState (l : Live) (caller : Option String) (came : Bool) (x : Fact) : IO Bool := do
+def mayState (l : Live) (caller : Option String) (came : Bool) (x : Fact) : Act Bool := do
   if !restricts l || caller.isNone then return true
   let ft := l.a.s.facts[x.f]!
   if ← ownGrant l ft.key then return ← permits l caller (if came then "create" else "delete") ft.key
@@ -54,13 +54,13 @@ def mayState (l : Live) (caller : Option String) (came : Bool) (x : Fact) : IO B
   permitsType l caller (if here then "update" else "create") t
 
 /-- A step that the caller asks for: a fact they may not state is refused before anything is done. -/
-def stepAs (l : Live) (caller : Option String) (adds dels : Array Fact) : IO Outcome := do
+def stepAs (l : Live) (caller : Option String) (adds dels : Array Fact) : Act (Live × Outcome) := do
   let mut bad := #[]
   for (came, xs) in [(true, adds), (false, dels)] do
     for x in xs do
       if !(← mayState l caller came x) then
         bad := bad.push ({ text := s!"User '{caller.getD ""}' is not authorized to {if came then "state" else "take back"}: {sayFact l.a.s x}." } : Broken)
-  if !bad.isEmpty then return { broken := bad }
+  if !bad.isEmpty then return (l, { broken := bad })
   step l adds dels
 
 /-! ### What is shown -/
@@ -132,17 +132,17 @@ def otherLabel (l : Live) (f r : Nat) : String :=
   else ft.text l.a.s
 
 /-- The values of the other roles of the facts an instance plays `r` in. -/
-def others (l : Live) (f r : Nat) (id : String) (limit : Nat := 50) (offset : Nat := 0) : IO (Array (List String)) := do
+def others (l : Live) (f r : Nat) (id : String) (limit : Nat := 50) (offset : Nat := 0) : Act (Array (List String)) := do
   let ps := l.a.s.facts[f]!.players
   let vs := List.range ps.size
   let outs := vs.filter (· != r)
   let st := ask l.a { vars := ps, clauses := [.fact f (vs.map .var)] } [r] outs
   let n := st.widths.foldl (· + ·) 0
-  let order := if n == 0 then "" else " ORDER BY " ++ ", ".intercalate ((List.range n).map fun i => toString (i+1))
+  let order := if n == 0 then "" else " ORDER BY " ++ ", ".between ((List.range n).map fun i => toString (i+1))
   answer l.db { st with sql := s!"{st.sql}{order} LIMIT {limit} OFFSET {offset}" } (splitId (width l.a ps[r]!) id)
 
 /-- An instance as the caller may see it. One of which nothing is said affords nothing. -/
-def show' (l : Live) (caller : Option String) (e : Entity) : IO Shown := do
+def show' (l : Live) (caller : Option String) (e : Entity) : Act Shown := do
   let s := l.a.s
   let here ← holds l l.db { f := s.isA[e.type]!, args := [e.id] }
   let mayUpdate ← permitsType l caller "update" e.type
@@ -178,10 +178,10 @@ def show' (l : Live) (caller : Option String) (e : Entity) : IO Shown := do
 
 /-- The name of a type in an address: its words in small letters, of many. -/
 def plural (s : String) : String :=
-  let x := "-".intercalate ((words s).map String.toLower)
-  let vowel := fun (c : Char) => "aeiou".contains c
-  if x.endsWith "y" && !(vowel ((x.dropEnd 1).toString.back)) then (x.dropEnd 1).toString ++ "ies"
-  else if x.endsWith "s" || x.endsWith "x" || x.endsWith "ch" || x.endsWith "sh" then x ++ "es"
+  let x := "-".between ((words s).map String.lower)
+  let vowel := fun (c : Nat) => [97, 101, 105, 111, 117].contains c
+  if x.ends "y" && !(vowel (x.less 1).last) then x.less 1 ++ "ies"
+  else if x.ends "s" || x.ends "x" || x.ends "ch" || x.ends "sh" then x ++ "es"
   else x ++ "s"
 
 /-- The controls of an instance for a caller: each a relation and where it leads. -/
@@ -195,7 +195,7 @@ structure Link where
 def pathOfEntity (l : Live) (e : Entity) : List String := [plural (l.a.s.tname e.type), e.id]
 
 /-- `links` of the paper: navigation and the transitions of the status, both only where the caller is authorized. -/
-def linksOf (l : Live) (caller : Option String) (x : Shown) : IO (Array Link) := do
+def linksOf (l : Live) (caller : Option String) (x : Shown) : Act (Array Link) := do
   let s := l.a.s
   let here := pathOfEntity l x.entity
   if !x.exists' then return #[]

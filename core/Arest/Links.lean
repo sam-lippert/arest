@@ -15,19 +15,19 @@ structure Action where
   asks : List (Nat × Option String) := []
   deriving Inhabited
 
-def statusOf (l : Live) (m : Machine) (id : String) : IO (Option String) := do
+def statusOf (l : Live) (m : Machine) (id : String) : Act (Option String) := do
   let q := ask l.a { vars := l.a.s.facts[m.status]!.players, clauses := [.fact m.status [.var 0, .var 1]] } [0] [1] (some 1)
   return ((← answer l.db q (splitId (width l.a m.type) id))[0]?).bind List.head?
 
 /-- Whether a guard holds of an instance. -/
-def guardHolds (l : Live) (m : Machine) (g : Nat) (id : String) : IO Bool := do
+def guardHolds (l : Live) (m : Machine) (g : Nat) (id : String) : Act Bool := do
   let ps := l.a.s.facts[g]!.players
   let some r := places l.a.s g m.type | return false
   let q := ask l.a { vars := ps, clauses := [.fact g ((List.range ps.size).map .var)] } [r] [] (some 1)
   return !(← answer l.db q (splitId (width l.a m.type) id)).isEmpty
 
 /-- The one value that the store has for a type by a function of the instance, where there is just one. -/
-def bound (l : Live) (e : Entity) (t : Nat) : IO (Option String) := do
+def bound (l : Live) (e : Entity) (t : Nat) : Act (Option String) := do
   let s := l.a.s
   let mut got : List String := []
   for f in [0:s.facts.size] do
@@ -38,10 +38,10 @@ def bound (l : Live) (e : Entity) (t : Nat) : IO (Option String) := do
         let q := ask l.a { vars := ft.players, clauses := [.fact f [.var 0, .var 1]] } [r] [1-r] (some 1)
         for row in ← answer l.db q (splitId (width l.a e.type) e.id) do
           got := got ++ row
-  return if got.eraseDups.length == 1 then got.head? else none
+  return if got.unique.length == 1 then got.head? else none
 
 /-- The transitions an instance may take now. -/
-def actions (l : Live) (e : Entity) : IO (Array Action) := do
+def actions (l : Live) (e : Entity) : Act (Array Action) := do
   let mut out := #[]
   for m in l.a.s.machines do
     if !(l.a.s.isSub e.type m.type || l.a.s.isSub m.type e.type) then continue
@@ -58,7 +58,7 @@ def actions (l : Live) (e : Entity) : IO (Array Action) := do
   return out
 
 /-- The event that takes a transition, with what the request supplies. -/
-def eventOf (l : Live) (e : Entity) (name : String) (told : List (Nat × String)) : IO (Except String Fact) := do
+def eventOf (l : Live) (e : Entity) (name : String) (told : List (Nat × String)) : Act (Except String Fact) := do
   let some a := (← actions l e).find? (·.move.name == name) | do
     let mut now := ""
     for m in l.a.s.machines do

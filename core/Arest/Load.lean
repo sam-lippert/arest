@@ -7,7 +7,7 @@ def typeWords (ts : Array Tok) : Option (Array String) := ts.mapM fun | .w s => 
 
 /-- The names that a list with commas and `and` says. -/
 def nameList (ws : List String) : List String :=
-  let flush := fun (cur : List String) (out : List String) => if cur.isEmpty then out else " ".intercalate cur.reverse :: out
+  let flush := fun (cur : List String) (out : List String) => if cur.isEmpty then out else " ".between cur.reverse :: out
   let rec go : List String → List String → List String → List String
     | [], cur, out => (flush cur out).reverse
     | w :: r, cur, out => if w == "," || w == "and" then go r [] (flush cur out) else go r (w :: cur) out
@@ -19,8 +19,8 @@ def refOf (ws : List String) : String × Array String :=
   | (n, _ :: r) =>
     let inner := r.takeWhile (· != ")")
     let parts := nameList inner
-    (" ".intercalate n, (parts.map fun p => (p.dropWhile fun c => c == '.' || c == ' ').toString).toArray)
-  | (n, []) => (" ".intercalate n, #[])
+    (" ".between n, (parts.map fun p => (if p.starts "." then p.rest 1 else p).strip).seq)
+  | (n, []) => (" ".between n, #[])
 
 def endsWith (ws : List String) (e : List String) : Bool := ws.length > e.length && ws.drop (ws.length - e.length) == e
 
@@ -41,7 +41,7 @@ def declareType (sn : Sentence) : R Bool := do
   if endsWith ws ["is", "an", "entity", "type"] then return ← kind 4 false
   if endsWith ws ["is", "a", "value", "type"] then return ← kind 4 true
   if endsWith ws ["is", "abstract"] then
-    let _ ← typeNamed (" ".intercalate (ws.take (n - 2))); return true
+    let _ ← typeNamed (" ".between (ws.take (n - 2))); return true
   let find := fun (pat : List String) => (List.range n).find? fun i => (ws.drop i).take pat.length == pat
   let sub := fun (a b : String) => do
     let u ← typeNamed b
@@ -50,12 +50,12 @@ def declareType (sn : Sentence) : R Bool := do
   if ws.head? != some "If" && ws.head? != some "It" && ws.head? != some "Each" && ws.head? != some "No" then
     if let some i := find ["is", "a", "subtype", "of"] then
       if i > 0 && i + 4 < n && !(ws.drop (i+4)).contains "is" then
-        sub (" ".intercalate (ws.take i)) (" ".intercalate (ws.drop (i+4))); return true
+        sub (" ".between (ws.take i)) (" ".between (ws.drop (i+4))); return true
     if let some i := find ["are", "mutually", "exclusive", "subtypes", "of"] then
-      for a in nameList (ws.take i) do sub a (" ".intercalate (ws.drop (i+5)))
+      for a in nameList (ws.take i) do sub a (" ".between (ws.drop (i+5)))
       return false
     if let some i := find ["is", "partitioned", "into"] then
-      for a in nameList (ws.drop (i+3)) do sub a (" ".intercalate (ws.take i))
+      for a in nameList (ws.drop (i+3)) do sub a (" ".between (ws.take i))
       return false
   return false
 where
@@ -63,7 +63,7 @@ where
     let n := sn.toks.size
     if n ≥ 3 && sn.toks[n-2]! == .w "objectifies" then
       let some ws := typeWords (sn.toks.extract 0 (n-2)) | return false
-      let t ← typeNamed (" ".intercalate ws.toList)
+      let t ← typeNamed (" ".between ws.toList)
       let st ← get
       onType t fun o => { o with declared := true, isMeta := o.isMeta && st.inMeta }
     return false
@@ -101,7 +101,7 @@ def declareValues (sn : Sentence) : R Bool := do
           | none => vs := vs.push (s, none)
         | .w s => match lo with
           | some a => vs := vs.push (a, some s); lo := none
-          | none => match s.splitOn ".." with
+          | none => match s.parts ".." with
             | [a, b] => vs := vs.push (a, some b)
             | _ => vs := vs.push (s, none)
       onType t fun o => { o with values := vs }
@@ -110,7 +110,7 @@ def declareValues (sn : Sentence) : R Bool := do
   if says ["The", "data", "type", "of"] then
     match st.v.nounAt ts 4 with
     | none => note sn "it names no declared object type"
-    | some (t, _, j) => onType t fun o => { o with dtype := " ".intercalate ((ts.toList.drop (j+1)).map Tok.text) }
+    | some (t, _, j) => onType t fun o => { o with dtype := " ".between ((ts.toList.drop (j+1)).map Tok.text) }
     return true
   return false
 
@@ -190,7 +190,7 @@ def readSentences (ss : Array Sentence) : R Unit := do
           let st ← get
           if (st.v.nounAt sn.toks 1).isNone then
             if let (some ws, some (u, _, _)) := (typeWords (sn.toks.extract 1 i), st.v.nounAt sn.toks (i+2)) then
-              let t ← typeNamed (" ".intercalate ws.toList)
+              let t ← typeNamed (" ".between ws.toList)
               onType t fun o => { o with supers := #[u], declared := true }
   -- what identifies a type is a fact type too
   for t in [0:(← get).s.types.size] do

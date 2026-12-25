@@ -262,7 +262,7 @@ partial def clause (c : Ctx) (i : Nat) (subject : Option Nat) (elided : Bool) : 
           let o := termVar out
           let within := r.cs.takeWhile fun c => !(o.any fun v => c.outer.contains v)
           let after := r.cs.drop within.length
-          let keys := ((outerAll within).filter (· < before)).eraseDups
+          let keys := ((outerAll within).filter (· < before)).unique
           modify fun e => { e with names }
           return { cs := .agg op (.var v) keys within out :: after, next := r.next, first := o }
   let r ← simple c i subject elided

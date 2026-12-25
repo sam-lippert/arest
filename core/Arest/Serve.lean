@@ -15,10 +15,10 @@ inductive Spot where
   deriving Inhabited
 
 def typeAt (l : Live) (w : String) : Option Nat :=
-  let x := w.toLower
+  let x := w.lower
   (List.range l.a.s.types.size).find? fun t =>
     let n := l.a.s.tname t
-    paged l t && (plural n == x || "-".intercalate ((words n).map String.toLower) == x || (camel n).toLower == x)
+    paged l t && (plural n == x || "-".between ((words n).map String.lower) == x || (camel n).lower == x)
 
 def spotOf (l : Live) (path : List String) : Option Spot :=
   match path with
@@ -35,9 +35,9 @@ def spotOf (l : Live) (path : List String) : Option Spot :=
 /-- The name of a field: its label as one word. -/
 def fieldName (label : String) : String :=
   let c := camel label
-  match c.toList with | h :: r => String.ofList (h.toLower :: r) | [] => c
+  (c.upto 1).lower ++ c.rest 1
 
-def simple' (s : String) : String := String.ofList ((s.toList.filter Char.isAlphanum).map Char.toLower)
+def simple' (s : String) : String := (Text.ofCodes ((Text.codes s).filter fun c => isDigit c || isLetter c)).lower
 
 /-- The field a client's word means: by its name, its fact type or its noun alone where that is one field's. -/
 def fieldOf (l : Live) (fs : Array Field) (word : String) : Option Field :=
@@ -56,7 +56,7 @@ def factFrom (l : Live) (f r : Nat) (id : String) (vals : List String) : Fact :=
     else args := args ++ [vs.headD ""]; vs := vs.drop 1
   return { f, args }
 
-def truthy (s : String) : Bool := !["", "no", "false", "0", "off"].contains s.toLower
+def truthy (s : String) : Bool := !["", "no", "false", "0", "off"].contains s.lower
 
 /-- What fields a client gives come to: facts to say and facts to take back. -/
 def changesOf (l : Live) (x : Shown) (given' : Array (String × String)) : Except String (Array Fact × Array Fact) := do
@@ -79,7 +79,7 @@ def changesOf (l : Live) (x : Shown) (given' : Array (String × String)) : Excep
       -- facts it shares with many: one for each value
       match x.many.find? fun m => simple' m.label == simple' k || simple' (l.a.s.facts[m.fact]!.key) == simple' k ||
           (m.others.length == 1 && simple' (l.a.s.tname l.a.s.facts[m.fact]!.players[m.others.head!]!) == simple' k) with
-      | some m => if v != "" then adds := adds.push (factFrom l m.fact m.role x.entity.id (if m.others.length == 1 then [v] else v.splitOn "|"))
+      | some m => if v != "" then adds := adds.push (factFrom l m.fact m.role x.entity.id (if m.others.length == 1 then [v] else v.parts "|"))
       | none => throw s!"{l.a.s.tname x.entity.type} has no {k}."
   return (adds, dels)
 
@@ -91,7 +91,7 @@ def nextId (l : Live) (t : Nat) : IO String := do
     let tb := l.a.m.tables[k]!
     let col := sqlName tb.cols[tb.key[0]!]!.name
     let rows ← dbQuery l.db s!"SELECT max({col}) FROM {storeName tb.name} WHERE typeof({col})='integer'" #[]
-    let n := ((rows[0]?.bind fun r => r[0]?).bind String.toNat?).getD 0
+    let n := ((rows[0]?.bind fun r => r[0]?).bind String.nat?).getD 0
     return toString (n + 1)
 
 /-- What an operation answers. -/
@@ -108,7 +108,7 @@ structure Reply where
 def refused (spot : Spot) (why : String) : Reply := { spot, did := true, outcome := { broken := #[{ text := why }] } }
 
 /-- Whether an outcome is a refusal for want of a right. -/
-def isDenial (o : Outcome) : Bool := o.broken.any fun b => (b.text.splitOn " is not authorized ").length > 1
+def isDenial (o : Outcome) : Bool := o.broken.any fun b => (b.text.parts " is not authorized ").length > 1
 
 def replyTo (spot : Spot) (o : Outcome) : Reply := { spot, outcome := o, did := true, denied := isDenial o }
 
@@ -202,36 +202,35 @@ def operate (l : Live) (caller : Option String) (method : String) (path : List S
 def instancesOf (l : Live) (t : Nat) (offset : Nat := 0) (limit : Nat := 50) (has : String := "") : IO (Array String) := do
   let w := width l.a t
   let st := ask l.a { vars := #[t], clauses := [.fact l.a.s.isA[t]! [.var 0]] } [] [0]
-  let order := ", ".intercalate ((List.range w).map fun i => toString (i+1))
+  let order := ", ".between ((List.range w).map fun i => toString (i+1))
   if has == "" then
     return (← answer l.db { st with sql := s!"{st.sql} ORDER BY {order} LIMIT {limit} OFFSET {offset}" } #[]).map (·.headD "")
   match l.a.m.tableOf[t]! with
   | some k =>
     let tb := l.a.m.tables[k]!
-    let cols := ", ".intercalate (tb.key.toList.map fun c => sqlName tb.cols[c]!.name)
-    let anyCol := " OR ".intercalate ((tb.cols.toList.filter (!·.flag)).map fun c => s!"instr(lower({sqlName c.name}), ?)>0")
+    let cols := ", ".between (tb.key.toList.map fun c => sqlName tb.cols[c]!.name)
+    let anyCol := " OR ".between ((tb.cols.toList.filter (!·.flag)).map fun c => s!"instr(lower({sqlName c.name}), ?)>0")
     let n := (tb.cols.toList.filter (!·.flag)).length
-    let rows ← dbQuery l.db s!"SELECT {cols} FROM {storeName tb.name} WHERE {anyCol} ORDER BY {order} LIMIT {limit} OFFSET {offset}" (Array.replicate n has.toLower)
+    let rows ← dbQuery l.db s!"SELECT {cols} FROM {storeName tb.name} WHERE {anyCol} ORDER BY {order} LIMIT {limit} OFFSET {offset}" (Array.replicate n has.lower)
     return rows.map joinId
-  | none => return ((← answer l.db { st with sql := s!"{st.sql} ORDER BY {order}" } #[]).map (·.headD "")).filter fun x => (x.toLower.splitOn has.toLower).length > 1
+  | none => return ((← answer l.db { st with sql := s!"{st.sql} ORDER BY {order}" } #[]).map (·.headD "")).filter fun x => (x.lower.parts has.lower).length > 1
 
 /-! ### As JSON -/
 
 def str (s : String) : Json := if canonicalNumber s then .num s else .str s
 where canonicalNumber (s : String) : Bool :=
-  let d := s.toList
-  s.length ≤ 15 && (d == ['0'] || (match d with | c :: _ => c != '0' | [] => false) && d.all Char.isDigit)
+  let cs := Text.codes s
+  cs.size ≤ 15 && (s == "0" || (cs[0]! != 48 && s.isDigits))
 
 /-- The characters of an address that stand for themselves. -/
 def escape (s : String) : String := Id.run do
-  let mut out := ""
-  for b in s.toUTF8 do
-    let c := Char.ofNat b.toNat
-    if c.isAlphanum || c == '-' || c == '_' || c == '.' || c == '~' || c == ':' then out := out.push c
-    else out := (out.push '%').push (Json.hex (b.toNat / 16)) |>.push (Json.hex (b.toNat % 16))
-  return out
+  let mut out : Array Nat := #[]
+  for b in Text.bytes s do
+    if b < 128 && (isDigit b || isLetter b || b == 45 || b == 95 || b == 46 || b == 126 || b == 58) then out := out.push b
+    else out := ((out.push 37).push (Json.hex (b / 16))).push (Json.hex (b % 16))
+  return Text.ofCodes out
 
-def href (base : String) (path : List String) : String := base ++ "/" ++ "/".intercalate (path.map escape)
+def href (base : String) (path : List String) : String := base ++ "/" ++ "/".between (path.map escape)
 
 def brokenJson (bs : Array Broken) : Json := .arr (bs.map fun b => .obj (#[("sentence", .str b.text)] ++ if b.who == "" then #[] else #[("who", .str b.who)]))
 
@@ -252,7 +251,7 @@ def shownJson (l : Live) (caller : Option String) (base : String) (x : Shown) : 
   let mut links : Array (String × Json) := #[("self", .obj #[("href", .str (href base (pathOfEntity l x.entity)))])]
   for k in ← linksOf l caller x do
     let asks := match x.actions.find? fun a => a.move.name == k.rel && k.method == "POST" with
-      | some a => (a.asks.map fun (r, v) => Json.obj (#[("name", .str (s.tname s.facts[a.move.trigger]!.players[r]!))] ++ match v with | some v => #[("value", str v)] | none => #[])).toArray
+      | some a => (a.asks.map fun (r, v) => Json.obj (#[("name", .str (s.tname s.facts[a.move.trigger]!.players[r]!))] ++ match v with | some v => #[("value", str v)] | none => #[])).seq
       | none => #[]
     let rel := if k.rel == "peer" || k.rel == "child" then fieldName k.title else k.rel
     links := links.push (rel, linkJson base k asks)
@@ -262,8 +261,8 @@ def shapeJson (l : Live) : Json :=
   let s := l.a.s
   let mine' := fun (t : Nat) => !s.types[t]!.isMeta
   .obj #[
-    ("types", .arr (((List.range s.types.size).filter mine').toArray.map fun t => .obj #[("name", .str (s.tname t)), ("kind", .str (if s.types[t]!.isValue then "value" else "entity"))])),
-    ("factTypes", .arr (((List.range s.facts.size).filter fun f => l.a.m.used[f]! && s.facts[f]!.kind == .said && !hidden l.a f).toArray.map fun f =>
+    ("types", .arr (((List.range s.types.size).filter mine').seq.map fun t => .obj #[("name", .str (s.tname t)), ("kind", .str (if s.types[t]!.isValue then "value" else "entity"))])),
+    ("factTypes", .arr (((List.range s.facts.size).filter fun f => l.a.m.used[f]! && s.facts[f]!.kind == .said && !hidden l.a f).seq.map fun f =>
       .obj #[("reading", .str (s.facts[f]!.text s)), ("name", .str s.facts[f]!.key), ("derived", .bool (s.facts[f]!.mark.derived))])),
     ("constraints", .arr ((s.constraints.filter fun c => mine c).map fun c => .str c.text)),
     ("rules", .arr ((s.rules.filter fun r => !r.isMeta && r.text != "").map fun r => .str r.text)),
@@ -273,7 +272,7 @@ def shapeJson (l : Live) : Json :=
 def spotJson (l : Live) (caller : Option String) (base : String) (spot : Spot) (query : Array (String × String)) : IO Json := do
   let s := l.a.s
   let q := fun (k : String) => ((query.find? (·.1 == k)).map (·.2)).getD ""
-  let offset := (q "offset").toNat?.getD 0
+  let offset := (q "offset").nat?.getD 0
   match spot with
   | .home =>
     let mut links := #[("self", Json.obj #[("href", .str (href base []))]), ("schema", .obj #[("href", .str (href base ["schema"]))])]
