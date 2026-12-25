@@ -190,4 +190,5 @@ The npm package `arest-hateoas` and the lessons in [tutor](tutor/) belong to an 
 ## License
 
 - **Everything in this repository** (the lambda definitions, the kernel, the hosts that run them, the metamodel and readings, the paper and the docs): **AGPL-3.0-or-later**. Building a derivative product on AREST's core means publishing source — including SaaS deployments. See `LICENSE`. The copyright holder may also license AREST under other terms.
+- **What you make with AREST is yours**: the readings you write, and the schema, the checks and the interface that follow from them. The licence covers AREST itself and claims none of your work.
 - **Web glue** (the web rendering library, kept in its own repository): **MIT**, so applications built on top of AREST stay unencumbered. Its `LICENSE-MIT` says so.

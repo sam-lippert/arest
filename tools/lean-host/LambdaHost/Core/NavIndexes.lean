@@ -1,6 +1,7 @@
 import LambdaHost.Core.Rebuild
 import LambdaHost.Core.Serve
 import LambdaHost.Core.ReplayInputs
+import LambdaHost.Core.Pages
 
 /- SQLite access paths for addressed navigation and incremental repair.
 These nonunique indexes change neither the keys chosen by rmap nor the
@@ -109,7 +110,7 @@ def replayApp (m : Bootstrap.Model) (s : CSchema) (ms : List Machine) (says : Op
   let passed := key ⟨Join.instanceNoun, [(["has", "passed"], [], ["Transition"])], []⟩
   let A : App := {
     S := s, P := places, names, ms, ik, pl, cur, passed
-    ns := vnames s player, tabs := mapping.tables
+    ns := vnames s player, tabs := mapping.tables, pages := mapping.pages fts
     fl := inputFiling m places ik
     up := Membership.linksOf m.links
     references := refs.map (" ".intercalate ·)
@@ -147,6 +148,8 @@ def navIndexes (mapping : Bootstrap.Mapping) (fts : List (String × List Words))
   let mapping := { mapping with tables := mapping.tables ++ (Bootstrap.keptPlayers mapping.group fts).toList.map fun ns =>
     let cs := (List.range ns.length).map (Sql.ownCol ns)
     (mapping.own Bootstrap.kept, cs, cs) }
+  -- the pages of a fact type read from another role begin with a lookup of that role
+  let across := Std.HashSet.ofList ((mapping.turned fts).map (·.name))
   let fts := Bootstrap.storedTypes mapping.group fts
   let paths := mapping.tables.filterMap fun (n, cs, ks) =>
     if cs.head? == some n && ks == [n] then
@@ -161,7 +164,8 @@ def navIndexes (mapping : Bootstrap.Mapping) (fts : List (String × List Words))
   let extra := fts.flatMap fun (k, ns) =>
     let reverse := mapping.group k ns == some 1
     let positions := if events.contains k then List.range ns.length
-      else (List.range ns.length).filter fun i => (reverse && i == 0) || roles.contains (k, i+1)
+      else (List.range ns.length).filter fun i => (reverse && i == 0) || roles.contains (k, i+1) ||
+        across.contains s!"{mapping.own k}.{i + 1}"
     positions.filterMap fun i => do
       guard (!navProbes.any fun (n, js) => n == k && js.head? == some i)
       probeIndex mapping fts k [i] (".role." ++ toString (i + 1))

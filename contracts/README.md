@@ -1,6 +1,6 @@
 # Order Contracts
 
-This Foundry project deploys and tests the smart contracts generated from `readings/order.md` by the AREST Solidity generator. Every contract here came from compiling FORML 2 readings, so nothing is hand-written.
+This Foundry project deploys and tests the smart contracts generated from `readings/order.md` by the AREST Solidity generator. The contracts come from compiling FORML 2 readings. The tests are written by hand.
 
 ## Prerequisites
 
@@ -44,7 +44,15 @@ make gen READINGS=../my-app/readings
 make gen
 ```
 
-Every entity noun in your readings becomes a deployable contract. Every state machine becomes a set of guarded transition functions. Every constraint becomes a `require`. The deploy script lists each contract and logs its address after deployment.
+Every entity type that has a state machine becomes a deployable contract, and the machine a set of guarded transition functions. The deploy script lists each contract and logs its address after deployment.
+
+A contract checks three things:
+
+- `create` refuses an id that it already holds.
+- A transition refuses a record whose status isn't the one it starts from.
+- A fact type that says at most one thing of the entity refuses a second value. If the uniqueness is an obligation, it emits `Violation` and stores the value.
+
+No other constraint is generated. A mandatory role, a ring, a subset, an exclusion, a comparison and a uniqueness over several roles are checked by an AREST store, and not on the chain. A contract also doesn't check who calls it.
 
 ## Workflow
 
@@ -123,13 +131,14 @@ The Order contract has:
 - `struct Data { string id; bytes32 status; }` for RMAP-derived storage.
 - `mapping(string => Data) public records`, keyed by Order ID.
 - `event OrderWasPlacedByCustomer(string indexed order, string customer)` as the fact-as-event mapping.
-- `modifier onlyInStatus(string, bytes32)` for the state machine guard.
 - `function create(string memory id)` for the UC check and the initial status "In Cart".
 - `function place(string memory id)` to transition from In Cart to Placed.
 - `function ship(string memory id)` to transition from Placed to Shipped.
 - `function archive(string memory id)` to transition from Shipped to Archived.
+- `function cancel(string memory id, string memory customer)` to transition from Placed to Cancelled.
+- `function assertOrderWasPlacedByCustomer(string memory id, string memory customer)`, and one such function for `Order has Amount` and `Order has Note`, for the facts said once of an Order.
 
-Every transition is guarded by `onlyInStatus`. Calling `ship()` on an Order that is still In Cart reverts with "SM: wrong state".
+Every transition starts with a `require` on the status. Calling `ship()` on an Order that is still In Cart reverts with "SM: wrong state".
 
 ## Round-trip the reading
 
@@ -137,7 +146,7 @@ To verify "the reading is the executable," compare the state machine section of 
 
 ## Known limitations
 
-- The current generator emits contracts for each entity noun separately. Cross-contract references (for example, `Order was placed by Customer`) are currently only events, and they are not yet foreign-key-style inter-contract calls.
+- The generator emits a contract for each entity type with a state machine, separately. Cross-contract references (for example, `Order was placed by Customer`) are currently only events, and they are not yet foreign-key-style inter-contract calls.
 - The core judges a deontic constraint but does not yet declare it as a fact, so `make gen` leaves out a fact type whose only uniqueness is deontic. `src/Generated.sol` still has `orderHasNote`, which emits `Violation`, from the generator before this one. Do not commit a regenerated file without it.
 - Value types (for example, `Amount`) do not get their own contract. They appear as event parameters and struct fields instead.
 

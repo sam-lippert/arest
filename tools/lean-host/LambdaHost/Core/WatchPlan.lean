@@ -48,6 +48,7 @@ structure Shared where
   owners : Std.HashMap String (Array String)
   groups : Std.HashMap String (Option Nat)
   machines : List String
+  turned : Std.HashMap String String
 
 def shared (m : Bootstrap.Mapping) (fts : NavPolicy.Types) (A : App) : Shared :=
   let owns := Sql.ownFts m.group fts
@@ -62,7 +63,8 @@ def shared (m : Bootstrap.Mapping) (fts : NavPolicy.Types) (A : App) : Shared :=
     plays := A.pl.roles.foldl (fun h (t, k, i) => pushAt h t (k, i)) {}
     owners := owns.foldl (fun h (k, _) => pushAt h (m.own k) k) {}
     groups := fts.foldl (fun h (k, ns) => if h.contains k then h else h.insert k (m.group k ns)) {}
-    machines := A.ms.filterMap fun sm => A.pl.tops.lookup sm.ty }
+    machines := A.ms.filterMap fun sm => A.pl.tops.lookup sm.ty
+    turned := .ofList ((m.turned fts).map fun c => (c.name, c.fact)) }
 
 /-- Include the item's own row, all first-role links, and every reverse
 role that can prevent deletion. A machine can acquire another guard
@@ -88,6 +90,8 @@ def dependencies (A : App) (sh : Shared) (route : Resource.Route) : List Probe :
     base ++ rows.map fun (k,_) => anyRow k
   else
     let owners := (sh.owners.getD route.table #[]).toList
+    -- a fact read from another role can go by a write that names it by its key alone
+    if let some k := sh.turned[route.table]? then base ++ [anyRow k] else
     if owners.isEmpty then [] else base ++ owners.map fun k => fixed k route.fixed.length
 
 def encode (p : Probe) : Obj :=
@@ -97,7 +101,7 @@ def routeRow (A : App) (sh : Shared) (r : Resource.Route) : Obj :=
   .q [Resource.routeKey r.table r.fixed.length, .q ((dependencies A sh r).map encode)]
 
 def index (m : Bootstrap.Mapping) (fts : NavPolicy.Types) (A : App) : Obj :=
-  (keyedP (.q [.n 1, .q ((Resource.routes m.tables).map (routeRow A (shared m fts A)))])).getD (.q [])
+  (keyedP (.q [.n 1, .q ((Resource.routes (m.pages fts)).map (routeRow A (shared m fts A)))])).getD (.q [])
 
 def select (ix : Obj) : Form :=
   let key := Form.pair (.sel 1) (.comp (.prim "length") (.prim "tl"))
@@ -134,12 +138,12 @@ theorem fixed_roles (k table : String) (path xs : List String) :
   simp [accepts, fixed]
 
 theorem selected (m : Bootstrap.Mapping) (fts : NavPolicy.Types) (A : App)
-    (size : (Resource.routes m.tables).length < 2^62) (table : String) (xs : List Obj) :
+    (size : (Resource.routes (m.pages fts)).length < 2^62) (table : String) (xs : List Obj) :
     evF (select (index m fts A)) (.q (.a table :: xs)) =
-      some (.q (((Resource.routes m.tables).filter fun r =>
+      some (.q (((Resource.routes (m.pages fts)).filter fun r =>
         r.table == table && r.fixed.length == xs.length).map (routeRow A (shared m fts A)))) := by
   obtain ⟨ix, hi, look⟩ := Keyed.keyed_find
-    ((Resource.routes m.tables).map (routeRow A (shared m fts A))) (by
+    ((Resource.routes (m.pages fts)).map (routeRow A (shared m fts A))) (by
       intro x hx
       obtain ⟨r,_,rfl⟩ := List.mem_map.mp hx
       exact ⟨_,_,rfl⟩) (by simpa using size)
@@ -159,9 +163,9 @@ structure Correct : Prop where
   replacement : ∀ k j i, j + 1 ≠ i → player k (some j) i = anyRow k
   tuple : ∀ k table path xs, accepts (table :: path) (k,xs) (fixed k path.length) ↔
     ∀ i < path.length, xs[i]? = path[i]?
-  route : ∀ (m : Bootstrap.Mapping) fts A, (Resource.routes m.tables).length < 2^62 → ∀ table xs,
+  route : ∀ (m : Bootstrap.Mapping) fts A, (Resource.routes (m.pages fts)).length < 2^62 → ∀ table xs,
     evF (select (index m fts A)) (.q (.a table :: xs)) =
-      some (.q (((Resource.routes m.tables).filter fun r =>
+      some (.q (((Resource.routes (m.pages fts)).filter fun r =>
         r.table == table && r.fixed.length == xs.length).map (routeRow A (shared m fts A))))
   statements : ∀ m fts x, evF (writes m fts) x = some (.q m.plans)
 

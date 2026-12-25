@@ -1,7 +1,7 @@
 import LambdaHost.Core.Bridge
 import LambdaHost.Core.DedupSort
 /-
-THE DEFINITIONS THETA:DEDUP CALLS, UNDER THE MU. lambda/base's theta:dedup folds a list of at most 64 members through
+THE DEFINITIONS THETA:DEDUP CALLS, UNDER THE MU. lambda/base's theta:dedup folds a list of at most 1024 members through
 INSERT (theta:dedup_fold) and sorts a longer one (theta:dedup_sorted, over rmap:msort and rmap:runs). Core.Tables
 reads those definitions from lambda/base (DEFS_OF), with lambda/base's lt (not ∘ ge, Den_lt_n), and proves the loops
 they are built of: theta:iota, theta:last, the chunked builder theta:push and theta:pushed, theta:drop, rmap:merge

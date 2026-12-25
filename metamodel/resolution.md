@@ -1,6 +1,6 @@
 # Resolution Registry Catalog
 
-<!-- The lambda side of the Resolution Registry (docs ch. 15): which named
+<!-- The lambda side of the Resolution Registry: which named
      operations admit a certified per-platform override. An operation's
      reference implementation is the lambda DEF carrying its name (or, for a
      verb, the lambda pipeline the verb reduces); a platform's fast override
@@ -12,7 +12,7 @@
 
 ## Domain Metadata
 
-Domain 'resolution' has Description 'The Resolution Registry (docs ch. 15) as lambda data: which named Operation admits a certified per-platform override, which Operation is registrable, which one a host has registered, and the Definition Origin and Type Expression catalog every Function name resolves through. The twelve lambda prefix families declared below are tenants of the base store, catalog rows rather than this file's own domain.'.
+Domain 'resolution' has Description 'The Resolution Registry as lambda data: which named Operation admits a certified per-platform override, which Operation is registrable, which one a host has registered, and the Definition Origin and Type Expression catalog every Function name resolves through. The twelve lambda prefix families declared below are tenants of the base store, catalog rows rather than this file's own domain.'.
 
 ## Entity Types
 

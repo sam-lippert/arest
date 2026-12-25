@@ -174,6 +174,7 @@ Verbalization Pattern starts with Pattern Step.
   For each Pattern Step, at most one Verbalization Pattern starts with that Pattern Step.
 Pattern Step fills a field of Pattern Step.
   Each Pattern Step fills a field of at most one Pattern Step.
+  Pattern Step fills a field of Pattern Step is acyclic.
 Pattern Step has Position.
   Each Pattern Step has at most one Position.
 Pattern Step uses Verbalization Snippet.

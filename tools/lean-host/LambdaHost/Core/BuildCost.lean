@@ -180,12 +180,12 @@ theorem counted_aggF (a : Agg.ARule) (x : Obj) : Counted defs reg ps (Agg.aggF a
     Form.usesDedup, aggKeyF_noDedup, placeF_noDedup, fold_noDedup]
 
 theorem counted_aggStepF (A : List Agg.ARule) (x : Obj) : Counted defs reg ps (aggStepF A) x := by
-  refine counted_comp hd (counted_comp hd (counted_pure hd hps (by simp [Form.usesDedup, slicesF_noDedup]) x)
+  refine counted_comp hd (counted_comp hd (counted_pure hd hps rfl x)
     fun u _ => counted_listF hd hps u _ fun f hf => ?_) fun u _ => counted_pure hd hps rfl u
   rcases List.mem_cons.mp hf with rfl | hf
   · exact counted_pure hd hps rfl u
   · obtain ⟨a, _, rfl⟩ := List.mem_map.mp hf
-    exact counted_comp hd (counted_pure hd hps (by simp [Form.usesDedup, subPopF_noDedup]) u)
+    exact counted_comp hd (counted_pure hd hps (by simp [Form.usesDedup, legFactsF_noDedup]) u)
       fun w _ => counted_aggF hd hps hds a w
 
 /-- A closing round is counted, over any population and facts to add. -/

@@ -89,8 +89,9 @@ adjectives bare, a reading no fact type declares, reads that declared reading, i
                                   which each DEF's text is written
 
 The schema is computed by Core.schemaOfFast, proved the same as Core.schemaOf. The relational map is Halpin's default
-grouping, Core.halpinIn over the schema's uniqueness and mandatory constraints, with each fact type listed once and the
-top of a noun's chain of absorbing subtype pairs (Core.topIn over Core.absorbPairs) computed once for each subtype.
+grouping, Core.halpinIn over the schema's uniqueness and mandatory constraints, within the columns a table has
+(Core.place): where absorbing would make a table wider, its widest subtypes get tables of their own. Each fact type is
+listed once, and the top of a noun's chain of absorbing subtype pairs is computed once for each subtype.
 -/
 import LambdaHost.Core.Readings
 import LambdaHost.Core.Emit
@@ -124,6 +125,8 @@ import LambdaHost.Core.Rest
 import LambdaHost.Core.Contribution
 import LambdaHost.Core.InFull
 import LambdaHost.Core.Cycles
+import LambdaHost.Core.Assumption
+import LambdaHost.Core.Audit
 import LambdaHost.Core.Bootstrap
 import LambdaHost.Core.TableView
 import LambdaHost.Core.DomainMeaning
@@ -133,6 +136,7 @@ import LambdaHost.Core.SubjectReads
 import LambdaHost.Core.Abduction
 import LambdaHost.Core.KernelSeed
 import LambdaHost.Core.KernelClosure
+import LambdaHost.Core.Falsity
 import Lean.Data.Json
 open Verbalization
 
@@ -274,6 +278,14 @@ def phrases : List (List String × Kw) :=
     (["at", "most", "one"], .quant .atMostOne), (["exactly", "one"], .quant .exactlyOne),
     (["at", "least", "one"], .quant .atLeastOne) ]
 
+/-- What says that a clause is known to be false, or not known to be: the clause is read over the fact type declared to
+negate its own (Core.Falsity), so the first is a fact or a leg of that one, and the second denies one. -/
+def falsity (rs : List Raw) : Option (List Tok × List Raw) :=
+  match opensWith ["it", "is", "known", "to", "be", "false", "that"] rs with
+  | some r => some ([.word Core.Falsity.mark], r)
+  | none => (opensWith ["it", "is", "not", "known", "to", "be", "false", "that"] rs).map
+      ([.kw .notTrue, .word Core.Falsity.mark], ·)
+
 structure St where
   start : Bool := true
   each : Bool := false
@@ -349,6 +361,7 @@ partial def toks (st : St) : List Raw → List Tok
       | _ => fallback st st' s rest rs
 where
   fallback (st st' : St) (s : String) (rest : List Raw) (rs : List Raw) : List Tok :=
+    if let some (ts, r) := falsity rs then ts ++ toks st' r else
     match phrases.find? (fun p => match opensWith p.1 rs with | some r => phraseOK p.2 r | none => false) with
     | some (ps, k) =>
       let r := (opensWith ps rs).getD []
@@ -786,6 +799,32 @@ def packageFiles (pkg mm : String) : IO (List String) := do
   let m := normPath mm
   return ((files.filter fun f => !f.startsWith m) ++ (← readingsIn m)).eraseDups
 
+/-- The sentences with each clause that says what is known to be false read over the fact type that negates its own, and
+after them, for each pair a sentence declares (`Explicit Negation Fact Type 'X' negates Fact Type 'Y'`), that no
+population holds both. A clause whose fact type nothing negates ends the compile, saying what to declare. -/
+def knownFalse (nouns : List Words) (sents : Array (String × String × List Tok)) :
+    IO (Array (String × String × List Tok) × List String) := do
+  let wordsOf (t : String) : Words := (toks {} (body t).2).filterMap fun | .word w => some w | _ => none
+  let mut pairs : List Core.Falsity.Pair := []
+  for (_, _, ts) in sents do
+    if let [.word "Explicit", .word "Negation", .word "Fact", .word "Type", .lit x, .word "negates", .word "Fact",
+        .word "Type", .lit y] := ts then
+      match Core.Falsity.pair nouns (wordsOf y) (wordsOf x) with
+      | some p => if !pairs.contains p then pairs := pairs ++ [p]
+      | none => throw (IO.userError (s!"The fact type '{x}' can't negate '{y}': a fact type and the one that " ++
+          "negates it have the same players in the same order"))
+  let mut out := #[]
+  for (s, m, ts) in sents do
+    match Core.Falsity.known pairs (ts.length + 1) ts with
+    | .ok ts => out := out.push (s, m, ts)
+    | .error _ => throw (IO.userError (s!"No fact type negates the one this sentence says is known to be false, so " ++
+        s!"nothing can hold it: {s}\nDeclare one over the same players, and Explicit Negation Fact Type '<it>' " ++
+        "negates Fact Type '<the other>'."))
+  let said := (pairs.map Core.Falsity.exclusion).filter fun s => !sents.any (·.1 == s)
+  return (out ++ said.toArray.map fun s =>
+    let (m, raw) := body s
+    (s, m, toks { ruled := saysIf raw } raw), said)
+
 /-- The metamodel's directory: CENSUS_METAMODEL where it is set, else the metamodel directory of the first directory
 above the census's own executable that holds one. -/
 def metamodelDir : IO String := do
@@ -1086,16 +1125,18 @@ def domainOf (s : String) : Option String :=
   else none
 
 /-- Emit the same shared DEF notation for the complete application and for
-the read-only verbs recovered from the stored declarations. -/
-def writeDefs (apps : List (String × V)) (th : Nat) (put : String → IO Unit)
-    (stamp : String → Nat → IO Unit) : IO (Nat × Nat) := do
+the read-only verbs recovered from the stored declarations. Each list of functions is one construction (Core.listed),
+and a form left with cut values or more is a DEF of its own. -/
+def writeDefs (said : List (String × V)) (th : Nat) (put : String → IO Unit)
+    (stamp : String → Nat → IO Unit) (cut : Nat := 0) : IO (Nat × Nat) := do
+  let apps := said.map fun p => (p.1, Core.listed 1000000 p.2)
   let counts := apps.foldl (fun m p => (Core.countV th false m p.2).1) {}
   stamp "forms counted" counts.size
   let mut bytes := 0
-  let mut st : Core.Sharing := { counts }
+  let mut st : Core.Sharing := { counts, cut }
   for (name, v) in apps do
     let n0 := st.defs.size
-    let (st', v', _, _) := Core.shareV th false st v
+    let (st', v', _, _, _) := Core.shareV th false st v
     st := st'
     for (nm, body) in st.defs.extract n0 st.defs.size do
       let t := s!"DEF(\"{nm}\",\n    {Core.vLambda body});\n"
@@ -1188,7 +1229,7 @@ def reportProgram (rows : List Core.Fact) (m : Core.Bootstrap.Model) (program : 
   let asJson := Lean.Json.mkObj [
     ("rmap", .arr (tables.toArray.map fun (k, cs, ks) =>
       .arr #[.str k, Lean.toJson cs, Lean.toJson ks])),
-    ("nav", Lean.toJson (Core.Serve.navRows tables)),
+    ("nav", Lean.toJson (Core.Serve.navRows (mapping.pages m.fts))),
     ("ddl", Lean.toJson (storeDDL mapping m.fts A)),
     ("inputs", inputBindings m mapping A unresolved),
     ("keys", Lean.toJson m.keys),
@@ -1513,6 +1554,240 @@ def refuseCircular (nm : Core.Named) (as : List (BReading × BReading)) (dk : Li
     throw <| IO.userError <| "These rules lead in a circle to something one of them denies, so there is no order to apply them in:\n" ++
       "\n".intercalate sentences.eraseDups
 
+/-- The nouns whose instances are fact types: Fact Type, Event Type and the subtypes of either. -/
+def factTypeNouns (pairs : List (Words × Words)) : Std.HashSet String :=
+  let name := fun n : Words => " ".intercalate n
+  let below := pairs.foldl (fun m p => m.insert (name p.2) (name p.1 :: m.getD (name p.2) [])) {}
+  Std.HashSet.ofList (["Fact Type", "Event Type"].flatMap fun n => (ledTo below n).toList)
+
+/-- Refuse a schema with a rule that denies a fact of an object type declared open-world: that the store lacks the fact
+says only that it is not known (Core.Assumption). Its fact types are open, and so is what rules derive from them. A fact
+type that rules alone derive is as open as what they read. -/
+def refuseOpen (nm : Core.Named) (as : List (BReading × BReading)) (dk : List (String × Bool))
+    (sp : List (Words × Words)) (vt : Words → Bool) (pr : Words → List Core.Join.Leg)
+    (jr : Obj → Option (Bool × Core.Join.JRule)) (said : Array (String × Obj)) (R : List Core.Join.JRule)
+    (players : List (String × List Words)) (P : List Core.Fact) : IO Unit := do
+  let types := P.filterMap fun f =>
+    if f.1 == "ObjectTypeIsDeclaredOpenWorld" then f.2.head?.map (·.splitOn " ") else none
+  if types.isEmpty then return
+  let played := (Core.Assumption.openPlayed types players).filter (!Core.derivedOnlyIn dk ·)
+  let hits := Core.Assumption.opened R played
+  IO.println (s!"object types declared open-world: {types.length}, playing in {played.length} fact types, " ++
+    s!"{hits.length} with what is derived from them")
+  let bad := R.filter (Core.Assumption.infers hits)
+  if !bad.isEmpty then
+    let sentences := said.toList.filterMap fun (t, o) =>
+      if (Core.ruleOfD nm as dk sp vt pr jr o).any bad.contains then some t else none
+    throw <| IO.userError <| "These rules conclude something from the absence of a fact that may only be unknown, " ++
+      "because its object type is declared open-world. Say `it is known to be false that` instead, over a fact type " ++
+      "that negates it:\n" ++ "\n".intercalate sentences.eraseDups
+
+/-- The rules that conclude something from the absence of a fact a source would have said, and what each denies. -/
+def fetchedDenials (dump : Bool) (R : List Core.Join.JRule) (fetched : List String) : IO Unit := do
+  let own := fetched.filter fun k => !R.any (·.head == k)
+  let hits := R.filter (Core.Assumption.infers own)
+  IO.println (s!"rules that conclude something from the absence of a fact only a source says: {hits.length}")
+  if dump then
+    for r in hits do
+      IO.println s!"DENIES\t{r.head}\t{(r.legs.filter fun l => l.neg && own.contains l.ft).map (·.ft)}"
+
+/-- What a change reaches, what is read about a subject and which fact types a rule fills by default, as a compile
+reports them. A plan that fails its check makes no store. -/
+def planReport (A : Core.Serve.App) (mapping : Core.Bootstrap.Mapping) (fts : List (String × List Words))
+    (planRows : List Core.Obj) (dump : Bool) (stamp : Nat → IO Unit) : IO Unit := do
+  let reads := A.reach.reads.map (·.1)
+  IO.println (s!"reach: {reads.length} reads at {A.reach.roles.length} roles, {(reads.filter (·.pos.isNone)).length} whole, " ++
+    s!"{A.reach.flows.length} values passed on, {A.reach.gives.length} given, {A.reach.keys.length} conclusions, " ++
+    s!"{(A.reach.keys.filter (·.2.1.isNone)).length} limited by no role; checked: {A.reachOk}")
+  IO.println (s!"about a subject: {A.about.loads.length} joins asked at {A.about.marks.length} roles, by " ++
+    s!"{A.aboutPlan.reads.length} reads, {(A.aboutPlan.reads.filter (·.1.pos.isNone)).length} whole; checked: {A.aboutOk}")
+  IO.println (s!"subjects: {A.roles.played.length} roles by the type that plays them, {A.roles.values.length} of values, " ++
+    s!"{A.roles.opened.length} open; checked: {A.rolesOk}")
+  stamp reads.length
+  if !A.aboutOk then
+    let (e, rules, compared) := A.aboutCheck A.about
+    for f in A.aboutPlan.faults e rules [] compared do IO.println s!"ABOUT\t{f}"
+    throw (IO.userError "the plan of what the constraints read fails its check, so no store is made")
+  if !A.reachOk then
+    let e := Core.Reach.setting A.repairSchema A.dflts A.names (A.P.map Prod.fst) A.ik A.cur A.passed
+    let S := A.repairSchema
+    let compared := (Core.Reach.checksOf (Core.Reach.widths A.arity) S).map fun (h, among, _) => (h, among)
+    for f in A.reach.faults e (Core.Reach.followed S A.dflts A.arity) S.ucs compared do IO.println s!"REACH\t{f}"
+    throw (IO.userError "the plan of what a change reaches fails its check, so no store is made")
+  let (one, many) := (Core.Sql.roleRows mapping.top mapping.own mapping.group fts,
+    Core.Serve.roleSetRows mapping fts)
+  for plan in [A.reach, A.aboutPlan] do
+    unless Core.Publication.readable plan one many planRows do
+      for n in Core.Publication.unstated plan one many planRows do
+        IO.println s!"REACH\tno statement reads {n.ft} at {n.pos}"
+      throw (IO.userError "a fact that a change reaches has no statement to read it by, so no store is made")
+  unless A.rolesOk && Core.Subject.readable A.roles one do
+    throw (IO.userError "where a subject plays a role is not certain, so no store is made")
+  unless A.follows do
+    throw (IO.userError "what follows from a membership is not certain, so no store is made")
+  if dump then
+    let mut filled : Std.HashMap Nat String := {}
+    for (k, es) in A.reach.seeds do
+      for x in es do filled := filled.insert x.tag s!"changed {k} {x.consts} at {x.pos}"
+    for ((_, es), i) in A.reach.reads.zipIdx do
+      for x in es do filled := filled.insert x.tag s!"read {i} {x.consts} at {x.pos}"
+    for (n, i) in reads.zipIdx do IO.println s!"READ\t{i}\t{n.ft}\t{n.pos}\t{n.src}\t{filled.getD n.src ""}"
+    for (s, t) in A.reach.flows do IO.println s!"PASS\t{s}\t{filled.getD s ""}\t{t}\t{filled.getD t ""}"
+    for (h, k, t) in A.reach.keys do IO.println s!"KEY\t{h}\t{k}\t{t}"
+    for d in A.dflts do
+      let key := (A.reach.keys.lookup d.ft).bind (·.1)
+      IO.println s!"DEFAULT\t{d.ft}\t{d.n}\t{key}\t{d.keys}\t{d.keys.all fun K => key.any K.contains}"
+  let itself := (Core.enterable A.S A.P [A.ik, A.cur, A.passed]).filter fun x => !Core.hasDefault A.dflts x.1
+  IO.println (s!"defaults: {A.dflts.length} fact types a rule fills where nothing is entered; {itself.length} " ++
+    "more depend on themselves, and hold what the rules and the input give")
+  for (k, _) in itself do IO.println s!"  {k}, by {" < ".intercalate (roundOf A.S.lv k)}"
+
+/-- Each declared reading once, by its name, with the nouns of its roles. -/
+def typesIn (nm : Core.Named) (ds : List Verbalization.BReading) : List (String × List Words) := Id.run do
+  let mut seen : Std.HashSet Verbalization.BReading := {}
+  let mut out : Array (String × List Words) := #[]
+  let mut i := 0
+  for r in ds do
+    if !seen.contains r then
+      seen := seen.insert r
+      out := out.push (Core.nameAt nm r i, Core.Join.nounsOf r)
+    i := i + 1
+  return out.toList
+
+/-- Where every fact type goes, by the absorption choices and the subtype pairs of the model, or of the sentences where
+there is none. -/
+def placementOf (boot : Option Core.Bootstrap.Result) (objs : List Obj) (U : List (String × List Nat))
+    (Mn : List (String × Nat)) (fts : List (String × List Words)) : Core.Placement :=
+  let (controls, pairs) := match boot with
+    | some b => (b.model.controls, b.model.parents)
+    | none => (Core.Bootstrap.absorptionFacts objs, Core.absorbPairs objs)
+  Core.place Core.tableColumns U Mn fts (Core.Bootstrap.keptParents controls pairs)
+    (Core.Bootstrap.storageParents controls pairs)
+
+/-- The nouns a sentence s names, each the longest declared noun, of at most longest words, its words say at that
+place. -/
+def nounsSaid (nounSet : Std.HashSet Words) (longest : Nat) (s : String) : List String := Id.run do
+  let ws := ((String.map (fun c => if ".,;:'\"()".contains c then ' ' else c) s).splitOn " ").filter (· ≠ "")
+  let arr := ws.toArray
+  let mut out : List String := []
+  let mut skip := 0
+  for i in [0:arr.size] do
+    if skip > 0 then skip := skip - 1
+    else
+      match (List.range longest).reverse.findSome? (fun l =>
+          let n := (arr.extract i (i + l + 1)).toList
+          if n.length == l + 1 && nounSet.contains n then some n else none) with
+      | some n => out := " ".intercalate n :: out; skip := n.length - 1
+      | none => pure ()
+  return out.reverse.eraseDups
+
+/-- The fact types the design states from outside an input: those of an actor's role, those a function's answer or a
+transition's event states, and the events a predicate creates. -/
+def reservedOf (rowsOf : String → List (List String)) : List String :=
+  let actorKeys := (rowsOf Core.classified).filterMap fun row =>
+    if row[1]? == some "AW" then row.head? else none
+  let actorRoles := (rowsOf Core.spans).filterMap fun row => do
+    guard (actorKeys.contains (← row.head?))
+    row[1]?
+  let actorFacts := (rowsOf Core.hasRole).filterMap fun row => do
+    guard (actorRoles.contains (← row[1]?))
+    row.head?
+  let generated := (["FunctionAssertsFactTypeOnSuccess", "FunctionYieldsFactTypeWithRoleFromJSONPath",
+    "TransitionIsTriggeredByEventType"].flatMap rowsOf).filterMap (·[1]?) ++
+    (rowsOf "EventTypeCanBeCreatedByPredicate").filterMap List.head?
+  actorFacts ++ generated
+
+/-- What each Source reads through its Connector and what its answer yields, as the facts said of them state it, with the
+number of yields of a fact type the store does not hold. -/
+def fetchSpecs (rowsOf : String → List (List String)) (callModel : Core.Calls.Model) (fts : List (String × List Words)) :
+    List Core.Fed.Spec × Nat := Id.run do
+  let pairsOf (k : String) : List (String × String) := (rowsOf k).filterMap fun | [a, b] => some (a, b) | _ => none
+  let valOf (k a : String) : Option String := ((pairsOf k).find? (·.1 == a)).map (·.2)
+  let mut unresolved : Nat := 0
+  let mut specs : Array Core.Fed.Spec := #[]
+  for (src, fn) in pairsOf "SourceUsesConnector" do
+    if let some fetcher := valOf "ConnectorFetchesWithFetcher" fn then
+      let fed := (valOf "FunctionIsBackedByFederation" fn).getD ""
+      let base := (valOf "FederationHasURL" fed).getD ""
+      let address := match valOf "FunctionHasCallbackURI" fn with
+        | some u => if u.startsWith "http" then u
+            else (if base.endsWith "/" && u.startsWith "/" then String.ofList base.toList.dropLast else base) ++ u
+        | none => (valOf "SourceHasURL" src).getD base
+      let ys := (rowsOf "FunctionYieldsFactTypeWithRoleFromJSONPath").filterMap fun r => match r with
+        | [f, ft, role, path] => if f == fn then some (ft, role, path) else none
+        | _ => none
+      let named := ys.filterMap fun (ft, role, path) => do
+        let (n, pos) ← Core.Calls.boundRole callModel ft role
+        some (n, pos, path)
+      unresolved := unresolved + (ys.length - named.length)
+      let yields := (named.map (·.1)).eraseDups.map fun n =>
+        let arity := ((fts.find? (·.1 == n)).map (·.2.length)).getD 0
+        (n, (List.range arity).map fun i => ((named.find? fun x => x.1 == n && x.2.1 == i).map (·.2.2)).getD "")
+      specs := specs.push {
+        src, fn, fetcher, address, yields,
+        registered := valOf "FunctionHasDefinitionOrigin" fetcher == some "registered",
+        conn := (Core.Calls.connection rowsOf fn fed).getD "",
+        method := (valOf "FunctionIsCalledWithHTTPMethod" fn).getD "GET",
+        params := (rowsOf "FunctionHasQueryParameterWithParameterValue").filterMap fun r => match r with
+          | [f, n, v] => if f == fn then some (n, v) else none
+          | _ => none,
+        headers := (rowsOf "FederationHasHeaderWithHeaderValue").filterMap fun r => match r with
+          | [f, h, v] => if f == fed then some (h, v) else none
+          | _ => none,
+        body := valOf "FunctionSendsQueryText" fn,
+        rows := (valOf "FunctionReadsRowsAtJSONPath" fn).getD "$",
+        conds := (rowsOf "FunctionReadsRowsWhereJSONPathEqualsConditionValue").filterMap fun r => match r with
+          | [f, p, v] => if f == fn then some (p, v) else none
+          | _ => none,
+        more := valOf "FunctionPagesWhileJSONPath" fn,
+        pagesBy := valOf "FunctionPagesByQueryParameter" fn,
+        pagesFrom := valOf "FunctionPagesFromJSONPath" fn,
+        -- a fact type the store does not declare counts as holding, and the Source is read whatever holds
+        needs := let ns := ((pairsOf "SourceIsReadWhileFactTypeHolds").filter (·.1 == src)).map fun x =>
+            callModel.name x.2
+          if ns.any (·.isNone) then [] else ns.filterMap id,
+        cred := match valOf "FederationAuthenticatesWithHeader" fed with
+          | some h => [h, (valOf "FederationHasCredentialEncoding" fed).getD ""]
+          | none => [] }
+  return (specs.toList, unresolved)
+
+/-- The fact types filled from outside the rules: those a function's answer or a federated field states, and own, the ones
+the core itself keeps. -/
+def filledIn (name : String → Option String) (rows : String → List (List String)) (own : List String) : List String :=
+  (((["FunctionAssertsFactTypeOnSuccess", "FunctionYieldsFactTypeWithRoleFromJSONPath"].flatMap rows).filterMap
+    (·[1]?) ++ (rows "FactTypeIsFederatedAtJSONPath").filterMap List.head?).eraseDups).filterMap name ++ own
+
+/-- What the design breaks of the metamodel's deontic constraints over schemas (Core.Audit): each constraint as the
+metamodel's facts P say it, with the fact types that break it. -/
+def designRows (objs : List Obj) (fts : List (String × List Words)) (ucs : List (String × List Nat))
+    (key : BReading → Option String) (dk : List (String × Bool)) (R : List Core.Join.JRule) (derives : List String)
+    (P : List Core.Fact) : List (String × List String) :=
+  let arity := Std.HashMap.ofList (fts.map fun x => (x.1, x.2.length))
+  let ringed := Core.Audit.ringedBy R (Std.HashSet.ofList (objs.filterMap fun | .ring _ r => key r | _ => none))
+  let given := R.foldl (fun h r => h.insert r.head) (Std.HashSet.ofList derives)
+  let nested := objs.filterMap fun | .objectifies _ r => key r | _ => none
+  let modes := Std.HashSet.ofList (objs.flatMap fun
+    | .entityType n m =>
+      let part := (((m.splitOn " ").map Core.undot).filter (!·.isEmpty))
+      if part.isEmpty then [] else [(n, part), (n, n ++ part)]
+    | _ => [])
+  let one := Std.HashSet.ofList (ucs.filterMap fun | (k, [i]) => some (k, i) | _ => none)
+  let said := fun k => (P.findSome? fun f =>
+    if f.1 == "ConstraintHasText" && f.2.head? == some k then f.2[1]? else none).getD k
+  let rows := [
+    ("uniqueness-spans-n-minus-one", (Core.Audit.short (arity[·]?) ucs).map (·.1)),
+    ("objectification-needs-spanning-uniqueness", Core.Audit.unspanned (arity[·]?) ucs nested),
+    ("same-type-binary-has-ring", Core.Audit.ringless fts ringed.contains (Core.derivedOnlyIn dk)),
+    ("derived-fact-type-has-rule", Core.Audit.ruleless (dk.filterMap fun d => if d.2 then some d.1 else none)
+      given.contains),
+    ("reference-mode-not-restated", Core.Audit.restated fts (fun k i => one.contains (k, i))
+      (fun n v => modes.contains (n, v)))]
+  rows.filterMap fun (k, ks) => if ks.isEmpty then none else some (said k, ks.eraseDups)
+
+/-- The design's rows as the store's unmet obligations are answered, each with a row for each fact type. -/
+def designV (rows : List (String × List String)) : Core.Obj :=
+  .q (rows.map fun (s, ks) => .q [.a s, .q (ks.map fun k => .q [.a k])])
+
 end Census
 
 open Census in
@@ -1579,6 +1854,9 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
       "lines that are not sentences left unread")
   let vocab : List Words :=
     (sents.toList.flatMap fun (_, m, ts) => nouns ts ++ definedNouns m ts).filter (!·.isEmpty) |>.eraseDups
+  let (read, disjoint) ← knownFalse vocab sents
+  sents := read
+  for s in disjoint do appSentences := appSentences.insert s
   let S := Verbalization.vocabulary vocab
   let t0 ← IO.monoMsNow
   let timed := (← IO.getEnv "CENSUS_TIME").isSome
@@ -2007,32 +2285,20 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
     for m in sch.mcs do
       IO.println s!"MC\t{i}\t{m.2.1}\t{m.2.2}\t{m.1.length} roles counted"
       i := i + 1
-  let fts := if let some b := boot then b.model.fts else Id.run do
-    let mut seen : Std.HashSet Verbalization.BReading := {}
-    let mut out : Array (String × List Words) := #[]
-    let mut i := 0
-    for r in ds do
-      if !seen.contains r then
-        seen := seen.insert r
-        out := out.push (Core.nameAt nm r i, Core.Join.nounsOf r)
-      i := i + 1
-    return out.toList
-  let sps := if let some b := boot then b.model.storageParents else
-    Core.Bootstrap.storageParents (Core.Bootstrap.absorptionFacts objs.toList) (Core.absorbPairs objs.toList)
-  let tops : Std.HashMap Words Words :=
-    sps.foldl (fun m p => m.insert p.1 (Core.topIn sps sps.length p.1)) {}
-  let top : Words → Words := fun n => tops.getD n n
+  let fts := if let some b := boot then b.model.fts else typesIn nm ds
   let U := sch.ucs
   let Mn := sch.mcs.map (·.2)
-  let F := Core.functionalTopsIn U top fts
-  let g := Core.halpinIn U Mn F top
+  let placed := placementOf boot objs.toList U Mn fts
+  let top := placed.top
+  let g := placed.group U Mn
   let independent := if let some b := boot then b.model.independentTypes else marked.mergeSort
   let refs := Core.independentIn top g fts independent
   if let some path ← IO.getEnv "CENSUS_SCHEMA" then
     return ← schemaReport path args files said.toList objs.toList (readings.filterMap fun x => x.2.map Prod.fst) nm
       { top, group := g, keys := U, mandatory := Mn, fts, extra := refs, own := id } unheld.toList (claimed.zip given)
   let ftm : Std.HashMap String (List Words) := fts.foldl (fun m x => m.insert x.1 x.2) {}
-  rmapReport dump mark objs.toList { top, group := g, keys := U, mandatory := Mn, fts, extra := refs, own := id } F sps
+  rmapReport dump mark objs.toList { top, group := g, keys := U, mandatory := Mn, fts, extra := refs, own := id }
+    placed.funcs placed.parents
   if dump == some "rings" then
     for o in rings do
       match o with
@@ -2173,14 +2439,15 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
     if timed then stamp "the filing" fl.length
     -- the facts said, each value of the .env masked replaced by its text (unmaskEnv), but a value of an object type
     -- stored through a Function: that one stays masked, and the store takes it sealed (env:seal)
-    -- A reference to a Fact Type may be said in any of its readings. Resolve
-    -- only those typed roles, leaving literal text in all other roles intact.
+    -- A reference to a Fact Type, or to a subtype of it, may be said in any of its readings. Resolve only those typed
+    -- roles, leaving literal text in all other roles intact.
+    let factNouns := factTypeNouns sublinks
     let aliases := if let some b := boot then b.model.aliases
       else nm.list.flatMap fun (r, k) => (Core.Bootstrap.referredBy r.words).map (·, k)
     let ftIds := fts.map Prod.fst
     let refer (f : Core.Fact) (ns : List Words) : Core.Fact :=
       (f.1, f.2.mapIdx fun i v =>
-        if ns[i]? == some ["Fact", "Type"] || ns[i]? == some ["Event", "Type"] then
+        if (ns[i]?.map fun n => factNouns.contains (" ".intercalate n)).getD false then
           (Core.Serve.resolveEvent ftIds aliases v).getD v
         else v)
     let resolved := (readings.filterMap Prod.snd).map fun (f, ns) => (refer f ns, ns)
@@ -2208,6 +2475,7 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
         | none => []
       (f.1, f.2.mapIdx fun i v => if sealedAt.contains i then v else unmaskEnv envB v)
     let said0 := if envB.isEmpty then said00 else said00.map open_
+    refuseOpen nm as dk sp vals' po jr said sch.rules fts said0
     if timed then stamp "the facts said" said0.length
     -- the fact types the .env's facts are of, named and counted and never valued: a secret the .env states as a
     -- value of an object type not stored through a Function is stored as it is said
@@ -2245,14 +2513,17 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
     let envAt (o n : Nat) : Core.Form :=
       .comp (.prim "env:seal") (.const (.q [.a (envFile.getD ""), .a (toString o), .a (toString n)]))
     let sealing := fun f : Core.Fact => f.2.any fun v => (envRef v).isSome
-    let sayBy (value : Nat → Nat → Core.Form) (facts : List Core.Fact) : Core.Form :=
+    -- the facts, those with no such value said by plain
+    let sayBy (value : Nat → Nat → Core.Form) (plain : List Core.Fact → Core.Form) (facts : List Core.Fact) :
+        Core.Form :=
       let (sealedFs, plainFs) := facts.partition sealing
-      if sealedFs.isEmpty then .const (Core.popObj facts) else
-      .comp (.prim "concat") (Core.listF [.const (Core.popObj plainFs), Core.listF (sealedFs.map fun f =>
+      if sealedFs.isEmpty then plain facts else
+      .comp (.prim "concat") (Core.listF [plain plainFs, Core.listF (sealedFs.map fun f =>
         Core.listF (.const (.a f.1) :: f.2.map fun v => match envRef v with
           | some (o, n) => value o n
           | none => .const (.a v)))])
-    let say := sayBy envAt
+    let constant := fun fs : List Core.Fact => Core.Form.const (Core.popObj fs)
+    let say := sayBy envAt constant
     let sealedFs := saidRead.filter sealing
     if !sealedFs.isEmpty then IO.println s!"env: {sealedFs.length} facts said hold a value the store takes sealed"
     let ftNames : Std.HashSet String := fts.foldl (fun h x => h.insert x.1) {}
@@ -2300,23 +2571,7 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
       let inn := Core.obliged o
       if !inn.isEmpty && inn.all (fun x => let d := oneOb x
           d.ucs.isEmpty && d.mcs.isEmpty && d.tests.isEmpty && d.xucs.isEmpty) then some s else none
-    -- the nouns a sentence names, each the longest declared noun its words say at that place
-    let nounSet : Std.HashSet (List String) := nouns.foldl (·.insert ·) {}
-    let longest := nouns.foldl (fun m n => max m n.length) 0
-    let named (s : String) : List String := Id.run do
-      let ws := ((String.map (fun c => if ".,;:'\"()".contains c then ' ' else c) s).splitOn " ").filter (· ≠ "")
-      let arr := ws.toArray
-      let mut out : List String := []
-      let mut skip := 0
-      for i in [0:arr.size] do
-        if skip > 0 then skip := skip - 1
-        else
-          match (List.range longest).reverse.findSome? (fun l =>
-              let n := (arr.extract i (i + l + 1)).toList
-              if n.length == l + 1 && nounSet.contains n then some n else none) with
-          | some n => out := " ".intercalate n :: out; skip := n.length - 1
-          | none => pure ()
-      return out.reverse.eraseDups
+    let named := nounsSaid (Std.HashSet.ofList nouns) (nouns.foldl (fun m n => max m n.length) 0)
     let ob := judged.flatMap fun s => (named s).map (·, s)
     -- what each sentence gives of the constraints that refuse a write, and of those that warn, for a violation to be
     -- answered with the sentence
@@ -2340,7 +2595,8 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
         pl := pl, ik := ik.getD "", fl := fl, up := Core.Membership.linksOf sublinks, cur := cur,
         mandatoryQueries := [sch, says.D].flatMap (Core.Serve.mandatoryLookups mapping fts · (ik.getD "")),
         witnessQueries := [sch, says.D].flatMap (Core.Serve.witnessLookups mapping fts ·),
-        ms := ms, tabs := mapping.tables, independent := independent.map (" ".intercalate ·),
+        ms := ms, tabs := mapping.tables, pages := mapping.pages fts,
+        independent := independent.map (" ".intercalate ·),
         references := refsOf.map (" ".intercalate ·),
         fts := fts.map fun x => (x.1, x.2.map fun n => " ".intercalate n), says := says, sealed := sealedNs,
         passed := passed, dflts := Core.dfltsOf sch P [ik.getD "", cur, passed] }
@@ -2348,109 +2604,23 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
     let A := if boot.isSome then A else
       A.withRoles (Core.Serve.filing ik fts ((ik.getD "", 2) :: held.map (·, 0)) sublinks valueTypes independent)
     if timed then stamp "the app" (A.mandatoryQueries.length + A.witnessQueries.length)
-    let reads := A.reach.reads.map (·.1)
-    IO.println (s!"reach: {reads.length} reads at {A.reach.roles.length} roles, {(reads.filter (·.pos.isNone)).length} whole, " ++
-      s!"{A.reach.flows.length} values passed on, {A.reach.gives.length} given, {A.reach.keys.length} conclusions, " ++
-      s!"{(A.reach.keys.filter (·.2.1.isNone)).length} limited by no role; checked: {A.reachOk}")
-    IO.println (s!"about a subject: {A.about.loads.length} joins asked at {A.about.marks.length} roles, by " ++
-      s!"{A.aboutPlan.reads.length} reads, {(A.aboutPlan.reads.filter (·.1.pos.isNone)).length} whole; checked: {A.aboutOk}")
-    IO.println (s!"subjects: {A.roles.played.length} roles by the type that plays them, {A.roles.values.length} of values, " ++
-      s!"{A.roles.opened.length} open; checked: {A.rolesOk}")
-    if timed then stamp "what changes reach" reads.length
-    if !A.aboutOk then
-      let (e, rules, compared) := A.aboutCheck A.about
-      for f in A.aboutPlan.faults e rules [] compared do IO.println s!"ABOUT\t{f}"
-      throw (IO.userError "the plan of what the constraints read fails its check, so no store is made")
-    if !A.reachOk then
-      let e := Core.Reach.setting A.repairSchema A.dflts A.names (A.P.map Prod.fst) A.ik A.cur A.passed
-      let S := A.repairSchema
-      let compared := (Core.Reach.checksOf (Core.Reach.widths A.arity) S).map fun (h, among, _) => (h, among)
-      for f in A.reach.faults e (Core.Reach.followed S A.dflts A.arity) S.ucs compared do IO.println s!"REACH\t{f}"
-      throw (IO.userError "the plan of what a change reaches fails its check, so no store is made")
-    let (one, many) := (Core.Sql.roleRows mapping.top mapping.own mapping.group fts,
-      Core.Serve.roleSetRows mapping fts)
-    for plan in [A.reach, A.aboutPlan] do
-      unless Core.Publication.readable plan one many planRows do
-        for n in Core.Publication.unstated plan one many planRows do
-          IO.println s!"REACH\tno statement reads {n.ft} at {n.pos}"
-        throw (IO.userError "a fact that a change reaches has no statement to read it by, so no store is made")
-    unless A.rolesOk && Core.Subject.readable A.roles one do
-      throw (IO.userError "where a subject plays a role is not certain, so no store is made")
-    unless A.follows do
-      throw (IO.userError "what follows from a membership is not certain, so no store is made")
-    if dump == some "reach" then
-      let mut filled : Std.HashMap Nat String := {}
-      for (k, es) in A.reach.seeds do
-        for x in es do filled := filled.insert x.tag s!"changed {k} {x.consts} at {x.pos}"
-      for ((_, es), i) in A.reach.reads.zipIdx do
-        for x in es do filled := filled.insert x.tag s!"read {i} {x.consts} at {x.pos}"
-      for (n, i) in reads.zipIdx do IO.println s!"READ\t{i}\t{n.ft}\t{n.pos}\t{n.src}\t{filled.getD n.src ""}"
-      for (s, t) in A.reach.flows do IO.println s!"PASS\t{s}\t{filled.getD s ""}\t{t}\t{filled.getD t ""}"
-      for (h, k, t) in A.reach.keys do IO.println s!"KEY\t{h}\t{k}\t{t}"
-      for d in A.dflts do
-        let key := (A.reach.keys.lookup d.ft).bind (·.1)
-        IO.println s!"DEFAULT\t{d.ft}\t{d.n}\t{key}\t{d.keys}\t{d.keys.all fun K => key.any K.contains}"
-    let itself := (Core.enterable sch A.P [A.ik, A.cur, A.passed]).filter fun x => !Core.hasDefault A.dflts x.1
-    IO.println (s!"defaults: {A.dflts.length} fact types a rule fills where nothing is entered; {itself.length} " ++
-      "more depend on themselves, and hold what the rules and the input give")
-    for (k, _) in itself do IO.println s!"  {k}, by {" < ".intercalate (roundOf sch.lv k)}"
+    planReport A mapping fts planRows (dump == some "reach") fun n => if timed then stamp "what changes reach" n else pure ()
     let ddl := storeDDL mapping fts A
     if timed then stamp "ddl" ddl.length
     if service.isNone then IO.FS.writeFile (path ++ ".ddl") ("".intercalate (ddl.map (· ++ ";\n")))
     -- Sources, owed calls and federated documents all use the same primary role bindings.
     let callModel := Core.Calls.model A planRows (boot.map (·.model.schema)) aliases
     let rowsOf (k : String) : List (List String) := said0.filterMap fun f => if f.1 == k then some f.2 else none
-    let valOf (k a : String) : Option String := firstOf (pairsOf k) a
     let connOf (fn fed : String) := (Core.Calls.connection rowsOf fn fed).getD ""
-    let mut unresolved : Nat := 0
-    let mut specs : Array Core.Fed.Spec := #[]
-    for (src, fn) in pairsOf "SourceUsesConnector" do
-      if let some fetcher := valOf "ConnectorFetchesWithFetcher" fn then
-        let fed := (valOf "FunctionIsBackedByFederation" fn).getD ""
-        let base := (valOf "FederationHasURL" fed).getD ""
-        let address := match valOf "FunctionHasCallbackURI" fn with
-          | some u => if u.startsWith "http" then u
-              else (if base.endsWith "/" && u.startsWith "/" then String.ofList base.toList.dropLast else base) ++ u
-          | none => (valOf "SourceHasURL" src).getD base
-        let ys := (rowsOf "FunctionYieldsFactTypeWithRoleFromJSONPath").filterMap fun r => match r with
-          | [f, ft, role, path] => if f == fn then some (ft, role, path) else none
-          | _ => none
-        let named := ys.filterMap fun (ft, role, path) => do
-          let (n, pos) ← Core.Calls.boundRole callModel ft role
-          some (n, pos, path)
-        unresolved := unresolved + (ys.length - named.length)
-        let yields := (named.map (·.1)).eraseDups.map fun n =>
-          let arity := ((fts.find? (·.1 == n)).map (·.2.length)).getD 0
-          (n, (List.range arity).map fun i => ((named.find? fun x => x.1 == n && x.2.1 == i).map (·.2.2)).getD "")
-        specs := specs.push {
-          src, fn, fetcher, address, yields,
-          registered := valOf "FunctionHasDefinitionOrigin" fetcher == some "registered",
-          conn := connOf fn fed,
-          method := (valOf "FunctionIsCalledWithHTTPMethod" fn).getD "GET",
-          params := (rowsOf "FunctionHasQueryParameterWithParameterValue").filterMap fun r => match r with
-            | [f, n, v] => if f == fn then some (n, v) else none
-            | _ => none,
-          headers := (rowsOf "FederationHasHeaderWithHeaderValue").filterMap fun r => match r with
-            | [f, h, v] => if f == fed then some (h, v) else none
-            | _ => none,
-          body := valOf "FunctionSendsQueryText" fn,
-          rows := (valOf "FunctionReadsRowsAtJSONPath" fn).getD "$",
-          conds := (rowsOf "FunctionReadsRowsWhereJSONPathEqualsConditionValue").filterMap fun r => match r with
-            | [f, p, v] => if f == fn then some (p, v) else none
-            | _ => none,
-          more := valOf "FunctionPagesWhileJSONPath" fn,
-          pagesBy := valOf "FunctionPagesByQueryParameter" fn,
-          pagesFrom := valOf "FunctionPagesFromJSONPath" fn,
-          -- a fact type the store does not declare counts as holding, and the Source is read whatever holds
-          needs := let ns := ((pairsOf "SourceIsReadWhileFactTypeHolds").filter (·.1 == src)).map fun x =>
-              callModel.name x.2
-            if ns.any (·.isNone) then [] else ns.filterMap id,
-          cred := match valOf "FederationAuthenticatesWithHeader" fed with
-            | some h => [h, (valOf "FederationHasCredentialEncoding" fed).getD ""]
-            | none => [] }
+    let (specs, unresolved) := fetchSpecs rowsOf callModel fts
     let calls := Core.Calls.plans callModel rowsOf A
     let views := Core.Rest.compile rowsOf fts callModel connOf
-    let reads := specs.toList.map Core.Fed.compile ++ Core.Rest.reads views held
+    let reads := specs.map Core.Fed.compile ++ Core.Rest.reads views held
+    fetchedDenials (dump == some "open") sch.rules (reads.flatMap (·.spec.yields.map (·.1))).eraseDups
+    let keyOf := fun r => (Core.resolveIn nm as r).map (·.1)
+    let design := designRows objs.toList fts sch.ucs keyOf dk sch.rules
+      (sch.aggs.map (·.head) ++ cs.fns.filterMap (keyOf ·.r) ++ filledIn callModel.name rowsOf [A.ik, A.cur, A.passed]) said0
+    IO.println s!"what breaks the metamodel's constraints over schemas: {design.map fun (s, ks) => (ks.length, s)}"
     if timed then stamp "effects" (calls.length + reads.length)
     IO.println s!"effects: {calls.length} connected Functions, {views.length} federated object types"
     let notRead := reads.flatMap fun r => r.unread.map (r.spec.src ++ ": " ++ ·)
@@ -2482,18 +2652,7 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
       guard (appSentences.contains s && !coreSentences.contains s)
       let .entityType n _ := o | none
       return " ".intercalate n
-    let actorKeys := (rowsOf Core.classified).filterMap fun row =>
-      if row[1]? == some "AW" then row.head? else none
-    let actorRoles := (rowsOf Core.spans).filterMap fun row => do
-      guard (actorKeys.contains (← row.head?))
-      row[1]?
-    let actorFacts := (rowsOf Core.hasRole).filterMap fun row => do
-      guard (actorRoles.contains (← row[1]?))
-      row.head?
-    let generated := (["FunctionAssertsFactTypeOnSuccess", "FunctionYieldsFactTypeWithRoleFromJSONPath",
-      "TransitionIsTriggeredByEventType"].flatMap rowsOf).filterMap (·[1]?) ++
-      (rowsOf "EventTypeCanBeCreatedByPredicate").filterMap List.head?
-    let reserved := declaredBy coreSentences ++ actorFacts ++ generated
+    let reserved := declaredBy coreSentences ++ reservedOf rowsOf
     let types : List Core.Fact := said.toList.filterMap fun (_,o) => do
       let .dataType n t := o | none
       return ("ObjectTypeHasConceptualDataType", [" ".intercalate n, t])
@@ -2585,14 +2744,20 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
     let verbDefs : List (String × (Unit → V)) := served.map fun v => ("verb:" ++ v.1, fun _ => v.2.toV)
     let initDefs : Core.Publication.Definitions := [
         ("app:init_db", fun _ => (Core.Sql.initF ddl).toV),
-        ("app:said", fun _ => (Core.Form.comp (Core.Serve.saidF A) (say saidRead)).toV),
-        ("app:told", fun _ => (sayBy (fun o n => .const (.a s!"⟦env:{o}:{n}⟧")) saidRead).toV),
+        ("app:plain", fun _ => (constant (saidRead.filter fun f => !sealing f)).toV),
+        ("app:said", fun _ => (Core.Form.comp (Core.Serve.saidF A)
+          (sayBy envAt (fun _ => .prim "app:plain") saidRead)).toV),
+        ("app:told", fun _ => (Core.Form.comp (.prim "id")
+          (sayBy (fun o n => .const (.a s!"⟦env:{o}:{n}⟧")) (fun _ => .prim "app:plain") saidRead)).toV),
         ("app:told_model", fun _ => let H := (Std.HashSet.ofList A.givers).contains
           Core.defaultModelV (sch.only H) (Core.dfltsFor H A.dflts)),
         ("app:carry", fun _ => (Core.Serve.carryF A).toV),
         ("app:prompts", fun _ => (Core.Form.const (Core.Serve.promptsOf saidRead)).toV),
         ("app:skills", fun _ => (Core.Form.const (Core.Serve.skillsOf saidRead)).toV),
-        ("app:init", fun _ => (Core.Serve.initF A (.prim "app:said")).toV)]
+        ("app:init", fun _ => (Core.Serve.initF A (.prim "app:said")).toV),
+        ("app:broken", fun _ => (Core.Serve.brokenF A).toV),
+        ("app:unmet", fun _ => (Core.Form.comp (.prim "cat")
+          (.pair (.const (designV design)) (Core.Serve.unmetF A))).toV)]
     let ingest := if calls.isEmpty then Core.Form.prim "app:assert"
       else Core.Calls.afterF (.prim "app:assert") (.prim "app:calls")
     let internal := Core.Publication.controls mapping fts A appUsers armed aliases edits ++
@@ -2612,7 +2777,7 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
       | some n => n
       | none => 48
     let h ← IO.FS.Handle.mk path .write
-    let (nbytes, shared) ← writeDefs apps th h.putStr stamp
+    let (nbytes, shared) ← writeDefs apps th h.putStr stamp (if th < 1000000000000 then 512 else 0)
     h.flush
     IO.println s!"wrote {apps.length} DEFs and {shared} forms they repeat, {nbytes} bytes, to {path}"
     IO.println s!"rules that say no leg: {(sch.rules.filter fun r => !r.legs.any (!·.neg)).length}"

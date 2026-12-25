@@ -25,9 +25,7 @@ def repairStratumV (R : List Join.JRule) (A : List Agg.ARule) : V :=
     .cond (.comp (.prim "member") (.pair (.const (.a k)) (.sel 2))) (.comp f (.sel 1)) (.const (.q []))
   let aggs : Form := .pair (.comp (.prim "concat")
     (listF (.sel 1 :: A.map fun a => pick a.head (Agg.aggF a)))) (.sel 2)
-  let Ts := allTypes R
-  let first : Form := .comp (catF (R.map fun r => pick r.head (lacksRF Ts r)))
-    (.pair (.comp (slicesF Ts) (.sel 1)) (.sel 2))
+  let first : Form := .comp (catF (R.map fun r => pick r.head (lacksRF r))) (.pair (.comp sourceF (.sel 1)) (.sel 2))
   let close := form "COMP" [(Form.sel 1).toV, roundsV R, (Form.pair (.sel 1) first).toV]
   let paired := if R.isEmpty then (Form.prim "id").toV else form "CONS" [close, (Form.sel 2).toV]
   if A.isEmpty then paired else form "COMP" [paired, aggs.toV]

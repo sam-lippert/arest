@@ -16,11 +16,16 @@ by their meanings: COMP's, CONS's, COND's and ALPHA's by Den_comp, Den_cons, Den
 sequence by Den_insert and on anything else as ⊥, and WHILE's (Den_while_congr) because each fuel's loop of one is
 reached, at some fuel, by the loop of the other (itO_den).
 
+A list of functions is written as one CONS of them all. The core builds it function by function, apndl of the first and
+the list of the rest, so a list of n functions nests n deep, and a host that evaluates by its own stack runs out of it.
+listed reads each such construction as the CONS it means (Den_listed), which nests one deep and appends nothing.
+
 shareV is the census's writer: it reads each value bottom up, counting each form of at least th values that stands where
 a function does by its hash (countV), and then names each such form counted twice or more, where the form, its own
 recurring forms named, is the body a name holds or the body of a name it adds; a hash two bodies share names each apart.
-So each name's body is the form it stands for with its forms named, and unshare expands the written value to the value
-read.
+It also names a form that is left with cut values or more, so a definition holds fewer than cut values for each function
+it calls, and a host that reads a definition when it is first applied reads what a call uses. So each name's body is the
+form it stands for with its forms named, and unshare expands the written value to the value read.
 -/
 
 namespace Core
@@ -229,6 +234,101 @@ theorem Den_unshare (defs : Defs) (reg : Reg) (hb : Base defs) (hi : defs["INSER
     | some v' =>
       exact Den_unshareQ defs reg hb hi hw (unshare T k) (Den_unshare defs reg hb hi hw T hT k) xs.toList v' hq
 
+/-! ## Lists of functions -/
+
+/-- The functions a construction lists: CONS's arguments, and none for the empty sequence. -/
+def listOf? : V → Option (List V)
+  | .q xs => match xs.toList with
+    | .s "CONS" :: gs => some gs
+    | [.s "CONST", .q ys] => if ys.isEmpty then some [] else none
+    | _ => none
+  | _ => none
+
+/-- apndl of a function and a construction, as the construction with the function first. -/
+def consV (v : V) : V :=
+  match v with
+  | .q xs => match xs.toList with
+    | [.s "COMP", .s "apndl", .q ys] => match ys.toList with
+      | [.s "CONS", f, g] => match listOf? g with
+        | some gs => form "CONS" (f :: gs)
+        | none => v
+      | _ => v
+    | _ => v
+  | _ => v
+
+/-- A value with each list of functions one construction (consV), k levels deep. -/
+def listed : Nat → V → V
+  | k + 1, .q xs => consV ((unshareQ (listed k) xs.toList).getD (.q xs))
+  | _, v => v
+
+theorem listOf?_den (defs : Defs) (reg : Reg) (hb : Base defs) {g : V} {gs : List V} (h : listOf? g = some gs) (x : V) :
+    Den defs reg g x = (gs.mapM fun f => Den defs reg f x).map fun l => V.q l.toArray := by
+  unfold listOf? at h
+  split at h
+  · rename_i xs
+    split at h
+    · rename_i e
+      injection h with h
+      subst h
+      rw [show V.q xs = form "CONS" _ by rw [form, ← e, Array.toArray_toList], Den_cons reg hb]
+    · rename_i ys e
+      split at h
+      · rename_i hy
+        injection h with h
+        subst h
+        rw [show V.q xs = form "CONST" [.q ys] by rw [form, ← e, Array.toArray_toList], Den_const reg hb,
+          Array.isEmpty_iff.mp hy]
+        rfl
+      · cases h
+    · cases h
+  · cases h
+
+theorem Den_consV (defs : Defs) (reg : Reg) (hb : Base defs) (ha : defs["apndl"]? = none) (v : V) :
+    Den defs reg (consV v) = Den defs reg v := by
+  unfold consV
+  split
+  · rename_i xs
+    split
+    · rename_i ys e
+      split
+      · rename_i f g e'
+        split
+        · rename_i gs hg
+          funext x
+          rw [show V.q xs = form "COMP" [.s "apndl", form "CONS" [f, g]] by
+            rw [form, form, ← e', Array.toArray_toList, ← e]]
+          rw [Den_comp defs reg hb.comp, Den_cons reg hb]
+          simp only [compL, Option.bind_eq_bind, Option.bind_some]
+          rw [Den_cons reg hb]
+          simp only [List.mapM_cons, List.mapM_nil, listOf?_den defs reg hb hg x]
+          cases Den defs reg f x with
+          | none => rfl
+          | some a =>
+            cases gs.mapM (fun f => Den defs reg f x) with
+            | none => rfl
+            | some as =>
+              simp only [Option.bind_eq_bind, Option.bind_some, Option.map_some, Option.pure_def]
+              rw [Den_prim defs reg ha (by decide)]
+              simp [primOr, prim, pair, seq]
+        · rfl
+      · rfl
+    · rfl
+  · rfl
+
+/-- A value with each list of functions one construction means what the value does. -/
+theorem Den_listed (defs : Defs) (reg : Reg) (hb : Base defs) (hi : defs["INSERT"]? = none)
+    (hw : defs["WHILE"]? = none) (ha : defs["apndl"]? = none) : ∀ k v, Den defs reg (listed k v) = Den defs reg v
+  | 0, .s _ => rfl
+  | 0, .n _ => rfl
+  | 0, .q _ => rfl
+  | _ + 1, .s _ => rfl
+  | _ + 1, .n _ => rfl
+  | k + 1, .q xs => by
+    rw [listed, Den_consV defs reg hb ha]
+    cases hq : unshareQ (listed k) xs.toList with
+    | none => rfl
+    | some v' => exact Den_unshareQ defs reg hb hi hw (listed k) (Den_listed defs reg hb hi hw ha k) xs.toList v' hq
+
 /-! ## The census's writer -/
 
 /-- A value's hash and its count of values, read bottom up. -/
@@ -249,33 +349,36 @@ partial def countV (th : Nat) (fpos : Bool) (m : Std.HashMap UInt64 Nat) (v : V)
     | _ => let (h, n) := hashV v; (m, h, n)
   (if fpos && th ≤ n then m.insert h (m.getD h 0 + 1) else m, h, n)
 
-/-- The writer's state: the counts, each name's body by its hash, and the names in the order given. -/
+/-- The writer's state: the counts, the values left in a form that give it a name of its own (0 for none), each name's
+body by its hash, and the names in the order given. -/
 structure Sharing where
   counts : Std.HashMap UInt64 Nat
+  cut : Nat := 0
   named : Std.HashMap UInt64 (List (String × V)) := {}
   defs : Array (String × V) := #[]
 
 instance : Inhabited Sharing := ⟨{ counts := {} }⟩
 
-/-- A value with each form counted twice or more called by its name, the name given where the form, its own forms so
-named, is no name's body; with the value's hash and count. -/
-partial def shareV (th : Nat) (fpos : Bool) (st : Sharing) (v : V) : Sharing × V × UInt64 × Nat :=
-  let (st, body, h, n) := match v with
+/-- A value with each form counted twice or more, and each left with cut values or more, called by its name, the name
+given where the form, its own forms so named, is no name's body; with the value's hash, its count and the count of the
+values left in it. -/
+partial def shareV (th : Nat) (fpos : Bool) (st : Sharing) (v : V) : Sharing × V × UInt64 × Nat × Nat :=
+  let (st, body, h, n, left) := match v with
     | .q xs =>
       if (unshareQ id xs.toList).isSome then
-        let (st, ys, h, n) := xs.foldl (fun (acc : Sharing × Array V × UInt64 × Nat) c =>
-          let (st, c', hc, nc) := shareV th true acc.1 c
-          (st, acc.2.1.push c', mixHash acc.2.2.1 hc, acc.2.2.2 + nc)) (st, #[], 17, 1)
-        (st, V.q ys, h, n)
-      else let (h, n) := hashV v; (st, v, h, n)
-    | _ => let (h, n) := hashV v; (st, v, h, n)
-  if fpos && th ≤ n && 2 ≤ st.counts.getD h 0 then
+        let (st, ys, h, n, l) := xs.foldl (fun (acc : Sharing × Array V × UInt64 × Nat × Nat) c =>
+          let (st, c', hc, nc, lc) := shareV th true acc.1 c
+          (st, acc.2.1.push c', mixHash acc.2.2.1 hc, acc.2.2.2.1 + nc, acc.2.2.2.2 + lc)) (st, #[], 17, 1, 1)
+        (st, V.q ys, h, n, l)
+      else let (h, n) := hashV v; (st, v, h, n, n)
+    | _ => let (h, n) := hashV v; (st, v, h, n, n)
+  if fpos && ((th ≤ n && 2 ≤ st.counts.getD h 0) || (st.cut != 0 && st.cut ≤ left)) then
     let held := st.named.getD h []
     match held.find? (fun (p : String × V) => p.2 == body) with
-    | some (nm, _) => (st, .s nm, h, n)
+    | some (nm, _) => (st, .s nm, h, n, 1)
     | none =>
       let nm := s!"app:f{st.defs.size}"
-      ({ st with named := st.named.insert h ((nm, body) :: held), defs := st.defs.push (nm, body) }, .s nm, h, n)
-  else (st, body, h, n)
+      ({ st with named := st.named.insert h ((nm, body) :: held), defs := st.defs.push (nm, body) }, .s nm, h, n, 1)
+  else (st, body, h, n, left)
 
 end Core

@@ -14,7 +14,7 @@ DOC("<a list that holds each member once, what arrives> to the list with them, a
 DEF("theta:dedup_on",
     S(A("COND"), S(A("COMP"), A("null"), N(2)), N(1), S(A("COMP"), A("cat"), S(A("CONS"), A("theta:setminus"), S(A("COMP"), A("theta:dedup"), N(2))))));
 DEF("theta:dedup",
-    S(A("COND"), S(A("COMP"), A("le"), S(A("CONS"), A("length"), K(N(64)))), A("theta:dedup_fold"), A("theta:dedup_sorted")));
+    S(A("COND"), S(A("COMP"), A("le"), S(A("CONS"), A("length"), K(N(1024)))), A("theta:dedup_fold"), A("theta:dedup_sorted")));
 
 DEF("theta:dedup_fold",
     S(A("COMP"),
@@ -54,7 +54,7 @@ DEF("theta:setminus_scan",
        A("distr")));
 DOC("<a, b> to the members of a that are not members of b, in their order. Where both are long b is keyed once and each member of a looked up in it (theta:has_key); theta:setminus_scan tests every member of b for each of a, which is less work only while one of them is short.");
 DEF("theta:setminus",
-    S(A("COND"), S(A("COND"), S(A("COMP"), A("lt"), S(A("CONS"), S(A("COMP"), A("length"), N(1)), K(N(24)))), K(A("F")), S(A("COMP"), A("not"), A("lt"), S(A("CONS"), S(A("COMP"), A("length"), N(2)), K(N(24))))), S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), A("theta:has_key"), K(PHI()), S(A("CONS"), N(1)))), A("distr"), S(A("CONS"), N(1), S(A("COMP"), A("theta:keyed"), S(A("CONS"), K(A("id")), N(2))))), A("theta:setminus_scan")));
+    S(A("COND"), S(A("COND"), S(A("COMP"), A("lt"), S(A("CONS"), S(A("COMP"), A("length"), N(1)), K(N(256)))), K(A("F")), S(A("COMP"), A("not"), A("lt"), S(A("CONS"), S(A("COMP"), A("length"), N(2)), K(N(256))))), S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), A("theta:has_key"), K(PHI()), S(A("CONS"), N(1)))), A("distr"), S(A("CONS"), N(1), S(A("COMP"), A("theta:keyed"), S(A("CONS"), K(A("id")), N(2))))), A("theta:setminus_scan")));
 DOC("A count to the powers of two not above it, the greatest first, <> for none: the strides a search by halving takes, made by doubling, since lambda halves nothing.");
 DEF("theta:pows",
     S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(N(0)))), K(PHI()), S(A("COMP"), N(2), S(A("WHILE"), S(A("COMP"), A("le"), S(A("CONS"), S(A("COMP"), A("*"), S(A("CONS"), K(N(2)), S(A("COMP"), N(1), N(2)))), N(1))), S(A("CONS"), N(1), S(A("COMP"), A("apndl"), S(A("CONS"), S(A("COMP"), A("*"), S(A("CONS"), K(N(2)), S(A("COMP"), N(1), N(2)))), N(2))))), S(A("CONS"), A("id"), K(S(N(1)))))));
@@ -533,7 +533,7 @@ DEF("rmap:rv_cut",
 DOC("<<first, last>, members> to the members at those positions and between, in order.");
 DEF("rmap:rv_run",
     S(A("COMP"), S(A("ALPHA"), A("apply")), A("distr"), S(A("CONS"), S(A("COMP"), S(A("ALPHA"), A("+")), A("distr"), S(A("CONS"), S(A("COMP"), A("theta:iota"), S(A("COMP"), A("+"), S(A("CONS"), S(A("COMP"), A("-"), S(A("CONS"), S(A("COMP"), N(2), N(1)), S(A("COMP"), N(1), N(1)))), K(N(1))))), S(A("COMP"), A("-"), S(A("CONS"), S(A("COMP"), N(1), N(1)), K(N(1)))))), N(2))));
-DOC("A FEDERATION'S URL NAMES NO HOST IN A BLOCKED RANGE (security.md, SSRF Blocklist). The killed Rust host's is_forbidden_url read the CIDR list at compile time and judged the URL's host as written, and this does the same, with no I/O: net:host takes the host out of a URL (scheme, userinfo, port and brackets removed), a dotted quad is matched against each IPv4 CIDR Block by integer prefix, a bracketed IPv6 literal (its `::` expanded to eight hextets) against each IPv6 one hextet by hextet, and `localhost`, which RFC 6761 fixes to loopback, reads as 127.0.0.1. A HOSTNAME IS NOT RESOLVED HERE. Resolving one is network I/O, and a deontic computed on every write must not wait on the network or answer differently as DNS changes, so a hostname that resolves into a blocked range is not caught by this decider. That half belongs where the request is made, with the address it resolves to recorded as a fact, and is not built.");
+DOC("Whether a character, and whether every character of a text, is a digit.");
 DEF("net:isdigit",
     S(A("COND"), S(A("COMP"), A("null"), A("chars")), K(A("F")),
        S(A("COMP"), A("and"), S(A("CONS"),
@@ -1353,6 +1353,73 @@ DEF("text:starts",
 DOC("<s, t> to the text s and then t.");
 DEF("text:join",
     S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), A("id"))));
+DOC("<c, s> to the pieces of s between the characters c, the empty ones among them.");
+DEF("text:pieces",
+    S(A("COMP"), S(A("ALPHA"), S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), A("id")))), S(A("INSERT"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(2), N(1)))), S(A("COMP"), A("apndl"), S(A("CONS"), K(PHI()), N(2))), S(A("COMP"), A("apndl"), S(A("CONS"), S(A("COMP"), A("apndl"), S(A("CONS"), S(A("COMP"), N(2), N(1)), S(A("COMP"), N(1), N(2)))), S(A("COMP"), A("tl"), N(2)))))), A("apndr"), S(A("CONS"), S(A("COMP"), A("distl"), S(A("CONS"), N(1), S(A("COMP"), A("chars"), N(2)))), K(S(PHI())))));
+DOC("A text to its words, in lower case.");
+DEF("text:words",
+    S(A("COMP"), S(A("ALPHA"), S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("COMP"), S(A("ALPHA"), A("chardown")), A("chars"))))), S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("not"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A(""))))), S(A("CONS"), A("id")), K(PHI())))), A("text:pieces"), S(A("CONS"), K(A(" ")), A("id"))));
+DOC("A text to its lines that say something, each as its words.");
+DEF("text:lines",
+    S(A("COMP"), S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("not"), A("null")), S(A("CONS"), A("id")), K(PHI())))), S(A("ALPHA"), A("text:words")), A("text:pieces"), S(A("CONS"), K(A("\n")), A("id")), S(A("COND"), S(A("COMP"), A("text:contains"), S(A("CONS"), A("id"), K(A("\r")))), S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("COMP"), S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("not"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A("\r"))))), S(A("CONS"), A("id")), K(PHI())))), A("chars")))), A("id"))));
+DOC("<s, t> to whether t stands in s: whether t is one of the runs of its length in s, read as the columns of s from its first character, its second and so on, so the search is a few passes over s.");
+DEF("text:contains",
+    S(A("COMP"), A("text:within"), S(A("ALPHA"), A("chars"))));
+DEF("text:within",
+    S(A("COND"), S(A("COMP"), A("null"), N(2)), K(A("T")), S(A("COND"), S(A("COMP"), A("lt"), S(A("CONS"), S(A("COMP"), A("length"), N(1)), S(A("COMP"), A("length"), N(2)))), K(A("F")), S(A("COMP"), A("theta:member"), S(A("CONS"), N(2), S(A("COMP"), A("trans"), S(A("ALPHA"), S(A("COMP"), A("theta:take"), S(A("CONS"), S(A("COMP"), A("theta:drop"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), A("-"), S(A("CONS"), N(2), K(N(1)))))), S(A("COMP"), N(2), N(1))))), A("distl"), S(A("CONS"), S(A("CONS"), N(1), S(A("COMP"), A("+"), S(A("CONS"), S(A("COMP"), A("-"), S(A("CONS"), S(A("COMP"), A("length"), N(1)), S(A("COMP"), A("length"), N(2)))), K(N(1))))), S(A("COMP"), A("theta:iota"), A("length"), N(2)))))))));
+DOC("Of a line's words: its last character.");
+DEF("text:stop",
+    S(A("COMP"), A("1r"), A("chars"), A("1r")));
+DOC("Whether a line opens as Markdown does: with a mark, or with a number and a stop.");
+DEF("text:marked_line",
+    S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), N(1), K(S(A("#"), A("##"), A("###"), A("-"), A("*"), A("•"), A(">"))))), K(A("T")), S(A("COMP"), S(A("COND"), S(A("COMP"), A("charisdigit"), N(1)), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("1r"), K(A(".")))), S(A("COMP"), A("not"), S(A("COMP"), A("gt"), S(A("CONS"), A("length"), K(N(3))))), K(A("F"))), K(A("F"))), A("chars"), N(1))));
+DOC("Whether a text dashes: an em dash, an en dash, or a hyphen between two spaces.");
+DEF("text:dashed",
+    S(A("COND"), S(A("COMP"), A("text:contains"), S(A("CONS"), A("id"), K(A("—")))), K(A("T")), S(A("COND"), S(A("COMP"), A("text:contains"), S(A("CONS"), A("id"), K(A("–")))), K(A("T")), S(A("COMP"), A("text:contains"), S(A("CONS"), A("id"), K(A(" - ")))))));
+DOC("Whether a text ends as a letter does, signed or with a closing: a last line of at most four words that ends in a comma or in no stop, or of at most two words, and is no question.");
+DEF("text:signed",
+    S(A("COND"), S(A("COMP"), A("null"), A("text:lines")), K(A("F")), S(A("COMP"), S(A("COND"), S(A("COMP"), A("not"), S(A("COMP"), A("gt"), S(A("CONS"), A("length"), K(N(4))))), S(A("COND"), S(A("COMP"), A("not"), S(A("COMP"), A("eq"), S(A("CONS"), A("text:stop"), K(A("?"))))), S(A("COND"), S(A("COMP"), A("not"), S(A("COMP"), A("theta:member"), S(A("CONS"), A("text:stop"), K(S(A("."), A("?"), A("!")))))), K(A("T")), S(A("COMP"), A("not"), S(A("COMP"), A("gt"), S(A("CONS"), A("length"), K(N(2)))))), K(A("F"))), K(A("F"))), A("1r"), A("text:lines"))));
+DOC("Whether a text holds Markdown: a line that opens so, or bold or code anywhere.");
+DEF("text:marked",
+    S(A("COND"), S(A("COMP"), A("text:contains"), S(A("CONS"), A("id"), K(A("**")))), K(A("T")), S(A("COND"), S(A("COMP"), A("text:contains"), S(A("CONS"), A("id"), K(A("`")))), K(A("T")), S(A("COMP"), S(A("COND"), A("null"), K(A("F")), S(A("COMP"), A("fp:or_all"), S(A("ALPHA"), A("text:marked_line")))), A("text:lines")))));
+DOC("Whether a text greets on a line of its own: a first line of at most four words, a subject line set aside, that opens with a greeting and has more after it.");
+DEF("text:greeted",
+    S(A("COMP"), S(A("COND"), S(A("COMP"), A("gt"), S(A("CONS"), A("length"), K(N(1)))), S(A("COMP"), S(A("COND"), S(A("COMP"), A("theta:member"), S(A("CONS"), N(1), K(S(A("hi"), A("hi,"), A("hi!"), A("hello"), A("hello,"), A("hello!"), A("hey"), A("hey,"), A("dear"), A("greetings"), A("greetings,"))))), S(A("COMP"), A("not"), S(A("COMP"), A("gt"), S(A("CONS"), A("length"), K(N(4))))), K(A("F"))), N(1)), K(A("F"))), S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("not"), S(A("COMP"), A("eq"), S(A("CONS"), N(1), K(A("subject:"))))), S(A("CONS"), A("id")), K(PHI())))), A("text:lines")));
+DOC("Whether a text has a title: a subject line, or a line between its first and its last of at most six words with no stop and no Markdown.");
+DEF("text:titled",
+    S(A("COMP"), S(A("COND"), A("null"), K(A("F")), S(A("COND"), S(A("COMP"), A("fp:or_all"), S(A("ALPHA"), S(A("COMP"), A("eq"), S(A("CONS"), N(1), K(A("subject:")))))), K(A("T")), S(A("COND"), S(A("COMP"), A("gt"), S(A("CONS"), A("length"), K(N(2)))), S(A("COMP"), S(A("COMP"), A("fp:or_all"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("not"), S(A("COMP"), A("gt"), S(A("CONS"), A("length"), K(N(6))))), S(A("COND"), S(A("COMP"), A("not"), S(A("COMP"), A("theta:member"), S(A("CONS"), A("text:stop"), K(S(A("."), A("?"), A("!"), A(","), A(";"), A(":")))))), S(A("COMP"), A("not"), A("text:marked_line")), K(A("F"))), K(A("F"))))), A("tl"), A("tlr")), K(A("F"))))), A("text:lines")));
+DOC("AN ADDRESS OF THE INTERNET IS 128 BITS, and a block of addresses the first n of them (RFC 4291): an address written as four numbers is the 32 bits after ::ffff:0:0/96, which its last 32 bits spell in the other notation too. <number> to its 8 bits, or its 16.");
+DEF("net:bits8",
+    S(A("COMP"), S(A("ALPHA"), S(A("COMP"), S(A("COMP"), A("-"), S(A("CONS"), A("id"), S(A("COMP"), A("*"), S(A("CONS"), K(N(2)), S(A("COMP"), A("/"), S(A("CONS"), A("id"), K(N(2)))))))), A("/"))), A("distl"), S(A("CONS"), A("id"), K(S(N(128), N(64), N(32), N(16), N(8), N(4), N(2), N(1))))));
+DEF("net:bits16",
+    S(A("COMP"), S(A("ALPHA"), S(A("COMP"), S(A("COMP"), A("-"), S(A("CONS"), A("id"), S(A("COMP"), A("*"), S(A("CONS"), K(N(2)), S(A("COMP"), A("/"), S(A("CONS"), A("id"), K(N(2)))))))), A("/"))), A("distl"), S(A("CONS"), A("id"), K(S(N(32768), N(16384), N(8192), N(4096), N(2048), N(1024), N(512), N(256), N(128), N(64), N(32), N(16), N(8), N(4), N(2), N(1))))));
+DOC("Four numbers to the bits of the address they write, <> where they write none.");
+DEF("net:quad",
+    S(A("COMP"), S(A("COND"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("length"), K(N(4)))), S(A("COMP"), A("fp:and_all"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("not"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A(""))))), S(A("COND"), A("net:alldigits"), S(A("COND"), S(A("COMP"), A("le"), S(A("CONS"), S(A("COMP"), A("length"), A("chars")), K(N(3)))), S(A("COMP"), A("le"), S(A("CONS"), A("cn:atoi"), K(N(255)))), K(A("F"))), K(A("F"))), K(A("F"))))), K(A("F"))), S(A("COMP"), A("cat"), S(A("CONS"), K(S(N(0), N(0), N(0), N(0), N(0), N(0), N(0), N(0), N(0), N(0), N(0), N(0), N(0), N(0), N(0), N(0), N(0), N(0), N(0), N(0), N(0), N(0), N(0), N(0), N(0), N(0), N(0), N(0), N(0), N(0), N(0), N(0), N(0), N(0), N(0), N(0), N(0), N(0), N(0), N(0), N(0), N(0), N(0), N(0), N(0), N(0), N(0), N(0), N(0), N(0), N(0), N(0), N(0), N(0), N(0), N(0), N(0), N(0), N(0), N(0), N(0), N(0), N(0), N(0), N(0), N(0), N(0), N(0), N(0), N(0), N(0), N(0), N(0), N(0), N(0), N(0), N(0), N(0), N(0), N(0), N(1), N(1), N(1), N(1), N(1), N(1), N(1), N(1), N(1), N(1), N(1), N(1), N(1), N(1), N(1), N(1))), S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COMP"), A("net:bits8"), A("cn:atoi")))))), K(PHI())), S(A("COMP"), A("text:pieces"), S(A("CONS"), K(A(".")), A("id")))));
+DOC("A group of at most four hexadecimal digits to its digits as numbers, each one more than it is, 0 where a character is none.");
+DEF("net:digits",
+    S(A("COMP"), S(A("ALPHA"), S(A("COMP"), A("read:rule_idx"), S(A("CONS"), A("chardown"), K(S(A("0"), A("1"), A("2"), A("3"), A("4"), A("5"), A("6"), A("7"), A("8"), A("9"), A("a"), A("b"), A("c"), A("d"), A("e"), A("f")))))), A("chars")));
+DOC("Such a group to its 16 bits.");
+DEF("net:hextet",
+    S(A("COMP"), A("net:bits16"), S(A("INSERT"), S(A("COMP"), A("+"), S(A("CONS"), N(1), S(A("COMP"), A("*"), S(A("CONS"), K(N(16)), N(2)))))), A("reverse"), S(A("ALPHA"), S(A("COMP"), A("-"), S(A("CONS"), A("id"), K(N(1))))), A("net:digits")));
+DOC("The groups between colons to all eight, the groups that :: leaves out as 0. A text that opens or ends with :: has two empty groups there, and one it stands inside has one.");
+DEF("net:groups",
+    S(A("COND"), S(A("COMP"), A("not"), S(A("COMP"), A("theta:member"), S(A("CONS"), K(A("")), A("id")))), A("id"), S(A("COMP"), S(A("COMP"), A("cat"), S(A("CONS"), N(1), S(A("COMP"), A("cat"), S(A("CONS"), S(A("COMP"), S(A("ALPHA"), K(A("0"))), A("theta:iota"), S(A("COMP"), A("-"), S(A("CONS"), K(N(8)), S(A("COMP"), A("+"), S(A("CONS"), S(A("COMP"), A("length"), N(1)), S(A("COMP"), A("length"), N(2))))))), N(2))))), S(A("CONS"), A("net:upto_empty"), S(A("COMP"), A("reverse"), A("net:upto_empty"), A("reverse"))))));
+DOC("The groups before the first empty one.");
+DEF("net:upto_empty",
+    S(A("COMP"), N(1), S(A("WHILE"), S(A("COND"), S(A("COMP"), A("null"), N(2)), K(A("F")), S(A("COMP"), A("not"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(2)), K(A("")))))), S(A("CONS"), S(A("COMP"), A("apndr"), S(A("CONS"), N(1), S(A("COMP"), N(1), N(2)))), S(A("COMP"), A("tl"), N(2)))), S(A("CONS"), K(PHI()), A("id"))));
+DOC("The groups between colons to the bits of the address they write, <> where they write none.");
+DEF("net:colons",
+    S(A("COND"), S(A("COND"), S(A("COMP"), A("gt"), S(A("CONS"), A("length"), K(N(2)))), S(A("COMP"), A("le"), S(A("CONS"), A("length"), K(N(9)))), K(A("F"))), S(A("COMP"), S(A("COND"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("length"), K(N(8)))), S(A("COMP"), A("fp:and_all"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("not"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A(""))))), S(A("COND"), S(A("COMP"), A("le"), S(A("CONS"), S(A("COMP"), A("length"), A("chars")), K(N(4)))), S(A("COMP"), S(A("COMP"), A("fp:and_all"), S(A("ALPHA"), S(A("COMP"), A("gt"), S(A("CONS"), A("id"), K(N(0)))))), A("net:digits")), K(A("F"))), K(A("F"))))), K(A("F"))), S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), A("net:hextet"))), K(PHI())), A("net:groups")), K(PHI())));
+DOC("A text to the 128 bits of the address it writes, in either notation or with its last 32 bits as four numbers (RFC 4291, 2.2), <> where it writes none.");
+DEF("net:address",
+    S(A("COND"), S(A("COMP"), A("text:contains"), S(A("CONS"), A("id"), K(A(":")))), S(A("COMP"), S(A("COND"), S(A("COMP"), A("text:contains"), S(A("CONS"), A("1r"), K(A(".")))), S(A("COMP"), S(A("COND"), S(A("COMP"), A("null"), N(1)), K(PHI()), S(A("COND"), S(A("COMP"), A("null"), N(2)), K(PHI()), S(A("COMP"), A("cat"), S(A("CONS"), S(A("COMP"), A("theta:take"), S(A("CONS"), N(1), K(N(96)))), S(A("COMP"), A("theta:drop"), S(A("CONS"), N(2), K(N(96)))))))), S(A("CONS"), S(A("COMP"), A("net:colons"), A("cat"), S(A("CONS"), A("tlr"), K(S(A("0"), A("0"))))), S(A("COMP"), A("net:quad"), A("1r")))), A("net:colons")), S(A("COMP"), A("text:pieces"), S(A("CONS"), K(A(":")), A("id")))), A("net:quad")));
+DOC("A URL to the host it names, without its user, its port and the brackets of an address; and a host to itself.");
+DEF("net:host",
+    S(A("COMP"), A("id"), S(A("COND"), S(A("COMP"), A("text:starts"), S(A("CONS"), A("id"), K(A("[")))), S(A("COMP"), N(1), S(A("COMP"), A("text:pieces"), S(A("CONS"), K(A("]")), S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("COMP"), A("tl"), A("chars"))))))), S(A("COMP"), N(1), S(A("COMP"), A("text:pieces"), S(A("CONS"), K(A(":")), A("id"))))), A("1r"), S(A("COMP"), A("text:pieces"), S(A("CONS"), K(A("@")), A("id"))), S(A("COND"), S(A("COND"), S(A("COMP"), A("gt"), S(A("CONS"), A("length"), K(N(2)))), S(A("COMP"), A("eq"), S(A("CONS"), N(2), K(A("")))), K(A("F"))), N(3), N(1)), S(A("COMP"), A("text:pieces"), S(A("CONS"), K(A("/")), A("id")))));
+DOC("<s, b> to whether the address s writes, or the host of the URL s, lies in the block b, as 10.0.0.0/8 or fc00::/7 writes one. The name localhost and the names under it are the address 127.0.0.1 (RFC 6761); any other name says no address here.");
+DEF("net:in_block",
+    S(A("COMP"), S(A("COND"), S(A("COMP"), A("null"), N(1)), K(A("F")), S(A("COND"), S(A("COMP"), A("null"), N(2)), K(A("F")), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("theta:take"), S(A("CONS"), N(1), N(3))), S(A("COMP"), A("theta:take"), S(A("CONS"), N(2), N(3))))))), S(A("CONS"), S(A("COMP"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("1r"), S(A("COMP"), A("text:pieces"), S(A("CONS"), K(A(".")), A("id")))), K(A("localhost")))), S(A("COMP"), A("net:address"), K(A("127.0.0.1"))), A("net:address")), S(A("COND"), S(A("COMP"), A("null"), A("net:address")), A("net:host"), A("id")), N(1)), S(A("COMP"), A("net:address"), N(1), N(2)), S(A("COMP"), A("+"), S(A("CONS"), S(A("COMP"), A("cn:atoi"), N(2), N(2)), S(A("COND"), S(A("COMP"), A("text:contains"), S(A("CONS"), S(A("COMP"), N(1), N(2)), K(A(":")))), K(N(0)), K(N(96)))))), S(A("CONS"), N(1), S(A("COMP"), A("text:pieces"), S(A("CONS"), K(A("/")), N(2))))));
 DOC("Whether the characters at these places of a text are digits.");
 DEF("time:date_digits",
     S(A("COMP"), A("fp:and_all"), S(A("ALPHA"), A("charisdigit")), S(A("CONS"), N(1), N(2), N(3), N(4), N(6), N(7), N(9), N(10))));

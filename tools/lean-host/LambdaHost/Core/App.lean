@@ -41,6 +41,8 @@ import LambdaHost.Core.DomainMeaning
 import LambdaHost.Core.Microkernel
 import LambdaHost.AlgebraLambda
 import LambdaHost.Core.DefaultExact
+import LambdaHost.Core.Assumption
+import LambdaHost.Core.Audit
 import LambdaHost.Core.Install
 import LambdaHost.Core.Share
 import LambdaHost.Core.Sql
@@ -324,8 +326,8 @@ What is stated here of a result is not always all of it:
     to be counts; that every other constraint of Definition 2 is one of them, the paper's claim, is not stated. Some are
     not one test of the shapes stated: an antisymmetric ring constraint needs values that differ, which no comparison
     says where two distinct values compare equal (`1` and `1.0`), a range of decimal values has no finite literal
-    relation, and an acyclic ring constraint is one of the derived pairs its facts lead between. A denied leg reads a fact's absence as its
-    falsity, which is Definition 3's "not" over a fact type read under the closed world and the misreading
+    relation, and an acyclic ring constraint is one of the derived pairs its facts lead between. A denied leg reads a
+    fact's absence as its falsity, which is Definition 3's "not" over a fact type read under the closed world and the misreading
     LambdaHost.OpenWorld exhibits over an open one (OpenWorldRead). The schema the readings give holds as tests the
     subset and equality constraints of the shapes Core.Readings lists whose consequent's fact type is declared asserted
     only, and the value constraints' tests of asserted roles at any arity, including subtypes, where the value sentences
@@ -359,11 +361,12 @@ What is stated here of a result is not always all of it:
     (admitB); the extended schema's test violations are stated as a set, the schema's and the extension's together, and
     that a step of it changes only DEFS and the schema facts describing it is not stated.
   RMAP covers Halpin's steps 0 through 3 over the readings parsed here. A subtype with a reference scheme of its own
-    is separated and every other is absorbed. Step 3 covers reference tables with a free name and their identifiers
+    is separated, and so is one whose supertype's table would be too wide with it (place), and every other is absorbed.
+    Step 3 covers reference tables with a free name and their identifiers
     from the typed population. The proofs leave open third normal form past each column depending on the key, whether
     every referenced type has a table of its own, step 4's unpacking of composite identifiers, and step 5, which the core
     holds as the schema's constraints, rules and tests over facts. Other gaps include the choice of derived fact types
-    to store, absorption overrides, an objectified fact type's table, and the names, data types and nullability of tables and
+    to store, an objectified fact type's table, and the names, data types and nullability of tables and
     columns. The core holds a population as facts: the store as cells is the map of that population (cellsOf), which no
     form of the app computes. A change that moves a column, regrouping a fact type or absorbing a type into another,
     leaves the column where it was: removing it is a migration, which is not stated, as Corollary 6 claims no removal.
@@ -1687,12 +1690,13 @@ a running app, is an extension, which admission checks and, admitted, is an acce
 AREST's additions, "follows from" and "is consistent with" are Explain's relations over the schema's rules read as
 ground clauses, so its abduction and induction are of the app (Explanation). Every constraint, rule and aggregate the schema or
 the deontic schema holds is given by one of the sentences, and a compile names each constraint or rule that gives
-nothing (Contribution). -/
+nothing (Contribution). It names, too, each uniqueness and each objectified fact type that fails the checks of the
+design (Audit). -/
 def DesignedByCSDP (reg : Reg) : Prop :=
   (∀ Sg, ReadingsCanonical Sg) ∧ (∀ V, ReadingsCanonical (Verbalization.vocabulary V)) ∧ SchemaIsFacts ∧
     ConstraintFamilies ∧ ValueComparisons ∧ HypothesesQueried reg ∧
     (∀ (Q : List Fact) (S : CSchema), readC? Q = some S → ExtensionClosed reg S ∧ Explanation S) ∧ CSDPChecks reg ∧
-      Contribution.Given ∧ Contribution.Fast
+      Contribution.Given ∧ Contribution.Fast ∧ Audit.Given
 
 /-! ### RMAP: each entity its own cell, and the app's functional fact types rank its entity types -/
 
@@ -1745,13 +1749,30 @@ table is keyed by one entity, the fact's value at the role it is grouped on, in 
 noun; and a binary fact type grouped on a role gives that role's table a column for the other's player, the view
 hierarchy's child relation. The store the map makes of a population holds each cell once, every such fact of the
 population in exactly one cell, and facts of the population alone; and over every population that validates, as every
-population the app commits does, a cell holds at most one fact of each fact type: it is one row. -/
+population the app commits does, a cell holds at most one fact of each fact type: it is one row. Where a platform
+bounds a table's columns, the map keeps each object type's table within them (place): it follows the subtype pairs it is
+given, short of those that would make a table wider, whose subtypes have tables of their own, it follows each pair the
+readings say is absorbed, and no object type's table takes more. Where any subtype may be separated, separating them
+(narrow) leaves a table within the bound, but for the fact types of its own type alone. A grouping kept within them (capped) groups a fact type
+where the grouping it keeps does, or gives it a table of its own. -/
 def RmapCells : Prop :=
   ∀ objs : List Verbalization.Obj,
     Admissible objs (halpinGrouping objs) ∧
     (∀ t ∈ schemedTypesOf objs, topOf objs t = t) ∧
     (∀ a b, (absorbPairs objs).lookup a = some b → (absorbPairs objs).lookup (topOf objs a) = none →
       topOf objs a = topOf objs b) ∧
+    (∀ (w : Nat) (g : Grouping) (fts : List (String × List Verbalization.Words)),
+      (∀ k ns j, capped w (topOf objs) g fts k ns = some j → g k ns = some j) ∧
+      ∀ T, ((placedIn (topOf objs) (capped w (topOf objs) g fts) fts).filter (·.1 == T)).length ≤ w) ∧
+    (∀ (w : Nat) (U : List (String × List Nat)) (Mn : List (String × Nat))
+      (fts : List (String × List Verbalization.Words)) (kept sps : List (Verbalization.Words × Verbalization.Words)),
+      (∀ p, (p ∈ (place w U Mn fts kept sps).parents → p ∈ sps) ∧
+        (p ∈ sps → p ∈ kept → p ∈ (place w U Mn fts kept sps).parents)) ∧
+      ∀ T, let p := place w U Mn fts kept sps
+        ((placedIn p.top (p.group U Mn) fts).filter (·.1 == T)).length ≤ w) ∧
+    (∀ (w : Nat) (own : Verbalization.Words → Nat) (free : Verbalization.Words → Bool), (∀ a, free a = true) →
+      ∀ (kids : Verbalization.Words → List Verbalization.Words) (n : Nat) (t : Verbalization.Words),
+        (narrow w own free kids n t).1 ≤ max w (own t)) ∧
     ∀ g, Admissible objs g →
       (∀ prim ∈ declared objs, ∀ f : Fact, ftKey objs prim = some f.1 →
         f.2.length = (Join.nounsOf prim).length → (cellOf objs g f).isSome = true) ∧
@@ -2764,7 +2785,10 @@ facts is covered (OpenWorld.complete_on_cover); reading more entities' documents
 (OpenWorld.deontic_violation_genuine). Exhibited over a ledger whose Passes are read from each Member's document:
 reading unknown as false over a Member not read answers "not" with true where a consistent full truth makes it false
 (OpenWorld.closed_world_misreading_unsound), and a deontic constraint over an unread ledger reports no violation while
-one consistent full truth keeps it and another breaks it (OpenWorld.deontic_absence_uninformative). -/
+one consistent full truth keeps it and another breaks it (OpenWorld.deontic_absence_uninformative). Of a schema's rules:
+where none denies a fact type read under the open world, and what is derived from one is read so too, whatever the
+rules conclude over the store in any number of rounds they conclude over every truth the store allows
+(Assumption.sound); and a rule that denies one can conclude what is false (Assumption.unsound). -/
 def OpenWorldRead : Prop :=
   (∀ (S : OpenWorld.Schema Fact String String) (K : OpenWorld.Knowledge Fact String) (g : Fact), S.kind g ≠ .ext →
     OpenWorld.val3 S K g = if g ∈ K.P then some true else if g ∈ K.N ∨ S.kind g = .cwa then some false else none) ∧
@@ -2795,7 +2819,12 @@ def OpenWorldRead : Prop :=
   (∃ (S : OpenWorld.Schema OpenWorld.Fact OpenWorld.Ty Nat) (K : OpenWorld.Knowledge OpenWorld.Fact Nat)
       (offending : List (OpenWorld.Form OpenWorld.Fact)) (T T' : OpenWorld.Fact → Bool),
     OpenWorld.reported S K offending = [] ∧ OpenWorld.Consistent S K T ∧ OpenWorld.Consistent S K T' ∧
-      (∀ φ ∈ offending, OpenWorld.eval2 T φ = false) ∧ (∃ φ ∈ offending, OpenWorld.eval2 T' φ = true))
+      (∀ φ ∈ offending, OpenWorld.eval2 T φ = false) ∧ (∃ φ ∈ offending, OpenWorld.eval2 T' φ = true)) ∧
+  (∀ (O : List String) (R : List Join.JRule), R.any (Assumption.infers O) = false → Assumption.closedUnder R O = true →
+    ∀ (n : Nat) (P W : List Fact), Assumption.Allows O P W →
+      ∀ f ∈ Assumption.rounds R n P, f ∈ Assumption.rounds R n W) ∧
+  ∃ (O : List String) (r : Join.JRule) (P W : List Fact), Assumption.infers O r = true ∧ Assumption.Allows O P W ∧
+    ∃ f ∈ Join.derive P r, f ∉ Join.derive W r
 
 /-- A query's answer (Core.Query, LambdaHost.OpenWorldEval): the core answers a query, a recipe over the app's fact
 types, with the candidate rows its meaning over the stored population holds, the store read as the whole truth, and
@@ -2819,7 +2848,8 @@ commitDSpec_eq_commitDSpecFast, veq_csimp); the proofs' objects are lambda's val
 atom is an atom, a number a number, and T and F are lambda's truth values; and the census writes each form an app's DEFs
 repeat once, as a DEF of its own called by name where the form recurs (Core.Share), and a value whose names expand so to
 a value denotes what that value denotes, under any definition table holding each name's body that leaves lambda's
-forms to the mu (Den_unshare). -/
+forms to the mu (Den_unshare); and it writes each list of functions as one construction, which denotes the list where
+the table leaves apndl to the mu too (Den_listed). -/
 def CompiledAsProved : Prop :=
   @strata = @strataFast ∧ @strataA = @strataAFast ∧ @stratB = @stratBFast ∧ @levels = @levelsFast ∧
     @lvRoundsB0 = @lvRoundsB0Fast ∧ @lvRounds = @lvRoundsL ∧ @rdTable = @rdTableFast ∧ @chTable = @chTableFast ∧
@@ -2827,8 +2857,9 @@ def CompiledAsProved : Prop :=
     @closeTSpec = @closeTSpecFast ∧ @commitDSpec = @commitDSpecFast ∧ @Mu.veq = @Mu.veqFast ∧
     (∀ s, (Obj.a s).toV = .s s) ∧ (∀ k, (Obj.n k).toV = .n k) ∧ Core.T.toV = Mu.T ∧ Core.F.toV = Mu.F ∧
     ∀ (defs : Defs) (reg : Reg), Algebra.Base defs → defs["INSERT"]? = none → defs["WHILE"]? = none →
-      ∀ T : String → Option V, (∀ n b, T n = some b → defs[n]? = some b) →
-        ∀ k v, Algebra.Den defs reg (unshare T k v) = Algebra.Den defs reg v
+      (∀ T : String → Option V, (∀ n b, T n = some b → defs[n]? = some b) →
+        ∀ k v, Algebra.Den defs reg (unshare T k v) = Algebra.Den defs reg v) ∧
+      (defs["apndl"]? = none → ∀ k v, Algebra.Den defs reg (listed k v) = Algebra.Den defs reg v)
 
 /-- A deployed app needs no metamodel (LambdaHost.Deployed). An app served with no domain evolution never writes the
 cells that hold its schema, the metamodel's populations, though a program evaluated over the store reads them; compiled
@@ -3362,12 +3393,16 @@ theorem explanation (S : CSchema) : Explanation S := fun ha hp U =>
 theorem designedByCSDP (reg : Reg) : DesignedByCSDP reg :=
   ⟨readingsCanonical, fun V => readingsCanonical (Verbalization.vocabulary V), schemaIsFacts, constraintFamilies,
     valueComparisons, hypothesesQueried reg,
-    fun _ S _ => ⟨extensionClosed reg S, explanation S⟩, csdpChecks reg, Contribution.covers, Contribution.givenFast_eq⟩
+    fun _ S _ => ⟨extensionClosed reg S, explanation S⟩, csdpChecks reg, Contribution.covers, Contribution.givenFast_eq,
+    Audit.given⟩
 
 /-! ### RMAP: each entity its own cell, and the app's functional fact types rank its entity types -/
 
 theorem rmapCells : RmapCells := fun objs =>
-  ⟨halpin_admissible objs, fun _ h => topOf_own h, fun _ _ h he => topOf_sub h he, fun g hg =>
+  ⟨halpin_admissible objs, fun _ h => topOf_own h, fun _ _ h he => topOf_sub h he,
+    fun w g fts => ⟨fun _ _ _ h => capped_some h, capped_width w _ g fts⟩,
+    fun w U Mn fts kept sps => ⟨place_parents w U Mn fts kept sps, place_width w U Mn fts kept sps⟩, narrow_width,
+    fun g hg =>
     ⟨fun _ hp _ hk hl => cellOf_isSome hg hp hk hl, fun _ _ h => cellOf_some h, fun _ hM => typedOn_iff_cells hg hM,
       fun _ hp _ _ hk hl h2 hj hu => cellOf_functional hg hp hk hl h2 hj hu, fun _ _ _ h => cellOf_object h,
       fun _ _ _ _ _ hk hn hj => key_child hg hk hn hj, fun M =>
@@ -3618,7 +3653,7 @@ theorem openWorldRead : OpenWorldRead :=
     fun S K g h hp => OpenWorld.negation_open_explicit S K g h hp, OpenWorld.complete_on_cover,
     fun S K K' T hP hN hR hK hK' => OpenWorld.read_monotone S K K' T hP hN hR hK hK',
     fun S K T hK => OpenWorld.deontic_violation_genuine S K T hK, OpenWorld.closed_world_misreading_unsound,
-    OpenWorld.deontic_absence_uninformative⟩
+    OpenWorld.deontic_absence_uninformative, fun _ _ h hc n _ _ hW => Assumption.sound h hc n hW, Assumption.unsound⟩
 
 theorem queriesKnown : QueriesKnown := ⟨Query.answers, Query.forms, Query.coverage, Query.recursion, Query.shapes⟩
 
@@ -3627,7 +3662,7 @@ theorem compiledAsProved : CompiledAsProved :=
     lvRoundsB0_eq_lvRoundsB0Fast, lvRounds_eq_lvRoundsL, rdTable_eq_rdTableFast, chTable_eq_chTableFast,
     allFTs_eq_allFTsFast, closeSpec_eq_closeSpecFast,
     closeTSpec_eq_closeTSpecFast, commitDSpec_eq_commitDSpecFast, Mu.veq_csimp, toV_a, toV_n, toV_T, toV_F,
-    fun defs reg hb hi hw T hT => Den_unshare defs reg hb hi hw T hT⟩
+    fun defs reg hb hi hw => ⟨fun T hT => Den_unshare defs reg hb hi hw T hT, Den_listed defs reg hb hi hw⟩⟩
 
 theorem deployedNeedsNoMetamodel : DeployedNeedsNoMetamodel := fun _ Meta x =>
   ⟨fun s e => Deployed.spec_eval Meta s x e, fun s e => Deployed.spec_reads Meta s e,

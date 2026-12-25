@@ -34,6 +34,26 @@ Value is Value rounded to Scale decimals. *
 Value is Value followed by Value. *
   For each Value and Value, at most one Value is that Value followed by that Value.
 Value starts with Value. *
+Value contains Value. *
+
+### How a message is written: tests of a text that a rule about its style reads
+<!-- A line is one that says something, and a word stands between spaces. Dashed: an em dash, an en dash, or a hyphen
+     between two spaces. Marked up: a line that opens with a Markdown mark or a list number, or bold or code anywhere.
+     A greeting line: a first line of at most four words, a Subject line set aside, that opens with an English greeting
+     and has more after it. A closing: a last line of at most four words that ends in a comma or no stop, or of at most
+     two words, and asks nothing. A title line: a Subject line, or a line between the first and the last of at most six
+     words with no stop. -->
+Value is dashed. *
+Value is marked up. *
+Value opens with a greeting line. *
+Value ends with a closing. *
+Value has a title line. *
+
+### Addresses of the internet
+
+Value is in address block Value. *
+  <!-- Whether the address a text writes, or the host of a URL, lies in a block of addresses such as '10.0.0.0/8' or
+       'fc00::/7' (RFC 4291). The name localhost is the address 127.0.0.1; any other name says no address here. -->
 
 ### Time: an instant is its ISO 8601 text in UTC, or a date alone
 
@@ -57,6 +77,13 @@ Function 'ValueIsValueDividedByValue' has Implementation 'value:over'.
 Function 'ValueIsValueRoundedToScaleDecimals' has Implementation 'value:rounded'.
 Function 'ValueIsValueFollowedByValue' has Implementation 'text:join'.
 Function 'ValueStartsWithValue' has Implementation 'text:starts'.
+Function 'ValueContainsValue' has Implementation 'text:contains'.
+Function 'ValueIsDashed' has Implementation 'S(A("COMP"), A("text:dashed"), N(1))'.
+Function 'ValueIsMarkedUp' has Implementation 'S(A("COMP"), A("text:marked"), N(1))'.
+Function 'ValueOpensWithAGreetingLine' has Implementation 'S(A("COMP"), A("text:greeted"), N(1))'.
+Function 'ValueEndsWithAClosing' has Implementation 'S(A("COMP"), A("text:signed"), N(1))'.
+Function 'ValueHasATitleLine' has Implementation 'S(A("COMP"), A("text:titled"), N(1))'.
+Function 'ValueIsInAddressBlockValue' has Implementation 'net:in_block'.
 Function 'ValueIsValueDaysAfterValue' has Implementation 'S(A("COMP"), A("time:shift"), S(A("CONS"), N(2), N(1), K(N(86400))))'.
 Function 'ValueIsValueHoursAfterValue' has Implementation 'S(A("COMP"), A("time:shift"), S(A("CONS"), N(2), N(1), K(N(3600))))'.
 Function 'ValueIsValueMinutesAfterValue' has Implementation 'S(A("COMP"), A("time:shift"), S(A("CONS"), N(2), N(1), K(N(60))))'.

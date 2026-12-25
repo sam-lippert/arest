@@ -11,10 +11,11 @@ import java.nio.file.StandardCopyOption;
 // or the change is no extension of what was said, the store is built from the DEFs (app:init), and the facts written to
 // the store it replaces since that one was built (the verb facts, which a host answers over the DEFs that store was
 // built from) are asserted into it as one write the readings judge. Where the census fails or the readings refuse those
-// facts, nothing is replaced: the app's DEFs and store stay as they were. Nor is it where another process holds the store
-// open, or has written to it since. What was served is kept beside what replaces it (app.lam.prev, store.db.prev), and
-// there is a store at every moment, so a compile cut short loses none; a store with no DEFs beside it was not built by the
-// core, and is kept as store.db.lambda with none of its facts carried.
+// facts, nothing is replaced: the app's DEFs and store stay as they were. Nor is it where the readings' own facts break
+// a constraint the readings state (app:broken); an obligation the store does not meet is told (app:unmet). Nor is it
+// where another process holds the store open, or has written to it since. What was served is kept beside what replaces
+// it (app.lam.prev, store.db.prev), and there is a store at every moment, so a compile cut short loses none; a store
+// with no DEFs beside it was not built by the core, and is kept as store.db.lambda with none of its facts carried.
 //
 //   java Compile <package directory> <store directory>
 //
@@ -44,14 +45,16 @@ public class Compile {
         java.sql.Connection since = ours ? Registrations.open(db, false) : null;
         long version = ours ? Registrations.dataVersion(since) : 0;
         // the store served, changed as the census says
+        Object said = "";
         if (change) {
-            Object said;
             copy(db, bdb);
             said = Arest.Ev("app:install", bdb);
             Registrations.unwatch(bdb);
             installed = "T".equals(Arest.Ev("route:is_installed", said));
-            Host.OUT.println(Router.say("route:installed", said));
-            if (!installed) discard(bdb);
+            if (!installed) {
+                Host.OUT.println(Router.say("route:installed", said));
+                discard(bdb);
+            }
         }
         // the facts written to the store served since it was built, answered over the DEFs it was built from
         Object carried = new Object[0];
@@ -64,7 +67,7 @@ public class Compile {
             carried = Host.core(Gui.Json.parse(out));
         }
         // the store the DEFs build, the facts carried judged into it as one write
-        // the readings' facts are its first write, and the store is built though they violate a constraint, which is named
+        // the readings' facts are its first write, answered with the constraints they violate
         Object violated = new Object[0];
         if (!installed) violated = ((Object[]) Arest.Ev("app:init", bdb))[1];
         int n = ((Object[]) carried).length;
@@ -78,6 +81,13 @@ public class Compile {
             }
             answer = ((Object[]) answer)[0];
         }
+        Object broken = Arest.Ev("app:broken", new Object[] { bdb, violated });
+        if (!"T".equals(Arest.Ev("route:none", broken))) {
+            Registrations.unwatch(bdb);
+            Host.OUT.println(Router.say("route:broken", broken));
+            System.exit(1);
+        }
+        Object unmet = Arest.Ev("app:unmet", new Object[] { bdb });
         Registrations.unwatch(bdb);
         // what was served is kept beside what replaces it
         if (served && !ours) {
@@ -91,7 +101,8 @@ public class Compile {
             if (written) refuse(db + " was written to during the compile, so nothing is replaced");
         }
         replace(lam, db);
-        if (!installed) Host.OUT.println(Router.say("route:carried", String.valueOf(n), answer, violated));
+        if (!"T".equals(Arest.Ev("route:none", unmet))) Host.OUT.println(Router.say("route:unmet", unmet));
+        Host.OUT.println(installed ? Router.say("route:installed", said) : Router.say("route:carried", String.valueOf(n), answer));
     }
 
     // what the census writes: the DEFs, the places and statements of the store, what the readings say, and the change

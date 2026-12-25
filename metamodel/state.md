@@ -281,23 +281,10 @@ Guard guards Transition.
      derived edge row: a derived row IS in the target status, so a pure-Moore
      machine never trips this and a pure-Mealy machine has no state action to
      trip it -- only a machine doing both flags. -->
-<!-- DECIDED BY A FUNCTION. The sentence below builds nothing as a
-     constraint on its own:
-     its sides are chains of five clauses over subscripted players, which the
-     set-comparison reader declines rather than guess a join path.
-     decide:moore_mealy in lambda answers
-     each Transition of a State Machine Definition that has a state action
-     whose edge action is not performed in the Status the Transition is to.
-     The sentence is kept, word for word, as the constraint's Text. -->
-Constraint 'edge-action-in-target' has Text 'It is obligatory that if some Predicate1 is performed in some Status1 and that Status1 is defined in some State Machine Definition and some Predicate2 is performed during some Transition and that Transition is defined in that State Machine Definition and that Transition is to some Status2 then Predicate2 is performed in Status2'.
-Constraint 'edge-action-in-target' has modality of Modality Type 'Deontic'.
-Constraint 'edge-action-in-target' is of Constraint Type 'DO_pop'.
-Constraint 'edge-action-in-target' spans Role 'PredicateIsPerformedDuringTransition.2'.
-Constraint Span 'edge-action-in-target.PredicateIsPerformedDuringTransition.2' has Sequence Number 1.
-Constraint Span 'edge-action-in-target.PredicateIsPerformedDuringTransition.2' has Position 1.
-Constraint 'edge-action-in-target' is decided by Predicate 'decide:moore_mealy'.
-Predicate 'decide:moore_mealy' has Module Path 'arest'.
-Predicate 'decide:moore_mealy' has Symbol Name 'decide:moore_mealy'.
+Predicate is performed only during Transition. *
+  Each Predicate, Transition combination occurs at most once in the population of Predicate is performed only during Transition.
+* Predicate is performed only during Transition iff that Predicate is performed during that Transition and that Transition is to some Status and it is not true that that Predicate is performed in that Status.
+It is forbidden that some Predicate1 is performed only during some Transition and that Transition is defined in some State Machine Definition and some Status is defined in that State Machine Definition and some Predicate2 is performed in that Status.
 
 ** Status is defined in State Machine Definition if some Transition is defined in that State Machine Definition and that Transition is from that Status.
 
@@ -322,8 +309,7 @@ Predicate 'decide:moore_mealy' has Symbol Name 'decide:moore_mealy'.
      leaves it, whatever the machine that nests it does. A rule carrying a
      composite's exit into the sub-machine
      as well would leave no Status of a sub-machine its parent can leave
-     terminal there. The exit from outside is counted where it decides
-     something, by 'cycle-has-exit' below. And an event that takes an entity
+     terminal there. And an event that takes an entity
      into a Status terminal in a sub-machine takes it on by the first
      Transition the same Event Type triggers that leaves that Status, so the
      end's event is the parent's Transition event (lambda, store:step_chain):
@@ -375,13 +361,7 @@ Predicate 'decide:moore_mealy' has Symbol Name 'decide:moore_mealy'.
      does, a Request in Draft is an instance of the 'Request' definition,
      and Draft is not among the statuses that definition defines.
 
-     The containment is transitive and this says so, in the shape `Status
-     reaches Status in State Machine Definition` below already uses. It is
-     also carried in lambda's rules:metamodel, which is a store-independent
-     constant: an app's compiled recipes come from ITS carrier, and a carrier
-     written before this line refuses writes the moment the machines appear,
-     which is every app until it re-checks. When a regenerated carrier
-     carries it too, derive:all_rules holds both and derives the same rows. -->
+     The containment is transitive, and this rule says so. -->
 
 * Status is effective initial in State Machine Definition if that Status is initial in that State Machine Definition.
 
@@ -450,13 +430,6 @@ Predicate 'decide:moore_mealy' has Symbol Name 'decide:moore_mealy'.
      inherited); consumer-side firing precedence picks the direct row. -->
 * Status1 has effective Transition1 to Status2 on Event Type if Transition1 is from Status3 and Status3 has sub-machine State Machine Definition1 and Transition1 is to Status2 and Transition1 is triggered by Event Type and Status1 is defined in State Machine Definition1.
 
-<!-- Transitive reachability over declared transitions,
-     feeding the Liveness obligation under ## Constraints. -->
-
-* Status1 reaches Status2 in State Machine Definition if some Transition is defined in that State Machine Definition and that Transition is from Status1 and that Transition is to Status2.
-
-* Status1 reaches Status3 in State Machine Definition if Status1 reaches Status2 in that State Machine Definition and Status2 reaches Status3 in that State Machine Definition.
-
 <!-- What may come next: the forecast's edges. For each, the first rule is the plain case and the second the
      entry into a composite Status, whose first Transitions are those that exit the leaf initial of its
      sub-machine; `leads to` is then closed. -->
@@ -493,54 +466,9 @@ It is obligatory that if some State Machine Definition is for some Object Type t
      state, or it may be exited by the external machine. So the machine held
      to it is the one an entity runs, the one for its Object Type, whose
      terminal Statuses already count those of the machines nested in it (the
-     Harel rules above). A sub-machine that neither flows to a terminal
-     Status nor is exited from outside has a cycle that no Transition leaves,
-     which 'cycle-has-exit' below answers. The conditional builds a deontic
+     Harel rules above). The conditional builds a deontic
      subset: StateMachineDefinitionIsForObjectType in
      proj(StatusIsTerminalInStateMachineDefinition, [2]). -->
-
-### Liveness (AREST.tex, after Thm 2)
-
-Status reaches Status in State Machine Definition. *
-  Each Status, Status, State Machine Definition combination occurs at most once in the population of Status reaches Status in State Machine Definition.
-
-<!-- DECIDED BY A FUNCTION, for the reason the
-     Moore and Mealy obligation is: the sentence builds nothing as a
-     constraint on its own. decide:cycle_exit in lambda answers each State Machine
-     Definition with a Status that reaches itself when no Transition that
-     exits a Status of that cycle in the machine goes to a Status that does
-     not reach back. The machine answers, not the Status, since one Status is
-     defined in many machines.
-     AND THE EXIT IS THE ONE THE PROCESS TAKES. The verbalization follows
-     the actual process: a sub-machine may naturally flow to a terminal
-     state, or it may be
-     exited by the external machine. "some Transition is
-     defined in that State Machine Definition and that Transition is from
-     Status2" would see only the machine's own Transitions, so `Open`, whose
-     cycle `resolve` and `merge` leave from `Request`, would answer.
-     The sentence reads `exits`, the relation the step and the performer take a
-     Transition by (the rules above), which counts a Transition of a machine
-     nested in this one, and, named in the sentence, a Transition that exits
-     this machine itself from the machine that nests it. -->
-Constraint 'cycle-has-exit' has Text 'It is obligatory that if some Status1 reaches Status1 in some State Machine Definition then some Status2 reaches Status1 in that State Machine Definition and Status1 reaches Status2 in that State Machine Definition and some Transition exits Status2 in that State Machine Definition or exits that State Machine Definition in some State Machine Definition, and that Transition is to some Status3 and it is not true that Status3 reaches Status2 in that State Machine Definition'.
-Constraint 'cycle-has-exit' has modality of Modality Type 'Deontic'.
-Constraint 'cycle-has-exit' is of Constraint Type 'DO_pop'.
-Constraint 'cycle-has-exit' spans Role 'StatusReachesStatusInStateMachineDefinition.3'.
-Constraint Span 'cycle-has-exit.StatusReachesStatusInStateMachineDefinition.3' has Sequence Number 1.
-Constraint Span 'cycle-has-exit.StatusReachesStatusInStateMachineDefinition.3' has Position 1.
-Constraint 'cycle-has-exit' is decided by Predicate 'decide:cycle_exit'.
-Predicate 'decide:cycle_exit' has Module Path 'arest'.
-Predicate 'decide:cycle_exit' has Symbol Name 'decide:cycle_exit'.
-<!-- Fidelity over improvement: the paper's sentence is
-     "the deontic obligation that each cycle carry some exit transition"
-     (AREST.tex, after Thm 2), formalized at status granularity: a cyclic
-     Status (one that reaches itself) shares a mutually-reaching component
-     with some Status2 that has a Transition to a Status3 that does not
-     reach back — an edge leaving the strongly connected component.
-     Trap-freedom exactly; no termination demand. The single negated
-     clause is constraint-side (evaluated, never chained; Lem 1
-     untouched). A stricter policy — every cyclic status reaches some
-     terminal Status — remains available as an app-level deontic. -->
 
 ## Instance Facts
 

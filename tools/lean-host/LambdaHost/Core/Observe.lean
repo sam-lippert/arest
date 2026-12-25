@@ -204,18 +204,6 @@ theorem observedAddF_exact (L : List Fact) (q : JRule) (w : Form) (C P I : List 
     rw [evF_comp, evF_pair]
     simp [evF_sel, hw]
 
-/-- newLFWith over a closed delta: a test is rechecked where one of its legs observes the delta.
-A mandatory or a test can instead be checked by its own indexed form. -/
-def newCFWith (S : CSchema) (mandatory : (List (String × Nat) × String × Nat) → Form → Form)
-    (test : JRule → Form → Form := fun _ check => check) : Form :=
-  let t := Touch.of (chTable S)
-  listF ((S.ucs.map fun u => guardedAddF (t.at [u.1]) (newViolVF (ucVF u.1 u.2) (ucViolF u.1 u.2))) ++
-    (S.mcs.map fun m => mandatory m
-      (guardedAddF (t.at (mcReads m)) (newViolF (compileMC m.1 m.2.1 m.2.2)))) ++
-      (S.tests.map fun q => test q (observedAddF q (newViolF (overLits S q (JoinForm.compileJR q))))) ++
-        (S.xucs.map fun x => guardedAddF (t.at (joinReads x)) (newViolVF (xucVF x) (xucViolF x))) ++
-          S.subs.map fun s => guardedAddF (t.at (subReads s)) (newViolF (subViolF s)))
-
 structure Correct : Prop where
   leg : ∀ l k xs, observes l (k, xs) = true ↔ k = l.ft ∧ JoinSlice.Matches l xs
   seen : ∀ legs I, evF (seenF legs) (popObj I) = some (tv (I.any fun f => legs.any (observes · f)))
@@ -225,18 +213,10 @@ structure Correct : Prop where
     evF (observedAddF q w) (.q [popObj C, popObj P, popObj I]) =
       some (.q (except ((Join.derive (withLits L C) q).map Fact.obj)
         ((Join.derive (withLits L P) q).map Fact.obj)))
-  tests : ∀ S mandatory test, newCFWith S mandatory test = listF (
-    (S.ucs.map fun u => guardedAddF (touchIn (chTable S) [u.1]) (newViolVF (ucVF u.1 u.2) (ucViolF u.1 u.2))) ++
-    (S.mcs.map fun m => mandatory m
-      (guardedAddF (touchIn (chTable S) (mcReads m)) (newViolF (compileMC m.1 m.2.1 m.2.2)))) ++
-      (S.tests.map fun q => test q (observedAddF q (newViolF (overLits S q (JoinForm.compileJR q))))) ++
-        (S.xucs.map fun x => guardedAddF (touchIn (chTable S) (joinReads x)) (newViolVF (xucVF x) (xucViolF x))) ++
-          S.subs.map fun s => guardedAddF (touchIn (chTable S) (subReads s)) (newViolF (subViolF s)))
 
 theorem correct : Correct where
   leg := observes_iff
   seen := seenF_correct
   exact := observedAddF_exact
-  tests := fun _ _ _ => by simp only [newCFWith, Touch.at_of]
 
 end Core.Observe

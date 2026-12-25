@@ -91,6 +91,7 @@ It is obligatory that each Depot posts some Notice.
 Crate(.id) is an entity type.
 Crate follows Crate.
   Each Crate follows at most one Crate.
+  Crate follows Crate is acyclic.
 Packing Date is a value type.
   The data type of Packing Date is date.
 Crate has Packing Date.
@@ -201,6 +202,30 @@ Crate is express. *
 * Crate is express iff that Crate has some Fee Code and that Fee Code starts with Value 'EX-'.
 Crate is plain. *
 * Crate is plain iff that Crate has some Fee Code and it is not true that that Fee Code starts with Value 'EX-'.
+Letter(.id) is an entity type.
+Letter Body is a value type.
+  The data type of Letter Body is text.
+Letter has Letter Body.
+  Each Letter has at most one Letter Body.
+Style Rule(.Name) is an entity type.
+Letter breaks Style Rule. **
+  Each Letter, Style Rule combination occurs at most once in the population of Letter breaks Style Rule.
+* Letter breaks Style Rule 'dash' if that Letter has some Letter Body and that Letter Body is dashed.
+* Letter breaks Style Rule 'markup' if that Letter has some Letter Body and that Letter Body is marked up.
+* Letter breaks Style Rule 'greeting' if that Letter has some Letter Body and that Letter Body opens with a greeting line.
+* Letter breaks Style Rule 'closing' if that Letter has some Letter Body and that Letter Body ends with a closing.
+* Letter breaks Style Rule 'title' if that Letter has some Letter Body and that Letter Body has a title line.
+* Letter breaks Style Rule 'word' if that Letter has some Letter Body and that Letter Body contains Value 'synergy'.
+It is forbidden that some Letter breaks some Style Rule.
+Letter is answered.
+Letter is unanswered.
+Explicit Negation Fact Type 'Letter is unanswered' negates Fact Type 'Letter is answered'.
+Letter is overdue. *
+* Letter is overdue iff that Letter has some Letter Body and it is known to be false that that Letter is answered.
+Letter is unsettled. *
+* Letter is unsettled iff that Letter has some Letter Body and it is not true that that Letter is answered.
+Letter may be answered. *
+* Letter may be answered iff that Letter has some Letter Body and it is not known to be false that that Letter is answered.
 
 <!-- Subtypes whose instances a rule says, in full and in part; clauses that say of a subtype what is declared of its
 supertype; and the least and the greatest of a group. -->
@@ -389,7 +414,7 @@ class Defaults(unittest.TestCase):
                 self.write("replace", ["Crate", key], [a, holds[0]], [b, holds[1]])
         # The first value is checked when it changes, as the second was.
         self.assertEqual(self.call("replace", [["Crate", "Item"], ["CrateHasItemCount", "10"]])[0], "refused")
-        self.assertEqual(self.call("validate"), [])
+        self.meets()
 
     def test_values_compared_along_a_path(self):
         self.write("assert", ["CrateHasPackingDate", "c1", "2026-05-02"], ["CrateHasPackingDate", "c2", "2026-05-02"])
@@ -448,6 +473,36 @@ class Defaults(unittest.TestCase):
         self.write("assert", ["CrateHasFeeCode", "c1", "EX-7"], ["CrateHasFeeCode", "c2", "7-EX-"])
         held = {c: {k for k in self.facts(c) if k.startswith("CrateIs")} for c in ("c1", "c2")}
         self.assertEqual(held, {"c1": {"CrateIsExpress"}, "c2": {"CrateIsPlain"}})
+
+    def test_how_a_text_is_written(self):
+        body = "Your crate left today. It is due on Monday.\n\nIf it is late, answer here and we will trace it."
+        written = {
+            "": body, "dash": body.replace(". It", " \u2014 it"), "markup": "Pack these:\n1. a lid\n2. a label\nThen seal it.",
+            "greeting": "Hi Ada,\n\n" + body, "closing": body + "\n\nBest regards,\nThe depot",
+            "title": "Your crate left today.\nNext Steps\nWait for it to arrive.", "word": "The synergy of a crate and its lid is good.",
+            "closing dash greeting markup": "Dear Ada,\n- a lid\n- a label - both\nThanks"}
+        for i, (rules, text) in enumerate(written.items()):
+            letter = f"letter-{i}"
+            self.write("assert", ["LetterHasLetterBody", letter, text])
+            broken = sorted(row[1] for row in self.facts(letter).get("LetterBreaksStyleRule", []))
+            self.assertEqual(broken, sorted(rules.split()), text)
+
+    def test_known_to_be_false(self):
+        held = lambda letter: {k for k in self.facts(letter) if k in ("LetterIsOverdue", "LetterIsUnsettled",
+                                                                     "LetterMayBeAnswered")}
+        for letter in ("told", "untold", "done"):
+            self.write("assert", ["LetterHasLetterBody", letter, "Your crate left today."])
+        self.write("assert", ["LetterIsUnanswered", "told"], ["LetterIsAnswered", "done"])
+        self.assertEqual(held("told"), {"LetterIsOverdue", "LetterIsUnsettled"})
+        self.assertEqual(held("untold"), {"LetterIsUnsettled", "LetterMayBeAnswered"})
+        self.assertEqual(held("done"), {"LetterMayBeAnswered"})
+        # No population holds a fact and that it is false.
+        self.assertNotEqual(self.call("assert", [["LetterIsAnswered", "told"]])[0], "committed")
+
+    def meets(self):
+        """The store breaks no constraint, and of the obligations only the one that no depot has met."""
+        self.assertEqual(self.call("validate"), [["warnings", [["It is obligatory that each Depot posts some Notice.",
+                                                               ["south"]]]]])
 
     def held(self, instance):
         """The fact types that hold of a shipment, each with the other values it is with."""
@@ -565,23 +620,38 @@ class Defaults(unittest.TestCase):
         self.assertEqual(self.facts("p2"), {})
         self.write("retract", ["Parcel", "p3"])
         self.assertEqual(self.facts("p3"), {})
-        self.assertEqual(self.call("validate"), [])
+        self.meets()
         self.assertEqual(self.call("verify"), "T")
 
-    def test_compile_names_what_the_readings_violate(self):
-        source = self.root / "violating"
+    def test_compile_refuses_readings_that_break_their_constraints(self):
+        source, store = self.root / "violating", self.root / "violated"
         shutil.copytree(self.root / "package", source)
         self.addCleanup(shutil.rmtree, source)
-        with open(source / "parcels.md", "a", encoding="utf-8") as f:
-            f.write("Parcel 'p1' is at Depot 'north'.\nParcel 'p1' is at Depot 'south'.\n")
-        built = subprocess.run([*effects.JAVA, "Compile", source, self.root / "violated"], cwd=self.root, env=self.env,
-                               timeout=240, capture_output=True, encoding="utf-8", errors="replace")
-        self.assertEqual(built.returncode, 0, built.stderr[-1800:])
-        said, violated = json.loads(built.stdout.strip().splitlines()[-1])[2]
+
+        def compiled(*facts):
+            shutil.copy(self.root / "package" / "parcels.md", source / "parcels.md")
+            with open(source / "parcels.md", "a", encoding="utf-8") as f:
+                f.write("".join(fact + "\n" for fact in facts))
+            done = subprocess.run([*effects.JAVA, "Compile", source, store], cwd=self.root, env=self.env, timeout=240,
+                                  capture_output=True, encoding="utf-8", errors="replace")
+            return done.returncode, [json.loads(line) for line in done.stdout.splitlines() if line.startswith("[")]
+        code, said = compiled("Parcel 'p1' is at Depot 'north'.", "Parcel 'p1' is at Depot 'south'.")
+        self.assertNotEqual(code, 0, said)
         # A row holds one depot. The facts are judged before they are stored, with what the defaults make of them.
-        self.assertEqual((said, [name for name, _ in violated]), ("the store violates", [
+        self.assertEqual([name for name, _ in said[-1][1]], [
             "Each Parcel is at at most one Depot.", "Each Parcel goes by at most one Carrier.",
-            "Each Parcel leaves on at most one Weekday."]), violated)
+            "Each Parcel leaves on at most one Weekday."], said[-1])
+        self.assertFalse((store / "app.lam").exists())
+        # Without the second depot the package compiles, and the compile tells what the readings and the facts owe.
+        code, said = compiled("Parcel 'p1' is at Depot 'north'.")
+        self.assertEqual(code, 0, said)
+        self.assertEqual(said[-2][1], [
+            ["It is obligatory that some rule or some function derives each fact type that is marked derived",
+             [["ParcelIsLost"], ["ParcelIsTraceable"], ["ParcelIsFragile"]]],
+            ["It is obligatory that each Depot posts some Notice.", ["south"]]])
+        served = (store / "app.lam").read_bytes()
+        self.assertNotEqual(compiled("Parcel 'p1' is at Depot 'north'.", "Parcel 'p1' is at Depot 'south'.")[0], 0)
+        self.assertEqual((store / "app.lam").read_bytes(), served)
 
     def test_compile_carries_what_was_entered(self):
         entered = [[AT, "p1", "north"], [AT, "p2", "north"], [BY, "p2", "blue"], [BEARS, "p2", "X"]]
@@ -622,24 +692,55 @@ class Refused(unittest.TestCase):
                            "Truck2 then that Truck1 is not equal to that Truck2.")
         self.assertIn("a count or a uniqueness", said)
 
-    def test_rules_in_a_circle(self):
+    def ended(self, text, emit=False):
+        """What the census says when it ends on a package of these readings."""
         source = EXE.parent.parent / f"defaults-{os.urandom(12).hex()}"
         source.mkdir()
         self.addCleanup(shutil.rmtree, source)
+        (source / "crates.md").write_text(text, encoding="utf-8")
+        env = {k: v for k, v in os.environ.items() if not k.startswith("CENSUS_")}
+        env["CENSUS_METAMODEL"] = str(effects.ROOT / "metamodel")
+        if emit:
+            (source / "package.json").write_text('{"name": "crates", "version": "0.0.1"}', encoding="utf-8")
+            env["CENSUS_EMIT"] = str(source / "app.lam")
+        done = subprocess.run([EXE, source], env=env, timeout=240, capture_output=True, encoding="utf-8",
+                              errors="replace")
+        self.assertNotEqual(done.returncode, 0, done.stdout[-600:])
+        self.assertFalse((source / "app.lam").exists())
+        return done.stderr
+
+    def test_rules_in_a_circle(self):
         rules = ["Crate is light if that Crate is sealed and it is not true that that Crate is heavy",
                  "Crate is weighed if that Crate is light", "Crate is heavy if that Crate is weighed"]
-        (source / "crates.md").write_text("Crate(.id) is an entity type.\nCrate is sealed.\nCrate is packed.\n"
-                                          "Crate is light. *\nCrate is heavy. *\nCrate is weighed. *\nCrate is marked. *\n* " +
-                                          ".\n* ".join([*rules, "Crate is marked if that Crate is light"]) + ".\n",
-                                          encoding="utf-8")
-        env = {k: v for k, v in os.environ.items() if not k.startswith("CENSUS_")}
-        done = subprocess.run([EXE, source], env={**env, "CENSUS_METAMODEL": str(effects.ROOT / "metamodel")},
-                              timeout=240, capture_output=True, encoding="utf-8", errors="replace")
-        self.assertNotEqual(done.returncode, 0, done.stdout[-600:])
-        said = done.stderr[done.stderr.index("These rules lead in a circle to something one of them denies"):]
+        said = self.ended("Crate(.id) is an entity type.\nCrate is sealed.\nCrate is packed.\nCrate is light. *\n"
+                          "Crate is heavy. *\nCrate is weighed. *\nCrate is marked. *\n* " +
+                          ".\n* ".join([*rules, "Crate is marked if that Crate is light"]) + ".\n")
+        said = said[said.index("These rules lead in a circle to something one of them denies"):]
         self.assertEqual(len(said.strip().splitlines()), 4, said)
         for rule in rules:
             self.assertIn(rule, said)
+
+    def test_known_falsity_of_what_nothing_negates(self):
+        rule = "Crate is loose iff it is known to be false that that Crate is sealed"
+        said = self.ended(f"Crate(.id) is an entity type.\nCrate is sealed.\nCrate is loose. *\n* {rule}.\n")
+        self.assertIn("No fact type negates", said)
+        self.assertIn(rule, said)
+
+    def test_absence_of_what_may_be_unknown(self):
+        # A permit is declared open-world, so a crate without one may have one. What is derived from its facts is as
+        # open, so denying that is refused as well, and the rule that denies a closed fact type is not named.
+        said = self.ended(
+            "Crate(.id) is an entity type.\nPermit(.id) is an entity type.\n"
+            "Object Type 'Permit' is declared open-world.\nCrate has Permit.\n"
+            "  Each Crate, Permit combination occurs at most once in the population of Crate has Permit.\n"
+            "Crate is sealed.\nCrate is packed.\nCrate is allowed. *\nCrate is stopped. *\nCrate is loose. *\n"
+            "* Crate is allowed iff that Crate has some Permit.\n"
+            "* Crate is stopped iff that Crate is packed and it is not true that that Crate is allowed.\n"
+            "* Crate is loose iff that Crate is packed and it is not true that that Crate is sealed.\n", emit=True)
+        self.assertIn("because its object type is declared open-world", said)
+        self.assertIn("Crate is stopped iff", said)
+        self.assertNotIn("Crate is loose iff", said)
+        self.assertNotIn("Crate is allowed iff", said)
 
     def test_comparison_of_nothing_said(self):
         self.reason("Crate(.id) is an entity type.", "Packing Date is a value type.", "Due Date is a value type.",

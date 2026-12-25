@@ -937,6 +937,7 @@ theorem Runs.ext {S : CSchema} {fts : List FactType} {l : List V} (hl : Runs S f
   · exact .inr ⟨coreTable_appNames k hk, fresh_appNames k hk⟩
   · exact .inl (by rw [defsOf_runs hl, ite_eq_right hk])
 
+set_option maxHeartbeats 1000000 in
 set_option maxRecDepth 4000 in
 /-- The definitions of such a state meet DedupDefs: the core's table's, and what the mu runs over the table it runs over
 them. -/

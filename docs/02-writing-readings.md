@@ -121,11 +121,15 @@ For each Party, exactly one of the following holds: that Party is an Individual;
 
 A rule can say who belongs to a subtype. See [derived subtypes](05-derivation-rules.md#subtypes).
 
-A subtype's columns stand in its supertype's table. To give it a table of its own:
+A subtype's columns stand in its supertype's table. That suits an app that asks about both together. Where the instances are mostly dealt with as their supertype, give the subtype a table of its own:
 
 ```forml2
 Fact Type 'ManagerIsASubtypeOfEmployee' has Assimilation Absorption Choice 'Separate'.
 ```
+
+The supertype's table then holds what is known of every employee, the subtype's table what is known of them as managers, and both share the identifier. The facts and the verbs stay the same.
+
+A table has at most 100 columns. Where a supertype's table would have more, the compiler separates its widest subtypes. The choice `Absorb` keeps a subtype where it is.
 
 ## Facts about facts
 
@@ -137,6 +141,8 @@ Student is enrolled in Course.
 Course Place objectifies "Student is enrolled in Course".
 Course Place has Grade.
 ```
+
+From then on the fact type goes by the new name: enter the fact as `CoursePlace`, with the student and the course. The instance is identified by those values joined with a dot, such as `s-1.maths`. State the grade of that.
 
 Do this only where no smaller part of the fact type is unique. Where a student has at most one course, the grade belongs to the student.
 

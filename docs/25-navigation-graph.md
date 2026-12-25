@@ -16,10 +16,10 @@ An entity offers the transitions it may take now, and the way to what it is rela
 In an answer of `resource`:
 
 - `references` are the peers.
-- `links` are the collections of the fact types that have a table of their own and begin with the entity's type.
+- `links` are its children and its collections: one link for each fact type in which it has facts that aren't on its own row.
 - `actions` are the transitions.
 
-The children that stand in another type's table aren't linked yet: an order leads to its customer, but the customer doesn't lead to its orders. `get` with the customer's identifier answers them.
+A fact type is stored once, in the table of the role that keys it, so an order's row holds its customer. Read from the customer, the same fact type has pages of its own, named by the fact type and the number of the role they begin with: `/OrderWasPlacedByCustomer.2/acme` lists the orders of acme.
 
 An object type has a collection if something is recorded about it. One of which only the name is known is shown as a value.
 
@@ -31,13 +31,15 @@ The same constraints order the object types. A type is a child of another if a f
 
 Take away the types that are nobody's child, then those that are nobody's child among the rest, and so on. Each round is a rank. Types that are children of each other in a circle share the rank at which this stops.
 
-The paper reads an app's views off this order: the collections of the first rank at the start, and each entity's links leading further down. The hosts don't start there yet. The root lists the collection of every table, those of the metamodel among them, and the links lead on from any of them.
+An app's views follow this order. The root lists the collections of the first rank, and each entity's links lead further down. Types that only a circle reaches have no first rank above them, so the root lists those too. Every collection is on the root or is reached from it, and that is proved (`Core/Pages.lean`).
+
+Somebody who may read only a part of the app starts with every collection they may read, because the type that leads to one of them may be a type they can't read.
 
 ## Asking for it
 
 - `resource` with `[[]]` answers the root, with `[["Order"]]` a collection, and with `[["Order", "ord-1"]]` an entity.
 - `navigate` answers the same as panes, for a client that draws them.
-- `nav` answers the address patterns of all tables.
+- `nav` answers the address patterns of all pages.
 
 The paper gives the definitions and proofs: Theorem *Generated-control representation* and Corollary *The view hierarchy*.
 

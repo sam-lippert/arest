@@ -117,7 +117,7 @@ Every write is one step. The rules derive what follows from it, the constraints 
 | `assert` | `[[fact, ...]]` | Adds a list of facts. |
 | `replace` | `[{"Collection": id, "FactType": value}]` | Gives one fact a new value. |
 | `retract` | `[{"Collection": id, "FactType": value}]` | Takes back one fact. |
-| `retract` | `[{"Collection": id}]` | Takes back an entity whole, with what cannot stand without it. |
+| `retract` | `[{"Collection": id}]` | Takes back an entity whole, with what others say of it. Refused where another entity would lack a fact it must have. |
 | `retract` | `[{"Collection": recipe}]` | Does so for every entity a recipe answers. |
 
 Prefer a transition over a bare write where one is offered. The link is already bound to its subject, and `fields` says what is still to be filled in:
@@ -151,7 +151,7 @@ There is no verb that writes a fact type, a constraint or a rule. Those are read
 | --- | --- | --- |
 | `consequences` | `[factType, facts]` | What the rules and checks of a fact type would do with example facts. Nothing is stored. |
 | `explain` | `[facts]` or `[facts, events]` | The events that the observed facts can follow from. |
-| `validate` | none | Every violation the store holds. |
+| `validate` | none | Every violation the store holds, and under `warnings` each obligation it doesn't meet, with what breaks it. |
 | `verify` | none | `T` when every law holds over the store. On a large store it takes minutes. |
 | `derive` | none | The facts the rules derive from the whole population. |
 

@@ -116,7 +116,7 @@ theorem residual_filings (prior dropped added full focused : List Obj)
 finishes without a registration for the database or role reader. -/
 theorem no_filing_lookup (A : Serve.App) (db removed old : Obj) (dropped added : List Obj)
     (inferred : evF (Serve.inferredF A) removed = some (.q dropped))
-    (restored : ∀ f ∈ dropped, f ∈ added) (size : added.length < 2^62) :
+    (restored : ∀ f ∈ dropped, f ∈ added) :
     evF (Serve.lostFilingsF A) (.q [db, removed, .q added, old]) = some (.q []) := by
   let x := Obj.q [db, removed, .q added, old]
   let pending := Form.comp diffF (.pair (.comp (Serve.inferredF A) (.sel 2)) (.sel 3))
@@ -132,7 +132,7 @@ theorem no_filing_lookup (A : Serve.App) (db removed old : Obj) (dropped added :
   have empty : evF pending x = some (.q []) := by
     unfold pending
     rw [evF_comp, evF_pair, evF_comp, two, Option.bind_some, inferred, Option.bind_some, three,
-        Option.bind_some, Option.bind_some, diffF_correct _ _ size, diff]
+        Option.bind_some, Option.bind_some, diffF_correct _ _, diff]
   rw [Serve.lostFilingsF, evF_comp]
   change (evF (listF [.sel 1, .sel 2, pending, .sel 4]) x).bind _ = _
   rw [evF_listF, List.mapM_cons, one, List.mapM_cons, two, List.mapM_cons, empty, List.mapM_cons, four]
@@ -236,7 +236,7 @@ structure WriteBounds (reg : Reg) : Prop where
     dedupL (except prior (except (except dropped added) focused) ++ added)
   noLookup : ∀ A db removed old dropped added,
     evF (Serve.inferredF A) removed = some (.q dropped) →
-    (∀ f ∈ dropped, f ∈ added) → added.length < 2^62 →
+    (∀ f ∈ dropped, f ∈ added) →
     evF (Serve.lostFilingsF A) (.q [db, removed, .q added, old]) = some (.q [])
   reclose : ∀ Q S, readC? Q = some S → RepairRuns reg S ∧ LoadRepairBound reg S
   rounds : ∀ R H (s : List Fact) rows arity, s.length ≤ rows → (∀ f ∈ s, f.2.length ≤ arity) →

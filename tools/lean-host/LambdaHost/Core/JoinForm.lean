@@ -685,9 +685,10 @@ def keyedF (cs : List Chk) (facts : Form) : Form :=
     (.comp (.prim "distr") (.pair facts (.comp (.alpha (rowKeyF cs)) (.sel 1)))))
 
 /-- The fewest rows for which a leg looks its facts up by key. Past it, sorting the facts by key once and looking up
-each row's key (theta:keyed, theta:at_key, theta:has_key) costs the number of facts times its log. Asking each fact
-whether its key is a row's costs the number of facts times the number of rows. -/
-def keyedMin : Nat := 16
+each row's key (theta:keyed, theta:at_key, theta:has_key) costs the number of facts times its log, some hundreds of
+comparisons for each fact. Asking each fact whether its key is a row's costs the number of facts times the number of
+rows. -/
+def keyedMin : Nat := 128
 
 /-- On a leg's rows and facts, whether the leg looks its facts up by key: it has more than keyedMin rows, and fewer
 facts than theta:keyed numbers (keyedP). -/

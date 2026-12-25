@@ -39,7 +39,7 @@ The status is stored, and so is each transition an instance has passed. A write 
 
 - **One trigger takes one step.** Triggers stated in one write have no order among themselves. They are taken in the order of the machine's transitions, so one write can take an instance several steps.
 - **A trigger with no transition to take moves nothing,** then or later. Its fact is stored.
-- **Withdrawing the trigger of the last step takes that step back.** Withdrawing an earlier one leaves the instance where it stands.
+- **Withdrawing the trigger of the last step takes that step back,** where a write stated it. Withdrawing an earlier one leaves the instance where it stands. A step that a derived fact triggered stands when the fact no longer follows, since the condition held when the step was taken.
 
 A fact that arrives from [another system](08-federation.md) is an event like any other.
 

@@ -425,36 +425,32 @@ inductive PureCode : V → Prop
   | pair {f g} : PureCode f → PureCode g → PureCode (form "CONS" [f,g])
   | loop {p f} : PureCode p → PureCode f → PureCode (form "WHILE" [p,f])
 
-private theorem slices_ok (ts : List String) : accepts basis (slicesF ts) := by
-  have keyed : accepts basis (listF (ts.map typeKF)) :=
+private theorem source_ok : accepts basis sourceF := rfl
+
+private theorem reads_ok (r : Join.JRule) : accepts basis (legFactsF r) := by
+  have keyed : accepts basis (listF ((uniqS (legTypes r)).map typeKF)) :=
     list_ok _ (by intro f hf; obtain ⟨_, _, rfl⟩ := List.mem_map.mp hf; rfl)
-  have scan : accepts basis (listF (ts.map typeF)) :=
-    list_ok _ (by intro f hf; obtain ⟨_, _, rfl⟩ := List.mem_map.mp hf; rfl)
-  have fit : accepts basis fitsPopF := rfl
-  simp [slicesF, accepts, keyed, scan, fit, ftEntF]
+  simp [legFactsF, accepts, keyed]
   decide
 
-private theorem lacks_ok (ts : List String) (r : Join.JRule) : accepts basis (lacksRF ts r) := by
-  have sub : accepts basis (subPopF ts r) := by
-    change (true && accepts basis (listF ((uniqS (legTypes r)).map fun t => .sel (ts.idxOf t + 1)))) = true
-    rw [Bool.true_and]
-    exact list_ok _ (by intro f hf; obtain ⟨_, _, rfl⟩ := List.mem_map.mp hf; rfl)
+private theorem lacks_ok (r : Join.JRule) : accepts basis (lacksRF r) := by
   have jr : accepts basis (JoinForm.compileJR r) := jr_closed r
   have lacks : accepts basis lacksF := rfl
-  simp [lacksRF, accepts, sub, jr, lacks]
+  have head : accepts basis (headFactsF r.head) := rfl
+  simp [lacksRF, accepts, reads_ok, jr, lacks, head]
 
 private theorem fresh_ok (rs : List Join.JRule) : closed (withFreshF rs) := by
-  have cat : accepts basis (catF (rs.map (lacksRF (allTypes rs)))) := by
+  have cat : accepts basis (catF (rs.map lacksRF)) := by
     apply cat_ok
     intro f hf
     obtain ⟨r, _, rfl⟩ := List.mem_map.mp hf
-    exact lacks_ok _ r
-  simp [closed, withFreshF, freshF, freshSF, accepts, cat, slices_ok]
+    exact lacks_ok r
+  simp [closed, withFreshF, freshF, accepts, cat, source_ok]
   decide
 
 private theorem fresh_delta_ok (rs : List Join.JRule) : closed (.pair (.sel 1) (freshQF rs)) := by
-  unfold freshQF freshQSF
-  simp only [closed, accepts, slices_ok, typesF, Bool.true_and, Bool.and_true]
+  unfold freshQF
+  simp only [closed, accepts, source_ok, typesF, Bool.true_and, Bool.and_true]
   apply cat_ok
   intro f hf
   obtain ⟨r, _, rfl⟩ := List.mem_map.mp hf
@@ -519,20 +515,16 @@ theorem agg_closed (a : Agg.ARule) : closed (Agg.aggF a) := by
     repeat' first | apply And.intro | decide
 
 private theorem aggregate_step (aggs : List Agg.ARule) : closed (aggStepF aggs) := by
-  have sub : ∀ r : Join.JRule, accepts basis (subPopF (aggTypes aggs) r) := fun r => by
-    change (true && accepts basis (listF ((uniqS (legTypes r)).map fun t => .sel ((aggTypes aggs).idxOf t + 1)))) = true
-    rw [Bool.true_and]
-    exact list_ok _ (by intro f hf; obtain ⟨_, _, rfl⟩ := List.mem_map.mp hf; rfl)
   have each : accepts basis (listF (.sel 1 :: aggs.map fun a => Form.comp (Agg.aggF a)
-      (.comp (subPopF (aggTypes aggs) a.jr) (.sel 2)))) := by
+      (.comp (legFactsF a.jr) (.sel 2)))) := by
     apply list_ok
     intro f hf
     rcases List.mem_cons.mp hf with rfl | h
     · rfl
     · obtain ⟨a, _, rfl⟩ := List.mem_map.mp h
       have ha : accepts basis (Agg.aggF a) = true := agg_closed a
-      simp [accepts, ha, sub a.jr]
-  simp [closed, aggStepF, accepts, each, slices_ok]
+      simp [accepts, ha, reads_ok]
+  simp [closed, aggStepF, accepts, each, source_ok]
   all_goals decide
 
 private theorem stratum_ok (p : List Join.JRule × List Agg.ARule) : PureCode (stratAV p) := by
@@ -590,7 +582,7 @@ section
 private def unknown := Form.prim "effect:write"
 private def dead := Form.cond (.const T) (.prim "id") unknown
 
-#guard basis.length == 31 && basis.eraseDups.length == basis.length
+#guard native.length == 14 && basis.eraseDups.length == basis.length
 #guard closed (.const (.q [.a "effect:write", .a "id"]))
 #guard missing dead == ["effect:write"]
 #guard missing (.iter 0 unknown) == ["effect:write"]

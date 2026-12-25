@@ -25,7 +25,7 @@ DomainConnectsToFederation 'orders.crm' has Send Mode 'dry'.
 | Send mode | Effect |
 | --- | --- |
 | none | Nothing is sent. |
-| `dry` | The request is worked out and answered, but not sent. |
+| `dry` | The request is worked out but not sent. The answer to the write shows it, except from `submit`, which answers the updated resource. |
 | `live` | The request is sent. |
 
 Begin with `dry`, look at the requests, and then change it.

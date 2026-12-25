@@ -1,4 +1,5 @@
 import LambdaHost.Core.Serve
+import LambdaHost.Core.Pages
 import Lean.Data.Json
 
 /- A route selects a finite set of possible permission targets. The bound
@@ -112,6 +113,9 @@ def targets (m : Bootstrap.Mapping) (fts : Types) (routes : List (String × Stri
     entry "actions" table (tableNames table) (tableNames table ++ ts)
   let allNames := (routes.map Prod.fst).eraseDups.flatMap tableNames
   let menus := entry "actions" "" allNames (allNames ++ routes.map Prod.snd) :: menus
+  -- a fact type read from another role is granted by its own name, or with the object type whose table holds it
+  let turned := m.turned fts
+  let granted := fun (c : Bootstrap.Turned) => c.own :: c.holder.toList.flatMap tableNames
   let own := (Sql.ownFts m.group fts).map fun (k, ns) => (m.own k, ns)
   let objects := m.tables.filterMap fun (t,cols,ks) =>
     if ks == [t] && cols.head? == some t then some t else none
@@ -120,8 +124,13 @@ def targets (m : Bootstrap.Mapping) (fts : Types) (routes : List (String × Stri
     let links := (related.filter (·.1 == table)).map Prod.snd
     let roles := (own.lookup table).getD [] ++ fields.flatMap fun k => (fts.lookup k).getD []
     let refs := (roles.map fun n => String.join (m.top n)).eraseDups.filter objects.contains
-    entry "resource" table (fields ++ (table :: links ++ refs).eraseDups.flatMap tableNames) (fields ++ tableNames table)
+    let across := (turned.filter (·.player == table)).flatMap granted
+    entry "resource" table (fields ++ (table :: links ++ refs).eraseDups.flatMap tableNames ++ across)
+      (fields ++ tableNames table)
+  let across := turned.map fun c =>
+    let refs := (((fts.lookup c.fact).getD []).map fun n => String.join (m.top n)).eraseDups.filter objects.contains
+    entry "resource" c.name (granted c ++ refs.flatMap tableNames) []
   let root := entry "resource" "" ((m.tables.map Prod.fst).flatMap tableNames) []
-  return (keyedP (.q [.n 1, .q (root :: views ++ menus)])).getD (.q [])
+  return (keyedP (.q [.n 1, .q (root :: views ++ across ++ menus)])).getD (.q [])
 
 end Core.Serve.NavPolicy

@@ -178,6 +178,7 @@ Status 'revised' is terminal in State Machine Definition 'CSDP'.
 Schema Design revises Schema Design.
   Each Schema Design revises at most one Schema Design.
   For each Schema Design, at most one Schema Design revises that Schema Design.
+  Schema Design revises Schema Design is acyclic.
 
 
 Transition 'advance-to-step2' is defined in State Machine Definition 'CSDP'.

@@ -9,12 +9,13 @@ fourteen significant digits; and value:text, a value as the text a table cell ho
 for their composition value:text ∘ value:add, a sum's step from two texts to the text of their sum, so that the
 decimal between them, whose mantissa may be negative, never has to be a core object. The others are the functions a
 predicate may carry (Core.Fn): arithmetic on the numbers two texts spell, a number rounded to a scale, whether a text
-starts with another, two texts joined, and an instant some units after another, each answering a text, or the empty
-sequence where it has no value. They are operations the mu
-implements, whose programs need not terminate, so the core takes each on the mu's word, as Backus's algebra takes the
-meaning of its primitives (12.2): its meaning in the core is the mu's own run of it over the table holding every
-definition named here (givenPrim), read back as an object, and no theorem of the core says what it is. An aggregate's
-fold, and a calculated value's function, is built of them (Core.Aggregate).
+starts with another or holds it, whether a text is written in one of five ways a rule about its style asks, two texts
+joined, whether the address a text writes lies in a block of addresses, and an instant some units after another, each
+answering a text, or the empty sequence where it has no value. They are operations the mu implements, whose programs
+need not terminate, so the core takes each on the mu's word, as Backus's algebra takes the meaning of its primitives
+(12.2): its meaning in the core is the mu's own run of it over the table holding every definition named here
+(givenPrim), read back as an object, and no theorem of the core says what it is. An aggregate's fold, and a calculated
+value's function, is built of them (Core.Aggregate).
 
 Each definition is read from lambda/base, by DEFS_OF, once, here: coreTable holds them all, and the
 mu's own primitives and forms are left to the mu. Obj.toV is an object as the mu's value; Obj.ofV? reads an atom or the
@@ -48,6 +49,13 @@ DEFS_OF("../../../../lambda/base", "value:plus", "value:numbers", "value:minus",
   "value:rounded", "dec:round", "dec:round_q", "text:starts", "text:join", "time:shift", "time:is", "time:date_digits",
   "time:clock_digits", "time:plus", "time:plus_at", "tpl:iso_fmt", "tpl:pad2", "tpl:civil", "tpl:cv5", "tpl:cv4",
   "tpl:cv3", "tpl:cv2", "tpl:cv1", "tpl:imod", "time:secs", "time:days", "time:parts", "cn:atoi");
+
+DEFS_OF("../../../../lambda/base", "text:contains", "text:within", "text:dashed", "text:marked", "text:marked_line",
+  "text:greeted", "text:signed", "text:stop", "text:titled", "text:lines", "text:words", "text:pieces", "fp:or_all",
+  "chardown", "charisup", "charmap:pick", "chardown:pairs");
+
+DEFS_OF("../../../../lambda/base", "net:in_block", "net:address", "net:host", "net:colons", "net:quad", "net:digits",
+  "net:hextet", "net:groups", "net:alldigits", "net:bits8", "net:bits16", "net:upto_empty", "net:isdigit");
 
 namespace Core
 open Mu Algebra
@@ -157,12 +165,25 @@ def coreTable : Defs :=
     |>.insert "tpl:cv5" L.«tpl:cv5» |>.insert "tpl:cv4" L.«tpl:cv4» |>.insert "tpl:cv3" L.«tpl:cv3»
     |>.insert "tpl:cv2" L.«tpl:cv2» |>.insert "tpl:cv1" L.«tpl:cv1» |>.insert "tpl:imod" L.«tpl:imod»
     |>.insert "time:secs" L.«time:secs» |>.insert "time:days" L.«time:days» |>.insert "time:parts" L.«time:parts»
-    |>.insert "cn:atoi" L.«cn:atoi»
+    |>.insert "cn:atoi" L.«cn:atoi» |>.insert "text:contains" L.«text:contains»
+    |>.insert "text:within" L.«text:within» |>.insert "text:dashed" L.«text:dashed»
+    |>.insert "text:marked" L.«text:marked» |>.insert "text:marked_line" L.«text:marked_line»
+    |>.insert "text:greeted" L.«text:greeted» |>.insert "text:signed" L.«text:signed»
+    |>.insert "text:stop" L.«text:stop» |>.insert "text:titled" L.«text:titled» |>.insert "text:lines" L.«text:lines»
+    |>.insert "text:words" L.«text:words» |>.insert "text:pieces" L.«text:pieces» |>.insert "fp:or_all" L.«fp:or_all»
+    |>.insert "chardown" L.«chardown» |>.insert "charisup" L.«charisup» |>.insert "charmap:pick" L.«charmap:pick»
+    |>.insert "chardown:pairs" L.«chardown:pairs» |>.insert "net:in_block" L.«net:in_block»
+    |>.insert "net:address" L.«net:address» |>.insert "net:host" L.«net:host» |>.insert "net:colons" L.«net:colons»
+    |>.insert "net:quad" L.«net:quad» |>.insert "net:digits" L.«net:digits» |>.insert "net:hextet" L.«net:hextet»
+    |>.insert "net:groups" L.«net:groups» |>.insert "net:alldigits" L.«net:alldigits»
+    |>.insert "net:bits8" L.«net:bits8» |>.insert "net:bits16" L.«net:bits16»
+    |>.insert "net:upto_empty" L.«net:upto_empty» |>.insert "net:isdigit" L.«net:isdigit»
 
 /-- The definitions the core leaves to the mu. -/
 def givenNames : List String :=
   ["ntoa", "value:text", "value:text_add", "value:plus", "value:minus", "value:times", "value:over", "value:rounded",
-    "text:starts", "text:join", "time:shift"]
+    "text:starts", "text:join", "time:shift", "text:contains", "text:dashed", "text:marked", "text:greeted",
+    "text:signed", "text:titled", "net:in_block"]
 
 /-- A definition the core leaves to the mu, as the mu's value: the lambda name, or for value:text_add the composition
 it names. -/

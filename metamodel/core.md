@@ -866,33 +866,6 @@ For each Domain and Local Name, at most one Function belongs to that Domain and 
        restriction are the materialized and derived views of the same
        tenant. -->
 
-Function is declared in Domain.
-  Each Function, Domain combination occurs at most once in the population of Function is declared in Domain.
-  <!-- THE DOMAIN DEONTIC.
-       `Function belongs to Domain` holds at most
-       one Domain per Function, so when two Domains declare one name a
-       second declaration has no row to be: the reflection keeps the
-       first and the other vanishes. `Function is declared in Domain`
-       is many-to-many and holds one row per Domain that declares the
-       Function, reflected from the reader's record (state:localnames)
-       at the level the cascade reads last, and never asserted. The
-       obligation below is the rule over it. It is written as the
-       Constraint's Text and decided by `decide:declared_once`, so a
-       collision is a deontic violation that warns and commits, never
-       an alethic refusal; written as a bare sentence it would also be
-       read as a deontic uniqueness, and every collision would be
-       reported twice. -->
-
-Constraint 'function-declared-in-one-domain' has Text 'It is obligatory that each Function is declared in at most one Domain'.
-Constraint 'function-declared-in-one-domain' has modality of Modality Type 'Deontic'.
-Constraint 'function-declared-in-one-domain' is of Constraint Type 'DO_pop'.
-Constraint 'function-declared-in-one-domain' spans Role 'FunctionIsDeclaredInDomain.1'.
-Constraint Span 'function-declared-in-one-domain.FunctionIsDeclaredInDomain.1' has Sequence Number 1.
-Constraint Span 'function-declared-in-one-domain.FunctionIsDeclaredInDomain.1' has Position 1.
-Constraint 'function-declared-in-one-domain' is decided by Predicate 'decide:declared_once'.
-Predicate 'decide:declared_once' has Module Path 'arest'.
-Predicate 'decide:declared_once' has Symbol Name 'decide:declared_once'.
-
 Domain is contained in Domain.
   Each Domain is contained in at most one Domain.
   Domain is contained in Domain is acyclic.
@@ -926,16 +899,6 @@ No Domain draws on itself.
        which gives acyclicity in the fragment (the state.md reaches
        pattern). A multi-segment path (a:b:c) is a walk down the tree:
        store a, then its sub-store b, then cell c. -->
-Constraint 'function-in-some-domain' has Text 'It is obligatory that each Function that is not some Object Type Instance belongs to some Domain'.
-Constraint 'function-in-some-domain' has modality of Modality Type 'Deontic'.
-Constraint 'function-in-some-domain' is of Constraint Type 'DO_pop'.
-Constraint 'function-in-some-domain' spans Role 'FunctionBelongsToDomain.1'.
-Constraint Span 'function-in-some-domain.FunctionBelongsToDomain.1' has Sequence Number 1.
-Constraint Span 'function-in-some-domain.FunctionBelongsToDomain.1' has Position 1.
-Constraint 'function-in-some-domain' is decided by Predicate 'decide:in_domain'.
-Predicate 'decide:in_domain' has Module Path 'arest'.
-Predicate 'decide:in_domain' has Symbol Name 'decide:in_domain'.
-
 Definition Origin is a value type.
   The possible values of Definition Origin are 'compiled', 'registered'.
   The data type of Definition Origin is text.
@@ -1466,33 +1429,16 @@ Function yields Fact Type with Role from JSON Path.
        signature's return type, not a projection, and was the near-miss that
        made this look already modelled.
 
-       ONE ROLE PER ROW, AND THE OTHER ROLES ARE NOT ALWAYS THIS FACT TYPE'S
-       JOB. A Function that no machine performs is all there is: its payload
-       arrives on its own, so every Role of the Fact Type it yields must be
-       found in it ('yield-covers-roles' below). A performed call is not: it
-       was made ABOUT something, so the entity role is already bound by
-       `main:performed`'s row and only the values the service returned come
-       from the body, and the obligation is scoped to the Functions performed
-       in no Status and during no Transition.
+       ONE ROLE PER ROW, AND ONE ROLE MAY GO UNSAID. A call is made about
+       something, which plays the role no row names; the values the service
+       returned play the others. A Function that leaves more than one role of
+       a Fact Type unsaid is refused when it is called, naming the Fact Type
+       (Core.Calls.plans).
 
        AND IT MAY NOT MINT. What a performed predicate is permitted to assert
        is `Event Type can be created by Predicate`, the may-create ceiling,
        which is the Thm 1 boundary. This says WHERE a value is found in the
        answer; it never widens WHAT may be written. -->
-<!-- Decided by a function. A sentence quantifying over every Role of a Fact
-     Type builds no constraint, so decide:yield_coverage answers each Function
-     performed in no Status and during no Transition that yields a Fact Type
-     without mapping every Role of it. The coverage is per Function, because
-     each role is filled from that Function's own answer. -->
-Constraint 'yield-covers-roles' has Text 'It is obligatory that each Function that yields some Fact Type and is performed in no Status and during no Transition maps every role of that Fact Type from some JSON path'.
-Constraint 'yield-covers-roles' has modality of Modality Type 'Deontic'.
-Constraint 'yield-covers-roles' is of Constraint Type 'DO_pop'.
-Constraint 'yield-covers-roles' spans Role 'FunctionYieldsFactTypeWithRoleFromJSONPath.1'.
-Constraint Span 'yield-covers-roles.FunctionYieldsFactTypeWithRoleFromJSONPath.1' has Sequence Number 1.
-Constraint Span 'yield-covers-roles.FunctionYieldsFactTypeWithRoleFromJSONPath.1' has Position 1.
-Constraint 'yield-covers-roles' is decided by Predicate 'decide:yield_coverage'.
-Predicate 'decide:yield_coverage' has Module Path 'arest'.
-Predicate 'decide:yield_coverage' has Symbol Name 'decide:yield_coverage'.
 Function asserts Fact Type on success.
   Each Function, Fact Type combination occurs at most once in the population of Function asserts Fact Type on success.
   <!-- WHAT A SUCCESSFUL CALL KNOWS AND DOES NOT RETURN. A yield
@@ -1516,13 +1462,9 @@ Function sends Fact Type with Role to JSON Path.
        body could not be assembled from the model at all and every outbound call
        had to carry its shape in host code.
 
-       THE OBLIGATION IS NOT MIRRORED, deliberately. Inbound, every Role of a
-       yielded Fact Type must be fillable or the fact cannot be built, and
-       'yield-covers-roles' makes that obligatory. Outbound the opposite is normal: a call
-       sends ONE role of a fact type and leaves the rest -- `to` is filled from
-       the Email Address role of Request has Email Address and the
-       Request role is the subject being sent, not a field. Copying the
-       inbound constraint here would refuse every real request body. -->
+       A call sends ONE role of a fact type and leaves the rest unsaid: `to`
+       is filled from the Email Address role of Request has Email Address, and
+       the Request role is the subject being sent, not a field. -->
 Function lists Fact Type at JSON Path.
   For each Function and JSON Path, that Function lists at most one Fact Type at that JSON Path.
   <!-- A PART OF A BODY THAT IS A LIST. `Function sends Fact Type with Role to JSON Path` carries one value to a
@@ -1784,26 +1726,11 @@ the Def 6 / Thm 1 violation path, the standard violation surface.
 <!-- A ring constraint (IR, AS, AT, SY, IT, TR,
      AC, RF) must span roles whose Nouns are identical. A ring across mixed
      nouns is nonsensical — "No Customer is-subtype-of Address" has nothing
-     to forbid. The deontic form below states that invariant.
+     to forbid.
 
-     DECIDED BY A FUNCTION. The sentence "It
-     is obligatory that each Ring Constraint spans two Roles and both Roles
-     are played by the same Object Type" builds no constraint: it
-     counts the Roles a constraint spans and compares their players, which no
-     reading says. It is a deterministic deontic, so it is declared as one:
-     decide:ring_same_type in lambda answers the ring constraints that break
-     it, and each is reported as a deontic violation of the constraint
-     below. -->
-
-Constraint 'ring-spans-one-type' has Text 'It is obligatory that each ring constraint spans two roles and both roles are played by the same object type'.
-Constraint 'ring-spans-one-type' has modality of Modality Type 'Deontic'.
-Constraint 'ring-spans-one-type' is of Constraint Type 'DO_pop'.
-Constraint 'ring-spans-one-type' spans Role 'ConstraintSpan.1'.
-Constraint Span 'ring-spans-one-type.ConstraintSpan.1' has Sequence Number 1.
-Constraint Span 'ring-spans-one-type.ConstraintSpan.1' has Position 1.
-Constraint 'ring-spans-one-type' is decided by Predicate 'decide:ring_same_type'.
-Predicate 'decide:ring_same_type' has Module Path 'arest'.
-Predicate 'decide:ring_same_type' has Symbol Name 'decide:ring_same_type'.
+     The sentence decides it: a ring said of a reading whose two roles are
+     played by different object types builds no test, and the compile names
+     it among the sentences that hold nothing. -->
 
 ### Layer 3: ring completeness — declare the ring on a same-object type binary
 
@@ -1821,36 +1748,12 @@ Predicate 'decide:ring_same_type' has Symbol Name 'decide:ring_same_type'.
 
 ### Layer 4: span filling — a constraint fills the roles it constrains
 
-<!-- A constraint with unfilled roles carries a deontic warning,
-     but it is valid to keep the constraint and
-     span it across different roles after a delete. A retract keeps a
-     Constraint whose spans or Roles went (the note at Constraint spans
-     Role), so what a delete leaves behind is warned of here.
-
-     A Constraint that spans no Role at all is the obligation at Constraint
-     spans Role. DECIDED BY A FUNCTION. A span is numbered by its Sequence
-     Number and Position (1.1, 1.2, 2.1), and decide:unfilled_roles in
-     lambda answers each Constraint that spans some Role and whose numbered
-     spans leave a hole,
-     a sequence below its highest or a position below the highest of its
-     sequence; one of whose sequences lacks a position the next or the one
-     before it has, since every sequence of a constraint holds as many roles
-     as the others; that is a subset, equality or exclusion constraint with
-     fewer than two sequences; or that is a value comparison, exclusive-or
-     or inclusive-or constraint spanning one Role. These are NORMA's
-     TooFewRoleSequencesError and
-     ExternalConstraintRoleSequenceArityMismatchError (ORMCore.dsl). A ring
-     constraint's two roles are Layer 2's. -->
-
-Constraint 'constraint-roles-filled' has Text 'It is obligatory that no constraint that spans some role leaves a role unfilled: it spans a role at every position of the role sequences it numbers, a subset, equality or exclusion constraint has at least two role sequences, and a value comparison, exclusive-or or inclusive-or constraint spans at least two roles'.
-Constraint 'constraint-roles-filled' has modality of Modality Type 'Deontic'.
-Constraint 'constraint-roles-filled' is of Constraint Type 'DO_pop'.
-Constraint 'constraint-roles-filled' spans Role 'ConstraintSpan.1'.
-Constraint Span 'constraint-roles-filled.ConstraintSpan.1' has Sequence Number 1.
-Constraint Span 'constraint-roles-filled.ConstraintSpan.1' has Position 1.
-Constraint 'constraint-roles-filled' is decided by Predicate 'decide:unfilled_roles'.
-Predicate 'decide:unfilled_roles' has Module Path 'arest'.
-Predicate 'decide:unfilled_roles' has Symbol Name 'decide:unfilled_roles'.
+<!-- NORMA reports a constraint one of whose role sequences is missing or
+     shorter than the others (TooFewRoleSequencesError and
+     ExternalConstraintRoleSequenceArityMismatchError, ORMCore.dsl), which a
+     diagram can hold while it is edited. Here a constraint is said as a
+     sentence, which names every role it spans. One that spans no Role at all
+     is the obligation at Constraint spans Role. -->
 
 ## Derivation Storage and Absorption
 
@@ -1897,10 +1800,20 @@ Fact Type has Assimilation Absorption Choice.
      one` and not mandatory: writing Absorb on every subtyping would say nothing
      and cost a row per subtyping.
 
-     Under the default every declared subtyping absorbs, so a subtype such as
+     Under the default a declared subtyping absorbs, so a subtype such as
      User, Event, State Machine, Fact or Object Type Instance has no table of
      its own and a type with no supertype does. Absorption is
-     configurable, as in NORMA. -->
+     configurable, as in NORMA.
+
+     WHAT DECIDES IT is whether the instances are dealt with as their
+     supertype. Under Separate the supertype's table holds what is known of
+     every one of them, a subtype's table what is known of it as that subtype,
+     and both share the identifier, so what is said of the supertype is read
+     without the subtypes' columns.
+
+     A platform bounds the columns of a table. Where absorbing would make one
+     wider, its widest subtypes are separated, until it is within the bound. A
+     subtyping with a row here is mapped as the row says. -->
 
 <!-- THE SUBTYPES OF THIS METAMODEL THAT HAVE A TABLE OF THEIR OWN. Everything here is a Function, so absorbing
      every subtype puts the roles of all of them in one table, where a row fills a few of some three hundred columns.
@@ -1980,6 +1893,11 @@ Explicit Negation Fact Type is a subtype of Fact Type.
 Explicit Negation Fact Type negates Fact Type.
   Each Explicit Negation Fact Type negates exactly one Fact Type.
   For each Fact Type, at most one Explicit Negation Fact Type negates that Fact Type.
+<!-- The two have the same players in the same order, and no population holds an instance of both: the compile adds
+     that exclusion to the schema. `It is known to be false that F` says a fact of the one that negates F, in a rule or
+     as a fact, and `it is not known to be false that F` that there is none. `It is not true that F` is absence alone:
+     F is false or not known. A sentence that says what is known to be false of a fact type nothing negates is refused
+     (Core.Falsity). -->
 
 <!-- NO ¬¬ PROHIBITION IS DECLARED, and the omission is deliberate.
      A sentence forbidding an Explicit Negation Fact Type from negating an

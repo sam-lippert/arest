@@ -16,7 +16,7 @@ whatever it looks for:
     hold every instance of every type, and most constraints that read them ask for the instances of one, so a leg that
     says the type reads the facts under it alone (legByValue), and the rule derives what it says (derive_byValue).
   - A uniqueness constraint's offending pairs, by the values at the roles it spans (pairsKF).
-  - What a mandatory role's players, or a subset's antecedents, are missing, by the whole value (exceptKF).
+  - What a mandatory role's players, or a subset's antecedents, are missing, by the whole value (diffF).
 
 Each answers what reading everything answers, in the same order, so the check lists each constraint's violations over
 the store's facts that hold over none (checkAllF_correct), and, for the entity a synthesis speaks, those of the
@@ -56,14 +56,14 @@ theorem rdK_reads (L : Tbl) (hn : L.length < 2 ^ 62) :
 /-! ## A set difference by key -/
 
 /-- ⟨A, B⟩, two lists, to the members of A that are not members of B, each found among B's by key (theta:keyed). -/
-def diffF : Form :=
+def keyedDiffF : Form :=
   .comp (.alpha (.sel 1)) (.comp (.filter (.comp (.prim "not") (.prim "theta:has_key")))
     (.comp (.prim "distr") (.pair (.sel 1) (.comp (.prim "theta:keyed")
       (.pair (.const (.n 1)) (.comp (.alpha (.pair (.prim "id") (.prim "id"))) (.sel 2)))))))
 
 /-- The difference indexes the whole of each member, so two rows that agree at one role alone stay distinct. -/
-theorem diffF_correct (xs ys : List Obj) (size : ys.length < 2 ^ 62) :
-    evF diffF (.q [.q xs, .q ys]) = some (.q (except xs ys)) := by
+theorem keyedDiffF_correct (xs ys : List Obj) (size : ys.length < 2 ^ 62) :
+    evF keyedDiffF (.q [.q xs, .q ys]) = some (.q (except xs ys)) := by
   let entry := fun y => Obj.q [y, y]
   obtain ⟨ix, keyed, look⟩ := Keyed.keyed_find (ys.map entry) (by
     intro y hy
@@ -82,7 +82,7 @@ theorem diffF_correct (xs ys : List Obj) (size : ys.length < 2 ^ 62) :
   have first : evF (.sel 1) (.q [.q xs, .q ys]) = some (.q xs) := rfl
   have second : evF (.sel 2) (.q [.q xs, .q ys]) = some (.q ys) := rfl
   unfold pred at hp
-  simp only [diffF, first, Option.bind_some, evF_comp, evF_pair, evF_const, second,
+  simp only [keyedDiffF, first, Option.bind_some, evF_comp, evF_pair, evF_const, second,
     evF_alpha, pairs, Option.map_some, evF_prim, Agg.prim_keyedP, keyed, prim_distr]
   rw [evF_filter _ _ (by
       intro y hy
@@ -96,25 +96,32 @@ theorem diffF_correct (xs ys : List Obj) (size : ys.length < 2 ^ 62) :
   · intro x _
     rfl
 
-/-- ⟨A, B⟩ to the members of A that are not members of B: by key (diffF) where B has fewer members than theta:keyed
-numbers, and by asking each otherwise. -/
-def exceptKF : Form :=
-  .cond (Compare.gtF (.const (.n (2 ^ 62))) (.comp (.prim "length") (.sel 2))) diffF exceptF
+/-- The most members of A that are each compared with every member of B. An index sorts B for whatever is asked of it,
+some hundreds of comparisons for each of B's members. -/
+def scanMembers : Nat := 256
 
-theorem exceptKF_correct (xs ys : List Obj) : evF exceptKF (.q [.q xs, .q ys]) = some (.q (except xs ys)) := by
-  have hlen : prim "length" (.q ys) = some (.n ys.length) := rfl
-  have hfit : evF (Compare.gtF (.const (.n (2 ^ 62))) (.comp (.prim "length") (.sel 2))) (.q [.q xs, .q ys]) =
-      some (tv (decide (ys.length < 2 ^ 62))) := by
-    simp [Compare.gtF, evF_comp, evF_pair, evF_const, evF_prim, evF_sel, hlen, prim_gt_n]
-  rw [exceptKF, Compare.evF_cond_tv hfit]
-  by_cases hn : ys.length < 2 ^ 62
-  · simp only [decide_eq_true hn, ↓reduceIte]
-    exact diffF_correct xs ys hn
-  · simp only [decide_eq_false hn, Bool.false_eq_true, ↓reduceIte]
-    exact exceptF_correct xs ys
+/-- ⟨A, B⟩ to the members of A that are not members of B: by key (keyedDiffF) where A has many members and B fewer than
+theta:keyed numbers, and by comparing each with B's otherwise (exceptF). -/
+def diffF : Form :=
+  .cond (Compare.andF (Compare.gtF (.comp (.prim "length") (.sel 1)) (.const (.n scanMembers)))
+    (Compare.gtF (.const (.n (2 ^ 62))) (.comp (.prim "length") (.sel 2)))) keyedDiffF exceptF
+
+theorem diffF_correct (xs ys : List Obj) : evF diffF (.q [.q xs, .q ys]) = some (.q (except xs ys)) := by
+  have hlen (zs : List Obj) : prim "length" (.q zs) = some (.n zs.length) := rfl
+  have hfit : evF (Compare.andF (Compare.gtF (.comp (.prim "length") (.sel 1)) (.const (.n scanMembers)))
+      (Compare.gtF (.const (.n (2 ^ 62))) (.comp (.prim "length") (.sel 2)))) (.q [.q xs, .q ys]) =
+      some (tv (decide (xs.length > scanMembers) && decide (ys.length < 2 ^ 62))) := by
+    refine Compare.evF_andF ?_ ?_ <;>
+      simp [Compare.gtF, evF_comp, evF_pair, evF_const, evF_prim, evF_sel, hlen, prim_gt_n]
+  rw [diffF, Compare.evF_cond_tv hfit]
+  split
+  · rename_i h
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at h
+    exact keyedDiffF_correct xs ys h.2
+  · exact exceptF_correct xs ys
 
 /-- A form's answer less the members of zs. -/
-def lessF (v : Form) (zs : List Obj) : Form := if zs.isEmpty then v else .comp exceptKF (.pair v (.const (.q zs)))
+def lessF (v : Form) (zs : List Obj) : Form := if zs.isEmpty then v else .comp diffF (.pair v (.const (.q zs)))
 
 theorem lessF_correct {v : Form} {X : Obj} {xs : List Obj} (h : evF v X = some (.q xs)) (zs : List Obj) :
     evF (lessF v zs) X = some (.q (except xs zs)) := by
@@ -123,7 +130,7 @@ theorem lessF_correct {v : Form} {X : Obj} {xs : List Obj} (h : evF v X = some (
   | cons z zs =>
     simp only [lessF, List.isEmpty_cons, Bool.false_eq_true, ↓reduceIte, evF_comp, evF_pair, h, evF_const,
       Option.bind_some]
-    exact exceptKF_correct _ _
+    exact diffF_correct _ _
 
 /-! ## The rows that share a key -/
 
@@ -517,7 +524,7 @@ theorem ucKF_correctR {rd : String → Form} {X : Obj} {P : List Fact} (hX : Rea
 /-- A mandatory constraint's violations, the facts read by rd: the players of its roles that do not play its mandatory
 role, found among that role's players by key. -/
 def mcKF (plays : List (String × Nat)) (ft : String) (k : Nat) (rd : String → Form) : Form :=
-  .comp exceptKF (.pair (playsF plays rd) (colF ft k rd))
+  .comp diffF (.pair (playsF plays rd) (colF ft k rd))
 
 theorem mcKF_correctR {rd : String → Form} {X : Obj} {P : List Fact} (hX : Reads rd X P)
     (plays : List (String × Nat)) (ft : String) (k : Nat) (hp : ∀ fp ∈ plays, Arity P fp.1 fp.2) (hk : Arity P ft k) :
@@ -527,7 +534,7 @@ theorem mcKF_correctR {rd : String → Form} {X : Obj} {P : List Fact} (hX : Rea
     congr 1
   rw [mcKF, evF_comp, evF_pair, playsF_correct hX plays hp, col_correctR hX ft k hk]
   simp only [Option.bind_some]
-  rw [show (ofType P ft).filterMap (·[k]?) = mandCol P ft k from rfl, exceptKF_correct, he]
+  rw [show (ofType P ft).filterMap (·[k]?) = mandCol P ft k from rfl, diffF_correct, he]
 
 /-- An external uniqueness's violations over the rows its join x answers, the facts read by rd: the pairs of them that
 differ and agree at ks. -/
@@ -543,13 +550,13 @@ theorem xucKF_correctR {rd : String → Form} {X : Obj} {P : List Fact} (hX : Re
 /-- A join subset's violations, the facts read by rd: what its first join answers that its second does not, found among
 the second's by key. -/
 def subKF (s : Join.JRule × Join.JRule) (rd : String → Form) : Form :=
-  .comp exceptKF (.pair (JoinForm.compileJR s.1 rd) (JoinForm.compileJR s.2 rd))
+  .comp diffF (.pair (JoinForm.compileJR s.1 rd) (JoinForm.compileJR s.2 rd))
 
 theorem subKF_correctR {rd : String → Form} {X : Obj} {P : List Fact} (hX : Reads rd X P)
     (s : Join.JRule × Join.JRule) : evF (subKF s rd) X = some (.q ((subViol P s).map Fact.obj)) := by
   rw [subKF, evF_comp, evF_pair, JoinForm.compileJR_correctR hX s.1, JoinForm.compileJR_correctR hX s.2]
   simp only [Option.bind_some]
-  rw [exceptKF_correct, except_emb Fact.obj obj_beq_eq]
+  rw [diffF_correct, except_emb Fact.obj obj_beq_eq]
   simp only [Option.some.injEq, Obj.q.injEq, subViol]
   congr 1
   apply List.filter_congr
@@ -726,11 +733,11 @@ theorem checkTouchedF_correct (S : CSchema) (ik : String) {L : Tbl} (I : List Fa
 theorem pairsKF_noDedup (ks : List Nat) : (pairsKF ks).usesDedup = false := by
   simp [pairsKF, sharersF, keyRowsF, crossF, fitsPopF, Compare.gtF, Form.usesDedup, keyF_noDedup, testF_noDedup]
 
-theorem exceptKF_noDedup : exceptKF.usesDedup = false := by
-  simp [exceptKF, diffF, exceptF, Compare.gtF, Form.usesDedup]
+theorem diffF_noDedup : diffF.usesDedup = false := by
+  simp [diffF, keyedDiffF, exceptF, Compare.andF, Compare.gtF, Form.usesDedup]
 
 theorem lessF_noDedup {v : Form} (h : v.usesDedup = false) (zs : List Obj) : (lessF v zs).usesDedup = false := by
-  cases zs <;> simp [lessF, h, exceptKF_noDedup, Form.usesDedup]
+  cases zs <;> simp [lessF, h, diffF_noDedup, Form.usesDedup]
 
 theorem ucKF_noDedup (ft : String) (ks : List Nat) {rd : String → Form} (hrd : ∀ ft, (rd ft).usesDedup = false) :
     (ucKF ft ks rd).usesDedup = false := by
@@ -738,7 +745,7 @@ theorem ucKF_noDedup (ft : String) (ks : List Nat) {rd : String → Form} (hrd :
 
 theorem mcKF_noDedup (plays : List (String × Nat)) (ft : String) (k : Nat) {rd : String → Form}
     (hrd : ∀ ft, (rd ft).usesDedup = false) : (mcKF plays ft k rd).usesDedup = false := by
-  simp [mcKF, colF, Form.usesDedup, exceptKF_noDedup, playsF_noDedup plays hrd, hrd]
+  simp [mcKF, colF, Form.usesDedup, diffF_noDedup, playsF_noDedup plays hrd, hrd]
 
 theorem rdV_noDedup (ft : String) : (rdV ft).usesDedup = false := by
   unfold rdV
@@ -757,7 +764,7 @@ theorem checkLF_noDedup (S : CSchema) {rd rj : String → Form} (re : Join.JRule
     simp [xucKF, Form.usesDedup, ucKF_noDedup x.head (xucKs x) (fun ft => rowsF_noDedup ft),
       JoinForm.compileJR_noDedupR _ rj hrj]
   · refine hw _ _ (lessF_noDedup ?_ _)
-    simp [subKF, Form.usesDedup, exceptKF_noDedup, JoinForm.compileJR_noDedupR _ rj hrj]
+    simp [subKF, Form.usesDedup, diffF_noDedup, JoinForm.compileJR_noDedupR _ rj hrj]
 
 theorem checkAtF_noDedup (S : CSchema) (ik : String) {w : List String → Form → Form}
     (hw : ∀ ts f, f.usesDedup = false → (w ts f).usesDedup = false) : (checkAtF S ik w).usesDedup = false := by

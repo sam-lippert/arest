@@ -4,6 +4,7 @@ import LambdaHost.Core.Controls
 import LambdaHost.Core.Program
 import LambdaHost.Core.GuardPlan
 import LambdaHost.Core.Observe
+import LambdaHost.Core.Woken
 import LambdaHost.Core.IndexedChecks
 import LambdaHost.Core.Check
 import LambdaHost.Core.DefaultForms
@@ -12,6 +13,7 @@ import LambdaHost.Core.Actor
 import LambdaHost.Core.ReachModel
 import LambdaHost.Core.Membership
 import LambdaHost.Core.Moves
+import LambdaHost.Core.Pages
 /-
 THE VERBS AN APP IS SERVED BY. A host serves an app by asking the DEFs its census writes, by name, and each verb the
 core serves is one of them, verb:<name>, over ⟨database, caller, arguments⟩: the arguments as the call gives them, each
@@ -457,6 +459,8 @@ structure App where
   cur : String
   ms : List Machine
   tabs : List (String × List String × List String) := []
+  /-- The tables the app is browsed by: its own, and each fact type read from its other roles (Mapping.pages). -/
+  pages : List (String × List String × List String) := []
   fts : List (String × List String) := []
   says : Says := {}
   /-- The object types stored through a Function: a value of one is sealed where the store takes it. -/
@@ -1114,27 +1118,25 @@ def weighF (A : App) : Form :=
     (minusF (.comp (typeF A.ik) (.sel 2)) (.comp (followsF A) (.sel 5))) else .comp (storedF A) (.sel 2)
   let drops := if concluded then .comp (.prim "dedup") (appendF (.comp (storedF A) (.sel 3)) (.comp (typeF A.ik) (.sel 3)))
     else .comp (storedF A) (.sel 3)
-  -- ⟨that, each constraint's added violations over the model⟩. The delta is closed, so a test
-  -- is rechecked only where one of its legs observes a changed fact (Observe.observedAddF_exact).
-  let verdict := fun (S : CSchema) => Observe.newCFWith S
-    (fun m ordinary => match A.mandatoryQueries.lookup m with
-      | none => ordinary
-      | some queries => mandatoryDeltaF m queries)
-    (fun q ordinary => match A.witnessQueries.lookup q, IndexedChecks.witnessedOf? q with
-      | some (first, rest), some w => witnessedDeltaF S q w first rest
-      | _, _ => ordinary)
+  -- ⟨that, the added violations over the model of each constraint that has one, beside its name⟩. The delta is
+  -- closed, so only the constraints that read one of its fact types are decided (Woken.quiet).
+  let verdict := fun (S : CSchema) (ns : List String) => Woken.wokenF (Woken.checks ns (Woken.checksOf S
+    (fun m => (A.mandatoryQueries.lookup m).map (mandatoryDeltaF m))
+    (fun q => match A.witnessQueries.lookup q, IndexedChecks.witnessedOf? q with
+      | some (first, rest), some w => some (witnessedDeltaF S q w first rest)
+      | _, _ => none)))
   let edit := listF [.sel 5, .sel 4, .comp (.prim "concat") (.pair (.sel 2) (.sel 3)), .sel 1, .sel 2, .sel 3]
-  let judged := .pair (.prim "id") (.comp (verdict A.S) edit)
+  let judged := .pair (.prim "id") (.comp (verdict A.S A.ns) edit)
   -- a deontic constraint warns and the change stands, so it is asked only where nothing refuses the change
   let D := A.duties
   let warned := if (D.ucs.length + D.mcs.length + D.tests.length + D.xucs.length + D.subs.length) == 0 then
-    Form.const (.q []) else .comp (namedF A.says.dns) (.comp (verdict D) edit)
-  -- ⟨⟨the delta, each constraint's added violations⟩, ⟨the delta, the change⟩⟩
+    Form.const (.q []) else .comp (verdict D A.says.dns) edit
+  -- ⟨⟨the delta, the added violations by constraint⟩, ⟨the delta, the change⟩⟩
   let given := Form.comp (.sel 1) (.sel 1)
-  .comp (.cond (.comp allNullF (.comp (.sel 2) (.sel 1)))
+  .comp (.cond (.comp (.prim "null") (.comp (.sel 2) (.sel 1)))
       (listF [.const (.a "committed"), .comp (shownF A) (.comp (.sel 2) given), .comp (shownF A) (.comp (.sel 3) given),
         .comp (.pair puts drops) given, .comp (stillFollowsF A) (.sel 2), .comp warned given])
-      (listF [.const (.a "refused"), .comp (namedF A.ns) (.comp (.sel 2) (.sel 1))]))
+      (listF [.const (.a "refused"), .comp (.sel 2) (.sel 1)]))
     (.comp (.pair (.comp judged (.sel 1)) (.prim "id")) (.pair (.comp delta model) (.prim "id")))
 
 /-- What a user, a call or a page supposes: a change of facts that can be entered, weighed (weighF). It is refused
@@ -1586,6 +1588,28 @@ def validateIn (s : CSchema) (ik : String) (names ns : List String) : Form := .c
 
 def validateF (A : App) : Form := validateIn A.S A.ik A.names A.ns
 
+/-- The obligations the store does not meet, each with its violations. An obligation can be violated, so this refuses
+nothing and is told. -/
+def unmetF (A : App) : Form :=
+  if A.says.dns.isEmpty then .const (.q []) else validateIn A.says.D A.ik A.names A.says.dns
+
+/-- validate as a verb: the constraints the store violates, and, as a write tells them, the obligations it does not
+meet. -/
+def validateVerbF (A : App) : Form :=
+  if A.says.dns.isEmpty then validateF A else
+  .comp (.cond (.comp (.prim "null") (.sel 2)) (.sel 1)
+    (.comp (.prim "concat") (listF [.sel 1, listF [listF [.const (.a "warnings"), .sel 2]]])))
+    (.pair (validateF A) (unmetF A))
+
+/-- ⟨database, the constraints the readings' facts alone violate⟩ to the constraints the store violates with the facts
+carried into it. A fact that was entered can fill a mandatory role of an instance the readings name. None cures two
+values of a role that has at most one, of which a row holds one, so those stand as they were found. -/
+def brokenF (A : App) : Form :=
+  let lost := Form.filter (.comp (.prim "member")
+    (.pair (.sel 1) (.const (atoms (A.ns.take A.S.ucs.length)))))
+  .cond (.comp (.prim "null") (.sel 2)) (.sel 2)
+    (.comp (.prim "dedup") (appendF (.comp lost (.sel 2)) (validateF A)))
+
 /-- A database to the store the readings' facts are the first write of (said), beside the constraints those facts
 violate. They are judged as they are said, since a row holds one value of a role that is to have at most one. -/
 def initF (A : App) (said : Form) : Form :=
@@ -1626,7 +1650,7 @@ def navRows (tabs : List (String × List String × List String)) : List (List St
 def navIn (tabs : Bootstrap.Tables) : Form :=
   .const (.q ((navRows tabs).map fun row => .q (row.map .a)))
 
-def navF (A : App) : Form := navIn A.tabs
+def navF (A : App) : Form := navIn A.pages
 
 /-- describe [name]: the stored declaration of one fact type, grouped by relation, with links
 ⟨verb, arguments⟩. Follow role identity to the player and spans, and reading identity to the
@@ -1901,7 +1925,7 @@ def sayF (m : Bootstrap.Model) : Form :=
 def verbs (A : App) (targets : List String := []) : List (String × Form) :=
   [("query", queryF), ("assert", assertF A), ("create", createF A), ("cells", cellLinksF A.names),
     ("get", getF A.roles), ("retract", retractF A), ("replace", replaceF A), ("orient", orientF A {}),
-    ("actions", actionsF A {}), ("facts", factsVerbF A), ("ask", askF A.names), ("validate", validateF A),
+    ("actions", actionsF A {}), ("facts", factsVerbF A), ("ask", askF A.names), ("validate", validateVerbF A),
     ("verify", verifyF A), ("schema", schemaF A), ("rmap", rmapF A), ("nav", navF A), ("derive", deriveF A),
     ("propose", proposeF A), ("describe", describeIn A.names true targets), ("declarations", cellsF Bootstrap.exported),
     ("tutor", tutorF A), ("synthesize", synthesizeF A),
@@ -1998,10 +2022,12 @@ def routeDefs : List (String × Form) :=
     ("route:census_failed", listF [w "the census did not read the package", listF [w "exit", .sel 1], .sel 2]),
     ("route:not_carried", listF [w "the store at", .sel 1, w "is not one the core reads; it is kept as", .sel 2,
       w "and none of its facts are carried"]),
-    -- how many facts were carried, the write's answer, and each constraint the store built violates
-    ("route:carried", let said := listF [listF [w "facts carried", .sel 1], .sel 2]
-      .cond (.comp (.prim "null") (.sel 3)) said
-        (.comp (.prim "apndr") (.pair said (listF [w "the store violates", .sel 3])))),
+    -- how many facts were carried, and the write's answer
+    ("route:carried", listF [listF [w "facts carried", .sel 1], .sel 2]),
+    ("route:none", .prim "null"),
+    ("route:broken", listF [w "the readings' facts break their own constraints, so what was served is kept as it was",
+      .sel 1]),
+    ("route:unmet", listF [w "obligations the store does not meet", .sel 1]),
     ("route:is_installed", .comp (.prim "eq") (.pair (.sel 1) (w "installed"))),
     ("route:installed", .sel 1),
     ("route:carry_refused", listF [w "the readings refuse the facts the store holds, so the store is kept as it was",
@@ -2033,7 +2059,7 @@ def recoveredDefs (m : Bootstrap.Model) (mapping : Bootstrap.Mapping) (s : CSche
   let player := fun k j => " ".intercalate (((m.fts.lookup k).getD []).getD j [])
   let served := [("query", queryF), ("get", getF R), ("rmap", rmapIn mapping.tables),
     ("validate", validateIn s Bootstrap.instances names (vnames s player)),
-    ("nav", navIn mapping.tables), ("actions", actionsIn names ms {}), ("say", sayF m),
+    ("nav", navIn (mapping.pages m.fts)), ("actions", actionsIn names ms {}), ("say", sayF m),
     ("declarations", cellsF Bootstrap.exported), ("describe", describeIn names false (targetsOf m)),
     ("consequences", consequencesF m)] ++ extra
   [("app:load", Sql.loadF ix), ("app:roles", readRolesF

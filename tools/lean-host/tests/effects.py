@@ -500,7 +500,13 @@ class Effects(unittest.TestCase):
 
     def test_population(self):
         # The declaration facts themselves must survive the ordinary model checks.
-        self.assertEqual(self.call("validate"), [])
+        [[warnings, unmet]] = self.call("validate")
+        self.assertEqual(warnings, "warnings")
+        self.assertEqual([name for name, _ in unmet], [
+            "It is obligatory that each Object Type plays some Role.",
+            "It is obligatory that if some State Machine Definition is for some Object Type then some Status is terminal"
+            " in that State Machine Definition.",
+            "It is forbidden that some Federation reaches into some CIDR Block."])
         self.assertEqual(self.call("verify"), "T")
         link = "ObjectTypeIsASubtypeOfFunction"
         desc = dict(self.call("describe", link))
@@ -685,7 +691,7 @@ class Effects(unittest.TestCase):
         with closing(sqlite3.connect(self.store / "store.db")) as db:
             db.execute('UPDATE "Manifest" SET "ManifestHasParcelCode" = NULL WHERE "Manifest" = ?', (key,))
             db.commit()
-        self.assertEqual(self.call("validate"), missing[1])
+        self.assertEqual([told for told in self.call("validate") if told[0] != "warnings"], missing[1])
 
     def test_independent_compound(self):
         # The same Student and Subject identify both enrollments.
@@ -892,12 +898,14 @@ class Effects(unittest.TestCase):
                     return body if response.getheader("Content-Type").startswith("text/html") else json.loads(body)
 
             root = fetch([])
-            collection = fetch(dict(root["links"])["Dispatch"])
+            # A collection another one leads to is not among the first page's, and is still at its own address.
+            self.assertNotIn("Dispatch", dict(root["links"]))
+            collection = fetch(["Dispatch"])
             self.assertEqual([k for k, _ in collection["links"] if k.startswith("gate-")], siblings)
             address = dict(collection["links"])[key]
             self.assertEqual(fetch(address), tool)
             self.assertIn('name="arest-base"', fetch(address, Accept="text/html"))
-            spans = fetch(dict(root["links"])["ConstraintSpan"])
+            spans = fetch(["ConstraintSpan"])
             branch = fetch(dict(spans["links"])["FactTypeHasRole.uc.1"])
             self.assertEqual(branch["kind"], "prefix")
             leaf = fetch(dict(branch["links"])["FactTypeHasRole.2"])
@@ -943,7 +951,8 @@ class Effects(unittest.TestCase):
                     self.assertEqual(row[1:5], [8, 4 + 60 * i, width - 16, 52])
             self.assertEqual([(r[0], r[5]) for r in detail], [(r[0], r[5]) for r in compact])
             frame[1], frame[2] = [[]], [["master", 400]]
-            self.assertIn("Dispatch", str(fetch(["navigate"], 200, "POST", frame[:-1])[2]))
+            first = str(fetch(["navigate"], 200, "POST", frame[:-1])[2])
+            self.assertTrue(all(label in first for label, _ in root["links"]))
             self.assertEqual(fetch(address), tool)
             offers = {dict(a)["transition"]: dict(a) for a in tool["actions"]}
             check = offers["check parcel"]
@@ -1726,8 +1735,8 @@ class Effects(unittest.TestCase):
         cells = self.call("declarations")
         self.stop_host()
         relation = "FactTypeHasAssimilationAbsorptionChoice"
-        edge = "UserIsASubtypeOfObjectTypeInstance"
-        # The metamodel separates its own subtypes, among them this edge's parent. Without its choices every edge absorbs.
+        edge = "AirManifestIsASubtypeOfManifest"
+        # The metamodel separates its own subtypes. Without its choices an edge absorbs while the table is within its width.
         self.assertIn(["ObjectTypeInstanceIsASubtypeOfFunction", "Separate"], dict(cells)[relation])
         cells = [[k, [] if k == relation else rows] for k, rows in cells]
 
@@ -1735,8 +1744,7 @@ class Effects(unittest.TestCase):
             return [[k, rows + [[edge, mode] for mode in modes] if k == relation else rows]
                     for k, rows in cells]
 
-        # User inherits through Object Type Instance. The default absorbs
-        # both edges, so its fields land in the Function table.
+        # By default a subtype's fields land in its supertype's table, and no table is wider than the narrowest database takes.
         default = self.replay_from_facts(cells)
         legacy = [[k, rows] for k, rows in cells if k != relation]
         self.assertEqual(self.replay_from_facts(legacy), default)
@@ -1744,24 +1752,22 @@ class Effects(unittest.TestCase):
         self.assertEqual(absorbed["rmap"], default["rmap"])
         self.assertEqual(absorbed["ddl"], default["ddl"])
         before = {k: cols for k, cols, _ in default["rmap"]}
-        fields = {"UserHasEmail", "UserIsHuman", "UserIsAuthenticated"}
-        self.assertNotIn("User", before)
-        self.assertTrue(fields.issubset(before["Function"]))
-        self.assertEqual(dict(default["inputs"]["filing"])["UserIsAuthenticated"],
-                         [[1, ["User", "Object Type Instance", "Function"]]])
+        self.assertLessEqual(max(map(len, before.values())), 100)
+        self.assertNotIn("AirManifest", before)
+        self.assertIn("AirManifestIsSigned", before["Manifest"])
+        self.assertEqual(dict(default["inputs"]["filing"])["AirManifestIsSigned"], [[1, ["Air Manifest", "Manifest"]]])
 
-        # Only the lower edge separates. The parent keeps its data and
+        # Only this edge separates. The parent keeps its data and
         # every player retains the same memberships and constraints.
         rows = choices("Separate")
         separate = self.replay_from_facts(rows)
         self.assertEqual(separate, self.replay_from_facts([[k, vs[::-1]] for k, vs in rows[::-1]]))
         after = {k: cols for k, cols, _ in separate["rmap"]}
-        self.assertTrue(fields.issubset(after["User"]))
-        self.assertTrue(fields.isdisjoint(after["Function"]))
-        self.assertNotIn("ObjectTypeInstance", after)
-        self.assertIn("ObjectTypeInstanceHasValue", after["Function"])
-        self.assertNotIn("ObjectTypeInstanceHasValue", after["User"])
-        self.assertIn(["User", after["User"], ["User"]], separate["rmap"])
+        self.assertIn("AirManifestIsSigned", after["AirManifest"])
+        self.assertNotIn("AirManifestIsSigned", after["Manifest"])
+        self.assertIn("ManifestHasParcelCode", after["Manifest"])
+        self.assertNotIn("ManifestHasParcelCode", after["AirManifest"])
+        self.assertIn(["AirManifest", after["AirManifest"], ["AirManifest"]], separate["rmap"])
         for result in (absorbed, separate):
             self.assertEqual(result["inputs"]["filing"], default["inputs"]["filing"])
             self.assertEqual(result["program"], default["program"])

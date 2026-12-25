@@ -14,40 +14,31 @@ It is obligatory that each Role references exactly one Object Type. -->
 
 ### Arity Decomposition
 
-<!-- Decided by a function, not by the sentence "It
-     is forbidden that a Constraint of Constraint Type 'UC' spans fewer Roles
-     than the arity of its Fact Type minus one", which builds no constraint;
-     the compile does not make the check either: csdp:s7 makes it only over the
-     law report's fixed example. decide:n_minus_one in lambda answers each
-     fact type that holds such a uniqueness. -->
+<!-- The compile decides it over the schema it builds (Core.Audit, proved to name exactly the uniquenesses that fall
+     short), and names each fact type that holds one. -->
 Constraint 'uniqueness-spans-n-minus-one' has Text 'It is forbidden that a uniqueness constraint spans fewer roles than the arity of its fact type minus one'.
 Constraint 'uniqueness-spans-n-minus-one' has modality of Modality Type 'Deontic'.
 Constraint 'uniqueness-spans-n-minus-one' is of Constraint Type 'DF_pop'.
 Constraint 'uniqueness-spans-n-minus-one' spans Role 'FactTypeHasRole.1'.
 Constraint Span 'uniqueness-spans-n-minus-one.FactTypeHasRole.1' has Sequence Number 1.
 Constraint Span 'uniqueness-spans-n-minus-one.FactTypeHasRole.1' has Position 1.
-Constraint 'uniqueness-spans-n-minus-one' is decided by Predicate 'decide:n_minus_one'.
-Predicate 'decide:n_minus_one' has Module Path 'arest'.
-Predicate 'decide:n_minus_one' has Symbol Name 'decide:n_minus_one'.
+Constraint 'uniqueness-spans-n-minus-one' is decided by Predicate 'Core.Audit.short'.
+Predicate 'Core.Audit.short' has Module Path 'Core.Audit'.
+Predicate 'Core.Audit.short' has Symbol Name 'short'.
 
 ### Objectification Spanning
 
-<!-- Decided by a function, not by the sentence "It
-     is forbidden that a Fact Type is objectified when no Constraint of
-     Constraint Type 'UC' spans all Roles of that Fact Type", which builds no
-     constraint, and the compile in lambda does not make the check the note
-     below gives the oracle: without the decider, `Birth objectifies "Person
-     was born in Country"` over an n:1 binary compiles clean.
-     decide:objectified_spanning in lambda answers each such fact type. -->
+<!-- The compile decides it: it names each objectified fact type of several roles that no uniqueness spans, as
+     `Birth objectifies "Person was born in Country"` over an n:1 binary. -->
 Constraint 'objectification-needs-spanning-uniqueness' has Text 'It is forbidden that a fact type is objectified when no uniqueness constraint spans all roles of that fact type'.
 Constraint 'objectification-needs-spanning-uniqueness' has modality of Modality Type 'Deontic'.
 Constraint 'objectification-needs-spanning-uniqueness' is of Constraint Type 'DF_pop'.
 Constraint 'objectification-needs-spanning-uniqueness' spans Role 'FactTypeHasRole.1'.
 Constraint Span 'objectification-needs-spanning-uniqueness.FactTypeHasRole.1' has Sequence Number 1.
 Constraint Span 'objectification-needs-spanning-uniqueness.FactTypeHasRole.1' has Position 1.
-Constraint 'objectification-needs-spanning-uniqueness' is decided by Predicate 'decide:objectified_spanning'.
-Predicate 'decide:objectified_spanning' has Module Path 'arest'.
-Predicate 'decide:objectified_spanning' has Symbol Name 'decide:objectified_spanning'.
+Constraint 'objectification-needs-spanning-uniqueness' is decided by Predicate 'Core.Audit.unspanned'.
+Predicate 'Core.Audit.unspanned' has Module Path 'Core.Audit'.
+Predicate 'Core.Audit.unspanned' has Symbol Name 'unspanned'.
 <!-- Halpin, "Objectification and Atomicity" (2020-04-28,
      infosci/ObjectificationAndAtomicity.pdf): objectification is
      restricted to fact types with a SPANNING uniqueness constraint —
@@ -90,29 +81,33 @@ Constraint Type 'AC' implies Constraint Type 'AT'.
 
 <!-- Halpin 2001: a derived fact type may be shown or omitted, "but in all cases a derivation rule must be
      supplied"; Halpin and Morgan, section 3.5: whether or not a fact type is displayed, a rule for deriving it
-     should be declared. A fact type marked derived that no rule produces is answered by the audit. -->
-It is obligatory that if some Fact Type has some Derivation Mode then some Derivation Rule produces that Fact Type.
+     should be declared. The compile decides it: it names each fact type marked derived that no rule, no aggregate and no
+     function derives. -->
+Constraint 'derived-fact-type-has-rule' has Text 'It is obligatory that some rule or some function derives each fact type that is marked derived'.
+Constraint 'derived-fact-type-has-rule' has modality of Modality Type 'Deontic'.
+Constraint 'derived-fact-type-has-rule' is of Constraint Type 'DO_pop'.
+Constraint 'derived-fact-type-has-rule' spans Role 'FactTypeHasRole.1'.
+Constraint Span 'derived-fact-type-has-rule.FactTypeHasRole.1' has Sequence Number 1.
+Constraint Span 'derived-fact-type-has-rule.FactTypeHasRole.1' has Position 1.
+Constraint 'derived-fact-type-has-rule' is decided by Predicate 'Core.Audit.ruleless'.
+Predicate 'Core.Audit.ruleless' has Module Path 'Core.Audit'.
+Predicate 'Core.Audit.ruleless' has Symbol Name 'ruleless'.
 
 ### Ring Constraint Completeness
 
-<!-- Decided by a function, not by the sentence "It
-     is obligatory that when an asserted Fact Type has exactly two Roles that
-     both reference the same Object Type, some Constraint of Constraint Type
-     'IR', 'AS', 'AT', 'SY', 'IT', 'TR', or 'AC' spans those Roles", which builds
-     no constraint. decide:ring_complete in lambda answers each such fact
-     type that has no ring, leaving out a fully derived one (the note below),
-     and decide:rc_perm applies both conditions of the permission that
-     follows. core.md holds no duplicate of this rule; this is its one
-     home. -->
-Constraint 'same-type-binary-has-ring' has Text 'It is obligatory that when an asserted fact type has exactly two roles that both reference the same object type, some ring constraint spans those roles, unless the reading of that fact type contains a capitalized-word-prefixed form of the name of that object type, or some object type has a name ending in that name'.
+<!-- The compile decides it: it names each binary of one object type that no rule derives and no ring constraint is
+     said of, nor of a fact type that a rule passes all its pairs on to. The reader takes the longest noun it knows, so
+     an object type whose name opens or ends another's is not mistaken for it and the rule needs no exception for such
+     names. -->
+Constraint 'same-type-binary-has-ring' has Text 'It is obligatory that when an asserted fact type has exactly two roles that both reference the same object type, some ring constraint spans those roles'.
 Constraint 'same-type-binary-has-ring' has modality of Modality Type 'Deontic'.
 Constraint 'same-type-binary-has-ring' is of Constraint Type 'DO_pop'.
 Constraint 'same-type-binary-has-ring' spans Role 'FactTypeHasRole.1'.
 Constraint Span 'same-type-binary-has-ring.FactTypeHasRole.1' has Sequence Number 1.
 Constraint Span 'same-type-binary-has-ring.FactTypeHasRole.1' has Position 1.
-Constraint 'same-type-binary-has-ring' is decided by Predicate 'decide:ring_complete'.
-Predicate 'decide:ring_complete' has Module Path 'arest'.
-Predicate 'decide:ring_complete' has Symbol Name 'decide:ring_complete'.
+Constraint 'same-type-binary-has-ring' is decided by Predicate 'Core.Audit.ringless'.
+Predicate 'Core.Audit.ringless' has Module Path 'Core.Audit'.
+Predicate 'Core.Audit.ringless' has Symbol Name 'ringless'.
   <!-- ring adjudication (derived): scoped to ASSERTED fact
        types. The obligation operationalizes Halpin's ring question, whose
        point is restricting INPUT; on a fully derived fact type the
@@ -125,63 +120,24 @@ Predicate 'decide:ring_complete' has Symbol Name 'decide:ring_complete'.
        a derived fact type (TR on reaches) may still be declared as
        documentation. -->
 
-<!-- The exception is the rule's own, in an
-     explicit verbalization that does not need to map `It is permitted that`,
-     not "It is permitted that a Fact Type has no Constraint of Constraint
-     Type 'IR', 'AS', 'AT', 'SY', 'IT', 'TR', or 'AC' spanning its Roles when
-     the Reading of that Fact Type contains a capitalized-word-prefixed form of
-     the Name of the Object Type that its Roles reference, or when some Object
-     Type has Name ending in that Name." A permission is not how anything is
-     allowed here: access is granted by permission facts (security.md), and an
-     exception to a rule is part of that rule. Its two conditions are in
-     the Text of 'same-type-binary-has-ring' above, and decide:rc_perm
-     applies both. -->
-
-<!-- The rule does not say "its Ring Object Type". That is not a
-     type — it is prose shorthand for "the Object Type both ring Roles
-     reference", exactly as the rule above spells it, and the audit note below
-     already called the two conditions parse-time artifacts. So the fix is to
-     say it in declared vocabulary, NOT to declare a type that does not exist:
-     inventing `Ring Object Type` to satisfy the resolver would have put a
-     fiction in the model to silence a report. BOTH conditions are preserved
-     verbatim in force — the note below makes this sentence the source of truth
-     for the suppression patterns, and dropping either re-enables 9 false
-     positives on a law corpus. -->
-<!-- Prose split from the permission sentence: the two
-     conditions reflect compound-noun parse-time artifacts (a law corpus's
-     `Personal Data Breach … Personal Data` and Biometric/Genetic/Personal
-     Data sharing the `Data` suffix) and were read by the killed host's
-     `check_ring_completeness` to suppress ring-completeness hints;
-     without them, such a corpus surfaces 9 false positives. The permission
-     sentence remains the source of truth for the suppression patterns —
-     the evaluator-phase checker must read the Permission cell and apply
-     the named pattern matchers; deleting either condition re-enables the
-     corresponding hints. -->
-
-
 ### Ring Constraint Validity
 
 <!-- It is forbidden that a Constraint of Constraint Type 'IR', 'AS', 'AT', 'SY', 'IT', 'TR', or 'AC' spans Roles of a Fact Type where those Roles reference different Nouns. -->
 
 ### Value Comparison Type Compatibility
 
-<!-- Decided by a function, not by the sentence "It
-     is obligatory that each Constraint of Constraint Type 'VC' spans Roles
-     that are played by Object Types of the same Conceptual Data Type", which
-     builds no constraint: its spans also hold the roles its path joins on,
-     and those are of any type. A compile names each value comparison whose
-     two compared object types have data types of different Data Type Groups
-     (Core.mixedComparisons in the Lean core), as a number against a date.
-     Two of one group compare, as an integer with a decimal does. -->
+<!-- The compile decides it: it names each value comparison whose two compared object types have data types of
+     different Data Type Groups (Core.mixedComparisons), as a number against a date. Two of one group compare, as an
+     integer with a decimal does. The roles a comparison's path joins on are of any type. -->
 Constraint 'value-comparison-same-data-type' has Text 'It is obligatory that each value comparison constraint spans roles that are played by object types of the same conceptual data type'.
 Constraint 'value-comparison-same-data-type' has modality of Modality Type 'Deontic'.
 Constraint 'value-comparison-same-data-type' is of Constraint Type 'DO_pop'.
 Constraint 'value-comparison-same-data-type' spans Role 'ConstraintSpan.1'.
 Constraint Span 'value-comparison-same-data-type.ConstraintSpan.1' has Sequence Number 1.
 Constraint Span 'value-comparison-same-data-type.ConstraintSpan.1' has Position 1.
-Constraint 'value-comparison-same-data-type' is decided by Predicate 'decide:vc_types'.
-Predicate 'decide:vc_types' has Module Path 'arest'.
-Predicate 'decide:vc_types' has Symbol Name 'decide:vc_types'.
+Constraint 'value-comparison-same-data-type' is decided by Predicate 'Core.mixedComparisons'.
+Predicate 'Core.mixedComparisons' has Module Path 'Core'.
+Predicate 'Core.mixedComparisons' has Symbol Name 'mixedComparisons'.
 
 <!-- Recorded because the implementations disagree exactly where
      this model was silent, which is the signature of a missing fact rather
@@ -310,21 +266,17 @@ Constraint Span 'derivation-over-storage.FactTypeHasRole.2' has Position 1.
 
 ### Reference Mode Redundancy
 
-<!-- Decided by a function, not by the sentence "It
-     is forbidden that a Reading restates the Reference Mode of an Object Type
-     as a separate Fact Type", which builds no constraint.
-     decide:refmode_restated in lambda answers each declared binary, under
-     another name than the reference fact type, over the same two players
-     with a uniqueness on the value's role. -->
+<!-- The compile decides it: it names each binary of an entity type and the value type of its reference mode that has a
+     uniqueness on both roles. -->
 Constraint 'reference-mode-not-restated' has Text 'It is forbidden that a reading restates the reference mode of an object type as a separate fact type'.
 Constraint 'reference-mode-not-restated' has modality of Modality Type 'Deontic'.
 Constraint 'reference-mode-not-restated' is of Constraint Type 'DF_pop'.
 Constraint 'reference-mode-not-restated' spans Role 'FactTypeHasRole.1'.
 Constraint Span 'reference-mode-not-restated.FactTypeHasRole.1' has Sequence Number 1.
 Constraint Span 'reference-mode-not-restated.FactTypeHasRole.1' has Position 1.
-Constraint 'reference-mode-not-restated' is decided by Predicate 'decide:refmode_restated'.
-Predicate 'decide:refmode_restated' has Module Path 'arest'.
-Predicate 'decide:refmode_restated' has Symbol Name 'decide:refmode_restated'.
+Constraint 'reference-mode-not-restated' is decided by Predicate 'Core.Audit.restated'.
+Predicate 'Core.Audit.restated' has Module Path 'Core.Audit'.
+Predicate 'Core.Audit.restated' has Symbol Name 'restated'.
 <!-- In canonical vocabulary. NORMA models the machinery as ReferenceMode +
      ReferenceModeKind (General/Popular/UnitBased; ORM2Core.xsd): the mode
      mints the value type and the identifying fact type, so restating it

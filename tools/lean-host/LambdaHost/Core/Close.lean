@@ -8,8 +8,8 @@ CLOSING: ROUNDS WHILE A ROUND ADDS A FACT. A closing round (growSpec) adds to th
 over it that it does not hold, each once however many ways the rules derive it (newSpec), and closing (closeN) runs such
 rounds until one adds nothing. As forms: the derived facts the population lacks (freshF): every rule's join, over the
 facts of the fact types it reads, since a rule derives only by those facts (derive_slices), and each fact it derives
-kept where the population's facts of the fact type it derives lack it, since a rule derives only facts of its own fact
-type (derive_fst), the population keyed by fact type once for all the rules (lacksRF); and the population with those
+kept where the population lacks it (lacksRF), the rules reading the population from one source (sourceF): the population
+itself where it is small, else its facts keyed by fact type once for all the rules; and the population with those
 facts appended, each once (addF), by theta:dedup, which sorts them, behind a test that their number is one it answers
 (Agg.onceF). Closing carries the population paired with the derived facts it lacks (withFreshF): a round
 grows the population by those facts and pairs the grown population with the derived facts it lacks (roundV), asking only
@@ -200,9 +200,6 @@ theorem nodup_uniqS : ∀ l : List String, (uniqS l).Nodup
     rw [uniqS, List.nodup_cons]
     exact ⟨by simp, (nodup_uniqS l).filter _⟩
 
-/-- The fact types the rules read or derive, each once. -/
-def allTypes (R : List Join.JRule) : List String := uniqS (R.flatMap fun r => r.head :: legTypes r)
-
 /-- The facts of one fact type. -/
 def sliceOf (P : List Fact) (t : String) : List Fact := P.filter (·.1 == t)
 
@@ -276,42 +273,49 @@ def ftEntF : Form := .pair (.sel 1) (.prim "id")
 /-- Over the population: whether it holds fewer facts than theta:keyed numbers. -/
 def fitsPopF : Form := Compare.gtF (.const (.n (2 ^ 62))) (.prim "length")
 
+/-- The most facts whose rules scan them. A rule that scans costs a step for each fact, and an index costs sorting the
+facts whatever is asked of it. A write closes over the few facts it concerns and asks few rules (touchF); a store's
+whole population is closed asking every rule. -/
+def scanMost : Nat := 1024
+
+/-- Over the population: whether its facts are indexed, being more than the rules scan and fewer than theta:keyed
+numbers. -/
+def manyF : Form :=
+  Compare.andF (Compare.gtF (.prim "length") (.const (.n scanMost))) fitsPopF
+
 /-- Over the population keyed by fact type: the facts of one fact type, found by halving (theta:at_key), in their
 order. -/
 def typeKF (ft : String) : Form :=
   .comp (.alpha (.sel 2)) (.comp (.prim "theta:at_key") (.pair (.const (.a ft)) (.prim "id")))
 
-/-- Over the population: the facts of each of the fact types, in order. The population is keyed once by fact type
-(theta:keyed), and each type's facts are found in it by halving (typeKF), rather than the population scanned once for
-each type; past what theta:keyed numbers, each type's facts are filtered from it (typeF). -/
-def slicesF (Ts : List String) : Form :=
-  .cond fitsPopF
-    (.comp (listF (Ts.map typeKF)) (.comp (.prim "theta:keyed") (.pair (.const (.n 1)) (.alpha ftEntF))))
-    (listF (Ts.map typeF))
+/-- What the rules of a round read the population from: ⟨T, its facts keyed by fact type (theta:keyed)⟩ where they are
+many (manyF), formed once for all the rules, else ⟨F, the population⟩. -/
+def sourceF : Form :=
+  .cond manyF (.pair (.const T) (.comp (.prim "theta:keyed") (.pair (.const (.n 1)) (.alpha ftEntF))))
+    (.pair (.const F) (.prim "id"))
 
-/-- Over the facts of each of the fact types Ts: those of the fact types a rule reads, each type's once. -/
-def subPopF (Ts : List String) (r : Join.JRule) : Form :=
-  .comp (.prim "concat") (listF ((uniqS (legTypes r)).map fun t => .sel (Ts.idxOf t + 1)))
+/-- Over a source: facts a rule derives over as it does over the population. An index is asked for the facts of the fact
+types the rule reads, each type's found by halving (typeKF), so a rule that isn't asked looks nothing up; a population
+that is scanned is the rule's as it is, since each leg keeps the facts of its own type. -/
+def legFactsF (r : Join.JRule) : Form :=
+  .cond (.sel 1) (.comp (.prim "concat") (.comp (listF ((uniqS (legTypes r)).map typeKF)) (.sel 2))) (.sel 2)
+
+/-- Over a source: facts among which each fact of a fact type is where the population holds it. -/
+def headFactsF (t : String) : Form := .cond (.sel 1) (.comp (typeKF t) (.sel 2)) (.sel 2)
 
 /-- Over ⟨xs, ys⟩: the members of xs that ys lacks, in their order, each paired with ys and kept where it is no
 member of it: a scan of ys for each. -/
 def lacksF : Form :=
   .comp (.comp (.alpha (.sel 1)) (.filter (.comp (.prim "not") (.prim "member")))) (.prim "distr")
 
-/-- Over the facts of each of the fact types Ts: what a rule derives over the facts of the fact types it reads
-(subPopF) that the facts of the fact type it derives lack (lacksF), each fact it derives tested against those facts
-alone, since a rule derives only facts of its own fact type (derive_fst). -/
-def lacksRF (Ts : List String) (r : Join.JRule) : Form :=
-  .comp lacksF (.pair (.comp (JoinForm.compileJR r) (subPopF Ts r)) (.sel (Ts.idxOf r.head + 1)))
+/-- Over a source: what a rule derives over the facts it reads (legFactsF) that the population lacks (lacksF). An index
+is asked for the facts of the fact type the rule derives alone, since it derives only facts of that type
+(derive_fst). -/
+def lacksRF (r : Join.JRule) : Form :=
+  .comp lacksF (.pair (.comp (JoinForm.compileJR r) (legFactsF r)) (headFactsF r.head))
 
-/-- The derived facts a population lacks: every rule's (lacksRF), over the population keyed once by fact type for all
-the rules (slicesF), not scanned once for each leg nor for each fact derived; Ts are the fact types the rules read or
-derive, found once for all the rules. -/
-def freshSF (Ts : List String) (R : List Join.JRule) : Form :=
-  .comp (catF (R.map (lacksRF Ts))) (slicesF Ts)
-
-/-- The derived facts the population lacks (freshSF), over the fact types the rules read or derive (allTypes). -/
-def freshF (R : List Join.JRule) : Form := freshSF (allTypes R) R
+/-- The derived facts the population lacks: every rule's (lacksRF), over one source of the population (sourceF). -/
+def freshF (R : List Join.JRule) : Form := .comp (catF (R.map lacksRF)) sourceF
 
 /-- Over a pair, whether its second holds a member: a derived fact the population lacks, in closing. -/
 def pendingF : Form := .comp (.prim "not") (.comp (.prim "null") (.sel 2))
@@ -334,15 +338,10 @@ def touchF (r : Join.JRule) : Form :=
 
 /-- The derived facts the grown population lacks, each rule asked only where the round added a fact of a fact type it
 reads (touchF, over the fact types of the facts it added, typesF), and the facts a rule derives kept where the grown
-population's facts of the fact type it derives lack them (lacksRF), the grown population keyed once by fact type
-(slicesF) for all the rules the round asks. -/
-def freshQSF (Ts : List String) (R : List Join.JRule) : Form :=
-  .comp (catF (R.map fun r => .cond (touchF r) (.comp (lacksRF Ts r) (.sel 1)) (.const (.q []))))
-    (.pair (.comp (slicesF Ts) (.sel 1)) (.comp typesF (.sel 2)))
-
-/-- The derived facts the grown population lacks, as the rules asked derive them (freshQSF), over the fact types the
-rules read or derive (allTypes), found once for all the rules. -/
-def freshQF (R : List Join.JRule) : Form := freshQSF (allTypes R) R
+population lacks them (lacksRF), over one source of the grown population (sourceF) for all the rules the round asks. -/
+def freshQF (R : List Join.JRule) : Form :=
+  .comp (catF (R.map fun r => .cond (touchF r) (.comp (lacksRF r) (.sel 1)) (.const (.q []))))
+    (.pair (.comp sourceF (.sel 1)) (.comp typesF (.sel 2)))
 
 /-- A closing round, over s paired with the derived facts s lacks: s grown by those facts, each once, paired with the
 derived facts the grown population lacks, which the round finds asking only the rules that read a fact type of a fact
@@ -388,50 +387,53 @@ theorem evF_typeKF (P : List Fact) (ix : Obj)
   rw [JoinForm.mapM_map', mapM_some (evF (.sel 2) ∘ ftEnt) Fact.obj _ (fun f _ => rfl)]
   rfl
 
-theorem slicesF_correct (P : List Fact) (Ts : List String) :
-    evF (slicesF Ts) (popObj P) = some (.q (Ts.map fun t => popObj (sliceOf P t))) := by
+/-- A source of a population: its facts as theta:at_key finds each fact type's among them, or the population. -/
+def SourceOf (P : List Fact) (x : Obj) : Prop :=
+  (∃ ix, x = .q [T, ix] ∧
+    ∀ k, atKeyP (.q [k, ix]) = some (.q ((P.map ftEnt).filter fun e => Obj.beq (Keyed.headO e) k))) ∨
+  x = .q [F, popObj P]
+
+theorem sourceF_correct (P : List Fact) : ∃ x, evF sourceF (popObj P) = some x ∧ SourceOf P x := by
   have hlen : ∀ xs : List Obj, prim "length" (.q xs) = some (.n xs.length) := fun _ => rfl
-  have hfit : evF fitsPopF (popObj P) = some (tv (decide (P.length < 2 ^ 62))) := by
-    simp [fitsPopF, Compare.gtF, evF_comp, evF_pair, evF_const, evF_prim, popObj, hlen, prim_gt_n]
-  rw [slicesF, Compare.evF_cond_tv hfit]
-  by_cases hn : P.length < 2 ^ 62
-  · simp only [decide_eq_true hn, ↓reduceIte]
+  have hmany : evF manyF (popObj P) = some (tv (decide (P.length > scanMost) && decide (P.length < 2 ^ 62))) := by
+    rw [manyF]
+    refine Compare.evF_andF ?_ ?_ <;>
+      simp [fitsPopF, Compare.gtF, evF_comp, evF_pair, evF_const, evF_prim, popObj, hlen, prim_gt_n]
+  rw [sourceF, Compare.evF_cond_tv hmany]
+  split
+  · rename_i h
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at h
     obtain ⟨ix, hix, hk⟩ := Keyed.keyed_find (P.map ftEnt)
-      (fun e he => by obtain ⟨f, _, rfl⟩ := List.mem_map.mp he; exact ⟨_, _, rfl⟩) (by simpa using hn)
+      (fun e he => by obtain ⟨f, _, rfl⟩ := List.mem_map.mp he; exact ⟨_, _, rfl⟩) (by simpa using h.2)
     have hent : evF (.alpha ftEntF) (popObj P) = some (.q (P.map ftEnt)) := by
       rw [popObj, evF_alpha, JoinForm.mapM_map', mapM_some (evF ftEntF ∘ Fact.obj) ftEnt P (fun f _ => evF_ftEntF f)]
       rfl
+    refine ⟨.q [T, ix], ?_, .inl ⟨ix, rfl, fun k => (hk k).1⟩⟩
     simp only [evF_comp, evF_pair, evF_const, Option.bind_some, hent, evF_prim, Agg.prim_keyedP, hix]
-    rw [evF_listF, List.mapM_map,
+  · exact ⟨.q [F, popObj P], by simp only [evF_pair, evF_const, evF_prim, prim_id, Option.bind_some], .inr rfl⟩
+
+theorem legFactsF_correct {P : List Fact} {x : Obj} (h : SourceOf P x) (r : Join.JRule) :
+    ∃ Q, evF (legFactsF r) x = some (popObj Q) ∧ Join.derive Q r = Join.derive P r := by
+  rcases h with ⟨ix, rfl, hk⟩ | rfl
+  · refine ⟨(uniqS (legTypes r)).flatMap (sliceOf P), ?_, derive_slices P r⟩
+    have hq : (uniqS (legTypes r)).map (fun t => popObj (sliceOf P t)) =
+        ((uniqS (legTypes r)).map fun t => (sliceOf P t).map Fact.obj).map Obj.q := by
+      simp [popObj, List.map_map, Function.comp_def]
+    rw [legFactsF, evF_cond_T _ _ _ _ rfl, evF_comp, evF_comp, show evF (.sel 2) (.q [T, ix]) = some ix from rfl,
+      Option.bind_some, evF_listF, List.mapM_map,
       show (fun f => evF f ix) ∘ typeKF = fun t => evF (typeKF t) ix from rfl,
-      mapM_some _ (fun t => popObj (sliceOf P t)) Ts (fun t _ => evF_typeKF P ix (fun k => (hk k).1) t)]
-    rfl
-  · simp only [decide_eq_false hn, Bool.false_eq_true, ↓reduceIte]
-    rw [evF_listF, List.mapM_map,
-      show (fun f => evF f (popObj P)) ∘ typeF = fun t => evF (typeF t) (popObj P) from rfl,
-      mapM_some _ (fun t => popObj (sliceOf P t)) Ts (fun t ht => typeF_correct P t)]
-    rfl
+      mapM_some _ (fun t => popObj (sliceOf P t)) _ (fun t _ => evF_typeKF P ix hk t), Option.map_some, Option.bind_some,
+      hq, evF_prim, prim_concat]
+    simp [popObj, List.map_flatMap, List.flatMap_map, Function.comp_def, List.flatMap_def]
+  · exact ⟨P, by rw [legFactsF, evF_cond_F _ _ _ _ rfl]; rfl, rfl⟩
 
-theorem sel_idxOf {α : Type} (Ts : List String) (g : String → α) {t : String} (ht : t ∈ Ts) :
-    (Ts.map g)[Ts.idxOf t]? = some (g t) := by
-  rw [List.getElem?_map, List.getElem?_eq_getElem (List.idxOf_lt_length_of_mem ht), List.getElem_idxOf]
-  rfl
-
-theorem subPopF_correct (P : List Fact) (Ts : List String) (r : Join.JRule) (h : ∀ t ∈ legTypes r, t ∈ Ts) :
-    evF (subPopF Ts r) (.q (Ts.map fun t => popObj (sliceOf P t))) =
-      some (popObj ((uniqS (legTypes r)).flatMap (sliceOf P))) := by
-  rw [subPopF, evF_comp, evF_listF, List.mapM_map]
-  have hs : ∀ t ∈ uniqS (legTypes r), ((fun f => evF f (.q (Ts.map fun t => popObj (sliceOf P t)))) ∘
-      fun t => Form.sel (Ts.idxOf t + 1)) t = some (popObj (sliceOf P t)) := by
-    intro t ht
-    simp only [Function.comp_apply]
-    rw [evF_sel, Nat.add_sub_cancel, sel_idxOf Ts (fun t => popObj (sliceOf P t)) (h t (mem_uniqS.mp ht))]
-  rw [mapM_some _ (fun t => popObj (sliceOf P t)) _ hs, Option.map_some, Option.bind_some]
-  have hq : (uniqS (legTypes r)).map (fun t => popObj (sliceOf P t)) =
-      ((uniqS (legTypes r)).map fun t => (sliceOf P t).map Fact.obj).map Obj.q := by
-    simp [popObj, List.map_map, Function.comp_def]
-  rw [hq, evF_prim, prim_concat]
-  simp [popObj, List.map_flatMap, List.flatMap_map, Function.comp_def, List.flatMap_def]
+theorem headFactsF_correct {P : List Fact} {x : Obj} (h : SourceOf P x) (t : String) :
+    ∃ Q, evF (headFactsF t) x = some (popObj Q) ∧ ∀ f : Fact, f.1 = t → (f ∈ Q ↔ f ∈ P) := by
+  rcases h with ⟨ix, rfl, hk⟩ | rfl
+  · refine ⟨sliceOf P t, ?_, fun f hf => by simp [sliceOf, hf]⟩
+    rw [headFactsF, evF_cond_T _ _ _ _ rfl, evF_comp, show evF (.sel 2) (.q [T, ix]) = some ix from rfl,
+      Option.bind_some, evF_typeKF P ix hk t]
+  · exact ⟨P, by rw [headFactsF, evF_cond_F _ _ _ _ rfl]; rfl, fun _ _ => Iff.rfl⟩
 
 section lacks
 variable {α : Type} [DecidableEq α] (emb : α → Obj) (he : ∀ a b, Obj.beq (emb a) (emb b) = decide (a = b))
@@ -474,42 +476,37 @@ theorem lacksF_correct (D s : List Fact) :
   exact lacksF_emb_of Fact.obj obj_beq_eq D s (fun f => !decide (f ∈ s))
     (fun _ => congrArg (!·) (decide_eq_decide.mpr Iff.rfl))
 
-/-- What a rule derives that the population lacks is what the population's facts of the rule's own fact type lack,
-since it derives only facts of that type (derive_fst). -/
-theorem lacksRF_correct (s : List Fact) (Ts : List String) (r : Join.JRule) (h : ∀ t ∈ r.head :: legTypes r, t ∈ Ts) :
-    evF (lacksRF Ts r) (.q (Ts.map fun t => popObj (sliceOf s t))) =
-      some (popObj ((Join.derive s r).filter fun f => !decide (f ∈ s))) := by
-  have hd : evF (.comp (JoinForm.compileJR r) (subPopF Ts r)) (.q (Ts.map fun t => popObj (sliceOf s t))) =
-      some (popObj (Join.derive s r)) := by
-    rw [evF_comp, subPopF_correct s Ts r (fun t ht => h t (List.mem_cons_of_mem _ ht)), Option.bind_some,
-      JoinForm.compileJR_correct, derive_slices]
+/-- What a rule derives that the population lacks is what the facts of the rule's own fact type lack, since it derives
+only facts of that type (derive_fst). -/
+theorem lacksRF_correct {s : List Fact} {x : Obj} (h : SourceOf s x) (r : Join.JRule) :
+    evF (lacksRF r) x = some (popObj ((Join.derive s r).filter fun f => !decide (f ∈ s))) := by
+  obtain ⟨Q, hQ, hd⟩ := legFactsF_correct h r
+  obtain ⟨H, hH, hm⟩ := headFactsF_correct h r.head
+  have hj : evF (.comp (JoinForm.compileJR r) (legFactsF r)) x = some (popObj (Join.derive s r)) := by
+    rw [evF_comp, hQ, Option.bind_some, JoinForm.compileJR_correct, hd]
     rfl
-  have hh : evF (.sel (Ts.idxOf r.head + 1)) (.q (Ts.map fun t => popObj (sliceOf s t))) =
-      some (popObj (sliceOf s r.head)) := by
-    rw [evF_sel, Nat.add_sub_cancel, sel_idxOf Ts (fun t => popObj (sliceOf s t)) (h _ (by simp))]
-  rw [lacksRF, evF_comp, evF_pair, hd, hh]
+  rw [lacksRF, evF_comp, evF_pair, hj, hH]
   simp only [Option.bind_some]
   rw [lacksF_correct]
   congr 2
   apply List.filter_congr
   intro f hf
-  simp [sliceOf, List.mem_filter, (derive_fst hf).1]
+  rw [decide_eq_decide.mpr (hm f (derive_fst hf).1)]
 
 theorem freshF_correct (R : List Join.JRule) (s : List Fact) :
     evF (freshF R) (popObj s) = some (popObj (freshSpec R s)) := by
-  have hT : ∀ r ∈ R, ∀ t ∈ r.head :: legTypes r, t ∈ allTypes R := fun r hr t ht =>
-    mem_uniqS.mpr (List.mem_flatMap.mpr ⟨r, hr, ht⟩)
-  have hc := cat_obj (.q ((allTypes R).map fun t => popObj (sliceOf s t)))
-    (R.map fun r => (lacksRF (allTypes R) r, ((Join.derive s r).filter fun f => !decide (f ∈ s)).map Fact.obj))
+  obtain ⟨x, hx, hs⟩ := sourceF_correct s
+  have hc := cat_obj x
+    (R.map fun r => (lacksRF r, ((Join.derive s r).filter fun f => !decide (f ∈ s)).map Fact.obj))
     (by
       intro fv hfv
-      obtain ⟨r, hr, rfl⟩ := List.mem_map.mp hfv
-      exact lacksRF_correct s (allTypes R) r (hT r hr))
+      obtain ⟨r, _, rfl⟩ := List.mem_map.mp hfv
+      exact lacksRF_correct hs r)
   rw [List.map_map] at hc
-  have hfst : (Prod.fst ∘ fun r : Join.JRule => (lacksRF (allTypes R) r,
-      ((Join.derive s r).filter fun f => !decide (f ∈ s)).map Fact.obj)) = lacksRF (allTypes R) := rfl
+  have hfst : (Prod.fst ∘ fun r : Join.JRule => (lacksRF r,
+      ((Join.derive s r).filter fun f => !decide (f ∈ s)).map Fact.obj)) = lacksRF := rfl
   rw [hfst] at hc
-  rw [freshF, freshSF, evF_comp, slicesF_correct, Option.bind_some, hc]
+  rw [freshF, evF_comp, hx, Option.bind_some, hc]
   simp [popObj, freshSpec, derivedSpec, List.filter_flatMap, List.map_flatMap, List.flatMap_map]
 
 theorem typesF_correct (ds : List Fact) :
@@ -546,33 +543,31 @@ theorem touchF_correct (r : Join.JRule) (X : Obj) (ds : List Fact) :
 
 theorem freshQF_correct (R : List Join.JRule) (s ds : List Fact) :
     evF (freshQF R) (.q [popObj s, popObj ds]) = some (popObj (freshQSpec R s ds)) := by
-  have hT : ∀ r ∈ R, ∀ t ∈ r.head :: legTypes r, t ∈ allTypes R := fun r hr t ht =>
-    mem_uniqS.mpr (List.mem_flatMap.mpr ⟨r, hr, ht⟩)
-  have hp : evF (.pair (.comp (slicesF (allTypes R)) (.sel 1)) (.comp typesF (.sel 2))) (.q [popObj s, popObj ds]) =
-      some (.q [.q ((allTypes R).map fun t => popObj (sliceOf s t)), .q (ds.map fun d => .a d.1)]) := by
+  obtain ⟨x, hx, hs⟩ := sourceF_correct s
+  have hp : evF (.pair (.comp sourceF (.sel 1)) (.comp typesF (.sel 2))) (.q [popObj s, popObj ds]) =
+      some (.q [x, .q (ds.map fun d => .a d.1)]) := by
     rw [evF_pair, evF_comp, show evF (.sel 1) (.q [popObj s, popObj ds]) = some (popObj s) from rfl, Option.bind_some,
-      slicesF_correct, evF_comp, show evF (.sel 2) (.q [popObj s, popObj ds]) = some (popObj ds) from rfl]
+      hx, evF_comp, show evF (.sel 2) (.q [popObj s, popObj ds]) = some (popObj ds) from rfl]
     simp only [Option.bind_some, typesF_correct]
-  have hc := cat_obj (.q [.q ((allTypes R).map fun t => popObj (sliceOf s t)), .q (ds.map fun d => .a d.1)])
-    (R.map fun r => (Form.cond (touchF r) (.comp (lacksRF (allTypes R) r) (.sel 1)) (.const (.q [])),
+  have hc := cat_obj (.q [x, .q (ds.map fun d => .a d.1)])
+    (R.map fun r => (Form.cond (touchF r) (.comp (lacksRF r) (.sel 1)) (.const (.q [])),
       ((if touches r ds then Join.derive s r else []).filter fun f => !decide (f ∈ s)).map Fact.obj))
     (by
       intro fv hfv
-      obtain ⟨r, hr, rfl⟩ := List.mem_map.mp hfv
+      obtain ⟨r, _, rfl⟩ := List.mem_map.mp hfv
       cases ht : touches r ds
       · rw [evF_cond_F _ _ _ _ (by rw [touchF_correct, ht]; rfl), evF_const]
         simp
       · rw [evF_cond_T _ _ _ _ (by rw [touchF_correct, ht]; rfl), evF_comp,
-          show evF (.sel 1) (.q [.q ((allTypes R).map fun t => popObj (sliceOf s t)), .q (ds.map fun d => .a d.1)]) =
-            some (.q ((allTypes R).map fun t => popObj (sliceOf s t))) from rfl, Option.bind_some,
-          lacksRF_correct s (allTypes R) r (hT r hr)]
+          show evF (.sel 1) (.q [x, .q (ds.map fun d => .a d.1)]) = some x from rfl, Option.bind_some,
+          lacksRF_correct hs r]
         simp [popObj])
   rw [List.map_map] at hc
-  have hfst : (Prod.fst ∘ fun r : Join.JRule => (Form.cond (touchF r) (.comp (lacksRF (allTypes R) r) (.sel 1))
+  have hfst : (Prod.fst ∘ fun r : Join.JRule => (Form.cond (touchF r) (.comp (lacksRF r) (.sel 1))
       (.const (.q [])), ((if touches r ds then Join.derive s r else []).filter fun f => !decide (f ∈ s)).map
-      Fact.obj)) = fun r => Form.cond (touchF r) (.comp (lacksRF (allTypes R) r) (.sel 1)) (.const (.q [])) := rfl
+      Fact.obj)) = fun r => Form.cond (touchF r) (.comp (lacksRF r) (.sel 1)) (.const (.q [])) := rfl
   rw [hfst] at hc
-  rw [freshQF, freshQSF, evF_comp, hp, Option.bind_some, hc]
+  rw [freshQF, evF_comp, hp, Option.bind_some, hc]
   simp [popObj, freshQSpec, List.filter_flatMap, List.map_flatMap, List.flatMap_map]
 
 theorem pendingF_correct (acc ds : List Fact) :
@@ -612,34 +607,27 @@ theorem withFreshF_correct (R : List Join.JRule) (s : List Fact) :
 
 theorem lacksF_noDedup : lacksF.usesDedup = false := rfl
 
-theorem slicesF_noDedup (Ts : List String) : (slicesF Ts).usesDedup = false := by
-  have hk : (listF (Ts.map typeKF)).usesDedup = false := JoinForm.listF_noDedup _ (by
+theorem sourceF_noDedup : sourceF.usesDedup = false := rfl
+
+theorem legFactsF_noDedup (r : Join.JRule) : (legFactsF r).usesDedup = false := by
+  have hk : (listF ((uniqS (legTypes r)).map typeKF)).usesDedup = false := JoinForm.listF_noDedup _ (by
     intro f hf
     obtain ⟨t, _, rfl⟩ := List.mem_map.mp hf
     rfl)
-  have hl : (listF (Ts.map typeF)).usesDedup = false := JoinForm.listF_noDedup _ (by
-    intro f hf
-    obtain ⟨t, _, rfl⟩ := List.mem_map.mp hf
-    rfl)
-  simp [slicesF, fitsPopF, ftEntF, Compare.gtF, Form.usesDedup, hk, hl]
+  simp [legFactsF, Form.usesDedup, hk]
 
-theorem subPopF_noDedup (Ts : List String) (r : Join.JRule) : (subPopF Ts r).usesDedup = false := by
-  rw [subPopF, Form.usesDedup, JoinForm.listF_noDedup _ (by
-    intro g hg
-    obtain ⟨t, _, rfl⟩ := List.mem_map.mp hg
-    rfl)]
-  rfl
+theorem headFactsF_noDedup (t : String) : (headFactsF t).usesDedup = false := rfl
 
-theorem lacksRF_noDedup (Ts : List String) (r : Join.JRule) : (lacksRF Ts r).usesDedup = false := by
-  simp [lacksRF, Form.usesDedup, JoinForm.compileJR_noDedup, subPopF_noDedup, lacksF_noDedup]
+theorem lacksRF_noDedup (r : Join.JRule) : (lacksRF r).usesDedup = false := by
+  simp [lacksRF, Form.usesDedup, JoinForm.compileJR_noDedup, legFactsF_noDedup, headFactsF_noDedup, lacksF_noDedup]
 
 theorem freshF_noDedup (R : List Join.JRule) : (freshF R).usesDedup = false := by
-  have hc : (catF (R.map (lacksRF (allTypes R)))).usesDedup = false :=
+  have hc : (catF (R.map lacksRF)).usesDedup = false :=
     catF_noDedup _ (by
       intro f hf
       obtain ⟨r, _, rfl⟩ := List.mem_map.mp hf
-      exact lacksRF_noDedup _ r)
-  simp [freshF, freshSF, Form.usesDedup, hc, slicesF_noDedup]
+      exact lacksRF_noDedup r)
+  simp [freshF, Form.usesDedup, hc, sourceF_noDedup]
 
 theorem withFreshF_noDedup (R : List Join.JRule) : (withFreshF R).usesDedup = false := by
   simp [withFreshF, Form.usesDedup, freshF_noDedup]
@@ -650,13 +638,13 @@ theorem touchF_noDedup (r : Join.JRule) : (touchF r).usesDedup = false := by
   simp [touchF, Form.usesDedup]
 
 theorem freshQF_noDedup (R : List Join.JRule) : (Form.pair (.sel 1) (freshQF R)).usesDedup = false := by
-  have hc : (catF (R.map fun r => Form.cond (touchF r) (.comp (lacksRF (allTypes R) r) (.sel 1))
-      (.const (.q [])))).usesDedup = false :=
+  have hc : (catF (R.map fun r => Form.cond (touchF r) (.comp (lacksRF r) (.sel 1)) (.const (.q [])))).usesDedup =
+      false :=
     catF_noDedup _ (by
       intro f hf
       obtain ⟨r, _, rfl⟩ := List.mem_map.mp hf
       simp [Form.usesDedup, touchF_noDedup, lacksRF_noDedup])
-  simp [freshQF, freshQSF, typesF, Form.usesDedup, hc, slicesF_noDedup]
+  simp [freshQF, typesF, Form.usesDedup, hc, sourceF_noDedup]
 
 /-- Closing's rounds: lambda's WHILE over whether a derived fact is pending (pendingF) and the round (roundV). -/
 def roundsV (R : List Join.JRule) : V := form "WHILE" [pendingF.toV, roundV R]
@@ -1529,15 +1517,11 @@ def modelSpec (S : CSchema) (P : List Fact) : List Fact := closeStrataA (strataA
 /-- Whether each of the schema's aggregates answers on each group of the population its stratum reads, from P. -/
 def answersSpec (S : CSchema) (P : List Fact) : Bool := answersA (strataA S) P
 
-/-- The fact types an aggregate stratum's aggregates read, each once. -/
-def aggTypes (A : List Agg.ARule) : List String := uniqS (A.flatMap fun a => legTypes a.jr)
-
-/-- An aggregate stratum's step as a form: the population and each aggregate's facts over it, concatenated. The
-population is sliced once by the fact types the aggregates read (slicesF), and each aggregate reads the facts of the
-fact types its join reads (subPopF), rather than each scanning the population once for each of its legs. -/
+/-- An aggregate stratum's step as a form: the population and each aggregate's facts over it, concatenated. Each
+aggregate reads the facts its join derives over (legFactsF), from one source of the population (sourceF). -/
 def aggStepF (A : List Agg.ARule) : Form :=
   .comp (.prim "concat") (.comp (listF (.sel 1 :: A.map fun a => .comp (Agg.aggF a)
-    (.comp (subPopF (aggTypes A) a.jr) (.sel 2)))) (.pair (.prim "id") (slicesF (aggTypes A))))
+    (.comp (legFactsF a.jr) (.sel 2)))) (.pair (.prim "id") sourceF))
 
 /-- A stratum as lambda: its aggregates' step, where it has an aggregate, and then its rules closed by WHILE. -/
 def stratAV (p : List Join.JRule × List Agg.ARule) : V :=
@@ -2118,12 +2102,12 @@ theorem fits_listF (x : Obj) : ∀ fs : List Form, (∀ f ∈ fs, Fits f x) → 
   | f :: fs, h => ⟨⟨h f (by simp), fits_listF x fs fun g hg => h g (by simp [hg])⟩, fun _ _ e => absurd e (by decide)⟩
 
 theorem fits_aggStepF (A : List Agg.ARule) (x : Obj) : Fits (aggStepF A) x := by
-  refine ⟨⟨fits_pure _ (by simp [Form.usesDedup, slicesF_noDedup]) x, fun u _ => fits_listF u _ fun f hf => ?_⟩,
+  refine ⟨⟨fits_pure _ rfl x, fun u _ => fits_listF u _ fun f hf => ?_⟩,
     fun u _ => fits_pure _ rfl u⟩
   rcases List.mem_cons.mp hf with rfl | hf
   · trivial
   · obtain ⟨a, _, rfl⟩ := List.mem_map.mp hf
-    exact ⟨fits_pure _ (by simp [Form.usesDedup, subPopF_noDedup]) u, fun w _ => fits_aggF a w⟩
+    exact ⟨fits_pure _ (by simp [Form.usesDedup, legFactsF_noDedup]) u, fun w _ => fits_aggF a w⟩
 
 /-- An aggregate reads a population only through what its join derives over it: over two populations its join
 derives the same facts over, it derives the same facts, and its fold answers alike. -/
@@ -2138,40 +2122,34 @@ theorem agg_congr {a : Agg.ARule} {P Q : List Fact} (h : Join.derive Q a.jr = Jo
     by rw [Agg.ARule.answers, Agg.ARule.answers, hk, hf, hr]⟩
 
 /-- An aggregate stratum's step answers the population with each aggregate's facts over it, where each is well formed
-and its fold answers on each of its groups: each aggregate over the facts of the fact types its join reads derives
-what it derives over the population (derive_slices, agg_congr). -/
+and its fold answers on each of its groups: each aggregate over the facts its join reads derives what it derives over
+the population (legFactsF_correct, agg_congr). -/
 theorem aggStepF_correct (A : List Agg.ARule) (P : List Fact) (hw : ∀ a ∈ A, a.WF) (ha : A.all (·.answers P) = true) :
     evF (aggStepF A) (popObj P) = some (popObj (aggStep A P)) := by
-  have hx : evF (.pair (.prim "id") (slicesF (aggTypes A))) (popObj P) =
-      some (.q [popObj P, .q ((aggTypes A).map fun t => popObj (sliceOf P t))]) := by
-    rw [evF_pair, evF_prim, prim_id, Option.bind_some, slicesF_correct, Option.bind_some]
-  have hm : ∀ B : List Agg.ARule, (∀ a ∈ B, a ∈ A) → (∀ a ∈ B, a.WF) → B.all (·.answers P) = true →
-      (B.map fun a => Form.comp (Agg.aggF a) (.comp (subPopF (aggTypes A) a.jr) (.sel 2))).mapM
-        (fun f => evF f (.q [popObj P, .q ((aggTypes A).map fun t => popObj (sliceOf P t))])) =
-        some (B.map fun a => .q ((a.derive P).map Fact.obj)) := by
-    intro B hB hw ha
+  obtain ⟨x, hx, hs⟩ := sourceF_correct P
+  have hx : evF (.pair (.prim "id") sourceF) (popObj P) = some (.q [popObj P, x]) := by
+    rw [evF_pair, evF_prim, prim_id, Option.bind_some, hx, Option.bind_some]
+  have hm : ∀ B : List Agg.ARule, (∀ a ∈ B, a.WF) → B.all (·.answers P) = true →
+      (B.map fun a => Form.comp (Agg.aggF a) (.comp (legFactsF a.jr) (.sel 2))).mapM
+        (fun f => evF f (.q [popObj P, x])) = some (B.map fun a => .q ((a.derive P).map Fact.obj)) := by
+    intro B hw ha
     induction B with
     | nil => rfl
     | cons a B ih =>
       simp only [List.all_cons, Bool.and_eq_true] at ha
-      have hin : ∀ t ∈ legTypes a.jr, t ∈ aggTypes A := fun t ht =>
-        mem_uniqS.mpr (List.mem_flatMap.mpr ⟨a, hB a List.mem_cons_self, ht⟩)
-      obtain ⟨hd, hans⟩ := agg_congr (derive_slices P a.jr)
-      have hans' : a.answers ((uniqS (legTypes a.jr)).flatMap (sliceOf P)) = true := by rw [hans]; exact ha.1
-      have h2 : evF (.sel 2) (.q [popObj P, .q ((aggTypes A).map fun t => popObj (sliceOf P t))]) =
-          some (.q ((aggTypes A).map fun t => popObj (sliceOf P t))) := by rw [evF_sel]; rfl
-      have hone : evF (Form.comp (Agg.aggF a) (.comp (subPopF (aggTypes A) a.jr) (.sel 2)))
-          (.q [popObj P, .q ((aggTypes A).map fun t => popObj (sliceOf P t))]) =
+      obtain ⟨Q, hQ, hq⟩ := legFactsF_correct hs a.jr
+      obtain ⟨hd, hans⟩ := agg_congr hq
+      have hans' : a.answers Q = true := by rw [hans]; exact ha.1
+      have hone : evF (Form.comp (Agg.aggF a) (.comp (legFactsF a.jr) (.sel 2))) (.q [popObj P, x]) =
           some (.q ((a.derive P).map Fact.obj)) := by
-        rw [evF_comp, evF_comp, h2, Option.bind_some, subPopF_correct P (aggTypes A) a.jr hin, Option.bind_some,
-          Agg.aggF_correct a _ (hw a List.mem_cons_self) hans', hd]
-      simp only [List.map_cons, List.mapM_cons, hone, ih (fun b hb => hB b (List.mem_cons_of_mem _ hb))
-        (fun b hb => hw b (List.mem_cons_of_mem _ hb)) ha.2]
+        rw [evF_comp, evF_comp, show evF (.sel 2) (.q [popObj P, x]) = some x from rfl, Option.bind_some, hQ,
+          Option.bind_some, Agg.aggF_correct a _ (hw a List.mem_cons_self) hans', hd]
+      simp only [List.map_cons, List.mapM_cons, hone, ih (fun b hb => hw b (List.mem_cons_of_mem _ hb)) ha.2]
       rfl
   have hc := prim_concat ((P.map Fact.obj) :: A.map fun a => (a.derive P).map Fact.obj)
   simp only [List.map_cons, List.map_map, Function.comp_def] at hc
   rw [aggStepF, evF_comp, evF_comp, hx, Option.bind_some, evF_listF]
-  simp only [List.mapM_cons, hm A (fun _ h => h) hw ha, evF_sel, Nat.sub_self, List.getElem?_cons_zero]
+  simp only [List.mapM_cons, hm A hw ha, evF_sel, Nat.sub_self, List.getElem?_cons_zero]
   simp only [popObj, Option.bind_eq_bind, Option.bind_some, Option.pure_def, Option.map_some, aggStep,
     List.map_append, List.map_flatMap]
   rw [evF_prim, hc, List.flatten_cons, List.flatMap_def]

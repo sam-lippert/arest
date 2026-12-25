@@ -752,6 +752,7 @@ theorem hasKeyD_of : ∀ x v, hasKeyP x = some v → Den defs (fun _ => none) (.
 
 end table
 
+set_option maxRecDepth 4000 in
 /-- dedupTable holds the keyed lookup's definitions of lambda/base as written. -/
 theorem keyedTable_defs : KeyedDefs dedupTable := by
   refine ⟨dedupTable_defs, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>

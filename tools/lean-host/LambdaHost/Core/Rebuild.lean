@@ -244,6 +244,11 @@ theorem storageParent_iff {p : List Fact} {ids : List (Words × Words)} {a b : W
 
 def Model.storageParents (m : Model) := Bootstrap.storageParents m.controls m.parents
 
+/-- The subtype pairs the readings say are absorbed. -/
+def keptParents (controls : List Fact) (identifiers : List (Words × Words)) :=
+  let choices := ofType controls absorption
+  identifiers.filter fun (a, b) => choices.contains [subName (" ".intercalate a) (" ".intercalate b), "Absorb"]
+
 /-- The declared subtype pairs, also those stored separately. -/
 def Model.links (m : Model) : List (Words × Words) :=
   (ofType m.controls sub).filterMap fun
@@ -269,12 +274,9 @@ def Mapping.statements (m : Mapping) (fts : List (String × List Words)) : List 
 def Model.mapping (m : Model) : Mapping :=
   let u := m.keys
   let fts := m.fts
-  let ps := m.storageParents
-  let tops := ps.foldl (fun h p => h.insert p.1 (topIn ps ps.length p.1))
-    ({} : Std.HashMap Words Words)
-  let top := fun n => tops.getD n n
-  let funcs := functionalTopsIn u top fts
-  let g := halpinIn u m.mandatory funcs top
+  let placed := place tableColumns u m.mandatory fts (keptParents m.controls m.parents) m.storageParents
+  let top := placed.top
+  let g := placed.group u m.mandatory
   let grouped := (Sql.objEnts top g fts).map Prod.fst
   let names := m.pascal
   let own := fun k => if grouped.contains k then names.getD k k else k

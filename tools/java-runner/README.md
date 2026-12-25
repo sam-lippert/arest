@@ -97,8 +97,10 @@ and `store.db.prev`; a store with no DEFs beside it was not built by the core,
 and is kept as `store.db.lambda` with none of its facts carried. Rules that lead
 in a circle to something one of them denies have no order to apply them in, so
 the census refuses them and names the circle. What the readings say themselves
-is the store's first write. It is judged as it is said, and the answer names
-each constraint it violates.
+is the store's first write. Where it breaks a constraint the readings state, the
+compile names the constraint with its violations and replaces nothing. An
+obligation the store does not meet refuses nothing: every compile names it, and
+so does `validate`.
 
 To discover a model through MCP, call `describe` with `[""]` and follow a
 returned `[verb, args]` link. Use `say` with a fact type and its row to see

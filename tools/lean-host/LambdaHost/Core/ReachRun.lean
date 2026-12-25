@@ -639,7 +639,7 @@ theorem roundF_run {st : State} (small : st.Small p s) :
     rw [popObj, List.map_flatMap]
     exact congrArg (some ∘ Obj.q) (says_flat (fun x => x.2.map Fact.obj) rfl _)
   have fresh := Ans.comp hd (.pair hd (Ans.dedup hd hq fills (by simpa using small.2)) (.pure (f := .sel 2) hd rfl rfl))
-    (.pure hd (by rfl) (diffF_correct _ ((st.done ++ st.new).map fillO) (by simpa using small.1)))
+    (.pure hd (by rfl) (diffF_correct _ ((st.done ++ st.new).map fillO)))
   rw [dedupL_emb (fun _ _ => fillO_inj), except_emb (fun _ _ => fillO_inj)] at fresh
   have grown : Ans defs reg (bin "concat" (.sel 3) (op "concat" (each (.sel 2) (.sel 4)))) mid
       (popObj (st.read ++ (groupsOf st.new).flatMap fun g => (stepSpec p s g.1 g.2).2)) :=

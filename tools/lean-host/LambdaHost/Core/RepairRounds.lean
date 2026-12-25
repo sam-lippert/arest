@@ -230,8 +230,7 @@ def pick (k : String) (f : Form) : Form :=
   .cond (.comp (.prim "member") (.pair (.const (.a k)) (.sel 2))) (.comp f (.sel 1)) (.const (.q []))
 
 def first (R : List Join.JRule) : Form :=
-  .comp (catF (R.map fun r => pick r.head (lacksRF (allTypes R) r)))
-    (.pair (.comp (slicesF (allTypes R)) (.sel 1)) (.sel 2))
+  .comp (catF (R.map fun r => pick r.head (lacksRF r))) (.pair (.comp sourceF (.sel 1)) (.sel 2))
 
 def aggs (A : List Agg.ARule) : Form :=
   .pair (.comp (.prim "concat") (listF (.sel 1 :: A.map fun a => pick a.head (Agg.aggF a)))) (.sel 2)
@@ -260,35 +259,31 @@ private theorem selected_flat {α β : Type} (p : α → Bool) (g : α → List 
 theorem first_eval (R : List Join.JRule) (H : List String) (s : List Fact) :
     evF (.pair (.sel 1) (first R)) (input s H) =
       some (.q [popObj s, popObj (freshSpec (repairRules H R) s)]) := by
-  let t := Obj.q ((allTypes R).map fun k => popObj (sliceOf s k))
+  obtain ⟨t, ht, hs⟩ := sourceF_correct s
   have hc := cat_obj (.q [t, atoms H])
-    (R.map fun r => (pick r.head (lacksRF (allTypes R) r),
+    (R.map fun r => (pick r.head (lacksRF r),
       ((if H.contains r.head then Join.derive s r else []).filter fun f => !decide (f ∈ s)).map Fact.obj))
     (by
       intro fv hfv
       obtain ⟨r, hr, rfl⟩ := List.mem_map.mp hfv
-      have ht : ∀ a ∈ r.head :: legTypes r, a ∈ allTypes R := fun a ha =>
-        mem_uniqS.mpr (List.mem_flatMap.mpr ⟨r, hr, ha⟩)
-      rw [pick_eval, show evF (lacksRF (allTypes R) r) t = _ from lacksRF_correct s _ r ht]
+      rw [pick_eval, lacksRF_correct hs r]
       cases he : H.contains r.head <;> simp [popObj])
   rw [List.map_map] at hc
   simp only [Function.comp_def] at hc
-  have hs : evF (.pair (.comp (slicesF (allTypes R)) (.sel 1)) (.sel 2)) (input s H) =
-      some (.q [t, atoms H]) := by
-    rw [evF_pair, evF_comp, show evF (.sel 1) (input s H) = some (popObj s) from rfl, Option.bind_some,
-      slicesF_correct]; rfl
+  have hs : evF (.pair (.comp sourceF (.sel 1)) (.sel 2)) (input s H) = some (.q [t, atoms H]) := by
+    rw [evF_pair, evF_comp, show evF (.sel 1) (input s H) = some (popObj s) from rfl, Option.bind_some, ht]; rfl
   rw [evF_pair, show evF (.sel 1) (input s H) = some (popObj s) from rfl, first, evF_comp, hs,
     Option.bind_some, Option.bind_some, hc]
   simp [popObj, freshSpec, derivedSpec, repairRules, selected_flat, List.filter_flatMap, List.map_flatMap,
     List.flatMap_map]
 
 theorem first_pure (R : List Join.JRule) : (Form.pair (.sel 1) (first R)).usesDedup = false := by
-  have hc : (catF (R.map fun r => pick r.head (lacksRF (allTypes R) r))).usesDedup = false :=
+  have hc : (catF (R.map fun r => pick r.head (lacksRF r))).usesDedup = false :=
     catF_noDedup _ (by
       intro f hf
       obtain ⟨r, _, rfl⟩ := List.mem_map.mp hf
       simp [pick, Form.usesDedup, lacksRF_noDedup])
-  simp [first, Form.usesDedup, hc, slicesF_noDedup]
+  simp [first, Form.usesDedup, hc, sourceF_noDedup]
 
 theorem counted_aggs {defs : Defs} {reg : Reg} {ps : String → Obj → Nat} (hd : BaseDefs defs)
     (hps : PrimSteps defs reg ps) (hds : DedupSteps defs reg ps) (A : List Agg.ARule) (H : List String)

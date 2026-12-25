@@ -32,6 +32,8 @@ Order is cancelled. *
 * Order is cancelled if that Order is refunded.
 State Machine Definition 'order' is for Object Type 'Order'.
 Status 'draft' is initial in State Machine Definition 'order'.
+Status 'shipped' is terminal in State Machine Definition 'order'.
+Status 'cancelled' is terminal in State Machine Definition 'order'.
 """ + "".join(f"""Transition '{name}' is defined in State Machine Definition 'order'.
 Transition '{name}' is from Status '{source}'.
 Transition '{name}' is to Status '{target}'.

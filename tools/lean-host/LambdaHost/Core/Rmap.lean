@@ -305,6 +305,176 @@ theorem halpinIn_manyToOne (U : List (String × List Nat)) (Mn : List (String ×
       have n0 : (k, [0]) ∉ U := by simpa using h0
       simp [halpinIn, m1, n0]
 
+/-! ### The width of a table
+
+A platform's SQLite bounds the columns of a table (Cloudflare's at 100). A table that would be wider first leaves out
+subtypes, the widest first (narrow). A subtype left out has a table with its own fact types, which shares its
+supertype's identifier: NORMA's choice Separate, so what is known of it as that subtype stays together, and its
+supertype's table is what is known of every one of them. Only an object type with too many fact types of its own keeps
+the first of them, and each other has a table of its own, which keeps every fact and every key. -/
+
+/-- The columns of a type's table, and the subtypes below it that have tables of their own, so that the table is
+within w: at each type the widest go first, and the fewest go. free are those that may be left out. -/
+def narrow (w : Nat) (own : Words → Nat) (free : Words → Bool) (kids : Words → List Words) :
+    Nat → Words → Nat × List Words
+  | 0, t => (own t, [])
+  | n + 1, t =>
+    let below := ((kids t).map fun a => (a, narrow w own free kids n a)).mergeSort fun x y =>
+      decide (y.2.1 < x.2.1) || (x.2.1 == y.2.1 && decide (String.join x.1 ≤ String.join y.1))
+    below.foldl (fun s x => if w < s.1 && 0 < x.2.1 && free x.1 then (s.1 - x.2.1, x.1 :: x.2.2 ++ s.2)
+      else (s.1, x.2.2 ++ s.2)) (own t + (below.map (·.2.1)).sum, [])
+
+private theorem narrow_step (w : Nat) (free : Words → Bool) (hf : ∀ a, free a = true) (o : Nat) :
+    ∀ (L : List (Words × Nat × List Words)) (s : Nat × List Words), s.1 ≤ max w (o + (L.map (·.2.1)).sum) →
+      (L.foldl (fun s x => if w < s.1 && 0 < x.2.1 && free x.1 then (s.1 - x.2.1, x.1 :: x.2.2 ++ s.2)
+        else (s.1, x.2.2 ++ s.2)) s).1 ≤ max w o
+  | [], s, h => by simpa using h
+  | x :: L, s, h => by
+    rw [List.foldl_cons]
+    refine narrow_step w free hf o L _ ?_
+    simp only [List.map_cons, List.sum_cons] at h
+    by_cases h1 : w < s.1 <;> by_cases h2 : 0 < x.2.1 <;> simp [h1, h2, hf] <;> omega
+
+/-- The table is within the bound, or holds only the type's own fact types. -/
+theorem narrow_width (w : Nat) (own : Words → Nat) (free : Words → Bool) (hf : ∀ a, free a = true)
+    (kids : Words → List Words) (n : Nat) (t : Words) : (narrow w own free kids n t).1 ≤ max w (own t) := by
+  cases n with
+  | zero => simp only [narrow]; omega
+  | succ n =>
+    simp only [narrow]
+    exact narrow_step w free hf (own t) _ _ (by simp only []; omega)
+
+/-- The subtype pairs a table follows, without those that would make it wider than w. kept are the pairs the readings
+say are absorbed, and stay. -/
+def narrowed (w : Nat) (kept sps : List (Words × Words)) (g : Grouping) (fts : List (String × List Words)) :
+    List (Words × Words) :=
+  let first := sps.filter fun p => sps.lookup p.1 == some p.2
+  let own : Std.HashMap Words Nat := fts.foldl (fun m x =>
+    match (g x.1 x.2).bind (x.2[·]?) with
+    | some n => m.insert n (m.getD n 0 + 1)
+    | none => m) {}
+  let kids : Std.HashMap Words (List Words) := first.foldl (fun m p => m.insert p.2 (p.1 :: m.getD p.2 [])) {}
+  let bound : Std.HashSet Words := Std.HashSet.ofList (kept.map (·.1))
+  let roots := (first.map (·.2)).eraseDups.filter fun t => (sps.lookup t).isNone
+  let out : Std.HashSet Words := Std.HashSet.ofList <| roots.flatMap fun t =>
+    (narrow w (own.getD · 0) (!bound.contains ·) (kids.getD · []) first.length t).2
+  sps.filter fun p => kept.contains p || !out.contains p.1
+
+theorem narrowed_sub {w : Nat} {kept sps : List (Words × Words)} {g : Grouping} {fts : List (String × List Words)}
+    {p : Words × Words} (h : p ∈ narrowed w kept sps g fts) : p ∈ sps := (List.mem_filter.mp h).1
+
+/-- A pair the readings say is absorbed is followed, however wide the table. -/
+theorem narrowed_kept {w : Nat} {kept sps : List (Words × Words)} {g : Grouping} {fts : List (String × List Words)}
+    {p : Words × Words} (h : p ∈ sps) (hk : p ∈ kept) : p ∈ narrowed w kept sps g fts :=
+  List.mem_filter.mpr ⟨h, by simp [hk]⟩
+
+/-- The fact types grouped into tables, each beside the object type whose table it is. -/
+def placedIn (top : Words → Words) (g : Grouping) (fts : List (String × List Words)) : List (Words × String) :=
+  fts.filterMap fun x => (g x.1 x.2).bind fun j => x.2[j]?.map fun n => (top n, x.1)
+
+/-- The fact types past the first w of each object type's table. -/
+def beyond (w : Nat) (P : List (Words × String)) : List String :=
+  (P.map (·.1)).eraseDups.flatMap fun T => ((P.filter (·.1 == T)).drop w).map (·.2)
+
+/-- The same, as the set a grouping asks. It is computed once, where the grouping is made. -/
+def beyondIn (w : Nat) (top : Words → Words) (g : Grouping) (fts : List (String × List Words)) : Std.HashSet String :=
+  Std.HashSet.ofList (beyond w (placedIn top g fts))
+
+/-- A grouping without these fact types: each has a table of its own. -/
+def less (over : Std.HashSet String) (g : Grouping) : Grouping := fun k ns => if over.contains k then none else g k ns
+
+/-- A grouping that leaves each table at most w columns beside its key. -/
+def capped (w : Nat) (top : Words → Words) (g : Grouping) (fts : List (String × List Words)) : Grouping :=
+  less (beyondIn w top g fts) g
+
+/-- The columns a table has beside its key: with it, the 100 Cloudflare allows. -/
+def tableColumns : Nat := 99
+
+/-- It groups no fact type anywhere but where the grouping it caps does. -/
+theorem capped_some {w : Nat} {top : Words → Words} {g : Grouping} {fts : List (String × List Words)} {k : String}
+    {ns : List Words} {j : Nat} (h : capped w top g fts k ns = some j) : g k ns = some j := by
+  simp only [capped, less] at h
+  split at h
+  · cases h
+  · exact h
+
+theorem placedIn_capped (w : Nat) (top : Words → Words) (g : Grouping) (fts : List (String × List Words)) :
+    placedIn top (capped w top g fts) fts =
+      (placedIn top g fts).filter fun p => !(beyond w (placedIn top g fts)).contains p.2 := by
+  generalize hb : beyond w (placedIn top g fts) = over
+  simp only [placedIn, List.filter_filterMap]
+  congr 1
+  funext x
+  simp only [capped, less, beyondIn, hb, Std.HashSet.contains_ofList]
+  cases ho : over.contains x.1 <;> cases hg : g x.1 x.2 with
+  | none => simp
+  | some j => cases hn : x.2[j]? <;> simp_all [Option.filter]
+
+/-- No table is wider than the bound. -/
+theorem capped_width (w : Nat) (top : Words → Words) (g : Grouping) (fts : List (String × List Words)) (T : Words) :
+    ((placedIn top (capped w top g fts) fts).filter (·.1 == T)).length ≤ w := by
+  rw [placedIn_capped]
+  generalize placedIn top g fts = P
+  rw [show (P.filter fun p => !(beyond w P).contains p.2).filter (·.1 == T) =
+    (P.filter (·.1 == T)).filter (fun p => !(beyond w P).contains p.2) by simp only [List.filter_filter, Bool.and_comm]]
+  have hd : ((P.filter (·.1 == T)).drop w).filter (fun p => !(beyond w P).contains p.2) = [] := by
+    refine List.filter_eq_nil_iff.mpr fun p hp => ?_
+    have hT := List.mem_filter.mp (List.mem_of_mem_drop hp)
+    have : p.2 ∈ beyond w P := List.mem_flatMap.mpr ⟨T, List.mem_eraseDups.mpr
+      (List.mem_map.mpr ⟨p, hT.1, by simpa using hT.2⟩), List.mem_map.mpr ⟨p, hp, rfl⟩⟩
+    simpa using this
+  have hs := congrArg (fun L => (L.filter fun p => !(beyond w P).contains p.2).length)
+    (List.take_append_drop w (P.filter (·.1 == T)))
+  simp only [List.filter_append, hd, List.append_nil] at hs
+  rw [← hs]
+  exact Nat.le_trans (List.length_filter_le _ _) (by simp; omega)
+
+/-- Where every fact type goes: the subtype pairs along which a type is in its supertype's table, each type's table, the
+functional roles, and the fact types with a table of their own because their object type's has no column left. -/
+structure Placement where
+  parents : List (Words × Words)
+  tops : Std.HashMap Words Words
+  funcs : List (Words × String)
+  over : Std.HashSet String
+
+def Placement.top (p : Placement) : Words → Words := fun n => p.tops.getD n n
+
+def Placement.group (p : Placement) (U : List (String × List Nat)) (Mn : List (String × Nat)) : Grouping :=
+  less p.over (halpinIn U Mn p.funcs p.top)
+
+/-- The placement that follows these subtype pairs. Each set is computed once, not where a grouping asks it. -/
+def placeAlong (w : Nat) (U : List (String × List Nat)) (Mn : List (String × Nat)) (fts : List (String × List Words))
+    (sps : List (Words × Words)) : Placement :=
+  let tops : Std.HashMap Words Words := sps.foldl (fun m p => m.insert p.1 (topIn sps sps.length p.1)) {}
+  let top := fun n => tops.getD n n
+  let funcs := functionalTopsIn U top fts
+  ⟨sps, tops, funcs, beyondIn w top (halpinIn U Mn funcs top) fts⟩
+
+/-- The placement of the fact types, by the pairs that keep every table within the width where subtypes can. -/
+def place (w : Nat) (U : List (String × List Nat)) (Mn : List (String × Nat)) (fts : List (String × List Words))
+    (kept sps : List (Words × Words)) : Placement :=
+  let p := placeAlong w U Mn fts sps
+  if p.over.isEmpty then p
+  else placeAlong w U Mn fts (narrowed w kept sps (halpinIn U Mn p.funcs p.top) fts)
+
+/-- No table is wider than the bound. -/
+theorem place_width (w : Nat) (U : List (String × List Nat)) (Mn : List (String × Nat))
+    (fts : List (String × List Words)) (kept sps : List (Words × Words)) (T : Words) :
+    let p := place w U Mn fts kept sps
+    ((placedIn p.top (p.group U Mn) fts).filter (·.1 == T)).length ≤ w := by
+  simp only [place]
+  split <;> exact capped_width w _ (halpinIn U Mn _ _) fts T
+
+/-- The pairs a placement follows are pairs it was given, and those the readings say are absorbed are among them. -/
+theorem place_parents (w : Nat) (U : List (String × List Nat)) (Mn : List (String × Nat))
+    (fts : List (String × List Words)) (kept sps : List (Words × Words)) (p : Words × Words) :
+    (p ∈ (place w U Mn fts kept sps).parents → p ∈ sps) ∧
+    (p ∈ sps → p ∈ kept → p ∈ (place w U Mn fts kept sps).parents) := by
+  simp only [place]
+  split
+  · exact ⟨id, fun h _ => h⟩
+  · exact ⟨narrowed_sub, narrowed_kept⟩
+
 /-- Halpin's default keeps rules 1 and 2. -/
 theorem halpin_admissible (objs : List Verbalization.Obj) : Admissible objs (halpinGrouping objs) where
   onFunctional k ns j h := halpinIn_functional _ _ _ _ k ns j h

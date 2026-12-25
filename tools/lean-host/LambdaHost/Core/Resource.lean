@@ -1,5 +1,6 @@
 import LambdaHost.Core.Serve
 import LambdaHost.Core.NavIndexes
+import LambdaHost.Core.Pages
 
 /- Read-only resources of a relational map. The caller supplies a list of
 path segments. Only values enter the statement, and only as bound parameters.
@@ -11,17 +12,22 @@ namespace Resource
 
 private def literal (s : String) : String := "'" ++ s.replace "'" "''" ++ "'"
 
-/-- What the routes' SQL shares, computed once for the whole map: each
-separately stored fact type's conceptual name by its table, and the link
-from an item to each such fact type, by the table of its first role's type. -/
+/-- What the routes' SQL shares, computed once for the whole map: each fact
+type's conceptual name by the name of its pages, the link from an item to each,
+by the table of the type its pages begin with, and the fact types read from
+another role. -/
 structure Shared where
-  own : List (String × String)
+  own : Std.HashMap String String
   links : List (String × String)
+  turned : Std.HashMap String Bootstrap.Turned
 
 def shared (m : Bootstrap.Mapping) (fts : List (String × List Words)) : Shared :=
   let fs := Sql.ownFts m.group fts
-  { own := fs.map fun (k, _) => (m.own k, k)
-    links := fs.filterMap fun (k, ns) => do
+  let ts := m.turned fts
+  { own := .ofList (fs.map (fun (k, _) => (m.own k, k)) ++ ts.map fun c => (c.name, c.fact))
+    turned := .ofList (ts.map fun c => (c.name, c))
+    links := (ts.map fun c => (c.player, s!"SELECT '', '3', {literal c.name}, ?1 WHERE EXISTS ({c.witness})")) ++
+     fs.filterMap fun (k, ns) => do
       let n ← ns.head?
       let p ← Sql.projectionIn m.top m.own m.group k ns
       let first ← p.columns.head?
@@ -40,24 +46,24 @@ private def itemSql (m : Bootstrap.Mapping) (fts : List (String × List Words)) 
     guard p.group.isSome
     let values := if ns.length == 1 then ["'1'"] ++ p.columns ++ ["''"] else "'2'" :: p.columns
     return p.selectCols (literal k :: values) (some p.table)
-  -- Follow a related table's first role when it is played by this
-  -- type (or a subtype) and the current population witnesses the link.
+  -- Follow a fact type from the role this type (or a subtype) plays,
+  -- where the current population witnesses the link.
   let links := sh.links.filterMap fun (top, sql) => if top == name then some sql else none
   let key := s!"SELECT '', '0', {t}, '' FROM {t} WHERE {t} = ?1"
   let terms := cells ++ links
   Sql.unionAll (key :: terms)
 
 /-- Each intermediate resource fixes a prefix of the roles. Its links
-are the distinct values at the next role under exactly that prefix. -/
-private def linksSql (name : String) (cs fixed : List String) : String :=
-  let t := Sql.quote name
+are the distinct values at the next role under exactly that prefix. Under all
+of them stands the fact, its values in the order of the reading. -/
+private def linksSql (t : String) (cs fixed whole : List String) : String :=
   let conds := fixed.mapIdx fun i c => Sql.quote c ++ " = " ++ Sql.param i
   let clause := if fixed.isEmpty then "" else " WHERE " ++ " AND ".intercalate conds
   match cs[fixed.length]? with
   | some next =>
     let col := Sql.quote next
     s!"SELECT DISTINCT {col} FROM {t}{clause} ORDER BY {col}"
-  | none => "SELECT " ++ Sql.commas (cs.map Sql.quote) ++ " FROM " ++ t ++ clause
+  | none => "SELECT " ++ Sql.commas (whole.map Sql.quote) ++ " FROM " ++ t ++ clause
 
 /-- A path pattern before rendering its placeholders or attaching SQL. -/
 structure Route where
@@ -79,17 +85,19 @@ def routeKey (name : String) (arity : Nat) : Obj := .q [.a name, .n arity]
 renamed to avoid an object type. -/
 def rowFor (m : Bootstrap.Mapping) (fts : List (String × List Words)) (sh : Shared) : Route → Obj :=
   fun ⟨n, cs, fixed, kind, items⟩ =>
+    let turned := sh.turned[n]?
+    let whole := if kind == "fact" then (turned.map (·.inOrder)).getD cs else cs
     let sql := if kind == "item" then itemSql m fts sh n cs.tail
       else if items then
         let col := Sql.quote n
         s!"SELECT {col} FROM {col} ORDER BY {Sql.commas (itemOrder col)}"
-      else linksSql n cs fixed
-    .q [routeKey n fixed.length, .a kind, .q (cs.map .a), .a sql, .a ((sh.own.lookup n).getD n)]
+      else linksSql ((turned.map (·.source)).getD (Sql.quote n)) cs fixed whole
+    .q [routeKey n fixed.length, .a kind, .q (whole.map .a), .a sql, .a (sh.own.getD n n)]
 
 /-- The shared lists are an argument, so they are computed once for all
 routes and not once for each. -/
 def plans (m : Bootstrap.Mapping) (fts : List (String × List Words)) : Obj :=
-  let rows := (routes m.tables).map (rowFor m fts (shared m fts))
+  let rows := (routes (m.pages fts)).map (rowFor m fts (shared m fts))
   (keyedP (.q [.n 1, .q rows])).getD (.q [])
 
 /-- Resolve a nonempty path by collection and number of supplied values. -/
@@ -147,14 +155,15 @@ def speakWith (sayName : String) (available : Bool) : Form :=
 
 def speak (available : Bool) : Form := speakWith "verb:say" available
 
-/-- The root lists only the collections in this map. One matched plan
+def collections (tables : List String) : Form := .const (.q (tables.map fun n => .q [.a n, .q [.a n]]))
+
+/-- The root lists the collections the others are reached from. One matched plan
 selects the next links or the leaf, with no parsing of SQL from a request.
 Only a collection exists independently of the rows its query enumerates.
 The compiler can therefore omit those rows for command revalidation. -/
 def read (m : Bootstrap.Mapping) (fts : List (String × List Words)) (withScope : Bool)
     (enumerateCollections : Bool := true) : Form :=
-  let root := response "200" (word "root") empty (.const (.q (m.tables.map fun (n, _, _) =>
-    .q [.a n, .q [.a n]]))) empty empty empty
+  let root := response "200" (word "root") empty (collections (m.first fts)) empty empty empty
   let path := argF 1
   let found := matchF m fts
   -- On ⟨path, matched plans, original call⟩.

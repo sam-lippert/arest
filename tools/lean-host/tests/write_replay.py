@@ -17,7 +17,7 @@ import effects
 
 EXE = effects.CENSUS.with_suffix(".exe") if os.name == "nt" else effects.CENSUS
 MODEL = """
-Domain 'replay' has Description 'A local turnstile.'.
+Domain 'turnstiles' has Description 'A local turnstile.'.
 
 App is an entity type.
 Form Factor is a value type.

@@ -1,0 +1,193 @@
+import LambdaHost.Core.Rebuild
+/-
+THE PAGES OF AN APP, AND WHERE THEY BEGIN. The map stores a fact type once, under the role that keys it, and the facts
+of an instance in any other role are found from there: a customer's orders stand in the Order table. Theorem 2 of the
+paper gives an instance a control for each fact type it plays a role in, so each such role has pages of its own. They
+begin at that role's player and go on through the other roles, and are named as the metamodel names the role, by the
+fact type and the role's number: /OrderWasPlacedByCustomer.2/acme lists the orders acme placed. A role an instance
+plays is on its own row, leads to its fact type's own pages, or has pages of its own (every_role).
+
+The representation an app starts with is Corollary 3's: the collections no other collection leads to (edges, starts).
+Types on a cycle of the child relation have no such beginning. Those that only a cycle reaches are starting points too,
+so every collection is one or is led to from one (starts_lead).
+-/
+namespace Core.Bootstrap
+open Verbalization (Words)
+
+/-- A fact type read from a role by which the map does not already lead to it. -/
+structure Turned where
+  /-- the pages' name: the fact type's own table name with the role's number -/
+  name : String
+  fact : String
+  /-- the fact type's own table name, under which a grant names it -/
+  own : String
+  /-- the table of the role's player -/
+  player : String
+  /-- the object type whose table holds the fact, where it has none of its own -/
+  holder : Option String
+  /-- the roles' columns, that role's first -/
+  columns : List String
+  /-- the same columns in the order of the reading -/
+  inOrder : List String
+  /-- the facts under those columns -/
+  source : String
+  /-- the condition that finds an instance's facts, and their table -/
+  witness : String
+
+/-- The item tables of a map, each keyed by its instances alone. -/
+def items (tabs : Tables) : Std.HashSet String :=
+  Std.HashSet.ofList (tabs.filterMap fun (t, cs, ks) => if cs.head? == some t && ks == [t] then some t else none)
+
+/-- The table of the object type that plays role i. -/
+def Mapping.player (m : Mapping) (ns : List Words) (i : Nat) : String := String.join (m.top (ns.getD i []))
+
+/-- The role the map already reads a fact type from: the one it is grouped on, or the first of its own table. -/
+def Mapping.home (m : Mapping) (k : String) (ns : List Words) : Nat := (m.group k ns).getD 0
+
+/-- One fact type read from role i. -/
+def Mapping.turn (m : Mapping) (k : String) (ns : List Words) (p : Sql.Projection) (i : Nat) : Turned :=
+  let col := fun j => p.columns.getD j ""
+  let name := Sql.ownCol ns
+  let order := List.range ns.length
+  let roles := i :: order.filter (· != i)
+  { name := s!"{m.own k}.{i + 1}", fact := k, own := m.own k, player := m.player ns i
+    holder := (m.group k ns).map (m.player ns)
+    columns := roles.map name, inOrder := order.map name
+    source := "(" ++ p.selectCols (roles.map fun j => s!"{col j} AS {Sql.quote (name j)}") ++ ")"
+    witness := p.selectCols ["1"] (some (col i)) }
+
+/-- Each fact type of two roles or more, read from each role that an instance with a page plays and the map does not
+already read it from. -/
+def Mapping.turned (m : Mapping) (fts : List (String × List Words)) : List Turned :=
+  let paged := items m.tables
+  fts.flatMap fun (k, ns) => if ns.length < 2 then [] else
+    match Sql.projectionIn m.top m.own m.group k ns with
+    | none => []
+    | some p => ((List.range ns.length).filter fun i => i != m.home k ns && paged.contains (m.player ns i)).map
+        (m.turn k ns p)
+
+/-- The tables an app is browsed by: the map's own, and each fact type read from its other roles. -/
+def Mapping.pages (m : Mapping) (fts : List (String × List Words)) : Tables :=
+  m.tables ++ (m.turned fts).map fun c => (c.name, c.columns, c.columns)
+
+/-- Every role that an instance with a page plays in a fact type the map stores leads somewhere: the map reads the
+fact type from it, or it has pages of its own. -/
+theorem every_role (m : Mapping) (fts : List (String × List Words)) {k : String} {ns : List Words}
+    (h : (k, ns) ∈ fts) (two : 2 ≤ ns.length) {p : Sql.Projection}
+    (hp : Sql.projectionIn m.top m.own m.group k ns = some p) {i : Nat} (hi : i < ns.length)
+    (paged : (items m.tables).contains (m.player ns i) = true) :
+    i = m.home k ns ∨
+      ∃ c ∈ m.turned fts, c.fact = k ∧ c.player = m.player ns i ∧ c.name = s!"{m.own k}.{i + 1}" := by
+  by_cases e : i = m.home k ns
+  · exact .inl e
+  refine .inr ⟨m.turn k ns p i, List.mem_flatMap.mpr ⟨(k, ns), h, ?_⟩, rfl, rfl, rfl⟩
+  have : ¬ ns.length < 2 := by omega
+  simp only [this, ↓reduceIte, hp]
+  exact List.mem_map.mpr ⟨i, List.mem_filter.mpr ⟨List.mem_range.mpr hi, by simp [e, paged]⟩, rfl⟩
+
+/-- Which collection another leads to, ⟨child, parent⟩: a type is a child of the one its table has a foreign key to,
+and a fact type with a table of its own is a child of each type with pages that plays a role in it. -/
+def Mapping.edges (m : Mapping) (fts : List (String × List Words)) : List (String × String) :=
+  let paged := items m.tables
+  fts.flatMap fun (k, ns) => match m.group k ns with
+    | some j => (((List.range ns.length).filter fun i => i != j).map (m.player ns)).filterMap fun g =>
+        if paged.contains g then some (m.player ns j, g) else none
+    | none => ((List.range ns.length).map (m.player ns)).filterMap fun g =>
+        if paged.contains g then some (m.own k, g) else none
+
+/-- What the collections in s lead to in n rounds, stopping when a round finds no more. -/
+def ledTo (es : List (String × String)) : Nat → Std.HashSet String → Std.HashSet String
+  | 0, s => s
+  | n + 1, s =>
+    let s' := es.foldl (fun s e => if s.contains e.2 then s.insert e.1 else s) s
+    if s'.size == s.size then s else ledTo es n s'
+
+/-- Of the collections ts, those that no other leads to, and those that only a cycle does. -/
+def starts (es : List (String × String)) (ts : List String) : List String :=
+  let children := Std.HashSet.ofList (es.map Prod.fst)
+  let top := ts.filter fun t => !children.contains t
+  let led := ledTo es ts.length (Std.HashSet.ofList top)
+  ts.filter fun t => !children.contains t || !led.contains t
+
+/-- Reached from S by the links that lead from a parent to its children. -/
+inductive Led (es : List (String × String)) (S : List String) : String → Prop
+  | start {t : String} : t ∈ S → Led es S t
+  | child {c g : String} : (c, g) ∈ es → Led es S g → Led es S c
+
+theorem led_round (es : List (String × String)) (S : List String) :
+    ∀ (xs : List (String × String)) (s : Std.HashSet String), (∀ e ∈ xs, e ∈ es) →
+      (∀ t, s.contains t = true → Led es S t) →
+      ∀ t, (xs.foldl (fun s e => if s.contains e.2 then s.insert e.1 else s) s).contains t = true → Led es S t
+  | [], _, _, h => h
+  | e :: xs, s, hx, h => by
+    refine led_round es S xs _ (fun e' he => hx e' (List.mem_cons_of_mem _ he)) ?_
+    intro t ht
+    dsimp only at ht
+    split at ht
+    · rename_i hg
+      rw [Std.HashSet.contains_insert, Bool.or_eq_true, beq_iff_eq] at ht
+      rcases ht with rfl | ht
+      · exact .child (hx e List.mem_cons_self) (h _ hg)
+      · exact h t ht
+    · exact h t ht
+
+theorem ledTo_sound (es : List (String × String)) (S : List String) :
+    ∀ (n : Nat) (s : Std.HashSet String), (∀ t, s.contains t = true → Led es S t) →
+      ∀ t, (ledTo es n s).contains t = true → Led es S t
+  | 0, _, h => h
+  | n + 1, s, h => by
+    unfold ledTo
+    dsimp only
+    split
+    · exact h
+    · exact ledTo_sound es S n _ (led_round es S es s (fun _ he => he) h)
+
+/-- A collection that nothing leads to is a starting point. -/
+theorem starts_top {es : List (String × String)} {ts : List String} {t : String} (ht : t ∈ ts)
+    (top : ∀ g, (t, g) ∉ es) : t ∈ starts es ts := by
+  refine List.mem_filter.mpr ⟨ht, ?_⟩
+  have : (Std.HashSet.ofList (es.map Prod.fst)).contains t = false := by
+    rw [Std.HashSet.contains_ofList]
+    simpa using fun g => top g
+  simp [this]
+
+/-- Every collection is a starting point or is led to from one. -/
+theorem starts_lead (es : List (String × String)) (ts : List String) : ∀ t ∈ ts, Led es (starts es ts) t := by
+  intro t ht
+  by_cases h : t ∈ starts es ts
+  · exact .start h
+  let children := Std.HashSet.ofList (es.map Prod.fst)
+  let top := ts.filter fun t => !children.contains t
+  have up : ∀ x ∈ top, x ∈ starts es ts := fun x hx =>
+    List.mem_filter.mpr ⟨(List.mem_filter.mp hx).1, by
+      rw [Bool.or_eq_true]; exact .inl (List.mem_filter.mp hx).2⟩
+  have led : (ledTo es ts.length (Std.HashSet.ofList top)).contains t = true := by
+    cases hl : (ledTo es ts.length (Std.HashSet.ofList top)).contains t
+    · exact absurd (List.mem_filter.mpr ⟨ht, by rw [Bool.or_eq_true]; exact .inr (congrArg Bool.not hl)⟩) h
+    · rfl
+  refine ledTo_sound es _ _ _ ?_ t led
+  intro x hx
+  rw [Std.HashSet.contains_ofList, List.contains_iff_mem] at hx
+  exact .start (up x hx)
+
+/-- What each instance's page and an app's first page lead to. -/
+structure Browsing : Prop where
+  role : ∀ (m : Mapping) (fts : List (String × List Words)) (k : String) (ns : List Words) (p : Sql.Projection)
+    (i : Nat), (k, ns) ∈ fts → 2 ≤ ns.length → Sql.projectionIn m.top m.own m.group k ns = some p → i < ns.length →
+      (items m.tables).contains (m.player ns i) = true →
+        i = m.home k ns ∨
+          ∃ c ∈ m.turned fts, c.fact = k ∧ c.player = m.player ns i ∧ c.name = s!"{m.own k}.{i + 1}"
+  top : ∀ (es : List (String × String)) (ts : List String) (t : String), t ∈ ts → (∀ g, (t, g) ∉ es) →
+    t ∈ starts es ts
+  reached : ∀ (es : List (String × String)) (ts : List String), ∀ t ∈ ts, Led es (starts es ts) t
+
+theorem browsing : Browsing where
+  role := fun m fts _ _ _ _ h two hp hi paged => every_role m fts h two hp hi paged
+  top := fun _ _ _ ht h => starts_top ht h
+  reached := starts_lead
+
+/-- The collections an app starts with. -/
+def Mapping.first (m : Mapping) (fts : List (String × List Words)) : List String :=
+  starts (m.edges fts) (m.tables.map Prod.fst)
+
+end Core.Bootstrap

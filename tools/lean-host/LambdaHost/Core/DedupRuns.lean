@@ -7,7 +7,7 @@ runs of equal keys (Den_runs, by the positions where the key changes), rmap:vtex
 (Den_dedup_sorted, through DS.dedup_sort). theta:dedup_fold answers dedupL for any list (Den_dedup_fold). So theta:dedup
 answers dedupL for every list of fewer than 2^63 - 1 members (Den_dedup), which is DedupSpec (dedupSpec).
 
-Without that bound the statement is false, not merely unproved. Over 64 members theta:dedup runs theta:dedup_sorted,
+Without that bound the statement is false, not merely unproved. Over 1024 members theta:dedup runs theta:dedup_sorted,
 which pairs the members with their positions by trans of the list and theta:iota of its length. theta:iota of n adds
 half of n to each number up to half of n, so for any n of at least 2^63 it computes a number past MAX, which Mu.num
 refuses: theta:iota answers nothing (Den_iota_over), so theta:dedup answers nothing on any list of 2^63 members or more
@@ -680,7 +680,7 @@ theorem any_beq_dedupL (x : Obj) (xs : List Obj) : (dedupL xs).any (Obj.beq x) =
 
 theorem dedup_fold_body : L.«theta:dedup_fold» = lam% S(A("COMP"), S(A("INSERT"), S(A("COND"), A("theta:member"), N(2),
     A("apndl"))), A("theta:append_phi")) := rfl
-theorem dedup_body : L.«theta:dedup» = lam% S(A("COND"), S(A("COMP"), A("le"), S(A("CONS"), A("length"), K(N(64)))),
+theorem dedup_body : L.«theta:dedup» = lam% S(A("COND"), S(A("COMP"), A("le"), S(A("CONS"), A("length"), K(N(1024)))),
     A("theta:dedup_fold"), A("theta:dedup_sorted")) := rfl
 
 section dedup
@@ -718,12 +718,12 @@ bound DedupSpec needs and, as the module doc shows, cannot do without. -/
 theorem Den_dedup (xs : List Obj) (hn : xs.length < 2 ^ 63 - 1) :
     Den defs reg (.s "theta:dedup") (Obj.q xs).toV = some (Obj.q (dedupL xs)).toV := by
   rw [Den_def defs reg hd.dedup, dedup_body, eIf hd.base]
-  have hc : Den defs reg (lam% S(A("COMP"), A("le"), S(A("CONS"), A("length"), K(N(64))))) (Obj.q xs).toV =
-      some (Mu.tv (decide ((xs.length : Int) ≤ 64))) := by
+  have hc : Den defs reg (lam% S(A("COMP"), A("le"), S(A("CONS"), A("length"), K(N(1024))))) (Obj.q xs).toV =
+      some (Mu.tv (decide ((xs.length : Int) ≤ 1024))) := by
     rw [toV_q]
     simp [eC hd.base, eS hd.base, eK hd.base, compL, Den_length_v hd, Den_le_n hd]
   rw [hc, Option.bind_some]
-  by_cases h : (xs.length : Int) ≤ 64
+  by_cases h : (xs.length : Int) ≤ 1024
   · simp only [h, decide_true, isT_tv, ite_true]
     exact Den_dedup_fold hd xs
   · simp only [h, decide_false, isT_tv, Bool.false_eq_true, ite_false]
@@ -796,8 +796,8 @@ theorem Den_iota_over (n : Nat) (hn : 9223372036854775808 ≤ n) : Den defs reg 
 theorem Den_dedup_over (xs : List Obj) (h : 9223372036854775808 ≤ xs.length) :
     Den defs reg (.s "theta:dedup") (Obj.q xs).toV = none := by
   rw [Den_def defs reg hd.dedup, dedup_body, eIf hd.base]
-  have h64 : ¬ ((xs.length : Int) ≤ 64) := by omega
-  have hc : Den defs reg (lam% S(A("COMP"), A("le"), S(A("CONS"), A("length"), K(N(64))))) (Obj.q xs).toV =
+  have h64 : ¬ ((xs.length : Int) ≤ 1024) := by omega
+  have hc : Den defs reg (lam% S(A("COMP"), A("le"), S(A("CONS"), A("length"), K(N(1024))))) (Obj.q xs).toV =
       some (Mu.tv false) := by
     rw [toV_q]
     simp [eC hd.base, eS hd.base, eK hd.base, compL, Den_length_v hd, Den_le_n hd, h64]
