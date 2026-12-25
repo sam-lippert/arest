@@ -3,10 +3,17 @@ import LambdaHost.Core.Publication
 
 /-! # The reads as they are asked
 
-The loop reads through definitions the core also emits (app:roleSets, app:roles, app:load), which name the statements
-an index holds. What SQLite answers for those statements is all that is taken as given here. -/
+The loop reads through definitions the core also emits (app:roleSets, app:roles, app:load). A role's statement is a
+definition named for the role, and a whole fact type's is found in an index. What SQLite answers for those statements is
+all that is taken as given here. -/
 namespace Core.Reach
 open Mu Algebra Publication Serve
+
+/-- A name stands for a form where the table gives it what the form means. Its definition need not be the form: the
+census writes a form that recurs once, by a name of its own (Core.Share), and what it prints gives each name the meaning
+of the form it was given for it (serve_means). -/
+def Stands (defs : Defs) (reg : Reg) (k : String) (f : Form) : Prop :=
+  Den defs reg (.s k) = Den defs reg f.toV
 
 section
 variable {defs : Defs} {reg : Reg} (hd : CoreDefs defs)
@@ -22,10 +29,10 @@ theorem Ans.cond {p f g : Form} {x v : Obj} {b : Bool} (hp : Ans defs reg p x (t
   · exact hf rfl
 
 omit hd in
-theorem Ans.named {k : String} {f : Form} {x v : Obj} (hk : primV k = .s k) (h : defs[k]? = some f.toV)
+theorem Ans.named {k : String} {f : Form} {x v : Obj} (hk : primV k = .s k) (h : Stands defs reg k f)
     (hf : Ans defs reg f x v) : Ans defs reg (.prim k) x v := by
   simp only [Ans, Form.toV] at *
-  rw [hk, Den_def defs reg h]
+  rw [hk, h]
   exact hf
 
 theorem Ans.const {o x : Obj} : Ans defs reg (.const o) x o := .pure hd rfl rfl
@@ -95,30 +102,19 @@ theorem phrased_fits {rows : List Obj} (h : phrased rows = true) : Phrased rows 
   · exact ⟨_, _, _, rfl⟩
   · cases this
 
-/-- What the check at compile says. -/
-theorem readable_reads {p : Plan} {one many whole : List Obj} (h : readable p one many whole = true) :
-    (Phrased one ∧ Phrased many ∧ Phrased whole) ∧ ∀ r ∈ p.reads,
-      (∀ j, r.1.pos = some j → (statement one (.q [.a r.1.ft, .n (j + 1)])).isSome ∧
-        (statement many (.q [.a r.1.ft, .n (j + 1)])).isSome) ∧
-      (r.1.pos = none → (statement whole (.a r.1.ft)).isSome) := by
-  simp only [readable, Bool.and_eq_true, List.isEmpty_iff] at h
-  obtain ⟨⟨⟨h1, h2⟩, h3⟩, h4⟩ := h
-  have h1 := phrased_fits h1
-  have h2 := phrased_fits h2
-  have h3 := phrased_fits h3
-  refine ⟨⟨h1, h2, h3⟩, fun r hr => ?_⟩
-  have := List.filter_eq_nil_iff.mp h4 r.1 (List.mem_map_of_mem hr)
-  refine ⟨fun j hj => ?_, fun hj => ?_⟩
-  · simp only [hj, Bool.not_eq_true', Bool.not_eq_false, Bool.and_eq_true] at this
-    exact ⟨stated_statement h1 this.1, stated_statement h2 this.2⟩
-  · simp only [hj, Bool.not_eq_true', Bool.not_eq_false] at this
-    exact stated_statement h3 this
-
 /-! ## What the store is asked -/
 
 /-- Values as one text: each as quote writes it, between brackets. -/
 def listText (quote : String → String) (xs : List String) : String :=
   "".intercalate ["[", ",".intercalate (xs.map quote), "]"]
+
+/-- A fact's value at a position, and no value where there is none. -/
+def valueAt? (f : Fact) (pos : Option Nat) : String := (pos.bind (f.2[·]?)).getD ""
+
+/-- The store's answers: the facts of a type with one of these values at a role, and all of a type. -/
+structure Store where
+  role : String → Nat → List String → List Fact
+  whole : String → List Fact
 
 /-- What is given of the store. The definitions the loop reads by are those the core writes over its indexes of
 statements. SQLite answers the statement for a role and one value, and the statement for a role and several, with the
@@ -126,9 +122,14 @@ rows that have one of them there, and a fact type's own statement with all its r
 structure Answered (defs : Defs) (reg : Reg) (one many whole : List Obj) (quote : String → String) (db : Obj)
     (w : String → Option Nat) (O : Fact → Prop) (role : String → Nat → List String → List (List String))
     (all : String → List (List String)) : Prop where
-  roles : defs["app:roles"]? = some (Serve.readRolesF (Sql.keyed one)).toV
-  roleSets : defs["app:roleSets"]? = some (readRoleSetsF (Sql.keyed many)).toV
-  load : defs["app:load"]? = some (Sql.loadF (Sql.keyed whole)).toV
+  roles : Stands defs reg "app:roles" (Serve.readRolesF Sql.oneAt)
+  rows : Stands defs reg "app:rows" (Serve.roleRowsF Sql.oneAt)
+  roleSets : Stands defs reg "app:roleSets" readRoleSetsF
+  oneSaid : ∀ k n sql, statement one (.q [.a k, .n n]) = some sql →
+    Stands defs reg (Sql.roleName Sql.oneAt k n) (.const (.a sql))
+  manySaid : ∀ k n sql, statement many (.q [.a k, .n n]) = some sql →
+    Stands defs reg (Sql.roleName Sql.manyAt k n) (.const (.a sql))
+  load : Stands defs reg "app:load" (Sql.loadF (Sql.keyed whole))
   implode : defs["implode"]? = none
   quoted : ∀ x, Den defs reg (.s "quote_str") (.s x) = some (.s (quote x))
   byOne : ∀ k j sql, statement one (.q [.a k, .n (j + 1)]) = some sql → ∀ x,
@@ -142,7 +143,14 @@ structure Answered (defs : Defs) (reg : Reg) (one many whole : List Obj) (quote 
   fewAt : ∀ k j xs, (role k j xs).length < 2 ^ 62
   wide : ∀ k vs, O (k, vs) → w k = some vs.length
 
-/-- The store as the loop sees it. -/
+/-- Every fact asked for is answered, and only facts the store holds are. -/
+structure Store.Answers (s : Store) (O : Fact → Prop) : Prop where
+  role : ∀ k j xs f, O f → f.1 = k → valueAt? f (some j) ∈ xs → f ∈ s.role k j xs
+  whole : ∀ k f, O f → f.1 = k → f ∈ s.whole k
+  held : ∀ k j xs, ∀ f ∈ s.role k j xs, O f ∧ f.1 = k ∧ valueAt? f (some j) ∈ xs
+  heldWhole : ∀ k, ∀ f ∈ s.whole k, O f ∧ f.1 = k
+
+/-- What the store answers, as facts. -/
 def rowsStore (role : String → Nat → List String → List (List String)) (all : String → List (List String)) : Store where
   role k j xs := if xs.isEmpty then [] else ddS ((role k j xs).map (k, ·))
   whole k := (all k).map (k, ·)
@@ -191,22 +199,48 @@ theorem joined (fs : List Fact) : evF (.prim "concat") (.q [popObj fs]) = some (
   rw [evF_prim, popObj, show [Obj.q (fs.map Fact.obj)] = [fs.map Fact.obj].map .q from rfl, prim_concat]
   simp
 
+/-- **A statement asked for by its name.** The name is made of what is asked, and what has that name answers, so
+nothing else that is defined has a part in it. -/
+theorem statementF_run (himp : defs["implode"]? = none) {p sql : String} {parts : List Form} {x : Obj} {vs : List Obj}
+    (atoms : ∀ v ∈ vs, isAtomV v.toV = true) (hp : Ans defs reg (listF parts) x (.q vs))
+    (said : Stands defs reg ("".intercalate (p :: vs.map fun v => txt v.toV)) (.const (.a sql))) :
+    Ans defs reg (Sql.statementF p parts) x (.a sql) := by
+  have named : Ans defs reg (Sql.nameF p parts) x (.a ("".intercalate (p :: vs.map fun v => txt v.toV))) := by
+    refine .comp hd (.pair hd (.const hd) (.cons hd (.const hd) hp)) ?_
+    have := prim_implode "" (V.s p :: vs.map Obj.toV) (by
+      intro v hv
+      rcases List.mem_cons.mp hv with rfl | hv
+      · rfl
+      · obtain ⟨o, ho, rfl⟩ := List.mem_map.mp hv; exact atoms o ho)
+    simp only [Ans, Form.toV, show primV "implode" = .s "implode" from rfl]
+    rw [Den_prim defs reg himp (by decide), show (Obj.q [.a "", .q (.a p :: vs)]).toV =
+      .q #[.s "", .q (V.s p :: vs.map Obj.toV).toArray] by simp only [toV_q, List.map_cons, List.map_nil]; rfl,
+      primOr, this]
+    simp [Except.toOption, txt, Function.comp_def, Obj.toV]
+  refine .comp hd (.pair hd named (.const hd)) ?_
+  simp only [Ans, Form.toV, show primV "apply" = .s "apply" from rfl, toV_q, List.map_cons, List.map_nil]
+  rw [show (Obj.a ("".intercalate (p :: vs.map fun v => txt v.toV))).toV =
+    V.s ("".intercalate (p :: vs.map fun v => txt v.toV)) from rfl]
+  refine (Den_apply defs reg hd.base.apply _ _).trans ?_
+  rw [show Den defs reg (.s _) = _ from said]
+  exact Ans.const (defs := defs) (reg := reg) (o := .a sql) (x := .q []) hd
+
+/-- The statement a request for a role names. -/
+theorem roleSql_run (himp : defs["implode"]? = none) {p k sql : String} {n : Nat} {y : Obj}
+    (said : Stands defs reg (Sql.roleName p k n) (.const (.a sql))) :
+    Ans defs reg (Sql.statementF p [.comp (.sel 1) (.comp (.sel 1) (.sel 2)), .const (.a " "),
+      .comp (.sel 2) (.comp (.sel 1) (.sel 2))]) (.q [db, .q [.q [.a k, .n n], y]]) (.a sql) :=
+  statementF_run hd himp (vs := [.a k, .a " ", .n n]) (by simp [isAtomV, Obj.toV]) (.pure hd rfl rfl) said
+
 include hq
 
-/-- The reader of roles asks the one statement its index holds for the role, with the value bound. -/
-theorem readRolesF_run {ixs : List Obj} (fit : Phrased ixs) {k x sql : String} {n : Nat} {rows : List (List String)}
-    (hs : statement ixs (.q [.a k, .n n]) = some sql) (few : rows.length < 2 ^ 62)
+/-- The reader of roles asks the one statement named for the role, with the value bound. -/
+theorem readRolesF_run (himp : defs["implode"]? = none) {p k x sql : String} {n : Nat} {rows : List (List String)}
+    (said : Stands defs reg (Sql.roleName p k n) (.const (.a sql))) (few : rows.length < 2 ^ 62)
     (ask : Ans defs reg (.prim "sqlite:query") (.q [db, .a sql, .q [.a x]]) (.q (rows.map row))) :
-    Ans defs reg (Serve.readRolesF (Sql.keyed ixs)) (.q [db, .q [.q [.q [.a k, .n n], .a x]]]) (popObj (ddS (rows.map (k, ·)))) := by
-  obtain ⟨⟨k', rest, more, found⟩, _⟩ := statement_found fit hs
-  let ix := Sql.keyed ixs
+    Ans defs reg (Serve.readRolesF p) (.q [db, .q [.q [.q [.a k, .n n], .a x]]]) (popObj (ddS (rows.map (k, ·)))) := by
   let X := Obj.q [db, .q [.q [.a k, .n n], .a x]]
-  have at_ : Ans defs reg (.prim "theta:at_key") (.q [.q [.a k, .n n], ix]) (.q (.q (k' :: .a sql :: rest) :: more)) :=
-    .pure hd rfl (by rw [evF_prim, JoinForm.prim_atKey]; exact found)
-  have sel : Ans defs reg (.comp (.sel 2) (.comp (.sel 1) (.comp (.prim "theta:at_key")
-      (.pair (.comp (.sel 1) (.sel 2)) (.const ix))))) X (.a sql) :=
-    .comp hd (.comp hd (.comp hd (.pure hd rfl rfl) at_) (.pure (v := .q (k' :: .a sql :: rest)) hd rfl rfl))
-      (.pure hd rfl rfl)
+  have sel := roleSql_run (reg := reg) (db := db) (y := .a x) hd himp said
   have asked := Ans.comp hd (.cons hd (.pure (f := .sel 1) (x := X) hd rfl rfl) (.cons hd sel (.cons hd
     (.cons hd (.pure (f := .comp (.sel 2) (.sel 2)) hd rfl rfl) (.nil hd)) (.nil hd)))) ask
   have facts := tagged hd (.pair hd (.pure (f := .comp (.sel 1) (.comp (.sel 1) (.sel 2))) (v := .a k) hd rfl rfl) asked)
@@ -221,9 +255,7 @@ omit hq in
 /-- The values bound as one text. -/
 theorem listText_run (h : Answered defs reg one many whole quote db w O role all) {x : Obj} {xs : List String}
     (hx : evF (.sel 3) x = some (.q (xs.map .a))) :
-    Ans defs reg (.comp (.prim "implode") (.pair (.const (.a "")) (listF [.const (.a "["),
-      .comp (.prim "implode") (.pair (.const (.a ",")) (.comp (.alpha (.prim "quote_str")) (.sel 3))), .const (.a "]")])))
-      x (.a (listText quote xs)) := by
+    Ans defs reg (Sql.listTextF (.sel 3)) x (.a (listText quote xs)) := by
   have join : ∀ (sep : String) (ys : List String),
       Ans defs reg (.prim "implode") (.q [.a sep, .q (ys.map .a)]) (.a (sep.intercalate ys)) := by
     intro sep ys
@@ -242,10 +274,10 @@ theorem listText_run (h : Answered defs reg one many whole quote db w O role all
 /-- The reader of a role's facts for several values. For one it asks as the reader of roles does, and for more by one
 statement with all of them bound as one text. -/
 theorem readRoleSetsF_run (h : Answered defs reg one many whole quote db w O role all)
-    (fit1 : Phrased one) (fit2 : Phrased many) {k : String} {j : Nat}
+    {k : String} {j : Nat}
     (h1 : (statement one (.q [.a k, .n (j + 1)])).isSome) (h2 : (statement many (.q [.a k, .n (j + 1)])).isSome)
     (xs : List String) :
-    Ans defs reg (readRoleSetsF (Sql.keyed many)) (.q [db, .q [.q [.a k, .n (j + 1)]], .q (xs.map .a)])
+    Ans defs reg readRoleSetsF (.q [db, .q [.q [.a k, .n (j + 1)]], .q (xs.map .a)])
       (popObj ((rowsStore role all).role k j xs)) := by
   obtain ⟨sql, h1⟩ := Option.isSome_iff_exists.mp h1
   obtain ⟨sqls, h2⟩ := Option.isSome_iff_exists.mp h2
@@ -262,90 +294,13 @@ theorem readRoleSetsF_run (h : Answered defs reg one many whole quote db w O rol
   refine .when (b := xs.isEmpty) hd rfl tail (fun he => ?_) fun he => ?_
   · obtain rfl := List.isEmpty_iff.mp he
     exact .comp hd (.pure (v := .q [db, .q [.q [.q [.a k, .n (j + 1)], .a x]]]) hd rfl rfl)
-      (.named rfl h.roles (readRolesF_run hd hq fit1 h1 (h.fewAt _ _ _) (h.byOne _ _ _ h1 x)))
+      (.named rfl h.roles (readRolesF_run hd hq h.implode (h.oneSaid _ _ _ h1) (h.fewAt _ _ _) (h.byOne _ _ _ h1 x)))
   · refine .comp hd (.pair hd (.pure (v := db) hd rfl rfl) (.comp hd (.pair hd
       (.pure (v := .q [.q [.a k, .n (j + 1)]]) hd rfl rfl) (listText_run hd h rfl)) (.pure hd rfl rfl)))
-      (readRolesF_run hd hq fit2 h2 (h.fewAt _ _ _) (h.bySeveral _ _ _ h2 (x :: xs)))
+      (readRolesF_run hd hq h.implode (h.manySaid _ _ _ h2) (h.fewAt _ _ _) (h.bySeveral _ _ _ h2 (x :: xs)))
 
 omit hq in
-/-- The reader of whole fact types asks the one statement its index holds. -/
-theorem loadFactsF_run (h : Answered defs reg one many whole quote db w O role all)
-    (fit : Phrased whole) {k : String} (hs : (statement whole (.a k)).isSome) :
-    Ans defs reg Serve.loadFactsF (.q [db, .q [.a k]]) (popObj ((rowsStore role all).whole k)) := by
-  obtain ⟨sql, hs⟩ := Option.isSome_iff_exists.mp hs
-  obtain ⟨⟨k', rest, more, found⟩, there⟩ := statement_found fit hs
-  let ix := Sql.keyed whole
-  have there : Ans defs reg (.comp (.prim "theta:has_key") (.pair (.sel 2) (.const ix))) (.q [db, .a k]) (tv true) :=
-    .comp hd (.pure (v := .q [.a k, ix]) hd rfl rfl) (.pure hd rfl
-      (by rw [evF_prim, JoinForm.prim_hasKey]; exact there))
-  have at_ : Ans defs reg (.prim "theta:at_key") (.q [.a k, ix]) (.q (.q (k' :: .a sql :: rest) :: more)) :=
-    .pure hd rfl (by rw [evF_prim, JoinForm.prim_atKey]; exact found)
-  have sel : Ans defs reg (.comp (.sel 2) (.comp (Sql.planF ix) (.sel 2))) (.q [db, .a k]) (.a sql) :=
-    .comp hd (.comp hd (.pure (v := .a k) hd rfl rfl) (.comp hd (.comp hd (.pure hd rfl rfl) at_)
-      (.pure (v := .q (k' :: .a sql :: rest)) hd rfl rfl))) (.pure hd rfl rfl)
-  have rows : Ans defs reg (Sql.loadF ix) (.q [db, .q [.a k]]) (.q [.q [.a k, .q ((all k).map row)]]) :=
-    .comp hd (.pure (v := .q [.q [db, .a k]]) hd rfl rfl) (.one hd (.cond hd there (fun _ =>
-      .pair hd (.pure hd rfl rfl) (.comp hd (.cons hd (.pure hd rfl rfl) (.cons hd sel (.cons hd
-        (.pure (v := .q []) hd rfl rfl) (.nil hd)))) (h.ofAll _ _ hs))) fun h => by cases h))
-  refine .comp hd (.comp hd (.named rfl h.load rows) (.one hd (v := popObj ((all k).map (k, ·))) ?_)) (.pure hd rfl (joined _))
-  exact .comp hd (.pure hd rfl (by rw [evF_prim, prim_distl])) (.pure hd rfl (by
-    rw [List.map_map, popObj, List.map_map]
-    exact each_ev fun vs _ => rfl))
-
-/-- **The loop's reads answer.** Where each read of the plan has its statements, the definitions the loop names answer
-the facts the store holds. -/
-theorem Answered.reads (h : Answered defs reg one many whole quote db w O role all) {p : Plan}
-    (stated : readable p one many whole = true) : Reads defs reg p Serve.loadFactsF db (rowsStore role all) w := by
-  obtain ⟨⟨fit1, fit2, fit3⟩, each⟩ := readable_reads stated
-  refine ⟨fun r hr j hj xs _ => ?_, fun r hr hj => ?_, fun r _ xs f hf => ?_⟩
-  · obtain ⟨h1, h2⟩ := (each r hr).1 j hj
-    exact .named rfl h.roleSets (readRoleSetsF_run hd hq h fit1 fit2 h1 h2 xs)
-  · exact loadFactsF_run hd h fit3 ((each r hr).2 hj)
-  · simp only [Store.ask] at hf
-    split at hf
-    · obtain ⟨ho, hk, _⟩ := h.answers.held _ _ _ f hf
-      exact hk ▸ h.wide _ _ ho
-    · obtain ⟨ho, hk⟩ := h.answers.heldWhole _ f hf
-      exact hk ▸ h.wide _ _ ho
-
-/-- **A change is loaded from the store by what it reaches.** Nothing is assumed of the reads but what SQLite answers for
-the plan's statements. -/
-theorem change_loaded {p : Plan} {arity : List (String × Nat)}
-    (h : Answered defs reg one many whole quote db (fun k => (widths arity)[k]?) O role all)
-    (stated : readable p one many whole = true) (runs : p.runs arity = true) {E : List Fact}
-    (wide : ∀ f ∈ E, (widths arity)[f.1]? = some f.2.length) {vs : List String} (among : Among p O E vs)
-    (first : (started p E).length < 2 ^ 62)
-    (small : ∀ j, (rounds p (rowsStore role all) j (startSpec p E)).Small p (rowsStore role all) ∧
-      (rounds p (rowsStore role all) j (startSpec p E)).read.length < 2 ^ 62) :
-    Reached defs reg p Serve.loadFactsF arity db O E vs
-      (askedFor p (rowsStore role all) ((p.all vs).length + 1) (startSpec p E)) :=
-  reachV_correct hd hq runs (h.reads hd hq stated) h.answers wide among first small
 
 end
-
-/-- What is proved of loading a change by what it reaches. -/
-structure Correct (reg : Reg) : Prop where
-  /-- the program answers all the change reaches, each value of each tag followed once -/
-  loads : ∀ defs, type_of% (@change_loaded defs reg)
-  /-- over what it loads the limited rules give the model, wherever a conclusion is asked for -/
-  model : type_of% @limited_model
-  /-- closing the conclusions asked for alone closes all of them -/
-  selected : type_of% @limit_selected
-  /-- a constraint's join gives the same new rows over what is loaded as over the populations -/
-  judged : type_of% @verdict
-  /-- the rows a join gives for a conclusion asked for are the population's -/
-  rows : type_of% @row_same
-  /-- the stored facts alike a changed one under a uniqueness constraint are loaded -/
-  alike : type_of% @alike_read
-  /-- and the rows a constraint compares are asked for together -/
-  together : type_of% @wanted_alike
-  /-- what breaks a uniqueness constraint that only warns, a pair of facts, is found over what is loaded -/
-  pairs : type_of% @pairs_same
-  /-- a plan checked with the joins that only warn is checked without them -/
-  fewer : type_of% @ok_fewer
-
-theorem correct (reg : Reg) : Correct reg :=
-  ⟨fun defs => @change_loaded defs reg, limited_model, limit_selected, verdict, row_same, alike_read, wanted_alike,
-    pairs_same, ok_fewer⟩
 
 end Core.Reach

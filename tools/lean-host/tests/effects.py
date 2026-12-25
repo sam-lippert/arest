@@ -701,10 +701,15 @@ class Effects(unittest.TestCase):
                  ["FinalEnrollmentHasSubject", "final-1", "subject-a"]]
         result = self.call("assert", early[:1])
         self.assertEqual(result[0], "refused", result)
-        self.assertTrue(any("EarlyEnrollmentHasSubject" in name for name, _ in result[1]), result)
+        self.assertEqual({name for name, _ in result[1]}, {"Each Early Enrollment has some Subject."}, result)
         result = self.call("assert", early)
         self.assertEqual(result[0], "committed", result)
         self.assertNotIn("EarlyEnrollmentHasResult", self.facts("early-1"))
+        # What the reference scheme abbreviates is said in full where a write breaks it.
+        result = self.call("assert", [[k, "early-2", v] for k, _, v in early])
+        self.assertEqual(result[0], "refused", result)
+        self.assertEqual([name for name, _ in result[1]], [
+            "For each Student and Subject, at most one Early Enrollment has that Student and has that Subject."], result)
         result = self.call("assert", final)
         self.assertEqual(result[0], "refused", result)
         self.assertTrue(any("Final Enrollment participates" in name for name, _ in result[1]), result)
@@ -1149,11 +1154,12 @@ class Effects(unittest.TestCase):
             self.assertEqual(doc["outcome"], "committed", doc)
             self.assertEqual(doc["path"], [link, depot, campus])
             probes = [s for s in reads if f'FROM "{link}"' in s]
-            # the links of the depots the edit reaches, asked for by one depot or by several at once
+            # the links of the depots the edit reaches, asked for by one depot or by several at once: what stands is
+            # read, then what the change follows, and neither read brings another depot's links
             keyed = ('WHERE "Depot" = ?1', 'WHERE "Depot" IN (SELECT value FROM json_each(?1))')
             sets = [s for s in probes if s.endswith(keyed)]
             if reads:
-                self.assertEqual(sum(int(s.split()[3]) for s in sets), expected, probes)
+                self.assertEqual(max((int(s.split()[3]) for s in sets), default=0), expected, probes)
             for line in probes:
                 self.assertIn("?1", line)
                 self.assertNotIn(destination, line)

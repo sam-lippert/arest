@@ -266,8 +266,11 @@ def depth : Nat := 12
 
 /-- ⟨database, query⟩ to the query's rows over what the database holds, once each: the fact types it names read
 (namesF, Sql.loadF) into a table keyed by name, and the query evaluated over it (evalF). -/
-def queryF (ix : Obj) : Form :=
+def evaluatedF (ix : Obj) : Form :=
   .comp (.prim "dedup") (.comp (evalF depth) (.pair (.sel 2) (.comp keyedF
     (.comp (Sql.loadF ix) (.pair (.sel 1) (.comp (.prim "dedup") (.comp (namesF ix depth) (.sel 2))))))))
+
+/-- The same, where a fact type's name alone is answered by its statement, which gives each row once. -/
+def queryF (ix : Obj) : Form := .cond (.comp (.prim "theta:has_key") (.pair (.sel 2) (.const ix))) (Sql.readF ix) (evaluatedF ix)
 
 end Core.Ask

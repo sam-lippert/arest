@@ -8,9 +8,16 @@ namespace Core.Serve.Guard
 def attaches : String := "GuardGuardsTransition"
 def references : String := "GuardReferencesFactType"
 
-private def other (rev : Bool) (x : String) : List String → List String
+def other (rev : Bool) (x : String) : List String → List String
   | [a, b] => if (if rev then b else a) == x then [if rev then a else b] else []
   | _ => []
+
+theorem other_one (rev : Bool) (x : String) (r : List String) : (other rev x r).length ≤ 1 := by
+  unfold other
+  split
+  · cases rev <;> simp only [Bool.false_eq_true, ite_false, ite_true] <;> split
+    all_goals first | exact Nat.le_refl 1 | exact Nat.zero_le 1
+  · exact Nat.zero_le 1
 
 def groups (P : List Fact) (tr : String) : List (List String) :=
   ((ofType P attaches).flatMap (other true tr)).map fun g =>

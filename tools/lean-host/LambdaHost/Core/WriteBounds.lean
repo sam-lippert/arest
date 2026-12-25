@@ -2,6 +2,7 @@ import LambdaHost.Core.Filing
 import LambdaHost.Core.RoleReads
 import LambdaHost.Core.Moves
 import LambdaHost.Core.ReachReads
+import LambdaHost.Core.Change
 import LambdaHost.Core.GuardAgreement
 import LambdaHost.Core.ProcessDeadline
 
@@ -20,28 +21,6 @@ theorem charges_le (xs : List Nat) {n cap : Nat} (hn : xs.length ≤ n) (hx : �
   | cons x xs ih =>
     rw [List.sum_cons, List.length_cons, Nat.succ_mul, Nat.add_comm]
     exact Nat.add_le_add (ih fun y hy => hx y (by simp [hy])) (hx x (by simp))
-
-/-- The signed repair program closes the conclusions a change asks for,
-where nothing else can follow from what it loads. With an adequate stack
-it completes under its calculated step budget. -/
-def RepairRuns (reg : Reg) (S : CSchema) : Prop :=
-  ∀ (defs : Defs) (pk : String → Obj → Nat), BaseDefs defs → KeyedSteps defs reg pk →
-  ∀ (H : List String) (s : List Fact), Signed.Idle S.rules H s →
-    answersA (repairStrata H (strataA S)) s = true →
-    ∃ k depth, k ≤ repairCost (psCore pk) S H s ∧
-      ∀ budget ≥ repairCost (psCore pk) S H s, ∀ d ≥ depth,
-        Steps.evB defs reg budget d (repairModelV S) (Obj.q [popObj s, atoms H]).toV 0 =
-          .ok ((popObj (closeStrataA (repairStrata H (strataA S)) s)).toV, k)
-
-theorem repairRuns (reg : Reg) {S : CSchema} (wf : WF S) : RepairRuns reg S := by
-  intro defs pk hd hk H s idle answers
-  obtain ⟨k,run,le⟩ := repairModelV_steps hd (primSteps_core hd hk) (dedupSteps_core hk) S H s idle
-    (fun a ha => (wf.2 a ha).1) answers
-  obtain ⟨depth,enough⟩ := run.mono
-  refine ⟨k,depth,le,fun B hB d hd' => Steps.budget_complete _ _ _ _ _ _ _ _ ?_ (Nat.le_trans le hB)⟩
-  have h := enough d hd'
-  simp only [Steps.runO, Steps.run] at h
-  exact toOption_eq_some.mp h
 
 /-- A signed edit that restores every membership it can remove, and
 introduces none that were absent, preserves all that follow from them.
@@ -112,68 +91,6 @@ theorem residual_filings (prior dropped added full focused : List Obj)
     simp [List.any_eq_true, DS.beq_iff]
   exact congrArg (!·) (Bool.eq_iff_iff.mpr ((any _).trans (same.trans (any _).symm)))
 
-/-- When every withdrawn filing is in the additions, evaluation
-finishes without a registration for the database or role reader. -/
-theorem no_filing_lookup (A : Serve.App) (db removed old : Obj) (dropped added : List Obj)
-    (inferred : evF (Serve.inferredF A) removed = some (.q dropped))
-    (restored : ∀ f ∈ dropped, f ∈ added) :
-    evF (Serve.lostFilingsF A) (.q [db, removed, .q added, old]) = some (.q []) := by
-  let x := Obj.q [db, removed, .q added, old]
-  let pending := Form.comp diffF (.pair (.comp (Serve.inferredF A) (.sel 2)) (.sel 3))
-  have diff : except dropped added = [] := by
-    apply List.eq_nil_iff_forall_not_mem.mpr
-    intro y hy
-    obtain ⟨lost, absent⟩ := mem_except.mp hy
-    exact absent (restored y lost)
-  have one : evF (.sel 1) x = some db := rfl
-  have two : evF (.sel 2) x = some removed := rfl
-  have three : evF (.sel 3) x = some (.q added) := rfl
-  have four : evF (.sel 4) x = some old := rfl
-  have empty : evF pending x = some (.q []) := by
-    unfold pending
-    rw [evF_comp, evF_pair, evF_comp, two, Option.bind_some, inferred, Option.bind_some, three,
-        Option.bind_some, Option.bind_some, diffF_correct _ _, diff]
-  rw [Serve.lostFilingsF, evF_comp]
-  change (evF (listF [.sel 1, .sel 2, pending, .sel 4]) x).bind _ = _
-  rw [evF_listF, List.mapM_cons, one, List.mapM_cons, two, List.mapM_cons, empty, List.mapM_cons, four]
-  rfl
-
-/-- The reads of a change: the filings held of what it files, and each read
-of the plan for each value of a tag it reaches. The Status an instance holds
-is one of these, and its history is none. Neither depends on how much else
-the store holds. Triggers add the reads of their guards (Serve.Guard). -/
-def changeQueryBound (A : Serve.App) (values : Nat) := 1 + values * A.reach.reads.length
-
-/-- Lookup and signed closure costs. The first factor depends only on
-the change and the values it reaches. The second is calculated on the
-repair input. Use a maximum over admitted inputs for a static budget.
-Other work (including preparation, validation, SQL commit and effects)
-must be charged separately. -/
-def loadRepairNs (A : Serve.App) (values readNs steps stepNs : Nat) :=
-  changeQueryBound A values * readNs + steps * stepNs
-
-def LoadRepairBound (reg : Reg) (S : CSchema) : Prop :=
-  ∀ (defs : Defs) (pk : String → Obj → Nat), BaseDefs defs → KeyedSteps defs reg pk →
-  ∀ (H : List String) (s : List Fact), Signed.Idle S.rules H s → answersA (repairStrata H (strataA S)) s = true →
-  ∀ (A : Serve.App) load arity db O E vs asks, Reach.Reached defs reg A.reach load arity db O E vs asks →
-  ∀ (readNs stepNs : Nat),
-  ∀ (lookup compute : List Nat) (v : V),
-    lookup.length ≤ 1 + asks → (∀ t ∈ lookup, t ≤ readNs) → (∀ t ∈ compute, t ≤ stepNs) →
-    Steps.Steps defs reg (repairModelV S) (Obj.q [popObj s, atoms H]).toV v compute.length →
-    ∃ values ≤ A.reach.tags.length * vs.length,
-      lookup.sum + compute.sum ≤ loadRepairNs A values readNs (repairCost (psCore pk) S H s) stepNs
-
-theorem loadRepairBound (reg : Reg) {S : CSchema} (wf : WF S) : LoadRepairBound reg S := by
-  intro defs pk hd hk H s idle answers A load arity db O E vs asks reached
-    readNs stepNs lookup compute v hq ht hw exec
-  obtain ⟨done, _, _, _, _, _, size, cost⟩ := reached.reached
-  refine ⟨done.length, size, ?_⟩
-  have probes : lookup.length ≤ changeQueryBound A done.length := Nat.le_trans hq (Nat.add_le_add_left cost 1)
-  obtain ⟨k,hk',le⟩ := repairModelV_steps hd (primSteps_core hd hk) (dedupSteps_core hk) S H s idle (fun a ha => (wf.2 a ha).1) answers
-  have hlen := (exec.unique hk').2
-  exact Nat.add_le_add (charges_le lookup probes ht)
-    (charges_le compute (show compute.length ≤ _ from hlen.symm ▸ le) hw)
-
 open Deadline.Uefi
 
 /-- Bound dispatch, the reading of a request, and recycling for a bounded
@@ -208,12 +125,10 @@ theorem dispatchBounds (reg : Reg) : DispatchBounds reg where
   connection := UefiWire.connection_bound
   header := fun _ _ _ _ _ _ _ _ _ _ _ _ _ _ h hc exe => header_bound h hc exe _ _ _ _
 
-/-- What a write loads and what it costs. The round bound uses the
-population entering each stratum after its aggregate step. -/
+/-- What a write loads, and what follows from the change it makes. -/
 structure WriteBounds (reg : Reg) : Prop where
   moves : Serve.Moves.Sound
   guards : Serve.Guard.Agreement
-  reach : Reach.Correct reg
   filed : ∀ ik own (fl : Serve.Filing) up, fl.follows up = true → ∀ P,
     Same (Membership.follow ik own up (Serve.filed own fl.heads P)) (Serve.filed ik fl P)
   left : ∀ ik own up (P gone : List Fact), (∀ f ∈ sliceOf P own, f.2.length = 2) → ∀ x t u, (own, [x, t]) ∈ P →
@@ -234,27 +149,18 @@ structure WriteBounds (reg : Reg) : Prop where
     (∀ f ∈ except dropped added, f ∈ full ↔ f ∈ focused) →
     dedupL (except prior (except dropped full) ++ added) =
     dedupL (except prior (except (except dropped added) focused) ++ added)
-  noLookup : ∀ A db removed old dropped added,
-    evF (Serve.inferredF A) removed = some (.q dropped) →
-    (∀ f ∈ dropped, f ∈ added) →
-    evF (Serve.lostFilingsF A) (.q [db, removed, .q added, old]) = some (.q [])
-  reclose : ∀ Q S, readC? Q = some S → RepairRuns reg S ∧ LoadRepairBound reg S
-  rounds : ∀ R H (s : List Fact) rows arity, s.length ≤ rows → (∀ f ∈ s, f.2.length ≤ arity) →
-    roundsUB (repairRules H R) s ≤ repairRoundCap R H rows arity
+  follows : Change.Correct
   dispatch : DispatchBounds reg
 
 theorem writeBounds (reg : Reg) : WriteBounds reg where
   moves := Serve.Moves.sound
   guards := Serve.Guard.agreement
-  reach := Reach.correct reg
   filed := fun _ _ _ _ h => Serve.follow_heads h
   left := fun _ _ _ _ _ pairs _ _ _ row left hu => Membership.follow_left pairs row left hu
   restored := restored_memberships
   surviving := surviving_filings
   residual := residual_filings
-  noLookup := no_filing_lookup
-  reclose := fun _ _ h => ⟨repairRuns reg (readC?_sound h).2.2, loadRepairBound reg (readC?_sound h).2.2⟩
-  rounds := fun _ _ _ _ _ => repairRounds_le _ _ _
+  follows := Change.correct
   dispatch := dispatchBounds reg
 
 end Core

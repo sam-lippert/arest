@@ -641,7 +641,7 @@ def createDV (S : CSchema) : V :=
     form "CONS" [form "COMP" [closeStrataDV (strata S.rules), (Form.pair joinF (.comp (chFactsF S) (.sel 2))).toV],
       (Form.sel 1).toV, (Form.sel 2).toV]]
 
-def createDVLambda (S : CSchema) : String := vLambda (createDV S)
+def createDVLambda (S : CSchema) : String := Text.write (createDV S)
 
 section mu
 variable {defs : Defs} {reg : Reg} (hd : CoreDefs defs) (hdd : DedupSpec defs reg)

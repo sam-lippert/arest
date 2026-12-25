@@ -500,6 +500,7 @@ public final class Registrations {
         String path = text(Arest.at(x, 0));
         Object[] steps = Arest.seq(Arest.at(x, 1));
         synchronized (Registrations.class) {
+            release();
             return sql(() -> {
                 Reservation held = RESERVED.get();
                 if (held != null && held.path.equals(path)) {
@@ -625,6 +626,7 @@ public final class Registrations {
     // one write call, one transaction
     static <T> T write(String path, Work<T> work) {
         synchronized (Registrations.class) {
+            release();
             return sql(() -> {
                 if (kept(path)) { KEPT_WRITES++; return writeOn(writer(path), work); }
                 try (Connection c = open(path, false)) {
@@ -716,6 +718,38 @@ public final class Registrations {
     // file from being replaced or removed, so whatever replaces, moves or removes a store closes it first (unwatch).
     static final Map<String, Connection> READERS = new HashMap<>();
 
+    // The reads of one call share a read transaction: outside one, SQLite locks and unlocks the file and reads its header
+    // for every statement, which is most of what a read by key costs. A transaction ends with its call, before any write,
+    // since a commit waits for its readers, and after SHARED ms, so a long call keeps no writer waiting for long.
+    static final long SHARED = 100;
+    private static final Map<Connection, Long> BEGUN = new HashMap<>();
+    private static int calls = 0;
+
+    static <T> T during(java.util.function.Supplier<T> work) {
+        synchronized (Registrations.class) { calls++; }
+        try { return work.get(); }
+        finally { synchronized (Registrations.class) { if (--calls == 0) release(); } }
+    }
+
+    private static Connection shared(Connection c) throws SQLException {
+        if (calls == 0) return c;
+        Long since = BEGUN.get(c);
+        long now = System.nanoTime() / 1000000;
+        if (since != null && now - since <= SHARED) return c;
+        try (Statement st = c.createStatement()) {
+            if (since != null) { BEGUN.remove(c); st.execute("COMMIT"); }
+            st.execute("BEGIN");
+        }
+        BEGUN.put(c, now);
+        return c;
+    }
+
+    static synchronized void release() {
+        for (Connection c : BEGUN.keySet())
+            try (Statement st = c.createStatement()) { st.execute("COMMIT"); } catch (SQLException ignored) { }
+        BEGUN.clear();
+    }
+
     // the least time a read takes for the profiler to show it (AREST_PROFILE_READ_MS, 20 where unset)
     static final long READ_MS = System.getenv("AREST_PROFILE_READ_MS") == null ? 20L : Long.parseLong(System.getenv("AREST_PROFILE_READ_MS"));
     // under the profiler, each read that took 20 ms or more, its time and the head of its statement: measurement, no meaning
@@ -738,13 +772,14 @@ public final class Registrations {
         if (c == null) { c = open(path, true); READERS.put(key, c); }
         KEPT_READS++;
         try {
-            return query(c, statement, ps, false);
+            return query(shared(c), statement, ps, false);
         } catch (SQLException e) {
             // SQLite reads the schema again when a statement steps, not when it is prepared, so on a kept connection
             // a statement over what another connection created, dropped or altered since fails to compile (no such
             // table, a column count). It is asked once more on a connection opened for it, which reads the schema as
             // it stands; a statement that is wrong fails there the same way.
             READERS.remove(key);
+            BEGUN.remove(c);
             try { c.close(); } catch (SQLException ignored) { }
             c = open(path, true);
             READERS.put(key, c);
@@ -756,7 +791,7 @@ public final class Registrations {
         if (!kept(path)) return;
         String key = key(path);
         Connection c = READERS.remove(key);
-        if (c != null) try { c.close(); } catch (SQLException ignored) { }
+        if (c != null) { BEGUN.remove(c); try { c.close(); } catch (SQLException ignored) { } }
         Connection w = WRITERS.remove(key);
         if (w != null) {
             try { w.rollback(); } catch (SQLException ignored) { }

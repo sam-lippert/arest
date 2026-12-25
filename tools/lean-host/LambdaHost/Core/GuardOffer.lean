@@ -10,7 +10,7 @@ def probe (k x : String) := Obj.q [.q [.a k, .n 1], .a x]
 def probes (names keys xs : List String) : List Obj :=
   ((ddS keys).filter names.contains).flatMap fun k => (ddS xs).map (probe k)
 
-private theorem selected (names keys : List String) :
+theorem selected (names keys : List String) :
     evF (.filter (.comp (.prim "member") (.pair (.prim "id") (.const (atoms names))))) (atoms keys) =
       some (atoms (keys.filter names.contains)) := by
   let p := Form.comp (.prim "member") (.pair (.prim "id") (.const (atoms names)))

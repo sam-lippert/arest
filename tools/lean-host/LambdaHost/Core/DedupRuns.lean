@@ -71,6 +71,12 @@ theorem Den_tlr_v (x : V) (l : List V) :
   rw [eP hd.tlr (by decide)]
   simp [primOr, Mu.prim, Mu.seq, List.dropLast_eq_take]
 
+/-- 1r: a sequence's last member. -/
+theorem Den_1r (x : V) (l : List V) :
+    Den defs reg (.s "1r") (.q (x :: l).toArray) = some ((x :: l).getLast (by simp)) := by
+  rw [eP hd.r1 (by decide)]
+  simp [primOr, Mu.prim, Mu.seq, List.getLast_eq_getElem]
+
 theorem Den_le_s (a b : String) :
     Den defs reg (.s "le") (.q #[.s a, .s b]) = some (Mu.tv (compare a b != .gt)) := by
   rw [eP hd.le (by decide)]
@@ -401,12 +407,12 @@ theorem Den_runs_lasts (pos obj : V → V) (S : List V) (hS : Small S.length)
     (hpo : ∀ x ∈ S, (select (m := Except String) 2 x).toOption = some (pos x) ∧
       (select (m := Except String) 3 x).toOption = some (obj x)) :
     (Den defs reg (.s "rmap:runs") (.q S.toArray)).bind (Den defs reg (lam% S(A("ALPHA"), S(A("CONS"),
-        S(A("COMP"), N(2), A("theta:last")), S(A("COMP"), N(3), A("theta:last")))))) =
+        S(A("COMP"), N(2), A("1r")), S(A("COMP"), N(3), A("1r")))))) =
       some (.q ((DS.lastsL (fun a b => veq (key a) (key b)) S).map fun x => V.q #[pos x, obj x]).toArray) := by
   obtain ⟨RL, h1, h2, h3⟩ := Den_runs hd key S hS hk
   rw [h1, Option.bind_some, encR, eA hd.base, List.toList_toArray]
   have hm : (RL.map fun r => V.q r.toArray).mapM (Den defs reg (lam% S(A("CONS"),
-        S(A("COMP"), N(2), A("theta:last")), S(A("COMP"), N(3), A("theta:last"))))) =
+        S(A("COMP"), N(2), A("1r")), S(A("COMP"), N(3), A("1r"))))) =
       some (RL.map fun r => V.q #[pos (r.getLast?.getD dV), obj (r.getLast?.getD dV)]) := by
     apply mapM_map_some
     intro r hr
@@ -415,7 +421,7 @@ theorem Den_runs_lasts (pos obj : V → V) (S : List V) (hS : Small S.length)
     have hlast : (z :: l).getLast (by simp) ∈ S := hmem _ (List.getLast_mem _)
     obtain ⟨h2', h3'⟩ := hpo _ hlast
     rw [← eN (defs := defs) (reg := reg)] at h2' h3'
-    simp [eS hd.base, eC hd.base, compL, Den_last hd, List.getLast?_eq_some_getLast, h2', h3']
+    simp [eS hd.base, eC hd.base, compL, Den_1r hd, List.getLast?_eq_some_getLast, h2', h3']
   rw [hm, lastsL_idx]
   simp only [Option.map_some]
   congr 3
@@ -574,7 +580,7 @@ theorem lastsL_map {β γ : Type} (same : β → β → Bool) (same' : γ → γ
     split <;> simp [ih]
 
 theorem dedup_sorted_body : L.«theta:dedup_sorted» = lam% S(A("COMP"), S(A("ALPHA"), N(2)), A("rmap:msort"),
-    S(A("ALPHA"), S(A("CONS"), S(A("COMP"), N(2), A("theta:last")), S(A("COMP"), N(3), A("theta:last")))),
+    S(A("ALPHA"), S(A("CONS"), S(A("COMP"), N(2), A("1r")), S(A("COMP"), N(3), A("1r")))),
     A("rmap:runs"), A("rmap:msort"), S(A("ALPHA"), S(A("CONS"), S(A("COMP"), A("rmap:vtext"), N(1)), N(2), N(1))),
     S(A("COMP"), A("trans"), S(A("CONS"), A("id"), S(A("COMP"), A("theta:iota"), A("length"))))) := rfl
 
@@ -829,7 +835,7 @@ theorem dedupSpec {defs : Defs} {reg : Reg} (hd : DedupDefs defs) : DedupSpec de
 /-! ## A table with theta:dedup -/
 
 /-- The runner's table: coreTable (Core.Tables), every lambda definition the core names as lambda writes it, theta:dedup
-and the 26 definitions of lambda/base it calls among them (lt, and theta:iota through theta:dedup_sorted). Every other
+and the 25 definitions of lambda/base it calls among them (lt, and theta:iota through theta:dedup_sorted). Every other
 name they call (le, ge, +, -, /, trans, tlr, atom, implode, chars, WHILE and the core's primitives) is the mu's own, which
 lambda does not redefine. It meets DedupDefs (dedupTable_defs), so Den_dedup and DedupSpec (dedupSpec) hold of it. -/
 def dedupTable : Defs := coreTable

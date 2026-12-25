@@ -61,11 +61,31 @@ function deepEq(a, b) {
 
 const bool = (b) => (b ? "T" : "F");
 
-// both numbers -> numeric; both texts -> UTF-16 code-unit order; anything else THROWS, so that le
+// the first two members of a sequence, which a function of two values reads
+function pair(x) {
+  const p = seq(x);
+  if (p.length < 2) throw new Error("a pair expected: " + show(x));
+  return p;
+}
+
+// two texts in the order of their characters, as the mu orders them and SQLite its rows. A UTF-16 unit of a character
+// past 16 bits (0xD800 to 0xDFFF) is no character, and is below some that are
+const past = (u) => u >= 0xd800 && u < 0xe000;
+function order(a, b) {
+  if (a === b) return 0;
+  const n = Math.min(a.length, b.length);
+  for (let i = 0; i < n; i++) {
+    const c = a.charCodeAt(i), d = b.charCodeAt(i);
+    if (c !== d) return past(c) === past(d) ? c - d : past(c) ? 1 : -1;
+  }
+  return a.length - b.length;
+}
+
+// both numbers -> numeric; both texts -> in the order of their characters; anything else THROWS, so that le
 // stays an order (eq<1,"1"> is F, and no coercion makes le<1,"1"> and le<"1",1> both T)
 function cmpAtoms(a, b) {
   if (typeof a === "bigint" && typeof b === "bigint") return a < b ? -1 : a > b ? 1 : 0;
-  if (typeof a === "string" && typeof b === "string") return a < b ? -1 : a > b ? 1 : 0;
+  if (typeof a === "string" && typeof b === "string") return order(a, b);
   throw new Error("compare across atom kinds: " + show(a) + " vs " + show(b));
 }
 
@@ -91,20 +111,20 @@ function pyRstrip(s, cs) {
 PRIMS.set("id", (x) => x);
 PRIMS.set("tl", (x) => { const a = seq(x); if (a.length === 0) throw new Error("tl of <>"); return a.slice(1); });
 PRIMS.set("atom", (x) => bool(!Array.isArray(x)));
-PRIMS.set("apndl", (x) => { const p = seq(x); return [p[0], ...seq(p[1])]; });
-PRIMS.set("apndr", (x) => { const p = seq(x); const h = seq(p[0]); const r = h.slice(); r.push(p[1]); return r; });
-PRIMS.set("distl", (x) => { const p = seq(x); return seq(p[1]).map((e) => [p[0], e]); });
-PRIMS.set("distr", (x) => { const p = seq(x); return seq(p[0]).map((e) => [e, p[1]]); });
-PRIMS.set("cat", (x) => { const p = seq(x); return seq(p[0]).concat(seq(p[1])); });
+PRIMS.set("apndl", (x) => { const p = pair(x); return [p[0], ...seq(p[1])]; });
+PRIMS.set("apndr", (x) => { const p = pair(x); const h = seq(p[0]); const r = h.slice(); r.push(p[1]); return r; });
+PRIMS.set("distl", (x) => { const p = pair(x); return seq(p[1]).map((e) => [p[0], e]); });
+PRIMS.set("distr", (x) => { const p = pair(x); return seq(p[0]).map((e) => [e, p[1]]); });
+PRIMS.set("cat", (x) => { const p = pair(x); return seq(p[0]).concat(seq(p[1])); });
 PRIMS.set("null", (x) => bool(Array.isArray(x) && x.length === 0));
-PRIMS.set("eq", (x) => { const p = seq(x); return bool(deepEq(p[0], p[1])); });
+PRIMS.set("eq", (x) => { const p = pair(x); return bool(deepEq(p[0], p[1])); });
 PRIMS.set("not", (x) => bool(x !== "T"));
-PRIMS.set("and", (x) => { const p = seq(x); return bool(p[0] === "T" && p[1] === "T"); });
+PRIMS.set("and", (x) => { const p = pair(x); return bool(p[0] === "T" && p[1] === "T"); });
 PRIMS.set("length", (x) => BigInt(seq(x).length));
-PRIMS.set("lt", (x) => { const p = seq(x); return bool(cmpAtoms(p[0], p[1]) < 0); });
-PRIMS.set("le", (x) => { const p = seq(x); return bool(cmpAtoms(p[0], p[1]) <= 0); });
-PRIMS.set("ge", (x) => { const p = seq(x); return bool(cmpAtoms(p[0], p[1]) >= 0); });
-PRIMS.set("gt", (x) => { const p = seq(x); return bool(cmpAtoms(p[0], p[1]) > 0); });
+PRIMS.set("lt", (x) => { const p = pair(x); return bool(cmpAtoms(p[0], p[1]) < 0); });
+PRIMS.set("le", (x) => { const p = pair(x); return bool(cmpAtoms(p[0], p[1]) <= 0); });
+PRIMS.set("ge", (x) => { const p = pair(x); return bool(cmpAtoms(p[0], p[1]) >= 0); });
+PRIMS.set("gt", (x) => { const p = pair(x); return bool(cmpAtoms(p[0], p[1]) > 0); });
 PRIMS.set("reverse", (x) => seq(x).slice().reverse());
 // trans: transpose a sequence of equal-length sequences
 PRIMS.set("trans", (x) => {
@@ -115,11 +135,11 @@ PRIMS.set("trans", (x) => {
   return out;
 });
 // defined when both are numbers and the result is one, so a result past 64 bits is bottom
-PRIMS.set("+", (x) => { const p = seq(x); return num(int(p[0]) + int(p[1])); });
-PRIMS.set("-", (x) => { const p = seq(x); return num(int(p[0]) - int(p[1])); });
-PRIMS.set("*", (x) => { const p = seq(x); return num(int(p[0]) * int(p[1])); });
-PRIMS.set("/", (x) => { const p = seq(x); return num(int(p[0]) / int(p[1])); });
-PRIMS.set("apply", (x) => { const p = seq(x); return Ev(p[0], p[1]); });
+PRIMS.set("+", (x) => { const p = pair(x); return num(int(p[0]) + int(p[1])); });
+PRIMS.set("-", (x) => { const p = pair(x); return num(int(p[0]) - int(p[1])); });
+PRIMS.set("*", (x) => { const p = pair(x); return num(int(p[0]) * int(p[1])); });
+PRIMS.set("/", (x) => { const p = pair(x); return num(int(p[0]) / int(p[1])); });
+PRIMS.set("apply", (x) => { const p = pair(x); return Ev(p[0], p[1]); });
 // lex yields TOKEN-RECORDS, ten fields per token, as metamodel/resolution.md types it: tok,
 // nopunct, base, ordinal-suffix, lower, quoted-text, initial-cap, hyphen-template, is-quoted,
 // quote-index. White space is the ASCII set the Java station splits on, not JS's Unicode \s.
@@ -151,9 +171,12 @@ PRIMS.set("lex", (x) => {
 });
 // atoms stringify, numbers included
 // implode joins atoms; a sequence among them is bottom (F3), as every host answers it
-PRIMS.set("implode", (x) => { const p = seq(x); return seq(p[1]).map((e) => { if (Array.isArray(e)) throw new Error("implode on sequence"); return typeof e === "string" ? e : String(e); }).join(p[0]); });
-// the char-level boundary: one atom per UTF-16 unit
-PRIMS.set("chars", (x) => { if (typeof x !== "string") throw new Error("chars of a non-text"); return Array.from({ length: x.length }, (_, i) => x[i]); });
+PRIMS.set("implode", (x) => {
+  const p = pair(x), word = (e) => { if (Array.isArray(e)) throw new Error("implode on sequence"); return String(e); };
+  return seq(p[1]).map(word).join(word(p[0]));
+});
+// a text's characters, each an atom, one past 16 bits as the one character it is
+PRIMS.set("chars", (x) => { if (typeof x !== "string") throw new Error("chars of a non-text"); return Array.from(x); });
 // the last of <> is bottom
 PRIMS.set("1r", (x) => { const a = seq(x); if (a.length === 0) throw new Error("1r of <>"); return a[a.length - 1]; });
 PRIMS.set("tlr", (x) => { const a = seq(x); if (a.length === 0) throw new Error("tlr of <>"); return a.slice(0, -1); });

@@ -2,9 +2,11 @@
 
 Run python -B tools/lean-host/tests/evaluator.py after building the hosts hosts.py names. AREST_TEST_HOSTS lists some of
 them, as in java,js. LambdaHost/Core/EmitTests.lean writes the cases: the forms of small schemas over every population
-of a few facts, each with the answer evF gives. AREST_CORE_TESTS_DIR names a folder that already holds them, as
-app.lam, for a machine without Lean. primitives.lam holds the edges of the primitives, fetch.lam a call to a service
-that quotes its credential and signatures.lam the check of a signature, and none of them needs Lean.
+of a few facts, each with the answer evF gives. AREST_CORE_TESTS_DIR names a folder that already holds them, as app.lam,
+for a machine without Lean. LambdaHost/ConformanceTests.lean writes a case of each rule of the evaluator, of each
+primitive and of each function the platform registers; AREST_CONFORMANCE_DIR names a folder that already holds those, as
+app.lam and cases.json. primitives.lam holds the edges of the primitives, fetch.lam a call to a service that quotes its
+credential and signatures.lam the check of a signature, and none of them needs Lean.
 """
 
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -56,6 +58,35 @@ class Evaluator(unittest.TestCase):
             for kind, answer in ask(self.store, name, kinds).items():
                 with self.subTest(host=name, kind=kind):
                     self.assertEqual(answer, (False, '"T"'))
+
+
+class Conformance(unittest.TestCase):
+    """Each rule of the evaluator (LambdaHost/Rules.lean), each primitive and each registered function, with the answer
+    LambdaHost/ConformanceTests.lean gives of each case, or a refusal where it says there is none."""
+
+    def test_rules(self):
+        store = LEAN / f".lake/build/conformance-{uuid4().hex}"
+        store.mkdir(parents=True)
+        self.addCleanup(shutil.rmtree, store, ignore_errors=True)
+        written = os.environ.get("AREST_CONFORMANCE_DIR")
+        if written:
+            shutil.copy(Path(written) / "app.lam", store)
+        else:
+            subprocess.run(["lake", "env", "lean", "LambdaHost/ConformanceTests.lean"], cwd=LEAN, check=True,
+                           env=dict(os.environ, AREST_CONFORMANCE=store.as_posix()), capture_output=True)
+        cases = json.loads((Path(written or store) / "cases.json").read_text(encoding="utf-8"))
+        (store / "store.db").touch()
+        for name in NAMES:
+            said = ask(store, name, [f"case_{i}" for i in range(len(cases))]).values()
+            wrong = {rule: [] for rule, _, _ in cases}
+            for (rule, case, answer), (refused, text) in zip(cases, said, strict=True):
+                # a host without the function a case is of refuses it for its name, which is no answer of the function's
+                known = f"unresolved atom: {rule}" not in text
+                if not (answer == [] and known if refused else answer == [json.loads(text)]):
+                    wrong[rule].append((case, answer, text))
+            for rule, differs in wrong.items():
+                with self.subTest(host=name, rule=rule):
+                    self.assertEqual(differs[:20], [], len(differs))
 
 
 class Primitives(unittest.TestCase):

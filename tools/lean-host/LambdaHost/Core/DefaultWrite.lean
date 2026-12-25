@@ -349,25 +349,4 @@ theorem defaultModel_nil (S : CSchema) (P : List Fact) : defaultModel S [] P = m
   rw [defaultModel, marked_nil, marks_nil]
   exact List.filter_eq_self.mpr fun f _ => by simp [isMark]
 
-/-- Where the schema's own closing keeps the keys, the defaults change nothing. -/
-theorem defaultModel_plain {S : CSchema} {D : List Dflt} (hs : Stratified S.lv) (hsym : ∀ a ∈ S.aggs, a.Sym)
-    (hf : Fresh S D) {P : List Fact} (hP : Entries D P) (hk : KeysHold D (modelSpec S P)) :
-    Same (defaultModel S D P) (modelSpec S P) := by
-  refine stands_unique hs hsym (defaultModel_stands hf hP (stratified_marked hf hs)) ?_
-  have hM := modelSpec_stands hs P
-  have held : ∀ f ∈ modelSpec S P, Holds D P f → f ∈ P := by
-    rintro f hf ⟨d, hd, he, K, hK, g, hg, hgd, ha⟩
-    rw [← hk d hd K hK g (hM.base g hg) f hf hgd he.symm ha]
-    exact hg
-  refine ⟨hM.base, fun r hr f hf => Or.inl ((hM.rules r hr f hf).resolve_right fun ⟨_, hd, _⟩ => by cases hd), hM.aggs,
-    fun f hf => ?_⟩
-  have h := hM.least f hf
-  induction h with
-  | entered h => exact .entered h
-  | @rule r f Q hr _ hQM hn hd _ ih =>
-    by_cases hh : Holds D P f
-    · exact .entered (held f hf hh)
-    · exact .rule Q hr (fun q hq => ih q hq (hQM q hq)) hQM hn hd hh
-  | agg ha hd => exact .agg ha hd
-
 end Core

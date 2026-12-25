@@ -4,7 +4,7 @@ import LambdaHost.Core.DedupSort
 THE DEFINITIONS THETA:DEDUP CALLS, UNDER THE MU. lambda/base's theta:dedup folds a list of at most 1024 members through
 INSERT (theta:dedup_fold) and sorts a longer one (theta:dedup_sorted, over rmap:msort and rmap:runs). Core.Tables
 reads those definitions from lambda/base (DEFS_OF), with lambda/base's lt (not ∘ ge, Den_lt_n), and proves the loops
-they are built of: theta:iota, theta:last, the chunked builder theta:push and theta:pushed, theta:drop, rmap:merge
+they are built of: theta:iota, the chunked builder theta:push and theta:pushed, theta:drop, rmap:merge
 (Den_merge), rmap:mpass (Den_mpass) and rmap:msort (Den_msort), each against its list function in DedupSort.
 LambdaHost.Core.DedupRuns proves the rest and theta:dedup itself.
 
@@ -29,7 +29,7 @@ structure DedupDefs (defs : Defs) : Prop extends BaseDefs defs where
   tlr : defs["tlr"]? = none
   div : defs["/"]? = none
   iota : defs["theta:iota"]? = some L.«theta:iota»
-  last : defs["theta:last"]? = some L.«theta:last»
+  r1 : defs["1r"]? = none
   push : defs["theta:push"]? = some L.«theta:push»
   push_close : defs["theta:push_close"]? = some L.«theta:push_close»
   pushed : defs["theta:pushed"]? = some L.«theta:pushed»
@@ -318,47 +318,6 @@ theorem Den_iota (k : Nat) (hk : k < 2 ^ 63 - 1) :
     Den defs reg (.s "theta:iota") (.n k) = some (.q (nums 1 k).toArray) := Den_iota' hd k (by omega)
 
 end iota
-
-/-! ## theta:last -/
-
-def lastP : V := lam% S(A("COMP"), A("not"), A("null"), N(2))
-def lastG : V := lam% S(A("CONS"), S(A("COMP"), N(1), N(2)), S(A("COMP"), A("tl"), N(2)))
-
-theorem last_body : L.«theta:last» =
-    .q #[.s "COMP", .n 1, .q #[.s "WHILE", lastP, lastG], lam% S(A("CONS"), K(A("?")), A("id"))] := rfl
-
-section last
-variable {defs : Defs} {reg : Reg} (hd : DedupDefs defs)
-include hd
-
-theorem last_loop : ∀ (l : List V) (cur : V),
-    Den defs reg (.q #[.s "WHILE", lastP, lastG]) (.q #[cur, .q l.toArray]) =
-      some (.q #[l.getLast?.getD cur, .q #[]])
-  | [], cur => by
-    rw [W_stop hd.while_ (b := Mu.tv false)]
-    · rfl
-    · simp [lastP, eC hd.base, compL, eN, select, Den_null_v hd, Den_not_v hd]
-    · rfl
-  | x :: l, cur => by
-    rw [W_step hd.while_ (b := Mu.tv true) (y := .q #[x, .q l.toArray])]
-    · rw [last_loop l x]
-      cases l with
-      | nil => rfl
-      | cons y r => simp [List.getLast?_eq_some_getLast (l := y :: r) (by simp)]
-    · simp [lastP, eC hd.base, compL, eN, select, Den_null_v hd, Den_not_v hd]
-    · rfl
-    · have : ¬ ((l.length : Int) + 1 < 1) := by omega
-      simp [lastG, eC hd.base, eS hd.base, compL, eN, select, Den_tl_v hd, this]
-
-/-- theta:last: a sequence's last member. -/
-theorem Den_last (x : V) (l : List V) :
-    Den defs reg (.s "theta:last") (.q (x :: l).toArray) = some ((x :: l).getLast (by simp)) := by
-  rw [Den_def defs reg hd.last, last_body]
-  simp [eC hd.base, eS hd.base, eK hd.base, eId hd.base, compL]
-  rw [last_loop hd]
-  simp [eN, select, List.getLast?_eq_some_getLast]
-
-end last
 
 /-! ## theta:push and theta:pushed: a sequence built a member at a time -/
 

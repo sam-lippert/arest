@@ -1,16 +1,19 @@
-import LambdaHost.Core.DedupRuns
+import LambdaHost.Core.RunsCost
+import LambdaHost.Core.TextCost
 import LambdaHost.Core.Keyed
 /-
-THE KEYED LOOKUP, UNDER THE MU. lambda/base keys rows once (theta:keyed) and finds a key by halving (theta:below,
-theta:at_key, theta:has_key); Core.FP states what each answers (keyedP, atKeyP, hasKeyP) and Core.Keyed what that is.
-This file proves that lambda/base's definitions, as Core.Tables reads them, answer the same: theta:pows doubles a
-stride while it fits (Den_pows), theta:keyed keys and sorts by rmap:msort (Den_keyed), theta:below tries each stride
-from the greatest (Den_below), and theta:at_text and theta:has_text read from the place after it (Den_at_text,
-Den_has_text). So dedupTable meets CoreDefs (dedupTable_core), and the app's create and the verdict over a relation
-are stated over it (createW_lambda, compileUCr_lambda).
+THE KEYED LOOKUP, UNDER THE MU. lambda/base keys rows once (theta:keyed) into the function from a key's text to its
+rows, as an object the mu applies by metacomposition (Backus 13.3.2), and applies it to a key's text (theta:at_key,
+theta:has_key); Core.FP states what each answers (keyedP, atKeyP, hasKeyP) and Core.Keyed what that is. This file proves
+that lambda/base's definitions, as Core.Tables reads them, answer the same, and in how many steps: a leaf 11 or 13
+(k_leaf), a condition over halves 7 beside the half it takes (k_past), so a lookup in the function of n rows' keys at
+most 13 and 7 for each binary digit of n (lookK_tree), and theta:tree over n leaves 181n - 150 (k_tree). With the key's
+text (vtK) theta:at_key takes 13 steps more (k_at_key) and theta:has_key 17 (k_has_key), whatever number of rows it
+finds. theta:keyed takes its rows' texts and one sort beside a number of steps for each row (k_keyed, keyedK).
 
-Every count stays below 2^62, the bound keyedP and keyedIn hold the rows and strides to, so each + and * the loops
-make stays within the mu's numbers.
+So dedupTable meets CoreDefs (dedupTable_core), and the app's create and the verdict over a relation are stated over it
+(createW_lambda, compileUCr_lambda). The rows are fewer than 2^62, the bound keyedP holds them to, so each + the places
+are counted by stays within the mu's numbers.
 -/
 
 namespace Core
@@ -18,737 +21,540 @@ open Mu Algebra
 
 /-- The definitions the keyed lookup reads, besides theta:dedup's: lambda/base's as written. -/
 structure KeyedDefs (defs : Defs) : Prop extends DedupDefs defs where
-  pows : defs["theta:pows"]? = some L.«theta:pows»
+  past : defs["theta:past"]? = some L.«theta:past»
+  leaf : defs["theta:leaf"]? = some L.«theta:leaf»
+  tree : defs["theta:tree"]? = some L.«theta:tree»
+  node : defs["theta:node"]? = some L.«theta:node»
   keyed : defs["theta:keyed"]? = some L.«theta:keyed»
-  below : defs["theta:below"]? = some L.«theta:below»
-  at_text : defs["theta:at_text"]? = some L.«theta:at_text»
   at_key : defs["theta:at_key"]? = some L.«theta:at_key»
-  has_text : defs["theta:has_text"]? = some L.«theta:has_text»
   has_key : defs["theta:has_key"]? = some L.«theta:has_key»
 
-section prims
+theorem past_body : L.«theta:past» = lam% S(A("COMP"), A("le"), N(2), A("distr")) := rfl
+theorem leaf_body : L.«theta:leaf» = lam% S(A("COMP"), S(A("COND"), S(A("COMP"), A("eq"), N(2)),
+    S(A("COMP"), N(1), N(3)), K(PHI())), A("distr")) := rfl
+theorem tree_body : L.«theta:tree» = lam% S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(3), K(N(1)))),
+    S(A("COMP"), A("apply"), S(A("CONS"), N(2), N(1))), S(A("COMP"), A("theta:node"), S(A("CONS"), N(1), N(2), N(3),
+    S(A("COMP"), A("/"), S(A("CONS"), N(3), K(N(2))))))) := rfl
+def midV : V := lam% S(A("COMP"), A("+"), S(A("CONS"), N(2), N(4)))
+def nodeT : V := .q #[.s "COMP", .n 2, .s "apply", .q #[.s "CONS", midV, .n 1]]
+def nodeR : V := .q #[.s "COMP", .s "theta:tree", .q #[.s "CONS", .n 1, midV,
+  lam% S(A("COMP"), A("-"), S(A("CONS"), N(3), N(4)))]]
+def nodeL : V := lam% S(A("COMP"), A("theta:tree"), S(A("CONS"), N(1), N(2), N(4)))
+theorem node_body : L.«theta:node» = .q #[.s "CONS", lam% K(A("COND")),
+    .q #[.s "CONS", lam% K(A("theta:past")), nodeT], nodeR, nodeL] := rfl
+/-- A row beside the text of its first, as theta:keyed pairs them. -/
+def keyedA : V := lam% S(A("CONS"), S(A("COMP"), A("rmap:vtext"), A("apply")), N(2))
+/-- A run of such pairs as a leaf. -/
+def leafA : V := lam% S(A("CONS"), K(A("theta:leaf")), S(A("COMP"), N(1), N(1)), S(A("ALPHA"), N(2)))
+def treeA : V := lam% S(A("COND"), A("null"), K(S(A("CONST"), PHI())), S(A("COMP"), A("theta:tree"), S(A("CONS"),
+  A("id"), K(N(1)), A("length"))))
+theorem keyed_body : L.«theta:keyed» = .q #[.s "COMP", treeA, .q #[.s "ALPHA", leafA], .s "rmap:runs", .s "rmap:msort",
+    .q #[.s "ALPHA", keyedA], .s "distl"] := rfl
+theorem at_key_body : L.«theta:at_key» =
+    lam% S(A("COMP"), A("apply"), S(A("CONS"), N(2), S(A("COMP"), A("rmap:vtext"), N(1)))) := rfl
+theorem has_key_body : L.«theta:has_key» = lam% S(A("COMP"), A("not"), A("null"), A("theta:at_key")) := rfl
+
+/-! ## The function theta:keyed answers, applied to a text -/
+
+/-- One answer in one count, however the count is added up. -/
+theorem in_steps {v : V} {a b : Nat} (h : a = b) : some (v, a) = some (v, b) := by rw [h]
+
+/-- The steps the function takes at the text t: 7 for each condition it asks, and a leaf's 11 where the text is the
+leaf's, 13 where it is not. -/
+def lookK (t : String) : Obj → Nat
+  | .q [.a _, .q [.a _, .a k], r, l] => 7 + if compare k t != .gt then lookK t r else lookK t l
+  | .q [.a _, .a k, .q _] => if k = t then 11 else 13
+  | _ => 5
+
+/-- The conditions asked over n leaves, at most: the halvings that leave one of n. -/
+theorem passes_mono {a b : Nat} (h : a ≤ b) : passes a ≤ passes b := by
+  unfold passes
+  split
+  · exact Nat.zero_le _
+  · rw [ite_eq_right (by omega)]
+    have h1 := Nat.log2_self_le (n := a - 1) (by omega)
+    have h2 := Nat.lt_log2_self (n := b - 1)
+    have := (Nat.pow_lt_pow_iff_right (by decide : 1 < 2)).mp (show 2 ^ (a - 1).log2 < 2 ^ ((b - 1).log2 + 1) by omega)
+    omega
+
+/-- The function of n leaves takes at most 13 steps and 7 for each halving that leaves one of n. -/
+theorem lookK_tree (t : String) (gs : List (String × List Obj)) : lookK t (treeO gs) ≤ 13 + 7 * passes gs.length := by
+  induction hn : gs.length using Nat.strongRecOn generalizing gs with
+  | ind n ih =>
+  match gs, hn with
+  | [], _ => rw [treeO, lookK] <;> first | omega | (intros; simp_all)
+  | [g], _ => rw [treeO, leafO, lookK]; split <;> omega
+  | g :: g' :: r, hn =>
+    have hlen : r.length + 2 = n := by simpa using hn
+    rw [treeO, nodeO, lookK, passes_half n (by omega)]
+    have hR := ih ((g :: g' :: r).drop ((r.length + 2) / 2)).length (by simp; omega) _ rfl
+    have hL := ih ((g :: g' :: r).take ((r.length + 2) / 2)).length (by simp; omega) _ rfl
+    have mR := passes_mono (a := ((g :: g' :: r).drop ((r.length + 2) / 2)).length) (b := (n + 1) / 2) (by simp; omega)
+    have mL := passes_mono (a := ((g :: g' :: r).take ((r.length + 2) / 2)).length) (b := (n + 1) / 2) (by simp; omega)
+    split <;> omega
+
+section look
 variable {defs : Defs} {reg : Reg} (hd : KeyedDefs defs)
 include hd
 
-theorem Den_ge_s (a b : String) :
-    Den defs reg (.s "ge") (.q #[.s a, .s b]) = some (Mu.tv (compare a b != .lt)) := by
-  rw [eP hd.ge (by decide)]
-  simp [primOr, Mu.prim, Mu.pair, Mu.seq, Mu.cmpAtoms]
+theorem k_le_s (a b : String) :
+    DenK defs reg (.s "le") (.q #[.s a, .s b]) = some (Mu.tv (compare a b != .gt), 1) := by
+  rw [kP hd.le (by decide), Den_le_s hd.toDedupDefs]; rfl
 
-/-- lambda/base's lt, not ∘ ge, on texts. -/
-theorem Den_lt_s (a b : String) :
-    Den defs reg (.s "lt") (.q #[.s a, .s b]) = some (Mu.tv (compare a b == .lt)) := by
-  rw [Den_def defs reg hd.lt, lt_body]
-  have : (!(compare a b != .lt)) = (compare a b == .lt) := by cases compare a b <;> rfl
-  simp [eC hd.base, compL, Den_ge_s hd, Den_not_v hd.toDedupDefs, this]
+/-- theta:past: 6 steps. -/
+theorem k_past (k t : String) : DenK defs reg (.q #[.s "theta:past", .s k]) (.s t) =
+    some (Mu.tv (compare k t != .gt), 6) := by
+  have hr := k_distr hd.toDedupDefs (reg := reg) [.s "theta:past", .s k] (.s t)
+  rw [show V.q #[.s "theta:past", .s k] = V.q (.s "theta:past" :: [.s k]).toArray from rfl, kMeta hd.past,
+    kD hd.past, past_body, kC hd.base]
+  simp only [Steps.compR, hr, List.map_cons, List.map_nil, kN2, k_le_s hd, Option.bind_some, Option.map_some]
 
-theorem Den_times_v (a b : Int) (h₁ : MIN ≤ a * b) (h₂ : a * b ≤ MAX) :
-    Den defs reg (.s "*") (.q #[.n a, .n b]) = some (.n (a * b)) := by
-  rw [eP hd.times (by decide)]
-  have : ¬ (a * b < MIN ∨ a * b > MAX) := by omega
-  simp [primOr, Mu.prim, Mu.pair, Mu.seq, Mu.int, Mu.num, this]
+/-- theta:leaf: 11 steps at its own text and 13 at another. -/
+theorem k_leaf (k t : String) (rows : List V) : DenK defs reg (.q #[.s "theta:leaf", .s k, .q rows.toArray]) (.s t) =
+    some (.q (if k = t then rows else []).toArray, if k = t then 11 else 13) := by
+  have hr := k_distr hd.toDedupDefs (reg := reg) [.s "theta:leaf", .s k, .q rows.toArray] (.s t)
+  have hq : veq (.s k) (.s t) = decide (k = t) := by rw [Bool.eq_iff_iff]; simp [veq]
+  rw [show V.q #[.s "theta:leaf", .s k, .q rows.toArray] = V.q (.s "theta:leaf" :: [.s k, .q rows.toArray]).toArray
+    from rfl, kMeta hd.leaf, kD hd.leaf, leaf_body, kC hd.base]
+  simp only [Steps.compR, hr, List.map_cons, List.map_nil, Option.bind_some, kIf hd.base, kC hd.base, kN2,
+    k_eq hd.toDedupDefs, hq, Option.map_some, isT_tv]
+  by_cases h : k = t
+  · simp only [h, decide_true, ite_true, kN3, kN1, Option.bind_some, Option.map_some]
+  · simp only [h, decide_false, Bool.false_eq_true, ite_false, kK hd.base, Option.map_some]
+    rfl
 
-end prims
+/-- An object of the shape theta:keyed answers, applied to a text, answers what lookO says of it in lookK steps. -/
+theorem k_look (t : String) (ix : Obj) : ∀ v, lookO t ix = some v →
+    DenK defs reg ix.toV (.s t) = some (v.toV, lookK t ix) := by
+  induction hn : sizeOf ix using Nat.strongRecOn generalizing ix with
+  | ind n ih =>
+  intro v h
+  unfold lookO at h
+  split at h
+  · rename_i h1 h2 k r l
+    split at h
+    · rename_i hc
+      obtain ⟨rfl, rfl⟩ := hc
+      simp only [toV_q, List.map_cons, List.map_nil, toV_a]
+      rw [show (V.q [V.s "COND", V.q [V.s "theta:past", V.s k].toArray, r.toV, l.toV].toArray) =
+        V.q #[.s "COND", V.q #[.s "theta:past", .s k], r.toV, l.toV] from rfl, kIf hd.base, k_past hd, Option.bind_some,
+        isT_tv, lookK]
+      split at h
+      · rename_i ht
+        simp only [ht, ite_true]
+        rw [ih _ (by subst hn; simp; omega) r rfl v h]
+        rfl
+      · rename_i ht
+        simp only [ht, ite_false, Bool.false_eq_true]
+        rw [ih _ (by subst hn; simp; omega) l rfl v h]
+        rfl
+    · cases h
+  · rename_i h1 k rows
+    split at h
+    · rename_i hc
+      subst hc
+      injection h with h
+      subst h
+      simp only [toV_q, List.map_cons, List.map_nil, toV_a, lookK]
+      rw [show (V.q [V.s "theta:leaf", V.s k, V.q (rows.map Obj.toV).toArray].toArray) =
+        V.q #[.s "theta:leaf", .s k, .q (rows.map Obj.toV).toArray] from rfl, k_leaf hd]
+      by_cases hk : k = t <;> simp [hk]
+    · cases h
+  · rename_i h1
+    split at h
+    · rename_i hc
+      subst hc
+      injection h with h
+      subst h
+      exact kK hd.base _ _
+    · cases h
+  · cases h
 
-/-! ## theta:pows -/
+/-- theta:at_key: the function applied to the key's text, 14 steps beside its own and the text's. -/
+theorem k_at_key (k ix v : Obj) (h : lookO (DS.vt k) ix = some v) :
+    DenK defs reg (.s "theta:at_key") (Obj.q [k, ix]).toV = some (v.toV, 14 + vtK k + lookK (DS.vt k) ix) := by
+  have hl := k_look hd (reg := reg) (DS.vt k) ix v h
+  rw [kD hd.at_key, at_key_body, toV_q]
+  simp only [List.map_cons, List.map_nil, kC hd.base, kS hd.base, Steps.compR, seqK, kN1, kN2,
+    k_vtext hd.toDedupDefs, k_apply hd.toDedupDefs, hl, Option.bind_some, Option.map_some, List.length_cons,
+    List.length_nil]
+  congr 2
+  omega
 
-/-- The stride 2^i, as the mu's number. -/
-def strideV (i : Nat) : V := .n ((2 ^ i : Nat) : Int)
+/-- theta:has_key: whether that answers a row, 4 steps more. -/
+theorem k_has_key (k ix v : Obj) (rows : List Obj) (h : lookO (DS.vt k) ix = some (.q rows))
+    (hv : v = tv !rows.isEmpty) :
+    DenK defs reg (.s "theta:has_key") (Obj.q [k, ix]).toV = some (v.toV, 18 + vtK k + lookK (DS.vt k) ix) := by
+  subst hv
+  rw [kD hd.has_key, has_key_body, kC hd.base]
+  simp only [Steps.compR, k_at_key hd k ix _ h, Option.bind_some]
+  simp only [toV_q rows, k_null hd.toDedupDefs, k_not hd.toDedupDefs, Option.bind_some, Option.map_some,
+    List.isEmpty_map, toV_tv]
+  exact in_steps (by omega)
 
-/-- The strides 2^j, ..., 2, 1. -/
-def stridesV (j : Nat) : List V := (List.range (j + 1)).reverse.map strideV
+end look
 
-theorem stridesV_succ (j : Nat) : stridesV (j + 1) = strideV (j + 1) :: stridesV j := by
-  simp only [stridesV]
-  rw [List.range_succ, List.reverse_append, List.map_append]
-  rfl
+/-! ## theta:tree -/
 
-theorem stridesV_head (j : Nat) : stridesV j = strideV j :: (stridesV j).tail := by
-  cases j with
-  | zero => rfl
-  | succ j => rw [stridesV_succ]; rfl
+/-- A leaf as the mu's value. -/
+abbrev leafV (g : String × List Obj) : V := (leafO g).toV
 
-def powsP : V := lam% S(A("COMP"), A("le"), S(A("CONS"), S(A("COMP"), A("*"), S(A("CONS"), K(N(2)),
-  S(A("COMP"), N(1), N(2)))), N(1)))
-def powsG : V := lam% S(A("CONS"), N(1), S(A("COMP"), A("apndl"), S(A("CONS"), S(A("COMP"), A("*"),
-  S(A("CONS"), K(N(2)), S(A("COMP"), N(1), N(2)))), N(2))))
-
-theorem pows_body : L.«theta:pows» = .q #[.s "COND", lam% S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(N(0)))),
-    lam% K(PHI()), .q #[.s "COMP", .n 2, .q #[.s "WHILE", powsP, powsG], lam% S(A("CONS"), A("id"), K(S(N(1))))]] :=
-  rfl
-
-section pows
+section tree
 variable {defs : Defs} {reg : Reg} (hd : KeyedDefs defs)
 include hd
 
-theorem Den_twice (j : Nat) (hj : 2 ^ j < 2 ^ 62) :
-    Den defs reg (.s "*") (.q #[.n 2, strideV j]) = some (strideV (j + 1)) := by
-  have e : 2 ^ (j + 1) = 2 * 2 ^ j := by rw [Nat.pow_succ]; omega
-  simp only [strideV, e]
-  generalize 2 ^ j = k at hj ⊢
-  rw [Den_times_v hd _ _ (by simp only [MIN]; omega) (by simp only [MAX]; omega)]
-  congr 2 <;> omega
+/-- theta:tree over a part of the leaves, one or more: the function of those leaves (treeO), in 181 steps for each and
+150 fewer. -/
+theorem k_tree (gs : List (String × List Obj)) (hE : gs.length < 2 ^ 62) :
+    ∀ (n : Nat) (pre mid post : List (String × List Obj)), gs = pre ++ mid ++ post → mid.length = n → 1 ≤ n →
+      DenK defs reg (.s "theta:tree")
+          (.q #[.q (gs.map leafV).toArray, .n ((pre.length + 1 : Nat) : Int), .n (n : Int)]) =
+        some ((treeO mid).toV, 181 * n - 150) := by
+  intro n
+  induction n using Nat.strongRecOn with
+  | ind n ih =>
+  intro pre mid post hgs hmid h1
+  have hlen : gs.length = pre.length + mid.length + post.length := by rw [hgs]; simp [Nat.add_assoc]
+  have ht : DenK defs reg (lam% S(A("COMP"), A("eq"), S(A("CONS"), N(3), K(N(1)))))
+      (.q #[.q (gs.map leafV).toArray, .n ((pre.length + 1 : Nat) : Int), .n (n : Int)]) =
+      some (Mu.tv (decide (n = 1)), 16) := by
+    have hq : veq (.n (n : Int)) (.n 1) = decide (n = 1) := by
+      by_cases h : n = 1 <;> simp [veq, h]
+      omega
+    simp only [kC hd.base, kS hd.base, kK hd.base, Steps.compR, seqK, kN3, k_eq hd.toDedupDefs, hq, Option.bind_some,
+      Option.map_some, List.length_cons, List.length_nil]
+  rw [kD hd.tree, tree_body, kIf hd.base, ht, Option.bind_some, isT_tv]
+  by_cases hn1 : n = 1
+  · obtain ⟨g, rfl⟩ : ∃ g, mid = [g] := List.length_eq_one_iff.mp (hmid.trans hn1)
+    have hp := k_place hd.toDedupDefs (reg := reg) (gs.map leafV) (pre.length + 1) (by omega) (by simp; omega)
+    have hg : (gs.map leafV)[pre.length + 1 - 1]'(by simp; omega) = leafV g := by
+      simp [hgs, List.getElem_append]
+    rw [hg] at hp
+    subst hn1
+    rw [treeO]
+    simp only [decide_true, ite_true, kC hd.base, kS hd.base, Steps.compR, seqK, kN1, kN2, hp, Option.bind_some,
+      Option.map_some, List.length_cons, List.length_nil]
+  · have hdiv := k_half hd.toDedupDefs (reg := reg) n (by simp only [MAX]; omega)
+    have hst : DenK defs reg (lam% S(A("CONS"), N(1), N(2), N(3), S(A("COMP"), A("/"), S(A("CONS"), N(3), K(N(2)))))) 
+        (.q #[.q (gs.map leafV).toArray, .n ((pre.length + 1 : Nat) : Int), .n (n : Int)]) =
+        some (.q #[.q (gs.map leafV).toArray, .n ((pre.length + 1 : Nat) : Int), .n (n : Int),
+          .n ((n / 2 : Nat) : Int)], 29) := by
+      simp only [kC hd.base, kS hd.base, kK hd.base, Steps.compR, seqK, kN1, kN2, kN3, hdiv, Option.bind_some,
+        Option.map_some, List.length_cons, List.length_nil]
+    generalize hh : n / 2 = h at hst
+    have hplus : DenK defs reg (.s "+") (.q #[.n ((pre.length + 1 : Nat) : Int), .n (h : Int)]) =
+        some (.n ((pre.length + h + 1 : Nat) : Int), 1) := by
+      rw [k_plus hd.toDedupDefs _ _ (by simp only [MIN]; omega) (by simp only [MAX]; omega)]
+      congr 3; omega
+    have hminus : DenK defs reg (.s "-") (.q #[.n (n : Int), .n (h : Int)]) = some (.n ((n - h : Nat) : Int), 1) := by
+      rw [k_minus hd.toDedupDefs _ _ (by simp only [MIN]; omega) (by simp only [MAX]; omega)]
+      congr 3; omega
+    generalize hx : V.q #[.q (gs.map leafV).toArray, .n ((pre.length + 1 : Nat) : Int), .n (n : Int), .n (h : Int)] = x
+      at hst
+    have s1 : DenK defs reg (.n 1) x = some (.q (gs.map leafV).toArray, 1) := by rw [← hx]; exact kN1 _ _
+    have s2 : DenK defs reg (.n 2) x = some (.n ((pre.length + 1 : Nat) : Int), 1) := by rw [← hx]; exact kN2 _ _ _
+    have s3 : DenK defs reg (.n 3) x = some (.n (n : Int), 1) := by rw [← hx]; exact kN3 _ _ _ _
+    have s4 : DenK defs reg (.n 4) x = some (.n (h : Int), 1) := by rw [← hx]; exact kN4 _ _ _ _ _
+    have hmid4 : DenK defs reg midV x = some (.n ((pre.length + h + 1 : Nat) : Int), 12) := by
+      simp only [midV, kC hd.base, kS hd.base, Steps.compR, seqK, s2, s4, hplus, Option.bind_some, Option.map_some,
+        List.length_cons, List.length_nil]
+    have hhm : h < mid.length := by omega
+    have htd : mid.take h ++ mid.drop h = mid := List.take_append_drop h mid
+    have hR := ih (n - h) (by omega) (pre ++ mid.take h) (mid.drop h) post
+      (by rw [hgs]; simp only [List.append_assoc]; rw [← List.append_assoc (mid.take h), htd])
+      (by simp; omega) (by omega)
+    have hL := ih h (by omega) pre (mid.take h) (mid.drop h ++ post)
+      (by rw [hgs]; simp only [List.append_assoc]; rw [← List.append_assoc (mid.take h), htd])
+      (by simp; omega) (by omega)
+    rw [show (pre ++ mid.take h).length + 1 = pre.length + h + 1 by simp; omega] at hR
+    have hp := k_place hd.toDedupDefs (reg := reg) (gs.map leafV) (pre.length + h + 1) (by omega) (by simp; omega)
+    have hg : (gs.map leafV)[pre.length + h + 1 - 1]'(by simp; omega) = leafV (mid[h]'hhm) := by
+      simp [hgs, List.getElem_append, hhm]
+    rw [hg] at hp
+    have hT : DenK defs reg nodeT x = some (.s (mid[h]'hhm).1, 25) := by
+      have h2 : DenK defs reg (.n 2) (leafV (mid[h]'hhm)) = some (.s (mid[h]'hhm).1, 1) := kN2 _ _ _
+      simp only [nodeT, kC hd.base, kS hd.base, Steps.compR, seqK, hmid4, s1, hp, h2, Option.bind_some, Option.map_some,
+        List.length_cons, List.length_nil]
+    have hRR : DenK defs reg nodeR x = some ((treeO (mid.drop h)).toV, 35 + (181 * (n - h) - 150)) := by
+      simp only [nodeR, kC hd.base, kS hd.base, Steps.compR, seqK, hmid4, s1, s3, s4, hminus, hR, Option.bind_some,
+        Option.map_some, List.length_cons, List.length_nil]
+      exact in_steps (by omega)
+    have hLL : DenK defs reg nodeL x = some ((treeO (mid.take h)).toV, 13 + (181 * h - 150)) := by
+      simp only [nodeL, kC hd.base, kS hd.base, Steps.compR, seqK, s1, s2, s4, hL, Option.bind_some, Option.map_some,
+        List.length_cons, List.length_nil]
+      exact in_steps (by omega)
+    have hN : DenK defs reg (.s "theta:node") x =
+        some (V.q #[.s "COND", .q #[.s "theta:past", .s (mid[h]'hhm).1], (treeO (mid.drop h)).toV,
+          (treeO (mid.take h)).toV], 102 + (181 * (n - h) - 150) + (181 * h - 150)) := by
+      rw [kD hd.node, node_body]
+      simp only [kS hd.base, kK hd.base, seqK, hT, hRR, hLL, Option.bind_some, Option.map_some, List.length_cons,
+        List.length_nil]
+      exact in_steps (by omega)
+    have htree : (treeO mid).toV = V.q #[.s "COND", .q #[.s "theta:past", .s (mid[h]'hhm).1], (treeO (mid.drop h)).toV,
+        (treeO (mid.take h)).toV] := by
+      match mid, hmid, hhm with
+      | [], hmid, _ => simp at hmid; omega
+      | [_], hmid, _ => simp at hmid; omega
+      | g :: g' :: r, hmid, hhm =>
+        have hr : (r.length + 2) / 2 = h := by simp at hmid; omega
+        rw [treeO, hr, nodeO, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hhm, Option.getD_some]
+        simp only [toV_q, List.map_cons, List.map_nil, toV_a]
+    simp only [hn1, decide_false, Bool.false_eq_true, ite_false, kC hd.base, Steps.compR, hst, hN, Option.bind_some,
+      Option.map_some, htree]
+    exact in_steps (by omega)
 
-theorem Den_le_strideV (j n : Nat) :
-    Den defs reg (.s "le") (.q #[strideV j, .n (n : Int)]) = some (Mu.tv (decide (2 ^ j ≤ n))) := by
-  rw [strideV, Den_le_n hd.toDedupDefs]
-  generalize 2 ^ j = k
-  simp
-
-theorem pows_test (n j : Nat) (hj : 2 ^ j ≤ n) (hn : n < 2 ^ 62) :
-    Den defs reg powsP (.q #[.n (n : Int), .q (stridesV j).toArray]) = some (Mu.tv (decide (2 ^ (j + 1) ≤ n))) := by
-  rw [stridesV_head j]
-  simp [powsP, eC hd.base, eS hd.base, eK hd.base, compL, eN1, eN2, Den_twice hd j (by omega), Den_le_strideV hd]
-
-theorem pows_step (n j : Nat) (hj : 2 ^ j ≤ n) (hn : n < 2 ^ 62) :
-    Den defs reg powsG (.q #[.n (n : Int), .q (stridesV j).toArray]) =
-      some (.q #[.n (n : Int), .q (stridesV (j + 1)).toArray]) := by
-  rw [stridesV_succ, stridesV_head j]
-  simp [powsG, eC hd.base, eS hd.base, eK hd.base, compL, eN1, eN2, Den_twice hd j (by omega),
-    Den_apndl_v hd.toDedupDefs]
-
-theorem pows_loop (n : Nat) (hn : n < 2 ^ 62) (h0 : n ≠ 0) : ∀ (m j : Nat), j + m = n.log2 →
-    Den defs reg (.q #[.s "WHILE", powsP, powsG]) (.q #[.n (n : Int), .q (stridesV j).toArray]) =
-      some (.q #[.n (n : Int), .q (stridesV n.log2).toArray])
-  | 0, j, hm => by
-    have hj : j = n.log2 := by omega
-    subst hj
-    have hlt : n < 2 ^ (n.log2 + 1) := Nat.lt_log2_self
-    rw [W_stop hd.while_ (pows_test hd n n.log2 (Nat.log2_self_le h0) hn)]
-    simpa [isT_tv] using hlt
-  | m + 1, j, hm => by
-    have hle : 2 ^ (j + 1) ≤ n :=
-      Nat.le_trans (Nat.pow_le_pow_right (by decide) (by omega)) (Nat.log2_self_le h0)
-    have hj : 2 ^ j ≤ n := Nat.le_trans (Nat.pow_le_pow_right (by decide) (by omega)) hle
-    rw [W_step hd.while_ (pows_test hd n j hj hn) (by simp [isT_tv, hle]) (pows_step hd n j hj hn)]
-    exact pows_loop n hn h0 m (j + 1) (by omega)
-
-/-- theta:pows: a count to the powers of two not above it, the greatest first. -/
-theorem Den_pows (n : Nat) (hn : n < 2 ^ 62) :
-    Den defs reg (.s "theta:pows") (.n (n : Int)) = some (.q ((powsL n).map fun p : Nat => V.n (p : Int)).toArray) := by
-  rw [Den_def defs reg hd.pows, pows_body, eIf hd.base]
-  by_cases h0 : n = 0
-  · subst h0
-    simp [eC hd.base, eS hd.base, eK hd.base, eId hd.base, compL, Den_eq_v hd.toDedupDefs, veq, powsL, isT_tv]
-  · have hpw : ((powsL n).map fun p : Nat => V.n (p : Int)) = stridesV n.log2 := by
-      simp [powsL, h0, stridesV, strideV, List.map_map, Function.comp_def]
-    have h1 : (#[V.n 1] : Array V) = (stridesV 0).toArray := rfl
-    have hl := pows_loop hd (reg := reg) n hn h0 n.log2 0 (by omega)
-    simp [eC hd.base, eS hd.base, eK hd.base, eId hd.base, compL, Den_eq_v hd.toDedupDefs, veq, h0, isT_tv]
-    rw [h1, hl, hpw, Option.bind_some, eN2]
-
-end pows
+end tree
 
 /-! ## theta:keyed -/
 
-/-- A row beside the text of its first, as theta:keyed pairs them. -/
-def keyedA : V := lam% S(A("CONS"), S(A("COMP"), A("rmap:vtext"), A("apply"), S(A("CONS"), N(1), N(2))), N(2))
+/-- The text a row is ordered by, as the keyed order reads it from its value, and the row as the mu's value. -/
+def encE (e : String × Obj) : V := .q #[.s e.1, e.2.toV]
 
-theorem keyed_body : L.«theta:keyed» = .q #[.s "COMP", lam% S(A("CONS"), S(A("COMP"), A("theta:pows"), A("length")),
-    A("id")), .s "rmap:msort", .q #[.s "ALPHA", keyedA], .s "distl"] := rfl
+/-- The steps of the text a row is keyed by, its first's. -/
+def rowTextK : Obj → Nat
+  | .q (k :: _) => vtK k
+  | _ => 0
 
-/-- The text a row is ordered by, as the keyed order reads it from its value. -/
-theorem keyS_toV : ∀ o : Obj, keyS o.toV = keyK o
-  | .q (.a _ :: _) => rfl
-  | .q (.n _ :: _) => rfl
-  | .q (.q _ :: _) => rfl
-  | .q [] => rfl
-  | .a _ => rfl
-  | .n _ => rfl
+/-- The most steps rmap:msort takes at n members (k_msort). -/
+def sortK (n : Nat) : Nat := 26 + 690 * n + (n.log2 + 1) * (636 + 195 * n)
 
-theorem keyEntry_some (r e : Obj) (h : keyEntry r = some e) :
-    ∃ k rest, r = .q (k :: rest) ∧ e = .q [.a (DS.vt k), .q (k :: rest)] := by
+/-- The most steps theta:keyed takes at rows keyed by their first: their firsts' texts, one sort, one cut into runs, and
+213 for each row. -/
+def keyedK (rows : List Obj) : Nat :=
+  26 + 213 * rows.length + (rows.map rowTextK).sum + sortK rows.length + runsK rows.length
+
+theorem keyEnt_some (r : Obj) (e : String × Obj) (h : keyEnt r = some e) :
+    ∃ k rest, r = .q (k :: rest) ∧ e = (DS.vt k, .q (k :: rest)) := by
   match r, h with
-  | .q (k :: rest), h => exact ⟨k, rest, rfl, by simp [keyEntry] at h; exact h.symm⟩
+  | .q (k :: rest), h => exact ⟨k, rest, rfl, by simp [keyEnt] at h; exact h.symm⟩
 
-theorem keyEntry_mapM : ∀ (rows es : List Obj), rows.mapM keyEntry = some es →
-    es.length = rows.length ∧ ∀ e ∈ es, ∃ t r, e = .q [.a t, r]
-  | [], es, h => by simp at h; subst h; simp
+theorem keyEnt_length : ∀ (rows : List Obj) (es : List (String × Obj)), rows.mapM keyEnt = some es →
+    es.length = rows.length
+  | [], es, h => by simp at h; subst h; rfl
   | r :: rows, es, h => by
     rw [List.mapM_cons] at h
-    cases he : keyEntry r with
+    cases he : keyEnt r with
     | none => simp [he] at h
     | some e =>
-      cases hr : rows.mapM keyEntry with
+      cases hr : rows.mapM keyEnt with
       | none => simp [he, hr] at h
       | some es' =>
         simp [he, hr] at h
         subst h
-        obtain ⟨hl, hs⟩ := keyEntry_mapM rows es' hr
-        obtain ⟨k, rest, _, rfl⟩ := keyEntry_some r e he
-        refine ⟨by simp [hl], ?_⟩
-        intro x hx
-        rcases List.mem_cons.mp hx with rfl | hx
-        · exact ⟨_, _, rfl⟩
-        · exact hs x hx
+        simp [keyEnt_length rows es' hr]
+
+theorem runsL_map {β γ : Type} (same : β → β → Bool) (same' : γ → γ → Bool) (f : β → γ)
+    (h : ∀ a b, same' (f a) (f b) = same a b) :
+    ∀ l : List β, DS.runsL same' (l.map f) = (DS.runsL same l).map (·.map f)
+  | [] => rfl
+  | [_] => rfl
+  | a :: b :: l => by
+    have ih := runsL_map same same' f h (b :: l)
+    simp only [List.map_cons] at ih
+    simp only [List.map_cons, DS.runsL, h, ih]
+    split
+    · cases DS.runsL same (b :: l) <;> rfl
+    · rfl
 
 section keyed
 variable {defs : Defs} {reg : Reg} (hd : KeyedDefs defs)
 include hd
 
-theorem Den_keyEntry (r e : Obj) (h : keyEntry r = some e) :
-    Den defs reg keyedA (Obj.q [.n 1, r]).toV = some e.toV := by
-  obtain ⟨k, rest, rfl, rfl⟩ := keyEntry_some r e h
-  simp [keyedA, eS hd.base, eC hd.base, compL, Obj.toV, Obj.toVL, eN1, eN2, Den_apply_v hd.toDedupDefs]
-  rw [Den_vtext hd.toDedupDefs]
-  rfl
+theorem k_keyEnt (r : Obj) (e : String × Obj) (h : keyEnt r = some e) :
+    DenK defs reg keyedA (Obj.q [.n 1, r]).toV = some (encE e, 12 + rowTextK r) := by
+  obtain ⟨k, rest, rfl, rfl⟩ := keyEnt_some r e h
+  have hv := k_vtext hd.toDedupDefs (reg := reg) k
+  have ha : DenK defs reg (.s "apply") (V.q (V.n 1 :: V.q (k.toV :: Obj.toVL rest).toArray :: []).toArray) =
+      some (k.toV, 2) := by
+    have := k_apply hd.toDedupDefs (reg := reg) (.n 1) (V.q (k.toV :: Obj.toVL rest).toArray)
+    rw [kN1] at this
+    exact this
+  have hx : (Obj.q [.n 1, .q (k :: rest)]).toV = V.q (V.n 1 :: V.q (k.toV :: Obj.toVL rest).toArray :: []).toArray := by
+    simp [Obj.toV, Obj.toVL]
+  rw [hx]
+  simp only [keyedA, kS hd.base, kC hd.base, Steps.compR, seqK, kN2, ha, hv, Option.bind_some, Option.map_some,
+    List.length_cons, List.length_nil, rowTextK]
+  congr 1
+  refine Prod.ext ?_ (by simp only; omega)
+  simp [encE, Obj.toV, Obj.toVL]
 
-theorem keyed_mapM : ∀ (rows es : List Obj), rows.mapM keyEntry = some es →
-    (rows.map fun r => (Obj.q [.n 1, r]).toV).mapM (Den defs reg keyedA) = some (es.map Obj.toV)
+theorem k_keyRows : ∀ (rows : List Obj) (es : List (String × Obj)), rows.mapM keyEnt = some es →
+    seqK (DenK defs reg keyedA) (rows.map fun r => (Obj.q [.n 1, r]).toV) =
+      some (es.map encE, 12 * rows.length + (rows.map rowTextK).sum)
   | [], es, h => by simp at h; subst h; rfl
   | r :: rows, es, h => by
     rw [List.mapM_cons] at h
-    cases he : keyEntry r with
+    cases he : keyEnt r with
     | none => simp [he] at h
     | some e =>
-      cases hr : rows.mapM keyEntry with
+      cases hr : rows.mapM keyEnt with
       | none => simp [he, hr] at h
       | some es' =>
         simp [he, hr] at h
         subst h
-        rw [List.map_cons, List.mapM_cons, Den_keyEntry hd r e he, keyed_mapM rows es' hr]
-        rfl
+        simp only [List.map_cons, seqK, k_keyEnt hd r e he, k_keyRows rows es' hr, Option.bind_some, Option.map_some,
+          List.length_cons, List.sum_cons]
+        congr 2
+        omega
 
-/-- theta:keyed of rows keyed by their first: the strides of their count, and each row beside the text of its first,
-ordered by that text (keyedP). -/
-theorem Den_keyed (rows es : List Obj) (hm : rows.mapM keyEntry = some es) (hn : rows.length < 2 ^ 62) :
-    Den defs reg (.s "theta:keyed") (Obj.q [.n 1, .q rows]).toV =
-      some (Obj.q [.q ((powsL rows.length).map .n), .q (DS.isort leK es)]).toV := by
-  obtain ⟨hlen, hshape⟩ := keyEntry_mapM rows es hm
-  have hA : Den defs reg (.q #[.s "ALPHA", keyedA]) (Obj.q (rows.map fun z => .q [.n 1, z])).toV =
-      some (.q (es.map Obj.toV).toArray) := by
-    rw [toV_q, eA hd.base, List.toList_toArray, List.map_map]
-    rw [show (Obj.toV ∘ fun z => Obj.q [.n 1, z]) = fun r => (Obj.q [.n 1, r]).toV from rfl, keyed_mapM hd rows es hm]
+/-- A run of pairs as a leaf: 18 steps and one for each pair. -/
+theorem k_leafA (r : List (String × Obj)) (hr : r ≠ []) :
+    DenK defs reg leafA (.q (r.map encE).toArray) = some (leafV (leafOf r), 18 + r.length) := by
+  obtain ⟨e, es, rfl⟩ := List.exists_cons_of_ne_nil hr
+  have h2 : seqK (DenK defs reg (.n 2)) ((e :: es).map encE) =
+      some ((e :: es).map fun e => e.2.toV, 1 * (e :: es).length) := by
+    rw [seqK_map]
+    exact seqK_const _ _ 1 _ fun x _ => kN2 _ _ _
+  have h1 : DenK defs reg (.n 1) (.q ((e :: es).map encE).toArray) = some (encE e, 1) := kN1 _ _
+  have h1' : DenK defs reg (.n 1) (encE e) = some (.s e.1, 1) := kN1 _ _
+  simp only [leafA, kS hd.base, kC hd.base, kA hd.base, kK hd.base, Steps.compR, seqK, h1, h1', h2, Option.bind_some,
+    Option.map_some, List.length_cons, List.length_nil]
+  refine congrArg some (Prod.ext ?_ (by simp only; omega))
+  simp [leafV, leafO, leafOf, Function.comp_def]
+
+/-- theta:keyed of rows keyed by their first, fewer than 2^62: the function from a text to the rows it is the first's
+text of (keyedP), in at most keyedK steps. -/
+theorem k_keyed (rows : List Obj) (es : List (String × Obj)) (hm : rows.mapM keyEnt = some es)
+    (hn : rows.length < 2 ^ 62) :
+    Within defs reg (.s "theta:keyed") (Obj.q [.n 1, .q rows]).toV (treeO (groupsL (DS.isort leE es))).toV
+      (keyedK rows) := by
+  have hlen := keyEnt_length rows es hm
+  have hl : DenK defs reg (.s "distl") (Obj.q [.n 1, .q rows]).toV =
+      some ((Obj.q (rows.map fun z => .q [.n 1, z])).toV, 1) := by
+    rw [kP hd.distl (by decide), Den_distl hd.toBaseDefs]; rfl
+  have hA : DenK defs reg (.q #[.s "ALPHA", keyedA]) (Obj.q (rows.map fun z => .q [.n 1, z])).toV =
+      some (.q (es.map encE).toArray, 1 + (12 * rows.length + (rows.map rowTextK).sum)) := by
+    rw [toV_q, kA hd.base, List.toList_toArray, List.map_map]
+    rw [show (Obj.toV ∘ fun z => Obj.q [.n 1, z]) = fun r => (Obj.q [.n 1, r]).toV from rfl, k_keyRows hd rows es hm]
     rfl
-  have hc : Cmp (defs := defs) (reg := reg) (fun v => V.s (keyS v)) leV (es.map Obj.toV) := by
+  have hc : Cmp (defs := defs) (reg := reg) (fun v => V.s (keyS v)) leV (es.map encE) := by
     intro x hx y hy
     obtain ⟨a, ha, rfl⟩ := List.mem_map.mp hx
     obtain ⟨b, hb, rfl⟩ := List.mem_map.mp hy
-    obtain ⟨t, r, rfl⟩ := hshape a ha
-    obtain ⟨t', r', rfl⟩ := hshape b hb
-    refine ⟨by simp [Obj.toV, Obj.toVL, keyS, select], by simp [Obj.toV, Obj.toVL, keyS, select], ?_⟩
+    refine ⟨by simp [encE, keyS, select], by simp [encE, keyS, select], ?_⟩
     rw [Den_le_s hd.toDedupDefs]; rfl
-  have hs := Den_msort hd.toDedupDefs (reg := reg) (fun v => V.s (keyS v)) leV (es.map Obj.toV) hc
+  obtain ⟨cs, hs, hscle⟩ := k_msort hd.toDedupDefs (reg := reg) (fun v => V.s (keyS v)) leV (es.map encE) hc
     (by simp [hlen]; omega)
     (fun a b h => Keyed.leE_tot (keyS a, .n 0) (keyS b, .n 0) h)
     (fun a b c h₁ h₂ => Keyed.leE_trans (keyS a, .n 0) (keyS b, .n 0) (keyS c, .n 0) h₁ h₂)
-  rw [DS.isort_map (le := leK) Obj.toV (fun a b => by simp only [leV, leK, keyS_toV])] at hs
-  have hsl : (DS.isort leK es).length = rows.length := by rw [(DS.isort_perm _).length_eq, hlen]
-  rw [Den_def defs reg hd.keyed, keyed_body, eC hd.base]
-  simp only [compL, Option.bind_eq_bind, Option.bind_some]
-  rw [Den_distl hd.toBaseDefs, Option.bind_some, hA, Option.bind_some, hs, Option.bind_some]
-  simp [eS hd.base, eC hd.base, compL, eId hd.base, Den_length_v hd.toDedupDefs, hsl, Den_pows hd _ hn, Obj.toV]
-  simp only [Obj.toVL, toV_q, List.map_map]
-  rfl
+  rw [DS.isort_map (le := leE) encE (fun a b => rfl)] at hs
+  rw [List.length_map, hlen] at hscle
+  generalize hS : DS.isort leE es = srt at hs ⊢
+  have hsl : srt.length = rows.length := by rw [← hS, (DS.isort_perm _).length_eq, hlen]
+  obtain ⟨cr, hr, hrcle⟩ := k_runs hd.toDedupDefs (reg := reg) (fun v => V.s (keyS v)) (srt.map encE)
+    (by simp [hsl]; omega) (by
+      intro x hx
+      obtain ⟨a, _, rfl⟩ := List.mem_map.mp hx
+      simp [encE, keyS, select])
+  rw [runsL_map sameE _ encE (fun a b => by simp [sameK, encE, keyS, veq, sameE]), encR, List.map_map] at hr
+  rw [List.length_map, hsl] at hrcle
+  have hne := runsL_ne sameE srt
+  have hrl := runsL_length sameE srt
+  have hfl := congrArg List.length (runsL_flatten sameE srt)
+  have hgl : (groupsL srt).length = (DS.runsL sameE srt).length := by simp [groupsL]
+  have hleaves : seqK (DenK defs reg leafA) ((DS.runsL sameE srt).map
+      ((fun r : List V => V.q r.toArray) ∘ fun r => r.map encE)) =
+      some ((groupsL srt).map leafV, ((DS.runsL sameE srt).map fun r => 18 + r.length).sum) := by
+    rw [seqK_map, groupsL, List.map_map]
+    exact seqK_each _ _ _ _ fun r hr => k_leafA hd r (hne r hr).1
+  have hsum : ∀ L : List (List (String × Obj)), (L.map fun r => 18 + r.length).sum =
+      18 * L.length + L.flatten.length := by
+    intro L
+    induction L with
+    | nil => rfl
+    | cons r L ih =>
+      simp only [List.map_cons, List.sum_cons, List.length_cons, List.flatten_cons, List.length_append, ih]
+      omega
+  rw [hsum, hfl, ← hgl, hsl] at hleaves
+  rw [← hgl, hsl] at hrl
+  have hT : Within defs reg treeA (.q ((groupsL srt).map leafV).toArray) (treeO (groupsL srt)).toV
+      (20 + 181 * (groupsL srt).length) := by
+    generalize groupsL srt = gs at hrl
+    cases gs with
+    | nil =>
+      refine ⟨1 + 1 + 5, ?_, by omega⟩
+      rw [treeA, kIf hd.base]
+      have := k_null hd.toDedupDefs (reg := reg) []
+      rw [List.map_nil, this]
+      simp only [List.isEmpty_nil, isT_tv, Option.bind_some, ite_true, kK hd.base, Option.map_some]
+      rw [treeO]; rfl
+    | cons g gs =>
+      have ht : DenK defs reg (.s "theta:tree") (.q #[.q ((g :: gs).map leafV).toArray, .n 1,
+          .n ((g :: gs).length : Int)]) = some ((treeO (g :: gs)).toV, 181 * (g :: gs).length - 150) :=
+        k_tree hd (reg := reg) (g :: gs) (by omega) (g :: gs).length [] (g :: gs) [] (by simp) rfl (by simp)
+      have hL := k_length hd.toDedupDefs (reg := reg) ((g :: gs).map leafV)
+      rw [List.length_map] at hL
+      have hN := k_null hd.toDedupDefs (reg := reg) ((g :: gs).map leafV)
+      have he : ((g :: gs).map leafV).isEmpty = false := rfl
+      generalize (g :: gs).map leafV = ls at ht hL hN he ⊢
+      generalize (g :: gs).length = m at ht hL ⊢
+      refine ⟨1 + 1 + (1 + (0 + 16 + (181 * m - 150))), ?_, by omega⟩
+      have hs : DenK defs reg (lam% S(A("CONS"), A("id"), K(N(1)), A("length"))) (.q ls.toArray) =
+          some (.q #[.q ls.toArray, .n 1, .n (m : Int)], 16) := by
+        simp only [kS hd.base, kK hd.base, kId hd.base, seqK, hL, Option.bind_some, Option.map_some, List.length_cons,
+          List.length_nil]
+      rw [treeA, kIf hd.base, hN, he]
+      simp only [isT_tv, Option.bind_some, Bool.false_eq_true, ite_false, kC hd.base, Steps.compR, hs, ht,
+        Option.map_some]
+  obtain ⟨ct, hct, hctle⟩ := hT
+  refine ⟨1 + (1 + (0 + 1 + (1 + (12 * rows.length + (rows.map rowTextK).sum)) + cs + cr +
+    (1 + (18 * (groupsL srt).length + rows.length)) + ct)), ?_, ?_⟩
+  · rw [kD hd.keyed, keyed_body, kC hd.base]
+    simp only [Steps.compR, hl, hA, hs, hr, kA hd.base, hleaves, hct, Option.bind_some, Option.map_some]
+  · unfold keyedK sortK
+    omega
 
 end keyed
 
-/-! ## theta:below, theta:at_text and theta:has_text -/
+/-! ## The keyed lookup over lambda/base -/
 
-/-- A count as the mu's number. -/
-def natV (k : Nat) : V := .n (k : Int)
-/-- Strides as the mu's numbers. -/
-def psV (ns : List Nat) : List V := ns.map natV
-/-- Keyed entries as the mu's values. -/
-def esV (ents : List (String × Obj)) : List V := ents.map fun e => (Keyed.enc e).toV
-/-- The entry at a place from 0. -/
-def entryAt (ents : List (String × Obj)) (i : Nat) : String × Obj := ents.getD i ("", .n 0)
-
-/-- theta:below's state: the place reached, the strides left, the text and the entries. -/
-def belowState (pos : Nat) (ns : List Nat) (t : String) (ents : List (String × Obj)) : V :=
-  .q #[natV pos, .q (psV ns).toArray, .s t, .q (esV ents).toArray]
-/-- theta:at_text's state: the place, the place the key's rows start, the text and the entries. -/
-def atState (i j : Nat) (t : String) (ents : List (String × Obj)) : V :=
-  .q #[natV i, natV j, .s t, .q (esV ents).toArray]
-
-def belowP : V := lam% S(A("COMP"), A("not"), A("null"), N(2))
-def reachV : V := lam% S(A("COMP"), A("+"), S(A("CONS"), N(1), S(A("COMP"), N(1), N(2))))
-def belowLe : V := .q #[.s "COMP", .s "le", .q #[.s "CONS", reachV, lam% S(A("COMP"), A("length"), N(4))]]
-def belowLt : V := .q #[.s "COMP", .s "lt", .q #[.s "CONS", .q #[.s "COMP", .n 1, .s "apply",
-  .q #[.s "CONS", reachV, .n 4]], .n 3]]
-def belowC : V := .q #[.s "COND", belowLe, belowLt, lam% K(A("F"))]
-def belowG : V := .q #[.s "CONS", .q #[.s "COND", belowC, reachV, .n 1], lam% S(A("COMP"), A("tl"), N(2)), .n 3, .n 4]
-
-theorem below_body : L.«theta:below» = .q #[.s "COMP", .n 1, .q #[.s "WHILE", belowP, belowG],
-    lam% S(A("CONS"), K(N(0)), S(A("COMP"), N(1), N(2)), N(1), S(A("COMP"), N(2), N(2)))] := rfl
-
-def atP : V := lam% S(A("COND"), S(A("COMP"), A("le"), S(A("CONS"), N(1), S(A("COMP"), A("length"), N(4)))),
-  S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), A("apply"), S(A("CONS"), N(1), N(4))), N(3))), K(A("F")))
-def atG : V := lam% S(A("CONS"), S(A("COMP"), A("+"), S(A("CONS"), N(1), K(N(1)))), N(2), N(3), N(4))
-/-- The rows from the place the key's rows start to the place reached, read by their places. -/
-def atF : V := lam% S(A("COMP"), S(A("ALPHA"), S(A("COMP"), N(2), A("apply"))), A("distr"), S(A("CONS"),
-  S(A("COMP"), S(A("ALPHA"), A("+")), A("distr"), S(A("CONS"), S(A("COMP"), A("theta:iota"), S(A("COMP"), A("-"),
-  S(A("CONS"), N(1), N(2)))), S(A("COMP"), A("-"), S(A("CONS"), N(2), K(N(1)))))), N(4)))
-
-theorem at_text_body : L.«theta:at_text» = .q #[.s "COMP", atF, .q #[.s "WHILE", atP, atG],
-    lam% S(A("CONS"), N(1), N(1), N(2), N(3)),
-    lam% S(A("CONS"), S(A("COMP"), A("+"), S(A("CONS"), A("theta:below"), K(N(1)))), N(1),
-      S(A("COMP"), N(2), N(2)))] := rfl
-
-def hasC : V := lam% S(A("COND"), S(A("COMP"), A("le"), S(A("CONS"), N(1), S(A("COMP"), A("length"), N(3)))),
-  S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), A("apply"), S(A("CONS"), N(1), N(3))), N(2))), K(A("F")))
-
-theorem has_text_body : L.«theta:has_text» = .q #[.s "COMP", hasC, lam% S(A("CONS"), S(A("COMP"), A("+"),
-    S(A("CONS"), A("theta:below"), K(N(1)))), N(1), S(A("COMP"), N(2), N(2)))] := rfl
-
-theorem at_key_body : L.«theta:at_key» =
-    lam% S(A("COMP"), A("theta:at_text"), S(A("CONS"), S(A("COMP"), A("rmap:vtext"), N(1)), N(2))) := rfl
-
-theorem has_key_body : L.«theta:has_key» =
-    lam% S(A("COMP"), A("theta:has_text"), S(A("CONS"), S(A("COMP"), A("rmap:vtext"), N(1)), N(2))) := rfl
-
-theorem esV_length (ents : List (String × Obj)) : (esV ents).length = ents.length := by simp [esV]
-
-theorem esV_get (ents : List (String × Obj)) (i : Nat) (h1 : 1 ≤ i) (h2 : i ≤ ents.length) :
-    (esV ents)[i - 1]'(by rw [esV_length]; omega) =
-      V.q #[.s (entryAt ents (i - 1)).1, (entryAt ents (i - 1)).2.toV] := by
-  have hi : i - 1 < ents.length := by omega
-  simp [esV, entryAt, Keyed.enc, Obj.toV, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi]
-
-section sel
-variable {defs : Defs} {reg : Reg}
-
-theorem belowState_1 (pos : Nat) (ns : List Nat) (t : String) (ents : List (String × Obj)) :
-    Den defs reg (.n 1) (belowState pos ns t ents) = some (natV pos) := eN1 _ _
-theorem belowState_2 (pos : Nat) (ns : List Nat) (t : String) (ents : List (String × Obj)) :
-    Den defs reg (.n 2) (belowState pos ns t ents) = some (.q (psV ns).toArray) := eN2 _ _ _
-theorem belowState_3 (pos : Nat) (ns : List Nat) (t : String) (ents : List (String × Obj)) :
-    Den defs reg (.n 3) (belowState pos ns t ents) = some (.s t) := eN3 _ _ _ _
-theorem belowState_4 (pos : Nat) (ns : List Nat) (t : String) (ents : List (String × Obj)) :
-    Den defs reg (.n 4) (belowState pos ns t ents) = some (.q (esV ents).toArray) := eN4 _ _ _ _ _
-theorem atState_1 (i j : Nat) (t : String) (ents : List (String × Obj)) :
-    Den defs reg (.n 1) (atState i j t ents) = some (natV i) := eN1 _ _
-theorem atState_2 (i j : Nat) (t : String) (ents : List (String × Obj)) :
-    Den defs reg (.n 2) (atState i j t ents) = some (natV j) := eN2 _ _ _
-theorem atState_3 (i j : Nat) (t : String) (ents : List (String × Obj)) :
-    Den defs reg (.n 3) (atState i j t ents) = some (.s t) := eN3 _ _ _ _
-theorem atState_4 (i j : Nat) (t : String) (ents : List (String × Obj)) :
-    Den defs reg (.n 4) (atState i j t ents) = some (.q (esV ents).toArray) := eN4 _ _ _ _ _
-
-end sel
-
-/-- A key's rows are no more than the entries they are read from. -/
-theorem runL_length_le (t : String) : ∀ l : List (String × Obj), (runL t l).length ≤ l.length
-  | [] => Nat.le_refl _
-  | e :: es => by
-    have := runL_length_le t es
-    simp only [runL]
-    split
-    · simp only [List.length_cons]; omega
-    · simp
-
-/-- A key's rows, read by their places among the entries they start. -/
-theorem runL_places (t : String) (l : List (String × Obj)) :
-    (List.range (runL t l).length).map (fun m => (l.getD m ("", .n 0)).2) = runL t l := by
-  induction l with
-  | nil => rfl
-  | cons e es ih =>
-    by_cases h : e.1 = t
-    · have hr : runL t (e :: es) = e.2 :: runL t es := by simp [runL, h]
-      rw [hr, List.length_cons, List.range_succ_eq_map, List.map_cons, List.map_map]
-      conv => rhs; rw [← ih]
-      first | rfl | simp [Function.comp_def]
-    · simp [runL, h]
-
-theorem entryAt_drop (ents : List (String × Obj)) (b m : Nat) :
-    (ents.drop b).getD m ("", .n 0) = entryAt ents (b + m) := by
-  simp [entryAt, List.getD_eq_getElem?_getD, List.getElem?_drop]
-
-section below
+section table
 variable {defs : Defs} {reg : Reg} (hd : KeyedDefs defs)
 include hd
 
-theorem Den_plus_natV (a b : Nat) (h : a + b < 2 ^ 63) :
-    Den defs reg (.s "+") (.q #[natV a, natV b]) = some (natV (a + b)) := by
-  simp only [natV]
-  rw [Den_plus hd.toDedupDefs _ _ (by simp only [MIN]; omega) (by simp only [MAX]; omega)]
-  congr 2 <;> omega
-
-theorem Den_succ_natV (a : Nat) (h : a + 1 < 2 ^ 63) :
-    Den defs reg (.s "+") (.q #[natV a, .n 1]) = some (natV (a + 1)) := Den_plus_natV hd a 1 h
-
-theorem Den_le_natV (a b : Nat) : Den defs reg (.s "le") (.q #[natV a, natV b]) = some (Mu.tv (decide (a ≤ b))) := by
-  simp only [natV]; rw [Den_le_n hd.toDedupDefs]; simp
-
-theorem Den_length_natV (l : List V) : Den defs reg (.s "length") (.q l.toArray) = some (natV l.length) :=
-  Den_length_v hd.toDedupDefs l
-
-/-- The entry at a place from 1, as apply reads it. -/
-theorem Den_entry (ents : List (String × Obj)) (i : Nat) (h1 : 1 ≤ i) (h2 : i ≤ ents.length) :
-    Den defs reg (.s "apply") (.q #[natV i, .q (esV ents).toArray]) =
-      some (V.q #[.s (entryAt ents (i - 1)).1, (entryAt ents (i - 1)).2.toV]) := by
-  rw [Den_apply_v hd.toDedupDefs, ← esV_get ents i h1 h2]
-  exact eNi (esV ents) i h1 (by rw [esV_length]; exact h2)
-
-theorem Den_reach (pos p : Nat) (ns : List Nat) (t : String) (ents : List (String × Obj)) (h : pos + p < 2 ^ 63) :
-    Den defs reg reachV (belowState pos (p :: ns) t ents) = some (natV (pos + p)) := by
-  have h2 : Den defs reg (.n 1) (V.q (psV (p :: ns)).toArray) = some (natV p) := eN1 _ _
-  simp [reachV, eC hd.base, eS hd.base, compL, belowState_1, belowState_2, h2, Den_plus_natV hd pos p h]
-
-theorem Den_belowLe (pos p : Nat) (ns : List Nat) (t : String) (ents : List (String × Obj)) (h : pos + p < 2 ^ 63) :
-    Den defs reg belowLe (belowState pos (p :: ns) t ents) = some (Mu.tv (decide (pos + p ≤ ents.length))) := by
-  simp [belowLe, eC hd.base, eS hd.base, compL, Den_reach hd pos p ns t ents h, belowState_4, Den_length_natV hd,
-    esV_length, Den_le_natV hd]
-
-theorem Den_belowLt (pos p : Nat) (ns : List Nat) (t : String) (ents : List (String × Obj)) (hp : 0 < p)
-    (hr : pos + p ≤ ents.length) (h : pos + p < 2 ^ 63) :
-    Den defs reg belowLt (belowState pos (p :: ns) t ents) =
-      some (Mu.tv (compare (entryAt ents (pos + p - 1)).1 t == .lt)) := by
-  have ha := Den_entry hd (reg := reg) ents (pos + p) (by omega) hr
-  simp [belowLt, eC hd.base, eS hd.base, compL, Den_reach hd pos p ns t ents h, belowState_3, belowState_4, ha, eN1,
-    Den_lt_s hd]
-
-theorem Den_belowC (pos p : Nat) (ns : List Nat) (t : String) (ents : List (String × Obj)) (hp : 0 < p)
-    (h : pos + p < 2 ^ 63) :
-    Den defs reg belowC (belowState pos (p :: ns) t ents) =
-      some (Mu.tv (decide (pos + p ≤ ents.length ∧ (compare (entryAt ents (pos + p - 1)).1 t == .lt) = true))) := by
-  rw [belowC, eIf hd.base, Den_belowLe hd pos p ns t ents h, Option.bind_some, isT_tv]
-  by_cases h1 : pos + p ≤ ents.length
-  · simp only [h1, decide_true, ite_true]
-    rw [Den_belowLt hd pos p ns t ents hp h1 h]
-    generalize (compare (entryAt ents (pos + p - 1)).1 t == .lt) = c
-    cases c <;> simp
-  · simp [h1, eK hd.base] <;> rfl
-
-theorem below_step (pos p : Nat) (ns : List Nat) (t : String) (ents : List (String × Obj)) (hp : 0 < p)
-    (hpos : pos ≤ ents.length) (hE : ents.length < 2 ^ 62) (hp2 : p < 2 ^ 62) :
-    Den defs reg belowG (belowState pos (p :: ns) t ents) =
-      some (belowState (if pos + p ≤ ents.length ∧ (compare (entryAt ents (pos + p - 1)).1 t == .lt) = true then pos + p
-        else pos) ns t ents) := by
-  have h : pos + p < 2 ^ 63 := by omega
-  have htl : Den defs reg (lam% S(A("COMP"), A("tl"), N(2))) (belowState pos (p :: ns) t ents) =
-      some (.q (psV ns).toArray) := by
-    simp [eC hd.base, compL, belowState_2, psV, Den_tl_v hd.toDedupDefs]
-  have hif : Den defs reg (.q #[.s "COND", belowC, reachV, .n 1]) (belowState pos (p :: ns) t ents) =
-      some (natV (if pos + p ≤ ents.length ∧ (compare (entryAt ents (pos + p - 1)).1 t == .lt) = true then pos + p
-        else pos)) := by
-    rw [eIf hd.base, Den_belowC hd pos p ns t ents hp h, Option.bind_some, isT_tv]
-    by_cases hc : pos + p ≤ ents.length ∧ (compare (entryAt ents (pos + p - 1)).1 t == .lt) = true
-    · simp only [hc, and_self, decide_true, ite_true]
-      exact Den_reach hd pos p ns t ents h
-    · simp only [hc, decide_false, Bool.false_eq_true, ite_false]
-      exact belowState_1 pos (p :: ns) t ents
-  rw [belowG, eS hd.base]
-  simp [hif, htl, belowState_3, belowState_4] <;> rfl
-
-theorem below_loop (t : String) (ents : List (String × Obj)) (hE : ents.length < 2 ^ 62) :
-    ∀ (ns : List Nat) (pos : Nat), (∀ p ∈ ns, 0 < p ∧ p < 2 ^ 62) → pos ≤ ents.length →
-    Den defs reg (.q #[.s "WHILE", belowP, belowG]) (belowState pos ns t ents) =
-      some (belowState (belowL t ents ns pos) [] t ents)
-  | [], pos, _, _ => by
-    rw [W_stop hd.while_ (b := Mu.tv false)]
-    · rfl
-    · simp [belowP, eC hd.base, compL, belowState_2, psV, Den_null_v hd.toDedupDefs, Den_not_v hd.toDedupDefs]
-    · rfl
-  | p :: ns, pos, hns, hpos => by
-    have hp := hns p (by simp)
-    have hnext : (if pos + p ≤ ents.length ∧ (compare (entryAt ents (pos + p - 1)).1 t == .lt) = true then pos + p
-        else pos) ≤ ents.length := by
-      split
-      · rename_i hc; exact hc.1
-      · exact hpos
-    rw [W_step hd.while_ (b := Mu.tv true) (hg := below_step hd pos p ns t ents hp.1 hpos hE hp.2)]
-    · rw [below_loop t ents hE ns _ (fun q hq => hns q (by simp [hq])) hnext]
-      rfl
-    · simp [belowP, eC hd.base, compL, belowState_2, psV, Den_null_v hd.toDedupDefs, Den_not_v hd.toDedupDefs]
-    · rfl
-
-/-- theta:below: how many entries' keys are less than the text, found by trying each stride from the greatest. -/
-theorem Den_below (t : String) (ns : List Nat) (ents : List (String × Obj)) (hE : ents.length < 2 ^ 62)
-    (hns : ∀ p ∈ ns, 0 < p ∧ p < 2 ^ 62) :
-    Den defs reg (.s "theta:below") (.q #[.s t, .q #[.q (psV ns).toArray, .q (esV ents).toArray]]) =
-      some (natV (belowL t ents ns 0)) := by
-  have hi : Den defs reg (lam% S(A("CONS"), K(N(0)), S(A("COMP"), N(1), N(2)), N(1), S(A("COMP"), N(2), N(2))))
-      (.q #[.s t, .q #[.q (psV ns).toArray, .q (esV ents).toArray]]) = some (belowState 0 ns t ents) := by
-    simp [eS hd.base, eC hd.base, eK hd.base, compL, eN1, eN2] <;> rfl
-  rw [Den_def defs reg hd.below, below_body, eC hd.base]
-  simp only [compL, Option.bind_eq_bind, Option.bind_some]
-  rw [hi, Option.bind_some, below_loop hd t ents hE ns 0 hns (Nat.zero_le _), Option.bind_some, belowState_1]
-
-omit hd in
-theorem belowL_le (t : String) (ents : List (String × Obj)) :
-    ∀ (ns : List Nat) (pos : Nat), pos ≤ ents.length → belowL t ents ns pos ≤ ents.length
-  | [], _, h => h
-  | p :: ns, pos, h => by
-    simp only [belowL]
-    apply belowL_le t ents ns
-    split
-    · rename_i hc; exact hc.1
-    · exact h
-
-theorem Den_atLe (i j : Nat) (t : String) (ents : List (String × Obj)) :
-    Den defs reg (lam% S(A("COMP"), A("le"), S(A("CONS"), N(1), S(A("COMP"), A("length"), N(4)))))
-      (atState i j t ents) = some (Mu.tv (decide (i ≤ ents.length))) := by
-  simp [eC hd.base, eS hd.base, compL, atState_1, atState_4, Den_length_natV hd, esV_length, Den_le_natV hd]
-
-theorem at_test (t : String) (ents : List (String × Obj)) (j s : Nat) (hj : j < ents.length) :
-    Den defs reg atP (atState (j + 1) s t ents) = some (Mu.tv ((entryAt ents j).1 == t)) := by
-  have ha := Den_entry hd (reg := reg) ents (j + 1) (by omega) (by omega)
-  simp only [Nat.add_sub_cancel] at ha
-  rw [atP, eIf hd.base, Den_atLe hd, Option.bind_some, isT_tv,
-    decide_eq_true (show j + 1 ≤ ents.length by omega)]
-  simp [eC hd.base, eS hd.base, compL, atState_1, atState_3, atState_4, ha, eN1, Den_eq_v hd.toDedupDefs, veq]
-
-theorem at_test_end (t : String) (ents : List (String × Obj)) (j s : Nat) (hj : ents.length ≤ j) :
-    Den defs reg atP (atState (j + 1) s t ents) = some (Mu.tv false) := by
-  rw [atP, eIf hd.base, Den_atLe hd, Option.bind_some, isT_tv,
-    decide_eq_false (show ¬ j + 1 ≤ ents.length by omega)]
-  simp [eK hd.base] <;> rfl
-
-/-- A step moves the place on; the place the rows start stays. -/
-theorem at_step (t : String) (ents : List (String × Obj)) (j s : Nat) (hj : j < ents.length)
-    (hE : ents.length < 2 ^ 62) :
-    Den defs reg atG (atState (j + 1) s t ents) = some (atState (j + 2) s t ents) := by
-  have hs := Den_succ_natV hd (reg := reg) (j + 1) (by omega)
-  simp [atG, eC hd.base, eS hd.base, eK hd.base, compL, atState_1, atState_2, atState_3, atState_4, hs] <;> rfl
-
-/-- The loop moves the place past the entries from j whose text is the text, and reads no row. -/
-theorem at_loop (t : String) (ents : List (String × Obj)) (hE : ents.length < 2 ^ 62) (s : Nat) :
-    ∀ (m j : Nat), j + m = ents.length →
-    Den defs reg (.q #[.s "WHILE", atP, atG]) (atState (j + 1) s t ents) =
-      some (atState (j + 1 + (runL t (ents.drop j)).length) s t ents)
-  | 0, j, hm => by
-    have hj : ents.drop j = [] := List.drop_eq_nil_of_le (by omega)
-    rw [hj, W_stop hd.while_ (at_test_end hd t ents j s (by omega)) rfl]
-    simp [runL]
-  | m + 1, j, hm => by
-    have hj : j < ents.length := by omega
-    have hdrop : ents.drop j = entryAt ents j :: ents.drop (j + 1) := by
-      rw [List.drop_eq_getElem_cons hj]
-      simp [entryAt, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hj]
-    by_cases he : (entryAt ents j).1 = t
-    · have hl : (runL t (entryAt ents j :: ents.drop (j + 1))).length = (runL t (ents.drop (j + 1))).length + 1 := by
-        simp [runL, he]
-      rw [W_step hd.while_ (at_test hd t ents j s hj) (by simp [isT_tv, he]) (at_step hd t ents j s hj hE),
-        show j + 2 = j + 1 + 1 by omega, at_loop t ents hE s m (j + 1) (by omega), hdrop, hl,
-        show j + 1 + 1 + (runL t (ents.drop (j + 1))).length = j + 1 + ((runL t (ents.drop (j + 1))).length + 1) by omega]
-    · rw [W_stop hd.while_ (at_test hd t ents j s hj) (by simp [isT_tv, he]), hdrop]
-      simp [runL, he]
-
-/-- The rows of the places j to i - 1, counted from 1, read by their places. -/
-theorem at_slice (t : String) (ents : List (String × Obj)) (i j : Nat) (hj : 1 ≤ j) (hij : j ≤ i)
-    (hi : i ≤ ents.length + 1) (hE : ents.length < 2 ^ 62) :
-    Den defs reg atF (atState i j t ents) =
-      some (.q ((List.range (i - j)).map fun m => (entryAt ents (j - 1 + m)).2.toV).toArray) := by
-  have hsub : Den defs reg (.s "-") (.q #[natV i, natV j]) = some (natV (i - j)) := by
-    simp only [natV]
-    rw [Den_minus hd.toDedupDefs _ _ (by simp only [MIN]; omega) (by simp only [MAX]; omega)]
-    congr 2; omega
-  have hsub1 : Den defs reg (.s "-") (.q #[natV j, .n 1]) = some (natV (j - 1)) := by
-    simp only [natV]
-    rw [Den_minus hd.toDedupDefs _ _ (by simp only [MIN]; omega) (by simp only [MAX]; omega)]
-    congr 2; omega
-  have hio : Den defs reg (.s "theta:iota") (natV (i - j)) = some (.q (nums 1 (i - j)).toArray) :=
-    Den_iota hd.toDedupDefs (i - j) (by omega)
-  have hplus : ((nums 1 (i - j)).map fun y => V.q #[y, natV (j - 1)]).mapM (Den defs reg (.s "+")) =
-      some (nums j (i - j)) := by
-    rw [nums, List.map_map, mapM_map, nums, mapM_some _ (fun m : Nat => V.n ((j + m : Nat) : Int))]
-    intro m hm
-    simp at hm
-    simp only [Function.comp_apply, natV]
-    rw [Den_plus hd.toDedupDefs _ _ (by simp only [MIN]; omega) (by simp only [MAX]; omega)]
-    congr 2; omega
-  have happ : ((nums j (i - j)).map fun y => V.q #[y, .q (esV ents).toArray]).mapM
-      (Den defs reg (lam% S(A("COMP"), N(2), A("apply")))) =
-      some ((List.range (i - j)).map fun m => (entryAt ents (j - 1 + m)).2.toV) := by
-    rw [nums, List.map_map, mapM_map, mapM_some _ (fun m : Nat => (entryAt ents (j - 1 + m)).2.toV)]
-    intro m hm
-    simp only [List.mem_range] at hm
-    have ha := Den_entry hd (reg := reg) ents (j + m) (by omega) (by omega)
-    rw [show j + m - 1 = j - 1 + m by omega] at ha
-    show Den defs reg (lam% S(A("COMP"), N(2), A("apply"))) (V.q #[natV (j + m), V.q (esV ents).toArray]) =
-      some (entryAt ents (j - 1 + m)).2.toV
-    rw [eC hd.base]
-    simp only [compL, Option.bind_eq_bind, Option.bind_some, ha, eN2]
-  simp [atF, eC hd.base, eS hd.base, eA hd.base, eK hd.base, compL, atState_1, atState_2, atState_4, hsub, hsub1,
-    hio, Den_distr_v hd.toDedupDefs, hplus, happ]
-
-/-- theta:at_text: the rows of the entries whose text is the text, read from the place after those below it. -/
-theorem Den_at_text (t : String) (ns : List Nat) (ents : List (String × Obj)) (hE : ents.length < 2 ^ 62)
-    (hns : ∀ p ∈ ns, 0 < p ∧ p < 2 ^ 62) :
-    Den defs reg (.s "theta:at_text") (.q #[.s t, .q #[.q (psV ns).toArray, .q (esV ents).toArray]]) =
-      some (.q ((runL t (ents.drop (belowL t ents ns 0))).map Obj.toV).toArray) := by
-  have hb := Den_below hd (reg := reg) t ns ents hE hns
-  have hbl := belowL_le t ents ns 0 (Nat.zero_le _)
-  have hs := Den_succ_natV hd (reg := reg) (belowL t ents ns 0) (by omega)
-  generalize belowL t ents ns 0 = b at hb hbl hs ⊢
-  have hi : Den defs reg (lam% S(A("CONS"), S(A("COMP"), A("+"), S(A("CONS"), A("theta:below"), K(N(1)))), N(1),
-      S(A("COMP"), N(2), N(2)))) (.q #[.s t, .q #[.q (psV ns).toArray, .q (esV ents).toArray]]) =
-      some (.q #[natV (b + 1), .s t, .q (esV ents).toArray]) := by
-    simp [eS hd.base, eC hd.base, eK hd.base, compL, eN1, eN2, hb, hs]
-  have hd2 : Den defs reg (lam% S(A("CONS"), N(1), N(1), N(2), N(3))) (.q #[natV (b + 1), .s t, .q (esV ents).toArray]) =
-      some (atState (b + 1) (b + 1) t ents) := by
-    simp [eS hd.base, eN1, eN2, eN3, atState]
-  have hlen := runL_length_le t (ents.drop b)
-  simp only [List.length_drop] at hlen
-  have hL : (List.range (b + 1 + (runL t (ents.drop b)).length - (b + 1))).map
-      (fun m => (entryAt ents (b + 1 - 1 + m)).2.toV) = (runL t (ents.drop b)).map Obj.toV := by
-    rw [show b + 1 + (runL t (ents.drop b)).length - (b + 1) = (runL t (ents.drop b)).length by omega,
-      show b + 1 - 1 = b by omega]
-    conv => rhs; rw [← runL_places t (ents.drop b)]
-    rw [List.map_map]
-    congr 1
-    funext m
-    simp only [Function.comp_apply, entryAt_drop]
-  rw [Den_def defs reg hd.at_text, at_text_body, eC hd.base]
-  simp only [compL, Option.bind_eq_bind, Option.bind_some]
-  rw [hi, Option.bind_some, hd2, Option.bind_some,
-    at_loop hd (reg := reg) t ents hE (b + 1) (ents.length - b) b (by omega), Option.bind_some,
-    at_slice hd (reg := reg) t ents _ _ (by omega) (by omega) (by omega) hE, hL]
-
-/-- theta:has_text: whether the entry after those below the text has the text. -/
-theorem Den_has_text (t : String) (ns : List Nat) (ents : List (String × Obj)) (hE : ents.length < 2 ^ 62)
-    (hns : ∀ p ∈ ns, 0 < p ∧ p < 2 ^ 62) :
-    Den defs reg (.s "theta:has_text") (.q #[.s t, .q #[.q (psV ns).toArray, .q (esV ents).toArray]]) =
-      some (Mu.tv (((ents.drop (belowL t ents ns 0)).head?.map (·.1 == t)).getD false)) := by
-  have hb := Den_below hd (reg := reg) t ns ents hE hns
-  have hbl := belowL_le t ents ns 0 (Nat.zero_le _)
-  have hs := Den_succ_natV hd (reg := reg) (belowL t ents ns 0) (by omega)
-  generalize belowL t ents ns 0 = b at hb hbl hs ⊢
-  have hi : Den defs reg (lam% S(A("CONS"), S(A("COMP"), A("+"), S(A("CONS"), A("theta:below"), K(N(1)))), N(1),
-      S(A("COMP"), N(2), N(2)))) (.q #[.s t, .q #[.q (psV ns).toArray, .q (esV ents).toArray]]) =
-      some (.q #[natV (b + 1), .s t, .q (esV ents).toArray]) := by
-    simp [eS hd.base, eC hd.base, eK hd.base, compL, eN1, eN2, hb, hs]
-  rw [Den_def defs reg hd.has_text, has_text_body, eC hd.base]
-  simp only [compL, Option.bind_eq_bind, Option.bind_some]
-  rw [hi, Option.bind_some, hasC, eIf hd.base]
-  by_cases hlt : b < ents.length
-  · have ha := Den_entry hd (reg := reg) ents (b + 1) (by omega) (by omega)
-    simp only [Nat.add_sub_cancel] at ha
-    have hh : (ents.drop b).head? = some (entryAt ents b) := by
-      rw [List.drop_eq_getElem_cons hlt]
-      simp [entryAt, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hlt]
-    simp [eC hd.base, eS hd.base, compL, eN1, eN2, eN3, Den_length_natV hd, esV_length, Den_le_natV hd, ha,
-      Den_eq_v hd.toDedupDefs, veq, hh, isT_tv, show b + 1 ≤ ents.length by omega]
-  · have hh : (ents.drop b).head? = none := by
-      rw [List.drop_eq_nil_of_le (by omega)]; rfl
-    simp [eC hd.base, eS hd.base, eK hd.base, compL, eN1, eN3, Den_length_natV hd, esV_length, Den_le_natV hd, hh,
-      isT_tv, show ¬ b + 1 ≤ ents.length by omega] <;> rfl
-
-/-- theta:at_key: the rows of a key, the key read as its text. -/
-theorem Den_at_key (k : Obj) (ns : List Nat) (ents : List (String × Obj)) (hE : ents.length < 2 ^ 62)
-    (hns : ∀ p ∈ ns, 0 < p ∧ p < 2 ^ 62) :
-    Den defs reg (.s "theta:at_key") (.q #[k.toV, .q #[.q (psV ns).toArray, .q (esV ents).toArray]]) =
-      some (.q ((runL (DS.vt k) (ents.drop (belowL (DS.vt k) ents ns 0))).map Obj.toV).toArray) := by
-  rw [Den_def defs reg hd.at_key, at_key_body]
-  simp [eC hd.base, eS hd.base, compL, eN1, eN2, Den_vtext hd.toDedupDefs, Den_at_text hd _ ns ents hE hns]
-
-/-- theta:has_key: whether a key has rows, the key read as its text. -/
-theorem Den_has_key (k : Obj) (ns : List Nat) (ents : List (String × Obj)) (hE : ents.length < 2 ^ 62)
-    (hns : ∀ p ∈ ns, 0 < p ∧ p < 2 ^ 62) :
-    Den defs reg (.s "theta:has_key") (.q #[k.toV, .q #[.q (psV ns).toArray, .q (esV ents).toArray]]) =
-      some (Mu.tv (((ents.drop (belowL (DS.vt k) ents ns 0)).head?.map (·.1 == DS.vt k)).getD false)) := by
-  rw [Den_def defs reg hd.has_key, has_key_body]
-  simp [eC hd.base, eS hd.base, compL, eN1, eN2, Den_vtext hd.toDedupDefs, Den_has_text hd _ ns ents hE hns]
-
-end below
-
-/-! ## The keyed lookup over lambda/base -/
-
-theorem mapM_inv {α : Type} (f : Obj → Option α) (g : α → Obj) (hg : ∀ x a, f x = some a → x = g a) :
-    ∀ (xs : List Obj) (as : List α), xs.mapM f = some as → xs = as.map g
-  | [], as, h => by simp at h; subst h; rfl
-  | x :: xs, as, h => by
-    rw [List.mapM_cons] at h
-    cases hx : f x with
-    | none => simp [hx] at h
-    | some a =>
-      cases hr : xs.mapM f with
-      | none => simp [hx, hr] at h
-      | some as' =>
-        simp [hx, hr] at h
-        subst h
-        rw [hg x a hx, mapM_inv f g hg xs as' hr]
-        rfl
-
-theorem natOf_some (x : Obj) (n : Nat) (h : natOf x = some n) : x = .n n := by
-  cases x with
-  | n k => simp [natOf] at h; subst h; rfl
-  | a _ => simp [natOf] at h
-  | q _ => simp [natOf] at h
-
-theorem pairOf_some (x : Obj) (e : String × Obj) (h : pairOf x = some e) : x = Keyed.enc e := by
-  unfold pairOf at h
-  split at h
-  · injection h with h
-    subst h
-    rfl
-  · cases h
-
-theorem keyedIn_some (x : Obj) (t : String) (ents : List (String × Obj)) (ns : List Nat)
-    (h : keyedIn x = some (t, ents, ns)) :
-    ∃ k, x = .q [k, .q [.q (ns.map .n), .q (ents.map Keyed.enc)]] ∧ t = DS.vt k ∧ ents.length < 2 ^ 62 ∧
-      ∀ p ∈ ns, 0 < p ∧ p < 2 ^ 62 := by
-  unfold keyedIn at h
-  split at h
-  · rename_i k ps es
-    split at h
-    · rename_i ns' ents' hps hes
-      split at h
-      · rename_i hc
-        simp only [Option.some.injEq, Prod.mk.injEq] at h
-        obtain ⟨rfl, rfl, rfl⟩ := h
-        refine ⟨k, ?_, rfl, hc.1, ?_⟩
-        · rw [mapM_inv natOf Obj.n natOf_some ps _ hps, mapM_inv pairOf Keyed.enc pairOf_some es _ hes]
-        · intro p hp
-          have := List.all_eq_true.mp hc.2 p hp
-          simpa using this
-      · cases h
-    · cases h
-  · cases h
-
-theorem keyedV (k : Obj) (ns : List Nat) (ents : List (String × Obj)) :
-    (Obj.q [k, .q [.q (ns.map .n), .q (ents.map Keyed.enc)]]).toV =
-      .q #[k.toV, .q #[.q (psV ns).toArray, .q (esV ents).toArray]] := by
-  simp only [toV_q, List.map_cons, List.map_nil, List.map_map, psV, esV]
-  rfl
-
-section table
-variable {defs : Defs} (hd : KeyedDefs defs)
-include hd
-
-theorem keyedD_of : ∀ x v, keyedP x = some v → Den defs (fun _ => none) (.s "theta:keyed") x.toV = some v.toV := by
-  intro x v h
+/-- The steps of the keyed lookups, at any operand keyedP, atKeyP and hasKeyP answer. -/
+theorem k_keyedP (x v : Obj) (h : keyedP x = some v) :
+    ∃ rows, x = .q [.n 1, .q rows] ∧ Within defs reg (.s "theta:keyed") x.toV v.toV (keyedK rows) := by
   unfold keyedP at h
   split at h
   · rename_i rows
     split at h
     · rename_i hn
-      cases hm : rows.mapM keyEntry with
+      cases hm : rows.mapM keyEnt with
       | none => rw [hm] at h; cases h
       | some es =>
         rw [hm, Option.map_some] at h
         injection h with h
         subst h
-        exact Den_keyed hd rows es hm hn
+        exact ⟨rows, rfl, k_keyed hd rows es hm hn⟩
     · cases h
   · cases h
 
-theorem atKeyD_of : ∀ x v, atKeyP x = some v → Den defs (fun _ => none) (.s "theta:at_key") x.toV = some v.toV := by
-  intro x v h
+theorem k_atKeyP (x v : Obj) (h : atKeyP x = some v) :
+    ∃ k ix, x = .q [k, ix] ∧
+      DenK defs reg (.s "theta:at_key") x.toV = some (v.toV, 14 + vtK k + lookK (DS.vt k) ix) := by
   unfold atKeyP at h
-  cases hk : keyedIn x with
-  | none => rw [hk] at h; cases h
-  | some r =>
-    obtain ⟨t, ents, ns⟩ := r
-    rw [hk] at h
-    simp only [Option.map_some, Option.some.injEq] at h
-    subst h
-    obtain ⟨k, rfl, rfl, hE, hns⟩ := keyedIn_some x t ents ns hk
-    rw [keyedV, Den_at_key hd k ns ents hE hns, toV_q]
+  split at h
+  · exact ⟨_, _, rfl, k_at_key hd _ _ v h⟩
+  · cases h
 
-theorem hasKeyD_of : ∀ x v, hasKeyP x = some v → Den defs (fun _ => none) (.s "theta:has_key") x.toV = some v.toV := by
-  intro x v h
+theorem k_hasKeyP (x v : Obj) (h : hasKeyP x = some v) :
+    ∃ k ix, x = .q [k, ix] ∧
+      DenK defs reg (.s "theta:has_key") x.toV = some (v.toV, 18 + vtK k + lookK (DS.vt k) ix) := by
   unfold hasKeyP at h
-  cases hk : keyedIn x with
-  | none => rw [hk] at h; cases h
-  | some r =>
-    obtain ⟨t, ents, ns⟩ := r
-    rw [hk] at h
-    simp only [Option.map_some, Option.some.injEq] at h
-    subst h
-    obtain ⟨k, rfl, rfl, hE, hns⟩ := keyedIn_some x t ents ns hk
-    rw [keyedV, Den_has_key hd k ns ents hE hns, toV_tv]
+  cases ha : atKeyP x with
+  | none => rw [ha] at h; cases h
+  | some w =>
+    rw [ha, Option.bind_some] at h
+    unfold someO at h
+    split at h
+    · rename_i rows
+      injection h with h
+      unfold atKeyP at ha
+      split at ha
+      · exact ⟨_, _, rfl, k_has_key hd _ _ v rows ha h.symm⟩
+      · cases ha
+    · cases h
 
 end table
 
@@ -761,7 +567,9 @@ theorem keyedTable_defs : KeyedDefs dedupTable := by
 /-- dedupTable meets CoreDefs: lambda/base's definitions as written answer the core's primitives, the keyed lookup
 among them. -/
 theorem dedupTable_core : CoreDefs dedupTable :=
-  ⟨dedupTable_defs.toBaseDefs, keyedD_of keyedTable_defs, atKeyD_of keyedTable_defs, hasKeyD_of keyedTable_defs⟩
+  ⟨dedupTable_defs.toBaseDefs, fun x v h => (k_keyedP keyedTable_defs x v h).choose_spec.2.den,
+    fun x v h => Den_of_DenK (k_atKeyP keyedTable_defs x v h).choose_spec.choose_spec.2,
+    fun x v h => Den_of_DenK (k_hasKeyP keyedTable_defs x v h).choose_spec.choose_spec.2⟩
 
 /-- The app's create, closing: its meaning under lambda's own mu (Den, with no fuel bound) over dedupTable, where
 VerdictsFit holds of the model of the entered facts and each aggregate's fold answers on each of its groups (createW_mu

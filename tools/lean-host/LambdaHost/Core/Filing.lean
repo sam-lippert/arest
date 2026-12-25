@@ -246,9 +246,6 @@ structure SameAnswers (ik own : String) (up : Membership.Links) (fl : Filing) (s
   model : ∀ (S : CSchema) (D : List Dflt), Stratified S.lv → (∀ a ∈ S.aggs, a.Sym) → Fresh S D →
     Entries D (everyRow ik fl stated P) →
     Same (defaultModel S D (readRows ik own up fl stated P)) (defaultModel S D (everyRow ik fl stated P))
-  /-- and so does what was entered, read back -/
-  entered : ∀ (S : CSchema) (D : List Dflt) (I : List String),
-    Same (readBack S D I (readRows ik own up fl stated P)) (readBack S D I (everyRow ik fl stated P))
 
 theorem sameAnswers {ik own : String} {up : Membership.Links} {fl : Filing} (follows : fl.follows up = true)
     {stated : List (String × String)} {P : List Fact}
@@ -258,8 +255,7 @@ theorem sameAnswers {ik own : String} {up : Membership.Links} {fl : Filing} (fol
   { facts := same
     question := fun q => derive_same same q
     check := fun S => validSpec_same S same
-    model := fun _ _ hs hsym hf hP => defaultModel_same hs hsym hf (fun f h => hP f ((same f).mp h)) same
-    entered := fun _ _ _ => readBack_same same }
+    model := fun _ _ hs hsym hf hP => defaultModel_same hs hsym hf (fun f h => hP f ((same f).mp h)) same }
 
 /-- What is proved of the answers over kept rows: what is read, for any filings under the types above each role's; the
 same answers where the supertypes of what sentences state are held; the facts the rules are given; and the rows that the

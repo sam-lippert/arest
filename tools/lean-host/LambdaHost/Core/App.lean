@@ -24,9 +24,12 @@ import LambdaHost.Core.Query
 import LambdaHost.Core.Storage
 import LambdaHost.Core.Ground
 import LambdaHost.Steps
+import LambdaHost.Locality
 import LambdaHost.Core.MuCost
 import LambdaHost.Core.PrimCost
 import LambdaHost.Core.BuildCost
+import LambdaHost.Core.KeyedCost
+import LambdaHost.Core.Answering
 import LambdaHost.Core.WriteBounds
 import LambdaHost.Core.Filing
 import LambdaHost.Core.Retry
@@ -41,10 +44,13 @@ import LambdaHost.Core.DomainMeaning
 import LambdaHost.Core.Microkernel
 import LambdaHost.AlgebraLambda
 import LambdaHost.Core.DefaultExact
+import LambdaHost.Core.Entering
+import LambdaHost.Core.Apart
 import LambdaHost.Core.Assumption
 import LambdaHost.Core.Audit
 import LambdaHost.Core.Install
-import LambdaHost.Core.Share
+import LambdaHost.Core.Served
+import LambdaHost.Rules
 import LambdaHost.Core.Sql
 import LambdaHost.Core.TableView
 import LambdaHost.Boundary
@@ -195,9 +201,9 @@ theorem on generated controls (HATEOAS):
     can have the definition worked into them, with the same model and the same verdict (Residual). An
     instance is an object that plays a role of its type:
     the core judges a mandatory over those instances, which a filing of instances can miss, and a write that only adds
-    facts leaves no violation but one before it or one on an object it names (InstancesPlayed). WriteBounds bounds
-    what a write reads by the values its change reaches, and the signed repair over them, and checks UEFI dispatch
-    costs under explicit workload and board bounds.
+    facts leaves no violation but one before it or one on an object it names (InstancesPlayed). A change
+    followed from the changed facts alone leaves the model of what is given after it (WriteBounds), and what a command
+    costs is what it asks (CostsWhatItAsks). UEFI dispatch costs are checked under explicit workload and board bounds.
   HATEOAS (ServedByHATEOAS): the controls read off what the app commits are exactly Definition 8's admissible controls,
     as LambdaHost.Admissibility models them. For every machine whose stored status, transition event and transition
     target the schema declares unique, as the metamodel does, and every population and input whose model validates, the
@@ -592,7 +598,7 @@ a chained rule for each rule over bare nouns of two antecedents as above and the
 other rule over bare nouns read as the rule bound to its variables it says, that compiles, whose consequent's fact type
 is declared derived, in full or in part, a sentence declaring it declaring it derived (derived_iff,
 derivedIn_iff), and whose join the core's round runs, no leg over an object type's population (roundJoin_iff,
-mem_ruleOf), each variable of its consequent and its comparisons that no said leg binds given its value by an equality
+mem_ruleOf), and whose consequent names nothing its antecedents do not (grounded), each variable of its consequent and its comparisons that no said leg binds given its value by an equality
 that says it equal to a value or to a variable the said legs or other equalities give, where its noun is a value type's
 (givenOf_shape, givenOf_all, mem_given_derive), a value being its own identity, and else bound by a said leg over its
 noun's population (bindPop, popOf): the fact type that says its members, where the readings declare one, instance-of at
@@ -612,6 +618,7 @@ a sentence left out says a rule for, or that is derived from one that is short (
 rule that compiles, a rule over
 bare nouns read as the bound rule it says, each noun one variable (boundOf), whose consequent's fact type is declared
 asserted only, a sentence declaring it declaring it asserted and none derived (assertedOnly_iff, assertedOnlyIn_iff),
+or whose consequent names what no antecedent does, which makes it a constraint and no rule (grounded),
 and neither whose consequent nor any of
 whose legs is over an object type's population (factLegs_iff), it holds the test where the core checks it, each variable
 of its comparisons one a said leg binds and no two of the legs the test denies, the rule's denied legs and its
@@ -1071,7 +1078,8 @@ def ReadingsCanonical (Sg : Segmenter) : Prop :=
     readC? (describeC (schemaOf objs)) = some (schemaOf objs) ∧ schemaOfFast objs = schemaOf objs ∧
     (∀ t, t ∈ (schemaOf objs).tests ↔
       (∃ i c as b r, Verbalization.Obj.drule i c as ∈ objs.map boundOf ∧
-        Join.jruleOf objs (.drule i c as) = some (b, r) ∧ assertedOnly objs c.r = true ∧ factLegs r = true ∧
+        Join.jruleOf objs (.drule i c as) = some (b, r) ∧ (assertedOnly objs c.r = true ∨ grounded r = false) ∧
+          factLegs r = true ∧
           ((testable r = true ∧ t = testOfJ r) ∨ (i = true ∧ t ∈ converseTests r))) ∨
       (∃ n vs k j ar, Verbalization.Obj.values n vs ∈ objs ∧ vs ≠ [] ∧ agreed (valsOf objs) n vs = true ∧
         (k, j, ar) ∈ playedAr objs n ∧ t = valTest (valKey n) k j ar) ∨
@@ -1178,6 +1186,7 @@ def ReadingsCanonical (Sg : Segmenter) : Prop :=
           (∀ p q, as' = [(false, p), (false, q)] → chainRule objs c' p q = []) ∧ c = bareAtom c' ∧
           as = as'.map fun a => (a.1, bareAtom a.2)) ∧
         Join.jruleOf objs (.drule i c as) = some (b, r0) ∧ derived objs c.r = true ∧ roundJoin r0 = true ∧
+        grounded r0 = true ∧
         r ∈ bindPop (varNounIn (Join.subPairs objs) (c :: as.map (·.2))) (popOf objs)
           (withGiven (valueVarIn (Join.subPairs objs) (valueNouns objs).contains (c :: as.map (·.2))) r0))) ∧
     (∀ (sp : List (Verbalization.Words × Verbalization.Words)) (vt : Verbalization.Words → Bool)
@@ -1696,7 +1705,7 @@ def DesignedByCSDP (reg : Reg) : Prop :=
   (∀ Sg, ReadingsCanonical Sg) ∧ (∀ V, ReadingsCanonical (Verbalization.vocabulary V)) ∧ SchemaIsFacts ∧
     ConstraintFamilies ∧ ValueComparisons ∧ HypothesesQueried reg ∧
     (∀ (Q : List Fact) (S : CSchema), readC? Q = some S → ExtensionClosed reg S ∧ Explanation S) ∧ CSDPChecks reg ∧
-      Contribution.Given ∧ Contribution.Fast ∧ Audit.Given
+      Contribution.Given ∧ Contribution.Fast ∧ Audit.Given ∧ Apart.Introduces
 
 /-! ### RMAP: each entity its own cell, and the app's functional fact types rank its entity types -/
 
@@ -2354,7 +2363,7 @@ for the pass that keeps the facts holding them (ucVF_cost). That is linear in th
 answers every violating pair (ucViolF) takes 19 + 10|P| + 2cN + N' + (3 + 12k)N'² (ucViolF_cost), N' the facts that hold
 every spanned position, quadratic in those, and the representation runs it for every uniqueness constraint (violUCF,
 among reprF's components), so every representation the app shows (Proposition 3) pays that count. What a dedup takes is
-the host's: lambda/base's theta:dedup is a fold over theta:member up to 64 members and a merge sort above that
+the host's: lambda/base's theta:dedup is a fold over theta:member up to 1024 members and a merge sort above that
 (Core.UCv). -/
 def VerdictCost (S : CSchema) : Prop :=
   ∀ u ∈ S.ucs, ∀ P : List Fact,
@@ -2365,28 +2374,50 @@ def VerdictCost (S : CSchema) : Prop :=
       2 * (if u.2 = [] then 1 else 6) * (ofType P u.1).length + (ofType (keep u.1 u.2 P) u.1).length +
         (3 + 12 * u.2.length) * (ofType (keep u.1 u.2 P) u.1).length ^ 2)
 
-/-- Beside the paper's results: what building the app's model from its facts takes in steps of the mu, an entered value
-in the place of the default a rule gives (dfltsOf, defaultModel). Over a table that holds lambda/base's definitions the
-core's primitives name (BaseDefs), the mu takes one step for each primitive it runs itself, theta:member 25 and 6 for
-each member it scans, and theta:flatten 20 and one for each sequence; where it takes at most pk steps for the keyed
-lookups, for keeping a list's facts once (theta:dedup) and for the definitions the core leaves to it (KeyedSteps), it builds the model of every population whose
-aggregates answer on it (defaultAnswers) in at most modelCost steps with those (Core.PrimCost: primSteps_core;
-Core.DefaultForms: defaultModelV_steps): where a fact type has a default, the counts of marking what is entered and of
-dropping the marks, and stratum by stratum at most strataCost (Core.BuildCost: closeStrataAV_steps): for each stratum
-its aggregates' count, and for each of the rounds its closing takes, which the candidates bound (DerivationFinite), the
-round's test and the counts under the mu's charges (muK) of the forms the round applies, at the population it applies
-them to, with the steps keeping its derived facts once takes. Each count bounds the mu's steps for its form
-(ProgramsAlgebra: bridge_steps), so the build's time on a host is its time per step times this sum, with each
-primitive's own time. -/
+/-- Beside the paper's results: what building the app's model from its facts takes in steps of the mu. Over every table
+that extends lambda/base's definitions, as lambda/base writes them, by names the mu cannot otherwise resolve (OnBase),
+the mu takes one step for each primitive it runs itself, theta:member 25 and 6 for each member it scans, theta:flatten
+20 and one for each sequence, and for the keyed lookups, for keeping a list's facts once (theta:dedup) and for the
+definitions the core leaves to it at most what Core.KeyedCost says of each (pkBase, keyedSteps_base). So it builds the
+model of every population whose aggregates answer on it (answersSpec) in at most strataCost steps with those
+(Core.PrimCost: primSteps_core; Core.BuildCost: closeStrataAV_steps): for each stratum its aggregates' count, and for
+each of the rounds its closing takes, which the candidates bound (DerivationFinite), the round's test and the counts
+under the mu's charges (muK) of the forms the round applies, at the population it applies them to, with the steps
+keeping its derived facts once takes. Each count bounds the mu's steps for its form (ProgramsAlgebra: bridge_steps), so
+the build's time on a host is its time per step times this sum, with each primitive's own time. -/
 def BuildCost (reg : Reg) (S : CSchema) : Prop :=
-  ∀ (defs : Defs) (pk : String → Obj → Nat), BaseDefs defs → KeyedSteps defs reg pk →
-    ∀ (I : List (String × Nat)) (skip : List String) (P : List Fact), let D := dfltsOf S I skip
-      defaultAnswers S D P = true →
-        ∃ K, Steps.Steps defs reg (defaultModelV S D) (popObj P).toV (popObj (defaultModel S D P)).toV K ∧
-          K ≤ modelCost (psCore pk) S D P
+  ∀ defs : Defs, OnBase defs → ∀ P : List Fact, answersSpec S P = true →
+    ∃ K, Steps.Steps defs reg (closeStrataAV (strataA S)) (popObj P).toV (popObj (modelSpec S P)).toV K ∧
+      K ≤ strataCost (psCore pkBase) (strataA S) P
 
-theorem buildCost (reg : Reg) {S : CSchema} (hS : WF S) (hs : Stratified S.lv) : BuildCost reg S :=
-  fun _ _ hd hk I skip P hA => defaultModelV_steps hd (primSteps_core hd hk) (dedupSteps_core hk) hS (dfltsOf_ok hs I skip).size P hA
+theorem buildCost (reg : Reg) {S : CSchema} (hS : WF S) : BuildCost reg S := fun _ hd P hA =>
+  have hk := keyedSteps_base hd reg
+  closeStrataAV_steps hd.baseDefs (primSteps_core hd.baseDefs hk) (dedupSteps_core hk) (strataA S) P
+    (fun _ hp a ha => (hS.2 a ((mem_strataA hp).2 a ha)).1) hA
+
+/-- Beside the paper's results: a store keeps what is entered of a fact type that rules derive too under a name of its
+own (EnteredKept). The schema that does is one like any other, so what is proved of the closing and the verdict of a
+write (DeltaExact) holds of it. Lambda's evaluator puts entered facts under those names, gives the entered facts of a
+change beside it, tells the others from them, and answers what the names stand for. -/
+def EnteredExact (reg : Reg) (S : CSchema) : Prop :=
+  EnteredKept S ∧ ∀ (P : List (String × Nat)) (skip : List String), let D := entersOf S (fitPlaces S P) skip
+    DeltaExact reg (marked S D) ∧ ∀ I : List Fact,
+      Den dedupTable reg (markF D).toV (popObj I).toV = some (popObj (I.map (mark D))).toV ∧
+      Den dedupTable reg (entersF D).toV (popObj I).toV =
+        some (popObj ((I.filter fun f => hasDefault D f.1).map (mark D))).toV ∧
+      Den dedupTable reg (plainF D).toV (popObj I).toV = some (popObj (I.filter fun f => !isMark D f.1)).toV ∧
+      Den dedupTable reg (standF D).toV (popObj I).toV =
+        some (popObj ((I.filter fun f => isMark D f.1).map (stand D))).toV
+
+theorem enteredExact (reg : Reg) {S : CSchema} (hS : WF S) (hf : ∀ r ∈ S.rules, Join.saidFirst r.legs = r.legs)
+    (hs : Stratified S.lv) : EnteredExact reg S := by
+  refine ⟨enteredKept hs, fun P skip => ?_⟩
+  have h := entersOf_ok S (fitPlaces S P) skip
+  exact ⟨deltaExact reg _ (marked_wf hS) (marked_saidFirst hf) (stratified_marked h.fresh hs), fun I =>
+    ⟨bridge_pure dedupTable_core _ (markF_noDedup _) _ _ (markF_correct h.size I),
+      bridge_pure dedupTable_core _ (entersF_noDedup _) _ _ (entersF_correct h.size I),
+      bridge_pure dedupTable_core _ (plainF_noDedup _) _ _ (plainF_correct h.size I),
+      bridge_pure dedupTable_core _ (standF_noDedup _) _ _ (standF_correct h.size I)⟩⟩
 
 /-- Beside the paper's results: a uniqueness constraint over its fact type's relation, as the store holds each fact
 type, Codd's relation and RMAP's table. Over the relation of a population's facts of its fact type, each holding every
@@ -2584,6 +2615,29 @@ theorem programsAlgebra (reg : Reg) : ProgramsAlgebra reg :=
     fun _ hi _ _ _ _ _ _ h hM => Steps.insert_steps_le hi h hM,
     fun _ _ _ _ _ _ hw hstep x => Steps.while_steps_le hw hstep x, evC_eq_unitK,
     fun _ _ hd hps f hu x v c h => ⟨bridge_steps hd hps f hu x v c h, fun _ _ hk => steps_le_evK hd hps hu h hk⟩⟩
+
+/-- Backus's formal system finds a definition by its name and applies it (Section 13.3.2), so the definitions a program
+does not name have no part in it. Of every command, over any program and any registered functions: where it takes k
+steps, at most k definitions are read and at most k questions are asked, of the store among them, and every program
+that defines those names alike, over registered functions that answer those questions alike, takes the same k steps to
+the same answer. So readings that a command does not reach, and facts that no question of it answers, change neither
+what it answers nor what it costs. -/
+def CostsWhatItAsks : Prop :=
+  ∀ (defs : Defs) (reg : Reg) (f x v : V) (k : Nat), Steps.Steps defs reg f x v k →
+    ∃ (N : List String) (Q : List (String × V)), N.length ≤ k ∧ Q.length ≤ k ∧
+      ∀ (defs' : Defs) (reg' : Reg), (∀ n ∈ N, defs'[n]? = defs[n]?) →
+        (∀ p ∈ Q, (reg' p.1).map (· p.2) = (reg p.1).map (· p.2)) → Steps.Steps defs' reg' f x v k
+
+theorem costsWhatItAsks : CostsWhatItAsks := fun _ _ _ _ _ _ h => Steps.Steps.asked h
+
+/-- And one of n rows by its key costs what halving n does. Over any registered functions, where theta:keyed keys n rows
+by their first, theta:at_key finds those of a key in at most 27 steps, those the key's text takes, and 7 for each
+halving that leaves one of n, however many it finds: of 343 rows, by a text, 170. -/
+def FoundByHalving (reg : Reg) : Prop :=
+  ∀ (rows : List Obj) (ix : Obj), keyedP (.q [.n 1, .q rows]) = some ix → ∀ k v : Obj, atKeyP (.q [k, ix]) = some v →
+    Within coreTable reg (.s "theta:at_key") (Obj.q [k, ix]).toV v.toV (27 + vtK k + 7 * passes rows.length)
+
+theorem foundByHalving (reg : Reg) : FoundByHalving reg := lookup_steps onBase_core reg
 
 /-- Definition 1, the app as an AST system (Core.AST), over any fact types fts (Core.FactTypes). The pairs hypotheses
 the paper's results take are typing: a population, rules and aggregates whose facts of the fact types of B are pairs are
@@ -2844,22 +2898,32 @@ the census's tests are answered by, and in place of lambda's value equality, whi
 implementations each proved to answer as the definition does (`@[csimp]`: strata_eq_strataFast, strataA_eq_strataAFast,
 stratB_eq_stratBFast, levels_eq_levelsFast, lvRoundsB0_eq_lvRoundsB0Fast, lvRounds_eq_lvRoundsL, rdTable_eq_rdTableFast,
 chTable_eq_chTableFast, allFTs_eq_allFTsFast, closeSpec_eq_closeSpecFast, closeTSpec_eq_closeTSpecFast,
-commitDSpec_eq_commitDSpecFast, veq_csimp); the proofs' objects are lambda's values: an
-atom is an atom, a number a number, and T and F are lambda's truth values; and the census writes each form an app's DEFs
-repeat once, as a DEF of its own called by name where the form recurs (Core.Share), and a value whose names expand so to
-a value denotes what that value denotes, under any definition table holding each name's body that leaves lambda's
-forms to the mu (Den_unshare); and it writes each list of functions as one construction, which denotes the list where
-the table leaves apndl to the mu too (Den_listed). -/
+commitDSpec_eq_commitDSpecFast, veq_csimp); and the proofs' objects are lambda's values: an
+atom is an atom, a number a number, and T and F are lambda's truth values.
+
+The program a host is served is that code's. The census is given the definitions an app is served as, by name, as the
+values the theorems are about. It writes each list of functions among them as one construction (Den_listed) and each
+form they repeat once, as a definition of its own that the others call by name (Core.Share, rows_mean), and prints them
+in lambda's grammar (Text), a statement each. Of whatever it prints so (serve_means): the text of lambda/base it read
+beside the hosts and the text it printed are both of that grammar, the second read back as the definitions written,
+every character of a text, every number and every sequence as it was (Text.read_written); the table the two make holds
+each definition of lambda/base that the theorems are over, and any other name in it is one the mu resolves by its
+definition alone, so what is proved over lambda/base holds over that table (OnBase); and over it each name the app is
+served under means the value the census was given for it. Where one of those would fail it prints nothing and says why:
+lambda/base past the grammar or not the one the theorems are over, a name given twice, or a number past 64 bits. What a
+host then does with the table is Rules.Means, which is the evaluator the theorems are about (Rules.means_iff), and each
+host is held to it by the applications LambdaHost/ConformanceTests.lean writes. -/
 def CompiledAsProved : Prop :=
   @strata = @strataFast ∧ @strataA = @strataAFast ∧ @stratB = @stratBFast ∧ @levels = @levelsFast ∧
     @lvRoundsB0 = @lvRoundsB0Fast ∧ @lvRounds = @lvRoundsL ∧ @rdTable = @rdTableFast ∧ @chTable = @chTableFast ∧
     @CSchema.allFTs = @CSchema.allFTsFast ∧ @closeSpec = @closeSpecFast ∧
     @closeTSpec = @closeTSpecFast ∧ @commitDSpec = @commitDSpecFast ∧ @Mu.veq = @Mu.veqFast ∧
     (∀ s, (Obj.a s).toV = .s s) ∧ (∀ k, (Obj.n k).toV = .n k) ∧ Core.T.toV = Mu.T ∧ Core.F.toV = Mu.F ∧
-    ∀ (defs : Defs) (reg : Reg), Algebra.Base defs → defs["INSERT"]? = none → defs["WHILE"]? = none →
-      (∀ T : String → Option V, (∀ n b, T n = some b → defs[n]? = some b) →
-        ∀ k v, Algebra.Den defs reg (unshare T k v) = Algebra.Den defs reg v) ∧
-      (defs["apndl"]? = none → ∀ k v, Algebra.Den defs reg (listed k v) = Algebra.Den defs reg v)
+    (∀ (reg : Reg) (th cut : Nat) (baseText : String) (said ds : List (String × V)),
+      serve th cut baseText said = .ok ds →
+        ServedAs reg baseText (String.join (ds.map fun d => Text.line d.1 d.2)) said) ∧
+    ∀ (defs : Defs) (reg : Reg), Rules.Nameless defs reg →
+      ∀ f x v, Rules.Means defs reg f x v ↔ Algebra.Den defs reg f x = some v
 
 /-- A deployed app needs no metamodel (LambdaHost.Deployed). An app served with no domain evolution never writes the
 cells that hold its schema, the metamodel's populations, though a program evaluated over the store reads them; compiled
@@ -2966,28 +3030,41 @@ of the business cells alone answers it, and its runs of writes, as the full stor
 app whose domain evolves holds its definition, and between two extensions the rules and constraints it runs on a write
 can have the definition worked into them, with the same model and the same verdict (Residual). The core
 judges a mandatory over the objects that play a role of its type, which a filing of instances can miss, and a write that only adds facts leaves no violation but one before
-it or one on an object it names (InstancesPlayed). A write loads what its change reaches and no more, each value it
-reaches followed once, over which the rules give the model after the change; WriteBounds states this of the emitted
-loop, given what SQLite answers for its statements, bounds the reads by the values reached, bounds the evaluator work
-of the signed repair and checks timed runs on named process paths. Its guard agreement covers the generated event
+it or one on an object it names (InstancesPlayed). A write follows its change
+from the changed facts alone, stratum by stratum, and what that leaves is the model of what is given after it, whatever
+else the store holds (WriteBounds, Change.Correct). That is proved of the method: that the forms emitted for it
+(Core.ChangeForms) compute its rounds is tested by running them, and not proved here. WriteBounds checks timed runs on
+named process paths too. Its guard agreement covers the generated event
 filter, the offer under faithful indexed reads, and recorded passages for fixed machines. The board costs, workload
 coverage and any bound on the number of dispatches through a loop are deployment obligations. A request the core makes is
 tried at most once more than there are pauses, a call that would do more when made twice arrives at most once, and it is
 owed still exactly where no attempt may have arrived (Retry), given what the registered fetch says of each attempt.
+A store keeps what was entered of a semi-derived fact type under a name of its own, so an entered fact stays when a
+rule no longer gives it, and what is proved of a write over any schema is so over that one (EnteredExact).
 A compile over a store of the compile before is a change of facts: by the rules both have, either store stands with its
 facts of the fact types whose rules changed as entered, and what the next one holds of those is the model of their rules
-alone over what they read (Serve.Install.Exact), given that each change is made as the write path is proved to. -/
+alone over what they read (Serve.Install.Exact), given that each change is made as the write path is proved to.
+What a command costs is what it asks: in k steps it reads at most k definitions and asks at most k questions, and
+whatever else the readings declare or the store holds, it takes the same k steps to the same answer (CostsWhatItAsks).
+The commands a host calls answer over the store what they say (Serve.Answering): query the rows its recipe means, get
+the facts in which its subject plays a role, ask the populations that pass its tests, validate each constraint that the
+store violates with what violates it, say a row in each reading of its fact type, and assert, create, replace and
+retract the change of the facts their arguments name, which none asks for where a fact names another than the caller in
+a role that only the writer fills. resource shows what stands at an address, as far as the store grants it to the
+caller, actions offers exactly the Transitions that the store admits and the caller may fire, and submit writes the one
+fact of a command offered so, or nothing. The table a compile prints gives each command what it asks
+(Publication.Standing), so what is taken as given is what SQLite answers for the statements of the app's mapping. -/
 def RunByAST (reg : Reg) : Prop :=
   (∀ (Q : List Fact) (S : CSchema), readC? Q = some S →
     DerivationFinite S ∧ StateTransfer reg S ∧ RepresentationDerived reg S ∧ PolicyRepresentable reg S ∧
       SubscriptionRepresented reg S ∧ TenantIsolated reg S ∧ HostBoundary S ∧ CreateRuns reg S ∧ VerdictCost S ∧
         BuildCost reg S ∧ RelationChecks reg S ∧ LocalWrite reg S ∧ JudgedWrite reg S ∧ DeltaWrite reg S ∧
-          DeltaExact reg S ∧ WholeCheck reg S ∧ IncrementalInstall S ∧ StratifiedInstall S ∧ ASTSystem reg S) ∧
+          DeltaExact reg S ∧ EnteredExact reg S ∧ WholeCheck reg S ∧ IncrementalInstall S ∧ StratifiedInstall S ∧ ASTSystem reg S) ∧
   (∀ (p : List Fact) (m : Bootstrap.Model) (s : CSchema), Bootstrap.replay p = .ok (m, s) →
     DerivationFinite s ∧ StateTransfer reg s ∧ CreateRuns reg s ∧ ASTSystem reg s) ∧
-  SingleTransition ∧ DeonticWarns reg ∧ SystemRules reg ∧ ProgramsAlgebra reg ∧ OpenWorldRead ∧ QueriesKnown ∧
-    CompiledAsProved ∧ DeployedNeedsNoMetamodel ∧ Residual.Correct ∧ InstancesPlayed ∧ WriteBounds reg ∧
-    Retry.Correct ∧ Actor.Signed ∧ Serve.Install.Exact reg
+  SingleTransition ∧ DeonticWarns reg ∧ SystemRules reg ∧ ProgramsAlgebra reg ∧ CostsWhatItAsks ∧ FoundByHalving reg ∧ OpenWorldRead ∧
+    QueriesKnown ∧ CompiledAsProved ∧ DeployedNeedsNoMetamodel ∧ Residual.Correct ∧ InstancesPlayed ∧ WriteBounds reg ∧
+    Retry.Correct ∧ Actor.Signed ∧ Serve.Install.Exact reg ∧ Serve.Answering reg
 
 /-! ### HATEOAS: the controls read off what the app commits are the admissible ones -/
 
@@ -3394,7 +3471,7 @@ theorem designedByCSDP (reg : Reg) : DesignedByCSDP reg :=
   ⟨readingsCanonical, fun V => readingsCanonical (Verbalization.vocabulary V), schemaIsFacts, constraintFamilies,
     valueComparisons, hypothesesQueried reg,
     fun _ S _ => ⟨extensionClosed reg S, explanation S⟩, csdpChecks reg, Contribution.covers, Contribution.givenFast_eq,
-    Audit.given⟩
+    Audit.given, Apart.given⟩
 
 /-! ### RMAP: each entity its own cell, and the app's functional fact types rank its entity types -/
 
@@ -3662,7 +3739,7 @@ theorem compiledAsProved : CompiledAsProved :=
     lvRoundsB0_eq_lvRoundsB0Fast, lvRounds_eq_lvRoundsL, rdTable_eq_rdTableFast, chTable_eq_chTableFast,
     allFTs_eq_allFTsFast, closeSpec_eq_closeSpecFast,
     closeTSpec_eq_closeTSpecFast, commitDSpec_eq_commitDSpecFast, Mu.veq_csimp, toV_a, toV_n, toV_T, toV_F,
-    fun defs reg hb hi hw => ⟨fun T hT => Den_unshare defs reg hb hi hw T hT, Den_listed defs reg hb hi hw⟩⟩
+    fun reg _ _ _ _ _ h => serve_means reg h, fun _ _ h0 _ _ _ => Rules.means_iff h0⟩
 
 theorem deployedNeedsNoMetamodel : DeployedNeedsNoMetamodel := fun _ Meta x =>
   ⟨fun s e => Deployed.spec_eval Meta s x e, fun s e => Deployed.spec_reads Meta s e,
@@ -3715,18 +3792,19 @@ theorem runByAST (reg : Reg) : RunByAST reg :=
     ⟨derivationFinite_of_facts Q S hQ, stateTransfer_of_facts reg Q S hQ, representationDerived reg S,
       policyRepresentable reg S, subscriptionRepresented_of_facts reg Q S hQ,
       tenantIsolated_of_facts reg Q S hQ, hostBoundary_of_facts Q S hQ, createRuns_of_facts reg Q S hQ,
-      verdictCost_of_schema S, buildCost reg (readC?_sound hQ).2.2 ((stratB_iff _).mp (readC?_strat hQ)),
+      verdictCost_of_schema S, buildCost reg (readC?_sound hQ).2.2,
       relationChecks reg S,
       localWrite reg S (readC?_sound hQ).2.2,
       judgedWrite reg S (readC?_sound hQ).2.2, deltaWrite reg S (readC?_sound hQ).2.2 (readC?_joins hQ).1,
       deltaExact reg S (readC?_sound hQ).2.2 (readC?_joins hQ).1 ((stratB_iff _).mp (readC?_strat hQ)),
+      enteredExact reg (readC?_sound hQ).2.2 (readC?_joins hQ).1 ((stratB_iff _).mp (readC?_strat hQ)),
       wholeCheck reg S,
       incrementalInstall S, stratifiedInstall (derivationFinite_of_facts Q S hQ).2.2.1,
       astSystem reg (readC?_sound hQ).2.2⟩,
     fun _ _ _ h => run_reopened reg h,
-    singleTransition, deonticWarns reg, systemRules reg, programsAlgebra reg, openWorldRead, queriesKnown,
+    singleTransition, deonticWarns reg, systemRules reg, programsAlgebra reg, costsWhatItAsks, foundByHalving reg, openWorldRead, queriesKnown,
     compiledAsProved, deployedNeedsNoMetamodel, Residual.correct, instancesPlayed, writeBounds reg,
-    Retry.correct, Actor.signed, Serve.Install.exact reg⟩
+    Retry.correct, Actor.signed, Serve.Install.exact reg, Serve.answering reg⟩
 
 /-! ### HATEOAS: the controls read off what the app commits are the admissible ones -/
 

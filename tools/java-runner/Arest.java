@@ -31,82 +31,11 @@ public class Arest {
     public static final Map<String, Object> DEFS = new HashMap<String, Object>();
     public static final List<Object> CELLS = new ArrayList<Object>();
 
-    // ---- pure-application memo.
-    // Evaluation is pure and D is frozen during a step (Backus 14.6), so a named cell applied to the same input is the
-    // same value. Remembering it can't change an answer, only how long the answer takes: hosts.py holds the hosts that
-    // keep no memo to the same bytes. memoable names what is worth remembering, the relational map's cells.
-    //
-    // Keys mirror JS Map semantics exactly: atoms by value, sequences by
-    // REFERENCE. Java gives both for free — String/Long implement
-    // equals/hashCode by value, and Object[] inherits Object's identity
-    // versions. Frames of 4 or fewer key by element (so ctx-threaded
-    // references hit); anything else keys by the operand itself under -1.
-    static final Map<String, Map<Object, Object>> EVMEMO =
-        new HashMap<String, Map<Object, Object>>();
-    static int EVMEMON = 0;
-    static boolean memoable(String f) {
-        if (NO_MEMO) return false;
-        return f.startsWith("rmap:");
-    }
-    // Any harness that mutates CELLS between evaluations MUST call this at
-    // the mutation point.
-    static int MEMOCLEARS = 0;
-    public static void memoClear() {
-        memoEmpty();
+    // The indexes below are kept by list object. They are dropped where the definitions are loaded again.
+    static void forget() {
         DESCIDX = new java.util.WeakHashMap<Object, Map<String, Object>>();
         MEMBERIDX = new java.util.WeakHashMap<Object, Object>();
         MATCHIDX = new java.util.WeakHashMap<Object, Map<Object, Object>>();
-    }
-    // THE MEMO'S BOUNDS ARE THE ONES THE JS HOST'S MEMO HAD. A 400,000-answer
-    // bound alone does not let a name's answers go soon enough. MEASURED:
-    // a large app's scratch compile ran out of a 3 GB heap inside
-    // its first store:close, in store:file_put's rmap:nest, whose merge sort
-    // walks <merged, a, b, i, j> by rmap:mg_step. A step's operand is a fresh
-    // state every time, so its answer is never asked for again, and the memo
-    // kept every one -- each holding the merged prefix apndr copied, so a merge
-    // of n rows held about n^2/2 references. rmap:groups_of over n synthetic
-    // rows held 26, 97 and 364 MB after a collection at n = 2,000, 4,000 and
-    // 8,000 (68k, 146k and 314k answers, none given back) and ran out of 512 MB
-    // at 16,000; applied bare it held nothing, with the same answers. So, as
-    // the js host had it: a name that has stored MEMO_JUDGED answers and been
-    // given back fewer than one in MEMO_EARNS is applied bare for the rest of
-    // the process (the counts describe how a name is called, so they outlive
-    // memoClear); no name keeps more than MEMO_HELD answers, or answers
-    // weighing MEMO_NAME_W, since its entries last went; and the memo is
-    // emptied past 400,000 answers or MEMO_ALL_W of weight. A bound empties the
-    // memo and not the identity-keyed indexes, which stay true while their
-    // values live; only a mutation (memoClear) drops those. Speed only: no
-    // answer moves.
-    static final int MEMO_JUDGED = 4096;
-    static final int MEMO_EARNS = 8;
-    static final int MEMO_HELD = 4096;
-    static final long MEMO_NAME_W = 1L << 20;
-    static final long MEMO_ALL_W = 1L << 22;
-    // name -> {stored, given back, applied bare}
-    static final Map<String, long[]> MEMOSTAT = new HashMap<String, long[]>();
-    // name -> {held, weight} of its entries since they last went
-    static final Map<String, long[]> MEMOROOT = new HashMap<String, long[]>();
-    static long MEMOW = 0;
-    static void memoEmpty() {
-        MEMOCLEARS++;
-        EVMEMO.clear(); MEMOROOT.clear(); EVMEMON = 0; MEMOW = 0;
-    }
-    static void memoForget(String f) {
-        long[] root = MEMOROOT.remove(f);
-        if (root != null) MEMOW -= root[1];
-        EVMEMO.remove(f);
-    }
-    // an answer's weight: its elements and theirs, a text a sixteenth of its length
-    static long memoWeight(Object v) {
-        if (v instanceof String) return 1 + (((String) v).length() >> 4);
-        if (!(v instanceof Object[])) return 1;
-        Object[] a = (Object[]) v;
-        long w = 1 + a.length;
-        for (Object e : a) {
-            if (e instanceof Object[]) w += ((Object[]) e).length;
-            else if (e instanceof String && ((String) e).length() > 64) w += ((String) e).length() >> 4;
-        }
-        return w;
     }
 
     // ---- FASTPRIMS: compiled forms of hot lambda list cells, mirroring
@@ -200,20 +129,17 @@ public class Arest {
     // so what a run without it costs is what lambda costs on a plain host.
     // A profiled run names the ones it used (hostText).
     //
-    // Two switches, so each help is measured apart: a cost the memo or a twin hides is the canon's to remove, by
-    // stating the remembered value in lambda or by an algorithm that needs no memory. AREST_NO_TWINS turns off every
-    // twin and index and the kept connection (AREST_NO_OVERRIDE is its old name); AREST_NO_MEMO turns off the memo.
-    // Both set is what the other hosts run. Each says so once, on stderr, so a log says which run it was.
+    // A cost a twin hides is the canon's to remove, by stating the remembered value in lambda or by an algorithm that needs
+    // no memory. AREST_NO_TWINS turns off every twin and index and the kept connection (AREST_NO_OVERRIDE is its old name):
+    // that is what the other hosts run. It says so once, on stderr, so a log says which run it was.
     static final boolean NO_OVERRIDE = System.getenv("AREST_NO_TWINS") != null || System.getenv("AREST_NO_OVERRIDE") != null;
-    static final boolean NO_MEMO = System.getenv("AREST_NO_MEMO") != null;
     static {
         if (NO_OVERRIDE) System.err.println("arest: twins, indexes and kept connections off (AREST_NO_TWINS)");
-        if (NO_MEMO) System.err.println("arest: memo off (AREST_NO_MEMO)");
     }
     // under the profiler, each twin's name to the times it was consulted
     static final Map<String, long[]> TWINUSE = new java.util.concurrent.ConcurrentHashMap<String, long[]>();
     static {
-        // quote_str is a text to its JSON string: DEF("quote_str") escapes each of its chars (UTF-16 units) with
+        // quote_str is a text to its JSON string: DEF("quote_str") escapes each of its chars with
         // quote_str:esc -- the backslash, the quote, newline and return by their letters, a unit below the space from
         // quote_str:ctls (backspace, tab and form feed by their letters, every other as backslash-u and four lowercase
         // hex digits), any other unit as itself -- and implodes them between quotes. The twin does that in one pass;
@@ -368,7 +294,8 @@ public class Arest {
                 if (nums || texts) {
                     Object[] out = l.clone();
                     if (nums) java.util.Arrays.sort(out, (a, b) -> ((Long) ((Object[]) a)[0]).compareTo((Long) ((Object[]) b)[0]));
-                    else java.util.Arrays.sort(out, (a, b) -> ((String) ((Object[]) a)[0]).compareTo((String) ((Object[]) b)[0]));
+                    else java.util.Arrays.sort(out,
+                        (a, b) -> order((String) ((Object[]) a)[0], (String) ((Object[]) b)[0]));
                     return out;
                 }
             }
@@ -389,21 +316,6 @@ public class Arest {
         FASTPRIMS.put("rmap:vtext", x -> {
             StringBuilder b = new StringBuilder();
             return vtext(x, b) ? b.toString() : Ev(DEFS.get("rmap:vtext"), x); });
-        // theta:below is <key text, <strides, <key text, row>s in order>> to how many of the keys are less than the text,
-        // by the DEF's own halving, stride for stride. Where a key it meets is no text the DEF runs.
-        FASTPRIMS.put("theta:below", x -> {
-            Object key = at(x, 0);
-            Object[] strides = seq(at(at(x, 1), 0)), rows = seq(at(at(x, 1), 1));
-            if (!(key instanceof String)) return Ev(DEFS.get("theta:below"), x);
-            long below = 0;
-            for (Object stride : strides) {
-                long next = below + (Long) stride;
-                if (next > rows.length) continue;
-                Object k = at(rows[(int) next - 1], 0);
-                if (!(k instanceof String)) return Ev(DEFS.get("theta:below"), x);
-                if (((String) k).compareTo((String) key) < 0) below = next;
-            }
-            return Long.valueOf(below); });
         // THE KERNEL'S LIST HELPERS. The kernel writes membership, concatenation, lookup, its sets and its bisection in
         // the combining forms (k:has, k:flat, k:assoc, k:msort, k:msort_k, k:union, k:minus, k:inter, k:bs), and every
         // check a write plans and every table a boot binds goes through them an application at a time. Each twin
@@ -511,7 +423,7 @@ public class Arest {
         boolean sa = a instanceof Object[], sb = b instanceof Object[];
         if (!sa && !sb) {
             if (a instanceof Long) return b instanceof Long ? ((Long) a).compareTo((Long) b) : -1;
-            return b instanceof Long ? 1 : ((String) a).compareTo((String) b);
+            return b instanceof Long ? 1 : order((String) a, (String) b);
         }
         if (!sa) return -1;
         if (!sb) return 1;
@@ -524,7 +436,10 @@ public class Arest {
     // a value's key text (rmap:vtext) after b, false where it holds something else than numbers, texts and sequences
     static boolean vtext(Object x, StringBuilder b) {
         if (x instanceof Long) b.append('n').append(((Long) x).longValue()).append(';');
-        else if (x instanceof String) b.append('s').append(((String) x).length()).append(':').append((String) x);
+        else if (x instanceof String) {
+            String s = (String) x;
+            b.append('s').append(s.codePointCount(0, s.length())).append(':').append(s);
+        }
         else if (x instanceof Object[]) {
             b.append('q').append(((Object[]) x).length).append(':');
             for (Object e : (Object[]) x) if (!vtext(e, b)) return false;
@@ -604,8 +519,20 @@ public class Arest {
         return (Object[]) x;
     }
 
-    // both numbers -> numeric; both strings -> UTF-16 code-unit lexicographic
-    // (String.compareTo == C# CompareOrdinal == js <); anything else THROWS
+    // two texts in the order of their characters, as the mu orders them and SQLite its rows. A UTF-16 unit of a
+    // character past 16 bits is no character, and is below some that are
+    static int order(String a, String b) {
+        int n = Math.min(a.length(), b.length());
+        for (int i = 0; i < n; i++) {
+            char c = a.charAt(i), d = b.charAt(i);
+            if (c == d) continue;
+            boolean past = Character.isSurrogate(c);
+            return past == Character.isSurrogate(d) ? c - d : past ? 1 : -1;
+        }
+        return a.length() - b.length();
+    }
+
+    // both numbers -> numeric; both strings -> in the order of their characters; anything else THROWS
     // Does NOT coerce a numeric-looking string: lambda's eq does not coerce
     // (eq<1,"1"> = F), and a coercing <= would give le<1,"1"> = le<"1",1> = T
     // with eq<1,"1"> = F — antisymmetry violated, so <= would not be an order.
@@ -613,7 +540,7 @@ public class Arest {
     // int/lexical atoms are a READING-BOUNDARY defect.
     static int cmpAtoms(Object a, Object b) {
         if (a instanceof Long && b instanceof Long) return ((Long) a).compareTo((Long) b);
-        if (a instanceof String && b instanceof String) return ((String) a).compareTo((String) b);
+        if (a instanceof String && b instanceof String) return order((String) a, (String) b);
         throw new RuntimeException("compare across atom kinds: " + a + " vs " + b);
     }
 
@@ -669,7 +596,7 @@ public class Arest {
         PRIMS.put("+", x -> { Object[] p = seq(x); return Long.valueOf(Math.addExact((Long) p[0], (Long) p[1])); });
         PRIMS.put("-", x -> { Object[] p = seq(x); return Long.valueOf(Math.subtractExact((Long) p[0], (Long) p[1])); });
         PRIMS.put("*", x -> { Object[] p = seq(x); return Long.valueOf(Math.multiplyExact((Long) p[0], (Long) p[1])); });
-        PRIMS.put("/", x -> { Object[] p = seq(x); return Long.valueOf((Long) p[0] / (Long) p[1]); });
+        PRIMS.put("/", x -> { Object[] p = seq(x); return Long.valueOf(Math.divideExact((Long) p[0], (Long) p[1])); });
         PRIMS.put("apply", x -> { Object[] p = seq(x); return Ev(p[0], p[1]); });
         // lex yields TOKEN-RECORDS, ten fields per token, as
         // metamodel/resolution.md types it. This station answered a flat word
@@ -714,20 +641,23 @@ public class Arest {
                     qtext, up, tpl, k > 0 ? "T" : "F", Long.valueOf(k) });
             }
             return rows.toArray(); });
-        PRIMS.put("implode", x -> { Object[] p = seq(x); String sep = (String) p[0]; Object[] parts = seq(p[1]);
-            // atoms stringify (numbers included) — js Array.join semantics;
-            // a (String) cast here would diverge from the certified js head
+        // implode joins atoms, a number as its numeral, the separator as the parts; a sequence among them is bottom
+        PRIMS.put("implode", x -> { Object[] p = seq(x); Object[] parts = seq(p[1]);
+            if (p[0] instanceof Object[]) throw new RuntimeException("implode on sequence");
+            String sep = String.valueOf(p[0]);
             StringBuilder sb = new StringBuilder();
-            // a sequence among the parts is bottom (F3): its toString was an identity hash, never text
             for (int i = 0; i < parts.length; i++) { if (parts[i] instanceof Object[]) throw new RuntimeException("implode on sequence");
                 if (i > 0) sb.append(sep); sb.append(String.valueOf(parts[i])); }
             return sb.toString(); });
         // slug yields an IDENTIFIER (resolution.md). Lambda defines the same
         // function as sl:slug; this stays until both carriers regenerate.
         // slug is LAMBDA -- DEF("slug"). Deleted here.
-        // char-level lex boundary (invariant ASCII on every station)
-        PRIMS.put("chars", x -> { String s = (String) x; Object[] out = new Object[s.length()];
-            for (int i = 0; i < s.length(); i++) out[i] = String.valueOf(s.charAt(i)); return out; });
+        // a text's characters, each an atom, one past 16 bits as the one character it is
+        PRIMS.put("chars", x -> { String s = (String) x; Object[] out = new Object[s.codePointCount(0, s.length())];
+            for (int i = 0, k = 0; k < out.length; k++) {
+                int c = s.codePointAt(i); out[k] = Character.toString(c); i += Character.charCount(c);
+            }
+            return out; });
         // the EMPTY atom passes through and answers "F" — js, python and all
         // three engine kernels do that; charAt(0) alone refused it here.
         // charup is LAMBDA -- literal alphabet relation (Codd 2.3.5). Deleted here.
@@ -819,8 +749,7 @@ public class Arest {
         StringBuilder b = new StringBuilder();
         synchronized (counts) {
             b.append("profile: ").append(total[0]).append(" samples over ")
-             .append((System.nanoTime() - t0) / 1000000000L).append(" s, memo cleared ")
-             .append(MEMOCLEARS).append(" times\n");
+             .append((System.nanoTime() - t0) / 1000000000L).append(" s\n");
             for (int k = 0; k < 2; k++) {
                 final int by = k;
                 List<Map.Entry<String, long[]>> es = new ArrayList<Map.Entry<String, long[]>>(counts.entrySet());
@@ -901,47 +830,14 @@ public class Arest {
         if (f instanceof String) {
             String fn = (String) f;
             Object body = DEFS.get(fn);
+            if (body instanceof Reader.Later) { body = ((Reader.Later) body).read(); DEFS.put(fn, body); }
             if (body != null) try {
                 Function<Object, Object> fp = NO_OVERRIDE ? null : FASTPRIMS.get(fn);
                 if (fp != null) {
                     if (PROFILE) TWINUSE.computeIfAbsent(fn, k -> new long[1])[0]++;
                     return fp.apply(x);
                 }
-                if (!memoable(fn)) return Ev(body, x);
-                long[] st = MEMOSTAT.get(fn);
-                if (st == null) { st = new long[3]; MEMOSTAT.put(fn, st); }
-                if (st[2] != 0) return Ev(body, x);
-                Map<Object, Object> node = EVMEMO.get(fn);
-                if (node == null) { node = new HashMap<Object, Object>(); EVMEMO.put(fn, node); }
-                long[] root = MEMOROOT.get(fn);
-                if (root == null) { root = new long[2]; MEMOROOT.put(fn, root); }
-                Object[] chain;
-                if (x instanceof Object[] && ((Object[]) x).length <= 4) {
-                    Object[] xs = (Object[]) x;
-                    chain = new Object[xs.length + 1];
-                    chain[0] = Integer.valueOf(xs.length);
-                    System.arraycopy(xs, 0, chain, 1, xs.length);
-                } else {
-                    chain = new Object[] { Integer.valueOf(-1), x };
-                }
-                for (int i = 0; i < chain.length - 1; i++) {
-                    Object nn = node.get(chain[i]);
-                    if (nn == null) { nn = new HashMap<Object, Object>(); node.put(chain[i], nn); }
-                    @SuppressWarnings("unchecked")
-                    Map<Object, Object> step = (Map<Object, Object>) nn;
-                    node = step;
-                }
-                Object last = chain[chain.length - 1];
-                if (node.containsKey(last)) { st[1]++; return node.get(last); }
-                Object v = Ev(body, x);
-                node.put(last, v);
-                long w = memoWeight(v);
-                root[1] += w; MEMOW += w;
-                if (++st[0] % MEMO_JUDGED == 0 && st[1] * MEMO_EARNS < st[0]) { st[2] = 1; memoForget(fn); }
-                else if (++root[0] >= MEMO_HELD) memoForget(fn);
-                else if (root[1] >= MEMO_NAME_W) { if (st[1] * MEMO_EARNS < st[0]) st[2] = 1; memoForget(fn); }
-                if (++EVMEMON > 400000 || MEMOW >= MEMO_ALL_W) memoEmpty();
-                return v;
+                return Ev(body, x);
             } catch (Traced t) { t.add(fn); throw t; } catch (RuntimeException e) { Traced t = new Traced(e); t.add(fn); throw t; }
             Function<Object, Object> prim = PRIMS.get(f);
             if (prim != null) return prim.apply(x);

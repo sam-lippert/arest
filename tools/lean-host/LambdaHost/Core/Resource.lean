@@ -81,9 +81,22 @@ def routes (tabs : Bootstrap.Tables) : List Route :=
 
 def routeKey (name : String) (arity : Nat) : Obj := .q [.a name, .n arity]
 
+/-- The plan of a page: the name and the number of values its address has, its kind, its roles, the statement it asks
+and the fact type it is of. -/
+structure Page where
+  name : String
+  arity : Nat
+  kind : String
+  columns : List String
+  sql : String
+  own : String
+
+def Page.obj (p : Page) : Obj :=
+  .q [routeKey p.name p.arity, .a p.kind, .q (p.columns.map .a), .a p.sql, .a p.own]
+
 /-- Retain the conceptual name of a fact type whose table had to be
 renamed to avoid an object type. -/
-def rowFor (m : Bootstrap.Mapping) (fts : List (String × List Words)) (sh : Shared) : Route → Obj :=
+def pageOf (m : Bootstrap.Mapping) (fts : List (String × List Words)) (sh : Shared) : Route → Page :=
   fun ⟨n, cs, fixed, kind, items⟩ =>
     let turned := sh.turned[n]?
     let whole := if kind == "fact" then (turned.map (·.inOrder)).getD cs else cs
@@ -92,10 +105,16 @@ def rowFor (m : Bootstrap.Mapping) (fts : List (String × List Words)) (sh : Sha
         let col := Sql.quote n
         s!"SELECT {col} FROM {col} ORDER BY {Sql.commas (itemOrder col)}"
       else linksSql ((turned.map (·.source)).getD (Sql.quote n)) cs fixed whole
-    .q [routeKey n fixed.length, .a kind, .q (whole.map .a), .a sql, .a (sh.own.getD n n)]
+    ⟨n, fixed.length, kind, whole, sql, sh.own.getD n n⟩
+
+def rowFor (m : Bootstrap.Mapping) (fts : List (String × List Words)) (sh : Shared) (r : Route) : Obj :=
+  (pageOf m fts sh r).obj
 
 /-- The shared lists are an argument, so they are computed once for all
 routes and not once for each. -/
+def pages (m : Bootstrap.Mapping) (fts : List (String × List Words)) : List Page :=
+  (routes (m.pages fts)).map (pageOf m fts (shared m fts))
+
 def plans (m : Bootstrap.Mapping) (fts : List (String × List Words)) : Obj :=
   let rows := (routes (m.pages fts)).map (rowFor m fts (shared m fts))
   (keyedP (.q [.n 1, .q rows])).getD (.q [])
@@ -119,7 +138,7 @@ private def missing (path : Form) : Form :=
 
 /-- On ⟨path, plan, rows, original call⟩, a collection may be empty.
 Each other address must have a witness in the current population. -/
-private def view (withScope : Bool) : Form :=
+def view (withScope : Bool) : Form :=
   let kind := Form.comp (.sel 2) (.sel 2)
   let cols := Form.comp (.sel 3) (.sel 2)
   let child := Form.pair (.comp (.sel 1) (.sel 2)) (.comp (.prim "concat") (.prim "id"))

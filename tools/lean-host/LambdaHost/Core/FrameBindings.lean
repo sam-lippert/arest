@@ -163,7 +163,7 @@ theorem editFeedback : EditFeedback where
   unchanged := fun _ _ => rfl
   switched := fun _ _ => rfl
   cleared := fun _ _ => rfl
-  projected := by rfl
+  projected := by with_unfolding_all rfl
 
 /-- A pane binds fields by transition and role in the resource's order.
 The read address of the root is ⟨⟨⟩⟩. Even a collection named "submit"

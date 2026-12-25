@@ -1,3 +1,4 @@
+import LambdaHost.Core.ChangeApp
 import LambdaHost.Core.CallEffects
 import LambdaHost.Core.DomainMeaning
 import LambdaHost.Core.ProgramReadings
@@ -143,51 +144,44 @@ def stated (rows : List Obj) : Std.HashSet String :=
     | .q (k :: .a _ :: _) => some (DS.vt k)
     | _ => none)
 
-/-- The reads of a plan with no statement to ask the store by: one for a role takes a statement for one value and one
-for several, and one of a whole fact type its own. -/
-def unstated (p : Reach.Plan) (one many whole : List Obj) : List Reach.Node :=
-  let (ones, manys, wholes) := (stated one, stated many, stated whole)
-  (p.reads.map (·.1)).filter fun n => match n.pos with
-    | some j =>
-      let role := DS.vt (.q [.a n.ft, .n (j + 1)])
-      !(ones.contains role && manys.contains role)
-    | none => !wholes.contains (DS.vt (.a n.ft))
-
 /-- Whether an index can be made of rows that each hold a statement. -/
 def phrased (rows : List Obj) : Bool :=
   decide (rows.length < 2 ^ 62) && rows.all fun
     | .q (_ :: .a _ :: _) => true
     | _ => false
 
-/-- Whether each read of the plan has its statements in indexes made of these rows. -/
-def readable (p : Reach.Plan) (one many whole : List Obj) : Bool :=
-  phrased one && phrased many && phrased whole && (unstated p one many whole).isEmpty
+/-- The reads of a change with no statement to ask the store by, among the statements for several values of a role and
+those of a whole fact type. -/
+def unasked (asks : List (String × Option Nat)) (many whole : List Obj) : List (String × Option Nat) :=
+  let (manys, wholes) := (stated many, stated whole)
+  asks.filter fun (k, j) => match j with
+    | some j => !manys.contains (DS.vt (.q [.a k, .n j]))
+    | none => !wholes.contains (DS.vt (.a k))
 
 /-- Both publishers emit the very same parameterized operations. Initialization,
 external calls and raw maintenance verbs belong to the original host alone. -/
 def operations (mapping : Bootstrap.Mapping) (fts : NavPolicy.Types) (A : App)
     (ix : Obj) (served : List (String × Form)) : Definitions :=
-  let sch := A.S
+  let sch := A.whole
   let asked := Bootstrap.withKept mapping.group fts
   [
-        ("app:model", fun _ => Core.defaultModelV sch A.dflts),
-        ("app:repair_model", fun _ => Core.repairModelV (A.reach.limit (Core.marked sch A.dflts))),
-        ("app:reach", fun _ => A.reach.reachV loadFactsF A.arity),
-        ("app:roleSets", fun _ => (readRoleSetsF (Sql.keyed (roleSetRows mapping asked))).toV),
-        ("app:roles", fun _ => (Core.Serve.readRolesF
-          (Core.Sql.roleReads mapping.top mapping.own mapping.group asked)).toV),
+        ("app:model", fun _ => Core.closeStrataAV (Core.strataA sch)),
+        ("app:roleSets", fun _ => readRoleSetsF.toV),
+        ("app:roles", fun _ => (Core.Serve.readRolesF Sql.oneAt).toV),
+        ("app:rows", fun _ => (Core.Serve.roleRowsF Sql.oneAt).toV),
         ("app:read_sql", fun _ => (Core.Sql.readSqlF ix).toV),
-        ("app:put_steps", fun _ => (Core.Sql.putStepsF ix).toV),
-        ("app:drop_steps", fun _ => (Core.Sql.dropStepsF ix).toV),
+        ("app:put_steps", fun _ => Core.Sql.putStepsF.toV),
+        ("app:drop_steps", fun _ => Core.Sql.dropStepsF.toV),
         ("app:read", fun _ => (Core.Sql.readF ix).toV),
         ("app:load", fun _ => (Core.Sql.loadF ix).toV),
         ("app:query", fun _ => (Core.Ask.queryF ix).toV),
         ("app:tools", fun _ => (Core.Serve.toolsF (served.map (·.1))).toV),
         ("app:checked", fun _ =>
           (Core.Serve.toolsF ((served.map (·.1)).filter Core.Serve.checkedVerbs.contains)).toV)] ++
-  (if served.any (·.1 == "synthesize") then [("app:reach_about", fun _ => A.aboutPlan.reachV loadFactsF A.aboutArity)] else []) ++
-  if A.dflts.isEmpty then [] else [("app:asked", fun _ => Core.askedV sch A.dflts),
-    ("app:asked_reached", fun _ => Core.askedV (A.reach.limit sch) A.dflts)]
+  (Sql.roleDefs Sql.oneAt (Sql.roleRows mapping.top mapping.own mapping.group asked) ++
+    Sql.roleDefs Sql.manyAt (roleSetRows mapping asked) ++
+    Sql.planDefs (mapping.statements fts)).map (fun (x : String × Form) => (x.1, fun (_ : Unit) => x.2.toV)) ++
+  (Change.sourceOf A).definitions ++ Change.kindsOf A
 
 def controls (mapping : Bootstrap.Mapping) (fts : NavPolicy.Types) (A : App)
     (appUsers armed : Bool) (aliases : List (String × String)) (edits : Form) :
@@ -198,7 +192,7 @@ def controls (mapping : Bootstrap.Mapping) (fts : NavPolicy.Types) (A : App)
        ("app:offers", Core.Serve.Commands.offers mapping fts),
        ("app:edit", if armed then Core.Calls.afterF (Core.Serve.Crud.edit A) (.prim "app:effects")
           else Core.Serve.Crud.edit A)] ++
-      [("app:weigh", Core.Serve.weighF A), ("app:suppose", Core.Serve.changeF A),
+      [("app:weigh", Core.Serve.weighF A), ("app:suppose", Core.Serve.changeF A), ("app:unplaced", Core.Serve.unplacedF A),
        ("app:change", Core.Serve.commitF A)]
 
 def editPlan (mapping : Bootstrap.Mapping) (fts : NavPolicy.Types) (A : App) (p : List Fact) :=
@@ -217,15 +211,16 @@ def writer (rows : List Fact) (m : Bootstrap.Model) (s : CSchema) :
   let A := { A with
     sealed, says := { A.says with rd := speech m }
     signed := Actor.rolesOf ((rows.filter fun f : Fact => Actor.saidIn.contains f.1).mergeSort Bootstrap.leRow) }
-  let A := A.withReach
   unless (targets p factInput).all (Crud.eligible A) do throw "publication includes a protected input"
-  let mapping := m.mapping
+  let mapping := shownMap m s
+  let whole := storedMap m s
   let fts := m.fts
+  let stored := keptTypes A.enters fts
   if let some why := Bootstrap.membershipFault mapping.group fts m.links then throw why
   unless A.follows do throw "what follows from a membership is not certain"
-  let ix := Sql.keyed (mapping.statements fts)
-  unless A.reachOk && readable A.reach (Sql.roleRows mapping.top mapping.own mapping.group fts)
-      (roleSetRows mapping fts) mapping.plans do throw "what a change reaches is not certain"
+  let ix := Sql.keyed (whole.statements stored)
+  unless (unasked (Change.asked A) (roleSetRows whole (Bootstrap.withKept whole.group stored)) whole.plans).isEmpty do
+    throw "what a change reaches is not certain"
   let edits := editPlan mapping fts A p
   let users := !p.contains (anonymous, ["submit"])
   let rules ← notes (explainable m A) p
@@ -237,7 +232,7 @@ def writer (rows : List Fact) (m : Bootstrap.Model) (s : CSchema) :
     [("app:submitAssert", assertF A), ("app:say", sayF m)] ++ routeDefs
   let defs : List (String × Form) := (served.map fun (k,v) => ("verb:" ++ k,v)) ++ internal
   let forms : Definitions := defs.map fun (k,v) => (k, fun _ => v.toV)
-  return operations mapping fts A ix served ++ forms
+  return operations whole stored A ix served ++ forms
 
 /-- Reconstructing the service is a pure operation. It neither reads nor
 initializes the store that will later supply grants and application data. -/

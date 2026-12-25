@@ -80,19 +80,38 @@ private def referenceNouns (m : Bootstrap.Model) (ik : String) : List Words :=
         some (n.splitOn " ") else none
     | _ => none
 
+/-- The name of the fact type whose primary reading is this one, or none. -/
+def keyOf (m : Bootstrap.Model) (r : Verbalization.BReading) : String :=
+  ((m.speech.filterMap fun f => do
+    let t ← f.readings.head?
+    return (Verbalization.render f t, f.name)).lookup r.unbind).getD ""
+
+/-- Instance-of, the Status an instance stands in, and the Transitions it passed. -/
+def walkedOf (m : Bootstrap.Model) : List String :=
+  [keyOf m instReading, keyOf m ⟨Join.instanceNoun, [(["is", "currently", "in"], [], ["Status"])], []⟩,
+    keyOf m ⟨Join.instanceNoun, [(["has", "passed"], [], ["Transition"])], []⟩]
+
+/-- The fact types of a program that keep what is entered of them. -/
+def entersIn (m : Bootstrap.Model) (s : CSchema) : List Dflt := entersOf s (inputPlaces m s) (walkedOf m)
+
+/-- The map of a program's store. -/
+def storedMap (m : Bootstrap.Model) (s : CSchema) (D : List Dflt := entersIn m s) : Bootstrap.Mapping :=
+  m.mapping (keptTypes D m.fts) (m.keys ++ (keptKeys s D).drop s.ucs.length)
+
+/-- The part of it that the readings' own fact types have, which is what a caller sees. -/
+def shownMap (m : Bootstrap.Model) (s : CSchema) (D : List Dflt := entersIn m s) : Bootstrap.Mapping :=
+  m.mapping (keptTypes D m.fts) (m.keys ++ (keptKeys s D).drop s.ucs.length) m.fts
+
 /-- Recover the writer's bindings from the same primary readings and
 storage choices as the map. Role lookup follows the physical table of
 the player. Filing still follows every declared supertype, including
 those stored separately. What the app says of itself, where it is not
 given, is the obligations of the model, each named by its roles. -/
-def replayApp (m : Bootstrap.Model) (s : CSchema) (ms : List Machine) (says : Option Says := none) : App :=
+def replayApp (m : Bootstrap.Model) (s : CSchema) (ms : List Machine) (says : Option Says := none)
+    (D : List Dflt := entersIn m s) (mapping : Bootstrap.Mapping := shownMap m s D) : App :=
   let fts := m.fts
-  let mapping := m.mapping
   let places := inputPlaces m s
-  let primary := m.speech.filterMap fun f => do
-    let r ← f.readings.head?
-    return (Verbalization.render f r, f.name)
-  let key := fun (r : Verbalization.BReading) => (primary.lookup r.unbind).getD ""
+  let key := keyOf m
   let ik := key instReading
   let refs := referenceNouns m ik
   let nouns := (fts.flatMap Prod.snd ++ refs).eraseDups
@@ -101,7 +120,7 @@ def replayApp (m : Bootstrap.Model) (s : CSchema) (ms : List Machine) (says : Op
     tops := nouns.flatMap fun n =>
       ([String.join n, " ".intercalate n].eraseDups.map fun alias => (alias, table n))
     roles := fts.flatMap fun (k,ns) => ns.mapIdx fun i n => (table n, k, i+1) }
-  let names := mapping.plans.filterMap fun
+  let names := (storedMap m s).plans.filterMap fun
     | .q (.a k :: _) => some k
     | _ => none
   let player := fun k j => " ".intercalate (((fts.lookup k).getD []).getD j [])
@@ -115,17 +134,14 @@ def replayApp (m : Bootstrap.Model) (s : CSchema) (ms : List Machine) (says : Op
     up := Membership.linksOf m.links
     references := refs.map (" ".intercalate ·)
     independent := m.independentTypes.map (" ".intercalate ·)
-    mandatoryQueries := [s, says.D].flatMap (mandatoryLookups mapping fts · ik)
-    witnessQueries := [s, says.D].flatMap (witnessLookups mapping fts ·)
     says
-    dflts := dfltsOf s places [ik, cur, passed]
+    enters := D
     fts := fts.map fun (k, ns) => (k, ns.map (" ".intercalate ·)) }
   A.withRoles (inputFiling m ((ik, 2) :: names.map (·, 0)) ik)
 
 /-- The index projection also accepts older snapshots. Index selection
 uses roles and filings and does not require bare reference eligibility. -/
-def indexApp (m : Bootstrap.Model) (s : CSchema) (ms : List Machine) : App :=
-  (replayApp m s ms).withReach
+def indexApp (m : Bootstrap.Model) (s : CSchema) (ms : List Machine) : App := replayApp m s ms
 
 /-- Reverse lookups used by filing support, entity withdrawal and
 delete blockers. Only entered roles that file an identifier or name

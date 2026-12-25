@@ -270,18 +270,23 @@ def mapOf (top : Words → Words) (own : String → String) (g : Grouping) (u : 
 def Mapping.statements (m : Mapping) (fts : List (String × List Words)) : List Obj :=
   m.plans ++ Sql.planRowsIn m.top m.own m.group ((keptPlayers m.group fts).toList.map (kept, ·))
 
-/-- Reconstruct RMAP and the DDL from the same inputs as the census. -/
-def Model.mapping (m : Model) : Mapping :=
-  let u := m.keys
-  let fts := m.fts
-  let placed := place tableColumns u m.mandatory fts (keptParents m.controls m.parents) m.storageParents
+/-- The map of the fact types a store holds, placed in its tables under the uniqueness constraints u, or the part of it
+that some of them have. An own table is named by its fact type, or by its reading where an objectification names its fact type as the
+object type's table is named. -/
+def mapWith (placed : Placement) (names : Std.HashMap String String) (u : List (String × List Nat))
+    (mandatory : List (String × Nat)) (independents : List Words) (links : List (Words × Words))
+    (stored : List (String × List Words)) (shown : List (String × List Words) := stored) : Mapping :=
   let top := placed.top
-  let g := placed.group u m.mandatory
-  let grouped := (Sql.objEnts top g fts).map Prod.fst
-  let names := m.pascal
+  let g := placed.group u mandatory
+  let grouped := (Sql.objEnts top g stored).foldl (fun h e => h.insert e.1) ({} : Std.HashSet String)
   let own := fun k => if grouped.contains k then names.getD k k else k
-  let extra := independentIn top g fts m.independentTypes
-  mapOf top own g u fts m.independentTypes extra m.links
+  mapOf top own g u shown independents (independentIn top g stored independents) links
+
+/-- Reconstruct RMAP and the DDL from the same inputs as the census. -/
+def Model.mapping (m : Model) (stored : List (String × List Words) := m.fts) (u : List (String × List Nat) := m.keys)
+    (shown : List (String × List Words) := stored) : Mapping :=
+  mapWith (place tableColumns u m.mandatory stored (keptParents m.controls m.parents) m.storageParents) m.pascal u
+    m.mandatory m.independentTypes m.links stored shown
 
 /-- The stored positions specify the order, including when two players are the
 same noun. The words delimit the intervening predicate text only. -/

@@ -146,17 +146,12 @@ pub fn deep_eq(x: &V, y: &V) -> bool {
     }
 }
 
-// both numbers -> numeric; both texts -> UTF-16 code-unit order; anything else is bottom
+// both numbers -> numeric; both texts -> in the order of their characters, which UTF-8's bytes keep; anything else is
+// bottom
 fn cmp_atoms(x: &V, y: &V) -> Result<std::cmp::Ordering, String> {
     match (x, y) {
         (V::N(p), V::N(r)) => Ok(p.cmp(r)),
-        // UTF-8 byte order is code-point order, which is UTF-16 order unless a character past U+FFFF is
-        // involved (a 4-byte sequence, lead byte 0xF0 and up); only then are the code units compared
-        (V::S(p), V::S(r)) => Ok(if p.bytes().chain(r.bytes()).any(|b| b >= 0xF0) {
-            p.encode_utf16().cmp(r.encode_utf16())
-        } else {
-            p.as_bytes().cmp(r.as_bytes())
-        }),
+        (V::S(p), V::S(r)) => Ok(p.as_bytes().cmp(r.as_bytes())),
         _ => Err(format!("compare across atom kinds: {} vs {}", clip(show(x), 200), clip(show(y), 200))),
     }
 }
@@ -335,9 +330,9 @@ fn base(name: &str) -> Option<fn(&V) -> R> {
             }
             Ok(a(&o))
         },
-        // the char-level boundary: one atom per UTF-16 unit
+        // a text's characters, each an atom
         "chars" => |x| match x {
-            V::S(s) => Ok(q(s.encode_utf16().map(|u| a(&String::from_utf16_lossy(&[u]))).collect())),
+            V::S(s) => Ok(q(s.chars().map(|c| a(c.encode_utf8(&mut [0; 4]))).collect())),
             _ => Err("chars of a non-text".to_string()),
         },
         "1r" => |x| items(x)?.last().cloned().ok_or_else(|| "1r of <>".to_string()),

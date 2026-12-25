@@ -38,9 +38,9 @@ public class Compile {
         if (code != 0 || !new File(blam).isFile()) System.exit(code == 0 ? 1 : code);
         String base = basePath();
         Reader.load(base);
-        Reader.load(blam);
+        Reader.loadDefs(blam);
         boolean installed = false, change = new File(blam + ".install").isFile();
-        if (change) Reader.load(blam + ".install");
+        if (change) Reader.loadDefs(blam + ".install");
         Registrations.register(base);
         java.sql.Connection since = ours ? Registrations.open(db, false) : null;
         long version = ours ? Registrations.dataVersion(since) : 0;
@@ -180,6 +180,7 @@ public class Compile {
     // named; without, it reads and writes nothing. What it says goes to the log, or with none to this process's own output.
     static Process census(String pkg, String emit, String before, File log) throws Exception {
         ProcessBuilder pb = new ProcessBuilder(censusPath(), pkg);
+        pb.environment().put("AREST_BASE", basePath());
         if (emit != null) pb.environment().put("CENSUS_EMIT", emit);
         if (before != null) pb.environment().put("CENSUS_BEFORE", before);
         pb.redirectErrorStream(true);

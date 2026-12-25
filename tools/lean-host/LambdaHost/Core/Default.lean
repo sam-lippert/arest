@@ -1,14 +1,12 @@
 import LambdaHost.Core.Stands
 
-/-! # The model with defaults, and what was entered read back from it
+/-! # The model with defaults
 
 The reading of a default is an ordinary schema. What is entered of a fact type with a default is held under a name of
 its own (mark), a rule of the fact type denies an entered fact at each key, and what is entered stands (marked). Closing
 that schema reaches the population that stands over what was entered (defaultModel_stands).
 
-What was entered is read back from the model and the rules, with no record beside them: a fact the rules do not give,
-or give another value beside at a key, was entered, and the others are defaults (isDefault). Closing what is read back
-reaches the model again, wherever the keys hold and no default depends on itself (readBack_exact). -/
+What was entered is there under the name it is marked with, whatever the rules give beside it. -/
 namespace Core
 open Finiteness
 
@@ -459,51 +457,9 @@ theorem defaultModel_stands (hf : Fresh S D) (hP : Entries D P) (hst : Stratifie
 
 end
 
-/-- What the schema's rules derive over M. -/
-def given (S : CSchema) (M : List Fact) : List Fact := S.rules.flatMap (Join.derive M)
-
-theorem mem_given {S : CSchema} {M : List Fact} {f : Fact} : f ∈ given S M ↔ ∃ r ∈ S.rules, f ∈ Join.derive M r :=
-  List.mem_flatMap
-
-/-- Whether f is its fact type's default over M: the rules give it, and no other value at any of its keys. -/
-def isDefault (S : CSchema) (D : List Dflt) (M : List Fact) (f : Fact) : Bool :=
-  D.any fun d => d.ft == f.1 && decide (f ∈ given S M) &&
-    (given S M).all fun g => !(g.1 == f.1) || decide (g = f) || d.keys.all fun K => !agreeB K g.2 f.2
-
-theorem isDefault_iff {S : CSchema} {D : List Dflt} {M : List Fact} {f : Fact} : isDefault S D M f = true ↔
-    ∃ d ∈ D, d.ft = f.1 ∧ f ∈ given S M ∧
-      ∀ g ∈ given S M, g.1 = f.1 → g ≠ f → ∀ K ∈ d.keys, agreeB K g.2 f.2 = false := by
-  simp only [isDefault, List.any_eq_true, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq, List.all_eq_true,
-    Bool.or_eq_true, Bool.not_eq_true', beq_eq_false_iff_ne, and_assoc]
-  refine exists_congr fun d => and_congr_right fun _ => and_congr_right fun _ => and_congr_right fun _ =>
-    forall_congr' fun g => forall_congr' fun _ => ?_
-  constructor
-  · rintro ((h | h) | h) h1 h2
-    · exact absurd h1 h
-    · exact absurd h h2
-    · exact h
-  · intro h
-    by_cases h1 : g.1 = f.1
-    · by_cases h2 : g = f
-      · exact Or.inl (Or.inr h2)
-      · exact Or.inr (h h1 h2)
-    · exact Or.inl (Or.inl h1)
-
-/-- What was entered, read back: the facts of M of the input fact types I, less each that is its fact type's default. -/
-def readBack (S : CSchema) (D : List Dflt) (I : List String) (M : List Fact) : List Fact :=
-  M.filter fun f => I.contains f.1 && !isDefault S D M f
-
-theorem mem_readBack {S : CSchema} {D : List Dflt} {I : List String} {M : List Fact} {f : Fact} :
-    f ∈ readBack S D I M ↔ f ∈ M ∧ f.1 ∈ I ∧ isDefault S D M f = false := by
-  simp [readBack, List.mem_filter]
-
 /-- The facts of a fact type with a default agree at no key of it. -/
 def KeysHold (D : List Dflt) (M : List Fact) : Prop :=
   ∀ d ∈ D, ∀ K ∈ d.keys, ∀ f ∈ M, ∀ g ∈ M, f.1 = d.ft → g.1 = d.ft → agreeB K f.2 g.2 = true → f = g
-
-/-- No default depends on itself: a rule of a fact type with a default reads only fact types that rank below it. -/
-def ReadsBelow (S : CSchema) (D : List Dflt) (ρ : String → Nat) : Prop :=
-  ∀ r ∈ S.rules, ∀ d ∈ D, r.head = d.ft → ∀ l ∈ r.legs, ρ l.ft < ρ r.head
 
 /-- A rule derives what it does from the facts of the fact types it reads. -/
 theorem derive_reads {Q : List Fact} {r : Join.JRule} {f : Fact} (h : f ∈ Join.derive Q r) :
@@ -511,82 +467,6 @@ theorem derive_reads {Q : List Fact} {r : Join.JRule} {f : Fact} (h : f ∈ Join
   (Join.derive_on fun l hl v => by
     have : (r.legs.any fun l' => l'.ft == l.ft) = true := List.any_eq_true.mpr ⟨l, hl, by simp⟩
     simp [List.mem_filter, this]).1 f h
-
-/-- Over a model whose facts keep the keys of the fact types with a default, none of whose defaults depends on itself:
-the model stands over what is read back from it, as it does over what was entered. -/
-theorem readBack_stands {S : CSchema} {D : List Dflt} {I : List String} {P M : List Fact} {ρ : String → Nat}
-    (hO : ∀ d ∈ D, ∀ d' ∈ D, d.ft = d'.ft → d = d') (hρ : Ranked S ρ) (hb : ReadsBelow S D ρ) (hk : KeysHold D M)
-    (hP : ∀ f ∈ P, f.1 ∈ I) (hM : Stands S D P M) :
-    Stands S D (readBack S D I M) M := by
-  -- an entered fact that agrees with a fact of the model at a key is that fact
-  have held : ∀ f ∈ M, Holds D (readBack S D I M) f → f ∈ readBack S D I M := by
-    rintro f hf ⟨d, hd, he, K, hK, g, hg, hgd, ha⟩
-    rw [← hk d hd K hK g (mem_readBack.mp hg).1 f hf hgd he.symm ha]
-    exact hg
-  refine ⟨fun f h => (mem_readBack.mp h).1, fun r hr f hf => ?_, hM.aggs, ?_⟩
-  · -- what was entered in a rule's value's place is read back: the rules give that place another value
-    rcases hM.rules r hr f hf with h | ⟨d, hd, he, K, hK, g, hg, hgd, ha⟩
-    · exact Or.inl h
-    · by_cases hfM : f ∈ M
-      · exact Or.inl hfM
-      · refine Or.inr ⟨d, hd, he, K, hK, g, mem_readBack.mpr ⟨hM.base g hg, hP g hg, ?_⟩, hgd, ha⟩
-        rw [← Bool.not_eq_true, isDefault_iff]
-        rintro ⟨d', hd', he', -, hno⟩
-        obtain rfl := hO d' hd' d hd (he'.trans hgd)
-        have := hno f (mem_given.mpr ⟨r, hr, hf⟩) (he.symm.trans hgd.symm) (fun h => hfM (h ▸ hM.base g hg)) K hK
-        rw [agreeB_symm ha] at this
-        cases this
-  · -- each fact is entered as read back, or derived from facts that rank no higher
-    have main : ∀ k, ∀ f ∈ M, ρ f.1 ≤ k → Founded S D (readBack S D I M) M f := by
-      intro k
-      induction k using Nat.strongRecOn with
-      | _ k ih =>
-        intro f hfM hrk
-        have hs := hM.least f hfM
-        induction hs with
-        | @entered f h =>
-          by_cases hm : f ∈ readBack S D I M
-          · exact .entered hm
-          · -- an entered fact not read back is its fact type's default, given by a rule from facts of lower ranks
-            have hdf : isDefault S D M f = true := by
-              rw [← Bool.not_eq_false]
-              exact fun hn => hm (mem_readBack.mpr ⟨hfM, hP f h, hn⟩)
-            obtain ⟨d, hd, he, hg, -⟩ := isDefault_iff.mp hdf
-            obtain ⟨r, hr, hfd⟩ := mem_given.mp hg
-            obtain ⟨hh, -⟩ := derive_shape hfd
-            refine .rule (M.filter fun q => r.legs.any (·.ft == q.1)) hr (fun q hq => ?_)
-              (fun q hq => (List.mem_filter.mp hq).1) (fun l hl _ v hv => ?_) (derive_reads hfd)
-              fun h => hm (held f hfM h)
-            · obtain ⟨hqM, hql⟩ := List.mem_filter.mp hq
-              obtain ⟨l, hl, hle⟩ := List.any_eq_true.mp hql
-              have := hb r hr d hd (hh.symm.trans he.symm) l hl
-              rw [beq_iff_eq.mp hle, ← hh] at this
-              exact ih _ (Nat.lt_of_lt_of_le this hrk) q hqM (Nat.le_refl _)
-            · exact List.mem_filter.mpr ⟨hv, List.any_eq_true.mpr ⟨l, hl, by simp⟩⟩
-        | @rule r f Q hr _ hQM hn hfd _ ihQ =>
-          by_cases hm : f ∈ readBack S D I M
-          · exact .entered hm
-          · obtain ⟨hh, -⟩ := derive_shape hfd
-            refine .rule (Q.filter fun q => r.legs.any (·.ft == q.1)) hr (fun q hq => ?_)
-              (fun q hq => hQM q (List.mem_filter.mp hq).1) (fun l hl hneg v hv => ?_) (derive_reads hfd)
-              fun h => hm (held f hfM h)
-            · obtain ⟨hqQ, hql⟩ := List.mem_filter.mp hq
-              obtain ⟨l, hl, hle⟩ := List.any_eq_true.mp hql
-              have := hρ.le r hr l hl
-              rw [beq_iff_eq.mp hle, ← hh] at this
-              exact ihQ q hqQ (hQM q hqQ) (Nat.le_trans this hrk)
-            · exact List.mem_filter.mpr ⟨hn l hl hneg v hv, List.any_eq_true.mpr ⟨l, hl, by simp⟩⟩
-        | agg ha hfd => exact .agg ha hfd
-    exact fun f hf => main _ f hf (Nat.le_refl _)
-
-/-- What is read back from the model is what gives it: closing it reaches the model again. -/
-theorem readBack_model {S : CSchema} {D : List Dflt} {I : List String} {P : List Fact} {ρ : String → Nat}
-    (hst : Stratified S.lv) (hms : Stratified (marked S D).lv) (hs : ∀ a ∈ S.aggs, a.Sym) (hf : Fresh S D)
-    (hE : Entries D P) (hρ : Ranked S ρ) (hb : ReadsBelow S D ρ) (hk : KeysHold D (defaultModel S D P))
-    (hP : ∀ f ∈ P, f.1 ∈ I) (hR : Entries D (readBack S D I (defaultModel S D P))) :
-    Same (defaultModel S D (readBack S D I (defaultModel S D P))) (defaultModel S D P) :=
-  stands_unique hst hs (defaultModel_stands hf hR hms)
-    (readBack_stands hf.once hρ hb hk hP (defaultModel_stands hf hE hms))
 
 /-- The rules the marked schema's levels are read off: each of the schema's, reading what it reads and names of D's
 besides, and the rules by which what is entered stands. -/
@@ -673,14 +553,5 @@ theorem defaultModel_entries {P : List Fact} (hf : Fresh S D) (hP : Entries D P)
     | agg ha hfd => exact absurd ((Agg.derive_head hfd).symm.trans he) (hf.rules d hd _ ha)
 
 end
-
-/-- **What was entered is read back.** Where no default depends on itself and the model keeps the keys of the fact types
-with a default, closing what is read back from the model reaches the model. -/
-theorem readBack_exact {S : CSchema} {D : List Dflt} {I : List String} {P : List Fact} {ρ : String → Nat}
-    (hs : Stratified S.lv) (ha : ∀ a ∈ S.aggs, a.Sym) (hf : Fresh S D) (hE : Entries D P) (hρ : Ranked S ρ)
-    (hb : ReadsBelow S D ρ) (hk : KeysHold D (defaultModel S D P)) (hP : ∀ f ∈ P, f.1 ∈ I) :
-    Same (defaultModel S D (readBack S D I (defaultModel S D P))) (defaultModel S D P) :=
-  readBack_model hs (stratified_marked hf hs) ha hf hE hρ hb hk hP fun f h =>
-    defaultModel_entries hf hE hs f (mem_readBack.mp h).1
 
 end Core

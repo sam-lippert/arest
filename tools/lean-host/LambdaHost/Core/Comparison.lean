@@ -30,12 +30,39 @@ open Verbalization
 
 /-! ### The sentence as text -/
 
-/-- A keyword of a rule said antecedents first, as it is written. -/
+def quantText : Quant → String
+  | .atMostOne => "at most one" | .exactlyOne => "exactly one" | .atLeastOne => "at least one" | .some => "some"
+  | .atMost n => "at most " ++ toString n | .atLeast n => "at least " ++ toString n
+  | .between n m => "at least " ++ toString n ++ " and at most " ++ toString m
+
+def ringText : Ring → String
+  | .irreflexive => "is irreflexive" | .asymmetric => "is asymmetric" | .antisymmetric => "is antisymmetric"
+  | .symmetric => "is symmetric" | .intransitive => "is intransitive" | .transitive => "is transitive"
+  | .acyclic => "is acyclic" | .reflexive => "is reflexive"
+
+def holdsText : Holds → String
+  | .atMostOne => "at most one of the following holds:" | .exactlyOne => "exactly one of the following holds:"
+  | .atLeastOne => "at least one of the following holds:"
+
+def foldText : Fold → String
+  | .count => "is the count of" | .sum => "is the sum of" | .max => "is the max of" | .min => "is the min of"
+
+/-- A keyword as it is written, each of them, so that no sentence told loses a word. -/
 def kwText : Kw → String
+  | .each => "each" | .quant q => quantText q | .isAnEntityType => "is an entity type" | .isAValueType => "is a value type"
+  | .isASubtypeOf => "is a subtype of" | .derived => "*" | .slash => "/" | .ring k => ringText k
+  | .possibleValuesOf => "the possible values of" | .are => "are" | .holds h => holdsText h | .semi => ";"
   | .forEach => "for each" | .comma => "," | .ifKw => "if" | .that => "that" | .someKw => "some" | .no => "no"
+  | .ifSome => "if some" | .ifOpen => "if" | .iff => "if and only if" | .orKw => "or" | .aggOf f => foldText f
   | .andKw => "and" | .thenThat => "then that" | .notTrue => "it is not true that"
+  | .combination => "combination occurs at most once in the population of"
+  | .inEachPopulationOf => "in each population of" | .combinationOnce => "combination occurs at most once"
+  | .lbrace => "{" | .rbrace => "}" | .mutuallyExclusiveSubtypesOf => "are mutually exclusive subtypes of"
   | .deon .obligatory => "it is obligatory that" | .deon .forbidden => "it is forbidden that"
-  | _ => ""
+  | .impossible => "it is impossible that" | .possible => "it is possible that" | .moreThanOne => "more than one"
+  | .theSame => "the same" | .forSome => "for some" | .dataTypeOf => "the data type of"
+  | .cyclesBack => "may cycle back to itself via one or more traversals through"
+  | .objectifies => "objectifies \"" | .endQuote => "\""
 
 /-- A token as it is written: a numeral bare, another literal in quotes with an apostrophe in it doubled. -/
 def tokText : Tok → String

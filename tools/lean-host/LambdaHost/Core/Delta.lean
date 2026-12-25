@@ -2395,13 +2395,40 @@ def fitsB (P : List (String × Nat)) (f : Fact) : Bool := decide ((f.1, f.2.leng
 def fitPlaces (S : CSchema) (P : List (String × Nat)) : List (String × Nat) :=
   P.filter fun q => S.mcPos.all fun m => m.1 != q.1 || decide (m.2 < q.2)
 
-/-- A fact to whether it fits none of places P: not∘member∘[[1, length∘tl], P̄]. -/
+/-! ### Facts by the name of their fact type, found by key -/
+
+/-- Rows each under its first value, as theta:keyed indexes them, formed once when the program is written. -/
+def keyedIx (rows : List Obj) : Obj := (keyedP (.q [.n 1, .q rows])).getD (.q [])
+
+/-- A row found by a name: fewer than 2^62 rows are indexed, and a name's rows come in their order. -/
+theorem keyedIx_find {α : Type} (L : List α) (key : α → String) (rest : α → List Obj) (hn : L.length < 2 ^ 62)
+    (k : String) :
+    prim "theta:at_key" (.q [.a k, keyedIx (L.map fun d => .q (.a (key d) :: rest d))]) =
+        some (.q ((L.filter fun d => key d == k).map fun d => .q (.a (key d) :: rest d))) ∧
+      prim "theta:has_key" (.q [.a k, keyedIx (L.map fun d => .q (.a (key d) :: rest d))]) =
+        some (tv (L.any fun d => key d == k)) := by
+  obtain ⟨ix, hix, hk⟩ := Keyed.keyed_find (L.map fun d => .q (.a (key d) :: rest d))
+    (fun r hr => by obtain ⟨d, _, rfl⟩ := List.mem_map.mp hr; exact ⟨_, _, rfl⟩) (by simpa using hn)
+  have he : keyedIx (L.map fun d => .q (.a (key d) :: rest d)) = ix := by rw [keyedIx, hix]; rfl
+  rw [he, JoinForm.prim_atKey, JoinForm.prim_hasKey, (hk (.a k)).1, (hk (.a k)).2, List.filter_map, List.any_map]
+  exact ⟨rfl, rfl⟩
+
+/-- A fact to whether it fits none of places P: not∘member∘[[1, length∘tl], places of its fact type]. The places are
+indexed by fact type when the program is written, so finding a fact's place costs the same however many there are. -/
 def unfitTF (P : List (String × Nat)) : Form :=
-  .comp (.prim "not") (.comp (.prim "member")
-    (.pair (.pair (.sel 1) (.comp (.prim "length") (.prim "tl"))) (.const (.q (P.map placeObj)))))
+  let places := if P.length < 2 ^ 62 then
+      .comp (.prim "theta:at_key") (.pair (.sel 1) (.const (keyedIx (P.map placeObj))))
+    else Form.const (.q (P.map placeObj))
+  .comp (.prim "not") (.comp (.prim "member") (.pair (.pair (.sel 1) (.comp (.prim "length") (.prim "tl"))) places))
 
 /-- ⟨table, input⟩ to the input's facts that fit none of places P. -/
 def unfitF (P : List (String × Nat)) : Form := .comp (.filter (unfitTF P)) (.sel 2)
+
+theorem unfitTF_usesDedup (P : List (String × Nat)) : (unfitTF P).usesDedup = false := by
+  unfold unfitTF; split <;> rfl
+
+theorem unfitF_usesDedup (P : List (String × Nat)) : (unfitF P).usesDedup = false := by
+  simp [unfitF, Form.usesDedup, unfitTF_usesDedup]
 
 /-- The judged create behind a check of places P: an input whose every fact fits one of them is createTV's, and any
 other answers no facts, F and the facts that fit none, as one list. A fact of a fact type with no place, one declared
@@ -2425,10 +2452,24 @@ theorem placeObj_beq (a b : String × Nat) : Obj.beq (placeObj a) (placeObj b) =
 theorem evF_unfitTF (P : List (String × Nat)) (f : Fact) : evF (unfitTF P) f.obj = some (tv (!fitsB P f)) := by
   have hp : evF (.pair (.sel 1) (.comp (.prim "length") (.prim "tl"))) f.obj = some (placeObj (f.1, f.2.length)) := by
     simp [evF_pair, evF_comp, evF_sel, evF_prim, Fact.obj, placeObj, prim]
-  rw [unfitTF, evF_comp, evF_comp, evF_pair, hp, evF_const]
-  simp only [Option.bind_some]
-  rw [evF_prim, prim_member, any_beq_emb placeObj placeObj_beq]
-  simp only [Option.bind_some, evF_prim, prim_not, fitsB]
+  have hm (Q : List (String × Nat)) (hq : (f.1, f.2.length) ∈ Q ↔ (f.1, f.2.length) ∈ P) :
+      ((prim "member" (.q [placeObj (f.1, f.2.length), .q (Q.map placeObj)])).bind (evF (.prim "not"))) =
+        some (tv (!fitsB P f)) := by
+    rw [prim_member, any_beq_emb placeObj placeObj_beq]
+    simp only [Option.bind_some, evF_prim, prim_not, fitsB, hq]
+  have hs : evF (.sel 1) f.obj = some (.a f.1) := by simp [evF_sel, Fact.obj]
+  unfold unfitTF
+  split
+  · rename_i hn
+    have hf := (keyedIx_find P Prod.fst (fun p => [.n p.2]) hn f.1).1
+    rw [evF_comp, evF_comp, evF_pair, hp, evF_comp, evF_pair, hs, evF_const]
+    simp only [Option.bind_some, evF_prim]
+    rw [show (P.map placeObj) = P.map (fun d => .q (.a (Prod.fst d) :: [.n d.2])) from rfl, hf]
+    simp only [Option.bind_some, evF_prim]
+    exact hm (P.filter fun d => d.1 == f.1) (by simp)
+  · rw [evF_comp, evF_comp, evF_pair, hp, evF_const]
+    simp only [Option.bind_some, evF_prim]
+    exact hm P Iff.rfl
 
 theorem evF_unfitF (P : List (String × Nat)) (L : Tbl) (I : List Fact) :
     evF (unfitF P) (stT L I) = some (popObj (I.filter (!fitsB P ·))) := by
@@ -2494,11 +2535,11 @@ theorem placedT_mu (S : CSchema) (hS : WF S) (L : Tbl) (I : List Fact) (P : List
   have hb := hd.base
   have hc : evF (.comp (.prim "null") (unfitF P)) (stT L I) = some (tv (I.filter (!fitsB P ·)).isEmpty) := by
     rw [evF_comp, evF_unfitF, popObj, Option.bind_some, evF_prim, prim_null, List.isEmpty_map]
-  rw [placedTV, Den_cond defs reg hb.cond, bridge_pure hd _ rfl _ _ hc]
+  rw [placedTV, Den_cond defs reg hb.cond, bridge_pure hd ((Form.prim "null").comp (unfitF P)) (by simp [Form.usesDedup, unfitF_usesDedup]) _ _ hc]
   simp only [Option.bind_eq_bind, Option.bind_some, isT_toV, holds_tv, placedTSpec]
   cases he : (I.filter (!fitsB P ·)).isEmpty
   · simp only [Bool.false_eq_true, ↓reduceIte]
-    refine bridge_pure hd _ rfl _ _ ?_
+    refine bridge_pure hd _ (by simp [Form.usesDedup, listF, unfitF_usesDedup]) _ _ ?_
     simp [evF_listF, evF_const, evF_unfitF, popObj]
   · simp only [↓reduceIte]
     refine createT_mu hd hdd S hS L I (posOn_append hL fun f hf p hp => ?_)

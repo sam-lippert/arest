@@ -56,77 +56,80 @@ def dedupL : List Obj → List Obj
 /-! ## Keyed lookup
 
 lambda/base keys rows once and finds a key's rows by halving. theta:keyed pairs each row with its first's text
-(rmap:vtext), sorts the pairs by text (rmap:msort) and adds the powers of two up to their count (theta:pows).
-theta:at_key steps down those powers to the count of pairs whose text is before the key's (theta:below), and takes the
-rows of the run of pairs from there whose text is the key's (theta:at_text); theta:has_key asks whether that run has a
-pair. keyedP, atKeyP and hasKeyP are those loops as they run, on the shapes theta:keyed answers and within the bounds
-that keep the loops' sums under the mu's largest number. Core.Keyed proves what they find: the rows whose first is the
-key, in their order; Core.KeyedRuns proves that lambda's definitions answer them. -/
-
-/-- The powers of two up to n, largest first, as theta:pows counts them: none for 0. -/
-def powsL (n : Nat) : List Nat := if n = 0 then [] else (List.range (n.log2 + 1)).reverse.map (2 ^ ·)
-
-/-- An object's first member's text: the text keyed pairs are sorted by. -/
-def keyK : Obj → String
-  | .q (.a s :: _) => s
-  | _ => ""
-
-/-- The order of keyed pairs by their texts, as le answers on two texts. -/
-def leK (a b : Obj) : Bool := compare (keyK a) (keyK b) != .gt
+(rmap:vtext), sorts the pairs by text (rmap:msort), keeps the rows of one text together (rmap:runs) and answers the
+function from a text to its rows, as an object: a leaf for each text, and over the leaves conditions, each of which asks
+the first text of the later half (theta:tree). theta:at_key applies that function to a key's text, and theta:has_key
+asks whether it answers a row. keyedP, atKeyP and hasKeyP are what they answer, on the shapes theta:keyed answers and
+within the bound that keeps the places it counts under the mu's largest number. Core.Keyed proves what they find: the
+rows whose first is the key, in their order; Core.KeyedRuns proves that lambda's definitions answer them, and in how
+many steps. -/
 
 /-- A row with its first's text, as theta:keyed pairs them; ⊥ for a row with no first. -/
-def keyEntry : Obj → Option Obj
-  | .q (k :: r) => some (.q [.a (DS.vt k), .q (k :: r)])
+def keyEnt : Obj → Option (String × Obj)
+  | .q (k :: r) => some (DS.vt k, .q (k :: r))
   | _ => none
 
-/-- theta:keyed on [1, rows]: the powers of two up to the count of rows, and each row with its first's text, sorted by
-text; ⊥ for a row with no first, and for 2^62 rows or more. -/
+/-- The order of keyed pairs by their texts, as le answers on two texts. -/
+def leE (a b : String × Obj) : Bool := compare a.1 b.1 != .gt
+
+/-- Whether two pairs have one text. -/
+def sameE (a b : String × Obj) : Bool := a.1 == b.1
+
+/-- A run of pairs as its text and its rows. -/
+def leafOf : List (String × Obj) → String × List Obj
+  | [] => ("", [])
+  | e :: es => (e.1, e.2 :: es.map (·.2))
+
+/-- Sorted pairs as each text with its rows. -/
+def groupsL (es : List (String × Obj)) : List (String × List Obj) := (DS.runsL sameE es).map leafOf
+
+/-- A text with its rows, as the function that answers them for that text and none for another. -/
+def leafO (g : String × List Obj) : Obj := .q [.a "theta:leaf", .a g.1, .q g.2]
+
+/-- The condition theta:tree puts over two halves: the later one, r, where the text it is asked of is no earlier than t,
+and else the earlier one, l. -/
+def nodeO (t : String) (r l : Obj) : Obj := .q [.a "COND", .q [.a "theta:past", .a t], r, l]
+
+/-- The function from a text to its rows, as an object: the constant <> for no leaf, the leaf for one, and else the
+condition on the later half's first text over the functions of the halves. -/
+def treeO (gs : List (String × List Obj)) : Obj :=
+  match gs with
+  | [] => .q [.a "CONST", .q []]
+  | [g] => leafO g
+  | g :: g' :: r =>
+    nodeO ((g :: g' :: r).getD ((r.length + 2) / 2) ("", [])).1 (treeO ((g :: g' :: r).drop ((r.length + 2) / 2)))
+      (treeO ((g :: g' :: r).take ((r.length + 2) / 2)))
+termination_by gs.length
+decreasing_by
+  all_goals simp only [List.length_drop, List.length_take, List.length_cons]; omega
+
+/-- theta:keyed on [1, rows]: the rows with their firsts' texts, sorted by text, as the function from a text to its
+rows; ⊥ for a row with no first, and for 2^62 rows or more. -/
 def keyedP : Obj → Option Obj
   | .q [.n 1, .q rows] =>
-    if rows.length < 2 ^ 62 then
-      (rows.mapM keyEntry).map fun es => .q [.q ((powsL rows.length).map .n), .q (DS.isort leK es)]
-    else none
+    if rows.length < 2 ^ 62 then (rows.mapM keyEnt).map fun es => treeO (groupsL (DS.isort leE es)) else none
   | _ => none
 
-/-- A keyed pair's text and row. -/
-def pairOf : Obj → Option (String × Obj)
-  | .q [.a s, r] => some (s, r)
+/-- What such a function answers at the text t; ⊥ for an object that is not of its shape. -/
+def lookO (t : String) : Obj → Option Obj
+  | .q [.a h, .q [.a h', .a k], r, l] =>
+    if h = "COND" ∧ h' = "theta:past" then if compare k t != .gt then lookO t r else lookO t l else none
+  | .q [.a h, .a k, .q rows] => if h = "theta:leaf" then some (.q (if k = t then rows else [])) else none
+  | .q [.a h, .q []] => if h = "CONST" then some (.q []) else none
   | _ => none
 
-/-- A power, as a number. -/
-def natOf : Obj → Option Nat
-  | .n p => some p
+/-- theta:at_key: what the function answers at the key's text, the rows whose first is the key. -/
+def atKeyP : Obj → Option Obj
+  | .q [k, ix] => lookO (DS.vt k) ix
   | _ => none
 
-/-- theta:below's loop from pos: each power p added where pos + p counts, from 1, to a pair whose text is before t. -/
-def belowL (t : String) (es : List (String × Obj)) : List Nat → Nat → Nat
-  | [], pos => pos
-  | p :: ps, pos =>
-    belowL t es ps (if pos + p ≤ es.length ∧ (compare (es.getD (pos + p - 1) ("", .n 0)).1 t == .lt) = true
-      then pos + p else pos)
-
-/-- theta:at_text's loop: the rows of the pairs from the first while their text is t. -/
-def runL (t : String) : List (String × Obj) → List Obj
-  | [] => []
-  | e :: es => if e.1 = t then e.2 :: runL t es else []
-
-/-- [k, [powers, pairs]] as k's text, the pairs and the powers, where it has theta:keyed's shape and the bounds that
-keep the loops' sums under the mu's largest number. -/
-def keyedIn : Obj → Option (String × List (String × Obj) × List Nat)
-  | .q [k, .q [.q ps, .q es]] =>
-    match ps.mapM natOf, es.mapM pairOf with
-    | some ns, some ents =>
-      if ents.length < 2 ^ 62 ∧ (ns.all fun p => 0 < p && p < 2 ^ 62) = true then some (DS.vt k, ents, ns) else none
-    | _, _ => none
+/-- Whether a sequence has a member, ⊥ for no sequence. -/
+def someO : Obj → Option Obj
+  | .q rs => some (tv !rs.isEmpty)
   | _ => none
 
-/-- theta:at_key: the rows of the run of pairs whose text is k's, from the count of pairs before it. -/
-def atKeyP (x : Obj) : Option Obj :=
-  (keyedIn x).map fun (t, es, ns) => .q (runL t (es.drop (belowL t es ns 0)))
-
-/-- theta:has_key: whether that run has a pair. -/
-def hasKeyP (x : Obj) : Option Obj :=
-  (keyedIn x).map fun (t, es, ns) => tv (((es.drop (belowL t es ns 0)).head?.map (·.1 == t)).getD false)
+/-- theta:has_key: whether it answers a row. -/
+def hasKeyP (x : Obj) : Option Obj := (atKeyP x).bind someO
 
 /-- The primitives. -/
 def prim : String → Obj → Option Obj

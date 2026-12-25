@@ -24,6 +24,8 @@ Order has Shipping Cost. +
 + Order has Shipping Cost '5' if that Order has some Amount.
 ```
 
+Where it allows several, the entered and the derived facts stand side by side. A fact that is both entered and derived stays when the rule no longer gives it, until somebody withdraws it.
+
 ## Writing a rule
 
 `if` gives a condition that suffices, and a fact type can have several such rules. `iff` says that the condition is the only one.
@@ -33,9 +35,9 @@ Person is a grandparent of Person. *
 * Person1 is a grandparent of Person3 iff Person1 is a parent of some Person2 and that Person2 is a parent of Person3.
 ```
 
-`some` introduces an instance and `that` refers to it again. A subscript tells two instances of one type apart. `and` adds a clause to the same condition.
+Each `some` introduces an instance, and `that` refers to it again: in `that Message answers some Message`, the second message is another one. Where a sentence introduces two instances of one type and refers to one of them, a subscript has to say which. `and` adds a clause to the same condition.
 
-Every role of the fact that is derived must be named in the condition. A rule combines what there is, and never makes up a new entity.
+Every role of the fact that is derived must be named in the condition. A rule combines what there is, and never makes up a new entity. A sentence whose conclusion names something the condition doesn't is read as a constraint: `If some Order is confirmed then that Order has some Shipping Address` says that such an order must have one.
 
 ```forml2
 Employee sees Folder. +
@@ -134,7 +136,8 @@ A clause may say of a subtype what is declared of its supertype, among the condi
 ```forml2
 Person accepts Terms Of Service. +
 Customer is a subtype of Person.
-+ Customer accepts Terms Of Service if that Customer has some Subscription.
+Subscription is under Terms Of Service.
++ Customer accepts Terms Of Service if that Customer has some Subscription and that Subscription is under that Terms Of Service.
 ```
 
 Two clauses that speak of one instance under two names are joined by saying so. `that Message is that Case` holds where both are the same message:

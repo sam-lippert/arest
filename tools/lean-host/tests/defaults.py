@@ -50,6 +50,10 @@ Parcel is insured. +
 Parcel bears Parcel Label. +
 + Parcel bears Parcel Label if that Parcel is at some Depot and that Depot marks that Parcel Label.
 
+<!-- A fact type that rests on itself. -->
+Parcel travels with Parcel. +
++ Parcel1 travels with Parcel2 if that Parcel2 travels with that Parcel1.
+
 <!-- A default whose rule reads a fact type nobody can enter. -->
 Parcel is watched. *
 * Parcel is watched if that Parcel goes by some Carrier and that Carrier is bonded.
@@ -64,6 +68,20 @@ Parcel is stackable. *
 Parcel is lost. *
 Parcel is traceable. *
 * Parcel is traceable iff that Parcel is at some Depot and it is not true that that Parcel is lost.
+
+<!-- Each "some" is an instance of its own, and what a conclusion says of nothing in the condition is a constraint. -->
+Parcel answers Parcel.
+  Each Parcel answers at most one Parcel.
+Parcel is a reply. *
+* Parcel is a reply iff that Parcel answers some Parcel.
+Parcel is a reply to a reply. *
+* Parcel is a reply to a reply iff that Parcel answers some Parcel that answers some Parcel.
+Seal Code is a value type.
+Depot issues Seal Code.
+Parcel is sealed.
+Parcel has Seal Code. +
++ Parcel has Seal Code if that Parcel is at some Depot and that Depot issues that Seal Code.
+If some Parcel is sealed then that Parcel has some Seal Code.
 
 <!-- One comparison with a literal, in full and in short three times, and two others. -->
 Kilogram Count is a value type.
@@ -348,18 +366,26 @@ class Defaults(unittest.TestCase):
         self.expect("p1", "blue", "Tue", True, ["S"])
         self.write("replace", parcel, [AT, "north"])
         self.expect("p1", "red", "Mon", False, ["N"])
-        # The value the rule gives stays the default when it is said again, and cannot be withdrawn.
+        # The value the rule gives can be entered too, and then it stays where the rule gives another.
         self.write("assert", [BY, "p1", "red"])
-        self.write("retract", parcel, [BY, "red"])
-        self.expect("p1", "red", "Mon", False, ["N"])
+        self.write("replace", parcel, [AT, "south"])
+        self.expect("p1", "red", "Mon", False, ["S"])
+        # Withdrawn, it is what the rule gives again, and that cannot be withdrawn.
+        for _ in range(2):
+            self.write("replace", parcel, [AT, "north"])
+            self.write("retract", parcel, [BY, "red"])
+            self.expect("p1", "red", "Mon", False, ["N"])
         self.write("replace", parcel, [AT, "south"])
         self.expect("p1", "blue", "Tue", True, ["S"])
         # Two entered values are still two.
         self.write("assert", [BY, "p1", "green"])
         self.write("assert", [BY, "p1", "red"], answer="refused")
         # A violation is answered with the sentence of its constraint, and two carriers leave on two weekdays.
-        self.assertEqual([name for name, _ in self.call("assert", [[BY, "p1", "red"]])[1]],
-                         ["Each Parcel goes by at most one Carrier.", "Each Parcel leaves on at most one Weekday."])
+        # The rows that break it are told once each, however many pairs of them there are.
+        rows = dict(self.call("assert", [[BY, "p1", "red"], [BY, "p1", "blue"]])[1])
+        self.assertEqual({name: sorted(v) for name, v in rows.items()},
+                         {"Each Parcel goes by at most one Carrier.": [["p1", "blue"], ["p1", "green"], ["p1", "red"]],
+                          "Each Parcel leaves on at most one Weekday.": [["p1", "Mon"], ["p1", "Tue"], ["p1", "Wed"]]})
         self.expect("p1", "green", "Wed", False, ["S"])
         self.write("replace", parcel, [BY, "red"])
         self.expect("p1", "red", "Mon", False, ["S"])
@@ -371,9 +397,29 @@ class Defaults(unittest.TestCase):
         self.expect("p1", "red", "Mon", True, ["N", "X"])
         self.write("replace", parcel, [AT, "south"])
         self.expect("p1", "blue", "Tue", True, ["S", "X"])
+        # What was entered stands when the rule that gave it too no longer does.
+        self.write("assert", [BEARS, "p1", "S"])
+        self.write("replace", parcel, [AT, "north"])
+        self.expect("p1", "red", "Mon", True, ["N", "S", "X"])
+        self.write("retract", parcel, [BEARS, "S"], [INSURED, "p1"])
+        self.expect("p1", "red", "Mon", False, ["N", "X"])
+        self.write("replace", parcel, [AT, "south"])
+        self.expect("p1", "blue", "Tue", True, ["S", "X"])
         self.write("retract", parcel, [BEARS, "X"])
         self.write("retract", parcel, [BEARS, "S"])
         self.expect("p1", "blue", "Tue", True, ["S"])
+        self.assertEqual(self.call("verify"), "T")
+
+    def test_a_fact_type_that_rests_on_itself(self):
+        """What follows from a fact alone goes with it, though each of the two follows from the other."""
+        def pairs():
+            return sorted(tuple(row) for row in self.facts("p1").get("ParcelTravelsWithParcel", []))
+        self.write("assert", ["ParcelTravelsWithParcel", "p1", "p2"])
+        self.assertEqual(pairs(), [("p1", "p2"), ("p2", "p1")])
+        self.assertIn(["ParcelTravelsWithParcel", "p1", "p2"], self.call("facts"))
+        self.assertNotIn(["ParcelTravelsWithParcel", "p2", "p1"], self.call("facts"))
+        self.write("retract", ["Parcel", "p1"], ["ParcelTravelsWithParcel", "p2"])
+        self.assertEqual(pairs(), [])
         self.assertEqual(self.call("verify"), "T")
 
     def test_quoted_words(self):
@@ -593,6 +639,26 @@ class Defaults(unittest.TestCase):
         for parcel in ("p1", "p2"):
             self.assertNotIn("ParcelIsTraceable", self.facts(parcel))
 
+    def test_some_introduces_another_instance(self):
+        self.write("assert", ["ParcelAnswersParcel", "p2", "p1"], ["ParcelAnswersParcel", "p3", "p2"])
+        held = {p: [k for k in ("ParcelIsAReply", "ParcelIsAReplyToAReply") if k in self.facts(p)] for p in ("p1", "p2", "p3")}
+        self.assertEqual(held, {"p1": [], "p2": ["ParcelIsAReply"], "p3": ["ParcelIsAReply", "ParcelIsAReplyToAReply"]})
+
+    def test_a_conclusion_about_nothing_in_the_condition_is_a_constraint(self):
+        rule = "If some Parcel is sealed then that Parcel has some Seal Code."
+        self.write("assert", ["DepotIssuesSealCode", "south", "S-1"])
+        refused = self.call("assert", [["ParcelIsSealed", "p1"]])
+        self.assertEqual((refused[0], [name for name, _ in refused[1]]), ("refused", [rule]))
+        self.write("assert", ["ParcelIsSealed", "p1"], ["ParcelHasSealCode", "p1", "X-1"])
+        self.assertEqual(self.facts("p1")["ParcelHasSealCode"], [["p1", "X-1"]])
+        self.write("assert", ["ParcelIsSealed", "p2"], [AT, "p2", "south"])
+        self.assertEqual(self.facts("p2")["ParcelHasSealCode"], [["p2", "S-1"]])
+
+    def test_what_is_derived_is_not_entered(self):
+        self.assertEqual(self.call("assert", [["ParcelIsStackable", "p1"], ["ParcelIsBlue", "p1"], [AT, "p1", "north"]]), [
+            "refused", [["is derived, and not entered", [["ParcelIsStackable", "p1"]]],
+                        ["fits no fact type", [["ParcelIsBlue", "p1"]]]]])
+
     def test_what_ought_to_hold_warns(self):
         def warned(verb, *rows):
             result = self.call(verb, list(rows))
@@ -646,6 +712,9 @@ class Defaults(unittest.TestCase):
         code, said = compiled("Parcel 'p1' is at Depot 'north'.")
         self.assertEqual(code, 0, said)
         self.assertEqual(said[-2][1], [
+            ["It is obligatory that when an asserted fact type has exactly two roles that both reference the same "
+             "object type, some ring constraint spans those roles",
+             [["ParcelTravelsWithParcel"], ["ParcelAnswersParcel"]]],
             ["It is obligatory that some rule or some function derives each fact type that is marked derived",
              [["ParcelIsLost"], ["ParcelIsTraceable"], ["ParcelIsFragile"]]],
             ["It is obligatory that each Depot posts some Notice.", ["south"]]])
@@ -691,6 +760,11 @@ class Refused(unittest.TestCase):
                            "Crate returns on Truck.", "If some Crate is on some Truck1 and that Crate returns on some "
                            "Truck2 then that Truck1 is not equal to that Truck2.")
         self.assertIn("a count or a uniqueness", said)
+
+    def test_one_of_two_instances(self):
+        said = self.reason("Crate(.id) is an entity type.", "Crate follows Crate.", "Crate is late.",
+                           "If some Crate follows some Crate then that Crate is late.")
+        self.assertIn("number them", said)
 
     def ended(self, text, emit=False):
         """What the census says when it ends on a package of these readings."""

@@ -1169,7 +1169,7 @@ def createLV (S : CSchema) : V :=
   form "COMP" [(commitLF S).toV,
     form "CONS" [form "COMP" [closeStrataV (strata S.rules), joinF.toV], (Form.sel 1).toV, (Form.sel 2).toV]]
 
-def createLVLambda (S : CSchema) : String := vLambda (createLV S)
+def createLVLambda (S : CSchema) : String := Text.write (createLV S)
 
 /-- What it answers. -/
 def createLGSpec (S : CSchema) (P' I : List Fact) : Obj :=
@@ -1292,7 +1292,7 @@ theorem tblReadsF_noDedup (tbl : List (String × List String)) : (tblReadsF tbl)
 /-- Over the input: the fact types to load, its own and the entry of each. -/
 def readsF (S : CSchema) : Form := tblReadsF (rdTable S)
 
-def readsLambda (S : CSchema) : String := vLambda (readsF S).toV
+def readsLambda (S : CSchema) : String := Text.write (readsF S).toV
 
 theorem readsF_correct (S : CSchema) (I : List Fact) :
     evF (readsF S) (popObj I) = some (atoms (rdU S (I.map (·.1)))) :=

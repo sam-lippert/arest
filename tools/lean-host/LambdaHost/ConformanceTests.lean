@@ -1,0 +1,342 @@
+import LambdaHost.Core.Tables
+import LambdaHost.Rules
+import LambdaHost.Text
+/-
+Writes the suite each host's evaluator is held to: applications f:x, each with the rule it is a case of (Rules.Means)
+and what the mu answers there, a value or ⊥, as Mu.ev answers it over the definitions of lambda/base the core names and
+those below. So no expected answer is written by hand for a rule or a primitive, and a host that answers one of them
+otherwise, or answers where the mu is ⊥, is found by the case. The operands are every pair of a few values of each kind,
+the values where hosts' own types differ among them: numbers at the ends of 64 bits, the empty text, characters past 16
+bits and characters another language takes for white space.
+
+A function only the platform gives has no rule but its own (Rules.Means.registered). registered states what each answers
+in the words its host row declares it in (metamodel/resolution.md): a value where that is a function of its operand, and
+⊥ where the operand is not one it takes. The database is the suite's own store.
+
+  AREST_CONFORMANCE=<directory> lake env lean LambdaHost/ConformanceTests.lean
+
+writes app.lam there, which a host serves as it serves an app beside an empty store.db, the verb case_<i> answering the
+i-th application, and cases.json, the cases in order: the rule, the application as text and the answer, a JSON value in
+a list or an empty list where there is none. tests/evaluator.py asks each host for each of them.
+-/
+open Mu
+
+namespace Conformance
+
+/-- An application and the rule it is a case of. -/
+structure Case where
+  rule : String
+  f : V
+  x : V
+
+def t (s : String) : V := .s s
+def i (n : Int) : V := .n n
+def q (xs : List V) : V := .q xs.toArray
+
+/-- Texts a host's own strings could order, count or cut otherwise than by their characters. -/
+def texts : List V := ["", "a", "A", "ab", "b", "é", "aé", "1", "10", "9", "T", "\uE000", "😀", "\uFFFD"].map t
+
+def numbers : List V := [0, 1, -1, 2, 3, -7, 7, MAX, MIN].map i
+
+/-- Values of each kind: an atom of each, and sequences by their length and their members' kinds. -/
+def values : List V :=
+  [t "", t "a", t "T", t "F", t "1", i 0, i 1, i (-1), q [], q [t "a"], q [i 1], q [t "a", t "b"], q [q []],
+    q [q [], q []], q [q [t "a"], t "b"], q [t "b", q [t "a"]], q [q [t "a", t "b"], q [t "c", t "d"]],
+    q [q [t "a", t "b"], q [t "c"]], q [q [t "a"], q [t "b", t "c"]], q [i 1, i 2, i 3],
+    q [t "a", q [t "b"], q [t "c"]], q [q [t "b"], t "a", q [t "c"]], q [t "a", t "a"], q [t "T", t "T", t "F"]]
+
+/-- The operands a function of two values is asked: each pair of a few of each kind, and what is no pair. -/
+def pairs : List V :=
+  let few := [t "a", t "T", i 1, q [], q [t "a"], q [q [t "a"], i 2]]
+  (few.flatMap fun a => few.map fun b => q [a, b]) ++
+    [t "a", i 1, q [], q [t "a"], q [q [t "a"]], q [i 1, i 2, i 3], q [t "a", t "b", t "c"]]
+
+def cross (as bs : List V) : List V := as.flatMap fun a => bs.map fun b => q [a, b]
+
+/-- lex's texts: its white space and characters that are other languages', the hyphens, the points and the quotes. -/
+def phrases : List V :=
+  ["", " ", "Each Task1 occurs.", "a\tb\nc\rd\x0Be\x0Cf", "a\u00A0b\u2003c\u0085d", "upper- -adj FORE-- --AFT - --",
+    "Status 'In Cart' is 'Placed'.", "an 'open quote", "'a''b' c'd'e", "Ünder ÄÖ 😀3 x12; y.:,", "007 a07 7a"].map t
+
+def cases : List Case := List.flatten [
+  -- a number selects
+  ([0, -1, 1, 2, 3, 4, MAX, MIN].flatMap fun n => ([t "ab", i 12, q [], q [t "a"], q [t "a", i 2, q []]]).map
+    fun x => ⟨"selector", i n, x⟩),
+  -- a defined name is its definition, whether the name is asked or its body is
+  ([t "case:swap", t "case:twice", t "case:both", t "lt"].flatMap fun f =>
+    [q [i 1, i 2], q [t "a"], t "a"].map fun x => ⟨"definition", f, x⟩),
+  -- a name nothing gives a function: no definition, no primitive, no registration; a numeral as a text is a name
+  ([t "case:none", t "", t "1", t "COMP", t "ALPHA", t "T"].flatMap fun f => [t "a", q [t "a"]].map
+    fun x => ⟨"unresolved", f, x⟩),
+  ([q [t "id", t "a"], q [i 2, q [t "a", t "b"]], q [t "case:swap", q [i 1, i 2]], q [t "case:none", t "a"],
+    q [q [t "COMP", t "tl", t "tl"], q [i 1, i 2, i 3]], q [t "apply", q [t "id", t "a"]], q [t "id"], q [], t "id",
+    q [t "id", t "a", t "b"], q [q [], t "a"]].map fun x => ⟨"apply", t "apply", x⟩),
+  -- the primitives of one value, of two, of numbers, of an order, and those of texts
+  (["id", "tl", "atom", "null", "not", "length", "reverse", "trans", "1r", "tlr", "chars", "lex"].flatMap fun p =>
+    values.map fun x => ⟨"primitive", t p, x⟩),
+  (["apndl", "apndr", "distl", "distr", "cat", "and", "eq", "lt", "le", "ge", "gt", "+", "-", "*", "/",
+    "implode"].flatMap
+    fun p => pairs.map fun x => ⟨"primitive", t p, x⟩),
+  (["+", "-", "*", "/"].flatMap fun p => (cross numbers numbers).map fun x => ⟨"primitive", t p, x⟩),
+  (["lt", "le", "ge", "gt"].flatMap fun p => (cross texts texts ++ cross numbers numbers).map
+    fun x => ⟨"primitive", t p, x⟩),
+  ((cross values values).map fun x => ⟨"primitive", t "eq", x⟩),
+  (texts.map fun x => ⟨"primitive", t "chars", x⟩),
+  (phrases.map fun x => ⟨"primitive", t "lex", x⟩),
+  ([q [t ", ", q [t "a", i 1, i (-1), t ""]], q [t "", q []], q [t "x", q [t "a"]], q [i 0, q [t "a", t "b"]],
+    q [q [], q [t "a"]], q [q [], q [t "a", t "b"]], q [t "é", q [t "😀", t "\uE000"]]].map
+    fun x => ⟨"primitive", t "implode", x⟩),
+  ([q [q [q [i 1, i 2], q [i 3, i 4], q [i 5, i 6]]], q [q [i 1, i 2], q [i 3, i 4], q [i 5, i 6]],
+    q [q [i 1], q [i 2, i 3]], q [q [], q [i 1]], q [q [i 1], t "a"]].map fun x => ⟨"primitive", t "trans", x⟩),
+  -- a form a defined name controls is that name at <form, operand>, and so is one a number or a form controls
+  ([q [t "case:whole", t "a", i 2], q [t "case:whole"], q [t "CONS"], q [t "CONS", i 2, i 1], q [t "CONS", t "tl", i 3],
+    q [t "CONST", t "k"], q [t "CONST"], q [t "BU", t "+", i 10], q [t "BU", t "cat", q [t "k"]], q [t "BU",
+      t "cat"]].flatMap
+    fun f => [i 7, q [], q [t "p", t "q"]].map fun x => ⟨"metacomposition", f, x⟩),
+  ([q [i 2, t "a"], q [i 1], q [i 3, t "a"], q [q [t "COMP", i 2], t "a"], q [q [t "CONST", t "k"], t "a"], q [q []],
+    q []].flatMap
+    fun f => [t "a", q [t "p", t "q"]].map fun x => ⟨"controlled", f, x⟩),
+  -- a form no rule is for: its name is a primitive's, a registered function's or nobody's
+  ([q [t "id", t "a"], q [t "reverse", t "a"], q [t "storage:engine", t "a"], q [t "case:none", t "a"], q [t "T"]].map
+    fun f => ⟨"form", f, q [t "p", t "q"]⟩),
+  ([q [t "COMP"], q [t "COMP", t "tl"], q [t "COMP", i 1, t "tl"], q [t "COMP", t "case:fails", t "tl"],
+    q [t "COMP", q [t "CONST", t "k"], t "case:fails"], q [t "COMP", t "length", t "tl", t "reverse", t "tl"]].flatMap
+    fun f => [t "a", q [], q [t "p", t "q"], q [t "p", t "q", t "r"]].map fun x => ⟨"compose", f, x⟩),
+  ([q [t "COND", t "id", q [t "CONST", t "y"], q [t "CONST", t "n"]], q [t "COND", t "id", t "case:fails", t "id"],
+    q [t "COND", t "id", t "id", t "case:fails"], q [t "COND", t "case:fails", t "id", t "id"], q [t "COND", t "id",
+      t "id"],
+    q [t "COND", t "id"], q [t "COND"], q [t "COND", t "id", t "id", t "atom", t "case:fails"]].flatMap
+    fun f => [t "T", t "F", t "true", i 1, q [], q [t "T"]].map fun x => ⟨"condition", f, x⟩),
+  ([q [t "ALPHA", t "tl"], q [t "ALPHA", t "atom"], q [t "ALPHA", t "case:none"], q [t "ALPHA"], q [t "ALPHA", t "id",
+    t "tl"]].flatMap
+    fun f => [t "a", i 1, q [], q [t "a"], q [q [t "a"], q [t "b", t "c"]], q [q [t "a"], q []], q [q [t "a"],
+      t "b"]].map
+      fun x => ⟨"applyToAll", f, x⟩),
+  ([q [t "INSERT", t "+"], q [t "INSERT", t "-"], q [t "INSERT", t "id"], q [t "INSERT", t "case:none"], q [t "INSERT"],
+    q [t "INSERT", i 1], q [t "INSERT", t "apndl"]].flatMap
+    fun f => [t "a", i 1, q [], q [i 5], q [t "a"], q [i 1, i 2], q [i 1, i 2, i 4, i 8], q [t "a", t "b",
+      q [t "c"]]].map
+      fun x => ⟨"insert", f, x⟩),
+  ([q [t "WHILE", q [t "COMP", t "not", t "null"], t "tl"], q [t "WHILE", t "case:fails", t "id"], q [t "WHILE",
+    t "null"],
+    q [t "WHILE", t "null", t "case:none"], q [t "WHILE"],
+    q [t "WHILE", q [t "COMP", t "gt", q [t "CONS", t "length", q [t "CONST", i 1]]], t "tlr"],
+    q [t "WHILE", q [t "CONST", t "yes"], t "tl"]].flatMap
+    fun f => [t "a", q [], q [t "a"], q [i 1, i 2, i 3]].map fun x => ⟨"while", f, x⟩),
+  -- what a definition holds is what its text says, escapes, signs and lengths included
+  ((texts ++ numbers ++ values ++ (["\"", "\\", "a\\\"b", "\n\r\t", "\x00\x01\x1F\x7F", "\u0085\u00A0\u2028\u2029",
+    "\uFEFF",
+    "\\n", "A(\"x\")", "//", "/* */"].map t) ++ [q ((List.range 300).map fun n => i n)]).map
+    fun x => ⟨"text", q [t "CONST", x], t "a"⟩)]
+
+/-! ## What only the platform answers -/
+
+/-- A text's bytes in base64 (RFC 4648, section 4). -/
+def base64 (s : String) : String :=
+  let sign (n : Nat) : Char := "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/".toList.getD n '='
+  let rec go : List UInt8 → List Char
+    | [] => []
+    | [a] => [sign (a.toNat / 4), sign (a.toNat % 4 * 16), '=', '=']
+    | [a, b] => [sign (a.toNat / 4), sign (a.toNat % 4 * 16 + b.toNat / 16), sign (b.toNat % 16 * 4), '=']
+    | a :: b :: c :: rest => sign (a.toNat / 4) :: sign (a.toNat % 4 * 16 + b.toNat / 16) ::
+        sign (b.toNat % 16 * 4 + c.toNat / 64) :: sign (c.toNat % 64) :: go rest
+  String.ofList (go s.toUTF8.toList)
+
+/-- x at scale s, half away from zero: a number is whole, so a scale of 0 or more is x itself. -/
+def round (x s : Int) : Int :=
+  if s ≥ 0 then x else
+    let p : Int := 10 ^ (-s).toNat
+    (if x < 0 then -1 else 1) * (((x.natAbs : Int) * 2 + p) / (2 * p)) * p
+
+/-- The SHA-256 of three texts, in hex: of no bytes and of abc (FIPS 180-4's own example), and of a text past ASCII. -/
+def digests : List (String × String) := [
+  ("", "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"),
+  ("abc", "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"),
+  ("é😀", "1184d1f608158eea09d297565575892231550c403aaa913008d867a97cfd5c76")]
+
+/-- What a registered function answers that is a function of its operand alone. -/
+def reg : Algebra.Reg := fun
+  | "round" => some fun
+    | .q ⟨.n x :: .n s :: _⟩ => num (round x s)
+    | _ => throw "round takes two numbers"
+  | "text:base64" => some fun
+    | .s s => pure (.s (base64 s))
+    | _ => throw "text:base64 takes a text"
+  | "crypt:digest" => some fun
+    | .s s => match digests.lookup s with
+      | some d => pure (.s d)
+      | none => throw s!"no digest is stated of {s}"
+    | _ => throw "crypt:digest takes a text"
+  | "carrier:cells" => some fun
+    | .s s => match Text.file s with
+      | some ss => pure (.q (ss.toArray.filterMap fun
+        | .def n v => some (.q #[.s "CELL", .s n, v])
+        | _ => none))
+      | none => throw "carrier:cells takes a text of lambda's grammar"
+    | _ => throw "carrier:cells takes a text"
+  | "storage:engine" => some fun _ => pure (.s "sqlite")
+  | _ => none
+
+def registered : List Case := List.flatten [
+  (((cross [i 0, i 5, i 14, i 15, i (-15), i 25, i (-25), i 249, i 250, i MAX, i MIN] [i 0, i 2, i (-1), i (-2),
+    i (-19), i (-20)]) ++
+    [q [t "5", i (-1)], q [i 5, t "1"], q [i 5], q [], i 5]).map fun x => ⟨"round", t "round", x⟩),
+  ((["", "a", "ab", "abc", "é😀", "\x00"].map t ++ [i 1, q [], q [t "a"]]).map fun x => ⟨"text:base64", t "text:base64",
+    x⟩),
+  ((digests.map (t ·.1) ++ [i 1, q [], q [t "abc"]]).map fun x => ⟨"crypt:digest", t "crypt:digest", x⟩),
+  ([t "a", q []].map fun x => ⟨"storage:engine", t "storage:engine", x⟩),
+  ((["", "DEF(\"a\", A(\"b\"));",
+    "DOC(\"d\");DEF(\"a\", S(N(1), N(-2), PHI()));\nDEF(\"é\", K(A(\"\\\"\\\\\\n\\r\\t\\u00e9\")));",
+      "DEF(\"a\", A(\"b\"))", "DEF(\"a\", A(\"b);", "DEF(\"a\", S(A(\"b\"),));", "DEF(\"a\", K(N(1), N(2)));",
+        "DEF(\"a\", N(1.5));",
+      "DEF(\"a\", N(x));", "DEF(\"a\");", "nonsense", " \r\n\t DEF ( \"a\" , N( 7 ) ) ; ",
+        "DEF(\"a\", N(9223372036854775808));",
+      "DEF(\"a\", N(-9223372036854775808));"].map t ++ [i 1, q []]).map fun x => ⟨"carrier:cells", t "carrier:cells",
+        x⟩)]
+
+/-- A program's answer over the store, by what it does: a table made anew, then the steps asked. -/
+def over (f : String) (args : V) : V :=
+  q [t "COMP", t f, q [t "CONS", i 1, q [t "CONST", args]]]
+
+/-- The operands spread after the database: <database, a1, ..., an>. -/
+def spread (f : String) (args : List V) : V :=
+  q (([t "COMP", t f, q (t "CONS" :: i 1 :: args.map fun a => q [t "CONST", a])] : List V))
+
+def step (kind sql : String) (ps : List V := []) (guard : Option String := none) : V :=
+  q ([t kind, t sql, q ps] ++ (guard.map t).toList)
+
+/-- What the database engine answers: the body of a verb, at <database, caller, arguments>, with the answer the
+function's row declares, in the order they are asked. -/
+def engine : List (String × V × Option V) :=
+  let make := [step "exec" "drop table if exists t", step "exec" "create table t (a text, b)"]
+  let program (steps : List V) := over "sqlite:program" (q (make ++ steps))
+  let ok (xs : List V) : Option V := some (q [t "committed", q (([i 0, i 0] : List V) ++ xs)])
+  let read (sql : String) (ps : List V := []) := spread "sqlite:query" [t sql, q ps]
+  let row (xs : List String) : V := q (xs.map t)
+  [ -- rows: each value the text SQLite gives it, NULL as #
+    ("sqlite:query", read "select 1, -2, 1.5, 'x', null, '' where 1", some (q [row ["1", "-2", "1.5", "x", "#", ""]])),
+    ("sqlite:query", read "select 1 where 0", some (q [])),
+    ("sqlite:query", read "select ?1, ?2, typeof(?1), typeof(?2)" [i 5, t "5"], some (q [row ["5", "5", "integer",
+      "text"]])),
+    ("sqlite:query", read "select ?1 is null, ?1" [t "#"], some (q [row ["0", "#"]])),
+    ("sqlite:query", read "select ?1, length(?1)" [t "é😀"], some (q [row ["é😀", "2"]])),
+    ("sqlite:query", read "select nonsense", none), ("sqlite:query", read "select ?1" [q []], none),
+    ("sqlite:query", spread "sqlite:query" [t "select 1"], none), ("sqlite:query", spread "sqlite:query" [i 1, q []],
+      none),
+    -- a program is its steps in order in one transaction: exec answers the rows changed, rows its rows, # bound as NULL
+    ("sqlite:program", program [step "exec" "insert into t values (?1, ?2)" [t "x", i 1],
+      step "rows" "select * from t"],
+      ok [i 1, q [row ["x", "1"]]]),
+    ("sqlite:query", read "select * from t", some (q [row ["x", "1"]])),
+    ("sqlite:program", program [step "exec" "insert into t values (?1, ?2)" [t "#", t "#"],
+      step "rows" "select a is null, b is null from t", step "rows" "select ?1 is null" [t "#"]],
+      ok [i 1, q [row ["1", "1"]], q [row ["1"]]]),
+    -- put binds a text # as itself
+    ("sqlite:program", program [step "put" "insert into t values (?1, ?2)" [t "#", t "y"],
+      step "rows" "select a is null, a from t"],
+      ok [i 1, q [row ["0", "#"]]]),
+    -- exec of a statement that changes no row, and of one that changes several
+    ("sqlite:program", program [step "exec" "insert into t values ('a', 1), ('b', 2), ('c', 3)",
+      step "exec" "delete from t where b > 5",
+      step "exec" "delete from t where b > 1"], ok [i 3, i 0, i 2]),
+    -- fix runs its statement until it changes nothing and answers the rows changed in all
+    ("sqlite:program", program [step "exec" "insert into t values ('a', 1)",
+      step "fix" "insert into t select a, b + 1 from t where b < 4 and b + 1 not in (select b from t)",
+        step "rows" "select count(*) from t"],
+      ok [i 1, i 3, q [row ["4"]]]),
+    -- a guard is a select, and its step is asked only where it answers a row
+    ("sqlite:program", program [step "exec" "insert into t values ('a', 1)" [] (some "select 1 from t"),
+      step "exec" "insert into t values ('a', 1)" [] (some "select 1 where not exists (select 1 from t)"),
+      step "rows" "select 7" [] (some "select 1 from t")], ok [q [], i 1, q [row ["7"]]]),
+    -- refuse answers no row or stops the program, which answers its step and its rows and leaves the store as it was
+    ("sqlite:program", program [step "exec" "insert into t values ('kept', 1)"], ok [i 1]),
+    ("sqlite:program", program [step "refuse" "select * from t", step "exec" "insert into t values ('lost', 1)",
+      step "refuse" "select a from t", step "exec" "nonsense"], some (q [t "refused", i 5, q [row ["lost"]]])),
+    ("sqlite:query", read "select a from t", some (q [row ["kept"]])),
+    -- deny answers its rows, and any row makes the program's answer each step denied, with nothing kept
+    ("sqlite:program", program [step "deny" "select 1 where 0", step "deny" "select 'p'",
+      step "exec" "insert into t values ('lost', 1)",
+      step "deny" "select a, b from t"], some (q [t "denied", q [q [i 4, q [row ["p"]]], q [i 6, q [row ["lost",
+        "1"]]]]])),
+    ("sqlite:query", read "select a from t", some (q [row ["kept"]])),
+    -- a step that fails is ⊥ and keeps nothing
+    ("sqlite:program", program [step "exec" "insert into t values ('lost', 1)", step "exec" "nonsense"], none),
+    ("sqlite:query", read "select a from t", some (q [row ["kept"]])),
+    ("sqlite:program", program [step "none" "select 1"], none), ("sqlite:program", program [t "exec"], none),
+    ("sqlite:program", over "sqlite:program" (q []), some (q [t "committed", q []])),
+    ("sqlite:program", over "sqlite:program" (t "a"), none),
+    ("sqlite:program", program [q [t "exec", t "insert into t values ('two', 2)"]], ok [i 1]),
+    -- run: one statement for each row, the count of rows run
+    ("sqlite:run", spread "sqlite:run" [t "insert into t values (?1, ?2)", q [q [t "r", i 1], q [t "#", t "s"]]],
+      some (i 2)),
+    ("sqlite:query", read "select a is null, b, typeof(b) from t where b <> 2 or a is null",
+      some (q [row ["0", "1", "integer"], row ["1", "s", "text"]])),
+    ("sqlite:run", spread "sqlite:run" [t "insert into t values (?1, ?2)", q []], some (i 0)),
+    ("sqlite:run", spread "sqlite:run" [t "nonsense", q [q []]], none),
+    -- what needs a text or a pair of them is ⊥ at anything else
+    ("sqlite:exec", spread "sqlite:exec" [i 1], none), ("sqlite:exec", spread "sqlite:exec" [t "nonsense"], none),
+    ("sqlite:data_version", q [t "COMP", t "sqlite:data_version", q [t "CONST", i 1]], none),
+    -- a scratch database is its own: a script, then a query
+    ("sqlite:scratch", q [t "COMP", t "sqlite:scratch", q [t "CONST",
+      q [t "create table u (a); insert into u values (1), (2)",
+      t "select sum(a), ?1 from u", q [t "#"]]]], some (q [row ["3", "#"]])),
+    ("sqlite:scratch", q [t "COMP", t "sqlite:scratch", q [t "CONST", q [t "", t "select a from t", q []]]], none),
+    -- the platform's own words, whose answers are the platform's: ⊥ where the operand is not one they take
+    ("crypt:encrypt", q [t "COMP", t "crypt:decrypt", q [t "CONS", q [t "CONST", t "key"], q [t "COMP",
+      t "crypt:encrypt", q [t "CONST",
+      q [t "key", t "é😀"]]]]], some (t "é😀")),
+    ("crypt:decrypt", q [t "COMP", t "crypt:decrypt", q [t "CONS", q [t "CONST", t "other"], q [t "COMP",
+      t "crypt:encrypt", q [t "CONST",
+      q [t "key", t "x"]]]]], none),
+    ("crypt:decrypt", q [t "COMP", t "crypt:decrypt", q [t "CONST", q [t "key", t "nonsense"]]], none),
+    ("crypt:encrypt", q [t "COMP", t "crypt:encrypt", q [t "CONST", q [t "key"]]], none),
+    ("crypt:encrypt", q [t "COMP", t "crypt:encrypt", q [t "CONST", q [t "key", i 1]]], none),
+    ("crypt:verify", q [t "COMP", t "crypt:verify", q [t "CONST", q [t "RS256", t "k"]]], none),
+    ("fetch", q [t "COMP", t "fetch", q [t "CONST", i 1]], none)]
+
+/-! ## The suite -/
+
+/-- The definitions the cases name, over those of lambda/base: a definition's own name, one another calls, one no
+application of which has a value and one that answers its whole operand. -/
+def defs : List (String × V) := [
+  ("case:swap", q [t "CONS", i 2, i 1]), ("case:twice", q [t "COMP", t "case:swap", t "case:swap"]),
+  ("case:both", q [t "CONS", i 1, i 1]), ("case:fails", q [t "COMP", i 1, q [t "CONST", q []]]), ("case:whole", t "id")]
+
+def table : Defs := defs.foldl (fun d p => d.insert p.1 p.2) Core.coreTable
+
+partial def json : V → String
+  | .s s => (Lean.Json.str s).compress
+  | .n n => toString n
+  | .q xs => "[" ++ ",".intercalate (xs.toList.map json) ++ "]"
+
+/-- The answer at f:x: none where the mu is ⊥; and no case may be one the mu does not end on. -/
+def answer (c : Case) : IO (Option V) :=
+  match ev (m := Except String) table reg (pure ()) 100000 c.f c.x with
+  | .ok v => pure (some v)
+  | .error e => if (e.splitOn "out of fuel").length > 1 then throw (IO.userError s!"no end: {showV c.f} : {showV c.x}")
+      else pure none
+
+def main : IO Unit := do
+  let some dir ← IO.getEnv "AREST_CONFORMANCE" | IO.println "AREST_CONFORMANCE names no directory"
+  let mut lam := Text.line "route:unanswered"
+    (q [t "COMP", t "implode", q [t "CONS", q [t "CONST", t ": "], t "id"]])
+  for (n, b) in defs do lam := lam ++ Text.line n b
+  let mut rows : Array String := #[]
+  let mut asked : List (String × V × String × Option V) := []
+  for c in cases ++ registered do
+    asked := (c.rule, q [t "COMP", t "apply", q [t "CONST", q [c.f, c.x]]], s!"{showV c.f} : {showV c.x}",
+      ← answer c) :: asked
+  for (rule, body, out) in engine do asked := (rule, body, showV body, out) :: asked
+  for (rule, body, said, out) in asked.reverse do
+    lam := lam ++ Text.line s!"verb:case_{rows.size}" body
+    rows := rows.push ("[" ++ ",".intercalate [json (.s rule), json (.s said), match out with
+      | some v => "[" ++ json v ++ "]"
+      | none => "[]"] ++ "]")
+  IO.FS.writeFile (dir ++ "/app.lam") lam
+  IO.FS.writeFile (dir ++ "/cases.json") ("[" ++ ",\n".intercalate rows.toList ++ "]\n")
+  let bottoms := (asked.filter (·.2.2.2.isNone)).length
+  IO.println s!"{asked.length} applications, {bottoms} of them ⊥, written to {dir}"
+
+end Conformance
+
+#eval Conformance.main

@@ -83,57 +83,7 @@ theorem requests (ks : List String) (db : Obj) (id : String) :
   rw [evF_pair, h]
   rfl
 
-def sqlArgsF (ix : Obj) : Form :=
-  let role := Form.comp (.sel 1) (.sel 2)
-  let sql := Form.comp (.sel 2) (.comp (.sel 1)
-    (.comp (.prim "theta:at_key") (.pair role (.const ix))))
-  listF [.sel 1, sql, listF [.comp (.sel 2) (.sel 2)]]
-
 def tagF : Form := .comp (.alpha (.prim "apndl")) (.prim "distl")
-
-def roleQueryF (ix : Obj) : Form :=
-  let tag := Form.comp (.sel 1) (.comp (.sel 1) (.sel 2))
-  let rows := Form.comp (.prim "sqlite:query") (sqlArgsF ix)
-  .comp (.alpha (.prim "apndl")) (.comp (.prim "distl") (.pair tag rows))
-
-/-- The registered reader distributes the requests, queries once per probe,
-tags the returned rows and collects the batches. -/
-theorem reader (ix : Obj) :
-    readRolesF ix = .comp (.prim "dedup") (.comp (.prim "concat")
-      (.comp (.alpha (roleQueryF ix)) (.prim "distl"))) := by
-  rw [RoleRead.readRoles_emitted]
-  rfl
-
-/-- With a statement at the first-role key, its only bound parameter is the subject. -/
-theorem sql_argument (ix db : Obj) (id k sql : String) (rest : List Obj)
-    (h : atKeyP (.q [RoleRead.roleObj (k, 1), ix]) =
-      some (.q (.q [RoleRead.roleObj (k, 1), .a sql] :: rest))) :
-    evF (sqlArgsF ix) (.q [db, probe id k]) = some (.q [db, .a sql, .q [.a id]]) := by
-  let lookup := Form.comp (.prim "theta:at_key")
-    (.pair (.comp (.sel 1) (.sel 2)) (.const ix))
-  have e : evF lookup (.q [db, probe id k]) = some (.q (.q [RoleRead.roleObj (k, 1), .a sql] :: rest)) := h
-  change evF (listF [.sel 1, .comp (.sel 2) (.comp (.sel 1) lookup), listF [.comp (.sel 2) (.sel 2)]]) _ = _
-  simp only [evF_listF, List.mapM_cons, List.mapM_nil, evF_comp, e, Option.bind_some]
-  rfl
-
-/-- Cut each roleQueryF just before sqlite:query. When each requested key
-has a plan, the distributed argument list contains one statement per name. -/
-def Arguments (ix db : Obj) (id : String) (ks : List String) (sql : String → String) : Prop :=
-  let args := ks.map fun k => Obj.q [db, .a (sql k), .q [.a id]]
-  evF (.comp (.alpha (sqlArgsF ix)) (.prim "distl")) (.q [db, .q (ks.map (probe id))]) =
-    some (.q args) ∧ args.length = ks.length
-
-theorem arguments (ix db : Obj) (id : String) (ks : List String) (sql : String → String)
-    (plans : ∀ k ∈ ks, ∃ rest, atKeyP (.q [RoleRead.roleObj (k, 1), ix]) =
-      some (.q (.q [RoleRead.roleObj (k, 1), .a (sql k)] :: rest))) :
-    Arguments ix db id ks sql := by
-  refine ⟨?_, List.length_map _⟩
-  rw [evF_comp, evF_prim, prim_distl, Option.bind_some, evF_alpha, List.map_map, List.mapM_map,
-    mapM_some _ (fun k => Obj.q [db, .a (sql k), .q [.a id]])]
-  · rfl
-  intro k hk
-  obtain ⟨rest, h⟩ := plans k hk
-  exact sql_argument ix db id k (sql k) rest h
 
 /- SQL execution is external. These are the replies of a correct first-role
 query, in population order, before tagging and duplicate elimination. -/
@@ -208,11 +158,6 @@ structure RouteResolution : Prop where
     evF (.pair (.sel 1) (subjectProbesF ks)) (.q [db, .a id]) =
       some (.q [db, .q (ks.map (Subject.probe id))]) ∧
     (ks.map (Subject.probe id)).length = ks.length
-  reader : ∀ ix, readRolesF ix = .comp (.prim "dedup") (.comp (.prim "concat")
-    (.comp (.alpha (Subject.roleQueryF ix)) (.prim "distl")))
-  sql : ∀ ix db id ks (sql : String → String), (∀ k ∈ ks, ∃ rest,
-    atKeyP (.q [RoleRead.roleObj (k, 1), ix]) = some (.q (.q [RoleRead.roleObj (k, 1), .a (sql k)] :: rest))) →
-      Subject.Arguments ix db id ks sql
   tag : ∀ P id k, evF Subject.tagF (.q [.a k, .q ((Subject.batch P id k).map fun f => row f.2)]) =
     some (popObj (Subject.batch P id k))
   collect : ∀ P id ks, evF RoleRead.collectF (.q (ks.map fun k => popObj (Subject.batch P id k))) =
@@ -225,8 +170,6 @@ theorem routeResolution : RouteResolution where
   browsing := Bootstrap.browsing
   independent := match_independent
   probes := Subject.requests
-  reader := Subject.reader
-  sql := Subject.arguments
   tag := Subject.tag_batch
   collect := Subject.collect
   locality := Subject.local_replies

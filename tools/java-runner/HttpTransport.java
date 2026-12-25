@@ -381,7 +381,7 @@ final class HttpTransport {
 
     // The same request is received directly or as http/request on the router's stdio.
     // Serialize the whole operation with stream probes, including offer recheck,
-    // submission and pairing. The generated evaluator shares one memo.
+    // submission and pairing. The evaluator shares its indexes.
     static synchronized Map<String, Object> request(Map<?, ?> p) {
         if (!(p.get("resource") instanceof String)) return error(400);
         String raw = (String) p.get("resource");

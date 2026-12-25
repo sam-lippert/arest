@@ -1539,14 +1539,8 @@ def createWV (S : CSchema) : V :=
   form "COMP" [(commitF S).toV,
     form "CONS" [form "COMP" [closeStrataAV (strataA S), (inF S.lv).toV], (Form.sel 1).toV]]
 
-/-- A value as lambda's notation writes it: an atom A, a number N, a sequence S, the empty sequence PHI. -/
-partial def vLambda : V → String
-  | .s s => s!"A({quote s})"
-  | .n k => s!"N({k})"
-  | .q xs => if xs.isEmpty then "PHI()" else "S(" ++ ", ".intercalate (xs.toList.map vLambda) ++ ")"
-
 /-- createWV as lambda: written from the value itself, so the text is the object createW_mu is about. -/
-def createWLambda (S : CSchema) : String := vLambda (createWV S)
+def createWLambda (S : CSchema) : String := Text.write (createWV S)
 
 /-- What it answers: the stratified model of the entered facts of the population and the input, and T, where it
 validates, else the population as it was and F. -/

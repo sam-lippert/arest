@@ -2,8 +2,8 @@ import LambdaHost.Core.Seed
 /-
 THE ORDER LAMBDA SORTS BY, AND THE TEXT IT KEYS AN OBJECT BY. rmap:msort sorts as the insertion sort does (isort;
 Core.Dedup's Den_msort): stably, each member before the members after it that it is le to. rmap:vtext gives each object
-a text no other object has (vt; Core.DedupSort's vt_inj). The core's keyed lookup (Core.FP's keyedP) sorts by these,
-and Core.DedupSort and Core.Keyed prove what the sort keeps.
+a text no other object has (vt; Core.DedupSort's vt_inj). The core's keyed lookup (Core.FP's keyedP) sorts by these and
+cuts what is sorted into its runs (runsL), and Core.DedupSort and Core.Keyed prove what the sort and the cut keep.
 -/
 namespace Core
 namespace DS
@@ -20,6 +20,17 @@ def ins (a : β) : List β → List β
 def isort : List β → List β
   | [] => []
   | a :: l => ins le a (isort l)
+
+/-- A member put before the first run. -/
+def consR (x : β) : List (List β) → List (List β)
+  | [] => [[x]]
+  | r :: rs => (x :: r) :: rs
+
+/-- The runs of a list: its members in their order, cut where a member is not the same as the next (rmap:runs). -/
+def runsL (same : β → β → Bool) : List β → List (List β)
+  | [] => []
+  | [x] => [[x]]
+  | x :: y :: r => if same x y then consR x (runsL same (y :: r)) else [x] :: runsL same (y :: r)
 
 end sort
 

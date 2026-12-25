@@ -8,13 +8,12 @@ it recurs, at the places a function stands: each argument of COMP and of CONS, C
 and WHILE's two. Data, CONST's argument, and a form of any other head, which its definition reads, are written as they
 are.
 
-unshare expands each name a table holds to its body at those places, as deep as its count, and Den_unshare proves that a
-value so expanded denotes what the value denotes, under any definition table holding each name's body that leaves COMP,
-COND, ALPHA, INSERT and WHILE to the mu and holds lambda/base's CONS and CONST (Base). The census's DEFs expand so to
-the values the theorems are about, so they denote what those values denote. Each form's meaning reads its arguments only
-by their meanings: COMP's, CONS's, COND's and ALPHA's by Den_comp, Den_cons, Den_cond and Den_alpha, INSERT's on a
-sequence by Den_insert and on anything else as ⊥, and WHILE's (Den_while_congr) because each fuel's loop of one is
-reached, at some fuel, by the loop of the other (itO_den).
+Each form's meaning reads its arguments only by their meanings (Den_args): COMP's, CONS's, COND's and ALPHA's by
+Den_comp, Den_cons, Den_cond and Den_alpha, INSERT's on a sequence by Den_insert and on anything else as ⊥, and WHILE's
+(Den_while_congr) because each fuel's loop of one is reached, at some fuel, by the loop of the other (itO_den). So a
+form with a name in the place of a function means what it meant, under any definition table that holds the name's body,
+leaves COMP, COND, ALPHA, INSERT and WHILE to the mu and holds lambda/base's CONS and CONST (Base); Core.Written proves
+it of everything the writer below writes.
 
 A list of functions is written as one CONS of them all. The core builds it function by function, apndl of the first and
 the list of the rest, so a list of n functions nests n deep, and a host that evaluates by its own stack runs out of it.
@@ -25,7 +24,7 @@ a function does by its hash (countV), and then names each such form counted twic
 recurring forms named, is the body a name holds or the body of a name it adds; a hash two bodies share names each apart.
 It also names a form that is left with cut values or more, so a definition holds fewer than cut values for each function
 it calls, and a host that reads a definition when it is first applied reads what a call uses. So each name's body is the
-form it stands for with its forms named, and unshare expands the written value to the value read.
+form it stands for with its forms named.
 -/
 
 namespace Core
@@ -33,7 +32,7 @@ open Mu Algebra
 
 /-- A form's arguments with each function among them read by u: each argument of COMP and of CONS, COND's three, ALPHA's
 and INSERT's one and WHILE's two; none for a form of any other head or of another count of arguments. -/
-def unshareQ (u : V → V) : List V → Option V
+def overForm (u : V → V) : List V → Option V
   | .s h :: as =>
     if h == "COMP" || h == "CONS" then some (form h (as.map u))
     else match as with
@@ -43,24 +42,24 @@ def unshareQ (u : V → V) : List V → Option V
       | _ => none
   | _ => none
 
-/-- A value with each name T holds expanded to its body where a function stands (unshareQ), k levels deep. -/
-def unshare (T : String → Option V) : Nat → V → V
-  | 0, v => v
-  | _ + 1, .n i => .n i
-  | k + 1, .s n => match T n with
-    | some b => unshare T k b
-    | none => .s n
-  | k + 1, .q xs => (unshareQ (unshare T k) xs.toList).getD (.q xs)
-
-theorem compL_map (defs : Defs) (reg : Reg) (u : V → V) (hu : ∀ a, Den defs reg (u a) = Den defs reg a) :
-    ∀ (fs : List V) (x : V), compL (Den defs reg) (fs.map u) x = compL (Den defs reg) fs x
-  | [], _ => rfl
-  | f :: fs, x => by simp only [List.map_cons, compL, compL_map defs reg u hu fs x, hu f]
-
-theorem mapM_map_den (defs : Defs) (reg : Reg) (u : V → V) (hu : ∀ a, Den defs reg (u a) = Den defs reg a) (x : V) :
-    ∀ fs : List V, (fs.map u).mapM (fun f => Den defs reg f x) = fs.mapM fun f => Den defs reg f x
-  | [] => rfl
-  | f :: fs => by simp only [List.map_cons, List.mapM_cons, hu f, mapM_map_den defs reg u hu x fs]
+theorem overForm_some {u : V → V} {l : List V} {v : V} (h : overForm u l = some v) :
+    ∃ f as, l = .s f :: as ∧ v = form f (as.map u) ∧ (overForm id (.s f :: as)).isSome = true := by
+  match l, h with
+  | [], h => simp [overForm] at h
+  | .n _ :: _, h => simp [overForm] at h
+  | .q _ :: _, h => simp [overForm] at h
+  | .s f :: as, h =>
+    refine ⟨f, as, rfl, ?_⟩
+    simp only [overForm] at h ⊢
+    split at h
+    · rename_i hc
+      injection h with h
+      simp [hc, h]
+    · rename_i hc
+      simp only [hc, Bool.false_eq_true, ↓reduceIte]
+      split at h <;> first
+        | (split at h <;> first | (rename_i hd; injection h with h; simp [hd, h]) | cases h)
+        | cases h
 
 theorem insL_den (defs : Defs) (reg : Reg) {f g : V} (h : Den defs reg f = Den defs reg g) :
     ∀ l : List V, insL (Den defs reg) f l = insL (Den defs reg) g l
@@ -135,104 +134,107 @@ theorem Den_while_congr (defs : Defs) (reg : Reg) (hw : defs["WHILE"]? = none) {
   funext x
   exact opt_ext fun w => ⟨Den_while_le defs reg hw hp hg x w, Den_while_le defs reg hw hp.symm hg.symm x w⟩
 
-/-- A form whose functions are read by u, where u keeps what each means, means what the form does. -/
-theorem Den_unshareQ (defs : Defs) (reg : Reg) (hb : Base defs) (hi : defs["INSERT"]? = none)
-    (hw : defs["WHILE"]? = none) (u : V → V) (hu : ∀ a, Den defs reg (u a) = Den defs reg a) :
-    ∀ (l : List V) (v' : V), unshareQ u l = some v' → Den defs reg v' = Den defs reg (.q l.toArray)
-  | [], _, h => by simp [unshareQ] at h
-  | .n _ :: _, _, h => by simp [unshareQ] at h
-  | .q _ :: _, _, h => by simp [unshareQ] at h
-  | .s h :: as, v', hv => by
-    simp only [unshareQ] at hv
-    by_cases hc : (h == "COMP" || h == "CONS") = true
-    · simp only [hc, ↓reduceIte, Option.some.injEq] at hv
-      subst hv
-      funext x
-      rcases Bool.or_eq_true_iff.mp hc with hc | hc
-      · rw [beq_iff_eq] at hc
-        subst hc
-        show Den defs reg (form "COMP" (as.map u)) x = Den defs reg (form "COMP" as) x
-        rw [Den_comp defs reg hb.comp, Den_comp defs reg hb.comp]
-        exact compL_map defs reg u hu as x
-      · rw [beq_iff_eq] at hc
-        subst hc
-        show Den defs reg (form "CONS" (as.map u)) x = Den defs reg (form "CONS" as) x
-        rw [Den_cons reg hb, Den_cons reg hb, mapM_map_den defs reg u hu x as]
-    · simp only [hc, Bool.false_eq_true, ↓reduceIte] at hv
-      match as, hv with
-      | [p, f, g], hv =>
-        by_cases hd : (h == "COND") = true
-        · simp only [hd, ↓reduceIte, Option.some.injEq] at hv
-          subst hv
-          rw [beq_iff_eq] at hd
-          subst hd
-          funext x
-          show Den defs reg (form "COND" [u p, u f, u g]) x = Den defs reg (form "COND" [p, f, g]) x
-          rw [Den_cond defs reg hb.cond, Den_cond defs reg hb.cond, hu p, hu f, hu g]
-        · simp [hd] at hv
-      | [p, g], hv =>
-        by_cases hd : (h == "WHILE") = true
-        · simp only [hd, ↓reduceIte, Option.some.injEq] at hv
-          subst hv
-          rw [beq_iff_eq] at hd
-          subst hd
-          exact Den_while_congr defs reg hw (hu p) (hu g)
-        · simp [hd] at hv
-      | [f], hv =>
-        by_cases hd : (h == "ALPHA" || h == "INSERT") = true
-        · simp only [hd, ↓reduceIte, Option.some.injEq] at hv
-          subst hv
-          funext x
-          rcases Bool.or_eq_true_iff.mp hd with hd | hd
-          · rw [beq_iff_eq] at hd
-            subst hd
-            show Den defs reg (form "ALPHA" [u f]) x = Den defs reg (form "ALPHA" [f]) x
-            cases x with
-            | q ys => rw [Den_alpha defs reg hb.alpha, Den_alpha defs reg hb.alpha, hu f]
-            | s _ =>
-              rw [Den_alpha_atom defs reg hb.alpha _ _ (fun _ h => by cases h),
-                Den_alpha_atom defs reg hb.alpha _ _ (fun _ h => by cases h)]
-            | n _ =>
-              rw [Den_alpha_atom defs reg hb.alpha _ _ (fun _ h => by cases h),
-                Den_alpha_atom defs reg hb.alpha _ _ (fun _ h => by cases h)]
-          · rw [beq_iff_eq] at hd
-            subst hd
-            show Den defs reg (form "INSERT" [u f]) x = Den defs reg (form "INSERT" [f]) x
-            cases x with
-            | q ys =>
-              show Den defs reg (form "INSERT" [u f]) (.q ys.toList.toArray) =
-                Den defs reg (form "INSERT" [f]) (.q ys.toList.toArray)
-              rw [Den_insert defs reg hi, Den_insert defs reg hi]
-              exact insL_den defs reg (hu f) ys.toList
-            | s _ =>
-              rw [Den_insert_atom defs reg hi _ _ (fun _ h => by cases h),
-                Den_insert_atom defs reg hi _ _ (fun _ h => by cases h)]
-            | n _ =>
-              rw [Den_insert_atom defs reg hi _ _ (fun _ h => by cases h),
-                Den_insert_atom defs reg hi _ _ (fun _ h => by cases h)]
-        · simp [hd] at hv
-      | [], hv => simp at hv
-      | _ :: _ :: _ :: _ :: _, hv => simp at hv
+/-! ## A form means what its functions mean -/
 
-/-- A value with the names a table holds expanded to their bodies means what the value does, under any definition
-table holding each name's body (Den_def) that leaves lambda's forms to the mu (Base, INSERT and WHILE). -/
-theorem Den_unshare (defs : Defs) (reg : Reg) (hb : Base defs) (hi : defs["INSERT"]? = none)
-    (hw : defs["WHILE"]? = none) (T : String → Option V) (hT : ∀ n b, T n = some b → defs[n]? = some b) :
-    ∀ k v, Den defs reg (unshare T k v) = Den defs reg v
-  | 0, _ => rfl
-  | _ + 1, .n _ => rfl
-  | k + 1, .s n => by
-    simp only [unshare]
-    split
-    · rename_i b hn
-      rw [Den_unshare defs reg hb hi hw T hT k b, Den_def defs reg (hT n b hn)]
-    · rfl
-  | k + 1, .q xs => by
-    simp only [unshare]
-    cases hq : unshareQ (unshare T k) xs.toList with
-    | none => rfl
-    | some v' =>
-      exact Den_unshareQ defs reg hb hi hw (unshare T k) (Den_unshare defs reg hb hi hw T hT k) xs.toList v' hq
+section forms
+variable (defs : Defs) (reg : Reg)
+
+theorem compL_means : ∀ (as bs : List V), as.map (Den defs reg) = bs.map (Den defs reg) → ∀ x,
+    compL (Den defs reg) as x = compL (Den defs reg) bs x
+  | [], [], _, _ => rfl
+  | [], _ :: _, h, _ => by simp at h
+  | _ :: _, [], h, _ => by simp at h
+  | a :: as, b :: bs, h, x => by
+    rw [List.map_cons, List.map_cons, List.cons.injEq] at h
+    simp only [compL, compL_means as bs h.2 x, h.1]
+
+theorem mapM_means : ∀ (as bs : List V), as.map (Den defs reg) = bs.map (Den defs reg) → ∀ x,
+    (as.mapM fun f => Den defs reg f x) = bs.mapM fun f => Den defs reg f x
+  | [], [], _, _ => rfl
+  | [], _ :: _, h, _ => by simp at h
+  | _ :: _, [], h, _ => by simp at h
+  | a :: as, b :: bs, h, x => by
+    rw [List.map_cons, List.map_cons, List.cons.injEq] at h
+    simp only [List.mapM_cons, mapM_means as bs h.2 x, h.1]
+
+/-- A form overForm knows, with other functions in the place of its own that mean what they mean, means what it did. -/
+theorem Den_args (hb : Base defs) (hi : defs["INSERT"]? = none) (hw : defs["WHILE"]? = none) {h : String}
+    {as bs : List V} (hq : (overForm id (.s h :: as)).isSome = true)
+    (hm : as.map (Den defs reg) = bs.map (Den defs reg)) :
+    Den defs reg (.q ⟨.s h :: as⟩) = Den defs reg (.q ⟨.s h :: bs⟩) := by
+  have hl : as.length = bs.length := by simpa using congrArg List.length hm
+  show Den defs reg (form h as) = Den defs reg (form h bs)
+  simp only [overForm] at hq
+  by_cases hc : (h == "COMP" || h == "CONS") = true
+  · funext x
+    rcases Bool.or_eq_true_iff.mp hc with hc | hc
+    · rw [beq_iff_eq] at hc
+      subst hc
+      rw [Den_comp defs reg hb.comp, Den_comp defs reg hb.comp]
+      exact compL_means defs reg as bs hm x
+    · rw [beq_iff_eq] at hc
+      subst hc
+      rw [Den_cons reg hb, Den_cons reg hb, mapM_means defs reg as bs hm x]
+  · simp only [hc, Bool.false_eq_true, ↓reduceIte] at hq
+    match as, bs, hl, hm, hq with
+    | [p, f, g], [p', f', g'], _, hm, hq =>
+      by_cases hd : (h == "COND") = true
+      · rw [beq_iff_eq] at hd
+        subst hd
+        simp only [List.map_cons, List.map_nil, List.cons.injEq, and_true] at hm
+        funext x
+        rw [Den_cond defs reg hb.cond, Den_cond defs reg hb.cond, hm.1, hm.2.1, hm.2.2]
+      · simp [hd] at hq
+    | [p, g], [p', g'], _, hm, hq =>
+      by_cases hd : (h == "WHILE") = true
+      · rw [beq_iff_eq] at hd
+        subst hd
+        simp only [List.map_cons, List.map_nil, List.cons.injEq, and_true] at hm
+        exact Den_while_congr defs reg hw hm.1 hm.2
+      · simp [hd] at hq
+    | [f], [f'], _, hm, hq =>
+      by_cases hd : (h == "ALPHA" || h == "INSERT") = true
+      · simp only [List.map_cons, List.map_nil, List.cons.injEq, and_true] at hm
+        funext x
+        rcases Bool.or_eq_true_iff.mp hd with hd | hd
+        · rw [beq_iff_eq] at hd
+          subst hd
+          cases x with
+          | q ys => rw [Den_alpha defs reg hb.alpha, Den_alpha defs reg hb.alpha, hm]
+          | s _ =>
+            rw [Den_alpha_atom defs reg hb.alpha _ _ (fun _ h => by cases h),
+              Den_alpha_atom defs reg hb.alpha _ _ (fun _ h => by cases h)]
+          | n _ =>
+            rw [Den_alpha_atom defs reg hb.alpha _ _ (fun _ h => by cases h),
+              Den_alpha_atom defs reg hb.alpha _ _ (fun _ h => by cases h)]
+        · rw [beq_iff_eq] at hd
+          subst hd
+          cases x with
+          | q ys =>
+            show Den defs reg (form "INSERT" [f]) (.q ys.toList.toArray) =
+              Den defs reg (form "INSERT" [f']) (.q ys.toList.toArray)
+            rw [Den_insert defs reg hi, Den_insert defs reg hi]
+            exact insL_den defs reg hm ys.toList
+          | s _ =>
+            rw [Den_insert_atom defs reg hi _ _ (fun _ h => by cases h),
+              Den_insert_atom defs reg hi _ _ (fun _ h => by cases h)]
+          | n _ =>
+            rw [Den_insert_atom defs reg hi _ _ (fun _ h => by cases h),
+              Den_insert_atom defs reg hi _ _ (fun _ h => by cases h)]
+      · simp [hd] at hq
+    | [], [], _, _, hq => simp at hq
+    | _ :: _ :: _ :: _ :: _, _, _, _, hq => simp at hq
+
+end forms
+
+/-- A form whose functions are read by u, where u keeps what each means, means what the form does. -/
+theorem Den_overForm (defs : Defs) (reg : Reg) (hb : Base defs) (hi : defs["INSERT"]? = none)
+    (hw : defs["WHILE"]? = none) (u : V → V) (hu : ∀ a, Den defs reg (u a) = Den defs reg a) (l : List V) (v' : V)
+    (h : overForm u l = some v') : Den defs reg v' = Den defs reg (.q l.toArray) := by
+  obtain ⟨f, as, rfl, rfl, hq⟩ := overForm_some h
+  refine (Den_args defs reg hb hi hw hq ?_).symm
+  rw [List.map_map]
+  exact List.map_congr_left fun a _ => (hu a).symm
 
 /-! ## Lists of functions -/
 
@@ -258,7 +260,7 @@ def consV (v : V) : V :=
 
 /-- A value with each list of functions one construction (consV), k levels deep. -/
 def listed : Nat → V → V
-  | k + 1, .q xs => consV ((unshareQ (listed k) xs.toList).getD (.q xs))
+  | k + 1, .q xs => consV ((overForm (listed k) xs.toList).getD (.q xs))
   | _, v => v
 
 theorem listOf?_den (defs : Defs) (reg : Reg) (hb : Base defs) {g : V} {gs : List V} (h : listOf? g = some gs) (x : V) :
@@ -325,9 +327,9 @@ theorem Den_listed (defs : Defs) (reg : Reg) (hb : Base defs) (hi : defs["INSERT
   | _ + 1, .n _ => rfl
   | k + 1, .q xs => by
     rw [listed, Den_consV defs reg hb ha]
-    cases hq : unshareQ (listed k) xs.toList with
+    cases hq : overForm (listed k) xs.toList with
     | none => rfl
-    | some v' => exact Den_unshareQ defs reg hb hi hw (listed k) (Den_listed defs reg hb hi hw ha k) xs.toList v' hq
+    | some v' => exact Den_overForm defs reg hb hi hw (listed k) (Den_listed defs reg hb hi hw ha k) xs.toList v' hq
 
 /-! ## The census's writer -/
 
@@ -337,13 +339,13 @@ partial def hashV : V → UInt64 × Nat
   | .n i => (mixHash 13 (hash i), 1)
   | .q xs => xs.foldl (fun (h, n) c => let (hc, nc) := hashV c; (mixHash h hc, n + nc)) (17, 1)
 
-/-- Each form of at least th values that stands where a function does (unshareQ), counted by its hash, with the
+/-- Each form of at least th values that stands where a function does (overForm), counted by its hash, with the
 value's hash and count. -/
 partial def countV (th : Nat) (fpos : Bool) (m : Std.HashMap UInt64 Nat) (v : V) :
     Std.HashMap UInt64 Nat × UInt64 × Nat :=
   let (m, h, n) := match v with
     | .q xs =>
-      if (unshareQ id xs.toList).isSome then
+      if (overForm id xs.toList).isSome then
         xs.foldl (fun (m, h, n) c => let (m, hc, nc) := countV th true m c; (m, mixHash h hc, n + nc)) (m, 17, 1)
       else let (h, n) := hashV v; (m, h, n)
     | _ => let (h, n) := hashV v; (m, h, n)
@@ -359,26 +361,79 @@ structure Sharing where
 
 instance : Inhabited Sharing := ⟨{ counts := {} }⟩
 
+/-- A form, called by its name where it counts twice or more or is left with cut values or more: the name of the held
+form that is this one, or a name given now. An atom is no such form. -/
+def nameV (th : Nat) (fpos : Bool) (st : Sharing) (body : V) (h : UInt64) (n left : Nat) :
+    Sharing × V × UInt64 × Nat × Nat :=
+  if fpos && ((th ≤ n && 2 ≤ st.counts.getD h 0) || (st.cut != 0 && st.cut ≤ left)) then
+    match (st.named.getD h []).find? fun p => veq p.2 body with
+    | some p => (st, .s p.1, h, n, 1)
+    | none =>
+      let nm := s!"app:f{st.defs.size}"
+      ({ st with named := st.named.insert h ((nm, body) :: st.named.getD h []), defs := st.defs.push (nm, body) },
+        .s nm, h, n, 1)
+  else (st, body, h, n, left)
+
+mutual
 /-- A value with each form counted twice or more, and each left with cut values or more, called by its name, the name
 given where the form, its own forms so named, is no name's body; with the value's hash, its count and the count of the
 values left in it. -/
-partial def shareV (th : Nat) (fpos : Bool) (st : Sharing) (v : V) : Sharing × V × UInt64 × Nat × Nat :=
-  let (st, body, h, n, left) := match v with
-    | .q xs =>
-      if (unshareQ id xs.toList).isSome then
-        let (st, ys, h, n, l) := xs.foldl (fun (acc : Sharing × Array V × UInt64 × Nat × Nat) c =>
-          let (st, c', hc, nc, lc) := shareV th true acc.1 c
-          (st, acc.2.1.push c', mixHash acc.2.2.1 hc, acc.2.2.2.1 + nc, acc.2.2.2.2 + lc)) (st, #[], 17, 1, 1)
-        (st, V.q ys, h, n, l)
-      else let (h, n) := hashV v; (st, v, h, n, n)
-    | _ => let (h, n) := hashV v; (st, v, h, n, n)
-  if fpos && ((th ≤ n && 2 ≤ st.counts.getD h 0) || (st.cut != 0 && st.cut ≤ left)) then
-    let held := st.named.getD h []
-    match held.find? (fun (p : String × V) => p.2 == body) with
-    | some (nm, _) => (st, .s nm, h, n, 1)
-    | none =>
-      let nm := s!"app:f{st.defs.size}"
-      ({ st with named := st.named.insert h ((nm, body) :: held), defs := st.defs.push (nm, body) }, .s nm, h, n, 1)
-  else (st, body, h, n, left)
+def shareV (th : Nat) : Bool → Sharing → V → Sharing × V × UInt64 × Nat × Nat
+  | fpos, st, .q ⟨xs⟩ =>
+    if (overForm id xs).isSome then
+      let r := shareL th st xs 17 1 1
+      nameV th fpos r.1 (.q ⟨r.2.1⟩) r.2.2.1 r.2.2.2.1 r.2.2.2.2
+    else let h := hashV (.q ⟨xs⟩); nameV th fpos st (.q ⟨xs⟩) h.1 h.2 h.2
+  | _, st, v => let h := hashV v; (st, v, h.1, h.2, h.2)
+/-- The members of a form so, from the hash, the count and the values left of those before them. -/
+def shareL (th : Nat) : Sharing → List V → UInt64 → Nat → Nat → Sharing × List V × UInt64 × Nat × Nat
+  | st, [], h, n, l => (st, [], h, n, l)
+  | st, x :: xs, h, n, l =>
+    let r := shareV th true st x
+    let s := shareL th r.1 xs (mixHash h r.2.2.1) (n + r.2.2.2.1) (l + r.2.2.2.2)
+    (s.1, r.2.1 :: s.2.1, s.2.2.1, s.2.2.2.1, s.2.2.2.2)
+end
+
+/-- The definitions written of some, from a state: before each, the forms it names that no definition before it did. -/
+def rowsFrom (th : Nat) : Sharing → List (String × V) → List (String × V)
+  | _, [] => []
+  | st, (name, v) :: ds =>
+    let r := shareV th false st v
+    (r.1.defs.extract st.defs.size r.1.defs.size).toList ++ (name, r.2.1) :: rowsFrom th r.1 ds
+
+/-- A list cut into parts of a size, as many as said, and what is left. -/
+def inParts {α : Type} (size : Nat) : Nat → List α → List (List α)
+  | 0, l => [l]
+  | n + 1, l => l.take size :: inParts size n (l.drop size)
+
+theorem inParts_flatten {α : Type} (size : Nat) : ∀ (n : Nat) (l : List α), (inParts size n l).flatten = l
+  | 0, l => by simp [inParts]
+  | n + 1, l => by rw [inParts, List.flatten_cons, inParts_flatten size n, List.take_append_drop]
+
+/-- Definitions with each list of functions one construction (listed), and how often each form stands in them, worked
+out in 16 parts side by side. -/
+def listedIn (th : Nat) (said : List (String × V)) : List (Task (List (String × V) × Std.HashMap UInt64 Nat)) :=
+  (inParts (said.length / 16 + 1) 16 said).map fun part => Task.spawn fun _ =>
+    let ds := part.map fun p => (p.1, listed 1000000 p.2)
+    (ds, ds.foldl (fun m p => (countV th false m p.2).1) {})
+
+theorem listedIn_all (th : Nat) (said : List (String × V)) :
+    (listedIn th said).flatMap (·.get.1) = said.map fun p => (p.1, listed 1000000 p.2) := by
+  rw [listedIn, List.flatMap_map]
+  show ((inParts (said.length / 16 + 1) 16 said).flatMap fun part => part.map fun p => (p.1, listed 1000000 p.2)) = _
+  rw [List.flatMap_def, ← List.map_flatten, inParts_flatten]
+
+/-- The state the writer starts from: how often each form of the definitions stands in them. -/
+def sharing (cut : Nat) (counts : List (Std.HashMap UInt64 Nat)) : Sharing :=
+  { counts := match counts with
+      | [] => {}
+      | m :: ms => ms.foldl (fun m q => q.fold (fun m h n => m.insert h (m.getD h 0 + n)) m) m
+    cut }
+
+/-- The definitions an app is served as: each said, its lists of functions one construction each (listed), and the forms
+they share, or that are left with cut values or more, each a definition of its own. -/
+def rows (th cut : Nat) (said : List (String × V)) : List (String × V) :=
+  let ds := listedIn th said
+  rowsFrom th (sharing cut (ds.map (·.get.2))) (ds.flatMap (·.get.1))
 
 end Core

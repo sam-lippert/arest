@@ -27,9 +27,6 @@ def agreeB (K : List Nat) (x y : List String) : Bool := K.all fun i => x[i]? == 
 theorem agreeB_iff {K : List Nat} {x y : List String} : agreeB K x y = true ↔ ∀ i ∈ K, x[i]? = y[i]? := by
   simp [agreeB, List.all_eq_true]
 
-theorem agreeB_symm {K : List Nat} {x y : List String} (h : agreeB K x y = true) : agreeB K y x = true :=
-  agreeB_iff.mpr fun i hi => (agreeB_iff.mp h i hi).symm
-
 /-- A fact entered holds the place of the fact f: f is of a fact type with a default, and the entered fact is of the
 same fact type and agrees with f at one of its keys. -/
 def Holds (D : List Dflt) (P : List Fact) (f : Fact) : Prop :=

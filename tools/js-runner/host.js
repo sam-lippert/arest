@@ -49,7 +49,8 @@ const say = (name, ...operands) => wire.write(core.Ev(name, operands));
 // A submit reads its offer before it writes, so the store's writer is held from before that read.
 function invoke(verb, caller, argv) {
   const ask = () => core.Ev(verb, [db, caller, argv]);
-  return verb === "verb:submit" ? registrations.store().reserve(db, ask) : ask();
+  const store = registrations.store();
+  return store.during(() => verb === "verb:submit" ? store.reserve(db, ask) : ask());
 }
 
 // a call of a verb: the JSON text of its answer, or what went wrong, and whether it went wrong

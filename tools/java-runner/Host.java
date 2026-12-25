@@ -42,7 +42,7 @@ public class Host {
         Router.loginUrl = Reader.path("AREST_LOGIN_URL", "");
         String base = Compile.basePath();
         Reader.load(base);
-        Reader.load(dir + "/app.lam");
+        Reader.loadDefs(dir + "/app.lam");
         Registrations.register(base);
         db = dir + "/store.db";
         if (!Files.exists(Paths.get(db))) {
@@ -106,9 +106,8 @@ public class Host {
     // store reserved before its permission, guard and witness checks.
     static Object invoke(String verb, String caller, Object argv) {
         Object[] arguments = { db, caller, argv };
-        if ("verb:submit".equals(verb) && Arest.DEFS.containsKey(verb))
-            return Registrations.submit(db, () -> Arest.Ev(verb, arguments));
-        return Arest.Ev(verb, arguments);
+        return Registrations.during(() -> "verb:submit".equals(verb) && Arest.DEFS.containsKey(verb)
+            ? Registrations.submit(db, () -> Arest.Ev(verb, arguments)) : Arest.Ev(verb, arguments));
     }
 
     // a call of a verb: <the JSON text of its answer, or what went wrong; whether it went wrong>

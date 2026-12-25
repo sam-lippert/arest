@@ -24,9 +24,13 @@ public final class Reader {
     private String def = "";
     private final List<String> arity = new ArrayList<>();
 
-    private Reader(byte[] src) {
+    // the texts read before, so that one said often is held once; null where each is held by itself
+    private final java.util.Map<String, String> texts;
+
+    private Reader(byte[] src, java.util.Map<String, String> texts) {
         this.b = src;
         this.i = 0;
+        this.texts = texts;
     }
 
     private void ws() {
@@ -114,7 +118,9 @@ public final class Reader {
     private Object expr() {
         ws();
         if (eat("PHI(")) { close(); return Arest.PHI(); }
-        if (eat("A(")) { String s = string(); if (s == null) throw malformed("a string"); close(); return Arest.A(s); }
+        if (eat("A(")) { String s = string(); if (s == null) throw malformed("a string"); close();
+            if (texts != null) { String held = texts.putIfAbsent(s, s); if (held != null) s = held; }
+            return Arest.A(s); }
         if (eat("N(")) {
             ws();
             int st = i;
@@ -170,6 +176,70 @@ public final class Reader {
         LOADED.put(path, text.toString());
     }
 
+    // A program holds more than its calls apply, so a start reads where each DEF stands and a body is read when it is
+    // first applied. A DEF starts its line, and a text holds no line's end, so one is found without reading what is
+    // before it. The bytes are held, since the file may be written anew while its program runs.
+    static final class Later {
+        private final byte[] src;
+        private final int from, to;
+        private final String name, path;
+        private final java.util.Map<String, String> texts;
+        Later(byte[] src, int from, int to, String name, String path, java.util.Map<String, String> texts) {
+            this.src = src; this.from = from; this.to = to; this.name = name; this.path = path; this.texts = texts;
+        }
+        Object read() {
+            Object[] held = new Object[2];
+            Reader.each(java.util.Arrays.copyOfRange(src, from, to), path + ", DEF " + name,
+                (n, b) -> { held[0] = n; held[1] = b; }, null, texts);
+            if (!name.equals(held[0]))
+                throw new RuntimeException("lambda reader: " + path + ": the name of DEF " + name + " is not plain text");
+            return held[1];
+        }
+    }
+
+    private static final byte[] DEF_AT = "DEF(\"".getBytes(StandardCharsets.UTF_8);
+    // the names each program defined, given back when it is read again
+    private static final java.util.Map<String, List<String>> NAMES = new java.util.HashMap<String, List<String>>();
+
+    private static boolean defAt(byte[] b, int i) {
+        if (i + DEF_AT.length > b.length) return false;
+        for (int k = 0; k < DEF_AT.length; k++) if (b[i + k] != DEF_AT[k]) return false;
+        return true;
+    }
+
+    // where the first DEF on a line after this place starts, or the end
+    private static int nextDef(byte[] b, int i) {
+        for (; i < b.length; i++) if (b[i] == '\n' && defAt(b, i + 1)) return i + 1;
+        return b.length;
+    }
+
+    // An app's DEFs, each read when it is first applied. A program read before from the same file gives way to it.
+    public static void loadDefs(String path) {
+        byte[] src = read(path);
+        List<String> before = NAMES.remove(path);
+        if (before != null) for (String n : before) Arest.DEFS.remove(n);
+        List<String> names = new ArrayList<String>();
+        NAMES.put(path, names);
+        java.util.Map<String, String> texts = new java.util.HashMap<String, String>();
+        int from = 0;
+        if (!defAt(src, 0)) {
+            from = nextDef(src, 0);
+            each(java.util.Arrays.copyOf(src, from), path, (n, b) -> { }, null, texts);
+        }
+        while (from < src.length) {
+            int quote = from + DEF_AT.length;
+            while (quote < src.length && src[quote] != '"') quote++;
+            int to = nextDef(src, quote);
+            String name = new String(src, from + DEF_AT.length, quote - from - DEF_AT.length, StandardCharsets.UTF_8);
+            if (Arest.DEFS.containsKey(name)) throw new RuntimeException("duplicate DEF: " + name);
+            Later body = new Later(src, from, to, name, path, texts);
+            // a file cut short ends inside its last DEF, so that one is read now
+            Arest.DEFS.put(name, to == src.length ? body.read() : body);
+            names.add(name);
+            from = to;
+        }
+    }
+
     static byte[] read(String path) {
         try {
             return Files.readAllBytes(Paths.get(path));
@@ -191,8 +261,11 @@ public final class Reader {
     }
 
     private static void each(byte[] src, String what, java.util.function.BiConsumer<String, Object> def,
-                             java.util.function.Consumer<String> part) {
-        Reader p = new Reader(src);
+                             java.util.function.Consumer<String> part) { each(src, what, def, part, null); }
+
+    private static void each(byte[] src, String what, java.util.function.BiConsumer<String, Object> def,
+                             java.util.function.Consumer<String> part, java.util.Map<String, String> texts) {
+        Reader p = new Reader(src, texts);
         // TWO FORMS. One parenthesized literal of elements, comma-separated; or one statement each, `DEF("name",
         // body);` defining and `DOC("text");` defining nothing. A file is the second where it does not open with
         // a paren.

@@ -1,5 +1,5 @@
 import LambdaHost.Core.UCInc
-import LambdaHost.Core.Emit
+import LambdaHost.Core.Create
 import LambdaHost.AlgebraLambda
 /-
 THE CORE'S FORMS UNDER LAMBDA'S OWN MU. The core states its theorems over evF, a small evaluator of its own; this
@@ -8,8 +8,8 @@ every form the core compiles, when the definition table holds lambda/base's defi
 the core proves over evF is a theorem about lambda.
 
 The core's objects are values (Obj.toV: an atom a text, a number a number, a sequence an array), and its forms are the
-lambda objects Form.lambda writes (Form.toV, the same object built as a value): COMP, CONS, CONST, COND and ALPHA, a
-filter as flatten ∘ α(p → [id]; φ̄), an iteration n times as a WHILE that counts to n, so that its body is written once
+lambda objects Form.toV builds, whose text Core.Emit writes: COMP, CONS, CONST, COND and ALPHA, a filter
+as flatten ∘ α(p → [id]; φ̄), an iteration n times as a WHILE that counts to n, so that its body is written once
 (n compositions where n passes the mu's largest number, which the count cannot reach). Its primitives are the mu's own
 (tl, eq, not, and, distl, distr, apndl, id, null, length, gt, +, *, chars) or lambda/base's definitions: concat is
 theta:flatten and member theta:member, read from lambda/base by DEFS_OF (with the definitions they call), so a change to
@@ -66,6 +66,13 @@ theorem veqL_toVL : ∀ xs ys : List Obj, veqL (Obj.toVL xs) (Obj.toVL ys) = Obj
   | _ :: _, [] => rfl
 end
 
+/-- A primitive's name in lambda. -/
+def primName : String → String
+  | "concat" => "theta:flatten"
+  | "member" => "theta:member"
+  | "dedup" => "theta:dedup"
+  | p => p
+
 /-- A primitive as the mu's value: its lambda name, or for value:text_add the composition it names (givenV). -/
 def primV : String → V
   | "value:text_add" => givenV "value:text_add"
@@ -76,7 +83,7 @@ theorem primV_of {p : String} (h : p ≠ "value:text_add") : primV p = .s (primN
   · contradiction
   · rfl
 
-/-- A form as the lambda object Form.lambda writes. -/
+/-- A form as the lambda object it is to the mu. -/
 def Form.toV : Form → V
   | .prim p => primV p
   | .sel k => .n k

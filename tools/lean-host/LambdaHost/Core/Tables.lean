@@ -25,13 +25,13 @@ empty sequence back.
 DEFS_OF("../../../../lambda/base", "theta:append_phi", "theta:keep_eq", "theta:filter_eq", "theta:member",
   "theta:flatten");
 
-DEFS_OF("../../../../lambda/base", "lt", "theta:iota", "theta:last", "theta:push", "theta:push_close", "theta:pushed",
-  "theta:drop", "rmap:merge", "rmap:mg_more", "rmap:mg_step", "rmap:mg_end", "rmap:msort", "rmap:mpass", "rmap:mp_more",
+DEFS_OF("../../../../lambda/base", "lt", "theta:iota", "theta:push", "theta:push_close", "theta:pushed", "theta:drop",
+  "rmap:merge", "rmap:mg_more", "rmap:mg_step", "rmap:mg_end", "rmap:msort", "rmap:mpass", "rmap:mp_more",
   "rmap:mp_step", "rmap:mp_end", "rmap:runs", "rmap:rv_flags", "rmap:rv_starts", "rmap:rv_cut", "rmap:rv_run",
   "rmap:vtext", "system:isnum", "theta:dedup", "theta:dedup_fold", "theta:dedup_sorted");
 
-DEFS_OF("../../../../lambda/base", "theta:pows", "theta:keyed", "theta:below", "theta:at_text", "theta:at_key",
-  "theta:has_text", "theta:has_key");
+DEFS_OF("../../../../lambda/base", "theta:past", "theta:leaf", "theta:tree", "theta:node", "theta:keyed",
+  "theta:at_key", "theta:has_key");
 
 DEFS_OF("../../../../lambda/base", "ntoa", "system:numtext", "dec:add", "dec:of14", "dec:of", "value:as_dec",
   "value:lexof", "value:dec_lex", "dec:parse", "dec:ms_of", "read:rule_idx", "read:pos1", "read:dropn", "read:firstn",
@@ -109,7 +109,7 @@ def coreTable : Defs :=
     |>.insert "theta:keep_eq" L.«theta:keep_eq»
     |>.insert "theta:filter_eq" L.«theta:filter_eq» |>.insert "theta:member" L.«theta:member»
     |>.insert "theta:flatten" L.«theta:flatten» |>.insert "lt" L.«lt» |>.insert "theta:iota" L.«theta:iota»
-    |>.insert "theta:last" L.«theta:last» |>.insert "theta:push" L.«theta:push»
+    |>.insert "theta:push" L.«theta:push»
     |>.insert "theta:push_close" L.«theta:push_close» |>.insert "theta:pushed" L.«theta:pushed»
     |>.insert "theta:drop" L.«theta:drop» |>.insert "rmap:merge" L.«rmap:merge»
     |>.insert "rmap:mg_more" L.«rmap:mg_more» |>.insert "rmap:mg_step" L.«rmap:mg_step»
@@ -145,9 +145,9 @@ def coreTable : Defs :=
     |>.insert "dec:min" L.«dec:min» |>.insert "dec:at" L.«dec:at» |>.insert "value:text" L.«value:text»
     |>.insert "dec:text" L.«dec:text» |>.insert "dec:utext" L.«dec:utext» |>.insert "dec:pad" L.«dec:pad»
     |>.insert "dec:utext_frac" L.«dec:utext_frac»
-    |>.insert "theta:pows" L.«theta:pows» |>.insert "theta:keyed" L.«theta:keyed» |>.insert "theta:below" L.«theta:below»
-    |>.insert "theta:at_text" L.«theta:at_text» |>.insert "theta:at_key" L.«theta:at_key»
-    |>.insert "theta:has_text" L.«theta:has_text» |>.insert "theta:has_key" L.«theta:has_key»
+    |>.insert "theta:past" L.«theta:past» |>.insert "theta:leaf" L.«theta:leaf» |>.insert "theta:tree" L.«theta:tree»
+    |>.insert "theta:node" L.«theta:node» |>.insert "theta:keyed" L.«theta:keyed»
+    |>.insert "theta:at_key" L.«theta:at_key» |>.insert "theta:has_key" L.«theta:has_key»
     |>.insert "value:plus" L.«value:plus» |>.insert "value:numbers" L.«value:numbers»
     |>.insert "value:minus" L.«value:minus» |>.insert "dec:sub" L.«dec:sub» |>.insert "value:times" L.«value:times»
     |>.insert "dec:mul" L.«dec:mul» |>.insert "dec:mul_sign" L.«dec:mul_sign» |>.insert "dec:mul_top" L.«dec:mul_top»

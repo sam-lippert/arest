@@ -71,7 +71,8 @@ def plan (m : Bootstrap.Mapping) (fts : NavPolicy.Types) (A : App)
     let fields := if entity then editable.filterMap fun k => do
         let ns ← fts.lookup k
         let j ← m.group k ns
-        let required := A.S.mcs.any (·.2 == (k,j))
+        -- a subtype in its supertype's table needs its own facts, and an instance of the supertype may be none of it
+        let required := A.S.mcs.any (·.2 == (k,j)) && (ns[j]?).any (String.join · == table)
         let mode := if ns.length == 1 then "flag" else if j == 0 then "forward" else "reverse"
         let reading := match A.says.rd.lookup k with
           | some (h, mids, t, _) =>

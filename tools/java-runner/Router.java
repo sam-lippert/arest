@@ -44,7 +44,7 @@ public class Router {
     static final ExecutorService POOL = Executors.newCachedThreadPool();
     static String base, registryPkg, registryDir, registryDb;
     static volatile boolean closing;
-    // the core's evaluator is one, its memo shared, so it evaluates one form at a time
+    // the core's evaluator is one, its indexes shared, so it evaluates one form at a time
     static final Object CORE = new Object();
 
     // A LOGIN MAY BE A CREDENTIAL. AREST_LOGIN names the caller; where AREST_LOGIN_URL names an identity provider's
@@ -255,7 +255,7 @@ public class Router {
             if (l == lamStamp && d == dbStamp) return;
             Object[] rows;
             synchronized (CORE) {
-                if (l != lamStamp) { Reader.load(registryDir + "/app.lam"); Arest.memoClear(); }
+                if (l != lamStamp) { Reader.loadDefs(registryDir + "/app.lam"); Arest.forget(); }
                 lamStamp = l;
                 dbStamp = d;
                 try { rows = (Object[]) Arest.Ev("route:apps", new Object[] { registryDb }); }

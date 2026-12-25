@@ -399,14 +399,14 @@ Derivation Mode is a value type.
          ++  semi-derived and stored, derived on update
        Storage decides when a derivation runs, never what it answers: the
        stored rows are its rules' rows, a cache, never a record that differs
-       from them. Nothing evaluates eagerly here -- a derivation runs when
-       its entity is read -- so every marking is read
-       through its rules. What the rules of a semi-derived fact type give
+       from them. The store keeps them for every marking and changes them
+       with the write that changes what they follow from. What the rules of a semi-derived fact type give
        is its default. In a field with one value an entered value takes the
        default's place, and the default is back once that value is
        withdrawn (Halpin 2001, sec. 9.7). Where several facts can stand, the
        entered and the derived stand side by side, and every constraint
-       applies to both together (Halpin 1989, sec. 5.3).
+       applies to both together (Halpin 1989, sec. 5.3). The store tells them
+       apart, so an entered fact stays when no rule gives it any more.
        NORMA models the two choices as two enums, completeness crossed with
        storage, which this value type flattens into four values. -->
 

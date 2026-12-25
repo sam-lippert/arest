@@ -58,8 +58,11 @@ trigger, and the Status a compile carries.
 the statements in SQLite, checks what is said beside them, and asks the schema server.
 
 [evaluator.py](evaluator.py) holds each host to what the proofs' evaluator
-answers, to the edges of the primitives, and to what `fetch` and `crypt:verify`
-answer. [signatures.js](signatures.js) makes the keys and the signatures of the
+answers: of each rule of the evaluator, each primitive and each registered
+function at a few operands of every kind
+([ConformanceTests.lean](../LambdaHost/ConformanceTests.lean) writes them, with
+the answer or that there is none), of the core's forms, of the edges of the
+primitives, and of `fetch` and `crypt:verify`. [signatures.js](signatures.js) makes the keys and the signatures of the
 last at each run. `python -B tools/lean-host/tests/evaluator.py Signatures`
 runs them alone, without Lean.
 

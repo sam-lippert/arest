@@ -219,16 +219,44 @@ def keyed (rows : List Obj) : Obj := (keyedP (.q [.n 1, .q rows])).getD (.q [])
 def roleReads (top : Words → Words) (own : String → String) (g : Grouping) (fts : List (String × List Words)) : Obj :=
   keyed (roleRows top own g fts)
 
+/-! Each statement is a definition of its own, named for what it does and for its fact type or role. So one is found at
+the same cost, however many there are. -/
+
+/-- A definition's name: what it is for, then of what, over what says the parts. -/
+def nameF (p : String) (parts : List Form) : Form :=
+  .comp (.prim "implode") (.pair (.const (.a "")) (listF (.const (.a p) :: parts)))
+
+/-- The statement so named. -/
+def statementF (p : String) (parts : List Form) : Form := .comp (.prim "apply") (.pair (nameF p parts) (.const (.q [])))
+
+/-- What reads a role, for one value and for several. -/
+def oneAt : String := "one "
+def manyAt : String := "many "
+def roleName (p k : String) (n : Nat) : String := "".intercalate [p, k, " ", toString n]
+
+/-- The definitions of rows that each hold a role's statement, and of those that hold a fact type's three. -/
+def roleDefs (p : String) (rows : List Obj) : List (String × Form) := rows.filterMap fun
+  | .q [.q [.a k, .n n], .a sql] => some (roleName p k n, .const (.a sql))
+  | _ => none
+def planDefs (rows : List Obj) : List (String × Form) := rows.flatMap fun
+  | .q [.a k, .a read, .a put, .a drop] =>
+    [("read " ++ k, .const (.a read)), ("put " ++ k, .const (.a put)), ("drop " ++ k, .const (.a drop))]
+  | _ => []
+
+/-- Values as one text, a list in JSON, which a statement binds as one parameter. -/
+def listTextF (xs : Form) : Form :=
+  let join := fun sep ys => Form.comp (.prim "implode") (.pair (.const (.a sep)) ys)
+  join "" (listF [.const (.a "["), join "," (.comp (.alpha (.prim "quote_str")) xs), .const (.a "]")])
+
 /-- A fact type's name to its plan row, by the plan table keyed (theta:keyed): the first row of that name. -/
 def planF (ix : Obj) : Form := .comp (.sel 1) (.comp (.prim "theta:at_key") (.pair (.prim "id") (.const ix)))
 
 /-- Fact types' names to each with its read statement, as ⟨name, statement⟩. -/
 def readSqlF (ix : Obj) : Form := .alpha (.pair (.prim "id") (.comp (.sel 2) (planF ix)))
 
-/-- A fact to its step of a program, by the column of its fact type's plan row holding the statement: ⟨put, the
-statement, the fact's values⟩, a put step binding each value as its text. -/
-def stepF (ix : Obj) (c : Nat) : Form :=
-  listF [.const (.a "put"), .comp (.sel c) (.comp (planF ix) (.sel 1)), .prim "tl"]
+/-- A fact to its step of a program, by what the statement of its fact type is for: ⟨put, the statement, the fact's
+values⟩, a put step binding each value as its text. -/
+def stepF (p : String) : Form := listF [.const (.a "put"), statementF p [.sel 1], .prim "tl"]
 
 /-- Over a list of facts: the list keyed by fact type (theta:keyed), an entry ⟨fact type, fact⟩ for each. -/
 def keyedFactsF : Form :=
@@ -241,15 +269,9 @@ def byTypeF : Form := .comp (.prim "distr") (.pair (.comp (.prim "dedup") (.alph
 /-- Over ⟨fact type, the facts keyed by fact type⟩: that type's facts, found by key (theta:at_key), in their order. -/
 def typeFactsF : Form := .comp (.alpha (.sel 2)) (.prim "theta:at_key")
 
-/-- Facts to the steps putting each, ⟨put, the statement, the fact's values⟩: each fact type's facts together, in their
-order, its put statement found once for all of them (byTypeF), so a fact type's plan row is looked up once rather than
-once for each of its facts, and the store's rows arrive table by table. -/
-def putStepsF (ix : Obj) : Form :=
-  .comp (.prim "concat") (.comp (.alpha (.comp (.alpha (listF [.const (.a "put"), .sel 2, .comp (.prim "tl") (.sel 1)]))
-    (.comp (.prim "distr") (.pair typeFactsF (.comp (.sel 3) (.comp (planF ix) (.sel 1))))))) byTypeF)
-
-/-- Facts to the steps dropping each. -/
-def dropStepsF (ix : Obj) : Form := .alpha (stepF ix 4)
+/-- Facts to the steps putting each, and to those dropping each. -/
+def putStepsF : Form := .alpha (stepF "put ")
+def dropStepsF : Form := .alpha (stepF "drop ")
 
 /-- The roles a fact type's own table is keyed by: its first uniqueness's, or all of them. -/
 def keyOf (objs : List Verbalization.Obj) (k : String) (n : Nat) : List Nat :=

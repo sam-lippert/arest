@@ -102,9 +102,23 @@ function fileStorage(kept) {
     if (!db) { db = open(p, true); WATCHED.set(p, db); }
     return db;
   };
+  // The reads of one call share a read transaction: outside one, SQLite locks and unlocks the file and reads its header
+  // for every statement, which is most of what a read by key costs. A transaction ends with its call, before any write,
+  // since a commit waits for its readers, and after SHARED ms, so a long call keeps no writer waiting for long.
+  const SHARED = 100;
+  let calls = 0;
+  const begun = new Map();
+  const release = () => { for (const db of begun.keys()) db.exec("commit"); begun.clear(); };
+  const shared = (db) => {
+    if (calls === 0) return db;
+    const since = begun.get(db), now = Date.now();
+    if (since !== undefined && now - since > SHARED) { begun.delete(db); db.exec("commit"); }
+    if (!begun.has(db)) { db.exec("begin"); begun.set(db, now); }
+    return db;
+  };
   const unwatch = (p) => {
     const db = WATCHED.get(p);
-    if (db) { WATCHED.delete(p); try { db.close(); } catch (_) { } }
+    if (db) { release(); WATCHED.delete(p); try { db.close(); } catch (_) { } }
   };
   let writer = null, held = false;
   const writing = () => (writer = writer || open(kept, false));
@@ -129,8 +143,10 @@ function fileStorage(kept) {
   };
   const commits = (p) => { const fd = headerOpen(p); try { return identity(fd); } finally { if (fd !== null) fs.closeSync(fd); } };
   return {
-    read: (p) => connection(watched(p)),
+    read: (p) => connection(shared(watched(p))),
+    during: (work) => { calls++; try { return work(); } finally { if (--calls === 0) release(); } },
     write: (p, work) => {
+      release();
       if (p === kept) { const begin = !held; held = false; return within(writing(), begin, work); }
       const db = open(p, false);
       try { return within(db, true, work); } finally { db.close(); }
@@ -138,6 +154,7 @@ function fileStorage(kept) {
     version: (p) => BigInt((p === kept ? writing() : watched(p)).query("pragma data_version").values()[0][0]),
     reserve: (p, ask) => {
       if (p !== kept) return ask();
+      release();
       const db = writing();
       db.exec("pragma busy_timeout = 30000; begin immediate");
       held = true;
@@ -219,6 +236,7 @@ function durableStorage(sql, transactionSync, storePath, others) {
     dataVersion: (p) => (same(p) ? 0n : elsewhere("sqlite:data_version", p).dataVersion(p)),
     version: (p) => (same(p) ? 0n : elsewhere("sqlite:data_version", p).version(p)),
     reserve: (p, ask) => ask(),
+    during: (work) => work(),
     // a scratch database attaching this store would read it as a file, and a Durable Object's database is not one;
     // with no other database to make one in, the scratch is made in this one, in a transaction always rolled back, so
     // nothing it creates outlives the statement (a schema naming a table the store has is refused, not run over it)

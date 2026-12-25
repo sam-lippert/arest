@@ -26,11 +26,13 @@ private def witness (m : Bootstrap.Mapping) (fts : Types) (k aliasName : String)
   let clause := if tests.isEmpty then "" else " WHERE " ++ " AND ".intercalate tests
   return s!"EXISTS (SELECT 1 FROM main.{p.table} AS {aliasName}{clause})"
 
+/-- The fact types that say who may. -/
+def policies : List String := [auth, grants, publicGrant, "UserHasAccessRole",
+  "AccessRoleIsAuthorizedForPermissionOnFunction", "OrganizationIsAuthorizedForPermissionOnFunction"]
+
 /-- The activation check is global, but needs only a witness. A package
 that imports the vocabulary need not have its own users. -/
 def activation (m : Bootstrap.Mapping) (fts : Types) (ik : String) : String :=
-  let policies := [auth, grants, publicGrant, "UserHasAccessRole",
-    "AccessRoleIsAuthorizedForPermissionOnFunction", "OrganizationIsAuthorizedForPermissionOnFunction"]
   let declared := witness m fts ik "i" fun cs => do
     let ty ← cs[1]?
     return [ty ++ " = 'User'"]
@@ -92,8 +94,8 @@ def wanted (names : List String) (aliases : List (String × String))
 /-- For each collection, the raw grant spellings to probe together with
 the canonical name to return. Resource paths and direct action requests
 have different footprints, including at the empty path. -/
-def targets (m : Bootstrap.Mapping) (fts : Types) (routes : List (String × String)) (names : List String)
-    (aliases : List (String × String)) : Obj := Id.run do
+def targetRows (m : Bootstrap.Mapping) (fts : Types) (routes : List (String × String)) (names : List String)
+    (aliases : List (String × String)) : List ((String × String) × List (String × String × String)) := Id.run do
   let tops := ((fts.flatMap Prod.snd).eraseDups.map fun n =>
     (" ".intercalate n, String.join (m.top n)))
   let related := (Sql.ownFts m.group fts).filterMap fun (k, ns) => do
@@ -103,11 +105,9 @@ def targets (m : Bootstrap.Mapping) (fts : Types) (routes : List (String × Stri
     if top == n && name.replace " " "" == n then some name else none
   let entry := fun (kind table : String) (reads writes : List String) =>
     let ops := if kind == "resource" then ["create","update","delete"] else ["create"]
-    let rows := wanted names aliases "read" reads ++
+    ((kind, table), wanted names aliases "read" reads ++
       (if kind == "resource" then wanted names aliases "list" reads else []) ++
-      ops.flatMap fun op => wanted names aliases op writes
-    let values := rows.map fun (raw,k,op) => [raw,k,op]
-    Obj.q [.q [.a kind, .a table], .a (Lean.toJson values).compress]
+      ops.flatMap fun op => wanted names aliases op writes)
   let menus := (routes.map Prod.fst).eraseDups.map fun table =>
     let ts := (routes.filter (·.1 == table)).map Prod.snd
     entry "actions" table (tableNames table) (tableNames table ++ ts)
@@ -131,6 +131,14 @@ def targets (m : Bootstrap.Mapping) (fts : Types) (routes : List (String × Stri
     let refs := (((fts.lookup c.fact).getD []).map fun n => String.join (m.top n)).eraseDups.filter objects.contains
     entry "resource" c.name (granted c ++ refs.flatMap tableNames) []
   let root := entry "resource" "" ((m.tables.map Prod.fst).flatMap tableNames) []
-  return (keyedP (.q [.n 1, .q (root :: views ++ across ++ menus)])).getD (.q [])
+  return root :: views ++ across ++ menus
+
+/-- Spellings as the text a statement binds. -/
+def wantedText (ws : List (String × String × String)) : String :=
+  (Lean.toJson (ws.map fun (raw, k, op) => [raw, k, op])).compress
+
+/-- Those texts by place. -/
+def targets (rows : List ((String × String) × List (String × String × String))) : Obj :=
+  Sql.keyed (rows.map fun x => .q [.q [.a x.1.1, .a x.1.2], .a (wantedText x.2)])
 
 end Core.Serve.NavPolicy

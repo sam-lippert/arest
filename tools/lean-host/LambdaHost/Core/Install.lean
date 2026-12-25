@@ -38,7 +38,6 @@ structure Side where
   /-- Each type with the supertypes above it. -/
   up : Membership.Links
   ms : List Machine
-  dflts : List Dflt
   /-- Instance-of, the Status an instance stands in, and the Transitions it passed. -/
   walked : List String
   /-- Each object type with its kind. -/
@@ -51,23 +50,20 @@ structure Side where
 private def pairsOf (p : List Fact) (k : String) : List (String × String) :=
   (ofType p k).filterMap fun | [a, b] => some (a, b) | _ => none
 
-/-- A side read from the facts of its schema, those its readings say, and its statements. -/
+/-- A side read from the facts of its schema, those its readings say, and its statements. What is entered of a derived
+fact type is a fact type of its own to it, so what the store of the compile before holds of that is what was entered. -/
 def Side.of (m : Bootstrap.Model) (S : CSchema) (said : List Fact) (ddl : List String) : Side :=
-  let fts := m.fts
-  let primary := m.speech.filterMap fun f => do
-    let r ← f.readings.head?
-    return (Verbalization.render f r, f.name)
-  let key := fun (r : Verbalization.BReading) => (primary.lookup r.unbind).getD ""
-  let ik := key instReading
-  let walked := [ik, key ⟨Join.instanceNoun, [(["is", "currently", "in"], [], ["Status"])], []⟩,
-    key ⟨Join.instanceNoun, [(["has", "passed"], [], ["Transition"])], []⟩]
-  let P := inputPlaces m S
-  { S, ddl, P, walked, said, mapping := m.mapping
-    fts := fts.map fun (k, ns) => (k, ns.map (" ".intercalate ·))
-    fl := inputFiling m P ik
+  let D := entersIn m S
+  let walked := walkedOf m
+  { ddl, walked
+    S := marked S D
+    P := keptPlaces D (inputPlaces m S)
+    said := said ++ (said.map (mark D)).filter fun f => isMark D f.1
+    mapping := storedMap m S
+    fts := (keptTypes D m.fts).map fun (k, ns) => (k, ns.map (" ".intercalate ·))
+    fl := inputFiling m (inputPlaces m S) (walked.headD "")
     up := Membership.linksOf m.links
     ms := (inputMachines { m with controls := said }).1
-    dflts := dfltsOf S P walked
     types := pairsOf m.controls Bootstrap.objectKind
     marks := m.independentTypes.map (" ".intercalate ·, "independent") ++
       (ofType said "ObjectTypeIsStoredThroughFunction").filterMap fun r => r.head?.map (·, "stored through a Function") }
@@ -91,19 +87,12 @@ structure Plan where
   moved : List String := []
   /-- What the rules of those derived anew read of the others, with all that is derived from. -/
   above : List String := []
-  /-- Of those, the ones with a default before, and the rules it came from: what was entered is asked of them. -/
-  asked : List Dflt := []
-  before : CSchema := { ucs := [], mcs := [], rules := [] }
-  /-- The facts said before and still, of the fact types with a default that the change reaches: one the store holds is
-  entered, whether or not its rules gave it too, and stays where they give it no more. -/
-  still : List Fact := []
-  /-- How the compile before reads the fact types that this asks. -/
-  read : List Obj := []
-  /-- Those whose stored facts all count as entered. -/
+  /-- Of those, the ones whose stored facts were all entered, since no rule gave any. -/
   kept : List String := []
-  /-- Their rules and defaults now. -/
+  /-- How the compile before reads them. -/
+  read : List Obj := []
+  /-- The rules of those derived anew now. -/
   rules : CSchema := { ucs := [], mcs := [], rules := [] }
-  dflts : List Dflt := []
   /-- The constraints to ask of the whole population. -/
   checks : CSchema := { ucs := [], mcs := [], rules := [] }
 
@@ -181,13 +170,12 @@ def apartB (S : CSchema) (moved above : List String) : Bool :=
 
 private def ruleKey (r : Join.JRule) : String := r.head ++ "\t" ++ "\t".intercalate (r.legs.map (·.ft))
 
-/-- Two compiles have the same rules, aggregates and defaults for each fact type that did not move (AlikeBut). -/
+/-- Two compiles have the same rules and aggregates for each fact type that did not move (AlikeBut). -/
 def alikeB (o n : Side) (moved : List String) : Bool :=
   let H := Std.HashSet.ofList moved
   let same {α : Type} [BEq α] (key head : α → String) (xs ys : List α) : Bool :=
     (fresh key xs ys).all (H.contains <| head ·) && (fresh key ys xs).all (H.contains <| head ·)
-  same ruleKey (·.head) o.S.rules n.S.rules && same (·.head) (·.head) o.S.aggs n.S.aggs &&
-    same (·.ft) (·.ft) o.dflts n.dflts
+  same ruleKey (·.head) o.S.rules n.S.rules && same (·.head) (·.head) o.S.aggs n.S.aggs
 
 /-- What a plan is held to. -/
 def holdsB (o n : Side) (p : Plan) : Bool := apartB n.S p.moved p.above && alikeB o n p.moved
@@ -220,11 +208,11 @@ def readsIn (ik : String) (derived among : String → Bool) (r : Join.JRule) : R
     | .beside a, .beside b => .beside (a ++ b)
 
 
-/-- What a compile reads of its declarations that a store depends on: its tables, its rules and its defaults, and how it
-files an instance. These have one model (stands_unique), so a store of one compiler is as well a store of another that
+/-- What a compile reads of its declarations that a store depends on: its tables and its rules, and how it files an
+instance. These have one model (stands_unique), so a store of one compiler is as well a store of another that
 reads the same. -/
 def Side.mark (s : Side) : String :=
-  toString (hash (s.S, s.dflts, s.P, s.fl, s.fts) :: [hash (s.mapping.tables, s.mapping.ddl, s.mapping.plans.map Obj.lambda),
+  toString (hash (s.S, s.P, s.fl, s.fts) :: [hash (s.mapping.tables, s.mapping.ddl, s.mapping.plans.map Obj.lambda),
     hash (toString (repr s.ms), s.walked, s.types, s.up, s.marks)])
 
 private def masked (f : Fact) : Bool := f.2.any fun v => (v.splitOn "⟦env:").length > 1
@@ -296,7 +284,6 @@ def drafted (o n : Side) : Except String Plan := do
     let m := s.S.rules.reverse.foldl (fun m r => let (a, b) := m.getD r.head ([], []); m.insert r.head (r :: a, b)) {}
     s.S.aggs.reverse.foldl (fun m g => let (a, b) := m.getD g.head ([], []); m.insert g.head (a, g :: b)) m
   let (ro, rn) := (byHead o, byHead n)
-  let dflt (s : Side) (k : String) := s.dflts.find? (·.ft == k)
   -- what reads a membership in a type whose instances the links change
   let linked := Membership.relinked (fun t => kinds.contains t && now.contains t) o.up n.up
   let among := Std.HashSet.ofList linked
@@ -343,22 +330,14 @@ def drafted (o n : Side) : Except String Plan := do
               s!"{c} IN {of losing} AND {c} NOT IN {of (Membership.below n.up t)}")
   let every := ((o.S.rules ++ n.S.rules).map (·.head) ++ (o.S.aggs ++ n.S.aggs).map (·.head)).eraseDups
   let changed := every.filter fun k => !left.contains k && (ro.getD k ([], []) != rn.getD k ([], []) ||
-    dflt o k != dflt n k || (let (rs, gs) := rn.getD k ([], []); rs.any moves || gs.any (moves ·.jr)))
+    (let (rs, gs) := rn.getD k ([], []); rs.any moves || gs.any (moves ·.jr)))
   let heads := between n.S changed
   for k in n.walked do was s!"a rule for {k}" (k == "" || !heads.contains k) ()
-  let anewly := Std.HashSet.ofList heads
-  -- without a default, what was entered is told only where no rule gave any
-  for k in heads do
-    was s!"what was entered of {k}" (!eo.contains k || hasDefault o.dflts k || ro.getD k ([], []) == ([], [])) ()
+  -- what was entered of a derived fact type that keeps none under a name of its own is told where no rule gave any
+  for k in heads do was s!"what was entered of {k}" (!eo.contains k || ro.getD k ([], []) == ([], [])) ()
   let moved := heads ++ lost.map (·.1)
   let rules := n.S.only moved.contains
-  let asked := o.dflts.filter (anewly.contains ·.ft)
-  let before := o.S.only (asked.map (·.ft)).contains
-  let kept := heads.filter fun k => eo.contains k && !hasDefault o.dflts k
-  let old := Std.HashSet.ofList o.said
-  let reached := closeOver (along (edges n.S)) (moved ++ (said ++ unsaid).map (·.1)).eraseDups
-  let still := n.said.filter fun f => hasDefault o.dflts f.1 && reached.contains f.1 && old.contains f
-  let read := Std.HashSet.ofList (readsOf before ++ asked.map (·.ft) ++ kept ++ still.map (·.1))
+  let kept := heads.filter eo.contains
   -- the constraints: those said now and not before, and those that read values stated otherwise or a membership that the
   -- links change
   let lits := fresh Prod.fst o.S.lits n.S.lits ++ fresh Prod.fst n.S.lits o.S.lits
@@ -377,18 +356,17 @@ def drafted (o n : Side) : Except String Plan := do
   return {
     gone := lost.filter (eo.contains ·.1)
     clear
-    heads, moved, asked, checks
+    heads, moved, checks, kept
     above := (closeOver (upward n.S) (readBy rules moved)).toList
     steps := undone ++ steps ++ altered ++ done
     adds := said, drops := unsaid
-    before, kept, still
-    read := o.mapping.plans.filter fun | .q (.a k :: _) => read.contains k | _ => false }
+    read := o.mapping.plans.filter fun | .q (.a k :: _) => kept.contains k | _ => false }
 
 /-- The change from one compile to the next, held to what makes it exact, or what stands in its way. -/
 def plan (o n : Side) : Except String Plan := do
   let p ← drafted o n
   if holdsB o n p then
-    return { p with rules := n.S.only p.moved.contains, dflts := dfltsFor p.moved.contains n.dflts }
+    return { p with rules := n.S.only p.moved.contains }
   else throw "the order of its rules"
 
 /-- Whether a plan asks any constraint. -/
@@ -420,9 +398,9 @@ theorem apartB_sound {S : CSchema} {moved above : List String} (h : apartB S mov
     none := fun g hg => hnone g (List.contains_iff_mem.mp hg) }
 
 theorem alikeB_sound {o n : Side} {moved : List String} (h : alikeB o n moved = true) :
-    AlikeBut moved.contains o.S n.S o.dflts n.dflts := by
+    AlikeBut moved.contains o.S n.S [] [] := by
   simp only [alikeB, Bool.and_eq_true, List.all_eq_true, Std.HashSet.contains_ofList] at h
-  obtain ⟨⟨⟨h1, h2⟩, h3, h4⟩, h5, h6⟩ := h
+  obtain ⟨⟨h1, h2⟩, h3, h4⟩ := h
   have both {α : Type} [BEq α] [LawfulBEq α] {key head : α → String} {xs ys : List α}
       (h1 : ∀ x ∈ fresh key xs ys, moved.contains (head x) = true)
       (h2 : ∀ x ∈ fresh key ys xs, moved.contains (head x) = true) (x : α) (hx : moved.contains (head x) = false) :
@@ -430,17 +408,17 @@ theorem alikeB_sound {o n : Side} {moved : List String} (h : alikeB o n moved = 
     constructor <;> intro h <;> refine Decidable.byContradiction fun hn => ?_
     · rw [h2 x (mem_fresh.mpr ⟨h, hn⟩)] at hx; cases hx
     · rw [h1 x (mem_fresh.mpr ⟨h, hn⟩)] at hx; cases hx
-  exact ⟨both h1 h2, both h3 h4, both h5 h6⟩
+  exact ⟨both h1 h2, both h3 h4, fun _ _ => .rfl⟩
 
 theorem plan_holds {o n : Side} {p : Plan} (h : plan o n = .ok p) :
-    holdsB o n p = true ∧ p.rules = n.S.only p.moved.contains ∧ p.dflts = dfltsFor p.moved.contains n.dflts := by
+    holdsB o n p = true ∧ p.rules = n.S.only p.moved.contains := by
   simp only [plan, bind, Except.bind] at h
   split at h
   · cases h
   · split at h
     · rename_i hb
       cases h
-      exact ⟨hb, rfl, rfl⟩
+      exact ⟨hb, rfl⟩
     · cases h
 
 /-! ## The change -/
@@ -455,7 +433,6 @@ private def nilF := Form.const (.q [])
 /-- A change weighed for what the store holds of any fact type (weighF), and made. -/
 def change : String := "app:install_change"
 def modelName : String := "app:install_model"
-def askedName : String := "app:install_asked"
 def readName : String := "app:install_read"
 
 private def committed (verdict : Form) := bin "eq" (.comp (.sel 1) verdict) (.const (.a "committed"))
@@ -466,17 +443,9 @@ private def installed := Form.const (.q [.a "installed"])
 private def readF (ks : List String) : Form :=
   .comp factsOfF (op readName (.pair (.prim "id") (names ks)))
 
-/-- A database of the compile before to the facts said before and still (Plan.still) that it holds. -/
-def stillF (say : List Fact → Form) (p : Plan) : Form :=
-  if p.still.isEmpty then nilF else
-    .comp (minus (.sel 1) (minus (.sel 1) (.sel 2))) (.pair (say p.still) (readF (p.still.map (·.1)).eraseDups))
-
-/-- A database of the compile before to what was entered of the fact types derived anew: of one with a default, each
-fact that is not what its rules gave; of another that can be entered, each. -/
-def enteredF (p : Plan) : Form :=
-  let ks := p.asked.map (·.ft)
-  let ask := op askedName (.pair (readF (readsOf p.before ++ ks).eraseDups) (names ks))
-  catF ((if p.asked.isEmpty then [] else [ask]) ++ if p.kept.isEmpty then [] else [readF p.kept])
+/-- A database of the compile before to what was entered of the fact types derived anew that no rule gave any fact of.
+What was entered of any other has a name of its own, which stays. -/
+def enteredF (p : Plan) : Form := if p.kept.isEmpty then nilF else readF p.kept
 
 /-- The facts that are of the fact types derived anew. -/
 private def among (p : Plan) (facts : Form) : Form := .comp (.filter (bin "member" (.sel 1) (names p.heads))) facts
@@ -486,9 +455,8 @@ facts said and withdrawn. -/
 def saidF (say : List Fact → Form) (p : Plan) : Form :=
   let tables := if p.steps.isEmpty then nilF else
     bin "sqlite:program" (.sel 1) (.const (.q (p.steps.map fun s => .q [.a "exec", .a s])))
-  let verdict := op change (listF [.sel 1, append (say p.adds) (.sel 3), .const (popObj p.drops)])
-  .comp (listF [.sel 1, append (.sel 2) (among p (.sel 3)), verdict])
-    (.comp (listF [.sel 1, .sel 2, .sel 3, tables]) (listF [.prim "id", enteredF p, stillF say p]))
+  let verdict := op change (listF [.sel 1, say p.adds, .const (popObj p.drops)])
+  .comp (listF [.sel 1, .sel 2, verdict]) (.comp (listF [.sel 1, .sel 2, tables]) (.pair (.prim "id") (enteredF p)))
 
 /-- ⟨database, what was entered of them⟩ to the verdict on the fact types derived anew: the model of what their rules
 read and of what is entered of them, less what the store holds of them, put, and what it holds less that model,
@@ -503,7 +471,7 @@ def derivedF (say : List Fact → Form) (p : Plan) : Form :=
 
 /-- A database to the violations its facts hold of the constraints that are new, beside their names. -/
 def checkedF (ik : String) (player : String → Nat → String) (p : Plan) : Form :=
-  .comp (namedF (vnames p.checks player)) (.comp (checkAllF p.checks ik) (.comp (heldF ik)
+  .comp (namedF (vnames p.checks player) (tellings p.checks)) (.comp (checkAllF p.checks ik) (.comp (heldF ik)
     (bin "app:load" (.prim "id") (names (checkReads p.checks)))))
 
 /-- A database of the compile before to ⟨"installed"⟩, where it is now one of this compile, or to ⟨"rebuild", why⟩. -/
@@ -525,8 +493,7 @@ def installF (ik : String) (player : String → Nat → String) (say : List Fact
 def definitions (A : App) (say : List Fact → Form) (p : Plan) : List (String × (Unit → V)) :=
   let player := fun k i => ((A.fts.lookup k).bind (·[i]?)).getD "object"
   (if p.read.isEmpty then [] else [(readName, fun _ => (Sql.loadF (Sql.keyed p.read)).toV)]) ++
-  (if p.asked.isEmpty then [] else [(askedName, fun _ => askedV p.before p.asked)]) ++
-  (if p.heads.isEmpty then [] else [(modelName, fun _ => defaultModelV p.rules p.dflts)]) ++
+  (if p.heads.isEmpty then [] else [(modelName, fun _ => closeStrataAV (strataA p.rules))]) ++
   [(change, fun _ => (commitF A "app:weigh").toV),
    ("app:install", fun _ => (installF A.ik player say p).toV)]
 
@@ -539,57 +506,47 @@ that compile's rules (Stands), and the next compile's is the model of what is en
 compiles have, those of every fact type but the ones the plan moves, each stands with its facts of those as entered: so
 the one becomes the other by changes of facts to a store of these rules. And whatever a store that so stands over P'
 holds of the fact types moved, the model of their rules over the facts it holds of those they read, and what is entered
-of them, holds the facts the next compile's store has of them (derivedF), each fact type with a default yielding to
-what was entered. Lambda's evaluator answers that model (defaultModelV) wherever each aggregate's fold answers.
+of them, holds the facts the next compile's store has of them (derivedF). Lambda's evaluator answers that model
+(closeStrataAV) wherever each aggregate's fold answers.
 
-What was entered need not be kept beside the store. Where its facts keep the keys, it stands as well over what is read
-back of it, the facts that are not what the rules give, with any others it holds beside them: with those the readings
-say (stillF). So P is what the store itself answers.
+What is entered of a derived fact type is a fact type of its own (EnteredKept), which no plan moves: it stays as it was.
 
 It is so of every plan there is (plan), wherever each aggregate folds a group's values to one answer in any order, as a
 count does. That each change is made so that the store stands after it is the write path's (DeltaExact,
 StratifiedInstall), and that the tables keep the facts they hold is what the plan's steps, which only add a column or a
 table or drop one that holds nothing, ask of SQL. -/
 def Exact (reg : Reg) : Prop :=
-  (∀ (S : CSchema) (I : List (String × Nat)) (skip : List String), Stratified S.lv → let D := dfltsOf S I skip
-    ∀ P M : List Fact, (∀ f ∈ P, (f.1, f.2.length) ∈ I) → Stands S D P M → KeysHold D M →
-      ∀ Q : List Fact, Finiteness.Sub Q M → Stands S D (readBack S D (I.map (·.1)) M ++ Q) M) ∧
-  ∀ (o n : Side) (p : Plan) (skip : List String), plan o n = .ok p → WF n.S → Stratified n.S.lv →
-    (∀ a ∈ n.S.aggs, a.Sym) → n.dflts = dfltsOf n.S n.P skip → ∀ (P P' M : List Fact), Stands o.S o.dflts P M →
-    (∀ f ∈ P', (f.1, f.2.length) ∈ n.P) →
+  ∀ (o n : Side) (p : Plan), plan o n = .ok p → WF n.S → Stratified n.S.lv → (∀ a ∈ n.S.aggs, a.Sym) →
+    ∀ (P P' M : List Fact), Stands o.S [] P M →
     let moved := p.moved.contains
     let kept := n.S.only (!moved ·)
-    let dflts := dfltsFor (!moved ·) n.dflts
-    let M' := defaultModel n.S n.dflts P'
+    let M' := modelSpec n.S P'
     let anew := fun X => factsFor (readBy p.rules p.moved).contains X ++ factsFor moved P'
-    Stands n.S n.dflts P' M' ∧
-    Stands kept dflts (factsFor (!moved ·) P ++ factsFor moved M) M ∧
-    Stands kept dflts (factsFor (!moved ·) P' ++ factsFor moved M') M' ∧
-    ∀ X, Stands kept dflts (factsFor (!moved ·) P' ++ factsFor moved X) X →
-      Core.Same (factsFor moved (defaultModel p.rules p.dflts (anew X))) (factsFor moved M') ∧
-      (defaultAnswers p.rules p.dflts (anew X) = true →
-        Den dedupTable reg (defaultModelV p.rules p.dflts) (popObj (anew X)).toV =
-          some (popObj (defaultModel p.rules p.dflts (anew X))).toV)
+    Stands n.S [] P' M' ∧
+    Stands kept [] (factsFor (!moved ·) P ++ factsFor moved M) M ∧
+    Stands kept [] (factsFor (!moved ·) P' ++ factsFor moved M') M' ∧
+    ∀ X, Stands kept [] (factsFor (!moved ·) P' ++ factsFor moved X) X →
+      Core.Same (factsFor moved (modelSpec p.rules (anew X))) (factsFor moved M') ∧
+      (answersSpec p.rules (anew X) = true →
+        Den dedupTable reg (closeStrataAV (strataA p.rules)) (popObj (anew X)).toV =
+          some (popObj (modelSpec p.rules (anew X))).toV)
 
 theorem exact (reg : Reg) : Exact reg := by
-  refine ⟨fun S I skip hS P M hP hM hk Q hQ => ?_, ?_⟩
-  · have h := dfltsOf_ok hS I skip
-    obtain ⟨hρ, hb⟩ := ranks_of_denying h.ranks
-    exact (readBack_stands h.fresh.once hρ hb hk (fun f hf => List.mem_map.mpr ⟨_, hP f hf, rfl⟩) hM).also hk hQ
-  intro o n p skip hp hw hst hs hd P P' M hM hP'
-  obtain ⟨h, hr, hdr⟩ := plan_holds hp
+  intro o n p hp hw hst hs P P' M hM
+  obtain ⟨h, hr⟩ := plan_holds hp
   have h := Bool.and_eq_true_iff.mp h
-  have hD := dfltsOf_ok hst n.P skip
-  rw [← hd] at hD
-  have hE := (hD.entries hP').1
-  obtain ⟨h1, h2, h3⟩ := changed_exact hst hs hD.fresh hE (alikeB_sound h.2) (apartB_sound h.1) hM
-  refine ⟨defaultModel_stands hD.fresh hE (stratified_marked hD.fresh hst), h1, h2, fun X hX => ⟨?_, fun hA => ?_⟩⟩
-  · rw [hr, hdr]
-    exact h3 X hX
-  · refine defaultModelV_den dedupTable_core (dedupSpec dedupTable_defs) ?_ ?_ _ hA
-    · rw [hr]
-      exact ⟨fun r h => hw.1 r (mem_only_rules.mp h).1, fun a h => hw.2 a (mem_only_aggs.mp h).1⟩
-    · rw [hdr]
-      exact Nat.lt_of_le_of_lt (List.length_filter_le ..) hD.size
+  have hf : Fresh n.S [] := ⟨nofun, nofun, nofun, nofun, nofun, nofun⟩
+  have hE : Entries [] P' := fun _ _ _ => nofun
+  obtain ⟨h1, h2, h3⟩ := changed_exact hst hs hf hE (alikeB_sound h.2) (apartB_sound h.1) hM
+  rw [defaultModel_nil] at h2 h3
+  refine ⟨modelSpec_stands hst P', h1, h2, fun X hX => ⟨?_, fun hA => ?_⟩⟩
+  · have h := h3 X hX
+    rw [show dfltsFor p.moved.contains [] = [] from rfl, defaultModel_nil] at h
+    rw [hr]
+    exact h
+  · refine closeStrataAV_den dedupTable_core (dedupSpec dedupTable_defs) _ _ (fun q hq a ha => ?_) hA
+    have := (mem_strataA hq).2 a ha
+    rw [hr] at this
+    exact (hw.2 a (mem_only_aggs.mp this).1).1
 
 end Core.Serve.Install

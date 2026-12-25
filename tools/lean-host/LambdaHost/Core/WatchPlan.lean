@@ -77,7 +77,7 @@ private def item (A : App) (sh : Shared) (table : String) (grouped : List (Strin
   let blockers := (sh.plays.getD table #[]).toList.map fun (k, i) => probe k i
   let decisions := if sh.machines.contains table then
       [Guard.attaches, Guard.references, Core.hasRole, Core.spans, Core.classified].map anyRow ++
-      A.names.map (fun k => probe k 1)
+      A.shown.map (fun k => probe k 1)
     else []
   eraseDupsH (probe A.cur 1 :: own ++ links ++ blockers ++ decisions)
 

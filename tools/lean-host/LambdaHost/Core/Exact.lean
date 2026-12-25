@@ -365,11 +365,12 @@ theorem placedJ_mu (S : CSchema) (hS : WF S) (L : Tbl) (I : List Fact) (P : List
   have hb := hd.base
   have hc : evF (.comp (.prim "null") (unfitF P)) (stT L I) = some (tv (I.filter (!fitsB P ·)).isEmpty) := by
     rw [evF_comp, evF_unfitF, popObj, Option.bind_some, evF_prim, prim_null, List.isEmpty_map]
-  rw [placedJV, Den_cond defs reg hb.cond, bridge_pure hd _ rfl _ _ hc]
+  rw [placedJV, Den_cond defs reg hb.cond, bridge_pure hd ((Form.prim "null").comp (unfitF P))
+    (by simp [Form.usesDedup, unfitF_usesDedup]) _ _ hc]
   simp only [Option.bind_eq_bind, Option.bind_some, isT_toV, holds_tv, placedJSpec]
   cases he : (I.filter (!fitsB P ·)).isEmpty
   · simp only [Bool.false_eq_true, ↓reduceIte]
-    refine bridge_pure hd _ rfl _ _ ?_
+    refine bridge_pure hd _ (by simp [Form.usesDedup, listF, unfitF_usesDedup]) _ _ ?_
     simp [evF_listF, evF_const, evF_unfitF, popObj]
   · simp only [↓reduceIte]
     refine judgeT_mu hd hdd S hS L I (posOn_append hL fun f hf p hp => ?_)

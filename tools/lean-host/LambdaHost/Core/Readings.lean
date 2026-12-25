@@ -1583,6 +1583,13 @@ the arity only of the fact types a constraint covers. -/
 def roundJoin (r : Join.JRule) : Bool :=
   r.legs.all fun l => !l.ft.startsWith "OT "
 
+/-- Whether a condition mentions each variable of a rule's consequent: a leg, said or denied, or a comparison. A
+sentence whose consequent names what no condition mentions derives no fact, since a datalog rule's head has no variable
+its body lacks (Halpin 2010, section 2): it says that some such fact is there, which is a constraint. -/
+def grounded (r : Join.JRule) : Bool :=
+  (Join.vars r.out).all fun i => r.legs.any (fun l => (Join.vars l.args).contains i) ||
+    r.cmps.any fun c => (Join.vars [c.a, c.b]).contains i
+
 /-- A name begins with `"OT "` exactly where it is an object type's population (Join.typeKey). -/
 theorem startsWith_typeKey {s : String} : s.startsWith "OT " = true ↔ ∃ n, s = Join.typeKey n := by
   constructor
@@ -2970,7 +2977,7 @@ def druleOf (objs : List Verbalization.Obj) (i : Bool) (c : Verbalization.Atom)
     (as : List (Bool × Verbalization.Atom)) : List Join.JRule :=
   match Join.jruleOf objs (.drule i c as) with
   | some (_, r) =>
-    if derived objs c.r && roundJoin r then
+    if derived objs c.r && roundJoin r && grounded r then
       bindPop (varNounIn (Join.subPairs objs) (c :: as.map (·.2))) (popOf objs)
         (withGiven (valueVarIn (Join.subPairs objs) (valueNouns objs).contains (c :: as.map (·.2))) r)
     else []
@@ -4255,7 +4262,7 @@ def testsOf (objs : List Verbalization.Obj) (o : Verbalization.Obj) : List Join.
   | o@(.drule i c _) =>
     match Join.jruleOf objs o with
     | some (_, r) =>
-      if assertedOnly objs c.r && factLegs r then
+      if (assertedOnly objs c.r || !grounded r) && factLegs r then
         (if testable r then [testOfJ r] else []) ++ (if i then converseTests r else [])
       else []
     | none => []
@@ -6113,11 +6120,13 @@ theorem mem_mcs {objs : List Verbalization.Obj} {m : List (String × Nat) × Str
     · exact ⟨_, ho, by simp [mcOf, mcOfIn, hr, hp]⟩
 
 /-- A rule bound to its variables compiles to a rule just where its join compiles, its consequent's fact type is
-declared derived and the core's round runs the join: each of the join's bindings over its nouns' populations. -/
+declared derived, the core's round runs the join and a condition mentions all that its consequent does (grounded): each
+of the join's bindings over its nouns' populations. -/
 theorem mem_druleOf {objs : List Verbalization.Obj} {i : Bool} {c : Verbalization.Atom}
     {as : List (Bool × Verbalization.Atom)} {r : Join.JRule} :
     r ∈ druleOf objs i c as ↔ ∃ b r0, Join.jruleOf objs (.drule i c as) = some (b, r0) ∧ derived objs c.r = true ∧
-      roundJoin r0 = true ∧ r ∈ bindPop (varNounIn (Join.subPairs objs) (c :: as.map (·.2))) (popOf objs)
+      roundJoin r0 = true ∧ grounded r0 = true ∧
+      r ∈ bindPop (varNounIn (Join.subPairs objs) (c :: as.map (·.2))) (popOf objs)
         (withGiven (valueVarIn (Join.subPairs objs) (valueNouns objs).contains (c :: as.map (·.2))) r0) := by
   unfold druleOf
   split
@@ -6127,12 +6136,12 @@ theorem mem_druleOf {objs : List Verbalization.Obj} {i : Bool} {c : Verbalizatio
       split at h
       · rename_i hc
         simp only [Bool.and_eq_true] at hc
-        exact ⟨b, r0, hj, hc.1, hc.2, h⟩
+        exact ⟨b, r0, hj, hc.1.1, hc.1.2, hc.2, h⟩
       · cases h
-    · rintro ⟨b', r0', hj', hd, hround, hb⟩
+    · rintro ⟨b', r0', hj', hd, hround, hgr, hb⟩
       rw [hj] at hj'
       cases hj'
-      simpa [hd, hround] using hb
+      simpa [hd, hround, hgr] using hb
   · rename_i hj
     constructor
     · intro h
@@ -6159,6 +6168,7 @@ theorem mem_ruleOf {objs : List Verbalization.Obj} {r : Join.JRule} :
           (∀ p q, as' = [(false, p), (false, q)] → chainRule objs c' p q = []) ∧ c = bareAtom c' ∧
           as = as'.map fun a => (a.1, bareAtom a.2)) ∧
         Join.jruleOf objs (.drule i c as) = some (b, r0) ∧ derived objs c.r = true ∧ roundJoin r0 = true ∧
+        grounded r0 = true ∧
         r ∈ bindPop (varNounIn (Join.subPairs objs) (c :: as.map (·.2))) (popOf objs)
           (withGiven (valueVarIn (Join.subPairs objs) (valueNouns objs).contains (c :: as.map (·.2))) r0)) := by
   simp only [List.mem_flatMap]
@@ -6169,26 +6179,26 @@ theorem mem_ruleOf {objs : List Verbalization.Obj} {r : Join.JRule} :
     · split at hr
       · split at hr
         · rename_i he
-          obtain ⟨b, r0, hj, hd, hround, hb⟩ := mem_druleOf.mp hr
-          refine Or.inr ⟨_, _, _, b, r0, Or.inr ⟨_, _, ho, fun p q h => ?_, rfl, rfl⟩, hj, hd, hround, hb⟩
+          obtain ⟨b, r0, hj, hd, hround, hgr, hb⟩ := mem_druleOf.mp hr
+          refine Or.inr ⟨_, _, _, b, r0, Or.inr ⟨_, _, ho, fun p q h => ?_, rfl, rfl⟩, hj, hd, hround, hgr, hb⟩
           simp only [List.cons.injEq, Prod.mk.injEq, true_and, and_true] at h
           obtain ⟨rfl, rfl⟩ := h
           exact List.isEmpty_iff.mp he
         · exact Or.inl ⟨_, _, _, _, ho, hr⟩
       · rename_i hne
-        obtain ⟨b, r0, hj, hd, hround, hb⟩ := mem_druleOf.mp hr
-        exact Or.inr ⟨_, _, _, b, r0, Or.inr ⟨_, _, ho, fun p q h => absurd h (hne p q), rfl, rfl⟩, hj, hd, hround, hb⟩
-    · obtain ⟨b, r0, hj, hd, hround, hb⟩ := mem_druleOf.mp hr
-      exact Or.inr ⟨_, _, _, b, r0, Or.inl ho, hj, hd, hround, hb⟩
+        obtain ⟨b, r0, hj, hd, hround, hgr, hb⟩ := mem_druleOf.mp hr
+        exact Or.inr ⟨_, _, _, b, r0, Or.inr ⟨_, _, ho, fun p q h => absurd h (hne p q), rfl, rfl⟩, hj, hd, hround, hgr, hb⟩
+    · obtain ⟨b, r0, hj, hd, hround, hgr, hb⟩ := mem_druleOf.mp hr
+      exact Or.inr ⟨_, _, _, b, r0, Or.inl ho, hj, hd, hround, hgr, hb⟩
     · cases hr
-  · rintro (⟨i, c, p, q, ho, hr⟩ | ⟨i, c, as, b, r0, ho | ⟨c', as', ho, hch, rfl, rfl⟩, hj, hd, hround, hb⟩)
+  · rintro (⟨i, c, p, q, ho, hr⟩ | ⟨i, c, as, b, r0, ho | ⟨c', as', ho, hch, rfl, rfl⟩, hj, hd, hround, hgr, hb⟩)
     · refine ⟨_, ho, ?_⟩
       simp only [ruleOf]
       rw [ite_eq_right fun h => by rw [List.isEmpty_iff.mp h] at hr; cases hr]
       exact hr
-    · exact ⟨_, ho, by simp only [ruleOf]; exact mem_druleOf.mpr ⟨b, r0, hj, hd, hround, hb⟩⟩
+    · exact ⟨_, ho, by simp only [ruleOf]; exact mem_druleOf.mpr ⟨b, r0, hj, hd, hround, hgr, hb⟩⟩
     · refine ⟨_, ho, ?_⟩
-      have hb := mem_druleOf.mpr ⟨b, r0, hj, hd, hround, hb⟩
+      have hb := mem_druleOf.mpr ⟨b, r0, hj, hd, hround, hgr, hb⟩
       by_cases h : ∃ p q, as' = [(false, p), (false, q)]
       · obtain ⟨p, q, rfl⟩ := h
         simp only [ruleOf]
@@ -6256,7 +6266,7 @@ theorem mem_testsOf {objs os : List Verbalization.Obj} {t : Join.JRule} :
     t ∈ os.flatMap (testsOf objs) ↔
       ∃ i c as b r, Verbalization.Obj.drule i c as ∈ os.map boundOf ∧
         Join.jruleOf objs (.drule i c as) = some (b, r) ∧
-        assertedOnly objs c.r = true ∧ factLegs r = true ∧
+        (assertedOnly objs c.r = true ∨ grounded r = false) ∧ factLegs r = true ∧
           ((testable r = true ∧ t = testOfJ r) ∨ (i = true ∧ t ∈ converseTests r)) := by
   simp only [List.mem_flatMap]
   constructor
@@ -6268,7 +6278,7 @@ theorem mem_testsOf {objs os : List Verbalization.Obj} {t : Join.JRule} :
       · rename_i hj
         split at ht
         · rename_i hc
-          simp only [Bool.and_eq_true] at hc
+          simp only [Bool.and_eq_true, Bool.or_eq_true, Bool.not_eq_true'] at hc
           refine ⟨_, _, _, _, _, List.mem_map.mpr ⟨o, ho, hb⟩, hj, hc.1, hc.2, ?_⟩
           rcases List.mem_append.mp ht with ht | ht
           · split at ht
@@ -6283,6 +6293,7 @@ theorem mem_testsOf {objs os : List Verbalization.Obj} {t : Join.JRule} :
   · rintro ⟨i, c, as, b, r, ho, hj, hd, hf, hm⟩
     obtain ⟨o, ho, hb⟩ := List.mem_map.mp ho
     refine ⟨o, ho, ?_⟩
+    have hd : (assertedOnly objs c.r || !grounded r) = true := by simpa using hd
     simp only [testsOf, hb, hj, hd, hf, Bool.and_self, ↓reduceIte, List.mem_append]
     rcases hm with ⟨ht, rfl⟩ | ⟨rfl, hm⟩
     · exact .inl (by simp [ht])
@@ -6556,7 +6567,8 @@ constraints', the choices', those of facts said together under "It is impossible
 theorem mem_tests {objs : List Verbalization.Obj} {t : Join.JRule} :
     t ∈ (schemaOf objs).tests ↔
       (∃ i c as b r, Verbalization.Obj.drule i c as ∈ objs.map boundOf ∧
-        Join.jruleOf objs (.drule i c as) = some (b, r) ∧ assertedOnly objs c.r = true ∧ factLegs r = true ∧
+        Join.jruleOf objs (.drule i c as) = some (b, r) ∧ (assertedOnly objs c.r = true ∨ grounded r = false) ∧
+          factLegs r = true ∧
           ((testable r = true ∧ t = testOfJ r) ∨ (i = true ∧ t ∈ converseTests r))) ∨
       (∃ n vs k j ar, Verbalization.Obj.values n vs ∈ objs ∧ vs ≠ [] ∧ agreed (valsOf objs) n vs = true ∧
         (k, j, ar) ∈ playedAr objs n ∧ t = valTest (valKey n) k j ar) ∨
@@ -6910,7 +6922,7 @@ def druleOfD (ds : Named) (as : List (BReading × BReading)) (dk : List (String 
     (ants : List (Bool × Verbalization.Atom)) : List Join.JRule :=
   match jr (.drule i c ants) with
   | some (_, r) =>
-    if derivedD ds as dk c.r && roundJoin r then
+    if derivedD ds as dk c.r && roundJoin r && grounded r then
       bindPop (varNounIn sp (c :: ants.map (·.2))) pr (withGiven (valueVarIn sp vt (c :: ants.map (·.2))) r)
     else []
   | none => []
@@ -6967,7 +6979,7 @@ def testsOfD (ds : Named) (as : List (BReading × BReading)) (dk : List (String 
   | o@(.drule i c _) =>
     match jr o with
     | some (_, r) =>
-      if assertedOnlyD ds as dk c.r && factLegs r then
+      if (assertedOnlyD ds as dk c.r || !grounded r) && factLegs r then
         (if testable r then [testOfJ r] else []) ++ (if i then converseTests r else [])
       else []
     | none => []
@@ -7428,7 +7440,7 @@ theorem schemaOf_joins (objs : List Verbalization.Obj) : JoinsWF (schemaOf objs)
   refine ⟨fun r hr => ?_, fun q hq => ?_, fun x hx => Join.saidFirst_said (xucs_shape hx).1,
     fun s hs => ⟨(subs_shape hs).2.2.2.2.1, (subs_shape hs).2.2.2.2.2⟩, fun a ha => ?_⟩
   · rcases mem_ruleOf.mp (mem_keptOf_rules hr).1 with ⟨_, _, _, _, _, hc⟩ |
-      ⟨_, _, _, _, _, _, _, _, _, hb⟩
+      ⟨_, _, _, _, _, _, _, _, _, _, hb⟩
     · exact Join.saidFirst_said (chainRule_said hc)
     · exact bindPop_saidFirst hb
   · rcases mem_tests.mp hq with ⟨_, _, _, _, r, _, hj, _, _, ⟨ht, rfl⟩ | ⟨_, hm⟩⟩ | ⟨_, _, k, j, ar, _, _, _, _, rfl⟩ |

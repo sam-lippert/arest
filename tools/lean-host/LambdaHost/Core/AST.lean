@@ -1,4 +1,5 @@
 import LambdaHost.Core.Tenant
+import LambdaHost.Core.KeyedCost
 import LambdaHost.Core.FactTypes
 /-
 THE APP AS BACKUS'S APPLICATIVE STATE TRANSITION SYSTEM (Definition 1). Backus's AST (section 14) is a state D, a
@@ -177,84 +178,6 @@ theorem fetch_tableCells (t : Defs) (k : String) : fetch k (tableCells t) = t[k]
     obtain ⟨k', v⟩ := p
     rw [Std.HashMap.find?_toList_eq_some_iff_getKey?_eq_some_and_getElem?_eq_some] at h
     simp [h.2]
-
-/-! ## A table extended by names the mu cannot otherwise resolve -/
-
-/-- The forms the mu runs, which a sequence headed by an undefined atom names. -/
-def forms : List String := ["COMP", "COND", "ALPHA", "INSERT", "WHILE"]
-
-/-- A name the mu resolves only by a definition: not apply, no form, no primitive, and no registration. -/
-def Fresh (reg : Reg) (k : String) : Prop := k ≠ "apply" ∧ k ∉ forms ∧ (∀ x, Mu.prim k x = none) ∧ reg k = none
-
-/-- A table d₂ extends d₁ where it answers every name d₁ defines, or d₁ leaves undefined and the mu would resolve
-otherwise, as d₁ does, and adds only names the mu without them cannot resolve. What the mu answers over d₁ it answers
-over d₂: a run over d₁ that reads such a name fails. -/
-def Extends (reg : Reg) (d₁ d₂ : Defs) : Prop := ∀ k, d₁[k]? = d₂[k]? ∨ (d₁[k]? = none ∧ Fresh reg k)
-
-theorem ev_ext {d₁ d₂ : Defs} {reg : Reg} (h : Extends reg d₁ d₂) :
-    ∀ n f x, ELe (evE d₁ reg n f x) (evE d₂ reg n f x)
-  | 0, _, _ => ELe.error _ _
-  | n + 1, f, x => by
-    have ih : ∀ f x, ELe (evE d₁ reg n f x) (evE d₂ reg n f x) := ev_ext h n
-    unfold evE
-    cases f with
-    | n i =>
-      rw [ev.eq_2, ev.eq_2]
-      exact ELe.refl _
-    | s name =>
-      rw [ev.eq_3, ev.eq_3]
-      refine ELe.bind (ELe.refl _) fun _ => ?_
-      rcases h name with he | ⟨hn, ha, _, hp, hr⟩
-      · rw [he]
-        split
-        · exact ELe.tryCatch (ih _ _) (traced_error _)
-        · split
-          · exact ELe.bind (ELe.refl _) fun p => by cases p; exact ih _ _
-          · exact ELe.refl _
-      · intro v hv
-        rw [hn] at hv
-        simp only [beq_iff_eq, ha, ite_false, hp x, hr] at hv
-        exact nomatch hv
-    | q form =>
-      rw [ev.eq_4, ev.eq_4]
-      refine ELe.bind (ELe.refl _) fun _ => ?_
-      split
-      · intro v hv
-        exact nomatch hv
-      · dsimp only
-        split
-        · rename_i hd _
-          rcases h hd with he | ⟨hn, _, hf, _, _⟩
-          · have hc : d₁.contains hd = d₂.contains hd := by
-              simp only [Std.HashMap.contains_eq_isSome_getElem?, he]
-            rw [hc]
-            split
-            · exact ih _ _
-            · split
-              · exact compose_mono ih _ _ _
-              · exact ELe.bind (ih _ _) fun _ => by split <;> exact ih _ _
-              · exact ELe.bind (ELe.refl _) fun _ =>
-                  ELe.bind (ELe.mapM_array (fun _ => ih _ _) _) fun _ => ELe.refl _
-              · refine ELe.bind (ELe.refl _) fun _ => ?_
-                split
-                · intro v hv
-                  exact nomatch hv
-                · exact fold_mono ih _ _ _ _
-              · exact iterate_mono ih _ _ _ _ (Nat.le_refl _) _
-              · exact ELe.refl _
-          · have hc : d₁.contains hd = false := by
-              simp only [Std.HashMap.contains_eq_isSome_getElem?, hn, Option.isSome_none]
-            intro v hv
-            rw [hc] at hv
-            simp only [Bool.false_eq_true, ite_false] at hv
-            split at hv <;> simp_all [forms]
-        · exact ih _ _
-
-/-- Den over an extended table: what the mu means over d₁, it means over d₂. -/
-theorem Den_ext {d₁ d₂ : Defs} {reg : Reg} (h : Extends reg d₁ d₂) {f x v : V} (hv : Den d₁ reg f x = some v) :
-    Den d₂ reg f x = some v := by
-  obtain ⟨n, hn⟩ := (Den_eq_some d₁ reg).mp hv
-  exact (Den_eq_some d₂ reg).mpr ⟨n, toOption_eq_some.mpr (ev_ext h n f x v (toOption_eq_some.mp hn))⟩
 
 /-! ## The system (14.3) -/
 
@@ -918,7 +841,7 @@ theorem coreTable_appNames : ∀ k ∈ appNames, coreTable[k]? = none := by
   rintro k (rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl) <;>
     (simp only [coreTable, Std.HashMap.getElem?_insert, Std.HashMap.getElem?_empty]; rfl)
 
-theorem fresh_appNames : ∀ k ∈ appNames, Fresh (fun _ => none) k := by
+theorem fresh_appNames : ∀ k ∈ appNames, Unresolved (fun _ => none) k := by
   simp only [appNames, List.mem_cons, List.mem_nil_iff, or_false]
   rintro k (rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl) <;> exact ⟨by decide, by decide, fun _ => rfl, rfl⟩
 
@@ -937,23 +860,12 @@ theorem Runs.ext {S : CSchema} {fts : List FactType} {l : List V} (hl : Runs S f
   · exact .inr ⟨coreTable_appNames k hk, fresh_appNames k hk⟩
   · exact .inl (by rw [defsOf_runs hl, ite_eq_right hk])
 
-set_option maxHeartbeats 1000000 in
-set_option maxRecDepth 4000 in
-/-- The definitions of such a state meet DedupDefs: the core's table's, and what the mu runs over the table it runs over
-them. -/
-theorem Runs.dedupDefs {S : CSchema} {fts : List FactType} {l : List V} (hl : Runs S fts l) : DedupDefs (defsOf l) := by
-  refine ⟨⟨⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
-    ?_, ?_, fun p _ x w h => Den_ext hl.ext (den_le_Den coreTable _ givenFuel (givenV p) x w h)⟩, ?_, ?_, ?_, ?_, ?_,
-    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
-    ?_⟩ <;>
-    (rw [defsOf_runs hl, ite_eq_right (by decide)]
-     simp only [coreTable, Std.HashMap.getElem?_insert, Std.HashMap.getElem?_empty]; rfl)
+/-- The definitions of such a state meet DedupDefs, since they extend the core's table. -/
+theorem Runs.dedupDefs {S : CSchema} {fts : List FactType} {l : List V} (hl : Runs S fts l) : DedupDefs (defsOf l) :=
+  OnBase.dedupDefs hl.ext
 
 theorem Runs.cellDefs {S : CSchema} {fts : List FactType} {l : List V} (hl : Runs S fts l) : CellDefs (defsOf l) :=
-  ⟨⟨hl.dedupDefs.toBaseDefs, fun x v h => Den_ext hl.ext (dedupTable_core.keyedD x v h),
-    fun x v h => Den_ext hl.ext (dedupTable_core.atKeyD x v h),
-    fun x v h => Den_ext hl.ext (dedupTable_core.hasKeyD x v h)⟩,
-    hl.dedupDefs.atom, by rw [defsOf_get, hl.named], by rw [defsOf_get, hl.fetchc],
+  ⟨OnBase.coreDefs hl.ext, hl.dedupDefs.atom, by rw [defsOf_get, hl.named], by rw [defsOf_get, hl.fetchc],
     by rw [defsOf_get, hl.popc], by rw [defsOf_get, hl.storec], by rw [defsOf_get, hl.typedFact],
     by rw [defsOf_get, hl.typedAll]⟩
 

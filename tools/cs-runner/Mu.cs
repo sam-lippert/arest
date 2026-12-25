@@ -58,11 +58,26 @@ public static partial class Arest
 
     static string Bool(bool b) { return b ? "T" : "F"; }
 
-    // both numbers -> numeric; both texts -> UTF-16 code-unit order; anything else THROWS
+    // two texts in the order of their characters, as the mu orders them and SQLite its rows. A UTF-16 unit of a
+    // character past 16 bits is no character, and is below some that are
+    static int Order(string a, string b)
+    {
+        int n = Math.Min(a.Length, b.Length);
+        for (int i = 0; i < n; i++)
+        {
+            char c = a[i], d = b[i];
+            if (c == d) continue;
+            bool past = char.IsSurrogate(c);
+            return past == char.IsSurrogate(d) ? c - d : past ? 1 : -1;
+        }
+        return a.Length - b.Length;
+    }
+
+    // both numbers -> numeric; both texts -> in the order of their characters; anything else THROWS
     static int CmpAtoms(object a, object b)
     {
         if (a is long la && b is long lb) return la.CompareTo(lb);
-        if (a is string sa && b is string sb) return Math.Sign(string.CompareOrdinal(sa, sb));
+        if (a is string sa && b is string sb) return Order(sa, sb);
         throw new Exception("compare across atom kinds: " + Show(a) + " vs " + Show(b));
     }
 
@@ -164,11 +179,15 @@ public static partial class Arest
         PRIMS["implode"] = x =>
         {
             var p = Seq(x);
-            var sep = p[0] as string ?? Show(p[0]);
-            return string.Join(sep, Seq(p[1]).Select(e => { if (e is object[]) throw new Exception("implode on sequence"); return Show(e); }));
+            Func<object, string> word = e => e is object[] ? throw new Exception("implode on sequence") : Show(e);
+            return string.Join(word(p[0]), Seq(p[1]).Select(word));
         };
-        // the char-level boundary: one atom per UTF-16 unit
-        PRIMS["chars"] = x => { var s = x as string; if (s == null) throw new Exception("chars of a non-text"); return s.Select(c => (object)c.ToString()).ToArray(); };
+        // a text's characters, each an atom, one past 16 bits as the one character it is
+        PRIMS["chars"] = x =>
+        {
+            if (x is string s) return s.EnumerateRunes().Select(c => (object)c.ToString()).ToArray();
+            throw new Exception("chars of a non-text");
+        };
         PRIMS["1r"] = x => { var a = Seq(x); if (a.Length == 0) throw new Exception("1r of <>"); return a[a.Length - 1]; };
         PRIMS["tlr"] = x => { var a = Seq(x); if (a.Length == 0) throw new Exception("tlr of <>"); return a.Take(a.Length - 1).ToArray(); };
     }

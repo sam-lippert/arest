@@ -148,21 +148,6 @@ theorem Stands.congr {S S' : CSchema} {D D' : List Dflt} {P P' M : List Fact} (h
     exact .rule Q ((hr _).mpr h') (fun q hq => ihQ q hq (hQM q hq)) hQM hn hfd fun h => hno ((hh _).mp h)
   | agg h' hfd => exact .agg ((ha _).mpr h') hfd
 
-/-- A store stands as well over more of the facts it holds, where its facts keep the keys. -/
-theorem Stands.also {S : CSchema} {D : List Dflt} {P Q M : List Fact} (h : Stands S D P M) (hk : KeysHold D M)
-    (hQ : Sub Q M) : Stands S D (P ++ Q) M := by
-  have hPQ : Sub (P ++ Q) M := fun f hf => (List.mem_append.mp hf).elim (h.base f) (hQ f)
-  refine ⟨hPQ, fun r hr f hf => (h.rules r hr f hf).imp id fun ⟨d, hd, he, K, hK, g, hg, hgd, ha⟩ =>
-    ⟨d, hd, he, K, hK, g, List.mem_append_left _ hg, hgd, ha⟩, h.aggs, fun f hf => ?_⟩
-  induction h.least f hf with
-  | entered h => exact .entered (List.mem_append_left _ h)
-  | @rule r f Qs hr _ hQM hn hfd _ ih =>
-    by_cases hh : Holds D (P ++ Q) f
-    · obtain ⟨d, hd, he, K, hK, g, hg, hgd, ha⟩ := hh
-      exact .entered (hk d hd K hK g (hPQ g hg) f hf hgd he.symm ha ▸ hg)
-    · exact .rule Qs hr (fun q hq => ih q hq (hQM q hq)) hQM hn hfd hh
-  | agg ha hfd => exact .agg ha hfd
-
 /-! ## Some fact types' rules, computed on their own -/
 
 /-- H's rules read H and R, and U holds R with all it reads, and none of H. -/

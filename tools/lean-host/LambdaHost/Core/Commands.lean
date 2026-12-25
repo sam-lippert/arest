@@ -23,7 +23,7 @@ private def either (x y : Form) := neg (both (neg x) (neg y))
 private def keep (pred rows : Form) := Form.comp (.filter pred) rows
 private def project (f rows : Form) := Form.comp (.alpha f) rows
 
-private def may := "ObjectTypeInstanceMayTakeTransition"
+def may := "ObjectTypeInstanceMayTakeTransition"
 
 private def query (sql : String) (params : List Form) : Form :=
   unary "sqlite:query" (listF [dbF, text sql, listF params])
@@ -37,9 +37,25 @@ and commands can enter the returned lists. -/
 private def accessAt (kind : String) (table : Form) : Form :=
   unary "app:access" (listF [dbF, .sel 2, .pair (text kind) table])
 
+/-- An address to submit to: the Transition, the fact type whose fact fires it, the position of the instance's role in
+that, the Status it leads to, the collection the instance is in, each other role with its noun, the object type whose
+machine it is, and the Status it leaves. -/
+structure Route where
+  tr : String
+  k : String
+  pos : Nat
+  dst : String
+  table : String
+  fields : List (String × String)
+  ty : String
+  src : String
+
+def Route.obj (r : Route) : Obj := .q [.a r.tr, .a r.k, .n r.pos, .a r.dst, .a r.table,
+  .q (r.fields.map fun f => .q [.a f.1, .a f.2]), .a r.ty, .a r.src]
+
 /-- Only writable triggers with an unambiguous subject and an addressable
 object get a route. Field keys are primary role positions, never labels. -/
-private def routes (A : App) : List (String × String × String × Obj) :=
+def routes (A : App) : List Route :=
   let steps := A.ms.flatMap (·.steps)
   A.ms.flatMap fun m => m.steps.filterMap fun step => do
     -- An assertion shared by multiple steps could fire a different, guarded
@@ -51,17 +67,14 @@ private def routes (A : App) : List (String × String × String × Obj) :=
     let roles ← A.fts.lookup step.k
     guard (A.P.contains (step.k, roles.length) && !roles.any A.sealed.contains)
     let fields := roles.zipIdx.filterMap fun (n, i) =>
-      if i + 1 == step.pos then none else some (Obj.q [.a (toString (i+1)), .a n])
-    return (table, step.tr, step.k, .q [.a step.tr, .a step.k, .n step.pos, .a step.dst, .a table, .q fields, .a m.ty,
-      .a step.src])
+      if i + 1 == step.pos then none else some (toString (i+1), n)
+    return { step with table, fields, ty := m.ty }
 
-def access (m : Bootstrap.Mapping) (fts : NavPolicy.Types) (app : Option App)
-    (available : List String) (ik : String) (users : Bool) (aliases : List (String × String)) : Form :=
+def accessOver (m : Bootstrap.Mapping) (fts : NavPolicy.Types)
+    (places : List ((String × String) × List (String × String × String))) (ik : String) (users : Bool) : Form :=
   let active := if users then text "T" else neg (isEmpty (query (NavPolicy.activation m fts ik) []))
   let authenticated := neg (isEmpty (query (NavPolicy.authenticated m fts) [.sel 2]))
-  let routes := app.toList.flatMap fun a => (routes a).map fun (table, _, k, _) => (table, k)
-  let ix := NavPolicy.targets m fts routes available aliases
-  let wanted := indexed ix (.sel 3) (text "{}")
+  let wanted := indexed (NavPolicy.targets places) (.sel 3) (text "{}")
   let rows := query (NavPolicy.permissions m fts) [.sel 2, wanted, atF 2 (.sel 3)]
   let targets := fun flag op => project (.sel 3)
     (keep (both (eqF (.sel 1) (text flag)) (eqF (.sel 2) (text op))) (.prim "id"))
@@ -72,14 +85,20 @@ def access (m : Bootstrap.Mapping) (fts : NavPolicy.Types) (app : Option App)
   .cond active (.cond authenticated (.comp (listF (text "F" :: permits)) rows) (blank "F"))
     (blank "T")
 
+def access (m : Bootstrap.Mapping) (fts : NavPolicy.Types) (app : Option App)
+    (available : List String) (ik : String) (users : Bool) (aliases : List (String × String)) : Form :=
+  let routes := app.toList.flatMap fun a => (routes a).map fun r => (r.table, r.k)
+  accessOver m fts (NavPolicy.targetRows m fts routes available aliases) ik users
+
 /-- Keep both the spaced noun and its relational name as grant targets. The
 pages of a fact type read from another role take the grants of the fact type
 and, where an object type's table holds it, those of the object type. -/
-private def names (tops : List (String × String)) (n : Form) (turned : List Bootstrap.Turned := []) : Form :=
+def names (tops : List (String × String)) (n : Form) (turned : List Bootstrap.Turned := []) : Form :=
   let spaced := tops.filterMap fun (noun, top) =>
     if noun.replace " " "" == top then some (top, noun) else none
   let nouns := Std.HashMap.ofList spaced
-  let across := turned.flatMap fun c => (c.own :: c.holder.toList.flatMap fun h => h :: nouns[h]?.toList).map (c.name, ·)
+  let across := turned.flatMap fun c => (c.own :: c.holder.toList.flatMap fun h => h :: nouns[h]?.toList).map
+      (c.name, ·)
   let aliases := (spaced ++ across).map fun (x, y) => Obj.q [.a x, .a y]
   let index := (keyedP (.q [.n 1, .q aliases])).getD (.q [])
   bin "apndl" n (project (.sel 2) (bin "theta:at_key" n (.const index)))
@@ -93,16 +112,24 @@ private def listable (target scope : Form) : Form :=
   either (intersects target (atF 10 scope)) (both (neg (intersects target (atF 11 scope)))
     (intersects target (atF 2 scope)))
 
-/-- Apply read grants to direct addresses and to links. A column with its
-own grants requires an explicit grant, even on an otherwise readable item. -/
-private def restrict (stored tabs : Bootstrap.Tables) (turned : List Bootstrap.Turned) (tops : List (String × String))
-    (read : Form) (writable : Bool) : Form :=
-  -- A fact held as a column of an object type's table keeps the column's rule wherever it is read from.
-  let columns := (keyedP (.q [.n 1, .q ((turned.filter (·.holder.isSome)).map fun c =>
-    Obj.q [.a c.name, .a c.own])])).getD (.q [])
-  let open_ := fun (page scope : Form) => if turned.isEmpty then .const T else
-    let k := indexed columns page (text "")
+/-- The paths that end at a list: a collection's name with the number of values that follow it. -/
+def levels (tabs : Bootstrap.Tables) : List (String × Nat) := (Resource.routes tabs).filterMap fun r =>
+  if r.kind == "prefix" || r.kind == "collection" then some (r.table, r.fixed.length) else none
+
+/-- Whether a scope opens a page. A fact held as a column of an object type's table keeps the column's rule wherever it
+is read from. -/
+private def opensF (turned : List Bootstrap.Turned) (page scope : Form) : Form :=
+  if turned.isEmpty then .const T else
+    let k := indexed (Sql.keyed ((turned.filter (·.holder.isSome)).map fun c => .q [.a c.name, .a c.own])) page
+        (text "")
     either (neg (has k (atF 4 scope))) (has k (atF 2 scope))
+
+private def levelsO (tabs : Bootstrap.Tables) : Obj :=
+  Sql.keyed ((levels tabs).map fun l => .q [Resource.routeKey l.1 l.2, T])
+
+/-- Over ⟨access, call⟩: what the call reads, as the access shows it. -/
+def shownF (stored tabs : Bootstrap.Tables) (turned : List Bootstrap.Turned) (tops : List (String × String))
+    (read : Form) (writable : Bool) : Form :=
   -- Over ⟨access, resource⟩. The root and related tables both link by
   -- collection name. Collection members inherit the collection's grant.
   -- A caller who may read only some collections starts with all of those:
@@ -110,33 +137,34 @@ private def restrict (stored tabs : Bootstrap.Tables) (turned : List Bootstrap.T
   let root := eqF (val 2 (.sel 2)) (text "root")
   let links := Form.cond root (Resource.collections (stored.map Prod.fst)) (val 4 (.sel 2))
   let linked := atF 1 (atF 2 (.sel 2))
-  let allowed := both (listable (names tops linked turned) (.sel 1)) (open_ linked (.sel 1))
+  let allowed := both (listable (names tops linked turned) (.sel 1)) (opensF turned linked (.sel 1))
   let visible := project (.sel 2) (keep allowed (bin "distl" (.sel 1) links))
   let fields := val 6 (.sel 2)
   let fieldOk := either (neg (has (atF 1 (.sel 2)) (atF 4 (.sel 1))))
     (has (atF 1 (.sel 2)) (atF 2 (.sel 1)))
   let chosen := project (.sel 2) (keep fieldOk (bin "distl" (.sel 1) fields))
   let item := eqF (val 2 (.sel 2)) (text "item")
-  let levels := (Resource.routes tabs).filterMap fun r =>
-    if r.kind == "prefix" || r.kind == "collection" then
-      some (Obj.q [Resource.routeKey r.table r.fixed.length, T]) else none
-  let levels := (keyedP (.q [.n 1, .q levels])).getD (.q [])
   let current := val 3 (.sel 2)
-  let more := indexed levels (.pair (atF 1 current) (unary "length" current)) (.const F)
+  let more := indexed (levelsO tabs) (.pair (atF 1 current) (unary "length" current)) (.const F)
   let inspect := intersects (names tops (atF 1 current) turned) (atF 2 (.sel 1))
   -- Listing a terminal identifier does not imply permission to open it.
   let children := Form.cond (either more inspect) links (project (.pair (.sel 1) empty) links)
   let result := listF [atF 1 (.sel 2), atF 2 (.sel 2), atF 3 (.sel 2),
     prop "links" (.cond (either root item) visible children), atF 5 (.sel 2),
     prop "facts" (.cond item chosen fields), if writable then atF 7 (.sel 2) else prop "actions" empty]
-  let safe := Form.comp (.cond (eqF (atF 1 (.sel 1)) (text "T")) (.sel 2) result)
-    (.pair (.sel 1) (.comp read (.sel 2)))
+  .comp (.cond (eqF (atF 1 (.sel 1)) (text "T")) (.sel 2) result) (.pair (.sel 1) (.comp read (.sel 2)))
+
+/-- Apply read grants to direct addresses and to links. A column with its
+own grants requires an explicit grant, even on an otherwise readable item. -/
+def restrict (stored tabs : Bootstrap.Tables) (turned : List Bootstrap.Turned) (tops : List (String × String))
+    (read : Form) (writable : Bool) : Form :=
+  let safe := shownF stored tabs turned tops read writable
   let path := Form.comp (argF 1) (.sel 2)
   let forbidden := listF [prop "status" (text "403"), prop "kind" (text "error"), prop "path" path,
     prop "links" empty, prop "columns" empty, prop "facts" empty, prop "actions" empty]
   let target := names tops (atF 1 path) turned
-  let enumerates := indexed levels (.pair (atF 1 path) (unary "length" (unary "tl" path))) (.const F)
-  let addressable := both (open_ (atF 1 path) (.sel 1)) (.cond enumerates (listable target (.sel 1))
+  let enumerates := indexed (levelsO tabs) (.pair (atF 1 path) (unary "length" (unary "tl" path))) (.const F)
+  let addressable := both (opensF turned (atF 1 path) (.sel 1)) (.cond enumerates (listable target (.sel 1))
     (intersects target (atF 2 (.sel 1))))
   .comp (.pair (.sel 1) (.cond (isEmpty path) safe
     (.cond (either (eqF (atF 1 (.sel 1)) (text "T"))
@@ -176,12 +204,12 @@ def ruleNotes (rules : List (String × String)) : Form :=
   -- A visible conclusion alone cannot disclose hidden antecedents.
   .cond (atF 1 (.sel 2)) (unary "concat" (project notes ordered)) empty
 
-private def topsOf (mapping : Bootstrap.Mapping) (fts : NavPolicy.Types) :=
+def topsOf (mapping : Bootstrap.Mapping) (fts : NavPolicy.Types) :=
   (fts.flatMap Prod.snd).eraseDups.map fun n => (" ".intercalate n, String.join (mapping.top n))
 
 /-- Carry the same caller's grants through both the read and its offered
 forms. Filter before verbalizing so hidden values cannot reappear. -/
-private def authorized (mapping : Bootstrap.Mapping) (fts : NavPolicy.Types)
+def authorized (mapping : Bootstrap.Mapping) (fts : NavPolicy.Types)
     (tops : List (String × String)) (speak : Form) (writable enumerateCollections : Bool) : Form :=
   let read := Resource.read mapping fts writable enumerateCollections
   let view := restrict mapping.tables (mapping.pages fts) (mapping.turned fts) tops read writable
@@ -222,12 +250,12 @@ def resource (mapping : Bootstrap.Mapping) (fts : List (String × List Verbaliza
 
 /-- Direct actions[id] has no table hint. An item supplies its collection,
 so even the candidate guard probes are limited to that collection. -/
-private def menus (A : App) : Obj :=
+def menus (A : App) : Obj :=
   let rs := routes A
-  let views := ("" :: rs.map Prod.fst).eraseDups.map fun table =>
-    let selected := rs.filter fun r => table.isEmpty || r.1 == table
-    let probes := selected.map fun (_, tr, k, _) => [tr, k]
-    Obj.q [.a table, .q [.q (selected.map fun r => r.2.2.2), .a (Lean.toJson probes).compress]]
+  let views := ("" :: rs.map (·.table)).eraseDups.map fun table =>
+    let selected := rs.filter fun r => table.isEmpty || r.table == table
+    let probes := selected.map fun r => [r.tr, r.k]
+    Obj.q [.a table, .q [.q (selected.map (·.obj)), .a (Lean.toJson probes).compress]]
   (keyedP (.q [.n 1, .q views])).getD (.q [])
 
 /-- Generate the menu and the submit address together from the pre-write
