@@ -87,7 +87,18 @@ partial def unfoldClause (a : App) (c : Clause) (depth : Nat) : U (List (List Cl
       let rule := a.s.rules[r]!
       let (body, ren) ← instantiate rule.body
       let eqs := (rule.args.zip args).map fun (h, x) => Clause.cmp .eq (h.ren ren) x
-      out := out ++ (← unfold a (eqs ++ body) (depth - 1))
+      let alts ← unfold a (eqs ++ body) (depth - 1)
+      -- where one value is told, the one that is entered stands before the one that follows
+      let entered ← match (if a.kept f then a.m.uniq[f]!.head? else none) with
+        | some (key, _) => do
+          let ps := a.s.facts[f]!.players
+          let vs ← (List.range ps.size).mapM fun j => if key.contains j then pure none else some <$> fresh ps[j]!
+          if vs.all Option.isNone then pure []
+          else
+            let inner := Clause.fact f ((List.range ps.size).map fun j => match vs[j]! with | some v => .var v | none => args[j]!)
+            pure [Clause.no (vs.filterMap id) [inner]]
+        | none => pure []
+      out := out ++ alts.map (· ++ entered)
     if let .isA t := a.s.facts[f]!.kind then
       if !a.kept f && a.m.rules[f]!.isEmpty then
         -- a type without a table: whatever plays one of its roles

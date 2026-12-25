@@ -57,13 +57,13 @@ def actions (l : Live) (e : Entity) : IO (Array Action) := do
       out := out.push { machine := m, move := t, asks }
   return out
 
-/-- Takes a transition: its event is said, with what the request supplies. -/
-def submit (l : Live) (e : Entity) (name : String) (told : List (Nat × String)) : IO Outcome := do
+/-- The event that takes a transition, with what the request supplies. -/
+def eventOf (l : Live) (e : Entity) (name : String) (told : List (Nat × String)) : IO (Except String Fact) := do
   let some a := (← actions l e).find? (·.move.name == name) | do
     let mut now := ""
     for m in l.a.s.machines do
       if l.a.s.isSub e.type m.type then if let some x ← statusOf l m e.id then now := x
-    return { broken := #[{ text := s!"{name} is not a next step of {l.a.s.tname e.type} '{e.id}'" ++ (if now == "" then "." else s!", which is in Status '{now}'.") }] }
+    return .error (s!"{name} is not a next step of {l.a.s.tname e.type} '{e.id}'" ++ (if now == "" then "." else s!", which is in Status '{now}'."))
   let ps := l.a.s.facts[a.move.trigger]!.players
   let mut args : List String := []
   for r in [0:ps.size] do
@@ -72,7 +72,7 @@ def submit (l : Live) (e : Entity) (name : String) (told : List (Nat × String))
       | some v => args := args ++ [v]
       | none => match (a.asks.find? (·.1 == r)).bind (·.2) with
         | some v => args := args ++ [v]
-        | none => return { broken := #[{ text := s!"{name} asks for {l.a.s.tname ps[r]!}." }] }
-  step l #[{ f := a.move.trigger, args }] #[]
+        | none => return .error s!"{name} asks for {l.a.s.tname ps[r]!}."
+  return .ok { f := a.move.trigger, args }
 
 end Arest

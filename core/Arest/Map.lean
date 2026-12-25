@@ -249,7 +249,10 @@ partial def mapSchema (s : Schema) : Map := Id.run do
             st := { st with tables := st.tables.modify k fun tb => { tb with alts := tb.alts.push (cols, alt.toArray) } }
       | none =>
         -- a table of its own, or of the object that it is
-        let name := match objOf[f]? with | some t => s.tname t | none => ft.key
+        -- what is entered beside what follows; the two together are the view
+        let name := match objOf[f]? with
+          | some t => s.tname t
+          | none => if ft.mark.derived && ft.mark.entered && !ft.mark.stored && !rules[f]!.isEmpty then ft.key ++ " entered" else ft.key
         let obj := objOf[f]?
         let withId := match obj with | some t => s.types[t]!.ref.size > 0 | none => false
         let mut k := 0

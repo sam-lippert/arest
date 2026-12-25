@@ -7,11 +7,18 @@ namespace Arest
 open System Std
 
 /-- The metamodel, which is in the program and not in the app. -/
-def metamodelText : String := include_str "../metamodel.md"
+def metamodel : Array Sentence := Scan.sentences "metamodel" (include_str "../library/metamodel.md")
 
-def metamodel : Array Sentence := Scan.sentences "metamodel" metamodelText
+/-- Readings that an app has when it speaks of what they are about. -/
+def chapters : List (String × String) := [
+  ("User", include_str "../library/users.md"),
+  ("Organization", include_str "../library/organizations.md")]
 
-def schemaOf (texts : Array (String × String)) : St := compileReadings metamodel (sentencesOf texts)
+def schemaOf (texts : Array (String × String)) : St :=
+  let app := sentencesOf texts
+  let speaks := fun (w : String) => app.any fun sn => sn.toks.any (· == .w w)
+  let shared := (chapters.filter fun (w, _) => speaks w && speaks "User").foldl (fun acc (w, t) => acc ++ Scan.sentences w t) #[]
+  compileReadings metamodel (shared ++ app)
 
 /-- The views the app shows: what follows and is not kept. A kind that is defined is a condition, not a view. -/
 def views (a : App) : List Nat := (List.range a.s.facts.size).filter fun f =>
