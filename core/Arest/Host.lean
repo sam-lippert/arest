@@ -4,8 +4,8 @@ services. Each takes the state of the world and gives it back with its answer. T
 a definition of its own. -/
 namespace Arest
 
-/-- An answer or a refusal, out of the state of the world. -/
-abbrev Act := EIO String
+/-- An answer out of the state of the world. -/
+abbrev Act := BaseIO
 
 /-- What a column holds where nothing is known. -/
 def nul : String := Text.ofCodes #[0]
@@ -15,15 +15,23 @@ namespace Raw
   IO (_root_.Array (_root_.Array String))
 @[extern "arest_db_close"] opaque close (path : @& String) : IO Unit
 @[extern "arest_clock"] opaque clock : IO UInt64
+/-- Why the step that is being made has no answer. -/
+initialize bottom : IO.Ref (Option String) ← IO.mkRef none
 end Raw
 
 namespace Host
 
+/-- No answer, for a reason: bottom. The host then leaves the state and every store as they were, and says the reason.
+Lean goes on with a value of the type, and looks at the reason when it is done. -/
+@[noinline] def fail {α : Type} [Inhabited α] (why : String) : Act α := do
+  if (← Raw.bottom.get).isNone then Raw.bottom.set (some why)
+  return default
 /-- Answers a statement in the file of a store, its rows as texts. `old` reads what was there before the step began. -/
 @[noinline] def sql (path : String) (old : Bool) (text : String) (args : Array String) : Act (Array (Array String)) := do
+  if (← Raw.bottom.get).isSome then return default
   match ← (Raw.query path old text args.items).toBaseIO with
   | .ok rows => return ⟨rows.map (⟨·⟩)⟩
-  | .error e => throw e.toString
+  | .error e => fail e.toString
 /-- Forgets the file of a store, and with `gone` takes it away. -/
 @[noinline] def close (path : String) (gone : Bool) : Act Unit := do
   match ← (Raw.close path).toBaseIO with | _ => pure ()
@@ -42,15 +50,17 @@ namespace Host
     let mut out : _root_.Array (String × Bool) := .empty
     for e in es do out := out.push (e.fileName, ← e.path.isDir)
     return some ⟨out⟩
-/-- Calls another service: a method, an address, headers and what is sent; the status and what came back. -/
+/-- Calls another service: a method, an address, headers and what is sent; the status and what came back, or the status 0
+and why nothing did. -/
 @[noinline] def call (method url : String) (headers : Array (String × String)) (body : String) : Act (Nat × String) := do
-  let mut config := s!"url = \"{url}\"\nrequest = \"{method}\"\n"
-  for (k, v) in headers do config := config ++ s!"header = \"{k}: {v}\"\n"
-  if body != "" then config := config ++ "data-raw = \"" ++ ((body.replace "\\" "\\\\").replace "\"" "\\\"").replace "\n" "\\n" ++ "\"\n"
+  let q := fun (s : String) => ((s.replace "\\" "\\\\").replace "\"" "\\\"").replace "\n" "\\n"
+  let mut config := s!"url = \"{q url}\"\nrequest = \"{q method}\"\n"
+  for (k, v) in headers do config := config ++ s!"header = \"{q k}: {q v}\"\n"
+  if body != "" then config := config ++ s!"data-raw = \"{q body}\"\n"
   match ← (IO.Process.output { cmd := "curl", args := .mk ["-sS", "--max-time", "30", "-w", "\n%{http_code}", "--config", "-"] } (some config)).toBaseIO with
-  | .error e => throw e.toString
+  | .error e => return (0, e.toString)
   | .ok o =>
-    if o.exitCode != 0 then throw o.stderr
+    if o.exitCode != 0 then return (0, o.stderr)
     let parts := o.stdout.splitOn "\n"
     return ((parts.getLast!.toNat?).getD 0, "\n".intercalate parts.dropLast)
 /-- What the one who runs the host has set under a name, as a key to a service. -/

@@ -53,7 +53,7 @@ def packageTexts (path : String) : Act (Array (String × String)) := do
   for f in fs do
     match ← Host.fileText f with
     | some t => out := out.push (f.swap (base ++ "/") "", t)
-    | none => throw s!"there is no {f}"
+    | none => Host.fail s!"there is no {f}"
   return out
 
 def sentencesOf (ts : Array (String × String)) : Array Sentence := ts.foldl (fun acc (n, t) => acc ++ Scan.sentences n t) #[]

@@ -143,7 +143,7 @@ def refusal (a : App) : Array Broken :=
 def lay (l : Live) (said : Array Fact) : S Unit := do
   dbExec l.db "CREATE TABLE \"\x01DEFS\" (place INTEGER PRIMARY KEY, name, contents)"
   for sql in ddl l.a do
-    try dbExec l.db sql catch e => throw s!"{e}\n{sql}"
+    dbExec l.db sql
   load l said #[] (l.a.s.constraints.toList.filter mine)
 
 /-- Compiles readings into a new store: its tables, its views, and the facts the readings say. -/
@@ -228,7 +228,7 @@ def placeOf (names : List String) : String := String.join (names.map (· ++ "/")
 
 /-- The store at a place, where there is one, and the world in which it is found at once. -/
 def World.find (w : World) (place : String) : Act (World × Option Live) := do
-  let some top := w[""]? | throw "there is no app"
+  let some top := w[""]? | Host.fail "there is no app"
   let mut w := w
   let mut l := top
   let mut at' := ""
@@ -265,7 +265,7 @@ def isThere (path : String) : Act Bool := do
 
 /-- The app of a store. -/
 def openApp (path : String) : Act World := do
-  if !(← isThere path) then throw s!"there is no app at {path}"
+  if !(← isThere path) then Host.fail s!"there is no app at {path}"
   let db : Db := { path }
   dbExec db "PRAGMA synchronous=NORMAL"
   let st := schemaOf (← readingsOf db)

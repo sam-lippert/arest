@@ -474,13 +474,9 @@ where
 /-- Runs a step of a store, which is kept whole or not at all. The store remembers the questions it had to make. -/
 def whole {α : Type} [Inhabited α] (l : Live) (run : S α) : Act (Live × Outcome × α) := do
   dbExec l.db "BEGIN IMMEDIATE"
-  try
-    let (x, st) ← run.run { probes := l.probes }
-    dbExec l.db (if st.out.ok then "COMMIT" else "ROLLBACK")
-    return ({ l with probes := st.probes }, st.out, x)
-  catch e =>
-    try dbExec l.db "ROLLBACK" catch _ => pure ()
-    throw e
+  let (x, st) ← run.run { probes := l.probes }
+  dbExec l.db (if st.out.ok then "COMMIT" else "ROLLBACK")
+  return ({ l with probes := st.probes }, st.out, x)
 
 /-- One command: facts to say and facts to take back. -/
 def step (l : Live) (adds dels : Array Fact) : Act (Live × Outcome) := do

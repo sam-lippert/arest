@@ -3,7 +3,10 @@
 process.removeAllListeners('warning');
 const fs = require('fs'), path = require('path'), { DatabaseSync } = require('node:sqlite');
 const FP = require('./fp.js'), { registered, items } = FP;
-const NUL = '\0', ok = x => ['ok', x], bool = b => b ? 'T' : 'F';
+const NUL = '\0', bool = b => b ? 'T' : 'F';
+// no answer: the state and every store stay as they were
+class Bottom extends Error {}
+const fail = why => { throw new Bottom(why); };
 
 /* A numeral that reads back as it was written is stored as the number it says, so that numbers order as numbers. */
 const sql = x => {
@@ -53,26 +56,27 @@ registered.sql = (file, old, text, args) => {
     const { F, T } = stores.get(file), shape = /^(CREATE|ALTER|DROP)/.test(text);
     if (shape || F?.altered && text === 'ROLLBACK') { F?.prepared.clear(); T?.prepared.clear(); }
     if (F) F.altered = shape || F.altered && text !== 'COMMIT' && text !== 'ROLLBACK';
-    return ok(rows.map(r => (Array.isArray(r) ? r : Object.values(r)).map(shown)));
-  } catch (e) { return ['error', `${e.message} in ${text}`]; }
+    return rows.map(r => (Array.isArray(r) ? r : Object.values(r)).map(shown));
+  } catch (e) { return fail(`${e.message} in ${text}`); }
 };
 registered.close = (file, gone) => {
   const s = stores.get(file);
   if (s) { s.F?.db.close(); s.T?.db.close(); stores.delete(file); }
   if (gone === 'T') for (const p of [file, file + '-wal', file + '-shm']) fs.rmSync(p, { force: true });
-  return ok([]);
+  return [];
 };
-registered.clock = () => ok(Math.floor((performance.timeOrigin + performance.now()) * 1000));
-registered.file = p => { try { return ok([fs.readFileSync(p, 'utf8')]); } catch { return ok([]); } };
-registered.folder = p => { try { return ok([fs.readdirSync(p, { withFileTypes: true }).map(e => [e.name, bool(e.isDirectory())])]); } catch { return ok([]); } };
-registered.setting = n => ok(process.env[n] ?? '');
+registered.fail = fail;
+registered.clock = () => Math.floor((performance.timeOrigin + performance.now()) * 1000);
+registered.file = p => { try { return [fs.readFileSync(p, 'utf8')]; } catch { return []; } };
+registered.folder = p => { try { return [fs.readdirSync(p, { withFileTypes: true }).map(e => [e.name, bool(e.isDirectory())])]; } catch { return []; } };
+registered.setting = n => process.env[n] ?? '';
 registered.call = (method, url, headers, body) => {
   const args = ['-sS', '--max-time', '30', '-w', '\n%{http_code}', '-X', method, ...items(headers).flatMap(h => ['-H', items(h).join(': ')])];
   if (body) args.push('--data-binary', '@-');
   const r = require('child_process').spawnSync('curl', [...args, url], { input: body, encoding: 'utf8' });
-  if (r.status !== 0) return ['error', r.stderr || 'no answer'];
+  if (r.status !== 0) return [0, r.stderr || 'no answer'];
   const at = r.stdout.lastIndexOf('\n');
-  return ok([Number(r.stdout.slice(at + 1)), r.stdout.slice(0, at)]);
+  return [Number(r.stdout.slice(at + 1)), r.stdout.slice(0, at)];
 };
 
 const { A, N, K, S, PHI, DEF } = FP;
@@ -80,11 +84,15 @@ new Function('A', 'N', 'K', 'S', 'PHI', 'DEF', fs.readFileSync(process.env.AREST
 
 let state = items(FP.apply('start', []));
 const ask = x => {
-  const [how, r] = FP.apply('system', [x, state]);
-  if (how !== 'ok') return ['', 1, ''];
-  const [reply, next] = items(r);
-  state = next;
-  return items(reply);
+  try {
+    const [reply, next] = items(FP.apply('system', [x, state]));
+    state = next;
+    return items(reply);
+  } catch (e) {
+    if (!(e instanceof Bottom)) throw e;
+    for (const s of stores.values()) try { s.F?.db.exec('ROLLBACK'); } catch { } // where a step had begun
+    return [e.message, 1, ''];
+  }
 };
 const [text, code, next] = ask(process.argv.slice(2));
 if (text) console.log(text);

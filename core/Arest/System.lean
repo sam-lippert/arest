@@ -64,7 +64,7 @@ def tryLine (path dir : String) (r : Trial) (line : String) : Act Trial := do
 
 /-- Runs a dialogue against new apps. -/
 def test (path : String) : Act Reply := do
-  let some text ← Host.fileText path | throw s!"there is no {path}"
+  let some text ← Host.fileText path | Host.fail s!"there is no {path}"
   let dir := match (path.swap "\\" "/").parts "/" with | [_] => "." | ps => "/".between ps.dropLast
   let mut r : Trial := {}
   for line in text.parts "\n" do r ← tryLine path dir r line.strip
@@ -76,7 +76,8 @@ arest run <app.db>          say facts and ask, a line at a time
 arest tables <app.db>       the tables, their keys and the views
 arest test <dialogue> ..."
 
-def answerTo (x : List String) (d : State) : Act (Reply × State) := do
+/-- The transition. -/
+def system (x : List String) (d : State) : Act (Reply × State) := do
   match x with
   | ["compile", pkg, path] => return (← compile pkg path, d)
   | ["run", path] => return ({ next := "lines" }, { d with world := ← openApp path })
@@ -84,7 +85,7 @@ def answerTo (x : List String) (d : State) : Act (Reply × State) := do
     let (w, t, a) ← talk d.world d.talk line
     return ({ text := a.getD "" }, { world := w, talk := t })
   | ["tables", path] =>
-    let some l := (← openApp path)[""]? | throw "there is no app"
+    let some l := (← openApp path)[""]? | Host.fail "there is no app"
     return ({ text := "\n".between (shown l) }, d)
   | ["back", pkg] =>
     let st := schemaOf (← packageTexts pkg)
@@ -103,8 +104,5 @@ def answerTo (x : List String) (d : State) : Act (Reply × State) := do
 /-- The state before anything is asked. -/
 def start : State := {}
 
-/-- The transition. What cannot be answered leaves the state as it was. -/
-def system (x : List String) (d : State) : Act (Reply × State) := do
-  try answerTo x d catch e => return ({ text := e, code := 1 }, d)
 
 end Arest

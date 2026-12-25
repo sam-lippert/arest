@@ -65,10 +65,10 @@ def basis : Std.HashMap Name (Nat × (Array T → T)) := .ofList <|
     p ``Arest.Store.store 3 "store", p ``Arest.Store.remove 2 "remove", p ``Arest.Store.values 1 "values",
     same ``Arest.Atom.ofNat, same ``Arest.Atom.ofText,
     p ``Arest.Host.sql 4 "sql", p ``Arest.Host.close 2 "close", p ``Arest.Host.clock 0 "clock", p ``Arest.Host.fileText 1 "file",
-    p ``Arest.Host.folder 1 "folder", p ``Arest.Host.call 4 "call", p ``Arest.Host.setting 1 "setting" ]
+    p ``Arest.Host.folder 1 "folder", p ``Arest.Host.call 4 "call", p ``Arest.Host.setting 1 "setting", p ``Arest.Host.fail 1 "fail" ]
 
 /-- The functions that a host registers: what they answer depends on more than their arguments. -/
-def registered : List String := ["sql", "close", "clock", "file", "folder", "call", "setting"]
+def registered : List String := ["sql", "close", "clock", "file", "folder", "call", "setting", "fail"]
 
 structure Known where
   decl : Decl .pure
