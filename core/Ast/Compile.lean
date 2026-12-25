@@ -130,7 +130,8 @@ def faults (w : World) : List String :=
 /-- The state of an app, with the facts that its sentences state in FILE. -/
 def compile (library text : String) : Outcome × Store × List String :=
   let x := take' { d := .empty, schema := .empty } library
-  let schema := fold (fun (schema : Store) (r : Ob) => schema.addRow "Library" (.ofList [r.part 1])) x.schema (x.schema.rows "Fact Type" [])
+  let schema := fold (fun (schema : Store) (r : Ob) => schema.addRow "Library" (.ofList [r.part 1])) x.schema
+    (gather (fun t => x.schema.rows t []) ["Object Type", "Fact Type", "Constraint", "Rule"])
   let x := take' { x with schema } text
   let d := layout x.d x.schema
   let o := match faults (world d) with

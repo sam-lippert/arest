@@ -1,4 +1,4 @@
-import Ast.Says.Kinds
+import Ast.Says.App
 /-! What stands in a Lean file for the things that sentences speak of. An entity is a value of its type, a fact is a fact type with
 values, and a population says of each fact whether it holds. -/
 namespace Ast

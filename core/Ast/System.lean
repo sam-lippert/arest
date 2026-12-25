@@ -67,7 +67,11 @@ def system (x : List String) : Act String := match x with
     | some text => return source (.ofStore (compile libraryText text).2.1)
   | ["readings", path] => do match ← Host.fileText path with
     | none => return path ++ ": there is no such file"
-    | some text => return Text.join "\n" (readings (world (compile libraryText text).2.1))
+    | some text =>
+      let w := world (compile libraryText text).2.1
+      let ss := readings w
+      let (_, d, unread) := compile libraryText (Text.join "\n" ss)
+      return Text.join "\n" (ss ++ each ("not read again: " ++ ·) unread ++ misread w (world d))
   | _ => return "test <dialogue>, laws, object <readings> or readings <readings>"
 
 end Ast

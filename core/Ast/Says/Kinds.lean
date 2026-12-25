@@ -1,6 +1,6 @@
 import Ast.Says.State
 import Ast.Step
-/-! What each kind of constraint says, as a statement of the population, for a fact type of any arity and any of its roles, and that
+/-! Lemma 2 of AREST, "Statement and object", for each kind: what each kind of constraint says, as a statement of the population, for a fact type of any arity and any of its roles, and that
 what the kind asks gives nothing just where the statement holds. A rule says that its fact type has the facts of its definition. -/
 namespace Ast
 open Sq

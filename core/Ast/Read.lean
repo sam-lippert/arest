@@ -218,15 +218,15 @@ def pathOf (schema : Store) (w : World) : Nat → Reader
 /-! ### Sentences that ask something of every state -/
 
 /-- A path as a fact type, and the variable that each role of it is: the fact type itself where the path is one of its facts and no more,
-or else a rule without a name, with the variables that the legs share with what is around them. -/
-def pathObject (w : World) (s : Scope) (legs : List Ob) : Ob × List Ob :=
+or else a rule without a name, with those of its variables that the sentence asks something of. -/
+def pathObject (w : World) (s : Scope) (legs : List Ob) (asked : List Ob := upTo s.length) : Ob × List Ob :=
   let spoken := gather (fun leg => speaks (w.look (leg.part 1)) leg) legs
-  let vs := keep (fun v => member v spoken) (upTo s.length)
+  let vs := keep (fun v => member v spoken) asked
   let whole := (Ob.ofList ["rule", .ofList vs, .ofList legs, .ofNat s.length, .ofList (each (fun v => ((drop (v.number - 1) s).headD .nil).part 1) vs)], vs)
   match legs with
   | [leg] =>
     let ts := leg.items.tail
-    if (leg.part 1).atomic && all Ob.atomic ts && (distinct ts).length == ts.length then (leg.part 1, ts) else whole
+    if (leg.part 1).atomic && all (fun t => member t vs) ts && (distinct ts).length == ts.length then (leg.part 1, ts) else whole
   | _ => whole
 def placeIn (ts : List Ob) (v : Ob) : Ob := .ofNat (fold (fun j (i, t) => if t == v then i else j) 0 (numbered ts))
 
@@ -239,7 +239,7 @@ def quantified (schema : Store) (w : World) (s : Scope) (us : List Ob) : Option 
     let keys := varsWith s (·.is "each")
     let none' := varsWith s (·.is "no")
     let bounds := varsWith s (fun q => !q.isNil && !q.atomic)
-    let (p, ts) := pathObject w s legs
+    let (p, ts) := pathObject w s legs (if bounds.isEmpty then upTo s.length else varsWith s (fun q => q.is "each" || !q.isNil && !q.atomic))
     let at' := placeIn ts
     if !none'.isEmpty then
       if !keys.isEmpty || !bounds.isEmpty then none

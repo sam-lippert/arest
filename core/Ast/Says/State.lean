@@ -299,7 +299,7 @@ theorem meaning_keeps (made : w.Made) : Keeps w w.meaning := by
     rw [Cells.agrees_iff]
     exact fun p hp => by rw [Ob.den_part]; exact ha p hp
 
-/-- **What `World.ask` gives of a path is just what the path says**: the values that agree with the way and make every leg hold are
+/-- **What `World.ask` gives of a path is just what the path says** (AREST, Lemma 2, by Codd's reduction of 1972): the values that agree with the way and make every leg hold are
 those with which one of the ways agrees that come back, and in all of those the same is known. -/
 theorem ask_says (made : w.Made) {path : List Ob} {e after : Ob} (able : w.able path e = some after) :
     (∀ env, (∃ e' ∈ w.ask path e, Agrees e' env) ↔ Agrees e env ∧ ∀ leg ∈ path, Holds w.meaning leg.den env) ∧

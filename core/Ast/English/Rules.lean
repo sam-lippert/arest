@@ -132,6 +132,14 @@ structure Kinds (M : Meaning) : Prop where
   other : (M.look (.atom "other")).kind = "other"
   count : (M.look (.atom "count")).kind = "count"
 
+/-- In every state of an app that compile accepted they do, and what compile found to have facts has them of its own. -/
+theorem Sound.kinds {d : Store} (s : Sound d) : Kinds (world d).meaning := by
+  have k := (faults_none s.checked).1
+  have look : ∀ n, n ∈ aboutLegs → ((world d).meaning.look (.atom n)).kind = n := fun n h => by
+    rw [← Ob.den_ofText, meaning_kind]; exact k n h
+  exact ⟨look _ (by decide), look _ (by decide), look _ (by decide)⟩
+theorem hasFacts_plain {w : World} {n : Nat} {p : Ob} (h : hasFacts w n p = true) : Plain w.meaning p.den := (hasFacts_iff h).1
+
 theorem holds_plain {M : Meaning} {h : Obj} (p : Plain M h) (ts : List Obj) (env : Env) : Holds M (.seq (h :: ts)) env ↔ M.P h (ts.map (mean env)) :=
   holds_fact M h ts env p
 theorem depends_plain {M : Meaning} {h : Obj} (p : Plain M h) (ts : List Obj) : dependsOn M (.seq (h :: ts)) = ts := by
@@ -206,15 +214,47 @@ theorem count_things {T : Type} [Entity T] {n : Obj} {S : T → Prop} :
       · rintro ⟨y, hy, rfl⟩; obtain ⟨o, rfl, s⟩ := (all y).1 hy; exact s
       · intro s; exact ⟨[obj x], (all _).2 ⟨obj x, rfl, by rwa [Entity.of_obj]⟩, back_one x⟩
 
+theorem atom_seq (xs : List Obj) : (Obj.seq xs).isAtom = false := rfl
+theorem mean_const (env : Env) (v : Obj) : mean env (.seq [.atom "CONST", v]) = v := rfl
+/-- That one fact has in these of its roles what the other has in those. -/
+def Agree (xs ys : List Obj) : List Nat → List Nat → Prop
+  | k :: ks, j :: js => ys[j - 1]? = xs[k - 1]? ∧ Agree xs ys ks js
+  | _, _ => True
+theorem agree_iff (xs ys : List Obj) : ∀ ks js : List Nat, (∀ i ∈ ks.zip js, ys[i.2 - 1]? = xs[i.1 - 1]?) ↔ Agree xs ys ks js
+  | [], _ => by simp [Agree]
+  | _ :: _, [] => by simp [Agree]
+  | k :: ks, j :: js => by rw [List.zip_cons_cons, List.forall_mem_cons, agree_iff xs ys ks js, Agree]
+theorem subset_iff (P : Obj → List Obj → Prop) (p : Obj) (n : Nat) (ks : List Nat) (others : List (Obj × Nat × List Nat)) : Subset P p n ks others ↔
+    ∀ xs : List Obj, xs.length = n → P p xs → ∃ a ∈ others, ∃ ys : List Obj, ys.length = a.2.1 ∧ P a.1 ys ∧ Agree xs ys ks a.2.2 := by
+  simp only [Subset, agree_iff]
+theorem exclusive_iff (P : Obj → List Obj → Prop) (these : List (Obj × Nat × List Nat)) : Exclusive P these ↔
+    these.Pairwise fun a b => ∀ xs ys : List Obj, xs.length = a.2.1 → ys.length = b.2.1 → P a.1 xs → P b.1 ys → ¬ Agree xs ys a.2.2 b.2.2 := by
+  simp only [Exclusive, agree_iff]
+
+open Lean.Parser.Tactic (simpLemma location) in
+/-- What is said of fact types and of a rule's definition, as statements about lists of objects. -/
+syntax "in_objects" "[" simpLemma,* "]" (location)? : tactic
+macro_rules
+  | `(tactic| in_objects [$ls,*] $[$at']?) => `(tactic| (
+    set_option linter.unusedSimpArgs false in
+    simp [$ls,*, Meaning.population, Unique, Mandatory, Irreflexive, Never, subset_iff, exclusive_iff, Agree, Among, lists_two, lists_more, lists_none,
+      list_more, list_none, defined_iff, count_things, ownOf, numbersIn, atom_role, atom_seq, number_role, mean_role, mean_const, List.filter_cons,
+      List.idxOf_cons, over, HoldAll, holds_plain, leg_none, leg_other, leg_count, depends_plain, depends_none, depends_other, depends_count, and_assoc] $[$at']?))
+
 /-- What a sentence says is what its object says: both become the same about lists of objects. The names are those of the statement, of
-the fact types and of what is known of them. -/
-syntax "stands" "[" Lean.Parser.Tactic.simpLemma,* "]" : tactic
+the fact types and of what is known of them. A rule without a name is first opened to what its definition says. -/
+syntax "stands" "[" Lean.Parser.Tactic.simpLemma,* "]" ("opening" ident+)? : tactic
 macro_rules
   | `(tactic| stands [$ls,*]) => `(tactic| (
-    set_option linter.unusedSimpArgs false in
-    simp [$ls,*, Meaning.population, Unique, Mandatory, Irreflexive, Never, lists_two, lists_more, lists_none, list_more, list_none, defined_iff,
-      count_things, ownOf, numbersIn, atom_role, number_role, mean_role, List.filter_cons, List.idxOf_cons, over, HoldAll, holds_plain, leg_none,
-      leg_other, leg_count, depends_plain, depends_none, depends_other, depends_count, and_assoc]
-    try grind))
+    in_objects [$ls,*]
+    all_goals first | done | grind | (constructor <;> intro h <;> intros <;> subst_vars <;> grind)))
+  | `(tactic| stands [$ls,*] opening $hs*) => do
+    let open' ← hs.mapM fun h => `(tactic| in_objects [$ls,*] at $h:ident)
+    let more ← hs.mapM fun h => `(Lean.Parser.Tactic.simpLemma| $h:ident)
+    `(tactic| (
+      $[$open']*
+      in_objects [$ls,*, $more,*]
+      all_goals clear $hs*
+      all_goals first | done | grind | (constructor <;> intro h <;> intros <;> subst_vars <;> grind)))
 
 end Ast

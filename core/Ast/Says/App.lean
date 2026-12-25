@@ -342,7 +342,7 @@ theorem faults_none {w : World} (h : faults w = []) : (∀ k ∈ aboutLegs, (w.l
     beq_iff_eq] at h
   exact ⟨h.1.1, h.1.2, h.2⟩
 
-/-- **In every state of an app, what a constraint asks finds nothing just where the constraint holds.** Of an app that compile accepted and
+/-- **In every state of an app, what a constraint asks finds nothing just where the constraint holds** (Lemma 2 of AREST). Of an app that compile accepted and
 of what was said to it since (`sound_compile`, `sound_talk`) there is nothing else to assume. -/
 theorem app_says {d : Store} (s : Sound d) {r : Ob} (h : r ∈ (world d).schema.rows "Constraint" []) :
     let o := (world d).look (r.part 1)
@@ -352,7 +352,7 @@ theorem app_says {d : Store} (s : Sound d) {r : Ob} (h : r ∈ (world d).schema.
   simp only [constraintHolds, Bool.and_eq_true, all_eq, List.all_eq_true, works, Option.isSome_iff_exists] at c
   exact formed_says s.kept.all (k "none" (by decide)) (k "other" (by decide)) c.1 c.2
 
-/-- **In every state of an app, a rule gives the facts that its definition says**, and no other. -/
+/-- **In every state of an app, a rule gives the facts that its definition says**, and no other (Lemma 2 of AREST). -/
 theorem app_rules {d : Store} (s : Sound d) {r : Ob} (h : r ∈ (world d).schema.rows "Rule" []) (k : ((world d).look (r.part 1)).kind = "rule") (xs : List Obj) :
     let o := (world d).look (r.part 1)
     (world d).meaning.P (r.part 1).den xs ↔
