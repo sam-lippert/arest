@@ -1,6 +1,5 @@
 import Std.Data.TreeSet
 import Std.Data.TreeMap
-import Std.Data.TreeMap.Raw
 /-! The objects of Backus's FFP (13.2) and the functions of them that a host has: an atom, a sequence, and a store of
 cells, which is a sequence whose members are found by their names. Every other function of the program is written over
 these, with his forms composition, construction, condition, constant, apply to all and insert. -/
@@ -10,22 +9,51 @@ namespace Ast
 inductive Atom where
   | num (n : Nat)
   | text (s : String)
-  deriving BEq, Hashable, Inhabited, DecidableEq, Ord
+  deriving BEq, Hashable, Inhabited, DecidableEq
+instance : Ord Atom := ⟨fun
+  | .num a, .num b => compare a b
+  | .num _, .text _ => .lt
+  | .text _, .num _ => .gt
+  | .text a, .text b => compare a b⟩
+
+/-- Cells in the order they were first stored, as a tree whose left sides are full. A state and the one before it share what is
+the same in both, so a change costs the same however many cells there are. -/
+inductive Tree (β : Type) where
+  | leaf
+  | node (size : Nat) (left : Tree β) (name : Atom) (x : β) (right : Tree β)
+  deriving Inhabited
+
+namespace Tree
+variable {β : Type}
+def size : Tree β → Nat | leaf => 0 | node n .. => n
+def push : Tree β → Atom → β → Tree β
+  | leaf, k, x => node 1 leaf k x leaf
+  | node n l j y r, k, x => if r.size < l.size then node (n + 1) l j y (push r k x) else node (n + 1) (node n l j y r) k x leaf
+def get? : Tree β → Nat → Option (Atom × β)
+  | leaf, _ => none
+  | node _ l k x r, i => if i < l.size then get? l i else if i == l.size then some (k, x) else get? r (i - l.size - 1)
+def set : Tree β → Nat → β → Tree β
+  | leaf, _, _ => leaf
+  | node n l k x r, i, y => if i < l.size then node n (set l i y) k x r else if i == l.size then node n l k y r else node n l k x (set r (i - l.size - 1) y)
+/-- The cells in their order, and what comes after them. -/
+def into : Tree β → List (Atom × β) → List (Atom × β)
+  | leaf, out => out
+  | node _ l k x r, out => into l ((k, x) :: into r out)
+def toList (t : Tree β) : List (Atom × β) := t.into []
+end Tree
 
 /-- For a column and what its value hashes to, the places of the rows. -/
 abbrev Index := Std.TreeMap (Nat × UInt64) (Std.TreeSet Nat) (compareLex (compareOn (·.1)) (compareOn (·.2)))
-/-- Cells in the order they were first stored, and the place of each name. A state and the one before it share what is the
-same in both, so a change costs the same however many cells there are.
 
-`index` serves restriction: for a column and what its value hashes to, the places of the rows. `plain` says whether every
-cell is a row, a sequence under a number, so that the index has them all. -/
+/-- A store of cells. `plain` says that every cell is a row: a sequence under the number of its place. Then the index has them
+all, and nothing else has to know the names. -/
 structure Cells (β : Type) where
-  cells : Std.TreeMap.Raw Nat (Atom × β) := {}
+  tree : Tree β := .leaf
+  plain : Bool := true
   places : Std.TreeMap Atom Nat := {}
   index : Index := {}
-  plain : Bool := true
 
-instance : Inhabited (Cells β) := ⟨{}⟩
+instance {β : Type} : Inhabited (Cells β) := ⟨{}⟩
 
 /-- An object. -/
 inductive Ob where
@@ -49,14 +77,16 @@ instance (n : Nat) : OfNat Ob n := ⟨ofNat n⟩
 /-- φ, the empty sequence: what stands where nothing is known. -/
 def nil : Ob := ofList []
 
+def ofAtom : Atom → Ob | .num n => .num n | .text s => .text s
+def ofCell (c : Atom × Ob) : Ob := .list [.text "CELL", ofAtom c.1, c.2]
 /-- The members of a sequence. -/
 @[noinline] def items : Ob → List Ob
   | .list xs => xs
-  | .cells s => s.cells.values.map fun (k, x) => .list [.text "CELL", match k with | .num n => .num n | .text s => .text s, x]
+  | .cells s => s.tree.toList.map ofCell
   | _ => []
 @[noinline] def isNil : Ob → Bool
   | .list xs => xs.isEmpty
-  | .cells s => s.cells.isEmpty
+  | .cells s => s.tree.toList.isEmpty
   | _ => false
 /-- An atom that is not φ. -/
 @[noinline] def atomic : Ob → Bool | .num _ | .text _ => true | _ => false
@@ -66,33 +96,67 @@ def nil : Ob := ofList []
 /-- The selector `i`, counted from 1; φ where there is no such member. -/
 @[noinline] def part (x : Ob) (i : Nat) : Ob := if i == 0 then nil else x.items.getD (i - 1) nil
 
-partial def eq (x y : Ob) : Bool :=
-  if x.atomic || y.atomic then x.atomic && y.atomic && x.shown == y.shown
-  else x.items.length == y.items.length && (x.items.zip y.items).all fun (a, b) => eq a b
+mutual
+/-- Whether two objects are the same, whatever they are kept as. -/
+def eq : Ob → Ob → Bool
+  | .num n, y => (match y with | .num m => n == m | .text s => toString n == s | _ => false)
+  | .text s, y => (match y with | .num m => s == toString m | .text t => s == t | _ => false)
+  | .list xs, y => !y.atomic && eqs xs y.items
+  | .cells ⟨t, _, _, _⟩, y => !y.atomic && (match eqTree t y.items with | some rest => rest.isEmpty | none => false)
+def eqs : List Ob → List Ob → Bool
+  | [], [] => true
+  | x :: xs, y :: ys => eq x y && eqs xs ys
+  | _, _ => false
+/-- What is left of a sequence that starts with these cells. -/
+def eqTree : Tree Ob → List Ob → Option (List Ob)
+  | .leaf, ys => some ys
+  | .node _ l k x r, ys => match eqTree l ys with
+    | some (y :: rest) => (match y.items with
+      | [c, j, z] => if c.atomic && c.shown == "CELL" && j.atomic && j.shown == (ofAtom k).shown && eq x z then eqTree r rest else none
+      | _ => none)
+    | _ => none
+end
 @[noinline] def same (x y : Ob) : Bool := eq x y
 instance : BEq Ob := ⟨same⟩
 /-- Whether it is this atom. -/
 @[inline] def is (x : Ob) (s : String) : Bool := same x (ofText s)
 
-def isNumeral (s : String) : Bool :=
-  s == "0" || (s.length < 16 && s.all Char.isDigit && s != "" && !s.startsWith "0")
+mutual
+/-- The same for objects that are the same. -/
+def hash : Ob → UInt64
+  | .num n => Hashable.hash (toString n)
+  | .text s => Hashable.hash s
+  | .list xs => hashes xs 7
+  | .cells ⟨t, _, _, _⟩ => hashTree t 7
+def hashes : List Ob → UInt64 → UInt64
+  | [], h => h
+  | x :: xs, h => hashes xs (mixHash h (hash x))
+def hashTree : Tree Ob → UInt64 → UInt64
+  | .leaf, h => h
+  | .node _ l k x r, h =>
+    hashTree r (mixHash (hashTree l h) (mixHash (mixHash (mixHash 7 (Hashable.hash "CELL")) (Hashable.hash (ofAtom k).shown)) (hash x)))
+end
+
+/-- The name of a cell that an atom gives. -/
 def key : Ob → Atom
   | .num n => .num n
-  | .text s => if isNumeral s then .num s.toNat! else .text s
+  | .text s => (match s.toNat? with | some n => if toString n == s then .num n else .text s | none => .text s)
   | _ => .text ""
 end Ob
-
-/-- The same for objects that are the same. -/
-partial def Ob.hash (x : Ob) : UInt64 := if x.atomic then Hashable.hash x.shown else x.items.foldl (fun h y => mixHash h y.hash) 7
 
 /-! ### Stores (13.3.4) -/
 
 namespace Cells
 @[noinline] def empty : Store := {}
+@[noinline] def size (s : Store) : Nat := s.tree.size
+
+/-- Where the cell of a name is. -/
+def place (s : Store) (k : Atom) : Option Nat :=
+  if s.plain then (match k with | .num n => if n != 0 && n ≤ s.tree.size then some (n - 1) else none | _ => none) else s.places[k]?
 /-- `↑k`, or what stands for none. -/
 @[noinline] def fetch (none : Ob) (s : Store) (k : Ob) : Ob :=
-  match (s.places[k.key]?).bind (s.cells[·]?) with | some c => c.2 | .none => none
-@[noinline] def has (s : Store) (k : Ob) : Bool := s.places.contains k.key
+  match (s.place k.key).bind s.tree.get? with | some c => c.2 | .none => none
+@[noinline] def has (s : Store) (k : Ob) : Bool := (s.place k.key).isSome
 
 /-- The row at a place, put into the index or taken out of it, where it differs from another. -/
 def noted (put : Bool) (i : Nat) : Nat → List Ob → List Ob → Index → Index
@@ -104,21 +168,42 @@ def noted (put : Bool) (i : Nat) : Nat → List Ob → List Ob → Index → Ind
       if put then m.insert k (at'.insert i) else let left := at'.erase i; if left.isEmpty then m.erase k else m.insert k left
     noted put i (c + 1) xs ys.tail m
 def isRow : Ob → Bool | .list _ => true | _ => false
+/-- The same store with its names in a map, and no index. -/
+def byName (s : Store) : Store :=
+  if s.plain then { tree := s.tree, plain := false, places := (s.tree.toList.zipIdx).foldl (fun m (c, i) => m.insert c.1 i) {} } else s
+def storeNamed (s : Store) (k : Atom) (x : Ob) : Store := match s.places[k]? with
+  | some i => { s with tree := s.tree.set i x }
+  | none => { s with tree := s.tree.push k x, places := s.places.insert k s.tree.size }
 
 /-- `↓k`: the cell of the name replaced, or put behind the others. -/
 @[noinline] def store (s : Store) (k : Ob) (x : Ob) : Store :=
-  let plain := s.plain && isRow x && (match k.key with | .num _ => true | _ => false)
-  let to := fun (i : Nat) (was : Option (Atom × Ob)) => if !plain then {} else
-    let was := was.elim [] (·.2.items)
-    noted true i 1 x.items was (noted false i 1 was x.items s.index)
-  match s.places[k.key]? with
-  | some i => { s with cells := s.cells.insert i (k.key, x), plain, index := to i s.cells[i]? }
-  | none => { cells := s.cells.insert s.cells.size (k.key, x), places := s.places.insert k.key s.cells.size, plain, index := to s.cells.size none }
+  match k.key with
+  | .num n =>
+    if s.plain && isRow x && n != 0 && n ≤ s.tree.size + 1 then
+      let was := match s.tree.get? (n - 1) with | some c => c.2.items | none => []
+      { tree := if n ≤ s.tree.size then s.tree.set (n - 1) x else s.tree.push (.num n) x,
+        index := noted true (n - 1) 1 x.items was (noted false (n - 1) 1 was x.items s.index) }
+    else storeNamed s.byName (.num n) x
+  | k => storeNamed s.byName k x
 /-- What the cells hold, in the order they were first stored. -/
-@[noinline] def values (s : Store) : List Ob := s.cells.values.map (·.2)
-def nameOf : Atom → Ob | .num n => .num n | .text s => .text s
-@[noinline] def names (s : Store) : List Ob := s.cells.values.map fun (k, _) => nameOf k
-@[noinline] def size (s : Store) : Nat := s.cells.size
+@[noinline] def values (s : Store) : List Ob := s.tree.toList.map (·.2)
+@[noinline] def names (s : Store) : List Ob := s.tree.toList.map fun c => .ofAtom c.1
+
+/-- Whether a row has these values in these columns. -/
+def agrees : List Ob → List Ob → Ob → Bool
+  | c :: cs, v :: vs, x => Ob.same (x.part c.number) v && agrees cs vs x
+  | _, _, _ => true
+/-- The places that the index gives for each column whose value is known. -/
+def noting (s : Store) : List Ob → List Ob → List (Std.TreeSet Nat)
+  | c :: cs, v :: vs => if c.number == 0 || v.isNil then noting s cs vs else s.index[(c.number, v.hash)]?.getD {} :: noting s cs vs
+  | _, _ => []
+/-- The cells whose contents have these values in these columns, in their order: the restriction of a relation (Codd 1970,
+2.1.5). The index has them, and of its columns the one with the fewest rows is read. -/
+@[noinline] def restrict (cs vs : List Ob) (s : Store) : List Ob :=
+  let all : List (Atom × Ob) := match if s.plain then s.noting cs vs else [] with
+    | [] => s.tree.toList
+    | t :: ts => (ts.foldl (fun (a b : Std.TreeSet Nat) => if b.size < a.size then b else a) t).toList.filterMap s.tree.get?
+  (all.filter fun c => agrees cs vs c.2).map Ob.ofCell
 end Cells
 
 /-- An object that is a store. -/
@@ -126,22 +211,17 @@ end Cells
   | .cells s => s
   | .list xs => xs.foldl (fun s c => if s.has (c.part 2) then s else s.store (c.part 2) (c.part 3)) {}
   | _ => {}
-
-namespace Cells
 /-- The cell of the name, φ where there is none. -/
-@[inline] def at' (s : Store) (k : Ob) : Ob := s.fetch .nil k
-/-- The names of the cells whose contents have these values at these places, in their order: what restriction (Codd 1970,
-2.1.5) asks of a relation. -/
-@[noinline] def places' (cs vs : List Ob) (s : Store) : List Ob :=
-  let want := cs.zip vs
-  let good := fun (x : Ob) => want.all fun (c, v) => x.part c.number == v
-  -- of the columns that the index has, the one with the fewest rows
-  let sets := if !s.plain then [] else (want.filter fun (c, v) => c.number != 0 && !v.isNil).map fun (c, v) => s.index[(c.number, v.hash)]?.getD {}
-  match sets with
-  | [] => (s.cells.values.filter fun (_, x) => good x).map fun (k, _) => nameOf k
-  | t :: ts => ((ts.foldl (fun a b => if b.size < a.size then b else a) t).toList.filterMap fun i => s.cells[i]?).filterMap fun (k, x) =>
-    if good x then some (nameOf k) else none
-end Cells
+@[inline] def Cells.at' (s : Store) (k : Ob) : Ob := s.fetch .nil k
+
+/-- Each member that was not one of these before, by what it hashes to. -/
+def onceFrom (seen : Std.TreeMap UInt64 (List Ob)) : List Ob → List Ob
+  | [] => []
+  | x :: xs =>
+    let these := seen[x.hash]?.getD []
+    if these.any (Ob.same x) then onceFrom seen xs else x :: onceFrom (seen.insert x.hash (x :: these)) xs
+/-- Each once, where it first stands. -/
+@[noinline] def distinct (xs : List Ob) : List Ob := onceFrom {} xs
 
 /-! ### Backus's forms over sequences: apply to all, and insert -/
 
@@ -237,16 +317,8 @@ def skipBlank : List Nat → List Nat
 def strip (s : String) : String := ofCodes (skipBlank (skipBlank (codes s)).reverse).reverse
 end Text
 
-/-- An atom that is the same for objects that are the same, and for no others. -/
-def nameOf (x : Ob) : Nat → String
-  | 0 => ""
-  | k + 1 => if x.atomic then (Ob.ofNat (Text.size x.shown)).shown ++ ":" ++ x.shown else "(" ++ Text.join "" (Sq.each (fun y => nameOf y k) x.items) ++ ")"
-def named (x : Ob) : Ob := .ofText (nameOf x 20)
-/-- The members under their names, each once, where it first stands. -/
-def once (xs : List Ob) : Store := Sq.fold (fun s x => let id := named x; if s.has id then s else s.store id x) .empty xs
-def distinct (xs : List Ob) : List Ob := (once xs).values
-/-- The members of the second that are not in the first. -/
-def fewer (xs ys : List Ob) : List Ob := let s := once xs; Sq.keep (fun y => !s.has (named y)) ys
+/-- The members of the second that are not in the first, each once. -/
+def fewer (xs ys : List Ob) : List Ob := Sq.drop (distinct xs).length (distinct (xs ++ ys))
 
 /-! ### Metacomposition (13.3.2): `(ρ⟨x₁…xₙ⟩):y = (ρx₁):⟨⟨x₁…xₙ⟩, y⟩`
 

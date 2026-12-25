@@ -97,13 +97,21 @@ def take' (x : Said) (text : String) : Said :=
   let d := fold (named "fact") (fold (named "type") x.d (file.rows "Object Type" [])) (file.rows "Fact Type" [])
   fold (fun x (s, us) => declareRest x s us) { x with d, file } ss.reverse
 
+/-- The sentences whose rule or constraint has a path that leaves something open that nothing gives. -/
+def unbounded (w : World) : List Ob :=
+  let cannot := fun (path : List Ob) (n : Nat) => (w.able path (blank n)).isNone
+  each (·.part 1) (keep (fun r => let n := ((w.look (r.part 1)).part 2).items.length; cannot [.ofList (r.part 1 :: upTo n)] n) (w.file.rows "Rule" [])
+    ++ keep (fun r => any (fun dn => cannot (dn.part 2).items (dn.part 1).number) (asks (w.look (r.part 1)) w)) (w.file.rows "Constraint" []))
+
 /-- The state of an app: its cells, and FILE with the facts that its sentences state. -/
 def compile (library text : String) : Outcome × Store × List String :=
   let x := take' { d := .empty, file := .empty } library
   let file := fold (fun (file : Store) (r : Ob) => file.addRow "Library" (.ofList [r.part 1])) x.file (x.file.rows "Fact Type" [])
   let x := take' { x with file } text
   let (d, file) := layout x.d x.file
-  let o := step d file x.facts.reverse
+  let o := match unbounded { d, file, old := .empty } with
+    | [] => step d file x.facts.reverse
+    | ss => { accepted := false, file, lines := each (fun s => "nothing gives all that this speaks of: " ++ s.shown) ss }
   (o, d.store "FILE" (.ofStore o.file), x.unread.reverse)
 
 end Ast

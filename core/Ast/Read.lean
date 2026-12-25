@@ -112,13 +112,13 @@ def template (us : List Ob) : String := Text.join " " (each (fun u => if isMenti
 def names (us : List Ob) : List Ob := keep isMention us
 
 /-- Whether something of one type may fill a role of another. -/
-def fits (file : Store) (t role : Ob) : Bool := t == role || member role (file.lineOf t) || member t (file.lineOf role)
+def plays (file : Store) (t role : Ob) : Bool := t == role || member role (file.lineOf t) || member t (file.lineOf role)
 /-- The fact type that the words are a reading of, and the role that each name fills. -/
 def readingOf (file : Store) (us : List Ob) : Option (Ob × List Ob) :=
   let ts := each (·.part 2) (names us)
   let rows := file.rows "Reading" [(1, template us)]
   let exact := keep (fun r => r.part 4 == .ofList ts) rows
-  let near := if exact.isEmpty then keep (fun r => (r.part 4).items.length == ts.length && all (fun (t, u) => fits file t u) (zip ts (r.part 4).items)) rows else exact
+  let near := if exact.isEmpty then keep (fun r => (r.part 4).items.length == ts.length && all (fun (t, u) => plays file t u) (zip ts (r.part 4).items)) rows else exact
   match near with | r :: _ => some (r.part 2, (r.part 3).items) | [] => none
 /-- What the names of a reading say, in the order of the roles. -/
 def byRole (order ts : List Ob) : List Ob := fold (fun out (r, t) => put r.number t out) [] (zip order ts)
@@ -174,10 +174,10 @@ def pathOf (file : Store) (w : World) : Nat → Reader
 
 /-! ### Sentences that ask something of every state -/
 
-/-- A path as an object: the fact type itself where that is all there is to it, or ⟨⟨leg, …⟩, how many variables⟩. The numbers of
-variables that come with it are changed along. -/
+/-- A path as a fact type, and the role that a variable of it is: the fact type itself where the path is one of its facts and no more,
+or else a rule without a name. -/
 def pathObject (s : Scope) (legs : List Ob) : Ob × (Ob → Ob) :=
-  let whole := (Ob.ofList [.ofList legs, .ofNat s.length], id)
+  let whole := (Ob.ofList ["rule", .ofList (each (fun (i, _) => .ofNat i) (numbered s)), .ofList legs, .ofNat s.length, .ofList (each (·.part 1) s)], id)
   match legs with
   | [leg] =>
     let ts := leg.items.tail
@@ -201,12 +201,12 @@ def quantified (file : Store) (w : World) (us : List Ob) : Option Ob := match pa
       else match legs with
         | [leg] =>
           let ts := leg.items.tail
-          if s.length == 1 && ts.length == 2 then some (.ofList ["irreflexive", leg.part 1]) else some (.ofList ["never", .ofList legs, .ofNat s.length])
-        | _ => some (.ofList ["never", .ofList legs, .ofNat s.length])
+          if s.length == 1 && ts.length == 2 then some (.ofList ["irreflexive", leg.part 1]) else some (.ofList ["never", p])
+        | _ => some (.ofList ["never", p])
     else match keys, bounds with
       | [k], [] =>
         let t := (((drop (k.number - 1) s).headD .nil).part 1)
-        some (.ofList ["mandatory", t, if p.atomic then .ofList [p, at' k] else .ofList [p, k]])
+        some (.ofList ["mandatory", t, .ofList [p, at' k]])
       | _ :: _, [b] =>
         let ks := Ob.ofList (each at' keys)
         let range := ((drop (b.number - 1) s).headD .nil).part 3

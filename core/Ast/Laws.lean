@@ -40,7 +40,8 @@ def samples : List (String × List Ob) :=
    ("implode", times2 ["", ", ", "1"] [.nil, .ofList ["a"], .ofList ["a", 12, "🙂"]]), ("sub", times3 texts [0, 1, 3] few),
    ("split", times2 texts ["a", ", ", "an", "🙂"]), ("fetch", times3 ["none"] stores namesOf), ("has", times2 stores namesOf),
    ("store", times3 stores namesOf ["new", .ofList ["a", 1]]),
-   ("places", times3 [.nil, .ofList [1], .ofList [2]] [.ofList ["a"], .ofList [1], .ofList ["1"], .ofList [.nil]] rows
+   ("distinct", seqs ++ [.ofList (seqs ++ stores ++ numbers ++ texts ++ namesOf ++ seqs)]),
+   ("restrict", times3 [.nil, .ofList [1], .ofList [2]] [.ofList ["a"], .ofList [1], .ofList ["1"], .ofList [.nil]] rows
      ++ times3 [.ofList [1, 2], .ofList [2, 1], .ofList [3, 1]] [.ofList ["a", 1], .ofList [1, "a"], .ofList [.nil, "b"], .ofList ["a"], .nil] rows),
    ("apply", [.ofList [.ofList ["pap", "+", 2], .ofList [3]], .ofList [.ofList ["pap", "cat", .ofList [1]], .ofList [.ofList ["x"]]],
      .ofList [.ofList ["let", .ofList ["COMP", "length", 1], .ofList ["CONS", 1, 2]], .ofList [.ofList [5, 6]]],

@@ -51,7 +51,7 @@ def basis : Std.HashMap Name (Nat × (Array T → T)) := .ofList <|
     (``Ast.Sq.flat, 1, fun a => .prim "insert" #[.seq #[.atom "COMP", .atom "cat", .seq #[.atom "CONS", .num 2, .num 1]], .prim "reverse" #[a[0]!], .seq #[]]),
     (``Ast.Cells.empty, 0, fun _ => .seq #[]), p ``Ast.Cells.fetch 3 "fetch", p ``Ast.Cells.has 2 "has",
     p ``Ast.Cells.store 3 "store", p ``Ast.Cells.values 1 "values", p ``Ast.Cells.names 1 "names", p ``Ast.Cells.size 1 "length",
-    p ``Ast.Cells.places' 3 "places",
+    p ``Ast.Cells.restrict 3 "restrict", p ``Ast.distinct 1 "distinct",
     same ``Ast.Ob.ofNat, same ``Ast.Ob.ofText, same ``Ast.Ob.ofList, same ``Ast.Ob.ofStore, same ``Ast.Ob.items, same ``Ast.Ob.asStore,
     same ``Ast.Ob.number, same ``Ast.Ob.shown, p ``Ast.Ob.isNil 1 "null", (``Ast.Ob.atomic, 1, fun a => .prim "atomic" a),
     p ``Ast.Ob.same 2 "eq",
@@ -71,7 +71,7 @@ def natives : List (String × Name × Bool) :=
    ("+", ``Arest.Native.add, false), ("*", ``Arest.Native.times, false), ("monus", ``Arest.Native.monus, false),
    ("/", ``Arest.Native.over, false), ("mod", ``Arest.Native.rest, false), ("lt", ``Arest.Native.lt, false), ("less", ``Arest.Native.less, false),
    ("apndr", ``Arest.Native.apndr, false), ("cat", ``Arest.Native.cat, false), ("at", ``Arest.Native.at', false),
-   ("names", ``Ast.Native.names, true), ("places", ``Ast.Native.places, false), ("distl", ``Ast.Native.distl, false), ("implode", ``Arest.Native.join, false),
+   ("names", ``Ast.Native.names, true), ("restrict", ``Ast.Native.restrict, false), ("distinct", ``Ast.Native.distinct, true), ("distl", ``Ast.Native.distl, false), ("implode", ``Arest.Native.join, false),
    ("sub", ``Arest.Native.sub, false), ("split", ``Arest.Native.split, false), ("fetch", ``Arest.Native.fetch, false),
    ("has", ``Arest.Native.has, false), ("store", ``Arest.Native.store, false)]
 
@@ -82,7 +82,7 @@ def unary : List String := ["id", "tl", "null", "atom", "chars", "text", "code",
 def registered : List String := ["file"]
 
 /-- The abilities: what every kind of object can be asked. A call of one is application, by metacomposition. -/
-def abilities : List Name := [``Ast.join, ``Ast.cost, ``Ast.speaks, ``Ast.reads, ``Ast.asks, ``Ast.gives, ``Ast.home, ``Ast.run]
+def abilities : List Name := [``Ast.join, ``Ast.fits, ``Ast.ready, ``Ast.cost, ``Ast.speaks, ``Ast.reads, ``Ast.asks, ``Ast.gives, ``Ast.home, ``Ast.run]
 
 structure Known where
   decl : Decl .pure
@@ -226,6 +226,7 @@ def valueT (s : Sub) (ty : Expr) (v : LetValue .pure) : M T := do
       let some (.inductInfo t) := (← getEnv).find? ((← typeOf v).getAppFn.constName) | throwError "the constructor of a value of no known type"
       return if (← ctorOf t.ctors.head!).kind == 0 then argT s (.fvar v) else .part 1 (argT s (.fvar v))
     if abilities.contains n then
+      if ty matches .forallE .. then throwError "{n} is applied to only some of its arguments"
       let xs := args.map (argT s)
       return .prim "apply" #[xs[0]!, .seq (#[.atom n.getString!] ++ xs.extract 1 xs.size)]
     if let some (k, f) := basis? n then

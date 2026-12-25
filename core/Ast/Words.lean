@@ -8,7 +8,7 @@ open Sq
 
 /-- A row of a relation of FILE, by the values of some of its columns. -/
 def Cells.rows (file : Store) (t : String) (kv : List (Nat × Ob)) : List Ob :=
-  restrict (file.at' (.ofText t)).asStore (each (fun (c, v) => (.ofNat c, v)) kv)
+  each (·.part 3) ((file.at' (.ofText t)).asStore.restrict (each (fun (c, _) => .ofNat c) kv) (each (·.2) kv))
 /-- A row put behind the others of a relation. -/
 def Cells.addRow (file : Store) (t row : Ob) : Store :=
   let r := (file.at' t).asStore

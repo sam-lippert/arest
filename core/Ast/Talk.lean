@@ -42,7 +42,7 @@ def doStep (x : Ob) (d : Store) : Answer :=
 
 /-- ⟨ask, ⟨leg, …⟩, how many variables, ⟨type, variable⟩ or φ⟩ -/
 def doAsk (x : Ob) (d : Store) : Answer :=
-  let ways := (world d).ask (x.part 2).items [blank (x.part 3).number]
+  let ways := (world d).ask (x.part 2).items (blank (x.part 3).number)
   let v := x.part 4
   if v.isNil then ([if ways.isEmpty then "no" else "yes"], d)
   else match project [v.part 2] ways with

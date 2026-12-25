@@ -92,9 +92,11 @@ const reindex = (m, k, was, now) => {
     if (now !== undefined) { const v = joined(i.cs, now), s = i.of.get(v); if (s) s.add(k); else i.of.set(v, new Set([k])); }
   }
 };
-const places = (cs, vs, s) => {
+const restrict = (cs, vs, s) => {
   cs = items(cs).slice(0, len(vs));
-  const m = root(s), want = items(vs).slice(0, cs.length).reduce((k, v) => k + '\0' + word(v), '');
+  const m = root(s);
+  if (!cs.length) return [...m].map(([k, x]) => ['CELL', k, x]);
+  const want = items(vs).slice(0, cs.length).reduce((k, v) => k + '\0' + word(v), '');
   let named = true, last = 0;
   const i = m.index?.get(cs.join()) ?? (() => {
     const of = new Map();
@@ -104,8 +106,9 @@ const places = (cs, vs, s) => {
     return i;
   })();
   const ks = [...i.of.get(want) ?? []];
-  return named ? ks.sort((a, b) => a - b) : ks;
+  return (named ? ks.sort((a, b) => a - b) : ks).map(k => ['CELL', k, m.get(k)]);
 };
+const distinct = xs => { const was = new Set(); return items(xs).filter(x => { const w = word(x); return !was.has(w) && was.add(w); }); };
 const root = s => {
   if (!(s instanceof Cells)) { const m = new Map(); for (const c of items(s)) { const k = key(at([], c, 1)); if (!m.has(k)) m.set(k, at([], c, 2)); } return m; }
   if (s.m) return s.m;
@@ -152,14 +155,14 @@ const ONE = {
   id: x => x, tl, null: x => bool(isSeq(x) && len(x) === 0), atom: x => bool(!isSeq(x) || len(x) === 0), chars, text: x => items(x).join(''),
   code, char: n => String.fromCodePoint(num(n)),
   length: len, not: x => x === 'T' ? 'F' : 'T', reverse: x => items(x).slice().reverse(), size: x => { const s = str(x); return wide.test(s) ? chars(s).length : s.length; },
-  codes: x => chars(x).map(code), ofcodes: x => String.fromCodePoint(...items(x).map(num)), values: x => Array.from(root(x).values()), names: x => Array.from(root(x).keys()), atomic: x => bool(!isSeq(x)),
+  codes: x => chars(x).map(code), ofcodes: x => String.fromCodePoint(...items(x).map(num)), distinct, values: x => Array.from(root(x).values()), names: x => Array.from(root(x).keys()), atomic: x => bool(!isSeq(x)),
 };
 const MANY = {
   apndl, eq: (x, y) => bool(eq(x, y)), apply: (f, x) => apply(f, x),
   '+': (x, y) => num(x) + num(y), '*': (x, y) => x * y, monus: (x, y) => Math.max(x - y, 0), '/': (x, y) => num(y) === 0 ? 0 : Math.floor(x / y),
   mod: (x, y) => num(y) === 0 ? x : x % y, lt: (x, y) => bool(num(x) < num(y)), less: (x, y) => bool(less(x, y)),
   apndr, cat, at, extract, set, implode: (sep, x) => items(x).join(str(sep)), sub, split: (x, sep) => str(x).split(str(sep)),
-  fetch, has: (s, k) => bool(root(s).has(key(k))), store, places, distl: (y, x) => items(x).map(z => [y, z]),
+  fetch, has: (s, k) => bool(root(s).has(key(k))), store, restrict, distl: (y, x) => items(x).map(z => [y, z]),
 };
 const registered = {}; // what a host registers: a function of its operand, or of the parts of it
 

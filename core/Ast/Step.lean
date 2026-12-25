@@ -9,12 +9,10 @@ open Sq
 
 /-! ### FILE with a fact more, and with a fact less -/
 
-/-- The columns of a fact with its values, and whether each of its own is there. -/
+/-- The rows that have a fact, each in its cell. -/
 def rowsWith (file : Store) (o : Ob) (vs : List Ob) : List Ob :=
   let own := (o.part 4).part 1
-  let r := (file.at' (o.part 2)).asStore
-  let kv := known (o.part 3).items vs
-  keep (fun k => !own.atomic || !((r.at' k).part own.number).isNil) (r.places' (each (·.1) kv) (each (·.2) kv))
+  keep (fun c => !own.atomic || !((c.part 3).part own.number).isNil) (rowsOf file (o.part 2) (o.part 3).items vs)
 def holds (file : Store) (o : Ob) (vs : List Ob) : Bool := !(rowsWith file o vs).isEmpty
 
 def fillRow (row : List Ob) (kv : List (Ob × Ob)) : Ob := .ofList (fold (fun row (c, v) => put c.number v row) row kv)
@@ -27,31 +25,29 @@ def addFact (file : Store) (o : Ob) (vs : List Ob) : Store :=
   let key := keep (fun (c, _) => !member c own) kv
   let all' := if own.isEmpty || key.length < kv.length then kv else kv ++ each (fun c => (c, Ob.ofText "T")) own
   let free := if own.isEmpty then [] else
-    keep (fun k => all (fun c => ((r.at' k).part c.number).isNil) own) (r.places' (each (·.1) key) (each (·.2) key))
+    keep (fun cell => all (fun c => ((cell.part 3).part c.number).isNil) own) (r.restrict (each (·.1) key) (each (·.2) key))
   match free with
-  | k :: _ => file.store (o.part 2) (.ofStore (r.store k (fillRow (r.at' k).items all')))
+  | c :: _ => file.store (o.part 2) (.ofStore (r.store (c.part 2) (fillRow (c.part 3).items all')))
   | [] => file.addRow (o.part 2) (fillRow [] all')
 
 /-- What is left of a row without a fact is nothing where only the key is left. -/
 def dropFact (file : Store) (o : Ob) (vs : List Ob) : Store :=
   let own := (o.part 4).items
   let keys := gather (fun c => if c.atomic then [c] else c.items) (keep (fun c => all (fun x => !member x own) (if c.atomic then [c] else c.items)) (o.part 3).items)
-  fold (fun file k =>
+  fold (fun file c =>
     let r := (file.at' (o.part 2)).asStore
-    let row := fillRow (r.at' k).items (each (fun c => (c, Ob.nil)) own)
+    let row := fillRow (c.part 3).items (each (fun c => (c, Ob.nil)) own)
     let left := keep (fun (i, x) => !x.isNil && !member (.ofNat i) keys) (numbered row.items)
-    file.store (o.part 2) (.ofStore (r.store k (if own.isEmpty || left.isEmpty then .nil else row)))) file (rowsWith file o vs)
+    file.store (o.part 2) (.ofStore (r.store (c.part 2) (if own.isEmpty || left.isEmpty then .nil else row)))) file (rowsWith file o vs)
 
 /-! ### Resolve, derive -/
 
 structure Course where
   file : Store
-  /-- the changes that are still to be followed, and those that were, the last one first -/
+  /-- the changes that are still to be followed, those that were, and what they were found to concern -/
   todo : List Ob
   done : List Ob := []
-  seen : Store := .empty
-  /-- ⟨constraint, which of its denials, way⟩, each once, in the order they came up -/
-  asked : Store := .empty
+  seen : List Ob := []
 
 def change (sign : String) (f : Ob) (vs : List Ob) : Ob := .ofList [sign, f, .ofList vs]
 
@@ -64,18 +60,10 @@ def resolve (w : World) (changes : List Ob) : Course :=
   let c := fold (one true) (fold (one false) { file := w.file, todo := [] } changes) changes
   { c with todo := c.todo.reverse }
 
-/-- What a change concerns: ⟨name, values⟩ of the facts it may change, and what it puts to the constraints. Each once. -/
-def concerns (feeds checks : Store) (c : Course × List Ob) (x : Ob) : Course × List Ob :=
-  let vs := x.part 3
-  let (c, more) := fold (fun (c, more) a =>
-    let h := a.part 1
-    let q := Ob.ofList [h, .ofList (values (a.part 2).items vs)]
-    let id := named q
-    if c.seen.has id || !(feeds.has h || checks.has h) then (c, more) else ({ c with seen := c.seen.store id "T" }, q :: more)) c (feeds.at' (x.part 2)).items
-  ({ c with asked := fold (fun s a =>
-      let a := Ob.ofList [a.part 1, a.part 2, .ofList (values (a.part 3).items vs)]
-      let id := named a
-      if s.has id then s else s.store id a) c.asked (checks.at' (x.part 2)).items }, more)
+/-- What a change concerns, each with the change's values where they are named: ⟨name, values⟩ of the facts it may change. -/
+def concerns (feeds x : Ob) : List Ob := each (fun a => .ofList [a.part 1, .ofList (values (a.part 2).items (x.part 3))]) feeds.items
+/-- What it puts to the constraints: ⟨constraint, which of its denials, values⟩. -/
+def puts (checks x : Ob) : List Ob := each (fun a => .ofList [a.part 1, a.part 2, .ofList (values (a.part 3).items (x.part 3))]) checks.items
 
 /-- Follows the changes to what depends on them, all of one round together: first what holds now, and then what held before. What
 is in the one and not in the other has changed, and is the next round. -/
@@ -84,13 +72,12 @@ def derive (now before : World) (feeds checks : Store) : Nat → Course → Cour
   | k + 1, c => match c.todo with
     | [] => c
     | todo =>
-      let (c, qs) := fold (concerns feeds checks) ({ c with todo := [], done := todo.reverse ++ c.done }, []) todo
-      let qs := qs.reverse
+      let qs := fewer c.seen (keep (fun q => feeds.has (q.part 1) || checks.has (q.part 1)) (gather (fun x => concerns (feeds.at' (x.part 2)) x) todo))
       let new := each (fun q => (q, now.facts (q.part 1) (q.part 2).items)) qs
       let both := each (fun (q, new) => (q, new, before.facts (q.part 1) (q.part 2).items)) new
       let more := gather (fun (q, new, old) =>
         each (fun v => change "-" (q.part 1) v.items) (fewer new old) ++ each (fun v => change "+" (q.part 1) v.items) (fewer old new)) both
-      derive now before feeds checks k { c with todo := more }
+      derive now before feeds checks k { c with todo := more, done := c.done ++ todo, seen := c.seen ++ qs }
 
 /-! ### Validate -/
 
@@ -105,9 +92,9 @@ def offenders (w : World) (a : Ob) : List Ob :=
   each (fun g =>
     let one := Text.join ", " (gather (fun (k, v) => if v.isNil then [] else [sayValue (k.part 1) v]) (zip keys g.items))
     let more := each (fun m =>
-      let these := match unify (blank (dn.part 1).number) vars g.items with | some e => w.ask path [e] | none => []
+      let these := match unify (some (blank (dn.part 1).number)) vars g.items with | some e => w.ask path e | none => []
       (m.part 1).shown ++ " " ++ Text.join ", " (each (fun v => quoted (written (v.part 1))) (project [m.part 2] these))) (dn.part 4).items
-    .ofList [a.part 1, if more.isEmpty then one else one ++ ": " ++ Text.join ", " more]) (project vars (w.ask path [a.part 3]))
+    .ofList [a.part 1, if more.isEmpty then one else one ++ ": " ++ Text.join ", " more]) (project vars (w.ask path (a.part 3)))
 
 /-! ### Emit -/
 
@@ -125,8 +112,9 @@ def step (d file : Store) (changes : List Ob) : Outcome :=
     let c := resolve w changes
     let before := w
     let w := { w with file := c.file }
-    let c := derive w before (d.at' "FEEDS").asStore (d.at' "CHECKS").asStore 1000 c
-    let found := gather (offenders w) c.asked.values
+    let checks := (d.at' "CHECKS").asStore
+    let c := derive w before (d.at' "FEEDS").asStore checks 1000 c
+    let found := gather (offenders w) (distinct (gather (fun x => puts (checks.at' (x.part 2)) x) c.done))
     let said := each (fun s =>
       let who := distinct (each (·.part 2) (keep (fun x => x.part 1 == s) found))
       let must := (file.rows "Constraint" [(1, s)]).all (fun r => !(r.part 2).is "obligatory")

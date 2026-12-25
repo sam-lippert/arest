@@ -92,9 +92,9 @@ def mapFact (file : Store) (f : Ob) : Store × Ob :=
 def Cells.push (s : Store) (k x : Ob) : Store := s.store k (.ofList ((s.at' k).items ++ [x]))
 def isDerived (mark : Ob) : Bool := mark.is "*" || mark.is "**"
 
-/-- Where each variable stands in a leg, φ for one that does not. A change of a fact gives a way by it. -/
+/-- Where each variable stands in a leg, and the constant φ for one that does not. A change of a fact gives a way by it. -/
 def positions (vs ts : List Ob) : Ob :=
-  .ofList (each (fun v => if v.atomic then (match keep (fun (_, t) => t == v) (numbered ts) with | (i, _) :: _ => Ob.ofNat i | [] => .nil) else v) vs)
+  .ofList (each (fun v => if v.atomic then (match keep (fun (_, t) => t == v) (numbered ts) with | (i, _) :: _ => Ob.ofNat i | [] => .ofList ["CONST", .nil]) else v) vs)
 
 /-- What reads a leg: under the name that the leg starts with, ⟨what depends on it, how a fact there names what is concerned⟩. -/
 def feed (cell : Store) (w : World) (legs vs : List Ob) (what : List Ob) : Store :=
