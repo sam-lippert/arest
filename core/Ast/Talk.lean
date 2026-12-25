@@ -29,7 +29,7 @@ def sorted (xs : List Ob) : List Ob := mergeAll 64 (each (fun x => [x]) xs)
 
 abbrev Answer := List String × Store
 
-def world (d : Store) : World := let file := (d.at' "FILE").asStore; { d, file, old := file }
+def schemaOf (d : Store) : Store := (d.at' "SCHEMA").asStore
 
 def rejected (why : String) : String := "rejected: " ++ why
 def noReading (us : List Ob) : String := "no fact type reads “" ++ Text.join " " (each (fun u =>
@@ -37,7 +37,7 @@ def noReading (us : List Ob) : String := "no fact type reads “" ++ Text.join "
 
 /-- ⟨step, change, …⟩ -/
 def doStep (x : Ob) (d : Store) : Answer :=
-  let o := step d (d.at' "FILE").asStore x.items.tail
+  let o := step d x.items.tail
   if o.accepted then ("accepted" :: each ("warning: " ++ ·) o.lines, d.store "FILE" (.ofStore o.file)) else (each rejected o.lines, d)
 
 /-- ⟨ask, ⟨leg, …⟩, how many variables, ⟨type, variable⟩ or φ⟩ -/
@@ -54,7 +54,7 @@ def camel (s : String) : String := Text.join "" (each (fun w => Text.upper (Text
 a path whose facts are all of one thing. -/
 def keyIn (w : World) (u : Ob) : Ob :=
   let p := u.part 1
-  let legs := if p.atomic then [Ob.ofList (p :: upTo (w.file.rolesOf p).length)] else (p.part 3).items
+  let legs := if p.atomic then [Ob.ofList (p :: upTo (w.schema.rolesOf p).length)] else (p.part 3).items
   let vars := each (fun k => if p.atomic then k else (drop (k.number - 1) (p.part 2).items).headD .nil) (u.part 2).items
   let homes := each (fun leg => home (w.look (leg.part 1))) legs
   let at' := fun (v : Ob) => (pick (fun (leg, o) => match keep (fun (t, _) => t == v) (zip leg.items.tail (o.part 3).items) with
@@ -67,19 +67,19 @@ def keyIn (w : World) (u : Ob) : Ob :=
 
 /-- The relations of the app with their columns, a star at each of the key and brackets around what may be empty, and its other keys. -/
 def doTables (_x : Ob) (d : Store) : Answer :=
-  let file := (d.at' "FILE").asStore
-  let own := keep (fun r => (file.rows "Library" [(1, r.part 1)]).isEmpty) (file.rows "Fact Type" [])
+  let schema := schemaOf d
+  let own := keep (fun r => (schema.rows "Library" [(1, r.part 1)]).isEmpty) (schema.rows "Fact Type" [])
   let w := world d
   let ts := distinct (gather (fun r => let o := home (w.look (r.part 1)); if o.isNil then [] else [o.part 2]) own)
-  let uniques := file.rows "Unique" []
+  let uniques := schema.rows "Unique" []
   let keys := distinct (each (keyIn w) (keep (fun u => (u.part 1).atomic) uniques ++ keep (fun u => !(u.part 1).atomic) uniques))
   let tables := each (fun t => camel t.shown ++ "(" ++ Text.join ", " (each (fun c =>
     let n := (c.part 3).shown
-    if (c.part 4).is "T" then "*" ++ n else if (c.part 5).is "T" then "[" ++ n ++ "]" else n) (file.rows "Column" [(1, t)])) ++ ")" ++ Text.join "" (pick (fun k =>
-      let cs := each (fun c => (file.rows "Column" [(1, t), (2, c)]).headD .nil) (k.part 2).items
+    if (c.part 4).is "T" then "*" ++ n else if (c.part 5).is "T" then "[" ++ n ++ "]" else n) (schema.rows "Column" [(1, t)])) ++ ")" ++ Text.join "" (pick (fun k =>
+      let cs := each (fun c => (schema.rows "Column" [(1, t), (2, c)]).headD .nil) (k.part 2).items
       if k.part 1 == t && !all (fun c => (c.part 4).is "T") cs then some (" unique (" ++ Text.join ", " (each (fun c => (c.part 3).shown) cs) ++ ")") else none) keys)) ts
   let views := pick (fun r => if (home (w.look (r.part 1))).isNil then
-    some ("view " ++ camel (r.part 1).shown ++ "(" ++ Text.join ", " (each Ob.shown (numberedNames (file.rolesOf (r.part 1)))) ++ ")") else none) own
+    some ("view " ++ camel (r.part 1).shown ++ "(" ++ Text.join ", " (each Ob.shown (numberedNames (schema.rolesOf (r.part 1)))) ++ ")") else none) own
   (tables ++ views, d)
 
 def doNothing (x : Ob) (d : Store) : Answer := (each Ob.shown x.items.tail, d)
@@ -93,18 +93,18 @@ ability run (x : Ob) (d : Store) : Answer := (["rejected: nothing is asked"], d)
 def tokensOf (line : String) : List Ob := keep (fun t => !t.is "\n") (lex [line])
 def withoutEnd (ts : List Ob) : List Ob := match last? ts with | some e => if e.is "." || e.is "?" then init ts else ts | none => ts
 def unitsOf (d : Store) (line : String) : List Ob :=
-  units 1000 .nil (mentions (d.at' "FILE").asStore 1000 (withoutEnd (tokensOf line)))
+  units 1000 .nil (mentions (schemaOf d) 1000 (withoutEnd (tokensOf line)))
 
 def stated (d : Store) (sign line : String) : Ob :=
   let us := unitsOf d line
-  match factOf (d.at' "FILE").asStore us with
+  match factOf (schemaOf d) us with
   | some (f, vs) => change sign f vs
   | none => .ofList ["say", rejected (noReading us)]
 
 def question (d : Store) (line : String) : Ob :=
   let us := unitsOf d line
   let w := world d
-  match pathOf w.file w 20 [] us with
+  match pathOf w.schema w 20 [] us with
   | none => .ofList ["say", rejected (noReading us)]
   | some (s, legs) =>
     let what := pick (fun (i, x) => if (x.part 3).is "what" then some (Ob.ofList [x.part 1, .ofNat i]) else none) (numbered s)

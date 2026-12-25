@@ -47,9 +47,9 @@ def words : Parser := { fn := sentenceFn }
 @[combinator_formatter words] def words.formatter := PrettyPrinter.Formatter.visitAtom Name.anonymous
 @[command_parser] def english := leading_parser words
 
-instance : Inhabited Said := ⟨{ d := .empty, file := .empty }⟩
+instance : Inhabited Said := ⟨{ d := .empty, schema := .empty }⟩
 /-- What the sentences before this one said, as the program holds it. -/
-initialize said : EnvExtension Said ← registerEnvExtension (pure { d := .empty, file := .empty })
+initialize said : EnvExtension Said ← registerEnvExtension (pure { d := .empty, schema := .empty })
 
 /-! ### From an object to its statement -/
 
@@ -88,7 +88,7 @@ def termOf (vs : Vars) (t : Ob) : MacroM Term :=
   else let c := Syntax.mkStrLit (t.part 2).shown; `(Entity.of (.atom $c))
 def fact (f : Ob) (ts : List Term) : MacroM Term := do
   let ts := ts.toArray
-  if (w.file.rows "Object Type" [(1, f)]).isEmpty then `($population ($(typeId f) $ts*)) else `($population ($(isThere f) $ts*))
+  if (w.schema.rows "Object Type" [(1, f)]).isEmpty then `($population ($(typeId f) $ts*)) else `($population ($(isThere f) $ts*))
 
 /-- The statement of legs, and the variables that there are after them. A new variable is said to be where it comes up first. -/
 partial def path (ts : List Ob) (vs : Vars) (legs : List Ob) : MacroM (List Term) :=
@@ -148,7 +148,7 @@ partial def statement (name o : Ob) : MacroM Term := do
     let vs := varsOf ts
     allOf vs (← `(¬ $(← fact w p (vs.map (·.id)))))
   | "rule" =>
-    let some row := (w.file.rows "Rule" [(1, name)]).head? | Macro.throwError "a rule of no fact type"
+    let some row := (w.schema.rows "Rule" [(1, name)]).head? | Macro.throwError "a rule of no fact type"
     let f := row.part 2
     let heads := (o.part 2).items
     let legs := (o.part 3).items
@@ -194,7 +194,7 @@ def general (name o : Ob) : MacroM (Term × List Ob) := do
   | "irreflexive" => return (← `(Ast.Irreflexive $P $(← literal false p)), [p])
   | "never" => return (← `(Ast.Never $P $(← literal false p) $n), [p])
   | _ =>
-    let some row := (w.file.rows "Rule" [(1, name)]).head? | Macro.throwError "a rule of no fact type"
+    let some row := (w.schema.rows "Rule" [(1, name)]).head? | Macro.throwError "a rule of no fact type"
     let f := row.part 2
     let legs := (o.part 3).items
     return (← `(Ast.Defined $(mkIdent `M) $(← literal false f) $(numeral (o.part 2).items.length) $(← literal false o)), f :: distinct (names w legs))
@@ -283,9 +283,9 @@ def sentenceOf (n : Name) : MetaM String := do
   let some v := (← getConstInfo n).value? | throwError "{n} has no statement"
   let (o, f) ← objectOf v
   let x := said.getState (← getEnv)
-  let w : World := { d := x.d, file := x.file, old := .empty }
+  let w : World := { d := x.d, schema := x.schema, file := .empty, old := .empty }
   if o.kind == "holds" then return sayFactOf w (o.part 2) ((o.items.drop 2).map (·.part 2))
-  let mark := match w.file.rows "Fact Type" [(1, f)] with | r :: _ => r.part 2 | [] => .nil
+  let mark := match w.schema.rows "Fact Type" [(1, f)] with | r :: _ => r.part 2 | [] => .nil
   return marked mark (tells o w f) ++ "."
 
 /-! ### The command -/
@@ -299,7 +299,7 @@ def docOf (s : String) : TSyntax ``Lean.Parser.Command.docComment := mkNode ``Le
   let now := take' { was with facts := [], unread := [] } text
   unless now.unread.isEmpty do throwError "nothing is read from this"
   modifyEnv (said.setState · now)
-  let w : World := { d := now.d, file := now.file, old := .empty }
+  let w : World := { d := now.d, schema := now.schema, file := .empty, old := .empty }
   let define (name : String) (s : Term) : CommandElabM Unit := do
     let id := mkIdent (.mkSimple name)
     elabCommand (← `(command| def $id ($population : Ast.Population) : Prop := $s))
@@ -307,7 +307,7 @@ def docOf (s : String) : TSyntax ``Lean.Parser.Command.docComment := mkNode ``Le
     unless again == name do throwError "the statement says: {again}"
   let stands (name o : Ob) : CommandElabM Unit := do
     let (says, ns) ← liftMacroM (general w name o)
-    let idOf := fun (n : Ob) => if (w.file.rows "Object Type" [(1, n)]).isEmpty then typeId n else isThere n
+    let idOf := fun (n : Ob) => if (w.schema.rows "Object Type" [(1, n)]).isEmpty then typeId n else isThere n
     let plain ← liftMacroM (ns.toArray.mapM fun n => do `(Ast.Plain $(mkIdent `M) $(← literal false n)))
     let hs : Array Ident := plain.zipIdx.map fun (_, i) => mkIdent (.mkSimple s!"h{i}")
     let bs ← (hs.zip plain).mapM fun (h, p) => `(bracketedBinderF| ($h : $p))
@@ -315,7 +315,7 @@ def docOf (s : String) : TSyntax ``Lean.Parser.Command.docComment := mkNode ``Le
     let ls ← known.mapM fun i => `(Lean.Parser.Tactic.simpLemma| $i:ident)
     elabCommand (← `(command| theorem $(mkIdent (nameOf name ++ `stands)) ($(mkIdent `M) : Ast.Meaning) ($(mkIdent `k) : Ast.Kinds $(mkIdent `M)) $bs* :
       $(typeId name) $(mkIdent `M.population) ↔ $says := by stands [$ls,*]))
-  for row in rowsNew was.file now.file "Object Type" do
+  for row in rowsNew was.schema now.schema "Object Type" do
     let T := typeId (row.part 1)
     let parts := match (row.part 5).items with | [] => ["value"] | ps => ps.map (·.shown)
     let [part] := parts | throwError "a type that several parts identify"
@@ -324,13 +324,13 @@ def docOf (s : String) : TSyntax ``Lean.Parser.Command.docComment := mkNode ``Le
     let n := Syntax.mkStrLit (row.part 1).shown
     elabCommand (← `(command| instance : Ast.Entity $T := ⟨fun x => $(mkIdent (nameOf (row.part 1) ++ part.getId)) x, fun o => ⟨o⟩, fun _ => rfl, fun _ => rfl⟩))
     elabCommand (← `(command| def $(isThere (row.part 1)) (x : $T) : Ast.Fact := ⟨.atom $n, [Ast.obj x]⟩))
-  for row in rowsNew was.file now.file "Fact Type" do
-    let vs := varsOf (w.file.rolesOf (row.part 1))
+  for row in rowsNew was.schema now.schema "Fact Type" do
+    let vs := varsOf (w.schema.rolesOf (row.part 1))
     let n := Syntax.mkStrLit (row.part 1).shown
     let bs := binders vs
     let xs ← vs.toArray.mapM fun v => `(Ast.obj $(v.id))
     elabCommand (← `(command| def $(typeId (row.part 1)) $bs* : Ast.Fact := ⟨.atom $n, [$xs,*]⟩))
-  for row in rowsNew was.file now.file "Constraint" ++ rowsNew was.file now.file "Rule" do
+  for row in rowsNew was.schema now.schema "Constraint" ++ rowsNew was.schema now.schema "Rule" do
     define (row.part 1).shown (← liftMacroM (statement w (row.part 1) (w.look (row.part 1))))
     stands (row.part 1) (w.look (row.part 1))
   for f in now.facts do

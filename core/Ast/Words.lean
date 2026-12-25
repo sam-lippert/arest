@@ -158,11 +158,11 @@ def nameAt : List Ob → List Ob → Option (String × List Ob)
   | _ :: _, [] => none
 
 /-- The longest name of a type that the tokens start with: the type, the subscript and what follows. -/
-def typeAt (file : Store) (ts : List Ob) : Option (Ob × String × List Ob) := match ts with
+def typeAt (schema : Store) (ts : List Ob) : Option (Ob × String × List Ob) := match ts with
   | [] => none
   | t :: _ =>
     if !t.atomic then none else
-    let named := fun (w : Ob) => file.rows "Object Type" [(4, w)]
+    let named := fun (w : Ob) => schema.rows "Object Type" [(4, w)]
     let cands := named t
     let w := (subscript t.shown).1
     let cands := if Text.same w t.shown || w == "" then cands else cands ++ named (.ofText w)
@@ -173,16 +173,16 @@ def typeAt (file : Store) (ts : List Ob) : Option (Ob × String × List Ob) := m
         | none => best) (none, 0) cands).1
 
 /-- The tokens with each name of a type as one that speaks of it, with the value after it. -/
-def mentions (file : Store) : Nat → List Ob → List Ob
+def mentions (schema : Store) : Nat → List Ob → List Ob
   | 0, ts => ts
   | _, [] => []
-  | k + 1, t :: ts => match typeAt file (t :: ts) with
-    | none => t :: mentions file k ts
+  | k + 1, t :: ts => match typeAt schema (t :: ts) with
+    | none => t :: mentions schema k ts
     | some (type, sub, rest) =>
       let (v, rest) := match rest with
         | x :: more => if x.atomic then (Ob.nil, rest) else (x.part 2, more)
         | [] => (Ob.nil, rest)
-      .ofList ["m", type, if sub == "" then .nil else .ofText sub, v, .nil] :: mentions file k rest
+      .ofList ["m", type, if sub == "" then .nil else .ofText sub, v, .nil] :: mentions schema k rest
 
 def isMention (t : Ob) : Bool := !t.atomic && (t.part 1).is "m"
 

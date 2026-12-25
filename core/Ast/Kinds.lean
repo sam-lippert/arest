@@ -9,7 +9,7 @@ open Sq
 
 /-- The type of each role of a fact type. A type has one role, its own. -/
 def World.typesOf (w : World) (p : Ob) : List Ob :=
-  if p.atomic then match w.file.rolesOf p with | [] => [p] | ts => ts else (p.part 5).items
+  if p.atomic then match w.schema.rolesOf p with | [] => [p] | ts => ts else (p.part 5).items
 
 def denial (n : Nat) (legs keys each' : List Ob) : Ob := .ofList [n, .ofList legs, .ofList keys, .ofList each']
 def typed (ts vs : List Ob) : List Ob := each (fun v => .ofList [(drop (v.number - 1) ts).headD .nil, v]) vs
@@ -64,10 +64,11 @@ def amongAsks (o : Ob) (w : World) : List Ob :=
   let t := o.part 2
   [denial 1 (.ofList [t, 1] :: each (fun v => .ofList ["other", .ofList [1], .ofList [.ofList ["CONST", v]]]) (drop 2 o.items)) (typed (w.typesOf t) [1]) []]
 
-def oneAsks (o : Ob) (w : World) : List Ob :=
-  match (o.part 3).items with
-  | [k] => mandatoryAsks (.ofList ["mandatory", (drop (k.number - 1) (w.typesOf (o.part 2))).headD .nil, .ofList [o.part 2, k]]) w ++ uniquenessAsks o w
-  | _ => uniquenessAsks o w
+/-- That there is one: ⟨one, fact type, ⟨role⟩⟩ as ⟨mandatory, type of the role, ⟨fact type, role⟩⟩. -/
+def someOf (o : Ob) (w : World) : Ob :=
+  let k := (o.part 3).part 1
+  .ofList ["mandatory", (drop (k.number - 1) (w.typesOf (o.part 2))).headD .nil, .ofList [o.part 2, k]]
+def oneAsks (o : Ob) (w : World) : List Ob := mandatoryAsks (someOf o w) w ++ uniquenessAsks o w
 
 /-- Nothing is so related to itself. -/
 def irreflexiveAsks (o : Ob) (w : World) : List Ob :=
@@ -83,6 +84,31 @@ def neverAsks (o : Ob) (w : World) : List Ob :=
 ability asks (o : Ob) (w : World) : List Ob := [] where
   "uniqueness" => uniquenessAsks, "mandatory" => mandatoryAsks, "one" => oneAsks, "irreflexive" => irreflexiveAsks, "never" => neverAsks,
   "subset" => subsetAsks, "exclusion" => exclusionAsks, "either" => eitherAsks, "among" => amongAsks
+
+/-! ### What an object of each kind has to be. Compile refuses a sentence whose object is not, and one of a kind that has no definition. -/
+
+/-- Different roles of the `n` that there are. -/
+def rolesGood (n : Nat) : List Ob → Bool
+  | [] => true
+  | v :: vs => v == .ofNat v.number && v.number != 0 && v.number ≤ n && !member v vs && rolesGood n vs
+/-- The kinds of a leg that is about other legs or about values, and gives no facts. -/
+def aboutLegs : List String := ["none", "other", "count"]
+/-- Whether this has facts, of `n` roles at least. -/
+def hasFacts (w : World) (n : Nat) (p : Ob) : Bool := all (fun k => !Text.same (w.look p).kind k) aboutLegs && n ≤ (w.typesOf p).length
+def allGood (w : World) (k : Nat) (as : List Ob) : Bool :=
+  all (fun a => hasFacts w k (a.part 1) && rolesGood (w.typesOf (a.part 1)).length (rolesIn a) && (rolesIn a).length == k) as
+def uniquenessFormed (o : Ob) (w : World) : Bool := hasFacts w 1 (o.part 2) && rolesGood (w.typesOf (o.part 2)).length (o.part 3).items
+def subsetFormed (o : Ob) (w : World) : Bool := 2 < o.items.length && allGood w (rolesIn (o.part 2)).length o.items.tail
+def mandatoryFormed (o : Ob) (w : World) : Bool :=
+  hasFacts w 1 (o.part 2) && (w.typesOf (o.part 2)).length == 1 && allGood w 1 (drop 2 o.items)
+def oneFormed (o : Ob) (w : World) : Bool := (o.part 3).items.length == 1 && uniquenessFormed o w && mandatoryFormed (someOf o w) w
+def exclusionFormed (o : Ob) (w : World) : Bool := allGood w (rolesIn (o.part 3)).length (drop 2 o.items)
+def irreflexiveFormed (o : Ob) (w : World) : Bool := hasFacts w 2 (o.part 2)
+def neverFormed (o : Ob) (w : World) : Bool := hasFacts w 1 (o.part 2)
+def amongFormed (o : Ob) (w : World) : Bool := hasFacts w 1 (o.part 2)
+ability formed (o : Ob) (w : World) : Bool := false where
+  "uniqueness" => uniquenessFormed, "mandatory" => mandatoryFormed, "one" => oneFormed, "irreflexive" => irreflexiveFormed, "never" => neverFormed,
+  "subset" => subsetFormed, "exclusion" => exclusionFormed, "either" => mandatoryFormed, "among" => amongFormed
 
 /-! ### What the mapping has to know of a constraint, as rows of the metamodel: ⟨relation, row⟩ -/
 

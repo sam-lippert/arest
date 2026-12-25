@@ -1,6 +1,6 @@
 import Ast.Words
 /-! From the tokens of a sentence to a path, and from there to an object that names its kind first. What a sentence speaks of
-is looked up in the relations of the metamodel, which FILE holds beside those of the app:
+is looked up in the relations of the metamodel, which are the cell SCHEMA of the app, as FILE is those of its population:
 
     Object Type   name, entity or value, words of the name, first word, ⟨part that identifies it, …⟩
     Subtype       type, supertype
@@ -13,23 +13,23 @@ open Sq
 
 /-! ### What the metamodel says -/
 
-def Cells.rolesOf (file : Store) (f : Ob) : List Ob := each (·.part 3) (file.rows "Role" [(1, f)])
-def Cells.above (file : Store) (t : Ob) : List Ob := each (·.part 2) (file.rows "Subtype" [(1, t)])
+def Cells.rolesOf (schema : Store) (f : Ob) : List Ob := each (·.part 3) (schema.rows "Role" [(1, f)])
+def Cells.above (schema : Store) (t : Ob) : List Ob := each (·.part 2) (schema.rows "Subtype" [(1, t)])
 /-- The types above one, itself first. -/
-def Cells.supers (file : Store) : Nat → List Ob → List Ob → List Ob
+def Cells.supers (schema : Store) : Nat → List Ob → List Ob → List Ob
   | 0, _, seen => seen
   | _, [], seen => seen
-  | k + 1, t :: ts, seen => if member t seen then supers file k ts seen else supers file k (ts ++ file.above t) (seen ++ [t])
-def Cells.lineOf (file : Store) (t : Ob) : List Ob := file.supers 100 [t] []
-def Cells.isType (file : Store) (t : Ob) : Bool := !(file.rows "Object Type" [(1, t)]).isEmpty
-def Cells.isValue (file : Store) (t : Ob) : Bool := any (fun t => any (fun r => (r.part 2).is "value") (file.rows "Object Type" [(1, t)])) (file.lineOf t)
+  | k + 1, t :: ts, seen => if member t seen then supers schema k ts seen else supers schema k (ts ++ schema.above t) (seen ++ [t])
+def Cells.lineOf (schema : Store) (t : Ob) : List Ob := schema.supers 100 [t] []
+def Cells.isType (schema : Store) (t : Ob) : Bool := !(schema.rows "Object Type" [(1, t)]).isEmpty
+def Cells.isValue (schema : Store) (t : Ob) : Bool := any (fun t => any (fun r => (r.part 2).is "value") (schema.rows "Object Type" [(1, t)])) (schema.lineOf t)
 /-- The parts that identify a type, which a subtype has from the type above it. -/
-def Cells.partsOf (file : Store) (t : Ob) : List Ob :=
-  (pick (fun t => match gather (fun r => (r.part 5).items) (file.rows "Object Type" [(1, t)]) with | [] => none | ps => some ps) (file.lineOf t)).headD []
+def Cells.partsOf (schema : Store) (t : Ob) : List Ob :=
+  (pick (fun t => match gather (fun r => (r.part 5).items) (schema.rows "Object Type" [(1, t)]) with | [] => none | ps => some ps) (schema.lineOf t)).headD []
 
 /-- A written value as one of the type: where several parts identify it, dots stand between them. -/
-def Cells.valueOf (file : Store) (t v : Ob) : Ob :=
-  let k := (file.partsOf t).length
+def Cells.valueOf (schema : Store) (t v : Ob) : Ob :=
+  let k := (schema.partsOf t).length
   if k < 2 then v else
     let ps := Text.split v.shown "."
     if ps.length < k then v
@@ -105,30 +105,30 @@ abbrev Scope := List Ob
 def place (s : Scope) (m : Ob) : Nat :=
   fold (fun best (i, x) => if x.part 1 == m.part 2 && x.part 2 == m.part 3 then i else best) 0 (numbered s)
 /-- The term for a name: a value, a variable there is, or a new one. -/
-def termOf (file : Store) (s : Scope) (m : Ob) : Ob × Scope :=
-  if !(m.part 4).isNil then (.ofList ["CONST", file.valueOf (m.part 2) (m.part 4)], s)
+def termOf (schema : Store) (s : Scope) (m : Ob) : Ob × Scope :=
+  if !(m.part 4).isNil then (.ofList ["CONST", schema.valueOf (m.part 2) (m.part 4)], s)
   else
     let q := m.part 5
     let i := place s m
     let new := !(q.isNil || q.is "that" || q.is "itself") && (m.part 3).isNil
     if i == 0 || new then (.ofNat (s.length + 1), s ++ [.ofList [m.part 2, m.part 3, q]]) else (.ofNat i, s)
-def termsOf (file : Store) (s : Scope) (ms : List Ob) : List Ob × Scope :=
+def termsOf (schema : Store) (s : Scope) (ms : List Ob) : List Ob × Scope :=
   fold (fun (ts, s) m =>
     if (m.part 5).is "itself" then (ts ++ [ts.headD .nil], s)
-    else let (t, s) := termOf file s m; (ts ++ [t], s)) ([], s) ms
+    else let (t, s) := termOf schema s m; (ts ++ [t], s)) ([], s) ms
 
 def unbound (t : Ob) : String := if binds t then Text.butLast t.shown 1 else t.shown
 def template (us : List Ob) : String := Text.join " " (each (fun u => if isMention u then "_" else unbound u) us)
 def names (us : List Ob) : List Ob := keep isMention us
 
 /-- Whether something of one type may fill a role of another. -/
-def plays (file : Store) (t role : Ob) : Bool := t == role || member role (file.lineOf t) || member t (file.lineOf role)
+def plays (schema : Store) (t role : Ob) : Bool := t == role || member role (schema.lineOf t) || member t (schema.lineOf role)
 /-- The fact type that the words are a reading of, and the role that each name fills. -/
-def readingOf (file : Store) (us : List Ob) : Option (Ob × List Ob) :=
+def readingOf (schema : Store) (us : List Ob) : Option (Ob × List Ob) :=
   let ts := each (·.part 2) (names us)
   let words := Ob.ofText (template us)
-  let near := match file.rows "Reading" [(1, words), (4, .ofList ts)] with
-    | [] => keep (fun (r : Ob) => (r.part 4).items.length == ts.length && all (fun (t, u) => plays file t u) (zip ts (r.part 4).items)) (file.rows "Reading" [(1, words)])
+  let near := match schema.rows "Reading" [(1, words), (4, .ofList ts)] with
+    | [] => keep (fun (r : Ob) => (r.part 4).items.length == ts.length && all (fun (t, u) => plays schema t u) (zip ts (r.part 4).items)) (schema.rows "Reading" [(1, words)])
     | exact => exact
   match near with | r :: _ => some (r.part 2, (r.part 3).items) | [] => none
 /-- What the names of a reading say, in the order of the roles. -/
@@ -146,14 +146,14 @@ def splitAt (w : String) : List Ob → List Ob → List (List Ob × List Ob)
 abbrev Reader := Scope → List Ob → Option (Scope × List Ob)
 
 /-- 'Quantity is the count of Academic where …' -/
-def aggregate (file : Store) (w : World) (path : Reader) (s : Scope) (us : List Ob) : Option (Scope × List Ob) := match us with
+def aggregate (schema : Store) (w : World) (path : Reader) (s : Scope) (us : List Ob) : Option (Scope × List Ob) := match us with
   | m :: rest => match startsWith ["is", "the", "count", "of"] rest with
     | none => none
     | some rest => match splitAt "where" [] rest with
       | [] => none
       | (over, inner) :: _ =>
-        let (r, s0) := termOf file s m
-        let (vs, s1) := termsOf file s0 (names over)
+        let (r, s0) := termOf schema s m
+        let (vs, s1) := termsOf schema s0 (names over)
         match path s1 inner with
         | none => none
         | some (s2, legs) =>
@@ -163,12 +163,12 @@ def aggregate (file : Store) (w : World) (path : Reader) (s : Scope) (us : List 
 
 /-- What something is: 'that Academic is a Teacher', 'that Teacher is an Academic that teaches some Subject', 'that Academic is both a Teacher
 and a Professor'. -/
-def isA (file : Store) (path : Reader) (s : Scope) (us : List Ob) : Option (Scope × List Ob) := match us with
+def isA (schema : Store) (path : Reader) (s : Scope) (us : List Ob) : Option (Scope × List Ob) := match us with
   | [] => none
   | m :: rest => match (if isMention m then startsWith ["is"] rest else none) with
     | none => none
     | some rest =>
-      let (t, s) := termOf file s m
+      let (t, s) := termOf schema s m
       let one := fun (s : Scope) (ks : List Ob) => match ks with
         | [] => none
         | k :: more =>
@@ -186,18 +186,18 @@ def isA (file : Store) (path : Reader) (s : Scope) (us : List Ob) : Option (Scop
         | [] => none
 
 /-- One clause: a fact, what something is, or what is counted. -/
-def clause (file : Store) (w : World) (path : Reader) (s : Scope) (us : List Ob) : Option (Scope × List Ob) :=
-  match readingOf file us with
+def clause (schema : Store) (w : World) (path : Reader) (s : Scope) (us : List Ob) : Option (Scope × List Ob) :=
+  match readingOf schema us with
   | some (f, order) =>
-    let (ts, s) := termsOf file s (names us)
+    let (ts, s) := termsOf schema s (names us)
     some (s, [.ofList (f :: byRole order ts)])
   | none => match startsWith ["it", "is", "not", "true", "that"] us with
     | some rest => (match path s rest with
       | some (s1, legs) => some (s1, [.ofList ["none", .ofList legs, .ofList (sharedWith s w legs)]])
       | none => none)
-    | none => match isA file path s us with
+    | none => match isA schema path s us with
       | some x => some x
-      | none => aggregate file w path s us
+      | none => aggregate schema w path s us
 
 /-- A clause that starts with a verb speaks of what the clause before it starts with. -/
 def withSubject (a b : List Ob) : List Ob := match a, b with
@@ -205,13 +205,13 @@ def withSubject (a b : List Ob) : List Ob := match a, b with
   | _, _ => b
 
 /-- The legs that clauses joined by `and` say. -/
-def pathOf (file : Store) (w : World) : Nat → Reader
+def pathOf (schema : Store) (w : World) : Nat → Reader
   | 0, _, _ => none
-  | k + 1, s, us => match clause file w (pathOf file w k) s us with
+  | k + 1, s, us => match clause schema w (pathOf schema w k) s us with
     | some x => some x
-    | none => match pick (fun (a, b) => match clause file w (pathOf file w k) s a with
+    | none => match pick (fun (a, b) => match clause schema w (pathOf schema w k) s a with
         | none => none
-        | some (s, xs) => (match pathOf file w k s (withSubject a b) with | some (s, ys) => some (s, xs ++ ys) | none => none)) (splitAt "and" [] us) with
+        | some (s, xs) => (match pathOf schema w k s (withSubject a b) with | some (s, ys) => some (s, xs ++ ys) | none => none)) (splitAt "and" [] us) with
       | x :: _ => some x
       | [] => none
 
@@ -233,7 +233,7 @@ def placeIn (ts : List Ob) (v : Ob) : Ob := .ofNat (fold (fun j (i, t) => if t =
 def varsWith (s : Scope) (p : Ob → Bool) : List Ob := pick (fun (i, x) => if p (x.part 3) then some (Ob.ofNat i) else none) (numbered s)
 
 /-- The object of 'Each A …' and 'No A …', and of what follows 'For each A, …', where `s` is what it speaks of. -/
-def quantified (file : Store) (w : World) (s : Scope) (us : List Ob) : Option Ob := match pathOf file w 20 s us with
+def quantified (schema : Store) (w : World) (s : Scope) (us : List Ob) : Option Ob := match pathOf schema w 20 s us with
   | none => none
   | some (s, legs) =>
     let keys := varsWith s (·.is "each")
@@ -265,12 +265,12 @@ def parted (mark : String) (us : List Ob) : List (List Ob) :=
   (fold (fun (out : List (List Ob) × List Ob) u => if u.is mark then (out.1 ++ [out.2], []) else (out.1, out.2 ++ [u])) ([], []) (us ++ [Ob.ofText mark])).1
 
 /-- 'For each A and B, …': what it speaks of, and what it says of them. -/
-def forEach (file : Store) (us : List Ob) : Option (Scope × List Ob) := match startsWith ["For"] us with
+def forEach (schema : Store) (us : List Ob) : Option (Scope × List Ob) := match startsWith ["For"] us with
   | none => none
   | some rest => match splitAt "," [] rest with
     | [] => none
     | (ms, more) :: _ =>
-      if startsMention ms && all (fun m => isMention m || m.is "and") ms then some ((termsOf file [] (each (fun m => .ofList (put 5 "each" m.items)) (names ms))).2, more) else none
+      if startsMention ms && all (fun m => isMention m || m.is "and") ms then some ((termsOf schema [] (each (fun m => .ofList (put 5 "each" m.items)) (names ms))).2, more) else none
 /-- What a path says of the first `n` of its variables: ⟨fact type, role⟩, or ⟨fact type, ⟨role, …⟩⟩ where they are several. -/
 def rolesFor (w : World) (n : Nat) (s : Scope) (legs : List Ob) : Ob :=
   let (p, ts) := pathObject w s legs
@@ -284,24 +284,24 @@ def everyOne (f : α → Option β) : List α → Option (List β)
 /-- 'exactly one of the following holds: …; …', by how many may hold. -/
 def followings : List (List String × String) :=
   [(["exactly", "one"], "either"), (["at", "most", "one"], "exclusion"), (["at", "least", "one"], "mandatory")]
-def oneOf (file : Store) (w : World) (s : Scope) (us : List Ob) : Option Ob :=
+def oneOf (schema : Store) (w : World) (s : Scope) (us : List Ob) : Option Ob :=
   match pick (fun (ws, kind) => match startsWith (ws ++ ["of", "the", "following", "holds", ":"]) us with | some rest => some (kind, rest) | none => none) followings with
   | [] => none
   | (kind, rest) :: _ =>
-    match everyOne (fun alt => match pathOf file w 20 s alt with
+    match everyOne (fun alt => match pathOf schema w 20 s alt with
         | some (s', legs) => some (rolesFor w s.length s' legs)
         | none => none) (parted ";" rest) with
     | none => none
     | some alts => some (.ofList (kind :: (match s with | [x] => x.part 1 | _ => .nil) :: alts))
 
 /-- 'If some A … then that A …' -/
-def ifThen (file : Store) (w : World) (us : List Ob) : Option Ob := match startsWith ["If"] us with
+def ifThen (schema : Store) (w : World) (us : List Ob) : Option Ob := match startsWith ["If"] us with
   | none => none
   | some rest => match splitAt "then" [] rest with
     | [] => none
-    | (a, b) :: _ => match pathOf file w 20 [] a with
+    | (a, b) :: _ => match pathOf schema w 20 [] a with
       | none => none
-      | some (s, xs) => match pathOf file w 20 s b with
+      | some (s, xs) => match pathOf schema w 20 s b with
         | none => none
         | some (s', ys) =>
           let (p, ts) := pathObject w s xs
@@ -320,51 +320,51 @@ def valuesOf (us : List Ob) : Option Ob := match startsWith ["The", "possible", 
   | _ => none
 
 /-- 'Each A, B combination occurs at most once in the population of A r B.' -/
-def combination (file : Store) (us : List Ob) : Option Ob := match splitAt "combination" [] us with
+def combination (schema : Store) (us : List Ob) : Option Ob := match splitAt "combination" [] us with
   | [] => none
   | (ks, rest) :: _ => match startsWith ["occurs", "at", "most", "once", "in", "the", "population", "of"] rest with
     | none => none
-    | some r => match readingOf file r with
+    | some r => match readingOf schema r with
       | none => none
       | some (f, order) => some (.ofList ["uniqueness", f, .ofList (each (fun m =>
           let i := placeIn (each (fun x => Ob.ofList [x.part 2, x.part 3]) (names r)) (.ofList [m.part 2, m.part 3])
           (drop (i.number - 1) order).headD .nil) (names ks))])
 
 /-- What a sentence asks of every state, as the object of its kind. -/
-def constraintOf (file : Store) (w : World) (us : List Ob) : Option Ob :=
-  match forEach file us with
-  | some (s, us) => (match oneOf file w s us with | some o => some o | none => quantified file w s us)
-  | none => match pick id [valuesOf us, combination file us, ifThen file w us] with
+def constraintOf (schema : Store) (w : World) (us : List Ob) : Option Ob :=
+  match forEach schema us with
+  | some (s, us) => (match oneOf schema w s us with | some o => some o | none => quantified schema w s us)
+  | none => match pick id [valuesOf us, combination schema us, ifThen schema w us] with
     | o :: _ => some o
-    | [] => quantified file w [] us
+    | [] => quantified schema w [] us
 
 /-- '* Each Teacher is an Academic that …': the type, and its rule. -/
-def definitionOf (file : Store) (w : World) (us : List Ob) : Option (Ob × Ob) := match us with
+def definitionOf (schema : Store) (w : World) (us : List Ob) : Option (Ob × Ob) := match us with
   | m :: rest => if !isMention m || !(m.part 5).is "each" then none else
-    let (_, s) := termsOf file [] [m]
-    (match pathOf file w 20 s (.ofList (put 5 "that" m.items) :: rest) with
+    let (_, s) := termsOf schema [] [m]
+    (match pathOf schema w 20 s (.ofList (put 5 "that" m.items) :: rest) with
     | some (s, legs) => some (m.part 2, .ofList ["rule", .ofList [1], .ofList legs, .ofNat s.length])
     | none => none)
   | [] => none
 /-- ⟨rule, head, path, how many variables⟩ and the fact type that it gives, from '… iff …' or '… if …'. -/
-def ruleOf (file : Store) (w : World) (us : List Ob) : Option (Ob × Ob) :=
+def ruleOf (schema : Store) (w : World) (us : List Ob) : Option (Ob × Ob) :=
   let halves := fun (a : String) => splitAt a [] us
   match halves "iff" ++ halves "if" with
-  | [] => definitionOf file w us
-  | (h, b) :: _ => match readingOf file h with
+  | [] => definitionOf schema w us
+  | (h, b) :: _ => match readingOf schema h with
     | none => none
     | some (f, order) =>
-      let (ts, s) := termsOf file [] (names h)
-      match pathOf file w 20 s b with
+      let (ts, s) := termsOf schema [] (names h)
+      match pathOf schema w 20 s b with
       | none => none
       | some (s, legs) => some (f, .ofList ["rule", .ofList (byRole order ts), .ofList legs, .ofNat s.length])
 
 /-- A fact that a sentence states: the fact type and the values, in the order of the roles. -/
-def factOf (file : Store) (us : List Ob) : Option (Ob × List Ob) :=
+def factOf (schema : Store) (us : List Ob) : Option (Ob × List Ob) :=
   let ms := names us
   if ms.isEmpty || any (fun m => (m.part 4).isNil) ms then none
-  else match readingOf file us with
+  else match readingOf schema us with
     | none => none
-    | some (f, order) => some (f, byRole order (each (fun m => file.valueOf (m.part 2) (m.part 4)) ms))
+    | some (f, order) => some (f, byRole order (each (fun m => schema.valueOf (m.part 2) (m.part 4)) ms))
 
 end Ast

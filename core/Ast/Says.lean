@@ -1,4 +1,4 @@
-import Ast.Says.Kinds
+import Ast.Says.App
 /-! What is proven of the definitions that run, the ones that the shared file is written from, and what each proof assumes:
 `lake build Ast.Says` prints it. Nothing is assumed of an app: a state is one whose relations were made by `store`, and a path one that
 compile accepts. -/
@@ -19,3 +19,7 @@ compile accepts. -/
 #print axioms Ast.irreflexive_says
 #print axioms Ast.never_says
 #print axioms Ast.rule_says
+#print axioms Ast.sound_compile
+#print axioms Ast.sound_talk
+#print axioms Ast.app_says
+#print axioms Ast.app_rules

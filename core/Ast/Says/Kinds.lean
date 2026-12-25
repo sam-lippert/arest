@@ -568,10 +568,10 @@ theorem facts_says (made : w.Made) {f : Ob} {vs : List Ob} (work : ∃ after, w.
     rw [ey, Ob.den_ofList, values_mean a' g (known e' he), m]
 
 /-- **A rule has just the facts of its definition**: those for which some values make the head and every leg of its path hold. -/
-theorem rule_says (h : Ob) (k : (w.look h).kind = "rule") (work : ∃ q after, w.able ((w.look h).part 3).items q = some after) (xs : List Obj) :
+theorem rule_says (h : Ob) (k : (w.look h).kind = "rule") {deep : Nat} (work : ∃ q after, ableTo w deep ((w.look h).part 3).items q = some after) (xs : List Obj) :
     w.meaning.P h.den xs ↔ ∃ env, xs = ((w.look h).part 2).items.map (fun t => mean env t.den) ∧ ∀ leg ∈ ((w.look h).part 3).items, Holds w.meaning leg.den env := by
   obtain ⟨q, after, ab⟩ := work
-  rw [(meaning_populated w 1000).rule h k q after ab]
+  rw [(meaning_populated w deep).rule h k q after ab]
   refine exists_congr fun env => ?_
   rw [← Ob.den_part, ← Ob.den_part, Ob.den_items, Ob.den_items, List.map_map, den_mem]
   rfl

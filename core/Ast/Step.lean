@@ -90,10 +90,10 @@ def unfounded (w : World) (c : Course) (changes : List Ob) : List Ob :=
   let tell := fun (r v : Ob) => Ob.ofList [r.part 3, (r.part 1).shown ++ " " ++ quoted (written v)]
   gather (fun x =>
     if (x.part 1).is "+" then gather (fun (t, v) => gather (fun r =>
-        if comes (r.part 2) v || holds w.file (home (w.look (r.part 2))) v.items then [] else [tell r v]) (w.file.rows "Objectifies" [(1, t)]))
-      (zip (w.file.rolesOf (x.part 2)) (x.part 3).items)
+        if comes (r.part 2) v || holds w.file (home (w.look (r.part 2))) v.items then [] else [tell r v]) (w.schema.rows "Objectifies" [(1, t)]))
+      (zip (w.schema.rolesOf (x.part 2)) (x.part 3).items)
     else gather (fun r => if comes (x.part 2) (x.part 3) || !holds c.file (home (w.look (x.part 2))) (x.part 3).items then [] else [tell r (x.part 3)])
-      (w.file.rows "Objectifies" [(2, x.part 2)])) c.todo
+      (w.schema.rows "Objectifies" [(2, x.part 2)])) c.todo
 
 /-! ### Validate -/
 
@@ -114,14 +114,20 @@ def offenders (w : World) (a : Ob) : List Ob :=
 
 /-! ### Emit -/
 
+/-- The state D as a step finds it. -/
+def world (d : Store) : World :=
+  let file := (d.at' "FILE").asStore
+  { d := (d.at' "DEFS").asStore, schema := (d.at' "SCHEMA").asStore, file, old := file }
+
 structure Outcome where
   accepted : Bool
   lines : List String
   file : Store
   deriving Inhabited
 
-def step (d file : Store) (changes : List Ob) : Outcome :=
-  let w : World := { d, file, old := file }
+def step (d : Store) (changes : List Ob) : Outcome :=
+  let w := world d
+  let file := w.file
   match keep (fun x => (home (w.look (x.part 2))).isNil) changes with
   | x :: _ => { accepted := false, file, lines := [match (w.look (x.part 2)).part 2 with | s => s.shown] }
   | [] =>
@@ -136,7 +142,7 @@ def step (d file : Store) (changes : List Ob) : Outcome :=
     let found := gather (offenders w) (distinct (gather (fun x => puts (checks.at' (x.part 2)) x) c.done))
     let said := each (fun s =>
       let who := distinct (each (·.part 2) (keep (fun x => x.part 1 == s) found))
-      let row := (file.rows "Constraint" [(1, s)]).headD .nil
+      let row := (w.schema.rows "Constraint" [(1, s)]).headD .nil
       (!(row.part 2).is "obligatory", (row.part 3).shown ++ (match keep (fun x => x.shown != "") who with | [] => "" | who => " (" ++ Text.join "; " (each Ob.shown who) ++ ")"))) (distinct (each (·.part 1) found))
     match keep (·.1) said with
     | [] => { accepted := true, file := c.file, lines := each (·.2) said }

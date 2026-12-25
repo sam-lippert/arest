@@ -9,10 +9,11 @@ its path agrees with (Codd 1970, section 2; 1972). `Ast.Says` has the meaning of
 which all its legs hold. -/
 namespace Ast
 
-/-- The state D (14.3) as a step finds it: the cells that define the app, the relations of FILE, and those of FILE as it
-was before the step. -/
+/-- The state D (14.3) as a step finds it: the definitions of the app, each in a cell under its name; the relations of the metamodel, which say
+what its schema is; the relations of FILE; and those of FILE as it was before the step. -/
 structure World where
   d : Store
+  schema : Store
   file : Store
   old : Store
   deriving Inhabited
