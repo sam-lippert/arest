@@ -1,6 +1,6 @@
 #!/bin/sh
 # On every host: each function it has of its own gives what its definition in the file gives (`laws`), and the examples
-# get the same answers, byte for byte. hosts/check.sh [host ...]
+# get the same answers, byte for byte. Then every definition is lifted to a closed λ-term. hosts/check.sh [host ...]
 cd "$(dirname "$0")/.." || exit 1
 out=$(mktemp -d)
 node() { command node --stack-size=4000 hosts/js/arest.js "$@"; }
@@ -19,4 +19,5 @@ for h in "$@"; do
     echo "$h: $(head -1 "$out/$h"), $(grep -o '[0-9]* of [0-9]* answers' "$out/$h" | awk '{a+=$1; b+=$3} END {print a " of " b}') answers as due"
   else bad=1; echo "$h does not answer as $1 does"; fi
 done
+command node hosts/js/lift.js || bad=1
 exit $bad
