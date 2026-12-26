@@ -37,6 +37,8 @@ def basis : Std.HashMap Name (Nat × (Array T → T)) := .ofList <|
   let same (n : Name) : Name × Nat × (Array T → T) := (n, 1, (·[0]!))
   [ p ``Nat.add 2 "+", p ``Nat.sub 2 "monus", p ``Nat.mul 2 "*", p ``Nat.div 2 "/", p ``Nat.mod 2 "mod",
     p ``Nat.decEq 2 "eq", p ``Nat.beq 2 "eq", p ``instDecidableEqNat 2 "eq", p ``Nat.decLt 2 "lt", p ``Nat.blt 2 "lt",
+    -- the compiler divides by a power of two so
+    (``Nat.shiftRight, 2, fun a => match a[1]! with | .num k => .prim "/" #[a[0]!, .num (2 ^ k)] | _ => .bot),
     (``Nat.decLe, 2, le), (``Nat.ble, 2, le),
     (``Nat.succ, 1, fun a => .prim "+" #[a[0]!, .num 1]), (``Nat.pred, 1, fun a => .prim "monus" #[a[0]!, .num 1]),
     (``String.append, 2, fun a => text a), (``Ast.Text.cat, 2, fun a => text a),
@@ -82,7 +84,9 @@ def unary : List String := ["id", "tl", "null", "atom", "chars", "text", "code",
 def registered : List String := ["file"]
 
 /-- The abilities: what every kind of object can be asked. A call of one is application, by metacomposition. -/
-def abilities : List Name := [``Ast.join, ``Ast.fits, ``Ast.ready, ``Ast.cost, ``Ast.speaks, ``Ast.reads, ``Ast.asks, ``Ast.gives, ``Ast.home, ``Ast.tolds, ``Ast.tells, ``Ast.run]
+def abilities : List Name := [``Ast.join, ``Ast.fits, ``Ast.ready, ``Ast.cost, ``Ast.speaks, ``Ast.brings, ``Ast.keeps, ``Ast.compares', ``Ast.together, ``Ast.reads,
+  ``Ast.denies, ``Ast.seeks, ``Ast.sources, ``Ast.width, ``Ast.figure, ``Ast.arity, ``Ast.tests, ``Ast.asks, ``Ast.formed, ``Ast.supplies, ``Ast.needs, ``Ast.gives,
+  ``Ast.allows, ``Ast.home, ``Ast.tolds, ``Ast.tells, ``Ast.couples, ``Ast.run]
 
 structure Known where
   decl : Decl .pure
@@ -390,6 +394,7 @@ partial def T.weight : T → Nat
   | .cond c a b => 1 + c.weight + a.weight + b.weight
   | .bind _ e b => 1 + e.weight + b.weight
   | .jp _ _ b k => 1 + b.weight + k.weight
+  | .text s => 1 + s.length / 40
   | _ => 1
 where many (xs : Array T) : Nat := xs.foldl (fun n x => n + x.weight) 0
 
@@ -767,7 +772,7 @@ def run (roots : List Name) (kinds : Kinds) : M (Array (String × String)) := do
     for i in [0:x.decl.params.size] do
       let p := x.decl.params[i]!
       if x.keep[i]! then ps := ps.push p.fvarId.name else s := s.insert p.fvarId .bot
-    let t ← codeT s x.code
+    let t ← try codeT s x.code catch e => throwError "{n}: {e.toMessageData}"
     let lift := fun (qs : Array Name) (b : T) => do
       let k := (← get).lifted + 1
       let f := Name.num n k

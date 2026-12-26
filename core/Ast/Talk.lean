@@ -1,4 +1,4 @@
-import Ast.Say
+import Ast.Compile
 /-! What is said to an app, and what it answers. A line is an input x: the entity it speaks of, and what is asked of it. -/
 namespace Ast
 open Sq
@@ -48,11 +48,11 @@ def doAsk (x : Ob) (d : Store) : Answer :=
     | xs => (if vs.isEmpty then [Text.join ", " (each written (sorted (each (·.part 1) xs)))]
       else each (fun row => Text.join ", " (each written row.items)) (sortedBy (fun a b => beforeAll (gather atoms a.items) (gather atoms b.items)) xs), d)
 
-/-- ⟨possible, type⟩: those that the readings say are possible. -/
+/-- ⟨values of, type⟩: those that the readings say are possible. -/
 def doValues (x : Ob) (d : Store) : Answer :=
   let w := world d
   let line := w.schema.lineOf (x.part 2)
-  match gather (fun r => let o := w.look (r.part 1); if (o.part 1).is "among" && member (o.part 2) line then [drop 2 o.items] else []) (w.schema.rows "Constraint" []) with
+  match gather (fun r => let vs := allows (w.look (r.part 1)); if member ((vs.part 1).part 1) line then [vs.items.tail] else []) (w.schema.rows "Constraint" []) with
   | vs :: _ => ([Text.join ", " (each written vs)], d)
   | [] => (["No values of " ++ (x.part 2).shown ++ " are given"], d)
 
@@ -77,7 +77,7 @@ def doTables (_x : Ob) (d : Store) : Answer :=
   let schema := schemaOf d
   let own := keep (fun r => (schema.rows "Library" [(1, r.part 1)]).isEmpty) (schema.rows "Fact Type" [])
   let w := world d
-  let ts := distinct (gather (fun r => let o := home (w.look (r.part 1)); if o.isNil then [] else [o.part 2]) own)
+  let ts := distinct (gather (fun r => let o := home (w.look (r.part 1)); if o.isNil then [] else [o.part 2]) (own ++ schema.rows "Independent" [(2, .nil)]))
   let uniques := schema.rows "Unique" []
   let keys := distinct (each (keyIn w) (keep (fun u => (u.part 1).atomic) uniques ++ keep (fun u => !(u.part 1).atomic) uniques))
   let tables := each (fun t => camel t.shown ++ "(" ++ Text.join ", " (each (fun c =>
@@ -85,7 +85,7 @@ def doTables (_x : Ob) (d : Store) : Answer :=
     if (c.part 4).is "T" then "*" ++ n else if (c.part 5).is "T" then "[" ++ n ++ "]" else n) (schema.rows "Column" [(1, t)])) ++ ")" ++ Text.join "" (pick (fun k =>
       let cs := each (fun c => (schema.rows "Column" [(1, t), (2, c)]).headD .nil) (k.part 2).items
       if k.part 1 == t && !all (fun c => (c.part 4).is "T") cs then some (" unique (" ++ Text.join ", " (each (fun c => (c.part 3).shown) cs) ++ ")") else none) keys)) ts
-  let views := pick (fun r => if !(schema.rows "Rule" [(2, r.part 1)]).isEmpty then
+  let views := pick (fun r => if !(schema.rows "Rule" [(2, r.part 1)]).isEmpty && (repeats (r.part 1)).isNil then
     some ("view " ++ camel (r.part 1).shown ++ "(" ++ Text.join ", " (each Ob.shown (numberedNames [] (schema.rolesOf (r.part 1)))) ++ ")") else none) own
   (tables ++ views, d)
 
@@ -93,7 +93,7 @@ def doNothing (x : Ob) (d : Store) : Answer := (each Ob.shown x.items.tail, d)
 
 /-- `(ρ⟨verb, …⟩):D` -/
 ability run (x : Ob) (d : Store) : Answer := (["rejected: nothing is asked"], d) where
-  "step" => doStep, "ask" => doAsk, "possible" => doValues, "tables" => doTables, "say" => doNothing
+  "step" => doStep, "ask" => doAsk, "values of" => doValues, "tables" => doTables, "say" => doNothing
 
 /-! ### From a line to an input -/
 
@@ -119,13 +119,13 @@ def meant (schema : Store) (us : List Ob) : List String :=
 def question (d : Store) (line : String) : Ob :=
   let us := unitsOf d line
   let w := world d
-  match pathOf w.schema w false 20 [] us with
+  match pathOf w 20 false [] us with
   | some (s, legs) =>
     let legs := rooted w s [] [] legs
     let what := pick (fun (i, x) => if (x.part 3).is "what" then some (Ob.ofList [x.part 1, .ofNat i]) else none) (numbered s)
     .ofList ["ask", .ofList legs, .ofNat s.length, .ofList what]
   | none => match us with
-    | [m, v] => if isMention m && v.is "values" then .ofList ["possible", m.part 2] else .ofList ["say", rejected (noReading us)]
+    | [m, v] => if isMention m && v.is "values" then .ofList ["values of", m.part 2] else .ofList ["say", rejected (noReading us)]
     | _ => match meant w.schema us with
       | [] => .ofList ["say", rejected (noReading us)]
       | rs => .ofList ["say", "the reading is: " ++ Text.join "; " rs]

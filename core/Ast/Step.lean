@@ -1,4 +1,5 @@
 import Ast.Rmap
+import Ast.Say
 /-! One command is one step (AREST, Definition Command): resolve puts what is said into FILE, derive follows what that leads to,
 validate applies each constraint that reads a change to the ways that the change concerns, and emit answers. The state goes on
 only where no constraint that must hold is broken.
@@ -125,18 +126,21 @@ def offenders (w : World) (a : Ob) : List Ob :=
     let one := Text.join ", " (gather (fun (k, v) => if v.isNil then [] else [sayValue (k.part 1) v]) (zip keys g.items))
     let more := each (fun m =>
       let these := match unify (some (blank (dn.part 1).number)) vars g.items with | some e => w.ask path e | none => []
-      (m.part 1).shown ++ " " ++ Text.join ", " (each (fun v => quoted (written (v.part 1))) (project [m.part 2] these))) (dn.part 4).items
-    .ofList [a.part 1, if more.isEmpty then one else one ++ ": " ++ Text.join ", " more]) (project vars (w.ask path (a.part 3)))
+      let vs := each (fun (v : Ob) => written (v.part 1)) (project [m.part 2] these)
+      if (m.part 1).isNil then Text.join ", " vs else (m.part 1).shown ++ " " ++ Text.join ", " (each quoted vs)) (dn.part 4).items
+    .ofList [a.part 1, Text.join ": " (keep (fun x => x != "") [one, Text.join ", " more])]) (project vars (w.ask path (a.part 3)))
 
 /-- Every denial, to be asked of all there is. -/
 def everything (w : World) : List Ob := each (fun x => Ob.ofList [x.part 1, x.part 2, blank ((x.part 3).part 1).number]) (denials w)
 
 /-! ### Emit -/
 
+/-- What an app is, without its population. -/
+def appOf (d : Store) : World := { d := (d.at' "DEFS").asStore, schema := (d.at' "SCHEMA").asStore, file := .empty, old := .empty }
 /-- The state D as a step finds it. -/
 def world (d : Store) : World :=
   let file := (d.at' "FILE").asStore
-  { d := (d.at' "DEFS").asStore, schema := (d.at' "SCHEMA").asStore, file, old := file }
+  { appOf d with file, old := file }
 
 structure Outcome where
   accepted : Bool
@@ -168,17 +172,51 @@ def byItself (w : World) (x : Ob) : String := match w.schema.rows "Objectifies" 
   | r :: _ => (r.part 3).shown ++ " (" ++ sayValue (r.part 1) (x.part 2) ++ ")"
   | [] => (x.part 1).shown ++ " (" ++ Text.join ", " (each (fun v => quoted (written v)) (x.part 2).items) ++ ")"
 
+/-- What a change says of facts. One that comes brings the things with it that are there by themselves. A thing that goes takes the facts of its own
+row along, and one that comes is there by the facts that come with it, where it is not of an independent type. -/
+def facts' (w : World) (tables : Store) (x : Ob) : List Ob :=
+  let t := x.part 2
+  let own := if (homeOf w t).isNil && w.schema.isType t then [] else [x]
+  if (x.part 1).is "+" then pick (fun r => if (r.part 2).isNil then none else some (change "+" (r.part 1) [(x.part 3).part (r.part 3).number])) (w.schema.rows "Independent" [(2, t)]) ++ own
+  else if !w.schema.isType t then own else
+    let r := w.schema.root t
+    let rows := rowsOf w.file r [oneOr (upTo (w.schema.width r).length)] (x.part 3).items
+    distinct (gather (fun (e : Ob) => if ((e.part 2).part 5).isNil then [] else each (fun vs => change "-" (e.part 1) vs.items) (gather (fun c => factOf' (e.part 2) (c.part 3)) rows)) (tables.at' r).items ++ own)
+/-- The facts that speak of a thing, some of them. -/
+def speakOf (w : World) (t v : Ob) : List String :=
+  take 5 (gather (fun r =>
+    let f := r.part 1
+    if (homeOf w f).isNil then [] else
+      each (fun (vs : Ob) => sayFactOf w f vs.items) (w.facts f (each (fun i => if i == r.part 2 then v else .nil) (upTo (w.schema.rolesOf f).length)))) (w.schema.playedBy t))
+/-- Why a thing can't be there by itself: what is asked of each of its type, or else that it is to fill one of the roles there are for it. -/
+def needed (w : World) (t v : Ob) : List String :=
+  let who := " (" ++ sayValue t v ++ ")"
+  if !(w.schema.rows "Rule" [(2, t)]).isEmpty then [givenBy w t ++ who] else
+    match keep (fun r => member (needs (w.look (r.part 1))) (w.schema.lineOf t)) (w.schema.rows "Constraint" []) with
+    | [] =>
+      let roles := pick (fun (r : Ob) => if (homeOf w (r.part 1)).isNil then none else some (Ob.ofList [r.part 1, r.part 2])) (w.schema.playedBy t)
+      if roles.isEmpty then ["nothing speaks of " ++ t.shown] else each (· ++ who) (saying w [.ofList ("mandatory" :: t :: roles)])
+    | rs => each (fun r => (r.part 3).shown ++ who) rs
+/-- Why what is said of a thing is not so, when the facts are in FILE. -/
+def unlike (now : World) (x : Ob) : List String :=
+  let t := x.part 2
+  let v := (x.part 3).part 1
+  if !now.schema.isType t then [] else if (x.part 1).is "-" then speakOf now t v
+  else if (now.facts t [v]).isEmpty then needed now t v else []
+
 /-- What is said put into FILE, and the questions that this asks, unless what is said can't be. -/
 def said (w : World) (tables : Store) (changes : List Ob) : Except (List String) (World × List Ob) :=
-  match keep (fun x => (homeOf w (x.part 2)).isNil) changes with
+  let facts := gather (facts' w tables) changes
+  match keep (fun x => (homeOf w (x.part 2)).isNil) facts with
   | x :: _ => .error [givenBy w (x.part 2)]
   | [] =>
-    let c := resolve w tables changes
+    let c := resolve w tables facts
     let now := { w with file := c.file }
     let told := distinct (toldBy tables w.file c.file c.touched)
-    match unsaid w now told changes with
-    | x :: _ => .error [byItself w (.ofList x.items.tail)]
-    | [] => .ok (now, told)
+    match gather (unlike now) changes, unsaid w now told facts with
+    | [], [] => .ok (now, told)
+    | [], x :: _ => .error [byItself w (.ofList x.items.tail)]
+    | lines, _ => .error lines
 
 def step (d : Store) (changes : List Ob) : Outcome :=
   let w := world d

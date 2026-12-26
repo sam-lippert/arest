@@ -1,4 +1,4 @@
-import Ast.Base
+import Ast.Figures
 /-! A path is a formula of Codd's calculus: its legs joined by "and", with what is known of its variables. A leg is an object,
 ⟨fact type, term, …⟩ or one of the kinds below, and a term is a number, the variable of that number, or ⟨CONST, x⟩.
 
@@ -21,8 +21,8 @@ structure World where
 /-- The object that a name stands for: the app's own, or else the kind of that name. Any other object stands for itself. -/
 def World.look (w : World) (k : Ob) : Ob := if k.atomic then w.d.fetch (.ofList [k]) k else k
 
-/-- The ways in which a path holds that agree with one. -/
-abbrev Ask := List Ob → Ob → List Ob
+/-- The ways in which a path holds in a state that agree with one. -/
+abbrev Ask := World → List Ob → Ob → List Ob
 
 /-! ### Terms and ways -/
 
@@ -59,6 +59,7 @@ def isKnown (e t : Ob) : Bool := !(value t e).isNil
 def numeral (x : Ob) : Option (Bool × Nat × String) :=
   if !x.atomic then none else
   let s := x.shown
+  if Text.allDigits s then some (false, Text.toNat s, "") else
   let less := Text.starts s "-"
   match Text.split (if less then Text.rest s 1 else s) "." with
   | [a] => if Text.allDigits a then some (less, Text.toNat a, "") else none
@@ -116,16 +117,16 @@ def factJoin (o : Ob) (_ask : Ask) (leg : Ob) (w : World) (e : Ob) : List Ob :=
 
 /-- ⟨rule, ⟨term of each role, …⟩, path, how many variables⟩: the projection of the ways of a path. One without a name, ⟨rule, ⟨1, …⟩,
 path, how many, ⟨type, …⟩⟩, is a path as a fact type of its own. -/
-def ruleJoin (o : Ob) (ask : Ask) (leg : Ob) (_w : World) (e : Ob) : List Ob :=
+def ruleJoin (o : Ob) (ask : Ask) (leg : Ob) (w : World) (e : Ob) : List Ob :=
   let hs := (o.part 2).items
   let ts := leg.items.tail
   match unify (some (blank (o.part 4).number)) hs (values ts e) with
   | none => []
-  | some s => Sq.pick (fun vs => unify (some e) ts vs.items) (project hs (ask (o.part 3).items s))
+  | some s => Sq.pick (fun vs => unify (some e) ts vs.items) (project hs (ask w (o.part 3).items s))
 
 /-- ⟨any, name or object, …⟩: the union of what several say. -/
-def anyJoin (o : Ob) (ask : Ask) (leg : Ob) (_w : World) (e : Ob) : List Ob :=
-  distinct (Sq.gather (fun x => ask [.ofList (x :: leg.items.tail)] e) o.items.tail)
+def anyJoin (o : Ob) (ask : Ask) (leg : Ob) (w : World) (e : Ob) : List Ob :=
+  distinct (Sq.gather (fun x => ask w [.ofList (x :: leg.items.tail)] e) o.items.tail)
 
 /-- ⟨type, ⟨relation, column, own column, flag⟩, …⟩: whatever plays a role of the type, which is the union of the projections on those columns,
 of the rows that say something in the own one. -/
@@ -138,8 +139,8 @@ def typeJoin (o : Ob) (_ask : Ask) (leg : Ob) (w : World) (e : Ob) : List Ob :=
   else if member v found then [e] else []
 
 /-- ⟨none, path, ⟨variable, …⟩⟩: the path does not hold with these of its variables as they are. -/
-def noneJoin (_o : Ob) (ask : Ask) (leg : Ob) (_w : World) (e : Ob) : List Ob :=
-  if (ask (leg.part 2).items (only (leg.part 3).items e)).isEmpty then [e] else []
+def noneJoin (_o : Ob) (ask : Ask) (leg : Ob) (w : World) (e : Ob) : List Ob :=
+  if (ask w (leg.part 2).items (only (leg.part 3).items e)).isEmpty then [e] else []
 
 /-- ⟨other, ⟨term, …⟩, ⟨term, …⟩⟩: these are not all the same. -/
 def otherJoin (_o : Ob) (_ask : Ask) (leg : Ob) (_w : World) (e : Ob) : List Ob :=
@@ -150,33 +151,74 @@ def lessJoin (_o : Ob) (_ask : Ask) (leg : Ob) (_w : World) (e : Ob) : List Ob :
   | [a, b] => if before a b then [e] else []
   | _ => []
 
-/-- ⟨count, result, ⟨variable, …⟩, path, ⟨variable, …⟩⟩: how many different values the first have on the path with the last, which the rest speaks
-of too, as they are. Where the path has none that is 0. -/
-def countJoin (_o : Ob) (ask : Ask) (leg : Ob) (_w : World) (e : Ob) : List Ob :=
-  match bind (some e) (leg.part 2) (.ofNat (project (leg.part 3).items (ask (leg.part 4).items (only (leg.part 5).items e))).length) with
-  | some e => [e]
-  | none => []
+/-- The rows of what is counted or added: the values of its variables in each way that its path has with those that the rest speaks of too, as they are. -/
+def rowsFor (ask : Ask) (leg : Ob) (w : World) (e : Ob) : List Ob := project (leg.part 3).items (ask w (leg.part 4).items (only (leg.part 5).items e))
+/-- The ways in which the result is one of these. -/
+def resulting (leg e : Ob) (vs : List Ob) : List Ob := Sq.pick (fun v => bind (some e) (leg.part 2) v) vs
+/-- ⟨count, result, ⟨variable, …⟩, path, ⟨variable, …⟩, what the result is called⟩: how many different values the first have on the path with the last, which
+the rest speaks of too, as they are. Where the path has none that is 0. -/
+def countJoin (_o : Ob) (ask : Ask) (leg : Ob) (w : World) (e : Ob) : List Ob := resulting leg e [.ofNat (rowsFor ask leg w e).length]
+/-- ⟨sum, …⟩, and so min and max: of what the first variable is in each of these rows. Where there is none there is no result. -/
+def sumJoin (_o : Ob) (ask : Ask) (leg : Ob) (w : World) (e : Ob) : List Ob := resulting leg e (sumOf (Sq.each (fun row => (row.part 1).shown) (rowsFor ask leg w e)))
+/-- Those that none of the others comes before: one, or several that are only written in different ways. One is found first, which leaves few to look at. -/
+def firsts (before : Ob → Ob → Bool) : List Ob → List Ob
+  | [] => []
+  | x :: xs =>
+    let best := Sq.fold (fun a b => if before b a then b else a) x xs
+    Sq.keep (fun a => !Sq.any (fun b => before b a) (x :: xs)) (Sq.keep (fun a => !before best a) (x :: xs))
+def minJoin (_o : Ob) (ask : Ask) (leg : Ob) (w : World) (e : Ob) : List Ob := resulting leg e (firsts before (Sq.each (·.part 1) (rowsFor ask leg w e)))
+def maxJoin (_o : Ob) (ask : Ask) (leg : Ob) (w : World) (e : Ob) : List Ob := resulting leg e (firsts (fun a b => before b a) (Sq.each (·.part 1) (rowsFor ask leg w e)))
 
-/-- `(ρ leg):⟨way, D⟩`, by the object that the leg names first. -/
-ability join (o : Ob) (ask : Ask) (leg : Ob) (w : World) (e : Ob) : List Ob := [] where
-  "fact" => factJoin, "rule" => ruleJoin, "any" => anyJoin, "type" => typeJoin,
-  "none" => noneJoin, "other" => otherJoin, "precedes" => lessJoin, "count" => countJoin
+/-- ⟨function, name⟩: what a function makes of what fills the other roles fills the first one, and what passes a test does. -/
+def inputs (o leg : Ob) : List Ob := if tests (.ofList o.items.tail) then leg.items.tail else leg.items.tail.tail
+def functionJoin (o : Ob) (_ask : Ask) (leg : Ob) (_w : World) (e : Ob) : List Ob := match figure (.ofList o.items.tail) (Sq.each Ob.shown (values (inputs o leg) e)) with
+  | none => []
+  | some v => if tests (.ofList o.items.tail) then [e] else resulting leg e [v]
 
 /-! ### What a leg speaks of -/
 
 def variables (ts : List Ob) : List Ob := distinct (Sq.keep Ob.atomic ts)
+def anySources (o : Ob) : List Ob := o.items.tail
+def leastSources (o : Ob) : List Ob := Sq.drop 3 o.items
+/-- The objects that give the facts of a name together. -/
+ability sources (o : Ob) : List Ob := [o] where "any" => anySources, "least" => leastSources
+def factWidth (o : Ob) : Nat := (o.part 3).items.length
+def ruleWidth (o : Ob) : Nat := (o.part 2).items.length
+/-- How many roles the facts have that an object gives. -/
+ability width (o : Ob) : Nat := 1 where "fact" => factWidth, "rule" => ruleWidth
 def ownVars (_o leg : Ob) : List Ob := variables leg.items.tail
 def noneVars (_o leg : Ob) : List Ob := variables (leg.part 3).items
 def otherVars (_o leg : Ob) : List Ob := variables ((leg.part 2).items ++ (leg.part 3).items)
 def countVars (_o leg : Ob) : List Ob := variables (leg.part 2 :: (leg.part 5).items)
 /-- The variables that a leg shares with the path it is in. They are known in the ways that it gives. -/
 ability speaks (o : Ob) (leg : Ob) : List Ob := ownVars o leg where
-  "none" => noneVars, "other" => otherVars, "count" => countVars
+  "none" => noneVars, "other" => otherVars, "count" => countVars, "sum" => countVars, "min" => countVars, "max" => countVars
 def bringsNone (_o _leg : Ob) : List Ob := []
 def countBrings (_o leg : Ob) : List Ob := variables [leg.part 2]
+def functionBrings (o leg : Ob) : List Ob := if tests (.ofList o.items.tail) then [] else countBrings o leg
 /-- Those of them that the leg finds values for. It asks for the others as they are. -/
 ability brings (o : Ob) (leg : Ob) : List Ob := ownVars o leg where
-  "none" => bringsNone, "other" => bringsNone, "precedes" => bringsNone, "count" => countBrings
+  "none" => bringsNone, "other" => bringsNone, "precedes" => bringsNone, "function" => functionBrings, "count" => countBrings, "sum" => countBrings, "min" => countBrings,
+  "max" => countBrings
+def finds' (o : Ob) (_inside : Ob → List Ob) (leg : Ob) : List Ob := brings o leg
+def calculated (_o : Ob) (_inside : Ob → List Ob) (_leg : Ob) : List Ob := []
+def ruleKeeps (o : Ob) (inside : Ob → List Ob) (leg : Ob) : List Ob :=
+  let vs := inside (o.part 3)
+  Sq.pick (fun (h, t) => if t.atomic && (!h.atomic || member h vs) then some t else none) (Sq.zip (o.part 2).items leg.items.tail)
+def anyKeeps (o : Ob) (inside : Ob → List Ob) (leg : Ob) : List Ob :=
+  if (leg.part 1).atomic then ownVars o leg else
+    Sq.keep (fun t => Sq.all (fun x => member t (inside (.ofList [.ofList (x :: leg.items.tail)]))) o.items.tail) (ownVars o leg)
+/-- Those that a leg finds a value for among what is stated, and doesn't calculate: `inside` tells them for a path in it. -/
+ability keeps (o : Ob) (inside : Ob → List Ob) (leg : Ob) : List Ob := finds' o inside leg where "function" => calculated, "rule" => ruleKeeps, "any" => anyKeeps
+def notOfValues (_o : Ob) (_again : Ob → Bool) (_leg : Ob) : Bool := false
+def ofTwoValues (_o : Ob) (_again : Ob → Bool) (_leg : Ob) : Bool := true
+def noneOfValues (_o : Ob) (again : Ob → Bool) (leg : Ob) : Bool := Sq.all again (leg.part 2).items
+/-- Whether a leg says something of values alone. -/
+ability compares' (o : Ob) (again : Ob → Bool) (leg : Ob) : Bool := notOfValues o again leg where
+  "none" => noneOfValues, "other" => ofTwoValues, "precedes" => ofTwoValues
+def ofValues (w : World) : Nat → Ob → Bool
+  | 0, _ => false
+  | deep + 1, leg => compares' (w.look (leg.part 1)) (ofValues w deep) leg
 def aloneIs (_o _leg : Ob) : Ob := .nil
 def countOf (_o leg : Ob) : Ob := if (leg.part 5).items.length < 2 then .nil else .ofList [leg.part 5, leg.part 4]
 /-- The several things that a leg speaks of together, with the path on which they occur: ⟨⟨variable, …⟩, path⟩. -/
@@ -197,11 +239,24 @@ def noneReads (_o : Ob) (reads : Ob → List Ob) (leg : Ob) : List Ob := let vs 
 def otherReads (_o : Ob) (_reads : Ob → List Ob) (_leg : Ob) : List Ob := []
 def countReads (_o : Ob) (reads : Ob → List Ob) (leg : Ob) : List Ob := let vs := (leg.part 5).items; withinOf reads (leg.part 4) vs vs
 ability reads (o : Ob) (again : Ob → List Ob) (leg : Ob) : List Ob := ownReads o again leg where
-  "rule" => ruleReads, "any" => anyReads, "none" => noneReads, "other" => otherReads, "precedes" => otherReads, "count" => countReads
+  "rule" => ruleReads, "any" => anyReads, "none" => noneReads, "other" => otherReads, "precedes" => otherReads, "function" => otherReads, "count" => countReads,
+  "sum" => countReads, "min" => countReads, "max" => countReads
 /-- What a leg depends on. A leg that goes deeper than this depends on a name that nothing has, and `Compile` refuses that. -/
 def readsOf (w : World) : Nat → Ob → List Ob
   | 0, _ => [.ofList [.nil]]
   | deep + 1, leg => reads (w.look (leg.part 1)) (readsOf w deep) leg
+
+def deniesNone (_o : Ob) (_reads _again : Ob → List Ob) (_leg : Ob) : List Ob := []
+def deniesAll (_o : Ob) (reads _again : Ob → List Ob) (leg : Ob) : List Ob := Sq.each (fun x => x.part 1) (reads leg)
+def ruleDenies (o : Ob) (_reads again : Ob → List Ob) (_leg : Ob) : List Ob := Sq.gather again (o.part 3).items
+def anyDenies (o : Ob) (_reads again : Ob → List Ob) (leg : Ob) : List Ob :=
+  if (leg.part 1).atomic then [] else Sq.gather (fun x => again (.ofList (x :: leg.items.tail))) o.items.tail
+/-- The names that a leg depends on by what they don't have, or by how much they have. -/
+ability denies (o : Ob) (reads : Ob → List Ob) (again : Ob → List Ob) (leg : Ob) : List Ob := deniesNone o reads again leg where
+  "none" => deniesAll, "count" => deniesAll, "sum" => deniesAll, "min" => deniesAll, "max" => deniesAll, "rule" => ruleDenies, "any" => anyDenies
+def deniesOf (w : World) : Nat → Ob → List Ob
+  | 0, _ => []
+  | deep + 1, leg => denies (w.look (leg.part 1)) (readsOf w deep) (deniesOf w deep) leg
 
 /-! ### The order of the legs. Natural join gives the same in any order. The leg that leads to the fewest rows comes first, and one
 that only restricts comes when what it speaks of is known. -/
@@ -211,8 +266,10 @@ def noneReady (_o leg e : Ob) : Bool := allKnown (leg.part 3).items e
 def otherReady (_o leg e : Ob) : Bool := allKnown (leg.part 2).items e && allKnown (leg.part 3).items e
 def lessReady (_o leg e : Ob) : Bool := allKnown leg.items.tail e
 def countReady (_o leg e : Ob) : Bool := allKnown (leg.part 5).items e
+def functionReady (o leg e : Ob) : Bool := allKnown (inputs o leg) e
 ability ready (o : Ob) (leg : Ob) (e : Ob) : Bool := true where
-  "none" => noneReady, "other" => otherReady, "precedes" => lessReady, "count" => countReady
+  "none" => noneReady, "other" => otherReady, "precedes" => lessReady, "function" => functionReady, "count" => countReady, "sum" => countReady, "min" => countReady,
+  "max" => countReady
 
 def openIn (ts : List Ob) (e : Ob) : Nat := (Sq.keep (fun t => !isKnown e t) ts).length
 def readCost (_o leg e : Ob) : Nat :=
@@ -224,7 +281,8 @@ def noneCost (_o _leg _e : Ob) : Nat := 20
 def countCost (_o _leg _e : Ob) : Nat := 40
 /-- How much there is to read for a leg in a way like this one. -/
 ability cost (o : Ob) (leg : Ob) (e : Ob) : Nat := 0 where
-  "fact" => readCost, "rule" => ruleCost, "any" => ruleCost, "type" => readCost, "none" => noneCost, "count" => countCost
+  "fact" => readCost, "rule" => ruleCost, "any" => ruleCost, "least" => ruleCost, "asked" => readCost, "type" => readCost, "none" => noneCost, "count" => countCost,
+  "sum" => countCost, "min" => countCost, "max" => countCost
 
 /-- The leg to take first in ways like this one, with its cost before it and the other legs after it. -/
 def pickLeg (w : World) (e : Ob) : List Ob → Option (Nat × Ob × List Ob)
@@ -243,17 +301,97 @@ def plan (w : World) : Nat → List Ob → Ob → List Ob
     | none => path
     | some (_, leg, rest) => leg :: plan w k rest (mark (speaks (w.look (leg.part 1)) leg) e)
 
+/-! ### What depends on itself. A fact type whose rules lead back to it has the least facts that agree with them. A question to it is worked out
+with a table, which has a row for each question that comes up on the way: ⟨question, ⟨fact, …⟩, ⟨place of one that asks it, …⟩, ⟨question that it
+asks, …⟩, T where it is to ask again⟩, and a question is ⟨name, ⟨value, …⟩⟩. In that state the names stand for what the table has. -/
+
+/-- ⟨asked, table⟩: the facts that a table has for the question. -/
+def askedJoin (o : Ob) (_ask : Ask) (leg : Ob) (_w : World) (e : Ob) : List Ob :=
+  let ts := leg.items.tail
+  Sq.pick (fun vs => unify (some e) ts vs.items)
+    (Sq.gather (fun c => ((c.part 3).part 2).items) ((o.part 2).asStore.restrict [1] [.ofList [leg.part 1, .ofList (values ts e)]]))
+def World.asking (w : World) (names : List Ob) (table : Store) : World :=
+  { w with d := Sq.fold (fun (d : Store) n => d.store n (.ofList ["asked", .ofStore table])) w.d names }
+
+def nothingSought (_o : Ob) (_again : List Ob → Ob → List Ob) (_leg _e : Ob) : List Ob := []
+def askedSought (_o : Ob) (_again : List Ob → Ob → List Ob) (leg e : Ob) : List Ob := [.ofList [leg.part 1, .ofList (values leg.items.tail e)]]
+def ruleSought (o : Ob) (again : List Ob → Ob → List Ob) (leg e : Ob) : List Ob :=
+  match unify (some (blank (o.part 4).number)) (o.part 2).items (values leg.items.tail e) with
+  | none => []
+  | some s => again (o.part 3).items s
+/-- What has a name of its own doesn't lead back. -/
+def anySought (o : Ob) (again : List Ob → Ob → List Ob) (leg e : Ob) : List Ob :=
+  if (leg.part 1).atomic then [] else Sq.gather (fun x => again [.ofList (x :: leg.items.tail)] e) o.items.tail
+/-- The questions that a leg puts to the table. -/
+ability seeks (o : Ob) (again : List Ob → Ob → List Ob) (leg : Ob) (e : Ob) : List Ob := nothingSought o again leg e where
+  "asked" => askedSought, "rule" => ruleSought, "any" => anySought
+/-- Those of a path, on the way through its legs. -/
+def seek (ask : Ask) (w : World) : Nat → List Ob → Ob → List Ob
+  | 0, _, _ => []
+  | k + 1, path, e =>
+    (Sq.fold (fun (s : List Ob × List Ob) leg =>
+      (Sq.gather (fun e => ask w [leg] e) s.1, s.2 ++ Sq.gather (fun e => seeks (w.look (leg.part 1)) (seek ask w k) leg e) s.1)) ([e], []) (plan w path.length path e)).2
+
+/-- What the sources of a name say to a question, and what they ask for that. -/
+def answered (ask : Ask) (w : World) (o q : Ob) : List Ob × List Ob :=
+  let vs := q.part 2
+  let ts := Sq.each (fun (i, _) => Ob.ofNat i) (Sq.numbered vs.items)
+  let path := fun (x : Ob) => [Ob.ofList (x :: ts)]
+  (project ts (Sq.gather (fun x => ask w (path x) vs) (sources o)), distinct (Sq.gather (fun x => seek ask w 50 (path x) vs) (sources o)))
+/-- The roles that are to identify a fact of this name, where a function may find new ones each time. -/
+def keyOf (o n : Ob) : List Ob := match Sq.find? (fun (m, _) => m == n) (Sq.zip (o.part 2).items (o.part 3).items) with | some (_, key) => key.items | none => []
+/-- Those of these facts that a table takes beside the ones it has. Of a key two are enough: that there are two is already against it, and so what
+is calculated in a circle comes to an end. -/
+def taking (key has facts : List Ob) : List Ob :=
+  if key.isEmpty then facts else
+    let put := fun (s : Store) (x : Ob) => s.store (.ofNat (s.size + 1)) x
+    (Sq.fold (fun (s : Store × List Ob) x => if 1 < (s.1.restrict key (Sq.each (fun k => x.part k.number) key)).length then s else (put s.1 x, x :: s.2))
+      (Sq.fold put Cells.empty has, []) facts).2.reverse
+/-- The question at a place asked: the table with what is found, the places of the questions that it is the first to ask, and of those that it was
+asked by, which have to ask again where there is more to find now. -/
+def askAt (ask : Ask) (w : World) (o : Ob) (table : Store) (p : Ob) : Store × List Ob × List Ob :=
+  let row := table.at' p
+  let (facts, qs) := answered ask (w.asking (o.part 2).items table) (w.look ((row.part 1).part 1)) (row.part 1)
+  let more := taking (keyOf o ((row.part 1).part 1)) (row.part 2).items (fewer (row.part 2).items facts)
+  let asks := fewer (row.part 4).items qs
+  let table := table.store p (.ofList [row.part 1, .ofList ((row.part 2).items ++ more), row.part 3, .ofList ((row.part 4).items ++ asks), .nil])
+  let (table, new) := Sq.fold (fun (s : Store × List Ob) q => match s.1.restrict [1] [q] with
+    | c :: _ => (s.1.store (c.part 2) (.ofList (put 3 (.ofList (p :: ((c.part 3).part 3).items)) (c.part 3).items)), s.2)
+    | [] => let n := Ob.ofNat (s.1.size + 1); (s.1.store n (.ofList [q, .nil, .ofList [p], .nil, .nil]), n :: s.2)) (table, []) asks
+  let again := if more.isEmpty then [] else Sq.keep (fun r => ((table.at' r).part 5).isNil) ((table.at' p).part 3).items
+  (Sq.fold (fun (table : Store) r => table.store r (.ofList (put 5 "T" (table.at' r).items))) table again, new, again)
+/-- The table when no question finds more than it has: new questions come first, and those that ask again when there are none. -/
+def settled (ask : Ask) (w : World) (o : Ob) : Nat → Store → List Ob → List Ob → Store
+  | 0, table, _, _ => table
+  | k + 1, table, p :: todo, later =>
+    let (table, new, again) := askAt ask w o table p
+    settled ask w o k table (new ++ todo) (again.reverse ++ later)
+  | k + 1, table, [], later => match later.reverse with
+    | [] => table
+    | p :: todo => settled ask w o k table (p :: todo) []
+/-- ⟨least, ⟨name, …⟩, ⟨key of each, …⟩, source, …⟩: the facts of one of these names, which depend on each other. -/
+def leastJoin (o : Ob) (ask : Ask) (leg : Ob) (w : World) (e : Ob) : List Ob :=
+  let ts := leg.items.tail
+  let q := Ob.ofList [leg.part 1, .ofList (values ts e)]
+  let table := settled ask w o 1000000 (Cells.empty.store (1 : Ob) (.ofList [q, .nil, .nil, .nil, .nil])) [1] []
+  Sq.pick (fun vs => unify (some e) ts vs.items) ((table.at' 1).part 2).items
+
+/-- `(ρ leg):⟨way, D⟩`, by the object that the leg names first. -/
+ability join (o : Ob) (ask : Ask) (leg : Ob) (w : World) (e : Ob) : List Ob := [] where
+  "fact" => factJoin, "rule" => ruleJoin, "any" => anyJoin, "least" => leastJoin, "asked" => askedJoin, "type" => typeJoin,
+  "none" => noneJoin, "other" => otherJoin, "precedes" => lessJoin, "function" => functionJoin, "count" => countJoin, "sum" => sumJoin, "min" => minJoin, "max" => maxJoin
+
 /-- One leg joined with one way. -/
 def joinLeg (w : World) (ask : Ask) (leg e : Ob) : List Ob := join (w.look (leg.part 1)) ask leg w e
 
 /-- The ways in which all legs of a path hold that agree with this one. `deep` bounds how deep one question leads to another. -/
-def solve (w : World) : Nat → Ask
-  | 0, _, _ => []
-  | deep + 1, path, e =>
-    Sq.fold (fun ways leg => Sq.gather (joinLeg w (solve w deep) leg) ways) [e] (plan w path.length path e)
+def solve : Nat → Ask
+  | 0, _, _, _ => []
+  | deep + 1, w, path, e =>
+    Sq.fold (fun ways leg => Sq.gather (joinLeg w (solve deep) leg) ways) [e] (plan w path.length path e)
 
 /-- What a path gives of the FILE. -/
-def World.ask (w : World) : Ask := solve w 1000
+def World.ask (w : World) : List Ob → Ob → List Ob := solve 1000000000 w
 
 /-- The facts under a name that agree with these values, φ for any. -/
 def World.facts (w : World) (f : Ob) (vs : List Ob) : List Ob :=
@@ -264,47 +402,59 @@ def World.facts (w : World) (f : Ob) (vs : List Ob) : List Ob :=
 what is known before it, whatever the facts are. -/
 
 /-- What is known after a path, if it can be worked out where so much is known before it. -/
-abbrev Able := List Ob → Ob → Option Ob
+abbrev Able := World → List Ob → Ob → Option Ob
 def goodTerm (t : Ob) : Bool := if t.atomic then t.number != 0 else (t.part 1).is "CONST" && !(t.part 2).isNil
 def goodTerms (ts : List Ob) : Bool := Sq.all goodTerm ts
 def isVariable (t : Ob) : Bool := t.atomic && t.number != 0
 
-def factFits (o : Ob) (_able : Able) (leg _e : Ob) : Bool := goodTerms leg.items.tail && leg.items.tail.length == (o.part 3).items.length
-def typeFits (_o : Ob) (_able : Able) (leg _e : Ob) : Bool := goodTerms leg.items.tail && leg.items.tail.length == 1
+def factFits (o : Ob) (_w : World) (_able : Able) (leg _e : Ob) : Bool := goodTerms leg.items.tail && leg.items.tail.length == (o.part 3).items.length
+def typeFits (_o : Ob) (_w : World) (_able : Able) (leg _e : Ob) : Bool := goodTerms leg.items.tail && leg.items.tail.length == 1
 /-- What is known of the variables of a rule where it is asked with these terms. -/
 def begun (hs ts : List Ob) (e s : Ob) : Ob := mark (Sq.gather (fun (h, t) => if isKnown e t then [h] else []) (Sq.zip hs ts)) s
-def ruleFits (o : Ob) (able : Able) (leg e : Ob) : Bool :=
+def ruleFits (o : Ob) (w : World) (able : Able) (leg e : Ob) : Bool :=
   let hs := (o.part 2).items
   let ts := leg.items.tail
-  goodTerms ts && goodTerms hs && ts.length == hs.length && (match able (o.part 3).items (begun hs ts e (blank (o.part 4).number)) with
+  goodTerms ts && goodTerms hs && ts.length == hs.length && (match able w (o.part 3).items (begun hs ts e (blank (o.part 4).number)) with
     | some e => allKnown hs e
     | none => false)
-def anyFits (o : Ob) (able : Able) (leg e : Ob) : Bool :=
-  goodTerms leg.items.tail && Sq.all (fun x => (able [.ofList (x :: leg.items.tail)] e).isSome) o.items.tail
-def noneFits (_o : Ob) (able : Able) (leg e : Ob) : Bool :=
+def anyFits (o : Ob) (w : World) (able : Able) (leg e : Ob) : Bool :=
+  goodTerms leg.items.tail && Sq.all (fun x => (able w [.ofList (x :: leg.items.tail)] e).isSome) o.items.tail
+/-- Where the table answers each question that comes up, every source of each name can be asked for all of its facts. -/
+def leastFits (o : Ob) (w : World) (able : Able) (leg _e : Ob) : Bool :=
+  let asking := w.asking (o.part 2).items .empty
+  (leg.part 1).atomic && goodTerms leg.items.tail && Sq.all (fun x =>
+    let vs := Sq.each (fun (i, _) => Ob.ofNat i) (Sq.numbered (Sq.fill (width x) Ob.nil))
+    (able asking [.ofList (x :: vs)] (blank vs.length)).isSome) (Sq.gather (fun n => sources (w.look n)) (o.part 2).items)
+def askedFits (_o : Ob) (_w : World) (_able : Able) (leg _e : Ob) : Bool := (leg.part 1).atomic && goodTerms leg.items.tail
+def noneFits (_o : Ob) (w : World) (able : Able) (leg e : Ob) : Bool :=
   let shared := (leg.part 3).items
   leg.items.length == 3 && !(leg.part 2).atomic && !(leg.part 3).atomic && Sq.all isVariable shared && allKnown shared e
-    && (able (leg.part 2).items (only shared e)).isSome
-def otherFits (_o : Ob) (_able : Able) (leg e : Ob) : Bool :=
+    && (able w (leg.part 2).items (only shared e)).isSome
+def otherFits (_o : Ob) (_w : World) (_able : Able) (leg e : Ob) : Bool :=
   leg.items.length == 3 && !(leg.part 2).atomic && !(leg.part 3).atomic && goodTerms (leg.part 2).items && goodTerms (leg.part 3).items && otherReady _o leg e
-def lessFits (_o : Ob) (_able : Able) (leg e : Ob) : Bool := goodTerms leg.items.tail && leg.items.tail.length == 2 && lessReady _o leg e
-def countFits (_o : Ob) (able : Able) (leg e : Ob) : Bool :=
+def lessFits (_o : Ob) (_w : World) (_able : Able) (leg e : Ob) : Bool := goodTerms leg.items.tail && leg.items.tail.length == 2 && lessReady _o leg e
+def countFits (_o : Ob) (w : World) (able : Able) (leg e : Ob) : Bool :=
   let shared := (leg.part 5).items
-  leg.items.length == 5 && !(leg.part 3).atomic && !(leg.part 4).atomic && !(leg.part 5).atomic && goodTerm (leg.part 2) && Sq.all isVariable shared
-    && Sq.all isVariable (leg.part 3).items && allKnown shared e && (match able (leg.part 4).items (only shared e) with
+  leg.items.length == 6 && !(leg.part 3).atomic && !(leg.part 4).atomic && !(leg.part 5).atomic && goodTerm (leg.part 2) && Sq.all isVariable shared
+    && Sq.all isVariable (leg.part 3).items && allKnown shared e && (match able w (leg.part 4).items (only shared e) with
     | some e => allKnown (leg.part 3).items e
     | none => false)
-ability fits (o : Ob) (able : Able) (leg : Ob) (e : Ob) : Bool := false where
-  "fact" => factFits, "rule" => ruleFits, "any" => anyFits, "type" => typeFits, "none" => noneFits, "other" => otherFits, "precedes" => lessFits, "count" => countFits
+/-- Of one variable at least. -/
+def sumFits (o : Ob) (w : World) (able : Able) (leg e : Ob) : Bool := !(leg.part 3).items.isEmpty && countFits o w able leg e
+def functionFits (o : Ob) (_w : World) (_able : Able) (leg e : Ob) : Bool :=
+  goodTerms leg.items.tail && leg.items.tail.length == arity (.ofList o.items.tail) && functionReady o leg e
+ability fits (o : Ob) (w : World) (able : Able) (leg : Ob) (e : Ob) : Bool := false where
+  "fact" => factFits, "rule" => ruleFits, "any" => anyFits, "least" => leastFits, "asked" => askedFits, "type" => typeFits, "none" => noneFits, "other" => otherFits,
+  "precedes" => lessFits, "function" => functionFits, "count" => countFits, "sum" => sumFits, "min" => sumFits, "max" => sumFits
 
-def ableTo (w : World) : Nat → Able
-  | 0, _, _ => none
-  | deep + 1, path, e =>
+def ableTo : Nat → Able
+  | 0, _, _, _ => none
+  | deep + 1, w, path, e =>
     Sq.fold (fun (e : Option Ob) leg => match e with
       | none => none
       | some e =>
         let o := w.look (leg.part 1)
-        if fits o (ableTo w deep) leg e then some (mark (speaks o leg) e) else none) (some e) (plan w path.length path e)
-def World.able (w : World) : Able := ableTo w 1000
+        if fits o w (ableTo deep) leg e then some (mark (speaks o leg) e) else none) (some e) (plan w path.length path e)
+def World.able (w : World) : List Ob → Ob → Option Ob := ableTo 100 w
 
 end Ast

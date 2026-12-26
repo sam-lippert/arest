@@ -1,13 +1,16 @@
 import Ast.Kinds
-/-! The mapping (Halpin, Rmap): from the relations of the metamodel to those that FILE is to have, and the object of each fact type and
+/-! The mapping (Halpin 2001, section 10.3, Rmap): from the relations of the metamodel to those that FILE is to have, and the object of each fact type and
 each type. A fact type with a uniqueness constraint on one role goes with the thing in that role, as columns of its
 relation, and any other is a relation of its own.
 
     Unique       fact type, ⟨role, …⟩
     Mandatory    fact type, role
     Decided      fact type of one role: whether it holds is always told
-    Rule         sentence of the constraint that supplies facts, fact type
-    Constraint   sentence, necessary or obligatory
+    Independent  type whose things are there by themselves, fact type, role of it that they fill
+    Rule         constraint that supplies facts, fact type, mark of its sentence
+    Constraint   name, necessary or obligatory, sentence
+    Implementation  fact type, function that gives its facts
+    Data Type    type, data type
     Column       relation, place, name, whether it is of the key, whether it may be empty
     Default      relation, column, what stands there in a new row
 
@@ -119,10 +122,14 @@ def mapFact (schema : Store) (f : Ob) : Store × Ob :=
 /-- Something added to the sequence that a cell holds. -/
 def Cells.push (s : Store) (k x : Ob) : Store := s.store k (.ofList ((s.at' k).items ++ [x]))
 def isDerived (mark : Ob) : Bool := mark.is "*" || mark.is "**"
+/-- Whether all facts of a fact type follow from others, by its mark or by that of a rule. -/
+def Cells.isFully (schema : Store) (f mark : Ob) : Bool := isDerived mark || any (fun r => isDerived (r.part 3)) (schema.rows "Rule" [(2, f)])
 
 /-- The name of what plays a role of a type that has a definition, and of the constraint that all of it is as defined. -/
 def playing (t : Ob) : Ob := .ofText ("playing " ++ t.shown)
 def asDefined (t : Ob) : Ob := .ofText ("playing " ++ t.shown ++ " as defined")
+
+def Cells.isAlone (schema : Store) (t : Ob) : Bool := !(schema.rows "Independent" [(1, t)]).isEmpty
 
 /-- The types that something is said to be where it plays a role of `t`: `t` and those above it, up to one with a definition, which says itself
 what is above it. -/
@@ -146,10 +153,18 @@ def feed (cell : Store) (w : World) (legs vs : List Ob) (what : List Ob) : Store
   fold (fun cell leg =>
     let x := Ob.ofList (what ++ [positions vs leg.items.tail])
     if member x (cell.at' (leg.part 1)).items then cell else cell.push (leg.part 1) x) cell (gather (readsOf w 50) legs)
-/-- Which facts and types a change of others may change, by the paths that give them. -/
-def feedsOf (w : World) : Store :=
-  fold (fun s (n, o) => if !Text.same o.kind "any" then s else
-    fold (fun s x => if Text.same x.kind "rule" then feed s w (x.part 3).items (x.part 2).items [n] else s) s o.items.tail) .empty (cells w)
+/-- The paths among the sources of a name. -/
+def rulesOf (w : World) (n : Ob) : List Ob := keep (fun x => Text.same x.kind "rule") (sources (w.look n))
+/-- The names that the facts of a name rest on. -/
+def restsOn (w : World) (n : Ob) : List Ob := distinct (each (·.part 1) (gather (fun x => gather (readsOf w 50) (x.part 3).items) (rulesOf w n)))
+/-- What some names rest on in any number of steps, themselves among it. -/
+def below (rests : Ob → List Ob) : Nat → List Ob → Store → Store
+  | 0, _, seen => seen
+  | _, [], seen => seen
+  | k + 1, n :: ns, seen => if seen.has n then below rests k ns seen else below rests k (rests n ++ ns) (seen.store n "T")
+/-- Which facts and types a change of others may change, by the paths that give them, where something reads it that a step has to tell. -/
+def feedsOf (w : World) (told : List Ob) : Store :=
+  fold (fun s n => fold (fun s x => feed s w (x.part 3).items (x.part 2).items [n]) s (rulesOf w n)) .empty (below (restsOn w) 1000000 told .empty).names
 /-- Every constraint with each of its denials that may find something: ⟨constraint, which of its denials, denial⟩. -/
 def denials (w : World) : List Ob :=
   gather (fun r => pick (fun (j, dn) => if byDefinition w dn then none else some (Ob.ofList [r.part 1, .ofNat j, dn])) (numbered (asks (w.look (r.part 1)) w)))
@@ -160,8 +175,8 @@ def checksOf (w : World) : Store :=
 
 /-- Where the facts of a name are, each place as ⟨fact, …⟩. -/
 def places (o : Ob) : List Ob :=
-  if Text.same o.kind "fact" then [o] else if Text.same o.kind "any" then keep (fun x => Text.same x.kind "fact") o.items.tail
-  else if Text.same o.kind "type" then each (fun p => Ob.ofList ["fact", p.part 1, .ofList [p.part 2], .ofList [p.part 3], .nil, p.part 4]) o.items.tail else []
+  if Text.same o.kind "type" then each (fun p => Ob.ofList ["fact", p.part 1, .ofList [p.part 2], .ofList [p.part 3], .nil, p.part 4]) o.items.tail
+  else keep (fun x => Text.same x.kind "fact") (sources o)
 /-- What a row of a relation says, as ⟨relation, name, ⟨fact, …⟩⟩: the fact of each fact type that is stated there, and what is of a type by it.
 Of what is not stated, only what something reads. -/
 def entries (w : World) (read : Ob → Bool) : List Ob :=
@@ -172,21 +187,25 @@ def tablesOf (w : World) (read : Ob → Bool) : Store := fold (fun s x => s.push
 type; SCHEMA, the relations of the metamodel; TABLES, with what a row of each relation says; FEEDS and CHECKS, with what reads each fact type
 and type, which leads to other facts and to constraints; and FILE, the relations of the population. -/
 def stateOf (w : World) : Store :=
-  let feeds := feedsOf w
   let checks := checksOf w
+  let feeds := feedsOf w checks.names
   fold (fun (s : Store) (n, x) => s.store n (.ofStore x)) .empty
     [("DEFS", w.d), ("SCHEMA", w.schema), ("TABLES", tablesOf w fun n => feeds.has n || checks.has n), ("FEEDS", feeds), ("CHECKS", checks), ("FILE", .empty)]
 
 /-! ### From the schema to the definitions -/
 
-/-- The paths that give the facts of a fact type, by the sentences that supply them. -/
-def rulesFor (schema d : Store) (f : Ob) : List Ob := each (fun r => (supplies (d.at' (r.part 1))).part 2) (schema.rows "Rule" [(2, f)])
+/-- The paths that give the facts of a fact type, by the constraints that supply them. -/
+def rulesFor (schema d : Store) (f : Ob) : List Ob :=
+  let w : World := { d, schema, file := .empty, old := .empty }
+  pick (fun r => (find? (fun x => x.part 1 == f) (supplies (d.at' (r.part 1)) w)).map (·.part 2)) (schema.rows "Rule" [(2, f)])
 /-- Each fact type with where its facts go, and with its rules. -/
 def layFacts (schema d : Store) (parts : List Ob) : Store × Store :=
   fold (fun (schema, d) row =>
     let f := row.part 1
     let rs := rulesFor schema d f
-    if isDerived (row.part 2) || any (fun p => p.part 1 == f) parts then (schema, d.store f (.ofList ("any" :: rs)))
+    let by' := schema.rows "Implementation" [(1, f)]
+    if !by'.isEmpty then (schema, d.store f (.ofList ["function", (by'.headD .nil).part 2]))
+    else if schema.isFully f (row.part 2) || any (fun p => p.part 1 == f) parts then (schema, d.store f (.ofList ("any" :: rs)))
     else
       let (schema, o) := mapFact schema f
       (schema, d.store f (if rs.isEmpty then o else .ofList ("any" :: o :: rs)))) (schema, d) (schema.rows "Fact Type" [])
@@ -215,13 +234,54 @@ def layTypes (schema d types : Store) (defined : Ob → Bool) : Store :=
   fold (fun (d : Store) row =>
     let t := row.part 1
     let o := Ob.ofList ("type" :: (types.at' t).items)
-    if defined t then
+    if schema.isAlone t then d.store t (.ofList ["fact", t, .ofList [oneOr (upTo (schema.width t).length)], .nil, t, .nil])
+    else if defined t then
       ((d.store t (match rulesFor schema d t with
         | [] => .ofList ["type", .ofList [t, .ofList (upTo (schema.partsOf t).length), .nil, .nil]]
         | rs => .ofList ("any" :: rs))).store (playing t) o).store (asDefined t) (.ofList ["mandatory", playing t, .ofList [t, 1]])
     else d.store t o) d (schema.rows "Object Type" [])
 
-/-- From the relations of the metamodel, and the constraints under their sentences, to the definitions of the app: where the facts of each
+/-- Those of some names that rest on one of the others, taking the rest away until there is none to take. -/
+def resting (rests : Store) : Nat → List Ob → List Ob
+  | 0, ns => ns
+  | k + 1, ns =>
+    let there := fold (fun (s : Store) n => s.store n "T") Cells.empty ns
+    let left := keep (fun n => any there.has (rests.at' n).items) ns
+    if left.length == ns.length then ns else resting rests k left
+/-- The names that rest on each other, themselves among them: ⟨name, …⟩ for each such circle. -/
+def circles (w : World) : List Ob :=
+  let ns := keep (fun n => !(rulesOf w n).isEmpty) w.d.names
+  let rests := fold (fun (s : Store) n => s.store n (.ofList (restsOn w n))) Cells.empty ns
+  let ns := resting rests 1000 ns
+  let far := fold (fun (s : Store) n => s.store n (.ofStore (below (fun n => (rests.at' n).items) 1000000 (rests.at' n).items .empty))) Cells.empty ns
+  let leads := fun (n m : Ob) => (far.at' n).asStore.has m
+  distinct (pick (fun n => if leads n n then some (Ob.ofList (keep (fun m => leads n m && leads m n) ns)) else none) ns)
+/-- The variables of a path that have values that are stated somewhere, and none that a function gives; of a name of the circle in these roles alone. -/
+def statedIn (w : World) (roles : Store) : Nat → List Ob → List Ob
+  | 0, _ => []
+  | k + 1, legs => fold (fun vs _ => distinct (vs ++ gather (fun leg =>
+      let o := w.look (leg.part 1)
+      if roles.has (leg.part 1) then pick (fun (i, t) => if t.atomic && member (.ofNat i) (roles.at' (leg.part 1)).items then some t else none) (numbered leg.items.tail)
+      else if all (fun v => member v vs) (fewer (brings o leg) (speaks o leg)) then keeps o (fun path => statedIn w roles k path.items) leg else []) legs)) [] legs
+/-- The roles of the names of a circle that have such values alone, when those that a rule calculates are taken away. -/
+def rolesStated (w : World) : Nat → Store → Store
+  | 0, roles => roles
+  | k + 1, roles =>
+    let now := fold (fun (s : Store) n => s.store n (.ofList (keep (fun r => all (fun x =>
+      let t := (x.part 2).part r.number
+      !t.atomic || member t (statedIn w roles 50 (x.part 3).items)) (rulesOf w n)) (roles.at' n).items))) roles roles.names
+    if all (fun n => now.at' n == roles.at' n) roles.names then roles else rolesStated w k now
+/-- What identifies a fact of each name of a circle where a function gives a part of it, by a uniqueness constraint on roles that have stated values,
+and 'new' where none does. Of φ there are only so many facts. -/
+def keysOf (w : World) (names : List Ob) : List Ob :=
+  let all' := fun n => upTo (w.typesOf n).length
+  let roles := rolesStated w 1000 (fold (fun (s : Store) n => s.store n (.ofList (all' n))) .empty names)
+  each (fun n =>
+    let known := (roles.at' n).items
+    if known.length == (all' n).length then .nil
+    else (find? (fun key => all (fun r => member r known) key.items) (each (·.part 2) (w.schema.rows "Unique" [(1, n)]))).getD "new") names
+
+/-- From the relations of the metamodel, and the constraints under their names, to the definitions of the app: where the facts of each
 fact type are or which paths give them, and what is of each type. -/
 def layout (d schema : Store) : World :=
   let parts := pick (fun row => partOf schema (row.part 1)) (schema.rows "Fact Type" [])
@@ -230,7 +290,11 @@ def layout (d schema : Store) : World :=
   let objects := schema.rows "Objectifies" []
   let defined := fun (t : Ob) => !(schema.rows "Rule" [(2, t)]).isEmpty || any (fun r => r.part 1 == t) objects
   let d := layTypes schema d types defined
+  let schema := fold (fun schema r => tableOf schema (r.part 1)) schema (schema.rows "Independent" [(2, .nil)])
   let schema := fold (fun schema row => if defined (row.part 1) then schema.addRow "Role" (.ofList [playing (row.part 1), 1, row.part 1]) else schema) schema (schema.rows "Object Type" [])
-  { d, schema, file := .empty, old := .empty }
+  let w : World := { d, schema, file := .empty, old := .empty }
+  { w with d := fold (fun (d : Store) names =>
+      let keys := Ob.ofList (keysOf w names.items)
+      fold (fun (d : Store) n => d.store n (.ofList ("least" :: names :: keys :: sources (w.look n)))) d names.items) d (circles w) }
 
 end Ast
