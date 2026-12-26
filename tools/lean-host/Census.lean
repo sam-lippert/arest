@@ -1521,7 +1521,7 @@ def reportProgram (rows : List Core.Fact) (m : Core.Bootstrap.Model) (program : 
     let defs ← IO.ofExcept (Core.Publication.writer rows m program)
     let _ ← writeDefs (defs.map fun (k,f) => (k,f ())) 48 IO.print (fun _ _ => pure ())
     return 0
-  let (ms, unresolved) := Core.Serve.inputMachines m
+  let (ms, unresolved) := Core.Serve.inputMachines m program
   if server then
     let keys : Core.Serve.OrientKeys := {}
     let resource := Core.Serve.Commands.resource mapping m.fts ms true false keys.cur
@@ -1545,7 +1545,7 @@ def reportProgram (rows : List Core.Fact) (m : Core.Bootstrap.Model) (program : 
       .arr #[.str k, Lean.toJson cs, Lean.toJson ks])),
     ("nav", Lean.toJson (Core.Serve.navRows (mapping.pages m.fts))),
     ("ddl", Lean.toJson (storeDDL whole (Core.keptTypes A.enters m.fts) A)),
-    ("inputs", inputBindings m mapping A unresolved),
+    ("inputs", inputBindings m mapping A unresolved.length),
     ("keys", Lean.toJson m.keys),
     ("mandatory", Lean.toJson m.mandatory),
     ("mandatoryById", Lean.toJson m.mandatoryById),
@@ -2824,18 +2824,16 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
       IO.println s!"env: the facts it says are of {envFts.eraseDups.map fun k => s!"{k} ({envFts.count k})"}"
     -- each machine the facts said declare, as a write takes it (Core.Serve.Machine): a Transition's trigger read as
     -- the fact type whose reading its Event Type names, at the role the machine's object type or a supertype plays
-    let pairsOf (k : String) : List (String × String) := said0.filterMap fun f =>
-      if f.1 == k then match f.2 with | [a, b] => some (a, b) | _ => none else none
-    let firstOf (ps : List (String × String)) (a : String) : Option String := (ps.find? (·.1 == a)).map (·.2)
     let (ms, unread) := if cur != "" && passed != "" && ik.isSome then
         if let some b := boot then
           -- The machine declarations are application facts. They accompany
           -- the structural rows when the generated server is reopened.
-          Core.Serve.inputMachines { b.model with controls := said0 }
-        else Core.Serve.machines pairsOf fts (Core.Serve.resolveEvent ftIds aliases)
-      else ([], 0)
+          Core.Serve.inputMachines { b.model with controls := said0 } sch
+        else Core.Serve.machinesOf sch.rules said0 fts (Core.Serve.resolveEvent ftIds aliases)
+      else ([], [])
     IO.println (s!"machines walked: {ms.length}, with {(ms.map (·.steps.length)).foldl (· + ·) 0} Transitions; " ++
-      s!"Transitions whose source, target or trigger is not read: {unread}")
+      s!"Transitions whose source, target or trigger is not read: {unread.length}" ++
+      String.join (unread.map (", " ++ ·)))
     -- What is said is the store's first write (Core.Serve.saidF): its players
     -- are filed and its triggers move the instances they name. Derivations can
     -- supply a witness even when no witness was asserted.
@@ -3032,7 +3030,7 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
     if timed then stamp "edits" (withPtrAddr edits (fun _ => 0) (fun _ _ => rfl))
     let targets := boot.toList.flatMap fun b => Core.Serve.targetsOf b.model
     let serve := (Core.Serve.verbs A targets).map fun (k, v) =>
-      if k == "actions" then (k, Core.Serve.Commands.actions mapping fts A)
+      if k == "actions" then (k, Core.Serve.Commands.actions A)
       else if k == "declarations" then
         let available := if privateDesign then Core.SurfacePlan.relations else Core.Publication.extra
         let extras := available.filter held.contains

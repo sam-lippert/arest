@@ -204,8 +204,8 @@ def writer (rows : List Fact) (m : Bootstrap.Model) (s : CSchema) :
     Except String Definitions := do
   let p := (rows.filter fun f => fixed.contains f.1).mergeSort Bootstrap.leRow
   validation m p
-  let (ms, unread) := inputMachines m
-  unless unread == 0 do throw "incomplete transition declaration"
+  let (ms, unread) := inputMachines m s
+  unless unread.isEmpty do throw "incomplete transition declaration"
   let sealed := (ofType p storedThrough).filterMap List.head?
   let A := replayApp { m with controls := m.controls ++ p } s ms
   let A := { A with
@@ -226,7 +226,7 @@ def writer (rows : List Fact) (m : Bootstrap.Model) (s : CSchema) :
   let rules ← notes (explainable m A) p
   let served : List (String × Form) := [("resource", Commands.resourceWith "app:say" mapping fts ms true true A.cur rules),
     ("navigate", navigateWith (SurfacePlan.resolve ((rows.filter fun f => SurfacePlan.relations.contains f.1).mergeSort Bootstrap.leRow))),
-    ("panes", PaneProgram.verb), ("actions", Commands.actions mapping fts A),
+    ("panes", PaneProgram.verb), ("actions", Commands.actions A),
     ("submit", Commands.submitWith A.ik "app:submitAssert")]
   let internal := controls mapping fts A users false m.aliases edits ++
     [("app:submitAssert", assertF A), ("app:say", sayF m)] ++ routeDefs

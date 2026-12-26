@@ -39,7 +39,7 @@ private def accessAt (kind : String) (table : Form) : Form :=
 
 /-- An address to submit to: the Transition, the fact type whose fact fires it, the position of the instance's role in
 that, the Status it leads to, the collection the instance is in, each other role with its noun, the object type whose
-machine it is, and the Status it leaves. -/
+machine it is, the Status it leaves, and whether one of the other roles is the caller's own to fill (Actor.rolesOf). -/
 structure Route where
   tr : String
   k : String
@@ -49,30 +49,31 @@ structure Route where
   fields : List (String × String)
   ty : String
   src : String
+  signed : Bool
 
 def Route.obj (r : Route) : Obj := .q [.a r.tr, .a r.k, .n r.pos, .a r.dst, .a r.table,
-  .q (r.fields.map fun f => .q [.a f.1, .a f.2]), .a r.ty, .a r.src]
+  .q (r.fields.map fun f => .q [.a f.1, .a f.2]), .a r.ty, .a r.src, tv r.signed]
 
 /-- Only writable triggers with an unambiguous subject and an addressable
-object get a route. Field keys are primary role positions, never labels. -/
+object get a route, one for each Status their Transition leaves, in the
+machine's order. Field keys are primary role positions, never labels. An
+event whose own subject is the caller has none. -/
 def routes (A : App) : List Route :=
-  let steps := A.ms.flatMap (·.steps)
   A.ms.flatMap fun m => m.steps.filterMap fun step => do
-    -- An assertion shared by multiple steps could fire a different, guarded
-    -- transition in the same walk. Do not offer an ambiguous command.
-    guard ((steps.filter (·.k == step.k)).length == 1 && (steps.filter (·.tr == step.tr)).length == 1)
     let table ← A.pl.tops.lookup m.ty
     let (cs, ks) ← A.tabs.lookup table
     guard ((navPaths table cs ks).any (·.2 == "item"))
     let roles ← A.fts.lookup step.k
-    guard (A.P.contains (step.k, roles.length) && !roles.any A.sealed.contains)
+    guard (A.P.contains (step.k, roles.length) && !roles.any A.sealed.contains && !A.signed.contains (step.k, step.pos - 1))
     let fields := roles.zipIdx.filterMap fun (n, i) =>
       if i + 1 == step.pos then none else some (toString (i+1), n)
-    return { step with table, fields, ty := m.ty }
+    return { step with table, fields, ty := m.ty, signed := A.signed.any (·.1 == step.k) }
 
 def accessOver (m : Bootstrap.Mapping) (fts : NavPolicy.Types)
     (places : List ((String × String) × List (String × String × String))) (ik : String) (users : Bool) : Form :=
-  let active := if users then text "T" else neg (isEmpty (query (NavPolicy.activation m fts ik) []))
+  let named := !(NavPolicy.gates fts).isEmpty
+  let active := if (users && !named) = true then text "T" else
+    neg (isEmpty (query (NavPolicy.activation m fts ik users) (if named then [.sel 2] else [])))
   let authenticated := neg (isEmpty (query (NavPolicy.authenticated m fts) [.sel 2]))
   let wanted := indexed (NavPolicy.targets places) (.sel 3) (text "{}")
   let rows := query (NavPolicy.permissions m fts) [.sel 2, wanted, atF 2 (.sel 3)]
@@ -249,20 +250,29 @@ def resource (mapping : Bootstrap.Mapping) (fts : List (String × List Verbaliza
   resourceWith "verb:say" mapping fts ms spoken writable cur rules
 
 /-- Direct actions[id] has no table hint. An item supplies its collection,
-so even the candidate guard probes are limited to that collection. -/
+so even the candidate guard probes are limited to that collection. The
+routes stand beside their events and their Transitions, each once. -/
 def menus (A : App) : Obj :=
   let rs := routes A
   let views := ("" :: rs.map (·.table)).eraseDups.map fun table =>
     let selected := rs.filter fun r => table.isEmpty || r.table == table
-    let probes := selected.map fun r => [r.tr, r.k]
-    Obj.q [.a table, .q [.q (selected.map (·.obj)), .a (Lean.toJson probes).compress]]
+    Obj.q [.a table, .q [.q (selected.map (·.obj)), atoms (ddS (selected.map (·.k))), atoms (ddS (selected.map (·.tr)))]]
   (keyedP (.q [.n 1, .q views])).getD (.q [])
 
+/-- Over ⟨actions, events⟩: for each event the first of the actions it fires. A trigger takes an instance by the first
+of the Transitions whose guards it meets, so the event is offered as that one. -/
+def firstsF : Form :=
+  let ix := Form.comp (.prim "theta:keyed")
+    (.pair (num 1) (project (.pair (atF 2 (.sel 2)) (.prim "id")) (.sel 1)))
+  let one := Form.cond (.prim "null") empty (listF [atF 2 (.sel 1)])
+  unary "concat" (project (.comp one (.prim "theta:at_key")) (bin "distr" (.sel 2) ix))
+
 /-- Generate the menu and the submit address together from the pre-write
-population. A forecast alone neither binds a role nor settles a guard. -/
-def actions (m : Bootstrap.Mapping) (fts : NavPolicy.Types) (A : App) : Form :=
+population. A forecast alone neither binds a role nor settles a guard. An
+event that says who fires it is offered to a caller with a name to fill in. -/
+def actions (A : App) : Form :=
   let held := [may, A.cur, A.ik, A.passed].filter A.names.contains
-  -- ⟨⟨tagged facts, id, access, actor restrictions, db, guard declarations⟩, route⟩
+  -- ⟨⟨tagged facts, id, access, caller, db, guard declarations⟩, route⟩
   let id := atF 2 (.sel 1)
   let scope := atF 3 (.sel 1)
   let r (i : Nat) := atF i (.sel 2)
@@ -270,31 +280,29 @@ def actions (m : Bootstrap.Mapping) (fts : NavPolicy.Types) (A : App) : Form :=
     has (listF [text k, id, v]) (atF 1 (.sel 1))
   let subject := holds A.ik (r 7)
   let enabled := both (holds may (r 1)) (holds A.cur (r 8))
-  let blocked := either (has (r 1) (atF 4 (.sel 1))) (holds A.passed (r 1))
+  let nameless := both (r 9) (eqF (atF 4 (.sel 1)) (text ""))
   let target := names A.pl.tops (r 5)
   let trigger := listF [r 2]
   let create := either (intersects trigger (atF 3 scope))
     (both (neg (intersects trigger (atF 5 scope))) (intersects target (atF 3 scope)))
   let allowed := either (eqF (atF 1 scope) (text "T")) (both (intersects target (atF 2 scope)) create)
-  let applicable := both (both subject enabled) (both (neg blocked) allowed)
+  let applicable := both (both subject enabled) (both (neg (holds A.passed (r 1))) (both (neg nameless) allowed))
   let permitted := Form.comp (Guard.offeredF A.names)
     (listF [atF 5 (.sel 1), atF 6 (.sel 1), r 1, .pair (r 2) id])
   let ready := Form.cond applicable permitted (.const F)
   let action := listF [prop "transition" (r 1), prop "fact type" (r 2), prop "role" (r 3),
     prop "to" (r 4), prop "submit" (listF [text "submit", r 5, id, r 1]), prop "fields" (r 6)]
   let requested := Form.cond (isEmpty (unary "tl" (.sel 3))) (text "") (argF 2)
-  let menu := indexed (menus A) requested (.const (.q [.q [], .a "[]"]))
-  -- Over ⟨call, ⟨routes, guard probes⟩⟩.
+  let menu := indexed (menus A) requested (.const (.q [.q [], .q [], .q []]))
+  -- Over ⟨call, ⟨routes, events, Transitions⟩⟩.
   let call := Form.sel 1
   let facts := Form.comp (subjectRowsF held) (.pair dbF (argF 1))
-  let denied := unary "sqlite:query"
-    (listF [.comp dbF call, text (NavPolicy.blocked m fts), listF [atF 2 (.sel 2)]])
-  let decls := Form.comp (Guard.declarationsF A.names)
-    (.pair (.comp dbF call) (project (.sel 1) (atF 1 (.sel 2))))
+  let decls := Form.comp (Guard.declarationsF A.names) (.pair (.comp dbF call) (atF 3 (.sel 2)))
   let context := listF [.comp facts call, .comp (argF 1) call,
-    .comp (accessAt "actions" requested) call, project (.sel 1) denied, .comp dbF call, decls]
+    .comp (accessAt "actions" requested) call, .comp (.sel 2) call, .comp dbF call, decls]
   let offered := project action (keep ready (bin "distl" context (atF 1 (.sel 2))))
-  .comp (.cond (isEmpty (atF 1 (.sel 2))) empty (.comp orderActionsF offered)) (.pair (.prim "id") menu)
+  .comp (.cond (isEmpty (atF 1 (.sel 2))) empty (.comp orderActionsF (.comp firstsF (.pair offered (atF 2 (.sel 2))))))
+    (.pair (.prim "id") menu)
 
 /-- submit [table, id, transition, [[position, value], …]]. Re-read the
 current representation, match exactly one advertised address, bind the

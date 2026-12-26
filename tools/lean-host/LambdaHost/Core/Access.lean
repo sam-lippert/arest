@@ -7,7 +7,8 @@ store grants it to the caller or to any user, and where nothing says who may, ev
 three statements, whether it says who may at all, whether it knows the caller, and which of the names a page can lead to
 are granted, and answers a Scope (accessF_run). What the scope then allows of a name is NavPolicy.projected, the grant
 of the name itself or, where nobody has one, that of the collection (Scope.may_iff). What SQLite answers for the three
-statements is taken as given, as facts of the store (Policed).
+statements is taken as given, as facts of the store (Policed). An app can name a fact type of its own as the one that
+answers for its users, and a user it holds is asked nothing more (Entitled).
 -/
 namespace Core.Serve
 open Mu Algebra Publication Reach
@@ -130,16 +131,26 @@ def textAt (places : List ((String × String) × List Request)) (place : String 
   | some x => wantedText x.2
   | none => "{}"
 
-/-- What the store says of who may: it governs where it holds a user or any fact of the policy. -/
-def Governed (P : List Fact) (ik : String) : Prop := (∃ x, (ik, [x, "User"]) ∈ P) ∨ ∃ f ∈ P, f.1 ∈ policies
+/-- Whether a fact type that an app names as the one that answers for its users holds the caller. -/
+def Entitled (P : List Fact) (who : String) : Prop :=
+  who ≠ "" ∧ ∃ app k, (designated, [app, k]) ∈ P ∧ (k, [who]) ∈ P
+
+/-- What the store says of who may: it governs a caller where the readings say a user, or it holds one or any fact of
+the policy, but for a caller whom an app's own fact type permits. -/
+def Governed (users : Bool) (P : List Fact) (ik who : String) : Prop :=
+  (users = true ∨ (∃ x, (ik, [x, "User"]) ∈ P) ∨ ∃ f ∈ P, f.1 ∈ policies) ∧ ¬ Entitled P who
+
+/-- Whether an app can name a fact type of its own. -/
+def named (fts : Types) : Bool := !(gates fts).isEmpty
 
 /-- What SQLite answers for the policy's three statements, over a store that holds P. -/
-structure Policed (defs : Defs) (reg : Reg) (m : Bootstrap.Mapping) (fts : Types) (ik : String) (db : Obj)
-    (P : List Fact) (who : String) (places : List ((String × String) × List Request)) (place : String × String)
-    (governed known : Bool) (ps : List (String × String × String)) : Prop where
-  governs : ∃ rs : List Obj, Ans defs reg (.prim "sqlite:query") (.q [db, .a (activation m fts ik), .q []]) (.q rs) ∧
+structure Policed (defs : Defs) (reg : Reg) (m : Bootstrap.Mapping) (fts : Types) (ik : String) (users : Bool)
+    (db : Obj) (P : List Fact) (who : String) (places : List ((String × String) × List Request))
+    (place : String × String) (governed known : Bool) (ps : List (String × String × String)) : Prop where
+  governs : ∃ rs : List Obj, Ans defs reg (.prim "sqlite:query")
+    (.q [db, .a (activation m fts ik users), .q (if named fts then [.a who] else [])]) (.q rs) ∧
     rs.isEmpty = !governed
-  governed : governed = true ↔ Governed P ik
+  governed : governed = true ↔ Governed users P ik who
   knows : ∃ rs : List Obj,
     Ans defs reg (.prim "sqlite:query") (.q [db, .a (authenticated m fts), .q [.a who]]) (.q rs) ∧
     rs.isEmpty = !known
@@ -173,9 +184,9 @@ theorem textAt_ev {places : List ((String × String) × List Request)} (few : pl
 theorem accessF_run {m : Bootstrap.Mapping} {fts : Types} {places : List ((String × String) × List Request)}
     (few : places.length < 2 ^ 62) {ik who : String} {db : Obj} {P : List Fact} {place : String × String}
     {users governed known : Bool} {ps : List (String × String × String)}
-    (store : Policed defs reg m fts ik db P who places place governed known ps) :
+    (store : Policed defs reg m fts ik users db P who places place governed known ps) :
     Ans defs reg (accessOver m fts places ik users) (.q [db, .a who, .q [.a place.1, .a place.2]])
-      (scopeOf (users || governed) known ps).obj := by
+      (scopeOf ((users && !named fts) || governed) known ps).obj := by
   let X := Obj.q [db, .a who, .q [.a place.1, .a place.2]]
   have some_ : ∀ {sql : String} {params : List Form} {vs rs : List Obj} {b : Bool},
       Ans defs reg (listF params) X (.q vs) →
@@ -205,10 +216,16 @@ theorem accessF_run {m : Bootstrap.Mapping} {fts : Types} {places : List ((Strin
     exact each_ev fun _ _ => rfl
   obtain ⟨rs, governs, hrs⟩ := store.governs
   obtain ⟨ks, knows, hks⟩ := store.knows
-  refine .cond (b := users || governed) hd ?_ (fun hg => ?_) fun hg => ?_
-  · cases users with
+  refine .cond (b := (users && !named fts) || governed) hd ?_ (fun hg => ?_) fun hg => ?_
+  · show Ans defs reg (if (users && !named fts) = true then .const (.a "T") else _) X _
+    cases users && !named fts with
     | true => exact .const hd
-    | false => exact some_ (.nil hd) governs hrs
+    | false =>
+      refine some_ (vs := if named fts then [.a who] else []) ?_ governs hrs
+      show Ans defs reg (listF (if named fts = true then [.sel 2] else [])) X _
+      cases named fts with
+      | true => exact who_
+      | false => exact .nil hd
   · rw [scopeOf, hg, ite_eq_left rfl]
     refine .cond (b := known) hd (some_ who_ knows hks) (fun hk => ?_) fun hk => ?_
     · rw [hk, ite_eq_left rfl]

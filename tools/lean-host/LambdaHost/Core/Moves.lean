@@ -6,9 +6,10 @@ import LambdaHost.Admissibility
 
 A trigger is applied when a write states it, and the current Status is a stored fact. A write moves an instance from the
 Status it holds by the triggers the write brings, in the order of the machine's Transitions (ordered): each takes the
-first of them that leaves that Status, is triggered by the fact type and has every guard met. A trigger that finds none
-moves nothing, then or later, unless it is stated again. So a write reads the Statuses of the instances its triggers
-name and no history of theirs.
+first of them that leaves that Status, is triggered by the fact type and has every guard met. Where that is the end of a
+machine nested in this one, the same trigger takes it on by the first that leaves it, as often as machines are nested.
+A trigger that finds none moves nothing, then or later, unless it is stated again. So a write reads the Statuses of the
+instances its triggers name and no history of theirs.
 
 The form folds the triggers of an instance from the last to the first (Backus's insert, 11.2.4) over a table: for each
 Status of the machine, where the triggers folded so far leave an instance that stands in it. The row of the Status it
@@ -26,12 +27,13 @@ structure Step where
   pos : Nat
 deriving BEq, Repr
 
-/-- A machine: the object type it is for, the Status its instances start in, and its Transitions
-in the machine's order. -/
+/-- A machine: the object type it is for, the Status its instances start in, its Transitions in the machine's order, and
+the Statuses that end a machine nested in it. -/
 structure Machine where
   ty : String
   start : String
   steps : List Step
+  ends : List String := []
 deriving Repr
 
 def eventKeys (ms : List Machine) := (ms.flatMap fun m => m.steps.map (·.k)).eraseDups
@@ -54,12 +56,12 @@ private theorem foldl_congr' {α β : Type} {f g : β → α → β} :
     rw [List.foldl_cons, List.foldl_cons, h b a List.mem_cons_self,
       foldl_congr' _ fun b a ha => h b a (List.mem_cons_of_mem _ ha)]
 
-private theorem filterMap_congr' {α β : Type} {f g : α → Option β} :
-    ∀ {l : List α}, (∀ a ∈ l, f a = g a) → l.filterMap f = l.filterMap g
+private theorem flatMap_congr' {α β : Type} {f g : α → List β} :
+    ∀ {l : List α}, (∀ a ∈ l, f a = g a) → l.flatMap f = l.flatMap g
   | [], _ => rfl
   | a :: l, h => by
-    rw [List.filterMap_cons, List.filterMap_cons, h a List.mem_cons_self,
-      filterMap_congr' fun b hb => h b (List.mem_cons_of_mem _ hb)]
+    rw [List.flatMap_cons, List.flatMap_cons, h a List.mem_cons_self,
+      flatMap_congr' fun b hb => h b (List.mem_cons_of_mem _ hb)]
 
 private theorem evF_cond_tv {p f g : Form} {x : Obj} {b : Bool} (h : evF p x = some (tv b)) :
     evF (.cond p f g) x = if b then evF f x else evF g x := by
@@ -77,51 +79,122 @@ def run : List (List Step) → String → String × List String
     | some t => ((run es t.dst).1, t.tr :: (run es t.dst).2)
     | none => run es s
 
-/-- What a trigger may do: the machine's steps it triggers, each guard met over the population. -/
-def altsOf (P : List Fact) (m : Machine) (e : Fact) : List Step :=
-  m.steps.filter fun st => st.k == e.1 && permits P st.tr e
+/-- The steps a trigger takes after the last ones: those out of a Status that ends a nested machine, which one of the
+last leads to. There are as many as machines are nested in one another. -/
+def onward (m : Machine) (mine : List Step) : Nat → List Step → List (List Step)
+  | 0, _ => []
+  | n + 1, last =>
+    let next := mine.filter fun st => m.ends.contains st.src && last.any (·.dst == st.src)
+    if next.isEmpty then [] else next :: onward m mine n next
 
-/-- The paper's schema at a trigger: the Transitions whose guards P meets for it, each by the fact type that triggers
-it. -/
-def schemaAt (P : List Fact) (m : Machine) (e : Fact) : Admissibility.Schema :=
-  { transitions := (m.steps.filter fun st => permits P st.tr e).map fun st => ⟨st.k, st.src, st.dst⟩
-    declaresUser := false }
+/-- The steps a fact of a fact type triggers, one list for each step it takes an instance. -/
+def passes (m : Machine) (k : String) : List (List Step) :=
+  let mine := m.steps.filter (·.k == k)
+  mine :: onward m mine m.steps.length mine
 
-/-- One trigger is one step of the paper's machine, over the Transitions whose guards the population meets. -/
-theorem step_alts (P : List Fact) (m : Machine) (e : Fact) (τ : Nat) (s : String) :
-    Admissibility.step (schemaAt P m e) s ⟨τ, e.1⟩ = (((altsOf P m e).find? (·.src == s)).map (·.dst)).getD s := by
-  have h : ((schemaAt P m e).transitions.find? fun t => t.label == e.1 && t.source == s) =
-      ((altsOf P m e).find? (·.src == s)).map fun st => ⟨st.k, st.src, st.dst⟩ := by
-    simp only [schemaAt, altsOf, List.find?_map, List.find?_filter, Function.comp_def]
+private theorem onward_mem {m : Machine} {mine : List Step} : ∀ {n : Nat} {last sts : List Step},
+    sts ∈ onward m mine n last → ∀ st ∈ sts, st ∈ mine
+  | 0, _, _, h => by cases h
+  | n + 1, last, sts, h => by
+    unfold onward at h
+    dsimp only at h
+    split at h
+    · cases h
+    · rcases List.mem_cons.mp h with rfl | h
+      · exact fun st hs => (List.mem_filter.mp hs).1
+      · exact onward_mem h
+
+theorem passes_mem {m : Machine} {k : String} {sts : List Step} (h : sts ∈ passes m k) :
+    ∀ st ∈ sts, st ∈ m.steps ∧ st.k = k := by
+  intro st hs
+  have : st ∈ m.steps.filter (·.k == k) := by
+    rcases List.mem_cons.mp h with rfl | h
+    · exact hs
+    · exact onward_mem h st hs
+  simpa using this
+
+/-- Where no machine is nested, a trigger takes one step. -/
+theorem passes_flat {m : Machine} (flat : m.ends = []) (k : String) : passes m k = [m.steps.filter (·.k == k)] := by
+  have : ∀ (n : Nat) (mine last : List Step), onward m mine n last = [] := by
+    intro n mine last
+    cases n with
+    | zero => rfl
+    | succ n => simp [onward, flat]
+  rw [passes, this]
+
+/-- Of some steps, those whose guards a trigger meets over the population. -/
+def meets (P : List Fact) (e : Fact) (sts : List Step) : List Step := sts.filter fun st => permits P st.tr e
+
+/-- What a trigger may do: the steps it triggers, each guard met over the population, for each step it takes. -/
+def altsOf (P : List Fact) (m : Machine) (e : Fact) : List (List Step) := (passes m e.1).map (meets P e)
+
+/-- The paper's schema over some Transitions, each by the fact type that triggers it. -/
+def schemaOf (sts : List Step) : Admissibility.Schema :=
+  { transitions := sts.map fun st => ⟨st.k, st.src, st.dst⟩, declaresUser := false }
+
+/-- Each step a trigger takes is one step of the paper's machine, over the Transitions whose guards the population
+meets. -/
+theorem step_alts {P : List Fact} {m : Machine} {e : Fact} {sts : List Step} (h : sts ∈ altsOf P m e) (τ : Nat)
+    (s : String) :
+    Admissibility.step (schemaOf sts) s ⟨τ, e.1⟩ = ((sts.find? (·.src == s)).map (·.dst)).getD s := by
+  obtain ⟨ps, hp, rfl⟩ := List.mem_map.mp h
+  have hk : ∀ st ∈ meets P e ps, st.k = e.1 := fun st hs => (passes_mem hp st (List.mem_filter.mp hs).1).2
+  have h : ((schemaOf (meets P e ps)).transitions.find? fun t => t.label == e.1 && t.source == s) =
+      ((meets P e ps).find? (·.src == s)).map fun st => ⟨st.k, st.src, st.dst⟩ := by
+    simp only [schemaOf, List.find?_map, Function.comp_def]
     congr 1
     apply find_congr
-    intro st _
-    cases st.k == e.1 <;> cases permits P st.tr e <;> simp
+    intro st hs
+    simp [hk st hs]
   rw [Admissibility.step, h]
-  cases (altsOf P m e).find? (·.src == s) <;> rfl
+  cases (meets P e ps).find? (·.src == s) <;> rfl
 
-/-- The Status the triggers leave is the paper's live machine's: a step for each, in the order they arrive. -/
-theorem run_live (P : List Fact) (m : Machine) (τ : Fact → Nat) (E : List Fact) (s : String) :
-    (run (E.map (altsOf P m)) s).1 = E.foldl (fun s e => Admissibility.step (schemaAt P m e) s ⟨τ e, e.1⟩) s := by
-  induction E generalizing s with
-  | nil => rfl
-  | cons e E ih =>
-    rw [List.map_cons, List.foldl_cons, step_alts, run]
-    cases (altsOf P m e).find? (·.src == s) with
+private theorem run_append : ∀ (a b : List (List Step)) (s : String), (run (a ++ b) s).1 = (run b (run a s).1).1
+  | [], _, _ => rfl
+  | x :: a, b, s => by
+    rw [List.cons_append, run, run]
+    cases x.find? (·.src == s) with
+    | none => exact run_append a b s
+    | some t => exact run_append a b t.dst
+
+private theorem run_steps {P : List Fact} {m : Machine} {e : Fact} (τ : Nat) : ∀ {es : List (List Step)},
+    (∀ sts ∈ es, sts ∈ altsOf P m e) → ∀ s : String,
+      (run es s).1 = es.foldl (fun s sts => Admissibility.step (schemaOf sts) s ⟨τ, e.1⟩) s
+  | [], _, _ => rfl
+  | x :: es, h, s => by
+    have ih := @run_steps P m e τ es fun y hy => h y (List.mem_cons_of_mem _ hy)
+    rw [List.foldl_cons, step_alts (h x List.mem_cons_self), run]
+    cases x.find? (·.src == s) with
     | none => exact ih s
     | some t => exact ih t.dst
 
-/-- Where every guard is met, it is one machine for all of them (Admissibility.live). -/
-theorem run_ungated (P : List Fact) (m : Machine) (τ : Fact → Nat) (E : List Fact) (s : String)
+/-- The Status the triggers leave is the paper's live machine's: for each, in the order they arrive, a step, and one
+more wherever the last led to the end of a nested machine. -/
+theorem run_live (P : List Fact) (m : Machine) (τ : Fact → Nat) (E : List Fact) (s : String) :
+    (run (E.flatMap (altsOf P m)) s).1 = E.foldl (fun s e =>
+      (altsOf P m e).foldl (fun s sts => Admissibility.step (schemaOf sts) s ⟨τ e, e.1⟩) s) s := by
+  induction E generalizing s with
+  | nil => rfl
+  | cons e E ih => rw [List.flatMap_cons, run_append, List.foldl_cons, ih, run_steps (τ e) fun _ h => h]
+
+/-- Where no machine is nested and every guard is met, it is one machine for all of them (Admissibility.live). -/
+theorem run_ungated (P : List Fact) (m : Machine) (τ : Fact → Nat) (E : List Fact) (s : String) (flat : m.ends = [])
     (h : ∀ e ∈ E, ∀ st ∈ m.steps, permits P st.tr e = true) :
-    (run (E.map (altsOf P m)) s).1 = Admissibility.live
-      { transitions := m.steps.map fun st => ⟨st.k, st.src, st.dst⟩, declaresUser := false } s
-      (E.map fun e => ⟨τ e, e.1⟩) := by
+    (run (E.flatMap (altsOf P m)) s).1 = Admissibility.live (schemaOf m.steps) s (E.map fun e => ⟨τ e, e.1⟩) := by
   rw [run_live P m τ, Admissibility.live_eq_foldl, List.foldl_map]
   apply foldl_congr'
   intro a e he
-  have : m.steps.filter (fun st => permits P st.tr e) = m.steps := List.filter_eq_self.mpr (h e he)
-  rw [schemaAt, this]
+  have all : meets P e (m.steps.filter (·.k == e.1)) = m.steps.filter (·.k == e.1) :=
+    List.filter_eq_self.mpr fun st hs => h e he st (List.mem_filter.mp hs).1
+  rw [altsOf, passes_flat flat, List.map_singleton, all, List.foldl_cons, List.foldl_nil]
+  have : ((schemaOf (m.steps.filter (·.k == e.1))).transitions.find? fun t => t.label == e.1 && t.source == a) =
+      (schemaOf m.steps).transitions.find? fun t => t.label == e.1 && t.source == a := by
+    simp only [schemaOf, List.find?_map, List.find?_filter, Function.comp_def]
+    congr 1
+    apply find_congr
+    intro st _
+    cases st.k == e.1 <;> rfl
+  rw [Admissibility.step, Admissibility.step, this]
 
 /-! ## Rows by their first value -/
 
@@ -317,9 +390,9 @@ def statuses (m : Machine) : List String := ddS (m.start :: m.steps.flatMap fun 
 def kinds (m : Machine) : List String := ddS (m.steps.map (·.k))
 def posOf (m : Machine) (k : String) : Nat := ((m.steps.find? (·.k == k)).map (·.pos)).getD 1
 
-/-- A trigger as the machine takes it: the instance it names, and what it may do. -/
-def rowOf (P : List Fact) (m : Machine) (e : Fact) : Option (String × List Step) :=
-  if e.1 ∈ kinds m then (e.2[posOf m e.1 - 1]?).map (·, altsOf P m e) else none
+/-- A trigger as the machine takes it: the instance it names beside what it may do, for each step it takes. -/
+def rowsOf (P : List Fact) (m : Machine) (e : Fact) : List (String × List Step) :=
+  if e.1 ∈ kinds m then (e.2[posOf m e.1 - 1]?).toList.flatMap fun x => (altsOf P m e).map (x, ·) else []
 
 /-- Each fact of a fact type that relates two values, as the pair. -/
 def pairs (P : List Fact) (k : String) : List (String × String) :=
@@ -333,7 +406,7 @@ def statusOf (P : List Fact) (cur : String) (m : Machine) (x : String) : String 
 the Transitions it passed. -/
 def moved (ik cur : String) (P : List Fact) (m : Machine) (E : List Fact) :
     List (String × String × String × List String) :=
-  let rows := E.filterMap (rowOf P m)
+  let rows := E.flatMap (rowsOf P m)
   (((ddS (rows.map (·.1))).filter fun x => (pairs P ik).contains (x, m.ty)).map fun x =>
     let s := statusOf P cur m x
     (x, s, run ((rows.filter (·.1 == x)).map (·.2)) s)).filter fun r => !r.2.2.2.isEmpty
@@ -344,19 +417,19 @@ structure Fits (ik cur : String) (P : List Fact) (m : Machine) (E : List Fact) :
   names : ∀ e ∈ E, e.1 ∈ kinds m → 0 < posOf m e.1 ∧ posOf m e.1 ≤ e.2.length
   types : ∀ f ∈ P, f.1 = ik → f.2.length = 2
   holds : ∀ f ∈ P, f.1 = cur → f.2.length = 2
-  few : P.length < 2 ^ 62 ∧ E.length < 2 ^ 62
+  few : P.length < 2 ^ 62 ∧ (E.flatMap (rowsOf P m)).length < 2 ^ 62
 
 /-- Over ⟨the facts by fact type, a trigger⟩: a step it triggers, where every guard is met. -/
 private def altF (st : Step) : Form :=
   .cond (op "null" (.comp (permittedF st.tr) (.pair (.sel 1) (listF [.sel 2])))) nilF (.const (.q [altObj st]))
 
-private def altsF (m : Machine) (k : String) : Form := catF ((m.steps.filter (·.k == k)).map altF)
+private def altsF (sts : List Step) : Form := catF (sts.map altF)
 
-/-- Over ⟨the facts by fact type, a trigger⟩: it as the machine takes it, in a list, empty for a fact type that
-triggers nothing of the machine. -/
+/-- Over ⟨the facts by fact type, a trigger⟩: it as the machine takes it, a row for each step, none for a fact type
+that triggers nothing of the machine. -/
 def triggerF (m : Machine) : Form :=
   (kinds m).foldr (fun k rest => .cond (bin "eq" (.comp (.sel 1) (.sel 2)) (.const (.a k)))
-    (listF [.pair (.comp (.sel (posOf m k + 1)) (.sel 2)) (altsF m k)]) rest) nilF
+    (listF ((passes m k).map fun sts => .pair (.comp (.sel (posOf m k + 1)) (.sel 2)) (altsF sts))) rest) nilF
 
 private def entObj (r : String × List Step) : Obj := .q [.a r.1, altsObj r.2]
 
@@ -381,25 +454,26 @@ private theorem altF_correct {P : List Fact} {ix : Obj} (hi : Indexed ix P) (st 
   rw [altF, evF_cond_tv hn]
   cases permits P st.tr e <;> rfl
 
-private theorem altsF_correct {P : List Fact} {ix : Obj} (hi : Indexed ix P) (m : Machine) (e : Fact) :
-    evF (altsF m e.1) (.q [ix, e.obj]) = some (altsObj (altsOf P m e)) := by
+private theorem altsF_correct {P : List Fact} {ix : Obj} (hi : Indexed ix P) (e : Fact) (sts : List Step) :
+    evF (altsF sts) (.q [ix, e.obj]) = some (altsObj (meets P e sts)) := by
   rw [altsF, cat_map _ altF (fun st => if permits P st.tr e then [altObj st] else []) _
-    (fun st _ => altF_correct hi st e), altsObj, altsOf]
+    (fun st _ => altF_correct hi st e), altsObj, meets]
   congr 2
-  induction m.steps with
+  induction sts with
   | nil => rfl
   | cons st sts ih =>
-    cases hk : st.k == e.1 <;> cases hp : permits P st.tr e <;>
-      simp only [List.filter_cons, hk, hp, Bool.false_and, Bool.true_and, Bool.and_true, Bool.and_false, ite_true,
-        Bool.false_eq_true, ite_false, List.flatMap_cons, List.map_cons, List.nil_append, List.singleton_append, ih]
+    cases hp : permits P st.tr e <;>
+      simp only [List.filter_cons, hp, ite_true, Bool.false_eq_true, ite_false, List.flatMap_cons, List.map_cons,
+        List.nil_append, List.singleton_append, ih]
 
 private theorem triggerF_correct {P : List Fact} {ix : Obj} (hi : Indexed ix P) (m : Machine) (e : Fact)
     (hn : e.1 ∈ kinds m → 0 < posOf m e.1 ∧ posOf m e.1 ≤ e.2.length) :
-    evF (triggerF m) (.q [ix, e.obj]) = some (.q ((rowOf P m e).toList.map entObj)) := by
+    evF (triggerF m) (.q [ix, e.obj]) = some (.q ((rowsOf P m e).map entObj)) := by
   suffices ∀ ks : List String, (∀ k ∈ ks, k ∈ kinds m) →
       evF (ks.foldr (fun k rest => .cond (bin "eq" (.comp (.sel 1) (.sel 2)) (.const (.a k)))
-        (listF [.pair (.comp (.sel (posOf m k + 1)) (.sel 2)) (altsF m k)]) rest) nilF) (.q [ix, e.obj]) =
-      some (.q ((if e.1 ∈ ks then (e.2[posOf m e.1 - 1]?).map (·, altsOf P m e) else none).toList.map entObj)) from
+        (listF ((passes m k).map fun sts => .pair (.comp (.sel (posOf m k + 1)) (.sel 2)) (altsF sts))) rest) nilF)
+        (.q [ix, e.obj]) = some (.q ((if e.1 ∈ ks then (e.2[posOf m e.1 - 1]?).toList.flatMap fun x =>
+          (altsOf P m e).map (x, ·) else []).map entObj)) from
     this (kinds m) (fun _ h => h)
   intro ks
   induction ks with
@@ -422,8 +496,11 @@ private theorem triggerF_correct {P : List Fact} {ix : Obj} (hi : Indexed ix P) 
         simp only [hp, List.getElem?_cons_succ, List.getElem?_map, Nat.add_sub_cancel]
         rw [List.getElem?_eq_getElem (by omega)]
         rfl
-      simp only [beq_self_eq_true, ite_true, List.mem_cons, true_or, evF_listF, List.mapM_cons, List.mapM_nil, evF_pair,
-        hs, Option.bind_some, altsF_correct hi m e, hx, Option.map_some]
+      simp only [beq_self_eq_true, ite_true, List.mem_cons, true_or, hx, Option.toList_some, List.flatMap_cons,
+        List.flatMap_nil, List.append_nil]
+      rw [evF_listF, mapM_map_some _ _ (fun sts => entObj (e.2[posOf m e.1 - 1]'(by omega), meets P e sts)) _
+        (fun sts _ => by simp only [evF_pair, hs, altsF_correct hi e, Option.bind_some, entObj]), Option.map_some,
+        altsOf, List.map_map, List.map_map]
       rfl
     · simp only [beq_eq_false_iff_ne.mpr hk, Bool.false_eq_true, ite_false, List.mem_cons, hk, false_or]
       exact ih fun j hj => hks j (List.mem_cons_of_mem _ hj)
@@ -433,25 +510,15 @@ def triggersF (m : Machine) : Form := op "concat" (each (triggerF m) (bin "distl
 
 theorem triggersF_correct {P E : List Fact} {ix : Obj} (hi : Indexed ix P) (m : Machine)
     (hn : ∀ e ∈ E, e.1 ∈ kinds m → 0 < posOf m e.1 ∧ posOf m e.1 ≤ e.2.length) :
-    evF (triggersF m) (.q [ix, popObj E]) = some (.q ((E.filterMap (rowOf P m)).map entObj)) := by
+    evF (triggersF m) (.q [ix, popObj E]) = some (.q ((E.flatMap (rowsOf P m)).map entObj)) := by
   have h0 : evF (bin "distl" (.sel 1) (.sel 2)) (.q [ix, popObj E]) =
       some (.q (E.map fun e => .q [ix, e.obj])) := by
     change prim "distl" (.q [ix, .q (E.map Fact.obj)]) = _
     rw [prim_distl, List.map_map]
     rfl
   rw [triggersF, op, evF_comp, each, evF_comp, h0, Option.bind_some, evF_alpha,
-    mapM_map_some _ _ (fun e => .q ((rowOf P m e).toList.map entObj)) E (fun e he => triggerF_correct hi m e (hn e he)),
-    Option.map_some, Option.bind_some, evF_prim, prim_concat_map]
-  congr 2
-  induction E with
-  | nil => rfl
-  | cons e E ih =>
-    rw [List.flatMap_cons, ih (fun f hf => hn f (List.mem_cons_of_mem _ hf))
-      (by
-        change prim "distl" (.q [ix, .q (E.map Fact.obj)]) = _
-        rw [prim_distl, List.map_map]
-        rfl), List.filterMap_cons]
-    cases rowOf P m e <;> rfl
+    mapM_map_some _ _ (fun e => .q ((rowsOf P m e).map entObj)) E (fun e he => triggerF_correct hi m e (hn e he)),
+    Option.map_some, Option.bind_some, evF_prim, prim_concat_map, List.map_flatMap]
 
 /-! ## What a write's triggers move -/
 
@@ -514,24 +581,33 @@ theorem statusOf_mem (P : List Fact) (cur : String) (m : Machine) (x : String) :
     simp only [Bool.and_eq_true, List.contains_iff_mem] at this
     exact this.1
 
+/-- A row of a trigger: the instance the trigger names, with what one of its steps may do. -/
+private theorem mem_rowsOf {P : List Fact} {m : Machine} {e : Fact} {r : String × List Step} (h : r ∈ rowsOf P m e) :
+    e.1 ∈ kinds m ∧ e.2[posOf m e.1 - 1]? = some r.1 ∧ r.2 ∈ altsOf P m e := by
+  unfold rowsOf at h
+  split at h
+  · next hk =>
+    obtain ⟨x, hx, hr⟩ := List.mem_flatMap.mp h
+    obtain ⟨a, ha, rfl⟩ := List.mem_map.mp hr
+    exact ⟨hk, by simpa using hx, ha⟩
+  · cases h
+
 private theorem alts_dst {P : List Fact} {m : Machine} {E : List Fact} {r : String × List Step}
-    (h : r ∈ E.filterMap (rowOf P m)) : ∀ t ∈ r.2, t.dst ∈ statuses m := by
-  obtain ⟨e, _, he⟩ := List.mem_filterMap.mp h
-  unfold rowOf at he
-  split at he
-  · obtain ⟨x, _, rfl⟩ := Option.map_eq_some_iff.mp he
-    intro t ht
-    have := (List.mem_filter.mp ht).1
-    exact mem_ddS.mpr (List.mem_cons_of_mem _ (List.mem_flatMap.mpr ⟨t, this, by simp⟩))
-  · cases he
+    (h : r ∈ E.flatMap (rowsOf P m)) : ∀ t ∈ r.2, t.dst ∈ statuses m := by
+  obtain ⟨e, _, he⟩ := List.mem_flatMap.mp h
+  obtain ⟨sts, hs, heq⟩ := List.mem_map.mp (mem_rowsOf he).2.2
+  intro t ht
+  rw [← heq] at ht
+  have := (passes_mem hs t (List.mem_filter.mp ht).1).1
+  exact mem_ddS.mpr (List.mem_cons_of_mem _ (List.mem_flatMap.mpr ⟨t, this, by simp⟩))
 
 private theorem oneF_correct {P : List Fact} (cur : String) (m : Machine) (E : List Fact) (x : String) {rx tx sx : Obj}
     (hr : prim "theta:at_key" (.q [.a x, rx]) =
-      some (.q (((E.filterMap (rowOf P m)).filter (·.1 == x)).map entObj)))
+      some (.q (((E.flatMap (rowsOf P m)).filter (·.1 == x)).map entObj)))
     (hs : prim "theta:at_key" (.q [.a x, sx]) = some (.q (((pairs P cur).filter (·.1 == x)).map pairO))) :
     evF (oneF m) (.q [.q [rx, tx, sx], .a x]) = some (movedObj (x, statusOf P cur m x,
-      run (((E.filterMap (rowOf P m)).filter (·.1 == x)).map (·.2)) (statusOf P cur m x))) := by
-  let rows := E.filterMap (rowOf P m)
+      run (((E.flatMap (rowsOf P m)).filter (·.1 == x)).map (·.2)) (statusOf P cur m x))) := by
+  let rows := E.flatMap (rowsOf P m)
   have hheld : evF (.comp (.filter (bin "member" (.sel 2) (.const (atoms (statuses m)))))
       (bin "theta:at_key" (.sel 2) (.comp (.sel 3) (.sel 1)))) (.q [.q [rx, tx, sx], .a x]) =
       some (.q (((pairs P cur).filter fun p => (statuses m).contains p.2 && p.1 == x).map pairO)) := by
@@ -578,11 +654,10 @@ private theorem oneF_correct {P : List Fact} (cur : String) (m : Machine) (E : L
 theorem movedF_correct {ik cur : String} {P E : List Fact} {ix : Obj} {m : Machine} (hi : Indexed ix P)
     (hf : Fits ik cur P m E) :
     evF (movedF ik cur m) (.q [ix, popObj E]) = some (.q ((moved ik cur P m E).map movedObj)) := by
-  let rows := E.filterMap (rowOf P m)
+  let rows := E.flatMap (rowsOf P m)
   have hlen : ∀ k, (pairs P k).length ≤ P.length := fun k =>
     Nat.le_trans (List.length_filterMap_le ..) (List.length_filter_le ..)
-  obtain ⟨rx, hrx, hr⟩ := keyed_map rows entObj (·.1) (fun _ => ⟨_, rfl⟩)
-    (Nat.lt_of_le_of_lt (List.length_filterMap_le ..) hf.few.2)
+  obtain ⟨rx, hrx, hr⟩ := keyed_map rows entObj (·.1) (fun _ => ⟨_, rfl⟩) hf.few.2
   obtain ⟨tx, htx, ht⟩ := keyed_map ((pairs P ik).filter (·.2 == m.ty)) pairO (·.1) (fun _ => ⟨_, rfl⟩)
     (Nat.lt_of_le_of_lt (Nat.le_trans (List.length_filter_le ..) (hlen ik)) hf.few.1)
   obtain ⟨sx, hsx, hs⟩ := keyed_map (pairs P cur) pairO (·.1) (fun _ => ⟨_, rfl⟩)
@@ -720,13 +795,9 @@ theorem moved_named {ik cur : String} {P E : List Fact} {m : Machine} {r : Strin
     (h : r ∈ moved ik cur P m E) : ∃ e ∈ E, e.1 ∈ kinds m ∧ e.2[posOf m e.1 - 1]? = some r.1 := by
   obtain ⟨x, hx, rfl⟩ := List.mem_map.mp (List.mem_filter.mp h).1
   obtain ⟨y, hy, rfl⟩ := List.mem_map.mp (mem_ddS.mp (List.mem_filter.mp hx).1)
-  obtain ⟨e, he, hr⟩ := List.mem_filterMap.mp hy
-  rw [rowOf] at hr
-  split at hr
-  · next hk =>
-    obtain ⟨z, hz, rfl⟩ := Option.map_eq_some_iff.mp hr
-    exact ⟨e, he, hk, hz⟩
-  · cases hr
+  obtain ⟨e, he, hr⟩ := List.mem_flatMap.mp hy
+  obtain ⟨hk, hz, _⟩ := mem_rowsOf hr
+  exact ⟨e, he, hk, hz⟩
 
 /-- What a write reads of the machine's facts: whether each instance its triggers name is one of the machine's, the
 Status it holds, and the facts that tell the guards of those triggers. Facts that agree on these move the same. -/
@@ -735,23 +806,17 @@ theorem moved_congr {ik cur : String} {P Q E : List Fact} {m : Machine}
     (members : ∀ e ∈ E, ∀ x ∈ e.2, (pairs P ik).contains (x, m.ty) = (pairs Q ik).contains (x, m.ty))
     (stands : ∀ e ∈ E, ∀ x ∈ e.2, statusOf P cur m x = statusOf Q cur m x) :
     moved ik cur P m E = moved ik cur Q m E := by
-  have rows : E.filterMap (rowOf P m) = E.filterMap (rowOf Q m) := by
-    apply filterMap_congr'
+  have rows : E.flatMap (rowsOf P m) = E.flatMap (rowsOf Q m) := by
+    apply flatMap_congr'
     intro e he
-    have : altsOf P m e = altsOf Q m e := by
-      apply List.filter_congr
-      intro st hs
-      rw [guards e he st hs]
-    rw [rowOf, rowOf, this]
-  have named : ∀ x ∈ ddS ((E.filterMap (rowOf Q m)).map (·.1)), ∃ e ∈ E, x ∈ e.2 := by
+    have : altsOf P m e = altsOf Q m e :=
+      List.map_congr_left fun sts hs => List.filter_congr fun st ht => guards e he st (passes_mem hs st ht).1
+    rw [rowsOf, rowsOf, this]
+  have named : ∀ x ∈ ddS ((E.flatMap (rowsOf Q m)).map (·.1)), ∃ e ∈ E, x ∈ e.2 := by
     intro x hx
     obtain ⟨y, hy, rfl⟩ := List.mem_map.mp (mem_ddS.mp hx)
-    obtain ⟨e, he, hr⟩ := List.mem_filterMap.mp hy
-    rw [rowOf] at hr
-    split at hr
-    · obtain ⟨z, hz, rfl⟩ := Option.map_eq_some_iff.mp hr
-      exact ⟨e, he, List.mem_of_getElem? hz⟩
-    · cases hr
+    obtain ⟨e, he, hr⟩ := List.mem_flatMap.mp hy
+    exact ⟨e, he, List.mem_of_getElem? (mem_rowsOf hr).2.1⟩
   unfold moved
   simp only [rows]
   congr 1
@@ -764,18 +829,19 @@ theorem moved_congr {ik cur : String} {P Q E : List Fact} {m : Machine}
   rw [stands e he x hxe]
 
 /-- What moves an instance (Proposition 2): the form's answer, its Status as the paper's live machine's over the
-triggers that arrive, one step for each and one machine where every guard is met, that no other instance moves, and all that a move reads. -/
+triggers that arrive, one step for each and one more at the end of a nested machine, one machine where none is nested and
+every guard is met, that no other instance moves, and all that a move reads. -/
 structure Sound : Prop where
   form : ∀ {ik cur P E ix m}, Indexed ix P → Fits ik cur P m (ordered m E) →
     evF (moveF ik cur m) (.q [ix, popObj E]) = some (.q ((moved ik cur P m (ordered m E)).map movedObj))
-  step : ∀ (P : List Fact) (m : Machine) (e : Fact) τ s, Admissibility.step (schemaAt P m e) s ⟨τ, e.1⟩ =
-    (((altsOf P m e).find? (·.src == s)).map (·.dst)).getD s
+  step : ∀ {P : List Fact} {m : Machine} {e : Fact} {sts : List Step}, sts ∈ altsOf P m e → ∀ τ s,
+    Admissibility.step (schemaOf sts) s ⟨τ, e.1⟩ = ((sts.find? (·.src == s)).map (·.dst)).getD s
   live : ∀ (P : List Fact) (m : Machine) (τ : Fact → Nat) (E : List Fact) (s : String),
-    (run (E.map (altsOf P m)) s).1 = E.foldl (fun s e => Admissibility.step (schemaAt P m e) s ⟨τ e, e.1⟩) s
-  ungated : ∀ (P : List Fact) (m : Machine) (τ : Fact → Nat) (E : List Fact) (s : String),
-    (∀ e ∈ E, ∀ st ∈ m.steps, permits P st.tr e = true) → (run (E.map (altsOf P m)) s).1 =
-      Admissibility.live { transitions := m.steps.map fun st => ⟨st.k, st.src, st.dst⟩, declaresUser := false } s
-        (E.map fun e => ⟨τ e, e.1⟩)
+    (run (E.flatMap (altsOf P m)) s).1 = E.foldl (fun s e =>
+      (altsOf P m e).foldl (fun s sts => Admissibility.step (schemaOf sts) s ⟨τ e, e.1⟩) s) s
+  ungated : ∀ (P : List Fact) (m : Machine) (τ : Fact → Nat) (E : List Fact) (s : String), m.ends = [] →
+    (∀ e ∈ E, ∀ st ∈ m.steps, permits P st.tr e = true) → (run (E.flatMap (altsOf P m)) s).1 =
+      Admissibility.live (schemaOf m.steps) s (E.map fun e => ⟨τ e, e.1⟩)
   named : ∀ {ik cur P E m r}, r ∈ moved ik cur P m E → ∃ e ∈ E, e.1 ∈ kinds m ∧ e.2[posOf m e.1 - 1]? = some r.1
   reads : ∀ {ik cur P Q E m}, (∀ e ∈ E, ∀ st ∈ m.steps, permits P st.tr e = permits Q st.tr e) →
     (∀ e ∈ E, ∀ x ∈ e.2, (pairs P ik).contains (x, m.ty) = (pairs Q ik).contains (x, m.ty)) →

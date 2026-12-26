@@ -32,13 +32,9 @@ def inputFiling (m : Bootstrap.Model) (places : List (String × Nat)) (ik : Stri
 
 /-- Resolve alternate event names and the subject's primary position with
 the same machine reader as the authored application. Keep the unresolved
-count for callers that require every transition to be executable. -/
-def inputMachines (m : Bootstrap.Model) : List Machine × Nat :=
-  let pairs := fun k => (ofType m.controls k).filterMap fun
-    | [a,b] => some (a,b)
-    | _ => none
-  let fts := m.fts
-  machines pairs fts (resolveEvent (fts.map Prod.fst) m.aliases)
+ones for callers that require every transition to be executable. -/
+def inputMachines (m : Bootstrap.Model) (s : CSchema) : List Machine × List String :=
+  machinesOf s.rules m.controls m.fts (resolveEvent (m.fts.map Prod.fst) m.aliases)
 
 /-- The trigger can be absorbed into either player's table or stored in
 its own table. Use its primary role position in the actual SQL projection.

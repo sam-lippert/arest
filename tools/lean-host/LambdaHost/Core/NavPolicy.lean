@@ -13,6 +13,19 @@ def auth := "UserIsAuthenticated"
 def grants := "UserIsAuthorizedForPermissionOnFunction"
 def publicGrant := "ObjectTypeHasPermission"
 
+/-- An app names here the fact type that answers whether a caller may follow a link. One of a user alone permits the
+users it holds every operation on every resource. -/
+def designated := "AppAnswersAuthorizationWithFactType"
+
+/-- The fact types of a user alone, where an app can name one of them. -/
+def gates (fts : Types) : List String :=
+  if (fts.lookup designated).isNone then [] else
+    fts.filterMap fun (k, ns) => if ns == [["User"]] then some k else none
+
+/-- What an app's own gate is read from, the players of each fact type as text. -/
+def gated (fts : List (String × List String)) : List String :=
+  if (fts.lookup designated).isNone then [] else designated :: (fts.filter (·.2 == ["User"])).map Prod.fst
+
 /-- Read mapped columns in conceptual role order. Every argument to a
 predicate is a compiler expression or a parameter, never a request value.
 A grouped fact additionally requires a populated cell. -/
@@ -31,13 +44,20 @@ def policies : List String := [auth, grants, publicGrant, "UserHasAccessRole",
   "AccessRoleIsAuthorizedForPermissionOnFunction", "OrganizationIsAuthorizedForPermissionOnFunction"]
 
 /-- The activation check is global, but needs only a witness. A package
-that imports the vocabulary need not have its own users. -/
-def activation (m : Bootstrap.Mapping) (fts : Types) (ik : String) : String :=
+that imports the vocabulary need not have its own users, and one whose
+readings say a user needs none. A caller whom the fact type an app names
+holds is asked nothing more. -/
+def activation (m : Bootstrap.Mapping) (fts : Types) (ik : String) (users : Bool) : String :=
   let declared := witness m fts ik "i" fun cs => do
     let ty ← cs[1]?
     return [ty ++ " = 'User'"]
   let holds := policies.map fun k => witness m fts k "p" fun _ => some []
-  "SELECT 'T' WHERE " ++ " OR ".intercalate (declared :: holds)
+  let named := (gates fts).map fun k => witness m fts designated "d" fun cs => do
+    let ft ← cs[1]?
+    let holds := witness m fts k "u" fun us => us.head?.map fun id => [id ++ " = ?1"]
+    return [ft ++ " = '" ++ k ++ "'", holds]
+  "SELECT 'T' WHERE (" ++ " OR ".intercalate (if users then ["1"] else declared :: holds) ++ ")" ++
+    if named.isEmpty then "" else " AND NOT (?1 <> '' AND (" ++ " OR ".intercalate named ++ "))"
 
 def authenticated (m : Bootstrap.Mapping) (fts : Types) : String :=
   let ok := witness m fts auth "u" fun cs => do
@@ -63,23 +83,6 @@ def permissions (m : Bootstrap.Mapping) (fts : Types) : String :=
     "FROM json_each(?2) UNION ALL SELECT ?3, ?3, 'read' WHERE ?2 = '{}' AND ?3 <> '') " ++
     "SELECT 'allow', w.op, w.target FROM wanted AS w WHERE " ++ named true ++ " OR " ++ general ++
     " UNION ALL SELECT 'specific', w.op, w.target FROM wanted AS w WHERE " ++ named false
-
-/-- Actor-bound triggers still require a verified actor. The shared
-guard decision is applied separately to eligible routes. -/
-def blocked (m : Bootstrap.Mapping) (fts : Types) : String :=
-  let actor := witness m fts Core.hasRole "h" fun cs => do
-    let ft ← cs[0]?
-    let role ← cs[1]?
-    let bound := witness m fts Core.spans "s" fun cols => do
-      let key ← cols[0]?
-      let r ← cols[1]?
-      let aw := witness m fts Core.classified "c" fun fields => do
-        let k ← fields[0]?
-        let kind ← fields[1]?
-        return [k ++ " = " ++ key, kind ++ " = 'AW'"]
-      return [r ++ " = " ++ role, aw]
-    return [ft ++ " = json_extract(v.value,'$[1]')", bound]
-  "SELECT json_extract(v.value,'$[0]') FROM json_each(?1) AS v WHERE " ++ actor
 
 /-- The inverse of the grant-name resolver, including a literal when
 it resolves to itself. Ambiguous readings cannot grant either candidate. -/

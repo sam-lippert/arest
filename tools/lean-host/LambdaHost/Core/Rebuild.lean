@@ -35,7 +35,8 @@ def impliesMandatory := "ObjectTypeImpliesMandatoryConstraint"
 span numbering can share the same tables. -/
 def machineRelations := ["StateMachineDefinitionIsForObjectType", "StatusIsInitialInStateMachineDefinition",
   "TransitionIsDefinedInStateMachineDefinition", "TransitionIsFromStatus", "TransitionIsToStatus",
-  "TransitionIsTriggeredByEventType", "GuardGuardsTransition", "GuardReferencesFactType"]
+  "TransitionIsTriggeredByEventType", "StatusIsDefinedInStateMachineDefinition",
+  "StatusHasSubMachineStateMachineDefinition", "GuardGuardsTransition", "GuardReferencesFactType"]
 
 def relations := vocabulary ++ [ftOrder, cOrder, textOf, uses, sub, preferred, absorption, refMode, independent,
   objectKind, impliesMandatory] ++

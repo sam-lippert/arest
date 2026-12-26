@@ -48,7 +48,7 @@ edit planner share this check. A derived consequence or a machine event
 can appear on a screen without being an editable predicate. -/
 def eligible (A : App) : String → Bool :=
   let protectedNames := ruleHeads A.S.lv ++ (triggers A).map Prod.fst ++
-    [A.ik, A.cur, A.passed, NavPolicy.auth, NavPolicy.grants, NavPolicy.publicGrant]
+    [A.ik, A.cur, A.passed, NavPolicy.auth, NavPolicy.grants, NavPolicy.publicGrant] ++ NavPolicy.gated A.fts
   fun k => !protectedNames.contains k &&
     (A.fts.lookup k).any fun ns => A.P.contains (k, ns.length) && !ns.any A.sealed.contains
 

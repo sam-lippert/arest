@@ -129,6 +129,8 @@ Status is terminal in State Machine Definition.
        make every sink finished whether or not anyone meant it, and an app could not declare
        its own against a fully derived (*) fact type, which takes no assertion. -->
   Each Status, State Machine Definition combination occurs at most once in the population of Status is terminal in State Machine Definition.
+Status ends State Machine Definition. *
+  Each Status, State Machine Definition combination occurs at most once in the population of Status ends State Machine Definition.
 
 Transition exits Status in State Machine Definition. **
   Each Transition, Status, State Machine Definition combination occurs at most once in the population of Transition exits Status in State Machine Definition.
@@ -296,8 +298,8 @@ It is forbidden that some Predicate1 is performed only during some Transition an
 
 ** Transition exits Status1 in State Machine Definition1 if that Status1 is defined in some State Machine Definition2 and some Status2 has sub-machine that State Machine Definition2 and that Transition exits that Status2 in that State Machine Definition1.
 
-<!-- A SUB-MACHINE ENDS AT A TERMINAL STATUS OF ITS OWN OR IS LEFT FROM
-     OUTSIDE, AND ITS END MAY MOVE THE MACHINE THAT NESTS IT. A sub-machine
+<!-- A SUB-MACHINE ENDS AT A STATUS OF ITS OWN OR IS LEFT FROM OUTSIDE,
+     AND ITS END MAY MOVE THE MACHINE THAT NESTS IT. A sub-machine
      may naturally flow to a
      terminal state, or it may be exited by the external machine. The
      equivalent but more verbose way of achieving the same thing is to use one
@@ -305,18 +307,21 @@ It is forbidden that some Predicate1 is performed only during some Transition an
      And the terminal status event of a sub-machine may be the transition
      event of its parent, i.e. a closed terminal status in the sub-machine
      transitioning to the Closed status in the parent.
-     So a Status is terminal in a sub-machine when nothing of the sub-machine
+     So a Status ends a sub-machine when nothing of the sub-machine
      leaves it, whatever the machine that nests it does. A rule carrying a
      composite's exit into the sub-machine
-     as well would leave no Status of a sub-machine its parent can leave
-     terminal there. And an event that takes an entity
-     into a Status terminal in a sub-machine takes it on by the first
+     as well would leave no Status its parent can leave an end of it.
+     The event that takes an entity
+     into such a Status takes it on by the first
      Transition the same Event Type triggers that leaves that Status, so the
-     end's event is the parent's Transition event (lambda, store:step_chain):
+     end's event is the parent's Transition event:
      a Request's `Open` may end at Merged on `Admin merges Request`,
      and the Request's `close-merged`, on the same event, takes
-     the request from Merged to Closed. -->
+     the request from Merged to Closed. `Status is terminal in State Machine
+     Definition` is another matter: it is declared, and says that the work of
+     an entity ends there. -->
 
+* Status1 ends State Machine Definition iff some Status2 has sub-machine that State Machine Definition and that Status1 is defined in that State Machine Definition and no Transition exits that Status1 in that State Machine Definition.
 
 <!--
   Normalized SM derivation rules. Together with the transition-driven

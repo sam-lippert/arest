@@ -60,6 +60,8 @@ Form Factor is a value type.
 App has Form Factor.
   Each App has at most one Form Factor.
 App 'reader' has Form Factor 'split-view'.
+App answers authorization with Fact Type.
+  Each App answers authorization with at most one Fact Type.
 
 Dispatch is an entity type.
 Parcel is an entity type.
@@ -1521,6 +1523,36 @@ class Effects(unittest.TestCase):
             ["AccessRoleIsAuthorizedForPermissionOnFunction", "operator", "create", "DispatchIsReleased"]
         ])[0], "committed")
         self.assertEqual(dict(self.call(*link, []))["outcome"], "committed")
+        self.assertEqual(self.server.calls, [])
+
+    def test_designated_permission(self):
+        """A caller whom the fact type of an app's own holds is asked nothing more."""
+        path, trusted = ["Dispatch", "d1"], "UserIsHuman"
+        self.assertEqual(self.call("assert", [["DispatchConcernsParcel", "d1", "box"]])[0], "committed")
+
+        def pages(name):
+            self.stop_host()
+            self.env = dict(self.env, AREST_LOGIN=name)
+            return [dict(self.call("resource", p)) for p in ([], path)]
+
+        free = pages("Ada")
+        self.assertEqual(self.call("assert", [[trusted, "Ada"], ["UserIsAuthenticated", "Bo"],
+            ["UserIsAuthorizedForPermissionOnFunction", "Bo", "read", "Dispatch"]])[0], "committed")
+        # No app names the fact type, so that it says nothing of who may.
+        self.assertEqual([p["status"] for p in pages("Ada")], ["200", "403"])
+        self.assertEqual(self.call("assert", [["AppAnswersAuthorizationWithFactType", "reader", trusted]])[0],
+                         "committed")
+        self.assertEqual(pages("Ada"), free)
+        link = next(dict(a)["submit"] for a in free[1]["actions"] if dict(a)["transition"] == "release parcel")
+        for name in ("Bo", ""):
+            root, item = pages(name)
+            self.assertEqual(root["links"], [["Dispatch", ["Dispatch"]]] if name else [])
+            self.assertEqual((item["status"], item["actions"]), ("200" if name else "403", []))
+            self.assertEqual(dict(self.call(*link, []))["status"], "409")
+        pages("Ada")
+        self.assertEqual(dict(self.call(*link, []))["outcome"], "committed")
+        self.assertEqual(self.call("retract", [["User", "Ada"], [trusted, "T"]])[0], "committed")
+        self.assertEqual(pages("Ada")[1]["status"], "403")
         self.assertEqual(self.server.calls, [])
 
     def test_navigation_indexes(self):

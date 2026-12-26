@@ -28,11 +28,12 @@ def accepts (path : List String) (f : Fact) (probe : Probe) : Prop :=
   f.1 = probe.1 ∧ ∀ p ∈ probe.2, f.2[p.1-1]? = path[p.2]?
 
 /-- The very policy relations that can activate access control, revoke
-authentication, add a public grant, or reserve a specific permission. -/
-def policy (ik : String) : List Probe :=
-  [ik, NavPolicy.auth, NavPolicy.grants, NavPolicy.publicGrant, "UserHasAccessRole",
+authentication, add a public grant, reserve a specific permission, or
+permit a caller by the fact type an app names. -/
+def policy (A : App) : List Probe :=
+  ([A.ik, NavPolicy.auth, NavPolicy.grants, NavPolicy.publicGrant, "UserHasAccessRole",
     "AccessRoleIsAuthorizedForPermissionOnFunction",
-    "OrganizationIsAuthorizedForPermissionOnFunction"].map anyRow
+    "OrganizationIsAuthorizedForPermissionOnFunction"] ++ NavPolicy.gated A.fts).map anyRow
 
 private def pushAt {α : Type} (h : Std.HashMap String (Array α)) (k : String) (v : α) :
     Std.HashMap String (Array α) :=
@@ -82,7 +83,7 @@ private def item (A : App) (sh : Shared) (table : String) (grouped : List (Strin
   eraseDupsH (probe A.cur 1 :: own ++ links ++ blockers ++ decisions)
 
 def dependencies (A : App) (sh : Shared) (route : Resource.Route) : List Probe :=
-  let base := policy A.ik
+  let base := policy A
   let rows := (sh.rows.getD route.table #[]).toList
   if route.kind == "item" then
     base ++ item A sh route.table rows
@@ -120,7 +121,7 @@ requires a fresh projection for every change. -/
 def plan (m : Bootstrap.Mapping) (fts : NavPolicy.Types) (A : App) : Form :=
   let chosen := select (index m fts A)
   let probes := Form.comp (.cond (.prim "null") (.const (.q [])) (.comp (.sel 2) (.sel 1))) chosen
-  .cond (.prim "null") (.const (.q ((policy A.ik).map encode)))
+  .cond (.prim "null") (.const (.q ((policy A).map encode)))
     (.comp (.alpha bind) (.comp (.prim "distl") (.pair (.prim "id") probes)))
 
 /-- app:watchWrites uses the same statement identities that the census

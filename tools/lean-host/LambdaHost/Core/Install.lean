@@ -63,7 +63,7 @@ def Side.of (m : Bootstrap.Model) (S : CSchema) (said : List Fact) (ddl : List S
     fts := (keptTypes D m.fts).map fun (k, ns) => (k, ns.map (" ".intercalate ·))
     fl := inputFiling m (inputPlaces m S) (walked.headD "")
     up := Membership.linksOf m.links
-    ms := (inputMachines { m with controls := said }).1
+    ms := (inputMachines { m with controls := said } S).1
     types := pairsOf m.controls Bootstrap.objectKind
     marks := m.independentTypes.map (" ".intercalate ·, "independent") ++
       (ofType said "ObjectTypeIsStoredThroughFunction").filterMap fun r => r.head?.map (·, "stored through a Function") }

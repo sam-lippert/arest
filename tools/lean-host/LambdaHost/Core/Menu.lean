@@ -5,8 +5,9 @@ import LambdaHost.Core.KeyedCost
 THE COMMANDS A REPRESENTATION OFFERS. Definition 8 of the paper says which controls a caller may take on an entity: a
 Transition out of the Status the entity stands in, where the fact that fires it has a role the entity plays, where every
 guard is met, and where the store says that the caller may. The verb actions answers exactly those that have an address
-(actionsF_run, mem_menu), each with the address to submit it to, in the order of their names. An address is one a submit
-can name without doubt: a Transition and an event of one step alone, on an entity that has a page (mem_routes).
+(actionsF_run, offered_iff), each with the address to submit it to, in the order of their names. An address is a
+Transition of an entity that has a page, by an event that can be entered (mem_routes). A trigger takes an entity by the
+first of the Transitions whose guards it meets, so an event is offered once, as that one (mem_menu).
 
 It is said of the verb as it is served, over ⟨database, caller, ⟨id⟩⟩ or, from a page, with the page's collection beside
 the id, under the mu, and of a store that answers its statements.
@@ -48,9 +49,9 @@ whom it grants the reading of the collection and the event, by a grant of the ev
 the collection's creating. -/
 theorem allows_iff {defs : Defs} {reg : Reg} {m : Bootstrap.Mapping} {fts : NavPolicy.Types} {ik who : String}
     {db : Obj} {P : List Fact} {places : List ((String × String) × List NavPolicy.Request)} {place : String × String}
-    {governed known : Bool} {ps : List (String × String × String)}
-    (store : Policed defs reg m fts ik db P who places place governed known ps) {tops : List (String × String)}
-    {r : Route} : (scopeOf governed known ps).allows tops r = true ↔ ¬ Governed P ik ∨
+    {users governed known : Bool} {ps : List (String × String × String)}
+    (store : Policed defs reg m fts ik users db P who places place governed known ps) {tops : List (String × String)}
+    {r : Route} : (scopeOf governed known ps).allows tops r = true ↔ ¬ Governed users P ik who ∨
       (who ≠ "" ∧ (NavPolicy.auth, [who]) ∈ P) ∧
       (∃ t ∈ spelled tops r.table, ∃ raw, (raw, t, "read") ∈ spellingsAt places place ∧
         NavPolicy.allowed P who "read" raw) ∧
@@ -103,20 +104,15 @@ theorem names_ev {tops : List (String × String)} {turned : List Bootstrap.Turne
 def chosen (A : App) (table : String) : List Route :=
   (routes A).filter fun r => table.isEmpty || r.table == table
 
-/-- What the store is asked of them, each Transition with its event. -/
-def probed (A : App) (table : String) : String :=
-  if ("" :: (routes A).map (·.table)).contains table then
-    (Lean.toJson ((chosen A table).map fun r => [r.tr, r.k])).compress
-  else "[]"
-
 theorem menus_ev {A : App} (few : ("" :: (routes A).map (·.table)).eraseDups.length < 2 ^ 62) {key : Form} {x : Obj}
     {t : String} (hk : evF key x = some (.a t)) :
-    evF (.comp (.cond (.comp (.prim "null") (.prim "id")) (.const (.q [.q [], .a "[]"])) (.comp (.sel 2) (.sel 1)))
+    evF (.comp (.cond (.comp (.prim "null") (.prim "id")) (.const (.q [.q [], .q [], .q []])) (.comp (.sel 2) (.sel 1)))
       (.comp (.prim "theta:at_key") (.pair key (.const (menus A))))) x =
-      some (.q [.q ((chosen A t).map Route.obj), .a (probed A t)]) := by
+      some (.q [.q ((chosen A t).map Route.obj), atoms (ddS ((chosen A t).map (·.k))),
+        atoms (ddS ((chosen A t).map (·.tr)))]) := by
   let ts := ("" :: (routes A).map (·.table)).eraseDups
-  let page := fun t => Obj.q [.q ((chosen A t).map Route.obj),
-    .a (Lean.toJson ((chosen A t).map fun r => [r.tr, r.k])).compress]
+  let page := fun t => Obj.q [.q ((chosen A t).map Route.obj), atoms (ddS ((chosen A t).map (·.k))),
+    atoms (ddS ((chosen A t).map (·.tr)))]
   have found := Reach.keyed_find ts Obj.a (fun t => [page t]) few (.a t)
   rw [evF_comp, evF_comp, evF_pair, hk, Option.bind_some, evF_const, Option.bind_some, Option.bind_some, evF_prim,
     show menus A = Sql.keyed (ts.map fun t => .q [.a t, page t]) from rfl, found, Option.bind_some]
@@ -133,13 +129,12 @@ theorem menus_ev {A : App} (few : ("" :: (routes A).map (·.table)).eraseDups.le
       have n1 : t ≠ "" := fun e => not_ (e ▸ .head _)
       have n2 : r.table ≠ t := fun e => not_ (.tail _ (List.mem_map.mpr ⟨r, hr, e⟩))
       simp [String.isEmpty_iff, n1, n2]
-    rw [none, probed, not_]
+    rw [none]
     rfl
   | cons u us =>
     obtain rfl : u = t := by
       have := (List.mem_filter.mp (hl ▸ List.mem_cons_self .. : u ∈ ts.filter (· == t))).2
       simpa using this
-    rw [probed, there.mp ⟨u, hl ▸ List.mem_cons_self ..⟩]
     rfl
 
 /-! ## The order of a menu -/
@@ -175,17 +170,53 @@ theorem ordered_run {defs : Defs} {reg : Reg} (hB : OnBase defs) (id : String) (
 
 /-! ## What is offered -/
 
+/-- For each event the first of the routes it fires. -/
+def firsts (ks : List String) (rs : List Route) : List Route := ks.flatMap fun k => (rs.find? (·.k == k)).toList
+
+theorem firsts_ev (id : String) (rs : List Route) (ks : List String) (few : rs.length < 2 ^ 62) :
+    evF firstsF (.q [.q (rs.map (Route.action id)), atoms ks]) = some (.q ((firsts ks rs).map (Route.action id))) := by
+  obtain ⟨ix, hix, hk⟩ := Moves.keyed_map rs (fun r => .q [.a r.k, r.action id]) (·.k) (fun _ => ⟨_, rfl⟩) few
+  let X := Obj.q [.q (rs.map (Route.action id)), atoms ks]
+  let out := fun k => (((rs.find? (·.k == k)).map (Route.action id)).toList : List Obj)
+  have rows : evF (.comp (.prim "theta:keyed") (.pair (.const (.n 1)) (.comp (.alpha (.pair (.comp (.sel 2) (.sel 2))
+      (.prim "id"))) (.sel 1)))) X = some ix := by
+    rw [evF_comp, evF_pair, evF_const, Option.bind_some, evF_comp,
+      show evF (.sel 1) X = some (.q (rs.map (Route.action id))) from rfl, Option.bind_some,
+      each_ev (out := fun r : Route => Obj.q [.a r.k, r.action id]) fun _ _ => rfl, Option.bind_some, Option.bind_some,
+      evF_prim, hix]
+  have asked : evF (.comp (.prim "distr") (.pair (.sel 2) (.comp (.prim "theta:keyed") (.pair (.const (.n 1))
+      (.comp (.alpha (.pair (.comp (.sel 2) (.sel 2)) (.prim "id"))) (.sel 1)))))) X =
+      some (.q (ks.map fun k => .q [.a k, ix])) := by
+    rw [evF_comp, evF_pair, show evF (.sel 2) X = some (atoms ks) from rfl, Option.bind_some, rows, Option.bind_some,
+      Option.bind_some, evF_prim, atoms, prim_distr, List.map_map]
+    rfl
+  have one_ : ∀ k, evF (.comp (.cond (.prim "null") (.const (.q [])) (listF [.comp (.sel 2) (.sel 1)]))
+      (.prim "theta:at_key")) (.q [.a k, ix]) = some (.q (out k)) := by
+    intro k
+    rw [evF_comp, evF_prim, (hk k).1, Option.bind_some]
+    have hf := List.head?_filter (p := fun r : Route => r.k == k) (l := rs)
+    simp only [out, ← hf]
+    cases rs.filter (·.k == k) <;> rfl
+  show evF (.comp (.prim "concat") (.comp (.alpha (.comp (.cond (.prim "null") (.const (.q []))
+    (listF [.comp (.sel 2) (.sel 1)])) (.prim "theta:at_key"))) (.comp (.prim "distr") (.pair (.sel 2)
+    (.comp (.prim "theta:keyed") (.pair (.const (.n 1)) (.comp (.alpha (.pair (.comp (.sel 2) (.sel 2))
+      (.prim "id"))) (.sel 1)))))))) X = _
+  rw [evF_comp, evF_comp, asked, Option.bind_some, each_ev (out := fun k => Obj.q (out k)) fun k _ => one_ k,
+    Option.bind_some, evF_prim, prim_concat_map, firsts, List.map_flatMap]
+  congr 2
+  exact flatMap_congr_mem _ _ _ fun k _ => by simp only [out]; cases rs.find? (·.k == k) <;> rfl
+
 /-- Whether a route is offered of an instance: it is of the machine's type, may take the Transition and stands in the
-Status it leaves; the event is not one that names who fires it, and the instance has not passed the Transition; the
+Status it leaves; it has not passed the Transition; a caller without a name is not the one who fires the event, and the
 caller may; and the event's guards are met. -/
-def Route.offered (A : App) (P : List Fact) (s : Scope) (bs : List String) (id : String) (r : Route) : Bool :=
+def Route.offered (A : App) (P : List Fact) (s : Scope) (who id : String) (r : Route) : Bool :=
   ((decide ((A.ik, [id, r.ty]) ∈ P) && (decide ((may, [id, r.tr]) ∈ P) && decide ((A.cur, [id, r.src]) ∈ P))) &&
-    (!(bs.contains r.tr || decide ((A.passed, [id, r.tr]) ∈ P)) && s.allows A.pl.tops r)) &&
+    (!decide ((A.passed, [id, r.tr]) ∈ P) && (!(r.signed && who == "") && s.allows A.pl.tops r))) &&
     permits P r.tr (r.k, [id])
 
-/-- The menu of an instance. -/
-def menu (A : App) (P : List Fact) (s : Scope) (bs : List String) (id table : String) : List Route :=
-  DS.isort byName ((chosen A table).filter (·.offered A P s bs id))
+/-- The menu of an instance: of the routes that are offered, the first of each event. -/
+def menu (A : App) (P : List Fact) (s : Scope) (who id table : String) : List Route :=
+  DS.isort byName (firsts (ddS ((chosen A table).map (·.k))) ((chosen A table).filter (·.offered A P s who id)))
 
 /-- The fact types a menu reads of the instance. -/
 def told (A : App) : List String := [may, A.cur, A.ik, A.passed].filter A.names.contains
@@ -212,95 +243,88 @@ private theorem guard_some {p : Prop} [Decidable p] {u : Unit} : (_root_.guard p
   · rw [ite_eq_left h]; exact ⟨fun _ => h, fun _ => rfl⟩
   · rw [ite_eq_right h]; exact ⟨(nomatch ·), fun e => absurd e h⟩
 
-/-- **An address is one a submit can name without doubt**: a step of a machine whose event and whose Transition are no
-other step's, on an object type with a page of its own for each instance, of a fact type that can be entered and has no
-sealed value; its fields are the event's other roles. -/
+/-- **What has an address**: a step of a machine on an object type with a page of its own for each instance, by a fact
+type that can be entered, has no sealed value and does not say that the instance is the caller; its fields are the
+event's other roles. -/
 theorem mem_routes {A : App} {r : Route} : r ∈ routes A ↔ ∃ m ∈ A.ms, ∃ st ∈ m.steps, ∃ cs ks ns,
-    ((A.ms.flatMap (·.steps)).filter (·.k == st.k)).length = 1 ∧
-    ((A.ms.flatMap (·.steps)).filter (·.tr == st.tr)).length = 1 ∧
     A.pl.tops.lookup m.ty = some r.table ∧ A.tabs.lookup r.table = some (cs, ks) ∧
     (navPaths r.table cs ks).any (·.2 == "item") = true ∧ A.fts.lookup st.k = some ns ∧
     A.P.contains (st.k, ns.length) = true ∧ ns.any A.sealed.contains = false ∧
+    A.signed.contains (st.k, st.pos - 1) = false ∧
     r = { tr := st.tr, k := st.k, pos := st.pos, dst := st.dst, table := r.table, ty := m.ty, src := st.src,
           fields := ns.zipIdx.filterMap fun (n, i) => if i + 1 == st.pos then none else some (toString (i + 1), n)
-          } := by
+          signed := A.signed.any (·.1 == st.k) } := by
   simp only [routes, List.mem_flatMap, List.mem_filterMap]
   constructor
   · rintro ⟨m, hm, st, hst, h⟩
     refine ⟨m, hm, st, hst, ?_⟩
     simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, guard_some, Option.pure_def, Bool.and_eq_true, beq_iff_eq,
       Bool.not_eq_true'] at h
-    obtain ⟨_, ⟨h1, h2⟩, table, h3, ⟨cs, ks⟩, h4, _, h5, ns, h6, _, ⟨h7, h8⟩, h⟩ := h
+    obtain ⟨table, h3, ⟨cs, ks⟩, h4, _, h5, ns, h6, _, ⟨⟨h7, h8⟩, h9⟩, h⟩ := h
     obtain rfl := Option.some.inj h
-    exact ⟨cs, ks, ns, h1, h2, h3, h4, h5, h6, h7, h8, by simp⟩
-  · rintro ⟨m, hm, st, hst, cs, ks, ns, h1, h2, h3, h4, h5, h6, h7, h8, h⟩
+    exact ⟨cs, ks, ns, h3, h4, h5, h6, h7, h8, h9, by simp⟩
+  · rintro ⟨m, hm, st, hst, cs, ks, ns, h3, h4, h5, h6, h7, h8, h9, h⟩
     refine ⟨m, hm, st, hst, ?_⟩
     simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, guard_some, Option.pure_def, Bool.and_eq_true, beq_iff_eq,
       Bool.not_eq_true']
-    exact ⟨(), ⟨h1, h2⟩, r.table, h3, (cs, ks), h4, (), h5, ns, h6, (), ⟨h7, h8⟩, by simpa using h.symm⟩
+    exact ⟨r.table, h3, (cs, ks), h4, (), h5, ns, h6, (), ⟨⟨h7, h8⟩, h9⟩, by simpa using h.symm⟩
 
-private theorem kept_sub {α β : Type} {f : α → Option β} {p : β → String} {q : α → String}
-    (h : ∀ a b, f a = some b → p b = q a) : ∀ l : List α, ((l.filterMap f).map p).Sublist (l.map q)
+/-- **What is offered is what the instance may take** (Definition 8 (i)): the instance is of the machine's type, stands
+in the Status the Transition leaves and may take it by the forecast; it has not passed it; the caller has a name where
+the event says who fires it, and has a grant for it; and the guards are met by the instance. -/
+theorem offered_iff {A : App} {P : List Fact} {s : Scope} {who id : String} {r : Route} :
+    r.offered A P s who id = true ↔ (A.ik, [id, r.ty]) ∈ P ∧ (may, [id, r.tr]) ∈ P ∧ (A.cur, [id, r.src]) ∈ P ∧
+      (A.passed, [id, r.tr]) ∉ P ∧ (r.signed = true → who ≠ "") ∧ s.allows A.pl.tops r = true ∧
+      permits P r.tr (r.k, [id]) = true := by
+  simp only [Route.offered, Bool.and_eq_true, Bool.not_eq_true', decide_eq_true_eq, decide_eq_false_iff_not]
+  constructor
+  · rintro ⟨⟨⟨h1, h2, h3⟩, h4, h5, h6⟩, h7⟩
+    exact ⟨h1, h2, h3, h4, fun hs hw => by simp [hs, hw] at h5, h6, h7⟩
+  · rintro ⟨h1, h2, h3, h4, h5, h6, h7⟩
+    refine ⟨⟨⟨h1, h2, h3⟩, h4, ?_, h6⟩, h7⟩
+    cases hs : r.signed with
+    | false => rfl
+    | true => simpa using h5 hs
+
+/-- **A menu offers an event as the Transition it would take**: a route of the page stands in it exactly where it is the
+first, in the machine's order, of those its event fires that are offered. -/
+theorem mem_menu {A : App} {P : List Fact} {s : Scope} {who id table : String} {r : Route} :
+    r ∈ menu A P s who id table ↔
+      ((chosen A table).filter (·.offered A P s who id)).find? (·.k == r.k) = some r := by
+  rw [menu, (DS.isort_perm _).mem_iff, firsts, List.mem_flatMap]
+  constructor
+  · rintro ⟨k, _, h⟩
+    have h : ((chosen A table).filter (·.offered A P s who id)).find? (·.k == k) = some r := by simpa using h
+    have : r.k = k := by simpa using List.find?_some h
+    rw [this, h]
+  · intro h
+    exact ⟨r.k, mem_ddS.mpr (List.mem_map_of_mem (List.mem_filter.mp (List.mem_of_find?_eq_some h)).1), by simp [h]⟩
+
+private theorem firsts_events (rs : List Route) : ∀ ks : List String, ((firsts ks rs).map (·.k)).Sublist ks
   | [] => .slnil
-  | a :: l => by
-    rw [List.filterMap_cons, List.map_cons]
-    cases hf : f a with
-    | none => exact (kept_sub h l).cons _
-    | some b =>
-      rw [List.map_cons, h a b hf]
-      exact (kept_sub h l).cons_cons _
+  | k :: ks => by
+    have ih := firsts_events rs ks
+    rw [firsts, List.flatMap_cons, List.map_append]
+    cases h : rs.find? (·.k == k) with
+    | none => exact ih.cons _
+    | some r =>
+      have : r.k = k := by simpa using List.find?_some h
+      show (r.k :: (firsts ks rs).map (·.k)).Sublist (k :: ks)
+      rw [this]
+      exact ih.cons_cons k
 
-/-- No Transition has two addresses. -/
-theorem routes_once (A : App) : ((routes A).map (·.tr)).Nodup := by
-  have sub : ((routes A).map (·.tr)).Sublist ((A.ms.flatMap (·.steps)).map (·.tr)) := by
-    rw [routes, List.map_flatMap, List.map_flatMap]
-    generalize (A.ms.flatMap (·.steps)) = steps
-    induction A.ms with
-    | nil => exact .slnil
-    | cons m ms ih =>
-      rw [List.flatMap_cons, List.flatMap_cons]
-      refine .append (kept_sub (fun st r h => ?_) m.steps) ih
-      simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def] at h
-      obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, h⟩ := h
-      rw [← Option.some.inj h]
-  refine List.nodup_iff_count.mpr fun t => ?_
-  by_cases ht : t ∈ (routes A).map (·.tr)
-  · obtain ⟨r, hr, rfl⟩ := List.mem_map.mp ht
-    obtain ⟨m, _, st, _, cs, ks, ns, _, once, _, _, _, _, _, _, hr⟩ := mem_routes.mp hr
-    refine Nat.le_trans (sub.count_le _) (Nat.le_of_eq ?_)
-    rw [List.count, List.countP_map, List.countP_eq_length_filter, show r.tr = st.tr from congrArg Route.tr hr]
-    exact once
-  · rw [List.count_eq_zero.mpr ht]
-    exact Nat.zero_le _
+private theorem firsts_length (rs : List Route) (ks : List String) : (firsts ks rs).length ≤ ks.length := by
+  simpa using (firsts_events rs ks).length_le
 
-/-- **A menu offers exactly the admissible Transitions** (Definition 8 (i)): the routes of the page whose instance is of
-the machine's type, stands in the Status the Transition leaves and may take it by the forecast; whose event names no
-role that says who fires it; that the instance has not passed; that the caller has a grant for; and whose guards are
-met by the instance. -/
-theorem mem_menu {A : App} {P : List Fact} {s : Scope} {bs : List String} {id table : String} {r : Route} :
-    r ∈ menu A P s bs id table ↔ r ∈ routes A ∧ (table = "" ∨ r.table = table) ∧
-      (A.ik, [id, r.ty]) ∈ P ∧ (may, [id, r.tr]) ∈ P ∧ (A.cur, [id, r.src]) ∈ P ∧ r.tr ∉ bs ∧
-      (A.passed, [id, r.tr]) ∉ P ∧ s.allows A.pl.tops r = true ∧ permits P r.tr (r.k, [id]) = true := by
-  rw [menu, (DS.isort_perm _).mem_iff]
-  simp only [chosen, Route.offered, List.mem_filter, Bool.and_eq_true, Bool.or_eq_true, Bool.not_eq_true',
-    Bool.or_eq_false_iff, decide_eq_true_eq, decide_eq_false_iff_not, beq_iff_eq, String.isEmpty_iff,
-    List.contains_eq_mem]
+/-- Each event once, and in the order of the Transitions' names. -/
+theorem menu_order (A : App) (P : List Fact) (s : Scope) (who id table : String) :
+    ((menu A P s who id table).map (·.k)).Nodup ∧
+      (menu A P s who id table).Pairwise fun a b => a.tr ≤ b.tr := by
   constructor
-  · rintro ⟨⟨h1, h2⟩, ⟨⟨h3, h4, h5⟩, ⟨h6, h7⟩, h8⟩, h9⟩
-    exact ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9⟩
-  · rintro ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9⟩
-    exact ⟨⟨h1, h2⟩, ⟨⟨h3, h4, h5⟩, ⟨h6, h7⟩, h8⟩, h9⟩
-
-/-- Each Transition once, and in the order of their names. -/
-theorem menu_order (A : App) (P : List Fact) (s : Scope) (bs : List String) (id table : String) :
-    ((menu A P s bs id table).map (·.tr)).Nodup ∧
-      (menu A P s bs id table).Pairwise fun a b => a.tr ≤ b.tr := by
-  constructor
-  · refine ((DS.isort_perm _).map _).nodup_iff.mpr ?_
-    exact (((List.filter_sublist).trans List.filter_sublist).map _).nodup (routes_once A)
+  · exact ((DS.isort_perm _).map _).nodup_iff.mpr ((firsts_events _ _).nodup (nodup_ddS _))
   · have := DS.isort_sorted (le := byName) (fun a b h => DS.leS_tot (a.tr, 0, .n 0) (b.tr, 0, .n 0) h)
       (fun a b c h₁ h₂ => DS.leS_trans (a.tr, 0, .n 0) (b.tr, 0, .n 0) (c.tr, 0, .n 0) h₁ h₂)
-      ((chosen A table).filter (·.offered A P s bs id))
+      (firsts (ddS ((chosen A table).map (·.k))) ((chosen A table).filter (·.offered A P s who id)))
     refine this.imp fun h => ?_
     simpa [byName, DS.cmp_le] using h
 
@@ -310,22 +334,21 @@ variable {defs : Defs} {reg : Reg} (hB : OnBase defs)
   {role : String → Nat → List String → List (List String)} {all : String → List (List String)}
 include hB
 
-/-- **actions answers the menu of the instance**, over what the store holds, what it says of the caller and which of the
-events name who fires them. -/
+/-- **actions answers the menu of the instance**, over what the store holds and what it says of the caller. -/
 theorem actionsF_run (h : Answered defs reg one many whole quote db w (· ∈ P) role all) (few : Few role) {A : App}
-    (ready : Ready A one w) (mapped : ∀ f ∈ P, f.1 ∈ A.names) {m : Bootstrap.Mapping} {fts : NavPolicy.Types}
-    {who : String} (id : String) (page : Option String) {s : Scope} {bs : List String}
-    (scope : Ans defs reg (.prim "app:access") (.q [db, .a who, .q [.a "actions", .a (page.getD "")]]) s.obj)
-    (blocks : Ans defs reg (.prim "sqlite:query")
-      (.q [db, .a (NavPolicy.blocked m fts), .q [.a (probed A (page.getD ""))]]) (.q (bs.map fun b => row [b]))) :
-    Ans defs reg (actions m fts A) (.q [db, .a who, .q (.a id :: page.toList.map .a)])
-      (.q ((menu A P s bs id (page.getD "")).map (Route.action id))) := by
+    (ready : Ready A one w) (mapped : ∀ f ∈ P, f.1 ∈ A.names) {who : String} (id : String) (page : Option String)
+    {s : Scope} (scope : Ans defs reg (.prim "app:access") (.q [db, .a who, .q [.a "actions", .a (page.getD "")]])
+      s.obj) :
+    Ans defs reg (actions A) (.q [db, .a who, .q (.a id :: page.toList.map .a)])
+      (.q ((menu A P s who id (page.getD "")).map (Route.action id))) := by
   have hd := hB.coreDefs
   have hq : DedupSpec defs reg := dedupSpec hB.dedupDefs
   let t := page.getD ""
   let cs := chosen A t
+  let ks := ddS (cs.map (·.k))
+  let ts := ddS (cs.map (·.tr))
   let X := Obj.q [db, .a who, .q (.a id :: page.toList.map .a)]
-  let Y := Obj.q [X, .q [.q (cs.map Route.obj), .a (probed A t)]]
+  let Y := Obj.q [X, .q [.q (cs.map Route.obj), atoms ks, atoms ts]]
   have hint : evF (.cond (.comp (.prim "null") (.comp (.prim "tl") (.sel 3))) (.const (.a "")) (argF 2)) X =
       some (.a t) := by cases page <;> rfl
   -- what is read of the instance
@@ -358,8 +381,8 @@ theorem actionsF_run (h : Answered defs reg one many whole quote db w (· ∈ P)
       rfl, rfl⟩⟩
   -- the guards of the routes
   obtain ⟨D, declared, size, covers⟩ := declarationsF_run hd hq h few (names := A.names) ready.guards
-    (fun hr => ready.firsts _ hr) mapped (cs.map (·.tr)) (((List.filter_sublist).map _).nodup (routes_once A))
-  let C := Obj.q [popObj seen, .a id, s.obj, atoms bs, db, popObj D]
+    (fun hr => ready.firsts _ hr) mapped ts (nodup_ddS _)
+  let C := Obj.q [popObj seen, .a id, s.obj, .a who, db, popObj D]
   let y := fun r : Route => Obj.q [C, r.obj]
   refine .comp hd (u := Y) (.pure hd rfl (by
     rw [evF_pair, evF_prim, prim_id, Option.bind_some]
@@ -369,11 +392,18 @@ theorem actionsF_run (h : Answered defs reg one many whole quote db w (· ∈ P)
     rw [prim_null, List.isEmpty_map]) (fun he => ?_) fun _ => ?_)
   · rw [menu, show chosen A (page.getD "") = [] from List.isEmpty_iff.mp he]
     exact .const hd
-  refine .comp hd (u := .q ((cs.filter (·.offered A P s bs id)).map (Route.action id)))
-    (.comp hd (u := .q ((cs.filter (·.offered A P s bs id)).map y))
+  have short : (cs.filter (·.offered A P s who id)).length < 2 ^ 62 :=
+    Nat.lt_of_le_of_lt (List.length_filter_le _ _) (Nat.lt_of_le_of_lt (List.length_filter_le _ _) ready.routes)
+  refine .comp hd (u := .q ((firsts ks (cs.filter (·.offered A P s who id))).map (Route.action id)))
+    (.comp hd (u := .q [.q ((cs.filter (·.offered A P s who id)).map (Route.action id)), atoms ks]) (.pair hd
+    (.comp hd (u := .q ((cs.filter (·.offered A P s who id)).map y))
       (.comp hd (u := .q (cs.map y)) (.comp hd (u := .q [C, .q (cs.map Route.obj)]) (.pair hd ?context
         (.pure hd rfl rfl)) (.pure hd rfl (by rw [evF_prim, prim_distl, List.map_map]; rfl))) (filter_run hd ?test))
-      (.pure hd rfl (each_ev (out := Route.action id) fun r _ => rfl))) (ordered_run hB id _ ?_)
+      (.pure hd rfl (each_ev (out := Route.action id) fun r _ => rfl))) (.pure hd rfl rfl))
+      ?once) (ordered_run hB id _ ?_)
+  case once =>
+    have once := firsts_ev id (cs.filter (·.offered A P s who id)) ks short
+    exact .pure hd rfl once
   case context =>
     have facts : Ans defs reg (.comp (.comp (subjectRowsF (told A)) (.pair dbF (argF 1))) (.sel 1)) Y (popObj seen) :=
       .comp hd (.pure (v := X) hd rfl rfl) (.comp hd (.pure (v := .q [db, .a id]) hd rfl rfl) instance_)
@@ -381,13 +411,8 @@ theorem actionsF_run (h : Answered defs reg one many whole quote db w (· ∈ P)
       (.comp hd (.cons hd (.pure (v := db) hd rfl rfl) (.cons hd (.pure (v := .a who) hd rfl rfl)
         (.cons hd (.pair hd (.const hd) (.pure hd rfl hint)) (.nil hd)))) scope)) (.cons hd ?_ (.cons hd
           (.pure (v := db) hd rfl rfl) (.cons hd ?_ (.nil hd))))))
-    · exact .comp hd (.comp hd (.cons hd (.pure (v := db) hd rfl rfl) (.cons hd (.const hd) (.cons hd
-        (.cons hd (.pure (v := .a (probed A t)) hd rfl rfl) (.nil hd)) (.nil hd)))) blocks)
-          (.pure hd rfl (each_ev fun b _ => rfl))
-    · refine .comp hd (.pair hd (.pure (v := db) hd rfl rfl) (.pure (v := atoms (cs.map (·.tr))) hd rfl ?_)) declared
-      show evF (.alpha (.sel 1)) (.q (cs.map Route.obj)) = _
-      rw [atoms, List.map_map]
-      exact each_ev fun _ _ => rfl
+    · exact .pure hd rfl rfl
+    · exact .comp hd (.pair hd (.pure (v := db) hd rfl rfl) (.pure (v := atoms ts) hd rfl rfl)) declared
   case test =>
     intro r hr
     have at_ : ∀ (k : String), k ∈ [may, A.cur, A.ik, A.passed] → ∀ {f : Form} {v : String}, evF f (y r) = some (.a v) →
@@ -414,18 +439,21 @@ theorem actionsF_run (h : Answered defs reg one many whole quote db w (· ∈ P)
       (ev_and (at_ A.ik (by simp) (f := .comp (.sel 7) (.sel 2)) (v := r.ty) rfl)
         (ev_and (at_ may (by simp) (f := .comp (.sel 1) (.sel 2)) (v := r.tr) rfl)
           (at_ A.cur (by simp) (f := .comp (.sel 8) (.sel 2)) (v := r.src) rfl)))
-      (ev_and (ev_not (ev_or (ev_among (f := .comp (.sel 1) (.sel 2)) (g := .comp (.sel 4) (.sel 1)) (s := r.tr)
-          (ss := bs) (x := y r) rfl rfl)
-        (at_ A.passed (by simp) (f := .comp (.sel 1) (.sel 2)) (v := r.tr) rfl))) allowed)
+      (ev_and (ev_not (at_ A.passed (by simp) (f := .comp (.sel 1) (.sel 2)) (v := r.tr) rfl))
+        (ev_and (ev_not (ev_and (a := r.signed) (b := who == "") (f := .comp (.sel 9) (.sel 2)) (x := y r) rfl (by
+          rw [evF_comp, show evF (.pair (.comp (.sel 4) (.sel 1)) (.const (.a ""))) (y r) = some (.q [.a who, .a ""])
+            from rfl, Option.bind_some, evF_prim, prim_eq, beq_atoms]))) allowed))
     refine .when hd rfl applies (fun hb => ?_) fun hb => ?_
-    · rw [show r.offered A P s bs id = permits P r.tr (r.k, [id]) from
+    · rw [show r.offered A P s who id = permits P r.tr (r.k, [id]) from
         (congrArg (· && permits P r.tr (r.k, [id])) hb).trans (Bool.true_and _)]
       exact .comp hd (.pure (v := .q [db, popObj D, .a r.tr, Fact.obj (r.k, [id])]) hd rfl rfl)
-        (offeredF_run hd hq h few ready.firsts mapped size (covers _ (List.mem_map_of_mem hr)) (r.k, [id]) (by simp))
-    · rw [show r.offered A P s bs id = false from
+        (offeredF_run hd hq h few ready.firsts mapped size (covers _ (mem_ddS.mpr (List.mem_map_of_mem hr))) (r.k, [id]) (by simp))
+    · rw [show r.offered A P s who id = false from
         (congrArg (· && permits P r.tr (r.k, [id])) hb).trans (Bool.false_and _)]
       exact .const hd
-  exact Nat.lt_of_le_of_lt (List.length_filter_le _ _) (Nat.lt_of_le_of_lt (List.length_filter_le _ _) ready.routes)
+  have : ks.length ≤ cs.length := by simpa using length_ddS_le (cs.map (·.k))
+  exact Nat.lt_of_le_of_lt (firsts_length _ _) (Nat.lt_of_le_of_lt this
+    (Nat.lt_of_le_of_lt (List.length_filter_le _ _) ready.routes))
 
 end
 end Core.Serve.Commands
@@ -437,18 +465,20 @@ open Mu Algebra Publication Reach
 structure Offering (reg : Reg) : Prop where
   /-- actions answers the menu of the instance -/
   menu : ∀ defs, type_of% (@actionsF_run defs reg)
-  /-- which holds exactly the admissible Transitions that have an address -/
-  admissible : type_of% @mem_menu
-  /-- an address names one step -/
+  /-- which holds of each event the first that is offered -/
+  first : type_of% @mem_menu
+  /-- of the admissible Transitions -/
+  admissible : type_of% @offered_iff
+  /-- that have an address -/
   address : type_of% @mem_routes
-  /-- each Transition stands once, in the order of their names -/
+  /-- each event stands once, in the order of the Transitions' names -/
   order : type_of% @menu_order
   /-- who may is what the store grants -/
   who : Authorizing reg
   allowed : ∀ defs, type_of% (@allows_iff defs reg)
 
 theorem offering (reg : Reg) : Offering reg :=
-  ⟨fun defs => @actionsF_run defs reg, mem_menu, mem_routes, menu_order, authorizing reg,
+  ⟨fun defs => @actionsF_run defs reg, mem_menu, offered_iff, mem_routes, menu_order, authorizing reg,
     fun defs => @allows_iff defs reg⟩
 
 end Core.Serve.Commands

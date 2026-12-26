@@ -43,6 +43,19 @@ The status is stored, and so is each transition an instance has passed. A write 
 
 A fact that arrives from [another system](08-federation.md) is an event like any other.
 
+## A status that holds a machine
+
+A status can hold a machine of its own:
+
+```forml2
+State Machine Definition 'ticket' is for Object Type 'Ticket'.
+Status 'open' is initial in State Machine Definition 'ticket'.
+Status 'open' has sub-machine State Machine Definition 'open ticket'.
+Status 'received' is initial in State Machine Definition 'open ticket'.
+```
+
+A new ticket stands in `received`. It can take the transitions of the inner machine, and those that leave `open`, whichever inner status it stands in. An inner status that no inner transition leaves is an end of the inner machine: the event that takes a ticket there takes it on by the outer transition from that status, if the same fact type triggers one.
+
 ## Guards
 
 A guard says what must hold for a transition to be taken:
@@ -94,7 +107,7 @@ An instance in a status that no transition leaves offers no further step. It sta
 
 ## What a caller is offered
 
-`actions` answers the transitions that an instance may take now and that the caller is allowed to take, each with its link:
+`actions` answers the transitions that an instance may take now and that the caller is allowed to take, each with its link. Of the transitions that one fact type triggers it answers the one the event would take:
 
 ```json
 [[["transition", "ship"], ["fact type", "OrderIsShipped"], ["role", 1], ["to", "Shipped"],

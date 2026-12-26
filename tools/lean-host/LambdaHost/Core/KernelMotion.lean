@@ -50,8 +50,8 @@ private def Context.filing (c : Context) : Filing :=
   inputFiling c.model (inputPlaces c.model c.program) keys.inst
 
 private def Context.machines (c : Context) : Except String (List Serve.Machine) := do
-  let (ms, skipped) := inputMachines c.model
-  unless skipped == 0 do throw s!"{skipped} unresolved machine transitions"
+  let (ms, skipped) := inputMachines c.model c.program
+  unless skipped.isEmpty do throw s!"{skipped.length} unresolved machine transitions"
   return ms
 
 /-- Serialize declared step order and one-based event roles as data. -/

@@ -14,8 +14,9 @@ and any other caller may read exactly where it holds ⟨caller, readOp⟩ (mayRe
 designation fact; here every designation fact held is read, and the two agree wherever every designation fact the
 population holds designates the fact type the first does (OneDesign: mayRead_first, and grantRows_first for each
 grant), and the grants are the same list where it holds at most one (grantRows_eq_first). Only binary
-designations, ⟨caller, operation⟩, are modeled: a unary one (permission inherent to the user) and a ternary one (an
-operation on a resource) are out of scope.
+designations, ⟨caller, operation⟩, are modeled here. A unary one, permission inherent to the user, is read by the
+served program: a caller it holds is asked nothing more, on a page and for a Transition alike (Serve.Entitled,
+Serve.allows_iff). A ternary one (an operation on a resource) is out of scope.
 
 A rule may derive grants, as an app grants authorization by rules over its designated fact type (a role's grants, an
 owner's, a tenant's). Where no rule derives the designation fact type (NoDesign), every round leaves the designation as

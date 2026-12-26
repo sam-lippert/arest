@@ -114,6 +114,16 @@ def processKeys : List Entry :=
     "Status is initial in State Machine Definition"),
    ("StatusIsTerminalInStateMachineDefinition", ["Status", "State Machine Definition"],
     "Status is terminal in State Machine Definition"),
+   ("StatusIsDefinedInStateMachineDefinition", ["Status", "State Machine Definition"],
+    "Status is defined in State Machine Definition"),
+   ("StatusHasSubMachineStateMachineDefinition", ["Status", "State Machine Definition"],
+    "Status has sub-machine State Machine Definition"),
+   ("StatusIsLeafInitialInStateMachineDefinition", ["Status", "State Machine Definition"],
+    "Status is leaf initial in State Machine Definition"),
+   ("StatusEndsStateMachineDefinition", ["Status", "State Machine Definition"],
+    "Status ends State Machine Definition"),
+   ("TransitionExitsStatusInStateMachineDefinition", ["Transition", "Status", "State Machine Definition"],
+    "Transition exits Status in State Machine Definition"),
    ("TransitionIsDefinedInStateMachineDefinition", ["Transition", "State Machine Definition"],
     "Transition is defined in State Machine Definition"),
    ("TransitionIsFromStatus", ["Transition", "Status"], "Transition is from Status"),
@@ -277,7 +287,7 @@ def required : List Signature := entries.map fun (k, ns, _) => (k, ns)
 def readings : List (String × String) := entries.map fun (k, _, r) => (k, r)
 def exampleKeys : List Signature := examples.map fun (k, ns, _) => (k, ns)
 
-#guard required.length == 147
+#guard required.length == 152
 #guard exampleKeys.length == 4
 #guard ((required ++ exampleKeys).map Prod.fst).eraseDups.length == required.length + exampleKeys.length
 

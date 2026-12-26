@@ -320,20 +320,40 @@ def order (steps : List Step) : List Step := Id.run do
     left := left.filter fun s => !ready.contains s
   return out ++ left
 
-/-- Read the machines from their declarations. Resolve event names against the same
-readings as the other bindings. A repeated player does not identify a trigger role. -/
-def machines (pairs : String → List (String × String)) (fts : List (String × List Verbalization.Words))
-    (resolve : String → Option String) : List Machine × Nat := Id.run do
-  let trIn := pairs "TransitionIsDefinedInStateMachineDefinition"
-  let src := pairs "TransitionIsFromStatus"
+/-- What the rules conclude of these fact types over facts said. -/
+def concluded (R : List Join.JRule) (ks : List String) (said : List Fact) : List Fact :=
+  let need := closeOver (along (R.flatMap fun r => r.legs.map fun l => (r.head, l.ft))) ks
+  stratSpec (R.filter (need.contains ·.head)) (said.filter (need.contains ·.1))
+
+/-- Read the machines from what is said of them and what the metamodel concludes of that (state.md). An instance starts
+at the leaf initial Status of its machine and takes the Transitions that exit the Status it stands in: the machine's
+own, those of a machine nested in it, and those that leave the composite Status around it, the innermost machine's
+first. A Transition into a composite Status enters its machine at the leaf initial one. Event names resolve against
+the same readings as the other bindings, and a repeated player does not identify a trigger role. Beside the machines
+stand the Transitions of which the source, the target or the trigger is not read. -/
+def machines (facts : String → List (List String)) (fts : List (String × List Verbalization.Words))
+    (resolve : String → Option String) : List Machine × List String := Id.run do
+  let pairs := fun k => (facts k).filterMap fun | [a, b] => some (a, b) | _ => none
+  let owner := pairs "TransitionIsDefinedInStateMachineDefinition"
   let dst := pairs "TransitionIsToStatus"
   let events := pairs "TransitionIsTriggeredByEventType"
-  let initial := pairs "StatusIsInitialInStateMachineDefinition"
+  let nested := pairs "StatusHasSubMachineStateMachineDefinition"
+  let within := pairs "StatusIsDefinedInStateMachineDefinition"
+  let leaf := pairs "StatusIsLeafInitialInStateMachineDefinition"
+  let ended := pairs "StatusEndsStateMachineDefinition"
+  let exits := facts "TransitionExitsStatusInStateMachineDefinition"
   let parents := pairs Bootstrap.sub
-  let mut unread := 0
+  let start := fun d => match leaf.filter (·.2 == d) with | [(s, _)] => some s | _ => none
+  let enter := fun s => match nested.lookup s with | some d => start d | none => some s
+  -- the definitions around a nested one: the deeper it stands, the more
+  let around := fun d => ((nested.filter (·.2 == d)).flatMap fun (s, _) =>
+    (within.filter (·.1 == s)).map (·.2)).eraseDups
+  let inward := ((owner.map fun (tr, d) => (tr, (around d).length)).mergeSort fun a b => a.2 ≥ b.2).map (·.1)
+  let mut read : List String := []
+  let mut unread : List String := []
   let mut ms := #[]
   for (smd, ty) in pairs "StateMachineDefinitionIsForObjectType" do
-    let some (start, _) := initial.find? (·.2 == smd) | continue
+    let some first := start smd | continue
     let mut types := [ty]
     for _ in [0:parents.length] do
       let next := (parents.filterMap fun (x, y) =>
@@ -342,16 +362,36 @@ def machines (pairs : String → List (String × String)) (fts : List (String ×
       types := types ++ next
     let trigger (event : String) : Option (String × Nat) := do
       let k ← resolve event
-      let ns ← fts.lookup k
-      let pos ← triggerRole? ty types (ns.map (" ".intercalate ·))
+      let ns := (← fts.lookup k).map (" ".intercalate ·)
+      -- every instance is an Object Type Instance, the type above all others
+      let pos ← (triggerRole? ty types ns).or (triggerRole? ty ["Object Type Instance"] ns)
       return (k, pos)
+    let mine := exits.filterMap fun
+      | [tr, s, d] => if d == smd && (nested.lookup s).isNone then some (tr, s) else none
+      | _ => none
     let mut steps := #[]
-    for (tr, _) in trIn.filter (·.2 == smd) do
-      match src.lookup tr, dst.lookup tr, (events.lookup tr).bind trigger with
-      | some a, some b, some (k, pos) => steps := steps.push (Step.mk tr a b k pos)
-      | _, _, _ => unread := unread + 1
-    ms := ms.push (Machine.mk ty start (order steps.toList))
-  return (ms.toList, unread)
+    for tr in inward do
+      let sources := (mine.filter (·.1 == tr)).map (·.2)
+      if sources.isEmpty && !owner.contains (tr, smd) then continue
+      match sources, (dst.lookup tr).bind enter, (events.lookup tr).bind trigger with
+      | _ :: _, some b, some (k, pos) =>
+        read := tr :: read
+        for a in sources do steps := steps.push (Step.mk tr a b k pos)
+      | _, _, _ => unread := unread ++ [tr]
+    let ends := (ended.filter fun (_, d) => (around d).contains smd).map (·.1)
+    ms := ms.push (Machine.mk ty first (order steps.toList) ends)
+  return (ms.toList, unread.eraseDups.filter (!read.contains ·))
+
+/-- The fact types of them that the metamodel's rules conclude. -/
+def machineHeads : List String := ["StatusIsDefinedInStateMachineDefinition",
+  "StatusIsLeafInitialInStateMachineDefinition", "StatusEndsStateMachineDefinition",
+  "TransitionExitsStatusInStateMachineDefinition"]
+
+/-- The machines that the facts said and the rules give. -/
+def machinesOf (R : List Join.JRule) (said : List Fact) (fts : List (String × List Verbalization.Words))
+    (resolve : String → Option String) : List Machine × List String :=
+  let all := concluded R machineHeads said
+  machines (fun k => ofType (if machineHeads.contains k then all else said) k) fts resolve
 
 /-- What synthesize speaks and checks an entity by: each fact type's reading as it is said, ⟨fact type, the words
 before its first role, the words between each role and the next, the words after its last role, the player of each
@@ -786,14 +826,22 @@ private def movesF (A : App) : Form :=
     (bin "distr" moves (.sel 6))))
 
 /-- ⟨database, base, withdrawals⟩ with a step taken back for each instance a withdrawn trigger moved by it: the instance
-stands at the step's target, has passed it, and no other fact of the trigger's fact type names it. -/
-private def undoF (A : App) (st : Step) : Form :=
+stands at the step's target, has passed it, and no other fact of the trigger's fact type names it. A Transition out of a
+composite Status is a step from each Status inside it, and the instance left the one it had entered and by no other
+step has left. -/
+private def undoF (A : App) (m : Machine) (st : Step) : Form :=
   let taken := rows st.k (.sel 3)
   -- ⟨database, base, withdrawals, instances⟩ to the ones no fact names in that role
   let stored := bin "app:roles" (.sel 1) (bin "distl" (.const (.q [.a st.k, .n st.pos])) (.sel 4))
   let free := minusF (.sel 4) (col (st.pos + 1) (appendF (rows st.k (.sel 2)) (minusF stored (.sel 3))))
   let has (k v : String) := bin "member" (listF [.const (.a k), .sel 1, .const (.a v)]) (.sel 2)
-  let back := col 1 (pick (bin "and" (has A.cur st.dst) (has A.passed st.tr)) (bin "distr" free (.sel 2)))
+  let some_ (ts : List Step) : Form :=
+    (ts.map (·.tr)).eraseDups.foldr (fun t rest => .cond (has A.passed t) (.const T) rest) (.const F)
+  let left : Form := if (m.steps.filter (·.tr == st.tr)).length == 1 then .const T else
+    .cond (some_ (m.steps.filter fun t => t.src == st.src && t.tr != st.tr)) (.const F)
+      (if st.src == m.start then .const T else some_ (m.steps.filter (·.dst == st.src)))
+  let back := col 1 (pick (.cond (bin "and" (has A.cur st.dst) (has A.passed st.tr)) left (.const F))
+    (bin "distr" free (.sel 2)))
   -- ⟨base, instances to take back⟩
   let row (k v : String) := each (listF [.const (.a k), .prim "id", .const (.a v)]) (.sel 2)
   let undone := appendF (minusF (.sel 1) (appendF (row A.cur st.dst) (row A.passed st.tr))) (row A.cur st.src)
@@ -829,6 +877,24 @@ private def standingAtF (A : App) (ids : Form) : Form :=
   .comp (listF [.sel 1, appendF (.sel 2) (.sel 4), appendF (.sel 3) (.sel 4)])
     (listF [.sel 1, .sel 2, .sel 3, minusF read (.sel 2)])
 
+/-- ⟨database, old, now⟩ to the same with the players filed that the write's facts newly name at a role that a rule can
+fill with what no leg files (Filing.opened), and what follows from that: an object that a rule's conclusion names is an
+instance of the role's object type, as it is in a build (fileModelF). -/
+private def bringF (A : App) : Form :=
+  let kinds := (A.roles.opened.map Prod.fst).eraseDups
+  if kinds.isEmpty then .prim "id" else
+  let fresh := pick (bin "member" (.sel 1) (.const (atoms kinds))) (minusF (.sel 3) (.sel 2))
+  let asked := listF [.sel 1, .sel 2, .sel 3, minusF (.comp (filedF A.ik) fresh) (.sel 3)]
+  -- ⟨⟨database, old, now⟩, the memberships that are not among the facts read⟩
+  let read := listF [standingAtF A (uniq (col 2 (.sel 4))), .sel 4]
+  let rows := Form.comp (appendF (.prim "id") (followsF A)) (.comp (Membership.renamedF A.ik A.kept) (.sel 4))
+  .comp (.cond (op "null" (.sel 4)) (listF [.sel 1, .sel 2, .sel 3]) (.comp
+      (.cond (op "null" (.sel 4)) (listF [.sel 1, .sel 2, .sel 3])
+        (.comp followedF (listF [.sel 1, .sel 2, .sel 3, uniq (appendF (.sel 3) rows)])))
+      (.comp (listF [.comp (.sel 1) (.sel 1), .comp (.sel 2) (.sel 1), .comp (.sel 3) (.sel 1),
+        minusF (.sel 2) (.comp (.sel 3) (.sel 1))]) read)))
+    asked
+
 /-- Over ⟨⟨database, old, now⟩, triggers, instances whose Status the write states⟩, where there is a trigger: the same
 with the moves made and what follows from them, and the triggers newly derived. -/
 private def applyF (A : App) : Form :=
@@ -849,8 +915,9 @@ once and reads nothing of a machine. Where the additions state the Status of an 
 another store do, it takes the place of the one held, and no trigger among them arrives anew. -/
 def model (A : App) : Form :=
   let follow (base : Form) := Form.comp followedF (listF [.sel 1, .sel 2, .sel 2, base])
-  if A.ms.isEmpty then .comp (settleF A) (follow (editF A)) else
-  let undone := (A.ms.flatMap (·.steps)).foldr (fun st later => .comp (undoF A st) later)
+  let filed := Form.comp (bringF A)
+  if A.ms.isEmpty then filed (.comp (settleF A) (follow (editF A))) else
+  let undone := (A.ms.flatMap fun m => m.steps.map (m, ·)).foldr (fun (m, st) later => .comp (undoF A m st) later)
     (listF [.sel 1, editF A, minusF (.sel 4) (.sel 3)])
   let base := Form.cond (op "null" (.sel 4)) (editF A) (.comp (leaveF A) (.pair (.sel 2) (.comp (.sel 2) undone)))
   let entering := minusF (pick triggerF (.sel 3)) (.sel 4)
@@ -860,12 +927,12 @@ def model (A : App) : Form :=
   let placed := Form.cond (op "null" (.sel 5)) (.sel 3) (minusF (.sel 3) held)
   let brought := listF [.sel 1, .sel 2, base, entering, stated, .sel 3]
   -- ⟨the state, triggers, stated, old⟩
-  let started := Form.comp (listF [follow placed, .sel 4, .sel 5, .sel 2]) brought
+  let started := Form.comp (listF [filed (follow placed), .sel 4, .sel 5, .sel 2]) brought
   let derived := if (given A).isEmpty then nilF else
     minusF (pick givenF (.comp (.sel 3) (.sel 1))) (appendF (.sel 4) (.sel 2))
   let first := Form.comp (listF [.sel 1, appendF (.sel 2) derived, .sel 3]) started
   let applied := Form.iter (rounds A) (.cond (op "null" (.sel 2)) (.prim "id") (applyF A))
-  .comp (settleF A) (.comp (.sel 1) (.comp applied first))
+  filed (.comp (settleF A) (.comp (.sel 1) (.comp applied first)))
 
 end Motion
 
@@ -1824,10 +1891,7 @@ def recoveredDefs (m : Bootstrap.Model) (mapping : Bootstrap.Mapping) (s : CSche
     | .q (.a k :: _) => some k
     | _ => none
   let ix := (keyedP (.q [.n 1, .q rows])).getD (.q [])
-  let pairs := fun k => (ofType m.controls k).filterMap fun
-    | [a, b] => some (a, b)
-    | _ => none
-  let (ms, _) := machines pairs m.fts (resolveEvent names m.aliases)
+  let (ms, _) := machinesOf s.rules m.controls m.fts (resolveEvent names m.aliases)
   let player := fun k j => " ".intercalate (((m.fts.lookup k).getD []).getD j [])
   let served := [("query", queryF), ("get", getF R), ("rmap", rmapIn mapping.tables),
     ("validate", validateIn s Bootstrap.instances names (vnames s player)),
