@@ -124,11 +124,15 @@ private def callF (m : Model) (s : Spec) (declared : List String) (sql : String)
 /-- Snapshot every planned predicate's outstanding work before the first
 receipt. A write to another entity can supply a missing call argument.
 Dispatch in specification order and retain the role reader's order for
-each predicate. Only a predicate with jobs needs its connection mode. -/
+each predicate. Only a predicate with jobs needs its connection mode.
+A receipt can state a fact that calls again (Motion.callsF), so the work is
+looked for anew after calls were made, less what this write tried already:
+at most once for each planned predicate, and the rest stays owed. -/
 def effectsF (m : Model) (specs : List Spec) (declared : List String) (request : Spec → String) : Form :=
   if specs.isEmpty then empty else
   let probes := (specs.map (·.base.fn)).eraseDups.map fun fn => Obj.q [.q [.a owed, .n 1], .a fn]
-  let pending := .comp (.prim "app:roles") (.pair (.sel 1) (.const (.q probes)))
+  let tried := .comp (.alpha (listF [str owed, .sel 1, .sel 2])) (.sel 2)
+  let pending := .comp diffF (.pair (.comp (.prim "app:roles") (.pair (.sel 1) (.const (.q probes)))) tried)
   let one (s : Spec) : Form :=
     let mode := Fed.heldF declared "DomainConnectsToFederationHasSendMode" s.base.conn
     let enabled := .comp (.prim "member") (.pair (.sel 3) (.const (.q [.a "dry", .a "live"])))
@@ -138,7 +142,10 @@ def effectsF (m : Model) (specs : List Spec) (declared : List String) (request :
     let run := .comp (.cond enabled (.comp (.alpha (callF m s declared (request s))) jobs) empty)
       (listF [.sel 1, .sel 2, mode])
     .comp (.cond (.comp (.prim "null") (.sel 2)) empty run) (.pair (.sel 1) rows)
-  .comp (cat (specs.map one)) (.pair (.sel 1) pending)
+  -- ⟨db, entries, whether to look⟩ to the same after one round of calls
+  let round := .comp (listF [.sel 1, cat [.sel 2, .sel 3], .comp (.prim "not") (.comp (.prim "null") (.sel 3))])
+    (listF [.sel 1, .sel 2, .comp (cat (specs.map one)) (.pair (.sel 1) pending)])
+  .comp (.sel 2) (.comp (.iter specs.length (.cond (.sel 3) round (.prim "id"))) (listF [.sel 1, empty, .const T]))
 
 /-- Attach effects only after the write returns committed. Exact inserts have no drops.
 Unchanged answers retain their wire shape. -/

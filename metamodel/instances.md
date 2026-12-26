@@ -321,8 +321,16 @@ Predicate is performed for Object Type Instance.
 <!-- A CALL MADE IS A FACT. The call a Transition owes is recorded once it is made, whatever it answered, so it is owed
      no more. A call that fails is made again a few times where its Function is idempotent (core.md), or while it is
      certain that it never arrived; one that never arrived was not made, and is owed still. -->
+Predicate is activated for Object Type Instance.
+  It is possible that some Predicate is activated for more than one Object Type Instance.
+<!-- A FACT CALLS WHAT ITS FACT TYPE IS ACTIVATED BY. `Fact Type is activated by Predicate`, and the pair, an API,
+     accepts Object Types as parameters (core.md). A write that newly states a fact of that Fact Type, or whose rules
+     newly conclude one, activates the Predicate for each instance that the fact names in a role of such an Object Type
+     or of one below it. The call ends it. A fact withdrawn and stated again calls again, and one that a build puts in
+     the store calls nothing. -->
 Predicate is owed for Object Type Instance. *
-* Predicate is owed for Object Type Instance iff that Object Type Instance has passed some Transition and that Predicate is performed during that Transition and it is not true that that Predicate is performed for that Object Type Instance.
+* Predicate is owed for Object Type Instance if that Object Type Instance has passed some Transition and that Predicate is performed during that Transition and it is not true that that Predicate is performed for that Object Type Instance.
+* Predicate is owed for Object Type Instance if that Predicate is activated for that Object Type Instance.
 
 <!-- Key the
      SM-keyed status projection so it stays single-valued. A transition

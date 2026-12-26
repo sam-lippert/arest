@@ -441,6 +441,13 @@ structure App where
   rolesOk : Bool := false
   /-- What files every fact type the store holds, those that only rules give among them. -/
   filing : Filing := []
+  /-- What a fact calls, ⟨fact type, position from 0, Predicate⟩: the Predicate the fact type is activated by, for the
+  player of that role (Calls.activations). -/
+  calls : List (String × Nat × String) := []
+
+/-- The calls that facts ask for and those that were made (instances.md). -/
+def activated := "PredicateIsActivatedForObjectTypeInstance"
+def performed := "PredicateIsPerformedForObjectTypeInstance"
 
 /-- The schema with what is entered of a derived fact type as a fact type of its own (EnteredKept). -/
 def App.whole (A : App) : CSchema := marked A.S A.enters
@@ -877,11 +884,10 @@ private def standingAtF (A : App) (ids : Form) : Form :=
   .comp (listF [.sel 1, appendF (.sel 2) (.sel 4), appendF (.sel 3) (.sel 4)])
     (listF [.sel 1, .sel 2, .sel 3, minusF read (.sel 2)])
 
-/-- ⟨database, old, now⟩ to the same with the players filed that the write's facts newly name at a role that a rule can
-fill with what no leg files (Filing.opened), and what follows from that: an object that a rule's conclusion names is an
-instance of the role's object type, as it is in a build (fileModelF). -/
-private def bringF (A : App) : Form :=
-  let kinds := (A.roles.opened.map Prod.fst).eraseDups
+/-- ⟨database, old, now⟩ to the same with the players filed that the write's facts of the kinds newly name, and what
+follows from that. The kinds are those with a role that a rule can fill with what no leg files (Filing.opened): an object
+that a rule's conclusion names is an instance of the role's object type, as it is in a build (fileModelF). -/
+private def bringF (A : App) (kinds : List String := (A.roles.opened.map Prod.fst).eraseDups) : Form :=
   if kinds.isEmpty then .prim "id" else
   let fresh := pick (bin "member" (.sel 1) (.const (atoms kinds))) (minusF (.sel 3) (.sel 2))
   let asked := listF [.sel 1, .sel 2, .sel 3, minusF (.comp (filedF A.ik) fresh) (.sel 3)]
@@ -934,6 +940,18 @@ def model (A : App) : Form :=
   let applied := Form.iter (rounds A) (.cond (op "null" (.sel 2)) (.prim "id") (applyF A))
   filed (.comp (settleF A) (.comp (.sel 1) (.comp applied first)))
 
+/-- ⟨database, old, now⟩ to the same with the calls that the write's facts ask for, and what follows from them: a fact
+the store did not hold activates, for the player of each role that is a parameter, the Predicate its fact type is
+activated by. -/
+def callsF (A : App) : Form :=
+  let kinds := (A.calls.map (·.1)).eraseDups
+  let fresh := minusF (pick (bin "member" (.sel 1) (.const (atoms kinds))) (.sel 3)) (.sel 2)
+  let asked := catF (A.calls.map fun (k, i, p) =>
+    each (listF [.const (.a activated), .const (.a p), .sel (i + 2)]) (rows k (.sel 4)))
+  let asks := Form.comp (bringF A [activated]) (.comp followedF
+    (listF [.sel 1, .sel 2, .sel 3, uniq (appendF (.sel 3) asked)]))
+  .comp (.cond (op "null" (.sel 4)) (listF [.sel 1, .sel 2, .sel 3]) asks) (listF [.sel 1, .sel 2, .sel 3, fresh])
+
 end Motion
 
 /-- Over ⟨⟨database, the facts to put, the facts to drop, the store's facts, the model⟩, ⟨database, additions,
@@ -978,7 +996,8 @@ def standsF (A : App) : Form :=
   .cond (.comp (.prim "null") (.comp (typeF A.ik) (.comp (.sel 3) (.sel 2)))) (.const (.q []))
     (appendF (stillFiledF A) (stillFollowsF A))
 
-/-- ⟨database, additions, withdrawals⟩ to the verdict on the change and
+/-- ⟨database, additions, withdrawals⟩, and a mark after them where the change is a write that calls what its facts
+activate (changeF), to the verdict on the change and
 its guarded delta: ⟨"committed", the facts to put, the facts to drop, the
 same two as the store takes them, what stands in the way of the withdrawn
 memberships, the violations of deontic constraints that the change adds⟩, or
@@ -986,7 +1005,10 @@ memberships, the violations of deontic constraints that the change adds⟩, or
 rules changed. -/
 def weighF (A : App) : Form :=
   let loaded := listF [.sel 1, loadedF A, .sel 2, .sel 3]
-  let model := Form.comp (Motion.model A) loaded
+  let moved := Form.comp (Motion.model A) loaded
+  let marked := Form.comp (.prim "gt") (.pair (.comp (.prim "length") (.prim "id")) (.const (.n 3)))
+  let model := if A.calls.isEmpty then moved else
+    .comp (.cond (.sel 2) (.comp (Motion.callsF A) (.sel 1)) (.sel 1)) (.pair moved marked)
   -- ⟨database, the facts to put, the facts to drop, the store's facts, the model⟩
   let delta := listF [.sel 1, .comp diffF (.pair (.sel 3) (.sel 2)), .comp diffF (.pair (.sel 2) (.sel 3)), .sel 2,
     .sel 3]
@@ -1025,9 +1047,13 @@ def changeF (A : App) : Form :=
   let unfit := .comp (.filter (unfitTF A.P)) (.comp (.prim "concat") (.pair (.sel 2) (.sel 3)))
   let stands := .cond (.comp (.prim "eq") (.pair (.sel 1) (.const (.a "committed"))))
     (.comp (.prim "not") (.comp (.prim "null") (.sel 5))) (.const F)
+  -- a call that the change says was made is activated no more
+  let called := Form.comp (.alpha (listF [.const (.a activated), .sel 2, .sel 3])) (.comp (typeF performed) (.sel 2))
+  let change := if A.calls.isEmpty then listF [.sel 1, bothF A (.sel 2), bothF A (.sel 3)] else
+    listF [.sel 1, bothF A (.sel 2), bothF A (appendF (.sel 3) called), .const T]
   .cond (.comp (.prim "null") unfit)
     (.comp (.cond stands (listF [.const (.a "refused"), .sel 5]) (.prim "id"))
-      (.comp (.prim "app:weigh") (listF [.sel 1, bothF A (.sel 2), bothF A (.sel 3)])))
+      (.comp (.prim "app:weigh") change))
     (.comp (.prim "app:unplaced") unfit)
 
 /-- ⟨database, additions, withdrawals⟩ to the change made: it is supposed

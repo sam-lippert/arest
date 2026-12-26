@@ -28,9 +28,11 @@ def lit (s : String) : String := "'" ++ s.replace "'" "''" ++ "'"
 def jpath (p : String) : String :=
   (if p.startsWith "$" then p else "$." ++ p).replace "[-" "[#-"
 
-/-- The value at path p of the JSON document d, as text: true and false as those words, null or nothing as NULL. -/
+/-- The value at path p of the JSON document d, as text: true and false as those words, null or nothing as NULL, and so
+a list or an object, which is no one value. -/
 def atP (d p : String) : String :=
   s!"(CASE json_type({d}, {lit p}) WHEN 'true' THEN 'true' WHEN 'false' THEN 'false' WHEN 'null' THEN NULL " ++
+  s!"WHEN 'array' THEN NULL WHEN 'object' THEN NULL " ++
   s!"ELSE CAST(json_extract({d}, {lit p}) AS TEXT) END)"
 
 /-- What stands between the first < of v and the > after it, or v where the two are not both there, trimmed. -/

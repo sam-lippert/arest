@@ -138,7 +138,21 @@ def plan (m : Model) (rows : Rows) (U : List (String × List Nat))
     success := success.toList, reread := !(fields "FunctionIsReadAgainUntilItsAnswerYields").isEmpty, missing := missing.toList }
 
 def owed := "PredicateIsOwedForObjectTypeInstance"
-def performed := "PredicateIsPerformedForObjectTypeInstance"
+def performed := Serve.performed
+
+/-- What a fact calls: each Predicate that its fact type is activated by, for the player of each role of an object type,
+or of one below it, that their API accepts as a parameter. The API is named by the two, as the objectified fact is, and
+one that accepts none is called for nothing. -/
+def activations (rows : Rows) (A : Serve.App) : List (String × Nat × String) :=
+  if !A.names.contains Serve.activated || !A.names.contains performed then [] else
+  (rows "API").eraseDups.flatMap fun r => match r with
+    | [k, p] =>
+      let takes := (rows "APIAcceptsObjectTypeAsParameter").filterMap fun r => match r with
+        | [a, t] => if a == k ++ "." ++ p then some t else none
+        | _ => none
+      ((A.fts.lookup k).getD []).zipIdx.filterMap fun (t, i) =>
+        if (t :: (A.up.lookup t).getD []).any takes.contains then some (k, i, p) else none
+    | _ => []
 
 /-- The connection belongs to the Function's domain. An unqualified Function can use the
 only connection to a Federation. Never choose one of several by enumeration order. -/

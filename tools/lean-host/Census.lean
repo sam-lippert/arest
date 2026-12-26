@@ -2939,7 +2939,7 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
         references := refsOf.map (" ".intercalate ·),
         fts := fts.map fun x => (x.1, x.2.map fun n => " ".intercalate n), says := says, sealed := sealedNs,
         passed := passed, enters := enters }
-    let A := { A with signed := Core.Actor.rolesOf said0 }
+    let A := { A with signed := Core.Actor.rolesOf said0, calls := Core.Calls.activations (Core.ofType said0) A }
     let A := if boot.isSome then A else
       A.withRoles (Core.Serve.filing ik fts ((ik.getD "", 2) :: held.map (·, 0)) sublinks valueTypes independent)
     if timed then stamp "the app" A.enters.length

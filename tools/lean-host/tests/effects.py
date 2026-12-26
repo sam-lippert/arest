@@ -344,6 +344,28 @@ Function 'take back' is backed by Federation 'yard'.
 Function 'take back' has callback URI '/returns'.
 Function 'take back' is called with HTTP Method 'POST'.
 
+Check Code is a value type.
+Part Code is a value type.
+Crate has Check Code.
+Crate has Part Code.
+Crate is checked.
+Crate is traceable. *
+* Crate is traceable if that Crate has some Trace Code.
+Fact Type 'Crate is checked' is activated by Predicate 'check crate'.
+Fact Type 'Crate is traceable' is activated by Predicate 'check crate'.
+API 'CrateIsChecked.check crate' accepts Object Type 'Crate' as parameter.
+API 'CrateIsTraceable.check crate' accepts Object Type 'Crate' as parameter.
+Function 'check crate' is backed by Federation 'depot'.
+Function 'check crate' has callback URI '/check'.
+Function 'check crate' is called with HTTP Method 'POST'.
+Function 'check crate' sends Fact Type 'Crate has Trace Code' with Role 'CrateHasTraceCode.2' to JSON Path 'trace'.
+Function 'check crate' yields Fact Type 'Crate has Check Code' with Role 'CrateHasCheckCode.2' from JSON Path 'id'.
+Function 'check crate' yields Fact Type 'Crate has Part Code' with Role 'CrateHasPartCode.2' from JSON Path 'parts'.
+Event Type 'Crate has Check Code' can be created by Predicate 'check crate'.
+Event Type 'Crate has Part Code' can be created by Predicate 'check crate'.
+Crate 'seed-crate' has Trace Code 'T-0'.
+Crate 'seed-crate' is checked.
+
 Badge 'seed-issued' opens Turnstile 'seed-open'.
 Badge 'seed-unissued' opens Turnstile 'seed-shut'.
 Badge 'seed-issued' is endorsed.
@@ -369,7 +391,7 @@ class Depot(BaseHTTPRequestHandler):
 
     def do_POST(self):
         code = self.server.codes.pop(0) if self.server.codes else self.server.code
-        self.answer(code, {"id": "ok-73", "extra": "unwanted"})
+        self.answer(code, {"id": "ok-73", "extra": "unwanted", "parts": []})
 
     def do_GET(self):
         url = urlsplit(self.path)
@@ -2201,12 +2223,42 @@ class Effects(unittest.TestCase):
         self.assertEqual(len(yard.calls), 1)
         self.assertNotIn("PredicateIsOwedForObjectTypeInstance", self.facts("c1"))
 
+    def effects(self, *facts):
+        result = self.call("assert", list(facts))
+        self.assertEqual(result[0], "committed", result)
+        return [e[:4] for e in dict(r for r in result[1:] if len(r) == 2 and r[0] == "effects").get("effects", [])]
+
     def test_read_again_until_it_yields(self):
         self.mode("live")
-        self.assertEqual(self.effect(self.call("assert", [["CrateIsTraced", "c1"]]))[:4],
-                         ["read trace", "c1", "sent", "200"])
-        self.assertEqual([c[1] for c in self.server.calls], ["/trace", "/trace"])
+        self.assertEqual(self.effects(["CrateIsTraced", "c1"])[0], ["read trace", "c1", "sent", "200"])
+        self.assertEqual([c[1] for c in self.server.calls][:2], ["/trace", "/trace"])
         self.assertEqual(self.facts("c1")["CrateHasTraceCode"], [["c1", "T-9"]])
+
+    def test_fact_calls(self):
+        owed = lambda crate: [p for p, _ in self.facts(crate).get("PredicateIsOwedForObjectTypeInstance", [])]
+        checks = lambda: [c for c in self.server.calls if c[1] == "/check"]
+        check = lambda crate: ["check crate", crate, "sent", "201"]
+        # What a build puts in the store calls nothing. A written fact does, and is owed until its connection has a mode.
+        self.assertEqual(owed("seed-crate"), [])
+        self.assertEqual(self.effects(["CrateIsChecked", "c0"], ["CrateHasTraceCode", "c0", "T-1"]), [])
+        self.assertEqual((owed("c0"), checks()), (["check crate"], []))
+        # The write that makes the call makes it once for both of the facts.
+        self.assertEqual(self.effects(["DomainConnectsToFederationHasSendMode", "trial.depot", "live"]), [check("c0")])
+        self.assertEqual((owed("c0"), [json.loads(c[2]) for c in checks()]), ([], [{"trace": "T-1"}]))
+        # A list in an answer is no value, and the rest of the answer is recorded.
+        crate = self.facts("c0")
+        self.assertEqual(crate["CrateHasCheckCode"], [["c0", "ok-73"]])
+        self.assertNotIn("CrateHasPartCode", crate)
+        self.assertNotIn("PredicateIsActivatedForObjectTypeInstance", crate)
+        # The answer to one call states a fact, and the one that a rule concludes from it makes the next.
+        self.server.calls.clear()
+        self.assertEqual(self.effects(["CrateIsTraced", "c1"]), [["read trace", "c1", "sent", "200"], check("c1")])
+        self.assertEqual([c[1] for c in self.server.calls], ["/trace", "/trace", "/check"])
+        # Stated again a fact calls nothing. Withdrawn and stated again it calls again.
+        self.assertEqual(self.effects(["CrateIsChecked", "c0"]), [])
+        self.assertEqual(self.call("retract", [["Crate", "c0"], ["CrateIsChecked", "T"]])[0], "committed")
+        self.assertEqual(self.effects(["CrateIsChecked", "c0"]), [check("c0")])
+        self.assertEqual((owed("c0"), len(checks())), ([], 2))
 
     def test_missing_value(self):
         self.mode("live")

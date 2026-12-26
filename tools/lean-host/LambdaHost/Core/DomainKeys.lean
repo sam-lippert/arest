@@ -195,6 +195,10 @@ def callKeys : List Entry :=
   [(Calls.owed, ["Predicate", "Object Type Instance"], "Predicate is owed for Object Type Instance"),
    (Calls.performed, ["Predicate", "Object Type Instance"],
     "Predicate is performed for Object Type Instance"),
+   (Serve.activated, ["Predicate", "Object Type Instance"],
+    "Predicate is activated for Object Type Instance"),
+   ("API", ["Fact Type", "Predicate"], "Fact Type is activated by Predicate"),
+   ("APIAcceptsObjectTypeAsParameter", ["API", "Object Type"], "API accepts Object Type as parameter"),
    ("EventTypeCanBeCreatedByPredicate", ["Event Type", "Predicate"],
     "Event Type can be created by Predicate"),
    ("FunctionHasCallbackURI", ["Function", "URI"], "Function has callback - URI"),
@@ -287,7 +291,7 @@ def required : List Signature := entries.map fun (k, ns, _) => (k, ns)
 def readings : List (String × String) := entries.map fun (k, _, r) => (k, r)
 def exampleKeys : List Signature := examples.map fun (k, ns, _) => (k, ns)
 
-#guard required.length == 152
+#guard required.length == 155
 #guard exampleKeys.length == 4
 #guard ((required ++ exampleKeys).map Prod.fst).eraseDups.length == required.length + exampleKeys.length
 

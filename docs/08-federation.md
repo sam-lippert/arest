@@ -113,6 +113,15 @@ Event Type 'Order is acknowledged' can be created by Predicate 'send receipt'.
 
 The last sentence is a permission: without it, the answer of a call can't add that fact.
 
+A fact can make the call too, without a transition:
+
+```forml2
+Fact Type 'Customer asks for receipt of Order' is activated by Predicate 'send receipt'.
+API 'CustomerAsksForReceiptOfOrder.send receipt' accepts Object Type 'Order' as parameter.
+```
+
+A write that newly states such a fact, or whose rules newly conclude one, calls the predicate for the order the fact names. So the answer of one call can make the next in the same write. A fact withdrawn and stated again calls again. What a compile puts in the store calls nothing.
+
 The call is made after the write is committed, and the store holds what is owed until then. A call that got no answer is made again only if repeating it is harmless: its method is `GET`, `HEAD`, `OPTIONS`, `PUT` or `DELETE`, the readings say that the function is idempotent, or it sends a role to the header `Idempotency-Key`.
 
 [metamodel/federation.md](../metamodel/federation.md) and [metamodel/core.md](../metamodel/core.md) declare the rest, such as values sent as query parameters or headers, lists in a body, and rows matched to an entity by another key.
